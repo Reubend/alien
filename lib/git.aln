@@ -6,6 +6,7 @@
 
 (module git
   (import result :as res)
+  (import common_util :as _cu)
   (import git_obj :as obj)
   (import git_pack :as pk)
   (import git_index :as ix)
@@ -184,19 +185,12 @@
             ((fx>= (bytes-find-byte-in text pstart pend 0) 0) (res/Err "git: NUL byte in gitdir path"))
             (t (res/Ok (sub text pstart pend))))))))
 
-  ;; Linear membership test for tiny visited lists (<= 16 symbolic ref hops; avoids per-call map allocation).
-  (def- str-in-list? ((x str) (xs (list str))) -> bool
-    (cond
-      ((null xs) nil)
-      ((equal x (car xs)) t)
-      (t (str-in-list? x (cdr xs)))))
-
   ;; Resolve a ref name through in-memory loose and packed ref maps with cycle detection up to 16 hops.
   (def- resolve-ref-loop ((name str) (loose (map str GitRefTarget)) (packed (map str str))
                           (hops i64) (seen (list str))) -> (res/Result str str)
     (cond
       ((fx<= hops 0) (res/Err "git: symbolic ref depth exceeded"))
-      ((str-in-list? name seen) (res/Err "git: symbolic ref cycle detected"))
+      ((_cu/str-in-list? name seen) (res/Err "git: symbolic ref cycle detected"))
       (t
        (let ((lr (get loose name)))
          (if (not (null lr))

@@ -18,6 +18,7 @@
 
 (module ml.cuda_listwise_rank_loss
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (import ml.math_pure :as mp)
   (import ml.bin_codec :as bc)
   (export ListnetCfg make-listnetcfg listnetcfg-p
@@ -101,10 +102,6 @@
       (error (cat who ": invalid LambdarankCfg dt=" (str (lambdarankcfg-dt c))
                   " B=" (str (lambdarankcfg-b-size c)) " L=" (str (lambdarankcfg-slate-l c))))))
 
-  ;; Element byte size and alignment mask for storage dtype dt.
-  (def- dt-esz ((dt sym)) -> i64 (if (eq dt 'f32) 4 2))
-  (def- dt-align-mask ((dt sym)) -> i64 (if (eq dt 'f32) 3 1))
-
   ;; ---------------------------------------------------------------------------
   ;; Shared PTX safety prologue (two-stage trap before any mul.wide.u32 product)
   ;; ---------------------------------------------------------------------------
@@ -123,7 +120,7 @@
   ;; + Stage B (64-bit mul.wide.u32 slice lengths, element alignments, and non-aliasing checks).
   (def- lw-guard ((dt sym) (max-l i64) (has-sigma bool)) -> (list str)
     (let* ((scale-reg (if has-sigma "%r83" "%r82"))
-           (esz (dt-esz dt))
+           (esz (_cu/dt-esz dt))
            (stage-a
              (mr/cat-lines
                (list
@@ -157,7 +154,7 @@
                          "setp.lt.u64 %p29, %rd23, %rd29" "or.pred %p28, %p28, %p29"
                          "setp.lt.u64 %p29, %rd24, %rd28" "or.pred %p28, %p28, %p29"))
                  (mr/extra-lines
-                   (list (mr/elem-align-check (list "%rd1" "%rd5") (dt-align-mask dt))
+                   (list (mr/elem-align-check (list "%rd1" "%rd5") (_cu/elem-mask dt))
                          (mr/elem-align-check (list "%rd2" "%rd3" "%rd4") 3)))
                  (list
                    (if (fx= esz 4)
@@ -455,10 +452,6 @@
           (make-lwkspec (lambdarank-name 'bf16) (lambdarank-ptx-for arch 'bf16) 256)
           (make-lwkspec (lambdarank-name 'f16) (lambdarank-ptx-for arch 'f16) 256)))
 
-  (def- u32a ((n i64)) -> str (cat "s:u32:" (str n)))
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-
   ;; Pure PLAN_CREATE builder for fused ListNet masked softmax-CE forward + backward.
   (def listnet-ce-plan-build ((c ListnetCfg) (refs (map str str)) (kids (map str i64))) -> LwPlan
     (let* ((_ok (check-ln-cfg! "listnet-ce-plan-build" c))
@@ -471,9 +464,9 @@
            (lo-reg (mr/pe-last-reg p1))
            (p2 (mr/pe-alloc p1 dt (fx* bb ll) nil))
            (ds-reg (mr/pe-last-reg p2))
-           (kargs (list (rd dt rs) (rd 'f32 ry) (rd 'i32 rl)
-                        (wr 'f32 (mr/pe-rref lo-reg)) (wr dt (mr/pe-rref ds-reg))
-                        (u32a bb) (u32a ll) (u32a (listnetcfg-scale-bits c))))
+           (kargs (list (_cu/rd dt rs) (_cu/rd 'f32 ry) (_cu/rd 'i32 rl)
+                        (_cu/wr 'f32 (mr/pe-rref lo-reg)) (_cu/wr dt (mr/pe-rref ds-reg))
+                        (_cu/u32a bb) (_cu/u32a ll) (_cu/u32a (listnetcfg-scale-bits c))))
            (p3 (mr/pe-klaunch "listnet-plan" p2 kids (listnet-ce-name dt) (listnet-ce-grid bb) 256 kargs))
            (rm (put (put (map) "losses" lo-reg) "d_scores" ds-reg)))
       (make-lwplan (reverse (mr/mpe-rev p3)) (list lo-reg ds-reg) (lw-output-keys) rm)))
@@ -490,10 +483,10 @@
            (lo-reg (mr/pe-last-reg p1))
            (p2 (mr/pe-alloc p1 dt (fx* bb ll) nil))
            (ds-reg (mr/pe-last-reg p2))
-           (kargs (list (rd dt rs) (rd 'f32 ry) (rd 'i32 rl)
-                        (wr 'f32 (mr/pe-rref lo-reg)) (wr dt (mr/pe-rref ds-reg))
-                        (u32a bb) (u32a ll)
-                        (u32a (lambdarankcfg-sigma-bits c)) (u32a (lambdarankcfg-scale-bits c))))
+           (kargs (list (_cu/rd dt rs) (_cu/rd 'f32 ry) (_cu/rd 'i32 rl)
+                        (_cu/wr 'f32 (mr/pe-rref lo-reg)) (_cu/wr dt (mr/pe-rref ds-reg))
+                        (_cu/u32a bb) (_cu/u32a ll)
+                        (_cu/u32a (lambdarankcfg-sigma-bits c)) (_cu/u32a (lambdarankcfg-scale-bits c))))
            (p3 (mr/pe-klaunch "lambdarank-plan" p2 kids (lambdarank-name dt) (lambdarank-grid bb) 256 kargs))
            (rm (put (put (map) "losses" lo-reg) "d_scores" ds-reg)))
       (make-lwplan (reverse (mr/mpe-rev p3)) (list lo-reg ds-reg) (lw-output-keys) rm)))

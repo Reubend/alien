@@ -9,6 +9,7 @@
     COMPRESS-SECRET-MARKERS compress-floor-blocked-p compress-sensitive-p compress-secret-signal-p
     compressible-mime-p html-repr-p route-inventory compress-decide compress-encode)
   (import result :as res)
+  (import common_util :as _cu)
   (import web.types :as wt)
   (import web.html :as html)
   (import web.mw :as mw)
@@ -215,17 +216,13 @@
     (and (not (null markers))
       (or (fx>= (string-find bytes (car markers) 0) 0) (has-marker-p bytes (cdr markers)))))
 
-  ;; True iff b is HTML ASCII whitespace (space, tab, LF, FF, CR).
-  (def- html-ws-p ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 12) (fx= b 13)))
-
   ;; True iff b terminates an HTML5 unquoted attribute value (whitespace, '>', '/', quotes, '<', '=', '`').
   (def- unquoted-end-p ((b i64)) -> bool
-    (or (html-ws-p b) (fx= b 62) (fx= b 47) (fx= b 34) (fx= b 39) (fx= b 60) (fx= b 61) (fx= b 96)))
+    (or (_cu/html-ws? b) (fx= b 62) (fx= b 47) (fx= b 34) (fx= b 39) (fx= b 60) (fx= b 61) (fx= b 96)))
 
   ;; Skip HTML ASCII whitespace starting at i inside s of length n.
   (def- skip-html-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (html-ws-p (byte s i))) (skip-html-ws s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/html-ws? (byte s i))) (skip-html-ws s (fx+ i 1) n) i))
 
   ;; Parse decimal or lowercase-hex HTML numeric character reference (arbitrary leading zeros, clamped > 126)
   ;; into packed ((next-pos << 8) | code), or -1 if zero digits were seen.
@@ -317,7 +314,7 @@
     (if (fx<= pos 0)
       t
       (let ((b (byte s (fx- pos 1))))
-        (or (html-ws-p b) (fx= b 60) (fx= b 47) (fx= b 34) (fx= b 39)))))
+        (or (_cu/html-ws? b) (fx= b 60) (fx= b 47) (fx= b 34) (fx= b 39)))))
 
   ;; Scan lowercased bytes for obfuscated attr=value markers with zero per-hit heap allocation.
   (def- has-attr-marker-p ((s str) (pos i64) (attr str) (is-id bool)) -> bool

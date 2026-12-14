@@ -13,6 +13,7 @@
 
 (module ml.alien_quant
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.math_pure :as mp)
   (import ml.runtime :as rt)
@@ -317,14 +318,9 @@
     (l3/l3-free-all! sess (aqcalibstats-mlp cs))
     (l3/l3-free-all! sess (aqcalibstats-down cs)))
 
-  ;; Encodes an i64 list into packed little-endian i32 bytes.
-  (def- i32-bytes ((xs (list i64)) (acc (list str))) -> str
-    (if (null xs) (bytes-concat (reverse acc))
-      (i32-bytes (cdr xs) (cons (bytes-u32 (fxand (car xs) 4294967295)) acc))))
-
   ;; Uploads an i64 list as an i32 device slot.
   (def- upload-i32! ((sess rt/RtSession) (xs (list i64))) -> i64 (!io !fs !net !try)
-    (must! "up i32" (rt/rt-upload-bytes sess "i32" (length xs) (i32-bytes xs nil))))
+    (must! "up i32" (rt/rt-upload-bytes sess "i32" (length xs) (_cu/i32-bytes xs nil))))
 
   ;; Copies a BF16 device slot into a newly allocated clone.
   (def- clone-bf16! ((sess rt/RtSession) (src i64) (n i64)) -> i64 (!io !net !try)
@@ -629,11 +625,7 @@
 
   ;; Flattens a list of token-id lists into one flat list.
   (def- flatten-seqs ((seqs (list (list i64))) (acc (list i64))) -> (list i64)
-    (if (null seqs) (reverse acc) (flatten-seqs (cdr seqs) (rev-prepend (car seqs) acc))))
-
-  ;; Prepends elements of xs in reverse onto acc.
-  (def- rev-prepend ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-prepend (cdr xs) (cons (car xs) acc))))
+    (if (null seqs) (reverse acc) (flatten-seqs (cdr seqs) (_cu/rev-onto (car seqs) acc))))
 
   ;; ---------------------------------------------------------------------------
   ;; Calibration L2 Norm Collector (Wanda 2:4 & AWQ-Scale)
@@ -1388,7 +1380,7 @@
 
   ;; Builds flattened shifted targets across multiple evaluation sequences.
   (def- flatten-targets ((seqs (list (list i64))) (acc (list i64))) -> (list i64)
-    (if (null seqs) (reverse acc) (flatten-targets (cdr seqs) (rev-prepend (shift-targets (car seqs)) acc))))
+    (if (null seqs) (reverse acc) (flatten-targets (cdr seqs) (_cu/rev-onto (shift-targets (car seqs)) acc))))
 
   ;; Aggregates valid-token NLL, KL, Top-1, Top-5 from the 4*T GPU metrics vector.
   (def- agg-metrics ((mv f32-vec) (tgts (list i64)) (i i64) (n i64) (cnt i64)

@@ -27,6 +27,7 @@
     dw-iceberg-rest-encode-config dw-iceberg-rest-encode-load-table dw-iceberg-rest-parse-commit-req)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.codec_iceberg :as ice)
 
@@ -419,9 +420,6 @@
   ;; 4. Apache Iceberg REST Catalog Wire Protocol Codec (`v1/config`, `load-table`, CAS commit)
   ;; ---------------------------------------------------------------------------
 
-  ;; Hex digit character for nibble in [0..15].
-  (def- hex-ch ((v i64)) -> str (sub "0123456789abcdef" v (fx+ v 1)))
-
   ;; Escape JSON string special characters (`\"`, `\\`, and all control bytes < 0x20).
   (def- json-esc-lp ((st str) (i i64) (n i64) (acc (list str))) -> str
     (if (fx>= i n)
@@ -434,7 +432,7 @@
           ((fx= b 13) (json-esc-lp st (fx+ i 1) n (cons "\\r" acc)))
           ((fx= b 9) (json-esc-lp st (fx+ i 1) n (cons "\\t" acc)))
           ((fx< b 32)
-           (json-esc-lp st (fx+ i 1) n (cons (cat "\\u00" (hex-ch (fxshr b 4)) (hex-ch (fxand b 15))) acc)))
+           (json-esc-lp st (fx+ i 1) n (cons (cat "\\u00" (_cu/hex-digit (fxshr b 4)) (_cu/hex-digit (fxand b 15))) acc)))
           (t (json-esc-lp st (fx+ i 1) n (cons (sub st i (fx+ i 1)) acc)))))))
 
   ;; Encode Iceberg REST Catalog `GET /v1/config` response JSON.
@@ -471,20 +469,15 @@
              ((and (fx= depth 1) (fx= b 34))
               (let ((endq (fx+ (fx+ i 1) kl)))
                 (if (and (fx< (fx+ endq 1) n) (fx= (byte js endq) 34) (equal (sub js (fx+ i 1) endq) key))
-                  (let ((p1 (skip-jws js (fx+ endq 1) n)))
+                  (let ((p1 (_cu/sri-skip-ws js (fx+ endq 1) n)))
                     (if (and (fx< p1 n) (fx= (byte js p1) 58))
                       (if (fx>= found 0)
                         -2
-                        (find-top-json-key js key (fx+ p1 1) n depth nil (skip-jws js (fx+ p1 1) n)))
+                        (find-top-json-key js key (fx+ p1 1) n depth nil (_cu/sri-skip-ws js (fx+ p1 1) n)))
                       (find-top-json-key js key (fx+ endq 1) n depth nil found)))
                   (find-top-json-key js key (fx+ i 1) n depth t found))))
              ((fx= b 34) (find-top-json-key js key (fx+ i 1) n depth t found))
              (t (find-top-json-key js key (fx+ i 1) n depth nil found))))))))
-
-  ;; Skip ASCII JSON whitespace.
-  (def- skip-jws ((js str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (let ((b (byte js i))) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13))))
-      (skip-jws js (fx+ i 1) n) i))
 
   ;; Parse full signed 61-bit non-negative decimal integer st[i..n) into negative accumulator (reaches 2^60),
   ;; returning 1 on overflow (supports full 18-digit millisecond & random Iceberg snapshot IDs up to 2^60-1!).
@@ -498,7 +491,7 @@
 
   ;; Return true iff `pos` is followed (after optional JSON whitespace) by `,`, `}`, or end of input.
   (def- json-val-delim-ok-p ((js str) (pos i64) (n i64)) -> bool
-    (let ((p (skip-jws js pos n)))
+    (let ((p (_cu/sri-skip-ws js pos n)))
       (or (fx>= p n) (fx= (byte js p) 44) (fx= (byte js p) 125))))
 
   ;; Parse signed 61-bit integer (or JSON `null` -> -1 when `allow-null` is true) at js[pos..n),
@@ -651,7 +644,7 @@
 
   ;; Strict RFC 8259 check of the outer JSON object from js[i..n): strictly self-tail-recursive (O(1) Wasm32 stack).
   (def- rest-shape-lp ((js str) (i i64) (n i64) (st i64) (stk (list i64))) -> bool
-    (let ((p (skip-jws js i n)))
+    (let ((p (_cu/sri-skip-ws js i n)))
       (cond
         ((null stk) (fx>= p n))
         ((fx>= p n) nil)
@@ -661,7 +654,7 @@
   ;; True iff raw is exactly one strictly valid JSON object (optional surrounding whitespace) whose top-level keys
   ;; are unescaped.
   (def- rest-one-object-p ((raw str) (n i64)) -> bool
-    (let ((p0 (skip-jws raw 0 n)))
+    (let ((p0 (_cu/sri-skip-ws raw 0 n)))
       (and (fx< p0 n) (fx= (byte raw p0) 123) (rest-shape-lp raw (fx+ p0 1) n 2 (list 123)))))
 
   ;; Parse top-level Iceberg REST Catalog CAS commit request containing `expected-snapshot-id` (int or null),

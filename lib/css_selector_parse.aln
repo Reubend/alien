@@ -8,6 +8,7 @@
     cssselector-of-type cssselector-has css-parse-selector css-parse-limited css-class-bits css-complex-specificity
     css-selector-specificity)
   (import result :as res)
+  (import common_util :as _cu)
 
   ;; One simple selector. SType carries the name as written (HTML elements match it ASCII case-insensitively, SVG and
   ;; MathML elements exactly) and a tag id slot (-2 unbound); SClass
@@ -48,13 +49,9 @@
            (let ((e (string-find s "*/" (fx+ i 2)))) (if (fx< e 0) n (skip-ws s (fx+ e 2) n))))
           (t i)))
 
-  ;; True when byte b may start an identifier (letter, underscore or non-ASCII).
-  (def- name-start? ((b i64)) -> bool
-    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90)) (fx= b 95) (fx>= b 128)))
-
   ;; True when byte b may continue an identifier.
   (def- name-char? ((b i64)) -> bool
-    (or (name-start? b) (and (fx>= b 48) (fx<= b 57)) (fx= b 45)))
+    (or (_cu/name-start? b) (and (fx>= b 48) (fx<= b 57)) (fx= b 45)))
 
   ;; True when a valid escape (backslash not followed by a newline or EOF) starts at i.
   (def- escape-at? ((s str) (i i64) (n i64)) -> bool
@@ -69,19 +66,14 @@
     (and (fx< i n)
          (let ((b (byte s i)))
            (cond ((fx= b 45) (and (fx< (fx+ i 1) n)
-                                  (or (name-start? (byte s (fx+ i 1))) (fx= (byte s (fx+ i 1)) 45) (escape-at? s (fx+ i 1) n))))
+                                  (or (_cu/name-start? (byte s (fx+ i 1))) (fx= (byte s (fx+ i 1)) 45) (escape-at? s (fx+ i 1) n))))
                  ((fx= b 92) (escape-at? s i n))
-                 (t (name-start? b))))))
-
-  ;; Value of a hex digit or -1.
-  (def- hexv ((b i64)) -> i64
-    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48)) ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-          ((and (fx>= b 65) (fx<= b 70)) (fx- b 55)) (t -1)))
+                 (t (_cu/name-start? b))))))
 
   ;; Reads up to six hex digits from i, returning (values value end).
   (def- hex-run ((s str) (i i64) (n i64) (k i64) (acc i64)) -> (values i64 i64)
-    (if (or (fx>= k 6) (fx>= i n) (fx< (hexv (byte s i)) 0)) (values acc i)
-      (hex-run s (fx+ i 1) n (fx+ k 1) (fx+ (fx* acc 16) (hexv (byte s i))))))
+    (if (or (fx>= k 6) (fx>= i n) (fx< (_cu/hexv (byte s i)) 0)) (values acc i)
+      (hex-run s (fx+ i 1) n (fx+ k 1) (fx+ (fx* acc 16) (_cu/hexv (byte s i))))))
 
   ;; Appends the UTF-8 encoding of scalar cp.
   (def- push-cp ((sb !strbuf) (cp i64)) -> !strbuf
@@ -98,7 +90,7 @@
   (def- escape-cp ((s str) (i i64) (n i64)) -> (values i64 i64)
     (cond
       ((fx>= i n) (values 65533 n))
-      ((fx>= (hexv (byte s i)) 0)
+      ((fx>= (_cu/hexv (byte s i)) 0)
        (bind (v e) (hex-run s i n 0 0)
          (let ((cp (if (or (fx= v 0) (and (fx>= v 55296) (fx<= v 57343)) (fx> v 1114111)) 65533 v))
                (e2 (cond

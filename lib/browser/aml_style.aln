@@ -12,6 +12,7 @@
           style-with-align style-with-justify style-with-text-flags style-with-grid-cols)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
   (import browser.limits :as lim)
   (import browser.aml_ast :as ast)
@@ -26,17 +27,9 @@
   (def empty-style-env () -> StyleEnv
     (make-styleenv (map) (map)))
 
-  ;; Hex digit decode (0..15 or -1).
-  (def- hex-nibble ((b i64)) -> i64
-    (cond
-      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-      ((and (fx>= b 65) (fx<= b 70)) (fx+ (fx- b 65) 10))
-      ((and (fx>= b 97) (fx<= b 102)) (fx+ (fx- b 97) 10))
-      (t -1)))
-
   ;; Parse two hex characters into 0..255 or -1.
   (def- hex-byte ((s str) (i i64)) -> i64
-    (let ((hi (hex-nibble (byte s i))) (lo (hex-nibble (byte s (+ i 1)))))
+    (let ((hi (_cu/hex-val-2 (byte s i))) (lo (_cu/hex-val-2 (byte s (+ i 1)))))
       (if (or (< hi 0) (< lo 0)) -1 (+ (* hi 16) lo))))
 
   ;; Pack R, G, B, A bytes into unsigned 32-bit RGBA integer (0xRRGGBBAA).
@@ -50,7 +43,7 @@
         ((or (= n 0) (not (= (byte tok 0) 35)))
          (res/Err (cat "ERR_STYLE: expected #hex color, got " tok)))
         ((= n 4)
-         (let ((r (hex-nibble (byte tok 1))) (g (hex-nibble (byte tok 2))) (b (hex-nibble (byte tok 3))))
+         (let ((r (_cu/hex-val-2 (byte tok 1))) (g (_cu/hex-val-2 (byte tok 2))) (b (_cu/hex-val-2 (byte tok 3))))
            (if (or (< r 0) (< g 0) (< b 0))
              (res/Err "ERR_STYLE: invalid #RGB color")
              (res/Ok (pack-rgba (* r 17) (* g 17) (* b 17) 255)))))

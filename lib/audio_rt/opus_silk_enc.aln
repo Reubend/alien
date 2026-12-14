@@ -8,6 +8,7 @@
     silk-enc-new silk-enc-reset silk-encode-with-ec silk-encode-frame)
 
   (import audio_rt.opus_rc :as rc)
+  (import common_util :as _cu)
   (import audio_rt.opus_silk_tables :as st)
   (import audio_rt.opus_silk_exact :as sx)
   (import ml.math_pure :as mp)
@@ -70,27 +71,20 @@
                          (i64-vec-make 2 0) (f64-vec-make (fx* 259 cc) 0.0)
                          (silkencstate-tbl e) (silkencstate-ds-fir e) (silkencstate-cos256 e))))
 
-  ;; Small helpers.
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
   (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- iabs ((a i64)) -> i64 (if (fx< a 0) (fx- 0 a) a))
   (def- fabs ((x f64)) -> f64 (if (f64< x 0.0) (f64- 0.0 x) x))
-
-  ;; Wrap integer to signed 32-bit (branchless).
-  (def- wrap-s32 ((x i64)) -> i64
-    (fx- (fxand (fx+ x 2147483648) 4294967295) 2147483648))
 
   ;; Local inlineable `silk_RSHIFT_ROUND` (`sh >= 2`).
   (def- rshift-round-fast ((a i64) (sh i64)) -> i64
     (fxshr (fx+ (fxshr a (fx- sh 1)) 1) 1))
   ;; Local inlineable `silk_RAND` 32-bit LCG step.
   (def- rand-fast ((seed i64)) -> i64
-    (wrap-s32 (fx+ 907633515 (fx* seed 196314165))))
+    (_cu/wrap-s32 (fx+ 907633515 (fx* seed 196314165))))
   ;; Local inlineable `silk_SMULWW` `(a * b) >> 16` wrapped to s32.
   (def- smulww-fast ((a i64) (b i64)) -> i64
     (let* ((ah (fxshr a 16)) (al (fxand a 65535))
            (bh (fxshr b 16)) (bl (fxand b 65535)))
-      (wrap-s32 (fx+ (fx+ (fxshl (fx* ah bh) 16) (fx+ (fx* ah bl) (fx* al bh))) (fxshr (fx* al bl) 16)))))
+      (_cu/wrap-s32 (fx+ (fx+ (fxshl (fx* ah bh) 16) (fx+ (fx* ah bl) (fx* al bh))) (fxshr (fx* al bl) 16)))))
 
   ;; Saturating signed 32-bit add.
   (def- add-sat32 ((a i64) (b i64)) -> i64
@@ -337,7 +331,7 @@
                  (frac (if (f64> dx 1e-12) (f64/ (f64- x-prev xr) dx) 0.5))
                  (w0 (f64* 0.01227184630308513 (f64+ (f64 (fx- step 1)) frac)))
                  (wr (acos-newton xr w0))
-                 (q15 (imax 1 (imin 32766 (round-i64 (f64* wr 10430.378350470453)))))
+                 (q15 (imax 1 (_cu/imin 32766 (round-i64 (f64* wr 10430.378350470453)))))
                  (next-poly (if use-p q p))
                  (nv (eval-lsf-poly next-poly dd x-cur)))
             (find-lsf-roots cos256 p q d dd step (fx+ n-found 1) x-cur nv (i64-vec-set dst n-found q15)))
@@ -384,7 +378,7 @@
              (pq (fxshr (fx* next-out (i64-vec-ref pred i)) 8))
              (inv-step (f64/ 65536.0 (f64 step-q16)))
              (q-raw (round-i64 (f64/ (f64* (f64 (fx- res-q10 pq)) inv-step) 1024.0)))
-             (q-c (imax -10 (imin 10 q-raw)))
+             (q-c (imax -10 (_cu/imin 10 q-raw)))
              (o0 (fxshl q-c 10))
              (o1 (cond ((fx> o0 0) (fx- o0 102)) ((fx< o0 0) (fx+ o0 102)) (t o0)))
              (out-q10 (st/silk-smlawb pq o1 step-q16)))
@@ -460,7 +454,7 @@
     (if (fx>= k nb)
       dst
       (let* ((a (if (fx< k 2) a0 a1))
-             (i0 (if (fx= k 0) (imin ord (fxshr slen 1)) 0))
+             (i0 (if (fx= k 0) (_cu/imin ord (fxshr slen 1)) 0))
              (rms0 (subfr-res-rms in a ord (fx* k slen) i0 slen 0.0 0))
              (srms (f64* 0.005 (subfr-sig-rms in (fx* k slen) 0 slen 0.0)))
              (rms (if (f64> rms0 srms) rms0 srms)))
@@ -495,7 +489,7 @@
            (s2 (fx+ (fx+ s0 s1)
                     (fx+ (fx* (i64-vec-ref in (fx- p 9)) (i64-vec-ref a 8))
                          (fx* (i64-vec-ref in (fx- p 10)) (i64-vec-ref a 9))))))
-      (wrap-s32
+      (_cu/wrap-s32
         (if (fx= d 16)
           (fx+ s2
                (fx+ (fx+ (fx* (i64-vec-ref in (fx- p 11)) (i64-vec-ref a 10))
@@ -515,7 +509,7 @@
              (v (if (fx< ix d)
                   0
                   (let* ((dot (lpc-ana-dot in a p d))
-                         (diff (wrap-s32 (fx- (fxshl (i64-vec-ref in p) 12) dot))))
+                         (diff (_cu/wrap-s32 (fx- (fxshl (i64-vec-ref in p) 12) dot))))
                     (st/silk-sat16 (rshift-round-fast diff 12))))))
         (lpc-analysis-loop in in-off a (fx+ ix 1) len d (i64-vec-set out (fx+ out-off ix) v) out-off))))
 
@@ -537,7 +531,7 @@
                          (s2 (fx+ (fx+ s0 s1)
                                   (fx+ (fx* (i64-vec-ref buf (fx- p 9)) (i64-vec-ref a 8))
                                        (fx* (i64-vec-ref buf (fx- p 10)) (i64-vec-ref a 9)))))
-                         (dot (wrap-s32
+                         (dot (_cu/wrap-s32
                                 (if (fx= d 16)
                                   (fx+ s2
                                        (fx+ (fx+ (fx* (i64-vec-ref buf (fx- p 11)) (i64-vec-ref a 10))
@@ -547,7 +541,7 @@
                                                  (fx+ (fx* (i64-vec-ref buf (fx- p 15)) (i64-vec-ref a 14))
                                                       (fx* (i64-vec-ref buf (fx- p 16)) (i64-vec-ref a 15))))))
                                   s2)))
-                         (diff (wrap-s32 (fx- (fxshl (i64-vec-ref buf p) 12) dot))))
+                         (diff (_cu/wrap-s32 (fx- (fxshl (i64-vec-ref buf p) 12) dot))))
                     (st/silk-sat16 (st/silk-rshift-round diff 12))))))
         (lpc-analysis-self (i64-vec-set buf (fx+ out-off ix) v) in-off a (fx+ ix 1) len d out-off))))
 
@@ -830,7 +824,7 @@
              (l7 (fx+ l6 (fxshr (fx* (i64-vec-ref buf (fx- sp 8)) (i64-vec-ref a 7)) 16)))
              (l8 (fx+ l7 (fxshr (fx* (i64-vec-ref buf (fx- sp 9)) (i64-vec-ref a 8)) 16)))
              (l9 (fx+ l8 (fxshr (fx* (i64-vec-ref buf (fx- sp 10)) (i64-vec-ref a 9)) 16)))
-             (lp (wrap-s32
+             (lp (_cu/wrap-s32
                    (if (fx= ord 16)
                      (let* ((l10 (fx+ l9 (fxshr (fx* (i64-vec-ref buf (fx- sp 11)) (i64-vec-ref a 10)) 16)))
                             (l11 (fx+ l10 (fxshr (fx* (i64-vec-ref buf (fx- sp 12)) (i64-vec-ref a 11)) 16)))
@@ -847,7 +841,7 @@
                         (t2 (fx+ t1 (fxshr (fx* (i64-vec-ref buf (fx- p 2)) (i64-vec-ref b-q14 (fx+ b-off 2))) 16)))
                         (t3 (fx+ t2 (fxshr (fx* (i64-vec-ref buf (fx- p 3)) (i64-vec-ref b-q14 (fx+ b-off 3))) 16)))
                         (t4 (fx+ t3 (fxshr (fx* (i64-vec-ref buf (fx- p 4)) (i64-vec-ref b-q14 (fx+ b-off 4))) 16))))
-                   (fxshl (wrap-s32 t4) 1))
+                   (fxshl (_cu/wrap-s32 t4) 1))
                  0))
              (e0s (fx* (i64-vec-ref buf (fx- ep 1)) (i64-vec-ref a-sh 0)))
              (e1s (fx+ e0s (fx* (i64-vec-ref buf (fx- ep 2)) (i64-vec-ref a-sh 1))))
@@ -881,7 +875,7 @@
                  ((f64> dx 7800.0) (round-i64 (f64* (f64+ dx 1280.0) 0.00006103515625)))
                  ((f64< dx -7800.0) (round-i64 (f64* (f64- dx 1280.0) 0.00006103515625)))
                  (t 0)))
-             (q (imax -127 (imin 127 q-raw)))
+             (q (imax -127 (_cu/imin 127 q-raw)))
              (e0 (fxshl q 14))
              (e1 (cond ((fx> e0 0) (fx- e0 1280)) ((fx< e0 0) (fx+ e0 1280)) (t e0)))
              (e2 (fx+ e1 off-q14))
@@ -889,12 +883,12 @@
              (rv (fx+ e3 ltp-q14))
              (sv (add-sat32 rv lp-q14))
              (ov (st/silk-sat16 (rshift-round-fast (smulww-fast sv gain-q10) 8)))
-             (err-i (imax -2147483648 (imin 2147483647 (round-i64 (f64- (f64 sv) target-q14)))))
-             (rs1 (wrap-s32 (fx+ rs q)))
+             (err-i (imax -2147483648 (_cu/imin 2147483647 (round-i64 (f64- (f64 sv) target-q14)))))
+             (rs1 (_cu/wrap-s32 (fx+ rs q)))
              ((b1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set buf sp sv) ep err-i)
                                                       (fx+ xq-b (fx+ base i)) ov)
                                          (fx+ base i) q))
-             ((b2 !i64-vec) (if (fx= sig 2) (i64-vec-set b1 s-idx (wrap-s32 (fxshl rv 1))) b1)))
+             ((b2 !i64-vec) (if (fx= sig 2) (i64-vec-set b1 s-idx (_cu/wrap-s32 (fxshl rv 1))) b1)))
         (nsq-subfr-loop in base a a-sh ord sig b-q14 b-off lag gain-q10 inv-g off-q14 (fx+ i 1) slen (fx+ s-idx 1) rs1
                         xq-b slpc-b eb-b seed-ix b2))))
 
@@ -993,7 +987,7 @@
 
   ;; Sum absolute values of 16 samples starting at `off` after right-shifting by `sh`.
   (def- sum-blk-abs ((p i64-vec) (off i64) (sh i64) (k i64) (acc i64)) -> i64
-    (if (fx>= k 16) acc (sum-blk-abs p off sh (fx+ k 1) (fx+ acc (fxshr (iabs (i64-vec-ref p (fx+ off k))) sh)))))
+    (if (fx>= k 16) acc (sum-blk-abs p off sh (fx+ k 1) (fx+ acc (fxshr (_cu/iabs (i64-vec-ref p (fx+ off k))) sh)))))
 
   ;; Find minimal `nLshifts` (`0..10`) so block `sum_pulses <= 16`.
   (def- find-blk-shift ((p i64-vec) (off i64) (sh i64)) -> (values i64 i64)
@@ -1005,7 +999,7 @@
     (if (fx>= k 16)
       ap
       (fill-shifted-blk p off sh (fx+ k 1)
-                        (i64-vec-set ap (fx+ off k) (fxshr (iabs (i64-vec-ref p (fx+ off k))) sh)))))
+                        (i64-vec-set ap (fx+ off k) (fxshr (_cu/iabs (i64-vec-ref p (fx+ off k))) sh)))))
 
   ;; Compute `sums`, `nls`, and `ap` across all `iter` shell blocks.
   (def- prep-pulses-blocks ((p i64-vec) (i i64) (iter i64) (sums !i64-vec) (nls !i64-vec) (ap !i64-vec))
@@ -1053,7 +1047,7 @@
   (def- enc-blk-lsbs ((enc !i64-vec) (p i64-vec) (base i64) (k i64) (nl i64) (lsb-icdf i64-vec)) -> !i64-vec
     (if (fx>= k 16)
       enc
-      (enc-blk-lsbs (enc-sample-lsbs enc (iabs (i64-vec-ref p (fx+ base k))) (fx- nl 1) lsb-icdf)
+      (enc-blk-lsbs (enc-sample-lsbs enc (_cu/iabs (i64-vec-ref p (fx+ base k))) (fx- nl 1) lsb-icdf)
                     p base (fx+ k 1) nl lsb-icdf)))
 
   ;; Encode LSBs across all `iter` blocks on `EcEncFast`.
@@ -1084,7 +1078,7 @@
       (let ((sp (fxor (i64-vec-ref sums i) (fxshl (i64-vec-ref nls i) 5))))
         (if (fx<= sp 0)
           (enc-all-signs enc (fx+ i 1) iter p sums nls sign-tab s-base)
-          (let ((p0 (i64-vec-ref sign-tab (fx+ s-base (imin (fxand sp 31) 6)))))
+          (let ((p0 (i64-vec-ref sign-tab (fx+ s-base (_cu/imin (fxand sp 31) 6)))))
             (enc-all-signs (enc-blk-signs enc p (fxshl i 4) 0 p0) (fx+ i 1) iter p sums nls sign-tab s-base))))))
 
   ;; Compute integer log2 entropy cost of `sums` + `nls` under rate level `rl` (`0..8`, ZERO `mp/log` calls!).
@@ -1144,9 +1138,9 @@
              (base (i64-vec-ref ec-ix i))
              ((e1 !i64-vec) (cond
                               ((fx<= ix 0)
-                               (rc/ec-encf-icdf (rc/ec-encf-icdf enc 0 cb2-icdf base 8) (imin 6 (fx- 0 ix)) ext-icdf 0 8))
+                               (rc/ec-encf-icdf (rc/ec-encf-icdf enc 0 cb2-icdf base 8) (_cu/imin 6 (fx- 0 ix)) ext-icdf 0 8))
                               ((fx>= ix 8)
-                               (rc/ec-encf-icdf (rc/ec-encf-icdf enc 8 cb2-icdf base 8) (imin 6 (fx- ix 8)) ext-icdf 0 8))
+                               (rc/ec-encf-icdf (rc/ec-encf-icdf enc 8 cb2-icdf base 8) (_cu/imin 6 (fx- ix 8)) ext-icdf 0 8))
                               (t (rc/ec-encf-icdf enc ix cb2-icdf base 8)))))
         (enc-nlsf-res e1 nlsf-i ec-ix cb2-icdf ext-icdf (fx+ i 1) ord))))
 
@@ -1449,7 +1443,7 @@
     (if (fx>= j 5)
       (values best-q best-e best-i best-j)
       (let* ((lvl (fx+ lo (fx* step (fx+ (fxshl j 1) 1))))
-             (e (iabs (fx- target lvl))))
+             (e (_cu/iabs (fx- target lvl))))
         (if (fx< e best-e)
           (quant-one-pred-sub target lo step i (fx+ j 1) lvl e i j)
           (quant-one-pred-sub target lo step i (fx+ j 1) best-q best-e best-i best-j)))))

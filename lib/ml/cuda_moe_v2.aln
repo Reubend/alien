@@ -16,6 +16,7 @@
 
 (module ml.cuda_moe_v2
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (import ml.cuda_moe_gateup :as mg)
   (import ml.cuda_moe_v2_tc :as tc)
   (import ml.cuda_moe_v2_f32 :as f32k)
@@ -49,16 +50,9 @@
              (fx<= (mr/ceil-div dd 128) 65535)
              (fx< p-work 4294967296)))))
 
-  ;; Emits a single-predicate NULL check over all ptrs using unsigned min into %rd30 (0 iff any ptr == 0).
-  (def- null-ptr-min-lines ((ptrs (list str)) (first bool)) -> (list str)
-    (if (null ptrs) nil
-      (cons (if first (cat "mov.u64 %rd30, " (car ptrs))
-              (cat "min.u64 %rd30, %rd30, " (car ptrs)))
-            (null-ptr-min-lines (cdr ptrs) nil))))
-
   ;; Emits NULL-pointer guard into %p29 (true iff any register in ptrs is 0).
   (def- null-ptr-check ((ptrs (list str))) -> (list str)
-    (append (null-ptr-min-lines ptrs t)
+    (append (_cu/null-ptr-min-lines ptrs t)
             (list "setp.eq.u64 %p29, %rd30, 0")))
 
   ;; Fails closed on invalid MoeRouteCfg for MoE v2.

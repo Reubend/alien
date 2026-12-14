@@ -7,6 +7,7 @@
 
 (module ml.recsys_layers
   (import ml.num :as num)
+  (import common_util :as _cu)
   (import ml.philox :as ph)
   (import ml.shape :as sh)
   (import ml.tensor :as ten)
@@ -146,18 +147,6 @@
   (def- valid-eps-p ((eps f64)) -> bool
     (and (num/f64-finite-p eps) (f64> eps 0.0)))
 
-  ;; True when dt is a supported floating-point tensor dtype.
-  (def- float-dtype-p ((dt sym)) -> bool
-    (or (eq dt 'f32) (eq dt 'f64) (eq dt 'bf16) (eq dt 'f16)))
-
-  ;; Returns the last element of a non-empty list of i64.
-  (def- last-i64 ((xs (list i64))) -> i64
-    (if (null (cdr xs)) (car xs) (last-i64 (cdr xs))))
-
-  ;; Returns element idx of xs.
-  (def- nth-i64 ((xs (list i64)) (idx i64)) -> i64
-    (if (fx= idx 0) (car xs) (nth-i64 (cdr xs) (fx- idx 1))))
-
   ;; Looks up a required parameter tensor by key or raises a descriptive error.
   (def- param-get ((where str) (params (map str ten/Tensor)) (k str)) -> ten/Tensor
     (let ((v (map-get-or params k nil)))
@@ -183,11 +172,11 @@
   (def- check-last-dim ((where str) (x ten/Tensor) (dim i64)) -> bool
     (let ((shx (ten/tensor-shape x)))
       (cond
-        ((not (float-dtype-p (ten/tensor-dtype x)))
+        ((not (_cu/float-dtype-p (ten/tensor-dtype x)))
          (error (cat where ": input must have a floating-point dtype")))
         ((null shx)
          (error (cat where ": input must have rank >= 1")))
-        ((not (fx= (last-i64 shx) dim))
+        ((not (fx= (_cu/last-i64 shx) dim))
          (error (cat where ": input last dimension mismatch")))
         (t t))))
 
@@ -342,10 +331,6 @@
       ((fx<= emb-dim 0) (error "fm-cfg: emb-dim must be positive"))
       (t (make-fmcfg num-fields emb-dim reduce-sum-p))))
 
-  ;; True when dt is a low/single-precision float dtype (f32, bf16, f16) whose squares never overflow f64.
-  (def- fm-dtype-p ((dt sym)) -> bool
-    (or (eq dt 'f32) (eq dt 'bf16) (eq dt 'f16)))
-
   ;; Internal O(F * D) forward/backward FM interaction returning widened f64 [B, D] before optional reduction/cast.
   ;; Requires f32, bf16, or f16 input so f64 accumulation cannot overflow on finite values. Uses direct x0 * x1
   ;; for F == 2 and Rendle (2010) 0.5 * ((sum_f x_f)^2 - sum_f x_f^2) in f64 for F >= 3 (cancellation error
@@ -353,16 +338,16 @@
   (def- fm-order2-vec-f64 ((x ten/Tensor)) -> ten/Tensor
     (let ((shx (ten/tensor-shape x)))
       (cond
-        ((not (fm-dtype-p (ten/tensor-dtype x)))
+        ((not (_cu/fp-dt-p (ten/tensor-dtype x)))
          (error "fm-order2-vec-fwd: input dtype must be f32, bf16, or f16 (widened to f64 for overflow safety)"))
         ((not (fx= (len shx) 3))
          (error "fm-order2-vec-fwd: input must have rank 3 [B, F, D]"))
-        ((fx< (nth-i64 shx 1) 2)
+        ((fx< (_cu/nth-i64 shx 1) 2)
          (error "fm-order2-vec-fwd: num-fields F must be >= 2"))
         (t
-         (let* ((bsz (nth-i64 shx 0))
-                (nf (nth-i64 shx 1))
-                (dim (nth-i64 shx 2))
+         (let* ((bsz (_cu/nth-i64 shx 0))
+                (nf (_cu/nth-i64 shx 1))
+                (dim (_cu/nth-i64 shx 2))
                 (a (cast-like x 'f64)))
            (if (fx= nf 2)
              (let ((x0 (ten/t-reshape (ten/t-slice a 1 0 1) (list bsz dim)))
@@ -385,9 +370,9 @@
       (cond
         ((not (fx= (len shx) 3))
          (error "fm-order2-fwd: input must have rank 3 [B, F, D]"))
-        ((not (fx= (nth-i64 shx 1) (fmcfg-num-fields cfg)))
+        ((not (fx= (_cu/nth-i64 shx 1) (fmcfg-num-fields cfg)))
          (error "fm-order2-fwd: input field count does not match FmCfg"))
-        ((not (fx= (nth-i64 shx 2) (fmcfg-emb-dim cfg)))
+        ((not (fx= (_cu/nth-i64 shx 2) (fmcfg-emb-dim cfg)))
          (error "fm-order2-fwd: input embedding dim does not match FmCfg"))
         (t
          (let* ((dt (ten/tensor-dtype x))
@@ -437,7 +422,7 @@
           (shv (ten/tensor-shape v))
           (shu (ten/tensor-shape u)))
       (cond
-        ((not (and (float-dtype-p (ten/tensor-dtype x0)) (float-dtype-p (ten/tensor-dtype x))))
+        ((not (and (_cu/float-dtype-p (ten/tensor-dtype x0)) (_cu/float-dtype-p (ten/tensor-dtype x))))
          (cons 'err "low-rank-cross-layer-fwd: x0 and x must have floating-point dtypes"))
         ((not (eq (ten/tensor-dtype x0) (ten/tensor-dtype x)))
          (cons 'err "low-rank-cross-layer-fwd: x0 and x dtypes must match"))
@@ -448,10 +433,10 @@
         ((or (not (fx= (len shv) 2)) (not (fx= (len shu) 2)))
          (cons 'err "low-rank-cross-layer-fwd: u and v must be 2D matrices"))
         (t
-         (let ((d (last-i64 shx))
-               (r (nth-i64 shv 0)))
+         (let ((d (_cu/last-i64 shx))
+               (r (_cu/nth-i64 shv 0)))
            (cond
-             ((or (fx<= r 0) (not (fx= (nth-i64 shv 1) d)))
+             ((or (fx<= r 0) (not (fx= (_cu/nth-i64 shv 1) d)))
               (cons 'err "low-rank-cross-layer-fwd: v shape must be [rank, in-dim]"))
              ((not (equal shu (list d r)))
               (cons 'err "low-rank-cross-layer-fwd: u shape must be [in-dim, rank]"))
@@ -544,12 +529,12 @@
   (def- flatten-compression-input ((x ten/Tensor) (in-dim i64)) -> (pair i64 ten/Tensor)
     (let ((shx (ten/tensor-shape x)))
       (cond
-        ((not (float-dtype-p (ten/tensor-dtype x)))
+        ((not (_cu/float-dtype-p (ten/tensor-dtype x)))
          (error "linear-compression-fwd: input must have a floating-point dtype"))
-        ((and (fx= (len shx) 2) (fx= (nth-i64 shx 1) in-dim))
-         (cons (nth-i64 shx 0) x))
-        ((and (fx= (len shx) 3) (fx= (fx* (nth-i64 shx 1) (nth-i64 shx 2)) in-dim))
-         (let ((b (nth-i64 shx 0)))
+        ((and (fx= (len shx) 2) (fx= (_cu/nth-i64 shx 1) in-dim))
+         (cons (_cu/nth-i64 shx 0) x))
+        ((and (fx= (len shx) 3) (fx= (fx* (_cu/nth-i64 shx 1) (_cu/nth-i64 shx 2)) in-dim))
+         (let ((b (_cu/nth-i64 shx 0)))
            (cons b (ten/t-reshape x (list b in-dim)))))
         (t (error "linear-compression-fwd: input shape must be [B, in-dim] or [B, F, D] with F*D == in-dim")))))
 

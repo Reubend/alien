@@ -9,6 +9,7 @@
 
 (module ml.cuda_jagged_plan
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.cuda_graph :as cg)
   (import ml.cuda_jagged_attn :as ja)
@@ -131,16 +132,13 @@
                                   (str m) (str n) (str k) (str ta) (str tb) (str bias) "0")
                             " ")))
 
-  ;; Formats a boolean as "1" or "0".
-  (def- b01 ((b bool)) -> str (if b "1" "0"))
-
   ;; Stream-ordered HSTU_ATTN_FWD routed through EXT_MULTI to rt_cuda_jagged_attn (bf16/f32 + fused gate).
   (def- ext-hstu-fwd! ((sess rt/RtSession) (q i64) (k i64) (v i64) (cu i64) (out i64)
                        (h i64) (d i64) (alpha f64) (inv-n f64) (causal bool) (opts (list any)))
     -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join
                  (append (list "EXT_MULTI" "HSTU_ATTN_FWD" (str q) (str k) (str v) (str cu) (str out)
-                               (str h) (str d) (str alpha) (str inv-n) (b01 causal))
+                               (str h) (str d) (str alpha) (str inv-n) (_cu/bool-s causal))
                          (ja/ja-opts->toks opts))
                  " ")))
 
@@ -150,7 +148,7 @@
                        (causal bool) (opts (list any))) -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join
                  (append (list "EXT_MULTI" "HSTU_ATTN_BWD" (str q) (str k) (str v) (str cu) (str dout)
-                               (str dq) (str dk) (str dv) (str h) (str d) (str alpha) (str inv-n) (b01 causal))
+                               (str dq) (str dk) (str dv) (str h) (str d) (str alpha) (str inv-n) (_cu/bool-s causal))
                          (ja/ja-opts->toks opts))
                  " ")))
 
@@ -241,14 +239,10 @@
   (def jagged-bmm-plan-free! ((sess rt/RtSession) (plan JaggedBmmPlan)) -> (pair sym any) (!io !net !try)
     (rt/rt-plan-free sess (jaggedbmmplan-plan-id plan)))
 
-  ;; Product of a shape list.
-  (def- shape-numel ((sh (list i64)) (acc i64)) -> i64
-    (if (null sh) acc (shape-numel (cdr sh) (fx* acc (car sh)))))
-
   ;; Captures a compiled JaggedBmmPlan into a single-RPC CUDA Graph over fixed input handles + persistent out-h.
   (def jagged-bmm-cgraph-compile! ((sess rt/RtSession) (plan JaggedBmmPlan) (in-handles (list i64)))
     -> (pair sym any) (!io !net !try)
-    (let* ((out-n (shape-numel (jaggedbmmplan-out-shape plan) 1))
+    (let* ((out-n (_cu/prod-2 (jaggedbmmplan-out-shape plan) 1))
            (ao (cg/cg-alloc! sess (str (jaggedbmmplan-dt plan)) out-n)))
       (if (eq (car ao) 'err)
         ao

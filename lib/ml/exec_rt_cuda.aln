@@ -6,6 +6,7 @@
 
 (module ml.exec_rt_cuda
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.shape :as sh)
   (import ml.tensor :as ten)
@@ -126,10 +127,6 @@
          (cons 'err (cat "ml-run!: CUDA bmm unsupported dtype: " (str arg1)))))
       ((eq family 'fused) (fz/fz-build-kernel arg1))
       (t (cons 'err (cat "ml-run!: unknown CUDA op family: " (str family))))))
-
-  ;; Returns t iff dt is a 16-bit half-precision float dtype (bf16 or f16).
-  (def- half-dt-p ((dt sym)) -> bool
-    (or (eq dt 'bf16) (eq dt 'f16)))
 
   ;; Returns the canonical PTX .entry name matching cuda_ops.aln for (family, arg1, arg2).
   (def- cuda-op-entry-name ((family sym) (arg1 any) (arg2 any)) -> str
@@ -383,7 +380,7 @@
                                  (out-off i64)
                                  (out-strides (list i64))
                                  (st erl/LowerState)) -> (pair sym any) (!io !fs !net !try)
-    (if (half-dt-p dt)
+    (if (_cu/half-dt-p dt)
       (cons 'ok (erl/emit-op st (ew/fmt-copy-strided in-ref in-off shape in-strides out-numel out-off out-strides)))
       (let* ((full-cover (and (fx= out-off 0) (fx= (sh/shape-numel shape) out-numel)
                               (equal out-strides (sh/shape-contiguous-strides shape))))
@@ -430,7 +427,7 @@
 
   ;; Emits CUDA unary elementwise op via ALLOC + cuda-op-unary-kernel (bf16/f16 compute in f32 in VRAM).
   (def- cuda-emit-unary! ((sess rt/RtSession) (op sym) (dt sym) (in-ref str) (numel i64) (st erl/LowerState)) -> (pair sym any) (!io !fs !net !try)
-    (if (half-dt-p dt)
+    (if (_cu/half-dt-p dt)
       (let* ((e-up (erl/emit-op st (cat "CAST f32 " in-ref)))
              (r-f32 (cuda-emit-unary! sess op 'f32 (car e-up) numel (cdr e-up))))
         (if (eq (car r-f32) 'err)
@@ -468,14 +465,14 @@
                            (numel i64)
                            (same-shape bool)
                            (st erl/LowerState)) -> (pair sym any) (!io !fs !net !try)
-    (if (half-dt-p in-dt)
+    (if (_cu/half-dt-p in-dt)
       (let* ((ea (erl/emit-op st (cat "CAST f32 " a-ref)))
              (eb (erl/emit-op (cdr ea) (cat "CAST f32 " b-ref)))
-             (mid-out-dt (if (half-dt-p out-dt) 'f32 out-dt))
+             (mid-out-dt (if (_cu/half-dt-p out-dt) 'f32 out-dt))
              (r-f32 (cuda-emit-binary! sess op 'f32 mid-out-dt (car ea) (car eb) numel same-shape (cdr eb))))
         (cond
           ((eq (car r-f32) 'err) r-f32)
-          ((half-dt-p out-dt)
+          ((_cu/half-dt-p out-dt)
            (cons 'ok (erl/emit-op (cdr (cdr r-f32)) (cat "CAST " (str out-dt) " " (car (cdr r-f32))))))
           (t r-f32)))
       (let* ((in-dt-s (str in-dt))
@@ -515,7 +512,7 @@
                           (b-ref str)
                           (numel i64)
                           (st erl/LowerState)) -> (pair sym any) (!io !fs !net !try)
-    (if (half-dt-p dt)
+    (if (_cu/half-dt-p dt)
       (let* ((ea (erl/emit-op st (cat "CAST f32 " a-ref)))
              (eb (erl/emit-op (cdr ea) (cat "CAST f32 " b-ref)))
              (r-f32 (cuda-emit-where! sess 'f32 cond-ref (car ea) (car eb) numel (cdr eb))))
@@ -554,10 +551,10 @@
                          (numel i64)
                          (st erl/LowerState)) -> (pair sym any) (!io !fs !net !try)
     (cond
-      ((or (half-dt-p src-dt) (half-dt-p dst-dt))
+      ((or (_cu/half-dt-p src-dt) (_cu/half-dt-p dst-dt))
        (cond
-         ((or (eq src-dt 'f32) (eq src-dt 'f64) (half-dt-p src-dt))
-          (if (or (eq dst-dt 'f32) (eq dst-dt 'f64) (half-dt-p dst-dt))
+         ((or (eq src-dt 'f32) (eq src-dt 'f64) (_cu/half-dt-p src-dt))
+          (if (or (eq dst-dt 'f32) (eq dst-dt 'f64) (_cu/half-dt-p dst-dt))
             (cons 'ok (erl/emit-op st (cat "CAST " (str dst-dt) " " in-ref)))
             (let* ((e-up (erl/emit-op st (cat "CAST f32 " in-ref))))
               (cuda-emit-cast! sess 'f32 dst-dt (car e-up) numel (cdr e-up)))))
@@ -901,7 +898,7 @@
   (def- cuda-lower-gemm-ptx! ((sess rt/RtSession) (dt sym) (a-ref str) (b-ref str)
                               (m i64) (n i64) (k i64) (st erl/LowerState)) -> (pair sym any) (!io !fs !net !try)
     (let* ((dt-s (str dt))
-           (half-p (half-dt-p dt))
+           (half-p (_cu/half-dt-p dt))
            (e-a (if half-p (erl/emit-op st (cat "CAST f32 " a-ref)) (cons a-ref st)))
            (e-b (if half-p (erl/emit-op (cdr e-a) (cat "CAST f32 " b-ref)) (cons b-ref (cdr e-a))))
            (work-dt (if half-p 'f32 dt))
@@ -938,7 +935,7 @@
   (def- cuda-lower-bmm-ptx! ((sess rt/RtSession) (dt sym) (a-ref str) (b-ref str)
                              (nb i64) (m i64) (n i64) (k i64) (st erl/LowerState)) -> (pair sym any) (!io !fs !net !try)
     (let* ((dt-s (str dt))
-           (half-p (half-dt-p dt))
+           (half-p (_cu/half-dt-p dt))
            (e-a (if half-p (erl/emit-op st (cat "CAST f32 " a-ref)) (cons a-ref st)))
            (e-b (if half-p (erl/emit-op (cdr e-a) (cat "CAST f32 " b-ref)) (cons b-ref (cdr e-a))))
            (work-dt (if half-p 'f32 dt))
@@ -1040,7 +1037,7 @@
              (cons 'err (cons "ml-run!: reduce max requires axis_len > 0 (empty reduction axis)" st)))
             ((fx<= alen 0) (cuda-alloc-zero dt out-n st))
             (t
-             (let* ((half-p (half-dt-p dt))
+             (let* ((half-p (_cu/half-dt-p dt))
                     (e-in (if half-p (erl/emit-op st (cat "CAST f32 " (car in-refs))) (cons (car in-refs) st)))
                     (work-ref (car e-in))
                     (st-w (cdr e-in))
@@ -1093,7 +1090,7 @@
            (cols (sh/shape-numel (cdr (ten/tensor-shape tbl))))
            (idx-n (ten/tensor-numel idx))
            (out-n (fx* idx-n cols))
-           (half-p (half-dt-p dt))
+           (half-p (_cu/half-dt-p dt))
            (e-in (if half-p (erl/emit-op st (cat "CAST f32 " (car in-refs))) (cons (car in-refs) st)))
            (tbl-ref (car e-in))
            (st-w (cdr e-in))
@@ -1141,7 +1138,7 @@
            (cols (sh/shape-numel (ew/list-drop-i64 (ten/tensor-shape src) idx-rank)))
            (idx-n (ten/tensor-numel idx))
            (out-n (fx* rows cols))
-           (half-p (half-dt-p dt))
+           (half-p (_cu/half-dt-p dt))
            (e-src (if half-p (erl/emit-op st (cat "CAST f32 " (car (cdr in-refs)))) (cons (car (cdr in-refs)) st)))
            (src-ref (car e-src))
            (st-w (cdr e-src))
@@ -1193,7 +1190,7 @@
         (cons 'err (cons (cat "ml-run!: concat shape error: " (cdr rr)) st))
         (let* ((inner (car (cdr (cdr (cdr (cdr (cdr rr)))))))
                (out-st (sh/shape-contiguous-strides (ten/tensor-shape tn)))
-               (half-p (half-dt-p dt))
+               (half-p (_cu/half-dt-p dt))
                (up (if half-p (cuda-cast-refs-to-f32 in-refs st nil) (cons in-refs st)))
                (work-dt (if half-p 'f32 dt))
                (ra (cuda-alloc-uninit work-dt numel (cdr up))))
@@ -1258,7 +1255,7 @@
              (cons 'err (cons (cdr rf) st))
              (cons 'ok (erl/emit-op st (cat "FILL " dt-s " " (str numel) " " (cdr rf)))))))
         ;; All f16-representable indices and integers through 2^24 are exact in f32.
-        ((and (eq op 'arange) (half-dt-p dt)
+        ((and (eq op 'arange) (_cu/half-dt-p dt)
               (or (eq dt 'f16) (fx<= (car attrs) 16777217)))
          (let* ((n (car attrs))
                 (r (cuda-emit-arange! sess 'f32 n st)))

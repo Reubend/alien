@@ -6,6 +6,7 @@
 
 (module binfmt_wire
   (import result :as r)
+  (import common_util :as _cu)
   (export BinfmtLimits make-binfmtlimits binfmtlimits-p
           binfmtlimits-max-phdrs binfmtlimits-max-shdrs binfmtlimits-max-syms binfmtlimits-max-relas
           binfmtlimits-max-cmds binfmtlimits-max-line-rows binfmtlimits-max-str-len binfmtlimits-max-imports
@@ -481,17 +482,13 @@
   ;; Hex and UUID formatters
   ;; ---------------------------------------------------------------------------
 
-  ;; Return the ASCII byte for lowercase hex nibble d (0..15).
-  (def- hex-digit ((d i64)) -> i64
-    (if (fx< d 10) (fx+ 48 d) (fx+ 87 d)))
-
   ;; Append lowercase hex bytes of s[i..end) to sb.
   (def- hex-bytes-loop ((s str) (i i64) (end i64) (sb !strbuf)) -> !strbuf
     (if (fx>= i end)
       sb
       (let* ((b (byte s i))
-             ((sb1 !strbuf) (strbuf-push-byte! sb (hex-digit (fxshr b 4)))))
-        (hex-bytes-loop s (fx+ i 1) end (strbuf-push-byte! sb1 (hex-digit (fxand b 15)))))))
+             ((sb1 !strbuf) (strbuf-push-byte! sb (_cu/hex-nib (fxshr b 4)))))
+        (hex-bytes-loop s (fx+ i 1) end (strbuf-push-byte! sb1 (_cu/hex-nib (fxand b 15)))))))
 
   ;; Encode n bytes of s starting at off as lowercase hexadecimal (returns "" if out of bounds or > 32 MiB input).
   (def bytes-to-hex ((s str) (off i64) (n i64)) -> str
@@ -507,7 +504,7 @@
   (def- push-hex-fx ((av i64) (sh i64) (sb !strbuf)) -> !strbuf
     (if (fx< sh 0)
       sb
-      (push-hex-fx av (fx- sh 4) (strbuf-push-byte! sb (hex-digit (fxand (fxshr av sh) 15))))))
+      (push-hex-fx av (fx- sh 4) (strbuf-push-byte! sb (_cu/hex-nib (fxand (fxshr av sh) 15))))))
 
   ;; Accumulate lowercase hex digits for an arbitrary non-negative exact BigInt.
   (def- hex-big-loop ((n int) (min-d i64) (acc (list i64))) -> (list i64)
@@ -515,7 +512,7 @@
       acc
       (let* ((r (mod n 16))
              (d (if (fixnump r) (int r) (error "binfmt_wire: non-fixnum nibble"))))
-        (hex-big-loop (/ n 16) (fx- min-d 1) (cons (hex-digit d) acc)))))
+        (hex-big-loop (/ n 16) (fx- min-d 1) (cons (_cu/hex-nib d) acc)))))
 
   ;; Push a list of ASCII bytes into sb.
   (def- push-byte-list ((xs (list i64)) (sb !strbuf)) -> !strbuf

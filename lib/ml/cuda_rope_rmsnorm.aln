@@ -16,6 +16,7 @@
 
 (module ml.cuda_rope_rmsnorm
   (import ml.gpu_fe :as fe)
+  (import common_util :as _cu)
   (import ml.gpu_verify :as gv)
   (export rope-dt-ok-p rope-layout-ok-p rope-u64-ok-p
           rope-bwd-num-splits rope-bwd-tile-rows
@@ -34,13 +35,9 @@
   (def rope-layout-ok-p ((layout any)) -> bool
     (or (eq layout 'interleaved) (eq layout 'half-split)))
 
-  ;; True when dt is a 16-bit float dtype.
-  (def- half-dt-p ((dt sym)) -> bool
-    (or (eq dt 'bf16) (eq dt 'f16)))
-
   ;; True when 16-bit head-dim qualifies for aligned u64/u32 fast paths (multiple of 4).
   (def rope-u64-ok-p ((dt sym) (head-dim i64)) -> bool
-    (and (half-dt-p dt) (fx> head-dim 0) (fx= (fxmod head-dim 4) 0)))
+    (and (_cu/half-dt-p dt) (fx> head-dim 0) (fx= (fxmod head-dim 4) 0)))
 
   ;; Fails closed when dt is not a supported element dtype.
   (def- assert-dt! ((who str) (dt sym)) -> bool
@@ -1531,7 +1528,7 @@
   (def rmsnorm-rope-bwd-stage1-grid ((dt sym) (n-tokens i64) (n-heads i64) (head-dim i64)) -> (list i64)
     (let* ((_dt (assert-dt! "rmsnorm-rope-bwd-stage1-grid" dt))
            (cols (fx* n-heads head-dim))
-           (odd-half (and (half-dt-p dt) (fx= (fxand cols 1) 1)))
+           (odd-half (and (_cu/half-dt-p dt) (fx= (fxand cols 1) 1)))
            (units (if odd-half (fx/ (fx+ n-tokens 1) 2) n-tokens))
            (s (rope-bwd-num-splits units cols)))
       (list s 1 1)))

@@ -14,6 +14,7 @@
     pq8-build pq8-search pq8-search-batch pq8-count pq8-code-bytes pq8-encode pq8-decode)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db.vector :as vec)
 
@@ -24,17 +25,14 @@
   ;; Larger of two i64 values.
   (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
 
-  ;; Smaller of two i64 values.
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
   ;; Clamp header-stored multiplier x into [lo, 2^31 - 1] so AVQ1 encode/decode always roundtrips.
-  (def- clamp-u31 ((lo i64) (x i64)) -> i64 (imax lo (imin 2147483647 x)))
+  (def- clamp-u31 ((lo i64) (x i64)) -> i64 (imax lo (_cu/imin 2147483647 x)))
 
   ;; Overflow-safe candidate count min(n, max(kk, kk * factor)) without 61-bit fixnum wraparound.
   (def- safe-mul-cap ((n i64) (kk i64) (factor i64)) -> i64
     (cond
       ((or (fx<= n 0) (fx<= kk 0)) 0)
-      ((fx<= factor 1) (imin n kk))
+      ((fx<= factor 1) (_cu/imin n kk))
       ((fx> factor (fx/ n kk)) n)
       (t (fx* kk factor))))
 
@@ -145,7 +143,7 @@
   (def- scan-ham ((s !f64-vec) (qc u8-vec) (codes u8-vec) (nb i64) (start i64) (n i64) (b i64)
                   (ei i32-vec) (eu u8-vec)) -> !f64-vec
     (if (fx>= start n) s
-      (let* ((cnt (imin (block-rows) (fx- n start)))
+      (let* ((cnt (_cu/imin (block-rows) (fx- n start)))
              ((s1 !f64-vec) (u8-vec-hamming-rows qc codes nb start cnt s)))
         (scan-ham (f64-beam-merge s1 0 ei start cnt b eu) qc codes nb (fx+ start cnt) n b ei eu))))
 
@@ -153,7 +151,7 @@
   (def- scan-adc ((s !f64-vec) (codes u8-vec) (m i64) (lut f64-vec) (start i64) (n i64) (b i64)
                   (ei i32-vec) (eu u8-vec)) -> !f64-vec
     (if (fx>= start n) s
-      (let* ((cnt (imin (block-rows) (fx- n start)))
+      (let* ((cnt (_cu/imin (block-rows) (fx- n start)))
              ((s1 !f64-vec) (u8-vec-adc-rows codes m lut start cnt s)))
         (scan-adc (f64-beam-merge s1 0 ei start cnt b eu) codes m lut (fx+ start cnt) n b ei eu))))
 
@@ -161,7 +159,7 @@
   (def- rerank ((s !f64-vec) (q f32-vec) (fl f32-vec) (rw i64) (cand i32-vec) (off i64) (n i64) (b i64)
                 (eu u8-vec)) -> !f64-vec
     (if (fx>= off n) s
-      (let* ((cnt (imin (block-rows) (fx- n off)))
+      (let* ((cnt (_cu/imin (block-rows) (fx- n off)))
              ((s1 !f64-vec) (f32-vec-dot-batch q fl rw rw cand off cnt s)))
         (rerank (f64-beam-merge s1 0 cand off cnt b eu) q fl rw cand (fx+ off cnt) n b eu))))
 
@@ -191,8 +189,8 @@
 
   ;; Subvector j of v (dsub lanes, zeros past the vector's end).
   (def- subvec ((v f32-vec) (j i64) (dsub i64)) -> f32-vec
-    (let* ((lo (imin (f32-vec-len v) (fx* j dsub)))
-           (hi (imin (f32-vec-len v) (fx* (fx+ j 1) dsub))))
+    (let* ((lo (_cu/imin (f32-vec-len v) (fx* j dsub)))
+           (hi (_cu/imin (f32-vec-len v) (fx* (fx+ j 1) dsub))))
       (bytes-to-f32-vec (bytes-concat (list (bytes-from-tvec v lo (fx- hi lo)) (pad-bytes (fx- dsub (fx- hi lo))))) 0 dsub)))
 
   ;; Centroid rows c..0 of subspace j (initial centroids: training vectors spread through the sample).
@@ -272,7 +270,7 @@
   ;; Every step-th vector of vs (at most cap of them) as the training sample.
   (def- sample ((vs (vec f32-vec)) (cap i64)) -> (vec f32-vec)
     (let* ((step (imax 1 (fx/ (len vs) (imax 1 cap)))))
-      (sample-loop vs step (fx* step (fx- (imin cap (fx/ (fx+ (len vs) (fx- step 1)) step)) 1)) nil)))
+      (sample-loop vs step (fx* step (fx- (_cu/imin cap (fx/ (fx+ (len vs) (fx- step 1)) step)) 1)) nil)))
 
   ;; Collect vs[i], vs[i-step], ... down to 0, in ascending order.
   (def- sample-loop ((vs (vec f32-vec)) (step i64) (i i64) (acc (list f32-vec))) -> (vec f32-vec)
@@ -394,13 +392,13 @@
              (n (len vs))
              (nb (fxshr (fx+ dim 7) 3))
              (rw (row-width dim))
-             (nl (imax 1 (imin 256 (imin nlist (imax 1 n)))))
+             (nl (imax 1 (_cu/imin 256 (_cu/imin nlist (imax 1 n)))))
              (km (make-km 1 dim rw nl))
              (cents (if (fx= nl 1) (bytes-to-f32-vec (row-bytes 0 (mean-vec vs dim) dim rw) 0 rw) (km-train vs km 8)))
              (asg (if (fx= nl 1) (u8-vec-make n 0) (km-codes cents vs km)))
              (offs (prefix-offs (count-lists asg 0 (i64-vec-make nl 0)) 0 0 (i64-vec-make (fx+ nl 1) 0)))
              (perm (place asg 0 (copy-i64 offs 0 (i64-vec-make (fx+ nl 1) 0)) (i64-vec-make n 0))))
-        (make-bq1index metric mc dim nb n (clamp-u31 1 oversample) nl (imax 1 (imin nprobe nl)) cents offs
+        (make-bq1index metric mc dim nb n (clamp-u31 1 oversample) nl (imax 1 (_cu/imin nprobe nl)) cents offs
           (permute-ids (ids-or-range ids n) perm 0 (i64-vec-make n 0))
           (bq-codes vs perm asg cents rw dim nb 0 (u8-vec-make (fx* n nb) 0)) rw
           (slab-of mc (permute vs perm (fx- n 1) nil) dim rw)))))
@@ -449,7 +447,7 @@
       (let* ((mc (bq1index-mc ix))
              (rw (bq1index-rw ix))
              (q (prep mc query))
-             (kk (imin k (bq1index-n ix)))
+             (kk (_cu/imin k (bq1index-n ix)))
              (r (safe-mul-cap (bq1index-n ix) kk (bq1index-oversample ix)))
              (bb (fx+ (fx+ (beam-off) 4) (fx* 2 r)))
              (pb (fx+ bb (fx+ 4 (fx* 2 kk))))
@@ -516,7 +514,7 @@
            (nq (len qs))
            (n (bq1index-n ix)))
       (if (or (fx= kk0 0) (fx= nq 0) (fx= n 0) (not (bq1-valid? ix))) (i64-vec-make (batch-lanes nq kk0) -1)
-        (let* ((kk (imin kk0 n))
+        (let* ((kk (_cu/imin kk0 n))
                (r (if raw kk (safe-mul-cap n kk (bq1index-oversample ix))))
                (bb (fx+ (fx+ (beam-off) 4) (fx* 2 r)))
                (pb (fx+ bb (fx+ 4 (fx* 2 kk))))
@@ -574,7 +572,7 @@
       (let* ((mc (metric-code metric))
              (vs (prep-all mc dim data (fx- (len data) 1) nil))
              (n (len vs))
-             (mm (imax 1 (imin m (imax 1 dim))))
+             (mm (imax 1 (_cu/imin m (imax 1 dim))))
              (ds (fx/ (fx+ dim (fx- mm 1)) mm))
              (srw (row-width ds))
              (km (make-km mm ds srw 256))
@@ -621,7 +619,7 @@
       (let* ((mc (pq8index-mc ix))
              (q (prep mc query))
              (m (pq8index-m ix))
-             (kk (imin k (pq8index-n ix)))
+             (kk (_cu/imin k (pq8index-n ix)))
              (r (if (fx> (pq8index-rerank ix) 0) (safe-mul-cap (pq8index-n ix) kk (pq8index-rerank ix)) kk))
              (bo (beam-off))
              (bb (fx+ (fx+ bo 4) (fx* 2 r)))
@@ -680,7 +678,7 @@
            (nq (len qs))
            (n (pq8index-n ix)))
       (if (or (fx= kk0 0) (fx= nq 0) (fx= n 0) (not (pq8-valid? ix))) (i64-vec-make (batch-lanes nq kk0) -1)
-        (let* ((kk (imin kk0 n))
+        (let* ((kk (_cu/imin kk0 n))
                (r (if (fx> (pq8index-rerank ix) 0) (safe-mul-cap n kk (pq8index-rerank ix)) kk))
                (bb (fx+ (fx+ (beam-off) 4) (fx* 2 r))))
           (pq8-batch-loop ix qs (f32-vec-make 0 0.0) kk0 kk r bb 0 -1

@@ -6,6 +6,7 @@
 
 (module ml.structured_decode
   (import str :as s)
+  (import common_util :as _cu)
   (import sjson :as j)
   (import ml.runtime :as rt)
   (import ml.cuda_graph :as cg)
@@ -22,12 +23,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Small pure helpers and 256-bit byte-set operations
   ;; ---------------------------------------------------------------------------
-
-  ;; Returns minimum of two fixnums.
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
-  ;; Returns maximum of two fixnums.
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
 
   ;; Tail accumulator building a list of n copies of v.
   (def- rep-go ((v any) (n i64) (acc (list any))) -> (list any)
@@ -108,13 +103,6 @@
   ;; Pure-Alien Regex Parser -> AST
   ;; ---------------------------------------------------------------------------
 
-  ;; Parses one hex digit byte (0..15) or returns -1.
-  (def- hex-val ((c i64)) -> i64
-    (cond ((and (fx>= c 48) (fx<= c 57)) (fx- c 48))
-          ((and (fx>= c 65) (fx<= c 70)) (fx- c 55))
-          ((and (fx>= c 97) (fx<= c 102)) (fx- c 87))
-          (t -1)))
-
   ;; Parses a single backslash escape at index i (after '\'): returns (ok bs next-i) or (err msg).
   (def- parse-esc ((pat str) (i i64)) -> (list any)
     (if (fx>= i (len pat))
@@ -132,7 +120,7 @@
               ((fx= c 120)
                (if (fx> (fx+ i 3) (len pat))
                  (list 'err "truncated \\xHH escape")
-                 (let ((h1 (hex-val (byte pat (fx+ i 1)))) (h2 (hex-val (byte pat (fx+ i 2)))))
+                 (let ((h1 (_cu/hex-val (byte pat (fx+ i 1)))) (h2 (_cu/hex-val (byte pat (fx+ i 2)))))
                    (if (or (fx< h1 0) (fx< h2 0))
                      (list 'err "invalid hex in \\xHH escape")
                      (list 'ok (bs-single (fx+ (fx* h1 16) h2)) (fx+ i 3))))))
@@ -154,7 +142,7 @@
                   ((fx= nx 120)
                    (if (fx> (fx+ i 4) (len pat))
                      (list 'err "truncated \\xHH in char class")
-                     (let ((h1 (hex-val (byte pat (fx+ i 2)))) (h2 (hex-val (byte pat (fx+ i 3)))))
+                     (let ((h1 (_cu/hex-val (byte pat (fx+ i 2)))) (h2 (_cu/hex-val (byte pat (fx+ i 3)))))
                        (if (or (fx< h1 0) (fx< h2 0))
                          (list 'err "invalid \\xHH in char class")
                          (list 'ok t (fx+ (fx* h1 16) h2) (fx+ i 4))))))
@@ -600,7 +588,7 @@
   ;; Builds initial partition vector (-1 = dead, 0/1 = accept), ascending live-ids, multi-group flags, and group count.
   (def- init-part ((i i64) (n i64) (live i64-vec) (acc-pv any) (grp !i64-vec) (ids (list i64)) (c0 i64) (c1 i64)) -> (list any)
     (cond ((fx>= i n)
-           (let (((m0 !i64-vec) (put (put (i64-vec-make (imax n 2) 0) 0 (if (fx> c0 1) 1 0)) 1 (if (fx> c1 1) 1 0))))
+           (let (((m0 !i64-vec) (put (put (i64-vec-make (_cu/imax n 2) 0) 0 (if (fx> c0 1) 1 0)) 1 (if (fx> c1 1) 1 0))))
              (list grp (reverse ids) m0 (fx+ (if (fx> c0 0) 1 0) (if (fx> c1 0) 1 0)))))
           ((fx= (i64-vec-ref live i) 0) (init-part (fx+ i 1) n live acc-pv grp ids c0 c1))
           (t (let ((a (pvec-ref acc-pv i)))
@@ -916,7 +904,7 @@
          (let ((lo (cdr mn-r)) (hi-raw (cdr mx-r)))
            (if (and has-mx (fx> lo hi-raw))
              (list 'err "array minItems exceeds maxItems")
-             (let ((hi (if has-mx (if (fx> lo 16) (imin 64 hi-raw) (imin 16 hi-raw)) -1)))
+             (let ((hi (if has-mx (if (fx> lo 16) (_cu/imin 64 hi-raw) (_cu/imin 16 hi-raw)) -1)))
                (list 'ok lo hi))))))))
 
   ;; Compiles array schema with typed items and optional minItems/maxItems, enforcing the 64 KiB cap.
@@ -1168,10 +1156,10 @@
   (def- parse-hex4 ((txt str) (i i64) (n i64)) -> i64
     (if (fx> (fx+ i 4) n)
       -1
-      (let ((h0 (hex-val (byte txt i)))
-            (h1 (hex-val (byte txt (fx+ i 1))))
-            (h2 (hex-val (byte txt (fx+ i 2))))
-            (h3 (hex-val (byte txt (fx+ i 3)))))
+      (let ((h0 (_cu/hex-val (byte txt i)))
+            (h1 (_cu/hex-val (byte txt (fx+ i 1))))
+            (h2 (_cu/hex-val (byte txt (fx+ i 2))))
+            (h3 (_cu/hex-val (byte txt (fx+ i 3)))))
         (if (or (fx< h0 0) (fx< h1 0) (fx< h2 0) (fx< h3 0))
           -1
           (fx+ (fx* h0 4096) (fx+ (fx* h1 256) (fx+ (fx* h2 16) h3)))))))
@@ -1240,7 +1228,7 @@
       (bytes-concat (reverse acc))
       (let* ((c (byte tok i))
              (step (cond ((fx< c 128) 1) ((fx< c 224) 2) ((fx< c 240) 3) (t 4)))
-             (ch (sub tok i (imin n (fx+ i step))))
+             (ch (sub tok i (_cu/imin n (fx+ i step))))
              (b (map-get-or u2b ch -1)))
         (bpe->raw-go tok (fx+ i step) n u2b (cons (if (fx>= b 0) (bytes-byte b) ch) acc)))))
 
@@ -1272,7 +1260,7 @@
                 (p1 (jskip txt (nth 1 sr) n))
                 (ir (if (and (fx< p1 n) (fx= (byte txt p1) 58)) (jint txt (jskip txt (fx+ p1 1) n) n 0 nil) (list -1 p1)))
                 (id (nth 0 ir)))
-           (if (fx< id 0) (list rmap -1) (scan-hf-vocab txt (nth 1 ir) n u2b (put rmap id raw) (imax mx id))))))))
+           (if (fx< id 0) (list rmap -1) (scan-hf-vocab txt (nth 1 ir) n u2b (put rmap id raw) (_cu/imax mx id))))))))
 
   ;; Scans `"added_tokens": [ ... ]` to find max special id (-1 on invalid id) and EOS ids.
   (def- scan-added-tokens ((txt str) (i i64) (mx i64) (eos (list i64))) -> (list any)
@@ -1280,14 +1268,14 @@
       (if (fx< p 0) (list mx (reverse eos))
         (let* ((ir (jint txt (jskip txt (fx+ p 5) (len txt)) (len txt) 0 nil)) (id (nth 0 ir)) (base (nth 1 ir)))
           (if (fx< id 0) (list -1 nil)
-            (let* ((cp-rel (string-find (sub txt base (imin (len txt) (fx+ base 90))) "\"content\":" 0))
+            (let* ((cp-rel (string-find (sub txt base (_cu/imin (len txt) (fx+ base 90))) "\"content\":" 0))
                    (is-eos (and (fx>= cp-rel 0) (fx< cp-rel 80)
                                 (let ((c0 (jskip txt (fx+ base (fx+ cp-rel 10)) (len txt))))
                                   (if (and (fx< c0 (len txt)) (fx= (byte txt c0) 34))
                                     (let ((cs (nth 0 (scan-jstr txt (fx+ c0 1) (len txt) nil))))
                                       (or (equal cs "<|eot_id|>") (equal cs "<|end_of_text|>")))
                                     nil)))))
-              (scan-added-tokens txt base (imax mx id) (if is-eos (cons id eos) eos))))))))
+              (scan-added-tokens txt base (_cu/imax mx id) (if is-eos (cons id eos) eos))))))))
 
   ;; Returns t iff every byte of raw is printable ASCII excluding '"' (34) and '\' (92).
   (def- pure-json-str-p ((raw str)) -> bool
@@ -1386,9 +1374,9 @@
                 (let* ((aslice (extract-added-slice txt n))
                        (ar (if (fx> (len aslice) 0) (scan-added-tokens aslice 0 mx0 nil) (list mx0 nil)))
                        (mx1 (nth 0 ar)))
-                  (if (or (fx< mx1 0) (fx> (imax mx0 mx1) (fx+ (fx* (map-len rmap) 2) 4096)))
+                  (if (or (fx< mx1 0) (fx> (_cu/imax mx0 mx1) (fx+ (fx* (map-len rmap) 2) 4096)))
                     (cons 'err "sd-load-vocab-hf: invalid, sparse, or out-of-range token id")
-                    (cons 'ok (finalize-vocab (fx+ (imax mx0 mx1) 1) rmap
+                    (cons 'ok (finalize-vocab (fx+ (_cu/imax mx0 mx1) 1) rmap
                                               (if (null (nth 1 ar)) (list 128009 128001) (nth 1 ar)))))))))))))
 
   ;; Decodes a list of token ids back into a UTF-8 string using vocab.
@@ -1558,7 +1546,7 @@
   (def- greedy-tok ((lit str) (tmap any) (i i64) (n i64) (acc (list i64))) -> (list i64)
     (if (fx>= i n)
       (reverse acc)
-      (let ((r (longest-match lit tmap i (imin n (fx+ i 24)))))
+      (let ((r (longest-match lit tmap i (_cu/imin n (fx+ i 24)))))
         (if (fx< (car r) 0)
           nil
           (greedy-tok lit tmap (cdr r) n (cons (car r) acc))))))
@@ -1668,11 +1656,7 @@
   ;; Outer chunk loop (4096 words per chunk) packing an i64-vec of u32 bitmask words into a binary string.
   (def- pack-u32-chunks ((v i64-vec) (i i64) (n i64) (acc (list str))) -> str
     (if (fx>= i n) (bytes-concat (reverse acc))
-      (let ((hi (imin n (fx+ i 4096)))) (pack-u32-chunks v hi n (cons (pack-u32-span v i hi nil) acc)))))
-
-  ;; Inner span loop encoding u32 words as little-endian 4-byte strings.
-  (def- pack-u32-span ((v i64-vec) (i i64) (hi i64) (acc (list str))) -> str
-    (if (fx>= i hi) (bytes-concat (reverse acc)) (pack-u32-span v (fx+ i 1) hi (cons (bytes-u32 (i64-vec-ref v i)) acc))))
+      (let ((hi (_cu/imin n (fx+ i 4096)))) (pack-u32-chunks v hi n (cons (_cu/pack-u32-span v i hi nil) acc)))))
 
   ;; Packs states [s0, s1) of next_state using bitmask sparsity to emit shared -1 blocks.
   (def- pack-next-span ((ns i32-vec) (bm i64-vec) (s0 i64) (s1 i64) (v i64) (words i64)) -> str
@@ -1689,7 +1673,7 @@
   (def- pack-ns-row ((ns i32-vec) (bm i64-vec) (z32 str) (ns-base i64) (bm-base i64)
                      (w i64) (words i64) (v i64) (acc (list str))) -> str
     (if (fx>= w words) (bytes-concat (reverse acc))
-      (let* ((t0 (fx* w 32)) (t1 (imin v (fx+ t0 32))) (mw (i64-vec-ref bm (fx+ bm-base w))))
+      (let* ((t0 (fx* w 32)) (t1 (_cu/imin v (fx+ t0 32))) (mw (i64-vec-ref bm (fx+ bm-base w))))
         (if (and (fx= mw 0) (fx= (fx- t1 t0) 32))
           (pack-ns-row ns bm z32 ns-base bm-base (fx+ w 1) words v (cons z32 acc))
           (pack-ns-row ns bm z32 ns-base bm-base (fx+ w 1) words v
@@ -1706,7 +1690,7 @@
                             (s0 i64) (num-s i64) (v i64) (words i64) (chunk-s i64)) -> (pair sym any) (!io !fs !net !try)
     (if (fx>= s0 num-s)
       (cons 'ok dst-h)
-      (let* ((s1 (imin num-s (fx+ s0 chunk-s)))
+      (let* ((s1 (_cu/imin num-s (fx+ s0 chunk-s)))
              (cnt (fx- s1 s0))
              (nelem (fx* cnt v))
              (raw (pack-next-span ns bm s0 s1 v words))
@@ -1729,7 +1713,7 @@
       (if (eq (car rb) 'err)
         rb
         (let* ((nh (l3/l3-alloc! sess "i32" (fx* num-s v)))
-               (chunk-s (imax 1 (fx/ 8388608 (imax 1 v))))
+               (chunk-s (_cu/imax 1 (fx/ 8388608 (_cu/imax 1 v))))
                (rn (upload-ns-chunked! sess (get idx 'next) (get idx 'bitmask) nh 0 num-s v words chunk-s)))
           (if (eq (car rn) 'err)
             (progn (rt/rt-free sess (cdr rb)) (rt/rt-free sess nh) rn)
@@ -1794,7 +1778,7 @@
 
   ;; Chunked prefill of one prompt into row b returning first sampled token.
   (def- prefill-prompt! ((sess rt/RtSession) (e any) (row i64) (toks (list i64)) (p0 i64) (rem i64)) -> i64 (!io !net !try)
-    (let* ((ch (imin rem (sv/sv-engine-get e 'tmax)))
+    (let* ((ch (_cu/imin rem (sv/sv-engine-get e 'tmax)))
            (last (fx= ch rem))
            (out (sv/sv-step! sess e (list (list row p0 (take-n toks ch) last)))))
       (if last (car out) (prefill-prompt! sess e row (drop-n toks ch) (fx+ p0 ch) (fx- rem ch)))))
@@ -1837,8 +1821,8 @@
            (_st (if (and constrained-p (not (null gr)))
                   (sd-set-states! sess (get gr 'states) start-states (get ggram 'num-states)) t))
            (firsts (prefill-batch! sess e prompts nb 0 temp topp seed nil))
-           (steps (imax 0 (fx- max-new 1)))
-           (hist (l3/l3-alloc! sess "i32" (imax 1 (fx* (imax 1 steps) b))))
+           (steps (_cu/imax 0 (fx- max-new 1)))
+           (hist (l3/l3-alloc! sess "i32" (_cu/imax 1 (fx* (_cu/imax 1 steps) b))))
            (ctr (l3/l3-alloc! sess "u32" 1))
            (_zc (l3/l3-call! sess (jn (list "SV_ZERO" ctr 1))))
            ;; Initialize steady-state decode metadata for batch B: ids=firsts, lidx=0..B-1, seg_row=0..B-1,
@@ -1857,7 +1841,7 @@
            (_cb (cg/cg-begin! sess))
            (_fw (sv/sv-host-forward! sess e b))
            (_fd (l3/l3-call! sess (jn (list "GRAMMAR_DECODE_FEED" (sv/sv-engine-get e 'tok)
-                                            (hoff meta 0) (hoff meta (fx+ sb ns)) hist ctr b (imax 1 steps)))))
+                                            (hoff meta 0) (hoff meta (fx+ sb ns)) hist ctr b (_cu/imax 1 steps)))))
            (gid-r (cg/cg-end! sess))
            (gid (if (eq (car gid-r) 'ok) (cdr gid-r) (error (cat "sd-generate-graph!: capture failed: " (str (cdr gid-r))))))
            (_sy (l3/l3-call! sess "SYNC"))
@@ -1876,10 +1860,6 @@
   ;; Returns list of prompt lengths.
   (def- prompt-lens ((ps (list any)) (acc (list i64))) -> (list i64)
     (if (null ps) (reverse acc) (prompt-lens (cdr ps) (cons (length (car ps)) acc))))
-
-  ;; Returns t iff x is in arbitrary (possibly unsorted) integer list xs.
-  (def- in-list-i ((x i64) (xs (list i64))) -> bool
-    (cond ((null xs) nil) ((fx= (car xs) x) t) (t (in-list-i x (cdr xs)))))
 
   ;; Runs constrained decoding with Jump-Forward deterministic multi-token injection on engine e (B = 1..max-seqs).
   ;; Injects forced literal prefixes both at start-state (fused into prefill) and after every dynamic token.
@@ -1924,7 +1904,7 @@
       (reverse acc)
       (let* ((tk (car fs)) (st0 (car ss))
              (st1 (i32-vec-ref ns-tab (fx+ (fx* st0 v) tk)))
-             (done (or (in-list-i tk eos) (not (null (get dset st1))))))
+             (done (or (_cu/in-list-i tk eos) (not (null (get dset st1))))))
         (init-jump-recs (cdr ps) (cdr fs) (cdr ss) (cdr iouts) ns-tab v eos dset (fx+ row 1)
                         (cons (map 'row row 'pos (length (car ps)) 'pending (list tk)
                                    'state st1 'out (cons tk (car iouts)) 'done done) acc)))))
@@ -1985,7 +1965,7 @@
           (absorb-jump-step (cdr recs) toks ns-tab v eos dset max-new (cons rc acc))
           (let* ((tk (car toks)) (st (get rc 'state))
                  (st1 (i32-vec-ref ns-tab (fx+ (fx* st v) tk)))
-                 (done (or (in-list-i tk eos) (not (null (get dset st1)))))
+                 (done (or (_cu/in-list-i tk eos) (not (null (get dset st1)))))
                  (rc2 (put (put (put (put (put rc 'pos (fx+ (get rc 'pos) (length (get rc 'pending))))
                                           'pending (list tk))
                                      'state st1)

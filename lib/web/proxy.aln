@@ -34,6 +34,7 @@
     drain-reload-gen drain-status drain-coord-stop drain-coord-stop-deadline drain-503-resp drain-handle-req)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import acr_net :as net)
   (import acr_http_parse :as hp)
   (import acr_supervisor :as sup)
@@ -108,19 +109,11 @@
     (let ((n (len s)))
       (if (or (fx< n 7) (fx> n 15)) nil (parse-ipv4-loop s 0 n 0 0))))
 
-  ;; Convert one ASCII hex digit byte to 0..15, or -1 if invalid.
-  (def- hex-val ((b i64)) -> i64
-    (cond
-      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-      ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-      ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-      (t -1)))
-
   ;; Parse 1..4 ASCII hex digits in s[lo..hi) as a 16-bit IPv6 hextet.
   (def- parse-v6-hextet ((s str) (lo i64) (hi i64) (acc i64)) -> (? i64)
     (if (fx>= lo hi)
       acc
-      (let ((v (hex-val (byte s lo))))
+      (let ((v (_cu/hex-val (byte s lo))))
         (if (fx< v 0) nil (parse-v6-hextet s (fx+ lo 1) hi (fxor (fxshl acc 4) v))))))
 
   ;; Parse colon-separated IPv6 hextets (and optional terminal IPv4) in s[pos..end), appending newest-first.
@@ -145,10 +138,6 @@
                ((fx< col 0) (reverse (cons h acc)))
                ((fx= (fx+ col 1) end) nil)
                (t (parse-v6-side s (fx+ col 1) end allow-v4 (cons h acc))))))))))
-
-  ;; Prepend k zero hextets to tail.
-  (def- prepend-zeros ((k i64) (tail (list i64))) -> (list i64)
-    (if (fx<= k 0) tail (prepend-zeros (fx- k 1) (cons 0 tail))))
 
   ;; Pack eight 16-bit hextets into four 32-bit words inside an IpV6 value.
   (def- hextets-to-ipv6 ((hs (list i64))) -> (? IpAddr)
@@ -182,7 +171,7 @@
                          (tot (fx+ (len lh) (len rh))))
                     (if (fx> tot 7)
                       nil
-                      (hextets-to-ipv6 (append lh (prepend-zeros (fx- 8 tot) rh))))))))))))))
+                      (hextets-to-ipv6 (append lh (_cu/zeros (fx- 8 tot) rh))))))))))))))
 
   ;; Parse a strict IPv4 or IPv6 literal string (no brackets, port, whitespace, or control bytes).
   (def ip-parse ((s str)) -> (? IpAddr)
@@ -967,17 +956,10 @@
   (def- list-to-pvec-targets ((xs (list UpstreamTarget)) (acc (pvec UpstreamTarget))) -> (pvec UpstreamTarget)
     (if (null xs) acc (list-to-pvec-targets (cdr xs) (pvec-push acc (car xs)))))
 
-  ;; Remove all occurrences of lid from lids preserving order.
-  (def- remove-i64 ((xs (list i64)) (v i64) (acc (list i64))) -> (list i64)
-    (cond
-      ((null xs) (reverse acc))
-      ((fx= (car xs) v) (remove-i64 (cdr xs) v acc))
-      (t (remove-i64 (cdr xs) v (cons (car xs) acc)))))
-
   ;; Remove one lease ID from by-pid[who], deleting the map entry when empty.
   (def- pool-drop-pid-lid ((by-pid (map (pid PoolAck) (list i64))) (who (pid PoolAck)) (lid i64))
     -> (map (pid PoolAck) (list i64))
-    (let ((rest (remove-i64 (get-or by-pid who nil) lid nil)))
+    (let ((rest (_cu/remove-int (get-or by-pid who nil) lid nil)))
       (if (null rest) (del by-pid who) (put by-pid who rest))))
 
   ;; Apply a PoolOutcome to target idx in ts.
@@ -1146,13 +1128,6 @@
   ;; 6. Live ACR HTTP/1.1 Upstream Forwarding (Bounded, Fail-Closed)
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff s contains only visible ASCII bytes (33..126) safe for an HTTP/1.1 request target.
-  (def- safe-req-target-p ((s str) (i i64) (n i64)) -> bool
-    (cond
-      ((fx>= i n) t)
-      ((let ((b (byte s i))) (and (fx>= b 33) (fx<= b 126))) (safe-req-target-p s (fx+ i 1) n))
-      (t nil)))
-
   ;; Format Host header value from target host and port, bracketing IPv6 literals.
   (def- target-host-header ((tgt UpstreamTarget)) -> str
     (let ((h (upstreamtarget-host tgt))
@@ -1184,7 +1159,7 @@
         ((or (not (wt/valid-header-name-p meth))
              (fx= (len path) 0)
              (not (fx= (byte path 0) 47))
-             (not (safe-req-target-p target 0 (len target))))
+             (not (_cu/path-ok-loop target 0 (len target))))
          400)
         (t 0))))
 
@@ -1416,7 +1391,7 @@
   (def- chunk-line-scan ((s str) (i i64) (eol i64) (acc i64) (nd i64)) -> i64
     (if (fx>= i eol)
       (if (fx> nd 0) (fxshl acc 11) -1)
-      (let ((v (hex-val (byte s i))))
+      (let ((v (_cu/hex-val (byte s i))))
         (cond
           ((fx>= v 0)
            (if (fx> acc 268435455) -1 (chunk-line-scan s (fx+ i 1) eol (fxor (fxshl acc 4) v) (fx+ nd 1))))
@@ -1461,7 +1436,7 @@
         ((fx> (fx- eol pos) 1024) (BrFail 502))
         (t
          (let* ((pk (if (fx= eol (fx+ pos 1))
-                      (let ((v (hex-val (byte buf pos)))) (if (fx< v 0) -1 (fxshl v 11)))
+                      (let ((v (_cu/hex-val (byte buf pos)))) (if (fx< v 0) -1 (fxshl v 11)))
                       (chunk-line-scan buf pos eol 0 0)))
                 (csz (fxshr pk 11))
                 (ext (fxand pk 2047))
@@ -1528,7 +1503,7 @@
            (eol (string-find rest "\r\n" 0))
            (pk (cond
                  ((or (fx< eol 0) (fx> eol 1024)) -1)
-                 ((fx= eol 1) (let ((v (hex-val (byte rest 0)))) (if (fx< v 0) -1 (fxshl v 11))))
+                 ((fx= eol 1) (let ((v (_cu/hex-val (byte rest 0)))) (if (fx< v 0) -1 (fxshl v 11))))
                  (t (chunk-line-scan rest 0 eol 0 0))))
            (csz (fxshr pk 11))
            (dstart (fx+ eol 2))

@@ -3,6 +3,7 @@
 
 (module game.agmp_ast
   (import result :as r)
+  (import common_util :as _cu)
   (import game.core :as gcore)
   (export AgmpExpr AgmpNum AgmpVar AgmpLet AgmpIf AgmpSeq AgmpUnOp AgmpBinOp AgmpClamp
           AgmpTel AgmpParam AgmpSetParam AgmpSpawn AgmpFx AgmpRepeat
@@ -30,11 +31,8 @@
   ;; UnOp codes: 1=abs, 2=sqrt, 3=sin, 4=cos, 5=neg
   ;; BinOp codes: 1=+, 2=-, 3=*, 4=/, 5=min, 6=max, 7=<, 8=<=, 9=>, 10=>=, 11==, 12=!=
 
-  (def- ws? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
-
   (def- delim? ((b i64)) -> bool
-    (or (ws? b) (fx= b 40) (fx= b 41) (fx= b 59)))
+    (or (_cu/ws? b) (fx= b 40) (fx= b 41) (fx= b 59)))
 
   (def- skip-line ((src str) (i i64) (n i64)) -> i64
     (if (or (fx>= i n) (fx= (byte src i) 10)) i (skip-line src (fx+ i 1) n)))
@@ -42,19 +40,16 @@
   (def- skip-ws ((src str) (i i64) (n i64)) -> i64
     (cond
       ((fx>= i n) i)
-      ((ws? (byte src i)) (skip-ws src (fx+ i 1) n))
+      ((_cu/ws? (byte src i)) (skip-ws src (fx+ i 1) n))
       ((fx= (byte src i) 59) (skip-ws src (skip-line src (fx+ i 1) n) n))
       (t i)))
 
   (def- scan-atom ((src str) (i i64) (n i64)) -> i64
     (if (or (fx>= i n) (delim? (byte src i))) i (scan-atom src (fx+ i 1) n)))
 
-  (def- digit? ((b i64)) -> bool
-    (and (fx>= b 48) (fx<= b 57)))
-
   ;; Pure decimal float parser (avoids rt_f64_parse_exact bloat in Wasm32!).
   (def- parse-int-acc ((s str) (i i64) (n i64) (acc i64)) -> (pair i64 i64)
-    (if (or (fx>= i n) (not (digit? (byte s i))))
+    (if (or (fx>= i n) (not (_cu/digit? (byte s i))))
       (cons acc i)
       (parse-int-acc s (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte s i) 48)))))
 
@@ -68,7 +63,7 @@
         (r/None)
         (let* ((neg (fx= (byte tok 0) 45))
                (p0 (if (or neg (fx= (byte tok 0) 43)) 1 0)))
-          (if (or (fx>= p0 n) (not (digit? (byte tok p0))))
+          (if (or (fx>= p0 n) (not (_cu/digit? (byte tok p0))))
             (r/None)
             (let* ((ip (parse-int-acc tok p0 n 0))
                    (ival (car ip))
@@ -96,7 +91,7 @@
         (r/None)
         (let* ((neg (fx= (byte tok 0) 45))
                (p0 (if neg 1 0)))
-          (if (or (fx>= p0 n) (not (digit? (byte tok p0))))
+          (if (or (fx>= p0 n) (not (_cu/digit? (byte tok p0))))
             (r/None)
             (let ((ip (parse-int-acc tok p0 n 0)))
               (if (not (fx= (cdr ip) n))
@@ -135,8 +130,8 @@
     (let ((n (len tok)))
       (cond
         ((fx= n 0) nil)
-        ((digit? (byte tok 0)) t)
-        ((and (fx> n 1) (or (fx= (byte tok 0) 45) (fx= (byte tok 0) 43)) (digit? (byte tok 1))) t)
+        ((_cu/digit? (byte tok 0)) t)
+        ((and (fx> n 1) (or (fx= (byte tok 0) 45) (fx= (byte tok 0) 43)) (_cu/digit? (byte tok 1))) t)
         (t nil))))
 
   ;; Parses up to `rem` (<= 32) let-bindings, returning them in reverse order for O(1)-stack tail folding.
@@ -567,10 +562,6 @@
   (def agmp-expr-nodes ((e AgmpExpr)) -> i64
     (expr-nodes-loop (list e) 0))
 
-  ;; Returns the larger of two fixnums for AST height computation.
-  (def- max2 ((a i64) (b i64)) -> i64
-    (if (fx> a b) a b))
-
   ;; Push all elements of es at depth d onto depth worklist in O(1) stack.
   (def- push-depth-list ((es (list AgmpExpr)) (d i64) (stk (list (pair AgmpExpr i64)))) -> (list (pair AgmpExpr i64))
     (if (null es) stk (push-depth-list (cdr es) d (cons (cons (car es) d) stk))))
@@ -579,7 +570,7 @@
   (def- expr-depth-loop ((stk (list (pair AgmpExpr i64))) (best i64)) -> i64
     (if (null stk)
       best
-      (let* ((it (car stk)) (e (car it)) (d (cdr it)) (rest (cdr stk)) (b1 (max2 best d)) (nd (fx+ d 1)))
+      (let* ((it (car stk)) (e (car it)) (d (cdr it)) (rest (cdr stk)) (b1 (_cu/imax best d)) (nd (fx+ d 1)))
         (match e
           ((AgmpNum _) (expr-depth-loop rest b1))
           ((AgmpVar _) (expr-depth-loop rest b1))

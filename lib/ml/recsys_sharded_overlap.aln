@@ -6,6 +6,7 @@
 
 (module ml.recsys_sharded_overlap
   (import ml.math_pure :as mth)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.cuda_graph :as cg)
   (import ml.recsys_overlap_sched :as os)
@@ -328,13 +329,6 @@
            (u (f64- (f64/ (f64 (fxmod k1 20000)) 10000.0) 1.0)))
       (f64* u scale)))
 
-  ;; Deterministic bag index in [0, rows) matching ShardedDlrm CSR seeding.
-  (def- ref-bag-idx ((t-g i64) (b-g i64) (p i64) (rows i64)) -> i64
-    (let* ((st0 (fxand (fx+ (fx+ (fx* b-g 7919) (fx* t-g 104729)) (fx+ (fx* p 3571) 12345))
-                       1073741823))
-           (st1 (fxand (fx+ (fx* st0 48271) 13579) 2147483647)))
-      (fxmod st1 rows)))
-
   ;; Computes one dot product W[o, :] . x in FP64 with seeded weight matrix [out-d, in-d].
   (def- ref-lin-dot ((x f64-vec) (in-d i64) (w-off i64) (seed i64) (k i64) (acc f64)) -> f64
     (if (fx>= k in-d)
@@ -374,7 +368,7 @@
   (def- ref-bag-sum-d ((t-g i64) (b-g i64) (rows i64) (pool i64) (d i64) (p i64) (acc f64)) -> f64
     (if (fx>= p pool)
       acc
-      (let* ((r (ref-bag-idx t-g b-g p rows))
+      (let* ((r (_cu/hash-bag-idx t-g b-g p rows))
              (key (fx+ (fx+ (fx* t-g 100003) (fx* r 997)) (fx+ (fx* d 31) 101))))
         (ref-bag-sum-d t-g b-g rows pool d (fx+ p 1) (f64+ acc (ref-hash-f64 key 0.05))))))
 

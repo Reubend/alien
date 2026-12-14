@@ -8,6 +8,7 @@
 
 (module ml.gbdt
   (import ml.math_pure :as mp)
+  (import common_util :as _cu)
   (import ml.eval_recsys :as ev)
   (export GbdtCfg make-gbdtcfg gbdt-default-cfg
           gbdtcfg-n-trees gbdtcfg-depth gbdtcfg-n-bins gbdtcfg-lr
@@ -62,10 +63,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Deterministic LCG PRNG & iterative bottom-up merge sort for quantiles
   ;; ---------------------------------------------------------------------------
-
-  ;; Advance deterministic LCG PRNG state (low 31 bits).
-  (def- lcg-next ((st i64)) -> i64
-    (fxand (fx+ (fx* st 1103515245) 12345) 2147483647))
 
   ;; True iff x is finite (neither NaN nor +/-Inf).
   (def- f64-finite-p ((x f64)) -> bool
@@ -418,7 +415,7 @@
                          (col i64) (best-f i64) (best-b i64) (best-g f64)) -> vec
     (if (fx>= col d)
       (vec best-f best-b best-g rng)
-      (let* ((rng1 (lcg-next rng))
+      (let* ((rng1 (_cu/lcg-next rng))
              (u (f64/ (f64 rng1) 2147483647.0)))
         (if (and (f64< col-sub 0.999999) (f64> u col-sub))
           (pick-best-split qmat leaf-id g h lg lh n d nb n-leaves l2 min-h col-sub
@@ -750,7 +747,7 @@
                                 (bf i64) (bb i64) (bg f64)) -> vec
     (if (fx>= col d)
       (vec bf bb bg rng)
-      (let* ((rng1 (lcg-next rng))
+      (let* ((rng1 (_cu/lcg-next rng))
              (u (f64/ (f64 rng1) 2147483647.0)))
         (if (and (f64< col-sub 0.999999) (f64> u col-sub))
           (lw-best-split-for-node qmat node-id g h target-node gtot htot base-s min-gain

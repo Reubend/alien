@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 82 fns, 3 structs | 0 effectful]
+// [Alien pure view (js) | 75 fns, 3 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -68,6 +68,8 @@ const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigI
 // export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok, grpcsettings, grpcsettings-err, grpcsettings-has-ht, grpcsettings-ht, grpcsettings-min-ht, grpcsettings-iw, grpcsettings-mf, grpcsettings-ms, grpc-settings-has-iws-p, grpc-parse-settings
 
 // import acr_h2 as h2
+
+// import common_util as _cu
 
 // import http1_lex as h1x
 
@@ -143,28 +145,6 @@ function acr_grpc_codec__endsWith(s, suffix) {
   return (al_bool((n >= k)) && al_equal(al_sub(s, al_wrap((n - k)), n), suffix));
 }
 
-/** Upper-case hexadecimal digit for a nibble. */
-// local
-/** @param {bigint} n @returns {string} */
-function acr_grpc_codec__hexChar(n) {
-  return al_sub("0123456789ABCDEF", n, al_wrap((n + 1n)));
-}
-
-/** Value of an ASCII hexadecimal digit, or -1. */
-// local
-/** @param {bigint} c @returns {bigint} */
-function acr_grpc_codec__hexVal(c) {
-  if (((c >= 48n) && (c <= 57n))) {
-    return al_wrap((c - 48n));
-  } else if (((c >= 65n) && (c <= 70n))) {
-    return al_wrap((c - 55n));
-  } else if (((c >= 97n) && (c <= 102n))) {
-    return al_wrap((c - 87n));
-  } else {
-    return -1n;
-  }
-}
-
 /**
  * Percent-encode bytes outside printable ASCII and '%' (gRPC grpc-message encoding), plus a leading
  * or trailing space, which RFC 9113 Section 8.2.1 forbids at the edges of a field value.
@@ -182,7 +162,7 @@ function acr_grpc_codec__pctEncLoop(s, i, n, acc) {
           (c > 126n) ||
           (c === 37n) ||
           ((c === 32n) && ((i === 0n) || (i === al_wrap((n - 1n))))))
-          ? ("%" + acr_grpc_codec__hexChar((c >> 4n)) + acr_grpc_codec__hexChar((c & 15n)))
+          ? ("%" + _cu.hexChar((c >> 4n)) + _cu.hexChar((c & 15n)))
           : al_sub(s, i, al_wrap((i + 1n)))
       ),
       acc
@@ -206,10 +186,10 @@ function acr_grpc_codec__pctDecLoop(s, i, n, acc) {
     const c = al_at(s, i);
     if (((c === 37n) &&
       (al_wrap((i + 2n)) < n) &&
-      (acr_grpc_codec__hexVal(al_at(s, al_wrap((i + 1n)))) >= 0n) &&
-      (acr_grpc_codec__hexVal(al_at(s, al_wrap((i + 2n)))) >= 0n))) {
+      (_cu.hexVal(al_at(s, al_wrap((i + 1n)))) >= 0n) &&
+      (_cu.hexVal(al_at(s, al_wrap((i + 2n)))) >= 0n))) {
       return acr_grpc_codec__pctDecLoop(s, al_wrap((i + 3n)), n, cons(
-        bytesByte((al_wrap((acr_grpc_codec__hexVal(al_at(s, al_wrap((i + 1n)))) << 4n)) | acr_grpc_codec__hexVal(al_at(s, al_wrap((i + 2n)))))),
+        bytesByte((al_wrap((_cu.hexVal(al_at(s, al_wrap((i + 1n)))) << 4n)) | _cu.hexVal(al_at(s, al_wrap((i + 2n)))))),
         acc
       ));
     } else {
@@ -518,7 +498,7 @@ function acr_grpc_codec__mdToWire(md, keys, acc) {
     const k0 = head(keys);
     const k = stringDowncase(k0);
     const v0 = (md.get(k0) ?? null);
-    const start = acr_grpc_codec__mdLeft(v0, 0n, al_len(v0));
+    const start = _cu.mdLeft(v0, 0n, al_len(v0));
     const v = (
       al_truthy(acr_grpc_codec__endsWith(k, "-bin"))
         ? v0
@@ -533,17 +513,6 @@ function acr_grpc_codec__mdToWire(md, keys, acc) {
     } else {
       return acr_grpc_codec__mdToWire(md, tail(keys), acc);
     }
-  }
-}
-
-/** Trim HTTP optional whitespace from the left of one metadata value. */
-// local
-/** @param {string} s @param {bigint} i @param {bigint} end @returns {bigint} */
-function acr_grpc_codec__mdLeft(s, i, end) {
-  if (((i < end) && ((al_at(s, i) === 32n) || (al_at(s, i) === 9n)))) {
-    return acr_grpc_codec__mdLeft(s, al_wrap((i + 1n)), end);
-  } else {
-    return i;
   }
 }
 
@@ -565,7 +534,7 @@ function acr_grpc_codec__mdRight(s, start, end) {
 function acr_grpc_codec__mdBinDecode(s, i, acc) {
   const comma = bytesFindByte(s, i, 44n);
   const end = ((comma < 0n) ? al_len(s) : comma);
-  const start = acr_grpc_codec__mdLeft(s, i, end);
+  const start = _cu.mdLeft(s, i, end);
   const v = acr_grpc_codec__grpcBase64Decode(al_sub(s, start, acr_grpc_codec__mdRight(s, start, end)));
   if ((v === null)) {
     return null;
@@ -733,13 +702,6 @@ function acr_grpc_codec__hvOkLoop(v, i, n) {
   }
 }
 
-/** True for ASCII SP or HTAB. */
-// local
-/** @param {bigint} c @returns {boolean} */
-function acr_grpc_codec__wsByteP(c) {
-  return (al_bool((c === 32n)) || al_bool((c === 9n)));
-}
-
 /** RFC 9113 Section 8.2.1 field value check: valid field-content bytes only and no leading or trailing SP/HTAB. */
 // local
 /** @param {string} v @returns {boolean} */
@@ -749,8 +711,7 @@ function acr_grpc_codec__hvOk(v) {
     al_truthy(acr_grpc_codec__hvOkLoop(v, 0n, n))
       ? (
         al_bool((n === 0n)) ||
-        al_bool((!(al_truthy(acr_grpc_codec__wsByteP(al_at(v, 0n))) ||
-          al_truthy(acr_grpc_codec__wsByteP(al_at(v, al_wrap((n - 1n))))))))
+        al_bool((!(al_truthy(_cu.wsByteP(al_at(v, 0n))) || al_truthy(_cu.wsByteP(al_at(v, al_wrap((n - 1n))))))))
       )
       : null
   );
@@ -834,13 +795,6 @@ function acr_grpc_codec__pseudoTokenLoop(s, i, n) {
   }
 }
 
-/** True for an ASCII letter (A-Z or a-z). */
-// local
-/** @param {bigint} c @returns {boolean} */
-function acr_grpc_codec__asciiAlphaP(c) {
-  return ((al_bool((c >= 65n)) && al_bool((c <= 90n))) || (al_bool((c >= 97n)) && al_bool((c <= 122n))));
-}
-
 /** True for an RFC 3986 Section 3.1 scheme tail: *(ALPHA / DIGIT / "+" / "-" / "."). */
 // local
 /** @param {string} s @param {bigint} i @param {bigint} n @returns {boolean} */
@@ -850,7 +804,7 @@ function acr_grpc_codec__pseudoSchemeLoop(s, i, n) {
   } else if (al_truthy((() => {
     const c = al_at(s, i);
     return al_or(
-      acr_grpc_codec__asciiAlphaP(c),
+      _cu.asciiAlphaP(c),
       () => (
         (al_bool((c >= 48n)) && al_bool((c <= 57n))) ||
         (al_bool((c === 43n)) || (al_bool((c === 45n)) || al_bool((c === 46n))))
@@ -870,7 +824,7 @@ function acr_grpc_codec__pseudoSchemeOk(s) {
   return (
     (al_len(s) > 0n)
       ? (
-        al_truthy(acr_grpc_codec__asciiAlphaP(al_at(s, 0n)))
+        al_truthy(_cu.asciiAlphaP(al_at(s, 0n)))
           ? acr_grpc_codec__pseudoSchemeLoop(s, 1n, al_len(s))
           : null
       )
@@ -883,13 +837,6 @@ function acr_grpc_codec__pseudoSchemeOk(s) {
 /** @param {string} a @returns {boolean} */
 function acr_grpc_codec__pseudoAuthorityOk(a) {
   return ((al_len(a) > 0n) ? h1x.validHostValueP(a) : null);
-}
-
-/** True for message-framing/routing headers forbidden in trailers (RFC 9110 Section 6.5.1). */
-// local
-/** @param {string} k @returns {boolean} */
-function acr_grpc_codec__gsForbiddenTrailerP(k) {
-  return (al_equal(k, "content-length") || (al_equal(k, "host") || al_equal(k, "te")));
 }
 
 /** Parse a non-empty decimal content-length value, or -1 if malformed or overflowing. */
@@ -922,7 +869,7 @@ function acr_grpc_codec__pseudoPathOk(method, scheme, path) {
   return (
     (n > 0n)
       ? (
-        al_truthy(acr_grpc_codec__pathOkLoop(path, 0n, n))
+        al_truthy(_cu.pathOkLoop(path, 0n, n))
           ? (
             al_bool((!(al_equal(sl, "http") || al_equal(sl, "https")))) ||
             (al_bool((al_at(path, 0n) === 47n)) || (al_equal(method, "OPTIONS") && al_equal(path, "*")))
@@ -992,7 +939,7 @@ function acr_grpc_codec__gsParseHdrs(pairs, trailersP, seenReg, r, frags) {
       return acr_grpc_codec__makeGsreqhdrsErr(ps, hs, "invalid header name");
     } else if (al_truthy(acr_grpc_codec__connSpecificP(k))) {
       return acr_grpc_codec__makeGsreqhdrsErr(ps, hs, ("connection-specific header " + k));
-    } else if ((al_truthy(trailersP) && al_truthy(acr_grpc_codec__gsForbiddenTrailerP(k)))) {
+    } else if ((al_truthy(trailersP) && al_truthy(_cu.gsForbiddenTrailerP(k)))) {
       return acr_grpc_codec__makeGsreqhdrsErr(ps, hs, ("forbidden trailer header " + k));
     } else if (al_equal(k, "te")) {
       if (((!(al_equal(v, "trailers"))) || frags.has("te"))) {
@@ -1272,28 +1219,12 @@ function acr_grpc_codec__parseStatus(s) {
   }
 }
 
-/** Check every byte of a request :path from i (visible non-space ASCII only, preventing header injection). */
-// local
-/** @param {string} s @param {bigint} i @param {bigint} n @returns {boolean} */
-function acr_grpc_codec__pathOkLoop(s, i, n) {
-  if ((i >= n)) {
-    return true;
-  } else if (al_truthy((() => {
-    const c = al_at(s, i);
-    return (al_bool((c >= 33n)) && al_bool((c <= 126n)));
-  })())) {
-    return acr_grpc_codec__pathOkLoop(s, al_wrap((i + 1n)), n);
-  } else {
-    return null;
-  }
-}
-
 /** True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes. */
 /** @param {string} path @returns {boolean} */
 function acr_grpc_codec__grpcPathOk(path) {
   return (
     (al_len(path) > 0n)
-      ? ((al_at(path, 0n) === 47n) ? acr_grpc_codec__pathOkLoop(path, 0n, al_len(path)) : null)
+      ? ((al_at(path, 0n) === 47n) ? _cu.pathOkLoop(path, 0n, al_len(path)) : null)
       : null
   );
 }

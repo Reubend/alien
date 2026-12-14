@@ -4,6 +4,7 @@
 (module jsonpath_parse
   (export parse-root)
   (import jsonpath_lex :as lex)
+  (import common_util :as _cu)
   (import jsonpath_text :as text)
   (import jsonpath_ast :as ast)
   (import jsonpath_codec :as jcodec)
@@ -46,10 +47,6 @@
     (PRetArg (a (ast/ArgP v)) (p i64))
     (PDone (q (ast/JpQuery v)) (p i64))
     (PErr (msg str) (p i64)))
-
-  ;; True when byte i of s exists and lies in [lo, hi].
-  (def- byte-in? ((s str) (i i64) (n i64) (lo i64) (hi i64)) -> bool
-    (and (fx< i n) (let ((b (byte s i))) (and (fx>= b lo) (fx<= b hi)))))
 
   ;; True when byte i of s is b.
   (def- byte-is? ((s str) (i i64) (n i64) (b i64)) -> bool
@@ -306,7 +303,7 @@
              (match (parse-number c s i n)
                ((lex/PFail m p) (values (PErr m p) ks))
                ((lex/POk nv p) (values (PRetPrim (ast/PrLit nv) p) ks))))
-            ((byte-in? s i n 97 122) (parse-word ctx i (lex/fn-name-end s (fx+ i 1) n) d ks))
+            ((_cu/g-cont? s i n 97 122) (parse-word ctx i (lex/fn-name-end s (fx+ i 1) n) d ks))
             (t (values (PErr "expected an expression" i) ks)))))))
 
   ;; Resolves the lowercase word s[i, e): a function call when '(' follows at once, else true, false or null.

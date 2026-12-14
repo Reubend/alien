@@ -41,6 +41,7 @@
           v18-sse-fetch-once!)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import acr_net :as anet)
   (import acr_tls :as tls)
   (import acr_ws_wire :as wsw)
@@ -414,12 +415,6 @@
 
   ;; --- RFC 9112 `Transfer-Encoding: chunked` Decoder (bounded <= 512 KiB) ---
 
-  (def- hex-val ((b i64)) -> i64
-    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-          ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-          ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-          (t -1)))
-
   ;; Skip optional BWS after chunk-size; only BWS followed by `;` chunk-ext (without CTLs) is valid per RFC 9112.
   (def- chunk-ext-ok-p ((s str) (i i64) (end i64)) -> bool
     (if (fx>= i end)
@@ -437,7 +432,7 @@
       (let ((b (byte s i)))
         (if (or (fx= b 59) (fx= b 32) (fx= b 9))
           (if (and (fx> cnt 0) (chunk-ext-ok-p s i end)) acc -1)
-          (let ((h (hex-val b)))
+          (let ((h (_cu/hex-val b)))
             (if (or (fx< h 0) (fx>= cnt 6)) -1
               (parse-hex-chunk s (fx+ i 1) end (fx+ (fxshl acc 4) h) (fx+ cnt 1))))))))
 

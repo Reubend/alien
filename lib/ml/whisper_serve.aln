@@ -8,6 +8,7 @@
 
 (module ml.whisper_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -157,10 +158,6 @@
       (wh-call! sess (cat "COPY_INTO " (str src) " " (str dst)))
       (wh-call! sess (cat "FREE " (str src)))
       t))
-
-  ;; Builds a list repeating val n times.
-  (def- rep-i64 ((val i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-i64 val (fx- n 1) (cons val acc))))
 
   ;; Queries driver-reported VRAM currently in use (total - free bytes) via POOL_STATS.
   (def wh-vram-used-bytes! ((sess rt/RtSession)) -> i64 (!io !net !try)
@@ -758,7 +755,7 @@
     (if (null pfx)
       pos
       (let ((b (whengine-batch e)))
-        (update-i32! sess (whengine-tok e) (rep-i64 (car pfx) b nil))
+        (update-i32! sess (whengine-tok e) (_cu/rep-go (car pfx) b nil))
         (wh-call! sess (j (list "WHISPER_POS_SET" (whengine-pos-gpu e) pos)))
         (wh-decode-step! sess e nil)
         (feed-prefix! sess e (cdr pfx) (fx+ pos 1)))))
@@ -772,10 +769,6 @@
        t)
       (t (let ((_d (wh-decode-step! sess e nil))) (run-decode-steps! sess e (fx- n 1) do-sync)))))
 
-  ;; Converts an i32-vec slice [i..n) into a list of i64 values.
-  (def- i32-vec-to-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-vec-to-list v (fx+ i 1) n (cons (at v i) acc))))
-
   ;; Downloads an i32 device slot into a list of i64 values.
   (def wh-download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
     (let* ((p (wh-call! sess (cat "DOWNLOAD_INLINE " (str h))))
@@ -783,7 +776,7 @@
       (if (and (fx= (length parts) 3) (equal (car parts) "INLINE"))
         (hex-i32s (nth 2 parts) 0 n nil)
         (let ((v (ok! "download i32" (rt/rt-download-i32 sess h))))
-          (i32-vec-to-list v 0 n nil)))))
+          (_cu/dl-i32-go v 0 n nil)))))
 
   ;; Decodes n little-endian i32 values from a lowercase hex string.
   (def- hex-i32s ((hex str) (i i64) (n i64) (acc (list i64))) -> (list i64)
@@ -918,25 +911,21 @@
                   (sp (mark-special (map-keys am) am (make-map))))
              (cons 'ok (make-whtokenizer i2t sp (build-gpt2-u2b))))))))
 
-  ;; Returns t iff b is a UTF-8 continuation byte (0x80..0xBF).
-  (def- utf8-cont-p ((b i64)) -> bool
-    (and (fx>= b 128) (fx<= b 191)))
-
   ;; Decodes one UTF-8 character starting at byte offset i within length n, returning (codepoint . next-i).
   ;; Malformed or truncated sequences return (-1 . i+1) so the caller emits the raw byte safely without OOB access.
   (def- utf8-next ((s str) (i i64) (n i64)) -> (pair i64 i64)
     (let ((b0 (byte s i)))
       (cond
         ((fx< b0 128) (cons b0 (fx+ i 1)))
-        ((and (fx>= b0 194) (fx<= b0 223) (fx< (fx+ i 1) n) (utf8-cont-p (byte s (fx+ i 1))))
+        ((and (fx>= b0 194) (fx<= b0 223) (fx< (fx+ i 1) n) (_cu/utf8-cont-p (byte s (fx+ i 1))))
          (cons (fxor (fxshl (fxand b0 31) 6) (fxand (byte s (fx+ i 1)) 63)) (fx+ i 2)))
         ((and (fx>= b0 224) (fx<= b0 239) (fx< (fx+ i 2) n)
-              (utf8-cont-p (byte s (fx+ i 1))) (utf8-cont-p (byte s (fx+ i 2))))
+              (_cu/utf8-cont-p (byte s (fx+ i 1))) (_cu/utf8-cont-p (byte s (fx+ i 2))))
          (cons (fxor (fxshl (fxand b0 15) 12)
                      (fxor (fxshl (fxand (byte s (fx+ i 1)) 63) 6) (fxand (byte s (fx+ i 2)) 63)))
                (fx+ i 3)))
         ((and (fx>= b0 240) (fx<= b0 244) (fx< (fx+ i 3) n)
-              (utf8-cont-p (byte s (fx+ i 1))) (utf8-cont-p (byte s (fx+ i 2))) (utf8-cont-p (byte s (fx+ i 3))))
+              (_cu/utf8-cont-p (byte s (fx+ i 1))) (_cu/utf8-cont-p (byte s (fx+ i 2))) (_cu/utf8-cont-p (byte s (fx+ i 3))))
          (cons (fxor (fxshl (fxand b0 7) 18)
                      (fxor (fxshl (fxand (byte s (fx+ i 1)) 63) 12)
                            (fxor (fxshl (fxand (byte s (fx+ i 2)) 63) 6) (fxand (byte s (fx+ i 3)) 63))))

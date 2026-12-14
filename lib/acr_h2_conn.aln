@@ -36,6 +36,7 @@
     outbuf-defer outbuf-drop-bytes outbuf-wire outbuf-fits-p outbuf-full-p outbuf-idle-p
     outbuf-data-limit H2RespHpCache resp-hpack-encode H2WSendInfo srv-send-resp srv-note-open srv-on-rst)
   (import acr_net :as net)
+  (import common_util :as _cu)
   (import acr_h2_hpack)
   (import http1_lex :as h1x)
 
@@ -297,10 +298,6 @@
            (and (fx> rb 1) (fx< (fx+ rb 2) n) (fx= (byte a (fx+ rb 1)) 58))))
         (t (fx> (bytes-find-byte a 0 58) 0)))))
 
-  ;; Return t for message-framing/routing fields forbidden in trailers (RFC 9110 Section 6.5.1).
-  (def- forbidden-trailer-p ((k str)) -> bool
-    (or (equal k "content-length") (equal k "host") (equal k "te")))
-
   ;; Case-insensitive ASCII byte equality over equal-length strings a and b from index i.
   (def- ascii-ci-eq-loop ((a str) (b str) (i i64) (n i64)) -> bool
     (if (fx>= i n)
@@ -319,17 +316,13 @@
   (def- http-scheme-p ((scheme str)) -> bool
     (or (ascii-ci-eq scheme "http") (ascii-ci-eq scheme "https")))
 
-  ;; Return t for space or horizontal tab.
-  (def- hdr-ws-p ((c i64)) -> bool
-    (or (fx= c 32) (fx= c 9)))
-
   ;; Return t when a field value has only valid RFC 9110 bytes and no leading or trailing whitespace.
   (def- hdr-value-ok ((v str)) -> bool
     (let ((n (len v)))
       (if (fx= n 0)
         t
-        (and (not (hdr-ws-p (byte v 0)))
-             (not (hdr-ws-p (byte v (fx- n 1))))
+        (and (not (_cu/ws-byte-p (byte v 0)))
+             (not (_cu/ws-byte-p (byte v (fx- n 1))))
              (hdr-value-ok-loop v 0 n)))))
 
   ;; Return t for connection-specific fields that RFC 9113 Section 8.2.2 forbids in HTTP/2.
@@ -424,7 +417,7 @@
                  (ph-fail ph (cat "unknown response pseudo-header " k))))
               (t (parse-hdr-loop rest mode nil (put seen k t) (ph-set-req-pseudo ph k v) frags))))
            ((conn-specific-hdr-p k) (ph-fail ph (cat "connection-specific header " k)))
-           ((and (fx= mode 2) (forbidden-trailer-p k)) (ph-fail ph (cat "forbidden trailer header " k)))
+           ((and (fx= mode 2) (_cu/gs-forbidden-trailer-p k)) (ph-fail ph (cat "forbidden trailer header " k)))
            ((equal k "te")
             (if (or (not (equal v "trailers")) (has frags "te"))
               (ph-fail ph "TE other than single trailers")

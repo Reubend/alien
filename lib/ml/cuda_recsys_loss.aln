@@ -20,6 +20,7 @@
 
 (module ml.cuda_recsys_loss
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (export RlLossCfg make-rllosscfg rllosscfg-p
           rllosscfg-dt rllosscfg-b-size rllosscfg-n-tasks rllosscfg-focal-gamma-bits
           rllosscfg-grad-scale-bits
@@ -89,9 +90,6 @@
     (if (rl-cfg-ok-p c) t
       (error (cat who ": invalid RlLossCfg dt=" (str (rllosscfg-dt c))
                   " B=" (str (rllosscfg-b-size c)) " T=" (str (rllosscfg-n-tasks c))))))
-
-  ;; Element alignment mask (bytes - 1) for storage dtype dt.
-  (def- dt-align-mask ((dt sym)) -> i64 (if (eq dt 'f32) 3 1))
 
   ;; Emits CTA-uniform fail-closed launch guard checking block/grid dims, slice lengths, and extras.
   (def- rl-guard ((threads i64) (needs (list any)) (extra (list (list str)))) -> (list str)
@@ -252,7 +250,7 @@
                     (if focal (list (list "setp.ge.u32 %p29, %r84, 2139095040")) nil)
                     (list (list "mov.u32 %r92, %nctaid.x" "setp.ne.u32 %p29, %r92, %r81")
                           (list "mov.u32 %r92, %nctaid.y" "setp.ne.u32 %p29, %r92, %r82")
-                          (mr/elem-align-check dt-ptrs (dt-align-mask dt))
+                          (mr/elem-align-check dt-ptrs (_cu/elem-mask dt))
                           (mr/elem-align-check f32-ptrs 3)))))
       (mr/cat-lines
         (list (mr/head (if focal (rl-focal-name dt) (rl-bce-name dt)) (mr/decl-params ps) 256 4096)
@@ -442,10 +440,6 @@
       (list (make-rlkspec (rl-focal-name dt) (rl-focal-ptx-for arch dt) 256)
             (make-rlkspec (rl-reduce-name) (rl-reduce-ptx-for arch) 256))))
 
-  (def- u32a ((n i64)) -> str (cat "s:u32:" (str n)))
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-
   (def- build-loss-plan ((c RlLossCfg) (refs (map str str)) (kids (map str i64)) (focal bool)) -> RlPlan
     (let* ((_ok (check-cfg! "rl-plan-build" c))
            (dt (rllosscfg-dt c)) (bb (rllosscfg-b-size c)) (tt (rllosscfg-n-tasks c))
@@ -460,14 +454,14 @@
            (p2 (mr/pe-alloc p1 'f32 (fx* (fx* sp tt) 4) nil))
            (ps-r (mr/pe-rref (mr/pe-last-reg p2)))
            (kargs (if focal
-                    (list (rd dt rl) (rd dt ry) (rd 'f32 rw) (rd 'f32 rtw)
-                          (wr dt (mr/pe-rref dl-reg)) (wr 'f32 ps-r)
-                          (u32a bb) (u32a tt) (u32a sp)
-                          (u32a (rllosscfg-grad-scale-bits c)) (u32a (rllosscfg-focal-gamma-bits c)))
-                    (list (rd dt rl) (rd dt ry) (rd 'f32 rw) (rd 'f32 rtw)
-                          (wr dt (mr/pe-rref dl-reg)) (wr 'f32 ps-r)
-                          (u32a bb) (u32a tt) (u32a sp)
-                          (u32a (rllosscfg-grad-scale-bits c)))))
+                    (list (_cu/rd dt rl) (_cu/rd dt ry) (_cu/rd 'f32 rw) (_cu/rd 'f32 rtw)
+                          (_cu/wr dt (mr/pe-rref dl-reg)) (_cu/wr 'f32 ps-r)
+                          (_cu/u32a bb) (_cu/u32a tt) (_cu/u32a sp)
+                          (_cu/u32a (rllosscfg-grad-scale-bits c)) (_cu/u32a (rllosscfg-focal-gamma-bits c)))
+                    (list (_cu/rd dt rl) (_cu/rd dt ry) (_cu/rd 'f32 rw) (_cu/rd 'f32 rtw)
+                          (_cu/wr dt (mr/pe-rref dl-reg)) (_cu/wr 'f32 ps-r)
+                          (_cu/u32a bb) (_cu/u32a tt) (_cu/u32a sp)
+                          (_cu/u32a (rllosscfg-grad-scale-bits c)))))
            (p3 (mr/pe-klaunch "rl-plan" p2 kids (if focal (rl-focal-name dt) (rl-bce-name dt))
                               (rl-bce-grid bb tt) 256 kargs))
            (p4 (mr/pe-alloc p3 'f32 (fx* tt 4) nil))
@@ -475,9 +469,9 @@
            (p5 (mr/pe-alloc p4 'f32 1 nil))
            (tl-reg (mr/pe-last-reg p5))
            (p6 (mr/pe-klaunch "rl-plan" p5 kids (rl-reduce-name) (rl-reduce-grid) 256
-                              (list (rd 'f32 ps-r) (rd 'f32 rtw)
-                                    (wr 'f32 (mr/pe-rref st-reg)) (wr 'f32 (mr/pe-rref tl-reg))
-                                    (u32a sp) (u32a tt))))
+                              (list (_cu/rd 'f32 ps-r) (_cu/rd 'f32 rtw)
+                                    (_cu/wr 'f32 (mr/pe-rref st-reg)) (_cu/wr 'f32 (mr/pe-rref tl-reg))
+                                    (_cu/u32a sp) (_cu/u32a tt))))
            (rm (put (put (put (map) "d_logits" dl-reg) "task_stats" st-reg) "total_loss" tl-reg)))
       (make-rlplan (reverse (mr/mpe-rev p6)) (list dl-reg st-reg tl-reg) (rl-output-keys) rm)))
 

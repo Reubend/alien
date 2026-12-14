@@ -6,6 +6,7 @@
 
 (module ml.llama3_70b_tp4
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (export l3-open! l3-open-mode! l3-open-opts! l3-reset! l3-input! l3-run! l3-spec! l3-prefill-tokens! l3-logits! l3-info!
           l3-profile! l3-close! l3-aux-swap! l3-resume! l3-spec-prefill! l3-pp-prefill!)
@@ -22,10 +23,6 @@
             ((equal line ack) (cons 'ok ""))
             ((s/starts-with line (cat ack " ")) (cons 'ok (sub line (fx+ (len ack) 1) (len line))))
             (t (cons 'err line)))))))
-
-  ;; Formats token IDs without changing their batch order.
-  (def- l3-fields ((ids (list i64))) -> (list str)
-    (if (null ids) nil (cons (str (car ids)) (l3-fields (cdr ids)))))
 
   ;; Parses a complete nonnegative result so a truncated record cannot masquerade as a metric.
   (def- l3-parse ((fields (list str)) (acc (list i64))) -> (pair sym any)
@@ -75,7 +72,7 @@
   ;; R - 1 drafts); the other ranks pass placeholders. Returns (wall-us p t_0 .. t_{R-1} g_0 .. g_{R-1}) on every rank,
   ;; where g_j is the target's greedy token after position p + j.
   (def l3-spec! ((sess rt/RtSession) (p i64) (toks (list i64))) -> (pair sym any) (!io !net !try)
-    (l3-result (l3-request! sess (cons "LLAMA3_SPEC" (cons (str p) (l3-fields toks)))) (fx+ 2 (fx* 2 (length toks)))))
+    (l3-result (l3-request! sess (cons "LLAMA3_SPEC" (cons (str p) (_cu/strs toks)))) (fx+ 2 (fx* 2 (length toks)))))
 
   ;; Opens with graphs (mode 1: whole-step graph when possible) or eagerly (mode 0).
   (def l3-open! ((sess rt/RtSession) (pg i64) (shape str) (batch i64) (capacity i64)
@@ -84,11 +81,11 @@
 
   ;; Resets KV history and sets the next input IDs. Only fixture mode accepts a nonzero context.
   (def l3-reset! ((sess rt/RtSession) (context i64) (tokens (list i64))) -> (pair sym any) (!io !net !try)
-    (l3-request! sess (cons "LLAMA3_RESET" (cons (str context) (l3-fields tokens)))))
+    (l3-request! sess (cons "LLAMA3_RESET" (cons (str context) (_cu/strs tokens)))))
 
   ;; Replaces the pending input IDs without resetting the cache, for sequential prompt prefill.
   (def l3-input! ((sess rt/RtSession) (tokens (list i64))) -> (pair sym any) (!io !net !try)
-    (l3-request! sess (cons "LLAMA3_INPUT" (l3-fields tokens))))
+    (l3-request! sess (cons "LLAMA3_INPUT" (_cu/strs tokens))))
 
   ;; Decodes on GPU and returns total wall µs, layer-reduction µs, peak device bytes, graph count
   ;; (1 whole-step graph, 2 x layers per-layer graphs, 0 eager), and the final sampled IDs. Each sampled
@@ -148,11 +145,7 @@
 
   ;; Continues a decode engine from `context` cached positions written by its share twin, with the next input IDs.
   (def l3-resume! ((sess rt/RtSession) (context i64) (tokens (list i64))) -> (pair sym any) (!io !net !try)
-    (l3-request! sess (cons "LLAMA3_RESUME" (cons (str context) (l3-fields tokens)))))
-
-  ;; Splits xs after n elements: (head . tail).
-  (def- take-split ((xs (list i64)) (n i64) (acc (list i64))) -> (pair (list i64) (list i64))
-    (if (or (fx<= n 0) (null xs)) (cons (reverse acc) xs) (take-split (cdr xs) (fx- n 1) (cons (car xs) acc))))
+    (l3-request! sess (cons "LLAMA3_RESUME" (cons (str context) (_cu/strs tokens)))))
 
   ;; xs padded with zeros to n entries.
   (def- pad-zero ((xs (list i64)) (n i64)) -> (list i64)
@@ -164,10 +157,10 @@
     -> (pair sym any) (!io !net !try)
     (if (null rest)
       (cons 'ok last-tok)
-      (let* ((sp (take-split rest r nil)) (valid (length (car sp)))
+      (let* ((sp (_cu/take-split rest r nil)) (valid (length (car sp)))
              (rep (l3-result (l3-request! sess (cons "LLAMA3_SPEC_FILL"
                                                      (cons (str valid) (cons (str (if lead pos 0))
-                                                                             (l3-fields (if lead (pad-zero (car sp) r)
+                                                                             (_cu/strs (if lead (pad-zero (car sp) r)
                                                                                           (pad-zero nil r)))))))
                              3)))
         (if (eq (car rep) 'err)

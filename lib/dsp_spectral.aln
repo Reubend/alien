@@ -21,6 +21,7 @@
           dsp-power-to-db dsp-dct2-ortho dsp-mfcc dsp-mfcc-from-db dsp-yin-pitch dsp-yin-track)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import ml.math_pure :as mp)
   (import fft :as fft)
   (import dsp_core :as dc)
@@ -33,14 +34,6 @@
 
   ;; Wraps an error string as a failed DspFrames result.
   (def- err-f ((e str)) -> (res/Result DspFrames str) (res/Err e))
-
-  ;; Smallest power of two >= n (n >= 1).
-  (def- next-pow2 ((n i64) (p i64)) -> i64
-    (if (fx>= p n) p (next-pow2 n (fx* p 2))))
-
-  ;; log2 of a power of two p.
-  (def- log2i ((p i64) (k i64)) -> i64
-    (if (fx<= p 1) k (log2i (fxshr p 1) (fx+ k 1))))
 
   ;; ---------------------------------------------------------------------------
   ;; Linear convolution: direct and partitioned FFT overlap-add
@@ -91,7 +84,7 @@
   ;; Block FFT size M (power of two, at least 2 * next_pow2(k)) minimizing M log2 M / (M - k + 1) up to 2^16
   ;; (32,768-point 128x256 4-step AVX2 half-FFTs keep all four ping-pong planes inside 1 MiB L2), or one transform for <= 32,768.
   (def- ola-size ((k i64) (out i64)) -> i64
-    (let ((single (next-pow2 out 1)) (lo (next-pow2 (fx* 2 k) 64)))
+    (let ((single (_cu/next-pow2-3 out 1)) (lo (_cu/next-pow2-3 (fx* 2 k) 64)))
       (cond
         ((fx<= single 32768) single)
         ((fx>= lo 65536) lo)
@@ -101,7 +94,7 @@
   (def- ola-best ((k i64) (m i64) (mx i64) (best i64) (bc f64)) -> i64
     (if (fx> m mx)
       (if (fx= best 0) mx best)
-      (let ((c (f64/ (f64* (f64 m) (f64 (log2i m 0))) (f64 (fx+ (fx- m k) 1)))))
+      (let ((c (f64/ (f64* (f64 m) (f64 (_cu/ilog2-i64 m 0))) (f64 (fx+ (fx- m k) 1)))))
         (if (or (fx= best 0) (f64< c bc)) (ola-best k (fx* m 2) mx m c) (ola-best k (fx* m 2) mx best bc)))))
 
   ;; 16-step refreshed complex recurrence filling (wre, wim) with cos/sin(k * step) for k in [0, n).
@@ -317,7 +310,7 @@
 
   ;; Builds a 4-step FFT plan for power-of-two h >= 16.
   (def- make-fft4s-plan ((h i64)) -> Fft4sPlan
-    (let* ((lg (log2i h 0)) (a (fxshr lg 1)) (nr (fxshl 1 a)) (nc (fxshr h a))
+    (let* ((lg (_cu/ilog2-i64 h 0)) (a (fxshr lg 1)) (nr (fxshl 1 a)) (nc (fxshr h a))
            (wn (build-tw h h -1.0))
            (wnr (build-tw nr nr -1.0))
            (wnc (build-tw nc nc -1.0))
@@ -607,7 +600,7 @@
                  ((di4 !f64-vec) (ola4s-gen-im sim b1r b1i b2i b3r b3i dim p0 d0 d1 d2 d3 nc inv)))
             (ola4s-driver 2 st b phase out sre sim dr4 di4 b1r b1i b2r b2i b3r b3i wr wi nr nc s q4 step inv k (fx+ j 1))))))
       ((fx= mode 1)
-       (if (fx= (fxand (log2i nr 0) 1) 1)
+       (if (fx= (fxand (_cu/ilog2-i64 nr 0) 1) 1)
          (let* ((q2 (fxshr nr 1))
                 ((br1 !f64-vec) (col-r2-plane sre dre q2 nc 0))
                 ((bi1 !f64-vec) (col-r2-plane sim dim q2 nc 0)))
@@ -770,7 +763,7 @@
   ;; Runs one full forward column Stockham FFT of length nr across width nc, returning (re . im).
   (def- col-fft-fwd ((are !f64-vec) (aim !f64-vec) (wr f64-vec) (wi f64-vec) (nr i64) (nc i64)) -> (pair f64-vec f64-vec)
     (let ((h (fx* nr nc)))
-      (if (fx= (fxand (log2i nr 0) 1) 1)
+      (if (fx= (fxand (_cu/ilog2-i64 nr 0) 1) 1)
         (let* (((br1 !f64-vec) (col-r2-plane are (f64-vec-make h 0.0) (fxshr nr 1) nc 0))
                ((bi1 !f64-vec) (col-r2-plane aim (f64-vec-make h 0.0) (fxshr nr 1) nc 0)))
           (if (fx<= nr 2) (cons br1 bi1)
@@ -1380,7 +1373,7 @@
               ((ai0 !f64-vec) (if (fx< ncnt 64) (zero-range sim 0 m64) sim))
               ((a0r !f64-vec) (pack-b64-even x xlen win f0off hop ncnt m n-fft ar0 0))
               ((a0i !f64-vec) (pack-b64-odd x xlen win f0off hop ncnt m n-fft ai0 0)))
-         (if (fx= (fxand (log2i m 0) 1) 1)
+         (if (fx= (fxand (_cu/ilog2-i64 m 0) 1) 1)
            (let* (((br1 !f64-vec) (col-r2-plane a0r dre (fxshr m 1) 64 0))
                   ((bi1 !f64-vec) (col-r2-plane a0i dim (fxshr m 1) 64 0)))
              (mel-b-driver (if (fx<= m 2) 2 1) st f ncnt out br1 bi1 a0r a0i a1r a1i a2r a2i a3r a3i pw mb 2 (fxshr m 3) (fxshr m 3) 0 0))

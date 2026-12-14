@@ -17,6 +17,7 @@
 ;;;   decoded and must agree with its metadata, and timestamps must increase strictly within each series.
 (module tsdb
   (import result :as r)
+  (import common_util :as _cu)
   (import tsdb_gorilla :as g)
   (import tsdb_index :as ix)
   (import tsdb_query :as q)
@@ -679,14 +680,10 @@
              (increasing-p ts 0 n)
              (all-increasing-fix-p (cdr ds))))))
 
-  ;; Reads a proven-fixnum lane of i64-vec as i64.
-  (def- fx-at ((v i64-vec) (i i64)) -> i64
-    (let ((x (i64-vec-ref v i))) (if (fixnump x) x 0)))
-
   ;; True when a[i..n) and b[i..n) hold identical fixnum timestamps.
   (def- i64-vec-eq-p ((a i64-vec) (b i64-vec) (i i64) (n i64)) -> bool
     (cond ((fx>= i n) t)
-          ((fx= (fx-at a i) (fx-at b i)) (i64-vec-eq-p a b (fx+ i 1) n))
+          ((fx= (_cu/ivec-fx a i) (_cu/ivec-fx b i)) (i64-vec-eq-p a b (fx+ i 1) n))
           (t nil)))
 
   ;; Initializes sum/avg accumulator from vs[i..n) using (0.0 + x) so -0.0 becomes +0.0 identically to acc-add.
@@ -730,7 +727,7 @@
     (cond
       ((fx>= i na) (fx+ acc (fx- nb j)))
       ((fx>= j nb) (fx+ acc (fx- na i)))
-      (t (let ((ta (fx-at a i)) (tb (fx-at b j)))
+      (t (let ((ta (_cu/ivec-fx a i)) (tb (_cu/ivec-fx b j)))
            (cond
              ((fx< ta tb) (merge-count a (fx+ i 1) na b j nb (fx+ acc 1)))
              ((fx< tb ta) (merge-count a i na b (fx+ j 1) nb (fx+ acc 1)))
@@ -762,9 +759,9 @@
         (let* ((a (mergein-a mi)) (b (mergein-b mi))
                (take (cond ((fx>= j nb) 0)
                            ((fx>= i na) 1)
-                           (t (let ((ta (fx-at a i)) (tb (fx-at b j)))
+                           (t (let ((ta (_cu/ivec-fx a i)) (tb (_cu/ivec-fx b j)))
                                 (cond ((fx< ta tb) 0) ((fx< tb ta) 1) (t 2))))))
-               (ts-k (if (fx= take 1) (fx-at b j) (fx-at a i)))
+               (ts-k (if (fx= take 1) (_cu/ivec-fx b j) (_cu/ivec-fx a i)))
                (need-v (not (fx= c 4)))
                (need-c (or (fx= c 1) (fx= c 4)))
                (vk (if need-v
@@ -773,9 +770,9 @@
                            (t (comb-val c (f64-vec-ref (mergein-av mi) i) (f64-vec-ref (mergein-bv mi) j))))
                      0.0))
                (ck (if need-c
-                     (cond ((fx= take 0) (fx-at (mergein-ac mi) i))
+                     (cond ((fx= take 0) (_cu/ivec-fx (mergein-ac mi) i))
                            ((fx= take 1) 1)
-                           (t (fx+ (fx-at (mergein-ac mi) i) 1)))
+                           (t (fx+ (_cu/ivec-fx (mergein-ac mi) i) 1)))
                      0)))
           (merge-sorted-loop ds-rest mi
                              (if (fx= take 1) i (fx+ i 1))
@@ -788,12 +785,12 @@
   ;; Finalizes avg in place inside affine vals.
   (def- finish-avg! ((vals !f64-vec) (cnts i64-vec) (i i64) (n i64)) -> f64-vec
     (if (fx>= i n) vals
-      (finish-avg! (f64-vec-set vals i (f64/ (f64-vec-ref vals i) (f64 (fx-at cnts i)))) cnts (fx+ i 1) n)))
+      (finish-avg! (f64-vec-set vals i (f64/ (f64-vec-ref vals i) (f64 (_cu/ivec-fx cnts i)))) cnts (fx+ i 1) n)))
 
   ;; Converts integer counts into f64-vec for count aggregation.
   (def- finish-cnt! ((cnts i64-vec) (i i64) (n i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i n) out
-      (finish-cnt! cnts (fx+ i 1) n (f64-vec-set out i (f64 (fx-at cnts i))))))
+      (finish-cnt! cnts (fx+ i 1) n (f64-vec-set out i (f64 (_cu/ivec-fx cnts i))))))
 
   ;; Folds remaining sorted series into affine (ts, vals, cnts) with zero-alloc in-place updates on aligned timestamps.
   (def- fold-sorted-members ((ds (list SeriesData)) (c i64) (nan f64) (ts i64-vec) (vals !f64-vec) (cnts !i64-vec) (n i64))

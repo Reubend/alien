@@ -3,6 +3,7 @@
 
 (module ml.autograd_index
   (import ml.shape :as sh)
+  (import common_util :as _cu)
   (import ml.tensor :as ten)
   (import ml.ops :as ops)
   (export slice-cotangent gather-cotangent scatter-add-cotangent
@@ -14,16 +15,10 @@
       xs
       (drop-axis-prefix (cdr xs) (fx- idx 1))))
 
-  ;; Restores a reversed axis prefix directly onto the modified suffix.
-  (def- rev-prepend-i64 ((rev-pfx (list i64)) (tail (list i64))) -> (list i64)
-    (if (null rev-pfx)
-      tail
-      (rev-prepend-i64 (cdr rev-pfx) (cons (car rev-pfx) tail))))
-
   ;; Saves the index prefix in reverse while seeking the dimension to replace.
   (def- set-nth-i64-loop ((xs (list i64)) (idx i64) (val i64) (acc (list i64))) -> (list i64)
     (if (fx= idx 0)
-      (rev-prepend-i64 acc (cons val (cdr xs)))
+      (_cu/rev-onto acc (cons val (cdr xs)))
       (set-nth-i64-loop (cdr xs) (fx- idx 1) val (cons (car xs) acc))))
 
   ;; Builds the shape of a zero-padding block by changing just the sliced axis.

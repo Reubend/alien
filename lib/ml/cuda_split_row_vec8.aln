@@ -18,6 +18,7 @@
 
 (module ml.cuda_split_row_vec8
   (import ml.gpu_fe :as fe)
+  (import common_util :as _cu)
   (import ml.gpu_verify :as gv)
   (export vec8-dt-ok-p vec8-act-ok-p vec8-u64-ok-p
           split-row-num-splits split-row-tile-rows
@@ -50,21 +51,13 @@
   (def- assert-act! ((who str) (act sym)) -> bool
     (if (vec8-act-ok-p act) t (error (cat who ": unsupported activation " (str act)))))
 
-  ;; True when dt is a 16-bit float dtype.
-  (def- half-dt-p ((dt sym)) -> bool
-    (or (eq dt 'bf16) (eq dt 'f16)))
-
   ;; True when 16-bit extent n is a positive multiple of 4 (eligible for dual-u64 coalesced fast path).
   (def vec8-u64-ok-p ((dt sym) (n i64)) -> bool
-    (and (half-dt-p dt) (fx> n 0) (fx= (fxmod n 4) 0)))
+    (and (_cu/half-dt-p dt) (fx> n 0) (fx= (fxmod n 4) 0)))
 
   ;; Integer ceiling division for positive a and b.
   (def- ceil-div ((a i64) (b i64)) -> i64
     (if (fx<= a 0) 0 (fx/ (fx+ a (fx- b 1)) b)))
-
-  ;; Interns a symbol from prefix and integer suffix.
-  (def- nm ((pre str) (k i64)) -> sym
-    (sym (cat pre (str k))))
 
   ;; Extracts low (j=0) or high (j=1) u32 sub-word from a packed u64 word.
   (def- sub32 ((w any) (j i64)) -> any
@@ -428,10 +421,10 @@
 
   ;; Emits one column strip k (0..3) of f32 LayerNorm dw/db accumulation.
   (def- ln-dw-db-f32-strip ((k i64)) -> any
-    (let ((ck (nm "c" k)))
+    (let ((ck (_cu/nm "c" k)))
       `(let ((g f32 (at dy (+ rb ,ck))))
-         (set! ,(nm "dw" k) (fma g (* (- (at x (+ rb ,ck)) mv) rv) ,(nm "dw" k)))
-         (set! ,(nm "db" k) (+ ,(nm "db" k) g)))))
+         (set! ,(_cu/nm "dw" k) (fma g (* (- (at x (+ rb ,ck)) mv) rv) ,(_cu/nm "dw" k)))
+         (set! ,(_cu/nm "db" k) (+ ,(_cu/nm "db" k) g)))))
 
   ;; Stage 1 LayerNorm dw/db kernel for f32 (4x f32/thread = 128-bit coalesced, arbitrary cols).
   (def- ln-dw-db-s1-f32-ast () -> any
@@ -764,23 +757,13 @@
   ;; Rendered as PTX text (KERNEL_LOAD ptx) because the GIR front end has no vector loads. Every kernel is
   ;; one 16-bit dtype (bf16 / f16), accumulates and computes in f32 and rounds once (cvt.rn.<dt>x2.f32).
 
-  ;; One indented PTX instruction line.
-  (def- pi ((s str)) -> str (cat "  " s ";"))
-
-  ;; Register name %<pfx><i>.
-  (def- rg ((pfx str) (i i64)) -> str (cat "%" pfx (str i)))
-
   ;; Brace list of the 4 consecutive registers %<pfx>b .. %<pfx>(b + 3).
   (def- rg4 ((pfx str) (b i64)) -> str
-    (cat "{" (rg pfx b) ", " (rg pfx (fx+ b 1)) ", " (rg pfx (fx+ b 2)) ", " (rg pfx (fx+ b 3)) "}"))
+    (cat "{" (_cu/rg pfx b) ", " (_cu/rg pfx (fx+ b 1)) ", " (_cu/rg pfx (fx+ b 2)) ", " (_cu/rg pfx (fx+ b 3)) "}"))
 
   ;; Concatenates a list of line lists in order.
   (def- cat-lines ((xs (list (list str)))) -> (list str)
-    (cat-acc (reverse xs) nil))
-
-  ;; Tail loop of cat-lines (xs reversed).
-  (def- cat-acc ((xs (list (list str))) (acc (list str))) -> (list str)
-    (if (null xs) acc (cat-acc (cdr xs) (append (car xs) acc))))
+    (_cu/cat-acc (reverse xs) nil))
 
   ;; Concatenates (gen i) for i in [0, n).
   (def- (for-n !e) ((n i64) (gen (fn (i64) (list str) !e))) -> (list str) !e
@@ -805,26 +788,26 @@
     (if (null ps) nil
       (let ((k (car (car ps))) (n (cdr (car ps))))
         (cond
-          ((eq k 'u32) (cons (pi (cat "ld.param.u32 " (rg "r" ui) ", [p_" n "]")) (pk-loads (cdr ps) ri (fx+ ui 1) fi)))
-          ((eq k 'f32) (cons (pi (cat "ld.param.f32 " (rg "f" fi) ", [p_" n "]")) (pk-loads (cdr ps) ri ui (fx+ fi 1))))
-          (t (append (list (pi (cat "ld.param.u64 " (rg "rd" ri) ", [p_" n "]"))
-                           (pi (cat "cvta.to.global.u64 " (rg "rd" ri) ", " (rg "rd" ri)))
-                           (pi (cat "ld.param.u64 " (rg "rd" (fx+ 69 ri)) ", [p_" n "_len]")))
+          ((eq k 'u32) (cons (_cu/ins (cat "ld.param.u32 " (_cu/rg "r" ui) ", [p_" n "]")) (pk-loads (cdr ps) ri (fx+ ui 1) fi)))
+          ((eq k 'f32) (cons (_cu/ins (cat "ld.param.f32 " (_cu/rg "f" fi) ", [p_" n "]")) (pk-loads (cdr ps) ri ui (fx+ fi 1))))
+          (t (append (list (_cu/ins (cat "ld.param.u64 " (_cu/rg "rd" ri) ", [p_" n "]"))
+                           (_cu/ins (cat "cvta.to.global.u64 " (_cu/rg "rd" ri) ", " (_cu/rg "rd" ri)))
+                           (_cu/ins (cat "ld.param.u64 " (_cu/rg "rd" (fx+ 69 ri)) ", [p_" n "_len]")))
                      (pk-loads (cdr ps) (fx+ ri 1) ui fi)))))))
 
   ;; Fail-closed launch guard: traps unless every (length-register . needed-elements-register) slice holds enough
   ;; elements, every listed vector pointer is 16-byte aligned and no extra check sets its predicate (%p31).
   (def pk-guard ((needs (list any)) (ptrs (list str)) (extra (list (list str)))) -> (list str)
     (append
-      (list (pi "setp.ne.u32 %p30, 0, 0"))
+      (list (_cu/ins "setp.ne.u32 %p30, 0, 0"))
       (cat-lines (map-list (lambda ((q any)) -> (list str)
-                             (list (pi (cat "setp.lt.u64 %p31, " (car q) ", " (cdr q))) (pi "or.pred %p30, %p30, %p31")))
+                             (list (_cu/ins (cat "setp.lt.u64 %p31, " (car q) ", " (cdr q))) (_cu/ins "or.pred %p30, %p30, %p31")))
                            needs))
       (cat-lines (map-list (lambda ((p any)) -> (list str)
-                             (list (pi (cat "and.b64 %rd79, " p ", 15")) (pi "setp.ne.u64 %p31, %rd79, 0") (pi "or.pred %p30, %p30, %p31")))
+                             (list (_cu/ins (cat "and.b64 %rd79, " p ", 15")) (_cu/ins "setp.ne.u64 %p31, %rd79, 0") (_cu/ins "or.pred %p30, %p30, %p31")))
                            ptrs))
-      (cat-lines (map-list (lambda ((e any)) -> (list str) (append e (list (pi "or.pred %p30, %p30, %p31")))) extra))
-      (list (pi "@%p30 trap"))))
+      (cat-lines (map-list (lambda ((e any)) -> (list str) (append e (list (_cu/ins "or.pred %p30, %p30, %p31")))) extra))
+      (list (_cu/ins "@%p30 trap"))))
 
   ;; Fail-closed launch guard with 2-byte element alignment trap and 16-byte vector-alignment flag into %p29
   ;; (true when any listed 16-bit slice pointer is not 16-byte aligned, routing to the in-kernel scalar fallback).
@@ -832,13 +815,13 @@
     (append
       (pk-guard needs nil
                 (append (map-list (lambda ((p any)) -> (list str)
-                                    (list (pi (cat "and.b64 %rd79, " p ", 1")) (pi "setp.ne.u64 %p31, %rd79, 0")))
+                                    (list (_cu/ins (cat "and.b64 %rd79, " p ", 1")) (_cu/ins "setp.ne.u64 %p31, %rd79, 0")))
                                   ptrs)
                         extra))
-      (list (pi "setp.ne.u32 %p29, 0, 0"))
+      (list (_cu/ins "setp.ne.u32 %p29, 0, 0"))
       (cat-lines (map-list (lambda ((p any)) -> (list str)
-                             (list (pi (cat "and.b64 %rd79, " p ", 15")) (pi "setp.ne.u64 %p31, %rd79, 0")
-                                   (pi "or.pred %p29, %p29, %p31")))
+                             (list (_cu/ins (cat "and.b64 %rd79, " p ", 15")) (_cu/ins "setp.ne.u64 %p31, %rd79, 0")
+                                   (_cu/ins "or.pred %p29, %p29, %p31")))
                            ptrs))))
 
   ;; Maps f over xs (one result per element, in order).
@@ -847,7 +830,7 @@
 
   ;; Extra guard check: %p31 when 32-bit register r is not a multiple of 8.
   (def pk-chk-mul8 ((r str)) -> (list str)
-    (list (pi (cat "and.b32 %r199, " r ", 7")) (pi "setp.ne.u32 %p31, %r199, 0")))
+    (list (_cu/ins (cat "and.b32 %r199, " r ", 7")) (_cu/ins "setp.ne.u32 %p31, %r199, 0")))
 
   ;; Entry header, register file, optional 16-byte aligned shared array pk_smem, and parameter loads.
   (def- pk-head ((name str) (ps (list any)) (threads i64) (smem i64)) -> (list str)
@@ -866,34 +849,34 @@
   ;; Widens u32 word w of two dt halves into f32 lo (element 2k) and hi (element 2k + 1).
   (def pk-widen ((dt sym) (w str) (lo str) (hi str)) -> (list str)
     (if (eq dt 'bf16)
-      (list (pi (cat "shl.b32 " lo ", " w ", 16")) (pi (cat "and.b32 " hi ", " w ", -65536")))
-      (list (pi (cat "mov.b32 {%h0, %h1}, " w)) (pi (cat "cvt.f32.f16 " lo ", %h0")) (pi (cat "cvt.f32.f16 " hi ", %h1")))))
+      (list (_cu/ins (cat "shl.b32 " lo ", " w ", 16")) (_cu/ins (cat "and.b32 " hi ", " w ", -65536")))
+      (list (_cu/ins (cat "mov.b32 {%h0, %h1}, " w)) (_cu/ins (cat "cvt.f32.f16 " lo ", %h0")) (_cu/ins (cat "cvt.f32.f16 " hi ", %h1")))))
 
   ;; Widens the 4 words %w(wb ..) into the 8 f32 registers %x(xb ..).
   (def- pk-widen4 ((dt sym) (wb i64) (xb i64)) -> (list str)
     (for-n 4 (lambda ((k i64)) -> (list str)
-               (pk-widen dt (rg "w" (fx+ wb k)) (rg "x" (fx+ xb (fx* 2 k))) (rg "x" (fx+ xb (fx+ (fx* 2 k) 1)))))))
+               (pk-widen dt (_cu/rg "w" (fx+ wb k)) (_cu/rg "x" (fx+ xb (fx* 2 k))) (_cu/rg "x" (fx+ xb (fx+ (fx* 2 k) 1)))))))
 
   ;; Rounds the 8 f32 registers %x(xb ..) into the 4 words %w(wb ..) (one cvt.rn per pair).
   (def- pk-pack4 ((dt sym) (xb i64) (wb i64)) -> (list str)
     (for-n 4 (lambda ((k i64)) -> (list str)
-               (list (pi (cat "cvt.rn." (str dt) "x2.f32 " (rg "w" (fx+ wb k)) ", " (rg "x" (fx+ xb (fx+ (fx* 2 k) 1)))
-                              ", " (rg "x" (fx+ xb (fx* 2 k)))))))))
+               (list (_cu/ins (cat "cvt.rn." (str dt) "x2.f32 " (_cu/rg "w" (fx+ wb k)) ", " (_cu/rg "x" (fx+ xb (fx+ (fx* 2 k) 1)))
+                              ", " (_cu/rg "x" (fx+ xb (fx* 2 k)))))))))
 
   ;; f32 SiLU out = v * 1 / (1 + 2^(-v log2 e)) (ex2.approx + rcp.approx; NaN propagates, +-inf as v * sigmoid).
   ;; Fails closed if out == v or v == "%f20" because %f20 is internal scratch.
   (def pk-silu ((out str) (v str)) -> (list str)
     (if (or (equal out v) (equal v "%f20"))
       (error (cat "pk-silu: invalid register aliasing out=" out " v=" v))
-      (list (pi (cat "mul.f32 %f20, " v ", 0fBFB8AA3B")) (pi "ex2.approx.ftz.f32 %f20, %f20")
-            (pi "add.f32 %f20, %f20, 0f3F800000") (pi "rcp.approx.ftz.f32 %f20, %f20")
-            (pi (cat "mul.f32 " out ", " v ", %f20")))))
+      (list (_cu/ins (cat "mul.f32 %f20, " v ", 0fBFB8AA3B")) (_cu/ins "ex2.approx.ftz.f32 %f20, %f20")
+            (_cu/ins "add.f32 %f20, %f20, 0f3F800000") (_cu/ins "rcp.approx.ftz.f32 %f20, %f20")
+            (_cu/ins (cat "mul.f32 " out ", " v ", %f20")))))
 
   ;; f32 activation act (none, relu or silu) of v into out (relu keeps NaN: max.NaN).
   (def- pk-act ((act sym) (out str) (v str)) -> (list str)
     (cond ((eq act 'silu) (pk-silu out v))
-          ((eq act 'relu) (list (pi (cat "max.NaN.f32 " out ", " v ", 0f00000000"))))
-          (t (list (pi (cat "mov.f32 " out ", " v))))))
+          ((eq act 'relu) (list (_cu/ins (cat "max.NaN.f32 " out ", " v ", 0f00000000"))))
+          (t (list (_cu/ins (cat "mov.f32 " out ", " v))))))
 
   ;; 128-bit vectors per input per thread trip of an elementwise kernel (1 keeps both ams and bar at
   ;; <= 32 registers for 100% SM occupancy and peak A100 streaming bandwidth on [65536, 384] bf16).
@@ -902,26 +885,26 @@
   ;; Elementwise op element e (0..8U): ams = silu(a + b) * c over %x(e), %x(32 + e), %x(64 + e); bar = act(x + bias)
   ;; + res over %x(e), %x(96 + e), %x(32 + e). The result lands in %x(128 + e).
   (def- pk-ew-elem ((op sym) (act sym) (e i64)) -> (list str)
-    (let ((out (rg "x" (fx+ 128 e))))
+    (let ((out (_cu/rg "x" (fx+ 128 e))))
       (if (eq op 'ams)
-        (append (list (pi (cat "add.f32 %f21, " (rg "x" e) ", " (rg "x" (fx+ 32 e)))))
+        (append (list (_cu/ins (cat "add.f32 %f21, " (_cu/rg "x" e) ", " (_cu/rg "x" (fx+ 32 e)))))
                 (pk-silu "%f22" "%f21")
-                (list (pi (cat "mul.f32 " out ", %f22, " (rg "x" (fx+ 64 e))))))
-        (append (list (pi (cat "add.f32 %f21, " (rg "x" e) ", " (rg "x" (fx+ 96 e)))))
+                (list (_cu/ins (cat "mul.f32 " out ", %f22, " (_cu/rg "x" (fx+ 64 e))))))
+        (append (list (_cu/ins (cat "add.f32 %f21, " (_cu/rg "x" e) ", " (_cu/rg "x" (fx+ 96 e)))))
                 (pk-act act "%f22" "%f21")
-                (list (pi (cat "add.f32 " out ", %f22, " (rg "x" (fx+ 32 e)))))))))
+                (list (_cu/ins (cat "add.f32 " out ", %f22, " (_cu/rg "x" (fx+ 32 e)))))))))
 
   ;; Vector index, bounds predicate and per-input loads of unrolled slot u (inputs are %rd1 .. %rd(nin)). Plain
   ;; ld.global.v4 with st.global.cs.v4 measured best on A100 (ams 145.9 us vs 148.9 us for ld.global.nc.L1::no_allocate).
   (def- pk-ew-load ((nin i64) (u i64)) -> (list str)
     (append
-      (list (pi (if (fx= u 0) "mov.u32 %r10, %r4" (cat "mad.lo.u32 " (rg "r" (fx+ 10 u)) ", %r5, " (str u) ", %r4")))
-            (pi (cat "setp.lt.u32 " (rg "p" (fx+ 1 u)) ", " (rg "r" (fx+ 10 u)) ", %r6"))
-            (pi (cat "mul.wide.u32 " (rg "rd" (fx+ 5 u)) ", " (rg "r" (fx+ 10 u)) ", 16")))
+      (list (_cu/ins (if (fx= u 0) "mov.u32 %r10, %r4" (cat "mad.lo.u32 " (_cu/rg "r" (fx+ 10 u)) ", %r5, " (str u) ", %r4")))
+            (_cu/ins (cat "setp.lt.u32 " (_cu/rg "p" (fx+ 1 u)) ", " (_cu/rg "r" (fx+ 10 u)) ", %r6"))
+            (_cu/ins (cat "mul.wide.u32 " (_cu/rg "rd" (fx+ 5 u)) ", " (_cu/rg "r" (fx+ 10 u)) ", 16")))
       (for-n nin (lambda ((j i64)) -> (list str)
-                   (let ((ad (rg "rd" (fx+ 10 (fx+ (fx* 4 j) u)))))
-                     (list (pi (cat "add.u64 " ad ", " (rg "rd" (fx+ 1 j)) ", " (rg "rd" (fx+ 5 u))))
-                           (pi (cat "@" (rg "p" (fx+ 1 u)) " ld.global.v4.u32 "
+                   (let ((ad (_cu/rg "rd" (fx+ 10 (fx+ (fx* 4 j) u)))))
+                     (list (_cu/ins (cat "add.u64 " ad ", " (_cu/rg "rd" (fx+ 1 j)) ", " (_cu/rg "rd" (fx+ 5 u))))
+                           (_cu/ins (cat "@" (_cu/rg "p" (fx+ 1 u)) " ld.global.v4.u32 "
                                     (rg4 "w" (fx+ (fx* 16 j) (fx* 4 u))) ", [" ad "]"))))))))
 
   ;; bar's bias vector of slot u: uses precomputed column vector %r30 (slot 0) or steps modulo %r7 by %r34
@@ -930,11 +913,11 @@
     (append
       (if (fx= u 0)
         nil
-        (list (pi (cat "add.u32 " (rg "r" (fx+ 30 u)) ", " (rg "r" (fx+ 29 u)) ", %r34"))
-              (pi (cat "setp.ge.u32 %p15, " (rg "r" (fx+ 30 u)) ", %r7"))
-              (pi (cat "@%p15 sub.u32 " (rg "r" (fx+ 30 u)) ", " (rg "r" (fx+ 30 u)) ", %r7"))))
-      (list (pi (cat "mul.wide.u32 %rd40, " (rg "r" (fx+ 30 u)) ", 16")) (pi "add.u64 %rd40, %rd40, %rd3")
-            (pi (cat "@" (rg "p" (fx+ 1 u)) " ld.global.nc.v4.u32 " (rg4 "w" (fx+ 48 (fx* 4 u))) ", [%rd40]")))
+        (list (_cu/ins (cat "add.u32 " (_cu/rg "r" (fx+ 30 u)) ", " (_cu/rg "r" (fx+ 29 u)) ", %r34"))
+              (_cu/ins (cat "setp.ge.u32 %p15, " (_cu/rg "r" (fx+ 30 u)) ", %r7"))
+              (_cu/ins (cat "@%p15 sub.u32 " (_cu/rg "r" (fx+ 30 u)) ", " (_cu/rg "r" (fx+ 30 u)) ", %r7"))))
+      (list (_cu/ins (cat "mul.wide.u32 %rd40, " (_cu/rg "r" (fx+ 30 u)) ", 16")) (_cu/ins "add.u64 %rd40, %rd40, %rd3")
+            (_cu/ins (cat "@" (_cu/rg "p" (fx+ 1 u)) " ld.global.nc.v4.u32 " (rg4 "w" (fx+ 48 (fx* 4 u))) ", [%rd40]")))
       (pk-widen4 dt (fx+ 48 (fx* 4 u)) (fx+ 96 (fx* 8 u)))))
 
   ;; Widen, compute, round and predicated 128-bit store of unrolled slot u (output pointer %rd(nin + 1 + bias)).
@@ -943,29 +926,29 @@
       (list (for-n nin (lambda ((j i64)) -> (list str) (pk-widen4 dt (fx+ (fx* 16 j) (fx* 4 u)) (fx+ (fx* 32 j) (fx* 8 u)))))
             (for-n 8 (lambda ((h i64)) -> (list str) (pk-ew-elem op act (fx+ (fx* 8 u) h))))
             (pk-pack4 dt (fx+ 128 (fx* 8 u)) (fx+ 64 (fx* 4 u)))
-            (list (pi (cat "add.u64 " (rg "rd" (fx+ 30 u)) ", " outp ", " (rg "rd" (fx+ 5 u))))
-                  (pi (cat "@" (rg "p" (fx+ 1 u)) " st.global.cs.v4.b32 [" (rg "rd" (fx+ 30 u)) "], " (rg4 "w" (fx+ 64 (fx* 4 u)))))))))
+            (list (_cu/ins (cat "add.u64 " (_cu/rg "rd" (fx+ 30 u)) ", " outp ", " (_cu/rg "rd" (fx+ 5 u))))
+                  (_cu/ins (cat "@" (_cu/rg "p" (fx+ 1 u)) " st.global.cs.v4.b32 [" (_cu/rg "rd" (fx+ 30 u)) "], " (rg4 "w" (fx+ 64 (fx* 4 u)))))))))
 
   ;; Launch guard of an elementwise kernel: every slice holds n (ams) or rows * cols (bar; bias cols) elements,
   ;; 2-byte element alignment (16-byte vector alignment sets %p29 for the scalar fallback), bar cols > 0 with
   ;; cols % 8 == 0 and rows * cols < 2^31, and 0 < gridDim.x * blockDim.x < 2^29 (with >= 8 for ams tail) so
   ;; 32-bit cursors never wrap.
   (def- pk-ew-guard ((ams bool)) -> (list str)
-    (let ((grid-chk (list (list (pi "setp.eq.u64 %p31, %rd67, 0"))
-                          (list (pi "setp.gt.u64 %p31, %rd67, 536870911")))))
+    (let ((grid-chk (list (list (_cu/ins "setp.eq.u64 %p31, %rd67, 0"))
+                          (list (_cu/ins "setp.gt.u64 %p31, %rd67, 536870911")))))
       (if ams
-        (append (list (pi "cvt.u64.u32 %rd65, %r100") (pi "mul.wide.u32 %rd67, %r3, %r2"))
+        (append (list (_cu/ins "cvt.u64.u32 %rd65, %r100") (_cu/ins "mul.wide.u32 %rd67, %r3, %r2"))
                 (pk-guard-align16 (list (cons "%rd70" "%rd65") (cons "%rd71" "%rd65") (cons "%rd72" "%rd65") (cons "%rd73" "%rd65"))
                                   (list "%rd1" "%rd2" "%rd3" "%rd4")
-                                  (append (list (list (pi "setp.gt.u64 %p31, %rd65, 2147483647"))
-                                                (list (pi "setp.lt.u64 %p31, %rd67, 8")))
+                                  (append (list (list (_cu/ins "setp.gt.u64 %p31, %rd65, 2147483647"))
+                                                (list (_cu/ins "setp.lt.u64 %p31, %rd67, 8")))
                                           grid-chk)))
-        (append (list (pi "mul.wide.u32 %rd65, %r100, %r101") (pi "cvt.u64.u32 %rd66, %r101") (pi "mul.wide.u32 %rd67, %r3, %r2"))
+        (append (list (_cu/ins "mul.wide.u32 %rd65, %r100, %r101") (_cu/ins "cvt.u64.u32 %rd66, %r101") (_cu/ins "mul.wide.u32 %rd67, %r3, %r2"))
                 (pk-guard-align16 (list (cons "%rd70" "%rd65") (cons "%rd71" "%rd65") (cons "%rd72" "%rd66") (cons "%rd73" "%rd65"))
                                   (list "%rd1" "%rd2" "%rd3" "%rd4")
                                   (append (list (pk-chk-mul8 "%r101")
-                                                (list (pi "setp.eq.u32 %p31, %r101, 0"))
-                                                (list (pi "setp.gt.u64 %p31, %rd65, 2147483647")))
+                                                (list (_cu/ins "setp.eq.u32 %p31, %r101, 0"))
+                                                (list (_cu/ins "setp.gt.u64 %p31, %rd65, 2147483647")))
                                           grid-chk))))))
 
   ;; Launch guard of a split-row Stage 1 kernel: slice sizes (x / dy rows * cols, mu / rstd rows, partials
@@ -974,65 +957,65 @@
   ;; gridDim.x * vc) and row, with gridDim.y * cols < 2^32 (32-bit partial indices) and gridDim.y * rps < 2^31.
   (def- pk-sr-s1-guard ((op sym)) -> (list str)
     (append
-      (list (pi "mul.wide.u32 %rd65, %r100, %r101") (pi "mov.u32 %r198, %nctaid.y") (pi "mul.wide.u32 %rd66, %r198, %r101")
-            (pi "cvt.u64.u32 %rd67, %r100") (pi "mul.wide.u32 %rd68, %r198, %r102") (pi "mov.u32 %r197, %ntid.x")
-            (pi "mov.u32 %r196, %nctaid.x") (pi "mul.wide.u32 %rd76, %r196, %r103") (pi "shr.u32 %r194, %r101, 3")
-            (pi "cvt.u64.u32 %rd77, %r194"))
+      (list (_cu/ins "mul.wide.u32 %rd65, %r100, %r101") (_cu/ins "mov.u32 %r198, %nctaid.y") (_cu/ins "mul.wide.u32 %rd66, %r198, %r101")
+            (_cu/ins "cvt.u64.u32 %rd67, %r100") (_cu/ins "mul.wide.u32 %rd68, %r198, %r102") (_cu/ins "mov.u32 %r197, %ntid.x")
+            (_cu/ins "mov.u32 %r196, %nctaid.x") (_cu/ins "mul.wide.u32 %rd76, %r196, %r103") (_cu/ins "shr.u32 %r194, %r101, 3")
+            (_cu/ins "cvt.u64.u32 %rd77, %r194"))
       (pk-guard-align16 (if (eq op 'colsum) (list (cons "%rd70" "%rd65") (cons "%rd71" "%rd66"))
                           (list (cons "%rd70" "%rd65") (cons "%rd71" "%rd65") (cons "%rd72" "%rd67") (cons "%rd73" "%rd67")
                                 (cons "%rd74" "%rd66") (cons "%rd75" "%rd66")))
                         (if (eq op 'colsum) (list "%rd1") (list "%rd1" "%rd2"))
-                        (list (pk-chk-mul8 "%r101") (list (pi "setp.eq.u32 %p31, %r103, 0")) (list (pi "setp.gt.u32 %p31, %r103, %r197"))
-                              (list (pi "setp.lt.u64 %p31, %rd68, %rd67")) (list (pi "setp.lt.u64 %p31, %rd76, %rd77"))
-                              (list (pi "setp.gt.u64 %p31, %rd66, 4294967295")) (list (pi "setp.eq.u32 %p31, %r101, 0"))
-                              (list (pi "setp.gt.u32 %p31, %r101, 2147483647")) (list (pi "setp.gt.u64 %p31, %rd68, 2147483647"))))))
+                        (list (pk-chk-mul8 "%r101") (list (_cu/ins "setp.eq.u32 %p31, %r103, 0")) (list (_cu/ins "setp.gt.u32 %p31, %r103, %r197"))
+                              (list (_cu/ins "setp.lt.u64 %p31, %rd68, %rd67")) (list (_cu/ins "setp.lt.u64 %p31, %rd76, %rd77"))
+                              (list (_cu/ins "setp.gt.u64 %p31, %rd66, 4294967295")) (list (_cu/ins "setp.eq.u32 %p31, %r101, 0"))
+                              (list (_cu/ins "setp.gt.u32 %p31, %r101, 2147483647")) (list (_cu/ins "setp.gt.u64 %p31, %rd68, 2147483647"))))))
 
   ;; Launch guard of a split-row Stage 2 kernel: partials hold splits * cols (< 2^32) and outputs cols elements,
   ;; cols > 0, blockDim.x == 32 L (every split lane present) and a grid of 32-column CTAs covering every column.
   (def- pk-sr-s2-guard ((na i64)) -> (list str)
-    (append (list (pi "mul.wide.u32 %rd65, %r101, %r100") (pi "cvt.u64.u32 %rd66, %r100") (pi "mov.u32 %r197, %ntid.x")
-                  (pi "mov.u32 %r196, %nctaid.x") (pi "mul.wide.u32 %rd67, %r196, 32"))
+    (append (list (_cu/ins "mul.wide.u32 %rd65, %r101, %r100") (_cu/ins "cvt.u64.u32 %rd66, %r100") (_cu/ins "mov.u32 %r197, %ntid.x")
+                  (_cu/ins "mov.u32 %r196, %nctaid.x") (_cu/ins "mul.wide.u32 %rd67, %r196, 32"))
             (pk-guard (if (fx= na 1) (list (cons "%rd70" "%rd65") (cons "%rd71" "%rd66"))
                         (list (cons "%rd70" "%rd65") (cons "%rd71" "%rd65") (cons "%rd72" "%rd66") (cons "%rd73" "%rd66")))
-                      nil (list (list (pi "setp.gt.u64 %p31, %rd65, 4294967295")) (list (pi "setp.eq.u32 %p31, %r100, 0"))
-                                (list (pi (cat "setp.ne.u32 %p31, %r197, " (str (fx* 32 (pk-s2-lanes))))))
-                                (list (pi "setp.lt.u64 %p31, %rd67, %rd66"))))))
+                      nil (list (list (_cu/ins "setp.gt.u64 %p31, %rd65, 4294967295")) (list (_cu/ins "setp.eq.u32 %p31, %r100, 0"))
+                                (list (_cu/ins (cat "setp.ne.u32 %p31, %r197, " (str (fx* 32 (pk-s2-lanes))))))
+                                (list (_cu/ins "setp.lt.u64 %p31, %rd67, %rd66"))))))
 
   ;; Widens one 16-bit register h (bf16 / f16) into f32 register f (%h7 holds 0 for bf16).
   (def pk-widen1 ((dt sym) (h str) (f str)) -> str
-    (if (eq dt 'bf16) (pi (cat "mov.b32 " f ", {%h7, " h "}")) (pi (cat "cvt.f32.f16 " f ", " h))))
+    (if (eq dt 'bf16) (_cu/ins (cat "mov.b32 " f ", {%h7, " h "}")) (_cu/ins (cat "cvt.f32.f16 " f ", " h))))
 
   ;; Element-aligned (2-byte) scalar fallback for ams and bar when any 16-bit slice base is not 16-byte aligned.
   (def- pk-ew-scalar ((op sym) (act sym) (dt sym)) -> (list str)
     (let ((ams (eq op 'ams)))
       (append
-        (list "L_scalar:" (pi "mov.b16 %h7, 0")
-              (if ams (pi "mov.u32 %r20, %r100") (pi "mul.lo.u32 %r20, %r100, %r101"))
-              "L_sc_top:" (pi "setp.ge.u32 %p0, %r4, %r20") (pi "@%p0 bra L_done")
-              (pi "mul.wide.u32 %rd50, %r4, 2") (pi "add.u64 %rd51, %rd1, %rd50") (pi "add.u64 %rd52, %rd2, %rd50")
-              (pi "add.u64 %rd54, %rd4, %rd50"))
+        (list "L_scalar:" (_cu/ins "mov.b16 %h7, 0")
+              (if ams (_cu/ins "mov.u32 %r20, %r100") (_cu/ins "mul.lo.u32 %r20, %r100, %r101"))
+              "L_sc_top:" (_cu/ins "setp.ge.u32 %p0, %r4, %r20") (_cu/ins "@%p0 bra L_done")
+              (_cu/ins "mul.wide.u32 %rd50, %r4, 2") (_cu/ins "add.u64 %rd51, %rd1, %rd50") (_cu/ins "add.u64 %rd52, %rd2, %rd50")
+              (_cu/ins "add.u64 %rd54, %rd4, %rd50"))
         (if ams
-          (list (pi "add.u64 %rd53, %rd3, %rd50")
-                (pi "ld.global.nc.b16 %h0, [%rd51]") (pi "ld.global.nc.b16 %h1, [%rd52]") (pi "ld.global.nc.b16 %h2, [%rd53]")
+          (list (_cu/ins "add.u64 %rd53, %rd3, %rd50")
+                (_cu/ins "ld.global.nc.b16 %h0, [%rd51]") (_cu/ins "ld.global.nc.b16 %h1, [%rd52]") (_cu/ins "ld.global.nc.b16 %h2, [%rd53]")
                 (pk-widen1 dt "%h0" "%x0") (pk-widen1 dt "%h1" "%x32") (pk-widen1 dt "%h2" "%x64"))
-          (list (pi "rem.u32 %r21, %r4, %r101") (pi "mul.wide.u32 %rd53, %r21, 2") (pi "add.u64 %rd53, %rd3, %rd53")
-                (pi "ld.global.nc.b16 %h0, [%rd51]") (pi "ld.global.nc.b16 %h1, [%rd52]") (pi "ld.global.nc.b16 %h2, [%rd53]")
+          (list (_cu/ins "rem.u32 %r21, %r4, %r101") (_cu/ins "mul.wide.u32 %rd53, %r21, 2") (_cu/ins "add.u64 %rd53, %rd3, %rd53")
+                (_cu/ins "ld.global.nc.b16 %h0, [%rd51]") (_cu/ins "ld.global.nc.b16 %h1, [%rd52]") (_cu/ins "ld.global.nc.b16 %h2, [%rd53]")
                 (pk-widen1 dt "%h0" "%x0") (pk-widen1 dt "%h1" "%x32") (pk-widen1 dt "%h2" "%x96")))
         (pk-ew-elem op act 0)
-        (list (pi (cat "cvt.rn." (str dt) ".f32 %h3, %x128")) (pi "st.global.b16 [%rd54], %h3")
-              (pi "add.u32 %r4, %r4, %r5") (pi "bra L_sc_top")))))
+        (list (_cu/ins (cat "cvt.rn." (str dt) ".f32 %h3, %x128")) (_cu/ins "st.global.b16 [%rd54], %h3")
+              (_cu/ins "add.u32 %r4, %r4, %r5") (_cu/ins "bra L_sc_top")))))
 
   ;; Scalar tail of ams (n % 8 elements after the vectors): thread gid < n - 8 nv handles element 8 nv + gid.
   (def- pk-ams-tail ((dt sym)) -> (list str)
     (append
-      (list "L_tail:" (pi "shl.b32 %r20, %r6, 3") (pi "sub.u32 %r21, %r100, %r20") (pi "setp.ge.u32 %p0, %r23, %r21")
-            (pi "@%p0 bra L_done") (pi "add.u32 %r22, %r20, %r23") (pi "mul.wide.u32 %rd50, %r22, 2")
-            (pi "add.u64 %rd51, %rd1, %rd50") (pi "add.u64 %rd52, %rd2, %rd50") (pi "add.u64 %rd53, %rd3, %rd50")
-            (pi "add.u64 %rd54, %rd4, %rd50") (pi "mov.b16 %h7, 0")
-            (pi "ld.global.nc.b16 %h0, [%rd51]") (pi "ld.global.nc.b16 %h1, [%rd52]") (pi "ld.global.nc.b16 %h2, [%rd53]")
+      (list "L_tail:" (_cu/ins "shl.b32 %r20, %r6, 3") (_cu/ins "sub.u32 %r21, %r100, %r20") (_cu/ins "setp.ge.u32 %p0, %r23, %r21")
+            (_cu/ins "@%p0 bra L_done") (_cu/ins "add.u32 %r22, %r20, %r23") (_cu/ins "mul.wide.u32 %rd50, %r22, 2")
+            (_cu/ins "add.u64 %rd51, %rd1, %rd50") (_cu/ins "add.u64 %rd52, %rd2, %rd50") (_cu/ins "add.u64 %rd53, %rd3, %rd50")
+            (_cu/ins "add.u64 %rd54, %rd4, %rd50") (_cu/ins "mov.b16 %h7, 0")
+            (_cu/ins "ld.global.nc.b16 %h0, [%rd51]") (_cu/ins "ld.global.nc.b16 %h1, [%rd52]") (_cu/ins "ld.global.nc.b16 %h2, [%rd53]")
             (pk-widen1 dt "%h0" "%x0") (pk-widen1 dt "%h1" "%x32") (pk-widen1 dt "%h2" "%x64"))
       (pk-ew-elem 'ams 'none 0)
-      (list (pi (cat "cvt.rn." (str dt) ".f32 %h3, %x128")) (pi "st.global.b16 [%rd54], %h3") (pi "bra L_done"))))
+      (list (_cu/ins (cat "cvt.rn." (str dt) ".f32 %h3, %x128")) (_cu/ins "st.global.b16 [%rd54], %h3") (_cu/ins "bra L_done"))))
 
   ;; ams (silu(a + b) * c over n elements) or bar (act(x + bias) + res over [rows, cols], cols % 8 == 0) PTX entry.
   ;; Grid-stride over 16-byte vectors, U vectors in flight per input per trip. bar's stride is a multiple of the
@@ -1044,37 +1027,37 @@
            (outp "%rd4"))
       (cat-lines
         (list (pk-head (pk-ew-name op act dt) ps 256 0)
-              (list (pi "mov.u32 %r0, %tid.x") (pi "mov.u32 %r1, %ctaid.x") (pi "mov.u32 %r2, %ntid.x")
-                    (pi "mov.u32 %r3, %nctaid.x") (pi "mad.lo.u32 %r4, %r1, %r2, %r0") (pi "mul.lo.u32 %r5, %r3, %r2")
-                    (pi "mov.u32 %r23, %r4"))
-              (if ams (list (pi "shr.u32 %r6, %r100, 3"))
-                (list (pi "shr.u32 %r7, %r101, 3") (pi "mul.lo.u32 %r6, %r100, %r7")))
+              (list (_cu/ins "mov.u32 %r0, %tid.x") (_cu/ins "mov.u32 %r1, %ctaid.x") (_cu/ins "mov.u32 %r2, %ntid.x")
+                    (_cu/ins "mov.u32 %r3, %nctaid.x") (_cu/ins "mad.lo.u32 %r4, %r1, %r2, %r0") (_cu/ins "mul.lo.u32 %r5, %r3, %r2")
+                    (_cu/ins "mov.u32 %r23, %r4"))
+              (if ams (list (_cu/ins "shr.u32 %r6, %r100, 3"))
+                (list (_cu/ins "shr.u32 %r7, %r101, 3") (_cu/ins "mul.lo.u32 %r6, %r100, %r7")))
               (pk-ew-guard ams)
-              (list (pi "@%p29 bra L_scalar"))
+              (list (_cu/ins "@%p29 bra L_scalar"))
               (cond
                 (ams nil)
-                (hoist (list (pi "rem.u32 %r30, %r4, %r7") (pi "rem.u32 %r34, %r5, %r7")
-                             (pi "setp.eq.u32 %p16, %r34, 0")
-                             (pi "setp.lt.u32 %p1, %r4, %r6")
-                             (pi "@!%p16 bra L_top")))
-                (t (list (pi "rem.u32 %r30, %r4, %r7") (pi "rem.u32 %r34, %r5, %r7"))))
+                (hoist (list (_cu/ins "rem.u32 %r30, %r4, %r7") (_cu/ins "rem.u32 %r34, %r5, %r7")
+                             (_cu/ins "setp.eq.u32 %p16, %r34, 0")
+                             (_cu/ins "setp.lt.u32 %p1, %r4, %r6")
+                             (_cu/ins "@!%p16 bra L_top")))
+                (t (list (_cu/ins "rem.u32 %r30, %r4, %r7") (_cu/ins "rem.u32 %r34, %r5, %r7"))))
               (if hoist (pk-bar-bias dt 0) nil)
-              (list "L_top:" (pi "setp.ge.u32 %p0, %r4, %r6") (pi (if ams "@%p0 bra L_tail" "@%p0 bra L_done")))
+              (list "L_top:" (_cu/ins "setp.ge.u32 %p0, %r4, %r6") (_cu/ins (if ams "@%p0 bra L_tail" "@%p0 bra L_done")))
               (for-n u (lambda ((k i64)) -> (list str) (pk-ew-load nin k)))
               (cond
                 (ams nil)
-                (hoist (append (list (pi "@%p16 bra L_bar_st"))
+                (hoist (append (list (_cu/ins "@%p16 bra L_bar_st"))
                                (pk-bar-bias dt 0)
                                (list "L_bar_st:")))
                 (t (for-n u (lambda ((k i64)) -> (list str) (pk-bar-bias dt k)))))
               (for-n u (lambda ((k i64)) -> (list str) (pk-ew-store op act dt nin outp k)))
               (if ams nil
-                (list (pi (cat "add.u32 %r30, " (rg "r" (fx+ 29 u)) ", %r34"))
-                      (pi "setp.ge.u32 %p15, %r30, %r7") (pi "@%p15 sub.u32 %r30, %r30, %r7")))
-              (list (pi (cat "mad.lo.u32 %r4, %r5, " (str u) ", %r4")) (pi "bra L_top"))
+                (list (_cu/ins (cat "add.u32 %r30, " (_cu/rg "r" (fx+ 29 u)) ", %r34"))
+                      (_cu/ins "setp.ge.u32 %p15, %r30, %r7") (_cu/ins "@%p15 sub.u32 %r30, %r30, %r7")))
+              (list (_cu/ins (cat "mad.lo.u32 %r4, %r5, " (str u) ", %r4")) (_cu/ins "bra L_top"))
               (if ams (pk-ams-tail dt) nil)
               (pk-ew-scalar op act dt)
-              (list "L_done:" (pi "ret") "}")))))
+              (list "L_done:" (_cu/ins "ret") "}")))))
 
   ;; Entry name of a CR13 elementwise PTX kernel.
   (def pk-ew-name ((op sym) (act sym) (dt sym)) -> str
@@ -1091,19 +1074,19 @@
   (def- pk-sr-load-fast ((op sym) (u i64)) -> (list str)
     (let ((nin (pk-sr-nin op)))
       (if (eq op 'colsum)
-        (let ((ad (rg "rd" (fx+ 10 u))) (wb (fx* 4 u)))
-          (list (pi (if (fx= u 0) "mov.u64 %rd10, %rd61" (cat "add.u64 " ad ", " (rg "rd" (fx+ 9 u)) ", %rd63")))
-                (pi (cat "ld.global.nc.L1::no_allocate.v4.u32 " (rg4 "w" wb) ", [" ad "]"))))
+        (let ((ad (_cu/rg "rd" (fx+ 10 u))) (wb (fx* 4 u)))
+          (list (_cu/ins (if (fx= u 0) "mov.u64 %rd10, %rd61" (cat "add.u64 " ad ", " (_cu/rg "rd" (fx+ 9 u)) ", %rd63")))
+                (_cu/ins (cat "ld.global.nc.L1::no_allocate.v4.u32 " (rg4 "w" wb) ", [" ad "]"))))
         (append
-          (list (pi (if (fx= u 0) "mov.u32 %r20, %r11" (cat "mad.lo.u32 " (rg "r" (fx+ 20 u)) ", %r4, " (str u) ", %r11")))
-                (pi (if (fx= u 0) "mov.u64 %rd10, %rd61" (cat "add.u64 " (rg "rd" (fx+ 10 u)) ", " (rg "rd" (fx+ 9 u)) ", %rd63"))))
+          (list (_cu/ins (if (fx= u 0) "mov.u32 %r20, %r11" (cat "mad.lo.u32 " (_cu/rg "r" (fx+ 20 u)) ", %r4, " (str u) ", %r11")))
+                (_cu/ins (if (fx= u 0) "mov.u64 %rd10, %rd61" (cat "add.u64 " (_cu/rg "rd" (fx+ 10 u)) ", " (_cu/rg "rd" (fx+ 9 u)) ", %rd63"))))
           (for-n nin (lambda ((j i64)) -> (list str)
-                       (let ((ad (rg "rd" (fx+ 20 (fx+ (fx* 4 j) u)))) (wb (fx+ (fx* 16 j) (fx* 4 u))))
-                         (list (pi (cat "add.u64 " ad ", " (rg "rd" (fx+ 1 j)) ", " (rg "rd" (fx+ 10 u))))
-                               (pi (cat "ld.global.nc.L1::no_allocate.v4.u32 " (rg4 "w" wb) ", [" ad "]"))))))
-          (list (pi (cat "mul.wide.u32 %rd50, " (rg "r" (fx+ 20 u)) ", 4")) (pi "add.u64 %rd51, %rd3, %rd50") (pi "add.u64 %rd52, %rd4, %rd50")
-                (pi (cat "ld.global.nc.f32 " (rg "f" (fx+ 30 u)) ", [%rd51]"))
-                (pi (cat "ld.global.nc.f32 " (rg "f" (fx+ 40 u)) ", [%rd52]")))))))
+                       (let ((ad (_cu/rg "rd" (fx+ 20 (fx+ (fx* 4 j) u)))) (wb (fx+ (fx* 16 j) (fx* 4 u))))
+                         (list (_cu/ins (cat "add.u64 " ad ", " (_cu/rg "rd" (fx+ 1 j)) ", " (_cu/rg "rd" (fx+ 10 u))))
+                               (_cu/ins (cat "ld.global.nc.L1::no_allocate.v4.u32 " (rg4 "w" wb) ", [" ad "]"))))))
+          (list (_cu/ins (cat "mul.wide.u32 %rd50, " (_cu/rg "r" (fx+ 20 u)) ", 4")) (_cu/ins "add.u64 %rd51, %rd3, %rd50") (_cu/ins "add.u64 %rd52, %rd4, %rd50")
+                (_cu/ins (cat "ld.global.nc.f32 " (_cu/rg "f" (fx+ 30 u)) ", [%rd51]"))
+                (_cu/ins (cat "ld.global.nc.f32 " (_cu/rg "f" (fx+ 40 u)) ", [%rd52]")))))))
 
   ;; Widens slot u and adds it to the accumulators in row order: colsum %x(h) += x (streaming pair widen into
   ;; %f20/%f21 so all U 128-bit loads stay live simultaneously); dwdb %x(h) = fma(dy, (x - mu) rstd, %x(h)) and
@@ -1111,18 +1094,18 @@
   (def- pk-sr-acc ((op sym) (dt sym) (u i64)) -> (list str)
     (if (eq op 'colsum)
       (for-n 4 (lambda ((q i64)) -> (list str)
-                 (append (pk-widen dt (rg "w" (fx+ (fx* 4 u) q)) "%f20" "%f21")
-                         (list (pi (cat "add.f32 " (rg "x" (fx* 2 q)) ", " (rg "x" (fx* 2 q)) ", %f20"))
-                               (pi (cat "add.f32 " (rg "x" (fx+ (fx* 2 q) 1)) ", " (rg "x" (fx+ (fx* 2 q) 1)) ", %f21"))))))
+                 (append (pk-widen dt (_cu/rg "w" (fx+ (fx* 4 u) q)) "%f20" "%f21")
+                         (list (_cu/ins (cat "add.f32 " (_cu/rg "x" (fx* 2 q)) ", " (_cu/rg "x" (fx* 2 q)) ", %f20"))
+                               (_cu/ins (cat "add.f32 " (_cu/rg "x" (fx+ (fx* 2 q) 1)) ", " (_cu/rg "x" (fx+ (fx* 2 q) 1)) ", %f21"))))))
       (append
         (pk-widen4 dt (fx* 4 u) (fx+ 32 (fx* 8 u)))
         (pk-widen4 dt (fx+ 16 (fx* 4 u)) (fx+ 64 (fx* 8 u)))
         (for-n 8 (lambda ((h i64)) -> (list str)
-                   (let ((g (rg "x" (fx+ 32 (fx+ (fx* 8 u) h)))) (xv (rg "x" (fx+ 64 (fx+ (fx* 8 u) h)))))
-                     (list (pi (cat "sub.f32 %f21, " xv ", " (rg "f" (fx+ 30 u))))
-                           (pi (cat "mul.f32 %f21, %f21, " (rg "f" (fx+ 40 u))))
-                           (pi (cat "fma.rn.f32 " (rg "x" h) ", " g ", %f21, " (rg "x" h)))
-                           (pi (cat "add.f32 " (rg "x" (fx+ 8 h)) ", " (rg "x" (fx+ 8 h)) ", " g)))))))))
+                   (let ((g (_cu/rg "x" (fx+ 32 (fx+ (fx* 8 u) h)))) (xv (_cu/rg "x" (fx+ 64 (fx+ (fx* 8 u) h)))))
+                     (list (_cu/ins (cat "sub.f32 %f21, " xv ", " (_cu/rg "f" (fx+ 30 u))))
+                           (_cu/ins (cat "mul.f32 %f21, %f21, " (_cu/rg "f" (fx+ 40 u))))
+                           (_cu/ins (cat "fma.rn.f32 " (_cu/rg "x" h) ", " g ", %f21, " (_cu/rg "x" h)))
+                           (_cu/ins (cat "add.f32 " (_cu/rg "x" (fx+ 8 h)) ", " (_cu/rg "x" (fx+ 8 h)) ", " g)))))))))
 
   ;; Parameters of a split-row Stage 1 kernel.
   (def- pk-sr-params ((op sym)) -> (list any)
@@ -1133,54 +1116,54 @@
   ;; Fixed-order fold over the row lanes of shared partial array a (byte base a T 32) for output column %r40.
   (def- pk-sr-fold1 ((op sym) (threads i64) (a i64)) -> (list str)
     (let ((l (str a)) (outp (cond ((eq op 'colsum) "%rd2") ((fx= a 0) "%rd5") (t "%rd6"))))
-      (list (pi "mov.f32 %f50, 0f00000000") (pi "mov.u32 %r42, 0") (pi "shl.b32 %r43, %r40, 2") (pi "add.u32 %r43, %r43, %r30")
-            (pi (cat "add.u32 %r43, %r43, " (str (fx* a (fx* threads 32))))) (cat "L_f" l ":") (pi "setp.ge.u32 %p9, %r42, %r4")
-            (pi (cat "@%p9 bra L_g" l)) (pi "mad.lo.u32 %r44, %r42, %r45, %r43") (pi "ld.shared.f32 %f51, [%r44]")
-            (pi "add.f32 %f50, %f50, %f51") (pi "add.u32 %r42, %r42, 1") (pi (cat "bra L_f" l)) (cat "L_g" l ":")
-            (pi "mul.wide.u32 %rd54, %r41, 4") (pi (cat "add.u64 %rd55, " outp ", %rd54")) (pi "st.global.f32 [%rd55], %f50"))))
+      (list (_cu/ins "mov.f32 %f50, 0f00000000") (_cu/ins "mov.u32 %r42, 0") (_cu/ins "shl.b32 %r43, %r40, 2") (_cu/ins "add.u32 %r43, %r43, %r30")
+            (_cu/ins (cat "add.u32 %r43, %r43, " (str (fx* a (fx* threads 32))))) (cat "L_f" l ":") (_cu/ins "setp.ge.u32 %p9, %r42, %r4")
+            (_cu/ins (cat "@%p9 bra L_g" l)) (_cu/ins "mad.lo.u32 %r44, %r42, %r45, %r43") (_cu/ins "ld.shared.f32 %f51, [%r44]")
+            (_cu/ins "add.f32 %f50, %f50, %f51") (_cu/ins "add.u32 %r42, %r42, 1") (_cu/ins (cat "bra L_f" l)) (cat "L_g" l ":")
+            (_cu/ins "mul.wide.u32 %rd54, %r41, 4") (_cu/ins (cat "add.u64 %rd55, " outp ", %rd54")) (_cu/ins "st.global.f32 [%rd55], %f50"))))
 
   ;; Stores each thread's 8 (dwdb: 16) accumulators to shared memory at tid * 32 (rows lane-major), then every
   ;; thread folds output columns tid, tid + T, .. of the CTA's column tile into the split's partial row.
   (def- pk-sr-fold ((op sym) (threads i64)) -> (list str)
     (append
-      (list "L_red:" (pi "mov.u32 %r30, pk_smem") (pi "mul.lo.u32 %r31, %r4, %r103") (pi "setp.ge.u32 %p9, %r0, %r31")
-            (pi "@%p9 bra L_bar") (pi "shl.b32 %r32, %r0, 5") (pi "add.u32 %r32, %r32, %r30")
-            (pi "st.shared.v4.f32 [%r32], {%x0, %x1, %x2, %x3}") (pi "st.shared.v4.f32 [%r32+16], {%x4, %x5, %x6, %x7}"))
+      (list "L_red:" (_cu/ins "mov.u32 %r30, pk_smem") (_cu/ins "mul.lo.u32 %r31, %r4, %r103") (_cu/ins "setp.ge.u32 %p9, %r0, %r31")
+            (_cu/ins "@%p9 bra L_bar") (_cu/ins "shl.b32 %r32, %r0, 5") (_cu/ins "add.u32 %r32, %r32, %r30")
+            (_cu/ins "st.shared.v4.f32 [%r32], {%x0, %x1, %x2, %x3}") (_cu/ins "st.shared.v4.f32 [%r32+16], {%x4, %x5, %x6, %x7}"))
       (if (eq op 'colsum) nil
-        (list (pi (cat "st.shared.v4.f32 [%r32+" (str (fx* threads 32)) "], {%x8, %x9, %x10, %x11}"))
-              (pi (cat "st.shared.v4.f32 [%r32+" (str (fx+ 16 (fx* threads 32))) "], {%x12, %x13, %x14, %x15}"))))
-      (list "L_bar:" (pi "bar.sync 0") (pi "mov.u32 %r40, %r0") (pi "shl.b32 %r47, %r103, 3") (pi "shl.b32 %r45, %r103, 5")
-            "L_oc:" (pi "setp.ge.u32 %p9, %r40, %r47") (pi "@%p9 bra L_end") (pi "mad.lo.u32 %r48, %r1, %r47, %r40")
-            (pi "setp.ge.u32 %p9, %r48, %r101") (pi "@%p9 bra L_end") (pi "mad.lo.u32 %r41, %r2, %r101, %r48"))
+        (list (_cu/ins (cat "st.shared.v4.f32 [%r32+" (str (fx* threads 32)) "], {%x8, %x9, %x10, %x11}"))
+              (_cu/ins (cat "st.shared.v4.f32 [%r32+" (str (fx+ 16 (fx* threads 32))) "], {%x12, %x13, %x14, %x15}"))))
+      (list "L_bar:" (_cu/ins "bar.sync 0") (_cu/ins "mov.u32 %r40, %r0") (_cu/ins "shl.b32 %r47, %r103, 3") (_cu/ins "shl.b32 %r45, %r103, 5")
+            "L_oc:" (_cu/ins "setp.ge.u32 %p9, %r40, %r47") (_cu/ins "@%p9 bra L_end") (_cu/ins "mad.lo.u32 %r48, %r1, %r47, %r40")
+            (_cu/ins "setp.ge.u32 %p9, %r48, %r101") (_cu/ins "@%p9 bra L_end") (_cu/ins "mad.lo.u32 %r41, %r2, %r101, %r48"))
       (pk-sr-fold1 op threads 0)
       (if (eq op 'colsum) nil (pk-sr-fold1 op threads 1))
-      (list (pi "add.u32 %r40, %r40, %r3") (pi "bra L_oc") "L_end:" (pi "ret") "}")))
+      (list (_cu/ins "add.u32 %r40, %r40, %r3") (_cu/ins "bra L_oc") "L_end:" (_cu/ins "ret") "}")))
 
   ;; Element-aligned (2-byte) scalar fallback for split-row Stage 1 when any 16-bit input base is not 16-byte aligned.
   ;; Uses a non-unrolled loop over rows and joins L_red with the exact same per-row accumulation order.
   (def- pk-sr-scalar ((op sym) (dt sym)) -> (list str)
     (append
-      (list "L_sr_scalar:" (pi "mov.b16 %h7, 0")
-            "L_sr_sc_top:" "  .pragma \"nounroll\";" (pi "setp.ge.u32 %p0, %r11, %r10") (pi "@%p0 bra L_red")
-            (pi "add.u64 %rd20, %rd1, %rd61"))
+      (list "L_sr_scalar:" (_cu/ins "mov.b16 %h7, 0")
+            "L_sr_sc_top:" "  .pragma \"nounroll\";" (_cu/ins "setp.ge.u32 %p0, %r11, %r10") (_cu/ins "@%p0 bra L_red")
+            (_cu/ins "add.u64 %rd20, %rd1, %rd61"))
       (if (eq op 'colsum)
         nil
-        (list (pi "add.u64 %rd24, %rd2, %rd61") (pi "mul.wide.u32 %rd50, %r11, 4")
-              (pi "add.u64 %rd51, %rd3, %rd50") (pi "add.u64 %rd52, %rd4, %rd50")
-              (pi "ld.global.nc.f32 %f30, [%rd51]") (pi "ld.global.nc.f32 %f40, [%rd52]")))
+        (list (_cu/ins "add.u64 %rd24, %rd2, %rd61") (_cu/ins "mul.wide.u32 %rd50, %r11, 4")
+              (_cu/ins "add.u64 %rd51, %rd3, %rd50") (_cu/ins "add.u64 %rd52, %rd4, %rd50")
+              (_cu/ins "ld.global.nc.f32 %f30, [%rd51]") (_cu/ins "ld.global.nc.f32 %f40, [%rd52]")))
       (for-n 8 (lambda ((h i64)) -> (list str)
                  (let ((off (str (fx* 2 h))))
                    (if (eq op 'colsum)
-                     (list (pi (cat "ld.global.nc.b16 %h0, [%rd20+" off "]"))
+                     (list (_cu/ins (cat "ld.global.nc.b16 %h0, [%rd20+" off "]"))
                            (pk-widen1 dt "%h0" "%f22")
-                           (pi (cat "add.f32 " (rg "x" h) ", " (rg "x" h) ", %f22")))
-                     (list (pi (cat "ld.global.nc.b16 %h0, [%rd20+" off "]"))
-                           (pi (cat "ld.global.nc.b16 %h1, [%rd24+" off "]"))
+                           (_cu/ins (cat "add.f32 " (_cu/rg "x" h) ", " (_cu/rg "x" h) ", %f22")))
+                     (list (_cu/ins (cat "ld.global.nc.b16 %h0, [%rd20+" off "]"))
+                           (_cu/ins (cat "ld.global.nc.b16 %h1, [%rd24+" off "]"))
                            (pk-widen1 dt "%h0" "%f22") (pk-widen1 dt "%h1" "%f23")
-                           (pi "sub.f32 %f21, %f23, %f30") (pi "mul.f32 %f21, %f21, %f40")
-                           (pi (cat "fma.rn.f32 " (rg "x" h) ", %f22, %f21, " (rg "x" h)))
-                           (pi (cat "add.f32 " (rg "x" (fx+ 8 h)) ", " (rg "x" (fx+ 8 h)) ", %f22")))))))
-      (list (pi "add.u32 %r11, %r11, %r4") (pi "add.u64 %rd61, %rd61, %rd63") (pi "bra L_sr_sc_top"))))
+                           (_cu/ins "sub.f32 %f21, %f23, %f30") (_cu/ins "mul.f32 %f21, %f21, %f40")
+                           (_cu/ins (cat "fma.rn.f32 " (_cu/rg "x" h) ", %f22, %f21, " (_cu/rg "x" h)))
+                           (_cu/ins (cat "add.f32 " (_cu/rg "x" (fx+ 8 h)) ", " (_cu/rg "x" (fx+ 8 h)) ", %f22")))))))
+      (list (_cu/ins "add.u32 %r11, %r11, %r4") (_cu/ins "add.u64 %rd61, %rd61, %rd63") (_cu/ins "bra L_sr_sc_top"))))
 
   ;; Split-row Stage 1 PTX entry (colsum or LayerNorm dwdb) for 16-bit dt, cols % 8 == 0: CTA (x, y) owns column
   ;; vectors [x vc, (x + 1) vc) of rows [y rps, (y + 1) rps); thread tid = rl vc + cvl walks rows rl, rl + RL, ..
@@ -1189,27 +1172,27 @@
     (cat-lines
       (list (pk-head (pk-sr-s1-name op dt) (pk-sr-params op) threads (fx* threads (fx* 32 (pk-sr-nin op))))
             (pk-sr-s1-guard op)
-            (list (pi "mov.u32 %r0, %tid.x") (pi "mov.u32 %r1, %ctaid.x") (pi "mov.u32 %r2, %ctaid.y") (pi "mov.u32 %r3, %ntid.x")
-                  (pi "div.u32 %r4, %r3, %r103") (pi "rem.u32 %r5, %r0, %r103") (pi "div.u32 %r6, %r0, %r103")
-                  (pi "shr.u32 %r7, %r101, 3") (pi "mad.lo.u32 %r8, %r1, %r103, %r5") (pi "mul.lo.u32 %r9, %r2, %r102")
-                  (pi "add.u32 %r10, %r9, %r102") (pi "min.u32 %r10, %r10, %r100"))
-            (for-n (fx* 8 (pk-sr-nin op)) (lambda ((h i64)) -> (list str) (list (pi (cat "mov.f32 " (rg "x" h) ", 0f00000000")))))
-            (list (pi "setp.ge.u32 %p0, %r8, %r7") (pi "setp.ge.u32 %p1, %r6, %r4") (pi "or.pred %p0, %p0, %p1") (pi "@%p0 bra L_red")
-                  (pi "add.u32 %r11, %r9, %r6") (pi "shl.b32 %r12, %r101, 1") (pi "mul.wide.u32 %rd61, %r11, %r12")
-                  (pi "mul.wide.u32 %rd62, %r8, 16") (pi "add.u64 %rd61, %rd61, %rd62") (pi "mul.wide.u32 %rd63, %r4, %r12")
-                  (pi (cat "mul.lo.u64 %rd64, %rd63, " (str u)))
-                  (pi "@%p29 bra L_sr_scalar"))
-            (if (eq op 'colsum) (list (pi "add.u64 %rd61, %rd61, %rd1")) nil)
-            (list (pi (cat "mul.lo.u32 %r13, %r4, " (str u))) (pi "setp.lt.u32 %p0, %r10, %r13") (pi "@%p0 bra L_top")
-                  (pi "sub.u32 %r14, %r10, %r13")
-                  "L_fast:" (pi "setp.gt.u32 %p0, %r11, %r14") (pi "@%p0 bra L_top"))
+            (list (_cu/ins "mov.u32 %r0, %tid.x") (_cu/ins "mov.u32 %r1, %ctaid.x") (_cu/ins "mov.u32 %r2, %ctaid.y") (_cu/ins "mov.u32 %r3, %ntid.x")
+                  (_cu/ins "div.u32 %r4, %r3, %r103") (_cu/ins "rem.u32 %r5, %r0, %r103") (_cu/ins "div.u32 %r6, %r0, %r103")
+                  (_cu/ins "shr.u32 %r7, %r101, 3") (_cu/ins "mad.lo.u32 %r8, %r1, %r103, %r5") (_cu/ins "mul.lo.u32 %r9, %r2, %r102")
+                  (_cu/ins "add.u32 %r10, %r9, %r102") (_cu/ins "min.u32 %r10, %r10, %r100"))
+            (for-n (fx* 8 (pk-sr-nin op)) (lambda ((h i64)) -> (list str) (list (_cu/ins (cat "mov.f32 " (_cu/rg "x" h) ", 0f00000000")))))
+            (list (_cu/ins "setp.ge.u32 %p0, %r8, %r7") (_cu/ins "setp.ge.u32 %p1, %r6, %r4") (_cu/ins "or.pred %p0, %p0, %p1") (_cu/ins "@%p0 bra L_red")
+                  (_cu/ins "add.u32 %r11, %r9, %r6") (_cu/ins "shl.b32 %r12, %r101, 1") (_cu/ins "mul.wide.u32 %rd61, %r11, %r12")
+                  (_cu/ins "mul.wide.u32 %rd62, %r8, 16") (_cu/ins "add.u64 %rd61, %rd61, %rd62") (_cu/ins "mul.wide.u32 %rd63, %r4, %r12")
+                  (_cu/ins (cat "mul.lo.u64 %rd64, %rd63, " (str u)))
+                  (_cu/ins "@%p29 bra L_sr_scalar"))
+            (if (eq op 'colsum) (list (_cu/ins "add.u64 %rd61, %rd61, %rd1")) nil)
+            (list (_cu/ins (cat "mul.lo.u32 %r13, %r4, " (str u))) (_cu/ins "setp.lt.u32 %p0, %r10, %r13") (_cu/ins "@%p0 bra L_top")
+                  (_cu/ins "sub.u32 %r14, %r10, %r13")
+                  "L_fast:" (_cu/ins "setp.gt.u32 %p0, %r11, %r14") (_cu/ins "@%p0 bra L_top"))
             (for-n u (lambda ((k i64)) -> (list str) (pk-sr-load-fast op k)))
             (for-n u (lambda ((k i64)) -> (list str) (pk-sr-acc op dt k)))
-            (list (pi (cat "mad.lo.u32 %r11, %r4, " (str u) ", %r11")) (pi "add.u64 %rd61, %rd61, %rd64") (pi "bra L_fast")
-                  "L_top:" (pi "setp.ge.u32 %p0, %r11, %r10") (pi "@%p0 bra L_red"))
+            (list (_cu/ins (cat "mad.lo.u32 %r11, %r4, " (str u) ", %r11")) (_cu/ins "add.u64 %rd61, %rd61, %rd64") (_cu/ins "bra L_fast")
+                  "L_top:" (_cu/ins "setp.ge.u32 %p0, %r11, %r10") (_cu/ins "@%p0 bra L_red"))
             (pk-sr-load-fast op 0)
             (pk-sr-acc op dt 0)
-            (list (pi "add.u32 %r11, %r11, %r4") (pi "add.u64 %rd61, %rd61, %rd63") (pi "bra L_top"))
+            (list (_cu/ins "add.u32 %r11, %r11, %r4") (_cu/ins "add.u64 %rd61, %rd61, %rd63") (_cu/ins "bra L_top"))
             (pk-sr-scalar op dt)
             (pk-sr-fold op threads))))
 
@@ -1223,32 +1206,32 @@
   ;; Stage 2 accumulation of array a (partials pointer %rd(1 + a)) over splits sl, sl + L, .. (8 loads in flight),
   ;; stored to shared [a][sl][lane].
   (def- pk-s2-acc ((a i64)) -> (list str)
-    (let* ((l (str a)) (acc (rg "f" (fx+ 60 a))) (base (rg "rd" (fx+ 1 a))) (ln (pk-s2-lanes)))
+    (let* ((l (str a)) (acc (_cu/rg "f" (fx+ 60 a))) (base (_cu/rg "rd" (fx+ 1 a))) (ln (pk-s2-lanes)))
       (append
-        (list (pi (cat "mov.f32 " acc ", 0f00000000")) (pi "mov.u32 %r20, %r6") (cat "L_s" l ":")
-              (pi "setp.ge.u32 %p0, %r20, %r101") (pi (cat "@%p0 bra L_t" l)))
+        (list (_cu/ins (cat "mov.f32 " acc ", 0f00000000")) (_cu/ins "mov.u32 %r20, %r6") (cat "L_s" l ":")
+              (_cu/ins "setp.ge.u32 %p0, %r20, %r101") (_cu/ins (cat "@%p0 bra L_t" l)))
         (for-n 8 (lambda ((q i64)) -> (list str)
-                   (let ((f (rg "f" (fx+ 70 q))) (p (rg "p" (fx+ 1 q))))
-                     (list (pi (cat "add.u32 %r21, %r20, " (str (fx* ln q)))) (pi (cat "setp.lt.u32 " p ", %r21, %r101"))
-                           (pi "mad.lo.u32 %r22, %r21, %r100, %r5") (pi "mul.wide.u32 %rd50, %r22, 4")
-                           (pi (cat "add.u64 %rd51, " base ", %rd50")) (pi (cat "mov.f32 " f ", 0f00000000"))
-                           (pi (cat "@" p " ld.global.f32 " f ", [%rd51]"))))))
-        (for-n 8 (lambda ((q i64)) -> (list str) (list (pi (cat "add.f32 " acc ", " acc ", " (rg "f" (fx+ 70 q)))))))
-        (list (pi (cat "add.u32 %r20, %r20, " (str (fx* 8 ln)))) (pi (cat "bra L_s" l)) (cat "L_t" l ":")
-              (pi (cat "shl.b32 %r23, %r0, 2")) (pi (cat "add.u32 %r23, %r23, " (str (fx* a (fx* 128 ln)))))
-              (pi "mov.u32 %r24, pk_smem") (pi "add.u32 %r23, %r23, %r24") (pi (cat "st.shared.f32 [%r23], " acc))))))
+                   (let ((f (_cu/rg "f" (fx+ 70 q))) (p (_cu/rg "p" (fx+ 1 q))))
+                     (list (_cu/ins (cat "add.u32 %r21, %r20, " (str (fx* ln q)))) (_cu/ins (cat "setp.lt.u32 " p ", %r21, %r101"))
+                           (_cu/ins "mad.lo.u32 %r22, %r21, %r100, %r5") (_cu/ins "mul.wide.u32 %rd50, %r22, 4")
+                           (_cu/ins (cat "add.u64 %rd51, " base ", %rd50")) (_cu/ins (cat "mov.f32 " f ", 0f00000000"))
+                           (_cu/ins (cat "@" p " ld.global.f32 " f ", [%rd51]"))))))
+        (for-n 8 (lambda ((q i64)) -> (list str) (list (_cu/ins (cat "add.f32 " acc ", " acc ", " (_cu/rg "f" (fx+ 70 q)))))))
+        (list (_cu/ins (cat "add.u32 %r20, %r20, " (str (fx* 8 ln)))) (_cu/ins (cat "bra L_s" l)) (cat "L_t" l ":")
+              (_cu/ins (cat "shl.b32 %r23, %r0, 2")) (_cu/ins (cat "add.u32 %r23, %r23, " (str (fx* a (fx* 128 ln)))))
+              (_cu/ins "mov.u32 %r24, pk_smem") (_cu/ins "add.u32 %r23, %r23, %r24") (_cu/ins (cat "st.shared.f32 [%r23], " acc))))))
 
   ;; Fixed-order fold of the L split lanes of array a (output pointer %rd(1 + na + a)) by lane-0 threads.
   (def- pk-s2-out ((na i64) (a i64)) -> (list str)
-    (let* ((acc (rg "f" (fx+ 60 a))) (ln (pk-s2-lanes)) (ab (fx* a (fx* 128 ln))))
+    (let* ((acc (_cu/rg "f" (fx+ 60 a))) (ln (pk-s2-lanes)) (ab (fx* a (fx* 128 ln))))
       (append
-        (list (pi "mov.u32 %r24, pk_smem") (pi "shl.b32 %r25, %r1, 2") (pi "add.u32 %r25, %r25, %r24")
-              (pi (cat "ld.shared.f32 " acc ", [%r25+" (str ab) "]")))
+        (list (_cu/ins "mov.u32 %r24, pk_smem") (_cu/ins "shl.b32 %r25, %r1, 2") (_cu/ins "add.u32 %r25, %r25, %r24")
+              (_cu/ins (cat "ld.shared.f32 " acc ", [%r25+" (str ab) "]")))
         (for-n (fx- ln 1) (lambda ((q i64)) -> (list str)
-                            (list (pi (cat "ld.shared.f32 %f80, [%r25+" (str (fx+ ab (fx* 128 (fx+ q 1)))) "]"))
-                                  (pi (cat "add.f32 " acc ", " acc ", %f80")))))
-        (list (pi "mul.wide.u32 %rd52, %r5, 4") (pi (cat "add.u64 %rd53, " (rg "rd" (fx+ 1 (fx+ na a))) ", %rd52"))
-              (pi (cat "st.global.f32 [%rd53], " acc))))))
+                            (list (_cu/ins (cat "ld.shared.f32 %f80, [%r25+" (str (fx+ ab (fx* 128 (fx+ q 1)))) "]"))
+                                  (_cu/ins (cat "add.f32 " acc ", " acc ", %f80")))))
+        (list (_cu/ins "mul.wide.u32 %rd52, %r5, 4") (_cu/ins (cat "add.u64 %rd53, " (_cu/rg "rd" (fx+ 1 (fx+ na a))) ", %rd52"))
+              (_cu/ins (cat "st.global.f32 [%rd53], " acc))))))
 
   ;; Split-row Stage 2 PTX entry: folds partials [splits, cols] (f32) into f32 [cols] for 1 (colsum) or 2 (dwdb)
   ;; arrays. CTA x owns columns [32 x, 32 x + 32); split lane sl = tid / 32 sums splits sl, sl + L, .. in order, then
@@ -1260,20 +1243,18 @@
       (cat-lines
         (list (pk-head (pk-sr-s2-name op) ps (fx* 32 ln) (fx* na (fx* 128 ln)))
               (pk-sr-s2-guard na)
-              (list (pi "mov.u32 %r0, %tid.x") (pi "and.b32 %r1, %r0, 31") (pi "shr.u32 %r6, %r0, 5") (pi "mov.u32 %r2, %ctaid.x")
-                    (pi "shl.b32 %r3, %r2, 5") (pi "add.u32 %r5, %r3, %r1") (pi "setp.ge.u32 %p10, %r5, %r100")
-                    (pi "@%p10 mov.u32 %r5, 0"))
+              (list (_cu/ins "mov.u32 %r0, %tid.x") (_cu/ins "and.b32 %r1, %r0, 31") (_cu/ins "shr.u32 %r6, %r0, 5") (_cu/ins "mov.u32 %r2, %ctaid.x")
+                    (_cu/ins "shl.b32 %r3, %r2, 5") (_cu/ins "add.u32 %r5, %r3, %r1") (_cu/ins "setp.ge.u32 %p10, %r5, %r100")
+                    (_cu/ins "@%p10 mov.u32 %r5, 0"))
               (for-n na (lambda ((a i64)) -> (list str) (pk-s2-acc a)))
-              (list (pi "bar.sync 0") (pi "setp.ne.u32 %p9, %r6, 0") (pi "or.pred %p9, %p9, %p10") (pi "@%p9 bra L_end")
-                    (pi "add.u32 %r5, %r3, %r1"))
+              (list (_cu/ins "bar.sync 0") (_cu/ins "setp.ne.u32 %p9, %r6, 0") (_cu/ins "or.pred %p9, %p9, %p10") (_cu/ins "@%p9 bra L_end")
+                    (_cu/ins "add.u32 %r5, %r3, %r1"))
               (for-n na (lambda ((a i64)) -> (list str) (pk-s2-out na a)))
-              (list "L_end:" (pi "ret") "}")))))
+              (list "L_end:" (_cu/ins "ret") "}")))))
 
   ;; Entry name of a split-row Stage 2 PTX kernel.
   (def pk-sr-s2-name ((op sym)) -> str
     (cat "alien_pk_" (str op) "_s2"))
-
-
 
   ;; ---------------------------------------------------------------------------
   ;; 6. CR13-W3 PTX kernel API: eligibility, sources, launch geometry
@@ -1282,7 +1263,7 @@
   ;; True when the PTX elementwise kernel serves op ('ams over n = rows * cols elements, 'bar over [rows, cols] with
   ;; cols % 8 == 0) for 16-bit dt; element and vector indices stay below 2^31.
   (def pk-ew-ok-p ((op sym) (dt sym) (rows i64) (cols i64)) -> bool
-    (and (half-dt-p dt) (fx> rows 0) (fx> cols 0) (fx< cols 2147483648) (fx< rows (fx/ 2147483647 cols))
+    (and (_cu/half-dt-p dt) (fx> rows 0) (fx> cols 0) (fx< cols 2147483648) (fx< rows (fx/ 2147483647 cols))
          (or (eq op 'ams) (and (eq op 'bar) (fx= (fxmod cols 8) 0)))))
 
   ;; Fails closed unless pk-ew-ok-p (and act is none, relu or silu).
@@ -1308,7 +1289,7 @@
 
   ;; True when the PTX split-row reductions serve 16-bit dt over [rows, cols]: cols % 8 == 0, indices below 2^31.
   (def pk-sr-ok-p ((dt sym) (rows i64) (cols i64)) -> bool
-    (and (half-dt-p dt) (fx> rows 0) (fx> cols 0) (fx= (fxmod cols 8) 0) (fx< cols 1048576)
+    (and (_cu/half-dt-p dt) (fx> rows 0) (fx> cols 0) (fx= (fxmod cols 8) 0) (fx< cols 1048576)
          (fx< rows (fx/ 2147483647 cols))))
 
   ;; Column vectors (8 halves) per CTA column tile of Stage 1: 16 (256 contiguous bytes per row lane).
@@ -1347,7 +1328,7 @@
   ;; PTX module text of a split-row Stage 1 kernel ('colsum or 'dwdb) for 16-bit dt.
   ;; colsum uses u=8 (8 rows of 128-bit loads in flight); dwdb uses u=4 to keep 0 spills.
   (def pk-sr-s1-module ((op sym) (dt sym)) -> str
-    (cond ((not (half-dt-p dt)) (error (cat "pk-sr-s1-module: unsupported dtype " (str dt))))
+    (cond ((not (_cu/half-dt-p dt)) (error (cat "pk-sr-s1-module: unsupported dtype " (str dt))))
           ((not (or (eq op 'colsum) (eq op 'dwdb))) (error (cat "pk-sr-s1-module: unsupported op " (str op))))
           (t (pk-ptx-module (list (pk-sr-s1-ptx op dt 256 (if (eq op 'colsum) 8 (pk-sr-unroll))))))))
 
@@ -1366,88 +1347,88 @@
   ;; gridDim.x <= 2^26 with gridDim.x * 32 >= cols, gridDim.y * rps >= rows (< 2^31), and gy * cols + gx < 2^32.
   (def- pk-cs-1k-guard () -> (list str)
     (append
-      (list (pi "mul.wide.u32 %rd65, %r100, %r101") (pi "mov.u32 %r198, %nctaid.y") (pi "mov.u32 %r196, %nctaid.x")
-            (pi "mov.u32 %r195, %nctaid.z") (pi "mov.u32 %r197, %ntid.x") (pi "mul.wide.u32 %rd66, %r198, %r101")
-            (pi "cvt.u64.u32 %rd64, %r196") (pi "add.u64 %rd66, %rd66, %rd64") (pi "cvt.u64.u32 %rd67, %r101")
-            (pi "mul.wide.u32 %rd68, %r198, %r102") (pi "cvt.u64.u32 %rd69, %r100") (pi "mul.wide.u32 %rd76, %r196, 32")
-            (pi "shl.b64 %rd78, %rd66, 2") (pi "add.u64 %rd77, %rd2, %rd78")
-            (pi "shl.b64 %rd79, %rd67, 2") (pi "add.u64 %rd78, %rd3, %rd79"))
+      (list (_cu/ins "mul.wide.u32 %rd65, %r100, %r101") (_cu/ins "mov.u32 %r198, %nctaid.y") (_cu/ins "mov.u32 %r196, %nctaid.x")
+            (_cu/ins "mov.u32 %r195, %nctaid.z") (_cu/ins "mov.u32 %r197, %ntid.x") (_cu/ins "mul.wide.u32 %rd66, %r198, %r101")
+            (_cu/ins "cvt.u64.u32 %rd64, %r196") (_cu/ins "add.u64 %rd66, %rd66, %rd64") (_cu/ins "cvt.u64.u32 %rd67, %r101")
+            (_cu/ins "mul.wide.u32 %rd68, %r198, %r102") (_cu/ins "cvt.u64.u32 %rd69, %r100") (_cu/ins "mul.wide.u32 %rd76, %r196, 32")
+            (_cu/ins "shl.b64 %rd78, %rd66, 2") (_cu/ins "add.u64 %rd77, %rd2, %rd78")
+            (_cu/ins "shl.b64 %rd79, %rd67, 2") (_cu/ins "add.u64 %rd78, %rd3, %rd79"))
       (pk-guard-align16
         (list (cons "%rd70" "%rd65") (cons "%rd71" "%rd66") (cons "%rd72" "%rd67"))
         (list "%rd1")
-        (list (pk-chk-mul8 "%r101") (list (pi "setp.eq.u32 %p31, %r101, 0"))
-              (list (pi "setp.gt.u32 %p31, %r101, 2147483647")) (list (pi "setp.ne.u32 %p31, %r197, 512"))
-              (list (pi "setp.ne.u32 %p31, %r195, 1")) (list (pi "setp.gt.u32 %p31, %r196, 67108864"))
-              (list (pi "setp.lt.u64 %p31, %rd76, %rd67")) (list (pi "setp.lt.u64 %p31, %rd68, %rd69"))
-              (list (pi "setp.gt.u64 %p31, %rd68, 2147483647")) (list (pi "setp.gt.u64 %p31, %rd66, 4294967295"))
-              (list (pi "setp.eq.u64 %p31, %rd1, 0")) (list (pi "setp.eq.u64 %p31, %rd2, 0"))
-              (list (pi "setp.eq.u64 %p31, %rd3, 0"))
-              (list (pi "setp.lt.u64 %p31, %rd77, %rd2")) (list (pi "setp.lt.u64 %p31, %rd78, %rd3"))
-              (list (pi "setp.lt.u64 %p31, %rd2, %rd78") (pi "setp.lt.u64 %p32, %rd3, %rd77")
-                    (pi "and.pred %p31, %p31, %p32"))
-              (list (pi "and.b64 %rd79, %rd2, 3") (pi "setp.ne.u64 %p31, %rd79, 0"))
-              (list (pi "and.b64 %rd79, %rd3, 3") (pi "setp.ne.u64 %p31, %rd79, 0"))))))
+        (list (pk-chk-mul8 "%r101") (list (_cu/ins "setp.eq.u32 %p31, %r101, 0"))
+              (list (_cu/ins "setp.gt.u32 %p31, %r101, 2147483647")) (list (_cu/ins "setp.ne.u32 %p31, %r197, 512"))
+              (list (_cu/ins "setp.ne.u32 %p31, %r195, 1")) (list (_cu/ins "setp.gt.u32 %p31, %r196, 67108864"))
+              (list (_cu/ins "setp.lt.u64 %p31, %rd76, %rd67")) (list (_cu/ins "setp.lt.u64 %p31, %rd68, %rd69"))
+              (list (_cu/ins "setp.gt.u64 %p31, %rd68, 2147483647")) (list (_cu/ins "setp.gt.u64 %p31, %rd66, 4294967295"))
+              (list (_cu/ins "setp.eq.u64 %p31, %rd1, 0")) (list (_cu/ins "setp.eq.u64 %p31, %rd2, 0"))
+              (list (_cu/ins "setp.eq.u64 %p31, %rd3, 0"))
+              (list (_cu/ins "setp.lt.u64 %p31, %rd77, %rd2")) (list (_cu/ins "setp.lt.u64 %p31, %rd78, %rd3"))
+              (list (_cu/ins "setp.lt.u64 %p31, %rd2, %rd78") (_cu/ins "setp.lt.u64 %p32, %rd3, %rd77")
+                    (_cu/ins "and.pred %p31, %p31, %p32"))
+              (list (_cu/ins "and.b64 %rd79, %rd2, 3") (_cu/ins "setp.ne.u64 %p31, %rd79, 0"))
+              (list (_cu/ins "and.b64 %rd79, %rd3, 3") (_cu/ins "setp.ne.u64 %p31, %rd79, 0"))))))
 
   ;; Emits warp-shuffle down-tree accumulation of %x0..%x7 at butterfly/down stride off.
   (def- pk-cs-1k-shfl ((off i64)) -> (list str)
     (for-n 8 (lambda ((h i64)) -> (list str)
-               (let ((ax (rg "x" h)))
-                 (list (pi (cat "shfl.sync.down.b32 %f20, " ax ", " (str off) ", 31, 0xffffffff"))
-                       (pi (cat "add.f32 " ax ", " ax ", %f20")))))))
+               (let ((ax (_cu/rg "x" h)))
+                 (list (_cu/ins (cat "shfl.sync.down.b32 %f20, " ax ", " (str off) ", 31, 0xffffffff"))
+                       (_cu/ins (cat "add.f32 " ax ", " ax ", %f20")))))))
 
   ;; Emits 16-way unrolled shared-memory fold of 16 warp/split lanes spaced 128 bytes apart into %f50.
   (def- pk-cs-1k-fold16 () -> (list str)
-    (cons (pi "ld.shared.f32 %f50, [%r19]")
+    (cons (_cu/ins "ld.shared.f32 %f50, [%r19]")
           (for-n 15 (lambda ((k i64)) -> (list str)
-                      (list (pi (cat "ld.shared.f32 %f51, [%r19+" (str (fx* (fx+ k 1) 128)) "]"))
-                            (pi "add.f32 %f50, %f50, %f51"))))))
+                      (list (_cu/ins (cat "ld.shared.f32 %f51, [%r19+" (str (fx* (fx+ k 1) 128)) "]"))
+                            (_cu/ins "add.f32 %f50, %f50, %f51"))))))
 
   ;; Emits the 2-byte-aligned scalar fallback loop for pk-cs-1k when x is not 16-byte aligned.
   (def- pk-cs-1k-scalar ((dt sym)) -> (list str)
     (append
-      (list "L_cs_scalar:" (pi "mov.b16 %h7, 0")
+      (list "L_cs_scalar:" (_cu/ins "mov.b16 %h7, 0")
             "L_cs_sc_top:" "  .pragma \"nounroll\";"
-            (pi "setp.ge.u32 %p0, %r13, %r12") (pi "@%p0 bra L_red"))
+            (_cu/ins "setp.ge.u32 %p0, %r13, %r12") (_cu/ins "@%p0 bra L_red"))
       (for-n 8 (lambda ((h i64)) -> (list str)
-                 (list (pi (cat "ld.global.nc.b16 %h0, [%rd10+" (str (fx* 2 h)) "]"))
+                 (list (_cu/ins (cat "ld.global.nc.b16 %h0, [%rd10+" (str (fx* 2 h)) "]"))
                        (pk-widen1 dt "%h0" "%f22")
-                       (pi (cat "add.f32 " (rg "x" h) ", " (rg "x" h) ", %f22")))))
-      (list (pi "add.u32 %r13, %r13, 128") (pi "add.u64 %rd10, %rd10, %rd12") (pi "bra L_cs_sc_top"))))
+                       (_cu/ins (cat "add.f32 " (_cu/rg "x" h) ", " (_cu/rg "x" h) ", %f22")))))
+      (list (_cu/ins "add.u32 %r13, %r13, 128") (_cu/ins "add.u64 %rd10, %rd10, %rd12") (_cu/ins "bra L_cs_sc_top"))))
 
   ;; Emits the per-tile_x Last-CTA deterministic Stage 2 fold and counter reset for pk-cs-1k.
   ;; Only warp 0 (tid < 32) writes part[sy, c], so bar.warp.sync 0xffffffff orders all 32 stores before
   ;; thread 0's release fence + atomic increment, eliminating an extra CTA-wide bar.sync.
   (def- pk-cs-1k-last-cta () -> (list str)
     (append
-      (list "L_ticket:" (pi "bar.warp.sync 0xffffffff")
-            (pi "setp.ne.u32 %p3, %r0, 0") (pi "@%p3 bra L_chk")
-            (pi "fence.acq_rel.gpu")
-            (pi "mad.lo.u32 %r22, %r3, %r101, %r1") (pi "mul.wide.u32 %rd13, %r22, 4")
-            (pi "add.u64 %rd14, %rd2, %rd13")
-            (pi "atom.global.acq_rel.gpu.add.u32 %r23, [%rd14], 1")
-            (pi "st.shared.u32 [%r17+2048], %r23")
-            "L_chk:" (pi "bar.sync 0") (pi "ld.shared.u32 %r23, [%r17+2048]")
-            (pi "sub.u32 %r24, %r3, 1") (pi "setp.ne.u32 %p4, %r23, %r24") (pi "@%p4 bra L_done")
-            (pi "setp.eq.u32 %p5, %r0, 0")
-            (pi "@%p5 mad.lo.u32 %r22, %r3, %r101, %r1") (pi "@%p5 mul.wide.u32 %rd13, %r22, 4")
-            (pi "@%p5 add.u64 %rd14, %rd2, %rd13") (pi "@%p5 st.global.u32 [%rd14], 0")
-            (pi "and.b32 %r25, %r0, 31") (pi "shr.u32 %r26, %r0, 5")
-            (pi "mad.lo.u32 %r18, %r1, 32, %r25") (pi "mov.f32 %f50, 0f00000000")
-            (pi "setp.ge.u32 %p6, %r18, %r101") (pi "@%p6 bra L_s2_sm")
-            (pi "mov.u32 %r27, %r26") (pi "mad.lo.u32 %r28, %r27, %r101, %r18")
-            (pi "mul.wide.u32 %rd13, %r28, 4") (pi "add.u64 %rd15, %rd2, %rd13")
-            (pi "mul.wide.u32 %rd16, %r101, 64")
-            "L_s2_lp:" (pi "setp.ge.u32 %p7, %r27, %r3") (pi "@%p7 bra L_s2_sm")
-            (pi "ld.global.f32 %f51, [%rd15]") (pi "add.f32 %f50, %f50, %f51")
-            (pi "add.u32 %r27, %r27, 16") (pi "add.u64 %rd15, %rd15, %rd16") (pi "bra L_s2_lp")
-            "L_s2_sm:" (pi "shl.b32 %r29, %r0, 2") (pi "add.u32 %r29, %r29, %r17")
-            (pi "st.shared.f32 [%r29], %f50") (pi "bar.sync 0")
-            (pi "setp.ge.u32 %p1, %r0, 32") (pi "@%p1 bra L_done")
-            (pi "mad.lo.u32 %r18, %r1, 32, %r0") (pi "setp.ge.u32 %p1, %r18, %r101") (pi "@%p1 bra L_done")
-            (pi "shl.b32 %r19, %r0, 2") (pi "add.u32 %r19, %r19, %r17"))
+      (list "L_ticket:" (_cu/ins "bar.warp.sync 0xffffffff")
+            (_cu/ins "setp.ne.u32 %p3, %r0, 0") (_cu/ins "@%p3 bra L_chk")
+            (_cu/ins "fence.acq_rel.gpu")
+            (_cu/ins "mad.lo.u32 %r22, %r3, %r101, %r1") (_cu/ins "mul.wide.u32 %rd13, %r22, 4")
+            (_cu/ins "add.u64 %rd14, %rd2, %rd13")
+            (_cu/ins "atom.global.acq_rel.gpu.add.u32 %r23, [%rd14], 1")
+            (_cu/ins "st.shared.u32 [%r17+2048], %r23")
+            "L_chk:" (_cu/ins "bar.sync 0") (_cu/ins "ld.shared.u32 %r23, [%r17+2048]")
+            (_cu/ins "sub.u32 %r24, %r3, 1") (_cu/ins "setp.ne.u32 %p4, %r23, %r24") (_cu/ins "@%p4 bra L_done")
+            (_cu/ins "setp.eq.u32 %p5, %r0, 0")
+            (_cu/ins "@%p5 mad.lo.u32 %r22, %r3, %r101, %r1") (_cu/ins "@%p5 mul.wide.u32 %rd13, %r22, 4")
+            (_cu/ins "@%p5 add.u64 %rd14, %rd2, %rd13") (_cu/ins "@%p5 st.global.u32 [%rd14], 0")
+            (_cu/ins "and.b32 %r25, %r0, 31") (_cu/ins "shr.u32 %r26, %r0, 5")
+            (_cu/ins "mad.lo.u32 %r18, %r1, 32, %r25") (_cu/ins "mov.f32 %f50, 0f00000000")
+            (_cu/ins "setp.ge.u32 %p6, %r18, %r101") (_cu/ins "@%p6 bra L_s2_sm")
+            (_cu/ins "mov.u32 %r27, %r26") (_cu/ins "mad.lo.u32 %r28, %r27, %r101, %r18")
+            (_cu/ins "mul.wide.u32 %rd13, %r28, 4") (_cu/ins "add.u64 %rd15, %rd2, %rd13")
+            (_cu/ins "mul.wide.u32 %rd16, %r101, 64")
+            "L_s2_lp:" (_cu/ins "setp.ge.u32 %p7, %r27, %r3") (_cu/ins "@%p7 bra L_s2_sm")
+            (_cu/ins "ld.global.f32 %f51, [%rd15]") (_cu/ins "add.f32 %f50, %f50, %f51")
+            (_cu/ins "add.u32 %r27, %r27, 16") (_cu/ins "add.u64 %rd15, %rd15, %rd16") (_cu/ins "bra L_s2_lp")
+            "L_s2_sm:" (_cu/ins "shl.b32 %r29, %r0, 2") (_cu/ins "add.u32 %r29, %r29, %r17")
+            (_cu/ins "st.shared.f32 [%r29], %f50") (_cu/ins "bar.sync 0")
+            (_cu/ins "setp.ge.u32 %p1, %r0, 32") (_cu/ins "@%p1 bra L_done")
+            (_cu/ins "mad.lo.u32 %r18, %r1, 32, %r0") (_cu/ins "setp.ge.u32 %p1, %r18, %r101") (_cu/ins "@%p1 bra L_done")
+            (_cu/ins "shl.b32 %r19, %r0, 2") (_cu/ins "add.u32 %r19, %r19, %r17"))
       (pk-cs-1k-fold16)
-      (list (pi "mul.wide.u32 %rd13, %r18, 4") (pi "add.u64 %rd15, %rd3, %rd13")
-            (pi "st.global.f32 [%rd15], %f50") "L_done:" (pi "ret") "}")))
+      (list (_cu/ins "mul.wide.u32 %rd13, %r18, 4") (_cu/ins "add.u64 %rd15, %rd3, %rd13")
+            (_cu/ins "st.global.f32 [%rd15], %f50") "L_done:" (_cu/ins "ret") "}")))
 
   ;; Single-pass deterministic 1-kernel colsum PTX entry for 16-bit dt (vc = 4 vectors = 32 cols/tile, 128 row lanes).
   ;; Each CTA reduces its 128 row lanes via 3-step warp-shuffle + 16-warp smem fold into part[ctaid.y, cols]; the last
@@ -1459,35 +1440,35 @@
                            (cons 'u32 "rows") (cons 'u32 "cols") (cons 'u32 "rps"))
                      512 2052)
             (pk-cs-1k-guard)
-            (list (pi "mov.u32 %r0, %tid.x") (pi "mov.u32 %r1, %ctaid.x") (pi "mov.u32 %r2, %ctaid.y")
-                  (pi "mov.u32 %r3, %nctaid.y") (pi "and.b32 %r7, %r0, 3") (pi "shr.u32 %r8, %r0, 2")
-                  (pi "shr.u32 %r9, %r101, 3") (pi "mad.lo.u32 %r10, %r1, 4, %r7")
-                  (pi "mul.lo.u32 %r11, %r2, %r102") (pi "add.u32 %r12, %r11, %r102") (pi "min.u32 %r12, %r12, %r100"))
-            (for-n 8 (lambda ((h i64)) -> (list str) (list (pi (cat "mov.f32 " (rg "x" h) ", 0f00000000")))))
-            (list (pi "setp.ge.u32 %p0, %r10, %r9") (pi "@%p0 bra L_red")
-                  (pi "add.u32 %r13, %r11, %r8") (pi "shl.b32 %r14, %r101, 1")
-                  (pi "mul.wide.u32 %rd10, %r13, %r14") (pi "mul.wide.u32 %rd11, %r10, 16")
-                  (pi "add.u64 %rd10, %rd10, %rd11") (pi "add.u64 %rd10, %rd10, %rd1")
-                  (pi "mul.wide.u32 %rd12, %r14, 128") (pi "@%p29 bra L_cs_scalar")
-                  "L_tail:" (pi "setp.ge.u32 %p0, %r13, %r12") (pi "@%p0 bra L_red")
-                  (pi "ld.global.nc.L1::no_allocate.v4.u32 {%w0, %w1, %w2, %w3}, [%rd10]"))
+            (list (_cu/ins "mov.u32 %r0, %tid.x") (_cu/ins "mov.u32 %r1, %ctaid.x") (_cu/ins "mov.u32 %r2, %ctaid.y")
+                  (_cu/ins "mov.u32 %r3, %nctaid.y") (_cu/ins "and.b32 %r7, %r0, 3") (_cu/ins "shr.u32 %r8, %r0, 2")
+                  (_cu/ins "shr.u32 %r9, %r101, 3") (_cu/ins "mad.lo.u32 %r10, %r1, 4, %r7")
+                  (_cu/ins "mul.lo.u32 %r11, %r2, %r102") (_cu/ins "add.u32 %r12, %r11, %r102") (_cu/ins "min.u32 %r12, %r12, %r100"))
+            (for-n 8 (lambda ((h i64)) -> (list str) (list (_cu/ins (cat "mov.f32 " (_cu/rg "x" h) ", 0f00000000")))))
+            (list (_cu/ins "setp.ge.u32 %p0, %r10, %r9") (_cu/ins "@%p0 bra L_red")
+                  (_cu/ins "add.u32 %r13, %r11, %r8") (_cu/ins "shl.b32 %r14, %r101, 1")
+                  (_cu/ins "mul.wide.u32 %rd10, %r13, %r14") (_cu/ins "mul.wide.u32 %rd11, %r10, 16")
+                  (_cu/ins "add.u64 %rd10, %rd10, %rd11") (_cu/ins "add.u64 %rd10, %rd10, %rd1")
+                  (_cu/ins "mul.wide.u32 %rd12, %r14, 128") (_cu/ins "@%p29 bra L_cs_scalar")
+                  "L_tail:" (_cu/ins "setp.ge.u32 %p0, %r13, %r12") (_cu/ins "@%p0 bra L_red")
+                  (_cu/ins "ld.global.nc.L1::no_allocate.v4.u32 {%w0, %w1, %w2, %w3}, [%rd10]"))
             (pk-sr-acc 'colsum dt 0)
-            (list (pi "add.u32 %r13, %r13, 128") (pi "add.u64 %rd10, %rd10, %rd12") (pi "bra L_tail"))
+            (list (_cu/ins "add.u32 %r13, %r13, 128") (_cu/ins "add.u64 %rd10, %rd10, %rd12") (_cu/ins "bra L_tail"))
             (pk-cs-1k-scalar dt)
             (list "L_red:")
             (pk-cs-1k-shfl 16) (pk-cs-1k-shfl 8) (pk-cs-1k-shfl 4)
-            (list (pi "and.b32 %r15, %r0, 31") (pi "shr.u32 %r16, %r0, 5") (pi "mov.u32 %r17, pk_smem")
-                  (pi "setp.ge.u32 %p1, %r15, 4") (pi "@%p1 bra L_b1")
-                  (pi "mad.lo.u32 %r18, %r16, 128, %r17") (pi "shl.b32 %r19, %r15, 5") (pi "add.u32 %r18, %r18, %r19")
-                  (pi "st.shared.v4.f32 [%r18], {%x0, %x1, %x2, %x3}")
-                  (pi "st.shared.v4.f32 [%r18+16], {%x4, %x5, %x6, %x7}")
-                  "L_b1:" (pi "bar.sync 0")
-                  (pi "setp.ge.u32 %p1, %r0, 32") (pi "@%p1 bra L_chk")
-                  (pi "mad.lo.u32 %r18, %r1, 32, %r0") (pi "setp.ge.u32 %p1, %r18, %r101") (pi "@%p1 bra L_ticket")
-                  (pi "shl.b32 %r19, %r0, 2") (pi "add.u32 %r19, %r19, %r17"))
+            (list (_cu/ins "and.b32 %r15, %r0, 31") (_cu/ins "shr.u32 %r16, %r0, 5") (_cu/ins "mov.u32 %r17, pk_smem")
+                  (_cu/ins "setp.ge.u32 %p1, %r15, 4") (_cu/ins "@%p1 bra L_b1")
+                  (_cu/ins "mad.lo.u32 %r18, %r16, 128, %r17") (_cu/ins "shl.b32 %r19, %r15, 5") (_cu/ins "add.u32 %r18, %r18, %r19")
+                  (_cu/ins "st.shared.v4.f32 [%r18], {%x0, %x1, %x2, %x3}")
+                  (_cu/ins "st.shared.v4.f32 [%r18+16], {%x4, %x5, %x6, %x7}")
+                  "L_b1:" (_cu/ins "bar.sync 0")
+                  (_cu/ins "setp.ge.u32 %p1, %r0, 32") (_cu/ins "@%p1 bra L_chk")
+                  (_cu/ins "mad.lo.u32 %r18, %r1, 32, %r0") (_cu/ins "setp.ge.u32 %p1, %r18, %r101") (_cu/ins "@%p1 bra L_ticket")
+                  (_cu/ins "shl.b32 %r19, %r0, 2") (_cu/ins "add.u32 %r19, %r19, %r17"))
             (pk-cs-1k-fold16)
-            (list (pi "mad.lo.u32 %r21, %r2, %r101, %r18") (pi "mul.wide.u32 %rd13, %r21, 4")
-                  (pi "add.u64 %rd14, %rd2, %rd13") (pi "st.global.f32 [%rd14], %f50"))
+            (list (_cu/ins "mad.lo.u32 %r21, %r2, %r101, %r18") (_cu/ins "mul.wide.u32 %rd13, %r21, 4")
+                  (_cu/ins "add.u64 %rd14, %rd2, %rd13") (_cu/ins "st.global.f32 [%rd14], %f50"))
             (pk-cs-1k-last-cta))))
 
   ;; Entry name of the single-pass 1-kernel colsum PTX kernel for 16-bit dt.
@@ -1530,7 +1511,7 @@
 
   ;; PTX module text of the single-pass 1-kernel colsum for 16-bit dt.
   (def pk-cs-1k-module ((dt sym)) -> str
-    (if (half-dt-p dt) (pk-ptx-module (list (pk-cs-1k-ptx dt)))
+    (if (_cu/half-dt-p dt) (pk-ptx-module (list (pk-cs-1k-ptx dt)))
       (error (cat "pk-cs-1k-module: unsupported dtype " (str dt)))))
   ;; Parses and verifies a split-row / vec8 kernel AST, returning (ok . GirKernel) or (err . message).
   (def vec8-kernel-verified ((ast any)) -> (pair sym any)

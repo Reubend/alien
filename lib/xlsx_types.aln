@@ -34,6 +34,7 @@
           xlsx-ascii-lower xlsx-ascii-upper xlsx-ci-equal? xlsx-cell-val-equal?)
 
   (import result :as r)
+  (import common_util :as _cu)
 
   ;; ---------------------------------------------------------------------------
   ;; Core data types and resource limits
@@ -78,10 +79,6 @@
   ;; Complete workbook holding worksheets in tab order, the 1904-epoch flag, and style table.
   (struct XlsxWorkbook (sheets (vec XlsxSheet)) (date1904 bool) (styles (vec XlsxStyle)))
 
-  ;; Clamp a caller-supplied budget into [0, cap] so negative or oversized limits fail closed.
-  (def- clamp-lim ((v i64) (cap i64)) -> i64
-    (cond ((fx< v 0) 0) ((fx> v cap) cap) (t v)))
-
   ;; Default strict limits: 64 MiB ZIP/XML cap, 256 sheets, 1,048,576 rows, 16,384 cols, 1M SST, 2M cells, 1M-cell range.
   (def xlsx-default-limits () -> XlsxLimits
     (make-xlsxlimits 67108864 67108864 256 1048576 16384 1000000 2000000 64 1048576))
@@ -89,15 +86,15 @@
   ;; Normalize caller limits into safe runtime ceilings so allocation cannot hit runtime string or vector traps.
   (def xlsx-clamp-limits ((lim XlsxLimits)) -> XlsxLimits
     (make-xlsxlimits
-      (clamp-lim (xlsxlimits-max-zip-bytes lim) 67108864)
-      (clamp-lim (xlsxlimits-max-xml-bytes lim) 67108864)
-      (clamp-lim (xlsxlimits-max-sheets lim) 4096)
-      (clamp-lim (xlsxlimits-max-rows lim) 1048576)
-      (clamp-lim (xlsxlimits-max-cols lim) 16384)
-      (clamp-lim (xlsxlimits-max-shared-strings lim) 4000000)
-      (clamp-lim (xlsxlimits-max-cells lim) 4000000)
-      (clamp-lim (xlsxlimits-max-formula-depth lim) 64)
-      (clamp-lim (xlsxlimits-max-range-cells lim) 2000000)))
+      (_cu/clamp-cap (xlsxlimits-max-zip-bytes lim) 67108864)
+      (_cu/clamp-cap (xlsxlimits-max-xml-bytes lim) 67108864)
+      (_cu/clamp-cap (xlsxlimits-max-sheets lim) 4096)
+      (_cu/clamp-cap (xlsxlimits-max-rows lim) 1048576)
+      (_cu/clamp-cap (xlsxlimits-max-cols lim) 16384)
+      (_cu/clamp-cap (xlsxlimits-max-shared-strings lim) 4000000)
+      (_cu/clamp-cap (xlsxlimits-max-cells lim) 4000000)
+      (_cu/clamp-cap (xlsxlimits-max-formula-depth lim) 64)
+      (_cu/clamp-cap (xlsxlimits-max-range-cells lim) 2000000)))
 
   ;; ---------------------------------------------------------------------------
   ;; Packed coordinates and A1 reference codec
@@ -354,17 +351,13 @@
   ;; Strict zero-raise numeric parsing and compact formatting
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff byte b is ASCII whitespace (space, tab, LF, CR).
-  (def- ascii-ws? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
-
   ;; Trim leading ASCII whitespace within s[i .. end).
   (def- skip-ws-l ((s str) (i i64) (end i64)) -> i64
-    (if (and (fx< i end) (ascii-ws? (byte s i))) (skip-ws-l s (fx+ i 1) end) i))
+    (if (and (fx< i end) (_cu/ws? (byte s i))) (skip-ws-l s (fx+ i 1) end) i))
 
   ;; Trim trailing ASCII whitespace within s[start .. end).
   (def- skip-ws-r ((s str) (start i64) (end i64)) -> i64
-    (if (and (fx> end start) (ascii-ws? (byte s (fx- end 1)))) (skip-ws-r s start (fx- end 1)) end))
+    (if (and (fx> end start) (_cu/ws? (byte s (fx- end 1)))) (skip-ws-r s start (fx- end 1)) end))
 
   ;; Accumulate decimal digits of a signed fixnum inside a bounded digit length (<= 17 digits).
   (def- parse-i64-digits ((s str) (i i64) (end i64) (acc i64)) -> (values i64 bool)
@@ -386,21 +379,15 @@
               (if (not ok) (values 0 nil)
                 (values (if neg (fx- 0 mag) mag) t))))))))
 
-  ;; Advance past ASCII digits in s[i .. end).
-  (def- scan-digits ((s str) (i i64) (end i64)) -> i64
-    (if (and (fx< i end) (fx>= (byte s i) 48) (fx<= (byte s i) 57))
-      (scan-digits s (fx+ i 1) end)
-      i))
-
   ;; Validate strict decimal float grammar in s[a .. b): [+-]? (digits ('.' digits?)? | '.' digits) ([eE] [+-]? digits)?.
   (def- valid-f64-syntax? ((s str) (a i64) (b i64)) -> bool
     (if (fx>= a b) nil
       (let* ((c0 (byte s a))
              (i0 (if (or (fx= c0 43) (fx= c0 45)) (fx+ a 1) a))
-             (i1 (scan-digits s i0 b))
+             (i1 (_cu/digit-end s i0 b))
              (has-int (fx> i1 i0))
              (has-dot (and (fx< i1 b) (fx= (byte s i1) 46)))
-             (i2 (if has-dot (scan-digits s (fx+ i1 1) b) i1))
+             (i2 (if has-dot (_cu/digit-end s (fx+ i1 1) b) i1))
              (has-frac (and has-dot (fx> i2 (fx+ i1 1)))))
         (cond
           ((not (or has-int has-frac)) nil)
@@ -408,7 +395,7 @@
           ((or (fx= (byte s i2) 101) (fx= (byte s i2) 69))
            (let* ((e0 (fx+ i2 1))
                   (e1 (if (and (fx< e0 b) (or (fx= (byte s e0) 43) (fx= (byte s e0) 45))) (fx+ e0 1) e0))
-                  (e2 (scan-digits s e1 b)))
+                  (e2 (_cu/digit-end s e1 b)))
              (and (fx> e2 e1) (fx= e2 b))))
           (t nil)))))
 

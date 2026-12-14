@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 96 fns, 16 structs | 31 effectful]
+% [Alien pure view (erlang) | 94 fns, 16 structs | 31 effectful]
 -module(acr_h2_conn).
 -export([reader_refill/0, parse_header_block/2, map_to_header_pairs/3, drop_pending_stream/3, adjust_stream_wins/3, stream_wins_overflow_p/2, writer_ack/1, writer_ack_close/2, outbuf_new/0, outbuf_push/2, outbuf_defer/2, outbuf_drop_bytes/1, outbuf_wire/1, outbuf_fits_p/3, outbuf_full_p/2, outbuf_data_limit/3, outbuf_idle_p/1, reader_await_credit/1, header_block_too_big/1, active_set/3, active_clear/3, srv_idle_p/2, srv_wake_reader/1, srv_goaway/3, srv_drop_stream/2, srv_send_ctl/2, srv_grant_credit/1, srv_reset_stream/3, srv_reset_stream_checked/3, srv_check_writer_flood/1, srv_apply_writer_ev/3, srv_apply_writer_evs/2, srv_await_slot/2, srv_clear_cont/1, srv_note_open/1, srv_on_rst/2, srv_on_settings/2, stop_all_srv_conns/1, h2_srv_mgr_drain/0, h2_accept_loop/2, srv_pool_cap/1, srv_small_job_p/2, srv_worker_take/1, srv_worker_assign/3, srv_worker_cancel/2, srv_worker_done/4, srv_worker_down/2, srv_worker_idle_exit/2, srv_worker_verdict/3, srv_stop_workers/1, resp_hpack_encode/4, srv_send_resp/5]).
 
@@ -379,12 +379,6 @@ has_port_p(A) ->
         end
     end.
 
-%% Return t for message-framing/routing fields forbidden in trailers (RFC 9110 Section 6.5.1).
-% local
-% -spec forbidden_trailer_p(string()) -> boolean().
-forbidden_trailer_p(K) ->
-    ((K =:= "content-length") orelse (K =:= "host") orelse (K =:= "te")).
-
 %% Case-insensitive ASCII byte equality over equal-length strings a and b from index i.
 % local
 % -spec ascii_ci_eq_loop(string(), string(), integer(), integer()) -> boolean().
@@ -424,12 +418,6 @@ http_scheme_p(Scheme) ->
             ascii_ci_eq(Scheme, "https")
     end.
 
-%% Return t for space or horizontal tab.
-% local
-% -spec hdr_ws_p(integer()) -> boolean().
-hdr_ws_p(C) ->
-    ((C =:= 32) orelse (C =:= 9)).
-
 %% Return t when a field value has only valid RFC 9110 bytes and no leading or trailing whitespace.
 % local
 % -spec hdr_value_ok(string()) -> boolean().
@@ -438,9 +426,9 @@ hdr_value_ok(V) ->
     case (N =:= 0) of
         true -> true;
         false ->
-            case (not al_truthy(hdr_ws_p(al_at(V, 0)))) of
+            case (not al_truthy(common_util:ws_byte_p(al_at(V, 0)))) of
                 true ->
-                    case (not al_truthy(hdr_ws_p(al_at(V, al_wrap((N - 1)))))) of
+                    case (not al_truthy(common_util:ws_byte_p(al_at(V, al_wrap((N - 1)))))) of
                         true ->
                             hdr_value_ok_loop(V, 0, N);
                         false -> nil
@@ -615,7 +603,7 @@ parse_hdr_loop(Pairs, Mode, SeenReg, Seen, Ph, Frags) ->
                         end;
                         false -> case al_truthy(conn_specific_hdr_p(K)) of
                             true -> ph_fail(Ph, ("connection-specific header " ++ K));
-                            false -> case ((Mode =:= 2) andalso al_truthy(forbidden_trailer_p(K))) of
+                            false -> case ((Mode =:= 2) andalso al_truthy(common_util:gs_forbidden_trailer_p(K))) of
                                 true -> ph_fail(Ph, ("forbidden trailer header " ++ K));
                                 false -> case (K =:= "te") of
                                     true -> case ((not (V =:= "trailers")) orelse maps:is_key("te", Frags)) of
@@ -1077,11 +1065,11 @@ srv_count_rst(Ss) ->
 % !caps: (!io !actors)
 % -spec srv_reset_stream_checked(h2srvstate(), integer(), integer()) -> h2srvstate() | nil.
 srv_reset_stream_checked(Ss, Sid, ErrCode) ->
-    _XarT18Tmp502 = srv_count_rst(Ss),
-    case (_XarT18Tmp502 =:= nil orelse _XarT18Tmp502 =:= false) of
+    _XarT18Tmp504 = srv_count_rst(Ss),
+    case (_XarT18Tmp504 =:= nil orelse _XarT18Tmp504 =:= false) of
         true -> nil;
         false ->
-            Ss1 = _XarT18Tmp502,
+            Ss1 = _XarT18Tmp504,
             srv_reset_stream(Ss1, Sid, ErrCode)
     end.
 
@@ -1159,11 +1147,11 @@ srv_note_open(Ss) ->
 % !caps: (!io !actors)
 % -spec srv_on_rst(h2srvstate(), integer()) -> h2srvstate() | nil.
 srv_on_rst(Ss, Sid) ->
-    _XarT18Tmp502 = srv_count_rst(Ss),
-    case (_XarT18Tmp502 =:= nil orelse _XarT18Tmp502 =:= false) of
+    _XarT18Tmp504 = srv_count_rst(Ss),
+    case (_XarT18Tmp504 =:= nil orelse _XarT18Tmp504 =:= false) of
         true -> nil;
         false ->
-            Ss1 = _XarT18Tmp502,
+            Ss1 = _XarT18Tmp504,
             (h2srvstate_writer(Ss1) ! {h2wcancelstream, Sid}),
             srv_worker_cancel(
                 h2srvstate_with_active(srv_drop_stream(Ss1, Sid), active_clear(h2srvstate_active(Ss1), Sid, 1)),
@@ -1500,11 +1488,11 @@ resp_strip_early_hints(Headers) ->
 % -spec srv_send_resp(pid(), integer(), integer(), #{string() => string()}, string()) -> boolean().
 srv_send_resp(Writer, Sid, Status, Headers, Body) ->
     begin
-        _XarT18Tmp502 = resp_early_hints_info(Status, Headers),
-        case (_XarT18Tmp502 =:= nil orelse _XarT18Tmp502 =:= false) of
+        _XarT18Tmp504 = resp_early_hints_info(Status, Headers),
+        case (_XarT18Tmp504 =:= nil orelse _XarT18Tmp504 =:= false) of
             true -> nil;
             false ->
-                Info = _XarT18Tmp502,
+                Info = _XarT18Tmp504,
                 (Writer ! {h2wsendinfo, Sid, Info})
         end
     end,

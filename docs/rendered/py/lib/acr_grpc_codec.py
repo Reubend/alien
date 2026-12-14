@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 82 fns, 3 structs | 0 effectful]
+# [Alien pure view (python) | 75 fns, 3 structs | 0 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 # Alien semantics helpers used below
@@ -38,6 +38,8 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 # export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok, grpcsettings, grpcsettings-err, grpcsettings-has-ht, grpcsettings-ht, grpcsettings-min-ht, grpcsettings-iw, grpcsettings-mf, grpcsettings-ms, grpc-settings-has-iws-p, grpc-parse-settings
 
 import acr_h2 as h2
+
+import common_util as _cu
 
 import http1_lex as h1x
 
@@ -94,23 +96,6 @@ def acr_grpc_codec__ends_with(s: str, suffix: str) -> bool:
     k = al_len(suffix)
     return (al_bool((n >= k)) and al_equal(al_sub(s, al_wrap((n - k)), n), suffix))
 
-# Upper-case hexadecimal digit for a nibble.
-# local
-def acr_grpc_codec__hex_char(n: int) -> str:
-    return al_sub("0123456789ABCDEF", n, al_wrap((n + 1)))
-
-# Value of an ASCII hexadecimal digit, or -1.
-# local
-def acr_grpc_codec__hex_val(c: int) -> int:
-    if ((c >= 48) and (c <= 57)):
-        return al_wrap((c - 48))
-    elif ((c >= 65) and (c <= 70)):
-        return al_wrap((c - 55))
-    elif ((c >= 97) and (c <= 102)):
-        return al_wrap((c - 87))
-    else:
-        return -1
-
 # Percent-encode bytes outside printable ASCII and '%' (gRPC grpc-message encoding), plus a leading
 # or trailing space, which RFC 9113 Section 8.2.1 forbids at the edges of a field value.
 # local
@@ -121,7 +106,7 @@ def acr_grpc_codec__pct_enc_loop(s: str, i: int, n: int, acc: list[str]) -> str:
         c = al_at(s, i)
         return acr_grpc_codec__pct_enc_loop(s, al_wrap((i + 1)), n, cons(
             (
-                ("%" + acr_grpc_codec__hex_char((c >> 4)) + acr_grpc_codec__hex_char((c & 15)))
+                ("%" + _cu.hex_char((c >> 4)) + _cu.hex_char((c & 15)))
                 if ((c < 32) or
                     (c > 126) or
                     al_num_eq(c, 37) or
@@ -144,10 +129,10 @@ def acr_grpc_codec__pct_dec_loop(s: str, i: int, n: int, acc: list[str]) -> str:
         c = al_at(s, i)
         if (al_num_eq(c, 37) and
             (al_wrap((i + 2)) < n) and
-            (acr_grpc_codec__hex_val(al_at(s, al_wrap((i + 1)))) >= 0) and
-            (acr_grpc_codec__hex_val(al_at(s, al_wrap((i + 2)))) >= 0)):
+            (_cu.hex_val(al_at(s, al_wrap((i + 1)))) >= 0) and
+            (_cu.hex_val(al_at(s, al_wrap((i + 2)))) >= 0)):
             return acr_grpc_codec__pct_dec_loop(s, al_wrap((i + 3)), n, cons(
-                bytes_byte((al_wrap((acr_grpc_codec__hex_val(al_at(s, al_wrap((i + 1)))) << 4)) | acr_grpc_codec__hex_val(al_at(s, al_wrap((i + 2)))))),
+                bytes_byte((al_wrap((_cu.hex_val(al_at(s, al_wrap((i + 1)))) << 4)) | _cu.hex_val(al_at(s, al_wrap((i + 2)))))),
                 acc
             ))
         else:
@@ -392,7 +377,7 @@ def acr_grpc_codec__md_to_wire(md: dict[str, str], keys: list[str], acc: list[tu
         k0 = head(keys)
         k = string_downcase(k0)
         v0 = md.get(k0)
-        start = acr_grpc_codec__md_left(v0, 0, al_len(v0))
+        start = _cu.md_left(v0, 0, al_len(v0))
         v = (
             v0
             if al_truthy(acr_grpc_codec__ends_with(k, "-bin"))
@@ -406,14 +391,6 @@ def acr_grpc_codec__md_to_wire(md: dict[str, str], keys: list[str], acc: list[tu
             return acr_grpc_codec__md_to_wire(md, tail(keys), cons(cons(k, v), acc))
         else:
             return acr_grpc_codec__md_to_wire(md, tail(keys), acc)
-
-# Trim HTTP optional whitespace from the left of one metadata value.
-# local
-def acr_grpc_codec__md_left(s: str, i: int, end: int) -> int:
-    if ((i < end) and (al_num_eq(al_at(s, i), 32) or al_num_eq(al_at(s, i), 9))):
-        return acr_grpc_codec__md_left(s, al_wrap((i + 1)), end)
-    else:
-        return i
 
 # Trim HTTP optional whitespace from the right of one metadata value.
 # local
@@ -429,7 +406,7 @@ def acr_grpc_codec__md_right(s: str, start: int, end: int) -> int:
 def acr_grpc_codec__md_bin_decode(s: str, i: int, acc: list[str]) -> list[str]:
     comma = bytes_find_byte(s, i, 44)
     end = (al_len(s) if (comma < 0) else comma)
-    start = acr_grpc_codec__md_left(s, i, end)
+    start = _cu.md_left(s, i, end)
     v = acr_grpc_codec__grpc_base64_decode(al_sub(s, start, acr_grpc_codec__md_right(s, start, end)))
     if (v is None):
         return None
@@ -556,11 +533,6 @@ def acr_grpc_codec__hv_ok_loop(v: str, i: int, n: int) -> bool:
     else:
         return acr_grpc_codec__hv_ok_loop(v, al_wrap((i + 1)), n)
 
-# True for ASCII SP or HTAB.
-# local
-def acr_grpc_codec__ws_byte_p(c: int) -> bool:
-    return (al_bool(al_num_eq(c, 32)) or al_bool(al_num_eq(c, 9)))
-
 # RFC 9113 Section 8.2.1 field value check: valid field-content bytes only and no leading or trailing SP/HTAB.
 # local
 def acr_grpc_codec__hv_ok(v: str) -> bool:
@@ -568,8 +540,7 @@ def acr_grpc_codec__hv_ok(v: str) -> bool:
     return (
         (
             al_bool(al_num_eq(n, 0)) or
-            al_bool((not (al_truthy(acr_grpc_codec__ws_byte_p(al_at(v, 0))) or
-                al_truthy(acr_grpc_codec__ws_byte_p(al_at(v, al_wrap((n - 1))))))))
+            al_bool((not (al_truthy(_cu.ws_byte_p(al_at(v, 0))) or al_truthy(_cu.ws_byte_p(al_at(v, al_wrap((n - 1))))))))
         )
         if al_truthy(acr_grpc_codec__hv_ok_loop(v, 0, n))
         else None
@@ -645,11 +616,6 @@ def acr_grpc_codec__pseudo_token_loop(s: str, i: int, n: int) -> bool:
     else:
         return None
 
-# True for an ASCII letter (A-Z or a-z).
-# local
-def acr_grpc_codec__ascii_alpha_p(c: int) -> bool:
-    return ((al_bool((c >= 65)) and al_bool((c <= 90))) or (al_bool((c >= 97)) and al_bool((c <= 122))))
-
 # True for an RFC 3986 Section 3.1 scheme tail: *(ALPHA / DIGIT / "+" / "-" / ".").
 # local
 def acr_grpc_codec__pseudo_scheme_loop(s: str, i: int, n: int) -> bool:
@@ -658,7 +624,7 @@ def acr_grpc_codec__pseudo_scheme_loop(s: str, i: int, n: int) -> bool:
     elif al_truthy((
         lambda c:
             al_or(
-                acr_grpc_codec__ascii_alpha_p(c),
+                _cu.ascii_alpha_p(c),
                 lambda: (
                     (al_bool((c >= 48)) and al_bool((c <= 57))) or
                     (al_bool(al_num_eq(c, 43)) or (al_bool(al_num_eq(c, 45)) or al_bool(al_num_eq(c, 46))))
@@ -675,7 +641,7 @@ def acr_grpc_codec__pseudo_scheme_ok(s: str) -> bool:
     return (
         (
             acr_grpc_codec__pseudo_scheme_loop(s, 1, al_len(s))
-            if al_truthy(acr_grpc_codec__ascii_alpha_p(al_at(s, 0)))
+            if al_truthy(_cu.ascii_alpha_p(al_at(s, 0)))
             else None
         )
         if (al_len(s) > 0)
@@ -686,11 +652,6 @@ def acr_grpc_codec__pseudo_scheme_ok(s: str) -> bool:
 # local
 def acr_grpc_codec__pseudo_authority_ok(a: str) -> bool:
     return (h1x.valid_host_value_p(a) if (al_len(a) > 0) else None)
-
-# True for message-framing/routing headers forbidden in trailers (RFC 9110 Section 6.5.1).
-# local
-def acr_grpc_codec__gs_forbidden_trailer_p(k: str) -> bool:
-    return (al_equal(k, "content-length") or (al_equal(k, "host") or al_equal(k, "te")))
 
 # Parse a non-empty decimal content-length value, or -1 if malformed or overflowing.
 # local
@@ -721,7 +682,7 @@ def acr_grpc_codec__pseudo_path_ok(method: str, scheme: str, path: str) -> bool:
                     (al_equal(method, "OPTIONS") and al_equal(path, "*"))
                 )
             )
-            if al_truthy(acr_grpc_codec__path_ok_loop(path, 0, n))
+            if al_truthy(_cu.path_ok_loop(path, 0, n))
             else None
         )
         if (n > 0)
@@ -776,7 +737,7 @@ def acr_grpc_codec__gs_parse_hdrs(pairs: list[tuple[str, str]], trailers_p: bool
             return acr_grpc_codec__make_gsreqhdrs_err(ps, hs, "invalid header name")
         elif al_truthy(acr_grpc_codec__conn_specific_p(k)):
             return acr_grpc_codec__make_gsreqhdrs_err(ps, hs, ("connection-specific header " + k))
-        elif (al_truthy(trailers_p) and al_truthy(acr_grpc_codec__gs_forbidden_trailer_p(k))):
+        elif (al_truthy(trailers_p) and al_truthy(_cu.gs_forbidden_trailer_p(k))):
             return acr_grpc_codec__make_gsreqhdrs_err(ps, hs, ("forbidden trailer header " + k))
         elif al_equal(k, "te"):
             if ((not al_equal(v, "trailers")) or ("te" in frags)):
@@ -995,20 +956,10 @@ def acr_grpc_codec__parse_status(s: str) -> int:
         else:
             return v
 
-# Check every byte of a request :path from i (visible non-space ASCII only, preventing header injection).
-# local
-def acr_grpc_codec__path_ok_loop(s: str, i: int, n: int) -> bool:
-    if (i >= n):
-        return True
-    elif al_truthy((lambda c: (al_bool((c >= 33)) and al_bool((c <= 126))))(al_at(s, i))):
-        return acr_grpc_codec__path_ok_loop(s, al_wrap((i + 1)), n)
-    else:
-        return None
-
 # True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes.
 def acr_grpc_codec__grpc_path_ok(path: str) -> bool:
     return (
-        (acr_grpc_codec__path_ok_loop(path, 0, al_len(path)) if al_num_eq(al_at(path, 0), 47) else None)
+        (_cu.path_ok_loop(path, 0, al_len(path)) if al_num_eq(al_at(path, 0), 47) else None)
         if (al_len(path) > 0)
         else None
     )

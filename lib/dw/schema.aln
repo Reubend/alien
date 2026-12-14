@@ -51,15 +51,13 @@
     dw-make-f64-vec dw-make-f64-vec-mut dw-pvec-from-list dw-pvec-to-list)
 
   (import result :as res)
-
-  ;; Lowercase ASCII hex digit for nibble 0..15.
-  (def- hex-nib ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
+  (import common_util :as _cu)
 
   (def- hex-enc-lp ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n) (strbuf-to-str sb)
       (let* ((b (byte s i))
-             ((s1 !strbuf) (strbuf-push-byte! sb (hex-nib (fxshr b 4))))
-             ((s2 !strbuf) (strbuf-push-byte! s1 (hex-nib (fxand b 15)))))
+             ((s1 !strbuf) (strbuf-push-byte! sb (_cu/hex-nib (fxshr b 4))))
+             ((s2 !strbuf) (strbuf-push-byte! s1 (_cu/hex-nib (fxand b 15)))))
         (hex-enc-lp s (fx+ i 1) n s2))))
 
   (def- dw-hex-encode ((s str)) -> str (hex-enc-lp s 0 (len s) (strbuf-new (fxshl (len s) 1))))

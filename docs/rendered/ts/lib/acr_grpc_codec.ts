@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 82 fns, 3 structs | 0 effectful]
+// [Alien pure view (ts) | 75 fns, 3 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -64,6 +64,8 @@ function al_mod(a: any, b: any): any { // integer floored modulo: result has the
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 import * as h2 from "./acr_h2";
+
+import * as _cu from "./common_util";
 
 import * as h1x from "./http1_lex";
 
@@ -134,26 +136,6 @@ export namespace acr_grpc_codec {
     return (al_bool((n >= k)) && al_equal(al_sub(s, al_wrap((n - k)), n), suffix));
   }
 
-  /** Upper-case hexadecimal digit for a nibble. */
-  // local
-  function hexChar(n: bigint): string {
-    return al_sub("0123456789ABCDEF", n, al_wrap((n + 1n)));
-  }
-
-  /** Value of an ASCII hexadecimal digit, or -1. */
-  // local
-  function hexVal(c: bigint): bigint {
-    if (((c >= 48n) && (c <= 57n))) {
-      return al_wrap((c - 48n));
-    } else if (((c >= 65n) && (c <= 70n))) {
-      return al_wrap((c - 55n));
-    } else if (((c >= 97n) && (c <= 102n))) {
-      return al_wrap((c - 87n));
-    } else {
-      return -1n;
-    }
-  }
-
   /**
    * Percent-encode bytes outside printable ASCII and '%' (gRPC grpc-message encoding), plus a leading
    * or trailing space, which RFC 9113 Section 8.2.1 forbids at the edges of a field value.
@@ -170,7 +152,7 @@ export namespace acr_grpc_codec {
             (c > 126n) ||
             (c === 37n) ||
             ((c === 32n) && ((i === 0n) || (i === al_wrap((n - 1n))))))
-            ? ("%" + hexChar((c >> 4n)) + hexChar((c & 15n)))
+            ? ("%" + _cu.hexChar((c >> 4n)) + _cu.hexChar((c & 15n)))
             : al_sub(s, i, al_wrap((i + 1n)))
         ),
         acc
@@ -192,10 +174,10 @@ export namespace acr_grpc_codec {
       const c = al_at(s, i);
       if (((c === 37n) &&
         (al_wrap((i + 2n)) < n) &&
-        (hexVal(al_at(s, al_wrap((i + 1n)))) >= 0n) &&
-        (hexVal(al_at(s, al_wrap((i + 2n)))) >= 0n))) {
+        (_cu.hexVal(al_at(s, al_wrap((i + 1n)))) >= 0n) &&
+        (_cu.hexVal(al_at(s, al_wrap((i + 2n)))) >= 0n))) {
         return pctDecLoop(s, al_wrap((i + 3n)), n, cons(
-          bytesByte((al_wrap((hexVal(al_at(s, al_wrap((i + 1n)))) << 4n)) | hexVal(al_at(s, al_wrap((i + 2n)))))),
+          bytesByte((al_wrap((_cu.hexVal(al_at(s, al_wrap((i + 1n)))) << 4n)) | _cu.hexVal(al_at(s, al_wrap((i + 2n)))))),
           acc
         ));
       } else {
@@ -483,7 +465,7 @@ export namespace acr_grpc_codec {
       const k0 = head(keys);
       const k = stringDowncase(k0);
       const v0 = (md.get(k0) ?? null);
-      const start = mdLeft(v0, 0n, al_len(v0));
+      const start = _cu.mdLeft(v0, 0n, al_len(v0));
       const v = (al_truthy(endsWith(k, "-bin")) ? v0 : al_sub(v0, start, mdRight(v0, start, al_len(v0))));
       if (((!al_truthy(mdNameOk(k))) || al_truthy(mdReserved(k)))) {
         return mdToWire(md, tail(keys), acc);
@@ -494,16 +476,6 @@ export namespace acr_grpc_codec {
       } else {
         return mdToWire(md, tail(keys), acc);
       }
-    }
-  }
-
-  /** Trim HTTP optional whitespace from the left of one metadata value. */
-  // local
-  function mdLeft(s: string, i: bigint, end: bigint): bigint {
-    if (((i < end) && ((al_at(s, i) === 32n) || (al_at(s, i) === 9n)))) {
-      return mdLeft(s, al_wrap((i + 1n)), end);
-    } else {
-      return i;
     }
   }
 
@@ -523,7 +495,7 @@ export namespace acr_grpc_codec {
   function mdBinDecode(s: string, i: bigint, acc: readonly string[]): readonly string[] {
     const comma = bytesFindByte(s, i, 44n);
     const end = ((comma < 0n) ? al_len(s) : comma);
-    const start = mdLeft(s, i, end);
+    const start = _cu.mdLeft(s, i, end);
     const v = grpcBase64Decode(al_sub(s, start, mdRight(s, start, end)));
     if ((v === null)) {
       return null;
@@ -670,12 +642,6 @@ export namespace acr_grpc_codec {
     }
   }
 
-  /** True for ASCII SP or HTAB. */
-  // local
-  function wsByteP(c: bigint): boolean {
-    return (al_bool((c === 32n)) || al_bool((c === 9n)));
-  }
-
   /** RFC 9113 Section 8.2.1 field value check: valid field-content bytes only and no leading or trailing SP/HTAB. */
   // local
   function hvOk(v: string): boolean {
@@ -684,7 +650,7 @@ export namespace acr_grpc_codec {
       al_truthy(hvOkLoop(v, 0n, n))
         ? (
           al_bool((n === 0n)) ||
-          al_bool((!(al_truthy(wsByteP(al_at(v, 0n))) || al_truthy(wsByteP(al_at(v, al_wrap((n - 1n))))))))
+          al_bool((!(al_truthy(_cu.wsByteP(al_at(v, 0n))) || al_truthy(_cu.wsByteP(al_at(v, al_wrap((n - 1n))))))))
         )
         : null
     );
@@ -765,12 +731,6 @@ export namespace acr_grpc_codec {
     }
   }
 
-  /** True for an ASCII letter (A-Z or a-z). */
-  // local
-  function asciiAlphaP(c: bigint): boolean {
-    return ((al_bool((c >= 65n)) && al_bool((c <= 90n))) || (al_bool((c >= 97n)) && al_bool((c <= 122n))));
-  }
-
   /** True for an RFC 3986 Section 3.1 scheme tail: *(ALPHA / DIGIT / "+" / "-" / "."). */
   // local
   function pseudoSchemeLoop(s: string, i: bigint, n: bigint): boolean {
@@ -779,7 +739,7 @@ export namespace acr_grpc_codec {
     } else if (al_truthy((() => {
       const c = al_at(s, i);
       return al_or(
-        asciiAlphaP(c),
+        _cu.asciiAlphaP(c),
         () => (
           (al_bool((c >= 48n)) && al_bool((c <= 57n))) ||
           (al_bool((c === 43n)) || (al_bool((c === 45n)) || al_bool((c === 46n))))
@@ -797,7 +757,7 @@ export namespace acr_grpc_codec {
   function pseudoSchemeOk(s: string): boolean {
     return (
       (al_len(s) > 0n)
-        ? (al_truthy(asciiAlphaP(al_at(s, 0n))) ? pseudoSchemeLoop(s, 1n, al_len(s)) : null)
+        ? (al_truthy(_cu.asciiAlphaP(al_at(s, 0n))) ? pseudoSchemeLoop(s, 1n, al_len(s)) : null)
         : null
     );
   }
@@ -806,12 +766,6 @@ export namespace acr_grpc_codec {
   // local
   function pseudoAuthorityOk(a: string): boolean {
     return ((al_len(a) > 0n) ? h1x.validHostValueP(a) : null);
-  }
-
-  /** True for message-framing/routing headers forbidden in trailers (RFC 9110 Section 6.5.1). */
-  // local
-  function gsForbiddenTrailerP(k: string): boolean {
-    return (al_equal(k, "content-length") || (al_equal(k, "host") || al_equal(k, "te")));
   }
 
   /** Parse a non-empty decimal content-length value, or -1 if malformed or overflowing. */
@@ -841,7 +795,7 @@ export namespace acr_grpc_codec {
     return (
       (n > 0n)
         ? (
-          al_truthy(pathOkLoop(path, 0n, n))
+          al_truthy(_cu.pathOkLoop(path, 0n, n))
             ? (
               al_bool((!(al_equal(sl, "http") || al_equal(sl, "https")))) ||
               (al_bool((al_at(path, 0n) === 47n)) || (al_equal(method, "OPTIONS") && al_equal(path, "*")))
@@ -904,7 +858,7 @@ export namespace acr_grpc_codec {
         return makeGsreqhdrsErr(ps, hs, "invalid header name");
       } else if (al_truthy(connSpecificP(k))) {
         return makeGsreqhdrsErr(ps, hs, ("connection-specific header " + k));
-      } else if ((al_truthy(trailersP) && al_truthy(gsForbiddenTrailerP(k)))) {
+      } else if ((al_truthy(trailersP) && al_truthy(_cu.gsForbiddenTrailerP(k)))) {
         return makeGsreqhdrsErr(ps, hs, ("forbidden trailer header " + k));
       } else if (al_equal(k, "te")) {
         if (((!(al_equal(v, "trailers"))) || frags.has("te"))) {
@@ -1167,26 +1121,11 @@ export namespace acr_grpc_codec {
     }
   }
 
-  /** Check every byte of a request :path from i (visible non-space ASCII only, preventing header injection). */
-  // local
-  function pathOkLoop(s: string, i: bigint, n: bigint): boolean {
-    if ((i >= n)) {
-      return true;
-    } else if (al_truthy((() => {
-      const c = al_at(s, i);
-      return (al_bool((c >= 33n)) && al_bool((c <= 126n)));
-    })())) {
-      return pathOkLoop(s, al_wrap((i + 1n)), n);
-    } else {
-      return null;
-    }
-  }
-
   /** True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes. */
   export function grpcPathOk(path: string): boolean {
     return (
       (al_len(path) > 0n)
-        ? ((al_at(path, 0n) === 47n) ? pathOkLoop(path, 0n, al_len(path)) : null)
+        ? ((al_at(path, 0n) === 47n) ? _cu.pathOkLoop(path, 0n, al_len(path)) : null)
         : null
     );
   }

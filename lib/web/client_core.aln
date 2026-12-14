@@ -2,6 +2,7 @@
 ;;; Compiles cleanly under --caps none --strict-types and --target wasm32 --out-obj.
 (module web.client_core
   (import result :as res)
+  (import common_util :as _cu)
   (import webauth :as uri)
   (import cidr :as cidr)
   (import web.types :as wt)
@@ -92,10 +93,6 @@
     (make-clientcfg 5 2 200 10000 30000 16384 4194304 1048576 (list 443) nil nil
       (list "x-api-key" "x-auth-token" "x-csrf-token") 5 30000 1 8 64 16777216 64 16 4 30000))
 
-  ;; Membership test on a list of lowercase header names.
-  (def- str-in-p ((xs (list str)) (s str)) -> bool
-    (cond ((null xs) nil) ((equal (car xs) s) t) (t (str-in-p (cdr xs) s))))
-
   ;; Fixed credential header names always stripped across origins.
   (def- base-strip-headers () -> (list str)
     (list "authorization" "cookie" "proxy-authorization" "x-api-key" "tracestate"))
@@ -108,11 +105,11 @@
   (def- merge-sensitive ((xs (list str)) (acc (list str)) (count i64)) -> (? (list str))
     (cond ((null xs) acc) ((or (fx>= count 64) (not (wt/valid-header-name-p (car xs)))) nil)
           (t (let ((lo (wt/ascii-lower (car xs))))
-               (merge-sensitive (cdr xs) (if (str-in-p acc lo) acc (cons lo acc)) (fx+ count 1))))))
+               (merge-sensitive (cdr xs) (if (_cu/str-in-p acc lo) acc (cons lo acc)) (fx+ count 1))))))
 
   ;; Filter the fixed forward allowlist so sensitive headers always override forwarding.
   (def- subtract-strip ((fw (list str)) (strip (list str)) (acc (list str))) -> (list str)
-    (cond ((null fw) (reverse acc)) ((str-in-p strip (car fw)) (subtract-strip (cdr fw) strip acc))
+    (cond ((null fw) (reverse acc)) ((_cu/str-in-p strip (car fw)) (subtract-strip (cdr fw) strip acc))
           (t (subtract-strip (cdr fw) strip (cons (car fw) acc)))))
 
   ;; Verify every allowed port is in 1..65535 and the list is non-empty and bounded.
@@ -226,7 +223,7 @@
 
   ;; True iff any normalized header name appears in the strip list.
   (def- any-header-in-p ((hs (list (pair str str))) (names (list str))) -> bool
-    (cond ((null hs) nil) ((str-in-p names (car (car hs))) t) (t (any-header-in-p (cdr hs) names))))
+    (cond ((null hs) nil) ((_cu/str-in-p names (car (car hs))) t) (t (any-header-in-p (cdr hs) names))))
 
   ;; Validate method, scope, cred-scope, body cap, headers and initial URL purely before any I/O.
   (def client-req-validate ((plan ClientPlan) (req ClientReq)) -> (res/Result ClientHopReq ClientErr)
@@ -310,7 +307,7 @@
                         (acc (list (pair str str)))) -> (list (pair str str))
     (if (null hs) (reverse acc)
       (let* ((p (car hs)) (k (car p))
-             (keep (if cross (str-in-p fw k) (not (and drop-body (body-header-p k))))))
+             (keep (if cross (_cu/str-in-p fw k) (not (and drop-body (body-header-p k))))))
         (filter-headers (cdr hs) fw cross drop-body (if keep (cons p acc) acc)))))
 
   ;; Check whether a resolved URL string explicitly downgrades https to http before SSRF scheme checks.

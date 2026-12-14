@@ -35,6 +35,7 @@
           prim-str-eval join-array-core array-search-core jarr-cb-mode dom-read-prop)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import os_net_url :as onu)
   (import os_net_access :as ona)
   (import browser.js_builtins :as bi)
@@ -150,18 +151,13 @@
 
   ;; --- `el.dataset` V11 (`data-*` <-> camelCase) ---
 
-  ;; True when byte b is valid inside a dataset camelCase property name (ASCII letter/digit/underscore).
-  (def- ds-char-ok? ((b i64)) -> bool
-    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90))
-        (and (fx>= b 48) (fx<= b 57)) (fx= b 95)))
-
   ;; Convert camelCase dataset property name to `data-kebab-case`, returning "" on invalid/forbidden input.
   (def- camel-to-data-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
       (strbuf-to-str sb)
       (let ((b (byte s i)))
         (cond
-          ((not (ds-char-ok? b)) "")
+          ((not (_cu/ds-char-ok? b)) "")
           ((and (fx>= b 65) (fx<= b 90))
            (camel-to-data-go s (fx+ i 1) n (strbuf-push-byte! (strbuf-push-byte! sb 45) (fx+ b 32))))
           (t (camel-to-data-go s (fx+ i 1) n (strbuf-push-byte! sb b)))))))
@@ -351,18 +347,10 @@
   (def- fetch-deny-json ((reason str)) -> str
     (cat "{\"ok\":false,\"allowed\":false,\"error\":\"" (wm/web-json-escape reason) "\"}"))
 
-  ;; Strip optional IPv6 brackets and ASCII-lowercase a host string for AOSN1 zone classification.
-  (def- fetch-norm-host ((s str)) -> str
-    (let* ((n (len s))
-           (inner (if (and (fx>= n 2) (fx= (byte s 0) 91) (fx= (byte s (fx- n 1)) 93))
-                    (sub s 1 (fx- n 1))
-                    s)))
-      (bytes-ascii-downcase inner)))
-
   ;; Classify target host into `sec-fetch-cap-ok` zone: 1 for public IPv4/IPv6 (zone 3, non-denied) or
   ;; canonical non-special-use DNS name; 0 for loopback, private/LAN, metadata, special-use, or invalid hosts.
   (def- fetch-host-zone ((raw-host str)) -> i64
-    (let ((h (fetch-norm-host raw-host)))
+    (let ((h (_cu/fetch-norm-host raw-host)))
       (if (fx= (len h) 0)
         0
         (match (onu/os-net-parse-ipv4 h)

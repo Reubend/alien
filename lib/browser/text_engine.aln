@@ -15,6 +15,7 @@
           text-selection-rects text-selection-cmds)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import unicode :as uc)
   (import ttf :as ttf)
   (import browser.verify_sec :as vs)
@@ -261,13 +262,6 @@
           (let ((cp (uc/utf8-decode-at s g0)))
             (and (fx>= cp 128) (cp-ideograph-or-wide? cp))))))
 
-  ;; Trim trailing ASCII space/tab from a wrapped display slice while preserving exact start/end bounds.
-  (def- trim-line-end ((s str) (start i64) (end i64)) -> i64
-    (if (and (fx> end start)
-             (let ((b (byte s (fx- end 1)))) (or (fx= b 32) (fx= b 9))))
-      (trim-line-end s start (fx- end 1))
-      end))
-
   ;; O(N) incremental single-pass line wrapper:
   ;; Measures each grapheme cluster ONCE (accumulating `cur-w` in O(1)), saves the exact boundary tail
   ;; `last-brk-bs` at `last-break` so backtracking NEVER drops grapheme boundaries, handles LF/CRLF/CR/U+2028/U+2029,
@@ -279,7 +273,7 @@
     (cond
       ((fx<= rem-lines 0) (reverse acc))
       ((null bs)
-       (let* ((t-end (trim-line-end s line-start prev))
+       (let* ((t-end (_cu/trim-enc-hi s line-start prev))
               (txt (sub s line-start t-end))
               (w (text-measure-unicode-q4 txt sz font)))
          (reverse (cons (make-wrappedline line-start prev txt w rtl) acc))))
@@ -288,7 +282,7 @@
               (tail (cdr bs)))
          (cond
            ((is-hard-break? s prev)
-            (let* ((t-end (trim-line-end s line-start prev))
+            (let* ((t-end (_cu/trim-enc-hi s line-start prev))
                    (txt (sub s line-start t-end))
                    (w (text-measure-unicode-q4 txt sz font))
                    (acc1 (cons (make-wrappedline line-start prev txt w rtl) acc)))
@@ -307,7 +301,7 @@
                 (let* ((use-brk (fx> last-break line-start))
                        (cut (if use-brk last-break prev))
                        (next-bs (if use-brk last-brk-bs (cons nxt tail)))
-                       (t-end (trim-line-end s line-start cut))
+                       (t-end (_cu/trim-enc-hi s line-start cut))
                        (txt (sub s line-start t-end))
                        (w (text-measure-unicode-q4 txt sz font))
                        (acc1 (cons (make-wrappedline line-start cut txt w rtl) acc)))
@@ -329,9 +323,6 @@
   ;; 4. Multi-Line Q4 Selection Highlight Rectangles & DisplayCmd Emitter
   ;; ===========================================================================
 
-  (def- clamp-i64 ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
   (def- sel-rects-go ((lines (list WrappedLine)) (x0 i64) (y0 i64) (line-h i64)
                       (lo i64) (hi i64) (sz i64) (font (? ttf/TtfFont)) (acc (list lay/RectQ4)))
       -> (list lay/RectQ4)
@@ -345,8 +336,8 @@
              (ov-lo (if (fx> lo ls) lo ls))
              (ov-hi (if (fx< hi l-end) hi l-end))
              (acc1 (if (fx< ov-lo ov-hi)
-                     (let* ((rel-a (clamp-i64 (fx- ov-lo ls) 0 tlen))
-                            (rel-b (clamp-i64 (fx- ov-hi ls) rel-a tlen))
+                     (let* ((rel-a (_cu/clampi (fx- ov-lo ls) 0 tlen))
+                            (rel-b (_cu/clampi (fx- ov-hi ls) rel-a tlen))
                             (pre-w (text-measure-unicode-q4 (sub txt 0 rel-a) sz font))
                             (sel-w (text-measure-unicode-q4 (sub txt rel-a rel-b) sz font))
                             (w1 (if (fx< sel-w 64) 64 sel-w))

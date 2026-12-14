@@ -44,6 +44,7 @@
           dcn-quant-cpu-fp64-ref)
 
   (import ml.cuda_quant_mlp :as qmlp)
+  (import common_util :as _cu)
   (import ml.cuda_moe_route_fused :as mr)
   (import ml.bin_codec :as bc)
 
@@ -249,15 +250,9 @@
   ;; 3. Fused Warp-Split Quantized DCN-V2 Cross PTX Generator (6 Kernels, 0 bra.uni)
   ;; ---------------------------------------------------------------------------
 
-  ;; Returns PTX ISA version directive for target architecture.
-  (def- ptx-version ((arch str)) -> str
-    (cond ((equal arch "sm_100") ".version 8.6")
-          ((equal arch "sm_90") ".version 8.0")
-          (t ".version 7.8")))
-
   ;; Emits 15-param PTX kernel header (p_out must not alias any input; p_xl may alias p_x0).
   (def- ptx-header ((arch str) (nm str)) -> (list str)
-    (list (ptx-version arch) (cat ".target " arch) ".address_size 64" ""
+    (list (_cu/ptx-version arch) (cat ".target " arch) ".address_size 64" ""
           (cat ".visible .entry " nm "(")
           "  .param .u64 p_x0," "  .param .u64 p_x0_len,"
           "  .param .u64 p_xl," "  .param .u64 p_xl_len,"
@@ -566,15 +561,6 @@
   ;; 4. Multi-Layer Stacked DCN-V2 Ping-Pong PLAN_CREATE Builder
   ;; ---------------------------------------------------------------------------
 
-  ;; Formats read tensor arg for PLAN_CREATE KLAUNCH.
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-
-  ;; Formats write tensor arg for PLAN_CREATE KLAUNCH.
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-
-  ;; Formats u32 scalar arg for PLAN_CREATE KLAUNCH.
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   ;; Builds indexed layer input keys ("w_q_i", "qparams_i", optional "bias_i") for [idx, nl).
   (def- stack-keys-go ((idx i64) (nl i64) (hb bool)) -> (list str)
     (if (fx>= idx nl) nil
@@ -602,9 +588,9 @@
              (rqp (mr/pe-ref-of "dcn-quant-stack" refs (cat "qparams_" s)))
              (rb (if hb (mr/pe-ref-of "dcn-quant-stack" refs (cat "bias_" s)) rx0))
              (kn (dcn-quant-kernel-name (dcnquantcfg-bits cfg) dt))
-             (args (list (rd dt rx0) (rd dt rxl) (rd 'u8 rw) (rd 'f32 rqp) (rd dt rb)
-                         (wr dt (mr/pe-rref out-r))
-                         (u32a m) (u32a d) (u32a (dcn-quant-flags hb))))
+             (args (list (_cu/rd dt rx0) (_cu/rd dt rxl) (_cu/rd 'u8 rw) (_cu/rd 'f32 rqp) (_cu/rd dt rb)
+                         (_cu/wr dt (mr/pe-rref out-r))
+                         (_cu/u32a m) (_cu/u32a d) (_cu/u32a (dcn-quant-flags hb))))
              (p1 (mr/pe-klaunch "dcn-quant-stack" p kids kn (dcn-quant-grid m d) 128 args)))
         (emit-stack-go p1 cfg (fx+ idx 1) rx0 buf0 buf1 refs kids))))
 

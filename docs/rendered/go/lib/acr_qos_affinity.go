@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 40 fns, 0 structs | 13 effectful]
+// [Alien pure view (go) | 37 fns, 0 structs | 13 effectful]
 // effects: sys-exec=1
 package acr_qos_affinity
 
@@ -185,6 +185,8 @@ func alNarrow[T any](x any) T {
 
 // import result as res
 
+// import common_util as _cu
+
 // Parse a non-negative decimal integer at [i, n) of s, returning -1 on an empty, non-digit, or
 // oversized (> 12 digits) field; the bound is checked before multiplying, so it never wraps.
 // local
@@ -317,20 +319,6 @@ func qosTrimEnd(s string, n int64) int64 {
 	}
 }
 
-// Merge two ascending id lists.
-// local
-func qosMerge(a []int64, b []int64, acc []int64) []int64 {
-	if (a == nil) {
-		return append(reverse(acc), b)
-	} else if (b == nil) {
-		return append(reverse(acc), a)
-	} else if (alHead(a) <= alHead(b)) {
-		return qosMerge(alTail(a), b, alCons(alHead(a), acc))
-	} else {
-		return qosMerge(a, alTail(b), alCons(alHead(b), acc))
-	}
-}
-
 // Deal a list alternately into two halves.
 // local
 func qosSplit(xs []int64, a []int64, b []int64) struct{ Head []int64; Tail []int64 } {
@@ -348,7 +336,7 @@ func qosMsort(xs []int64) []int64 {
 		return xs
 	} else {
 		p := qosSplit(xs, nil, nil)
-		return qosMerge(qosMsort(alHead(p)), qosMsort(alTail(p)), nil)
+		return _cu.qosMerge(qosMsort(alHead(p)), qosMsort(alTail(p)), nil)
 	}
 }
 
@@ -386,19 +374,9 @@ func qosParseCpuList(s string) []int64 {
 	}
 }
 
-// Convert CPU ids to decimal strings, preserving order.
-// local
-func qosCpuStrs(cpus []int64, acc []string) []string {
-	if (cpus == nil) {
-		return reverse(acc)
-	} else {
-		return qosCpuStrs(alTail(cpus), alCons(alStr(alHead(cpus)), acc))
-	}
-}
-
 // Render a CPU id list as a comma-separated cpulist accepted by taskset -c.
 func qosFormatCpuList(cpus []int64) string {
-	return stringJoin(qosCpuStrs(cpus, nil), ",")
+	return stringJoin(_cu.joinIntsLoop(cpus, nil), ",")
 }
 
 // Verified Linux syscall numbers for affinity work: x86-64 203/204/309, AArch64 122/123/168
@@ -429,16 +407,6 @@ func qosAffinitySyscallNr(target AlSym, name AlSym) int64 {
 	}
 }
 
-// Skip spaces and tabs from i.
-// local
-func qosSkipWs(s string, i int64, n int64) int64 {
-	if ((i < n) && ((alAt(s, i) == 32) || (alAt(s, i) == 9))) {
-		return qosSkipWs(s, alWrap((i + 1)), n)
-	} else {
-		return i
-	}
-}
-
 // Value of a `Key:\tvalue` line in a /proc status image, or nil when the key is absent.
 // local
 func qosStatusField(text string, key string) *string {
@@ -457,7 +425,7 @@ func qosStatusField(text string, key string) *string {
 		return nil
 	} else {
 		n := alLen(text)
-		v0 := qosSkipWs(text, start, n)
+		v0 := _cu.mdLeft(text, start, n)
 		nl := stringFind(text, "\n", v0)
 		return alSub(text, v0, func() any { if (nl < 0) { return n }; return nl }())
 	}
@@ -572,7 +540,7 @@ func qosLastParen(s string, i int64) int64 {
 // Return the k-th space-separated field of s starting at i, or nil.
 // local
 func qosNthField(s string, i int64, n int64, k int64) *string {
-	b := qosSkipWs(s, i, n)
+	b := _cu.mdLeft(s, i, n)
 	e := stringFind(s, " ", b)
 	e1 := func() any { if (e < 0) { return n }; return e }()
 	if (b >= n) {

@@ -1,6 +1,7 @@
 ;;; CPU feature preprocessing RPCs and FeatureSpec execution.
 (module ml.featprep_rt
   (import ml.featprep :as fp)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.exec_rt :as ex)
   (import ml.tensor :as ten)
@@ -68,13 +69,9 @@
     (hash-rpc sess "HASH_BUCKET" alg seed (cat (str buckets) " " (str input)
                                             (if (null bytes) "" (cat " " (str bytes))))))
 
-  ;; Collects decimal handle tokens in wire order.
-  (def- handle-tokens ((hs (list i64)) (acc (list str))) -> (list str)
-    (if (null hs) (reverse acc) (handle-tokens (cdr hs) (cons (str (car hs)) acc))))
-
   ;; Formats handle operands without passing arbitrary tokens to the daemon.
   (def- handle-args ((hs (list i64))) -> str
-    (s/join-nonempty (handle-tokens hs nil) " "))
+    (s/join-nonempty (_cu/join-ints-loop hs nil) " "))
 
   ;; Hashes ordered concatenated little-endian IDs into categorical buckets.
   (def hashed-cross! ((sess rt/RtSession) (seed fp/U64) (buckets i64) (columns (list i64))) -> (pair sym any) (!io !net !try)

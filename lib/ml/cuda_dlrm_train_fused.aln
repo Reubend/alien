@@ -24,6 +24,7 @@
 
 (module ml.cuda_dlrm_train_fused
   (import ml.cuda_dlrm_fused :as df)
+  (import common_util :as _cu)
   (import ml.cuda_dlrm_train_kernels :as dk)
   (export DlrmTrainCfg make-dlrmtraincfg dlrmtraincfg-p dlrmtraincfg-dt dlrmtraincfg-b
           dlrmtraincfg-in-dim dlrmtraincfg-nt dlrmtraincfg-d dlrmtraincfg-bot-dims
@@ -89,10 +90,6 @@
   (def- ceil-div ((a i64) (b i64)) -> i64
     (if (fx<= a 0) 0 (fx/ (fx+ a (fx- b 1)) b)))
 
-  ;; Last element of a non-empty integer list.
-  (def- last-i64 ((xs (list i64))) -> i64
-    (if (null (cdr xs)) (car xs) (last-i64 (cdr xs))))
-
   ;; True when every dimension in dims is in [1, 2^31-1] and B * dim fits in u32.
   (def- dims-ok-p ((b i64) (dims (list i64))) -> bool
     (cond
@@ -136,8 +133,8 @@
            (fx>= d 1) (fx<= d 4096)
            (fx>= din 1) (fx<= din 2147483647)
            (pairp bdims) (pairp tdims)
-           (fx= (last-i64 bdims) d)
-           (fx= (last-i64 tdims) 1)
+           (fx= (_cu/last-i64 bdims) d)
+           (fx= (_cu/last-i64 tdims) 1)
            (let ((idim (df/dlrm-inter-dim nt d))
                  (gx (ceil-div b 8)))
              (and (df/dlrm-dot-interact-concat-args-ok-p b nt d idim)
@@ -1283,9 +1280,6 @@
   ;; Register index of the most recently emitted op.
   (def- last-reg ((p TPe)) -> i64 (fx- (tpe-n p) 1))
 
-  ;; Register reference token "r:<i>".
-  (def- rref ((i i64)) -> str (cat "r:" (str i)))
-
   ;; Looks up a required kernel id or fails closed.
   (def- need-kid ((kids (map str i64)) (name str)) -> i64
     (let ((v (map-get-or kids name -1)))
@@ -1412,7 +1406,7 @@
                                       (list (cat "r:f32:" in-ref)
                                             (cat "r:f32:" w-ref)
                                             (cat "r:f32:" b-ref)
-                                            (cat "w:f32:" (rref y-reg))
+                                            (cat "w:f32:" (_cu/rref y-reg))
                                             (cat "s:u32:" (str b))
                                             (cat "s:u32:" (str n-dim))
                                             (cat "s:u32:" (str k-dim)))))))
@@ -1424,7 +1418,7 @@
                 (kid (need-kid kids (df/dlrm-bias-relu-inplace-name 'f32)))
                 (p2 (emit p1 (klaunch kid (df/dlrm-bias-relu-inplace-grid b n-dim)
                                       (df/dlrm-bias-relu-inplace-threads)
-                                      (list (cat "w:f32:" (rref y-reg))
+                                      (list (cat "w:f32:" (_cu/rref y-reg))
                                             (cat "r:f32:" b-ref)
                                             (cat "s:u32:" (str b))
                                             (cat "s:u32:" (str n-dim)))))))
@@ -1441,7 +1435,7 @@
              (p1 (car r))
              (oreg (cdr r))
              (rec (make-layerrec prefix idx in-ref in-dim oreg n-dim)))
-        (emit-fwd-stack p1 c kids refs prefix (fx+ idx 1) (rref oreg) n-dim (cdr dims) (cons rec recs)))))
+        (emit-fwd-stack p1 c kids refs prefix (fx+ idx 1) (_cu/rref oreg) n-dim (cdr dims) (cons rec recs)))))
 
   ;; Drops the last element of a non-empty list.
   (def- drop-last ((xs (list i64))) -> (list i64)
@@ -1462,16 +1456,16 @@
            (p3 (emit p2 (klaunch k-rb (dlrm-relu-bwd-colsum-grid n-dim s) (dlrm-relu-bwd-colsum-threads)
                                  (list (cat "r:" (str dt) ":" dx-ref)
                                        (cat "r:" (str dt) ":" h-ref)
-                                       (cat "w:" (str dt) ":" (rref dz-reg))
-                                       (cat "w:f32:" (rref part-reg))
+                                       (cat "w:" (str dt) ":" (_cu/rref dz-reg))
+                                       (cat "w:f32:" (_cu/rref part-reg))
                                        (cat "s:u32:" (str b))
                                        (cat "s:u32:" (str n-dim))
                                        (cat "s:u32:" (str s))))))
            (p4 (emit p3 (cat "ALLOC f32 " (str n-dim) " UNINIT")))
            (db-reg (last-reg p4))
            (p5 (emit p4 (klaunch k-cf (dlrm-colsum-final-grid n-dim) (dlrm-colsum-final-threads)
-                                 (list (cat "r:f32:" (rref part-reg))
-                                       (cat "w:f32:" (rref db-reg))
+                                 (list (cat "r:f32:" (_cu/rref part-reg))
+                                       (cat "w:f32:" (_cu/rref db-reg))
                                        (cat "s:u32:" (str s))
                                        (cat "s:u32:" (str n-dim)))))))
       (cons p5 (cons dz-reg db-reg))))
@@ -1495,11 +1489,11 @@
              (n-dim (layerrec-out-dim rec))
              (w-ref (need-ref refs (cat pfx "." (str idx) ".w")))
              ;; 1. Fused relu-bwd + colsum -> dZ [B, N] and db [N]
-             (rb (emit-relu-bwd-colsum p c kids dh-ref (rref h-reg) n-dim))
+             (rb (emit-relu-bwd-colsum p c kids dh-ref (_cu/rref h-reg) n-dim))
              (p1 (car rb))
              (dz-reg (car (cdr rb)))
              (db-reg (cdr (cdr rb)))
-             (dz-ref (rref dz-reg))
+             (dz-ref (_cu/rref dz-reg))
              ;; 2. dW = dZ^T @ X -> [N, K] (cuBLASLt autotuned)
              (p2 (emit p1 (cat "LT_GEMM none " dz-ref " " in-ref " none "
                                (str n-dim) " " (str k-dim) " " (str b) " 1 0")))
@@ -1512,7 +1506,7 @@
                    (emit p2 (cat "LT_GEMM none " dz-ref " " w-ref " none "
                                  (str b) " " (str k-dim) " " (str n-dim) " 0 0"))
                    p2))
-             (next-dh (if need-dx (rref (last-reg p3)) "")))
+             (next-dh (if need-dx (_cu/rref (last-reg p3)) "")))
         (emit-bwd-stack p3 c kids refs (cdr recs) next-dh compute-first-dx regs1))))
 
   ;; Emits fused output-layer dW_out + last-hidden ReLU backward + db_last + last-hidden dW/dX.
@@ -1530,7 +1524,7 @@
                                  (str b) " " (str hlast-dim) " 1 0 0")))
                (dhlast-reg (last-reg p2))
                (regs1 (put regs0 (cat "d_over_arch." (str top-last-idx) ".w") dwout-reg)))
-          (cons p2 (cons (rref dhlast-reg) regs1)))
+          (cons p2 (cons (_cu/rref dhlast-reg) regs1)))
         (let* ((rec (car top-recs))
                (pfx (layerrec-prefix rec))
                (idx (layerrec-idx rec))
@@ -1551,9 +1545,9 @@
                                      (list (cat "r:" (str dt) ":" dlogit-ref)
                                            (cat "r:" (str dt) ":" hlast-ref)
                                            (cat "r:" (str dt) ":" wout-ref)
-                                           (cat "w:" (str dt) ":" (rref dz-reg))
-                                           (cat "w:f32:" (rref dwp-reg))
-                                           (cat "w:f32:" (rref dbp-reg))
+                                           (cat "w:" (str dt) ":" (_cu/rref dz-reg))
+                                           (cat "w:f32:" (_cu/rref dwp-reg))
+                                           (cat "w:f32:" (_cu/rref dbp-reg))
                                            (cat "s:u32:" (str b))
                                            (cat "s:u32:" (str hlast-dim))
                                            (cat "s:u32:" (str s))))))
@@ -1562,22 +1556,22 @@
                (p6 (emit p5 (cat "ALLOC f32 " (str hlast-dim) " UNINIT")))
                (dblast-reg (last-reg p6))
                (p7 (emit p6 (klaunch k-obf (dlrm-out-bwd-final-grid hlast-dim) (dlrm-out-bwd-final-threads)
-                                     (list (cat "r:f32:" (rref dwp-reg))
-                                           (cat "r:f32:" (rref dbp-reg))
-                                           (cat "w:" (str dt) ":" (rref dwout-reg))
-                                           (cat "w:f32:" (rref dblast-reg))
+                                     (list (cat "r:f32:" (_cu/rref dwp-reg))
+                                           (cat "r:f32:" (_cu/rref dbp-reg))
+                                           (cat "w:" (str dt) ":" (_cu/rref dwout-reg))
+                                           (cat "w:f32:" (_cu/rref dblast-reg))
                                            (cat "s:u32:" (str s))
                                            (cat "s:u32:" (str hlast-dim))))))
-               (p8 (emit p7 (cat "LT_GEMM none " (rref dz-reg) " " in-ref " none "
+               (p8 (emit p7 (cat "LT_GEMM none " (_cu/rref dz-reg) " " in-ref " none "
                                  (str hlast-dim) " " (str k-dim) " " (str b) " 1 0")))
                (dwlast-reg (last-reg p8))
-               (p9 (emit p8 (cat "LT_GEMM none " (rref dz-reg) " " w-ref " none "
+               (p9 (emit p8 (cat "LT_GEMM none " (_cu/rref dz-reg) " " w-ref " none "
                                  (str b) " " (str k-dim) " " (str hlast-dim) " 0 0")))
                (dxlast-reg (last-reg p9))
                (regs1 (put (put (put regs0 (cat "d_over_arch." (str top-last-idx) ".w") dwout-reg)
                                 (cat "d_" pfx "." (str idx) ".w") dwlast-reg)
                            (cat "d_" pfx "." (str idx) ".b") dblast-reg)))
-          (emit-bwd-stack p9 c kids refs (cdr top-recs) (rref dxlast-reg) t regs1)))))
+          (emit-bwd-stack p9 c kids refs (cdr top-recs) (_cu/rref dxlast-reg) t regs1)))))
 
   ;; Collects output register indices matching out-names from regs.
   (def- collect-out-regs ((names (list str)) (regs (map str i64)) (acc (list i64))) -> (list i64)
@@ -1605,7 +1599,7 @@
            (k-cc (need-kid kids (dk/dlrm-copy-cols-name dt)))
            (p2 (emit p1 (klaunch k-cc (dk/dlrm-copy-cols-grid m dn) (dk/dlrm-copy-cols-threads)
                                  (list (cat "r:" (str dt) ":" src-ref)
-                                       (cat "w:" (str dt) ":" (rref dst-reg))
+                                       (cat "w:" (str dt) ":" (_cu/rref dst-reg))
                                        (cat "s:u32:" (str m))
                                        (cat "s:u32:" (str sn))
                                        (cat "s:u32:" (str dn)))))))
@@ -1616,7 +1610,7 @@
                         (key str) (m i64) (pad-dim i64) (orig-dim i64)) -> (pair TPe (map str i64))
     (if (fx<= pad-dim orig-dim)
       (cons p regs)
-      (let* ((r (emit-copy-cols p dt kids (rref (get regs key)) m pad-dim orig-dim)))
+      (let* ((r (emit-copy-cols p dt kids (_cu/rref (get regs key)) m pad-dim orig-dim)))
         (cons (car r) (put regs key (cdr r))))))
 
   ;; Emits forward + fused skinny output/loss/dlogit + backward for the complete DLRM model.
@@ -1645,7 +1639,7 @@
                  (let* ((rx (emit-copy-cols (make-tpe nil 0) dt kids x-ref0 b din in-use))
                         (rw (emit-copy-cols (car rx) dt kids (need-ref refs "dense_arch.0.w")
                                             (car bdims) din in-use)))
-                   (cons (car rw) (cons (rref (cdr rx)) (put refs "dense_arch.0.w" (rref (cdr rw))))))
+                   (cons (car rw) (cons (_cu/rref (cdr rx)) (put refs "dense_arch.0.w" (_cu/rref (cdr rw))))))
                  (cons (make-tpe nil 0) (cons x-ref0 refs))))
            (p0 (car px))
            (x-ref (car (cdr px)))
@@ -1659,7 +1653,7 @@
            (pow (if pad-ip
                   (let ((rw (emit-copy-cols p0 dt kids (need-ref refs1 "over_arch.0.w")
                                             (car top-hidden) idim istr)))
-                    (cons (car rw) (put refs1 "over_arch.0.w" (rref (cdr rw)))))
+                    (cons (car rw) (put refs1 "over_arch.0.w" (_cu/rref (cdr rw)))))
                   (cons p0 refs1)))
            (p0b (car pow))
            (refs2 (cdr pow))
@@ -1671,7 +1665,7 @@
            ;; 2. Fused dot-interact + concat forward -> inter [B, istr] (zero-padded in [idim, istr))
            (p2 (emit p1 (cat "ALLOC " (str dt) " " (str (fx* b istr)) " UNINIT")))
            (inter-reg (last-reg p2))
-           (inter-ref (rref inter-reg))
+           (inter-ref (_cu/rref inter-reg))
            (k-dif (need-kid kids (df/dlrm-dot-interact-concat-name dt dt dt)))
            (p3 (emit p2 (klaunch k-dif (df/dlrm-dot-interact-concat-grid b) (df/dlrm-dot-interact-concat-threads)
                                  (list (cat "r:" (str dt) ":" bot-ref)
@@ -1685,7 +1679,7 @@
            (p4 (car top-f))
            (hlast-ref (car (cdr top-f)))
            (top-recs (cdr (cdr top-f)))
-           (hlast-dim (if (null top-hidden) istr (last-i64 top-hidden)))
+           (hlast-dim (if (null top-hidden) istr (_cu/last-i64 top-hidden)))
            ;; 4. Fused skinny output + loss + dlogit + partial db_out
            (wout-ref (need-ref refs2 (cat "over_arch." (str top-last-idx) ".w")))
            (bout-ref (need-ref refs2 (cat "over_arch." (str top-last-idx) ".b")))
@@ -1702,9 +1696,9 @@
                                        (cat "r:" (str dt) ":" wout-ref)
                                        (cat "r:f32:" bout-ref)
                                        (cat "r:f32:" tgt-ref)
-                                       (cat "w:f32:" (rref logits-reg))
-                                       (cat "w:" (str dt) ":" (rref dlogit-reg))
-                                       (cat "w:f32:" (rref skpart-reg))
+                                       (cat "w:f32:" (_cu/rref logits-reg))
+                                       (cat "w:" (str dt) ":" (_cu/rref dlogit-reg))
+                                       (cat "w:f32:" (_cu/rref skpart-reg))
                                        (cat "s:u32:" (str b)) (cat "s:u32:" (str hlast-dim))
                                        (cat "s:u32:" (str gx))))))
            (p9 (emit p8 "ALLOC f32 1 UNINIT"))
@@ -1713,14 +1707,14 @@
            (dbout-reg (last-reg p10))
            (k-skf (need-kid kids (dlrm-skinny-out-loss-final-name)))
            (p11 (emit p10 (klaunch k-skf (dlrm-skinny-out-loss-final-grid) (dlrm-skinny-out-loss-final-threads)
-                                   (list (cat "r:f32:" (rref skpart-reg))
-                                         (cat "w:f32:" (rref loss-reg))
-                                         (cat "w:f32:" (rref dbout-reg))
+                                   (list (cat "r:f32:" (_cu/rref skpart-reg))
+                                         (cat "w:f32:" (_cu/rref loss-reg))
+                                         (cat "w:f32:" (_cu/rref dbout-reg))
                                          (cat "s:u32:" (str gx))))))
            ;; 5+6. Fused output layer dW_out + top MLP hidden layers backward -> d_inter [B, istr]
            (regs0 (put (put (put (map) "loss" loss-reg) "logits" logits-reg)
                        (cat "d_over_arch." (str top-last-idx) ".b") dbout-reg))
-           (top-b (emit-out-and-top-bwd p11 c kids refs2 (rref dlogit-reg) hlast-ref wout-ref
+           (top-b (emit-out-and-top-bwd p11 c kids refs2 (_cu/rref dlogit-reg) hlast-ref wout-ref
                                         hlast-dim top-last-idx top-recs regs0))
            (p14 (car top-b))
            (dinter-ref (car (cdr top-b)))
@@ -1735,13 +1729,13 @@
                                    (list (cat "r:" (str dt) ":" dinter-ref)
                                          (cat "r:" (str dt) ":" bot-ref)
                                          (cat "r:" (str dt) ":" emb-ref)
-                                         (cat "w:" (str dt) ":" (rref dbot-reg))
-                                         (cat "w:" (str dt) ":" (rref demb-reg))
+                                         (cat "w:" (str dt) ":" (_cu/rref dbot-reg))
+                                         (cat "w:" (str dt) ":" (_cu/rref demb-reg))
                                          (cat "s:u32:" (str b)) (cat "s:u32:" (str nt))
                                          (cat "s:u32:" (str d)) (cat "s:u32:" (str istr))))))
            (regs2 (put regs1 "d_emb" demb-reg))
            ;; 8. Bottom MLP backward (skip dX on dense_arch.0)
-           (bot-b (emit-bwd-stack p17 c kids refs2 bot-recs (rref dbot-reg) nil regs2))
+           (bot-b (emit-bwd-stack p17 c kids refs2 bot-recs (_cu/rref dbot-reg) nil regs2))
            (p18 (car bot-b))
            (regs3 (cdr (cdr bot-b)))
            ;; 9. Unpad weight gradients back to original caller dimensions when padded
@@ -1772,12 +1766,6 @@
            (cons 'err (cat "dlrm-fused-train-plan-compile!: non-positive kernel id for " nm)))
           (t (load-all-kernels! load-fn (cdr ks) (put acc nm (cdr r))))))))
 
-  ;; Returns the first missing input ref key in refs, or "" when all keys are present.
-  (def- first-missing-ref ((ks (list str)) (refs (map str str))) -> str
-    (if (null ks) ""
-      (let ((v (map-get-or refs (car ks) "")))
-        (if (fx> (len v) 0) (first-missing-ref (cdr ks) refs) (car ks)))))
-
   ;; Compiles a live CUDA-Graph-capturable DLRM training plan via caller-supplied runtime callbacks:
   ;;   load-fn:   (name ptx threads) -> (ok . kid) | (err . msg)
   ;;   create-fn: (n-in out-regs lines) -> (ok . pid) | (err . msg)
@@ -1793,7 +1781,7 @@
       ((not (fx> n-in 0))
        (cons 'err "dlrm-fused-train-plan-compile!: n-in must be positive"))
       (t
-       (let ((miss (first-missing-ref (dlrm-fused-train-input-keys c) refs)))
+       (let ((miss (_cu/first-missing-ref (dlrm-fused-train-input-keys c) refs)))
          (if (fx> (len miss) 0)
            (cons 'err (cat "dlrm-fused-train-plan-compile!: missing input ref for " miss))
            (let ((kr (load-all-kernels! load-fn (dlrm-fused-train-kernels c) (map))))

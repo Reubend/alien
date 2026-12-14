@@ -5,6 +5,7 @@
   (export JCodec make-jcodec jcodec-v-null jcodec-v-true jcodec-v-false jcodec-mk-int jcodec-mk-big jcodec-mk-float
           jcodec-mk-str jcodec-mk-arr jcodec-mk-obj parse-jval)
   (import result :as res)
+  (import common_util :as _cu)
   (import json_scan :as scan)
   (import jsonpath_lex :as lex)
 
@@ -27,22 +28,14 @@
       ((fx> (byte s i) 32) i)
       (t (bytes-skip-ws s i))))
 
-  ;; Decodes a hex character byte to 0..15, or -1 if invalid.
-  (def- hex-val ((b i64)) -> i64
-    (cond
-      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-      ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-      ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-      (t -1)))
-
   ;; Decodes 4 hex digits at s[i..i+4), or -1 on invalid hex / truncation.
   (def- parse-hex4 ((s str) (i i64) (n i64)) -> i64
     (if (fx> (fx+ i 4) n)
       -1
-      (let ((d0 (hex-val (byte s i)))
-            (d1 (hex-val (byte s (fx+ i 1))))
-            (d2 (hex-val (byte s (fx+ i 2))))
-            (d3 (hex-val (byte s (fx+ i 3)))))
+      (let ((d0 (_cu/hex-val (byte s i)))
+            (d1 (_cu/hex-val (byte s (fx+ i 1))))
+            (d2 (_cu/hex-val (byte s (fx+ i 2))))
+            (d3 (_cu/hex-val (byte s (fx+ i 3)))))
         (if (or (fx< d0 0) (fx< d1 0) (fx< d2 0) (fx< d3 0))
           -1
           (fxor (fxshl d0 12) (fxor (fxshl d1 8) (fxor (fxshl d2 4) d3)))))))

@@ -11,6 +11,7 @@
 
 (module ml.cuda_split_cat_fused
   (import ml.gpu_fe :as fe)
+  (import common_util :as _cu)
   (import ml.gpu_verify :as gv)
   (export assert-dt! split-cat-dt-p split-cat-half-p split-cat-u64-aligned-p
           split-cat-u64-div split-cat-kernel-verified
@@ -65,10 +66,6 @@
   ;; AST construction helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Interns an indexed symbol like out0, in3, d2, or off5.
-  (def- nm ((pfx str) (i i64)) -> sym
-    (sym (cat pfx (str i))))
-
   ;; Validates chunk count k in [1, 16].
   (def- assert-k! ((k i64) (who str)) -> i64
     (if (and (fx>= k 1) (fx<= k 16))
@@ -79,21 +76,21 @@
   (def- slice-params ((pfx str) (ety sym) (mut-p bool) (i i64) (k i64)) -> (list any)
     (if (fx>= i k)
       nil
-      (cons (list (nm pfx i) (if mut-p (list 'slice ety 'global 'mut) (list 'slice ety 'global)))
+      (cons (list (_cu/nm pfx i) (if mut-p (list 'slice ety 'global 'mut) (list 'slice ety 'global)))
             (slice-params pfx ety mut-p (fx+ i 1) k))))
 
   ;; Builds k i64 scalar width parameters d0..d(k-1).
   (def- dim-params ((i i64) (k i64)) -> (list any)
     (if (fx>= i k)
       nil
-      (cons (list (nm "d" i) 'i64) (dim-params (fx+ i 1) k))))
+      (cons (list (_cu/nm "d" i) 'i64) (dim-params (fx+ i 1) k))))
 
   ;; Builds let* bindings for prefix offsets off0 = 0, off_i = off_{i-1} + d_{i-1}.
   (def- off-binds ((i i64) (k i64)) -> (list any)
     (cond
       ((fx>= i k) nil)
       ((fx= i 0) (cons '(off0 i64 0) (off-binds 1 k)))
-      (t (cons (list (nm "off" i) 'i64 (list '+ (nm "off" (fx- i 1)) (nm "d" (fx- i 1))))
+      (t (cons (list (_cu/nm "off" i) 'i64 (list '+ (_cu/nm "off" (fx- i 1)) (_cu/nm "d" (fx- i 1))))
                (off-binds (fx+ i 1) k)))))
 
   ;; Loads a single 16-bit element at flat index idx from a u32-viewed slice into the low 16 bits of a u32.
@@ -111,28 +108,28 @@
 
   ;; Emits nested if chain storing val into chunk j's slice at row * d_j + (col - off_j).
   (def- split-store-chain ((i i64) (k i64) (col sym) (val sym)) -> any
-    (let ((st `(put! ,(nm "out" i) (+ (* row ,(nm "d" i)) (- ,col ,(nm "off" i))) ,val)))
+    (let ((st `(put! ,(_cu/nm "out" i) (+ (* row ,(_cu/nm "d" i)) (- ,col ,(_cu/nm "off" i))) ,val)))
       (if (fx= i (fx- k 1))
         st
-        `(if (< ,col ,(nm "off" (fx+ i 1))) ,st ,(split-store-chain (fx+ i 1) k col val)))))
+        `(if (< ,col ,(_cu/nm "off" (fx+ i 1))) ,st ,(split-store-chain (fx+ i 1) k col val)))))
 
   ;; Emits nested if expression loading from chunk j's slice at row * d_j + (col - off_j).
   (def- cat-load-chain ((i i64) (k i64) (col sym)) -> any
-    (let ((ld `(at ,(nm "in" i) (+ (* row ,(nm "d" i)) (- ,col ,(nm "off" i))))))
+    (let ((ld `(at ,(_cu/nm "in" i) (+ (* row ,(_cu/nm "d" i)) (- ,col ,(_cu/nm "off" i))))))
       (if (fx= i (fx- k 1))
         ld
-        `(if (< ,col ,(nm "off" (fx+ i 1))) ,ld ,(cat-load-chain (fx+ i 1) k col)))))
+        `(if (< ,col ,(_cu/nm "off" (fx+ i 1))) ,ld ,(cat-load-chain (fx+ i 1) k col)))))
 
   ;; Emits nested if expression loading one 16-bit half for (row, col) from chunk j's u32-viewed slice.
   (def- cat-load-half-chain ((i i64) (k i64) (row sym) (col sym)) -> any
-    (let ((ld (load-half16 (nm "in" i) `(+ (* ,row ,(nm "d" i)) (- ,col ,(nm "off" i))))))
+    (let ((ld (load-half16 (_cu/nm "in" i) `(+ (* ,row ,(_cu/nm "d" i)) (- ,col ,(_cu/nm "off" i))))))
       (if (fx= i (fx- k 1))
         ld
-        `(if (< ,col ,(nm "off" (fx+ i 1))) ,ld ,(cat-load-half-chain (fx+ i 1) k row col)))))
+        `(if (< ,col ,(_cu/nm "off" (fx+ i 1))) ,ld ,(cat-load-half-chain (fx+ i 1) k row col)))))
 
   ;; Selects owning chunk index _ci, local word _rem, column offset _off, width _cd, and chunk numel _cn.
   (def- split-half-select ((i i64) (k i64)) -> any
-    (let ((di (nm "d" i)))
+    (let ((di (_cu/nm "d" i)))
       (if (fx= i (fx- k 1))
         `(progn (set! _ci ,(fx- k 1)) (set! _cd ,di) (set! _cn (* rows ,di)))
         `(let* ((_ni i64 (* rows ,di))
@@ -146,7 +143,7 @@
 
   ;; Dispatches a full u32 word store (or masked-u32 tail store when full-p is nil) to chunk _ci.
   (def- split-half-store-chain ((i i64) (k i64) (full-p bool)) -> any
-    (let* ((oi (nm "out" i))
+    (let* ((oi (_cu/nm "out" i))
            (st (if full-p
                  `(put! ,oi _rem _word)
                  (store-half16-tail oi '_rem 'lo16))))
@@ -168,8 +165,8 @@
   (def- chunk-guard-stmts ((pfx str) (sh i64) (i i64) (k i64)) -> (list any)
     (if (fx>= i k)
       nil
-      (let ((di (nm "d" i))
-            (cap (buf-cap-expr (nm pfx i) sh)))
+      (let ((di (_cu/nm "d" i))
+            (cap (buf-cap-expr (_cu/nm pfx i) sh)))
         (cons `(set! _gbad (bit-or _gbad (if (<= (cast u64 ,di) _utot) 0 1)))
               (cons `(set! _gbad (bit-or _gbad (if (<= (* rows ,di) ,cap) 0 1)))
                     (cons `(set! _dsum (+ _dsum ,di))
@@ -244,8 +241,8 @@
   (def- split-half-guard-stmts ((i i64) (k i64)) -> (list any)
     (if (fx>= i k)
       nil
-      (let ((di (nm "d" i))
-            (oi (nm "out" i)))
+      (let ((di (_cu/nm "d" i))
+            (oi (_cu/nm "out" i)))
         (cons `(let ((_ni i64 (* rows ,di)))
                  (set! _gbad (bit-or _gbad (if (<= (cast u64 ,di) _utot) 0 1)))
                  (set! _gbad (bit-or _gbad (if (<= _ni (len ,oi)) 0 1)))
@@ -483,8 +480,8 @@
 
   ;; Emits chunk-dispatched row loop for general f32 chunk_cat without keeping k prefix offsets live.
   (def- cat-f32-dispatch ((i i64) (k i64)) -> any
-    (let* ((di (nm "d" i))
-           (ini (nm "in" i))
+    (let* ((di (_cu/nm "d" i))
+           (ini (_cu/nm "in" i))
            (loop `(while (< row rows)
                     (put! out (+ (* row total_c) c0) (at ,ini (+ (* row ,di) _rem)))
                     (set! row (+ row rstep)))))
@@ -749,13 +746,9 @@
              (out (split-one-ref src rows total-c off dk 0 0 (f32-vec-make (fx* rows dk) 0.0))))
         (cons out (split-ref-loop src rows total-c (fx+ off dk) (cdr dims))))))
 
-  ;; Sums a list of i64 widths.
-  (def- sum-i64 ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (sum-i64 (cdr xs) (fx+ acc (car xs)))))
-
   ;; Pure reference for split_with_sizes over src [rows, sum(dims)].
   (def split-ref ((src f32-vec) (rows i64) (dims (list i64))) -> (list f32-vec)
-    (split-ref-loop src rows (sum-i64 dims 0) 0 dims))
+    (split-ref-loop src rows (_cu/sum-i64 dims 0) 0 dims))
 
   ;; Copies one input chunk into out [rows, total_c] at column offset off.
   (def- cat-one-ref ((in-v f32-vec) (rows i64) (total-c i64) (off i64) (dk i64) (r i64) (c i64) (dst !f32-vec))
@@ -776,5 +769,5 @@
 
   ;; Pure reference for chunk_cat concatenating ins [rows, d_i] into [rows, sum(dims)].
   (def cat-ref ((ins (list f32-vec)) (rows i64) (dims (list i64))) -> f32-vec
-    (let ((tc (sum-i64 dims 0)))
+    (let ((tc (_cu/sum-i64 dims 0)))
       (cat-ref-loop ins dims rows tc 0 (f32-vec-make (fx* rows tc) 0.0)))))

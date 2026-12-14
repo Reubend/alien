@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 40 fns, 0 structs | 13 effectful]
+// [Alien pure view (js) | 37 fns, 0 structs | 13 effectful]
 // effects: sys-exec=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -52,6 +52,8 @@ const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigI
 // export: qos-parse-uint, qos-environ-get, qos-read-proc, qos-parse-cpu-list, qos-format-cpu-list, qos-affinity-syscall-nr, qos-get-affinity, qos-thread-affinity, qos-cpu-count, qos-threads, qos-thread-cpu, qos-set-thread-affinity, qos-pin-worker, qos-pin-workers, qos-pin-tool
 
 // import result as res
+
+// import common_util as _cu
 
 /**
  * Parse a non-negative decimal integer at [i, n) of s, returning -1 on an empty, non-digit, or
@@ -196,21 +198,6 @@ function acr_qos_affinity__qosTrimEnd(s, n) {
   }
 }
 
-/** Merge two ascending id lists. */
-// local
-/** @param {readonly bigint[]} a @param {readonly bigint[]} b @param {readonly bigint[]} acc @returns {readonly bigint[]} */
-function acr_qos_affinity__qosMerge(a, b, acc) {
-  if ((a === null)) {
-    return append(reverse(acc), b);
-  } else if ((b === null)) {
-    return append(reverse(acc), a);
-  } else if ((head(a) <= head(b))) {
-    return acr_qos_affinity__qosMerge(tail(a), b, cons(head(a), acc));
-  } else {
-    return acr_qos_affinity__qosMerge(a, tail(b), cons(head(b), acc));
-  }
-}
-
 /** Deal a list alternately into two halves. */
 // local
 /** @param {readonly bigint[]} xs @param {readonly bigint[]} a @param {readonly bigint[]} b @returns {[readonly bigint[], readonly bigint[]]} */
@@ -230,7 +217,7 @@ function acr_qos_affinity__qosMsort(xs) {
     return xs;
   } else {
     const p = acr_qos_affinity__qosSplit(xs, null, null);
-    return acr_qos_affinity__qosMerge(acr_qos_affinity__qosMsort(head(p)), acr_qos_affinity__qosMsort(tail(p)), null);
+    return _cu.qosMerge(acr_qos_affinity__qosMsort(head(p)), acr_qos_affinity__qosMsort(tail(p)), null);
   }
 }
 
@@ -273,21 +260,10 @@ function acr_qos_affinity__qosParseCpuList(s) {
   }
 }
 
-/** Convert CPU ids to decimal strings, preserving order. */
-// local
-/** @param {readonly bigint[]} cpus @param {readonly string[]} acc @returns {readonly string[]} */
-function acr_qos_affinity__qosCpuStrs(cpus, acc) {
-  if ((cpus === null)) {
-    return reverse(acc);
-  } else {
-    return acr_qos_affinity__qosCpuStrs(tail(cpus), cons(al_str(head(cpus)), acc));
-  }
-}
-
 /** Render a CPU id list as a comma-separated cpulist accepted by taskset -c. */
 /** @param {readonly bigint[]} cpus @returns {string} */
 function acr_qos_affinity__qosFormatCpuList(cpus) {
-  return stringJoin(acr_qos_affinity__qosCpuStrs(cpus, null), ",");
+  return stringJoin(_cu.joinIntsLoop(cpus, null), ",");
 }
 
 /**
@@ -321,17 +297,6 @@ function acr_qos_affinity__qosAffinitySyscallNr(target, name) {
   }
 }
 
-/** Skip spaces and tabs from i. */
-// local
-/** @param {string} s @param {bigint} i @param {bigint} n @returns {bigint} */
-function acr_qos_affinity__qosSkipWs(s, i, n) {
-  if (((i < n) && ((al_at(s, i) === 32n) || (al_at(s, i) === 9n)))) {
-    return acr_qos_affinity__qosSkipWs(s, al_wrap((i + 1n)), n);
-  } else {
-    return i;
-  }
-}
-
 /** Value of a `Key:\tvalue` line in a /proc status image, or nil when the key is absent. */
 // local
 /** @param {string} text @param {string} key @returns {(string | null)} */
@@ -343,7 +308,7 @@ function acr_qos_affinity__qosStatusField(text, key) {
     return null;
   } else {
     const n = al_len(text);
-    const v0 = acr_qos_affinity__qosSkipWs(text, start, n);
+    const v0 = _cu.mdLeft(text, start, n);
     const nl = stringFind(text, "\n", v0);
     return al_sub(text, v0, ((nl < 0n) ? n : nl));
   }
@@ -464,7 +429,7 @@ function acr_qos_affinity__qosLastParen(s, i) {
 // local
 /** @param {string} s @param {bigint} i @param {bigint} n @param {bigint} k @returns {(string | null)} */
 function acr_qos_affinity__qosNthField(s, i, n, k) {
-  const b = acr_qos_affinity__qosSkipWs(s, i, n);
+  const b = _cu.mdLeft(s, i, n);
   const e = stringFind(s, " ", b);
   const e1 = ((e < 0n) ? n : e);
   if ((b >= n)) {

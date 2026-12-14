@@ -23,6 +23,7 @@
 
 (module ml.qwen3_tp8
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.runtime :as rt)
   (import ml.safetensors :as st)
@@ -56,10 +57,6 @@
   (def- ok! ((what str) (r (pair sym any))) -> any
     (if (eq (car r) 'ok) (cdr r) (error (cat "qwen3_tp8: " what ": " (str (cdr r))))))
 
-  ;; Repeats integer v n times.
-  (def- rep ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep v (fx- n 1) (cons v acc))))
-
   ;; List of n nils.
   (def- rep-nil ((n i64) (acc (list any))) -> (list any)
     (if (fx<= n 0) acc (rep-nil (fx- n 1) (cons nil acc))))
@@ -86,17 +83,9 @@
       (l3/l3-call! sess (cat "FREE " (str src)))
       t))
 
-  ;; First n elements of an i32-vec as a list.
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
-
   ;; Downloads the first n i32 values of slot h.
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
-    (i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))
-
-  ;; Layer tensor name.
-  (def- lname ((l i64) (suffix str)) -> str
-    (cat "model.layers." (str l) "." suffix))
+    (_cu/i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))
 
   ;; SAFETENSORS_LOAD_QUANT_W4 token for rows [r0, r0 + nr) x columns [c0, c0 + nc) of tensor name.
   (def- window ((name str) (r0 i64) (nr i64) (c0 i64) (nc i64)) -> str
@@ -184,17 +173,17 @@
            (q0 (fx* (q8shard-rank sh) nq)) (k0 (fx* (q8shard-kvh0 sh) hd))
            (el (q8shard-el sh)) (mf (q8shard-il sh))
            (suf (if gptq "" ".weight"))
-           (an (ok! "attn norm" (st/st-load! sess fid (lname l "input_layernorm.weight") "bf16")))
-           (fnm (ok! "ffn norm" (st/st-load! sess fid (lname l "post_attention_layernorm.weight") "bf16")))
-           (qn (ok! "q norm" (st/st-load! sess fid (lname l "self_attn.q_norm.weight") "bf16")))
-           (kn (ok! "k norm" (st/st-load! sess fid (lname l "self_attn.k_norm.weight") "bf16")))
+           (an (ok! "attn norm" (st/st-load! sess fid (_cu/lname l "input_layernorm.weight") "bf16")))
+           (fnm (ok! "ffn norm" (st/st-load! sess fid (_cu/lname l "post_attention_layernorm.weight") "bf16")))
+           (qn (ok! "q norm" (st/st-load! sess fid (_cu/lname l "self_attn.q_norm.weight") "bf16")))
+           (kn (ok! "k norm" (st/st-load! sess fid (_cu/lname l "self_attn.k_norm.weight") "bf16")))
            (qkv (load-w4! sess fid (fx+ nq (fx* 2 nkv)) d
-                          (list (window (lname l (cat "self_attn.q_proj" suf)) q0 nq 0 d)
-                                (window (lname l (cat "self_attn.k_proj" suf)) k0 nkv 0 d)
-                                (window (lname l (cat "self_attn.v_proj" suf)) k0 nkv 0 d))
+                          (list (window (_cu/lname l (cat "self_attn.q_proj" suf)) q0 nq 0 d)
+                                (window (_cu/lname l (cat "self_attn.k_proj" suf)) k0 nkv 0 d)
+                                (window (_cu/lname l (cat "self_attn.v_proj" suf)) k0 nkv 0 d))
                           gptq))
-           (o (load-w4! sess fid d nq (list (window (lname l (cat "self_attn.o_proj" suf)) 0 d q0 nq)) gptq))
-           (rtr (ok! "router" (st/st-load! sess fid (lname l "mlp.gate.weight") "bf16")))
+           (o (load-w4! sess fid d nq (list (window (_cu/lname l (cat "self_attn.o_proj" suf)) 0 d q0 nq)) gptq))
+           (rtr (ok! "router" (st/st-load! sess fid (_cu/lname l "mlp.gate.weight") "bf16")))
            (gup (l3/l3-alloc! sess "u32" (fx* el (w4t/w4t-packed-numel (fx* 2 mf) d))))
            (gus (l3/l3-alloc! sess "f32" (fx* el (fx* (fx* 2 mf) (fx/ d 128)))))
            (dnp (l3/l3-alloc! sess "u32" (fx* el (w4t/w4t-packed-numel d mf))))
@@ -432,7 +421,7 @@
            (ne (q3/q3config-n-experts c)) (tk (q3/q3config-top-k c)) (mf (q8shard-il (q8model-shard m)))
            (mbps (fx/ (fx+ max-ctx 15) 16)) (nblocks (fx* b mbps)) (pool (fx* nblocks (fx* hkv (fx* 16 hd))))
            (kc (alloc-pools sess nl pool nil)) (vc (alloc-pools sess nl pool nil))
-           (tok (zalloc! sess "i32" b)) (ctx (upload-i32! sess (rep -1 b nil))) (bt (zalloc! sess "i32" (fx* b mbps)))
+           (tok (zalloc! sess "i32" b)) (ctx (upload-i32! sess (_cu/rep-go -1 b nil))) (bt (zalloc! sess "i32" (fx* b mbps)))
            (pos (zalloc! sess "i32" b)) (slots (zalloc! sess "i32" b)) (alen (zalloc! sess "i32" b))
            (err (zalloc! sess "i32" 1))
            (ct (l3/l3-alloc! sess "f32" (fx* max-ctx half))) (stb (l3/l3-alloc! sess "f32" (fx* max-ctx half)))
@@ -613,17 +602,9 @@
   (def- prefill-slots ((blocks (list any)) (sl i64) (acc (list i64))) -> (list i64)
     (if (null blocks) (reverse acc) (prefill-slots (cdr blocks) sl (seq-slots (car blocks) 0 sl acc))))
 
-  ;; Reverses xs onto acc.
-  (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
-
   ;; Flattens prompts.
   (def- flat ((xs (list any)) (acc (list i64))) -> (list i64)
-    (if (null xs) (reverse acc) (flat (cdr xs) (rev-onto (car xs) acc))))
-
-  ;; Last-token row of each prompt.
-  (def- last-idx ((bp i64) (sl i64) (i i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i bp) (reverse acc) (last-idx bp sl (fx+ i 1) (cons (fx- (fx* (fx+ i 1) sl) 1) acc))))
+    (if (null xs) (reverse acc) (flat (cdr xs) (_cu/rev-onto (car xs) acc))))
 
   ;; Prefill body inside an open epoch: first sampled token of every prompt.
   (def- prefill-body ((sess rt/RtSession) (e Q8Engine) (prompts (list any)) (blocks (list any))) -> (list i64)
@@ -632,7 +613,7 @@
            (tt (fx* bp sl)) (d (q3/q3config-dim c)) (v (q3/q3config-vocab c))
            (ids (upload-i32! sess (flat prompts nil)))
            (slots (upload-i32! sess (prefill-slots blocks sl nil)))
-           (lidx (upload-i32! sess (last-idx bp sl 0 nil)))
+           (lidx (upload-i32! sess (_cu/last-idx bp sl 0 nil)))
            (bm (prefill-bufs sess m bp sl slots)) (bufs (car bm))
            (xlast (l3/l3-alloc! sess "bf16" (fx* bp d)))
            (logits (l3/l3-alloc! sess "f32" (fx* bp v)))
@@ -696,24 +677,14 @@
   ;; Generation & benchmarking
   ;; ---------------------------------------------------------------------------
 
-  ;; Pads one block-table row to n entries with -1.
-  (def- bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (cond ((fx<= n 0) (reverse acc))
-          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
-          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
-
   ;; Row-major [B, mbps] block table.
   (def- block-table ((seqs (list any)) (mbps i64)) -> (list i64)
-    (if (null seqs) nil (append (bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
-
-  ;; True when tok is a stop ID.
-  (def- stop-p ((tok i64) (stops (list i64))) -> bool
-    (cond ((null stops) nil) ((fx= tok (car stops)) t) (t (stop-p tok (cdr stops)))))
+    (if (null seqs) nil (append (_cu/bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
 
   ;; Greedy steps on slot 0 until a stop ID or rem == 0.
   (def- gen-steps ((sess rt/RtSession) (e Q8Engine) (rem i64) (stops (list i64)) (acc (list i64))) -> (list i64)
     (!io !fs-ro !net !try)
-    (if (or (fx<= rem 0) (stop-p (car acc) stops))
+    (if (or (fx<= rem 0) (_cu/stop-p (car acc) stops))
       (reverse acc)
       (gen-steps sess e (fx- rem 1) stops (cons (car (q8-decode-step! sess e 1)) acc))))
 
@@ -725,8 +696,8 @@
            (blocks (if (eq (car al) 'ok) (car (cdr al)) (error (cat "qwen3_tp8: " (str (cdr al))))))
            (first (car (q8-prefill! sess e (list prompt) (list blocks)))))
       (update-i32! sess (q8engine-bt e) (block-table (cons blocks (rep-nil (fx- b 1) nil)) (q8engine-mbps e)))
-      (update-i32! sess (q8engine-ctx e) (cons sl (rep -1 (fx- b 1) nil)))
-      (update-i32! sess (q8engine-tok e) (cons first (rep 0 (fx- b 1) nil)))
+      (update-i32! sess (q8engine-ctx e) (cons sl (_cu/rep-go -1 (fx- b 1) nil)))
+      (update-i32! sess (q8engine-tok e) (cons first (_cu/rep-go 0 (fx- b 1) nil)))
       first))
 
   ;; Single-prompt greedy generation (prefill + decode graph): (ok . (generated-ids prefill-ns decode-ns)).
@@ -754,7 +725,7 @@
   ;; graph run: (ok . (decode-ns tokens)). Collective.
   (def q8-bench-preseed! ((sess rt/RtSession) (e Q8Engine) (ctx i64) (warmup i64) (steps i64)) -> (pair sym any)
     (!io !fs !fs-ro !net !try)
-    (q8-bench-preseed-ex! sess e ctx warmup steps (rep 9 (q8engine-max-batch e) nil)))
+    (q8-bench-preseed-ex! sess e ctx warmup steps (_cu/rep-go 9 (q8engine-max-batch e) nil)))
 
   ;; q8-bench-preseed! with explicit start tokens (one per row): identical tokens route every row to the same experts,
   ;; distinct ones give realistic batched expert traffic (Wave 7 benches seed distinct tokens).
@@ -767,7 +738,7 @@
                               (blocks (alloc-seqs (pa/pa-bm-new (q8engine-nblocks e)) b
                                                   (pa/pa-blocks-needed (fx+ ctx (fx+ warmup (fx+ steps 1))) 16) nil)))
                          (update-i32! sess (q8engine-bt e) (block-table blocks (q8engine-mbps e)))
-                         (update-i32! sess (q8engine-ctx e) (rep ctx b nil))
+                         (update-i32! sess (q8engine-ctx e) (_cu/rep-go ctx b nil))
                          (update-i32! sess (q8engine-tok e) seed)
                          (q8-decode-step! sess e warmup)
                          (let* ((t0 (sys-time-ns))

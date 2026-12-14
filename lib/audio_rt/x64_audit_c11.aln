@@ -10,6 +10,7 @@
     audit-x64-c11-elf)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import audio_rt.sched :as sc)
   (import audio_rt.x64_obj_elf :as oe)
   (import audio_rt.x64_obj_dec :as od)
@@ -28,10 +29,6 @@
           "_channels_in" "_channels_out" "_latency_frames" "_ring_capacity"
           "_init" "_param_set" "_table_set" "_bank_set" "_prefault" "_position"
           "_ring_push_n" "_process" "_process_interleaved"))
-
-  ;; Prefix predicate.
-  (def- starts-with-p ((s str) (pfx str)) -> bool
-    (and (fx>= (len s) (len pfx)) (equal (sub s 0 (len pfx)) pfx)))
 
   ;; Append non-empty error string `e` onto `errs`.
   (def- add-err ((errs (list str)) (e str)) -> (list str)
@@ -91,8 +88,8 @@
                    (cat "x64_audit_c11: executable section other than .text forbidden: " nm))
                   ((or (equal nm ".init") (equal nm ".fini") (equal nm ".ctors") (equal nm ".dtors")
                        (equal nm ".init_array") (equal nm ".fini_array") (equal nm ".preinit_array")
-                       (starts-with-p nm ".ctors.") (starts-with-p nm ".dtors.") (starts-with-p nm ".init_array.")
-                       (starts-with-p nm ".fini_array.") (starts-with-p nm ".preinit_array."))
+                       (_cu/starts-with-p nm ".ctors.") (_cu/starts-with-p nm ".dtors.") (_cu/starts-with-p nm ".init_array.")
+                       (_cu/starts-with-p nm ".fini_array.") (_cu/starts-with-p nm ".preinit_array."))
                    (cat "x64_audit_c11: startup/teardown constructor section forbidden: " nm))
                   ((equal nm ".symtab")
                    (if (and (fx= st 2) (fx= fl 0)) "" "x64_audit_c11: invalid .symtab section type or flags"))
@@ -100,7 +97,7 @@
                    (if (and (fx= st 3) (fx= fl 0)) "" (cat "x64_audit_c11: invalid string table section type or flags: " nm)))
                   ((equal nm ".rela.text")
                    (if (and (fx= st 4) (or (fx= fl 0) (fx= fl 64))) "" "x64_audit_c11: invalid .rela.text section type or flags"))
-                  ((or (equal nm ".eh_frame") (equal nm ".rela.eh_frame") (starts-with-p nm ".gcc_except"))
+                  ((or (equal nm ".eh_frame") (equal nm ".rela.eh_frame") (_cu/starts-with-p nm ".gcc_except"))
                    (cat "x64_audit_c11: unwind/exception section forbidden: " nm))
                   ((equal nm ".note.GNU-stack")
                    (if (and (fx= st 1) (fx= fl 0) (fx= sz 0)) ""
@@ -156,15 +153,15 @@
              (audit-c11-syms (cdr syms) pfx mode bss-idx allow-bss (or has-state (equal e "")) glbs (add-err errs e))))
           ((fx= sh 0)
            (let ((ok-ext (cond
-                           ((fx= mode (C11-MODE-DISP)) (or (starts-with-p nm x64-pfx) (starts-with-p nm c11-pfx)))
-                           ((fx= mode (C11-MODE-WRAP)) (starts-with-p nm c11-pfx))
+                           ((fx= mode (C11-MODE-DISP)) (or (_cu/starts-with-p nm x64-pfx) (_cu/starts-with-p nm c11-pfx)))
+                           ((fx= mode (C11-MODE-WRAP)) (_cu/starts-with-p nm c11-pfx))
                            (t nil))))
              (audit-c11-syms (cdr syms) pfx mode bss-idx allow-bss has-state glbs
                              (if ok-ext errs (cons (cat "x64_audit_c11: forbidden UND symbol: " nm) errs)))))
           ((fx= bind 1)
            (let ((e (cond
                       ((and (fx= mode (C11-MODE-COMBINED))
-                            (or (starts-with-p nm x64-pfx) (starts-with-p nm c11-pfx)))
+                            (or (_cu/starts-with-p nm x64-pfx) (_cu/starts-with-p nm c11-pfx)))
                        (cat "x64_audit_c11: combined object leaks STB_GLOBAL backend symbol: " nm))
                       ((not (fx= vis 2)) (cat "x64_audit_c11: global symbol must be STV_HIDDEN: " nm))
                       (t ""))))
@@ -636,7 +633,7 @@
       (let ((s (car syms)))
         (if (and (fx= (od/decsym-shndx s) text-idx) (fx= (od/decsym-stype s) 2) (fx> (od/decsym-size s) 0))
           (let* ((nm (od/decsym-name s))
-                 (is-x64 (starts-with-p nm x64-pfx))
+                 (is-x64 (_cu/starts-with-p nm x64-pfx))
                  (dmode (if is-x64 (dec/MODE-DIRECT) (dec/MODE-DISP)))
                  (st (od/decsym-val s)) (en (fx+ st (od/decsym-size s))))
             (match (dec/decode-span text st en dmode)

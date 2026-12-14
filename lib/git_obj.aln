@@ -5,6 +5,7 @@
 
 (module git_obj
   (import result :as res)
+  (import common_util :as _cu)
   (import deflate :as zlib)
   (import crypto_hash :as ch)
   (export GitObjType GitBlob GitTree GitCommit GitTag
@@ -90,13 +91,6 @@
   (def max-string-bytes () -> i64
     67108864)
 
-  ;; Clamp a non-negative cap into [0, hi].
-  (def- clamp-cap ((v i64) (hi i64)) -> i64
-    (cond
-      ((fx< v 0) 0)
-      ((fx> v hi) hi)
-      (t v)))
-
   ;; Default safe resource limits with SHA-1 checksum verification enabled.
   (def default-limits () -> GitLimits
     (make-gitlimits 67108864 64 268435456 262144 1000000 1000000 t))
@@ -109,12 +103,12 @@
   (def clamp-limits ((lim GitLimits)) -> GitLimits
     (let ((mx (max-string-bytes)))
       (make-gitlimits
-        (clamp-cap (gitlimits-max-object-bytes lim) mx)
-        (clamp-cap (gitlimits-max-delta-depth lim) 4096)
-        (clamp-cap (gitlimits-max-decompressed-bytes lim) 536870912)
-        (clamp-cap (gitlimits-max-tree-entries lim) 10000000)
-        (clamp-cap (gitlimits-max-index-entries lim) 10000000)
-        (clamp-cap (gitlimits-max-revwalk-commits lim) 10000000)
+        (_cu/clamp-cap (gitlimits-max-object-bytes lim) mx)
+        (_cu/clamp-cap (gitlimits-max-delta-depth lim) 4096)
+        (_cu/clamp-cap (gitlimits-max-decompressed-bytes lim) 536870912)
+        (_cu/clamp-cap (gitlimits-max-tree-entries lim) 10000000)
+        (_cu/clamp-cap (gitlimits-max-index-entries lim) 10000000)
+        (_cu/clamp-cap (gitlimits-max-revwalk-commits lim) 10000000)
         (gitlimits-verify-checksums lim))))
 
   ;; Return a copy of lim with max-object-bytes updated and clamped.
@@ -203,22 +197,10 @@
         -1
         (fxor (fxshl hi 32) lo))))
 
-  ;; Convert a 4-bit nibble (0..15) to its lowercase ASCII hex byte code.
-  (def- hex-nib ((v i64)) -> i64
-    (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
-
-  ;; Decode one ASCII hex digit byte code (0..9, a..f, A..F) to 0..15, or -1 if invalid.
-  (def- hex-val ((c i64)) -> i64
-    (cond
-      ((and (fx>= c 48) (fx<= c 57)) (fx- c 48))
-      ((and (fx>= c 97) (fx<= c 102)) (fx- c 87))
-      ((and (fx>= c 65) (fx<= c 70)) (fx- c 55))
-      (t -1)))
-
   ;; Encode bytes s[i..n) as lowercase hex into sb.
   (def- oid-hex-loop ((sb !strbuf) (s str) (i i64) (n i64)) -> !strbuf
     (if (fx>= i n) sb
-      (let* ((b (byte s i)) (hi (hex-nib (fxshr b 4))) (lo (hex-nib (fxand b 15))))
+      (let* ((b (byte s i)) (hi (_cu/hex-nib (fxshr b 4))) (lo (_cu/hex-nib (fxand b 15))))
         (oid-hex-loop (strbuf-push-u16! sb (fxor hi (fxshl lo 8))) s (fx+ i 1) n))))
 
   ;; Append raw binary OID bytes encoded as lowercase hex directly into affine strbuf sb.
@@ -235,8 +217,8 @@
     (if (fx= i 20)
       (res/Ok (strbuf-to-str sb))
       (let* ((p (fx+ pos (fxshl i 1)))
-             (hi (hex-val (byte s p)))
-             (lo (hex-val (byte s (fx+ p 1)))))
+             (hi (_cu/hexv (byte s p)))
+             (lo (_cu/hexv (byte s (fx+ p 1)))))
         (if (or (fx< hi 0) (fx< lo 0))
           (res/Err "git: invalid hex oid")
           (hex-span-loop s pos (fx+ i 1) (strbuf-push-byte! sb (fxor (fxshl hi 4) lo)))))))
@@ -258,7 +240,7 @@
   (def- hex-valid-loop ((hex str) (i i64)) -> bool
     (cond
       ((fx= i 40) t)
-      ((fx< (hex-val (byte hex i)) 0) nil)
+      ((fx< (_cu/hexv (byte hex i)) 0) nil)
       (t (hex-valid-loop hex (fx+ i 1)))))
 
   ;; Return true iff hex is a valid 40-character ASCII hexadecimal SHA-1 string.

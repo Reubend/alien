@@ -14,6 +14,7 @@
           browser-wal-to-json)
 
   (import db_mobile.log :as log)
+  (import common_util :as _cu)
   (import result :as res)
   (import browser.limits :as lim)
   (import browser.verify_sec :as vs)
@@ -52,20 +53,13 @@
       (and (if req-nonempty (fx> n 0) t)
            (fx<= n (WAL-MAX-STR-BYTES)))))
 
-  ;; Drop any existing pair in ps whose car equals key, preserving order.
-  (def- drop-pair-key ((ps (list (pair str str))) (key str) (acc (list (pair str str)))) -> (list (pair str str))
-    (cond
-      ((null ps) (reverse acc))
-      ((equal (car (car ps)) key) (drop-pair-key (cdr ps) key acc))
-      (t (drop-pair-key (cdr ps) key (cons (car ps) acc)))))
-
   ;; Append or update a bookmark (url . title) while enforcing the 256-entry and 4096 B caps.
   (def browser-wal-append-bookmark ((st BrowserWalState) (url str) (title str)) -> (res/Result BrowserWalState str)
     (cond
       ((not (wal-str-ok? url t)) (res/Err "ERR_WAL_LIMIT: bookmark URL must be 1..4096 bytes"))
       ((not (wal-str-ok? title nil)) (res/Err "ERR_WAL_LIMIT: bookmark title exceeds 4096 bytes"))
       (t
-       (let ((cleaned (drop-pair-key (browserwalstate-bookmarks st) url nil)))
+       (let ((cleaned (_cu/info-del (browserwalstate-bookmarks st) url nil)))
          (if (fx>= (len cleaned) (WAL-MAX-BOOKMARKS))
            (res/Err "ERR_WAL_LIMIT: bookmark count exceeds 256")
            (res/Ok (make-browserwalstate
@@ -139,7 +133,7 @@
       ((not (wal-str-ok? origin t)) (res/Err "ERR_WAL_LIMIT: perm origin must be 1..4096 bytes"))
       ((not (wal-str-ok? perm nil)) (res/Err "ERR_WAL_LIMIT: perm value exceeds 4096 bytes"))
       (t
-       (let ((cleaned (drop-pair-key (browserwalstate-perms st) origin nil)))
+       (let ((cleaned (_cu/info-del (browserwalstate-perms st) origin nil)))
          (if (fx>= (len cleaned) (WAL-MAX-PERMS))
            (res/Err "ERR_WAL_LIMIT: permission count exceeds 256")
            (res/Ok (make-browserwalstate

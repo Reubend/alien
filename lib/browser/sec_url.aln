@@ -16,6 +16,7 @@
           u-i64->str)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
 
   ;; URL admission policy controlled exclusively by chrome/operator (never by documents).
@@ -117,14 +118,6 @@
           i
           (find-auth-end s (fx+ i 1) n)))))
 
-  ;; Check ASCII letter.
-  (def- ascii-alpha? ((b i64)) -> bool
-    (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122))))
-
-  ;; Check ASCII decimal digit.
-  (def- ascii-digit? ((b i64)) -> bool
-    (and (fx>= b 48) (fx<= b 57)))
-
   ;; Check ASCII hexadecimal digit byte (0-9, A-F, a-f).
   (def- ascii-hex? ((b i64)) -> bool
     (or (and (fx>= b 48) (fx<= b 57))
@@ -136,7 +129,7 @@
     (if (fx>= i n)
       t
       (let ((b (byte s i)))
-        (if (or (ascii-alpha? b) (ascii-digit? b) (fx= b 43) (fx= b 45) (fx= b 46))
+        (if (or (_cu/ascii-alpha? b) (_cu/digit? b) (fx= b 43) (fx= b 45) (fx= b 46))
           (scheme-chars-ok? s (fx+ i 1) n)
           nil))))
 
@@ -165,7 +158,7 @@
     (if (fx>= i n)
       (if (and (fx>= acc lo) (fx<= acc hi)) acc -1)
       (let ((b (byte s i)))
-        (if (not (ascii-digit? b))
+        (if (not (_cu/digit? b))
           -1
           (let ((nxt (fx+ (fx* acc 10) (fx- b 48))))
             (if (fx> nxt hi) -1 (parse-dec-range s (fx+ i 1) n nxt lo hi)))))))
@@ -174,7 +167,7 @@
   (def- all-digits? ((s str) (i i64) (n i64)) -> bool
     (cond
       ((fx>= i n) t)
-      ((ascii-digit? (byte s i)) (all-digits? s (fx+ i 1) n))
+      ((_cu/digit? (byte s i)) (all-digits? s (fx+ i 1) n))
       (t nil)))
 
   ;; Check whether s begins with "0x" or "0X" or octal leading "0" followed by digits (obfuscated IPv4).
@@ -378,18 +371,15 @@
              (let ((ps (split-byte h 46)))
                (if (parts-numeric-like? ps) t nil))))))))
 
-  ;; Format one 16-bit IPv6 hextet in minimal lowercase hex without leading zeros.
-  (def- hex-lo-byte ((nib i64)) -> i64 (if (fx< nib 10) (fx+ 48 nib) (fx+ 87 nib)))
-
   (def- push-hex16! ((sb !strbuf) (v i64)) -> !strbuf
     (let* ((d3 (fxand (fxshr v 12) 15))
            (d2 (fxand (fxshr v 8) 15))
            (d1 (fxand (fxshr v 4) 15))
            (d0 (fxand v 15))
-           ((b1 !strbuf) (if (fx> d3 0) (strbuf-push-byte! sb (hex-lo-byte d3)) sb))
-           ((b2 !strbuf) (if (or (fx> d3 0) (fx> d2 0)) (strbuf-push-byte! b1 (hex-lo-byte d2)) b1))
-           ((b3 !strbuf) (if (or (fx> d3 0) (fx> d2 0) (fx> d1 0)) (strbuf-push-byte! b2 (hex-lo-byte d1)) b2)))
-      (strbuf-push-byte! b3 (hex-lo-byte d0))))
+           ((b1 !strbuf) (if (fx> d3 0) (strbuf-push-byte! sb (_cu/hex-nib d3)) sb))
+           ((b2 !strbuf) (if (or (fx> d3 0) (fx> d2 0)) (strbuf-push-byte! b1 (_cu/hex-nib d2)) b1))
+           ((b3 !strbuf) (if (or (fx> d3 0) (fx> d2 0) (fx> d1 0)) (strbuf-push-byte! b2 (_cu/hex-nib d1)) b2)))
+      (strbuf-push-byte! b3 (_cu/hex-nib d0))))
 
   ;; Find longest run of >= 2 consecutive zero hextets (RFC 5952 §4.2.2: leftmost tie-break).
   (def- v6-best-zeros ((v (vec i64)) (i i64) (cur-s i64) (cur-l i64) (best-s i64) (best-l i64)) -> (pair i64 i64)
@@ -595,7 +585,7 @@
     (if (fx>= i n)
       t
       (let ((b (byte lbl i)))
-        (if (or (ascii-alpha? b) (ascii-digit? b) (fx= b 45))
+        (if (or (_cu/ascii-alpha? b) (_cu/digit? b) (fx= b 45))
           (dns-label-chars-ok? lbl (fx+ i 1) n)
           nil))))
 
@@ -697,8 +687,6 @@
   (def- has-unsafe-rt-byte? ((s str) (i i64) (n i64)) -> bool
     (cond ((fx>= i n) nil) ((req-target-unsafe-byte? (byte s i)) t) (t (has-unsafe-rt-byte? s (fx+ i 1) n))))
 
-  (def- hex-upper-byte ((nib i64)) -> i64 (if (fx< nib 10) (fx+ 48 nib) (fx+ 55 nib)))
-
   (def- pct-enc-rt-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
       (strbuf-to-str sb)
@@ -706,8 +694,8 @@
         (if (req-target-unsafe-byte? b)
           (pct-enc-rt-go s (fx+ i 1) n
             (strbuf-push-byte!
-              (strbuf-push-byte! (strbuf-push-byte! sb 37) (hex-upper-byte (fxshr b 4)))
-              (hex-upper-byte (fxand b 15))))
+              (strbuf-push-byte! (strbuf-push-byte! sb 37) (_cu/hex-hi (fxshr b 4)))
+              (_cu/hex-hi (fxand b 15))))
           (pct-enc-rt-go s (fx+ i 1) n (strbuf-push-byte! sb b))))))
 
   (def- pct-encode-req-target ((s str)) -> str
@@ -803,7 +791,7 @@
         ((has-bad-raw-byte? raw 0 n) (res/Err "ERR_URL: control byte or backslash rejected"))
         (t
          (let ((colon (find-byte raw 0 n 58)))
-           (if (or (fx<= colon 0) (not (ascii-alpha? (byte raw 0))) (not (scheme-chars-ok? raw 1 colon)))
+           (if (or (fx<= colon 0) (not (_cu/ascii-alpha? (byte raw 0))) (not (scheme-chars-ok? raw 1 colon)))
              (res/Err "ERR_URL: missing or invalid scheme")
              (let ((sc (bytes-ascii-downcase (sub raw 0 colon))))
                (cond

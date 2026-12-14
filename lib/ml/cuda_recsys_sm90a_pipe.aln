@@ -19,6 +19,7 @@
 
 (module ml.cuda_recsys_sm90a_pipe
   (import ml.cuda_recsys_sm90a :as s90)
+  (import common_util :as _cu)
   (export wgmma-pipe-num-stages wgmma-sw128-swizzle-mode
           wgmma-sw128-lbo wgmma-sw128-sbo
           wgmma-sw128-desc-hi32 wgmma-sw128-desc-lo32 wgmma-sw128-desc-hex
@@ -189,12 +190,6 @@
   (def wgmma-sw128-verify-bank-conflicts () -> bool
     (and (verify-store-banks-loop 0 0) (verify-gmma-banks-loop 0 0 0)))
 
-  ;; True when element x appears in list xs.
-  (def- list-has-i64 ((x i64) (xs (list i64))) -> bool
-    (cond ((null xs) nil)
-          ((fx= x (car xs)) t)
-          (t (list-has-i64 x (cdr xs)))))
-
   ;; Drops oldest entries from FIFO queue xs until (length xs) <= max-keep.
   (def- drain-fifo ((xs (list i64)) (max-keep i64)) -> (list i64)
     (if (fx<= (length xs) max-keep) xs (drain-fifo (cdr xs) max-keep)))
@@ -209,8 +204,8 @@
       ((fx>= t-idx num-k)
        (and (null (drain-fifo w0 0)) (null (drain-fifo w1 0))
             (null (drain-fifo w2 0)) (null (drain-fifo w3 0))))
-      ((or (list-has-i64 stg w0) (list-has-i64 stg w1)
-           (list-has-i64 stg w2) (list-has-i64 stg w3))
+      ((or (_cu/stop-p stg w0) (_cu/stop-p stg w1)
+           (_cu/stop-p stg w2) (_cu/stop-p stg w3))
        nil)
       (t
        (let* ((synced (drain-fifo w1 wait-n))

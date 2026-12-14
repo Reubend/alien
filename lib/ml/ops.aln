@@ -6,6 +6,7 @@
 
 (module ml.ops
   (import ml.num :as num)
+  (import common_util :as _cu)
   (import ml.shape :as sh)
   (import ml.tensor :as ten)
   (import ml.shape_fast :as shf)
@@ -56,10 +57,6 @@
   ;; Internal validation and shape helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Returns t iff dtype is a floating-point tensor dtype.
-  (def- float-dtype-p ((dt sym)) -> bool
-    (or (eq dt 'f32) (eq dt 'f64) (eq dt 'bf16) (eq dt 'f16)))
-
   ;; Returns t iff dtype is an integer index dtype (i32 or i64).
   (def- int-index-dtype-p ((dt sym)) -> bool
     (or (eq dt 'i32) (eq dt 'i64)))
@@ -81,12 +78,6 @@
       ys
       (cons (car xs) (append-i64 (cdr xs) ys))))
 
-  ;; Returns the element at index idx in a list of i64.
-  (def- nth-i64 ((xs (list i64)) (idx i64)) -> i64
-    (if (fx= idx 0)
-      (car xs)
-      (nth-i64 (cdr xs) (fx- idx 1))))
-
   ;; Replaces the element at index idx in a list of i64 with val.
   (def- set-nth-i64 ((xs (list i64)) (idx i64) (val i64)) -> (list i64)
     (if (fx= idx 0)
@@ -99,24 +90,6 @@
       '()
       (cons (car xs) (take-i64 (cdr xs) (fx- k 1)))))
 
-  ;; Drops the first k elements of a list of i64.
-  (def- drop-i64 ((xs (list i64)) (k i64)) -> (list i64)
-    (if (or (fx<= k 0) (null xs))
-      xs
-      (drop-i64 (cdr xs) (fx- k 1))))
-
-  ;; Returns t iff two integer lists have identical elements.
-  (def- list-i64-eq ((a (list i64)) (b (list i64))) -> bool
-    (cond
-      ((and (null a) (null b)) t)
-      ((or (null a) (null b)) nil)
-      ((fx= (car a) (car b)) (list-i64-eq (cdr a) (cdr b)))
-      (t nil)))
-
-  ;; Returns the last element of a non-empty list of i64.
-  (def- last-i64 ((xs (list i64))) -> i64
-    (if (null (cdr xs)) (car xs) (last-i64 (cdr xs))))
-
   ;; Builds (0 ... 0 tail-s) of length (length target) for 1D-to-ND right-aligned bias expand.
   (def- bias-expand-strides ((target (list i64)) (tail-s i64)) -> (list i64)
     (if (null (cdr target))
@@ -126,13 +99,13 @@
   ;; Reuses a validated input shape for scalar/equal/1D-bias broadcasts instead of reversing both shapes.
   (def- broadcast-shape ((fn-name str) (a (list i64)) (b (list i64))) -> (list i64)
     (cond
-      ((or (null a) (null b) (list-i64-eq a b))
+      ((or (null a) (null b) (_cu/cpu-shape-eq a b))
        (let ((shape (if (null a) b a)))
          (if (shf/fast-shape-valid-p shape) shape
            (error (cat fn-name ": broadcast: invalid input shape")))))
-      ((and (pairp a) (pairp b) (null (cdr b)) (fx= (car b) (last-i64 a)) (shf/fast-shape-valid-p a))
+      ((and (pairp a) (pairp b) (null (cdr b)) (fx= (car b) (_cu/last-i64 a)) (shf/fast-shape-valid-p a))
        a)
-      ((and (pairp b) (pairp a) (null (cdr a)) (fx= (car a) (last-i64 b)) (shf/fast-shape-valid-p b))
+      ((and (pairp b) (pairp a) (null (cdr a)) (fx= (car a) (_cu/last-i64 b)) (shf/fast-shape-valid-p b))
        b)
       (t (unwrap-shape fn-name (shf/fast-shape-broadcast a b)))))
 
@@ -145,12 +118,12 @@
   (def- maybe-expand ((x ten/Tensor) (target-shape (list i64))) -> ten/Tensor
     (let ((shape (ten/tensor-shape x)))
       (cond
-        ((list-i64-eq shape target-shape) x)
+        ((_cu/cpu-shape-eq shape target-shape) x)
         ((and (null shape) (null (ten/tensor-strides x)))
          (ten/make-view-tensor 'expand x target-shape (zero-strides target-shape nil)
                                (ten/tensor-offset x) (list target-shape)))
         ((and (pairp shape) (null (cdr shape)) (pairp target-shape)
-              (fx= (car shape) (last-i64 target-shape)))
+              (fx= (car shape) (_cu/last-i64 target-shape)))
          (let ((st (ten/tensor-strides x)))
            (if (and (pairp st) (null (cdr st)) (fx>= (car st) 0) (fx<= (car st) 1152921504606846975))
              (ten/make-view-tensor 'expand x target-shape (bias-expand-strides target-shape (car st))
@@ -164,7 +137,7 @@
 
   ;; Builds a float-only unary op Tensor, validating that input has float dtype.
   (def- make-float-unary ((fn-name str) (op sym) (x ten/Tensor)) -> ten/Tensor
-    (if (not (float-dtype-p (ten/tensor-dtype x)))
+    (if (not (_cu/float-dtype-p (ten/tensor-dtype x)))
       (error (cat fn-name ": requires floating-point tensor"))
       (make-unary op x)))
 
@@ -177,7 +150,7 @@
         (let* ((sa (ten/tensor-shape a))
                (sb (ten/tensor-shape b))
                (out-dt (if (null out-dt-override) dta out-dt-override)))
-          (if (list-i64-eq sa sb)
+          (if (_cu/cpu-shape-eq sa sb)
             (ten/make-op-tensor-raw op out-dt sa (list a b) '())
             (let* ((out-shape (broadcast-shape fn-name sa sb))
                    (ae (maybe-expand a out-shape))
@@ -270,7 +243,7 @@
 
   ;; Elementwise power (a^b) with right-aligned broadcasting.
   (def t-pow ((a ten/Tensor) (b ten/Tensor)) -> ten/Tensor
-    (if (not (float-dtype-p (ten/tensor-dtype a)))
+    (if (not (_cu/float-dtype-p (ten/tensor-dtype a)))
       (error "t-pow: requires floating-point tensors")
       (make-binary "t-pow" 'pow nil a b)))
 
@@ -384,7 +357,7 @@
       (cond
         ((not (eq dta dtb))
          (error "t-matmul: dtype mismatch"))
-        ((not (float-dtype-p dta))
+        ((not (_cu/float-dtype-p dta))
          (error "t-matmul: requires floating-point tensors"))
         (t
          (let* ((fast-out (fast-matmul-out-shape (ten/tensor-shape a) (ten/tensor-shape b)))
@@ -402,16 +375,16 @@
       (cond
         ((not (eq dta dtb))
          (error "t-bmm: dtype mismatch"))
-        ((not (float-dtype-p dta))
+        ((not (_cu/float-dtype-p dta))
          (error "t-bmm: requires floating-point tensors"))
         ((or (not (fx= (ten/tensor-rank a) 3)) (not (fx= (ten/tensor-rank b) 3)))
          (error "t-bmm: both inputs must have rank 3"))
         ((not (fx= (car sa) (car sb)))
          (error "t-bmm: batch dimension mismatch"))
-        ((not (fx= (nth-i64 sa 2) (nth-i64 sb 1)))
+        ((not (fx= (_cu/nth-i64 sa 2) (_cu/nth-i64 sb 1)))
          (error "t-bmm: inner dimension mismatch"))
         (t
-         (let* ((out-shape (list (car sa) (nth-i64 sa 1) (nth-i64 sb 2))))
+         (let* ((out-shape (list (car sa) (_cu/nth-i64 sa 1) (_cu/nth-i64 sb 2))))
            (if (shf/fast-shape-valid-p out-shape)
              (ten/make-op-tensor-raw 'bmm dta out-shape (list a b) '())
              (error "t-bmm: output shape overflow")))))))
@@ -466,7 +439,7 @@
            (yb-dt (ten/tensor-dtype yb))
            (out (cond
                   ((null res) yb)
-                  ((and (eq (ten/tensor-dtype res) yb-dt) (list-i64-eq (ten/tensor-shape res) yb-sh))
+                  ((and (eq (ten/tensor-dtype res) yb-dt) (_cu/cpu-shape-eq (ten/tensor-shape res) yb-sh))
                    (ten/make-op-tensor-raw 'add yb-dt yb-sh (list res yb) '()))
                   (t (t-add res yb))))
            (ws (ten/tensor-shape w))
@@ -490,7 +463,7 @@
                    (and (eq (ten/tensor-dtype bias) 'f32) (shape-1d-eq-p (ten/tensor-shape bias) n)))
                (or (null res)
                    (and (eq (ten/tensor-dtype res) 'f32)
-                        (list-i64-eq (ten/tensor-shape res) yb-sh))))
+                        (_cu/cpu-shape-eq (ten/tensor-shape res) yb-sh))))
         (with-cpu-fusion out 'gemm-epi (list x w bias res) (list m n k nil trans-w))
         out)))
 
@@ -559,7 +532,7 @@
   ;; keepdim retains each reduced axis at size 1; without it a full reduction is rank 0.
   (def t-mean ((x ten/Tensor) (axis any) (keepdim bool)) -> ten/Tensor
     (let* ((dt (ten/tensor-dtype x)))
-      (if (not (float-dtype-p dt))
+      (if (not (_cu/float-dtype-p dt))
         (error "t-mean: requires floating-point tensor")
         (let* ((fast (if (and (not (null axis)) keepdim (equal axis -1))
                        (fast-reduce-last-keepdim (ten/tensor-shape x)) nil))
@@ -607,14 +580,14 @@
          (error "t-scatter-add: idx must have integer dtype ('i32 or 'i64)"))
         ;; The runtime SCATTER_ADD (CPU and CUDA atomics) only accumulates floats; an integer src would
         ;; evaluate purely but fail on the daemon.
-        ((not (float-dtype-p (ten/tensor-dtype src)))
+        ((not (_cu/float-dtype-p (ten/tensor-dtype src)))
          (error "t-scatter-add: src must have a floating-point dtype"))
         ((fx< src-rank idx-rank)
          (error "t-scatter-add: src rank must be >= idx rank"))
-        ((not (list-i64-eq (take-i64 src-sh idx-rank) idx-sh))
+        ((not (_cu/cpu-shape-eq (take-i64 src-sh idx-rank) idx-sh))
          (error "t-scatter-add: src leading dimensions must match idx shape"))
         (t
-         (let* ((cols (sh/shape-numel (drop-i64 src-sh idx-rank))))
+         (let* ((cols (sh/shape-numel (_cu/drop-n src-sh idx-rank))))
            (ten/make-op-tensor 'scatter-add (ten/tensor-dtype src) (list rows cols)
                                (list idx src) (list rows)))))))
 
@@ -641,7 +614,7 @@
           ((not (concat-shapes-compatible-p ref-sh cur-sh 0 norm-axis))
            (error "t-concat: incompatible input shapes"))
           (t
-           (let ((next (+ acc (nth-i64 cur-sh norm-axis))))
+           (let ((next (+ acc (_cu/nth-i64 cur-sh norm-axis))))
              (if (> next 1125899906842623)
                (error "t-concat: output shape overflow")
                (concat-validate-loop (cdr ts) dt ref-sh norm-axis next))))))))
@@ -668,7 +641,7 @@
     (cond
       ((fx< s 0)
        (error "t-tril-mask: size must be non-negative"))
-      ((not (float-dtype-p dtype))
+      ((not (_cu/float-dtype-p dtype))
        (error "t-tril-mask: requires floating-point dtype"))
       ((not (shf/fast-shape-valid-p (list s s)))
        (error "t-tril-mask: output shape overflow"))
@@ -681,7 +654,7 @@
 
   ;; Validates the softmax axis and dtype even if there are no elements to normalize.
   (def- check-softmax ((fn-name str) (x ten/Tensor) (axis i64)) -> any
-    (if (not (float-dtype-p (ten/tensor-dtype x)))
+    (if (not (_cu/float-dtype-p (ten/tensor-dtype x)))
       (error (cat fn-name ": requires floating-point tensor"))
       (let ((fast (if (fx= axis -1) (fast-reduce-last-keepdim (ten/tensor-shape x)) nil)))
         (if (null fast)
@@ -725,7 +698,7 @@
 
   ;; Keeps statistics and their derivatives wide enough for finite f32 and half inputs.
   (def- norm-accum-dtype ((dt sym)) -> sym
-    (if (float-dtype-p dt) 'f64 dt))
+    (if (_cu/float-dtype-p dt) 'f64 dt))
 
   ;; Widens a matching affine parameter without silently accepting mismatched tensor dtypes.
   (def- norm-param ((p ten/Tensor) (dt sym) (acc-dt sym)) -> ten/Tensor
@@ -735,7 +708,7 @@
 
   ;; Finds the width of a non-scalar row and checks the affine vectors for eager CPU fusion.
   (def- norm-cpu-cols ((x ten/Tensor) (w ten/Tensor) (b any)) -> i64
-    (let ((cols (nth-i64 (ten/tensor-shape x) (fx- (ten/tensor-rank x) 1))))
+    (let ((cols (_cu/nth-i64 (ten/tensor-shape x) (fx- (ten/tensor-rank x) 1))))
       (if (and (fx> cols 0) (equal (ten/tensor-shape w) (list cols))
                (or (null b) (equal (ten/tensor-shape b) (list cols))))
         cols
@@ -747,7 +720,7 @@
            (acc-dt (norm-accum-dtype dt))
            (a (if (eq dt acc-dt) x (t-cast x acc-dt)))
            (xsh (ten/tensor-shape a))
-           (is-fl (float-dtype-p acc-dt))
+           (is-fl (_cu/float-dtype-p acc-dt))
            (a2 (if is-fl (ten/make-op-tensor-raw 'mul acc-dt xsh (list a a) '()) (t-mul a a)))
            (ms (t-mean a2 -1 t))
            (msh (ten/tensor-shape ms))
@@ -758,7 +731,7 @@
                      (ten/make-op-tensor-raw 'add acc-dt msh (list ms (maybe-expand eps-t msh)) '()))
                    (t-add ms eps-t)))
            (rstd (if is-fl (ten/make-op-tensor-raw 'rsqrt acc-dt msh (list ms-e) '()) (t-rsqrt ms-e)))
-           (ld (if (pairp xsh) (last-i64 xsh) 0))
+           (ld (if (pairp xsh) (_cu/last-i64 xsh) 0))
            (scaled (if (and is-fl (fx> ld 0))
                      (ten/make-op-tensor-raw 'mul acc-dt xsh (list a (expand-last-keepdim rstd xsh ld)) '())
                      (t-mul a rstd)))
@@ -812,10 +785,10 @@
     (let* ((dt (ten/tensor-dtype x))
            (shape (ten/tensor-shape x))
            (c (if (and (gelutanhconsts-p cache) (eq (gelutanhconsts-dtype cache) dt)
-                       (list-i64-eq (gelutanhconsts-shape cache) shape))
+                       (_cu/cpu-shape-eq (gelutanhconsts-shape cache) shape))
                 cache
                 (gelu-tanh-consts dt shape)))
-           (_chk (if (not (float-dtype-p dt)) (error "t-tanh: requires floating-point tensor") t))
+           (_chk (if (not (_cu/float-dtype-p dt)) (error "t-tanh: requires floating-point tensor") t))
            (x2 (ten/make-op-tensor-raw 'mul dt shape (list x x) '()))
            (x3 (ten/make-op-tensor-raw 'mul dt shape (list x2 x) '()))
            (cx3 (ten/make-op-tensor-raw 'mul dt shape (list (gelutanhconsts-cubic c) x3) '()))
@@ -834,7 +807,7 @@
   (def t-swiglu ((gate ten/Tensor) (up ten/Tensor)) -> ten/Tensor
     (let ((out (t-mul (t-silu gate) up)))
       (if (and (eq (ten/tensor-dtype gate) 'f32) (fx> (ten/tensor-numel gate) 0)
-               (list-i64-eq (ten/tensor-shape gate) (ten/tensor-shape up)))
+               (_cu/cpu-shape-eq (ten/tensor-shape gate) (ten/tensor-shape up)))
         (with-cpu-fusion out 'swiglu-fwd (list gate up) nil)
         out)))
 
@@ -850,7 +823,7 @@
         ((or (not (num/f64-finite-p eps)) (f64< eps 0.0))
          (error "t-layer-norm: eps must be finite and non-negative"))
         (t
-         (let* ((d (last-i64 xsh))
+         (let* ((d (_cu/last-i64 xsh))
                 (wsh (ten/tensor-shape w)))
            (cond
              ((fx< d 1) (error "t-layer-norm: last dimension must be >= 1"))
@@ -876,12 +849,12 @@
              (not (eq (ten/tensor-dtype x) 'f32))
              (not (eq (ten/tensor-dtype w) 'f32)))
          (error "t-layer-norm-bwd: requires f32 tensors"))
-        ((not (list-i64-eq (ten/tensor-shape dy) xsh))
+        ((not (_cu/cpu-shape-eq (ten/tensor-shape dy) xsh))
          (error "t-layer-norm-bwd: dy and x shapes must match"))
         ((or (not (num/f64-finite-p eps)) (f64< eps 0.0))
          (error "t-layer-norm-bwd: eps must be finite and non-negative"))
         (t
-         (let* ((d (nth-i64 xsh (fx- xr 1)))
+         (let* ((d (_cu/nth-i64 xsh (fx- xr 1)))
                 (md (ten/tensor-numel x))
                 (total (fx+ md (if has-bias (fx* 2 d) d))))
            (if (or (fx< d 1) (not (fx= (ten/tensor-rank w) 1)) (not (fx= (car (ten/tensor-shape w)) d)))
@@ -905,13 +878,13 @@
          (error "t-cross-entropy: batch size mismatch between logits and targets"))
         ((not (int-index-dtype-p tdt))
          (error "t-cross-entropy: targets must have integer dtype ('i32 or 'i64)"))
-        ((not (float-dtype-p dt))
+        ((not (_cu/float-dtype-p dt))
          (error "t-cross-entropy: logits must have floating-point dtype"))
-        ((fx= (nth-i64 lsh 1) 0)
+        ((fx= (_cu/nth-i64 lsh 1) 0)
          (error "t-cross-entropy: class dimension must be positive"))
         (t
          (let* ((n (car lsh))
-                (c (nth-i64 lsh 1))
+                (c (_cu/nth-i64 lsh 1))
                 (acc-dt (if (or (eq dt 'f16) (eq dt 'bf16)) 'f32 dt))
                 (class-count (ten/tensor-full '() 'i64 c))
                 (wide-targets (t-cast targets 'i64))
@@ -945,9 +918,9 @@
       (cond
         ((not (fx= (ten/tensor-rank x) 4))
          (error "t-rope: input must have rank 4 (B, H, S, D)"))
-        ((not (float-dtype-p (ten/tensor-dtype x)))
+        ((not (_cu/float-dtype-p (ten/tensor-dtype x)))
          (error "t-rope: requires floating-point tensor"))
-        ((or (fx<= (nth-i64 shape 3) 0) (not (fx= (fxmod (nth-i64 shape 3) 2) 0)))
+        ((or (fx<= (_cu/nth-i64 shape 3) 0) (not (fx= (fxmod (_cu/nth-i64 shape 3) 2) 0)))
          (error "t-rope: head dimension D must be positive and even"))
         (t shape))))
 
@@ -991,12 +964,12 @@
            (x2 (t-cast (ten/t-slice x -1 half d) work))
            (x1-sh (ten/tensor-shape x1))
            (s (broadcast-shape "t-mul" x1-sh (ten/tensor-shape cos-t)))
-           (bc (if (and (pairp bcast) (list-i64-eq (car bcast) s))
+           (bc (if (and (pairp bcast) (_cu/cpu-shape-eq (car bcast) s))
                  bcast
                  (list s (maybe-expand cos-t s) (maybe-expand sin-t s))))
            (cos-e (cadr bc))
            (sin-e (car (cddr bc)))
-           (same (list-i64-eq x1-sh s))
+           (same (_cu/cpu-shape-eq x1-sh s))
            (out1 (if same
                    (ten/make-op-tensor-raw 'sub work s
                                            (list (ten/make-op-tensor-raw 'mul work s (list x1 cos-e) '())
@@ -1014,30 +987,30 @@
   ;; Keeps the portable phase-table graph and offers an equivalent NeoX CPU kernel; returns (out . bcast).
   (def- rope-rotate-with-hint ((x ten/Tensor) (shape (list i64)) (tables (pair ten/Tensor ten/Tensor))
                               (base f64) (pos-offset i64) (bcast any)) -> (pair ten/Tensor any)
-    (let* ((d (nth-i64 shape 3))
+    (let* ((d (_cu/nth-i64 shape 3))
            (r (rope-rotate x d tables bcast))
            (out (car r)))
       (cons (if (and (eq (ten/tensor-dtype x) 'f32) (fx> (ten/tensor-numel x) 0))
               (with-cpu-fusion out 'rope-neox-fwd (list x)
-                               (list (car shape) (cadr shape) (nth-i64 shape 2) d pos-offset base))
+                               (list (car shape) (cadr shape) (_cu/nth-i64 shape 2) d pos-offset base))
               out)
             (cdr r))))
 
   ;; Applies NeoX half-split rotary embedding to (B, H, S, D), starting at pos-offset.
   (def t-rope-offset ((x ten/Tensor) (base f64) (pos-offset i64)) -> ten/Tensor
     (let* ((shape (rope-shape x))
-           (d (nth-i64 shape 3))
-           (tables (rope-tables (nth-i64 shape 2) d (ten/tensor-dtype x) base pos-offset)))
+           (d (_cu/nth-i64 shape 3))
+           (tables (rope-tables (_cu/nth-i64 shape 2) d (ten/tensor-dtype x) base pos-offset)))
       (car (rope-rotate-with-hint x shape tables base pos-offset nil))))
 
   ;; Rotates query and key tensors with one table, even when their head counts differ.
   (def t-rope-pair-offset ((q ten/Tensor) (k ten/Tensor) (base f64) (pos-offset i64)) -> (pair ten/Tensor ten/Tensor)
     (let* ((qs (rope-shape q))
            (ks (rope-shape k))
-           (s (nth-i64 qs 2))
-           (d (nth-i64 qs 3))
+           (s (_cu/nth-i64 qs 2))
+           (d (_cu/nth-i64 qs 3))
            (dt (ten/tensor-dtype q)))
-      (if (and (fx= s (nth-i64 ks 2)) (fx= d (nth-i64 ks 3)) (eq dt (ten/tensor-dtype k)))
+      (if (and (fx= s (_cu/nth-i64 ks 2)) (fx= d (_cu/nth-i64 ks 3)) (eq dt (ten/tensor-dtype k)))
         (let* ((tables (rope-tables s d dt base pos-offset))
                (rq (rope-rotate-with-hint q qs tables base pos-offset nil)))
           (cons (car rq) (car (rope-rotate-with-hint k ks tables base pos-offset (cdr rq)))))
@@ -1053,11 +1026,11 @@
            (rank (ten/tensor-rank scores))
            (shape (ten/tensor-shape scores)))
       (cond
-        ((not (float-dtype-p dt)) (error "t-mask-causal-scores: requires floating-point scores"))
+        ((not (_cu/float-dtype-p dt)) (error "t-mask-causal-scores: requires floating-point scores"))
         ((fx< rank 2) (error "t-mask-causal-scores: requires rank >= 2"))
         ((fx< s 0) (error "t-mask-causal-scores: size must be non-negative"))
-        ((or (not (fx= (nth-i64 shape (fx- rank 2)) s))
-             (not (fx= (nth-i64 shape (fx- rank 1)) s)))
+        ((or (not (fx= (_cu/nth-i64 shape (fx- rank 2)) s))
+             (not (fx= (_cu/nth-i64 shape (fx- rank 1)) s)))
          (error "t-mask-causal-scores: last two dimensions must both match size"))
         (t
          (let* ((pos (ten/tensor-arange s 'i64))
@@ -1073,12 +1046,12 @@
       (if (and (eq (ten/tensor-dtype q) 'f32) (fx> (ten/tensor-numel out) 0)
                (fx= (ten/tensor-rank q) 4) (fx= (ten/tensor-rank k) 4)
                (equal ks vs) (fx= (car qs) (car ks)) (fx= (cadr qs) (cadr ks))
-               (fx= (nth-i64 qs 3) (nth-i64 ks 3)) (fx> (nth-i64 ks 2) 0))
+               (fx= (_cu/nth-i64 qs 3) (_cu/nth-i64 ks 3)) (fx> (_cu/nth-i64 ks 2) 0))
         (let ((scale32 (num/f32-round scale)))
           (if (and (num/f64-finite-p scale32) (f64> scale32 0.0))
             (with-cpu-fusion out 'sdpa-fwd (list q k v)
-                             (list (fx* (car qs) (cadr qs)) (nth-i64 qs 2) (nth-i64 ks 2)
-                                   (nth-i64 qs 3) causal scale32))
+                             (list (fx* (car qs) (cadr qs)) (_cu/nth-i64 qs 2) (_cu/nth-i64 ks 2)
+                                   (_cu/nth-i64 qs 3) causal scale32))
             out))
         out)))
 
@@ -1098,10 +1071,10 @@
   (def- scale-const ((dt sym) (shape (list i64)) (scale f64) (cache any)) -> ScaleConst
     (if (and (scaleconst-p cache) (eq (scaleconst-dtype cache) dt)
              (scale-same-p (scaleconst-scale cache) scale)
-             (list-i64-eq (scaleconst-shape cache) shape))
+             (_cu/cpu-shape-eq (scaleconst-shape cache) shape))
       cache
       (let ((fill (ten/tensor-full nil dt scale)))
-        (if (and (scaleconst-p cache) (list-i64-eq (scaleconst-shape cache) shape)
+        (if (and (scaleconst-p cache) (_cu/cpu-shape-eq (scaleconst-shape cache) shape)
                  (fx= (ten/tensor-id-lo (scaleconst-fill cache)) (ten/tensor-id-lo fill))
                  (fx= (ten/tensor-id-hi (scaleconst-fill cache)) (ten/tensor-id-hi fill)))
           cache
@@ -1133,19 +1106,19 @@
         ((or (not (eq dt (ten/tensor-dtype k)))
              (not (eq dt (ten/tensor-dtype v))))
          (error "t-causal-sdpa: q, k, v must have matching dtypes"))
-        ((not (float-dtype-p dt))
+        ((not (_cu/float-dtype-p dt))
          (error "t-causal-sdpa: requires floating-point tensors"))
-        ((or (not (fx= (nth-i64 qsh 0) (nth-i64 ksh 0)))
-             (not (fx= (nth-i64 qsh 0) (nth-i64 vsh 0)))
-             (not (fx= (nth-i64 qsh 1) (nth-i64 ksh 1)))
-             (not (fx= (nth-i64 qsh 1) (nth-i64 vsh 1)))
-             (not (fx= (nth-i64 qsh 2) (nth-i64 ksh 2)))
-             (not (fx= (nth-i64 qsh 2) (nth-i64 vsh 2)))
-             (not (fx= (nth-i64 qsh 3) (nth-i64 ksh 3))))
+        ((or (not (fx= (_cu/nth-i64 qsh 0) (_cu/nth-i64 ksh 0)))
+             (not (fx= (_cu/nth-i64 qsh 0) (_cu/nth-i64 vsh 0)))
+             (not (fx= (_cu/nth-i64 qsh 1) (_cu/nth-i64 ksh 1)))
+             (not (fx= (_cu/nth-i64 qsh 1) (_cu/nth-i64 vsh 1)))
+             (not (fx= (_cu/nth-i64 qsh 2) (_cu/nth-i64 ksh 2)))
+             (not (fx= (_cu/nth-i64 qsh 2) (_cu/nth-i64 vsh 2)))
+             (not (fx= (_cu/nth-i64 qsh 3) (_cu/nth-i64 ksh 3))))
          (error "t-causal-sdpa: q, k, v shape mismatch (expected matching B, H, S and q.D == k.D)"))
         (t
-         (let* ((s (nth-i64 qsh 2))
-                (d (nth-i64 qsh 3)))
+         (let* ((s (_cu/nth-i64 qsh 2))
+                (d (_cu/nth-i64 qsh 3)))
            (if (fx<= d 0)
              (error "t-causal-sdpa: head dimension D must be positive")
              (let* ((kt (ten/t-transpose k -2 -1))
@@ -1187,7 +1160,7 @@
          (error "t-embedding-bag: weights must be 1D matching table dtype and values length"))
         (t
          (let* ((b (fx- (car osh) 1))
-                (d (nth-i64 tsh 1))
+                (d (_cu/nth-i64 tsh 1))
                 (mode-code (if (eq mode 'sum) 0 1))
                 (ins (if (null weights-opt)
                        (list table values offsets)
@@ -1224,7 +1197,7 @@
                   (not (fx= (ten/tensor-numel weights-opt) (ten/tensor-numel values)))))
          (error "t-embedding-bag-bwd: weights must be 1D matching grad-out dtype and values length"))
         (t
-         (let* ((d (nth-i64 gsh 1))
+         (let* ((d (_cu/nth-i64 gsh 1))
                 (mode-code (if (eq mode 'sum) 0 1))
                 (ins (if (null weights-opt)
                        (list grad-out values offsets)
@@ -1238,16 +1211,16 @@
       (cond
         ((not (fx= (ten/tensor-rank weight) 2))
          (error "t-rowwise-adagrad-state: weight must have rank 2 (V, D)"))
-        ((or (fx<= (car wsh) 0) (fx<= (nth-i64 wsh 1) 0))
+        ((or (fx<= (car wsh) 0) (fx<= (_cu/nth-i64 wsh 1) 0))
          (error "t-rowwise-adagrad-state: weight V and D must be positive"))
         ((or (not (num/f64-finite-p wd)) (f64< wd 0.0))
          (error "t-rowwise-adagrad-state: wd must be finite and non-negative"))
         ((not (or (eq dt 'f32) (eq dt 'f64)))
          (error "t-rowwise-adagrad-state: requires f32 or f64"))
-        ((or (not (eq (ten/tensor-dtype grad) dt)) (not (list-i64-eq (ten/tensor-shape grad) wsh)))
+        ((or (not (eq (ten/tensor-dtype grad) dt)) (not (_cu/cpu-shape-eq (ten/tensor-shape grad) wsh)))
          (error "t-rowwise-adagrad-state: grad must match weight dtype and shape"))
         ((or (not (eq (ten/tensor-dtype sum-sq) dt))
-             (not (list-i64-eq (ten/tensor-shape sum-sq) (list (car wsh) 1))))
+             (not (_cu/cpu-shape-eq (ten/tensor-shape sum-sq) (list (car wsh) 1))))
          (error "t-rowwise-adagrad-state: sum-sq must have shape (V, 1) and matching dtype"))
         (t
          (ten/make-op-tensor 'rowwise-adagrad-state dt (list (car wsh) 1) (list weight grad sum-sq) (list wd))))))
@@ -1260,7 +1233,7 @@
       (cond
         ((not (fx= (ten/tensor-rank weight) 2))
          (error "t-rowwise-adagrad-param: weight must have rank 2 (V, D)"))
-        ((or (fx<= (car wsh) 0) (fx<= (nth-i64 wsh 1) 0))
+        ((or (fx<= (car wsh) 0) (fx<= (_cu/nth-i64 wsh 1) 0))
          (error "t-rowwise-adagrad-param: weight V and D must be positive"))
         ((or (not (num/f64-finite-p lr)) (f64< lr 0.0)
              (not (num/f64-finite-p wd)) (f64< wd 0.0)
@@ -1268,10 +1241,10 @@
          (error "t-rowwise-adagrad-param: lr/wd must be finite non-negative and eps must be finite positive"))
         ((not (or (eq dt 'f32) (eq dt 'f64)))
          (error "t-rowwise-adagrad-param: requires f32 or f64"))
-        ((or (not (eq (ten/tensor-dtype grad) dt)) (not (list-i64-eq (ten/tensor-shape grad) wsh)))
+        ((or (not (eq (ten/tensor-dtype grad) dt)) (not (_cu/cpu-shape-eq (ten/tensor-shape grad) wsh)))
          (error "t-rowwise-adagrad-param: grad must match weight dtype and shape"))
         ((or (not (eq (ten/tensor-dtype new-sum-sq) dt))
-             (not (list-i64-eq (ten/tensor-shape new-sum-sq) (list (car wsh) 1))))
+             (not (_cu/cpu-shape-eq (ten/tensor-shape new-sum-sq) (list (car wsh) 1))))
          (error "t-rowwise-adagrad-param: new-sum-sq must have shape (V, 1) and matching dtype"))
         (t
          (ten/make-op-tensor 'rowwise-adagrad-param dt wsh (list weight grad new-sum-sq) (list lr wd eps))))))
@@ -1291,7 +1264,7 @@
          (error "t-jagged-to-padded: offsets must be 1D i32/i64 of length B+1 >= 2"))
         ((fx< max-len 0)
          (error "t-jagged-to-padded: max-len must be non-negative"))
-        ((fx< (nth-i64 vsh 1) 1)
+        ((fx< (_cu/nth-i64 vsh 1) 1)
          (error "t-jagged-to-padded: values row width D must be positive"))
         ((and (or (eq dt 'i32) (eq dt 'i64)) (not (num/f64-finite-p pad-val)))
          (error "t-jagged-to-padded: pad-val must be finite for integer dtypes"))
@@ -1303,7 +1276,7 @@
          (error "t-jagged-to-padded: pad-val is outside the i64 range"))
         (t
          (let ((b (fx- (car osh) 1))
-               (d (nth-i64 vsh 1)))
+               (d (_cu/nth-i64 vsh 1)))
            (ten/make-op-tensor 'jagged-to-padded dt (list b max-len d)
                                (list values offsets) (list max-len pad-val)))))))
 
@@ -1323,10 +1296,10 @@
          (error "t-padded-to-jagged: offsets must be 1D i32/i64 of length B+1"))
         ((fx< total-len 0)
          (error "t-padded-to-jagged: total-len must be non-negative"))
-        ((fx< (nth-i64 dsh 2) 1)
+        ((fx< (_cu/nth-i64 dsh 2) 1)
          (error "t-padded-to-jagged: dense row width D must be positive"))
         (t
-         (let ((d (nth-i64 dsh 2)))
+         (let ((d (_cu/nth-i64 dsh 2)))
            (ten/make-op-tensor 'padded-to-jagged dt (list total-len d)
                                (list dense offsets) (list total-len)))))))
 
@@ -1374,17 +1347,17 @@
         ((or (not (eq (ten/tensor-dtype bias) 'f32)) (fx<= max-s 0)) 0)
         ((fx= (ten/tensor-rank bias) 2)
          (if (and (or (fx= (car bsh) 1) (fx= (car bsh) nh))
-                  (fx= (nth-i64 bsh 1) (fx- (fx* 2 max-s) 1)))
+                  (fx= (_cu/nth-i64 bsh 1) (fx- (fx* 2 max-s) 1)))
            (car bsh)
            0))
         ((fx= (ten/tensor-rank bias) 4)
          (let ((bb (car bsh))
-               (hb (nth-i64 bsh 1)))
+               (hb (_cu/nth-i64 bsh 1)))
            (if (and (fx>= bsz 1)
                     (or (fx= bb 1) (fx= bb bsz))
                     (or (fx= hb 1) (fx= hb nh))
-                    (fx= (nth-i64 bsh 2) max-s)
-                    (fx= (nth-i64 bsh 3) max-s))
+                    (fx= (_cu/nth-i64 bsh 2) max-s)
+                    (fx= (_cu/nth-i64 bsh 3) max-s))
              (fx- 0 (fx+ 1 (fx+ (if (fx> bb 1) 2 0) (if (fx> hb 1) 1 0))))
              0)))
         (t 0))))
@@ -1405,11 +1378,11 @@
          (error "t-hstu-attn: Q must have rank 3 (total_L, H, D)"))
         ((not (eq qdt 'f32))
          (error "t-hstu-attn: Q, K, V must have dtype f32"))
-        ((or (not (eq (ten/tensor-dtype k) 'f32)) (not (list-i64-eq (ten/tensor-shape k) qsh)))
+        ((or (not (eq (ten/tensor-dtype k) 'f32)) (not (_cu/cpu-shape-eq (ten/tensor-shape k) qsh)))
          (error "t-hstu-attn: K must match Q dtype and shape"))
-        ((or (not (eq (ten/tensor-dtype v) 'f32)) (not (list-i64-eq (ten/tensor-shape v) qsh)))
+        ((or (not (eq (ten/tensor-dtype v) 'f32)) (not (_cu/cpu-shape-eq (ten/tensor-shape v) qsh)))
          (error "t-hstu-attn: V must match Q dtype and shape"))
-        ((or (fx<= (nth-i64 qsh 1) 0) (fx<= (nth-i64 qsh 2) 0))
+        ((or (fx<= (_cu/nth-i64 qsh 1) 0) (fx<= (_cu/nth-i64 qsh 2) 0))
          (error "t-hstu-attn: H and D must be positive"))
         ((or (not (fx= (ten/tensor-rank seq-offsets) 1)) (not (int-index-dtype-p odt)) (fx< (car osh) 1))
          (error "t-hstu-attn: seq-offsets must be 1D i32/i64 of length B+1 >= 1"))
@@ -1421,10 +1394,10 @@
          (error "t-hstu-attn: invalid max-s"))
         ;; CR1-W7 begin
         ((and (not (null rel-bias-opt))
-              (fx= (hstu-bias-code rel-bias-opt (nth-i64 qsh 1) (fx- (car osh) 1) max-s) 0))
+              (fx= (hstu-bias-code rel-bias-opt (_cu/nth-i64 qsh 1) (fx- (car osh) 1) max-s) 0))
          (error "t-hstu-attn: rel-bias must be f32 with shape (1 or H, 2*max_S - 1) or dense (1 or B, 1 or H, max_S, max_S)"))
         (t
-         (let* ((bias-h (if (null rel-bias-opt) 0 (hstu-bias-code rel-bias-opt (nth-i64 qsh 1) (fx- (car osh) 1) max-s)))
+         (let* ((bias-h (if (null rel-bias-opt) 0 (hstu-bias-code rel-bias-opt (_cu/nth-i64 qsh 1) (fx- (car osh) 1) max-s)))
                 ;; CR1-W7 end
                 (ins (if (null rel-bias-opt)
                        (list q k v seq-offsets)
@@ -1446,13 +1419,13 @@
          (error "t-hstu-attn-bwd: Q must have rank 3 (total_L, H, D)"))
         ((not (eq qdt 'f32))
          (error "t-hstu-attn-bwd: Q, K, V, dO must have dtype f32"))
-        ((or (not (eq (ten/tensor-dtype dout) 'f32)) (not (list-i64-eq (ten/tensor-shape dout) qsh)))
+        ((or (not (eq (ten/tensor-dtype dout) 'f32)) (not (_cu/cpu-shape-eq (ten/tensor-shape dout) qsh)))
          (error "t-hstu-attn-bwd: dO must match Q dtype and shape"))
-        ((or (not (eq (ten/tensor-dtype k) 'f32)) (not (list-i64-eq (ten/tensor-shape k) qsh)))
+        ((or (not (eq (ten/tensor-dtype k) 'f32)) (not (_cu/cpu-shape-eq (ten/tensor-shape k) qsh)))
          (error "t-hstu-attn-bwd: K must match Q dtype and shape"))
-        ((or (not (eq (ten/tensor-dtype v) 'f32)) (not (list-i64-eq (ten/tensor-shape v) qsh)))
+        ((or (not (eq (ten/tensor-dtype v) 'f32)) (not (_cu/cpu-shape-eq (ten/tensor-shape v) qsh)))
          (error "t-hstu-attn-bwd: V must match Q dtype and shape"))
-        ((or (fx<= (nth-i64 qsh 1) 0) (fx<= (nth-i64 qsh 2) 0))
+        ((or (fx<= (_cu/nth-i64 qsh 1) 0) (fx<= (_cu/nth-i64 qsh 2) 0))
          (error "t-hstu-attn-bwd: H and D must be positive"))
         ((or (not (fx= (ten/tensor-rank seq-offsets) 1)) (not (int-index-dtype-p odt)) (fx< (car osh) 1))
          (error "t-hstu-attn-bwd: seq-offsets must be 1D i32/i64 of length B+1 >= 1"))
@@ -1464,10 +1437,10 @@
          (error "t-hstu-attn-bwd: invalid max-s"))
         ;; CR1-W7 begin
         ((and (not (null rel-bias-opt))
-              (fx= (hstu-bias-code rel-bias-opt (nth-i64 qsh 1) (fx- (car osh) 1) max-s) 0))
+              (fx= (hstu-bias-code rel-bias-opt (_cu/nth-i64 qsh 1) (fx- (car osh) 1) max-s) 0))
          (error "t-hstu-attn-bwd: rel-bias must be f32 with shape (1 or H, 2*max_S - 1) or dense (1 or B, 1 or H, max_S, max_S)"))
         (t
-         (let* ((bias-h (if (null rel-bias-opt) 0 (hstu-bias-code rel-bias-opt (nth-i64 qsh 1) (fx- (car osh) 1) max-s)))
+         (let* ((bias-h (if (null rel-bias-opt) 0 (hstu-bias-code rel-bias-opt (_cu/nth-i64 qsh 1) (fx- (car osh) 1) max-s)))
                 ;; CR1-W7 end
                 (n-qkv (ten/tensor-numel q))
                 (bias-num (if (null rel-bias-opt) 0 (ten/tensor-numel rel-bias-opt)))
@@ -1530,12 +1503,12 @@
          (error "t-dot-interact: requires f32 dense and sparse tensors"))
         ((not (fx= (car dsh) (car ssh)))
          (error "t-dot-interact: batch size mismatch between dense and sparse"))
-        ((not (fx= (nth-i64 dsh 1) (nth-i64 ssh 2)))
+        ((not (fx= (_cu/nth-i64 dsh 1) (_cu/nth-i64 ssh 2)))
          (error "t-dot-interact: embedding dim D mismatch between dense and sparse"))
         (t
          (let* ((b (car dsh))
-                (t-cnt (nth-i64 ssh 1))
-                (d (nth-i64 dsh 1))
+                (t-cnt (_cu/nth-i64 ssh 1))
+                (d (_cu/nth-i64 dsh 1))
                 (out-dim (interact-dot-out-dim t-cnt d "t-dot-interact")))
            (ten/make-op-tensor 'dot-interact-fwd 'f32
                                (interact-dot-checked-shape (list b out-dim) "t-dot-interact")
@@ -1557,14 +1530,14 @@
          (error "t-dot-interact-bwd: requires f32 tensors"))
         ((or (not (fx= (car dsh) (car ssh)))
              (not (fx= (car dsh) (car gsh)))
-             (not (fx= (nth-i64 dsh 1) (nth-i64 ssh 2))))
+             (not (fx= (_cu/nth-i64 dsh 1) (_cu/nth-i64 ssh 2))))
          (error "t-dot-interact-bwd: shape mismatch"))
         (t
          (let* ((b (car dsh))
-                (t-cnt (nth-i64 ssh 1))
-                (d (nth-i64 dsh 1))
+                (t-cnt (_cu/nth-i64 ssh 1))
+                (d (_cu/nth-i64 dsh 1))
                 (exp-out (interact-dot-out-dim t-cnt d "t-dot-interact-bwd")))
-           (if (not (fx= (nth-i64 gsh 1) exp-out))
+           (if (not (fx= (_cu/nth-i64 gsh 1) exp-out))
              (error "t-dot-interact-bwd: dout width must equal D + T*(T+1)/2")
              (let ((total-out (interact-dot-packed-numel b t-cnt d "t-dot-interact-bwd")))
                (ten/make-op-tensor 'dot-interact-bwd 'f32

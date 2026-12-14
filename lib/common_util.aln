@@ -1,0 +1,720 @@
+;;; lib/common_util.aln -- Shared pure stdlib-only helper utilities (zero imports).
+;;;
+;;; Every exported function is pure, strictly typed, non-float (preserving same-module unboxed
+;;; f64/f32 RCC), and zero-dependency. Whole-program reachability DCE (Wave C6) strips unused
+;;; exports automatically, so importing this module adds zero binary bloat.
+
+(module common_util
+  (export hex-val imin imax rev-onto join-ints-loop bt-row rep-go stop-p clampi u32a digit?
+         i32-list  valid-f64-str-p str-in-list? drop-n last-i64 wr md-left rd
+          rev-prepend st-elem ws? list-take-i64-loop rd-u32 remove-int last-idx nth-i64
+         iabs elem-mask ws-byte-p find-char prod hexv lname ins first-missing-ref hex-nib
+         next-pow2 last-slash tok-end lower has-ctrl-byte? ws?-2 sum-i64 rref cat-acc elem-shift
+         ld-elem zip-reg-map bool-s float-exp-loop clamp-cap starts-with-p hexdig half-dt-p prod-2
+         qos-merge c-ident-at hex-val-2 fetch-norm-host rg dt-tag cpu-shape-eq hash-bag-idx
+         ascii-alpha? path-ok-loop take-split ilog2-i64 check-nul-pad digits-loop ci-match?
+         bm-owned-map-go has-upper? hex-hi str-in-p find-sse-eol grp-hash-probe-i64 next-pow2-2
+          ptr-params chk-len null-ptr-min-lines  hex-digit sri-skip-ws
+         trim-enc-hi hset-find-slot ptx-version chk-buf  next-pow2-3 id-start?
+         set-from-list  in-list-i ivec-fx space? list-max swt-mod grp-hash-find-empty
+         i32-range-p range-go nm strs hex-nibble list-index power2 ds-char-ok? ident-byte?
+         i32-bytes ld-sl count-sub-lp dt-esz hex-char gs-forbidden-trailer-p utf8-cont-p
+         name-start? narrow g-clip-at hex-digit-2 g-cont? digit-end digits-val alpha? skip-zeros
+          info-del all-ids rd-u16 pow2-p iota wrap-s32 has-int-p drop-n-list html-ws? split-tids
+         drop-n-2 i64-to-runs pack-u32-span seen-p lfor vec-w lcg-next iota-2 peft-key zeros
+         dl-i32-go float-dtype-p fp-dt-p dimacs-eol ws?-3 max-i64 rg-2 dt-ok-p)
+
+  ;; Pure helper `hex-val`: `((c i64)) -> i64`.
+  (def hex-val ((c i64)) -> i64
+    (cond
+      ((and (fx>= c 48) (fx<= c 57)) (fx- c 48))
+      ((and (fx>= c 65) (fx<= c 70)) (fx- c 55))
+      ((and (fx>= c 97) (fx<= c 102)) (fx- c 87))
+      (t -1)))
+
+  ;; Pure helper `imin`: `((a i64) (b i64)) -> i64`.
+  (def imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
+
+  ;; Pure helper `imax`: `((a i64) (b i64)) -> i64`.
+  (def imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
+
+  ;; Pure stdlib helper `rev-onto`.
+  (def rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
+    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
+
+  ;; Pure stdlib helper `join-ints-loop`.
+  (def join-ints-loop ((xs (list i64)) (acc (list str))) -> (list str)
+    (if (null xs)
+      (reverse acc)
+      (join-ints-loop (cdr xs) (cons (str (car xs)) acc))))
+
+  ;; Pure stdlib helper `bt-row`.
+  (def bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
+    (cond ((fx<= n 0) (reverse acc))
+          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
+          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
+
+  ;; Pure stdlib helper `rep-go`.
+  (def rep-go ((v i64) (n i64) (acc (list i64))) -> (list i64)
+    (if (fx<= n 0) acc (rep-go v (fx- n 1) (cons v acc))))
+
+  ;; Pure stdlib helper `stop-p`.
+  (def stop-p ((tok i64) (stops (list i64))) -> bool
+    (cond ((null stops) nil) ((fx= tok (car stops)) t) (t (stop-p tok (cdr stops)))))
+
+  ;; Pure helper `clampi`: `((v i64) (lo i64) (hi i64)) -> i64`.
+  (def clampi ((v i64) (lo i64) (hi i64)) -> i64 (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
+
+  ;; Pure helper `u32a`: `((v i64)) -> str`.
+  (def u32a ((v i64)) -> str (cat "s:u32:" (str v)))
+
+  ;; Pure helper `digit?`: `((b i64)) -> bool`.
+  (def digit? ((b i64)) -> bool (and (fx>= b 48) (fx<= b 57)))
+
+  ;; Pure stdlib helper `i32-list`.
+  (def i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
+    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
+
+  ;; Pure helper `valid-f64-str-p`: `((st str) (i i64) (n i64) (digits bool) (dot bool) (exp bool) (exp-digits bool) (allow-sign bool)) -> bool`.
+  (def valid-f64-str-p ((st str) (i i64) (n i64) (digits bool) (dot bool)
+                         (exp bool) (exp-digits bool) (allow-sign bool)) -> bool
+    (if (fx>= i n)
+      (and digits (or (not exp) exp-digits))
+      (let ((c (byte st i)))
+        (cond
+          ((and (fx>= c 48) (fx<= c 57))
+           (valid-f64-str-p st (fx+ i 1) n t dot exp (if exp t exp-digits) nil))
+          ((and (fx= c 46) (not dot) (not exp))
+           (valid-f64-str-p st (fx+ i 1) n digits t exp exp-digits nil))
+          ((and (or (fx= c 101) (fx= c 69)) digits (not exp))
+           (valid-f64-str-p st (fx+ i 1) n digits dot t nil t))
+          ((and (or (fx= c 43) (fx= c 45)) allow-sign)
+           (valid-f64-str-p st (fx+ i 1) n digits dot exp exp-digits nil))
+          (t nil)))))
+
+  ;; Pure stdlib helper `str-in-list?`.
+  (def str-in-list? ((s str) (xs (list str))) -> bool
+    (cond ((null xs) nil) ((equal s (car xs)) t) (t (str-in-list? s (cdr xs)))))
+
+  ;; Pure stdlib helper `drop-n`.
+  (def drop-n ((xs (list i64)) (n i64)) -> (list i64)
+    (if (or (fx<= n 0) (null xs)) xs (drop-n (cdr xs) (fx- n 1))))
+
+  ;; Pure stdlib helper `last-i64`.
+  (def last-i64 ((xs (list i64))) -> i64
+    (if (null (cdr xs)) (car xs) (last-i64 (cdr xs))))
+
+  ;; Pure helper `wr`: `((dt sym) (r str)) -> str`.
+  (def wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
+
+  ;; Pure helper `md-left`: `((s str) (i i64) (end i64)) -> i64`.
+  (def md-left ((s str) (i i64) (end i64)) -> i64
+    (if (and (fx< i end) (or (fx= (byte s i) 32) (fx= (byte s i) 9)))
+      (md-left s (fx+ i 1) end) i))
+
+  ;; Pure helper `rd`: `((dt sym) (r str)) -> str`.
+  (def rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
+
+  ;; Pure stdlib helper `rev-prepend`.
+  (def rev-prepend ((ys (list str)) (acc (list str))) -> (list str)
+    (if (null ys) acc (rev-prepend (cdr ys) (cons (car ys) acc))))
+
+  ;; Pure helper `st-elem`: `((dt sym) (addr str) (src str)) -> (list str)`.
+  (def st-elem ((dt sym) (addr str) (src str)) -> (list str)
+    (cond
+      ((eq dt 'f32) (list (cat "  st.global.f32 [" addr "], " src ";")))
+      ((eq dt 'bf16)
+       (list (cat "  cvt.rn.bf16.f32 %h0, " src ";")
+             (cat "  st.global.b16 [" addr "], %h0;")))
+      (t (list (cat "  cvt.rn.f16.f32 %h0, " src ";")
+               (cat "  st.global.b16 [" addr "], %h0;")))))
+
+  ;; Pure helper `ws?`: `((b i64)) -> bool`.
+  (def ws? ((b i64)) -> bool (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
+
+  ;; Pure stdlib helper `list-take-i64-loop`.
+  (def list-take-i64-loop ((xs (list i64)) (k i64) (acc (list i64))) -> (list i64)
+    (if (or (fx<= k 0) (null xs))
+      (reverse acc)
+      (list-take-i64-loop (cdr xs) (fx- k 1) (cons (car xs) acc))))
+
+  ;; Pure helper `rd-u32`: `((bs str) (off i64)) -> i64`.
+  (def rd-u32 ((bs str) (off i64)) -> i64
+    (fxor (byte bs off)
+          (fxor (fxshl (byte bs (fx+ off 1)) 8)
+                (fxor (fxshl (byte bs (fx+ off 2)) 16)
+                      (fxshl (byte bs (fx+ off 3)) 24)))))
+
+  ;; Pure stdlib helper `remove-int`.
+  (def remove-int ((xs (list i64)) (v i64) (acc (list i64))) -> (list i64)
+    (cond
+      ((null xs) (reverse acc))
+      ((fx= (car xs) v) (remove-int (cdr xs) v acc))
+      (t (remove-int (cdr xs) v (cons (car xs) acc)))))
+
+  ;; Pure stdlib helper `last-idx`.
+  (def last-idx ((bp i64) (sl i64) (i i64) (acc (list i64))) -> (list i64)
+    (if (fx>= i bp) (reverse acc) (last-idx bp sl (fx+ i 1) (cons (fx- (fx* (fx+ i 1) sl) 1) acc))))
+
+  ;; Pure stdlib helper `nth-i64`.
+  (def nth-i64 ((xs (list i64)) (idx i64)) -> i64
+    (if (fx= idx 0) (car xs) (nth-i64 (cdr xs) (fx- idx 1))))
+
+  ;; Pure helper `iabs`: `((x i64)) -> i64`.
+  (def iabs ((x i64)) -> i64 (if (fx< x 0) (fx- 0 x) x))
+
+  ;; Pure helper `elem-mask`: `((dt sym)) -> i64`.
+  (def elem-mask ((dt sym)) -> i64 (if (eq dt 'f32) 3 1))
+
+  ;; Pure helper `ws-byte-p`: `((c i64)) -> bool`.
+  (def ws-byte-p ((c i64)) -> bool
+    (or (fx= c 32) (fx= c 9)))
+
+  ;; Pure helper `find-char`: `((s str) (i i64) (n i64) (ch i64)) -> i64`.
+  (def find-char ((s str) (i i64) (n i64) (ch i64)) -> i64
+    (cond ((fx>= i n) -1) ((fx= (byte s i) ch) i) (t (find-char s (fx+ i 1) n ch))))
+
+  ;; Pure stdlib helper `prod`.
+  (def prod ((xs (list i64))) -> i64
+    (if (null xs) 1 (fx* (car xs) (prod (cdr xs)))))
+
+  ;; Pure helper `hexv`: `((b i64)) -> i64`.
+  (def hexv ((b i64)) -> i64
+    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48)) ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
+          ((and (fx>= b 65) (fx<= b 70)) (fx- b 55)) (t -1)))
+
+  ;; Pure helper `lname`: `((l i64) (suffix str)) -> str`.
+  (def lname ((l i64) (suffix str)) -> str (cat "model.layers." (str l) "." suffix))
+
+  ;; Pure helper `ins`: `((s str)) -> str`.
+  (def ins ((s str)) -> str (cat "  " s ";"))
+
+  ;; Pure stdlib helper `first-missing-ref`.
+  (def first-missing-ref ((ks (list str)) (refs (map str str))) -> str
+    (if (null ks) ""
+      (let ((v (map-get-or refs (car ks) "")))
+        (if (fx> (len v) 0) (first-missing-ref (cdr ks) refs) (car ks)))))
+
+  ;; Pure helper `hex-nib`: `((v i64)) -> i64`.
+  (def hex-nib ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
+
+  ;; Pure helper `next-pow2`: `((cap i64) (p i64)) -> i64`.
+  (def next-pow2 ((cap i64) (p i64)) -> i64
+    (if (fx>= p cap) p (next-pow2 cap (fxshl p 1))))
+
+  ;; Pure helper `last-slash`: `((p str) (i i64)) -> i64`.
+  (def last-slash ((p str) (i i64)) -> i64
+    (cond
+      ((fx< i 0) -1)
+      ((fx= (byte p i) 47) i)
+      (t (last-slash p (fx- i 1)))))
+
+  ;; Pure helper `tok-end`: `((s str) (i i64) (n i64)) -> i64`.
+  (def tok-end ((s str) (i i64) (n i64)) -> i64
+    (if (fx>= i n)
+      i
+      (let ((b (byte s i)))
+        (cond
+          ((fx> b 32) (tok-end s (fx+ i 1) n))
+          ((or (fx= b 32) (and (fx>= b 9) (fx<= b 13))) i)
+          (t (tok-end s (fx+ i 1) n))))))
+
+  ;; Pure helper `lower`: `((c i64)) -> i64`.
+  (def lower ((c i64)) -> i64
+    (if (and (fx>= c 65) (fx<= c 90)) (fx+ c 32) c))
+
+  ;; Pure helper `has-ctrl-byte?`: `((s str) (i i64) (n i64)) -> bool`.
+  (def has-ctrl-byte? ((s str) (i i64) (n i64)) -> bool
+    (if (fx>= i n)
+      nil
+      (let ((b (byte s i)))
+        (if (or (fx< b 32) (fx= b 127)) t (has-ctrl-byte? s (fx+ i 1) n)))))
+
+  ;; Pure helper `ws?-2`: `((b i64)) -> bool`.
+  (def ws?-2 ((b i64)) -> bool (and (fx<= b 32) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12))))
+
+  ;; Pure stdlib helper `sum-i64`.
+  (def sum-i64 ((xs (list i64)) (acc i64)) -> i64
+    (if (null xs) acc (sum-i64 (cdr xs) (fx+ acc (car xs)))))
+
+  ;; Pure helper `rref`: `((r i64)) -> str`.
+  (def rref ((r i64)) -> str (cat "r:" (str r)))
+
+  ;; Pure stdlib helper `cat-acc`.
+  (def cat-acc ((xs (list (list str))) (acc (list str))) -> (list str)
+    (if (null xs) acc (cat-acc (cdr xs) (append (car xs) acc))))
+
+  ;; Pure helper `elem-shift`: `((dt sym)) -> i64`.
+  (def elem-shift ((dt sym)) -> i64 (if (eq dt 'f32) 2 1))
+
+  ;; Pure helper `ld-elem`: `((dt sym) (addr str) (dst str)) -> (list str)`.
+  (def ld-elem ((dt sym) (addr str) (dst str)) -> (list str)
+    (cond
+      ((eq dt 'f32) (list (cat "  ld.global.f32 " dst ", [" addr "];")))
+      ((eq dt 'bf16)
+       (list (cat "  ld.global.u16 %h0, [" addr "];")
+             (cat "  cvt.u32.u16 %r48, %h0; shl.b32 %r48, %r48, 16; mov.b32 " dst ", %r48;")))
+      (t (list (cat "  ld.global.b16 %h0, [" addr "];")
+               (cat "  cvt.f32.f16 " dst ", %h0;")))))
+
+  ;; Pure stdlib helper `zip-reg-map`.
+  (def zip-reg-map ((ns (list str)) (rs (list i64)) (acc (map str i64))) -> (map str i64)
+    (if (or (null ns) (null rs)) acc (zip-reg-map (cdr ns) (cdr rs) (put acc (car ns) (car rs)))))
+
+  ;; Pure helper `bool-s`: `((b bool)) -> str`.
+  (def bool-s ((b bool)) -> str (if b "1" "0"))
+
+  ;; Pure helper `float-exp-loop`: `((raw str) (i i64) (n i64) (digits bool)) -> bool`.
+  (def float-exp-loop ((raw str) (i i64) (n i64) (digits bool)) -> bool
+    (if (fx>= i n)
+      digits
+      (let ((c (byte raw i)))
+        (if (and (fx>= c 48) (fx<= c 57))
+          (float-exp-loop raw (fx+ i 1) n t)
+          nil))))
+
+  ;; Pure helper `clamp-cap`: `((x i64) (hi i64)) -> i64`.
+  (def clamp-cap ((x i64) (hi i64)) -> i64
+    (cond ((fx< x 0) 0) ((fx> x hi) hi) (t x)))
+
+  ;; Pure helper `starts-with-p`: `((s str) (p str)) -> bool`.
+  (def starts-with-p ((s str) (p str)) -> bool
+    (and (fx>= (len s) (len p)) (equal (sub s 0 (len p)) p)))
+
+  ;; Pure helper `hexdig`: `((b i64)) -> i64`.
+  (def hexdig ((b i64)) -> i64
+    (cond ((fx<= b 57) (fx- b 48)) ((fx<= b 70) (fx- b 55)) (t (fx- b 87))))
+
+  ;; Pure helper `half-dt-p`: `((dt sym)) -> bool`.
+  (def half-dt-p ((dt sym)) -> bool
+    (or (eq dt 'bf16) (eq dt 'f16)))
+
+  ;; Pure stdlib helper `prod-2`.
+  (def prod-2 ((xs (list i64)) (acc i64)) -> i64
+    (if (null xs) acc (prod-2 (cdr xs) (fx* acc (car xs)))))
+
+  ;; Pure stdlib helper `qos-merge`.
+  (def qos-merge ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
+    (cond
+      ((null a) (append (reverse acc) b))
+      ((null b) (append (reverse acc) a))
+      ((fx<= (car a) (car b)) (qos-merge (cdr a) b (cons (car a) acc)))
+      (t (qos-merge a (cdr b) (cons (car b) acc)))))
+
+  ;; Pure helper `c-ident-at`: `((s str) (i i64)) -> bool`.
+  (def c-ident-at ((s str) (i i64)) -> bool
+    (if (fx>= i (len s)) t
+      (let ((b (byte s i)))
+        (and (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90)) (fx= b 95)
+                 (and (fx> i 0) (fx>= b 48) (fx<= b 57)))
+             (c-ident-at s (fx+ i 1))))))
+
+  ;; Pure helper `hex-val-2`: `((b i64)) -> i64`.
+  (def hex-val-2 ((b i64)) -> i64
+    (cond
+      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
+      ((and (fx>= b 65) (fx<= b 70)) (fx+ (fx- b 65) 10))
+      ((and (fx>= b 97) (fx<= b 102)) (fx+ (fx- b 97) 10))
+      (t -1)))
+
+  ;; Pure helper `fetch-norm-host`: `((s str)) -> str`.
+  (def fetch-norm-host ((s str)) -> str
+    (let* ((n (len s))
+           (inner (if (and (fx>= n 2) (fx= (byte s 0) 91) (fx= (byte s (fx- n 1)) 93))
+                    (sub s 1 (fx- n 1))
+                    s)))
+      (bytes-ascii-downcase inner)))
+
+  ;; Pure helper `rg`: `((pfx str) (i i64)) -> str`.
+  (def rg ((pfx str) (i i64)) -> str (cat "%" pfx (str i)))
+
+  ;; Pure helper `dt-tag`: `((dt sym)) -> str`.
+  (def dt-tag ((dt sym)) -> str (cond ((eq dt 'bf16) "bf16") ((eq dt 'f16) "f16") (t "f32")))
+
+  ;; Pure stdlib helper `cpu-shape-eq`.
+  (def cpu-shape-eq ((a (list i64)) (b (list i64))) -> bool
+    (cond
+      ((and (null a) (null b)) t)
+      ((or (null a) (null b)) nil)
+      ((fx= (car a) (car b)) (cpu-shape-eq (cdr a) (cdr b)))
+      (t nil)))
+
+  ;; Pure helper `hash-bag-idx`: `((t-global i64) (b-global i64) (p i64) (v i64)) -> i64`.
+  (def hash-bag-idx ((t-global i64) (b-global i64) (p i64) (v i64)) -> i64
+    (let* ((st0 (fxand (fx+ (fx+ (fx* b-global 7919) (fx* t-global 104729))
+                            (fx+ (fx* p 3571) 12345))
+                       1073741823))
+           (st1 (fxand (fx+ (fx* st0 48271) 13579) 2147483647)))
+      (fxmod st1 v)))
+
+  ;; Pure helper `ascii-alpha?`: `((b i64)) -> bool`.
+  (def ascii-alpha? ((b i64)) -> bool
+    (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122))))
+
+  ;; Pure helper `path-ok-loop`: `((s str) (i i64) (n i64)) -> bool`.
+  (def path-ok-loop ((s str) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((let ((c (byte s i))) (and (fx>= c 33) (fx<= c 126))) (path-ok-loop s (fx+ i 1) n))
+      (t nil)))
+
+  ;; Pure stdlib helper `take-split`.
+  (def take-split ((xs (list i64)) (k i64) (acc (list i64))) -> (pair (list i64) (list i64))
+    (if (or (fx<= k 0) (null xs)) (cons (reverse acc) xs) (take-split (cdr xs) (fx- k 1) (cons (car xs) acc))))
+
+  ;; Pure helper `ilog2-i64`: `((n i64) (acc i64)) -> i64`.
+  (def ilog2-i64 ((n i64) (acc i64)) -> i64
+    (if (fx<= n 1) acc (ilog2-i64 (fxshr n 1) (fx+ acc 1))))
+
+  ;; Pure helper `check-nul-pad`: `((raw str) (i i64) (end i64)) -> bool`.
+  (def check-nul-pad ((raw str) (i i64) (end i64)) -> bool
+    (cond
+      ((fx>= i end) t)
+      ((not (fx= (byte raw i) 0)) nil)
+      (t (check-nul-pad raw (fx+ i 1) end))))
+
+  ;; Pure helper `digits-loop`: `((s str) (i i64) (n i64) (acc i64)) -> i64`.
+  (def digits-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
+    (cond
+      ((fx>= i n) acc)
+      ((and (fx>= (byte s i) 48) (fx<= (byte s i) 57)) (digits-loop s (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte s i) 48))))
+      (t -1)))
+
+  ;; Pure helper `ci-match?`: `((s str) (a i64) (lit str) (i i64) (m i64)) -> bool`.
+  (def ci-match? ((s str) (a i64) (lit str) (i i64) (m i64)) -> bool
+    (if (fx>= i m) t
+      (let* ((c (byte s (fx+ a i)))
+             (cl (if (and (fx>= c 65) (fx<= c 90)) (fx+ c 32) c)))
+        (if (fx= cl (byte lit i)) (ci-match? s a lit (fx+ i 1) m) nil))))
+
+  ;; Pure stdlib helper `bm-owned-map-go`.
+  (def bm-owned-map-go ((ks (list i64)) (acc (map i64 bool))) -> (map i64 bool)
+    (if (null ks) acc (bm-owned-map-go (cdr ks) (put acc (car ks) t))))
+
+  ;; Pure helper `has-upper?`: `((s str) (i i64) (n i64)) -> bool`.
+  (def has-upper? ((s str) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) nil)
+      ((and (fx>= (byte s i) 65) (fx<= (byte s i) 90)) t)
+      (t (has-upper? s (fx+ i 1) n))))
+
+  ;; Pure helper `hex-hi`: `((v i64)) -> i64`.
+  (def hex-hi ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 55 v)))
+
+  ;; Pure stdlib helper `str-in-p`.
+  (def str-in-p ((xs (list str)) (x str)) -> bool
+    (cond ((null xs) nil) ((equal (car xs) x) t) (t (str-in-p (cdr xs) x))))
+
+  ;; Pure helper `find-sse-eol`: `((s str) (i i64) (n i64)) -> i64`.
+  (def find-sse-eol ((s str) (i i64) (n i64)) -> i64
+    (cond
+      ((fx>= i n) -1)
+      ((or (fx= (byte s i) 10) (fx= (byte s i) 13)) i)
+      (t (find-sse-eol s (fx+ i 1) n))))
+
+  ;; Pure helper `grp-hash-probe-i64`: `((ks &i64-vec) (us &u8-vec) (k i64) (sl i64) (mask i64)) -> i64`.
+  (def grp-hash-probe-i64 ((ks &i64-vec) (us &u8-vec) (k i64) (sl i64) (mask i64)) -> i64
+    (cond
+      ((fx= (u8-vec-ref us sl) 0) sl)
+      ((fx= (i64-vec-ref ks sl) k) sl)
+      (t (grp-hash-probe-i64 ks us k (fxand (fx+ sl 1) mask) mask))))
+
+  ;; Pure helper `next-pow2-2`: `((n i64) (p i64)) -> i64`.
+  (def next-pow2-2 ((n i64) (p i64)) -> i64
+    (if (or (fx>= p n) (fx>= p 576460752303423488)) p (next-pow2-2 n (fxshl p 1))))
+
+  ;; Pure stdlib helper `ptr-params`.
+  (def ptr-params ((names (list str))) -> (list str)
+    (if (null names) nil
+      (let ((n (car names)))
+        (cons (cat "  .param .u64 p_" n ",")
+              (cons (cat "  .param .u64 p_" n "_len,") (ptr-params (cdr names)))))))
+
+  ;; Pure helper `chk-len`: `((lreg str) (rreg str)) -> (list str)`.
+  (def chk-len ((lreg str) (rreg str)) -> (list str)
+    (list (cat "  setp.lt.u64 %p1, " lreg ", " rreg "; or.pred %p0, %p0, %p1;")))
+
+  ;; Pure stdlib helper `null-ptr-min-lines`.
+  (def null-ptr-min-lines ((ptrs (list str)) (first bool)) -> (list str)
+    (if (null ptrs) nil
+      (cons (if first (cat "mov.u64 %rd30, " (car ptrs))
+              (cat "min.u64 %rd30, %rd30, " (car ptrs)))
+            (null-ptr-min-lines (cdr ptrs) nil))))
+
+  ;; Pure helper `hex-digit`: `((d i64)) -> str`.
+  (def hex-digit ((d i64)) -> str (sub "0123456789abcdef" d (fx+ d 1)))
+
+  ;; Pure helper `sri-skip-ws`: `((s str) (i i64) (n i64)) -> i64`.
+  (def sri-skip-ws ((s str) (i i64) (n i64)) -> i64
+    (if (and (fx< i n) (let ((b (byte s i))) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13))))
+      (sri-skip-ws s (fx+ i 1) n)
+      i))
+
+  ;; Pure helper `trim-enc-hi`: `((s str) (lo i64) (hi i64)) -> i64`.
+  (def trim-enc-hi ((s str) (lo i64) (hi i64)) -> i64
+    (if (and (fx> hi lo) (let ((b (byte s (fx- hi 1)))) (or (fx= b 32) (fx= b 9))))
+      (trim-enc-hi s lo (fx- hi 1))
+      hi))
+
+  ;; Pure helper `hset-find-slot`: `((ks &i64-vec) (us &u8-vec) (k i64) (sl i64) (mask i64)) -> i64`.
+  (def hset-find-slot ((ks &i64-vec) (us &u8-vec) (k i64) (sl i64) (mask i64)) -> i64
+    (if (or (fx= (u8-vec-ref us sl) 0) (fx= (i64-vec-ref ks sl) k))
+      sl
+      (hset-find-slot ks us k (fxand (fx+ sl 1) mask) mask)))
+
+  ;; Pure helper `ptx-version`: `((arch str)) -> str`.
+  (def ptx-version ((arch str)) -> str
+    (cond ((equal arch "sm_100") ".version 8.6")
+          ((equal arch "sm_90") ".version 8.0")
+          (t ".version 7.8")))
+
+  ;; Pure helper `chk-buf`: `((rp str) (rl str) (req str) (mask i64)) -> (list str)`.
+  (def chk-buf ((rp str) (rl str) (req str) (mask i64)) -> (list str)
+    (list (cat "  setp.eq.u64 %p0, " rp ", 0; @%p0 trap;")
+          (cat "  and.b64 %rd30, " rp ", " (str mask) "; setp.ne.u64 %p0, %rd30, 0; @%p0 trap;")
+          (cat "  setp.lt.u64 %p0, " rl ", " req "; @%p0 trap;")))
+
+  ;; Pure helper `next-pow2-3`: `((n i64) (p i64)) -> i64`.
+  (def next-pow2-3 ((n i64) (p i64)) -> i64
+    (if (fx>= p n) p (next-pow2-3 n (fx* p 2))))
+
+  ;; Pure helper `id-start?`: `((b i64)) -> bool`.
+  (def id-start? ((b i64)) -> bool
+    (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122)) (fx= b 95)))
+
+  ;; Pure stdlib helper `set-from-list`.
+  (def set-from-list ((xs (list str)) (m (map str bool))) -> (map str bool)
+    (if (null xs) m (set-from-list (cdr xs) (put m (car xs) t))))
+
+  ;; Pure stdlib helper `in-list-i`.
+  (def in-list-i ((x i64) (xs (list i64))) -> bool
+    (cond ((null xs) nil) ((fx= (car xs) x) t) (t (in-list-i x (cdr xs)))))
+
+  ;; Pure helper `ivec-fx`: `((v i64-vec) (i i64)) -> i64`.
+  (def ivec-fx ((v i64-vec) (i i64)) -> i64
+    (let ((x (i64-vec-ref v i))) (if (fixnump x) x 0)))
+
+  ;; Pure helper `space?`: `((c i64)) -> bool`.
+  (def space? ((c i64)) -> bool
+    (or (fx= c 32) (and (fx>= c 9) (fx<= c 13))))
+
+  ;; Pure stdlib helper `list-max`.
+  (def list-max ((xs (list i64)) (acc i64)) -> i64
+    (if (null xs) acc (list-max (cdr xs) (if (fx> (car xs) acc) (car xs) acc))))
+
+  ;; Pure helper `swt-mod`: `((i i64) (n i64)) -> i64`.
+  (def swt-mod ((i i64) (n i64)) -> i64
+    (let ((r (fxmod i n))) (if (fx< r 0) (fx+ r n) r)))
+
+  ;; Pure helper `grp-hash-find-empty`: `((nus &u8-vec) (nsl i64) (nmask i64)) -> i64`.
+  (def grp-hash-find-empty ((nus &u8-vec) (nsl i64) (nmask i64)) -> i64
+    (if (fx= (u8-vec-ref nus nsl) 0) nsl (grp-hash-find-empty nus (fxand (fx+ nsl 1) nmask) nmask)))
+
+  ;; Pure helper `i32-range-p`: `((x i64)) -> bool`.
+  (def i32-range-p ((x i64)) -> bool
+    (and (fx>= x -2147483648) (fx<= x 2147483647)))
+
+  ;; Pure stdlib helper `range-go`.
+  (def range-go ((a i64) (b i64) (acc (list i64))) -> (list i64)
+    (if (fx>= a b) acc (range-go a (fx- b 1) (cons (fx- b 1) acc))))
+
+  ;; Pure helper `nm`: `((pre str) (k i64)) -> sym`.
+  (def nm ((pre str) (k i64)) -> sym
+    (sym (cat pre (str k))))
+
+  ;; Pure stdlib helper `strs`.
+  (def strs ((xs (list i64))) -> (list str)
+    (if (null xs) nil (cons (str (car xs)) (strs (cdr xs)))))
+
+  ;; Pure helper `hex-nibble`: `((v i64)) -> str`.
+  (def hex-nibble ((v i64)) -> str
+    (string-ref "0123456789abcdef" (fxand v 15)))
+
+  ;; Pure stdlib helper `list-index`.
+  (def list-index ((xs (list i64)) (x i64) (i i64)) -> i64
+    (cond ((null xs) -1) ((fx= (car xs) x) i) (t (list-index (cdr xs) x (fx+ i 1)))))
+
+  ;; Pure helper `power2`: `((n i64) (x int) (a int)) -> int`.
+  (def power2 ((n i64) (x int) (a int)) -> int
+    (cond ((fx= n 0) a) ((fx= n 1) (* a x))
+          (t (power2 (fxshr n 1) (* x x) (if (fx= (fxand n 1) 0) a (* a x))))))
+
+  ;; Pure helper `ds-char-ok?`: `((b i64)) -> bool`.
+  (def ds-char-ok? ((b i64)) -> bool
+    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90))
+        (and (fx>= b 48) (fx<= b 57)) (fx= b 95)))
+
+  ;; Pure helper `ident-byte?`: `((b i64)) -> bool`.
+  (def ident-byte? ((b i64)) -> bool
+    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 48) (fx<= b 57))
+        (fx= b 45) (fx= b 95) (fx>= b 128)))
+
+  ;; Pure stdlib helper `i32-bytes`.
+  (def i32-bytes ((xs (list i64)) (acc (list str))) -> str
+    (if (null xs) (bytes-concat (reverse acc))
+      (i32-bytes (cdr xs) (cons (bytes-u32 (fxand (car xs) 4294967295)) acc))))
+
+  ;; Pure helper `ld-sl`: `((idx i64) (rp str) (rl str)) -> (list str)`.
+  (def ld-sl ((idx i64) (rp str) (rl str)) -> (list str)
+    (list (cat "  ld.param.u64 " rp ", [p" (str idx) "];")
+          (cat "  ld.param.u64 " rl ", [n" (str idx) "];")))
+
+  ;; Pure helper `count-sub-lp`: `((s str) (pat str) (pos i64) (acc i64)) -> i64`.
+  (def count-sub-lp ((s str) (pat str) (pos i64) (acc i64)) -> i64
+    (let ((idx (string-find s pat pos)))
+      (if (fx< idx 0) acc (count-sub-lp s pat (fx+ idx (len pat)) (fx+ acc 1)))))
+
+  ;; Pure helper `dt-esz`: `((dt sym)) -> i64`.
+  (def dt-esz ((dt sym)) -> i64 (if (eq dt 'f32) 4 2))
+
+  ;; Pure helper `hex-char`: `((n i64)) -> str`.
+  (def hex-char ((n i64)) -> str
+    (sub "0123456789ABCDEF" n (fx+ n 1)))
+
+  ;; Pure helper `gs-forbidden-trailer-p`: `((k str)) -> bool`.
+  (def gs-forbidden-trailer-p ((k str)) -> bool
+    (or (equal k "content-length") (equal k "host") (equal k "te")))
+
+  ;; Pure helper `utf8-cont-p`: `((b i64)) -> bool`.
+  (def utf8-cont-p ((b i64)) -> bool (and (fx>= b 128) (fx<= b 191)))
+
+  ;; Pure helper `name-start?`: `((b i64)) -> bool`.
+  (def name-start? ((b i64)) -> bool
+    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90)) (fx= b 95) (fx>= b 128)))
+
+  ;; Pure helper `narrow`: `((n int)) -> i64`.
+  (def narrow ((n int)) -> i64 (if (fixnump n) (fx+ n 0) 0))
+
+  ;; Pure helper `g-clip-at`: `((s str) (i i64)) -> i64`.
+  (def g-clip-at ((s str) (i i64)) -> i64
+    (if (and (fx> i 0) (fx= (fxand (byte s i) 192) 128)) (g-clip-at s (fx- i 1)) i))
+
+  ;; Pure helper `hex-digit-2`: `((v i64)) -> i64`.
+  (def hex-digit-2 ((v i64)) -> i64 (if (fx< v 10) (fx+ v 48) (fx+ v 55)))
+
+  ;; Pure helper `g-cont?`: `((s str) (i i64) (n i64) (lo i64) (hi i64)) -> bool`.
+  (def g-cont? ((s str) (i i64) (n i64) (lo i64) (hi i64)) -> bool
+    (and (fx< i n) (let ((b (byte s i))) (and (fx>= b lo) (fx<= b hi)))))
+
+  ;; Pure helper `digit-end`: `((s str) (i i64) (n i64)) -> i64`.
+  (def digit-end ((s str) (i i64) (n i64)) -> i64
+    (if (and (fx< i n) (fx>= (byte s i) 48) (fx<= (byte s i) 57)) (digit-end s (fx+ i 1) n) i))
+
+  ;; Pure helper `digits-val`: `((s str) (i i64) (j i64) (acc i64)) -> i64`.
+  (def digits-val ((s str) (i i64) (j i64) (acc i64)) -> i64
+    (if (fx>= i j) acc (digits-val s (fx+ i 1) j (fx+ (fx* acc 10) (fx- (byte s i) 48)))))
+
+  ;; Pure helper `alpha?`: `((b i64)) -> bool`.
+  (def alpha? ((b i64)) -> bool
+    (let ((c (fxor b 32))) (and (fx>= c 97) (fx<= c 122))))
+
+  ;; Pure helper `skip-zeros`: `((v str) (i i64) (n i64)) -> i64`.
+  (def skip-zeros ((v str) (i i64) (n i64)) -> i64
+    (if (and (fx< i n) (fx= (byte v i) 48)) (skip-zeros v (fx+ i 1) n) i))
+
+  ;; Pure stdlib helper `info-del`.
+  (def info-del ((xs (list (pair str str))) (key str) (acc (list (pair str str)))) -> (list (pair str str))
+    (cond ((null xs) (reverse acc)) ((equal (car (car xs)) key) (info-del (cdr xs) key acc)) (t (info-del (cdr xs) key (cons (car xs) acc)))))
+
+  ;; Pure stdlib helper `all-ids`.
+  (def all-ids ((i i64) (acc (list i64))) -> (list i64)
+    (if (fx< i 0) acc (all-ids (fx- i 1) (cons i acc))))
+
+  ;; Pure helper `rd-u16`: `((bs str) (off i64)) -> i64`.
+  (def rd-u16 ((bs str) (off i64)) -> i64
+    (fxor (byte bs off) (fxshl (byte bs (fx+ off 1)) 8)))
+
+  ;; Pure helper `pow2-p`: `((n i64)) -> bool`.
+  (def pow2-p ((n i64)) -> bool (and (fx> n 0) (fx= (fxand n (fx- n 1)) 0)))
+
+  ;; Pure stdlib helper `iota`.
+  (def iota ((i i64) (n i64) (acc (list i64))) -> (list i64)
+    (if (fx>= i n) (reverse acc) (iota (fx+ i 1) n (cons i acc))))
+
+  ;; Pure helper `wrap-s32`: `((x i64)) -> i64`.
+  (def wrap-s32 ((x i64)) -> i64
+    (fx- (fxand (fx+ x 2147483648) 4294967295) 2147483648))
+
+  ;; Pure stdlib helper `has-int-p`.
+  (def has-int-p ((is (list i64)) (j i64)) -> bool
+    (cond ((null is) nil) ((fx= (car is) j) t) (t (has-int-p (cdr is) j))))
+
+  ;; Pure stdlib helper `drop-n-list`.
+  (def drop-n-list ((xs (list str)) (n i64)) -> (list str)
+    (if (or (null xs) (fx<= n 0)) xs (drop-n-list (cdr xs) (fx- n 1))))
+
+  ;; Pure helper `html-ws?`: `((b i64)) -> bool`.
+  (def html-ws? ((b i64)) -> bool
+    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 12) (fx= b 13)))
+
+  ;; Pure stdlib helper `split-tids`.
+  (def split-tids ((xs (list i64)) (a (list i64)) (b (list i64))) -> (pair (list i64) (list i64))
+    (if (null xs) (cons a b) (split-tids (cdr xs) b (cons (car xs) a))))
+
+  ;; Pure stdlib helper `drop-n-2`.
+  (def drop-n-2 ((xs (list i64)) (n i64)) -> (list i64)
+    (if (or (null xs) (fx<= n 0)) xs (drop-n-2 (cdr xs) (fx- n 1))))
+
+  ;; Pure stdlib helper `i64-to-runs`.
+  (def i64-to-runs ((xs (list i64)) (acc (list (list i64)))) -> (list (list i64))
+    (if (null xs) (reverse acc) (i64-to-runs (cdr xs) (cons (list (car xs)) acc))))
+
+  ;; Pure stdlib helper `pack-u32-span`.
+  (def pack-u32-span ((v i64-vec) (i i64) (hi i64) (acc (list str))) -> str
+    (if (fx>= i hi) (bytes-concat (reverse acc)) (pack-u32-span v (fx+ i 1) hi (cons (bytes-u32 (i64-vec-ref v i)) acc))))
+
+  ;; Pure stdlib helper `seen-p`.
+  (def seen-p ((fs (list str)) (done (list (list str)))) -> bool
+    (cond ((null done) nil) ((equal fs (car done)) t) (t (seen-p fs (cdr done)))))
+
+  ;; Pure stdlib helper `lfor`.
+  (def lfor ((i i64) (hi i64) (f (fn (i64) (list str)))) -> (list str)
+    (if (fx>= i hi) nil (append (funcall f i) (lfor (fx+ i 1) hi f))))
+
+  ;; Pure helper `vec-w`: `((dt sym)) -> i64`.
+  (def vec-w ((dt sym)) -> i64 (if (eq dt 'f32) 4 8))
+
+  ;; Pure helper `lcg-next`: `((st i64)) -> i64`.
+  (def lcg-next ((st i64)) -> i64
+    (fxand (fx+ (fx* st 1103515245) 12345) 2147483647))
+
+  ;; Pure stdlib helper `iota-2`.
+  (def iota-2 ((n i64) (acc (list i64))) -> (list i64)
+    (if (fx<= n 0) acc (iota-2 (fx- n 1) (cons (fx- n 1) acc))))
+
+  ;; Pure helper `peft-key`: `((l i64) (pname str) (which str)) -> str`.
+  (def peft-key ((l i64) (pname str) (which str)) -> str
+    (cat "base_model.model.model.layers." (str l) "." pname ".lora_" which ".weight"))
+
+  ;; Pure stdlib helper `zeros`.
+  (def zeros ((n i64) (acc (list i64))) -> (list i64)
+    (if (fx<= n 0) acc (zeros (fx- n 1) (cons 0 acc))))
+
+  ;; Pure stdlib helper `dl-i32-go`.
+  (def dl-i32-go ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
+    (if (fx>= i n) (reverse acc) (dl-i32-go v (fx+ i 1) n (cons (at v i) acc))))
+
+  ;; Pure helper `float-dtype-p`: `((dt sym)) -> bool`.
+  (def float-dtype-p ((dt sym)) -> bool
+    (or (eq dt 'f32) (eq dt 'f64) (eq dt 'bf16) (eq dt 'f16)))
+
+  ;; Pure helper `fp-dt-p`: `((dt sym)) -> bool`.
+  (def fp-dt-p ((dt sym)) -> bool
+    (or (eq dt 'f32) (eq dt 'bf16) (eq dt 'f16)))
+
+  ;; Pure helper `dimacs-eol`: `((b i64)) -> bool`.
+  (def dimacs-eol ((b i64)) -> bool (or (fx= b 10) (fx= b 13)))
+
+  ;; Pure helper `ws?-3`: `((b i64)) -> bool`.
+  (def ws?-3 ((b i64)) -> bool (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12)))
+
+  ;; Pure helper `max-i64`: `((a i64) (b i64)) -> i64`.
+  (def max-i64 ((a i64) (b i64)) -> i64 (if (fx>= a b) a b))
+
+  ;; Pure helper `rg-2`: `((i i64)) -> str`.
+  (def rg-2 ((i i64)) -> str (cat "%r" (str i)))
+
+  ;; Pure helper `dt-ok-p`: `((dt sym)) -> bool`.
+  (def dt-ok-p ((dt sym)) -> bool (or (eq dt 'bf16) (eq dt 'f16) (eq dt 'f32)))
+
+)

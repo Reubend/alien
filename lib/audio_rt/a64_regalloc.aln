@@ -15,6 +15,7 @@
     stmts-peak-regs collect-v4-consts collect-s32-consts collect-sfor-aptrs)
 
   (import audio_rt.ir :as ir)
+  (import common_util :as _cu)
   (import audio_rt.a64_enc :as enc)
 
   ;; Allocated storage for one IR `SLet` local or loop counter.
@@ -127,13 +128,6 @@
   (def- first-free-slot ((used (list i64)) (cand i64)) -> i64
     (if (null (member cand used)) cand (first-free-slot used (fx+ cand 1))))
 
-  ;; Remove `v` from integer list `xs`.
-  (def- remove-int ((xs (list i64)) (v i64) (acc (list i64))) -> (list i64)
-    (cond
-      ((null xs) (reverse acc))
-      ((fx= (car xs) v) (remove-int (cdr xs) v acc))
-      (t (remove-int (cdr xs) v (cons (car xs) acc)))))
-
   ;; Allocate a register up to NEON cap `max-v` (clamped to `0..vlim`), else spill.
   (def lp-alloc-cap ((lp LocPool) (ty ir/Ty) (max-v i64)) -> (pair LocSlot LocPool)
     (let ((is-fp (or (ir/ty-float-p ty) (ir/ty-vector-p ty)))
@@ -185,7 +179,7 @@
         (if (or (ir/ty-float-p ty) (ir/ty-vector-p ty))
           (make-LocPool ug (fxand uv (fxxor -1 (fxshl 1 (vreg-to-bit idx)))) us ms mv vl gl)
           (make-LocPool (fxand ug (fxxor -1 (fxshl 1 (greg-to-bit idx)))) uv us ms mv vl gl))
-        (make-LocPool ug uv (remove-int us idx nil) ms mv vl gl))))
+        (make-LocPool ug uv (_cu/remove-int us idx nil) ms mv vl gl))))
 
   ;; Release every `LocSlot` in `sls`.
   (def lp-free-list ((lp LocPool) (sls (list LocSlot))) -> LocPool

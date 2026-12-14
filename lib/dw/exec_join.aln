@@ -15,6 +15,7 @@
     dw-exec-q6-asof-features)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.column :as c)
   (import dw.plan :as p)
@@ -24,13 +25,9 @@
   ;; 1. Fast Star-Schema HashJoin + DirectArray Group-By (Q4)
   ;; ---------------------------------------------------------------------------
 
-  ;; Compute smallest power-of-two table size >= 2 * n (minimum 64).
-  (def- next-pow2-loop ((target i64) (p2 i64)) -> i64
-    (if (or (fx>= p2 target) (fx>= p2 576460752303423488)) p2 (next-pow2-loop target (fxshl p2 1))))
-
   ;; Smallest power of 2 >= target (at least 64).
   (def- ht-size-for ((n i64)) -> i64
-    (next-pow2-loop (fx* (if (fx< n 32) 32 n) 2) 64))
+    (_cu/next-pow2-2 (fx* (if (fx< n 32) 32 n) 2) 64))
 
   ;; Count qualifying build rows (non-NULL uid/seg/tier && tier >= min_tier) so HT sizes to exact qualifying count!
   (def- q4-count-qual-row ((uk-bm (? i64-vec)) (us-bm (? i64-vec)) (ut i32-vec) (ut-bm (? i64-vec))
@@ -54,13 +51,6 @@
                               (q4-count-qual-row (c/dw-col-valid (pvec-ref cols u-k))
                                                  (c/dw-col-valid (pvec-ref cols u-s))
                                                  ut (c/dw-col-valid tc) min-tier 0 (c/dwchunk-rows ch) acc)))))
-
-  ;; Collision-only build tail helper (only entered on ~8% of build rows after probe 0 collides!).
-  ;; Linear-probe borrowed (bkeys, bused) for uid or an empty slot from slot (strictly self-tail, O(1) stack).
-  (def- q4-find-slot ((bkeys &i64-vec) (bused &u8-vec) (uid i64) (slot i64) (mask i64)) -> i64
-    (if (or (fx= (u8-vec-ref bused slot) 0) (fx= (i64-vec-ref bkeys slot) uid))
-      slot
-      (q4-find-slot bkeys bused uid (fxand (fx+ slot 1) mask) mask)))
 
   ;; Self-tail-recursive build loop across all users chunks [ci..nc) (inlines 1st probe; O(1) Wasm32 call stack).
   (def- q4-build-loop ((seed i64) (chs (pvec c/DwChunk)) (ci i64) (nc i64)
@@ -88,7 +78,7 @@
               (s0 (fxand (s/dw-fast-hash-i64 seed uid) mask))
               (sl (if (or (fx= (u8-vec-ref bused s0) 0) (fx= (i64-vec-ref bkeys s0) uid))
                     s0
-                    (q4-find-slot bkeys bused uid (fxand (fx+ s0 1) mask) mask)))
+                    (_cu/hset-find-slot bkeys bused uid (fxand (fx+ s0 1) mask) mask)))
               (mn2 (cond ((fx= bcnt 0) uid) ((< uid mn) uid) (t mn)))
               (mx2 (cond ((fx= bcnt 0) uid) ((> uid mx) uid) (t mx))))
          (q4-build-loop seed chs ci nc u-k u-s u-t min-tier uk uk-bm us us-bm ut ut-bm (fx+ i 1) n mask

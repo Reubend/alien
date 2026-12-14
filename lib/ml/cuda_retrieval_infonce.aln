@@ -18,6 +18,7 @@
 
 (module ml.cuda_retrieval_infonce
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (import ml.math_pure :as mp)
   (import ml.bin_codec :as bc)
   (export InfoNceCfg make-infoncecfg infoncecfg-p
@@ -127,12 +128,6 @@
                   " B=" (str (twotowercfg-b-size c)) " N=" (str (twotowercfg-n-items c))
                   " D=" (str (twotowercfg-d-dim c))))))
 
-  ;; Element byte width for supported floating-point dtypes (f32=4, bf16/f16=2).
-  (def- dt-esz ((dt sym)) -> i64 (if (eq dt 'f32) 4 2))
-
-  ;; Pointer alignment bitmask for supported floating-point dtypes (f32=3, bf16/f16=1).
-  (def- dt-align-mask ((dt sym)) -> i64 (if (eq dt 'f32) 3 1))
-
   ;; ---------------------------------------------------------------------------
   ;; Shared PTX safety prologues & 256-thread SMEM halving-tree reduction
   ;; ---------------------------------------------------------------------------
@@ -163,7 +158,7 @@
 
   ;; Two-stage safety prologue for alien_infonce_logq_fwd_bwd_{f32,bf16,f16}.
   (def- ince-guard ((dt sym)) -> (list str)
-    (let ((sh (if (fx= (dt-esz dt) 4) "2" "1")))
+    (let ((sh (if (fx= (_cu/dt-esz dt) 4) "2" "1")))
       (mr/cat-lines
         (list
           (stage-a-common 8192)
@@ -183,7 +178,7 @@
                   "setp.lt.u64 %p29, %rd23, %rd29" "or.pred %p28, %p28, %p29"
                   "setp.lt.u64 %p29, %rd24, %rd28" "or.pred %p28, %p28, %p29"))
           (mr/extra-lines
-            (list (mr/elem-align-check (list "%rd1" "%rd5") (dt-align-mask dt))
+            (list (mr/elem-align-check (list "%rd1" "%rd5") (_cu/elem-mask dt))
                   (mr/elem-align-check (list "%rd2" "%rd3" "%rd4") 3)))
           (mr/map-ins
             (list (cat "shl.b64 %rd26, %rd28, " sh)
@@ -201,7 +196,7 @@
 
   ;; Two-stage safety prologue for alien_l2norm_fwd_bwd_{f32,bf16,f16}.
   (def- l2n-guard ((dt sym)) -> (list str)
-    (let ((sh (if (fx= (dt-esz dt) 4) "2" "1")))
+    (let ((sh (if (fx= (_cu/dt-esz dt) 4) "2" "1")))
       (mr/cat-lines
         (list
           (stage-a-common 4096)
@@ -218,7 +213,7 @@
                   "setp.lt.u64 %p29, %rd22, %rd29" "or.pred %p28, %p28, %p29"
                   "setp.lt.u64 %p29, %rd23, %rd28" "or.pred %p28, %p28, %p29"))
           (mr/extra-lines
-            (list (mr/elem-align-check (list "%rd1" "%rd2" "%rd4") (dt-align-mask dt))
+            (list (mr/elem-align-check (list "%rd1" "%rd2" "%rd4") (_cu/elem-mask dt))
                   (mr/elem-align-check (list "%rd3") 3)))
           (mr/map-ins
             (list (cat "shl.b64 %rd26, %rd28, " sh)
@@ -495,15 +490,6 @@
           (make-incekspec (l2norm-name 'bf16) (l2norm-ptx-for arch 'bf16) 256)
           (make-incekspec (l2norm-name 'f16) (l2norm-ptx-for arch 'f16) 256)))
 
-  ;; Encodes an unsigned 32-bit scalar kernel argument for PLAN_CREATE.
-  (def- u32a ((n i64)) -> str (cat "s:u32:" (str n)))
-
-  ;; Encodes a read-only tensor pointer kernel argument for PLAN_CREATE.
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-
-  ;; Encodes a writable tensor pointer kernel argument for PLAN_CREATE.
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-
   ;; Pure PLAN_CREATE builder for standalone fused InfoNCE + Log-Q forward + backward.
   (def infonce-plan-build ((c InfoNceCfg) (refs (map str str)) (kids (map str i64))) -> IncePlan
     (let* ((_ok (check-in-cfg! "infonce-plan-build" c))
@@ -514,11 +500,11 @@
            (p0 (mr/make-mpe nil 0))
            (p1 (mr/pe-alloc p0 'f32 bb nil)) (lo-reg (mr/pe-last-reg p1))
            (p2 (mr/pe-alloc p1 dt (fx* bb nn) nil)) (ds-reg (mr/pe-last-reg p2))
-           (kargs (list (rd dt rs) (rd 'i32 rp) (rd 'f32 rq)
-                        (wr 'f32 (mr/pe-rref lo-reg)) (wr dt (mr/pe-rref ds-reg))
-                        (u32a bb) (u32a nn)
-                        (u32a (infoncecfg-inv-tau-bits c)) (u32a (infoncecfg-scale-bits c))
-                        (u32a (infoncecfg-flags c))))
+           (kargs (list (_cu/rd dt rs) (_cu/rd 'i32 rp) (_cu/rd 'f32 rq)
+                        (_cu/wr 'f32 (mr/pe-rref lo-reg)) (_cu/wr dt (mr/pe-rref ds-reg))
+                        (_cu/u32a bb) (_cu/u32a nn)
+                        (_cu/u32a (infoncecfg-inv-tau-bits c)) (_cu/u32a (infoncecfg-scale-bits c))
+                        (_cu/u32a (infoncecfg-flags c))))
            (p3 (mr/pe-klaunch "infonce-plan" p2 kids (infonce-name dt) (infonce-grid bb) 256 kargs))
            (rm (put (put (map) "losses" lo-reg) "d_sim" ds-reg)))
       (make-inceplan (reverse (mr/mpe-rev p3)) (list lo-reg ds-reg) (infonce-output-keys) rm)))
@@ -541,14 +527,14 @@
            (p1 (mr/pe-alloc p0 'f32 bb nil)) (r-invq (mr/pe-last-reg p1))
            (p2 (mr/pe-alloc p1 dt (fx* bb dd) nil)) (r-qn (mr/pe-last-reg p2))
            (p3 (mr/pe-klaunch "two-tower-plan" p2 kids l2k (l2norm-grid bb) 256
-                              (list (rd dt rq) (rd dt rq) (wr 'f32 (mr/pe-rref r-invq))
-                                    (wr dt (mr/pe-rref r-qn)) (u32a bb) (u32a dd) (u32a eps) (u32a 0))))
+                              (list (_cu/rd dt rq) (_cu/rd dt rq) (_cu/wr 'f32 (mr/pe-rref r-invq))
+                                    (_cu/wr dt (mr/pe-rref r-qn)) (_cu/u32a bb) (_cu/u32a dd) (_cu/u32a eps) (_cu/u32a 0))))
            ;; 2. l2norm_fwd(K) -> k_norm [N, D], inv_k [N]
            (p4 (mr/pe-alloc p3 'f32 nn nil)) (r-invk (mr/pe-last-reg p4))
            (p5 (mr/pe-alloc p4 dt (fx* nn dd) nil)) (r-kn (mr/pe-last-reg p5))
            (p6 (mr/pe-klaunch "two-tower-plan" p5 kids l2k (l2norm-grid nn) 256
-                              (list (rd dt rk) (rd dt rk) (wr 'f32 (mr/pe-rref r-invk))
-                                    (wr dt (mr/pe-rref r-kn)) (u32a nn) (u32a dd) (u32a eps) (u32a 0))))
+                              (list (_cu/rd dt rk) (_cu/rd dt rk) (_cu/wr 'f32 (mr/pe-rref r-invk))
+                                    (_cu/wr dt (mr/pe-rref r-kn)) (_cu/u32a nn) (_cu/u32a dd) (_cu/u32a eps) (_cu/u32a 0))))
            ;; 3. S [B, N] = Q_norm [B, D] @ K_norm^T [D, N]
            (p7 (mr/pe-bmm p6 (mr/pe-rref r-qn) (mr/pe-rref r-kn) 1 bb nn dd nil t))
            (r-sim (mr/pe-last-reg p7))
@@ -556,12 +542,12 @@
            (p8 (mr/pe-alloc p7 'f32 bb nil)) (r-lo (mr/pe-last-reg p8))
            (p9 (mr/pe-alloc p8 dt (fx* bb nn) nil)) (r-ds (mr/pe-last-reg p9))
            (p10 (mr/pe-klaunch "two-tower-plan" p9 kids ink (infonce-grid bb) 256
-                               (list (rd dt (mr/pe-rref r-sim)) (rd 'i32 rp) (rd 'f32 rlq)
-                                     (wr 'f32 (mr/pe-rref r-lo)) (wr dt (mr/pe-rref r-ds))
-                                     (u32a bb) (u32a nn)
-                                     (u32a (twotowercfg-inv-tau-bits c))
-                                     (u32a (twotowercfg-scale-bits c))
-                                     (u32a (twotowercfg-flags c)))))
+                               (list (_cu/rd dt (mr/pe-rref r-sim)) (_cu/rd 'i32 rp) (_cu/rd 'f32 rlq)
+                                     (_cu/wr 'f32 (mr/pe-rref r-lo)) (_cu/wr dt (mr/pe-rref r-ds))
+                                     (_cu/u32a bb) (_cu/u32a nn)
+                                     (_cu/u32a (twotowercfg-inv-tau-bits c))
+                                     (_cu/u32a (twotowercfg-scale-bits c))
+                                     (_cu/u32a (twotowercfg-flags c)))))
            ;; 5. dQ_norm [B, D] = dS [B, N] @ K_norm [N, D]
            (p11 (mr/pe-bmm p10 (mr/pe-rref r-ds) (mr/pe-rref r-kn) 1 bb dd nn nil nil))
            (r-dqn (mr/pe-last-reg p11))
@@ -571,15 +557,15 @@
            ;; 7. dQ [B, D] = l2norm_bwd(Q_norm, dQ_norm, inv_q)
            (p13 (mr/pe-alloc p12 dt (fx* bb dd) nil)) (r-dq (mr/pe-last-reg p13))
            (p14 (mr/pe-klaunch "two-tower-plan" p13 kids l2k (l2norm-grid bb) 256
-                               (list (rd dt (mr/pe-rref r-qn)) (rd dt (mr/pe-rref r-dqn))
-                                     (rd 'f32 (mr/pe-rref r-invq)) (wr dt (mr/pe-rref r-dq))
-                                     (u32a bb) (u32a dd) (u32a eps) (u32a 1))))
+                               (list (_cu/rd dt (mr/pe-rref r-qn)) (_cu/rd dt (mr/pe-rref r-dqn))
+                                     (_cu/rd 'f32 (mr/pe-rref r-invq)) (_cu/wr dt (mr/pe-rref r-dq))
+                                     (_cu/u32a bb) (_cu/u32a dd) (_cu/u32a eps) (_cu/u32a 1))))
            ;; 8. dK [N, D] = l2norm_bwd(K_norm, dK_norm, inv_k)
            (p15 (mr/pe-alloc p14 dt (fx* nn dd) nil)) (r-dk (mr/pe-last-reg p15))
            (p16 (mr/pe-klaunch "two-tower-plan" p15 kids l2k (l2norm-grid nn) 256
-                               (list (rd dt (mr/pe-rref r-kn)) (rd dt (mr/pe-rref r-dkn))
-                                     (rd 'f32 (mr/pe-rref r-invk)) (wr dt (mr/pe-rref r-dk))
-                                     (u32a nn) (u32a dd) (u32a eps) (u32a 1))))
+                               (list (_cu/rd dt (mr/pe-rref r-kn)) (_cu/rd dt (mr/pe-rref r-dkn))
+                                     (_cu/rd 'f32 (mr/pe-rref r-invk)) (_cu/wr dt (mr/pe-rref r-dk))
+                                     (_cu/u32a nn) (_cu/u32a dd) (_cu/u32a eps) (_cu/u32a 1))))
            (rm (put (put (put (put (put (map) "losses" r-lo) "d_q" r-dq) "d_k" r-dk)
                          "d_sim" r-ds) "sim" r-sim)))
       (make-inceplan (reverse (mr/mpe-rev p16))

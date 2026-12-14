@@ -14,6 +14,7 @@
 
 (module ml.qwen3_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -138,10 +139,6 @@
   (def- qkv-width ((c Q3Config)) -> i64
     (fx+ (q-width c) (fx* 2 (kv-width c))))
 
-  ;; Layer tensor name helper.
-  (def- lname ((l i64) (suffix str)) -> str
-    (cat "model.layers." (str l) "." suffix))
-
   ;; Joins command tokens with spaces.
   (def- j ((xs (list any))) -> str
     (string-join (map-str xs) " "))
@@ -154,17 +151,9 @@
   (def- ok! ((what str) (r (pair sym any))) -> any
     (if (eq (car r) 'ok) (cdr r) (error (cat "qwen3_serve: " what ": " (str (cdr r))))))
 
-  ;; Product of a shape list.
-  (def- prod ((xs (list i64))) -> i64
-    (if (null xs) 1 (fx* (car xs) (prod (cdr xs)))))
-
   ;; Repeats integer v n times.
   (def- rep ((v i64) (n i64)) -> (list i64)
-    (rep-go v n nil))
-
-  ;; Tail-recursive builder for rep.
-  (def- rep-go ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-go v (fx- n 1) (cons v acc))))
+    (_cu/rep-go v n nil))
 
   ;; List of n nils.
   (def- rep-nil ((n i64) (acc (list any))) -> (list any)
@@ -196,13 +185,9 @@
       (l3/l3-call! sess (cat "FREE " (str src)))
       t))
 
-  ;; Value of one hex digit byte.
-  (def- hexdig ((b i64)) -> i64
-    (cond ((fx<= b 57) (fx- b 48)) ((fx<= b 70) (fx- b 55)) (t (fx- b 87))))
-
   ;; Byte value of two hex digits at offset o.
   (def- hexbyte ((h str) (o i64)) -> i64
-    (fx+ (fx* 16 (hexdig (byte h o))) (hexdig (byte h (fx+ o 1)))))
+    (fx+ (fx* 16 (_cu/hexdig (byte h o))) (_cu/hexdig (byte h (fx+ o 1)))))
 
   ;; Decodes little-endian i32 values from lowercase hex.
   (def- hex-i32s ((hex str) (i i64) (n i64) (acc (list i64))) -> (list i64)
@@ -213,17 +198,13 @@
                       (fxor (fxshl (hexbyte hex (fx+ o 4)) 16) (fxshl (hexbyte hex (fx+ o 6)) 24)))))
         (hex-i32s hex (fx+ i 1) n (cons (if (fx>= u 2147483648) (fx- u 4294967296) u) acc)))))
 
-  ;; Converts first n elements of an i32-vec to a list.
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
-
   ;; Reads an i32 device slot of n elements via DOWNLOAD_INLINE fast path.
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
     (let* ((p (l3/l3-call! sess (cat "DOWNLOAD_INLINE " (str h))))
            (parts (s/split-ws p)))
       (if (and (fx= (length parts) 3) (equal (car parts) "INLINE"))
         (hex-i32s (nth 2 parts) 0 n nil)
-        (i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))))
+        (_cu/i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))))
 
   ;; ---------------------------------------------------------------------------
   ;; Synthetic checkpoints (Qwen3 Dense + Qwen3 MoE with QK-Norm)
@@ -235,9 +216,9 @@
       acc
       (let ((pfx (cat "mlp.experts." (str e) ".")))
         (expert-params l (fx+ e 1) ne d mf os
-                       (append (list (list (lname l (cat pfx "down_proj.weight")) (list d mf) 0.0 os)
-                                     (list (lname l (cat pfx "up_proj.weight")) (list mf d) 0.0 0.02)
-                                     (list (lname l (cat pfx "gate_proj.weight")) (list mf d) 0.0 0.02))
+                       (append (list (list (_cu/lname l (cat pfx "down_proj.weight")) (list d mf) 0.0 os)
+                                     (list (_cu/lname l (cat pfx "up_proj.weight")) (list mf d) 0.0 0.02)
+                                     (list (_cu/lname l (cat pfx "gate_proj.weight")) (list mf d) 0.0 0.02))
                                acc)))))
 
   ;; Appends parameter specs for layers l..nl-1 (reversed).
@@ -246,22 +227,22 @@
       acc
       (let* ((d (q3config-dim c)) (hd (q3config-head-dim c)) (q (q-width c)) (kv (kv-width c))
              (os (f64/ 0.02 (f64sqrt (f64 (fx* 2 (q3config-n-layers c))))))
-             (attn-ps (list (list (lname l "self_attn.o_proj.weight") (list d q) 0.0 os)
-                            (list (lname l "self_attn.k_norm.weight") (list hd) 1.0 0.05)
-                            (list (lname l "self_attn.q_norm.weight") (list hd) 1.0 0.05)
-                            (list (lname l "self_attn.v_proj.weight") (list kv d) 0.0 0.02)
-                            (list (lname l "self_attn.k_proj.weight") (list kv d) 0.0 0.02)
-                            (list (lname l "self_attn.q_proj.weight") (list q d) 0.0 0.02)
-                            (list (lname l "post_attention_layernorm.weight") (list d) 1.0 0.05)
-                            (list (lname l "input_layernorm.weight") (list d) 1.0 0.05)))
+             (attn-ps (list (list (_cu/lname l "self_attn.o_proj.weight") (list d q) 0.0 os)
+                            (list (_cu/lname l "self_attn.k_norm.weight") (list hd) 1.0 0.05)
+                            (list (_cu/lname l "self_attn.q_norm.weight") (list hd) 1.0 0.05)
+                            (list (_cu/lname l "self_attn.v_proj.weight") (list kv d) 0.0 0.02)
+                            (list (_cu/lname l "self_attn.k_proj.weight") (list kv d) 0.0 0.02)
+                            (list (_cu/lname l "self_attn.q_proj.weight") (list q d) 0.0 0.02)
+                            (list (_cu/lname l "post_attention_layernorm.weight") (list d) 1.0 0.05)
+                            (list (_cu/lname l "input_layernorm.weight") (list d) 1.0 0.05)))
              (acc1 (append attn-ps acc))
              (acc2 (if (q3-is-moe c)
                      (expert-params l 0 (q3config-n-experts c) d (q3config-moe-ffn c) os
-                                    (cons (list (lname l "mlp.gate.weight") (list (q3config-n-experts c) d) 0.0 0.05) acc1))
+                                    (cons (list (_cu/lname l "mlp.gate.weight") (list (q3config-n-experts c) d) 0.0 0.05) acc1))
                      (let ((f (q3config-ffn c)))
-                       (append (list (list (lname l "mlp.down_proj.weight") (list d f) 0.0 os)
-                                     (list (lname l "mlp.up_proj.weight") (list f d) 0.0 0.02)
-                                     (list (lname l "mlp.gate_proj.weight") (list f d) 0.0 0.02))
+                       (append (list (list (_cu/lname l "mlp.down_proj.weight") (list d f) 0.0 os)
+                                     (list (_cu/lname l "mlp.up_proj.weight") (list f d) 0.0 0.02)
+                                     (list (_cu/lname l "mlp.gate_proj.weight") (list f d) 0.0 0.02))
                                acc1)))))
         (layer-params c (fx+ l 1) acc2))))
 
@@ -280,7 +261,7 @@
     (if (null ps)
       t
       (let* ((p (car ps))
-             (h (l3/l3-alloc! sess "bf16" (prod (nth 1 p)))))
+             (h (l3/l3-alloc! sess "bf16" (_cu/prod (nth 1 p)))))
         (l3/l3-call! sess (j (list "L3_RANDN" h seed idx (nth 2 p) (nth 3 p))))
         (ok! "save add" (st/st-save-add! sess wid (nth 0 p) (nth 1 p) h))
         (gen-params sess wid (cdr ps) seed (fx+ idx 1)))))
@@ -342,17 +323,17 @@
   ;; Loads and quantizes one Qwen3 layer (Dense or 128-expert MoE).
   (def- load-one-layer! ((sess rt/RtSession) (fid i64) (c Q3Config) (l i64)) -> Q3Layer (!io !net !try)
     (let* ((d (q3config-dim c))
-           (an (ok! "attn norm" (st/st-load! sess fid (lname l "input_layernorm.weight") "bf16")))
-           (fn (ok! "ffn norm" (st/st-load! sess fid (lname l "post_attention_layernorm.weight") "bf16")))
-           (qn (ok! "q norm" (st/st-load! sess fid (lname l "self_attn.q_norm.weight") "bf16")))
-           (kn (ok! "k norm" (st/st-load! sess fid (lname l "self_attn.k_norm.weight") "bf16")))
+           (an (ok! "attn norm" (st/st-load! sess fid (_cu/lname l "input_layernorm.weight") "bf16")))
+           (fn (ok! "ffn norm" (st/st-load! sess fid (_cu/lname l "post_attention_layernorm.weight") "bf16")))
+           (qn (ok! "q norm" (st/st-load! sess fid (_cu/lname l "self_attn.q_norm.weight") "bf16")))
+           (kn (ok! "k norm" (st/st-load! sess fid (_cu/lname l "self_attn.k_norm.weight") "bf16")))
            (qkv (load-w4! sess fid (qkv-width c) d
-                          (list (lname l "self_attn.q_proj.weight") (lname l "self_attn.k_proj.weight")
-                                (lname l "self_attn.v_proj.weight"))))
-           (o (load-w4! sess fid d (q-width c) (list (lname l "self_attn.o_proj.weight")))))
+                          (list (_cu/lname l "self_attn.q_proj.weight") (_cu/lname l "self_attn.k_proj.weight")
+                                (_cu/lname l "self_attn.v_proj.weight"))))
+           (o (load-w4! sess fid d (q-width c) (list (_cu/lname l "self_attn.o_proj.weight")))))
       (if (q3-is-moe c)
         (let* ((ne (q3config-n-experts c)) (mf (q3config-moe-ffn c))
-               (rtr (ok! "router" (st/st-load! sess fid (lname l "mlp.gate.weight") "bf16")))
+               (rtr (ok! "router" (st/st-load! sess fid (_cu/lname l "mlp.gate.weight") "bf16")))
                (gup (l3/l3-alloc! sess "u32" (fx* ne (w4t/w4t-packed-numel (fx* 2 mf) d))))
                (gus (l3/l3-alloc! sess "f32" (fx* ne (fx* (fx* 2 mf) (fx/ d 128)))))
                (dnp (l3/l3-alloc! sess "u32" (fx* ne (w4t/w4t-packed-numel d mf))))
@@ -360,8 +341,8 @@
           (l3/l3-call! sess (j (list "Q3_LOAD_MOE_LAYER_W4" fid l ne mf d gup gus dnp dns)))
           (make-q3layer an fn qn kn (car qkv) (cdr qkv) (car o) (cdr o) rtr gup gus dnp dns))
         (let* ((f (q3config-ffn c))
-               (gu (load-w4! sess fid (fx* 2 f) d (list (lname l "mlp.gate_proj.weight") (lname l "mlp.up_proj.weight"))))
-               (dn (load-w4! sess fid d f (list (lname l "mlp.down_proj.weight")))))
+               (gu (load-w4! sess fid (fx* 2 f) d (list (_cu/lname l "mlp.gate_proj.weight") (_cu/lname l "mlp.up_proj.weight"))))
+               (dn (load-w4! sess fid d f (list (_cu/lname l "mlp.down_proj.weight")))))
           (make-q3layer an fn qn kn (car qkv) (cdr qkv) (car o) (cdr o) 0 (car gu) (cdr gu) (car dn) (cdr dn))))))
 
   ;; Loads layers l..nl-1 into a list.
@@ -782,13 +763,9 @@
   (def- same-len ((ps (list any)) (n i64)) -> bool
     (cond ((null ps) t) ((not (fx= (length (car ps)) n)) nil) (t (same-len (cdr ps) n))))
 
-  ;; Reverses xs onto acc.
-  (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
-
   ;; Flattens a list of token lists.
   (def- flat ((xs (list any)) (acc (list i64))) -> (list i64)
-    (if (null xs) (reverse acc) (flat (cdr xs) (rev-onto (car xs) acc))))
+    (if (null xs) (reverse acc) (flat (cdr xs) (_cu/rev-onto (car xs) acc))))
 
   ;; Slot ids of positions p..sl-1 of one block list.
   (def- seq-slots ((bl (list i64)) (p i64) (sl i64) (acc (list i64))) -> (list i64)
@@ -797,10 +774,6 @@
   ;; Paged-KV slot mapping for all prompts.
   (def- prefill-slots ((blocks (list any)) (sl i64) (acc (list i64))) -> (list i64)
     (if (null blocks) (reverse acc) (prefill-slots (cdr blocks) sl (seq-slots (car blocks) 0 sl acc))))
-
-  ;; Index of the last prompt token of each sequence.
-  (def- last-idx ((bp i64) (sl i64) (i i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i bp) (reverse acc) (last-idx bp sl (fx+ i 1) (cons (fx- (fx* (fx+ i 1) sl) 1) acc))))
 
   ;; Prefills bp equal-length prompts into paged KV blocks and samples each first token: (first-tokens . logits-or-0).
   (def q3-prefill! ((sess rt/RtSession) (e Q3Engine) (prompts (list any)) (blocks (list any)) (keep-logits bool))
@@ -823,7 +796,7 @@
                    nil))
            (ids (upload-i32! sess (flat prompts nil)))
            (slots (upload-i32! sess (prefill-slots blocks sl nil)))
-           (lidx (upload-i32! sess (last-idx bp sl 0 nil)))
+           (lidx (upload-i32! sess (_cu/last-idx bp sl 0 nil)))
            (bufs (list (l3/l3-alloc! sess "bf16" (fx* tt d)) (l3/l3-alloc! sess "bf16" (fx* tt d))
                        (l3/l3-alloc! sess "bf16" (fx* tt d)) (l3/l3-alloc! sess "bf16" (fx* tt (qkv-width c)))
                        (l3/l3-alloc! sess "bf16" (fx* tt qd)) (l3/l3-alloc! sess "bf16" (fx* tt kvw))
@@ -857,15 +830,9 @@
   ;; Generation & static-batch benchmarking
   ;; ---------------------------------------------------------------------------
 
-  ;; Pads one block-table row to n entries with -1.
-  (def- bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (cond ((fx<= n 0) (reverse acc))
-          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
-          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
-
   ;; Flattens per-sequence block lists into a row-major [B, mbps] table.
   (def- block-table ((seqs (list any)) (mbps i64)) -> (list i64)
-    (if (null seqs) nil (append (bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
+    (if (null seqs) nil (append (_cu/bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
 
   ;; Splits xs into the first n elements and the remainder.
   (def- take ((xs (list any)) (n i64) (acc (list any))) -> (pair (list any) (list any))

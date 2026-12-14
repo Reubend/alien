@@ -2,6 +2,7 @@
 ;;; The public boundary accepts dynamic values and returns Result or Option without raising.
 (module cbor
   (import result :as res)
+  (import common_util :as _cu)
   (import json :as json)
   (import json_scan :as scan)
   (import datetime :as dt)
@@ -1626,13 +1627,11 @@
              (_ (res/None)))
            (res/None))))
       (_ (cbor-int-value v))))
-  ;; Recognizes a decimal byte without admitting non-ASCII digits.
-  (def- digit? ((b i64)) -> bool (and (fx>= b 48) (fx<= b 57)))
   ;; Parses a two-digit clock field after its enclosing span has been checked.
   (def- decimal2 ((s str) (i i64)) -> i64
-    (let ((a (byte s i)) (b (byte s (fx+ i 1)))) (if (and (digit? a) (digit? b)) (fx- (fx+ (fx* a 10) b) 528) -1)))
+    (let ((a (byte s i)) (b (byte s (fx+ i 1)))) (if (and (_cu/digit? a) (_cu/digit? b)) (fx- (fx+ (fx* a 10) b) 528) -1)))
   ;; Skips the optional RFC 3339 fractional seconds without rounding them.
-  (def- digits-end ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (digit? (byte s i))) (digits-end s (fx+ i 1) n) i))
+  (def- digits-end ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (_cu/digit? (byte s i))) (digits-end s (fx+ i 1) n) i))
   ;; Checks a timestamp zone, including the RFC 3339 unknown-local-offset spelling.
   (def- timezone? ((s str) (i i64) (n i64)) -> bool
     (and (fx< i n)

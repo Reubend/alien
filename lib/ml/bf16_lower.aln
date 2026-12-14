@@ -12,6 +12,7 @@
 
 (module ml.bf16_lower
   (import ml.tensor :as ten)
+  (import common_util :as _cu)
   (import ml.graph :as gr)
   (import ml.shape :as sh)
   (import ml.fuse :as fu)
@@ -156,7 +157,7 @@
       (if (eq (car vl) 'err)
         vl
         (let ((ns (at vl 1)))
-          (cons 'ok (fru/fmt-copy-strided ref (at vl 3) ns (at vl 2) (product ns) 0 (sh/shape-contiguous-strides ns)))))))
+          (cons 'ok (fru/fmt-copy-strided ref (at vl 3) ns (at vl 2) (_cu/prod ns) 0 (sh/shape-contiguous-strides ns)))))))
 
   ;; The cuBLAS GEMM / BMM line of a 16-bit product of nodes ins with bound refs (a folded transpose is bound to
   ;; its source and flagged by ta / tb): 2-D GEMM, [.., m, k] @ [k, n] flattened to one GEMM, or a BMM over
@@ -178,10 +179,6 @@
         ((and (fx= ra 3) (fx= rb 3) (fx= (car a-sh) (car b-sh)))
          (cons 'ok (cat "BMM " ops (str (car a-sh)) " " (str (at a-sh 1)) tail)))
         (t (cons 'err "ml-compile-plan: CUDA 16-bit matmul needs equal batch dims or a 2-D right operand")))))
-
-  ;; Product of a shape's dims.
-  (def- product ((sh (list i64))) -> i64
-    (if (null sh) 1 (fx* (car sh) (product (cdr sh)))))
 
   ;; Product of every dim but the last: the row count of a flattened [.., m, k] operand, defined when k = 0.
   (def- product-init ((sh (list i64))) -> i64
@@ -541,14 +538,10 @@
     (let ((base (cat "proj." (str i))))
       (prec-linear-keep prec x (pget params (cat base ".w")) (pget params (cat base ".b")))))
 
-  ;; Last dimension of a non-empty shape.
-  (def- last-dim ((sh (list i64))) -> i64
-    (if (null (cdr sh)) (car sh) (last-dim (cdr sh))))
-
   ;; Fast f32 LayerNorm over the last axis: stays in f32 (no f64 widening), uses block/warp reductions,
   ;; and lets cuda_fuse_lower fuse centering, variance, affine, and 16-bit cast.
   (def- fast-layernorm-f32 ((x ten/Tensor) (w ten/Tensor) (b ten/Tensor) (eps f64)) -> ten/Tensor
-    (let* ((d (last-dim (ten/tensor-shape x)))
+    (let* ((d (_cu/last-i64 (ten/tensor-shape x)))
            (inv-d (ten/tensor-full '() 'f32 (f64/ 1.0 (f64 d))))
            (mu (ops/t-mul (ops/t-sum x -1 t) inv-d))
            (xc (ops/t-sub x mu))

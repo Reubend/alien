@@ -21,6 +21,7 @@
 
 (module ml.llama3_lora_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.safetensors :as st)
   (import ml.llama3_serve :as l3)
@@ -57,10 +58,6 @@
     (let ((h (alloc! sess dt n)))
       (call! sess (j (list "SV_ZERO" h (if (fx< n 1) 1 n))))
       h))
-
-  ;; Maximum / minimum of two integers.
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
 
   ;; n copies of v.
   (def- rep ((v any) (n i64) (acc (list any))) -> (list any)
@@ -316,7 +313,7 @@
   ;; f32 workspace elements per row of SV_LORA_SGMV for a K-wide input and nseg fused parts:
   ;; (min(32, ceil(K/128)) + 1) nseg R.
   (def- ws-row ((rr i64) (k i64) (nseg i64)) -> i64
-    (fx* (fx+ (imin 32 (fx/ (fx+ k 127) 128)) 1) (fx* nseg rr)))
+    (fx* (fx+ (_cu/imin 32 (fx/ (fx+ k 127) 128)) 1) (fx* nseg rr)))
 
   ;; Per-engine LoRA scratch for steps of up to tmax tokens: aids i32 [tmax] (adapter id per token row, -1 = base), tab
   ;; (SV_LORA_PLAN chunk table), lf f32 [tmax, max fused width] (GEMM output), ws f32 (split partials + h), ctr (the
@@ -326,8 +323,8 @@
            (aids (alloc! sess "i32" tmax))
            (_a (call! sess (j (list "SV_SET_I32" aids (string-join (map-str (rep -1 tmax nil) nil) ",")))))
            (tab (zalloc! sess "i32" (fx+ (fx+ 2 (fx* 4 mc)) tmax)))
-           (lf (zalloc! sess "f32" (fx* tmax (imax (nth 4 w) (imax d (fx* 2 (nth 3 w)))))))
-           (ws (zalloc! sess "f32" (fx* tmax (imax (imax (ws-row rr d 3) (ws-row rr (nth 1 w) 1)) (ws-row rr (nth 3 w) 1)))))
+           (lf (zalloc! sess "f32" (fx* tmax (_cu/imax (nth 4 w) (_cu/imax d (fx* 2 (nth 3 w)))))))
+           (ws (zalloc! sess "f32" (fx* tmax (_cu/imax (_cu/imax (ws-row rr d 3) (ws-row rr (nth 1 w) 1)) (ws-row rr (nth 3 w) 1)))))
            (ctr (zalloc! sess "i32" (fx+ 2 (fx* 2 mc)))))
       (map 'aids aids 'tab tab 'lf lf 'ws ws 'ctr ctr 'handles (list aids tab lf ws ctr))))
 

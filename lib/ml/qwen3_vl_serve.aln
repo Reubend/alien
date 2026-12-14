@@ -13,6 +13,7 @@
 
 (module ml.qwen3_vl_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -176,17 +177,9 @@
   (def- ok! ((what str) (r (pair sym any))) -> any
     (if (eq (car r) 'ok) (cdr r) (error (cat "qwen3_vl_serve: " what ": " (str (cdr r))))))
 
-  ;; Product of an integer shape list.
-  (def- prod ((xs (list i64))) -> i64
-    (if (null xs) 1 (fx* (car xs) (prod (cdr xs)))))
-
   ;; Repeats integer v n times.
   (def- rep ((v i64) (n i64)) -> (list i64)
-    (rep-go v n nil))
-
-  ;; Tail-recursive builder for rep.
-  (def- rep-go ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-go v (fx- n 1) (cons v acc))))
+    (_cu/rep-go v n nil))
 
   ;; Builds a list of n nils.
   (def- rep-nil ((n i64) (acc (list any))) -> (list any)
@@ -214,13 +207,9 @@
       (l3/l3-call! sess (cat "FREE " (str src)))
       t))
 
-  ;; Hex digit numeric value.
-  (def- hexdig ((b i64)) -> i64
-    (cond ((fx<= b 57) (fx- b 48)) ((fx<= b 70) (fx- b 55)) (t (fx- b 87))))
-
   ;; Decodes one byte from two hex chars at offset o.
   (def- hexbyte ((h str) (o i64)) -> i64
-    (fx+ (fx* 16 (hexdig (byte h o))) (hexdig (byte h (fx+ o 1)))))
+    (fx+ (fx* 16 (_cu/hexdig (byte h o))) (_cu/hexdig (byte h (fx+ o 1)))))
 
   ;; Decodes n little-endian i32s from lowercase hex.
   (def- hex-i32s ((hex str) (i i64) (n i64) (acc (list i64))) -> (list i64)
@@ -231,17 +220,13 @@
                       (fxor (fxshl (hexbyte hex (fx+ o 4)) 16) (fxshl (hexbyte hex (fx+ o 6)) 24)))))
         (hex-i32s hex (fx+ i 1) n (cons (if (fx>= u 2147483648) (fx- u 4294967296) u) acc)))))
 
-  ;; Converts first n elements of an i32-vec to a list.
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
-
   ;; Reads n i32 values via DOWNLOAD_INLINE fast path.
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
     (let* ((p (l3/l3-call! sess (cat "DOWNLOAD_INLINE " (str h))))
            (parts (s/split-ws p)))
       (if (and (fx= (length parts) 3) (equal (car parts) "INLINE"))
         (hex-i32s (nth 2 parts) 0 n nil)
-        (i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))))
+        (_cu/i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))))
 
   ;; Text projection width helpers.
   (def- q-width ((c VlmConfig)) -> i64 (fx* (vlmconfig-t-heads c) (vlmconfig-t-hd c)))
@@ -271,10 +256,6 @@
   ;; Vision block tensor name helper.
   (def- vit-name ((l i64) (suffix str)) -> str
     (cat "model.visual.blocks." (str l) "." suffix))
-
-  ;; Index of value x in list xs, or -1 if absent.
-  (def- list-index ((xs (list i64)) (x i64) (i i64)) -> i64
-    (cond ((null xs) -1) ((fx= (car xs) x) i) (t (list-index (cdr xs) x (fx+ i 1)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Synthetic Checkpoints (for unit & parity tests)
@@ -338,7 +319,7 @@
   (def- gen-specs ((sess rt/RtSession) (wid i64) (ps (list any)) (seed i64) (idx i64)) -> bool (!io !net !try)
     (if (null ps)
       t
-      (let* ((p (car ps)) (h (l3/l3-alloc! sess "bf16" (prod (nth 1 p)))))
+      (let* ((p (car ps)) (h (l3/l3-alloc! sess "bf16" (_cu/prod (nth 1 p)))))
         (l3/l3-call! sess (j (list "L3_RANDN" h seed idx (nth 2 p) (nth 3 p))))
         (ok! "save add" (st/st-save-add! sess wid (nth 0 p) (nth 1 p) h))
         (gen-specs sess wid (cdr ps) seed (fx+ idx 1)))))
@@ -661,7 +642,7 @@
              (sc (f64/ 1.0 (f64sqrt (f64 vhd))))
              (x (vlmvitplan-x p)) (xn (vlmvitplan-xn p)) (qkv (vlmvitplan-qkv p))
              (proj (vlmvitplan-proj p)) (mlph (vlmvitplan-mlp-h p))
-             (ds-i (list-index (vlmconfig-v-ds-layers c) l 0))
+             (ds-i (_cu/list-index (vlmconfig-v-ds-layers c) l 0))
              (is-last (null (cdr bs))))
         (if (fx= l 0)
           (l3/l3-call! sess (j (list "XFORM_LAYERNORM_FWD" x 0 0 (vlmvitblock-n1w b) (vlmvitblock-n1b b)
@@ -827,10 +808,6 @@
   ;; Multimodal 3D MRoPE Index Computation (exact match to HF get_rope_index)
   ;; ---------------------------------------------------------------------------
 
-  ;; Finds first index of target in xs starting at i, or -1.
-  (def- find-tok ((xs (list i64)) (target i64) (i i64)) -> i64
-    (cond ((null xs) -1) ((fx= (car xs) target) i) (t (find-tok (cdr xs) target (fx+ i 1)))))
-
   ;; Collects all positions i where xs[i] == target.
   (def- find-all-tok ((xs (list i64)) (target i64) (i i64) (acc (list i64))) -> (list i64)
     (cond ((null xs) (reverse acc))
@@ -856,7 +833,7 @@
   ;; Computes (pos-3d-flat img-indices rope-delta) for a single-image multimodal prompt.
   (def vlm-compute-rope-index ((c VlmConfig) (ids (list i64)) (gh i64) (gw i64)) -> (list any)
     (let* ((sl (length ids))
-           (ed (find-tok ids (vlmconfig-img-tok c) 0))
+           (ed (_cu/list-index ids (vlmconfig-img-tok c) 0))
            (img-idx (find-all-tok ids (vlmconfig-img-tok c) 0 nil)))
       (if (fx< ed 0)
         (let ((ar (arange 0 sl nil))) (list (append ar (append ar ar)) nil 0))
@@ -1193,15 +1170,9 @@
   ;; Generation, Teacher-Forcing Parity, & Batched Decode Benchmark
   ;; ---------------------------------------------------------------------------
 
-  ;; Pads a block-table row to n entries with -1.
-  (def- bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (cond ((fx<= n 0) (reverse acc))
-          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
-          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
-
   ;; Flattens per-sequence block lists into a row-major [B, mbps] table.
   (def- block-table ((seqs (list any)) (mbps i64)) -> (list i64)
-    (if (null seqs) nil (append (bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
+    (if (null seqs) nil (append (_cu/bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
 
   ;; Autoregressive multimodal generation: returns (ok . (gen-tokens ttft-ns decode-ns)).
   (def vlm-generate! ((sess rt/RtSession) (e VlmEngine) (prompt (list i64)) (vis-out i64) (ds-outs (list i64))

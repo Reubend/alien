@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 30 fns, 7 structs | 16 effectful]
+// [Alien pure view (js) | 29 fns, 7 structs | 16 effectful]
 // effects: spawn=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -53,6 +53,8 @@ const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigI
 
 // import acr_proto as pb
 
+// import common_util as _cu
+
 // import acr_grpc as grpc
 
 // import result
@@ -97,13 +99,6 @@ function acr_grpc_health__grpcHealthStatusName(status) {
   }
 }
 
-/** True when byte b is a UTF-8 continuation byte (0x80..0xBF). */
-// local
-/** @param {bigint} b @returns {boolean} */
-function acr_grpc_health__utf8ContP(b) {
-  return (al_bool((b >= 128n)) && al_bool((b <= 191n)));
-}
-
 /** Validate RFC 3629 UTF-8 encoding of string s over [i, n), rejecting overlongs and surrogates. */
 // local
 /** @param {string} s @param {bigint} i @param {bigint} n @returns {boolean} */
@@ -118,7 +113,7 @@ function acr_grpc_health__utf8ValidLoop(s, i, n) {
       return (
         (al_wrap((i + 2n)) <= n)
           ? (
-            al_truthy(acr_grpc_health__utf8ContP(al_at(s, al_wrap((i + 1n)))))
+            al_truthy(_cu.utf8ContP(al_at(s, al_wrap((i + 1n)))))
               ? acr_grpc_health__utf8ValidLoop(s, al_wrap((i + 2n)), n)
               : null
           )
@@ -131,9 +126,9 @@ function acr_grpc_health__utf8ValidLoop(s, i, n) {
             const b1 = al_at(s, al_wrap((i + 1n)));
             const b2 = al_at(s, al_wrap((i + 2n)));
             return (
-              al_truthy(acr_grpc_health__utf8ContP(b2))
+              al_truthy(_cu.utf8ContP(b2))
                 ? (
-                  al_truthy(((b0 === 224n) ? (al_bool((b1 >= 160n)) && al_bool((b1 <= 191n))) : ((b0 === 237n) ? (al_bool((b1 >= 128n)) && al_bool((b1 <= 159n))) : acr_grpc_health__utf8ContP(b1))))
+                  al_truthy(((b0 === 224n) ? (al_bool((b1 >= 160n)) && al_bool((b1 <= 191n))) : ((b0 === 237n) ? (al_bool((b1 >= 128n)) && al_bool((b1 <= 159n))) : _cu.utf8ContP(b1))))
                     ? acr_grpc_health__utf8ValidLoop(s, al_wrap((i + 3n)), n)
                     : null
                 )
@@ -150,11 +145,11 @@ function acr_grpc_health__utf8ValidLoop(s, i, n) {
             const b2 = al_at(s, al_wrap((i + 2n)));
             const b3 = al_at(s, al_wrap((i + 3n)));
             return (
-              al_truthy(acr_grpc_health__utf8ContP(b2))
+              al_truthy(_cu.utf8ContP(b2))
                 ? (
-                  al_truthy(acr_grpc_health__utf8ContP(b3))
+                  al_truthy(_cu.utf8ContP(b3))
                     ? (
-                      al_truthy(((b0 === 240n) ? (al_bool((b1 >= 144n)) && al_bool((b1 <= 191n))) : ((b0 === 244n) ? (al_bool((b1 >= 128n)) && al_bool((b1 <= 143n))) : acr_grpc_health__utf8ContP(b1))))
+                      al_truthy(((b0 === 240n) ? (al_bool((b1 >= 144n)) && al_bool((b1 <= 191n))) : ((b0 === 244n) ? (al_bool((b1 >= 128n)) && al_bool((b1 <= 143n))) : _cu.utf8ContP(b1))))
                         ? acr_grpc_health__utf8ValidLoop(s, al_wrap((i + 4n)), n)
                         : null
                     )
@@ -187,7 +182,7 @@ function acr_grpc_health__findLastField(fields, num, best) {
 // local
 /** @param {string} s @param {bigint} cut @returns {bigint} */
 function acr_grpc_health__utf8TruncPos(s, cut) {
-  if (((cut <= 0n) || (!(al_truthy(acr_grpc_health__utf8ContP(al_at(s, cut))))))) {
+  if (((cut <= 0n) || (!(al_truthy(_cu.utf8ContP(al_at(s, cut))))))) {
     return cut;
   } else {
     return acr_grpc_health__utf8TruncPos(s, al_wrap((cut - 1n)));

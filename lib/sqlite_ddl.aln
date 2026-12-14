@@ -9,6 +9,7 @@
           TableDef make-tabledef tabledef-p tabledef-name tabledef-cols tabledef-pk tabledef-without-rowid
           parse-create-table affinity-of affinity-name default-value text-to-number ci=)
   (import result :as res)
+  (import common_util :as _cu)
   (import sqlite_record :as r)
   (import sqlite_num :as n)
 
@@ -20,30 +21,18 @@
   ;; Tokenizer (sqlite3GetToken)
   ;; ---------------------------------------------------------------------------
 
-  ;; True for SQLite whitespace: space, \t, \n, \v, \f, \r.
-  (def- space? ((c i64)) -> bool
-    (or (fx= c 32) (and (fx>= c 9) (fx<= c 13))))
-
-  ;; True for a byte that may start an identifier (letter, underscore or any byte >= 0x80).
-  (def- id-start? ((c i64)) -> bool
-    (or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 65) (fx<= c 90)) (fx= c 95) (fx>= c 128)))
-
   ;; True for a byte that may continue an identifier (also digits and '$').
   (def- id-char? ((c i64)) -> bool
-    (or (id-start? c) (and (fx>= c 48) (fx<= c 57)) (fx= c 36)))
-
-  ;; True for an ASCII decimal digit.
-  (def- digit? ((c i64)) -> bool
-    (and (fx>= c 48) (fx<= c 57)))
+    (or (_cu/name-start? c) (and (fx>= c 48) (fx<= c 57)) (fx= c 36)))
 
   ;; True for an ASCII hex digit.
   (def- hex? ((c i64)) -> bool
-    (or (digit? c) (and (fx>= c 97) (fx<= c 102)) (and (fx>= c 65) (fx<= c 70))))
+    (or (_cu/digit? c) (and (fx>= c 97) (fx<= c 102)) (and (fx>= c 65) (fx<= c 70))))
 
   ;; Index of the first byte at or after i that fails pred-kind (0 id-char, 1 digit, 2 hex).
   (def- scan ((s str) (i i64) (kind i64)) -> i64
     (if (and (fx< i (len s))
-             (let ((c (byte s i))) (case kind (0 (id-char? c)) (1 (digit? c)) (else (hex? c)))))
+             (let ((c (byte s i))) (case kind (0 (id-char? c)) (1 (_cu/digit? c)) (else (hex? c)))))
       (scan s (fx+ i 1) kind) i))
 
   ;; End of a quoted run starting after the opening quote q at i (a doubled q escapes it unless bracket),
@@ -62,7 +51,7 @@
   (def- exponent-end ((s str) (b i64)) -> i64
     (if (not (and (fx< b (len s)) (or (fx= (byte s b) 101) (fx= (byte s b) 69)))) b
       (let ((k (if (and (fx< (fx+ b 1) (len s)) (or (fx= (byte s (fx+ b 1)) 43) (fx= (byte s (fx+ b 1)) 45))) (fx+ b 2) (fx+ b 1))))
-        (if (and (fx< k (len s)) (digit? (byte s k))) (scan s k 1) b))))
+        (if (and (fx< k (len s)) (_cu/digit? (byte s k))) (scan s k 1) b))))
 
   ;; End of a numeric literal at i and whether it is a float (decimal point or exponent).
   (def- number-end ((s str) (i i64)) -> (values i64 bool)
@@ -88,8 +77,8 @@
       (cond ((and (or (fx= c 120) (fx= c 88)) (fx< (fx+ i 1) (len s)) (fx= (byte s (fx+ i 1)) 39))
              (bind ((e i64) (txt str)) (quoted s (fx+ i 2) 39 nil (strbuf-new 16))
                (if (fx< e 0) (make-tok 8 "" i (len s)) (make-tok 6 txt i e))))
-            ((id-start? c) (let ((e (scan s i 0))) (make-tok 1 (sub s i e) i e)))
-            ((or (digit? c) (and (fx= c 46) (fx< (fx+ i 1) (len s)) (digit? (byte s (fx+ i 1)))))
+            ((_cu/name-start? c) (let ((e (scan s i 0))) (make-tok 1 (sub s i e) i e)))
+            ((or (_cu/digit? c) (and (fx= c 46) (fx< (fx+ i 1) (len s)) (_cu/digit? (byte s (fx+ i 1)))))
              (bind ((e i64) (fl bool)) (number-end s i)
                (if (and (fx< e (len s)) (id-char? (byte s e))) (make-tok 8 "" i (scan s e 0)) (make-tok (if fl 5 4) (sub s i e) i e))))
             ((or (fx= c 34) (fx= c 96) (fx= c 39) (fx= c 91))
@@ -100,7 +89,7 @@
   ;; Tokens of s from i, skipping whitespace and comments (reversed accumulator), at most limit tokens.
   (def- tokens-loop ((s str) (i i64) (limit i64) (acc (list Tok))) -> (list Tok)
     (cond ((or (fx>= i (len s)) (fx<= limit 0)) (reverse acc))
-          ((space? (byte s i)) (tokens-loop s (fx+ i 1) limit acc))
+          ((_cu/space? (byte s i)) (tokens-loop s (fx+ i 1) limit acc))
           ((and (fx= (byte s i) 45) (fx< (fx+ i 1) (len s)) (fx= (byte s (fx+ i 1)) 45))
            (let ((j (bytes-find-byte s (fx+ i 2) 10))) (tokens-loop s (if (fx< j 0) (len s) (fx+ j 1)) limit acc)))
           ((and (fx= (byte s i) 47) (fx< (fx+ i 1) (len s)) (fx= (byte s (fx+ i 1)) 42))
@@ -115,13 +104,9 @@
   ;; Helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; ASCII lower case of byte c.
-  (def- lower ((c i64)) -> i64
-    (if (and (fx>= c 65) (fx<= c 90)) (fx+ c 32) c))
-
   ;; Case-insensitive (ASCII) equality of a and b from byte i.
   (def- ci-loop ((a str) (b str) (i i64)) -> bool
-    (or (fx>= i (len a)) (and (fx= (lower (byte a i)) (lower (byte b i))) (ci-loop a b (fx+ i 1)))))
+    (or (fx>= i (len a)) (and (fx= (_cu/lower (byte a i)) (_cu/lower (byte b i))) (ci-loop a b (fx+ i 1)))))
 
   ;; SQLite identifier equality: same length and equal bytes after ASCII case folding.
   (def ci= ((a str) (b str)) -> bool
@@ -189,7 +174,7 @@
   ;; Rolling 4-byte scan of the lower-cased type text for INT, CHAR/CLOB/TEXT, BLOB and REAL/FLOA/DOUB.
   (def- aff-loop ((s str) (i i64) (h i64) (aff i64)) -> i64
     (if (fx>= i (len s)) aff
-      (let ((g (fxand (fxor (fxshl h 8) (lower (byte s i))) 4294967295)))
+      (let ((g (fxand (fxor (fxshl h 8) (_cu/lower (byte s i))) 4294967295)))
         (cond ((or (fx= g 1667785074) (fx= g 1668050786) (fx= g 1952807028)) (aff-loop s (fx+ i 1) g 2))
               ((and (fx= g 1651273570) (or (fx= aff 3) (fx= aff 5))) (aff-loop s (fx+ i 1) g 1))
               ((and (or (fx= g 1919246700) (fx= g 1718382433) (fx= g 1685026146)) (fx= aff 3)) (aff-loop s (fx+ i 1) g 5))
@@ -337,11 +322,11 @@
 
   ;; First non-space index at or after i (below end).
   (def- ltrim ((s str) (i i64) (end i64)) -> i64
-    (if (and (fx< i end) (space? (byte s i))) (ltrim s (fx+ i 1) end) i))
+    (if (and (fx< i end) (_cu/space? (byte s i))) (ltrim s (fx+ i 1) end) i))
 
   ;; End index after dropping trailing spaces before j (not below start).
   (def- rtrim ((s str) (j i64) (start i64)) -> i64
-    (if (and (fx> j start) (space? (byte s (fx- j 1)))) (rtrim s (fx- j 1) start) j))
+    (if (and (fx> j start) (_cu/space? (byte s (fx- j 1)))) (rtrim s (fx- j 1) start) j))
 
   ;; Exact integer of the decimal digits s[i, j).
   (def- digits-int ((s str) (i i64) (j i64) (acc int)) -> int
@@ -358,17 +343,13 @@
     (if (fx>= d e)
       ""
       (let* ((sg (if (or (fx= (byte s (fx+ d 1)) 43) (fx= (byte s (fx+ d 1)) 45)) (fx+ d 2) (fx+ d 1)))
-             (digits (ltrim-zeros s sg e)))
+             (digits (_cu/skip-zeros s sg e)))
         (cat "e"
           (if (fx= (byte s (fx+ d 1)) 45) "-" "")
           (cond
             ((fx> (fx- e digits) 5) "99999")
             ((fx= digits e) "0")
             (t (sub s digits e)))))))
-
-  ;; Index of the first non-'0' byte in s[i, e).
-  (def- ltrim-zeros ((s str) (i i64) (e i64)) -> i64
-    (if (and (fx< i e) (fx= (byte s i) 48)) (ltrim-zeros s (fx+ i 1) e) i))
 
   ;; Numeric value of text under NUMERIC-class affinity (sqlite3AtoF, alsoAnInt, IntegerAffinity): an
   ;; integer when the text is an integer in the int64 range or an integral real, else a REAL; nil when the
@@ -384,7 +365,7 @@
            (ndig (fx+ (fx- d1 sg) (if frac (fx- d2 (fx+ d1 1)) 0)))
            (e2 (exponent-end s d2)))
       (cond ((or (fx= ndig 0) (not (fx= e2 b))) nil)
-            ((and (not frac) (fx= e2 d2) (fx<= (fx- d1 (ltrim-zeros s sg d1)) 19))
+            ((and (not frac) (fx= e2 d2) (fx<= (fx- d1 (_cu/skip-zeros s sg d1)) 19))
              (let* ((v (digits-int s sg d1 0)) (w (if neg (- 0 v) v)))
                (if (and (<= w 9223372036854775807) (>= w -9223372036854775808)) (r/SqlInt w)
                  (integer-affinity (f64 (cat (if neg "-" "") (sub s sg d1) ".0"))))))
@@ -419,7 +400,7 @@
 
   ;; Value of a hex digit.
   (def- nibble ((c i64)) -> i64
-    (let ((l (lower c))) (if (fx<= l 57) (fx- l 48) (fx- l 87))))
+    (let ((l (_cu/lower c))) (if (fx<= l 57) (fx- l 48) (fx- l 87))))
 
   ;; Value of hex digits s[i..], or -1 once it exceeds 2^31 - 1.
   (def- hex-value ((s str) (i i64) (acc i64)) -> i64

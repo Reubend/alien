@@ -19,6 +19,7 @@
           web-json-escape)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
   (import browser.sec_url :as u)
   (import html5 :as h5)
@@ -31,24 +32,15 @@
   ;; Serializer-independent inline media descriptor (keyed by canonical kind/ordinal + HtmlDoc nid).
   (struct InlineMediaDesc (key str) (kind str) (nid i64) (ord i64) (payload str))
 
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
-  (def- ws? ((b i64)) -> bool
-    (and (fx<= b 32) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12))))
-
   (def- skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws?-2 (byte s i))) (skip-ws s (fx+ i 1) n) i))
 
   (def- trim-r ((s str) (i i64) (lo i64)) -> i64
-    (if (and (fx> i lo) (ws? (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
+    (if (and (fx> i lo) (_cu/ws?-2 (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
 
   (def- trim ((s str)) -> str
     (let* ((n (len s)) (a (skip-ws s 0 n)) (b (trim-r s n a)))
       (if (fx>= a b) "" (sub s a b))))
-
-  (def- hex-hi ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 55 v)))
-  (def- hex-lo ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
 
   (def- json-esc-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
@@ -62,8 +54,8 @@
           ((fx= b 9) (json-esc-go s (fx+ i 1) n (strbuf-push-str! sb "\\t")))
           ((fx< b 32)
            (let* (((b1 !strbuf) (strbuf-push-str! sb "\\u00"))
-                  ((b2 !strbuf) (strbuf-push-byte! b1 (hex-lo (fxshr b 4))))
-                  ((b3 !strbuf) (strbuf-push-byte! b2 (hex-lo (fxand b 15)))))
+                  ((b2 !strbuf) (strbuf-push-byte! b1 (_cu/hex-nib (fxshr b 4))))
+                  ((b3 !strbuf) (strbuf-push-byte! b2 (_cu/hex-nib (fxand b 15)))))
              (json-esc-go s (fx+ i 1) n b3)))
           (t (json-esc-go s (fx+ i 1) n (strbuf-push-byte! sb b)))))))
 
@@ -100,7 +92,7 @@
                  (t can)))))))))
 
   (def- rel-tok-end ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (not (ws? (byte s i)))) (rel-tok-end s (fx+ i 1) n) i))
+    (if (and (fx< i n) (not (_cu/ws?-2 (byte s i)))) (rel-tok-end s (fx+ i 1) n) i))
 
   (def- has-rel-tok? ((s str) (i i64) (n i64)) -> bool
     (let ((i0 (skip-ws s i n)))
@@ -268,7 +260,7 @@
     (h5-enum-loop doc (list nid) depth nil cap acc))
 
   (def web-h5-enum-inline-media ((doc h5/HtmlDoc) (max-items i64)) -> (list InlineMediaDesc)
-    (reverse (h5enumacc-items (h5-enum-walk doc (h5/html-document doc) (clampi max-items 0 64) 0
+    (reverse (h5enumacc-items (h5-enum-walk doc (h5/html-document doc) (_cu/clampi max-items 0 64) 0
                                 (make-h5enumacc nil 0 0 0 0)))))
 
   ;; Fast cold detector reusing the exact same subresource walker (zero duplicate HtmlDoc walker in cold Wasm32!).
@@ -294,8 +286,8 @@
           ((unreserved? b) (form-enc-go s (fx+ i 1) n cap (strbuf-push-byte! sb b)))
           (t
            (let* (((s1 !strbuf) (strbuf-push-byte! sb 37))
-                  ((s2 !strbuf) (strbuf-push-byte! s1 (hex-hi (fxand (fxshr b 4) 15))))
-                  ((s3 !strbuf) (strbuf-push-byte! s2 (hex-hi (fxand b 15)))))
+                  ((s2 !strbuf) (strbuf-push-byte! s1 (_cu/hex-hi (fxand (fxshr b 4) 15))))
+                  ((s3 !strbuf) (strbuf-push-byte! s2 (_cu/hex-hi (fxand b 15)))))
              (form-enc-go s (fx+ i 1) n cap s3)))))))
 
   (def- form-pairs-go ((vals (map str str)) (ks (list str)) (cap i64) (sb !strbuf)) -> !strbuf
@@ -369,7 +361,7 @@
                           (sy i64) (dy i64) (dx i64) (dx1 i64) (op i64)) -> !u8-vec
     (if (fx>= dx dx1)
       buf
-      (let* ((sx (clampi (fx/ (fx* (fx- dx x0) bw) rw) 0 (fx- bw 1)))
+      (let* ((sx (_cu/clampi (fx/ (fx* (fx- dx x0) bw) rw) 0 (fx- bw 1)))
              (soff (fxshl (fx+ (fx* sy bw) sx) 2))
              (sa (at src (fx+ soff 3)))
              (ea (if (fx>= op 255) sa (fx/ (fx* sa op) 255))))
@@ -394,7 +386,7 @@
       (let* ((ins (img-corner-inset (fx- dy y0) rh rad))
              (rx0 (let ((a (fx+ x0 ins))) (if (fx> a cx0) a cx0)))
              (rx1 (let ((b (fx- (fx+ x0 rw) ins))) (if (fx< b cx1) b cx1)))
-             (sy (clampi (fx/ (fx* (fx- dy y0) bh) rh) 0 (fx- bh 1)))
+             (sy (_cu/clampi (fx/ (fx* (fx- dy y0) bh) rh) 0 (fx- bh 1)))
              ((b1 !u8-vec) (if (fx< rx0 rx1) (blit-styled-row! buf w src bw bh x0 rw sy dy rx0 rx1 op) buf)))
         (blit-styled-rows! b1 w src bw bh x0 y0 rw rh cx0 cx1 (fx+ dy 1) dy1 op rad))))
 
@@ -409,14 +401,14 @@
                (rad (let ((half (fxshr (if (fx< rw rh) rw rh) 1))) (if (fx< rad0 half) rad0 half))))
           (if (or (fx< (u8-vec-len buf) (fxshl (fx* w h) 2)) (fx< (u8-vec-len src) need))
             buf
-            (let* ((clx0 (clampi (r/cliprect-x0 clip) 0 w)) (cly0 (clampi (r/cliprect-y0 clip) 0 h))
-                   (clx1 (clampi (r/cliprect-x1 clip) 0 w)) (cly1 (clampi (r/cliprect-y1 clip) 0 h))
+            (let* ((clx0 (_cu/clampi (r/cliprect-x0 clip) 0 w)) (cly0 (_cu/clampi (r/cliprect-y0 clip) 0 h))
+                   (clx1 (_cu/clampi (r/cliprect-x1 clip) 0 w)) (cly1 (_cu/clampi (r/cliprect-y1 clip) 0 h))
                    (cx0 (if (fx> x0 clx0) x0 clx0)) (cy0 (if (fx> y0 cly0) y0 cly0))
                    (cx1 (if (fx< (fx+ x0 rw) clx1) (fx+ x0 rw) clx1))
                    (cy1 (if (fx< (fx+ y0 rh) cly1) (fx+ y0 rh) cly1)))
               (if (or (fx>= cx0 cx1) (fx>= cy0 cy1))
                 buf
-                (blit-styled-rows! buf w src bw bh x0 y0 rw rh cx0 cx1 cy0 cy1 (clampi op 0 255) rad))))))))
+                (blit-styled-rows! buf w src bw bh x0 y0 rw rh cx0 cx1 cy0 cy1 (_cu/clampi op 0 255) rad))))))))
 
   (def web-blit-image-clipped! ((buf !u8-vec) (w i64) (h i64) (x0 i64) (y0 i64) (rw i64) (rh i64)
                                 (bm pt/BitmapAsset)) -> !u8-vec

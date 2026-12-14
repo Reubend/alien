@@ -12,6 +12,7 @@
           web-reader-mode-json)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import ttf :as ttf)
   (import wav :as wav)
   (import flac :as flac)
@@ -34,18 +35,12 @@
   (def- pdf-url-policy () -> u/UrlPolicy
     (u/make-urlpolicy t nil nil 524288))
 
-  ;; Find next LF/CR in s[i, end), returning -1 when absent.
-  (def- find-eol ((s str) (i i64) (end i64)) -> i64
-    (cond ((fx>= i end) -1)
-          ((or (fx= (byte s i) 10) (fx= (byte s i) 13)) i)
-          (t (find-eol s (fx+ i 1) end))))
-
   ;; Split extracted PDF page text into bounded lines of at most max-cols chars (at most max-lines lines).
   (def- wrap-pdf-lines ((s str) (pos i64) (n i64) (max-cols i64) (max-lines i64) (acc (list str))) -> (list str)
     (if (or (fx>= pos n) (fx>= (len acc) max-lines))
       (reverse acc)
       (let* ((lim-end (let ((e (fx+ pos max-cols))) (if (fx< e n) e n)))
-             (nl (find-eol s pos lim-end)))
+             (nl (_cu/find-sse-eol s pos lim-end)))
         (if (fx>= nl 0)
           (let ((nxt (if (and (fx= (byte s nl) 13) (fx< (fx+ nl 1) n) (fx= (byte s (fx+ nl 1)) 10)) (fx+ nl 2) (fx+ nl 1))))
             (wrap-pdf-lines s nxt n max-cols max-lines (cons (sub s pos nl) acc)))

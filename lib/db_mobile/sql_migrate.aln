@@ -19,6 +19,7 @@
     join-tables-equi group-rows-multi sql-exec-snap)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db_mobile.validate :as val)
   (import db_mobile.engine :as en)
@@ -390,9 +391,6 @@
   ;; 3. Lightweight Declarative SQL Parser & Executor over `en/DbSnap`
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff byte c is ASCII whitespace.
-  (def- ws-p ((c i64)) -> bool (or (fx= c 32) (fx= c 9) (fx= c 10) (fx= c 13)))
-
   ;; True iff byte c is valid SQL identifier/number character (`A-Z`, `a-z`, `0-9`, `_`, `.`, `-`).
   (def- ident-ch-p ((c i64)) -> bool
     (or (and (fx>= c 65) (fx<= c 90)) (and (fx>= c 97) (fx<= c 122))
@@ -416,7 +414,7 @@
   (def- tok-sql ((s str) (i i64) (n i64) (acc (list str))) -> (res/Result (list str) SqlErr)
     (cond
       ((fx>= i n) (res/Ok (reverse acc)))
-      ((ws-p (byte s i)) (tok-sql s (fx+ i 1) n acc))
+      ((_cu/ws? (byte s i)) (tok-sql s (fx+ i 1) n acc))
       ((fx= (byte s i) 39)
        (let* ((pr (scan-qstr s (fx+ i 1) n (strbuf-new 16)))
               (qs (car pr)))

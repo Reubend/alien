@@ -8,6 +8,7 @@
           xlsx-eval-workbook xlsx-eval-workbook-with)
 
   (import result :as r)
+  (import common_util :as _cu)
   (import xlsx_types :as t)
   (import xlsx_formula_parse :as p)
   (import xlsx_formula_lookup :as lk)
@@ -235,10 +236,6 @@
   ;; Explicit iterative Tarjan DFS frame: node u and remaining unvisited neighbor list.
   (struct TarjanFrame (u i64) (rem (list i64)))
 
-  ;; True iff node u appears in its own adjacency list (direct self-loop).
-  (def- has-self-loop? ((u i64) (nbrs (list i64))) -> bool
-    (cond ((null nbrs) nil) ((fx= (car nbrs) u) t) (t (has-self-loop? u (cdr nbrs)))))
-
   ;; Pop one complete SCC rooted at u off tstack, returning (cons scc-nodes remaining-tstack).
   (def- pop-scc-nodes ((u i64) (tstack (list i64)) (acc (list i64))) -> (pair (list i64) (list i64))
     (if (null tstack)
@@ -290,7 +287,7 @@
               (let* ((popped (pop-scc-nodes u tstack nil))
                      (scc (car popped))
                      (tstack2 (cdr popped))
-                     (is-cyc (or (not (null (cdr scc))) (has-self-loop? u (at adj u))))
+                     (is-cyc (or (not (null (cdr scc))) (_cu/in-list-i u (at adj u))))
                      ((f1 !i64-vec) (finish-scc-flags scc is-cyc flags)))
                 (tarjan-all adj root n nf clk rest tstack2 disc low1 f1 (push-scc-topo scc nf topo-rev)))
               (tarjan-all adj root n nf clk rest tstack disc low1 flags topo-rev)))

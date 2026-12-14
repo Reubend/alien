@@ -4,6 +4,7 @@
 
 (module ml.fuse_rt_cpu
   (import ml.shape :as sh)
+  (import common_util :as _cu)
   (import ml.tensor :as ten)
   (import ml.graph :as gr)
   (import ml.fuse_rt_util)
@@ -39,14 +40,6 @@
              (p (cpu-count-inputs-loop (gr/mlnode-input-idxs nd) (gr/mlnode-idx nd) uc cm)))
         (cpu-build-use-info-loop (cdr nodes) (car p) (cdr p)))))
 
-  ;; Returns t iff two i64 shape lists are elementwise equal.
-  (def- cpu-shape-eq ((a (list i64)) (b (list i64))) -> bool
-    (cond
-      ((and (null a) (null b)) t)
-      ((or (null a) (null b)) nil)
-      ((fx= (car a) (car b)) (cpu-shape-eq (cdr a) (cdr b)))
-      (t nil)))
-
   ;; Returns t iff nd is a 2D f32 transpose swapping axes 0 and 1.
   (def- cpu-is-2d-transpose-p ((nd gr/MlNode) (node-map any)) -> bool
     (and (eq (gr/mlnode-kind nd) 'op)
@@ -69,13 +62,13 @@
     (and (eq (gr/mlnode-kind nd) 'op)
          (eq (gr/mlnode-op nd) 'expand)
          (eq (gr/mlnode-dtype nd) 'f32)
-         (cpu-shape-eq (gr/mlnode-shape nd) (list m n))
+         (_cu/cpu-shape-eq (gr/mlnode-shape nd) (list m n))
          (pairp (gr/mlnode-input-idxs nd))
          (let* ((src (get node-map (car (gr/mlnode-input-idxs nd))))
                 (ssh (gr/mlnode-shape src)))
            (and (eq (gr/mlnode-dtype src) 'f32)
-                (or (cpu-shape-eq ssh (list n))
-                    (cpu-shape-eq ssh (list 1 n)))))))
+                (or (_cu/cpu-shape-eq ssh (list n))
+                    (_cu/cpu-shape-eq ssh (list 1 n)))))))
 
   ;; Extracts (ok . f64-val) if nd is a uniform f32 scalar/const/fill/expand-of-const, else nil.
   (def- cpu-extract-uniform-f32 ((nd gr/MlNode) (node-map any) (depth i64)) -> any
@@ -163,7 +156,7 @@
         (if (and (eq (gr/mlnode-kind wnd) 'op)
                  (eq (gr/mlnode-op wnd) 'where)
                  (eq (gr/mlnode-dtype wnd) 'f32)
-                 (cpu-shape-eq (gr/mlnode-shape wnd) gsh)
+                 (_cu/cpu-shape-eq (gr/mlnode-shape wnd) gsh)
                  (not (has claimed (gr/mlnode-idx wnd))))
           (let* ((wins (gr/mlnode-input-idxs wnd))
                  (cidx (car wins))
@@ -181,7 +174,7 @@
                      (znd (get node-map zidx)))
                 (if (and (cpu-is-zero-f32-p (get node-map zzidx) node-map)
                          (eq (gr/mlnode-dtype znd) 'f32)
-                         (cpu-shape-eq (gr/mlnode-shape znd) gsh)
+                         (_cu/cpu-shape-eq (gr/mlnode-shape znd) gsh)
                          (fx< zidx (gr/mlnode-idx wnd)))
                   (list (gr/mlnode-idx wnd) zidx cidx tidx zzidx)
                   nil))
@@ -227,7 +220,7 @@
         (if (and (eq (gr/mlnode-kind c) 'op)
                  (eq (gr/mlnode-op c) 'add)
                  (eq (gr/mlnode-dtype c) 'f32)
-                 (cpu-shape-eq (gr/mlnode-shape c) gsh)
+                 (_cu/cpu-shape-eq (gr/mlnode-shape c) gsh)
                  (not (has claimed (gr/mlnode-idx c))))
           c
           nil))
@@ -385,7 +378,7 @@
                 (c0 (if (null c1) (cpu-extract-uniform-f32 n0 node-map 0) nil)))
            (cond
              ((and (pairp c1) (not (has skips i0)) (eq (gr/mlnode-dtype n0) 'f32)
-                   (cpu-shape-eq (gr/mlnode-shape n0) (gr/mlnode-shape nd)))
+                   (_cu/cpu-shape-eq (gr/mlnode-shape n0) (gr/mlnode-shape nd)))
               (let ((wf (format-wire-scalar 'f32 (cdr c1)))
                     (cskip (if (and (eq (gr/mlnode-kind n1) 'op) (eq (gr/mlnode-op n1) 'expand)
                                     (fx= (map-get-or uc i1 0) 1) (not (has out-set i1)))
@@ -397,7 +390,7 @@
                     (list i0 (cat sname ":" (cdr wf)) cskip))
                   nil)))
              ((and (pairp c0) (not (eq op 'pow)) (not (has skips i1)) (eq (gr/mlnode-dtype n1) 'f32)
-                   (cpu-shape-eq (gr/mlnode-shape n1) (gr/mlnode-shape nd)))
+                   (_cu/cpu-shape-eq (gr/mlnode-shape n1) (gr/mlnode-shape nd)))
               (let ((wf (format-wire-scalar 'f32 (cdr c0)))
                     (cskip (if (and (eq (gr/mlnode-kind n0) 'op) (eq (gr/mlnode-op n0) 'expand)
                                     (fx= (map-get-or uc i0 0) 1) (not (has out-set i0)))

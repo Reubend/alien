@@ -6,6 +6,7 @@
     ctx-query-param-multi ctx-body-param-multi params-effective-method
     params-check-headers params-check-headers-mask params-error-status)
   (import result :as res)
+  (import common_util :as _cu)
   (import mvc.core :as core)
   (import mvc.types :as mvc)
   (import json :as json)
@@ -75,18 +76,12 @@
         (strbuf-to-str (strbuf-push-slice! out s i (len s)))
         (plus-copy s (fx+ j 1) (strbuf-push-byte! (strbuf-push-slice! out s i j) 32)))))
 
-  (def- hex-value ((b i64)) -> i64
-    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-          ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-          ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-          (t -1)))
-
   (def- unescape ((s str) (i i64) (out !strbuf)) -> (? str)
     (let ((j (bytes-find-byte s i 37)))
       (cond
         ((fx< j 0) (strbuf-to-str (strbuf-push-slice! out s i (len s))))
         ((fx>= (fx+ j 2) (len s)) nil)
-        (t (let ((hi (hex-value (byte s (fx+ j 1)))) (lo (hex-value (byte s (fx+ j 2)))))
+        (t (let ((hi (_cu/hex-val (byte s (fx+ j 1)))) (lo (_cu/hex-val (byte s (fx+ j 2)))))
              (if (or (fx< hi 0) (fx< lo 0)) nil
                (unescape s (fx+ j 3) (strbuf-push-byte! (strbuf-push-slice! out s i j) (fx+ (fx* hi 16) lo)))))))))
 

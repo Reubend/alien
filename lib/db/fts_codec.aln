@@ -10,6 +10,7 @@
     hash-lower-slice hash-str scan-and-hash copy-lower-to-u8 cmp-tok-u8 parse-query-loop)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
 
   ;; Wire fields after validation, before computing ranking state or adding an overlay.
@@ -26,10 +27,6 @@
         (and (fx>= b 65) (fx<= b 90))
         (and (fx>= b 48) (fx<= b 57))
         (fx= b 95)))
-
-  ;; Lowercase an ASCII byte; leaves all other bytes unchanged.
-  (def- lower-byte ((b i64)) -> i64
-    (if (and (fx>= b 65) (fx<= b 90)) (fx+ b 32) b))
 
   ;; Advance index past non-word delimiter bytes in s[i..n).
   (def- skip-delims ((s str) (i i64) (n i64)) -> i64
@@ -128,7 +125,7 @@
   (def- hash-lower-slice ((s str) (i i64) (end i64) (h i64)) -> i64
     (if (fx>= i end)
       (if (fx= h 0) 1 h)
-      (let* ((b (lower-byte (byte s i)))
+      (let* ((b (_cu/lower (byte s i)))
              (h1 (fxand (fx* (fxxor h b) 1099511628211) 1099511627775)))
         (hash-lower-slice s (fx+ i 1) end h1))))
 
@@ -141,8 +138,7 @@
     (if (fx<= rem 0)
       tb
       (copy-lower-to-u8 s (fx+ si 1) (fx- rem 1)
-        (u8-vec-set tb ti (lower-byte (byte s si))) (fx+ ti 1))))
-
+        (u8-vec-set tb ti (_cu/lower (byte s si))) (fx+ ti 1))))
 
   ;; Combined single-pass word scan + 40-bit FNV-1a lowercase hash (all 4 args in registers).
   ;; Packs (end << 40) | hash40 when slen < 65536; falls back cleanly for huge docs.
@@ -165,10 +161,9 @@
   (def- cmp-tok-u8 ((tok-s str) (ci i64) (tb !u8-vec) (ti i64) (rem i64)) -> !u8-vec
     (cond
       ((fx<= rem 0) (u8-vec-set tb 0 1))
-      ((fx= (lower-byte (byte tok-s ci)) (u8-vec-ref tb ti))
+      ((fx= (_cu/lower (byte tok-s ci)) (u8-vec-ref tb ti))
        (cmp-tok-u8 tok-s (fx+ ci 1) tb (fx+ ti 1) (fx- rem 1)))
       (t (u8-vec-set tb 0 0))))
-
 
   ;; Parse query string into (req-terms, opt-terms, phrases, prefixes).
   (def- parse-query-loop ((q str) (i i64) (n i64)
@@ -197,7 +192,6 @@
            (parse-query-loop q (fx+ en 1) n req opt phrs (cons tok prefs))
            (parse-query-loop q en n req (cons tok opt) phrs prefs))))
       (t (parse-query-loop q (fx+ i 1) n req opt phrs prefs))))
-
 
   ;; Next power of two >= max(16, n).
   (def- next-pow2 ((n i64) (p i64)) -> i64
@@ -249,14 +243,6 @@
            ((fx> ba bb) 1)
            (t (slice-cmp a (fx+ ai 1) ae b (fx+ bi 1) be)))))))
 
-  ;; Build list (0 1 ... i) of term IDs.
-  (def- iota-tids ((i i64) (acc (list i64))) -> (list i64)
-    (if (fx< i 0) acc (iota-tids (fx- i 1) (cons i acc))))
-
-  ;; Split a term ID list into two halves for merge sort.
-  (def- split-tids ((xs (list i64)) (a (list i64)) (b (list i64))) -> (pair (list i64) (list i64))
-    (if (null xs) (cons a b) (split-tids (cdr xs) b (cons (car xs) a))))
-
   ;; Merge two lexicographically sorted term ID lists.
   (def- merge-tids ((tb str) (toff i32-vec) (xs (list i64)) (ys (list i64)) (acc (list i64))) -> (list i64)
     (cond
@@ -273,7 +259,7 @@
   (def- sort-tids ((tb str) (toff i32-vec) (xs (list i64))) -> (list i64)
     (if (or (null xs) (null (cdr xs)))
       xs
-      (let ((pr (split-tids xs nil nil)))
+      (let ((pr (_cu/split-tids xs nil nil)))
         (merge-tids tb toff (sort-tids tb toff (car pr)) (sort-tids tb toff (cdr pr)) nil))))
 
   ;; Encode all terms in strictly increasing sorted order (len + bytes + df + delta-varint postings).
@@ -323,7 +309,7 @@
            ((sb8 !strbuf) (enc-doc-lens sb7 dl 0 nd))
            ((sb9 !strbuf) (enc-deleted sb8 deleted 0 nd))
            (sorted-tids (sort-tids tb toff
-                          (iota-tids (fx- nt 1) nil)))
+                          (_cu/all-ids (fx- nt 1) nil)))
            ((sb10 !strbuf) (enc-all-terms sb9 tb toff
                    poff posts sorted-tids))
            ((sb11 !strbuf) (if has-docs? (enc-docs sb10 docs 0 nd) sb10))

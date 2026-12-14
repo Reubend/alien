@@ -8,6 +8,7 @@
 
 (module dwarf_line
   (import result :as r)
+  (import common_util :as _cu)
   (import binfmt_wire :as w)
   (export DwarfLineEntry make-dwarflineentry dwarflineentry-p
           dwarflineentry-addr dwarflineentry-file dwarflineentry-dir dwarflineentry-file-idx
@@ -928,14 +929,10 @@
   (def- seg-levels ((level (list int)) (acc (list (list int)))) -> (list (list int))
     (if (null (cdr level)) (cons level acc) (seg-levels (seg-parent-level level nil) (cons level acc))))
 
-  ;; Smallest power of two >= n (n >= 1).
-  (def- seg-cap ((n i64) (c i64)) -> i64
-    (if (fx>= c n) c (seg-cap n (fx* c 2))))
-
   ;; Builds a max segment tree over the sorted ranges' ends in heap order (root at 1, leaves at [cap, 2 cap)), so
   ;; a lookup finds the rightmost covering range in O(log N) even when one wide range spans many short ones.
   (def- build-range-seg-tree ((ranges (vec DwarfLineRange))) -> (vec int)
-    (let ((cap (seg-cap (len ranges) 1)))
+    (let ((cap (_cu/next-pow2-3 (len ranges) 1)))
       (w/list-to-vec (cons -1 (apply append (seg-levels (seg-leaves ranges (fx- cap 1) cap nil) nil))))))
 
   ;; Parse a .debug_line section with optional .debug_line_str and .debug_str sections (DWARF 2/3/4/5).

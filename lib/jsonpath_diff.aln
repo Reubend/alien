@@ -6,6 +6,7 @@
   (export keys-in? vec-range big-fixnum? Intern intern-key intern-str intern-big fresh-id
           IdT IdLeaf IdArr IdObj idt-id DV DArr DObj DScalar DOp DAdd DRemove DReplace DMove diff-values)
   (import result :as res)
+  (import common_util :as _cu)
   (import jsonpath_lex :as lex)
   (import jsonpath_text :as text)
 
@@ -382,7 +383,7 @@
       (values pre
         (if (and (fx> n2 0) (fx> m2 0) (fx<= (fx* (fx+ n2 1) (fx+ m2 1)) 4000000))
           (lcs-codes a b pre n2 m2)
-          (append (repeat-code 1 n2 nil) (repeat-code 2 m2 nil))))))
+          (append (_cu/rep-go 1 n2 nil) (_cu/rep-go 2 m2 nil))))))
 
   ;; Length of the common prefix of a[0, n) and b[0, m) starting at i.
   (def- common-prefix ((a i64-vec) (b i64-vec) (i i64) (n i64) (m i64)) -> i64
@@ -393,10 +394,6 @@
     (if (and (fx< k na) (fx< k nb) (fx= (i64-vec-ref a (fx- (fx- n 1) k)) (i64-vec-ref b (fx- (fx- m 1) k))))
       (common-suffix a b (fx+ k 1) na nb n m)
       k))
-
-  ;; List of k copies of code c prepended to acc.
-  (def- repeat-code ((c i64) (k i64) (acc (list i64))) -> (list i64)
-    (if (fx<= k 0) acc (repeat-code c (fx- k 1) (cons c acc))))
 
   ;; Edit codes (0 keep, 1 remove a-element, 2 add b-element) of an LCS of a[off, off+n) and b[off, off+m).
   (def- lcs-codes ((a i64-vec) (b i64-vec) (off i64) (n i64) (m i64)) -> (list i64)

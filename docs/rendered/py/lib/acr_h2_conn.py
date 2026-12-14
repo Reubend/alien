@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 96 fns, 16 structs | 31 effectful]
+# [Alien pure view (python) | 94 fns, 16 structs | 31 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 # Alien semantics helpers used below
@@ -48,6 +48,8 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 # export: h2pendingdata, make-h2pendingdata, h2pendingdata-sid, h2pendingdata-data, h2pendingdata-off, h2pendingdata-end-stream, h2writercmd, h2wsendraw, h2wsendctl, h2wopenstream, h2wsendreq, h2wsendresp, h2wwindowupdate, h2wpeersettings, h2wcancelstream, h2wcancelandreset, h2wresetifopen, h2wgoaway, h2wgoawayandclose, h2wstop, h2srvstream, make-h2srvstream, h2srvstream-method, h2srvstream-path, h2srvstream-scheme, h2srvstream-authority, h2srvstream-headers, h2srvstream-body-chunks, h2srvstream-recv-bytes, h2srvstream-clen, h2srvstream-recv-win, h2srvstream-recv-consumed, h2srvcoordmsg, h2srvinframe, h2srvinerr, h2srvineof, h2srvwriterev, h2srvwriterevs, h2srvctlack, h2srvworkerdone, h2srvworkeridleexit, h2srvstopconn, h2readermsg, h2rdcredit, h2rdstop, h2srvstate, make-h2srvstate, h2srvstate-writer, h2srvstate-hpack, h2srvstate-streams, h2srvstate-active, h2srvstate-cont-sid, h2srvstate-cont-chunks, h2srvstate-cont-es, h2srvstate-conn-win, h2srvstate-conn-consumed, h2srvstate-last-sid, h2srvstate-got-settings, h2srvstate-max-body, h2srvstate-max-streams, h2srvstate-buffered, h2srvstate-buf-max, h2srvstate-ctl-pending, h2srvstate-with-hpack, h2srvstate-with-streams, h2srvstate-with-active, h2srvstate-with-cont-sid, h2srvstate-with-cont-chunks, h2srvstate-with-cont-es, h2srvstate-with-conn-win, h2srvstate-with-conn-consumed, h2srvstate-with-last-sid, h2srvstate-with-buffered, h2srvstate-with-ctl-pending, h2srvstate-workers, h2srvstate-idle, h2srvstate-wsid, h2workermsg, h2wkrun, h2wkpooled, h2wkstop, h2srvmgrmsg, h2mgraccept, h2mgraccepterdone, h2mgrconndone, h2mgrstop, h2mgrstopped, h2acceptmsg, h2acceptstop, h2exactres, h2exactok, h2exacteof, h2parsedheaders, h2parsedheaders-err, h2parsedheaders-method, h2parsedheaders-path, h2parsedheaders-scheme, h2parsedheaders-authority, h2parsedheaders-status, h2parsedheaders-headers, h2parsedheaders-clen, readframeres, make-readframeres, readframeres-tag, readframeres-frame, readframeres-err-code, readframeres-err-detail, readframeres-rest, readframeres-off, reader-refill, parse-header-block, map-to-header-pairs, drop-pending-stream, adjust-stream-wins, stream-wins-overflow-p, writer-ack, writer-ack-close, reader-await-credit, header-block-too-big, active-set, active-clear, srv-idle-p, srv-wake-reader, srv-goaway, srv-drop-stream, srv-send-ctl, srv-grant-credit, srv-reset-stream, srv-reset-stream-checked, srv-check-writer-flood, srv-apply-writer-ev, srv-apply-writer-evs, srv-await-slot, srv-clear-cont, srv-on-settings, stop-all-srv-conns, h2-srv-mgr-drain, h2-accept-loop, h2writerack, h2wdone, h2wcloseresult, srv-pool-cap, srv-worker-take, srv-worker-assign, srv-worker-cancel, srv-worker-done, srv-worker-down, srv-worker-idle-exit, srv-stop-workers, srv-worker-verdict, srv-small-job-p, h2srvmgrreply, h2outbuf, h2outbuf-bytes, h2outbuf-evs, outbuf-new, outbuf-push, outbuf-defer, outbuf-drop-bytes, outbuf-wire, outbuf-fits-p, outbuf-full-p, outbuf-idle-p, outbuf-data-limit, h2resphpcache, resp-hpack-encode, h2wsendinfo, srv-send-resp, srv-note-open, srv-on-rst
 
 import acr_net as net
+
+import common_util as _cu
 
 import acr_h2_hpack
 
@@ -547,11 +549,6 @@ def acr_h2_conn__has_port_p(a: str) -> bool:
     else:
         return al_bool((bytes_find_byte(a, 0, 58) > 0))
 
-# Return t for message-framing/routing fields forbidden in trailers (RFC 9110 Section 6.5.1).
-# local
-def acr_h2_conn__forbidden_trailer_p(k: str) -> bool:
-    return (al_equal(k, "content-length") or (al_equal(k, "host") or al_equal(k, "te")))
-
 # Case-insensitive ASCII byte equality over equal-length strings a and b from index i.
 # local
 def acr_h2_conn__ascii_ci_eq_loop(a: str, b: str, i: int, n: int) -> bool:
@@ -580,11 +577,6 @@ def acr_h2_conn__http_scheme_p(scheme: str) -> bool:
         lambda: acr_h2_conn__ascii_ci_eq(scheme, "https")
     )
 
-# Return t for space or horizontal tab.
-# local
-def acr_h2_conn__hdr_ws_p(c: int) -> bool:
-    return (al_bool(al_num_eq(c, 32)) or al_bool(al_num_eq(c, 9)))
-
 # Return t when a field value has only valid RFC 9110 bytes and no leading or trailing whitespace.
 # local
 def acr_h2_conn__hdr_value_ok(v: str) -> bool:
@@ -595,10 +587,10 @@ def acr_h2_conn__hdr_value_ok(v: str) -> bool:
         return (
             (
                 acr_h2_conn__hdr_value_ok_loop(v, 0, n)
-                if (not al_truthy(acr_h2_conn__hdr_ws_p(al_at(v, al_wrap((n - 1))))))
+                if (not al_truthy(_cu.ws_byte_p(al_at(v, al_wrap((n - 1))))))
                 else None
             )
-            if (not al_truthy(acr_h2_conn__hdr_ws_p(al_at(v, 0))))
+            if (not al_truthy(_cu.ws_byte_p(al_at(v, 0))))
             else None
         )
 
@@ -732,7 +724,7 @@ def acr_h2_conn__parse_hdr_loop(pairs: list[tuple[str, str]], mode: int, seen_re
                 return acr_h2_conn__parse_hdr_loop(rest, mode, None, map_put(seen, k, True), acr_h2_conn__ph_set_req_pseudo(ph, k, v), frags)
         elif al_truthy(acr_h2_conn__conn_specific_hdr_p(k)):
             return acr_h2_conn__ph_fail(ph, ("connection-specific header " + k))
-        elif (al_num_eq(mode, 2) and al_truthy(acr_h2_conn__forbidden_trailer_p(k))):
+        elif (al_num_eq(mode, 2) and al_truthy(_cu.gs_forbidden_trailer_p(k))):
             return acr_h2_conn__ph_fail(ph, ("forbidden trailer header " + k))
         elif al_equal(k, "te"):
             if ((not al_equal(v, "trailers")) or ("te" in frags)):
@@ -1131,11 +1123,11 @@ def acr_h2_conn__srv_count_rst(ss: AcrH2Conn__H2SrvState) -> AcrH2Conn__H2SrvSta
 # Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
 # !caps: (!io !actors)
 def acr_h2_conn__srv_reset_stream_checked(ss: AcrH2Conn__H2SrvState, sid: int, err_code: int) -> AcrH2Conn__H2SrvState | None:
-    __xar_t18_tmp502 = acr_h2_conn__srv_count_rst(ss)
-    if (__xar_t18_tmp502 is None):
+    __xar_t18_tmp504 = acr_h2_conn__srv_count_rst(ss)
+    if (__xar_t18_tmp504 is None):
         return None
     else:
-        ss1 = __xar_t18_tmp502
+        ss1 = __xar_t18_tmp504
         return acr_h2_conn__srv_reset_stream(ss1, sid, err_code)
 
 # Check whether writer-triggered stream resets (e.g. WINDOW_UPDATE overflow) pushed past the flood cap.
@@ -1217,11 +1209,11 @@ def acr_h2_conn__srv_note_open(ss: AcrH2Conn__H2SrvState) -> AcrH2Conn__H2SrvSta
 # (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
 # !caps: (!io !actors)
 def acr_h2_conn__srv_on_rst(ss: AcrH2Conn__H2SrvState, sid: int) -> AcrH2Conn__H2SrvState | None:
-    __xar_t18_tmp502 = acr_h2_conn__srv_count_rst(ss)
-    if (__xar_t18_tmp502 is None):
+    __xar_t18_tmp504 = acr_h2_conn__srv_count_rst(ss)
+    if (__xar_t18_tmp504 is None):
         return None
     else:
-        ss1 = __xar_t18_tmp502
+        ss1 = __xar_t18_tmp504
         send(acr_h2_conn__h2srvstate_writer(ss1), AcrH2Conn__H2WCancelStream(sid))
         return acr_h2_conn__srv_worker_cancel(acr_h2_conn__h2srvstate_with_active(
             acr_h2_conn__srv_drop_stream(ss1, sid),
@@ -1545,11 +1537,11 @@ def acr_h2_conn__resp_strip_early_hints(headers: dict[str, str]) -> dict[str, st
 # (no END_STREAM), then the final HEADERS and DATA.
 # !caps: !actors
 def acr_h2_conn__srv_send_resp(writer: Pid[AcrH2Conn__H2WriterCmd], sid: int, status: int, headers: dict[str, str], body: str) -> bool:
-    __xar_t18_tmp502 = acr_h2_conn__resp_early_hints_info(status, headers)
-    if (__xar_t18_tmp502 is None):
+    __xar_t18_tmp504 = acr_h2_conn__resp_early_hints_info(status, headers)
+    if (__xar_t18_tmp504 is None):
         None
     else:
-        info = __xar_t18_tmp502
+        info = __xar_t18_tmp504
         send(writer, AcrH2Conn__H2WSendInfo(sid, info))
     send(
         writer,

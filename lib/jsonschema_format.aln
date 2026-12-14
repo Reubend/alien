@@ -13,6 +13,7 @@
   (export format-known? format-check ecma-to-regex
           pow10 pow10-mod udec-len ck-cap false-msg mask-names)
   (import result :as res)
+  (import common_util :as _cu)
   (import regex :as rx)
   (import uri :as uri)
   (import datetime :as dt)
@@ -65,17 +66,9 @@
       ((res/Ok _) t)
       ((res/Err _) nil)))
 
-  ;; True for an ASCII decimal digit.
-  (def- digit? ((b i64)) -> bool
-    (and (fx>= b 48) (fx<= b 57)))
-
-  ;; True for an ASCII letter.
-  (def- alpha? ((b i64)) -> bool
-    (let ((c (fxor b 32))) (and (fx>= c 97) (fx<= c 122))))
-
   ;; True for an ASCII hex digit.
   (def- hex? ((b i64)) -> bool
-    (or (digit? b) (let ((c (fxor b 32))) (and (fx>= c 97) (fx<= c 102)))))
+    (or (_cu/digit? b) (let ((c (fxor b 32))) (and (fx>= c 97) (fx<= c 102)))))
 
   ;; True when s[i, j) are all digits and the range is non-empty.
   (def- digits? ((s str) (i i64) (j i64)) -> bool
@@ -85,12 +78,8 @@
   (def- all-digits? ((s str) (i i64) (j i64)) -> bool
     (cond
       ((fx>= i j) t)
-      ((digit? (byte s i)) (all-digits? s (fx+ i 1) j))
+      ((_cu/digit? (byte s i)) (all-digits? s (fx+ i 1) j))
       (t nil)))
-
-  ;; Decimal value of the digits s[i, j) (callers bound the width).
-  (def- dval ((s str) (i i64) (j i64) (acc i64)) -> i64
-    (if (fx>= i j) acc (dval s (fx+ i 1) j (fx+ (fx* acc 10) (fx- (byte s i) 48)))))
 
   ;; True when every byte of s is ASCII.
   (def- ascii? ((s str)) -> bool
@@ -114,9 +103,9 @@
     (and (fx>= (fx- j i) 9)
          (digits? s i (fx+ i 2)) (fx= (byte s (fx+ i 2)) 58) (digits? s (fx+ i 3) (fx+ i 5)) (fx= (byte s (fx+ i 5)) 58)
          (digits? s (fx+ i 6) (fx+ i 8))
-         (let* ((hh (dval s i (fx+ i 2) 0))
-                (mm (dval s (fx+ i 3) (fx+ i 5) 0))
-                (ss (dval s (fx+ i 6) (fx+ i 8) 0))
+         (let* ((hh (_cu/digits-val s i (fx+ i 2) 0))
+                (mm (_cu/digits-val s (fx+ i 3) (fx+ i 5) 0))
+                (ss (_cu/digits-val s (fx+ i 6) (fx+ i 8) 0))
                 (k (frac-end s (fx+ i 8) j)))
            (and (fx>= k 0) (fx<= hh 23) (fx<= mm 59) (fx<= ss 60) (offset-ok? s k j hh mm ss)))))
 
@@ -129,7 +118,7 @@
 
   ;; Index after the run of digits starting at i.
   (def- digit-run ((s str) (i i64) (j i64)) -> i64
-    (if (and (fx< i j) (digit? (byte s i))) (digit-run s (fx+ i 1) j) i))
+    (if (and (fx< i j) (_cu/digit? (byte s i))) (digit-run s (fx+ i 1) j) i))
 
   ;; Checks the time offset at s[k, j) and, for a leap second, that the UTC time is 23:59.
   (def- offset-ok? ((s str) (k i64) (j i64) (hh i64) (mm i64) (ss i64)) -> bool
@@ -139,8 +128,8 @@
        (or (fx< ss 60) (and (fx= hh 23) (fx= mm 59))))
       ((and (fx= (fx- j k) 6) (let ((b (byte s k))) (or (fx= b 43) (fx= b 45)))
             (digits? s (fx+ k 1) (fx+ k 3)) (fx= (byte s (fx+ k 3)) 58) (digits? s (fx+ k 4) (fx+ k 6)))
-       (let* ((oh (dval s (fx+ k 1) (fx+ k 3) 0))
-              (om (dval s (fx+ k 4) (fx+ k 6) 0))
+       (let* ((oh (_cu/digits-val s (fx+ k 1) (fx+ k 3) 0))
+              (om (_cu/digits-val s (fx+ k 4) (fx+ k 6) 0))
               (sign (if (fx= (byte s k) 43) 1 -1))
               (utc (fxmod (fx+ (fx- (fx+ (fx* hh 60) mm) (fx* sign (fx+ (fx* oh 60) om))) 2880) 1440)))
          (and (fx<= oh 23) (fx<= om 59) (or (fx< ss 60) (fx= utc 1439)))))
@@ -231,7 +220,7 @@
 
   ;; RFC 5322 atext byte (UTF-8 bytes too when idn).
   (def- atext? ((b i64) (idn bool)) -> bool
-    (or (alpha? b) (digit? b) (and idn (fx>= b 128))
+    (or (_cu/alpha? b) (_cu/digit? b) (and idn (fx>= b 128))
         (case b ((33 35 36 37 38 39 42 43 45 47 61 63 94 95 96 123 124 125 126) t) (else nil))))
 
   ;; "[" IPv4 "]" or "[IPv6:" IPv6 "]".
@@ -252,7 +241,7 @@
   (def- labels-ok? ((s str) (st i64) (i i64) (n i64)) -> bool
     (if (or (fx>= i n) (fx= (byte s i) 46))
       (and (label-ok? s st i) (or (fx>= i n) (and (fx< (fx+ i 1) n) (labels-ok? s (fx+ i 1) (fx+ i 1) n))))
-      (and (let ((b (byte s i))) (or (alpha? b) (digit? b) (fx= b 45))) (labels-ok? s st (fx+ i 1) n))))
+      (and (let ((b (byte s i))) (or (_cu/alpha? b) (_cu/digit? b) (fx= b 45))) (labels-ok? s st (fx+ i 1) n))))
 
   ;; One label s[i, j).
   (def- label-ok? ((s str) (i i64) (j i64)) -> bool
@@ -313,7 +302,7 @@
   (def- all-num-dots? ((s str) (i i64) (j i64)) -> bool
     (cond
       ((fx>= i j) t)
-      ((let ((b (byte s i))) (or (digit? b) (fx= b 46))) (all-num-dots? s (fx+ i 1) j))
+      ((let ((b (byte s i))) (or (_cu/digit? b) (fx= b 46))) (all-num-dots? s (fx+ i 1) j))
       (t nil)))
 
   ;; Percent-encodes the non-ASCII bytes of an IRI so it can be checked as a URI.
@@ -327,11 +316,7 @@
       (let ((b (byte s i)))
         (if (fx< b 128)
           (iri-esc-loop s (fx+ i 1) n (strbuf-push-byte! out b))
-          (iri-esc-loop s (fx+ i 1) n (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! out 37) (hex-digit (fxshr b 4))) (hex-digit (fxand b 15))))))))
-
-  ;; Uppercase hex digit byte of 0..15.
-  (def- hex-digit ((d i64)) -> i64
-    (if (fx< d 10) (fx+ d 48) (fx+ d 55)))
+          (iri-esc-loop s (fx+ i 1) n (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! out 37) (_cu/hex-digit-2 (fxshr b 4))) (_cu/hex-digit-2 (fxand b 15))))))))
 
   ;; RFC 6901 pointer: empty, or "/" tokens where "~" is followed by 0 or 1.
   (def- json-pointer? ((s str) (i i64) (n i64)) -> bool
@@ -413,12 +398,12 @@
       (let ((b (byte p j)))
         (cond
           ((fx= b 62) (if first -1 j))
-          ((or (alpha? b) (fx= b 36) (fx= b 95)) (group-name-end p (fx+ j 1) n nil))
+          ((or (_cu/alpha? b) (fx= b 36) (fx= b 95)) (group-name-end p (fx+ j 1) n nil))
           ((fx>= b 128)
            (match (utf8-decode p j n)
              ((res/Err _) -1)
              ((res/Ok r) (group-name-end p (car r) n nil))))
-          ((and (digit? b) (not first)) (group-name-end p (fx+ j 1) n nil))
+          ((and (_cu/digit? b) (not first)) (group-name-end p (fx+ j 1) n nil))
           (t -1)))))
 
   ;; Translates the escape at p[i] (a backslash) outside classes into (end . translated-fragment).
@@ -428,7 +413,7 @@
       (let ((c (byte p (fx+ i 1))))
         (cond
           ((class-escape? c) (res/Ok (cons (fx+ i 2) (emit (escape-set c)))))
-          ((or (fx= c 98) (fx= c 66) (and (digit? c) (not (fx= c 48))))
+          ((or (fx= c 98) (fx= c 66) (and (_cu/digit? c) (not (fx= c 48))))
            (res/Ok (cons (fx+ i 2) (cat "\\" (bytes-byte c)))))
           ((fx= c 107) (res/Err "regex: named back references are not supported"))
           (t
@@ -446,10 +431,10 @@
         ((118) (res/Ok (cons (fx+ j 1) 11)))
         ((102) (res/Ok (cons (fx+ j 1) 12)))
         ((114) (res/Ok (cons (fx+ j 1) 13)))
-        ((48) (if (and (fx< (fx+ j 1) n) (digit? (byte p (fx+ j 1)))) (res/Err "regex: octal escapes are not supported") (res/Ok (cons (fx+ j 1) 0))))
+        ((48) (if (and (fx< (fx+ j 1) n) (_cu/digit? (byte p (fx+ j 1)))) (res/Err "regex: octal escapes are not supported") (res/Ok (cons (fx+ j 1) 0))))
         ((120) (let ((v (hex-n p (fx+ j 1) n 2))) (if (fx< v 0) (res/Err "regex: bad \\x escape") (res/Ok (cons (fx+ j 3) v)))))
         ((117) (u-cp p (fx+ j 1) n))
-        ((99) (if (and (fx< (fx+ j 1) n) (alpha? (byte p (fx+ j 1))))
+        ((99) (if (and (fx< (fx+ j 1) n) (_cu/alpha? (byte p (fx+ j 1))))
                 (res/Ok (cons (fx+ j 2) (fxand (byte p (fx+ j 1)) 31)))
                 (res/Err "regex: bad \\c escape")))
         (else
@@ -510,7 +495,7 @@
       acc
       (let ((b (byte p i)))
         (cond
-          ((digit? b) (hex-loop p (fx+ i 1) j (fx+ (fx* acc 16) (fx- b 48))))
+          ((_cu/digit? b) (hex-loop p (fx+ i 1) j (fx+ (fx* acc 16) (fx- b 48))))
           ((hex? b) (hex-loop p (fx+ i 1) j (fx+ (fx* acc 16) (fx+ (fx- (fxor b 32) 97) 10))))
           (t -1)))))
 

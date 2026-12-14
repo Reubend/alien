@@ -27,6 +27,7 @@
     cdc-sharded-publish-commit cdc-sharded-watermark-sweep cdc-sharded-stop)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import acr_net :as net)
   (import web.live :as live)
 
@@ -73,20 +74,13 @@
           (purge-expired-grants (cdr ks) now-u (del gm k))
           (purge-expired-grants (cdr ks) now-u gm)))))
 
-  ;; Remove one integer lid from an i64 list.
-  (def- list-remove-i64 ((xs (list i64)) (x i64) (acc (list i64))) -> (list i64)
-    (cond
-      ((null xs) (reverse acc))
-      ((fx= (car xs) x) (list-remove-i64 (cdr xs) x acc))
-      (t (list-remove-i64 (cdr xs) x (cons (car xs) acc)))))
-
   ;; Add lid to pid->lids map without overwriting earlier reservations owned by pid.
   (def- pid-lids-add ((m (map (pid sym) (list i64))) (p (pid sym)) (lid i64)) -> (map (pid sym) (list i64))
     (put m p (cons lid (get-or m p nil))))
 
   ;; Remove lid from pid->lids map, deleting key when list becomes empty.
   (def- pid-lids-del ((m (map (pid sym) (list i64))) (p (pid sym)) (lid i64)) -> (map (pid sym) (list i64))
-    (let ((xs (list-remove-i64 (get-or m p nil) lid nil)))
+    (let ((xs (_cu/remove-int (get-or m p nil) lid nil)))
       (if (null xs) (del m p) (put m p xs))))
 
   ;; Release one lease ID from (leases, p-cnt, t-cnt, total, p2l).
@@ -765,11 +759,6 @@
     (nshards i64)
     (shards (pvec (pid CdcCmd))))
 
-  ;; Deterministic non-negative shard index for subscriber sid across k shards.
-  (def- shard-index ((sid i64) (k i64)) -> i64
-    (let ((m (fxmod sid k)))
-      (if (fx< m 0) (fx+ m k) m)))
-
   ;; Spawn relay shard actors into dst[0..k) so publishes fan out in parallel across scheduler workers.
   (def- spawn-shards-loop ((i i64) (k i64) (dst (pvec (pid CdcCmd)))) -> (pvec (pid CdcCmd)) (!actors !try)
     (if (fx>= i k)
@@ -786,17 +775,17 @@
   ;; Subscribe spid under unique sid on its assigned relay shard (preserves exact CdcBroker invariants).
   (def cdc-sharded-subscribe ((sb CdcShardedBroker) (sid i64) (spid (pid CdcEvent)) (init-credits i64))
     -> bool (!io !actors)
-    (let ((brk (pvec-ref (cdcshardedbroker-shards sb) (shard-index sid (cdcshardedbroker-nshards sb)))))
+    (let ((brk (pvec-ref (cdcshardedbroker-shards sb) (_cu/swt-mod sid (cdcshardedbroker-nshards sb)))))
       (cdc-subscribe brk sid spid init-credits)))
 
   ;; Replenish bounded item credits for subscriber sid on its assigned relay shard (caller-authenticated).
   (def cdc-sharded-ack-credits ((sb CdcShardedBroker) (sid i64) (add-c i64)) -> bool !actors
-    (let ((brk (pvec-ref (cdcshardedbroker-shards sb) (shard-index sid (cdcshardedbroker-nshards sb)))))
+    (let ((brk (pvec-ref (cdcshardedbroker-shards sb) (_cu/swt-mod sid (cdcshardedbroker-nshards sb)))))
       (cdc-ack-credits brk sid add-c)))
 
   ;; Acknowledge snapshot resync at snap-tx for subscriber sid on its assigned relay shard (caller-authenticated).
   (def cdc-sharded-ack-resync ((sb CdcShardedBroker) (sid i64) (shard i64) (snap-tx i64)) -> bool !actors
-    (let ((brk (pvec-ref (cdcshardedbroker-shards sb) (shard-index sid (cdcshardedbroker-nshards sb)))))
+    (let ((brk (pvec-ref (cdcshardedbroker-shards sb) (_cu/swt-mod sid (cdcshardedbroker-nshards sb)))))
       (cdc-ack-resync brk sid shard snap-tx)))
 
   ;; Send one CdcPublish message to each relay shard i..k so all shards fan out in parallel.

@@ -14,6 +14,7 @@
     decode-x64-elf64)
 
   (import result :as res)
+  (import common_util :as _cu)
 
   ;; Decoded ELF64 section descriptor.
   (struct DecSec
@@ -66,28 +67,17 @@
 
   ;; ---- Little-endian binary readers ----
 
-  ;; Read unsigned 16-bit LE integer at `off`.
-  (def- rd-u16 ((bs str) (off i64)) -> i64
-    (fxor (byte bs off) (fxshl (byte bs (fx+ off 1)) 8)))
-
-  ;; Read unsigned 32-bit LE integer at `off`.
-  (def- rd-u32 ((bs str) (off i64)) -> i64
-    (fxor (byte bs off)
-          (fxor (fxshl (byte bs (fx+ off 1)) 8)
-                (fxor (fxshl (byte bs (fx+ off 2)) 16)
-                      (fxshl (byte bs (fx+ off 3)) 24)))))
-
   ;; Read unsigned 64-bit LE integer within safe 60-bit fixnum range, or `-1` on overflow.
   (def- rd-u64-safe ((bs str) (off i64)) -> i64
-    (let ((lo (rd-u32 bs off))
-          (hi (rd-u32 bs (fx+ off 4))))
+    (let ((lo (_cu/rd-u32 bs off))
+          (hi (_cu/rd-u32 bs (fx+ off 4))))
       (if (fx> hi 134217727) -1 (fxor lo (fxshl hi 32)))))
 
   ;; Read signed 64-bit LE addend requiring exact sign-extended 32-bit range (no 61-bit fixnum wrap);
   ;; returns `(ok . val)`.
   (def- rd-s64-s32 ((bs str) (off i64)) -> (pair bool i64)
-    (let ((lo (rd-u32 bs off))
-          (hi (rd-u32 bs (fx+ off 4))))
+    (let ((lo (_cu/rd-u32 bs off))
+          (hi (_cu/rd-u32 bs (fx+ off 4))))
       (cond
         ((and (fx= hi 0) (fx< lo 2147483648)) (cons t lo))
         ((and (fx= hi 4294967295) (fx>= lo 2147483648)) (cons t (fx- lo 4294967296)))
@@ -160,13 +150,13 @@
                          (acc (list RawShdr))) -> (res/Result (list RawShdr) str)
     (if (fx>= i shnum) (res/Ok (reverse acc))
       (let* ((o (fx+ shoff (fx* i 64)))
-             (nm-off (rd-u32 bs o))
-             (stype (rd-u32 bs (fx+ o 4)))
+             (nm-off (_cu/rd-u32 bs o))
+             (stype (_cu/rd-u32 bs (fx+ o 4)))
              (flags (rd-u64-safe bs (fx+ o 8)))
              (soff (rd-u64-safe bs (fx+ o 24)))
              (ssz (rd-u64-safe bs (fx+ o 32)))
-             (link (rd-u32 bs (fx+ o 40)))
-             (info (rd-u32 bs (fx+ o 44)))
+             (link (_cu/rd-u32 bs (fx+ o 40)))
+             (info (_cu/rd-u32 bs (fx+ o 44)))
              (al (rd-u64-safe bs (fx+ o 48)))
              (esz (rd-u64-safe bs (fx+ o 56)))
              ;; Non-NULL, non-NOBITS sections must lie within file bounds.
@@ -227,10 +217,10 @@
     (if (fx>= i nsyms)
       (res/Ok (reverse acc))
       (let* ((o (fx+ off (fx* i 24)))
-             (st-nm (rd-u32 bs o))
+             (st-nm (_cu/rd-u32 bs o))
              (st-info (byte bs (fx+ o 4)))
              (st-other (byte bs (fx+ o 5)))
-             (st-shndx (rd-u16 bs (fx+ o 6)))
+             (st-shndx (_cu/rd-u16 bs (fx+ o 6)))
              (st-val (rd-u64-safe bs (fx+ o 8)))
              (st-sz (rd-u64-safe bs (fx+ o 16)))
              (bind (fxshr st-info 4))
@@ -267,8 +257,8 @@
     (if (fx>= i nrels) (res/Ok acc)
       (let* ((o (fx+ off (fx* i 24)))
              (r-off (rd-u64-safe bs o))
-             (r-type (rd-u32 bs (fx+ o 8)))
-             (r-sym (rd-u32 bs (fx+ o 12)))
+             (r-type (_cu/rd-u32 bs (fx+ o 8)))
+             (r-sym (_cu/rd-u32 bs (fx+ o 12)))
              (r-add-p (rd-s64-s32 bs (fx+ o 16))))
         (cond
           ((fx< r-off 0) (res/Err (cat "x64_obj_dec: relocation offset overflow at rela " (str i))))
@@ -341,15 +331,15 @@
          (res/Err "x64_obj_dec: bad ELF magic"))
         ((not (and (fx= (byte bs 4) 2) (fx= (byte bs 5) 1) (fx= (byte bs 6) 1)))
          (res/Err "x64_obj_dec: expected ELFCLASS64 little-endian EV_CURRENT"))
-        ((not (fx= (rd-u16 bs 16) 1)) (res/Err "x64_obj_dec: expected ET_REL (e_type == 1)"))
-        ((not (fx= (rd-u16 bs 18) 62)) (res/Err "x64_obj_dec: expected EM_X86_64 (e_machine == 62)"))
-        ((not (fx= (rd-u32 bs 20) 1)) (res/Err "x64_obj_dec: expected e_version == 1"))
-        ((not (and (fx= (rd-u16 bs 52) 64) (fx= (rd-u16 bs 58) 64)))
+        ((not (fx= (_cu/rd-u16 bs 16) 1)) (res/Err "x64_obj_dec: expected ET_REL (e_type == 1)"))
+        ((not (fx= (_cu/rd-u16 bs 18) 62)) (res/Err "x64_obj_dec: expected EM_X86_64 (e_machine == 62)"))
+        ((not (fx= (_cu/rd-u32 bs 20) 1)) (res/Err "x64_obj_dec: expected e_version == 1"))
+        ((not (and (fx= (_cu/rd-u16 bs 52) 64) (fx= (_cu/rd-u16 bs 58) 64)))
          (res/Err "x64_obj_dec: unexpected e_ehsize or e_shentsize"))
         (t
          (let* ((shoff (rd-u64-safe bs 40))
-                (shnum (rd-u16 bs 60))
-                (shstrndx (rd-u16 bs 62))
+                (shnum (_cu/rd-u16 bs 60))
+                (shstrndx (_cu/rd-u16 bs 62))
                 (sht-bytes (fx* shnum 64)))
            (cond
              ((or (fx< shoff 64) (fx<= shnum 1) (fx> shnum (MAX-SHNUM)) (fx>= shstrndx shnum)

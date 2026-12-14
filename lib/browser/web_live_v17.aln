@@ -28,14 +28,13 @@
           v17-rebuild-doc-from-nodes)
 
   (import browser.verify_sec :as vs)
+  (import common_util :as _cu)
   (import browser.legacy_parse :as lp)
   (import browser.web_v16_sel :as wsel)
   (import browser.web_v16_fx :as w16fx)
   (import browser.web_v17 :as w17)
 
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- iclamp ((v i64) (lo i64) (hi i64)) -> i64 (imax lo (imin hi v)))
+  (def- iclamp ((v i64) (lo i64) (hi i64)) -> i64 (_cu/imax lo (_cu/imin hi v)))
 
   ;; One admitted paint-committed box in PresentedFrame with composed CSS-space affine matrix and clip rect.
   (struct PresentedBoxV17
@@ -81,12 +80,12 @@
                     (fx>= (w17/viewportdesc-backing-h vp) 1) (fx<= (w17/viewportdesc-backing-h vp) 1600)))
         nil
         (let* ((rpx (fx* (w17/viewportdesc-backing-w vp) (w17/viewportdesc-backing-h vp)))
-               (rbud (imax 16777216 (fx* 16 rpx))))
+               (rbud (_cu/imax 16777216 (fx* 16 rpx))))
           (w17/v17-live-fx-budget-ok?
             64 256 sc-n
             (count-xform-boxes (presentedframe-boxes pf) 0 bx-n 0)
             (count-filt-boxes (presentedframe-boxes pf) 0 bx-n 0)
-            0 0 (imin rbud 141557760)
+            0 0 (_cu/imin rbud 141557760)
             rpx bx-n t t)))))
 
   (def- count-xform-boxes ((bs (vec PresentedBoxV17)) (i i64) (n i64) (acc i64)) -> i64
@@ -185,14 +184,14 @@
           (cond
             (blocked? (make-scrolloutcome nil (presentedframe-root-sy pf) offs))
             ((null hit0)
-             (let* ((max-ry (imax 0 (presentedframe-max-root-sy pf)))
+             (let* ((max-ry (_cu/imax 0 (presentedframe-max-root-sy pf)))
                     (nry (iclamp (fx+ (presentedframe-root-sy pf) dy-css) 0 max-ry)))
                (make-scrolloutcome t nry offs)))
             (t
              (let* ((uid (presentedscrollv17-uid hit0))
                     (cur (get-or offs uid (cons (presentedscrollv17-sx hit0) (presentedscrollv17-sy hit0))))
-                    (msx (imax 0 (fx- (presentedscrollv17-ctw hit0) (presentedscrollv17-cw hit0))))
-                    (msy (imax 0 (fx- (presentedscrollv17-cth hit0) (presentedscrollv17-ch hit0))))
+                    (msx (_cu/imax 0 (fx- (presentedscrollv17-ctw hit0) (presentedscrollv17-cw hit0))))
+                    (msy (_cu/imax 0 (fx- (presentedscrollv17-cth hit0) (presentedscrollv17-ch hit0))))
                     (dx-q16 (fxshl dx-css 16)) (dy-q16 (fxshl dy-css 16))
                     (step (wsel/v16-scroll-step-admit (car cur) (cdr cur) msx msy
                                                       65536 0 0 65536 4294967296
@@ -201,7 +200,7 @@
                  (make-scrolloutcome nil (presentedframe-root-sy pf) offs)
                  (let* ((noffs (put offs uid (cons (wsel/scrollstepres-sx step) (wsel/scrollstepres-sy step))))
                         (rem-y (fx/ (wsel/scrollstepres-rem-y step) 65536))
-                        (max-ry (imax 0 (presentedframe-max-root-sy pf)))
+                        (max-ry (_cu/imax 0 (presentedframe-max-root-sy pf)))
                         (nry (iclamp (fx+ (presentedframe-root-sy pf) rem-y) 0 max-ry)))
                    (make-scrolloutcome t nry noffs))))))))))
 
@@ -209,7 +208,7 @@
   (def pf-scroll-root ((pf PresentedFrame) (dy-css i64)) -> ScrollOutcome
     (if (or (not (pf-interactive? pf)) (fx< dy-css -65536) (fx> dy-css 65536))
       (make-scrolloutcome nil (presentedframe-root-sy pf) (presentedframe-scroll-offsets pf))
-      (let* ((max-ry (imax 0 (presentedframe-max-root-sy pf)))
+      (let* ((max-ry (_cu/imax 0 (presentedframe-max-root-sy pf)))
              (nry (iclamp (fx+ (presentedframe-root-sy pf) dy-css) 0 max-ry)))
         (make-scrolloutcome t nry (presentedframe-scroll-offsets pf)))))
 
@@ -261,11 +260,11 @@
               (fx< (u8-vec-len src) (fx* (fx* sw0 sh0) 4)))
         buf
         (let* ((slen (u8-vec-len src))
-               (blen (imin (u8-vec-len buf) (fx* (fx* bw bh) 4)))
+               (blen (_cu/imin (u8-vec-len buf) (fx* (fx* bw bh) 4)))
                (dx (fx+ bx (w17/objfitrect-dx fr))) (dy (fx+ by (w17/objfitrect-dy fr)))
                (dw (w17/objfitrect-dw fr)) (dh (w17/objfitrect-dh fr))
-               (cx0 (imax (imax 0 clip-x0) dx)) (cy0 (imax (imax 0 clip-y0) dy))
-               (cx1 (imin (imin bw clip-x1) (fx+ dx dw))) (cy1 (imin (imin bh clip-y1) (fx+ dy dh))))
+               (cx0 (_cu/imax (_cu/imax 0 clip-x0) dx)) (cy0 (_cu/imax (_cu/imax 0 clip-y0) dy))
+               (cx1 (_cu/imin (_cu/imin bw clip-x1) (fx+ dx dw))) (cy1 (_cu/imin (_cu/imin bh clip-y1) (fx+ dy dh))))
           (if (or (fx>= cx0 cx1) (fx>= cy0 cy1))
             buf
             (blit-rect-loop! buf blen bw src slen sw0 (w17/objfitrect-sx fr) (w17/objfitrect-sy fr)
@@ -313,12 +312,12 @@
       (if (or (and (fx< det 16777216) (fx> det -16777216)) (fx<= sa 0)
               (fx<= bw 0) (fx> bw 8192) (fx<= bh 0) (fx> bh 8192) (fx<= box-w 0) (fx<= box-h 0) (fx< dq 8))
         buf
-        (let* ((blen (imin (u8-vec-len buf) (fx* (fx* bw bh) 4)))
+        (let* ((blen (_cu/imin (u8-vec-len buf) (fx* (fx* bw bh) 4)))
                (bb (w16fx/v16-box-raster-aabb m box-w box-h dq bw bh))
-               (x0 (imax (imax 0 clip-x0) (w16fx/aabbv16-x0 bb)))
-               (y0 (imax (imax 0 clip-y0) (w16fx/aabbv16-y0 bb)))
-               (x1 (imin (imin bw clip-x1) (w16fx/aabbv16-x1 bb)))
-               (y1 (imin (imin bh clip-y1) (w16fx/aabbv16-y1 bb))))
+               (x0 (_cu/imax (_cu/imax 0 clip-x0) (w16fx/aabbv16-x0 bb)))
+               (y0 (_cu/imax (_cu/imax 0 clip-y0) (w16fx/aabbv16-y0 bb)))
+               (x1 (_cu/imin (_cu/imin bw clip-x1) (w16fx/aabbv16-x1 bb)))
+               (y1 (_cu/imin (_cu/imin bh clip-y1) (w16fx/aabbv16-y1 bb))))
           (if (or (fx>= x0 x1) (fx>= y0 y1))
             buf
             (trf-rows! buf blen bw m box-w box-h dq (fxand rgba 255) (fxand (fxshr rgba 8) 255)

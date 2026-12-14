@@ -13,6 +13,7 @@
 
 (module ml.cuda_moe_v2_tc
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (export moe-tc-dt-ok-p
           moe-tc-gateup-swiglu-name moe-tc-gateup-swiglu-threads moe-tc-gateup-swiglu-grid
           moe-tc-gateup-swiglu-smem moe-tc-gateup-swiglu-ptx-for moe-tc-gateup-swiglu-ptx
@@ -151,16 +152,9 @@
                     "  mov.u32 %r69, smem;"
                     "  mov.b16 %h7, 0;"))))
 
-  ;; Emits a single-predicate NULL check over all ptrs using unsigned min into %rd30 (0 iff any ptr == 0).
-  (def- null-ptr-min-lines ((ptrs (list str)) (first bool)) -> (list str)
-    (if (null ptrs) nil
-      (cons (if first (cat "mov.u64 %rd30, " (car ptrs))
-              (cat "min.u64 %rd30, %rd30, " (car ptrs)))
-            (null-ptr-min-lines (cdr ptrs) nil))))
-
   ;; Emits NULL-pointer guard into %p29 (true iff any register in ptrs is 0).
   (def- null-ptr-check ((ptrs (list str))) -> (list str)
-    (append (null-ptr-min-lines ptrs t)
+    (append (_cu/null-ptr-min-lines ptrs t)
             (list "setp.eq.u64 %p29, %rd30, 0")))
 
   ;; Fail-closed CTA-uniform guard for 64x128x32 grouped-MoE TC kernel.

@@ -12,6 +12,7 @@
 
 (module ml.recsys_trainer
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import result :as r)
   (import ml.num :as num)
@@ -129,10 +130,6 @@
     (let (((v0 !f32-vec) (f32-vec-make n 0.0)))
       (fill-init-f32v-loop v0 0 n seed scale)))
 
-  ;; Smallest power of two >= n (minimum 16, capped at 2^59 to prevent 61-bit shift wraparound).
-  (def- next-pow2 ((n i64) (p i64)) -> i64
-    (if (or (fx>= p n) (fx>= p 576460752303423488)) p (next-pow2 n (fxshl p 1))))
-
   ;; Frees a list of positive GPU handles, collecting the first error while freeing all remaining handles.
   (def- free-handles-loop! ((sess rt/RtSession) (hs (list i64)) (err0 (? str)))
     -> (? str) (!io !net !try)
@@ -244,7 +241,7 @@
            (tot-rows (fx* nt vocab))
            (nnz (fx* (fx* nt b) bag-len))
            (max-act (if (fx< tot-rows nnz) tot-rows nnz))
-           (ht-cap (next-pow2 (fx* max-act 2) 16))
+           (ht-cap (_cu/next-pow2-2 (fx* max-act 2) 16))
            (tbl-v (make-init-f32v (fx* tot-rows d) (fx+ (recsystraincfg-seed cfg) 313) 0.05))
            (ro-v (let (((v0 !i64-vec) (i64-vec-make (fx+ nt 1) 0)))
                    (fill-row-offs-loop v0 0 nt vocab)))
@@ -908,13 +905,6 @@
                                       (cons (paramslot-v-h p) (cons (paramslot-m-h p) (cons (paramslot-p-h p) ts)))
                                       (cons (cdr rv1) (cons (cdr rm1) (cons (cdr rp) bxs))))))))))))
 
-  ;; Scans exponent digits [0-9]+ for strict finite float parsing.
-  (def- f64-exp-ok ((raw str) (i i64) (n i64) (digits bool)) -> bool
-    (if (fx>= i n)
-      digits
-      (let ((c (byte raw i)))
-        (if (and (fx>= c 48) (fx<= c 57)) (f64-exp-ok raw (fx+ i 1) n t) nil))))
-
   ;; Scans decimal mantissa digits with at most one dot and optional exponent.
   (def- f64-mant-ok ((raw str) (i i64) (n i64) (digits bool) (dot bool)) -> bool
     (if (fx>= i n)
@@ -926,7 +916,7 @@
           ((and digits (or (fx= c 101) (fx= c 69)))
            (let* ((j (fx+ i 1))
                   (k (if (and (fx< j n) (or (fx= (byte raw j) 43) (fx= (byte raw j) 45))) (fx+ j 1) j)))
-             (f64-exp-ok raw k n nil)))
+             (_cu/float-exp-loop raw k n nil)))
           (t nil)))))
 
   ;; Parses a strict finite decimal f64 literal, returning nil on malformed/non-finite input.

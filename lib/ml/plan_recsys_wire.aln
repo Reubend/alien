@@ -16,6 +16,7 @@
 
 (module ml.plan_recsys_wire
   (import ml.tensor :as ten)
+  (import common_util :as _cu)
   (import ml.cuda_split_cat_fused :as scf)
   (import ml.cuda_ln_warp :as lw)
   (import ml.cuda_ln_bwd_warp :as lbw)
@@ -61,17 +62,9 @@
   (def- node-attrs ((tn ten/Tensor)) -> any
     (at (ten/tensor-node tn) 3))
 
-  ;; Product of a list of dims.
-  (def- prod ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (prod (cdr xs) (fx* acc (car xs)))))
-
   ;; First n elements of xs.
   (def- take ((xs (list i64)) (n i64)) -> (list i64)
     (if (or (null xs) (fx<= n 0)) nil (cons (car xs) (take (cdr xs) (fx- n 1)))))
-
-  ;; Elements of xs after the first n.
-  (def- drop ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (null xs) (fx<= n 0)) xs (drop (cdr xs) (fx- n 1))))
 
   ;; Last element of a non-empty list.
   (def- last-of ((xs (list any))) -> any
@@ -103,16 +96,12 @@
 
   ;; Builds a spec (nil when rows or a width is out of range); a zero-width chunk keeps the general kernel.
   (def- make-spec ((dt sym) (rows i64) (dims (list i64))) -> (? ScSpec)
-    (let ((total (prod-sum dims 0)))
+    (let ((total (_cu/sum-i64 dims 0)))
       (if (and (fx> rows 0) (fx> total 0) (fx<= rows 1073741823) (fx<= total 1073741823)
                (all-nonneg-p dims)
                (fx<= rows (fx/ 2147483647 total)))
         (make-scspec dt rows dims (and (all-pos-p dims) (scf/split-cat-u64-aligned-p dt dims)))
         nil)))
-
-  ;; Sum of a list.
-  (def- prod-sum ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (prod-sum (cdr xs) (fx+ acc (car xs)))))
 
   ;; True when every element is >= 0.
   (def- all-nonneg-p ((xs (list i64))) -> bool
@@ -138,7 +127,7 @@
       (let* ((ins (node-ins tn)) (k (length ins)) (dt (ten/tensor-dtype tn)) (shp (ten/tensor-shape tn))
              (ax (car (node-attrs tn))))
         (if (and (fx>= k 2) (fx<= k 16) (sc-dt-p dt) (all-dt-p ins dt) (fixnump ax) (fx>= ax 0) (fx< ax (length shp)))
-          (make-spec dt (prod (take shp ax) 1) (cat-dims ins ax (prod (drop shp (fx+ ax 1)) 1) nil))
+          (make-spec dt (_cu/prod-2 (take shp ax) 1) (cat-dims ins ax (_cu/prod-2 (_cu/drop-n-2 shp (fx+ ax 1)) 1) nil))
           nil))))
 
   ;; Kernel AST of a split (split t) or cat over spec.
@@ -157,7 +146,7 @@
 
   ;; Launch grid of the kernel sc-kernel-ast builds.
   (def sc-grid ((spec ScSpec)) -> (list i64)
-    (let* ((dt (scspec-dt spec)) (rows (scspec-rows spec)) (total (prod-sum (scspec-dims spec) 0)))
+    (let* ((dt (scspec-dt spec)) (rows (scspec-rows spec)) (total (_cu/sum-i64 (scspec-dims spec) 0)))
       (cond
         ((scspec-aligned spec) (scf/split-cat-u64-grid rows (fx/ total (scf/split-cat-u64-div dt))))
         ((eq dt 'f32) (scf/split-cat-elem-grid rows total))
@@ -168,7 +157,7 @@
     (let* ((dv (if (scspec-aligned spec) (scf/split-cat-u64-div (scspec-dt spec)) 1))
            (ds (div-all (scspec-dims spec) dv nil)))
       (cons (cat "s:i64:" (str (scspec-rows spec)))
-            (cons (cat "s:i64:" (str (prod-sum ds 0))) (int-toks ds nil)))))
+            (cons (cat "s:i64:" (str (_cu/sum-i64 ds 0))) (int-toks ds nil)))))
 
   ;; KERNEL_LAUNCH arguments of a split (src -> outs) or cat (ins -> out) over spec.
   (def sc-args ((split bool) (spec ScSpec) (ins (list str)) (outs (list str))) -> (list str)
@@ -247,8 +236,8 @@
            (shp (ten/tensor-shape base)) (dim (if (fx< ax (length shp)) (at shp ax) -1)))
       (if (and (fx>= (length ss) 2) (fx<= (length ss) 16) (fx> dim 0) (tiles-p ss 0 dim)
                (eq (ten/tensor-dtype base) (ten/tensor-dtype (car ss))))
-        (let ((spec (make-spec (ten/tensor-dtype base) (prod (take shp ax) 1)
-                               (slice-dims ss (prod (drop shp (fx+ ax 1)) 1) nil))))
+        (let ((spec (make-spec (ten/tensor-dtype base) (_cu/prod-2 (take shp ax) 1)
+                               (slice-dims ss (_cu/prod-2 (_cu/drop-n-2 shp (fx+ ax 1)) 1) nil))))
           (if (null spec) nil (make-splitgroup base ss spec)))
         nil)))
 
@@ -289,7 +278,7 @@
   (def- row-src ((e ten/Tensor) (cols i64)) -> any
     (if (eq (node-op e) 'expand)
       (let* ((s (car (node-ins e))) (sh (ten/tensor-shape s)))
-        (if (and (pairp sh) (fx= (last-of sh) cols) (fx= (prod sh 1) cols) (eq (ten/tensor-dtype s) 'f32)) s nil))
+        (if (and (pairp sh) (fx= (last-of sh) cols) (fx= (_cu/prod-2 sh 1) cols) (eq (ten/tensor-dtype s) 'f32)) s nil))
       nil))
 
   ;; The [.., 1] statistic an expand node broadcasts along the last axis (single consumer), or nil.
@@ -454,7 +443,7 @@
       (let* ((s0 (car (node-ins e)))
              (s (if f32-p (unwrap-half-cast s0 dt) s0))
              (sh (if (null s) nil (ten/tensor-shape s))))
-        (if (and (not (null s)) (pairp sh) (fx= (last-of sh) cols) (fx= (prod sh 1) cols) (eq (ten/tensor-dtype s) dt))
+        (if (and (not (null s)) (pairp sh) (fx= (last-of sh) cols) (fx= (_cu/prod-2 sh 1) cols) (eq (ten/tensor-dtype s) dt))
           s nil))
       nil))
 

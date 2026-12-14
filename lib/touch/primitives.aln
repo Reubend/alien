@@ -21,18 +21,13 @@
           TextMeasure-width-q4 TextMeasure-height-q4 TextMeasure-line-count TextMeasure-truncated TextMeasure-lines
           TextCache-measure A11yNode-id A11yIssue-id A11yIssue-code)
   (import result :as res)
+  (import common_util :as _cu)
   (import unicode :as uc)
   (import unicode_seg :as seg)
   (import unicode_utf8 :as utf)
 
-  ;; Small scalar arithmetic keeps the gesture hot paths in the fixnum range.
-  (def- min2 ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
-  ;; Return the larger coordinate without constructing a numeric object.
-  (def- max2 ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
   ;; Bound external coordinates before multiplying or adding them.
-  (def- clamp ((x i64) (lo i64) (hi i64)) -> i64 (min2 hi (max2 lo x)))
+  (def- clamp ((x i64) (lo i64) (hi i64)) -> i64 (_cu/imin hi (_cu/imax lo x)))
 
   ;; Normalize an individual extent; aggregate layout coordinates may be wider.
   (def- extent ((x i64)) -> i64 (clamp x 0 2147483647))
@@ -52,7 +47,7 @@
   ;; Normalize dimensions and bound counts so even the largest row offset fits a fixnum.
   (def grid ((count i64) (columns i64) (width i64) (height i64) (x-gap i64) (y-gap i64)) -> Grid
     (make-Grid (clamp count 0 16777216) (clamp columns 1 16777216)
-               (max2 1 (extent width)) (max2 1 (extent height)) (extent x-gap) (extent y-gap)))
+               (_cu/imax 1 (extent width)) (_cu/imax 1 (extent height)) (extent x-gap) (extent y-gap)))
 
   ;; Exact content height includes the final partial row but no trailing gap.
   (def grid-height ((g Grid)) -> i64
@@ -74,8 +69,8 @@
              (first (if (< lo 0) 0 (fx/ (fx+ lo (Grid-y-gap g)) step)))
              (end (if (<= hi 0) 0 (fx+ 1 (fx/ (fx- hi 1) step))))
              ;; Clamp row indices before multiplication, even for a distant scroll position.
-             (rows (fx+ 1 (fx/ (max2 0 (fx- n 1)) c))))
-        (make-Range (min2 n (fx* c (min2 rows first))) (min2 n (fx* c (min2 rows end)))))))
+             (rows (fx+ 1 (fx/ (_cu/imax 0 (fx- n 1)) c))))
+        (make-Range (_cu/imin n (fx* c (_cu/imin rows first))) (_cu/imin n (fx* c (_cu/imin rows end)))))))
 
   ;; Each item stores (column, row, top, bottom, prefix-max-bottom). Column windows use a second,
   ;; compact column-major index; starts holds the offsets of its contiguous column slices.
@@ -114,7 +109,7 @@
                (heap !i64-vec) (items !i64-vec)) -> i64-vec
     (if (= i n) items
       (let* ((y (at heap 0)) (c (at heap 1)) (row (at heap 2))
-             (bottom (fx+ y (max2 1 (extent (at hs i))))) (peak (max2 highest bottom)) (o (fx* i 5))
+             (bottom (fx+ y (_cu/imax 1 (extent (at hs i))))) (peak (_cu/imax highest bottom)) (o (fx* i 5))
              ((next !i64-vec) (heap-drop heap 0 columns (fx+ bottom gap) c (fx+ row 1)))
              ((a !i64-vec) (i64-vec-set items o c))
              ((b !i64-vec) (i64-vec-set a (fx+ o 1) row))
@@ -142,12 +137,12 @@
 
   ;; Build once in O(items × log(columns + 1)), with O(items) storage. Scroll never rebuilds it.
   (def masonry ((heights i64-vec) (columns i64) (width i64) (x-gap i64) (y-gap i64)) -> Masonry
-    (let* ((n (min2 (len heights) 16777216)) (c (clamp columns 1 (max2 1 n)))
+    (let* ((n (_cu/imin (len heights) 16777216)) (c (clamp columns 1 (_cu/imax 1 n)))
            ((heap !i64-vec) (heap-init 0 c (i64-vec-make (fx* c 3) 0)))
            (items (place heights 0 n c (extent y-gap) 0 heap (i64-vec-make (fx* n 5) 0)))
            (counts (count-columns items 0 n (i64-vec-make c 0)))
            (starts (column-starts counts 0 c 0 (i64-vec-make (fx+ c 1) 0))))
-      (make-Masonry n c (max2 1 (extent width)) (extent x-gap)
+      (make-Masonry n c (_cu/imax 1 (extent width)) (extent x-gap)
         (if (= n 0) 0 (at items (fx- (fx* n 5) 1))) items starts
         (column-indices items starts 0 n (i64-vec-make n 0)))))
 
@@ -275,8 +270,8 @@
       (let* ((rs (run-at runs i)) (run (car rs)) (em (Run-em run)) (d (utf/dec s i end))
              (cp (fxshr d 3)) (w (if (and emoji-base (= cp 65039)) (fx+ em (Run-extra run))
                                     (advance cp em (Run-extra run)))))
-        (cluster-metrics s (fx+ i (fxand d 7)) end rs emoji-base (max2 width w)
-                         (max2 height (fx/ (fx+ (fx* em 5) 3) 4))))))
+        (cluster-metrics s (fx+ i (fxand d 7)) end rs emoji-base (_cu/imax width w)
+                         (_cu/imax height (fx/ (fx+ (fx* em 5) 3) 4))))))
 
   ;; Consume Unicode word boundaries up to the current grapheme position.
   (def- words-at ((words (list i64)) (i i64)) -> (list i64)
@@ -328,8 +323,8 @@
     (if (null xs) (fit-continue fit nil)
       (let* ((c (car xs)) (kind (TextCluster-kind c))
              (cw (extent (TextCluster-width c))) (ch (extent (TextCluster-height c)))
-             (width (min2 (fx+ limit 1) (fx+ raw cw)))
-             (h (max2 raw-h ch))
+             (width (_cu/imin (fx+ limit 1) (fx+ raw cw)))
+             (h (_cu/imax raw-h ch))
              (break (if (and seen (TextCluster-break-before c)) (fit-continue fit xs) checkpoint)))
         (cond
           ((= kind 2)
@@ -339,14 +334,14 @@
                  ((not (null break)) break)
                  (t (fit-continue fit xs))))
           ((= kind 1) (fit-line (cdr xs) limit width h t fit break))
-          (t (let ((w (min2 width limit)))
+          (t (let ((w (_cu/imin width limit)))
                (fit-line (cdr xs) limit w h t (make-Fit (TextCluster-end c) w h (cdr xs) nil) break)))))))
 
   ;; Refit a prefix of the final line with space reserved for the ellipsis, without trimming mid-grapheme.
   (def- ellipsis-fit ((xs (list TextCluster)) (end i64) (limit i64) (w i64) (h i64) (fit Fit)) -> Fit
     (if (null xs) fit
       (let* ((c (car xs)) (width (fx+ w (extent (TextCluster-width c))))
-             (height (max2 h (extent (TextCluster-height c)))))
+             (height (_cu/imax h (extent (TextCluster-height c)))))
         (if (or (> (TextCluster-end c) end) (> width limit) (= (TextCluster-kind c) 2)) fit
           (ellipsis-fit (cdr xs) end limit width height
             (if (= (TextCluster-kind c) 1) fit (make-Fit (TextCluster-end c) width height nil nil)))))))
@@ -362,9 +357,9 @@
              (cut (and (= (fx+ n 1) max-lines) more)) (ew (extent (TextCluster-ellipsis-width c)))
              (dots (and cut (<= ew limit)))
              (part (if dots (ellipsis-fit head (Fit-end fit) (fx- limit ew) 0 0 (make-Fit start 0 0 nil nil)) fit))
-             (lw (fx+ (Fit-width part) (if dots ew 0))) (lh (if dots (max2 base (Fit-height part)) (Fit-height part)))
+             (lw (fx+ (Fit-width part) (if dots ew 0))) (lh (if dots (_cu/imax base (Fit-height part)) (Fit-height part)))
              (line (make-TextLine start (Fit-end part) lw lh dots))
-             (lines (cons line acc)) (width (max2 w lw)) (height (fx+ h lh)) (count (fx+ n 1)))
+             (lines (cons line acc)) (width (_cu/imax w lw)) (height (fx+ h lh)) (count (fx+ n 1)))
         (cond
           (cut (make-TextMeasure width height count t (reverse lines)))
           ((and (null next) (not (null tail)))
@@ -390,7 +385,7 @@
   ;; Reuse the old memo by identity on a hit; invalid text never poisons a previous memo.
   (def text-cache ((old (? TextCache)) (spans (list TextSpan)) (width i64) (max-lines i64))
     -> (res/Result TextCache str)
-    (let ((w (extent width)) (n (max2 0 max-lines)))
+    (let ((w (extent width)) (n (_cu/imax 0 max-lines)))
       (if (and (not (null old)) (= (TextCache-width old) w) (= (TextCache-max-lines old) n)
                (equal (TextCache-spans old) spans))
         (res/Ok old)
@@ -427,13 +422,13 @@
 
   ;; Detents are collapsed=0, half=1, expanded=2, dismissed=3. Clamp against the usable viewport.
   (def sheet-anchor ((detent i64) (viewport i64) (keyboard i64) (peek i64) (top i64)) -> i64
-    (let* ((h (extent viewport)) (usable (fx- h (min2 h (extent keyboard))))
-           (expanded (min2 usable (extent top))) (collapsed (max2 expanded (fx- usable (extent peek)))))
+    (let* ((h (extent viewport)) (usable (fx- h (_cu/imin h (extent keyboard))))
+           (expanded (_cu/imin usable (extent top))) (collapsed (_cu/imax expanded (fx- usable (extent peek)))))
       (cond ((fx= detent 0) collapsed) ((fx= detent 1) (clamp (fx/ usable 2) expanded collapsed))
             ((fx= detent 2) expanded) (t h))))
 
   ;; Absolute distance between bounded coordinates, for scalar detent comparisons.
-  (def- distance ((a i64) (b i64)) -> i64 (fx- (max2 a b) (min2 a b)))
+  (def- distance ((a i64) (b i64)) -> i64 (fx- (_cu/imax a b) (_cu/imin a b)))
 
   ;; Travel of a clamped Q4/s velocity over the 180 ms release projection, truncated toward zero like the C11
   ;; companion (`fx/` floors), so an upward and a downward fling of the same speed project the same distance.
@@ -452,7 +447,7 @@
   ;; Release projects 180 ms. Cancel/insets snaps to the current detent; open resets a dismissed sheet.
   (def sheet-step ((state Gesture) (event sym) (y i64) (velocity i64) (viewport i64)
                    (keyboard i64) (peek i64) (top i64) (dismiss bool)) -> Gesture
-    (let* ((kind (state-kind state)) (h (extent viewport)) (kb (min2 h (extent keyboard)))
+    (let* ((kind (state-kind state)) (h (extent viewport)) (kb (_cu/imin h (extent keyboard)))
            (open (if (fx> kind 2) 0 kind)) (anchor (sheet-anchor open h kb peek top))
            (low (sheet-anchor 2 h kb peek top)) (high (if (and dismiss (fx= kb 0)) h (fx- h kb))))
       (cond
@@ -471,14 +466,14 @@
   ;; Release commits at half a row (never before full action reveal); cancel bounces to zero.
   ;; Send settled after the bounce, or reset to recycle a committed row.
   (def swipe-step ((state Gesture) (event sym) (travel i64) (row-width i64) (action-width i64)) -> Gesture
-    (let* ((phase (state-kind state)) (w (max2 1 (extent row-width))) (a (clamp action-width 1 w))
+    (let* ((phase (state-kind state)) (w (_cu/imax 1 (extent row-width))) (a (clamp action-width 1 w))
            (d (clamp travel 0 w)))
       (cond
         ((eq event 'reset) 0)
         ((fx= phase 3) state)
         ((eq event 'drag) (gesture 1 d))
         ((and (eq event 'release) (fx= phase 1))
-         (cond ((fx>= d (max2 a (fx/ (fx+ w 1) 2))) (gesture 3 w))
+         (cond ((fx>= d (_cu/imax a (fx/ (fx+ w 1) 2))) (gesture 3 w))
                ((fx>= d (fx/ (fx+ a 1) 2)) (gesture 2 a))
                (t (gesture 4 0))))
         ((and (eq event 'cancel) (or (fx= phase 1) (fx= phase 2))) (gesture 4 0))

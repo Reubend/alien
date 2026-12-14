@@ -6,6 +6,7 @@
 
 (module ml.serve_gpu_pack
   (import ml.recsys_serve :as rs)
+  (import common_util :as _cu)
   (import str :as strx)
   (export sb-zeros sb-repeat-str wire-source parsed-source parsed-source-dense items-nnz source-items source-nnz
           to-source to-sources req-items reqs-item-count reqs-vec-item-count vec-slice-list
@@ -580,11 +581,7 @@
 
   ;; Joins i64 values with sep.
   (def join-i64 ((xs (list i64)) (sep str)) -> str
-    (string-join (strs-of xs) sep))
-
-  ;; Decimal renderings of xs.
-  (def- strs-of ((xs (list i64))) -> (list str)
-    (if (null xs) nil (cons (str (car xs)) (strs-of (cdr xs)))))
+    (string-join (_cu/strs xs) sep))
 
   ;; Sums xs.
   (def sum-i64 ((xs (list i64)) (acc i64)) -> i64

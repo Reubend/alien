@@ -5,16 +5,13 @@
 
 (module datalog_parse
   (import result :as r)
+  (import common_util :as _cu)
   (import datalog_ast :as ast)
   (export dl-parse dl-parse-limits dl-validate dl-stratify rule-has-agg?)
 
   ;; ---------------------------------------------------------------------------
   ;; Lexer helpers & character classification
   ;; ---------------------------------------------------------------------------
-
-  ;; True iff byte c is ASCII whitespace.
-  (def- ws-byte? ((c i64)) -> bool
-    (or (fx= c 32) (fx= c 9) (fx= c 10) (fx= c 13)))
 
   ;; True iff byte c is an ASCII uppercase letter A-Z.
   (def- upper-byte? ((c i64)) -> bool
@@ -55,7 +52,7 @@
       i
       (let ((c (byte src i)))
         (cond
-          ((ws-byte? c) (skip-ws-comments src (fx+ i 1) n))
+          ((_cu/ws? c) (skip-ws-comments src (fx+ i 1) n))
           ((fx= c 37) (skip-ws-comments src (skip-line-comment src (fx+ i 1) n) n))
           ((and (fx= c 47) (fx< (fx+ i 1) n) (fx= (byte src (fx+ i 1)) 47))
            (skip-ws-comments src (skip-line-comment src (fx+ i 2) n) n))

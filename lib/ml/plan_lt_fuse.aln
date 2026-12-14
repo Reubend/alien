@@ -15,6 +15,7 @@
 
 (module ml.plan_lt_fuse
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.tensor :as ten)
   (export LtFused make-ltfused ltfused-p ltfused-lines ltfused-out-regs ltfused-n-fused fuse-plan-lines
           fuse-plan-lines-typed lt-small-f32-fma-p
@@ -36,10 +37,6 @@
   (def lt-line ((ep str) (a str) (b str) (bias str) (m i64) (n i64) (k i64) (ta bool) (tb bool) (odt str)) -> str
     (cat "LT_GEMM " ep " " a " " b " " (if (equal bias "") "none" bias) " " (str m) " " (str n) " " (str k)
          (if ta " 1" " 0") (if tb " 1" " 0") (if (equal odt "") "" (cat " " odt))))
-
-  ;; True for the dtypes an LT_GEMM operand or result may have.
-  (def- lt-dtype-p ((dt sym)) -> bool
-    (or (eq dt 'f32) (eq dt 'bf16) (eq dt 'f16)))
 
   ;; True when positive m * n * k <= lim, computed with floor divisions so 61-bit fixnums never overflow.
   (def- fma-le-p ((m i64) (n i64) (k i64) (lim i64)) -> bool
@@ -114,10 +111,6 @@
   (def- sole ((c Lc) (i i64)) -> i64
     (if (fx= (map-get-or (lc-cnt c) i 0) 1) (map-get-or (lc-cons c) i -1) -1))
 
-  ;; "r:i".
-  (def- rref ((i i64)) -> str
-    (cat "r:" (str i)))
-
   ;; True when line j is exactly the token list want.
   (def- line-is ((c Lc) (j i64) (want (list str))) -> bool
     (and (fx>= j 0) (equal (ln c j) want)))
@@ -125,7 +118,7 @@
   ;; Absorbs a widening "CAST f32 r:cur".
   (def- step-widen ((c Lc) (h Ch)) -> Ch
     (let ((j (sole c (ch-cur h))))
-      (if (line-is c j (list "CAST" "f32" (rref (ch-cur h))))
+      (if (line-is c j (list "CAST" "f32" (_cu/rref (ch-cur h))))
         (make-ch j (cons (ch-cur h) (ch-dead h)) (ch-bias h) (ch-act h) "f32")
         h)))
 
@@ -142,7 +135,7 @@
   (def- step-bias ((c Lc) (h Ch) (m i64) (n i64)) -> Ch
     (let* ((j (sole c (ch-cur h)))
            (tk (if (fx>= j 0) (ln c j) nil))
-           (me (rref (ch-cur h)))
+           (me (_cu/rref (ch-cur h)))
            (ok (and (fx= (length tk) 4) (equal (car tk) "EW_BINARY") (equal (cadr tk) "add")))
            (other (cond ((not ok) "") ((equal (at tk 2) me) (at tk 3)) ((equal (at tk 3) me) (at tk 2)) (t "")))
            (e (plain-reg other))
@@ -155,7 +148,7 @@
   (def- step-act ((c Lc) (h Ch) (ep-f32 bool)) -> Ch
     (let* ((j (sole c (ch-cur h)))
            (tk (if (fx>= j 0) (ln c j) nil))
-           (act (if (and (fx= (length tk) 3) (equal (car tk) "EW_UNARY") (equal (at tk 2) (rref (ch-cur h)))) (cadr tk) "")))
+           (act (if (and (fx= (length tk) 3) (equal (car tk) "EW_UNARY") (equal (at tk 2) (_cu/rref (ch-cur h)))) (cadr tk) "")))
       (if (or (equal act "relu") (and ep-f32 (equal act "silu")))
         (make-ch j (cons (ch-cur h) (ch-dead h)) (ch-bias h) act (ch-odt h))
         h)))
@@ -166,7 +159,7 @@
       h
       (let* ((j (sole c (ch-cur h)))
              (tk (if (fx>= j 0) (ln c j) nil))
-             (dt (if (and (fx= (length tk) 3) (equal (car tk) "CAST") (equal (at tk 2) (rref (ch-cur h)))) (cadr tk) "")))
+             (dt (if (and (fx= (length tk) 3) (equal (car tk) "CAST") (equal (at tk 2) (_cu/rref (ch-cur h)))) (cadr tk) "")))
         (if (or (equal dt "f32") (equal dt "bf16") (equal dt "f16"))
           (make-ch j (cons (ch-cur h) (ch-dead h)) (ch-bias h) (ch-act h) dt)
           h))))
@@ -225,19 +218,11 @@
   (def- write-tok-p ((toks (list str))) -> bool
     (cond ((null toks) nil) ((s/starts-with (car toks) "w:") t) (t (write-tok-p (cdr toks)))))
 
-  ;; Tokens after the first n.
-  (def- drop-toks ((toks (list str)) (n i64)) -> (list str)
-    (if (or (null toks) (fx<= n 0)) toks (drop-toks (cdr toks) (fx- n 1))))
-
-  ;; True when v is one of the strings in vs.
-  (def- str-in-p ((v str) (vs (list str))) -> bool
-    (cond ((null vs) nil) ((equal v (car vs)) t) (t (str-in-p v (cdr vs)))))
-
   ;; Plan verbs that only read their operands and write a fresh result register. Anything else (TBE_BWD_ADAGRAD,
   ;; ROWWISE_ADAGRAD_*, PAGED_ATTN_APPEND, TOPK_F32, SCATTER_ADD, backward ops, unknown verbs) is a barrier.
   ;; LT_GEMM with in-place epilogues (bgradb, drelu_bgrad, dgelu_bgrad) is also treated as a barrier in barrier-line-p.
   (def- pure-verb-p ((v str)) -> bool
-    (str-in-p v '("FILL" "ARANGE" "EW_UNARY" "EW_BINARY" "EW_TERNARY" "EW_CHAIN" "CAST" "COPY_STRIDED" "CONCAT2"
+    (_cu/str-in-list? v '("FILL" "ARANGE" "EW_UNARY" "EW_BINARY" "EW_TERNARY" "EW_CHAIN" "CAST" "COPY_STRIDED" "CONCAT2"
                   "GEMM" "BMM" "QGEMM" "GEMM_EPI" "LT_GEMM" "LT_GEMM_ACC" "REDUCE_AXIS" "GATHER" "QGATHER"
                   "EMBEDDING_BAG" "JAGGED_TO_PADDED" "PADDED_TO_JAGGED" "ARGSORT" "BUCKETIZE" "UNIQUE_CONSECUTIVE"
                   "HSTU_ATTN_FWD" "TBE_FWD" "TBE_QUANT_FWD" "INTERACT_DOT_FWD" "LAYERNORM_FWD" "KERNEL_LAUNCH"
@@ -259,12 +244,8 @@
   (def- barrier-in-p ((c Lc) (is (list i64)) (j i64) (hi i64)) -> bool
     (cond
       ((fx>= j hi) nil)
-      ((and (not (has-int-p is j)) (barrier-line-p c j)) t)
+      ((and (not (_cu/has-int-p is j)) (barrier-line-p c j)) t)
       (t (barrier-in-p c is (fx+ j 1) hi))))
-
-  ;; True when j is in is.
-  (def- has-int-p ((is (list i64)) (j i64)) -> bool
-    (cond ((null is) nil) ((fx= (car is) j) t) (t (has-int-p (cdr is) j))))
 
   ;; Smallest (or, with big, largest) line index of a non-empty list.
   (def- extreme ((is (list i64)) (big bool) (acc i64)) -> i64
@@ -287,7 +268,7 @@
 
   ;; True when ep is a forward bias-taking LT_GEMM epilogue (optionally with _tf32).
   (def- bias-hint-ep-p ((ep str)) -> bool
-    (str-in-p ep '("bias" "relu_bias" "gelu_bias" "silu_bias"
+    (_cu/str-in-list? ep '("bias" "relu_bias" "gelu_bias" "silu_bias"
                    "bias_tf32" "relu_bias_tf32" "gelu_bias_tf32" "silu_bias_tf32")))
 
   ;; GEMM g -> FILL f -> declared bias + activation KERNEL_LAUNCH k (args x = r:g, bias, y = w:r:f), or nil. The
@@ -303,7 +284,7 @@
            (f (if (or (null y) (not (s/starts-with (car y) "w:"))) -1 (cdr y)))
            (ft (if (fx>= f 0) (ln c f) nil))
            (bias (if (and ep-ok (karg-fp-p (at tk 10)) (karg-fp-p (at tk 11))) (karg-ref (at tk 11)) ""))
-           (extra (drop-toks tk 13))
+           (extra (_cu/drop-n-list tk 13))
            (m (at gp 2)) (n (at gp 3)))
       (if (and (not (null x)) (s/starts-with (car x) "r:") (fx= (cdr x) g) (fx>= f 0) (fx< f k)
                (not (used-in-p c f (fx+ f 1) k)) (not (toks-ref-p extra f)) (fx= (map-get-or (lc-cnt c) k 0) 0)
@@ -400,7 +381,7 @@
          (if (fx>= k 12) (at tk 11) (map-get-or dm (at tk 2) "")))
         ((and (fx>= k 3) (or (equal v "EW_UNARY") (equal v "REDUCE_AXIS"))) (map-get-or dm (at tk 2) ""))
         ((and (fx>= k 4) (equal v "EW_BINARY"))
-         (if (str-in-p (cadr tk) '("eq" "ne" "lt" "le" "gt" "ge")) "bool" (map-get-or dm (at tk 2) "")))
+         (if (_cu/str-in-list? (cadr tk) '("eq" "ne" "lt" "le" "gt" "ge")) "bool" (map-get-or dm (at tk 2) "")))
         ((and (fx>= k 5) (equal v "EW_TERNARY")) (map-get-or dm (at tk 3) ""))
         ((and (fx>= k 2) (or (equal v "COPY_STRIDED") (equal v "CONCAT2") (equal v "GATHER") (equal v "LAYERNORM_FWD") (equal v "EW_CHAIN")))
          (map-get-or dm (cadr tk) ""))
@@ -411,7 +392,7 @@
     (if (fx>= i n)
       dm
       (let ((dt (line-dt (map-get-or tab i nil) dm)))
-        (infer-dts tab (fx+ i 1) n (if (equal dt "") dm (put dm (rref i) dt))))))
+        (infer-dts tab (fx+ i 1) n (if (equal dt "") dm (put dm (_cu/rref i) dt))))))
 
   ;; Fuses GEMM + bias + activation plan-line chains into LT_GEMM ops with known operand dtypes (ref . dt-str) pairs.
   ;; When a GEMM operand dtype is known to be f32 (or widened via CAST f32), silu and trailing CASTs fuse bit-exactly;
@@ -467,19 +448,11 @@
       (and (null (ten/tensor-storage x)) (not (null (node-op x))) (not (has memo id))
            (fx= (map-get-or (car ctx) id 0) 1) (fx= (map-get-or (cdr ctx) id 0) 0))))
 
-  ;; Product of a shape.
-  (def- numel ((sh (list i64)) (acc i64)) -> i64
-    (if (null sh) acc (numel (cdr sh) (fx* acc (car sh)))))
-
-  ;; Last element of a non-empty shape.
-  (def- last-dim ((sh (list i64))) -> i64
-    (if (null (cdr sh)) (car sh) (last-dim (cdr sh))))
-
   ;; Bias source of an add operand that is the row broadcast (expand view) of an [N] / [1, .., N] tensor.
   (def- bias-src ((e ten/Tensor) (n i64)) -> any
     (if (eq (node-op e) 'expand)
       (let* ((src (car (node-ins e))) (sh (ten/tensor-shape src)))
-        (if (and (pairp sh) (fx= (last-dim sh) n) (fx= (numel sh 1) n)) src nil))
+        (if (and (pairp sh) (fx= (_cu/last-i64 sh) n) (fx= (_cu/prod-2 sh 1) n)) src nil))
       nil))
 
   ;; Peels an activation node.
@@ -490,7 +463,7 @@
   ;; Peels an add of a broadcast bias (either operand order).
   (def- walk-bias ((w Lw) (ctx any) (memo any)) -> Lw
     (let* ((x (lw-x w)) (ins (if (eq (node-op x) 'add) (node-ins x) nil))
-           (sh (ten/tensor-shape x)) (n (if (pairp sh) (last-dim sh) 0))
+           (sh (ten/tensor-shape x)) (n (if (pairp sh) (_cu/last-i64 sh) 0))
            (p (if (fx= (length ins) 2) (car ins) nil)) (q (if (fx= (length ins) 2) (cadr ins) nil))
            (bq (if (null q) nil (bias-src q n))) (bp (if (or (null p) (not (null bq))) nil (bias-src p n)))
            (y (cond ((not (null bq)) p) ((not (null bp)) q) (t nil))))
@@ -510,11 +483,11 @@
     (let* ((ins (if (eq (node-op x) 'matmul) (node-ins x) nil))
            (a (if (fx= (length ins) 2) (car ins) nil)) (b (if (null a) nil (cadr ins)))
            (sa (if (null a) nil (ten/tensor-shape a))) (sb (if (null b) nil (ten/tensor-shape b))))
-      (if (and (not (null a)) (fx>= (length sa) 2) (fx= (length sb) 2) (lt-dtype-p (ten/tensor-dtype x))
+      (if (and (not (null a)) (fx>= (length sa) 2) (fx= (length sb) 2) (_cu/fp-dt-p (ten/tensor-dtype x))
                (eq (ten/tensor-dtype a) (ten/tensor-dtype x)) (eq (ten/tensor-dtype b) (ten/tensor-dtype x))
-               (fx= (last-dim sa) (car sb)) (fx> (car sb) 0) (fx> (cadr sb) 0) (fx> (numel sa 1) 0)
-               (fx< (numel sa 1) 2147483648) (fx< (cadr sb) 2147483648) (fx< (car sb) 2147483648))
-        (list a b (fx/ (numel sa 1) (car sb)) (cadr sb) (car sb) (fx> (length sa) 2))
+               (fx= (_cu/last-i64 sa) (car sb)) (fx> (car sb) 0) (fx> (cadr sb) 0) (fx> (_cu/prod-2 sa 1) 0)
+               (fx< (_cu/prod-2 sa 1) 2147483648) (fx< (cadr sb) 2147483648) (fx< (car sb) 2147483648))
+        (list a b (fx/ (_cu/prod-2 sa 1) (car sb)) (cadr sb) (car sb) (fx> (length sa) 2))
         nil)))
 
   ;; LtMatch rooted at tn, or nil. ctx is cuda_fuse_lower's (use-counts . output-counts), memo the lowering memo.
@@ -529,7 +502,7 @@
                         (or ep-f32 (not (equal (lw-act w3) "silu")))
                         (inner-p mm ctx memo))
                  (mm-parts mm) nil)))
-      (if (and (not (null pp)) (lt-dtype-p (ten/tensor-dtype tn)))
+      (if (and (not (null pp)) (_cu/fp-dt-p (ten/tensor-dtype tn)))
         (make-ltmatch tn (at pp 0) (at pp 1) (lw-bias w3) (lt-ep-name (lw-act w3) (not (null (lw-bias w3))))
                       (at pp 2) (at pp 3) (at pp 4) (ten/tensor-dtype tn) (at pp 5))
         nil)))

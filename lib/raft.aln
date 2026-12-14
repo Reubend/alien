@@ -6,6 +6,7 @@
 ;;; Pure (--caps none --strict-types): zero sockets, zero threads, zero raises on hostile inputs.
 (module raft
   (import result :as r)
+  (import common_util :as _cu)
   (import raft_log :as rl)
   (export RaftRole RoleFollower RolePreCandidate RoleCandidate RoleLeader
           RaftConfig make-raftconfig raftconfig-p
@@ -300,7 +301,7 @@
               (t fallback))
         (let ((nv (raftnode-next-vec n))
               (slot (peer-slot m target)))
-          (if (and (fx>= slot 0) (fx< slot (i64-vec-len nv))) (ivec-fx nv slot) fallback)))))
+          (if (and (fx>= slot 0) (fx< slot (i64-vec-len nv))) (_cu/ivec-fx nv slot) fallback)))))
 
   ;; Read peer target's tracked match-index from inline 3-node fields or flat match-vec.
   (def- peer-match-idx ((n RaftNode) (m RaftMeta) (target i64)) -> i64
@@ -311,7 +312,7 @@
               (t 0))
         (let ((mv (raftnode-match-vec n))
               (slot (peer-slot m target)))
-          (if (and (fx>= slot 0) (fx< slot (i64-vec-len mv))) (ivec-fx mv slot) 0)))))
+          (if (and (fx>= slot 0) (fx< slot (i64-vec-len mv))) (_cu/ivec-fx mv slot) 0)))))
 
   ;; Return a copy of node with its role updated (useful for simulator fault/oracle tests).
   ;; When promoting directly to Leader from empty tracking state, initializes inline or vector tracking so acks still track.
@@ -355,9 +356,9 @@
   (def- fast3-peers ((plen i64) (sslot i64) (pids i64-vec)) -> (values i64 i64)
     (if (and (fx= plen 3) (fx>= sslot 0))
       (cond
-        ((fx= sslot 0) (values (ivec-fx pids 1) (ivec-fx pids 2)))
-        ((fx= sslot 1) (values (ivec-fx pids 0) (ivec-fx pids 2)))
-        (t (values (ivec-fx pids 0) (ivec-fx pids 1))))
+        ((fx= sslot 0) (values (_cu/ivec-fx pids 1) (_cu/ivec-fx pids 2)))
+        ((fx= sslot 1) (values (_cu/ivec-fx pids 0) (_cu/ivec-fx pids 2)))
+        (t (values (_cu/ivec-fx pids 0) (_cu/ivec-fx pids 1))))
       (values 0 0)))
 
   ;; Construct RaftMeta with precomputed membership cache (peers-len, peers-mask, self-slot, peer-ids, peer-a/b).
@@ -403,10 +404,6 @@
           (let ((r (i64-popcnt (fxand mask (fx- (fxshl 1 id) 1))))) (if (fixnump r) r 0))
           -1)
         (bsearch-peer (raftmeta-peer-ids m) id 0 (fx- (raftmeta-peers-len m) 1)))))
-
-  ;; Read proven-fixnum lane from an internal i64-vec as i64.
-  (def- ivec-fx ((v i64-vec) (i i64)) -> i64
-    (let ((x (i64-vec-ref v i))) (if (fixnump x) x 0)))
 
   ;; True when id is already recorded in tm's CheckQuorum recent-active set (O(1) bit-test fast path).
   (def- active-has? ((tm RaftTimers) (id i64)) -> bool
@@ -663,8 +660,8 @@
       ((fx= slot self-slot)
        (broadcast-slots self self-slot term lg si ci max-n max-payload pids nv nv-len def-ni fast-ni fast-body seq (fx- slot 1) acc))
       (t
-       (let* ((target (ivec-fx pids slot))
-              (ni (if (fx< slot nv-len) (ivec-fx nv slot) def-ni))
+       (let* ((target (_cu/ivec-fx pids slot))
+              (ni (if (fx< slot nv-len) (_cu/ivec-fx nv slot) def-ni))
               (rpc (if (fx= ni fast-ni)
                      (rl/make-raftrpc self target fast-body)
                      (build-repl-rpc-ni self term lg si ci max-n max-payload target ni seq))))
@@ -712,7 +709,7 @@
       ((fx< slot 0) acc)
       ((fx= slot self-slot) (broadcast-vote-slots self self-slot pids body (fx- slot 1) acc))
       (t (broadcast-vote-slots self self-slot pids body (fx- slot 1)
-                               (cons (rl/make-raftrpc self (ivec-fx pids slot) body) acc)))))
+                               (cons (rl/make-raftrpc self (_cu/ivec-fx pids slot) body) acc)))))
 
   ;; Build VoteReq or PreVoteReq broadcasts to all peers != self-id.
   (def- broadcast-vote ((n RaftNode) (term i64) (pre? bool)) -> (list rl/RaftRpc)
@@ -853,12 +850,12 @@
   ;; Copies peer match values from mi into affine v sorted descending in place (zero cons cells for k > 5).
   (def- fill-sorted-desc ((mi i64-vec) (mi-len i64) (self-slot i64) (last-i i64) (i i64) (k i64) (v !i64-vec)) -> i64-vec
     (if (fx>= i k) v
-      (let ((x (cond ((fx= i self-slot) last-i) ((fx< i mi-len) (ivec-fx mi i)) (t 0))))
+      (let ((x (cond ((fx= i self-slot) last-i) ((fx< i mi-len) (_cu/ivec-fx mi i)) (t 0))))
         (fill-sorted-desc mi mi-len self-slot last-i (fx+ i 1) k (isort-desc-step v (fx- i 1) x)))))
 
   ;; Slot value helper for quorum-match-vec.
   (def- mv-at ((mi i64-vec) (mlen i64) (ss i64) (last-i i64) (idx i64)) -> i64
-    (cond ((fx= idx ss) last-i) ((fx< idx mlen) (ivec-fx mi idx)) (t 0)))
+    (cond ((fx= idx ss) last-i) ((fx< idx mlen) (_cu/ivec-fx mi idx)) (t 0)))
 
   ;; Compute majority match index over flat peer vector mi (zero-alloc networks for 1..5 nodes, !i64-vec sort for >5).
   (def- quorum-match-vec ((mi i64-vec) (ss i64) (last-i i64) (k i64) (q i64)) -> i64
@@ -874,7 +871,7 @@
                    (mv-at mi mlen ss last-i 3) (mv-at mi mlen ss last-i 4)))
         (else
          (if (fx< k q) 0
-           (ivec-fx (fill-sorted-desc mi mlen ss last-i 0 k (i64-vec-make k 0)) (fx- q 1)))))))
+           (_cu/ivec-fx (fill-sorted-desc mi mlen ss last-i 0 k (i64-vec-make k 0)) (fx- q 1)))))))
 
   ;; Pop all contiguous prefix entries from FIFO queue (front, back) whose req-seq <= q-seq (O(1) amortized).
   (def- drain-reads-loop ((front (list PendingRead)) (back (list PendingRead)) (cnt i64) (q-seq i64) (ci i64)
@@ -1327,7 +1324,7 @@
                     (rcnt (rafttimers-reads-count tm))
                     (eff-seq (if (and (fx> rcnt 0) (fx> rseq 0) (fx< rseq (raftnode-next-rpc-seq n))) rseq 0))
                     (old-ras (rafttimers-read-ack-seq tm))
-                    (old-ras-v (if (fx< slot (i64-vec-len old-ras)) (ivec-fx old-ras slot) 0))
+                    (old-ras-v (if (fx< slot (i64-vec-len old-ras)) (_cu/ivec-fx old-ras slot) 0))
                     (need-ras? (and (fx> eff-seq 0) (fx> eff-seq old-ras-v)))
                     (tm1 (if (and act-same? (not need-ras?))
                            tm
@@ -1463,13 +1460,13 @@
            (old-m
              (cond
                (fast3? (peer-match-idx n m from))
-               ((fx< slot (i64-vec-len old-mi)) (ivec-fx old-mi slot))
+               ((fx< slot (i64-vec-len old-mi)) (_cu/ivec-fx old-mi slot))
                (t 0)))
            (new-m (if (fx> rm-c old-m) rm-c old-m))
            (old-n
              (cond
                (fast3? (peer-next-idx n m from 1))
-               ((fx< slot (i64-vec-len old-ni)) (ivec-fx old-ni slot))
+               ((fx< slot (i64-vec-len old-ni)) (_cu/ivec-fx old-ni slot))
                (t 1)))
            (new-n (if (fx> (fx+ new-m 1) old-n) (fx+ new-m 1) old-n))
            (mi2 (if (or fast3? (fx= new-m old-m) (fx>= slot (i64-vec-len old-mi))) old-mi (i64-vec-set old-mi slot new-m)))
@@ -1626,10 +1623,10 @@
   (def- remap-peer-vec ((m1 RaftMeta) (oldv i64-vec) (pids2 i64-vec) (tid i64) (add-val i64)
                         (i i64) (k2 i64) (out !i64-vec)) -> i64-vec
     (if (fx>= i k2) out
-      (let* ((pid (ivec-fx pids2 i))
+      (let* ((pid (_cu/ivec-fx pids2 i))
              (s1 (peer-slot m1 pid))
              (v (cond ((and (fx= pid tid) (fx>= add-val 0)) add-val)
-                      ((and (fx>= s1 0) (fx< s1 (i64-vec-len oldv))) (ivec-fx oldv s1))
+                      ((and (fx>= s1 0) (fx< s1 (i64-vec-len oldv))) (_cu/ivec-fx oldv s1))
                       (t 0))))
         (remap-peer-vec m1 oldv pids2 tid add-val (fx+ i 1) k2 (i64-vec-set out i v)))))
 
@@ -1637,7 +1634,7 @@
   (def- remap-node-vec ((n RaftNode) (m1 RaftMeta) (is-next? bool) (pids2 i64-vec) (tid i64) (add-val i64)
                         (i i64) (k2 i64) (out !i64-vec)) -> i64-vec
     (if (fx>= i k2) out
-      (let* ((pid (ivec-fx pids2 i))
+      (let* ((pid (_cu/ivec-fx pids2 i))
              (v (cond ((and (fx= pid tid) (fx>= add-val 0)) add-val)
                       (is-next? (peer-next-idx n m1 pid 0))
                       (t (peer-match-idx n m1 pid)))))

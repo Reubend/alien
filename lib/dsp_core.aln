@@ -22,6 +22,7 @@
           dsp-zeros dsp-copy dsp-copy-range dsp-copy-into dsp-reverse dsp-sum-sq dsp-gcd dsp-pow2-norm)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import ml.math_pure :as mp)
 
   ;; Resource limits for every dsp entry point: signal lanes, FIR taps, IIR order, rational resampling
@@ -37,32 +38,28 @@
   (def dsp-default-limits () -> DspLimits
     (make-dsplimits 33554432 262144 16 1024 4294967296))
 
-  ;; Clamps v into [0, hi].
-  (def- clamp-i ((v i64) (hi i64)) -> i64
-    (cond ((fx< v 0) 0) ((fx> v hi) hi) (t v)))
-
   ;; Clamps every field of lim to its hard ceiling (vector lanes, 2^20 taps, order 32, factor 65,536, 2^40 work).
   (def dsp-limits-clamp ((lim DspLimits)) -> DspLimits
-    (make-dsplimits (clamp-i (dsplimits-max-samples lim) (dsp-max-lanes))
-                    (clamp-i (dsplimits-max-taps lim) 1048576)
-                    (clamp-i (dsplimits-max-order lim) 32)
-                    (clamp-i (dsplimits-max-ratio lim) 65536)
-                    (clamp-i (dsplimits-max-work lim) 1099511627776)))
+    (make-dsplimits (_cu/clamp-cap (dsplimits-max-samples lim) (dsp-max-lanes))
+                    (_cu/clamp-cap (dsplimits-max-taps lim) 1048576)
+                    (_cu/clamp-cap (dsplimits-max-order lim) 32)
+                    (_cu/clamp-cap (dsplimits-max-ratio lim) 65536)
+                    (_cu/clamp-cap (dsplimits-max-work lim) 1099511627776)))
 
   ;; Effective sample ceiling of lim (never above the vector ceiling).
-  (def dsp-cap-samples ((lim DspLimits)) -> i64 (clamp-i (dsplimits-max-samples lim) (dsp-max-lanes)))
+  (def dsp-cap-samples ((lim DspLimits)) -> i64 (_cu/clamp-cap (dsplimits-max-samples lim) (dsp-max-lanes)))
 
   ;; Effective FIR tap ceiling of lim.
-  (def dsp-cap-taps ((lim DspLimits)) -> i64 (clamp-i (dsplimits-max-taps lim) 1048576))
+  (def dsp-cap-taps ((lim DspLimits)) -> i64 (_cu/clamp-cap (dsplimits-max-taps lim) 1048576))
 
   ;; Effective IIR order ceiling of lim.
-  (def dsp-cap-order ((lim DspLimits)) -> i64 (clamp-i (dsplimits-max-order lim) 32))
+  (def dsp-cap-order ((lim DspLimits)) -> i64 (_cu/clamp-cap (dsplimits-max-order lim) 32))
 
   ;; Effective resampling factor ceiling of lim.
-  (def dsp-cap-ratio ((lim DspLimits)) -> i64 (clamp-i (dsplimits-max-ratio lim) 65536))
+  (def dsp-cap-ratio ((lim DspLimits)) -> i64 (_cu/clamp-cap (dsplimits-max-ratio lim) 65536))
 
   ;; Effective multiply-add budget of lim.
-  (def dsp-cap-work ((lim DspLimits)) -> i64 (clamp-i (dsplimits-max-work lim) 1099511627776))
+  (def dsp-cap-work ((lim DspLimits)) -> i64 (_cu/clamp-cap (dsplimits-max-work lim) 1099511627776))
 
   ;; ---------------------------------------------------------------------------
   ;; Scalar helpers

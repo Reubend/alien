@@ -11,6 +11,7 @@
     zlib-stream-step! zlib-stream-out zlib-stream-inflate-chunks)
 
   (import result :as res)
+  (import common_util :as _cu)
 
   ;; Immutable result of one resumable zlib decode step (status: 0=NeedMore, 1=Done, 2=NeedOut, -1=Err).
   (struct ZlibStep
@@ -105,21 +106,17 @@
   (def- empty-hist () -> Hist8
     (make-hist8 "" 0 nil 0 nil 0 nil 0 nil 0 nil 0))
 
-  ;; Appends newest-first bucket list xs onto acc in oldest-first order.
-  (def- push-rev-list ((xs (list str)) (acc (list str))) -> (list str)
-    (if (null xs) acc (push-rev-list (cdr xs) (cons (car xs) acc))))
-
   ;; Flattens l0..l4 into an oldest-first list of strings (at most 35 entries) with optional tail string.
   (def- hist8-to-list ((h Hist8) (tail (list str))) -> (list str)
-    (let* ((a0 (push-rev-list (hist8-l0 h) tail))
-           (a1 (push-rev-list (hist8-l1 h) a0))
-           (a2 (push-rev-list (hist8-l2 h) a1))
-           (a3 (push-rev-list (hist8-l3 h) a2)))
-      (push-rev-list (hist8-l4 h) a3)))
+    (let* ((a0 (_cu/rev-prepend (hist8-l0 h) tail))
+           (a1 (_cu/rev-prepend (hist8-l1 h) a0))
+           (a2 (_cu/rev-prepend (hist8-l2 h) a1))
+           (a3 (_cu/rev-prepend (hist8-l3 h) a2)))
+      (_cu/rev-prepend (hist8-l4 h) a3)))
 
   ;; Compacts a newest-first list of strings into a single flat string via one bytes-concat call.
   (def- compact-bucket ((xs (list str))) -> str
-    (bytes-concat (push-rev-list xs nil)))
+    (bytes-concat (_cu/rev-prepend xs nil)))
 
   ;; Inserts string s (len m > 0) into 5-level 8-way bucket without rotating prev (used by both history & page agg).
   (def- hist8-carry ((prev str) (clen i64) (l0 (list str)) (k0 i64) (l1 (list str)) (k1 i64)

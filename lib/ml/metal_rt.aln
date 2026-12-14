@@ -13,6 +13,7 @@
 
 (module ml.metal_rt
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.bin_codec :as bc)
   (import ml.math_pure :as m)
@@ -134,19 +135,15 @@
   (def- verb ((sess rt/RtSession) (name str) (xs (list any))) -> (pair sym any) (!io !net !try)
     (rt/rt-rpc-i64 sess (cat "MTL_" name " " (args xs)) (cat "MTL_" name)))
 
-  ;; Formats a boolean as the 0/1 wire flag.
-  (def- flag ((b bool)) -> str
-    (if b "1" "0"))
-
   ;; C[M,N] = op(A) op(B) for dtype "f32" or "f16" (B is [N,K] when tb).
   (def mtl-gemm! ((sess rt/RtSession) (dt str) (a i64) (b i64) (c i64) (mm i64) (n i64) (k i64)
                   (ta bool) (tb bool)) -> (pair sym any) (!io !net !try)
-    (verb sess "GEMM" (list dt a b c mm n k (flag ta) (flag tb))))
+    (verb sess "GEMM" (list dt a b c mm n k (_cu/bool-s ta) (_cu/bool-s tb))))
 
   ;; y[N] = a[K] op(B) for dtype "f32" or "f16".
   (def mtl-gemv! ((sess rt/RtSession) (dt str) (a i64) (b i64) (y i64) (n i64) (k i64) (tb bool))
     -> (pair sym any) (!io !net !try)
-    (verb sess "GEMV" (list dt a b y n k (flag tb))))
+    (verb sess "GEMV" (list dt a b y n k (_cu/bool-s tb))))
 
   ;; Q8_0 dequant-GEMV: y[n] = scale[n] * sum_k a[k] * W[n,k].
   (def mtl-q8-gemv! ((sess rt/RtSession) (a i64) (w i64) (sc i64) (y i64) (n i64) (k i64))
@@ -166,7 +163,7 @@
   ;; NeoX RoPE over rows of a [.., S, D] tensor at absolute positions pos-off + row % S.
   (def mtl-rope! ((sess rt/RtSession) (x i64) (cs i64) (sn i64) (y i64) (rows i64) (sq i64) (d i64)
                   (pos-off i64) (bwd bool)) -> (pair sym any) (!io !net !try)
-    (verb sess "ROPE" (list x cs sn y rows sq d pos-off (flag bwd))))
+    (verb sess "ROPE" (list x cs sn y rows sq d pos-off (_cu/bool-s bwd))))
 
   ;; Row softmax.
   (def mtl-softmax! ((sess rt/RtSession) (x i64) (y i64) (rows i64) (d i64)) -> (pair sym any) (!io !net !try)
@@ -179,7 +176,7 @@
   ;; Causal GQA SDPA: Q/O [B,H,Sq,D], K/V caches [B,Hkv,Skcap,D] of which the first Sk rows are live.
   (def mtl-sdpa! ((sess rt/RtSession) (q i64) (k i64) (v i64) (o i64) (b i64) (h i64) (hkv i64) (sq i64)
                   (sk i64) (skcap i64) (d i64) (scale f64) (causal bool)) -> (pair sym any) (!io !net !try)
-    (verb sess "SDPA" (list q k v o b h hkv sq sk skcap d (f64->str scale) (flag causal))))
+    (verb sess "SDPA" (list q k v o b h hkv sq sk skcap d (f64->str scale) (_cu/bool-s causal))))
 
   ;; out = a + b over n elements (out may alias a or b).
   (def mtl-add! ((sess rt/RtSession) (a i64) (b i64) (o i64) (n i64)) -> (pair sym any) (!io !net !try)
@@ -200,7 +197,7 @@
 
   ;; Enables or disables the simdgroup_matrix GEMM path; (ok . 1) when it is active afterwards.
   (def mtl-simdgroup! ((sess rt/RtSession) (on bool)) -> (pair sym any) (!io !net !try)
-    (verb sess "SIMDGROUP" (list (flag on))))
+    (verb sess "SIMDGROUP" (list (_cu/bool-s on))))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. Internal fault boundary helpers
@@ -348,13 +345,6 @@
   (def- round-int ((x f64)) -> i64
     (f64->int (if (not (f64< x 0.0)) (f64+ x 0.5) (f64- x 0.5))))
 
-  ;; Clamps an integer into [lo, hi].
-  (def- clamp-int ((x i64) (lo i64) (hi i64)) -> i64
-    (cond
-      ((fx< x lo) lo)
-      ((fx> x hi) hi)
-      (t x)))
-
   ;; Max |w[i]| over [lo, hi); a NaN or infinite weight has no int8/int4 code under any scale, so it raises
   ;; (llama-load! reports it as an error) instead of failing later in f64->int.
   (def- absmax-loop ((w f32-vec) (i i64) (hi i64) (acc f64)) -> f64
@@ -387,7 +377,7 @@
   (def- q8-loop ((w f32-vec) (q !u8-vec) (sc f32-vec) (i i64) (total i64) (k i64)) -> u8-vec
     (if (fx>= i total)
       q
-      (let ((v (clamp-int (round-int (f64/ (f32-vec-ref w i) (f32-vec-ref sc (fx/ i k)))) -127 127)))
+      (let ((v (_cu/clampi (round-int (f64/ (f32-vec-ref w i) (f32-vec-ref sc (fx/ i k)))) -127 127)))
         (q8-loop w (u8-vec-set q i (fxand v 255)) sc (fx+ i 1) total k))))
 
   ;; Q8_0 row quantization of W [n, k]: (int8 bytes . f32 scales [n]).
@@ -412,7 +402,7 @@
 
   ;; Nibble (value + 8) of weight i under its group-of-32 scale.
   (def- q4-nib ((w f32-vec) (sc f32-vec) (i i64)) -> i64
-    (fx+ 8 (clamp-int (round-int (f64/ (f32-vec-ref w i) (f32-vec-ref sc (fx/ i 32)))) -8 7)))
+    (fx+ 8 (_cu/clampi (round-int (f64/ (f32-vec-ref w i) (f32-vec-ref sc (fx/ i 32)))) -8 7)))
 
   ;; Packs element pairs (even k low nibble, odd k high nibble) into bytes.
   (def- q4-loop ((w f32-vec) (q !u8-vec) (sc f32-vec) (i i64) (total i64)) -> u8-vec
@@ -601,10 +591,6 @@
       (let ((r (upload-layer sess c fmt (car lws))))
         (upload-layers sess c fmt (cdr lws) (cons (car r) acc) (append (cdr r) hs)))))
 
-  ;; Largest of a list of integers.
-  (def- max-of ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (max-of (cdr xs) (if (fx> (car xs) acc) (car xs) acc))))
-
   ;; Allocates the activation scratch for max-seq rows.
   (def- alloc-scratch ((sess rt/RtSession) (c LlamaCfg)) -> LlamaScratch (!io !net !try)
     (let* ((r (llamacfg-max-seq c))
@@ -613,8 +599,8 @@
            (qd (fx* (llamacfg-heads c) hd))
            (kvd (fx* (llamacfg-kv-heads c) hd))
            (f (llamacfg-ffn c))
-           (wide (max-of (list (fx* r (max-of (list d f qd) 0)) (llamacfg-vocab c)) 0))
-           (row (max-of (list d f qd (llamacfg-vocab c)) 0)))
+           (wide (_cu/list-max (list (fx* r (_cu/list-max (list d f qd) 0)) (llamacfg-vocab c)) 0))
+           (row (_cu/list-max (list d f qd (llamacfg-vocab c)) 0)))
       (make-llamascratch (zf sess (fx* r d)) (zf sess (fx* r d)) (zf sess (fx* r qd)) (zf sess (fx* r kvd))
                          (zf sess (fx* r kvd)) (zf sess (fx* r qd)) (zf sess (fx* r kvd)) (zf sess (fx* r qd))
                          (zf sess (fx* r qd)) (zf sess (fx* r d)) (zf sess (fx* r f)) (zf sess (fx* r f))

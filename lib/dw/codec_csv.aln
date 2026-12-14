@@ -8,6 +8,7 @@
     dw-csv-emit-table)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.column :as c)
   (import dw.ref_eval :as re)
@@ -86,29 +87,12 @@
               (res/Err (s/DwErrOverflow (cat "integer overflow: " st)))
               (parse-i64-digits st (fx+ i 1) n (fx- (fx* acc 10) d) neg)))))))
 
-  ;; Validate strict decimal float grammar: [+-]?(digits(.digits?)?|.digits)([eE][+-]?digits)?.
-  (def- valid-f64-str-p ((st str) (i i64) (n i64) (digits bool) (dot bool)
-                         (exp bool) (exp-digits bool) (allow-sign bool)) -> bool
-    (if (fx>= i n)
-      (and digits (or (not exp) exp-digits))
-      (let ((c (byte st i)))
-        (cond
-          ((and (fx>= c 48) (fx<= c 57))
-           (valid-f64-str-p st (fx+ i 1) n t dot exp (if exp t exp-digits) nil))
-          ((and (fx= c 46) (not dot) (not exp))
-           (valid-f64-str-p st (fx+ i 1) n digits t exp exp-digits nil))
-          ((and (or (fx= c 101) (fx= c 69)) digits (not exp))
-           (valid-f64-str-p st (fx+ i 1) n digits dot t nil t))
-          ((and (or (fx= c 43) (fx= c 45)) allow-sign)
-           (valid-f64-str-p st (fx+ i 1) n digits dot exp exp-digits nil))
-          (t nil)))))
-
   ;; Parse validated decimal float string into exact IEEE-754 f64 (handles arbitrary leading fractional zeros & exponents).
   (def- parse-f64-str ((st str)) -> (res/Result f64 s/DwErr)
     (let ((n (len st)))
       (cond
         ((fx= n 0) (res/Err (s/DwErrTypeError "empty float cell")))
-        ((not (valid-f64-str-p st 0 n nil nil nil nil t))
+        ((not (_cu/valid-f64-str-p st 0 n nil nil nil nil t))
          (res/Err (s/DwErrTypeError (cat "invalid float: " st))))
         (t
          (let ((v (f64 st)))

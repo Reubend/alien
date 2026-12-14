@@ -12,6 +12,7 @@
 
 (module ml.qwen3_tts_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -236,11 +237,7 @@
   ;; Downloads the first n entries of an i32 slot.
   (def tts-download-i32 ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
     (let ((v (ok! "download i32" (rt/rt-download-i32 sess h))))
-      (i32-list v 0 (if (fx< n (i32-vec-len v)) n (i32-vec-len v)) nil)))
-
-  ;; Converts i32-vec[i..n) to a list.
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (at v i) acc))))
+      (_cu/dl-i32-go v 0 (if (fx< n (i32-vec-len v)) n (i32-vec-len v)) nil)))
 
   ;; Driver-reported VRAM in use (total - free bytes).
   (def tts-vram-used! ((sess rt/RtSession)) -> i64 (!io !net !try)
@@ -293,25 +290,19 @@
   ;; Character classes of the Qwen2 pre-tokenizer (non-ASCII bytes count as letters).
   (def- letter-p ((c i64)) -> bool
     (or (and (fx>= c 65) (fx<= c 90)) (and (fx>= c 97) (fx<= c 122)) (fx>= c 128)))
-  ;; ASCII digit.
-  (def- digit-p ((c i64)) -> bool (and (fx>= c 48) (fx<= c 57)))
-  ;; Unicode \s restricted to ASCII.
-  (def- space-p ((c i64)) -> bool (or (fx= c 32) (and (fx>= c 9) (fx<= c 13))))
-  ;; Newline (\r or \n).
-  (def- nl-p ((c i64)) -> bool (or (fx= c 10) (fx= c 13)))
   ;; [^\s\p{L}\p{N}].
-  (def- punct-p ((c i64)) -> bool (not (or (space-p c) (letter-p c) (digit-p c))))
+  (def- punct-p ((c i64)) -> bool (not (or (_cu/space? c) (letter-p c) (_cu/digit? c))))
 
   ;; Advances i while the class (0 letter, 1 punct, 2 newline, 3 space) holds.
   (def- run ((t0 str) (i i64) (n i64) (k i64)) -> i64
     (if (fx>= i n) i
       (let ((c (byte t0 i)))
-        (if (cond ((fx= k 0) (letter-p c)) ((fx= k 1) (punct-p c)) ((fx= k 2) (nl-p c)) (t (space-p c)))
+        (if (cond ((fx= k 0) (letter-p c)) ((fx= k 1) (punct-p c)) ((fx= k 2) (_cu/dimacs-eol c)) (t (_cu/space? c)))
           (run t0 (fx+ i 1) n k) i))))
 
   ;; Index after the last newline in [i, j), or -1.
   (def- last-nl ((t0 str) (i i64) (j i64) (best i64)) -> i64
-    (if (fx>= i j) best (last-nl t0 (fx+ i 1) j (if (nl-p (byte t0 i)) (fx+ i 1) best))))
+    (if (fx>= i j) best (last-nl t0 (fx+ i 1) j (if (_cu/dimacs-eol (byte t0 i)) (fx+ i 1) best))))
 
   ;; Contraction length at i ('s 't 'm 'd -> 2, 're 've 'll -> 3, else 0), case-insensitive.
   (def- contraction ((t0 str) (i i64) (n i64)) -> i64
@@ -329,8 +320,8 @@
       (cond
         ((fx> k 0) (fx+ i k))
         ((letter-p c) (run t0 i n 0))
-        ((and (not (nl-p c)) (not (digit-p c)) (fx< (fx+ i 1) n) (letter-p (byte t0 (fx+ i 1)))) (run t0 (fx+ i 1) n 0))
-        ((digit-p c) (fx+ i 1))
+        ((and (not (_cu/dimacs-eol c)) (not (_cu/digit? c)) (fx< (fx+ i 1) n) (letter-p (byte t0 (fx+ i 1)))) (run t0 (fx+ i 1) n 0))
+        ((_cu/digit? c) (fx+ i 1))
         ((punct-p c) (run t0 (run t0 i n 1) n 2))
         ((and (fx= c 32) (fx< (fx+ i 1) n) (punct-p (byte t0 (fx+ i 1)))) (run t0 (run t0 (fx+ i 1) n 1) n 2))
         (t (let* ((e (run t0 i n 3)) (ln (last-nl t0 i e -1)))
@@ -354,15 +345,11 @@
           (best-pair tok (cdr xs) (fx+ i 1) r i)
           (best-pair tok (cdr xs) (fx+ i 1) br bi)))))
 
-  ;; Prepends elements of rev-xs onto tail in O(1) stack.
-  (def- rev-append ((rev-xs (list str)) (tail (list str))) -> (list str)
-    (if (null rev-xs) tail (rev-append (cdr rev-xs) (cons (car rev-xs) tail))))
-
   ;; Merges the adjacent pair at index i in O(1) stack (matching HF tokenizers / tiktoken priority order).
   (def- merge-at ((xs (list str)) (i i64) (acc (list str))) -> (list str)
     (cond
-      ((or (null xs) (null (cdr xs))) (rev-append acc xs))
-      ((fx= i 0) (rev-append acc (cons (cat (car xs) (car (cdr xs))) (cdr (cdr xs)))))
+      ((or (null xs) (null (cdr xs))) (_cu/rev-prepend acc xs))
+      ((fx= i 0) (_cu/rev-prepend acc (cons (cat (car xs) (car (cdr xs))) (cdr (cdr xs)))))
       (t (merge-at (cdr xs) (fx- i 1) (cons (car xs) acc)))))
 
   ;; Applies BPE merges in HF tokenizers / tiktoken priority order until no ranked pair remains.

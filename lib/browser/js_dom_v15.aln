@@ -32,6 +32,7 @@
     v15-str-repeat v15-str-pad)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
   (import browser.sec_url :as u)
   (import browser.web_v15 :as w15)
@@ -69,9 +70,8 @@
         (ascii-up-go s (fx+ i 1) n (strbuf-push-byte! sb ub)))))
   (def- upper-s ((s str)) -> str (ascii-up-go s 0 (len s) (strbuf-new (len s))))
 
-  (def- ws? ((b i64)) -> bool (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12)))
-  (def- trim-lo ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (ws? (byte s i))) (trim-lo s (fx+ i 1) n) i))
-  (def- trim-hi ((s str) (lo i64) (hi i64)) -> i64 (if (and (fx> hi lo) (ws? (byte s (fx- hi 1)))) (trim-hi s lo (fx- hi 1)) hi))
+  (def- trim-lo ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (_cu/ws?-3 (byte s i))) (trim-lo s (fx+ i 1) n) i))
+  (def- trim-hi ((s str) (lo i64) (hi i64)) -> i64 (if (and (fx> hi lo) (_cu/ws?-3 (byte s (fx- hi 1)))) (trim-hi s lo (fx- hi 1)) hi))
   (def- trim-s ((s str)) -> str (let* ((n (len s)) (lo (trim-lo s 0 n)) (hi (trim-hi s lo n))) (sub s lo hi)))
 
   ;; ---------------------------------------------------------------------------
@@ -279,11 +279,6 @@
       (and (fx> c 0) (fx< (fx+ c 2) (len s))
            (fx= (byte s (fx+ c 1)) 47) (fx= (byte s (fx+ c 2)) 47))))
 
-  ;; True when `s[i, n)` contains any ASCII C0 control byte (< 32) or DEL (127).
-  (def- has-url-ctl? ((s str) (i i64) (n i64)) -> bool
-    (if (fx>= i n) nil
-      (let ((b (byte s i))) (if (or (fx< b 32) (fx= b 127)) t (has-url-ctl? s (fx+ i 1) n)))))
-
   ;; Earliest delimiter (`/` or `?`) in `s[a0, end)`, or `end` if absent.
   (def- find-auth-delim ((s str) (a0 i64) (end i64)) -> i64
     (let* ((sl (bytes-find-byte s a0 47))
@@ -321,11 +316,8 @@
               (let* ((qpos (bytes-find-byte base-nh auth-end 63))
                      (pend (if (fx< qpos 0) (len base-nh) qpos))
                      (path (if (fx< auth-end pend) (sub base-nh auth-end pend) "/"))
-                     (lsl (last-slash-pos path (fx- (len path) 1))))
+                     (lsl (_cu/last-slash path (fx- (len path) 1))))
                 (cat origin (if (fx>= lsl 0) (sub path 0 (fx+ lsl 1)) "/") ru)))))))))
-
-  (def- last-slash-pos ((s str) (i i64)) -> i64
-    (cond ((fx< i 0) -1) ((fx= (byte s i) 47) i) (t (last-slash-pos s (fx- i 1)))))
 
   ;; Full synchronous V15 pre-send fetch() validation (backed by vs/sec-js-fetch-v15-ok + sec_url).
   (def v15-fetch-validate ((base-url str) (raw-url str) (raw-meth str) (raw-mode str) (raw-cred str)
@@ -437,7 +429,7 @@
       (let ((b (byte s i)))
         (cond
           ((fx= b 58) (ipv6-body-ok? s (fx+ i 1) end t))
-          ((or (fx= b 46) (fx>= (hex-val b) 0)) (ipv6-body-ok? s (fx+ i 1) end has-colon))
+          ((or (fx= b 46) (fx>= (_cu/hex-val b) 0)) (ipv6-body-ok? s (fx+ i 1) end has-colon))
           (t nil)))))
 
   (def- tuple-origin-scheme? ((scheme str)) -> bool
@@ -453,7 +445,7 @@
                 (resolve-rel-url (trim-s base) s0))
                (t s0)))
            (sc (if (has-abs-scheme? full) (scheme-colon-pos full 0 (len full)) -1)))
-      (if (or (fx<= sc 0) (fx> (len full) 4096) (has-url-ctl? full 0 (len full)))
+      (if (or (fx<= sc 0) (fx> (len full) 4096) (_cu/has-ctrl-byte? full 0 (len full)))
         (res/Err "TypeError: Invalid URL")
         (let* ((scheme (lower-s (sub full 0 sc)))
                (proto (cat scheme ":"))
@@ -504,14 +496,6 @@
       (make-parsedurl (parsedurl-protocol pu) (parsedurl-hostname pu) port
                       (parsedurl-pathname pu) s1 (parsedurl-hash pu) (parsedurl-origin pu) hr)))
 
-  ;; application/x-www-form-urlencoded encode/decode (prevents query/fragment injection!).
-  (def- hex-ch ((n i64)) -> i64 (if (fx< n 10) (fx+ 48 n) (fx+ 55 n)))
-  (def- hex-val ((b i64)) -> i64
-    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-          ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-          ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-          (t -1)))
-
   (def- usp-enc-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n) (strbuf-to-str sb)
       (let ((b (byte s i)))
@@ -522,8 +506,8 @@
            (usp-enc-go s (fx+ i 1) n (strbuf-push-byte! sb b)))
           (t
            (let* (((sb1 !strbuf) (strbuf-push-byte! sb 37))
-                  ((sb2 !strbuf) (strbuf-push-byte! sb1 (hex-ch (fxand (fxshr b 4) 15))))
-                  ((sb3 !strbuf) (strbuf-push-byte! sb2 (hex-ch (fxand b 15)))))
+                  ((sb2 !strbuf) (strbuf-push-byte! sb1 (_cu/hex-hi (fxand (fxshr b 4) 15))))
+                  ((sb3 !strbuf) (strbuf-push-byte! sb2 (_cu/hex-hi (fxand b 15)))))
              (usp-enc-go s (fx+ i 1) n sb3)))))))
 
   (def- usp-dec-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -532,7 +516,7 @@
         (cond
           ((fx= b 43) (usp-dec-go s (fx+ i 1) n (strbuf-push-byte! sb 32)))
           ((and (fx= b 37) (fx< (fx+ i 2) n))
-           (let ((h (hex-val (byte s (fx+ i 1)))) (l (hex-val (byte s (fx+ i 2)))))
+           (let ((h (_cu/hex-val (byte s (fx+ i 1)))) (l (_cu/hex-val (byte s (fx+ i 2)))))
              (if (and (fx>= h 0) (fx>= l 0))
                (usp-dec-go s (fx+ i 3) n (strbuf-push-byte! sb (fxor (fxshl h 4) l)))
                (usp-dec-go s (fx+ i 1) n (strbuf-push-byte! sb b)))))
@@ -676,7 +660,7 @@
           ((fx= b 41) (scan-sel-tok s (fx+ i 1) n (if (fx> par 0) (fx- par 1) 0) brk))
           ((fx= b 91) (scan-sel-tok s (fx+ i 1) n par (fx+ brk 1)))
           ((fx= b 93) (scan-sel-tok s (fx+ i 1) n par (if (fx> brk 0) (fx- brk 1) 0)))
-          ((and (fx= par 0) (fx= brk 0) (or (ws? b) (fx= b 62))) i)
+          ((and (fx= par 0) (fx= brk 0) (or (_cu/ws?-3 b) (fx= b 62))) i)
           (t (scan-sel-tok s (fx+ i 1) n par brk))))))
 
   ;; Right-to-left combinator chain match over maps charging probes strictly <= cap (fail-closed if sibling scan truncates!).

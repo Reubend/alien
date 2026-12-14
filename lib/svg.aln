@@ -21,6 +21,7 @@
           svg-render svg-render-opts svg-render-to-png svg-render-to-png-opts)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import xml :as xml)
   (import raster_math :as m)
   (import raster_path :as rp)
@@ -114,29 +115,18 @@
       (get smap key)
       (attr-get attrs key)))
 
-  ;; True iff byte b is ASCII whitespace (space, tab, LF, CR, FF).
-  (def- svg-ws? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12)))
-
   ;; Advances i past ASCII whitespace.
   (def- svg-skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (svg-ws? (byte s i))) (svg-skip-ws s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws?-3 (byte s i))) (svg-skip-ws s (fx+ i 1) n) i))
 
   ;; Walks backward past trailing ASCII whitespace.
   (def- svg-rskip-ws ((s str) (i i64) (end i64)) -> i64
-    (if (and (fx> end i) (svg-ws? (byte s (fx- end 1)))) (svg-rskip-ws s i (fx- end 1)) end))
-
-  ;; True iff s[a..a+m) matches lowercase ASCII literal lit case-insensitively (zero alloc).
-  (def- ci-match? ((s str) (a i64) (lit str) (i i64) (m i64)) -> bool
-    (if (fx>= i m) t
-      (let* ((c (byte s (fx+ a i)))
-             (cl (if (and (fx>= c 65) (fx<= c 90)) (fx+ c 32) c)))
-        (if (fx= cl (byte lit i)) (ci-match? s a lit (fx+ i 1) m) nil))))
+    (if (and (fx> end i) (_cu/ws?-3 (byte s (fx- end 1)))) (svg-rskip-ws s i (fx- end 1)) end))
 
   ;; True iff trimmed s equals lowercase ASCII literal lit case-insensitively (zero alloc).
   (def- ci-trim-eq? ((s str) (lit str)) -> bool
     (let* ((n (len s)) (a (svg-skip-ws s 0 n)) (b (svg-rskip-ws s a n)) (m (len lit)))
-      (and (fx= (fx- b a) m) (ci-match? s a lit 0 m))))
+      (and (fx= (fx- b a) m) (_cu/ci-match? s a lit 0 m))))
 
   ;; Gradient definition stored in the document's defs table.
   (struct GradDef
@@ -278,10 +268,6 @@
                            (acc (map str GradDef)) (cnt i64)) -> (values (map str GradDef) i64)
     (collect-defs-work nodes depth nil max-d max-n acc cnt))
 
-  ;; True iff s appears in string list xs (used for href cycle detection).
-  (def- str-in-list? ((s str) (xs (list str))) -> bool
-    (cond ((null xs) nil) ((equal s (car xs)) t) (t (str-in-list? s (cdr xs)))))
-
   ;; Merges child GradDef c with inherited parent template p per SVG gradient href inheritance.
   (def- merge-grad-parent ((c GradDef) (p GradDef)) -> GradDef
     (make-graddef
@@ -320,7 +306,7 @@
   (def- resolve-grad-def ((defs (map str GradDef)) (g GradDef) (seen (list str)) (hops i64)) -> GradDef
     (let ((href (graddef-href g)))
       (cond
-        ((or (fx<= hops 0) (fx= (len href) 0) (str-in-list? href seen) (not (has defs href))) g)
+        ((or (fx<= hops 0) (fx= (len href) 0) (_cu/str-in-list? href seen) (not (has defs href))) g)
         (t (let ((parent (resolve-grad-def defs (get defs href) (cons href seen) (fx- hops 1))))
              (merge-grad-parent g parent))))))
 

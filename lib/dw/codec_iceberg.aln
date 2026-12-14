@@ -25,6 +25,7 @@
     dw-lakehouse-plan-gc)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
 
   ;; ---------------------------------------------------------------------------
@@ -57,10 +58,6 @@
     (current-snap-id i64)
     (snapshots (pvec DwIcebergSnapshot)))
 
-  ;; Hex digit character for nibble 0..15.
-  (def- hex-ch ((v i64)) -> str
-    (sub "0123456789abcdef" v (fx+ v 1)))
-
   ;; Escape a string safely for RFC 8259 JSON string literals (uses \u00XX for control bytes < 32).
   (def- json-esc-loop ((s str) (i i64) (n i64) (acc (list str))) -> str
     (if (fx>= i n)
@@ -73,7 +70,7 @@
           ((fx= b 13) (json-esc-loop s (fx+ i 1) n (cons "\\r" acc)))
           ((fx= b 9) (json-esc-loop s (fx+ i 1) n (cons "\\t" acc)))
           ((fx< b 32)
-           (json-esc-loop s (fx+ i 1) n (cons (cat "\\u00" (hex-ch (fxshr b 4)) (hex-ch (fxand b 15))) acc)))
+           (json-esc-loop s (fx+ i 1) n (cons (cat "\\u00" (_cu/hex-digit (fxshr b 4)) (_cu/hex-digit (fxand b 15))) acc)))
           (t (json-esc-loop s (fx+ i 1) n (cons (sub s i (fx+ i 1)) acc)))))))
 
   ;; Quote and escape a string into JSON literal form.
@@ -314,17 +311,14 @@
       ((res/Err e) (res/Err e))
       ((res/Ok pr) (res/Ok (cdr pr)))))
 
-  ;; True when byte b is an ASCII digit '0'..'9'.
-  (def- jdigit-p ((b i64)) -> bool (and (fx>= b 48) (fx<= b 57)))
-
   ;; Advance past a run of ASCII digits in s[p..end).
   (def- scan-jdigits ((s str) (p i64) (end i64)) -> i64
-    (if (and (fx< p end) (jdigit-p (byte s p))) (scan-jdigits s (fx+ p 1) end) p))
+    (if (and (fx< p end) (_cu/digit? (byte s p))) (scan-jdigits s (fx+ p 1) end) p))
 
   ;; Strictly validate an RFC 8259 JSON number starting at p within [p..end), returning its end index.
   (def- val-jnum ((s str) (p i64) (end i64)) -> (res/Result i64 s/DwErr)
     (let* ((p0 (if (and (fx< p end) (fx= (byte s p) 45)) (fx+ p 1) p)))
-      (if (or (fx>= p0 end) (not (jdigit-p (byte s p0))))
+      (if (or (fx>= p0 end) (not (_cu/digit? (byte s p0))))
         (res/Err (s/DwErrCorrupt "invalid JSON number"))
         (let* ((p1 (if (fx= (byte s p0) 48) (fx+ p0 1) (scan-jdigits s p0 end)))
                (has-dot (and (fx< p1 end) (fx= (byte s p1) 46)))
@@ -406,7 +400,7 @@
              ((and (fx<= (fx+ p 4) end) (string-eq-at s p "true")) (res/Ok (fx+ p 4)))
              ((and (fx<= (fx+ p 5) end) (string-eq-at s p "false")) (res/Ok (fx+ p 5)))
              ((and (fx<= (fx+ p 4) end) (string-eq-at s p "null")) (res/Ok (fx+ p 4)))
-             ((or (fx= b 45) (jdigit-p b)) (val-jnum s p end))
+             ((or (fx= b 45) (_cu/digit? b)) (val-jnum s p end))
              (t (res/Err (s/DwErrCorrupt "invalid JSON value")))))))))
 
   ;; Strictly validate a root JSON object consuming all non-whitespace bytes of s[0..end).
@@ -733,17 +727,13 @@
   (def- collect-live-keys ((live (pvec str)) (i i64) (n i64) (m (map str bool))) -> (map str bool)
     (if (fx>= i n) m (collect-live-keys live (fx+ i 1) n (put m (pvec-ref live i) t))))
 
-  ;; Check whether key begins with `prefix`.
-  (def- has-prefix-p ((s str) (pfx str)) -> bool
-    (and (fx>= (len s) (len pfx)) (equal (sub s 0 (len pfx)) pfx)))
-
   ;; Return true iff key is a protected metadata path (never eligible for stripe orphan deletion!).
   (def- protected-meta-key-p ((k str)) -> bool
     (or (fx>= (string-find k "/metadata/" 0) 0)
-        (has-prefix-p k "metadata/")
+        (_cu/starts-with-p k "metadata/")
         (fx>= (string-find k "version-hint.text" 0) 0)
         (fx>= (string-find k "/snapshots/" 0) 0)
-        (has-prefix-p k "snapshots/")))
+        (_cu/starts-with-p k "snapshots/")))
 
   ;; Collect deduplicated unreferenced keys matching `scope-prefix` and outside protected metadata paths.
   (def- filter-dead-keys ((all (pvec str)) (seen (map str bool)) (scope-pfx str) (i i64) (n i64)
@@ -751,7 +741,7 @@
     (if (fx>= i n)
       acc
       (let ((k (pvec-ref all i)))
-        (if (or (has seen k) (not (has-prefix-p k scope-pfx)) (protected-meta-key-p k))
+        (if (or (has seen k) (not (_cu/starts-with-p k scope-pfx)) (protected-meta-key-p k))
           (filter-dead-keys all seen scope-pfx (fx+ i 1) n acc)
           (filter-dead-keys all (put seen k t) scope-pfx (fx+ i 1) n (pvec-push acc k))))))
 

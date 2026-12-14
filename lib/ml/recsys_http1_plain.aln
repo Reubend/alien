@@ -7,6 +7,7 @@
 
 (module ml.recsys_http1_plain
   (import acr_net :as net)
+  (import common_util :as _cu)
   (import acr_supervisor :as sup)
   (export Http1Cfg make-http1cfg Http1Server
           http1-start http1-port http1-stop
@@ -106,8 +107,8 @@
            (cond
              ((fx= b 37)
               (if (and (fx<= (fx+ i 3) end)
-                       (fx>= (hex-digit (byte s (fx+ i 1))) 0)
-                       (fx>= (hex-digit (byte s (fx+ i 2))) 0))
+                       (fx>= (_cu/hexv (byte s (fx+ i 1))) 0)
+                       (fx>= (_cu/hexv (byte s (fx+ i 2))) 0))
                 (valid-target-p s (fx+ i 3) end)
                 nil))
              ((and (fx>= b 33) (fx<= b 126))
@@ -131,31 +132,11 @@
              (lb (if (and (fx>= b 65) (fx<= b 90)) (fx+ b 32) b)))
         (ascii-lower-loop s (fx+ i 1) end (cons (bytes-byte lb) acc)))))
 
-  ;; Returns the index of the first non-OWS (SP/HTAB) byte in s[i..end).
-  (def- skip-ows-left ((s str) (i i64) (end i64)) -> i64
-    (if (and (fx< i end) (or (fx= (byte s i) 32) (fx= (byte s i) 9)))
-      (skip-ows-left s (fx+ i 1) end)
-      i))
-
-  ;; Returns the exclusive end index after stripping trailing OWS (SP/HTAB) in s[start..end).
-  (def- skip-ows-right ((s str) (start i64) (end i64)) -> i64
-    (if (and (fx> end start)
-             (let ((b (byte s (fx- end 1)))) (or (fx= b 32) (fx= b 9))))
-      (skip-ows-right s start (fx- end 1))
-      end))
-
   ;; Trims leading and trailing OWS (SP/HTAB) from s[start..end).
   (def- trim-ows ((s str) (start i64) (end i64)) -> str
-    (let* ((l (skip-ows-left s start end))
-           (r (skip-ows-right s l end)))
+    (let* ((l (_cu/md-left s start end))
+           (r (_cu/trim-enc-hi s l end)))
       (sub s l r)))
-
-  ;; Scans s[i..end) for the first byte equal to target, returning its index or -1.
-  (def- find-byte ((s str) (i i64) (end i64) (target i64)) -> i64
-    (cond
-      ((fx>= i end) -1)
-      ((fx= (byte s i) target) i)
-      (t (find-byte s (fx+ i 1) end target))))
 
   ;; Scans s[i..end) for strict CRLF: returns (ok . cr-idx), (need . 0), or (err . 400) on bare CR/LF.
   (def- find-strict-crlf ((s str) (i i64) (end i64)) -> (pair sym i64)
@@ -195,14 +176,6 @@
             ((fx> v max-body) (cons 'err 413))
             (t (cons 'ok v)))))))
 
-  ;; Converts an ASCII hex digit byte to 0..15, or -1 if not hex.
-  (def- hex-digit ((b i64)) -> i64
-    (cond
-      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-      ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-      ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-      (t -1)))
-
   ;; Scans maximal contiguous RFC 9110 tchars in s[i..end), returning the first non-tchar index.
   (def- scan-tchars ((s str) (i i64) (end i64)) -> i64
     (if (and (fx< i end) (tchar-p (byte s i)))
@@ -231,20 +204,20 @@
   (def- valid-chunk-ext-loop ((s str) (i i64) (end i64)) -> bool
     (if (fx>= i end)
       t
-      (let ((p (skip-ows-left s i end)))
+      (let ((p (_cu/md-left s i end)))
         (if (or (fx>= p end) (not (fx= (byte s p) 59)))
           nil
-          (let* ((p1 (skip-ows-left s (fx+ p 1) end))
+          (let* ((p1 (_cu/md-left s (fx+ p 1) end))
                  (p2 (scan-tchars s p1 end)))
             (cond
               ((fx= p2 p1) nil)
               ((fx>= p2 end) t)
-              (t (let ((p3 (skip-ows-left s p2 end)))
+              (t (let ((p3 (_cu/md-left s p2 end)))
                    (cond
                      ((fx>= p3 end) nil)
                      ((fx= (byte s p3) 59) (valid-chunk-ext-loop s p3 end))
                      ((fx= (byte s p3) 61)
-                      (let ((p4 (skip-ows-left s (fx+ p3 1) end)))
+                      (let ((p4 (_cu/md-left s (fx+ p3 1) end)))
                         (cond
                           ((fx>= p4 end) nil)
                           ((fx= (byte s p4) 34)
@@ -258,7 +231,7 @@
   (def- parse-hex-prefix ((s str) (i i64) (end i64) (digits i64) (acc i64)) -> (? (pair i64 i64))
     (if (fx>= i end)
       (if (fx> digits 0) (cons acc i) nil)
-      (let ((d (hex-digit (byte s i))))
+      (let ((d (_cu/hexv (byte s i))))
         (cond
           ((fx< d 0) (if (fx> digits 0) (cons acc i) nil))
           ((fx>= digits 15) nil)
@@ -293,8 +266,8 @@
            (valid-host-chars-loop s (fx+ i 1) end allow-colon))
           ((fx= b 37)
            (if (and (fx<= (fx+ i 3) end)
-                    (fx>= (hex-digit (byte s (fx+ i 1))) 0)
-                    (fx>= (hex-digit (byte s (fx+ i 2))) 0))
+                    (fx>= (_cu/hexv (byte s (fx+ i 1))) 0)
+                    (fx>= (_cu/hexv (byte s (fx+ i 2))) 0))
              (valid-host-chars-loop s (fx+ i 3) end allow-colon)
              nil))
           (t nil)))))
@@ -339,7 +312,7 @@
   (def- scan-hex-group ((s str) (i i64) (end i64) (digits i64)) -> (pair i64 i64)
     (cond
       ((or (fx>= i end) (fx>= digits 4)) (cons digits i))
-      ((fx>= (hex-digit (byte s i)) 0)
+      ((fx>= (_cu/hexv (byte s i)) 0)
        (scan-hex-group s (fx+ i 1) end (fx+ digits 1)))
       (t (cons digits i))))
 
@@ -385,7 +358,7 @@
       (cond
         ((fx= n 0) nil)
         ((fx= (byte s 0) 91)
-         (let ((rb (find-byte s 1 n 93)))
+         (let ((rb (_cu/find-char s 1 n 93)))
            (cond
              ((fx<= rb 1) nil)
              ((not (valid-ipv6-p s 1 rb)) nil)
@@ -394,7 +367,7 @@
               (valid-port-loop s (fx+ rb 2) n 0))
              (t nil))))
         (t
-         (let ((col (find-byte s 0 n 58)))
+         (let ((col (_cu/find-char s 0 n 58)))
            (cond
              ((fx< col 0) (valid-host-chars-loop s 0 n nil))
              ((or (fx= col 0) (fx= (fx+ col 1) n)) nil)
@@ -410,7 +383,7 @@
   (def- header-token-scan ((val str) (i i64) (n i64) (tok str)) -> bool
     (if (fx>= i n)
       nil
-      (let* ((c (find-byte val i n 44))
+      (let* ((c (_cu/find-char val i n 44))
              (seg-end (if (fx>= c 0) c n))
              (seg (trim-ows val i seg-end))
              (low (ascii-lower-loop seg 0 (len seg) nil)))
@@ -435,9 +408,9 @@
   (def- parse-request-target ((method str) (target str)) -> (pair sym any)
     (let ((tlen (len target)))
       (cond
-        ((or (fx= tlen 0) (fx>= (find-byte target 0 tlen 35) 0)) (cons 'err 400))
+        ((or (fx= tlen 0) (fx>= (_cu/find-char target 0 tlen 35) 0)) (cons 'err 400))
         ((fx= (byte target 0) 47)
-         (let* ((qm (find-byte target 0 tlen 63))
+         (let* ((qm (_cu/find-char target 0 tlen 63))
                 (path (if (fx>= qm 0) (sub target 0 qm) target))
                 (query (if (fx>= qm 0) (sub target (fx+ qm 1) tlen) "")))
            (cons 'ok (list path query ""))))
@@ -448,7 +421,7 @@
          (let* ((aend (find-auth-end target 7 tlen))
                 (auth (sub target 7 aend)))
            (if (or (fx= (len auth) 0)
-                   (fx>= (find-byte auth 0 (len auth) 64) 0)
+                   (fx>= (_cu/find-char auth 0 (len auth) 64) 0)
                    (not (valid-host-val-p auth)))
              (cons 'err 400)
              (let* ((auth-low (ascii-lower-loop auth 0 (len auth) nil))
@@ -456,7 +429,7 @@
                           ((fx= aend tlen) (cons "/" ""))
                           ((fx= (byte target aend) 63) (cons "/" (sub target (fx+ aend 1) tlen)))
                           (t (let* ((raw (sub target aend tlen))
-                                    (qm (find-byte raw 0 (len raw) 63)))
+                                    (qm (_cu/find-char raw 0 (len raw) 63)))
                                (if (fx>= qm 0)
                                  (cons (sub raw 0 qm) (sub raw (fx+ qm 1) (len raw)))
                                  (cons raw "")))))))
@@ -465,11 +438,11 @@
 
   ;; Parses "METHOD SP TARGET SP HTTP/1.x" strictly, returning (ok . (list method path query ver abs-auth)) or (err . code).
   (def- parse-request-line ((buf str) (end i64)) -> (pair sym any)
-    (let ((sp1 (find-byte buf 0 end 32)))
+    (let ((sp1 (_cu/find-char buf 0 end 32)))
       (if (fx<= sp1 0)
         (cons 'err 400)
-        (let ((sp2 (find-byte buf (fx+ sp1 1) end 32)))
-          (if (or (fx<= sp2 (fx+ sp1 1)) (fx>= (find-byte buf (fx+ sp2 1) end 32) 0))
+        (let ((sp2 (_cu/find-char buf (fx+ sp1 1) end 32)))
+          (if (or (fx<= sp2 (fx+ sp1 1)) (fx>= (_cu/find-char buf (fx+ sp2 1) end 32) 0))
             (cons 'err 400)
             (let ((m-ok (valid-token-p buf 0 sp1))
                   (t-ok (valid-target-p buf (fx+ sp1 1) sp2))
@@ -514,7 +487,7 @@
                 (first-b (byte buf pos)))
            (if (or (fx= first-b 32) (fx= first-b 9))
              (cons 'err 400)
-             (let ((colon (find-byte buf pos line-end 58)))
+             (let ((colon (_cu/find-char buf pos line-end 58)))
                (if (or (fx<= colon pos) (not (valid-token-p buf pos colon)))
                  (cons 'err 400)
                  (let ((val-ok (valid-hdr-val-p buf (fx+ colon 1) line-end)))
@@ -674,7 +647,7 @@
               (cond
                 ((eq (car r) 'ok)
                  (let* ((c (cdr r)) (win (cat (tail-upto3 buf) c))
-                        (lf2 (or saw-lf (fx>= (find-byte c 0 (len c) 10) 0)))
+                        (lf2 (or saw-lf (fx>= (_cu/find-char c 0 (len c) 10) 0)))
                         (wr2 (not (fx= (scan-head-delim win 0 (len win)) -1))))
                    (read-head-chunks! fd (list c buf) (fx+ (len buf) (len c)) (tail-upto3 win) lf2 wr2 cfg deadline-ns)))
                 ((eq (car r) 'timeout) (cons 'timeout (cons 408 buf)))
@@ -683,7 +656,7 @@
           (cond
             ((eq (car r) 'ok)
              (let* ((c (cdr r)) (win (cat tail3 c))
-                    (lf2 (or saw-lf (fx>= (find-byte c 0 (len c) 10) 0)))
+                    (lf2 (or saw-lf (fx>= (_cu/find-char c 0 (len c) 10) 0)))
                     (wr2 (not (fx= (scan-head-delim win 0 (len win)) -1))))
                (read-head-chunks! fd (cons c chunks) (fx+ total (len c)) (tail-upto3 win) lf2 wr2 cfg deadline-ns)))
             ((eq (car r) 'timeout) (cons 'timeout (cons 408 (bytes-concat (reverse chunks)))))
@@ -692,7 +665,7 @@
   ;; Entry wrapper reading an HTTP/1.x request head in O(N) time without per-read string concatenation.
   (def- read-head-loop! ((fd i64) (buf str) (_scan-from i64) (cfg Http1Cfg) (deadline-ns i64)) -> (pair sym any) !io
     (let* ((n (len buf))
-           (lf0 (fx>= (find-byte buf 0 n 10) 0))
+           (lf0 (fx>= (_cu/find-char buf 0 n 10) 0))
            (wr0 (not (fx= (scan-head-delim buf 0 n) -1))))
       (read-head-chunks! fd (list buf) n (tail-upto3 buf) lf0 wr0 cfg deadline-ns)))
 
@@ -737,7 +710,7 @@
                     (have1 (fx+ have (len c)))
                     (tail-cr (and (pairp base-cs) (fx> (len (car base-cs)) 0)
                                   (fx= (byte (car base-cs) (fx- (len (car base-cs)) 1)) 13)))
-                    (has-nl (or (fx>= (find-byte c 0 (len c) 10) 0) (fx>= (find-byte c 0 (len c) 13) 0) tail-cr)))
+                    (has-nl (or (fx>= (_cu/find-char c 0 (len c) 10) 0) (fx>= (_cu/find-char c 0 (len c) 13) 0) tail-cr)))
                (if (or has-nl (fx> have1 (fx+ max-len 1)))
                  (let ((joined (bytes-concat (reverse cs1))))
                    (read-crlf-line-at! fd joined 0 nil (len joined) max-len over-code deadline-ns))
@@ -756,7 +729,7 @@
         (let ((first-b (byte line 0)))
           (if (or (fx= first-b 32) (fx= first-b 9))
             nil
-            (let ((colon (find-byte line 0 n 58)))
+            (let ((colon (_cu/find-char line 0 n 58)))
               (and (fx> colon 0)
                    (valid-token-p line 0 colon)
                    (valid-hdr-val-p line (fx+ colon 1) n)

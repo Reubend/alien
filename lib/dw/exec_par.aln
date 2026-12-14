@@ -16,6 +16,7 @@
     dw-par-q4-star-join)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.column :as c)
   (import dw.exec_agg :as ea)
@@ -83,10 +84,6 @@
         (if (fx< lo hi)
           (make-worker-ranges total w (fx+ i 1) (cons (cons lo hi) acc))
           (make-worker-ranges total w (fx+ i 1) acc)))))
-
-  ;; Build integer index list [i..w).
-  (def- make-worker-ids ((i i64) (w i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i w) (reverse acc) (make-worker-ids (fx+ i 1) w (cons i acc))))
 
   ;; Clamp worker thread count to 1..64.
   (def- clamp-workers ((w i64)) -> i64
@@ -808,7 +805,7 @@
                  (ea/dw-exec-radix-group-topn sbbf-t cfg tbl key-c amt-c k)
                  (let* ((p1-hts (s/dw-pvec-from-list p1-list))
                         (nw (pvec-len p1-hts))
-                        (pids (make-worker-ids 0 w nil))
+                        (pids (_cu/iota 0 w nil))
                         (p2-res (pmap (lambda ((pid i64)) -> (pair bool (list (pair i64 f64)))
                                         (let ((mht (p3-p2-workers seed p1-hts 0 nw slots1 pid w mask2 ml2
                                                                   (i64-vec-make slots2 0)
@@ -847,10 +844,6 @@
                             (pq4-count-qual-row (c/dw-col-valid (pvec-ref cols u-k))
                                                 (c/dw-col-valid (pvec-ref cols u-s))
                                                 ut (c/dw-col-valid tc) min-tier 0 (c/dwchunk-rows ch) acc)))))
-
-  ;; Smallest power of 2 >= 2 * n (minimum 64).
-  (def- pq4-pow2 ((target i64) (cur i64)) -> i64
-    (if (or (fx>= cur target) (fx>= cur 576460752303423488)) cur (pq4-pow2 target (fxshl cur 1))))
 
   ;; Self-tail-recursive users build row step honoring ALL 3 validity bitmaps (uses bounded p3-probe-slot)!
   (def- pq4-build-row ((seed i64) (chs (pvec c/DwChunk)) (ci i64) (nc i64)
@@ -1224,7 +1217,7 @@
                                                           (i64-vec-make seg-cap 0) (s/dw-make-f64-vec-mut seg-cap 0.0)))
                                       ranges)))
                    (fold-q2-workers res-ps seg-cap (i64-vec-make seg-cap 0) (s/dw-make-f64-vec-mut seg-cap 0.0))))))
-            (let* ((ht-sz (pq4-pow2 (fx* (if (fx< n-qual 32) 32 n-qual) 2) 64))
+            (let* ((ht-sz (_cu/next-pow2-2 (fx* (if (fx< n-qual 32) 32 n-qual) 2) 64))
                    (mask (fx- ht-sz 1))
                    (seed (s/dwexecconfig-hash-seed cfg))
                    (built (pq4-build-all seed u-chs 0 (pvec-len u-chs) u-uid u-seg u-tier min-tier mask

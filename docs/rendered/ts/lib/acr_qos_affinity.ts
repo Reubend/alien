@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 40 fns, 0 structs | 13 effectful]
+// [Alien pure view (ts) | 37 fns, 0 structs | 13 effectful]
 // effects: sys-exec=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -48,6 +48,8 @@ function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROX
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 import * as res from "./result";
+
+import * as _cu from "./common_util";
 
 export namespace acr_qos_affinity {
   // export: qos-parse-uint, qos-environ-get, qos-read-proc, qos-parse-cpu-list, qos-format-cpu-list, qos-affinity-syscall-nr, qos-get-affinity, qos-thread-affinity, qos-cpu-count, qos-threads, qos-thread-cpu, qos-set-thread-affinity, qos-pin-worker, qos-pin-workers, qos-pin-tool
@@ -185,20 +187,6 @@ export namespace acr_qos_affinity {
     }
   }
 
-  /** Merge two ascending id lists. */
-  // local
-  function qosMerge(a: readonly bigint[], b: readonly bigint[], acc: readonly bigint[]): readonly bigint[] {
-    if ((a === null)) {
-      return append(reverse(acc), b);
-    } else if ((b === null)) {
-      return append(reverse(acc), a);
-    } else if ((head(a) <= head(b))) {
-      return qosMerge(tail(a), b, cons(head(a), acc));
-    } else {
-      return qosMerge(a, tail(b), cons(head(b), acc));
-    }
-  }
-
   /** Deal a list alternately into two halves. */
   // local
   function qosSplit(xs: readonly bigint[], a: readonly bigint[], b: readonly bigint[]): [readonly bigint[], readonly bigint[]] {
@@ -216,7 +204,7 @@ export namespace acr_qos_affinity {
       return xs;
     } else {
       const p = qosSplit(xs, null, null);
-      return qosMerge(qosMsort(p[0]), qosMsort(p[1]), null);
+      return _cu.qosMerge(qosMsort(p[0]), qosMsort(p[1]), null);
     }
   }
 
@@ -256,19 +244,9 @@ export namespace acr_qos_affinity {
     }
   }
 
-  /** Convert CPU ids to decimal strings, preserving order. */
-  // local
-  function qosCpuStrs(cpus: readonly bigint[], acc: readonly string[]): readonly string[] {
-    if ((cpus === null)) {
-      return reverse(acc);
-    } else {
-      return qosCpuStrs(tail(cpus), cons(al_str(head(cpus)), acc));
-    }
-  }
-
   /** Render a CPU id list as a comma-separated cpulist accepted by taskset -c. */
   export function qosFormatCpuList(cpus: readonly bigint[]): string {
-    return stringJoin(qosCpuStrs(cpus, null), ",");
+    return stringJoin(_cu.joinIntsLoop(cpus, null), ",");
   }
 
   /**
@@ -301,16 +279,6 @@ export namespace acr_qos_affinity {
     }
   }
 
-  /** Skip spaces and tabs from i. */
-  // local
-  function qosSkipWs(s: string, i: bigint, n: bigint): bigint {
-    if (((i < n) && ((al_at(s, i) === 32n) || (al_at(s, i) === 9n)))) {
-      return qosSkipWs(s, al_wrap((i + 1n)), n);
-    } else {
-      return i;
-    }
-  }
-
   /** Value of a `Key:\tvalue` line in a /proc status image, or nil when the key is absent. */
   // local
   function qosStatusField(text: string, key: string): string | null {
@@ -321,7 +289,7 @@ export namespace acr_qos_affinity {
       return null;
     } else {
       const n = al_len(text);
-      const v0 = qosSkipWs(text, start, n);
+      const v0 = _cu.mdLeft(text, start, n);
       const nl = stringFind(text, "\n", v0);
       return al_sub(text, v0, ((nl < 0n) ? n : nl));
     }
@@ -438,7 +406,7 @@ export namespace acr_qos_affinity {
   /** Return the k-th space-separated field of s starting at i, or nil. */
   // local
   function qosNthField(s: string, i: bigint, n: bigint, k: bigint): string | null {
-    const b = qosSkipWs(s, i, n);
+    const b = _cu.mdLeft(s, i, n);
     const e = stringFind(s, " ", b);
     const e1 = ((e < 0n) ? n : e);
     if ((b >= n)) {

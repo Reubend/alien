@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 82 fns, 3 structs | 0 effectful]
+// [Alien pure view (go) | 75 fns, 3 structs | 0 effectful]
 package acr_grpc_codec
 
 // Alien semantics helpers used below
@@ -185,6 +185,8 @@ func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k
 
 // import acr_h2 as h2
 
+// import common_util as _cu
+
 // import http1_lex as h1x
 
 // Smaller of two integers.
@@ -259,26 +261,6 @@ func endsWith(s string, suffix string) bool {
 	return ((n >= k) && alEqual(alSub(s, alWrap((n - k)), n), suffix))
 }
 
-// Upper-case hexadecimal digit for a nibble.
-// local
-func hexChar(n int64) string {
-	return alSub("0123456789ABCDEF", n, alWrap((n + 1)))
-}
-
-// Value of an ASCII hexadecimal digit, or -1.
-// local
-func hexVal(c int64) int64 {
-	if ((c >= 48) && (c <= 57)) {
-		return alWrap((c - 48))
-	} else if ((c >= 65) && (c <= 70)) {
-		return alWrap((c - 55))
-	} else if ((c >= 97) && (c <= 102)) {
-		return alWrap((c - 87))
-	} else {
-		return -1
-	}
-}
-
 // Percent-encode bytes outside printable ASCII and '%' (gRPC grpc-message encoding), plus a leading
 // or trailing space, which RFC 9113 Section 8.2.1 forbids at the edges of a field value.
 // local
@@ -291,7 +273,7 @@ func pctEncLoop(s string, i int64, n int64, acc []string) string {
 			s,
 			alWrap((i + 1)),
 			n,
-			alCons(func() any { if ((c < 32) || (c > 126) || (c == 37) || ((c == 32) && ((i == 0) || (i == alWrap((n - 1)))))) { return alCat("%", hexChar(alShr(c, 4)), hexChar((c & 15))) }; return alSub(s, i, alWrap((i + 1))) }(), acc),
+			alCons(func() any { if ((c < 32) || (c > 126) || (c == 37) || ((c == 32) && ((i == 0) || (i == alWrap((n - 1)))))) { return alCat("%", _cu.hexChar(alShr(c, 4)), _cu.hexChar((c & 15))) }; return alSub(s, i, alWrap((i + 1))) }(), acc),
 		)
 	}
 }
@@ -310,13 +292,13 @@ func pctDecLoop(s string, i int64, n int64, acc []string) string {
 		c := alAt(s, i)
 		if ((c == 37) &&
 			(alWrap((i + 2)) < n) &&
-			(hexVal(alAt(s, alWrap((i + 1)))) >= 0) &&
-			(hexVal(alAt(s, alWrap((i + 2)))) >= 0)) {
+			(_cu.hexVal(alAt(s, alWrap((i + 1)))) >= 0) &&
+			(_cu.hexVal(alAt(s, alWrap((i + 2)))) >= 0)) {
 			return pctDecLoop(
 				s,
 				alWrap((i + 3)),
 				n,
-				alCons(bytesByte((alWrap(alShl(hexVal(alAt(s, alWrap((i + 1)))), 4)) | hexVal(alAt(s, alWrap((i + 2)))))), acc),
+				alCons(bytesByte((alWrap(alShl(_cu.hexVal(alAt(s, alWrap((i + 1)))), 4)) | _cu.hexVal(alAt(s, alWrap((i + 2)))))), acc),
 			)
 		} else {
 			return pctDecLoop(s, alWrap((i + 1)), n, alCons(alSub(s, i, alWrap((i + 1))), acc))
@@ -587,7 +569,7 @@ func mdToWire(md map[string]string, keys []string, acc []struct{ Head string; Ta
 		k0 := alHead(keys)
 		k := stringDowncase(k0)
 		v0 := md[k0]
-		start := mdLeft(v0, 0, alLen(v0))
+		start := _cu.mdLeft(v0, 0, alLen(v0))
 		v := func() any { if alTruthy(endsWith(k, "-bin")) { return v0 }; return alSub(v0, start, mdRight(v0, start, alLen(v0))) }()
 		if ((!alTruthy(mdNameOk(k))) || alTruthy(mdReserved(k))) {
 			return mdToWire(md, alTail(keys), acc)
@@ -598,16 +580,6 @@ func mdToWire(md map[string]string, keys []string, acc []struct{ Head string; Ta
 		} else {
 			return mdToWire(md, alTail(keys), acc)
 		}
-	}
-}
-
-// Trim HTTP optional whitespace from the left of one metadata value.
-// local
-func mdLeft(s string, i int64, end int64) int64 {
-	if ((i < end) && ((alAt(s, i) == 32) || (alAt(s, i) == 9))) {
-		return mdLeft(s, alWrap((i + 1)), end)
-	} else {
-		return i
 	}
 }
 
@@ -626,7 +598,7 @@ func mdRight(s string, start int64, end int64) int64 {
 func mdBinDecode(s string, i int64, acc []string) []string {
 	comma := bytesFindByte(s, i, 44)
 	end := func() any { if (comma < 0) { return alLen(s) }; return comma }()
-	start := mdLeft(s, i, end)
+	start := _cu.mdLeft(s, i, end)
 	v := grpcBase64Decode(alSub(s, start, mdRight(s, start, end)))
 	if (v == nil) {
 		return nil
@@ -784,18 +756,13 @@ func hvOkLoop(v string, i int64, n int64) bool {
 	}
 }
 
-// True for ASCII SP or HTAB.
-// local
-func wsByteP(c int64) bool {
-	return ((c == 32) || (c == 9))
-}
-
 // RFC 9113 Section 8.2.1 field value check: valid field-content bytes only and no leading or trailing SP/HTAB.
 // local
 func hvOk(v string) bool {
 	n := alLen(v)
 	return (alTruthy(hvOkLoop(v, 0, n)) &&
-		((n == 0) || (!(alTruthy(wsByteP(alAt(v, 0))) || alTruthy(wsByteP(alAt(v, alWrap((n - 1)))))))))
+		((n == 0) ||
+			(!(alTruthy(_cu.wsByteP(alAt(v, 0))) || alTruthy(_cu.wsByteP(alAt(v, alWrap((n - 1)))))))))
 }
 
 // True for a lowercase RFC 9110 tchar byte (RFC 9113 Section 8.2.1 regular field-name alphabet).
@@ -847,12 +814,6 @@ func pseudoTokenLoop(s string, i int64, n int64) bool {
 	}
 }
 
-// True for an ASCII letter (A-Z or a-z).
-// local
-func asciiAlphaP(c int64) bool {
-	return (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)))
-}
-
 // True for an RFC 3986 Section 3.1 scheme tail: *(ALPHA / DIGIT / "+" / "-" / ".").
 // local
 func pseudoSchemeLoop(s string, i int64, n int64) bool {
@@ -861,7 +822,7 @@ func pseudoSchemeLoop(s string, i int64, n int64) bool {
 	} else if alTruthy(func() any {
 		c := alAt(s, i)
 		return alOr(
-			asciiAlphaP(c),
+			_cu.asciiAlphaP(c),
 			func() any {
 				return (((c >= 48) && (c <= 57)) || (c == 43) || (c == 45) || (c == 46))
 			},
@@ -877,7 +838,7 @@ func pseudoSchemeLoop(s string, i int64, n int64) bool {
 // local
 func pseudoSchemeOk(s string) bool {
 	return ((alLen(s) > 0) &&
-		alTruthy(asciiAlphaP(alAt(s, 0))) &&
+		alTruthy(_cu.asciiAlphaP(alAt(s, 0))) &&
 		alTruthy(pseudoSchemeLoop(s, 1, alLen(s))))
 }
 
@@ -885,12 +846,6 @@ func pseudoSchemeOk(s string) bool {
 // local
 func pseudoAuthorityOk(a string) bool {
 	return ((alLen(a) > 0) && alTruthy(h1x.validHostValueP(a)))
-}
-
-// True for message-framing/routing headers forbidden in trailers (RFC 9110 Section 6.5.1).
-// local
-func gsForbiddenTrailerP(k string) bool {
-	return (alEqual(k, "content-length") || alEqual(k, "host") || alEqual(k, "te"))
 }
 
 // Parse a non-empty decimal content-length value, or -1 if malformed or overflowing.
@@ -918,7 +873,7 @@ func pseudoPathOk(method string, scheme string, path string) bool {
 	n := alLen(path)
 	sl := stringDowncase(scheme)
 	return ((n > 0) &&
-		alTruthy(pathOkLoop(path, 0, n)) &&
+		alTruthy(_cu.pathOkLoop(path, 0, n)) &&
 		((!(alEqual(sl, "http") || alEqual(sl, "https"))) ||
 			(alAt(path, 0) == 47) ||
 			(alEqual(method, "OPTIONS") && alEqual(path, "*"))))
@@ -976,7 +931,7 @@ func gsParseHdrs(pairs []struct{ Head string; Tail string }, trailersP bool, see
 			return makeGsreqhdrsErr(ps, hs, "invalid header name")
 		} else if alTruthy(connSpecificP(k)) {
 			return makeGsreqhdrsErr(ps, hs, alCat("connection-specific header ", k))
-		} else if (alTruthy(trailersP) && alTruthy(gsForbiddenTrailerP(k))) {
+		} else if (alTruthy(trailersP) && alTruthy(_cu.gsForbiddenTrailerP(k))) {
 			return makeGsreqhdrsErr(ps, hs, alCat("forbidden trailer header ", k))
 		} else if alEqual(k, "te") {
 			if ((!(alEqual(v, "trailers"))) || alHas(frags, "te")) {
@@ -1259,24 +1214,9 @@ func parseStatus(s string) int64 {
 	}
 }
 
-// Check every byte of a request :path from i (visible non-space ASCII only, preventing header injection).
-// local
-func pathOkLoop(s string, i int64, n int64) bool {
-	if (i >= n) {
-		return true
-	} else if alTruthy(func() any {
-		c := alAt(s, i)
-		return ((c >= 33) && (c <= 126))
-	}()) {
-		return pathOkLoop(s, alWrap((i + 1)), n)
-	} else {
-		return nil
-	}
-}
-
 // True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes.
 func grpcPathOk(path string) bool {
-	return ((alLen(path) > 0) && (alAt(path, 0) == 47) && alTruthy(pathOkLoop(path, 0, alLen(path))))
+	return ((alLen(path) > 0) && (alAt(path, 0) == 47) && alTruthy(_cu.pathOkLoop(path, 0, alLen(path))))
 }
 
 // Summary of one validated RFC 9113 SETTINGS frame applied in O(K + M) instead of O(K * M).

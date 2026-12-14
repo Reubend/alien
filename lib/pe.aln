@@ -8,6 +8,7 @@
 
 (module pe
   (import result :as r)
+  (import common_util :as _cu)
   (import binfmt_wire :as w)
   (export BinfmtLimits pe-default-limits
           PeCoffHeader make-pecoffheader pecoffheader-p
@@ -330,10 +331,6 @@
   (def- sec-va-le? ((a PeSection) (b PeSection)) -> bool
     (fx<= (pesection-virtual-address a) (pesection-virtual-address b)))
 
-  ;; Compute smallest power of two >= n for bottom-up max segment tree sizing.
-  (def- rva-seg-cap ((n i64) (cur i64)) -> i64
-    (if (fx>= cur n) cur (rva-seg-cap n (fxshl cur 1))))
-
   ;; Populate segment-tree leaf slots [cap, cap + n) with each section's file-backed RVA end.
   (def- fill-rva-seg-leaves ((secs (vec PeSection)) (cap i64) (i i64) (n i64) (out !i64-vec)) -> !i64-vec
     (if (fx>= i n)
@@ -356,7 +353,7 @@
     (let ((n (len secs)))
       (if (fx= n 0)
         (i64-vec-make 0 0)
-        (let ((cap (rva-seg-cap n 1)))
+        (let ((cap (_cu/next-pow2 n 1)))
           (build-rva-seg-nodes (fx- cap 1)
             (fill-rva-seg-leaves secs cap 0 n (i64-vec-make (fxshl cap 1) 0)))))))
 
@@ -419,7 +416,7 @@
                  (fx+ (pesection-raw-ptr sc) (fx- rva va)))
                 ((fx= pos 0) -1)
                 (t
-                 (let ((cap (rva-seg-cap n 1)))
+                 (let ((cap (_cu/next-pow2 n 1)))
                    (cond
                      ((fx= (len seg) (fxshl cap 1))
                       (let ((idx (if (fx<= (i64-vec-ref seg 1) rva)

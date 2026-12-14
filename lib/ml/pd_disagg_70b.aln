@@ -11,6 +11,7 @@
 
 (module ml.pd_disagg_70b
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.dist_4gpu :as d4)
   (import ml.llama3_70b_tp4 :as l3)
@@ -42,10 +43,6 @@
             ((equal resp ack) (cons 'ok ""))
             ((s/starts-with resp (cat ack " ")) (cons 'ok (sub resp (fx+ (len ack) 1) (len resp))))
             (t (cons 'err resp)))))))
-
-  ;; Formats an integer list as strings while preserving order.
-  (def- ints-to-strs ((xs (list i64)) (acc (list str))) -> (list str)
-    (if (null xs) (reverse acc) (ints-to-strs (cdr xs) (cons (str (car xs)) acc))))
 
   ;; Parses a list of nonnegative integer fields strictly.
   (def- parse-u64s ((fields (list str)) (acc (list i64))) -> (pair sym any)
@@ -107,7 +104,7 @@
                           (p i64) (valid-cnt i64) (toks (list i64))) -> (pair sym any) (!io !net !try)
     (kvx-parse-n (kvx-req! sess (append (list "LLAMA3_KV_PREFILL_PIPE" (str xfer-pg) (str peer)
                                               (str src-seq) (str p) (str valid-cnt))
-                                        (ints-to-strs toks nil))) 5))
+                                        (_cu/join-ints-loop toks nil))) 5))
 
   ;; Matching layer-pipelined KV receiver on Decode ranks.
   ;; Returns (ok . (wall-us bytes n-tokens first-tok wire-kv)).
@@ -183,20 +180,10 @@
   ;; Prefill & Decode execution helpers (B=1, spec=R chunked, and pipelined)
   ;; ---------------------------------------------------------------------------
 
-  ;; Takes at most n items from xs, returning (taken . rest).
-  (def- take-split ((xs (list i64)) (n i64) (acc (list i64))) -> (pair (list i64) (list i64))
-    (if (or (fx<= n 0) (null xs))
-      (cons (reverse acc) xs)
-      (take-split (cdr xs) (fx- n 1) (cons (car xs) acc))))
-
   ;; Pads a token list with zeros to exact length r for causal spec=R chunked prefill.
   (def- pad-chunk ((xs (list i64)) (r i64)) -> (list i64)
     (let ((n (len xs)))
-      (if (fx>= n r) xs (append xs (repeat-zero (fx- r n) nil)))))
-
-  ;; Builds a list of n zero token ids.
-  (def- repeat-zero ((n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (repeat-zero (fx- n 1) (cons 0 acc))))
+      (if (fx>= n r) xs (append xs (_cu/zeros (fx- r n) nil)))))
 
   ;; Prefills tokens on a B=1 engine and returns (ok . (prefill-us . first-tok)).
   (def pd-prefill-b1! ((sess rt/RtSession) (tokens (list i64))) -> (pair sym any) (!io !net !try)
@@ -218,7 +205,7 @@
               (if (eq (car pr) 'err)
                 pr
                 (cons 'ok (cons (fx/ (fx- (sys-time-ns) t0) 1000) (cdr pr)))))
-            (let* ((sp (take-split tokens (fx- n 1) nil))
+            (let* ((sp (_cu/take-split tokens (fx- n 1) nil))
                    (pf (l3/l3-prefill-tokens! sess (car sp))))
               (if (eq (car pf) 'err)
                 pf
@@ -233,10 +220,10 @@
                     (rest (list i64)) (last-tok i64)) -> (pair sym any) (!io !net !try)
     (if (null rest)
       (cons 'ok last-tok)
-      (let* ((sp (take-split rest r nil))
+      (let* ((sp (_cu/take-split rest r nil))
              (valid (len (car sp)))
              (chunk (pad-chunk (car sp) r))
-             (pass-toks (if (fx= tp-rank 0) chunk (repeat-zero r nil)))
+             (pass-toks (if (fx= tp-rank 0) chunk (_cu/zeros r nil)))
              (rep (l3/l3-spec! sess (if (fx= tp-rank 0) pos 0) pass-toks)))
         (if (eq (car rep) 'err)
           rep
@@ -249,7 +236,7 @@
                             (tokens (list i64))) -> (pair sym any) (!io !net !try)
     (if (or (null tokens) (fx< chunk-r 2))
       (cons 'err "pd-prefill-chunked!: requires non-empty tokens and chunk-r >= 2")
-      (let ((rs (l3/l3-reset! sess 0 (repeat-zero chunk-r nil))))
+      (let ((rs (l3/l3-reset! sess 0 (_cu/zeros chunk-r nil))))
         (if (eq (car rs) 'err)
           rs
           (let* ((t0 (sys-time-ns))
@@ -266,13 +253,13 @@
     (let ((n (len tokens)))
       (if (or (fx<= n 0) (fx< chunk-r 2))
         (cons 'err "pd-prefill-chunked-pipe!: requires non-empty tokens and chunk-r >= 2")
-        (let ((rs (l3/l3-reset! sess 0 (repeat-zero chunk-r nil))))
+        (let ((rs (l3/l3-reset! sess 0 (_cu/zeros chunk-r nil))))
           (if (eq (car rs) 'err)
             rs
             (let* ((t0 (sys-time-ns))
                    (n-full (fx/ (fx- n 1) chunk-r))
                    (head-len (fx* n-full chunk-r))
-                   (sp (take-split tokens head-len nil))
+                   (sp (_cu/take-split tokens head-len nil))
                    (pf (if (fx> head-len 0)
                          (chunked-go! sess (pdmesh-tp-rank m) chunk-r 0 (car sp) 0)
                          (cons 'ok 0))))
@@ -312,24 +299,12 @@
   ;; Pure statistics & prefix-aware DP=2 routing helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Merges two ascending i64 lists.
-  (def- merge-i64 ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
-    (cond
-      ((null a) (append (reverse acc) b))
-      ((null b) (append (reverse acc) a))
-      ((fx<= (car a) (car b)) (merge-i64 (cdr a) b (cons (car a) acc)))
-      (t (merge-i64 a (cdr b) (cons (car b) acc)))))
-
-  ;; Splits a list into two halves for merge sort.
-  (def- split-half ((xs (list i64)) (a (list i64)) (b (list i64))) -> (pair (list i64) (list i64))
-    (if (null xs) (cons a b) (split-half (cdr xs) b (cons (car xs) a))))
-
   ;; Sorts an i64 list in ascending order.
   (def pd-sort-i64 ((xs (list i64))) -> (list i64)
     (if (or (null xs) (null (cdr xs)))
       xs
-      (let ((h (split-half xs nil nil)))
-        (merge-i64 (pd-sort-i64 (car h)) (pd-sort-i64 (cdr h)) nil))))
+      (let ((h (_cu/split-tids xs nil nil)))
+        (_cu/qos-merge (pd-sort-i64 (car h)) (pd-sort-i64 (cdr h)) nil))))
 
   ;; Computes nearest-rank percentile pct (0..100) of an i64 sample list.
   (def pd-percentile-i64 ((xs (list i64)) (pct i64)) -> i64

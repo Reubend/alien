@@ -5,6 +5,7 @@
 
 (module touch.inc_compile
   (import touch.fe :as fe)
+  (import common_util :as _cu)
   (import touch.fe_sexpr :as sx)
   (import touch.bc_emit :as bc)
   (import touch.proto_ids :as p)
@@ -30,16 +31,12 @@
     (raw str)
     (hash str))
 
-  ;; Whitespace recognized by the One Reader.
-  (def- ws? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
-
   ;; Find the next top-level form, ignoring whitespace and comments outside forms.
   (def- skip-trivia ((src str) (i i64) (n i64)) -> i64
     (if (fx>= i n) n
       (let ((b (byte src i)))
         (cond
-          ((ws? b) (skip-trivia src (fx+ i 1) n))
+          ((_cu/ws? b) (skip-trivia src (fx+ i 1) n))
           ((fx= b 59)
            (let ((end (bytes-find-byte src (fx+ i 1) 10)))
              (if (fx< end 0) n (skip-trivia src (fx+ end 1) n))))
@@ -80,7 +77,7 @@
              (scan-form src (fx+ next 1) n depth 0 0 (fxand p2 4294967295) (fnv-hi hi1 y p2))))
           (t
            (scan-form src next n depth
-             (if (or (ws? b) (fx= b 39) (fx= b 44) (fx= b 96)) 0 1) 0 lo1 hi1))))))
+             (if (or (_cu/ws? b) (fx= b 39) (fx= b 44) (fx= b 96)) 0 1) 0 lo1 hi1))))))
 
   ;; Split only list forms accepted at the profile's top level. A non-list
   ;; or incomplete form leaves diagnostics to the full frontend.

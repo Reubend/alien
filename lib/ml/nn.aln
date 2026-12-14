@@ -6,6 +6,7 @@
 
 (module ml.nn
   (import ml.philox :as ph)
+  (import common_util :as _cu)
   (import ml.shape :as sh)
   (import ml.tensor :as ten)
   (import ml.ops :as ops)
@@ -34,12 +35,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Internal helpers
   ;; ---------------------------------------------------------------------------
-
-  ;; Returns the element at index idx in a list of i64.
-  (def- nth-i64 ((xs (list i64)) (idx i64)) -> i64
-    (if (fx= idx 0)
-      (car xs)
-      (nth-i64 (cdr xs) (fx- idx 1))))
 
   ;; Looks up a required Tensor parameter by canonical string key or raises an error.
   (def- param-get ((params (map str ten/Tensor)) (k str)) -> ten/Tensor
@@ -216,9 +211,9 @@
         ((not (and (f64> rope-base 0.0) (f64= (f64- rope-base rope-base) 0.0)))
          (error "causal-mha-fwd: rope-base must be finite and positive"))
         (t
-         (let* ((b (nth-i64 xsh 0))
-                (s (nth-i64 xsh 1))
-                (d (nth-i64 xsh 2)))
+         (let* ((b (_cu/nth-i64 xsh 0))
+                (s (_cu/nth-i64 xsh 1))
+                (d (_cu/nth-i64 xsh 2)))
            (cond
              ((not (fx= (fxmod d n-heads) 0))
               (error "causal-mha-fwd: d-model must be divisible by n-heads"))
@@ -277,7 +272,7 @@
       (cond
         ((not (fx= (ten/tensor-rank input-ids) 2))
          (error "minigpt-forward: input-ids must have rank 2 (B, S)"))
-        ((fx> (nth-i64 (ten/tensor-shape input-ids) 1) (minigptcfg-max-seq cfg))
+        ((fx> (_cu/nth-i64 (ten/tensor-shape input-ids) 1) (minigptcfg-max-seq cfg))
          (error "minigpt-forward: input sequence length exceeds max-seq"))
         (t
          (let* ((tok-emb (param-get params "tok_emb"))
@@ -300,9 +295,9 @@
       (t
        (let* ((logits (minigpt-forward cfg params input-ids))
               (lsh (ten/tensor-shape logits))
-              (b (nth-i64 lsh 0))
-              (s (nth-i64 lsh 1))
-              (v (nth-i64 lsh 2))
+              (b (_cu/nth-i64 lsh 0))
+              (s (_cu/nth-i64 lsh 1))
+              (v (_cu/nth-i64 lsh 2))
               (bs (fx* b s))
               (flat-logits (ten/t-reshape logits (list bs v)))
               (flat-targets (ten/t-reshape target-ids (list bs))))

@@ -47,6 +47,7 @@
           quant-mlp-chain-input-keys quant-mlp-chain-plan-build)
 
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
 
   ;; Packed rowwise quantized weight matrix [N, K] (qbytes + [N, 2] f32 qparams).
   (struct QuantMlpPack
@@ -323,15 +324,9 @@
   ;; Shared PTX Header, Prologue Guards & Scalar Load/Store/Act Helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Returns PTX ISA version string appropriate for target arch.
-  (def- ptx-version ((arch str)) -> str
-    (cond ((equal arch "sm_100") ".version 8.6")
-          ((equal arch "sm_90") ".version 8.0")
-          (t ".version 7.8")))
-
   ;; Emits unified 17-param PTX kernel header shared by GEMV and TC GEMM kernels (p_out must not alias inputs).
   (def- ptx-header ((arch str) (nm str)) -> (list str)
-    (list (ptx-version arch) (cat ".target " arch) ".address_size 64" ""
+    (list (_cu/ptx-version arch) (cat ".target " arch) ".address_size 64" ""
           (cat ".visible .entry " nm "(")
           "  .param .u64 p_x," "  .param .u64 p_x_len,"
           "  .param .u64 p_w," "  .param .u64 p_w_len,"
@@ -1029,15 +1024,6 @@
             (make-quantmlpkspec (quant-mlp-tc-name 4 'bf16) (quant-mlp-tc-ptx-for arch 4 'bf16) 128)
             (make-quantmlpkspec (quant-mlp-tc-name 4 'f16) (quant-mlp-tc-ptx-for arch 4 'f16) 128))))
 
-  ;; Formats read tensor arg for PLAN_CREATE.
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-
-  ;; Formats write tensor arg for PLAN_CREATE.
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-
-  ;; Formats u32 scalar arg for PLAN_CREATE.
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   ;; Ordered input reference keys for a single quantized MLP layer plan.
   (def quant-mlp-input-keys ((has-bias bool) (has-res bool)) -> (list str)
     (append (list "x" "w_q" "qparams")
@@ -1051,12 +1037,12 @@
            (n (quantmlpcfg-n c)) (k (quantmlpcfg-k c))
            (p1 (mr/pe-alloc p dt (fx* m n) nil))
            (out-r (mr/pe-last-reg p1))
-           (args (list (rd dt rx) (rd 'u8 rw) (rd 'f32 rqp)
-                       (rd dt rb-ref) (rd dt rr-ref)
-                       (wr dt (mr/pe-rref out-r))
-                       (u32a m) (u32a n) (u32a k)
-                       (u32a (quant-mlp-act-code (quantmlpcfg-act c)))
-                       (u32a (quant-mlp-flags (quantmlpcfg-has-bias c) (quantmlpcfg-has-res c)))))
+           (args (list (_cu/rd dt rx) (_cu/rd 'u8 rw) (_cu/rd 'f32 rqp)
+                       (_cu/rd dt rb-ref) (_cu/rd dt rr-ref)
+                       (_cu/wr dt (mr/pe-rref out-r))
+                       (_cu/u32a m) (_cu/u32a n) (_cu/u32a k)
+                       (_cu/u32a (quant-mlp-act-code (quantmlpcfg-act c)))
+                       (_cu/u32a (quant-mlp-flags (quantmlpcfg-has-bias c) (quantmlpcfg-has-res c)))))
            (p2 (mr/pe-klaunch "qmlp-plan" p1 kids (quant-mlp-kernel-name c)
                               (quant-mlp-grid dt m n) 128 args)))
       (cons p2 out-r)))

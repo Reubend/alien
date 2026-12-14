@@ -9,6 +9,7 @@
           xlsx-parse-formula-ast)
 
   (import result :as r)
+  (import common_util :as _cu)
   (import xlsx_types :as t)
 
   ;; ---------------------------------------------------------------------------
@@ -59,25 +60,17 @@
   (def- peek ((s str) (i i64) (n i64)) -> i64
     (if (fx< i n) (byte s i) -1))
 
-  ;; True iff byte b is ASCII whitespace.
-  (def- ws? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
-
-  ;; True iff byte b is an ASCII digit '0'..'9'.
-  (def- digit? ((b i64)) -> bool
-    (and (fx>= b 48) (fx<= b 57)))
-
   ;; True iff byte b can start an unquoted identifier, non-ASCII sheet name, or cell ref.
   (def- ident-start? ((b i64)) -> bool
     (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122)) (fx= b 95) (fx= b 36) (fx>= b 128)))
 
   ;; True iff byte b can continue an unquoted identifier, function name, sheet name, or cell ref.
   (def- ident-char? ((b i64)) -> bool
-    (or (ident-start? b) (digit? b) (fx= b 46)))
+    (or (ident-start? b) (_cu/digit? b) (fx= b 46)))
 
   ;; Skip ASCII whitespace in s[i .. n).
   (def- skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (ws? (peek s i n)) (skip-ws s (fx+ i 1) n) i))
+    (if (_cu/ws? (peek s i n)) (skip-ws s (fx+ i 1) n) i))
 
   ;; Scan a double-quoted string literal ("..." with "" escape), starting after opening '"'.
   (def- scan-str ((s str) (i i64) (n i64) (out !strbuf)) -> (r/Result (pair str i64) str)
@@ -101,7 +94,7 @@
 
   ;; Advance past ASCII digits in s[i .. n).
   (def- scan-digits ((s str) (i i64) (n i64)) -> i64
-    (if (digit? (peek s i n)) (scan-digits s (fx+ i 1) n) i))
+    (if (_cu/digit? (peek s i n)) (scan-digits s (fx+ i 1) n) i))
 
   ;; Scan a numeric literal (digits, optional fraction, optional [eE][+-]?digits).
   (def- scan-number ((s str) (i i64) (n i64)) -> (r/Result (pair f64 i64) str)
@@ -177,7 +170,7 @@
                 (match (scan-err-lit s j n)
                   ((r/Err e) (r/Err e))
                   ((r/Ok res) (tokenize-loop s (cdr res) n (fx+ cnt 1) (cons (TErr (car res)) acc)))))
-               ((or (digit? b) (and (fx= b 46) (digit? (peek s (fx+ j 1) n))))
+               ((or (_cu/digit? b) (and (fx= b 46) (_cu/digit? (peek s (fx+ j 1) n))))
                 (match (scan-number s j n)
                   ((r/Err e) (r/Err e))
                   ((r/Ok res) (tokenize-loop s (cdr res) n (fx+ cnt 1) (cons (TNum (car res)) acc)))))

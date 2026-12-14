@@ -19,6 +19,7 @@
 
 (module ml.qwen3_omni_talker
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -218,8 +219,6 @@
   ;; First n / all but first n elements.
   (def- take-n ((xs (list i64)) (n i64)) -> (list i64)
     (if (or (null xs) (fx<= n 0)) nil (cons (car xs) (take-n (cdr xs) (fx- n 1)))))
-  (def- drop-n ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (null xs) (fx<= n 0)) xs (drop-n (cdr xs) (fx- n 1))))
 
   ;; ---------------------------------------------------------------------------
   ;; Weights (talker / code predictor BF16, Code2Wav FP32)
@@ -805,7 +804,7 @@
   (def- user-part ((prompt (list i64)) (ss (list i64)) (c OtConfig) (acc-ids (list i64)) (acc-pos (list i64)))
     -> (pair (list i64) (list i64))
     (if (or (null ss) (null (cdr ss)) (null (cdr (cdr ss)))) (cons acc-ids acc-pos)
-      (let* ((a (car ss)) (b (car (cdr ss))) (seg (take-n (drop-n prompt a) (fx- b a))))
+      (let* ((a (car ss)) (b (car (cdr ss))) (seg (take-n (_cu/drop-n-2 prompt a) (fx- b a))))
         (if (and (fx>= (length seg) 2) (fx= (nth 1 seg) (get (otconfig-ids c) "user")))
           (user-part prompt (cdr ss) c (append acc-ids seg) (append acc-pos (iota a b)))
           (user-part prompt (cdr ss) c acc-ids acc-pos)))))
@@ -825,7 +824,7 @@
     (let* ((md (otengine-model e)) (c (otmodel-cfg md)) (ids (otconfig-ids c)) (td (otconfig-td c))
            (ss (starts prompt (get ids "im_start") 0 nil)) (la (nth (fx- (length ss) 2) ss))
            (up (user-part prompt ss c nil nil)) (nu (length (car up)))
-           (asst (append (drop-n prompt la) (take-n gen (fx- (length gen) 1)))) (na (length asst))
+           (asst (append (_cu/drop-n-2 prompt la) (take-n gen (fx- (length gen) 1)))) (na (length asst))
            (mi (mm-index (car up) (cdr up) c 0 nil nil)) (nmm (length (car mi)))
            (tp-ids (append (car up) asst (list (get ids "tts_bos") (get ids "tts_eos") (get ids "tts_pad"))))
            (nt (length tp-ids)) (bos (fx+ nu na)) (ntr (fx- na 3)))

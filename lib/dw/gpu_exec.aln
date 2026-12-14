@@ -34,6 +34,7 @@
     dw-gpu-topn-filter-i32-exec dw-gpu-topn-filter-launch dw-gpu-topn-filter-collect)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import ml.gpu_ir)
   (import ml.runtime :as rt)
   (import dw.schema :as s)
@@ -75,10 +76,6 @@
     (hi i64)
     (hc i64)
     (max-out i64))
-
-  ;; Return true iff `x` fits losslessly in signed 32-bit integer range [-2^31, 2^31 - 1].
-  (def- i32-in-range-p ((x i64)) -> bool
-    (and (fx>= x -2147483648) (fx<= x 2147483647)))
 
   ;; Return true iff `col` has expected `dtype` and at least `need` elements.
   (def- col-ok-p ((col DwGpuCol) (dt sym) (need i64)) -> bool
@@ -284,7 +281,7 @@
                       -> (res/Result f64 s/DwErr) (!io !fs-ro !net !try)
     (cond
       ((fx< n 0) (res/Err (s/DwErrInvalidArg "dw-gpu-q6-exec: n must be >= 0")))
-      ((or (not (i32-in-range-p sd-lo)) (not (i32-in-range-p sd-hi)) (not (i32-in-range-p qty-hi)))
+      ((or (not (_cu/i32-range-p sd-lo)) (not (_cu/i32-range-p sd-hi)) (not (_cu/i32-range-p qty-hi)))
        (res/Err (s/DwErrInvalidArg "dw-gpu-q6-exec: i32 scalar bound out of [-2^31, 2^31-1]")))
       ((not (and (col-ok-p sd 'i32 n) (col-ok-p qty 'i32 n) (col-ok-p ep 'f64 n) (col-ok-p disc 'f64 n)))
        (res/Err (s/DwErrInvalidArg "dw-gpu-q6-exec: column dtype mismatch or n exceeds VRAM buffer length")))
@@ -316,7 +313,7 @@
                        (n i64) (sd-hi i64)) -> (res/Result (pair i64-vec f64-vec) s/DwErr) (!io !fs-ro !net !try)
     (cond
       ((fx< n 0) (res/Err (s/DwErrInvalidArg "dw-gpu-q1-exec: n must be >= 0")))
-      ((not (i32-in-range-p sd-hi))
+      ((not (_cu/i32-range-p sd-hi))
        (res/Err (s/DwErrInvalidArg "dw-gpu-q1-exec: sd-hi out of i32 range")))
       ((not (and (col-ok-p sd 'i32 n) (col-ok-p rf 'i32 n) (col-ok-p ls 'i32 n)
                  (col-ok-p ep 'f64 n) (col-ok-p disc 'f64 n)))
@@ -438,9 +435,6 @@
                (res/Err (s/DwErrIo (cat "dw-gpu-synth-shard-vram sync failed: " (str (cdr sr)))))
                (res/Ok t))))))))
 
-  ;; True iff x is a positive power of two (x > 0 and (x & (x - 1)) == 0).
-  (def- pow2-p ((x i64)) -> bool (and (fx> x 0) (fx= (fxand x (fx- x 1)) 0)))
-
   ;; Loop probing and inserting build keys[i..n) and mults[i..n) into GPU open-addressing hash table in-place.
   (def- ht-probe-lp ((ks i32-vec) (ms f64-vec) (i i64) (n i64) (mask i64)
                      (k i64) (mv f64) (slot i64) (steps i64) (hk !i32-vec) (hm !f64-vec))
@@ -495,7 +489,7 @@
       (cond
         ((not (fx= n (f64-vec-len mults)))
          (res/Err (s/DwErrInvalidArg "dw-gpu-ht-build: keys and mults length mismatch")))
-        ((or (not (pow2-p cap)) (fx< cap 16) (fx> cap 16777216))
+        ((or (not (_cu/pow2-p cap)) (fx< cap 16) (fx> cap 16777216))
          (res/Err (s/DwErrInvalidArg "dw-gpu-ht-build: cap must be power of 2 in 16..16777216")))
         ((fx> (fx* n 2) cap)
          (res/Err (s/DwErrInvalidArg "dw-gpu-ht-build: load factor must be <= 0.5")))
@@ -508,7 +502,7 @@
     (let ((cap (dwgpucol-nrows ht-keys)))
       (cond
         ((fx< n 0) (res/Err (s/DwErrInvalidArg "dw-gpu-hash-join-agg-exec: n must be >= 0")))
-        ((not (pow2-p cap)) (res/Err (s/DwErrInvalidArg "dw-gpu-hash-join-agg-exec: ht capacity must be power of 2")))
+        ((not (_cu/pow2-p cap)) (res/Err (s/DwErrInvalidArg "dw-gpu-hash-join-agg-exec: ht capacity must be power of 2")))
         ((not (and (col-ok-p fk 'i32 n) (col-ok-p ep 'f64 n) (col-ok-p disc 'f64 n)
                    (col-ok-p ht-keys 'i32 cap) (col-ok-p ht-mult 'f64 cap)))
          (res/Err (s/DwErrInvalidArg "dw-gpu-hash-join-agg-exec: column dtype mismatch or bounds error")))
@@ -599,7 +593,7 @@
                         -> (res/Result bool s/DwErr) (!io !fs-ro !net !try)
     (cond
       ((fx< n 0) (res/Err (s/DwErrInvalidArg "dw-gpu-q6-launch: n must be >= 0")))
-      ((or (not (i32-in-range-p sd-lo)) (not (i32-in-range-p sd-hi)) (not (i32-in-range-p qty-hi)))
+      ((or (not (_cu/i32-range-p sd-lo)) (not (_cu/i32-range-p sd-hi)) (not (_cu/i32-range-p qty-hi)))
        (res/Err (s/DwErrInvalidArg "dw-gpu-q6-launch: scalar bound out of i32 range")))
       ((not (and (col-ok-p sd 'i32 n) (col-ok-p qty 'i32 n) (col-ok-p ep 'f64 n) (col-ok-p disc 'f64 n)))
        (res/Err (s/DwErrInvalidArg "dw-gpu-q6-launch: column dtype/bounds mismatch")))
@@ -636,7 +630,7 @@
                          (n i64) (sd-hi i64)) -> (res/Result bool s/DwErr) (!io !fs-ro !net !try)
     (cond
       ((fx< n 0) (res/Err (s/DwErrInvalidArg "dw-gpu-q1-launch: n must be >= 0")))
-      ((not (i32-in-range-p sd-hi)) (res/Err (s/DwErrInvalidArg "dw-gpu-q1-launch: sd-hi out of i32 range")))
+      ((not (_cu/i32-range-p sd-hi)) (res/Err (s/DwErrInvalidArg "dw-gpu-q1-launch: sd-hi out of i32 range")))
       ((not (and (col-ok-p sd 'i32 n) (col-ok-p rf 'i32 n) (col-ok-p ls 'i32 n)
                  (col-ok-p ep 'f64 n) (col-ok-p disc 'f64 n)))
        (res/Err (s/DwErrInvalidArg "dw-gpu-q1-launch: column dtype/bounds mismatch")))
@@ -718,7 +712,7 @@
     (let ((cap (dwgpucol-nrows ht-keys)))
       (cond
         ((fx< n 0) (res/Err (s/DwErrInvalidArg "dw-gpu-hash-join-launch: n must be >= 0")))
-        ((not (pow2-p cap)) (res/Err (s/DwErrInvalidArg "dw-gpu-hash-join-launch: ht capacity must be power of 2")))
+        ((not (_cu/pow2-p cap)) (res/Err (s/DwErrInvalidArg "dw-gpu-hash-join-launch: ht capacity must be power of 2")))
         ((not (and (col-ok-p fk 'i32 n) (col-ok-p ep 'f64 n) (col-ok-p disc 'f64 n)
                    (col-ok-p ht-keys 'i32 cap) (col-ok-p ht-mult 'f64 cap)))
          (res/Err (s/DwErrInvalidArg "dw-gpu-hash-join-launch: column dtype/bounds mismatch")))
@@ -746,7 +740,7 @@
        (res/Err (s/DwErrInvalidArg "dw-gpu-radix-hist-launch: n must be in 0..250000000")))
       ((or (fx< shift 0) (fx> shift 24))
        (res/Err (s/DwErrInvalidArg "dw-gpu-radix-hist-launch: shift must be in 0..24")))
-      ((or (not (i32-in-range-p lo-val)) (not (i32-in-range-p hi-val)))
+      ((or (not (_cu/i32-range-p lo-val)) (not (_cu/i32-range-p hi-val)))
        (res/Err (s/DwErrInvalidArg "dw-gpu-radix-hist-launch: lo/hi out of i32 range")))
       ((not (col-ok-p keys 'i32 n))
        (res/Err (s/DwErrInvalidArg "dw-gpu-radix-hist-launch: keys dtype/length mismatch")))
@@ -790,7 +784,7 @@
     (cond
       ((or (fx< n 0) (fx> n 250000000) (fx< row-offset 0))
        (res/Err (s/DwErrInvalidArg "dw-gpu-topn-filter-launch: invalid n or row-offset")))
-      ((or (not (i32-in-range-p lo-val)) (not (i32-in-range-p hi-val)) (fx> lo-val hi-val)
+      ((or (not (_cu/i32-range-p lo-val)) (not (_cu/i32-range-p hi-val)) (fx> lo-val hi-val)
            (fx<= max-out 0) (fx> max-out 1048576))
        (res/Err (s/DwErrInvalidArg "dw-gpu-topn-filter-launch: invalid lo/hi or max-out")))
       ((not (col-ok-p keys 'i32 n))

@@ -6,6 +6,7 @@
 
 (module ml.recsys_metrics
   (import str :as s)
+  (import common_util :as _cu)
   (import json_scan :as js)
   (import sjson :as sj)
   (import ml.num :as num)
@@ -888,15 +889,9 @@
         (cons 'err "st-unpack-i64-list: byte length is not a multiple of 8")
         (unpack-i64-loop (slice-to-string sl) 0 (fx/ nb 8) nil))))
 
-  ;; Packs a list of i32 values into little-endian raw bytes (4 bytes each).
-  (def- pack-i32-loop ((xs (list i64)) (acc (list str))) -> str
-    (if (null xs)
-      (bytes-concat (reverse acc))
-      (pack-i32-loop (cdr xs) (cons (bytes-u32 (fxand (car xs) 4294967295)) acc))))
-
   ;; Packs a list of i32 values into little-endian I32 bytes.
   (def st-pack-i32-list ((xs (list i64))) -> str
-    (pack-i32-loop xs nil))
+    (_cu/i32-bytes xs nil))
 
   ;; Unpacks little-endian signed 32-bit integers from raw string.
   (def- unpack-i32-loop ((raw str) (i i64) (n i64) (acc (list i64))) -> (list i64)

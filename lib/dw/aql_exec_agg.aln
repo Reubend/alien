@@ -23,6 +23,7 @@
     dw-vec-grp-finalize-topn)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.column :as c)
   (import dw.plan :as p)
@@ -1212,10 +1213,6 @@
                    (t (s/DwValStr (vec-ref (dwgrpresult-skeys res0) sl))))))
            (pvec-push (pvec-empty) kv))))))
 
-  ;; Find the next empty slot in borrowed nus starting at nsl (self-tail leaf -> O(1) stack under --wasm-no-tail-call).
-  (def- grp-hash-find-empty ((nus &u8-vec) (nsl i64) (nmask i64)) -> i64
-    (if (fx= (u8-vec-ref nus nsl) 0) nsl (grp-hash-find-empty nus (fxand (fx+ nsl 1) nmask) nmask)))
-
   (def- grp-hash-rehash-cont ((pl DwGrpPlan) (items (pvec (pair c/DwChunk (? c/DwSelVec)))) (lo i64) (hi i64)
                               (ri i64) (ocap i64) (oks i64-vec) (osks (vec str)) (ous u8-vec)
                               (oiv i64-vec) (ofv f64-vec) (ocv i64-vec)
@@ -1235,7 +1232,7 @@
                              row-i))
         ((not (fx= (u8-vec-ref ous ri) 0))
          (let* ((k (i64-vec-ref oks ri))
-                (nsl (grp-hash-find-empty nus (au/dw-hash-i64-slot k nmask) nmask))
+                (nsl (_cu/grp-hash-find-empty nus (au/dw-hash-i64-slot k nmask) nmask))
                 (m (dwgrpplan-mode pl)))
            (grp-hash-rehash-cont pl items lo hi (fx+ ri 1) ocap oks osks ous oiv ofv ocv
                                  (i64-vec-set nks nsl k)
@@ -1249,12 +1246,6 @@
          (grp-hash-rehash-cont pl items lo hi (fx+ ri 1) ocap oks osks ous oiv ofv ocv
                                nks nsks nus niv nfv ncv nmask cnt row-i)))))
 
-  ;; Collision probe leaves for i64, str & str2 hash fill-gids (pure self-tail loops -> O(1) stack under --wasm-no-tail-call).
-  (def- grp-hash-probe-i64 ((ks &i64-vec) (us &u8-vec) (k i64) (sl i64) (mask i64)) -> i64
-    (cond
-      ((fx= (u8-vec-ref us sl) 0) sl)
-      ((fx= (i64-vec-ref ks sl) k) sl)
-      (t (grp-hash-probe-i64 ks us k (fxand (fx+ sl 1) mask) mask))))
   (def- grp-hash-probe-str ((ks &i64-vec) (sks (&vec str)) (us &u8-vec) (h i64) (s0 str) (sl i64) (mask i64)) -> i64
     (cond
       ((fx= (u8-vec-ref us sl) 0) sl)
@@ -1336,7 +1327,7 @@
                       ((fx= (i64-vec-ref ks sl) k)
                        (grp-hash-fill-gids pl items lo hi gcol cols idx (fx+ i 1) n start-i (i32-vec-set gids gi sl) cap cnt ks sks us iv fv cv))
                       (t
-                       (let ((sl2 (grp-hash-probe-i64 ks us k (fxand (fx+ sl 1) mask) mask)))
+                       (let ((sl2 (_cu/grp-hash-probe-i64 ks us k (fxand (fx+ sl 1) mask) mask)))
                          (if (fx= (u8-vec-ref us sl2) 0)
                            (grp-hash-fill-gids pl items lo hi gcol cols idx (fx+ i 1) n start-i
                                                (i32-vec-set gids gi sl2) cap (fx+ cnt 1) (i64-vec-set ks sl2 k) sks (u8-vec-set us sl2 1) iv fv cv)
@@ -1642,7 +1633,7 @@
                         (copy-soa-i64 ocv ocap ncap oslots nslots 0 na ncv)))
         ((not (fx= (u8-vec-ref ous ri) 0))
          (let* ((k (i64-vec-ref oks ri))
-                (nsl (grp-hash-find-empty nus (au/dw-hash-i64-slot k nmask) nmask))
+                (nsl (_cu/grp-hash-find-empty nus (au/dw-hash-i64-slot k nmask) nmask))
                 (m (dwgrpplan-mode pl)))
            (merge-hash-rehash pl rs si (fx+ ri 1) ocap oks osks ous oiv ofv ocv
                               (i64-vec-set nks nsl k)
@@ -1723,10 +1714,6 @@
   (def- sum-grp-cnts ((rs (list DwGrpResult)) (acc i64)) -> i64
     (if (null rs) acc (sum-grp-cnts (cdr rs) (fx+ acc (dwgrpresult-cnt (car rs))))))
 
-  ;; Compute smallest power of two >= need starting from p2.
-  (def- grp-next-p2 ((need i64) (p2 i64)) -> i64
-    (if (fx>= p2 need) p2 (grp-next-p2 need (fxshl p2 1))))
-
   ;; Canonical ascending merge of worker DwGrpResults (handles empty list safely).
   (def dw-vec-grp-merge ((pl DwGrpPlan) (rs (list DwGrpResult))) -> DwGrpResult
     (cond
@@ -1747,7 +1734,7 @@
                               (init-all-fv (dwgrpplan-kinds pl) 0 na nslots (f64-vec-make (fx* nslots na) 0.0))
                               (i64-vec-make (fx* nslots na) 0)))
            (let* ((tot (sum-grp-cnts rs 0))
-                  (cap1 (grp-next-p2 (fx+ (fx* tot 2) 16) cap0))
+                  (cap1 (_cu/next-pow2 (fx+ (fx* tot 2) 16) cap0))
                   (nslots (fx+ cap1 1)))
              (merge-hash-lp pl rs 0 cap1 0 (i64-vec-make cap1 0) (skeys-make-for-mode m cap1)
                             (u8-vec-make nslots 0)

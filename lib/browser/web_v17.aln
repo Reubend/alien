@@ -26,18 +26,15 @@
           v17-live-fx-budget-ok? v17-gif-meta-ok?)
 
   (import browser.verify_sec :as vs)
+  (import common_util :as _cu)
 
   ;; Sentinel returned by CSS length evaluators when a declaration fails closed (preserving prior value).
   (def CSS-MATH-NONE () -> i64 -99999)
 
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- iclamp ((v i64) (lo i64) (hi i64)) -> i64 (imax lo (imin hi v)))
-  (def- ws? ((b i64)) -> bool (and (fx<= b 32) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12))))
-  (def- digit? ((b i64)) -> bool (and (fx>= b 48) (fx<= b 57)))
+  (def- iclamp ((v i64) (lo i64) (hi i64)) -> i64 (_cu/imax lo (_cu/imin hi v)))
   (def- alpha? ((b i64)) -> bool (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90))))
-  (def- skip-ws ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (ws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
-  (def- trim-r ((s str) (i i64) (lo i64)) -> i64 (if (and (fx> i lo) (ws? (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
+  (def- skip-ws ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (_cu/ws?-2 (byte s i))) (skip-ws s (fx+ i 1) n) i))
+  (def- trim-r ((s str) (i i64) (lo i64)) -> i64 (if (and (fx> i lo) (_cu/ws?-2 (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
   (def- trim ((s str)) -> str (let* ((n (len s)) (a (skip-ws s 0 n)) (b (trim-r s n a))) (if (fx>= a b) "" (sub s a b))))
 
   (def- has-byte? ((s str) (i i64) (n i64) (ch i64)) -> bool
@@ -55,7 +52,7 @@
   ;; Compact numeric literal parser (zero heap vector allocation; exact overflow detection).
   (def- scan-int-go ((s str) (i i64) (n i64) (iv i64) (ovf bool) (cnt i64) (neg bool)) -> ParseNum
     (cond
-      ((and (fx< i n) (digit? (byte s i)))
+      ((and (fx< i n) (_cu/digit? (byte s i)))
        (let* ((d (fx- (byte s i) 48))
               (novf (or ovf (fx> iv 100000000) (and (fx= iv 100000000) (fx> d 0))))
               (niv (if novf 1000000000 (fx+ (fx* iv 10) d))))
@@ -67,7 +64,7 @@
 
   (def- scan-frac-go ((s str) (i i64) (n i64) (iv i64) (fv i64) (sc i64) (ovf bool) (ic i64) (fc i64) (neg bool)) -> ParseNum
     (cond
-      ((and (fx< i n) (digit? (byte s i)))
+      ((and (fx< i n) (_cu/digit? (byte s i)))
        (let* ((d (fx- (byte s i) 48)) (nfv (if (fx> sc 0) (fx+ fv (fx* d sc)) fv)))
          (scan-frac-go s (fx+ i 1) n iv nfv (if (fx> sc 0) (fx/ sc 10) 0) ovf ic (fx+ fc 1) neg)))
       ((and (fx= ic 0) (fx= fc 0)) (make-parsenum nil 0 0 nil nil i))
@@ -124,7 +121,7 @@
         (let* ((u0 (parsenum-pos pn)) (u1 (unit-end s u0 n))
                (u (bytes-ascii-downcase (sub s u0 u1))) (dim (if (fx= (len u) 0) 0 1))
                (cvw (iclamp vw 0 65536)) (cvh (iclamp vh 0 65536))
-               (cref (if (fx< ref-px 0) -1 (imin ref-px 65536)))
+               (cref (if (fx< ref-px 0) -1 (_cu/imin ref-px 65536)))
                (cem (iclamp em-px 1 65536)) (crem (iclamp rem-px 1 65536))
                (ud (cond
                      ((or (fx= (len u) 0) (equal u "px")) (cons 1 1))
@@ -134,7 +131,7 @@
                      ((equal u "em") (cons cem 1))
                      ((equal u "rem") (cons crem 1))
                      ((equal u "pt") (cons 4 3))
-                     ((equal u "ch") (cons (imax 1 (fx/ (fx* cem 55) 100)) 1))
+                     ((equal u "ch") (cons (_cu/imax 1 (fx/ (fx* cem 55) 100)) 1))
                      (t (cons -2 1)))))
           (if (fx= (car ud) -2) (mfail i0)
             (scale-num-expr pn (car ud) (cdr ud) dim plain? min-px max-px u1 i0))))))
@@ -168,8 +165,8 @@
                           ((fx= opk 1) (fx- lhs rhs))
                           ((fx= opk 2) (muldiv-q16 lhs rhs))
                           ((fx= opk 3) (if (fx= rhs 0) 0 (tdiv-i64 (fx* lhs 65536) rhs)))
-                          ((fx= opk 4) (imin lhs rhs))
-                          (t (imax lhs rhs))))
+                          ((fx= opk 4) (_cu/imin lhs rhs))
+                          (t (_cu/imax lhs rhs))))
                (exp-cl (iclamp (tdiv-pos res 65536) -65536 65536)))
           (and (fx>= in-b 1) (fx<= in-b 512)
                (fx>= depth 0) (fx<= depth 8)
@@ -209,8 +206,8 @@
                        ((fx= opk 1) (fx- lhs rhs))
                        ((fx= opk 2) (muldiv-q16 lhs rhs))
                        ((fx= opk 3) (tdiv-i64 (fx* lhs 65536) rhs))
-                       ((fx= opk 4) (imin lhs rhs))
-                       (t (imax lhs rhs))))
+                       ((fx= opk 4) (_cu/imin lhs rhs))
+                       (t (_cu/imax lhs rhs))))
                 (ob (dim-bound odim))
                 (raw-px (tdiv-pos res 65536))
                 (cl-px (iclamp raw-px -65536 65536)))
@@ -221,7 +218,7 @@
              (t (mfail pos))))))))
 
   (def- ident-end ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (or (alpha? (byte s i)) (digit? (byte s i)) (fx= (byte s i) 45)))
+    (if (and (fx< i n) (or (alpha? (byte s i)) (_cu/digit? (byte s i)) (fx= (byte s i) 45)))
       (ident-end s (fx+ i 1) n) i))
 
   ;; Parse comma-separated args of min(...) / max(...) reducing via opk (4=min, 5=max).
@@ -411,7 +408,7 @@
         (cond
           ((fx= eff 0) (objfit-emit mode sw0 sh0 dw0 dh0 0 0 sw0 sh0 0 0 dw0 dh0))
           ((fx= eff 3)
-           (let* ((mw (imin sw0 dw0)) (mh (imin sh0 dh0)))
+           (let* ((mw (_cu/imin sw0 dw0)) (mh (_cu/imin sh0 dh0)))
              (objfit-emit mode sw0 sh0 dw0 dh0 (fx/ (fx- sw0 mw) 2) (fx/ (fx- sh0 mh) 2) mw mh
                           (fx/ (fx- dw0 mw) 2) (fx/ (fx- dh0 mh) 2) mw mh)))
           ((fx= eff 1)
@@ -492,8 +489,8 @@
         (if (fx< eff 8)
           (make-viewportdesc nil 0 0 0 0 0)
           (make-viewportdesc t w-css h-css eff
-                             (imax 1 (div-ceil16 (fx* w-css eff)))
-                             (imax 1 (div-ceil16 (fx* h-css eff))))))))
+                             (_cu/imax 1 (div-ceil16 (fx* w-css eff)))
+                             (_cu/imax 1 (div-ceil16 (fx* h-css eff))))))))
 
   ;; Exact 2D device-pixel viewport membership under §11.2.1 pixel-center sample (excludes trailing partial edge).
   (def v17-dev-px-in-viewport? ((vd ViewportDesc) (ix i64) (iy i64)) -> bool
@@ -596,7 +593,7 @@
                                                         0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0) 1)))
              (make-inputeditres ok cur-txt c0 s0 s1 (and ok (not is-pwd)))))
           ((fx= op 1)
-           (let* ((del0 (if (fx< s0 s1) s0 (imax 0 (fx- c0 1))))
+           (let* ((del0 (if (fx< s0 s1) s0 (_cu/imax 0 (fx- c0 1))))
                   (del1 (if (fx< s0 s1) s1 c0))
                   (b0 (v17-utf8-byte-at-char cur-txt del0))
                   (b1 (v17-utf8-byte-at-char cur-txt del1))

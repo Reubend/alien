@@ -11,6 +11,7 @@
 
 (module ml.cuda_paged_attn
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (export pa-kv-write! pa-decode! pa-decode-pb! pa-plan!
           pa-upload-i32! pa-update-i32!
@@ -38,9 +39,6 @@
                  (cons 'ok payload))))
             (t (cons 'err resp)))))))
 
-  (def- strs ((xs (list i64))) -> (list str)
-    (if (null xs) nil (cons (str (car xs)) (strs (cdr xs)))))
-
   (def- parse-ints ((toks (list str))) -> (list any)
     (if (null toks) nil (cons (s/parse-int-strict (car toks)) (parse-ints (cdr toks)))))
 
@@ -55,7 +53,7 @@
   (def pa-kv-write! ((sess rt/RtSession) (k-new i64) (v-new i64) (k-cache i64) (v-cache i64)
                      (slot-mapping i64) (h-kv i64) (d i64) (block-size i64)) -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (cons "PAGED_KV_WRITE"
-                                  (strs (list k-new v-new k-cache v-cache slot-mapping h-kv d block-size))) " ")))
+                                  (_cu/strs (list k-new v-new k-cache v-cache slot-mapping h-kv d block-size))) " ")))
 
   ;; PagedAttention decode with the automatic split-KV plan: out[B, H_q, D] = softmax(scale q K^T) V.
   (def pa-decode! ((sess rt/RtSession) (out i64) (q i64) (k-cache i64) (v-cache i64)
@@ -71,7 +69,7 @@
                       (part-blocks i64))
     -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (append (cons "PAGED_ATTN_DECODE"
-                                          (strs (list out q k-cache v-cache block-tables context-lens
+                                          (_cu/strs (list out q k-cache v-cache block-tables context-lens
                                                       b h-q h-kv d block-size max-blocks)))
                                     (list (str scale) (str part-blocks))) " ")))
 
@@ -80,7 +78,7 @@
     -> (pair sym any) (!io !net !try)
     (if (not (or (equal dt "f32") (equal dt "bf16")))
       (cons 'err (cat "PAGED_ATTN_PLAN: dtype must be 'f32' or 'bf16', got: " dt))
-      (let ((r (rpc! sess (string-join (cons "PAGED_ATTN_PLAN" (cons dt (strs (list b h-q h-kv d max-blocks part-blocks)))) " "))))
+      (let ((r (rpc! sess (string-join (cons "PAGED_ATTN_PLAN" (cons dt (_cu/strs (list b h-q h-kv d max-blocks part-blocks)))) " "))))
         (if (eq (car r) 'err)
           r
           (let ((vals (parse-ints (s/split-ws (s/trim (cdr r))))))
@@ -117,12 +115,9 @@
       ((fx<= ctx 0) 0)
       (t (fx/ (fx+ ctx (fx- block-size 1)) block-size))))
 
-  (def- iota-go ((i i64) (acc (list i64))) -> (list i64)
-    (if (fx< i 0) acc (iota-go (fx- i 1) (cons i acc))))
-
   ;; Fresh free list holding physical blocks 0..num-blocks-1.
   (def pa-bm-new ((num-blocks i64)) -> (list i64)
-    (iota-go (fx- num-blocks 1) nil))
+    (_cu/all-ids (fx- num-blocks 1) nil))
 
   ;; Number of free physical blocks.
   (def pa-bm-free-count ((free (list i64))) -> i64
@@ -171,16 +166,13 @@
     (cond ((fx>= p n) acc)
           ((fx<= block-size 0) (pa-slots-go nil p n 1 acc))
           ((fx< p 0) (pa-slots-onto blocks (fx+ p 1) n block-size (cons -1 acc)))
-          (t (pa-slots-go (drop-n blocks (fx/ p block-size)) p n block-size acc))))
+          (t (pa-slots-go (_cu/drop-n blocks (fx/ p block-size)) p n block-size acc))))
   ;; Walk body of pa-slots-onto: bl starts at the block holding position p.
   (def- pa-slots-go ((bl (list i64)) (p i64) (n i64) (bs i64) (acc (list i64))) -> (list i64)
     (cond ((fx>= p n) acc)
           ((null bl) (pa-slots-go nil (fx+ p 1) n bs (cons -1 acc)))
           (t (let ((j (fxmod p bs)))
                (pa-slots-go (if (fx= j (fx- bs 1)) (cdr bl) bl) (fx+ p 1) n bs (cons (fx+ (fx* (car bl) bs) j) acc))))))
-  ;; xs without its first k elements.
-  (def- drop-n ((xs (list i64)) (k i64)) -> (list i64)
-    (if (or (fx<= k 0) (null xs)) xs (drop-n (cdr xs) (fx- k 1))))
 
   (def- pad-go ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
     (cond ((fx<= n 0) (reverse acc))

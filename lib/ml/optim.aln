@@ -7,6 +7,7 @@
 
 (module ml.optim
   (import ml.math_pure :as mp)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.tensor :as ten)
   (import ml.ops :as ops)
@@ -60,14 +61,6 @@
       ((pairp xs) (proper-list-p (cdr xs)))
       (t nil)))
 
-  ;; Returns t iff two tensor shape lists have identical dimensions.
-  (def- shape-eq-p ((a (list i64)) (b (list i64))) -> bool
-    (cond
-      ((and (null a) (null b)) t)
-      ((or (null a) (null b)) nil)
-      ((fx= (car a) (car b)) (shape-eq-p (cdr a) (cdr b)))
-      (t nil)))
-
   ;; Returns a PyTree of zero tensors matching the shape and dtype of each leaf in params.
   (def- zeros-like-tree ((params any)) -> any
     (ag/tree-map (lambda ((p ten/Tensor)) -> ten/Tensor
@@ -83,7 +76,7 @@
     (let ((pdt (ten/tensor-dtype p))
           (gdt (ten/tensor-dtype g)))
       (cond
-        ((not (shape-eq-p (ten/tensor-shape p) (ten/tensor-shape g)))
+        ((not (_cu/cpu-shape-eq (ten/tensor-shape p) (ten/tensor-shape g)))
          (error "optim: parameter and gradient shapes do not match"))
         ((eq pdt gdt) g)
         ((and (float-dtype-p pdt) (float-dtype-p gdt)) (ops/t-cast g pdt))
@@ -302,12 +295,12 @@
                  ((fx= (sgdconfig-step cfg) 0) eff-g)
                  (t
                   (let ((b1 (cast-if-needed b pdt)))
-                    (if (shape-eq-p (ten/tensor-shape b1) sh)
+                    (if (_cu/cpu-shape-eq (ten/tensor-shape b1) sh)
                       (bin-op 'add pdt sh (bin-op 'mul pdt sh (sgdshapescalars-t-mom ss) b1) eff-g)
                       (ops/t-add (ops/t-mul (ten/tensor-full '() pdt (sgdconfig-momentum cfg)) b1) eff-g))))))
            (upd (if (sgdconfig-save-mom cfg) nb eff-g))
            (u1 (cast-if-needed upd pdt))
-           (np (if (shape-eq-p (ten/tensor-shape u1) sh)
+           (np (if (_cu/cpu-shape-eq (ten/tensor-shape u1) sh)
                  (bin-op 'sub pdt sh p (bin-op 'mul pdt sh (sgdshapescalars-t-lr ss) u1))
                  (ops/t-sub p (ops/t-mul (ten/tensor-full '() pdt (sgdconfig-lr cfg)) u1)))))
       (make-sgdwalkres np nb cache1)))
@@ -458,7 +451,7 @@
     (let ((pdt (ten/tensor-dtype p))
           (gdt (ten/tensor-dtype g)))
       (if (and (float-dtype-p pdt) (float-dtype-p gdt))
-        (if (shape-eq-p (ten/tensor-shape p) (ten/tensor-shape g))
+        (if (_cu/cpu-shape-eq (ten/tensor-shape p) (ten/tensor-shape g))
           (cast-if-needed g (if (or (eq pdt 'f16) (eq pdt 'bf16)) 'f32 pdt))
           (error "optim: parameter and gradient shapes do not match"))
         (cast-grad-to-param p g))))
@@ -537,8 +530,8 @@
            (m0 (cast-if-needed m dt))
            (v0 (cast-if-needed v dt)))
       (if (and (float-dtype-p dt)
-               (shape-eq-p (ten/tensor-shape m0) sh)
-               (shape-eq-p (ten/tensor-shape v0) sh))
+               (_cu/cpu-shape-eq (ten/tensor-shape m0) sh)
+               (_cu/cpu-shape-eq (ten/tensor-shape v0) sh))
         (let* ((sr (get-adam-shape-scalars dt sh sc cache))
                (ss (car sr))
                (cache1 (cdr sr))

@@ -6,6 +6,7 @@
 
 (module touch.bc_emit
   (import touch.proto_ids :as p)
+  (import common_util :as _cu)
   (import touch.fe :as fe)
   (import result :as res)
   (export BcResult BcOk BcErr bc-ok? bc-err? bc-ok-bytes bc-err-code bc-err-msg
@@ -165,14 +166,10 @@
     (EmOk (st FnEmit))
     (EmErr (code i64) (msg str)))
 
-  ;; Return max of two i64 values.
-  (def- max2 ((a i64) (b i64)) -> i64
-    (if (fx> a b) a b))
-
   ;; Update max-reg watermark in FnEmit to cover register r.
   (def- touch-reg ((st FnEmit) (r i64)) -> FnEmit
     (make-fnemit (fnemit-pools st) (fnemit-words-rev st) (fnemit-fixups st)
-                 (fnemit-pc st) (max2 (fnemit-max-reg st) r)))
+                 (fnemit-pc st) (_cu/imax (fnemit-max-reg st) r)))
 
   ;; Append one 32-bit instruction word to FnEmit.
   (def- push-word ((st FnEmit) (w i64)) -> FnEmit

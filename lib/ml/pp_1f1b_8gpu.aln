@@ -12,6 +12,7 @@
 
 (module ml.pp_1f1b_8gpu
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.cuda_graph :as cg)
   (import ml.cuda_xform_ops :as xf)
@@ -99,12 +100,8 @@
     (let ((info (must (rt/rt-info sess) "info")))
       (if (has info key) (let ((v (s/parse-int-strict (get info key)))) (if (null v) 0 v)) 0)))
 
-  ;; Builds integer list [a, b).
-  (def- range-go ((a i64) (b i64) (acc (list i64))) -> (list i64)
-    (if (fx>= a b) acc (range-go a (fx- b 1) (cons (fx- b 1) acc))))
-
   ;; Returns integer list [a, b).
-  (def- range ((a i64) (b i64)) -> (list i64) (range-go a b nil))
+  (def- range ((a i64) (b i64)) -> (list i64) (_cu/range-go a b nil))
 
   ;; Calls effectful f on every item of xs.
   (def- (each! !e) ((xs (list any)) (f (fn (any) any !e))) -> any !e

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 82 fns, 3 structs | 0 effectful]
+// [Alien pure view (rust) | 75 fns, 3 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -22,6 +22,8 @@ pub mod acr_grpc_codec {
     // export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok, grpcsettings, grpcsettings-err, grpcsettings-has-ht, grpcsettings-ht, grpcsettings-min-ht, grpcsettings-iw, grpcsettings-mf, grpcsettings-ms, grpc-settings-has-iws-p, grpc-parse-settings
 
     use acr_h2 as h2;
+
+    use common_util as _cu;
 
     use http1_lex as h1x;
 
@@ -95,26 +97,6 @@ pub mod acr_grpc_codec {
         )
     }
 
-    /// Upper-case hexadecimal digit for a nibble.
-    // local
-    fn hex_char(n: i64) -> String {
-        (&"0123456789ABCDEF"[n..al_wrap((n + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-    }
-
-    /// Value of an ASCII hexadecimal digit, or -1.
-    // local
-    fn hex_val(c: i64) -> i64 {
-        if ((c >= 48) && (c <= 57)) {
-            al_wrap((c - 48))
-        } else if ((c >= 65) && (c <= 70)) {
-            al_wrap((c - 55))
-        } else if ((c >= 97) && (c <= 102)) {
-            al_wrap((c - 87))
-        } else {
-            -1
-        }
-    }
-
     /// Percent-encode bytes outside printable ASCII and '%' (gRPC grpc-message encoding), plus a leading
     /// or trailing space, which RFC 9113 Section 8.2.1 forbids at the edges of a field value.
     // local
@@ -125,7 +107,7 @@ pub mod acr_grpc_codec {
             let c = al_at(s, i);
             pct_enc_loop(s, al_wrap((i + 1)), n, cons(
                 if ((c < 32) || (c > 126) || (c == 37) || ((c == 32) && ((i == 0) || (i == al_wrap((n - 1)))))) {
-                    concat("%", hex_char((c >> 4)), hex_char((c & 15)))
+                    concat("%", _cu::hex_char((c >> 4)), _cu::hex_char((c & 15)))
                 } else {
                     (&s[i..al_wrap((i + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
                 },
@@ -148,10 +130,10 @@ pub mod acr_grpc_codec {
             let c = al_at(s, i);
             if ((c == 37) &&
                 (al_wrap((i + 2)) < n) &&
-                (hex_val(al_at(s, al_wrap((i + 1)))) >= 0) &&
-                (hex_val(al_at(s, al_wrap((i + 2)))) >= 0)) {
+                (_cu::hex_val(al_at(s, al_wrap((i + 1)))) >= 0) &&
+                (_cu::hex_val(al_at(s, al_wrap((i + 2)))) >= 0)) {
                 pct_dec_loop(s, al_wrap((i + 3)), n, cons(
-                    bytes_byte((al_wrap((hex_val(al_at(s, al_wrap((i + 1)))) << 4)) | hex_val(al_at(s, al_wrap((i + 2)))))),
+                    bytes_byte((al_wrap((_cu::hex_val(al_at(s, al_wrap((i + 1)))) << 4)) | _cu::hex_val(al_at(s, al_wrap((i + 2)))))),
                     acc
                 ))
             } else {
@@ -430,7 +412,7 @@ pub mod acr_grpc_codec {
             let k0 = head(keys);
             let k = string_downcase(k0);
             let v0 = md.get(k0);
-            let start = md_left(v0, 0, v0.len());
+            let start = _cu::md_left(v0, 0, v0.len());
             let v = if al_truthy(&(ends_with(k, "-bin"))) {
                 v0
             } else {
@@ -445,16 +427,6 @@ pub mod acr_grpc_codec {
             } else {
                 md_to_wire(md, tail(keys), acc)
             }
-        }
-    }
-
-    /// Trim HTTP optional whitespace from the left of one metadata value.
-    // local
-    fn md_left(s: String, i: i64, end: i64) -> i64 {
-        if ((i < end) && ((al_at(s, i) == 32) || (al_at(s, i) == 9))) {
-            md_left(s, al_wrap((i + 1)), end)
-        } else {
-            i
         }
     }
 
@@ -473,7 +445,7 @@ pub mod acr_grpc_codec {
     fn md_bin_decode(s: String, i: i64, acc: Vec<String>) -> Vec<String> {
         let comma = bytes_find_byte(s, i, 44);
         let end = (if (comma < 0) { s.len() } else { comma });
-        let start = md_left(s, i, end);
+        let start = _cu::md_left(s, i, end);
         let v = grpc_base64_decode((&s[start..md_right(s, start, end)] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
         if v.is_none() {
             None
@@ -623,12 +595,6 @@ pub mod acr_grpc_codec {
         }
     }
 
-    /// True for ASCII SP or HTAB.
-    // local
-    fn ws_byte_p(c: i64) -> bool {
-        ((c == 32) || (c == 9))
-    }
-
     /// RFC 9113 Section 8.2.1 field value check: valid field-content bytes only and no leading or trailing SP/HTAB.
     // local
     fn hv_ok(v: String) -> bool {
@@ -636,7 +602,8 @@ pub mod acr_grpc_codec {
         if al_truthy(&(hv_ok_loop(v, 0, n))) {
             (
                 (n == 0) ||
-                (!(al_truthy(&(ws_byte_p(al_at(v, 0)))) || al_truthy(&(ws_byte_p(al_at(v, al_wrap((n - 1))))))))
+                (!(al_truthy(&(_cu::ws_byte_p(al_at(v, 0)))) ||
+                    al_truthy(&(_cu::ws_byte_p(al_at(v, al_wrap((n - 1))))))))
             )
         } else {
             None
@@ -709,12 +676,6 @@ pub mod acr_grpc_codec {
         }
     }
 
-    /// True for an ASCII letter (A-Z or a-z).
-    // local
-    fn ascii_alpha_p(c: i64) -> bool {
-        (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)))
-    }
-
     /// True for an RFC 3986 Section 3.1 scheme tail: *(ALPHA / DIGIT / "+" / "-" / ".").
     // local
     fn pseudo_scheme_loop(s: String, i: i64, n: i64) -> bool {
@@ -723,7 +684,7 @@ pub mod acr_grpc_codec {
         } else if al_truthy(&({
             let c = al_at(s, i);
             al_or(
-                ascii_alpha_p(c),
+                _cu::ascii_alpha_p(c),
                 || (((c >= 48) && (c <= 57)) || ((c == 43) || ((c == 45) || (c == 46))))
             )
         })) {
@@ -737,7 +698,7 @@ pub mod acr_grpc_codec {
     // local
     fn pseudo_scheme_ok(s: String) -> bool {
         if (s.len() > 0) {
-            if al_truthy(&(ascii_alpha_p(al_at(s, 0)))) {
+            if al_truthy(&(_cu::ascii_alpha_p(al_at(s, 0)))) {
                 pseudo_scheme_loop(s, 1, s.len())
             } else {
                 None
@@ -751,12 +712,6 @@ pub mod acr_grpc_codec {
     // local
     fn pseudo_authority_ok(a: String) -> bool {
         (if (a.len() > 0) { h1x::valid_host_value_p(a) } else { None })
-    }
-
-    /// True for message-framing/routing headers forbidden in trailers (RFC 9110 Section 6.5.1).
-    // local
-    fn gs_forbidden_trailer_p(k: String) -> bool {
-        ((k == "content-length") || ((k == "host") || (k == "te")))
     }
 
     /// Parse a non-empty decimal content-length value, or -1 if malformed or overflowing.
@@ -784,7 +739,7 @@ pub mod acr_grpc_codec {
         let n = path.len();
         let sl = string_downcase(scheme);
         if (n > 0) {
-            if al_truthy(&(path_ok_loop(path, 0, n))) {
+            if al_truthy(&(_cu::path_ok_loop(path, 0, n))) {
                 (
                     (!((sl == "http") || (sl == "https"))) ||
                     ((al_at(path, 0) == 47) || ((method == "OPTIONS") && (path == "*")))
@@ -850,7 +805,7 @@ pub mod acr_grpc_codec {
                 make_gsreqhdrs_err(ps, hs, "invalid header name")
             } else if al_truthy(&(conn_specific_p(k))) {
                 make_gsreqhdrs_err(ps, hs, concat("connection-specific header ", k))
-            } else if (al_truthy(&(trailers_p)) && al_truthy(&(gs_forbidden_trailer_p(k)))) {
+            } else if (al_truthy(&(trailers_p)) && al_truthy(&(_cu::gs_forbidden_trailer_p(k)))) {
                 make_gsreqhdrs_err(ps, hs, concat("forbidden trailer header ", k))
             } else if (k == "te") {
                 if ((!(v == "trailers")) || frags.contains_key("te")) {
@@ -1118,25 +1073,10 @@ pub mod acr_grpc_codec {
         }
     }
 
-    /// Check every byte of a request :path from i (visible non-space ASCII only, preventing header injection).
-    // local
-    fn path_ok_loop(s: String, i: i64, n: i64) -> bool {
-        if (i >= n) {
-            true
-        } else if al_truthy(&({
-            let c = al_at(s, i);
-            ((c >= 33) && (c <= 126))
-        })) {
-            path_ok_loop(s, al_wrap((i + 1)), n)
-        } else {
-            None
-        }
-    }
-
     /// True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes.
     pub fn grpc_path_ok(path: String) -> bool {
         if (path.len() > 0) {
-            (if (al_at(path, 0) == 47) { path_ok_loop(path, 0, path.len()) } else { None })
+            (if (al_at(path, 0) == 47) { _cu::path_ok_loop(path, 0, path.len()) } else { None })
         } else {
             None
         }

@@ -6,6 +6,7 @@
           raster-bytes codec-image-limits u16le u32le signed32 push-u16le push-u32le rgba8 put-rgba u8-string)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import image :as img)
 
   ;; Hard limits keep all individual buffers below Alien's vector and string ceilings.
@@ -18,20 +19,16 @@
     (max-frames i64)
     (max-blocks i64))
 
-  ;; Clamps caller-supplied limits, including negative values, to supported bounds.
-  (def- clamp ((n i64) (hi i64)) -> i64
-    (cond ((fx< n 0) 0) ((fx> n hi) hi) (t n)))
-
   ;; Defines budgets for a raster, encoded string, animation frame count, and stream structure.
   (def codec-limits ((w i64) (h i64) (pixels i64) (bytes i64) (input i64) (frames i64) (blocks i64)) -> CodecLimits
-    (make-codeclimits (clamp w 65535) (clamp h 65535) (clamp pixels 8388608) (clamp bytes 33554432)
-                      (clamp input 67108864) (clamp frames 4096) (clamp blocks 1048576)))
+    (make-codeclimits (_cu/clamp-cap w 65535) (_cu/clamp-cap h 65535) (_cu/clamp-cap pixels 8388608) (_cu/clamp-cap bytes 33554432)
+                      (_cu/clamp-cap input 67108864) (_cu/clamp-cap frames 4096) (_cu/clamp-cap blocks 1048576)))
 
   ;; Additive WebP-only limit constructor allowing explicit opt-in up to 16 Mi pixels / 64 MiB RGBA8
   ;; without widening codec-limits or codec-default-limits for GIF, BMP, media_decode, or browser callers.
   (def codec-limits-webp ((w i64) (h i64) (pixels i64) (bytes i64) (input i64) (frames i64) (blocks i64)) -> CodecLimits
-    (make-codeclimits (clamp w 65535) (clamp h 65535) (clamp pixels 16777216) (clamp bytes 67108864)
-                      (clamp input 67108864) (clamp frames 4096) (clamp blocks 1048576)))
+    (make-codeclimits (_cu/clamp-cap w 65535) (_cu/clamp-cap h 65535) (_cu/clamp-cap pixels 16777216) (_cu/clamp-cap bytes 67108864)
+                      (_cu/clamp-cap input 67108864) (_cu/clamp-cap frames 4096) (_cu/clamp-cap blocks 1048576)))
 
   ;; Defaults bound one decoded RGBA raster to 32 MiB and one encoded string to 64 MiB.
   (def codec-default-limits () -> CodecLimits

@@ -77,6 +77,7 @@
     os-net-tab-fetch-begin os-net-tab-fetch-redirect os-net-tab-reconcile)
 
   (import os_net_abi :as abi)
+  (import common_util :as _cu)
   (import os_net_client :as cli)
   (import browser.limits :as lim)
   (import browser.sec_url :as u)
@@ -327,54 +328,50 @@
   ;; 5. Error Mapping (Appendix A.5)
   ;; ---------------------------------------------------------------------------
 
-  ;; True when string s begins with prefix p.
-  (def- starts-with-p ((s str) (p str)) -> bool
-    (and (fx>= (len s) (len p)) (equal (sub s 0 (len p)) p)))
-
   ;; Map real AlienBrowser error strings onto the 17 registered os_net_abi error codes.
   (def map-browser-err-to-abi ((err str)) -> str
     (cond
-      ((starts-with-p err "ERR_STALE") "ERR_STALE")
-      ((starts-with-p err "ERR_STATE") "ERR_STATE")
-      ((starts-with-p err "ERR_ARG") "ERR_ARG")
-      ((starts-with-p err "ERR_LIMIT") "ERR_LIMIT")
-      ((starts-with-p err "ERR_QUOTA") "ERR_QUOTA")
-      ((starts-with-p err "ERR_PERM") "ERR_PERM")
-      ((starts-with-p err "ERR_NOSYS") "ERR_NOSYS")
-      ((starts-with-p err "ERR_NET_PROTO") "ERR_NET_PROTO")
-      ((starts-with-p err "ERR_NET_TIMEOUT") "ERR_NET_TIMEOUT")
-      ((starts-with-p err "ERR_NET_RESET") "ERR_NET_RESET")
-      ((or (starts-with-p err "ERR_POLICY")
-           (starts-with-p err "ERR_CAP_DENIED")
-           (starts-with-p err "ERR_AOSN1_ZONE")
-           (starts-with-p err "ERR_RIGHTS")
-           (starts-with-p err "ERR_CORS")
-           (starts-with-p err "ERR_MIXED"))
+      ((_cu/starts-with-p err "ERR_STALE") "ERR_STALE")
+      ((_cu/starts-with-p err "ERR_STATE") "ERR_STATE")
+      ((_cu/starts-with-p err "ERR_ARG") "ERR_ARG")
+      ((_cu/starts-with-p err "ERR_LIMIT") "ERR_LIMIT")
+      ((_cu/starts-with-p err "ERR_QUOTA") "ERR_QUOTA")
+      ((_cu/starts-with-p err "ERR_PERM") "ERR_PERM")
+      ((_cu/starts-with-p err "ERR_NOSYS") "ERR_NOSYS")
+      ((_cu/starts-with-p err "ERR_NET_PROTO") "ERR_NET_PROTO")
+      ((_cu/starts-with-p err "ERR_NET_TIMEOUT") "ERR_NET_TIMEOUT")
+      ((_cu/starts-with-p err "ERR_NET_RESET") "ERR_NET_RESET")
+      ((or (_cu/starts-with-p err "ERR_POLICY")
+           (_cu/starts-with-p err "ERR_CAP_DENIED")
+           (_cu/starts-with-p err "ERR_AOSN1_ZONE")
+           (_cu/starts-with-p err "ERR_RIGHTS")
+           (_cu/starts-with-p err "ERR_CORS")
+           (_cu/starts-with-p err "ERR_MIXED"))
        "ERR_RIGHTS")
       (t "ERR_RIGHTS")))
 
   ;; Map sec-url-parse errors on caller-supplied URLs: syntax errors -> ERR_ARG, policy -> ERR_RIGHTS.
   (def map-url-err-caller ((err str)) -> str
     (cond
-      ((or (starts-with-p err "ERR_URL_SCHEME")
-           (starts-with-p err "ERR_URL_HTTP_DENIED")
-           (starts-with-p err "ERR_URL_PRIVATE_IP")
-           (starts-with-p err "ERR_URL_LOOPBACK")
-           (starts-with-p err "ERR_URL_USERINFO")
-           (starts-with-p err "ERR_URL_POLICY")
-           (starts-with-p err "ERR_MIXED"))
+      ((or (_cu/starts-with-p err "ERR_URL_SCHEME")
+           (_cu/starts-with-p err "ERR_URL_HTTP_DENIED")
+           (_cu/starts-with-p err "ERR_URL_PRIVATE_IP")
+           (_cu/starts-with-p err "ERR_URL_LOOPBACK")
+           (_cu/starts-with-p err "ERR_URL_USERINFO")
+           (_cu/starts-with-p err "ERR_URL_POLICY")
+           (_cu/starts-with-p err "ERR_MIXED"))
        "ERR_RIGHTS")
       (t "ERR_ARG")))
 
   ;; Map sec-url-parse errors on peer-supplied redirect Location: syntax -> ERR_NET_PROTO, policy -> ERR_RIGHTS.
   (def map-url-err-peer-location ((err str)) -> str
     (cond
-      ((or (starts-with-p err "ERR_URL_SCHEME")
-           (starts-with-p err "ERR_URL_HTTP_DENIED")
-           (starts-with-p err "ERR_URL_PRIVATE_IP")
-           (starts-with-p err "ERR_URL_LOOPBACK")
-           (starts-with-p err "ERR_URL_POLICY")
-           (starts-with-p err "ERR_MIXED"))
+      ((or (_cu/starts-with-p err "ERR_URL_SCHEME")
+           (_cu/starts-with-p err "ERR_URL_HTTP_DENIED")
+           (_cu/starts-with-p err "ERR_URL_PRIVATE_IP")
+           (_cu/starts-with-p err "ERR_URL_LOOPBACK")
+           (_cu/starts-with-p err "ERR_URL_POLICY")
+           (_cu/starts-with-p err "ERR_MIXED"))
        "ERR_RIGHTS")
       (t "ERR_NET_PROTO")))
 
@@ -388,7 +385,7 @@
       (or (equal lc "origin")
           (equal lc "cookie")
           (equal lc "authorization")
-          (starts-with-p lc "proxy-"))))
+          (_cu/starts-with-p lc "proxy-"))))
 
   ;; True when header name is broker-owned / hop-by-hop and must not be forwarded by the adapter.
   (def- broker-owned-hdr-p ((lc str)) -> bool
@@ -396,7 +393,7 @@
         (equal lc "transfer-encoding") (equal lc "connection") (equal lc "keep-alive")
         (equal lc "te") (equal lc "trailer") (equal lc "upgrade") (equal lc "expect")
         (equal lc "via") (equal lc "max-forwards") (equal lc "idempotency-key")
-        (equal lc "forwarded") (equal lc "x-forwarded-for") (starts-with-p lc "proxy-")))
+        (equal lc "forwarded") (equal lc "x-forwarded-for") (_cu/starts-with-p lc "proxy-")))
 
   ;; True when lowercased header name is on the fresh safe allowlist retained across cross-origin strip mode.
   (def- safe-strip-allow-hdr-p ((lc str)) -> bool
@@ -524,19 +521,13 @@
         ((not ok) (res/Err "ERR_PERM"))
         (t (res/Ok t)))))
 
-  ;; Trim ASCII space/tab from both ends of s.
-  (def- trim-ows-lo ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (or (fx= (byte s i) 32) (fx= (byte s i) 9)))
-      (trim-ows-lo s (fx+ i 1) n)
-      i))
-
   (def- trim-ows-hi ((s str) (lo i64) (hi i64)) -> i64
     (if (and (fx> hi lo) (or (fx= (byte s (fx- hi 1)) 32) (fx= (byte s (fx- hi 1)) 9)))
       (trim-ows-hi s lo (fx- hi 1))
       hi))
 
   (def- trim-ows ((s str)) -> str
-    (let* ((n (len s)) (lo (trim-ows-lo s 0 n)) (hi (trim-ows-hi s lo n)))
+    (let* ((n (len s)) (lo (_cu/md-left s 0 n)) (hi (trim-ows-hi s lo n)))
       (sub s lo hi)))
 
   ;; Split comma-separated lowercased token list (used for Access-Control-Expose-Headers).
@@ -1289,9 +1280,9 @@
              (t
               (let ((loc (car locs)))
                 (cond
-                  ((starts-with-p (bytes-ascii-downcase loc) "http://")
+                  ((_cu/starts-with-p (bytes-ascii-downcase loc) "http://")
                    (TabRedirectDenied tbl "ERR_RIGHTS" "https to http downgrade"))
-                  ((not (starts-with-p (bytes-ascii-downcase loc) "https://"))
+                  ((not (_cu/starts-with-p (bytes-ascii-downcase loc) "https://"))
                    (TabRedirectDenied tbl "ERR_RIGHTS" "non-https redirect scheme"))
                   ((not cap-still-live)
                    (TabRedirectDenied tbl "ERR_REVOKED" "grant revoked between hops"))

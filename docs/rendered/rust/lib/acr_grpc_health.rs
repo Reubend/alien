@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 30 fns, 7 structs | 16 effectful]
+// [Alien pure view (rust) | 29 fns, 7 structs | 16 effectful]
 // effects: spawn=2
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
@@ -115,6 +115,8 @@ pub mod acr_grpc_health {
 
     use acr_proto as pb;
 
+    use common_util as _cu;
+
     use acr_grpc as grpc;
 
     use result::*;
@@ -154,12 +156,6 @@ pub mod acr_grpc_health {
         }
     }
 
-    /// True when byte b is a UTF-8 continuation byte (0x80..0xBF).
-    // local
-    fn utf8_cont_p(b: i64) -> bool {
-        ((b >= 128) && (b <= 191))
-    }
-
     /// Validate RFC 3629 UTF-8 encoding of string s over [i, n), rejecting overlongs and surrogates.
     // local
     fn utf8_valid_loop(s: String, i: i64, n: i64) -> bool {
@@ -171,7 +167,7 @@ pub mod acr_grpc_health {
                 utf8_valid_loop(s, al_wrap((i + 1)), n)
             } else if ((b0 >= 194) && (b0 <= 223)) {
                 if (al_wrap((i + 2)) <= n) {
-                    if al_truthy(&(utf8_cont_p(al_at(s, al_wrap((i + 1)))))) {
+                    if al_truthy(&(_cu::utf8_cont_p(al_at(s, al_wrap((i + 1)))))) {
                         utf8_valid_loop(s, al_wrap((i + 2)), n)
                     } else {
                         None
@@ -184,8 +180,8 @@ pub mod acr_grpc_health {
                     {
                         let b1 = al_at(s, al_wrap((i + 1)));
                         let b2 = al_at(s, al_wrap((i + 2)));
-                        if al_truthy(&(utf8_cont_p(b2))) {
-                            if al_truthy(&((if (b0 == 224) { ((b1 >= 160) && (b1 <= 191)) } else { (if (b0 == 237) { ((b1 >= 128) && (b1 <= 159)) } else { utf8_cont_p(b1) }) }))) {
+                        if al_truthy(&(_cu::utf8_cont_p(b2))) {
+                            if al_truthy(&((if (b0 == 224) { ((b1 >= 160) && (b1 <= 191)) } else { (if (b0 == 237) { ((b1 >= 128) && (b1 <= 159)) } else { _cu::utf8_cont_p(b1) }) }))) {
                                 utf8_valid_loop(s, al_wrap((i + 3)), n)
                             } else {
                                 None
@@ -203,9 +199,9 @@ pub mod acr_grpc_health {
                         let b1 = al_at(s, al_wrap((i + 1)));
                         let b2 = al_at(s, al_wrap((i + 2)));
                         let b3 = al_at(s, al_wrap((i + 3)));
-                        if al_truthy(&(utf8_cont_p(b2))) {
-                            if al_truthy(&(utf8_cont_p(b3))) {
-                                if al_truthy(&((if (b0 == 240) { ((b1 >= 144) && (b1 <= 191)) } else { (if (b0 == 244) { ((b1 >= 128) && (b1 <= 143)) } else { utf8_cont_p(b1) }) }))) {
+                        if al_truthy(&(_cu::utf8_cont_p(b2))) {
+                            if al_truthy(&(_cu::utf8_cont_p(b3))) {
+                                if al_truthy(&((if (b0 == 240) { ((b1 >= 144) && (b1 <= 191)) } else { (if (b0 == 244) { ((b1 >= 128) && (b1 <= 143)) } else { _cu::utf8_cont_p(b1) }) }))) {
                                     utf8_valid_loop(s, al_wrap((i + 4)), n)
                                 } else {
                                     None
@@ -240,7 +236,7 @@ pub mod acr_grpc_health {
     /// Step backward from cut while pointing at a UTF-8 continuation byte so truncation stays valid UTF-8.
     // local
     fn utf8_trunc_pos(s: String, cut: i64) -> i64 {
-        if ((cut <= 0) || (!(al_truthy(&(utf8_cont_p(al_at(s, cut))))))) {
+        if ((cut <= 0) || (!(al_truthy(&(_cu::utf8_cont_p(al_at(s, cut))))))) {
             cut
         } else {
             utf8_trunc_pos(s, al_wrap((cut - 1)))

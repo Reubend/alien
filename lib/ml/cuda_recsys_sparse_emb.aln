@@ -29,6 +29,7 @@
           rse-f32-bits-lr-default rse-f32-bits-eps-default)
 
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
 
   ;; Configuration for multi-table jagged EmbeddingBag & row-sparse Adagrad plans.
   (struct RseCfg
@@ -744,10 +745,6 @@
       (error (cat "rse-all-kernels-for: bad arch " arch))
       (all-k-dts arch (list 'f32 'bf16 'f16))))
 
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   ;; Pure PLAN_CREATE builder for forward multi-table EmbeddingBag (`weights, indices, offsets -> out`).
   (def rse-fwd-plan-build ((c RseCfg) (refs (map str str)) (kids (map str i64))) -> RsePlan
     (let* ((_ok (check-cfg! "rse-fwd-plan-build" c))
@@ -759,9 +756,9 @@
            (p1 (mr/pe-alloc (mr/make-mpe nil 0) dt (fx* nb d) nil))
            (out-r (mr/pe-last-reg p1))
            (p2 (mr/pe-klaunch "rse-plan" p1 kids (rse-fwd-name dt m d) (rse-fwd-grid dt d nb) 256
-                              (list (rd dt rw) (rd 'i32 ri) (rd 'i32 ro)
-                                    (wr dt (mr/pe-rref out-r))
-                                    (u32a nb) (u32a nr) (u32a nnz)))))
+                              (list (_cu/rd dt rw) (_cu/rd 'i32 ri) (_cu/rd 'i32 ro)
+                                    (_cu/wr dt (mr/pe-rref out-r))
+                                    (_cu/u32a nb) (_cu/u32a nr) (_cu/u32a nnz)))))
       (make-rseplan (reverse (mr/mpe-rev p2)) (list out-r) (list "out") (put (map) "out" out-r))))
 
   ;; Pure PLAN_CREATE builder for scatter backward (`d_out, indices, offsets -> d_weights [nrows, D] f32`).
@@ -776,9 +773,9 @@
            (p1 (mr/pe-alloc (mr/make-mpe nil 0) 'f32 (fx* nr d) t))
            (dw-r (mr/pe-last-reg p1))
            (p2 (mr/pe-klaunch "rse-plan" p1 kids (rse-bwd-scatter-name dt m d) (rse-bwd-scatter-grid dt d nb) 256
-                              (list (rd dt rdo) (rd 'i32 ri) (rd 'i32 ro)
-                                    (wr 'f32 (mr/pe-rref dw-r))
-                                    (u32a nb) (u32a nr) (u32a nnz)))))
+                              (list (_cu/rd dt rdo) (_cu/rd 'i32 ri) (_cu/rd 'i32 ro)
+                                    (_cu/wr 'f32 (mr/pe-rref dw-r))
+                                    (_cu/u32a nb) (_cu/u32a nr) (_cu/u32a nnz)))))
       (make-rseplan (reverse (mr/mpe-rev p2)) (list dw-r) (list "d_weights") (put (map) "d_weights" dw-r))))
 
   ;; Pure PLAN_CREATE builder for zero-atomic deterministic CSC row-sparse Adagrad backward
@@ -803,11 +800,11 @@
            (p3 (mr/pe-alloc p2 'f32 (fx* nu-alloc d) nil))
            (mo-r (mr/pe-last-reg p3))
            (p4 (mr/pe-klaunch "rse-plan" p3 kids (rse-bwd-adagrad-name dt d) (rse-bwd-adagrad-grid dt d nu) 256
-                              (list (rd dt rdo) (rd 'f32 rbs) (rd 'i32 rur) (rd 'i32 rbo) (rd 'i32 rbi)
-                                    (rd dt rw) (rd 'f32 rm)
-                                    (wr 'f32 (mr/pe-rref go-r)) (wr dt (mr/pe-rref wo-r)) (wr 'f32 (mr/pe-rref mo-r))
-                                    (u32a nu) (u32a nb) (u32a nr) (u32a nnz)
-                                    (u32a (rsecfg-lr-bits c)) (u32a (rsecfg-eps-bits c)))))
+                              (list (_cu/rd dt rdo) (_cu/rd 'f32 rbs) (_cu/rd 'i32 rur) (_cu/rd 'i32 rbo) (_cu/rd 'i32 rbi)
+                                    (_cu/rd dt rw) (_cu/rd 'f32 rm)
+                                    (_cu/wr 'f32 (mr/pe-rref go-r)) (_cu/wr dt (mr/pe-rref wo-r)) (_cu/wr 'f32 (mr/pe-rref mo-r))
+                                    (_cu/u32a nu) (_cu/u32a nb) (_cu/u32a nr) (_cu/u32a nnz)
+                                    (_cu/u32a (rsecfg-lr-bits c)) (_cu/u32a (rsecfg-eps-bits c)))))
            (rmap (put (put (put (map) "row_g" go-r) "row_w" wo-r) "row_m" mo-r)))
       (make-rseplan (reverse (mr/mpe-rev p4)) (list go-r wo-r mo-r) (list "row_g" "row_w" "row_m") rmap)))
 

@@ -73,6 +73,7 @@
     net-svc-reconcile net-svc-recycle-slot net-svc-drain-slot)
 
   (import browser.os_browser :as ob)
+  (import common_util :as _cu)
   (import browser.net_tab :as nt)
   (import browser.net_tab_access :as tacc)
   (import browser.sec_url :as u)
@@ -842,10 +843,6 @@
             (fx- inb 1) (if (fx> g-used 0) (fx- g-used 1) 0)
             (ipcframebudget-global-max b))))))
 
-  ;; Release nframes consumed from slot's ch-<slot>-net-in bucket and drop consumed staged records.
-  (def- drop-n-list ((xs (list str)) (n i64)) -> (list str)
-    (if (or (null xs) (fx<= n 0)) xs (drop-n-list (cdr xs) (fx- n 1))))
-
   ;; Release up to nframes consumed by slot from slot-queued and global-used budgets.
   (def net-svc-release-slot-frames ((svc BrowserNetSvcState) (slot str) (nframes i64)) -> BrowserNetSvcState
     (if (fx<= nframes 0)
@@ -861,7 +858,7 @@
                    (ipcframebudget-inbound-custody b)
                    (if (fx> gu rel) (fx- gu rel) 0) (ipcframebudget-global-max b)))
              (sd (browsernetsvcstate-staged-deliveries svc))
-             (rem-sd (drop-n-list (get-or sd slot nil) rel))
+             (rem-sd (_cu/drop-n-list (get-or sd slot nil) rel))
              (sd1 (if (null rem-sd) (if (has sd slot) (del sd slot) sd) (put sd slot rem-sd))))
         (make-browsernetsvcstate
           (browsernetsvcstate-bs svc) (browsernetsvcstate-backend-kind svc)

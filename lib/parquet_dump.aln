@@ -4,16 +4,14 @@
 ;;; DOUBLE), INT96 as "t" plus nanoseconds wrapped to 64 bits, and byte arrays as "x" plus hex.
 (module parquet_dump
   (import parquet :as pq)
+  (import common_util :as _cu)
   (import parquet_meta :as m)
   (export hex dump column-lines)
-
-  ;; Lowercase hexadecimal digit.
-  (def- hex-digit ((d i64)) -> str (sub "0123456789abcdef" d (fx+ d 1)))
 
   ;; Hex-encodes into a builder.
   (def- hex-loop ((s str) (i i64) (b !strbuf)) -> !strbuf
     (if (fx= i (len s)) b
-      (hex-loop s (fx+ i 1) (strbuf-push-str! (strbuf-push-str! b (hex-digit (fxshr (byte s i) 4))) (hex-digit (fxand (byte s i) 15))))))
+      (hex-loop s (fx+ i 1) (strbuf-push-str! (strbuf-push-str! b (_cu/hex-digit (fxshr (byte s i) 4))) (_cu/hex-digit (fxand (byte s i) 15))))))
 
   ;; Lowercase hex of a byte string.
   (def hex ((s str)) -> str (strbuf-to-str (hex-loop s 0 (strbuf-new (fx* 2 (len s))))))
@@ -22,7 +20,7 @@
   (def- hex-int ((x int) (digits i64) (acc str)) -> str
     (if (fx= digits 0) acc
       (let ((d (mod x 16)))
-        (hex-int (/ x 16) (fx- digits 1) (cat (hex-digit (if (fixnump d) d 0)) acc)))))
+        (hex-int (/ x 16) (fx- digits 1) (cat (_cu/hex-digit (if (fixnump d) d 0)) acc)))))
 
   ;; Two's-complement wrap of an exact integer to 64 bits (INT96 conversions wrap like other 64-bit readers).
   (def- wrap64 ((x int)) -> int

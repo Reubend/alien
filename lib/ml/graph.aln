@@ -6,6 +6,7 @@
 
 (module ml.graph
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.shape :as sh)
   (import ml.tensor :as ten)
@@ -50,12 +51,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Small list, string, and metadata helpers
   ;; ---------------------------------------------------------------------------
-
-  ;; Returns the element at index idx in a list of i64.
-  (def- nth-i64 ((xs (list i64)) (idx i64)) -> i64
-    (if (fx= idx 0)
-      (car xs)
-      (nth-i64 (cdr xs) (fx- idx 1))))
 
   ;; Formats a list of i64 dimensions as a comma-separated string.
   (def- format-shape-loop ((dims (list i64)) (first-p bool) (acc str)) -> str
@@ -268,10 +263,10 @@
   (def- permute-compose-identity-loop ((p1 (list i64)) (p2 (list i64)) (i i64) (r i64)) -> bool
     (if (fx>= i r)
       t
-      (let* ((j (nth-i64 p2 i)))
+      (let* ((j (_cu/nth-i64 p2 i)))
         (cond
           ((or (fx< j 0) (fx>= j r)) nil)
-          ((fx= (nth-i64 p1 j) i)
+          ((fx= (_cu/nth-i64 p1 j) i)
            (permute-compose-identity-loop p1 p2 (fx+ i 1) r))
           (t nil)))))
 
@@ -502,10 +497,6 @@
             (rewrite-pass-loop (cdr nodes) (pvec-push nodes-pv updated)
                                (put remap old-idx new-idx) fast-math-p))))))
 
-  ;; Prepends node indices xs onto worklist stk.
-  (def- push-idxs ((xs (list i64)) (stk (list i64))) -> (list i64)
-    (if (null xs) stk (push-idxs (cdr xs) (cons (car xs) stk))))
-
   ;; Marks every index in worklist stk and all of its transitive inputs as live in O(1) call stack.
   (def- mark-live-list ((stk (list i64)) (nodes-pv any) (live any)) -> any
     (if (null stk)
@@ -514,7 +505,7 @@
             (rest (cdr stk)))
         (if (has live idx)
           (mark-live-list rest nodes-pv live)
-          (mark-live-list (push-idxs (mlnode-input-idxs (pvec-ref nodes-pv idx)) rest)
+          (mark-live-list (_cu/rev-onto (mlnode-input-idxs (pvec-ref nodes-pv idx)) rest)
                           nodes-pv (put live idx t))))))
 
   ;; Marks all 'collective nodes in nodes-pv as live so they are never pruned.
@@ -585,12 +576,6 @@
   ;; First-class graph-level Top-K (pure IR + reference eager evaluator)
   ;; ---------------------------------------------------------------------------
 
-  ;; Returns the last element of a non-empty list of i64 dimensions.
-  (def- last-dim-i64 ((dims (list i64))) -> i64
-    (if (null (cdr dims))
-      (car dims)
-      (last-dim-i64 (cdr dims))))
-
   ;; Replaces the last dimension of a non-empty shape with k.
   (def- replace-last-dim ((dims (list i64)) (k i64)) -> (list i64)
     (if (null (cdr dims))
@@ -608,7 +593,7 @@
         ((null sh)
          (error "op-topk: scores must have rank >= 1"))
         (t
-         (let ((n (last-dim-i64 sh)))
+         (let ((n (_cu/last-i64 sh)))
            (if (or (fx< k 0) (fx> k n) (fx> n 2147483647))
              (error "op-topk: requires 0 <= k <= last_dim < 2^31")
              (let* ((x (if (ten/tensor-contiguous-p scores) scores (ten/t-contiguous scores)))
@@ -699,7 +684,7 @@
         ((null sh)
          (error "topk-eval-pure: scores must have rank >= 1"))
         (t
-         (let* ((n (last-dim-i64 sh))
+         (let* ((n (_cu/last-i64 sh))
                 (out-sh (replace-last-dim sh k)))
            (if (or (fx< k 0) (fx> k n) (fx> n 2147483647))
              (error "topk-eval-pure: requires 0 <= k <= last_dim < 2^31")

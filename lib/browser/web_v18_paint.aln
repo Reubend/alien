@@ -35,6 +35,7 @@
           v18-blend-span-rgba!)
 
   (import browser.verify_sec_v18 :as vs18)
+  (import common_util :as _cu)
 
   (def V18-TILE-SZ () -> i64 256)
   (def V18-MAX-TILES () -> i64 70)
@@ -61,13 +62,6 @@
   ;; Circular per-corner rounded rect in CSS or backing integer units (tl, tr, br, bl normalized).
   (struct PaintRRectV18 (x i64) (y i64) (w i64) (h i64) (tl i64) (tr i64) (br i64) (bl i64))
 
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- iabs ((a i64)) -> i64 (if (fx< a 0) (fx- 0 a) a))
-
   ;; DPR-scaled composed filter/shadow reach in backing pixels:
   ;; fail-closed (-1) when any input component or composed reach exceeds V18-MAX-REACH-PX (96 px).
   (def v18-composed-reach ((blur-css i64) (spread-css i64) (ox-css i64) (oy-css i64) (dpr-q4 i64)) -> i64
@@ -77,7 +71,7 @@
             (fx< oy-css (fx- 0 (V18-MAX-REACH-PX))) (fx> oy-css (V18-MAX-REACH-PX))
             (fx< dpr-q4 16) (fx> dpr-q4 64))
       -1
-      (let* ((base (fx+ (fx+ (fx* 3 blur-css) spread-css) (imax (iabs ox-css) (iabs oy-css))))
+      (let* ((base (fx+ (fx+ (fx* 3 blur-css) spread-css) (_cu/imax (_cu/iabs ox-css) (_cu/iabs oy-css))))
              (px (fxshr (fx+ (fx* base dpr-q4) 15) 4)))
         (if (fx> px (V18-MAX-REACH-PX)) -1 px))))
 
@@ -91,11 +85,11 @@
         (fx* cols rows))))
 
   (def v18-tile-grid-new ((bw i64) (bh i64)) -> TileGridV18
-    (let* ((w (clampi bw 0 2560))
-           (h (clampi bh 0 1600))
+    (let* ((w (_cu/clampi bw 0 2560))
+           (h (_cu/clampi bh 0 1600))
            (cols (if (fx> w 0) (fx/ (fx+ w 255) 256) 0))
            (rows (if (fx> h 0) (fx/ (fx+ h 255) 256) 0))
-           (cnt (imin (fx* cols rows) (V18-MAX-TILES))))
+           (cnt (_cu/imin (fx* cols rows) (V18-MAX-TILES))))
       (make-tilegridv18 cols rows w h (vec-make cnt (empty-slot)))))
 
   (def v18-tile-grid-clear ((g TileGridV18)) -> TileGridV18
@@ -105,7 +99,7 @@
   (def v18-tile-row-bytes ((bw i64) (tx i64)) -> i64
     (if (or (fx<= bw 0) (fx< tx 0) (fx>= tx bw))
       0
-      (fxshl (imin 256 (fx- bw tx)) 2)))
+      (fxshl (_cu/imin 256 (fx- bw tx)) 2)))
 
   ;; Exact field-by-field TileCmdV18 equality.
   (def- cmd-eq? ((a TileCmdV18) (b TileCmdV18)) -> bool
@@ -160,7 +154,7 @@
   ;; Reverse-propagate composed filter/shadow reach to compute the backing input rect `[x0,y0,x1,y1]`
   ;; (used for culling off-viewport blur/shadow emitters and collecting tile dependencies).
   (def v18-viewport-input-rect ((x0 i64) (y0 i64) (x1 i64) (y1 i64) (reach i64)) -> (vec i64)
-    (let ((r (clampi reach 0 (V18-MAX-REACH-PX))))
+    (let ((r (_cu/clampi reach 0 (V18-MAX-REACH-PX))))
       (vec (fx- x0 r) (fx- y0 r) (fx+ x1 r) (fx+ y1 r))))
 
   (def- rects-touch? ((ax0 i64) (ay0 i64) (ax1 i64) (ay1 i64) (bx0 i64) (by0 i64) (bx1 i64) (by1 i64)) -> bool
@@ -171,7 +165,7 @@
     (if (null cmds)
       (reverse acc)
       (let* ((c (car cmds))
-             (r (clampi (tilecmdv18-reach c) 0 (V18-MAX-REACH-PX)))
+             (r (_cu/clampi (tilecmdv18-reach c) 0 (V18-MAX-REACH-PX)))
              (hit (rects-touch? (fx- (tilecmdv18-x0 c) r) (fx- (tilecmdv18-y0 c) r)
                                 (fx+ (tilecmdv18-x1 c) r) (fx+ (tilecmdv18-y1 c) r)
                                 tx0 ty0 tx1 ty1)))
@@ -191,15 +185,15 @@
             (fx< dpr-q4 16) (fx> dpr-q4 64) (fx<= bh 0) (fx> bh 1600)
             (fx< old-sy -1073741824) (fx> old-sy 1073741824)
             (fx< new-sy -1073741824) (fx> new-sy 1073741824))
-      (make-scrollplanv18 nil 0 0 0 0 (imax 0 bh))
+      (make-scrollplanv18 nil 0 0 0 0 (_cu/imax 0 bh))
       (let* ((dcss (fx- new-sy old-sy))
-             (adcss (iabs dcss)))
+             (adcss (_cu/iabs dcss)))
         (if (or (fx<= adcss 0) (fx>= adcss bh))
           (make-scrollplanv18 nil 0 0 0 0 bh)
           (let* ((num (fx* dcss dpr-q4))
                  (rem (fxand num 15))
                  (dy (fx/ num 16))
-                 (ady (iabs dy)))
+                 (ady (_cu/iabs dy)))
             (if (or (not (fx= rem 0)) (fx<= ady 0) (fx>= ady bh))
               (make-scrollplanv18 nil 0 0 0 0 bh)
               (let ((ch (fx- bh ady)))
@@ -237,8 +231,8 @@
                             (r i64) (g i64) (b i64) (a i64)) -> !u8-vec
     (if (or (fx<= bw 0) (fx> bw 2560) (fx<= bh 0) (fx> bh 1600) (fx< y 0) (fx>= y bh))
       buf
-      (let* ((ax0 (clampi x0 0 bw))
-             (ax1 (clampi x1 0 bw))
+      (let* ((ax0 (_cu/clampi x0 0 bw))
+             (ax1 (_cu/clampi x1 0 bw))
              (cnt (fx- ax1 ax0)))
         (if (or (fx<= cnt 0) (fx< (u8-vec-len buf) (fxshl (fx* bw bh) 2)))
           buf
@@ -263,14 +257,14 @@
   ;; Blend straight-alpha RGBA color over `[x0, x1)` on row `y` (fast-paths a==0 no-op and a==255 opaque fill).
   (def v18-blend-span-rgba! ((buf !u8-vec) (bw i64) (bh i64) (y i64) (x0 i64) (x1 i64)
                              (r i64) (g i64) (b i64) (a i64)) -> !u8-vec
-    (let ((aa (clampi a 0 255)))
+    (let ((aa (_cu/clampi a 0 255)))
       (cond
         ((fx<= aa 0) buf)
         ((fx>= aa 255) (v18-fill-span-rgba! buf bw bh y x0 x1 r g b 255))
         ((or (fx<= bw 0) (fx> bw 2560) (fx<= bh 0) (fx> bh 1600) (fx< y 0) (fx>= y bh)) buf)
         (t
-         (let* ((ax0 (clampi x0 0 bw))
-                (ax1 (clampi x1 0 bw))
+         (let* ((ax0 (_cu/clampi x0 0 bw))
+                (ax1 (_cu/clampi x1 0 bw))
                 (cnt (fx- ax1 ax0)))
            (if (or (fx<= cnt 0) (fx< (u8-vec-len buf) (fxshl (fx* bw bh) 2)))
              buf
@@ -288,12 +282,12 @@
       (cond ((fx<= dim 0) 0) ((fx<= sum dim) 65536) (t (fx/ (fxshl dim 16) sum)))))
 
   (def v18-norm-radii-p ((x i64) (y i64) (bw i64) (bh i64) (tl i64) (tr i64) (br i64) (bl i64)) -> PaintRRectV18
-    (let* ((w (clampi bw 0 1000000000)) (h (clampi bh 0 1000000000))
-           (rtl (clampi tl 0 1000000000)) (rtr (clampi tr 0 1000000000))
-           (rbr (clampi br 0 1000000000)) (rbl (clampi bl 0 1000000000))
-           (f (imin (imin (pair-factor-q16 w rtl rtr) (pair-factor-q16 w rbl rbr))
-                    (imin (pair-factor-q16 h rtl rbl) (pair-factor-q16 h rtr rbr)))))
-      (make-paintrrectv18 (clampi x -1000000000 1000000000) (clampi y -1000000000 1000000000) w h
+    (let* ((w (_cu/clampi bw 0 1000000000)) (h (_cu/clampi bh 0 1000000000))
+           (rtl (_cu/clampi tl 0 1000000000)) (rtr (_cu/clampi tr 0 1000000000))
+           (rbr (_cu/clampi br 0 1000000000)) (rbl (_cu/clampi bl 0 1000000000))
+           (f (_cu/imin (_cu/imin (pair-factor-q16 w rtl rtr) (pair-factor-q16 w rbl rbr))
+                    (_cu/imin (pair-factor-q16 h rtl rbl) (pair-factor-q16 h rtr rbr)))))
+      (make-paintrrectv18 (_cu/clampi x -1000000000 1000000000) (_cu/clampi y -1000000000 1000000000) w h
                           (scale-floor-q16 rtl f) (scale-floor-q16 rtr f)
                           (scale-floor-q16 rbr f) (scale-floor-q16 rbl f))))
 
@@ -314,10 +308,10 @@
             nil
             (let* ((lx (fx- px-q16 x0)) (ly (fx- py-q16 y0))
                    (rw (fxshl rw0 16)) (rh (fxshl rh0 16))
-                   (tl (fxshl (clampi (paintrrectv18-tl rr) 0 1000000000) 16))
-                   (tr (fxshl (clampi (paintrrectv18-tr rr) 0 1000000000) 16))
-                   (br (fxshl (clampi (paintrrectv18-br rr) 0 1000000000) 16))
-                   (bl (fxshl (clampi (paintrrectv18-bl rr) 0 1000000000) 16)))
+                   (tl (fxshl (_cu/clampi (paintrrectv18-tl rr) 0 1000000000) 16))
+                   (tr (fxshl (_cu/clampi (paintrrectv18-tr rr) 0 1000000000) 16))
+                   (br (fxshl (_cu/clampi (paintrrectv18-br rr) 0 1000000000) 16))
+                   (bl (fxshl (_cu/clampi (paintrrectv18-bl rr) 0 1000000000) 16)))
               (cond
                 ((and (fx> tl 0) (fx< lx tl) (fx< ly tl)) (in-corner-q16? (fx- tl lx) (fx- tl ly) tl))
                 ((and (fx> tr 0) (fx> lx (fx- rw tr)) (fx< ly tr)) (in-corner-q16? (fx- lx (fx- rw tr)) (fx- tr ly) tr))

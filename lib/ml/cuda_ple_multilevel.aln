@@ -42,6 +42,7 @@
           ple-sel-gate-fwd-cpu ple-sel-gate-bwd-cpu
           ple-ml-fwd-cpu ple-ml-bwd-cpu ple-ml-fd-gradcheck-cpu)
   (import ml.cuda_mmoe_ple_packed :as pk)
+  (import common_util :as _cu)
   (import ml.cuda_mmoe_ple_packed :only
     (dt-esz ins map-ins cat-lines rg decl-params head load-params shfl-sum8 shfl-sum32 shfl-max32))
   (import ml.cuda_mmoe_ple_fused :as mp)
@@ -117,9 +118,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Shared PTX prologue, 64-bit addressing, and overlap checks (0 bra.uni)
   ;; ---------------------------------------------------------------------------
-
-  ;; Element byte shift: 2 for f32 (4B), 1 for bf16/f16 (2B).
-  (def- esz-sh ((dt sym)) -> i64 (if (eq dt 'f32) 2 1))
 
   ;; Emits 64-bit byte address: out = base + ((u64)idx64 << sh).
   (def- addr64 ((out str) (base str) (idx64 str) (sh i64)) -> (list str)
@@ -205,7 +203,7 @@
 
   ;; Emits warp-0 stable FP32 softmax over E_sel <= 64 into ple_smem[0..63] and probs[b, :].
   (def- fwd-softmax-stage ((dt sym)) -> (list str)
-    (let ((sh (esz-sh dt)))
+    (let ((sh (_cu/elem-shift dt)))
       (cat-lines
         (list
           (map-ins '("mov.u32 %r1, %ctaid.x" "mov.u32 %r2, %tid.x" "setp.ge.u32 %p0, %r2, 32" "@%p0 bra Lpf_sm_done"
@@ -237,7 +235,7 @@
 
   ;; Emits coalesced weighted combine loop over d = tid, tid+256, ... < D.
   (def- fwd-combine-stage ((dt sym)) -> (list str)
-    (let ((sh (esz-sh dt)))
+    (let ((sh (_cu/elem-shift dt)))
       (cat-lines
         (list
           (map-ins '("mul.lo.u32 %r10, %r1, %r82" "mul.wide.u32 %rd19, %r1, %r81" "mov.u32 %r11, %r2"))
@@ -255,7 +253,7 @@
 
   ;; Emits full PTX entry for alien_ple_sel_gate_fwd_{dt}.
   (def- fwd-entry ((dt sym)) -> (list str)
-    (let* ((sh (esz-sh dt))
+    (let* ((sh (_cu/elem-shift dt))
            (ps '((ptr . "exp") (ptr . "gl") (ptr . "out") (ptr . "pr")
                  (u32 . "B") (u32 . "D") (u32 . "Etot") (u32 . "s0s") (u32 . "s0l") (u32 . "s1s") (u32 . "s1l"))))
       (cat-lines
@@ -308,7 +306,7 @@
   ;; Emits backward body: load probs -> loop e in [0, E_sel) updating d_experts_out + dp[e] ->
   ;; warp-0 softmax Jacobian writing d_gate_logits[b, :].
   (def- bwd-body ((dt sym)) -> (list str)
-    (let ((sh (esz-sh dt)))
+    (let ((sh (_cu/elem-shift dt)))
       (cat-lines
         (list
           (map-ins '("mov.u32 %r1, %ctaid.x" "mov.u32 %r2, %tid.x" "mul.wide.u32 %rd18, %r1, %r88"
@@ -356,7 +354,7 @@
 
   ;; Emits full PTX entry for alien_ple_sel_gate_bwd_{dt}.
   (def- bwd-entry ((dt sym)) -> (list str)
-    (let* ((sh (esz-sh dt))
+    (let* ((sh (_cu/elem-shift dt))
            (ps '((ptr . "dout") (ptr . "exp") (ptr . "pr") (ptr . "dgl") (ptr . "dexp")
                  (u32 . "B") (u32 . "D") (u32 . "Etot")
                  (u32 . "s0s") (u32 . "s0l") (u32 . "s1s") (u32 . "s1l") (u32 . "accum"))))
@@ -402,7 +400,7 @@
 
   ;; Emits full PTX entry for alien_ple_exp_slice_{dt} (0 smem, 0 spill, 0 stack, 0 bra.uni).
   (def- slice-entry ((dt sym)) -> (list str)
-    (let* ((sh (esz-sh dt))
+    (let* ((sh (_cu/elem-shift dt))
            (ps '((ptr . "full") (ptr . "seg")
                  (u32 . "B") (u32 . "D") (u32 . "Etot") (u32 . "eoff") (u32 . "Eseg") (u32 . "dir")))
            (cp-sc (if (eq dt 'f32) '("ld.global.u32 %r30, [%rd33]" "st.global.u32 [%rd32], %r30")
@@ -536,8 +534,6 @@
   (def- pe-emit ((p PleMlPe) (line str)) -> PleMlPe (make-plemlpe (cons line (plemlpe-rev p)) (fx+ (plemlpe-n p) 1)))
   ;; Returns most recently allocated register index in p.
   (def- pe-last ((p PleMlPe)) -> i64 (fx- (plemlpe-n p) 1))
-  ;; Formats register index i as "r:<i>".
-  (def- rref ((i i64)) -> str (cat "r:" (str i)))
   ;; Emits ALLOC dt n UNINIT.
   (def- pe-alloc ((p PleMlPe) (dt sym) (n i64)) -> PleMlPe (pe-emit p (cat "ALLOC " (str dt) " " (str n) " UNINIT")))
   ;; Emits GEMM a b m n k ta tb.
@@ -547,7 +543,7 @@
   (def- ref-of ((refs (map str str)) (k str)) -> str
     (let ((v (map-get-or refs k ""))) (if (fx> (len v) 0) v (error (cat "ple-multilevel-plan-build: missing " k)))))
   ;; Looks up a stored register index in rm as "r:<i>".
-  (def- reg-ref ((rm (map str i64)) (k str)) -> str (rref (map-get-or rm k -1)))
+  (def- reg-ref ((rm (map str i64)) (k str)) -> str (_cu/rref (map-get-or rm k -1)))
 
   ;; Emits KERNEL_LAUNCH for a named kernel in kids, failing closed if absent.
   (def- pe-kl ((p PleMlPe) (kids (map str i64)) (nm str) (grid (list i64)) (args (list str))) -> PleMlPe
@@ -566,8 +562,8 @@
            (p2 (pe-alloc p1 dt (fx* bb dd))) (r-out (pe-last p2))
            (p3 (pe-alloc p2 'f32 (fx* bb esel))) (r-pr (pe-last p3))
            (p4 (pe-kl p3 kids (ple-sel-gate-fwd-name dt) (ple-sel-gate-fwd-grid bb)
-                      (list (cat "r:" dts ":" (rref r-eo)) (cat "r:" dts ":" (rref r-gl))
-                            (cat "w:" dts ":" (rref r-out)) (cat "w:f32:" (rref r-pr))
+                      (list (cat "r:" dts ":" (_cu/rref r-eo)) (cat "r:" dts ":" (_cu/rref r-gl))
+                            (cat "w:" dts ":" (_cu/rref r-out)) (cat "w:f32:" (_cu/rref r-pr))
                             (cat "s:u32:" (str bb)) (cat "s:u32:" (str dd)) (cat "s:u32:" (str etot))
                             (cat "s:u32:" (str s0s)) (cat "s:u32:" (str s0l))
                             (cat "s:u32:" (str s1s)) (cat "s:u32:" (str s1l))))))
@@ -591,8 +587,8 @@
                       (eoff i64) (eseg i64) (dir i64)) -> PleMlPe
     (let* ((dt (plemlcfg-dt c)) (dts (str dt)) (bb (plemlcfg-b c)))
       (pe-kl p kids (ple-exp-slice-name dt) (ple-exp-slice-grid bb)
-             (list (cat (if (fx= dir 0) "w:" "r:") dts ":" (rref r-full))
-                   (cat (if (fx= dir 0) "r:" "w:") dts ":" (rref r-seg))
+             (list (cat (if (fx= dir 0) "w:" "r:") dts ":" (_cu/rref r-full))
+                   (cat (if (fx= dir 0) "r:" "w:") dts ":" (_cu/rref r-seg))
                    (cat "s:u32:" (str bb)) (cat "s:u32:" (str (plemlcfg-d-dim c)))
                    (cat "s:u32:" (str (ple-ml-e-tot c))) (cat "s:u32:" (str eoff))
                    (cat "s:u32:" (str eseg)) (cat "s:u32:" (str dir))))))
@@ -633,8 +629,8 @@
                    (emit-fwd-exp-deep c kids refs l p0 rm0)))
              (p2 (pe-alloc (car er) dt nexp)) (r-eo (pe-last p2))
              (p3 (pe-kl p2 kids (mp/mmoe-relu-fwd-name dt) (mp/mmoe-relu-bwd-grid dt nexp)
-                        (list (cat "r:" dts ":" (rref (cdr er))) (cat "r:" dts ":" (rref (cdr er)))
-                              (cat "w:" dts ":" (rref r-eo)) (cat "s:u32:" (str nexp)))))
+                        (list (cat "r:" dts ":" (_cu/rref (cdr er))) (cat "r:" dts ":" (_cu/rref (cdr er)))
+                              (cat "w:" dts ":" (_cu/rref r-eo)) (cat "s:u32:" (str nexp)))))
              (tr (emit-fwd-tasks c kids refs l 0 r-eo p3 (put rm0 (cat "eo_" (str l)) r-eo))))
         (if (fx>= l (fx- (plemlcfg-n-levels c) 1)) (emit-fwd-levels c kids refs (fx+ l 1) (car tr) (cdr tr))
           (let ((sr (emit-sel-fwd c kids r-eo hin (ref-of refs (cat "w_sgate_" (str l))) win 0 etot 0 0 (car tr))))
@@ -660,7 +656,7 @@
     (let* ((dts (str dt)) (p1 (pe-alloc p dt n)) (ro (pe-last p1))
            (p2 (pe-kl p1 kids (mp/mmoe-add-elem-name dt) (mp/mmoe-relu-bwd-grid dt n)
                       (list (cat "r:" dts ":" ra) (cat "r:" dts ":" rb)
-                            (cat "w:" dts ":" (rref ro)) (cat "s:u32:" (str n))))))
+                            (cat "w:" dts ":" (_cu/rref ro)) (cat "s:u32:" (str n))))))
       (cons p2 ro)))
 
   ;; Emits one selective gate backward (kernel + d_w_gate + d_hin), returning (pe r-dwg r-dh).
@@ -672,12 +668,12 @@
            (p1 (pe-alloc p0 dt (fx* bb esel))) (r-dgl (pe-last p1))
            (p2 (pe-kl p1 kids (ple-sel-gate-bwd-name dt) (ple-sel-gate-bwd-grid bb)
                       (list (cat "r:" dts ":" r-dout) (cat "r:" dts ":" r-eo) (cat "r:f32:" r-pr)
-                            (cat "w:" dts ":" (rref r-dgl)) (cat "w:" dts ":" (rref r-dexp))
+                            (cat "w:" dts ":" (_cu/rref r-dgl)) (cat "w:" dts ":" (_cu/rref r-dexp))
                             (cat "s:u32:" (str bb)) (cat "s:u32:" (str dd)) (cat "s:u32:" (str etot))
                             (cat "s:u32:" (str s0s)) (cat "s:u32:" (str s0l))
                             (cat "s:u32:" (str s1s)) (cat "s:u32:" (str s1l)) (cat "s:u32:" (str am)))))
-           (p3 (pe-gemm p2 (rref r-dgl) hin esel win bb t nil)) (r-dwg (pe-last p3))
-           (p4 (pe-gemm p3 (rref r-dgl) rwg bb win esel nil nil)))
+           (p3 (pe-gemm p2 (_cu/rref r-dgl) hin esel win bb t nil)) (r-dwg (pe-last p3))
+           (p4 (pe-gemm p3 (_cu/rref r-dgl) rwg bb win esel nil nil)))
       (list p4 r-dwg (pe-last p4))))
 
   ;; Emits backward for task gates 0..T-1 at level l, updating d_experts_out and d_w_gate_l_t.
@@ -700,7 +696,7 @@
   ;; Sums dx_t_0..T-1 into running d_x register r-dx.
   (def- sum-dx-tasks ((c PleMlCfg) (kids (map str i64)) (t-idx i64) (r-dx i64) (p0 PleMlPe) (rm (map str i64))) -> (pair PleMlPe i64)
     (if (fx>= t-idx (plemlcfg-n-task c)) (cons p0 r-dx)
-      (let ((ar (pe-add p0 kids (plemlcfg-dt c) (rref r-dx) (reg-ref rm (cat "dx_t_" (str t-idx)))
+      (let ((ar (pe-add p0 kids (plemlcfg-dt c) (_cu/rref r-dx) (reg-ref rm (cat "dx_t_" (str t-idx)))
                         (fx* (plemlcfg-b c) (plemlcfg-in-dim c)))))
         (sum-dx-tasks c kids (fx+ t-idx 1) (cdr ar) (car ar) rm))))
 
@@ -713,10 +709,10 @@
              (p2 (pe-exp-slice p1 kids c r-depre r-dt (fx* t-idx et) et 1))
              (ht (reg-ref rm0 (cat "ht_" (str (fx- l 1)) "_" (str t-idx))))
              (rwt (ref-of refs (cat "w_exp_t_" (str l) "_" (str t-idx))))
-             (p3 (pe-gemm p2 (rref r-dt) ht (fx* et dd) dd bb t nil)) (r-dwt (pe-last p3))
-             (p4 (pe-gemm p3 (rref r-dt) rwt bb dd (fx* et dd) nil nil)) (r-dht-e (pe-last p4))
+             (p3 (pe-gemm p2 (_cu/rref r-dt) ht (fx* et dd) dd bb t nil)) (r-dwt (pe-last p3))
+             (p4 (pe-gemm p3 (_cu/rref r-dt) rwt bb dd (fx* et dd) nil nil)) (r-dht-e (pe-last p4))
              (dk (cat "dht_" (str (fx- l 1)) "_" (str t-idx)))
-             (ar (pe-add p4 kids dt (rref r-dht-e) (reg-ref rm0 dk) (fx* bb dd))))
+             (ar (pe-add p4 kids dt (_cu/rref r-dht-e) (reg-ref rm0 dk) (fx* bb dd))))
         (emit-bwd-exp-tasks c kids refs l (fx+ t-idx 1) r-depre (car ar)
                             (put (put rm0 (cat "d_w_exp_t_" (str l) "_" (str t-idx)) r-dwt) dk (cdr ar))))))
 
@@ -737,14 +733,14 @@
              (tr (emit-bwd-tasks c kids refs l 0 is-last r-dexp (car sr) (cdr sr)))
              (p4 (pe-alloc (car tr) dt nexp)) (r-depre (pe-last p4))
              (p5 (pe-kl p4 kids (mp/mmoe-relu-bwd-name dt) (mp/mmoe-relu-bwd-grid dt nexp)
-                        (list (cat "r:" dts ":" (rref r-dexp)) (cat "r:" dts ":" r-eo)
-                              (cat "w:" dts ":" (rref r-depre)) (cat "s:u32:" (str nexp))))))
+                        (list (cat "r:" dts ":" (_cu/rref r-dexp)) (cat "r:" dts ":" r-eo)
+                              (cat "w:" dts ":" (_cu/rref r-depre)) (cat "s:u32:" (str nexp))))))
         (if (fx= l 0)
           (let* ((rwe (ref-of refs "w_exp_0"))
-                 (p6 (pe-gemm p5 (rref r-depre) hin (fx* etot dd) win bb t nil)) (r-dwe (pe-last p6))
-                 (p7 (pe-gemm p6 (rref r-depre) rwe bb win (fx* etot dd) nil nil)) (r-dhe (pe-last p7))
+                 (p6 (pe-gemm p5 (_cu/rref r-depre) hin (fx* etot dd) win bb t nil)) (r-dwe (pe-last p6))
+                 (p7 (pe-gemm p6 (_cu/rref r-depre) rwe bb win (fx* etot dd) nil nil)) (r-dhe (pe-last p7))
                  (shc (if is-last (cons p7 r-dhe)
-                        (pe-add p7 kids dt (rref r-dhe) (reg-ref (cdr tr) "tmp_dhsg") (fx* bb win))))
+                        (pe-add p7 kids dt (_cu/rref r-dhe) (reg-ref (cdr tr) "tmp_dhsg") (fx* bb win))))
                  (rm3 (put (cdr tr) "d_w_exp_0" r-dwe))
                  (dxr (sum-dx-tasks c kids 0 (cdr shc) (car shc) rm3)))
             (cons (car dxr) (put rm3 "d_x" (cdr dxr))))
@@ -753,10 +749,10 @@
                  (p6 (pe-alloc (car er) dt (fx* (fx* bb es) dd))) (r-ds (pe-last p6))
                  (p7 (pe-exp-slice p6 kids c r-depre r-ds (fx* tt et) es 1))
                  (rws (ref-of refs (cat "w_exp_s_" (str l))))
-                 (p8 (pe-gemm p7 (rref r-ds) hin (fx* es dd) dd bb t nil)) (r-dws (pe-last p8))
-                 (p9 (pe-gemm p8 (rref r-ds) rws bb dd (fx* es dd) nil nil)) (r-dhs-e (pe-last p9))
+                 (p8 (pe-gemm p7 (_cu/rref r-ds) hin (fx* es dd) dd bb t nil)) (r-dws (pe-last p8))
+                 (p9 (pe-gemm p8 (_cu/rref r-ds) rws bb dd (fx* es dd) nil nil)) (r-dhs-e (pe-last p9))
                  (shc (if is-last (cons p9 r-dhs-e)
-                        (pe-add p9 kids dt (rref r-dhs-e) (reg-ref (cdr er) "tmp_dhsg") (fx* bb dd))))
+                        (pe-add p9 kids dt (_cu/rref r-dhs-e) (reg-ref (cdr er) "tmp_dhsg") (fx* bb dd))))
                  (rm3 (put (cdr er) (cat "d_w_exp_s_" (str l)) r-dws)))
             (emit-bwd-levels c kids refs (fx- l 1) (car shc) (put rm3 (cat "dhs_" (str (fx- l 1))) (cdr shc))))))))
 

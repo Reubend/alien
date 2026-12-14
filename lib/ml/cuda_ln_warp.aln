@@ -20,6 +20,7 @@
 
 (module ml.cuda_ln_warp
   (import ml.gpu_fe :as fe)
+  (import common_util :as _cu)
   (import ml.gpu_verify :as gv)
   (import ml.cuda_split_row_vec8 :as v8)
   (export ln-warp-fwd-ast ln-warp-fwd-ast-dt ln-warp-dt-ok-p ln-warp-fwd-lanes ln-warp-fwd-lanes-dt
@@ -43,17 +44,9 @@
   ;; Shared f64 reduction slots of 32 entries: row sum, squares, squares retry.
   (def ln-warp-red-slots () -> i64 3)
 
-  ;; Interns the per-strip variable name prefix-k, so unrolled strips never share a temporary.
-  (def- nm ((prefix str) (k i64)) -> sym
-    (sym (cat prefix (str k))))
-
-  ;; Lists 0..n-1 so generators can map over unrolled strips.
-  (def- iota ((n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (iota (fx- n 1) (cons (fx- n 1) acc))))
-
   ;; Concatenates the generated forms for every strip, in strip order.
   (def- (each-strip !e) ((n i64) (f (fn (i64) (list any) !e))) -> (list any) !e
-    (strips-from (iota n nil) f))
+    (strips-from (_cu/iota-2 n nil) f))
 
   ;; Appends f's forms for each listed strip index, preserving order.
   (def- (strips-from !e) ((ks (list i64)) (f (fn (i64) (list any) !e))) -> (list any) !e
@@ -104,8 +97,8 @@
   ;; Declares strip columns c0..c(m-1) (stride nl from the lane's next column c) and offsets j0..j(m-1).
   (def- strip-binds ((l i64) (m i64)) -> (list any)
     (each-strip m (lambda (k)
-                    (list `(,(nm "c" k) i64 (+ c ,(fx* l k)))
-                          `(,(nm "j" k) i64 (+ base ,(nm "c" k)))))))
+                    (list `(,(_cu/nm "c" k) i64 (+ c ,(fx* l k)))
+                          `(,(_cu/nm "j" k) i64 (+ base ,(_cu/nm "c" k)))))))
 
   ;; One block of m in-range strips at column c (raw loads first, then their statements); advances c.
   (def- (strip-block !e) ((l i64) (m i64) (load-fn (fn (i64) (list any) !e)) (stmts-fn (fn (i64) (list any) !e))) -> (list any) !e
@@ -131,11 +124,11 @@
 
   ;; Raw load of x at strip k.
   (def- x-load ((k i64)) -> (list any)
-    (list `(,(nm "xv" k) f32 (at x ,(nm "j" k)))))
+    (list `(,(_cu/nm "xv" k) f32 (at x ,(_cu/nm "j" k)))))
 
   ;; x of strip k widened to f64.
   (def- xw ((k i64)) -> any
-    `(cast f64 ,(nm "xv" k)))
+    `(cast f64 ,(_cu/nm "xv" k)))
 
   ;; Pass A: per-lane sums of x and |x| (the latter narrowed to f32 for the certificate's butterfly).
   (def- pass-sum-stmts ((l i64)) -> (list any)
@@ -204,7 +197,7 @@
          (while (< t0 width)
            (let* ((cc i64 (+ t0 li)) (xv f32 0.0))
              (if (< cc wv) (set! xv (at x (+ base cc))))
-             ,@(forms (iota l nil)
+             ,@(forms (_cu/iota-2 l nil)
                       (lambda (k) `(set! chain (+ chain (cast f64 (warp-shfl-xor xv (bit-xor li32 ,k))))))))
            (set! t0 (+ t0 ,l)))
          (set! mu (/ chain d)))))
@@ -223,7 +216,7 @@
         (append
           (list `(if (= li32 0) (shared-put! red (+ ,fb (/ lane32 ,l)) ss))
                 '(sync-threads))
-          (forms (iota (fx/ 32 l) nil)
+          (forms (_cu/iota-2 (fx/ 32 l) nil)
                  (lambda (k) `(let ((q f64 (shared-at red ,(fx+ fb k))))
                                 (if (not (= q q)) (set! redo 1)))))))))
 
@@ -295,13 +288,13 @@
   ;; Raw loads of x, w (and b) for strip k.
   (def- fwd-loads ((biased bool) (k i64)) -> (list any)
     (append (x-load k)
-            (list `(,(nm "w" k) f32 (at w ,(nm "c" k))))
-            (if biased (list `(,(nm "b" k) f32 (at b ,(nm "c" k)))) nil)))
+            (list `(,(_cu/nm "w" k) f32 (at w ,(_cu/nm "c" k))))
+            (if biased (list `(,(_cu/nm "b" k) f32 (at b ,(_cu/nm "c" k)))) nil)))
 
   ;; Writes y = ((x - mu) * inv-sigma) * w (+ b), the pure reference's operation order, rounded once.
   (def- fwd-store ((biased bool) (k i64)) -> (list any)
-    (let ((weighted `(* (* (- ,(xw k) mu) inv-sigma) (cast f64 ,(nm "w" k)))))
-      (list `(put! y ,(nm "j" k) (cast f32 ,(if biased `(+ ,weighted (cast f64 ,(nm "b" k))) weighted))))))
+    (let ((weighted `(* (* (- ,(xw k) mu) inv-sigma) (cast f64 ,(_cu/nm "w" k)))))
+      (list `(put! y ,(_cu/nm "j" k) (cast f32 ,(if biased `(+ ,weighted (cast f64 ,(_cu/nm "b" k))) weighted))))))
 
   ;; Synthesizes the warp-parallel forward kernel; the fused launch passes (cols eps rows rpb lanes)
   ;; and a grid of ceil(rows / rpb) one-warp blocks. lanes (8 or 32) selects a body specialized for it.
@@ -375,44 +368,44 @@
   (def- h-hoist-wb ((dt sym) (biased bool) (l i64) (n i64)) -> (list any)
     (each-strip n (lambda (k)
                     (let ((ck `(+ li ,(fx* l k)))
-                          (ww (nm "ww" k)) (bw (nm "bw" k)))
+                          (ww (_cu/nm "ww" k)) (bw (_cu/nm "bw" k)))
                       (append
                         (list `(,ww u32 (if (< ,ck hw) (at w ,ck) (cast u32 0)))
-                              `(,(nm "wa" k) f32 ,(half-widen dt ww nil))
-                              `(,(nm "wb" k) f32 ,(half-widen dt ww t)))
+                              `(,(_cu/nm "wa" k) f32 ,(half-widen dt ww nil))
+                              `(,(_cu/nm "wb" k) f32 ,(half-widen dt ww t)))
                         (if biased
                           (list `(,bw u32 (if (< ,ck hw) (at b ,ck) (cast u32 0)))
-                                `(,(nm "ba" k) f32 ,(half-widen dt bw nil))
-                                `(,(nm "bb" k) f32 ,(half-widen dt bw t)))
+                                `(,(_cu/nm "ba" k) f32 ,(half-widen dt bw nil))
+                                `(,(_cu/nm "bb" k) f32 ,(half-widen dt bw t)))
                           nil))))))
 
   ;; Single-pass register-cached row body for n = 4 u32 words/lane (exact=t omits per-strip bounds checks).
   (def- h-reg-step ((dt sym) (biased bool) (l i64) (n i64) (exact bool)) -> any
     (let ((xloads (each-strip n (lambda (k)
                                   (let ((ck `(+ li ,(fx* l k))))
-                                    (list `(,(nm "rx" k) u32
+                                    (list `(,(_cu/nm "rx" k) u32
                                              ,(if exact `(at x (+ base ,ck))
                                                 `(if (< ,ck wv) (at x (+ base ,ck)) (cast u32 0)))))))))
           (xwide (each-strip n (lambda (k)
-                                 (let ((xk (nm "rx" k)))
-                                   (list `(,(nm "xa" k) f32 ,(half-widen dt xk nil))
-                                         `(,(nm "xb" k) f32 ,(half-widen dt xk t)))))))
+                                 (let ((xk (_cu/nm "rx" k)))
+                                   (list `(,(_cu/nm "xa" k) f32 ,(half-widen dt xk nil))
+                                         `(,(_cu/nm "xb" k) f32 ,(half-widen dt xk t)))))))
           (sums (if (and exact (fx= n 4))
                   (list '(set! sum (+ (+ (+ xa0 xb0) (+ xa1 xb1)) (+ (+ xa2 xb2) (+ xa3 xb3)))))
                   (each-strip n (lambda (k)
                                   (let ((ck `(+ li ,(fx* l k)))
-                                        (st `(set! sum (+ sum (+ ,(nm "xa" k) ,(nm "xb" k))))))
+                                        (st `(set! sum (+ sum (+ ,(_cu/nm "xa" k) ,(_cu/nm "xb" k))))))
                                     (list (if exact st `(if (< ,ck wv) ,st))))))))
           (sqs (each-strip n (lambda (k)
                                (let ((ck `(+ li ,(fx* l k)))
-                                     (st `(let ((da f32 (- ,(nm "xa" k) mu))
-                                                (db f32 (- ,(nm "xb" k) mu)))
+                                     (st `(let ((da f32 (- ,(_cu/nm "xa" k) mu))
+                                                (db f32 (- ,(_cu/nm "xb" k) mu)))
                                             (set! ss (fma da da (fma db db ss))))))
                                  (list (if exact st `(if (< ,ck wv) ,st)))))))
           (stores (each-strip n (lambda (k)
                                   (let* ((ck `(+ li ,(fx* l k)))
-                                         (ya (h-affine-f32 biased (nm "xa" k) (nm "wa" k) (nm "ba" k)))
-                                         (yb (h-affine-f32 biased (nm "xb" k) (nm "wb" k) (nm "bb" k)))
+                                         (ya (h-affine-f32 biased (_cu/nm "xa" k) (_cu/nm "wa" k) (_cu/nm "ba" k)))
+                                         (yb (h-affine-f32 biased (_cu/nm "xb" k) (_cu/nm "wb" k) (_cu/nm "bb" k)))
                                          (st `(put! y (+ base ,ck) ,(h-pack-word dt ya yb))))
                                     (list (if exact st `(if (< ,ck wv) ,st))))))))
       `(let* (,@xloads ,@xwide)
@@ -443,23 +436,23 @@
 
   ;; Compact single-pass register-cached body for n = 8 u32 words/lane (cols 258..512, keeps x packed in u32).
   (def- h-reg8-body ((dt sym) (biased bool) (l i64)) -> any
-    (let ((decls (each-strip 8 (lambda (k) (list `(,(nm "rx" k) u32 (cast u32 0))))))
+    (let ((decls (each-strip 8 (lambda (k) (list `(,(_cu/nm "rx" k) u32 (cast u32 0))))))
           (loads (each-strip 8 (lambda (k)
                                  (let ((ck `(+ li ,(fx* l k))))
-                                   (list `(if (< ,ck wv) (set! ,(nm "rx" k) (at x (+ base ,ck)))))))))
+                                   (list `(if (< ,ck wv) (set! ,(_cu/nm "rx" k) (at x (+ base ,ck)))))))))
           (sums (each-strip 8 (lambda (k)
-                                (let ((ck `(+ li ,(fx* l k))) (xk (nm "rx" k)))
+                                (let ((ck `(+ li ,(fx* l k))) (xk (_cu/nm "rx" k)))
                                   (list `(if (< ,ck wv)
                                            (set! sum (+ sum (+ ,(half-widen dt xk nil) ,(half-widen dt xk t))))))))))
           (sqs (each-strip 8 (lambda (k)
-                               (let ((ck `(+ li ,(fx* l k))) (xk (nm "rx" k)))
+                               (let ((ck `(+ li ,(fx* l k))) (xk (_cu/nm "rx" k)))
                                  (list `(if (< ,ck wv)
                                           (let ((da f32 (- ,(half-widen dt xk nil) mu))
                                                 (db f32 (- ,(half-widen dt xk t) mu)))
                                             (set! ss (fma da da (fma db db ss))))))))))
           (stores (each-strip 8 (lambda (k)
                                   (let ((ck `(+ li ,(fx* l k))))
-                                    (list `(if (< ,ck wv) ,(h-store-cached dt biased (nm "rx" k) ck))))))))
+                                    (list `(if (< ,ck wv) ,(h-store-cached dt biased (_cu/nm "rx" k) ck))))))))
       `(let (,@decls (sum f32 0.0) (ss f32 0.0))
          ,@loads
          ,@sums
@@ -472,27 +465,27 @@
 
   ;; Raw load of packed u32 word x at strip k.
   (def- h-xword-load ((k i64)) -> (list any)
-    (list `(,(nm "xw" k) u32 (at x ,(nm "j" k)))))
+    (list `(,(_cu/nm "xw" k) u32 (at x ,(_cu/nm "j" k)))))
 
   ;; Fallback 2-pass f32 warp-shuffle body for wide rows (> 512 cols for L=32, > 64 cols for L=8).
   (def- h-loop-body ((dt sym) (biased bool) (l i64)) -> any
     `(let ((sum f32 0.0) (ss f32 0.0))
        ,(strided l 4 h-xword-load
                  (lambda (k)
-                   (let ((xk (nm "xw" k)))
+                   (let ((xk (_cu/nm "xw" k)))
                      (list `(set! sum (+ sum (+ ,(half-widen dt xk nil) ,(half-widen dt xk t))))))))
        ,@(bfly-stmts l 'sum)
        (let ((mu f32 (* sum inv-d)))
          ,(strided l 4 h-xword-load
                    (lambda (k)
-                     (let ((xk (nm "xw" k)))
+                     (let ((xk (_cu/nm "xw" k)))
                        (list `(let ((da f32 (- ,(half-widen dt xk nil) mu))
                                     (db f32 (- ,(half-widen dt xk t) mu)))
                                 (set! ss (fma da da (fma db db ss))))))))
          ,@(bfly-stmts l 'ss)
          (let ((inv-sigma f32 (/ 1.0 (sqrt (+ (* ss inv-d) eps32)))))
            ,(strided l 4 h-xword-load
-                     (lambda (k) (list (h-store-cached dt biased (nm "xw" k) (nm "c" k)))))))))
+                     (lambda (k) (list (h-store-cached dt biased (_cu/nm "xw" k) (_cu/nm "c" k)))))))))
 
   ;; Forward frame of the 16-bit kernel: hoisted register-cached fast path (<= 256 cols), compact 8-word cache
   ;; (<= 512 cols), else 2-pass warp-shuffle loop.
@@ -585,7 +578,7 @@
 
   ;; Names of the four widened f32 halves of row group r, strip k.
   (def- v-xs ((r i64) (k i64)) -> (list any)
-    (forms (iota 4 nil) (lambda (h) (sym (cat "xf" (str r) "_" (str k) "_" (str h))))))
+    (forms (_cu/iota-2 4 nil) (lambda (h) (sym (cat "xf" (str r) "_" (str k) "_" (str h))))))
 
   ;; Balanced f32 sum of a list of expressions.
   (def- v-tree ((es (list any))) -> any
@@ -605,55 +598,55 @@
   ;; Interleaved butterflies of the accumulators prefix0..prefix(c-1) over the L-lane group.
   (def- v-bfly ((l i64) (c i64) (p str)) -> (list any)
     (strips-from (bfly-masks (fx/ l 2))
-                 (lambda (m) (each-strip c (lambda (r) (list `(set! ,(nm p r) (+ ,(nm p r) (warp-shfl-xor ,(nm p r) ,m)))))))))
+                 (lambda (m) (each-strip c (lambda (r) (list `(set! ,(_cu/nm p r) (+ ,(_cu/nm p r) (warp-shfl-xor ,(_cu/nm p r) ,m)))))))))
 
   ;; w (pre "w") or b half h of strip k: its f32 register (wb = f32), else its packed word widened.
   (def- v-wb ((dt sym) (wb sym) (pre str) (k i64) (h i64)) -> any
-    (if (eq wb 'f32) (vn (cat pre "f") k h) (v-half dt (nm (cat pre "w") k) h)))
+    (if (eq wb 'f32) (vn (cat pre "f") k h) (v-half dt (_cu/nm (cat pre "w") k) h)))
 
   ;; Packed w (and b) words of strips ks (zero past the row).
   (def- v-wb-words ((biased bool) (l i64) (ks (list i64))) -> (list any)
     (strips-from ks (lambda (k)
                       (forms (if biased '("w" "b") '("w"))
-                             (lambda (p) `(,(nm (cat p "w") k) u64
+                             (lambda (p) `(,(_cu/nm (cat p "w") k) u64
                                             (if (< (+ li ,(fx* l k)) qw) (at ,(sym p) (+ li ,(fx* l k))) (cast u64 0))))))))
 
   ;; Hoisted w (and b) for n strips: packed words (wb = ld hoists nothing), plus widened f32 halves for wb = f32.
   (def- v-hoist ((dt sym) (biased bool) (l i64) (n i64) (wb sym)) -> (list any)
     (cond ((eq wb 'ld) nil)
-          ((eq wb 'pk) (v-wb-words biased l (iota n nil)))
-          (t (append (v-wb-words biased l (iota n nil)) (v-hoist-wide dt "w" n)
+          ((eq wb 'pk) (v-wb-words biased l (_cu/iota-2 n nil)))
+          (t (append (v-wb-words biased l (_cu/iota-2 n nil)) (v-hoist-wide dt "w" n)
                      (if biased (v-hoist-wide dt "b" n) nil)))))
 
   ;; Widened f32 registers of the hoisted packed words prefix-w0.. (pre "w" or "b").
   (def- v-hoist-wide ((dt sym) (pre str) (n i64)) -> (list any)
-    (each-strip n (lambda (k) (forms (iota 4 nil) (lambda (h) `(,(v-wb dt 'f32 pre k h) f32 ,(v-half dt (nm (cat pre "w") k) h)))))))
+    (each-strip n (lambda (k) (forms (_cu/iota-2 4 nil) (lambda (h) `(,(v-wb dt 'f32 pre k h) f32 ,(v-half dt (_cu/nm (cat pre "w") k) h)))))))
 
   ;; Row coordinates (row, valid words, base word) and guarded loads of rc row groups (prefix pre), first at rb0.
   (def- v-binds ((l i64) (n i64) (rc i64) (pre str) (rb0 any)) -> (list any)
     (append
       (each-strip rc (lambda (r)
-                       (let ((row (nm (cat pre "row") r)))
+                       (let ((row (_cu/nm (cat pre "row") r)))
                          (list `(,row i64 (+ ,rb0 (+ grp ,(fx* r (fx/ 32 l)))))
-                               `(,(nm (cat pre "wv") r) i64 (if (< ,row stop) qw 0))
-                               `(,(nm (cat pre "base") r) i64 (* ,row qw))))))
+                               `(,(_cu/nm (cat pre "wv") r) i64 (if (< ,row stop) qw 0))
+                               `(,(_cu/nm (cat pre "base") r) i64 (* ,row qw))))))
       (each-strip rc (lambda (r)
                        (each-strip n (lambda (k)
                                        (let ((ck `(+ li ,(fx* l k))))
                                          (list `(,(vn (cat pre "rx") r k) u64
-                                                 (if (< ,ck ,(nm (cat pre "wv") r)) (at x (+ ,(nm (cat pre "base") r) ,ck)) (cast u64 0)))))))))))
+                                                 (if (< ,ck ,(_cu/nm (cat pre "wv") r)) (at x (+ ,(_cu/nm (cat pre "base") r) ,ck)) (cast u64 0)))))))))))
 
   ;; Wraps st in the column guard of row group r, strip k, unless ex (full-width rows need none).
   (def- v-guard ((ex bool) (l i64) (r i64) (k i64) (st any)) -> any
-    (if ex st `(if (< (+ li ,(fx* l k)) ,(nm "wv" r)) ,st)))
+    (if ex st `(if (< (+ li ,(fx* l k)) ,(_cu/nm "wv" r)) ,st)))
 
   ;; y = ((x - mu) * inv-sigma) * w (+ b) for the four halves of row group r, strip k, stored as one word.
   (def- v-store ((dt sym) (biased bool) (l i64) (r i64) (k i64) (ex bool) (wb sym)) -> any
-    (let* ((ys (forms (iota 4 nil)
+    (let* ((ys (forms (_cu/iota-2 4 nil)
                      (lambda (h)
-                       (v-affine biased (v-half dt (vn "rx" r k) h) (nm "mu" r) (nm "is" r) (v-wb dt wb "w" k h)
+                       (v-affine biased (v-half dt (vn "rx" r k) h) (_cu/nm "mu" r) (_cu/nm "is" r) (v-wb dt wb "w" k h)
                                  (if biased (v-wb dt wb "b" k h) nil)))))
-          (st `(put! y (+ ,(nm "base" r) (+ li ,(fx* l k))) ,(v-pack dt ys))))
+          (st `(put! y (+ ,(_cu/nm "base" r) (+ li ,(fx* l k))) ,(v-pack dt ys))))
       (v-guard ex l r k (if (eq wb 'ld) `(let* ,(v-wb-words biased l (list k)) ,st) st))))
 
   ;; Normalized half of widened x: ((x - mu) * is) * w (+ b, by one fma), the operation order of CR9.
@@ -662,11 +655,11 @@
 
   ;; Concatenates f's forms for every (row group r, strip k), rows outer.
   (def- (v-rows-strips !e) ((rc i64) (n i64) (f (fn (i64 i64) (list any) !e))) -> (list any) !e
-    (v-rs-from (iota rc nil) n f))
+    (v-rs-from (_cu/iota-2 rc nil) n f))
 
   ;; v-rows-strips over the listed row groups.
   (def- (v-rs-from !e) ((rs (list i64)) (n i64) (f (fn (i64 i64) (list any) !e))) -> (list any) !e
-    (if (null rs) nil (append (v-ks-from (car rs) (iota n nil) f) (v-rs-from (cdr rs) n f))))
+    (if (null rs) nil (append (v-ks-from (car rs) (_cu/iota-2 n nil) f) (v-rs-from (cdr rs) n f))))
 
   ;; f's forms for row group r over the listed strips.
   (def- (v-ks-from !e) ((r i64) (ks (list i64)) (f (fn (i64 i64) (list any) !e))) -> (list any) !e
@@ -675,17 +668,17 @@
   ;; One step over the rc cached row groups, two-pass statistics as CR9: sums give the mean mu, the second pass the
   ;; centered squares ss (var = ss / d), interleaved across row groups and their butterflies; then the stores.
   (def- v-compute ((dt sym) (biased bool) (l i64) (n i64) (rc i64) (ex bool) (wb sym)) -> any
-    `(let* ,(append (v-rows-strips rc n (lambda (r k) (forms (iota 4 nil) (lambda (h) `(,(nth h (v-xs r k)) f32 ,(v-half dt (vn "rx" r k) h))))))
-                    (each-strip rc (lambda (r) (list `(,(nm "sm" r) f32 0.0) `(,(nm "ss" r) f32 0.0)))))
-       ,@(v-rows-strips rc n (lambda (r k) (list (v-guard ex l r k `(set! ,(nm "sm" r) (+ ,(nm "sm" r) ,(v-tree (v-xs r k))))))))
+    `(let* ,(append (v-rows-strips rc n (lambda (r k) (forms (_cu/iota-2 4 nil) (lambda (h) `(,(nth h (v-xs r k)) f32 ,(v-half dt (vn "rx" r k) h))))))
+                    (each-strip rc (lambda (r) (list `(,(_cu/nm "sm" r) f32 0.0) `(,(_cu/nm "ss" r) f32 0.0)))))
+       ,@(v-rows-strips rc n (lambda (r k) (list (v-guard ex l r k `(set! ,(_cu/nm "sm" r) (+ ,(_cu/nm "sm" r) ,(v-tree (v-xs r k))))))))
        ,@(v-bfly l rc "sm")
-       (let* ,(each-strip rc (lambda (r) (list `(,(nm "mu" r) f32 (* ,(nm "sm" r) inv-d)))))
-         ,@(v-rows-strips rc n (lambda (r k) (list (v-guard ex l r k `(set! ,(nm "ss" r) ,(v-sq-chain (v-xs r k) (nm "mu" r) (nm "ss" r)))))))
+       (let* ,(each-strip rc (lambda (r) (list `(,(_cu/nm "mu" r) f32 (* ,(_cu/nm "sm" r) inv-d)))))
+         ,@(v-rows-strips rc n (lambda (r k) (list (v-guard ex l r k `(set! ,(_cu/nm "ss" r) ,(v-sq-chain (v-xs r k) (_cu/nm "mu" r) (_cu/nm "ss" r)))))))
          ,@(v-bfly l rc "ss")
          (let* ,(v-inv-sigma rc)
            ,@(each-strip rc (lambda (r)
                               (let ((sts (each-strip n (lambda (k) (list (v-store dt biased l r k ex wb))))))
-                                (if ex (list `(if (< ,(nm "row" r) stop) (progn ,@sts))) sts))))))))
+                                (if ex (list `(if (< ,(_cu/nm "row" r) stop) (progn ,@sts))) sts))))))))
 
   ;; Bindings of is0..is(rc-1) = 1 / sqrt(ss / d + eps) (ln-warp-inv-sqrt, IEEE as CR9): lane li of a row
   ;; group computes row group li mod rc's value once and the shuffle li ^ (li ^ r) hands row group r its value, so
@@ -694,12 +687,12 @@
     (if (fx= rc 1)
       (list `(is0 f32 ,(ln-warp-inv-sqrt '(+ (* ss0 inv-d) eps32))))
       (cons `(isv f32 ,(ln-warp-inv-sqrt `(+ (* ,(v-pick-ss rc 0) inv-d) eps32)))
-            (each-strip rc (lambda (r) (list `(,(nm "is" r) f32 (warp-shfl-xor isv (bit-xor li32 ,r)))))))))
+            (each-strip rc (lambda (r) (list `(,(_cu/nm "is" r) f32 (warp-shfl-xor isv (bit-xor li32 ,r)))))))))
 
   ;; ss(li mod rc) over row groups r..rc-1 (a select chain on li's low bits).
   (def- v-pick-ss ((rc i64) (r i64)) -> any
-    (if (fx= r (fx- rc 1)) (nm "ss" r)
-      `(if (= (bit-and li32 ,(fx- rc 1)) ,r) ,(nm "ss" r) ,(v-pick-ss rc (fx+ r 1)))))
+    (if (fx= r (fx- rc 1)) (_cu/nm "ss" r)
+      `(if (= (bit-and li32 ,(fx- rc 1)) ,r) ,(_cu/nm "ss" r) ,(v-pick-ss rc (fx+ r 1)))))
 
   ;; f32 expression bit-identical to the IEEE (/ 1.0 (sqrt v)) of f32 v (div.rn / sqrt.rn, as CR9) without their
   ;; slow-path branches, which cost the latency-bound row loop ~10%: rsqrt.approx, f32 FMAs for sqrt.rn, then two
@@ -723,7 +716,7 @@
              ,(v-compute dt biased l n rc ex wb)
              (let* ,(v-binds l n rc "n" `(+ rb ,step))
                ,@(each-strip rc (lambda (r)
-                                  (append (forms '("row" "wv" "base") (lambda (p) `(set! ,(nm p r) ,(nm (cat "n" p) r))))
+                                  (append (forms '("row" "wv" "base") (lambda (p) `(set! ,(_cu/nm p r) ,(_cu/nm (cat "n" p) r))))
                                           (each-strip n (lambda (k) (list `(set! ,(vn "rx" r k) ,(vn "nrx" r k)))))))))
              (set! rb (+ rb ,step)))))))
 
@@ -785,7 +778,7 @@
 
   ;; Strided raw load of x word strip k (column c_k, word j_k).
   (def- v-xw-load ((k i64)) -> (list any)
-    (list `(,(nm "xw" k) u64 (at x ,(nm "j" k)))))
+    (list `(,(_cu/nm "xw" k) u64 (at x ,(_cu/nm "j" k)))))
 
   ;; Long strided rows (cols % 4 = 0 outside the register regimes, > 1024 cols): one row per step, three
   ;; 4-word-unrolled lane-strided u64 passes (sums, centered squares, stores).
@@ -804,13 +797,13 @@
 
   ;; The four widened halves of long-row strip k.
   (def- v-long-xs ((dt sym) (k i64)) -> (list any)
-    (forms (iota 4 nil) (lambda (h) (v-half dt (nm "xw" k) h))))
+    (forms (_cu/iota-2 4 nil) (lambda (h) (v-half dt (_cu/nm "xw" k) h))))
 
   ;; Store of long-row strip k: w / b words of column c_k, then one packed y word.
   (def- v-long-store ((dt sym) (biased bool) (k i64) (xs (list any))) -> any
-    `(let* ((ww u64 (at w ,(nm "c" k))) ,@(if biased `((bw u64 (at b ,(nm "c" k)))) nil))
-       (put! y ,(nm "j" k)
-             ,(v-pack dt (forms (iota 4 nil)
+    `(let* ((ww u64 (at w ,(_cu/nm "c" k))) ,@(if biased `((bw u64 (at b ,(_cu/nm "c" k)))) nil))
+       (put! y ,(_cu/nm "j" k)
+             ,(v-pack dt (forms (_cu/iota-2 4 nil)
                                 (lambda (h)
                                   (v-affine biased (nth h xs) 'mu 'is (v-half dt 'ww h) (if biased (v-half dt 'bw h) nil))))))))
 
@@ -928,7 +921,7 @@
            (sync-threads)
            (set! pc (+ pc 32))
            ,(dx-prefetch)
-           ,@(forms (iota 32 nil) (lambda (k) `(set! acc (+ acc (shared-at tile (+ off ,k))))))
+           ,@(forms (_cu/iota-2 32 nil) (lambda (k) `(set! acc (+ acc (shared-at tile (+ off ,k))))))
            (sync-threads)
            (set! t0 (+ t0 32)))
          (shared-put! red lane32 acc)
@@ -939,14 +932,14 @@
   ;; Raw loads of dy, x and w for strip k of the dX write pass.
   (def- dx-loads ((k i64)) -> (list any)
     (append (x-load k)
-            (list `(,(nm "dy" k) f32 (at dy ,(nm "j" k)))
-                  `(,(nm "w" k) f32 (at w ,(nm "c" k))))))
+            (list `(,(_cu/nm "dy" k) f32 (at dy ,(_cu/nm "j" k)))
+                  `(,(_cu/nm "w" k) f32 (at w ,(_cu/nm "c" k))))))
 
   ;; Writes dX = inv-sigma * ((g - m1) - xhat * m2) in the reference's operation order.
   (def- dx-store ((k i64)) -> (list any)
-    (list `(let ((g f64 (* (cast f64 ,(nm "dy" k)) (cast f64 ,(nm "w" k))))
+    (list `(let ((g f64 (* (cast f64 ,(_cu/nm "dy" k)) (cast f64 ,(_cu/nm "w" k))))
                  (h f64 (* (- ,(xw k) mu) inv-sigma)))
-             (put! out ,(nm "j" k) (cast f32 (* inv-sigma (- (- g m1) (* h m2))))))))
+             (put! out ,(_cu/nm "j" k) (cast f32 (* inv-sigma (- (- g m1) (* h m2))))))))
 
   ;; Synthesizes the warp-parallel dX kernel; lane 0 publishes (mu, inv-sigma) for the affine stage.
   (def ln-warp-dx-ast () -> any
@@ -1007,7 +1000,7 @@
                        (stmts-fn (fn (i64) (list any) !e))) -> any !e
     `(let ((r i64 0))
        (while (< r ,count)
-         (let* ,(append (each-strip u (lambda (k) (list `(,(nm "r" k) i64 (+ ,base (+ r (+ ph (* ,k np))))))))
+         (let* ,(append (each-strip u (lambda (k) (list `(,(_cu/nm "r" k) i64 (+ ,base (+ r (+ ph (* ,k np))))))))
                         (each-strip u (lambda (k) (load-decls (funcall load-fn k)))))
            ,@(each-strip u (lambda (k) (list `(if ,(phase-ok count k) (progn ,@(load-sets (funcall load-fn k)))))))
            (sync-threads)
@@ -1039,16 +1032,16 @@
 
   ;; Raw loads of row r_k: dy and x of this thread's column and the row's (mu, inv-sigma).
   (def- affine-loads ((k i64)) -> (list any)
-    (let ((r (nm "r" k)))
-      (list `(,(nm "dy" k) f32 (at dy (+ (* ,r d) c)))
-            `(,(nm "xv" k) f32 (at x (+ (* ,r d) c)))
-            `(,(nm "mu" k) f64 (at stats (* ,r 2)))
-            `(,(nm "is" k) f64 (at stats (+ (* ,r 2) 1))))))
+    (let ((r (_cu/nm "r" k)))
+      (list `(,(_cu/nm "dy" k) f32 (at dy (+ (* ,r d) c)))
+            `(,(_cu/nm "xv" k) f32 (at x (+ (* ,r d) c)))
+            `(,(_cu/nm "mu" k) f64 (at stats (* ,r 2)))
+            `(,(_cu/nm "is" k) f64 (at stats (+ (* ,r 2) 1))))))
 
   ;; Accumulates dy * xhat (and dy) of row r_k, rows in increasing order within a phase.
   (def- affine-stmts ((biased bool) (k i64)) -> (list any)
-    (list `(let ((v f64 (cast f64 ,(nm "dy" k)))
-                 (h f64 (* (- (cast f64 ,(nm "xv" k)) ,(nm "mu" k)) ,(nm "is" k))))
+    (list `(let ((v f64 (cast f64 ,(_cu/nm "dy" k)))
+                 (h f64 (* (- (cast f64 ,(_cu/nm "xv" k)) ,(_cu/nm "mu" k)) ,(_cu/nm "is" k))))
              (set! ga (+ ga (* v h)))
              ,@(if biased '((set! ba (+ ba v))) nil))))
 
@@ -1073,14 +1066,14 @@
 
   ;; Raw loads of tile r_k's partial dW (and dB) for this thread's column.
   (def- fold-loads ((biased bool) (k i64)) -> (list any)
-    (let ((i `(+ (* ,(nm "r" k) stride) c)))
-      (cons `(,(nm "v" k) f64 (at partials ,i))
-            (if biased (list `(,(nm "h" k) f64 (at partials (+ ,i d)))) nil))))
+    (let ((i `(+ (* ,(_cu/nm "r" k) stride) c)))
+      (cons `(,(_cu/nm "v" k) f64 (at partials ,i))
+            (if biased (list `(,(_cu/nm "h" k) f64 (at partials (+ ,i d)))) nil))))
 
   ;; Adds tile r_k's partials, tiles in increasing order within a phase.
   (def- fold-stmts ((biased bool) (k i64)) -> (list any)
-    (cons `(set! ga (+ ga ,(nm "v" k)))
-          (if biased (list `(set! ba (+ ba ,(nm "h" k)))) nil)))
+    (cons `(set! ga (+ ga ,(_cu/nm "v" k)))
+          (if biased (list `(set! ba (+ ba ,(_cu/nm "h" k)))) nil)))
 
   ;; Folds the tile partials (phase ph sums tiles ph, ph + np, ...) and rounds once into [dX|dW|dB].
   (def ln-warp-affine-final-ast ((biased bool)) -> any
@@ -1237,15 +1230,9 @@
   ;; rstd = rsqrt.approx(var + eps) (as torch.compile; 0.5 us faster than rcp.rn(sqrt.rn(.)) on [65536, 384] bf16 and
   ;; still within one bf16 / f16 output ulp of FP64), y = (x - mean) rstd w + b rounded once.
 
-  ;; One indented PTX instruction line.
-  (def- lp ((s str)) -> str (cat "  " s ";"))
-
-  ;; Register name %<pfx><i>.
-  (def- lr ((pfx str) (i i64)) -> str (cat "%" pfx (str i)))
-
   ;; Brace list of the 4 registers %<pfx>b .. %<pfx>(b + 3).
   (def- lr4 ((pfx str) (b i64)) -> str
-    (cat "{" (lr pfx b) ", " (lr pfx (fx+ b 1)) ", " (lr pfx (fx+ b 2)) ", " (lr pfx (fx+ b 3)) "}"))
+    (cat "{" (_cu/rg pfx b) ", " (_cu/rg pfx (fx+ b 1)) ", " (_cu/rg pfx (fx+ b 2)) ", " (_cu/rg pfx (fx+ b 3)) "}"))
 
   ;; Concatenates (gen i) for i in [0, n) in order.
   (def- (lfor !e) ((n i64) (gen (fn (i64) (list str) !e))) -> (list str) !e
@@ -1287,32 +1274,32 @@
   ;; Widens one packed u32 word of two 16-bit halves into f32 pair (lo, hi).
   (def- ln-pk-widen2 ((dt sym) (w str) (lo str) (hi str)) -> (list str)
     (if (eq dt 'bf16)
-      (list (lp (cat "shl.b32 " lo ", " w ", 16")) (lp (cat "and.b32 " hi ", " w ", -65536")))
-      (list (lp (cat "mov.b32 {%h0, %h1}, " w)) (lp (cat "cvt.f32.f16 " lo ", %h0")) (lp (cat "cvt.f32.f16 " hi ", %h1")))))
+      (list (_cu/ins (cat "shl.b32 " lo ", " w ", 16")) (_cu/ins (cat "and.b32 " hi ", " w ", -65536")))
+      (list (_cu/ins (cat "mov.b32 {%h0, %h1}, " w)) (_cu/ins (cat "cvt.f32.f16 " lo ", %h0")) (_cu/ins (cat "cvt.f32.f16 " hi ", %h1")))))
 
   ;; Predicates (%p1 + rr row, %p(20 + s) row and column) and zero-filled predicated streaming 128-bit
   ;; loads (%w(4 s) ..) of row slot rr, slots s = rr V + k.
   (def- ln-pk-load ((v i64) (rr i64)) -> (list str)
-    (let* ((gpw (fx/ 32 (ln-pk-lanes))) (row (lr "r" (fx+ 20 rr))) (rp (lr "p" (fx+ 1 rr))) (rowa (lr "rd" (fx+ 20 rr))))
+    (let* ((gpw (fx/ 32 (ln-pk-lanes))) (row (_cu/rg "r" (fx+ 20 rr))) (rp (_cu/rg "p" (fx+ 1 rr))) (rowa (_cu/rg "rd" (fx+ 20 rr))))
       (append
-        (list (lp (cat "add.u32 " row ", %r8, " (str (fx* rr gpw)))) (lp (cat "add.u32 " row ", " row ", %r11"))
-              (lp (cat "add.u32 " row ", " row ", %r4"))
-              (lp (cat "setp.lt.u32 " rp ", " row ", %r100")) (lp (cat "mul.wide.u32 " rowa ", " row ", %r10"))
-              (lp (cat "add.u64 " rowa ", " rowa ", %rd1")))
+        (list (_cu/ins (cat "add.u32 " row ", %r8, " (str (fx* rr gpw)))) (_cu/ins (cat "add.u32 " row ", " row ", %r11"))
+              (_cu/ins (cat "add.u32 " row ", " row ", %r4"))
+              (_cu/ins (cat "setp.lt.u32 " rp ", " row ", %r100")) (_cu/ins (cat "mul.wide.u32 " rowa ", " row ", %r10"))
+              (_cu/ins (cat "add.u64 " rowa ", " rowa ", %rd1")))
         (lfor v (lambda ((k i64)) -> (list str)
-                  (let* ((s (fx+ (fx* rr v) k)) (p (lr "p" (fx+ 20 s))) (wb (fx* 4 s)))
-                    (list (lp (cat "and.pred " p ", " rp ", " (lr "p" (fx+ 10 k))))
-                          (lp (cat "mul.wide.u32 %rd50, " (lr "r" (fx+ 30 k)) ", 16"))
-                          (lp (cat "add.u64 %rd51, " rowa ", %rd50"))
-                          (lp (cat "mov.b32 " (lr "w" wb) ", 0")) (lp (cat "mov.b32 " (lr "w" (fx+ 1 wb)) ", 0"))
-                          (lp (cat "mov.b32 " (lr "w" (fx+ 2 wb)) ", 0")) (lp (cat "mov.b32 " (lr "w" (fx+ 3 wb)) ", 0"))
-                          (lp (cat "@" p " ld.global.cs.v4.u32 " (lr4 "w" wb) ", [%rd51]")))))))))
+                  (let* ((s (fx+ (fx* rr v) k)) (p (_cu/rg "p" (fx+ 20 s))) (wb (fx* 4 s)))
+                    (list (_cu/ins (cat "and.pred " p ", " rp ", " (_cu/rg "p" (fx+ 10 k))))
+                          (_cu/ins (cat "mul.wide.u32 %rd50, " (_cu/rg "r" (fx+ 30 k)) ", 16"))
+                          (_cu/ins (cat "add.u64 %rd51, " rowa ", %rd50"))
+                          (_cu/ins (cat "mov.b32 " (_cu/rg "w" wb) ", 0")) (_cu/ins (cat "mov.b32 " (_cu/rg "w" (fx+ 1 wb)) ", 0"))
+                          (_cu/ins (cat "mov.b32 " (_cu/rg "w" (fx+ 2 wb)) ", 0")) (_cu/ins (cat "mov.b32 " (_cu/rg "w" (fx+ 3 wb)) ", 0"))
+                          (_cu/ins (cat "@" p " ld.global.cs.v4.u32 " (lr4 "w" wb) ", [%rd51]")))))))))
 
   ;; Butterfly sum of f32 register acc over g lanes (power-of-two <= 32, full-warp shfl.sync).
   (def ln-pk-bfly-n ((g i64) (acc str)) -> (list str)
     (lfor (lp-lg g) (lambda ((i i64)) -> (list str)
-              (list (lp (cat "shfl.sync.bfly.b32 %f90, " acc ", " (str (fxshr (fx/ g 2) i)) ", 31, -1"))
-                    (lp (cat "add.f32 " acc ", " acc ", %f90"))))))
+              (list (_cu/ins (cat "shfl.sync.bfly.b32 %f90, " acc ", " (str (fxshr (fx/ g 2) i)) ", 31, -1"))
+                    (_cu/ins (cat "add.f32 " acc ", " acc ", %f90"))))))
 
   ;; Butterfly sum of f32 register acc over the G lanes of a row group (full-warp shfl.sync).
   (def- ln-pk-bfly ((acc str)) -> (list str)
@@ -1321,105 +1308,105 @@
   ;; Row statistics of slot rr: streams packed words %w(4 s ..) directly into sum and centered sum-of-squares
   ;; (keeping x packed in 12 u32 registers instead of 24 f32 registers) and computes rstd = rsqrt.approx(ss / D + eps).
   (def- ln-pk-stats ((dt sym) (v i64) (rr i64)) -> (list str)
-    (let ((s (lr "f" (fx+ 30 rr))) (mu (lr "f" (fx+ 32 rr))) (ss (lr "f" (fx+ 34 rr))) (rs (lr "f" (fx+ 36 rr))))
+    (let ((s (_cu/rg "f" (fx+ 30 rr))) (mu (_cu/rg "f" (fx+ 32 rr))) (ss (_cu/rg "f" (fx+ 34 rr))) (rs (_cu/rg "f" (fx+ 36 rr))))
       (append
-        (list (lp (cat "mov.f32 " s ", 0f00000000")))
+        (list (_cu/ins (cat "mov.f32 " s ", 0f00000000")))
         (lfor v (lambda ((k i64)) -> (list str)
                   (let ((wb (fx* 4 (fx+ (fx* rr v) k))))
                     (lfor 4 (lambda ((q i64)) -> (list str)
-                              (append (ln-pk-widen2 dt (lr "w" (fx+ wb q)) "%f20" "%f21")
-                                      (list (lp (cat "add.f32 " s ", " s ", %f20"))
-                                            (lp (cat "add.f32 " s ", " s ", %f21")))))))))
+                              (append (ln-pk-widen2 dt (_cu/rg "w" (fx+ wb q)) "%f20" "%f21")
+                                      (list (_cu/ins (cat "add.f32 " s ", " s ", %f20"))
+                                            (_cu/ins (cat "add.f32 " s ", " s ", %f21")))))))))
         (ln-pk-bfly s)
-        (list (lp (cat "mul.f32 " mu ", " s ", %f102")) (lp (cat "mov.f32 " ss ", 0f00000000")))
+        (list (_cu/ins (cat "mul.f32 " mu ", " s ", %f102")) (_cu/ins (cat "mov.f32 " ss ", 0f00000000")))
         (lfor v (lambda ((k i64)) -> (list str)
-                  (let* ((sl (fx+ (fx* rr v) k)) (wb (fx* 4 sl)) (p (lr "p" (fx+ 20 sl))))
+                  (let* ((sl (fx+ (fx* rr v) k)) (wb (fx* 4 sl)) (p (_cu/rg "p" (fx+ 20 sl))))
                     (lfor 4 (lambda ((q i64)) -> (list str)
-                              (append (ln-pk-widen2 dt (lr "w" (fx+ wb q)) "%f20" "%f21")
-                                      (list (lp (cat "sub.f32 %f20, %f20, " mu))
-                                            (lp (cat "sub.f32 %f21, %f21, " mu))
-                                            (lp (cat "@" p " fma.rn.f32 " ss ", %f20, %f20, " ss))
-                                            (lp (cat "@" p " fma.rn.f32 " ss ", %f21, %f21, " ss)))))))))
+                              (append (ln-pk-widen2 dt (_cu/rg "w" (fx+ wb q)) "%f20" "%f21")
+                                      (list (_cu/ins (cat "sub.f32 %f20, %f20, " mu))
+                                            (_cu/ins (cat "sub.f32 %f21, %f21, " mu))
+                                            (_cu/ins (cat "@" p " fma.rn.f32 " ss ", %f20, %f20, " ss))
+                                            (_cu/ins (cat "@" p " fma.rn.f32 " ss ", %f21, %f21, " ss)))))))))
         (ln-pk-bfly ss)
-        (list (lp (cat "fma.rn.f32 " ss ", " ss ", %f102, %f100"))
-              (lp (cat "rsqrt.approx.f32 " rs ", " ss))))))
+        (list (_cu/ins (cat "fma.rn.f32 " ss ", " ss ", %f102, %f100"))
+              (_cu/ins (cat "rsqrt.approx.f32 " rs ", " ss))))))
 
   ;; Affine output of slot rr: loads L1-resident w / b per vector, widens x / w / b one pair at a time,
   ;; computes y = (x - mean) rstd w + b, rounds once, and stores with predicated st.global.cs.v4.
   (def- ln-pk-out ((dt sym) (v i64) (rr i64)) -> (list str)
-    (let ((mu (lr "f" (fx+ 32 rr))) (rs (lr "f" (fx+ 36 rr))) (rowa (lr "rd" (fx+ 20 rr))))
+    (let ((mu (_cu/rg "f" (fx+ 32 rr))) (rs (_cu/rg "f" (fx+ 36 rr))) (rowa (_cu/rg "rd" (fx+ 20 rr))))
       (lfor v (lambda ((k i64)) -> (list str)
                 (let* ((s (fx+ (fx* rr v) k)) (wb (fx* 4 s)))
                   (append
-                    (list (lp (cat "mul.wide.u32 %rd50, " (lr "r" (fx+ 30 k)) ", 16"))
-                          (lp "add.u64 %rd51, %rd2, %rd50")
-                          (lp "add.u64 %rd52, %rd3, %rd50"))
-                    (lfor 8 (lambda ((q i64)) -> (list str) (list (lp (cat "mov.b32 " (lr "w" (fx+ 128 q)) ", 0")))))
-                    (list (lp (cat "@" (lr "p" (fx+ 10 k)) " ld.global.nc.v4.u32 " (lr4 "w" 128) ", [%rd51]"))
-                          (lp (cat "@" (lr "p" (fx+ 10 k)) " ld.global.nc.v4.u32 " (lr4 "w" 132) ", [%rd52]")))
+                    (list (_cu/ins (cat "mul.wide.u32 %rd50, " (_cu/rg "r" (fx+ 30 k)) ", 16"))
+                          (_cu/ins "add.u64 %rd51, %rd2, %rd50")
+                          (_cu/ins "add.u64 %rd52, %rd3, %rd50"))
+                    (lfor 8 (lambda ((q i64)) -> (list str) (list (_cu/ins (cat "mov.b32 " (_cu/rg "w" (fx+ 128 q)) ", 0")))))
+                    (list (_cu/ins (cat "@" (_cu/rg "p" (fx+ 10 k)) " ld.global.nc.v4.u32 " (lr4 "w" 128) ", [%rd51]"))
+                          (_cu/ins (cat "@" (_cu/rg "p" (fx+ 10 k)) " ld.global.nc.v4.u32 " (lr4 "w" 132) ", [%rd52]")))
                     (lfor 4 (lambda ((q i64)) -> (list str)
                               (append
-                                (ln-pk-widen2 dt (lr "w" (fx+ wb q)) "%f20" "%f21")
-                                (ln-pk-widen2 dt (lr "w" (fx+ 128 q)) "%f22" "%f23")
-                                (ln-pk-widen2 dt (lr "w" (fx+ 132 q)) "%f24" "%f25")
-                                (list (lp (cat "sub.f32 %f20, %f20, " mu)) (lp (cat "sub.f32 %f21, %f21, " mu))
-                                      (lp (cat "mul.f32 %f20, %f20, " rs)) (lp (cat "mul.f32 %f21, %f21, " rs))
-                                      (lp "fma.rn.f32 %f20, %f20, %f22, %f24") (lp "fma.rn.f32 %f21, %f21, %f23, %f25")
-                                      (lp (cat "cvt.rn." (str dt) "x2.f32 " (lr "w" (fx+ 64 q)) ", %f21, %f20"))))))
-                    (list (lp (cat "add.u64 %rd51, " rowa ", %rd50"))
-                          (lp "add.u64 %rd51, %rd51, %rd5")
-                          (lp (cat "@" (lr "p" (fx+ 20 s)) " st.global.cs.v4.b32 [%rd51], " (lr4 "w" 64))))))))))
+                                (ln-pk-widen2 dt (_cu/rg "w" (fx+ wb q)) "%f20" "%f21")
+                                (ln-pk-widen2 dt (_cu/rg "w" (fx+ 128 q)) "%f22" "%f23")
+                                (ln-pk-widen2 dt (_cu/rg "w" (fx+ 132 q)) "%f24" "%f25")
+                                (list (_cu/ins (cat "sub.f32 %f20, %f20, " mu)) (_cu/ins (cat "sub.f32 %f21, %f21, " mu))
+                                      (_cu/ins (cat "mul.f32 %f20, %f20, " rs)) (_cu/ins (cat "mul.f32 %f21, %f21, " rs))
+                                      (_cu/ins "fma.rn.f32 %f20, %f20, %f22, %f24") (_cu/ins "fma.rn.f32 %f21, %f21, %f23, %f25")
+                                      (_cu/ins (cat "cvt.rn." (str dt) "x2.f32 " (_cu/rg "w" (fx+ 64 q)) ", %f21, %f20"))))))
+                    (list (_cu/ins (cat "add.u64 %rd51, " rowa ", %rd50"))
+                          (_cu/ins "add.u64 %rd51, %rd51, %rd5")
+                          (_cu/ins (cat "@" (_cu/rg "p" (fx+ 20 s)) " st.global.cs.v4.b32 [%rd51], " (lr4 "w" 64))))))))))
 
   ;; Per-lane column vectors k: index li + k G in %r(30 + k) and column predicate %p(10 + k).
   (def- ln-pk-cols ((v i64)) -> (list str)
     (lfor v (lambda ((k i64)) -> (list str)
-              (let ((rk (lr "r" (fx+ 30 k))))
-                (list (lp (cat "add.u32 " rk ", %r3, " (str (fx* k (ln-pk-lanes)))))
-                      (lp (cat "setp.lt.u32 " (lr "p" (fx+ 10 k)) ", " rk ", %r5")))))))
+              (let ((rk (_cu/rg "r" (fx+ 30 k))))
+                (list (_cu/ins (cat "add.u32 " rk ", %r3, " (str (fx* k (ln-pk-lanes)))))
+                      (_cu/ins (cat "setp.lt.u32 " (_cu/rg "p" (fx+ 10 k)) ", " rk ", %r5")))))))
 
   ;; Widens one 16-bit register h (bf16 / f16) into f32 register f (%h7 holds 0 for bf16).
   (def- ln-pk-widen1 ((dt sym) (h str) (f str)) -> str
-    (if (eq dt 'bf16) (lp (cat "mov.b32 " f ", {%h7, " h "}")) (lp (cat "cvt.f32.f16 " f ", " h))))
+    (if (eq dt 'bf16) (_cu/ins (cat "mov.b32 " f ", {%h7, " h "}")) (_cu/ins (cat "cvt.f32.f16 " f ", " h))))
 
   ;; Element-aligned (2-byte) 3-pass scalar fallback for PTX LayerNorm (g lanes/row, optional pre-SiLU) when any
   ;; 16-bit slice base is not 16-byte aligned. Non-unrolled loops keep register count below the fast path; uses
   ;; its own deterministic lane-strided summation order (may differ by 1 ULP from the aligned vector path).
   (def- ln-pk-scalar-ex ((dt sym) (g i64) (pre-silu bool)) -> (list str)
     (append
-      (list "L_ln_scalar:" (lp "mov.b16 %h7, 0")
-            "L_ls_top:" (lp "setp.ge.u32 %p0, %r8, %r100") (lp "@%p0 bra L_end")
-            (lp "add.u32 %r20, %r8, %r11") (lp "add.u32 %r20, %r20, %r4") (lp "setp.lt.u32 %p1, %r20, %r100")
-            (lp "mul.wide.u32 %rd20, %r20, %r10") (lp "add.u64 %rd20, %rd20, %rd1")
-            (lp "mov.f32 %f30, 0f00000000") (lp "mov.u32 %r21, %r3")
-            "L_ls_p1:" "  .pragma \"nounroll\";" (lp "setp.ge.u32 %p0, %r21, %r101") (lp "@%p0 bra L_ls_p1e")
-            (lp "mul.wide.u32 %rd50, %r21, 2") (lp "add.u64 %rd51, %rd20, %rd50") (lp "mov.b16 %h0, 0")
-            (lp "@%p1 ld.global.nc.b16 %h0, [%rd51]") (ln-pk-widen1 dt "%h0" (if pre-silu "%f26" "%f20")))
+      (list "L_ln_scalar:" (_cu/ins "mov.b16 %h7, 0")
+            "L_ls_top:" (_cu/ins "setp.ge.u32 %p0, %r8, %r100") (_cu/ins "@%p0 bra L_end")
+            (_cu/ins "add.u32 %r20, %r8, %r11") (_cu/ins "add.u32 %r20, %r20, %r4") (_cu/ins "setp.lt.u32 %p1, %r20, %r100")
+            (_cu/ins "mul.wide.u32 %rd20, %r20, %r10") (_cu/ins "add.u64 %rd20, %rd20, %rd1")
+            (_cu/ins "mov.f32 %f30, 0f00000000") (_cu/ins "mov.u32 %r21, %r3")
+            "L_ls_p1:" "  .pragma \"nounroll\";" (_cu/ins "setp.ge.u32 %p0, %r21, %r101") (_cu/ins "@%p0 bra L_ls_p1e")
+            (_cu/ins "mul.wide.u32 %rd50, %r21, 2") (_cu/ins "add.u64 %rd51, %rd20, %rd50") (_cu/ins "mov.b16 %h0, 0")
+            (_cu/ins "@%p1 ld.global.nc.b16 %h0, [%rd51]") (ln-pk-widen1 dt "%h0" (if pre-silu "%f26" "%f20")))
       (if pre-silu (v8/pk-silu "%f20" "%f26") nil)
-      (list (lp "@%p1 add.f32 %f30, %f30, %f20") (lp (cat "add.u32 %r21, %r21, " (str g))) (lp "bra L_ls_p1")
+      (list (_cu/ins "@%p1 add.f32 %f30, %f30, %f20") (_cu/ins (cat "add.u32 %r21, %r21, " (str g))) (_cu/ins "bra L_ls_p1")
             "L_ls_p1e:")
       (ln-pk-bfly-n g "%f30")
-      (list (lp "mul.f32 %f32, %f30, %f102") (lp "mov.f32 %f34, 0f00000000") (lp "mov.u32 %r21, %r3")
-            "L_ls_p2:" "  .pragma \"nounroll\";" (lp "setp.ge.u32 %p0, %r21, %r101") (lp "@%p0 bra L_ls_p2e")
-            (lp "mul.wide.u32 %rd50, %r21, 2") (lp "add.u64 %rd51, %rd20, %rd50") (lp "mov.b16 %h0, 0")
-            (lp "@%p1 ld.global.nc.b16 %h0, [%rd51]") (ln-pk-widen1 dt "%h0" (if pre-silu "%f26" "%f20")))
+      (list (_cu/ins "mul.f32 %f32, %f30, %f102") (_cu/ins "mov.f32 %f34, 0f00000000") (_cu/ins "mov.u32 %r21, %r3")
+            "L_ls_p2:" "  .pragma \"nounroll\";" (_cu/ins "setp.ge.u32 %p0, %r21, %r101") (_cu/ins "@%p0 bra L_ls_p2e")
+            (_cu/ins "mul.wide.u32 %rd50, %r21, 2") (_cu/ins "add.u64 %rd51, %rd20, %rd50") (_cu/ins "mov.b16 %h0, 0")
+            (_cu/ins "@%p1 ld.global.nc.b16 %h0, [%rd51]") (ln-pk-widen1 dt "%h0" (if pre-silu "%f26" "%f20")))
       (if pre-silu (v8/pk-silu "%f20" "%f26") nil)
-      (list (lp "sub.f32 %f20, %f20, %f32") (lp "@%p1 fma.rn.f32 %f34, %f20, %f20, %f34")
-            (lp (cat "add.u32 %r21, %r21, " (str g))) (lp "bra L_ls_p2")
+      (list (_cu/ins "sub.f32 %f20, %f20, %f32") (_cu/ins "@%p1 fma.rn.f32 %f34, %f20, %f20, %f34")
+            (_cu/ins (cat "add.u32 %r21, %r21, " (str g))) (_cu/ins "bra L_ls_p2")
             "L_ls_p2e:")
       (ln-pk-bfly-n g "%f34")
-      (list (lp "fma.rn.f32 %f34, %f34, %f102, %f100") (lp "rsqrt.approx.f32 %f36, %f34") (lp "mov.u32 %r21, %r3")
-            "L_ls_p3:" "  .pragma \"nounroll\";" (lp "setp.ge.u32 %p0, %r21, %r101") (lp "@%p0 bra L_ls_p3e")
-            (lp "mul.wide.u32 %rd50, %r21, 2") (lp "add.u64 %rd51, %rd20, %rd50") (lp "add.u64 %rd52, %rd2, %rd50")
-            (lp "mov.b16 %h0, 0") (lp "mov.b16 %h1, 0") (lp "mov.b16 %h2, 0")
-            (lp "@%p1 ld.global.nc.b16 %h0, [%rd51]") (lp "@%p1 ld.global.nc.b16 %h1, [%rd52]")
-            (lp "add.u64 %rd52, %rd3, %rd50") (lp "@%p1 ld.global.nc.b16 %h2, [%rd52]")
+      (list (_cu/ins "fma.rn.f32 %f34, %f34, %f102, %f100") (_cu/ins "rsqrt.approx.f32 %f36, %f34") (_cu/ins "mov.u32 %r21, %r3")
+            "L_ls_p3:" "  .pragma \"nounroll\";" (_cu/ins "setp.ge.u32 %p0, %r21, %r101") (_cu/ins "@%p0 bra L_ls_p3e")
+            (_cu/ins "mul.wide.u32 %rd50, %r21, 2") (_cu/ins "add.u64 %rd51, %rd20, %rd50") (_cu/ins "add.u64 %rd52, %rd2, %rd50")
+            (_cu/ins "mov.b16 %h0, 0") (_cu/ins "mov.b16 %h1, 0") (_cu/ins "mov.b16 %h2, 0")
+            (_cu/ins "@%p1 ld.global.nc.b16 %h0, [%rd51]") (_cu/ins "@%p1 ld.global.nc.b16 %h1, [%rd52]")
+            (_cu/ins "add.u64 %rd52, %rd3, %rd50") (_cu/ins "@%p1 ld.global.nc.b16 %h2, [%rd52]")
             (ln-pk-widen1 dt "%h0" (if pre-silu "%f26" "%f20"))
             (ln-pk-widen1 dt "%h1" "%f21") (ln-pk-widen1 dt "%h2" "%f22"))
       (if pre-silu (v8/pk-silu "%f20" "%f26") nil)
-      (list (lp "sub.f32 %f20, %f20, %f32") (lp "mul.f32 %f20, %f20, %f36") (lp "fma.rn.f32 %f20, %f20, %f21, %f22")
-            (lp (cat "cvt.rn." (str dt) ".f32 %h3, %f20")) (lp "add.u64 %rd50, %rd51, %rd5")
-            (lp "@%p1 st.global.b16 [%rd50], %h3") (lp (cat "add.u32 %r21, %r21, " (str g))) (lp "bra L_ls_p3")
-            "L_ls_p3e:" (lp "add.u32 %r8, %r8, %r9") (lp "bra L_ls_top"))))
+      (list (_cu/ins "sub.f32 %f20, %f20, %f32") (_cu/ins "mul.f32 %f20, %f20, %f36") (_cu/ins "fma.rn.f32 %f20, %f20, %f21, %f22")
+            (_cu/ins (cat "cvt.rn." (str dt) ".f32 %h3, %f20")) (_cu/ins "add.u64 %rd50, %rd51, %rd5")
+            (_cu/ins "@%p1 st.global.b16 [%rd50], %h3") (_cu/ins (cat "add.u32 %r21, %r21, " (str g))) (_cu/ins "bra L_ls_p3")
+            "L_ls_p3e:" (_cu/ins "add.u32 %r8, %r8, %r9") (_cu/ins "bra L_ls_top"))))
 
   ;; Element-aligned (2-byte) 3-pass scalar fallback for PTX LayerNorm (g lanes/row).
   (def- ln-pk-scalar-n ((dt sym) (g i64)) -> (list str)
@@ -1433,14 +1420,14 @@
   ;; (16-byte alignment sets %p29 for the scalar fallback), 0 < cols with cols % 8 == 0 and cols / 8 <= G V,
   ;; rows * cols < 2^31, blockDim.x == 256 and gridDim.x * rows-per-CTA < 2^31 (32-bit row cursor never wraps).
   (def- ln-pk-guard ((v i64)) -> (list str)
-    (append (list (lp "mul.wide.u32 %rd65, %r100, %r101") (lp "cvt.u64.u32 %rd66, %r101") (lp "mov.u32 %r198, %ntid.x")
-                  (lp "mov.u32 %r197, %nctaid.x") (lp (cat "mul.wide.u32 %rd67, %r197, " (str (ln-pk-rows-per-cta)))))
+    (append (list (_cu/ins "mul.wide.u32 %rd65, %r100, %r101") (_cu/ins "cvt.u64.u32 %rd66, %r101") (_cu/ins "mov.u32 %r198, %ntid.x")
+                  (_cu/ins "mov.u32 %r197, %nctaid.x") (_cu/ins (cat "mul.wide.u32 %rd67, %r197, " (str (ln-pk-rows-per-cta)))))
             (v8/pk-guard-align16 (list (cons "%rd70" "%rd65") (cons "%rd71" "%rd66") (cons "%rd72" "%rd66") (cons "%rd73" "%rd65"))
                                  (list "%rd1" "%rd2" "%rd3" "%rd4")
                                  (list (v8/pk-chk-mul8 "%r101")
-                                       (list (lp "shr.u32 %r199, %r101, 3") (lp (cat "setp.gt.u32 %p31, %r199, " (str (fx* v (ln-pk-lanes))))))
-                                       (list (lp "setp.eq.u32 %p31, %r101, 0")) (list (lp "setp.gt.u64 %p31, %rd65, 2147483647"))
-                                       (list (lp "setp.ne.u32 %p31, %r198, 256")) (list (lp "setp.gt.u64 %p31, %rd67, 2147483647"))))))
+                                       (list (_cu/ins "shr.u32 %r199, %r101, 3") (_cu/ins (cat "setp.gt.u32 %p31, %r199, " (str (fx* v (ln-pk-lanes))))))
+                                       (list (_cu/ins "setp.eq.u32 %p31, %r101, 0")) (list (_cu/ins "setp.gt.u64 %p31, %rd65, 2147483647"))
+                                       (list (_cu/ins "setp.ne.u32 %p31, %r198, 256")) (list (_cu/ins "setp.gt.u64 %p31, %rd67, 2147483647"))))))
 
   ;; PTX LayerNorm forward entry for 16-bit dt and V vectors per lane: x [rows, cols] -> y, affine w / b (dt),
   ;; f32 eps. The loop runs on the CTA-uniform row base %r8 (advancing by gridDim x rows-per-CTA) so every warp of a
@@ -1451,20 +1438,20 @@
       (append
         (v8/pk-head (ln-pk-name dt v) ps 256 0)
         (ln-pk-guard v)
-        (list (lp "mov.u32 %r0, %tid.x") (lp "and.b32 %r1, %r0, 31") (lp "shr.u32 %r2, %r0, 5")
-              (lp (cat "and.b32 %r3, %r1, " (str (fx- g 1)))) (lp (cat "shr.u32 %r4, %r1, " (str (lp-lg g))))
-              (lp "shr.u32 %r5, %r101, 3") (lp "cvt.rn.f32.u32 %f101, %r101") (lp "rcp.rn.f32 %f102, %f101") (lp "mov.u32 %r6, %ctaid.x") (lp "mov.u32 %r7, %nctaid.x")
-              (lp (cat "mul.lo.u32 %r8, %r6, " (str rpc))) (lp (cat "mul.lo.u32 %r11, %r2, " (str (fx* gpw r))))
-              (lp (cat "mul.lo.u32 %r9, %r7, " (str rpc))) (lp "shl.b32 %r10, %r101, 1") (lp "sub.u64 %rd5, %rd4, %rd1")
-              (lp "@%p29 bra L_ln_scalar"))
+        (list (_cu/ins "mov.u32 %r0, %tid.x") (_cu/ins "and.b32 %r1, %r0, 31") (_cu/ins "shr.u32 %r2, %r0, 5")
+              (_cu/ins (cat "and.b32 %r3, %r1, " (str (fx- g 1)))) (_cu/ins (cat "shr.u32 %r4, %r1, " (str (lp-lg g))))
+              (_cu/ins "shr.u32 %r5, %r101, 3") (_cu/ins "cvt.rn.f32.u32 %f101, %r101") (_cu/ins "rcp.rn.f32 %f102, %f101") (_cu/ins "mov.u32 %r6, %ctaid.x") (_cu/ins "mov.u32 %r7, %nctaid.x")
+              (_cu/ins (cat "mul.lo.u32 %r8, %r6, " (str rpc))) (_cu/ins (cat "mul.lo.u32 %r11, %r2, " (str (fx* gpw r))))
+              (_cu/ins (cat "mul.lo.u32 %r9, %r7, " (str rpc))) (_cu/ins "shl.b32 %r10, %r101, 1") (_cu/ins "sub.u64 %rd5, %rd4, %rd1")
+              (_cu/ins "@%p29 bra L_ln_scalar"))
         (ln-pk-cols v)
-        (list "L_top:" (lp "setp.ge.u32 %p0, %r8, %r100") (lp "@%p0 bra L_end"))
+        (list "L_top:" (_cu/ins "setp.ge.u32 %p0, %r8, %r100") (_cu/ins "@%p0 bra L_end"))
         (lfor r (lambda ((rr i64)) -> (list str) (ln-pk-load v rr)))
         (lfor r (lambda ((rr i64)) -> (list str) (ln-pk-stats dt v rr)))
         (lfor r (lambda ((rr i64)) -> (list str) (ln-pk-out dt v rr)))
-        (list (lp "add.u32 %r8, %r8, %r9") (lp "bra L_top"))
+        (list (_cu/ins "add.u32 %r8, %r8, %r9") (_cu/ins "bra L_top"))
         (ln-pk-scalar dt)
-        (list "L_end:" (lp "ret") "}"))))
+        (list "L_end:" (_cu/ins "ret") "}"))))
 
   ;; ---------------------------------------------------------------------------
   ;; CR16-W6 Warp-Per-Row (G=32) single-pass register-cached LayerNorm for cols in {128, 256, 384, 512}
@@ -1491,56 +1478,56 @@
 
   ;; Brace list of 2 consecutive registers %<pfx>b .. %<pfx>(b + 1).
   (def- lr2 ((pfx str) (b i64)) -> str
-    (cat "{" (lr pfx b) ", " (lr pfx (fx+ b 1)) "}"))
+    (cat "{" (_cu/rg pfx b) ", " (_cu/rg pfx (fx+ b 1)) "}"))
 
   ;; Launch guard of the warp-per-row PTX LayerNorm: exact cols match, slice bounds, 2-byte alignment trap with
   ;; 16-byte alignment flag in %p29, 256 threads/CTA, and 32-bit cursor wrap protection.
   (def- ln-pk-warp-guard ((cols i64)) -> (list str)
-    (append (list (lp "mul.wide.u32 %rd65, %r100, %r101") (lp "cvt.u64.u32 %rd66, %r101")
-                  (lp "mov.u32 %r198, %ntid.x") (lp "mov.u32 %r197, %nctaid.x")
-                  (lp "mul.wide.u32 %rd67, %r197, 8"))
+    (append (list (_cu/ins "mul.wide.u32 %rd65, %r100, %r101") (_cu/ins "cvt.u64.u32 %rd66, %r101")
+                  (_cu/ins "mov.u32 %r198, %ntid.x") (_cu/ins "mov.u32 %r197, %nctaid.x")
+                  (_cu/ins "mul.wide.u32 %rd67, %r197, 8"))
             (v8/pk-guard-align16 (list (cons "%rd70" "%rd65") (cons "%rd71" "%rd66") (cons "%rd72" "%rd66") (cons "%rd73" "%rd65"))
                                  (list "%rd1" "%rd2" "%rd3" "%rd4")
-                                 (list (list (lp (cat "setp.ne.u32 %p31, %r101, " (str cols))))
-                                       (list (lp "setp.gt.u64 %p31, %rd65, 2147483647"))
-                                       (list (lp "setp.ne.u32 %p31, %r198, 256"))
-                                       (list (lp "setp.gt.u64 %p31, %rd67, 2147483647"))))))
+                                 (list (list (_cu/ins (cat "setp.ne.u32 %p31, %r101, " (str cols))))
+                                       (list (_cu/ins "setp.gt.u64 %p31, %rd65, 2147483647"))
+                                       (list (_cu/ins "setp.ne.u32 %p31, %r198, 256"))
+                                       (list (_cu/ins "setp.gt.u64 %p31, %rd67, 2147483647"))))))
 
   ;; Per-lane byte offsets %rd(10+k) for nv4 v4 chunks (stride 512 B) and optional trailing v2 chunk.
   (def- ln-pk-warp-offs ((nv4 i64) (nv2 i64)) -> (list str)
     (append
       (lfor nv4 (lambda ((k i64)) -> (list str)
-                  (let ((rd (lr "rd" (fx+ 10 k))))
-                    (append (list (lp (cat "mul.wide.u32 " rd ", %r1, 16")))
-                            (if (fx> k 0) (list (lp (cat "add.u64 " rd ", " rd ", " (str (fx* k 512))))) nil)))))
+                  (let ((rd (_cu/rg "rd" (fx+ 10 k))))
+                    (append (list (_cu/ins (cat "mul.wide.u32 " rd ", %r1, 16")))
+                            (if (fx> k 0) (list (_cu/ins (cat "add.u64 " rd ", " rd ", " (str (fx* k 512))))) nil)))))
       (if (fx= nv2 1)
-        (let ((rd (lr "rd" (fx+ 10 nv4))))
-          (append (list (lp (cat "mul.wide.u32 " rd ", %r1, 8")))
-                  (if (fx> nv4 0) (list (lp (cat "add.u64 " rd ", " rd ", " (str (fx* nv4 512))))) nil)))
+        (let ((rd (_cu/rg "rd" (fx+ 10 nv4))))
+          (append (list (_cu/ins (cat "mul.wide.u32 " rd ", %r1, 8")))
+                  (if (fx> nv4 0) (list (_cu/ins (cat "add.u64 " rd ", " rd ", " (str (fx* nv4 512))))) nil)))
         nil)))
 
   ;; Emits coalesced v4 + optional v2 loads from base register ptr into %w(wb ..) with optional predicate pred.
   (def- ln-pk-warp-vload ((ptr str) (wb i64) (nv4 i64) (nv2 i64) (hint str) (pred str)) -> (list str)
     (append
       (lfor nv4 (lambda ((k i64)) -> (list str)
-                  (list (lp (cat "add.u64 %rd50, " ptr ", " (lr "rd" (fx+ 10 k))))
-                        (lp (cat pred hint ".v4.u32 " (lr4 "w" (fx+ wb (fx* 4 k))) ", [%rd50]")))))
+                  (list (_cu/ins (cat "add.u64 %rd50, " ptr ", " (_cu/rg "rd" (fx+ 10 k))))
+                        (_cu/ins (cat pred hint ".v4.u32 " (lr4 "w" (fx+ wb (fx* 4 k))) ", [%rd50]")))))
       (if (fx= nv2 1)
-        (list (lp (cat "add.u64 %rd50, " ptr ", " (lr "rd" (fx+ 10 nv4))))
-              (lp (cat pred hint ".v2.u32 " (lr2 "w" (fx+ wb (fx* 4 nv4))) ", [%rd50]")))
+        (list (_cu/ins (cat "add.u64 %rd50, " ptr ", " (_cu/rg "rd" (fx+ 10 nv4))))
+              (_cu/ins (cat pred hint ".v2.u32 " (lr2 "w" (fx+ wb (fx* 4 nv4))) ", [%rd50]")))
         nil)))
 
   ;; Emits coalesced predicated v4 + optional v2 stores from %w(wb ..) to %rd20 + off + %rd5.
   (def- ln-pk-warp-vstore ((wb i64) (nv4 i64) (nv2 i64)) -> (list str)
     (append
       (lfor nv4 (lambda ((k i64)) -> (list str)
-                  (list (lp (cat "add.u64 %rd50, %rd20, " (lr "rd" (fx+ 10 k))))
-                        (lp "add.u64 %rd50, %rd50, %rd5")
-                        (lp (cat "@%p1 st.global.cs.v4.b32 [%rd50], " (lr4 "w" (fx+ wb (fx* 4 k))))))))
+                  (list (_cu/ins (cat "add.u64 %rd50, %rd20, " (_cu/rg "rd" (fx+ 10 k))))
+                        (_cu/ins "add.u64 %rd50, %rd50, %rd5")
+                        (_cu/ins (cat "@%p1 st.global.cs.v4.b32 [%rd50], " (lr4 "w" (fx+ wb (fx* 4 k))))))))
       (if (fx= nv2 1)
-        (list (lp (cat "add.u64 %rd50, %rd20, " (lr "rd" (fx+ 10 nv4))))
-              (lp "add.u64 %rd50, %rd50, %rd5")
-              (lp (cat "@%p1 st.global.cs.v2.b32 [%rd50], " (lr2 "w" (fx+ wb (fx* 4 nv4))))))
+        (list (_cu/ins (cat "add.u64 %rd50, %rd20, " (_cu/rg "rd" (fx+ 10 nv4))))
+              (_cu/ins "add.u64 %rd50, %rd50, %rd5")
+              (_cu/ins (cat "@%p1 st.global.cs.v2.b32 [%rd50], " (lr2 "w" (fx+ wb (fx* 4 nv4))))))
         nil)))
 
   ;; Single-pass statistics + affine + pack over nw words (%w0..nw-1) with hoisted w (%w16..), b (%w32..) and
@@ -1548,31 +1535,31 @@
   (def- ln-pk-warp-body ((dt sym) (nw i64) (pre-silu bool)) -> (list str)
     (append
       (lfor nw (lambda ((q i64)) -> (list str)
-                 (let ((x0 (lr "x" (fx* 2 q))) (x1 (lr "x" (fx+ (fx* 2 q) 1))))
+                 (let ((x0 (_cu/rg "x" (fx* 2 q))) (x1 (_cu/rg "x" (fx+ (fx* 2 q) 1))))
                    (if pre-silu
-                     (append (ln-pk-widen2 dt (lr "w" q) "%f26" "%f27")
+                     (append (ln-pk-widen2 dt (_cu/rg "w" q) "%f26" "%f27")
                              (v8/pk-silu x0 "%f26")
                              (v8/pk-silu x1 "%f27"))
-                     (ln-pk-widen2 dt (lr "w" q) x0 x1)))))
-      (list (lp "mov.f32 %f30, 0f00000000"))
-      (lfor (fx* 2 nw) (lambda ((i i64)) -> (list str) (list (lp (cat "add.f32 %f30, %f30, " (lr "x" i))))))
+                     (ln-pk-widen2 dt (_cu/rg "w" q) x0 x1)))))
+      (list (_cu/ins "mov.f32 %f30, 0f00000000"))
+      (lfor (fx* 2 nw) (lambda ((i i64)) -> (list str) (list (_cu/ins (cat "add.f32 %f30, %f30, " (_cu/rg "x" i))))))
       (ln-pk-bfly-n 32 "%f30")
-      (list (lp "mul.f32 %f32, %f30, %f102") (lp "mov.f32 %f34, 0f00000000"))
+      (list (_cu/ins "mul.f32 %f32, %f30, %f102") (_cu/ins "mov.f32 %f34, 0f00000000"))
       (lfor (fx* 2 nw) (lambda ((i i64)) -> (list str)
-                         (let ((xi (lr "x" i)))
-                           (list (lp (cat "sub.f32 " xi ", " xi ", %f32"))
-                                 (lp (cat "fma.rn.f32 %f34, " xi ", " xi ", %f34"))))))
+                         (let ((xi (_cu/rg "x" i)))
+                           (list (_cu/ins (cat "sub.f32 " xi ", " xi ", %f32"))
+                                 (_cu/ins (cat "fma.rn.f32 %f34, " xi ", " xi ", %f34"))))))
       (ln-pk-bfly-n 32 "%f34")
-      (list (lp "fma.rn.f32 %f34, %f34, %f102, %f100") (lp "rsqrt.approx.f32 %f36, %f34"))
+      (list (_cu/ins "fma.rn.f32 %f34, %f34, %f102, %f100") (_cu/ins "rsqrt.approx.f32 %f36, %f34"))
       (lfor nw (lambda ((q i64)) -> (list str)
-                 (let ((x0 (lr "x" (fx* 2 q))) (x1 (lr "x" (fx+ (fx* 2 q) 1))))
+                 (let ((x0 (_cu/rg "x" (fx* 2 q))) (x1 (_cu/rg "x" (fx+ (fx* 2 q) 1))))
                    (append
-                     (ln-pk-widen2 dt (lr "w" (fx+ 16 q)) "%f22" "%f23")
-                     (ln-pk-widen2 dt (lr "w" (fx+ 32 q)) "%f24" "%f25")
-                     (list (lp (cat "mul.f32 " x0 ", " x0 ", %f36")) (lp (cat "mul.f32 " x1 ", " x1 ", %f36"))
-                           (lp (cat "fma.rn.f32 " x0 ", " x0 ", %f22, %f24"))
-                           (lp (cat "fma.rn.f32 " x1 ", " x1 ", %f23, %f25"))
-                           (lp (cat "cvt.rn." (str dt) "x2.f32 " (lr "w" (fx+ 64 q)) ", " x1 ", " x0)))))))))
+                     (ln-pk-widen2 dt (_cu/rg "w" (fx+ 16 q)) "%f22" "%f23")
+                     (ln-pk-widen2 dt (_cu/rg "w" (fx+ 32 q)) "%f24" "%f25")
+                     (list (_cu/ins (cat "mul.f32 " x0 ", " x0 ", %f36")) (_cu/ins (cat "mul.f32 " x1 ", " x1 ", %f36"))
+                           (_cu/ins (cat "fma.rn.f32 " x0 ", " x0 ", %f22, %f24"))
+                           (_cu/ins (cat "fma.rn.f32 " x1 ", " x1 ", %f23, %f25"))
+                           (_cu/ins (cat "cvt.rn." (str dt) "x2.f32 " (_cu/rg "w" (fx+ 64 q)) ", " x1 ", " x0)))))))))
 
   ;; Warp-per-row (G=32) PTX (Swish-)LayerNorm entry for 16-bit dt and cols in {128, 256, 384, 512}.
   (def- ln-pk-warp-ptx ((dt sym) (cols i64) (pre-silu bool)) -> (list str)
@@ -1582,26 +1569,26 @@
       (append
         (v8/pk-head name ps 256 0)
         (ln-pk-warp-guard cols)
-        (list (lp "mov.u32 %r0, %tid.x") (lp "and.b32 %r1, %r0, 31") (lp "shr.u32 %r2, %r0, 5")
-              (lp "mov.u32 %r3, %r1") (lp "mov.u32 %r4, 0") (lp "mov.u32 %r11, %r2")
-              (lp "cvt.rn.f32.u32 %f101, %r101") (lp "rcp.rn.f32 %f102, %f101")
-              (lp "mov.u32 %r6, %ctaid.x") (lp "mov.u32 %r7, %nctaid.x")
-              (lp "shl.b32 %r8, %r6, 3") (lp "shl.b32 %r9, %r7, 3")
-              (lp "shl.b32 %r10, %r101, 1") (lp "sub.u64 %rd5, %rd4, %rd1")
-              (lp "@%p29 bra L_ln_scalar"))
+        (list (_cu/ins "mov.u32 %r0, %tid.x") (_cu/ins "and.b32 %r1, %r0, 31") (_cu/ins "shr.u32 %r2, %r0, 5")
+              (_cu/ins "mov.u32 %r3, %r1") (_cu/ins "mov.u32 %r4, 0") (_cu/ins "mov.u32 %r11, %r2")
+              (_cu/ins "cvt.rn.f32.u32 %f101, %r101") (_cu/ins "rcp.rn.f32 %f102, %f101")
+              (_cu/ins "mov.u32 %r6, %ctaid.x") (_cu/ins "mov.u32 %r7, %nctaid.x")
+              (_cu/ins "shl.b32 %r8, %r6, 3") (_cu/ins "shl.b32 %r9, %r7, 3")
+              (_cu/ins "shl.b32 %r10, %r101, 1") (_cu/ins "sub.u64 %rd5, %rd4, %rd1")
+              (_cu/ins "@%p29 bra L_ln_scalar"))
         (ln-pk-warp-offs nv4 nv2)
         (ln-pk-warp-vload "%rd2" 16 nv4 nv2 "ld.global.nc" "")
         (ln-pk-warp-vload "%rd3" 32 nv4 nv2 "ld.global.nc" "")
-        (list "L_top:" (lp "setp.ge.u32 %p0, %r8, %r100") (lp "@%p0 bra L_end")
-              (lp "add.u32 %r20, %r8, %r2") (lp "setp.lt.u32 %p1, %r20, %r100")
-              (lp "@!%p1 bra L_end")
-              (lp "mul.wide.u32 %rd20, %r20, %r10") (lp "add.u64 %rd20, %rd20, %rd1"))
+        (list "L_top:" (_cu/ins "setp.ge.u32 %p0, %r8, %r100") (_cu/ins "@%p0 bra L_end")
+              (_cu/ins "add.u32 %r20, %r8, %r2") (_cu/ins "setp.lt.u32 %p1, %r20, %r100")
+              (_cu/ins "@!%p1 bra L_end")
+              (_cu/ins "mul.wide.u32 %rd20, %r20, %r10") (_cu/ins "add.u64 %rd20, %rd20, %rd1"))
         (ln-pk-warp-vload "%rd20" 0 nv4 nv2 "ld.global" "")
         (ln-pk-warp-body dt nw pre-silu)
         (ln-pk-warp-vstore 64 nv4 nv2)
-        (list (lp "add.u32 %r8, %r8, %r9") (lp "bra L_top"))
+        (list (_cu/ins "add.u32 %r8, %r8, %r9") (_cu/ins "bra L_top"))
         (ln-pk-scalar-ex dt 32 pre-silu)
-        (list "L_end:" (lp "ret") "}"))))
+        (list "L_end:" (_cu/ins "ret") "}"))))
 
   ;; PTX module text of the warp-per-row LayerNorm forward for (dt, cols); fails closed unless ln-pk-warp-ok-p.
   (def ln-pk-warp-module ((dt sym) (cols i64)) -> str
@@ -1626,7 +1613,6 @@
   ;; log2 of a power of two.
   (def- lp-lg ((x i64)) -> i64
     (if (fx<= x 1) 0 (fx+ 1 (lp-lg (fx/ x 2)))))
-
 
   ;; Parses and verifies a LayerNorm kernel AST, returning (ok . GirKernel) or (err . message).
   (def ln-kernel-verified ((ast any)) -> (pair sym any)

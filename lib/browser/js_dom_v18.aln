@@ -30,6 +30,7 @@
           v18-mut-obs-new v18-mut-push-record v18-mut-take-records)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.sec_url :as u)
   (import browser.verify_sec_v18 :as vs18)
 
@@ -58,8 +59,6 @@
 
   ;; --- RFC 3986 / application/x-www-form-urlencoded escaping (prevents `&` / `=` injection) ---
 
-  (def- hex-hi ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 55 v)))
-
   (def- unreserved? ((b i64)) -> bool
     (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 48) (fx<= b 57))
         (fx= b 45) (fx= b 95) (fx= b 46) (fx= b 126)))
@@ -73,17 +72,11 @@
           ((unreserved? b) (pct-enc-go s (fx+ i 1) n (strbuf-push-byte! sb b)))
           (t
            (let* (((s1 !strbuf) (strbuf-push-byte! sb 37))
-                  ((s2 !strbuf) (strbuf-push-byte! s1 (hex-hi (fxand (fxshr b 4) 15))))
-                  ((s3 !strbuf) (strbuf-push-byte! s2 (hex-hi (fxand b 15)))))
+                  ((s2 !strbuf) (strbuf-push-byte! s1 (_cu/hex-hi (fxand (fxshr b 4) 15))))
+                  ((s3 !strbuf) (strbuf-push-byte! s2 (_cu/hex-hi (fxand b 15)))))
              (pct-enc-go s (fx+ i 1) n s3)))))))
 
   ;; --- URL & URLSearchParams (backed by `browser.sec_url`) ---
-
-  (def- hex-nib ((b i64)) -> i64
-    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-          ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-          ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-          (t -1)))
 
   (def- pct-dec-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
@@ -92,7 +85,7 @@
         (cond
           ((fx= b 43) (pct-dec-go s (fx+ i 1) n (strbuf-push-byte! sb 32)))
           ((and (fx= b 37) (fx< (fx+ i 2) n))
-           (let ((hi (hex-nib (byte s (fx+ i 1)))) (lo (hex-nib (byte s (fx+ i 2)))))
+           (let ((hi (_cu/hex-val (byte s (fx+ i 1)))) (lo (_cu/hex-val (byte s (fx+ i 2)))))
              (if (and (fx>= hi 0) (fx>= lo 0))
                (pct-dec-go s (fx+ i 3) n (strbuf-push-byte! sb (fxor (fxshl hi 4) lo)))
                (pct-dec-go s (fx+ i 1) n (strbuf-push-byte! sb b)))))

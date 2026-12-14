@@ -15,6 +15,7 @@
     audio-rt-ring-aligned-ok? audio-rt-ring-split-write audio-rt-clamp-i16 audio-rt-validate-json)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
 
   ;; Separate encoded container input ABI ceiling (16 MiB).
@@ -40,9 +41,6 @@
     (ring-cap i64)
     (pcm-bytes i64))
 
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
   ;; Validate encoded container size and decoded header metadata BEFORE allocating sample buffers.
   (def audio-rt-validate-header ((encoded-bytes i64) (rate i64) (channels i64) (frames i64)
                                  (block-pow2 i64) (ring-cap i64) (finite? bool)) -> (res/Result AudioRtSpec str)
@@ -50,11 +48,11 @@
       ((or (fx<= encoded-bytes 0) (fx> encoded-bytes (AUDIO-RT-MAX-ENCODED-BYTES)))
        (res/Err "ERR_AUDIO_INPUT_SIZE: encoded container exceeds 16 MiB ABI cap"))
       ((not (fx= (vs/sec-audio-rt-pcm-ok
-                   (clampi rate -1000000 1000000)
-                   (clampi channels -100 100)
-                   (clampi frames -10000000 10000000)
-                   (clampi block-pow2 -100000 100000)
-                   (clampi ring-cap -1000000 1000000)
+                   (_cu/clampi rate -1000000 1000000)
+                   (_cu/clampi channels -100 100)
+                   (_cu/clampi frames -10000000 10000000)
+                   (_cu/clampi block-pow2 -100000 100000)
+                   (_cu/clampi ring-cap -1000000 1000000)
                    (if finite? 1 0))
                  1))
        (res/Err "ERR_AUDIO_SPEC: PCM metadata rejected by verified sec-audio-rt-pcm-ok"))
@@ -95,7 +93,7 @@
   (def audio-rt-ring-split-write ((sp AudioRtSpec) (write-pos i64) (n i64)) -> (pair i64 i64)
     (let* ((cap (audiortspec-ring-cap sp))
            (off (fxand (if (fx< write-pos 0) 0 write-pos) (fx- cap 1)))
-           (nn (clampi n 0 cap))
+           (nn (_cu/clampi n 0 cap))
            (tail (fx- cap off)))
       (if (fx<= nn tail)
         (cons nn 0)
@@ -103,7 +101,7 @@
 
   ;; Deterministic symmetric signed 16-bit peak limiter (clamps into [-32767, 32767]).
   (def audio-rt-clamp-i16 ((sample i64)) -> i64
-    (clampi sample -32767 32767))
+    (_cu/clampi sample -32767 32767))
 
   ;; JSON summary helper for Wasm32 media/inspector export.
   (def audio-rt-validate-json ((encoded-bytes i64) (rate i64) (channels i64) (frames i64)

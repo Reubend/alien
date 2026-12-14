@@ -17,6 +17,7 @@
     same-slot-p slot-freed-before-p first-dying-vreg remove-slot any-alias-mutated-p find-coalesce-dst)
 
   (import audio_rt.ir :as ir)
+  (import common_util :as _cu)
 
   ;; Allocated storage for one IR `SLet` local or loop counter.
   ;; `is-reg`: `t` -> register number in `idx` (`8..11` for int/mask, `4..13` for float/vec);
@@ -90,13 +91,6 @@
   ;; Find smallest non-negative integer not present in `used`.
   (def- first-free-slot ((used (list i64)) (cand i64)) -> i64
     (if (null (member cand used)) cand (first-free-slot used (fx+ cand 1))))
-
-  ;; Remove `v` from integer list `xs`.
-  (def- remove-int ((xs (list i64)) (v i64) (acc (list i64))) -> (list i64)
-    (cond
-      ((null xs) (reverse acc))
-      ((fx= (car xs) v) (remove-int (cdr xs) v acc))
-      (t (remove-int (cdr xs) v (cons (car xs) acc)))))
 
   ;; Borrow a free XMM register from `lp` within `cap` (`0..12`) for expression eval, or `-1` if none free.
   (def lp-alloc-tmp-vreg ((lp LocPool) (cap i64)) -> (pair i64 LocPool)
@@ -173,7 +167,7 @@
            (make-LocPool ug (fxand uv (fxxor -1 (fxshl 1 (fx- idx 4)))) us ms mv)
            (make-LocPool (fxand ug (fxxor -1 (fxshl 1 (greg-to-bit idx)))) uv us ms mv)))
         ((fx< idx 0) lp)
-        (t (make-LocPool ug uv (remove-int us idx nil) ms mv)))))
+        (t (make-LocPool ug uv (_cu/remove-int us idx nil) ms mv)))))
 
   ;; Release every `LocSlot` in `sls`.
   (def lp-free-list ((lp LocPool) (sls (list LocSlot))) -> LocPool

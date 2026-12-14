@@ -13,6 +13,7 @@
     bm25-ln bm25-idf bm25-field-score)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
 
   ;; Text-folding specification version (section 7.2).
@@ -224,10 +225,6 @@
   ;; Integer-Exact Field-Length Norm Codec (Section 7.3)
   ;; ---------------------------------------------------------------------------
 
-  ;; Compute floor(log2 n) for n >= 1 (100% tail-recursive).
-  (def- floor-log2 ((n i64) (acc i64)) -> i64
-    (if (fx<= n 1) acc (floor-log2 (fxshr n 1) (fx+ acc 1))))
-
   ;; Encode field token length n >= 0 into one byte [0..255] (section 7.3):
   ;; 0..127 stored verbatim; n >= 128 stored as min(255, 128 + 8*(e - 7) + m) with e = floor(log2 n) and m the 3 bits
   ;; immediately below bit e. Negative inputs clamp to 0.
@@ -235,7 +232,7 @@
     (cond
       ((fx<= n 0) 0)
       ((fx<= n 127) n)
-      (t (let* ((e (floor-log2 n 0))
+      (t (let* ((e (_cu/ilog2-i64 n 0))
                 (m (fxand (fxshr n (fx- e 3)) 7))
                 (raw (fx+ 128 (fx+ (fxshl (fx- e 7) 3) m))))
            (if (fx> raw 255) 255 raw)))))

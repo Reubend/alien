@@ -33,6 +33,7 @@
     v15-hit-test-marker-info)
 
   (import browser.verify_sec :as vs)
+  (import common_util :as _cu)
   (import browser.web_v17 :as w17)
   (import browser.css_core :as css)
 
@@ -48,22 +49,15 @@
   (def V15-MIN-HIT-OPACITY () -> i64 51)
   (def V15-OCCLUDE-TRANS-CUTOFF () -> i64 204)
 
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-  (def- iabs ((a i64)) -> i64 (if (fx< a 0) (fx- 0 a) a))
-
   ;; Exact division-by-255 identity for x in [0, 65025]: bit-exact with (x + 127) / 255.
   (def v15-div255-exact ((x i64)) -> i64
-    (let* ((xc (clampi x 0 65025))
+    (let* ((xc (_cu/clampi x 0 65025))
            (t0 (fx+ xc 128)))
       (fxshr (fx+ t0 (fxshr t0 8)) 8)))
 
   ;; Exact straight-alpha channel blend over opaque destination: a=0 -> dst, a=255 -> src.
   (def v15-blend-channel ((src i64) (dst i64) (a i64)) -> i64
-    (let ((s (clampi src 0 255)) (d (clampi dst 0 255)) (ac (clampi a 0 255)))
+    (let ((s (_cu/clampi src 0 255)) (d (_cu/clampi dst 0 255)) (ac (_cu/clampi a 0 255)))
       (cond
         ((fx= ac 0) d)
         ((fx= ac 255) s)
@@ -77,7 +71,7 @@
 
   ;; Straight-alpha composite RGBA `src` with effective opacity `eff-op` over opaque RGBA `dst`.
   (def v15-blend-rgba-over ((src i64) (dst i64) (eff-op i64)) -> i64
-    (let* ((sa (v15-div255-exact (fx* (fxand src 255) (clampi eff-op 0 255))))
+    (let* ((sa (v15-div255-exact (fx* (fxand src 255) (_cu/clampi eff-op 0 255))))
            (sr (fxand (fxshr src 24) 255)) (sg (fxand (fxshr src 16) 255)) (sb (fxand (fxshr src 8) 255))
            (dr (fxand (fxshr dst 24) 255)) (dg (fxand (fxshr dst 16) 255)) (db (fxand (fxshr dst 8) 255)))
       (pack-rgba (v15-blend-channel sr dr sa)
@@ -87,17 +81,13 @@
 
   ;; Effective inherited opacity = exact_div255(parent-op * elem-op).
   (def v15-eff-opacity ((parent-op i64) (elem-op i64)) -> i64
-    (v15-div255-exact (fx* (clampi parent-op 0 255) (clampi elem-op 0 255))))
-
-  ;; ASCII whitespace helper.
-  (def- ws? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12)))
+    (v15-div255-exact (fx* (_cu/clampi parent-op 0 255) (_cu/clampi elem-op 0 255))))
 
   (def- trim-lo ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ws? (byte s i))) (trim-lo s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws?-3 (byte s i))) (trim-lo s (fx+ i 1) n) i))
 
   (def- trim-hi ((s str) (lo i64) (hi i64)) -> i64
-    (if (and (fx> hi lo) (ws? (byte s (fx- hi 1)))) (trim-hi s lo (fx- hi 1)) hi))
+    (if (and (fx> hi lo) (_cu/ws?-3 (byte s (fx- hi 1)))) (trim-hi s lo (fx- hi 1)) hi))
 
   (def- trim-s ((s str)) -> str
     (let* ((n (len s)) (lo (trim-lo s 0 n)) (hi (trim-hi s lo n)))
@@ -136,11 +126,11 @@
         ((fx= (byte t0 (fx- n 1)) 37)
          (let ((mr (parse-milli-strict (sub t0 0 (fx- n 1)))))
            (if (not (car mr)) -1
-             (clampi (fx/ (fx+ (fx* (clampi (cdr mr) 0 100000) 255) 50000) 100000) 0 255))))
+             (_cu/clampi (fx/ (fx+ (fx* (_cu/clampi (cdr mr) 0 100000) 255) 50000) 100000) 0 255))))
         (t
          (let ((mr (parse-milli-strict t0)))
            (if (not (car mr)) -1
-             (clampi (fx/ (fx+ (fx* (clampi (cdr mr) 0 1000) 255) 500) 1000) 0 255)))))))
+             (_cu/clampi (fx/ (fx+ (fx* (_cu/clampi (cdr mr) 0 1000) 255) 500) 1000) 0 255)))))))
 
   ;; Parse CSS letter-spacing in px clamped to [-4, 32], or -999 on invalid/normal.
   (def v15-parse-letter-spacing ((s str)) -> i64
@@ -149,7 +139,7 @@
         ((or (equal t0 "normal") (equal t0 "0")) 0)
         ((and (fx> n 2) (equal (sub t0 (fx- n 2) n) "px"))
          (let ((mr (parse-milli-strict (sub t0 0 (fx- n 2)))))
-           (if (car mr) (clampi (fx/ (cdr mr) 1000) -4 32) -999)))
+           (if (car mr) (_cu/clampi (fx/ (cdr mr) 1000) -4 32) -999)))
         (t -999))))
 
   ;; Parse CSS text-decoration -> 0 none, 1 underline, 2 line-through, -1 invalid.
@@ -207,7 +197,7 @@
         (cond
           ((fx= b 40) (last-top-space s (fx+ i 1) n (fx+ par 1) best))
           ((fx= b 41) (last-top-space s (fx+ i 1) n (if (fx> par 0) (fx- par 1) 0) best))
-          ((and (ws? b) (fx= par 0)) (last-top-space s (fx+ i 1) n 0 i))
+          ((and (_cu/ws?-3 b) (fx= par 0)) (last-top-space s (fx+ i 1) n 0 i))
           (t (last-top-space s (fx+ i 1) n par best))))))
 
   ;; Parse one stop token -> (ok . (rgba . pos-or-neg1)); rejects px offsets & nested gradients.
@@ -227,7 +217,7 @@
                         (c (css/css-color-rgba (trim-s (sub t0 0 sp)))))
                    (if (or (not (car mr)) (fx< c 0))
                      (cons nil (cons 0 -1))
-                     (cons t (cons c (clampi (fx/ (cdr mr) 100) 0 1000)))))
+                     (cons t (cons c (_cu/clampi (fx/ (cdr mr) 100) 0 1000)))))
                  (let ((c-full (css/css-color-rgba t0)))
                    (if (fx>= c-full 0)
                      (cons t (cons c-full -1))
@@ -256,11 +246,11 @@
                    (t (let* ((j (next-set-pos v (fx+ i 1) n))
                              (pj0 (cdr (at v j)))
                              (pj (if (fx>= pj0 0) pj0 1000))
-                             (span (imax 1 (fx- j (fx- i 1)))))
+                             (span (_cu/imax 1 (fx- j (fx- i 1)))))
                         (fx+ prev-p (fx/ (fx- pj prev-p) span))))))
-             (pm (imax prev-p (clampi p1 0 1000)))
+             (pm (_cu/imax prev-p (_cu/clampi p1 0 1000)))
              (a (fxand col 255)))
-        (finalize-stops-go v (fx+ i 1) n pm (vec-set out i (make-cssgradstop col pm)) (imax max-a a)))))
+        (finalize-stops-go v (fx+ i 1) n pm (vec-set out i (make-cssgradstop col pm)) (_cu/imax max-a a)))))
 
   ;; Fill pre-allocated affine !vec from stop pairs list in O(n).
   (def- list-to-pair-vec ((xs (list (pair i64 i64))) (i i64) (v (!vec (pair i64 i64)))) -> (vec (pair i64 i64))
@@ -284,7 +274,7 @@
                         (stop-toks (if (and is-lin (fx>= ang0 0)) (cdr parts) parts))
                         (ns (len stop-toks))
                         (kind (if is-lin 1 2)))
-                   (if (not (fx= (vs/sec-css-gradient-ok kind (clampi ns 0 1000) 1 deg-ok) 1))
+                   (if (not (fx= (vs/sec-css-gradient-ok kind (_cu/clampi ns 0 1000) 1 deg-ok) 1))
                      nil
                      (let ((sr (parse-stops-go stop-toks nil)))
                        (if (not (car sr)) nil
@@ -323,7 +313,7 @@
 
   (def v15-grad-sample ((g CssGradient) (t0 i64)) -> i64
     (let ((st (cssgradient-stops g)))
-      (if (fx<= (len st) 0) 0 (grad-sample-go st 0 (len st) (clampi t0 0 1000)))))
+      (if (fx<= (len st) 0) 0 (grad-sample-go st 0 (len st) (_cu/clampi t0 0 1000)))))
 
   (def- all-stops-op? ((st (vec CssGradStop)) (i i64) (n i64)) -> bool
     (cond ((fx>= i n) t)
@@ -348,7 +338,7 @@
         (cond
           ((fx= b 40) (split-ws-go s (fx+ i 1) n start (fx+ par 1) acc))
           ((fx= b 41) (split-ws-go s (fx+ i 1) n start (if (fx> par 0) (fx- par 1) 0) acc))
-          ((and (ws? b) (fx= par 0))
+          ((and (_cu/ws?-3 b) (fx= par 0))
            (let ((acc1 (if (fx> i start) (cons (sub s start i) acc) acc)))
              (split-ws-go s (fx+ i 1) n (fx+ i 1) 0 acc1)))
           (t (split-ws-go s (fx+ i 1) n start par acc))))))
@@ -367,14 +357,14 @@
     (if (null toks)
       (let* ((ls (reverse lens)) (nl (len ls)))
         (if (or (fx< nl 2) (fx> nl 4)) nil
-          (let* ((ox (clampi (car ls) -128 128))
-                 (oy (clampi (car (cdr ls)) -128 128))
+          (let* ((ox (_cu/clampi (car ls) -128 128))
+                 (oy (_cu/clampi (car (cdr ls)) -128 128))
                  (bl0 (if (fx>= nl 3) (car (cdr (cdr ls))) 0))
                  (sp0 (if (fx>= nl 4) (car (cdr (cdr (cdr ls)))) 0))
-                 (oa (imax (iabs ox) (iabs oy))))
-            (if (or (fx< bl0 0) (not (fx= (vs/sec-css-shadow-ok 1 (clampi bl0 0 16) (clampi sp0 -64 64) oa 0) 1)))
+                 (oa (_cu/imax (_cu/iabs ox) (_cu/iabs oy))))
+            (if (or (fx< bl0 0) (not (fx= (vs/sec-css-shadow-ok 1 (_cu/clampi bl0 0 16) (_cu/clampi sp0 -64 64) oa 0) 1)))
               nil
-              (make-cssshadow ox oy (clampi bl0 0 16) (clampi sp0 -64 64)
+              (make-cssshadow ox oy (_cu/clampi bl0 0 16) (_cu/clampi sp0 -64 64)
                               (if (fx< col 0) (pack-rgba 0 0 0 96) col) ins)))))
       (let* ((tk (car toks)) (lt (lower-s tk)))
         (cond
@@ -455,8 +445,8 @@
              (let ((uq (unquote-go t0 1 (fx- n 1) (strbuf-new 64) 0)))
                (if (not (car uq)) nil
                  (let* ((clean (strip-bidi-go (cdr uq) 0 (len (cdr uq)) (strbuf-new (len (cdr uq)))))
-                        (ok (vs/sec-pseudo-content-ok (clampi depth -10 10) (clampi (len clean) 0 1000) 1
-                                                      (clampi doc-cnt -10 1000))))
+                        (ok (vs/sec-pseudo-content-ok (_cu/clampi depth -10 10) (_cu/clampi (len clean) 0 1000) 1
+                                                      (_cu/clampi doc-cnt -10 1000))))
                    (if (fx= ok 1) clean nil))))))))))
 
   ;; Strict allowlist of visual properties permitted on generated ::before / ::after pseudo-boxes.
@@ -572,24 +562,24 @@
   ;; Parse `W / H` or numeric ratio via canonical browser.web_v17 (`#77`) -> thousandths clamped to [62, 16000].
   (def v15-parse-aspect-ratio ((s str)) -> i64
     (let* ((pr (w17/v17-parse-aspect-ratio s)) (num (car pr)) (den (cdr pr)))
-      (if (or (fx<= num 0) (fx<= den 0)) 0 (clampi (fx/ (fx* num 1000) den) 62 16000))))
+      (if (or (fx<= num 0) (fx<= den 0)) 0 (_cu/clampi (fx/ (fx* num 1000) den) 62 16000))))
 
   ;; Resolve missing width or height from aspect-ratio (thousandths) via canonical browser.web_v17 (`#77`).
   (def v15-aspect-ratio-resolve ((w i64) (h i64) (ratio-milli i64) (max-dim i64)) -> (pair i64 i64)
-    (let ((rm (clampi ratio-milli 0 16000)) (md (clampi max-dim 1 16384)))
+    (let ((rm (_cu/clampi ratio-milli 0 16000)) (md (_cu/clampi max-dim 1 16384)))
       (cond
-        ((fx<= rm 0) (cons (clampi w 0 md) (clampi h 0 md)))
+        ((fx<= rm 0) (cons (_cu/clampi w 0 md) (_cu/clampi h 0 md)))
         ((and (fx> w 0) (fx<= h 0))
-         (let ((d (w17/v17-aspect-ratio-dim 0 (imin 10000 rm) (if (fx> rm 10000) (fx/ (fx* 1000 10000) rm) 1000) (clampi w 1 md))))
-           (cons (clampi w 1 md) (clampi (if (fx> d 0) d (fx/ (fx* w 1000) rm)) 1 md))))
+         (let ((d (w17/v17-aspect-ratio-dim 0 (_cu/imin 10000 rm) (if (fx> rm 10000) (fx/ (fx* 1000 10000) rm) 1000) (_cu/clampi w 1 md))))
+           (cons (_cu/clampi w 1 md) (_cu/clampi (if (fx> d 0) d (fx/ (fx* w 1000) rm)) 1 md))))
         ((and (fx<= w 0) (fx> h 0))
-         (let ((d (w17/v17-aspect-ratio-dim 1 (imin 10000 rm) (if (fx> rm 10000) (fx/ (fx* 1000 10000) rm) 1000) (clampi h 1 md))))
-           (cons (clampi (if (fx> d 0) d (fx/ (fx* h rm) 1000)) 1 md) (clampi h 1 md))))
-        (t (cons (clampi w 0 md) (clampi h 0 md))))))
+         (let ((d (w17/v17-aspect-ratio-dim 1 (_cu/imin 10000 rm) (if (fx> rm 10000) (fx/ (fx* 1000 10000) rm) 1000) (_cu/clampi h 1 md))))
+           (cons (_cu/clampi (if (fx> d 0) d (fx/ (fx* h rm) 1000)) 1 md) (_cu/clampi h 1 md))))
+        (t (cons (_cu/clampi w 0 md) (_cu/clampi h 0 md))))))
 
   ;; Compute clipped [sx sy sw sh dx dy dw dh] for object-fit via canonical browser.web_v17 (`#75`).
   (def v15-object-fit-rects ((fit str) (sw i64) (sh i64) (dw i64) (dh i64)) -> (vec i64)
-    (let* ((sw1 (clampi sw 1 8192)) (sh1 (clampi sh 1 8192)) (dw1 (clampi dw 1 8192)) (dh1 (clampi dh 1 8192))
+    (let* ((sw1 (_cu/clampi sw 1 8192)) (sh1 (_cu/clampi sh 1 8192)) (dw1 (_cu/clampi dw 1 8192)) (dh1 (_cu/clampi dh 1 8192))
            (r (w17/v17-object-fit-rect (w17/v17-parse-object-fit fit) sw1 sh1 dw1 dh1)))
       (if (w17/objfitrect-ok r)
         (vec (w17/objfitrect-sx r) (w17/objfitrect-sy r) (w17/objfitrect-sw r) (w17/objfitrect-sh r)
@@ -618,7 +608,7 @@
 
   ;; Charge clipped pixel area + 1 stream slot to unified raster/stream cap; returns (admitted? . next-budget).
   (def v15-budget-charge-raster ((b FrameBudget) (px i64)) -> (pair bool FrameBudget)
-    (let* ((nr (fx+ (framebudget-raster-px b) (imax 0 px))) (ns (fx+ (framebudget-stream-ops b) 1))
+    (let* ((nr (fx+ (framebudget-raster-px b) (_cu/imax 0 px))) (ns (fx+ (framebudget-stream-ops b) 1))
            (r-bad (or (framebudget-raster-hit b) (fx> nr (V15-MAX-RASTER-PIXELS))))
            (s-bad (and (not r-bad) (or (framebudget-stream-hit b) (fx> ns (V15-MAX-STREAM-OPS))))))
       (cons (not (or r-bad s-bad))
@@ -628,7 +618,7 @@
 
   ;; Charge effect pixel area to MAX-V15-FX-PIXELS; returns (admitted? . next-budget).
   (def v15-budget-charge-fx ((b FrameBudget) (px i64)) -> (pair bool FrameBudget)
-    (let* ((nf (fx+ (framebudget-fx-px b) (imax 0 px))) (bad (or (framebudget-fx-hit b) (fx> nf (V15-MAX-FX-PIXELS)))))
+    (let* ((nf (fx+ (framebudget-fx-px b) (_cu/imax 0 px))) (bad (or (framebudget-fx-hit b) (fx> nf (V15-MAX-FX-PIXELS)))))
       (cons (not bad)
         (bud-upd b (if bad (framebudget-fx-px b) nf) (framebudget-raster-px b) (framebudget-stream-ops b)
                  bad (framebudget-raster-hit b) (framebudget-stream-hit b)))))
@@ -697,7 +687,7 @@
 
   (def- blend-rect! ((buf !u8-vec) (bw i64) (x0 i64) (y i64) (x1 i64) (y1 i64) (rgba i64) (eff-op i64)) -> !u8-vec
     (if (fx>= y y1) buf
-      (let* ((sa (v15-div255-exact (fx* (fxand rgba 255) (clampi eff-op 0 255))))
+      (let* ((sa (v15-div255-exact (fx* (fxand rgba 255) (_cu/clampi eff-op 0 255))))
              (sr (fxand (fxshr rgba 24) 255)) (sg (fxand (fxshr rgba 16) 255)) (sb (fxand (fxshr rgba 8) 255)))
         (if (fx= sa 0) buf
           (let (((b1 !u8-vec) (blend-row! buf (fxshl (fx+ (fx* y bw) x0) 2) x0 x1 sr sg sb sa)))
@@ -731,12 +721,12 @@
   ;; Zero-division Q16 DDA opaque linear-gradient row: 4-px unrolled branchless fast path + clamped tail.
   (def- grad-dda-opaque-1! ((buf !u8-vec) (off i64) (end i64) (t-q16 i64) (dt-dx i64) (lut i64-vec)) -> !u8-vec
     (if (fx>= off end) buf
-      (let ((px (fxand (at lut (clampi (fxshr t-q16 16) 0 256)) 4294967295)))
+      (let ((px (fxand (at lut (_cu/clampi (fxshr t-q16 16) 0 256)) 4294967295)))
         (grad-dda-opaque-1! (u8-vec-set-u32 buf off px) (fx+ off 4) end (fx+ t-q16 dt-dx) dt-dx lut))))
 
   (def- grad-dda-opaque-row! ((buf !u8-vec) (off i64) (end i64) (t-q16 i64) (dt-dx i64) (lut i64-vec)) -> !u8-vec
     (let* ((cnt (fxshr (fx- end off) 2))
-           (t-end (fx+ t-q16 (fx* (imax 0 (fx- cnt 1)) dt-dx))))
+           (t-end (fx+ t-q16 (fx* (_cu/imax 0 (fx- cnt 1)) dt-dx))))
       (if (and (fx>= cnt 4) (fx>= t-q16 0) (fx<= t-q16 16777216) (fx>= t-end 0) (fx<= t-end 16777216))
         (let* ((cnt4 (fxand cnt -4))
                (end4 (fx+ off (fxshl cnt4 2)))
@@ -760,7 +750,7 @@
   ;; Zero-division Q16 DDA translucent linear-gradient row using precomputed LUT.
   (def- grad-dda-alpha-row! ((buf !u8-vec) (off i64) (end i64) (t-q16 i64) (dt-dx i64) (lut i64-vec)) -> !u8-vec
     (if (fx>= off end) buf
-      (grad-dda-alpha-row! (blend-ent-px! buf off (at lut (clampi (fxshr t-q16 16) 0 256)))
+      (grad-dda-alpha-row! (blend-ent-px! buf off (at lut (_cu/clampi (fxshr t-q16 16) 0 256)))
         (fx+ off 4) end (fx+ t-q16 dt-dx) dt-dx lut)))
 
   (def- grad-dda-rows! ((buf !u8-vec) (bw i64) (x0 i64) (x1 i64) (y i64) (y1 i64)
@@ -771,7 +761,7 @@
              ((b1 !u8-vec)
               (cond
                 ((fx= dt-dx 0)
-                 (let* ((ent (at lut (clampi (fxshr t-row 16) 0 256)))
+                 (let* ((ent (at lut (_cu/clampi (fxshr t-row 16) 0 256)))
                         (sa (fxand (fxshr ent 32) 255)))
                    (if (fx= sa 0) buf
                      (blend-row! buf off x0 x1 (fxand ent 255) (fxand (fxshr ent 8) 255) (fxand (fxshr ent 16) 255) sa))))
@@ -784,7 +774,7 @@
                        (lut i64-vec) (all-op bool)) -> !u8-vec
     (if (fx>= x x1) buf
       (let* ((nx (fxshr (fx* (fx- x cx) inv-rx) 16))
-             (ent (at lut (clampi (isqrt (fx+ (fx* nx nx) ny2)) 0 256)))
+             (ent (at lut (_cu/clampi (isqrt (fx+ (fx* nx nx) ny2)) 0 256)))
              ((b1 !u8-vec) (if all-op (u8-vec-set-u32 buf off (fxand ent 4294967295)) (blend-ent-px! buf off ent))))
         (grad-rad-row! b1 (fx+ off 4) (fx+ x 1) x1 cx ny2 inv-rx lut all-op))))
 
@@ -797,7 +787,7 @@
 
   (def- sin-q12-0-180 ((d i64)) -> i64
     (let* ((a (if (fx> d 90) (fx- 180 d) d)) (p (fx* a (fx- 180 a))) (den (fx- 40500 p)))
-      (if (fx<= den 0) 4096 (clampi (fx/ (fx* 16384 p) den) 0 4096))))
+      (if (fx<= den 0) 4096 (_cu/clampi (fx/ (fx* 16384 p) den) 0 4096))))
   (def- sin-q12 ((deg i64)) -> i64
     (let* ((m (fxmod deg 360)) (d (if (fx< m 0) (fx+ m 360) m)))
       (if (fx<= d 180) (sin-q12-0-180 d) (fx- 0 (sin-q12-0-180 (fx- d 180))))))
@@ -824,12 +814,12 @@
                    (t-start (fx+ t-origin (fx+ (fx* (fx- x0 bx) dt-dx) (fx* (fx- y0 by) dt-dy)))))
               (grad-dda-rows! buf bw x0 x1 y0 y1 t-start dt-dx dt-dy lut all-op))
             (let* ((dx (sin-q12 ang)) (dy (fx- 0 (sin-q12 (fx+ ang 90))))
-                   (span (imax 1 (fx+ (fx* gw (iabs dx)) (fx* gh (iabs dy)))))
+                   (span (_cu/imax 1 (fx+ (fx* gw (_cu/iabs dx)) (fx* gh (_cu/iabs dy)))))
                    (dt-dx (fx/ (fxshl dx 24) span)) (dt-dy (fx/ (fxshl dy 24) span))
                    (mx (fx+ bx (fxshr gw 1))) (my (fx+ by (fxshr gh 1)))
                    (t-start (fx+ 8388608 (fx+ (fx* (fx- x0 mx) dt-dx) (fx* (fx- y0 my) dt-dy)))))
               (grad-dda-rows! buf bw x0 x1 y0 y1 t-start dt-dx dt-dy lut all-op))))
-        (let* ((rx (imax 1 (fxshr gw 1))) (ry (imax 1 (fxshr gh 1)))
+        (let* ((rx (_cu/imax 1 (fxshr gw 1))) (ry (_cu/imax 1 (fxshr gh 1)))
                (inv-rx (fx/ 16777216 rx)) (inv-ry (fx/ 16777216 ry)))
           (grad-rad-rows! buf bw x0 x1 y0 y1 (fx+ bx rx) (fx+ by ry) inv-rx inv-ry lut all-op)))))
 
@@ -842,19 +832,19 @@
             (fx< x -1048576) (fx> x 1048576) (fx< y -1048576) (fx> y 1048576)
             (fx< (u8-vec-len buf) (fxshl (fx* bw bh) 2)))
       buf
-      (let* ((cx0 (clampi rx0 0 bw))
-             (cy0 (clampi ry0 0 bh))
-             (cx1 (clampi rx1 cx0 bw))
-             (cy1 (clampi ry1 cy0 bh))
-             (x0 (clampi x cx0 cx1))
-             (y0 (clampi y cy0 cy1))
-             (x1 (clampi (fx+ x w) cx0 cx1))
-             (y1 (clampi (fx+ y h) cy0 cy1))
-             (op (clampi eff-op 0 255)))
+      (let* ((cx0 (_cu/clampi rx0 0 bw))
+             (cy0 (_cu/clampi ry0 0 bh))
+             (cx1 (_cu/clampi rx1 cx0 bw))
+             (cy1 (_cu/clampi ry1 cy0 bh))
+             (x0 (_cu/clampi x cx0 cx1))
+             (y0 (_cu/clampi y cy0 cy1))
+             (x1 (_cu/clampi (fx+ x w) cx0 cx1))
+             (y1 (_cu/clampi (fx+ y h) cy0 cy1))
+             (op (_cu/clampi eff-op 0 255)))
         (cond
           ((or (fx<= x1 x0) (fx<= y1 y0)) buf)
           (use-fx?
-           (grad-rows! buf bw x0 y0 x1 y1 x y (imax 1 w) (imax 1 h) g op))
+           (grad-rows! buf bw x0 y0 x1 y1 x y (_cu/imax 1 w) (_cu/imax 1 h) g op))
           (t
            (let ((st (cssgradient-stops g)))
              (if (fx<= (len st) 0)
@@ -869,14 +859,14 @@
   ;; Paint 4 disjoint rectangular border strips between inner rect `[ix0..ix1)x[iy0..iy1)` and outer `[ox0..ox1)x[oy0..oy1)`.
   (def- blend-frame-strips! ((buf !u8-vec) (bw i64) (ox0 i64) (oy0 i64) (ox1 i64) (oy1 i64)
                              (ix0 i64) (iy0 i64) (ix1 i64) (iy1 i64) (rgba i64)) -> !u8-vec
-    (let* ((t1 (imin oy1 iy0))
+    (let* ((t1 (_cu/imin oy1 iy0))
            ((b1 !u8-vec) (if (and (fx< ox0 ox1) (fx< oy0 t1)) (blend-rect! buf bw ox0 oy0 ox1 t1 rgba 255) buf))
-           (bt0 (imax oy0 iy1))
+           (bt0 (_cu/imax oy0 iy1))
            ((b2 !u8-vec) (if (and (fx< ox0 ox1) (fx< bt0 oy1)) (blend-rect! b1 bw ox0 bt0 ox1 oy1 rgba 255) b1))
-           (my0 (imax oy0 iy0)) (my1 (imin oy1 iy1))
-           (lx1 (imin ox1 ix0))
+           (my0 (_cu/imax oy0 iy0)) (my1 (_cu/imin oy1 iy1))
+           (lx1 (_cu/imin ox1 ix0))
            ((b3 !u8-vec) (if (and (fx< ox0 lx1) (fx< my0 my1)) (blend-rect! b2 bw ox0 my0 lx1 my1 rgba 255) b2))
-           (rx0 (imax ox0 ix1)))
+           (rx0 (_cu/imax ox0 ix1)))
       (if (and (fx< rx0 ox1) (fx< my0 my1)) (blend-rect! b3 bw rx0 my0 ox1 my1 rgba 255) b3)))
 
   ;; Exact 1-pass disjoint-ring box-shadow painter with optional opaque-box interior hole `[hx0..hx1)x[hy0..hy1)`
@@ -886,26 +876,26 @@
                           (hx0 i64) (hy0 i64) (hx1 i64) (hy1 i64)
                           (ring i64) (nrings i64) (blur i64) (rgb-hi i64) (base-a i64) (eff-op i64) (rem-t i64)) -> !u8-vec
     (if (fx< ring 0) buf
-      (let* ((ra0 (imax 1 (fx/ (fx* base-a (fx- nrings ring)) (fx* nrings (fx+ nrings 1)))))
+      (let* ((ra0 (_cu/imax 1 (fx/ (fx* base-a (fx- nrings ring)) (fx* nrings (fx+ nrings 1)))))
              (sa (v15-div255-exact (fx* ra0 eff-op)))
              (rem1 (v15-div255-exact (fx* rem-t (fx- 255 sa))))
              (cum-a (fx- 255 rem1))
              (rcol (fxor rgb-hi cum-a))
-             (pad (fx/ (fx* blur (fx+ ring 1)) (imax 1 nrings)))
-             (ox0 (clampi (fx- sx pad) cx0 cx1)) (oy0 (clampi (fx- sy pad) cy0 cy1))
-             (ox1 (clampi (fx+ (fx+ sx sw) pad) cx0 cx1)) (oy1 (clampi (fx+ (fx+ sy sh) pad) cy0 cy1))
+             (pad (fx/ (fx* blur (fx+ ring 1)) (_cu/imax 1 nrings)))
+             (ox0 (_cu/clampi (fx- sx pad) cx0 cx1)) (oy0 (_cu/clampi (fx- sy pad) cy0 cy1))
+             (ox1 (_cu/clampi (fx+ (fx+ sx sw) pad) cx0 cx1)) (oy1 (_cu/clampi (fx+ (fx+ sy sh) pad) cy0 cy1))
              ((b1 !u8-vec)
               (cond
                 ((or (fx<= ox1 ox0) (fx<= oy1 oy0) (fx<= cum-a 0)) buf)
                 ((fx= ring 0)
                  (if (and (fx< hx0 hx1) (fx< hy0 hy1))
-                   (blend-frame-strips! buf bw ox0 oy0 ox1 oy1 (clampi hx0 ox0 ox1) (clampi hy0 oy0 oy1)
-                                        (clampi hx1 ox0 ox1) (clampi hy1 oy0 oy1) rcol)
+                   (blend-frame-strips! buf bw ox0 oy0 ox1 oy1 (_cu/clampi hx0 ox0 ox1) (_cu/clampi hy0 oy0 oy1)
+                                        (_cu/clampi hx1 ox0 ox1) (_cu/clampi hy1 oy0 oy1) rcol)
                    (blend-rect! buf bw ox0 oy0 ox1 oy1 rcol 255)))
                 (t
-                 (let* ((ppad (fx/ (fx* blur ring) (imax 1 nrings)))
-                        (ix0 (clampi (fx- sx ppad) ox0 ox1)) (iy0 (clampi (fx- sy ppad) oy0 oy1))
-                        (ix1 (clampi (fx+ (fx+ sx sw) ppad) ox0 ox1)) (iy1 (clampi (fx+ (fx+ sy sh) ppad) oy0 oy1)))
+                 (let* ((ppad (fx/ (fx* blur ring) (_cu/imax 1 nrings)))
+                        (ix0 (_cu/clampi (fx- sx ppad) ox0 ox1)) (iy0 (_cu/clampi (fx- sy ppad) oy0 oy1))
+                        (ix1 (_cu/clampi (fx+ (fx+ sx sw) ppad) ox0 ox1)) (iy1 (_cu/clampi (fx+ (fx+ sy sh) ppad) oy0 oy1)))
                    (blend-frame-strips! buf bw ox0 oy0 ox1 oy1 ix0 iy0 ix1 iy1 rcol))))))
         (shadow-bands-go! b1 bw cx0 cy0 cx1 cy1 sx sy sw sh hx0 hy0 hx1 hy1
                           (fx- ring 1) nrings blur rgb-hi base-a eff-op rem1))))
@@ -917,10 +907,10 @@
     (if (or (fx<= bw 0) (fx> bw 4096) (fx<= bh 0) (fx> bh 4096)
             (fx< (u8-vec-len buf) (fxshl (fx* bw bh) 2)))
       buf
-      (let* ((cx0 (clampi rx0 0 bw))
-             (cy0 (clampi ry0 0 bh))
-             (cx1 (clampi rx1 cx0 bw))
-             (cy1 (clampi ry1 cy0 bh))
+      (let* ((cx0 (_cu/clampi rx0 0 bw))
+             (cy0 (_cu/clampi ry0 0 bh))
+             (cx1 (_cu/clampi rx1 cx0 bw))
+             (cy1 (_cu/clampi ry1 cy0 bh))
              (sp (cssshadow-spread sh))
              (ox (cssshadow-ox sh))
              (oy (cssshadow-oy sh))
@@ -928,28 +918,28 @@
              (sy (fx- (fx+ y oy) sp))
              (sw (fx+ w (fxshl sp 1)))
              (shh (fx+ h (fxshl sp 1)))
-             (op (clampi eff-op 0 255)))
+             (op (_cu/clampi eff-op 0 255)))
         (if (or (fx<= sw 0) (fx<= shh 0) (fx<= cx1 cx0) (fx<= cy1 cy0))
           buf
           (let* ((bl (cssshadow-blur sh))
-                 (nr (if (fx= bl 0) 1 (imin 8 (imax 2 (fxshr bl 1)))))
+                 (nr (if (fx= bl 0) 1 (_cu/imin 8 (_cu/imax 2 (fxshr bl 1)))))
                  (col (cssshadow-rgba sh)))
             (if (cssshadow-inset sh)
-              (let ((x0 (clampi x cx0 cx1))
-                    (y0 (clampi y cy0 cy1))
-                    (x1 (clampi (fx+ x w) cx0 cx1))
-                    (y1 (clampi (fx+ y h) cy0 cy1)))
+              (let ((x0 (_cu/clampi x cx0 cx1))
+                    (y0 (_cu/clampi y cy0 cy1))
+                    (x1 (_cu/clampi (fx+ x w) cx0 cx1))
+                    (y1 (_cu/clampi (fx+ y h) cy0 cy1)))
                 (cond
                   ((or (fx<= x1 x0) (fx<= y1 y0)) buf)
                   ((and (fx= ox 0) (fx= oy 0) (fx= bl 0) (fx= sp 0))
                    (blend-rect! buf bw x0 y0 x1 y1 col op))
                   (t
-                   (let* ((t-w (imax 0 (fx+ (fx+ (imax 0 oy) bl) sp)))
-                          (b-w (imax 0 (fx+ (fx+ (imax 0 (fx- 0 oy)) bl) sp)))
-                          (l-w (imax 0 (fx+ (fx+ (imax 0 ox) bl) sp)))
-                          (r-w (imax 0 (fx+ (fx+ (imax 0 (fx- 0 ox)) bl) sp)))
-                          (ix0 (clampi (fx+ x l-w) x0 x1)) (iy0 (clampi (fx+ y t-w) y0 y1))
-                          (ix1 (clampi (fx- (fx+ x w) r-w) ix0 x1)) (iy1 (clampi (fx- (fx+ y h) b-w) iy0 y1))
+                   (let* ((t-w (_cu/imax 0 (fx+ (fx+ (_cu/imax 0 oy) bl) sp)))
+                          (b-w (_cu/imax 0 (fx+ (fx+ (_cu/imax 0 (fx- 0 oy)) bl) sp)))
+                          (l-w (_cu/imax 0 (fx+ (fx+ (_cu/imax 0 ox) bl) sp)))
+                          (r-w (_cu/imax 0 (fx+ (fx+ (_cu/imax 0 (fx- 0 ox)) bl) sp)))
+                          (ix0 (_cu/clampi (fx+ x l-w) x0 x1)) (iy0 (_cu/clampi (fx+ y t-w) y0 y1))
+                          (ix1 (_cu/clampi (fx- (fx+ x w) r-w) ix0 x1)) (iy1 (_cu/clampi (fx- (fx+ y h) b-w) iy0 y1))
                           (sa (v15-div255-exact (fx* (fxand col 255) op)))
                           (rcol (fxor (fxand col -256) sa)))
                      (if (fx<= sa 0) buf
@@ -1004,7 +994,7 @@
   (def- rrect-row-inset ((ry i64) (hh i64) (rad i64)) -> i64
     (if (fx<= rad 1) 0
       (let ((dy (cond ((fx< ry rad) (fx- rad ry)) ((fx>= ry (fx- hh rad)) (fx+ (fx- ry (fx- hh rad)) 1)) (t 0))))
-        (if (fx= dy 0) 0 (fx- rad (isqrt (imax 0 (fx- (fx* rad rad) (fx* dy dy)))))))))
+        (if (fx= dy 0) 0 (fx- rad (isqrt (_cu/imax 0 (fx- (fx* rad rad) (fx* dy dy)))))))))
 
   (def- paint-inset-rrect-rows! ((buf !u8-vec) (bw i64) (x i64) (y i64) (w i64) (h i64) (rad i64)
                                  (ix0 i64) (iy0 i64) (ix1 i64) (iy1 i64)
@@ -1012,16 +1002,16 @@
                                  (sr i64) (sg i64) (sb i64) (sa i64)) -> !u8-vec
     (if (fx>= ry ry1) buf
       (let* ((ins (rrect-row-inset (fx- ry y) h rad))
-             (lx0 (clampi (fx+ x ins) cx0 cx1))
-             (lx1 (clampi (fx- (fx+ x w) ins) lx0 cx1))
+             (lx0 (_cu/clampi (fx+ x ins) cx0 cx1))
+             (lx1 (_cu/clampi (fx- (fx+ x w) ins) lx0 cx1))
              ((b1 !u8-vec)
               (cond
                 ((fx<= lx1 lx0) buf)
                 ((or (fx< ry iy0) (fx>= ry iy1))
                  (blend-row! buf (fxshl (fx+ (fx* ry bw) lx0) 2) lx0 lx1 sr sg sb sa))
                 (t
-                 (let* ((l1 (imin lx1 ix0))
-                        (r0 (imax lx0 ix1))
+                 (let* ((l1 (_cu/imin lx1 ix0))
+                        (r0 (_cu/imax lx0 ix1))
                         ((ba !u8-vec) (if (fx< lx0 l1) (blend-row! buf (fxshl (fx+ (fx* ry bw) lx0) 2) lx0 l1 sr sg sb sa) buf)))
                    (if (fx< r0 lx1) (blend-row! ba (fxshl (fx+ (fx* ry bw) r0) 2) r0 lx1 sr sg sb sa) ba))))))
         (paint-inset-rrect-rows! b1 bw x y w h rad ix0 iy0 ix1 iy1 cx0 cx1 (fx+ ry 1) ry1 sr sg sb sa))))
@@ -1035,14 +1025,14 @@
              (sa (v15-div255-exact (fx* (fxand col 255) eff-op)))
              (ox (cssshadow-ox sh)) (oy (cssshadow-oy sh))
              (bl (cssshadow-blur sh)) (sp (cssshadow-spread sh))
-             (t-w (imax 0 (fx+ (fx+ (imax 0 oy) bl) sp)))
-             (b-w (imax 0 (fx+ (fx+ (imax 0 (fx- 0 oy)) bl) sp)))
-             (l-w (imax 0 (fx+ (fx+ (imax 0 ox) bl) sp)))
-             (r-w (imax 0 (fx+ (fx+ (imax 0 (fx- 0 ox)) bl) sp)))
-             (x0 (clampi x cx0 cx1)) (y0 (clampi y cy0 cy1))
-             (x1 (clampi (fx+ x w) cx0 cx1)) (y1 (clampi (fx+ y h) cy0 cy1))
-             (ix0 (clampi (fx+ x l-w) x0 x1)) (iy0 (clampi (fx+ y t-w) y0 y1))
-             (ix1 (clampi (fx- (fx+ x w) r-w) ix0 x1)) (iy1 (clampi (fx- (fx+ y h) b-w) iy0 y1))
+             (t-w (_cu/imax 0 (fx+ (fx+ (_cu/imax 0 oy) bl) sp)))
+             (b-w (_cu/imax 0 (fx+ (fx+ (_cu/imax 0 (fx- 0 oy)) bl) sp)))
+             (l-w (_cu/imax 0 (fx+ (fx+ (_cu/imax 0 ox) bl) sp)))
+             (r-w (_cu/imax 0 (fx+ (fx+ (_cu/imax 0 (fx- 0 ox)) bl) sp)))
+             (x0 (_cu/clampi x cx0 cx1)) (y0 (_cu/clampi y cy0 cy1))
+             (x1 (_cu/clampi (fx+ x w) cx0 cx1)) (y1 (_cu/clampi (fx+ y h) cy0 cy1))
+             (ix0 (_cu/clampi (fx+ x l-w) x0 x1)) (iy0 (_cu/clampi (fx+ y t-w) y0 y1))
+             (ix1 (_cu/clampi (fx- (fx+ x w) r-w) ix0 x1)) (iy1 (_cu/clampi (fx- (fx+ y h) b-w) iy0 y1))
              ((b1 !u8-vec) (if (or (fx<= sa 0) (fx<= x1 x0) (fx<= y1 y0)
                                    (and (fx<= ix0 x0) (fx>= ix1 x1) (fx<= iy0 y0) (fx>= iy1 y1))) buf
                              (paint-inset-rrect-rows! buf bw x y w h rad ix0 iy0 ix1 iy1 cx0 cx1 y0 y1
@@ -1056,11 +1046,11 @@
     (if (or (fx<= bw 0) (fx> bw 4096) (fx<= bh 0) (fx> bh 4096)
             (fx<= w 0) (fx<= h 0) (fx< (u8-vec-len buf) (fxshl (fx* bw bh) 2)))
       buf
-      (let* ((cx0 (clampi rx0 0 bw)) (cy0 (clampi ry0 0 bh))
-             (cx1 (clampi rx1 cx0 bw)) (cy1 (clampi ry1 cy0 bh))
-             (rad (imin (imax 0 rad0) (fxshr (imin w h) 1))))
+      (let* ((cx0 (_cu/clampi rx0 0 bw)) (cy0 (_cu/clampi ry0 0 bh))
+             (cx1 (_cu/clampi rx1 cx0 bw)) (cy1 (_cu/clampi ry1 cy0 bh))
+             (rad (_cu/imin (_cu/imax 0 rad0) (fxshr (_cu/imin w h) 1))))
         (if (or (fx<= cx1 cx0) (fx<= cy1 cy0)) buf
-          (paint-inset-rrect-go! buf bw bh x y w h rad (reverse (filter-sh-mode shs t nil)) (clampi eff-op 0 255) cx0 cy0 cx1 cy1)))))
+          (paint-inset-rrect-go! buf bw bh x y w h rad (reverse (filter-sh-mode shs t nil)) (_cu/clampi eff-op 0 255) cx0 cy0 cx1 cy1)))))
 
   (def- has-ins-go? ((shs (list CssShadow))) -> bool
     (cond ((null shs) nil) ((cssshadow-inset (car shs)) t) (t (has-ins-go? (cdr shs)))))
@@ -1072,16 +1062,16 @@
   (def v15-shadow-work-px ((x i64) (y i64) (w i64) (h i64) (sh CssShadow)
                            (cx0 i64) (cy0 i64) (cx1 i64) (cy1 i64)) -> i64
     (if (cssshadow-inset sh)
-      (let ((x0 (clampi x cx0 cx1)) (y0 (clampi y cy0 cy1))
-            (x1 (clampi (fx+ x w) cx0 cx1)) (y1 (clampi (fx+ y h) cy0 cy1)))
-        (fx* (imax 0 (fx- x1 x0)) (imax 0 (fx- y1 y0))))
+      (let ((x0 (_cu/clampi x cx0 cx1)) (y0 (_cu/clampi y cy0 cy1))
+            (x1 (_cu/clampi (fx+ x w) cx0 cx1)) (y1 (_cu/clampi (fx+ y h) cy0 cy1)))
+        (fx* (_cu/imax 0 (fx- x1 x0)) (_cu/imax 0 (fx- y1 y0))))
       (let* ((sp (cssshadow-spread sh)) (bl (cssshadow-blur sh))
-             (nr (if (fx= bl 0) 1 (imin 8 (imax 2 (fxshr bl 1)))))
-             (sx0 (clampi (fx- (fx- (fx+ x (cssshadow-ox sh)) sp) bl) cx0 cx1))
-             (sy0 (clampi (fx- (fx- (fx+ y (cssshadow-oy sh)) sp) bl) cy0 cy1))
-             (sx1 (clampi (fx+ (fx+ (fx+ x (cssshadow-ox sh)) (fx+ w sp)) bl) cx0 cx1))
-             (sy1 (clampi (fx+ (fx+ (fx+ y (cssshadow-oy sh)) (fx+ h sp)) bl) cy0 cy1)))
-        (fx* nr (fx* (imax 0 (fx- sx1 sx0)) (imax 0 (fx- sy1 sy0)))))))
+             (nr (if (fx= bl 0) 1 (_cu/imin 8 (_cu/imax 2 (fxshr bl 1)))))
+             (sx0 (_cu/clampi (fx- (fx- (fx+ x (cssshadow-ox sh)) sp) bl) cx0 cx1))
+             (sy0 (_cu/clampi (fx- (fx- (fx+ y (cssshadow-oy sh)) sp) bl) cy0 cy1))
+             (sx1 (_cu/clampi (fx+ (fx+ (fx+ x (cssshadow-ox sh)) (fx+ w sp)) bl) cx0 cx1))
+             (sy1 (_cu/clampi (fx+ (fx+ (fx+ y (cssshadow-oy sh)) (fx+ h sp)) bl) cy0 cy1)))
+        (fx* nr (fx* (_cu/imax 0 (fx- sx1 sx0)) (_cu/imax 0 (fx- sy1 sy0)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Two-Phase Candidate-Relative Floor-Division Transmittance Anti-Clickjacking
@@ -1112,7 +1102,7 @@
                            (owner i64) (alpha-up i64)) -> (pair (list StreamEntry) i64)
     (if (or (fx>= cnt (V15-MAX-STREAM-OPS)) (fx<= x1 x0) (fx<= y1 y0))
       (cons rev cnt)
-      (cons (cons (SECov x0 y0 x1 y1 owner (clampi alpha-up 0 255)) rev) (fx+ cnt 1))))
+      (cons (cons (SECov x0 y0 x1 y1 owner (_cu/clampi alpha-up 0 255)) rev) (fx+ cnt 1))))
 
   ;; Stage & commit a hit-candidate marker iff eff-op >= 51 and budget/stream cap not hit.
   (def v15-stream-add-marker ((rev (list StreamEntry)) (cnt i64) (bd FrameBudget) (eff-op i64)
@@ -1127,7 +1117,7 @@
 
   ;; Conservative floor-division residual transmittance step: lower-bounds exact real transmittance.
   (def v15-trans-floor-step ((rem-trans i64) (alpha-up i64)) -> i64
-    (let ((rt (clampi rem-trans 0 255)) (a (clampi alpha-up 0 255)))
+    (let ((rt (_cu/clampi rem-trans 0 255)) (a (_cu/clampi alpha-up 0 255)))
       (fx/ (fx* rt (fx- 255 a)) 255)))
 
   (def- pt-in? ((x i64) (y i64) (x0 i64) (y0 i64) (x1 i64) (y1 i64)) -> bool

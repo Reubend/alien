@@ -18,6 +18,7 @@
 
 (module ml.cuda_ple
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (export PleCudaCfg make-plecudacfg plecudacfg-p
           plecudacfg-dt plecudacfg-b-size plecudacfg-d-in plecudacfg-d-ple
           plecudacfg-with-atoms plecudacfg-eps-bits
@@ -161,10 +162,6 @@
       (mr/extra-lines extra)
       '("  @%p28 trap;")))
 
-  ;; Element byte mask (3 for f32, 1 for bf16/f16) for pointer alignment guards.
-  (def- dt-align-mask ((dt sym)) -> i64
-    (if (eq dt 'f32) 3 1))
-
   ;; Emits grid.x coverage + upper wraparound guard: traps if nctaid.x * step < dim or nctaid.x > max-gx.
   (def- grid-x-checks ((dim-reg str) (step i64) (max-gx i64)) -> (list (list str))
     (list (list "mov.u32 %r92, %nctaid.x" (cat "setp.gt.u32 %p29, %r92, " (str max-gx)))
@@ -303,7 +300,7 @@
                           (list "setp.gt.u32 %p29, %r81, 2147483647")
                           (list "setp.eq.u32 %p29, %r82, 0")
                           (list "setp.gt.u32 %p29, %r82, 2147483647")
-                          (mr/elem-align-check (list "%rd1" "%rd5") (dt-align-mask dt))
+                          (mr/elem-align-check (list "%rd1" "%rd5") (_cu/elem-mask dt))
                           (mr/elem-align-check (list "%rd2" "%rd3" "%rd4") 3))
                     (grid-x-checks "%r82" 256 8388608)
                     (grid-y-checks))))
@@ -384,7 +381,7 @@
                                 "cvt.u64.u32 %rd29, %r82"
                                 "add.u64 %rd28, %rd28, %rd29"
                                 "setp.gt.u64 %p29, %rd28, 2147483647")
-                          (mr/elem-align-check (list "%rd1" "%rd5") (dt-align-mask dt))
+                          (mr/elem-align-check (list "%rd1" "%rd5") (_cu/elem-mask dt))
                           (mr/elem-align-check (list "%rd2" "%rd3" "%rd4") 3))
                     (grid-x-checks "%r84" 256 8388608)
                     (grid-y-checks))))
@@ -489,7 +486,7 @@
                           (list "setp.gt.u32 %p29, %r82, 2147483647")
                           (list "setp.lt.u32 %p29, %r83, %r82")
                           (list "setp.gt.u32 %p29, %r83, 2147483647")
-                          (mr/elem-align-check (list "%rd1" "%rd2" "%rd6") (dt-align-mask dt))
+                          (mr/elem-align-check (list "%rd1" "%rd2" "%rd6") (_cu/elem-mask dt))
                           (mr/elem-align-check (list "%rd3" "%rd4" "%rd5") 3))
                     (grid-x-checks "%r81" 256 8388608)
                     (grid-y-checks))))
@@ -616,7 +613,7 @@
                           (list "setp.gt.u32 %p29, %r83, 2147483647")
                           (list "mov.u32 %r92, %nctaid.y"
                                 "setp.ne.u32 %p29, %r92, 1")
-                          (mr/elem-align-check (list "%rd1" "%rd2") (dt-align-mask dt))
+                          (mr/elem-align-check (list "%rd1" "%rd2") (_cu/elem-mask dt))
                           (mr/elem-align-check (list "%rd3" "%rd4" "%rd5" "%rd6" "%rd7") 3))
                     (grid-x-checks "%r82" 8 268435456))))
       (mr/cat-lines

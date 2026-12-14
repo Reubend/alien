@@ -1,6 +1,7 @@
 ;;; Standalone signed webhook delivery over IP-pinned HTTP/1.1 and a monitored breaker pool.
 (module web.webhook
   (import result :as res)
+  (import common_util :as _cu)
   (import acr_net :as net)
   (import acr_tls :as tls)
   (import cidr :as cidr)
@@ -353,9 +354,6 @@
                     (net/acr-tcp6-connect-opt text port ms))))
           (if (null fd) nil (Plain fd))))))
 
-  ;; Use the shorter I/O budget for a stage, without changing the per-attempt deadline.
-  (def- min-ms ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
   ;; Clamp each write slice to one TLS flush batch, then let the loop recheck the deadline.
   (def- write-step ((wire Wire) (chunk str) (wait i64)) -> WriteStep !io
     (match wire
@@ -370,7 +368,7 @@
       (cond
         ((fx<= wait 0) (cons wire nil))
         ((fx= i (len data)) (cons wire t))
-        (t (let* ((end (min-ms (len data) (fx+ i 49152))) (step (write-step wire (sub data i end) wait))
+        (t (let* ((end (_cu/imin (len data) (fx+ i 49152))) (step (write-step wire (sub data i end) wait))
                   (owner (car step)) (w (cdr step)))
              (if (or (null owner) (fx<= w 0)) (cons owner nil) (write-wire owner data (fx+ i w) dl)))))))
 
@@ -462,7 +460,7 @@
   (def- read-prefix ((wire Wire) (buf str) (left i64) (acc (list str)) (dl i64)) -> Snippet !io
     (if (fx>= (len buf) left)
       (cons wire (bytes-concat (reverse (cons (sub buf 0 left) acc))))
-      (let* ((remain (fx- left (len buf))) (r (read-wire wire (min-ms remain 4096) dl))
+      (let* ((remain (fx- left (len buf))) (r (read-wire wire (_cu/imin remain 4096) dl))
              (next (wireread-wire r)) (bytes (wireread-bytes r)) (saved (cons buf acc)))
         (if (or (null next) (null bytes)) (cons next (bytes-concat (reverse saved)))
           (read-prefix next bytes remain saved dl)))))
@@ -485,7 +483,7 @@
       (cond
         ((or (fx<= left 0) (fx<= meta 0) (fx<= (remaining-ms dl) 0)) (cons wire (bytes-concat (reverse acc))))
         ((fx< end 0)
-         (if (fx>= (len buf) (min-ms meta 1024)) (cons wire (bytes-concat (reverse acc)))
+         (if (fx>= (len buf) (_cu/imin meta 1024)) (cons wire (bytes-concat (reverse acc)))
            (let* ((r (read-wire wire 4096 dl)) (next (wireread-wire r)) (bytes (wireread-bytes r)))
              (if (or (null next) (null bytes)) (cons next (bytes-concat (reverse acc)))
                (chunk-head next (cat buf bytes) left meta acc dl)))))
@@ -496,12 +494,12 @@
 
   ;; Copy a chunk incrementally rather than buffering or allocating its advertised length.
   (def- chunk-data ((wire Wire) (buf str) (size i64) (left i64) (meta i64) (acc (list str)) (dl i64)) -> Snippet !io
-    (let* ((take (min-ms (len buf) (min-ms size left))) (acc1 (if (fx= take 0) acc (cons (sub buf 0 take) acc)))
+    (let* ((take (_cu/imin (len buf) (_cu/imin size left))) (acc1 (if (fx= take 0) acc (cons (sub buf 0 take) acc)))
            (remaining (fx- left take)) (more (fx- size take)))
       (cond
         ((fx= remaining 0) (cons wire (bytes-concat (reverse acc1))))
         ((fx= more 0) (chunk-end wire (sub buf take (len buf)) remaining meta acc1 dl))
-        (t (let* ((r (read-wire wire (min-ms 4096 remaining) dl)) (next (wireread-wire r)) (bytes (wireread-bytes r)))
+        (t (let* ((r (read-wire wire (_cu/imin 4096 remaining) dl)) (next (wireread-wire r)) (bytes (wireread-bytes r)))
              (if (or (null next) (null bytes)) (cons next (bytes-concat (reverse acc1)))
                (chunk-data next bytes more remaining meta acc1 dl)))))))
 
@@ -526,7 +524,7 @@
         ((and (null cl) (not (null encoding)) (equal (wt/ascii-lower encoding) "chunked"))
          (chunk-head wire buf cap 8192 nil dl))
         ((or (not (null te)) (and (not (null cl)) (null n))) (cons wire ""))
-        (t (read-prefix wire buf (if (null n) cap (min-ms n cap)) nil dl)))))
+        (t (read-prefix wire buf (if (null n) cap (_cu/imin n cap)) nil dl)))))
 
   ;; A redirect returns its raw single Location to Stage 1; all other responses finish the hop.
   (data HopResult (HopDone (result WebhookDeliveryResult)) (HopRedirect (location str)))
@@ -583,7 +581,7 @@
   (def- pinned-hop ((attempt Attempt) (url core/WebhookUrl) (ip cidr/IpAddr) (redirects i64)) -> HopResult (!io !fs-ro !try)
     (let* ((cfg (attempt-cfg attempt)) (dl (attempt-deadline attempt))
            (ca (if (equal (core/webhookurl-scheme url) "https") (load-ca-or-system (attempt-ca attempt)) ""))
-           (ms (min-ms (remaining-ms dl) (proxy/circuitcfg-connect-timeout-ms cfg))))
+           (ms (_cu/imin (remaining-ms dl) (proxy/circuitcfg-connect-timeout-ms cfg))))
       (cond
         ((fx<= ms 0) (HopDone (WebhookRetryable (WebhookErrTimeout) nil)))
         ((null ca) (HopDone (WebhookPermanentFail (WebhookErrNoCa))))
@@ -597,7 +595,7 @@
   ;; Resolve a name once per hop; every answer must pass before selecting any literal to dial.
   (def- resolve-hop ((attempt Attempt) (url core/WebhookUrl) (resolve Resolver) (redirects i64))
     -> HopResult (!io !actors !fs-ro !try)
-    (let* ((dl (attempt-deadline attempt)) (ms (min-ms (remaining-ms dl) 3000)) (raw (core/webhookurl-ip url)))
+    (let* ((dl (attempt-deadline attempt)) (ms (_cu/imin (remaining-ms dl) 3000)) (raw (core/webhookurl-ip url)))
       (if (fx<= ms 0) (HopDone (WebhookRetryable (WebhookErrTimeout) nil))
         (let ((answers (if (null raw) (funcall resolve (core/webhookurl-host url) ms) (list (cidr/ip-format raw)))))
           (if (fx<= (remaining-ms dl) 0) (HopDone (WebhookRetryable (WebhookErrTimeout) nil))

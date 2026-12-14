@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 96 fns, 16 structs | 31 effectful]
+// [Alien pure view (rust) | 94 fns, 16 structs | 31 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -21,6 +21,8 @@ pub mod acr_h2_conn {
     // export: h2pendingdata, make-h2pendingdata, h2pendingdata-sid, h2pendingdata-data, h2pendingdata-off, h2pendingdata-end-stream, h2writercmd, h2wsendraw, h2wsendctl, h2wopenstream, h2wsendreq, h2wsendresp, h2wwindowupdate, h2wpeersettings, h2wcancelstream, h2wcancelandreset, h2wresetifopen, h2wgoaway, h2wgoawayandclose, h2wstop, h2srvstream, make-h2srvstream, h2srvstream-method, h2srvstream-path, h2srvstream-scheme, h2srvstream-authority, h2srvstream-headers, h2srvstream-body-chunks, h2srvstream-recv-bytes, h2srvstream-clen, h2srvstream-recv-win, h2srvstream-recv-consumed, h2srvcoordmsg, h2srvinframe, h2srvinerr, h2srvineof, h2srvwriterev, h2srvwriterevs, h2srvctlack, h2srvworkerdone, h2srvworkeridleexit, h2srvstopconn, h2readermsg, h2rdcredit, h2rdstop, h2srvstate, make-h2srvstate, h2srvstate-writer, h2srvstate-hpack, h2srvstate-streams, h2srvstate-active, h2srvstate-cont-sid, h2srvstate-cont-chunks, h2srvstate-cont-es, h2srvstate-conn-win, h2srvstate-conn-consumed, h2srvstate-last-sid, h2srvstate-got-settings, h2srvstate-max-body, h2srvstate-max-streams, h2srvstate-buffered, h2srvstate-buf-max, h2srvstate-ctl-pending, h2srvstate-with-hpack, h2srvstate-with-streams, h2srvstate-with-active, h2srvstate-with-cont-sid, h2srvstate-with-cont-chunks, h2srvstate-with-cont-es, h2srvstate-with-conn-win, h2srvstate-with-conn-consumed, h2srvstate-with-last-sid, h2srvstate-with-buffered, h2srvstate-with-ctl-pending, h2srvstate-workers, h2srvstate-idle, h2srvstate-wsid, h2workermsg, h2wkrun, h2wkpooled, h2wkstop, h2srvmgrmsg, h2mgraccept, h2mgraccepterdone, h2mgrconndone, h2mgrstop, h2mgrstopped, h2acceptmsg, h2acceptstop, h2exactres, h2exactok, h2exacteof, h2parsedheaders, h2parsedheaders-err, h2parsedheaders-method, h2parsedheaders-path, h2parsedheaders-scheme, h2parsedheaders-authority, h2parsedheaders-status, h2parsedheaders-headers, h2parsedheaders-clen, readframeres, make-readframeres, readframeres-tag, readframeres-frame, readframeres-err-code, readframeres-err-detail, readframeres-rest, readframeres-off, reader-refill, parse-header-block, map-to-header-pairs, drop-pending-stream, adjust-stream-wins, stream-wins-overflow-p, writer-ack, writer-ack-close, reader-await-credit, header-block-too-big, active-set, active-clear, srv-idle-p, srv-wake-reader, srv-goaway, srv-drop-stream, srv-send-ctl, srv-grant-credit, srv-reset-stream, srv-reset-stream-checked, srv-check-writer-flood, srv-apply-writer-ev, srv-apply-writer-evs, srv-await-slot, srv-clear-cont, srv-on-settings, stop-all-srv-conns, h2-srv-mgr-drain, h2-accept-loop, h2writerack, h2wdone, h2wcloseresult, srv-pool-cap, srv-worker-take, srv-worker-assign, srv-worker-cancel, srv-worker-done, srv-worker-down, srv-worker-idle-exit, srv-stop-workers, srv-worker-verdict, srv-small-job-p, h2srvmgrreply, h2outbuf, h2outbuf-bytes, h2outbuf-evs, outbuf-new, outbuf-push, outbuf-defer, outbuf-drop-bytes, outbuf-wire, outbuf-fits-p, outbuf-full-p, outbuf-idle-p, outbuf-data-limit, h2resphpcache, resp-hpack-encode, h2wsendinfo, srv-send-resp, srv-note-open, srv-on-rst
 
     use acr_net as net;
+
+    use common_util as _cu;
 
     use acr_h2_hpack::*;
 
@@ -424,12 +426,6 @@ pub mod acr_h2_conn {
         }
     }
 
-    /// Return t for message-framing/routing fields forbidden in trailers (RFC 9110 Section 6.5.1).
-    // local
-    fn forbidden_trailer_p(k: String) -> bool {
-        ((k == "content-length") || ((k == "host") || (k == "te")))
-    }
-
     /// Case-insensitive ASCII byte equality over equal-length strings a and b from index i.
     // local
     fn ascii_ci_eq_loop(a: String, b: String, i: i64, n: i64) -> bool {
@@ -460,12 +456,6 @@ pub mod acr_h2_conn {
         al_or(ascii_ci_eq(scheme, "http"), || ascii_ci_eq(scheme, "https"))
     }
 
-    /// Return t for space or horizontal tab.
-    // local
-    fn hdr_ws_p(c: i64) -> bool {
-        ((c == 32) || (c == 9))
-    }
-
     /// Return t when a field value has only valid RFC 9110 bytes and no leading or trailing whitespace.
     // local
     fn hdr_value_ok(v: String) -> bool {
@@ -473,8 +463,8 @@ pub mod acr_h2_conn {
         if (n == 0) {
             true
         } else {
-            if (!(al_truthy(&(hdr_ws_p(al_at(v, 0)))))) {
-                if (!(al_truthy(&(hdr_ws_p(al_at(v, al_wrap((n - 1)))))))) {
+            if (!(al_truthy(&(_cu::ws_byte_p(al_at(v, 0)))))) {
+                if (!(al_truthy(&(_cu::ws_byte_p(al_at(v, al_wrap((n - 1)))))))) {
                     hdr_value_ok_loop(v, 0, n)
                 } else {
                     None
@@ -635,7 +625,7 @@ pub mod acr_h2_conn {
                 }
             } else if al_truthy(&(conn_specific_hdr_p(k))) {
                 ph_fail(ph, concat("connection-specific header ", k))
-            } else if ((mode == 2) && al_truthy(&(forbidden_trailer_p(k)))) {
+            } else if ((mode == 2) && al_truthy(&(_cu::gs_forbidden_trailer_p(k)))) {
                 ph_fail(ph, concat("forbidden trailer header ", k))
             } else if (k == "te") {
                 if ((!(v == "trailers")) || frags.contains_key("te")) {
@@ -1100,11 +1090,11 @@ pub mod acr_h2_conn {
     /// Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
     // !caps: (!io !actors)
     pub fn srv_reset_stream_checked(ss: H2SrvState, sid: i64, err_code: i64) -> Option<H2SrvState> {
-        let __xar_t18_tmp502 = srv_count_rst(ss);
-        if (__xar_t18_tmp502).is_none() {
+        let __xar_t18_tmp504 = srv_count_rst(ss);
+        if (__xar_t18_tmp504).is_none() {
             None
         } else {
-            let ss1 = __xar_t18_tmp502;
+            let ss1 = __xar_t18_tmp504;
             srv_reset_stream(ss1, sid, err_code)
         }
     }
@@ -1196,11 +1186,11 @@ pub mod acr_h2_conn {
     /// (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
     // !caps: (!io !actors)
     pub fn srv_on_rst(ss: H2SrvState, sid: i64) -> Option<H2SrvState> {
-        let __xar_t18_tmp502 = srv_count_rst(ss);
-        if (__xar_t18_tmp502).is_none() {
+        let __xar_t18_tmp504 = srv_count_rst(ss);
+        if (__xar_t18_tmp504).is_none() {
             None
         } else {
-            let ss1 = __xar_t18_tmp502;
+            let ss1 = __xar_t18_tmp504;
             send(h2srvstate_writer(ss1), acr_h2_conn::H2WriterCmd::H2WCancelStream(sid));
             srv_worker_cancel(h2srvstate_with_active(srv_drop_stream(ss1, sid), active_clear(h2srvstate_active(ss1), sid, 1)), sid)
         }
@@ -1549,11 +1539,11 @@ pub mod acr_h2_conn {
     // !caps: !actors
     pub fn srv_send_resp(writer: Pid<H2WriterCmd>, sid: i64, status: i64, headers: HashMap<String, String>, body: String) -> bool {
         {
-            let __xar_t18_tmp502 = resp_early_hints_info(status, headers);
-            if (__xar_t18_tmp502).is_none() {
+            let __xar_t18_tmp504 = resp_early_hints_info(status, headers);
+            if (__xar_t18_tmp504).is_none() {
                 None;
             } else {
-                let info = __xar_t18_tmp502;
+                let info = __xar_t18_tmp504;
                 send(writer, acr_h2_conn::H2WriterCmd::H2WSendInfo(sid, info));
             }
         }

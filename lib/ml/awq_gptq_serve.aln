@@ -12,6 +12,7 @@
 
 (module ml.awq_gptq_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -129,10 +130,6 @@
   (def- qkv-width ((c AwqConfig)) -> i64
     (fx+ (q-width c) (fx* 2 (kv-width c))))
 
-  ;; Builds HF layer tensor name prefix.
-  (def- lname ((l i64) (suffix str)) -> str
-    (cat "model.layers." (str l) "." suffix))
-
   ;; Joins command arguments with single spaces.
   (def- j ((xs (list any))) -> str
     (string-join (map-str xs) " "))
@@ -147,11 +144,7 @@
 
   ;; Repeats integer v n times.
   (def- rep ((v i64) (n i64)) -> (list i64)
-    (rep-go v n nil))
-
-  ;; Tail-recursive accumulator for rep.
-  (def- rep-go ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-go v (fx- n 1) (cons v acc))))
+    (_cu/rep-go v n nil))
 
   ;; List of n nils.
   (def- rep-nil ((n i64) (acc (list any))) -> (list any)
@@ -179,13 +172,9 @@
       (l3/l3-call! sess (cat "FREE " (str src)))
       t))
 
-  ;; Decodes one hex digit byte.
-  (def- hexdig ((b i64)) -> i64
-    (cond ((fx<= b 57) (fx- b 48)) ((fx<= b 70) (fx- b 55)) (t (fx- b 87))))
-
   ;; Decodes two hex digits at offset o into one byte.
   (def- hexbyte ((h str) (o i64)) -> i64
-    (fx+ (fx* 16 (hexdig (byte h o))) (hexdig (byte h (fx+ o 1)))))
+    (fx+ (fx* 16 (_cu/hexdig (byte h o))) (_cu/hexdig (byte h (fx+ o 1)))))
 
   ;; Decodes little-endian i32 values from hex.
   (def- hex-i32s ((hex str) (i i64) (n i64) (acc (list i64))) -> (list i64)
@@ -196,17 +185,13 @@
                       (fxor (fxshl (hexbyte hex (fx+ o 4)) 16) (fxshl (hexbyte hex (fx+ o 6)) 24)))))
         (hex-i32s hex (fx+ i 1) n (cons (if (fx>= u 2147483648) (fx- u 4294967296) u) acc)))))
 
-  ;; Converts first n entries of an i32-vec to a list.
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
-
   ;; Reads n i32 values via DOWNLOAD_INLINE fast path.
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
     (let* ((p (l3/l3-call! sess (cat "DOWNLOAD_INLINE " (str h))))
            (parts (s/split-ws p)))
       (if (and (fx= (length parts) 3) (equal (car parts) "INLINE"))
         (hex-i32s (nth 2 parts) 0 n nil)
-        (i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))))
+        (_cu/i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))))
 
   ;; ---------------------------------------------------------------------------
   ;; Low-level AWQ / GPTQ kernel RPC wrappers
@@ -319,15 +304,15 @@
   ;; Loads one transformer decoder layer directly from safetensors fid onto GPU.
   (def- load-one-layer! ((sess rt/RtSession) (fid i64) (c AwqConfig) (l i64)) -> AwqLayer (!io !net !try)
     (let* ((d (awqconfig-dim c)) (f (awqconfig-ffn c)) (qk (awqconfig-has-qknorm c))
-           (an (ok! "attn norm" (st/st-load! sess fid (lname l "input_layernorm.weight") "bf16")))
-           (fn (ok! "ffn norm" (st/st-load! sess fid (lname l "post_attention_layernorm.weight") "bf16")))
-           (qn (if qk (ok! "q norm" (st/st-load! sess fid (lname l "self_attn.q_norm.weight") "bf16")) 0))
-           (kn (if qk (ok! "k norm" (st/st-load! sess fid (lname l "self_attn.k_norm.weight") "bf16")) 0))
+           (an (ok! "attn norm" (st/st-load! sess fid (_cu/lname l "input_layernorm.weight") "bf16")))
+           (fn (ok! "ffn norm" (st/st-load! sess fid (_cu/lname l "post_attention_layernorm.weight") "bf16")))
+           (qn (if qk (ok! "q norm" (st/st-load! sess fid (_cu/lname l "self_attn.q_norm.weight") "bf16")) 0))
+           (kn (if qk (ok! "k norm" (st/st-load! sess fid (_cu/lname l "self_attn.k_norm.weight") "bf16")) 0))
            (qkv (load-proj! sess fid c (qkv-width c) d
-                            (list (lname l "self_attn.q_proj") (lname l "self_attn.k_proj") (lname l "self_attn.v_proj"))))
-           (op (load-proj! sess fid c d (q-width c) (list (lname l "self_attn.o_proj"))))
-           (gu (load-proj! sess fid c (fx* 2 f) d (list (lname l "mlp.gate_proj") (lname l "mlp.up_proj"))))
-           (dn (load-proj! sess fid c d f (list (lname l "mlp.down_proj")))))
+                            (list (_cu/lname l "self_attn.q_proj") (_cu/lname l "self_attn.k_proj") (_cu/lname l "self_attn.v_proj"))))
+           (op (load-proj! sess fid c d (q-width c) (list (_cu/lname l "self_attn.o_proj"))))
+           (gu (load-proj! sess fid c (fx* 2 f) d (list (_cu/lname l "mlp.gate_proj") (_cu/lname l "mlp.up_proj"))))
+           (dn (load-proj! sess fid c d f (list (_cu/lname l "mlp.down_proj")))))
       (make-awqlayer an fn qn kn
                      (nth 0 qkv) (nth 1 qkv) (nth 2 qkv)
                      (nth 0 op) (nth 1 op) (nth 2 op)
@@ -748,13 +733,9 @@
   (def- same-len ((ps (list any)) (n i64)) -> bool
     (cond ((null ps) t) ((not (fx= (length (car ps)) n)) nil) (t (same-len (cdr ps) n))))
 
-  ;; Reverses xs onto acc.
-  (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
-
   ;; Flattens a list of token lists.
   (def- flat ((xs (list any)) (acc (list i64))) -> (list i64)
-    (if (null xs) (reverse acc) (flat (cdr xs) (rev-onto (car xs) acc))))
+    (if (null xs) (reverse acc) (flat (cdr xs) (_cu/rev-onto (car xs) acc))))
 
   ;; Paged-KV slots for positions p..sl-1 of one block list.
   (def- seq-slots ((bl (list i64)) (p i64) (sl i64) (acc (list i64))) -> (list i64)
@@ -763,10 +744,6 @@
   ;; Paged-KV slot mapping for all prompts.
   (def- prefill-slots ((blocks (list any)) (sl i64) (acc (list i64))) -> (list i64)
     (if (null blocks) (reverse acc) (prefill-slots (cdr blocks) sl (seq-slots (car blocks) 0 sl acc))))
-
-  ;; Index of the last prompt token of each sequence.
-  (def- last-idx ((bp i64) (sl i64) (i i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i bp) (reverse acc) (last-idx bp sl (fx+ i 1) (cons (fx- (fx* (fx+ i 1) sl) 1) acc))))
 
   ;; Prefills bp equal-length prompts into paged KV blocks and samples first tokens: (first-tokens . logits-or-0).
   (def awq-prefill! ((sess rt/RtSession) (e AwqEngine) (prompts (list any)) (blocks (list any)) (keep-logits bool))
@@ -790,7 +767,7 @@
                    nil))
            (ids (upload-i32! sess (flat prompts nil)))
            (slots (upload-i32! sess (prefill-slots blocks sl nil)))
-           (lidx (upload-i32! sess (last-idx bp sl 0 nil)))
+           (lidx (upload-i32! sess (_cu/last-idx bp sl 0 nil)))
            (bufs (list (l3/l3-alloc! sess "bf16" (fx* tt d)) (l3/l3-alloc! sess "bf16" (fx* tt d))
                        (l3/l3-alloc! sess "bf16" (fx* tt d)) (l3/l3-alloc! sess "bf16" (fx* tt (qkv-width c)))
                        (l3/l3-alloc! sess "bf16" (fx* tt qd)) (l3/l3-alloc! sess "bf16" (fx* tt kvw))
@@ -818,15 +795,9 @@
   ;; Generation, teacher-forcing & static-batch benchmarking
   ;; ---------------------------------------------------------------------------
 
-  ;; Pads one block-table row to n entries with -1.
-  (def- bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (cond ((fx<= n 0) (reverse acc))
-          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
-          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
-
   ;; Flattens per-sequence block lists into a row-major [B, mbps] table.
   (def- block-table ((seqs (list any)) (mbps i64)) -> (list i64)
-    (if (null seqs) nil (append (bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
+    (if (null seqs) nil (append (_cu/bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
 
   ;; Splits xs into the first n elements and the remainder.
   (def- take ((xs (list any)) (n i64) (acc (list any))) -> (pair (list any) (list any))

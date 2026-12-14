@@ -14,6 +14,7 @@
 
 (module ml.cuda_xform_ops
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (export xf-at xf-tok xf-call!
           xf-rmsnorm-fwd! xf-residual-rmsnorm-fwd! xf-layernorm-fwd! xf-rmsnorm-bwd!
@@ -61,9 +62,6 @@
       ((null x) "0")
       ((stringp x) x)
       (t (str x))))
-
-  ;; Formats a boolean flag as "1" / "0".
-  (def- b01 ((b bool)) -> str (if b "1" "0"))
 
   ;; True when tok contains whitespace or ASCII control bytes that would break V1 tokenization.
   (def- bad-tok-loop ((tok str) (i i64) (n i64)) -> bool
@@ -128,14 +126,14 @@
                         (dx any) (dx2 any) (dw any) (m i64) (d i64) (accum-dw bool))
     -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_RMSNORM_BWD"
-              (append (toks (list dy x w inv dres dx dx2 dw)) (list (str m) (str d) (b01 accum-dw)))))
+              (append (toks (list dy x w inv dres dx dx2 dw)) (list (str m) (str d) (_cu/bool-s accum-dw)))))
 
   ;; Online softmax of x*scale over rows of [r, c] with optional causal mask (query = row % sq)
   ;; and GPU-resident valid length (*kv-len + kv-add) when kv-len is non-nil.
   (def xf-softmax-fwd! ((sess rt/RtSession) (x any) (y any) (r i64) (c i64) (scale f64)
                         (causal bool) (sq i64) (kv-len any) (kv-add i64)) -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_SOFTMAX_FWD"
-              (list (xf-tok x) (xf-tok y) (str r) (str c) (str scale) (b01 causal) (str sq)
+              (list (xf-tok x) (xf-tok y) (str r) (str c) (str scale) (_cu/bool-s causal) (str sq)
                     (xf-tok kv-len) (str kv-add))))
 
   ;; Softmax backward: dx = scale * y * (dy - sum(dy * y)) (dx may alias dy).
@@ -158,19 +156,19 @@
   ;; y = gelu(x + bias) (exact erf, or tanh approximation when approx is t).
   (def xf-gelu-fwd! ((sess rt/RtSession) (x any) (bias any) (y any) (m i64) (n i64) (approx bool))
     -> (pair sym any) (!io !net !try)
-    (xf-call! sess "XFORM_GELU_FWD" (append (toks (list x bias y)) (list (str m) (str n) (b01 approx)))))
+    (xf-call! sess "XFORM_GELU_FWD" (append (toks (list x bias y)) (list (str m) (str n) (_cu/bool-s approx)))))
 
   ;; dx = dy * gelu'(x + bias); dbias (+)= column sums of dx when dbias is non-nil.
   (def xf-gelu-bwd! ((sess rt/RtSession) (x any) (bias any) (dy any) (dx any) (dbias any)
                      (m i64) (n i64) (approx bool) (accum bool)) -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_GELU_BWD"
-              (append (toks (list x bias dy dx dbias)) (list (str m) (str n) (b01 approx) (b01 accum)))))
+              (append (toks (list x bias dy dx dbias)) (list (str m) (str n) (_cu/bool-s approx) (_cu/bool-s accum)))))
 
   ;; Generic activation backward for the act codes of xf-bias-act!.
   (def xf-act-bwd! ((sess rt/RtSession) (x any) (bias any) (dy any) (dx any) (dbias any)
                     (m i64) (n i64) (act i64) (accum bool)) -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_ACT_BWD"
-              (append (toks (list x bias dy dx dbias)) (list (str m) (str n) (str act) (b01 accum)))))
+              (append (toks (list x bias dy dx dbias)) (list (str m) (str n) (str act) (_cu/bool-s accum)))))
 
   ;; SwiGLU forward y[m, f] = silu(gate) * up, gate/up rows strided by ld-in (fused [m, 2f] buffers).
   (def xf-swiglu-fwd! ((sess rt/RtSession) (gate any) (up any) (y any) (m i64) (f i64) (ld-in i64))
@@ -219,7 +217,7 @@
                       (max-seq i64) (ld i64) (rope bool)) -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_KV_APPEND"
               (append (toks (list qkv bias q-out kcache vcache cos sin pos))
-                      (strs (list b s-len h hkv dh max-seq ld)) (list (b01 rope)))))
+                      (strs (list b s-len h hkv dh max-seq ld)) (list (_cu/bool-s rope)))))
 
   ;; Fused causal attention of s-len queries at positions *pos + s over the KV cache (GQA aware).
   (def xf-decode-attn! ((sess rt/RtSession) (q any) (kcache any) (vcache any) (out any) (pos any)
@@ -233,7 +231,7 @@
   (def xf-attn-fwd! ((sess rt/RtSession) (q any) (k any) (v any) (o any) (lse any)
                      (b i64) (h i64) (s-len i64) (dh i64) (scale f64) (causal bool)) -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_ATTN_FWD"
-              (append (toks (list q k v o lse)) (strs (list b h s-len dh scale)) (list (b01 causal)))))
+              (append (toks (list q k v o lse)) (strs (list b h s-len dh scale)) (list (_cu/bool-s causal)))))
 
   ;; Fused attention backward: dq/dk/dv (BHSD) from do (token-major), the forward's o and lse,
   ;; using dsum (f32 [b*h*s]) as workspace for rowsum(do * o).
@@ -241,7 +239,7 @@
                      (dq any) (dk any) (dv any) (b i64) (h i64) (s-len i64) (dh i64) (scale f64) (causal bool))
     -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_ATTN_BWD"
-              (append (toks (list q k v o do lse dsum dq dk dv)) (strs (list b h s-len dh scale)) (list (b01 causal)))))
+              (append (toks (list q k v o do lse dsum dq dk dv)) (strs (list b h s-len dh scale)) (list (_cu/bool-s causal)))))
 
   ;; out[n] = table[ids[b*ids-ld + base + s]] + pos-table[base + s], base = *pos (or 0).
   (def xf-embed-fwd! ((sess rt/RtSession) (table any) (ids any) (pos-table any) (out any)
@@ -253,7 +251,7 @@
   (def xf-embed-bwd! ((sess rt/RtSession) (dout any) (ids any) (dtable any)
                       (n i64) (d i64) (s-len i64) (ids-ld i64) (accum bool)) -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_EMBED_BWD"
-              (append (toks (list dout ids dtable)) (strs (list n d s-len ids-ld)) (list (b01 accum)))))
+              (append (toks (list dout ids dtable)) (strs (list n d s-len ids-ld)) (list (_cu/bool-s accum)))))
 
   ;; xf-embed-fwd! with explicit table / pos-table row counts v and p (needed when the tables live
   ;; inside a larger slot, so out-of-range ids and positions yield NaN instead of reading neighbours).
@@ -268,7 +266,7 @@
   (def xf-embed-bwd-v! ((sess rt/RtSession) (dout any) (ids any) (dtable any)
                         (n i64) (d i64) (s-len i64) (ids-ld i64) (accum bool) (v i64)) -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_EMBED_BWD"
-              (append (toks (list dout ids dtable)) (strs (list n d s-len ids-ld)) (list (b01 accum) (str v)))))
+              (append (toks (list dout ids dtable)) (strs (list n d s-len ids-ld)) (list (_cu/bool-s accum) (str v)))))
 
   ;; Adds inc to the GPU-resident i32 position counter (graph-capturable).
   (def xf-pos-advance! ((sess rt/RtSession) (pos any) (inc i64)) -> (pair sym any) (!io !net !try)
@@ -314,5 +312,5 @@
                  (ta bool) (tb bool) (lda i64) (ldb i64) (ldc i64) (sa i64) (sb i64) (sc i64)
                  (alpha f64) (beta f64)) -> (pair sym any) (!io !net !try)
     (xf-call! sess "XFORM_GEMM"
-              (append (toks (list a b c)) (strs (list batch m n k)) (list (b01 ta) (b01 tb))
+              (append (toks (list a b c)) (strs (list batch m n k)) (list (_cu/bool-s ta) (_cu/bool-s tb))
                       (strs (list lda ldb ldc sa sb sc alpha beta))))))

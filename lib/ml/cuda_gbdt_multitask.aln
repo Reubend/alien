@@ -19,6 +19,7 @@
 
 (module ml.cuda_gbdt_multitask
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (import ml.cuda_gbdt_oblivious :as go)
   (export MtGbdtCfg make-mtgbdtcfg mtgbdtcfg-p
           mtgbdtcfg-loss mtgbdtcfg-n-rows mtgbdtcfg-n-feats mtgbdtcfg-n-tasks
@@ -880,10 +881,6 @@
 
   (def mtgbdt-all-kernels () -> (list MtGbdtKSpec) (mtgbdt-all-kernels-for "sm_80"))
 
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   (def- emit-mt-levels ((p0 mr/Mpe) (c MtGbdtCfg) (lvl i64) (refs (map str str)) (kids (map str i64))
                         (r-gq i64) (r-hq i64) (r-lid i64) (r-hg i64) (r-hh i64)
                         (r-bg i64) (r-bb i64) (r-tf i64) (r-tb i64)) -> mr/Mpe
@@ -897,28 +894,28 @@
              (rtw (mr/pe-ref-of "mt-plan" refs "task_w"))
              (rcm (mr/pe-ref-of "mt-plan" refs "col_mask"))
              (p1 (mr/pe-klaunch "mt-plan" p0 kids (go/gbdt-zero-u64-name) (list (ceil-div h-tot 256) 1 1) 256
-                                (list (wr 'i32 (mr/pe-rref r-hg)) (u32a h-tot))))
+                                (list (_cu/wr 'i32 (mr/pe-rref r-hg)) (_cu/u32a h-tot))))
              (p2 (mr/pe-klaunch "mt-plan" p1 kids (go/gbdt-zero-u64-name) (list (ceil-div h-tot 256) 1 1) 256
-                                (list (wr 'i32 (mr/pe-rref r-hh)) (u32a h-tot))))
+                                (list (_cu/wr 'i32 (mr/pe-rref r-hh)) (_cu/u32a h-tot))))
              (p3 (mr/pe-klaunch "mt-plan" p2 kids (mtgbdt-hist-name) (list nf ntiles nt) 256
-                                (list (rd 'i32 rx) (rd 'i32 (mr/pe-rref r-lid))
-                                      (rd 'i32 (mr/pe-rref r-gq)) (rd 'i32 (mr/pe-rref r-hq))
-                                      (wr 'i32 (mr/pe-rref r-hg)) (wr 'i32 (mr/pe-rref r-hh))
-                                      (u32a nr) (u32a nw) (u32a nf) (u32a nt) (u32a nl) (u32a nb) (u32a ntiles))))
+                                (list (_cu/rd 'i32 rx) (_cu/rd 'i32 (mr/pe-rref r-lid))
+                                      (_cu/rd 'i32 (mr/pe-rref r-gq)) (_cu/rd 'i32 (mr/pe-rref r-hq))
+                                      (_cu/wr 'i32 (mr/pe-rref r-hg)) (_cu/wr 'i32 (mr/pe-rref r-hh))
+                                      (_cu/u32a nr) (_cu/u32a nw) (_cu/u32a nf) (_cu/u32a nt) (_cu/u32a nl) (_cu/u32a nb) (_cu/u32a ntiles))))
              (p4 (mr/pe-klaunch "mt-plan" p3 kids (mtgbdt-find-split-name) (list nf 1 1) 64
-                                (list (rd 'i32 (mr/pe-rref r-hg)) (rd 'i32 (mr/pe-rref r-hh))
-                                      (rd 'f32 rtw) (rd 'i32 rcm)
-                                      (wr 'f32 (mr/pe-rref r-bg)) (wr 'i32 (mr/pe-rref r-bb))
-                                      (u32a nf) (u32a nt) (u32a nl) (u32a nb) (u32a hm)
-                                      (u32a (mtgbdtcfg-l2-bits c)) (u32a (mtgbdtcfg-inv-scale-bits c)))))
+                                (list (_cu/rd 'i32 (mr/pe-rref r-hg)) (_cu/rd 'i32 (mr/pe-rref r-hh))
+                                      (_cu/rd 'f32 rtw) (_cu/rd 'i32 rcm)
+                                      (_cu/wr 'f32 (mr/pe-rref r-bg)) (_cu/wr 'i32 (mr/pe-rref r-bb))
+                                      (_cu/u32a nf) (_cu/u32a nt) (_cu/u32a nl) (_cu/u32a nb) (_cu/u32a hm)
+                                      (_cu/u32a (mtgbdtcfg-l2-bits c)) (_cu/u32a (mtgbdtcfg-inv-scale-bits c)))))
              (p5 (mr/pe-klaunch "mt-plan" p4 kids (go/gbdt-pick-feat-name) (list 1 1 1) 1
-                                (list (rd 'f32 (mr/pe-rref r-bg)) (rd 'i32 (mr/pe-rref r-bb))
-                                      (wr 'i32 (mr/pe-rref r-tf)) (wr 'i32 (mr/pe-rref r-tb))
-                                      (u32a nf) (u32a lvl) (u32a (mtgbdtcfg-depth c)))))
+                                (list (_cu/rd 'f32 (mr/pe-rref r-bg)) (_cu/rd 'i32 (mr/pe-rref r-bb))
+                                      (_cu/wr 'i32 (mr/pe-rref r-tf)) (_cu/wr 'i32 (mr/pe-rref r-tb))
+                                      (_cu/u32a nf) (_cu/u32a lvl) (_cu/u32a (mtgbdtcfg-depth c)))))
              (p6 (mr/pe-klaunch "mt-plan" p5 kids (mtgbdt-advance-leaf-name) (list (ceil-div nr 256) 1 1) 256
-                                (list (rd 'i32 rx) (wr 'i32 (mr/pe-rref r-lid))
-                                      (rd 'i32 (mr/pe-rref r-tf)) (rd 'i32 (mr/pe-rref r-tb))
-                                      (u32a nr) (u32a nw) (u32a lvl)))))
+                                (list (_cu/rd 'i32 rx) (_cu/wr 'i32 (mr/pe-rref r-lid))
+                                      (_cu/rd 'i32 (mr/pe-rref r-tf)) (_cu/rd 'i32 (mr/pe-rref r-tb))
+                                      (_cu/u32a nr) (_cu/u32a nw) (_cu/u32a lvl)))))
         (emit-mt-levels p6 c (fx+ lvl 1) refs kids r-gq r-hq r-lid r-hg r-hh r-bg r-bb r-tf r-tb))))
 
   (def mtgbdt-tree-train-plan-build ((c MtGbdtCfg) (refs (map str str)) (kids (map str i64))) -> MtGbdtPlan
@@ -946,26 +943,26 @@
            (p12 (mr/pe-alloc p11 'f32 tot-lv nil)) (r-lv (mr/pe-last-reg p12))
            (p13 (mr/pe-klaunch "mt-plan" p12 kids (mtgbdt-grad-hess-name (mtgbdtcfg-loss c))
                                (list (ceil-div nr 256) 1 1) 256
-                               (list (rd 'f32 rf) (rd 'f32 ry) (rd 'f32 rw)
-                                     (wr 'i32 (mr/pe-rref r-gq)) (wr 'i32 (mr/pe-rref r-hq))
-                                     (u32a nr) (u32a nt) (u32a (mtgbdtcfg-scale-bits c)))))
+                               (list (_cu/rd 'f32 rf) (_cu/rd 'f32 ry) (_cu/rd 'f32 rw)
+                                     (_cu/wr 'i32 (mr/pe-rref r-gq)) (_cu/wr 'i32 (mr/pe-rref r-hq))
+                                     (_cu/u32a nr) (_cu/u32a nt) (_cu/u32a (mtgbdtcfg-scale-bits c)))))
            (p14 (mr/pe-klaunch "mt-plan" p13 kids (go/gbdt-zero-u32-name) (list (ceil-div nr 256) 1 1) 256
-                               (list (wr 'i32 (mr/pe-rref r-lid)) (u32a nr))))
+                               (list (_cu/wr 'i32 (mr/pe-rref r-lid)) (_cu/u32a nr))))
            (p15 (emit-mt-levels p14 c 0 refs kids r-gq r-hq r-lid r-hg r-hh r-bg r-bb r-tf r-tb))
            (p16 (mr/pe-klaunch "mt-plan" p15 kids (go/gbdt-zero-u64-name) (list (ceil-div tot-lv 256) 1 1) 256
-                               (list (wr 'i32 (mr/pe-rref r-lg)) (u32a tot-lv))))
+                               (list (_cu/wr 'i32 (mr/pe-rref r-lg)) (_cu/u32a tot-lv))))
            (p17 (mr/pe-klaunch "mt-plan" p16 kids (go/gbdt-zero-u64-name) (list (ceil-div tot-lv 256) 1 1) 256
-                               (list (wr 'i32 (mr/pe-rref r-lh)) (u32a tot-lv))))
+                               (list (_cu/wr 'i32 (mr/pe-rref r-lh)) (_cu/u32a tot-lv))))
            (p18 (mr/pe-klaunch "mt-plan" p17 kids (mtgbdt-leaf-totals-name) (list (ceil-div nr 256) nt 1) 256
-                               (list (rd 'i32 (mr/pe-rref r-lid)) (rd 'i32 (mr/pe-rref r-gq)) (rd 'i32 (mr/pe-rref r-hq))
-                                     (wr 'i32 (mr/pe-rref r-lg)) (wr 'i32 (mr/pe-rref r-lh)) (u32a nr) (u32a nl-fin))))
+                               (list (_cu/rd 'i32 (mr/pe-rref r-lid)) (_cu/rd 'i32 (mr/pe-rref r-gq)) (_cu/rd 'i32 (mr/pe-rref r-hq))
+                                     (_cu/wr 'i32 (mr/pe-rref r-lg)) (_cu/wr 'i32 (mr/pe-rref r-lh)) (_cu/u32a nr) (_cu/u32a nl-fin))))
            (p19 (mr/pe-klaunch "mt-plan" p18 kids (mtgbdt-compute-leaves-name) (list (ceil-div tot-lv 256) 1 1) 256
-                               (list (rd 'i32 (mr/pe-rref r-lg)) (rd 'i32 (mr/pe-rref r-lh)) (wr 'f32 (mr/pe-rref r-lv))
-                                     (u32a tot-lv) (u32a (mtgbdtcfg-l2-bits c))
-                                     (u32a (mtgbdtcfg-lr-bits c)) (u32a (mtgbdtcfg-inv-scale-bits c)))))
+                               (list (_cu/rd 'i32 (mr/pe-rref r-lg)) (_cu/rd 'i32 (mr/pe-rref r-lh)) (_cu/wr 'f32 (mr/pe-rref r-lv))
+                                     (_cu/u32a tot-lv) (_cu/u32a (mtgbdtcfg-l2-bits c))
+                                     (_cu/u32a (mtgbdtcfg-lr-bits c)) (_cu/u32a (mtgbdtcfg-inv-scale-bits c)))))
            (p20 (mr/pe-klaunch "mt-plan" p19 kids (mtgbdt-apply-leaves-name) (list (ceil-div nr 256) 1 1) 256
-                               (list (rd 'i32 (mr/pe-rref r-lid)) (rd 'f32 (mr/pe-rref r-lv)) (wr 'f32 rf)
-                                     (u32a nr) (u32a nt) (u32a nl-fin))))
+                               (list (_cu/rd 'i32 (mr/pe-rref r-lid)) (_cu/rd 'f32 (mr/pe-rref r-lv)) (_cu/wr 'f32 rf)
+                                     (_cu/u32a nr) (_cu/u32a nt) (_cu/u32a nl-fin))))
            (outs (list r-tf r-tb r-lv))
            (names (list "tree_feats" "tree_bins" "leaf_vals"))
            (rm (put (put (put (map) "tree_feats" r-tf) "tree_bins" r-tb) "leaf_vals" r-lv)))
@@ -984,9 +981,9 @@
            (p0 (mr/make-mpe nil 0))
            (p1 (mr/pe-alloc p0 'f32 (fx* nt nr) nil)) (r-out (mr/pe-last-reg p1))
            (p2 (mr/pe-klaunch "mt-inf" p1 kids (mtgbdt-infer-name) (list (ceil-div nr 256) 1 1) 256
-                              (list (rd 'i32 rx) (rd 'i32 rtf) (rd 'i32 rtb)
-                                    (rd 'f32 rlv) (rd 'f32 rbs) (wr 'f32 (mr/pe-rref r-out))
-                                    (u32a nr) (u32a nw) (u32a ntrees) (u32a depth) (u32a nt)))))
+                              (list (_cu/rd 'i32 rx) (_cu/rd 'i32 rtf) (_cu/rd 'i32 rtb)
+                                    (_cu/rd 'f32 rlv) (_cu/rd 'f32 rbs) (_cu/wr 'f32 (mr/pe-rref r-out))
+                                    (_cu/u32a nr) (_cu/u32a nw) (_cu/u32a ntrees) (_cu/u32a depth) (_cu/u32a nt)))))
       (make-mtgbdtplan (reverse (mr/mpe-rev p2)) (list r-out) (list "out") (put (map) "out" r-out))))
 
   (def- (load-ks! !e) ((load-fn (fn (str str i64) (pair sym any) !e))

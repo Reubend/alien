@@ -59,6 +59,7 @@
           grpc-default-max-message)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import hpack :as hp)
   (import http2_frame :as fr)
   (import http2_fields :as fv)
@@ -253,23 +254,15 @@
       ((fx> a b) a)
       (t b)))
 
-  ;; Larger of two values.
-  (def- imax ((a i64) (b i64)) -> i64
-    (if (fx> a b) a b))
-
-  ;; Smaller of two values.
-  (def- imin ((a i64) (b i64)) -> i64
-    (if (fx< a b) a b))
-
   ;; Field-wise most permissive combination of two settings.
   (def- settings-max ((a H2Settings) (b H2Settings)) -> H2Settings
-    (make-h2settings (imax (h2settings-header-table-size a) (h2settings-header-table-size b))
-                     (imax (h2settings-enable-push a) (h2settings-enable-push b))
+    (make-h2settings (_cu/imax (h2settings-header-table-size a) (h2settings-header-table-size b))
+                     (_cu/imax (h2settings-enable-push a) (h2settings-enable-push b))
                      (max-or-unlimited (h2settings-max-concurrent-streams a) (h2settings-max-concurrent-streams b))
-                     (imax (h2settings-initial-window-size a) (h2settings-initial-window-size b))
-                     (imax (h2settings-max-frame-size a) (h2settings-max-frame-size b))
+                     (_cu/imax (h2settings-initial-window-size a) (h2settings-initial-window-size b))
+                     (_cu/imax (h2settings-max-frame-size a) (h2settings-max-frame-size b))
                      (max-or-unlimited (h2settings-max-header-list-size a) (h2settings-max-header-list-size b))
-                     (imax (h2settings-enable-connect-protocol a) (h2settings-enable-connect-protocol b))))
+                     (_cu/imax (h2settings-enable-connect-protocol a) (h2settings-enable-connect-protocol b))))
 
   ;; Most permissive combination of base and every pending settings value.
   (def- settings-fold ((base H2Settings) (ps (list H2Settings))) -> H2Settings
@@ -322,26 +315,26 @@
 
   ;; Clamps settings into their legal ranges.
   (def- settings-sane ((s H2Settings)) -> H2Settings
-    (make-h2settings (imax 0 (imin (h2settings-header-table-size s) 1048576))
+    (make-h2settings (_cu/imax 0 (_cu/imin (h2settings-header-table-size s) 1048576))
                      (if (fx= (h2settings-enable-push s) 1) 1 0)
-                     (if (fx< (h2settings-max-concurrent-streams s) 0) -1 (imin (h2settings-max-concurrent-streams s) 2147483647))
-                     (imax 0 (imin (h2settings-initial-window-size s) 2147483647))
-                     (imax 16384 (imin (h2settings-max-frame-size s) 16777215))
-                     (if (fx< (h2settings-max-header-list-size s) 0) -1 (imin (h2settings-max-header-list-size s) 67108864))
+                     (if (fx< (h2settings-max-concurrent-streams s) 0) -1 (_cu/imin (h2settings-max-concurrent-streams s) 2147483647))
+                     (_cu/imax 0 (_cu/imin (h2settings-initial-window-size s) 2147483647))
+                     (_cu/imax 16384 (_cu/imin (h2settings-max-frame-size s) 16777215))
+                     (if (fx< (h2settings-max-header-list-size s) 0) -1 (_cu/imin (h2settings-max-header-list-size s) 67108864))
                      (if (fx= (h2settings-enable-connect-protocol s) 1) 1 0)))
 
   ;; Clamps local H2Limits into safe runtime bounds so forged records cannot raise or trip spurious floods.
   (def- limits-sane ((lim H2Limits)) -> H2Limits
-    (make-h2limits (imax 0 (imin (h2limits-max-header-block lim) 67108864))
-                   (imax 0 (imin (h2limits-max-continuations lim) 65536))
-                   (imax 0 (imin (h2limits-max-header-fields lim) 65536))
-                   (imax 0 (imin (h2limits-max-closed lim) 65536))
-                   (imax 65535 (imin (h2limits-conn-window lim) 2147483647))
+    (make-h2limits (_cu/imax 0 (_cu/imin (h2limits-max-header-block lim) 67108864))
+                   (_cu/imax 0 (_cu/imin (h2limits-max-continuations lim) 65536))
+                   (_cu/imax 0 (_cu/imin (h2limits-max-header-fields lim) 65536))
+                   (_cu/imax 0 (_cu/imin (h2limits-max-closed lim) 65536))
+                   (_cu/imax 65535 (_cu/imin (h2limits-conn-window lim) 2147483647))
                    (h2limits-auto-window lim)
-                   (imax 1 (imin (h2limits-max-reply-bytes lim) 33554432))
-                   (imax 0 (imin (h2limits-max-resets lim) 1048576))
-                   (imax 0 (imin (h2limits-max-empty-frames lim) 1048576))
-                   (imax 1 (imin (h2limits-max-control-frames lim) 1048576))))
+                   (_cu/imax 1 (_cu/imin (h2limits-max-reply-bytes lim) 33554432))
+                   (_cu/imax 0 (_cu/imin (h2limits-max-resets lim) 1048576))
+                   (_cu/imax 0 (_cu/imin (h2limits-max-empty-frames lim) 1048576))
+                   (_cu/imax 1 (_cu/imin (h2limits-max-control-frames lim) 1048576))))
 
   ;; HPACK decoder limits implied by the effective local settings.
   (def- dec-limits ((s H2Settings) (lim H2Limits)) -> hp/HpackLimits
@@ -439,7 +432,7 @@
   (def h2-send-window ((c H2Conn) (sid i64)) -> i64
     (let ((st (get (h2conn-streams c) sid)))
       (if (and (not (null st)) (or (fx= (h2stream-state st) 3) (fx= (h2stream-state st) 5)))
-        (imax 0 (imin (h2win-send (h2conn-win c)) (h2stream-send-window st)))
+        (_cu/imax 0 (_cu/imin (h2win-send (h2conn-win c)) (h2stream-send-window st)))
         0)))
 
   ;; Receive window of stream sid (0 for unknown streams).
@@ -475,7 +468,7 @@
       (values m hi)
       (let ((st (get m (car ks))))
         (if (and (not (null st)) (fx= (h2stream-state st) 6))
-          (prune-loop (del m (car ks)) (cdr ks) (imax hi (car ks)))
+          (prune-loop (del m (car ks)) (cdr ks) (_cu/imax hi (car ks)))
           (prune-loop m (cdr ks) hi)))))
 
   ;; Prunes tombstones when they exceed the limit.
@@ -542,7 +535,7 @@
 
   ;; Last-stream id for a GOAWAY we send: the last peer stream processed, never above an id we already announced.
   (def- goaway-id ((c H2Conn)) -> i64
-    (imin (h2ids-last-peer (h2conn-ids c)) (h2ids-sent-goaway-last (h2conn-ids c))))
+    (_cu/imin (h2ids-last-peer (h2conn-ids c)) (h2ids-sent-goaway-last (h2conn-ids c))))
 
   ;; Connection error: GOAWAY with the last peer stream processed, EvConnError, connection closed.
   (def- fail ((c H2Conn) (code i64) (msg str) (ev (list H2Event)) (out (list str))) -> Step
@@ -568,7 +561,7 @@
       (let* ((ids (h2conn-ids c))
              (n (fx+ (h2ids-resets ids) 1))
              (c2 (h2conn-with-ids c (h2ids-with-resets ids n))))
-        (if (fx> n (fx+ (imax 0 (h2limits-max-resets (h2conn-limits c))) (fxshr (h2ids-opened ids) 1)))
+        (if (fx> n (fx+ (_cu/imax 0 (h2limits-max-resets (h2conn-limits c))) (fxshr (h2ids-opened ids) 1)))
           (fail c2 11 "http2: stream resets exceed max-resets (rapid reset)" ev out)
           (values c2 ev out)))))
 
@@ -585,24 +578,24 @@
   ;; increment is never zero and never takes the window past 2^31-1.
   (def- conn-replenish ((c H2Conn) (n i64) (out (list str))) -> (values H2Conn (list str))
     (let* ((w (h2conn-win c))
-           (p (imin (fx+ (h2win-pending w) n) 2147483647))
-           (inc (imin p (fx- 2147483647 (h2win-recv w))))
+           (p (_cu/imin (fx+ (h2win-pending w) n) 2147483647))
+           (inc (_cu/imin p (fx- 2147483647 (h2win-recv w))))
            (cw (h2limits-conn-window (h2conn-limits c))))
       (cond
         ((not (h2limits-auto-window (h2conn-limits c))) (values c out))
-        ((and (fx> inc 0) (fx>= p (fxshr (imax cw 65535) 1)))
+        ((and (fx> inc 0) (fx>= p (fxshr (_cu/imax cw 65535) 1)))
          (values (h2conn-with-win c (make-h2win (h2win-send w) (fx+ (h2win-recv w) inc) 0))
                  (cons (fr/h2-encode-window-update 0 inc) out)))
         (t (values (h2conn-with-win c (h2win-with-pending w p)) out)))))
 
   ;; Same for a stream that can still receive DATA (open or half-closed (local)), with the same increment bounds.
   (def- stream-replenish ((c H2Conn) (sid i64) (st H2Stream) (n i64) (out (list str))) -> (values H2Stream (list str))
-    (let* ((p (imin (fx+ (h2stream-recv-pending st) n) 2147483647))
-           (inc (imin p (fx- 2147483647 (h2stream-recv-window st)))))
+    (let* ((p (_cu/imin (fx+ (h2stream-recv-pending st) n) 2147483647))
+           (inc (_cu/imin p (fx- 2147483647 (h2stream-recv-window st)))))
       (cond
         ((not (h2limits-auto-window (h2conn-limits c))) (values st out))
         ((and (fx> inc 0) (or (fx= (h2stream-state st) 3) (fx= (h2stream-state st) 4))
-              (fx>= p (imax 1 (fxshr (h2settings-initial-window-size (h2conn-local c)) 1))))
+              (fx>= p (_cu/imax 1 (fxshr (h2settings-initial-window-size (h2conn-local c)) 1))))
          (values (h2stream-with-recv-pending (h2stream-with-recv-window st (fx+ (h2stream-recv-window st) inc)) 0)
                  (cons (fr/h2-encode-window-update sid inc) out)))
         (t (values (h2stream-with-recv-pending st p) out)))))
@@ -695,9 +688,9 @@
         (fail c 3 "http2: DATA exceeds the connection flow-control window" ev out)
         (let* ((lim (h2conn-limits c))
                (auto (h2limits-auto-window lim))
-               (p (if auto (imin (fx+ (h2win-pending w) flow) 2147483647) (h2win-pending w)))
-               (inc (if auto (imin p (fx- 2147483647 cw)) 0))
-               (repl (and auto (fx> inc 0) (fx>= p (fxshr (imax (h2limits-conn-window lim) 65535) 1))))
+               (p (if auto (_cu/imin (fx+ (h2win-pending w) flow) 2147483647) (h2win-pending w)))
+               (inc (if auto (_cu/imin p (fx- 2147483647 cw)) 0))
+               (repl (and auto (fx> inc 0) (fx>= p (fxshr (_cu/imax (h2limits-conn-window lim) 65535) 1))))
                (w2 (make-h2win (h2win-send w) (if repl (fx+ cw inc) cw) (if repl 0 p)))
                (c1 (h2conn-with-win c w2))
                (out1 (if repl (cons (fr/h2-encode-window-update 0 inc) out) out))
@@ -914,7 +907,7 @@
       acc
       (let ((st (get m (car ks))))
         (max-send-window m (cdr ks) (if (and (not (null st)) (send-shiftable (h2stream-state st)))
-                                      (imax acc (h2stream-send-window st))
+                                      (_cu/imax acc (h2stream-send-window st))
                                       acc)))))
 
   ;; True when ps sets SETTINGS_INITIAL_WINDOW_SIZE.
@@ -1033,7 +1026,7 @@
   ;; GOAWAY from the peer: its last-stream id (about our streams) is kept apart from the one we announced.
   (def- on-goaway ((c H2Conn) (last i64) (code i64) (debug str) (ev (list H2Event)) (out (list str))) -> Step
     (values (h2conn-with-ids (h2conn-with-goaway c (fxor (h2conn-goaway c) 2))
-                             (h2ids-with-goaway-last (h2conn-ids c) (imin last (h2ids-goaway-last (h2conn-ids c)))))
+                             (h2ids-with-goaway-last (h2conn-ids c) (_cu/imin last (h2ids-goaway-last (h2conn-ids c)))))
             (cons (EvGoaway last code debug) ev) out))
 
   ;; ---------------------------------------------------------------------------
@@ -1114,7 +1107,7 @@
       (if (fx= em cur)
         (values c "")
         (values (h2conn-with-ids c (h2ids-with-empty ids em))
-                (if (fx> em (imax 0 (h2limits-max-empty-frames (h2conn-limits c)))) "http2: too many consecutive empty frames" "")))))
+                (if (fx> em (_cu/imax 0 (h2limits-max-empty-frames (h2conn-limits c)))) "http2: too many consecutive empty frames" "")))))
 
   ;; Run of frames without progress after a frame of kind k was handled (progressed: it produced a progress event):
   ;; progress clears the run, a non-final header fragment leaves it, anything else (control frames, frames ignored on
@@ -1126,7 +1119,7 @@
       (if (fx= idle cur)
         (values c "")
         (values (h2conn-with-ids c (h2ids-with-idle ids idle))
-                (if (fx> idle (imax 1 (h2limits-max-control-frames (h2conn-limits c))))
+                (if (fx> idle (_cu/imax 1 (h2limits-max-control-frames (h2conn-limits c))))
                   "http2: too many consecutive frames without progress"
                   "")))))
 
@@ -1187,7 +1180,7 @@
     -> (values H2Conn (list H2Event) (list str) i64)
     (cond
       ((fx= (h2conn-phase c) 3) (values (h2conn-with-buf c (in-empty)) ev out ob))
-      ((fx> ob (imin (h2limits-max-reply-bytes (h2conn-limits c)) 33554432))
+      ((fx> ob (_cu/imin (h2limits-max-reply-bytes (h2conn-limits c)) 33554432))
        (bind ((c2 H2Conn) (ev2 (list H2Event)) (out2 (list str))) (reply-flood c ev out) (values (h2conn-with-buf c2 (in-empty)) ev2 out2 ob)))
       ((fx= (h2conn-phase c) 0)
        (let ((pr (check-preface buf off)))
@@ -1218,7 +1211,7 @@
   ;; max-reply-bytes (at most 32 MiB) within one feed as a flood.
   (def- feed-pieces ((c H2Conn) (held str) (data str) (off i64) (ev (list H2Event)) (out (list str)) (ob i64)) -> Step
     (let* ((n (len data))
-           (end (imin n (fx+ off 16777216)))
+           (end (_cu/imin n (fx+ off 16777216)))
            (piece (if (and (fx= off 0) (fx= end n)) data (sub data off end)))
            (buf (if (fx= (len held) 0) piece (cat held piece))))
       (bind ((c2 H2Conn) (ev2 (list H2Event)) (out2 (list str)) (ob2 i64)) (feed-loop c buf 0 ev out ob)
@@ -1397,7 +1390,7 @@
         ((or (null st) (not (or (fx= (h2stream-state st) 3) (fx= (h2stream-state st) 5))) (h2stream-reset-local st))
          (res/Err "http2: stream is not open for sending"))
         ((not (h2stream-sent st)) (res/Err "http2: DATA before the final HEADERS"))
-        ((fx> n (imax 0 (imin (h2win-send (h2conn-win c)) (h2stream-send-window st))))
+        ((fx> n (_cu/imax 0 (_cu/imin (h2win-send (h2conn-win c)) (h2stream-send-window st))))
          (res/Err "http2: DATA exceeds the flow-control window"))
         ((fx> (framed-wire-len n mx 0) 67108864)
          (res/Err "http2: encoded DATA exceeds 64 MiB string limit"))
@@ -1464,7 +1457,7 @@
   ;; disabled, for the data of EvData events only: octets the application never receives (padding, and DATA dropped
   ;; or reset as a stream error) are returned by h2-conn-feed itself. A closed connection ignores it.
   (def h2-conn-consume ((c H2Conn) (sid i64) (n0 i64)) -> (pair H2Conn str)
-    (let ((n (imin n0 2147483647)))
+    (let ((n (_cu/imin n0 2147483647)))
       (if (or (fx<= n 0) (fx= (h2conn-phase c) 3))
         (cons c "")
         (let ((lim (h2conn-limits c)))
@@ -1489,7 +1482,7 @@
       (cons c "")
       (let* ((prev (last-sent c))
              (s1 (settings-sane s0))
-             (s (h2settings-with-enable-connect-protocol s1 (imax (h2settings-enable-connect-protocol s1) (h2settings-enable-connect-protocol prev))))
+             (s (h2settings-with-enable-connect-protocol s1 (_cu/imax (h2settings-enable-connect-protocol s1) (h2settings-enable-connect-protocol prev))))
              (pend (append (h2conn-pending c) (list s))))
         (cons (refresh-local c (h2conn-acked c) pend) (fr/h2-encode-settings (settings-diff prev s (h2conn-server c)))))))
 

@@ -15,14 +15,12 @@
           web-json-escape)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import html5 :as h5)
   (import raster_scan :as r)
   (import browser.bitmap_types :as pt)
   (import browser.legacy_parse :as lh)
   (import browser.web_media_cold :as wmc)
-
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
 
   (def web-json-escape ((s str)) -> str (wmc/web-json-escape s))
 
@@ -106,7 +104,7 @@
       (ser-legacy-kids (cdr ks) depth cap (ser-legacy-go (car ks) depth cap sb))))
 
   (def web-serialize-svg-node ((nd lh/LegacyNode) (max-bytes i64)) -> str
-    (let ((cap (clampi max-bytes 0 262144)))
+    (let ((cap (_cu/clampi max-bytes 0 262144)))
       (if (fx<= cap 0)
         ""
         (let* (((sb !strbuf) (ser-legacy-go nd 0 cap (strbuf-new 256)))
@@ -157,7 +155,7 @@
       (ser-h5-kids doc (cdr ks) depth cap (ser-h5-go doc (car ks) depth cap sb))))
 
   (def web-serialize-h5-svg ((doc h5/HtmlDoc) (nid i64) (max-bytes i64)) -> str
-    (let ((cap (clampi max-bytes 0 262144)))
+    (let ((cap (_cu/clampi max-bytes 0 262144)))
       (if (or (fx<= cap 0) (fx< nid 0))
         ""
         (let* (((sb !strbuf) (ser-h5-go doc nid 0 cap (strbuf-new 256)))

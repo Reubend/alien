@@ -28,6 +28,7 @@
           budget-allow-add? budget-pixel-ok? budget-bipc-add lim-i64->str)
 
   (import browser.verify_sec :as vs)
+  (import common_util :as _cu)
 
   ;; Browser capability bitmask constants (docs/ALIEN-BROWSER-DESIGN.md §2.3).
   (def CAP-NET-SAME-ORIGIN () -> i64 1)
@@ -91,13 +92,6 @@
     (max-embed-depth i64)
     (max-reassembly-bytes i64))
 
-  ;; Clamp an integer into [lo, hi].
-  (def- clamp-i64 ((x i64) (lo i64) (hi i64)) -> i64
-    (cond
-      ((fx< x lo) lo)
-      ((fx> x hi) hi)
-      (t x)))
-
   ;; Default AlienBrowser resource limits from docs/ALIEN-BROWSER-DESIGN.md §4.2.
   (def browser-default-limits () -> BrowserLimits
     (make-browserlimits
@@ -109,39 +103,39 @@
   ;; Clamp caller-supplied limits against hard repository and runtime ceilings.
   (def browser-clamp-limits ((l BrowserLimits)) -> BrowserLimits
     (make-browserlimits
-      (clamp-i64 (browserlimits-max-doc-bytes l) 1024 16777216)
-      (clamp-i64 (browserlimits-max-response-bytes l) 1024 16777216)
-      (clamp-i64 (browserlimits-max-decompress-ratio l) 1 100)
-      (clamp-i64 (browserlimits-max-redirects l) 0 5)
-      (clamp-i64 (browserlimits-max-depth l) 1 128)
-      (clamp-i64 (browserlimits-max-nodes l) 1 100000)
-      (clamp-i64 (browserlimits-max-styles l) 1 4096)
-      (clamp-i64 (browserlimits-max-style-depth l) 1 8)
-      (clamp-i64 (browserlimits-max-strings l) 1 65536)
-      (clamp-i64 (browserlimits-max-string-bytes l) 1024 16777216)
-      (clamp-i64 (browserlimits-max-viewport-pixels l) 1 8294400)
-      (clamp-i64 (browserlimits-max-image-bytes l) 1024 16777216)
-      (clamp-i64 (browserlimits-max-image-pixels l) 1 8294400)
-      (clamp-i64 (browserlimits-max-total-decoded-image-bytes l) 4096 67108864)
-      (clamp-i64 (browserlimits-max-data-image-bytes l) 1024 1048576)
-      (clamp-i64 (browserlimits-max-font-bytes l) 1024 8388608)
-      (clamp-i64 (browserlimits-max-subresources l) 0 128)
-      (clamp-i64 (browserlimits-max-glyph-cache-entries l) 16 8192)
-      (clamp-i64 (browserlimits-max-glyph-cache-bytes l) 4096 16777216)
-      (clamp-i64 (browserlimits-max-display-cmds l) 16 250000)
-      (clamp-i64 (browserlimits-max-inflight-frames-per-tab l) 1 8)
-      (clamp-i64 (browserlimits-max-vm-fuel l) 100 2000000)
-      (clamp-i64 (browserlimits-max-vm-work l) 100 4000000)
-      (clamp-i64 (browserlimits-max-tab-cumulative-fuel l) 1000 50000000)
-      (clamp-i64 (browserlimits-max-vm-heap-objs l) 16 65536)
-      (clamp-i64 (browserlimits-max-vm-heap-bytes l) 4096 16777216)
-      (clamp-i64 (browserlimits-max-dom-mutations l) 1 20000)
-      (clamp-i64 (browserlimits-max-pending-timers l) 0 64)
-      (clamp-i64 (browserlimits-max-microtasks-per-turn l) 0 512)
-      (clamp-i64 (browserlimits-max-selector-work l) 100 1000000)
-      (clamp-i64 (browserlimits-max-embeds l) 0 4)
-      (clamp-i64 (browserlimits-max-embed-depth l) 1 4)
-      (clamp-i64 (browserlimits-max-reassembly-bytes l) 65536 134217728)))
+      (_cu/clampi (browserlimits-max-doc-bytes l) 1024 16777216)
+      (_cu/clampi (browserlimits-max-response-bytes l) 1024 16777216)
+      (_cu/clampi (browserlimits-max-decompress-ratio l) 1 100)
+      (_cu/clampi (browserlimits-max-redirects l) 0 5)
+      (_cu/clampi (browserlimits-max-depth l) 1 128)
+      (_cu/clampi (browserlimits-max-nodes l) 1 100000)
+      (_cu/clampi (browserlimits-max-styles l) 1 4096)
+      (_cu/clampi (browserlimits-max-style-depth l) 1 8)
+      (_cu/clampi (browserlimits-max-strings l) 1 65536)
+      (_cu/clampi (browserlimits-max-string-bytes l) 1024 16777216)
+      (_cu/clampi (browserlimits-max-viewport-pixels l) 1 8294400)
+      (_cu/clampi (browserlimits-max-image-bytes l) 1024 16777216)
+      (_cu/clampi (browserlimits-max-image-pixels l) 1 8294400)
+      (_cu/clampi (browserlimits-max-total-decoded-image-bytes l) 4096 67108864)
+      (_cu/clampi (browserlimits-max-data-image-bytes l) 1024 1048576)
+      (_cu/clampi (browserlimits-max-font-bytes l) 1024 8388608)
+      (_cu/clampi (browserlimits-max-subresources l) 0 128)
+      (_cu/clampi (browserlimits-max-glyph-cache-entries l) 16 8192)
+      (_cu/clampi (browserlimits-max-glyph-cache-bytes l) 4096 16777216)
+      (_cu/clampi (browserlimits-max-display-cmds l) 16 250000)
+      (_cu/clampi (browserlimits-max-inflight-frames-per-tab l) 1 8)
+      (_cu/clampi (browserlimits-max-vm-fuel l) 100 2000000)
+      (_cu/clampi (browserlimits-max-vm-work l) 100 4000000)
+      (_cu/clampi (browserlimits-max-tab-cumulative-fuel l) 1000 50000000)
+      (_cu/clampi (browserlimits-max-vm-heap-objs l) 16 65536)
+      (_cu/clampi (browserlimits-max-vm-heap-bytes l) 4096 16777216)
+      (_cu/clampi (browserlimits-max-dom-mutations l) 1 20000)
+      (_cu/clampi (browserlimits-max-pending-timers l) 0 64)
+      (_cu/clampi (browserlimits-max-microtasks-per-turn l) 0 512)
+      (_cu/clampi (browserlimits-max-selector-work l) 100 1000000)
+      (_cu/clampi (browserlimits-max-embeds l) 0 4)
+      (_cu/clampi (browserlimits-max-embed-depth l) 1 4)
+      (_cu/clampi (browserlimits-max-reassembly-bytes l) 65536 134217728)))
 
   ;; Verified overflow-safe subtractive resource check.
   (def budget-allow-add? ((used i64) (need i64) (limit i64)) -> bool

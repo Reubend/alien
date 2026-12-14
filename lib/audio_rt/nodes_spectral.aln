@@ -16,6 +16,7 @@
     make-synth-room-ir)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import ml.math_pure :as mp)
   (import fft :as fft)
   (import dsp_spectral :as dsx)
@@ -40,10 +41,6 @@
       ((fx> n 576460752303423488) (error "audio_rt.nodes_spectral: next-pow2 input exceeds 2^59"))
       ((fx>= p n) p)
       (t (next-pow2 n (fx* p 2)))))
-
-  ;; log2 of a power of two p.
-  (def- log2p ((p i64) (k i64)) -> i64
-    (if (fx<= p 1) k (log2p (fxshr p 1) (fx+ k 1))))
 
   ;; Guarded + denormal-flushed expression (`TF32` or `TF32x4`) for §5.3 state stores.
   (def- safe-t ((ty ir/Ty) (u ir/Expr)) -> ir/Expr
@@ -71,7 +68,7 @@
       (error "audio_rt.nodes_spectral: stft-ola requires n in {64, 128, 256, 512, 1024, 2048, 4096}")
       (let* ((f32 (ir/TF32)) (i32 (ir/TI32)) (v4 (ir/TF32x4))
            (hop (fxshr n 1))
-           (hop-k (log2p hop 0))
+           (hop-k (_cu/ilog2-i64 hop 0))
            (pfx (cat "stft" (str n)))
            (regs (append (nfft/fft-const-regions pfx n)
                          (list (ir/make-region "win" (ir/EF32) n 16 (ir/KConst) "")

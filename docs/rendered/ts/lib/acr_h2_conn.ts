@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 96 fns, 16 structs | 31 effectful]
+// [Alien pure view (ts) | 94 fns, 16 structs | 31 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -60,6 +60,8 @@ function al_div(a: any, b: any): any { // integers (BigInt): floored division (r
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 import * as net from "./acr_net";
+
+import * as _cu from "./common_util";
 
 import * as acr_h2_hpack from "./acr_h2_hpack";
 
@@ -443,12 +445,6 @@ export namespace acr_h2_conn {
     }
   }
 
-  /** Return t for message-framing/routing fields forbidden in trailers (RFC 9110 Section 6.5.1). */
-  // local
-  function forbiddenTrailerP(k: string): boolean {
-    return (al_equal(k, "content-length") || (al_equal(k, "host") || al_equal(k, "te")));
-  }
-
   /** Case-insensitive ASCII byte equality over equal-length strings a and b from index i. */
   // local
   function asciiCiEqLoop(a: string, b: string, i: bigint, n: bigint): boolean {
@@ -479,12 +475,6 @@ export namespace acr_h2_conn {
     return al_or(asciiCiEq(scheme, "http"), () => asciiCiEq(scheme, "https"));
   }
 
-  /** Return t for space or horizontal tab. */
-  // local
-  function hdrWsP(c: bigint): boolean {
-    return (al_bool((c === 32n)) || al_bool((c === 9n)));
-  }
-
   /** Return t when a field value has only valid RFC 9110 bytes and no leading or trailing whitespace. */
   // local
   function hdrValueOk(v: string): boolean {
@@ -493,8 +483,8 @@ export namespace acr_h2_conn {
       return true;
     } else {
       return (
-        (!(al_truthy(hdrWsP(al_at(v, 0n)))))
-          ? ((!(al_truthy(hdrWsP(al_at(v, al_wrap((n - 1n))))))) ? hdrValueOkLoop(v, 0n, n) : null)
+        (!(al_truthy(_cu.wsByteP(al_at(v, 0n)))))
+          ? ((!(al_truthy(_cu.wsByteP(al_at(v, al_wrap((n - 1n))))))) ? hdrValueOkLoop(v, 0n, n) : null)
           : null
       );
     }
@@ -649,7 +639,7 @@ export namespace acr_h2_conn {
         }
       } else if (al_truthy(connSpecificHdrP(k))) {
         return phFail(ph, ("connection-specific header " + k));
-      } else if (((mode === 2n) && al_truthy(forbiddenTrailerP(k)))) {
+      } else if (((mode === 2n) && al_truthy(_cu.gsForbiddenTrailerP(k)))) {
         return phFail(ph, ("forbidden trailer header " + k));
       } else if (al_equal(k, "te")) {
         if (((!(al_equal(v, "trailers"))) || frags.has("te"))) {
@@ -1122,11 +1112,11 @@ export namespace acr_h2_conn {
   /** Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap. */
   /** @caps (!io !actors) */
   export function srvResetStreamChecked(ss: H2SrvState, sid: bigint, errCode: bigint): H2SrvState | null {
-    const __xar_t18_tmp502 = srvCountRst(ss);
-    if ((__xar_t18_tmp502 === null)) {
+    const __xar_t18_tmp504 = srvCountRst(ss);
+    if ((__xar_t18_tmp504 === null)) {
       return null;
     } else {
-      const ss1 = __xar_t18_tmp502;
+      const ss1 = __xar_t18_tmp504;
       return srvResetStream(ss1, sid, errCode);
     }
   }
@@ -1223,11 +1213,11 @@ export namespace acr_h2_conn {
    */
   /** @caps (!io !actors) */
   export function srvOnRst(ss: H2SrvState, sid: bigint): H2SrvState | null {
-    const __xar_t18_tmp502 = srvCountRst(ss);
-    if ((__xar_t18_tmp502 === null)) {
+    const __xar_t18_tmp504 = srvCountRst(ss);
+    if ((__xar_t18_tmp504 === null)) {
       return null;
     } else {
-      const ss1 = __xar_t18_tmp502;
+      const ss1 = __xar_t18_tmp504;
       send(h2srvstateWriter(ss1), H2WCancelStream(sid));
       return srvWorkerCancel(h2srvstateWithActive(srvDropStream(ss1, sid), activeClear(h2srvstateActive(ss1), sid, 1n)), sid);
     }
@@ -1591,11 +1581,11 @@ export namespace acr_h2_conn {
   /** @caps !actors */
   export function srvSendResp(writer: Pid<H2WriterCmd>, sid: bigint, status: bigint, headers: ReadonlyMap<string, string>, body: string): boolean {
     {
-      const __xar_t18_tmp502 = respEarlyHintsInfo(status, headers);
-      if ((__xar_t18_tmp502 === null)) {
+      const __xar_t18_tmp504 = respEarlyHintsInfo(status, headers);
+      if ((__xar_t18_tmp504 === null)) {
         null;
       } else {
-        const info = __xar_t18_tmp502;
+        const info = __xar_t18_tmp504;
         send(writer, H2WSendInfo(sid, info));
       }
     }

@@ -21,6 +21,7 @@
           v14-radio-group-update v14-toggle-key?)
 
   (import browser.verify_sec :as vs)
+  (import common_util :as _cu)
   (import browser.web_v17 :as w17)
   (import browser.css_core :as css)
 
@@ -67,16 +68,11 @@
 
   ;; --- Pure Byte & Number Helpers ---
 
-  (def- ws? ((b i64)) -> bool (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 12) (fx= b 13)))
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64 (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
   (def- trim-l ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ws? (byte s i))) (trim-l s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/html-ws? (byte s i))) (trim-l s (fx+ i 1) n) i))
 
   (def- trim-r ((s str) (i i64) (e i64)) -> i64
-    (if (and (fx> e i) (ws? (byte s (fx- e 1)))) (trim-r s i (fx- e 1)) e))
+    (if (and (fx> e i) (_cu/html-ws? (byte s (fx- e 1)))) (trim-r s i (fx- e 1)) e))
 
   (def- trim-s ((s str)) -> str
     (let* ((n (len s)) (a (trim-l s 0 n)) (b (trim-r s a n)))
@@ -128,7 +124,7 @@
     (cond
       ((or (fx>= i end) (fx>= cnt 16)) (reverse (cons (trim-s (sub s start end)) acc)))
       ((fx= (byte s i) 40) (split-args-go s (fx+ i 1) end start (fx+ d 1) acc cnt))
-      ((fx= (byte s i) 41) (split-args-go s (fx+ i 1) end start (imax 0 (fx- d 1)) acc cnt))
+      ((fx= (byte s i) 41) (split-args-go s (fx+ i 1) end start (_cu/imax 0 (fx- d 1)) acc cnt))
       ((and (fx= d 0) (fx= (byte s i) 44))
        (split-args-go s (fx+ i 1) end (fx+ i 1) 0 (cons (trim-s (sub s start i)) acc) (fx+ cnt 1)))
       (t (split-args-go s (fx+ i 1) end start d acc cnt))))
@@ -149,15 +145,15 @@
   (def- parse-scale-pct ((tok str)) -> i64
     (let* ((s (trim-s tok)) (n (len s)) (m (css/css-milli s)))
       (if (or (fx= n 0) (fx<= m 0)) 100
-        (clampi (if (fx= (byte s (fx- n 1)) 37) (fx/ m 1000) (fx/ m 10)) 25 400))))
+        (_cu/clampi (if (fx= (byte s (fx- n 1)) 37) (fx/ m 1000) (fx/ m 10)) 25 400))))
 
   (def- parse-trans-go ((s str) (i i64) (n i64) (tx i64) (ty i64) (txp i64) (typ i64) (sx i64) (sy i64) (ops i64)) -> Transform2D
     (let ((j (trim-l s i n)))
       (if (or (fx>= j n) (fx>= ops 16))
-        (let ((ctx (clampi tx -4096 4096)) (cty (clampi ty -4096 4096))
-              (csx (clampi sx 25 400)) (csy (clampi sy 25 400)))
+        (let ((ctx (_cu/clampi tx -4096 4096)) (cty (_cu/clampi ty -4096 4096))
+              (csx (_cu/clampi sx 25 400)) (csy (_cu/clampi sy 25 400)))
           (if (and (v14-transform-sticky-guard? ctx cty csx 0) (v14-transform-sticky-guard? ctx cty csy 0))
-            (make-transform2d ctx cty csx csy (clampi txp -400 400) (clampi typ -400 400))
+            (make-transform2d ctx cty csx csy (_cu/clampi txp -400 400) (_cu/clampi typ -400 400))
             (v14-identity-transform)))
         (let* ((op (bytes-find-byte s j 40)) (cl (if (fx< op 0) -1 (match-paren s (fx+ op 1) n 0))))
           (if (fx< cl 0)
@@ -174,17 +170,17 @@
                    (dy (cond ((equal fnm "translatey") (parse-trans-tok a0))
                              ((and (equal fnm "translate") (fx> (len a1) 0)) (parse-trans-tok a1))
                              (t (cons nil 0))))
-                   (tx1 (if (or (not is-tx) (car dx)) tx (clampi (fx+ tx (cdr dx)) -4096 4096)))
-                   (txp1 (if (and is-tx (car dx)) (clampi (fx+ txp (cdr dx)) -400 400) txp))
-                   (ty1 (if (or (not is-ty) (car dy)) ty (clampi (fx+ ty (cdr dy)) -4096 4096)))
-                   (typ1 (if (and is-ty (car dy)) (clampi (fx+ typ (cdr dy)) -400 400) typ))
+                   (tx1 (if (or (not is-tx) (car dx)) tx (_cu/clampi (fx+ tx (cdr dx)) -4096 4096)))
+                   (txp1 (if (and is-tx (car dx)) (_cu/clampi (fx+ txp (cdr dx)) -400 400) txp))
+                   (ty1 (if (or (not is-ty) (car dy)) ty (_cu/clampi (fx+ ty (cdr dy)) -4096 4096)))
+                   (typ1 (if (and is-ty (car dy)) (_cu/clampi (fx+ typ (cdr dy)) -400 400) typ))
                    (nsx (if is-sx (parse-scale-pct a0) 100))
                    (nsy (cond ((equal fnm "scaley") (parse-scale-pct a0))
                               ((equal fnm "scale") (if (fx> (len a1) 0) (parse-scale-pct a1) nsx))
                               (t 100))))
               (parse-trans-go s (fx+ cl 1) n tx1 ty1 txp1 typ1
-                              (clampi (fx/ (fx* sx nsx) 100) 25 400)
-                              (clampi (fx/ (fx* sy nsy) 100) 25 400) (fx+ ops 1))))))))
+                              (_cu/clampi (fx/ (fx* sx nsx) 100) 25 400)
+                              (_cu/clampi (fx/ (fx* sy nsy) 100) 25 400) (fx+ ops 1))))))))
 
   ;; Parse CSS `transform` value into a verified bounded Transform2D (preserving % translations for box-relative resolution).
   (def v14-parse-transform ((raw str) (ref-w i64) (ref-h i64)) -> Transform2D
@@ -197,10 +193,10 @@
   (def v14-apply-transform-rect ((x i64) (y i64) (w i64) (h i64) (tr Transform2D)) -> (vec i64)
     (if (not (v14-transform-active? tr))
       (vec x y w h)
-      (let* ((nw (imax 1 (fx/ (fx* (imax 1 w) (transform2d-sx-pct tr)) 100)))
-             (nh (imax 1 (fx/ (fx* (imax 1 h) (transform2d-sy-pct tr)) 100)))
-             (dx (clampi (fx+ (transform2d-tx tr) (fx/ (fx* (imax 0 w) (transform2d-tx-pct tr)) 100)) -4096 4096))
-             (dy (clampi (fx+ (transform2d-ty tr) (fx/ (fx* (imax 0 h) (transform2d-ty-pct tr)) 100)) -4096 4096))
+      (let* ((nw (_cu/imax 1 (fx/ (fx* (_cu/imax 1 w) (transform2d-sx-pct tr)) 100)))
+             (nh (_cu/imax 1 (fx/ (fx* (_cu/imax 1 h) (transform2d-sy-pct tr)) 100)))
+             (dx (_cu/clampi (fx+ (transform2d-tx tr) (fx/ (fx* (_cu/imax 0 w) (transform2d-tx-pct tr)) 100)) -4096 4096))
+             (dy (_cu/clampi (fx+ (transform2d-ty tr) (fx/ (fx* (_cu/imax 0 h) (transform2d-ty-pct tr)) 100)) -4096 4096))
              (nx (fx+ (fx+ x dx) (fx/ (fx- w nw) 2)))
              (ny (fx+ (fx+ y dy) (fx/ (fx- h nh) 2))))
         (vec nx ny nw nh))))
@@ -213,8 +209,8 @@
     (if (or (null bs) (fx<= rem 0))
       (append (reverse acc) bs)
       (let* ((bx (car bs))
-             (dx (clampi (fx+ (transform2d-tx tr) (fx/ (fx* (imax 0 box-w) (transform2d-tx-pct tr)) 100)) -4096 4096))
-             (dy (clampi (fx+ (transform2d-ty tr) (fx/ (fx* (imax 0 box-h) (transform2d-ty-pct tr)) 100)) -4096 4096))
+             (dx (_cu/clampi (fx+ (transform2d-tx tr) (fx/ (fx* (_cu/imax 0 box-w) (transform2d-tx-pct tr)) 100)) -4096 4096))
+             (dy (_cu/clampi (fx+ (transform2d-ty tr) (fx/ (fx* (_cu/imax 0 box-h) (transform2d-ty-pct tr)) 100)) -4096 4096))
              (t-px (make-transform2d dx dy (transform2d-sx-pct tr) (transform2d-sy-pct tr) 0 0))
              (rt (v14-apply-transform-rect (funcall gx bx) (funcall gy bx) (funcall gw bx) (funcall gh bx) t-px)))
         (v14-transform-boxes-p (cdr bs) (fx- rem 1) box-w box-h tr gx gy gw gh with-rect
@@ -227,15 +223,15 @@
   (def v14-sticky-clamp-y ((orig-y i64) (top-px i64) (h i64) (scroll-y i64) (parent-y1 i64) (page-h i64) (depth i64)) -> i64
     (if (not (v14-transform-sticky-guard? 0 0 100 depth))
       orig-y
-      (let* ((lim-y1 (if (fx> parent-y1 0) (imin parent-y1 page-h) page-h))
-             (h-pos (imax 0 h))
+      (let* ((lim-y1 (if (fx> parent-y1 0) (_cu/imin parent-y1 page-h) page-h))
+             (h-pos (_cu/imax 0 h))
              (bot
                (cond
                  ((fx>= lim-y1 0) (fx- lim-y1 h-pos))
                  ((fx> h-pos (fx+ lim-y1 1152921504606846975)) orig-y)
                  (t (fx- lim-y1 h-pos))))
-             (max-y (imax orig-y bot))
-             (tp (clampi top-px -4096 4096))
+             (max-y (_cu/imax orig-y bot))
+             (tp (_cu/clampi top-px -4096 4096))
              (want
                (cond
                  ((and (fx>= scroll-y -1073741824) (fx<= scroll-y 1073741824))
@@ -243,7 +239,7 @@
                  ((and (fx> tp 0) (fx> scroll-y (fx- 1152921504606846975 tp))) max-y)
                  ((and (fx< tp 0) (fx< scroll-y (fx- -1152921504606846975 tp))) orig-y)
                  (t (fx+ scroll-y tp)))))
-        (clampi want orig-y max-y))))
+        (_cu/clampi want orig-y max-y))))
 
   ;; --- Typography V14: `text-overflow: ellipsis` & `word-break: break-word` ---
 
@@ -263,9 +259,9 @@
       (let ((b (byte s i)))
         (cond
           ((fx< b 128) (fx+ i 1))
-          ((fx< b 224) (imin n (fx+ i 2)))
-          ((fx< b 240) (imin n (fx+ i 3)))
-          (t (imin n (fx+ i 4)))))))
+          ((fx< b 224) (_cu/imin n (fx+ i 2)))
+          ((fx< b 240) (_cu/imin n (fx+ i 3)))
+          (t (_cu/imin n (fx+ i 4)))))))
 
   ;; Find byte offset after `k` UTF-8 codepoints in s.
   (def- utf8-prefix-end ((s str) (i i64) (n i64) (k i64)) -> i64
@@ -293,7 +289,7 @@
         (word-break-go s e1 n mc (cons (sub s i e1) acc) (fx+ cnt 1)))))
 
   (def v14-word-break-split ((word str) (max-chars i64)) -> (list str)
-    (let ((mc (imax 1 max-chars)))
+    (let ((mc (_cu/imax 1 max-chars)))
       (if (fx<= (utf8-count-cap word 0 (len word) mc 0) mc)
         (list word)
         (word-break-go word 0 (len word) mc nil 0))))
@@ -307,7 +303,7 @@
       (if (or (fx= vn 0) (fx> vn 24) (fx> mn 24)) -1
         (let* ((vm (css/css-milli vs0))
                (mm (if (fx= mn 0) 1000 (let ((x (css/css-milli ms0))) (if (fx> x 0) x 1000)))))
-          (clampi (fx/ (fx* (imax 0 vm) 100) mm) 0 100)))))
+          (_cu/clampi (fx/ (fx* (_cu/imax 0 vm) 100) mm) 0 100)))))
 
   ;; Compute `<meter>` `(pct . color-rgba)` via bounded integer css/css-milli (emerald/amber/rose).
   (def v14-meter-info ((val-s str) (min-s str) (max-s str) (low-s str) (high-s str) (opt-s str)) -> (pair i64 i64)
@@ -318,11 +314,11 @@
         (let* ((mn (if (fx= (len mn0) 0) 0 (css/css-milli mn0)))
                (mx0 (if (fx= (len mx0s) 0) 1000 (css/css-milli mx0s)))
                (mx (if (fx> mx0 mn) mx0 (fx+ mn 1000)))
-               (v (clampi (css/css-milli v0) mn mx))
-               (pct (clampi (fx/ (fx* (fx- v mn) 100) (fx- mx mn)) 0 100))
-               (has-lo (and (fx> (len lo0) 0) (fx<= (len lo0) 24))) (lo (if has-lo (clampi (css/css-milli lo0) mn mx) mn))
-               (has-hi (and (fx> (len hi0) 0) (fx<= (len hi0) 24))) (hi (if has-hi (clampi (css/css-milli hi0) lo mx) mx))
-               (has-op (and (fx> (len op0) 0) (fx<= (len op0) 24))) (op (if has-op (clampi (css/css-milli op0) mn mx) (fx/ (fx+ mn mx) 2)))
+               (v (_cu/clampi (css/css-milli v0) mn mx))
+               (pct (_cu/clampi (fx/ (fx* (fx- v mn) 100) (fx- mx mn)) 0 100))
+               (has-lo (and (fx> (len lo0) 0) (fx<= (len lo0) 24))) (lo (if has-lo (_cu/clampi (css/css-milli lo0) mn mx) mn))
+               (has-hi (and (fx> (len hi0) 0) (fx<= (len hi0) 24))) (hi (if has-hi (_cu/clampi (css/css-milli hi0) lo mx) mx))
+               (has-op (and (fx> (len op0) 0) (fx<= (len op0) 24))) (op (if has-op (_cu/clampi (css/css-milli op0) mn mx) (fx/ (fx+ mn mx) 2)))
                (in-lo (and has-lo (fx< v lo))) (in-hi (and has-hi (fx> v hi)))
                (op-lo (and has-lo (fx< op lo))) (op-hi (and has-hi (fx> op hi)))
                (col (cond

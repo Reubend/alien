@@ -27,6 +27,7 @@
           net-live-ws-exchange-v18 net-live-fetch-sse-v18)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import acr_net :as anet)
   (import acr_tls :as tls)
   (import acr_http :as http)
@@ -68,14 +69,6 @@
   (def net-live-aosn1-backend-id () -> i64
     (onp/BACKEND-BROWSER-LIVE))
 
-  ;; Strip optional IPv6 square brackets and lowercase an ASCII host or IP literal.
-  (def- strip-brackets-lower ((s str)) -> str
-    (let* ((n (len s))
-           (inner (if (and (fx>= n 2) (fx= (byte s 0) 91) (fx= (byte s (fx- n 1)) 93))
-                    (sub s 1 (fx- n 1))
-                    s)))
-      (bytes-ascii-downcase inner)))
-
   ;; True when lowercased host is a standard loopback hostname permitted only under explicit allow-loopback.
   (def- loopback-hostname-p ((h str)) -> bool
     (or (equal h "localhost") (equal h "localhost.localdomain")
@@ -114,8 +107,8 @@
   ;; Respects explicit allow-loopback for loopback tests while failing closed on metadata, link-local,
   ;; private/LAN/ULA, GUA-denied, and special-use DNS zones.
   (def net-live-aosn1-check-host-ip ((host str) (ip str) (allow-loopback bool)) -> (res/Result i64 str)
-    (let* ((h (strip-brackets-lower host))
-           (ip-s (strip-brackets-lower ip))
+    (let* ((h (_cu/fetch-norm-host host))
+           (ip-s (_cu/fetch-norm-host ip))
            (h-is-ip (or (res/ok-p (onu/os-net-parse-ipv4 h))
                         (res/ok-p (onu/os-net-parse-ipv6-canonical h)))))
       (cond
@@ -138,7 +131,7 @@
   (def- classify-dns-ips ((ips (list str)) (want-zone i64)) -> (res/Result i64 str)
     (if (null ips)
       (if (fx>= want-zone 1) (res/Ok want-zone) (res/Err "ERR_ANET2_DNS: no valid DNS answers"))
-      (let ((ip-s (strip-brackets-lower (car ips))))
+      (let ((ip-s (_cu/fetch-norm-host (car ips))))
         (match (onu/os-net-parse-ipv4 ip-s)
           ((res/Ok os)
            (let* ((a (at os 0)) (b (at os 1)) (c (at os 2)) (d (at os 3))

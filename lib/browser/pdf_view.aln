@@ -11,6 +11,7 @@
           pdf-open-and-lower pdf-render-frame pdf-render-png)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import pdf :as pdf)
   (import pdf_read :as prd)
   (import browser.verify_sec :as vs)
@@ -35,7 +36,7 @@
     (if (or (fx>= pos n) (fx>= (len acc) max-lines))
       (reverse acc)
       (let* ((lim-end (let ((e (fx+ pos max-cols))) (if (fx< e n) e n)))
-             (nl (find-nl s pos lim-end)))
+             (nl (_cu/find-sse-eol s pos lim-end)))
         (if (fx>= nl 0)
           (let ((nxt (if (and (fx= (byte s nl) 13) (fx< (fx+ nl 1) n) (fx= (byte s (fx+ nl 1)) 10))
                        (fx+ nl 2) (fx+ nl 1))))
@@ -49,12 +50,6 @@
                         (fx+ lim-end 1))
                        (t lim-end))))
             (split-pdf-lines s nxt n max-cols max-lines (cons (sub s pos lim-end) acc)))))))
-
-  (def- find-nl ((s str) (i i64) (end i64)) -> i64
-    (cond
-      ((fx>= i end) -1)
-      ((or (fx= (byte s i) 10) (fx= (byte s i) 13)) i)
-      (t (find-nl s (fx+ i 1) end))))
 
   ;; Maximum URI length retained by the sandboxed PDF viewer; longer URIs are rejected and clipped before retention.
   (def- PDF-MAX-URI-BYTES () -> i64 8192)

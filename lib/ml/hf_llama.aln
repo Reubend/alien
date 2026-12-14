@@ -8,6 +8,7 @@
 
 (module ml.hf_llama
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.philox :as ph)
   (import ml.tensor :as ten)
@@ -54,12 +55,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Internal validation and tensor helpers
   ;; ---------------------------------------------------------------------------
-
-  ;; Returns the element at index idx in a list of i64.
-  (def- nth-i64 ((xs (list i64)) (idx i64)) -> i64
-    (if (fx= idx 0)
-      (car xs)
-      (nth-i64 (cdr xs) (fx- idx 1))))
 
   ;; Validates all LlamaConfig hyperparameters and raises a descriptive error on invalid values.
   (def- validate-llama-cfg ((cfg LlamaConfig)) -> bool
@@ -155,11 +150,11 @@
          (cond
            ((fx= r 2)
             (let ((sh (ten/tensor-shape next-token-id)))
-              (if (and (fx= (nth-i64 sh 0) batch-size) (fx= (nth-i64 sh 1) 1))
+              (if (and (fx= (_cu/nth-i64 sh 0) batch-size) (fx= (_cu/nth-i64 sh 1) 1))
                 next-token-id
                 (error "hf_llama: next-token-id tensor must have shape (B, 1)"))))
            ((fx= r 1)
-            (if (fx= (nth-i64 (ten/tensor-shape next-token-id) 0) batch-size)
+            (if (fx= (_cu/nth-i64 (ten/tensor-shape next-token-id) 0) batch-size)
               (ten/t-unsqueeze next-token-id 1)
               (error "hf_llama: 1D next-token-id tensor length must match batch-size")))
            (t (error "hf_llama: next-token-id tensor must have rank 1 or 2")))))
@@ -176,7 +171,7 @@
            ((not (or (eq dt 'i32) (eq dt 'i64)))
             (error "llama-generate: prompt tensor must have integer dtype"))
            ((fx= r 1) (ten/tensor-to-list prompt-ids))
-           ((and (fx= r 2) (fx= (nth-i64 (ten/tensor-shape prompt-ids) 0) 1))
+           ((and (fx= r 2) (fx= (_cu/nth-i64 (ten/tensor-shape prompt-ids) 0) 1))
             (ten/tensor-to-list prompt-ids))
            (t (error "llama-generate: prompt tensor must have shape (T,) or (1, T)")))))
       (t (error "llama-generate: prompt-ids must be a non-empty list of i64 or Tensor"))))
@@ -195,10 +190,10 @@
       ((fx= n-rep 1) kv)
       (t
        (let* ((sh (ten/tensor-shape kv))
-              (b (nth-i64 sh 0))
-              (nkv (nth-i64 sh 1))
-              (s (nth-i64 sh 2))
-              (dh (nth-i64 sh 3))
+              (b (_cu/nth-i64 sh 0))
+              (nkv (_cu/nth-i64 sh 1))
+              (s (_cu/nth-i64 sh 2))
+              (dh (_cu/nth-i64 sh 3))
               (expanded (ten/t-expand (ten/t-unsqueeze kv 2) (list b nkv n-rep s dh))))
          (ten/t-reshape (ten/t-contiguous expanded) (list b (fx* nkv n-rep) s dh))))))
 
@@ -452,10 +447,10 @@
   ;; Pads a freshly computed prefill KV tensor (B, n_kv_heads, T, D) to max-seq along axis 2.
   (def- kv-pad-to-max ((kv-4d ten/Tensor) (max-seq i64)) -> ten/Tensor
     (let* ((sh (ten/tensor-shape kv-4d))
-           (b (nth-i64 sh 0))
-           (nkv (nth-i64 sh 1))
-           (tlen (nth-i64 sh 2))
-           (dh (nth-i64 sh 3))
+           (b (_cu/nth-i64 sh 0))
+           (nkv (_cu/nth-i64 sh 1))
+           (tlen (_cu/nth-i64 sh 2))
+           (dh (_cu/nth-i64 sh 3))
            (dt (ten/tensor-dtype kv-4d)))
       (if (fx= tlen max-seq)
         kv-4d
@@ -471,7 +466,7 @@
            (suffix (cons new-4d tail))
            (prefix (cond
                      ((fx= past-len 0) nil)
-                     ((fx= (nth-i64 (ten/tensor-shape buf-4d) 2) past-len) buf-4d)
+                     ((fx= (_cu/nth-i64 (ten/tensor-shape buf-4d) 2) past-len) buf-4d)
                      (t (ten/t-slice buf-4d 2 0 past-len))))
            (parts (if (null prefix) suffix (cons prefix suffix)))
            (full (if (null (cdr parts)) new-4d (ops/t-concat parts 2)))
@@ -511,11 +506,11 @@
     (let* ((qsh (ten/tensor-shape q))
            (ksh (ten/tensor-shape k))
            (b (car qsh))
-           (nh (nth-i64 qsh 1))
-           (nkv (nth-i64 ksh 1))
-           (tlen (nth-i64 qsh 2))
-           (s (nth-i64 ksh 2))
-           (d (nth-i64 qsh 3))
+           (nh (_cu/nth-i64 qsh 1))
+           (nkv (_cu/nth-i64 ksh 1))
+           (tlen (_cu/nth-i64 qsh 2))
+           (s (_cu/nth-i64 ksh 2))
+           (d (_cu/nth-i64 qsh 3))
            (dt (ten/tensor-dtype q))
            (rows (fx* (fx/ nh nkv) tlen))
            (grouped (if (fx= nh nkv) q (ten/t-reshape q (list b nkv rows d))))
@@ -541,8 +536,8 @@
            (eps (llamaconfig-rms-norm-eps cfg))
            (theta (llamaconfig-rope-theta cfg))
            (xsh (ten/tensor-shape x))
-           (b (nth-i64 xsh 0))
-           (tlen (nth-i64 xsh 1))
+           (b (_cu/nth-i64 xsh 0))
+           (tlen (_cu/nth-i64 xsh 1))
            (p (cat "model.layers." (str li)))
            (in-ln-w (param-get params (cat p ".input_layernorm.weight")))
            (post-ln-w (param-get params (cat p ".post_attention_layernorm.weight")))
@@ -597,8 +592,8 @@
     (let* ((_ (validate-llama-cfg cfg))
            (ids (normalize-token-ids token-ids))
            (ish (ten/tensor-shape ids))
-           (b (nth-i64 ish 0))
-           (tlen (nth-i64 ish 1)))
+           (b (_cu/nth-i64 ish 0))
+           (tlen (_cu/nth-i64 ish 1)))
       (cond
         ((fx<= b 0) (error "llama-forward: batch size must be positive"))
         ((fx<= tlen 0) (error "llama-forward: sequence length must be positive"))
@@ -625,9 +620,9 @@
       (t
        (let* ((logits (llama-forward cfg params input-ids))
               (lsh (ten/tensor-shape logits))
-              (b (nth-i64 lsh 0))
-              (tlen (nth-i64 lsh 1))
-              (v (nth-i64 lsh 2))
+              (b (_cu/nth-i64 lsh 0))
+              (tlen (_cu/nth-i64 lsh 1))
+              (v (_cu/nth-i64 lsh 2))
               (bt (fx* b tlen))
               (flat-logits (ten/t-reshape logits (list bt v)))
               (flat-targets (ten/t-reshape target-ids (list bt))))
@@ -640,8 +635,8 @@
     (let* ((_ (validate-llama-cfg cfg))
            (ids (normalize-token-ids prompt-ids))
            (ish (ten/tensor-shape ids))
-           (b (nth-i64 ish 0))
-           (tlen (nth-i64 ish 1))
+           (b (_cu/nth-i64 ish 0))
+           (tlen (_cu/nth-i64 ish 1))
            (max-seq (llamaconfig-max-seq-len cfg)))
       (cond
         ((fx<= b 0) (error "llama-prefill: batch size must be positive"))
@@ -828,12 +823,12 @@
     (let* ((sh (ten/tensor-shape logits))
            (r (ten/tensor-rank logits)))
       (cond
-        ((or (not (fx= r 3)) (not (fx= (nth-i64 sh 0) 1)))
+        ((or (not (fx= r 3)) (not (fx= (_cu/nth-i64 sh 0) 1)))
          (error "llama-logits-argmax: logits must have shape (1, T, V)"))
-        ((or (fx<= (nth-i64 sh 1) 0) (fx<= (nth-i64 sh 2) 0))
+        ((or (fx<= (_cu/nth-i64 sh 1) 0) (fx<= (_cu/nth-i64 sh 2) 0))
          (error "llama-logits-argmax: logits must have positive sequence length and vocab size"))
         (t
-         (let* ((tlen (nth-i64 sh 1))
+         (let* ((tlen (_cu/nth-i64 sh 1))
                 (last-slice (ten/t-slice logits 1 (fx- tlen 1) tlen))
                 (vals (ten/tensor-to-list last-slice)))
            (argmax-f64-loop (cdr vals) 1 0 (car vals)))))))

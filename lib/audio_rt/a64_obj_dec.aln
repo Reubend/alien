@@ -18,6 +18,7 @@
     decode-elf64-reloc decode-macho64-reloc)
 
   (import result :as res)
+  (import common_util :as _cu)
 
   ;; Object format tag: ELF64 relocatable object (`ET_REL`).
   (def OBJ-FMT-ELF () -> i64 1)
@@ -56,10 +57,6 @@
   ;; True when `[off, off + sz)` lies within `[0, total)` without fixnum overflow.
   (def- span-ok ((off i64) (sz i64) (total i64)) -> bool
     (and (fx>= off 0) (fx>= sz 0) (fx<= off total) (fx<= sz (fx- total off))))
-
-  ;; Read unsigned 16-bit LE integer at `off` (caller ensures `off + 2 <= len`).
-  (def- rd-u16 ((bs str) (off i64)) -> i64
-    (fxor (byte bs off) (fxshl (byte bs (fx+ off 1)) 8)))
 
   ;; Read unsigned 32-bit LE integer at `off` (fits cleanly in positive 61-bit fixnum).
   (def- rd-u32 ((bs str) (off i64)) -> i64
@@ -147,12 +144,8 @@
     (let ((en (find-nul bs off (fx+ off 16))))
       (cond
         ((fx< en 0) (res/Ok (sub bs off (fx+ off 16))))
-        ((all-zero-p bs en (fx+ off 16)) (res/Ok (sub bs off en)))
+        ((_cu/check-nul-pad bs en (fx+ off 16)) (res/Ok (sub bs off en)))
         (t (res/Err "non-zero trailing bytes in 16-byte Mach-O name")))))
-
-  ;; True when every byte in `[p, lim)` is zero.
-  (def- all-zero-p ((bs str) (p i64) (lim i64)) -> bool
-    (cond ((fx>= p lim) t) ((not (fx= (byte bs p) 0)) nil) (t (all-zero-p bs (fx+ p 1) lim))))
 
   ;; ---- ELF64 (`ET_REL`) Decoder ----
 
@@ -180,7 +173,7 @@
         (cond
           ((or (fx< fl 0) (fx< ad 0) (fx< of 0) (fx< sz 0) (fx< al 0) (fx< es 0))
            (res/Err (cat "elf64: section #" (str i) " has overflowing 64-bit field")))
-          ((and (fx= i 0) (not (all-zero-p bs p (fx+ p 64))))
+          ((and (fx= i 0) (not (_cu/check-nul-pad bs p (fx+ p 64))))
            (res/Err "elf64: section 0 must be all-zero SHT_NULL"))
           ((and (fx> i 0) (fx= st 0))
            (res/Err (cat "elf64: non-zero section #" (str i) " cannot be SHT_NULL")))
@@ -229,7 +222,7 @@
              (st-nm (rd-u32 bs p))
              (info (byte bs (fx+ p 4)))
              (other (byte bs (fx+ p 5)))
-             (shndx (rd-u16 bs (fx+ p 6)))
+             (shndx (_cu/rd-u16 bs (fx+ p 6)))
              (val (rd-u64-u32 bs (fx+ p 8)))
              (sz (rd-u64-u32 bs (fx+ p 16)))
              (bind (fxshr info 4))
@@ -342,15 +335,15 @@
          (res/Err "elf64: bad ELF magic"))
         ((or (not (fx= (byte bs 4) 2)) (not (fx= (byte bs 5) 1)) (not (fx= (byte bs 6) 1)))
          (res/Err "elf64: requires ELFCLASS64 ELFDATA2LSB EV_CURRENT"))
-        ((or (not (fx= (rd-u16 bs 16) 1)) (not (fx= (rd-u16 bs 18) 183)) (not (fx= (rd-u32 bs 20) 1)))
+        ((or (not (fx= (_cu/rd-u16 bs 16) 1)) (not (fx= (_cu/rd-u16 bs 18) 183)) (not (fx= (rd-u32 bs 20) 1)))
          (res/Err "elf64: requires ET_REL EM_AARCH64 EV_CURRENT"))
-        ((or (not (fx= (rd-u16 bs 52) 64)) (not (fx= (rd-u16 bs 56) 0)) (not (fx= (rd-u16 bs 58) 64)))
+        ((or (not (fx= (_cu/rd-u16 bs 52) 64)) (not (fx= (_cu/rd-u16 bs 56) 0)) (not (fx= (_cu/rd-u16 bs 58) 64)))
          (res/Err "elf64: unexpected ELF header/phdr/shdr sizes"))
         (t
          (let* ((shoff (rd-u64-u32 bs 40))
                 (eflags (rd-u32 bs 48))
-                (shnum (rd-u16 bs 60))
-                (shstrndx (rd-u16 bs 62)))
+                (shnum (_cu/rd-u16 bs 60))
+                (shstrndx (_cu/rd-u16 bs 62)))
            (cond
              ((or (fx< shoff 64) (fx< shnum 2) (fx> shnum 256) (fx>= shstrndx shnum)
                   (not (span-ok shoff (fx* shnum 64) blen)))

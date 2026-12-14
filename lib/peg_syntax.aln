@@ -6,6 +6,7 @@
 
 (module peg_syntax
   (import result :as r)
+  (import common_util :as _cu)
   (export PegLimits make-peglimits peglimits-p
           peglimits-max-grammar-bytes peglimits-max-rules peglimits-max-expr-nodes
           peglimits-max-instructions peglimits-max-input-bytes peglimits-max-steps
@@ -406,15 +407,9 @@
   ;; Ford 2004 PEG grammar lexer & recursive-descent parser
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff byte b is a valid identifier start character [A-Za-z_].
-  (def- ident-start? ((b i64)) -> bool
-    (or (and (fx>= b 65) (fx<= b 90))
-        (and (fx>= b 97) (fx<= b 122))
-        (fx= b 95)))
-
   ;; True iff byte b is a valid identifier continuation character [A-Za-z0-9_].
   (def- ident-cont? ((b i64)) -> bool
-    (or (ident-start? b) (and (fx>= b 48) (fx<= b 57))))
+    (or (_cu/id-start? b) (and (fx>= b 48) (fx<= b 57))))
 
   ;; Scans to end of a # line comment.
   (def- skip-comment ((s str) (i i64) (n i64)) -> i64
@@ -441,21 +436,13 @@
 
   ;; True iff s at i starts a new rule header `Ident Spacing <-`.
   (def- looking-at-rule-lhs? ((s str) (i i64) (n i64)) -> bool
-    (if (or (fx>= i n) (not (ident-start? (byte s i))))
+    (if (or (fx>= i n) (not (_cu/id-start? (byte s i))))
       nil
       (let* ((j (scan-ident-end s (fx+ i 1) n))
              (k (skip-ws s j n)))
         (and (fx< (fx+ k 1) n)
              (fx= (byte s k) 60)
              (fx= (byte s (fx+ k 1)) 45)))))
-
-  ;; Decodes a hex digit byte into 0..15 or -1 if invalid.
-  (def- hex-val ((b i64)) -> i64
-    (cond
-      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-      ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-      ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-      (t -1)))
 
   ;; Decodes one escape sequence beginning at the byte immediately after `\`.
   (def- decode-escape ((s str) (i i64) (n i64)) -> EscRes
@@ -476,8 +463,8 @@
           ((fx= b 120)
            (if (fx> (fx+ i 3) n)
              (EscErr (syntax-err s i "incomplete \\xHH escape"))
-             (let ((h1 (hex-val (byte s (fx+ i 1))))
-                   (h2 (hex-val (byte s (fx+ i 2)))))
+             (let ((h1 (_cu/hex-val (byte s (fx+ i 1))))
+                   (h2 (_cu/hex-val (byte s (fx+ i 2)))))
                (if (or (fx< h1 0) (fx< h2 0))
                  (EscErr (syntax-err s i "invalid hex digit in \\xHH escape"))
                  (EscOk (fxor (fxshl h1 4) h2) (fx+ i 3))))))
@@ -575,7 +562,7 @@
          (let* ((neg (and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 94)))
                 (st (if neg (fx+ i 2) (fx+ i 1))))
            (parse-class-loop s st n (bset-empty) 0 neg t i nodes)))
-        ((ident-start? b)
+        ((_cu/id-start? b)
          (if (looking-at-rule-lhs? s i n)
            (PrErr (syntax-err s i "unexpected rule definition inside expression"))
            (let ((j (scan-ident-end s (fx+ i 1) n)))
@@ -633,7 +620,7 @@
                    (parse-expr-vm s i1 n (fx+ depth 1) nodes max-nodes 0 cur (cons (EKParen) stk)))))
               ((fx= b 60)
                (let ((i1 (skip-ws s (fx+ i 1) n)))
-                 (if (or (fx>= i1 n) (not (ident-start? (byte s i1))))
+                 (if (or (fx>= i1 n) (not (_cu/id-start? (byte s i1))))
                    (PrErr (syntax-err s i1 "expected capture name after '<'"))
                    (let* ((j (scan-ident-end s (fx+ i1 1) n))
                           (cname (sub s i1 j))
@@ -710,7 +697,7 @@
          (r/Ok (reverse acc))))
       ((fx>= rcnt (peglimits-max-rules lim))
        (r/Err "peg: grammar exceeds max-rules limit"))
-      ((not (ident-start? (byte s i)))
+      ((not (_cu/id-start? (byte s i)))
        (r/Err (syntax-err s i "expected rule name")))
       (t
        (let* ((j (scan-ident-end s (fx+ i 1) n))
@@ -1109,10 +1096,6 @@
   (def- tarjan-sccs ((adj (vec (list i64))) (n i64)) -> (list (list i64))
     (tarjan-dfs adj n 0 nil (i32-vec-make n 0) (i32-vec-make n 0) (i32-vec-make n 0) nil 0 nil))
 
-  ;; True iff node x appears in integer list xs.
-  (def- list-has-i64? ((x i64) (xs (list i64))) -> bool
-    (cond ((null xs) nil) ((fx= (car xs) x) t) (t (list-has-i64? x (cdr xs)))))
-
   ;; Marks every rule index in comp with positive SCC ID sid in unique lr in-place.
   (def- mark-scc-nodes ((comp (list i64)) (sid i64) (lr !i32-vec)) -> !i32-vec
     (if (null comp) lr (mark-scc-nodes (cdr comp) sid (i32-vec-set lr (car comp) sid))))
@@ -1124,7 +1107,7 @@
       (let* ((comp (car sccs))
              (is-cyc (and (pairp comp)
                           (or (pairp (cdr comp))
-                              (list-has-i64? (car comp) (vec-ref adj (car comp)))))))
+                              (_cu/in-list-i (car comp) (vec-ref adj (car comp)))))))
         (if is-cyc
           (assign-lr-sccs (cdr sccs) adj (fx+ sid 1) (mark-scc-nodes comp sid lr))
           (assign-lr-sccs (cdr sccs) adj sid lr)))))

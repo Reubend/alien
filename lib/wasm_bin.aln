@@ -6,6 +6,7 @@
 
 (module wasm_bin
   (import wasm_num)
+  (import common_util :as _cu)
   (export rd-err rd-u32 rd-s32 rd-s33 rd-s64 rd-u32le utf8-ok rd-name rd-valtype rd-valtypes
           rd-limits-raw rd-tabletype-raw rd-globaltype gt-err cx-err
           sec-rank sec-count first-err has-v128)
@@ -116,10 +117,6 @@
         (values 0 -1)
         (values (bytes-u32-at s p) (fx+ p 4)))))
 
-  ;; True when a continuation byte at i lies within [lo, hi].
-  (def- utf8-cont ((s str) (i i64) (n i64) (lo i64) (hi i64)) -> bool
-    (and (fx< i n) (let ((b (byte s i))) (and (fx>= b lo) (fx<= b hi)))))
-
   ;; True when s[i, n) is well-formed UTF-8 (no overlongs, surrogates or code points above U+10FFFF).
   ;; Strictly bounded by n so scanning short names inside a large binary is always O(n - i).
   (def utf8-ok ((s str) (i i64) (n i64)) -> bool
@@ -129,15 +126,15 @@
         (cond
           ((fx< b 128) (utf8-ok s (fx+ i 1) n))
           ((fx< b 194) nil)
-          ((fx< b 224) (if (utf8-cont s (fx+ i 1) n 128 191) (utf8-ok s (fx+ i 2) n) nil))
+          ((fx< b 224) (if (_cu/g-cont? s (fx+ i 1) n 128 191) (utf8-ok s (fx+ i 2) n) nil))
           ((fx< b 240)
-           (if (and (utf8-cont s (fx+ i 1) n (if (fx= b 224) 160 128) (if (fx= b 237) 159 191))
-                    (utf8-cont s (fx+ i 2) n 128 191))
+           (if (and (_cu/g-cont? s (fx+ i 1) n (if (fx= b 224) 160 128) (if (fx= b 237) 159 191))
+                    (_cu/g-cont? s (fx+ i 2) n 128 191))
              (utf8-ok s (fx+ i 3) n)
              nil))
           ((fx< b 245)
-           (if (and (utf8-cont s (fx+ i 1) n (if (fx= b 240) 144 128) (if (fx= b 244) 143 191))
-                    (utf8-cont s (fx+ i 2) n 128 191) (utf8-cont s (fx+ i 3) n 128 191))
+           (if (and (_cu/g-cont? s (fx+ i 1) n (if (fx= b 240) 144 128) (if (fx= b 244) 143 191))
+                    (_cu/g-cont? s (fx+ i 2) n 128 191) (_cu/g-cont? s (fx+ i 3) n 128 191))
              (utf8-ok s (fx+ i 4) n)
              nil))
           (t nil)))))

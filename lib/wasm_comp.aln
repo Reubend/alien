@@ -6,6 +6,7 @@
 
 (module wasm_comp
   (import wasm_num)
+  (import common_util :as _cu)
   (import wasm_bin)
   (import wasm_opt)
   (export compile-module-raw)
@@ -105,12 +106,8 @@
   ;; Marks the rest of the current frame unreachable, dropping its operands.
   (def- set-unreach ((cs Cs)) -> Cs
     (let ((f (top cs)))
-      (make-cs (cs-p cs) (cs-err cs) (list-drop (cs-vals cs) (fx- (cs-nvals cs) (ctrl-height f))) (ctrl-height f)
+      (make-cs (cs-p cs) (cs-err cs) (_cu/drop-n (cs-vals cs) (fx- (cs-nvals cs) (ctrl-height f))) (ctrl-height f)
         (ctrl-sh f) (cs-maxs cs) (cons (ctrl-with-unreach f t) (cdr (cs-ctrls cs))) (cs-cidx cs) (cs-nctrl cs) (cs-acc cs))))
-
-  ;; Drops the first n elements of a list.
-  (def- list-drop ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) xs (list-drop (cdr xs) (fx- n 1))))
 
   ;; Control frame at label depth d (from the index, so its unreachable flag may be stale), or nil when out of range.
   (def- frame-at ((cs Cs) (d i64)) -> (? Ctrl)
@@ -245,7 +242,7 @@
     (let ((nf (make-ctrl kind (ctrl-ins f) (ctrl-outs f) (ctrl-height f) nil (ctrl-live f) (ctrl-sh f) (ctrl-lab f)
                 (ctrl-elab f) (ctrl-lpc f) (ctrl-reg f) (ctrl-trb f)))
           (s (fx+ (ctrl-sh f) extra)))
-      (pushvs (make-cs (cs-p cs) (cs-err cs) (list-drop (cs-vals cs) (fx- (cs-nvals cs) (ctrl-height f))) (ctrl-height f) s
+      (pushvs (make-cs (cs-p cs) (cs-err cs) (_cu/drop-n (cs-vals cs) (fx- (cs-nvals cs) (ctrl-height f))) (ctrl-height f) s
                 (if (fx> s (cs-maxs cs)) s (cs-maxs cs)) (cons nf (cdr (cs-ctrls cs)))
                 (pvec-set (cs-cidx cs) (fx- (cs-nctrl cs) 1) nf) (cs-nctrl cs) (cs-acc cs))
               ts)))
@@ -959,10 +956,6 @@
       (reverse acc)
       (tag-slot-list tparams tags (fx+ i 1) (cons (tl-slots (at tparams (at tags i)) 0) acc))))
 
-  ;; Largest element of a list of non-negative integers (0 when empty).
-  (def- list-max ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (list-max (cdr xs) (if (fx> (car xs) acc) (car xs) acc))))
-
   ;; Compiles functions f..n-1, collecting their infos (newest first).
   (def- compile-funcs ((mv Mv) (f i64) (n i64) (ac Acc) (infos (list FInfo))) -> (values (list FInfo) Acc str)
     (if (fx>= f n)
@@ -1006,11 +999,11 @@
 
   ;; Field k of every region record (6 words each, in closing order) indexed by region id.
   (def- region-field ((out !i64-vec) (rs (list i64)) (k i64)) -> !i64-vec
-    (if (null rs) out (region-field (put out (car rs) (nth k rs)) (list-drop rs 6) k)))
+    (if (null rs) out (region-field (put out (car rs) (nth k rs)) (_cu/drop-n rs 6) k)))
 
   ;; Handler counts per region (records are reg tag pc triples).
   (def- handler-counts ((out !i64-vec) (hs (list i64))) -> !i64-vec
-    (if (null hs) out (handler-counts (put out (car hs) (fx+ (at out (car hs)) 1)) (list-drop hs 3))))
+    (if (null hs) out (handler-counts (put out (car hs) (fx+ (at out (car hs)) 1)) (_cu/drop-n hs 3))))
 
   ;; Exclusive prefix sums of counts.
   (def- prefix-sums ((out !i64-vec) (cnt i64-vec) (i i64) (acc i64)) -> !i64-vec
@@ -1021,7 +1014,7 @@
     (if (null hs)
       out
       (let ((r (car hs)))
-        (place-handlers (put out (at cur r) (nth k hs)) (put cur r (fx+ (at cur r) 1)) (list-drop hs 3) k))))
+        (place-handlers (put out (at cur r) (nth k hs)) (put cur r (fx+ (at cur r) 1)) (_cu/drop-n hs 3) k))))
 
   ;; Writes the import entry sentinel and parameter slots into each import record. The other slots stay zero.
   (def- import-frames ((v !i64-vec) (mv Mv) (f i64)) -> !i64-vec
@@ -1113,7 +1106,7 @@
                            (cstarts i64-vec) (cends i64-vec)) -> (values str (vec i64-vec) i64 i64 (map i64 i64) bool)
     (let* ((nf (len ftypes))
            (tagsl (tag-slot-list tparams tags 0 nil))
-           (hid (fx+ 1 (list-max tagsl 0)))
+           (hid (fx+ 1 (_cu/list-max tagsl 0)))
            (mv (make-mv bytes tparams tresults canon ftypes nfimp tags cstarts cends max-locals max-br-table mvp
                  (len tparams) nf (i64-vec-from-list gvts) (i64-vec-from-list gmuts)
                  (i64-vec-from-list (slot-offsets gvts 0 nil)) nmems ntables (len tags) ndatas (fx>= datacount 0)

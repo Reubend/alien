@@ -25,6 +25,7 @@
     sum-replaceable-segs sum-closed-logs last-log-matches-p salt-in-logs-p close-and-append-log last-log-first-lsn)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db_mobile.log :as lg)
   (import db_mobile.segment :as sg)
@@ -270,10 +271,6 @@
       ((not (has present (car ks))) nil)
       (t (all-present-p (cdr ks) present))))
 
-  ;; Build a set of filenames present in files (100% tail-recursive).
-  (def- list-to-set ((fs (list str)) (acc (map str bool))) -> (map str bool)
-    (if (null fs) acc (list-to-set (cdr fs) (put acc (car fs) t))))
-
   ;; Classify directory entries against listed files (100% tail-recursive).
   (def- inspect-loop ((fs (list str)) (seen (map str bool)) (listed (map str bool)) (max-listed-seq i64)
                       (max-seq i64) (max-cid i64) (suspects (list (pair i64 str))) (obs (list str)) (obs-n i64)
@@ -312,7 +309,7 @@
              (listed (put (car pl) "genesis.adms" t))
              (max-ls (cdr pl))
              (max-c (cdr ps))
-             (present (list-to-set files (map))))
+             (present (_cu/set-from-list files (map))))
         (if (not (all-present-p (map-keys listed) present))
           (res/Err (RecMissingFile))
           (res/Ok (inspect-loop files (map) listed max-ls max-ls max-c nil nil 0 max-obsolete nil))))))
@@ -799,12 +796,8 @@
            (split-logs-at-cut (cdr logs) cut lsz keep (cons (sg/logentry-name c) obs) (fx+ obs-b sz) ret-b new-lsz)
            (split-logs-at-cut (cdr logs) cut lsz (cons c keep) obs obs-b (fx+ ret-b sz) (put new-lsz sq sz)))))))
 
-  ;; Prepend rev in reverse onto tail (100% tail-recursive).
-  (def- rev-str-onto ((rev (list str)) (tail (list str))) -> (list str)
-    (if (null rev) tail (rev-str-onto (cdr rev) (cons (car rev) tail))))
-
   ;; Concatenate two string lists (100% tail-recursive).
-  (def append-str-lists ((a (list str)) (b (list str))) -> (list str) (rev-str-onto (reverse a) b))
+  (def append-str-lists ((a (list str)) (b (list str))) -> (list str) (_cu/rev-prepend (reverse a) b))
 
   ;; Look up SegEntry by name in segs (100% tail-recursive).
   (def find-seg-by-name ((segs (list sg/SegEntry)) (nm str)) -> (? sg/SegEntry)

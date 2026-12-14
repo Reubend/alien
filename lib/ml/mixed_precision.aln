@@ -11,6 +11,7 @@
 
 (module ml.mixed_precision
   (import ml.num :as num)
+  (import common_util :as _cu)
   (import ml.tensor :as ten)
   (import ml.ops :as ops)
   (import ml.nn :as nn)
@@ -57,22 +58,12 @@
   (def- default-fp32-ops () -> (list sym)
     '(rmsnorm layernorm softmax log-softmax cross-entropy sum mean reduce-max))
 
-  ;; Returns t iff dtype is a floating-point tensor dtype.
-  (def- float-dtype-p ((dt sym)) -> bool
-    (or (eq dt 'f32) (eq dt 'f64) (eq dt 'bf16) (eq dt 'f16)))
-
   ;; Validates that an AutocastPolicy uses 'bf16 or 'f16 as compute-dtype.
   (def- policy-compute-dtype ((policy AutocastPolicy)) -> sym
     (let ((dt (autocastpolicy-compute-dtype policy)))
       (if (or (eq dt 'bf16) (eq dt 'f16))
         dt
         (error (cat "mixed_precision: unsupported autocast compute-dtype: " (str dt))))))
-
-  ;; Returns the element at index idx in a list of i64.
-  (def- nth-i64 ((xs (list i64)) (idx i64)) -> i64
-    (if (fx= idx 0)
-      (car xs)
-      (nth-i64 (cdr xs) (fx- idx 1))))
 
   ;; Looks up a required parameter Tensor by key in params or raises an error.
   (def- param-get ((params (map str ten/Tensor)) (k str)) -> ten/Tensor
@@ -98,7 +89,7 @@
     (let ((dst-dt (policy-compute-dtype policy))
           (src-dt (ten/tensor-dtype x)))
       (cond
-        ((not (float-dtype-p src-dt)) x)
+        ((not (_cu/float-dtype-p src-dt)) x)
         ((eq src-dt dst-dt) x)
         (t (ops/t-cast x dst-dt)))))
 
@@ -106,7 +97,7 @@
   (def autocast-cast-out ((x ten/Tensor)) -> ten/Tensor
     (let ((src-dt (ten/tensor-dtype x)))
       (cond
-        ((not (float-dtype-p src-dt)) x)
+        ((not (_cu/float-dtype-p src-dt)) x)
         ((eq src-dt 'f32) x)
         (t (ops/t-cast x 'f32)))))
 
@@ -137,8 +128,8 @@
        (error "autocast-causal-sdpa: q, k, and v must have rank 4 (B, H, S, D)"))
       (t
        (let* ((qsh (ten/tensor-shape q))
-              (s (nth-i64 qsh 2))
-              (d (nth-i64 qsh 3)))
+              (s (_cu/nth-i64 qsh 2))
+              (d (_cu/nth-i64 qsh 3)))
          (if (fx<= d 0)
            (error "autocast-causal-sdpa: head dimension D must be positive")
            (let* ((q-lp (autocast-cast-in policy q))
@@ -169,9 +160,9 @@
        (error "autocast-causal-mha: rope-base must be finite and positive"))
       (t
        (let* ((xsh (ten/tensor-shape x))
-              (b (nth-i64 xsh 0))
-              (s (nth-i64 xsh 1))
-              (d (nth-i64 xsh 2)))
+              (b (_cu/nth-i64 xsh 0))
+              (s (_cu/nth-i64 xsh 1))
+              (d (_cu/nth-i64 xsh 2)))
          (cond
            ((not (fx= (fxmod d n-heads) 0))
             (error "autocast-causal-mha: d-model must be divisible by n-heads"))
@@ -252,7 +243,7 @@
       (cond
         ((not (fx= (ten/tensor-rank x-ids) 2))
          (error "autocast-minigpt-forward: x-ids must have rank 2 (B, S)"))
-        ((fx> (nth-i64 (ten/tensor-shape x-ids) 1) (nn/minigptcfg-max-seq cfg))
+        ((fx> (_cu/nth-i64 (ten/tensor-shape x-ids) 1) (nn/minigptcfg-max-seq cfg))
          (error "autocast-minigpt-forward: input sequence length exceeds max-seq"))
         (t
          (let* ((tok-emb (autocast-cast-out (param-get params "tok_emb")))
@@ -278,9 +269,9 @@
       (t
        (let* ((logits (autocast-minigpt-forward policy cfg params x-ids))
               (lsh (ten/tensor-shape logits))
-              (b (nth-i64 lsh 0))
-              (s (nth-i64 lsh 1))
-              (v (nth-i64 lsh 2))
+              (b (_cu/nth-i64 lsh 0))
+              (s (_cu/nth-i64 lsh 1))
+              (v (_cu/nth-i64 lsh 2))
               (bs (fx* b s))
               (flat-logits (ten/t-reshape logits (list bs v)))
               (flat-targets (ten/t-reshape y-ids (list bs))))

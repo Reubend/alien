@@ -17,6 +17,7 @@
     grpc-health-new grpc-health-set grpc-health-del grpc-health-get grpc-health-stop
     grpc-health-mount grpc-health-check)
   (import acr_proto :as pb)
+  (import common_util :as _cu)
   (import acr_grpc :as grpc)
   (import result)
 
@@ -49,10 +50,6 @@
   ;; 2. Protobuf v3 Wire Codec (Last-Wins + RFC 3629 UTF-8 Validation)
   ;; ---------------------------------------------------------------------------
 
-  ;; True when byte b is a UTF-8 continuation byte (0x80..0xBF).
-  (def- utf8-cont-p ((b i64)) -> bool
-    (and (fx>= b 128) (fx<= b 191)))
-
   ;; Validate RFC 3629 UTF-8 encoding of string s over [i, n), rejecting overlongs and surrogates.
   (def- utf8-valid-loop ((s str) (i i64) (n i64)) -> bool
     (if (fx>= i n)
@@ -62,28 +59,28 @@
           ((fx<= b0 127) (utf8-valid-loop s (fx+ i 1) n))
           ((and (fx>= b0 194) (fx<= b0 223))
            (and (fx<= (fx+ i 2) n)
-                (utf8-cont-p (byte s (fx+ i 1)))
+                (_cu/utf8-cont-p (byte s (fx+ i 1)))
                 (utf8-valid-loop s (fx+ i 2) n)))
           ((and (fx>= b0 224) (fx<= b0 239))
            (and (fx<= (fx+ i 3) n)
                 (let ((b1 (byte s (fx+ i 1)))
                       (b2 (byte s (fx+ i 2))))
-                  (and (utf8-cont-p b2)
+                  (and (_cu/utf8-cont-p b2)
                        (cond
                          ((fx= b0 224) (and (fx>= b1 160) (fx<= b1 191)))
                          ((fx= b0 237) (and (fx>= b1 128) (fx<= b1 159)))
-                         (t (utf8-cont-p b1)))
+                         (t (_cu/utf8-cont-p b1)))
                        (utf8-valid-loop s (fx+ i 3) n)))))
           ((and (fx>= b0 240) (fx<= b0 244))
            (and (fx<= (fx+ i 4) n)
                 (let ((b1 (byte s (fx+ i 1)))
                       (b2 (byte s (fx+ i 2)))
                       (b3 (byte s (fx+ i 3))))
-                  (and (utf8-cont-p b2) (utf8-cont-p b3)
+                  (and (_cu/utf8-cont-p b2) (_cu/utf8-cont-p b3)
                        (cond
                          ((fx= b0 240) (and (fx>= b1 144) (fx<= b1 191)))
                          ((fx= b0 244) (and (fx>= b1 128) (fx<= b1 143)))
-                         (t (utf8-cont-p b1)))
+                         (t (_cu/utf8-cont-p b1)))
                        (utf8-valid-loop s (fx+ i 4) n)))))
           (t nil)))))
 
@@ -96,7 +93,7 @@
 
   ;; Step backward from cut while pointing at a UTF-8 continuation byte so truncation stays valid UTF-8.
   (def- utf8-trunc-pos ((s str) (cut i64)) -> i64
-    (if (or (fx<= cut 0) (not (utf8-cont-p (byte s cut))))
+    (if (or (fx<= cut 0) (not (_cu/utf8-cont-p (byte s cut))))
       cut
       (utf8-trunc-pos s (fx- cut 1))))
 

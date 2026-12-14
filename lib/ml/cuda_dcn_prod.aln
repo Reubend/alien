@@ -11,6 +11,7 @@
 
 (module ml.cuda_dcn_prod
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (export dp-cross-fwd! dp-cross-bwd! dp-add3!
           dp-multitask-bce! dp-dense-preproc!
@@ -51,10 +52,6 @@
   (def- map-list-str-go ((xs (list any)) (acc (list str))) -> (list str)
     (if (null xs) acc (map-list-str-go (cdr xs) (cons (str (car xs)) acc))))
 
-  ;; Encodes a boolean flag as the wire integer token "1" or "0".
-  (def- bool-s ((b bool)) -> str
-    (if b "1" "0"))
-
   ;; x_{l+1} = x0 * (h + bias) + xl for [B, Dx] slots (h is the cross GEMM output).
   (def dp-cross-fwd! ((sess rt/RtSession) (x0 i64) (xl i64) (h i64) (bias i64) (out i64)
                       (b i64) (dx i64)) -> (pair sym any) (!io !net !try)
@@ -65,7 +62,7 @@
   (def dp-cross-bwd! ((sess rt/RtSession) (gres i64) (gp i64) (x0 i64) (h i64) (bias i64)
                       (gout i64) (dh i64) (dx0 i64) (db i64) (b i64) (dx i64) (accum bool))
     -> (pair sym any) (!io !net !try)
-    (rpc! sess (cmd "DCNV2_CROSS_BWD" (list gres gp x0 h bias gout dh dx0 db b dx (bool-s accum)))))
+    (rpc! sess (cmd "DCNV2_CROSS_BWD" (list gres gp x0 h bias gout dh dx0 db b dx (_cu/bool-s accum)))))
 
   ;; out = a + b + c over n elements (a may be an f32 accumulator, c may be 0).
   (def dp-add3! ((sess rt/RtSession) (a i64) (b i64) (c i64) (out i64) (n i64))
@@ -97,7 +94,7 @@
                          (b i64) (d i64) (scale f64) (accum bool)) -> (pair sym any) (!io !net !try)
     (rpc! sess (cmd "SEQ_ATTN_POOL_BWD"
                     (list q q-ld q-off k v cu out out-ld out-off dout dout-ld dout-off
-                          lse dq dq-ld dq-off dk dv b d scale (bool-s accum)))))
+                          lse dq dq-ld dq-off dk dv b d scale (_cu/bool-s accum)))))
 
   ;; Flattens per-task (weight pos-weight gamma alpha) tuples into the [K, 4] f32 params layout.
   (def dp-task-params ((tasks (list (list f64)))) -> (list f64)

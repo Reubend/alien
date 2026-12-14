@@ -33,6 +33,7 @@
     live-registry-revoke-uid! live-revoke live-revoke-hook live-registry-stats)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import acr_net :as net)
   (import crypto :as crypto)
   (import web.ratelimit_core :as rlc)
@@ -725,10 +726,7 @@
 
   ;; xs from index i on, then the first i (the round-robin rotation).
   (def- rotate ((xs (list str)) (i i64)) -> (list str)
-    (let ((n (len xs))) (if (fx= n 0) xs (let ((k (fxmod i n))) (append (drop-n xs k) (take-str xs k nil))))))
-
-  ;; xs without its first n elements.
-  (def- drop-n ((xs (list str)) (n i64)) -> (list str) (if (or (null xs) (fx<= n 0)) xs (drop-n (cdr xs) (fx- n 1))))
+    (let ((n (len xs))) (if (fx= n 0) xs (let ((k (fxmod i n))) (append (_cu/drop-n-list xs k) (take-str xs k nil))))))
 
   ;; First n elements of xs.
   (def- take-str ((xs (list str)) (n i64) (acc (list str))) -> (list str)

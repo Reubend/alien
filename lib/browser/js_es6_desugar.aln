@@ -9,6 +9,7 @@
           v18-es6-desugar)
 
   (import result :as res)
+  (import common_util :as _cu)
 
   (def V18-ES6-MAX-IN () -> i64 65536)
   (def V18-ES6-MAX-OUT () -> i64 131072)
@@ -21,11 +22,8 @@
   (def- ident-ch? ((b i64)) -> bool
     (or (ident-start? b) (and (fx>= b 48) (fx<= b 57))))
 
-  (def- ws? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
-
   (def- skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
 
   (def- skip-line-comment ((s str) (i i64) (n i64)) -> i64
     (if (or (fx>= i n) (fx= (byte s i) 10)) i (skip-line-comment s (fx+ i 1) n)))
@@ -90,7 +88,7 @@
   (def- prev-non-ws ((s str) (i i64)) -> i64
     (cond
       ((fx< i 0) -1)
-      ((ws? (byte s i)) (prev-non-ws s (fx- i 1)))
+      ((_cu/ws? (byte s i)) (prev-non-ws s (fx- i 1)))
       (t i)))
 
   (def- ident-start-back ((s str) (i i64)) -> i64
@@ -244,7 +242,7 @@
       (let ((c (byte s i)))
         (cond
           ((fx= c 41) i)
-          ((or (ident-ch? c) (ws? c) (fx= c 44)) (match-arrow-params s (fx+ i 1) n))
+          ((or (ident-ch? c) (_cu/ws? c) (fx= c 44)) (match-arrow-params s (fx+ i 1) n))
           (t -1)))))
 
   (def- ident-end ((s str) (i i64) (n i64)) -> i64

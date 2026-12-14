@@ -23,6 +23,7 @@
     job-dead-letter! job-retry-at! JobExecOutcome JobExecOk JobExecRetryIn JobExecDeadLetter)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import acr_net :as net)
   (import acr_supervisor :as sup)
   (import db.types :as dbt)
@@ -181,13 +182,9 @@
 
   (def- cbit ((i i64)) -> i64 (if (and (fx>= i 0) (fx< i 60)) (fxshl 1 i) 0))
   (def- cbit-p ((m i64) (i i64)) -> bool (and (fx>= i 0) (fx< i 60) (not (fx= (fxand (fxshr m i) 1) 0))))
-  (def- pmod ((a i64) (b i64)) -> i64 (let ((r (fxmod a b))) (if (fx< r 0) (fx+ r b) r)))
-
-  (def- skip-sp ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (or (fx= (byte s i) 32) (fx= (byte s i) 9))) (skip-sp s (fx+ i 1) n) i))
 
   (def- split-ws ((s str) (i i64) (n i64) (acc (list str))) -> (list str)
-    (let ((j (skip-sp s i n)))
+    (let ((j (_cu/md-left s i n)))
       (if (fx>= j n)
         (reverse acc)
         (let ((e (find-ws s j n)))
@@ -196,15 +193,8 @@
   (def- find-ws ((s str) (i i64) (n i64)) -> i64
     (if (or (fx>= i n) (fx= (byte s i) 32) (fx= (byte s i) 9)) i (find-ws s (fx+ i 1) n)))
 
-  (def- parse-uint ((s str) (i i64) (e i64) (acc i64)) -> i64
-    (cond
-      ((fx>= i e) acc)
-      ((and (fx>= (byte s i) 48) (fx<= (byte s i) 57))
-       (parse-uint s (fx+ i 1) e (fx+ (fx* acc 10) (fx- (byte s i) 48))))
-      (t -1)))
-
   (def- parse-num-strict ((s str)) -> i64
-    (if (or (fx= (len s) 0) (fx> (len s) 4)) -1 (parse-uint s 0 (len s) 0)))
+    (if (or (fx= (len s) 0) (fx> (len s) 4)) -1 (_cu/digits-loop s 0 (len s) 0)))
 
   (def- set-range-bits ((cur i64) (hi i64) (step i64) (is-dow bool) (mask i64)) -> i64
     (if (fx> cur hi)
@@ -299,7 +289,7 @@
       (let* ((days (fx/ unix-s 86400)) (sod (fxmod unix-s 86400))
              (hr (fx/ sod 3600)) (mn (fx/ (fxmod sod 3600) 60))
              (p (civil-from-days days)) (mon (fxand (fxshr p 5) 15)) (dom (fxand p 31))
-             (dow (pmod (fx+ days 4) 7))
+             (dow (_cu/swt-mod (fx+ days 4) 7))
              (dm-ok (cbit-p (cronexpr-dom-mask c) dom))
              (dw-ok (cbit-p (cronexpr-dow-mask c) dow))
              (day-ok (if (cronexpr-vixie-or c) (or dm-ok dw-ok) (and dm-ok dw-ok))))
@@ -314,7 +304,7 @@
       (t
        (let* ((days (fx/ cur 86400)) (sod (fxmod cur 86400))
               (hr (fx/ sod 3600)) (p (civil-from-days days))
-              (mon (fxand (fxshr p 5) 15)) (dom (fxand p 31)) (dow (pmod (fx+ days 4) 7))
+              (mon (fxand (fxshr p 5) 15)) (dom (fxand p 31)) (dow (_cu/swt-mod (fx+ days 4) 7))
               (day-ok (and (cbit-p (cronexpr-mon-mask c) mon)
                            (if (cronexpr-vixie-or c)
                              (or (cbit-p (cronexpr-dom-mask c) dom) (cbit-p (cronexpr-dow-mask c) dow))

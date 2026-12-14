@@ -30,6 +30,7 @@
           v18-desktop-clipboard-read)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.web_v18_bidi :as bd18)
   (import browser.verify_sec_v18 :as vs18)
 
@@ -57,9 +58,6 @@
     (enabled bool) (vw i64) (vh i64) (shm DesktopShmV18)
     (last-gesture-id i64) (title str)
     (tab-nr i64) (tab-im i64) (nav-token i64) (doc-gen i64) (drained bool))
-
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
 
   ;; Strip ASCII C0/DEL, C1 (`U+0080..U+009F`), and Unicode LS/PS (`U+2028`/`U+2029`) + Bidi_Control and cap <= 256 B.
   (def- sanitize-title-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -211,8 +209,8 @@
          (res/Err "ERR_PERM: contract #88 rejected input route"))
         (t
          (res/Ok (make-desktopinputv18 k
-                   (clampi (desktopinputv18-x ev) 0 (fx- (desktopwinv18-vw win) 1))
-                   (clampi (desktopinputv18-y ev) 0 (fx- (desktopwinv18-vh win) 1))
+                   (_cu/clampi (desktopinputv18-x ev) 0 (fx- (desktopwinv18-vw win) 1))
+                   (_cu/clampi (desktopinputv18-y ev) 0 (fx- (desktopwinv18-vh win) 1))
                    (desktopinputv18-key-code ev)
                    txt))))))
 

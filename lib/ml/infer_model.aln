@@ -8,6 +8,7 @@
 
 (module ml.infer_model
   (import str :as s)
+  (import common_util :as _cu)
   (import sjson :as sjson)
   (import ml.num :as num)
   (import ml.math_pure :as mp)
@@ -70,10 +71,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Internal helpers
   ;; ---------------------------------------------------------------------------
-
-  ;; Returns the element at index idx in a list of i64.
-  (def- nth-i64 ((xs (list i64)) (idx i64)) -> i64
-    (if (fx= idx 0) (car xs) (nth-i64 (cdr xs) (fx- idx 1))))
 
   ;; Wraps val in an ok result pair.
   (def- ok ((val any)) -> (pair sym any)
@@ -449,7 +446,7 @@
         (cond
           ;; Fused c_attn weight: transpose if Conv1D [in, 3*d], split into q/k/v
           ((s/ends-with k ".attn.c_attn.weight")
-           (let* ((w (if (fx= (nth-i64 (ten/tensor-shape tv) 0) d) (transpose-2d tv) tv))
+           (let* ((w (if (fx= (_cu/nth-i64 (ten/tensor-shape tv) 0) d) (transpose-2d tv) tv))
                   (parts (split-qkv-weight w d))
                   (pfx (sub k 0 (fx- (len k) (len ".attn.c_attn.weight"))))
                   (d1 (put dst (cat pfx ".self_attn.q_proj.weight") (nth 0 parts)))
@@ -467,8 +464,8 @@
           ;; c_proj weight -> o_proj
           ((s/ends-with k ".attn.c_proj.weight")
            (let* ((w (if (and (fx= (ten/tensor-rank tv) 2)
-                              (fx= (nth-i64 (ten/tensor-shape tv) 0) d)
-                              (fx= (nth-i64 (ten/tensor-shape tv) 1) d))
+                              (fx= (_cu/nth-i64 (ten/tensor-shape tv) 0) d)
+                              (fx= (_cu/nth-i64 (ten/tensor-shape tv) 1) d))
                        (transpose-2d tv) tv))
                   (pfx (sub k 0 (fx- (len k) (len ".attn.c_proj.weight")))))
              (normalize-gpt2-params-loop (cdr ks) src cfg
@@ -480,7 +477,7 @@
           ;; MLP c_fc -> gate_proj
           ((s/ends-with k ".mlp.c_fc.weight")
            (let* ((w (if (and (fx= (ten/tensor-rank tv) 2)
-                              (fx= (nth-i64 (ten/tensor-shape tv) 0) d))
+                              (fx= (_cu/nth-i64 (ten/tensor-shape tv) 0) d))
                       (transpose-2d tv) tv))
                   (pfx (sub k 0 (fx- (len k) (len ".mlp.c_fc.weight")))))
              (normalize-gpt2-params-loop (cdr ks) src cfg
@@ -492,7 +489,7 @@
           ;; MLP c_proj -> down_proj
           ((s/ends-with k ".mlp.c_proj.weight")
            (let* ((w (if (and (fx= (ten/tensor-rank tv) 2)
-                              (fx= (nth-i64 (ten/tensor-shape tv) 0) d-ff))
+                              (fx= (_cu/nth-i64 (ten/tensor-shape tv) 0) d-ff))
                       (transpose-2d tv) tv))
                   (pfx (sub k 0 (fx- (len k) (len ".mlp.c_proj.weight")))))
              (normalize-gpt2-params-loop (cdr ks) src cfg
@@ -653,8 +650,8 @@
                  (sh (ten/tensor-shape tv))
                  (rank (ten/tensor-rank tv)))
             (if (and (fx= rank 2) (not (eq quant-mode 'none)))
-              (let* ((n (nth-i64 sh 0))
-                     (kk (nth-i64 sh 1))
+              (let* ((n (_cu/nth-i64 sh 0))
+                     (kk (_cu/nth-i64 sh 1))
                      (qs (resolve-quant-scheme quant-mode k kk)))
                 (if (eq qs 'none)
                   (bind-weights-keep-fp! sess cfg ks params quant-mode owns-handles fp-acc q-acc created2 k h)
@@ -878,10 +875,6 @@
       (let ((r (rt/rt-free sess (car hs))))
         (free-handle-set-loop sess (cdr hs) (if (and (ok-p acc) (not (ok-p r))) r acc)))))
 
-  ;; Inserts every handle ID in hs into seen.
-  (def- insert-handle-ids ((hs (list i64)) (seen (map i64 bool))) -> (map i64 bool)
-    (if (null hs) seen (insert-handle-ids (cdr hs) (put seen (car hs) t))))
-
   ;; Returns the deduplicated daemon handle IDs owned (freed on teardown) by mw.
   (def infer-weight-owned-handles ((mw ModelWeights)) -> (list i64)
     (let* ((q-set (collect-q-handles (map-keys (modelweights-q-weights mw))
@@ -889,7 +882,7 @@
            (all (if (modelweights-owns-handles mw)
                   (collect-fp-handles (map-keys (modelweights-fp-handles mw))
                                       (modelweights-fp-handles mw) q-set)
-                  (insert-handle-ids (map-keys (modelweights-uploaded mw)) q-set))))
+                  (_cu/bm-owned-map-go (map-keys (modelweights-uploaded mw)) q-set))))
       (map-keys all)))
 
   ;; Returns the deduplicated daemon handle IDs owned (freed on teardown) by lw.
@@ -951,10 +944,6 @@
         ((s/ends-with k "embed_tokens.weight") (cons v d))
         (t (cons d d)))))
 
-  ;; Returns t iff s equals one of xs.
-  (def- member-str-p ((s str) (xs (list str))) -> bool
-    (cond ((null xs) nil) ((equal s (car xs)) t) (t (member-str-p s (cdr xs)))))
-
   ;; Returns (out . in) for a canonical per-layer projection weight key the forward pass reads
   ;; ("model.layers.<i>.self_attn.q_proj.weight", GPT-2 "transformer.h.<i>..."), or nil otherwise.
   (def infer-proj-dims ((cfg InferModelConfig) (k str)) -> (? (pair i64 i64))
@@ -974,7 +963,7 @@
            (suffix (if (fx> dot pn) (sub k dot n) "")))
       (if (and (fx>= li 0) (fx< li (infermodelconfig-n-layers cfg))
                (equal k (cat pfx (str li) suffix))
-               (member-str-p suffix projs))
+               (_cu/str-in-list? suffix projs))
         (infer-weight-dims cfg k)
         nil)))
 
@@ -1015,16 +1004,12 @@
     -> (pair sym any) (!io !fs !net !try)
     (rt/rt-batch-run sess donate outs (reverse (opbatch-ops b))))
 
-  ;; Returns the lowercase hex digit of a 4-bit value.
-  (def- hex-digit ((v i64)) -> str
-    (string-ref "0123456789abcdef" (fxand v 15)))
-
   ;; Formats the f32 rounding of v as the exact "0x%08x" bit literal the daemon's scalar parser takes.
   (def- f32-hex ((v f64)) -> str
     (let ((u (bc/f32-to-bits v)))
-      (cat "0x" (hex-digit (fxshr u 28)) (hex-digit (fxshr u 24)) (hex-digit (fxshr u 20))
-           (hex-digit (fxshr u 16)) (hex-digit (fxshr u 12)) (hex-digit (fxshr u 8))
-           (hex-digit (fxshr u 4)) (hex-digit u))))
+      (cat "0x" (_cu/hex-nibble (fxshr u 28)) (_cu/hex-nibble (fxshr u 24)) (_cu/hex-nibble (fxshr u 20))
+           (_cu/hex-nibble (fxshr u 16)) (_cu/hex-nibble (fxshr u 12)) (_cu/hex-nibble (fxshr u 8))
+           (_cu/hex-nibble (fxshr u 4)) (_cu/hex-nibble u))))
 
   ;; Appends a one-element f32 constant (bit-identical to uploading the f32 rounding of v).
   (def- ob-fill-f32 ((b OpBatch) (v f64)) -> OpBatch
@@ -1454,10 +1439,6 @@
   (def- iota-i64 ((start i64) (n i64) (acc (list i64))) -> (list i64)
     (if (fx<= n 0) acc (iota-i64 start (fx- n 1) (cons (fx+ start (fx- n 1)) acc))))
 
-  ;; Returns the largest position id (0 for an empty list).
-  (def- max-pos ((ids (list i64)) (best i64)) -> i64
-    (if (null ids) best (max-pos (cdr ids) (if (fx> (car ids) best) (car ids) best))))
-
   ;; Element-wise gelu_new on host f32-vecs (GPT-2 MLP), matching the reference tanh formulation.
   (def- gelu-new-loop ((xv f32-vec) (out !f32-vec) (i i64) (n i64)) -> !f32-vec
     (if (fx>= i n) out
@@ -1538,7 +1519,7 @@
          (err "infer-ragged-forward: missing per-layer KV pools or plan layers"))
         (t
          (let* ((resident (and (fx> (fwdplan-cos-h plan) 0)
-                               (fx< (max-pos pos-ids 0) (fwdplan-n-pos plan))))
+                               (fx< (_cu/list-max pos-ids 0) (fwdplan-n-pos plan))))
                 (plan-n (take-layers plan (infermodelconfig-n-layers cfg)))
                 ;; No handles escape this forward. Pop the epoch even on a late error or exception.
                 (r (rt/with-ml-epoch sess

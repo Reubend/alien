@@ -5,6 +5,7 @@
 
 (module ml.dyn_emb_rt
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.bin_codec :as bc)
   (import ml.runtime :as rt)
   (import ml.dyn_emb :as de)
@@ -20,15 +21,11 @@
   (def- next-id () -> i64 !io
     (fx+ 1 (fxmod (fxand (sys-time-ns) 1073741823) 999999999)))
 
-  ;; Converts a 4-bit nibble to its lowercase ASCII hex digit.
-  (def- hex-digit ((n i64)) -> str
-    (sub "0123456789abcdef" n (fx+ n 1)))
-
   ;; Formats a 32-bit unsigned integer as 8 lowercase hex characters.
   (def- u32-to-hex8-loop ((v i64) (rem i64) (acc (list str))) -> str
     (if (fx<= rem 0)
       (apply cat acc)
-      (u32-to-hex8-loop (fx/ v 16) (fx- rem 1) (cons (hex-digit (fxmod v 16)) acc))))
+      (u32-to-hex8-loop (fx/ v 16) (fx- rem 1) (cons (_cu/hex-digit (fxmod v 16)) acc))))
 
   ;; Formats a finite f64 value as an exact 0x-prefixed 16-hex-digit wire scalar.
   (def- fmt-f64-wire ((val f64)) -> str

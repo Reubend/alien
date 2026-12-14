@@ -9,6 +9,7 @@
   (export lower-graph)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import audio_rt.ir :as ir)
   (import audio_rt.f32_exact :as fe)
   (import audio_rt.eval :as ev)
@@ -301,10 +302,6 @@
   (def- lower-delay-wr ((fused bool) (nm str) (chans i64) (fp i64)) -> (list ir/Stmt)
     (cons (ir/SLet "fb" (ir/TF32) (ld-param fp)) (delay-wr-chans fused nm 0 chans nil)))
 
-  ;; Helper: list `0 .. n - 1`.
-  (def- iota ((i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (iota (fx+ i 1) n (cons i acc))))
-
   ;; Convert f64 list into exact f32 `ev/Val` list for `ConstInit`.
   (def- f32-vals ((xs (list f64)) (acc (list ev/Val))) -> (list ev/Val)
     (if (null xs) (reverse acc) (f32-vals (cdr xs) (cons (ev/VF (fe/f32-round (car xs))) acc))))
@@ -356,7 +353,7 @@
         (build-banks (cdr bs) ns
           (cons (sc/make-bankspec id (gr/gbank-name b) (cat "bk_" ids "_act") (cat "bk_" ids "_tgt")
                                   (cat "bk_" ids "_pnd") (cat "bk_" ids "_stg") sz 5 (gr/gbank-partial-p b)
-                                  (gr/gbank-mag-bound b) (gr/gbank-margin b) t (iota 0 sz nil)
+                                  (gr/gbank-mag-bound b) (gr/gbank-margin b) t (_cu/iota 0 sz nil)
                                   (gr/gbank-defaults b) (bank-state-of ns id fl hw) fl hw)
                 acc)))))
 

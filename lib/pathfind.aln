@@ -29,6 +29,7 @@
           grid-path-cost grid-los-path-cost grid-smooth-path
           road-path-cost road-path-cost-i64)
   (import result :as res)
+  (import common_util :as _cu)
   (import pathfind_limits :as lim)
   (import pathfind_grid :as pg)
   (import pathfind_road :as pr)
@@ -326,10 +327,6 @@
   ;; Path cost verification and supercover LOS string-pulling simplification
   ;; ---------------------------------------------------------------------------
 
-  ;; Local inline abs for grid step/LOS arithmetic without cross-module call overhead.
-  (def- iabs ((x i64)) -> i64
-    (if (fx< x 0) (fx- 0 x) x))
-
   ;; True iff (x, y) lies inside [0, w) x [0, h) and cells[y * w + x] == 0.
   (def- cell-open? ((cells u8-vec) (w i64) (h i64) (x i64) (y i64)) -> bool
     (and (fx>= x 0) (fx< x w) (fx>= y 0) (fx< y h)
@@ -358,7 +355,7 @@
     (if (and (fx>= ax 0) (fx< ax w) (fx>= ay 0) (fx< ay h)
              (fx>= bx 0) (fx< bx w) (fx>= by 0) (fx< by h))
       (let* ((ddx (fx- bx ax)) (ddy (fx- by ay))
-             (dx (iabs ddx)) (dy (iabs ddy))
+             (dx (_cu/iabs ddx)) (dy (_cu/iabs ddy))
              (p0 (fx+ (fx* ay w) ax)))
         (cond
           ((and (fx<= dx 1) (fx<= dy 1))
@@ -382,7 +379,7 @@
       (res/Ok (f64+ (f64 ncard) (f64* (f64 ndiag) 1.4142135623730951)))
       (let* ((x1 (i32-vec-ref xs i)) (y1 (i32-vec-ref ys i))
              (dx (fx- x1 x0)) (dy (fx- y1 y0))
-             (adx (iabs dx)) (ady (iabs dy)))
+             (adx (_cu/iabs dx)) (ady (_cu/iabs dy)))
         (cond
           ((not (cell-open? cells w h x1 y1)) (res/Err "pathfind: path visits blocked or OOB cell"))
           ((or (fx> adx 1) (fx> ady 1) (and (fx= adx 0) (fx= ady 0)))
@@ -445,7 +442,7 @@
         ((and (fx= ddx 0) (fx= sdx 0)
               (or (and (fx>= ddy 0) (fx= sdy 1)) (and (fx<= ddy 0) (fx= sdy -1))))
          (cell-open? cells w h nx ny))
-        ((and (fx= (iabs ddx) (iabs ddy)) (fx= (iabs sdx) 1) (fx= (iabs sdy) 1)
+        ((and (fx= (_cu/iabs ddx) (_cu/iabs ddy)) (fx= (_cu/iabs sdx) 1) (fx= (_cu/iabs sdy) 1)
               (or (fx= ddx 0) (fx> (fx* ddx sdx) 0))
               (or (fx= ddy 0) (fx> (fx* ddy sdy) 0)))
          (and (cell-open? cells w h nx ny)

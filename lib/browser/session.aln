@@ -20,6 +20,7 @@
           session-render-rgba session-render-png session-dirty-tile-count session-paint-dirty!)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import raster :as r)
   (import ttf :as ttf)
   (import browser.limits :as lim)
@@ -89,10 +90,6 @@
       (browsersession-last-effects sess) (browsersession-last-nav-url sess) (browsersession-policy sess)
       (browsersession-gen sess) (browsersession-root-box sess)))
 
-  ;; Build owned-bitmap presence map for compositor display-list validation.
-  (def- bitmap-keys-map ((ks (list i64)) (acc (map i64 bool))) -> (map i64 bool)
-    (if (null ks) acc (bitmap-keys-map (cdr ks) (put acc (car ks) t))))
-
   ;; Re-run Q4 layout, DisplayList build, compositor validation, and 256x256 tile hashing on current doc & state.
   (def- relayout-session ((sess BrowserSession)) -> (res/Result BrowserSession str)
     (let ((doc (browsersession-doc sess)))
@@ -106,7 +103,7 @@
                (env (lay/make-layoutenv (* w 16) (* h 16) t (browsersession-scroll-y-q4 sess)
                       (browsersession-font sess) (browsersession-vm-state sess) lims))
                (root-box (lay/layout-aml-doc doc env))
-               (owned (bitmap-keys-map (map-keys (browsersession-bitmaps sess)) (map)))
+               (owned (_cu/bm-owned-map-go (map-keys (browsersession-bitmaps sess)) (map)))
                (cmds (pt/build-display-list-with-bitmaps root-box owned))
                (vp (lay/make-rectq4 0 0 (* w 16) (* h 16))))
           (match (pt/compositor-validate-display-list "tab-0" (browsersession-gen sess)

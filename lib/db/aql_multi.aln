@@ -11,6 +11,7 @@
     aql-opt-render-sql aql-opt-vector-explain aql-opt-vector aql-opt-fts)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db.store :as st)
   (import db.aql :as aq)
@@ -115,13 +116,9 @@
   ;; Distinct ids exactly two hops from root (excluding root and its direct neighbours), ascending.
   (def aql-graph-2hop ((g gr/GraphStore) (root i64) (atype sym) (l1 i64) (l2 i64)) -> (list i64)
     (let* ((h1 (aql-graph-1hop g root atype l1))
-           (near (mark-all h1 (put (map) root t)))
+           (near (_cu/bm-owned-map-go h1 (put (map) root t)))
            (far (hop2-loop g h1 atype l2 near (map))))
       (sort-ids (map-keys far))))
-
-  ;; Insert every id of xs into set m.
-  (def- mark-all ((xs (list i64)) (m (map i64 bool))) -> (map i64 bool)
-    (if (null xs) m (mark-all (cdr xs) (put m (car xs) t))))
 
   ;; Collect second-hop ids not in near.
   (def- hop2-loop ((g gr/GraphStore) (h1 (list i64)) (atype sym) (l2 i64) (near (map i64 bool)) (far (map i64 bool)))

@@ -10,6 +10,7 @@
 
 (module ml.hybrid_tbe
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (export HybridTbeConfig make-hybridtbeconfig hybridtbeconfig-p
           hybridtbeconfig-rows hybridtbeconfig-dim hybridtbeconfig-cache-rows
@@ -168,27 +169,9 @@
          (cons 'err "hybrid-tbe-stats: hit-rate must be finite and in [0, 1]"))
         (t (cons 'ok stats)))))
 
-  ;; Scans one decimal float token, accepting an optional sign, digits, one dot, and an exponent.
-  (def- f64-token-loop ((s str) (i i64) (n i64)
-                        (digits bool) (dot bool) (exp bool)
-                        (exp-digits bool) (allow-sign bool)) -> bool
-    (if (fx>= i n)
-      (and digits (or (not exp) exp-digits))
-      (let ((c (byte s i)))
-        (cond
-          ((and (fx>= c 48) (fx<= c 57))
-           (f64-token-loop s (fx+ i 1) n t dot exp (if exp t exp-digits) nil))
-          ((and (fx= c 46) (not dot) (not exp))
-           (f64-token-loop s (fx+ i 1) n digits t exp exp-digits nil))
-          ((and (or (fx= c 101) (fx= c 69)) digits (not exp))
-           (f64-token-loop s (fx+ i 1) n digits dot t nil t))
-          ((and (or (fx= c 43) (fx= c 45)) allow-sign)
-           (f64-token-loop s (fx+ i 1) n digits dot exp exp-digits nil))
-          (t nil)))))
-
   ;; Parses a strict decimal float token, returning nil on any malformed or non-finite value.
   (def hybrid-tbe-parse-f64-strict ((s str)) -> (? f64)
-    (if (f64-token-loop s 0 (len s) nil nil nil nil t)
+    (if (_cu/valid-f64-str-p s 0 (len s) nil nil nil nil t)
       (let ((v (f64 s)))
         (if (num/f64-finite-p v) v nil))
       nil))

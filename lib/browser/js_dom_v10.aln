@@ -16,6 +16,7 @@
           event-type-supported?)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import html5 :as h5)
   (import css_selector :as cs)
   (import browser.verify_sec :as vs)
@@ -98,15 +99,11 @@
           (push-attrs attrs (cdr ks) cap sb)
           (push-attrs attrs (cdr ks) cap (push-attr sb k (get attrs (car ks))))))))
 
-  ;; Collect all child node IDs referenced across entries so roots can be identified.
-  (def- mark-children-list ((cs (list str)) (acc (map str bool))) -> (map str bool)
-    (if (null cs) acc (mark-children-list (cdr cs) (put acc (car cs) t))))
-
   ;; Build map of all node IDs that appear as children of some node.
   (def- mark-all-children ((entries (map str DomEntry)) (ks (list str)) (acc (map str bool))) -> (map str bool)
     (if (null ks)
       acc
-      (mark-all-children entries (cdr ks) (mark-children-list (domentry-children (get entries (car ks))) acc))))
+      (mark-all-children entries (cdr ks) (_cu/set-from-list (domentry-children (get entries (car ks))) acc))))
 
   ;; Filter keys to those not appearing in has-parent.
   (def- root-keys ((ks (list str)) (has-parent (map str bool)) (acc (list str))) -> (list str)

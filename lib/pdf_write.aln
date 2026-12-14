@@ -24,6 +24,7 @@
           image-rgb image-gray image-jpeg draw-image jpeg-info link-uri link-page bookmark render)
 
   (import result :as r)
+  (import common_util :as _cu)
   (import pdf_obj :as po)
   (import pdf_enc :as pe)
   (import pdf_afm :as pa)
@@ -184,15 +185,11 @@
       (let* ((old (info-find (writer-info w) key)) (freed (if (null old) 0 (info-size key old)))
              (base (fx- (writer-total w) freed)) (room (fx- (out-cap w) base))
              (w1 (reserve (info-size-cap key val room) (writer-with-total w base))))
-        (if (ok? w1) (writer-with-info w1 (cons (cons key val) (info-del (writer-info w) key nil))) (fail (writer-err w1) w)))))
+        (if (ok? w1) (writer-with-info w1 (cons (cons key val) (_cu/info-del (writer-info w) key nil))) (fail (writer-err w1) w)))))
 
   ;; The value of an Info key, or nil.
   (def- info-find ((xs (list (pair str str))) (key str)) -> (? str)
     (cond ((null xs) nil) ((equal (car (car xs)) key) (cdr (car xs))) (t (info-find (cdr xs) key))))
-
-  ;; Removes an Info key.
-  (def- info-del ((xs (list (pair str str))) (key str) (acc (list (pair str str)))) -> (list (pair str str))
-    (cond ((null xs) (reverse acc)) ((equal (car (car xs)) key) (info-del (cdr xs) key acc)) (t (info-del (cdr xs) key (cons (car xs) acc)))))
 
   ;; Updates ops and running total in one Writer allocation.
   (def- with-ops-total ((w Writer) (ops (list str)) (total i64)) -> Writer
@@ -618,13 +615,7 @@
   (def- image-known? ((name str) (k i64)) -> bool
     (let ((n (len name)))
       (and (fx> n 2) (fx< n 21) (string-eq-at name 0 "Im") (not (fx= (byte name 2) 48))
-           (let ((v (img-index name 2 n 0))) (and (fx>= v 1) (fx<= v k))))))
-
-  ;; Decimal value of name[i, n), or -1 when a byte is not a digit.
-  (def- img-index ((name str) (i i64) (n i64) (acc i64)) -> i64
-    (cond ((fx>= i n) acc)
-          ((and (fx>= (byte name i) 48) (fx<= (byte name i) 57)) (img-index name (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte name i) 48))))
-          (t -1)))
+           (let ((v (_cu/digits-loop name 2 n 0))) (and (fx>= v 1) (fx<= v k))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Links and bookmarks

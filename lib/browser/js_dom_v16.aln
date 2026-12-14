@@ -27,21 +27,18 @@
           v16-obj-from-entries-safe v16-obj-merge-safe v16-array-flat-cap)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
   (import browser.sec_url :as u)
 
   ;; Maximum monotonic ID (2^52) -- prevents signed i64 overflow and IEEE-754 integer loss.
   (def MAX-MONO-ID () -> i64 4503599627370496)
 
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- ws? ((b i64)) -> bool (and (fx<= b 32) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12))))
-
   (def- skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws?-2 (byte s i))) (skip-ws s (fx+ i 1) n) i))
 
   (def- trim-r ((s str) (i i64) (lo i64)) -> i64
-    (if (and (fx> i lo) (ws? (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
+    (if (and (fx> i lo) (_cu/ws?-2 (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
 
   (def- trim ((s str)) -> str
     (let* ((n (len s)) (a (skip-ws s 0 n)) (b (trim-r s n a)))
@@ -98,12 +95,6 @@
           ((or (fx= b 47) (fx= b 63) (fx= b 35) (fx= b 92)) -1)
           (t (find-colon-before-slash s (fx+ i 1) n))))))
 
-  ;; True when `s[i..n)` contains any ASCII C0 control byte or DEL.
-  (def- has-c0-or-del? ((s str) (i i64) (n i64)) -> bool
-    (if (fx>= i n) nil
-      (let ((b (byte s i)))
-        (if (or (fx< b 32) (fx= b 127)) t (has-c0-or-del? s (fx+ i 1) n)))))
-
   ;; Classify and canonicalize URL attribute value against base-url.
   ;; Returns (cons scheme-id canonical-url): 1=http, 2=https, 3=mailto (href only!), 4=safe-relative, 0=REJECTED.
   ;; Unconditionally rejects javascript:, vbscript:, data:, blob:, file:, canvas:, and SSRF hosts!
@@ -118,7 +109,7 @@
              (let ((sch (bytes-ascii-downcase (sub cl 0 cp))))
                (cond
                  ((equal sch "mailto")
-                  (if (and allow-mailto (fx> n (fx+ cp 1)) (not (has-c0-or-del? cl 0 n))) (cons 3 cl) (cons 0 "")))
+                  (if (and allow-mailto (fx> n (fx+ cp 1)) (not (_cu/has-ctrl-byte? cl 0 n))) (cons 3 cl) (cons 0 "")))
                  ((or (equal sch "http") (equal sch "https"))
                   (match (u/sec-url-parse cl (u/url-default-policy))
                     ((res/Err _) (cons 0 ""))
@@ -270,7 +261,7 @@
     (if (null ks)
       best
       (let ((h (subtree-ht-go ns (car ks) (fx- depth-rem 1))))
-        (if (fx>= h 65) 65 (max-kid-ht ns (cdr ks) depth-rem (imax best h))))))
+        (if (fx>= h 65) 65 (max-kid-ht ns (cdr ks) depth-rem (_cu/imax best h))))))
 
   (def- subtree-ht-go ((ns (map i64 DomNodeV16)) (uid i64) (depth-rem i64)) -> i64
     (cond
@@ -288,11 +279,6 @@
       ((or (fx< cur 0) (fx> hops 66) (not (has ns cur))) nil)
       ((fx= cur cand-anc) t)
       (t (is-ancestor? ns cand-anc (domnodev16-parent (get ns cur)) (fx+ hops 1)))))
-
-  (def- remove-i64 ((xs (list i64)) (v i64) (acc (list i64))) -> (list i64)
-    (cond ((null xs) (reverse acc))
-          ((fx= (car xs) v) (remove-i64 (cdr xs) v acc))
-          (t (remove-i64 (cdr xs) v (cons (car xs) acc)))))
 
   ;; Create a new detached element strictly gated by 41-tag allowlist & total_nodes <= 4096 (#72).
   (def v16-dom-create-element ((dt DomTreeV16) (tag str)) -> (res/Result (pair DomTreeV16 i64) str)
@@ -389,7 +375,7 @@
                     (ns1 (if (and (fx>= old-par 0) (has ns0 old-par))
                            (let ((op (get ns0 old-par)))
                              (put ns0 old-par (make-domnodev16 old-par (domnodev16-tag op) (domnodev16-parent op)
-                                                (remove-i64 (domnodev16-children op) ch-uid nil)
+                                                (_cu/remove-int (domnodev16-children op) ch-uid nil)
                                                 (domnodev16-attrs op) (domnodev16-text op) (domnodev16-attached op))))
                            ns0))
                     (pnd (get ns1 par-uid))
@@ -420,7 +406,7 @@
             (t
              (let* ((pnd (get ns0 par-uid))
                     (pnd1 (make-domnodev16 par-uid (domnodev16-tag pnd) (domnodev16-parent pnd)
-                            (remove-i64 (domnodev16-children pnd) ch-uid nil)
+                            (_cu/remove-int (domnodev16-children pnd) ch-uid nil)
                             (domnodev16-attrs pnd) (domnodev16-text pnd) (domnodev16-attached pnd)))
                     (ch1 (make-domnodev16 ch-uid (domnodev16-tag ch) -1 (domnodev16-children ch)
                            (domnodev16-attrs ch) (domnodev16-text ch) nil))
@@ -494,14 +480,11 @@
       (let ((sl (get (promisetablev16-slots pt) pid)))
         (cond
           ((not (fx= (promiseslotv16-state sl) 0)) (res/Ok pt)) ;; already settled (idempotent)
-          ((mem-i64? val-pids pid) (v16-ptab-reject pt pid "TypeError: chaining cycle"))
+          ((_cu/has-int-p val-pids pid) (v16-ptab-reject pt pid "TypeError: chaining cycle"))
           (t
            (let ((sl1 (make-promiseslotv16 pid 1 val val-pids (promiseslotv16-deps sl) (promiseslotv16-fetch-req sl))))
              (res/Ok (make-promisetablev16 (put (promisetablev16-slots pt) pid sl1) (promisetablev16-next-pid pt)
                        (promisetablev16-turn-created pt) (promisetablev16-waves pt) (promisetablev16-raf-q pt)))))))))
-
-  (def- mem-i64? ((xs (list i64)) (v i64)) -> bool
-    (cond ((null xs) nil) ((fx= (car xs) v) t) (t (mem-i64? (cdr xs) v))))
 
   (def v16-ptab-reject ((pt PromiseTableV16) (pid i64) (reason str)) -> (res/Result PromiseTableV16 str)
     (if (not (has (promisetablev16-slots pt) pid))
@@ -628,16 +611,16 @@
       (cond
         ((not (has-await-kw? s 0 n)) t)
         ;; (1) `await <sync_expr>`
-        ((and (fx> n 6) (string-eq-at s 0 "await") (ws? (byte s 5)))
+        ((and (fx> n 6) (string-eq-at s 0 "await") (_cu/ws?-2 (byte s 5)))
          (not (has-await-kw? s 6 n)))
         ;; (4) `return await <sync_expr>`
-        ((and (fx> n 13) (string-eq-at s 0 "return") (ws? (byte s 6)))
+        ((and (fx> n 13) (string-eq-at s 0 "return") (_cu/ws?-2 (byte s 6)))
          (let ((r (trim (sub s 7 n))))
-           (and (fx> (len r) 6) (string-eq-at r 0 "await") (ws? (byte r 5)) (not (has-await-kw? r 6 (len r))))))
+           (and (fx> (len r) 6) (string-eq-at r 0 "await") (_cu/ws?-2 (byte r 5)) (not (has-await-kw? r 6 (len r))))))
         ;; (2) `const|let <id> = await <sync_expr>` or (3) `<id> = await <sync_expr>`
         (t
-         (let* ((s1 (cond ((and (fx> n 6) (string-eq-at s 0 "const") (ws? (byte s 5))) (trim (sub s 6 n)))
-                          ((and (fx> n 4) (string-eq-at s 0 "let") (ws? (byte s 3))) (trim (sub s 4 n)))
+         (let* ((s1 (cond ((and (fx> n 6) (string-eq-at s 0 "const") (_cu/ws?-2 (byte s 5))) (trim (sub s 6 n)))
+                          ((and (fx> n 4) (string-eq-at s 0 "let") (_cu/ws?-2 (byte s 3))) (trim (sub s 4 n)))
                           (t s)))
                 (eqp (string-find s1 "=" 0)))
            (if (or (fx<= eqp 0) (and (fx< (fx+ eqp 1) (len s1)) (fx= (byte s1 (fx+ eqp 1)) 61)))
@@ -645,7 +628,7 @@
              (let ((lhs (trim (sub s1 0 eqp)))
                    (rhs (trim (sub s1 (fx+ eqp 1) (len s1)))))
                (and (fx> (len lhs) 0) (all-ident-ch? lhs 0 (len lhs))
-                    (fx> (len rhs) 6) (string-eq-at rhs 0 "await") (ws? (byte rhs 5))
+                    (fx> (len rhs) 6) (string-eq-at rhs 0 "await") (_cu/ws?-2 (byte rhs 5))
                     (not (has-await-kw? rhs 6 (len rhs)))))))))))
 
   (def- all-ident-ch? ((s str) (i i64) (n i64)) -> bool
@@ -753,7 +736,7 @@
              ((fx= b 39) (strip-js-lex-go s (fx+ i 1) n 1 nil nil 39 (strbuf-push-byte! sb 39)))
              ((fx= b 34) (strip-js-lex-go s (fx+ i 1) n 2 nil nil 34 (strbuf-push-byte! sb 34)))
              ((fx= b 96) (strip-js-lex-go s (fx+ i 1) n 3 nil nil 96 (strbuf-push-byte! sb 96)))
-             (t (strip-js-lex-go s (fx+ i 1) n 0 nil nil (if (ws? b) last-b b) (strbuf-push-byte! sb b)))))
+             (t (strip-js-lex-go s (fx+ i 1) n 0 nil nil (if (_cu/ws?-2 b) last-b b) (strbuf-push-byte! sb b)))))
           ((fx= mode 4)
            (if (or (fx= b 10) (fx= b 13))
              (strip-js-lex-go s (fx+ i 1) n 0 nil nil 10 (strbuf-push-byte! sb 32))
@@ -816,7 +799,7 @@
          (cond
            ((fx= b 34) (jval-scan s (fx+ i 1) n d max-d (fx+ nodes 1) t nil))
            ((or (fx= b 123) (fx= b 91))
-            (let ((d1 (fx+ d 1))) (jval-scan s (fx+ i 1) n d1 (imax max-d d1) (fx+ nodes 1) nil nil)))
+            (let ((d1 (fx+ d 1))) (jval-scan s (fx+ i 1) n d1 (_cu/imax max-d d1) (fx+ nodes 1) nil nil)))
            ((or (fx= b 125) (fx= b 93))
             (if (fx<= d 0) (cons 99 9999) (jval-scan s (fx+ i 1) n (fx- d 1) max-d nodes nil nil)))
            ((fx= b 44) (jval-scan s (fx+ i 1) n d max-d (fx+ nodes 1) nil nil))

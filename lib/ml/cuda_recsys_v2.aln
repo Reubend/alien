@@ -7,6 +7,7 @@
 
 (module ml.cuda_recsys_v2
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (export r2-tbe-fwd-bf16! r2-tbe-fwd-f16!
           r2-tbe-bwd-adagrad-bf16! r2-tbe-bwd-adagrad-f16!
@@ -39,10 +40,6 @@
                  (cons 'ok payload))))
             (t (cons 'err resp)))))))
 
-  ;; Encodes a boolean flag as the wire integer token "1" or "0".
-  (def- bool-s ((b bool)) -> str
-    (if b "1" "0"))
-
   ;; Launches vectorized 64-bit-addressed BF16 Table-Batched EmbeddingBag forward.
   (def r2-tbe-fwd-bf16! ((sess rt/RtSession) (tables i64) (row-offs i64) (indices i64)
                          (offsets i64) (out i64)
@@ -50,7 +47,7 @@
     -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (list "TBE_FWD_BF16" (str tables) (str row-offs) (str indices)
                                   (str offsets) (str out) (str b) (str t-cnt) (str d)
-                                  (str out-f) (str out-f-off) (bool-s mean-p)) " ")))
+                                  (str out-f) (str out-f-off) (_cu/bool-s mean-p)) " ")))
 
   ;; Launches vectorized 64-bit-addressed FP16 Table-Batched EmbeddingBag forward.
   (def r2-tbe-fwd-f16! ((sess rt/RtSession) (tables i64) (row-offs i64) (indices i64)
@@ -59,7 +56,7 @@
     -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (list "TBE_FWD_F16" (str tables) (str row-offs) (str indices)
                                   (str offsets) (str out) (str b) (str t-cnt) (str d)
-                                  (str out-f) (str out-f-off) (bool-s mean-p)) " ")))
+                                  (str out-f) (str out-f-off) (_cu/bool-s mean-p)) " ")))
 
   ;; Runs sparse active-row-only BF16 TBE backward with exact FP32 RowWiseAdagrad update.
   (def r2-tbe-bwd-adagrad-bf16! ((sess rt/RtSession) (tables i64) (row-acc i64)
@@ -76,7 +73,7 @@
                                   (str ht-keys) (str ht-slots) (str active-rows)
                                   (str active-cnt) (str nnz-slot) (str active-grads)
                                   (str b) (str t-cnt) (str d) (str out-f) (str out-f-off)
-                                  (bool-s mean-p) (str ht-cap) (str max-active)
+                                  (_cu/bool-s mean-p) (str ht-cap) (str max-active)
                                   (str lr) (str eps)) " ")))
 
   ;; Runs sparse active-row-only FP16 TBE backward with exact FP32 RowWiseAdagrad update.
@@ -94,7 +91,7 @@
                                   (str ht-keys) (str ht-slots) (str active-rows)
                                   (str active-cnt) (str nnz-slot) (str active-grads)
                                   (str b) (str t-cnt) (str d) (str out-f) (str out-f-off)
-                                  (bool-s mean-p) (str ht-cap) (str max-active)
+                                  (_cu/bool-s mean-p) (str ht-cap) (str max-active)
                                   (str lr) (str eps)) " ")))
 
   ;; Computes fused BF16 DLRM upper-triangular dot interaction with shared-memory caching.
@@ -113,7 +110,7 @@
   (def r2-bias-relu-bf16! ((sess rt/RtSession) (x i64) (bias i64) (out i64)
                            (b i64) (c i64) (do-relu bool)) -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (list "BIAS_RELU_BF16" (str x) (str bias) (str out)
-                                  (str b) (str c) (bool-s do-relu)) " ")))
+                                  (str b) (str c) (_cu/bool-s do-relu)) " ")))
 
   ;; Alias for r2-bias-relu-bf16! matching the v1 forward naming convention.
   (def r2-bias-relu-fwd-bf16! ((sess rt/RtSession) (x i64) (bias i64) (out i64)
@@ -124,13 +121,13 @@
   (def r2-relu-bias-bwd-bf16! ((sess rt/RtSession) (y i64) (dy i64) (dx i64) (dbias i64)
                                (b i64) (c i64) (do-relu bool)) -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (list "RELU_BIAS_BWD_BF16" (str y) (str dy) (str dx) (str dbias)
-                                  (str b) (str c) (bool-s do-relu)) " ")))
+                                  (str b) (str c) (_cu/bool-s do-relu)) " ")))
 
   ;; Executes Tensor Core BF16/FP16 GEMM into pre-allocated slot C via cublasGemmEx.
   (def r2-gemm-into-bf16! ((sess rt/RtSession) (a i64) (b i64) (c i64)
                            (m i64) (n i64) (k i64) (ta bool) (tb bool)) -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (list "GEMM_INTO_BF16" (str a) (str b) (str c)
-                                  (str m) (str n) (str k) (bool-s ta) (bool-s tb)) " ")))
+                                  (str m) (str n) (str k) (_cu/bool-s ta) (_cu/bool-s tb)) " ")))
 
   ;; Computes fused weighted BCEWithLogits forward and backward on BF16 logits in FP32.
   (def r2-bce-fwd-bwd-bf16! ((sess rt/RtSession) (logits i64) (labels i64) (dlogits i64) (loss-out i64)
@@ -145,7 +142,7 @@
     -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (list "ADAM_STEP_BF16" (str param-f32) (str param-bf16) (str grad)
                                   (str m) (str v) (str step-buf)
-                                  (str lr) (str beta1) (str beta2) (str eps) (str wd) (bool-s coupled)) " ")))
+                                  (str lr) (str beta1) (str beta2) (str eps) (str wd) (_cu/bool-s coupled)) " ")))
 
   ;; Copies a [B, D] BF16 tensor into slice fidx of a [B, F, D] BF16 feature tensor.
   (def r2-copy-2d-to-3d-bf16! ((sess rt/RtSession) (src i64) (dst i64) (b i64) (f-cnt i64) (d i64) (fidx i64))

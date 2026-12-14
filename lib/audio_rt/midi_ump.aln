@@ -27,6 +27,7 @@
     mpe-note-on mpe-translate-note-off mpe-apply-release mpe-process-event mpe-note-freq-hz)
 
   (import ml.math_pure :as mp)
+  (import common_util :as _cu)
 
   ;; Rollover guard threshold `2^50` for 61-bit monotonic per-slot generation counters.
   (def MPE-GEN-LIMIT () -> i64 1125899906842624)
@@ -213,10 +214,6 @@
         (15 (MidiPerNoteMgmt grp ch idx (fxand w0 3)))
         (else nil))))
 
-  ;; Drop `n` elements from a list safely.
-  (def- drop-n ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) xs (drop-n (cdr xs) (fx- n 1))))
-
   ;; Parse a list of 32-bit unsigned UMP words into `MidiEvent`s (handles MT `0x2` and `0x4`, skips unknown/truncated).
   (def ump-parse-words ((ws (list i64))) -> (list MidiEvent)
     (ump-parse-loop ws nil))
@@ -244,7 +241,7 @@
            (let* ((sb (fxand (fxshr w0 16) 255))
                   (acc1 (if (fx>= sb 248) (cons (MidiRealtime sb) acc) acc)))
              (ump-parse-loop (cdr ws) acc1)))
-          (t (ump-parse-loop (drop-n ws nw) acc))))))
+          (t (ump-parse-loop (_cu/drop-n ws nw) acc))))))
 
   ;; ---- 3. MPE/UMP Generation-Tracked Voice Allocator ----
 

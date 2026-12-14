@@ -27,6 +27,7 @@
     dw-spill-merge-sort-i64)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.format :as fmt)
 
@@ -43,9 +44,6 @@
       ((fx>= i n) t)
       ((fixnump (i64-vec-ref v i)) (keys-fixnum-p v (fx+ i 1) n))
       (t nil)))
-
-  ;; True iff `x` is a power of two.
-  (def- pow2-p ((x i64)) -> bool (and (fx> x 0) (fx= (fxand x (fx- x 1)) 0)))
 
   ;; Validate spill directory path (non-empty, no NUL, no '..' traversal).
   (def- valid-spill-dir-p ((d str)) -> bool
@@ -193,17 +191,13 @@
       (let ((_u (xa-try (lambda () (sys-unlink (car ps))))))
         (unlink-all-lp (cdr ps)))))
 
-  ;; Convert a 4-bit nibble (0..15) to its lowercase ASCII hex byte.
-  (def- hex-nib ((v i64)) -> i64
-    (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
-
   ;; Encode raw bytes into lowercase hex inside a strbuf.
   (def- hex-push-lp ((sb !strbuf) (raw str) (i i64) (n i64)) -> !strbuf
     (if (fx>= i n)
       sb
       (let* ((b (byte raw i))
-             ((s1 !strbuf) (strbuf-push-byte! sb (hex-nib (fxshr b 4))))
-             ((s2 !strbuf) (strbuf-push-byte! s1 (hex-nib (fxand b 15)))))
+             ((s1 !strbuf) (strbuf-push-byte! sb (_cu/hex-nib (fxshr b 4))))
+             ((s2 !strbuf) (strbuf-push-byte! s1 (_cu/hex-nib (fxand b 15)))))
         (hex-push-lp s2 raw (fx+ i 1) n))))
 
   ;; Generate an unpredictable 128-bit OS-CSPRNG hex nonce for exclusive spill filenames, failing closed on short read.
@@ -286,16 +280,6 @@
   (def- next-pow2-ge ((target i64) (p2 i64)) -> i64
     (if (or (fx>= p2 target) (fx>= p2 576460752303423488)) p2 (next-pow2-ge target (fxshl p2 1))))
 
-  ;; Linear-probe borrowed nus for an empty slot from sl (strictly self-tail, O(1) Wasm32 stack).
-  (def- part-ht-find-empty ((nus &u8-vec) (sl i64) (mask i64)) -> i64
-    (if (fx= (u8-vec-ref nus sl) 0) sl (part-ht-find-empty nus (fxand (fx+ sl 1) mask) mask)))
-
-  ;; Linear-probe borrowed (hks, hus) for key k or an empty slot from sl (strictly self-tail, O(1) Wasm32 stack).
-  (def- part-ht-find-slot ((hks &i64-vec) (hus &u8-vec) (k i64) (sl i64) (mask i64)) -> i64
-    (if (or (fx= (u8-vec-ref hus sl) 0) (fx= (i64-vec-ref hks sl) k))
-      sl
-      (part-ht-find-slot hks hus k (fxand (fx+ sl 1) mask) mask)))
-
   ;; Unified strictly self-tail-recursive PartHT builder + rehasher + stream parser (O(1) Wasm32 stack).
   ;; When ri < ocap, copies occupied old entries into fresh affine buffers; otherwise inserts (ks[i..n), vs[i..n))
   ;; and when i >= n decodes the next framed ALNSP1 chunk from buf[off..blen).
@@ -307,7 +291,7 @@
       ((fx< ri ocap)
        (if (fx= (u8-vec-ref ous ri) 1)
          (let* ((k (i64-vec-ref oks ri))
-                (sl (part-ht-find-empty hus (part-hash k mask) mask)))
+                (sl (_cu/grp-hash-find-empty hus (part-hash k mask) mask)))
            (part-ht-run buf off blen oks ous ocs oss (fx+ ri 1) ocap ks vs i n cap mask cnt
                         (i64-vec-set hks sl k) (u8-vec-set hus sl 1)
                         (i64-vec-set hcs sl (i64-vec-ref ocs ri)) (f64-vec-set hss sl (f64-vec-ref oss ri))))
@@ -331,7 +315,7 @@
                       (i64-vec-make ncap 0) (u8-vec-make ncap 0) (i64-vec-make ncap 0) (f64-vec-make ncap 0.0))))
       (t
        (let* ((k (i64-vec-ref ks i)) (v (f64-vec-ref vs i))
-              (sl (part-ht-find-slot hks hus k (part-hash k mask) mask)))
+              (sl (_cu/hset-find-slot hks hus k (part-hash k mask) mask)))
          (if (fx= (u8-vec-ref hus sl) 0)
            (part-ht-run buf off blen oks ous ocs oss 0 0 ks vs (fx+ i 1) n cap mask (fx+ cnt 1)
                         (i64-vec-set hks sl k) (u8-vec-set hus sl 1)
@@ -411,7 +395,7 @@
       (cond
         ((not (valid-spill-dir-p spill-dir))
          (res/Err (s/DwErrInvalidArg "grace-hash-join: invalid spill directory")))
-        ((or (not (pow2-p n-parts)) (fx< n-parts 2) (fx> n-parts 64))
+        ((or (not (_cu/pow2-p n-parts)) (fx< n-parts 2) (fx> n-parts 64))
          (res/Err (s/DwErrInvalidArg "grace-hash-join: n-parts must be power of 2 in 2..64")))
         ((or (not (fx= ln (f64-vec-len lvals))) (not (fx= rn (f64-vec-len rvals))))
          (res/Err (s/DwErrInvalidArg "grace-hash-join: key/val vector length mismatch")))
@@ -655,7 +639,7 @@
       (cond
         ((not (valid-spill-dir-p spill-dir))
          (res/Err (s/DwErrInvalidArg "spill-hash-agg: invalid spill directory")))
-        ((or (not (pow2-p n-parts)) (fx< n-parts 2) (fx> n-parts 64))
+        ((or (not (_cu/pow2-p n-parts)) (fx< n-parts 2) (fx> n-parts 64))
          (res/Err (s/DwErrInvalidArg "spill-hash-agg: n-parts must be power of 2 in 2..64")))
         ((not (fx= n (f64-vec-len vals)))
          (res/Err (s/DwErrInvalidArg "spill-hash-agg: key/val vector length mismatch")))
@@ -858,7 +842,7 @@
                                             -> (res/Result (pair i64 f64) s/DwErr) (!io !fs !fs-ro !try)
     (cond
       ((not (valid-spill-dir-p spill-dir)) (res/Err (s/DwErrInvalidArg "stream-hash-agg: invalid spill dir")))
-      ((or (not (pow2-p n-parts)) (fx< n-parts 2) (fx> n-parts 64))
+      ((or (not (_cu/pow2-p n-parts)) (fx< n-parts 2) (fx> n-parts 64))
        (res/Err (s/DwErrInvalidArg "stream-hash-agg: n-parts must be power of 2 in 2..64")))
       ((or (fx<= max-part-bytes 0) (fx> max-part-bytes (SPILL-MAX-BYTES)))
        (res/Err (s/DwErrInvalidArg "stream-hash-agg: max-part-bytes must be in 1..64 MiB")))
@@ -913,7 +897,7 @@
                                         -> (res/Result (pair i64 f64) s/DwErr) (!io !fs !fs-ro !try)
     (cond
       ((not (valid-spill-dir-p spill-dir)) (res/Err (s/DwErrInvalidArg "stream-grace-join: invalid spill dir")))
-      ((or (not (pow2-p n-parts)) (fx< n-parts 2) (fx> n-parts 64))
+      ((or (not (_cu/pow2-p n-parts)) (fx< n-parts 2) (fx> n-parts 64))
        (res/Err (s/DwErrInvalidArg "stream-grace-join: n-parts must be power of 2 in 2..64")))
       (t
        (match (spill-nonce)

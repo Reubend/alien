@@ -8,6 +8,7 @@
 
 (module ml.exec_rt
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.shape :as sh)
   (import ml.tensor :as ten)
@@ -573,10 +574,6 @@
                    (st2 (erl/memo-put (cdr (cdr ro)) key ref)))
               (cons 'ok (cons ref st2))))))))
 
-  ;; Returns the last dimension of a non-empty shape list.
-  (def- topk-last-dim ((sh (list i64))) -> i64
-    (if (null (cdr sh)) (car sh) (topk-last-dim (cdr sh))))
-
   ;; Lowers 'topk-values or 'topk-indices into one ALLOC + TOPK_F32 pair, memoizing both outputs so
   ;; a DAG using both values and indices emits TOPK_F32 exactly once.
   (def- lower-topk-node! ((sess rt/RtSession) (tn ten/Tensor) (op sym) (inputs (list ten/Tensor))
@@ -590,7 +587,7 @@
         ((null sh)
          (cons 'err (cons "ml-run!: op-topk requires rank >= 1 scores" st)))
         (t
-         (let* ((n (topk-last-dim sh))
+         (let* ((n (_cu/last-i64 sh))
                 (b (if (fx= n 0) 0 (fx/ (ten/tensor-numel scores) n))))
            (if (or (fx< k 0) (fx> k n) (fx> n 2147483647))
              (cons 'err (cons "ml-run!: op-topk requires 0 <= k <= last_dim < 2^31" st))
@@ -1216,7 +1213,7 @@
           ((not (eq (ten/tensor-dtype scores) 'f32)) (cons 'err "ml-run!: op-topk requires f32 scores"))
           ((null sh) (cons 'err "ml-run!: op-topk requires rank >= 1 scores"))
           (t
-           (let* ((n (topk-last-dim sh))
+           (let* ((n (_cu/last-i64 sh))
                   (b (if (fx= n 0) 0 (fx/ (ten/tensor-numel scores) n))))
              (if (or (fx< k 0) (fx> k n) (fx> n 2147483647))
                (cons 'err "ml-run!: op-topk requires 0 <= k <= last_dim < 2^31")
@@ -1441,11 +1438,7 @@
         (count-fused-ops (cdr ops) dcn-kids
                          (if (s/starts-with l "LT_GEMM_ACC ") (fx+ a 1) a)
                          (if (s/starts-with l "LT_GEMM bgradb ") (fx+ b 1) b)
-                         (if (and (s/starts-with l "KERNEL_LAUNCH ") (str-member-p (cadr (s/split-ws l)) dcn-kids)) (fx+ d 1) d)))))
-
-  ;; True when v is one of vs.
-  (def- str-member-p ((v str) (vs (list str))) -> bool
-    (cond ((null vs) nil) ((equal v (car vs)) t) (t (str-member-p v (cdr vs)))))
+                         (if (and (s/starts-with l "KERNEL_LAUNCH ") (_cu/str-in-list? (cadr (s/split-ws l)) dcn-kids)) (fx+ d 1) d)))))
 
   ;; Kernel ids (as strings) of the kcache entries whose key starts with pre.
   (def- kcache-kids ((kc any) (ks (list any)) (pre str) (acc (list str))) -> (list str)

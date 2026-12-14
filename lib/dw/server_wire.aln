@@ -23,6 +23,7 @@
     dw-http-server-start dw-http-client-call)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import ct :as ct)
   (import acr_net :as net)
   (import dw.schema :as s)
@@ -274,15 +275,11 @@
       (list "HTTP/1.1 " (str code) " " reason "\r\nContent-Type: " ctype
             "\r\nContent-Length: " (str (len body)) "\r\nConnection: close\r\n\r\n" body)))
 
-  ;; Trim leading & trailing ASCII SP/HTAB from header value.
-  (def- trim-ws-start ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (or (fx= (byte s i) 32) (fx= (byte s i) 9))) (trim-ws-start s (fx+ i 1) n) i))
-
   (def- trim-ws-end ((s str) (i i64) (st i64)) -> i64
     (if (and (fx> i st) (or (fx= (byte s (fx- i 1)) 32) (fx= (byte s (fx- i 1)) 9))) (trim-ws-end s (fx- i 1) st) i))
 
   (def- trim-ws ((s str)) -> str
-    (let* ((n (len s)) (a (trim-ws-start s 0 n)) (b (trim-ws-end s n a))) (sub s a b)))
+    (let* ((n (len s)) (a (_cu/md-left s 0 n)) (b (trim-ws-end s n a))) (sub s a b)))
 
   ;; Strictly parse non-negative ASCII decimal Content-Length capped at max-v (-1 on invalid/overflow!).
   (def- parse-clen-strict ((st str) (i i64) (n i64) (acc i64) (max-v i64)) -> i64

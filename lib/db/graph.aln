@@ -22,6 +22,7 @@
     graph-edge-range graph-edge-time-range graph-2hop-neighbors)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db.btree :as bt)
 
@@ -292,10 +293,6 @@
         nil
         (edge-get-loop (edgelist-by-id2 (get (graphstore-edges st) ak)) id2s nil))))
 
-  ;; Drop first n items of a list tail-recursively.
-  (def- drop-n ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (null xs) (fx<= n 0)) xs (drop-n (cdr xs) (fx- n 1))))
-
   ;; Materialize GraphEdge records for a list of id2s in order.
   (def- fetch-edges-loop ((m (map i64 GraphEdge)) (id2s (list i64)) (acc (list GraphEdge))) -> (list GraphEdge)
     (if (null id2s)
@@ -316,7 +313,7 @@
                    (take-n (if (fx< limit rem-avail) limit rem-avail))
                    (need (fx+ p0 take-n))
                    (pks (bt/iord-top-desc (edgelist-by-time el) need))
-                   (sliced (if (fx> p0 0) (drop-n pks p0) pks)))
+                   (sliced (if (fx> p0 0) (_cu/drop-n-2 pks p0) pks)))
               (fetch-edges-loop (edgelist-by-id2 el) sliced nil)))))))
 
   ;; Return up to limit edges in (id1, atype) with low-time <= time <= high-time in descending order.

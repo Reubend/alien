@@ -19,6 +19,7 @@
           map-values-p fetch-needs-plan? penalize-fuel)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
   (import browser.limits :as lim)
   (import browser.sec_url :as u)
@@ -88,10 +89,6 @@
   (def webstorage-key ((m (map str str)) (idx i64)) -> (? str)
     (if (fx< idx 0) nil (nth-str (sort-str-list (map-keys m) nil) idx)))
 
-  ;; Clamp integer v into [lo, hi] for Lean contract pre-guards.
-  (def- clamp-i64 ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
   ;; Strict fail-closed `Storage.setItem(k, v)` enforcing 128-key, 256 B key, 16 KiB val, and 256 KiB origin quotas
   ;; backed by Lean-verified `vs/sec-webstorage-quota-ok`.
   (def webstorage-set ((m (map str str)) (k str) (v str)) -> (res/Result (map str str) str)
@@ -102,10 +99,10 @@
            (base-b (fx- (webstorage-total-bytes m) old-b))
            (new-tot (fx+ base-b (fx+ kl vl)))
            (ok-lean (fx= (vs/sec-webstorage-quota-ok
-                           (clamp-i64 next-cnt -1000000 1000000)
-                           (clamp-i64 base-b -100000000 100000000)
-                           (clamp-i64 kl -1000000 1000000)
-                           (clamp-i64 vl -1000000 1000000)
+                           (_cu/clampi next-cnt -1000000 1000000)
+                           (_cu/clampi base-b -100000000 100000000)
+                           (_cu/clampi kl -1000000 1000000)
+                           (_cu/clampi vl -1000000 1000000)
                            0)
                          1)))
       (cond
@@ -218,13 +215,6 @@
          "port" (jsurl-port u) "pathname" (jsurl-pathname u) "search" (jsurl-search u)
          "hash" (jsurl-hash u) "origin" (jsurl-origin u)))
 
-  ;; Decode one hex nibble byte (0..15), or -1 if not hex.
-  (def- hex-nib ((b i64)) -> i64
-    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-          ((and (fx>= b 65) (fx<= b 70)) (fx+ (fx- b 65) 10))
-          ((and (fx>= b 97) (fx<= b 102)) (fx+ (fx- b 97) 10))
-          (t -1)))
-
   ;; Percent-decode a `URLSearchParams` component (`+` -> space, `%XX` -> byte).
   (def- urlsp-dec-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
@@ -233,14 +223,11 @@
         (cond
           ((fx= b 43) (urlsp-dec-go s (fx+ i 1) n (strbuf-push-byte! sb 32)))
           ((and (fx= b 37) (fx< (fx+ i 2) n))
-           (let ((h1 (hex-nib (byte s (fx+ i 1)))) (h2 (hex-nib (byte s (fx+ i 2)))))
+           (let ((h1 (_cu/hex-val-2 (byte s (fx+ i 1)))) (h2 (_cu/hex-val-2 (byte s (fx+ i 2)))))
              (if (and (fx>= h1 0) (fx>= h2 0))
                (urlsp-dec-go s (fx+ i 3) n (strbuf-push-byte! sb (fxor (fxshl h1 4) h2)))
                (urlsp-dec-go s (fx+ i 1) n (strbuf-push-byte! sb b)))))
           (t (urlsp-dec-go s (fx+ i 1) n (strbuf-push-byte! sb b)))))))
-
-  ;; Hex ASCII byte for nibble 0..15.
-  (def- hex-char ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 55 v)))
 
   ;; True when byte `b` is unreserved in `application/x-www-form-urlencoded`.
   (def- urlsp-unreserved? ((b i64)) -> bool
@@ -256,8 +243,8 @@
           ((fx= b 32) (urlsp-enc-go s (fx+ i 1) n (strbuf-push-byte! sb 43)))
           ((urlsp-unreserved? b) (urlsp-enc-go s (fx+ i 1) n (strbuf-push-byte! sb b)))
           (t (urlsp-enc-go s (fx+ i 1) n
-               (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 37) (hex-char (fxand (fxshr b 4) 15)))
-                                  (hex-char (fxand b 15)))))))))
+               (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 37) (_cu/hex-hi (fxand (fxshr b 4) 15)))
+                                  (_cu/hex-hi (fxand b 15)))))))))
 
   ;; Total key+value byte length of a `URLSearchParams` list.
   (def- urlsp-bytes-go ((ps (list (pair str str))) (acc i64)) -> i64
@@ -301,15 +288,9 @@
   (def urlsp-has ((ps (list (pair str str))) (k str)) -> bool
     (not (null (urlsp-get ps k))))
 
-  ;; Remove all entries matching key `k` from `URLSearchParams`.
-  (def- urlsp-del-go ((ps (list (pair str str))) (k str) (acc (list (pair str str)))) -> (list (pair str str))
-    (cond ((null ps) (reverse acc))
-          ((equal (car (car ps)) k) (urlsp-del-go (cdr ps) k acc))
-          (t (urlsp-del-go (cdr ps) k (cons (car ps) acc)))))
-
   ;; Delete all occurrences of key `k` from `URLSearchParams`.
   (def urlsp-delete ((ps (list (pair str str))) (k str)) -> (list (pair str str))
-    (urlsp-del-go ps k nil))
+    (_cu/info-del ps k nil))
 
   ;; Replace first occurrence of `k` with `v` (removing duplicates), or append `(k . v)` if absent.
   (def- urlsp-set-go ((ps (list (pair str str))) (k str) (v str) (seen? bool) (acc (list (pair str str)))) -> (list (pair str str))

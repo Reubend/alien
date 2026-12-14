@@ -43,6 +43,7 @@
     admin-audit-schema admin-audit-index-name admin-audit-row admin-audit-decode admin-audit-cells mvc__admin-edit)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import mvc.core :as core)
   (import mvc.changeset :as chg)
   (import db.types :as dbt)
@@ -145,13 +146,9 @@
   ;; 2. Registry validation (boot, fail closed)
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff x is in xs.
-  (def- str-in-p ((xs (list str)) (x str)) -> bool
-    (cond ((null xs) nil) ((equal (car xs) x) t) (t (str-in-p (cdr xs) x))))
-
   ;; First repeated string of xs, or "".
   (def- first-dup ((xs (list str))) -> str
-    (cond ((null xs) "") ((str-in-p (cdr xs) (car xs)) (car xs)) (t (first-dup (cdr xs)))))
+    (cond ((null xs) "") ((_cu/str-in-p (cdr xs) (car xs)) (car xs)) (t (first-dup (cdr xs)))))
 
   ;; Index of column name in cols from i (-1 when absent).
   (def- col-idx ((cols (list dbt/ColDef)) (name str) (i i64)) -> i64
@@ -183,13 +180,13 @@
   (def- col-error ((sp AdminTableSpec) (sc dbt/TableSchema) (c str) (what str) (edit bool)) -> str
     (let ((f (field-find (admintablespec-fields sp) c)) (pre (cat "admin: " (admintablespec-name sp) " " what " ")))
       (cond
-        ((str-in-p (admintablespec-secrets sp) c) (cat pre c " is a :secret column"))
+        ((_cu/str-in-p (admintablespec-secrets sp) c) (cat pre c " is a :secret column"))
         ((null f) (cat pre c " is not an API field"))
         ((fx< (col-idx (dbt/tableschema-cols sc) c 0) 0) (cat pre c " is not a schema column"))
         ((or (equal c (dbt/tableschema-pk-col sc)) (equal c "row-ver") (core/apifieldmeta-pk f)) (cat pre c " is the primary key or row-ver"))
         ((equal c (admintablespec-tenant-col sp)) (cat pre c " is the :tenant-col"))
         ((and edit (not (core/apifieldmeta-permit-update f))) (cat pre c " is not update-permitted"))
-        ((and edit (not (admintablespec-global sp)) (str-in-p (admintablespec-uniques sp) c))
+        ((and edit (not (admintablespec-global sp)) (_cu/str-in-p (admintablespec-uniques sp) c))
          (cat pre c " has a unique index on a tenant table"))
         (t ""))))
 
@@ -226,7 +223,7 @@
         ((or (fx< (col-idx cols "row-ver" 0) 0) (not (eq (col-type cols "row-ver") 'i64))) (cat "admin: " n " has no i64 row-ver column"))
         ((and (not (equal tc "")) (or (equal tc (dbt/tableschema-pk-col sc)) (equal tc "row-ver")))
          (cat "admin: " n " :tenant-col cannot be the pk or row-ver"))
-        ((and (not (equal tc "")) (or (str-in-p (admintablespec-secrets sp) tc) (not (eq (col-type cols tc) 'i64))
+        ((and (not (equal tc "")) (or (_cu/str-in-p (admintablespec-secrets sp) tc) (not (eq (col-type cols tc) 'i64))
                                       (equal (ordered-index (dbt/tableschema-indexes sc) tc) "")))
          (cat "admin: " n " :tenant-col needs a non-secret i64 column with an ordered index"))
         (t ""))))
@@ -402,7 +399,7 @@
       (let* ((k (car ks)) (vs (core/rawparams-get-list raw k)))
         (cond
           ((admin-framework-field-p k) (filter-loop edit raw (cdr ks) allow acc))
-          ((and allow (str-in-p edit k) (not (null vs)) (null (cdr vs)))
+          ((and allow (_cu/str-in-p edit k) (not (null vs)) (null (cdr vs)))
            (filter-loop edit raw (cdr ks) allow (core/rawparams-add acc k (car vs))))
           (t (res/Err "unknown field"))))))
 
@@ -426,7 +423,7 @@
     (if (null errs) (reverse acc)
       (let ((f (core/fielderr-field (car errs))))
         (errors-loop edit (cdr errs)
-          (if (str-in-p edit f) (cons (cons f (admin-error-text f (core/fielderr-code (car errs)))) acc) acc)))))
+          (if (_cu/str-in-p edit f) (cons (cons f (admin-error-text f (core/fielderr-code (car errs)))) acc) acc)))))
 
   ;; Typed :edit-only step of a defadmin expansion: decode the authoritative old row, permit the filtered fields,
   ;; run <n>-changeset-update-only over exactly cols and encode the candidate (secret cells are carried unchanged).

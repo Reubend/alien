@@ -1,6 +1,7 @@
 ;;; Symmetric normalized Laplacian eigenvectors, Cheeger sweeps and spectral clustering.
 (module graph_spectral
   (import graph_comm :as g)
+  (import common_util :as _cu)
   (import result :as r)
   (export Fiedler fiedler-value fiedler-vector fiedler-residual graph-fiedler
     Cut cut-labels cut-conductance cut-eigenvalue graph-sweep-cut
@@ -182,7 +183,7 @@
   (def- modes ((k Kernel) (labels i32-vec) (components i64) (j i64) (count i64) (tol f64) (steps i64)
                (vectors (!vec f64-vec))) -> (r/Result Basis str)
     (let ((n (kernel-n k)))
-      (cond ((fx= j count) (finish-basis k vectors (min-i components count) count tol))
+      (cond ((fx= j count) (finish-basis k vectors (_cu/imin components count) count tol))
             ((fx< j components)
              (let* ((a (null-vector (kernel-degree k) labels j (fx= j (fx- count 1)) 0 n (f64-vec-make n 0.0)))
                     (v (combine (f64/ 1.0 (f64sqrt (dot 0.0 a a 0 n))) 0.0 a a 0 n (f64-vec-make n 0.0))))
@@ -333,15 +334,12 @@
   (def- identity-order ((a !i32-vec) (u i64) (n i64)) -> i32-vec
     (if (fx= u n) a (identity-order (put a u u) (fx+ u 1) n)))
 
-  ;; Bounds a run's end or a cluster parameter without boxing the index.
-  (def- min-i ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
   ;; Merges sorted runs with one output buffer per pass and no per-edge allocation.
   (def- merge-runs ((keys f64-vec) (a i32-vec) (n i64) (w i64) (p i64) (i i64) (mid i64)
                     (j i64) (end i64) (out !i32-vec)) -> i32-vec
     (cond ((fx= p n) out)
           ((fx= p end)
-           (let* ((m (min-i n (fx+ p w))) (stop (min-i n (fx+ m w))))
+           (let* ((m (_cu/imin n (fx+ p w))) (stop (_cu/imin n (fx+ m w))))
              (merge-runs keys a n w p p m m stop out)))
           (t (let* ((left (and (fx< i mid) (or (fx= j end) (precedes? keys (i32-vec-ref a i) (i32-vec-ref a j)))))
                     (u (i32-vec-ref a (if left i j))))

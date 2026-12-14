@@ -7,6 +7,7 @@
 
 (module ml.recsys_serve
   (import ml.tensor :as ten)
+  (import common_util :as _cu)
   (import ml.recsys_cfg :as rec)
   (import ml.featprep :as fp)
   (import ml.recsys_serve_codec :as codec)
@@ -472,10 +473,6 @@
                            (wrap-raw-bags (core/rawcoalescedbatch-raw-bags raw) nil)
                            (core/rawcoalescedbatch-split-lengths raw))))
 
-  ;; Prepends elements of xs onto reversed i64 accumulator acc.
-  (def- rev-prepend-i64 ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-prepend-i64 (cdr xs) (cons (car xs) acc))))
-
   ;; Shifts each offset in offs by base and prepends onto acc.
   (def- append-shifted-offs ((offs (list i64)) (base i64) (acc (list i64))) -> (list i64)
     (if (null offs) acc (append-shifted-offs (cdr offs) base (cons (fx+ base (car offs)) acc))))
@@ -494,7 +491,7 @@
              (off-rev1 (append-shifted-offs (cdr pad-offs) cur-off off-rev))
              (next-off (fx+ cur-off (len vals))))
         (tbe-csr-bags-loop (cdr bags) actual-b bucket-b next-off
-                           (rev-prepend-i64 vals idx-rev) off-rev1))))
+                           (_cu/rev-onto vals idx-rev) off-rev1))))
 
   ;; Flattens a CoalescedBatch's per-table CsrBags into TBE CSR (indices . bag-offsets) of length T*bucket-b+1.
   (def coalesce-batch-to-tbe-csr ((batch CoalescedBatch) (actual-b i64)

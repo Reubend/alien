@@ -1,6 +1,7 @@
 ;;; Dense discrete factor graphs with mixed-radix tables, exact VE, and log-domain BP.
 (module pgm_factor
   (import result :as r)
+  (import common_util :as _cu)
   (import pgm_limits :as lim)
   (import prob_limits :as p)
   (import ml.math_pure :as m)
@@ -84,26 +85,22 @@
       (let ((c (i64-vec-ref cs i)))
         (and (fixnump c) (fx> c 0) (fx<= c left) (cards-ok? cs (fx+ i 1) n (fx- left c))))))
 
-  ;; Reads a prevalidated positive cardinality; guards the packed lane before using fixnum arithmetic.
-  (def- card ((cs i64-vec) (v i64)) -> i64
-    (let ((d (i64-vec-ref cs v))) (if (fixnump d) d 0)))
-
   ;; Computes a mixed-radix product before allocation, returning zero if its limit is exceeded.
   (def- volume ((cs i64-vec) (xs (list i64)) (n i64) (cap i64)) -> i64
     (if (null xs) n
-      (let ((d (card cs (car xs))))
+      (let ((d (_cu/ivec-fx cs (car xs))))
         (if (lim/fits? n d cap) (volume cs (cdr xs) (fx* n d) cap) 0))))
 
   ;; Creates incidence records only after the factor's dense shape has been checked.
   (def- make-arcs ((cs i64-vec) (vs (list i64)) (face i64) (id i64) (stride i64) (base i64) (out (list Arc))) -> (list Arc)
     (if (null vs) (reverse out)
-      (let* ((v (car vs)) (d (card cs v)))
+      (let* ((v (car vs)) (d (_cu/ivec-fx cs v)))
         (make-arcs cs (cdr vs) face (fx+ id 1) (fx* stride d) (fx+ base d) (cons (make-Arc id v face d stride base) out)))))
 
   ;; Accounts for the packed lanes of both directional message banks before allocating either bank.
   (def- lanes ((cs i64-vec) (vs (list i64)) (left i64)) -> i64
     (if (or (null vs) (fx< left 0)) left
-      (lanes cs (cdr vs) (fx- left (fx* 2 (card cs (car vs)))))))
+      (lanes cs (cdr vs) (fx- left (fx* 2 (_cu/ivec-fx cs (car vs)))))))
 
   ;; Checks one factor's tag, scope, score domain and table size and adds it to the topology.
   (def- (tabs a) ((cs i64-vec) (raw (vec a)) (i i64) (n i64) (cap i64) (cells i64) (bank i64)
@@ -151,7 +148,7 @@
   ;; Bounds the per-sweep variable reductions, including high-degree hubs.
   (def- adjacency-cost ((cs i64-vec) (a (vec (list Arc))) (i i64) (end i64) (left i64)) -> i64
     (if (or (fx= i end) (fx< left 0)) left
-      (let* ((d (len (at a i))) (c (card cs i)))
+      (let* ((d (len (at a i))) (c (_cu/ivec-fx cs i)))
         (if (and (lim/fits? d d left) (lim/fits? (fx+ (fx* d d) 1) c left))
           (adjacency-cost cs a (fx+ i 1) end (fx- left (fx* (fx+ (fx* d d) 1) c))) -1))))
 
@@ -199,12 +196,12 @@
   ;; Locates the mixed-radix stride for a variable in a joined table.
   (def- stride-of ((cs i64-vec) (xs (list i64)) (x i64) (s i64)) -> i64
     (if (or (null xs) (fx= (car xs) x)) s
-      (stride-of cs (cdr xs) x (fx* s (card cs (car xs))))))
+      (stride-of cs (cdr xs) x (fx* s (_cu/ivec-fx cs (car xs))))))
 
   ;; Builds one factor's index projection independently of the assignment loop.
   (def- digits ((cs i64-vec) (joined (list i64)) (vs (list i64)) (stride i64) (out (list Digit))) -> (list Digit)
     (if (null vs) out
-      (let* ((v (car vs)) (d (card cs v)))
+      (let* ((v (car vs)) (d (_cu/ivec-fx cs v)))
         (digits cs joined (cdr vs) (fx* stride d) (cons (make-Digit (stride-of cs joined v 1) d stride) out)))))
 
   ;; Prepares all participating potentials for cheap row evaluation.
@@ -239,7 +236,7 @@
   ;; Orders valid buckets by contraction volume; overflow sorts behind every valid product.
   (def- choose-var ((cs i64-vec) (vs (list i64)) (fs (list Tab)) (cap i64) (best i64) (score i64)) -> i64
     (if (null vs) best
-      (let* ((v (car vs)) (d (card cs v)) (b (bucket fs v nil nil nil 0 0))
+      (let* ((v (car vs)) (d (_cu/ivec-fx cs v)) (b (bucket fs v nil nil nil 0 0))
              (width (volume cs (bucket-scope b) 1 cap))
              (s (if (fx= width 0) (fx+ (fx* cap cap) 1) (fx* width d))))
         (if (or (fx< best 0) (fx< s score)) (choose-var cs (cdr vs) fs cap v s)
@@ -267,7 +264,7 @@
       (let ((cost (fx+ (table-cost fs 0) 1)))
         (if (not (lim/fits? (len todo) cost work)) (r/Err "pgm: elimination ordering budget exceeded")
           (let* ((w (fx- work (fx* (len todo) cost))) (v (choose-var cs todo fs cap -1 0))
-                 (d (card cs v)) (b (bucket fs v nil nil nil 0 0)) (vs (bucket-scope b))
+                 (d (_cu/ivec-fx cs v)) (b (bucket fs v nil nil nil 0 0)) (vs (bucket-scope b))
                  (n (volume cs vs 1 cap)) (new-live (fx+ n (fx- live (bucket-cells b))))
                  (operations (if (fx= (bucket-cost b) 0) 1 (fx* d (bucket-cost b)))))
             (if (or (fx= n 0) (fx> new-live cap) (not (lim/fits? n operations w)))
@@ -509,7 +506,7 @@
   (def- beliefs ((g Net) (fv Store) (i i64) (n i64) (max0 bool) (out (!vec f64-vec)))
     -> (r/Result (vec f64-vec) str)
     (if (fx= i n) (r/Ok out)
-      (let* ((d (card (net-cards g) i)) (v (variable-msg (at (net-adj g) i) fv -1 0 d (f64-vec-make d 0.0)))
+      (let* ((d (_cu/ivec-fx (net-cards g) i)) (v (variable-msg (at (net-adj g) i) fv -1 0 d (f64-vec-make d 0.0)))
              (row (normalize-msg v max0 (not max0))))
         (if (fx= (f64-vec-len row) 0) (r/Err "pgm: inconsistent factor graph")
           (beliefs g fv (fx+ i 1) n max0 (put out i row))))))
@@ -767,7 +764,7 @@
   (def- lin-beliefs ((cards i64-vec) (adj-v (vec (list Arc))) (fv &f64-vec) (i i64) (nv i64)
                      (out (!vec f64-vec))) -> (r/Option (vec f64-vec))
     (if (fx= i nv) (r/Some out)
-      (let ((d (card cards i)) (adj (at adj-v i)))
+      (let ((d (_cu/ivec-fx cards i)) (adj (at adj-v i)))
         (if (fx= d 2)
           (bind (p0 p1) (lin-vf-bin adj fv -1 1.0 1.0)
             (let ((z (f64+ p0 p1)))

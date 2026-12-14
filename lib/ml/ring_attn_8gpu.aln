@@ -13,6 +13,7 @@
 
 (module ml.ring_attn_8gpu
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.cuda_graph :as cg)
   (import ml.cuda_flash_attn :as fa)
@@ -174,10 +175,6 @@
         (let ((v (s/parse-int-strict (s/trim (cdr r))))) (if (null v) 0 v))
         0)))
 
-  ;; Formats a list of handle ids as space-separated tokens.
-  (def- handles-tokens ((hs (list i64)) (acc (list str))) -> (list str)
-    (if (null hs) (reverse acc) (handles-tokens (cdr hs) (cons (str (car hs)) acc))))
-
   ;; Prepares Direct Host-SHM CP KV/dKV buffers on pg (returns t if ready, nil for NCCL ring fallback).
   (def- shm-cp-prepare! ((sess rt/RtSession) (pg i64) (kv-bytes i64) (dkv-bytes i64)) -> bool (!io !net !try)
     (fx= (rpc-int-or0! sess (string-join (list "SHM_CP_PREPARE" (str pg) (str kv-bytes) (str dkv-bytes)) " ")) 1))
@@ -187,14 +184,14 @@
                         (hs (list i64))) -> any (!io !net !try)
     (must (rpc! sess (string-join (append (list "SHM_CP_KV_PUT" (str pg) (str slot)
                                                 (str wait-eid) (str done-eid) (str (len hs)))
-                                          (handles-tokens hs nil)) " ")) "shm cp kv put"))
+                                          (_cu/join-ints-loop hs nil)) " ")) "shm cp kv put"))
 
   ;; Downloads 1..4 KV tensors from src rank's SHM slot on s_cp_dn.
   (def- shm-cp-kv-get! ((sess rt/RtSession) (pg i64) (src i64) (slot i64) (wait-eid i64) (done-eid i64)
                         (hs (list i64))) -> any (!io !net !try)
     (must (rpc! sess (string-join (append (list "SHM_CP_KV_GET" (str pg) (str src) (str slot)
                                                 (str wait-eid) (str done-eid) (str (len hs)))
-                                          (handles-tokens hs nil)) " ")) "shm cp kv get"))
+                                          (_cu/join-ints-loop hs nil)) " ")) "shm cp kv get"))
 
   ;; Marks this rank's reads of SHM KV slot complete on s_cp_dn.
   (def- shm-cp-kv-done! ((sess rt/RtSession) (pg i64) (slot i64)) -> any (!io !net !try)
@@ -210,14 +207,14 @@
                          (hs (list i64))) -> any (!io !net !try)
     (must (rpc! sess (string-join (append (list "SHM_CP_DKV_PUT" (str pg) (str dst) (str step)
                                                 (str wait-eid) (str done-eid) (str (len hs)))
-                                          (handles-tokens hs nil)) " ")) "shm cp dkv put"))
+                                          (_cu/join-ints-loop hs nil)) " ")) "shm cp dkv put"))
 
   ;; Downloads 2 or 4 accumulated FP32 dKV tensors from rank's SHM accumulator on s_cp_dn.
   (def- shm-cp-dkv-get! ((sess rt/RtSession) (pg i64) (wait-eid i64) (done-eid i64)
                          (hs (list i64))) -> any (!io !net !try)
     (must (rpc! sess (string-join (append (list "SHM_CP_DKV_GET" (str pg) (str wait-eid)
                                                 (str done-eid) (str (len hs)))
-                                          (handles-tokens hs nil)) " ")) "shm cp dkv get"))
+                                          (_cu/join-ints-loop hs nil)) " ")) "shm cp dkv get"))
 
   ;; Synchronizes session comm and compute streams fail-closed (checking bounded comm streams first
   ;; so busy shared or per-PG NCCL streams return retryable ERR_DIST_TIMEOUT without poisoning).

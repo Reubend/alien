@@ -24,6 +24,7 @@
     hnsw-build-parallel hnsw-shards-search-batch vec-acr-shard-pool-start vec-acr-shard-pool-search)
 
   (import db.vector :as vec)
+  (import common_util :as _cu)
 
   ;; ---------------------------------------------------------------------------
   ;; 1. Messages & validation helpers
@@ -72,9 +73,6 @@
   (def- metric-code ((m vec/VecDist)) -> i64
     (match m ((vec/VecDistL2) 0) ((vec/VecDistCosine) 1) ((vec/VecDistIP) 2)))
 
-  ;; Smaller of two i64 values.
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
   ;; Larger of two i64 values.
   (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
 
@@ -103,13 +101,13 @@
   ;; Chunk c of f32 vector slab fl.
   (def- flat-chunk ((fl f32-vec) (c i64)) -> f32-vec
     (let* ((lo (fx* c (chunk-lanes)))
-           (n (imin (chunk-lanes) (fx- (f32-vec-len fl) lo))))
+           (n (_cu/imin (chunk-lanes) (fx- (f32-vec-len fl) lo))))
       (bytes-to-f32-vec (bytes-from-tvec fl lo n) 0 n)))
 
   ;; Chunk c of i32 adjacency graph slab gr.
   (def- graph-chunk ((gr i32-vec) (c i64)) -> i32-vec
     (let* ((lo (fx* c (chunk-lanes)))
-           (n (imin (chunk-lanes) (fx- (i32-vec-len gr) lo))))
+           (n (_cu/imin (chunk-lanes) (fx- (i32-vec-len gr) lo))))
       (bytes-to-i32-vec (bytes-from-tvec gr lo n) 0 n)))
 
   ;; Copy lanes [0, n) of src into unique dst starting at off (in-place FBIP).
@@ -124,7 +122,7 @@
 
   ;; Exact lane count of chunk i of a dlen-lane slab, or -1 when i is out of range (no valid chunk can match -1).
   (def- chunk-want ((dlen i64) (i i64)) -> i64
-    (if (or (fx< i 0) (fx>= i (chunk-count dlen))) -1 (imin (chunk-lanes) (fx- dlen (fx* i (chunk-lanes))))))
+    (if (or (fx< i 0) (fx>= i (chunk-count dlen))) -1 (_cu/imin (chunk-lanes) (fx- dlen (fx* i (chunk-lanes))))))
 
   ;; Write f32 chunk i into preallocated dst of length dlen (callers accept only exact in-range chunks).
   (def- put-flat-chunk ((dst !f32-vec) (dlen i64) (i i64) (lanes f32-vec)) -> !f32-vec
@@ -364,8 +362,8 @@
            (w (len ws))
            (lanes (batch-lanes nq k)))
       (if (or (fx<= w 0) (fx= nq 0) (fx= k 0)) (i64-vec-make lanes -1)
-        (let* ((nc (imin nq (imax w (imin 126 (fx* w 8)))))
-               (lim (imin nc (fx* 2 w)))
+        (let* ((nc (_cu/imin nq (imax w (_cu/imin 126 (fx* w 8)))))
+               (lim (_cu/imin nc (fx* 2 w)))
                (nxt (seed-chunks ws qs k ef nc 0 lim)))
           (drain-chunks ws qs k ef nc nxt nc (u8-vec-make nc 0) (i64-vec-make lanes -1))))))
 
@@ -402,7 +400,7 @@
 
   ;; Balanced chunk count for pmap: strictly bounded to min(nq, max(1, w)) so concurrency never exceeds width w.
   (def- pmap-chunks ((nq i64) (w i64)) -> i64
-    (imin nq (imax 1 w)))
+    (_cu/imin nq (imax 1 w)))
 
   ;; Fork-join parallel batch search over min(nq, w) balanced chunks with pmap (bit-identical to vec/hnsw-search-batch).
   ;; On stock Alien, every pool thread borrows ix read-only with zero graph duplication and at most w concurrent tasks.
@@ -610,7 +608,7 @@
   (def hnsw-build-parallel ((metric vec/VecDist) (dim i64) (m i64) (ef-con i64) (data (vec f32-vec)) (ns i64))
       -> HnswShards !actors
     (let* ((_ (if (qs-dim-ok data dim 0) t (error "hnsw-build-parallel: vector length differs from the index dimension")))
-           (n (imax 1 (imin ns (imax 1 (len data)))))
+           (n (imax 1 (_cu/imin ns (imax 1 (len data)))))
            (_ (spawn-builders data (metric-code metric) dim m ef-con n 0))
            (empty (vec/hnsw-new metric dim m ef-con)))
       (make-hnswshards (collect-shards (vec-make n empty) (i64-vec-make n 0) dim (len data) n n)

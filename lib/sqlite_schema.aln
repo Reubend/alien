@@ -12,6 +12,7 @@
           Schema make-schema schema-p schema-entries schema-tables
           read-schema schema-table-key master-table)
   (import result :as res)
+  (import common_util :as _cu)
   (import sqlite_hdr :as h)
   (import sqlite_record :as r)
   (import sqlite_btree :as bt)
@@ -34,17 +35,13 @@
   ;; table this reader cannot interpret).
   (struct Schema (entries (list SqliteSchemaEntry)) (tables (map str (res/Result SqliteTable str))))
 
-  ;; ASCII lower case of byte c.
-  (def- lower ((c i64)) -> i64
-    (if (and (fx>= c 65) (fx<= c 90)) (fx+ c 32) c))
-
   ;; Lookup key of a table name: ASCII lower case (SQLite names are case-insensitive).
   (def schema-table-key ((name str)) -> str
     (lower-loop name 0 (strbuf-new (if (fx< (len name) 1) 1 (len name)))))
 
   ;; Appends the lowered bytes of s from i.
   (def- lower-loop ((s str) (i i64) (out !strbuf)) -> str
-    (if (fx>= i (len s)) (strbuf-to-str out) (lower-loop s (fx+ i 1) (strbuf-push-byte! out (lower (byte s i))))))
+    (if (fx>= i (len s)) (strbuf-to-str out) (lower-loop s (fx+ i 1) (strbuf-push-byte! out (_cu/lower (byte s i))))))
 
   ;; The built-in sqlite_schema table (page 1): type, name, tbl_name, rootpage, sql.
   (def master-table () -> SqliteTable

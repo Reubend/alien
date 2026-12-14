@@ -3,6 +3,7 @@
 ;;; Pure (--caps none --strict-types); zero generic (str x); 100% tail-recursive.
 (module db_mobile.search_util
   (import db_mobile.search_norm :as sn)
+  (import common_util :as _cu)
   (export
     str-cmp str-has-prefix-p binsearch-lower binsearch-prefix-end find-exact-term find-prefix-range
     utf8-cp-bytes prefix-cps sort-strs sort-i64 dedup-i64
@@ -93,15 +94,11 @@
     (let ((e (utf8-cp-end s 0 (len s) ncps)))
       (if (fx< e 0) nil (sub s 0 e))))
 
-  ;; Prepend rev in reverse onto tail for str lists (100% tail-recursive).
-  (def- rev-app-str ((rev (list str)) (tail (list str))) -> (list str)
-    (if (null rev) tail (rev-app-str (cdr rev) (cons (car rev) tail))))
-
   ;; Merge two sorted str lists (100% tail-recursive).
   (def- merge-str ((a (list str)) (b (list str)) (acc (list str))) -> (list str)
     (cond
-      ((null a) (rev-app-str acc b))
-      ((null b) (rev-app-str acc a))
+      ((null a) (_cu/rev-prepend acc b))
+      ((null b) (_cu/rev-prepend acc a))
       ((fx<= (str-cmp (car a) (car b)) 0) (merge-str (cdr a) b (cons (car a) acc)))
       (t (merge-str a (cdr b) (cons (car b) acc)))))
 
@@ -123,21 +120,13 @@
   ;; Sort str list ascending (O(n log n), 100% tail-recursive).
   (def sort-strs ((xs (list str))) -> (list str) (str-sort-runs (str-to-runs xs nil)))
 
-  ;; Prepend rev in reverse onto tail for i64 lists (100% tail-recursive).
-  (def- rev-app-i64 ((rev (list i64)) (tail (list i64))) -> (list i64)
-    (if (null rev) tail (rev-app-i64 (cdr rev) (cons (car rev) tail))))
-
   ;; Merge two ascending i64 lists (100% tail-recursive).
   (def- merge-i64 ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
     (cond
-      ((null a) (rev-app-i64 acc b))
-      ((null b) (rev-app-i64 acc a))
+      ((null a) (_cu/rev-onto acc b))
+      ((null b) (_cu/rev-onto acc a))
       ((fx<= (car a) (car b)) (merge-i64 (cdr a) b (cons (car a) acc)))
       (t (merge-i64 a (cdr b) (cons (car b) acc)))))
-
-  ;; Convert i64 list into singleton runs (100% tail-recursive).
-  (def- i64-to-runs ((xs (list i64)) (acc (list (list i64)))) -> (list (list i64))
-    (if (null xs) (reverse acc) (i64-to-runs (cdr xs) (cons (list (car xs)) acc))))
 
   ;; Merge adjacent i64 runs pairwise (100% tail-recursive).
   (def- i64-merge-pairs ((runs (list (list i64))) (acc (list (list i64)))) -> (list (list i64))
@@ -151,7 +140,7 @@
     (cond ((null runs) nil) ((null (cdr runs)) (car runs)) (t (i64-sort-runs (i64-merge-pairs runs nil)))))
 
   ;; Sort i64 list ascending (O(n log n), 100% tail-recursive).
-  (def sort-i64 ((xs (list i64))) -> (list i64) (i64-sort-runs (i64-to-runs xs nil)))
+  (def sort-i64 ((xs (list i64))) -> (list i64) (i64-sort-runs (_cu/i64-to-runs xs nil)))
 
   ;; Deduplicate an ascending i64 list (100% tail-recursive).
   (def dedup-i64 ((xs (list i64)) (has-p bool) (prev i64) (acc (list i64))) -> (list i64)
@@ -257,9 +246,9 @@
   ;; Returns `(values new-desc-list new-cnt)` where `new-desc-list` has length <= k (tail-recursive!).
   (def- insert-desc-uniq ((xs (list i64)) (x i64) (acc (list i64))) -> (values bool (list i64))
     (cond
-      ((null xs) (values t (rev-app-i64 acc (list x))))
-      ((fx= (car xs) x) (values nil (rev-app-i64 acc xs)))
-      ((fx< (car xs) x) (values t (rev-app-i64 acc (cons x xs))))
+      ((null xs) (values t (_cu/rev-onto acc (list x))))
+      ((fx= (car xs) x) (values nil (_cu/rev-onto acc xs)))
+      ((fx< (car xs) x) (values t (_cu/rev-onto acc (cons x xs))))
       (t (insert-desc-uniq (cdr xs) x (cons (car xs) acc)))))
 
   ;; Maintain a bounded descending top-k smallest unique i64 set (`car` = current max ceiling when cnt == k!).

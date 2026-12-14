@@ -6,6 +6,7 @@
 
 (module ml.exec_wire
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.bin_codec :as bc)
   (import ml.shape :as sh)
@@ -173,25 +174,13 @@
   ;; Shape-list, view and COPY_STRIDED helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Joins a list of i64 integers with separator sep.
-  (def- join-ints-loop ((xs (list i64)) (acc (list str))) -> (list str)
-    (if (null xs)
-      (reverse acc)
-      (join-ints-loop (cdr xs) (cons (str (car xs)) acc))))
-
   ;; Formats a list of i64 values separated by sep.
   (def- join-ints ((xs (list i64)) (sep str)) -> str
-    (string-join (join-ints-loop xs nil) sep))
-
-  ;; Tail-recursively collects the first k elements of a list of i64 into reversed acc.
-  (def- list-take-i64-loop ((xs (list i64)) (k i64) (acc (list i64))) -> (list i64)
-    (if (or (fx<= k 0) (null xs))
-      (reverse acc)
-      (list-take-i64-loop (cdr xs) (fx- k 1) (cons (car xs) acc))))
+    (string-join (_cu/join-ints-loop xs nil) sep))
 
   ;; Returns the first k elements of a list of i64.
   (def list-take-i64 ((xs (list i64)) (k i64)) -> (list i64)
-    (list-take-i64-loop xs k nil))
+    (_cu/list-take-i64-loop xs k nil))
 
   ;; Drops the first k elements of a list of i64.
   (def list-drop-i64 ((xs (list i64)) (k i64)) -> (list i64)

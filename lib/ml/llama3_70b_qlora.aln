@@ -13,6 +13,7 @@
 
 (module ml.llama3_70b_qlora
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.num :as num)
   (import ml.runtime :as rt)
@@ -142,14 +143,6 @@
   (def- must ((label str) (r (pair sym any))) -> any
     (if (eq (car r) 'ok) (cdr r) (error (cat "llama3_70b_qlora [" label "]: " (str (cdr r))))))
 
-  ;; Smaller of two integers.
-  (def- min2 ((a i64) (b i64)) -> i64
-    (if (fx< a b) a b))
-
-  ;; Larger of two integers.
-  (def- max2 ((a i64) (b i64)) -> i64
-    (if (fx> a b) a b))
-
   ;; Monotonic clock in milliseconds.
   (def- now-ms () -> f64 !io
     (f64/ (f64 (sys-time-ns)) 1000000.0))
@@ -226,14 +219,6 @@
   (def- kv-width ((c l3/L3Config)) -> i64
     (fx* (l3/l3config-n-kv c) (l3/l3config-head-dim c)))
 
-  ;; HuggingFace tensor name for layer l and suffix.
-  (def- hf-name ((l i64) (suffix str)) -> str
-    (cat "model.layers." (str l) "." suffix))
-
-  ;; PEFT safetensors key for a LoRA matrix on layer l and projection name.
-  (def- peft-key ((l i64) (pname str) (which str)) -> str
-    (cat "base_model.model.model.layers." (str l) "." pname ".lora_" which ".weight"))
-
   ;; Seven projection specs (name sharding n-full k-full is-mlp) for one Llama-3 block.
   (def- block-specs ((c l3/L3Config)) -> (list (list any))
     (let ((d (l3/l3config-dim c)) (qd (q-width c)) (kv (kv-width c)) (f (l3/l3config-ffn c)))
@@ -274,10 +259,10 @@
     (let* ((d (l3/l3config-dim c))
            (f-loc (fx/ (l3/l3config-ffn c) tp))
            (r (ql/qloraconfig-rank qcfg))
-           (big (max2 d f-loc))
+           (big (_cu/imax d f-loc))
            (w-bytes (fx* 2 (fx* d big)))
-           (r-bytes (fx* (fx* 18 r) (max2 max-m big)))
-           (need (max2 65536 (min2 123731968 (max2 w-bytes r-bytes)))))
+           (r-bytes (fx* (fx* 18 r) (_cu/imax max-m big)))
+           (need (_cu/imax 65536 (_cu/imin 123731968 (_cu/imax w-bytes r-bytes)))))
       (l3/l3-call! sess "L3_PREPARE")
       (must "pt prepare" (xf/xf-call! sess "PT_PREPARE" nil))
       (must "flash warmup" (flash/flash-attn-prepare! sess))
@@ -480,7 +465,7 @@
            (zr (get-zeros! sess zmap ng))
            (codes (alloc! sess "u32" (fx* n (fx/ k 8))))
            (scales (alloc! sess "f32" ng))
-           (wname (hf-name l (cat pname ".weight")))
+           (wname (_cu/lname l (cat pname ".weight")))
            (_q (must (cat "quant slice " wname)
                      (st/st-load-quant-w4-slice! sess fid codes scales g r0 n c0 k wname)))
            (trainable (or (not is-mlp) (ql/qloraconfig-train-mlp qcfg)))
@@ -506,8 +491,8 @@
     -> (pair (list Qlora70Layer) (map i64 i64)) (!io !net !try)
     (if (fx>= l (l3/l3config-n-layers c))
       (cons (reverse acc) zmap)
-      (let* ((an (must "attn norm" (st/st-load! sess fid (hf-name l "input_layernorm.weight") "bf16")))
-             (fn (must "ffn norm" (st/st-load! sess fid (hf-name l "post_attention_layernorm.weight") "bf16")))
+      (let* ((an (must "attn norm" (st/st-load! sess fid (_cu/lname l "input_layernorm.weight") "bf16")))
+             (fn (must "ffn norm" (st/st-load! sess fid (_cu/lname l "post_attention_layernorm.weight") "bf16")))
              (pr (load-st-projs! sess fid l (block-specs c) qcfg mesh zmap seed (fx+ 100 (fx* l 16)) nil))
              (ly (make-qlora70layer l an fn (car pr))))
         (load-st-layers! sess fid c qcfg mesh (fx+ l 1) (cdr pr) seed (cons ly acc)))))
@@ -837,16 +822,12 @@
           (must "lm logits bwd" (xf/xf-gemm! sess logits head dhf-tok 1 clen d v nil nil -1 -1 -1 -1 -1 -1 1.0 0.0))
           t))))
 
-  ;; Sums a list of integers.
-  (def- sum-i64 ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (sum-i64 (cdr xs) (fx+ acc (car xs)))))
-
   ;; Runs all LM head + cross-entropy chunks sequentially across tokens [0, M).
   (def- lm-chunks-go! ((sess rt/RtSession) (tr Qlora70Trainer) (cidx i64) (off i64) (m i64)
                        (vcounts (list i64)) (total-valid i64)) -> bool (!io !net !try)
     (if (fx>= off m)
       t
-      (let* ((clen (min2 (qlora70trainer-lm-chunk tr) (fx- m off)))
+      (let* ((clen (_cu/imin (qlora70trainer-lm-chunk tr) (fx- m off)))
              (vc (if (null vcounts) clen (car vcounts)))
              (rest (if (null vcounts) nil (cdr vcounts))))
         (lm-chunk-step! sess tr cidx off clen vc total-valid)
@@ -863,7 +844,7 @@
            (buf (qlora70trainer-buf tr))
            (z (get buf "z1")) (zinv (get buf "inv1")) (dhf (get buf "d1"))
            (fnorm (qlora70model-final-norm model))
-           (total-v (if (null vcounts) m (max2 1 (sum-i64 vcounts 0)))))
+           (total-v (if (null vcounts) m (_cu/imax 1 (_cu/sum-i64 vcounts 0)))))
       (must "final rmsnorm" (xf/xf-rmsnorm-fwd! sess x fnorm z zinv m d (l3/l3config-eps c)))
       (lm-chunks-go! sess tr 0 0 m vcounts total-v)
       (must "final rmsnorm bwd" (xf/xf-rmsnorm-bwd! sess dhf x fnorm zinv nil (get buf "dx") nil nil m d nil))
@@ -1057,13 +1038,13 @@
            (f-loc (fx/ (l3/l3config-ffn c) tp))
            (v (l3/l3config-vocab c)) (r (ql/qloraconfig-rank qcfg))
            (ln (l3/l3config-n-layers c))
-           (lm-ch (min2 m (max2 1 (ql/qloraconfig-lm-chunk qcfg))))
+           (lm-ch (_cu/imin m (_cu/imax 1 (ql/qloraconfig-lm-chunk qcfg))))
            (n-ch (fx/ (fx+ m (fx- lm-ch 1)) lm-ch))
-           (bl (if (fx>= ln 16) 8 (max2 1 ln)))
+           (bl (if (fx>= ln 16) 8 (_cu/imax 1 ln)))
            (_e (must "epoch push" (rt/rt-epoch-push sess)))
            (res (xa-try (lambda ()
                           (warmup-modules! sess c qcfg tp m)
-                          (let* ((rope (make-rope-tables! sess c (qlora70model-rope-scaling model) (max2 seq 256)))
+                          (let* ((rope (make-rope-tables! sess c (qlora70model-rope-scaling model) (_cu/imax seq 256)))
                                  (bounds (alloc-bounds! sess (fx+ ln 1) (fx* m d) nil))
                                  (toks (alloc! sess "i32" m))
                                  (tgts (alloc! sess "i32" m))
@@ -1140,7 +1121,7 @@
   (def- weighted-loss ((lv f32-vec) (vc (list i64)) (i i64) (nch i64) (cs i64) (rem i64) (num f64) (den i64)) -> f64
     (if (fx>= i nch)
       (if (fx> den 0) (f64/ num (f64 den)) 0.0)
-      (let* ((clen (min2 cs rem))
+      (let* ((clen (_cu/imin cs rem))
              (w (if (null vc) clen (car vc)))
              (rest (if (null vc) nil (cdr vc))))
         (weighted-loss lv rest (fx+ i 1) nch cs (fx- rem clen)
@@ -1364,8 +1345,8 @@
                          out)
                        (qlora70proj-b p)))
                  (e1 (if is-r0
-                       (cons (list (peft-key l pname "B") (list nf r) bh)
-                             (cons (list (peft-key l pname "A") (list r kf) (qlora70proj-a p)) acc))
+                       (cons (list (_cu/peft-key l pname "B") (list nf r) bh)
+                             (cons (list (_cu/peft-key l pname "A") (list r kf) (qlora70proj-a p)) acc))
                        acc)))
             (if (and (fx> tp 1) (not is-r0)) (must "free ag B" (rt/rt-free sess bh)) nil)
             (cons e1 (fx+ seq 1)))
@@ -1382,8 +1363,8 @@
                            (progn (must "free tmp A" (rt/rt-free sess tmp)) 0)))
                        (qlora70proj-a p)))
                  (e1 (if is-r0
-                       (cons (list (peft-key l pname "B") (list nf r) (qlora70proj-b p))
-                             (cons (list (peft-key l pname "A") (list r kf) ah) acc))
+                       (cons (list (_cu/peft-key l pname "B") (list nf r) (qlora70proj-b p))
+                             (cons (list (_cu/peft-key l pname "A") (list r kf) ah) acc))
                        acc)))
             (cons e1 (fx+ seq 1)))))))
 
@@ -1431,7 +1412,7 @@
       (let ((p (car ps)))
         (if (qlora70proj-trainable p)
           (let* ((pname (qlora70proj-name p))
-                 (ka (peft-key l pname "A")) (kb (peft-key l pname "B"))
+                 (ka (_cu/peft-key l pname "A")) (kb (_cu/peft-key l pname "B"))
                  (tpr (qloramesh-tp-rank mesh)))
             (if (eq (qlora70proj-sharding p) 'col)
               (progn
@@ -1642,15 +1623,11 @@
       (must "gen argmax" (xf/xf-argmax! sess logits tok 1 v 1 nil 0))
       (i32-vec-ref (must "dl tok" (rt/rt-download-i32 sess tok)) 0)))
 
-  ;; True when tok is present in stop-tokens.
-  (def- stop-p ((tok i64) (stops (list i64))) -> bool
-    (cond ((null stops) nil) ((fx= tok (car stops)) t) (t (stop-p tok (cdr stops)))))
-
   ;; Runs autoregressive decode for rem tokens, stopping early on stop-tokens.
   (def- gen-decode-loop! ((sess rt/RtSession) (model Qlora70Model) (kcs (list i64)) (vcs (list i64))
                           (buf (map str i64)) (max-seq i64) (cur-tok i64) (rem i64)
                           (stops (list i64)) (acc (list i64))) -> (list i64) (!io !fs !fs-ro !net !try)
-    (if (or (fx<= rem 0) (stop-p cur-tok stops))
+    (if (or (fx<= rem 0) (_cu/stop-p cur-tok stops))
       (reverse acc)
       (let* ((c (qlora70model-cfg model)) (d (l3/l3config-dim c)) (v (l3/l3config-vocab c)))
         (must "dec embed" (xf/xf-embed-fwd-v! sess (qlora70model-embed model) (get buf "tok1") nil
@@ -1664,7 +1641,7 @@
   (def qlora70-generate! ((sess rt/RtSession) (model Qlora70Model) (prompt (list i64)) (max-new i64)
                           (stop-tokens (list i64))) -> (pair sym any) (!io !fs !fs-ro !net !try)
     (let* ((plen (length prompt))
-           (max-seq (fx+ plen (max2 1 max-new)))
+           (max-seq (fx+ plen (_cu/imax 1 max-new)))
            (c (qlora70model-cfg model)) (r (ql/qloraconfig-rank (qlora70model-qcfg model)))
            (tp (qloramesh-tp (qlora70model-mesh model)))
            (d (l3/l3config-dim c)) (dh (l3/l3config-head-dim c))

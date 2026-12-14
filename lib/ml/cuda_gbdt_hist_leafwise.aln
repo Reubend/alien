@@ -20,6 +20,7 @@
 
 (module ml.cuda_gbdt_hist_leafwise
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (import ml.cuda_gbdt_oblivious :as ob)
 
   (export GbdtLwCfg make-gbdtlwcfg gbdtlwcfg-p
@@ -132,8 +133,6 @@
   (def- map-ins ((xs (list str))) -> (list str)
     (if (null xs) nil
       (list (strbuf-to-str (push-ins-lp! (strbuf-new 256) xs t)))))
-
-  (def- u32a ((n i64)) -> str (cat "s:u32:" (str n)))
 
   ;; Emit fail-closed 1D blockDim check (bx, 1, 1) initializing %p1.
   (def- chk-ntid-1d ((bx i64)) -> (list str)
@@ -1108,12 +1107,12 @@
                                       (cat "w:i32:" lm-r) (cat "w:i32:" blb-r)
                                       (cat "w:i32:" nf-r) (cat "w:i32:" nb-r)
                                       (cat "w:i32:" nl-r) (cat "w:i32:" nr-r)
-                                      (u32a s) (u32a md))))
+                                      (_cu/u32a s) (_cu/u32a md))))
              ;; 2. Partition rows of best_leaf into (best_leaf, right_lf)
              (p2 (mr/pe-klaunch "lw-plan" p1 kids (gbdt-lw-split-rows-name)
                                 (list (mr/ceil-div nw 256) 1 1) 256
                                 (list (cat "r:i32:" q-r) (cat "w:i32:" lid-r) (cat "r:i32:" blb-r)
-                                      (u32a nr) (u32a nw) (u32a right-lf)))))
+                                      (_cu/u32a nr) (_cu/u32a nw) (_cu/u32a right-lf)))))
         (if (fx= (fx+ s 1) nsplits)
           ;; Final split done -- no need to build child histograms for further splitting!
           p2
@@ -1125,26 +1124,26 @@
                  (p3 (mr/pe-klaunch "lw-plan" p2 kids (gbdt-lw-hist-leaf-name) (list nf nt 1) 256
                                     (list (cat "r:i32:" q-r) (cat "r:i32:" gh-r) (cat "r:i32:" lid-r)
                                           (cat "r:i32:" blb-r) (cat "w:i32:" hist-r) (cat "r:i32:" cm-r)
-                                          (u32a nr) (u32a nw) (u32a nf) (u32a nb) (u32a nt)
-                                          (u32a (fx+ right-lf 100))))) ;; mode >= 100 encodes target = mode - 100!
+                                          (_cu/u32a nr) (_cu/u32a nw) (_cu/u32a nf) (_cu/u32a nb) (_cu/u32a nt)
+                                          (_cu/u32a (fx+ right-lf 100))))) ;; mode >= 100 encodes target = mode - 100!
                  ;; 4. Exact s64 histogram subtraction: hist[best_leaf] -= hist[right_lf]!
                  (p4 (mr/pe-klaunch "lw-plan" p3 kids (gbdt-lw-hist-sub-name)
                                     (list (mr/ceil-div stride-u64 256) 1 1) 256
                                     (list (cat "w:i32:" hist-r) (cat "r:i32:" blb-r)
-                                          (u32a right-lf) (u32a stride-u64))))
+                                          (_cu/u32a right-lf) (_cu/u32a stride-u64))))
                  ;; 5. Find best split for BOTH newly formed leaves (best_leaf and right_lf)
                  (p5 (mr/pe-klaunch "lw-plan" p4 kids (gbdt-lw-find-split-name) (list nf 2 1) 128
                                     (list (cat "r:i32:" hist-r) (cat "r:i32:" blb-r) (cat "r:i32:" cm-r)
                                           (cat "w:f64:" fg-r) (cat "w:i32:" fb-r)
-                                          (u32a nf) (u32a nb) (u32a right-lf) (u32a 1)
-                                          (u32a (gbdtlwcfg-inv-scale-bits c))
-                                          (u32a (gbdtlwcfg-l2-bits c))
-                                          (u32a (gbdtlwcfg-min-hess-bits c)))))
+                                          (_cu/u32a nf) (_cu/u32a nb) (_cu/u32a right-lf) (_cu/u32a 1)
+                                          (_cu/u32a (gbdtlwcfg-inv-scale-bits c))
+                                          (_cu/u32a (gbdtlwcfg-l2-bits c))
+                                          (_cu/u32a (gbdtlwcfg-min-hess-bits c)))))
                  ;; 6. Pick best feature for both newly formed leaves
                  (p6 (mr/pe-klaunch "lw-plan" p5 kids (gbdt-lw-pick-feat-name) (list 2 1 1) 256
                                     (list (cat "r:f64:" fg-r) (cat "r:i32:" fb-r) (cat "r:i32:" blb-r)
                                           (cat "w:i32:" lg-r) (cat "w:i32:" lf-r) (cat "w:i32:" lb-r)
-                                          (u32a nf) (u32a right-lf) (u32a 1)))))
+                                          (_cu/u32a nf) (_cu/u32a right-lf) (_cu/u32a 1)))))
             (emit-lw-splits-lp p6 c kids q-r cm-r gh-r lid-r hist-r fg-r fb-r lg-r lf-r lb-r lm-r blb-r nf-r nb-r nl-r nr-r
                                (fx+ s 1) nsplits))))))
 
@@ -1183,48 +1182,48 @@
            (p16 (mr/pe-alloc p15 'f32 ml nil))              (lv-reg (mr/pe-last-reg p16)) (lv-r (mr/pe-rref lv-reg))
            ;; Zero lid, hist_all, lmeta, leaf_totals
            (p17 (mr/pe-klaunch "lw-plan" p16 kids (ob/gbdt-zero-u32-name) (list (mr/ceil-div nr 256) 1 1) 256
-                               (list (cat "w:i32:" lid-r) (u32a nr))))
+                               (list (cat "w:i32:" lid-r) (_cu/u32a nr))))
            (p18 (mr/pe-klaunch "lw-plan" p17 kids (ob/gbdt-zero-u64-name) (list (mr/ceil-div hist-len 256) 1 1) 256
-                               (list (cat "w:i32:" hist-r) (u32a hist-len))))
+                               (list (cat "w:i32:" hist-r) (_cu/u32a hist-len))))
            (p19 (mr/pe-klaunch "lw-plan" p18 kids (ob/gbdt-zero-u32-name) (list 1 1 1) 256
-                               (list (cat "w:i32:" lm-r) (u32a 192))))
+                               (list (cat "w:i32:" lm-r) (_cu/u32a 192))))
            (p19b (mr/pe-klaunch "lw-plan" p19 kids (ob/gbdt-zero-u64-name) (list 1 1 1) 256
-                                (list (cat "w:i32:" lg-r) (u32a ml))))
+                                (list (cat "w:i32:" lg-r) (_cu/u32a ml))))
            (p20 (mr/pe-klaunch "lw-plan" p19b kids (ob/gbdt-zero-u64-name) (list 1 1 1) 256
-                               (list (cat "w:i32:" lt-r) (u32a (fx* ml 2)))))
+                               (list (cat "w:i32:" lt-r) (_cu/u32a (fx* ml 2)))))
            ;; Compute fused grad+hess (shared from ml.cuda_gbdt_oblivious!)
            (p21 (mr/pe-klaunch "lw-plan" p20 kids (ob/gbdt-grad-hess-name ls) (list (mr/ceil-div nr 256) 1 1) 256
                                (list (cat "r:f32:" pr-r) (cat "r:f32:" y-r) (cat "r:f32:" w-r) (cat "w:i32:" gh-r)
-                                     (u32a nr) (u32a (gbdtlwcfg-scale-bits c)) (u32a (gbdtlwcfg-eps-bits c)))))
+                                     (_cu/u32a nr) (_cu/u32a (gbdtlwcfg-scale-bits c)) (_cu/u32a (gbdtlwcfg-eps-bits c)))))
            ;; Root histogram build (mode=0) + root find_split + root pick_feat
            (p22 (mr/pe-klaunch "lw-plan" p21 kids (gbdt-lw-hist-leaf-name) (list nf nt 1) 256
                                (list (cat "r:i32:" q-r) (cat "r:i32:" gh-r) (cat "r:i32:" lid-r)
                                      (cat "r:i32:" blb-r) (cat "w:i32:" hist-r) (cat "r:i32:" cm-r)
-                                     (u32a nr) (u32a nw) (u32a nf) (u32a nb) (u32a nt) (u32a 0))))
+                                     (_cu/u32a nr) (_cu/u32a nw) (_cu/u32a nf) (_cu/u32a nb) (_cu/u32a nt) (_cu/u32a 0))))
            (p23 (mr/pe-klaunch "lw-plan" p22 kids (gbdt-lw-find-split-name) (list nf 1 1) 128
                                (list (cat "r:i32:" hist-r) (cat "r:i32:" blb-r) (cat "r:i32:" cm-r)
                                      (cat "w:f64:" fg-r) (cat "w:i32:" fb-r)
-                                     (u32a nf) (u32a nb) (u32a 0) (u32a 0)
-                                     (u32a (gbdtlwcfg-inv-scale-bits c))
-                                     (u32a (gbdtlwcfg-l2-bits c))
-                                     (u32a (gbdtlwcfg-min-hess-bits c)))))
+                                     (_cu/u32a nf) (_cu/u32a nb) (_cu/u32a 0) (_cu/u32a 0)
+                                     (_cu/u32a (gbdtlwcfg-inv-scale-bits c))
+                                     (_cu/u32a (gbdtlwcfg-l2-bits c))
+                                     (_cu/u32a (gbdtlwcfg-min-hess-bits c)))))
            (p24 (mr/pe-klaunch "lw-plan" p23 kids (gbdt-lw-pick-feat-name) (list 1 1 1) 256
                                (list (cat "r:f64:" fg-r) (cat "r:i32:" fb-r) (cat "r:i32:" blb-r)
                                      (cat "w:i32:" lg-r) (cat "w:i32:" lf-r) (cat "w:i32:" lb-r)
-                                     (u32a nf) (u32a 0) (u32a 0))))
+                                     (_cu/u32a nf) (_cu/u32a 0) (_cu/u32a 0))))
            ;; Grow all K-1 best-first splits with exact s64 histogram subtraction!
            (p25 (emit-lw-splits-lp p24 c kids q-r cm-r gh-r lid-r hist-r fg-r fb-r lg-r lf-r lb-r lm-r blb-r
                                    nf-r nb-r nl-r nr-r 0 nsplits))
            ;; Final exact leaf totals -> Newton leaf values -> in-place preds update (shared m26 kernels!)
            (p26 (mr/pe-klaunch "lw-plan" p25 kids (ob/gbdt-leaf-totals-name) (list nt 1 1) 256
                                (list (cat "r:i32:" lid-r) (cat "r:i32:" gh-r) (cat "w:i32:" lt-r)
-                                     (u32a nr) (u32a ml) (u32a (mr/ceil-div nr nt)))))
+                                     (_cu/u32a nr) (_cu/u32a ml) (_cu/u32a (mr/ceil-div nr nt)))))
            (p27 (mr/pe-klaunch "lw-plan" p26 kids (ob/gbdt-compute-leaves-name) (list 1 1 1) 256
-                               (list (cat "r:i32:" lt-r) (cat "w:f32:" lv-r) (u32a ml)
-                                     (u32a (gbdtlwcfg-inv-scale-bits c)) (u32a (gbdtlwcfg-lr-bits c))
-                                     (u32a (gbdtlwcfg-l2-bits c)) (u32a (gbdtlwcfg-min-hess-bits c)))))
+                               (list (cat "r:i32:" lt-r) (cat "w:f32:" lv-r) (_cu/u32a ml)
+                                     (_cu/u32a (gbdtlwcfg-inv-scale-bits c)) (_cu/u32a (gbdtlwcfg-lr-bits c))
+                                     (_cu/u32a (gbdtlwcfg-l2-bits c)) (_cu/u32a (gbdtlwcfg-min-hess-bits c)))))
            (p28 (mr/pe-klaunch "lw-plan" p27 kids (ob/gbdt-apply-leaves-name) (list (mr/ceil-div nr 256) 1 1) 256
-                               (list (cat "r:i32:" lid-r) (cat "r:f32:" lv-r) (cat "w:f32:" pr-r) (u32a nr) (u32a ml))))
+                               (list (cat "r:i32:" lid-r) (cat "r:f32:" lv-r) (cat "w:f32:" pr-r) (_cu/u32a nr) (_cu/u32a ml))))
            (oregs (list nf-reg nb-reg nl-reg nr-reg lv-reg))
            (onames (list "node_feat" "node_bin" "node_left" "node_right" "leaf_vals"))
            (rmap (put (put (put (put (put (map) "node_feat" nf-reg) "node_bin" nb-reg)
@@ -1280,7 +1279,7 @@
                               (list (cat "r:i32:" q-r) (cat "r:i32:" nf-r) (cat "r:i32:" nb-r)
                                     (cat "r:i32:" nl-r) (cat "r:i32:" nr-r) (cat "r:f32:" lv-r)
                                     (cat "w:f32:" (mr/pe-rref out-reg))
-                                    (u32a nr) (u32a nw) (u32a ntrees) (u32a nn) (u32a ml) (u32a base-bits)))))
+                                    (_cu/u32a nr) (_cu/u32a nw) (_cu/u32a ntrees) (_cu/u32a nn) (_cu/u32a ml) (_cu/u32a base-bits)))))
       (make-gbdtlwplan (reverse (mr/mpe-rev p2)) (list out-reg) (list "preds") (put (map) "preds" out-reg))))
 
   (def (gbdt-lw-infer-plan-compile-for! !e)

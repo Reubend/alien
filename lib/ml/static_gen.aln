@@ -7,6 +7,7 @@
 
 (module ml.static_gen
   (import ml.runtime :as rt)
+  (import common_util :as _cu)
   (import ml.infer_model :as mdl)
   (import ml.static_plan :as sp)
   (export StaticGen staticgen-p staticgen-sess staticgen-mw staticgen-plan staticgen-dplan staticgen-k-pools
@@ -107,14 +108,6 @@
                (_l (rt/rt-free sess (cadr (cdr r)))))
           lg))))
 
-  ;; Appends xs reversed onto acc.
-  (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
-
-  ;; Last element of a non-empty list.
-  (def- last-of ((xs (list i64))) -> i64
-    (if (null (cdr xs)) (car xs) (last-of (cdr xs))))
-
   ;; Decodes n tokens after next (already produced, fed at position pos), returning (ok . tokens). Runs the
   ;; greedy loop inside the daemon in chunks of up to 64 steps (one round trip per chunk); a step whose
   ;; probe is non-finite falls back to one PLAN_RUN and full-logits sampling.
@@ -135,14 +128,14 @@
               ((eq (car r) 'err) r)
               ((and (fx= (car (cdr r)) 0) (fx= (length (cdr (cdr r))) chunk))
                (let ((ts (cdr (cdr r))))
-                 (decode-loop! g (last-of ts) (fx+ pos chunk) (fx- n chunk) (rev-onto ts acc))))
+                 (decode-loop! g (_cu/last-i64 ts) (fx+ pos chunk) (fx- n chunk) (_cu/rev-onto ts acc))))
               ((fx= (car (cdr r)) 2)
                (let* ((ts (cdr (cdr r)))
                       (k (length ts))
-                      (tok (if (null ts) next (last-of ts)))
+                      (tok (if (null ts) next (_cu/last-i64 ts)))
                       (rs (static-gen-step! g tok (fx+ pos k))))
                  (if (eq (car rs) 'err) rs
-                   (decode-loop! g (cdr rs) (fx+ pos (fx+ k 1)) (fx- n (fx+ k 1)) (cons (cdr rs) (rev-onto ts acc))))))
+                   (decode-loop! g (cdr rs) (fx+ pos (fx+ k 1)) (fx- n (fx+ k 1)) (cons (cdr rs) (_cu/rev-onto ts acc))))))
               (t (cons 'err (cat "static-gen: greedy decode stopped early with status " (str (car (cdr r))))))))))))
 
   ;; Greedy-generates n >= 1 tokens after prompt. Returns (ok . (list tokens prefill-ns decode-ns)) where

@@ -7,6 +7,7 @@
 
 (module ml.soak_chaos
   (import str :as s)
+  (import common_util :as _cu)
   (import sjson :as sjson)
   (import ml.num :as num)
   (import ml.bin_codec :as bc)
@@ -127,10 +128,6 @@
   (def default-soak-budget () -> SoakBudget
     (make-soakbudget 65536 4 0 0 0 5000000))
 
-  ;; Advances a deterministic 31-bit LCG state.
-  (def- lcg-next ((st i64)) -> i64
-    (fxand (fx+ (fx* st 1103515245) 12345) 2147483647))
-
   ;; Maps an LCG state into a bounded finite f64 in [-1.0, 1.0].
   (def- lcg-f64 ((st i64)) -> f64
     (f64- (f64/ (f64 (fxmod st 20001)) 10000.0) 1.0))
@@ -183,21 +180,21 @@
   (def- gen-dense-row ((nd i64) (st i64) (acc (list f64))) -> (pair (list f64) i64)
     (if (fx<= nd 0)
       (cons (reverse acc) st)
-      (let ((n1 (lcg-next st)))
+      (let ((n1 (_cu/lcg-next st)))
         (gen-dense-row (fx- nd 1) n1 (cons (lcg-f64 n1) acc)))))
 
   ;; Generates one bag of k deterministic sparse IDs in [0, vocab).
   (def- gen-bag-ids ((k i64) (vocab i64) (st i64) (acc (list i64))) -> (pair (list i64) i64)
     (if (fx<= k 0)
       (cons (reverse acc) st)
-      (let ((n1 (lcg-next st)))
+      (let ((n1 (_cu/lcg-next st)))
         (gen-bag-ids (fx- k 1) vocab n1 (cons (fxmod n1 vocab) acc)))))
 
   ;; Generates per-table sparse ID bags for one item across all table vocabs.
   (def- gen-item-bags ((vocabs (list i64)) (st i64) (acc (list (list i64)))) -> (pair (list (list i64)) i64)
     (if (null vocabs)
       (cons (reverse acc) st)
-      (let* ((n1 (lcg-next st))
+      (let* ((n1 (_cu/lcg-next st))
              (bag-len (fx+ 1 (fxmod n1 3)))
              (br (gen-bag-ids bag-len (car vocabs) n1 nil)))
         (gen-item-bags (cdr vocabs) (cdr br) (cons (car br) acc)))))
@@ -210,7 +207,7 @@
       (cons (reverse items-acc) (reverse labels-acc))
       (let* ((dr (gen-dense-row nd st nil))
              (sr (gen-item-bags vocabs (cdr dr) nil))
-             (n2 (lcg-next (cdr sr)))
+             (n2 (_cu/lcg-next (cdr sr)))
              (lbl (if (fx= (fxmod n2 2) 0) 0.0 1.0))
              (item (rs/make-predictitem (car dr) (car sr))))
         (gen-items-loop (fx- rem 1) nd vocabs n2 (cons item items-acc) (cons lbl labels-acc)))))
@@ -252,7 +249,7 @@
   (def- gen-hstu-vals ((n i64) (st i64) (acc (list f64))) -> (pair (list f64) i64)
     (if (fx<= n 0)
       (cons (reverse acc) st)
-      (let ((n1 (lcg-next st)))
+      (let ((n1 (_cu/lcg-next st)))
         (gen-hstu-vals (fx- n 1) n1 (cons (f64* 0.5 (lcg-f64 n1)) acc)))))
 
   ;; Builds deterministic (x . targets) tensors of shape (B, S, D) for HSTU training steps.
@@ -704,29 +701,19 @@
       (cons 'err "check-soak-bounds: empty sample list")
       (check-soak-loop baseline samples budget 0 0 0 0 0)))
 
-  ;; Splits a list into two halves for bottom-up/top-down merge sort.
-  (def- split-i64 ((xs (list i64)) (a (list i64)) (b (list i64))) -> (pair (list i64) (list i64))
-    (if (null xs)
-      (cons a b)
-      (split-i64 (cdr xs) b (cons (car xs) a))))
-
   ;; Merges two ascending i64 lists.
   (def- merge-i64 ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
     (cond
-      ((null a) (rev-append-i64 acc b))
-      ((null b) (rev-append-i64 acc a))
+      ((null a) (_cu/rev-onto acc b))
+      ((null b) (_cu/rev-onto acc a))
       ((fx<= (car a) (car b)) (merge-i64 (cdr a) b (cons (car a) acc)))
       (t (merge-i64 a (cdr b) (cons (car b) acc)))))
-
-  ;; Prepends xs reversed onto acc.
-  (def- rev-append-i64 ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-append-i64 (cdr xs) (cons (car xs) acc))))
 
   ;; Sorts a list of i64 values in ascending order.
   (def- sort-i64-asc ((xs (list i64))) -> (list i64)
     (if (or (null xs) (null (cdr xs)))
       xs
-      (let ((sp (split-i64 xs nil nil)))
+      (let ((sp (_cu/split-tids xs nil nil)))
         (merge-i64 (sort-i64-asc (car sp)) (sort-i64-asc (cdr sp)) nil))))
 
   ;; Computes the 0-based nearest-rank index for permille p in [0, 1000].

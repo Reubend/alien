@@ -22,6 +22,7 @@
           eq-budget enum-check num-ok? num-kw mult-ok?
           count-of count-ok? find-pat-match ones fv-req fv-depreq draft-want clamp small-schema?)
   (import result :as res)
+  (import common_util :as _cu)
   (import jsonpath :as jp)
   (import jsonpatch :as jpt)
   (import uri :as uri)
@@ -91,11 +92,7 @@
   ;; Document index of a location key.
   (def- loc-doc ((loc str)) -> i64
     (let ((h (bytes-find-byte loc 0 35)))
-      (if (fx> h 0) (digits-val loc 0 h 0) 0)))
-
-  ;; Decimal value of loc[i, j).
-  (def- digits-val ((s str) (i i64) (j i64) (acc i64)) -> i64
-    (if (fx>= i j) acc (digits-val s (fx+ i 1) j (fx+ (fx* acc 10) (fx- (byte s i) 48)))))
+      (if (fx> h 0) (_cu/digits-val loc 0 h 0) 0)))
 
   ;; JSON Pointer part of a location key.
   (def- loc-ptr ((loc str)) -> str
@@ -592,9 +589,9 @@
   (def- exp-val ((s str) (i i64) (n i64)) -> i64
     (cond
       ((fx>= i n) 0)
-      ((fx= (byte s i) 45) (fx- 0 (digits-val s (fx+ i 1) n 0)))
-      ((fx= (byte s i) 43) (digits-val s (fx+ i 1) n 0))
-      (t (digits-val s i n 0))))
+      ((fx= (byte s i) 45) (fx- 0 (_cu/digits-val s (fx+ i 1) n 0)))
+      ((fx= (byte s i) 43) (_cu/digits-val s (fx+ i 1) n 0))
+      (t (_cu/digits-val s i n 0))))
 
   ;; Non-negative integer keyword value (integral doubles allowed, huge values clamped to 2^60 - 1), or -1 (also for
   ;; malformed JBig text).

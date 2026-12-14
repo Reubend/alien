@@ -34,6 +34,7 @@
 
 (module ml.cuda_optim_guard_fused
   (import ml.bin_codec :as bc)
+  (import common_util :as _cu)
   (export OgfDense make-ogfdense ogfdense-p ogfdense-param ogfdense-grad ogfdense-m ogfdense-v ogfdense-pdt
           ogfdense-gdt ogfdense-n
           OgfSparse make-ogfsparse ogfsparse-p ogfsparse-weight ogfsparse-grad ogfsparse-sum ogfsparse-rows
@@ -112,16 +113,9 @@
   ;; PTX emission helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Formats one indented PTX instruction line.
-  (def- ins ((s str)) -> str (cat "  " s ";"))
-
   ;; Flattens a list of line lists in order.
   (def- cat-lines ((xs (list (list str)))) -> (list str)
-    (cat-acc (reverse xs) nil))
-
-  ;; Tail accumulator for cat-lines.
-  (def- cat-acc ((xs (list (list str))) (acc (list str))) -> (list str)
-    (if (null xs) acc (cat-acc (cdr xs) (append (car xs) acc))))
+    (_cu/cat-acc (reverse xs) nil))
 
   ;; Concatenates (gen i) for i in [0, n).
   (def- for-n ((n i64) (gen (fn (i64) (list str)))) -> (list str)
@@ -131,24 +125,17 @@
   (def- for-acc ((i i64) (n i64) (gen (fn (i64) (list str))) (acc (list (list str)))) -> (list (list str))
     (if (fx>= i n) (reverse acc) (for-acc (fx+ i 1) n gen (cons (funcall gen i) acc))))
 
-  ;; Register name %<pfx><i>.
-  (def- rg ((pfx str) (i i64)) -> str (cat "%" pfx (str i)))
-
   ;; f32 register %f<base + j>.
-  (def- fr ((base i64) (j i64)) -> str (rg "f" (fx+ base j)))
+  (def- fr ((base i64) (j i64)) -> str (_cu/rg "f" (fx+ base j)))
 
   ;; Joins entry line lists into a complete sm_80 PTX 7.1 module string.
   (def ogf-ptx-module ((entries (list (list str)))) -> str
     (cat (string-join (append (list ".version 7.1" ".target sm_80" ".address_size 64" "") (cat-lines entries)) "\n")
          "\n"))
 
-  ;; Lowercase hex digit of a nibble.
-  (def- hex-digit ((v i64)) -> str
-    (sub "0123456789abcdef" v (fx+ v 1)))
-
   ;; Eight-digit hex of the low 32 bits of u (tail loop over nibbles, most significant first).
   (def- hex8 ((u i64) (i i64) (acc str)) -> str
-    (if (fx>= i 8) acc (hex8 u (fx+ i 1) (cat acc (hex-digit (fxand (fxshr u (fx- 28 (fx* 4 i))) 15))))))
+    (if (fx>= i 8) acc (hex8 u (fx+ i 1) (cat acc (_cu/hex-digit (fxand (fxshr u (fx- 28 (fx* 4 i))) 15))))))
 
   ;; Exact KERNEL_LAUNCH f32 literal (0x + IEEE bits) of x rounded to nearest-even f32, as a C (float) cast.
   (def ogf-f32-hex ((x f64)) -> str
@@ -156,12 +143,7 @@
 
   ;; Counts occurrences of "bra.uni" in a PTX text (the fused kernels emit none).
   (def ogf-bra-uni-count ((ptx str)) -> i64
-    (count-from ptx "bra.uni" 0 0))
-
-  ;; Tail loop of ogf-bra-uni-count.
-  (def- count-from ((hay str) (needle str) (pos i64) (acc i64)) -> i64
-    (let ((i (string-find hay needle pos)))
-      (if (fx< i 0) acc (count-from hay needle (fx+ i (len needle)) (fx+ acc 1)))))
+    (_cu/count-sub-lp ptx "bra.uni" 0 0))
 
   ;; Declares slice (ptr + len) and scalar PTX params from (kind . name) pairs (kind 'u32 / 'f32 / 'f64 /
   ;; anything else = slice).
@@ -192,21 +174,21 @@
 
   ;; Loads a slice param pointer (global) and its element count.
   (def- ld-slice ((name str) (preg str) (lreg str)) -> (list str)
-    (list (ins (cat "ld.param.u64 " preg ", [p_" name "]"))
-          (ins (cat "ld.param.u64 " lreg ", [p_" name "_len]"))
-          (ins (cat "cvta.to.global.u64 " preg ", " preg))))
+    (list (_cu/ins (cat "ld.param.u64 " preg ", [p_" name "]"))
+          (_cu/ins (cat "ld.param.u64 " lreg ", [p_" name "_len]"))
+          (_cu/ins (cat "cvta.to.global.u64 " preg ", " preg))))
 
   ;; Global thread index (%rd40) and grid-wide stride (%rd41) of a 1-D launch. Any non-256 CTA or multi-row / multi-plane
   ;; grid (gridDim.y != 1 or gridDim.z != 1) traps before the first global access (fail closed: ticket counters count
   ;; gridDim.x blocks only, and both kernels index 8 warps per CTA).
   (def- gtid-lines () -> (list str)
-    (list (ins "mov.u32 %r40, %ctaid.x") (ins "mov.u32 %r41, %ntid.x") (ins "mov.u32 %r42, %tid.x")
-          (ins "mov.u32 %r43, %nctaid.x") (ins (cat "setp.ne.u32 %p31, %r41, " (str (ogf-threads))))
-          (ins "mov.u32 %r1, %nctaid.y") (ins "setp.ne.u32 %p30, %r1, 1") (ins "or.pred %p31, %p31, %p30")
-          (ins "mov.u32 %r1, %nctaid.z") (ins "setp.ne.u32 %p30, %r1, 1") (ins "or.pred %p31, %p31, %p30")
-          (ins "@%p31 trap")
-          (ins "mul.wide.u32 %rd40, %r40, %r41") (ins "cvt.u64.u32 %rd42, %r42") (ins "add.u64 %rd40, %rd40, %rd42")
-          (ins "mul.wide.u32 %rd41, %r43, %r41")))
+    (list (_cu/ins "mov.u32 %r40, %ctaid.x") (_cu/ins "mov.u32 %r41, %ntid.x") (_cu/ins "mov.u32 %r42, %tid.x")
+          (_cu/ins "mov.u32 %r43, %nctaid.x") (_cu/ins (cat "setp.ne.u32 %p31, %r41, " (str (ogf-threads))))
+          (_cu/ins "mov.u32 %r1, %nctaid.y") (_cu/ins "setp.ne.u32 %p30, %r1, 1") (_cu/ins "or.pred %p31, %p31, %p30")
+          (_cu/ins "mov.u32 %r1, %nctaid.z") (_cu/ins "setp.ne.u32 %p30, %r1, 1") (_cu/ins "or.pred %p31, %p31, %p30")
+          (_cu/ins "@%p31 trap")
+          (_cu/ins "mul.wide.u32 %rd40, %r40, %r41") (_cu/ins "cvt.u64.u32 %rd42, %r42") (_cu/ins "add.u64 %rd40, %rd40, %rd42")
+          (_cu/ins "mul.wide.u32 %rd41, %r43, %r41")))
 
   ;; ---------------------------------------------------------------------------
   ;; Kernel 1: fused multi-tensor finite check + guard bookkeeping
@@ -239,33 +221,33 @@
 
   ;; ORs (|w| >= thr) of one f32 word into %r9.
   (def- nf32 ((w str) (thr str)) -> (list str)
-    (list (ins (cat "and.b32 %r5, " w ", 0x7FFFFFFF")) (ins (cat "setp.ge.u32 %p2, %r5, " thr))
-          (ins "selp.u32 %r6, 1, 0, %p2") (ins "or.b32 %r9, %r9, %r6")))
+    (list (_cu/ins (cat "and.b32 %r5, " w ", 0x7FFFFFFF")) (_cu/ins (cat "setp.ge.u32 %p2, %r5, " thr))
+          (_cu/ins "selp.u32 %r6, 1, 0, %p2") (_cu/ins "or.b32 %r9, %r9, %r6")))
 
   ;; ORs the non-finite test of both 16-bit halves of word w into %r9.
   (def- nf16 ((w str) (thr str)) -> (list str)
-    (list (ins (cat "and.b32 %r5, " w ", 0x7FFF")) (ins (cat "setp.ge.u32 %p2, %r5, " thr))
-          (ins (cat "shr.b32 %r7, " w ", 16")) (ins "and.b32 %r7, %r7, 0x7FFF") (ins (cat "setp.ge.u32 %p3, %r7, " thr))
-          (ins "or.pred %p2, %p2, %p3") (ins "selp.u32 %r6, 1, 0, %p2") (ins "or.b32 %r9, %r9, %r6")))
+    (list (_cu/ins (cat "and.b32 %r5, " w ", 0x7FFF")) (_cu/ins (cat "setp.ge.u32 %p2, %r5, " thr))
+          (_cu/ins (cat "shr.b32 %r7, " w ", 16")) (_cu/ins "and.b32 %r7, %r7, 0x7FFF") (_cu/ins (cat "setp.ge.u32 %p3, %r7, " thr))
+          (_cu/ins "or.pred %p2, %p2, %p3") (_cu/ins "selp.u32 %r6, 1, 0, %p2") (_cu/ins "or.b32 %r9, %r9, %r6")))
 
   ;; 128-bit grid-stride word loop over nvec (%rd3) 16-byte vectors of %rd1, then scalar tail words up to
   ;; nwords (%rd2); test emits the per-word check.
   (def- word-loops ((lb str) (test (fn (str) (list str)))) -> (list str)
     (cat-lines
-      (list (list (ins "mov.u64 %rd4, %rd40") (cat lb "_V:") (ins "setp.ge.u64 %p1, %rd4, %rd3") (ins (cat "@%p1 bra " lb "_VE"))
-                  (ins "shl.b64 %rd5, %rd4, 4") (ins "add.u64 %rd5, %rd1, %rd5")
-                  (ins "ld.global.nc.v4.u32 {%r1, %r2, %r3, %r4}, [%rd5]"))
+      (list (list (_cu/ins "mov.u64 %rd4, %rd40") (cat lb "_V:") (_cu/ins "setp.ge.u64 %p1, %rd4, %rd3") (_cu/ins (cat "@%p1 bra " lb "_VE"))
+                  (_cu/ins "shl.b64 %rd5, %rd4, 4") (_cu/ins "add.u64 %rd5, %rd1, %rd5")
+                  (_cu/ins "ld.global.nc.v4.u32 {%r1, %r2, %r3, %r4}, [%rd5]"))
             (funcall test "%r1") (funcall test "%r2") (funcall test "%r3") (funcall test "%r4")
-            (list (ins "add.u64 %rd4, %rd4, %rd41") (ins (cat "bra " lb "_V")) (cat lb "_VE:")
-                  (ins "shl.b64 %rd4, %rd3, 2") (ins "add.u64 %rd4, %rd4, %rd40")
-                  (cat lb "_T:") (ins "setp.ge.u64 %p1, %rd4, %rd2") (ins (cat "@%p1 bra " lb "_TE"))
-                  (ins "shl.b64 %rd5, %rd4, 2") (ins "add.u64 %rd5, %rd1, %rd5") (ins "ld.global.nc.u32 %r1, [%rd5]"))
+            (list (_cu/ins "add.u64 %rd4, %rd4, %rd41") (_cu/ins (cat "bra " lb "_V")) (cat lb "_VE:")
+                  (_cu/ins "shl.b64 %rd4, %rd3, 2") (_cu/ins "add.u64 %rd4, %rd4, %rd40")
+                  (cat lb "_T:") (_cu/ins "setp.ge.u64 %p1, %rd4, %rd2") (_cu/ins (cat "@%p1 bra " lb "_TE"))
+                  (_cu/ins "shl.b64 %rd5, %rd4, 2") (_cu/ins "add.u64 %rd5, %rd1, %rd5") (_cu/ins "ld.global.nc.u32 %r1, [%rd5]"))
             (funcall test "%r1")
-            (list (ins "add.u64 %rd4, %rd4, %rd41") (ins (cat "bra " lb "_T")) (cat lb "_TE:")))))
+            (list (_cu/ins "add.u64 %rd4, %rd4, %rd41") (_cu/ins (cat "bra " lb "_T")) (cat lb "_TE:")))))
 
   ;; A base that is not 16-byte aligned checks every word through the scalar tail loop (nvec = 0).
   (def- vec-align-guard () -> (list str)
-    (list (ins "and.b64 %rd6, %rd1, 15") (ins "setp.ne.u64 %p4, %rd6, 0") (ins "@%p4 mov.u64 %rd3, 0")))
+    (list (_cu/ins "and.b64 %rd6, %rd1, 15") (_cu/ins "setp.ne.u64 %p4, %rd6, 0") (_cu/ins "@%p4 mov.u64 %rd3, 0")))
 
   ;; Check code of tensor i: an f32 kind checks len words; a 16-bit kind checks len/2 words plus the odd
   ;; last half (thread 0) so the 4-byte allocation padding is never read as data. A 2-byte-aligned 16-bit base
@@ -274,28 +256,28 @@
   (def- check-tensor ((i i64) (k sym)) -> (list str)
     (let* ((lb (cat "LC" (str i))) (thr (kind-thr k)) (nm (cat "g" (str i))))
       (if (word32-kind-p k)
-        (append (ld-slice nm "%rd1" "%rd2") (list (ins "shr.u64 %rd3, %rd2, 2")) (vec-align-guard)
+        (append (ld-slice nm "%rd1" "%rd2") (list (_cu/ins "shr.u64 %rd3, %rd2, 2")) (vec-align-guard)
                 (word-loops lb (lambda ((w str)) -> (list str) (nf32 w thr))))
-        (append (ld-slice nm "%rd1" "%rd8") (peel16 thr) (list (ins "shr.u64 %rd2, %rd8, 1") (ins "shr.u64 %rd3, %rd2, 2"))
+        (append (ld-slice nm "%rd1" "%rd8") (peel16 thr) (list (_cu/ins "shr.u64 %rd2, %rd8, 1") (_cu/ins "shr.u64 %rd3, %rd2, 2"))
                 (vec-align-guard)
-                (list (ins "and.b64 %rd6, %rd1, 3") (ins "setp.ne.u64 %p4, %rd6, 0") (ins "setp.ne.u64 %p5, %rd8, 0")
-                      (ins "and.pred %p4, %p4, %p5") (ins "and.b64 %rd6, %rd1, 1") (ins "setp.ne.u64 %p5, %rd6, 0")
-                      (ins "or.pred %p4, %p4, %p5") (ins "selp.u32 %r6, 1, 0, %p4") (ins "or.b32 %r9, %r9, %r6")
-                      (ins "@%p4 mov.u64 %rd2, 0") (ins "@%p4 mov.u64 %rd8, 0"))
+                (list (_cu/ins "and.b64 %rd6, %rd1, 3") (_cu/ins "setp.ne.u64 %p4, %rd6, 0") (_cu/ins "setp.ne.u64 %p5, %rd8, 0")
+                      (_cu/ins "and.pred %p4, %p4, %p5") (_cu/ins "and.b64 %rd6, %rd1, 1") (_cu/ins "setp.ne.u64 %p5, %rd6, 0")
+                      (_cu/ins "or.pred %p4, %p4, %p5") (_cu/ins "selp.u32 %r6, 1, 0, %p4") (_cu/ins "or.b32 %r9, %r9, %r6")
+                      (_cu/ins "@%p4 mov.u64 %rd2, 0") (_cu/ins "@%p4 mov.u64 %rd8, 0"))
                 (word-loops lb (lambda ((w str)) -> (list str) (nf16 w thr)))
-                (list (ins "and.b64 %rd6, %rd8, 1") (ins "setp.ne.u64 %p4, %rd6, 0") (ins "setp.eq.u64 %p5, %rd40, 0")
-                      (ins "and.pred %p4, %p4, %p5") (ins (cat "@!%p4 bra " lb "_O"))
-                      (ins "shl.b64 %rd5, %rd2, 2") (ins "add.u64 %rd5, %rd1, %rd5") (ins "ld.global.nc.b16 %hs1, [%rd5]")
-                      (ins "cvt.u32.u16 %r1, %hs1") (ins "and.b32 %r5, %r1, 0x7FFF") (ins (cat "setp.ge.u32 %p2, %r5, " thr))
-                      (ins "selp.u32 %r6, 1, 0, %p2") (ins "or.b32 %r9, %r9, %r6") (cat lb "_O:"))))))
+                (list (_cu/ins "and.b64 %rd6, %rd8, 1") (_cu/ins "setp.ne.u64 %p4, %rd6, 0") (_cu/ins "setp.eq.u64 %p5, %rd40, 0")
+                      (_cu/ins "and.pred %p4, %p4, %p5") (_cu/ins (cat "@!%p4 bra " lb "_O"))
+                      (_cu/ins "shl.b64 %rd5, %rd2, 2") (_cu/ins "add.u64 %rd5, %rd1, %rd5") (_cu/ins "ld.global.nc.b16 %hs1, [%rd5]")
+                      (_cu/ins "cvt.u32.u16 %r1, %hs1") (_cu/ins "and.b32 %r5, %r1, 0x7FFF") (_cu/ins (cat "setp.ge.u32 %p2, %r5, " thr))
+                      (_cu/ins "selp.u32 %r6, 1, 0, %p2") (_cu/ins "or.b32 %r9, %r9, %r6") (cat lb "_O:"))))))
 
   ;; Peels the first half of a 16-bit tensor (base %rd1, length %rd8) whose base is 2 mod 4: global thread 0 ORs its
   ;; non-finite test (threshold thr) into %r9, then the base advances by one element and the length shrinks by one.
   (def- peel16 ((thr str)) -> (list str)
-    (list (ins "and.b64 %rd6, %rd1, 3") (ins "setp.eq.u64 %p4, %rd6, 2") (ins "setp.ne.u64 %p5, %rd8, 0") (ins "and.pred %p4, %p4, %p5")
-          (ins "setp.eq.u64 %p5, %rd40, 0") (ins "and.pred %p5, %p5, %p4") (ins "mov.u32 %r1, 0") (ins "@%p5 ld.global.nc.b16 %hs1, [%rd1]")
-          (ins "@%p5 cvt.u32.u16 %r1, %hs1") (ins "and.b32 %r5, %r1, 0x7FFF") (ins (cat "setp.ge.u32 %p2, %r5, " thr))
-          (ins "selp.u32 %r6, 1, 0, %p2") (ins "or.b32 %r9, %r9, %r6") (ins "@%p4 add.u64 %rd1, %rd1, 2") (ins "@%p4 sub.u64 %rd8, %rd8, 1")))
+    (list (_cu/ins "and.b64 %rd6, %rd1, 3") (_cu/ins "setp.eq.u64 %p4, %rd6, 2") (_cu/ins "setp.ne.u64 %p5, %rd8, 0") (_cu/ins "and.pred %p4, %p4, %p5")
+          (_cu/ins "setp.eq.u64 %p5, %rd40, 0") (_cu/ins "and.pred %p5, %p5, %p4") (_cu/ins "mov.u32 %r1, 0") (_cu/ins "@%p5 ld.global.nc.b16 %hs1, [%rd1]")
+          (_cu/ins "@%p5 cvt.u32.u16 %r1, %hs1") (_cu/ins "and.b32 %r5, %r1, 0x7FFF") (_cu/ins (cat "setp.ge.u32 %p2, %r5, " thr))
+          (_cu/ins "selp.u32 %r6, 1, 0, %p2") (_cu/ins "or.b32 %r9, %r9, %r6") (_cu/ins "@%p4 add.u64 %rd1, %rd1, 2") (_cu/ins "@%p4 sub.u64 %rd8, %rd8, 1")))
 
   ;; Tensor check code for every kind, numbered from i.
   (def- check-all ((kinds (list sym)) (i i64) (acc (list (list str)))) -> (list str)
@@ -316,48 +298,48 @@
   ;; untouched; %r11 holds the low 32 bits of tick[0].
   (def- check-guard ((state bool)) -> (list str)
     (append (ld-slice "flag" "%rd20" "%rd21") (ld-slice "ctr" "%rd22" "%rd23") (ld-slice "tick" "%rd26" "%rd27")
-            (list (ins "setp.lt.u64 %p10, %rd21, 1") (ins "setp.lt.u64 %p11, %rd23, 8") (ins "or.pred %p10, %p10, %p11")
-                  (ins "setp.lt.u64 %p11, %rd27, 1") (ins "or.pred %p10, %p10, %p11"))
+            (list (_cu/ins "setp.lt.u64 %p10, %rd21, 1") (_cu/ins "setp.lt.u64 %p11, %rd23, 8") (_cu/ins "or.pred %p10, %p10, %p11")
+                  (_cu/ins "setp.lt.u64 %p11, %rd27, 1") (_cu/ins "or.pred %p10, %p10, %p11"))
             (if state
-              (append (ld-slice "st" "%rd24" "%rd25") (list (ins "setp.lt.u64 %p11, %rd25, 3") (ins "or.pred %p10, %p10, %p11")))
+              (append (ld-slice "st" "%rd24" "%rd25") (list (_cu/ins "setp.lt.u64 %p11, %rd25, 3") (_cu/ins "or.pred %p10, %p10, %p11")))
               nil)
-            (list (ins "@!%p10 bra LC_OK") (ins "setp.eq.u64 %p11, %rd40, 0") (ins "setp.ge.u64 %p12, %rd21, 1")
-                  (ins "and.pred %p11, %p11, %p12") (ins "@%p11 st.global.u32 [%rd20], 2") (ins "bra LC_DONE") "LC_OK:"
-                  (ins "ld.global.f64 %fd8, [%rd26]") (ins "cvt.rzi.u64.f64 %rd28, %fd8") (ins "cvt.u32.u64 %r11, %rd28")
-                  (ins "ld.global.u32 %r10, [%rd22+24]") (ins "setp.eq.u32 %p13, %r10, %r11") (ins "@%p13 bra LC_DONE"))))
+            (list (_cu/ins "@!%p10 bra LC_OK") (_cu/ins "setp.eq.u64 %p11, %rd40, 0") (_cu/ins "setp.ge.u64 %p12, %rd21, 1")
+                  (_cu/ins "and.pred %p11, %p11, %p12") (_cu/ins "@%p11 st.global.u32 [%rd20], 2") (_cu/ins "bra LC_DONE") "LC_OK:"
+                  (_cu/ins "ld.global.f64 %fd8, [%rd26]") (_cu/ins "cvt.rzi.u64.f64 %rd28, %fd8") (_cu/ins "cvt.u32.u64 %r11, %rd28")
+                  (_cu/ins "ld.global.u32 %r10, [%rd22+24]") (_cu/ins "setp.eq.u32 %p13, %r10, %r11") (_cu/ins "@%p13 bra LC_DONE"))))
 
   ;; Block reduction of %r9 into thread 0's %r30 through per-warp votes in shared memory.
   (def- check-block-reduce () -> (list str)
-    (list (ins "setp.ne.u32 %p5, %r9, 0") (ins "vote.sync.any.pred %p6, %p5, 0xffffffff")
-          (ins "and.b32 %r21, %r42, 31") (ins "shr.u32 %r22, %r42, 5") (ins "setp.eq.u32 %p7, %r21, 0")
-          (ins "selp.u32 %r23, 1, 0, %p6") (ins "mov.u64 %rd30, ogf_wbad") (ins "mul.wide.u32 %rd31, %r22, 4")
-          (ins "add.u64 %rd31, %rd30, %rd31") (ins "@%p7 st.shared.u32 [%rd31], %r23") (ins "bar.sync 0")
-          (ins "setp.ne.u32 %p8, %r42, 0") (ins "@%p8 bra LC_DONE")
-          (ins "ld.shared.v4.u32 {%r24, %r25, %r26, %r27}, [%rd30]") (ins "or.b32 %r30, %r24, %r25")
-          (ins "or.b32 %r30, %r30, %r26") (ins "or.b32 %r30, %r30, %r27")
-          (ins "ld.shared.v4.u32 {%r24, %r25, %r26, %r27}, [%rd30+16]") (ins "or.b32 %r30, %r30, %r24")
-          (ins "or.b32 %r30, %r30, %r25") (ins "or.b32 %r30, %r30, %r26") (ins "or.b32 %r30, %r30, %r27")
-          (ins "setp.ne.u32 %p9, %r30, 0") (ins "@%p9 red.global.or.b32 [%rd22+16], 1")))
+    (list (_cu/ins "setp.ne.u32 %p5, %r9, 0") (_cu/ins "vote.sync.any.pred %p6, %p5, 0xffffffff")
+          (_cu/ins "and.b32 %r21, %r42, 31") (_cu/ins "shr.u32 %r22, %r42, 5") (_cu/ins "setp.eq.u32 %p7, %r21, 0")
+          (_cu/ins "selp.u32 %r23, 1, 0, %p6") (_cu/ins "mov.u64 %rd30, ogf_wbad") (_cu/ins "mul.wide.u32 %rd31, %r22, 4")
+          (_cu/ins "add.u64 %rd31, %rd30, %rd31") (_cu/ins "@%p7 st.shared.u32 [%rd31], %r23") (_cu/ins "bar.sync 0")
+          (_cu/ins "setp.ne.u32 %p8, %r42, 0") (_cu/ins "@%p8 bra LC_DONE")
+          (_cu/ins "ld.shared.v4.u32 {%r24, %r25, %r26, %r27}, [%rd30]") (_cu/ins "or.b32 %r30, %r24, %r25")
+          (_cu/ins "or.b32 %r30, %r30, %r26") (_cu/ins "or.b32 %r30, %r30, %r27")
+          (_cu/ins "ld.shared.v4.u32 {%r24, %r25, %r26, %r27}, [%rd30+16]") (_cu/ins "or.b32 %r30, %r30, %r24")
+          (_cu/ins "or.b32 %r30, %r30, %r25") (_cu/ins "or.b32 %r30, %r30, %r26") (_cu/ins "or.b32 %r30, %r30, %r27")
+          (_cu/ins "setp.ne.u32 %p9, %r30, 0") (_cu/ins "@%p9 red.global.or.b32 [%rd22+16], 1")))
 
   ;; Last-block bookkeeping (thread 0): ticket, verdict, applied / skipped counters, state advance, then
   ;; (after a fence) the checked tick ctr[6] = %r11 (verdict published for this tick).
   (def- check-book ((state bool)) -> (list str)
     (append
-      (list (ins "membar.gl") (ins "atom.global.add.u32 %r31, [%rd22+4], 1") (ins "sub.u32 %r32, %r43, 1")
-            (ins "setp.ne.u32 %p10, %r31, %r32") (ins "@%p10 bra LC_DONE") (ins "membar.gl")
-            (ins "atom.global.exch.b32 %r33, [%rd22+16], 0") (ins "st.global.u32 [%rd22+4], 0")
-            (ins "setp.ne.u32 %p11, %r33, 0") (ins "selp.u32 %r34, 1, 0, %p11") (ins "st.global.u32 [%rd20], %r34")
-            (ins "@%p11 bra LC_SKIP") (ins "ld.global.u32 %r35, [%rd22+8]") (ins "add.u32 %r35, %r35, 1")
-            (ins "st.global.u32 [%rd22+8], %r35"))
+      (list (_cu/ins "membar.gl") (_cu/ins "atom.global.add.u32 %r31, [%rd22+4], 1") (_cu/ins "sub.u32 %r32, %r43, 1")
+            (_cu/ins "setp.ne.u32 %p10, %r31, %r32") (_cu/ins "@%p10 bra LC_DONE") (_cu/ins "membar.gl")
+            (_cu/ins "atom.global.exch.b32 %r33, [%rd22+16], 0") (_cu/ins "st.global.u32 [%rd22+4], 0")
+            (_cu/ins "setp.ne.u32 %p11, %r33, 0") (_cu/ins "selp.u32 %r34, 1, 0, %p11") (_cu/ins "st.global.u32 [%rd20], %r34")
+            (_cu/ins "@%p11 bra LC_SKIP") (_cu/ins "ld.global.u32 %r35, [%rd22+8]") (_cu/ins "add.u32 %r35, %r35, 1")
+            (_cu/ins "st.global.u32 [%rd22+8], %r35"))
       (if state
-        (list (ins "ld.param.f64 %fd4, [p_b1]") (ins "ld.param.f64 %fd5, [p_b2]")
-              (ins "ld.global.f64 %fd1, [%rd24]") (ins "ld.global.f64 %fd2, [%rd24+8]") (ins "ld.global.f64 %fd3, [%rd24+16]")
-              (ins "add.rn.f64 %fd1, %fd1, 0d3FF0000000000000") (ins "mul.rn.f64 %fd2, %fd2, %fd4")
-              (ins "mul.rn.f64 %fd3, %fd3, %fd5") (ins "st.global.f64 [%rd24], %fd1") (ins "st.global.f64 [%rd24+8], %fd2")
-              (ins "st.global.f64 [%rd24+16], %fd3"))
+        (list (_cu/ins "ld.param.f64 %fd4, [p_b1]") (_cu/ins "ld.param.f64 %fd5, [p_b2]")
+              (_cu/ins "ld.global.f64 %fd1, [%rd24]") (_cu/ins "ld.global.f64 %fd2, [%rd24+8]") (_cu/ins "ld.global.f64 %fd3, [%rd24+16]")
+              (_cu/ins "add.rn.f64 %fd1, %fd1, 0d3FF0000000000000") (_cu/ins "mul.rn.f64 %fd2, %fd2, %fd4")
+              (_cu/ins "mul.rn.f64 %fd3, %fd3, %fd5") (_cu/ins "st.global.f64 [%rd24], %fd1") (_cu/ins "st.global.f64 [%rd24+8], %fd2")
+              (_cu/ins "st.global.f64 [%rd24+16], %fd3"))
         nil)
-      (list (ins "bra LC_PUB") "LC_SKIP:" (ins "ld.global.u32 %r35, [%rd22+12]") (ins "add.u32 %r35, %r35, 1")
-            (ins "st.global.u32 [%rd22+12], %r35") "LC_PUB:" (ins "membar.gl") (ins "st.global.u32 [%rd22+24], %r11"))))
+      (list (_cu/ins "bra LC_PUB") "LC_SKIP:" (_cu/ins "ld.global.u32 %r35, [%rd22+12]") (_cu/ins "add.u32 %r35, %r35, 1")
+            (_cu/ins "st.global.u32 [%rd22+12], %r35") "LC_PUB:" (_cu/ins "membar.gl") (_cu/ins "st.global.u32 [%rd22+24], %r11"))))
 
   ;; Fails closed on an invalid check configuration.
   (def- check-kinds! ((who str) (kinds (list sym))) -> bool
@@ -378,17 +360,14 @@
     (let ((name (ogf-check-name kinds book state)))
       (cat-lines
         (list (head name (check-params (length kinds) state) t)
-              (gtid-lines) (check-guard state) (list (ins "mov.u32 %r9, 0"))
+              (gtid-lines) (check-guard state) (list (_cu/ins "mov.u32 %r9, 0"))
               (check-all kinds 0 nil) (check-block-reduce)
               (if book (check-book state) nil)
-              (list "LC_DONE:" (ins "ret") "}" "")))))
+              (list "LC_DONE:" (_cu/ins "ret") "}" "")))))
 
   ;; ---------------------------------------------------------------------------
   ;; Kernel 2: fused guarded AdamW (dense) + rowwise Adagrad (sparse) update
   ;; ---------------------------------------------------------------------------
-
-  ;; Byte shift (log2 element size) of a dtype.
-  (def- esh ((dt sym)) -> i64 (if (eq dt 'f32) 2 1))
 
   ;; Loads 8 elements of 16-byte-aligned chunk c (%rd regs) of base into %f<dst..dst+7>; addr receives the
   ;; chunk address. dt 'cast loads f32 and rounds each value to bf16.
@@ -396,54 +375,54 @@
     (let ((ld (if nc "ld.global.nc" "ld.global")))
       (cond
         ((or (eq dt 'f32) (eq dt 'cast))
-         (append (list (ins (cat "shl.b64 " addr ", " c ", 5")) (ins (cat "add.u64 " addr ", " addr ", " base))
-                       (ins (cat ld ".v4.f32 {" (fr dst 0) ", " (fr dst 1) ", " (fr dst 2) ", " (fr dst 3) "}, [" addr "]"))
-                       (ins (cat ld ".v4.f32 {" (fr dst 4) ", " (fr dst 5) ", " (fr dst 6) ", " (fr dst 7) "}, [" addr "+16]")))
+         (append (list (_cu/ins (cat "shl.b64 " addr ", " c ", 5")) (_cu/ins (cat "add.u64 " addr ", " addr ", " base))
+                       (_cu/ins (cat ld ".v4.f32 {" (fr dst 0) ", " (fr dst 1) ", " (fr dst 2) ", " (fr dst 3) "}, [" addr "]"))
+                       (_cu/ins (cat ld ".v4.f32 {" (fr dst 4) ", " (fr dst 5) ", " (fr dst 6) ", " (fr dst 7) "}, [" addr "+16]")))
                  (if (eq dt 'cast) (for-n 4 (lambda ((j i64)) -> (list str) (round-pair-bf16 dst j))) nil)))
-        (t (append (list (ins (cat "shl.b64 " addr ", " c ", 4")) (ins (cat "add.u64 " addr ", " addr ", " base))
-                         (ins (cat ld ".v4.b32 {%w0, %w1, %w2, %w3}, [" addr "]")))
+        (t (append (list (_cu/ins (cat "shl.b64 " addr ", " c ", 4")) (_cu/ins (cat "add.u64 " addr ", " addr ", " base))
+                         (_cu/ins (cat ld ".v4.b32 {%w0, %w1, %w2, %w3}, [" addr "]")))
                    (for-n 4 (lambda ((j i64)) -> (list str) (unpack-word dt dst j))))))))
 
   ;; Rounds f32 pair (dst+2j, dst+2j+1) to bf16 in place (cvt.rn.bf16x2 then widen).
   (def- round-pair-bf16 ((dst i64) (j i64)) -> (list str)
-    (append (list (ins (cat "cvt.rn.bf16x2.f32 %w" (str j) ", " (fr dst (fx+ (fx* 2 j) 1)) ", " (fr dst (fx* 2 j)))))
+    (append (list (_cu/ins (cat "cvt.rn.bf16x2.f32 %w" (str j) ", " (fr dst (fx+ (fx* 2 j) 1)) ", " (fr dst (fx* 2 j)))))
             (unpack-word 'bf16 dst j)))
 
   ;; Widens 16-bit halves of %w<j> into %f<dst+2j> (low) and %f<dst+2j+1> (high).
   (def- unpack-word ((dt sym) (dst i64) (j i64)) -> (list str)
-    (let ((w (rg "w" j)) (lo (fr dst (fx* 2 j))) (hi (fr dst (fx+ (fx* 2 j) 1))))
+    (let ((w (_cu/rg "w" j)) (lo (fr dst (fx* 2 j))) (hi (fr dst (fx+ (fx* 2 j) 1))))
       (if (eq dt 'bf16)
-        (list (ins (cat "shl.b32 %r50, " w ", 16")) (ins (cat "mov.b32 " lo ", %r50"))
-              (ins (cat "and.b32 %r51, " w ", 0xFFFF0000")) (ins (cat "mov.b32 " hi ", %r51")))
-        (list (ins (cat "mov.b32 {%hs0, %hs1}, " w)) (ins (cat "cvt.f32.f16 " lo ", %hs0")) (ins (cat "cvt.f32.f16 " hi ", %hs1"))))))
+        (list (_cu/ins (cat "shl.b32 %r50, " w ", 16")) (_cu/ins (cat "mov.b32 " lo ", %r50"))
+              (_cu/ins (cat "and.b32 %r51, " w ", 0xFFFF0000")) (_cu/ins (cat "mov.b32 " hi ", %r51")))
+        (list (_cu/ins (cat "mov.b32 {%hs0, %hs1}, " w)) (_cu/ins (cat "cvt.f32.f16 " lo ", %hs0")) (_cu/ins (cat "cvt.f32.f16 " hi ", %hs1"))))))
 
   ;; Stores %f<src..src+7> into the chunk at addr (dt 'f32 / 'bf16, round to nearest even).
   (def- st8 ((dt sym) (addr str) (src i64)) -> (list str)
     (if (eq dt 'f32)
-      (list (ins (cat "st.global.v4.f32 [" addr "], {" (fr src 0) ", " (fr src 1) ", " (fr src 2) ", " (fr src 3) "}"))
-            (ins (cat "st.global.v4.f32 [" addr "+16], {" (fr src 4) ", " (fr src 5) ", " (fr src 6) ", " (fr src 7) "}")))
+      (list (_cu/ins (cat "st.global.v4.f32 [" addr "], {" (fr src 0) ", " (fr src 1) ", " (fr src 2) ", " (fr src 3) "}"))
+            (_cu/ins (cat "st.global.v4.f32 [" addr "+16], {" (fr src 4) ", " (fr src 5) ", " (fr src 6) ", " (fr src 7) "}")))
       (append (for-n 4 (lambda ((j i64)) -> (list str)
-                         (list (ins (cat "cvt.rn.bf16x2.f32 %w" (str j) ", " (fr src (fx+ (fx* 2 j) 1)) ", " (fr src (fx* 2 j)))))))
-              (list (ins (cat "st.global.v4.b32 [" addr "], {%w0, %w1, %w2, %w3}"))))))
+                         (list (_cu/ins (cat "cvt.rn.bf16x2.f32 %w" (str j) ", " (fr src (fx+ (fx* 2 j) 1)) ", " (fr src (fx* 2 j)))))))
+              (list (_cu/ins (cat "st.global.v4.b32 [" addr "], {%w0, %w1, %w2, %w3}"))))))
 
   ;; Loads element i (u64 reg) of base into f32 register dst; addr receives the element address.
   (def- ld1 ((dt sym) (nc bool) (base str) (i str) (addr str) (dst str)) -> (list str)
     (let ((ld (if nc "ld.global.nc" "ld.global")))
-      (append (list (ins (cat "shl.b64 " addr ", " i ", " (str (if (eq dt 'cast) 2 (esh dt)))))
-                    (ins (cat "add.u64 " addr ", " addr ", " base)))
+      (append (list (_cu/ins (cat "shl.b64 " addr ", " i ", " (str (if (eq dt 'cast) 2 (_cu/elem-shift dt)))))
+                    (_cu/ins (cat "add.u64 " addr ", " addr ", " base)))
               (cond
-                ((eq dt 'f32) (list (ins (cat ld ".f32 " dst ", [" addr "]"))))
-                ((eq dt 'cast) (list (ins (cat ld ".f32 " dst ", [" addr "]")) (ins (cat "cvt.rn.bf16.f32 %hs2, " dst))
-                                     (ins "cvt.u32.u16 %r50, %hs2") (ins "shl.b32 %r50, %r50, 16") (ins (cat "mov.b32 " dst ", %r50"))))
-                ((eq dt 'bf16) (list (ins (cat ld ".b16 %hs2, [" addr "]")) (ins "cvt.u32.u16 %r50, %hs2")
-                                     (ins "shl.b32 %r50, %r50, 16") (ins (cat "mov.b32 " dst ", %r50"))))
-                (t (list (ins (cat ld ".b16 %hs2, [" addr "]")) (ins (cat "cvt.f32.f16 " dst ", %hs2"))))))))
+                ((eq dt 'f32) (list (_cu/ins (cat ld ".f32 " dst ", [" addr "]"))))
+                ((eq dt 'cast) (list (_cu/ins (cat ld ".f32 " dst ", [" addr "]")) (_cu/ins (cat "cvt.rn.bf16.f32 %hs2, " dst))
+                                     (_cu/ins "cvt.u32.u16 %r50, %hs2") (_cu/ins "shl.b32 %r50, %r50, 16") (_cu/ins (cat "mov.b32 " dst ", %r50"))))
+                ((eq dt 'bf16) (list (_cu/ins (cat ld ".b16 %hs2, [" addr "]")) (_cu/ins "cvt.u32.u16 %r50, %hs2")
+                                     (_cu/ins "shl.b32 %r50, %r50, 16") (_cu/ins (cat "mov.b32 " dst ", %r50"))))
+                (t (list (_cu/ins (cat ld ".b16 %hs2, [" addr "]")) (_cu/ins (cat "cvt.f32.f16 " dst ", %hs2"))))))))
 
   ;; Stores f32 register src into the element at addr.
   (def- st1 ((dt sym) (addr str) (src str)) -> (list str)
     (if (eq dt 'f32)
-      (list (ins (cat "st.global.f32 [" addr "], " src)))
-      (list (ins (cat "cvt.rn.bf16.f32 %hs3, " src)) (ins (cat "st.global.b16 [" addr "], %hs3")))))
+      (list (_cu/ins (cat "st.global.f32 [" addr "], " src)))
+      (list (_cu/ins (cat "cvt.rn.bf16.f32 %hs3, " src)) (_cu/ins (cat "st.global.b16 [" addr "], %hs3")))))
 
   ;; Structural shape of one update kernel: dense dtypes (pdt 'none = no dense part), sparse dtypes
   ;; (wdt 'none = no sparse part), vectorized rows, gradient unscale, sparse weight decay and final (the
@@ -483,16 +462,16 @@
   (def- upd-prologue ((c UpdCfg)) -> (list str)
     (append (gtid-lines) (ld-slice "flag" "%rd1" "%rd2") (ld-slice "ctr" "%rd44" "%rd45")
             (ld-slice "tick" "%rd46" "%rd47")
-            (list (ins "setp.lt.u64 %p1, %rd45, 8") (ins "@%p1 bra LU_RET") (ins "setp.lt.u64 %p1, %rd47, 1") (ins "@%p1 bra LU_RET")
-                  (ins "ld.global.f64 %fd9, [%rd46]") (ins "cvt.rzi.u64.f64 %rd48, %fd9") (ins "cvt.u32.u64 %r12, %rd48")
-                  (ins "ld.global.u32 %r9, [%rd44+24]") (ins "setp.ne.u32 %p1, %r9, %r12") (ins "@%p1 bra LU_RET")
-                  (ins "ld.global.u32 %r9, [%rd44+28]") (ins "setp.eq.u32 %p1, %r9, %r12") (ins "@%p1 bra LU_RET")
-                  (ins "setp.lt.u64 %p1, %rd2, 1") (ins "@%p1 bra LU_DONE") (ins "ld.global.u32 %r1, [%rd1]")
-                  (ins "setp.ne.u32 %p1, %r1, 0") (ins "@%p1 bra LU_DONE") (ins "mov.f32 %f100, 0f3F800000")
+            (list (_cu/ins "setp.lt.u64 %p1, %rd45, 8") (_cu/ins "@%p1 bra LU_RET") (_cu/ins "setp.lt.u64 %p1, %rd47, 1") (_cu/ins "@%p1 bra LU_RET")
+                  (_cu/ins "ld.global.f64 %fd9, [%rd46]") (_cu/ins "cvt.rzi.u64.f64 %rd48, %fd9") (_cu/ins "cvt.u32.u64 %r12, %rd48")
+                  (_cu/ins "ld.global.u32 %r9, [%rd44+24]") (_cu/ins "setp.ne.u32 %p1, %r9, %r12") (_cu/ins "@%p1 bra LU_RET")
+                  (_cu/ins "ld.global.u32 %r9, [%rd44+28]") (_cu/ins "setp.eq.u32 %p1, %r9, %r12") (_cu/ins "@%p1 bra LU_RET")
+                  (_cu/ins "setp.lt.u64 %p1, %rd2, 1") (_cu/ins "@%p1 bra LU_DONE") (_cu/ins "ld.global.u32 %r1, [%rd1]")
+                  (_cu/ins "setp.ne.u32 %p1, %r1, 0") (_cu/ins "@%p1 bra LU_DONE") (_cu/ins "mov.f32 %f100, 0f3F800000")
 )
             (if (updcfg-inv c)
               (append (ld-slice "inv" "%rd19" "%rd20")
-                      (list (ins "setp.lt.u64 %p1, %rd20, 1") (ins "@%p1 bra LU_DONE") (ins "ld.global.f32 %f100, [%rd19]")))
+                      (list (_cu/ins "setp.lt.u64 %p1, %rd20, 1") (_cu/ins "@%p1 bra LU_DONE") (_cu/ins "ld.global.f32 %f100, [%rd19]")))
               nil)))
 
   ;; Epilogue every block reaches: the final update launch's last block (ticket ctr[5]) records the consumed
@@ -500,15 +479,15 @@
   (def- upd-epilogue ((c UpdCfg)) -> (list str)
     (append (list "LU_DONE:")
             (if (updcfg-final c)
-              (list (ins "bar.sync 0") (ins "setp.ne.u32 %p1, %r42, 0") (ins "@%p1 bra LU_RET") (ins "membar.gl")
-                    (ins "atom.global.add.u32 %r10, [%rd44+20], 1") (ins "sub.u32 %r11, %r43, 1") (ins "setp.ne.u32 %p1, %r10, %r11")
-                    (ins "@%p1 bra LU_RET") (ins "membar.gl") (ins "st.global.u32 [%rd44+20], 0") (ins "st.global.u32 [%rd44+28], %r12"))
+              (list (_cu/ins "bar.sync 0") (_cu/ins "setp.ne.u32 %p1, %r42, 0") (_cu/ins "@%p1 bra LU_RET") (_cu/ins "membar.gl")
+                    (_cu/ins "atom.global.add.u32 %r10, [%rd44+20], 1") (_cu/ins "sub.u32 %r11, %r43, 1") (_cu/ins "setp.ne.u32 %p1, %r10, %r11")
+                    (_cu/ins "@%p1 bra LU_RET") (_cu/ins "membar.gl") (_cu/ins "st.global.u32 [%rd44+20], 0") (_cu/ins "st.global.u32 [%rd44+28], %r12"))
               nil)
-            (list "LU_RET:" (ins "ret") "}" "")))
+            (list "LU_RET:" (_cu/ins "ret") "}" "")))
 
   ;; u64 min of a and b into dst.
   (def- min64 ((dst str) (a str) (b str)) -> str
-    (ins (cat "min.u64 " dst ", " a ", " b)))
+    (_cu/ins (cat "min.u64 " dst ", " a ", " b)))
 
   ;; Dense scalar setup: bias terms from the device state (%f107 step size, %f108 sqrt(bc2)), literals,
   ;; n (%rd21) = min of the 4 lengths, chunk count (%rd22, 0 when any base is not 16-byte aligned).
@@ -516,51 +495,51 @@
     (append
       (ld-slice "st" "%rd3" "%rd4") (ld-slice "w" "%rd5" "%rd6") (ld-slice "g" "%rd7" "%rd8")
       (ld-slice "m" "%rd9" "%rd10") (ld-slice "v" "%rd11" "%rd12")
-      (list (ins "setp.lt.u64 %p1, %rd4, 3") (ins "@%p1 bra LU_DONE")
-            (ins "ld.global.f64 %fd1, [%rd3+8]") (ins "ld.global.f64 %fd2, [%rd3+16]") (ins "ld.param.f64 %fd3, [p_lr]")
-            (ins "mov.f64 %fd4, 0d3FF0000000000000") (ins "sub.rn.f64 %fd5, %fd4, %fd1") (ins "div.rn.f64 %fd5, %fd3, %fd5")
-            (ins "cvt.rn.f32.f64 %f107, %fd5") (ins "sub.rn.f64 %fd6, %fd4, %fd2") (ins "sqrt.rn.f64 %fd6, %fd6")
-            (ins "cvt.rn.f32.f64 %f108, %fd6")
-            (ins "ld.param.f32 %f102, [p_b1]") (ins "ld.param.f32 %f103, [p_omb1]") (ins "ld.param.f32 %f104, [p_b2]")
-            (ins "ld.param.f32 %f105, [p_omb2]") (ins "ld.param.f32 %f106, [p_eps]") (ins "ld.param.f32 %f101, [p_decay]")
+      (list (_cu/ins "setp.lt.u64 %p1, %rd4, 3") (_cu/ins "@%p1 bra LU_DONE")
+            (_cu/ins "ld.global.f64 %fd1, [%rd3+8]") (_cu/ins "ld.global.f64 %fd2, [%rd3+16]") (_cu/ins "ld.param.f64 %fd3, [p_lr]")
+            (_cu/ins "mov.f64 %fd4, 0d3FF0000000000000") (_cu/ins "sub.rn.f64 %fd5, %fd4, %fd1") (_cu/ins "div.rn.f64 %fd5, %fd3, %fd5")
+            (_cu/ins "cvt.rn.f32.f64 %f107, %fd5") (_cu/ins "sub.rn.f64 %fd6, %fd4, %fd2") (_cu/ins "sqrt.rn.f64 %fd6, %fd6")
+            (_cu/ins "cvt.rn.f32.f64 %f108, %fd6")
+            (_cu/ins "ld.param.f32 %f102, [p_b1]") (_cu/ins "ld.param.f32 %f103, [p_omb1]") (_cu/ins "ld.param.f32 %f104, [p_b2]")
+            (_cu/ins "ld.param.f32 %f105, [p_omb2]") (_cu/ins "ld.param.f32 %f106, [p_eps]") (_cu/ins "ld.param.f32 %f101, [p_decay]")
             (min64 "%rd21" "%rd6" "%rd8") (min64 "%rd21" "%rd21" "%rd10") (min64 "%rd21" "%rd21" "%rd12")
-            (ins "shr.u64 %rd22, %rd21, 3")
-            (ins "or.b64 %rd32, %rd5, %rd7") (ins "or.b64 %rd32, %rd32, %rd9") (ins "or.b64 %rd32, %rd32, %rd11")
-            (ins "and.b64 %rd32, %rd32, 15") (ins "setp.ne.u64 %p2, %rd32, 0") (ins "@%p2 mov.u64 %rd22, 0"))
+            (_cu/ins "shr.u64 %rd22, %rd21, 3")
+            (_cu/ins "or.b64 %rd32, %rd5, %rd7") (_cu/ins "or.b64 %rd32, %rd32, %rd9") (_cu/ins "or.b64 %rd32, %rd32, %rd11")
+            (_cu/ins "and.b64 %rd32, %rd32, 15") (_cu/ins "setp.ne.u64 %p2, %rd32, 0") (_cu/ins "@%p2 mov.u64 %rd22, 0"))
       (if both
-        (list (ins "ld.param.u32 %r2, [p_nblk]") (ins "sub.u32 %r14, %r40, %r2") (ins "sub.u32 %r13, %r43, %r2")
-              (ins "mul.wide.u32 %rd24, %r13, %r41"))
-        (list (ins "mov.u32 %r14, %r40") (ins "mov.u64 %rd24, %rd41")))))
+        (list (_cu/ins "ld.param.u32 %r2, [p_nblk]") (_cu/ins "sub.u32 %r14, %r40, %r2") (_cu/ins "sub.u32 %r13, %r43, %r2")
+              (_cu/ins "mul.wide.u32 %rd24, %r13, %r41"))
+        (list (_cu/ins "mov.u32 %r14, %r40") (_cu/ins "mov.u64 %rd24, %rd41")))))
 
   ;; AdamW math on element j of the W/G/M/V register blocks (f0 / f8 / f16 / f24), one round per op.
   (def- adam-elem ((inv bool) (j i64)) -> (list str)
     (let ((w (fr 0 j)) (g (fr 8 j)) (m (fr 16 j)) (v (fr 24 j)))
-      (append (if inv (list (ins (cat "mul.rn.f32 " g ", " g ", %f100"))) nil)
-              (list (ins (cat "mul.rn.f32 " w ", " w ", %f101"))
-                    (ins (cat "mul.rn.f32 %f32, %f102, " m)) (ins (cat "mul.rn.f32 %f33, %f103, " g)) (ins (cat "add.rn.f32 " m ", %f32, %f33"))
-                    (ins (cat "mul.rn.f32 %f34, " g ", " g)) (ins (cat "mul.rn.f32 %f35, %f104, " v)) (ins "mul.rn.f32 %f36, %f105, %f34")
-                    (ins (cat "add.rn.f32 " v ", %f35, %f36"))
-                    (ins (cat "sqrt.rn.f32 %f37, " v)) (ins "div.rn.f32 %f37, %f37, %f108") (ins "add.rn.f32 %f37, %f37, %f106")
-                    (ins (cat "div.rn.f32 %f38, " m ", %f37")) (ins "mul.rn.f32 %f38, %f107, %f38") (ins (cat "sub.rn.f32 " w ", " w ", %f38"))))))
+      (append (if inv (list (_cu/ins (cat "mul.rn.f32 " g ", " g ", %f100"))) nil)
+              (list (_cu/ins (cat "mul.rn.f32 " w ", " w ", %f101"))
+                    (_cu/ins (cat "mul.rn.f32 %f32, %f102, " m)) (_cu/ins (cat "mul.rn.f32 %f33, %f103, " g)) (_cu/ins (cat "add.rn.f32 " m ", %f32, %f33"))
+                    (_cu/ins (cat "mul.rn.f32 %f34, " g ", " g)) (_cu/ins (cat "mul.rn.f32 %f35, %f104, " v)) (_cu/ins "mul.rn.f32 %f36, %f105, %f34")
+                    (_cu/ins (cat "add.rn.f32 " v ", %f35, %f36"))
+                    (_cu/ins (cat "sqrt.rn.f32 %f37, " v)) (_cu/ins "div.rn.f32 %f37, %f37, %f108") (_cu/ins "add.rn.f32 %f37, %f37, %f106")
+                    (_cu/ins (cat "div.rn.f32 %f38, " m ", %f37")) (_cu/ins "mul.rn.f32 %f38, %f107, %f38") (_cu/ins (cat "sub.rn.f32 " w ", " w ", %f38"))))))
 
   ;; Dense body: 8-element vector grid-stride loop over chunks, then a scalar grid-stride loop over the rest.
   (def- dense-body ((c UpdCfg)) -> (list str)
     (let ((pdt (updcfg-pdt c)) (gdt (updcfg-gdt c)) (inv (updcfg-inv c)))
       (cat-lines
-        (list (list (ins "mul.wide.u32 %rd23, %r14, %r41") (ins "add.u64 %rd23, %rd23, %rd42") (ins "mov.u64 %rd25, %rd23")
-                    "LD_V:" (ins "setp.ge.u64 %p3, %rd25, %rd22") (ins "@%p3 bra LD_VE"))
+        (list (list (_cu/ins "mul.wide.u32 %rd23, %r14, %r41") (_cu/ins "add.u64 %rd23, %rd23, %rd42") (_cu/ins "mov.u64 %rd25, %rd23")
+                    "LD_V:" (_cu/ins "setp.ge.u64 %p3, %rd25, %rd22") (_cu/ins "@%p3 bra LD_VE"))
               (ld8 pdt nil "%rd5" "%rd25" "%rd26" 0) (ld8 gdt t "%rd7" "%rd25" "%rd27" 8)
               (ld8 pdt nil "%rd9" "%rd25" "%rd28" 16) (ld8 pdt nil "%rd11" "%rd25" "%rd29" 24)
               (for-n 8 (lambda ((j i64)) -> (list str) (adam-elem inv j)))
               (st8 pdt "%rd26" 0) (st8 pdt "%rd28" 16) (st8 pdt "%rd29" 24)
-              (list (ins "add.u64 %rd25, %rd25, %rd24") (ins "bra LD_V") "LD_VE:"
-                    (ins "shl.b64 %rd25, %rd22, 3") (ins "add.u64 %rd25, %rd25, %rd23")
-                    "LD_S:" (ins "setp.ge.u64 %p3, %rd25, %rd21") (ins "@%p3 bra LU_DONE"))
+              (list (_cu/ins "add.u64 %rd25, %rd25, %rd24") (_cu/ins "bra LD_V") "LD_VE:"
+                    (_cu/ins "shl.b64 %rd25, %rd22, 3") (_cu/ins "add.u64 %rd25, %rd25, %rd23")
+                    "LD_S:" (_cu/ins "setp.ge.u64 %p3, %rd25, %rd21") (_cu/ins "@%p3 bra LU_DONE"))
               (ld1 pdt nil "%rd5" "%rd25" "%rd26" "%f0") (ld1 gdt t "%rd7" "%rd25" "%rd27" "%f8")
               (ld1 pdt nil "%rd9" "%rd25" "%rd28" "%f16") (ld1 pdt nil "%rd11" "%rd25" "%rd29" "%f24")
               (adam-elem inv 0)
               (st1 pdt "%rd26" "%f0") (st1 pdt "%rd28" "%f16") (st1 pdt "%rd29" "%f24")
-              (list (ins "add.u64 %rd25, %rd25, %rd24") (ins "bra LD_S"))))))
+              (list (_cu/ins "add.u64 %rd25, %rd25, %rd24") (_cu/ins "bra LD_S"))))))
 
   ;; Sparse scalar setup: rows_eff (%rd21) = min(rows, |sum|, |e| / dim, |gs| / dim), lane / warp,
   ;; first row (%rd23) and row stride (%rd24); dim == 0 selects no rows, a misaligned vector base or dim % 8 != 0
@@ -570,29 +549,29 @@
       (append
         (ld-slice "e" "%rd13" "%rd14") (if cast (ld-slice "g" "%rd15" "%rd16") (ld-slice "gs" "%rd15" "%rd16"))
         (ld-slice "sum" "%rd17" "%rd18")
-        (list (ins "ld.param.u32 %r3, [p_rows]") (ins "ld.param.u32 %r4, [p_dim]") (ins "setp.eq.u32 %p1, %r4, 0")
-              (ins "@%p1 bra LU_DONE") (ins "cvt.u64.u32 %rd36, %r4") (ins "cvt.u64.u32 %rd21, %r3")
-              (min64 "%rd21" "%rd21" "%rd18") (ins "div.u64 %rd32, %rd14, %rd36") (min64 "%rd21" "%rd21" "%rd32")
-              (ins "div.u64 %rd32, %rd16, %rd36") (min64 "%rd21" "%rd21" "%rd32")
-              (ins "ld.param.f32 %f110, [p_slr]") (ins "ld.param.f32 %f111, [p_swd]") (ins "ld.param.f32 %f112, [p_seps]")
-              (ins "ld.param.f32 %f113, [p_df]")
-              (ins "and.b32 %r5, %r42, 31") (ins "cvt.u64.u32 %rd38, %r5") (ins "shr.u32 %r6, %r42, 5")
-              (ins "setp.eq.u32 %p21, %r5, 0"))
+        (list (_cu/ins "ld.param.u32 %r3, [p_rows]") (_cu/ins "ld.param.u32 %r4, [p_dim]") (_cu/ins "setp.eq.u32 %p1, %r4, 0")
+              (_cu/ins "@%p1 bra LU_DONE") (_cu/ins "cvt.u64.u32 %rd36, %r4") (_cu/ins "cvt.u64.u32 %rd21, %r3")
+              (min64 "%rd21" "%rd21" "%rd18") (_cu/ins "div.u64 %rd32, %rd14, %rd36") (min64 "%rd21" "%rd21" "%rd32")
+              (_cu/ins "div.u64 %rd32, %rd16, %rd36") (min64 "%rd21" "%rd21" "%rd32")
+              (_cu/ins "ld.param.f32 %f110, [p_slr]") (_cu/ins "ld.param.f32 %f111, [p_swd]") (_cu/ins "ld.param.f32 %f112, [p_seps]")
+              (_cu/ins "ld.param.f32 %f113, [p_df]")
+              (_cu/ins "and.b32 %r5, %r42, 31") (_cu/ins "cvt.u64.u32 %rd38, %r5") (_cu/ins "shr.u32 %r6, %r42, 5")
+              (_cu/ins "setp.eq.u32 %p21, %r5, 0"))
         (if both
-          (list (ins "ld.param.u32 %r2, [p_nblk]") (ins "mov.u32 %r7, %r40") (ins "mov.u32 %r8, %r2"))
-          (list (ins "mov.u32 %r7, %r40") (ins "mov.u32 %r8, %r43")))
-        (list (ins "shl.b32 %r7, %r7, 3") (ins "add.u32 %r7, %r7, %r6") (ins "cvt.u64.u32 %rd23, %r7")
-              (ins "shl.b32 %r8, %r8, 3") (ins "cvt.u64.u32 %rd24, %r8")
-              (ins "or.b64 %rd32, %rd13, %rd15") (ins "and.b64 %rd32, %rd32, 15") (ins "and.b64 %rd31, %rd36, 7")
-              (ins "or.b64 %rd32, %rd32, %rd31") (ins "setp.eq.u64 %p20, %rd32, 0")
-              (ins "shr.u64 %rd35, %rd36, 3")))))
+          (list (_cu/ins "ld.param.u32 %r2, [p_nblk]") (_cu/ins "mov.u32 %r7, %r40") (_cu/ins "mov.u32 %r8, %r2"))
+          (list (_cu/ins "mov.u32 %r7, %r40") (_cu/ins "mov.u32 %r8, %r43")))
+        (list (_cu/ins "shl.b32 %r7, %r7, 3") (_cu/ins "add.u32 %r7, %r7, %r6") (_cu/ins "cvt.u64.u32 %rd23, %r7")
+              (_cu/ins "shl.b32 %r8, %r8, 3") (_cu/ins "cvt.u64.u32 %rd24, %r8")
+              (_cu/ins "or.b64 %rd32, %rd13, %rd15") (_cu/ins "and.b64 %rd32, %rd32, 15") (_cu/ins "and.b64 %rd31, %rd36, 7")
+              (_cu/ins "or.b64 %rd32, %rd32, %rd31") (_cu/ins "setp.eq.u64 %p20, %rd32, 0")
+              (_cu/ins "shr.u64 %rd35, %rd36, 3")))))
 
   ;; Prepares the Adagrad gradient of element block (GS f48.., E f40..) count k: unscale, then + wd * w.
   (def- sgrad-prep ((c UpdCfg) (k i64)) -> (list str)
     (for-n k (lambda ((j i64)) -> (list str)
-               (append (if (updcfg-inv c) (list (ins (cat "mul.rn.f32 " (fr 48 j) ", " (fr 48 j) ", %f100"))) nil)
+               (append (if (updcfg-inv c) (list (_cu/ins (cat "mul.rn.f32 " (fr 48 j) ", " (fr 48 j) ", %f100"))) nil)
                        (if (updcfg-swd c)
-                         (list (ins (cat "mul.rn.f32 %f117, %f111, " (fr 40 j))) (ins (cat "add.rn.f32 " (fr 48 j) ", " (fr 48 j) ", %f117")))
+                         (list (_cu/ins (cat "mul.rn.f32 %f117, %f111, " (fr 40 j))) (_cu/ins (cat "add.rn.f32 " (fr 48 j) ", " (fr 48 j) ", %f117")))
                          nil)))))
 
   ;; Loads k (8 = vector chunk %rd34, 1 = element %rd34) gradient (and, with weight decay, weight) values of
@@ -600,9 +579,9 @@
   (def- srow-load ((c UpdCfg) (vec bool) (need-e bool)) -> (list str)
     (let ((sg (updcfg-sgdt c)) (wdt (updcfg-wdt c)))
       (if vec
-        (append (list (ins "shr.u64 %rd39, %rd33, 3") (ins "add.u64 %rd39, %rd39, %rd34"))
+        (append (list (_cu/ins "shr.u64 %rd39, %rd33, 3") (_cu/ins "add.u64 %rd39, %rd39, %rd34"))
                 (ld8 sg t "%rd15" "%rd39" "%rd31" 48) (if need-e (ld8 wdt nil "%rd13" "%rd39" "%rd30" 40) nil))
-        (append (list (ins "add.u64 %rd39, %rd33, %rd34"))
+        (append (list (_cu/ins "add.u64 %rd39, %rd33, %rd34"))
                 (ld1 sg t "%rd15" "%rd39" "%rd31" "%f48") (if need-e (ld1 wdt nil "%rd13" "%rd39" "%rd30" "%f40") nil)))))
 
   ;; Correctly rounded f32 quotient a / b through one f64 division (53 >= 2 * 24 + 2 bits, so the double
@@ -616,35 +595,35 @@
   (def- srow-loop ((c UpdCfg) (vec bool) (sfx str)) -> (list str)
     (let* ((k (if vec 8 1)) (lim (if vec "%rd35" "%rd36")) (wd (updcfg-swd c)) (wdt (updcfg-wdt c)))
       (cat-lines
-        (list (list (cat "LR" sfx ":") (ins "setp.ge.u64 %p4, %rd23, %rd21") (ins "@%p4 bra LU_DONE")
-                    (ins "mul.lo.u64 %rd33, %rd23, %rd36") (ins "mov.f32 %f114, 0f00000000") (ins "mov.u64 %rd34, %rd38")
-                    (cat "LA" sfx ":") (ins (cat "setp.ge.u64 %p5, %rd34, " lim)) (ins (cat "@%p5 bra LAE" sfx)))
+        (list (list (cat "LR" sfx ":") (_cu/ins "setp.ge.u64 %p4, %rd23, %rd21") (_cu/ins "@%p4 bra LU_DONE")
+                    (_cu/ins "mul.lo.u64 %rd33, %rd23, %rd36") (_cu/ins "mov.f32 %f114, 0f00000000") (_cu/ins "mov.u64 %rd34, %rd38")
+                    (cat "LA" sfx ":") (_cu/ins (cat "setp.ge.u64 %p5, %rd34, " lim)) (_cu/ins (cat "@%p5 bra LAE" sfx)))
               (srow-load c vec wd) (sgrad-prep c k)
               (for-n k (lambda ((j i64)) -> (list str)
-                         (list (ins (cat "mul.rn.f32 %f117, " (fr 48 j) ", " (fr 48 j))) (ins "add.rn.f32 %f114, %f114, %f117"))))
-              (list (ins "add.u64 %rd34, %rd34, 32") (ins (cat "bra LA" sfx)) (cat "LAE" sfx ":"))
+                         (list (_cu/ins (cat "mul.rn.f32 %f117, " (fr 48 j) ", " (fr 48 j))) (_cu/ins "add.rn.f32 %f114, %f114, %f117"))))
+              (list (_cu/ins "add.u64 %rd34, %rd34, 32") (_cu/ins (cat "bra LA" sfx)) (cat "LAE" sfx ":"))
               (for-n 5 (lambda ((s i64)) -> (list str)
-                         (list (ins (cat "shfl.sync.bfly.b32 %f118, %f114, " (str (fxshr 16 s)) ", 31, 0xffffffff"))
-                               (ins "add.rn.f32 %f114, %f114, %f118"))))
-              (list (ins "shl.b64 %rd37, %rd23, 2") (ins "add.u64 %rd37, %rd37, %rd17") (ins "ld.global.f32 %f115, [%rd37]")
-                    (div-f32-via-f64 "%f119" "%f114" "%f113") (ins "add.rn.f32 %f115, %f115, %f119")
-                    (ins "sqrt.rn.f32 %f116, %f115") (ins "add.rn.f32 %f116, %f116, %f112") (div-f32-via-f64 "%f116" "%f110" "%f116")
-                    (ins "mov.u64 %rd34, %rd38")
-                    (cat "LB" sfx ":") (ins (cat "setp.ge.u64 %p5, %rd34, " lim)) (ins (cat "@%p5 bra LBE" sfx)))
+                         (list (_cu/ins (cat "shfl.sync.bfly.b32 %f118, %f114, " (str (fxshr 16 s)) ", 31, 0xffffffff"))
+                               (_cu/ins "add.rn.f32 %f114, %f114, %f118"))))
+              (list (_cu/ins "shl.b64 %rd37, %rd23, 2") (_cu/ins "add.u64 %rd37, %rd37, %rd17") (_cu/ins "ld.global.f32 %f115, [%rd37]")
+                    (div-f32-via-f64 "%f119" "%f114" "%f113") (_cu/ins "add.rn.f32 %f115, %f115, %f119")
+                    (_cu/ins "sqrt.rn.f32 %f116, %f115") (_cu/ins "add.rn.f32 %f116, %f116, %f112") (div-f32-via-f64 "%f116" "%f110" "%f116")
+                    (_cu/ins "mov.u64 %rd34, %rd38")
+                    (cat "LB" sfx ":") (_cu/ins (cat "setp.ge.u64 %p5, %rd34, " lim)) (_cu/ins (cat "@%p5 bra LBE" sfx)))
               (srow-load c vec t) (sgrad-prep c k)
               (for-n k (lambda ((j i64)) -> (list str)
-                         (list (ins (cat "mul.rn.f32 %f117, " (fr 48 j) ", %f116")) (ins (cat "sub.rn.f32 " (fr 40 j) ", " (fr 40 j) ", %f117")))))
+                         (list (_cu/ins (cat "mul.rn.f32 %f117, " (fr 48 j) ", %f116")) (_cu/ins (cat "sub.rn.f32 " (fr 40 j) ", " (fr 40 j) ", %f117")))))
               (if vec (st8 wdt "%rd30" 40) (st1 wdt "%rd30" "%f40"))
-              (list (ins "add.u64 %rd34, %rd34, 32") (ins (cat "bra LB" sfx)) (cat "LBE" sfx ":")
-                    (ins "bar.warp.sync 0xffffffff") (ins "@%p21 st.global.f32 [%rd37], %f115")
-                    (ins "add.u64 %rd23, %rd23, %rd24") (ins (cat "bra LR" sfx)))))))
+              (list (_cu/ins "add.u64 %rd34, %rd34, 32") (_cu/ins (cat "bra LB" sfx)) (cat "LBE" sfx ":")
+                    (_cu/ins "bar.warp.sync 0xffffffff") (_cu/ins "@%p21 st.global.f32 [%rd37], %f115")
+                    (_cu/ins "add.u64 %rd23, %rd23, %rd24") (_cu/ins (cat "bra LR" sfx)))))))
 
   ;; Sparse body: the vector row loop when rows are 8-element aligned (and every base is 16-byte aligned),
   ;; else the scalar row loop.
   (def- sparse-body ((c UpdCfg)) -> (list str)
     (append (sparse-setup c)
             (if (updcfg-svec c)
-              (append (list (ins "@!%p20 bra LRS")) (srow-loop c t "V"))
+              (append (list (_cu/ins "@!%p20 bra LRS")) (srow-loop c t "V"))
               nil)
             (srow-loop c nil "S")))
 
@@ -673,7 +652,7 @@
               (upd-prologue c)
               (cond
                 ((and (has-dense c) (has-sparse c))
-                 (append (list (ins "ld.param.u32 %r2, [p_nblk]") (ins "setp.lt.u32 %p1, %r40, %r2") (ins "@%p1 bra LU_SPARSE"))
+                 (append (list (_cu/ins "ld.param.u32 %r2, [p_nblk]") (_cu/ins "setp.lt.u32 %p1, %r40, %r2") (_cu/ins "@%p1 bra LU_SPARSE"))
                          (dense-setup t) (dense-body c) (list "LU_SPARSE:") (sparse-body c)))
                 ((has-dense c) (append (dense-setup nil) (dense-body c)))
                 (t (sparse-body c)))
@@ -884,16 +863,9 @@
       ((not (null (member (ogfkernel-name (car ks)) seen))) (dedupe-kernels (cdr ks) seen acc))
       (t (dedupe-kernels (cdr ks) (cons (ogfkernel-name (car ks)) seen) (cons (car ks) acc)))))
 
-  ;; Larger of two integers.
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
   ;; Ceiling division for positive b.
   (def- ceil-div ((a i64) (b i64)) -> i64
     (if (fx<= a 0) 0 (fx/ (fx+ a (fx- b 1)) b)))
-
-  ;; Clamps x into [lo, hi].
-  (def- clamp ((x i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< x lo) lo) ((fx> x hi) hi) (t x)))
 
   ;; 16-byte vectors a check tensor of kind k with ref grads of an n-element tensor holds.
   (def- check-vecs ((n i64) (k sym)) -> i64
@@ -916,22 +888,22 @@
 
   ;; Element count of the tensor behind check ref r (largest declared extent naming it).
   (def- ref-numel ((sp OgfSpec) (r str)) -> i64
-    (imax (dense-numel (ogfspec-dense sp) r 0) (sparse-numel (ogfspec-sparse sp) r 0)))
+    (_cu/imax (dense-numel (ogfspec-dense sp) r 0) (sparse-numel (ogfspec-sparse sp) r 0)))
 
   ;; Largest AdamW numel whose grad is r.
   (def- dense-numel ((ds (list OgfDense)) (r str) (m i64)) -> i64
-    (if (null ds) m (dense-numel (cdr ds) r (if (equal (ogfdense-grad (car ds)) r) (imax m (ogfdense-n (car ds))) m))))
+    (if (null ds) m (dense-numel (cdr ds) r (if (equal (ogfdense-grad (car ds)) r) (_cu/imax m (ogfdense-n (car ds))) m))))
 
   ;; Largest table extent whose grad is r.
   (def- sparse-numel ((ss (list OgfSparse)) (r str) (m i64)) -> i64
     (if (null ss) m
       (sparse-numel (cdr ss) r (if (equal (ogfsparse-grad (car ss)) r)
-                                 (imax m (fx* (ogfsparse-rows (car ss)) (ogfsparse-dim (car ss)))) m))))
+                                 (_cu/imax m (fx* (ogfsparse-rows (car ss)) (ogfsparse-dim (car ss)))) m))))
 
   ;; Check launch line: grid sized for ~2 vectors per thread (1..1024 blocks).
   (def- check-line ((sp OgfSpec) (kids (map str i64)) (l (list any))) -> str
     (let* ((g (ogfspec-guard sp)) (h (ogfspec-hyper sp)) (refs (at l 4))
-           (vecs (sum-vecs sp refs 0)) (gx (clamp (ceil-div vecs (fx* 2 (ogf-threads))) 1 1024))
+           (vecs (sum-vecs sp refs 0)) (gx (_cu/clampi (ceil-div vecs (fx* 2 (ogf-threads))) 1 1024))
            (args (append (map-refs refs nil) (list (cat "r:i32:" (ogfguard-flag g)) (cat "r:i32:" (ogfguard-ctr g))
                                                    (cat "r:f64:" (ogfguard-tick g)))
                          (if (at l 3)
@@ -952,11 +924,11 @@
 
   ;; Dense AdamW blocks of a tensor (256 threads x 8 elements per block iteration, 1..2048 blocks).
   (def- dense-blocks ((d OgfDense)) -> i64
-    (clamp (ceil-div (ceil-div (ogfdense-n d) 8) (ogf-threads)) 1 2048))
+    (_cu/clampi (ceil-div (ceil-div (ogfdense-n d) 8) (ogf-threads)) 1 2048))
 
   ;; Sparse Adagrad blocks of a table (8 rows per block iteration, 1..2048 blocks).
   (def- sparse-blocks ((s OgfSparse)) -> i64
-    (clamp (ceil-div (ogfsparse-rows s) 8) 1 2048))
+    (_cu/clampi (ceil-div (ogfsparse-rows s) 8) 1 2048))
 
   ;; Update launch line of pair p = (d s cfg).
   (def- update-line ((sp OgfSpec) (kids (map str i64)) (p (list any))) -> str

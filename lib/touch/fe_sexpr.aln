@@ -4,6 +4,7 @@
 
 (module touch.fe_sexpr
   (import touch.proto_ids :as p)
+  (import common_util :as _cu)
   (import touch.codec :as c)
   (import result :as res)
   (export SExpr SNil SBool SInt SBigInt SFloat SStr SSym SList SVec SDotted
@@ -45,10 +46,6 @@
     (StepOk (val ParseOut))
     (StepErr (code i64) (msg str)))
 
-  ;; Return true iff ASCII byte b is whitespace.
-  (def- ws-byte? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
-
   ;; Return true iff ASCII byte b terminates an atom token (matching Alien One-Reader xa-std-is-delim).
   (def- delim-byte? ((b i64)) -> bool
     (or (and (fx< b 60) (not (fx= (fxand (fxshr 576482214255011328 b) 1) 0)))
@@ -65,7 +62,7 @@
       pos
       (let ((b (byte s pos)))
         (cond
-          ((ws-byte? b) (skip-ws s (fx+ pos 1) n))
+          ((_cu/ws? b) (skip-ws s (fx+ pos 1) n))
           ((fx= b 59) (skip-ws s (skip-comment s (fx+ pos 1) n) n))
           (t pos)))))
 
@@ -146,13 +143,9 @@
       (scan-atom-end s (fx+ pos 1) n)
       pos))
 
-  ;; Check whether ASCII byte b is a decimal digit '0'..'9'.
-  (def- digit-byte? ((b i64)) -> bool
-    (and (fx>= b 48) (fx<= b 57)))
-
   ;; Scan consecutive ASCII decimal digits starting at i, returning end index.
   (def- scan-digits-end ((tok str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (digit-byte? (byte tok i)))
+    (if (and (fx< i n) (_cu/digit? (byte tok i)))
       (scan-digits-end tok (fx+ i 1) n)
       i))
 

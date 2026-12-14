@@ -9,6 +9,7 @@
           fn-result fn-name-end fn-id fn-params slice-norm
           utf8-count POk PFail)
   (import json_scan :as scan)
+  (import common_util :as _cu)
 
   ;; Largest fixnum; exact integers beyond +-this bound are JBig.
   (def- fix-max () -> i64
@@ -136,10 +137,6 @@
         ((> v hi) hi)
         (t v))))
 
-  ;; True for an ASCII letter byte.
-  (def- alpha? ((b i64)) -> bool
-    (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122))))
-
   ;; True when byte i of s exists and lies in [lo, hi].
   (def- byte-in? ((s str) (i i64) (n i64) (lo i64) (hi i64)) -> bool
     (and (fx< i n) (let ((b (byte s i))) (and (fx>= b lo) (fx<= b hi)))))
@@ -154,7 +151,7 @@
       0
       (let ((b (byte s i)))
         (cond
-          ((or (alpha? b) (fx= b 95)) 1)
+          ((or (_cu/ascii-alpha? b) (fx= b 95)) 1)
           ((digit? b) (if first 0 1))
           ((fx>= b 128) (scan/utf8-len s i n))
           (t 0)))))
@@ -354,13 +351,6 @@
   (def- fn-params ((id i64)) -> (list i64)
     (if (fx= id 0) (list 0) (list 2)))
 
-  ;; Clamps i into [lo, hi].
-  (def- clamp ((i i64) (lo i64) (hi i64)) -> i64
-    (cond
-      ((fx< i lo) lo)
-      ((fx> i hi) hi)
-      (t i)))
-
   ;; Normalizes an RFC 9535 slice (section 2.3.4.2.2) over length n into (values step from to): defaults, negative
   ;; indices and bounds applied; elements from, from+step, ... strictly before to are selected (none when step is 0).
   (def- slice-norm ((n i64) (st i64) (en i64) (sp i64)) -> (values i64 i64 i64)
@@ -374,8 +364,8 @@
                   ((fx>= step 0) n)
                   (t (fx- -1 n)))))
       (if (fx>= step 0)
-        (values step (clamp start 0 n) (clamp end 0 n))
-        (values step (clamp start -1 (fx- n 1)) (clamp end -1 (fx- n 1))))))
+        (values step (_cu/clampi start 0 n) (_cu/clampi end 0 n))
+        (values step (_cu/clampi start -1 (fx- n 1)) (_cu/clampi end -1 (fx- n 1))))))
 
   ;; Number of Unicode scalar values in UTF-8 text s (bytes that are not continuation bytes).
   (def- utf8-count ((s str) (i i64) (n i64) (acc i64)) -> i64

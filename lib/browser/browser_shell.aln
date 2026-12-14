@@ -30,6 +30,7 @@
           shell-render-chrome-cmds shell-render-png shell-status-json shell-devtools-json)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import json :as json)
   (import browser.verify_sec :as vs)
   (import browser.limits :as lim)
@@ -115,9 +116,6 @@
     (EvStorageSet (key str) (val str))
     (EvBookmarkActive (folder str) (now-ms i64)))
 
-  (def- clamp-dim ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
   ;; Direct palette background RGBA without allocating a ThemePalette struct.
   (def- bg-for-theme ((dark bool)) -> i64
     (if dark 236000767 4294967295))
@@ -144,8 +142,8 @@
 
   ;; Create a new multi-tab BrowserShell with 1 initial tab in pool slot 0 (gen=1), slots 1..7 free (gen=0).
   (def shell-new ((w-px i64) (h-px i64) (dark bool) (apol sv/AuditPolicy)) -> BrowserShell
-    (let* ((w (clamp-dim w-px 320 3840))
-           (h (clamp-dim h-px 240 2160))
+    (let* ((w (_cu/clampi w-px 320 3840))
+           (h (_cu/clampi h-px 240 2160))
            (ch (CHROME-H-PX))
            (vp-h (fx- h ch))
            (t0 (make-blank-tab 1 0 1 1 "New Tab" w vp-h dark apol))
@@ -158,7 +156,7 @@
 
   (def- clamped-active-idx ((sh BrowserShell)) -> i64
     (let ((n (len (browsershell-tabs sh))))
-      (if (fx<= n 0) 0 (clamp-dim (browsershell-active-idx sh) 0 (fx- n 1)))))
+      (if (fx<= n 0) 0 (_cu/clampi (browsershell-active-idx sh) 0 (fx- n 1)))))
 
   ;; Return active tab (clamped to valid range).
   (def shell-active-tab ((sh BrowserShell)) -> BrowserTab
@@ -366,12 +364,8 @@
           (res/Ok (shell-with sh (vec-set-tab (browsershell-tabs sh) aidx tb1) aidx sgs1 st1
                     canon-url (browsershell-next-tab-id sh) (fx+ ntok1 1) drains1))))))
 
-  ;; Build owned-bitmap presence map from BrowserSession bitmaps (preserves registered bitmaps on patch/render!).
-  (def- bm-owned-map-go ((ks (list i64)) (acc (map i64 bool))) -> (map i64 bool)
-    (if (null ks) acc (bm-owned-map-go (cdr ks) (put acc (car ks) t))))
-
   (def- bm-owned-map ((bms (map i64 pt/BitmapAsset))) -> (map i64 bool)
-    (bm-owned-map-go (map-keys bms) (map)))
+    (_cu/bm-owned-map-go (map-keys bms) (map)))
 
   ;; O(1)-stack iterative whole-tree CSP3 verifier over an explicit node worklist (Wasm32 stack-safe).
   (def- tree-csp-work-ok? ((work (list ast/AmlNode)) (cpol csp/CspPolicy) (orig u/Origin)) -> bool
@@ -531,7 +525,7 @@
           (n (len (browsershell-tabs sh))))
       (if (fx< y 24)
         (let* ((tab-w (if (fx> n 0) (fx/ (browsershell-w-px sh) n) (browsershell-w-px sh)))
-               (idx (if (fx> tab-w 0) (clamp-dim (fx/ x tab-w) 0 (fx- n 1)) 0)))
+               (idx (if (fx> tab-w 0) (_cu/clampi (fx/ x tab-w) 0 (fx- n 1)) 0)))
           (shell-step sh (EvTabSwitch idx)))
         (let* ((aidx (clamped-active-idx sh))
                (tb (at (browsershell-tabs sh) aidx))

@@ -20,6 +20,7 @@
     dw-raft-kill-node dw-raft-restart-node dw-raft-partition dw-raft-heal)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import acr_net :as net)
   (import acr_raft :as raft)
   (import crypto :as crypto)
@@ -242,9 +243,6 @@
               -1
               (parse-dec-run s (fx+ i 1) n (fx+ (fx* acc 10) d) max-v)))))))
 
-  ;; True when byte b is an ASCII decimal digit.
-  (def- dec-digit-p ((b i64)) -> bool (and (fx>= b 48) (fx<= b 57)))
-
   ;; True when byte b may appear in a reason phrase or field value (RFC 9110 5.5): HTAB, SP, VCHAR or obs-text. NUL,
   ;; bare CR or LF, every other control byte and DEL are rejected, so no line can smuggle another.
   (def- field-byte-p ((b i64)) -> bool (or (fx= b 9) (and (fx>= b 32) (not (fx= b 127)))))
@@ -256,13 +254,13 @@
   ;; True when raw[0..e) is an HTTP/1.x status line: `HTTP/1.<digit> <three digits>`, ended there or by a space and a
   ;; reason phrase of field bytes.
   (def- status-line-ok-p ((raw str) (e i64)) -> bool
-    (and (fx>= e 12) (string-eq-at raw 0 "HTTP/1.") (dec-digit-p (byte raw 7)) (fx= (byte raw 8) 32)
-         (dec-digit-p (byte raw 9)) (dec-digit-p (byte raw 10)) (dec-digit-p (byte raw 11))
+    (and (fx>= e 12) (string-eq-at raw 0 "HTTP/1.") (_cu/digit? (byte raw 7)) (fx= (byte raw 8) 32)
+         (_cu/digit? (byte raw 9)) (_cu/digit? (byte raw 10)) (_cu/digit? (byte raw 11))
          (or (fx= e 12) (and (fx= (byte raw 12) 32) (field-text-p raw 13 e)))))
 
   ;; True when byte b is an RFC 9110 tchar (section 5.6.2), the alphabet of field names.
   (def- tchar-p ((b i64)) -> bool
-    (or (dec-digit-p b) (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122))
+    (or (_cu/digit? b) (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122))
         (fx= b 33) (and (fx>= b 35) (fx<= b 39)) (fx= b 42) (fx= b 43) (fx= b 45) (fx= b 46)
         (and (fx>= b 94) (fx<= b 96)) (fx= b 124) (fx= b 126)))
 
@@ -290,16 +288,13 @@
         (let ((le (line-end s pos end)))
           (and (field-line-ok-p s pos le) (fields-ok-p s (fx+ le 2) end)))))
 
-  ;; True for an RFC 9110 OWS byte (SP or HTAB).
-  (def- ows-byte-p ((b i64)) -> bool (or (fx= b 32) (fx= b 9)))
-
   ;; First index of s[i..e) past leading OWS.
   (def- skip-ows ((s str) (i i64) (e i64)) -> i64
-    (if (and (fx< i e) (ows-byte-p (byte s i))) (skip-ows s (fx+ i 1) e) i))
+    (if (and (fx< i e) (_cu/ws-byte-p (byte s i))) (skip-ows s (fx+ i 1) e) i))
 
   ;; End of s[b..e) without trailing OWS.
   (def- trim-ows ((s str) (b i64) (e i64)) -> i64
-    (if (and (fx> e b) (ows-byte-p (byte s (fx- e 1)))) (trim-ows s b (fx- e 1)) e))
+    (if (and (fx> e b) (_cu/ws-byte-p (byte s (fx- e 1)))) (trim-ows s b (fx- e 1)) e))
 
   ;; Start of the first header line in hdrs[pos..end) whose case-insensitive field name is want-k, or -1.
   (def- hdr-line ((hdrs str) (pos i64) (end i64) (want-k str)) -> i64
@@ -333,16 +328,12 @@
 
   ;; Value of hex digit byte b, or -1.
   (def- hex-val ((b i64)) -> i64
-    (cond ((dec-digit-p b) (fx- b 48)) ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
+    (cond ((_cu/digit? b) (fx- b 48)) ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
           ((and (fx>= b 65) (fx<= b 70)) (fx- b 55)) (t -1)))
 
   ;; End of the run of hex digits starting at i (at most e).
   (def- hex-run-end ((s str) (i i64) (e i64)) -> i64
     (if (and (fx< i e) (fx>= (hex-val (byte s i)) 0)) (hex-run-end s (fx+ i 1) e) i))
-
-  ;; First index of s[i..e) past leading `0` digits.
-  (def- skip-zeros ((s str) (i i64) (e i64)) -> i64
-    (if (and (fx< i e) (fx= (byte s i) 48)) (skip-zeros s (fx+ i 1) e) i))
 
   ;; Value of the hex digits s[i..e) (validated by hex-run-end; dechunk passes at most 15 after the leading zeros, so no
   ;; overflow).
@@ -353,7 +344,7 @@
   ;; bytes.
   (def- chunk-ext-ok-p ((s str) (i i64) (e i64)) -> bool
     (cond ((fx>= i e) t)
-          ((ows-byte-p (byte s i)) (chunk-ext-ok-p s (fx+ i 1) e))
+          ((_cu/ws-byte-p (byte s i)) (chunk-ext-ok-p s (fx+ i 1) e))
           (t (and (fx= (byte s i) 59) (field-text-p s i e)))))
 
   ;; True when s[i..n) is a trailer section (valid field lines) ended by an empty line exactly at n.
@@ -369,7 +360,7 @@
   (def- dechunk ((s str) (i i64) (n i64) (left i64) (out !strbuf)) -> (? str)
     (let* ((le (string-find s "\r\n" i))
            (he (if (fx< le 0) i (hex-run-end s i le)))
-           (z (skip-zeros s i he))
+           (z (_cu/skip-zeros s i he))
            (sz (if (or (fx= he i) (fx> (fx- he z) 15)) -1 (hex-num s z he 0)))
            (d0 (fx+ le 2)))
       (cond

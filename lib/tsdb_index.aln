@@ -7,6 +7,7 @@
 ;;; --strict-types); every parser and validator returns (Err "tsdb: ...") instead of raising.
 (module tsdb_index
   (import result :as r)
+  (import common_util :as _cu)
   (import regex :as rx)
   (export Label make-label label-p label-name label-value labels-canonical labels-key labels-get
           Matcher MEq MNeq MRe MNre MPrefix MGlob matcher-name matcher-eq matcher-neq matcher-re matcher-nre
@@ -389,10 +390,6 @@
           ((MEq _ v) (let ((pv (get-or vm v (pvec-empty)))) (values t (pvec-list pv (fx- (pvec-len pv) 1) nil))))
           (_ (values t (union-values m vm)))))))
 
-  ;; Ascending ids 0..n-1.
-  (def- all-ids ((i i64) (acc (list i64))) -> (list i64)
-    (if (fx< i 0) acc (all-ids (fx- i 1) (cons i acc))))
-
   ;; The narrowest candidate list from the first matcher that cannot match an absent label (an equality is
   ;; preferred), else every id; callers still check each candidate against all matchers.
   (def index-candidates ((ix Index) (ms (list Matcher))) -> (list i64)
@@ -400,7 +397,7 @@
       (if (not (null eqm))
         (bind ((ok bool) (ids (list i64))) (matcher-ids ix eqm) ids)
         (let ((other (first-narrowing ms nil)))
-          (if (null other) (all-ids (fx- (index-count ix) 1) nil)
+          (if (null other) (_cu/all-ids (fx- (index-count ix) 1) nil)
             (bind ((ok bool) (ids (list i64))) (matcher-ids ix other) ids))))))
 
   ;; The first matcher of ms that rejects the empty value (only equalities when eq-only).

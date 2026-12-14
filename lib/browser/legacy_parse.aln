@@ -11,6 +11,7 @@
           normalize-legacy-dom-ids legacydoc-with-normalized-ids)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import html5 :as h5)
   (import browser.verify_sec :as vs)
   (import browser.limits :as lim)
@@ -43,20 +44,12 @@
     (ext-urls (list str))
     (title str))
 
-  (def- hws? ((b i64)) -> bool (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
-  (def- skip-ws ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (hws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
-  (def- trim-r ((s str) (i i64)) -> i64 (if (and (fx> i 0) (hws? (byte s (fx- i 1)))) (trim-r s (fx- i 1)) i))
+  (def- skip-ws ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (_cu/ws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
+  (def- trim-r ((s str) (i i64)) -> i64 (if (and (fx> i 0) (_cu/ws? (byte s (fx- i 1)))) (trim-r s (fx- i 1)) i))
   (def- trim-ascii ((s str)) -> str (let* ((n (len s)) (a (skip-ws s 0 n)) (b (trim-r s n))) (if (fx>= a b) "" (sub s a b))))
 
-  ;; Return s unchanged if it has no ASCII uppercase bytes, else its ASCII-lowercased copy (avoids 30k+ copies).
-  (def- ascii-lo-fast-go ((s str) (i i64) (n i64)) -> bool
-    (cond
-      ((fx>= i n) nil)
-      ((and (fx>= (byte s i) 65) (fx<= (byte s i) 90)) t)
-      (t (ascii-lo-fast-go s (fx+ i 1) n))))
-
   (def- fast-downcase ((s str)) -> str
-    (if (ascii-lo-fast-go s 0 (len s)) (bytes-ascii-downcase s) s))
+    (if (_cu/has-upper? s 0 (len s)) (bytes-ascii-downcase s) s))
 
   ;; True when attribute name k (already lowercase) carries an external URL for security mediation.
   (def- url-attr? ((k str)) -> bool
@@ -235,9 +228,8 @@
 
   ;; --- Perf Wave 10: Fast-Path Well-Formed HTML5 Direct Parser (100% AST-exact; instant fallback to WHATWG html5 on any edge case) ---
 
-  (def- fp-ws? ((b i64)) -> bool (and (fx<= b 32) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12))))
   (def- fp-skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (fp-ws? (byte s i))) (fp-skip-ws s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws?-2 (byte s i))) (fp-skip-ws s (fx+ i 1) n) i))
 
   (def- fp-tag-end ((s str) (i i64) (n i64)) -> i64
     (if (fx>= i n) n
@@ -262,7 +254,7 @@
   ;; Exact single-atom selector grammar matching `rules-simple-only?` (no combinators, no internal ws, no compound selectors, tracks quotes in {...}).
   (def- fp-css-atom-ok? ((s str) (i i64) (end i64)) -> bool
     (let* ((a (fp-skip-ws s i end))
-           (b (let ((e0 end)) (if (and (fx> e0 a) (fp-ws? (byte s (fx- e0 1)))) (fp-trim-r s e0 a) e0))))
+           (b (let ((e0 end)) (if (and (fx> e0 a) (_cu/ws?-2 (byte s (fx- e0 1)))) (fp-trim-r s e0 a) e0))))
       (cond
         ((fx>= a b) nil)
         ((and (fx= (fx- b a) 1) (fx= (byte s a) 42)) t)
@@ -271,7 +263,7 @@
            (and (fx< st b) (fp-css-id-ok? s st b)))))))
 
   (def- fp-trim-r ((s str) (i i64) (lo i64)) -> i64
-    (if (and (fx> i lo) (fp-ws? (byte s (fx- i 1)))) (fp-trim-r s (fx- i 1) lo) i))
+    (if (and (fx> i lo) (_cu/ws?-2 (byte s (fx- i 1)))) (fp-trim-r s (fx- i 1) lo) i))
 
   (def- fp-css-id-ok? ((s str) (i i64) (end i64)) -> bool
     (if (fx>= i end) t
@@ -528,14 +520,14 @@
     (cond
       ((or (fx>= i n) (fx> k lim)) -1)
       ((fx= (byte s i) 59) i)
-      ((or (hws? (byte s i)) (fx= (byte s i) 38) (fx= (byte s i) 60)) -1)
+      ((or (_cu/ws? (byte s i)) (fx= (byte s i) 38) (fx= (byte s i) 60)) -1)
       (t (ref-end s (fx+ i 1) n (fx+ k 1) lim))))
 
   ;; Character-reference decoding loop of `legacy-decode-entities` (bulk-copies literal spans between `&` bytes).
   (def- decode-ents-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
       (strbuf-to-str sb)
-      (let ((amp (find-char s i n 38)))
+      (let ((amp (_cu/find-char s i n 38)))
         (if (fx< amp 0)
           (strbuf-to-str (strbuf-push-slice! sb s i n))
           (let* (((sb1 !strbuf) (if (fx> amp i) (strbuf-push-slice! sb s i amp) sb))
@@ -549,7 +541,7 @@
   ;; Decode common named (`&amp;`, `&nbsp;`, `&mdash;`, `&rarr;`, ...) and numeric (`&#39;`, `&#x41;`) HTML
   ;; character references in raw text; unknown or malformed references are kept verbatim (never fails).
   (def legacy-decode-entities ((s str)) -> str
-    (if (fx< (find-char s 0 (len s) 38) 0) s (decode-ents-go s 0 (len s) (strbuf-new (len s)))))
+    (if (fx< (_cu/find-char s 0 (len s) 38) 0) s (decode-ents-go s 0 (len s) (strbuf-new (len s)))))
 
   ;; Fallback LegacyDoc holding one body text node (entities decoded) for input the html5 parser rejects.
   (def- fallback-text-doc ((raw str)) -> LegacyDoc
@@ -559,13 +551,11 @@
            (root (make-legacynode "document" (map) "" (list body) 1)))
       (make-legacydoc "" root nil nil nil nil nil)))
 
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
   ;; Parse with html5 under forgiving caps derived from lims (2x max_depth up to 256, 4x max_nodes up to 65,536),
   ;; retrying on shorter prefixes of an oversized document.
   (def- forgiving-h5 ((raw str) (lims lim/BrowserLimits) (tries i64)) -> (? h5/HtmlDoc)
-    (let ((hlim (h5/html-limits-i64 (fx+ (len raw) 16) (imin 256 (fx* (lim/browserlimits-max-depth lims) 2))
-                                (imin 65536 (fx* (lim/browserlimits-max-nodes lims) 4)) 256 (fx+ (len raw) 16))))
+    (let ((hlim (h5/html-limits-i64 (fx+ (len raw) 16) (_cu/imin 256 (fx* (lim/browserlimits-max-depth lims) 2))
+                                (_cu/imin 65536 (fx* (lim/browserlimits-max-nodes lims) 4)) 256 (fx+ (len raw) 16))))
       (match (h5/html-parse-opts raw hlim)
         ((res/Ok d) d)
         ((res/Err _)
@@ -590,9 +580,6 @@
                (make-legacydoc (walkacc-title acc) root (reverse (walkacc-styles acc))
                  (reverse (walkacc-scripts acc)) (reverse (walkacc-blocked acc))
                  (reverse (walkacc-ext-urls acc)) hdoc))))))))
-
-  (def- find-char ((s str) (i i64) (n i64) (ch i64)) -> i64
-    (cond ((fx>= i n) -1) ((fx= (byte s i) ch) i) (t (find-char s (fx+ i 1) n ch))))
 
   (def- join-strs-go ((xs (list str)) (sep str) (first bool) (sb !strbuf)) -> str
     (if (null xs) (strbuf-to-str sb)

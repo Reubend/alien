@@ -9,6 +9,7 @@
 
 (module ml.cuda_kv_quant
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (export kvq-write-int8! kvq-write-fp8!
           kvq-decode-int8! kvq-decode-int8-ex!
@@ -46,10 +47,6 @@
         r
         (let ((v (s/parse-int-strict (s/trim (cdr r)))))
           (if (null v) (cons 'err (cat "kv-quant expected int, got: " (cdr r))) (cons 'ok v))))))
-
-  ;; Convert a list of integers to their decimal string representations.
-  (def- strs ((xs (list i64))) -> (list str)
-    (if (null xs) nil (cons (str (car xs)) (strs (cdr xs)))))
 
   ;; Parse a list of whitespace-delimited tokens into strict integers (or nil on failure).
   (def- parse-ints ((toks (list str))) -> (list any)
@@ -150,7 +147,7 @@
                         (slot-mapping i64) (h-kv i64) (d i64) (block-size i64))
     -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (cons "PAGED_KV_WRITE_INT8"
-                                  (strs (list k-new v-new k-cache v-cache k-scales v-scales
+                                  (_cu/strs (list k-new v-new k-cache v-cache k-scales v-scales
                                               slot-mapping h-kv d block-size))) " ")))
 
   ;; Quantize K_new/V_new [T, H_kv, D] (bf16/f32) to OCP FP8-E4M3FN + f16/f32 scales directly into paged pools.
@@ -159,7 +156,7 @@
                        (slot-mapping i64) (h-kv i64) (d i64) (block-size i64))
     -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (cons "PAGED_KV_WRITE_FP8"
-                                  (strs (list k-new v-new k-cache v-cache k-scales v-scales
+                                  (_cu/strs (list k-new v-new k-cache v-cache k-scales v-scales
                                               slot-mapping h-kv d block-size))) " ")))
 
   ;; ---------------------------------------------------------------------------
@@ -183,7 +180,7 @@
                             (part-blocks i64) (window-size i64))
     -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (append (cons "PAGED_ATTN_DECODE_INT8"
-                                          (strs (list out q k-cache v-cache k-scales v-scales
+                                          (_cu/strs (list out q k-cache v-cache k-scales v-scales
                                                       block-tables context-lens
                                                       b h-q h-kv d block-size max-blocks)))
                                     (list (str scale) (str part-blocks) (str window-size))) " ")))
@@ -205,7 +202,7 @@
                            (part-blocks i64) (window-size i64))
     -> (pair sym any) (!io !net !try)
     (rpc! sess (string-join (append (cons "PAGED_ATTN_DECODE_FP8"
-                                          (strs (list out q k-cache v-cache k-scales v-scales
+                                          (_cu/strs (list out q k-cache v-cache k-scales v-scales
                                                       block-tables context-lens
                                                       b h-q h-kv d block-size max-blocks)))
                                     (list (str scale) (str part-blocks) (str window-size))) " ")))
@@ -221,7 +218,7 @@
        (cons 'err (cat "PAGED_KV_QUANT_PLAN: dt must be f32 or bf16, got " dt)))
       (t
        (let ((r (rpc! sess (string-join (cons "PAGED_KV_QUANT_PLAN"
-                                              (cons qmode (cons dt (strs (list b h-q h-kv d max-blocks part-blocks))))) " "))))
+                                              (cons qmode (cons dt (_cu/strs (list b h-q h-kv d max-blocks part-blocks))))) " "))))
          (if (eq (car r) 'err)
            r
            (let ((vals (parse-ints (s/split-ws (s/trim (cdr r))))))

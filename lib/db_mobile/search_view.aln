@@ -22,6 +22,7 @@
     cseg-mat-doc-terms cseg-mat-p2o cseg-mat-p12-post cseg-mat-p12-top)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db_mobile.search_norm :as sn)
   (import db_mobile.search_util :as su)
@@ -1780,17 +1781,13 @@
   (def cseg-mat-p2o ((cs CompactSeg)) -> (map i64 i64)
     (mat-p2o-loop (compactseg-doc-pks cs) 0 (compactseg-nd cs) (map)))
 
-  ;; Convert `i32-vec` slice `[i..hi)` to `(list i64)` (100% tail-recursive).
-  (def- slice-to-list ((v i32-vec) (i i64) (hi i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i hi) (reverse acc) (slice-to-list v (fx+ i 1) hi (cons (i32-vec-ref v i) acc))))
-
   ;; Materialize `(map str (list i64))` from CSR `p12` arrays (100% tail-recursive).
   (def- mat-p12-loop ((ks (vec str)) (off i32-vec) (ords i32-vec) (p i64) (np12 i64)
                       (acc (!map str (list i64)))) -> (map str (list i64))
     (if (fx>= p np12)
       acc
       (mat-p12-loop ks off ords (fx+ p 1) np12
-                    (put acc (vec-ref ks p) (slice-to-list ords (i32-vec-ref off p) (i32-vec-ref off (fx+ p 1)) nil)))))
+                    (put acc (vec-ref ks p) (_cu/i32-list ords (i32-vec-ref off p) (i32-vec-ref off (fx+ p 1)) nil)))))
 
   ;; Lazy materializer for legacy `searchseg-pref12-postings` on a `CompactSeg`.
   (def cseg-mat-p12-post ((cs CompactSeg)) -> (map str (list i64))

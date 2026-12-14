@@ -37,6 +37,7 @@
           os-browser-anet5-csp-connect-src)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import json :as json)
   (import os_sys :as y)
   (import os_ref :as r)
@@ -311,14 +312,6 @@
       (browserosstate-next-nav-id bs) (browserosstate-next-gesture-id bs) (browserosstate-token-seed bs)
       (browserosstate-clip-grants bs) (browserosstate-storage-used bs)))
 
-  ;; Strip optional IPv6 brackets and ASCII-lowercase a host string for AOSN1 checks.
-  (def- aosn1-norm-host ((s str)) -> str
-    (let* ((n (len s))
-           (inner (if (and (fx>= n 2) (fx= (byte s 0) 91) (fx= (byte s (fx- n 1)) 93))
-                    (sub s 1 (fx- n 1))
-                    s)))
-      (bytes-ascii-downcase inner)))
-
   ;; True when host is a standard loopback hostname allowed only when allow-loopback is set.
   (def- aosn1-loopback-name-p ((h str)) -> bool
     (or (equal h "localhost") (equal h "localhost.localdomain")
@@ -368,7 +361,7 @@
   ;; Permits external zone 3 and canonical public DNS names (plus zone 1 loopback when allow-loopback is true);
   ;; fails closed on metadata, link-local, LAN/ULA, GUA-denied, and special-use hosts.
   (def os-browser-aosn1-zone-ok ((host str) (allow-loopback bool)) -> bool
-    (let ((h (aosn1-norm-host host)))
+    (let ((h (_cu/fetch-norm-host host)))
       (if (fx= (len h) 0)
         nil
         (match (onu/os-net-parse-ipv4 h)

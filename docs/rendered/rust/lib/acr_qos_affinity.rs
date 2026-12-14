@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 40 fns, 0 structs | 13 effectful]
+// [Alien pure view (rust) | 37 fns, 0 structs | 13 effectful]
 // effects: sys-exec=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -20,6 +20,8 @@ pub mod acr_qos_affinity {
     // export: qos-parse-uint, qos-environ-get, qos-read-proc, qos-parse-cpu-list, qos-format-cpu-list, qos-affinity-syscall-nr, qos-get-affinity, qos-thread-affinity, qos-cpu-count, qos-threads, qos-thread-cpu, qos-set-thread-affinity, qos-pin-worker, qos-pin-workers, qos-pin-tool
 
     use result as res;
+
+    use common_util as _cu;
 
     /// Parse a non-negative decimal integer at [i, n) of s, returning -1 on an empty, non-digit, or
     /// oversized (> 12 digits) field; the bound is checked before multiplying, so it never wraps.
@@ -148,20 +150,6 @@ pub mod acr_qos_affinity {
         }
     }
 
-    /// Merge two ascending id lists.
-    // local
-    fn qos_merge(a: Vec<i64>, b: Vec<i64>, acc: Vec<i64>) -> Vec<i64> {
-        if a.is_none() {
-            append(reverse(acc), b)
-        } else if b.is_none() {
-            append(reverse(acc), a)
-        } else if (head(a) <= head(b)) {
-            qos_merge(tail(a), b, cons(head(a), acc))
-        } else {
-            qos_merge(a, tail(b), cons(head(b), acc))
-        }
-    }
-
     /// Deal a list alternately into two halves.
     // local
     fn qos_split(xs: Vec<i64>, a: Vec<i64>, b: Vec<i64>) -> (Vec<i64>, Vec<i64>) {
@@ -179,7 +167,7 @@ pub mod acr_qos_affinity {
             xs
         } else {
             let p = qos_split(xs, None, None);
-            qos_merge(qos_msort(head(p)), qos_msort(tail(p)), None)
+            _cu::qos_merge(qos_msort(head(p)), qos_msort(tail(p)), None)
         }
     }
 
@@ -217,19 +205,9 @@ pub mod acr_qos_affinity {
         }
     }
 
-    /// Convert CPU ids to decimal strings, preserving order.
-    // local
-    fn qos_cpu_strs(cpus: Vec<i64>, acc: Vec<String>) -> Vec<String> {
-        if cpus.is_none() {
-            reverse(acc)
-        } else {
-            qos_cpu_strs(tail(cpus), cons(head(cpus).to_string(), acc))
-        }
-    }
-
     /// Render a CPU id list as a comma-separated cpulist accepted by taskset -c.
     pub fn qos_format_cpu_list(cpus: Vec<i64>) -> String {
-        string_join(qos_cpu_strs(cpus, None), ",")
+        string_join(_cu::join_ints_loop(cpus, None), ",")
     }
 
     /// Verified Linux syscall numbers for affinity work: x86-64 203/204/309, AArch64 122/123/168
@@ -260,16 +238,6 @@ pub mod acr_qos_affinity {
         }
     }
 
-    /// Skip spaces and tabs from i.
-    // local
-    fn qos_skip_ws(s: String, i: i64, n: i64) -> i64 {
-        if ((i < n) && ((al_at(s, i) == 32) || (al_at(s, i) == 9))) {
-            qos_skip_ws(s, al_wrap((i + 1)), n)
-        } else {
-            i
-        }
-    }
-
     /// Value of a `Key:\tvalue` line in a /proc status image, or nil when the key is absent.
     // local
     fn qos_status_field(text: String, key: String) -> Option<String> {
@@ -284,7 +252,7 @@ pub mod acr_qos_affinity {
             None
         } else {
             let n = text.len();
-            let v0 = qos_skip_ws(text, start, n);
+            let v0 = _cu::md_left(text, start, n);
             let nl = string_find(text, "\n", v0);
             (&text[v0..(if (nl < 0) { n } else { nl })] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
         }
@@ -399,7 +367,7 @@ pub mod acr_qos_affinity {
     /// Return the k-th space-separated field of s starting at i, or nil.
     // local
     fn qos_nth_field(s: String, i: i64, n: i64, k: i64) -> Option<String> {
-        let b = qos_skip_ws(s, i, n);
+        let b = _cu::md_left(s, i, n);
         let e = string_find(s, " ", b);
         let e1 = (if (e < 0) { n } else { e });
         if (b >= n) {

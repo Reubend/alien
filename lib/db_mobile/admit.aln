@@ -33,6 +33,7 @@
     admit-stage-txn stage-published stage-flushed admit-normal-frame admit-table-rows admit-search-delta)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db_mobile.scalar :as sc)
 
   ;; Maximum ADML log frame size (3.5 MiB, section 5.5).
@@ -156,9 +157,6 @@
   (def- add3-u60 ((a i64) (b i64) (c i64)) -> i64
     (let ((s (add-u60 a b))) (if (fx< s 0) -1 (add-u60 s c))))
 
-  ;; Maximum of two i64 values.
-  (def- max-i64 ((a i64) (b i64)) -> i64 (if (fx>= a b) a b))
-
   ;; Total bytes committed to staged appends and in-flight writes (active, abandoned, or ordinary), or -1 on overflow.
   (def- committed-bytes ((sl StorageLedger)) -> i64
     (let ((a (add-u60 (storageledger-staged-unappended sl) (storageledger-writes-in-flight sl)))
@@ -214,7 +212,7 @@
     (if (or (not (storage-ledger-valid-p sl)) (fx< resulting-ckpt-bytes 0))
       -1
       (let* ((rem (if (storageledger-ckpt-active sl) (storageledger-ckpt-unwritten sl) 0))
-             (worst-ckpt (max-i64 resulting-ckpt-bytes (storageledger-max-recoverable-ckpt sl))))
+             (worst-ckpt (_cu/max-i64 resulting-ckpt-bytes (storageledger-max-recoverable-ckpt sl))))
         (add3-u60 rem worst-ckpt (ADMIT-ROTATION-OVERHEAD)))))
 
   ;; True iff the active log has reached the 8 MiB rotation target and an operating log slot (< 12) is available.
@@ -332,7 +330,7 @@
           (t (res/Ok (make-storageledger (storageledger-staged-unappended sl)
                                          (storageledger-writes-in-flight sl)
                                          0 (storageledger-abandoned-in-flight sl) t est-ckpt-bytes 0
-                                         (max-i64 (storageledger-max-recoverable-ckpt sl) est-ckpt-bytes)
+                                         (_cu/max-i64 (storageledger-max-recoverable-ckpt sl) est-ckpt-bytes)
                                          (storageledger-active-log-bytes sl) (storageledger-listed-logs sl)
                                          (storageledger-listed-segs sl) (storageledger-known-obsolete-bytes sl)
                                          (storageledger-has-more-obsolete sl)
@@ -364,7 +362,7 @@
           (res/Ok (make-storageledger su (storageledger-writes-in-flight sl) (storageledger-ckpt-in-flight sl)
                                       (storageledger-abandoned-in-flight sl) (storageledger-ckpt-active sl)
                                       (storageledger-ckpt-unwritten sl) (storageledger-ckpt-written-partial sl)
-                                      (max-i64 (storageledger-max-recoverable-ckpt sl) resulting-ckpt-bytes)
+                                      (_cu/max-i64 (storageledger-max-recoverable-ckpt sl) resulting-ckpt-bytes)
                                       al (storageledger-listed-logs sl) (storageledger-listed-segs sl)
                                       (storageledger-known-obsolete-bytes sl) (storageledger-has-more-obsolete sl)
                                       (storageledger-reclaimable-log-bytes sl)

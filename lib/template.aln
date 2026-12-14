@@ -1,6 +1,7 @@
 ;;; Bounded Mustache-style templates for trusted HTML layouts and untrusted data.
 (module template
   (import result :as res)
+  (import common_util :as _cu)
   (export TplVal TNull TBool TInt TFloat TStr TList TMap
           tpl-null tpl-bool tpl-int tpl-float tpl-str tpl-list tpl-map
           TplOpts tpl-default-opts tpl-opts tplopts-max-template-bytes tplopts-max-output-bytes
@@ -90,14 +91,12 @@
       ((fx= n -1152921504606846976) 20)
       (t (fx+ 1 (udec-len (fx- 0 n))))))
 
-  ;; ASCII whitespace trimmed by delimiter markers and the trim filter.
-  (def- ws? ((b i64)) -> bool (or (fx= b 32) (and (fx>= b 9) (fx<= b 13))))
   ;; Advances across whitespace without copying a string.
   (def- ws-left ((s str) (i i64) (end i64)) -> i64
-    (if (and (fx< i end) (ws? (byte s i))) (ws-left s (fx+ i 1) end) i))
+    (if (and (fx< i end) (_cu/space? (byte s i))) (ws-left s (fx+ i 1) end) i))
   ;; Removes only whitespace within the literal or tag currently being scanned.
   (def- ws-right ((s str) (lo i64) (end i64)) -> i64
-    (if (and (fx> end lo) (ws? (byte s (fx- end 1)))) (ws-right s lo (fx- end 1)) end))
+    (if (and (fx> end lo) (_cu/space? (byte s (fx- end 1)))) (ws-right s lo (fx- end 1)) end))
   ;; Preserve an unchanged input string when there is no edge whitespace.
   (def- trim ((s str)) -> str
     (let* ((n (len s)) (lo (ws-left s 0 n)) (hi (ws-right s lo n)))
@@ -239,7 +238,7 @@
         ((and (not raw) (or (fx= sig 35) (fx= sig 94)))
          (let* ((name (trim (sub tag 1 (len tag))))
                 (if? (and (fx= sig 35) (string-eq-at name 0 "if")
-                          (or (fx= (len name) 2) (ws? (byte name 2)))))
+                          (or (fx= (len name) 2) (_cu/space? (byte name 2)))))
                 (expr (if if? (trim (sub name 2 (len name))) name))
                 (d (fx+ (parse-depth p) 1)))
            (if (fx> d (tplopts-max-depth opts))

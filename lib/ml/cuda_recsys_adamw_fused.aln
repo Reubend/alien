@@ -30,6 +30,7 @@
 
 (module ml.cuda_recsys_adamw_fused
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (export FusedAdamwCfg make-fusedadamwcfg fusedadamwcfg-p
           fusedadamwcfg-gdt fusedadamwcfg-has-bf16 fusedadamwcfg-has-fp8
           fusedadamwcfg-has-clip fusedadamwcfg-in-place fusedadamwcfg-n
@@ -144,26 +145,16 @@
   (def- check-gdt! ((gdt sym)) -> bool
     (if (faw-gdt-ok-p gdt) t (error (cat "cuda_recsys_adamw_fused: bad gdt " (str gdt)))))
 
-  ;; Short dtype tag for kernel names and PTX comments.
-  (def- dt-tag ((dt sym)) -> str
-    (cond ((eq dt 'bf16) "bf16") ((eq dt 'f16) "f16") (t "f32")))
-
-  ;; Element log2 byte shift for gdt.
-  (def- elem-shift ((dt sym)) -> i64 (if (eq dt 'f32) 2 1))
-
-  ;; Element alignment mask (bytes - 1) for gdt.
-  (def- elem-mask ((dt sym)) -> i64 (if (eq dt 'f32) 3 1))
-
   ;; PTX entry name for Stage-1 grad-norm + Inf/NaN scan.
   (def faw-gnorm-s1-name ((gdt sym)) -> str
-    (cat "faw_gnorm_s1_" (dt-tag gdt)))
+    (cat "faw_gnorm_s1_" (_cu/dt-tag gdt)))
 
   ;; PTX entry name for Stage-2 grad-norm reduction & step context builder.
   (def faw-gnorm-s2-name () -> str "faw_gnorm_s2")
 
   ;; PTX entry name for fused 128-bit AdamW + BF16/FP8 shadow + amax kernel.
   (def faw-step-name ((gdt sym)) -> str
-    (cat "faw_step_" (dt-tag gdt)))
+    (cat "faw_step_" (_cu/dt-tag gdt)))
 
   ;; PTX entry name for Stage-2 FP8 amax & next-step delayed inv_scale reduction.
   (def faw-amax-s2-name () -> str "faw_amax_s2")
@@ -185,14 +176,9 @@
   (def- lfor ((lo i64) (hi i64) (f (fn (i64) (list str)))) -> (list str)
     (lfor-acc lo hi f nil))
 
-  ;; Tail-recursive substring occurrence counter.
-  (def- count-sub-lp ((s str) (pat str) (pos i64) (acc i64)) -> i64
-    (let ((idx (string-find s pat pos)))
-      (if (fx< idx 0) acc (count-sub-lp s pat (fx+ idx (len pat)) (fx+ acc 1)))))
-
   ;; Count occurrences of "bra.uni" in emitted PTX (must be 0).
   (def faw-bra-uni-count ((ptx str)) -> i64
-    (count-sub-lp ptx "bra.uni" 0 0))
+    (_cu/count-sub-lp ptx "bra.uni" 0 0))
 
   ;; PTX header matching target arch (sm_80 -> 7.8, sm_90 -> 8.0 for native FP8 cvt).
   (def- ptx-hdr ((arch str)) -> (list str)
@@ -236,10 +222,6 @@
   (def- chk-grid-exact ((axis str) (want str)) -> (list str)
     (list (cat "  mov.u32 %r40, %nctaid." axis ";")
           (cat "  setp.ne.u32 %p1, %r40, " want "; or.pred %p0, %p0, %p1;")))
-
-  ;; Check slice length reg >= min-len (accumulates into %p0).
-  (def- chk-len ((lreg str) (minl str)) -> (list str)
-    (list (cat "  setp.lt.u64 %p1, " lreg ", " minl "; or.pred %p0, %p0, %p1;")))
 
   ;; Check pointer reg alignment (ptr & mask == 0) unconditionally.
   (def- chk-align ((preg str) (mask i64)) -> (list str)
@@ -394,8 +376,8 @@
     (check-gdt! gdt)
     (let* ((vw (if (eq gdt 'f32) 4 8))
            (vsh (if (eq gdt 'f32) 2 3))
-           (esh (elem-shift gdt))
-           (em (elem-mask gdt)))
+           (esh (_cu/elem-shift gdt))
+           (em (_cu/elem-mask gdt)))
       (join-nl
         (append
           (ptx-hdr arch)
@@ -419,8 +401,8 @@
                 "  setp.eq.u32 %p1, %r3, 0; or.pred %p0, %p0, %p1;"
                 "  setp.gt.u32 %p1, %r3, 256; or.pred %p0, %p0, %p1;")
           (chk-grid-exact "x" "%r3") (chk-grid-exact "y" "1") (chk-grid-exact "z" "1")
-          (list "  cvt.u64.u32 %rd36, %r2;") (chk-len "%rd3" "%rd36")
-          (list "  cvt.u64.u32 %rd36, %r3;") (chk-len "%rd4" "%rd36") (chk-len "%rd5" "%rd36")
+          (list "  cvt.u64.u32 %rd36, %r2;") (_cu/chk-len "%rd3" "%rd36")
+          (list "  cvt.u64.u32 %rd36, %r3;") (_cu/chk-len "%rd4" "%rd36") (_cu/chk-len "%rd5" "%rd36")
           (chk-align "%rd0" em) (chk-align "%rd1" 7) (chk-align "%rd2" 3)
           (list "  @%p0 trap;"
                 "  mov.f64 %fd0, 0d0000000000000000; mov.u32 %r48, 0;"
@@ -559,8 +541,8 @@
         (list "  setp.gt.u32 %p1, %r2, 256; or.pred %p0, %p0, %p1;")
         (chk-grid-exact "x" "1") (chk-grid-exact "y" "1") (chk-grid-exact "z" "1")
         (list "  max.u32 %r3, %r2, 1; cvt.u64.u32 %rd36, %r3;")
-        (chk-len "%rd6" "%rd36") (chk-len "%rd7" "%rd36")
-        (chk-len "%rd8" "8") (chk-len "%rd9" "3") (chk-len "%rd10" "8") (chk-len "%rd11" "3")
+        (_cu/chk-len "%rd6" "%rd36") (_cu/chk-len "%rd7" "%rd36")
+        (_cu/chk-len "%rd8" "8") (_cu/chk-len "%rd9" "3") (_cu/chk-len "%rd10" "8") (_cu/chk-len "%rd11" "3")
         (chk-align "%rd0" 7) (chk-align "%rd1" 3) (chk-align "%rd2" 3)
         (chk-align "%rd3" 7) (chk-align "%rd4" 3) (chk-align "%rd5" 7)
         (list "  @%p0 trap;"
@@ -640,7 +622,7 @@
 
   ;; Emit scalar tail / unaligned 1-element AdamW + BF16/FP8 shadow + amax loop body.
   (def- step-scal1-body ((arch str) (gdt sym)) -> (list str)
-    (let ((esh (elem-shift gdt)))
+    (let ((esh (_cu/elem-shift gdt)))
       (append
         (list "  shl.b64 %rd25, %rd24, 2;"
               "  add.u64 %rd26, %rd0, %rd25; ld.global.f32 %f0, [%rd26];"
@@ -671,7 +653,7 @@
 
   ;; Emit prologue guards & alignment check for faw_step_<gdt>.
   (def- step-prologue ((gdt sym)) -> (list str)
-    (let ((em (elem-mask gdt))
+    (let ((em (_cu/elem-mask gdt))
           (gm-vec (if (eq gdt 'f32) 15 7)))
       (append
         (ld-ptrs (list "p_in" "g" "m_in" "v_in" "ctrl" "step_ctx"
@@ -688,10 +670,10 @@
               "  and.b32 %r40, %r4, 4; setp.ne.u32 %p12, %r40, 0;"
               "  and.b32 %r40, %r4, 8; setp.ne.u32 %p13, %r40, 0;"
               "  cvt.u64.u32 %rd36, %r2; cvt.u64.u32 %rd37, %r3;")
-        (chk-len "%rd12" "%rd36") (chk-len "%rd13" "%rd36")
-        (chk-len "%rd14" "%rd36") (chk-len "%rd15" "%rd36")
-        (chk-len "%rd16" "8") (chk-len "%rd17" "8")
-        (chk-len "%rd18" "%rd36") (chk-len "%rd19" "%rd36") (chk-len "%rd20" "%rd36")
+        (_cu/chk-len "%rd12" "%rd36") (_cu/chk-len "%rd13" "%rd36")
+        (_cu/chk-len "%rd14" "%rd36") (_cu/chk-len "%rd15" "%rd36")
+        (_cu/chk-len "%rd16" "8") (_cu/chk-len "%rd17" "8")
+        (_cu/chk-len "%rd18" "%rd36") (_cu/chk-len "%rd19" "%rd36") (_cu/chk-len "%rd20" "%rd36")
         (chk-len-cond "%p10" "%rd21" "%rd36")
         (chk-len-cond "%p11" "%rd22" "%rd36")
         (chk-len-cond "%p12" "%rd23" "%rd37")
@@ -801,7 +783,7 @@
               "  setp.lt.f32 %p1, %f10, 0f0da24260; or.pred %p0, %p0, %p1;")
         (chk-grid-exact "x" "1") (chk-grid-exact "y" "1") (chk-grid-exact "z" "1")
         (list "  cvt.u64.u32 %rd36, %r2;")
-        (chk-len "%rd4" "%rd36") (chk-len "%rd5" "8") (chk-len "%rd6" "1") (chk-len "%rd7" "1")
+        (_cu/chk-len "%rd4" "%rd36") (_cu/chk-len "%rd5" "8") (_cu/chk-len "%rd6" "1") (_cu/chk-len "%rd7" "1")
         (chk-align "%rd0" 3) (chk-align "%rd1" 3) (chk-align "%rd2" 3) (chk-align "%rd3" 3)
         (list "  @%p0 trap;"
               "  mov.f32 %f40, 0f00000000;"
@@ -873,15 +855,6 @@
   ;; PLAN_CREATE Line Builder & Compile/Run/Free Lifecycle
   ;; ---------------------------------------------------------------------------
 
-  ;; Format a read slice argument for KERNEL_LAUNCH.
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-
-  ;; Format a write slice argument for KERNEL_LAUNCH.
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-
-  ;; Format a u32 scalar argument for KERNEL_LAUNCH.
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   ;; Format an f32 scalar argument for KERNEL_LAUNCH.
   (def- f32a ((v f64)) -> str (cat "s:f32:" (str v)))
 
@@ -911,15 +884,15 @@
            (p3 (mr/pe-alloc p2 'f32 8 nil)) (r-sctx (mr/pe-last-reg p3))
            (p4 (if has-clip
                  (mr/pe-klaunch "faw-plan" p3 kids (faw-gnorm-s1-name gdt) (list sg 1 1) 256
-                                (list (rd gdt rg) (wr 'f64 (mr/pe-rref r-psq))
-                                      (wr 'u32 (mr/pe-rref r-pinf)) (u32a n) (u32a sg)))
+                                (list (_cu/rd gdt rg) (_cu/wr 'f64 (mr/pe-rref r-psq))
+                                      (_cu/wr 'u32 (mr/pe-rref r-pinf)) (_cu/u32a n) (_cu/u32a sg)))
                  p3))
            (p5 (if ip p4 (mr/pe-alloc p4 'f64 3 nil))) (r-sto (mr/pe-last-reg p5))
-           (sto-arg (if ip (rd 'f64 rst) (wr 'f64 (mr/pe-rref r-sto))))
+           (sto-arg (if ip (_cu/rd 'f64 rst) (_cu/wr 'f64 (mr/pe-rref r-sto))))
            (p6 (mr/pe-klaunch "faw-plan" p5 kids (faw-gnorm-s2-name) (list 1 1 1) 256
-                              (list (rd 'f64 (mr/pe-rref r-psq)) (rd 'u32 (mr/pe-rref r-pinf))
-                                    (rd 'f32 rc) (rd 'f64 rst)
-                                    (wr 'f32 (mr/pe-rref r-sctx)) sto-arg (u32a sg))))
+                              (list (_cu/rd 'f64 (mr/pe-rref r-psq)) (_cu/rd 'u32 (mr/pe-rref r-pinf))
+                                    (_cu/rd 'f32 rc) (_cu/rd 'f64 rst)
+                                    (_cu/wr 'f32 (mr/pe-rref r-sctx)) sto-arg (_cu/u32a sg))))
            ;; Stage 3: 128-bit fused AdamW + BF16/FP8 shadow + amax
            (p7 (if ip p6 (mr/pe-alloc p6 'f32 n nil))) (r-po (mr/pe-last-reg p7))
            (p8 (if ip p7 (mr/pe-alloc p7 'f32 n nil))) (r-mo (mr/pe-last-reg p8))
@@ -929,29 +902,29 @@
            (p11 (if (and ip has-fp8) p10 (mr/pe-alloc p10 'u8 (if has-fp8 n 1) nil)))
            (r-wfp (mr/pe-last-reg p11))
            (p12 (mr/pe-alloc p11 'f32 (if has-fp8 ss 1) nil)) (r-pam (mr/pe-last-reg p12))
-           (po-arg (if ip (rd 'f32 rp) (wr 'f32 (mr/pe-rref r-po))))
-           (mo-arg (if ip (rd 'f32 rm) (wr 'f32 (mr/pe-rref r-mo))))
-           (vo-arg (if ip (rd 'f32 rv) (wr 'f32 (mr/pe-rref r-vo))))
-           (bf-arg (if (and ip has-bf16) (rd 'bf16 (mr/pe-ref-of "faw-plan" refs "w_bf16"))
-                     (wr 'bf16 (mr/pe-rref r-wbf))))
-           (fp-arg (if (and ip has-fp8) (rd 'u8 (mr/pe-ref-of "faw-plan" refs "w_fp8"))
-                     (wr 'u8 (mr/pe-rref r-wfp))))
+           (po-arg (if ip (_cu/rd 'f32 rp) (_cu/wr 'f32 (mr/pe-rref r-po))))
+           (mo-arg (if ip (_cu/rd 'f32 rm) (_cu/wr 'f32 (mr/pe-rref r-mo))))
+           (vo-arg (if ip (_cu/rd 'f32 rv) (_cu/wr 'f32 (mr/pe-rref r-vo))))
+           (bf-arg (if (and ip has-bf16) (_cu/rd 'bf16 (mr/pe-ref-of "faw-plan" refs "w_bf16"))
+                     (_cu/wr 'bf16 (mr/pe-rref r-wbf))))
+           (fp-arg (if (and ip has-fp8) (_cu/rd 'u8 (mr/pe-ref-of "faw-plan" refs "w_fp8"))
+                     (_cu/wr 'u8 (mr/pe-rref r-wfp))))
            (p13 (mr/pe-klaunch "faw-plan" p12 kids (faw-step-name gdt) (list ss 1 1) 256
-                               (list (rd 'f32 rp) (rd gdt rg) (rd 'f32 rm) (rd 'f32 rv)
-                                     (rd 'f32 rc) (rd 'f32 (mr/pe-rref r-sctx))
+                               (list (_cu/rd 'f32 rp) (_cu/rd gdt rg) (_cu/rd 'f32 rm) (_cu/rd 'f32 rv)
+                                     (_cu/rd 'f32 rc) (_cu/rd 'f32 (mr/pe-rref r-sctx))
                                      po-arg mo-arg vo-arg bf-arg fp-arg
-                                     (wr 'f32 (mr/pe-rref r-pam))
-                                     (u32a n) (u32a ss) (u32a flg))))
+                                     (_cu/wr 'f32 (mr/pe-rref r-pam))
+                                     (_cu/u32a n) (_cu/u32a ss) (_cu/u32a flg))))
            ;; Stage 4: optional Stage-2 FP8 amax & next_inv_scale (receives step_ctx for in-place skip!)
            (p14 (if has-fp8 (mr/pe-alloc p13 'f32 1 nil) p13)) (r-amo (mr/pe-last-reg p14))
            (p15 (if has-fp8 (mr/pe-alloc p14 'f32 1 nil) p14)) (r-nis (mr/pe-last-reg p15))
            (p16 (if has-fp8
                   (mr/pe-klaunch "faw-plan" p15 kids (faw-amax-s2-name) (list 1 1 1) 256
-                                 (list (rd 'f32 (mr/pe-rref r-pam))
-                                       (rd 'f32 (mr/pe-rref r-sctx))
-                                       (wr 'f32 (mr/pe-rref r-amo))
-                                       (wr 'f32 (mr/pe-rref r-nis))
-                                       (u32a ss) (f32a eps) (u32a (if ip 1 0))))
+                                 (list (_cu/rd 'f32 (mr/pe-rref r-pam))
+                                       (_cu/rd 'f32 (mr/pe-rref r-sctx))
+                                       (_cu/wr 'f32 (mr/pe-rref r-amo))
+                                       (_cu/wr 'f32 (mr/pe-rref r-nis))
+                                       (_cu/u32a ss) (f32a eps) (_cu/u32a (if ip 1 0))))
                   p15))
            (r-st (mr/pe-last-reg p16))
            (outs (if ip

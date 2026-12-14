@@ -14,6 +14,7 @@
           v14-val-bytes-deep-p v14-object-keys-p v14-object-method-p v14-coll-init-p)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.limits :as lim)
   (import browser.js_builtins :as bi)
   (import browser.js_dom_v11 :as d11)
@@ -87,15 +88,11 @@
       (let ((cd (dom-depth-go dom (car ks) nd vis)))
         (dom-depth-kids dom (cdr ks) nd (if (fx> cd best) cd best) vis))))
 
-  ;; True when `cid` appears in `xs`.
-  (def- list-has-id? ((xs (list str)) (cid str)) -> bool
-    (cond ((null xs) nil) ((equal (car xs) cid) t) (t (list-has-id? (cdr xs) cid))))
-
   ;; Find parent id of `target` in `dom` (or `""` if root/detached).
   (def- find-parent-go ((dom (map str d11/JsDomNode)) (ks (list str)) (target str)) -> str
     (if (null ks) ""
       (let ((k (car ks)))
-        (if (list-has-id? (d11/jsdomnode-children (get dom k)) target) k (find-parent-go dom (cdr ks) target)))))
+        (if (_cu/str-in-p (d11/jsdomnode-children (get dom k)) target) k (find-parent-go dom (cdr ks) target)))))
 
   ;; Compute ancestor depth of `cur` upward to the root (bounded at V14-MAX-TREE-DEPTH + 1).
   (def- dom-anc-depth ((dom (map str d11/JsDomNode)) (ks (list str)) (cur str) (d i64) (vis (map str bool))) -> i64
@@ -117,7 +114,7 @@
       (let* ((k (car ks))
              (nd (get dom k))
              (ch (d11/jsdomnode-children nd)))
-        (if (and (not (equal k skip-pid)) (list-has-id? ch cid))
+        (if (and (not (equal k skip-pid)) (_cu/str-in-p ch cid))
           (let ((nd1 (d11/make-jsdomnode k (d11/jsdomnode-tag nd) (d11/jsdomnode-text nd)
                                          (d11/jsdomnode-attrs nd) (remove-id ch cid nil))))
             (detach-from-all-parents (put dom k nd1) (cdr ks) cid skip-pid))
@@ -147,7 +144,7 @@
         (t
          (let* ((pnd (get dom pid))
                 (orig-kids (d11/jsdomnode-children pnd))
-                (self-noop? (and (equal cid ref-id) (list-has-id? orig-kids cid))))
+                (self-noop? (and (equal cid ref-id) (_cu/str-in-p orig-kids cid))))
            (if self-noop?
              (match (d11/core-charge c 2 0 lims)
                ((res/Err e) (res/Err (cons t e)))

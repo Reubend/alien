@@ -4,6 +4,7 @@
 (module diff_fast
   (export unified-format-fast)
   (import result :as res)
+  (import common_util :as _cu)
   (import diff_myers :as dm)
 
   ;; Smaller of two fixnums.
@@ -21,10 +22,6 @@
   ;; Doubles flat !i32-vec v preserving [0..used).
   (def- grow-i32 ((v !i32-vec) (used i64) (ncap i64)) -> !i32-vec
     (copy-i32 v 0 used (i32-vec-make ncap 0)))
-
-  ;; Smallest power of two >= target (starting at p).
-  (def- next-pow2 ((target i64) (p i64)) -> i64
-    (if (fx>= p target) p (next-pow2 target (fxshl p 1))))
 
   ;; ---------------------------------------------------------------------------
   ;; Single-pass zero-substring line-offset scanner
@@ -262,7 +259,7 @@
   ;; falls back to the HAMT interner when a probe chain passes probe-cap (hash-flooding inputs).
   (def- intern-offs ((a str) (oa i32-vec) (na i64) (b str) (ob i32-vec) (nb i64)) -> i32-vec
     (let* ((n (fx+ na nb))
-           (cap (next-pow2 (imin (imax (fxshl n 1) 64) 65536) 64))
+           (cap (_cu/next-pow2 (imin (imax (fxshl n 1) 64) 65536) 64))
            (ids (intern-a-fast a oa na b ob nb 0 (i32-vec-make (fxshl cap 1) 0) cap 0 (i32-vec-make (fx+ n 1) 0))))
       (if (fx>= (i32-vec-ref ids n) 0)
         ids

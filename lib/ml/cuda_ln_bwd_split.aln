@@ -14,6 +14,7 @@
 
 (module ml.cuda_ln_bwd_split
   (import ml.gpu_fe :as fe)
+  (import common_util :as _cu)
   (import ml.gpu_verify :as gv)
   (export lnv2-dt-ok-p lnv2-u64-ok-p lnv2-max-cols
           lnv2-num-splits lnv2-tile-units
@@ -30,13 +31,9 @@
   (def lnv2-dt-ok-p ((dt any)) -> bool
     (or (eq dt 'f32) (eq dt 'bf16) (eq dt 'f16)))
 
-  ;; True when dt is a 16-bit float dtype.
-  (def- half-dt-p ((dt sym)) -> bool
-    (or (eq dt 'bf16) (eq dt 'f16)))
-
   ;; True when 16-bit cols is a positive multiple of 4 (eligible for u64 fast path).
   (def lnv2-u64-ok-p ((dt sym) (cols i64)) -> bool
-    (and (half-dt-p dt) (fx> cols 0) (fx= (fxmod cols 4) 0)))
+    (and (_cu/half-dt-p dt) (fx> cols 0) (fx= (fxmod cols 4) 0)))
 
   ;; Fails closed when dt is not a supported element dtype.
   (def- assert-dt! ((who str) (dt sym)) -> bool
@@ -56,7 +53,7 @@
   (def lnv2-num-splits ((rows i64) (cols i64) (dt sym)) -> i64
     (let* ((_dt (assert-dt! "lnv2-num-splits" dt))
            (_c (assert-cols! "lnv2-num-splits" cols))
-           (odd-half (and (half-dt-p dt) (fx= (fxand cols 1) 1)))
+           (odd-half (and (_cu/half-dt-p dt) (fx= (fxand cols 1) 1)))
            (units (if odd-half (fx/ (fx+ rows 1) 2) rows)))
       (if (fx<= units 1)
         1
@@ -69,7 +66,7 @@
   (def lnv2-tile-units ((rows i64) (cols i64) (dt sym) (splits i64)) -> i64
     (let* ((_dt (assert-dt! "lnv2-tile-units" dt))
            (_c (assert-cols! "lnv2-tile-units" cols))
-           (odd-half (and (half-dt-p dt) (fx= (fxand cols 1) 1)))
+           (odd-half (and (_cu/half-dt-p dt) (fx= (fxand cols 1) 1)))
            (units (if odd-half (fx/ (fx+ rows 1) 2) rows))
            (tu (ceil-div units (if (fx< splits 1) 1 splits))))
       (if (fx< tu 1) 1 tu)))
@@ -944,7 +941,7 @@
 
   ;; General 8-warp Chained LN Stage 1 for cols <= 2048 (f32 wide and 16-bit even wide/u32).
   (def- cln-s1-wide-ast ((dt sym)) -> any
-    (let ((sty (if (half-dt-p dt) 'u32 'f32))
+    (let ((sty (if (_cu/half-dt-p dt) 'u32 'f32))
           (nm (sym (cat "chained_ln_bwd_split_s1_wide_" (str dt)))))
       `(def-kernel ,nm
          ((dy2 (slice ,sty global)) (dres2 (slice ,sty global))

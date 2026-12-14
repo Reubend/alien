@@ -5,6 +5,7 @@
 
 (module git_index
   (import result :as res)
+  (import common_util :as _cu)
   (import crypto_hash :as ch)
   (import git_obj :as obj)
   (export GitIndexEntry make-gitindexentry
@@ -45,13 +46,6 @@
     (entry-count i64)
     (extensions (list (pair str i64)))
     (checksum str))
-
-  ;; Verify that every padding byte in raw[i..end) is zero.
-  (def- check-nul-pad ((raw str) (i i64) (end i64)) -> bool
-    (cond
-      ((fx>= i end) t)
-      ((not (fx= (byte raw i) 0)) nil)
-      (t (check-nul-pad raw (fx+ i 1) end))))
 
   ;; Check whether all four bytes of an index extension signature at raw[pos..pos+4) are printable ASCII.
   (def- valid-ext-sig? ((raw str) (pos i64)) -> bool
@@ -109,7 +103,7 @@
                  (cond
                    ((not len-ok) (res/Err "git: index entry name length mismatch"))
                    ((fx> next-pos data-end) (res/Err "git: truncated index entry padding"))
-                   ((not (check-nul-pad raw (fx+ nul 1) next-pos))
+                   ((not (_cu/check-nul-pad raw (fx+ nul 1) next-pos))
                     (res/Err "git: non-zero index entry padding byte"))
                    (t
                     (let* ((mode (obj/be32-at raw (fx+ pos 24)))

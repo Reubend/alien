@@ -19,6 +19,7 @@
 
 (module ml.cuda_recsys_hstu
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (import ml.bin_codec :as bc)
   (export HstuCfg make-hstucfg hstucfg-p
           hstucfg-dt hstucfg-b hstucfg-h hstucfg-l hstucfg-d
@@ -142,11 +143,8 @@
   (def- map-ins ((xs (list str))) -> (list str)
     (if (null xs) nil (cons (mr/ins (car xs)) (map-ins (cdr xs)))))
 
-  (def- lfor-rec ((i i64) (n i64) (f (fn (i64) (list str)))) -> (list str)
-    (if (fx>= i n) nil (append (funcall f i) (lfor-rec (fx+ i 1) n f))))
-
   (def- lfor ((n i64) (f (fn (i64) (list str)))) -> (list str)
-    (lfor-rec 0 n f))
+    (_cu/lfor 0 n f))
 
   (def- rg4 ((pfx str) (b i64)) -> str
     (cat "{" (mr/rg pfx b) ", " (mr/rg pfx (fx+ b 1)) ", " (mr/rg pfx (fx+ b 2)) ", " (mr/rg pfx (fx+ b 3)) "}"))
@@ -849,10 +847,8 @@
     (let ((_ (if (hstu-arch-ok-p arch) t (error (cat "hstu-all-kernels-for: bad arch " arch)))))
       (append (kspecs-for-dt arch 'bf16) (kspecs-for-dt arch 'f16))))
 
-  (def- u32a ((n i64)) -> str (cat "s:u32:" (str n)))
   (def- f32a ((x f64)) -> str (cat "s:f32:" (str x)))
   (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
 
   (def hstu-fwd-input-keys () -> (list str) (list "q" "k" "v" "seq_lens" "rab"))
   (def hstu-train-input-keys () -> (list str) (list "q" "k" "v" "d_out" "seq_lens" "rab"))
@@ -880,11 +876,11 @@
            (o-reg (mr/pe-last-reg p1))
            (p2 (mr/pe-klaunch "hstu-plan" p1 kids (hstu-fwd-name dt d) (hstu-grid b h l) 64
                               (list (rd dt q-r) (rd dt k-r) (rd dt v-r)
-                                    (rd 'i32 sl-r) (rd 'f32 rb-r) (wr dt (mr/pe-rref o-reg))
-                                    (u32a b) (u32a h) (u32a l)
-                                    (u32a (if (hstucfg-causal c) 1 0))
-                                    (u32a (if (hstucfg-has-seqlens c) 1 0))
-                                    (u32a (rab-mode-code (hstucfg-rab-mode c)))
+                                    (rd 'i32 sl-r) (rd 'f32 rb-r) (_cu/wr dt (mr/pe-rref o-reg))
+                                    (_cu/u32a b) (_cu/u32a h) (_cu/u32a l)
+                                    (_cu/u32a (if (hstucfg-causal c) 1 0))
+                                    (_cu/u32a (if (hstucfg-has-seqlens c) 1 0))
+                                    (_cu/u32a (rab-mode-code (hstucfg-rab-mode c)))
                                     (f32a (hstucfg-scale c)) (f32a (hstucfg-alpha c))))))
       (make-hstuplan (reverse (mr/mpe-rev p2)) (list o-reg) (list "out") (put (map) "out" o-reg))))
 
@@ -899,22 +895,22 @@
            (do-r (mr/pe-ref-of "hstu-plan" refs "d_out"))
            (sl-r (mr/pe-ref-of "hstu-plan" refs "seq_lens"))
            (rb-r (mr/pe-ref-of "hstu-plan" refs "rab"))
-           (sc-tail (list (u32a b) (u32a h) (u32a l)
-                          (u32a (if (hstucfg-causal c) 1 0))
-                          (u32a (if (hstucfg-has-seqlens c) 1 0))
-                          (u32a (rab-mode-code (hstucfg-rab-mode c)))
+           (sc-tail (list (_cu/u32a b) (_cu/u32a h) (_cu/u32a l)
+                          (_cu/u32a (if (hstucfg-causal c) 1 0))
+                          (_cu/u32a (if (hstucfg-has-seqlens c) 1 0))
+                          (_cu/u32a (rab-mode-code (hstucfg-rab-mode c)))
                           (f32a (hstucfg-scale c)) (f32a (hstucfg-alpha c))))
            (p1 (mr/pe-alloc (mr/make-mpe nil 0) dt n nil))
            (o-reg (mr/pe-last-reg p1))
            (p2 (mr/pe-klaunch "hstu-plan" p1 kids (hstu-fwd-name dt d) grid 64
                               (append (list (rd dt q-r) (rd dt k-r) (rd dt v-r)
-                                            (rd 'i32 sl-r) (rd 'f32 rb-r) (wr dt (mr/pe-rref o-reg)))
+                                            (rd 'i32 sl-r) (rd 'f32 rb-r) (_cu/wr dt (mr/pe-rref o-reg)))
                                       sc-tail)))
            (p3 (mr/pe-alloc p2 dt n nil))
            (dq-reg (mr/pe-last-reg p3))
            (p4 (mr/pe-klaunch "hstu-plan" p3 kids (hstu-bwd-dq-name dt d) grid 64
                               (append (list (rd dt q-r) (rd dt k-r) (rd dt v-r) (rd dt do-r)
-                                            (rd 'i32 sl-r) (rd 'f32 rb-r) (wr dt (mr/pe-rref dq-reg)))
+                                            (rd 'i32 sl-r) (rd 'f32 rb-r) (_cu/wr dt (mr/pe-rref dq-reg)))
                                       sc-tail)))
            (p5 (mr/pe-alloc p4 dt n nil))
            (dk-reg (mr/pe-last-reg p5))
@@ -923,7 +919,7 @@
            (p7 (mr/pe-klaunch "hstu-plan" p6 kids (hstu-bwd-dkv-name dt d) grid 64
                               (append (list (rd dt q-r) (rd dt k-r) (rd dt v-r) (rd dt do-r)
                                             (rd 'i32 sl-r) (rd 'f32 rb-r)
-                                            (wr dt (mr/pe-rref dk-reg)) (wr dt (mr/pe-rref dv-reg)))
+                                            (_cu/wr dt (mr/pe-rref dk-reg)) (_cu/wr dt (mr/pe-rref dv-reg)))
                                       sc-tail)))
            (rmap (put (put (put (put (map) "out" o-reg) "dq" dq-reg) "dk" dk-reg) "dv" dv-reg)))
       (make-hstuplan (reverse (mr/mpe-rev p7))

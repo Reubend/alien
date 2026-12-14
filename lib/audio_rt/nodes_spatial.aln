@@ -14,6 +14,7 @@
     pitch-shift-program)
 
   (import ml.math_pure :as mp)
+  (import common_util :as _cu)
   (import audio_rt.ir :as ir)
   (import audio_rt.f32_exact :as fe)
   (import audio_rt.eval :as ev)
@@ -53,10 +54,6 @@
   (def- clamp-f ((x ir/Expr) (lo f64) (hi f64) (fb f64)) -> ir/Expr
     (let ((f32 (ir/TF32)))
       (ir/XFBin (ir/FPmin) f32 (ir/XFBin (ir/FPmax) f32 (denan x (kf32 fb)) (kf32 lo)) (kf32 hi))))
-
-  ;; Smallest power of two >= n (at least 1).
-  (def- next-pow2 ((n i64) (p i64)) -> i64
-    (if (fx>= p n) p (next-pow2 n (fx* p 2))))
 
   ;; ---- Shared Pure-IR Math Helpers (section 4.2) ----
 
@@ -432,7 +429,7 @@
        (error "audio_rt.nodes_spatial: n-parts must be 1, 2, or 4"))
       (t
        (let* ((f32 (ir/TF32)) (i32 (ir/TI32))
-              (fdl-cap (next-pow2 n-parts 1))
+              (fdl-cap (_cu/next-pow2-3 n-parts 1))
               (atlas-len (fx* n-dirs (fx* n-parts 528)))
               (kname (cat "adsp_binaural_hrtf_" (if (fx= sr 44100) "44k" "48k")))
               (ps (list (sc/make-paramspec 0 "dir_idx" "g_params" 0 0.0 (f64 (fx- n-dirs 1)) 0.0 t 0.0)))

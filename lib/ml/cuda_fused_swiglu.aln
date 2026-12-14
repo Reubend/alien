@@ -28,6 +28,7 @@
 
 (module ml.cuda_fused_swiglu
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (export FusedSwigluCfg make-fusedswiglucfg fusedswiglucfg-p
           fusedswiglucfg-dt fusedswiglucfg-act fusedswiglucfg-layout
           fusedswiglucfg-has-bias fusedswiglucfg-m fusedswiglucfg-h
@@ -117,22 +118,9 @@
   (def- ceil-div ((a i64) (b i64)) -> i64
     (fx/ (fx+ a (fx- b 1)) b))
 
-  ;; Vector width (elements per 128-bit v4 load/store): 8 for bf16/f16, 4 for f32.
-  (def- vec-w ((dt sym)) -> i64 (if (eq dt 'f32) 4 8))
-
-  ;; Element log2 byte shift: 2 for f32, 1 for bf16/f16.
-  (def- elem-shift ((dt sym)) -> i64 (if (eq dt 'f32) 2 1))
-
-  ;; Element alignment mask (bytes - 1): 3 for f32, 1 for bf16/f16.
-  (def- elem-mask ((dt sym)) -> i64 (if (eq dt 'f32) 3 1))
-
-  ;; Short dtype tag for kernel names.
-  (def- dt-tag ((dt sym)) -> str
-    (cond ((eq dt 'bf16) "bf16") ((eq dt 'f16) "f16") (t "f32")))
-
   ;; Forward / backward elementwise 1D grid (gx gy gz) capped at 65535 (grid-strided above).
   (def fsg-elem-grid ((dt sym) (m i64) (h i64)) -> (list i64)
-    (let* ((vw (vec-w dt))
+    (let* ((vw (_cu/vec-w dt))
            (use-v (fx= (fxmod h vw) 0))
            (work (if use-v (fx* m (fx/ h vw)) (fx* m h)))
            (gx0 (ceil-div work 256))
@@ -173,16 +161,16 @@
     (if (fsg-dt-ok-p dt) t (error (cat "cuda_fused_swiglu: bad dt " (str dt)))))
 
   ;; PTX entry name for fused SwiGLU/GEGLU/ReGLU forward.
-  (def fsg-fwd-name ((dt sym)) -> str (cat "fsg_fwd_" (dt-tag dt)))
+  (def fsg-fwd-name ((dt sym)) -> str (cat "fsg_fwd_" (_cu/dt-tag dt)))
 
   ;; PTX entry name for fused SwiGLU/GEGLU/ReGLU backward (dGate, dUp).
-  (def fsg-bwd-name ((dt sym)) -> str (cat "fsg_bwd_" (dt-tag dt)))
+  (def fsg-bwd-name ((dt sym)) -> str (cat "fsg_bwd_" (_cu/dt-tag dt)))
 
   ;; PTX entry name for Stage-1 deterministic 0-atomic bias gradient partial sum.
-  (def fsg-bias-s1-name ((dt sym)) -> str (cat "fsg_bwd_bias_s1_" (dt-tag dt)))
+  (def fsg-bias-s1-name ((dt sym)) -> str (cat "fsg_bwd_bias_s1_" (_cu/dt-tag dt)))
 
   ;; PTX entry name for Stage-2 deterministic 0-atomic bias gradient final sum.
-  (def fsg-bias-s2-name ((dt sym)) -> str (cat "fsg_bwd_bias_s2_" (dt-tag dt)))
+  (def fsg-bias-s2-name ((dt sym)) -> str (cat "fsg_bwd_bias_s2_" (_cu/dt-tag dt)))
 
   ;; ---------------------------------------------------------------------------
   ;; Shared PTX Emitters
@@ -201,14 +189,9 @@
   (def- lfor ((lo i64) (hi i64) (f (fn (i64) (list str)))) -> (list str)
     (lfor-acc lo hi f nil))
 
-  ;; Tail-recursive substring occurrence counter.
-  (def- count-sub-lp ((s str) (pat str) (pos i64) (acc i64)) -> i64
-    (let ((idx (string-find s pat pos)))
-      (if (fx< idx 0) acc (count-sub-lp s pat (fx+ idx (len pat)) (fx+ acc 1)))))
-
   ;; Count occurrences of "bra.uni" in emitted PTX (must be 0).
   (def fsg-bra-uni-count ((ptx str)) -> i64
-    (count-sub-lp ptx "bra.uni" 0 0))
+    (_cu/count-sub-lp ptx "bra.uni" 0 0))
 
   ;; PTX header matching target arch (sm_80 -> 7.8, sm_90 -> 8.0).
   (def- ptx-hdr ((arch str)) -> (list str)
@@ -257,10 +240,6 @@
           "  setp.gt.u32 %p1, %r3, 65535; or.pred %p0, %p0, %p1;"
           "  mov.u32 %r40, %nctaid.y; setp.ne.u32 %p1, %r40, 1; or.pred %p0, %p0, %p1;"
           "  mov.u32 %r40, %nctaid.z; setp.ne.u32 %p1, %r40, 1; or.pred %p0, %p0, %p1;"))
-
-  ;; Check slice length reg >= minl.
-  (def- chk-len ((lreg str) (minl str)) -> (list str)
-    (list (cat "  setp.lt.u64 %p1, " lreg ", " minl "; or.pred %p0, %p0, %p1;")))
 
   ;; Check conditional length when pred is true (else >= 1).
   (def- chk-len-cond ((pred str) (lreg str) (minl str)) -> (list str)
@@ -421,7 +400,7 @@
 
   ;; Emit prologue guards & vector-path eligibility for fsg_fwd_<dt>.
   (def- fwd-prologue ((dt sym)) -> (list str)
-    (let ((em (elem-mask dt)) (vw (vec-w dt)))
+    (let ((em (_cu/elem-mask dt)) (vw (_cu/vec-w dt)))
       (append
         (ld-ptrs (list "g_in" "u_in" "bg" "bu" "out") 0)
         (list "  ld.param.u32 %r4, [p_M]; ld.param.u32 %r5, [p_H]; ld.param.u32 %r6, [p_flags];")
@@ -437,12 +416,12 @@
               "  setp.gt.u64 %p1, %rd35, 2147483647; or.pred %p0, %p0, %p1;"
               "  cvt.u64.u32 %rd36, %r5; shl.b64 %rd37, %rd36, 1;"
               "  selp.u64 %rd30, %rd35, %rd34, %p13;")
-        (chk-len "%rd5" "%rd30")
+        (_cu/chk-len "%rd5" "%rd30")
         (list "  not.pred %p2, %p13;") (chk-len-cond "%p2" "%rd6" "%rd34")
         (list "  selp.u64 %rd31, %rd37, %rd36, %p13;")
         (chk-len-cond "%p14" "%rd7" "%rd31")
         (list "  and.pred %p3, %p14, %p2;") (chk-len-cond "%p3" "%rd8" "%rd36")
-        (chk-len "%rd9" "%rd34")
+        (_cu/chk-len "%rd9" "%rd34")
         (chk-align "%rd0" em) (chk-align-cond "%p2" "%rd1" em)
         (chk-align-cond "%p14" "%rd2" em) (chk-align-cond "%p3" "%rd3" em) (chk-align "%rd4" em)
         (chk-nonnull "%rd0") (chk-nonnull-cond "%p2" "%rd1")
@@ -458,7 +437,7 @@
   ;; Emit PTX module for fused SwiGLU/GEGLU/ReGLU forward.
   (def fsg-fwd-ptx ((arch str) (dt sym)) -> str
     (check-arch! arch) (check-dt! dt)
-    (let ((vw (vec-w dt)) (esh (elem-shift dt)))
+    (let ((vw (_cu/vec-w dt)) (esh (_cu/elem-shift dt)))
       (join-nl
         (append
           (ptx-hdr arch)
@@ -537,7 +516,7 @@
 
   ;; Emit prologue guards & vector-path eligibility for fsg_bwd_<dt>.
   (def- bwd-prologue ((dt sym)) -> (list str)
-    (let ((em (elem-mask dt)) (vw (vec-w dt)))
+    (let ((em (_cu/elem-mask dt)) (vw (_cu/vec-w dt)))
       (append
         (ld-ptrs (list "dy" "g_in" "u_in" "bg" "bu" "dg_out" "du_out") 0)
         (list "  ld.param.u32 %r4, [p_M]; ld.param.u32 %r5, [p_H]; ld.param.u32 %r6, [p_flags];")
@@ -555,9 +534,9 @@
               "  selp.u64 %rd30, %rd35, %rd34, %p13;"
               "  not.pred %p2, %p13; and.pred %p3, %p14, %p2;"
               "  selp.u64 %rd31, %rd37, %rd36, %p13;")
-        (chk-len "%rd7" "%rd34") (chk-len "%rd8" "%rd30") (chk-len-cond "%p2" "%rd9" "%rd34")
+        (_cu/chk-len "%rd7" "%rd34") (_cu/chk-len "%rd8" "%rd30") (chk-len-cond "%p2" "%rd9" "%rd34")
         (chk-len-cond "%p14" "%rd10" "%rd31") (chk-len-cond "%p3" "%rd11" "%rd36")
-        (chk-len "%rd12" "%rd30") (chk-len-cond "%p2" "%rd13" "%rd34")
+        (_cu/chk-len "%rd12" "%rd30") (chk-len-cond "%p2" "%rd13" "%rd34")
         (chk-align "%rd0" em) (chk-align "%rd1" em) (chk-align-cond "%p2" "%rd2" em)
         (chk-align-cond "%p14" "%rd3" em) (chk-align-cond "%p3" "%rd4" em)
         (chk-align "%rd5" em) (chk-align-cond "%p2" "%rd6" em)
@@ -575,7 +554,7 @@
   ;; Emit PTX module for fused SwiGLU/GEGLU/ReGLU backward (writes dg_out & du_out, or packed dgu).
   (def fsg-bwd-ptx ((arch str) (dt sym)) -> str
     (check-arch! arch) (check-dt! dt)
-    (let ((vw (vec-w dt)) (esh (elem-shift dt)))
+    (let ((vw (_cu/vec-w dt)) (esh (_cu/elem-shift dt)))
       (join-nl
         (append
           (ptx-hdr arch)
@@ -656,7 +635,7 @@
   ;; Emit PTX module for Stage-1 column sum: src[M, C] -> part[S, C] (FP64 internal accum, 0 atomics).
   (def fsg-bias-s1-ptx ((arch str) (dt sym)) -> str
     (check-arch! arch) (check-dt! dt)
-    (let ((em (elem-mask dt)) (esh (elem-shift dt)))
+    (let ((em (_cu/elem-mask dt)) (esh (_cu/elem-shift dt)))
       (join-nl
         (append
           (ptx-hdr arch)
@@ -682,7 +661,7 @@
           (chk-grid-exact "x" "%r43") (chk-grid-exact "y" "%r6") (chk-grid-exact "z" "1")
           (list "  mul.wide.u32 %rd34, %r4, %r5; mul.wide.u32 %rd35, %r6, %r5;"
                 "  setp.gt.u64 %p1, %rd34, 2147483647; or.pred %p0, %p0, %p1;")
-          (chk-len "%rd2" "%rd34") (chk-len "%rd3" "%rd35")
+          (_cu/chk-len "%rd2" "%rd34") (_cu/chk-len "%rd3" "%rd35")
           (chk-align "%rd0" em) (chk-align "%rd1" 3)
           (chk-nonnull "%rd0") (chk-nonnull "%rd1")
           (list "  @%p0 trap;"
@@ -707,7 +686,7 @@
   ;; Emit PTX module for Stage-2 column sum: part[S, C] (f32) -> out[C] (dt, FP64 accum).
   (def fsg-bias-s2-ptx ((arch str) (dt sym)) -> str
     (check-arch! arch) (check-dt! dt)
-    (let ((em (elem-mask dt)) (esh (elem-shift dt)))
+    (let ((em (_cu/elem-mask dt)) (esh (_cu/elem-shift dt)))
       (join-nl
         (append
           (ptx-hdr arch)
@@ -731,7 +710,7 @@
                 "  add.u32 %r43, %r5, 255; shr.u32 %r43, %r43, 8;")
           (chk-grid-exact "x" "%r43") (chk-grid-exact "y" "1") (chk-grid-exact "z" "1")
           (list "  mul.wide.u32 %rd34, %r6, %r5; cvt.u64.u32 %rd35, %r5;")
-          (chk-len "%rd2" "%rd34") (chk-len "%rd3" "%rd35")
+          (_cu/chk-len "%rd2" "%rd34") (_cu/chk-len "%rd3" "%rd35")
           (chk-align "%rd0" 3) (chk-align "%rd1" em)
           (chk-nonnull "%rd0") (chk-nonnull "%rd1")
           (list "  @%p0 trap;"
@@ -809,15 +788,6 @@
   ;; PLAN_CREATE Builders & Effect-Polymorphic Compile/Run/Free Lifecycles
   ;; ---------------------------------------------------------------------------
 
-  ;; Format read slice arg for KERNEL_LAUNCH.
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-
-  ;; Format write slice arg for KERNEL_LAUNCH.
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-
-  ;; Format u32 scalar arg for KERNEL_LAUNCH.
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   ;; Zip output names and register indices into a map.
   (def- zip-reg-map ((ns (list str)) (rs (list i64)) (acc (map str i64))) -> (map str i64)
     (if (null ns) acc (zip-reg-map (cdr ns) (cdr rs) (put acc (car ns) (car rs)))))
@@ -836,8 +806,8 @@
            (rbu (if (and hb (not pk)) (mr/pe-ref-of "fsg-plan" refs "bias_u") (mr/pe-rref (mr/pe-last-reg p3))))
            (p4 (mr/pe-alloc p3 dt mh nil)) (r-out (mr/pe-last-reg p4))
            (p5 (mr/pe-klaunch "fsg-plan" p4 kids (fsg-fwd-name dt) (fsg-elem-grid dt m h) 256
-                              (list (rd dt rg) (rd dt ru) (rd dt rbg) (rd dt rbu)
-                                    (wr dt (mr/pe-rref r-out)) (u32a m) (u32a h) (u32a flg)))))
+                              (list (_cu/rd dt rg) (_cu/rd dt ru) (_cu/rd dt rbg) (_cu/rd dt rbu)
+                                    (_cu/wr dt (mr/pe-rref r-out)) (_cu/u32a m) (_cu/u32a h) (_cu/u32a flg)))))
       (list p5 r-out)))
 
   ;; Emit deterministic 2-stage bias reduction for one gradient tensor src[M, cols] -> (list p_next db_reg).
@@ -845,10 +815,10 @@
     (let* ((s (fsg-bias-splits m))
            (p1 (mr/pe-alloc p0 'f32 (fx* s cols) nil)) (r-pt (mr/pe-last-reg p1))
            (p2 (mr/pe-klaunch "fsg-plan" p1 kids (fsg-bias-s1-name dt) (fsg-bias-s1-grid m cols) 256
-                              (list (rd dt src-r) (wr 'f32 (mr/pe-rref r-pt)) (u32a m) (u32a cols) (u32a s))))
+                              (list (_cu/rd dt src-r) (_cu/wr 'f32 (mr/pe-rref r-pt)) (_cu/u32a m) (_cu/u32a cols) (_cu/u32a s))))
            (p3 (mr/pe-alloc p2 dt cols nil)) (r-db (mr/pe-last-reg p3))
            (p4 (mr/pe-klaunch "fsg-plan" p3 kids (fsg-bias-s2-name dt) (fsg-bias-s2-grid cols) 256
-                              (list (rd 'f32 (mr/pe-rref r-pt)) (wr dt (mr/pe-rref r-db)) (u32a cols) (u32a s)))))
+                              (list (_cu/rd 'f32 (mr/pe-rref r-pt)) (_cu/wr dt (mr/pe-rref r-db)) (_cu/u32a cols) (_cu/u32a s)))))
       (list p4 r-db)))
 
   ;; Emit backward op lines onto Mpe p0 -> (list p_next out-regs out-names n-launches).
@@ -867,9 +837,9 @@
            (p4 (mr/pe-alloc p3 dt (if pk (fx* mh 2) mh) nil)) (r-dg (mr/pe-last-reg p4))
            (p5 (mr/pe-alloc p4 dt (if pk 1 mh) nil)) (r-du (mr/pe-last-reg p5))
            (p6 (mr/pe-klaunch "fsg-plan" p5 kids (fsg-bwd-name dt) (fsg-elem-grid dt m h) 256
-                              (list (rd dt rdy) (rd dt rg) (rd dt ru) (rd dt rbg) (rd dt rbu)
-                                    (wr dt (mr/pe-rref r-dg)) (wr dt (mr/pe-rref r-du))
-                                    (u32a m) (u32a h) (u32a flg)))))
+                              (list (_cu/rd dt rdy) (_cu/rd dt rg) (_cu/rd dt ru) (_cu/rd dt rbg) (_cu/rd dt rbu)
+                                    (_cu/wr dt (mr/pe-rref r-dg)) (_cu/wr dt (mr/pe-rref r-du))
+                                    (_cu/u32a m) (_cu/u32a h) (_cu/u32a flg)))))
       (cond
         ((not hb)
          (list p6 (if pk (list r-dg) (list r-dg r-du))

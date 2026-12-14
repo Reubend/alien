@@ -17,6 +17,7 @@
           alienfs-origin-quota-ok?)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
 
   ;; Canonical wire constants matching `examples/alien_os/web_fs_persist.mjs`.
@@ -71,16 +72,9 @@
     (let (((s1 !strbuf) (push-u32le! sb (fxand v 4294967295))))
       (push-u32le! s1 (fxand (fxshr v 32) 4294967295))))
 
-  ;; Read u32 little-endian from `s` at byte offset `off`.
-  (def- read-u32le ((s str) (off i64)) -> i64
-    (fxor (byte s off)
-          (fxor (fxshl (byte s (fx+ off 1)) 8)
-                (fxor (fxshl (byte s (fx+ off 2)) 16)
-                      (fxshl (byte s (fx+ off 3)) 24)))))
-
   ;; Read u64 little-endian from `s` at byte offset `off`; returns -1 if out of safe u52 range `[0, 2^52-1]`.
   (def- read-u52le ((s str) (off i64)) -> i64
-    (let ((lo (read-u32le s off)) (hi (read-u32le s (fx+ off 4))))
+    (let ((lo (_cu/rd-u32 s off)) (hi (_cu/rd-u32 s (fx+ off 4))))
       (if (fx> hi 1048575)
         -1
         (fxor lo (fxshl hi 32)))))
@@ -116,14 +110,14 @@
         (t
          (let* ((gen (read-u52le raw 8))
                 (bid (read-u52le raw 16))
-                (plen (read-u32le raw 24))
+                (plen (_cu/rd-u32 raw 24))
                 (want-n (fx+ (AOSOPFS-OVERHEAD) plen)))
            (cond
              ((or (fx< gen 0) (fx< bid 0)) (res/Err "ERR_ARG: AOSOPFS1 header integer exceeds safe u52"))
              ((not (fx= n want-n)) (res/Err "ERR_CORRUPT: AOSOPFS1 payload length mismatch"))
              (t
               (let* ((body-end (fx- n 4))
-                     (want-crc (read-u32le raw body-end))
+                     (want-crc (_cu/rd-u32 raw body-end))
                      (got-crc (crc32c-slice raw body-end))
                      (crc-ok (fx= want-crc got-crc)))
                 (if (not (alienfs-persist-guard? t crc-ok n n))

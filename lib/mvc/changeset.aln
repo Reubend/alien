@@ -12,6 +12,7 @@
     validate-format validate-custom utf8-length cs-errors->json cs-errors->json-redacted)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import mvc.core :as core)
   (import json :as json)
   (import regex :as rx)
@@ -116,22 +117,18 @@
   (def (validate-length a) ((cs (core/Changeset a)) (field str) (v str) (lo i64) (hi i64)) -> (core/Changeset a)
     (check-length cs field (len v) lo hi " bytes"))
 
-  ;; True iff b is a UTF-8 continuation byte 0x80..0xBF.
-  (def- cont-p ((b i64)) -> bool
-    (and (fx>= b 128) (fx<= b 191)))
-
   ;; Byte length of the well-formed UTF-8 sequence at i (RFC 3629: no overlongs, surrogates or > U+10FFFF), or 0.
   (def- utf8-seq-len ((s str) (i i64) (n i64)) -> i64
     (let ((b0 (byte s i))
           (b1 (if (fx< (fx+ i 1) n) (byte s (fx+ i 1)) 0)))
       (cond
         ((fx< b0 128) 1)
-        ((and (fx>= b0 194) (fx<= b0 223) (cont-p b1)) 2)
-        ((and (fx>= b0 224) (fx<= b0 239) (fx< (fx+ i 2) n) (cont-p b1) (cont-p (byte s (fx+ i 2)))
+        ((and (fx>= b0 194) (fx<= b0 223) (_cu/utf8-cont-p b1)) 2)
+        ((and (fx>= b0 224) (fx<= b0 239) (fx< (fx+ i 2) n) (_cu/utf8-cont-p b1) (_cu/utf8-cont-p (byte s (fx+ i 2)))
               (not (and (fx= b0 224) (fx< b1 160))) (not (and (fx= b0 237) (fx> b1 159))))
          3)
-        ((and (fx>= b0 240) (fx<= b0 244) (fx< (fx+ i 3) n) (cont-p b1) (cont-p (byte s (fx+ i 2)))
-              (cont-p (byte s (fx+ i 3))) (not (and (fx= b0 240) (fx< b1 144))) (not (and (fx= b0 244) (fx> b1 143))))
+        ((and (fx>= b0 240) (fx<= b0 244) (fx< (fx+ i 3) n) (_cu/utf8-cont-p b1) (_cu/utf8-cont-p (byte s (fx+ i 2)))
+              (_cu/utf8-cont-p (byte s (fx+ i 3))) (not (and (fx= b0 240) (fx< b1 144))) (not (and (fx= b0 244) (fx> b1 143))))
          4)
         (t 0))))
 

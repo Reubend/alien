@@ -20,6 +20,7 @@
     try-bulk-readout bulk-readout-extra-loops emit-a64-bulk-readout emit-a64-bulk-periodic)
 
   (import audio_rt.ir :as ir)
+  (import common_util :as _cu)
   (import audio_rt.layout :as lay)
   (import audio_rt.eval :as ev)
   (import audio_rt.sched :as sc)
@@ -722,11 +723,6 @@
       ((fx= (byte s i) 58) i)
       (t (last-colon s (fx- i 1)))))
 
-  ;; Parse non-negative decimal integer from `s[i..n)`.
-  (def- parse-uint ((s str) (i i64) (n i64) (acc i64)) -> i64
-    (if (fx>= i n) acc
-      (parse-uint s (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte s i) 48)))))
-
   ;; Hoist loop-invariant `KConst` `XLoad TF32x4` vectors `keys` (`"<rn>:<c>"`) into free NEON regs from `lp`.
   (def emit-hoist-kvecs ((b buf/A64Buf) (lp ra/LocPool) (keys (list str))
                          (kregs (map str i64)) (kvecs (map str i64)))
@@ -735,7 +731,7 @@
       (let* ((k (car keys))
              (ci (last-colon k (fx- (len k) 1)))
              (rn (sub k 0 ci))
-             (elem-c (parse-uint k (fx+ ci 1) (len k) 0))
+             (elem-c (_cu/digits-val k (fx+ ci 1) (len k) 0))
              (boff (fx* elem-c 4))
              (ap (ra/lp-alloc lp (ir/TF32x4))) (sl (car ap)) (lp1 (cdr ap)))
         (if (ra/LocSlot-is-reg sl)

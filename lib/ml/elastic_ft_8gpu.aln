@@ -18,6 +18,7 @@
 
 (module ml.elastic_ft_8gpu
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.runtime :as rt)
   (import ml.cuda_graph :as cg)
@@ -340,13 +341,6 @@
   (def eft-parse-kv ((text str)) -> (map str str)
     (parse-kv-go (s/split-lines text) (map)))
 
-  ;; Reads one little-endian unsigned 32-bit integer at byte offset off.
-  (def- read-u32-le ((s str) (off i64)) -> i64
-    (fxor (byte s off)
-          (fxor (fxshl (byte s (fx+ off 1)) 8)
-                (fxor (fxshl (byte s (fx+ off 2)) 16)
-                      (fxshl (byte s (fx+ off 3)) 24)))))
-
   ;; Returns t iff raw IEEE-754 f32 bits represent Inf or NaN (exponent == 255).
   (def- f32-bits-nonfinite-p ((u i64)) -> bool
     (fx= (fxand (fxshr u 23) 255) 255))
@@ -355,8 +349,8 @@
   (def- f32-bytes-diff-go ((a str) (b str) (off i64) (n i64) (mx f64)) -> f64
     (if (fx>= off n)
       mx
-      (let* ((ua (read-u32-le a off))
-             (ub (read-u32-le b off)))
+      (let* ((ua (_cu/rd-u32 a off))
+             (ub (_cu/rd-u32 b off)))
         (cond
           ((fx= ua ub) (f32-bytes-diff-go a b (fx+ off 4) n mx))
           ((or (f32-bits-nonfinite-p ua) (f32-bits-nonfinite-p ub))

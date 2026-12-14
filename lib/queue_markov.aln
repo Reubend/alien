@@ -1,6 +1,7 @@
 ;;; Equilibrium queues and monotone birth-death chains without factorials or unscaled weights.
 (module queue_markov
   (import result :as r)
+  (import common_util :as _cu)
   (import stats_num :as num)
   (import ml.math_pure :as m)
   (export QueueLimits queue-limits queue-default-limits queue-limit-cells queue-limit-work
@@ -230,19 +231,16 @@
           (if (fx> ans 0) (r/Ok ans) (r/Err "staffing: target not reached in server budget")))
         (r/Err "staffing: invalid input or budget"))))
 
-  ;; Min of sizes used in the piecewise linear birth and death rates.
-  (def- imin ((x i64) (y i64)) -> i64 (if (fx< x y) x y))
-
   ;; Evaluate the total transition rate from occupancy j to j+1.
   (def- birth ((d Rates) (j i64)) -> f64
     (if (fx= (rates-active d) 0) (rates-arrive d)
-      (let* ((live (fx- (rates-last d) j)) (busy (imin live (rates-active d))))
+      (let* ((live (fx- (rates-last d) j)) (busy (_cu/imin live (rates-active d))))
         (f64+ (f64* (f64 busy) (rates-arrive d))
               (f64* (f64 (fx- live busy)) (rates-standby d))))))
 
   ;; Evaluate the total transition rate from occupancy j to j-1.
   (def- death ((d Rates) (j i64)) -> f64
-    (f64* (f64 (imin j (rates-servers d))) (rates-service d)))
+    (f64* (f64 (_cu/imin j (rates-servers d))) (rates-service d)))
 
   ;; Locate the first maximum with binary search on monotone adjacent rate ratios.
   (def- mode ((d Rates) (lo i64) (hi i64)) -> i64
@@ -341,7 +339,7 @@
   (def- mode-mmck ((c i64) (lam f64) (mu f64) (lo i64) (hi i64)) -> i64
     (if (fx= lo hi) lo
       (let* ((mid (fx/ (fx+ lo hi) 2)) (next (fx+ mid 1)))
-        (if (f64> lam (f64* (f64 (imin next c)) mu))
+        (if (f64> lam (f64* (f64 (_cu/imin next c)) mu))
           (mode-mmck c lam mu next hi)
           (mode-mmck c lam mu lo mid)))))
 
@@ -405,7 +403,7 @@
   ;; A finite population can never use more than N servers, even if c > N.
   (def (queue-mmcn a) ((lim a) (c int) (population int) (lambda f64) (mu f64)) -> (r/Result QueueFinite str)
     (if (and (finite-size? lim c population) (nonnegative? lambda) (positive? mu))
-      (let* (((n i64) (narrow population)) (d (make-rates (imin (narrow c) n) n n lambda mu 0.0)))
+      (let* (((n i64) (narrow population)) (d (make-rates (_cu/imin (narrow c) n) n n lambda mu 0.0)))
         (match (stationary d) ((r/Err e) (r/Err e)) ((r/Ok v) (finite-metrics d v))))
       (r/Err "M/M/c//N: invalid input or budget")))
 
@@ -415,7 +413,7 @@
     (if (and (fixnump count) (finite-size? lim channels count) (fixnump active) (fx>= active 1) (fx<= active count)
              (nonnegative? failure) (nonnegative? standby) (not (f64> standby failure)) (positive? repair))
       (let (((n i64) (narrow count)))
-        (stationary (make-rates (imin (narrow channels) n) n (narrow active) failure repair standby)))
+        (stationary (make-rates (_cu/imin (narrow channels) n) n (narrow active) failure repair standby)))
       (r/Err "repair chain: invalid input or budget")))
 
   ;; Shared M/G/1 and Kingman mean with squared coefficients of variation.

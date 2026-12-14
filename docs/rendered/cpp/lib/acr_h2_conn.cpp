@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 96 fns, 16 structs | 31 effectful]
+// [Alien pure view (cpp) | 94 fns, 16 structs | 31 effectful]
 
 #include <any>
 #include <cstddef>
@@ -564,6 +564,7 @@ using H2SrvMgrReply = std::variant<H2MgrStopped>;
 // export: h2pendingdata, make-h2pendingdata, h2pendingdata-sid, h2pendingdata-data, h2pendingdata-off, h2pendingdata-end-stream, h2writercmd, h2wsendraw, h2wsendctl, h2wopenstream, h2wsendreq, h2wsendresp, h2wwindowupdate, h2wpeersettings, h2wcancelstream, h2wcancelandreset, h2wresetifopen, h2wgoaway, h2wgoawayandclose, h2wstop, h2srvstream, make-h2srvstream, h2srvstream-method, h2srvstream-path, h2srvstream-scheme, h2srvstream-authority, h2srvstream-headers, h2srvstream-body-chunks, h2srvstream-recv-bytes, h2srvstream-clen, h2srvstream-recv-win, h2srvstream-recv-consumed, h2srvcoordmsg, h2srvinframe, h2srvinerr, h2srvineof, h2srvwriterev, h2srvwriterevs, h2srvctlack, h2srvworkerdone, h2srvworkeridleexit, h2srvstopconn, h2readermsg, h2rdcredit, h2rdstop, h2srvstate, make-h2srvstate, h2srvstate-writer, h2srvstate-hpack, h2srvstate-streams, h2srvstate-active, h2srvstate-cont-sid, h2srvstate-cont-chunks, h2srvstate-cont-es, h2srvstate-conn-win, h2srvstate-conn-consumed, h2srvstate-last-sid, h2srvstate-got-settings, h2srvstate-max-body, h2srvstate-max-streams, h2srvstate-buffered, h2srvstate-buf-max, h2srvstate-ctl-pending, h2srvstate-with-hpack, h2srvstate-with-streams, h2srvstate-with-active, h2srvstate-with-cont-sid, h2srvstate-with-cont-chunks, h2srvstate-with-cont-es, h2srvstate-with-conn-win, h2srvstate-with-conn-consumed, h2srvstate-with-last-sid, h2srvstate-with-buffered, h2srvstate-with-ctl-pending, h2srvstate-workers, h2srvstate-idle, h2srvstate-wsid, h2workermsg, h2wkrun, h2wkpooled, h2wkstop, h2srvmgrmsg, h2mgraccept, h2mgraccepterdone, h2mgrconndone, h2mgrstop, h2mgrstopped, h2acceptmsg, h2acceptstop, h2exactres, h2exactok, h2exacteof, h2parsedheaders, h2parsedheaders-err, h2parsedheaders-method, h2parsedheaders-path, h2parsedheaders-scheme, h2parsedheaders-authority, h2parsedheaders-status, h2parsedheaders-headers, h2parsedheaders-clen, readframeres, make-readframeres, readframeres-tag, readframeres-frame, readframeres-err-code, readframeres-err-detail, readframeres-rest, readframeres-off, reader-refill, parse-header-block, map-to-header-pairs, drop-pending-stream, adjust-stream-wins, stream-wins-overflow-p, writer-ack, writer-ack-close, reader-await-credit, header-block-too-big, active-set, active-clear, srv-idle-p, srv-wake-reader, srv-goaway, srv-drop-stream, srv-send-ctl, srv-grant-credit, srv-reset-stream, srv-reset-stream-checked, srv-check-writer-flood, srv-apply-writer-ev, srv-apply-writer-evs, srv-await-slot, srv-clear-cont, srv-on-settings, stop-all-srv-conns, h2-srv-mgr-drain, h2-accept-loop, h2writerack, h2wdone, h2wcloseresult, srv-pool-cap, srv-worker-take, srv-worker-assign, srv-worker-cancel, srv-worker-done, srv-worker-down, srv-worker-idle-exit, srv-stop-workers, srv-worker-verdict, srv-small-job-p, h2srvmgrreply, h2outbuf, h2outbuf-bytes, h2outbuf-evs, outbuf-new, outbuf-push, outbuf-defer, outbuf-drop-bytes, outbuf-wire, outbuf-fits-p, outbuf-full-p, outbuf-idle-p, outbuf-data-limit, h2resphpcache, resp-hpack-encode, h2wsendinfo, srv-send-resp, srv-note-open, srv-on-rst
 
 // namespace net = acr_net  (import acr_net)
+// namespace _cu = common_util  (import common_util)
 // using namespace acr_h2_hpack  (import acr_h2_hpack)
 // namespace h1x = http1_lex  (import http1_lex)
 
@@ -1063,12 +1064,6 @@ struct ReadFrameRes;
   }
 }
 
-/// Return t for message-framing/routing fields forbidden in trailers (RFC 9110 Section 6.5.1).
-// local
-[[nodiscard]] bool forbidden_trailer_p(std::string k) {
-  return (al_equal(k, "content-length") || al_equal(k, "host") || al_equal(k, "te"));
-}
-
 /// Case-insensitive ASCII byte equality over equal-length strings a and b from index i.
 // local
 [[nodiscard]] bool ascii_ci_eq_loop(std::string a, std::string b, int64_t i, int64_t n) {
@@ -1099,12 +1094,6 @@ struct ReadFrameRes;
   return (ascii_ci_eq(scheme, "http") || ascii_ci_eq(scheme, "https"));
 }
 
-/// Return t for space or horizontal tab.
-// local
-[[nodiscard]] bool hdr_ws_p(int64_t c) {
-  return ((c == int64_t{32}) || (c == int64_t{9}));
-}
-
 /// Return t when a field value has only valid RFC 9110 bytes and no leading or trailing whitespace.
 // local
 [[nodiscard]] bool hdr_value_ok(std::string v) {
@@ -1112,8 +1101,8 @@ struct ReadFrameRes;
   if (n == int64_t{0}) {
     return true;
   } else {
-    return ((!hdr_ws_p(al_at_c<0>(v))) &&
-      (!(hdr_ws_p(al_at(v, al_fx_sub(n, int64_t{1}))))) &&
+    return ((!al_truthy(_cu::ws_byte_p(al_at_c<0>(v)))) &&
+      (!(al_truthy(_cu::ws_byte_p(al_at(v, al_fx_sub(n, int64_t{1})))))) &&
       hdr_value_ok_loop(v, int64_t{0}, n));
   }
 }
@@ -1285,7 +1274,7 @@ struct ReadFrameRes;
       }
     } else if (conn_specific_hdr_p(k)) {
       return ph_fail(ph, al_cat("connection-specific header ", k));
-    } else if ((mode == int64_t{2}) && forbidden_trailer_p(k)) {
+    } else if ((mode == int64_t{2}) && al_truthy(_cu::gs_forbidden_trailer_p(k))) {
       return ph_fail(ph, al_cat("forbidden trailer header ", k));
     } else if (al_equal(k, "te")) {
       if ((!(al_equal(v, "trailers"))) || al_has(frags, "te")) {
@@ -1776,11 +1765,11 @@ struct ReadFrameRes;
 /// Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
 // effects: (!io !actors)
 [[nodiscard]] std::optional<H2SrvState> srv_reset_stream_checked(H2SrvState ss, int64_t sid, int64_t err_code) {
-  [[maybe_unused]] const auto _x_xar_t18_tmp502 = srv_count_rst(ss);
-  if (al_is_null(_x_xar_t18_tmp502)) {
+  [[maybe_unused]] const auto _x_xar_t18_tmp504 = srv_count_rst(ss);
+  if (al_is_null(_x_xar_t18_tmp504)) {
     return std::nullopt;
   } else {
-    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp502);
+    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp504);
     return srv_reset_stream(ss1, sid, err_code);
   }
 }
@@ -1888,11 +1877,11 @@ struct ReadFrameRes;
 /// (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
 // effects: (!io !actors)
 [[nodiscard]] std::optional<H2SrvState> srv_on_rst(H2SrvState ss, int64_t sid) {
-  [[maybe_unused]] const auto _x_xar_t18_tmp502 = srv_count_rst(ss);
-  if (al_is_null(_x_xar_t18_tmp502)) {
+  [[maybe_unused]] const auto _x_xar_t18_tmp504 = srv_count_rst(ss);
+  if (al_is_null(_x_xar_t18_tmp504)) {
     return std::nullopt;
   } else {
-    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp502);
+    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp504);
     (void)(al_send(ss1.writer, H2WCancelStream{sid}));
     return srv_worker_cancel(
       h2srvstate_with_active(
@@ -2257,11 +2246,11 @@ struct ReadFrameRes;
 // effects: !actors
 [[nodiscard]] bool srv_send_resp(AlPid<H2WriterCmd> writer, int64_t sid, int64_t status, std::unordered_map<std::string, std::string> headers, std::string body) {
   {
-    [[maybe_unused]] const auto _x_xar_t18_tmp502 = resp_early_hints_info(status, headers);
-    if (al_is_null(_x_xar_t18_tmp502)) {
+    [[maybe_unused]] const auto _x_xar_t18_tmp504 = resp_early_hints_info(status, headers);
+    if (al_is_null(_x_xar_t18_tmp504)) {
       (void)(nullptr);
     } else {
-      const auto info = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp502);
+      const auto info = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp504);
       (void)(al_send(writer, H2WSendInfo{sid, info}));
     }
   }

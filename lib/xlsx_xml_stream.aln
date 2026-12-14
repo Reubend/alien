@@ -6,6 +6,7 @@
   (export xlsx-parse-shared-strings xlsx-parse-worksheet)
 
   (import result :as r)
+  (import common_util :as _cu)
   (import json_scan :as utf8)
   (import xlsx_types :as t)
 
@@ -88,25 +89,18 @@
         (t (bind (cp sz) (read-scalar s i n b)
              (if (and (fx> sz 0) (xml-char? cp)) (scan-name-tail s (fx+ i sz) n) i))))))
 
-  ;; Scalar tail search in a bounded slice, also used to locate a match in one packed word.
-  (def- find-byte-tail ((s str) (i i64) (end i64) (target i64)) -> i64
-    (cond
-      ((fx>= i end) -1)
-      ((fx= (byte s i) target) i)
-      (t (find-byte-tail s (fx+ i 1) end target))))
-
   ;; Search seven lanes at a time without crossing the attribute or value boundary.
   (def- find-byte-words ((s str) (i i64) (end i64) (target i64) (lanes i64)) -> i64
     (let ((next (fx+ i 7)))
-      (if (fx> next end) (find-byte-tail s i end target)
+      (if (fx> next end) (_cu/find-char s i end target)
         (let ((x (fxxor (bytes-u56-at s i) lanes)))
           (if (fx= 0 (fxand (fxand (fx- x 282578800148737) (fxxor x -1)) 36170086419038336))
             (find-byte-words s next end target lanes)
-            (find-byte-tail s i next target))))))
+            (_cu/find-char s i next target))))))
 
   ;; Bounded byte search in s[i .. end), returning the first target byte or -1.
   (def- find-byte-in ((s str) (i i64) (end i64) (target i64)) -> i64
-    (if (fx< (fx- end i) 7) (find-byte-tail s i end target)
+    (if (fx< (fx- end i) 7) (_cu/find-char s i end target)
       (find-byte-words s i end target (fx* target 282578800148737))))
 
   ;; Child markup commonly starts at the current cursor on compact worksheet XML.
@@ -873,17 +867,9 @@
                                        (read-f-attrs s (fx+ ve 1) n is-sh (if (and ok (fx>= sv 0)) sv -1) seen1 (fx+ cnt 1))))
                                     (t (read-f-attrs s (fx+ ve 1) n is-sh si seen1 (fx+ cnt 1))))))))))))))))))))
 
-  ;; True iff byte b is an ASCII letter A-Z or a-z.
-  (def- ascii-alpha? ((b i64)) -> bool
-    (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122))))
-
-  ;; True iff byte b is an ASCII digit 0-9.
-  (def- ascii-digit? ((b i64)) -> bool
-    (and (fx>= b 48) (fx<= b 57)))
-
   ;; True iff byte b can be part of an identifier/sheet/function token around a cell reference.
   (def- formula-ident-byte? ((b i64)) -> bool
-    (or (ascii-alpha? b) (ascii-digit? b) (fx= b 95) (fx= b 46) (fx= b 36) (fx>= b 128)))
+    (or (_cu/ascii-alpha? b) (_cu/digit? b) (fx= b 95) (fx= b 46) (fx= b 36) (fx>= b 128)))
 
   ;; Scan end of a double-quoted or single-quoted literal inside a formula (doubled quote escapes).
   (def- scan-formula-quoted ((s str) (i i64) (n i64) (q i64)) -> i64
@@ -897,11 +883,11 @@
 
   ;; Scan end of ASCII letters in s[i .. n).
   (def- scan-f-letters ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ascii-alpha? (byte s i))) (scan-f-letters s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ascii-alpha? (byte s i))) (scan-f-letters s (fx+ i 1) n) i))
 
   ;; Scan end of ASCII digits in s[i .. n).
   (def- scan-f-digits ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ascii-digit? (byte s i))) (scan-f-digits s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/digit? (byte s i))) (scan-f-digits s (fx+ i 1) n) i))
 
   ;; Scan end of identifier characters in s[i .. n).
   (def- scan-f-ident-end ((s str) (i i64) (n i64)) -> i64
@@ -930,7 +916,7 @@
           ((fx= b 35)
            (let ((e (scan-f-ident-end s (fx+ i 1) n)))
              (translate-shared-loop s e n dr dc nil (strbuf-push-slice! out s i e))))
-          ((and (not prev-id) (or (fx= b 36) (ascii-alpha? b)))
+          ((and (not prev-id) (or (fx= b 36) (_cu/ascii-alpha? b)))
            (let* ((abs-c (fx= b 36))
                   (c0 (if abs-c (fx+ i 1) i))
                   (c1 (scan-f-letters s c0 n))

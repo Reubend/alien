@@ -11,6 +11,7 @@
 
 (module ml.recsys_sharded_hstu_4gpu
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.dist_4gpu :as d4)
   (import ml.cuda_graph :as cg)
@@ -146,14 +147,6 @@
       (cdr r)
       (error (cat "recsys_sharded_hstu_4gpu FATAL [" ctx "]: " (str (cdr r))))))
 
-  ;; Drops the first n elements from an i64 list.
-  (def- drop-i64 ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) xs (drop-i64 (cdr xs) (fx- n 1))))
-
-  ;; Takes the first n elements from an i64 list preserving order.
-  (def- take-i64 ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) (reverse acc) (take-i64 (cdr xs) (fx- n 1) (cons (car xs) acc))))
-
   ;; Rounds x up to a power of two (minimum 64).
   (def- next-pow2-go ((p i64) (x i64)) -> i64
     (if (fx>= p x) p (next-pow2-go (fx* p 2) x)))
@@ -164,14 +157,6 @@
            (k1 (fxand (fx+ (fx* (fxand k0 1073741823) 16807) 97531) 2147483647))
            (u (f64- (f64/ (f64 (fxmod k1 20000)) 10000.0) 1.0)))
       (f64* u scale)))
-
-  ;; Deterministic stateless bag index in [0, v) depending only on (t-global, b-global, p).
-  (def- hash-bag-idx ((t-global i64) (b-global i64) (p i64) (v i64)) -> i64
-    (let* ((st0 (fxand (fx+ (fx+ (fx* b-global 7919) (fx* t-global 104729))
-                            (fx+ (fx* p 3571) 12345))
-                       1073741823))
-           (st1 (fxand (fx+ (fx* st0 48271) 13579) 2147483647)))
-      (fxmod st1 v)))
 
   ;; Fills a !f32-vec with deterministic seeded values.
   (def- fill-seeded-loop ((v !f32-vec) (i i64) (n i64) (seed i64) (scale f64)) -> !f32-vec
@@ -257,7 +242,7 @@
   (def- fill-idx-p ((v !i32-vec) (off i64) (p i64) (pool i64) (t-g i64) (b-g i64) (rows i64)) -> !i32-vec
     (if (fx>= p pool)
       v
-      (let (((v1 !i32-vec) (put v (fx+ off p) (hash-bag-idx t-g b-g p rows))))
+      (let (((v1 !i32-vec) (put v (fx+ off p) (_cu/hash-bag-idx t-g b-g p rows))))
         (fill-idx-p v1 off (fx+ p 1) pool t-g b-g rows))))
 
   ;; Populates bag indices across the global batch for one table.
@@ -854,7 +839,7 @@
            (t-local (fx/ t-global world-size))
            (b-start (fx* rank b-local))
            (t-start (fx* rank t-local))
-           (local-ts (take-i64 (drop-i64 all-ts t-start) t-local nil))
+           (local-ts (_cu/list-take-i64-loop (_cu/drop-n all-ts t-start) t-local nil))
            (f-cnt (fx+ 1 t-global))
            (over-in (fx* f-cnt emb-dim))
            (ro-pr (let (((v !i64-vec) (i64-vec-make t-local 0))) (fill-row-offs local-ts v 0 0)))

@@ -8,6 +8,7 @@
 
 (module git_fs
   (import result :as res)
+  (import common_util :as _cu)
   (import path :as ep)
   (import git_obj :as obj)
   (import git_pack :as pk)
@@ -186,15 +187,11 @@
     (let* ((la (len a)) (lb (len b)) (n (if (fx< la lb) la lb)))
       (str-le-loop a la b lb 0 n)))
 
-  ;; Prepend reversed prefix acc onto tail in O(|acc|) time.
-  (def- rev-onto-str ((acc (list str)) (tail (list str))) -> (list str)
-    (if (null acc) tail (rev-onto-str (cdr acc) (cons (car acc) tail))))
-
   ;; Tail-recursively merge two ascending string lists in O(|xs| + |ys|) time.
   (def- merge-str-runs ((xs (list str)) (ys (list str)) (acc (list str))) -> (list str)
     (cond
-      ((null xs) (rev-onto-str acc ys))
-      ((null ys) (rev-onto-str acc xs))
+      ((null xs) (_cu/rev-prepend acc ys))
+      ((null ys) (_cu/rev-prepend acc xs))
       ((str-le? (car xs) (car ys)) (merge-str-runs (cdr xs) ys (cons (car xs) acc)))
       (t (merge-str-runs xs (cdr ys) (cons (car ys) acc)))))
 
@@ -414,19 +411,12 @@
   (def- worktree-root-ref? ((name str)) -> bool
     (or (equal name "HEAD") (equal name "ORIG_HEAD") (equal name "FETCH_HEAD") (equal name "MERGE_HEAD")))
 
-  ;; Linear membership test for tiny visited lists (<= 16 symbolic ref hops; avoids per-call map allocation).
-  (def- str-in-list? ((x str) (xs (list str))) -> bool
-    (cond
-      ((null xs) nil)
-      ((equal x (car xs)) t)
-      (t (str-in-list? x (cdr xs)))))
-
   ;; Resolve a loose or packed ref name, chasing symbolic refs up to hops times with cycle detection.
   (def- resolve-ref-fs-loop ((repo GitFsRepo) (name str) (hops i64) (seen (list str)))
     -> (res/Result str str) (!fs-ro !try)
     (cond
       ((fx<= hops 0) (res/Err "git: symbolic ref depth exceeded"))
-      ((str-in-list? name seen) (res/Err "git: symbolic ref cycle detected"))
+      ((_cu/str-in-list? name seen) (res/Err "git: symbolic ref cycle detected"))
       ((and (not (worktree-root-ref? name)) (not (g/valid-ref-name? name)))
        (res/Err "git: invalid ref name"))
       (t

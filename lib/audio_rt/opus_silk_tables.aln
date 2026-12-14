@@ -47,6 +47,7 @@
     silk-decode-pitch-fast silk-resamp-up-fast)
 
   (import audio_rt.opus_rc :as rc)
+  (import common_util :as _cu)
 
   ;; Decode one lowercase ASCII hex digit (`0-9`, `a-f`) to `0..15`.
   (def- hex-nib ((b i64)) -> i64
@@ -343,10 +344,6 @@
   ;; Bit-Exact SILK Fixed-Point Arithmetic Helpers
   ;; ===========================================================================
 
-  ;; Wrap integer `x` into signed 32-bit two's complement `[-2^31, 2^31 - 1]` (branchless).
-  (def- s32 ((x i64)) -> i64
-    (fx- (fxand (fx+ x 2147483648) 4294967295) 2147483648))
-
   ;; Wrap integer `x` into signed 16-bit two's complement `[-32768, 32767]` (branchless).
   (def- s16 ((x i64)) -> i64
     (fx- (fxand (fx+ x 32768) 65535) 32768))
@@ -361,30 +358,29 @@
 
   ;; Exact `silk_SMULWB(a32, b16) = (a32 * (int16)b) >> 16`.
   (def silk-smulwb ((a i64) (b i64)) -> i64
-    (s32 (fxshr (fx* (s32 a) (s16 b)) 16)))
+    (_cu/wrap-s32 (fxshr (fx* (_cu/wrap-s32 a) (s16 b)) 16)))
 
   ;; Exact `silk_SMLAWB(a32, b32, c16) = a32 + silk_SMULWB(b32, c16)`.
   (def silk-smlawb ((a i64) (b i64) (c i64)) -> i64
-    (s32 (fx+ (s32 a) (silk-smulwb b c))))
+    (_cu/wrap-s32 (fx+ (_cu/wrap-s32 a) (silk-smulwb b c))))
 
   ;; Exact `silk_SMULWW(a32, b32) = ((int64)a * b) >> 16` without 61-bit fixnum overflow.
   (def silk-smulww ((a-in i64) (b-in i64)) -> i64
-    (let* ((a (s32 a-in))
-           (b (s32 b-in))
+    (let* ((a (_cu/wrap-s32 a-in))
+           (b (_cu/wrap-s32 b-in))
            (ah (fxshr a 16))
            (al (fxand a 65535))
            (bh (fxshr b 16))
            (bl (fxand b 65535)))
-      (s32 (fx+ (fx+ (fxshl (fx* ah bh) 16) (fx+ (fx* ah bl) (fx* al bh))) (fxshr (fx* al bl) 16)))))
+      (_cu/wrap-s32 (fx+ (fx+ (fxshl (fx* ah bh) 16) (fx+ (fx* ah bl) (fx* al bh))) (fxshr (fx* al bl) 16)))))
 
   ;; Exact `silk_RAND(seed)` signed 32-bit LCG PRNG (`196314165 * seed + 907633515`).
   (def silk-rand ((seed i64)) -> i64
-    (s32 (fx+ 907633515 (fx* (s32 seed) 196314165))))
+    (_cu/wrap-s32 (fx+ 907633515 (fx* (_cu/wrap-s32 seed) 196314165))))
 
   ;; Small integer clamping helpers.
   (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
   (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- iabs ((a i64)) -> i64 (if (fx< a 0) (fx- 0 a) a))
 
   ;; Copy an `i64-vec` into a fresh unique `!i64-vec`.
   (def- clone-i64 ((src i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec
@@ -648,7 +644,7 @@
   (def- a32-maxabs ((a i64-vec) (k i64) (d i64) (mx i64) (mi i64)) -> (values i64 i64)
     (if (fx>= k d)
       (values mx mi)
-      (let ((av (iabs (i64-vec-ref a k))))
+      (let ((av (_cu/iabs (i64-vec-ref a k))))
         (if (fx> av mx) (a32-maxabs a (fx+ k 1) d av k) (a32-maxabs a (fx+ k 1) d mx mi)))))
 
   ;; Round `a32` from Q17 to Q12 (`>> 5` with round) and saturate to 16-bit.

@@ -10,6 +10,7 @@
 
 (module ml.cuda_dlrm_train_kernels
   (import ml.cuda_dlrm_fused :as df)
+  (import common_util :as _cu)
   (export ptx-ins ptx-cat-lines ptx-rg ptx-decl-params ptx-head ptx-load-params ptx-guard ptx-elem-align-checks
           ptx-addr ptx-ld-elem ptx-st-elem ptx-ld-elem4 ptx-ld-vec128 ptx-st-vec128 ptx-ld-smem-vec128
           ptx-zero-fregs ptx-st-smem-fregs ptx-shfl-reduce32
@@ -39,12 +40,8 @@
   ;; Formats one indented PTX instruction line.
   (def ptx-ins ((s str)) -> str (cat "  " s ";"))
 
-  ;; Tail accumulator for ptx-cat-lines.
-  (def- cat-acc ((xs (list (list str))) (acc (list str))) -> (list str)
-    (if (null xs) acc (cat-acc (cdr xs) (append (car xs) acc))))
-
   ;; Flattens a list of line lists in order.
-  (def ptx-cat-lines ((xs (list (list str)))) -> (list str) (cat-acc (reverse xs) nil))
+  (def ptx-cat-lines ((xs (list (list str)))) -> (list str) (_cu/cat-acc (reverse xs) nil))
 
   ;; Formats a list of raw PTX instructions into indented lines.
   (def- map-ins ((xs (list str))) -> (list str)
@@ -127,14 +124,10 @@
                    (cmp-lines fs (cdr needs))))
           (t (cmp-lines fs (cdr needs)))))
 
-  ;; True when fs is structurally equal to a member of done.
-  (def- seen-p ((fs (list str)) (done (list (list str)))) -> bool
-    (cond ((null done) nil) ((equal fs (car done)) t) (t (seen-p fs (cdr done)))))
-
   ;; Emits each distinct factor product once and checks every slice length needing it.
   (def- need-lines ((needs (list any)) (done (list (list str)))) -> (list str)
     (cond ((null needs) nil)
-          ((seen-p (cdr (car needs)) done) (need-lines (cdr needs) done))
+          ((_cu/seen-p (cdr (car needs)) done) (need-lines (cdr needs) done))
           (t (let ((fs (cdr (car needs))))
                (append (product-lines fs) (cmp-lines fs needs) (need-lines (cdr needs) (cons fs done)))))))
 

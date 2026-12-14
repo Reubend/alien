@@ -25,6 +25,7 @@
           build-derived-index
           bm25-encode bm25-encode-limits bm25-decode bm25-decode-limits)
   (import result :as res)
+  (import common_util :as _cu)
   (import search_limits :as lim)
   (import bm25_tok :as tok)
   (import ml.math_pure :as mp)
@@ -175,10 +176,6 @@
   ;; Derived structures: doc norms, open-addressed vocab table, Block-Max WAND blocks
   ;; ---------------------------------------------------------------------------
 
-  ;; Smallest power of two >= cap (minimum 16).
-  (def- next-pow2 ((cap i64) (p i64)) -> i64
-    (if (fx>= p cap) p (next-pow2 cap (fxshl p 1))))
-
   ;; Inserts tid into the first empty slot (-1) starting at slot in open-addressed hash table ht.
   (def- ht-insert ((ht !i32-vec) (mask i64) (slot i64) (tid i64)) -> !i32-vec
     (if (fx< (i32-vec-ref ht slot) 0)
@@ -197,7 +194,7 @@
   (def- build-vocab-ht ((tb str) (to i32-vec) (n i64)) -> i32-vec
     (if (fx<= n 0)
       (i32-vec-make 0 -1)
-      (let ((sz (next-pow2 (fx+ (fxshl n 1) 1) 16)))
+      (let ((sz (_cu/next-pow2 (fx+ (fxshl n 1) 1) 16)))
         (build-ht-loop tb to 0 n (fx- sz 1) (i32-vec-make sz -1)))))
 
   ;; Fills doc-norms[i] = k1 * (1 - b + b * dl[i] / avg-dl) for i in [0..n).

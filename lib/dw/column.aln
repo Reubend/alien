@@ -35,6 +35,7 @@
     dw-build-table-from-rows)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
 
   ;; ---------------------------------------------------------------------------
@@ -763,17 +764,11 @@
              (b (s/dw-sbbf-block h nb)))
         (sbbf-probe-lanes (dwsbbf-words bf) (fxshl b 3) h 0))))
 
-  ;; Serialize u32 lane words [i..n) in little-endian byte order.
-  (def- sbbf-enc-loop ((ws i64-vec) (i i64) (n i64) (acc (list str))) -> str
-    (if (fx>= i n)
-      (bytes-concat (reverse acc))
-      (sbbf-enc-loop ws (fx+ i 1) n (cons (bytes-u32 (i64-vec-ref ws i)) acc))))
-
   ;; Serialize DwSbbf to exact 32 * n_blocks little-endian wire bytes (Section 3.1; malformed forged DwSbbf returns "").
   (def dw-sbbf-encode ((bf DwSbbf)) -> str
     (if (not (sbbf-valid-p bf))
       ""
-      (sbbf-enc-loop (dwsbbf-words bf) 0 (fxshl (dwsbbf-n-blocks bf) 3) nil)))
+      (_cu/pack-u32-span (dwsbbf-words bf) 0 (fxshl (dwsbbf-n-blocks bf) 3) nil)))
 
   ;; Decode u32 LE lane words [i..n) from s into affine !i64-vec ws.
   (def- sbbf-dec-loop ((s str) (ws !i64-vec) (i i64) (n i64)) -> i64-vec

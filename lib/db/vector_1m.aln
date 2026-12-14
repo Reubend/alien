@@ -25,6 +25,7 @@
     compact-cent-vec compact-vec-sub compact-prefix-offs compact-copy-i64 compact-f64-zeros)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db.vector :as vec)
 
@@ -45,17 +46,11 @@
     (cents f32-vec) (offs i64-vec) (ids i64-vec) (disk-rows i32-vec) (codes u8-vec)
     (sq-lo f32-vec) (sq-step f32-vec) (ndel i64) (deleted u8-vec))
 
-  ;; Larger of two i64 values.
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
-  ;; Smaller of two i64 values.
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
   ;; Rows scored per native kernel call (2048 lanes = 16 KiB, fits in L1d).
   (def- block-rows () -> i64 2048)
 
   ;; Dynamic start lane of the coarse candidate beam in scratch f64-vec (supports every valid nlist up to 4096).
-  (def- beam-off-for ((nl i64)) -> i64 (fx+ (imax (block-rows) nl) 8))
+  (def- beam-off-for ((nl i64)) -> i64 (fx+ (_cu/imax (block-rows) nl) 8))
 
   ;; Probe beam offset after coarse beam of width r for nlist nl.
   (def- probe-off-for ((nl i64) (r i64)) -> i64 (fx+ (fx+ (beam-off-for nl) 4) (fx* 2 r)))
@@ -113,7 +108,7 @@
   (def compact-row-width ((dim i64)) -> i64 (fxand (fx+ dim 8) -8))
 
   ;; Zero bytes for n f32 lanes.
-  (def- pad-bytes ((n i64)) -> str (bytes-from-tvec (f32-vec-make (imax n 0) 0.0) 0 (imax n 0)))
+  (def- pad-bytes ((n i64)) -> str (bytes-from-tvec (f32-vec-make (_cu/imax n 0) 0.0) 0 (_cu/imax n 0)))
 
   ;; Augmented centroid row bytes (dim lanes, ns*||v||^2, zero padding).
   (def- row-bytes ((mc i64) (v f32-vec) (dim i64) (rw i64)) -> str
@@ -187,7 +182,7 @@
              (bo (fx+ nl 4))
              ((s1 !f64-vec) (f32-vec-dot-rows qf cents rw rw 0 nl s))
              ((s2 !f64-vec) (f64-beam-merge (f64-beam-reset s1 bo 1 0) 0 ei 0 nl bo eu))
-             (cid (imax 0 (imin (fx- nl 1) (f64->int (f64-vec-ref s2 (fx+ bo 5)))))))
+             (cid (_cu/imax 0 (_cu/imin (fx- nl 1) (f64->int (f64-vec-ref s2 (fx+ bo 5)))))))
         (assign-vec-loop s2 cents nl dim rw vs (fx+ i 1) m ei eu (i32-vec-set out i cid)))))
 
   ;; Add vector v into sums[c*dim .. (c+1)*dim).
@@ -394,8 +389,8 @@
 
   ;; Every step-th vector of vs (at most cap) for training.
   (def- sample-vecs ((vs (vec f32-vec)) (cap i64)) -> (vec f32-vec)
-    (let* ((step (imax 1 (fx/ (len vs) (imax 1 cap)))))
-      (sample-loop vs step (fx* step (fx- (imin cap (fx/ (fx+ (len vs) (fx- step 1)) step)) 1)) nil)))
+    (let* ((step (_cu/imax 1 (fx/ (len vs) (_cu/imax 1 cap)))))
+      (sample-loop vs step (fx* step (fx- (_cu/imin cap (fx/ (fx+ (len vs) (fx- step 1)) step)) 1)) nil)))
 
   ;; Collect strided sample in ascending order.
   (def- sample-loop ((vs (vec f32-vec)) (step i64) (i i64) (acc (list f32-vec))) -> (vec f32-vec)
@@ -452,7 +447,7 @@
              (res/Err (dbt/DbErrRange "compact-build: vector norm overflows f32 centroid lane"))
              (let* ((cb (compact-code-bytes mode-c dim))
                     (rw (compact-row-width dim))
-                    (nl (imax 1 (imin 4096 (imin nlist (imax 1 n)))))
+                    (nl (_cu/imax 1 (_cu/imin 4096 (_cu/imin nlist (_cu/imax 1 n)))))
                     (tr (sample-vecs vs 8192))
                     (cents (compact-train-cents tr nl dim rw))
                     (sqp (cond
@@ -472,8 +467,8 @@
                         (placed (build-place-loop vs asg in-ids mode-c cents (car sqp) (cdr sqp) dim cb rw 0 n
                                   (compact-copy-i64 offs 0 (i64-vec-make (fx+ nl 1) 0))
                                   (i64-vec-make n 0) (i32-vec-make n 0) (u8-vec-make (fx* n cb) 0))))
-                   (res/Ok (make-compactvecindex metric mc mode mode-c dim cb n nl (imax 1 (imin nprobe nl))
-                             (imax 1 rerank-k) rw cents offs (placed-ids placed) (placed-rows placed) (placed-codes placed)
+                   (res/Ok (make-compactvecindex metric mc mode mode-c dim cb n nl (_cu/imax 1 (_cu/imin nprobe nl))
+                             (_cu/imax 1 rerank-k) rw cents offs (placed-ids placed) (placed-rows placed) (placed-codes placed)
                              (car sqp) (cdr sqp) 0 (u8-vec-make 0 0))))))))))))
 
   ;; ---------------------------------------------------------------------------
@@ -598,7 +593,7 @@
   (def- scan-ham ((s !f64-vec) (qc u8-vec) (codes u8-vec) (nb i64) (start i64) (end i64)
                   (bo i64) (ei i32-vec) (del u8-vec)) -> !f64-vec
     (if (fx>= start end) s
-      (let* ((cnt (imin (block-rows) (fx- end start)))
+      (let* ((cnt (_cu/imin (block-rows) (fx- end start)))
              ((s1 !f64-vec) (u8-vec-hamming-rows qc codes nb start cnt s)))
         (scan-ham (f64-beam-merge s1 0 ei start cnt bo del) qc codes nb (fx+ start cnt) end bo ei del))))
 
@@ -606,7 +601,7 @@
   (def- scan-adc ((s !f64-vec) (codes u8-vec) (cb i64) (lut f64-vec) (start i64) (end i64)
                   (bo i64) (ei i32-vec) (del u8-vec)) -> !f64-vec
     (if (fx>= start end) s
-      (let* ((cnt (imin (block-rows) (fx- end start)))
+      (let* ((cnt (_cu/imin (block-rows) (fx- end start)))
              ((s1 !f64-vec) (u8-vec-adc-rows codes cb lut start cnt s)))
         (scan-adc (f64-beam-merge s1 0 ei start cnt bo del) codes cb lut (fx+ start cnt) end bo ei del))))
 
@@ -686,7 +681,7 @@
   (def compact-search ((ix CompactVecIndex) (query f32-vec) (k i64)) -> (list (pair i64 f64))
     (if (or (fx<= k 0) (fx= (compact-count ix) 0) (not (compact-query-ok query (compactvecindex-dim ix)))) nil
       (let* ((q (compact-prep (compactvecindex-mc ix) query))
-             (kk (imin k (compact-count ix)))
+             (kk (_cu/imin k (compact-count ix)))
              (nl (compactvecindex-nlist ix))
              (np (compactvecindex-nprobe ix))
              (bo (beam-off-for nl))
@@ -704,11 +699,11 @@
 
   ;; Pure single-query coarse candidate scan (--caps none): returns r list positions (-1 padded).
   (def compact-coarse-one ((ix CompactVecIndex) (query f32-vec) (r i64)) -> i32-vec
-    (let* ((r0 (imax 0 r))
+    (let* ((r0 (_cu/imax 0 r))
            (live-n (compact-count ix)))
       (if (or (fx= r0 0) (fx= live-n 0) (not (compact-query-ok query (compactvecindex-dim ix))))
         (i32-vec-make r0 -1)
-        (let* ((rr (imin r0 live-n))
+        (let* ((rr (_cu/imin r0 live-n))
                (nl (compactvecindex-nlist ix))
                (np (compactvecindex-nprobe ix))
                (bo (beam-off-for nl))
@@ -748,12 +743,12 @@
 
   ;; Pure batch quantized search (--caps none): nq*k external ids, row-major and -1 padded.
   (def compact-search-batch ((ix CompactVecIndex) (qs (vec f32-vec)) (k i64)) -> i64-vec
-    (let* ((kk0 (imax 0 k))
+    (let* ((kk0 (_cu/imax 0 k))
            (nq (len qs))
            (lanes (compact-batch-lanes nq kk0))
            (live-n (compact-count ix)))
       (if (or (fx= kk0 0) (fx= nq 0) (fx= live-n 0)) (i64-vec-make lanes -1)
-        (let* ((kk (imin kk0 live-n))
+        (let* ((kk (_cu/imin kk0 live-n))
                (nl (compactvecindex-nlist ix))
                (np (compactvecindex-nprobe ix))
                (bo (beam-off-for nl)))
@@ -785,12 +780,12 @@
 
   ;; Pure batch coarse candidate scan (--caps none, pmap-safe): nq*r list positions, row-major and -1 padded.
   (def compact-coarse-batch ((ix CompactVecIndex) (qs (vec f32-vec)) (r i64)) -> i32-vec
-    (let* ((r0 (imax 0 r))
+    (let* ((r0 (_cu/imax 0 r))
            (nq (len qs))
            (lanes (compact-batch-lanes nq r0))
            (live-n (compact-count ix)))
       (if (or (fx= r0 0) (fx= nq 0) (fx= live-n 0)) (i32-vec-make lanes -1)
-        (let* ((rr (imin r0 live-n))
+        (let* ((rr (_cu/imin r0 live-n))
                (nl (compactvecindex-nlist ix))
                (np (compactvecindex-nprobe ix))
                (bo (beam-off-for nl)))

@@ -6,6 +6,7 @@
 
 (module ml.recsys_sharded_opts
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.plan_jagged_wire :as pw)
   (export ShardedOpts make-shardedopts shardedopts-p
           shardedopts-use-i32-csr shardedopts-use-fused-optim shardedopts-jagged-lens
@@ -44,21 +45,13 @@
   (def sharded-opts-with-jagged ((o ShardedOpts) (lens (list i64))) -> ShardedOpts
     (make-shardedopts (shardedopts-use-i32-csr o) (shardedopts-use-fused-optim o) lens))
 
-  ;; Tail sum of a sequence-length list.
-  (def- sum-lens ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (sum-lens (cdr xs) (fx+ acc (car xs)))))
-
   ;; Total packed tokens across jagged-lens.
   (def sharded-jagged-total ((lens (list i64))) -> i64
-    (sum-lens lens 0))
-
-  ;; Tail maximum of a sequence-length list.
-  (def- max-lens ((xs (list i64)) (mx i64)) -> i64
-    (if (null xs) mx (max-lens (cdr xs) (if (fx> (car xs) mx) (car xs) mx))))
+    (_cu/sum-i64 lens 0))
 
   ;; Maximum sequence length in jagged-lens (0 if empty).
   (def sharded-jagged-max-len ((lens (list i64))) -> i64
-    (max-lens lens 0))
+    (_cu/list-max lens 0))
 
   ;; Validates jagged-lens entries in [0, 2^31-1] and total <= 2^31-1 in one zero-alloc pass, then checks cu_seqlens.
   (def- validate-jagged-lens-loop ((lens (list i64)) (cur (list i64)) (tot i64) (mx i64) (max-seq-len i64)) -> str

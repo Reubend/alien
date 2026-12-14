@@ -14,6 +14,7 @@
           legacy-query-selector-all legacy-form-build-request)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import html5 :as h5)
   (import css_selector :as cs)
   (import browser.verify_sec :as vs)
@@ -52,8 +53,7 @@
   (def legacy-decode-entities ((s str)) -> str (lp/legacy-decode-entities s))
 
   (def- hws? ((b i64)) -> bool (or (= b 32) (= b 9) (= b 10) (= b 13)))
-  (def- fp-ws? ((b i64)) -> bool (and (fx<= b 32) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12))))
-  (def- fp-skip-ws ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (fp-ws? (byte s i))) (fp-skip-ws s (fx+ i 1) n) i))
+  (def- fp-skip-ws ((s str) (i i64) (n i64)) -> i64 (if (and (fx< i n) (_cu/ws?-2 (byte s i))) (fp-skip-ws s (fx+ i 1) n) i))
   (def- skip-ws ((s str) (i i64) (n i64)) -> i64 (if (and (< i n) (hws? (byte s i))) (skip-ws s (+ i 1) n) i))
   (def- trim-r ((s str) (i i64)) -> i64 (if (and (> i 0) (hws? (byte s (- i 1)))) (trim-r s (- i 1)) i))
   (def- trim-ascii ((s str)) -> str (let* ((n (len s)) (a (skip-ws s 0 n)) (b (trim-r s n))) (if (>= a b) "" (sub s a b))))
@@ -274,7 +274,7 @@
           (rules-simple-only? (cdr rs)) nil))))
 
   (def- fp-ws-end ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (not (fp-ws? (byte s i)))) (fp-ws-end s (fx+ i 1) n) i))
+    (if (and (fx< i n) (not (_cu/ws?-2 (byte s i)))) (fp-ws-end s (fx+ i 1) n) i))
 
   (def- has-cls-word? ((s str) (w str) (i i64) (n i64) (wn i64)) -> bool
     (let ((i0 (fp-skip-ws s i n)))
@@ -492,9 +492,6 @@
     (content-type str)
     (body str))
 
-  (def- hex-digit ((n i64)) -> i64
-    (if (fx< n 10) (fx+ 48 n) (fx+ 55 n)))
-
   (def- form-url-enc-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
       (strbuf-to-str sb)
@@ -509,8 +506,8 @@
            (form-url-enc-go s (fx+ i 1) n (strbuf-push-byte! sb 43)))
           (t
            (let* (((s1 !strbuf) (strbuf-push-byte! sb 37))
-                  ((s2 !strbuf) (strbuf-push-byte! s1 (hex-digit (fxand (fxshr b 4) 15))))
-                  ((s3 !strbuf) (strbuf-push-byte! s2 (hex-digit (fxand b 15)))))
+                  ((s2 !strbuf) (strbuf-push-byte! s1 (_cu/hex-hi (fxand (fxshr b 4) 15))))
+                  ((s3 !strbuf) (strbuf-push-byte! s2 (_cu/hex-hi (fxand b 15)))))
              (form-url-enc-go s (fx+ i 1) n s3)))))))
 
   (def- form-enc-pairs-go ((ps (list (pair str str))) (first bool) (cnt i64) (sb !strbuf) (cur-len i64))

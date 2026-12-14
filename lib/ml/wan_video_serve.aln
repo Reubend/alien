@@ -22,6 +22,7 @@
 
 (module ml.wan_video_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.runtime :as rt)
   (import ml.safetensors :as st)
@@ -134,12 +135,9 @@
       (call! sess (list "XFORM_ZERO" h n))
       h))
 
-  ;; Larger of two i64s.
-  (def- mx ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
   ;; Maximum of a list of i64s.
   (def- mxl ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (mxl (cdr xs) (mx acc (car xs)))))
+    (if (null xs) acc (mxl (cdr xs) (_cu/imax acc (car xs)))))
 
   ;; Product of four i64s.
   (def- p4 ((a i64) (b i64) (c i64) (d i64)) -> i64 (fx* a (fx* b (fx* c d))))
@@ -397,13 +395,13 @@
     (let* ((tf (nth 0 s)) (H (nth 1 s)) (wd (nth 2 s)) (ci (nth 3 s)) (co (nth 4 s)) (tm (nth 5 s)) (up (nth 6 s))
            (to (tout tf tm)) (hw (fx* tf (fx* H wd))))
       (list 0 (fx* hw co) 0
-            (mx (padn tf H wd (mx ci co)) (if (fx= up 1) (padn to H wd co) 0))
+            (_cu/imax (padn tf H wd (_cu/imax ci co)) (if (fx= up 1) (padn to H wd co) 0))
             (if (fx= tm 1) (p4 (fx- tf 1) H wd (fx* 2 co)) 0))))
 
   ;; Updates element i of a 3-list to max(old, v).
   (def- bump ((xs (list i64)) (i i64) (v i64)) -> (list i64)
-    (list (if (fx= i 0) (mx (nth 0 xs) v) (nth 0 xs)) (if (fx= i 1) (mx (nth 1 xs) v) (nth 1 xs))
-          (if (fx= i 2) (mx (nth 2 xs) v) (nth 2 xs))))
+    (list (if (fx= i 0) (_cu/imax (nth 0 xs) v) (nth 0 xs)) (if (fx= i 1) (_cu/imax (nth 1 xs) v) (nth 1 xs))
+          (if (fx= i 2) (_cu/imax (nth 2 xs) v) (nth 2 xs))))
 
   ;; Sizes of the three rotating activation buffers A0..A2 following the ups! roles (cur o1 o2) through the stages.
   (def- act-sizes ((ss (list any)) (cur i64) (o1 i64) (o2 i64) (sz (list i64))) -> (list i64)
@@ -420,15 +418,15 @@
     (if (null ss)
       acc
       (let ((n (stage-need (car ss))))
-        (needs-max (cdr ss) (list (mx (nth 0 acc) (nth 0 n)) (mx (nth 1 acc) (nth 1 n)) (mx (nth 2 acc) (nth 2 n))
-                                  (mx (nth 3 acc) (nth 3 n)) (mx (nth 4 acc) (nth 4 n)))))))
+        (needs-max (cdr ss) (list (_cu/imax (nth 0 acc) (nth 0 n)) (_cu/imax (nth 1 acc) (nth 1 n)) (_cu/imax (nth 2 acc) (nth 2 n))
+                                  (_cu/imax (nth 3 acc) (nth 3 n)) (_cu/imax (nth 4 acc) (nth 4 n)))))))
 
   ;; Allocation specs for the VAE decoder activations.
   (def- vae-specs ((c WvConfig) (g WvGeom)) -> (list any)
     (let* ((d (vdims c)) (c0 (car d)) (t0 (wv-lat-frames g)) (h0 (lat-h g)) (w0 (lat-w g)) (p0 (fx* h0 w0))
            (P (fx* t0 p0)) (F (wvgeom-frames g)) (hf (fx* 8 h0)) (wf (fx* 8 w0))
            (nd (needs-max (vae-stages c g) (list (fx* P c0) (fx* P c0) 0 (padn t0 h0 w0 64) 1)))
-           (padmax (mx (nth 3 nd) (padn F hf wf (nth 4 d))))
+           (padmax (_cu/imax (nth 3 nd) (padn F hf wf (nth 4 d))))
            (asz (act-sizes (vae-stages c g) 1 0 2 (list (fx* P c0) (fx* P c0) 8))))
       (list (list "ZR" "bf16" (fx* P 48)) (list "ZP" "bf16" (fx* P 48)) (list "A0" "bf16" (nth 0 asz))
             (list "A1" "bf16" (nth 1 asz)) (list "A2" "bf16" (nth 2 asz)) (list "TMP" "bf16" (nth 1 nd))

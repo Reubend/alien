@@ -35,6 +35,7 @@
           quant-dlrm-serve-plan-build quant-dlrm-cpu-fp64-ref)
 
   (import ml.cuda_tbe_quant :as qtbe)
+  (import common_util :as _cu)
   (import ml.cuda_quant_mlp :as qmlp)
   (import ml.cuda_dlrm_fused :as dlrm)
   (import ml.cuda_moe_route_fused :as mr)
@@ -80,10 +81,6 @@
   (def quant-dlrm-inter-dim ((nt i64) (d i64)) -> i64
     (dlrm/dlrm-inter-dim nt d))
 
-  ;; Last element of a non-empty integer list.
-  (def- last-i64 ((xs (list i64))) -> i64
-    (if (null (cdr xs)) (car xs) (last-i64 (cdr xs))))
-
   ;; True when every dimension in dims lies in [1, 65536].
   (def- mlp-dims-ok-p ((dims (list i64))) -> bool
     (cond
@@ -122,7 +119,7 @@
          (cons 'err "quant-dlrm-cfg-validate: in_dim must be in [1, 65536]"))
         ((or (null bdims) (not (mlp-dims-ok-p bdims)))
          (cons 'err "quant-dlrm-cfg-validate: bot_dims must be non-empty with dims in [1, 65536]"))
-        ((not (fx= (last-i64 bdims) d))
+        ((not (fx= (_cu/last-i64 bdims) d))
          (cons 'err "quant-dlrm-cfg-validate: last(bot_dims) must equal D"))
         ((or (null tdims) (not (mlp-dims-ok-p tdims)))
          (cons 'err "quant-dlrm-cfg-validate: top_dims must be non-empty with dims in [1, 65536]"))
@@ -371,11 +368,7 @@
 
   ;; Joins an integer list into a comma-separated string.
   (def- csv-i64 ((xs (list i64))) -> str
-    (string-join (csv-i64-strs xs nil) ","))
-
-  ;; Tail helper converting integers to strings.
-  (def- csv-i64-strs ((xs (list i64)) (acc (list str))) -> (list str)
-    (if (null xs) (reverse acc) (csv-i64-strs (cdr xs) (cons (str (car xs)) acc))))
+    (string-join (_cu/join-ints-loop xs nil) ","))
 
   ;; Builds StEntry list for one MLP stack under prefix ("bot" or "top").
   (def- encode-mlp-entries ((pfx str) (idx i64) (lys (list QuantMlpLayer))
@@ -771,15 +764,6 @@
               (mlp-keys-go "bot" 0 (quantdlrmcfg-bot-dims cfg))
               (mlp-keys-go "top" 0 (quantdlrmcfg-top-dims cfg)))))
 
-  ;; Formats read tensor arg for PLAN_CREATE KLAUNCH.
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-
-  ;; Formats write tensor arg for PLAN_CREATE KLAUNCH.
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-
-  ;; Formats u32 scalar arg for PLAN_CREATE KLAUNCH.
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   ;; Emits a chained quantized MLP stack into Mpe, returning (mpe . final-out-reg).
   (def- emit-qmlp-stack ((p mr/Mpe) (cfg QuantDlrmCfg) (pfx str) (idx i64) (prev-k i64)
                          (dims (list i64)) (final-act sym) (rx str) (last-reg i64)
@@ -797,11 +781,11 @@
              (rb (mr/pe-ref-of "quant-dlrm-plan" refs (cat base ".b")))
              (p1 (mr/pe-alloc p adt (fx* b n) nil))
              (out-r (mr/pe-last-reg p1))
-             (args (list (rd adt rx) (rd 'u8 rw) (rd 'f32 rqp) (rd adt rb) (rd adt rx)
-                         (wr adt (mr/pe-rref out-r))
-                         (u32a b) (u32a n) (u32a prev-k)
-                         (u32a (qmlp/quant-mlp-act-code act))
-                         (u32a (qmlp/quant-mlp-flags t nil))))
+             (args (list (_cu/rd adt rx) (_cu/rd 'u8 rw) (_cu/rd 'f32 rqp) (_cu/rd adt rb) (_cu/rd adt rx)
+                         (_cu/wr adt (mr/pe-rref out-r))
+                         (_cu/u32a b) (_cu/u32a n) (_cu/u32a prev-k)
+                         (_cu/u32a (qmlp/quant-mlp-act-code act))
+                         (_cu/u32a (qmlp/quant-mlp-flags t nil))))
              (p2 (mr/pe-klaunch "quant-dlrm-plan" p1 kids (qmlp/quant-mlp-kernel-name lc)
                                 (qmlp/quant-mlp-grid adt b n) 128 args)))
         (emit-qmlp-stack p2 cfg pfx (fx+ idx 1) n (cdr dims) final-act
@@ -819,14 +803,14 @@
            (tot (fx* (fx* nt b) d))
            (p1 (mr/pe-alloc p 'f32 tot nil))
            (tbe-r (mr/pe-last-reg p1))
-           (idx-args (list (rd 'i32 ri) (rd 'i32 ro) (rd 'i32 rt)))
+           (idx-args (list (_cu/rd 'i32 ri) (_cu/rd 'i32 ro) (_cu/rd 'i32 rt)))
            (base-args (if (eq eqp 'inline)
-                        (cons (rd 'u8 rw) idx-args)
-                        (cons (rd 'u8 rw)
-                              (cons (rd eqp (mr/pe-ref-of "quant-dlrm-plan" refs "emb_qp")) idx-args))))
+                        (cons (_cu/rd 'u8 rw) idx-args)
+                        (cons (_cu/rd 'u8 rw)
+                              (cons (_cu/rd eqp (mr/pe-ref-of "quant-dlrm-plan" refs "emb_qp")) idx-args))))
            (all-args (append base-args
-                             (list (wr 'f32 (mr/pe-rref tbe-r))
-                                   (u32a nt) (u32a b) (u32a d) (u32a total-rows) (u32a total-nnz))))
+                             (list (_cu/wr 'f32 (mr/pe-rref tbe-r))
+                                   (_cu/u32a nt) (_cu/u32a b) (_cu/u32a d) (_cu/u32a total-rows) (_cu/u32a total-nnz))))
            (p2 (mr/pe-klaunch "quant-dlrm-plan" p1 kids
                               (qtbe/tbe-quant-fwd-name-for eb 'f32 'sum nil eqp)
                               (qtbe/tbe-quant-grid eb nt b) 256 all-args)))
@@ -866,10 +850,10 @@
                               (dlrm/dlrm-dot-interact-concat-name adt 'f32 adt)
                               (dlrm/dlrm-dot-interact-concat-grid b)
                               (dlrm/dlrm-dot-interact-concat-threads)
-                              (list (rd adt (mr/pe-rref bot-r))
-                                    (rd 'f32 (mr/pe-rref embs-r))
-                                    (wr adt (mr/pe-rref inter-r))
-                                    (u32a b) (u32a nt) (u32a d) (u32a idim))))
+                              (list (_cu/rd adt (mr/pe-rref bot-r))
+                                    (_cu/rd 'f32 (mr/pe-rref embs-r))
+                                    (_cu/wr adt (mr/pe-rref inter-r))
+                                    (_cu/u32a b) (_cu/u32a nt) (_cu/u32a d) (_cu/u32a idim))))
            ;; 4. Top MLP chain -> [B, last(top_dims)] in act_dt
            (top-pr (emit-qmlp-stack p4 cfg "top" 0 idim (quantdlrmcfg-top-dims cfg)
                                     'none (mr/pe-rref inter-r) inter-r refs kids))

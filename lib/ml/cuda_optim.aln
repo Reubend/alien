@@ -14,6 +14,7 @@
 
 (module ml.cuda_optim
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (export OptimList optimlist-p optimlist-lid optimlist-kind optimlist-bytes
           optimlist-nblocks optimlist-total optimlist-chunk
@@ -94,15 +95,6 @@
     -> (pair sym any) (!io !net !try)
     (rpc-i64! sess (string-join (list "OPTIM_STATE_NEW" (str init-scale) (str growth) (str backoff) (str interval)) " ")))
 
-  ;; Scans exponent digits [0-9]+ starting at i after an optional sign.
-  (def- float-exp-loop ((raw str) (i i64) (n i64) (digits bool)) -> bool
-    (if (fx>= i n)
-      digits
-      (let ((c (byte raw i)))
-        (if (and (fx>= c 48) (fx<= c 57))
-          (float-exp-loop raw (fx+ i 1) n t)
-          nil))))
-
   ;; Scans decimal mantissa digits with at most one dot and optional exponent.
   (def- float-mant-loop ((raw str) (i i64) (n i64) (digits bool) (seen-dot bool)) -> bool
     (if (fx>= i n)
@@ -114,7 +106,7 @@
           ((and digits (or (fx= c 101) (fx= c 69)))
            (let* ((j (fx+ i 1))
                   (k (if (and (fx< j n) (or (fx= (byte raw j) 43) (fx= (byte raw j) 45))) (fx+ j 1) j)))
-             (float-exp-loop raw k n nil)))
+             (_cu/float-exp-loop raw k n nil)))
           (t nil)))))
 
   ;; True iff tok is a strict decimal float or signed/unsigned nan/inf emitted by OPTIM_STATE_READ.
@@ -168,12 +160,6 @@
   (def- join-handles ((hs (list i64))) -> str
     (string-join (strs-go hs nil) " "))
 
-  ;; Splits off the first n elements: (head . tail).
-  (def- take-drop ((xs (list i64)) (n i64) (acc (list i64))) -> (pair (list i64) (list i64))
-    (if (or (fx<= n 0) (null xs))
-      (cons (reverse acc) xs)
-      (take-drop (cdr xs) (fx- n 1) (cons (car xs) acc))))
-
   ;; Appends flattened tuple handles (arity 1..5) in batches that fit the 253-token RPC limit.
   (def optim-list-add! ((sess rt/RtSession) (lid i64) (arity i64) (flat (list i64))) -> (pair sym any) (!io !net !try)
     (cond
@@ -183,7 +169,7 @@
       ((null flat) (cons 'ok 0))
       (t
        (let* ((per (fx* arity (fx/ 240 arity)))
-              (td (take-drop flat per nil))
+              (td (_cu/take-split flat per nil))
               (r (rpc! sess (cat "OPTIM_LIST_ADD " (str lid) " " (join-handles (car td))))))
          (if (eq (car r) 'err) r (optim-list-add! sess lid arity (cdr td)))))))
 
@@ -226,11 +212,7 @@
 
   ;; Flattens a list of handle tuples.
   (def- flatten-go ((ts (list (list i64))) (acc (list i64))) -> (list i64)
-    (if (null ts) (reverse acc) (flatten-go (cdr ts) (flat-one (car ts) acc))))
-
-  ;; Pushes one tuple onto a reversed accumulator.
-  (def- flat-one ((t1 (list i64)) (acc (list i64))) -> (list i64)
-    (if (null t1) acc (flat-one (cdr t1) (cons (car t1) acc))))
+    (if (null ts) (reverse acc) (flatten-go (cdr ts) (_cu/rev-onto (car ts) acc))))
 
   ;; Frees a runtime list id after a failed setup step and returns the original error.
   (def- free-on-err! ((sess rt/RtSession) (lid i64) (r (pair sym any))) -> (pair sym any) (!io !net !try)

@@ -36,6 +36,7 @@
     dw-fj-list->pvec-mpb dw-fj-mp-arrays dw-fj-filter-rows)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.column :as c)
   (import dw.plan :as p)
@@ -1108,9 +1109,6 @@
   (def- hash-2k ((a i64) (b i64) (mask i64)) -> i64
     (au/dw-hash-i64-slot (fxxor a (fx* b 2654435761)) mask))
 
-  (def- next-pow2 ((n i64) (p i64)) -> i64
-    (if (or (fx>= p n) (fx>= p 576460752303423488)) p (next-pow2 n (fxshl p 1))))
-
   (def- build-2k-lp ((c0 c/DwColChunk) (c1 c/DwColChunk) (r i64) (nr i64) (mask i64)
                      (fcols (pvec c/DwColChunk)) (sc s/DwSchema)
                      (k0 !i64-vec) (k1 !i64-vec) (hd !i32-vec) (nx !i32-vec)) -> Dw2KeyHT
@@ -1142,7 +1140,7 @@
          (let* ((chs (sj/dw-semi-tbl-chunks (c/dwtable-stripes tbl) 0 (pvec-empty)))
                 (fcols (flat-all-cols chs 0 (s/dw-schema-col-count sc) nr (pvec-empty))))
            (if (null fcols) nil
-             (let* ((cap (next-pow2 (fx* nr 2) 16)) (mask (fx- cap 1)))
+             (let* ((cap (_cu/next-pow2-2 (fx* nr 2) 16)) (mask (fx- cap 1)))
                (build-2k-lp (pvec-ref fcols rk0) (pvec-ref fcols rk1) 0 nr mask fcols sc
                             (i64-vec-make nr 0) (i64-vec-make nr 0) (i32-vec-make cap -1) (i32-vec-make nr -1)))))))))
 
@@ -1543,16 +1541,6 @@
     (probe-first bool)
     (hi i64))
 
-  ;; Borrowed self-tail probe leaves for disjoint-stripe local hash-agg (zero mutual recursion -> O(1) Wasm32 stack!).
-  (def- dr-find-empty ((nus &u8-vec) (sl i64) (nmask i64)) -> i64
-    (if (fx= (u8-vec-ref nus sl) 0) sl (dr-find-empty nus (fxand (fx+ sl 1) nmask) nmask)))
-
-  (def- dr-find-slot ((ks &i64-vec) (us &u8-vec) (br i64) (sl i64) (mask i64)) -> i64
-    (cond
-      ((fx= (u8-vec-ref us sl) 0) sl)
-      ((fx= (i64-vec-ref ks sl) br) sl)
-      (t (dr-find-slot ks us br (fxand (fx+ sl 1) mask) mask))))
-
   ;; Rehash local (oks, ous, ovs) into 2x-larger arrays in pure FBIP -> tail-calls dr-rows-lp (O(log N) depth).
   (def- dr-rehash-lp ((ctx DisjRidCtx) (lo i64) (kd i64-vec) (ed f64-vec) (dd f64-vec) (idx (? i32-vec))
                       (ni i64) (n i64) (dir i32-vec) (bmin i64) (bmax i64)
@@ -1563,7 +1551,7 @@
       ((fx>= oi ocap) (dr-rows-lp ctx lo kd ed dd idx ni n dir bmin bmax nks nus nvs ncap ncnt))
       ((fx= (u8-vec-ref ous oi) 1)
        (let* ((br (i64-vec-ref oks oi)) (v (f64-vec-ref ovs oi))
-              (sl (dr-find-empty nus (au/dw-hash-i64-slot br nmask) nmask)))
+              (sl (_cu/grp-hash-find-empty nus (au/dw-hash-i64-slot br nmask) nmask)))
          (dr-rehash-lp ctx lo kd ed dd idx ni n dir bmin bmax oks ous ovs (fx+ oi 1) ocap ncap ncnt nmask
                        (i64-vec-set nks sl br) (u8-vec-set nus sl 1) (f64-vec-set nvs sl v))))
       (t (dr-rehash-lp ctx lo kd ed dd idx ni n dir bmin bmax oks ous ovs (fx+ oi 1) ocap ncap ncnt nmask nks nus nvs))))
@@ -1600,7 +1588,7 @@
           (let ((br (fx- (i32-vec-ref dir (fx- k bmin)) 1)))
             (if (fx>= br 0)
               (let* ((v (f64* (f64-vec-ref ed r) (f64- 1.0 (f64-vec-ref dd r)))) (mask (fx- cap 1))
-                     (sl (dr-find-slot ks us br (au/dw-hash-i64-slot br mask) mask)))
+                     (sl (_cu/grp-hash-probe-i64 ks us br (au/dw-hash-i64-slot br mask) mask)))
                 (if (fx= (u8-vec-ref us sl) 0)
                   (let* ((ncnt (fx+ cnt 1))
                          ((ks1 !i64-vec) (i64-vec-set ks sl br))

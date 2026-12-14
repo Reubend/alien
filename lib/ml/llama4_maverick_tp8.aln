@@ -27,6 +27,7 @@
 
 (module ml.llama4_maverick_tp8
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -62,33 +63,13 @@
   (def- ok! ((what str) (r (pair sym any))) -> any
     (if (eq (car r) 'ok) (cdr r) (error (cat "llama4_maverick_tp8: " what ": " (str (cdr r))))))
 
-  ;; Repeats integer v n times.
-  (def- rep ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep v (fx- n 1) (cons v acc))))
-
   ;; List of n nils.
   (def- rep-nil ((n i64) (acc (list any))) -> (list any)
     (if (fx<= n 0) acc (rep-nil (fx- n 1) (cons nil acc))))
 
-  ;; 0 .. n-1.
-  (def- iota ((n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (iota (fx- n 1) (cons (fx- n 1) acc))))
-
   ;; Ceiling division.
   (def- cdiv ((a i64) (b i64)) -> i64
     (fx/ (fx+ a (fx- b 1)) b))
-
-  ;; Larger of two integers.
-  (def- imax ((a i64) (b i64)) -> i64
-    (if (fx> a b) a b))
-
-  ;; Smaller of two integers.
-  (def- imin ((a i64) (b i64)) -> i64
-    (if (fx< a b) a b))
-
-  ;; True when x is an element of xs.
-  (def- member-p ((x i64) (xs (list i64))) -> bool
-    (cond ((null xs) nil) ((fx= x (car xs)) t) (t (member-p x (cdr xs)))))
 
   ;; Allocates and zero-fills a device slot.
   (def- zalloc! ((sess rt/RtSession) (dt str) (n i64)) -> i64 (!io !net !try)
@@ -112,13 +93,9 @@
       (l3/l3-call! sess (cat "FREE " (str src)))
       t))
 
-  ;; First n elements of an i32-vec as a list.
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
-
   ;; Downloads the first n i32 values of slot h.
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
-    (i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))
+    (_cu/i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))
 
   ;; Reads key as a fixnum i64, returning bad on BigInt overflow or default when absent/non-int.
   (def- cfg-int ((m any) (key str) (default i64) (bad i64)) -> i64
@@ -224,7 +201,7 @@
 
   ;; True for the MoE layers.
   (def l4-moe-layer-p ((c L4Config) (l i64)) -> bool
-    (member-p l (l4config-moe c)))
+    (_cu/stop-p l (l4config-moe c)))
 
   ;; True for the RoPE (chunked-local) layers.
   (def l4-rope-layer-p ((c L4Config) (l i64)) -> bool
@@ -233,10 +210,6 @@
   ;; Number of MoE layers.
   (def l4-n-moe ((c L4Config)) -> i64
     (length (l4config-moe c)))
-
-  ;; Ordinal of MoE layer l among the MoE layers.
-  (def- moe-ordinal ((ms (list i64)) (l i64) (i i64)) -> i64
-    (cond ((null ms) -1) ((fx= (car ms) l) i) (t (moe-ordinal (cdr ms) l (fx+ i 1)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Sharding plan
@@ -342,7 +315,7 @@
   ;; L4_LOAD_W4 of n MLPs (n = 0: the single MLP `prefix`) with local slice [i0, i0 + il) of ifull: (gu-p gu-s dn-p dn-s).
   (def- load-w4! ((sess rt/RtSession) (fid i64) (prefix str) (n i64) (e0 i64) (il i64) (i0 i64) (ifull i64) (d i64))
     -> (list i64) (!io !net !try)
-    (let* ((k (imax n 1))
+    (let* ((k (_cu/imax n 1))
            (gup (l3/l3-alloc! sess "u32" (fx* k (w4t/w4t-packed-numel (fx* 2 il) d))))
            (gus (l3/l3-alloc! sess "f32" (fx* k (fx* (fx* 2 il) (fx/ d 128)))))
            (dnp (l3/l3-alloc! sess "u32" (fx* k (w4t/w4t-packed-numel d il))))
@@ -360,7 +333,7 @@
                (se (load-w4! sess fid (lname c l "feed_forward.shared_expert") 0 0 (l4shard-sl sh) (l4shard-s0 sh)
                              (l4config-ffn c) d)))
           (make-l4layer (nth 0 a) (nth 1 a) (nth 2 a) (nth 3 a) rope t router (nth 0 ex) (nth 1 ex) (nth 2 ex) (nth 3 ex)
-                        (nth 0 se) (nth 1 se) (nth 2 se) (nth 3 se) (l4shard-sl sh) (moe-ordinal (l4config-moe c) l 0)))
+                        (nth 0 se) (nth 1 se) (nth 2 se) (nth 3 se) (l4shard-sl sh) (_cu/list-index (l4config-moe c) l 0)))
         (let ((mlp (load-w4! sess fid (lname c l "feed_forward") 0 0 (l4shard-fl sh) (l4shard-f0 sh) (l4config-ffn-mlp c) d)))
           (make-l4layer (nth 0 a) (nth 1 a) (nth 2 a) (nth 3 a) rope nil 0 0 0 0 0
                         (nth 0 mlp) (nth 1 mlp) (nth 2 mlp) (nth 3 mlp) (l4shard-fl sh) -1)))))
@@ -475,7 +448,7 @@
 
   ;; Widest local W4 SwiGLU over the layers.
   (def- max-mi ((ls (list L4Layer)) (best i64)) -> i64
-    (if (null ls) best (max-mi (cdr ls) (imax best (l4layer-mi (car ls))))))
+    (if (null ls) best (max-mi (cdr ls) (_cu/imax best (l4layer-mi (car ls))))))
 
   ;; Largest L3_W4_GEMM split-K workspace (floats) over the decode W4 shapes.
   (def- ws-need ((sess rt/RtSession) (b i64) (shapes (list any)) (acc i64)) -> i64 (!io !net !try)
@@ -498,9 +471,9 @@
     (let* ((c (l4model-cfg m)) (sh (l4model-shard m)) (d (l4config-dim c)) (ne (l4config-n-experts c))
            (nq (fx* (l4shard-hl sh) 128)) (qw (fx+ nq (fx* 256 (l4shard-kvl sh)))) (il (l4shard-il sh))
            (mi (max-mi (l4model-layers m) 1)) (f32ar (and eager (fx> (l4shard-world sh) 1)))
-           (ws (if pre 0 (l3/l3-alloc! sess "f32" (imax 1 (ws-need sess t (w4-shapes m) 1)))))
-           (sem (if pre 0 (zalloc! sess "i32" (fx+ 2 (fx/ (imax d (fx* 2 mi)) 64)))))
-           (wbuf (if pre (l3/l3-alloc! sess "bf16" (imax (fx* (fx* 2 mi) d) 1)) 0)))
+           (ws (if pre 0 (l3/l3-alloc! sess "f32" (_cu/imax 1 (ws-need sess t (w4-shapes m) 1)))))
+           (sem (if pre 0 (zalloc! sess "i32" (fx+ 2 (fx/ (_cu/imax d (fx* 2 mi)) 64)))))
+           (wbuf (if pre (l3/l3-alloc! sess "bf16" (_cu/imax (fx* (fx* 2 mi) d) 1)) 0)))
       (make-l4bufs t (zalloc! sess "bf16" (fx* t d)) (zalloc! sess "bf16" (fx* t qw)) (zalloc! sess "bf16" (fx* t nq))
                    (zalloc! sess "bf16" (fx* t nq)) (zalloc! sess "bf16" (fx* t d))
                    (nth 0 idx) (nth 1 idx) (nth 2 idx) (nth 3 idx) (nth 4 idx) (nth 5 idx) (nth 6 idx) nseq
@@ -706,7 +679,7 @@
 
   ;; True when some layer is chunked-local.
   (def- any-chunked ((c L4Config)) -> bool
-    (and (fx> (l4config-chunk c) 0) (member-p 1 (l4config-rope c))))
+    (and (fx> (l4config-chunk c) 0) (_cu/stop-p 1 (l4config-rope c))))
 
   ;; One full decode step (eager, or inside the graph capture).
   (def- decode-step-ops! ((sess rt/RtSession) (e L4Engine)) -> bool (!io !net !try)
@@ -741,12 +714,12 @@
            (kcs (alloc-pools sess nl pool nil)) (vcs (alloc-pools sess nl pool nil))
            (ct (l3/l3-alloc! sess "f32" (fx* max-ctx 64))) (stb (l3/l3-alloc! sess "f32" (fx* max-ctx 64)))
            (_rt (l3/l3-call! sess (j (list "L4_ROPE_TABLE" ct stb max-ctx 64 (l4config-theta c)))))
-           (idx (list (zalloc! sess "i32" b) (zalloc! sess "i32" b) (upload-i32! sess (iota b nil)) (zalloc! sess "i32" b)
+           (idx (list (zalloc! sess "i32" b) (zalloc! sess "i32" b) (upload-i32! sess (_cu/iota-2 b nil)) (zalloc! sess "i32" b)
                       (zalloc! sess "i32" (fx* b mbps)) (zalloc! sess "i32" (fx* b mbps)) (zalloc! sess "i32" b)))
            (nmoe (l4-n-moe c))
            (rec (if (and record (fx> nmoe 0)) (zalloc! sess "i32" (fx* nmoe b)) 0))
            (u (bufs-alloc sess m b idx b nil nil eager (list rec 0 b)))
-           (tok (zalloc! sess "i32" b)) (ctx (upload-i32! sess (rep -1 b nil))) (err (zalloc! sess "i32" 1))
+           (tok (zalloc! sess "i32" b)) (ctx (upload-i32! sess (_cu/rep-go -1 b nil))) (err (zalloc! sess "i32" 1))
            (cr (zalloc! sess "f32" (fx* b 64))) (sr (zalloc! sess "f32" (fx* b 64)))
            (h (zalloc! sess "bf16" (fx* b d))) (h2 (zalloc! sess "bf16" (fx* b d)))
            (logits (zalloc! sess "f32" (fx* b (l4shard-vl sh))))
@@ -855,19 +828,9 @@
       (chunk-rows (cdr prompts) (cdr blocks) p0 p1 (fx+ pi 1)
                   (chunk-prompt (car prompts) (car blocks) p0 p1 pi p0 acc))))
 
-  ;; Pads one block-table row to n entries with -1.
-  (def- bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (cond ((fx<= n 0) (reverse acc))
-          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
-          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
-
   ;; Row-major [B, mbps] block table.
   (def- block-table ((seqs (list any)) (mbps i64)) -> (list i64)
-    (if (null seqs) nil (append (bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
-
-  ;; Last-position row of each prompt within a chunk of cl positions.
-  (def- last-rows ((bp i64) (cl i64) (i i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i bp) (reverse acc) (last-rows bp cl (fx+ i 1) (cons (fx- (fx* (fx+ i 1) cl) 1) acc))))
+    (if (null seqs) nil (append (_cu/bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
 
   ;; Runs positions [p0, p1) of every prompt through all layers (eager all-reduces); returns the bufs of the chunk
   ;; (their xn holds the final-normed rows).
@@ -889,7 +852,7 @@
   ;; Prefills the chunks starting at p0 (at most `chunk` positions each); returns the last chunk's bufs.
   (def- prefill-chunks! ((sess rt/RtSession) (e L4Engine) (prompts (list any)) (blocks (list any)) (bt i64) (p0 i64)
                          (sl i64) (chunk i64) (rec i64)) -> L4Bufs (!io !fs !net !try)
-    (let* ((p1 (imin sl (fx+ p0 chunk))) (u (prefill-chunk! sess e prompts blocks bt p0 p1 rec)))
+    (let* ((p1 (_cu/imin sl (fx+ p0 chunk))) (u (prefill-chunk! sess e prompts blocks bt p0 p1 rec)))
       (if (fx>= p1 sl) u (prefill-chunks! sess e prompts blocks bt p1 sl chunk rec))))
 
   ;; Prefill body inside an open epoch: first sampled token of every prompt.
@@ -900,7 +863,7 @@
            (cl (fx- sl (fx* (fx/ (fx- sl 1) chunk) chunk)))
            (bt (upload-i32! sess (block-table blocks (l4engine-mbps e))))
            (u (prefill-chunks! sess e prompts blocks bt 0 sl chunk 0))
-           (lidx (upload-i32! sess (last-rows bp cl 0 nil)))
+           (lidx (upload-i32! sess (_cu/last-idx bp cl 0 nil)))
            (xlast (l3/l3-alloc! sess "bf16" (fx* bp d)))
            (logits (l3/l3-alloc! sess "f32" (fx* bp (l4shard-vl sh))))
            (cand (zalloc! sess "f32" (fx* bp (fx* 2 w)))) (cand2 (zalloc! sess "f32" (fx* bp (fx* 2 w))))
@@ -985,8 +948,8 @@
     (if (or (fx< chunk 16) (fx> chunk 8192)) (error "llama4_maverick_tp8: turbo chunk must be 16..8192") nil)
     (l3/l3-call! sess "MLA_PREPARE")
     (let* ((m (l4engine-model e)) (d (l4config-dim (l4model-cfg m))) (mbps (l4engine-mbps e))
-           (idx (list (zalloc! sess "i32" chunk) (upload-i32! sess (rep -1 chunk nil)) (upload-i32! sess (rep -1 chunk nil))
-                      0 (upload-i32! sess (rep -1 mbps nil)) 0 0))
+           (idx (list (zalloc! sess "i32" chunk) (upload-i32! sess (_cu/rep-go -1 chunk nil)) (upload-i32! sess (_cu/rep-go -1 chunk nil))
+                      0 (upload-i32! sess (_cu/rep-go -1 mbps nil)) 0 0))
            (u0 (bufs-alloc sess m chunk idx 1 t t nil (list 0 0 0)))
            (ids (zalloc! sess "i32" chunk)) (h (zalloc! sess "bf16" (fx* chunk d))) (h2 (zalloc! sess "bf16" (fx* chunk d)))
            (hs (append (nonzero idx nil) (append (list ids h h2) (bufs-handles u0))))
@@ -1001,14 +964,14 @@
 
   ;; xs padded with v to n entries.
   (def- pad ((xs (list i64)) (n i64) (v i64)) -> (list i64)
-    (if (fx>= (length xs) n) xs (append xs (rep v (fx- n (length xs)) nil))))
+    (if (fx>= (length xs) n) xs (append xs (_cu/rep-go v (fx- n (length xs)) nil))))
 
   ;; Runs the turbo chunks of one prompt from p0: full chunks replay the graph, a final remainder shorter than a quarter
   ;; chunk runs eagerly (prefill-chunk!, same cache) instead of a mostly padded graph replay. Returns (xn rows-stride
   ;; last-row) of the last chunk's final-normed rows.
   (def- turbo-chunks! ((sess rt/RtSession) (e L4Engine) (p L4Pre) (prompt (list i64)) (blocks (list i64)) (p0 i64)
                        (bt i64)) -> (list i64) (!io !fs !net !try)
-    (let* ((sl (length prompt)) (ch (l4pre-chunk p)) (p1 (imin sl (fx+ p0 ch))) (cl (fx- p1 p0)) (u (l4pre-u p)))
+    (let* ((sl (length prompt)) (ch (l4pre-chunk p)) (p1 (_cu/imin sl (fx+ p0 ch))) (cl (fx- p1 p0)) (u (l4pre-u p)))
       (if (fx< (fx* 4 cl) ch)
         (let ((ue (prefill-chunk! sess e (list prompt) (list blocks) bt p0 p1 0)))
           (list (l4bufs-xn ue) (l4bufs-t ue) (fx- cl 1)))
@@ -1027,7 +990,7 @@
     (let* ((p (l4engine-pre e)) (d (l4config-dim (l4model-cfg (l4engine-model e))))
            (_c (if (or (fx> (length prompt) (l4engine-max-ctx e)) (fx< (length prompt) 1))
                  (error "llama4_maverick_tp8: turbo prompt exceeds the engine capacity") nil))
-           (_b (update-i32! sess (l4pre-bt p) (bt-row blocks (l4engine-mbps e) nil)))
+           (_b (update-i32! sess (l4pre-bt p) (_cu/bt-row blocks (l4engine-mbps e) nil)))
            (r (turbo-chunks! sess e p prompt blocks 0 (l4pre-bt p)))
            (lidx (upload-i32! sess (list (nth 2 r)))) (xlast (l3/l3-alloc! sess "bf16" d)))
       (l3/l3-call! sess (j (list "XFORM_EMBED_FWD" (nth 0 r) lidx 0 xlast 1 d 1 1 0 (nth 1 r) 0)))
@@ -1055,7 +1018,7 @@
 
   ;; True when tok is a stop ID.
   (def- stop-p ((tok i64) (stops (list i64))) -> bool
-    (member-p tok stops))
+    (_cu/stop-p tok stops))
 
   ;; Greedy steps on slot 0 until a stop ID or rem == 0.
   (def- gen-steps ((sess rt/RtSession) (e L4Engine) (rem i64) (stops (list i64)) (acc (list i64))) -> (list i64)
@@ -1075,8 +1038,8 @@
                     (turbo-first! sess e prompt blocks)
                     (car (l4-prefill! sess e (list prompt) (list blocks) chunk)))))
       (update-i32! sess (l4bufs-bt u) (block-table (cons blocks (rep-nil (fx- b 1) nil)) (l4engine-mbps e)))
-      (update-i32! sess (l4engine-ctx e) (cons sl (rep -1 (fx- b 1) nil)))
-      (update-i32! sess (l4engine-tok e) (cons first (rep 0 (fx- b 1) nil)))
+      (update-i32! sess (l4engine-ctx e) (cons sl (_cu/rep-go -1 (fx- b 1) nil)))
+      (update-i32! sess (l4engine-tok e) (cons first (_cu/rep-go 0 (fx- b 1) nil)))
       first))
 
   ;; Single-prompt greedy generation (prefill + decode graph): (ok . (generated-ids prefill-ns decode-ns)).
@@ -1117,7 +1080,7 @@
                               (blocks (alloc-seqs (pa/pa-bm-new (l4engine-nblocks e)) b
                                                   (pa/pa-blocks-needed (fx+ ctx (fx+ warmup (fx+ steps 1))) 16) nil)))
                          (update-i32! sess (l4bufs-bt u) (block-table blocks (l4engine-mbps e)))
-                         (update-i32! sess (l4engine-ctx e) (rep ctx b nil))
+                         (update-i32! sess (l4engine-ctx e) (_cu/rep-go ctx b nil))
                          (update-i32! sess (l4engine-tok e) (spread-tokens b (l4config-vocab (l4model-cfg (l4engine-model e)))
                                                                         0 nil))
                          (l4-decode-step! sess e warmup)

@@ -9,6 +9,7 @@
 
 (module ml.cuda_streams
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (export stream-create! stream-set! stream-get! stream-sync! stream-free!
           event-create! event-create-flags! event-record! stream-wait-event!
@@ -45,15 +46,6 @@
         (let ((v (s/parse-int-strict (s/trim (cdr r)))))
           (if (null v) (cons 'err (cat "expected int, got: " (cdr r))) (cons 'ok v))))))
 
-  ;; Scans exponent digits [0-9]+ starting at i after an optional sign.
-  (def- float-exp-loop ((raw str) (i i64) (n i64) (digits bool)) -> bool
-    (if (fx>= i n)
-      digits
-      (let ((c (byte raw i)))
-        (if (and (fx>= c 48) (fx<= c 57))
-          (float-exp-loop raw (fx+ i 1) n t)
-          nil))))
-
   ;; Scans decimal mantissa digits with at most one dot and optional exponent.
   (def- float-mant-loop ((raw str) (i i64) (n i64) (digits bool) (seen-dot bool)) -> bool
     (if (fx>= i n)
@@ -65,7 +57,7 @@
           ((and digits (or (fx= c 101) (fx= c 69)))
            (let* ((j (fx+ i 1))
                   (k (if (and (fx< j n) (or (fx= (byte raw j) 43) (fx= (byte raw j) 45))) (fx+ j 1) j)))
-             (float-exp-loop raw k n nil)))
+             (_cu/float-exp-loop raw k n nil)))
           (t nil)))))
 
   ;; True iff raw is a strict finite decimal floating-point literal.
@@ -103,13 +95,8 @@
     (or (equal op-name "sum") (equal op-name "mean") (equal op-name "avg")
         (equal op-name "min") (equal op-name "max") (equal op-name "prod")))
 
-  (def- i64-list-to-strs ((xs (list i64)) (acc (list str))) -> (list str)
-    (if (null xs)
-      (reverse acc)
-      (i64-list-to-strs (cdr xs) (cons (str (car xs)) acc))))
-
   (def- join-handles-csv ((xs (list i64))) -> str
-    (string-join (i64-list-to-strs xs nil) ","))
+    (string-join (_cu/join-ints-loop xs nil) ","))
 
   ;; ---------------------------------------------------------------------------
   ;; Multi-Stream Primitives

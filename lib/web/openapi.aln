@@ -26,6 +26,7 @@
     openapi-spec-json-opts openapi-ts-client-opts openapi-aln-client-opts openapi-validate-opts)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import json :as json)
   (import web.html :as html)
   (import web.aln_rpc :as alnr)
@@ -93,10 +94,6 @@
   (def oa-op-meta ((ms (list OaOpMeta)) (id str)) -> (? OaOpMeta)
     (cond ((null ms) nil) ((equal (oaopmeta-op-id (car ms)) id) (car ms)) (t (oa-op-meta (cdr ms) id))))
 
-  ;; Skip spaces and tabs before a normalized media type.
-  (def- media-start ((m str) (i i64) (end i64)) -> i64
-    (if (and (fx< i end) (or (fx= (byte m i) 32) (fx= (byte m i) 9))) (media-start m (fx+ i 1) end) i))
-
   ;; Skip spaces and tabs after a normalized media type.
   (def- media-end ((m str) (start i64) (end i64)) -> i64
     (if (and (fx< start end) (or (fx= (byte m (fx- end 1)) 32) (fx= (byte m (fx- end 1)) 9)))
@@ -104,7 +101,7 @@
 
   ;; Drop parameters, trim HTTP optional whitespace, and fold only ASCII capitals.
   (def oa-media-normalize ((m str)) -> str
-    (let* ((semi (string-find m ";" 0)) (end (if (fx< semi 0) (len m) semi)) (start (media-start m 0 end)))
+    (let* ((semi (string-find m ";" 0)) (end (if (fx< semi 0) (len m) semi)) (start (_cu/md-left m 0 end)))
       (wt/ascii-lower (sub m start (media-end m start end)))))
 
   ;; Validate a nonempty RFC token, used by cookie and media names.
@@ -221,10 +218,6 @@
   (def- alnum-p ((b i64)) -> bool
     (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 48) (fx<= b 57))))
 
-  ;; ASCII digit.
-  (def- digit-p ((b i64)) -> bool
-    (and (fx>= b 48) (fx<= b 57)))
-
   ;; Names that generated TypeScript / Alien code already defines or that shadow language globals and keywords.
   (def- reserved-name-p ((s str)) -> bool
     (fx>= (string-find (reserved-names) (cat "|" (string-downcase s) "|") 0) 0))
@@ -256,7 +249,7 @@
            (x (ident-loop s 0 n nil 0 (strbuf-new cap))))
       (cond
         ((or (fx= (len x) 0) (equal x "_")) fallback)
-        ((digit-p (byte x 0)) (cat "_" x))
+        ((_cu/digit? (byte x 0)) (cat "_" x))
         (t x))))
 
   ;; Canonical component schema name, safe as a JSON key, $ref fragment, TS interface and Alien struct name.
@@ -782,7 +775,7 @@
   (def- ts-ident-p ((s str) (i i64) (n i64)) -> bool
     (cond
       ((fx>= i n) (fx> n 0))
-      ((and (fx= i 0) (digit-p (byte s 0))) nil)
+      ((and (fx= i 0) (_cu/digit? (byte s 0))) nil)
       ((let ((b (byte s i))) (or (alnum-p b) (fx= b 95) (fx= b 36))) (ts-ident-p s (fx+ i 1) n))
       (t nil)))
 
@@ -1043,7 +1036,7 @@
     (if (fx>= i n) (strbuf-to-str sb)
       (let* ((b (byte s i))
              (up (and (fx>= b 65) (fx<= b 90)))
-             (lo-prev (or (and (fx>= prev 97) (fx<= prev 122)) (digit-p prev))))
+             (lo-prev (or (and (fx>= prev 97) (fx<= prev 122)) (_cu/digit? prev))))
         (cond
           ((and up lo-prev) (kebab-loop s (fx+ i 1) n b (strbuf-push-byte! (strbuf-push-byte! sb 45) (fx+ b 32))))
           (up (kebab-loop s (fx+ i 1) n b (strbuf-push-byte! sb (fx+ b 32))))
@@ -1059,7 +1052,7 @@
            (k (if (and (fx> (len k0) 0) (fx= (byte k0 (fx- (len k0) 1)) 45)) (sub k0 0 (fx- (len k0) 1)) k0)))
       (cond
         ((fx= (len k) 0) fallback)
-        ((digit-p (byte k 0)) (cat "x" k))
+        ((_cu/digit? (byte k 0)) (cat "x" k))
         (t k))))
 
   ;; Struct type name for a canonical schema (first letter uppercased).

@@ -14,6 +14,7 @@
           css-elem-candidates css-collect-matched-rules)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
   (import browser.limits :as lim)
   (import browser.web_v17 :as w17)
@@ -71,15 +72,6 @@
   (def- skip-css-string ((s str) (i i64) (n i64) (q i64)) -> i64
     (let ((e (css-string-end s i n q)))
       (if (and (fx< e n) (fx= (byte s e) q)) (fx+ e 1) e)))
-
-  ;; True for a byte that can continue a CSS identifier (so `myurl(` is not a `url(` token).
-  (def- ident-byte? ((b i64)) -> bool
-    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 48) (fx<= b 57))
-        (fx= b 45) (fx= b 95) (fx>= b 128)))
-
-  ;; True for a byte that can start a CSS identifier: a letter, `_` or a non-ASCII byte.
-  (def- ident-start-byte? ((b i64)) -> bool
-    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90)) (fx= b 95) (fx>= b 128)))
 
   ;; True for an ASCII hex digit.
   (def- hex-byte? ((b i64)) -> bool
@@ -147,28 +139,20 @@
   (def- ident-start? ((s str) (i i64) (n i64)) -> bool
     (let ((b (byte s i)))
       (cond
-        ((ident-start-byte? b) t)
+        ((_cu/name-start? b) t)
         ((fx= b 92) (escape-at? s i n))
         ((fx= b 45) (and (fx< (fx+ i 1) n)
                          (let ((c (byte s (fx+ i 1))))
-                           (or (ident-start-byte? c) (fx= c 45) (escape-at? s (fx+ i 1) n)))))
+                           (or (_cu/name-start? c) (fx= c 45) (escape-at? s (fx+ i 1) n)))))
         (t nil))))
 
   ;; Index just past the identifier that starts at i: its identifier bytes and escapes.
   (def- ident-end ((s str) (i i64) (n i64)) -> i64
     (cond
       ((fx>= i n) n)
-      ((ident-byte? (byte s i)) (ident-end s (fx+ i 1) n))
+      ((_cu/ident-byte? (byte s i)) (ident-end s (fx+ i 1) n))
       ((escape-at? s i n) (ident-end s (escape-end s i n) n))
       (t i)))
-
-  ;; Zero-alloc ASCII case-insensitive equality between s[i..i+wn) and lowercase ASCII literal word.
-  (def- ascii-ci-eq? ((s str) (i i64) (word str) (wi i64) (wn i64)) -> bool
-    (if (fx>= wi wn)
-      t
-      (let* ((b (byte s (fx+ i wi)))
-             (lo (if (and (fx>= b 65) (fx<= b 90)) (fx+ b 32) b)))
-        (if (fx= lo (byte word wi)) (ascii-ci-eq? s i word (fx+ wi 1) wn) nil))))
 
   ;; True when the identifier s[i, e) reads word (lowercase ASCII) in any ASCII case once escapes are decoded, so
   ;; `u\72l` and `\55 RL` read `url`; an identifier without escapes is compared directly with zero allocation.
@@ -176,7 +160,7 @@
     (let ((k (fx- e i)) (wn (len word)))
       (cond
         ((or (fx< k wn) (fx> k (fx* wn 9))) nil)
-        ((fx< (find-b s i e 92) 0) (and (fx= k wn) (ascii-ci-eq? s i word 0 wn)))
+        ((fx< (find-b s i e 92) 0) (and (fx= k wn) (_cu/ci-match? s i word 0 wn)))
         (t (equal (bytes-ascii-downcase (css-unescape-go s i e (strbuf-new wn))) word)))))
 
   ;; Index of the `)` closing an unquoted url(...) argument from i (a backslash escapes the next byte), or n.
@@ -247,30 +231,16 @@
   (def- strip-css-comments ((s str)) -> str
     (if (fx< (string-find s "/*" 0) 0) s (strip-css-comments-go s 0 (len s) nil (strbuf-new (len s)))))
 
-  ;; Byte loop scanning [i, n) for ch when n < (len s) so short-slice checks never scan to EOF.
-  (def- find-b-loop ((s str) (i i64) (n i64) (ch i64)) -> i64
-    (cond
-      ((fx>= i n) -1)
-      ((fx= (byte s i) ch) i)
-      (t (find-b-loop s (fx+ i 1) n ch))))
-
   ;; Find first index of byte ch in [i, n), using native bytes-find-byte when n reaches end of s.
   (def- find-b ((s str) (i i64) (n i64) (ch i64)) -> i64
     (cond
       ((fx>= i n) -1)
       ((fx>= n (len s)) (bytes-find-byte s i ch))
-      (t (find-b-loop s i n ch))))
-
-  ;; True when s contains any ASCII uppercase byte.
-  (def- has-upper? ((s str) (i i64) (n i64)) -> bool
-    (cond
-      ((fx>= i n) nil)
-      ((and (fx>= (byte s i) 65) (fx<= (byte s i) 90)) t)
-      (t (has-upper? s (fx+ i 1) n))))
+      (t (_cu/find-char s i n ch))))
 
   ;; ASCII lowercase without allocation when already lowercase.
   (def- fast-lo ((s str)) -> str
-    (if (has-upper? s 0 (len s)) (bytes-ascii-downcase s) s))
+    (if (_cu/has-upper? s 0 (len s)) (bytes-ascii-downcase s) s))
 
   ;; Saturating specificity key a * 10^12 + b * 10^6 + c, each count clamped to [0, 999999]: keys order exactly as
   ;; the (a, b, c) triples do (Selectors 4 compares them lexicographically, so no number of classes outranks one id)
@@ -616,7 +586,7 @@
 
   ;; Tri-state value of one parenthesized clause body: nested group, `not`, `name: value`, range or boolean feature.
   (def- media-clause ((c str) (vw-px i64) (dark bool) (dep i64)) -> i64
-    (let* ((n (len c)) (col (find-b-loop c 0 n 58)) (op (media-op-pos c 0 n)))
+    (let* ((n (len c)) (col (_cu/find-char c 0 n 58)) (op (media-op-pos c 0 n)))
       (cond
         ((or (fx= n 0) (fx> dep 8)) -1)
         ((fx= (byte c 0) 40) (media-terms c 0 n 0 1 0 vw-px dark (fx+ dep 1)))
@@ -758,7 +728,7 @@
   (def- nest-amp ((c str) (p str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx> (strbuf-len sb) 512)
       ""
-      (let ((j (find-b-loop c i n 38)))
+      (let ((j (_cu/find-char c i n 38)))
         (if (fx< j 0)
           (let ((tot (fx+ (strbuf-len sb) (fx- n i))))
             (if (fx> tot 512) "" (strbuf-to-str (strbuf-push-slice! sb c i n))))
@@ -775,7 +745,7 @@
       (t (let ((c (trim (car cs))) (p (trim (car ps))))
            (if (or (fx= (len c) 0) (fx= (len p) 0) (fx> (len c) 512) (fx> (len p) 512))
              (nest-comb pall (cdr ps) cs acc (fx- cap 1))
-             (let ((amp? (fx>= (find-b-loop c 0 (len c) 38) 0)))
+             (let ((amp? (fx>= (_cu/find-char c 0 (len c) 38) 0)))
                (if (and (not amp?) (fx> (fx+ (fx+ (len p) (len c)) 1) 512))
                  (nest-comb pall (cdr ps) cs acc (fx- cap 1))
                  (let* ((c2 (if amp? c (strbuf-to-str (strbuf-push-slice! (strbuf-push-slice! (strbuf-new (fx+ (len c) 2)) "& " 0 2) c 0 (len c)))))
@@ -1085,16 +1055,12 @@
     (let* ((neg (and (fx< i0 n) (fx= (byte s i0) 45)))
            (i (if (and (fx< i0 n) (or (fx= (byte s i0) 45) (fx= (byte s i0) 43))) (fx+ i0 1) i0))
            (ip (read-dec-px s i n 0))
-           (ie (int-digits-end s i n))
+           (ie (_cu/digit-end s i n))
            (has-frac (and (fx< ie n) (fx= (byte s ie) 46)))
-           (fe (if has-frac (int-digits-end s (fx+ ie 1) n) ie))
+           (fe (if has-frac (_cu/digit-end s (fx+ ie 1) n) ie))
            (fr (if has-frac (frac-milli s (fx+ ie 1) fe 0 100) 0))
            (v (fx+ (fx* (if (fx> ip 1000000) 1000000 ip) 1000) fr)))
       (if (or (fx= fe i) (and has-frac (fx= ie i) (fx= fe (fx+ ie 1)))) (cons 0 i0) (cons (if neg (fx- 0 v) v) fe))))
-
-  ;; End of the decimal digit run from i.
-  (def- int-digits-end ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (fx>= (byte s i) 48) (fx<= (byte s i) 57)) (int-digits-end s (fx+ i 1) n) i))
 
   ;; Thousandths of the fraction digits s[i, e) (at most three are significant).
   (def- frac-milli ((s str) (i i64) (e i64) (acc i64) (scale i64)) -> i64
@@ -1154,7 +1120,7 @@
                 (or (fx= (byte s (fx+ i 1)) 97) (fx= (byte s (fx+ i 1)) 65))
                 (or (fx= (byte s (fx+ i 2)) 114) (fx= (byte s (fx+ i 2)) 82))
                 (fx= (byte s (fx+ i 3)) 40)
-                (or (fx= i 0) (not (ident-byte? (byte s (fx- i 1))))))
+                (or (fx= i 0) (not (_cu/ident-byte? (byte s (fx- i 1))))))
            i)
           (t (find-var-call s (fx+ i 1) n))))))
 
@@ -1302,27 +1268,19 @@
            (v (fx- l (fx/ (fx* a m1) 1000))))
       (c255 (fx/ (fx* v 255) 1000))))
 
-  ;; Fast zero-alloc hex digit value (0..15), or -1.
-  (def- hex-d ((b i64)) -> i64
-    (cond
-      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-      ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-      ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-      (t -1)))
-
   ;; Fast zero-alloc #rgb / #rrggbb decoder, or -1 if invalid/other length.
   (def- fast-hex-rgba ((s str) (n i64)) -> i64
     (cond
       ((fx= n 7)
-       (let ((d0 (hex-d (byte s 1))) (d1 (hex-d (byte s 2))) (d2 (hex-d (byte s 3)))
-             (d3 (hex-d (byte s 4))) (d4 (hex-d (byte s 5))) (d5 (hex-d (byte s 6))))
+       (let ((d0 (_cu/hexv (byte s 1))) (d1 (_cu/hexv (byte s 2))) (d2 (_cu/hexv (byte s 3)))
+             (d3 (_cu/hexv (byte s 4))) (d4 (_cu/hexv (byte s 5))) (d5 (_cu/hexv (byte s 6))))
          (if (or (fx< d0 0) (fx< d1 0) (fx< d2 0) (fx< d3 0) (fx< d4 0) (fx< d5 0))
            -1
            (fxor (fxshl (fxor (fxshl d0 4) d1) 24)
                  (fxor (fxshl (fxor (fxshl d2 4) d3) 16)
                        (fxor (fxshl (fxor (fxshl d4 4) d5) 8) 255))))))
       ((fx= n 4)
-       (let ((r (hex-d (byte s 1))) (g (hex-d (byte s 2))) (b (hex-d (byte s 3))))
+       (let ((r (_cu/hexv (byte s 1))) (g (_cu/hexv (byte s 2))) (b (_cu/hexv (byte s 3))))
          (if (or (fx< r 0) (fx< g 0) (fx< b 0))
            -1
            (fxor (fxshl (fx* r 17) 24)
@@ -1401,7 +1359,7 @@
 
   ;; End of the simple-selector name starting at i (letters, digits, `-`, `_`).
   (def- sel-name-end ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ident-byte? (byte s i))) (sel-name-end s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ident-byte? (byte s i))) (sel-name-end s (fx+ i 1) n) i))
 
   ;; Index bucket of a selector's rightmost compound, a necessary condition for any element it matches: `#id`, `.class` (first class), `t:tag`, or `*` (universal / attribute-only / pseudo-only compounds).
   (def css-rule-bucket-key ((sel str)) -> str
@@ -1414,7 +1372,7 @@
       (cond
         ((fx>= hs1 0) (cat "#" (sub s (fx+ hs1 1) (sel-name-end s (fx+ hs1 1) n))))
         ((fx>= ds1 0) (cat "." (sub s (fx+ ds1 1) (sel-name-end s (fx+ ds1 1) n))))
-        ((and (fx< c0 n) (ident-start-byte? (byte s c0))) (cat "t:" (bytes-ascii-downcase (sub s c0 (sel-name-end s c0 n)))))
+        ((and (fx< c0 n) (_cu/name-start? (byte s c0))) (cat "t:" (bytes-ascii-downcase (sub s c0 (sel-name-end s c0 n)))))
         (t "*"))))
 
   (def css-cascade-decls-for-elem ((sheet CssSheet) (tag str) (id-val str) (classes (list str))

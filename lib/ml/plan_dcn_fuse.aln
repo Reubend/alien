@@ -20,6 +20,7 @@
 
 (module ml.plan_dcn_fuse
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.tensor :as ten)
   (import ml.bin_codec :as bc)
   (import ml.cuda_dcn_fused :as dcn)
@@ -45,25 +46,9 @@
   ;; Shared helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; True when v is one of vs.
-  (def- str-in-p ((v str) (vs (list str))) -> bool
-    (cond ((null vs) nil) ((equal v (car vs)) t) (t (str-in-p v (cdr vs)))))
-
-  ;; True for the floating dtypes LT_GEMM operands and results may have.
-  (def- fp-dt-p ((dt sym)) -> bool
-    (or (eq dt 'f32) (eq dt 'bf16) (eq dt 'f16)))
-
-  ;; True for the 16-bit floating dtypes.
-  (def- half-p ((dt sym)) -> bool
-    (or (eq dt 'bf16) (eq dt 'f16)))
-
   ;; Positive integer ceiling division.
   (def- cdiv ((a i64) (b i64)) -> i64
     (if (fx<= a 0) 0 (fx/ (fx+ a (fx- b 1)) b)))
-
-  ;; "r:i".
-  (def- rref ((i i64)) -> str
-    (cat "r:" (str i)))
 
   ;; True when positive m * n * k < 2^27 (134217728) without overflowing 61-bit signed fixnums.
   (def- small-f32-fma-p ((m i64) (n i64) (k i64)) -> bool
@@ -161,7 +146,7 @@
     (let ((v (if (null tk) "" (car tk))) (k (length tk)))
       (cond
         ((and (fx>= k 3) (equal v "CAST")) (cadr tk))
-        ((and (fx>= k 3) (str-in-p v '("FILL" "ARANGE" "ALLOC"))) (cadr tk))
+        ((and (fx>= k 3) (_cu/str-in-list? v '("FILL" "ARANGE" "ALLOC"))) (cadr tk))
         ((and (fx= k 8) (equal v "GEMM")) (map-get-or dm (cadr tk) ""))
         ((and (fx>= k 10) (equal v "LT_GEMM"))
          (cond
@@ -171,7 +156,7 @@
         ((and (fx>= k 11) (equal v "LT_GEMM_ACC")) (if (fx>= k 12) (at tk 11) (map-get-or dm (at tk 2) "")))
         ((and (fx>= k 3) (or (equal v "EW_UNARY") (equal v "REDUCE_AXIS"))) (map-get-or dm (at tk 2) ""))
         ((and (fx= k 4) (equal v "EW_BINARY"))
-         (if (str-in-p (cadr tk) '("eq" "ne" "lt" "le" "gt" "ge")) "bool" (map-get-or dm (at tk 2) "")))
+         (if (_cu/str-in-list? (cadr tk) '("eq" "ne" "lt" "le" "gt" "ge")) "bool" (map-get-or dm (at tk 2) "")))
         (t ""))))
 
   ;; Product of two non-negative element counts, or -1 when either is unknown.
@@ -183,7 +168,7 @@
     (let ((v (if (null tk) "" (car tk))) (k (length tk)))
       (cond
         ((and (fx= k 3) (equal v "CAST")) (map-get-or nm (at tk 2) -1))
-        ((and (fx>= k 3) (str-in-p v '("FILL" "ARANGE" "ALLOC"))) (tok-int (at tk 2)))
+        ((and (fx>= k 3) (_cu/str-in-list? v '("FILL" "ARANGE" "ALLOC"))) (tok-int (at tk 2)))
         ((and (fx= k 8) (equal v "GEMM")) (nel-mul (tok-int (at tk 3)) (tok-int (at tk 4))))
         ((and (fx>= k 10) (equal v "LT_GEMM"))
          (if (s/starts-with (cadr tk) "drelu_bgrad")
@@ -201,7 +186,7 @@
     (if (fx>= i n)
       (cons dm nm)
       (let* ((tk (map-get-or tab i nil)) (dt (line-dt tk dm)) (ne (line-nel tk nm)))
-        (infer-types tab (fx+ i 1) n (if (equal dt "") dm (put dm (rref i) dt)) (if (fx< ne 0) nm (put nm (rref i) ne))))))
+        (infer-types tab (fx+ i 1) n (if (equal dt "") dm (put dm (_cu/rref i) dt)) (if (fx< ne 0) nm (put nm (_cu/rref i) ne))))))
 
   ;; Seeds a ref -> value map from caller (ref . value) pairs, values through f.
   (def- seed-map ((ps (list any)) (num bool) (acc any)) -> any
@@ -215,7 +200,7 @@
 
   ;; Plan verbs that only read their operands and write a fresh result register.
   (def- pure-verb-p ((v str)) -> bool
-    (str-in-p v '("FILL" "ARANGE" "EW_UNARY" "EW_BINARY" "EW_TERNARY" "EW_CHAIN" "CAST" "COPY_STRIDED" "CONCAT2"
+    (_cu/str-in-list? v '("FILL" "ARANGE" "EW_UNARY" "EW_BINARY" "EW_TERNARY" "EW_CHAIN" "CAST" "COPY_STRIDED" "CONCAT2"
                   "GEMM" "BMM" "QGEMM" "GEMM_EPI" "LT_GEMM" "LT_GEMM_ACC" "REDUCE_AXIS" "GATHER" "QGATHER"
                   "EMBEDDING_BAG" "JAGGED_TO_PADDED" "PADDED_TO_JAGGED" "ARGSORT" "BUCKETIZE" "UNIQUE_CONSECUTIVE"
                   "HSTU_ATTN_FWD" "TBE_FWD" "TBE_QUANT_FWD" "INTERACT_DOT_FWD" "LAYERNORM_FWD" "KERNEL_LAUNCH"
@@ -231,15 +216,11 @@
                    (s/starts-with (cadr tk) "dgelu_bgrad")))
           (write-tok-p (cdr tk)))))
 
-  ;; True when j is in is.
-  (def- has-int-p ((is (list i64)) (j i64)) -> bool
-    (cond ((null is) nil) ((fx= (car is) j) t) (t (has-int-p (cdr is) j))))
-
   ;; True when a line in [j, hi) outside is is a barrier.
   (def- barrier-in-p ((c Pc) (is (list i64)) (j i64) (hi i64)) -> bool
     (cond
       ((fx>= j hi) nil)
-      ((and (not (has-int-p is j)) (barrier-line-p c j)) t)
+      ((and (not (_cu/has-int-p is j)) (barrier-line-p c j)) t)
       (t (barrier-in-p c is (fx+ j 1) hi))))
 
   ;; Smallest (or, with big, largest) element of a non-empty list.
@@ -258,7 +239,7 @@
   (def- gemm-parts ((c Pc) (g i64) (eps (list str))) -> any
     (let* ((tk (ln c g)) (k (length tk)) (v (if (null tk) "" (car tk)))
            (gemm (and (fx= k 8) (equal v "GEMM")))
-           (lt (and (or (fx= k 10) (fx= k 11)) (equal v "LT_GEMM") (str-in-p (cadr tk) eps)))
+           (lt (and (or (fx= k 10) (fx= k 11)) (equal v "LT_GEMM") (_cu/str-in-list? (cadr tk) eps)))
            (o (if lt 5 3))
            (m (if (or gemm lt) (tok-int (at tk o)) -1))
            (n (if (or gemm lt) (tok-int (at tk (fx+ o 1))) -1))
@@ -266,7 +247,7 @@
            (ta (if (or gemm lt) (at tk (fx+ o 3)) ""))
            (tb (if (or gemm lt) (at tk (fx+ o 4)) "")))
       (if (and (or gemm lt) (fx> m 0) (fx> n 0) (fx> kk 0) (fx<= m 2147483647) (fx<= n 2147483647)
-               (fx<= kk 2147483647) (fx> (nel-mul m n) 0) (str-in-p ta '("0" "1")) (str-in-p tb '("0" "1")))
+               (fx<= kk 2147483647) (fx> (nel-mul m n) 0) (_cu/str-in-list? ta '("0" "1")) (_cu/str-in-list? tb '("0" "1")))
         (list (cadr (if lt (cdr tk) tk)) (at tk (if lt 3 2)) (if (and lt (not (equal (at tk 4) "none"))) (at tk 4) "")
               (if lt (cadr tk) "none") m n kk (equal ta "1") (equal tb "1") (if (and lt (fx= k 11)) (at tk 10) ""))
         nil)))
@@ -277,7 +258,7 @@
 
   ;; The ref added to register cur by EW_BINARY add line j (either order), or "".
   (def- add-other ((c Pc) (j i64) (cur i64)) -> str
-    (let* ((tk (if (fx>= j 0) (ln c j) nil)) (me (rref cur)))
+    (let* ((tk (if (fx>= j 0) (ln c j) nil)) (me (_cu/rref cur)))
       (cond
         ((not (and (fx= (length tk) 4) (equal (car tk) "EW_BINARY") (equal (cadr tk) "add"))) "")
         ((and (equal (at tk 2) me) (not (equal (at tk 3) me))) (at tk 3))
@@ -293,13 +274,13 @@
            (gdt (if (equal (at gp 9) "") adt (at gp 9)))
            (w (sole c g))
            (wtk (if (fx>= w 0) (ln c w) nil))
-           (widen (and (not (equal gdt "f32")) (equal wtk (list "CAST" "f32" (rref g)))))
+           (widen (and (not (equal gdt "f32")) (equal wtk (list "CAST" "f32" (_cu/rref g)))))
            (cur (if widen w g))
            (odt (if widen "f32" (at gp 9)))
            (rdt (if widen "f32" gdt))
            (j (sole c cur))
            (cref (add-other c j cur))
-           (ok (and (fp-dt-p (sym adt)) (equal adt (dt-of c (at gp 1))) (not (equal cref "")) (or half (equal gdt "f32"))
+           (ok (and (_cu/fp-dt-p (sym adt)) (equal adt (dt-of c (at gp 1))) (not (equal cref "")) (or half (equal gdt "f32"))
                     (equal (dt-of c cref) rdt) (fx= (nel-of c cref) (fx* m n))
                     (or big-f32 (not (equal adt "f32")) (small-f32-fma-p m n k)))))
       (if (not ok)
@@ -332,7 +313,7 @@
   (def- match-bgrad ((c Pc) (g i64) (gp (list any))) -> (? Rw)
     (let* ((a (at gp 0)) (b (at gp 1)) (adt (dt-of c a)) (bdt (dt-of c b))
            (m (at gp 4)) (n (at gp 5)) (k (at gp 6)) (tb (at gp 8))
-           (j (if (and (fp-dt-p (sym adt)) (equal adt bdt) (not (equal a b))) (find-k-reduce c 0 g b n k tb) -1)))
+           (j (if (and (_cu/fp-dt-p (sym adt)) (equal adt bdt) (not (equal a b))) (find-k-reduce c 0 g b n k tb) -1)))
       (if (or (fx< j 0) (not (before-p a (if (fx< j g) j g))) (not (before-p b (if (fx< j g) j g))))
         nil
         (let* ((early (fx< j g)) (p (if early j g)) (d (if early g j))
@@ -423,7 +404,7 @@
              (nr (cond ((fx>= q 0) (map-get-or pm (cons pos q) -1)) ((null r) 0) (t (map-reg om pm alias (cdr r))))))
         (cond
           ((fx< nr 0) nil)
-          ((fx>= q 0) (remap-toks (cdr toks) om pm alias pos (cons (rref nr) acc)))
+          ((fx>= q 0) (remap-toks (cdr toks) om pm alias pos (cons (_cu/rref nr) acc)))
           ((null r) (remap-toks (cdr toks) om pm alias pos (cons tok acc)))
           (t (remap-toks (cdr toks) om pm alias pos (cons (cat (car r) (str nr)) acc)))))))
 
@@ -544,22 +525,22 @@
     (cat "pdf_dcn_fwd_" (str dt) "_" (str bdt)
          (cond
            ((eq dt 'f32) (if (dcn/dcn-f32-2d-p cols) "_2d" "_flat"))
-           ((and (half-p dt) (fx= (fxmod cols 4) 0)) "_v8")
+           ((and (_cu/half-dt-p dt) (fx= (fxmod cols 4) 0)) "_v8")
            (t "_u32"))))
 
   ;; Cross forward AST out = round(fma(x0, y + b, x)) for (dt, bias dtype, cols), or nil when unsupported
   ;; (a 16-bit f32-bias form needs cols % 4 == 0; otherwise the bias dtype must equal dt).
   (def dcn-fwd-kernel-ast ((dt sym) (bdt sym) (cols i64)) -> any
     (cond
-      ((not (and (fp-dt-p dt) (fp-dt-p bdt) (fx> cols 0))) nil)
+      ((not (and (_cu/fp-dt-p dt) (_cu/fp-dt-p bdt) (fx> cols 0))) nil)
       ((eq bdt dt) (dcn/dcn-cross-fwd-ast dt t 'none cols))
-      ((and (half-p dt) (eq bdt 'f32) (fx= (fxmod cols 4) 0)) (fwd-f32b-ast dt))
+      ((and (_cu/half-dt-p dt) (eq bdt 'f32) (fx= (fxmod cols 4) 0)) (fwd-f32b-ast dt))
       (t nil)))
 
   ;; KERNEL_LAUNCH line of the cross forward kernel kid writing out from x0, y, bias, x.
   (def dcn-fwd-launch ((kid i64) (dt sym) (bdt sym) (rows i64) (cols i64) (x0 str) (y str) (b str) (x str) (out str)) -> str
     (let* ((g
-             (if (and (half-p dt) (not (eq bdt dt)))
+             (if (and (_cu/half-dt-p dt) (not (eq bdt dt)))
                (let ((raw (cdiv (fx* rows (fx/ cols 4)) 512)))
                  (list
                    (cond
@@ -689,7 +670,7 @@
   (def dcn-dy-kernel-ast ((dt sym) (cols i64)) -> any
     (cond
       ((eq dt 'f32) (dy-f32-ast))
-      ((and (half-p dt) (fx> cols 0) (fx= (fxmod cols 4) 0)) (dy-vec8-ast dt))
+      ((and (_cu/half-dt-p dt) (fx> cols 0) (fx= (fxmod cols 4) 0)) (dy-vec8-ast dt))
       (t nil)))
 
   ;; Kernel cache key of the dbias stage-2 kernel for the gradient dtype.
@@ -780,14 +761,14 @@
   (def- bias-of ((e ten/Tensor) (n i64)) -> any
     (if (eq (node-op e) 'expand)
       (let* ((src (car (node-ins e))) (sh (ten/tensor-shape src)))
-        (if (and (fx= (length sh) 1) (fx= (car sh) n) (fp-dt-p (ten/tensor-dtype src))) src nil))
+        (if (and (fx= (length sh) 1) (fx= (car sh) n) (_cu/fp-dt-p (ten/tensor-dtype src))) src nil))
       nil))
 
   ;; Bias of a widened 16-bit bias (cast f32 of a dt [N] tensor) or the f32 [N] bias itself.
   (def- bias-source ((b any) (dt sym)) -> any
     (cond
       ((null b) nil)
-      ((and (half-p dt) (eq (node-op b) 'cast) (eq (ten/tensor-dtype (car (node-ins b))) dt)) (car (node-ins b)))
+      ((and (_cu/half-dt-p dt) (eq (node-op b) 'cast) (eq (ten/tensor-dtype (car (node-ins b))) dt)) (car (node-ins b)))
       ((eq (ten/tensor-dtype b) 'f32) b)
       (t nil)))
 
@@ -850,7 +831,7 @@
     (let* ((sh (ten/tensor-shape tn))
            (dt (ten/tensor-dtype tn))
            (z (cond ((eq dt 'f32) tn)
-                    ((and (half-p dt) (eq (node-op tn) 'cast)) (car (node-ins tn)))
+                    ((and (_cu/half-dt-p dt) (eq (node-op tn) 'cast)) (car (node-ins tn)))
                     (t nil)))
            (ok-z (and (not (null z)) (fx= (length sh) 2) (eq (ten/tensor-dtype z) 'f32)
                       (or (eq dt 'f32) (inner-p z ctx memo))))
@@ -916,10 +897,6 @@
           (let ((p (nel-mul acc d)))
             (if (fx< p 0) -1 (numel (cdr sh) p)))))))
 
-  ;; Last element of a non-empty shape.
-  (def- last-dim ((sh (list i64))) -> i64
-    (if (null (cdr sh)) (car sh) (last-dim (cdr sh))))
-
   ;; AccMatch of root tn = add(p, c) where p is an inner [.., M, K] @ [K, N] matmul of tn's dtype and c a full-shape
   ;; operand of the same dtype that is not a broadcast, or nil. big-f32 admits strict-f32 GEMMs of 2^27 or more
   ;; multiply-adds; a 16-bit sum (rounded once instead of twice) needs half.
@@ -929,11 +906,11 @@
            (ins (if (and (eq (node-op p) 'matmul) (inner-p p ctx memo)) (node-ins p) nil))
            (a (if (fx= (length ins) 2) (car ins) nil)) (b (if (null a) nil (cadr ins)))
            (sa (if (null a) nil (ten/tensor-shape a))) (sb (if (null b) nil (ten/tensor-shape b)))
-           (ok (and (not (null a)) (fp-dt-p dt) (or half (eq dt 'f32)) (fx>= (length sa) 2) (fx= (length sb) 2)
+           (ok (and (not (null a)) (_cu/fp-dt-p dt) (or half (eq dt 'f32)) (fx>= (length sa) 2) (fx= (length sb) 2)
                     (eq (ten/tensor-dtype a) dt) (eq (ten/tensor-dtype b) dt) (eq (ten/tensor-dtype c) dt)
                     (equal (ten/tensor-shape c) sh) (equal (ten/tensor-shape p) sh) (not (eq (node-op c) 'expand))
                     (not (equal (ten/tensor-id c) (ten/tensor-id p)))
-                    (fx= (last-dim sa) (car sb)) (fx> (car sb) 0) (fx> (cadr sb) 0) (fx> (numel sa 1) 0)
+                    (fx= (_cu/last-i64 sa) (car sb)) (fx> (car sb) 0) (fx> (cadr sb) 0) (fx> (numel sa 1) 0)
                     (fx< (numel sa 1) 2147483648) (fx< (cadr sb) 2147483648) (fx< (car sb) 2147483648)))
            (m (if ok (fx/ (numel sa 1) (car sb)) 0)))
       (if (and ok (or big-f32 (not (eq dt 'f32)) (small-f32-fma-p m (cadr sb) (car sb))))
@@ -987,7 +964,7 @@
     (if (eq (node-op tn) 'sum)
       (let* ((nd (ten/tensor-node tn)) (attrs (at nd 3)) (src (car (node-ins tn))))
         (if (and (pairp attrs) (fixnump (car attrs)) (fx= (car attrs) 0) (fx= (length (ten/tensor-shape src)) 2)
-                 (fp-dt-p (ten/tensor-dtype src)))
+                 (_cu/fp-dt-p (ten/tensor-dtype src)))
           src nil))
       nil))
 
@@ -995,7 +972,7 @@
   (def- bg-pair ((p ten/Tensor) (q ten/Tensor)) -> (? BgMatch)
     (let* ((ins (node-ins p)) (a (car ins)) (b (cadr ins)) (dt (ten/tensor-dtype p))
            (sa (ten/tensor-shape a)) (sb (ten/tensor-shape b)))
-      (if (and (fx= (length sa) 2) (fx= (length sb) 2) (fp-dt-p dt) (eq (ten/tensor-dtype a) dt) (eq (ten/tensor-dtype b) dt)
+      (if (and (fx= (length sa) 2) (fx= (length sb) 2) (_cu/fp-dt-p dt) (eq (ten/tensor-dtype a) dt) (eq (ten/tensor-dtype b) dt)
                (eq (ten/tensor-dtype q) dt) (fx= (cadr sa) (car sb)) (mul8-p (car sa)) (mul8-p (car sb)) (mul8-p (cadr sb)))
         (make-bgmatch p q a b (car sa) (cadr sb) (car sb) dt)
         nil)))
@@ -1045,12 +1022,12 @@
   (def dcn-cfg-error ((c DcnCfg)) -> str
     (let ((dt (dcncfg-dt c)) (cols (dcncfg-cols c)) (rows (dcncfg-rows c)))
       (cond
-        ((not (and (fp-dt-p dt) (fp-dt-p (dcncfg-x-dt c)) (fp-dt-p (dcncfg-b-dt c)) (fp-dt-p (dcncfg-grad-dt c))))
+        ((not (and (_cu/fp-dt-p dt) (_cu/fp-dt-p (dcncfg-x-dt c)) (_cu/fp-dt-p (dcncfg-b-dt c)) (_cu/fp-dt-p (dcncfg-grad-dt c))))
          "dtypes must be f32 / bf16 / f16")
         ((not (and (fx> rows 1) (fx> cols 0) (fx>= (dcncfg-layers c) 1) (fx<= (dcncfg-layers c) 64)
                    (fx< rows 65536) (fx< cols 65536)))
          "rows in 2..65535, cols in 1..65535, layers in 1..64")
-        ((and (half-p dt) (not (fx= (fxmod cols 4) 0))) "16-bit DCN needs cols % 4 == 0")
+        ((and (_cu/half-dt-p dt) (not (fx= (fxmod cols 4) 0))) "16-bit DCN needs cols % 4 == 0")
         ((null (dcn-fwd-kernel-ast dt (dcncfg-b-dt c) cols)) "bias dtype must be f32 or the activation dtype")
         (t ""))))
 
@@ -1179,7 +1156,7 @@
 
   ;; Appends one line, returning (ref . accumulator).
   (def- emit ((a La) (line str)) -> (pair str La)
-    (cons (rref (la-n a)) (make-la (cons line (la-rev a)) (fx+ (la-n a) 1))))
+    (cons (_cu/rref (la-n a)) (make-la (cons line (la-rev a)) (fx+ (la-n a) 1))))
 
   ;; "p:i".
   (def- pref ((i i64)) -> str
@@ -1324,7 +1301,7 @@
                   (error (cat "dcn-fused-plan: expected " (str need-k) " positive kernel ids, got " (str (length kids))))))
            (dt (dcncfg-dt c)) (gdt (dcncfg-grad-dt c)) (m (dcncfg-rows c)) (n (dcncfg-cols c))
            (e0 (if (eq (dcncfg-x-dt c) dt) (cons "p:0" (make-la nil 0)) (emit (make-la nil 0) (cat "CAST " (str dt) " p:0"))))
-           (fw (fwd-layers c (car kids) (if (dcn-f32-nn-p c) (last-dim kids) -1) (car e0) (car e0) 0 nil (cdr e0)))
+           (fw (fwd-layers c (car kids) (if (dcn-f32-nn-p c) (_cu/last-i64 kids) -1) (car e0) (car e0) 0 nil (cdr e0)))
            (xs (car fw)))
       (if (not (dcncfg-train c))
         (let ((ez (emit (at fw 1) (cat "LT_GEMM bias " (car xs) " " (pref (dcn-hw-input c)) " " (pref (dcn-hb-input c))

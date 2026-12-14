@@ -8,6 +8,7 @@
           sx-is-list? sx-list-vals)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import unicode :as uc)
   (import browser.limits :as lim)
 
@@ -34,13 +35,9 @@
   (def sx-is-list? ((v SxVal)) -> bool (match v ((SxList _) t) (_ nil)))
   (def sx-list-vals ((v SxVal)) -> (list SxVal) (match v ((SxList xs) xs) (_ nil)))
 
-  ;; Check whether a byte is ASCII whitespace.
-  (def- ws-byte? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
-
   ;; Check whether a byte terminates an unquoted atom.
   (def- delim-byte? ((b i64)) -> bool
-    (or (ws-byte? b) (fx= b 40) (fx= b 41) (fx= b 34) (fx= b 59)))
+    (or (_cu/ws? b) (fx= b 40) (fx= b 41) (fx= b 34) (fx= b 59)))
 
   ;; Scan for NUL bytes (0x00) in input buffer using SIMD `bytes-find-byte`.
   (def- has-nul? ((s str) (_i i64) (_n i64)) -> bool
@@ -59,17 +56,9 @@
       n
       (let ((b (byte s i)))
         (cond
-          ((ws-byte? b) (skip-ws-cmt s (fx+ i 1) n))
+          ((_cu/ws? b) (skip-ws-cmt s (fx+ i 1) n))
           ((fx= b 59) (skip-ws-cmt s (skip-to-eol s (fx+ i 1) n) n))
           (t i)))))
-
-  ;; Decode a hex digit byte into 0..15, or -1 if invalid.
-  (def- hex-val ((b i64)) -> i64
-    (cond
-      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-      ((and (fx>= b 65) (fx<= b 70)) (fx+ (fx- b 65) 10))
-      ((and (fx>= b 97) (fx<= b 102)) (fx+ (fx- b 97) 10))
-      (t -1)))
 
   ;; Push a UTF-8 encoded Unicode scalar value into !strbuf.
   (def- push-utf8-cp! ((sb !strbuf) (cp i64)) -> !strbuf
@@ -97,7 +86,7 @@
           (if (or (= cnt 0) (> acc 1114111) (= acc 0) (and (>= acc 55296) (<= acc 57343)))
             (res/Err "ERR_SYNTAX: invalid Unicode scalar in \\u{...}")
             (res/Ok (cons acc (fx+ i 1))))
-          (let ((hv (hex-val b)))
+          (let ((hv (_cu/hex-val-2 b)))
             (if (or (< hv 0) (>= cnt 6))
               (res/Err "ERR_SYNTAX: invalid hex digit in \\u{...}")
               (parse-u-escape s (fx+ i 1) n (+ (* acc 16) hv) (+ cnt 1))))))))
@@ -131,10 +120,6 @@
                   (t (res/Err "ERR_SYNTAX: unsupported string escape"))))))
            (t (read-str-loop s (fx+ i 1) n (strbuf-push-byte! sb b) (+ out-len 1) max-len)))))))
 
-  ;; Bounded single-byte scan strictly within `[i, end)` (never scans past closing quote `q`!).
-  (def- find-byte-bounded ((s str) (i i64) (end i64) (ch i64)) -> i64
-    (cond ((fx>= i end) -1) ((fx= (byte s i) ch) i) (t (find-byte-bounded s (fx+ i 1) end ch))))
-
   ;; Fast zero-strbuf string literal reader: O(n) worst-case even with a trailing backslash in a comment!
   (def- read-str-fast ((s str) (i i64) (n i64) (max-len i64) (no-bs? bool)) -> (res/Result StrStep str)
     (let ((q (bytes-find-byte s i 34)))
@@ -145,7 +130,7 @@
            (res/Err "ERR_LIMIT: string literal exceeds limit")
            (res/Ok (make-strstep (sub s i q) (fx+ q 1)))))
         (t
-         (let ((bs (find-byte-bounded s i q 92)))
+         (let ((bs (_cu/find-char s i q 92)))
            (if (fx< bs 0)
              (if (fx> (fx- q i) max-len)
                (res/Err "ERR_LIMIT: string literal exceeds limit")

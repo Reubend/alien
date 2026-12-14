@@ -25,6 +25,7 @@
           kv-put kv-del)
 
   (import result :as r)
+  (import common_util :as _cu)
 
   ;; ---------------------------------------------------------------------------
   ;; Object model
@@ -521,11 +522,8 @@
     (if (fx>= i (len s)) sb
       (let ((b (byte s i)))
         (if (name-esc? b)
-          (name-into (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 35) (hex-digit (fxshr b 4))) (hex-digit (fxand b 15))) s (fx+ i 1))
+          (name-into (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 35) (_cu/hex-digit-2 (fxshr b 4))) (_cu/hex-digit-2 (fxand b 15))) s (fx+ i 1))
           (name-into (strbuf-push-byte! sb b) s (fx+ i 1))))))
-
-  ;; Uppercase hexadecimal digit byte.
-  (def- hex-digit ((v i64)) -> i64 (if (fx< v 10) (fx+ v 48) (fx+ v 55)))
 
   ;; The escaped form of a name, including the leading slash.
   (def escape-name ((s str)) -> str (strbuf-to-str (name-into (strbuf-push-byte! (strbuf-new (fx+ (len s) 8)) 47) s 0)))
@@ -585,7 +583,7 @@
   ;; Writes two hex digits per byte.
   (def- hex-into ((sb !strbuf) (s str) (i i64)) -> !strbuf
     (if (fx>= i (len s)) sb
-      (hex-into (strbuf-push-byte! (strbuf-push-byte! sb (hex-digit (fxshr (byte s i) 4))) (hex-digit (fxand (byte s i) 15))) s (fx+ i 1))))
+      (hex-into (strbuf-push-byte! (strbuf-push-byte! sb (_cu/hex-digit-2 (fxshr (byte s i) 4))) (_cu/hex-digit-2 (fxand (byte s i) 15))) s (fx+ i 1))))
 
   ;; Explicit heap worklist item for O(1)-stack serialization under Wasm32 --wasm-no-tail-call.
   (data SerItem

@@ -15,6 +15,7 @@
 
 (module ml.fx_import
   (import sjson :as j)
+  (import common_util :as _cu)
   (import str :as s)
   (import sh :as sh)
   (import ml.bin_codec :as bc)
@@ -76,10 +77,6 @@
   ;; Rejects nonarrays and bounds traversal before building typed lists.
   (def- array ((v any) (max-len i64)) -> (vec any)
     (let ((_ (need (and (vecp v) (fx<= (len v) max-len)) "expected bounded array"))) v))
-
-  ;; Chooses the smaller bound before a fixed-width cursor computation.
-  (def- imin ((a i64) (b i64)) -> i64
-    (if (fx< a b) a b))
 
   ;; Exact-integer comparison happens before narrowing (JSON may contain BigInts).
   (def- bounded ((v any) (lo i64) (hi i64)) -> i64
@@ -222,7 +219,7 @@
   (def- tensors ((raw str)) -> Blobs
     (let* ((nb (len raw)) (_ (need (and (fx>= nb 10) (fx<= nb 134217728)) "invalid safetensors size"))
            (_header (need (fx= (bytes-u32-at raw 4) 0) "safetensors header length limit exceeded"))
-           (hlen (bounded (bytes-u32-at raw 0) 2 (imin 1048576 (fx- nb 8))))
+           (hlen (bounded (bytes-u32-at raw 0) 2 (_cu/imin 1048576 (fx- nb 8))))
            (_prefix (need (fx= (byte raw 8) 123) "safetensors header must start with '{'"))
            (base (fx+ 8 hlen)) (_pad (need (header-end-p raw (fx- base 1)) "invalid safetensors padding"))
            (m (object (json-decode (sub raw 8 base) 1048576)))
@@ -631,7 +628,7 @@
         ((or (equal op "sum") (equal op "mean") (equal op "softmax"))
          (let ((_ (arity xs 1 1)) (_fp (float-args xs)))
            (if (equal op "softmax") (softmax (car xs) attrs st) (reduction op (car xs) attrs st))))
-        (t (error (cat "fx: unsupported op " (sub op 0 (imin 96 (len op)))))))))
+        (t (error (cat "fx: unsupported op " (sub op 0 (_cu/imin 96 (len op)))))))))
 
   ;; Tracks a sole user ID or a sentinel for multiply-used or externally visible values.
   (def- users-add ((ks (list str)) (by str) (us (map str str))) -> (map str str)
@@ -912,7 +909,7 @@
         (if (eq (car ck) 'err) ck
           (let ((u (upload s ds bs nil)))
             (if (eq (car u) 'err) u
-              (let* ((ins (append (cdr u) (fxlive-weights live))) (warm (bench-loop live ins (imin 10 reps) 0))
+              (let* ((ins (append (cdr u) (fxlive-weights live))) (warm (bench-loop live ins (_cu/imin 10 reps) 0))
                      (r (if (eq (car warm) 'err) warm (bench-loop live ins reps 0)))
                      (f (free-all s (cdr u) (cons 'ok t))))
                 (cond ((eq (car f) 'err) f) ((eq (car r) 'err) r)

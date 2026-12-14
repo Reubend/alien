@@ -32,6 +32,7 @@
 
 (module ml.cuda_fp8_quant_fused
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (import ml.bin_codec :as bc)
   (export Fp8QuantCfg make-fp8quantcfg fp8quantcfg-p
           fp8quantcfg-src-dt fp8quantcfg-fp8-dt fp8quantcfg-m fp8quantcfg-k fp8quantcfg-eps
@@ -155,20 +156,17 @@
   (def fp8-dequant-grid ((sdt sym) (n i64)) -> (list i64)
     (fp8-quant-1d-grid sdt n))
 
-  (def- dt-tag ((dt sym)) -> str
-    (cond ((eq dt 'bf16) "bf16") ((eq dt 'f16) "f16") (t "f32")))
-
   (def- fmt-tag ((fmt sym)) -> str
     (if (eq fmt 'e4m3) "e4m3" "e5m2"))
 
   ;; Kernel entry names.
-  (def fp8-amax-s1-name ((sdt sym)) -> str (cat "fp8_amax_s1_" (dt-tag sdt)))
+  (def fp8-amax-s1-name ((sdt sym)) -> str (cat "fp8_amax_s1_" (_cu/dt-tag sdt)))
   (def fp8-amax-scale-s2-name () -> str "fp8_amax_scale_s2")
-  (def fp8-quant-tensor-name ((sdt sym) (fdt sym)) -> str (cat "fp8_quant_tensor_" (dt-tag sdt) "_" (fmt-tag fdt)))
-  (def fp8-quant-rowwise-name ((sdt sym) (fdt sym)) -> str (cat "fp8_quant_rowwise_" (dt-tag sdt) "_" (fmt-tag fdt)))
-  (def fp8-quant-transpose-name ((sdt sym) (fdt sym)) -> str (cat "fp8_quant_transpose_" (dt-tag sdt) "_" (fmt-tag fdt)))
-  (def fp8-quant-dual-name ((sdt sym) (fdt sym)) -> str (cat "fp8_quant_dual_" (dt-tag sdt) "_" (fmt-tag fdt)))
-  (def fp8-dequant-name ((fdt sym) (sdt sym)) -> str (cat "fp8_dequant_" (fmt-tag fdt) "_" (dt-tag sdt)))
+  (def fp8-quant-tensor-name ((sdt sym) (fdt sym)) -> str (cat "fp8_quant_tensor_" (_cu/dt-tag sdt) "_" (fmt-tag fdt)))
+  (def fp8-quant-rowwise-name ((sdt sym) (fdt sym)) -> str (cat "fp8_quant_rowwise_" (_cu/dt-tag sdt) "_" (fmt-tag fdt)))
+  (def fp8-quant-transpose-name ((sdt sym) (fdt sym)) -> str (cat "fp8_quant_transpose_" (_cu/dt-tag sdt) "_" (fmt-tag fdt)))
+  (def fp8-quant-dual-name ((sdt sym) (fdt sym)) -> str (cat "fp8_quant_dual_" (_cu/dt-tag sdt) "_" (fmt-tag fdt)))
+  (def fp8-dequant-name ((fdt sym) (sdt sym)) -> str (cat "fp8_dequant_" (fmt-tag fdt) "_" (_cu/dt-tag sdt)))
 
   ;; ---------------------------------------------------------------------------
   ;; Low-Level PTX Helpers & Exact FP8 Converters (sm_90 HW + sm_80 IEEE RNE)
@@ -180,20 +178,8 @@
       ((null (cdr xs)) (car xs))
       (t (cat (car xs) "\n" (join-nl (cdr xs))))))
 
-  (def- lfor ((i i64) (hi i64) (f (fn (i64) (list str)))) -> (list str)
-    (if (fx>= i hi) nil (append (funcall f i) (lfor (fx+ i 1) hi f))))
-
   (def- ptx-hdr ((arch str)) -> (list str)
     (list ".version 8.0" (cat ".target " arch) ".address_size 64" ""))
-
-  (def- elem-shift ((dt sym)) -> i64 (if (eq dt 'f32) 2 1))
-  (def- elem-mask ((dt sym)) -> i64 (if (eq dt 'f32) 3 1))
-
-  (def- ptr-params ((names (list str))) -> (list str)
-    (if (null names) nil
-      (let ((n (car names)))
-        (cons (cat "  .param .u64 p_" n ",")
-              (cons (cat "  .param .u64 p_" n "_len,") (ptr-params (cdr names)))))))
 
   (def- scalar-params ((ps (list (pair str str)))) -> (list str)
     (if (null ps) nil
@@ -232,9 +218,6 @@
     (list (cat "  mul.wide.u32 %rd36, " ra ", " rb ";")
           "  setp.gt.u64 %p1, %rd36, 4294967295; or.pred %p0, %p0, %p1;"))
 
-  (def- chk-len ((lreg str) (rreg str)) -> (list str)
-    (list (cat "  setp.lt.u64 %p1, " lreg ", " rreg "; or.pred %p0, %p0, %p1;")))
-
   (def- chk-align ((preg str) (mask i64)) -> (list str)
     (if (fx= mask 0) nil
       (list (cat "  and.b64 %rd37, " preg ", " (str mask) ";")
@@ -269,16 +252,6 @@
              (cat "  cvt.u32.u16 %r50, %h0; shl.b32 %r50, %r50, 16; mov.b32 " dst ", %r50;")))
       (t (list (cat "  ld.global.nc.b16 %h0, [" addr "];")
                (cat "  cvt.f32.f16 " dst ", %h0;")))))
-
-  ;; Store 1 scalar f32 src as sdt to [%rd_addr] (uses %h0).
-  (def- st-scalar-f32 ((dt sym) (addr str) (src str)) -> (list str)
-    (cond
-      ((eq dt 'f32) (list (cat "  st.global.f32 [" addr "], " src ";")))
-      ((eq dt 'bf16)
-       (list (cat "  cvt.rn.bf16.f32 %h0, " src ";")
-             (cat "  st.global.b16 [" addr "], %h0;")))
-      (t (list (cat "  cvt.rn.f16.f32 %h0, " src ";")
-               (cat "  st.global.b16 [" addr "], %h0;")))))
 
   ;; Convert 1 f32 register `fsrc` -> u32 low byte `dst` (0..255) on sm_80 (IEEE-754 RNE satfinite).
   ;; Uses scratch %r50..%r54, %f38, %p14..%p16.
@@ -405,11 +378,11 @@
   (def- amax-s1-entry ((sdt sym)) -> (list str)
     (let* ((vw (if (eq sdt 'f32) 4 8))
            (vsh (if (eq sdt 'f32) 2 3))
-           (em (elem-mask sdt))
-           (esh (elem-shift sdt)))
+           (em (_cu/elem-mask sdt))
+           (esh (_cu/elem-shift sdt)))
       (append
         (list (cat ".visible .entry " (fp8-amax-s1-name sdt) "("))
-        (ptr-params (list "x" "part_amax"))
+        (_cu/ptr-params (list "x" "part_amax"))
         (scalar-params (list (cons "u32" "N") (cons "u32" "S")))
         (list ")" "{"
               "  .shared .align 16 .b8 sm_m[32];"
@@ -428,8 +401,8 @@
         (chk-grid-exact "x" "%r7")
         (chk-grid-exact "y" "1")
         (chk-grid-exact "z" "1")
-        (list "  cvt.u64.u32 %rd36, %r6;") (chk-len "%rd10" "%rd36")
-        (list "  cvt.u64.u32 %rd36, %r7;") (chk-len "%rd11" "%rd36")
+        (list "  cvt.u64.u32 %rd36, %r6;") (_cu/chk-len "%rd10" "%rd36")
+        (list "  cvt.u64.u32 %rd36, %r7;") (_cu/chk-len "%rd11" "%rd36")
         (chk-align "%rd0" em) (chk-align "%rd1" 3)
         (list "  @%p0 trap;"
               "  mov.u32 %r0, %tid.x; mov.u32 %r1, %ctaid.x;"
@@ -450,7 +423,7 @@
             (list "  mov.b32 %f10, %v0; mov.b32 %f11, %v1; mov.b32 %f12, %v2; mov.b32 %f13, %v3;")
             (amax-acc "%f0" "%f10") (amax-acc "%f0" "%f11")
             (amax-acc "%f0" "%f12") (amax-acc "%f0" "%f13"))
-          (lfor 0 4 (lambda ((vi i64))
+          (_cu/lfor 0 4 (lambda ((vi i64))
             (append
               (unpack-half2 sdt "%f10" "%f11" (cat "%v" (str vi)))
               (amax-acc "%f0" "%f10") (amax-acc "%f0" "%f11")))))
@@ -483,7 +456,7 @@
   (def- amax-scale-s2-entry () -> (list str)
     (append
       (list (cat ".visible .entry " (fp8-amax-scale-s2-name) "("))
-      (ptr-params (list "part_amax" "amax_out" "scale_out" "inv_scale_out"))
+      (_cu/ptr-params (list "part_amax" "amax_out" "scale_out" "inv_scale_out"))
       (scalar-params (list (cons "u32" "S") (cons "f32" "fp8_max") (cons "f32" "eps")))
       (list ")" "{"
             "  .shared .align 16 .b8 sm_m[32];"
@@ -501,9 +474,9 @@
       (chk-pos-finite-f32 "%f4")
       (chk-eps-f32 "%f5")
       (chk-grid-exact "x" "1") (chk-grid-exact "y" "1") (chk-grid-exact "z" "1")
-      (list "  cvt.u64.u32 %rd36, %r6;") (chk-len "%rd10" "%rd36")
+      (list "  cvt.u64.u32 %rd36, %r6;") (_cu/chk-len "%rd10" "%rd36")
       (list "  mov.u64 %rd36, 1;")
-      (chk-len "%rd11" "%rd36") (chk-len "%rd12" "%rd36") (chk-len "%rd13" "%rd36")
+      (_cu/chk-len "%rd11" "%rd36") (_cu/chk-len "%rd12" "%rd36") (_cu/chk-len "%rd13" "%rd36")
       (chk-align "%rd0" 3) (chk-align "%rd1" 3) (chk-align "%rd2" 3) (chk-align "%rd3" 3)
       (list "  @%p0 trap;"
             "  mov.u32 %r0, %tid.x;"
@@ -541,11 +514,11 @@
   (def- quant-tensor-entry ((arch str) (sdt sym) (fdt sym)) -> (list str)
     (let* ((vw (if (eq sdt 'f32) 4 8))
            (vsh (if (eq sdt 'f32) 2 3))
-           (em (elem-mask sdt))
-           (esh (elem-shift sdt)))
+           (em (_cu/elem-mask sdt))
+           (esh (_cu/elem-shift sdt)))
       (append
         (list (cat ".visible .entry " (fp8-quant-tensor-name sdt fdt) "("))
-        (ptr-params (list "x" "scale" "q_out"))
+        (_cu/ptr-params (list "x" "scale" "q_out"))
         (scalar-params (list (cons "u32" "N")))
         (list ")" "{"
               "  .reg .pred %p<18>;"
@@ -559,8 +532,8 @@
         (chk-block 256)
         (list "  setp.eq.u32 %p1, %r6, 0; or.pred %p0, %p0, %p1;")
         (chk-grid-pos-cap "x") (chk-grid-exact "y" "1") (chk-grid-exact "z" "1")
-        (list "  cvt.u64.u32 %rd36, %r6;") (chk-len "%rd10" "%rd36") (chk-len "%rd12" "%rd36")
-        (list "  mov.u64 %rd36, 1;") (chk-len "%rd11" "%rd36")
+        (list "  cvt.u64.u32 %rd36, %r6;") (_cu/chk-len "%rd10" "%rd36") (_cu/chk-len "%rd12" "%rd36")
+        (list "  mov.u64 %rd36, 1;") (_cu/chk-len "%rd11" "%rd36")
         (chk-align "%rd0" em) (chk-align "%rd1" 3)
         (list "  @%p0 trap;"
               "  ld.global.nc.f32 %f30, [%rd1];"
@@ -631,11 +604,11 @@
   (def- quant-rowwise-entry ((arch str) (sdt sym) (fdt sym)) -> (list str)
     (let* ((vw (if (eq sdt 'f32) 4 8))
            (vsh (if (eq sdt 'f32) 2 3))
-           (em (elem-mask sdt))
-           (esh (elem-shift sdt)))
+           (em (_cu/elem-mask sdt))
+           (esh (_cu/elem-shift sdt)))
       (append
         (list (cat ".visible .entry " (fp8-quant-rowwise-name sdt fdt) "("))
-        (ptr-params (list "x" "q_out" "inv_scale_out"))
+        (_cu/ptr-params (list "x" "q_out" "inv_scale_out"))
         (scalar-params (list (cons "u32" "M") (cons "u32" "K") (cons "f32" "fp8_max") (cons "f32" "eps")))
         (list ")" "{"
               "  .shared .align 16 .b8 sm_m[32];"
@@ -654,8 +627,8 @@
               "  setp.eq.u32 %p1, %r7, 0; or.pred %p0, %p0, %p1;")
         (chk-pos-finite-f32 "%f4") (chk-eps-f32 "%f5")
         (chk-grid-exact "x" "%r6") (chk-grid-exact "y" "1") (chk-grid-exact "z" "1")
-        (chk-prod-u32 "%r6" "%r7") (chk-len "%rd10" "%rd36") (chk-len "%rd11" "%rd36")
-        (list "  cvt.u64.u32 %rd36, %r6;") (chk-len "%rd12" "%rd36")
+        (chk-prod-u32 "%r6" "%r7") (_cu/chk-len "%rd10" "%rd36") (_cu/chk-len "%rd11" "%rd36")
+        (list "  cvt.u64.u32 %rd36, %r6;") (_cu/chk-len "%rd12" "%rd36")
         (chk-align "%rd0" em) (chk-align "%rd2" 3)
         (list "  @%p0 trap;"
               "  mov.u32 %r0, %tid.x; mov.u32 %r1, %ctaid.x;"
@@ -681,7 +654,7 @@
             (list "  mov.b32 %f10, %v0; mov.b32 %f11, %v1; mov.b32 %f12, %v2; mov.b32 %f13, %v3;")
             (amax-acc "%f0" "%f10") (amax-acc "%f0" "%f11")
             (amax-acc "%f0" "%f12") (amax-acc "%f0" "%f13"))
-          (lfor 0 4 (lambda ((vi i64))
+          (_cu/lfor 0 4 (lambda ((vi i64))
             (append
               (unpack-half2 sdt "%f10" "%f11" (cat "%v" (str vi)))
               (amax-acc "%f0" "%f10") (amax-acc "%f0" "%f11")))))
@@ -848,13 +821,13 @@
   (def- quant-transpose-entry ((arch str) (sdt sym) (fdt sym) (dual-p bool)) -> (list str)
     (let* ((kname (if dual-p (fp8-quant-dual-name sdt fdt) (fp8-quant-transpose-name sdt fdt)))
            (pnames (if dual-p (list "x" "scale" "q_t" "q_row") (list "x" "scale" "q_t")))
-           (em (elem-mask sdt))
-           (esh (elem-shift sdt))
+           (em (_cu/elem-mask sdt))
+           (esh (_cu/elem-shift sdt))
            (n-rpass (if (eq sdt 'f32) 4 2))
            (vw (if (eq sdt 'f32) 4 8)))
       (append
         (list (cat ".visible .entry " kname "("))
-        (ptr-params pnames)
+        (_cu/ptr-params pnames)
         (scalar-params (list (cons "u32" "M") (cons "u32" "K")))
         (list ")" "{"
               "  .shared .align 16 .b8 sm_t[4352];"
@@ -872,9 +845,9 @@
         (chk-grid-ceil "x" "%r7" 64)
         (chk-grid-ceil "y" "%r6" 64)
         (chk-grid-exact "z" "1")
-        (chk-prod-u32 "%r6" "%r7") (chk-len "%rd10" "%rd36") (chk-len "%rd12" "%rd36")
-        (if dual-p (chk-len "%rd13" "%rd36") nil)
-        (list "  mov.u64 %rd36, 1;") (chk-len "%rd11" "%rd36")
+        (chk-prod-u32 "%r6" "%r7") (_cu/chk-len "%rd10" "%rd36") (_cu/chk-len "%rd12" "%rd36")
+        (if dual-p (_cu/chk-len "%rd13" "%rd36") nil)
+        (list "  mov.u64 %rd36, 1;") (_cu/chk-len "%rd11" "%rd36")
         (chk-align "%rd0" em) (chk-align "%rd1" 3)
         (list "  @%p0 trap;"
               "  ld.global.nc.f32 %f30, [%rd1];"
@@ -891,9 +864,9 @@
               "  and.b32 %r30, %r6, 7; setp.eq.u32 %p5, %r30, 0; and.pred %p4, %p4, %p5;"
               (cat "  and.b32 %r30, %r7, " (str (fx- vw 1)) "; setp.eq.u32 %p5, %r30, 0; and.pred %p4, %p4, %p5;")
               "  @!%p4 bra L_TR_SCAL;")
-        (lfor 0 n-rpass (lambda ((ip i64)) (tr-read-pass arch sdt fdt dual-p ip)))
+        (_cu/lfor 0 n-rpass (lambda ((ip i64)) (tr-read-pass arch sdt fdt dual-p ip)))
         (list "  bar.sync 0;")
-        (lfor 0 2 (lambda ((ip i64)) (tr-write-pass ip)))
+        (_cu/lfor 0 2 (lambda ((ip i64)) (tr-write-pass ip)))
         (list "  bra L_TR_END;"
               ;; Exact scalar fallback for arbitrary odd M/K or unaligned pointers (16 elements/thread in 64x64)
               "L_TR_SCAL:"
@@ -955,11 +928,11 @@
   (def- dequant-entry ((arch str) (fdt sym) (sdt sym)) -> (list str)
     (let* ((vw (if (eq sdt 'f32) 4 8))
            (vsh (if (eq sdt 'f32) 2 3))
-           (em (elem-mask sdt))
-           (esh (elem-shift sdt)))
+           (em (_cu/elem-mask sdt))
+           (esh (_cu/elem-shift sdt)))
       (append
         (list (cat ".visible .entry " (fp8-dequant-name fdt sdt) "("))
-        (ptr-params (list "q_in" "inv_scale" "out"))
+        (_cu/ptr-params (list "q_in" "inv_scale" "out"))
         (scalar-params (list (cons "u32" "M") (cons "u32" "K") (cons "u32" "mode")))
         (list ")" "{"
               "  .reg .pred %p<18>;"
@@ -975,11 +948,11 @@
               "  setp.eq.u32 %p1, %r7, 0; or.pred %p0, %p0, %p1;"
               "  setp.gt.u32 %p1, %r8, 1; or.pred %p0, %p0, %p1;")
         (chk-grid-pos-cap "x") (chk-grid-exact "y" "1") (chk-grid-exact "z" "1")
-        (chk-prod-u32 "%r6" "%r7") (chk-len "%rd10" "%rd36") (chk-len "%rd12" "%rd36")
+        (chk-prod-u32 "%r6" "%r7") (_cu/chk-len "%rd10" "%rd36") (_cu/chk-len "%rd12" "%rd36")
         (list "  cvt.u32.u64 %r15, %rd36;"
               "  setp.eq.u32 %p2, %r8, 0;"
               "  selp.u32 %r30, 1, %r6, %p2; cvt.u64.u32 %rd36, %r30;")
-        (chk-len "%rd11" "%rd36")
+        (_cu/chk-len "%rd11" "%rd36")
         (chk-align "%rd1" 3) (chk-align "%rd2" em)
         (list "  @%p0 trap;"
               "  mov.u32 %r0, %tid.x; mov.u32 %r1, %ctaid.x; mov.u32 %r2, %nctaid.x;"
@@ -1046,7 +1019,7 @@
         (fp8-to-f32-1 arch fdt "%f10" "%r41")
         (list "  mul.rn.f32 %f10, %f10, %f30;"
               (cat "  shl.b64 %rd21, %rd25, " (str esh) "; add.u64 %rd21, %rd2, %rd21;"))
-        (st-scalar-f32 sdt "%rd21" "%f10")
+        (_cu/st-elem sdt "%rd21" "%f10")
         (list "  add.u64 %rd25, %rd25, %rd26; bra L_DQ_SLP;"
               "L_DQ_END:"
               "  ret;" "}"))))
@@ -1113,9 +1086,6 @@
           (sdt (fp8quantcfg-src-dt c)) (fdt (fp8quantcfg-fp8-dt c)))
       (list (make-fp8kspec (fp8-dequant-name fdt sdt) (fp8-dequant-ptx-for arch fdt sdt) 256))))
 
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
   (def- f32a ((v f64)) -> str (cat "s:f32:" (str v)))
 
   ;; Shared helper emitting amax_s1 -> amax_s2 -> (p, amax-reg, scale-reg, inv-scale-reg).
@@ -1125,14 +1095,14 @@
            (s (fp8-amax-splits n))
            (p1 (mr/pe-alloc p0 'f32 s nil)) (part-r (mr/pe-rref (mr/pe-last-reg p1)))
            (p2 (mr/pe-klaunch "fp8-plan" p1 kids (fp8-amax-s1-name sdt) (fp8-amax-s1-grid n) 256
-                              (list (rd sdt x-r) (wr 'f32 part-r) (u32a n) (u32a s))))
+                              (list (_cu/rd sdt x-r) (_cu/wr 'f32 part-r) (_cu/u32a n) (_cu/u32a s))))
            (p3 (mr/pe-alloc p2 'f32 1 nil)) (am-reg (mr/pe-last-reg p3))
            (p4 (mr/pe-alloc p3 'f32 1 nil)) (sc-reg (mr/pe-last-reg p4))
            (p5 (mr/pe-alloc p4 'f32 1 nil)) (is-reg (mr/pe-last-reg p5))
            (p6 (mr/pe-klaunch "fp8-plan" p5 kids (fp8-amax-scale-s2-name) (list 1 1 1) 256
-                              (list (rd 'f32 part-r) (wr 'f32 (mr/pe-rref am-reg))
-                                    (wr 'f32 (mr/pe-rref sc-reg)) (wr 'f32 (mr/pe-rref is-reg))
-                                    (u32a s) (f32a (fp8-max-val fdt)) (f32a (fp8quantcfg-eps c))))))
+                              (list (_cu/rd 'f32 part-r) (_cu/wr 'f32 (mr/pe-rref am-reg))
+                                    (_cu/wr 'f32 (mr/pe-rref sc-reg)) (_cu/wr 'f32 (mr/pe-rref is-reg))
+                                    (_cu/u32a s) (f32a (fp8-max-val fdt)) (f32a (fp8quantcfg-eps c))))))
       (list p6 am-reg sc-reg is-reg)))
 
   ;; Pure PLAN_CREATE builder: per-tensor dynamic FP8 quant (inputs: "x" -> q, amax, scale, inv_scale).
@@ -1145,7 +1115,7 @@
            (p6 (at st 0)) (am-reg (at st 1)) (sc-reg (at st 2)) (is-reg (at st 3))
            (p7 (mr/pe-alloc p6 'u8 n nil)) (q-reg (mr/pe-last-reg p7))
            (p8 (mr/pe-klaunch "fp8-plan" p7 kids (fp8-quant-tensor-name sdt fdt) (fp8-quant-1d-grid sdt n) 256
-                              (list (rd sdt x-r) (rd 'f32 (mr/pe-rref sc-reg)) (wr 'u8 (mr/pe-rref q-reg)) (u32a n))))
+                              (list (_cu/rd sdt x-r) (_cu/rd 'f32 (mr/pe-rref sc-reg)) (_cu/wr 'u8 (mr/pe-rref q-reg)) (_cu/u32a n))))
            (rm (put (put (put (put (map) "q" q-reg) "amax" am-reg) "scale" sc-reg) "inv_scale" is-reg)))
       (make-fp8plan (reverse (mr/mpe-rev p8)) (list q-reg am-reg sc-reg is-reg)
                     (list "q" "amax" "scale" "inv_scale") rm)))
@@ -1160,8 +1130,8 @@
            (p1 (mr/pe-alloc p0 'u8 (fx* m k) nil)) (q-reg (mr/pe-last-reg p1))
            (p2 (mr/pe-alloc p1 'f32 m nil)) (is-reg (mr/pe-last-reg p2))
            (p3 (mr/pe-klaunch "fp8-plan" p2 kids (fp8-quant-rowwise-name sdt fdt) (list m 1 1) 256
-                              (list (rd sdt x-r) (wr 'u8 (mr/pe-rref q-reg)) (wr 'f32 (mr/pe-rref is-reg))
-                                    (u32a m) (u32a k) (f32a (fp8-max-val fdt)) (f32a (fp8quantcfg-eps c)))))
+                              (list (_cu/rd sdt x-r) (_cu/wr 'u8 (mr/pe-rref q-reg)) (_cu/wr 'f32 (mr/pe-rref is-reg))
+                                    (_cu/u32a m) (_cu/u32a k) (f32a (fp8-max-val fdt)) (f32a (fp8quantcfg-eps c)))))
            (rm (put (put (map) "q" q-reg) "inv_scale" is-reg)))
       (make-fp8plan (reverse (mr/mpe-rev p3)) (list q-reg is-reg) (list "q" "inv_scale") rm)))
 
@@ -1175,8 +1145,8 @@
            (p6 (at st 0)) (am-reg (at st 1)) (sc-reg (at st 2)) (is-reg (at st 3))
            (p7 (mr/pe-alloc p6 'u8 (fx* m k) nil)) (qt-reg (mr/pe-last-reg p7))
            (p8 (mr/pe-klaunch "fp8-plan" p7 kids (fp8-quant-transpose-name sdt fdt) (fp8-transpose-grid m k) 256
-                              (list (rd sdt x-r) (rd 'f32 (mr/pe-rref sc-reg)) (wr 'u8 (mr/pe-rref qt-reg))
-                                    (u32a m) (u32a k))))
+                              (list (_cu/rd sdt x-r) (_cu/rd 'f32 (mr/pe-rref sc-reg)) (_cu/wr 'u8 (mr/pe-rref qt-reg))
+                                    (_cu/u32a m) (_cu/u32a k))))
            (rm (put (put (put (put (map) "q_t" qt-reg) "amax" am-reg) "scale" sc-reg) "inv_scale" is-reg)))
       (make-fp8plan (reverse (mr/mpe-rev p8)) (list qt-reg am-reg sc-reg is-reg)
                     (list "q_t" "amax" "scale" "inv_scale") rm)))
@@ -1192,9 +1162,9 @@
            (p7 (mr/pe-alloc p6 'u8 (fx* m k) nil)) (qt-reg (mr/pe-last-reg p7))
            (p8 (mr/pe-alloc p7 'u8 (fx* m k) nil)) (qr-reg (mr/pe-last-reg p8))
            (p9 (mr/pe-klaunch "fp8-plan" p8 kids (fp8-quant-dual-name sdt fdt) (fp8-transpose-grid m k) 256
-                              (list (rd sdt x-r) (rd 'f32 (mr/pe-rref sc-reg))
-                                    (wr 'u8 (mr/pe-rref qt-reg)) (wr 'u8 (mr/pe-rref qr-reg))
-                                    (u32a m) (u32a k))))
+                              (list (_cu/rd sdt x-r) (_cu/rd 'f32 (mr/pe-rref sc-reg))
+                                    (_cu/wr 'u8 (mr/pe-rref qt-reg)) (_cu/wr 'u8 (mr/pe-rref qr-reg))
+                                    (_cu/u32a m) (_cu/u32a k))))
            (rm (put (put (put (put (put (map) "q_row" qr-reg) "q_t" qt-reg) "amax" am-reg) "scale" sc-reg) "inv_scale" is-reg)))
       (make-fp8plan (reverse (mr/mpe-rev p9)) (list qr-reg qt-reg am-reg sc-reg is-reg)
                     (list "q_row" "q_t" "amax" "scale" "inv_scale") rm)))
@@ -1210,8 +1180,8 @@
            (p0 (mr/make-mpe nil 0))
            (p1 (mr/pe-alloc p0 sdt n nil)) (out-reg (mr/pe-last-reg p1))
            (p2 (mr/pe-klaunch "fp8-plan" p1 kids (fp8-dequant-name fdt sdt) (fp8-dequant-grid sdt n) 256
-                              (list (rd 'u8 q-r) (rd 'f32 is-r) (wr sdt (mr/pe-rref out-reg))
-                                    (u32a m) (u32a k) (u32a mode)))))
+                              (list (_cu/rd 'u8 q-r) (_cu/rd 'f32 is-r) (_cu/wr sdt (mr/pe-rref out-reg))
+                                    (_cu/u32a m) (_cu/u32a k) (_cu/u32a mode)))))
       (make-fp8plan (reverse (mr/mpe-rev p2)) (list out-reg) (list "out") (put (map) "out" out-reg))))
 
   ;; Effect-polymorphic kernel loader & plan compile/run/free lifecycles (sm_80 & sm_90).

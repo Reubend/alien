@@ -11,6 +11,7 @@
 
 (module ml.llama3_70b_spec
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.math_pure :as mp)
   (import ml.runtime :as rt)
   (import ml.llama3_70b_tp4 :as l3)
@@ -36,10 +37,7 @@
 
   ;; The tokens one verify appends after accepting n drafts: g_0 .. g_n (the accepted drafts, then the target's token).
   (def sp-accepted-tokens ((outs (list i64)) (n i64)) -> (list i64)
-    (sp-take outs (fx+ n 1) nil))
-  ;; First n elements of xs.
-  (def- sp-take ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) (reverse acc) (sp-take (cdr xs) (fx- n 1) (cons (car xs) acc))))
+    (_cu/list-take-i64-loop outs (fx+ n 1) nil))
 
   ;; Cuts toks after the first stop id or after room tokens: (kept . stopped?).
   (def sp-truncate ((toks (list i64)) (room i64) (stop-ids (list i64))) -> (pair (list i64) bool)
@@ -49,11 +47,8 @@
     (cond
       ((fx<= room 0) (cons (reverse acc) t))
       ((null toks) (cons (reverse acc) nil))
-      ((sp-member (car toks) stop-ids) (cons (reverse (cons (car toks) acc)) t))
+      ((_cu/stop-p (car toks) stop-ids) (cons (reverse (cons (car toks) acc)) t))
       (t (sp-trunc-go (cdr toks) (fx- room 1) stop-ids (cons (car toks) acc)))))
-  ;; True when x is in xs.
-  (def- sp-member ((x i64) (xs (list i64))) -> bool
-    (cond ((null xs) nil) ((fx= x (car xs)) t) (t (sp-member x (cdr xs)))))
 
   ;; Park-Miller minimal-standard generator step (state in 1 .. 2^31 - 2; products stay below 2^47).
   (def sp-rng-next ((x i64)) -> i64
@@ -210,7 +205,7 @@
     -> (pair sym any) (!io !net !try)
     (let ((o (l3/l3-open-opts! sess pg "full" r capacity 1 weights
                                (if (equal kv "bf16") (cat "spec=" (str r)) (cat "spec=" (str r) ",kv=" kv)))))
-      (if (eq (car o) 'err) o (l3/l3-reset! sess 0 (zeros r nil)))))
+      (if (eq (car o) 'err) o (l3/l3-reset! sess 0 (_cu/zeros r nil)))))
 
   ;; Loads a HuggingFace Llama-3 draft directory on this session (rank 0) with a single-sequence greedy engine of
   ;; capacity tokens (lm-mode 'w4 or 'bf16 head) and its captured decode graph: (ok . SpecDraft).
@@ -233,31 +228,15 @@
   (def- ok! ((what str) (r (pair sym any))) -> any !try
     (if (eq (car r) 'ok) (cdr r) (error (cat "llama3_70b_spec: " what ": " (str (cdr r))))))
 
-  ;; R copies of 0 (the placeholder record of ranks 1..3).
-  (def- zeros ((n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (zeros (fx- n 1) (cons 0 acc))))
-
-  ;; Element i of an i64 list.
-  (def- nth-i ((xs (list i64)) (i i64)) -> i64
-    (if (fx= i 0) (car xs) (nth-i (cdr xs) (fx- i 1))))
-
-  ;; n copies of x.
-  (def- sp-repeat ((x i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (sp-repeat x (fx- n 1) (cons x acc))))
-
-  ;; Drops the first n elements.
-  (def- drop ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) xs (drop (cdr xs) (fx- n 1))))
-
   ;; One verify: rank 0 sends (p, toks); others placeholders. Returns (us p toks outs) parsed from the reply.
   (def- verify! ((sess rt/RtSession) (rank i64) (r i64) (p i64) (toks (list i64))) -> (list any) (!io !net !try)
-    (let* ((reply (ok! "verify" (l3/l3-spec! sess (if (fx= rank 0) p 0) (if (fx= rank 0) toks (zeros r nil)))))
-           (us (car reply)) (pb (nth 1 reply)) (rest (drop (cdr (cdr reply)) 0)))
-      (list us pb (sp-take rest r nil) (drop rest r))))
+    (let* ((reply (ok! "verify" (l3/l3-spec! sess (if (fx= rank 0) p 0) (if (fx= rank 0) toks (_cu/zeros r nil)))))
+           (us (car reply)) (pb (nth 1 reply)) (rest (_cu/drop-n (cdr (cdr reply)) 0)))
+      (list us pb (_cu/list-take-i64-loop rest r nil) (_cu/drop-n rest r))))
 
   ;; Pads xs to length n by repeating its last element (the tail rows of a partial prefill chunk).
   (def- pad-to ((xs (list i64)) (n i64)) -> (list i64)
-    (if (fx>= (length xs) n) xs (pad-to (append xs (list (nth-i xs (fx- (length xs) 1)))) n)))
+    (if (fx>= (length xs) n) xs (pad-to (append xs (list (_cu/nth-i64 xs (fx- (length xs) 1)))) n)))
 
   ;; Target prefill of prompt as R-wide verify chunks (positions 0 .. L-1): returns (first-token . total-us).
   ;; Rows past the prompt end are padding whose KV the first decode verify rewrites.
@@ -271,10 +250,10 @@
     -> (pair i64 i64) (!io !net !try)
     (if (fx>= p len)
       (cons first us)
-      (let* ((chunk (sp-take rest r nil))
+      (let* ((chunk (_cu/list-take-i64-loop rest r nil))
              (v (verify! sess rank r p (pad-to chunk r)))
              (last-row (fx- (length chunk) 1)))
-        (sp-prefill-go sess rank r (drop rest r) (fx+ p r) len (nth-i (nth 3 v) last-row) (fx+ us (nth 0 v))))))
+        (sp-prefill-go sess rank r (_cu/drop-n rest r) (fx+ p r) len (_cu/nth-i64 (nth 3 v) last-row) (fx+ us (nth 0 v))))))
 
   ;; Draft: feeds token tok at position pos and returns the draft's next token (one captured decode step).
   (def- draft-step! ((sess rt/RtSession) (d SpecDraft)) -> i64 (!io !fs-ro !net !try)
@@ -296,7 +275,7 @@
       t
       (progn
         (sv/l3-set-ctx! sess (specdraft-engine d) (list dv))
-        (sv/l3-set-tokens! sess (specdraft-engine d) (list (nth-i seq dv)))
+        (sv/l3-set-tokens! sess (specdraft-engine d) (list (_cu/nth-i64 seq dv)))
         (draft-step! sess d)
         (draft-catch-up! sess d seq (fx+ dv 1) p))))
 
@@ -357,8 +336,8 @@
     -> (list any) (!io !fs !fs-ro !net !try)
     (let* ((k (fx- r 1))
            (drafts (cond
-                     ((not (fx= rank 0)) (zeros k nil))
-                     ((null draft) (sp-repeat anchor k nil))
+                     ((not (fx= rank 0)) (_cu/zeros k nil))
+                     ((null draft) (_cu/rep-go anchor k nil))
                      (t (progn (draft-catch-up! sess draft seq dv p) (draft-run! sess draft p anchor k)))))
            (v (verify! sess rank r p (cons anchor drafts)))
            (bc (nth 2 v)) (outs (nth 3 v))
@@ -370,5 +349,5 @@
            (dv2 (if (fx< (fx+ p (fx+ n 1)) (fx+ p k)) (fx+ p (fx+ n 1)) (fx+ p k))))
       (if (or (cdr cut) (fx>= (length out2) max-new))
         (list out2 (fx+ rounds 1) (fx+ acc n) (fx+ vus (nth 0 v)))
-        (sp-loop! sess rank r draft seq2 np (nth-i outs n) dv2 out2 (fx+ rounds 1) (fx+ acc n) (fx+ vus (nth 0 v))
+        (sp-loop! sess rank r draft seq2 np (_cu/nth-i64 outs n) dv2 out2 (fx+ rounds 1) (fx+ acc n) (fx+ vus (nth 0 v))
                   max-new stop-ids)))))

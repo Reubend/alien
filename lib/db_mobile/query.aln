@@ -35,6 +35,7 @@
     qry-exec qry-exec-vcache qry-exec-agg qry-exec-agg-vcache qry-exec-group qry-exec-group-vcache narrow-span-or-neg)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db_mobile.validate :as val)
   (import db_mobile.codec :as cd)
@@ -470,21 +471,13 @@
       ((fx> (car xs) (car (cdr xs))) nil)
       (t (i64-sorted-p (cdr xs)))))
 
-  ;; Prepend rev in reverse onto tail for i64 lists (100% tail-recursive).
-  (def- rev-app-i64 ((rev (list i64)) (tail (list i64))) -> (list i64)
-    (if (null rev) tail (rev-app-i64 (cdr rev) (cons (car rev) tail))))
-
   ;; Merge two ascending i64 lists (100% tail-recursive).
   (def- merge-i64 ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
     (cond
-      ((null a) (rev-app-i64 acc b))
-      ((null b) (rev-app-i64 acc a))
+      ((null a) (_cu/rev-onto acc b))
+      ((null b) (_cu/rev-onto acc a))
       ((fx<= (car a) (car b)) (merge-i64 (cdr a) b (cons (car a) acc)))
       (t (merge-i64 a (cdr b) (cons (car b) acc)))))
-
-  ;; Wrap each i64 into a singleton run (100% tail-recursive).
-  (def- i64-to-runs ((xs (list i64)) (acc (list (list i64)))) -> (list (list i64))
-    (if (null xs) (reverse acc) (i64-to-runs (cdr xs) (cons (list (car xs)) acc))))
 
   ;; Merge adjacent i64 runs pairwise (100% tail-recursive).
   (def- i64-merge-pairs ((runs (list (list i64))) (acc (list (list i64)))) -> (list (list i64))
@@ -502,7 +495,7 @@
 
   ;; Canonical ascending sort of i64 keys: O(n) zero-alloc fast path if already sorted, else O(n log n) merge sort.
   (def- sort-i64-fast ((xs (list i64))) -> (list i64)
-    (if (i64-sorted-p xs) xs (i64-sort-runs (i64-to-runs xs nil))))
+    (if (i64-sorted-p xs) xs (i64-sort-runs (_cu/i64-to-runs xs nil))))
 
   ;; ---------------------------------------------------------------------------
   ;; Precharged Access Path & Filter Execution (100% Tail-Recursive)

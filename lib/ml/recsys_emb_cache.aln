@@ -69,6 +69,7 @@
           emb-cache-step-input-keys emb-cache-step-plan-build)
 
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (import ml.cuda_recsys_sparse_emb :as rse)
   (import ml.recsys_metrics :as rm)
 
@@ -188,16 +189,12 @@
            (h2 (fxxor h1 (fxshr h1 27))))
       (fxand h2 1152921504606846975)))
 
-  ;; Next power of two >= max(8, n) for open-addressed deduplication table.
-  (def- next-pow2 ((n i64) (acc i64)) -> i64
-    (if (fx>= acc n) acc (next-pow2 n (fxshl acc 1))))
-
   ;; Initializes an empty 4-way set-associative HBM cache state with an O(1) hash index.
   (def emb-cache-state-init ((num-tables i64) (cache-slots i64)) -> EmbCacheState
     (if (or (fx<= num-tables 0) (fx> num-tables 1048576) (fx< cache-slots 4) (fx> cache-slots 16777216)
             (not (fx= (fxand cache-slots 3) 0)))
       (error "emb-cache-state-init: invalid num-tables or cache-slots (must be >= 4, multiple of 4)")
-      (let ((icap (next-pow2 (if (fx> (fxshl cache-slots 1) 8) (fxshl cache-slots 1) 8) 8)))
+      (let ((icap (_cu/next-pow2 (if (fx> (fxshl cache-slots 1) 8) (fxshl cache-slots 1) 8) 8)))
         (make-embcachestate num-tables cache-slots (fxshr cache-slots 2) 0 0 0
                             (i64-vec-make cache-slots -1)
                             (i64-vec-make cache-slots -1)
@@ -498,7 +495,7 @@
                 (icap (embcachestate-idx-cap st))
                 (imask (fx- icap 1))
                 (bseq (fx+ (embcachestate-batch-seq st) 1))
-                (cap (next-pow2 (if (fx> (fxshl nnz 1) 8) (fxshl nnz 1) 8) 8))
+                (cap (_cu/next-pow2 (if (fx> (fxshl nnz 1) 8) (fxshl nnz 1) 8) 8))
                 (mask (fx- cap 1))
                 (dd (dedup-loop! table-ids row-ids nt 0 nnz mask
                                  (i64-vec-make cap -1) (i64-vec-make cap -1) (i64-vec-make cap -1)
@@ -631,7 +628,7 @@
         ((fx> m cache-slots)
          (error "emb-cache-validate-unique-slots!: slots length exceeds cache-slots (duplicate or OOB)"))
         (t
-         (let ((cap (next-pow2 (if (fx> (fxshl m 1) 8) (fxshl m 1) 8) 8)))
+         (let ((cap (_cu/next-pow2 (if (fx> (fxshl m 1) 8) (fxshl m 1) 8) 8)))
            (uniq-slot-loop! slots 0 m cache-slots (fx- cap 1) (i64-vec-make cap -1)))))))
 
   ;; Accumulates `grads[src-base..src-base+d)` into `out[dst-base..dst-base+d)`.
@@ -679,7 +676,7 @@
          (error "emb-cache-dedup-grads: invalid cache-slots, dim, or grads length"))
         ((fx= m 0) (cons (i32-vec-make 0 0) (f32-vec-make 0 0.0)))
         (t
-         (let* ((cap (next-pow2 (if (fx> (fxshl m 1) 8) (fxshl m 1) 8) 8))
+         (let* ((cap (_cu/next-pow2 (if (fx> (fxshl m 1) 8) (fxshl m 1) 8) 8))
                 (res (dedup-grad-loop! slots grads 0 m cache-slots dim (fx- cap 1)
                                        (i64-vec-make cap -1) (i64-vec-make cap -1)
                                        (i32-vec-make m 0) (f32-vec-make (fx* m dim) 0.0) 0))
@@ -1026,12 +1023,6 @@
   ;; 4. Fused GPU HBM PTX Kernels (0 bra.uni, 719 Traps, 128-bit + Scalar)
   ;; ---------------------------------------------------------------------------
 
-  ;; Returns PTX ISA version directive for target SM architecture.
-  (def- ptx-version ((arch str)) -> str
-    (cond ((equal arch "sm_100") ".version 8.6")
-          ((equal arch "sm_90") ".version 8.0")
-          (t ".version 7.8")))
-
   ;; Joins PTX lines with newlines in O(N) via string-join (zero quadratic suffix copies).
   (def- join-lines ((ls (list str))) -> str
     (if (null ls) "" (cat (string-join ls "\n") "\n")))
@@ -1117,7 +1108,7 @@
       (error "emb-cache-scatter-ptx-for: invalid arch or dt")
       (join-lines
         (append
-          (list (ptx-version arch) (cat ".target " arch) ".address_size 64" ""
+          (list (_cu/ptx-version arch) (cat ".target " arch) ".address_size 64" ""
                 (cat ".visible .entry " (emb-cache-scatter-name dt) "(")
                 "  .param .u64 p_src," "  .param .u64 p_src_len,"
                 "  .param .u64 p_slots," "  .param .u64 p_slots_len,"
@@ -1149,7 +1140,7 @@
       (error "emb-cache-gather-ptx-for: invalid arch or dt")
       (join-lines
         (append
-          (list (ptx-version arch) (cat ".target " arch) ".address_size 64" ""
+          (list (_cu/ptx-version arch) (cat ".target " arch) ".address_size 64" ""
                 (cat ".visible .entry " (emb-cache-gather-name dt) "(")
                 "  .param .u64 p_cache," "  .param .u64 p_cache_len,"
                 "  .param .u64 p_slots," "  .param .u64 p_slots_len,"
@@ -1192,7 +1183,7 @@
       (error (cat "emb-cache-adagrad-ptx-for: bad arch " arch))
       (join-lines
         (append
-          (list (ptx-version arch) (cat ".target " arch) ".address_size 64" ""
+          (list (_cu/ptx-version arch) (cat ".target " arch) ".address_size 64" ""
                 (cat ".visible .entry " (emb-cache-adagrad-name) "(")
                 "  .param .u64 p_slots," "  .param .u64 p_slots_len,"
                 "  .param .u64 p_grads," "  .param .u64 p_grads_len,"
@@ -1308,15 +1299,6 @@
   ;; 5. Host-GPU Fused Step Plan Builder (gather -> scatter -> tbe-fwd -> adagrad)
   ;; ---------------------------------------------------------------------------
 
-  ;; Formats read tensor arg for PLAN_CREATE.
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-
-  ;; Formats write tensor arg for PLAN_CREATE.
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-
-  ;; Formats u32 scalar arg for PLAN_CREATE.
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   ;; Validates EmbCacheStepCfg bounds and dtype/dim compatibility.
   (def- check-step-cfg! ((who str) (c EmbCacheStepCfg)) -> EmbCacheStepCfg
     (match c
@@ -1399,8 +1381,8 @@
              (er (mr/pe-last-reg pa))
              (pb (mr/pe-klaunch "emb-cache-plan" pa kids (emb-cache-gather-name dt)
                                 (emb-cache-row-grid me) 256
-                                (list (rd dt rc) (rd 'i32 re) (wr dt (mr/pe-rref er))
-                                      (u32a me) (u32a cs) (u32a d)))))
+                                (list (_cu/rd dt rc) (_cu/rd 'i32 re) (_cu/wr dt (mr/pe-rref er))
+                                      (_cu/u32a me) (_cu/u32a cs) (_cu/u32a d)))))
         (if (not opt-on)
           (list pb (list er) (list "evict_out") (put (map) "evict_out" er))
           (let* ((ro (mr/pe-ref-of "emb-cache-plan" refs "opt_state"))
@@ -1408,8 +1390,8 @@
                  (eor (mr/pe-last-reg pc))
                  (pd (mr/pe-klaunch "emb-cache-plan" pc kids (emb-cache-gather-name 'f32)
                                     (emb-cache-row-grid me) 256
-                                    (list (rd 'f32 ro) (rd 'i32 re) (wr 'f32 (mr/pe-rref eor))
-                                          (u32a me) (u32a cs) (u32a d)))))
+                                    (list (_cu/rd 'f32 ro) (_cu/rd 'i32 re) (_cu/wr 'f32 (mr/pe-rref eor))
+                                          (_cu/u32a me) (_cu/u32a cs) (_cu/u32a d)))))
             (list pd (list er eor) (list "evict_out" "evict_opt_out")
                   (put (put (map) "evict_out" er) "evict_opt_out" eor)))))))
 
@@ -1420,15 +1402,15 @@
       (let* ((rms (mr/pe-ref-of "emb-cache-plan" refs "miss_slots"))
              (p2 (mr/pe-klaunch "emb-cache-plan" p1 kids (emb-cache-scatter-name dt)
                                 (emb-cache-row-grid mm) 256
-                                (list (rd dt (mr/pe-ref-of "emb-cache-plan" refs "miss_rows"))
-                                      (rd 'i32 rms) (wr dt rc)
-                                      (u32a mm) (u32a cs) (u32a d)))))
+                                (list (_cu/rd dt (mr/pe-ref-of "emb-cache-plan" refs "miss_rows"))
+                                      (_cu/rd 'i32 rms) (_cu/wr dt rc)
+                                      (_cu/u32a mm) (_cu/u32a cs) (_cu/u32a d)))))
         (if (not opt-on) p2
           (mr/pe-klaunch "emb-cache-plan" p2 kids (emb-cache-scatter-name 'f32)
                          (emb-cache-row-grid mm) 256
-                         (list (rd 'f32 (mr/pe-ref-of "emb-cache-plan" refs "miss_opt_rows"))
-                               (rd 'i32 rms) (wr 'f32 (mr/pe-ref-of "emb-cache-plan" refs "opt_state"))
-                               (u32a mm) (u32a cs) (u32a d)))))))
+                         (list (_cu/rd 'f32 (mr/pe-ref-of "emb-cache-plan" refs "miss_opt_rows"))
+                               (_cu/rd 'i32 rms) (_cu/wr 'f32 (mr/pe-ref-of "emb-cache-plan" refs "opt_state"))
+                               (_cu/u32a mm) (_cu/u32a cs) (_cu/u32a d)))))))
 
   ;; Pure PLAN_CREATE builder composing gather -> scatter -> tbe-fwd -> optional adagrad.
   ;; When `include-opt` is true or `m-update > 0`, eviction gather and miss scatter also move
@@ -1451,11 +1433,11 @@
                         (tr (mr/pe-last-reg pa))
                         (pb (mr/pe-klaunch "emb-cache-plan" pa kids (rse/rse-fwd-name dt m d)
                                            (rse/rse-fwd-grid dt d nb) 256
-                                           (list (rd dt rc)
-                                                 (rd 'i32 (mr/pe-ref-of "emb-cache-plan" refs "slot_indices"))
-                                                 (rd 'i32 (mr/pe-ref-of "emb-cache-plan" refs "offsets"))
-                                                 (wr dt (mr/pe-rref tr))
-                                                 (u32a nb) (u32a cs) (u32a nnz)))))
+                                           (list (_cu/rd dt rc)
+                                                 (_cu/rd 'i32 (mr/pe-ref-of "emb-cache-plan" refs "slot_indices"))
+                                                 (_cu/rd 'i32 (mr/pe-ref-of "emb-cache-plan" refs "offsets"))
+                                                 (_cu/wr dt (mr/pe-rref tr))
+                                                 (_cu/u32a nb) (_cu/u32a cs) (_cu/u32a nnz)))))
                    (list pb (append oregs1 (list tr)) (append onames1 (list "tbe_out"))
                          (put rmap1 "tbe_out" tr)))
                  (list p2 oregs1 onames1 rmap1)))
@@ -1463,13 +1445,13 @@
            (p4 (if (fx> mu 0)
                  (mr/pe-klaunch "emb-cache-plan" p3 kids (emb-cache-adagrad-name)
                                 (emb-cache-row-grid mu) 256
-                                (list (rd 'i32 (mr/pe-ref-of "emb-cache-plan" refs "update_slots"))
-                                      (rd 'f32 (mr/pe-ref-of "emb-cache-plan" refs "update_grads"))
-                                      (wr 'f32 rc)
-                                      (wr 'f32 (mr/pe-ref-of "emb-cache-plan" refs "opt_state"))
-                                      (wr 'i32 (mr/pe-ref-of "emb-cache-plan" refs "dirty_flags"))
-                                      (u32a mu) (u32a cs) (u32a d)
-                                      (u32a (embcachestepcfg-lr-bits c))
-                                      (u32a (embcachestepcfg-eps-bits c))))
+                                (list (_cu/rd 'i32 (mr/pe-ref-of "emb-cache-plan" refs "update_slots"))
+                                      (_cu/rd 'f32 (mr/pe-ref-of "emb-cache-plan" refs "update_grads"))
+                                      (_cu/wr 'f32 rc)
+                                      (_cu/wr 'f32 (mr/pe-ref-of "emb-cache-plan" refs "opt_state"))
+                                      (_cu/wr 'i32 (mr/pe-ref-of "emb-cache-plan" refs "dirty_flags"))
+                                      (_cu/u32a mu) (_cu/u32a cs) (_cu/u32a d)
+                                      (_cu/u32a (embcachestepcfg-lr-bits c))
+                                      (_cu/u32a (embcachestepcfg-eps-bits c))))
                  p3)))
       (make-embcacheplan (reverse (mr/mpe-rev p4)) oregs3 onames3 rmap3))))

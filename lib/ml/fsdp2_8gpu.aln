@@ -17,6 +17,7 @@
 
 (module ml.fsdp2_8gpu
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.cuda_graph :as cg)
   (import ml.cuda_xform_ops :as xf)
@@ -83,12 +84,8 @@
   (def- (map-go! !e) ((xs (list any)) (f (fn (any) any !e)) (acc (list any))) -> (list any) !e
     (if (null xs) (reverse acc) (map-go! (cdr xs) f (cons (funcall f (car xs)) acc))))
 
-  ;; Builds integer list [a, b).
-  (def- range-go ((a i64) (b i64) (acc (list i64))) -> (list i64)
-    (if (fx>= a b) acc (range-go a (fx- b 1) (cons (fx- b 1) acc))))
-
   ;; Returns [a, b).
-  (def- range ((a i64) (b i64)) -> (list i64) (range-go a b nil))
+  (def- range ((a i64) (b i64)) -> (list i64) (_cu/range-go a b nil))
 
   ;; Derived per-rank dimensions for model md at tensor-parallel degree tp.
   (def- dims ((md pt/PtModel) (tp i64)) -> any

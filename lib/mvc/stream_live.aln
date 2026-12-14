@@ -17,6 +17,7 @@
     stream-live-probe stream-live-env-max-mbox stream-grant-mint-live-ex stream-live-opts)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import acr_net :as net)
   (import ct :as ct)
   (import mvc.types :as mt)
@@ -28,9 +29,6 @@
 
   ;; True iff ch is in the AlienLive lv: namespace.
   (def- lv-p ((ch str)) -> bool (string-eq-at ch 0 "lv:"))
-
-  ;; Larger of a and b.
-  (def- max-i ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
 
   ;; Send m to p inside xa-try: t iff enqueued (a dead or full mailbox costs one dropped message).
   (def- (safe-tell a) ((p (pid a)) (m a)) -> bool (!actors !try)
@@ -48,11 +46,7 @@
 
   ;; dst with every key of ks from src merged in, keeping the larger value (ledger entries only ever tighten).
   (def- (merge-max k) ((ks (list k)) (src (map k i64)) (dst (map k i64))) -> (map k i64)
-    (if (null ks) dst (merge-max (cdr ks) src (put dst (car ks) (max-i (get-or src (car ks) 0) (get-or dst (car ks) 0))))))
-
-  ;; True iff string s is an element of xs.
-  (def- str-in-p ((xs (list str)) (s str)) -> bool
-    (cond ((null xs) nil) ((equal (car xs) s) t) (t (str-in-p (cdr xs) s))))
+    (if (null ks) dst (merge-max (cdr ks) src (put dst (car ks) (_cu/imax (get-or src (car ks) 0) (get-or dst (car ks) 0))))))
 
   ;; Remove i64 x from xs.
   (def- ids-remove ((xs (list i64)) (x i64) (acc (list i64))) -> (list i64)
@@ -424,8 +418,8 @@
              (if (null prev) nil (safe-tell prev (ms/LsTombstoneAck (lanerec-tcs lr1) ch inst 'timeout))))
            (if (null lr1) ls1
              (lane-settle (lanest-with-waits (lr-put ls1 ch (lanerec-with-tdl (lanerec-with-treply (lanerec-with-tcs
-                            (lanerec-with-ans (lanerec-with-cseq lr1 (max-i cs (lanerec-cseq lr1))) 'retiring) cs) reply) dl))
-                            (if (str-in-p (lanest-waits ls1) ch) (lanest-waits ls1) (cons ch (lanest-waits ls1))))
+                            (lanerec-with-ans (lanerec-with-cseq lr1 (_cu/imax cs (lanerec-cseq lr1))) 'retiring) cs) reply) dl))
+                            (if (_cu/str-in-p (lanest-waits ls1) ch) (lanest-waits ls1) (cons ch (lanest-waits ls1))))
                ch)))))))
 
   ;; Retire the active record lr of ch: 'retiring, writers already quiescing (moved there by a revoke whose SubRevoked
@@ -493,8 +487,8 @@
   (def- lane-credit ((ls LaneSt) (id i64) (fr i64) (by i64)) -> LaneSt
     (let ((lsub (get (lanest-lsubs ls) id)))
       (if (null lsub) ls
-        (let ((df (if (fx> fr (livesub-frames lsub)) (livesub-frames lsub) (max-i fr 0)))
-              (db (if (fx> by (livesub-bytes lsub)) (livesub-bytes lsub) (max-i by 0))))
+        (let ((df (if (fx> fr (livesub-frames lsub)) (livesub-frames lsub) (_cu/imax fr 0)))
+              (db (if (fx> by (livesub-bytes lsub)) (livesub-bytes lsub) (_cu/imax by 0))))
           (lsub-put ls id (livesub-with-bytes (livesub-with-frames lsub (fx- (livesub-frames lsub) df)) (fx- (livesub-bytes lsub) db))
             (fx- 0 db))))))
 
@@ -654,7 +648,7 @@
            ((rv (? LaneSt)) (if scan (recv-match ((ms/StreamRevoke ref uid ep rsid ax reply) (lane-revoke ls ref uid ep rsid ax reply))
                                                 ((:after 0) nil)) nil))
            (ls1 (if (null rv) (if scan (lanest-with-scan-ns ls (fx+ now 1000000)) ls) (lanest-with-scan-ns rv 0)))
-           (wait (if (null (lanest-waits ls1)) (max-i 1 (fx/ (fx- (lanest-tick-ns ls1) now) 1000000)) 20)))
+           (wait (if (null (lanest-waits ls1)) (_cu/imax 1 (fx/ (fx- (lanest-tick-ns ls1) now) 1000000)) 20)))
       (cond
         ((not (__acr_rt_pid_alive (lanest-brk ls1))) (ms/stream__stop-loop (lanest-b ls1) (map-keys (ms/brokerst-sub-chan (lanest-b ls1)))))
         ((not (null rv)) (lane-loop (lane-after ls1)))
@@ -820,7 +814,7 @@
       ((ms/LiveLaneAck _ _ _) (drain-lane-replies)) ((:after 0) t)))
 
   ;; Milliseconds left until deadline-ns (at least 0).
-  (def- ms-left ((deadline-ns i64)) -> i64 !io (max-i 0 (fx/ (fx- deadline-ns (net/acr-monotonic-ns)) 1000000)))
+  (def- ms-left ((deadline-ns i64)) -> i64 !io (_cu/imax 0 (fx/ (fx- deadline-ns (net/acr-monotonic-ns)) 1000000)))
 
   ;; LsRegister ch rec as call cs: 'ok, 'refused (also when the lane cannot be sent to), or 'timeout (then probe
   ;; with stream-live-probe). The record is owned by the calling actor: once it exits, the lane retires the record.

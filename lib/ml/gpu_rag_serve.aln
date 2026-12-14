@@ -12,6 +12,7 @@
 
 (module ml.gpu_rag_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.runtime :as rt)
   (import ml.safetensors :as st)
@@ -71,10 +72,6 @@
   (def- lname ((pfx str) (l i64) (suffix str)) -> str
     (cat pfx (cat "layers." (cat (str l) (cat "." suffix)))))
 
-  ;; Product of integer list.
-  (def- prod ((xs (list i64))) -> i64
-    (if (null xs) 1 (fx* (car xs) (prod (cdr xs)))))
-
   ;; Allocates and zero-fills a device slot.
   (def- zalloc! ((sess rt/RtSession) (dt str) (n i64)) -> i64 (!io !net !try)
     (let ((h (l3/l3-alloc! sess dt n)))
@@ -90,10 +87,6 @@
     (let (((v !i32-vec) (i32-vec-make (length xs) 0)))
       (ok! "upload i32" (rt/rt-upload-i32 sess (fill-i32 xs v 0)))))
 
-  ;; Appends elements of xs in reverse onto acc.
-  (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
-
   ;; Builds packed (ids pos-ids cu-seqlens last-idx) for variable-length sequences starting at pos-offset.
   (def- pack-seqs-go ((seqs (list any)) (pos-off i64) (cur i64)
                       (ids (list i64)) (pos (list i64)) (cu (list i64)) (lidx (list i64))) -> (list any)
@@ -104,7 +97,7 @@
              (_chk (if (fx< n 1) (error "gpu_rag_serve: empty sequence in batch") nil))
              (nxt (fx+ cur n)))
         (pack-seqs-go (cdr seqs) pos-off nxt
-                      (rev-onto sq ids)
+                      (_cu/rev-onto sq ids)
                       (push-range pos-off (fx+ pos-off n) pos)
                       (cons nxt cu)
                       (cons (fx- nxt 1) lidx)))))
@@ -391,7 +384,7 @@
   (def- gen-spec-list! ((sess rt/RtSession) (wid i64) (ps (list any)) (seed i64) (idx i64)) -> bool (!io !net !try)
     (if (null ps)
       t
-      (let* ((p (car ps)) (h (l3/l3-alloc! sess "bf16" (prod (nth 1 p)))))
+      (let* ((p (car ps)) (h (l3/l3-alloc! sess "bf16" (_cu/prod (nth 1 p)))))
         (l3/l3-call! sess (j (list "L3_RANDN" h seed idx (nth 2 p) (nth 3 p))))
         (ok! "save add" (st/st-save-add! sess wid (nth 0 p) (nth 1 p) h))
         (gen-spec-list! sess wid (cdr ps) seed (fx+ idx 1)))))

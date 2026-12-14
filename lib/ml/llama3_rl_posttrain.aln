@@ -14,6 +14,7 @@
 
 (module ml.llama3_rl_posttrain
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.math_pure :as mp)
   (import ml.runtime :as rt)
@@ -79,14 +80,6 @@
   ;; Raises a labelled error when a runtime result pair is not (ok . val).
   (def- must ((label str) (r (pair sym any))) -> any
     (if (eq (car r) 'ok) (cdr r) (error (cat "llama3_rl: " label ": " (str (cdr r))))))
-
-  ;; Smaller of two integers.
-  (def- min2 ((a i64) (b i64)) -> i64
-    (if (fx< a b) a b))
-
-  ;; Larger of two integers.
-  (def- max2 ((a i64) (b i64)) -> i64
-    (if (fx> a b) a b))
 
   ;; Monotonic wall clock in milliseconds.
   (def- now-ms () -> f64 !io
@@ -179,10 +172,10 @@
   ;; Warms up RL, LoRA, FA2, and L3 modules and reserves QLoRA Tensor Core scratch before capture.
   (def- warmup-rl! ((sess rt/RtSession) (c l3/L3Config) (qcfg ql/QloraConfig) (max-m i64)) -> bool (!io !net !try)
     (let* ((d (l3/l3config-dim c)) (f (l3/l3config-ffn c)) (r (ql/qloraconfig-rank qcfg))
-           (big (max2 d f))
+           (big (_cu/imax d f))
            (w-bytes (fx* 2 (fx* d big)))
-           (r-bytes (fx* (fx* 18 r) (max2 max-m big)))
-           (need (max2 65536 (min2 123731968 (max2 w-bytes r-bytes)))))
+           (r-bytes (fx* (fx* 18 r) (_cu/imax max-m big)))
+           (need (_cu/imax 65536 (_cu/imin 123731968 (_cu/imax w-bytes r-bytes)))))
       (l3/l3-call! sess "L3_PREPARE")
       (must "flash warmup" (flash/flash-attn-prepare! sess))
       (must "quant warmup" (quant/quant-warmup! sess))
@@ -407,7 +400,7 @@
     -> (list i64) (!io !net !try)
     (if (fx>= i ln)
       (reverse acc)
-      (let* ((end (min2 ln (fx+ i 8)))
+      (let* ((end (_cu/imin ln (fx+ i 8)))
              (gid (capture! sess (lambda () (emit-segment! sess eng i end mode)))))
         (capture-segments! sess eng end ln mode (cons gid acc)))))
 
@@ -418,12 +411,12 @@
            (m (fx* batch seq)) (d (l3/l3config-dim c)) (qd (q-width c)) (kv (kv-width c))
            (f (l3/l3config-ffn c)) (v (l3/l3config-vocab c)) (r (ql/qloraconfig-rank qcfg))
            (ln (l3/l3config-n-layers c))
-           (lm-ch (min2 m (max2 1 (ql/qloraconfig-lm-chunk qcfg))))
+           (lm-ch (_cu/imin m (_cu/imax 1 (ql/qloraconfig-lm-chunk qcfg))))
            (n-ch (fx/ (fx+ m (fx- lm-ch 1)) lm-ch))
            (_e (must "epoch push" (rt/rt-epoch-push sess)))
            (res (xa-try (lambda ()
                           (warmup-rl! sess c qcfg m)
-                          (let* ((rope (make-rope-tables! sess c (ql/qloramodel-rope-scaling model) (max2 seq 256)))
+                          (let* ((rope (make-rope-tables! sess c (ql/qloramodel-rope-scaling model) (_cu/imax seq 256)))
                                  (bounds (alloc-bounds! sess (fx+ ln 1) (fx* m d) nil))
                                  (toks (alloc! sess "i32" m)) (tgts (alloc! sess "i32" m))
                                  (_zt (must "zero toks" (xf/xf-zero! sess toks m)))
@@ -497,7 +490,7 @@
       t
       (let* ((model (rlengine-model eng)) (c (ql/qloramodel-cfg model))
              (d (l3/l3config-dim c)) (v (l3/l3config-vocab c))
-             (clen (min2 (rlengine-lm-chunk eng) (fx- m off)))
+             (clen (_cu/imin (rlengine-lm-chunk eng) (fx- m off)))
              (buf (rlengine-buf eng)) (logits (get buf "logits")))
         (must "lm logits" (xf/xf-gemm! sess (xf/xf-at (get buf "z1") (fx* off d)) (ql/qloramodel-lm-head model)
                                        logits 1 clen v d nil t -1 -1 -1 -1 -1 -1 1.0 0.0))
@@ -607,7 +600,7 @@
   (def- dpo-pairs-go ((lpt f32-vec) (lpr f32-vec) (tv i64-vec) (wv !f32-vec) (p i64) (n-pairs i64)
                       (seq i64) (beta f64) (sloss f64) (srw f64) (srl f64) (smarg f64) (sacc f64)) -> (list any)
     (if (fx>= p n-pairs)
-      (let ((inv (f64/ 1.0 (f64 (max2 1 n-pairs)))))
+      (let ((inv (f64/ 1.0 (f64 (_cu/imax 1 n-pairs)))))
         (list (f64* sloss inv) (f64* srw inv) (f64* srl inv) (f64* smarg inv) (f64* sacc inv) wv))
       (let* ((w0 (fx* (fx* 2 p) seq)) (w1 (fx+ w0 seq))
              (l0 w1) (l1 (fx+ l0 seq))
@@ -629,7 +622,7 @@
       t
       (let* ((model (rlengine-model eng)) (c (ql/qloramodel-cfg model))
              (d (l3/l3config-dim c)) (v (l3/l3config-vocab c))
-             (clen (min2 (rlengine-lm-chunk eng) (fx- m off)))
+             (clen (_cu/imin (rlengine-lm-chunk eng) (fx- m off)))
              (buf (rlengine-buf eng)) (logits (get buf "logits")))
         (if reuse-logits
           nil
@@ -780,7 +773,7 @@
     (if (null rem)
       (reverse acc)
       (let* ((grp (take-f64 rem g nil))
-             (n (f64 (max2 1 (length grp))))
+             (n (f64 (_cu/imax 1 (length grp))))
              (mean (f64/ (sum-f64 grp 0.0) n))
              (ss (sum-sq-dev grp mean 0.0))
              (acc2 (if (f64< ss 1.7976931348623157e308)
@@ -813,7 +806,7 @@
       t
       (let* ((model (rlengine-model eng)) (c (ql/qloramodel-cfg model))
              (d (l3/l3config-dim c)) (v (l3/l3config-vocab c))
-             (clen (min2 (rlengine-lm-chunk eng) (fx- m off)))
+             (clen (_cu/imin (rlengine-lm-chunk eng) (fx- m off)))
              (buf (rlengine-buf eng)) (logits (get buf "logits"))
              (lpo (if use-old (xf/xf-at (get buf "lp-old") off) nil)))
         (must "grpo lm logits" (xf/xf-gemm! sess (xf/xf-at (get buf "z1") (fx* off d))
@@ -878,7 +871,7 @@
   (def rl-grpo-step! ((sess rt/RtSession) (eng RlEngine) (tokens (list i64)) (targets (list i64))
                       (adv-per-tok (list f64)) (clip-eps f64) (beta-kl f64) (ppo-epochs i64) (lr f64))
     -> (pair sym any) (!io !fs !fs-ro !net !try)
-    (let ((ep (max2 1 ppo-epochs)))
+    (let ((ep (_cu/imax 1 ppo-epochs)))
       (if (fx= ep 1)
         (rl-grpo-fwd-bwd! sess eng tokens targets adv-per-tok clip-eps beta-kl t 'on-policy t lr)
         (let ((r0 (rl-grpo-fwd-bwd! sess eng tokens targets adv-per-tok clip-eps beta-kl t 'compute t lr)))
@@ -982,7 +975,7 @@
     -> (list i64) (!io !net !try)
     (if (fx>= i ln)
       (reverse acc)
-      (let* ((end (min2 ln (fx+ i 8)))
+      (let* ((end (_cu/imin ln (fx+ i 8)))
              (gid (capture! sess (lambda () (emit-dec-seg! sess ro i end)))))
         (capture-dec-segs! sess ro end ln (cons gid acc)))))
 
@@ -995,7 +988,7 @@
            (ln (l3/l3config-n-layers c))
            (_e (must "ro epoch push" (rt/rt-epoch-push sess)))
            (res (xa-try (lambda ()
-                          (warmup-rl! sess c qcfg (max2 b-gen max-seq))
+                          (warmup-rl! sess c qcfg (_cu/imax b-gen max-seq))
                           (let* ((rope (make-rope-tables! sess c (ql/qloramodel-rope-scaling model) max-seq))
                                  (pos (alloc! sess "i32" 1))
                                  (_sp (must "ro pos0" (xf/xf-pos-set! sess pos 1)))
@@ -1137,11 +1130,7 @@
 
   ;; Flattens a list of equal-length token lists into one flat list.
   (def- flatten-i64 ((xss (list (list i64))) (acc (list i64))) -> (list i64)
-    (if (null xss) (reverse acc) (flatten-i64 (cdr xss) (rev-prepend (car xss) acc))))
-
-  ;; Prepends elements of xs onto acc in reverse order.
-  (def- rev-prepend ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-prepend (cdr xs) (cons (car xs) acc))))
+    (if (null xss) (reverse acc) (flatten-i64 (cdr xss) (_cu/rev-onto (car xss) acc))))
 
   ;; Extracts one rollout sequence b from time-major i32-vec [max-new, b-gen].
   (def- extract-one-rollout ((v i32-vec) (b i64) (b-gen i64) (t-idx i64) (max-new i64) (acc (list i64))) -> (list i64)
@@ -1215,10 +1204,6 @@
   ;; Rollout post-processing & causal training batch packer (pure Alien)
   ;; ---------------------------------------------------------------------------
 
-  ;; True when tok is present in stop-tokens.
-  (def- stop-p ((tok i64) (stops (list i64))) -> bool
-    (cond ((null stops) nil) ((fx= tok (car stops)) t) (t (stop-p tok (cdr stops)))))
-
   ;; Truncates a generated completion immediately after its first stop token (keeping the stop token).
   (def rl-truncate-at-stop ((ids (list i64)) (stops (list i64))) -> (list i64)
     (trunc-go ids stops nil))
@@ -1227,7 +1212,7 @@
   (def- trunc-go ((ids (list i64)) (stops (list i64)) (acc (list i64))) -> (list i64)
     (cond
       ((null ids) (reverse acc))
-      ((stop-p (car ids) stops) (reverse (cons (car ids) acc)))
+      ((_cu/stop-p (car ids) stops) (reverse (cons (car ids) acc)))
       (t (trunc-go (cdr ids) stops (cons (car ids) acc)))))
 
   ;; Pads or trims xs to exact length target-len using pad-val.
@@ -1274,4 +1259,4 @@
       (t
        (let ((pair1 (pack-one-seq (car ps) (car cs) seq pad-id)))
          (pack-batch-go ps (cdr cs) (fx+ k 1) g seq pad-id
-                        (rev-prepend (car pair1) tok-acc) (rev-prepend (cdr pair1) tgt-acc)))))))
+                        (_cu/rev-onto (car pair1) tok-acc) (_cu/rev-onto (cdr pair1) tgt-acc)))))))

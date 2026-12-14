@@ -8,6 +8,7 @@
 
 (module ml.flash_hstu
   (import ml.tensor :as ten)
+  (import common_util :as _cu)
   (import ml.ops :as ops)
   (import ml.recsys :as rec)
   (export make-uniform-offsets
@@ -24,12 +25,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Internal helpers
   ;; ---------------------------------------------------------------------------
-
-  ;; Returns the element at index idx in a list of i64.
-  (def- nth-i64 ((xs (list i64)) (idx i64)) -> i64
-    (if (fx= idx 0)
-      (car xs)
-      (nth-i64 (cdr xs) (fx- idx 1))))
 
   ;; Computes ceiling division ceil(a / b) for positive b without fixnum addition overflow.
   (def- ceil-div ((a i64) (b i64)) -> i64
@@ -112,10 +107,10 @@
     (let ((qsh (ten/tensor-shape q)))
       (if (not (fx= (ten/tensor-rank q) 4))
         (error "hstu-flash-attn-dense-fwd: Q, K, V must have rank 4 (B, S, H, D)")
-        (let* ((b (nth-i64 qsh 0))
-               (s (nth-i64 qsh 1))
-               (h (nth-i64 qsh 2))
-               (d (nth-i64 qsh 3))
+        (let* ((b (_cu/nth-i64 qsh 0))
+               (s (_cu/nth-i64 qsh 1))
+               (h (_cu/nth-i64 qsh 2))
+               (d (_cu/nth-i64 qsh 3))
                (bs (fx* b s))
                (offs (make-uniform-offsets b s))
                (qf (ten/t-reshape (ten/t-contiguous q) (list bs h d)))
@@ -138,12 +133,12 @@
       (cond
         ((not (fx= (ten/tensor-rank jagged-x) 2))
          (error "hstu-flash-layer-fwd: jagged-x must have rank 2 (total_L, D)"))
-        ((not (fx= (nth-i64 xsh 1) d-model))
+        ((not (fx= (_cu/nth-i64 xsh 1) d-model))
          (error "hstu-flash-layer-fwd: last dim of jagged-x must match hstucfg-d-model"))
         ((not (fx= dq dv))
          (error "hstu-flash-layer-fwd: fused flash path requires qk-dim == v-dim"))
         (t
-         (let* ((total-l (nth-i64 xsh 0))
+         (let* ((total-l (_cu/nth-i64 xsh 0))
                 (hd (fx* h dq))
                 (xn (ops/t-layernorm jagged-x
                                      (param-get params (cat prefix ".norm1.w"))

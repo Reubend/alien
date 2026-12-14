@@ -13,6 +13,7 @@
 
 (module ml.w8a8_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.runtime :as rt)
   (import ml.safetensors :as st)
@@ -112,19 +113,11 @@
 
   ;; Repeats integer v n times.
   (def- rep ((v i64) (n i64)) -> (list i64)
-    (rep-go v n nil))
-  ;; Tail-recursive accumulator for rep.
-  (def- rep-go ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-go v (fx- n 1) (cons v acc))))
-
-  ;; Little-endian i32 bytes for a list of integers.
-  (def- i32-bytes ((xs (list i64)) (acc (list str))) -> str
-    (if (null xs) (bytes-concat (reverse acc))
-      (i32-bytes (cdr xs) (cons (bytes-u32 (fxand (car xs) 4294967295)) acc))))
+    (_cu/rep-go v n nil))
 
   ;; Uploads an i32 list into a freshly allocated device slot.
   (def- upload-i32! ((sess rt/RtSession) (xs (list i64))) -> i64 (!io !fs !net !try)
-    (ok! "upload i32" (rt/rt-upload-bytes sess "i32" (length xs) (i32-bytes xs nil))))
+    (ok! "upload i32" (rt/rt-upload-bytes sess "i32" (length xs) (_cu/i32-bytes xs nil))))
 
   ;; Overwrites an existing i32 slot in place via stream-ordered L3_COPY_I32.
   (def- update-i32! ((sess rt/RtSession) (h i64) (xs (list i64))) -> bool (!io !fs !net !try)
@@ -136,10 +129,7 @@
   ;; Downloads n i32 values from a device slot as a list.
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
     (let ((v (ok! "download i32" (rt/rt-download-i32 sess h))))
-      (i32-vec-to-list v 0 n nil)))
-  ;; Converts an i32-vec prefix to a list.
-  (def- i32-vec-to-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-vec-to-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
+      (_cu/i32-list v 0 n nil)))
 
   ;; Width helpers for Llama-3 projections.
   (def- q-width ((c l3/L3Config)) -> i64 (fx* (l3/l3config-n-heads c) (l3/l3config-head-dim c)))
@@ -148,8 +138,6 @@
   ;; Width of fused QKV projection.
   (def- qkv-width ((c l3/L3Config)) -> i64
     (fx* (fx+ (l3/l3config-n-heads c) (fx* 2 (l3/l3config-n-kv c))) (l3/l3config-head-dim c)))
-  ;; HF layer tensor name builder.
-  (def- lname ((l i64) (suffix str)) -> str (cat "model.layers." (str l) "." suffix))
 
   ;; ---------------------------------------------------------------------------
   ;; Model structures and loading (W8A8 SmoothQuant + Dense BF16)
@@ -201,17 +189,17 @@
   ;; Loads one BF16 layer from safetensors (used for both 'bf16 mode and SmoothQuant calibration).
   (def- load-bf16-layer! ((sess rt/RtSession) (fid i64) (c l3/L3Config) (l i64)) -> W8Layer (!io !net !try)
     (let* ((d (l3/l3config-dim c)) (f (l3/l3config-ffn c)) (qd (q-width c)) (kvw (kv-width c))
-           (an (ok! "an" (st/st-load! sess fid (lname l "input_layernorm.weight") "bf16")))
-           (fn (ok! "fn" (st/st-load! sess fid (lname l "post_attention_layernorm.weight") "bf16")))
+           (an (ok! "an" (st/st-load! sess fid (_cu/lname l "input_layernorm.weight") "bf16")))
+           (fn (ok! "fn" (st/st-load! sess fid (_cu/lname l "post_attention_layernorm.weight") "bf16")))
            (qkv (load-bf16-concat! sess fid (fx* (qkv-width c) d)
-                                   (list (cons (lname l "self_attn.q_proj.weight") (fx* qd d))
-                                         (cons (lname l "self_attn.k_proj.weight") (fx* kvw d))
-                                         (cons (lname l "self_attn.v_proj.weight") (fx* kvw d)))))
-           (o (ok! "o" (st/st-load! sess fid (lname l "self_attn.o_proj.weight") "bf16")))
+                                   (list (cons (_cu/lname l "self_attn.q_proj.weight") (fx* qd d))
+                                         (cons (_cu/lname l "self_attn.k_proj.weight") (fx* kvw d))
+                                         (cons (_cu/lname l "self_attn.v_proj.weight") (fx* kvw d)))))
+           (o (ok! "o" (st/st-load! sess fid (_cu/lname l "self_attn.o_proj.weight") "bf16")))
            (gu (load-bf16-concat! sess fid (fx* (fx* 2 f) d)
-                                  (list (cons (lname l "mlp.gate_proj.weight") (fx* f d))
-                                        (cons (lname l "mlp.up_proj.weight") (fx* f d)))))
-           (dn (ok! "dn" (st/st-load! sess fid (lname l "mlp.down_proj.weight") "bf16"))))
+                                  (list (cons (_cu/lname l "mlp.gate_proj.weight") (fx* f d))
+                                        (cons (_cu/lname l "mlp.up_proj.weight") (fx* f d)))))
+           (dn (ok! "dn" (st/st-load! sess fid (_cu/lname l "mlp.down_proj.weight") "bf16"))))
       (make-w8layer an fn qkv 0 o 0 0 gu 0 dn 0 0)))
 
   ;; Loads all BF16 layers 0..n-1.
@@ -703,10 +691,7 @@
 
   ;; Flattens a list of prompt token lists.
   (def- flat-ids ((xs (list any)) (acc (list i64))) -> (list i64)
-    (if (null xs) (reverse acc) (flat-ids (cdr xs) (rev-onto (car xs) acc))))
-  ;; Reverses xs onto acc.
-  (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
+    (if (null xs) (reverse acc) (flat-ids (cdr xs) (_cu/rev-onto (car xs) acc))))
 
   ;; Builds paged KV slot indices for positions 0..sl-1 of every sequence.
   (def- prefill-slots ((blocks (list any)) (sl i64) (acc (list i64))) -> (list i64)
@@ -714,10 +699,6 @@
   ;; Accumulates slot ids of one sequence in reverse.
   (def- seq-slots ((bl (list i64)) (p i64) (sl i64) (acc (list i64))) -> (list i64)
     (pa/pa-slots-onto bl p sl 16 acc))
-
-  ;; Indices of the last token of each prompt in the flattened [bp * sl] batch.
-  (def- last-idx ((bp i64) (sl i64) (i i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i bp) (reverse acc) (last-idx bp sl (fx+ i 1) (cons (fx- (fx* (fx+ i 1) sl) 1) acc))))
 
   ;; Emits one W8A8 prefill layer over T = bp * sl tokens.
   (def- prefill-layer-w8! ((sess rt/RtSession) (e W8Engine) (ly W8Layer) (next-norm i64) (last-p bool)
@@ -817,7 +798,7 @@
            (v (l3/l3config-vocab c)) (qd (q-width c)) (kvw (kv-width c)) (w8-p (eq (w8model-mode md) 'w8a8))
            (ids (upload-i32! sess (flat-ids prompts nil)))
            (slots (upload-i32! sess (prefill-slots blocks sl nil)))
-           (lidx (upload-i32! sess (last-idx bp sl 0 nil)))
+           (lidx (upload-i32! sess (_cu/last-idx bp sl 0 nil)))
            (bufs (list (l3/l3-alloc! sess "bf16" (fx* tt d)) (l3/l3-alloc! sess "bf16" (fx* tt d))
                        (l3/l3-alloc! sess "bf16" (fx* tt d)) (l3/l3-alloc! sess "bf16" (fx* tt (qkv-width c)))
                        (l3/l3-alloc! sess "bf16" (fx* tt qd)) (l3/l3-alloc! sess "bf16" (fx* tt kvw))
@@ -855,12 +836,7 @@
 
   ;; Builds padded row-major [B, mbps] block table list.
   (def- block-table ((seqs (list any)) (mbps i64)) -> (list i64)
-    (if (null seqs) nil (append (bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
-  ;; One row of mbps block ids padded with -1.
-  (def- bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (cond ((fx<= n 0) (reverse acc))
-          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
-          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
+    (if (null seqs) nil (append (_cu/bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
 
   ;; Splits xs into the first n items and the remainder.
   (def- take ((xs (list any)) (n i64) (acc (list any))) -> (pair (list any) (list any))
@@ -878,10 +854,6 @@
         (if (eq (car al) 'err) (error (cat "w8a8_serve: " (str (cdr al)))) nil)
         (alloc-seqs (cdr (cdr al)) (fx- n 1) need (cons (car (cdr al)) acc)))))
 
-  ;; Returns t if tok is in stop-ids.
-  (def- stop-p ((tok i64) (stop-ids (list i64))) -> bool
-    (cond ((null stop-ids) nil) ((fx= tok (car stop-ids)) t) (t (stop-p tok (cdr stop-ids)))))
-
   ;; Generates up to max-new greedy tokens for one prompt on a B=1 engine, stopping on stop-ids.
   (def w8-generate-one! ((sess rt/RtSession) (e W8Engine) (prompt (list i64)) (max-new i64) (stop-ids (list i64)))
     -> (list i64) (!io !fs !fs-ro !net !try)
@@ -893,7 +865,7 @@
       (update-i32! sess (w8engine-bt e) (block-table blocks (w8engine-mbps e)))
       (update-i32! sess (w8engine-ctx e) (list sl))
       (update-i32! sess (w8engine-tok e) (list first))
-      (if (or (fx<= max-new 1) (stop-p first stop-ids))
+      (if (or (fx<= max-new 1) (_cu/stop-p first stop-ids))
         (list first)
         (gen-one-loop sess e (fx- max-new 1) stop-ids (list first)))))
   ;; Decode loop for w8-generate-one!.
@@ -901,7 +873,7 @@
     -> (list i64) (!io !fs-ro !net !try)
     (let* ((tk (car (w8-decode-step! sess e)))
            (acc2 (cons tk acc)))
-      (if (or (fx<= rem 1) (stop-p tk stop-ids))
+      (if (or (fx<= rem 1) (_cu/stop-p tk stop-ids))
         (reverse acc2)
         (gen-one-loop sess e (fx- rem 1) stop-ids acc2))))
 

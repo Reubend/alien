@@ -15,6 +15,7 @@
           v13-parse-white-space v13-parse-text-decoration)
 
   (import browser.verify_sec :as vs)
+  (import common_util :as _cu)
   (import browser.css_core :as css)
   (import browser.web_v16_sel :as w16)
 
@@ -81,11 +82,6 @@
     (let* ((n (len s)) (a (trim-l s 0 n)) (e (trim-r s n a)))
       (if (and (fx= a 0) (fx= e n)) s (sub s a e))))
 
-  ;; True when byte b is valid inside a CSS identifier token.
-  (def- id-byte? ((b i64)) -> bool
-    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90))
-        (and (fx>= b 48) (fx<= b 57)) (fx= b 45) (fx= b 95) (fx>= b 128)))
-
   ;; True when lowercase haystack contains lowercase needle.
   (def- has-sub-ci? ((s str) (needle str)) -> bool
     (fx>= (string-find (bytes-ascii-downcase s) needle 0) 0))
@@ -120,17 +116,9 @@
           ((fx= b q) (fx+ i 1))
           (t (skip-quoted s (fx+ i 1) n q))))))
 
-  ;; Hex digit value of byte `b`, or -1 when `b` is not `[0-9A-Fa-f]`.
-  (def- css-hex-val ((b i64)) -> i64
-    (cond
-      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-      ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-      ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-      (t -1)))
-
   ;; Scan up to 6 hex digits from `i` (bounded by `e`); returns `(codepoint . end-index)`.
   (def- css-hex-scan ((s str) (i i64) (e i64) (k i64) (cp i64)) -> (pair i64 i64)
-    (let ((h (if (and (fx< i e) (fx< k 6)) (css-hex-val (byte s i)) -1)))
+    (let ((h (if (and (fx< i e) (fx< k 6)) (_cu/hex-val (byte s i)) -1)))
       (if (fx< h 0) (cons cp i) (css-hex-scan s (fx+ i 1) e (fx+ k 1) (fxor (fxshl cp 4) h)))))
 
   ;; Append codepoint `cp` as UTF-8; drops controls, surrogates, out-of-range and PUA icon-font glyphs.
@@ -172,7 +160,7 @@
             (if (fx< (fx+ i 1) e)
               (let ((nb (byte s (fx+ i 1))))
                 (cond
-                  ((fx>= (css-hex-val nb) 0) (unescape-hex s (fx+ i 1) e q sb out))
+                  ((fx>= (_cu/hex-val nb) 0) (unescape-hex s (fx+ i 1) e q sb out))
                   ((or (fx= nb 10) (fx= nb 13) (fx= nb 12)) (unescape-content-go s (fx+ i 2) e q sb out))
                   (t (unescape-content-go s (fx+ i 2) e q
                        (strbuf-push-byte! sb (if (or (fx= nb 110) (fx= nb 78)) 32 nb))
@@ -230,7 +218,7 @@
   ;; True when `s[i, n)` starts with `url(` (case-insensitive) at a token boundary.
   (def- at-url? ((s str) (i i64) (n i64)) -> bool
     (and (fx<= (fx+ i 4) n)
-         (or (fx= i 0) (not (id-byte? (byte s (fx- i 1)))))
+         (or (fx= i 0) (not (_cu/ident-byte? (byte s (fx- i 1)))))
          (equal (bytes-ascii-downcase (sub s i (fx+ i 4))) "url(")))
 
   ;; Strip `/* ... */` comments from a short CSS header or declaration block slice.

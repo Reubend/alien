@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 30 fns, 7 structs | 16 effectful]
+# [Alien pure view (python) | 29 fns, 7 structs | 16 effectful]
 # effects: spawn=2
 from __future__ import annotations
 from dataclasses import dataclass
@@ -46,6 +46,8 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 
 import acr_proto as pb
 
+import common_util as _cu
+
 import acr_grpc as grpc
 
 import result
@@ -79,11 +81,6 @@ def acr_grpc_health__grpc_health_status_name(status: int) -> str:
     else:
         return ("STATUS_" + str(status))
 
-# True when byte b is a UTF-8 continuation byte (0x80..0xBF).
-# local
-def acr_grpc_health__utf8_cont_p(b: int) -> bool:
-    return (al_bool((b >= 128)) and al_bool((b <= 191)))
-
 # Validate RFC 3629 UTF-8 encoding of string s over [i, n), rejecting overlongs and surrogates.
 # local
 def acr_grpc_health__utf8_valid_loop(s: str, i: int, n: int) -> bool:
@@ -97,7 +94,7 @@ def acr_grpc_health__utf8_valid_loop(s: str, i: int, n: int) -> bool:
             return (
                 (
                     acr_grpc_health__utf8_valid_loop(s, al_wrap((i + 2)), n)
-                    if al_truthy(acr_grpc_health__utf8_cont_p(al_at(s, al_wrap((i + 1)))))
+                    if al_truthy(_cu.utf8_cont_p(al_at(s, al_wrap((i + 1)))))
                     else None
                 )
                 if (al_wrap((i + 2)) <= n)
@@ -110,10 +107,10 @@ def acr_grpc_health__utf8_valid_loop(s: str, i: int, n: int) -> bool:
                         (
                             (
                                 acr_grpc_health__utf8_valid_loop(s, al_wrap((i + 3)), n)
-                                if al_truthy(((al_bool((b1 >= 160)) and al_bool((b1 <= 191))) if al_num_eq(b0, 224) else ((al_bool((b1 >= 128)) and al_bool((b1 <= 159))) if al_num_eq(b0, 237) else acr_grpc_health__utf8_cont_p(b1))))
+                                if al_truthy(((al_bool((b1 >= 160)) and al_bool((b1 <= 191))) if al_num_eq(b0, 224) else ((al_bool((b1 >= 128)) and al_bool((b1 <= 159))) if al_num_eq(b0, 237) else _cu.utf8_cont_p(b1))))
                                 else None
                             )
-                            if al_truthy(acr_grpc_health__utf8_cont_p(b2))
+                            if al_truthy(_cu.utf8_cont_p(b2))
                             else None
                         )
                 )(al_at(s, al_wrap((i + 1))), al_at(s, al_wrap((i + 2))))
@@ -128,13 +125,13 @@ def acr_grpc_health__utf8_valid_loop(s: str, i: int, n: int) -> bool:
                             (
                                 (
                                     acr_grpc_health__utf8_valid_loop(s, al_wrap((i + 4)), n)
-                                    if al_truthy(((al_bool((b1 >= 144)) and al_bool((b1 <= 191))) if al_num_eq(b0, 240) else ((al_bool((b1 >= 128)) and al_bool((b1 <= 143))) if al_num_eq(b0, 244) else acr_grpc_health__utf8_cont_p(b1))))
+                                    if al_truthy(((al_bool((b1 >= 144)) and al_bool((b1 <= 191))) if al_num_eq(b0, 240) else ((al_bool((b1 >= 128)) and al_bool((b1 <= 143))) if al_num_eq(b0, 244) else _cu.utf8_cont_p(b1))))
                                     else None
                                 )
-                                if al_truthy(acr_grpc_health__utf8_cont_p(b3))
+                                if al_truthy(_cu.utf8_cont_p(b3))
                                 else None
                             )
-                            if al_truthy(acr_grpc_health__utf8_cont_p(b2))
+                            if al_truthy(_cu.utf8_cont_p(b2))
                             else None
                         )
                 )(al_at(s, al_wrap((i + 1))), al_at(s, al_wrap((i + 2))), al_at(s, al_wrap((i + 3))))
@@ -156,7 +153,7 @@ def acr_grpc_health__find_last_field(fields: list[pb.Protofield], num: int, best
 # Step backward from cut while pointing at a UTF-8 continuation byte so truncation stays valid UTF-8.
 # local
 def acr_grpc_health__utf8_trunc_pos(s: str, cut: int) -> int:
-    if ((cut <= 0) or (not al_truthy(acr_grpc_health__utf8_cont_p(al_at(s, cut))))):
+    if ((cut <= 0) or (not al_truthy(_cu.utf8_cont_p(al_at(s, cut))))):
         return cut
     else:
         return acr_grpc_health__utf8_trunc_pos(s, al_wrap((cut - 1)))

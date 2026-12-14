@@ -11,6 +11,7 @@
 
 (module regex_dfa
   (import regex_syntax :as sx)
+  (import common_util :as _cu)
   (export Dfa dfa-of dfa-empty dfa-words dfa-setup dfa-find dfa-match-start dfa-yes-no dfa-last dfa-stop dfa-base
           dfa-find-kind3 OnePass onepass-compile onepass-run)
 
@@ -34,16 +35,12 @@
   ;; The class vector holds the class of each byte (0..255), the class count at 256, a renumbering scratch area at
   ;; 257..768, seen-byte flags at 769..1024 and seen-table flags from 1025.
 
-  ;; True for an ASCII word byte [A-Za-z0-9_].
-  (def- word-byte-p ((c i64)) -> bool
-    (or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 65) (fx<= c 90)) (and (fx>= c 48) (fx<= c 57)) (fx= c 95)))
-
   ;; True when byte b is in the set of a refinement: kind 0 the class table at off of ctab, 1 the byte off, 2 words.
   (def- in-set ((kind i64) (ctab str) (off i64) (b i64)) -> bool
     (cond
       ((fx= kind 0) (fx= (byte ctab (fx+ off b)) 1))
       ((fx= kind 1) (fx= b off))
-      (t (word-byte-p b))))
+      (t (_cu/ds-char-ok? b))))
 
   ;; Clears only the active renumbering scratch range [i, end) (2 * ncls words instead of all 512).
   (def- scratch-reset ((cv !i64-vec) (i i64) (end i64)) -> !i64-vec
@@ -128,7 +125,7 @@
         (ctx-string rep (fx+ i 1) nbc
                     (strbuf-push-byte! out (cond
                                              ((fx= b 10) 1)
-                                             ((word-byte-p b) 2)
+                                             ((_cu/ds-char-ok? b) 2)
                                              (t 3)))))))
 
   ;; Builds 59-bit bitmask of byte classes belonging to the forward program's first-byte set (for exact-start tracking).

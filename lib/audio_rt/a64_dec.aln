@@ -16,6 +16,7 @@
     a64-c11-word-forbidden-err a64-c11-text-forbidden-err)
 
   (import audio_rt.a64_enc :as enc)
+  (import common_util :as _cu)
 
   ;; Closed decoded instruction ADT for direct AArch64 NEON release objects.
   ;; Register fields use `0..30`, `31 = REG-ZR`, and `32 = REG-SP` per architectural operand role.
@@ -410,17 +411,10 @@
             (dec-fp-simd u)
             (AIUnknown u "instruction outside closed AArch64 allowlist")))))
 
-  ;; Read 32-bit LE word at offset `off` in `bs`.
-  (def- rd-u32 ((bs str) (off i64)) -> i64
-    (fxor (byte bs off)
-          (fxor (fxshl (byte bs (fx+ off 1)) 8)
-                (fxor (fxshl (byte bs (fx+ off 2)) 16)
-                      (fxshl (byte bs (fx+ off 3)) 24)))))
-
   ;; Decode all 4-byte instructions in `text` into a vector of `A64Insn`.
   (def- decode-loop ((text str) (i i64) (n i64) (v (!vec A64Insn))) -> (vec A64Insn)
     (if (fx>= i n) v
-      (decode-loop text (fx+ i 1) n (vec-set v i (decode-a64-word (rd-u32 text (fx* i 4)))))))
+      (decode-loop text (fx+ i 1) n (vec-set v i (decode-a64-word (_cu/rd-u32 text (fx* i 4)))))))
 
   ;; Decode 4-byte-aligned AArch64 code slice `text` into an indexed vector of `A64Insn`.
   (def decode-a64-text ((text str)) -> (vec A64Insn)
@@ -543,7 +537,7 @@
   ;; Scan all 4-byte instructions of a C11 AArch64 `.text` section for section 6.5 forbidden instructions.
   (def- scan-c11-loop ((text str) (off i64) (n i64)) -> (? str)
     (if (fx>= off n) nil
-      (let ((e (a64-c11-word-forbidden-err (rd-u32 text off))))
+      (let ((e (a64-c11-word-forbidden-err (_cu/rd-u32 text off))))
         (if (not (null e)) (cat e " at .text+" (str off)) (scan-c11-loop text (fx+ off 4) n)))))
 
   ;; Validate C11 AArch64 `.text` bytes against section 6.5 forbidden instructions and `x18`.

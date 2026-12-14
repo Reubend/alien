@@ -18,6 +18,7 @@
           h2-validate-fields)
 
   (import hpack :as hp)
+  (import common_util :as _cu)
   (import http1_lex :as h1x)
 
   ;; True for an RFC 9110 tchar that is not an uppercase letter.
@@ -74,17 +75,10 @@
     (or (equal nm "connection") (equal nm "proxy-connection") (equal nm "keep-alive") (equal nm "transfer-encoding")
         (equal nm "upgrade")))
 
-  ;; Decimal value of an all-digit string of 1..15 digits, or -1 (length checked before folding to avoid 61-bit fx* overflow).
-  (def- digits-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
-    (cond
-      ((fx>= i n) acc)
-      ((and (fx>= (byte s i) 48) (fx<= (byte s i) 57)) (digits-loop s (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte s i) 48))))
-      (t -1)))
-
   ;; Decimal value of an all-digit string of at most 15 digits, or -1.
   (def- digits-value ((s str) (i i64) (acc i64)) -> i64
     (let ((n (len s)))
-      (if (or (fx= n 0) (fx> n 15)) -1 (digits-loop s i n acc))))
+      (if (or (fx= n 0) (fx> n 15)) -1 (_cu/digits-loop s i n acc))))
 
   ;; Accumulated scan state of a field list (has-host tells an empty Host field from an absent one).
   (struct Scan
@@ -125,10 +119,6 @@
                        ((32) (scan-with-status s2 v))
                        (else s2))))))))
 
-  ;; True for a framing or routing field that RFC 9110 Section 6.5.1 forbids in trailers.
-  (def- forbidden-trailer ((nm str)) -> bool
-    (or (equal nm "content-length") (equal nm "host") (equal nm "te")))
-
   ;; Records a regular field; trailers forbids framing/routing fields (content-length, host, te), and allow-te
   ;; restricts RFC 9113 Section 8.2.2's single `te: trailers` exception to HTTP/2 requests.
   (def- scan-regular-field ((sc Scan) (nm str) (v str) (trailers bool) (allow-te bool)) -> (values str Scan)
@@ -137,7 +127,7 @@
         ((not (h2-field-name-valid nm)) (values (cat "invalid field name " nm) sc))
         ((not (h2-field-value-valid v)) (values (cat "invalid value for field " nm) sc))
         ((connection-specific nm) (values (cat "connection-specific field " nm) sc))
-        ((and trailers (forbidden-trailer nm)) (values (cat "forbidden trailer field " nm) sc))
+        ((and trailers (_cu/gs-forbidden-trailer-p nm)) (values (cat "forbidden trailer field " nm) sc))
         ((equal nm "te")
          (cond
            ((not allow-te) (values "te field is only allowed in HTTP/2 requests" sc))
@@ -179,21 +169,17 @@
   (def- token-valid ((s str)) -> bool
     (h2-field-name-valid (string-downcase s)))
 
-  ;; True for an ASCII letter.
-  (def- alpha-byte ((b i64)) -> bool
-    (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122))))
-
   ;; True when s[i..n) are letters, digits, "+", "-" or ".".
   (def- scheme-loop ((s str) (i i64) (n i64)) -> bool
     (cond
       ((fx>= i n) t)
-      ((let ((b (byte s i))) (or (alpha-byte b) (and (fx>= b 48) (fx<= b 57)) (fx= b 43) (fx= b 45) (fx= b 46)))
+      ((let ((b (byte s i))) (or (_cu/ascii-alpha? b) (and (fx>= b 48) (fx<= b 57)) (fx= b 43) (fx= b 45) (fx= b 46)))
        (scheme-loop s (fx+ i 1) n))
       (t nil)))
 
   ;; True for an RFC 3986 Section 3.1 scheme: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ).
   (def- scheme-valid ((s str)) -> bool
-    (and (fx> (len s) 0) (alpha-byte (byte s 0)) (scheme-loop s 1 (len s))))
+    (and (fx> (len s) 0) (_cu/ascii-alpha? (byte s 0)) (scheme-loop s 1 (len s))))
 
   ;; Host and :authority agreement (RFC 9113 Section 8.3.1): when both are present they must name the same authority,
   ;; so an empty Host never stands in for an absent one.

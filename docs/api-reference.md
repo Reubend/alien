@@ -3049,19 +3049,19 @@ Bounded-chunk streaming gzip/zlib compression (`web.compress_stream`, `--caps no
   - **Signature:** Chained 64 KiB SHA-256
   - **Cap:** `pure`
   - **Description:** Compute the O(1)-memory E4 chained 64 KiB SHA-256 identity digest and helpers (`sidecar-bytes->hex`, `sidecar-gzip-header`, `sidecar-max-size`).
-- **[`SidecarInfo`](../lib/web/compress_stream_io.aln#L25) / [`SidecarPolicy`](../lib/web/compress_stream_io.aln#L34) / [`sidecar-policy-default`](../lib/web/compress_stream_io.aln#L39):**
+- **[`SidecarInfo`](../lib/web/compress_stream_io.aln#L26) / [`SidecarPolicy`](../lib/web/compress_stream_io.aln#L35) / [`sidecar-policy-default`](../lib/web/compress_stream_io.aln#L40):**
   - **Signature:** Policy & metadata
   - **Cap:** `pure`
   - **Description:** Sidecar generation metadata and admission policy (`public-prefixes`, `max-identity-bytes`, default 64 MiB).
-- **[`compress-stream-file`](../lib/web/compress_stream_io.aln#L187):**
+- **[`compress-stream-file`](../lib/web/compress_stream_io.aln#L181):**
   - **Signature:** `(compress-stream-file root rel coding level max-in)`
   - **Cap:** `!fs-ro !fs !try`
   - **Description:** Atomically generate a content-addressed gzip or zlib sidecar from `root+rel` in 65,535-byte pieces (`finish` write, `fdatasync`, `rename`, `fsync-dir`) while cleaning stale `.aw8-*.tmp` files.
-- **[`compress-stream-register-sidecar`](../lib/web/compress_stream_io.aln#L439) / [`compress-stream-register-sidecar-routes`](../lib/web/compress_stream_io.aln#L445) / [`compress-stream-register-sidecar-ex`](../lib/web/compress_stream_io.aln#L367):**
+- **[`compress-stream-register-sidecar`](../lib/web/compress_stream_io.aln#L433) / [`compress-stream-register-sidecar-routes`](../lib/web/compress_stream_io.aln#L439) / [`compress-stream-register-sidecar-ex`](../lib/web/compress_stream_io.aln#L361):**
   - **Signature:** Boot-time admission
   - **Cap:** `!fs-ro !fs !try`
   - **Description:** Verify and admit a disk-backed gzip sidecar into `StaticBundle` only when under `SidecarPolicy.public-prefixes`, backed by a `CompressPublic` route policy, compressible without `no-transform`, and proven byte-for-byte equal to identity via bounded streaming `inflate_stream`.
-- **[`sidecar-server-assets`](../lib/web/compress_stream_io.aln#L466):**
+- **[`sidecar-server-assets`](../lib/web/compress_stream_io.aln#L460):**
   - **Signature:** `(sidecar-server-assets bundle)`
   - **Cap:** `pure`
   - **Description:** Return the verified `StaticBundle.assets` map for `WebServerOpts.assets` after confirming every registered manifest variant key is present.

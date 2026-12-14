@@ -6,6 +6,7 @@
     silk-smmul silk-div32-varq-exact silk-inv32-varq-exact silk-nlsf2a-exact silk-nlsf2a-exact-fast)
 
   (import audio_rt.opus_rc :as rc)
+  (import common_util :as _cu)
   (import audio_rt.opus_silk_tables :as st)
 
   ;; Wrap integer to signed 32-bit.
@@ -27,7 +28,7 @@
   (def- c-div-trunc ((a i64) (b i64)) -> i64
     (if (fx= b 0)
       0
-      (let ((q (fx/ (iabs a) (iabs b))))
+      (let ((q (fx/ (_cu/iabs a) (_cu/iabs b))))
         (if (fx< (fxxor a b) 0) (fx- 0 q) q))))
 
   ;; Signed 32-bit saturating subtraction (`silk_SUB_SAT32`).
@@ -38,7 +39,6 @@
   ;; Small integer clamping helpers.
   (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
   (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- iabs ((a i64)) -> i64 (if (fx< a 0) (fx- 0 a) a))
 
   ;; Exact `silk_SMMUL(a32, b32) = ((int64)a * b) >> 32` without 61-bit fixnum overflow.
   (def silk-smmul ((a-in i64) (b-in i64)) -> i64
@@ -75,8 +75,8 @@
           (b32 (wrap-s32 b32-in)))
       (if (or (fx= b32 0) (fx= a32 0))
         0
-        (let* ((aa (iabs a32))
-               (bb (iabs b32))
+        (let* ((aa (_cu/iabs a32))
+               (bb (_cu/iabs b32))
                (a-hr (imax 0 (fx- (fx- 32 (rc/ec-ilog aa)) 1)))
                (b-hr (imax 0 (fx- (fx- 32 (rc/ec-ilog bb)) 1)))
                (a-nrm (wrap-s32 (fxshl a32 a-hr)))
@@ -99,7 +99,7 @@
     (let ((b32 (wrap-s32 b32-in)))
       (if (fx= b32 0)
         0
-        (let* ((bb (iabs b32))
+        (let* ((bb (_cu/iabs b32))
                (b-hr (imax 0 (fx- (fx- 32 (rc/ec-ilog bb)) 1)))
                (b-nrm (wrap-s32 (fxshl b32 b-hr)))
                (b-hi (fxshr b-nrm 16)))
@@ -184,7 +184,7 @@
   (def- a32-maxabs ((a i64-vec) (k i64) (d i64) (mx i64) (mi i64)) -> (values i64 i64)
     (if (fx>= k d)
       (values mx mi)
-      (let ((av (iabs (i64-vec-ref a k))))
+      (let ((av (_cu/iabs (i64-vec-ref a k))))
         (if (fx> av mx) (a32-maxabs a (fx+ k 1) d av k) (a32-maxabs a (fx+ k 1) d mx mi)))))
 
   ;; Round `a32` (Q17) to `a12` (Q12) and optionally saturate + write back `a32` on iteration 10.
@@ -234,7 +234,7 @@
             ((fx< ng 107374) nil)
             ((fx<= k 0) t)
             (t
-             (let* ((m2q (rc/ec-ilog (iabs rc-m1)))
+             (let* ((m2q (rc/ec-ilog (_cu/iabs rc-m1)))
                     (rc-m2 (silk-inv32-varq-exact rc-m1 (fx+ m2q 30)))
                     ((a1 !i64-vec) (inv-pg-inner a d 0 (fxshr (fx+ k 1) 1) k rc-q31 rc-m2 m2q)))
                (if (fx= (i64-vec-ref a1 d) 1) (inv-pg-loop a1 d (fx- k 1) ng) nil))))))))

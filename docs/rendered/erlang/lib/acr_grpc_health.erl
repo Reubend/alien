@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 30 fns, 7 structs | 16 effectful]
+% [Alien pure view (erlang) | 29 fns, 7 structs | 16 effectful]
 % effects: spawn=2
 -module(acr_grpc_health).
 -export([grpc_health_unknown/0, grpc_health_serving/0, grpc_health_not_serving/0, grpc_health_service_unknown/0, grpc_health_status_name/1, grpc_health_encode_req/1, grpc_health_decode_req/1, grpc_health_encode_resp/1, grpc_health_decode_resp/1, grpc_health_new/0, grpc_health_set/3, grpc_health_del/2, grpc_health_get/2, grpc_health_stop/1, grpc_health_mount/2, grpc_health_check/3]).
@@ -62,12 +62,6 @@ grpc_health_status_name(Status) ->
         end
     end.
 
-%% True when byte b is a UTF-8 continuation byte (0x80..0xBF).
-% local
-% -spec utf8_cont_p(integer()) -> boolean().
-utf8_cont_p(B) ->
-    ((B >= 128) andalso (B =< 191)).
-
 %% Validate RFC 3629 UTF-8 encoding of string s over [i, n), rejecting overlongs and surrogates.
 % local
 % -spec utf8_valid_loop(string(), integer(), integer()) -> boolean().
@@ -81,7 +75,7 @@ utf8_valid_loop(S, I, N) ->
                 false -> case ((B0 >= 194) andalso (B0 =< 223)) of
                     true -> case (al_wrap((I + 2)) =< N) of
                         true ->
-                            case al_truthy(utf8_cont_p(al_at(S, al_wrap((I + 1))))) of
+                            case al_truthy(common_util:utf8_cont_p(al_at(S, al_wrap((I + 1))))) of
                                 true ->
                                     utf8_valid_loop(S, al_wrap((I + 2)), N);
                                 false -> nil
@@ -94,13 +88,13 @@ utf8_valid_loop(S, I, N) ->
                                 begin
                                     B1 = al_at(S, al_wrap((I + 1))),
                                     B2 = al_at(S, al_wrap((I + 2))),
-                                    case al_truthy(utf8_cont_p(B2)) of
+                                    case al_truthy(common_util:utf8_cont_p(B2)) of
                                         true ->
                                             case al_truthy(case (B0 =:= 224) of
                                                 true -> ((B1 >= 160) andalso (B1 =< 191));
                                                 false -> case (B0 =:= 237) of
                                                     true -> ((B1 >= 128) andalso (B1 =< 159));
-                                                    false -> utf8_cont_p(B1)
+                                                    false -> common_util:utf8_cont_p(B1)
                                                 end
                                             end) of
                                                 true ->
@@ -119,15 +113,15 @@ utf8_valid_loop(S, I, N) ->
                                         B1_1 = al_at(S, al_wrap((I + 1))),
                                         B2_1 = al_at(S, al_wrap((I + 2))),
                                         B3 = al_at(S, al_wrap((I + 3))),
-                                        case al_truthy(utf8_cont_p(B2_1)) of
+                                        case al_truthy(common_util:utf8_cont_p(B2_1)) of
                                             true ->
-                                                case al_truthy(utf8_cont_p(B3)) of
+                                                case al_truthy(common_util:utf8_cont_p(B3)) of
                                                     true ->
                                                         case al_truthy(case (B0 =:= 240) of
                                                             true -> ((B1_1 >= 144) andalso (B1_1 =< 191));
                                                             false -> case (B0 =:= 244) of
                                                                 true -> ((B1_1 >= 128) andalso (B1_1 =< 143));
-                                                                false -> utf8_cont_p(B1_1)
+                                                                false -> common_util:utf8_cont_p(B1_1)
                                                             end
                                                         end) of
                                                             true ->
@@ -170,7 +164,7 @@ find_last_field(Fields, Num, Best) ->
 % local
 % -spec utf8_trunc_pos(string(), integer()) -> integer().
 utf8_trunc_pos(S, Cut) ->
-    case ((Cut =< 0) orelse (not al_truthy(utf8_cont_p(al_at(S, Cut))))) of
+    case ((Cut =< 0) orelse (not al_truthy(common_util:utf8_cont_p(al_at(S, Cut))))) of
         true -> Cut;
         false -> utf8_trunc_pos(S, al_wrap((Cut - 1)))
     end.

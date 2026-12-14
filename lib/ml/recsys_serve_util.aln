@@ -6,6 +6,7 @@
 
 (module ml.recsys_serve_util
   (import str :as strx)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.math_pure :as mp)
   (export exact-int-p int-in-range-p last-i64 nth-list list-to-vec fmt-f64-array fmt-f64-safe no-ctl-bytes-loop
@@ -269,12 +270,6 @@
              (t (cons 'ok v)))))
         (t (cons 'err (cat "unsupported option kind for --" name))))))
 
-  ;; Appends all remaining tokens after '--' directly onto pos-rev.
-  (def- push-all-pos ((args (list str)) (pos-rev (list str))) -> (list str)
-    (if (null args)
-      pos-rev
-      (push-all-pos (cdr args) (cons (car args) pos-rev))))
-
   ;; Returns t iff tok is "--", "-h"/"--help" (including attached/eq forms), or a declared option token.
   (def- cli-option-token-p ((tok str) (specs (list any))) -> bool
     (let ((nt (len tok)))
@@ -343,7 +338,7 @@
              (na (len a)))
         (cond
           ((equal a "--")
-           (cons 'ok (put opts "_pos" (reverse (push-all-pos rest pos-rev)))))
+           (cons 'ok (put opts "_pos" (reverse (_cu/rev-prepend rest pos-rev)))))
           ((or (equal a "-h") (equal a "--help"))
            (parse-cli-loop rest specs (put opts "help" t) pos-rev))
           ((and (fx> na 2) (strx/starts-with a "--"))

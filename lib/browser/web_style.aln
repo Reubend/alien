@@ -21,6 +21,7 @@
           select-options select-default-val select-label-for select-next-val)
 
   (import html5 :as h5)
+  (import common_util :as _cu)
   (import browser.web_v16_sel :as w16)
   (import browser.limits :as lim)
   (import browser.legacy_parse :as lh)
@@ -268,16 +269,9 @@
             (list (if (and (fx= a 0) (fx= e n)) s (sub s a e)))
             (words-go s e n (list (sub s a e))))))))
 
-  ;; True when s contains any ASCII uppercase byte.
-  (def- has-upper? ((s str) (i i64) (n i64)) -> bool
-    (cond
-      ((fx>= i n) nil)
-      ((and (fx>= (byte s i) 65) (fx<= (byte s i) 90)) t)
-      (t (has-upper? s (fx+ i 1) n))))
-
   ;; ASCII lowercase without allocation when already lowercase.
   (def- fast-lo ((s str)) -> str
-    (if (has-upper? s 0 (len s)) (bytes-ascii-downcase s) s))
+    (if (_cu/has-upper? s 0 (len s)) (bytes-ascii-downcase s) s))
 
   (def tag-in? ((tab str) (tg str)) -> bool
     (and (fx> (len tg) 0) (fx<= (len tg) 12) (fx>= (string-find tab (cat "|" tg "|") 0) 0)))
@@ -900,18 +894,13 @@
   (def- bloom-bit ((pfx i64) (s str) (i i64) (e i64)) -> i64
     (bloom-hash-go s i e (fxand (fx* (fxxor 2166136261 pfx) 16777619) 2147483647)))
 
-  ;; True for a CSS identifier byte in selector names.
-  (def- sel-id-byte? ((b i64)) -> bool
-    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90))
-        (and (fx>= b 48) (fx<= b 57)) (fx= b 45) (fx= b 95) (fx>= b 128)))
-
   ;; True for an ASCII letter that can start an HTML tag name.
   (def- sel-tag-start? ((b i64)) -> bool
     (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90))))
 
   ;; End of selector identifier from i.
   (def- sel-id-end ((s str) (i i64) (e i64)) -> i64
-    (if (and (fx< i e) (sel-id-byte? (byte s i))) (sel-id-end s (fx+ i 1) e) i))
+    (if (and (fx< i e) (_cu/ident-byte? (byte s i))) (sel-id-end s (fx+ i 1) e) i))
 
   ;; Scan selector for last top-level combinator and whether any sibling combinator (+ / ~) appears at depth 0.
   (def- sel-comb-scan ((s str) (i i64) (n i64) (depth i64) (best i64) (has-sib bool)) -> (pair i64 bool)
@@ -1088,7 +1077,7 @@
               ((and (fx> kn 1) (fx= (byte k 0) 35))
                (let* ((ik (sub k 1 kn))
                       (bid1 (put bid ik (cons ent (get-or bid ik nil))))
-                      (bid2 (if (has-upper? ik 0 (len ik))
+                      (bid2 (if (_cu/has-upper? ik 0 (len ik))
                               (let ((qk (cat (bytes-byte 0) (fast-lo ik))))
                                 (put bid1 qk (cons ent (get-or bid1 qk nil))))
                               bid1)))
@@ -1096,7 +1085,7 @@
               ((and (fx> kn 1) (fx= (byte k 0) 46))
                (let* ((ck (sub k 1 kn))
                       (bcls1 (put bcls ck (cons ent (get-or bcls ck nil))))
-                      (bcls2 (if (has-upper? ck 0 (len ck))
+                      (bcls2 (if (_cu/has-upper? ck 0 (len ck))
                                (let ((qk (cat (bytes-byte 0) (fast-lo ck))))
                                  (put bcls1 qk (cons ent (get-or bcls1 qk nil))))
                                bcls1)))

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 96 fns, 16 structs | 31 effectful]
+// [Alien pure view (js) | 94 fns, 16 structs | 31 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -64,6 +64,8 @@ const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigI
 // export: h2pendingdata, make-h2pendingdata, h2pendingdata-sid, h2pendingdata-data, h2pendingdata-off, h2pendingdata-end-stream, h2writercmd, h2wsendraw, h2wsendctl, h2wopenstream, h2wsendreq, h2wsendresp, h2wwindowupdate, h2wpeersettings, h2wcancelstream, h2wcancelandreset, h2wresetifopen, h2wgoaway, h2wgoawayandclose, h2wstop, h2srvstream, make-h2srvstream, h2srvstream-method, h2srvstream-path, h2srvstream-scheme, h2srvstream-authority, h2srvstream-headers, h2srvstream-body-chunks, h2srvstream-recv-bytes, h2srvstream-clen, h2srvstream-recv-win, h2srvstream-recv-consumed, h2srvcoordmsg, h2srvinframe, h2srvinerr, h2srvineof, h2srvwriterev, h2srvwriterevs, h2srvctlack, h2srvworkerdone, h2srvworkeridleexit, h2srvstopconn, h2readermsg, h2rdcredit, h2rdstop, h2srvstate, make-h2srvstate, h2srvstate-writer, h2srvstate-hpack, h2srvstate-streams, h2srvstate-active, h2srvstate-cont-sid, h2srvstate-cont-chunks, h2srvstate-cont-es, h2srvstate-conn-win, h2srvstate-conn-consumed, h2srvstate-last-sid, h2srvstate-got-settings, h2srvstate-max-body, h2srvstate-max-streams, h2srvstate-buffered, h2srvstate-buf-max, h2srvstate-ctl-pending, h2srvstate-with-hpack, h2srvstate-with-streams, h2srvstate-with-active, h2srvstate-with-cont-sid, h2srvstate-with-cont-chunks, h2srvstate-with-cont-es, h2srvstate-with-conn-win, h2srvstate-with-conn-consumed, h2srvstate-with-last-sid, h2srvstate-with-buffered, h2srvstate-with-ctl-pending, h2srvstate-workers, h2srvstate-idle, h2srvstate-wsid, h2workermsg, h2wkrun, h2wkpooled, h2wkstop, h2srvmgrmsg, h2mgraccept, h2mgraccepterdone, h2mgrconndone, h2mgrstop, h2mgrstopped, h2acceptmsg, h2acceptstop, h2exactres, h2exactok, h2exacteof, h2parsedheaders, h2parsedheaders-err, h2parsedheaders-method, h2parsedheaders-path, h2parsedheaders-scheme, h2parsedheaders-authority, h2parsedheaders-status, h2parsedheaders-headers, h2parsedheaders-clen, readframeres, make-readframeres, readframeres-tag, readframeres-frame, readframeres-err-code, readframeres-err-detail, readframeres-rest, readframeres-off, reader-refill, parse-header-block, map-to-header-pairs, drop-pending-stream, adjust-stream-wins, stream-wins-overflow-p, writer-ack, writer-ack-close, reader-await-credit, header-block-too-big, active-set, active-clear, srv-idle-p, srv-wake-reader, srv-goaway, srv-drop-stream, srv-send-ctl, srv-grant-credit, srv-reset-stream, srv-reset-stream-checked, srv-check-writer-flood, srv-apply-writer-ev, srv-apply-writer-evs, srv-await-slot, srv-clear-cont, srv-on-settings, stop-all-srv-conns, h2-srv-mgr-drain, h2-accept-loop, h2writerack, h2wdone, h2wcloseresult, srv-pool-cap, srv-worker-take, srv-worker-assign, srv-worker-cancel, srv-worker-done, srv-worker-down, srv-worker-idle-exit, srv-stop-workers, srv-worker-verdict, srv-small-job-p, h2srvmgrreply, h2outbuf, h2outbuf-bytes, h2outbuf-evs, outbuf-new, outbuf-push, outbuf-defer, outbuf-drop-bytes, outbuf-wire, outbuf-fits-p, outbuf-full-p, outbuf-idle-p, outbuf-data-limit, h2resphpcache, resp-hpack-encode, h2wsendinfo, srv-send-resp, srv-note-open, srv-on-rst
 
 // import acr_net as net
+
+// import common_util as _cu
 
 // import acr_h2_hpack
 
@@ -520,13 +522,6 @@ function acr_h2_conn__hasPortP(a) {
   }
 }
 
-/** Return t for message-framing/routing fields forbidden in trailers (RFC 9110 Section 6.5.1). */
-// local
-/** @param {string} k @returns {boolean} */
-function acr_h2_conn__forbiddenTrailerP(k) {
-  return (al_equal(k, "content-length") || (al_equal(k, "host") || al_equal(k, "te")));
-}
-
 /** Case-insensitive ASCII byte equality over equal-length strings a and b from index i. */
 // local
 /** @param {string} a @param {string} b @param {bigint} i @param {bigint} n @returns {boolean} */
@@ -560,13 +555,6 @@ function acr_h2_conn__httpSchemeP(scheme) {
   return al_or(acr_h2_conn__asciiCiEq(scheme, "http"), () => acr_h2_conn__asciiCiEq(scheme, "https"));
 }
 
-/** Return t for space or horizontal tab. */
-// local
-/** @param {bigint} c @returns {boolean} */
-function acr_h2_conn__hdrWsP(c) {
-  return (al_bool((c === 32n)) || al_bool((c === 9n)));
-}
-
 /** Return t when a field value has only valid RFC 9110 bytes and no leading or trailing whitespace. */
 // local
 /** @param {string} v @returns {boolean} */
@@ -576,9 +564,9 @@ function acr_h2_conn__hdrValueOk(v) {
     return true;
   } else {
     return (
-      (!(al_truthy(acr_h2_conn__hdrWsP(al_at(v, 0n)))))
+      (!(al_truthy(_cu.wsByteP(al_at(v, 0n)))))
         ? (
-          (!(al_truthy(acr_h2_conn__hdrWsP(al_at(v, al_wrap((n - 1n)))))))
+          (!(al_truthy(_cu.wsByteP(al_at(v, al_wrap((n - 1n)))))))
             ? acr_h2_conn__hdrValueOkLoop(v, 0n, n)
             : null
         )
@@ -748,7 +736,7 @@ function acr_h2_conn__parseHdrLoop(pairs, mode, seenReg, seen, ph, frags) {
       }
     } else if (al_truthy(acr_h2_conn__connSpecificHdrP(k))) {
       return acr_h2_conn__phFail(ph, ("connection-specific header " + k));
-    } else if (((mode === 2n) && al_truthy(acr_h2_conn__forbiddenTrailerP(k)))) {
+    } else if (((mode === 2n) && al_truthy(_cu.gsForbiddenTrailerP(k)))) {
       return acr_h2_conn__phFail(ph, ("forbidden trailer header " + k));
     } else if (al_equal(k, "te")) {
       if (((!(al_equal(v, "trailers"))) || frags.has("te"))) {
@@ -1272,11 +1260,11 @@ function acr_h2_conn__srvCountRst(ss) {
 /** Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap. */
 /** @param {AcrH2Conn__H2SrvState} ss @param {bigint} sid @param {bigint} errCode @caps (!io !actors) @returns {(AcrH2Conn__H2SrvState | null)} */
 function acr_h2_conn__srvResetStreamChecked(ss, sid, errCode) {
-  const __xar_t18_tmp502 = acr_h2_conn__srvCountRst(ss);
-  if ((__xar_t18_tmp502 === null)) {
+  const __xar_t18_tmp504 = acr_h2_conn__srvCountRst(ss);
+  if ((__xar_t18_tmp504 === null)) {
     return null;
   } else {
-    const ss1 = __xar_t18_tmp502;
+    const ss1 = __xar_t18_tmp504;
     return acr_h2_conn__srvResetStream(ss1, sid, errCode);
   }
 }
@@ -1391,11 +1379,11 @@ function acr_h2_conn__srvNoteOpen(ss) {
  */
 /** @param {AcrH2Conn__H2SrvState} ss @param {bigint} sid @caps (!io !actors) @returns {(AcrH2Conn__H2SrvState | null)} */
 function acr_h2_conn__srvOnRst(ss, sid) {
-  const __xar_t18_tmp502 = acr_h2_conn__srvCountRst(ss);
-  if ((__xar_t18_tmp502 === null)) {
+  const __xar_t18_tmp504 = acr_h2_conn__srvCountRst(ss);
+  if ((__xar_t18_tmp504 === null)) {
     return null;
   } else {
-    const ss1 = __xar_t18_tmp502;
+    const ss1 = __xar_t18_tmp504;
     send(acr_h2_conn__h2srvstateWriter(ss1), AcrH2Conn__H2WCancelStream(sid));
     return acr_h2_conn__srvWorkerCancel(acr_h2_conn__h2srvstateWithActive(
       acr_h2_conn__srvDropStream(ss1, sid),
@@ -1806,11 +1794,11 @@ function acr_h2_conn__respStripEarlyHints(headers) {
 /** @param {Pid<AcrH2Conn__H2WriterCmd>} writer @param {bigint} sid @param {bigint} status @param {ReadonlyMap<string, string>} headers @param {string} body @caps !actors @returns {boolean} */
 function acr_h2_conn__srvSendResp(writer, sid, status, headers, body) {
   {
-    const __xar_t18_tmp502 = acr_h2_conn__respEarlyHintsInfo(status, headers);
-    if ((__xar_t18_tmp502 === null)) {
+    const __xar_t18_tmp504 = acr_h2_conn__respEarlyHintsInfo(status, headers);
+    if ((__xar_t18_tmp504 === null)) {
       null;
     } else {
-      const info = __xar_t18_tmp502;
+      const info = __xar_t18_tmp504;
       send(writer, AcrH2Conn__H2WSendInfo(sid, info));
     }
   }

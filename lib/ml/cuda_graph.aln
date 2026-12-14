@@ -7,6 +7,7 @@
 
 (module ml.cuda_graph
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (export cg-enable-fast-ipc! cg-begin! cg-end! cg-run! cg-run-async! cg-run-many! cg-free!
           cg-alloc! cg-copy-into! cg-gemm-into! cg-bmm-into!
@@ -48,9 +49,6 @@
             (cons 'ok v)
             (cons 'err (cat "expected positive handle, got: " payload)))))))
 
-  ;; Formats a boolean flag as "1" or "0" for the runtime wire protocol.
-  (def- bool-s ((b bool)) -> str (if b "1" "0"))
-
   ;; Begins CUDA stream capture for a CUDA Graph.
   (def cg-begin! ((sess rt/RtSession)) -> (pair sym any) (!io !net !try)
     (rpc! sess "CGRAPH_BEGIN"))
@@ -66,7 +64,7 @@
   ;; Launches a captured CUDA Graph (repeat times, optional sync).
   (def cg-run! ((sess rt/RtSession) (gid i64) (do-sync bool) (repeat i64)) -> (pair sym any) (!io !net !try)
     (if (and (fx> gid 0) (fx<= gid 2147483647) (fx> repeat 0) (fx<= repeat 2147483647))
-      (rpc! sess (cat "CGRAPH_RUN " (str gid) " " (bool-s do-sync) " " (str repeat)))
+      (rpc! sess (cat "CGRAPH_RUN " (str gid) " " (_cu/bool-s do-sync) " " (str repeat)))
       (cons 'err "CGRAPH_RUN requires positive graph id and repeat within int32")))
 
   ;; CGRAPH_RUN_ASYNC: queue repeat replays on the session stream and return without joining. Overlapped
@@ -78,7 +76,7 @@
   ;; Enqueues repeated graph launches with optional final sync and no event timing.
   (def cg-run-many! ((sess rt/RtSession) (gid i64) (do-sync bool) (repeat i64)) -> (pair sym any) (!io !net !try)
     (if (and (fx> gid 0) (fx<= gid 2147483647) (fx> repeat 0) (fx<= repeat 2147483647))
-      (rpc! sess (cat "CGRAPH_RUN_MANY " (str gid) " " (bool-s do-sync) " " (str repeat)))
+      (rpc! sess (cat "CGRAPH_RUN_MANY " (str gid) " " (_cu/bool-s do-sync) " " (str repeat)))
       (cons 'err "CGRAPH_RUN_MANY requires positive graph id and repeat within int32")))
 
   ;; Destroys a captured CUDA Graph executable.
@@ -102,13 +100,13 @@
   (def cg-gemm-into! ((sess rt/RtSession) (a i64) (b i64) (c i64)
                       (m i64) (n i64) (k i64) (ta bool) (tb bool)) -> (pair sym any) (!io !net !try)
     (rpc! sess (cat "GEMM_INTO" " " (str a) " " (str b) " " (str c) " "
-                    (str m) " " (str n) " " (str k) " " (bool-s ta) " " (bool-s tb))))
+                    (str m) " " (str n) " " (str k) " " (_cu/bool-s ta) " " (_cu/bool-s tb))))
 
   ;; In-place cuBLAS StridedBatched GEMM into pre-allocated slot C (CUDA-Graph-capturable).
   (def cg-bmm-into! ((sess rt/RtSession) (a i64) (b i64) (c i64)
                      (batch i64) (m i64) (n i64) (k i64) (ta bool) (tb bool)) -> (pair sym any) (!io !net !try)
     (rpc! sess (cat "BMM_INTO" " " (str a) " " (str b) " " (str c) " "
-                    (str batch) " " (str m) " " (str n) " " (str k) " " (bool-s ta) " " (bool-s tb))))
+                    (str batch) " " (str m) " " (str n) " " (str k) " " (_cu/bool-s ta) " " (_cu/bool-s tb))))
 
   ;; Fused Table-Batched EmbeddingBag Forward (T tables x B bags in 1 GPU launch).
   (def cg-tbe-fwd! ((sess rt/RtSession) (tables i64) (row-offs i64) (indices i64)
@@ -117,7 +115,7 @@
     -> (pair sym any) (!io !net !try)
     (rpc! sess (cat "TBE_FWD" " " (str tables) " " (str row-offs) " " (str indices) " "
                     (str offsets) " " (str out) " " (str b) " " (str t-cnt) " " (str d) " "
-                    (str out-f) " " (str out-f-off) " " (bool-s mean-p))))
+                    (str out-f) " " (str out-f-off) " " (_cu/bool-s mean-p))))
 
   ;; Fused Sparse Active-Row-Only TBE Backward + Exact RowWiseAdagrad Update (finite lr >= 0, eps > 0).
   (def cg-tbe-bwd-adagrad! ((sess rt/RtSession) (tables i64) (row-acc i64)
@@ -134,7 +132,7 @@
                     (str ht-keys) " " (str ht-slots) " " (str active-rows) " "
                     (str active-cnt) " " (str nnz-slot) " " (str active-grads) " "
                     (str b) " " (str t-cnt) " " (str d) " " (str out-f) " " (str out-f-off) " "
-                    (bool-s mean-p) " " (str ht-cap) " " (str max-active) " "
+                    (_cu/bool-s mean-p) " " (str ht-cap) " " (str max-active) " "
                     (str lr) " " (str eps))))
 
   ;; Fused DLRM Dot-Interaction Forward: [B, F, D] -> [B, D + P].
@@ -153,13 +151,13 @@
   (def cg-bias-relu-fwd! ((sess rt/RtSession) (x i64) (bias i64) (out i64)
                           (b i64) (c i64) (do-relu bool)) -> (pair sym any) (!io !net !try)
     (rpc! sess (cat "BIAS_RELU_FWD" " " (str x) " " (str bias) " " (str out) " "
-                    (str b) " " (str c) " " (bool-s do-relu))))
+                    (str b) " " (str c) " " (_cu/bool-s do-relu))))
 
   ;; Fused ReLU Backward + Bias Gradient Reduction.
   (def cg-relu-bias-bwd! ((sess rt/RtSession) (y i64) (dy i64) (dx i64) (dbias i64)
                           (b i64) (c i64) (do-relu bool)) -> (pair sym any) (!io !net !try)
     (rpc! sess (cat "RELU_BIAS_BWD" " " (str y) " " (str dy) " " (str dx) " " (str dbias) " "
-                    (str b) " " (str c) " " (bool-s do-relu))))
+                    (str b) " " (str c) " " (_cu/bool-s do-relu))))
 
   ;; Fused Weighted BCEWithLogits Forward + Backward (finite pos-weight >= 0).
   (def cg-bce-fwd-bwd! ((sess rt/RtSession) (logits i64) (labels i64) (dlogits i64) (loss-out i64)
@@ -183,7 +181,7 @@
                       (lr f64) (beta1 f64) (beta2 f64) (eps f64) (wd f64) (coupled bool))
     -> (pair sym any) (!io !net !try)
     (rpc! sess (cat "ADAM_STEP" " " (str param) " " (str grad) " " (str m) " " (str v) " " (str step-buf) " "
-                    (str lr) " " (str beta1) " " (str beta2) " " (str eps) " " (str wd) " " (bool-s coupled))))
+                    (str lr) " " (str beta1) " " (str beta2) " " (str eps) " " (str wd) " " (_cu/bool-s coupled))))
 
   ;; Copies [B, D] into [B, F, D] at slice fidx.
   (def cg-copy-2d-to-3d! ((sess rt/RtSession) (src i64) (dst i64) (b i64) (f-cnt i64) (d i64) (fidx i64))

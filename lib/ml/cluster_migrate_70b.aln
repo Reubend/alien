@@ -9,6 +9,7 @@
 
 (module ml.cluster_migrate_70b
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.llama3_70b_tp4 :as l3)
   (import ml.llama3_70b_spec :as sp)
@@ -207,7 +208,7 @@
             lp
             (let* ((n-hops (if (null decode-segs) 0 (fx- (len decode-segs) 1)))
                    (final-owner (if (fx= (fxmod n-hops 2) 0) 0 1))
-                   (total-pos (fx+ prompt-len (sum-i64 decode-segs 0)))
+                   (total-pos (fx+ prompt-len (_cu/sum-i64 decode-segs 0)))
                    (rc (if (and reclaim-final (on-replica-p m final-owner))
                          (mig-reclaim! sess 0 total-pos)
                          (cons 'ok nil))))
@@ -228,10 +229,6 @@
       (if (eq (car pf) 'err)
         pf
         (mig-pingpong-decode! sess m (len prompt) (cdr (cdr pf)) decode-segs send-mode reclaim-final bseq))))
-
-  ;; Sums an i64 list.
-  (def- sum-i64 ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (sum-i64 (cdr xs) (fx+ acc (car xs)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Dynamic Load-Rebalancing Orchestrator (e.g. Replica 0 B=16 -> R0 B=8 + R1 B=8)

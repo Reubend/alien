@@ -37,6 +37,7 @@
     vec-sidecar-mapped-import-id vec-sidecar-has-mapped-p vec-sidecar-collect-live-checked)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db.vector :as dv)
   (import db_mobile.codec :as cd)
@@ -1322,21 +1323,13 @@
   ;; Canonical 4-Byte f32 Logical Vector Segment Codec (`ADMV` v1, section 8.4)
   ;; ---------------------------------------------------------------------------
 
-  ;; Prepend rev in reverse onto tail for i64 lists (100% tail-recursive).
-  (def- rev-app-i64 ((rev (list i64)) (tail (list i64))) -> (list i64)
-    (if (null rev) tail (rev-app-i64 (cdr rev) (cons (car rev) tail))))
-
   ;; Merge two ascending i64 runs (100% tail-recursive).
   (def- merge-i64-asc ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
     (cond
-      ((null a) (rev-app-i64 acc b))
-      ((null b) (rev-app-i64 acc a))
+      ((null a) (_cu/rev-onto acc b))
+      ((null b) (_cu/rev-onto acc a))
       ((fx<= (car a) (car b)) (merge-i64-asc (cdr a) b (cons (car a) acc)))
       (t (merge-i64-asc a (cdr b) (cons (car b) acc)))))
-
-  ;; Wrap each i64 into a singleton run (100% tail-recursive).
-  (def- i64-to-runs ((xs (list i64)) (acc (list (list i64)))) -> (list (list i64))
-    (if (null xs) (reverse acc) (i64-to-runs (cdr xs) (cons (list (car xs)) acc))))
 
   ;; Merge adjacent pairs of ascending i64 runs (100% tail-recursive).
   (def- i64-merge-pairs ((runs (list (list i64))) (acc (list (list i64)))) -> (list (list i64))
@@ -1350,7 +1343,7 @@
     (cond ((null runs) nil) ((null (cdr runs)) (car runs)) (t (sort-i64-runs (i64-merge-pairs runs nil)))))
 
   ;; Bottom-up O(n log n) ascending sort for i64 primary keys.
-  (def- sort-i64-asc ((xs (list i64))) -> (list i64) (sort-i64-runs (i64-to-runs xs nil)))
+  (def- sort-i64-asc ((xs (list i64))) -> (list i64) (sort-i64-runs (_cu/i64-to-runs xs nil)))
 
   ;; Encode metric tag (1=L2, 2=IP, 3=Cosine).
   (def- metric-to-tag ((m VecMetric)) -> i64

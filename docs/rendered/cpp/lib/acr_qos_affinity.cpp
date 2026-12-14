@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 40 fns, 0 structs | 13 effectful]
+// [Alien pure view (cpp) | 37 fns, 0 structs | 13 effectful]
 // effects: sys-exec=1
 
 #include <any>
@@ -369,11 +369,6 @@ template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
   } else { return al_at(c, static_cast<int64_t>(I)); }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
-template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
-  if constexpr (requires { a.insert(a.end(), b.begin(), b.end()); }) a.insert(a.end(), b.begin(), b.end());
-  else { (void)b; }
-  return a;
-}
 template <typename X, typename C> inline bool al_member(const X& x, const C& xs) {
   if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
     for (const auto& e : xs) { if (al_equal(x, e)) return true; }
@@ -446,6 +441,7 @@ namespace acr_qos_affinity {
 // export: qos-parse-uint, qos-environ-get, qos-read-proc, qos-parse-cpu-list, qos-format-cpu-list, qos-affinity-syscall-nr, qos-get-affinity, qos-thread-affinity, qos-cpu-count, qos-threads, qos-thread-cpu, qos-set-thread-affinity, qos-pin-worker, qos-pin-workers, qos-pin-tool
 
 // namespace res = result  (import result)
+// namespace _cu = common_util  (import common_util)
 
 /// Parse a non-negative decimal integer at [i, n) of s, returning -1 on an empty, non-digit, or
 /// oversized (> 12 digits) field; the bound is checked before multiplying, so it never wraps.
@@ -581,20 +577,6 @@ namespace acr_qos_affinity {
   }
 }
 
-/// Merge two ascending id lists.
-// local
-[[nodiscard]] std::vector<int64_t> qos_merge(std::vector<int64_t> a, std::vector<int64_t> b, std::vector<int64_t> acc) {
-  if (al_list_empty(a)) {
-    return al_append(al_reverse(acc), b);
-  } else if (al_list_empty(b)) {
-    return al_append(al_reverse(acc), a);
-  } else if (al_head(a) <= al_head(b)) {
-    return qos_merge(al_tail(a), b, al_cons(al_head(a), acc));
-  } else {
-    return qos_merge(a, al_tail(b), al_cons(al_head(b), acc));
-  }
-}
-
 /// Deal a list alternately into two halves.
 // local
 [[nodiscard]] std::pair<std::vector<int64_t>, std::vector<int64_t>> qos_split(std::vector<int64_t> xs, std::vector<int64_t> a, std::vector<int64_t> b) {
@@ -612,7 +594,7 @@ namespace acr_qos_affinity {
     return xs;
   } else {
     const auto p = qos_split(xs, {}, {});
-    return qos_merge(qos_msort(al_head(p)), qos_msort(al_tail(p)), {});
+    return _cu::qos_merge(qos_msort(al_head(p)), qos_msort(al_tail(p)), nullptr);
   }
 }
 
@@ -650,19 +632,9 @@ namespace acr_qos_affinity {
   }
 }
 
-/// Convert CPU ids to decimal strings, preserving order.
-// local
-[[nodiscard]] std::vector<std::string> qos_cpu_strs(std::vector<int64_t> cpus, std::vector<std::string> acc) {
-  if (al_list_empty(cpus)) {
-    return al_reverse(acc);
-  } else {
-    return qos_cpu_strs(al_tail(cpus), al_cons(al_str(al_head(cpus)), acc));
-  }
-}
-
 /// Render a CPU id list as a comma-separated cpulist accepted by taskset -c.
 [[nodiscard]] std::string qos_format_cpu_list(std::vector<int64_t> cpus) {
-  return al_string_join(qos_cpu_strs(cpus, {}), ",");
+  return al_string_join(_cu::join_ints_loop(cpus, nullptr), ",");
 }
 
 /// Verified Linux syscall numbers for affinity work: x86-64 203/204/309, AArch64 122/123/168
@@ -693,16 +665,6 @@ namespace acr_qos_affinity {
   }
 }
 
-/// Skip spaces and tabs from i.
-// local
-[[nodiscard]] int64_t qos_skip_ws(std::string s, int64_t i, int64_t n) {
-  if ((i < n) && ((al_at(s, i) == int64_t{32}) || (al_at(s, i) == int64_t{9}))) {
-    return qos_skip_ws(s, al_fx_add(i, int64_t{1}), n);
-  } else {
-    return i;
-  }
-}
-
 /// Value of a `Key:\tvalue` line in a /proc status image, or nil when the key is absent.
 // local
 [[nodiscard]] std::optional<std::string> qos_status_field(std::string text, std::string key) {
@@ -721,7 +683,7 @@ namespace acr_qos_affinity {
     return std::nullopt;
   } else {
     const auto n = al_len(text);
-    const auto v0 = qos_skip_ws(text, start, n);
+    const auto v0 = _cu::md_left(text, start, n);
     const auto nl = al_string_find(text, "\n", v0);
     return al_sub(text, v0, al_if((nl < int64_t{0}), [&]() { return n; }, [&]() { return nl; }));
   }
@@ -835,7 +797,7 @@ namespace acr_qos_affinity {
 /// Return the k-th space-separated field of s starting at i, or nil.
 // local
 [[nodiscard]] std::optional<std::string> qos_nth_field(std::string s, int64_t i, int64_t n, int64_t k) {
-  const auto b = qos_skip_ws(s, i, n);
+  const auto b = _cu::md_left(s, i, n);
   const auto e = al_string_find(s, " ", b);
   const auto e1 = al_if((e < int64_t{0}), [&]() { return n; }, [&]() { return e; });
   if (b >= n) {

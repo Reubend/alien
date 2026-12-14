@@ -12,6 +12,7 @@
 
 (module ml.safetensors
   (import str :as s)
+  (import common_util :as _cu)
   (import json_scan :as js)
   (import ml.runtime :as rt)
   (export st-pct-encode st-open! st-open-index! st-close! st-list! st-info! st-load! st-load-into!
@@ -111,33 +112,22 @@
   (def st-shape-spec ((shape (list i64))) -> str
     (if (null shape) "s" (string-join (map-str shape) "x")))
 
-  ;; Tail-recursively formats integers as strings onto acc.
-  (def- map-str-loop ((xs (list i64)) (acc (list str))) -> (list str)
-    (if (null xs) (reverse acc) (map-str-loop (cdr xs) (cons (str (car xs)) acc))))
-
   ;; Formats integers as strings in O(1) stack.
   (def- map-str ((xs (list i64))) -> (list str)
-    (map-str-loop xs nil))
+    (_cu/join-ints-loop xs nil))
 
   ;; Parses d0xd1x... into a list of dims (nil list for "s").
   (def- parse-shape ((spec str)) -> (list any)
     (if (equal spec "s") nil (map-ints (s/split-char spec "x"))))
-
-  ;; Value of an ASCII hex digit byte, or -1.
-  (def- hexval ((b i64)) -> i64
-    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-          ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-          ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-          (t -1)))
 
   ;; Decodes %XX escapes produced by the daemon's percent encoder.
   (def- pct-decode-loop ((raw str) (i i64) (n i64) (acc (list str))) -> str
     (cond
       ((fx>= i n) (bytes-concat (reverse acc)))
       ((and (fx= (byte raw i) 37) (fx< (fx+ i 2) n)
-            (fx>= (hexval (byte raw (fx+ i 1))) 0) (fx>= (hexval (byte raw (fx+ i 2))) 0))
+            (fx>= (_cu/hex-val (byte raw (fx+ i 1))) 0) (fx>= (_cu/hex-val (byte raw (fx+ i 2))) 0))
        (pct-decode-loop raw (fx+ i 3) n
-                        (cons (bytes-byte (fx+ (fx* 16 (hexval (byte raw (fx+ i 1)))) (hexval (byte raw (fx+ i 2))))) acc)))
+                        (cons (bytes-byte (fx+ (fx* 16 (_cu/hex-val (byte raw (fx+ i 1)))) (_cu/hex-val (byte raw (fx+ i 2))))) acc)))
       (t (pct-decode-loop raw (fx+ i 1) n (cons (bytes-byte (byte raw i)) acc)))))
 
   ;; Parses one "i:name:DTYPE:shape:nbytes" LIST entry into (i name dtype shape nbytes).

@@ -19,6 +19,7 @@
     layout-description layout-rehash layout-of layout-find region-violations layout-violations kernel-layout)
 
   (import audio_rt.ir :as ir)
+  (import common_util :as _cu)
 
   ;; The header magic, "ADSP" read as a little-endian u32.
   (def HDR-MAGIC () -> i64 1347634241)
@@ -68,17 +69,11 @@
   (struct Layout (placed (list Placed)) (slab-bytes i64) (slab-align i64) (const-bytes i64) (const-align i64)
     (hash i64))
 
-  ;; The larger of two integers.
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
-  ;; True when n is a power of two.
-  (def- pow2-p ((n i64)) -> bool (and (fx> n 0) (fx= (fxand n (fx- n 1)) 0)))
-
   ;; n rounded up to a multiple of a (a power of two).
   (def- round-up ((n i64) (a i64)) -> i64 (fx* (fx/ (fx+ n (fx- a 1)) a) a))
 
   ;; The alignment a region is placed at: max(16, its declared alignment).
-  (def- eff-align ((r ir/Region)) -> i64 (imax (REGION-MIN-ALIGN) (ir/region-align r)))
+  (def- eff-align ((r ir/Region)) -> i64 (_cu/imax (REGION-MIN-ALIGN) (ir/region-align r)))
 
   ;; Place regions in order from offset off; returns the placed regions (most recent first) and the end offset.
   (def- place ((rs (list ir/Region)) (off i64) (const-p bool) (acc (list Placed))) -> (pair (list Placed) i64)
@@ -89,7 +84,7 @@
 
   ;; The largest effective alignment of the regions, at least base.
   (def- max-align ((rs (list ir/Region)) (base i64)) -> i64
-    (if (null rs) base (max-align (cdr rs) (imax base (eff-align (car rs))))))
+    (if (null rs) base (max-align (cdr rs) (_cu/imax base (eff-align (car rs))))))
 
   ;; One placed region's line of the layout description.
   (def- describe-one ((p Placed)) -> str
@@ -157,16 +152,7 @@
           (t (find-placed (cdr ps) name))))
 
   ;; True when a region name is a C identifier: a letter or `_`, then letters, digits, or `_`.
-  (def- c-ident-p ((s str)) -> bool (and (fx> (len s) 0) (c-ident-from s 0)))
-
-  ;; True when bytes i.. of s are identifier bytes (and byte 0 is not a digit).
-  (def- c-ident-from ((s str) (i i64)) -> bool
-    (if (fx>= i (len s))
-      t
-      (let ((b (byte s i)))
-        (and (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90)) (fx= b 95)
-                 (and (fx> i 0) (fx>= b 48) (fx<= b 57)))
-             (c-ident-from s (fx+ i 1))))))
+  (def- c-ident-p ((s str)) -> bool (and (fx> (len s) 0) (_cu/c-ident-at s 0)))
 
   ;; The violations of one region's declaration: a C-identifier name, a positive count whose bytes fit its area
   ;; (checked before any multiplication), a power-of-two alignment of at most 4096 bytes, and an owner, a C
@@ -181,7 +167,7 @@
           (if (and (fx> (ir/region-count r) 0) (fx<= (ir/region-count r) (fx/ limit (ir/elem-bytes (ir/region-elem r))))) nil
             (list (cat "region '" n "': the element count must be positive and fit its area")))
           (append
-            (if (and (pow2-p (ir/region-align r)) (fx<= (ir/region-align r) 4096)) nil
+            (if (and (_cu/pow2-p (ir/region-align r)) (fx<= (ir/region-align r) 4096)) nil
               (list (cat "region '" n "': the alignment must be a power of two of at most 4096 bytes")))
             (if (equal (ir/rkind-node-owned-p (ir/region-kind r)) (not (equal (ir/region-owner r) ""))) nil
               (list (cat "region '" n "': state and scratch regions name their node, and no other kind does"))))))))
@@ -249,7 +235,7 @@
   ;; The largest effective alignment of the placed regions of one area, at least base.
   (def- placed-max-align ((ps (list Placed)) (const-p bool) (base i64)) -> i64
     (cond ((null ps) base)
-          ((equal (placed-const-p (car ps)) const-p) (placed-max-align (cdr ps) const-p (imax base (eff-align (placed-region (car ps))))))
+          ((equal (placed-const-p (car ps)) const-p) (placed-max-align (cdr ps) const-p (_cu/imax base (eff-align (placed-region (car ps))))))
           (t (placed-max-align (cdr ps) const-p base))))
 
   ;; The violations of the layout's own fields: the slab holds the header, stays within 64 MiB, and is a multiple
@@ -260,16 +246,16 @@
     (let ((sa (layout-slab-align l)) (ca (layout-const-align l)) (ps (layout-placed l)))
       (append
         (if (and (fx>= (layout-slab-bytes l) (HDR-BYTES)) (fx<= (layout-slab-bytes l) (SLAB-MAX-BYTES))
-                 (pow2-p sa) (fx= (fxand (layout-slab-bytes l) (fx- sa 1)) 0))
+                 (_cu/pow2-p sa) (fx= (fxand (layout-slab-bytes l) (fx- sa 1)) 0))
           nil (list "the slab must hold the header, stay within 64 MiB, and be a multiple of its alignment"))
         (append
           (if (and (fx>= (layout-const-bytes l) 0) (fx<= (layout-const-bytes l) (CONST-MAX-BYTES))) nil
             (list "the constant tables must stay within 16 MiB"))
           (append
-            (if (and (pow2-p sa) (fx<= sa 4096) (fx>= sa (placed-max-align ps nil (SLAB-MIN-ALIGN)))) nil
+            (if (and (_cu/pow2-p sa) (fx<= sa 4096) (fx>= sa (placed-max-align ps nil (SLAB-MIN-ALIGN)))) nil
               (list "the slab alignment must be a power of two in 128..4096 covering every slab region"))
             (append
-              (if (and (pow2-p ca) (fx<= ca 4096) (fx>= ca (placed-max-align ps t (REGION-MIN-ALIGN)))) nil
+              (if (and (_cu/pow2-p ca) (fx<= ca 4096) (fx>= ca (placed-max-align ps t (REGION-MIN-ALIGN)))) nil
                 (list "the constant-area alignment must be a power of two in 16..4096 covering every constant table"))
               (if (fx= (layout-hash l)
                        (hash60 (layout-description ps (layout-slab-bytes l) sa (layout-const-bytes l) ca)))

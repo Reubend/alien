@@ -14,6 +14,7 @@
     dw-aql-session-new dw-aql-session-put-table dw-aql-session-exec)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.column :as c)
   (import dw.aql :as aql)
@@ -147,17 +148,13 @@
   (def- concat-stripes ((a (pvec c/DwStripe)) (b (pvec c/DwStripe)) (i i64)) -> (pvec c/DwStripe)
     (if (fx>= i (pvec-len b)) a (concat-stripes (pvec-push a (pvec-ref b i)) b (fx+ i 1))))
 
-  ;; Convert a 4-bit nibble (0..15) to its lowercase ASCII hex byte.
-  (def- hex-nib ((v i64)) -> i64
-    (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
-
   ;; Encode raw[i..n) into lowercase hex inside a strbuf.
   (def- hex-push-lp ((sb !strbuf) (raw str) (i i64) (n i64)) -> !strbuf
     (if (fx>= i n)
       sb
       (let* ((b (byte raw i))
-             ((s1 !strbuf) (strbuf-push-byte! sb (hex-nib (fxshr b 4))))
-             ((s2 !strbuf) (strbuf-push-byte! s1 (hex-nib (fxand b 15)))))
+             ((s1 !strbuf) (strbuf-push-byte! sb (_cu/hex-nib (fxshr b 4))))
+             ((s2 !strbuf) (strbuf-push-byte! s1 (_cu/hex-nib (fxand b 15)))))
         (hex-push-lp s2 raw (fx+ i 1) n))))
 
   ;; Generate an unpredictable 128-bit OS-CSPRNG hex nonce for atomic Iceberg exports.

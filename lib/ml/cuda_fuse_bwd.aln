@@ -23,6 +23,7 @@
 
 (module ml.cuda_fuse_bwd
   (import ml.graph :as gr)
+  (import common_util :as _cu)
   (import ml.shape :as sh)
   (import ml.num :as num)
   (import ml.cuda_ops :as cops)
@@ -41,10 +42,6 @@
 
   ;; Most parameters a concat read in place may add to one kernel (KERNEL_LAUNCH takes 64 arguments).
   (def- max-parts () -> i64 16)
-
-  ;; Product of a dimension list.
-  (def- prod ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (prod (cdr xs) (fx* acc (car xs)))))
 
   ;; True for comparison ops whose CUDA rt-op form writes a bool tensor.
   (def- cmp-op-p ((op sym)) -> bool
@@ -85,7 +82,7 @@
 
   ;; Accepts f32 comparisons producing bool and bool/f32 casts with an i32-addressable element count.
   (def ext-pw-node-p ((ext any) (nmap vec) (n gr/MlNode)) -> bool
-    (let ((op (gr/mlnode-op n)) (dt (gr/mlnode-dtype n)) (numel (prod (gr/mlnode-shape n) 1)))
+    (let ((op (gr/mlnode-op n)) (dt (gr/mlnode-dtype n)) (numel (_cu/prod-2 (gr/mlnode-shape n) 1)))
       (and (ext-cuda-p ext) (eq (gr/mlnode-kind n) 'op) (fx> numel 0) (fx<= numel (i32-max))
            (cond
              ((cmp-op-p op)
@@ -181,7 +178,7 @@
                    (materialized-p src) (pairp attrs)))
          nil)
         ((null (car attrs))
-         (let ((numel (prod ssh 1)))
+         (let ((numel (_cu/prod-2 ssh 1)))
            (if (and (null (gr/mlnode-shape n)) (fx< numel (wide-sum-min))) (list 1 numel 1) nil)))
         ((null ssh) nil)
         (t
@@ -244,12 +241,12 @@
     (let* ((ins (gr/mlnode-input-idxs n))
            (src (if (pairp ins) (at nmap (car ins)) nil))
            (lay (if (and src (materialized-p src) (eq (gr/mlnode-dtype src) (gr/mlnode-dtype n))
-                         (equal (gr/mlnode-shape n) target-sh) (fx> (prod target-sh 1) 0))
+                         (equal (gr/mlnode-shape n) target-sh) (fx> (_cu/prod-2 target-sh 1) 0))
                   (view-layout n src) nil)))
       (if (and (pairp lay) (equal (car lay) target-sh))
         (let* ((c (collapse (car lay) (cadr lay) nil nil)) (off (at lay 2)))
           (if (and (fx>= off 0) (fx<= (fx+ off (view-extent (car c) (cdr c) 0)) (i32-max))
-                   (fx< (fx+ off (view-extent (car c) (cdr c) 0)) (prod (gr/mlnode-shape src) 1)))
+                   (fx< (fx+ off (view-extent (car c) (cdr c) 0)) (_cu/prod-2 (gr/mlnode-shape src) 1)))
             (list (car ins) (list 'view (gr/mlnode-idx n) off (car c) (cdr c)))
             nil))
         nil)))
@@ -292,12 +289,12 @@
     (let* ((shape (gr/mlnode-shape n)) (a (gr/mlnode-attrs n)) (rank (length shape))
            (ax (if (and (pairp a) (fixnump (car a))) (if (fx< (car a) 0) (fx+ (car a) rank) (car a)) -1)))
       (if (and (eq (gr/mlnode-dtype n) 'f32) (equal shape target-sh) (fx>= ax 0) (fx< ax rank)
-               (fx> (prod shape 1) 0) (fx<= (prod shape 1) (i32-max)))
+               (fx> (_cu/prod-2 shape 1) 0) (fx<= (_cu/prod-2 shape 1) (i32-max)))
         (let ((parts (concat-parts (gr/mlnode-input-idxs n) nmap ax 0 nil)))
           (if (and (pairp parts) (fx> (concat-nparams parts 0) 0) (fx<= (concat-nparams parts 0) (max-parts)))
             (list (gr/mlnode-idx n)
-                  (list 'concat (gr/mlnode-idx n) (prod (take ax shape nil) 1) (nth ax shape)
-                        (prod (nthcdr-i (fx+ ax 1) shape) 1) parts))
+                  (list 'concat (gr/mlnode-idx n) (_cu/prod-2 (take ax shape nil) 1) (nth ax shape)
+                        (_cu/prod-2 (nthcdr-i (fx+ ax 1) shape) 1) parts))
             nil))
         nil)))
 
@@ -344,9 +341,9 @@
                (fx>= ax 0) (fx< ax rank) (pairp (cdr a)) (pairp (cddr a))
                (fixnump (cadr a)) (fixnump (at a 2))
                (fx>= (cadr a) 0) (fx< (cadr a) (at a 2)) (fx<= (at a 2) (nth ax ssh))
-               (fx> (prod ssh 1) 0) (fx<= (prod ssh 1) (i32-max)))
-        (list (car (gr/mlnode-input-idxs n)) (prod (take ax ssh nil) 1) (nth ax ssh)
-              (prod (nthcdr-i (fx+ ax 1) ssh) 1) (cadr a) (at a 2))
+               (fx> (_cu/prod-2 ssh 1) 0) (fx<= (_cu/prod-2 ssh 1) (i32-max)))
+        (list (car (gr/mlnode-input-idxs n)) (_cu/prod-2 (take ax ssh nil) 1) (nth ax ssh)
+              (_cu/prod-2 (nthcdr-i (fx+ ax 1) ssh) 1) (cadr a) (at a 2))
         nil)))
 
   ;; Writes a store member's value(s) into its output parameter p: the source value (first of syms) into a
@@ -382,7 +379,7 @@
   ;; Sums coordinate * stride terms from the outermost collapsed dimension inward.
   (def- addr-terms ((j i64) (dims (list i64)) (strides (list i64)) (acc (list any))) -> (list any)
     (if (null dims) acc
-      (let* ((inner (prod (cdr dims) 1)) (s (car strides)) (c (coord j dims inner))
+      (let* ((inner (_cu/prod-2 (cdr dims) 1)) (s (car strides)) (c (coord j dims inner))
              (term (cond ((fx= s 0) nil) ((fx= s 1) c) (t (list '* c s)))))
         (addr-terms (fx+ j 1) (cdr dims) (cdr strides) (if (null term) acc (cons term acc))))))
 
@@ -496,7 +493,7 @@
       ((not (eq dt 'f32)) (cons 'err "ml-exec-compiled!: op-topk requires f32 scores"))
       ((null shape) (cons 'err "ml-exec-compiled!: op-topk requires rank >= 1 scores"))
       (t
-       (let* ((n (car (reverse shape))) (total (prod shape 1)))
+       (let* ((n (car (reverse shape))) (total (_cu/prod-2 shape 1)))
          (if (or (not (fixnump k)) (fx< k 0) (fx> k n) (fx> n (i32-max)))
            (cons 'err "ml-exec-compiled!: op-topk requires 0 <= k <= last_dim < 2^31")
            (cons 'ok (cons (if (fx= n 0) 0 (fx/ total n)) n)))))))
@@ -541,12 +538,12 @@
            (tb (if two (at nmap (car ins)) nil))
            (ix (if two (at nmap (cadr ins)) nil))
            (tsh (if two (gr/mlnode-shape tb) nil))
-           (cols (if (pairp tsh) (prod (cdr tsh) 1) 0)))
+           (cols (if (pairp tsh) (_cu/prod-2 (cdr tsh) 1) 0)))
       (if (and two (eq (gr/mlnode-dtype n) 'f32) (eq (gr/mlnode-dtype tb) 'f32) (materialized-p tb) (materialized-p ix)
                (or (eq (gr/mlnode-dtype ix) 'i64) (eq (gr/mlnode-dtype ix) 'i32)) (null (gr/mlnode-attrs n))
                (pairp (cdr tsh)) (fx> (car tsh) 0) (fx> cols 0) (equal (gr/mlnode-shape n) target-sh)
                (equal target-sh (append (gr/mlnode-shape ix) (cdr tsh)))
-               (fx> (prod target-sh 1) 0) (fx<= (prod target-sh 1) (i32-max)) (fx<= (prod tsh 1) (i32-max)))
+               (fx> (_cu/prod-2 target-sh 1) 0) (fx<= (_cu/prod-2 target-sh 1) (i32-max)) (fx<= (_cu/prod-2 tsh 1) (i32-max)))
         (list (car ins) (list 'gather (gr/mlnode-idx n) (cadr ins) (car tsh) cols (gr/mlnode-dtype ix)))
         nil)))
 
@@ -578,9 +575,9 @@
            (ax (if (and (pairp a) (fixnump (car a))) (if (fx< (car a) 0) (fx+ (car a) rank) (car a)) -1))
            (psh (if (pairp ins) (gr/mlnode-shape (at nmap (car ins))) nil)))
       (if (and (eq (gr/mlnode-dtype n) 'f32) (pairp ins) (pairp (cdr ins)) (fx>= ax 0) (fx< ax rank)
-               (fx= (length psh) rank) (same-parts-p ins nmap psh) (fx> (prod psh 1) 0)
-               (fx<= (prod shape 1) (i32-max)))
-        (list 'concat (prod (take ax psh nil) 1) (nth ax psh) (prod (nthcdr-i (fx+ ax 1) psh) 1) (nth ax shape))
+               (fx= (length psh) rank) (same-parts-p ins nmap psh) (fx> (_cu/prod-2 psh 1) 0)
+               (fx<= (_cu/prod-2 shape 1) (i32-max)))
+        (list 'concat (_cu/prod-2 (take ax psh nil) 1) (nth ax psh) (_cu/prod-2 (nthcdr-i (fx+ ax 1) psh) 1) (nth ax shape))
         nil)))
 
   ;; Writes part value j of syms at its concat offset: part element e lands at

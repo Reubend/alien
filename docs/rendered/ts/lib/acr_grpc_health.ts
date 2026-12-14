@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 30 fns, 7 structs | 16 effectful]
+// [Alien pure view (ts) | 29 fns, 7 structs | 16 effectful]
 // effects: spawn=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -49,6 +49,8 @@ const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 
 
 import * as pb from "./acr_proto";
 
+import * as _cu from "./common_util";
+
 import * as grpc from "./acr_grpc";
 
 import * as result from "./result";
@@ -91,12 +93,6 @@ export namespace acr_grpc_health {
     }
   }
 
-  /** True when byte b is a UTF-8 continuation byte (0x80..0xBF). */
-  // local
-  function utf8ContP(b: bigint): boolean {
-    return (al_bool((b >= 128n)) && al_bool((b <= 191n)));
-  }
-
   /** Validate RFC 3629 UTF-8 encoding of string s over [i, n), rejecting overlongs and surrogates. */
   // local
   function utf8ValidLoop(s: string, i: bigint, n: bigint): boolean {
@@ -110,7 +106,7 @@ export namespace acr_grpc_health {
         return (
           (al_wrap((i + 2n)) <= n)
             ? (
-              al_truthy(utf8ContP(al_at(s, al_wrap((i + 1n)))))
+              al_truthy(_cu.utf8ContP(al_at(s, al_wrap((i + 1n)))))
                 ? utf8ValidLoop(s, al_wrap((i + 2n)), n)
                 : null
             )
@@ -123,9 +119,9 @@ export namespace acr_grpc_health {
               const b1 = al_at(s, al_wrap((i + 1n)));
               const b2 = al_at(s, al_wrap((i + 2n)));
               return (
-                al_truthy(utf8ContP(b2))
+                al_truthy(_cu.utf8ContP(b2))
                   ? (
-                    al_truthy(((b0 === 224n) ? (al_bool((b1 >= 160n)) && al_bool((b1 <= 191n))) : ((b0 === 237n) ? (al_bool((b1 >= 128n)) && al_bool((b1 <= 159n))) : utf8ContP(b1))))
+                    al_truthy(((b0 === 224n) ? (al_bool((b1 >= 160n)) && al_bool((b1 <= 191n))) : ((b0 === 237n) ? (al_bool((b1 >= 128n)) && al_bool((b1 <= 159n))) : _cu.utf8ContP(b1))))
                       ? utf8ValidLoop(s, al_wrap((i + 3n)), n)
                       : null
                   )
@@ -142,11 +138,11 @@ export namespace acr_grpc_health {
               const b2 = al_at(s, al_wrap((i + 2n)));
               const b3 = al_at(s, al_wrap((i + 3n)));
               return (
-                al_truthy(utf8ContP(b2))
+                al_truthy(_cu.utf8ContP(b2))
                   ? (
-                    al_truthy(utf8ContP(b3))
+                    al_truthy(_cu.utf8ContP(b3))
                       ? (
-                        al_truthy(((b0 === 240n) ? (al_bool((b1 >= 144n)) && al_bool((b1 <= 191n))) : ((b0 === 244n) ? (al_bool((b1 >= 128n)) && al_bool((b1 <= 143n))) : utf8ContP(b1))))
+                        al_truthy(((b0 === 240n) ? (al_bool((b1 >= 144n)) && al_bool((b1 <= 191n))) : ((b0 === 244n) ? (al_bool((b1 >= 128n)) && al_bool((b1 <= 143n))) : _cu.utf8ContP(b1))))
                           ? utf8ValidLoop(s, al_wrap((i + 4n)), n)
                           : null
                       )
@@ -177,7 +173,7 @@ export namespace acr_grpc_health {
   /** Step backward from cut while pointing at a UTF-8 continuation byte so truncation stays valid UTF-8. */
   // local
   function utf8TruncPos(s: string, cut: bigint): bigint {
-    if (((cut <= 0n) || (!(al_truthy(utf8ContP(al_at(s, cut))))))) {
+    if (((cut <= 0n) || (!(al_truthy(_cu.utf8ContP(al_at(s, cut))))))) {
       return cut;
     } else {
       return utf8TruncPos(s, al_wrap((cut - 1n)));

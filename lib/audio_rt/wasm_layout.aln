@@ -21,6 +21,7 @@
     wasm-const-datas)
 
   (import audio_rt.ir :as ir)
+  (import common_util :as _cu)
   (import audio_rt.layout :as lay)
   (import audio_rt.f32_exact :as fe)
   (import audio_rt.eval :as ev)
@@ -53,18 +54,12 @@
     (bank-l2p (list (pair i64 i64)))
     (total-bytes i64) (pages i64))
 
-  ;; True when `n` is a positive power of two.
-  (def- pow2-p ((n i64)) -> bool (and (fx> n 0) (fx= (fxand n (fx- n 1)) 0)))
-
   ;; Round non-negative `n` up to a multiple of positive power-of-two `a`.
   (def- round-up ((n i64) (a i64)) -> i64 (fx* (fx/ (fx+ n (fx- a 1)) a) a))
 
-  ;; Larger of two i64 values.
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
   ;; Clamp alignment `a` into `[lo, WASM-MAX-ALIGN]` (safe power of two for arithmetic even on unvalidated input).
   (def- clamp-align ((a i64) (lo i64)) -> i64
-    (if (and (pow2-p a) (fx>= a lo) (fx<= a (WASM-MAX-ALIGN))) a lo))
+    (if (and (_cu/pow2-p a) (fx>= a lo) (fx<= a (WASM-MAX-ALIGN))) a lo))
 
   ;; Place read-only `u32[size]` logical-to-physical lookup tables for banks starting at `off`.
   (def- place-bank-l2p ((bs (list sc/BankSpec)) (off i64) (acc (list (pair i64 i64))))
@@ -100,7 +95,7 @@
   (def wasm-layout-of ((p sc/Program)) -> WasmMemLayout
     (let* ((k (sc/program-kernel p))
            (l (sc/program-layout p))
-           (cbytes (imax 0 (lay/layout-const-bytes l)))
+           (cbytes (_cu/imax 0 (lay/layout-const-bytes l)))
            (calign (clamp-align (lay/layout-const-align l) (WASM-GUARD-BYTES)))
            (cbase (if (fx> cbytes 0) calign (WASM-GUARD-BYTES)))
            (cend (fx+ cbase cbytes))
@@ -112,14 +107,14 @@
            (bm-off (if (fx> nb 0) (round-up pm-end 16) -1))
            (aux-end (if (fx> nb 0) (fx+ bm-off (fx* nb 16)) pm-end))
            (salign (clamp-align (lay/layout-slab-align l) (lay/SLAB-MIN-ALIGN)))
-           (sbase (round-up (imax (WASM-GUARD-BYTES) aux-end) salign))
-           (sbytes (imax 0 (lay/layout-slab-bytes l)))
+           (sbase (round-up (_cu/imax (WASM-GUARD-BYTES) aux-end) salign))
+           (sbytes (_cu/imax 0 (lay/layout-slab-bytes l)))
            (mb-off (round-up (fx+ sbase sbytes) 16))
-           (mb-bytes (fx* (imax 1 (ir/kernel-group-g k)) 24))
+           (mb-bytes (fx* (_cu/imax 1 (ir/kernel-group-g k)) 24))
            (ts-pr (place-table-stages (sc/program-tables p) (fx+ mb-off mb-bytes) nil))
            (bs-pr (place-bank-stages (sc/program-banks p) (cdr ts-pr) nil))
            (tot (round-up (cdr bs-pr) 16))
-           (pgs (imax 1 (fx/ (fx+ tot (fx- (WASM-PAGE-BYTES) 1)) (WASM-PAGE-BYTES)))))
+           (pgs (_cu/imax 1 (fx/ (fx+ tot (fx- (WASM-PAGE-BYTES) 1)) (WASM-PAGE-BYTES)))))
       (make-wasmmemlayout cbase cbytes aux-end pm-off bm-off sbase sbytes mb-off mb-bytes
                           (car ts-pr) (car bs-pr) (car l2p-pr) tot pgs)))
 
@@ -164,23 +159,23 @@
            (pgs (wasmmemlayout-pages wml))
            (ds (wasm-const-datas p wml)))
       (append
-        (if (and (pow2-p ca) (fx>= ca (WASM-GUARD-BYTES)) (fx<= ca (WASM-MAX-ALIGN))) nil
+        (if (and (_cu/pow2-p ca) (fx>= ca (WASM-GUARD-BYTES)) (fx<= ca (WASM-MAX-ALIGN))) nil
           (list "wasm32 const_align must be a power of two in 16 .. 4096"))
         (append
           (if (and (fx>= (lay/layout-const-bytes l) 0) (fx>= cbytes 0)
                    (fx>= cbase (WASM-GUARD-BYTES))
-                   (or (fx= cbytes 0) (not (pow2-p ca)) (fx= (fxmod cbase ca) 0))
+                   (or (fx= cbytes 0) (not (_cu/pow2-p ca)) (fx= (fxmod cbase ca) 0))
                    (fx>= aux-end (fx+ cbase cbytes)))
             nil
             (list "wasm32 const_base/const_bytes/aux_end invalid or misaligned"))
           (append
-            (if (and (pow2-p sa) (fx>= sa (lay/SLAB-MIN-ALIGN)) (fx<= sa (WASM-MAX-ALIGN))) nil
+            (if (and (_cu/pow2-p sa) (fx>= sa (lay/SLAB-MIN-ALIGN)) (fx<= sa (WASM-MAX-ALIGN))) nil
               (list "wasm32 slab_align must be a power of two in 128 .. 4096"))
             (append
               (if (and (fx>= (lay/layout-slab-bytes l) 0) (fx>= sbytes 0)) nil
                 (list "wasm32 slab_bytes must be non-negative"))
               (append
-                (if (and (fx>= sb (lay/SLAB-MIN-ALIGN)) (or (not (pow2-p sa)) (fx= (fxmod sb sa) 0))
+                (if (and (fx>= sb (lay/SLAB-MIN-ALIGN)) (or (not (_cu/pow2-p sa)) (fx= (fxmod sb sa) 0))
                          (fx>= sb aux-end))
                   nil
                   (list "wasm32 slab_base misaligned or overlaps constant/metadata area"))

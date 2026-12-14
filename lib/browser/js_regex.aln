@@ -15,6 +15,7 @@
     rx-valid-utf8? rx-utf8-cp-len rx-compile rx-test rx-exec-from rx-match-all rx-match-all-cap rx-replace rx-replace-cap)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
 
   (def RX-MAX-PAT-BYTES () -> i64 256)
@@ -35,9 +36,6 @@
 
   (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
     (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
-  (def- ascii-lo ((cp i64)) -> i64
-    (if (and (fx>= cp 65) (fx<= cp 90)) (fx+ cp 32) cp))
 
   ;; UTF-8 sequence byte width at s[i] (1..4), or -1 if ill-formed UTF-8.
   (def rx-utf8-cp-len ((s str) (i i64) (n i64)) -> i64
@@ -652,7 +650,7 @@
                 (let ((ok (cond
                             ((fx= op 3) t)
                             ((fx= op 2) (not (fx= cp 10)))
-                            ((fx= op 1) (if ic (fx= (ascii-lo cp) (ascii-lo (rxinst-a ins))) (fx= cp (rxinst-a ins))))
+                            ((fx= op 1) (if ic (fx= (_cu/lower cp) (_cu/lower (rxinst-a ins))) (fx= cp (rxinst-a ins))))
                             ((fx= op 4) (let ((h (match-cs-go (rxinst-cs ins) 0 (len (rxinst-cs ins)) cp ic)))
                                           (if (rxinst-neg ins) (not h) h)))
                             (t nil))))

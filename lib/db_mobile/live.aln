@@ -18,6 +18,7 @@
     live-reeval-check live-deliver live-begin-close live-finish-close)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
 
   ;; Default operational subscription limit per handle (section 5.5).
@@ -87,10 +88,6 @@
   ;; Bounded Sorting, Zero-Alloc Duplicate Deduplication, and Target Helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Prepend rev in reverse onto tail (100% tail-recursive).
-  (def- rev-onto-i64 ((rev (list i64)) (tail (list i64))) -> (list i64)
-    (if (null rev) tail (rev-onto-i64 (cdr rev) (cons (car rev) tail))))
-
   ;; True iff x is present in sorted ascending list xs (100% tail-recursive).
   (def- mem-sorted-p ((x i64) (xs (list i64))) -> bool
     (cond
@@ -102,8 +99,8 @@
   ;; Insert x (known absent from rest) ascending into rest (100% tail-recursive).
   (def- ins-absent-i64 ((x i64) (rest (list i64)) (pref (list i64))) -> (list i64)
     (cond
-      ((null rest) (rev-onto-i64 pref (list x)))
-      ((fx< x (car rest)) (rev-onto-i64 pref (cons x rest)))
+      ((null rest) (_cu/rev-onto pref (list x)))
+      ((fx< x (car rest)) (_cu/rev-onto pref (cons x rest)))
       (t (ins-absent-i64 x (cdr rest) (cons (car rest) pref)))))
 
   ;; Bounded validating deduplicated ascending sort (100% tail-recursive):
@@ -138,9 +135,6 @@
       ((fx= (car a) (car b)) t)
       ((fx< (car a) (car b)) (sorted-intersects-p (cdr a) b))
       (t (sorted-intersects-p a (cdr b)))))
-
-  ;; Maximum of two i64 values.
-  (def- max-i64 ((a i64) (b i64)) -> i64 (if (fx>= a b) a b))
 
   ;; ---------------------------------------------------------------------------
   ;; Registry Lifecycle, Subscribe / Unsubscribe, and LSN-Fenced Invalidation
@@ -197,7 +191,7 @@
         (if (not (sorted-intersects-p (subscription-target-tids s) wtids))
           (mark-tables-loop (cdr ks) pub-lsn wtids subs)
           (let ((s1 (make-subscription id (subscription-target-tids s) (subscription-target-structs s) t
-                                       (max-i64 (subscription-dirty-since-lsn s) pub-lsn)
+                                       (_cu/max-i64 (subscription-dirty-since-lsn s) pub-lsn)
                                        (subscription-last-digest s) (subscription-last-snap-lsn s))))
             (mark-tables-loop (cdr ks) pub-lsn wtids (put subs id s1)))))))
 
@@ -221,7 +215,7 @@
         (if (not (mem-sorted-p sid (subscription-target-structs s)))
           (mark-struct-loop (cdr ks) pub-lsn sid subs)
           (let ((s1 (make-subscription id (subscription-target-tids s) (subscription-target-structs s) t
-                                       (max-i64 (subscription-dirty-since-lsn s) pub-lsn)
+                                       (_cu/max-i64 (subscription-dirty-since-lsn s) pub-lsn)
                                        (subscription-last-digest s) (subscription-last-snap-lsn s))))
             (mark-struct-loop (cdr ks) pub-lsn sid (put subs id s1)))))))
 
@@ -264,7 +258,7 @@
         ((not (has subs sub-id)) (res/Err (LiveNotFound)))
         (t
          (let* ((s (get subs sub-id))
-                (min-lsn (max-i64 (subscription-last-snap-lsn s) (subscription-dirty-since-lsn s))))
+                (min-lsn (_cu/max-i64 (subscription-last-snap-lsn s) (subscription-dirty-since-lsn s))))
            (if (fx< snap-lsn min-lsn)
              (res/Err (LiveBadArg))
              (let* ((dig (sha256 encoded-result-bytes))
@@ -277,7 +271,7 @@
                                                  (liveregistry-count reg) (put subs sub-id s1))))
                    (res/Ok (make-reevalresult reg1 nil)))
                  (let* ((s1 (make-subscription sub-id (subscription-target-tids s) (subscription-target-structs s) t
-                                               (max-i64 (subscription-dirty-since-lsn s) snap-lsn)
+                                               (_cu/max-i64 (subscription-dirty-since-lsn s) snap-lsn)
                                                (subscription-last-digest s) (subscription-last-snap-lsn s)))
                         (reg1 (make-liveregistry (liveregistry-next-id reg) (liveregistry-max-subs reg)
                                                  (liveregistry-closing reg) (liveregistry-closed reg)
@@ -294,7 +288,7 @@
         ((not (has subs sub-id)) (res/Err (LiveNotFound)))
         (t
          (let* ((s (get subs sub-id))
-                (min-lsn (max-i64 (subscription-last-snap-lsn s) (subscription-dirty-since-lsn s))))
+                (min-lsn (_cu/max-i64 (subscription-last-snap-lsn s) (subscription-dirty-since-lsn s))))
            (if (fx< snap-lsn min-lsn)
              (res/Err (LiveBadArg))
              (let ((s1 (make-subscription sub-id (subscription-target-tids s) (subscription-target-structs s) nil

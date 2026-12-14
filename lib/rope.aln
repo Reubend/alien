@@ -17,6 +17,7 @@
 
 (module rope
   (import result :as res)
+  (import common_util :as _cu)
   (export Rope RopeLimits make-ropelimits ropelimits-max-bytes rope-default-limits rope-empty rope-from-str
           rope-from-str-with rope-to-str rope-len rope-char-len rope-line-count rope-height rope-leaf-count
           rope-empty-p rope-insert rope-insert-with rope-delete rope-split rope-concat rope-concat-with rope-slice
@@ -854,7 +855,7 @@
         (cond
           ((not (null ea)) ea)
           ((not (null eb)) eb)
-          ((fx> (fxabs (fx- (rope-h a) (rope-h b))) 1) "unbalanced node")
+          ((fx> (_cu/iabs (fx- (rope-h a) (rope-h b))) 1) "unbalanced node")
           ((not (fx= (rope-h r) (rope-h (node a b)))) "node height")
           ((not (and (fx= (rope-na r) (rope-n a)) (fx= (rope-ca r) (rope-c a))
                      (fx= (rope-n r) (fx+ (rope-n a) (rope-n b)))
@@ -864,6 +865,4 @@
           ((or (fx= (rope-n a) 0) (fx= (rope-n b) 0)) "empty child")
           (t nil)))))
 
-  ;; Absolute value.
-  (def- fxabs ((x i64)) -> i64
-    (if (fx< x 0) (fx- 0 x) x)))
+)

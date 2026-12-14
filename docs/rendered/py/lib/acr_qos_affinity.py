@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 40 fns, 0 structs | 13 effectful]
+# [Alien pure view (python) | 37 fns, 0 structs | 13 effectful]
 # effects: sys-exec=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -44,6 +44,8 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 # export: qos-parse-uint, qos-environ-get, qos-read-proc, qos-parse-cpu-list, qos-format-cpu-list, qos-affinity-syscall-nr, qos-get-affinity, qos-thread-affinity, qos-cpu-count, qos-threads, qos-thread-cpu, qos-set-thread-affinity, qos-pin-worker, qos-pin-workers, qos-pin-tool
 
 import result as res
+
+import common_util as _cu
 
 # Parse a non-negative decimal integer at [i, n) of s, returning -1 on an empty, non-digit, or
 # oversized (> 12 digits) field; the bound is checked before multiplying, so it never wraps.
@@ -155,18 +157,6 @@ def acr_qos_affinity__qos_trim_end(s: str, n: int) -> int:
     else:
         return n
 
-# Merge two ascending id lists.
-# local
-def acr_qos_affinity__qos_merge(a: list[int], b: list[int], acc: list[int]) -> list[int]:
-    if (a is None):
-        return append(reverse(acc), b)
-    elif (b is None):
-        return append(reverse(acc), a)
-    elif (head(a) <= head(b)):
-        return acr_qos_affinity__qos_merge(tail(a), b, cons(head(a), acc))
-    else:
-        return acr_qos_affinity__qos_merge(a, tail(b), cons(head(b), acc))
-
 # Deal a list alternately into two halves.
 # local
 def acr_qos_affinity__qos_split(xs: list[int], a: list[int], b: list[int]) -> tuple[list[int], list[int]]:
@@ -182,7 +172,7 @@ def acr_qos_affinity__qos_msort(xs: list[int]) -> list[int]:
         return xs
     else:
         p = acr_qos_affinity__qos_split(xs, None, None)
-        return acr_qos_affinity__qos_merge(acr_qos_affinity__qos_msort(head(p)), acr_qos_affinity__qos_msort(tail(p)), None)
+        return _cu.qos_merge(acr_qos_affinity__qos_msort(head(p)), acr_qos_affinity__qos_msort(tail(p)), None)
 
 # Drop adjacent duplicates of an ascending list.
 # local
@@ -212,17 +202,9 @@ def acr_qos_affinity__qos_parse_cpu_list(s: str) -> list[int]:
         else:
             return acr_qos_affinity__qos_cpu_set(r)
 
-# Convert CPU ids to decimal strings, preserving order.
-# local
-def acr_qos_affinity__qos_cpu_strs(cpus: list[int], acc: list[str]) -> list[str]:
-    if (cpus is None):
-        return reverse(acc)
-    else:
-        return acr_qos_affinity__qos_cpu_strs(tail(cpus), cons(str(head(cpus)), acc))
-
 # Render a CPU id list as a comma-separated cpulist accepted by taskset -c.
 def acr_qos_affinity__qos_format_cpu_list(cpus: list[int]) -> str:
-    return string_join(acr_qos_affinity__qos_cpu_strs(cpus, None), ",")
+    return string_join(_cu.join_ints_loop(cpus, None), ",")
 
 # Verified Linux syscall numbers for affinity work: x86-64 203/204/309, AArch64 122/123/168
 # (asm-generic); -1 for unknown names or targets. Mirrors xa-acr-rt-qos-syscall-nr in the driver.
@@ -248,14 +230,6 @@ def acr_qos_affinity__qos_affinity_syscall_nr(target: str, name: str) -> int:
     else:
         return -1
 
-# Skip spaces and tabs from i.
-# local
-def acr_qos_affinity__qos_skip_ws(s: str, i: int, n: int) -> int:
-    if ((i < n) and (al_num_eq(al_at(s, i), 32) or al_num_eq(al_at(s, i), 9))):
-        return acr_qos_affinity__qos_skip_ws(s, al_wrap((i + 1)), n)
-    else:
-        return i
-
 # Value of a `Key:\tvalue` line in a /proc status image, or nil when the key is absent.
 # local
 def acr_qos_affinity__qos_status_field(text: str, key: str) -> str | None:
@@ -266,7 +240,7 @@ def acr_qos_affinity__qos_status_field(text: str, key: str) -> str | None:
         return None
     else:
         n = al_len(text)
-        v0 = acr_qos_affinity__qos_skip_ws(text, start, n)
+        v0 = _cu.md_left(text, start, n)
         nl = string_find(text, "\n", v0)
         return al_sub(text, v0, (n if (nl < 0) else nl))
 
@@ -354,7 +328,7 @@ def acr_qos_affinity__qos_last_paren(s: str, i: int) -> int:
 # Return the k-th space-separated field of s starting at i, or nil.
 # local
 def acr_qos_affinity__qos_nth_field(s: str, i: int, n: int, k: int) -> str | None:
-    b = acr_qos_affinity__qos_skip_ws(s, i, n)
+    b = _cu.md_left(s, i, n)
     e = string_find(s, " ", b)
     e1 = (n if (e < 0) else e)
     if (b >= n):

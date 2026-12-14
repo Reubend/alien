@@ -15,6 +15,7 @@
 
 (module ml.cuda_jagged_attn
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.math_pure :as mp)
   (export ja-prepare! ja-prepare-dt! ja-info!
@@ -258,10 +259,6 @@
   (def ja-hstu-inv-n ((max-len i64)) -> f64
     (f64/ 1.0 (f64 (if (fx< max-len 1) 1 max-len))))
 
-  ;; 31-bit LCG step (deterministic, platform independent).
-  (def- lcg ((x i64)) -> i64
-    (fxand (fx+ (fx* x 1103515245) 12345) 2147483647))
-
   ;; Zipf-like length for uniform u in (0, 1]: round(scale * u^(-1/a)) clamped to [1, max-len].
   (def- zipf-len ((u f64) (scale f64) (a f64) (max-len i64)) -> i64
     (let* ((x (f64* scale (mp/exp (f64/ (f64- 0.0 (mp/log u)) a))))
@@ -271,7 +268,7 @@
   (def- zipf-go ((n i64) (seed i64) (scale f64) (a f64) (max-len i64) (acc (list i64))) -> (list i64)
     (if (fx<= n 0)
       acc
-      (let* ((s1 (lcg seed))
+      (let* ((s1 (_cu/lcg-next seed))
              (u (f64/ (f64 (fx+ s1 1)) 2147483648.0)))
         (zipf-go (fx- n 1) s1 scale a max-len (cons (zipf-len u scale a max-len) acc)))))
 

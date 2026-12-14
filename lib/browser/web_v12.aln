@@ -21,6 +21,7 @@
           clip-needs-scrollbar? clip-scrollbar-rect view-remap-clips-if-safe)
 
   (import raster_scan :as r)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
   (import browser.limits :as lim)
   (import browser.legacy_parse :as lh)
@@ -341,12 +342,6 @@
 
   ;; --- Bounded Live Find-in-Page (`find-in-boxes-v12-json`) ---
 
-  ;; Polymorphic case-insensitive substring scan across rendered display boxes, capped at `max-m` matches
-  ;; and strictly 8,192 boxes inspected (verified via `vs/sec-find-budget-ok`).
-  ;; Returns `(count . (truncated? . json-entries-str))`.
-  (def- utf8-trunc-idx ((s str) (e i64)) -> i64
-    (if (and (fx> e 0) (fx= (fxand (byte s e) 192) 128)) (utf8-trunc-idx s (fx- e 1)) e))
-
   (def- find-boxes-go ((bs (vec a)) (i i64) (n i64) (qlo str) (max-m i64) (with-idx? bool)
                        (gx (fn (a) i64)) (gy-at (fn (i64 a) i64)) (gw (fn (a) i64)) (gh (fn (a) i64))
                        (gt (fn (a) str)) (gfixed (fn (i64) bool)) (gvis (fn (i64 a) bool))
@@ -368,7 +363,7 @@
             (find-boxes-go bs (fx+ i 1) n qlo max-m with-idx? gx gy-at gw gh gt gfixed gvis cnt sb))
            ((fx>= cnt max-m) (vec cnt t (strbuf-to-str sb)))
            (t
-            (let* ((snip (if (fx> (len txt) 120) (sub txt 0 (utf8-trunc-idx txt 120)) txt))
+            (let* ((snip (if (fx> (len txt) 120) (sub txt 0 (_cu/g-clip-at txt 120)) txt))
                    ((s1 !strbuf) (if (fx= cnt 0) sb (strbuf-push-byte! sb 44)))
                    (pfx (if with-idx? (cat "{\"idx\":" (lim/lim-i64->str cnt) ",\"x\":") "{\"x\":"))
                    (fx-fld (if with-idx? (if (funcall gfixed i) ",\"fixed\":true" ",\"fixed\":false") ""))

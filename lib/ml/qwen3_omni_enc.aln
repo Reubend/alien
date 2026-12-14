@@ -12,6 +12,7 @@
 
 (module ml.qwen3_omni_enc
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -206,22 +207,14 @@
       (l3/l3-call! sess (omni-j (list "XFORM_ZERO" h n)))
       h))
 
-  ;; Product of a shape list.
-  (def- prod ((xs (list i64))) -> i64
-    (if (null xs) 1 (fx* (car xs) (prod (cdr xs)))))
-
   ;; Generates deterministic Philox bf16 tensors (name shape mean std) into safetensors writer wid.
   (def omni-gen-specs! ((sess rt/RtSession) (wid i64) (ps (list any)) (seed i64) (idx i64)) -> bool (!io !net !try)
     (if (null ps)
       t
-      (let* ((p (car ps)) (h (l3/l3-alloc! sess "bf16" (prod (nth 1 p)))))
+      (let* ((p (car ps)) (h (l3/l3-alloc! sess "bf16" (_cu/prod (nth 1 p)))))
         (l3/l3-call! sess (omni-j (list "L3_RANDN" h seed idx (nth 2 p) (nth 3 p))))
         (omni-ok! "save add" (st/st-save-add! sess wid (nth 0 p) (nth 1 p) h))
         (omni-gen-specs! sess wid (cdr ps) seed (fx+ idx 1)))))
-
-  ;; Index of x in xs, or -1.
-  (def- list-index ((xs (list i64)) (x i64) (i i64)) -> i64
-    (cond ((null xs) -1) ((fx= (car xs) x) i) (t (list-index (cdr xs) x (fx+ i 1)))))
 
   ;; Audio tower / vision tower tensor name helpers.
   (def- aname ((suffix str)) -> str (cat "thinker.audio_tower." suffix))
@@ -658,7 +651,7 @@
              (np (omnivitplan-n-patches p)) (nv (omnivitplan-n-vis p)) (vd (omniconfig-v-dim c))
              (vh (omniconfig-v-heads c)) (vhd (omniconfig-v-hd c)) (dp (omnivitplan-d-pad p))
              (x (omnivitplan-x p)) (xn (omnivitplan-xn p)) (proj (omnivitplan-proj p))
-             (ds-i (list-index (omniconfig-v-ds c) l 0)) (last (null (cdr bs))))
+             (ds-i (_cu/list-index (omniconfig-v-ds c) l 0)) (last (null (cdr bs))))
         (if (fx= l 0)
           (l3/l3-call! sess (omni-j (list "XFORM_LAYERNORM_FWD" x 0 0 (omnivblock-n1w b) (omnivblock-n1b b) 0 xn np vd 0.000001)))
           nil)

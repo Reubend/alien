@@ -22,6 +22,7 @@
 
 (module ml.optim_guard
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.cuda_optim_guard_fused :as ogf)
   (export AdamCfg make-adamcfg adamcfg-p adamcfg-lr adamcfg-beta1 adamcfg-beta2 adamcfg-eps adamcfg-wd
           AdagradCfg make-adagradcfg adagradcfg-p adagradcfg-lr adagradcfg-wd adagradcfg-eps
@@ -223,10 +224,6 @@
     (let ((r (funcall rpc "GRAD_FINITE_INFO")))
       (if (eq (car r) 'err) r (cons 'ok (kv-map (s/split-ws (cdr r)) (map))))))
 
-  ;; Decimal handle tokens.
-  (def- handle-toks ((hs (list i64)) (acc (list str))) -> (list str)
-    (if (null hs) (reverse acc) (handle-toks (cdr hs) (cons (str (car hs)) acc))))
-
   ;; Parses a reply of positive decimal handles (nil on a malformed reply).
   (def- parse-handles ((toks (list str)) (acc (list i64))) -> (? (list i64))
     (if (null toks)
@@ -236,8 +233,8 @@
 
   ;; PLAN_RUN command with donated handles (freed by the run) and optional ASYNC (no join on a graph replay).
   (def plan-run-cmd ((plan i64) (ins (list i64)) (donate (list i64)) (async bool)) -> str
-    (string-join (append (list "PLAN_RUN" (str plan) (str (length ins))) (handle-toks ins nil)
-                         (cons (str (length donate)) (handle-toks donate nil)) (if async (list "ASYNC") nil))
+    (string-join (append (list "PLAN_RUN" (str plan) (str (length ins))) (_cu/join-ints-loop ins nil)
+                         (cons (str (length donate)) (_cu/join-ints-loop donate nil)) (if async (list "ASYNC") nil))
                  " "))
 
   ;; Runs a plan; returns (ok . output handles).

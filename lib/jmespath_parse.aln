@@ -13,6 +13,7 @@
           jmplan-f1 jmplan-s0 jmplan-s1 jmplan-s2 jmplan-v0 jmplan-ks jmplan-kids jmplan-ast fb-plan compile-plan
           cmp-f64-op cmp-val-num fast-num-ord vsize ref-of push-vec)
   (import result :as res)
+  (import common_util :as _cu)
   (import jsonpath :as jp)
 
   ;; ---------------------------------------------------------------------------
@@ -70,21 +71,13 @@
   (def- syn ((pos i64) (msg str)) -> str
     (cat "jmespath: syntax error at " (str pos) ": " msg))
 
-  ;; True for an identifier start byte.
-  (def- id-start? ((b i64)) -> bool
-    (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122)) (fx= b 95)))
-
   ;; True for an identifier byte.
   (def- id-byte? ((b i64)) -> bool
-    (or (id-start? b) (and (fx>= b 48) (fx<= b 57))))
+    (or (_cu/id-start? b) (and (fx>= b 48) (fx<= b 57))))
 
   ;; End of the identifier run starting at i.
   (def- id-end ((s str) (i i64) (n i64)) -> i64
     (if (and (fx< i n) (id-byte? (byte s i))) (id-end s (fx+ i 1) n) i))
-
-  ;; End of the digit run starting at i.
-  (def- digit-end ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (fx>= (byte s i) 48) (fx<= (byte s i) 57)) (digit-end s (fx+ i 1) n) i))
 
   ;; Index of the closing delimiter d after i, skipping backslash escapes, or -1.
   (def- close-at ((s str) (i i64) (n i64) (d i64)) -> i64
@@ -148,10 +141,10 @@
       (let ((b (byte s i)))
         (cond
           ((or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)) (lex-loop s (fx+ i 1) n acc k))
-          ((id-start? b) (let ((e (id-end s (fx+ i 1) n))) (lex-loop s e n (cons (make-tok 1 (sub s i e) (jp/JNull) 0 i) acc) (fx+ k 1))))
+          ((_cu/id-start? b) (let ((e (id-end s (fx+ i 1) n))) (lex-loop s e n (cons (make-tok 1 (sub s i e) (jp/JNull) 0 i) acc) (fx+ k 1))))
           ((or (and (fx>= b 48) (fx<= b 57)) (and (fx= b 45) (fx< (fx+ i 1) n) (fx>= (byte s (fx+ i 1)) 48) (fx<= (byte s (fx+ i 1)) 57)))
            (let* ((d0 (if (fx= b 45) (fx+ i 1) i))
-                  (e (digit-end s d0 n))
+                  (e (_cu/digit-end s d0 n))
                   (v (clamp-digits s d0 e 0)))
              (lex-loop s e n (cons (make-tok 3 "" (jp/JNull) (if (fx= b 45) (fx- 0 v) v) i) acc) (fx+ k 1))))
           (t
@@ -838,7 +831,6 @@
          (_ 2)))
       (_ 2)))
 
-
   ;; Non-capturing map-fold predicate returning t iff every map value is a scalar (no JArr/JObj).
   (def- vsize-flat-step ((ok bool) (_k str) (val jp/JVal)) -> bool
     (and ok (match val ((jp/JArr _) nil) ((jp/JObj _) nil) (_ t))))
@@ -885,9 +877,6 @@
   ;; Pushes the member values of m onto rest.
   (def- push-vals ((m (map str jp/JVal)) (ks (list str)) (rest (list jp/JVal))) -> (list jp/JVal)
     (if (null ks) rest (push-vals m (cdr ks) (cons (get m (car ks)) rest))))
-
-
-
 
   ;; Extracts the inner expression of a JmRef node, or nil.
   (def ref-of ((n Jm)) -> (? Jm)

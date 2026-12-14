@@ -24,6 +24,7 @@
 
 (module ml.qwen3_vl_235b_tp8
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -61,17 +62,9 @@
   (def- ok! ((what str) (r (pair sym any))) -> any
     (if (eq (car r) 'ok) (cdr r) (error (cat "qwen3_vl_235b_tp8: " what ": " (str (cdr r))))))
 
-  ;; Repeats integer v n times onto acc.
-  (def- rep ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep v (fx- n 1) (cons v acc))))
-
   ;; List of n nils.
   (def- rep-nil ((n i64) (acc (list any))) -> (list any)
     (if (fx<= n 0) acc (rep-nil (fx- n 1) (cons nil acc))))
-
-  ;; Product of an integer shape list.
-  (def- prod ((xs (list i64))) -> i64
-    (if (null xs) 1 (fx* (car xs) (prod (cdr xs)))))
 
   ;; Allocates and zero-fills a device slot.
   (def- zalloc! ((sess rt/RtSession) (dt str) (n i64)) -> i64 (!io !net !try)
@@ -95,13 +88,9 @@
       (l3/l3-call! sess (cat "FREE " (str src)))
       t))
 
-  ;; First n elements of an i32-vec as a list.
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
-
   ;; Downloads the first n i32 values of slot h.
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
-    (i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))
+    (_cu/i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))
 
   ;; Language-model layer tensor name.
   (def- lname ((l i64) (suffix str)) -> str
@@ -184,7 +173,7 @@
   (def- gen-specs ((sess rt/RtSession) (wid i64) (ps (list any)) (seed i64) (idx i64)) -> bool (!io !net !try)
     (if (null ps)
       t
-      (let* ((p (car ps)) (h (l3/l3-alloc! sess "bf16" (prod (nth 1 p)))))
+      (let* ((p (car ps)) (h (l3/l3-alloc! sess "bf16" (_cu/prod (nth 1 p)))))
         (l3/l3-call! sess (j (list "L3_RANDN" h seed idx (nth 2 p) (nth 3 p))))
         (ok! "save add" (st/st-save-add! sess wid (nth 0 p) (nth 1 p) h))
         (gen-specs sess wid (cdr ps) seed (fx+ idx 1)))))
@@ -583,7 +572,7 @@
            (qw (fx+ nq (fx* 2 (cdr wd)))) (hkv (q8/q8shard-hkv (v8model-shard m)))
            (mbps (fx/ (fx+ max-ctx 15) 16)) (nblocks (fx* b mbps)) (pool (fx* nblocks (fx* hkv (fx* 16 hd))))
            (kc (alloc-pools sess nl pool nil)) (vc (alloc-pools sess nl pool nil))
-           (tok (zalloc! sess "i32" b)) (ctx (upload-i32! sess (rep -1 b nil))) (bt (zalloc! sess "i32" (fx* b mbps)))
+           (tok (zalloc! sess "i32" b)) (ctx (upload-i32! sess (_cu/rep-go -1 b nil))) (bt (zalloc! sess "i32" (fx* b mbps)))
            (pos (zalloc! sess "i32" b)) (dl (zalloc! sess "i32" b)) (slots (zalloc! sess "i32" b))
            (alen (zalloc! sess "i32" b)) (err (zalloc! sess "i32" 1))
            (ct (l3/l3-alloc! sess "f32" (fx* max-ctx half))) (stb (l3/l3-alloc! sess "f32" (fx* max-ctx half)))
@@ -809,24 +798,14 @@
   ;; Generation & benchmarking
   ;; ---------------------------------------------------------------------------
 
-  ;; Pads one block-table row to n entries with -1.
-  (def- bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (cond ((fx<= n 0) (reverse acc))
-          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
-          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
-
   ;; Row-major [B, mbps] block table.
   (def- block-table ((seqs (list any)) (mbps i64)) -> (list i64)
-    (if (null seqs) nil (append (bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
-
-  ;; True when tok is a stop ID.
-  (def- stop-p ((tok i64) (stops (list i64))) -> bool
-    (cond ((null stops) nil) ((fx= tok (car stops)) t) (t (stop-p tok (cdr stops)))))
+    (if (null seqs) nil (append (_cu/bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
 
   ;; Greedy steps on slot 0 until a stop ID or rem == 0.
   (def- gen-steps ((sess rt/RtSession) (e V8Engine) (rem i64) (stops (list i64)) (acc (list i64))) -> (list i64)
     (!io !fs-ro !net !try)
-    (if (or (fx<= rem 0) (stop-p (car acc) stops))
+    (if (or (fx<= rem 0) (_cu/stop-p (car acc) stops))
       (reverse acc)
       (gen-steps sess e (fx- rem 1) stops (cons (car (v8-decode-step! sess e 1)) acc))))
 
@@ -839,9 +818,9 @@
            (blocks (if (eq (car al) 'ok) (car (cdr al)) (error (cat "qwen3_vl_235b_tp8: " (str (cdr al))))))
            (pre (v8-prefill-mm! sess e prompt vis-out ds-outs gh gw blocks)))
       (update-i32! sess (v8engine-bt e) (block-table (cons blocks (rep-nil (fx- b 1) nil)) (v8engine-mbps e)))
-      (update-i32! sess (v8engine-ctx e) (cons sl (rep -1 (fx- b 1) nil)))
-      (update-i32! sess (v8engine-deltas e) (cons (nth 1 pre) (rep 0 (fx- b 1) nil)))
-      (update-i32! sess (v8engine-tok e) (cons (car pre) (rep 0 (fx- b 1) nil)))
+      (update-i32! sess (v8engine-ctx e) (cons sl (_cu/rep-go -1 (fx- b 1) nil)))
+      (update-i32! sess (v8engine-deltas e) (cons (nth 1 pre) (_cu/rep-go 0 (fx- b 1) nil)))
+      (update-i32! sess (v8engine-tok e) (cons (car pre) (_cu/rep-go 0 (fx- b 1) nil)))
       (car pre)))
 
   ;; Single-prompt greedy multimodal generation (prefill + decode graph): (ok . (ids prefill-ns decode-ns)).
@@ -875,9 +854,9 @@
                                     (error "qwen3_vl_235b_tp8: context + steps exceed the engine capacity") nil))
                               (blocks (alloc-seqs (pa/pa-bm-new (v8engine-nblocks e)) b (pa/pa-blocks-needed need 16) nil)))
                          (update-i32! sess (v8engine-bt e) (block-table blocks (v8engine-mbps e)))
-                         (update-i32! sess (v8engine-ctx e) (rep ctx b nil))
-                         (update-i32! sess (v8engine-deltas e) (rep delta b nil))
-                         (update-i32! sess (v8engine-tok e) (rep 9 b nil))
+                         (update-i32! sess (v8engine-ctx e) (_cu/rep-go ctx b nil))
+                         (update-i32! sess (v8engine-deltas e) (_cu/rep-go delta b nil))
+                         (update-i32! sess (v8engine-tok e) (_cu/rep-go 9 b nil))
                          (v8-decode-step! sess e warmup)
                          (let* ((t0 (sys-time-ns))
                                 (toks (v8-decode-step! sess e steps)))

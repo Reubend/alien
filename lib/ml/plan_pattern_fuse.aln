@@ -17,6 +17,7 @@
 
 (module ml.plan_pattern_fuse
   (import ml.cuda_flash_attn_plan :as fa)
+  (import common_util :as _cu)
   (import str :as s)
   (export SessCfg make-sesscfg sesscfg-p sesscfg-prec sesscfg-train sesscfg-b sesscfg-s sesscfg-d sesscfg-v
           sesscfg-fu sesscfg-hid
@@ -140,9 +141,6 @@
   ;; Register of the most recent op.
   (def- last-reg ((p Pe)) -> i64 (fx- (pe-n p) 1))
 
-  ;; Register reference token "r:<i>".
-  (def- rref ((i i64)) -> str (cat "r:" (str i)))
-
   ;; f32 scalar token value (0x + IEEE bits).
   (def plan-f32-scalar ((x f64)) -> str
     (cat "0x" (sub (fa/f32-hex x) 2 10)))
@@ -210,35 +208,35 @@
            (p2 (launch p1 kids (fa/emb-ln-fwd-name dt s d eo t) b 1 256 (fa/emb-ln-fwd-params eo t)
                        (amap (list (cons "ids" 'i64) (cons "ydt" dt)) (map))
                        (amap (list (cons "ids" (ref-of refs "a.ids")) (cons "items" (ref-of refs "items")) (cons "pos" (ref-of refs "pos"))
-                                   (cons "w" (ref-of refs "ln.w")) (cons "b" (ref-of refs "ln.b")) (cons "y" (rref ry)) (cons "ydt" (rref ry))
-                                   (cons "xmean" (rref rxm)) (cons "vocab" (str (sesscfg-v c))) (cons "eps" (plan-f32-scalar 1.0e-5)))
+                                   (cons "w" (ref-of refs "ln.w")) (cons "b" (ref-of refs "ln.b")) (cons "y" (_cu/rref ry)) (cons "ydt" (_cu/rref ry))
+                                   (cons "xmean" (_cu/rref rxm)) (cons "vocab" (str (sesscfg-v c))) (cons "eps" (plan-f32-scalar 1.0e-5)))
                              (map))))
            (nq (if train 3 2))
-           (p3 (if f32p (gemm p2 "gemm" (rref ry) wqkv "" bs (fx* nq d) d nil t 'f32)
-                 (gemm p2 "bias" (rref ry) wqkv bqkv bs (fx* nq d) d nil t dt)))
+           (p3 (if f32p (gemm p2 "gemm" (_cu/rref ry) wqkv "" bs (fx* nq d) d nil t 'f32)
+                 (gemm p2 "bias" (_cu/rref ry) wqkv bqkv bs (fx* nq d) d nil t dt)))
            (rq (last-reg p3))
            (adt (if (eq m 'mxh) dt 'f32))
            (p4 (alloc (alloc p3 'f32 (if train bs 1) nil) adt (fx* b d) nil))
            (rl (fx- (pe-n p4) 2)) (ra (fx- (pe-n p4) 1))
            (p5 (launch p4 kids (fa/fa-fwd-name dt s d m f32p) b 1 (fa/fa-threads dt s) (fa/fa-fwd-params dt m f32p)
                        (amap (list (cons "q" dt) (cons "k" dt) (cons "v" dt) (cons "m" adt)) (map))
-                       (amap (list (cons "q" (rref rq)) (cons "k" (rref rq)) (cons "v" (rref (if train rq ry))) (cons "bias" bqkv) (cons "l" (rref rl))
-                                   (cons "m" (rref ra)) (cons "qoff" "0") (cons "koff" (str d)) (cons "voff" (if train (str (fx* 2 d)) "0"))
+                       (amap (list (cons "q" (_cu/rref rq)) (cons "k" (_cu/rref rq)) (cons "v" (_cu/rref (if train rq ry))) (cons "bias" bqkv) (cons "l" (_cu/rref rl))
+                                   (cons "m" (_cu/rref ra)) (cons "qoff" "0") (cons "koff" (str d)) (cons "voff" (if train (str (fx* 2 d)) "0"))
                                    (cons "ld" (str (fx* nq d))) (cons "ldv" (str d)) (cons "scale" (plan-f32-scalar (f64/ 1.0 (f64sqrt (f64 d))))))
                              (map))))
-           (p5b (if train p5 (gemm p5 "bias" (rref ra) (ref-of refs "proj.2.w") (ref-of refs "proj.2.b") b d d nil t adt)))
+           (p5b (if train p5 (gemm p5 "bias" (_cu/rref ra) (ref-of refs "proj.2.w") (ref-of refs "proj.2.b") b d d nil t adt)))
            (rav (if train ra (last-reg p5b)))
-           (p6 (gemm p5b "bias" (rref rav) (ref-of refs "proj.3.w") (ref-of refs "proj.3.b") b d d nil t 'f32))
+           (p6 (gemm p5b "bias" (_cu/rref rav) (ref-of refs "proj.3.w") (ref-of refs "proj.3.b") b d d nil t 'f32))
            (ro (last-reg p6))
            (p7 (alloc p6 fdt (fx* b (fx+ d fu)) nil)) (rf (last-reg p7))
            (p8 (launch p7 kids (fa/res-mean-concat-name fdt 1 t) b 1 256 (fa/res-mean-concat-params t)
                        (amap (list (cons "feat" fdt)) (map))
-                       (amap (list (cons "xa" (rref rxm)) (cons "xb" (rref ro)) (cons "user" (ref-of refs "a.u")) (cons "feat" (rref rf))
+                       (amap (list (cons "xa" (_cu/rref rxm)) (cons "xb" (_cu/rref ro)) (cons "user" (ref-of refs "a.u")) (cons "feat" (_cu/rref rf))
                                    (cons "d" (str d)) (cons "fu" (str fu)))
                              (map))))
-           (p9 (gemm p8 "relu_bias" (rref rf) (ref-of refs "head.0.w") (ref-of refs "head.0.b") b (sesscfg-hid c) (fx+ d fu) nil t fdt))
+           (p9 (gemm p8 "relu_bias" (_cu/rref rf) (ref-of refs "head.0.w") (ref-of refs "head.0.b") b (sesscfg-hid c) (fx+ d fu) nil t fdt))
            (rh (last-reg p9))
-           (p10 (gemm p9 "bias" (rref rh) (ref-of refs "head.1.w") (ref-of refs "head.1.b") b 1 (sesscfg-hid c) nil t 'f32)))
+           (p10 (gemm p9 "bias" (_cu/rref rh) (ref-of refs "head.1.w") (ref-of refs "head.1.b") b 1 (sesscfg-hid c) nil t 'f32)))
       (cons p10 (amap (list (cons "y" ry) (cons "xm" rxm) (cons "qkv" rq) (cons "l" rl) (cons "att" ra) (cons "pv" rav) (cons "om" ro)
                             (cons "feat" rf) (cons "h1" rh) (cons "z" (last-reg p10)))
                       (map)))))
@@ -251,7 +249,7 @@
               (amap (list (cons "wqkv" dt)) (map))
               (amap (list (cons "w0" (ref-of refs "proj.0.w")) (cons "w1" (ref-of refs "proj.1.w")) (cons "w2" (ref-of refs "proj.2.w"))
                           (cons "b0" (ref-of refs "proj.0.b")) (cons "b1" (ref-of refs "proj.1.b")) (cons "b2" (ref-of refs "proj.2.b"))
-                          (cons "wqkv" (rref (fx- (pe-n p1) 2))) (cons "bqkv" (rref (fx- (pe-n p1) 1)))
+                          (cons "wqkv" (_cu/rref (fx- (pe-n p1) 2))) (cons "bqkv" (_cu/rref (fx- (pe-n p1) 1)))
                           (cons "n" (str (fx* d d))) (cons "nb" (str d)))
                     (map)))))
 
@@ -263,8 +261,8 @@
            (rps (fx/ (fx+ rows (fx- ns 1)) ns)) (gx (fx/ (fx+ cols 255) 256))
            (p1 (alloc p0 'f32 (fx* ns cols) nil)) (rp (last-reg p1))
            (p2 (launch p1 kids (fa/colsum-name dt) gx ns 256 (fa/colsum-params) (amap (list (cons "x" dt)) (map))
-                       (amap (list (cons "x" x) (cons "out" (rref rp)) (cons "rows" (str rows)) (cons "cols" (str cols)) (cons "rps" (str rps))) (map)))))
-      (if (fx= ns 1) p2 (colsum-tree p2 kids 'f32 (rref rp) ns cols))))
+                       (amap (list (cons "x" x) (cons "out" (_cu/rref rp)) (cons "rows" (str rows)) (cons "cols" (str cols)) (cons "rps" (str rps))) (map)))))
+      (if (fx= ns 1) p2 (colsum-tree p2 kids 'f32 (_cu/rref rp) ns cols))))
 
   ;; Register of the result of the colsum-tree that produced emitter p.
   (def- tree-reg ((p Pe)) -> i64 (fx- (last-reg p) 1))
@@ -274,24 +272,24 @@
     (let* ((b (sesscfg-b c)) (d (sesscfg-d c)) (fu (sesscfg-fu c)) (hid (sesscfg-hid c))
            (p1 (alloc (alloc p0 'f32 1 nil) 'f32 b nil)) (rloss (fx- (pe-n p1) 2)) (rdz (fx- (pe-n p1) 1))
            (p2 (launch p1 kids (fa/bce-name) 1 1 256 (fa/bce-params) (map)
-                       (amap (list (cons "z" (rref (get r "z"))) (cons "y" (ref-of refs "a.y")) (cons "loss" (rref rloss)) (cons "dz" (rref rdz))
+                       (amap (list (cons "z" (_cu/rref (get r "z"))) (cons "y" (ref-of refs "a.y")) (cons "loss" (_cu/rref rloss)) (cons "dz" (_cu/rref rdz))
                                    (cons "n" (str b))) (map))))
            (p3 (alloc p2 'f32 (fx* b hid) nil)) (rdz1 (last-reg p3))
            (p4 (launch p3 kids (fa/head-bwd-name) (grid-of (fx* b hid)) 1 256 (fa/head-bwd-params) (map)
-                       (amap (list (cons "dl" (rref rdz)) (cons "h1" (rref (get r "h1"))) (cons "w1" (ref-of refs "head.1.w"))
-                                   (cons "dz1" (rref rdz1)) (cons "nbatch" (str b)) (cons "hid" (str hid))) (map))))
-           (p5 (gemm p4 "none" (rref rdz) (rref (get r "h1")) "none" 1 hid b t nil 'f32)) (rdw1 (last-reg p5))
-           (p6 (colsum-tree p5 kids 'f32 (rref rdz) b 1)) (rdb1 (tree-reg p6))
-           (p7 (colsum-tree p6 kids 'f32 (rref rdz1) b hid)) (rdb0 (tree-reg p7))
-           (p8 (gemm p7 "none" (rref rdz1) (rref (get r "feat")) "none" hid (fx+ d fu) b t nil 'f32)) (rdw0 (last-reg p8))
-           (p9 (gemm p8 "gemm" (rref rdz1) (ref-of refs "head.0.w") "" b (fx+ d fu) hid nil nil 'f32)) (rdf (last-reg p9))
+                       (amap (list (cons "dl" (_cu/rref rdz)) (cons "h1" (_cu/rref (get r "h1"))) (cons "w1" (ref-of refs "head.1.w"))
+                                   (cons "dz1" (_cu/rref rdz1)) (cons "nbatch" (str b)) (cons "hid" (str hid))) (map))))
+           (p5 (gemm p4 "none" (_cu/rref rdz) (_cu/rref (get r "h1")) "none" 1 hid b t nil 'f32)) (rdw1 (last-reg p5))
+           (p6 (colsum-tree p5 kids 'f32 (_cu/rref rdz) b 1)) (rdb1 (tree-reg p6))
+           (p7 (colsum-tree p6 kids 'f32 (_cu/rref rdz1) b hid)) (rdb0 (tree-reg p7))
+           (p8 (gemm p7 "none" (_cu/rref rdz1) (_cu/rref (get r "feat")) "none" hid (fx+ d fu) b t nil 'f32)) (rdw0 (last-reg p8))
+           (p9 (gemm p8 "gemm" (_cu/rref rdz1) (ref-of refs "head.0.w") "" b (fx+ d fu) hid nil nil 'f32)) (rdf (last-reg p9))
            (p10 (alloc p9 'f32 (fx* b d) nil)) (rdp (last-reg p10))
            (p11 (launch p10 kids (fa/pool-bwd-name) (grid-of (fx* b d)) 1 256 (fa/pool-bwd-params) (map)
-                        (amap (list (cons "x" (rref rdf)) (cons "out" (rref rdp)) (cons "rows" (str b)) (cons "w" (str d))
+                        (amap (list (cons "x" (_cu/rref rdf)) (cons "out" (_cu/rref rdp)) (cons "rows" (str b)) (cons "w" (str d))
                                     (cons "ldi" (str (fx+ d fu)))) (map))))
-           (p12 (colsum-tree p11 kids 'f32 (rref rdp) b d)) (rdbo (tree-reg p12))
-           (p13 (gemm p12 "none" (rref rdp) (rref (get r "att")) "none" d d b t nil 'f32)) (rdwo (last-reg p13))
-           (p14 (gemm p13 "gemm" (rref rdp) (ref-of refs "proj.3.w") "" b d d nil nil 'f32)))
+           (p12 (colsum-tree p11 kids 'f32 (_cu/rref rdp) b d)) (rdbo (tree-reg p12))
+           (p13 (gemm p12 "none" (_cu/rref rdp) (_cu/rref (get r "att")) "none" d d b t nil 'f32)) (rdwo (last-reg p13))
+           (p14 (gemm p13 "gemm" (_cu/rref rdp) (ref-of refs "proj.3.w") "" b d d nil nil 'f32)))
       (cons p14 (amap (list (cons "loss" rloss) (cons "head.1.w" rdw1) (cons "head.1.b" rdb1) (cons "head.0.b" rdb0) (cons "head.0.w" rdw0)
                             (cons "dpool" rdp) (cons "proj.3.b" rdbo) (cons "proj.3.w" rdwo) (cons "datt" (last-reg p14)))
                       (map)))))
@@ -308,26 +306,26 @@
            (p1 (alloc p0 dt (fx* bs (fx* 3 d)) nil)) (rdq (last-reg p1))
            (p2 (launch p1 kids (fa/fa-bwd-name dt s d 'p f32p) b 1 (fa/fa-threads dt s) (fa/fa-bwd-params dt 'p f32p)
                        (amap (list (cons "q" dt) (cons "k" dt) (cons "v" dt) (cons "dqkv" dt)) (map))
-                       (amap (list (cons "q" (rref (get r "qkv"))) (cons "k" (rref (get r "qkv"))) (cons "v" (rref (get r "qkv")))
-                                   (cons "g" (rref (get g "datt"))) (cons "l" (rref (get r "l"))) (cons "bias" bqkv) (cons "dqkv" (rref rdq))
+                       (amap (list (cons "q" (_cu/rref (get r "qkv"))) (cons "k" (_cu/rref (get r "qkv"))) (cons "v" (_cu/rref (get r "qkv")))
+                                   (cons "g" (_cu/rref (get g "datt"))) (cons "l" (_cu/rref (get r "l"))) (cons "bias" bqkv) (cons "dqkv" (_cu/rref rdq))
                                    (cons "qoff" "0") (cons "koff" (str d)) (cons "voff" (str (fx* 2 d))) (cons "ld" (str (fx* 3 d)))
                                    (cons "dqoff" "0") (cons "dkoff" (str d)) (cons "dvoff" (str (fx* 2 d))) (cons "ldd" (str (fx* 3 d)))
                                    (cons "scale" (plan-f32-scalar (f64/ 1.0 (f64sqrt (f64 d)))))) (map))))
-           (p3 (gemm p2 (if f32p "gemm" "none") (rref rdq) (rref (get r "y")) "none" (fx* 3 d) d bs t nil 'f32)) (rdw (last-reg p3))
-           (p4 (gemm p3 (if f32p "gemm" "none") (rref rdq) wqkv "none" bs d (fx* 3 d) nil nil 'f32)) (rdx (last-reg p4))
-           (p5 (colsum-tree p4 kids dt (rref rdq) bs (fx* 3 d))) (rdb (tree-reg p5))
+           (p3 (gemm p2 (if f32p "gemm" "none") (_cu/rref rdq) (_cu/rref (get r "y")) "none" (fx* 3 d) d bs t nil 'f32)) (rdw (last-reg p3))
+           (p4 (gemm p3 (if f32p "gemm" "none") (_cu/rref rdq) wqkv "none" bs d (fx* 3 d) nil nil 'f32)) (rdx (last-reg p4))
+           (p5 (colsum-tree p4 kids dt (_cu/rref rdq) bs (fx* 3 d))) (rdb (tree-reg p5))
            (p6 (alloc (alloc (alloc (alloc p5 'f32 (fx* (sesscfg-v c) d) t) 'f32 (fx* nb (fx* s d)) nil) 'f32 (fx* (fx* s nb) d) nil)
                       'f32 (fx* (fx* s nb) d) nil))
            (ri (fx- (pe-n p6) 4)) (rpp (fx- (pe-n p6) 3)) (rwp (fx- (pe-n p6) 2)) (rbp (fx- (pe-n p6) 1))
            (p7 (launch p6 kids (fa/ln-bwd-emb-name s d t) s nb 256 (fa/ln-bwd-emb-params t) (amap (list (cons "ids" 'i64)) (map))
                        (amap (list (cons "ids" (ref-of refs "a.ids")) (cons "items" (ref-of refs "items")) (cons "pos" (ref-of refs "pos"))
-                                   (cons "w" (ref-of refs "ln.w")) (cons "dy" (rref rdx)) (cons "gp" (rref (get g "dpool")))
-                                   (cons "ditems" (rref ri)) (cons "dpos" (rref rpp)) (cons "dw" (rref rwp)) (cons "db" (rref rbp))
+                                   (cons "w" (ref-of refs "ln.w")) (cons "dy" (_cu/rref rdx)) (cons "gp" (_cu/rref (get g "dpool")))
+                                   (cons "ditems" (_cu/rref ri)) (cons "dpos" (_cu/rref rpp)) (cons "dw" (_cu/rref rwp)) (cons "db" (_cu/rref rbp))
                                    (cons "nbatch" (str b)) (cons "vocab" (str (sesscfg-v c))) (cons "eps" (plan-f32-scalar 1.0e-5))
                                    (cons "gscale" (plan-f32-scalar (f64/ 1.0 (f64 s))))) (map))))
-           (p8 (colsum-tree p7 kids 'f32 (rref rpp) nb (fx* s d))) (rpos (tree-reg p8))
-           (p9 (colsum-tree p8 kids 'f32 (rref rwp) (fx* s nb) d)) (rlw (tree-reg p9))
-           (p10 (colsum-tree p9 kids 'f32 (rref rbp) (fx* s nb) d)))
+           (p8 (colsum-tree p7 kids 'f32 (_cu/rref rpp) nb (fx* s d))) (rpos (tree-reg p8))
+           (p9 (colsum-tree p8 kids 'f32 (_cu/rref rwp) (fx* s nb) d)) (rlw (tree-reg p9))
+           (p10 (colsum-tree p9 kids 'f32 (_cu/rref rbp) (fx* s nb) d)))
       (cons p10 (amap (list (cons "qkv.w" rdw) (cons "qkv.b" rdb) (cons "items" ri) (cons "pos" rpos) (cons "ln.w" rlw)
                             (cons "ln.b" (tree-reg p10))) (map)))))
 
@@ -345,8 +343,8 @@
   (def session-flash-plan-compile! ((c SessCfg) (kids (map str i64)) (refs (map str str))) -> SessPlan
     (let* ((_c (check-cfg "session-flash-plan-compile!" c)) (train (sesscfg-train c))
            (p0 (if train (session-pack c kids refs (make-pe nil 0)) (make-pe nil 0)))
-           (wqkv (if train (rref (fx- (pe-n p0) 3)) (ref-of refs "qk.w")))
-           (bqkv (if train (rref (fx- (pe-n p0) 2)) (ref-of refs "qk.b")))
+           (wqkv (if train (_cu/rref (fx- (pe-n p0) 3)) (ref-of refs "qk.w")))
+           (bqkv (if train (_cu/rref (fx- (pe-n p0) 2)) (ref-of refs "qk.b")))
            (f (session-fwd c kids refs wqkv bqkv p0)))
       (if (not train)
         (make-sessplan (reverse (pe-rev (car f))) (list (get (cdr f) "z")) (list "logits") (cdr f))
@@ -375,7 +373,7 @@
   ;; Register index of a token ending in "r:<n>" (a plain ref or a kernel argument), or -1 (rejects >15 digits to prevent fixnum wrap).
   (def- tok-reg ((tok str)) -> i64
     (let ((n (len tok)))
-      (cond ((and (fx>= n 3) (fx<= (fx- n 2) 15) (s-prefix-p tok "r:") (digits-p tok 2) (fx< (colon-at tok 2) 0))
+      (cond ((and (fx>= n 3) (fx<= (fx- n 2) 15) (_cu/starts-with-p tok "r:") (digits-p tok 2) (fx< (colon-at tok 2) 0))
              (parse-nat tok 2 0))
             (t (let ((i (last-rref tok (fx- n 1))))
                  (if (or (fx< i 0) (fx> (fx- n (fx+ i 3)) 15)) -1 (parse-nat tok (fx+ i 3) 0)))))))
@@ -387,10 +385,6 @@
            (fx- i 2))
           (t (last-rref tok (fx- i 1)))))
 
-  ;; True when s starts with p.
-  (def- s-prefix-p ((s str) (p str)) -> bool
-    (and (fx>= (len s) (len p)) (equal (sub s 0 (len p)) p)))
-
   ;; Decimal value of the digits at s[i..].
   (def- parse-nat ((s str) (i i64) (acc i64)) -> i64
     (if (fx>= i (len s)) acc (parse-nat s (fx+ i 1) (fx+ (fx* acc 10) (fx- (byte s i) 48)))))
@@ -400,7 +394,7 @@
   (def plan-renumber-ref ((tok str) (f (fn (i64) i64))) -> str
     (let ((r (tok-reg tok)))
       (cond ((fx< r 0) tok)
-            ((and (s-prefix-p tok "r:") (digits-p tok 2)) (cat "r:" (str (funcall f r))))
+            ((and (_cu/starts-with-p tok "r:") (digits-p tok 2)) (cat "r:" (str (funcall f r))))
             (t (cat (sub tok 0 (fx+ (last-rref tok (fx- (len tok) 1)) 3)) (str (funcall f r)))))))
 
   ;; Renumbers every register token of a plan line.
@@ -494,7 +488,7 @@
   ;; effect would be lost if the line were fused away.
   (def- ext-write-p ((ts (list str))) -> bool
     (cond ((null ts) nil)
-          ((and (s-prefix-p (car ts) "w:") (or (fx>= (string-find (car ts) ":h:" 0) 0) (fx>= (string-find (car ts) ":p:" 0) 0))) t)
+          ((and (_cu/starts-with-p (car ts) "w:") (or (fx>= (string-find (car ts) ":h:" 0) 0) (fx>= (string-find (car ts) ":p:" 0) 0))) t)
           (t (ext-write-p (cdr ts)))))
 
   ;; Emits the rewritten plan of window [i, j].
@@ -503,7 +497,7 @@
            (b (parse-nat (at h 3) 0 0)) (s (parse-nat (at h 4) 0 0)) (d (parse-nat (at h 6) 0 0))
            (shift (fx- (fx- j i) 1))
            (f (lambda ((r i64)) -> i64 (cond ((fx< r i) r) ((fx= r j) i) ((fx> r j) (fx- r shift)) (t r))))
-           (args (list (plan-arg 'r dt (at h 1)) (plan-arg 'r dt (at h 2)) (plan-arg 'r dt (at tl 2)) (plan-arg 'w dt (rref i))
+           (args (list (plan-arg 'r dt (at h 1)) (plan-arg 'r dt (at h 2)) (plan-arg 'r dt (at tl 2)) (plan-arg 'w dt (_cu/rref i))
                        "s:u32:0" "s:u32:0" "s:u32:0" (cat "s:u32:" (str d)) (cat "s:u32:" (str d)) (cat "s:f32:" (plan-f32-scalar scale))))
            (pre (vec-take v 0 i nil))
            (mid (list (cat "ALLOC " (str dt) " " (str (fx* (fx* b s) d)) " UNINIT")

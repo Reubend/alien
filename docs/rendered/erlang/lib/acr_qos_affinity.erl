@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 40 fns, 0 structs | 13 effectful]
+% [Alien pure view (erlang) | 37 fns, 0 structs | 13 effectful]
 % effects: sys-exec=1
 -module(acr_qos_affinity).
 -export([qos_parse_uint/1, qos_environ_get/2, qos_parse_cpu_list/1, qos_format_cpu_list/1, qos_affinity_syscall_nr/2, qos_read_proc/1, qos_get_affinity/0, qos_thread_affinity/1, qos_cpu_count/0, qos_threads/0, qos_thread_cpu/1, qos_pin_tool/0, qos_set_thread_affinity/2, qos_pin_worker/2, qos_pin_workers/0]).
@@ -143,21 +143,6 @@ qos_trim_end(S, N) ->
         false -> N
     end.
 
-%% Merge two ascending id lists.
-% local
-% -spec qos_merge(list(integer()), list(integer()), list(integer())) -> list(integer()).
-qos_merge(A, B, Acc) ->
-    case (A =:= nil orelse A =:= []) of
-        true -> (lists:reverse(Acc) ++ B);
-        false -> case (B =:= nil orelse B =:= []) of
-            true -> (lists:reverse(Acc) ++ A);
-            false -> case (al_car(A) =< al_car(B)) of
-                true -> qos_merge(al_cdr(A), B, al_cons(al_car(A), Acc));
-                false -> qos_merge(A, al_cdr(B), al_cons(al_car(B), Acc))
-            end
-        end
-    end.
-
 %% Deal a list alternately into two halves.
 % local
 % -spec qos_split(list(integer()), list(integer()), list(integer())) -> {list(integer()), list(integer())}.
@@ -175,7 +160,7 @@ qos_msort(Xs) ->
         true -> Xs;
         false ->
             P = qos_split(Xs, nil, nil),
-            qos_merge(qos_msort(al_car(P)), qos_msort(al_cdr(P)), nil)
+            common_util:qos_merge(qos_msort(al_car(P)), qos_msort(al_cdr(P)), nil)
     end.
 
 %% Drop adjacent duplicates of an ascending list.
@@ -211,19 +196,10 @@ qos_parse_cpu_list(S) ->
             end
     end.
 
-%% Convert CPU ids to decimal strings, preserving order.
-% local
-% -spec qos_cpu_strs(list(integer()), list(string())) -> list(string()).
-qos_cpu_strs(Cpus, Acc) ->
-    case (Cpus =:= nil orelse Cpus =:= []) of
-        true -> lists:reverse(Acc);
-        false -> qos_cpu_strs(al_cdr(Cpus), al_cons(al_str(al_car(Cpus)), Acc))
-    end.
-
 %% Render a CPU id list as a comma-separated cpulist accepted by taskset -c.
 % -spec qos_format_cpu_list(list(integer())) -> string().
 qos_format_cpu_list(Cpus) ->
-    string_join(qos_cpu_strs(Cpus, nil), ",").
+    string_join(common_util:join_ints_loop(Cpus, nil), ",").
 
 %% Verified Linux syscall numbers for affinity work: x86-64 203/204/309, AArch64 122/123/168
 %% (asm-generic); -1 for unknown names or targets. Mirrors xa-acr-rt-qos-syscall-nr in the driver.
@@ -255,15 +231,6 @@ qos_affinity_syscall_nr(Target, Name) ->
         end
     end.
 
-%% Skip spaces and tabs from i.
-% local
-% -spec qos_skip_ws(string(), integer(), integer()) -> integer().
-qos_skip_ws(S, I, N) ->
-    case ((I < N) andalso ((al_at(S, I) =:= 32) orelse (al_at(S, I) =:= 9))) of
-        true -> qos_skip_ws(S, al_wrap((I + 1)), N);
-        false -> I
-    end.
-
 %% Value of a `Key:\tvalue` line in a /proc status image, or nil when the key is absent.
 % local
 % -spec qos_status_field(string(), string()) -> string() | nil.
@@ -284,7 +251,7 @@ qos_status_field(Text, Key) ->
         true -> nil;
         false ->
             N = al_len(Text),
-            V0 = qos_skip_ws(Text, Start, N),
+            V0 = common_util:md_left(Text, Start, N),
             Nl = string_find(Text, "\n", V0),
             al_sub(Text, V0, case (Nl < 0) of
     true -> N;
@@ -400,7 +367,7 @@ qos_last_paren(S, I) ->
 % local
 % -spec qos_nth_field(string(), integer(), integer(), integer()) -> string() | nil.
 qos_nth_field(S, I, N, K) ->
-    B = qos_skip_ws(S, I, N),
+    B = common_util:md_left(S, I, N),
     E = string_find(S, " ", B),
     E1 = case (E < 0) of
         true -> N;

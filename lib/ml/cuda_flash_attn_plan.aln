@@ -22,6 +22,7 @@
 
 (module ml.cuda_flash_attn_plan
   (import ml.bin_codec :as bc)
+  (import common_util :as _cu)
   (export fa-dt-ok-p fa-shape-ok-p fa-check-shape fa-index-ok-p fa-sp fa-threads
           fa16-fwd-ptx fa16-bwd-ptx fa32-fwd-ptx fa32-bwd-ptx fa-fwd-ptx fa-bwd-ptx
           fa-fwd-name fa-bwd-name fa-fwd-params fa-bwd-params fa-ptx-module
@@ -75,16 +76,9 @@
   ;; PTX text helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; One indented instruction line.
-  (def- ins ((s str)) -> str (cat "  " s ";"))
-
   ;; Concatenates a list of line lists.
   (def- cat-lines ((xs (list (list str)))) -> (list str)
-    (cat-acc (reverse xs) nil))
-
-  ;; Tail loop of cat-lines (xs reversed).
-  (def- cat-acc ((xs (list (list str))) (acc (list str))) -> (list str)
-    (if (null xs) acc (cat-acc (cdr xs) (append (car xs) acc))))
+    (_cu/cat-acc (reverse xs) nil))
 
   ;; Concatenates (gen i) for i in [0, n).
   (def- for-n ((n i64) (gen (fn (i64) (list str)))) -> (list str)
@@ -94,16 +88,9 @@
   (def- for-acc ((i i64) (n i64) (gen (fn (i64) (list str))) (acc (list (list str)))) -> (list (list str))
     (if (fx>= i n) (reverse acc) (for-acc (fx+ i 1) n gen (cons (funcall gen i) acc))))
 
-  ;; Register name %<pfx><i>.
-  (def- rg ((pfx str) (i i64)) -> str (cat "%" pfx (str i)))
-
   ;; Log2 of a power of two.
   (def- lg ((x i64)) -> i64
     (if (fx<= x 1) 0 (fx+ 1 (lg (fx/ x 2)))))
-
-  ;; Hex digit of a nibble.
-  (def- hexd ((v i64)) -> str
-    (sub "0123456789ABCDEF" v (fx+ v 1)))
 
   ;; PTX f32 immediate (0fXXXXXXXX) of x rounded to binary32.
   (def f32-hex ((x f64)) -> str
@@ -112,7 +99,7 @@
 
   ;; Tail loop of f32-hex: nibbles from bit position sh down to 0.
   (def- hex8 ((u i64) (sh i64) (acc str)) -> str
-    (if (fx< sh 0) acc (hex8 u (fx- sh 4) (cat acc (hexd (fxand (fxshr u sh) 15))))))
+    (if (fx< sh 0) acc (hex8 u (fx- sh 4) (cat acc (_cu/hex-char (fxand (fxshr u sh) 15))))))
 
   ;; Comma-joined register list in braces.
   (def- regs ((xs (list str))) -> str
@@ -120,24 +107,24 @@
 
   ;; The mma.sync m16n8k16 instruction of dtype dt: d = a b + d (4 f32 accumulators).
   (def- mma ((dt sym) (d (list str)) (a (list str)) (b (list str))) -> str
-    (ins (cat "mma.sync.aligned.m16n8k16.row.col.f32." (str dt) "." (str dt) ".f32 " (regs d) ", " (regs a) ", "
+    (_cu/ins (cat "mma.sync.aligned.m16n8k16.row.col.f32." (str dt) "." (str dt) ".f32 " (regs d) ", " (regs a) ", "
               (regs b) ", " (regs d))))
 
   ;; Accumulator quad i of family pfx.
   (def- quad ((pfx str) (i i64)) -> (list str)
-    (list (rg pfx (fx* 4 i)) (rg pfx (fx+ (fx* 4 i) 1)) (rg pfx (fx+ (fx* 4 i) 2)) (rg pfx (fx+ (fx* 4 i) 3))))
+    (list (_cu/rg pfx (fx* 4 i)) (_cu/rg pfx (fx+ (fx* 4 i) 1)) (_cu/rg pfx (fx+ (fx* 4 i) 2)) (_cu/rg pfx (fx+ (fx* 4 i) 3))))
 
   ;; Packs f32 (lo, hi) into one u32 of two 16-bit dt values.
   (def- pack2 ((dt sym) (out str) (lo str) (hi str)) -> str
-    (ins (cat "cvt.rn." (str dt) "x2.f32 " out ", " hi ", " lo)))
+    (_cu/ins (cat "cvt.rn." (str dt) "x2.f32 " out ", " hi ", " lo)))
 
   ;; Widens the low (hi = nil) or high half of u32 w (dtype dt) into f32 out (tmp: scratch b32).
   (def- widen ((dt sym) (out str) (w str) (hi bool) (tmp str)) -> (list str)
     (if (eq dt 'bf16)
-      (list (ins (if hi (cat "and.b32 " tmp ", " w ", -65536") (cat "shl.b32 " tmp ", " w ", 16")))
-            (ins (cat "mov.b32 " out ", " tmp)))
-      (list (ins (cat "mov.b32 {%h0, %h1}, " w))
-            (ins (cat "cvt.f32.f16 " out ", " (if hi "%h1" "%h0"))))))
+      (list (_cu/ins (if hi (cat "and.b32 " tmp ", " w ", -65536") (cat "shl.b32 " tmp ", " w ", 16")))
+            (_cu/ins (cat "mov.b32 " out ", " tmp)))
+      (list (_cu/ins (cat "mov.b32 {%h0, %h1}, " w))
+            (_cu/ins (cat "cvt.f32.f16 " out ", " (if hi "%h1" "%h0"))))))
 
   ;; Entry header: name, (type . name) params, max threads, static shared bytes.
   (def- head ((name str) (params (list str)) (threads i64) (smem i64)) -> (list str)
@@ -162,25 +149,25 @@
 
   ;; Loads slice pointer p_<name> into global address register rd.
   (def- ld-ptr ((name str) (rd str)) -> (list str)
-    (list (ins (cat "ld.param.u64 " rd ", [p_" name "]")) (ins (cat "cvta.to.global.u64 " rd ", " rd))))
+    (list (_cu/ins (cat "ld.param.u64 " rd ", [p_" name "]")) (_cu/ins (cat "cvta.to.global.u64 " rd ", " rd))))
 
   ;; Loads u32 scalar p_<name> into r.
   (def- ld-u32 ((name str) (r str)) -> str
-    (ins (cat "ld.param.u32 " r ", [p_" name "]")))
+    (_cu/ins (cat "ld.param.u32 " r ", [p_" name "]")))
 
   ;; Byte address rd-out = base + (idx32 * esz) for a 32-bit element index register.
   (def- addr ((out str) (base str) (idx str) (esz i64)) -> (list str)
-    (list (ins (cat "mul.wide.u32 " out ", " idx ", " (str esz))) (ins (cat "add.u64 " out ", " out ", " base))))
+    (list (_cu/ins (cat "mul.wide.u32 " out ", " idx ", " (str esz))) (_cu/ins (cat "add.u64 " out ", " out ", " base))))
 
   ;; Thread index prologue: r0 tid, r1 lane, r2 warp, r3 g = lane / 4, r4 t = lane % 4, r5 bh = ctaid.x,
   ;; r6 = bh * s (first row of the head), r12 = shared base.
   (def- tid-prologue ((s i64) (smem bool)) -> (list str)
     (append
-      (list (ins "mov.u32 %r0, %tid.x") (ins "and.b32 %r1, %r0, 31") (ins "shr.u32 %r2, %r0, 5")
-            (ins "shr.u32 %r3, %r1, 2") (ins "and.b32 %r4, %r1, 3") (ins "mov.u32 %r5, %ctaid.x")
-            (ins (cat "mul.lo.u32 %r6, %r5, " (str s))))
-      (list (ins "mov.b16 %h2, 0"))
-      (if smem (list (ins "mov.u32 %r12, fa_smem")) nil)))
+      (list (_cu/ins "mov.u32 %r0, %tid.x") (_cu/ins "and.b32 %r1, %r0, 31") (_cu/ins "shr.u32 %r2, %r0, 5")
+            (_cu/ins "shr.u32 %r3, %r1, 2") (_cu/ins "and.b32 %r4, %r1, 3") (_cu/ins "mov.u32 %r5, %ctaid.x")
+            (_cu/ins (cat "mul.lo.u32 %r6, %r5, " (str s))))
+      (list (_cu/ins "mov.b16 %h2, 0"))
+      (if smem (list (_cu/ins "mov.u32 %r12, fa_smem")) nil)))
 
   ;; Joins the module text of PTX entry line lists.
   (def fa-ptx-module ((entries (list (list str)))) -> str
@@ -193,67 +180,63 @@
 
   ;; One guard check: lines leaving a violation in %p124, ORed into %p125.
   (def- chk ((lines (list str))) -> (list str)
-    (append lines (list (ins "or.pred %p125, %p125, %p124"))))
+    (append lines (list (_cu/ins "or.pred %p125, %p125, %p124"))))
 
   ;; Check: u64 register v above limit lim.
   (def- chk-gt ((v str) (lim str)) -> (list str)
-    (chk (list (ins (cat "setp.gt.u64 %p124, " v ", " lim)))))
+    (chk (list (_cu/ins (cat "setp.gt.u64 %p124, " v ", " lim)))))
 
   ;; Check: u32 register r differs from n.
   (def- chk-ne ((r str) (n i64)) -> (list str)
-    (chk (list (ins (cat "setp.ne.u32 %p124, " r ", " (str n))))))
+    (chk (list (_cu/ins (cat "setp.ne.u32 %p124, " r ", " (str n))))))
 
   ;; Checks: slice name holds fewer than need (u64 register) elements; cap adds need > 2^32 (32-bit element indices).
   (def- chk-len ((name str) (need str) (cap bool)) -> (list str)
-    (append (chk (list (ins (cat "ld.param.u64 %rd79, [p_" name "_len]")) (ins (cat "setp.lt.u64 %p124, %rd79, " need))))
+    (append (chk (list (_cu/ins (cat "ld.param.u64 %rd79, [p_" name "_len]")) (_cu/ins (cat "setp.lt.u64 %p124, %rd79, " need))))
             (if cap (chk-gt need "4294967296") nil)))
 
   ;; Checks: slice name holds the product a * b (u32 registers or immediates, via %rd73); cap as chk-len.
   (def- chk-prod ((name str) (a str) (b str) (cap bool)) -> (list str)
-    (cons (ins (cat "mul.wide.u32 %rd73, " a ", " b)) (chk-len name "%rd73" cap)))
+    (cons (_cu/ins (cat "mul.wide.u32 %rd73, " a ", " b)) (chk-len name "%rd73" cap)))
 
   ;; Checks: the grid-stride loop over n elements (u64 register) never wraps its u32 index: n + gridDim.x * 256 <= 2^32.
   (def- chk-loop ((n str)) -> (list str)
-    (append (list (ins "mov.u32 %r191, %nctaid.x") (ins "mul.wide.u32 %rd74, %r191, 256") (ins (cat "add.u64 %rd74, %rd74, " n)))
+    (append (list (_cu/ins "mov.u32 %r191, %nctaid.x") (_cu/ins "mul.wide.u32 %rd74, %r191, 256") (_cu/ins (cat "add.u64 %rd74, %rd74, " n)))
             (chk-gt "%rd74" "4294967296")))
 
   ;; Checks: slice name holds the row block (rows - 1) * ld + off + w (rows - 1 in %rd71; ld / off u32 registers,
   ;; off "" for none), with 32-bit element indices.
   (def- chk-rows ((name str) (ld str) (off str) (w i64)) -> (list str)
-    (append (list (ins (cat "cvt.u64.u32 %rd74, " ld)) (ins "mul.lo.u64 %rd73, %rd71, %rd74"))
-            (if (equal off "") nil (list (ins (cat "cvt.u64.u32 %rd74, " off)) (ins "add.u64 %rd73, %rd73, %rd74")))
-            (cons (ins (cat "add.u64 %rd73, %rd73, " (str w))) (chk-len name "%rd73" t))))
+    (append (list (_cu/ins (cat "cvt.u64.u32 %rd74, " ld)) (_cu/ins "mul.lo.u64 %rd73, %rd71, %rd74"))
+            (if (equal off "") nil (list (_cu/ins (cat "cvt.u64.u32 %rd74, " off)) (_cu/ins "add.u64 %rd73, %rd73, %rd74")))
+            (cons (_cu/ins (cat "add.u64 %rd73, %rd73, " (str w))) (chk-len name "%rd73" t))))
 
   ;; Guard head: %p125 = blockDim.x != threads, gridDim.y != 1, gridDim.z != 1 or rows > 2^32; %rd70 = rows =
   ;; gridDim.x * s, %rd71 = rows - 1, %rd72 = gridDim.x * d, %r191 = gridDim.x.
   (def- chk-head ((threads i64) (s i64) (d i64)) -> (list str)
-    (append (list (ins "mov.u32 %r190, %ntid.x") (ins (cat "setp.ne.u32 %p125, %r190, " (str threads)))
-                  (ins "mov.u32 %r191, %nctaid.x") (ins (cat "mul.wide.u32 %rd70, %r191, " (str s)))
-                  (ins "sub.u64 %rd71, %rd70, 1") (ins (cat "mul.wide.u32 %rd72, %r191, " (str d))))
+    (append (list (_cu/ins "mov.u32 %r190, %ntid.x") (_cu/ins (cat "setp.ne.u32 %p125, %r190, " (str threads)))
+                  (_cu/ins "mov.u32 %r191, %nctaid.x") (_cu/ins (cat "mul.wide.u32 %rd70, %r191, " (str s)))
+                  (_cu/ins "sub.u64 %rd71, %rd70, 1") (_cu/ins (cat "mul.wide.u32 %rd72, %r191, " (str d))))
             (chk-gt "%rd70" "4294967296")
-            (cons (ins "mov.u32 %r190, %nctaid.y") (chk-ne "%r190" 1))
-            (cons (ins "mov.u32 %r190, %nctaid.z") (chk-ne "%r190" 1))))
+            (cons (_cu/ins "mov.u32 %r190, %nctaid.y") (chk-ne "%r190" 1))
+            (cons (_cu/ins "mov.u32 %r190, %nctaid.z") (chk-ne "%r190" 1))))
 
   ;; Fail-closed launch guard: head lines, every check, then a trap before any global access or barrier.
   (def- guard ((hd (list str)) (checks (list (list str)))) -> (list str)
-    (append hd (cat-lines checks) (list (ins "@%p125 trap"))))
+    (append hd (cat-lines checks) (list (_cu/ins "@%p125 trap"))))
 
   ;; One instruction pre + x per element x.
   (def- map-ins ((pre str) (xs (list str))) -> (list str)
-    (if (null xs) nil (cons (ins (cat pre (car xs))) (map-ins pre (cdr xs)))))
+    (if (null xs) nil (cons (_cu/ins (cat pre (car xs))) (map-ins pre (cdr xs)))))
 
   ;; %p127 = every base (u64 register) 16-byte aligned and every u32 register a multiple of unit elements, so every
   ;; cp.async / v4 / v2 / b32 global access of a body is naturally aligned.
   (def- vec-ok ((bases (list str)) (u32s (list str)) (unit i64)) -> (list str)
-    (append (list (ins "mov.u64 %rd75, 0")) (map-ins "or.b64 %rd75, %rd75, " bases)
-            (list (ins "and.b64 %rd75, %rd75, 15") (ins "setp.eq.u64 %p127, %rd75, 0") (ins "mov.u32 %r192, 0"))
+    (append (list (_cu/ins "mov.u64 %rd75, 0")) (map-ins "or.b64 %rd75, %rd75, " bases)
+            (list (_cu/ins "and.b64 %rd75, %rd75, 15") (_cu/ins "setp.eq.u64 %p127, %rd75, 0") (_cu/ins "mov.u32 %r192, 0"))
             (map-ins "or.b32 %r192, %r192, " u32s)
-            (list (ins (cat "and.b32 %r192, %r192, " (str (fx- unit 1)))) (ins "setp.eq.u32 %p126, %r192, 0")
-                  (ins "and.pred %p127, %p127, %p126"))))
-
-  ;; True when s starts with p.
-  (def- pre-p ((s str) (p str)) -> bool
-    (and (fx>= (len s) (len p)) (equal (sub s 0 (len p)) p)))
+            (list (_cu/ins (cat "and.b32 %r192, %r192, " (str (fx- unit 1)))) (_cu/ins "setp.eq.u32 %p126, %r192, 0")
+                  (_cu/ins "and.pred %p127, %p127, %p126"))))
 
   ;; Decimal value of the digits of s from i (acc so far).
   (def- dec-of ((s str) (i i64) (acc i64)) -> i64
@@ -285,32 +268,32 @@
   ;; of 2-byte copies (label Lfa_c<n>), so the scalar path stages through one register.
   (def- cp-scalar ((b str) (n i64)) -> (list str)
     (let ((dst (addr-at b 0)) (src (addr-at b (string-find b "]" 0))) (lbl (cat "Lfa_c" (str n))))
-      (list (ins (cat "setp.ne.u32 %p126, " (last-op b 0) ", 0")) (ins "mov.u32 %r193, 0") (cat lbl ":") (ins ".pragma \"nounroll\"")
-            (ins "cvt.u64.u32 %rd76, %r193") (ins (cat "add.u64 %rd76, %rd76, " (car src))) (ins "mov.u32 %r190, 0")
-            (ins (cat "@%p126 ld.global.nc.u16 %r190, [%rd76+" (str (cdr src)) "]")) (ins (cat "add.u32 %r194, " (car dst) ", %r193"))
-            (ins (cat "st.shared.u16 [%r194+" (str (cdr dst)) "], %r190")) (ins "add.u32 %r193, %r193, 2")
-            (ins "setp.lt.u32 %p123, %r193, 16") (ins (cat "@%p123 bra.uni " lbl)))))
+      (list (_cu/ins (cat "setp.ne.u32 %p126, " (last-op b 0) ", 0")) (_cu/ins "mov.u32 %r193, 0") (cat lbl ":") (_cu/ins ".pragma \"nounroll\"")
+            (_cu/ins "cvt.u64.u32 %rd76, %r193") (_cu/ins (cat "add.u64 %rd76, %rd76, " (car src))) (_cu/ins "mov.u32 %r190, 0")
+            (_cu/ins (cat "@%p126 ld.global.nc.u16 %r190, [%rd76+" (str (cdr src)) "]")) (_cu/ins (cat "add.u32 %r194, " (car dst) ", %r193"))
+            (_cu/ins (cat "st.shared.u16 [%r194+" (str (cdr dst)) "], %r190")) (_cu/ins "add.u32 %r193, %r193, 2")
+            (_cu/ins "setp.lt.u32 %p123, %r193, 16") (_cu/ins (cat "@%p123 bra.uni " lbl)))))
 
   ;; vN.f32 global load / store (pp: predicate prefix) as n 4-byte accesses with the same predicate.
   (def- f32-split ((pp str) (b str) (n i64) (st bool)) -> (list str)
     (let ((rs (brace-regs b)) (a (addr-at b 0)))
       (for-n n (lambda ((i i64)) -> (list str)
-                 (list (ins (if st (cat pp "st.global.f32 " (adr a (fx* 4 i)) ", " (nth i rs))
+                 (list (_cu/ins (if st (cat pp "st.global.f32 " (adr a (fx* 4 i)) ", " (nth i rs))
                               (cat pp "ld.global.nc.f32 " (nth i rs) ", " (adr a (fx* 4 i))))))))))
 
   ;; v4.b32 / b32 global store of 16-bit pairs as 2-byte stores (low half, then high half).
   (def- st-halves ((pp str) (b str)) -> (list str)
     (let ((rs (if (fx>= (string-find b "{" 0) 0) (brace-regs b) (list (last-op b 0)))) (a (addr-at b 0)))
       (for-n (length rs) (lambda ((i i64)) -> (list str)
-                           (list (ins (cat pp "st.global.b16 " (adr a (fx* 4 i)) ", " (nth i rs)))
-                                 (ins (cat "shr.b32 %r190, " (nth i rs) ", 16"))
-                                 (ins (cat pp "st.global.b16 " (adr a (fx+ (fx* 4 i) 2)) ", %r190")))))))
+                           (list (_cu/ins (cat pp "st.global.b16 " (adr a (fx* 4 i)) ", " (nth i rs)))
+                                 (_cu/ins (cat "shr.b32 %r190, " (nth i rs) ", 16"))
+                                 (_cu/ins (cat pp "st.global.b16 " (adr a (fx+ (fx* 4 i) 2)) ", %r190")))))))
 
   ;; b32 global load r, [a] of a 16-bit pair as two 2-byte loads (r keeps its value when the predicate is false).
   (def- ld-halves ((pp str) (b str)) -> (list str)
     (let ((r (sub b (fx+ (string-find b " " 0) 1) (string-find b "," 0))) (a (addr-at b 0)))
-      (list (ins (cat pp "ld.global.nc.u16 %r190, " (adr a 0))) (ins (cat pp "ld.global.nc.u16 %r191, " (adr a 2)))
-            (ins "shl.b32 %r191, %r191, 16") (ins (cat pp "or.b32 " r ", %r190, %r191")))))
+      (list (_cu/ins (cat pp "ld.global.nc.u16 %r190, " (adr a 0))) (_cu/ins (cat pp "ld.global.nc.u16 %r191, " (adr a 2)))
+            (_cu/ins "shl.b32 %r191, %r191, 16") (_cu/ins (cat pp "or.b32 " r ", %r190, %r191")))))
 
   ;; Scalar form of body line n ("  [@p ]op args;"): 16-byte cp.async and v4 / v2 / b32 global accesses become 2-byte
   ;; (16-bit data) or 4-byte (f32) accesses with the same predicate, registers and zero fill.
@@ -318,53 +301,49 @@
     (let* ((s (sub l 2 (fx- (len l) 1))) (pp (if (fx= (byte s 0) 64) (sub s 0 (fx+ (string-find s " " 0) 1)) ""))
            (b (sub s (len pp) (len s))))
       (cond
-        ((pre-p b "cp.async.cg.shared.global ")
+        ((_cu/starts-with-p b "cp.async.cg.shared.global ")
          (if (equal pp "") (cp-scalar b n) (error "fa scalar path: predicated cp.async")))
-        ((pre-p b "ld.global.nc.v4.f32 ") (f32-split pp b 4 nil))
-        ((pre-p b "ld.global.nc.v2.f32 ") (f32-split pp b 2 nil))
-        ((pre-p b "st.global.v4.f32 ") (f32-split pp b 4 t))
-        ((pre-p b "st.global.v2.f32 ") (f32-split pp b 2 t))
-        ((or (pre-p b "st.global.v4.b32 ") (pre-p b "st.global.b32 ")) (st-halves pp b))
-        ((pre-p b "ld.global.nc.b32 ") (ld-halves pp b))
-        ((or (pre-p b "ld.global.") (pre-p b "st.global.") (pre-p b "cp.async.cg"))
-         (if (or (pre-p b "ld.global.f32 ") (pre-p b "ld.global.nc.f32 ") (pre-p b "st.global.f32 ")
-                 (pre-p b "st.global.b16 ") (pre-p b "ld.global.nc.b16 ") (pre-p b "red.global."))
+        ((_cu/starts-with-p b "ld.global.nc.v4.f32 ") (f32-split pp b 4 nil))
+        ((_cu/starts-with-p b "ld.global.nc.v2.f32 ") (f32-split pp b 2 nil))
+        ((_cu/starts-with-p b "st.global.v4.f32 ") (f32-split pp b 4 t))
+        ((_cu/starts-with-p b "st.global.v2.f32 ") (f32-split pp b 2 t))
+        ((or (_cu/starts-with-p b "st.global.v4.b32 ") (_cu/starts-with-p b "st.global.b32 ")) (st-halves pp b))
+        ((_cu/starts-with-p b "ld.global.nc.b32 ") (ld-halves pp b))
+        ((or (_cu/starts-with-p b "ld.global.") (_cu/starts-with-p b "st.global.") (_cu/starts-with-p b "cp.async.cg"))
+         (if (or (_cu/starts-with-p b "ld.global.f32 ") (_cu/starts-with-p b "ld.global.nc.f32 ") (_cu/starts-with-p b "st.global.f32 ")
+                 (_cu/starts-with-p b "st.global.b16 ") (_cu/starts-with-p b "ld.global.nc.b16 ") (_cu/starts-with-p b "red.global."))
            (list l) (error (cat "fa scalar path: unhandled access " b))))
         (t (list l)))))
 
   ;; Scalar form of body lines from line n (accumulated reversed in acc).
   (def- scalar-body ((ls (list str)) (n i64) (acc (list str))) -> (list str)
-    (if (null ls) (reverse acc) (scalar-body (cdr ls) (fx+ n 1) (rev-onto (scalar-line (car ls) n) acc))))
-
-  ;; Pushes xs onto acc in reverse order.
-  (def- rev-onto ((xs (list str)) (acc (list str))) -> (list str)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
+    (if (null ls) (reverse acc) (scalar-body (cdr ls) (fx+ n 1) (_cu/rev-prepend (scalar-line (car ls) n) acc))))
 
   ;; A guarded kernel: header, parameter loads, launch guard + %p127 lines pre, then the body twice: (body t) with every
   ;; vector access aligned and the scalar form of (body nil) for element-aligned bases, strides or column offsets.
   (def- fa-kernel ((hd (list str)) (ps (list any)) (pre (list str)) (body (fn (bool) (list str)))) -> (list str)
-    (append hd (load-params ps 1 100) pre (list (ins "@!%p127 bra.uni Lfa_scalar")) (funcall body t) (list (ins "ret") "Lfa_scalar:")
-            (scalar-body (funcall body nil) 0 nil) (list (ins "ret") "}")))
+    (append hd (load-params ps 1 100) pre (list (_cu/ins "@!%p127 bra.uni Lfa_scalar")) (funcall body t) (list (_cu/ins "ret") "Lfa_scalar:")
+            (scalar-body (funcall body nil) 0 nil) (list (_cu/ins "ret") "}")))
 
   ;; Wraps one v4/v2 f32 global access in a CTA-uniform %p127 branch over its scalar split (labels Lfv_s<n> / Lfv_e<n>).
   (def- inline-vec-line ((l str) (n i64)) -> (list str)
-    (if (or (fx< (len l) 3) (not (pre-p l "  "))) (list l)
+    (if (or (fx< (len l) 3) (not (_cu/starts-with-p l "  "))) (list l)
       (let* ((s (sub l 2 (fx- (len l) 1))) (pp (if (fx= (byte s 0) 64) (sub s 0 (fx+ (string-find s " " 0) 1)) ""))
              (b (sub s (len pp) (len s))) (ls (cat "Lfv_s" (str n))) (le (cat "Lfv_e" (str n))))
         (cond
-          ((or (pre-p b "ld.global.nc.v4.f32 ") (pre-p b "ld.global.nc.v2.f32 ")
-               (pre-p b "st.global.v4.f32 ") (pre-p b "st.global.v2.f32 "))
-           (append (list (ins (cat "@!%p127 bra.uni " ls)) l (ins (cat "bra.uni " le)) (cat ls ":"))
+          ((or (_cu/starts-with-p b "ld.global.nc.v4.f32 ") (_cu/starts-with-p b "ld.global.nc.v2.f32 ")
+               (_cu/starts-with-p b "st.global.v4.f32 ") (_cu/starts-with-p b "st.global.v2.f32 "))
+           (append (list (_cu/ins (cat "@!%p127 bra.uni " ls)) l (_cu/ins (cat "bra.uni " le)) (cat ls ":"))
                    (scalar-line l n) (list (cat le ":"))))
           (t (list l))))))
 
   ;; Single-body inline-guarded form of body lines from index n (accumulated reversed in acc).
   (def- inline-vec-body ((ls (list str)) (n i64) (acc (list str))) -> (list str)
-    (if (null ls) (reverse acc) (inline-vec-body (cdr ls) (fx+ n 1) (rev-onto (inline-vec-line (car ls) n) acc))))
+    (if (null ls) (reverse acc) (inline-vec-body (cdr ls) (fx+ n 1) (_cu/rev-prepend (inline-vec-line (car ls) n) acc))))
 
   ;; A guarded single-body kernel: wraps each f32 vector global access in a CTA-uniform %p127 branch over scalar ops.
   (def- fa-kernel-inline ((hd (list str)) (ps (list any)) (pre (list str)) (body (list str))) -> (list str)
-    (append hd (load-params ps 1 100) pre (inline-vec-body body 0 nil) (list (ins "ret") "}")))
+    (append hd (load-params ps 1 100) pre (inline-vec-body body 0 nil) (list (_cu/ins "ret") "}")))
 
   ;; ---------------------------------------------------------------------------
   ;; cp.async tile loader: rows [0, sp) of a [rows, w] column block into a padded shared tile
@@ -386,48 +365,48 @@
   ;; Per-thread setup: global source of each vector (row clamped to 0 past s, size 0 => zero fill) and the shared
   ;; destination base. Uses rowbase r6, ld (row stride, elements) ldr and the tid r0.
   (def- tl-setup ((t Tl) (s i64) (sp i64) (nthr i64) (ldr str)) -> (list str)
-    (let* ((vr (tl-vrow t)) (epv (fx/ 16 (tl-esz t))) (c8 (rg "r" (tl-r0 t))) (rr (rg "r" (fx+ (tl-r0 t) 1))))
+    (let* ((vr (tl-vrow t)) (epv (fx/ 16 (tl-esz t))) (c8 (_cu/rg "r" (tl-r0 t))) (rr (_cu/rg "r" (fx+ (tl-r0 t) 1))))
       (append
-        (list (ins (cat "and.b32 " c8 ", %r0, " (str (fx- vr 1)))) (ins (cat "shr.u32 " rr ", %r0, " (str (lg vr))))
-              (ins (cat "mul.lo.u32 %r13, " c8 ", " (str epv))) (ins (cat "add.u32 %r13, %r13, " (tl-off t))))
+        (list (_cu/ins (cat "and.b32 " c8 ", %r0, " (str (fx- vr 1)))) (_cu/ins (cat "shr.u32 " rr ", %r0, " (str (lg vr))))
+              (_cu/ins (cat "mul.lo.u32 %r13, " c8 ", " (str epv))) (_cu/ins (cat "add.u32 %r13, %r13, " (tl-off t))))
         (for-n (tl-nv t sp nthr)
                (lambda ((k i64)) -> (list str)
-                 (let ((sz (rg "r" (fx+ (tl-r0 t) (fx+ 2 k)))) (g (rg "rd" (fx+ (tl-rd0 t) k))))
-                   (append (list (ins (cat "add.u32 %r14, " rr ", " (str (fx* k (tl-rstep t nthr)))))
-                                 (ins (cat "setp.lt.u32 %p1, %r14, " (str s)))
-                                 (ins "selp.b32 %r14, %r14, 0, %p1")
-                                 (ins (cat "selp.b32 " sz ", 16, 0, %p1"))
-                                 (ins "add.u32 %r14, %r14, %r6")
-                                 (ins (cat "mad.lo.u32 %r14, %r14, " ldr ", %r13")))
+                 (let ((sz (_cu/rg "r" (fx+ (tl-r0 t) (fx+ 2 k)))) (g (_cu/rg "rd" (fx+ (tl-rd0 t) k))))
+                   (append (list (_cu/ins (cat "add.u32 %r14, " rr ", " (str (fx* k (tl-rstep t nthr)))))
+                                 (_cu/ins (cat "setp.lt.u32 %p1, %r14, " (str s)))
+                                 (_cu/ins "selp.b32 %r14, %r14, 0, %p1")
+                                 (_cu/ins (cat "selp.b32 " sz ", 16, 0, %p1"))
+                                 (_cu/ins "add.u32 %r14, %r14, %r6")
+                                 (_cu/ins (cat "mad.lo.u32 %r14, %r14, " ldr ", %r13")))
                            (addr g (tl-ptr t) "%r14" (tl-esz t))))))
-        (list (ins (cat "mad.lo.u32 " rr ", " rr ", " (str (tl-pitch t)) ", %r13"))
-              (ins (cat "sub.u32 " rr ", " rr ", " (tl-off t)))
-              (ins (cat "mad.lo.u32 " rr ", " rr ", " (str (tl-esz t)) ", %r12"))
-              (ins (cat "add.u32 " rr ", " rr ", " (str (tl-sbase t))))))))
+        (list (_cu/ins (cat "mad.lo.u32 " rr ", " rr ", " (str (tl-pitch t)) ", %r13"))
+              (_cu/ins (cat "sub.u32 " rr ", " rr ", " (tl-off t)))
+              (_cu/ins (cat "mad.lo.u32 " rr ", " rr ", " (str (tl-esz t)) ", %r12"))
+              (_cu/ins (cat "add.u32 " rr ", " rr ", " (str (tl-sbase t))))))))
 
   ;; cp.async of every vector of the tile at column block offset col (elements) into shared stage offset so (bytes).
   (def- tl-load ((t Tl) (sp i64) (nthr i64) (col i64) (so i64)) -> (list str)
-    (let ((rr (rg "r" (fx+ (tl-r0 t) 1))) (gb (fx* col (tl-esz t))))
+    (let ((rr (_cu/rg "r" (fx+ (tl-r0 t) 1))) (gb (fx* col (tl-esz t))))
       (for-n (tl-nv t sp nthr)
              (lambda ((k i64)) -> (list str)
-               (list (ins (cat "cp.async.cg.shared.global [" rr "+" (str (fx+ so (fx* (fx* k (tl-rstep t nthr)) (fx* (tl-pitch t) (tl-esz t)))))
-                               "], [" (rg "rd" (fx+ (tl-rd0 t) k)) "+" (str gb) "], 16, " (rg "r" (fx+ (tl-r0 t) (fx+ 2 k))))))))))
+               (list (_cu/ins (cat "cp.async.cg.shared.global [" rr "+" (str (fx+ so (fx* (fx* k (tl-rstep t nthr)) (fx* (tl-pitch t) (tl-esz t)))))
+                               "], [" (_cu/rg "rd" (fx+ (tl-rd0 t) k)) "+" (str gb) "], 16, " (_cu/rg "r" (fx+ (tl-r0 t) (fx+ 2 k))))))))))
 
   ;; Commit + wait for all cp.async groups, then a CTA barrier.
   (def- cp-wait () -> (list str)
-    (list (ins "cp.async.commit_group") (ins "cp.async.wait_group 0") (ins "bar.sync 0")))
+    (list (_cu/ins "cp.async.commit_group") (_cu/ins "cp.async.wait_group 0") (_cu/ins "bar.sync 0")))
 
   ;; Double-buffered chunk pipeline: (ld c so) issues chunk c into the shared stage at byte offset so and (comp c so)
   ;; consumes it; chunk c + 1 streams in while chunk c is computed, stages alternating by stride bytes.
   (def- pipe ((n i64) (stride i64) (ld (fn (i64 i64) (list str))) (comp (fn (i64 i64) (list str)))) -> (list str)
-    (append (funcall ld 0 0) (list (ins "cp.async.commit_group"))
+    (append (funcall ld 0 0) (list (_cu/ins "cp.async.commit_group"))
             (for-n n (lambda ((c i64)) -> (list str)
                        (let ((so (fx* stride (fxmod c 2))) (sn (fx* stride (fxmod (fx+ c 1) 2))))
                          (cat-lines
                            (list (if (fx< (fx+ c 1) n)
-                                   (append (funcall ld (fx+ c 1) sn) (list (ins "cp.async.commit_group") (ins "cp.async.wait_group 1")))
-                                   (list (ins "cp.async.wait_group 0")))
-                                 (list (ins "bar.sync 0")) (funcall comp c so) (list (ins "bar.sync 0")))))))))
+                                   (append (funcall ld (fx+ c 1) sn) (list (_cu/ins "cp.async.commit_group") (_cu/ins "cp.async.wait_group 1")))
+                                   (list (_cu/ins "cp.async.wait_group 0")))
+                                 (list (_cu/ins "bar.sync 0")) (funcall comp c so) (list (_cu/ins "bar.sync 0")))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 16-bit forward
@@ -444,28 +423,28 @@
     (append
       (cond
         ((eq mode 'a)
-         (list (ins "and.b32 %r20, %r1, 15") (ins "shr.u32 %r21, %r1, 4") (ins "shl.b32 %r21, %r21, 3")))
+         (list (_cu/ins "and.b32 %r20, %r1, 15") (_cu/ins "shr.u32 %r21, %r1, 4") (_cu/ins "shl.b32 %r21, %r21, 3")))
         ((eq mode 'b)
-         (list (ins "and.b32 %r20, %r1, 7") (ins "shr.u32 %r22, %r1, 4") (ins "shl.b32 %r22, %r22, 3")
-               (ins "add.u32 %r20, %r20, %r22") (ins "shr.u32 %r21, %r1, 3") (ins "and.b32 %r21, %r21, 1")
-               (ins "shl.b32 %r21, %r21, 3")))
+         (list (_cu/ins "and.b32 %r20, %r1, 7") (_cu/ins "shr.u32 %r22, %r1, 4") (_cu/ins "shl.b32 %r22, %r22, 3")
+               (_cu/ins "add.u32 %r20, %r20, %r22") (_cu/ins "shr.u32 %r21, %r1, 3") (_cu/ins "and.b32 %r21, %r21, 1")
+               (_cu/ins "shl.b32 %r21, %r21, 3")))
         (t
-         (list (ins "and.b32 %r20, %r1, 7") (ins "shr.u32 %r22, %r1, 3") (ins "and.b32 %r22, %r22, 1")
-               (ins "shl.b32 %r22, %r22, 3") (ins "add.u32 %r20, %r20, %r22") (ins "shr.u32 %r21, %r1, 4")
-               (ins "shl.b32 %r21, %r21, 3"))))
-      (cond ((eq wofs 'row) (list (ins "shl.b32 %r22, %r2, 4") (ins "add.u32 %r20, %r20, %r22")))
-            ((eq wofs 'col) (list (ins "shl.b32 %r22, %r2, 4") (ins "add.u32 %r21, %r21, %r22")))
+         (list (_cu/ins "and.b32 %r20, %r1, 7") (_cu/ins "shr.u32 %r22, %r1, 3") (_cu/ins "and.b32 %r22, %r22, 1")
+               (_cu/ins "shl.b32 %r22, %r22, 3") (_cu/ins "add.u32 %r20, %r20, %r22") (_cu/ins "shr.u32 %r21, %r1, 4")
+               (_cu/ins "shl.b32 %r21, %r21, 3"))))
+      (cond ((eq wofs 'row) (list (_cu/ins "shl.b32 %r22, %r2, 4") (_cu/ins "add.u32 %r20, %r20, %r22")))
+            ((eq wofs 'col) (list (_cu/ins "shl.b32 %r22, %r2, 4") (_cu/ins "add.u32 %r21, %r21, %r22")))
             (t nil))
-      (list (ins (cat "mad.lo.u32 " out ", %r20, " (str pitch) ", %r21")) (ins (cat "shl.b32 " out ", " out ", 1"))
-            (ins (cat "add.u32 " out ", " out ", %r12")) (ins (cat "add.u32 " out ", " out ", " (str sbase))))))
+      (list (_cu/ins (cat "mad.lo.u32 " out ", %r20, " (str pitch) ", %r21")) (_cu/ins (cat "shl.b32 " out ", " out ", 1"))
+            (_cu/ins (cat "add.u32 " out ", " out ", %r12")) (_cu/ins (cat "add.u32 " out ", " out ", " (str sbase))))))
 
   ;; ldmatrix x4 (trans when tr) into 4 named registers.
   (def- ldm ((xs (list str)) (adr str) (off i64) (tr bool)) -> str
-    (ins (cat "ldmatrix.sync.aligned.m8n8.x4" (if tr ".trans" "") ".shared.b16 " (regs xs) ", [" adr "+" (str off) "]")))
+    (_cu/ins (cat "ldmatrix.sync.aligned.m8n8.x4" (if tr ".trans" "") ".shared.b16 " (regs xs) ", [" adr "+" (str off) "]")))
 
   ;; Zeroes accumulator registers pfx0 .. pfx(n-1).
   (def- zero-acc ((pfx str) (n i64)) -> (list str)
-    (for-n n (lambda ((i i64)) -> (list str) (list (ins (cat "mov.f32 " (rg pfx i) ", 0f00000000"))))))
+    (for-n n (lambda ((i i64)) -> (list str) (list (_cu/ins (cat "mov.f32 " (_cu/rg pfx i) ", 0f00000000"))))))
 
   ;; One k16 step of a [16 rows] x [sp keys] product: A from adr-a, B for every key pair from adr-b (stage offset so).
   (def- qk-kstep ((dt sym) (acc str) (sp i64) (pitch i64) (adr-a str) (adr-b str) (so i64) (ks i64)) -> (list str)
@@ -478,7 +457,7 @@
 
   ;; Key index register of accumulator element (tile j, column e): 8j + 2t + e into r.
   (def- key-of ((r str) (j i64) (e i64)) -> (list str)
-    (list (ins (cat "shl.b32 " r ", %r4, 1")) (ins (cat "add.u32 " r ", " r ", " (str (fx+ (fx* 8 j) e))))))
+    (list (_cu/ins (cat "shl.b32 " r ", %r4, 1")) (_cu/ins (cat "add.u32 " r ", " r ", " (str (fx+ (fx* 8 j) e))))))
 
   ;; Masks score columns at keys >= s to -inf (compile-time for whole tiles, by t for the straddling tile).
   (def- mask-keys ((acc str) (s i64) (sp i64)) -> (list str)
@@ -487,42 +466,42 @@
              (cond
                ((fx<= (fx* 8 (fx+ j 1)) s) nil)
                ((fx>= (fx* 8 j) s)
-                (for-n 4 (lambda ((q i64)) -> (list str) (list (ins (cat "mov.f32 " (rg acc (fx+ (fx* 4 j) q)) ", 0fFF800000"))))))
+                (for-n 4 (lambda ((q i64)) -> (list str) (list (_cu/ins (cat "mov.f32 " (_cu/rg acc (fx+ (fx* 4 j) q)) ", 0fFF800000"))))))
                (t (for-n 2 (lambda ((e i64)) -> (list str)
                              (append (key-of "%r23" j e)
-                                     (list (ins (cat "setp.lt.u32 %p2, %r23, " (str s)))
-                                           (ins (cat "selp.f32 " (rg acc (fx+ (fx* 4 j) e)) ", " (rg acc (fx+ (fx* 4 j) e)) ", 0fFF800000, %p2"))
-                                           (ins (cat "selp.f32 " (rg acc (fx+ (fx* 4 j) (fx+ e 2))) ", " (rg acc (fx+ (fx* 4 j) (fx+ e 2))) ", 0fFF800000, %p2")))))))))))
+                                     (list (_cu/ins (cat "setp.lt.u32 %p2, %r23, " (str s)))
+                                           (_cu/ins (cat "selp.f32 " (_cu/rg acc (fx+ (fx* 4 j) e)) ", " (_cu/rg acc (fx+ (fx* 4 j) e)) ", 0fFF800000, %p2"))
+                                           (_cu/ins (cat "selp.f32 " (_cu/rg acc (fx+ (fx* 4 j) (fx+ e 2))) ", " (_cu/rg acc (fx+ (fx* 4 j) (fx+ e 2))) ", 0fFF800000, %p2")))))))))))
 
   ;; Quad butterfly reduction (lanes 4g .. 4g+3) of f32 v with op ("max.f32" / "add.f32").
   (def- quad-red ((op str) (v str)) -> (list str)
-    (list (ins (cat "shfl.sync.bfly.b32 %f9, " v ", 1, 31, -1")) (ins (cat op " " v ", " v ", %f9"))
-          (ins (cat "shfl.sync.bfly.b32 %f9, " v ", 2, 31, -1")) (ins (cat op " " v ", " v ", %f9"))))
+    (list (_cu/ins (cat "shfl.sync.bfly.b32 %f9, " v ", 1, 31, -1")) (_cu/ins (cat op " " v ", " v ", %f9"))
+          (_cu/ins (cat "shfl.sync.bfly.b32 %f9, " v ", 2, 31, -1")) (_cu/ins (cat op " " v ", " v ", %f9"))))
 
   ;; Row-wise softmax of the accumulators (rows g: q 0,1; g+8: q 2,3) with scale %f0. Leaves normalized P in acc
   ;; and L (natural log) of the two rows in %f5 / %f6.
   (def- softmax16 ((acc str) (nt i64)) -> (list str)
     (progn
       (cat-lines
-        (list (list (ins "mov.f32 %f1, 0fFF800000") (ins "mov.f32 %f2, 0fFF800000"))
+        (list (list (_cu/ins "mov.f32 %f1, 0fFF800000") (_cu/ins "mov.f32 %f2, 0fFF800000"))
               (for-n nt (lambda ((j i64)) -> (list str)
-                          (list (ins (cat "max.f32 %f1, %f1, " (rg acc (fx* 4 j)))) (ins (cat "max.f32 %f1, %f1, " (rg acc (fx+ (fx* 4 j) 1))))
-                                (ins (cat "max.f32 %f2, %f2, " (rg acc (fx+ (fx* 4 j) 2)))) (ins (cat "max.f32 %f2, %f2, " (rg acc (fx+ (fx* 4 j) 3)))))))
+                          (list (_cu/ins (cat "max.f32 %f1, %f1, " (_cu/rg acc (fx* 4 j)))) (_cu/ins (cat "max.f32 %f1, %f1, " (_cu/rg acc (fx+ (fx* 4 j) 1))))
+                                (_cu/ins (cat "max.f32 %f2, %f2, " (_cu/rg acc (fx+ (fx* 4 j) 2)))) (_cu/ins (cat "max.f32 %f2, %f2, " (_cu/rg acc (fx+ (fx* 4 j) 3)))))))
               (quad-red "max.f32" "%f1") (quad-red "max.f32" "%f2")
-              (list (ins "mul.f32 %f7, %f0, 0f3FB8AA3B") (ins "mul.f32 %f1, %f1, %f7") (ins "mul.f32 %f2, %f2, %f7")
-                    (ins "neg.f32 %f16, %f1") (ins "neg.f32 %f17, %f2")
-                    (ins "mov.f32 %f3, 0f00000000") (ins "mov.f32 %f4, 0f00000000"))
+              (list (_cu/ins "mul.f32 %f7, %f0, 0f3FB8AA3B") (_cu/ins "mul.f32 %f1, %f1, %f7") (_cu/ins "mul.f32 %f2, %f2, %f7")
+                    (_cu/ins "neg.f32 %f16, %f1") (_cu/ins "neg.f32 %f17, %f2")
+                    (_cu/ins "mov.f32 %f3, 0f00000000") (_cu/ins "mov.f32 %f4, 0f00000000"))
               (for-n (fx* 4 nt) (lambda ((i i64)) -> (list str)
                                   (let ((hi (fx>= (fxmod i 4) 2)))
-                                    (list (ins (cat "fma.rn.f32 " (rg acc i) ", " (rg acc i) ", %f7, " (if hi "%f17" "%f16")))
-                                          (ins (cat "ex2.approx.ftz.f32 " (rg acc i) ", " (rg acc i)))
-                                          (ins (cat "add.f32 " (if hi "%f4, %f4, " "%f3, %f3, ") (rg acc i)))))))
+                                    (list (_cu/ins (cat "fma.rn.f32 " (_cu/rg acc i) ", " (_cu/rg acc i) ", %f7, " (if hi "%f17" "%f16")))
+                                          (_cu/ins (cat "ex2.approx.ftz.f32 " (_cu/rg acc i) ", " (_cu/rg acc i)))
+                                          (_cu/ins (cat "add.f32 " (if hi "%f4, %f4, " "%f3, %f3, ") (_cu/rg acc i)))))))
               (quad-red "add.f32" "%f3") (quad-red "add.f32" "%f4")
-              (list (ins "rcp.rn.f32 %f10, %f3") (ins "rcp.rn.f32 %f11, %f4"))
+              (list (_cu/ins "rcp.rn.f32 %f10, %f3") (_cu/ins "rcp.rn.f32 %f11, %f4"))
               (for-n (fx* 4 nt) (lambda ((i i64)) -> (list str)
-                                  (list (ins (cat "mul.f32 " (rg acc i) ", " (rg acc i) (if (fx>= (fxmod i 4) 2) ", %f11" ", %f10"))))))
-              (list (ins "lg2.approx.ftz.f32 %f5, %f3") (ins "add.f32 %f5, %f5, %f1") (ins "mul.f32 %f5, %f5, 0f3F317218")
-                    (ins "lg2.approx.ftz.f32 %f6, %f4") (ins "add.f32 %f6, %f6, %f2") (ins "mul.f32 %f6, %f6, 0f3F317218"))))))
+                                  (list (_cu/ins (cat "mul.f32 " (_cu/rg acc i) ", " (_cu/rg acc i) (if (fx>= (fxmod i 4) 2) ", %f11" ", %f10"))))))
+              (list (_cu/ins "lg2.approx.ftz.f32 %f5, %f3") (_cu/ins "add.f32 %f5, %f5, %f1") (_cu/ins "mul.f32 %f5, %f5, 0f3F317218")
+                    (_cu/ins "lg2.approx.ftz.f32 %f6, %f4") (_cu/ins "add.f32 %f6, %f6, %f2") (_cu/ins "mul.f32 %f6, %f6, 0f3F317218"))))))
 
   ;; True when a forward mode stores O.
   (def- mode-o-p ((mode sym)) -> bool (or (eq mode 'o) (eq mode 'ol)))
@@ -580,22 +559,22 @@
     (if (null ps) nil
       (let ((k (car (car ps))) (n (cdr (car ps))))
         (cond
-          ((eq k 'u32) (cons (ld-u32 n (rg "r" ui)) (load-params (cdr ps) ri (fx+ ui 1))))
-          ((eq k 'f32) (cons (ins (cat "ld.param.f32 %f0, [p_" n "]")) (load-params (cdr ps) ri ui)))
-          (t (append (ld-ptr n (rg "rd" ri)) (load-params (cdr ps) (fx+ ri 1) ui)))))))
+          ((eq k 'u32) (cons (ld-u32 n (_cu/rg "r" ui)) (load-params (cdr ps) ri (fx+ ui 1))))
+          ((eq k 'f32) (cons (_cu/ins (cat "ld.param.f32 %f0, [p_" n "]")) (load-params (cdr ps) ri ui)))
+          (t (append (ld-ptr n (_cu/rg "rd" ri)) (load-params (cdr ps) (fx+ ri 1) ui)))))))
 
   ;; Index (1-based %rd number) of slice argument name in ps, or 0.
   (def- slice-reg ((ps (list any)) (name str) (i i64)) -> str
     (cond ((null ps) "%rd0")
           ((or (eq (car (car ps)) 'u32) (eq (car (car ps)) 'f32)) (slice-reg (cdr ps) name i))
-          ((equal (cdr (car ps)) name) (rg "rd" i))
+          ((equal (cdr (car ps)) name) (_cu/rg "rd" i))
           (t (slice-reg (cdr ps) name (fx+ i 1)))))
 
   ;; Register of u32 argument name (%r100 + its position among u32 args).
   (def- u32-reg ((ps (list any)) (name str) (i i64)) -> str
     (cond ((null ps) "%r0")
           ((not (eq (car (car ps)) 'u32)) (u32-reg (cdr ps) name i))
-          ((equal (cdr (car ps)) name) (rg "r" i))
+          ((equal (cdr (car ps)) name) (_cu/rg "r" i))
           (t (u32-reg (cdr ps) name (fx+ i 1)))))
 
   ;; Element-count checks of the slices of FlashAttention argument list ps (all: the whole list): row blocks of q / k /
@@ -610,9 +589,9 @@
                       ((equal n "do") (chk-rows n (funcall u "ldo") (funcall u "dooff") d))
                       ((equal n "o") (chk-rows n (funcall u "ldo") "" d))
                       ((equal n "l") (chk-len n "%rd70" t))
-                      ((equal n "bias") (cons (ins (cat "mov.u64 %rd73, " (str nb))) (chk-len n "%rd73" t)))
-                      ((equal n "dqkv") (append (list (ins (cat "max.u32 %r192, " (funcall u "dqoff") ", " (funcall u "dkoff")))
-                                                      (ins (cat "max.u32 %r192, %r192, " (funcall u "dvoff"))))
+                      ((equal n "bias") (cons (_cu/ins (cat "mov.u64 %rd73, " (str nb))) (chk-len n "%rd73" t)))
+                      ((equal n "dqkv") (append (list (_cu/ins (cat "max.u32 %r192, " (funcall u "dqoff") ", " (funcall u "dkoff")))
+                                                      (_cu/ins (cat "max.u32 %r192, %r192, " (funcall u "dvoff"))))
                                                 (chk-rows n (funcall u "ldd") "%r192" d)))
                       (t (chk-len n "%rd72" t)))))
         (fa-checks (cdr ps) all d nb (if (null c) acc (cons c acc))))))
@@ -632,48 +611,48 @@
 
   ;; Row predicates of the warp's two fragment rows: r7 = 16 warp + g, r8 = r7 + 8, p10 / p11 = row < s.
   (def- frag-rows ((s i64)) -> (list str)
-    (list (ins "shl.b32 %r7, %r2, 4") (ins "add.u32 %r7, %r7, %r3") (ins "add.u32 %r8, %r7, 8")
-          (ins (cat "setp.lt.u32 %p10, %r7, " (str s))) (ins (cat "setp.lt.u32 %p11, %r8, " (str s)))))
+    (list (_cu/ins "shl.b32 %r7, %r2, 4") (_cu/ins "add.u32 %r7, %r7, %r3") (_cu/ins "add.u32 %r8, %r7, 8")
+          (_cu/ins (cat "setp.lt.u32 %p10, %r7, " (str s))) (_cu/ins (cat "setp.lt.u32 %p11, %r8, " (str s)))))
 
   ;; Stores L of the fragment rows (t == 0 lanes).
   (def- store-l16 ((lreg str)) -> (list str)
-    (list (ins "setp.eq.u32 %p3, %r4, 0") (ins "and.pred %p4, %p3, %p10") (ins "and.pred %p5, %p3, %p11")
-          (ins "add.u32 %r20, %r6, %r7") (ins "mul.wide.u32 %rd60, %r20, 4") (ins (cat "add.u64 %rd60, %rd60, " lreg))
-          (ins "@%p4 st.global.f32 [%rd60], %f5") (ins "@%p5 st.global.f32 [%rd60+32], %f6")))
+    (list (_cu/ins "setp.eq.u32 %p3, %r4, 0") (_cu/ins "and.pred %p4, %p3, %p10") (_cu/ins "and.pred %p5, %p3, %p11")
+          (_cu/ins "add.u32 %r20, %r6, %r7") (_cu/ins "mul.wide.u32 %rd60, %r20, 4") (_cu/ins (cat "add.u64 %rd60, %rd60, " lreg))
+          (_cu/ins "@%p4 st.global.f32 [%rd60], %f5") (_cu/ins "@%p5 st.global.f32 [%rd60+32], %f6")))
 
   ;; P (or dS) A fragments of k16 step kk from accumulator family acc into %u(4kk..4kk+3); tiles past sp/8 are 0.
   (def- acc-to-afrag ((dt sym) (acc str) (nt i64) (dst str)) -> (list str)
     (for-n (fx/ (fx+ nt 1) 2)
            (lambda ((kk i64)) -> (list str)
-             (let ((j0 (fx* 2 kk)) (j1 (fx+ (fx* 2 kk) 1)) (u (lambda ((q i64)) -> str (rg dst (fx+ (fx* 4 kk) q)))))
-               (list (pack2 dt (funcall u 0) (rg acc (fx* 4 j0)) (rg acc (fx+ (fx* 4 j0) 1)))
-                     (pack2 dt (funcall u 1) (rg acc (fx+ (fx* 4 j0) 2)) (rg acc (fx+ (fx* 4 j0) 3)))
-                     (if (fx< j1 nt) (pack2 dt (funcall u 2) (rg acc (fx* 4 j1)) (rg acc (fx+ (fx* 4 j1) 1))) (ins (cat "mov.b32 " (funcall u 2) ", 0")))
-                     (if (fx< j1 nt) (pack2 dt (funcall u 3) (rg acc (fx+ (fx* 4 j1) 2)) (rg acc (fx+ (fx* 4 j1) 3))) (ins (cat "mov.b32 " (funcall u 3) ", 0"))))))))
+             (let ((j0 (fx* 2 kk)) (j1 (fx+ (fx* 2 kk) 1)) (u (lambda ((q i64)) -> str (_cu/rg dst (fx+ (fx* 4 kk) q)))))
+               (list (pack2 dt (funcall u 0) (_cu/rg acc (fx* 4 j0)) (_cu/rg acc (fx+ (fx* 4 j0) 1)))
+                     (pack2 dt (funcall u 1) (_cu/rg acc (fx+ (fx* 4 j0) 2)) (_cu/rg acc (fx+ (fx* 4 j0) 3)))
+                     (if (fx< j1 nt) (pack2 dt (funcall u 2) (_cu/rg acc (fx* 4 j1)) (_cu/rg acc (fx+ (fx* 4 j1) 1))) (_cu/ins (cat "mov.b32 " (funcall u 2) ", 0")))
+                     (if (fx< j1 nt) (pack2 dt (funcall u 3) (_cu/rg acc (fx+ (fx* 4 j1) 2)) (_cu/rg acc (fx+ (fx* 4 j1) 3))) (_cu/ins (cat "mov.b32 " (funcall u 3) ", 0"))))))))
 
   ;; Column sums over valid rows of the warp's P fragments, reduced across the CTA into shared red (f32 [w][sp]) and
   ;; then into pbar (f32 [sp], scaled by mul), both at byte offsets of fa_smem.
   (def- colsum16 ((acc str) (nt i64) (sp i64) (nthr i64) (red i64) (pbar i64) (mul str)) -> (list str)
     (cat-lines
-      (list (list (ins "selp.f32 %f12, 0f3F800000, 0f00000000, %p10") (ins "selp.f32 %f13, 0f3F800000, 0f00000000, %p11")
-                  (ins "setp.lt.u32 %p6, %r1, 4") (ins (cat "mul.lo.u32 %r20, %r2, " (str sp))) (ins "shl.b32 %r21, %r4, 1")
-                  (ins "add.u32 %r20, %r20, %r21") (ins "shl.b32 %r20, %r20, 2") (ins "add.u32 %r20, %r20, %r12"))
+      (list (list (_cu/ins "selp.f32 %f12, 0f3F800000, 0f00000000, %p10") (_cu/ins "selp.f32 %f13, 0f3F800000, 0f00000000, %p11")
+                  (_cu/ins "setp.lt.u32 %p6, %r1, 4") (_cu/ins (cat "mul.lo.u32 %r20, %r2, " (str sp))) (_cu/ins "shl.b32 %r21, %r4, 1")
+                  (_cu/ins "add.u32 %r20, %r20, %r21") (_cu/ins "shl.b32 %r20, %r20, 2") (_cu/ins "add.u32 %r20, %r20, %r12"))
             (for-n (fx* 2 nt)
                    (lambda ((i i64)) -> (list str)
                      (let ((j (fx/ i 2)) (e (fxmod i 2)))
-                       (list (ins (cat "mul.f32 %f14, " (rg acc (fx+ (fx* 4 j) e)) ", %f12"))
-                             (ins (cat "fma.rn.f32 %f14, " (rg acc (fx+ (fx* 4 j) (fx+ e 2))) ", %f13, %f14"))
-                             (ins "shfl.sync.bfly.b32 %f15, %f14, 4, 31, -1") (ins "add.f32 %f14, %f14, %f15")
-                             (ins "shfl.sync.bfly.b32 %f15, %f14, 8, 31, -1") (ins "add.f32 %f14, %f14, %f15")
-                             (ins "shfl.sync.bfly.b32 %f15, %f14, 16, 31, -1") (ins "add.f32 %f14, %f14, %f15")
-                             (ins (cat "@%p6 st.shared.f32 [%r20+" (str (fx+ red (fx* 4 (fx+ (fx* 8 j) e)))) "], %f14"))))))
-            (list (ins "bar.sync 0") (ins (cat "setp.lt.u32 %p7, %r0, " (str sp))) (ins "shl.b32 %r21, %r0, 2")
-                  (ins "add.u32 %r21, %r21, %r12") (ins "mov.f32 %f14, 0f00000000"))
+                       (list (_cu/ins (cat "mul.f32 %f14, " (_cu/rg acc (fx+ (fx* 4 j) e)) ", %f12"))
+                             (_cu/ins (cat "fma.rn.f32 %f14, " (_cu/rg acc (fx+ (fx* 4 j) (fx+ e 2))) ", %f13, %f14"))
+                             (_cu/ins "shfl.sync.bfly.b32 %f15, %f14, 4, 31, -1") (_cu/ins "add.f32 %f14, %f14, %f15")
+                             (_cu/ins "shfl.sync.bfly.b32 %f15, %f14, 8, 31, -1") (_cu/ins "add.f32 %f14, %f14, %f15")
+                             (_cu/ins "shfl.sync.bfly.b32 %f15, %f14, 16, 31, -1") (_cu/ins "add.f32 %f14, %f14, %f15")
+                             (_cu/ins (cat "@%p6 st.shared.f32 [%r20+" (str (fx+ red (fx* 4 (fx+ (fx* 8 j) e)))) "], %f14"))))))
+            (list (_cu/ins "bar.sync 0") (_cu/ins (cat "setp.lt.u32 %p7, %r0, " (str sp))) (_cu/ins "shl.b32 %r21, %r0, 2")
+                  (_cu/ins "add.u32 %r21, %r21, %r12") (_cu/ins "mov.f32 %f14, 0f00000000"))
             (for-n (fx/ nthr 32)
                    (lambda ((wi i64)) -> (list str)
-                     (list (ins (cat "@%p7 ld.shared.f32 %f15, [%r21+" (str (fx+ red (fx* 4 (fx* wi sp)))) "]"))
-                           (ins "@%p7 add.f32 %f14, %f14, %f15"))))
-            (list (ins (cat "mul.f32 %f14, %f14, " mul)) (ins (cat "@%p7 st.shared.f32 [%r21+" (str pbar) "], %f14")) (ins "bar.sync 0")))))
+                     (list (_cu/ins (cat "@%p7 ld.shared.f32 %f15, [%r21+" (str (fx+ red (fx* 4 (fx* wi sp)))) "]"))
+                           (_cu/ins "@%p7 add.f32 %f14, %f14, %f15"))))
+            (list (_cu/ins (cat "mul.f32 %f14, %f14, " mul)) (_cu/ins (cat "@%p7 st.shared.f32 [%r21+" (str pbar) "], %f14")) (_cu/ins "bar.sync 0")))))
 
   ;; Mean-pool GEMV over one staged V chunk (shared stage so, pitch pv, width w): m[bh * d + col0 + c] =
   ;; sum_{j < s} pbar[j] * V[j][c] for c = tid, tid + nthr, ... < w. Stores f32 (odt 'f32) or 16-bit (odt dt).
@@ -681,17 +660,17 @@
     (for-n (fx/ (fx+ w (fx- nthr 1)) nthr)
            (lambda ((kp i64)) -> (list str)
              (cat-lines
-               (list (list (ins (cat "add.u32 %r20, %r0, " (str (fx* kp nthr)))) (ins (cat "setp.lt.u32 %p8, %r20, " (str w)))
-                           (ins "shl.b32 %r21, %r20, 1") (ins "add.u32 %r21, %r21, %r12") (ins "mov.f32 %f20, 0f00000000"))
+               (list (list (_cu/ins (cat "add.u32 %r20, %r0, " (str (fx* kp nthr)))) (_cu/ins (cat "setp.lt.u32 %p8, %r20, " (str w)))
+                           (_cu/ins "shl.b32 %r21, %r20, 1") (_cu/ins "add.u32 %r21, %r21, %r12") (_cu/ins "mov.f32 %f20, 0f00000000"))
                      (for-n s (lambda ((j i64)) -> (list str)
-                                (list (ins (cat "ld.shared.f32 %f22, [%r12+" (str (fx+ pbar (fx* 4 j))) "]"))
-                                      (ins (cat "@%p8 ld.shared.b16 %h0, [%r21+" (str (fx+ so (fx* 2 (fx* j pv)))) "]"))
-                                      (if (eq dt 'bf16) (ins "mov.b32 %f23, {%h2, %h0}") (ins "cvt.f32.f16 %f23, %h0"))
-                                      (ins "fma.rn.f32 %f20, %f22, %f23, %f20"))))
-                     (list (ins (cat "mad.lo.u32 %r22, %r5, " (str d) ", %r20")) (ins (cat "add.u32 %r22, %r22, " (str col0))))
+                                (list (_cu/ins (cat "ld.shared.f32 %f22, [%r12+" (str (fx+ pbar (fx* 4 j))) "]"))
+                                      (_cu/ins (cat "@%p8 ld.shared.b16 %h0, [%r21+" (str (fx+ so (fx* 2 (fx* j pv)))) "]"))
+                                      (if (eq dt 'bf16) (_cu/ins "mov.b32 %f23, {%h2, %h0}") (_cu/ins "cvt.f32.f16 %f23, %h0"))
+                                      (_cu/ins "fma.rn.f32 %f20, %f22, %f23, %f20"))))
+                     (list (_cu/ins (cat "mad.lo.u32 %r22, %r5, " (str d) ", %r20")) (_cu/ins (cat "add.u32 %r22, %r22, " (str col0))))
                      (if (eq odt 'f32)
-                       (append (addr "%rd65" mreg "%r22" 4) (list (ins "@%p8 st.global.f32 [%rd65], %f20")))
-                       (append (addr "%rd65" mreg "%r22" 2) (list (ins (cat "cvt.rn." (str odt) ".f32 %h1, %f20")) (ins "@%p8 st.global.b16 [%rd65], %h1")))))))))
+                       (append (addr "%rd65" mreg "%r22" 4) (list (_cu/ins "@%p8 st.global.f32 [%rd65], %f20")))
+                       (append (addr "%rd65" mreg "%r22" 2) (list (_cu/ins (cat "cvt.rn." (str odt) ".f32 %h1, %f20")) (_cu/ins "@%p8 st.global.b16 [%rd65], %h1")))))))))
 
   ;; Coalesced store of a warp's [16 rows x w] f32 accumulator block through its rows of a shared stage (byte offset
   ;; so, pitch elements, 16-bit dt or f32 elements): fragments -> shared, warp sync, 16-byte vectors -> global rows
@@ -699,32 +678,32 @@
   (def- stage-store ((dt sym) (acc str) (qb i64) (w i64) (pitch i64) (so i64) (s i64) (base str) (ldr str) (col0 str) (cimm i64)) -> (list str)
     (let* ((esz (if (eq dt 'f32) 4 2)) (vpr (fx/ (fx* w esz) 16)) (nv (fx/ (fx* 16 vpr) 32)) (rs (fx/ 32 vpr)) (pb (fx* pitch esz)))
       (cat-lines
-        (list (list (ins "shl.b32 %r20, %r2, 4") (ins "add.u32 %r20, %r20, %r3") (ins (cat "mul.lo.u32 %r20, %r20, " (str pb)))
-                    (ins "shl.b32 %r21, %r4, 1") (ins (cat "mad.lo.u32 %r20, %r21, " (str esz) ", %r20")) (ins "add.u32 %r20, %r20, %r12"))
+        (list (list (_cu/ins "shl.b32 %r20, %r2, 4") (_cu/ins "add.u32 %r20, %r20, %r3") (_cu/ins (cat "mul.lo.u32 %r20, %r20, " (str pb)))
+                    (_cu/ins "shl.b32 %r21, %r4, 1") (_cu/ins (cat "mad.lo.u32 %r20, %r21, " (str esz) ", %r20")) (_cu/ins "add.u32 %r20, %r20, %r12"))
               (for-n (fx/ w 8)
                      (lambda ((n i64)) -> (list str)
                        (let ((o0 (str (fx+ so (fx* esz (fx* 8 n))))) (o1 (str (fx+ so (fx+ (fx* 8 pb) (fx* esz (fx* 8 n)))))))
                          (if (eq dt 'f32)
-                           (list (ins (cat "st.shared.v2.f32 [%r20+" o0 "], {" (rg acc (fx* 4 (fx+ qb n))) ", " (rg acc (fx+ (fx* 4 (fx+ qb n)) 1)) "}"))
-                                 (ins (cat "st.shared.v2.f32 [%r20+" o1 "], {" (rg acc (fx+ (fx* 4 (fx+ qb n)) 2)) ", " (rg acc (fx+ (fx* 4 (fx+ qb n)) 3)) "}")))
-                           (list (pack2 dt "%r30" (rg acc (fx* 4 (fx+ qb n))) (rg acc (fx+ (fx* 4 (fx+ qb n)) 1)))
-                                 (pack2 dt "%r31" (rg acc (fx+ (fx* 4 (fx+ qb n)) 2)) (rg acc (fx+ (fx* 4 (fx+ qb n)) 3)))
-                                 (ins (cat "st.shared.b32 [%r20+" o0 "], %r30")) (ins (cat "st.shared.b32 [%r20+" o1 "], %r31")))))))
-              (list (ins "bar.warp.sync -1")
-                    (ins (cat "shr.u32 %r21, %r1, " (str (lg vpr)))) (ins (cat "and.b32 %r22, %r1, " (str (fx- vpr 1))))
-                    (ins "shl.b32 %r23, %r2, 4") (ins "add.u32 %r23, %r23, %r21")
-                    (ins (cat "mul.lo.u32 %r20, %r23, " (str pb))) (ins "shl.b32 %r30, %r22, 4") (ins "add.u32 %r20, %r20, %r30")
-                    (ins "add.u32 %r20, %r20, %r12")
-                    (ins (cat "mul.lo.u32 %r30, %r22, " (str (fx/ 16 esz)))) (ins (cat "add.u32 %r30, %r30, " col0))
-                    (ins "add.u32 %r31, %r6, %r23") (ins (cat "mad.lo.u32 %r31, %r31, " ldr ", %r30")))
+                           (list (_cu/ins (cat "st.shared.v2.f32 [%r20+" o0 "], {" (_cu/rg acc (fx* 4 (fx+ qb n))) ", " (_cu/rg acc (fx+ (fx* 4 (fx+ qb n)) 1)) "}"))
+                                 (_cu/ins (cat "st.shared.v2.f32 [%r20+" o1 "], {" (_cu/rg acc (fx+ (fx* 4 (fx+ qb n)) 2)) ", " (_cu/rg acc (fx+ (fx* 4 (fx+ qb n)) 3)) "}")))
+                           (list (pack2 dt "%r30" (_cu/rg acc (fx* 4 (fx+ qb n))) (_cu/rg acc (fx+ (fx* 4 (fx+ qb n)) 1)))
+                                 (pack2 dt "%r31" (_cu/rg acc (fx+ (fx* 4 (fx+ qb n)) 2)) (_cu/rg acc (fx+ (fx* 4 (fx+ qb n)) 3)))
+                                 (_cu/ins (cat "st.shared.b32 [%r20+" o0 "], %r30")) (_cu/ins (cat "st.shared.b32 [%r20+" o1 "], %r31")))))))
+              (list (_cu/ins "bar.warp.sync -1")
+                    (_cu/ins (cat "shr.u32 %r21, %r1, " (str (lg vpr)))) (_cu/ins (cat "and.b32 %r22, %r1, " (str (fx- vpr 1))))
+                    (_cu/ins "shl.b32 %r23, %r2, 4") (_cu/ins "add.u32 %r23, %r23, %r21")
+                    (_cu/ins (cat "mul.lo.u32 %r20, %r23, " (str pb))) (_cu/ins "shl.b32 %r30, %r22, 4") (_cu/ins "add.u32 %r20, %r20, %r30")
+                    (_cu/ins "add.u32 %r20, %r20, %r12")
+                    (_cu/ins (cat "mul.lo.u32 %r30, %r22, " (str (fx/ 16 esz)))) (_cu/ins (cat "add.u32 %r30, %r30, " col0))
+                    (_cu/ins "add.u32 %r31, %r6, %r23") (_cu/ins (cat "mad.lo.u32 %r31, %r31, " ldr ", %r30")))
               (addr "%rd61" base "%r31" esz)
-              (list (ins (cat "mul.wide.u32 %rd62, " ldr ", " (str (fx* esz rs)))))
+              (list (_cu/ins (cat "mul.wide.u32 %rd62, " ldr ", " (str (fx* esz rs)))))
               (for-n nv
                      (lambda ((k i64)) -> (list str)
-                       (list (ins (cat "add.u32 %r30, %r23, " (str (fx* k rs)))) (ins (cat "setp.lt.u32 %p9, %r30, " (str s)))
-                             (ins (cat "ld.shared.v4.b32 {%r32, %r33, %r34, %r35}, [%r20+" (str (fx+ so (fx* k (fx* rs pb)))) "]"))
-                             (ins (cat "@%p9 st.global.v4.b32 [%rd61+" (str (fx* cimm esz)) "], {%r32, %r33, %r34, %r35}"))
-                             (ins "add.u64 %rd61, %rd61, %rd62"))))))))
+                       (list (_cu/ins (cat "add.u32 %r30, %r23, " (str (fx* k rs)))) (_cu/ins (cat "setp.lt.u32 %p9, %r30, " (str s)))
+                             (_cu/ins (cat "ld.shared.v4.b32 {%r32, %r33, %r34, %r35}, [%r20+" (str (fx+ so (fx* k (fx* rs pb)))) "]"))
+                             (_cu/ins (cat "@%p9 st.global.v4.b32 [%rd61+" (str (fx* cimm esz)) "], {%r32, %r33, %r34, %r35}"))
+                             (_cu/ins "add.u64 %rd61, %rd61, %rd62"))))))))
 
   ;; The bf16 / f16 forward kernel (mode: 'o, 'ol, 'm, 'ml or 'mh).
   (def fa16-fwd-ptx ((dt sym) (s i64) (d i64) (mode sym)) -> (list str)
@@ -769,7 +748,7 @@
                                                           (list (ldm (list "%b0" "%b1" "%b2" "%b3") "%r18" (fx+ so (fx* 2 (fx+ (fx* kk (fx* 16 pv)) (fx* nd 16)))) t)
                                                                 (mma dt (quad "o" (fx* 2 nd)) (quad "u" kk) (list "%b0" "%b1"))
                                                                 (mma dt (quad "o" (fx+ (fx* 2 nd) 1)) (quad "u" kk) (list "%b2" "%b3")))))))
-                                        (list (ins "bar.sync 0"))
+                                        (list (_cu/ins "bar.sync 0"))
                                         (stage-store dt "o" 0 dcv pv so s (slice-reg ps "o" 1) (u32-reg ps "ldo" 100) "0" (fx* cv dcv)))))))
                 nil)
               (if (mode-m-p mode)
@@ -788,7 +767,7 @@
   ;; Single-stage chunk loop: load chunk c, wait, barrier, compute, barrier.
   (def- pipe1 ((n i64) (ld (fn (i64 i64) (list str))) (comp (fn (i64 i64) (list str)))) -> (list str)
     (for-n n (lambda ((c i64)) -> (list str)
-               (cat-lines (list (funcall ld c 0) (cp-wait) (funcall comp c 0) (list (ins "bar.sync 0")))))))
+               (cat-lines (list (funcall ld c 0) (cp-wait) (funcall comp c 0) (list (_cu/ins "bar.sync 0")))))))
 
   ;; Raises unless mode is a backward mode: 'g (dO tensor) or 'p (pooled: g = d mean_s(O), dO = g / s broadcast).
   (def- check-bwd-mode ((mode sym)) -> bool
@@ -813,74 +792,74 @@
   (def- pooled-u16 ((dt sym) (s i64) (sp i64) (d i64) (nw i64) (g str) (v str) (voff str) (ldr str) (uoff i64)) -> (list str)
     (let ((np (fx/ (fx+ (fx/ d 2) 31) 32)))
       (cat-lines
-        (list (list (ins (cat "mul.lo.u32 %r20, %r5, " (str d))) (ins "shl.b32 %r21, %r1, 1") (ins "add.u32 %r20, %r20, %r21"))
+        (list (list (_cu/ins (cat "mul.lo.u32 %r20, %r5, " (str d))) (_cu/ins "shl.b32 %r21, %r1, 1") (_cu/ins "add.u32 %r20, %r20, %r21"))
               (addr "%rd60" g "%r20" 4)
               (for-n np (lambda ((k i64)) -> (list str)
-                          (list (ins (cat "setp.lt.u32 %p8, %r1, " (str (fx- (fx/ d 2) (fx* 32 k)))))
-                                (ins (cat "mov.f32 " (rg "f" (fx+ 40 (fx* 2 k))) ", 0f00000000"))
-                                (ins (cat "mov.f32 " (rg "f" (fx+ 41 (fx* 2 k))) ", 0f00000000"))
-                                (ins (cat "@%p8 ld.global.nc.v2.f32 {" (rg "f" (fx+ 40 (fx* 2 k))) ", " (rg "f" (fx+ 41 (fx* 2 k))) "}, [%rd60+" (str (fx* 256 k)) "]")))))
+                          (list (_cu/ins (cat "setp.lt.u32 %p8, %r1, " (str (fx- (fx/ d 2) (fx* 32 k)))))
+                                (_cu/ins (cat "mov.f32 " (_cu/rg "f" (fx+ 40 (fx* 2 k))) ", 0f00000000"))
+                                (_cu/ins (cat "mov.f32 " (_cu/rg "f" (fx+ 41 (fx* 2 k))) ", 0f00000000"))
+                                (_cu/ins (cat "@%p8 ld.global.nc.v2.f32 {" (_cu/rg "f" (fx+ 40 (fx* 2 k))) ", " (_cu/rg "f" (fx+ 41 (fx* 2 k))) "}, [%rd60+" (str (fx* 256 k)) "]")))))
               (for-n (fx/ sp nw)
                      (lambda ((m i64)) -> (list str)
                        (cat-lines
-                         (list (list (ins (cat "add.u32 %r22, %r2, " (str (fx* m nw)))) (ins (cat "setp.lt.u32 %p9, %r22, " (str s)))
-                                     (ins "selp.b32 %r23, %r22, 0, %p9") (ins "add.u32 %r23, %r23, %r6")
-                                     (ins (cat "mad.lo.u32 %r23, %r23, " ldr ", %r21")) (ins (cat "add.u32 %r23, %r23, " voff)))
+                         (list (list (_cu/ins (cat "add.u32 %r22, %r2, " (str (fx* m nw)))) (_cu/ins (cat "setp.lt.u32 %p9, %r22, " (str s)))
+                                     (_cu/ins "selp.b32 %r23, %r22, 0, %p9") (_cu/ins "add.u32 %r23, %r23, %r6")
+                                     (_cu/ins (cat "mad.lo.u32 %r23, %r23, " ldr ", %r21")) (_cu/ins (cat "add.u32 %r23, %r23, " voff)))
                                (addr "%rd61" v "%r23" 2)
-                               (list (ins "mov.f32 %f20, 0f00000000"))
+                               (list (_cu/ins "mov.f32 %f20, 0f00000000"))
                                (for-n np (lambda ((k i64)) -> (list str)
-                                           (append (list (ins (cat "setp.lt.u32 %p8, %r1, " (str (fx- (fx/ d 2) (fx* 32 k)))))
-                                                         (ins "mov.b32 %r24, 0")
-                                                         (ins (cat "@%p8 ld.global.nc.b32 %r24, [%rd61+" (str (fx* 128 k)) "]")))
+                                           (append (list (_cu/ins (cat "setp.lt.u32 %p8, %r1, " (str (fx- (fx/ d 2) (fx* 32 k)))))
+                                                         (_cu/ins "mov.b32 %r24, 0")
+                                                         (_cu/ins (cat "@%p8 ld.global.nc.b32 %r24, [%rd61+" (str (fx* 128 k)) "]")))
                                                    (widen dt "%f21" "%r24" nil "%r25") (widen dt "%f22" "%r24" t "%r25")
-                                                   (list (ins (cat "fma.rn.f32 %f20, %f21, " (rg "f" (fx+ 40 (fx* 2 k))) ", %f20"))
-                                                         (ins (cat "fma.rn.f32 %f20, %f22, " (rg "f" (fx+ 41 (fx* 2 k))) ", %f20"))))))
-                               (list (ins "shfl.sync.bfly.b32 %f21, %f20, 16, 31, -1") (ins "add.f32 %f20, %f20, %f21")
-                                     (ins "shfl.sync.bfly.b32 %f21, %f20, 8, 31, -1") (ins "add.f32 %f20, %f20, %f21")
-                                     (ins "shfl.sync.bfly.b32 %f21, %f20, 4, 31, -1") (ins "add.f32 %f20, %f20, %f21")
-                                     (ins "shfl.sync.bfly.b32 %f21, %f20, 2, 31, -1") (ins "add.f32 %f20, %f20, %f21")
-                                     (ins "shfl.sync.bfly.b32 %f21, %f20, 1, 31, -1") (ins "add.f32 %f20, %f20, %f21")
-                                     (ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s)))))
-                                     (ins "selp.f32 %f20, %f20, 0f00000000, %p9")
-                                     (ins "setp.eq.u32 %p8, %r1, 0") (ins "shl.b32 %r23, %r22, 2") (ins "add.u32 %r23, %r23, %r12")
-                                     (ins (cat "@%p8 st.shared.f32 [%r23+" (str uoff) "], %f20")))))))))))
+                                                   (list (_cu/ins (cat "fma.rn.f32 %f20, %f21, " (_cu/rg "f" (fx+ 40 (fx* 2 k))) ", %f20"))
+                                                         (_cu/ins (cat "fma.rn.f32 %f20, %f22, " (_cu/rg "f" (fx+ 41 (fx* 2 k))) ", %f20"))))))
+                               (list (_cu/ins "shfl.sync.bfly.b32 %f21, %f20, 16, 31, -1") (_cu/ins "add.f32 %f20, %f20, %f21")
+                                     (_cu/ins "shfl.sync.bfly.b32 %f21, %f20, 8, 31, -1") (_cu/ins "add.f32 %f20, %f20, %f21")
+                                     (_cu/ins "shfl.sync.bfly.b32 %f21, %f20, 4, 31, -1") (_cu/ins "add.f32 %f20, %f20, %f21")
+                                     (_cu/ins "shfl.sync.bfly.b32 %f21, %f20, 2, 31, -1") (_cu/ins "add.f32 %f20, %f20, %f21")
+                                     (_cu/ins "shfl.sync.bfly.b32 %f21, %f20, 1, 31, -1") (_cu/ins "add.f32 %f20, %f20, %f21")
+                                     (_cu/ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s)))))
+                                     (_cu/ins "selp.f32 %f20, %f20, 0f00000000, %p9")
+                                     (_cu/ins "setp.eq.u32 %p8, %r1, 0") (_cu/ins "shl.b32 %r23, %r22, 2") (_cu/ins "add.u32 %r23, %r23, %r12")
+                                     (_cu/ins (cat "@%p8 st.shared.f32 [%r23+" (str uoff) "], %f20")))))))))))
 
   ;; P = exp(scale S - L) (0 at padded rows / keys), delta = rowsum(P dP), dS = P (dP - delta) into the "t" family
   ;; (pooled: dP[i][j] = u[j] read from shared uoff). Leaves P in "s".
   (def- p-ds16 ((nt i64) (pooled bool) (lreg str) (uoff i64)) -> (list str)
     (cat-lines
-      (list (list (ins "mov.f32 %f5, 0f7F800000") (ins "mov.f32 %f6, 0f7F800000")
-                  (ins "add.u32 %r20, %r6, %r7") (ins "mul.wide.u32 %rd60, %r20, 4") (ins (cat "add.u64 %rd60, %rd60, " lreg))
-                  (ins "@%p10 ld.global.f32 %f5, [%rd60]") (ins "@%p11 ld.global.f32 %f6, [%rd60+32]")
-                  (ins "mul.f32 %f7, %f0, 0f3FB8AA3B") (ins "mul.f32 %f16, %f5, 0fBFB8AA3B") (ins "mul.f32 %f17, %f6, 0fBFB8AA3B")
-                  (ins "mov.f32 %f3, 0f00000000") (ins "mov.f32 %f4, 0f00000000"))
+      (list (list (_cu/ins "mov.f32 %f5, 0f7F800000") (_cu/ins "mov.f32 %f6, 0f7F800000")
+                  (_cu/ins "add.u32 %r20, %r6, %r7") (_cu/ins "mul.wide.u32 %rd60, %r20, 4") (_cu/ins (cat "add.u64 %rd60, %rd60, " lreg))
+                  (_cu/ins "@%p10 ld.global.f32 %f5, [%rd60]") (_cu/ins "@%p11 ld.global.f32 %f6, [%rd60+32]")
+                  (_cu/ins "mul.f32 %f7, %f0, 0f3FB8AA3B") (_cu/ins "mul.f32 %f16, %f5, 0fBFB8AA3B") (_cu/ins "mul.f32 %f17, %f6, 0fBFB8AA3B")
+                  (_cu/ins "mov.f32 %f3, 0f00000000") (_cu/ins "mov.f32 %f4, 0f00000000"))
             (if pooled
-              (cons (ins "shl.b32 %r20, %r4, 3") (cons (ins "add.u32 %r20, %r20, %r12")
+              (cons (_cu/ins "shl.b32 %r20, %r4, 3") (cons (_cu/ins "add.u32 %r20, %r20, %r12")
                     (for-n (fx* 2 nt) (lambda ((i i64)) -> (list str)
                                         (let ((j (fx/ i 2)) (e (fxmod i 2)))
-                                          (list (ins (cat "ld.shared.f32 " (rg "t" (fx+ (fx* 4 j) e)) ", [%r20+" (str (fx+ uoff (fx* 4 (fx+ (fx* 8 j) e)))) "]"))
-                                                (ins (cat "mov.f32 " (rg "t" (fx+ (fx* 4 j) (fx+ e 2))) ", " (rg "t" (fx+ (fx* 4 j) e))))))))))
+                                          (list (_cu/ins (cat "ld.shared.f32 " (_cu/rg "t" (fx+ (fx* 4 j) e)) ", [%r20+" (str (fx+ uoff (fx* 4 (fx+ (fx* 8 j) e)))) "]"))
+                                                (_cu/ins (cat "mov.f32 " (_cu/rg "t" (fx+ (fx* 4 j) (fx+ e 2))) ", " (_cu/rg "t" (fx+ (fx* 4 j) e))))))))))
               nil)
             (for-n (fx* 4 nt) (lambda ((i i64)) -> (list str)
                                 (let ((hi (fx>= (fxmod i 4) 2)))
-                                  (list (ins (cat "fma.rn.f32 " (rg "s" i) ", " (rg "s" i) ", %f7, " (if hi "%f17" "%f16")))
-                                        (ins (cat "ex2.approx.ftz.f32 " (rg "s" i) ", " (rg "s" i)))
-                                        (ins (cat "fma.rn.f32 " (if hi "%f4, " "%f3, ") (rg "s" i) ", " (rg "t" i) (if hi ", %f4" ", %f3")))))))
+                                  (list (_cu/ins (cat "fma.rn.f32 " (_cu/rg "s" i) ", " (_cu/rg "s" i) ", %f7, " (if hi "%f17" "%f16")))
+                                        (_cu/ins (cat "ex2.approx.ftz.f32 " (_cu/rg "s" i) ", " (_cu/rg "s" i)))
+                                        (_cu/ins (cat "fma.rn.f32 " (if hi "%f4, " "%f3, ") (_cu/rg "s" i) ", " (_cu/rg "t" i) (if hi ", %f4" ", %f3")))))))
             (quad-red "add.f32" "%f3") (quad-red "add.f32" "%f4")
             (for-n (fx* 4 nt) (lambda ((i i64)) -> (list str)
-                                (list (ins (cat "sub.f32 " (rg "t" i) ", " (rg "t" i) (if (fx>= (fxmod i 4) 2) ", %f4" ", %f3")))
-                                      (ins (cat "mul.f32 " (rg "t" i) ", " (rg "t" i) ", " (rg "s" i)))))))))
+                                (list (_cu/ins (cat "sub.f32 " (_cu/rg "t" i) ", " (_cu/rg "t" i) (if (fx>= (fxmod i 4) 2) ", %f4" ", %f3")))
+                                      (_cu/ins (cat "mul.f32 " (_cu/rg "t" i) ", " (_cu/rg "t" i) ", " (_cu/rg "s" i)))))))))
 
   ;; Stores accumulator family acc (P or dS) as 16-bit [query][key] rows into shared at byte offset off (pitch pp).
   (def- frag-to-smem ((dt sym) (acc str) (nt i64) (pp i64) (off i64)) -> (list str)
     (append
-      (list (ins (cat "mul.lo.u32 %r20, %r7, " (str pp))) (ins "shl.b32 %r21, %r4, 1") (ins "add.u32 %r20, %r20, %r21")
-            (ins "shl.b32 %r20, %r20, 1") (ins "add.u32 %r20, %r20, %r12"))
+      (list (_cu/ins (cat "mul.lo.u32 %r20, %r7, " (str pp))) (_cu/ins "shl.b32 %r21, %r4, 1") (_cu/ins "add.u32 %r20, %r20, %r21")
+            (_cu/ins "shl.b32 %r20, %r20, 1") (_cu/ins "add.u32 %r20, %r20, %r12"))
       (for-n nt (lambda ((j i64)) -> (list str)
-                  (list (pack2 dt "%r30" (rg acc (fx* 4 j)) (rg acc (fx+ (fx* 4 j) 1)))
-                        (pack2 dt "%r31" (rg acc (fx+ (fx* 4 j) 2)) (rg acc (fx+ (fx* 4 j) 3)))
-                        (ins (cat "st.shared.b32 [%r20+" (str (fx+ off (fx* 16 j))) "], %r30"))
-                        (ins (cat "st.shared.b32 [%r20+" (str (fx+ off (fx+ (fx* 16 j) (fx* 16 pp)))) "], %r31")))))))
+                  (list (pack2 dt "%r30" (_cu/rg acc (fx* 4 j)) (_cu/rg acc (fx+ (fx* 4 j) 1)))
+                        (pack2 dt "%r31" (_cu/rg acc (fx+ (fx* 4 j) 2)) (_cu/rg acc (fx+ (fx* 4 j) 3)))
+                        (_cu/ins (cat "st.shared.b32 [%r20+" (str (fx+ off (fx* 16 j))) "], %r30"))
+                        (_cu/ins (cat "st.shared.b32 [%r20+" (str (fx+ off (fx+ (fx* 16 j) (fx* 16 pp)))) "], %r31")))))))
 
   ;; acc quads [qb, qb + dc/8) += A(frag regs per k16 step) x B (ldmatrix.trans of a [k][d] tile): A is either the
   ;; register fragments of family af (afrag t) or ldmatrix.trans of a [k = query][m = key] shared matrix at adr-a.
@@ -898,7 +877,7 @@
 
   ;; Scales accumulator registers o(4 qb) .. by %f0.
   (def- scale-acc ((qb i64) (nq i64)) -> (list str)
-    (for-n (fx* 4 nq) (lambda ((i i64)) -> (list str) (list (ins (cat "mul.f32 " (rg "o" (fx+ (fx* 4 qb) i)) ", " (rg "o" (fx+ (fx* 4 qb) i)) ", %f0"))))))
+    (for-n (fx* 4 nq) (lambda ((i i64)) -> (list str) (list (_cu/ins (cat "mul.f32 " (_cu/rg "o" (fx+ (fx* 4 qb) i)) ", " (_cu/rg "o" (fx+ (fx* 4 qb) i)) ", %f0"))))))
 
   ;; Pooled dV[j][c] = csum[j] g[bh][c] / s for keys j < s (warp w: keys w, w + nw, ...; lanes: column pairs).
   (def- pooled-dv16 ((dt sym) (s i64) (sp i64) (d i64) (nw i64) (g str) (out str) (dvoff str) (ldd str) (csum i64)) -> (list str)
@@ -906,20 +885,20 @@
       (for-n (fx/ sp nw)
              (lambda ((m i64)) -> (list str)
                (cat-lines
-                 (list (list (ins (cat "add.u32 %r22, %r2, " (str (fx* m nw)))) (ins (cat "setp.lt.u32 %p9, %r22, " (str s)))
-                             (ins "shl.b32 %r23, %r22, 2") (ins "add.u32 %r23, %r23, %r12")
-                             (ins (cat "@%p9 ld.shared.f32 %f20, [%r23+" (str csum) "]"))
-                             (ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s)))))
-                             (ins "add.u32 %r23, %r22, %r6") (ins "shl.b32 %r24, %r1, 1")
-                             (ins (cat "mad.lo.u32 %r23, %r23, " ldd ", %r24")) (ins (cat "add.u32 %r23, %r23, " dvoff)))
+                 (list (list (_cu/ins (cat "add.u32 %r22, %r2, " (str (fx* m nw)))) (_cu/ins (cat "setp.lt.u32 %p9, %r22, " (str s)))
+                             (_cu/ins "shl.b32 %r23, %r22, 2") (_cu/ins "add.u32 %r23, %r23, %r12")
+                             (_cu/ins (cat "@%p9 ld.shared.f32 %f20, [%r23+" (str csum) "]"))
+                             (_cu/ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s)))))
+                             (_cu/ins "add.u32 %r23, %r22, %r6") (_cu/ins "shl.b32 %r24, %r1, 1")
+                             (_cu/ins (cat "mad.lo.u32 %r23, %r23, " ldd ", %r24")) (_cu/ins (cat "add.u32 %r23, %r23, " dvoff)))
                        (addr "%rd61" out "%r23" 2)
                        (for-n np (lambda ((k i64)) -> (list str)
-                                   (list (ins (cat "setp.lt.u32 %p8, %r1, " (str (fx- (fx/ d 2) (fx* 32 k)))))
-                                         (ins "and.pred %p8, %p8, %p9")
-                                         (ins (cat "mul.f32 %f21, %f20, " (rg "f" (fx+ 40 (fx* 2 k)))))
-                                         (ins (cat "mul.f32 %f22, %f20, " (rg "f" (fx+ 41 (fx* 2 k)))))
+                                   (list (_cu/ins (cat "setp.lt.u32 %p8, %r1, " (str (fx- (fx/ d 2) (fx* 32 k)))))
+                                         (_cu/ins "and.pred %p8, %p8, %p9")
+                                         (_cu/ins (cat "mul.f32 %f21, %f20, " (_cu/rg "f" (fx+ 40 (fx* 2 k)))))
+                                         (_cu/ins (cat "mul.f32 %f22, %f20, " (_cu/rg "f" (fx+ 41 (fx* 2 k)))))
                                          (pack2 dt "%r30" "%f21" "%f22")
-                                         (ins (cat "@%p8 st.global.b32 [%rd61+" (str (fx* 128 k)) "], %r30")))))))))))
+                                         (_cu/ins (cat "@%p8 st.global.b32 [%rd61+" (str (fx* 128 k)) "], %r30")))))))))))
 
   ;; Register ceiling of the 16-bit backward kernel: pins the shapes where ptxas's occupancy guess spills 8 B.
   (def- fa16-bwd-maxreg ((sp i64) (d i64) (pooled bool)) -> i64
@@ -956,7 +935,7 @@
               (ldm-addr "%r18" 'a pitch (fx* 2 tile) 'row) (ldm-addr "%r19" 'b pitch (fx* 3 tile) 'none)
               (zero-acc "s" (fx* 4 nt)) (if pooled nil (zero-acc "t" (fx* 4 nt)))
               (if pooled (append (pooled-u16 dt s sp d nw (slice-reg ps "g" 1) (slice-reg ps "v" 1) (u32-reg ps "voff" 100) ldr uoff)
-                                 (list (ins "bar.sync 0")))
+                                 (list (_cu/ins "bar.sync 0")))
                 nil)
               (pipe (fx/ d dc) stage-a
                     (lambda ((c i64) (so i64)) -> (list str)
@@ -968,7 +947,7 @@
                                                    (if pooled nil (qk-kstep dt "t" sp pitch "%r18" "%r19" so ks)))))))
               (mask-keys "s" s sp) (p-ds16 nt pooled (slice-reg ps "l" 1) uoff)
               (frag-to-smem dt "s" nt pp 0) (frag-to-smem dt "t" nt pp sdS) (acc-to-afrag dt "t" nt "w")
-              (if pooled (colsum16 "s" nt sp nthr red csum "0f3F800000") (list (ins "bar.sync 0")))
+              (if pooled (colsum16 "s" nt sp nthr red csum "0f3F800000") (list (_cu/ins "bar.sync 0")))
               (tl-setup bk s sp nthr ldr) (tl-setup bq s sp nthr ldr)
               (if pooled nil (tl-setup bdo s sp nthr (u32-reg ps "ldo" 100)))
               (ldm-addr "%r16" 'tr pitch tb 'none) (ldm-addr "%r17" 'b pp sdS 'col)
@@ -985,7 +964,7 @@
                                (kd-mma dt sp dc pitch (fx/ dc 8) nil "" "%r17" pp "%r18" 0)
                                (if pooled nil (kd-mma dt sp dc pitch (fx/ dc 4) nil "" "%r19" pp "%r15" 0))
                                (scale-acc 0 (fx/ dc 4))
-                               (list (ins "bar.sync 0"))
+                               (list (_cu/ins "bar.sync 0"))
                                (stage-store dt "o" 0 dc pitch tb s out ldd (u32-reg ps "dqoff" 100) (fx* c dc))
                                (stage-store dt "o" (fx/ dc 8) dc pitch (fx+ tb tile) s out ldd (u32-reg ps "dkoff" 100) (fx* c dc))
                                (if pooled nil
@@ -1011,27 +990,27 @@
 
   ;; Per-thread setup: global address and validity predicate (%p(r0 + k)) of every vector, bias address, shared base.
   (def- fl-setup ((f Fl) (s i64) (sp i64) (ldr str)) -> (list str)
-    (let* ((vr (fl-vr f)) (c4 (rg "r" (fl-r0 f))) (rr (rg "r" (fx+ (fl-r0 f) 1))) (sb (rg "r" (fx+ (fl-r0 f) 2))))
+    (let* ((vr (fl-vr f)) (c4 (_cu/rg "r" (fl-r0 f))) (rr (_cu/rg "r" (fx+ (fl-r0 f) 1))) (sb (_cu/rg "r" (fx+ (fl-r0 f) 2))))
       (append
-        (list (ins (cat "and.b32 " c4 ", %r0, " (str (fx- vr 1)))) (ins (cat "shr.u32 " rr ", %r0, " (str (lg vr))))
-              (ins (cat "shl.b32 %r13, " c4 ", 2")))
+        (list (_cu/ins (cat "and.b32 " c4 ", %r0, " (str (fx- vr 1)))) (_cu/ins (cat "shr.u32 " rr ", %r0, " (str (lg vr))))
+              (_cu/ins (cat "shl.b32 %r13, " c4 ", 2")))
         (if (equal (fl-bias f) "") nil
-          (append (list (ins (cat "add.u32 %r14, %r13, " (str (fl-boff f))))) (addr (rg "rd" (fx+ (fl-rd0 f) 7)) (fl-bias f) "%r14" 4)))
-        (list (ins (cat "add.u32 %r13, %r13, " (fl-off f))))
+          (append (list (_cu/ins (cat "add.u32 %r14, %r13, " (str (fl-boff f))))) (addr (_cu/rg "rd" (fx+ (fl-rd0 f) 7)) (fl-bias f) "%r14" 4)))
+        (list (_cu/ins (cat "add.u32 %r13, %r13, " (fl-off f))))
         (for-n (fl-nv f sp)
                (lambda ((k i64)) -> (list str)
-                 (append (list (ins (cat "add.u32 %r14, " rr ", " (str (fx* k (fl-rstep f)))))
-                               (ins (cat "setp.lt.u32 " (rg "p" (fx+ 48 (fx+ (fl-rd0 f) k))) ", %r14, " (str s)))
-                               (ins (cat "selp.b32 %r14, %r14, 0, " (rg "p" (fx+ 48 (fx+ (fl-rd0 f) k)))))
-                               (ins "add.u32 %r14, %r14, %r6") (ins (cat "mad.lo.u32 %r14, %r14, " ldr ", %r13")))
-                         (addr (rg "rd" (fx+ (fl-rd0 f) k)) (fl-ptr f) "%r14" 4))))
+                 (append (list (_cu/ins (cat "add.u32 %r14, " rr ", " (str (fx* k (fl-rstep f)))))
+                               (_cu/ins (cat "setp.lt.u32 " (_cu/rg "p" (fx+ 48 (fx+ (fl-rd0 f) k))) ", %r14, " (str s)))
+                               (_cu/ins (cat "selp.b32 %r14, %r14, 0, " (_cu/rg "p" (fx+ 48 (fx+ (fl-rd0 f) k)))))
+                               (_cu/ins "add.u32 %r14, %r14, %r6") (_cu/ins (cat "mad.lo.u32 %r14, %r14, " ldr ", %r13")))
+                         (addr (_cu/rg "rd" (fx+ (fl-rd0 f) k)) (fl-ptr f) "%r14" 4))))
         (if (fl-tr f)
-          (list (ins (cat "shl.b32 " sb ", " c4 ", 2")) (ins (cat "mad.lo.u32 " sb ", " sb ", " (str (fl-pitch f)) ", " rr)))
-          (list (ins (cat "mul.lo.u32 " sb ", " rr ", " (str (fl-pitch f)))) (ins (cat "shl.b32 %r14, " c4 ", 2")) (ins (cat "add.u32 " sb ", " sb ", %r14"))))
-        (list (ins (cat "shl.b32 " sb ", " sb ", 2")) (ins (cat "add.u32 " sb ", " sb ", %r12"))))))
+          (list (_cu/ins (cat "shl.b32 " sb ", " c4 ", 2")) (_cu/ins (cat "mad.lo.u32 " sb ", " sb ", " (str (fl-pitch f)) ", " rr)))
+          (list (_cu/ins (cat "mul.lo.u32 " sb ", " rr ", " (str (fl-pitch f)))) (_cu/ins (cat "shl.b32 %r14, " c4 ", 2")) (_cu/ins (cat "add.u32 " sb ", " sb ", %r14"))))
+        (list (_cu/ins (cat "shl.b32 " sb ", " sb ", 2")) (_cu/ins (cat "add.u32 " sb ", " sb ", %r12"))))))
 
   ;; Prefetch register q of vector k.
-  (def- fl-reg ((f Fl) (k i64) (q i64)) -> str (rg "f" (fx+ (fl-fb f) (fx+ (fx* 4 k) q))))
+  (def- fl-reg ((f Fl) (k i64) (q i64)) -> str (_cu/rg "f" (fx+ (fl-fb f) (fx+ (fx* 4 k) q))))
 
   ;; Global loads (+ bias) of the column block at col into the prefetch registers (zero past s). With sel (the forward
   ;; kernels' scalar path) elements load unpredicated, since fl-setup clamps rows past s to row 0, and those rows are
@@ -1039,58 +1018,58 @@
   (def- fl-load ((f Fl) (sp i64) (col i64) (sel bool)) -> (list str)
     (for-n (fl-nv f sp)
            (lambda ((k i64)) -> (list str)
-             (let ((pk (rg "p" (fx+ 48 (fx+ (fl-rd0 f) k)))) (vs (regs (list (fl-reg f k 0) (fl-reg f k 1) (fl-reg f k 2) (fl-reg f k 3)))))
+             (let ((pk (_cu/rg "p" (fx+ 48 (fx+ (fl-rd0 f) k)))) (vs (regs (list (fl-reg f k 0) (fl-reg f k 1) (fl-reg f k 2) (fl-reg f k 3)))))
                (if (not sel)
                  (append
-                   (list (ins (cat "mov.f32 " (fl-reg f k 0) ", 0f00000000")) (ins (cat "mov.f32 " (fl-reg f k 1) ", 0f00000000"))
-                         (ins (cat "mov.f32 " (fl-reg f k 2) ", 0f00000000")) (ins (cat "mov.f32 " (fl-reg f k 3) ", 0f00000000"))
-                         (ins (cat "@" pk " ld.global.nc.v4.f32 " vs ", [" (rg "rd" (fx+ (fl-rd0 f) k)) "+" (str (fx* 4 col)) "]")))
+                   (list (_cu/ins (cat "mov.f32 " (fl-reg f k 0) ", 0f00000000")) (_cu/ins (cat "mov.f32 " (fl-reg f k 1) ", 0f00000000"))
+                         (_cu/ins (cat "mov.f32 " (fl-reg f k 2) ", 0f00000000")) (_cu/ins (cat "mov.f32 " (fl-reg f k 3) ", 0f00000000"))
+                         (_cu/ins (cat "@" pk " ld.global.nc.v4.f32 " vs ", [" (_cu/rg "rd" (fx+ (fl-rd0 f) k)) "+" (str (fx* 4 col)) "]")))
                    (if (equal (fl-bias f) "") nil
-                     (cons (ins (cat "@" pk " ld.global.nc.v4.f32 {%f30, %f31, %f32, %f33}, [" (rg "rd" (fx+ (fl-rd0 f) 7)) "+" (str (fx* 4 col)) "]"))
+                     (cons (_cu/ins (cat "@" pk " ld.global.nc.v4.f32 {%f30, %f31, %f32, %f33}, [" (_cu/rg "rd" (fx+ (fl-rd0 f) 7)) "+" (str (fx* 4 col)) "]"))
                            (for-n 4 (lambda ((q i64)) -> (list str)
-                                      (list (ins (cat "@" pk " add.f32 " (fl-reg f k q) ", " (fl-reg f k q) ", " (rg "f" (fx+ 30 q))))))))))
+                                      (list (_cu/ins (cat "@" pk " add.f32 " (fl-reg f k q) ", " (fl-reg f k q) ", " (_cu/rg "f" (fx+ 30 q))))))))))
                  (for-n 4 (lambda ((q i64)) -> (list str)
                             (let ((o (str (fx+ (fx* 4 col) (fx* 4 q)))) (x (fl-reg f k q)))
-                              (append (list (ins (cat "ld.global.nc.f32 " x ", [" (rg "rd" (fx+ (fl-rd0 f) k)) "+" o "]")))
+                              (append (list (_cu/ins (cat "ld.global.nc.f32 " x ", [" (_cu/rg "rd" (fx+ (fl-rd0 f) k)) "+" o "]")))
                                       (if (equal (fl-bias f) "") nil
-                                        (list (ins (cat "ld.global.nc.f32 %f30, [" (rg "rd" (fx+ (fl-rd0 f) 7)) "+" o "]"))
-                                              (ins (cat "add.f32 " x ", " x ", %f30"))))
-                                      (list (ins (cat "selp.f32 " x ", " x ", 0f00000000, " pk))))))))))))
+                                        (list (_cu/ins (cat "ld.global.nc.f32 %f30, [" (_cu/rg "rd" (fx+ (fl-rd0 f) 7)) "+" o "]"))
+                                              (_cu/ins (cat "add.f32 " x ", " x ", %f30"))))
+                                      (list (_cu/ins (cat "selp.f32 " x ", " x ", 0f00000000, " pk))))))))))))
 
   ;; Shared stores of the prefetch registers (transposed: 4 scalar stores per vector).
   (def- fl-store ((f Fl) (sp i64)) -> (list str)
-    (let ((sb (rg "r" (fx+ (fl-r0 f) 2))) (pb (fx* 4 (fl-pitch f))))
+    (let ((sb (_cu/rg "r" (fx+ (fl-r0 f) 2))) (pb (fx* 4 (fl-pitch f))))
       (for-n (fl-nv f sp)
              (lambda ((k i64)) -> (list str)
-               (let* ((pk (rg "p" (fx+ 48 (fx+ (fl-rd0 f) k)))) (tail (fx- (fx* sp (fl-vr f)) (fx* 256 k))))
-                 (cons (ins (cat "setp.lt.u32 %p8, %r0, " (str tail)))
+               (let* ((pk (_cu/rg "p" (fx+ 48 (fx+ (fl-rd0 f) k)))) (tail (fx- (fx* sp (fl-vr f)) (fx* 256 k))))
+                 (cons (_cu/ins (cat "setp.lt.u32 %p8, %r0, " (str tail)))
                        (if (fl-tr f)
                          (for-n 4 (lambda ((q i64)) -> (list str)
-                                    (list (ins (cat "@%p8 st.shared.f32 [" sb "+" (str (fx+ (fl-sbase f) (fx+ (fx* q pb) (fx* 4 (fx* k (fl-rstep f)))))) "], " (fl-reg f k q))))))
-                         (list (ins (cat "@%p8 st.shared.v4.f32 [" sb "+" (str (fx+ (fl-sbase f) (fx* k (fx* (fl-rstep f) pb)))) "], "
+                                    (list (_cu/ins (cat "@%p8 st.shared.f32 [" sb "+" (str (fx+ (fl-sbase f) (fx+ (fx* q pb) (fx* 4 (fx* k (fl-rstep f)))))) "], " (fl-reg f k q))))))
+                         (list (_cu/ins (cat "@%p8 st.shared.v4.f32 [" sb "+" (str (fx+ (fl-sbase f) (fx* k (fx* (fl-rstep f) pb)))) "], "
                                          (regs (list (fl-reg f k 0) (fl-reg f k 1) (fl-reg f k 2) (fl-reg f k 3)))))))))))))
 
   ;; Register-prefetched single-stage chunk loop: chunk c + 1 loads into registers while chunk c is computed (the
   ;; scalar path, vec nil, loads and stages each chunk right before computing it).
   (def- fpipe ((vec bool) (n i64) (ld (fn (i64) (list str))) (st (list str)) (comp (fn (i64) (list str)))) -> (list str)
     (if (not vec)
-      (for-n n (lambda ((c i64)) -> (list str) (append (funcall ld c) st (list (ins "bar.sync 0")) (funcall comp c) (list (ins "bar.sync 0")))))
-    (append (funcall ld 0) st (list (ins "bar.sync 0"))
+      (for-n n (lambda ((c i64)) -> (list str) (append (funcall ld c) st (list (_cu/ins "bar.sync 0")) (funcall comp c) (list (_cu/ins "bar.sync 0")))))
+    (append (funcall ld 0) st (list (_cu/ins "bar.sync 0"))
             (for-n n (lambda ((c i64)) -> (list str)
-                       (cat-lines (list (if (fx< (fx+ c 1) n) (funcall ld (fx+ c 1)) nil) (funcall comp c) (list (ins "bar.sync 0"))
-                                        (if (fx< (fx+ c 1) n) (append st (list (ins "bar.sync 0"))) nil))))))))
+                       (cat-lines (list (if (fx< (fx+ c 1) n) (funcall ld (fx+ c 1)) nil) (funcall comp c) (list (_cu/ins "bar.sync 0"))
+                                        (if (fx< (fx+ c 1) n) (append st (list (_cu/ins "bar.sync 0"))) nil))))))))
 
   ;; Loads n consecutive shared f32 values at [adr + off] into %<pfx>(b ..) (v4 / v2 when aligned sizes allow).
   (def- lds ((pfx str) (b i64) (n i64) (adr str) (off i64)) -> (list str)
     (cond
-      ((fx= n 4) (list (ins (cat "ld.shared.v4.f32 " (regs (list (rg pfx b) (rg pfx (fx+ b 1)) (rg pfx (fx+ b 2)) (rg pfx (fx+ b 3)))) ", [" adr "+" (str off) "]"))))
-      ((fx= n 2) (list (ins (cat "ld.shared.v2.f32 " (regs (list (rg pfx b) (rg pfx (fx+ b 1)))) ", [" adr "+" (str off) "]"))))
-      (t (for-n n (lambda ((i i64)) -> (list str) (list (ins (cat "ld.shared.f32 " (rg pfx (fx+ b i)) ", [" adr "+" (str (fx+ off (fx* 4 i))) "]"))))))))
+      ((fx= n 4) (list (_cu/ins (cat "ld.shared.v4.f32 " (regs (list (_cu/rg pfx b) (_cu/rg pfx (fx+ b 1)) (_cu/rg pfx (fx+ b 2)) (_cu/rg pfx (fx+ b 3)))) ", [" adr "+" (str off) "]"))))
+      ((fx= n 2) (list (_cu/ins (cat "ld.shared.v2.f32 " (regs (list (_cu/rg pfx b) (_cu/rg pfx (fx+ b 1)))) ", [" adr "+" (str off) "]"))))
+      (t (for-n n (lambda ((i i64)) -> (list str) (list (_cu/ins (cat "ld.shared.f32 " (_cu/rg pfx (fx+ b i)) ", [" adr "+" (str (fx+ off (fx* 4 i))) "]"))))))))
 
   ;; acc[i][j] (family acc, rm x cn row-major) += x[i] * y[j] for registers %fx.. / %fy...
   (def- outer ((acc str) (rm i64) (cn i64) (xb i64) (yb i64)) -> (list str)
     (for-n (fx* rm cn) (lambda ((q i64)) -> (list str)
-                         (list (ins (cat "fma.rn.f32 " (rg acc q) ", " (rg "f" (fx+ xb (fx/ q cn))) ", " (rg "f" (fx+ yb (fxmod q cn))) ", " (rg acc q)))))))
+                         (list (_cu/ins (cat "fma.rn.f32 " (_cu/rg acc q) ", " (_cu/rg "f" (fx+ xb (fx/ q cn))) ", " (_cu/rg "f" (fx+ yb (fxmod q cn))) ", " (_cu/rg acc q)))))))
 
   ;; One transposed-tile k step: x = A^T[kk][ty rm ..], y = B^T[kk][tx cn ..] (both [k][sp + 4] tiles), acc += x y^T.
   (def- tt-step ((acc str) (rm i64) (pitch i64) (sa i64) (sb i64) (kk i64)) -> (list str)
@@ -1100,82 +1079,82 @@
   (def- micro-valid ((rm i64) (s i64)) -> (list str)
     (append
       (for-n rm (lambda ((i i64)) -> (list str)
-                  (list (ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", " (str i))) (ins (cat "setp.lt.u32 " (rg "p" (fx+ 30 i)) ", %r20, " (str s))))))
+                  (list (_cu/ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", " (str i))) (_cu/ins (cat "setp.lt.u32 " (_cu/rg "p" (fx+ 30 i)) ", %r20, " (str s))))))
       (for-n rm (lambda ((j i64)) -> (list str)
-                  (list (ins (cat "mad.lo.u32 %r20, %r8, " (str rm) ", " (str j))) (ins (cat "setp.lt.u32 " (rg "p" (fx+ 36 j)) ", %r20, " (str s))))))))
+                  (list (_cu/ins (cat "mad.lo.u32 %r20, %r8, " (str rm) ", " (str j))) (_cu/ins (cat "setp.lt.u32 " (_cu/rg "p" (fx+ 36 j)) ", %r20, " (str s))))))))
 
   ;; 16-lane butterfly reduction (one half warp shares a micro-row) of v with op.
   (def- half-red ((op str) (v str)) -> (list str)
     (for-n 4 (lambda ((k i64)) -> (list str)
-               (list (ins (cat "shfl.sync.bfly.b32 %f9, " v ", " (str (fxshl 1 k)) ", 31, -1")) (ins (cat op " " v ", " v ", %f9"))))))
+               (list (_cu/ins (cat "shfl.sync.bfly.b32 %f9, " v ", " (str (fxshl 1 k)) ", 31, -1")) (_cu/ins (cat op " " v ", " v ", %f9"))))))
 
   ;; Exact softmax of the rm x rm micro-tile rows ("s"; padded keys masked), L of row i in %f(50 + i).
   (def- softmax32 ((rm i64)) -> (list str)
     (cat-lines
-      (list (list (ins "mul.f32 %f7, %f0, 0f3FB8AA3B"))
+      (list (list (_cu/ins "mul.f32 %f7, %f0, 0f3FB8AA3B"))
             (for-n (fx* rm rm) (lambda ((q i64)) -> (list str)
-                                 (list (ins (cat "selp.f32 " (rg "s" q) ", " (rg "s" q) ", 0fFF800000, " (rg "p" (fx+ 36 (fxmod q rm))))))))
+                                 (list (_cu/ins (cat "selp.f32 " (_cu/rg "s" q) ", " (_cu/rg "s" q) ", 0fFF800000, " (_cu/rg "p" (fx+ 36 (fxmod q rm))))))))
             (for-n rm (lambda ((i i64)) -> (list str)
-                        (let ((m (rg "f" (fx+ 50 i))) (sm (rg "f" (fx+ 58 i))))
+                        (let ((m (_cu/rg "f" (fx+ 50 i))) (sm (_cu/rg "f" (fx+ 58 i))))
                           (cat-lines
-                            (list (list (ins (cat "mov.f32 " m ", " (rg "s" (fx* i rm)))))
-                                  (for-n rm (lambda ((j i64)) -> (list str) (list (ins (cat "max.f32 " m ", " m ", " (rg "s" (fx+ (fx* i rm) j)))))))
+                            (list (list (_cu/ins (cat "mov.f32 " m ", " (_cu/rg "s" (fx* i rm)))))
+                                  (for-n rm (lambda ((j i64)) -> (list str) (list (_cu/ins (cat "max.f32 " m ", " m ", " (_cu/rg "s" (fx+ (fx* i rm) j)))))))
                                   (half-red "max.f32" m)
-                                  (list (ins (cat "mul.f32 " m ", " m ", %f7")) (ins (cat "neg.f32 %f8, " m)) (ins (cat "mov.f32 " sm ", 0f00000000")))
+                                  (list (_cu/ins (cat "mul.f32 " m ", " m ", %f7")) (_cu/ins (cat "neg.f32 %f8, " m)) (_cu/ins (cat "mov.f32 " sm ", 0f00000000")))
                                   (for-n rm (lambda ((j i64)) -> (list str)
-                                              (let ((x (rg "s" (fx+ (fx* i rm) j))))
-                                                (list (ins (cat "fma.rn.f32 " x ", " x ", %f7, %f8")) (ins (cat "ex2.approx.ftz.f32 " x ", " x))
-                                                      (ins (cat "add.f32 " sm ", " sm ", " x))))))
+                                              (let ((x (_cu/rg "s" (fx+ (fx* i rm) j))))
+                                                (list (_cu/ins (cat "fma.rn.f32 " x ", " x ", %f7, %f8")) (_cu/ins (cat "ex2.approx.ftz.f32 " x ", " x))
+                                                      (_cu/ins (cat "add.f32 " sm ", " sm ", " x))))))
                                   (half-red "add.f32" sm)
-                                  (list (ins (cat "rcp.rn.f32 %f8, " sm)))
+                                  (list (_cu/ins (cat "rcp.rn.f32 %f8, " sm)))
                                   (for-n rm (lambda ((j i64)) -> (list str)
-                                              (list (ins (cat "mul.f32 " (rg "s" (fx+ (fx* i rm) j)) ", " (rg "s" (fx+ (fx* i rm) j)) ", %f8")))))
-                                  (list (ins (cat "lg2.approx.ftz.f32 " sm ", " sm)) (ins (cat "add.f32 " m ", " m ", " sm))
-                                        (ins (cat "mul.f32 " m ", " m ", 0f3F317218")))))))))))
+                                              (list (_cu/ins (cat "mul.f32 " (_cu/rg "s" (fx+ (fx* i rm) j)) ", " (_cu/rg "s" (fx+ (fx* i rm) j)) ", %f8")))))
+                                  (list (_cu/ins (cat "lg2.approx.ftz.f32 " sm ", " sm)) (_cu/ins (cat "add.f32 " m ", " m ", " sm))
+                                        (_cu/ins (cat "mul.f32 " m ", " m ", 0f3F317218")))))))))))
 
   ;; Stores L of the micro rows (tx == 0 lanes).
   (def- store-l32 ((rm i64) (lreg str)) -> (list str)
-    (append (list (ins "setp.eq.u32 %p8, %r8, 0") (ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r6")))
+    (append (list (_cu/ins "setp.eq.u32 %p8, %r8, 0") (_cu/ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r6")))
             (addr "%rd60" lreg "%r20" 4)
             (for-n rm (lambda ((i i64)) -> (list str)
-                        (list (ins (cat "and.pred %p9, %p8, " (rg "p" (fx+ 30 i)))) (ins (cat "@%p9 st.global.f32 [%rd60+" (str (fx* 4 i)) "], " (rg "f" (fx+ 50 i)))))))))
+                        (list (_cu/ins (cat "and.pred %p9, %p8, " (_cu/rg "p" (fx+ 30 i)))) (_cu/ins (cat "@%p9 st.global.f32 [%rd60+" (str (fx* 4 i)) "], " (_cu/rg "f" (fx+ 50 i)))))))))
 
   ;; Writes micro-tile family acc into shared at off: transposed ([col][row], tr) or row-major, pitch pp.
   (def- micro-to-smem ((acc str) (rm i64) (pp i64) (off i64) (tr bool)) -> (list str)
     (append
       (if tr
-        (list (ins (cat "mul.lo.u32 %r20, %r8, " (str (fx* rm pp)))) (ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r20")))
-        (list (ins (cat "mul.lo.u32 %r20, %r7, " (str (fx* rm pp)))) (ins (cat "mad.lo.u32 %r20, %r8, " (str rm) ", %r20"))))
-      (list (ins "shl.b32 %r20, %r20, 2") (ins "add.u32 %r20, %r20, %r12"))
+        (list (_cu/ins (cat "mul.lo.u32 %r20, %r8, " (str (fx* rm pp)))) (_cu/ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r20")))
+        (list (_cu/ins (cat "mul.lo.u32 %r20, %r7, " (str (fx* rm pp)))) (_cu/ins (cat "mad.lo.u32 %r20, %r8, " (str rm) ", %r20"))))
+      (list (_cu/ins "shl.b32 %r20, %r20, 2") (_cu/ins "add.u32 %r20, %r20, %r12"))
       (for-n (fx* rm rm) (lambda ((q i64)) -> (list str)
                            (let* ((i (fx/ q rm)) (j (fxmod q rm)) (o (if tr (fx+ (fx* j pp) i) (fx+ (fx* i pp) j))))
-                             (list (ins (cat "st.shared.f32 [%r20+" (str (fx+ off (fx* 4 o))) "], " (rg acc q)))))))))
+                             (list (_cu/ins (cat "st.shared.f32 [%r20+" (str (fx+ off (fx* 4 o))) "], " (_cu/rg acc q)))))))))
 
   ;; Column sums over valid rows of micro-tile family acc, reduced across the CTA into shared out (f32 [sp],
   ;; scaled by mul) via red (f32 [8][sp]).
   (def- colsum32 ((acc str) (rm i64) (sp i64) (red i64) (out i64) (mul str)) -> (list str)
     (cat-lines
-      (list (list (ins (cat "mad.lo.u32 %r20, %r2, " (str sp) ", 0")) (ins (cat "mad.lo.u32 %r20, %r8, " (str rm) ", %r20"))
-                  (ins "shl.b32 %r20, %r20, 2") (ins "add.u32 %r20, %r20, %r12") (ins "and.b32 %r21, %r0, 16") (ins "setp.eq.u32 %p8, %r21, 0"))
+      (list (list (_cu/ins (cat "mad.lo.u32 %r20, %r2, " (str sp) ", 0")) (_cu/ins (cat "mad.lo.u32 %r20, %r8, " (str rm) ", %r20"))
+                  (_cu/ins "shl.b32 %r20, %r20, 2") (_cu/ins "add.u32 %r20, %r20, %r12") (_cu/ins "and.b32 %r21, %r0, 16") (_cu/ins "setp.eq.u32 %p8, %r21, 0"))
             (for-n rm (lambda ((j i64)) -> (list str)
                         (append
-                          (list (ins "mov.f32 %f20, 0f00000000"))
+                          (list (_cu/ins "mov.f32 %f20, 0f00000000"))
                           (for-n rm (lambda ((i i64)) -> (list str)
-                                      (list (ins (cat "@" (rg "p" (fx+ 30 i)) " add.f32 %f20, %f20, " (rg acc (fx+ (fx* i rm) j)))))))
-                          (list (ins "shfl.sync.bfly.b32 %f21, %f20, 16, 31, -1") (ins "add.f32 %f20, %f20, %f21")
-                                (ins (cat "@%p8 st.shared.f32 [%r20+" (str (fx+ red (fx* 4 j))) "], %f20"))))))
-            (list (ins "bar.sync 0") (ins (cat "setp.lt.u32 %p9, %r0, " (str sp))) (ins "shl.b32 %r21, %r0, 2") (ins "add.u32 %r21, %r21, %r12")
-                  (ins "mov.f32 %f20, 0f00000000"))
+                                      (list (_cu/ins (cat "@" (_cu/rg "p" (fx+ 30 i)) " add.f32 %f20, %f20, " (_cu/rg acc (fx+ (fx* i rm) j)))))))
+                          (list (_cu/ins "shfl.sync.bfly.b32 %f21, %f20, 16, 31, -1") (_cu/ins "add.f32 %f20, %f20, %f21")
+                                (_cu/ins (cat "@%p8 st.shared.f32 [%r20+" (str (fx+ red (fx* 4 j))) "], %f20"))))))
+            (list (_cu/ins "bar.sync 0") (_cu/ins (cat "setp.lt.u32 %p9, %r0, " (str sp))) (_cu/ins "shl.b32 %r21, %r0, 2") (_cu/ins "add.u32 %r21, %r21, %r12")
+                  (_cu/ins "mov.f32 %f20, 0f00000000"))
             (for-n 8 (lambda ((w i64)) -> (list str)
-                       (list (ins (cat "@%p9 ld.shared.f32 %f21, [%r21+" (str (fx+ red (fx* 4 (fx* w sp)))) "]")) (ins "@%p9 add.f32 %f20, %f20, %f21"))))
-            (list (ins (cat "mul.f32 %f20, %f20, " mul)) (ins (cat "@%p9 st.shared.f32 [%r21+" (str out) "], %f20")) (ins "bar.sync 0")))))
+                       (list (_cu/ins (cat "@%p9 ld.shared.f32 %f21, [%r21+" (str (fx+ red (fx* 4 (fx* w sp)))) "]")) (_cu/ins "@%p9 add.f32 %f20, %f20, %f21"))))
+            (list (_cu/ins (cat "mul.f32 %f20, %f20, " mul)) (_cu/ins (cat "@%p9 st.shared.f32 [%r21+" (str out) "], %f20")) (_cu/ins "bar.sync 0")))))
 
   ;; f32 prologue: thread grid r7 = ty = tid / 16, r8 = tx = tid % 16; %r9 / %r10 micro-row / micro-col shared bases.
   (def- f32-prologue ((s i64) (rm i64)) -> (list str)
     (append (tid-prologue s t)
-            (list (ins "shr.u32 %r7, %r0, 4") (ins "and.b32 %r8, %r0, 15")
-                  (ins (cat "mul.lo.u32 %r9, %r7, " (str (fx* 4 rm)))) (ins "add.u32 %r9, %r9, %r12")
-                  (ins (cat "mul.lo.u32 %r10, %r8, " (str (fx* 4 rm)))) (ins "add.u32 %r10, %r10, %r12"))))
+            (list (_cu/ins "shr.u32 %r7, %r0, 4") (_cu/ins "and.b32 %r8, %r0, 15")
+                  (_cu/ins (cat "mul.lo.u32 %r9, %r7, " (str (fx* 4 rm)))) (_cu/ins "add.u32 %r9, %r9, %r12")
+                  (_cu/ins (cat "mul.lo.u32 %r10, %r8, " (str (fx* 4 rm)))) (_cu/ins "add.u32 %r10, %r10, %r12"))))
 
   ;; Bias argument register ("" without bias).
   (def- bias-reg ((ps (list any)) (bias bool)) -> str
@@ -1187,7 +1166,7 @@
            (fv (make-fl (slice-reg ps "v" 1) (u32-reg ps "voff" 100) 64 68 vb nil (bias-reg ps bias) (fx* 2 d) 24 72 100)))
       (cat-lines
         (list (micro-to-smem "s" rm pp 0 t) (fl-setup fv s sp (u32-reg ps "ld" 100))
-              (list (ins "shl.b32 %r11, %r8, 4") (ins "add.u32 %r11, %r11, %r12"))
+              (list (_cu/ins "shl.b32 %r11, %r8, 4") (_cu/ins "add.u32 %r11, %r11, %r12"))
               (fpipe vec (fx/ d 64) (lambda ((c i64)) -> (list str) (fl-load fv sp (fx* c 64) (not vec))) (fl-store fv sp)
                      (lambda ((c i64)) -> (list str)
                        (cat-lines
@@ -1195,14 +1174,14 @@
                                (for-n s (lambda ((j i64)) -> (list str)
                                           (append (lds "f" 10 rm "%r9" (fx* 4 (fx* j pp))) (lds "f" 14 4 "%r11" (fx+ vb (fx* 4 (fx* j 68))))
                                                   (outer "o" rm 4 10 14))))
-                               (list (ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r6")) (ins (cat "mul.lo.u32 %r20, %r20, " (u32-reg ps "ldo" 100)))
-                                     (ins "shl.b32 %r21, %r8, 2") (ins "add.u32 %r20, %r20, %r21"))
+                               (list (_cu/ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r6")) (_cu/ins (cat "mul.lo.u32 %r20, %r20, " (u32-reg ps "ldo" 100)))
+                                     (_cu/ins "shl.b32 %r21, %r8, 2") (_cu/ins "add.u32 %r20, %r20, %r21"))
                                (addr "%rd60" (slice-reg ps "o" 1) "%r20" 4)
-                               (list (ins (cat "mul.wide.u32 %rd61, " (u32-reg ps "ldo" 100) ", 4")))
+                               (list (_cu/ins (cat "mul.wide.u32 %rd61, " (u32-reg ps "ldo" 100) ", 4")))
                                (for-n rm (lambda ((i i64)) -> (list str)
-                                           (list (ins (cat "@" (rg "p" (fx+ 30 i)) " st.global.v4.f32 [%rd60+" (str (fx* 4 (fx* c 64))) "], "
-                                                           (regs (list (rg "o" (fx* 4 i)) (rg "o" (fx+ (fx* 4 i) 1)) (rg "o" (fx+ (fx* 4 i) 2)) (rg "o" (fx+ (fx* 4 i) 3))))))
-                                                 (ins "add.u64 %rd60, %rd60, %rd61"))))))))))))
+                                           (list (_cu/ins (cat "@" (_cu/rg "p" (fx+ 30 i)) " st.global.v4.f32 [%rd60+" (str (fx* 4 (fx* c 64))) "], "
+                                                           (regs (list (_cu/rg "o" (fx* 4 i)) (_cu/rg "o" (fx+ (fx* 4 i) 1)) (_cu/rg "o" (fx+ (fx* 4 i) 2)) (_cu/rg "o" (fx+ (fx* 4 i) 3))))))
+                                                 (_cu/ins "add.u64 %rd60, %rd60, %rd61"))))))))))))
 
   ;; Mean-pool phase of the f32 forward: pbar (shared), then 64-column V chunks: m[bh][c] = sum_j pbar[j] V[j][c]
   ;; with 4 key groups per column reduced through shared red2.
@@ -1211,27 +1190,27 @@
            (fv (make-fl (slice-reg ps "v" 1) (u32-reg ps "voff" 100) 64 68 vb nil (if (equal px "%r0") (bias-reg ps bias) "") (fx* 2 d) 24 72 100)))
       (cat-lines
         (list (colsum32 "s" rm sp red pbar (f32-hex (f64/ 1.0 (f64 s)))) (fl-setup fv s sp (if (equal px "%r0") (u32-reg ps "ld" 100) px))
-              (list (ins "and.b32 %r22, %r0, 63") (ins "shr.u32 %r23, %r0, 6") (ins "shl.b32 %r11, %r22, 2") (ins "add.u32 %r11, %r11, %r12")
-                    (ins "shl.b32 %r24, %r23, 8") (ins "add.u32 %r24, %r24, %r11") (ins "setp.lt.u32 %p14, %r0, 64")
-                    (ins "shl.b32 %r26, %r23, 2") (ins "add.u32 %r26, %r26, %r12") (ins (cat "mad.lo.u32 %r27, %r23, " (str (fx* 4 68)) ", %r11")))
+              (list (_cu/ins "and.b32 %r22, %r0, 63") (_cu/ins "shr.u32 %r23, %r0, 6") (_cu/ins "shl.b32 %r11, %r22, 2") (_cu/ins "add.u32 %r11, %r11, %r12")
+                    (_cu/ins "shl.b32 %r24, %r23, 8") (_cu/ins "add.u32 %r24, %r24, %r11") (_cu/ins "setp.lt.u32 %p14, %r0, 64")
+                    (_cu/ins "shl.b32 %r26, %r23, 2") (_cu/ins "add.u32 %r26, %r26, %r12") (_cu/ins (cat "mad.lo.u32 %r27, %r23, " (str (fx* 4 68)) ", %r11")))
               (fpipe vec (fx/ d 64) (lambda ((c i64)) -> (list str) (fl-load fv sp (fx* c 64) (not vec))) (fl-store fv sp)
                      (lambda ((c i64)) -> (list str)
                        (cat-lines
-                         (list (list (ins "mov.f32 %f20, 0f00000000"))
+                         (list (list (_cu/ins "mov.f32 %f20, 0f00000000"))
                                (for-n (fx/ (fx+ s 3) 4)
                                       (lambda ((m i64)) -> (list str)
-                                        (list (ins (cat "add.u32 %r28, %r23, " (str (fx* 4 m)))) (ins (cat "setp.lt.u32 %p9, %r28, " (str s)))
-                                              (ins (cat "@%p9 ld.shared.f32 %f21, [%r26+" (str (fx* 16 m)) "]"))
-                                              (ins (cat "@%p9 ld.shared.f32 %f22, [%r27+" (str (fx+ vb (fx* 16 (fx* m 68)))) "]"))
-                                              (ins "@%p9 fma.rn.f32 %f20, %f21, %f22, %f20"))))
-                               (list (ins (cat "st.shared.f32 [%r24+" (str red2) "], %f20")) (ins "bar.sync 0")
-                                     (ins (cat "@%p14 ld.shared.f32 %f20, [%r11+" (str red2) "]"))
-                                     (ins (cat "@%p14 ld.shared.f32 %f21, [%r11+" (str (fx+ red2 256)) "]")) (ins "@%p14 add.f32 %f20, %f20, %f21")
-                                     (ins (cat "@%p14 ld.shared.f32 %f21, [%r11+" (str (fx+ red2 512)) "]")) (ins "@%p14 add.f32 %f20, %f20, %f21")
-                                     (ins (cat "@%p14 ld.shared.f32 %f21, [%r11+" (str (fx+ red2 768)) "]")) (ins "@%p14 add.f32 %f20, %f20, %f21")
-                                     (ins (cat "mad.lo.u32 %r25, %r5, " (str d) ", %r22")))
+                                        (list (_cu/ins (cat "add.u32 %r28, %r23, " (str (fx* 4 m)))) (_cu/ins (cat "setp.lt.u32 %p9, %r28, " (str s)))
+                                              (_cu/ins (cat "@%p9 ld.shared.f32 %f21, [%r26+" (str (fx* 16 m)) "]"))
+                                              (_cu/ins (cat "@%p9 ld.shared.f32 %f22, [%r27+" (str (fx+ vb (fx* 16 (fx* m 68)))) "]"))
+                                              (_cu/ins "@%p9 fma.rn.f32 %f20, %f21, %f22, %f20"))))
+                               (list (_cu/ins (cat "st.shared.f32 [%r24+" (str red2) "], %f20")) (_cu/ins "bar.sync 0")
+                                     (_cu/ins (cat "@%p14 ld.shared.f32 %f20, [%r11+" (str red2) "]"))
+                                     (_cu/ins (cat "@%p14 ld.shared.f32 %f21, [%r11+" (str (fx+ red2 256)) "]")) (_cu/ins "@%p14 add.f32 %f20, %f20, %f21")
+                                     (_cu/ins (cat "@%p14 ld.shared.f32 %f21, [%r11+" (str (fx+ red2 512)) "]")) (_cu/ins "@%p14 add.f32 %f20, %f20, %f21")
+                                     (_cu/ins (cat "@%p14 ld.shared.f32 %f21, [%r11+" (str (fx+ red2 768)) "]")) (_cu/ins "@%p14 add.f32 %f20, %f20, %f21")
+                                     (_cu/ins (cat "mad.lo.u32 %r25, %r5, " (str d) ", %r22")))
                                (addr "%rd60" (slice-reg ps "m" 1) "%r25" 4)
-                               (list (ins (cat "@%p14 st.global.f32 [%rd60+" (str (fx* 4 (fx* c 64))) "], %f20")))))))))))
+                               (list (_cu/ins (cat "@%p14 st.global.f32 [%rd60+" (str (fx* 4 (fx* c 64))) "], %f20")))))))))))
 
   ;; The strict f32 forward kernel (mode 'o, 'ol, 'm or 'ml; bias adds f32 [3d] to Q / K / V columns).
   (def fa32-fwd-ptx ((s i64) (d i64) (mode sym) (bias bool)) -> (list str)
@@ -1262,56 +1241,56 @@
   ;; columns 16 m + 4 q .. + 3, then a quad reduction; only rows j < sp are stored (u holds sp entries).
   (def- pooled-u32 ((s i64) (sp i64) (d i64) (ps (list any)) (bias bool) (uoff i64)) -> (list str)
     (cat-lines
-      (list (list (ins "shr.u32 %r22, %r0, 2") (ins "and.b32 %r23, %r0, 3") (ins (cat "setp.lt.u32 %p9, %r22, " (str s)))
-                  (ins "selp.b32 %r24, %r22, 0, %p9") (ins "add.u32 %r24, %r24, %r6") (ins "shl.b32 %r25, %r23, 2")
-                  (ins (cat "mad.lo.u32 %r24, %r24, " (u32-reg ps "ld" 100) ", %r25")) (ins (cat "add.u32 %r24, %r24, " (u32-reg ps "voff" 100)))
-                  (ins (cat "mad.lo.u32 %r26, %r5, " (str d) ", %r25")))
+      (list (list (_cu/ins "shr.u32 %r22, %r0, 2") (_cu/ins "and.b32 %r23, %r0, 3") (_cu/ins (cat "setp.lt.u32 %p9, %r22, " (str s)))
+                  (_cu/ins "selp.b32 %r24, %r22, 0, %p9") (_cu/ins "add.u32 %r24, %r24, %r6") (_cu/ins "shl.b32 %r25, %r23, 2")
+                  (_cu/ins (cat "mad.lo.u32 %r24, %r24, " (u32-reg ps "ld" 100) ", %r25")) (_cu/ins (cat "add.u32 %r24, %r24, " (u32-reg ps "voff" 100)))
+                  (_cu/ins (cat "mad.lo.u32 %r26, %r5, " (str d) ", %r25")))
             (addr "%rd60" (slice-reg ps "v" 1) "%r24" 4) (addr "%rd61" (slice-reg ps "g" 1) "%r26" 4)
-            (if bias (append (list (ins (cat "add.u32 %r27, %r25, " (str (fx* 2 d))))) (addr "%rd62" (slice-reg ps "bias" 1) "%r27" 4)) nil)
-            (list (ins "mov.f32 %f20, 0f00000000"))
+            (if bias (append (list (_cu/ins (cat "add.u32 %r27, %r25, " (str (fx* 2 d))))) (addr "%rd62" (slice-reg ps "bias" 1) "%r27" 4)) nil)
+            (list (_cu/ins "mov.f32 %f20, 0f00000000"))
             (for-n (fx/ d 16)
                    (lambda ((m i64)) -> (list str)
                      (append
-                       (list (ins (cat "ld.global.nc.v4.f32 {%f21, %f22, %f23, %f24}, [%rd60+" (str (fx* 64 m)) "]"))
-                             (ins (cat "ld.global.nc.v4.f32 {%f25, %f26, %f27, %f28}, [%rd61+" (str (fx* 64 m)) "]")))
-                       (if bias (cons (ins (cat "ld.global.nc.v4.f32 {%f30, %f31, %f32, %f33}, [%rd62+" (str (fx* 64 m)) "]"))
-                                      (for-n 4 (lambda ((q i64)) -> (list str) (list (ins (cat "add.f32 " (rg "f" (fx+ 21 q)) ", " (rg "f" (fx+ 21 q)) ", " (rg "f" (fx+ 30 q))))))))
+                       (list (_cu/ins (cat "ld.global.nc.v4.f32 {%f21, %f22, %f23, %f24}, [%rd60+" (str (fx* 64 m)) "]"))
+                             (_cu/ins (cat "ld.global.nc.v4.f32 {%f25, %f26, %f27, %f28}, [%rd61+" (str (fx* 64 m)) "]")))
+                       (if bias (cons (_cu/ins (cat "ld.global.nc.v4.f32 {%f30, %f31, %f32, %f33}, [%rd62+" (str (fx* 64 m)) "]"))
+                                      (for-n 4 (lambda ((q i64)) -> (list str) (list (_cu/ins (cat "add.f32 " (_cu/rg "f" (fx+ 21 q)) ", " (_cu/rg "f" (fx+ 21 q)) ", " (_cu/rg "f" (fx+ 30 q))))))))
                          nil)
-                       (for-n 4 (lambda ((q i64)) -> (list str) (list (ins (cat "fma.rn.f32 %f20, " (rg "f" (fx+ 21 q)) ", " (rg "f" (fx+ 25 q)) ", %f20"))))))))
-            (list (ins "shfl.sync.bfly.b32 %f21, %f20, 1, 31, -1") (ins "add.f32 %f20, %f20, %f21")
-                  (ins "shfl.sync.bfly.b32 %f21, %f20, 2, 31, -1") (ins "add.f32 %f20, %f20, %f21")
-                  (ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s))))) (ins "selp.f32 %f20, %f20, 0f00000000, %p9")
-                  (ins "setp.eq.u32 %p8, %r23, 0") (ins (cat "setp.lt.u32 %p10, %r22, " (str sp))) (ins "and.pred %p8, %p8, %p10")
-                  (ins "shl.b32 %r24, %r22, 2") (ins "add.u32 %r24, %r24, %r12") (ins (cat "@%p8 st.shared.f32 [%r24+" (str uoff) "], %f20"))
-                  (ins "bar.sync 0")))))
+                       (for-n 4 (lambda ((q i64)) -> (list str) (list (_cu/ins (cat "fma.rn.f32 %f20, " (_cu/rg "f" (fx+ 21 q)) ", " (_cu/rg "f" (fx+ 25 q)) ", %f20"))))))))
+            (list (_cu/ins "shfl.sync.bfly.b32 %f21, %f20, 1, 31, -1") (_cu/ins "add.f32 %f20, %f20, %f21")
+                  (_cu/ins "shfl.sync.bfly.b32 %f21, %f20, 2, 31, -1") (_cu/ins "add.f32 %f20, %f20, %f21")
+                  (_cu/ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s))))) (_cu/ins "selp.f32 %f20, %f20, 0f00000000, %p9")
+                  (_cu/ins "setp.eq.u32 %p8, %r23, 0") (_cu/ins (cat "setp.lt.u32 %p10, %r22, " (str sp))) (_cu/ins "and.pred %p8, %p8, %p10")
+                  (_cu/ins "shl.b32 %r24, %r22, 2") (_cu/ins "add.u32 %r24, %r24, %r12") (_cu/ins (cat "@%p8 st.shared.f32 [%r24+" (str uoff) "], %f20"))
+                  (_cu/ins "bar.sync 0")))))
 
   ;; P = exp(scale S - L), delta = rowsum(P dP), dS = P (dP - delta) on the micro-tiles ("s" -> P, "t" -> dS).
   (def- p-ds32 ((rm i64) (pooled bool) (lreg str) (uoff i64)) -> (list str)
     (cat-lines
-      (list (list (ins "mul.f32 %f7, %f0, 0f3FB8AA3B") (ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r6")))
+      (list (list (_cu/ins "mul.f32 %f7, %f0, 0f3FB8AA3B") (_cu/ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r6")))
             (addr "%rd60" lreg "%r20" 4)
             (for-n rm (lambda ((i i64)) -> (list str)
-                        (list (ins (cat "mov.f32 " (rg "f" (fx+ 50 i)) ", 0f7F800000"))
-                              (ins (cat "@" (rg "p" (fx+ 30 i)) " ld.global.f32 " (rg "f" (fx+ 50 i)) ", [%rd60+" (str (fx* 4 i)) "]"))
-                              (ins (cat "mul.f32 " (rg "f" (fx+ 50 i)) ", " (rg "f" (fx+ 50 i)) ", 0fBFB8AA3B")))))
+                        (list (_cu/ins (cat "mov.f32 " (_cu/rg "f" (fx+ 50 i)) ", 0f7F800000"))
+                              (_cu/ins (cat "@" (_cu/rg "p" (fx+ 30 i)) " ld.global.f32 " (_cu/rg "f" (fx+ 50 i)) ", [%rd60+" (str (fx* 4 i)) "]"))
+                              (_cu/ins (cat "mul.f32 " (_cu/rg "f" (fx+ 50 i)) ", " (_cu/rg "f" (fx+ 50 i)) ", 0fBFB8AA3B")))))
             (if pooled
               (append (lds "f" 14 rm "%r10" uoff)
-                      (for-n (fx* rm rm) (lambda ((q i64)) -> (list str) (list (ins (cat "mov.f32 " (rg "t" q) ", " (rg "f" (fx+ 14 (fxmod q rm)))))))))
+                      (for-n (fx* rm rm) (lambda ((q i64)) -> (list str) (list (_cu/ins (cat "mov.f32 " (_cu/rg "t" q) ", " (_cu/rg "f" (fx+ 14 (fxmod q rm)))))))))
               nil)
             (for-n rm (lambda ((i i64)) -> (list str)
-                        (let ((dl (rg "f" (fx+ 58 i))))
+                        (let ((dl (_cu/rg "f" (fx+ 58 i))))
                           (cat-lines
-                            (list (list (ins (cat "mov.f32 " dl ", 0f00000000")))
+                            (list (list (_cu/ins (cat "mov.f32 " dl ", 0f00000000")))
                                   (for-n rm (lambda ((j i64)) -> (list str)
-                                              (let ((x (rg "s" (fx+ (fx* i rm) j))))
-                                                (list (ins (cat "selp.f32 " x ", " x ", 0fFF800000, " (rg "p" (fx+ 36 j))))
-                                                      (ins (cat "fma.rn.f32 " x ", " x ", %f7, " (rg "f" (fx+ 50 i))))
-                                                      (ins (cat "ex2.approx.ftz.f32 " x ", " x))
-                                                      (ins (cat "fma.rn.f32 " dl ", " x ", " (rg "t" (fx+ (fx* i rm) j)) ", " dl))))))
+                                              (let ((x (_cu/rg "s" (fx+ (fx* i rm) j))))
+                                                (list (_cu/ins (cat "selp.f32 " x ", " x ", 0fFF800000, " (_cu/rg "p" (fx+ 36 j))))
+                                                      (_cu/ins (cat "fma.rn.f32 " x ", " x ", %f7, " (_cu/rg "f" (fx+ 50 i))))
+                                                      (_cu/ins (cat "ex2.approx.ftz.f32 " x ", " x))
+                                                      (_cu/ins (cat "fma.rn.f32 " dl ", " x ", " (_cu/rg "t" (fx+ (fx* i rm) j)) ", " dl))))))
                                   (half-red "add.f32" dl)
                                   (for-n rm (lambda ((j i64)) -> (list str)
-                                              (let ((y (rg "t" (fx+ (fx* i rm) j))))
-                                                (list (ins (cat "sub.f32 " y ", " y ", " dl)) (ins (cat "mul.f32 " y ", " y ", " (rg "s" (fx+ (fx* i rm) j))))))))))))))))
+                                              (let ((y (_cu/rg "t" (fx+ (fx* i rm) j))))
+                                                (list (_cu/ins (cat "sub.f32 " y ", " y ", " dl)) (_cu/ins (cat "mul.f32 " y ", " y ", " (_cu/rg "s" (fx+ (fx* i rm) j))))))))))))))))
 
   ;; One phase-B product: acc[i][e] (rm x 2) = sum_{k < s} X(k, i) T[k][tx 2 + e]; X from shared at xadr: per-k
   ;; row-major rows (xrow: X(k, i) = M[row i][k], rm scalar loads) or a contiguous row (M[k][ty rm + i]).
@@ -1319,38 +1298,38 @@
     (append (zero-acc "o" (fx* 2 rm))
             (for-n s (lambda ((k i64)) -> (list str)
                        (append (if xrow
-                                 (for-n rm (lambda ((i i64)) -> (list str) (list (ins (cat "ld.shared.f32 " (rg "f" (fx+ 10 i)) ", [" xadr "+" (str (fx+ xoff (fx* 4 (fx+ (fx* i pp) k)))) "]")))))
+                                 (for-n rm (lambda ((i i64)) -> (list str) (list (_cu/ins (cat "ld.shared.f32 " (_cu/rg "f" (fx+ 10 i)) ", [" xadr "+" (str (fx+ xoff (fx* 4 (fx+ (fx* i pp) k)))) "]")))))
                                  (lds "f" 10 rm xadr (fx+ xoff (fx* 4 (fx* k pp)))))
                                (lds "f" 14 2 tadr (fx+ toff (fx* 4 (fx* k 36))))
                                (outer "o" rm 2 10 14))))))
 
   ;; Stores the rm x 2 accumulators (rows ty rm + i < s, optionally scaled by %f0) at column coff + c0 of dqkv.
   (def- kb-store ((rm i64) (scale bool) (out str) (ldd str) (coff str) (c0 i64)) -> (list str)
-    (append (if scale (for-n (fx* 2 rm) (lambda ((i i64)) -> (list str) (list (ins (cat "mul.f32 " (rg "o" i) ", " (rg "o" i) ", %f0"))))) nil)
-            (list (ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r6")) (ins (cat "mul.lo.u32 %r20, %r20, " ldd))
-                  (ins "shl.b32 %r21, %r8, 1") (ins "add.u32 %r20, %r20, %r21") (ins (cat "add.u32 %r20, %r20, " coff)))
-            (addr "%rd60" out "%r20" 4) (list (ins (cat "mul.wide.u32 %rd61, " ldd ", 4")))
+    (append (if scale (for-n (fx* 2 rm) (lambda ((i i64)) -> (list str) (list (_cu/ins (cat "mul.f32 " (_cu/rg "o" i) ", " (_cu/rg "o" i) ", %f0"))))) nil)
+            (list (_cu/ins (cat "mad.lo.u32 %r20, %r7, " (str rm) ", %r6")) (_cu/ins (cat "mul.lo.u32 %r20, %r20, " ldd))
+                  (_cu/ins "shl.b32 %r21, %r8, 1") (_cu/ins "add.u32 %r20, %r20, %r21") (_cu/ins (cat "add.u32 %r20, %r20, " coff)))
+            (addr "%rd60" out "%r20" 4) (list (_cu/ins (cat "mul.wide.u32 %rd61, " ldd ", 4")))
             (for-n rm (lambda ((i i64)) -> (list str)
-                        (list (ins (cat "@" (rg "p" (fx+ 30 i)) " st.global.v2.f32 [%rd60+" (str (fx* 4 c0)) "], {" (rg "o" (fx* 2 i)) ", " (rg "o" (fx+ (fx* 2 i) 1)) "}"))
-                              (ins "add.u64 %rd60, %rd60, %rd61"))))))
+                        (list (_cu/ins (cat "@" (_cu/rg "p" (fx+ 30 i)) " st.global.v2.f32 [%rd60+" (str (fx* 4 c0)) "], {" (_cu/rg "o" (fx* 2 i)) ", " (_cu/rg "o" (fx+ (fx* 2 i) 1)) "}"))
+                              (_cu/ins "add.u64 %rd60, %rd60, %rd61"))))))
 
   ;; Pooled f32 dV[j][c] = csum[j] g[bh][c] / s (all keys j < s, v4 columns).
   (def- pooled-dv32 ((s i64) (d i64) (ps (list any)) (csum i64)) -> (list str)
     (let ((nv (fx/ (fx+ (fx* s (fx/ d 4)) 255) 256)))
       (for-n nv (lambda ((k i64)) -> (list str)
                   (append
-                    (list (ins (cat "add.u32 %r20, %r0, " (str (fx* 256 k)))) (ins (cat "setp.lt.u32 %p8, %r20, " (str (fx* s (fx/ d 4)))))
-                          (ins (cat "div.u32 %r21, %r20, " (str (fx/ d 4)))) (ins (cat "rem.u32 %r22, %r20, " (str (fx/ d 4))))
-                          (ins "shl.b32 %r22, %r22, 2") (ins "shl.b32 %r23, %r21, 2") (ins "add.u32 %r23, %r23, %r12")
-                          (ins (cat "@%p8 ld.shared.f32 %f20, [%r23+" (str csum) "]")) (ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s)))))
-                          (ins (cat "mad.lo.u32 %r24, %r5, " (str d) ", %r22")))
+                    (list (_cu/ins (cat "add.u32 %r20, %r0, " (str (fx* 256 k)))) (_cu/ins (cat "setp.lt.u32 %p8, %r20, " (str (fx* s (fx/ d 4)))))
+                          (_cu/ins (cat "div.u32 %r21, %r20, " (str (fx/ d 4)))) (_cu/ins (cat "rem.u32 %r22, %r20, " (str (fx/ d 4))))
+                          (_cu/ins "shl.b32 %r22, %r22, 2") (_cu/ins "shl.b32 %r23, %r21, 2") (_cu/ins "add.u32 %r23, %r23, %r12")
+                          (_cu/ins (cat "@%p8 ld.shared.f32 %f20, [%r23+" (str csum) "]")) (_cu/ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s)))))
+                          (_cu/ins (cat "mad.lo.u32 %r24, %r5, " (str d) ", %r22")))
                     (addr "%rd60" (slice-reg ps "g" 1) "%r24" 4)
-                    (list (ins "@%p8 ld.global.nc.v4.f32 {%f21, %f22, %f23, %f24}, [%rd60]")
-                          (ins "add.u32 %r21, %r21, %r6") (ins (cat "mul.lo.u32 %r21, %r21, " (u32-reg ps "ldd" 100))) (ins "add.u32 %r21, %r21, %r22")
-                          (ins (cat "add.u32 %r21, %r21, " (u32-reg ps "dvoff" 100))))
+                    (list (_cu/ins "@%p8 ld.global.nc.v4.f32 {%f21, %f22, %f23, %f24}, [%rd60]")
+                          (_cu/ins "add.u32 %r21, %r21, %r6") (_cu/ins (cat "mul.lo.u32 %r21, %r21, " (u32-reg ps "ldd" 100))) (_cu/ins "add.u32 %r21, %r21, %r22")
+                          (_cu/ins (cat "add.u32 %r21, %r21, " (u32-reg ps "dvoff" 100))))
                     (addr "%rd61" (slice-reg ps "dqkv" 1) "%r21" 4)
-                    (for-n 4 (lambda ((q i64)) -> (list str) (list (ins (cat "mul.f32 " (rg "f" (fx+ 21 q)) ", " (rg "f" (fx+ 21 q)) ", %f20")))))
-                    (list (ins "@%p8 st.global.v4.f32 [%rd61], {%f21, %f22, %f23, %f24}")))))))
+                    (for-n 4 (lambda ((q i64)) -> (list str) (list (_cu/ins (cat "mul.f32 " (_cu/rg "f" (fx+ 21 q)) ", " (_cu/rg "f" (fx+ 21 q)) ", %f20")))))
+                    (list (_cu/ins "@%p8 st.global.v4.f32 [%rd61], {%f21, %f22, %f23, %f24}")))))))
 
   ;; Register ceiling of the strict f32 backward kernel: pins S == 64 (constant-folded 4 x 4 tiles) and the biased
   ;; rm = 1 / 2 / 3 shapes where ptxas's occupancy guess spills 8..16 B.
@@ -1378,7 +1357,7 @@
            (gk (make-fl (slice-reg ps "k" 1) (u32-reg ps "koff" 100) 32 36 tt nil br d 40 56 104))
            (gq (make-fl (slice-reg ps "q" 1) (u32-reg ps "qoff" 100) 32 36 tt nil br 0 48 60 120))
            (gdo (make-fl (slice-reg ps "do" 1) (u32-reg ps "dooff" 100) 32 36 tt nil "" 0 56 64 136))
-           (step (lambda ((f Fl) (c i64)) -> (list str) (append (fl-load f sp (fx* c 32) nil) (fl-store f sp) (list (ins "bar.sync 0"))))))
+           (step (lambda ((f Fl) (c i64)) -> (list str) (append (fl-load f sp (fx* c 32) nil) (fl-store f sp) (list (_cu/ins "bar.sync 0"))))))
       (fa-kernel-inline (head-r (fa-bwd-name 'f32 s d mode bias) (decl-params ps) 256 smem (fa32-bwd-maxreg s rm pooled bias)) ps
                         (fa-pre 'f32 s d ps (fx* 3 d))
         (cat-lines
@@ -1397,20 +1376,20 @@
                                    (append (tt-step "s" rm pitch 0 tb kk) (if pooled nil (tt-step "t" rm pitch (fx* 2 tb) (fx* 3 tb) kk)))))))
               (p-ds32 rm pooled (slice-reg ps "l" 1) uoff)
               (micro-to-smem "s" rm pp 0 nil) (micro-to-smem "t" rm pp pb nil)
-              (if pooled (colsum32 "s" rm sp red csum "0f3F800000") (list (ins "bar.sync 0")))
+              (if pooled (colsum32 "s" rm sp red csum "0f3F800000") (list (_cu/ins "bar.sync 0")))
               (fl-setup gk s sp ldr) (fl-setup gq s sp ldr) (if pooled nil (fl-setup gdo s sp (u32-reg ps "ldo" 100)))
-              (list (ins "shl.b32 %r11, %r8, 3") (ins "add.u32 %r11, %r11, %r12")
-                    (ins (cat "mul.lo.u32 %r15, %r7, " (str (fx* 4 (fx* rm pp))))) (ins "add.u32 %r15, %r15, %r12"))
+              (list (_cu/ins "shl.b32 %r11, %r8, 3") (_cu/ins "add.u32 %r11, %r11, %r12")
+                    (_cu/ins (cat "mul.lo.u32 %r15, %r7, " (str (fx* 4 (fx* rm pp))))) (_cu/ins "add.u32 %r15, %r15, %r12"))
               (for-n (fx/ d 32)
                      (lambda ((c i64)) -> (list str)
                        (cat-lines
                          (list (funcall step gk c) (kb-prod s rm pp t "%r15" pb "%r11" tt) (kb-store rm t out ldd (u32-reg ps "dqoff" 100) (fx* c 32))
-                               (list (ins "bar.sync 0"))
+                               (list (_cu/ins "bar.sync 0"))
                                (funcall step gq c) (kb-prod s rm pp nil "%r9" pb "%r11" tt) (kb-store rm t out ldd (u32-reg ps "dkoff" 100) (fx* c 32))
-                               (list (ins "bar.sync 0"))
+                               (list (_cu/ins "bar.sync 0"))
                                (if pooled nil
                                  (append (funcall step gdo c) (kb-prod s rm pp nil "%r9" 0 "%r11" tt) (kb-store rm nil out ldd (u32-reg ps "dvoff" 100) (fx* c 32))
-                                         (list (ins "bar.sync 0"))))))))
+                                         (list (_cu/ins "bar.sync 0"))))))))
               (if pooled (pooled-dv32 s d ps csum) nil))))))
 
   ;; ---------------------------------------------------------------------------
@@ -1419,24 +1398,24 @@
 
   ;; Checks: slice name holds n elements (an immediate).
   (def- chk-imm ((name str) (n i64)) -> (list str)
-    (cons (ins (cat "mov.u64 %rd73, " (str n))) (chk-len name "%rd73" t)))
+    (cons (_cu/ins (cat "mov.u64 %rd73, " (str n))) (chk-len name "%rd73" t)))
 
   ;; Checks: slice name holds u32 register r elements (via %rd73).
   (def- chk-u ((name str) (r str)) -> (list str)
-    (cons (ins (cat "cvt.u64.u32 %rd73, " r)) (chk-len name "%rd73" t)))
+    (cons (_cu/ins (cat "cvt.u64.u32 %rd73, " r)) (chk-len name "%rd73" t)))
 
   ;; Checks: slice name holds rows * w elements (rows = %rd70).
   (def- chk-rw ((name str) (w i64)) -> (list str)
-    (cons (ins (cat "mul.lo.u64 %rd73, %rd70, " (str w))) (chk-len name "%rd73" t)))
+    (cons (_cu/ins (cat "mul.lo.u64 %rd73, %rd70, " (str w))) (chk-len name "%rd73" t)))
 
   ;; Guard head of the 2-D Session kernels: %p125 = blockDim.x != 256 or gridDim.z != 1.
   (def- chk-256 () -> (list str)
-    (append (list (ins "mov.u32 %r190, %ntid.x") (ins "setp.ne.u32 %p125, %r190, 256"))
-            (cons (ins "mov.u32 %r190, %nctaid.z") (chk-ne "%r190" 1))))
+    (append (list (_cu/ins "mov.u32 %r190, %ntid.x") (_cu/ins "setp.ne.u32 %p125, %r190, 256"))
+            (cons (_cu/ins "mov.u32 %r190, %nctaid.z") (chk-ne "%r190" 1))))
 
   ;; Guard head of the 1-D Session kernels: %p125 = blockDim.x != 256, gridDim.y != 1 or gridDim.z != 1.
   (def- chk-256-1d () -> (list str)
-    (append (chk-256) (cons (ins "mov.u32 %r190, %nctaid.y") (chk-ne "%r190" 1))))
+    (append (chk-256) (cons (_cu/ins "mov.u32 %r190, %nctaid.y") (chk-ne "%r190" 1))))
 
   ;; emb-ln-fwd-ptx: ids B s, items vocab d (64-bit row addresses), pos s d, w / b d, y / ydt B s d and xmean B d
   ;; elements (B = gridDim.x), 32-bit row-element indices.
@@ -1452,7 +1431,7 @@
   ;; nbatch s d, gp nbatch d, dpos nb s d and dw / db s nb d elements, 32-bit indices (gp bounds nbatch below 2^27).
   (def- ln-bwd-guard ((s i64) (d i64) (nb i64) (rows bool)) -> (list str)
     (guard (chk-256)
-           (append (list (cons (ins "mov.u32 %r191, %nctaid.x") (chk-ne "%r191" s)) (cons (ins "mov.u32 %r191, %nctaid.y") (chk-ne "%r191" nb))
+           (append (list (cons (_cu/ins "mov.u32 %r191, %nctaid.x") (chk-ne "%r191" s)) (cons (_cu/ins "mov.u32 %r191, %nctaid.y") (chk-ne "%r191" nb))
                          (chk-prod "ids" "%r100" (str s) t) (chk-prod "items" "%r101" (str d) nil) (chk-imm "pos" (fx* s d)) (chk-imm "w" d))
                    (if rows (list (chk-prod "dy" "%r100" (str (fx* s d)) t)) nil)
                    (list (chk-prod "gp" "%r100" (str d) t) (chk-prod "ditems" "%r101" (str d) nil) (chk-imm "dpos" (fx* nb (fx* s d)))
@@ -1462,12 +1441,12 @@
   ;; never wraps), ns rps < 2^32 covering every row, and gridDim.x * 256 in [cols, 2^32] (no shl wrap, no gaps).
   (def- colsum-guard () -> (list str)
     (guard (chk-256)
-           (list (chk-prod "x" "%r100" "%r101" t) (cons (ins "mov.u32 %r191, %nctaid.y") (chk-prod "out" "%r191" "%r101" t))
-                 (cons (ins "mul.wide.u32 %rd70, %r191, %r102") (chk-gt "%rd70" "4294967295"))
-                 (append (chk (list (ins "cvt.u64.u32 %rd74, %r100") (ins "setp.lt.u64 %p124, %rd70, %rd74")))
+           (list (chk-prod "x" "%r100" "%r101" t) (cons (_cu/ins "mov.u32 %r191, %nctaid.y") (chk-prod "out" "%r191" "%r101" t))
+                 (cons (_cu/ins "mul.wide.u32 %rd70, %r191, %r102") (chk-gt "%rd70" "4294967295"))
+                 (append (chk (list (_cu/ins "cvt.u64.u32 %rd74, %r100") (_cu/ins "setp.lt.u64 %p124, %rd70, %rd74")))
                          (chk-gt "%rd74" "4294967288"))
-                 (append (chk (list (ins "mov.u32 %r192, %nctaid.x") (ins "mul.wide.u32 %rd73, %r192, 256")
-                                    (ins "cvt.u64.u32 %rd74, %r101") (ins "setp.lt.u64 %p124, %rd73, %rd74")))
+                 (append (chk (list (_cu/ins "mov.u32 %r192, %nctaid.x") (_cu/ins "mul.wide.u32 %rd73, %r192, 256")
+                                    (_cu/ins "cvt.u64.u32 %rd74, %r101") (_cu/ins "setp.lt.u64 %p124, %rd73, %rd74")))
                          (chk-gt "%rd73" "4294967296")))))
 
   ;; pack-qkv-ptx: w0..w2 n, b0..b2 nb, wqkv 3 n and bqkv 3 nb elements; grid-stride u32 indices never wrap.
@@ -1481,19 +1460,19 @@
   ;; column loop that never wraps.
   (def- rmc-guard ((s i64) (two bool)) -> (list str)
     (guard (chk-head 256 s 1)
-           (append (list (append (list (ins "cvt.u64.u32 %rd74, %r100") (ins "mul.lo.u64 %rd73, %rd70, %rd74")) (chk-len "xa" "%rd73" t)))
+           (append (list (append (list (_cu/ins "cvt.u64.u32 %rd74, %r100") (_cu/ins "mul.lo.u64 %rd73, %rd70, %rd74")) (chk-len "xa" "%rd73" t)))
                    (if two (list (chk-len "xb" "%rd73" t)) nil)
                    (list (chk-prod "user" "%r191" "%r101" t)
-                         (append (list (ins "cvt.u64.u32 %rd74, %r100") (ins "cvt.u64.u32 %rd75, %r101") (ins "add.u64 %rd75, %rd75, %rd74")
-                                       (ins "mul.lo.u64 %rd73, %rd72, %rd75"))
-                                 (chk-len "feat" "%rd73" t) (list (ins "add.u64 %rd75, %rd75, 256")) (chk-gt "%rd75" "4294967296"))))))
+                         (append (list (_cu/ins "cvt.u64.u32 %rd74, %r100") (_cu/ins "cvt.u64.u32 %rd75, %r101") (_cu/ins "add.u64 %rd75, %rd75, %rd74")
+                                       (_cu/ins "mul.lo.u64 %rd73, %rd72, %rd75"))
+                                 (chk-len "feat" "%rd73" t) (list (_cu/ins "add.u64 %rd75, %rd75, 256")) (chk-gt "%rd75" "4294967296"))))))
 
   ;; bce-ptx: single CTA (gridDim == (1, 1, 1)), z / y / dz n and loss 1 elements; the row loop never wraps.
   (def- bce-guard () -> (list str)
     (guard (chk-256-1d)
-           (list (cons (ins "mov.u32 %r191, %nctaid.x") (chk-ne "%r191" 1))
+           (list (cons (_cu/ins "mov.u32 %r191, %nctaid.x") (chk-ne "%r191" 1))
                  (chk-u "z" "%r100") (chk-u "y" "%r100") (chk-u "dz" "%r100") (chk-imm "loss" 1)
-                 (append (list (ins "cvt.u64.u32 %rd74, %r100") (ins "add.u64 %rd74, %rd74, 256")) (chk-gt "%rd74" "4294967296")))))
+                 (append (list (_cu/ins "cvt.u64.u32 %rd74, %r100") (_cu/ins "add.u64 %rd74, %rd74, 256")) (chk-gt "%rd74" "4294967296")))))
 
   ;; head-bwd-ptx: dl nbatch, w1 hid and h1 / dz1 nbatch hid elements, 32-bit indices; the grid-stride loop never wraps.
   (def- head-bwd-guard () -> (list str)
@@ -1505,9 +1484,9 @@
   ;; never wraps.
   (def- pool-bwd-guard () -> (list str)
     (guard (chk-256-1d)
-           (list (append (list (ins "max.u32 %r192, %r100, 1") (ins "sub.u32 %r192, %r192, 1") (ins "mul.wide.u32 %rd73, %r192, %r102")
-                               (ins "cvt.u64.u32 %rd74, %r101") (ins "add.u64 %rd73, %rd73, %rd74") (ins "setp.eq.u32 %p124, %r100, 0")
-                               (ins "selp.b64 %rd73, 0, %rd73, %p124"))
+           (list (append (list (_cu/ins "max.u32 %r192, %r100, 1") (_cu/ins "sub.u32 %r192, %r192, 1") (_cu/ins "mul.wide.u32 %rd73, %r192, %r102")
+                               (_cu/ins "cvt.u64.u32 %rd74, %r101") (_cu/ins "add.u64 %rd73, %rd73, %rd74") (_cu/ins "setp.eq.u32 %p124, %r100, 0")
+                               (_cu/ins "selp.b64 %rd73, 0, %rd73, %p124"))
                          (chk-len "x" "%rd73" t))
                  (chk-prod "out" "%r100" "%r101" t) (chk-loop "%rd73"))))
 
@@ -1523,34 +1502,34 @@
   ;; Warp butterfly sum of v (all 32 lanes).
   (def- warp-sum ((v str)) -> (list str)
     (for-n 5 (lambda ((k i64)) -> (list str)
-               (list (ins (cat "shfl.sync.bfly.b32 %f9, " v ", " (str (fxshr 16 k)) ", 31, -1")) (ins (cat "add.f32 " v ", " v ", %f9"))))))
+               (list (_cu/ins (cat "shfl.sync.bfly.b32 %f9, " v ", " (str (fxshr 16 k)) ", 31, -1")) (_cu/ins (cat "add.f32 " v ", " v ", %f9"))))))
 
   ;; Embedding + position row x0 = items[id] + pos[s] into %f(40 + k) (id = %rd40 checked against vocab %r101;
   ;; an out-of-range id reads a zero item row), then mean / rstd (%f30 / %f31) and xhat into %f(40 + k).
   (def- emb-row ((nk i64) (items str) (pos str) (vocab str) (eps str)) -> (list str)
     (cat-lines
-      (list (list (ins (cat "cvt.u64.u32 %rd41, " vocab)) (ins "setp.lt.u64 %p12, %rd40, %rd41") (ins "selp.b64 %rd40, %rd40, 0, %p12")
-                  (ins (cat "mul.lo.u64 %rd42, %rd40, " (str (fx* 4 (fx* 32 nk))))) (ins (cat "add.u64 %rd42, %rd42, " items))
-                  (ins "mul.wide.u32 %rd43, %r1, 4") (ins "add.u64 %rd42, %rd42, %rd43")
-                  (ins (cat "mul.lo.u32 %r30, %r27, " (str (fx* 32 nk)))) (ins "add.u32 %r30, %r30, %r1"))
+      (list (list (_cu/ins (cat "cvt.u64.u32 %rd41, " vocab)) (_cu/ins "setp.lt.u64 %p12, %rd40, %rd41") (_cu/ins "selp.b64 %rd40, %rd40, 0, %p12")
+                  (_cu/ins (cat "mul.lo.u64 %rd42, %rd40, " (str (fx* 4 (fx* 32 nk))))) (_cu/ins (cat "add.u64 %rd42, %rd42, " items))
+                  (_cu/ins "mul.wide.u32 %rd43, %r1, 4") (_cu/ins "add.u64 %rd42, %rd42, %rd43")
+                  (_cu/ins (cat "mul.lo.u32 %r30, %r27, " (str (fx* 32 nk)))) (_cu/ins "add.u32 %r30, %r30, %r1"))
             (addr "%rd44" pos "%r30" 4)
-            (list (ins "mov.f32 %f30, 0f00000000"))
+            (list (_cu/ins "mov.f32 %f30, 0f00000000"))
             (for-n nk (lambda ((k i64)) -> (list str)
-                        (list (ins (cat "mov.f32 " (rg "f" (fx+ 40 k)) ", 0f00000000"))
-                              (ins (cat "@%p12 ld.global.nc.f32 " (rg "f" (fx+ 40 k)) ", [%rd42+" (str (fx* 128 k)) "]"))
-                              (ins (cat "ld.global.nc.f32 %f32, [%rd44+" (str (fx* 128 k)) "]"))
-                              (ins (cat "add.f32 " (rg "f" (fx+ 40 k)) ", " (rg "f" (fx+ 40 k)) ", %f32"))
-                              (ins (cat "add.f32 %f30, %f30, " (rg "f" (fx+ 40 k)))))))
+                        (list (_cu/ins (cat "mov.f32 " (_cu/rg "f" (fx+ 40 k)) ", 0f00000000"))
+                              (_cu/ins (cat "@%p12 ld.global.nc.f32 " (_cu/rg "f" (fx+ 40 k)) ", [%rd42+" (str (fx* 128 k)) "]"))
+                              (_cu/ins (cat "ld.global.nc.f32 %f32, [%rd44+" (str (fx* 128 k)) "]"))
+                              (_cu/ins (cat "add.f32 " (_cu/rg "f" (fx+ 40 k)) ", " (_cu/rg "f" (fx+ 40 k)) ", %f32"))
+                              (_cu/ins (cat "add.f32 %f30, %f30, " (_cu/rg "f" (fx+ 40 k)))))))
             (warp-sum "%f30")
-            (list (ins (cat "mul.f32 %f30, %f30, " (f32-hex (f64/ 1.0 (f64 (fx* 32 nk)))))) (ins "mov.f32 %f31, 0f00000000"))
+            (list (_cu/ins (cat "mul.f32 %f30, %f30, " (f32-hex (f64/ 1.0 (f64 (fx* 32 nk)))))) (_cu/ins "mov.f32 %f31, 0f00000000"))
             (for-n nk (lambda ((k i64)) -> (list str)
-                        (list (ins (cat "sub.f32 " (rg "f" (fx+ 40 k)) ", " (rg "f" (fx+ 40 k)) ", %f30"))
-                              (ins (cat "fma.rn.f32 %f31, " (rg "f" (fx+ 40 k)) ", " (rg "f" (fx+ 40 k)) ", %f31")))))
+                        (list (_cu/ins (cat "sub.f32 " (_cu/rg "f" (fx+ 40 k)) ", " (_cu/rg "f" (fx+ 40 k)) ", %f30"))
+                              (_cu/ins (cat "fma.rn.f32 %f31, " (_cu/rg "f" (fx+ 40 k)) ", " (_cu/rg "f" (fx+ 40 k)) ", %f31")))))
             (warp-sum "%f31")
-            (list (ins (cat "fma.rn.f32 %f31, %f31, " (f32-hex (f64/ 1.0 (f64 (fx* 32 nk)))) ", " eps))
-                  (ins "sqrt.rn.f32 %f31, %f31") (ins "rcp.rn.f32 %f31, %f31"))
+            (list (_cu/ins (cat "fma.rn.f32 %f31, %f31, " (f32-hex (f64/ 1.0 (f64 (fx* 32 nk)))) ", " eps))
+                  (_cu/ins "sqrt.rn.f32 %f31, %f31") (_cu/ins "rcp.rn.f32 %f31, %f31"))
             (for-n nk (lambda ((k i64)) -> (list str)
-                        (list (ins (cat "mul.f32 " (rg "f" (fx+ 40 k)) ", " (rg "f" (fx+ 40 k)) ", %f31"))))))))
+                        (list (_cu/ins (cat "mul.f32 " (_cu/rg "f" (fx+ 40 k)) ", " (_cu/rg "f" (fx+ 40 k)) ", %f31"))))))))
 
   ;; Fused embedding + positions + LayerNorm forward entry name (outs: 'f32, 'dt or 'both; mean: per-batch mean_s).
   (def emb-ln-fwd-name ((odt sym) (s i64) (d i64) (outs sym) (mean bool)) -> str
@@ -1568,31 +1547,31 @@
   ;; Per-warp row loop over rows w, w + 8, ... < s of batch bh (labels tag); body uses %r27 = row in batch,
   ;; %r28 = global row.
   (def- row-loop ((tag str) (s i64) (body (list str))) -> (list str)
-    (append (list (ins "mov.u32 %r27, %r2") (cat "L" tag "_top:") (ins (cat "setp.ge.u32 %p13, %r27, " (str s))) (ins (cat "@%p13 bra.uni L" tag "_end"))
-                  (ins "add.u32 %r28, %r6, %r27"))
+    (append (list (_cu/ins "mov.u32 %r27, %r2") (cat "L" tag "_top:") (_cu/ins (cat "setp.ge.u32 %p13, %r27, " (str s))) (_cu/ins (cat "@%p13 bra.uni L" tag "_end"))
+                  (_cu/ins "add.u32 %r28, %r6, %r27"))
             body
-            (list (ins "add.u32 %r27, %r27, 8") (ins (cat "bra.uni L" tag "_top")) (cat "L" tag "_end:"))))
+            (list (_cu/ins "add.u32 %r27, %r27, 8") (_cu/ins (cat "bra.uni L" tag "_top")) (cat "L" tag "_end:"))))
 
   ;; Reduces per-warp column accumulators %f(base + k) across the 8 warps through shared (f32 [8][d]) and stores
   ;; sum * mul to out + (row0 * d + c) * 4 for c < d (row0 register).
   (def- cta-col-reduce ((nk i64) (base i64) (soff i64) (out str) (row0 str) (mul str)) -> (list str)
     (let ((d (fx* 32 nk)))
       (cat-lines
-        (list (list (ins (cat "mul.lo.u32 %r20, %r2, " (str (fx* 4 d)))) (ins "shl.b32 %r21, %r1, 2") (ins "add.u32 %r20, %r20, %r21")
-                    (ins "add.u32 %r20, %r20, %r12"))
-              (for-n nk (lambda ((k i64)) -> (list str) (list (ins (cat "st.shared.f32 [%r20+" (str (fx+ soff (fx* 128 k))) "], " (rg "f" (fx+ base k)))))))
-              (list (ins "bar.sync 0"))
+        (list (list (_cu/ins (cat "mul.lo.u32 %r20, %r2, " (str (fx* 4 d)))) (_cu/ins "shl.b32 %r21, %r1, 2") (_cu/ins "add.u32 %r20, %r20, %r21")
+                    (_cu/ins "add.u32 %r20, %r20, %r12"))
+              (for-n nk (lambda ((k i64)) -> (list str) (list (_cu/ins (cat "st.shared.f32 [%r20+" (str (fx+ soff (fx* 128 k))) "], " (_cu/rg "f" (fx+ base k)))))))
+              (list (_cu/ins "bar.sync 0"))
               (for-n (fx/ (fx+ d 255) 256)
                      (lambda ((q i64)) -> (list str)
                        (append
-                         (list (ins (cat "add.u32 %r22, %r0, " (str (fx* 256 q)))) (ins (cat "setp.lt.u32 %p8, %r22, " (str d)))
-                               (ins "shl.b32 %r23, %r22, 2") (ins "add.u32 %r23, %r23, %r12") (ins "mov.f32 %f20, 0f00000000"))
+                         (list (_cu/ins (cat "add.u32 %r22, %r0, " (str (fx* 256 q)))) (_cu/ins (cat "setp.lt.u32 %p8, %r22, " (str d)))
+                               (_cu/ins "shl.b32 %r23, %r22, 2") (_cu/ins "add.u32 %r23, %r23, %r12") (_cu/ins "mov.f32 %f20, 0f00000000"))
                          (for-n 8 (lambda ((w i64)) -> (list str)
-                                    (list (ins (cat "@%p8 ld.shared.f32 %f21, [%r23+" (str (fx+ soff (fx* 4 (fx* w d)))) "]")) (ins "add.f32 %f20, %f20, %f21"))))
-                         (list (ins (cat "mul.f32 %f20, %f20, " mul)) (ins (cat "mad.lo.u32 %r24, " row0 ", " (str d) ", %r22")))
+                                    (list (_cu/ins (cat "@%p8 ld.shared.f32 %f21, [%r23+" (str (fx+ soff (fx* 4 (fx* w d)))) "]")) (_cu/ins "add.f32 %f20, %f20, %f21"))))
+                         (list (_cu/ins (cat "mul.f32 %f20, %f20, " mul)) (_cu/ins (cat "mad.lo.u32 %r24, " row0 ", " (str d) ", %r22")))
                          (addr "%rd60" out "%r24" 4)
-                         (list (ins "@%p8 st.global.f32 [%rd60], %f20")))))
-              (list (ins "bar.sync 0"))))))
+                         (list (_cu/ins "@%p8 st.global.f32 [%rd60], %f20")))))
+              (list (_cu/ins "bar.sync 0"))))))
 
   ;; Fused embedding + positions + LayerNorm forward (one CTA per batch row group of s rows); a 16-bit ydt output
   ;; needs a 16-bit odt (f32 with outs 'dt / 'both is rejected rather than silently writing nothing).
@@ -1604,29 +1583,29 @@
       (cat-lines
         (list (head (emb-ln-fwd-name odt s d outs mean) (decl-params ps) 256 (if mean (fx* 32 d) 0))
               (load-params ps 1 100) (emb-ln-guard s d outs mean) (tid-prologue s mean)
-              (for-n nk (lambda ((k i64)) -> (list str) (list (ins (cat "mov.f32 " (rg "f" (fx+ 80 k)) ", 0f00000000")))))
+              (for-n nk (lambda ((k i64)) -> (list str) (list (_cu/ins (cat "mov.f32 " (_cu/rg "f" (fx+ 80 k)) ", 0f00000000")))))
               (row-loop "e" s
                         (cat-lines
-                          (list (addr "%rd45" (slice-reg ps "ids" 1) "%r28" 8) (list (ins "ld.global.nc.u64 %rd40, [%rd45]"))
+                          (list (addr "%rd45" (slice-reg ps "ids" 1) "%r28" 8) (list (_cu/ins "ld.global.nc.u64 %rd40, [%rd45]"))
                                 (emb-row nk (slice-reg ps "items" 1) (slice-reg ps "pos" 1) (u32-reg ps "vocab" 100) eps)
-                                (list (ins "mul.wide.u32 %rd46, %r1, 4") (ins (cat "add.u64 %rd46, %rd46, " (slice-reg ps "w" 1)))
-                                      (ins "mul.wide.u32 %rd47, %r1, 4") (ins (cat "add.u64 %rd47, %rd47, " (slice-reg ps "b" 1)))
-                                      (ins (cat "mul.lo.u32 %r29, %r28, " (str d))) (ins "add.u32 %r29, %r29, %r1"))
+                                (list (_cu/ins "mul.wide.u32 %rd46, %r1, 4") (_cu/ins (cat "add.u64 %rd46, %rd46, " (slice-reg ps "w" 1)))
+                                      (_cu/ins "mul.wide.u32 %rd47, %r1, 4") (_cu/ins (cat "add.u64 %rd47, %rd47, " (slice-reg ps "b" 1)))
+                                      (_cu/ins (cat "mul.lo.u32 %r29, %r28, " (str d))) (_cu/ins "add.u32 %r29, %r29, %r1"))
                                 (if (or (eq outs 'f32) (eq outs 'both)) (addr "%rd48" (slice-reg ps "y" 1) "%r29" 4) nil)
                                 (if (or (eq outs 'dt) (eq outs 'both)) (addr "%rd49" (slice-reg ps "ydt" 1) "%r29" 2) nil)
                                 (for-n nk (lambda ((k i64)) -> (list str)
-                                            (let ((x (rg "f" (fx+ 40 k))))
+                                            (let ((x (_cu/rg "f" (fx+ 40 k))))
                                               (append
-                                                (list (ins (cat "ld.global.nc.f32 %f32, [%rd46+" (str (fx* 128 k)) "]"))
-                                                      (ins (cat "ld.global.nc.f32 %f33, [%rd47+" (str (fx* 128 k)) "]"))
-                                                      (ins (cat "fma.rn.f32 " x ", " x ", %f32, %f33"))
-                                                      (ins (cat "add.f32 " (rg "f" (fx+ 80 k)) ", " (rg "f" (fx+ 80 k)) ", " x)))
-                                                (if (or (eq outs 'f32) (eq outs 'both)) (list (ins (cat "st.global.f32 [%rd48+" (str (fx* 128 k)) "], " x))) nil)
+                                                (list (_cu/ins (cat "ld.global.nc.f32 %f32, [%rd46+" (str (fx* 128 k)) "]"))
+                                                      (_cu/ins (cat "ld.global.nc.f32 %f33, [%rd47+" (str (fx* 128 k)) "]"))
+                                                      (_cu/ins (cat "fma.rn.f32 " x ", " x ", %f32, %f33"))
+                                                      (_cu/ins (cat "add.f32 " (_cu/rg "f" (fx+ 80 k)) ", " (_cu/rg "f" (fx+ 80 k)) ", " x)))
+                                                (if (or (eq outs 'f32) (eq outs 'both)) (list (_cu/ins (cat "st.global.f32 [%rd48+" (str (fx* 128 k)) "], " x))) nil)
                                                 (if (or (eq outs 'dt) (eq outs 'both))
-                                                  (list (ins (cat "cvt.rn." (str odt) ".f32 %h1, " x)) (ins (cat "st.global.b16 [%rd49+" (str (fx* 64 k)) "], %h1")))
+                                                  (list (_cu/ins (cat "cvt.rn." (str odt) ".f32 %h1, " x)) (_cu/ins (cat "st.global.b16 [%rd49+" (str (fx* 64 k)) "], %h1")))
                                                   nil))))))))
               (if mean (cta-col-reduce nk 80 0 (slice-reg ps "xmean" 1) "%r5" (f32-hex (f64/ 1.0 (f64 s)))) nil)
-              (list (ins "ret") "}")))))
+              (list (_cu/ins "ret") "}")))))
 
   ;; Number of batch splits of ln-bwd-emb (grid y).
   (def ln-bwd-nb () -> i64 8)
@@ -1652,47 +1631,47 @@
            (gs (u32-reg ps "nbatch" 100)))
       (cat-lines
         (list (head (ln-bwd-emb-name s d rows) (decl-params ps) 256 (fx* 96 d))
-              (list (ins "ld.param.f32 %f0, [p_eps]") (ins "ld.param.f32 %f1, [p_gscale]"))
+              (list (_cu/ins "ld.param.f32 %f0, [p_eps]") (_cu/ins "ld.param.f32 %f1, [p_gscale]"))
               (load-params (ln-drop-f32 ps) 1 100) (ln-bwd-guard s d nb rows) (tid-prologue 1 t)
-              (list (ins "mov.u32 %r27, %ctaid.x") (ins "mov.u32 %r26, %ctaid.y")
-                    (ins (cat "add.u32 %r25, " gs ", " (str (fx- nb 1)))) (ins (cat "div.u32 %r25, %r25, " (str nb)))
-                    (ins "mul.lo.u32 %r24, %r26, %r25") (ins "add.u32 %r23, %r24, %r25") (ins (cat "min.u32 %r23, %r23, " gs))
-                    (ins "add.u32 %r24, %r24, %r2"))
-              (for-n (fx* 3 nk) (lambda ((k i64)) -> (list str) (list (ins (cat "mov.f32 " (rg "f" (fx+ 80 k)) ", 0f00000000")))))
-              (list "Lb_top:" (ins "setp.ge.u32 %p13, %r24, %r23") (ins "@%p13 bra.uni Lb_end")
-                    (ins (cat "mad.lo.u32 %r28, %r24, " (str s) ", %r27")))
-              (addr "%rd45" (slice-reg ps "ids" 1) "%r28" 8) (list (ins "ld.global.nc.u64 %rd40, [%rd45]"))
+              (list (_cu/ins "mov.u32 %r27, %ctaid.x") (_cu/ins "mov.u32 %r26, %ctaid.y")
+                    (_cu/ins (cat "add.u32 %r25, " gs ", " (str (fx- nb 1)))) (_cu/ins (cat "div.u32 %r25, %r25, " (str nb)))
+                    (_cu/ins "mul.lo.u32 %r24, %r26, %r25") (_cu/ins "add.u32 %r23, %r24, %r25") (_cu/ins (cat "min.u32 %r23, %r23, " gs))
+                    (_cu/ins "add.u32 %r24, %r24, %r2"))
+              (for-n (fx* 3 nk) (lambda ((k i64)) -> (list str) (list (_cu/ins (cat "mov.f32 " (_cu/rg "f" (fx+ 80 k)) ", 0f00000000")))))
+              (list "Lb_top:" (_cu/ins "setp.ge.u32 %p13, %r24, %r23") (_cu/ins "@%p13 bra.uni Lb_end")
+                    (_cu/ins (cat "mad.lo.u32 %r28, %r24, " (str s) ", %r27")))
+              (addr "%rd45" (slice-reg ps "ids" 1) "%r28" 8) (list (_cu/ins "ld.global.nc.u64 %rd40, [%rd45]"))
               (emb-row nk (slice-reg ps "items" 1) (slice-reg ps "pos" 1) (u32-reg ps "vocab" 100) "%f0")
-              (list (ins (cat "mul.lo.u64 %rd50, %rd40, " (str (fx* 4 d)))) (ins (cat "add.u64 %rd50, %rd50, " (slice-reg ps "ditems" 1)))
-                    (ins "add.u64 %rd50, %rd50, %rd43")
-                    (ins (cat "mul.lo.u32 %r29, %r28, " (str d))) (ins "add.u32 %r29, %r29, %r1")
-                    (ins (cat "mad.lo.u32 %r30, %r24, " (str d) ", %r1")))
+              (list (_cu/ins (cat "mul.lo.u64 %rd50, %rd40, " (str (fx* 4 d)))) (_cu/ins (cat "add.u64 %rd50, %rd50, " (slice-reg ps "ditems" 1)))
+                    (_cu/ins "add.u64 %rd50, %rd50, %rd43")
+                    (_cu/ins (cat "mul.lo.u32 %r29, %r28, " (str d))) (_cu/ins "add.u32 %r29, %r29, %r1")
+                    (_cu/ins (cat "mad.lo.u32 %r30, %r24, " (str d) ", %r1")))
               (if rows (addr "%rd48" (slice-reg ps "dy" 1) "%r29" 4) nil)
               (addr "%rd49" (slice-reg ps "gp" 1) "%r30" 4)
-              (list (ins (cat "mul.wide.u32 %rd46, %r1, 4")) (ins (cat "add.u64 %rd46, %rd46, " (slice-reg ps "w" 1)))
-                    (ins "mov.f32 %f34, 0f00000000") (ins "mov.f32 %f35, 0f00000000"))
+              (list (_cu/ins (cat "mul.wide.u32 %rd46, %r1, 4")) (_cu/ins (cat "add.u64 %rd46, %rd46, " (slice-reg ps "w" 1)))
+                    (_cu/ins "mov.f32 %f34, 0f00000000") (_cu/ins "mov.f32 %f35, 0f00000000"))
               (for-n nk (lambda ((k i64)) -> (list str)
-                          (let ((x (rg "f" (fx+ 40 k))) (g (rg "f" (fx+ 60 k))) (o (str (fx* 128 k))))
+                          (let ((x (_cu/rg "f" (fx+ 40 k))) (g (_cu/rg "f" (fx+ 60 k))) (o (str (fx* 128 k))))
                             (append
-                              (list (ins (cat "ld.global.nc.f32 " g ", [%rd49+" o "]")) (ins (cat "mul.f32 " g ", " g ", %f1")))
-                              (if rows (list (ins (cat "ld.global.nc.f32 %f32, [%rd48+" o "]")) (ins (cat "add.f32 " g ", " g ", %f32"))) nil)
-                              (list (ins (cat "fma.rn.f32 " (rg "f" (fx+ 80 (fx+ nk k))) ", " g ", " x ", " (rg "f" (fx+ 80 (fx+ nk k)))))
-                                    (ins (cat "add.f32 " (rg "f" (fx+ 80 (fx+ (fx* 2 nk) k))) ", " (rg "f" (fx+ 80 (fx+ (fx* 2 nk) k))) ", " g))
-                                    (ins (cat "ld.global.nc.f32 %f32, [%rd46+" o "]")) (ins (cat "mul.f32 " g ", " g ", %f32"))
-                                    (ins (cat "add.f32 %f34, %f34, " g)) (ins (cat "fma.rn.f32 %f35, " g ", " x ", %f35")))))))
+                              (list (_cu/ins (cat "ld.global.nc.f32 " g ", [%rd49+" o "]")) (_cu/ins (cat "mul.f32 " g ", " g ", %f1")))
+                              (if rows (list (_cu/ins (cat "ld.global.nc.f32 %f32, [%rd48+" o "]")) (_cu/ins (cat "add.f32 " g ", " g ", %f32"))) nil)
+                              (list (_cu/ins (cat "fma.rn.f32 " (_cu/rg "f" (fx+ 80 (fx+ nk k))) ", " g ", " x ", " (_cu/rg "f" (fx+ 80 (fx+ nk k)))))
+                                    (_cu/ins (cat "add.f32 " (_cu/rg "f" (fx+ 80 (fx+ (fx* 2 nk) k))) ", " (_cu/rg "f" (fx+ 80 (fx+ (fx* 2 nk) k))) ", " g))
+                                    (_cu/ins (cat "ld.global.nc.f32 %f32, [%rd46+" o "]")) (_cu/ins (cat "mul.f32 " g ", " g ", %f32"))
+                                    (_cu/ins (cat "add.f32 %f34, %f34, " g)) (_cu/ins (cat "fma.rn.f32 %f35, " g ", " x ", %f35")))))))
               (warp-sum "%f34") (warp-sum "%f35")
-              (list (ins (cat "mul.f32 %f34, %f34, " (f32-hex (f64/ 1.0 (f64 d))))) (ins (cat "mul.f32 %f35, %f35, " (f32-hex (f64/ 1.0 (f64 d))))))
+              (list (_cu/ins (cat "mul.f32 %f34, %f34, " (f32-hex (f64/ 1.0 (f64 d))))) (_cu/ins (cat "mul.f32 %f35, %f35, " (f32-hex (f64/ 1.0 (f64 d))))))
               (for-n nk (lambda ((k i64)) -> (list str)
-                          (let ((x (rg "f" (fx+ 40 k))) (g (rg "f" (fx+ 60 k))))
-                            (list (ins (cat "sub.f32 " g ", " g ", %f34")) (ins (cat "mul.f32 %f36, " x ", %f35")) (ins (cat "sub.f32 " g ", " g ", %f36"))
-                                  (ins (cat "mul.f32 " g ", " g ", %f31")) (ins (cat "add.f32 " (rg "f" (fx+ 80 k)) ", " (rg "f" (fx+ 80 k)) ", " g))
-                                  (ins (cat "@%p12 red.global.add.f32 [%rd50+" (str (fx* 128 k)) "], " g))))))
-              (list (ins "add.u32 %r24, %r24, 8") (ins "bra.uni Lb_top") "Lb_end:"
-                    (ins (cat "mad.lo.u32 %r31, %r26, " (str s) ", %r27")) (ins (cat "mad.lo.u32 %r32, %r27, " (str nb) ", %r26")))
+                          (let ((x (_cu/rg "f" (fx+ 40 k))) (g (_cu/rg "f" (fx+ 60 k))))
+                            (list (_cu/ins (cat "sub.f32 " g ", " g ", %f34")) (_cu/ins (cat "mul.f32 %f36, " x ", %f35")) (_cu/ins (cat "sub.f32 " g ", " g ", %f36"))
+                                  (_cu/ins (cat "mul.f32 " g ", " g ", %f31")) (_cu/ins (cat "add.f32 " (_cu/rg "f" (fx+ 80 k)) ", " (_cu/rg "f" (fx+ 80 k)) ", " g))
+                                  (_cu/ins (cat "@%p12 red.global.add.f32 [%rd50+" (str (fx* 128 k)) "], " g))))))
+              (list (_cu/ins "add.u32 %r24, %r24, 8") (_cu/ins "bra.uni Lb_top") "Lb_end:"
+                    (_cu/ins (cat "mad.lo.u32 %r31, %r26, " (str s) ", %r27")) (_cu/ins (cat "mad.lo.u32 %r32, %r27, " (str nb) ", %r26")))
               (cta-col-reduce nk 80 0 (slice-reg ps "dpos" 1) "%r31" "0f3F800000")
               (cta-col-reduce nk (fx+ 80 nk) 0 (slice-reg ps "dw" 1) "%r32" "0f3F800000")
               (cta-col-reduce nk (fx+ 80 (fx* 2 nk)) 0 (slice-reg ps "db" 1) "%r32" "0f3F800000")
-              (list (ins "ret") "}")))))
+              (list (_cu/ins "ret") "}")))))
 
   ;; Drops the f32 scalar arguments (loaded explicitly by kernels with two of them).
   (def- ln-drop-f32 ((ps (list any))) -> (list any)
@@ -1715,26 +1694,26 @@
     (let* ((_d (if (fa-dt-ok-p idt) t (error (cat "colsum: bad dtype " (str idt))))) (ps (colsum-params)) (esz (if (eq idt 'f32) 4 2)))
       (cat-lines
         (list (head (colsum-name idt) (decl-params ps) 256 0) (load-params ps 1 100) (colsum-guard) (tid-prologue 1 nil)
-              (list (ins "mov.u32 %r7, %ctaid.x") (ins "shl.b32 %r7, %r7, 8") (ins "add.u32 %r7, %r7, %r0")
-                    (ins "setp.ge.u32 %p1, %r7, %r101") (ins "@%p1 bra Lc_end")
-                    (ins "mov.u32 %r8, %ctaid.y") (ins "mul.lo.u32 %r9, %r8, %r102") (ins "add.u32 %r10, %r9, %r102") (ins "min.u32 %r10, %r10, %r100")
-                    (ins "mad.lo.u32 %r11, %r9, %r101, %r7"))
+              (list (_cu/ins "mov.u32 %r7, %ctaid.x") (_cu/ins "shl.b32 %r7, %r7, 8") (_cu/ins "add.u32 %r7, %r7, %r0")
+                    (_cu/ins "setp.ge.u32 %p1, %r7, %r101") (_cu/ins "@%p1 bra Lc_end")
+                    (_cu/ins "mov.u32 %r8, %ctaid.y") (_cu/ins "mul.lo.u32 %r9, %r8, %r102") (_cu/ins "add.u32 %r10, %r9, %r102") (_cu/ins "min.u32 %r10, %r10, %r100")
+                    (_cu/ins "mad.lo.u32 %r11, %r9, %r101, %r7"))
               (addr "%rd10" "%rd1" "%r11" esz)
-              (list (ins (cat "mul.wide.u32 %rd11, %r101, " (str esz))) (ins "mov.f32 %f20, 0f00000000")
-                    "Lc_top:" (ins "setp.ge.u32 %p2, %r9, %r10") (ins "@%p2 bra.uni Lc_done") (ins "mov.u64 %rd12, %rd10"))
+              (list (_cu/ins (cat "mul.wide.u32 %rd11, %r101, " (str esz))) (_cu/ins "mov.f32 %f20, 0f00000000")
+                    "Lc_top:" (_cu/ins "setp.ge.u32 %p2, %r9, %r10") (_cu/ins "@%p2 bra.uni Lc_done") (_cu/ins "mov.u64 %rd12, %rd10"))
               (for-n 8 (lambda ((q i64)) -> (list str)
                          (append
-                           (list (ins (cat "add.u32 %r12, %r9, " (str q))) (ins (cat "setp.lt.u32 " (rg "p" (fx+ 3 q)) ", %r12, %r10"))
-                                 (ins (cat "mov.f32 " (rg "f" (fx+ 21 q)) ", 0f00000000")))
-                           (if (eq idt 'f32) (list (ins (cat "@" (rg "p" (fx+ 3 q)) " ld.global.nc.f32 " (rg "f" (fx+ 21 q)) ", [%rd12]")))
-                             (list (ins "mov.b16 %h0, 0") (ins (cat "@" (rg "p" (fx+ 3 q)) " ld.global.nc.b16 %h0, [%rd12]"))
-                                   (if (eq idt 'bf16) (ins (cat "mov.b32 " (rg "f" (fx+ 21 q)) ", {%h2, %h0}")) (ins (cat "cvt.f32.f16 " (rg "f" (fx+ 21 q)) ", %h0")))))
-                           (list (ins "add.u64 %rd12, %rd12, %rd11")))))
-              (for-n 8 (lambda ((q i64)) -> (list str) (list (ins (cat "add.f32 %f20, %f20, " (rg "f" (fx+ 21 q)))))))
-              (list (ins "mov.u64 %rd10, %rd12") (ins "add.u32 %r9, %r9, 8") (ins "bra.uni Lc_top")
-                    "Lc_done:" (ins "mad.lo.u32 %r12, %r8, %r101, %r7"))
+                           (list (_cu/ins (cat "add.u32 %r12, %r9, " (str q))) (_cu/ins (cat "setp.lt.u32 " (_cu/rg "p" (fx+ 3 q)) ", %r12, %r10"))
+                                 (_cu/ins (cat "mov.f32 " (_cu/rg "f" (fx+ 21 q)) ", 0f00000000")))
+                           (if (eq idt 'f32) (list (_cu/ins (cat "@" (_cu/rg "p" (fx+ 3 q)) " ld.global.nc.f32 " (_cu/rg "f" (fx+ 21 q)) ", [%rd12]")))
+                             (list (_cu/ins "mov.b16 %h0, 0") (_cu/ins (cat "@" (_cu/rg "p" (fx+ 3 q)) " ld.global.nc.b16 %h0, [%rd12]"))
+                                   (if (eq idt 'bf16) (_cu/ins (cat "mov.b32 " (_cu/rg "f" (fx+ 21 q)) ", {%h2, %h0}")) (_cu/ins (cat "cvt.f32.f16 " (_cu/rg "f" (fx+ 21 q)) ", %h0")))))
+                           (list (_cu/ins "add.u64 %rd12, %rd12, %rd11")))))
+              (for-n 8 (lambda ((q i64)) -> (list str) (list (_cu/ins (cat "add.f32 %f20, %f20, " (_cu/rg "f" (fx+ 21 q)))))))
+              (list (_cu/ins "mov.u64 %rd10, %rd12") (_cu/ins "add.u32 %r9, %r9, 8") (_cu/ins "bra.uni Lc_top")
+                    "Lc_done:" (_cu/ins "mad.lo.u32 %r12, %r8, %r101, %r7"))
               (addr "%rd13" "%rd2" "%r12" 4)
-              (list (ins "st.global.f32 [%rd13], %f20") "Lc_end:" (ins "ret") "}")))))
+              (list (_cu/ins "st.global.f32 [%rd13], %f20") "Lc_end:" (_cu/ins "ret") "}")))))
 
   ;; QKV packing entry name.
   (def pack-qkv-name ((idt sym) (odt sym)) -> str (cat "alien_pack_qkv_" (str idt) "_" (str odt)))
@@ -1748,15 +1727,15 @@
   ;; Loads element %r(idx) of a slice of dtype dt at %rd(base) into %f20.
   (def- ld-elem ((dt sym) (base str) (idx str)) -> (list str)
     (append (addr "%rd60" base idx (if (eq dt 'f32) 4 2))
-            (cond ((eq dt 'f32) (list (ins "ld.global.nc.f32 %f20, [%rd60]")))
-                  ((eq dt 'bf16) (list (ins "ld.global.nc.b16 %h0, [%rd60]") (ins "mov.b32 %f20, {%h2, %h0}")))
-                  (t (list (ins "ld.global.nc.b16 %h0, [%rd60]") (ins "cvt.f32.f16 %f20, %h0"))))))
+            (cond ((eq dt 'f32) (list (_cu/ins "ld.global.nc.f32 %f20, [%rd60]")))
+                  ((eq dt 'bf16) (list (_cu/ins "ld.global.nc.b16 %h0, [%rd60]") (_cu/ins "mov.b32 %f20, {%h2, %h0}")))
+                  (t (list (_cu/ins "ld.global.nc.b16 %h0, [%rd60]") (_cu/ins "cvt.f32.f16 %f20, %h0"))))))
 
   ;; Stores %f20 as element idx of a slice of dtype dt.
   (def- st-elem ((dt sym) (base str) (idx str)) -> (list str)
     (append (addr "%rd61" base idx (if (eq dt 'f32) 4 2))
-            (if (eq dt 'f32) (list (ins "st.global.f32 [%rd61], %f20"))
-              (list (ins (cat "cvt.rn." (str dt) ".f32 %h1, %f20")) (ins "st.global.b16 [%rd61], %h1")))))
+            (if (eq dt 'f32) (list (_cu/ins "st.global.f32 [%rd61], %f20"))
+              (list (_cu/ins (cat "cvt.rn." (str dt) ".f32 %h1, %f20")) (_cu/ins "st.global.b16 [%rd61], %h1")))))
 
   ;; Stacks W_q / W_k / W_v and their biases (grid-stride loops over the 3 n weight and 3 nb bias elements).
   (def pack-qkv-ptx ((idt sym) (odt sym)) -> (list str)
@@ -1765,20 +1744,20 @@
            (ps (pack-qkv-params)))
       (cat-lines
         (list (head (pack-qkv-name idt odt) (decl-params ps) 256 0) (load-params ps 1 100) (pack-guard) (tid-prologue 1 nil)
-              (list (ins "mad.lo.u32 %r7, %r5, 256, %r0") (ins "mov.u32 %r8, %nctaid.x") (ins "shl.b32 %r8, %r8, 8")
-                    (ins "mul.lo.u32 %r9, %r100, 3") "Lq_top:" (ins "setp.ge.u32 %p1, %r7, %r9") (ins "@%p1 bra Lq_b")
-                    (ins "div.u32 %r10, %r7, %r100") (ins "rem.u32 %r11, %r7, %r100")
-                    (ins "setp.eq.u32 %p2, %r10, 0") (ins "setp.eq.u32 %p3, %r10, 1")
-                    (ins "selp.b64 %rd20, %rd1, %rd3, %p2") (ins "selp.b64 %rd20, %rd2, %rd20, %p3"))
+              (list (_cu/ins "mad.lo.u32 %r7, %r5, 256, %r0") (_cu/ins "mov.u32 %r8, %nctaid.x") (_cu/ins "shl.b32 %r8, %r8, 8")
+                    (_cu/ins "mul.lo.u32 %r9, %r100, 3") "Lq_top:" (_cu/ins "setp.ge.u32 %p1, %r7, %r9") (_cu/ins "@%p1 bra Lq_b")
+                    (_cu/ins "div.u32 %r10, %r7, %r100") (_cu/ins "rem.u32 %r11, %r7, %r100")
+                    (_cu/ins "setp.eq.u32 %p2, %r10, 0") (_cu/ins "setp.eq.u32 %p3, %r10, 1")
+                    (_cu/ins "selp.b64 %rd20, %rd1, %rd3, %p2") (_cu/ins "selp.b64 %rd20, %rd2, %rd20, %p3"))
               (ld-elem idt "%rd20" "%r11") (st-elem odt "%rd7" "%r7")
-              (list (ins "add.u32 %r7, %r7, %r8") (ins "bra Lq_top") "Lq_b:"
-                    (ins "mad.lo.u32 %r7, %r5, 256, %r0") (ins "mul.lo.u32 %r9, %r101, 3")
-                    "Lq_btop:" (ins "setp.ge.u32 %p1, %r7, %r9") (ins "@%p1 bra Lq_end")
-                    (ins "div.u32 %r10, %r7, %r101") (ins "rem.u32 %r11, %r7, %r101")
-                    (ins "setp.eq.u32 %p2, %r10, 0") (ins "setp.eq.u32 %p3, %r10, 1")
-                    (ins "selp.b64 %rd20, %rd4, %rd6, %p2") (ins "selp.b64 %rd20, %rd5, %rd20, %p3"))
+              (list (_cu/ins "add.u32 %r7, %r7, %r8") (_cu/ins "bra Lq_top") "Lq_b:"
+                    (_cu/ins "mad.lo.u32 %r7, %r5, 256, %r0") (_cu/ins "mul.lo.u32 %r9, %r101, 3")
+                    "Lq_btop:" (_cu/ins "setp.ge.u32 %p1, %r7, %r9") (_cu/ins "@%p1 bra Lq_end")
+                    (_cu/ins "div.u32 %r10, %r7, %r101") (_cu/ins "rem.u32 %r11, %r7, %r101")
+                    (_cu/ins "setp.eq.u32 %p2, %r10, 0") (_cu/ins "setp.eq.u32 %p3, %r10, 1")
+                    (_cu/ins "selp.b64 %rd20, %rd4, %rd6, %p2") (_cu/ins "selp.b64 %rd20, %rd5, %rd20, %p3"))
               (ld-elem 'f32 "%rd20" "%r11") (st-elem 'f32 "%rd8" "%r7")
-              (list (ins "add.u32 %r7, %r7, %r8") (ins "bra Lq_btop") "Lq_end:" (ins "ret") "}")))))
+              (list (_cu/ins "add.u32 %r7, %r7, %r8") (_cu/ins "bra Lq_btop") "Lq_end:" (_cu/ins "ret") "}")))))
 
   ;; Residual + mean + concat entry name (s positions averaged; s = 1 concatenates already pooled rows).
   (def res-mean-concat-name ((odt sym) (s i64) (two bool)) -> str
@@ -1798,20 +1777,20 @@
       (cat-lines
         (list (head (res-mean-concat-name odt s two) (decl-params ps) 256 0) (load-params ps 1 100) (rmc-guard s two)
               (tid-prologue 1 nil)
-              (list (ins "add.u32 %r9, %r100, %r101") (ins "mov.u32 %r7, %r0") "Lr_top:" (ins "setp.ge.u32 %p1, %r7, %r9") (ins "@%p1 bra Lr_end")
-                    (ins "setp.lt.u32 %p2, %r7, %r100") (ins "@!%p2 bra Lr_user")
-                    (ins (cat "mul.lo.u32 %r10, %r5, " (str s))) (ins "mul.lo.u32 %r10, %r10, %r100") (ins "add.u32 %r10, %r10, %r7"))
+              (list (_cu/ins "add.u32 %r9, %r100, %r101") (_cu/ins "mov.u32 %r7, %r0") "Lr_top:" (_cu/ins "setp.ge.u32 %p1, %r7, %r9") (_cu/ins "@%p1 bra Lr_end")
+                    (_cu/ins "setp.lt.u32 %p2, %r7, %r100") (_cu/ins "@!%p2 bra Lr_user")
+                    (_cu/ins (cat "mul.lo.u32 %r10, %r5, " (str s))) (_cu/ins "mul.lo.u32 %r10, %r10, %r100") (_cu/ins "add.u32 %r10, %r10, %r7"))
               (addr "%rd20" xa "%r10" 4) (if two (addr "%rd21" xb "%r10" 4) nil)
-              (list (ins "mul.wide.u32 %rd22, %r100, 4") (ins "mov.f32 %f20, 0f00000000"))
+              (list (_cu/ins "mul.wide.u32 %rd22, %r100, 4") (_cu/ins "mov.f32 %f20, 0f00000000"))
               (for-n s (lambda ((j i64)) -> (list str)
-                         (append (list (ins "ld.global.nc.f32 %f21, [%rd20]") (ins "add.f32 %f20, %f20, %f21") (ins "add.u64 %rd20, %rd20, %rd22"))
-                                 (if two (list (ins "ld.global.nc.f32 %f21, [%rd21]") (ins "add.f32 %f20, %f20, %f21") (ins "add.u64 %rd21, %rd21, %rd22")) nil))))
-              (list (ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s))))) (ins "bra Lr_st") "Lr_user:"
-                    (ins "sub.u32 %r11, %r7, %r100") (ins "mad.lo.u32 %r11, %r5, %r101, %r11"))
+                         (append (list (_cu/ins "ld.global.nc.f32 %f21, [%rd20]") (_cu/ins "add.f32 %f20, %f20, %f21") (_cu/ins "add.u64 %rd20, %rd20, %rd22"))
+                                 (if two (list (_cu/ins "ld.global.nc.f32 %f21, [%rd21]") (_cu/ins "add.f32 %f20, %f20, %f21") (_cu/ins "add.u64 %rd21, %rd21, %rd22")) nil))))
+              (list (_cu/ins (cat "mul.f32 %f20, %f20, " (f32-hex (f64/ 1.0 (f64 s))))) (_cu/ins "bra Lr_st") "Lr_user:"
+                    (_cu/ins "sub.u32 %r11, %r7, %r100") (_cu/ins "mad.lo.u32 %r11, %r5, %r101, %r11"))
               (addr "%rd23" us "%r11" 4)
-              (list (ins "ld.global.nc.f32 %f20, [%rd23]") "Lr_st:" (ins "mad.lo.u32 %r12, %r5, %r9, %r7"))
+              (list (_cu/ins "ld.global.nc.f32 %f20, [%rd23]") "Lr_st:" (_cu/ins "mad.lo.u32 %r12, %r5, %r9, %r7"))
               (st-elem odt fe "%r12")
-              (list (ins "add.u32 %r7, %r7, 256") (ins "bra Lr_top") "Lr_end:" (ins "ret") "}")))))
+              (list (_cu/ins "add.u32 %r7, %r7, 256") (_cu/ins "bra Lr_top") "Lr_end:" (_cu/ins "ret") "}")))))
 
   ;; BCE-with-logits entry name.
   (def bce-name () -> str "alien_bce_logits")
@@ -1825,22 +1804,22 @@
     (let ((ps (bce-params)))
       (cat-lines
         (list (head (bce-name) (decl-params ps) 256 64) (load-params ps 1 100) (bce-guard) (tid-prologue 1 t)
-              (list (ins "cvt.rn.f32.u32 %f10, %r100") (ins "rcp.rn.f32 %f10, %f10") (ins "mov.f32 %f11, 0f00000000") (ins "mov.u32 %r7, %r0")
-                    "Lz_top:" (ins "setp.ge.u32 %p1, %r7, %r100") (ins "@%p1 bra Lz_end"))
+              (list (_cu/ins "cvt.rn.f32.u32 %f10, %r100") (_cu/ins "rcp.rn.f32 %f10, %f10") (_cu/ins "mov.f32 %f11, 0f00000000") (_cu/ins "mov.u32 %r7, %r0")
+                    "Lz_top:" (_cu/ins "setp.ge.u32 %p1, %r7, %r100") (_cu/ins "@%p1 bra Lz_end"))
               (addr "%rd20" "%rd1" "%r7" 4) (addr "%rd21" "%rd2" "%r7" 4) (addr "%rd22" "%rd4" "%r7" 4)
-              (list (ins "ld.global.nc.f32 %f20, [%rd20]") (ins "ld.global.nc.f32 %f21, [%rd21]")
-                    (ins "abs.f32 %f22, %f20") (ins "mul.f32 %f22, %f22, 0fBFB8AA3B") (ins "ex2.approx.ftz.f32 %f22, %f22")
-                    (ins "add.f32 %f23, %f22, 0f3F800000") (ins "lg2.approx.ftz.f32 %f24, %f23") (ins "mul.f32 %f24, %f24, 0f3F317218")
-                    (ins "max.f32 %f25, %f20, 0f00000000") (ins "mul.f32 %f26, %f20, %f21") (ins "sub.f32 %f25, %f25, %f26") (ins "add.f32 %f25, %f25, %f24")
-                    (ins "add.f32 %f11, %f11, %f25")
-                    (ins "rcp.rn.f32 %f27, %f23") (ins "setp.ge.f32 %p2, %f20, 0f00000000") (ins "mul.f32 %f28, %f22, %f27")
-                    (ins "selp.f32 %f27, %f27, %f28, %p2") (ins "sub.f32 %f27, %f27, %f21") (ins "mul.f32 %f27, %f27, %f10")
-                    (ins "st.global.f32 [%rd22], %f27") (ins "add.u32 %r7, %r7, 256") (ins "bra Lz_top") "Lz_end:")
+              (list (_cu/ins "ld.global.nc.f32 %f20, [%rd20]") (_cu/ins "ld.global.nc.f32 %f21, [%rd21]")
+                    (_cu/ins "abs.f32 %f22, %f20") (_cu/ins "mul.f32 %f22, %f22, 0fBFB8AA3B") (_cu/ins "ex2.approx.ftz.f32 %f22, %f22")
+                    (_cu/ins "add.f32 %f23, %f22, 0f3F800000") (_cu/ins "lg2.approx.ftz.f32 %f24, %f23") (_cu/ins "mul.f32 %f24, %f24, 0f3F317218")
+                    (_cu/ins "max.f32 %f25, %f20, 0f00000000") (_cu/ins "mul.f32 %f26, %f20, %f21") (_cu/ins "sub.f32 %f25, %f25, %f26") (_cu/ins "add.f32 %f25, %f25, %f24")
+                    (_cu/ins "add.f32 %f11, %f11, %f25")
+                    (_cu/ins "rcp.rn.f32 %f27, %f23") (_cu/ins "setp.ge.f32 %p2, %f20, 0f00000000") (_cu/ins "mul.f32 %f28, %f22, %f27")
+                    (_cu/ins "selp.f32 %f27, %f27, %f28, %p2") (_cu/ins "sub.f32 %f27, %f27, %f21") (_cu/ins "mul.f32 %f27, %f27, %f10")
+                    (_cu/ins "st.global.f32 [%rd22], %f27") (_cu/ins "add.u32 %r7, %r7, 256") (_cu/ins "bra Lz_top") "Lz_end:")
               (warp-sum "%f11")
-              (list (ins "setp.eq.u32 %p3, %r1, 0") (ins "shl.b32 %r8, %r2, 2") (ins "add.u32 %r8, %r8, %r12") (ins "@%p3 st.shared.f32 [%r8], %f11")
-                    (ins "bar.sync 0") (ins "setp.ne.u32 %p4, %r0, 0") (ins "@%p4 bra Lz_out") (ins "mov.f32 %f12, 0f00000000"))
-              (for-n 8 (lambda ((w i64)) -> (list str) (list (ins (cat "ld.shared.f32 %f13, [%r12+" (str (fx* 4 w)) "]")) (ins "add.f32 %f12, %f12, %f13"))))
-              (list (ins "mul.f32 %f12, %f12, %f10") (ins "st.global.f32 [%rd3], %f12") "Lz_out:" (ins "ret") "}")))))
+              (list (_cu/ins "setp.eq.u32 %p3, %r1, 0") (_cu/ins "shl.b32 %r8, %r2, 2") (_cu/ins "add.u32 %r8, %r8, %r12") (_cu/ins "@%p3 st.shared.f32 [%r8], %f11")
+                    (_cu/ins "bar.sync 0") (_cu/ins "setp.ne.u32 %p4, %r0, 0") (_cu/ins "@%p4 bra Lz_out") (_cu/ins "mov.f32 %f12, 0f00000000"))
+              (for-n 8 (lambda ((w i64)) -> (list str) (list (_cu/ins (cat "ld.shared.f32 %f13, [%r12+" (str (fx* 4 w)) "]")) (_cu/ins "add.f32 %f12, %f12, %f13"))))
+              (list (_cu/ins "mul.f32 %f12, %f12, %f10") (_cu/ins "st.global.f32 [%rd3], %f12") "Lz_out:" (_cu/ins "ret") "}")))))
 
   ;; Head ReLU-gradient entry name.
   (def head-bwd-name () -> str "alien_session_head_dz")
@@ -1855,13 +1834,13 @@
     (let ((ps (head-bwd-params)))
       (cat-lines
         (list (head (head-bwd-name) (decl-params ps) 256 0) (load-params ps 1 100) (head-bwd-guard) (tid-prologue 1 nil)
-              (list (ins "mad.lo.u32 %r7, %r5, 256, %r0") (ins "mov.u32 %r8, %nctaid.x") (ins "shl.b32 %r8, %r8, 8")
-                    (ins "mul.lo.u32 %r9, %r100, %r101") "Lh_top:" (ins "setp.ge.u32 %p1, %r7, %r9") (ins "@%p1 bra Lh_end")
-                    (ins "div.u32 %r10, %r7, %r101") (ins "rem.u32 %r11, %r7, %r101"))
+              (list (_cu/ins "mad.lo.u32 %r7, %r5, 256, %r0") (_cu/ins "mov.u32 %r8, %nctaid.x") (_cu/ins "shl.b32 %r8, %r8, 8")
+                    (_cu/ins "mul.lo.u32 %r9, %r100, %r101") "Lh_top:" (_cu/ins "setp.ge.u32 %p1, %r7, %r9") (_cu/ins "@%p1 bra Lh_end")
+                    (_cu/ins "div.u32 %r10, %r7, %r101") (_cu/ins "rem.u32 %r11, %r7, %r101"))
               (addr "%rd20" "%rd1" "%r10" 4) (addr "%rd21" "%rd2" "%r7" 4) (addr "%rd22" "%rd3" "%r11" 4) (addr "%rd23" "%rd4" "%r7" 4)
-              (list (ins "ld.global.nc.f32 %f20, [%rd20]") (ins "ld.global.nc.f32 %f21, [%rd21]") (ins "ld.global.nc.f32 %f22, [%rd22]")
-                    (ins "mul.f32 %f20, %f20, %f22") (ins "setp.gt.f32 %p2, %f21, 0f00000000") (ins "selp.f32 %f20, %f20, 0f00000000, %p2")
-                    (ins "st.global.f32 [%rd23], %f20") (ins "add.u32 %r7, %r7, %r8") (ins "bra Lh_top") "Lh_end:" (ins "ret") "}")))))
+              (list (_cu/ins "ld.global.nc.f32 %f20, [%rd20]") (_cu/ins "ld.global.nc.f32 %f21, [%rd21]") (_cu/ins "ld.global.nc.f32 %f22, [%rd22]")
+                    (_cu/ins "mul.f32 %f20, %f20, %f22") (_cu/ins "setp.gt.f32 %p2, %f21, 0f00000000") (_cu/ins "selp.f32 %f20, %f20, 0f00000000, %p2")
+                    (_cu/ins "st.global.f32 [%rd23], %f20") (_cu/ins "add.u32 %r7, %r7, %r8") (_cu/ins "bra Lh_top") "Lh_end:" (_cu/ins "ret") "}")))))
 
   ;; Column-slice copy entry name.
   (def pool-bwd-name () -> str "alien_slice_cols_f32")
@@ -1876,12 +1855,12 @@
     (let ((ps (pool-bwd-params)))
       (cat-lines
         (list (head (pool-bwd-name) (decl-params ps) 256 0) (load-params ps 1 100) (pool-bwd-guard) (tid-prologue 1 nil)
-              (list (ins "mad.lo.u32 %r7, %r5, 256, %r0") (ins "mov.u32 %r8, %nctaid.x") (ins "shl.b32 %r8, %r8, 8")
-                    (ins "mul.lo.u32 %r9, %r100, %r101") "Lp_top:" (ins "setp.ge.u32 %p1, %r7, %r9") (ins "@%p1 bra Lp_end")
-                    (ins "div.u32 %r10, %r7, %r101") (ins "rem.u32 %r11, %r7, %r101") (ins "mad.lo.u32 %r12, %r10, %r102, %r11"))
+              (list (_cu/ins "mad.lo.u32 %r7, %r5, 256, %r0") (_cu/ins "mov.u32 %r8, %nctaid.x") (_cu/ins "shl.b32 %r8, %r8, 8")
+                    (_cu/ins "mul.lo.u32 %r9, %r100, %r101") "Lp_top:" (_cu/ins "setp.ge.u32 %p1, %r7, %r9") (_cu/ins "@%p1 bra Lp_end")
+                    (_cu/ins "div.u32 %r10, %r7, %r101") (_cu/ins "rem.u32 %r11, %r7, %r101") (_cu/ins "mad.lo.u32 %r12, %r10, %r102, %r11"))
               (addr "%rd20" "%rd1" "%r12" 4) (addr "%rd21" "%rd2" "%r7" 4)
-              (list (ins "ld.global.nc.f32 %f20, [%rd20]") (ins "st.global.f32 [%rd21], %f20")
-                    (ins "add.u32 %r7, %r7, %r8") (ins "bra Lp_top") "Lp_end:" (ins "ret") "}")))))
+              (list (_cu/ins "ld.global.nc.f32 %f20, [%rd20]") (_cu/ins "st.global.f32 [%rd21], %f20")
+                    (_cu/ins "add.u32 %r7, %r7, %r8") (_cu/ins "bra Lp_top") "Lp_end:" (_cu/ins "ret") "}")))))
 
   ;; ---------------------------------------------------------------------------
   ;; dtype dispatch

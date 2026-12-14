@@ -29,6 +29,7 @@
           v13-ws-key-index v13-fetch-check v13-filter-vec v13-vec-set-or-push v13-json-stringify-p)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import json :as json)
   (import browser.sec_url :as u)
   (import browser.csp :as csp)
@@ -84,13 +85,9 @@
   (def v13-classlist-tokens ((cls str)) -> (list str)
     (split-cls-go cls 0 (len cls) (V13-MAX-CLASSES) nil))
 
-  ;; True when `xs` contains `tok`.
-  (def- str-in-list? ((xs (list str)) (tok str)) -> bool
-    (cond ((null xs) nil) ((equal (car xs) tok) t) (t (str-in-list? (cdr xs) tok))))
-
   ;; True when valid class token `tok` is present in the first 64 tokens of `cls`.
   (def v13-classlist-contains? ((cls str) (tok str)) -> bool
-    (if (not (bi/class-tok-valid? tok)) nil (str-in-list? (v13-classlist-tokens cls) tok)))
+    (if (not (bi/class-tok-valid? tok)) nil (_cu/str-in-p (v13-classlist-tokens cls) tok)))
 
   ;; Add valid class token `tok` to `cls` if absent and total classes < 64.
   (def v13-classlist-add ((cls str) (tok str)) -> str
@@ -98,7 +95,7 @@
       cls
       (let ((toks (v13-classlist-tokens cls)))
         (cond
-          ((str-in-list? toks tok) cls)
+          ((_cu/str-in-p toks tok) cls)
           ((fx>= (len toks) (V13-MAX-CLASSES)) cls)
           ((fx= (len toks) 0) tok)
           (t (cat (string-join toks " ") " " tok))))))
@@ -115,17 +112,12 @@
       (cons cls nil)
       (let ((toks (v13-classlist-tokens cls)))
         (cond
-          ((str-in-list? toks tok) (cons (bi/class-update cls "remove" tok) nil))
+          ((_cu/str-in-p toks tok) (cons (bi/class-update cls "remove" tok) nil))
           ((fx>= (len toks) (V13-MAX-CLASSES)) (cons cls nil))
           ((fx= (len toks) 0) (cons tok t))
           (t (cons (cat (string-join toks " ") " " tok) t))))))
 
   ;; --- 2. Bounded `dataset` (`data-*` <-> camelCase, max 64 chars) ---
-
-  ;; True when byte b is valid inside a dataset camelCase property name (ASCII letter/digit/underscore).
-  (def- ds-char-ok? ((b i64)) -> bool
-    (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90))
-        (and (fx>= b 48) (fx<= b 57)) (fx= b 95)))
 
   ;; Convert camelCase dataset property name to `data-kebab-case`, returning "" on invalid bytes.
   (def- camel-to-data-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -133,7 +125,7 @@
       (strbuf-to-str sb)
       (let ((b (byte s i)))
         (cond
-          ((not (ds-char-ok? b)) "")
+          ((not (_cu/ds-char-ok? b)) "")
           ((and (fx>= b 65) (fx<= b 90))
            (camel-to-data-go s (fx+ i 1) n (strbuf-push-byte! (strbuf-push-byte! sb 45) (fx+ b 32))))
           (t (camel-to-data-go s (fx+ i 1) n (strbuf-push-byte! sb b)))))))
@@ -524,13 +516,6 @@
            (has-scheme? s (fx+ i 1) n))
           (t nil)))))
 
-  ;; True when `s` contains ASCII control bytes (< 0x20 or 0x7F).
-  (def- has-ctrl-byte? ((s str) (i i64) (n i64)) -> bool
-    (if (fx>= i n)
-      nil
-      (let ((b (byte s i)))
-        (if (or (fx< b 32) (fx= b 127)) t (has-ctrl-byte? s (fx+ i 1) n)))))
-
   ;; Parse base origin string into a `SafeUrl` (or `nil` if empty/invalid).
   (def- parse-base-url ((base-origin str)) -> (? u/SafeUrl)
     (if (fx= (len base-origin) 0)
@@ -557,7 +542,7 @@
     (let ((tlen (len target-url)))
       (cond
         ((or (fx= tlen 0) (fx> tlen 8192)) (cons nil "invalid fetch URL length"))
-        ((has-ctrl-byte? target-url 0 tlen) (cons nil "fetch URL contains control bytes"))
+        ((_cu/has-ctrl-byte? target-url 0 tlen) (cons nil "fetch URL contains control bytes"))
         (t
          (let* ((pol-url (u/make-urlpolicy nil nil nil 0))
                 (base-su (parse-base-url base-origin))

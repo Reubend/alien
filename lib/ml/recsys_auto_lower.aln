@@ -9,6 +9,7 @@
 
 (module ml.recsys_auto_lower
   (import ml.tensor :as ten)
+  (import common_util :as _cu)
   (import ml.cuda_ln_bwd_warp :as lbw)
   (import ml.exec_wire :as ew)
   (export LnBwdPkMatch make-lnbwdpkmatch lnbwdpkmatch-p
@@ -54,10 +55,6 @@
   ;; Last element of a non-empty list.
   (def- last-of ((xs (list any))) -> any
     (if (null (cdr xs)) (car xs) (last-of (cdr xs))))
-
-  ;; Product of a list of integers.
-  (def- prod ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (prod (cdr xs) (fx* acc (car xs)))))
 
   ;; True when dt is bf16 or f16.
   (def- half-dt-p ((dt any)) -> bool
@@ -122,7 +119,7 @@
     (if (eq (node-op e) 'expand)
       (let* ((s (unwrap-half-cast (car (node-ins e)) dt))
              (sh (if (null s) nil (ten/tensor-shape s))))
-        (if (and (not (null s)) (pairp sh) (fx= (last-of sh) cols) (fx= (prod sh 1) cols))
+        (if (and (not (null s)) (pairp sh) (fx= (last-of sh) cols) (fx= (_cu/prod-2 sh 1) cols))
           s nil))
       nil))
 

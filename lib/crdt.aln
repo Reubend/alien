@@ -15,6 +15,7 @@
 
 (module crdt
   (import result :as res)
+  (import common_util :as _cu)
   (export VcOrd Before After Equal Concurrent VClock vc-empty vc-get vc-set vc-inc vc-merge vc-leq vc-compare
           vc-entries vc-from-entries vc-equal Lamport make-lamport lamport-time lamport-replica lamport-new lamport-tick
           lamport-observe lamport-compare PNCounter pn-empty pn-inc pn-dec pn-value pn-merge pn-equal ORSet orset-empty
@@ -38,10 +39,6 @@
   (def crdt-valid-replica-p ((r i64)) -> bool
     (and (fx>= r 0) (fx<= r (crdt-max-replica))))
 
-  ;; Larger of two fixnums.
-  (def- imax ((a i64) (b i64)) -> i64
-    (if (fx> a b) a b))
-
   ;; Keys of m in ascending order.
   (def- int-keys ((m (map i64 i64))) -> (list i64)
     (sort-ints (map-keys m)))
@@ -51,23 +48,11 @@
     (if (or (null xs) (null (cdr xs)))
       xs
       (let ((h (halve xs (length xs))))
-        (merge-ints (sort-ints (car h)) (sort-ints (cdr h)) nil))))
+        (_cu/qos-merge (sort-ints (car h)) (sort-ints (cdr h)) nil))))
 
   ;; Splits xs into its first n/2 elements and the rest.
   (def- halve ((xs (list i64)) (n i64)) -> (pair (list i64) (list i64))
-    (take-split xs (fx/ n 2) nil))
-
-  ;; The first k elements of xs (reversed onto acc, then restored) and the remainder.
-  (def- take-split ((xs (list i64)) (k i64) (acc (list i64))) -> (pair (list i64) (list i64))
-    (if (or (fx<= k 0) (null xs)) (cons (reverse acc) xs) (take-split (cdr xs) (fx- k 1) (cons (car xs) acc))))
-
-  ;; Merge of two ascending lists.
-  (def- merge-ints ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
-    (cond
-      ((null a) (append (reverse acc) b))
-      ((null b) (append (reverse acc) a))
-      ((fx<= (car a) (car b)) (merge-ints (cdr a) b (cons (car a) acc)))
-      (t (merge-ints a (cdr b) (cons (car b) acc)))))
+    (_cu/take-split xs (fx/ n 2) nil))
 
   ;; Byte-wise comparison of strings: -1, 0 or 1.
   (def- str-cmp ((a str) (b str)) -> i64
@@ -178,7 +163,7 @@
   (def lamport-observe ((l Lamport) (t0 i64)) -> (res/Result Lamport str)
     (if (or (fx< t0 0) (fx> t0 (crdt-max-counter)))
       (res/Err "crdt: Lamport time out of range")
-      (lamport-tick (lamport-with-time l (imax (lamport-time l) t0)))))
+      (lamport-tick (lamport-with-time l (_cu/imax (lamport-time l) t0)))))
 
   ;; Total order of two stamps by (time, replica): -1, 0 or 1.
   (def lamport-compare ((a Lamport) (b Lamport)) -> i64

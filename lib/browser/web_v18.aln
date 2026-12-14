@@ -27,6 +27,7 @@
           v18-anim-prop-layout? v18-anim-eval-q16 v18-present-commit-admit?)
 
   (import browser.web_v18_paint :as p18)
+  (import common_util :as _cu)
   (import browser.verify_sec_v18 :as vs18)
 
   (def V18-MAX-GRAD-STOPS () -> i64 16)
@@ -50,10 +51,6 @@
   (struct AnimSpecV18 (prop str) (dur-ms i64) (delay-ms i64) (iter-cap i64)
                       (layout-affecting bool) (frames (list AnimKeyframeV18)))
 
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
   (def- isqrt-go ((n i64) (x i64)) -> i64
     (let ((y (fxshr (fx+ x (fx/ n x)) 1))) (if (fx>= y x) x (isqrt-go n y))))
   (def- isqrt-u ((n i64)) -> i64 (if (fx<= n 0) 0 (isqrt-go n n)))
@@ -63,7 +60,7 @@
     (let* ((a (if (fx> d 90) (fx- 180 d) d))
            (num (fx* 16384 (fx* a (fx- 180 a))))
            (den (fx- 40500 (fx* a (fx- 180 a)))))
-      (if (fx<= den 0) 4096 (clampi (fx/ num den) 0 4096))))
+      (if (fx<= den 0) 4096 (_cu/clampi (fx/ num den) 0 4096))))
 
   (def v18-sin-q12 ((deg i64)) -> i64
     (let* ((m (fxmod deg 360))
@@ -74,20 +71,13 @@
 
   ;; --- Compact ASCII & hex color helpers ---
 
-  (def- ws? ((b i64)) -> bool (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
   (def- skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
   (def- trim-r ((s str) (i i64) (lo i64)) -> i64
-    (if (and (fx> i lo) (ws? (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
+    (if (and (fx> i lo) (_cu/ws? (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
   (def- trim ((s str)) -> str
     (let* ((n (len s)) (a (skip-ws s 0 n)) (b (trim-r s n a)))
       (if (fx>= a b) "" (sub s a b))))
-
-  (def- hex-nib ((b i64)) -> i64
-    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-          ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-          ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-          (t -1)))
 
   (def- pack-rgba ((r i64) (g i64) (b i64) (a i64)) -> i64
     (fxor (fxshl (fxand r 255) 24)
@@ -120,15 +110,15 @@
     (let ((n (len s)))
       (cond
         ((and (fx= n 4) (fx= (byte s 0) 35))
-         (let ((r (hex-nib (byte s 1))) (g (hex-nib (byte s 2))) (b (hex-nib (byte s 3))))
+         (let ((r (_cu/hex-val (byte s 1))) (g (_cu/hex-val (byte s 2))) (b (_cu/hex-val (byte s 3))))
            (if (or (fx< r 0) (fx< g 0) (fx< b 0)) -1
              (pack-rgba (fx* r 17) (fx* g 17) (fx* b 17) 255))))
         ((and (or (fx= n 7) (fx= n 9)) (fx= (byte s 0) 35))
-         (let ((r0 (hex-nib (byte s 1))) (r1 (hex-nib (byte s 2)))
-               (g0 (hex-nib (byte s 3))) (g1 (hex-nib (byte s 4)))
-               (b0 (hex-nib (byte s 5))) (b1 (hex-nib (byte s 6)))
-               (a0 (if (fx= n 9) (hex-nib (byte s 7)) 15))
-               (a1 (if (fx= n 9) (hex-nib (byte s 8)) 15)))
+         (let ((r0 (_cu/hex-val (byte s 1))) (r1 (_cu/hex-val (byte s 2)))
+               (g0 (_cu/hex-val (byte s 3))) (g1 (_cu/hex-val (byte s 4)))
+               (b0 (_cu/hex-val (byte s 5))) (b1 (_cu/hex-val (byte s 6)))
+               (a0 (if (fx= n 9) (_cu/hex-val (byte s 7)) 15))
+               (a1 (if (fx= n 9) (_cu/hex-val (byte s 8)) 15)))
            (if (or (fx< r0 0) (fx< r1 0) (fx< g0 0) (fx< g1 0) (fx< b0 0) (fx< b1 0) (fx< a0 0) (fx< a1 0))
              -1
              (pack-rgba (fx+ (fxshl r0 4) r1) (fx+ (fxshl g0 4) g1)
@@ -154,7 +144,7 @@
       (let ((b (byte s i)))
         (cond
           ((fx= b 40) (split-top-comma s (fx+ i 1) n st (fx+ dep 1) rem acc))
-          ((fx= b 41) (split-top-comma s (fx+ i 1) n st (imax 0 (fx- dep 1)) rem acc))
+          ((fx= b 41) (split-top-comma s (fx+ i 1) n st (_cu/imax 0 (fx- dep 1)) rem acc))
           ((and (fx= b 44) (fx= dep 0))
            (split-top-comma s (fx+ i 1) n (fx+ i 1) 0 (fx- rem 1) (cons (trim (sub s st i)) acc)))
           (t (split-top-comma s (fx+ i 1) n st dep rem acc))))))
@@ -185,7 +175,7 @@
           (let* ((def-p (if (fx<= tot 1) 0 (fx/ (fx* idx 65536) (fx- tot 1))))
                  (pos (if (and (fx> (len ptok) 1) (fx= (byte ptok (fx- (len ptok) 1)) 37))
                         (let ((r (parse-signed (sub ptok 0 (fx- (len ptok) 1)))))
-                          (if (car r) (clampi (fx/ (fx* (cdr r) 65536) 100) 0 65536) def-p))
+                          (if (car r) (_cu/clampi (fx/ (fx* (cdr r) 65536) 100) 0 65536) def-p))
                         def-p)))
             (parse-stops-go (cdr ts) (fx+ idx 1) tot (cons (make-gradstopv18 pos col) acc)))))))
 
@@ -211,7 +201,7 @@
                   (if (fx< (len stops) 2) nil (make-gradv18 kind (cdr ang) stops))))))))))
 
   (def- lerp-ch ((a i64) (b i64) (t-q16 i64)) -> i64
-    (clampi (fx+ a (fxshr (fx* (fx- b a) t-q16) 16)) 0 255))
+    (_cu/clampi (fx+ a (fxshr (fx* (fx- b a) t-q16) 16)) 0 255))
 
   (def- sample-stops-go ((st (list GradStopV18)) (prev GradStopV18) (t-q16 i64)) -> i64
     (if (null st)
@@ -222,7 +212,7 @@
                  (span (fx- p1 p0))
                  (c0 (gradstopv18-rgba prev)) (c1 (gradstopv18-rgba cur)))
             (if (fx<= span 0) c1
-              (let ((f (clampi (fx/ (fxshl (fx- t-q16 p0) 16) span) 0 65536)))
+              (let ((f (_cu/clampi (fx/ (fxshl (fx- t-q16 p0) 16) span) 0 65536)))
                 (pack-rgba (lerp-ch (rgba-r c0) (rgba-r c1) f)
                            (lerp-ch (rgba-g c0) (rgba-g c1) f)
                            (lerp-ch (rgba-b c0) (rgba-b c1) f)
@@ -232,14 +222,14 @@
   (def v18-grad-sample-rgba ((g GradV18) (t-q16 i64)) -> i64
     (let ((sts (gradv18-stops g)))
       (if (null sts) 0
-        (let ((t0 (clampi t-q16 0 65536)) (h (car sts)))
+        (let ((t0 (_cu/clampi t-q16 0 65536)) (h (car sts)))
           (if (fx<= t0 (gradstopv18-pos-q16 h)) (gradstopv18-rgba h) (sample-stops-go (cdr sts) h t0))))))
 
   (def- pack-le-opaque ((r i64) (g i64) (b i64)) -> i64
     (fxor (fxand r 255) (fxor (fxshl (fxand g 255) 8) (fxor (fxshl (fxand b 255) 16) (fxshl 255 24)))))
 
   (def- div255-fast ((x i64)) -> i64
-    (let ((t0 (fx+ (clampi x 0 65025) 128))) (fxshr (fx+ t0 (fxshr t0 8)) 8)))
+    (let ((t0 (fx+ (_cu/clampi x 0 65025) 128))) (fxshr (fx+ t0 (fxshr t0 8)) 8)))
 
   ;; Precompute 257-entry LUT (`sa << 32 | pack-le-opaque(r,g,b)`) for arbitrary-angle V18 gradients.
   (def- build-v18-grad-lut ((g GradV18) (eff-op i64) (i i64) (v !i64-vec) (all-op bool)) -> (pair i64-vec bool)
@@ -252,12 +242,12 @@
 
   (def- paint-v18-dda-op! ((buf !u8-vec) (off i64) (end i64) (tq i64) (dt i64) (lut i64-vec)) -> !u8-vec
     (if (fx>= off end) buf
-      (let ((px (fxand (at lut (clampi (fxshr tq 16) 0 256)) 4294967295)))
+      (let ((px (fxand (at lut (_cu/clampi (fxshr tq 16) 0 256)) 4294967295)))
         (paint-v18-dda-op! (u8-vec-set-u32 buf off px) (fx+ off 4) end (fx+ tq dt) dt lut))))
 
   (def- paint-v18-dda-alpha! ((buf !u8-vec) (off i64) (end i64) (tq i64) (dt i64) (lut i64-vec)) -> !u8-vec
     (if (fx>= off end) buf
-      (let* ((ent (at lut (clampi (fxshr tq 16) 0 256)))
+      (let* ((ent (at lut (_cu/clampi (fxshr tq 16) 0 256)))
              (sa (fxand (fxshr ent 32) 255)))
         (cond
           ((fx= sa 0) (paint-v18-dda-alpha! buf (fx+ off 4) end (fx+ tq dt) dt lut))
@@ -280,7 +270,7 @@
              ((b1 !u8-vec)
               (cond
                 ((and (fx= dt-dx 0) (fx<= bw 2560) (fx<= bh 1600))
-                 (let* ((ent (at lut (clampi (fxshr t-row 16) 0 256)))
+                 (let* ((ent (at lut (_cu/clampi (fxshr t-row 16) 0 256)))
                         (sa (fxand (fxshr ent 32) 255)))
                    (p18/v18-blend-span-rgba! buf bw bh y cx0 cx1
                      (fxand ent 255) (fxand (fxshr ent 8) 255) (fxand (fxshr ent 16) 255) sa)))
@@ -293,7 +283,7 @@
     (if (fx>= x x1) buf
       (let* ((dx (fx- x cx))
              (d (isqrt-u (fx+ (fx* dx dx) cy2)))
-             (idx (clampi (fx/ (fxshl d 8) rad) 0 256))
+             (idx (_cu/clampi (fx/ (fxshl d 8) rad) 0 256))
              (ent (at lut idx)))
         (if all-op
           (paint-v18-rad-row! (u8-vec-set-u32 buf off (fxand ent 4294967295)) (fx+ off 4) (fx+ x 1) x1 cx cy2 rad lut all-op)
@@ -325,13 +315,13 @@
             (fx< x0 -1048576) (fx> x0 1048576) (fx< y0 -1048576) (fx> y0 1048576)
             (fx<= bw 0) (fx> bw 4096) (fx<= bh 0) (fx> bh 4096))
       buf
-      (let* ((ax0 (clampi rx0 0 bw)) (ay0 (clampi ry0 0 bh))
-             (ax1 (clampi rx1 ax0 bw)) (ay1 (clampi ry1 ay0 bh))
-             (cx0 (clampi x0 ax0 ax1)) (cy0 (clampi y0 ay0 ay1))
-             (cx1 (clampi (fx+ x0 rw) ax0 ax1)) (cy1 (clampi (fx+ y0 rh) ay0 ay1)))
+      (let* ((ax0 (_cu/clampi rx0 0 bw)) (ay0 (_cu/clampi ry0 0 bh))
+             (ax1 (_cu/clampi rx1 ax0 bw)) (ay1 (_cu/clampi ry1 ay0 bh))
+             (cx0 (_cu/clampi x0 ax0 ax1)) (cy0 (_cu/clampi y0 ay0 ay1))
+             (cx1 (_cu/clampi (fx+ x0 rw) ax0 ax1)) (cy1 (_cu/clampi (fx+ y0 rh) ay0 ay1)))
         (if (or (fx>= cx0 cx1) (fx>= cy0 cy1) (fx< (u8-vec-len buf) (fxshl (fx* bw bh) 2)))
           buf
-          (let* ((lp (build-v18-grad-lut g (clampi eff-op 0 255) 0 (i64-vec-make 257 0) t))
+          (let* ((lp (build-v18-grad-lut g (_cu/clampi eff-op 0 255) 0 (i64-vec-make 257 0) t))
                  (lut (car lp)) (all-op (cdr lp)))
             (if (fx= (gradv18-kind g) 1)
               (let* ((ang (gradv18-angle-deg g))
@@ -346,7 +336,7 @@
                          (mx (fx+ x0 (fxshr rw 1))) (my (fx+ y0 (fxshr rh 1)))
                          (t0 (fx+ 8388608 (fx+ (fx* (fx- cx0 mx) dt-dx) (fx* (fx- cy0 my) dt-dy)))))
                     (paint-v18-lin-rows! buf bw bh cx0 cx1 cy0 cy1 t0 dt-dx dt-dy lut all-op))))
-              (let ((rad (imax 1 (fxshr (imax rw rh) 1))))
+              (let ((rad (_cu/imax 1 (fxshr (_cu/imax rw rh) 1))))
                 (paint-v18-rad-rows! buf bw cx0 cx1 cy0 cy1 (fx+ x0 (fxshr rw 1)) (fx+ y0 (fxshr rh 1)) rad lut all-op))))))))
 
   ;; Paint a linear or radial gradient clipped to `[0,bw) x [0,bh)` with box-local coordinates (61-bit safe)
@@ -356,12 +346,12 @@
     (if (or (fx<= rw 0) (fx<= rh 0) (fx<= bw 0) (fx> bw 2560) (fx<= bh 0) (fx> bh 1600)
             (fx< x0 -1048576) (fx> x0 1048576) (fx< y0 -1048576) (fx> y0 1048576))
       buf
-      (v18-paint-gradient-box-clip! buf bw bh x0 y0 (imin rw 1048576) (imin rh 1048576) g 255 0 0 bw bh)))
+      (v18-paint-gradient-box-clip! buf bw bh x0 y0 (_cu/imin rw 1048576) (_cu/imin rh 1048576) g 255 0 0 bw bh)))
 
   ;; --- `box-shadow` (up to 4 + `inset`) & `text-shadow` ---
 
   (def- word-end ((s str) (j i64) (n i64)) -> i64
-    (if (and (fx< j n) (not (ws? (byte s j)))) (word-end s (fx+ j 1) n) j))
+    (if (and (fx< j n) (not (_cu/ws? (byte s j)))) (word-end s (fx+ j 1) n) j))
 
   (def- split-ws-go ((s str) (i i64) (n i64) (acc (list str))) -> (list str)
     (let ((i0 (skip-ws s i n)))
@@ -396,10 +386,10 @@
            (nums (shacc-nums acc)))
       (if (fx< (len nums) 2)
         nil
-        (let* ((ox (clampi (car nums) -96 96))
-               (oy (clampi (car (cdr nums)) -96 96))
-               (bl (if (fx>= (len nums) 3) (clampi (car (cdr (cdr nums))) 0 32) 0))
-               (sp (if (and allow-inset (fx>= (len nums) 4)) (clampi (car (cdr (cdr (cdr nums)))) -32 32) 0)))
+        (let* ((ox (_cu/clampi (car nums) -96 96))
+               (oy (_cu/clampi (car (cdr nums)) -96 96))
+               (bl (if (fx>= (len nums) 3) (_cu/clampi (car (cdr (cdr nums))) 0 32) 0))
+               (sp (if (and allow-inset (fx>= (len nums) 4)) (_cu/clampi (car (cdr (cdr (cdr nums)))) -32 32) 0)))
           (make-shadowv18 ox oy bl sp (shacc-col acc) (shacc-ins acc))))))
 
   (def- parse-shadows-go ((ps (list str)) (cnt i64) (acc (list ShadowV18))) -> (list ShadowV18)
@@ -490,13 +480,13 @@
       (animkeyframev18-val-q16 prev)
       (let ((cur (car kfs)))
         (if (fx<= t-q16 (animkeyframev18-t-q16 cur))
-          (let* ((t0 (clampi (animkeyframev18-t-q16 prev) 0 65536))
-                 (t1 (clampi (animkeyframev18-t-q16 cur) 0 65536))
-                 (v0 (clampi (animkeyframev18-val-q16 prev) -34359738368 34359738368))
-                 (v1 (clampi (animkeyframev18-val-q16 cur) -34359738368 34359738368))
+          (let* ((t0 (_cu/clampi (animkeyframev18-t-q16 prev) 0 65536))
+                 (t1 (_cu/clampi (animkeyframev18-t-q16 cur) 0 65536))
+                 (v0 (_cu/clampi (animkeyframev18-val-q16 prev) -34359738368 34359738368))
+                 (v1 (_cu/clampi (animkeyframev18-val-q16 cur) -34359738368 34359738368))
                  (span (fx- t1 t0)))
             (if (fx<= span 0) v1
-              (fx+ v0 (fxshr (fx* (fx- v1 v0) (clampi (fx/ (fxshl (fx- t-q16 t0) 16) span) 0 65536)) 16))))
+              (fx+ v0 (fxshr (fx* (fx- v1 v0) (_cu/clampi (fx/ (fxshl (fx- t-q16 t0) 16) span) 0 65536)) 16))))
           (eval-kfs-go (cdr kfs) cur t-q16)))))
 
   (def- last-kf-val ((xs (list AnimKeyframeV18))) -> i64
@@ -510,13 +500,13 @@
         ((null kfs) 0)
         ((or reduced-motion (fx<= dur0 0)) (last-kf-val kfs))
         (t
-         (let* ((dur (imin dur0 86400000))
-                (del0 (clampi (animspecv18-delay-ms sp) -86400000 86400000))
-                (tk (clampi tick-ms -86400000000 86400000000))
+         (let* ((dur (_cu/imin dur0 86400000))
+                (del0 (_cu/clampi (animspecv18-delay-ms sp) -86400000 86400000))
+                (tk (_cu/clampi tick-ms -86400000000 86400000000))
                 (el (fx- tk del0)))
            (if (fx<= el 0)
              (animkeyframev18-val-q16 (car kfs))
-             (let* ((icap (clampi (animspecv18-iter-cap sp) 1 1000))
+             (let* ((icap (_cu/clampi (animspecv18-iter-cap sp) 1 1000))
                     (total (fx* dur icap))
-                    (t-q16 (if (fx>= el total) 65536 (clampi (fx/ (fxshl (fxmod el dur) 16) dur) 0 65536))))
+                    (t-q16 (if (fx>= el total) 65536 (_cu/clampi (fx/ (fxshl (fxmod el dur) 16) dur) 0 65536))))
                (eval-kfs-go (cdr kfs) (car kfs) t-q16)))))))))

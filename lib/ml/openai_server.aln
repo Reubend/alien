@@ -12,6 +12,7 @@
 
 (module ml.openai_server
   (import acr_http :as http)
+  (import common_util :as _cu)
   (import str :as s)
   (import sjson :as j)
   (import sh :as sh)
@@ -31,12 +32,6 @@
   (def- opt ((opts any) (k sym) (fb any)) -> any
     (if (and (mapp opts) (has opts k)) (get opts k) fb))
 
-  ;; Returns minimum of two fixnums.
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
-  ;; Returns maximum of two fixnums.
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
   ;; Returns ceiling division of a by b.
   (def- cdiv ((a i64) (b i64)) -> i64 (fx/ (fx+ a (fx- b 1)) b))
 
@@ -51,10 +46,6 @@
   ;; Formats device handle with optional element offset for runtime wire commands.
   (def- hoff ((h i64) (off i64)) -> str
     (cond ((fx= h 0) "0") ((fx= off 0) (str h)) (t (cat (str h) "+" (str off)))))
-
-  ;; Returns t iff integer x is present in list xs.
-  (def- in-list-i ((x i64) (xs (list i64))) -> bool
-    (cond ((null xs) nil) ((fx= (car xs) x) t) (t (in-list-i x (cdr xs)))))
 
   ;; Formats non-negative f64 with 6 decimal digits for Prometheus metrics.
   (def- fmt-f64-6 ((x f64)) -> str
@@ -225,14 +216,8 @@
   (def- pack-u32-chunks ((v i64-vec) (i i64) (n i64) (acc (list str))) -> str
     (if (fx>= i n)
       (bytes-concat (reverse acc))
-      (let ((hi (imin n (fx+ i 4096))))
-        (pack-u32-chunks v hi n (cons (pack-u32-span v i hi nil) acc)))))
-
-  ;; Inner span loop encoding u32 words as 4-byte little-endian strings.
-  (def- pack-u32-span ((v i64-vec) (i i64) (hi i64) (acc (list str))) -> str
-    (if (fx>= i hi)
-      (bytes-concat (reverse acc))
-      (pack-u32-span v (fx+ i 1) hi (cons (bytes-u32 (i64-vec-ref v i)) acc))))
+      (let ((hi (_cu/imin n (fx+ i 4096))))
+        (pack-u32-chunks v hi n (cons (_cu/pack-u32-span v i hi nil) acc)))))
 
   ;; Allocates a fixed-capacity GPU grammar bitmask pool before CUDA Graph engine capture.
   (def- gpool-new! ((sess rt/RtSession) (v i64) (max-seqs i64) (rmax i64) (cap-states i64)) -> any (!io !net !try)
@@ -274,11 +259,7 @@
           (put (put gp 'neg-cache nc1) 'neg-q (cons (car q1) (cons key (cdr q1))))))))
 
   ;; Repeats integer x n times.
-  (def- rep-i ((x i64) (n i64)) -> (list i64) (rep-i-go x n nil))
-
-  ;; Tail accumulator for rep-i.
-  (def- rep-i-go ((x i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-i-go x (fx- n 1) (cons x acc))))
+  (def- rep-i ((x i64) (n i64)) -> (list i64) (_cu/rep-go x n nil))
 
   ;; Frees all GPU handles owned by the grammar pool.
   (def- gpool-free! ((sess rt/RtSession) (gp any)) -> bool (!io !net !try)
@@ -427,7 +408,7 @@
         (progn
           (send reply-pid (list 'submit-err tag (cat "prompt length " (str plen) " exceeds context window " (str max-ctx))))
           st)
-        (let* ((max-new (imin (get spec 'max-tokens) (fx- max-ctx plen)))
+        (let* ((max-new (_cu/imin (get spec 'max-tokens) (fx- max-ctx plen)))
                (rf (get spec 'response-format))
                (gr-try (if (null rf)
                          (vec 'ok (list 'ok nil (get st 'gpool)))
@@ -544,7 +525,7 @@
         (let* ((tk (car (get sq 'out)))
                (cpid (get cl 'pid))
                (tok (get st 'tok))
-               (eos-p (and (not (get cl 'ignore-eos)) (in-list-i tk (l3t/l3tok-eos-ids tok))))
+               (eos-p (and (not (get cl 'ignore-eos)) (_cu/in-list-i tk (l3t/l3tok-eos-ids tok))))
                (gentry (get cl 'gentry))
                (gr-adv (if (null gentry) (cons -1 nil) (advance-grammar-host gentry (get cl 'gstate) tk)))
                (next-gs (car gr-adv))

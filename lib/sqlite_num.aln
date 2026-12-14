@@ -4,22 +4,15 @@
 (module sqlite_num
   (export numerify-text atof atoi64 fmt15)
   (import sqlite_record :as r)
-
-  ;; True for SQLite's space characters (sqlite3Isspace: space and \t \n \v \f \r).
-  (def- space? ((c i64)) -> bool
-    (or (fx= c 32) (and (fx>= c 9) (fx<= c 13))))
-
-  ;; True for an ASCII digit.
-  (def- digit? ((c i64)) -> bool
-    (and (fx>= c 48) (fx<= c 57)))
+  (import common_util :as _cu)
 
   ;; First index at or after i that is not a space.
   (def- skip-spaces ((s str) (i i64)) -> i64
-    (if (and (fx< i (len s)) (space? (byte s i))) (skip-spaces s (fx+ i 1)) i))
+    (if (and (fx< i (len s)) (_cu/space? (byte s i))) (skip-spaces s (fx+ i 1)) i))
 
   ;; First index at or after i that is not a digit.
   (def- skip-digits ((s str) (i i64)) -> i64
-    (if (and (fx< i (len s)) (digit? (byte s i))) (skip-digits s (fx+ i 1)) i))
+    (if (and (fx< i (len s)) (_cu/digit? (byte s i))) (skip-digits s (fx+ i 1)) i))
 
   ;; First index at or after i that is not a '0'.
   (def- skip-zeros ((s str) (i i64)) -> i64

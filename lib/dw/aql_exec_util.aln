@@ -34,6 +34,7 @@
     dw-remap-side-keys dw-remap-join-gcs dw-remap-join-aggs)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.column :as c)
   (import dw.plan :as p)
@@ -119,16 +120,6 @@
     (cnt i64)
     (cap i64))
 
-  ;; Linear-probe borrowed nus for an empty slot from sl (strictly self-tail, O(1) Wasm32 stack).
-  (def- hset-find-empty ((nus &u8-vec) (sl i64) (mask i64)) -> i64
-    (if (fx= (u8-vec-ref nus sl) 0) sl (hset-find-empty nus (fxand (fx+ sl 1) mask) mask)))
-
-  ;; Linear-probe borrowed (ks, us) for key k or an empty slot from sl (strictly self-tail, O(1) Wasm32 stack).
-  (def- hset-find-slot ((ks &i64-vec) (us &u8-vec) (k i64) (sl i64) (mask i64)) -> i64
-    (if (or (fx= (u8-vec-ref us sl) 0) (fx= (i64-vec-ref ks sl) k))
-      sl
-      (hset-find-slot ks us k (fxand (fx+ sl 1) mask) mask)))
-
   ;; Unified strictly self-tail-recursive I64HashSet builder + rehasher across items[lo..hi) (O(1) Wasm32 stack).
   ;; When ri < ocap, rehashes old table entries; otherwise inserts chunk rows (fast nn-d when nn?=t, else col).
   (def- hset-build-run ((items (pvec (pair c/DwChunk (? c/DwSelVec)))) (lo i64) (hi i64) (ci i64)
@@ -139,7 +130,7 @@
       ((fx< ri ocap)
        (if (fx= (u8-vec-ref ous ri) 1)
          (let* ((k (i64-vec-ref oks ri)) (mask (fx- cap 1))
-                (sl (hset-find-empty us (dw-hash-i64-slot k mask) mask)))
+                (sl (_cu/grp-hash-find-empty us (dw-hash-i64-slot k mask) mask)))
            (hset-build-run items lo hi ci oks ous (fx+ ri 1) ocap nn? nnd col idx i n
                            (i64-vec-set ks sl k) (u8-vec-set us sl 1) cnt cap))
          (hset-build-run items lo hi ci oks ous (fx+ ri 1) ocap nn? nnd col idx i n ks us cnt cap)))
@@ -163,7 +154,7 @@
       (nn?
        (let* ((r (if (null idx) i (i32-vec-ref idx i)))
               (k (i64-vec-ref nnd r)) (mask (fx- cap 1))
-              (sl (hset-find-slot ks us k (dw-hash-i64-slot k mask) mask)))
+              (sl (_cu/hset-find-slot ks us k (dw-hash-i64-slot k mask) mask)))
          (if (fx= (u8-vec-ref us sl) 0)
            (hset-build-run items lo hi ci oks ous 0 0 t nnd col idx (fx+ i 1) n
                            (i64-vec-set ks sl k) (u8-vec-set us sl 1) (fx+ cnt 1) cap)
@@ -172,7 +163,7 @@
        (let ((r (if (null idx) i (i32-vec-ref idx i))))
          (if (and (not (null col)) (c/dw-valid-get (c/dw-col-valid col) r))
            (let* ((k (c/dw-col-i64-at col r)) (mask (fx- cap 1))
-                  (sl (hset-find-slot ks us k (dw-hash-i64-slot k mask) mask)))
+                  (sl (_cu/hset-find-slot ks us k (dw-hash-i64-slot k mask) mask)))
              (if (fx= (u8-vec-ref us sl) 0)
                (hset-build-run items lo hi ci oks ous 0 0 nil nnd col idx (fx+ i 1) n
                                (i64-vec-set ks sl k) (u8-vec-set us sl 1) (fx+ cnt 1) cap)
@@ -245,7 +236,7 @@
       ((fx< ri ocap)
        (if (fx= (u8-vec-ref ous ri) 1)
          (let* ((k (i64-vec-ref oks ri)) (mask (fx- cap 1))
-                (sl (hset-find-empty us (dw-hash-i64-slot k mask) mask)))
+                (sl (_cu/grp-hash-find-empty us (dw-hash-i64-slot k mask) mask)))
            (hset-merge-run oks ous (fx+ ri 1) ocap bks bus bi bcap
                            (i64-vec-set ks sl k) (u8-vec-set us sl 1) cnt cap phase aks aus acap))
          (hset-merge-run oks ous (fx+ ri 1) ocap bks bus bi bcap ks us cnt cap phase aks aus acap)))
@@ -261,7 +252,7 @@
                          cnt ncap phase aks aus acap)))
       (t
        (let* ((k (i64-vec-ref bks bi)) (mask (fx- cap 1))
-              (sl (hset-find-slot ks us k (dw-hash-i64-slot k mask) mask)))
+              (sl (_cu/hset-find-slot ks us k (dw-hash-i64-slot k mask) mask)))
          (if (fx= (u8-vec-ref us sl) 0)
            (hset-merge-run oks ous 0 0 bks bus (fx+ bi 1) bcap
                            (i64-vec-set ks sl k) (u8-vec-set us sl 1) (fx+ cnt 1) cap phase aks aus acap)

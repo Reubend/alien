@@ -26,6 +26,7 @@
     kernel-access-sites)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import audio_rt.ir :as ir)
 
   ;; The smallest signed 32-bit integer.
@@ -46,9 +47,6 @@
 
   ;; True when x is a signed 32-bit value.
   (def- in32-p ((x i64)) -> bool (and (fx>= x (INT32-MIN)) (fx<= x (INT32-MAX))))
-
-  ;; The absolute value of x.
-  (def- iabs ((x i64)) -> i64 (if (fx< x 0) (fx- 0 x) x))
 
   ;; The variable named n in env, or nil.
   (def- lookup ((env (list VarInfo)) (n str)) -> (? VarInfo)
@@ -188,7 +186,7 @@
       ((ir/IClamp _ _ _) 1)))
 
   ;; The largest power of two dividing c, capped at 2^30 (0 is divided by every power).
-  (def- pow2-divisor ((c i64)) -> i64 (if (fx= c 0) 1073741824 (pow2-div-loop (iabs c) 1)))
+  (def- pow2-divisor ((c i64)) -> i64 (if (fx= c 0) 1073741824 (pow2-div-loop (_cu/iabs c) 1)))
 
   ;; Halve c while it is even, doubling p, up to 2^30.
   (def- pow2-div-loop ((c i64) (p i64)) -> i64

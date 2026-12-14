@@ -7,6 +7,7 @@
 
 (module ml.llama3_tokenizer
   (import str :as s)
+  (import common_util :as _cu)
   (export l3tok-load-hf l3tok-make-synthetic l3tok-get l3tok-vocab-size l3tok-tok-list
           l3tok-encode l3tok-encode-chat l3tok-decode l3tok-decode-id
           l3tok-eos-ids l3tok-special-id l3tok-is-special-p
@@ -15,19 +16,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Small helpers & UTF-8 / GPT-2 byte-level unicode tables
   ;; ---------------------------------------------------------------------------
-
-  ;; Returns minimum of two fixnums.
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-
-  ;; Returns maximum of two fixnums.
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
-  ;; Parses one ASCII hex digit byte to 0..15, or -1 if invalid.
-  (def- hex-val ((c i64)) -> i64
-    (cond ((and (fx>= c 48) (fx<= c 57)) (fx- c 48))
-          ((and (fx>= c 65) (fx<= c 70)) (fx- c 55))
-          ((and (fx>= c 97) (fx<= c 102)) (fx- c 87))
-          (t -1)))
 
   ;; Encodes any Unicode scalar value cp (0..0x10FFFF) as a valid 1-to-4-byte UTF-8 string.
   (def- utf8-cp ((cp i64)) -> str
@@ -50,10 +38,10 @@
   (def- parse-hex4 ((txt str) (i i64) (n i64)) -> i64
     (if (fx> (fx+ i 4) n)
       -1
-      (let ((h0 (hex-val (byte txt i)))
-            (h1 (hex-val (byte txt (fx+ i 1))))
-            (h2 (hex-val (byte txt (fx+ i 2))))
-            (h3 (hex-val (byte txt (fx+ i 3)))))
+      (let ((h0 (_cu/hex-val (byte txt i)))
+            (h1 (_cu/hex-val (byte txt (fx+ i 1))))
+            (h2 (_cu/hex-val (byte txt (fx+ i 2))))
+            (h3 (_cu/hex-val (byte txt (fx+ i 3)))))
         (if (or (fx< h0 0) (fx< h1 0) (fx< h2 0) (fx< h3 0))
           -1
           (fx+ (fx* h0 4096) (fx+ (fx* h1 256) (fx+ (fx* h2 16) h3)))))))
@@ -95,7 +83,7 @@
       (bytes-concat (reverse acc))
       (let* ((c (byte tok i))
              (step (cond ((fx< c 128) 1) ((fx< c 224) 2) ((fx< c 240) 3) (t 4)))
-             (ch (sub tok i (imin n (fx+ i step))))
+             (ch (sub tok i (_cu/imin n (fx+ i step))))
              (b (map-get-or u2b ch -1)))
         (bpe->raw-go tok (fx+ i step) n u2b (cons (if (fx>= b 0) (bytes-byte b) ch) acc)))))
 
@@ -187,7 +175,7 @@
                  (let* ((id (nth 1 ir))
                         (p3 (jskip txt (nth 2 ir) n)))
                    (if (and (fx< p3 n) (or (fx= (byte txt p3) 44) (fx= (byte txt p3) 125)))
-                     (scan-vocab txt p3 n u2b (put rmap id raw) (put bmap bpe-s id) (imax mx id))
+                     (scan-vocab txt p3 n u2b (put rmap id raw) (put bmap bpe-s id) (_cu/imax mx id))
                      (list 'err "l3tok-load-hf: expected ',' or '}' after vocab token ID")))))))))))
 
   ;; Scans "added_tokens": [ ... ] into (ok max-id special-str->id special-id->str eos-ids) or (err msg).
@@ -202,7 +190,7 @@
             (list 'err "l3tok-load-hf: invalid, negative, or out-of-range added_tokens ID (must be in [0, 262143])")
             (let* ((id (nth 1 ir))
                    (next-i (nth 2 ir))
-                   (cp-rel (string-find (sub txt next-i (imin n (fx+ next-i 106))) "\"content\":" 0))
+                   (cp-rel (string-find (sub txt next-i (_cu/imin n (fx+ next-i 106))) "\"content\":" 0))
                    (cs (if (and (fx>= cp-rel 0) (fx< cp-rel 96))
                          (let ((c0 (jskip txt (fx+ next-i (fx+ cp-rel 10)) n)))
                            (if (and (fx< c0 n) (fx= (byte txt c0) 34))
@@ -211,7 +199,7 @@
                          ""))
                    (is-eos (or (equal cs "<|eot_id|>") (equal cs "<|end_of_text|>")
                                (equal cs "<|im_end|>") (equal cs "<|endoftext|>"))))
-              (scan-added txt next-i (imax mx id)
+              (scan-added txt next-i (_cu/imax mx id)
                           (if (fx> (len cs) 0) (put s2i cs id) s2i)
                           (if (fx> (len cs) 0) (put i2s id cs) i2s)
                           (if is-eos (cons id eos) eos))))))))
@@ -395,7 +383,7 @@
                              (list 'ok mx0 (map) (map) nil))))
                   (if (eq (car ar) 'err)
                     (cons 'err (nth 1 ar))
-                    (let* ((v (fx+ (imax mx0 (nth 1 ar)) 1))
+                    (let* ((v (fx+ (_cu/imax mx0 (nth 1 ar)) 1))
                            (s2i (nth 2 ar)) (i2s (nth 3 ar))
                            (eos (if (null (nth 4 ar)) (list 128009 128001) (nth 4 ar)))
                            (tpv (build-tok-pvec 0 v rmap (pvec-empty)))
@@ -422,7 +410,7 @@
 
   ;; Builds a fast synthetic byte-level tokenizer of vocab size v >= 264 for unit tests without external files.
   (def l3tok-make-synthetic ((v i64)) -> any
-    (let* ((v0 (imax v 264))
+    (let* ((v0 (_cu/imax v 264))
            (bos (fx- v0 5)) (eos0 (fx- v0 4)) (sh (fx- v0 3)) (eh (fx- v0 2)) (eot (fx- v0 1))
            (rmap (synth-rmap 0 v0 (map)))
            (tpv (build-tok-pvec 0 v0 rmap (pvec-empty)))
@@ -476,7 +464,7 @@
   ;; Returns byte length (1..4) of the UTF-8 character starting at index i.
   (def- utf8-char-len ((s str) (i i64) (n i64)) -> i64
     (let ((b (byte s i)))
-      (imin (fx- n i) (cond ((fx< b 128) 1) ((fx< b 224) 2) ((fx< b 240) 3) (t 4)))))
+      (_cu/imin (fx- n i) (cond ((fx< b 128) 1) ((fx< b 224) 2) ((fx< b 240) 3) (t 4)))))
 
   ;; Returns t iff byte at i starts an ASCII or non-emoji multibyte letter.
   (def- letter-at-p ((s str) (i i64) (n i64)) -> bool
@@ -699,10 +687,6 @@
         ((fx<= n 32) (bpe-merge-piece-small ids mt))
         (t (bpe-fast-init ids 0 n mt (i64-vec-make n -1) (i64-vec-make n -1) (i64-vec-make n -1) (BEmpty))))))
 
-  ;; Pushes elements of xs onto acc in reverse order.
-  (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
-
   ;; Encodes UTF-8 text into Llama-3 or Qwen3 BPE token IDs (no BOS/special wrapping).
   (def l3tok-encode ((tok any) (text str)) -> (list i64)
     (encode-pieces text 0 (len text) (get tok 'byte-to-id) (get tok 'mtab)
@@ -714,7 +698,7 @@
       (reverse acc)
       (let* ((end (next-piece-end s i n sd))
              (pids (bpe-merge-piece (piece-byte-ids s i end b2i nil) mt)))
-        (encode-pieces s end n b2i mt sd (rev-onto pids acc)))))
+        (encode-pieces s end n b2i mt sd (_cu/rev-onto pids acc)))))
 
   ;; Encodes an OpenAI messages list with the Llama-3.1 Instruct or Qwen3 ChatML chat template.
   (def l3tok-encode-chat ((tok any) (messages (list any))) -> (list i64)
@@ -722,13 +706,13 @@
       (let* ((ims (map-get-or tok 'im-start 151644)) (ime (map-get-or tok 'im-end 151645))
              (acc1 (encode-qwen-msgs tok messages ims ime nil))
              (asst (l3tok-encode tok "assistant\n")))
-        (reverse (rev-onto asst (cons ims acc1))))
+        (reverse (_cu/rev-onto asst (cons ims acc1))))
       (let* ((bos (get tok 'bos)) (sh (get tok 'start-hdr)) (eh (get tok 'end-hdr)) (eot (get tok 'eot))
              (acc0 (list bos))
              (acc1 (encode-chat-msgs tok messages sh eh eot acc0))
              (asst (l3tok-encode tok "assistant"))
              (nl2 (l3tok-encode tok "\n\n")))
-        (reverse (rev-onto nl2 (cons eh (rev-onto asst (cons sh acc1))))))))
+        (reverse (_cu/rev-onto nl2 (cons eh (_cu/rev-onto asst (cons sh acc1))))))))
 
   ;; Encodes each Qwen3 ChatML turn (<|im_start|>role\ncontent<|im_end|>\n) into reversed acc.
   (def- encode-qwen-msgs ((tok any) (msgs (list any)) (ims i64) (ime i64) (acc (list i64))) -> (list i64)
@@ -736,7 +720,7 @@
       (let* ((m (car msgs))
              (body (l3tok-encode tok (cat (get m "role") "\n" (get m "content"))))
              (nl (l3tok-encode tok "\n"))
-             (acc1 (rev-onto nl (cons ime (rev-onto body (cons ims acc))))))
+             (acc1 (_cu/rev-onto nl (cons ime (_cu/rev-onto body (cons ims acc))))))
         (encode-qwen-msgs tok (cdr msgs) ims ime acc1))))
 
   ;; Encodes each chat message turn into reversed token accumulator acc.
@@ -748,7 +732,7 @@
              (content (get m "content"))
              (rtoks (l3tok-encode tok role))
              (ctoks (l3tok-encode tok (cat "\n\n" content)))
-             (acc1 (cons eot (rev-onto ctoks (cons eh (rev-onto rtoks (cons sh acc)))))))
+             (acc1 (cons eot (_cu/rev-onto ctoks (cons eh (_cu/rev-onto rtoks (cons sh acc)))))))
         (encode-chat-msgs tok (cdr msgs) sh eh eot acc1))))
 
   ;; ---------------------------------------------------------------------------
@@ -780,20 +764,17 @@
   ;; UTF-8 replacement character U+FFFD (EF BF BD).
   (def- utf8-fffd () -> str (cat (bytes-byte 239) (bytes-byte 191) (bytes-byte 189)))
 
-  ;; Returns t iff b is a valid UTF-8 continuation byte 0x80..0xBF.
-  (def- utf8-cont-p ((b i64)) -> bool (and (fx>= b 128) (fx<= b 191)))
-
   ;; Validates 2nd byte b1 given 3-byte lead b0 (rejects overlong E0 and UTF-16 surrogates ED).
   (def- utf8-b1-3-ok ((b0 i64) (b1 i64)) -> bool
     (cond ((fx= b0 224) (and (fx>= b1 160) (fx<= b1 191)))
           ((fx= b0 237) (and (fx>= b1 128) (fx<= b1 159)))
-          (t (utf8-cont-p b1))))
+          (t (_cu/utf8-cont-p b1))))
 
   ;; Validates 2nd byte b1 given 4-byte lead b0 (rejects overlong F0 and > U+10FFFF F4).
   (def- utf8-b1-4-ok ((b0 i64) (b1 i64)) -> bool
     (cond ((fx= b0 240) (and (fx>= b1 144) (fx<= b1 191)))
           ((fx= b0 244) (and (fx>= b1 128) (fx<= b1 143)))
-          (t (utf8-cont-p b1))))
+          (t (_cu/utf8-cont-p b1))))
 
   ;; Pushes raw bytes into the incremental UTF-8 decoder: returns (emit-valid-utf8 . next-pending).
   ;; Holds incomplete multi-byte trailing sequences in next-pending so streamed chunks never split codepoints.
@@ -816,7 +797,7 @@
            (cond
              ((fx> (fx+ i 2) n)
               (cons (bytes-concat (reverse (if (fx> i run-start) (cons (sub buf run-start i) acc) acc))) (sub buf i n)))
-             ((utf8-cont-p (byte buf (fx+ i 1))) (utf8-scan buf (fx+ i 2) n run-start acc))
+             ((_cu/utf8-cont-p (byte buf (fx+ i 1))) (utf8-scan buf (fx+ i 2) n run-start acc))
              (t (utf8-scan buf (fx+ i 1) n (fx+ i 1) (utf8-push-bad buf i run-start acc)))))
           ((and (fx>= b0 224) (fx<= b0 239))
            (cond
@@ -826,7 +807,7 @@
               (utf8-scan buf (fx+ i 1) n (fx+ i 1) (utf8-push-bad buf i run-start acc)))
              ((fx= (fx+ i 2) n)
               (cons (bytes-concat (reverse (if (fx> i run-start) (cons (sub buf run-start i) acc) acc))) (sub buf i n)))
-             ((utf8-cont-p (byte buf (fx+ i 2))) (utf8-scan buf (fx+ i 3) n run-start acc))
+             ((_cu/utf8-cont-p (byte buf (fx+ i 2))) (utf8-scan buf (fx+ i 3) n run-start acc))
              (t (utf8-scan buf (fx+ i 1) n (fx+ i 1) (utf8-push-bad buf i run-start acc)))))
           ((and (fx>= b0 240) (fx<= b0 244))
            (cond
@@ -836,11 +817,11 @@
               (utf8-scan buf (fx+ i 1) n (fx+ i 1) (utf8-push-bad buf i run-start acc)))
              ((fx= (fx+ i 2) n)
               (cons (bytes-concat (reverse (if (fx> i run-start) (cons (sub buf run-start i) acc) acc))) (sub buf i n)))
-             ((not (utf8-cont-p (byte buf (fx+ i 2))))
+             ((not (_cu/utf8-cont-p (byte buf (fx+ i 2))))
               (utf8-scan buf (fx+ i 1) n (fx+ i 1) (utf8-push-bad buf i run-start acc)))
              ((fx= (fx+ i 3) n)
               (cons (bytes-concat (reverse (if (fx> i run-start) (cons (sub buf run-start i) acc) acc))) (sub buf i n)))
-             ((utf8-cont-p (byte buf (fx+ i 3))) (utf8-scan buf (fx+ i 4) n run-start acc))
+             ((_cu/utf8-cont-p (byte buf (fx+ i 3))) (utf8-scan buf (fx+ i 4) n run-start acc))
              (t (utf8-scan buf (fx+ i 1) n (fx+ i 1) (utf8-push-bad buf i run-start acc)))))
           (t (utf8-scan buf (fx+ i 1) n (fx+ i 1) (utf8-push-bad buf i run-start acc)))))))
 

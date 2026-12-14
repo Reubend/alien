@@ -14,6 +14,7 @@
 
 (module ml.qwen3_omni_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -47,11 +48,7 @@
 
   ;; Repeats integer v n times.
   (def- rep ((v i64) (n i64)) -> (list i64)
-    (rep-go v n nil))
-
-  ;; Tail-recursive builder for rep.
-  (def- rep-go ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-go v (fx- n 1) (cons v acc))))
+    (_cu/rep-go v n nil))
 
   ;; List of n nils.
   (def- rep-nil ((n i64) (acc (list any))) -> (list any)
@@ -73,13 +70,9 @@
       (l3/l3-call! sess (cat "FREE " (str src)))
       t))
 
-  ;; Converts the first n elements of an i32-vec to a list.
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
-
   ;; Reads n i32 values from a device slot.
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
-    (i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))
+    (_cu/i32-list (ok! "download i32" (rt/rt-download-i32 sess h)) 0 n nil))
 
   ;; Projection widths.
   (def- q-width ((c oe/OmniConfig)) -> i64 (fx* (oe/omniconfig-t-heads c) (oe/omniconfig-t-hd c)))
@@ -362,10 +355,6 @@
   (def- push-range ((i i64) (k i64) (acc (list i64))) -> (list i64)
     (if (fx<= k 0) acc (push-range (fx+ i 1) (fx- k 1) (cons i acc))))
 
-  ;; Drops n elements from xs.
-  (def- drop-n ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) xs (drop-n (cdr xs) (fx- n 1))))
-
   ;; Walks prompt ids: st = (t h w audio-idx img-idx) reversed lists, cur = next text position.
   (def- rope-walk ((c oe/OmniConfig) (ids (list i64)) (i i64) (cur i64) (lh i64) (lw i64) (st (list any))) -> (list any)
     (if (null ids)
@@ -375,7 +364,7 @@
           ((and (fx= tk (oe/omniconfig-vis-start c)) (not (null (cdr ids))) (fx= (car (cdr ids)) (oe/omniconfig-img-tok c)))
            (let* ((n (fx* lh lw)) (b (fx+ cur 1))
                   (g (grid-pos 0 0 lh lw b (list (cons cur (nth 0 st)) (cons cur (nth 1 st)) (cons cur (nth 2 st))))))
-             (rope-walk c (drop-n (cdr ids) n) (fx+ i (fx+ 1 n)) (fx+ b (if (fx> lh lw) lh lw)) lh lw
+             (rope-walk c (_cu/drop-n (cdr ids) n) (fx+ i (fx+ 1 n)) (fx+ b (if (fx> lh lw) lh lw)) lh lw
                         (list (nth 0 g) (nth 1 g) (nth 2 g) (nth 3 st) (push-range (fx+ i 1) n (nth 4 st))))))
           (t (rope-walk c (cdr ids) (fx+ i 1) (fx+ cur 1) lh lw
                         (list (cons cur (nth 0 st)) (cons cur (nth 1 st)) (cons cur (nth 2 st))
@@ -728,15 +717,9 @@
   ;; Generation, teacher forcing and decode benchmarking
   ;; ---------------------------------------------------------------------------
 
-  ;; Pads one block-table row to n entries with -1.
-  (def- bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (cond ((fx<= n 0) (reverse acc))
-          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
-          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
-
   ;; Flattens per-sequence block lists into a row-major [B, mbps] table.
   (def- block-table ((seqs (list any)) (mbps i64)) -> (list i64)
-    (if (null seqs) nil (append (bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
+    (if (null seqs) nil (append (_cu/bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
 
   ;; Allocates blocks for one sequence of need tokens.
   (def- one-seq-blocks ((e OmniEngine) (need-tokens i64)) -> (list i64)

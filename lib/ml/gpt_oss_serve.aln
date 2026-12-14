@@ -12,6 +12,7 @@
 
 (module ml.gpt_oss_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -142,10 +143,6 @@
                   (cons 'ok (make-gptossconfig nl d hq hkv hd ffn v ne tk win
                                                theta eps 1.702 lim yf ybf ybs yoc lw))))))))))
 
-  ;; Truncates a config to the first n-layers (for real-weight slice parity & benchmarking).
-  (def- take-n ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) (reverse acc) (take-n (cdr xs) (fx- n 1) (cons (car xs) acc))))
-
   (def- slice-config ((c GptOssConfig) (n i64)) -> GptOssConfig
     (if (fx>= n (gptossconfig-n-layers c))
       c
@@ -155,7 +152,7 @@
                           (gptossconfig-theta c) (gptossconfig-eps c) (gptossconfig-alpha c)
                           (gptossconfig-limit c) (gptossconfig-yarn-factor c)
                           (gptossconfig-yarn-beta-fast c) (gptossconfig-yarn-beta-slow c)
-                          (gptossconfig-yarn-orig-ctx c) (take-n (gptossconfig-layer-windows c) n nil))))
+                          (gptossconfig-yarn-orig-ctx c) (_cu/list-take-i64-loop (gptossconfig-layer-windows c) n nil))))
 
   (def- q-width ((c GptOssConfig)) -> i64 (fx* (gptossconfig-n-heads c) (gptossconfig-head-dim c)))
   (def- kv-width ((c GptOssConfig)) -> i64 (fx* (gptossconfig-n-kv c) (gptossconfig-head-dim c)))
@@ -296,11 +293,8 @@
       (mx-call! sess (cat "FREE " (str src)))
       t))
 
-  (def- hexdig ((b i64)) -> i64
-    (cond ((fx<= b 57) (fx- b 48)) ((fx<= b 70) (fx- b 55)) (t (fx- b 87))))
-
   (def- hexbyte ((h str) (o i64)) -> i64
-    (fx+ (fx* 16 (hexdig (byte h o))) (hexdig (byte h (fx+ o 1)))))
+    (fx+ (fx* 16 (_cu/hexdig (byte h o))) (_cu/hexdig (byte h (fx+ o 1)))))
 
   (def- hex-i32s ((hex str) (i i64) (n i64) (acc (list i64))) -> (list i64)
     (if (fx>= i n)
@@ -310,16 +304,13 @@
                       (fxor (fxshl (hexbyte hex (fx+ o 4)) 16) (fxshl (hexbyte hex (fx+ o 6)) 24)))))
         (hex-i32s hex (fx+ i 1) n (cons (if (fx>= u 2147483648) (fx- u 4294967296) u) acc)))))
 
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
-
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
     (let* ((p (mx-call! sess (cat "DOWNLOAD_INLINE " (str h))))
            (parts (s/split-ws p)))
       (if (and (fx= (length parts) 3) (equal (car parts) "INLINE"))
         (hex-i32s (nth 2 parts) 0 n nil)
         (let ((r (ok! "download i32" (rt/rt-download-i32 sess h))))
-          (i32-list r 0 n nil)))))
+          (_cu/i32-list r 0 n nil)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Model Loading (Zero-Requantization Native MXFP4 + Fused QKV BF16)
@@ -347,36 +338,33 @@
     (load-ms f64)
     (weight-bytes i64))
 
-  (def- lname ((l i64) (suffix str)) -> str
-    (cat "model.layers." (str l) "." suffix))
-
   (def- open-ckpt! ((sess rt/RtSession) (path str)) -> (pair sym any) (!io !net !try)
     (if (s/ends-with path ".json") (st/st-open-index! sess path) (st/st-open! sess path)))
 
   (def- load-one-layer! ((sess rt/RtSession) (fid i64) (c GptOssConfig) (l i64) (win i64))
     -> GptOssLayer (!io !net !try)
     (let* ((d (gptossconfig-dim c)) (qw (q-width c)) (kvw (kv-width c)) (qkvw (qkv-width c))
-           (in-n (ok! "in-norm" (st/st-load! sess fid (lname l "input_layernorm.weight") "bf16")))
+           (in-n (ok! "in-norm" (st/st-load! sess fid (_cu/lname l "input_layernorm.weight") "bf16")))
            (qkv-w (mx-alloc! sess "bf16" (fx* qkvw d)))
-           (_qw (ok! "q-w" (st/st-load-into! sess fid (lname l "self_attn.q_proj.weight") qkv-w 0)))
-           (_kw (ok! "k-w" (st/st-load-into! sess fid (lname l "self_attn.k_proj.weight") qkv-w (fx* qw d))))
-           (_vw (ok! "v-w" (st/st-load-into! sess fid (lname l "self_attn.v_proj.weight") qkv-w (fx* (fx+ qw kvw) d))))
+           (_qw (ok! "q-w" (st/st-load-into! sess fid (_cu/lname l "self_attn.q_proj.weight") qkv-w 0)))
+           (_kw (ok! "k-w" (st/st-load-into! sess fid (_cu/lname l "self_attn.k_proj.weight") qkv-w (fx* qw d))))
+           (_vw (ok! "v-w" (st/st-load-into! sess fid (_cu/lname l "self_attn.v_proj.weight") qkv-w (fx* (fx+ qw kvw) d))))
            (qkv-b (mx-alloc! sess "bf16" qkvw))
-           (_qb (ok! "q-b" (st/st-load-into! sess fid (lname l "self_attn.q_proj.bias") qkv-b 0)))
-           (_kb (ok! "k-b" (st/st-load-into! sess fid (lname l "self_attn.k_proj.bias") qkv-b qw)))
-           (_vb (ok! "v-b" (st/st-load-into! sess fid (lname l "self_attn.v_proj.bias") qkv-b (fx+ qw kvw))))
-           (o-w (ok! "o-w" (st/st-load! sess fid (lname l "self_attn.o_proj.weight") "bf16")))
-           (o-b (ok! "o-b" (st/st-load! sess fid (lname l "self_attn.o_proj.bias") "bf16")))
-           (snk (ok! "sinks" (st/st-load! sess fid (lname l "self_attn.sinks") "bf16")))
-           (pn (ok! "post-norm" (st/st-load! sess fid (lname l "post_attention_layernorm.weight") "bf16")))
-           (rw (ok! "router-w" (st/st-load! sess fid (lname l "mlp.router.weight") "bf16")))
-           (rb (ok! "router-b" (st/st-load! sess fid (lname l "mlp.router.bias") "bf16")))
-           (gub (ok! "gu-blk" (st/st-load! sess fid (lname l "mlp.experts.gate_up_proj_blocks") "u8")))
-           (gus (ok! "gu-sc" (st/st-load! sess fid (lname l "mlp.experts.gate_up_proj_scales") "u8")))
-           (gubi (ok! "gu-b" (st/st-load! sess fid (lname l "mlp.experts.gate_up_proj_bias") "bf16")))
-           (dnb (ok! "dn-blk" (st/st-load! sess fid (lname l "mlp.experts.down_proj_blocks") "u8")))
-           (dns (ok! "dn-sc" (st/st-load! sess fid (lname l "mlp.experts.down_proj_scales") "u8")))
-           (dnbi (ok! "dn-b" (st/st-load! sess fid (lname l "mlp.experts.down_proj_bias") "bf16"))))
+           (_qb (ok! "q-b" (st/st-load-into! sess fid (_cu/lname l "self_attn.q_proj.bias") qkv-b 0)))
+           (_kb (ok! "k-b" (st/st-load-into! sess fid (_cu/lname l "self_attn.k_proj.bias") qkv-b qw)))
+           (_vb (ok! "v-b" (st/st-load-into! sess fid (_cu/lname l "self_attn.v_proj.bias") qkv-b (fx+ qw kvw))))
+           (o-w (ok! "o-w" (st/st-load! sess fid (_cu/lname l "self_attn.o_proj.weight") "bf16")))
+           (o-b (ok! "o-b" (st/st-load! sess fid (_cu/lname l "self_attn.o_proj.bias") "bf16")))
+           (snk (ok! "sinks" (st/st-load! sess fid (_cu/lname l "self_attn.sinks") "bf16")))
+           (pn (ok! "post-norm" (st/st-load! sess fid (_cu/lname l "post_attention_layernorm.weight") "bf16")))
+           (rw (ok! "router-w" (st/st-load! sess fid (_cu/lname l "mlp.router.weight") "bf16")))
+           (rb (ok! "router-b" (st/st-load! sess fid (_cu/lname l "mlp.router.bias") "bf16")))
+           (gub (ok! "gu-blk" (st/st-load! sess fid (_cu/lname l "mlp.experts.gate_up_proj_blocks") "u8")))
+           (gus (ok! "gu-sc" (st/st-load! sess fid (_cu/lname l "mlp.experts.gate_up_proj_scales") "u8")))
+           (gubi (ok! "gu-b" (st/st-load! sess fid (_cu/lname l "mlp.experts.gate_up_proj_bias") "bf16")))
+           (dnb (ok! "dn-blk" (st/st-load! sess fid (_cu/lname l "mlp.experts.down_proj_blocks") "u8")))
+           (dns (ok! "dn-sc" (st/st-load! sess fid (_cu/lname l "mlp.experts.down_proj_scales") "u8")))
+           (dnbi (ok! "dn-b" (st/st-load! sess fid (_cu/lname l "mlp.experts.down_proj_bias") "bf16"))))
       (make-gptosslayer l win in-n qkv-w qkv-b o-w o-b snk pn rw rb gub gus gubi dnb dns dnbi)))
 
   (def- load-layers! ((sess rt/RtSession) (fid i64) (c GptOssConfig) (l i64) (ws (list i64)) (acc (list GptOssLayer)))
@@ -716,19 +704,13 @@
   ;; ---------------------------------------------------------------------------
 
   (def- slice-list ((xs (list i64)) (start i64) (cnt i64)) -> (list i64)
-    (take-n (drop-n xs start) cnt nil))
-
-  (def- drop-n ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) xs (drop-n (cdr xs) (fx- n 1))))
+    (_cu/list-take-i64-loop (_cu/drop-n xs start) cnt nil))
 
   ;; Flattens [pos0 .. pos0+tlen) from each of B prompt token lists into row-major [B * tlen].
   (def- gather-chunk-ids ((prompts (list (list i64))) (pos0 i64) (tlen i64) (acc (list i64))) -> (list i64)
     (if (null prompts)
       acc
       (gather-chunk-ids (cdr prompts) pos0 tlen (append acc (slice-list (car prompts) pos0 tlen)))))
-
-  (def- rep-i64 ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-i64 v (fx- n 1) (cons v acc))))
 
   (def- prefill-chunk! ((sess rt/RtSession) (e GptOssEngine) (prompts (list (list i64)))
                         (pos0 i64) (tlen i64)) -> bool (!io !fs !net !try)
@@ -785,8 +767,8 @@
                                          (gptossengine-logits e) b (gptossconfig-vocab c) (gptossconfig-dim c))
                            (ok! "argmax" (cs/cs-argmax! sess (gptossengine-logits e) (gptossengine-tok e)
                                                         b (gptossconfig-vocab c)))
-                           (update-i32! sess (gptossengine-pos e) (rep-i64 (fx- slen 1) b nil))
-                           (update-i32! sess (gptossengine-seq-lens e) (rep-i64 slen b nil))
+                           (update-i32! sess (gptossengine-pos e) (_cu/rep-go (fx- slen 1) b nil))
+                           (update-i32! sess (gptossengine-seq-lens e) (_cu/rep-go slen b nil))
                            (download-i32! sess (gptossengine-tok e) b)))))))
       (if (eq (at r 0) 'ok) (cons 'ok (at r 1)) (cons 'err (str (at r 1))))))
 
@@ -821,16 +803,13 @@
                        (download-i32! sess (gptossengine-tok e) (gptossengine-batch e))))))
       (if (eq (at r 0) 'ok) (cons 'ok (at r 1)) (cons 'err (str (at r 1))))))
 
-  (def- stop-tok-p ((tid i64) (stops (list i64))) -> bool
-    (cond ((null stops) nil) ((fx= tid (car stops)) t) (t (stop-tok-p tid (cdr stops)))))
-
   (def- gen-loop! ((sess rt/RtSession) (e GptOssEngine) (rem i64) (stops (list i64)) (acc (list i64)))
     -> (list i64) (!io !fs-ro !net !try)
     (if (fx<= rem 0)
       (reverse acc)
       (let* ((toks (ok! "decode" (gptoss-decode-step! sess e)))
              (tid (car toks)))
-        (if (stop-tok-p tid stops)
+        (if (_cu/stop-p tid stops)
           (reverse (cons tid acc))
           (gen-loop! sess e (fx- rem 1) stops (cons tid acc))))))
 
@@ -840,7 +819,7 @@
     (let ((r (xa-try (lambda ()
                        (let* ((firsts (ok! "prefill" (gptoss-prefill! sess e (list prompt-ids))))
                               (t0 (car firsts)))
-                         (if (or (fx<= max-new 1) (stop-tok-p t0 stops))
+                         (if (or (fx<= max-new 1) (_cu/stop-p t0 stops))
                            (list t0)
                            (gen-loop! sess e (fx- max-new 1) stops (list t0))))))))
       (if (eq (at r 0) 'ok) (cons 'ok (at r 1)) (cons 'err (str (at r 1))))))
@@ -851,14 +830,11 @@
 
   (def- gen-bf16! ((sess rt/RtSession) (wid i64) (name str) (shape (list i64)) (seed i64) (idx i64) (std f64))
     -> i64 (!io !net !try)
-    (let* ((n (prod-list shape 1))
+    (let* ((n (_cu/prod-2 shape 1))
            (h (mx-alloc! sess "bf16" n)))
       (mx-call! sess (j (list "L3_RANDN" h seed idx 0.0 std)))
       (ok! (cat "save " name) (st/st-save-add! sess wid name shape h))
       h))
-
-  (def- prod-list ((xs (list i64)) (acc i64)) -> i64
-    (if (null xs) acc (prod-list (cdr xs) (fx* acc (car xs)))))
 
   (def- make-u8-blocks! ((sess rt/RtSession) (n i64) (seed i64)) -> i64 (!io !fs !net !try)
     (let* (((uv0 !u8-vec) (u8-vec-make n 0))
@@ -881,33 +857,33 @@
     (let* ((d (gptossconfig-dim c)) (qw (q-width c)) (kvw (kv-width c)) (hq (gptossconfig-n-heads c))
            (ffn (gptossconfig-ffn c)) (ne (gptossconfig-n-experts c)) (nb-d (fx/ d 32)) (nb-f (fx/ ffn 32))
            (base (fx* (fx+ l 1) 100))
-           (h1 (gen-bf16! sess wid (lname l "input_layernorm.weight") (list d) seed (fx+ base 1) 0.1))
-           (h2 (gen-bf16! sess wid (lname l "self_attn.q_proj.weight") (list qw d) seed (fx+ base 2) 0.02))
-           (h3 (gen-bf16! sess wid (lname l "self_attn.q_proj.bias") (list qw) seed (fx+ base 3) 0.01))
-           (h4 (gen-bf16! sess wid (lname l "self_attn.k_proj.weight") (list kvw d) seed (fx+ base 4) 0.02))
-           (h5 (gen-bf16! sess wid (lname l "self_attn.k_proj.bias") (list kvw) seed (fx+ base 5) 0.01))
-           (h6 (gen-bf16! sess wid (lname l "self_attn.v_proj.weight") (list kvw d) seed (fx+ base 6) 0.02))
-           (h7 (gen-bf16! sess wid (lname l "self_attn.v_proj.bias") (list kvw) seed (fx+ base 7) 0.01))
-           (h8 (gen-bf16! sess wid (lname l "self_attn.o_proj.weight") (list d qw) seed (fx+ base 8) 0.02))
-           (h9 (gen-bf16! sess wid (lname l "self_attn.o_proj.bias") (list d) seed (fx+ base 9) 0.01))
-           (h10 (gen-bf16! sess wid (lname l "self_attn.sinks") (list hq) seed (fx+ base 10) 0.5))
-           (h11 (gen-bf16! sess wid (lname l "post_attention_layernorm.weight") (list d) seed (fx+ base 11) 0.1))
-           (h12 (gen-bf16! sess wid (lname l "mlp.router.weight") (list ne d) seed (fx+ base 12) 0.05))
-           (h13 (gen-bf16! sess wid (lname l "mlp.router.bias") (list ne) seed (fx+ base 13) 0.01))
+           (h1 (gen-bf16! sess wid (_cu/lname l "input_layernorm.weight") (list d) seed (fx+ base 1) 0.1))
+           (h2 (gen-bf16! sess wid (_cu/lname l "self_attn.q_proj.weight") (list qw d) seed (fx+ base 2) 0.02))
+           (h3 (gen-bf16! sess wid (_cu/lname l "self_attn.q_proj.bias") (list qw) seed (fx+ base 3) 0.01))
+           (h4 (gen-bf16! sess wid (_cu/lname l "self_attn.k_proj.weight") (list kvw d) seed (fx+ base 4) 0.02))
+           (h5 (gen-bf16! sess wid (_cu/lname l "self_attn.k_proj.bias") (list kvw) seed (fx+ base 5) 0.01))
+           (h6 (gen-bf16! sess wid (_cu/lname l "self_attn.v_proj.weight") (list kvw d) seed (fx+ base 6) 0.02))
+           (h7 (gen-bf16! sess wid (_cu/lname l "self_attn.v_proj.bias") (list kvw) seed (fx+ base 7) 0.01))
+           (h8 (gen-bf16! sess wid (_cu/lname l "self_attn.o_proj.weight") (list d qw) seed (fx+ base 8) 0.02))
+           (h9 (gen-bf16! sess wid (_cu/lname l "self_attn.o_proj.bias") (list d) seed (fx+ base 9) 0.01))
+           (h10 (gen-bf16! sess wid (_cu/lname l "self_attn.sinks") (list hq) seed (fx+ base 10) 0.5))
+           (h11 (gen-bf16! sess wid (_cu/lname l "post_attention_layernorm.weight") (list d) seed (fx+ base 11) 0.1))
+           (h12 (gen-bf16! sess wid (_cu/lname l "mlp.router.weight") (list ne d) seed (fx+ base 12) 0.05))
+           (h13 (gen-bf16! sess wid (_cu/lname l "mlp.router.bias") (list ne) seed (fx+ base 13) 0.01))
            (h14 (make-u8-blocks! sess (fx* ne (fx* (fx* 2 ffn) (fx* nb-d 16))) (fx+ seed (fx+ base 14))))
-           (_s14 (ok! "save gu blk" (st/st-save-add! sess wid (lname l "mlp.experts.gate_up_proj_blocks")
+           (_s14 (ok! "save gu blk" (st/st-save-add! sess wid (_cu/lname l "mlp.experts.gate_up_proj_blocks")
                                                     (list ne (fx* 2 ffn) nb-d 16) h14)))
            (h15 (make-u8-scales! sess (fx* ne (fx* (fx* 2 ffn) nb-d)) 121))
-           (_s15 (ok! "save gu sc" (st/st-save-add! sess wid (lname l "mlp.experts.gate_up_proj_scales")
+           (_s15 (ok! "save gu sc" (st/st-save-add! sess wid (_cu/lname l "mlp.experts.gate_up_proj_scales")
                                                    (list ne (fx* 2 ffn) nb-d) h15)))
-           (h16 (gen-bf16! sess wid (lname l "mlp.experts.gate_up_proj_bias") (list ne (fx* 2 ffn)) seed (fx+ base 16) 0.02))
+           (h16 (gen-bf16! sess wid (_cu/lname l "mlp.experts.gate_up_proj_bias") (list ne (fx* 2 ffn)) seed (fx+ base 16) 0.02))
            (h17 (make-u8-blocks! sess (fx* ne (fx* d (fx* nb-f 16))) (fx+ seed (fx+ base 17))))
-           (_s17 (ok! "save dn blk" (st/st-save-add! sess wid (lname l "mlp.experts.down_proj_blocks")
+           (_s17 (ok! "save dn blk" (st/st-save-add! sess wid (_cu/lname l "mlp.experts.down_proj_blocks")
                                                     (list ne d nb-f 16) h17)))
            (h18 (make-u8-scales! sess (fx* ne (fx* d nb-f)) 121))
-           (_s18 (ok! "save dn sc" (st/st-save-add! sess wid (lname l "mlp.experts.down_proj_scales")
+           (_s18 (ok! "save dn sc" (st/st-save-add! sess wid (_cu/lname l "mlp.experts.down_proj_scales")
                                                    (list ne d nb-f) h18)))
-           (h19 (gen-bf16! sess wid (lname l "mlp.experts.down_proj_bias") (list ne d) seed (fx+ base 19) 0.02)))
+           (h19 (gen-bf16! sess wid (_cu/lname l "mlp.experts.down_proj_bias") (list ne d) seed (fx+ base 19) 0.02)))
       (list h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19)))
 
   (def- save-synth-layers! ((sess rt/RtSession) (wid i64) (c GptOssConfig) (l i64) (seed i64) (acc (list i64)))

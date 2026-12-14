@@ -14,6 +14,7 @@
     omnibox-search omnibox-search-json)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db_mobile.search :as sr)
   (import browser.limits :as lim)
@@ -177,10 +178,6 @@
                                            (sr/searchqueryresult-cache-hit qr))))
              (res/Ok (cons hits idx1))))))))
 
-  ;; Hex digit ASCII code for nibble n in [0, 15].
-  (def- hex-nibble ((n i64)) -> i64
-    (if (fx< n 10) (fx+ 48 n) (fx+ 87 n)))
-
   ;; Push a safely JSON-escaped string (wrapped in quotes) into sb (100% tail-recursive).
   (def- push-json-str-loop ((sb !strbuf) (s str) (i i64) (n i64)) -> !strbuf
     (if (fx>= i n)
@@ -196,8 +193,8 @@
           ((fx= b 13) (push-json-str-loop (strbuf-push-str! sb "\\r") s (fx+ i 1) n))
           ((fx< b 32)
            (let* (((sb1 !strbuf) (strbuf-push-str! sb "\\u00"))
-                  ((sb2 !strbuf) (strbuf-push-byte! sb1 (hex-nibble (fxshr b 4))))
-                  ((sb3 !strbuf) (strbuf-push-byte! sb2 (hex-nibble (fxand b 15)))))
+                  ((sb2 !strbuf) (strbuf-push-byte! sb1 (_cu/hex-nib (fxshr b 4))))
+                  ((sb3 !strbuf) (strbuf-push-byte! sb2 (_cu/hex-nib (fxand b 15)))))
              (push-json-str-loop sb3 s (fx+ i 1) n)))
           (t (push-json-str-loop (strbuf-push-byte! sb b) s (fx+ i 1) n))))))
 

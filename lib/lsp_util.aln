@@ -5,6 +5,7 @@
 
 (module lsp_util
   (import result :as r)
+  (import common_util :as _cu)
   (import json_scan :as scan)
   (import path :as path)
   (export digit-p min-i max-i clamp starts-with ends-with has-sub cat-rev collapse-top trim strip-cr clip collapse-ws
@@ -28,18 +29,6 @@
       ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
       ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
       (t -1)))
-
-  ;; Uppercase hex digit for a nibble.
-  (def- hex-digit ((v i64)) -> str
-    (sub "0123456789ABCDEF" v (fx+ v 1)))
-
-  ;; True for a space or tab byte.
-  (def- blank-byte-p ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9)))
-
-  ;; True for the four JSON/reader whitespace bytes.
-  (def- ws-byte-p ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
 
   ;; Smaller of two integers.
   (def min-i ((a i64) (b i64)) -> i64
@@ -86,15 +75,15 @@
 
   ;; Index of the first non-space/tab byte of s[i..n).
   (def- skip-blanks ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (blank-byte-p (byte s i))) (skip-blanks s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws-byte-p (byte s i))) (skip-blanks s (fx+ i 1) n) i))
 
   ;; End of s[b..e) without trailing whitespace.
   (def- trim-end ((s str) (b i64) (e i64)) -> i64
-    (if (and (fx> e b) (ws-byte-p (byte s (fx- e 1)))) (trim-end s b (fx- e 1)) e))
+    (if (and (fx> e b) (_cu/ws? (byte s (fx- e 1)))) (trim-end s b (fx- e 1)) e))
 
   ;; Index of the first non-whitespace byte of s[i..n).
   (def- skip-ws-to ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ws-byte-p (byte s i))) (skip-ws-to s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws? (byte s i))) (skip-ws-to s (fx+ i 1) n) i))
 
   ;; Copy of s without surrounding whitespace.
   (def trim ((s str)) -> str
@@ -131,7 +120,7 @@
 
   ;; End of the non-whitespace run starting at i.
   (def- run-end ((s str) (i i64) (e i64)) -> i64
-    (if (and (fx< i e) (not (ws-byte-p (byte s i)))) (run-end s (fx+ i 1) e) i))
+    (if (and (fx< i e) (not (_cu/ws? (byte s i)))) (run-end s (fx+ i 1) e) i))
 
   ;; UTF-8 encoding of a Unicode scalar value.
   (def utf8-enc ((cp i64)) -> str
@@ -203,7 +192,7 @@
       ((fx= b 10) "\\n")
       ((fx= b 13) "\\r")
       ((fx= b 9) "\\t")
-      ((fx< b 32) (cat "\\u00" (hex-digit (fxshr b 4)) (hex-digit (fxand b 15))))
+      ((fx< b 32) (cat "\\u00" (_cu/hex-char (fxshr b 4)) (_cu/hex-char (fxand b 15))))
       (t (utf8-enc 65533))))
 
   ;; Appends the JSON-escaped bytes of s[i..n) to acc; invalid UTF-8 bytes become U+FFFD. k counts the fragments since
@@ -244,16 +233,12 @@
       ((let ((b (byte s i))) (or (and (fx< b 32) (not (fx= b 9))) (fx= b 127))) t)
       (t (ctl-in-p s (fx+ i 1) n))))
 
-  ;; Index of the first non-'0' byte in v[i..n), or n when every byte is '0'.
-  (def- skip-zeros ((v str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (fx= (byte v i) 48)) (skip-zeros v (fx+ i 1) n) i))
-
   ;; Content-Length value: the number, -1 when malformed (sign, non-digit, empty) or -2 above max-body-bytes.
   (def parse-clen ((v str)) -> i64
     (let ((n (len v)))
       (if (or (fx= n 0) (not (fx= (scan-digits v 0 n) n)))
         -1
-        (let* ((z (skip-zeros v 0 n))
+        (let* ((z (_cu/skip-zeros v 0 n))
                (sig (fx- n z)))
           (cond
             ((fx= sig 0) 0)
@@ -502,11 +487,7 @@
       (t
        (let ((b (byte s i)))
          (pct-enc-loop s (fx+ i 1) n (fx+ i 1)
-           (cons (cat "%" (hex-digit (fxshr b 4)) (hex-digit (fxand b 15))) (if (fx> i seg) (cons (sub s seg i) acc) acc)))))))
-
-  ;; True for a module-name segment start byte (letter or underscore).
-  (def- mod-start-p ((c i64)) -> bool
-    (or (and (fx>= c 65) (fx<= c 90)) (and (fx>= c 97) (fx<= c 122)) (fx= c 95)))
+           (cons (cat "%" (_cu/hex-char (fxshr b 4)) (_cu/hex-char (fxand b 15))) (if (fx> i seg) (cons (sub s seg i) acc) acc)))))))
 
   ;; Validates dotted module segments like the compiler does (at most 8, identifier charset, no empty segment).
   (def mod-name-loop ((s str) (i i64) (n i64) (seg i64) (cnt i64)) -> bool
@@ -515,8 +496,8 @@
       (let ((c (byte s i)))
         (cond
           ((fx= c 46) (and (fx> seg 0) (fx< cnt 8) (mod-name-loop s (fx+ i 1) n 0 (fx+ cnt 1))))
-          ((fx= seg 0) (and (mod-start-p c) (mod-name-loop s (fx+ i 1) n 1 cnt)))
-          ((or (mod-start-p c) (digit-p c) (fx= c 45)) (mod-name-loop s (fx+ i 1) n (fx+ seg 1) cnt))
+          ((fx= seg 0) (and (_cu/id-start? c) (mod-name-loop s (fx+ i 1) n 1 cnt)))
+          ((or (_cu/id-start? c) (digit-p c) (fx= c 45)) (mod-name-loop s (fx+ i 1) n (fx+ seg 1) cnt))
           (t nil)))))
 
   ;; Splits a validated module name on '.'.
@@ -613,18 +594,11 @@
 
   ;; Directory part of a path ("" without a slash).
   (def dir-of ((p str)) -> str
-    (let ((k (last-slash p (fx- (len p) 1))))
+    (let ((k (_cu/last-slash p (fx- (len p) 1))))
       (cond
         ((fx< k 0) "")
         ((fx= k 0) "/")
         (t (sub p 0 k)))))
-
-  ;; Index of the last '/' at or before i, or -1.
-  (def- last-slash ((p str) (i i64)) -> i64
-    (cond
-      ((fx< i 0) -1)
-      ((fx= (byte p i) 47) i)
-      (t (last-slash p (fx- i 1)))))
 
   ;; True when p[i..n) contains no "." or ".." path segment between '/' separators.
   (def- no-dot-segs-loop ((p str) (i i64) (n i64)) -> bool
@@ -680,7 +654,7 @@
 
   ;; True for bytes that end a symbol (reader delimiters).
   (def- delim-byte-p ((b i64)) -> bool
-    (or (ws-byte-p b) (fx= b 34) (fx= b 39) (fx= b 40) (fx= b 41) (fx= b 44) (fx= b 59) (fx= b 96)))
+    (or (_cu/ws? b) (fx= b 34) (fx= b 39) (fx= b 40) (fx= b 41) (fx= b 44) (fx= b 59) (fx= b 96)))
 
   ;; Start of the symbol prefix that ends at off.
   (def prefix-start ((s str) (i i64)) -> i64

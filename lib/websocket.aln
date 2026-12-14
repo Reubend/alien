@@ -36,6 +36,7 @@
           ws-send-binary ws-send-ping ws-send-pong ws-send-close ws-send-fragments)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import crypto_hash :as ch)
   (import http1 :as http)
 
@@ -101,16 +102,9 @@
          (let ((last (byte key 21)))
            (or (fx= last 65) (fx= last 81) (fx= last 103) (fx= last 119)))))
 
-  ;; True when every byte of s[i..n) is printable ASCII VCHAR (0x21..0x7E).
-  (def- vchar-run ((s str) (i i64) (n i64)) -> bool
-    (cond
-      ((fx>= i n) t)
-      ((let ((b (byte s i))) (and (fx>= b 33) (fx<= b 126))) (vchar-run s (fx+ i 1) n))
-      (t nil)))
-
   ;; True when s is a non-empty VCHAR token (request-line target, Host, or Sec-WebSocket-Accept).
   (def- clean-token ((s str)) -> bool
-    (and (fx> (len s) 0) (vchar-run s 0 (len s))))
+    (and (fx> (len s) 0) (_cu/path-ok-loop s 0 (len s))))
 
   ;; True when every (name . value) pair has an RFC 9110 token name and a CTL-free field value.
   (def- clean-headers ((hs (list (pair str str)))) -> bool
@@ -175,15 +169,11 @@
                 ((s8 !strbuf) (push-header-lines extra s7)))
            (res/Ok (strbuf-to-str (strbuf-push-u16! s8 2573)))))))
 
-  ;; Lowercases an ASCII uppercase byte A..Z.
-  (def- lower-byte ((b i64)) -> i64
-    (if (and (fx>= b 65) (fx<= b 90)) (fx+ b 32) b))
-
   ;; Zero-allocation case-insensitive comparison of s[lo..lo+n) against already-lowercase target[0..n).
   (def- ascii-ci-loop ((s str) (lo i64) (target str) (j i64) (n i64)) -> bool
     (cond
       ((fx>= j n) t)
-      ((fx= (lower-byte (byte s (fx+ lo j))) (byte target j)) (ascii-ci-loop s lo target (fx+ j 1) n))
+      ((fx= (_cu/lower (byte s (fx+ lo j))) (byte target j)) (ascii-ci-loop s lo target (fx+ j 1) n))
       (t nil)))
 
   ;; True when s[lo..hi) equals already-lowercase target ASCII case-insensitively.
@@ -196,10 +186,6 @@
     (let ((n (len target)))
       (and (fx= (len s) n) (or (equal s target) (ascii-ci-loop s 0 target 0 n)))))
 
-  ;; First index at or after i that is not SP/HTAB.
-  (def- trim-left ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (or (fx= (byte s i) 32) (fx= (byte s i) 9))) (trim-left s (fx+ i 1) n) i))
-
   ;; End index after trimming trailing SP/HTAB down to lo.
   (def- trim-right ((s str) (lo i64) (j i64)) -> i64
     (if (and (fx> j lo) (or (fx= (byte s (fx- j 1)) 32) (fx= (byte s (fx- j 1)) 9))) (trim-right s lo (fx- j 1)) j))
@@ -207,7 +193,7 @@
   ;; Trims leading and trailing SP/HTAB, avoiding allocation when already trimmed.
   (def- trim-ows ((s str)) -> str
     (let* ((n (len s))
-           (i (trim-left s 0 n))
+           (i (_cu/md-left s 0 n))
            (j (trim-right s i n)))
       (if (and (fx= i 0) (fx= j n)) s (sub s i j))))
 
@@ -217,7 +203,7 @@
       nil
       (let* ((c (bytes-find-byte-in s i n 44))
              (e (if (fx< c 0) n c))
-             (lo (trim-left s i e))
+             (lo (_cu/md-left s i e))
              (hi (trim-right s lo e)))
         (cond
           ((ascii-ci-span? s lo hi token) t)

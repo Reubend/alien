@@ -6,6 +6,7 @@
 
 (module ml.mamba2_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -191,11 +192,7 @@
   ;; Downloads an i32 slot into a list of n ints.
   (def m2-download-i32 ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
     (let ((v (ok! "download i32" (rt/rt-download-i32 sess h))))
-      (dl-i32-go v 0 n nil)))
-
-  ;; Tail-recursive collector for m2-download-i32.
-  (def- dl-i32-go ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (dl-i32-go v (fx+ i 1) n (cons (at v i) acc))))
+      (_cu/dl-i32-go v 0 n nil)))
 
   ;; Downloads an f32 logits slot into an f32-vec.
   (def m2-download-logits ((sess rt/RtSession) (h i64)) -> f32-vec (!io !fs-ro !net !try)
@@ -553,10 +550,6 @@
       (ok! "argmax" (cs/cs-argmax! sess (m2engine-logits e) (m2engine-tok e) b (m2config-vocab c)))
       t))
 
-  ;; Repeats v n times.
-  (def- rep-i64 ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-i64 v (fx- n 1) (cons v acc))))
-
   ;; Zero-fills every slot in hs of length numel.
   (def- zero-list! ((sess rt/RtSession) (hs (list i64)) (numel i64)) -> bool (!io !net !try)
     (if (null hs)
@@ -600,7 +593,7 @@
            (kcs (alloc-list! sess "bf16" na kv-pool nil))
            (vcs (alloc-list! sess "bf16" na kv-pool nil))
            (tok (m2-zalloc! sess "i32" b))
-           (ctx (ok! "ctx" (pa/pa-upload-i32! sess (rep-i64 -1 b nil))))
+           (ctx (ok! "ctx" (pa/pa-upload-i32! sess (_cu/rep-go -1 b nil))))
            (bt (m2-zalloc! sess "i32" (fx* b mbps)))
            (slots (m2-zalloc! sess "i32" b))
            (alen (m2-zalloc! sess "i32" b))
@@ -753,11 +746,7 @@
 
   ;; Flattens a list of equal-length prompt token lists.
   (def- flat-ids ((ps (list any)) (acc (list i64))) -> (list i64)
-    (if (null ps) (reverse acc) (flat-ids (cdr ps) (rev-onto (car ps) acc))))
-
-  ;; Prepends xs in reverse onto acc.
-  (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
+    (if (null ps) (reverse acc) (flat-ids (cdr ps) (_cu/rev-onto (car ps) acc))))
 
   ;; Builds linear contiguous physical slot mapping for bp sequences of length sl with stride mbps*16.
   (def- linear-slots ((b i64) (bp i64) (sl i64) (mbps i64) (s i64) (acc (list i64))) -> (list i64)
@@ -773,17 +762,13 @@
       ((fx>= k mbps) (linear-bt (fx+ b 1) max-b mbps nblocks 0 acc))
       (t (linear-bt b max-b mbps nblocks (fx+ k 1) (cons (fxmod (fx+ (fx* b mbps) k) nblocks) acc)))))
 
-  ;; Builds last-token indices [sl-1, 2*sl-1, ..., bp*sl-1].
-  (def- last-indices ((bp i64) (sl i64) (i i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i bp) (reverse acc) (last-indices bp sl (fx+ i 1) (cons (fx- (fx* (fx+ i 1) sl) 1) acc))))
-
   ;; Builds ctx vector of length max-b with sl for 0..bp-1 and -1 for idle slots.
   (def- make-ctxs ((bp i64) (max-b i64) (sl i64) (i i64) (acc (list i64))) -> (list i64)
     (if (fx>= i max-b) (reverse acc) (make-ctxs bp max-b sl (fx+ i 1) (cons (if (fx< i bp) sl -1) acc))))
 
   ;; Pads a token list of length bp with zeros up to max-b.
   (def- pad-toks ((toks (list i64)) (max-b i64)) -> (list i64)
-    (append toks (rep-i64 0 (fx- max-b (length toks)) nil)))
+    (append toks (_cu/rep-go 0 (fx- max-b (length toks)) nil)))
 
   ;; Internal prefill body executed inside a cleanup epoch.
   (def- prefill-body ((sess rt/RtSession) (e M2Engine) (prompts (list any)) (keep-logits bool))
@@ -796,7 +781,7 @@
            (w1w (if (fx> ps ffn) ps ffn))
            (ids (ok! "prefill ids" (pa/pa-upload-i32! sess (flat-ids prompts nil))))
            (pslots (ok! "prefill slots" (pa/pa-upload-i32! sess (linear-slots 0 bp sl (m2engine-mbps e) 0 nil))))
-           (lidx (ok! "last idx" (pa/pa-upload-i32! sess (last-indices bp sl 0 nil))))
+           (lidx (ok! "last idx" (pa/pa-upload-i32! sess (_cu/last-idx bp sl 0 nil))))
            (h (m2-alloc! sess "bf16" (fx* tt d))) (h2 (m2-alloc! sess "bf16" (fx* tt d)))
            (xn (m2-alloc! sess "bf16" (fx* tt d))) (w1 (m2-alloc! sess "bf16" (fx* tt w1w)))
            (w2 (m2-alloc! sess "bf16" (fx* tt cc))) (w3 (m2-alloc! sess "bf16" (fx* tt din)))
@@ -835,17 +820,13 @@
           res)
         (progn (rt/rt-epoch-pop sess nil) (error (str (at r 1)))))))
 
-  ;; True when tok matches any EOS id in stop-ids.
-  (def- in-list-p ((x i64) (xs (list i64))) -> bool
-    (cond ((null xs) nil) ((fx= x (car xs)) t) (t (in-list-p x (cdr xs)))))
-
   ;; Autoregressive greedy decode loop for B=1 up to max-new tokens or EOS.
   (def- gen-loop! ((sess rt/RtSession) (e M2Engine) (rem i64) (stop-ids (list i64)) (acc (list i64)))
     -> (list i64) (!io !fs-ro !net !try)
     (if (fx<= rem 0)
       (reverse acc)
       (let ((tok (car (m2-decode-step! sess e))))
-        (if (in-list-p tok stop-ids)
+        (if (_cu/stop-p tok stop-ids)
           (reverse (cons tok acc))
           (gen-loop! sess e (fx- rem 1) stop-ids (cons tok acc))))))
 
@@ -856,7 +837,7 @@
       nil
       (let* ((pr (m2-prefill! sess e (list prompt) nil))
              (first (car (car pr))))
-        (if (in-list-p first stop-ids)
+        (if (_cu/stop-p first stop-ids)
           (list first)
           (gen-loop! sess e (fx- max-new 1) stop-ids (list first))))))
 )

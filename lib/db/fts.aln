@@ -17,6 +17,7 @@
     fts-hybrid-rrf fts-hybrid-rrf-flat fts-hybrid-rrf-snap)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import db.types :as dbt)
   (import db.store :as st)
   (import db.vector :as vec)
@@ -1225,10 +1226,6 @@
           (accum-opt-slice (termslice-posts sl) (termslice-start sl) (termslice-end sl)
             (termslice-weight sl) dnorm hits req-m scores)))))
 
-  ;; Build a membership map from a list of terms.
-  (def- terms-to-set ((xs (list str)) (m (map str bool))) -> (map str bool)
-    (if (null xs) m (terms-to-set (cdr xs) (put m (car xs) t))))
-
   ;; Remove terms already present in seen-set from xs.
   (def- filter-not-in ((xs (list str)) (seen (map str bool)) (acc (list str))) -> (list str)
     (if (null xs)
@@ -1240,7 +1237,7 @@
   (def- search-req-opt-norm ((idx FtsIndex) (req-terms (list str)) (opt-terms (list str)) (k i64))
       -> (list (pair i64 f64))
     (let* ((req-u (dedup-strs req-terms (make-map) nil))
-           (opt-u (dedup-strs (filter-not-in opt-terms (terms-to-set req-u (make-map)) nil) (make-map) nil))
+           (opt-u (dedup-strs (filter-not-in opt-terms (_cu/set-from-list req-u (make-map)) nil) (make-map) nil))
            (rm (len req-u)))
       (cond
         ((fx= rm 0) (fts-search-or-norm idx opt-u k))

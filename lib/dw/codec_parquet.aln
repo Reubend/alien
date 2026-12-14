@@ -18,6 +18,7 @@
     dw-parquet->table-pushdown)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import parquet :as pq)
   (import parquet_meta :as pqm)
   (import parquet_values :as pqv)
@@ -694,12 +695,9 @@
              (pruned (es/dw-stripe-pruned-p sc dummy-st pred)))
         (prune-rgs-lp sc pf pred (fx+ rg 1) ng (if pruned acc (cons rg acc))))))
 
-  (def- all-rgs-lp ((rg i64) (ng i64) (acc (list i64))) -> (list i64)
-    (if (fx>= rg ng) (reverse acc) (all-rgs-lp (fx+ rg 1) ng (cons rg acc))))
-
   (def dw-parquet-prune-groups ((sc s/DwSchema) (pf pq/File) (pred (? p/DwPred))) -> (list i64)
     (let ((ng (pq/group-count pf)))
-      (if (null pred) (all-rgs-lp 0 ng nil) (prune-rgs-lp sc pf pred 0 ng nil))))
+      (if (null pred) (_cu/iota 0 ng nil) (prune-rgs-lp sc pf pred 0 ng nil))))
 
   ;; O(row_groups) Footer-Only Metadata Global Aggregation (COUNT(*), COUNT(col), MIN(col), MAX(col))!
   (def- footer-col-stat-lp ((sc s/DwSchema) (pf pq/File) (op p/DwAggOp) (ci i64) (rg i64) (ng i64)

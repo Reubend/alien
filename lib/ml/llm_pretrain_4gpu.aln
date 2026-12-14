@@ -30,6 +30,7 @@
 
 (module ml.llm_pretrain_4gpu
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.cuda_graph :as cg)
   (import ml.cuda_xform_ops :as xf)
@@ -105,18 +106,11 @@
   ;; 128-element tensor alignment inside a buffer.
   (def- pad128 ((n i64)) -> i64 (round-up n 128))
 
-  ;; Formats a boolean as the wire flag "1" / "0".
-  (def- b01 ((b bool)) -> str (if b "1" "0"))
-
   ;; Token for element off of handle h.
   (def- at ((h i64) (off i64)) -> str (xf/xf-at h off))
 
-  ;; Integers [a, b).
-  (def- range-go ((a i64) (b i64) (acc (list i64))) -> (list i64)
-    (if (fx>= a b) acc (range-go a (fx- b 1) (cons (fx- b 1) acc))))
-
   ;; List of integers [a, b).
-  (def- range ((a i64) (b i64)) -> (list i64) (range-go a b nil))
+  (def- range ((a i64) (b i64)) -> (list i64) (_cu/range-go a b nil))
 
   ;; Calls f on each element of xs for effect.
   (def- (each! !e) ((xs (list any)) (f (fn (any) any !e))) -> any !e
@@ -148,7 +142,7 @@
   (def pt-lt-gemm! ((sess rt/RtSession) (ep str) (a any) (b any) (d any) (m i64) (n i64) (k i64)
                     (ta bool) (tb bool) (alpha f64) (beta f64) (bias any) (aux any)) -> (pair sym any) (!io !net !try)
     (xf/xf-call! sess "PT_LT_GEMM"
-                 (list ep (xf/xf-tok a) (xf/xf-tok b) (xf/xf-tok d) (str m) (str n) (str k) (b01 ta) (b01 tb)
+                 (list ep (xf/xf-tok a) (xf/xf-tok b) (xf/xf-tok d) (str m) (str n) (str k) (_cu/bool-s ta) (_cu/bool-s tb)
                        (str alpha) (str beta) (xf/xf-tok bias) (xf/xf-tok aux))))
 
   ;; Weight-only LayerNorm backward with recomputed statistics.
@@ -156,14 +150,14 @@
                    (m i64) (d i64) (eps f64) (accum bool)) -> (pair sym any) (!io !net !try)
     (xf/xf-call! sess "PT_LN_BWD"
                  (list (xf/xf-tok dy) (xf/xf-tok x) (xf/xf-tok w) (xf/xf-tok dres) (xf/xf-tok dx)
-                       (xf/xf-tok dx2) (xf/xf-tok dw) (str m) (str d) (str eps) (b01 accum))))
+                       (xf/xf-tok dx2) (xf/xf-tok dw) (str m) (str d) (str eps) (_cu/bool-s accum))))
 
   ;; Register-cached LayerNorm ("ln") / RMSNorm ("rms") backward (D <= 2048); inv = saved inv_rms or nil.
   (def pt-norm-bwd! ((sess rt/RtSession) (mode str) (dy any) (x any) (w any) (inv any) (dres any) (dx any) (dx2 any)
                      (dw any) (m i64) (d i64) (eps f64) (accum bool)) -> (pair sym any) (!io !net !try)
     (xf/xf-call! sess "PT_NORM_BWD"
                  (list mode (xf/xf-tok dy) (xf/xf-tok x) (xf/xf-tok w) (xf/xf-tok inv) (xf/xf-tok dres) (xf/xf-tok dx)
-                       (xf/xf-tok dx2) (xf/xf-tok dw) (str m) (str d) (str eps) (b01 accum))))
+                       (xf/xf-tok dx2) (xf/xf-tok dw) (str m) (str d) (str eps) (_cu/bool-s accum))))
 
   ;; Fused cross-entropy fwd + bwd: loss[0] = mean NLL, dlogits (may alias logits) = scale (softmax - onehot) / n.
   (def pt-xent! ((sess rt/RtSession) (logits any) (tgt any) (dlogits any) (nll any) (loss any) (n i64) (v i64) (scale f64))

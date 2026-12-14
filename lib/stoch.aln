@@ -3,6 +3,7 @@
 
 (module stoch
   (import result :as r)
+  (import common_util :as _cu)
   (import ml.math_pure :as m)
   (import stats_num :as num)
   (import stoch_sde :as sde)
@@ -114,17 +115,13 @@
   ;; Nearest f64 of a split: exact in the normal range, +-inf above it, a subnormal or zero below it.
   (def- xv ((a (pair f64 i64))) -> f64 (num/scale2 (car a) (cdr a)))
 
-  ;; Narrows a fixnum int to unboxed i64 without cross-module call overhead (0 on non-fixnum).
-  (def- narrow-fx ((x int)) -> i64
-    (if (fixnump x) (fx+ x 0) 0))
-
   ;; e^(a + lo) as a split for a low word |lo| < 1e-9: a = k ln2 + r with |r| <= ln2/2 (two-part ln2, k ln2hi
   ;; exact) and lo joins r before the one exp, so no exponent over- or underflows; |a| is clamped at 4000, past
   ;; every representable moment, and NaN stays NaN.
   (def- xexp-lo ((a f64) (lo f64)) -> (pair f64 i64)
     (if (not (f64= a a)) (cons a 0)
       (let* ((c (num/min-f 4000.0 (num/max-f -4000.0 a)))
-             (k (narrow-fx (f64->int (f64+ (f64* c 1.4426950408889634) (if (f64< c 0.0) -0.5 0.5)))))
+             (k (_cu/narrow (f64->int (f64+ (f64* c 1.4426950408889634) (if (f64< c 0.0) -0.5 0.5)))))
              (fk (f64 k)))
         (xscale (xs (m/exp (f64+ (f64- (f64- c (f64* fk 0.6931471803691238)) (f64* fk 1.9082149292705877e-10)) lo)))
           k))))

@@ -10,32 +10,22 @@
           web-audit-http-url)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import html5_tags :as tg)
   (import browser.sec_url :as u)
 
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
-  ;; True for ASCII whitespace bytes (space, tab, LF, CR, FF).
-  (def- ws? ((b i64)) -> bool
-    (and (fx<= b 32) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13) (fx= b 12))))
-
   ;; Skip leading ASCII whitespace from i in s[0, n).
   (def- skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (ws? (byte s i))) (skip-ws s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/ws?-2 (byte s i))) (skip-ws s (fx+ i 1) n) i))
 
   ;; Trim trailing ASCII whitespace down to lo.
   (def- trim-r ((s str) (i i64) (lo i64)) -> i64
-    (if (and (fx> i lo) (ws? (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
+    (if (and (fx> i lo) (_cu/ws?-2 (byte s (fx- i 1)))) (trim-r s (fx- i 1) lo) i))
 
   ;; Trim leading and trailing ASCII whitespace.
   (def- trim ((s str)) -> str
     (let* ((n (len s)) (a (skip-ws s 0 n)) (b (trim-r s n a)))
       (if (fx>= a b) "" (sub s a b))))
-
-  ;; Uppercase hex ASCII byte for nibble 0..15.
-  (def- hex-hi ((v i64)) -> i64
-    (if (fx< v 10) (fx+ 48 v) (fx+ 55 v)))
 
   ;; Push a JSON-escaped byte sequence for s[i, n) into sb.
   (def- json-esc-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -52,8 +42,8 @@
           ((fx= b 9) (json-esc-go s (fx+ i 1) n (strbuf-push-str! sb "\\t")))
           ((fx< b 32)
            (let* (((s1 !strbuf) (strbuf-push-str! sb "\\u00"))
-                  ((s2 !strbuf) (strbuf-push-byte! s1 (hex-hi (fxand (fxshr b 4) 15))))
-                  ((s3 !strbuf) (strbuf-push-byte! s2 (hex-hi (fxand b 15)))))
+                  ((s2 !strbuf) (strbuf-push-byte! s1 (_cu/hex-hi (fxand (fxshr b 4) 15))))
+                  ((s3 !strbuf) (strbuf-push-byte! s2 (_cu/hex-hi (fxand b 15)))))
              (json-esc-go s (fx+ i 1) n s3)))
           (t (json-esc-go s (fx+ i 1) n (strbuf-push-byte! sb b)))))))
 
@@ -121,23 +111,19 @@
 
   ;; --- Forgiving HTML subresource extractor (<link rel="stylesheet">, <img>, <audio>/<source>) ---
 
-  ;; True when byte b is an ASCII letter (A-Z or a-z).
-  (def- ascii-alpha? ((b i64)) -> bool
-    (let ((c (fxor b 32))) (and (fx>= c 97) (fx<= c 122))))
-
   ;; Scan end index of an HTML5 tag name (HTML5 13.2.5.8: stops at ASCII whitespace, `/`, or `>`).
   (def- scan-tag-name-end ((s str) (i i64) (n i64)) -> i64
     (if (fx>= i n)
       n
       (let ((b (byte s i)))
-        (if (or (ws? b) (fx= b 47) (fx= b 62)) i (scan-tag-name-end s (fx+ i 1) n)))))
+        (if (or (_cu/ws?-2 b) (fx= b 47) (fx= b 62)) i (scan-tag-name-end s (fx+ i 1) n)))))
 
   ;; Scan end index of an HTML5 attribute name (HTML5 13.2.5.33: stops at ASCII whitespace, `/`, `>`, or `=`).
   (def- scan-attr-name-end ((s str) (i i64) (n i64)) -> i64
     (if (fx>= i n)
       n
       (let ((b (byte s i)))
-        (if (or (ws? b) (fx= b 47) (fx= b 62) (fx= b 61)) i (scan-attr-name-end s (fx+ i 1) n)))))
+        (if (or (_cu/ws?-2 b) (fx= b 47) (fx= b 62) (fx= b 61)) i (scan-attr-name-end s (fx+ i 1) n)))))
 
   ;; Zero-alloc ASCII case-insensitive match of s[i, i+plen) against lowercase ASCII literal pat.
   (def- ci-bytes-eq? ((s str) (i i64) (pat str) (k i64) (plen i64)) -> bool
@@ -176,17 +162,17 @@
     (if (fx>= i n)
       n
       (let ((b (byte s i)))
-        (if (or (ws? b) (fx= b 62)) i (scan-unquoted-end s (fx+ i 1) n)))))
+        (if (or (_cu/ws?-2 b) (fx= b 62)) i (scan-unquoted-end s (fx+ i 1) n)))))
 
   ;; Skip ASCII whitespace backwards from i down to lo (returns index of first non-ws byte, or lo - 1).
   (def- rskip-ws ((s str) (i i64) (lo i64)) -> i64
-    (if (and (fx>= i lo) (ws? (byte s i))) (rskip-ws s (fx- i 1) lo) i))
+    (if (and (fx>= i lo) (_cu/ws?-2 (byte s i))) (rskip-ws s (fx- i 1) lo) i))
 
   ;; Skip unquoted attribute value in s[i, lim) up to first whitespace or lim.
   (def- skip-unq-to ((s str) (i i64) (lim i64)) -> i64
     (cond
       ((fx>= i lim) lim)
-      ((ws? (byte s i)) i)
+      ((_cu/ws?-2 (byte s i)) i)
       (t (skip-unq-to s (fx+ i 1) lim))))
 
   ;; Find closing quote `q` from `i` in s[0, n): straight-line check for 0..4 byte values before SIMD `bytes-find-byte`.
@@ -213,7 +199,7 @@
         (if (not has-nm)
           (skip-tag-gt s eq gt n (bytes-find-byte-in s (fx+ eq 1) gt 61))
           (let ((vs (let ((v0 (fx+ eq 1)))
-                      (if (and (fx< v0 gt) (not (ws? (byte s v0)))) v0 (skip-ws s v0 gt)))))
+                      (if (and (fx< v0 gt) (not (_cu/ws?-2 (byte s v0)))) v0 (skip-ws s v0 gt)))))
             (if (fx>= vs gt)
               (fx+ gt 1)
               (let ((q (byte s vs)))
@@ -236,7 +222,7 @@
 
   ;; True when byte b cannot precede an opening `"` in HTML5 before-attribute-value state (not `=` and not whitespace).
   (def- non-open-quote-prev? ((b i64)) -> bool
-    (and (not (fx= b 61)) (not (ws? b))))
+    (and (not (fx= b 61)) (not (_cu/ws?-2 b))))
 
   ;; Fast O(1)-verified tag-end skip: when no `'` lies in [i, gt) and `gt` is preceded by `<non-ws/non-eq>"` or
   ;; `<non-ws/non-eq>"/`, HTML5 guarantees `gt` is outside quoted values; else falls back to SIMD `skip-tag-gt`.
@@ -308,7 +294,7 @@
         (if (not has-nm)
           (skip-tag-gt-sc s eq gt n (bytes-find-byte-in s (fx+ eq 1) gt 61) lq)
           (let ((vs (let ((v0 (fx+ eq 1)))
-                      (if (and (fx< v0 gt) (not (ws? (byte s v0)))) v0 (skip-ws s v0 gt)))))
+                      (if (and (fx< v0 gt) (not (_cu/ws?-2 (byte s v0)))) v0 (skip-ws s v0 gt)))))
             (if (fx>= vs gt)
               (if (fx= (byte s (fx- gt 1)) 47) -1 (fxshl (fx+ gt 1) 1))
               (let ((q (byte s vs)))
@@ -346,7 +332,7 @@
       nil
       (let ((b (byte s p)))
         (cond
-          ((ws? b)
+          ((_cu/ws?-2 b)
            (let ((m (rskip-ws s (fx- p 1) lo)))
              (or (fx< m lo) (not (fx= (byte s m) 61)))))
           ((or (fx= b 61) (fx= b 34) (fx= b 47)) nil)
@@ -420,7 +406,7 @@
 
   ;; End of a whitespace-delimited token in s[i, n) (always advances past any non-whitespace byte).
   (def- scan-ws-end ((s str) (i i64) (n i64)) -> i64
-    (if (or (fx>= i n) (ws? (byte s i))) i (scan-ws-end s (fx+ i 1) n)))
+    (if (or (fx>= i n) (_cu/ws?-2 (byte s i))) i (scan-ws-end s (fx+ i 1) n)))
 
   ;; Scan rel tokens: true iff "stylesheet" is present and "alternate" is absent (case-insensitive).
   (def- rel-scan ((rel str) (i i64) (n i64) (has-ss bool) (has-alt bool)) -> bool
@@ -439,7 +425,7 @@
   (def- raw-end-delim? ((s str) (end i64) (n i64)) -> bool
     (or (fx>= end n)
         (let ((b (byte s end)))
-          (or (ws? b) (fx= b 47) (fx= b 62)))))
+          (or (_cu/ws?-2 b) (fx= b 47) (fx= b 62)))))
 
   ;; Skip HTML5 comment body starting at i (after `<!--`) up to `-->` or `--!>`, or EOF.
   (def- skip-comment-loop ((s str) (i i64) (n i64)) -> i64
@@ -472,16 +458,12 @@
     (let ((ce (string-find s "]]>" (fx+ lt 9))))
       (if (or (fx< ce 0) (fx>= ce n)) n (fx+ ce 3))))
 
-  ;; Lowercase ASCII A-Z (65..90) to a-z (97..122), leaving all other bytes unchanged.
-  (def- lc-byte ((b i64)) -> i64
-    (if (and (fx>= b 65) (fx<= b 90)) (fx+ b 32) b))
-
   ;; Exact ASCII case-insensitive equality of s[a..a+rem) and s[b..b+rem).
   (def- ci-slice-eq? ((s str) (a i64) (b i64) (rem i64)) -> bool
     (cond
       ((fx<= rem 0) t)
       ((let ((c1 (byte s a)) (c2 (byte s b)))
-         (or (fx= c1 c2) (fx= (lc-byte c1) (lc-byte c2))))
+         (or (fx= c1 c2) (fx= (_cu/lower c1) (_cu/lower c2))))
        (ci-slice-eq? s (fx+ a 1) (fx+ b 1) (fx- rem 1)))
       (t nil)))
 
@@ -522,7 +504,7 @@
          (let ((e0 (fxand ek 16777215))
                (last (fx- tlen 1)))
            (and (let ((c1 (byte s (fx+ e0 last))) (c2 (byte s (fx+ t0 last))))
-                  (or (fx= c1 c2) (fx= (lc-byte c1) (lc-byte c2))))
+                  (or (fx= c1 c2) (fx= (_cu/lower c1) (_cu/lower c2))))
                 (ci-slice-eq? s e0 t0 last)))))))
 
   ;; True when start tag `id` under foreign stack `fs` uses HTML insertion-mode rules (HTML5 13.2.6 dispatcher).
@@ -1044,7 +1026,7 @@
           acc
           (let ((b1 (byte s (fx+ lt 1))))
             (cond
-              ((ascii-alpha? b1)
+              ((_cu/alpha? b1)
                (let ((t0 (fx+ lt 1)) (c0 (fxor b1 32)))
                  (cond
                    ((null fs)
@@ -1057,7 +1039,7 @@
                       ((and (fx< (fx+ t0 2) n) (fx= (byte s (fx+ t0 2)) 62))
                        (scan-subres s (fx+ t0 3) n base max-css max-imgs max-aud st nil sqh eqh acc))
                       ((and (fx< (fx+ t0 2) n) (fx= (byte s (fx+ t0 2)) 32)
-                            (let ((b2 (byte s (fx+ t0 1)))) (not (or (ws? b2) (fx= b2 47)))))
+                            (let ((b2 (byte s (fx+ t0 1)))) (not (or (_cu/ws?-2 b2) (fx= b2 47)))))
                        (let* ((p (fx+ t0 3)) (sq1 (if (and (fx>= sqh 0) (fx< sqh p)) (bytes-find-byte s p 39) sqh)))
                          (scan-subres s (skip-tag-end-sq s p n sq1 eqh) n base max-css max-imgs max-aud st nil sq1 eqh acc)))
                       ((and (not (special-c0? c0)) (fx< (fx+ t0 3) n) (fx= (byte s (fx+ t0 3)) 32)
@@ -1123,7 +1105,7 @@
                (let ((t0 (fx+ lt 2)))
                  (cond
                    ((fx>= t0 n) acc)
-                   ((ascii-alpha? (byte s t0))
+                   ((_cu/alpha? (byte s t0))
                     (cond
                       ((and (fx= (st-tpl st) 0) (null fs))
                        (cond
@@ -1173,7 +1155,7 @@
   ;; Extract audited, deduplicated stylesheets (<= 8), images (<= 24), and audios (<= 16) from raw HTML.
   (def web-extract-all-subresources ((base-url str) (raw-html str) (max-css i64) (max-imgs i64) (max-aud i64))
       -> (tuple (list str) (list str) (list str))
-    (let* ((mc (clampi max-css 0 8)) (mi (clampi max-imgs 0 24)) (ma (clampi max-aud 0 16))
+    (let* ((mc (_cu/clampi max-css 0 8)) (mi (_cu/clampi max-imgs 0 24)) (ma (_cu/clampi max-aud 0 16))
            (src (if (fx> (len raw-html) 2097152) (sub raw-html 0 2097152) raw-html))
            (base (parse-base-url base-url))
            (sqh (bytes-find-byte src 0 39)) (eqh (bytes-find-byte src 0 61))
@@ -1188,7 +1170,7 @@
   (def- inline-svg-tag-skip ((s str) (lt i64) (t0 i64) (n i64)) -> i64
     (let ((b1 (byte s t0)))
       (cond
-        ((or (ascii-alpha? b1) (and (fx= b1 47) (fx< (fx+ t0 1) n) (ascii-alpha? (byte s (fx+ t0 1)))))
+        ((or (_cu/alpha? b1) (and (fx= b1 47) (fx< (fx+ t0 1) n) (_cu/alpha? (byte s (fx+ t0 1)))))
          (skip-tag-end s (scan-tag-name-end s (fx+ t0 (if (fx= b1 47) 2 1)) n) n))
         ((fx= b1 47)
          (cond
@@ -1298,7 +1280,7 @@
           (t
            (let* ((t0 (fx+ lt 1)) (b1 (byte s t0)))
              (cond
-               ((ascii-alpha? b1)
+               ((_cu/alpha? b1)
                 (let* ((c0 (fxor b1 32))
                        (te (scan-tag-name-end s (fx+ t0 1) n)))
                   (cond
@@ -1320,7 +1302,7 @@
                 (let ((t1 (fx+ lt 2)))
                   (cond
                     ((fx>= t1 n) sb)
-                    ((ascii-alpha? (byte s t1))
+                    ((_cu/alpha? (byte s t1))
                      (cond
                        ((and (fx< (fx+ t1 1) n) (fx= (byte s (fx+ t1 1)) 62))
                         (scan-inline-media s (fx+ t1 2) n max-items cnt svg-idx data-idx sqh eqh seen sb))
@@ -1349,7 +1331,7 @@
   ;; Extract inline `<img src="data:image/...">` URIs and inline `<svg>...</svg>` elements as a compact JSON array
   ;; `[{"key":"...","kind":"data|svg","payload":"..."}]` for lazy pure-Alien decoding in `alien_browser_media.wasm`.
   (def web-collect-inline-media-json ((html str) (max-items i64)) -> str
-    (let* ((mc (clampi max-items 0 64))
+    (let* ((mc (_cu/clampi max-items 0 64))
            (n (let ((l (len html))) (if (fx> l 2097152) 2097152 l)))
            (sqh (bytes-find-byte html 0 39))
            (eqh (bytes-find-byte html 0 61))

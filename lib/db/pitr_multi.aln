@@ -10,6 +10,7 @@
     pitr-vacuum-fts)
 
   (import db.pitr :as pitr)
+  (import common_util :as _cu)
   (import db.vector :as vec)
   (import db.fts :as fts)
 
@@ -23,10 +24,6 @@
   (struct FtsVacuumOut
     (index fts/FtsIndex)
     (report pitr/VacuumReport))
-
-  ;; Maximum of two i64 values.
-  (def- imax ((a i64) (b i64)) -> i64
-    (if (fx> a b) a b))
 
   ;; Extract dim vector lanes for each unique, in-bounds, non-deleted slot id in live-ids from idx's flat slab.
   (def- extract-live-vecs ((idx vec/HnswIndex) (fl f32-vec) (dim i64) (rw i64) (n i64)
@@ -60,8 +57,8 @@
                       (vec/hnsw-build-batch metric dim m-param ef-con (apply vec live-vs))))
            (bytes-after (fx+ (fx* 4 (f32-vec-len (vec/hnsw-flat new-idx)))
                              (fx* 4 (i32-vec-len (vec/hnsw-graph new-idx)))))
-           (reclaimed-ents (imax 0 (fx- n-before n-live)))
-           (reclaimed-bytes (imax 0 (fx- bytes-before bytes-after)))
+           (reclaimed-ents (_cu/imax 0 (fx- n-before n-live)))
+           (reclaimed-bytes (_cu/imax 0 (fx- bytes-before bytes-after)))
            (rep (pitr/make-vacuumreport "vector" n-before n-live reclaimed-ents
                                         bytes-before bytes-after reclaimed-bytes)))
       (make-vectorvacuumout new-idx (i64-vec-from-list valid-ids) rep)))
@@ -73,8 +70,8 @@
            (bytes-before (u8-vec-len (fts/fts-encode idx)))
            (idx2 (fts/fts-compact idx))
            (bytes-after (u8-vec-len (fts/fts-encode idx2)))
-           (tombstones (imax 0 (fx- docs-before live-before)))
-           (reclaimed-bytes (imax 0 (fx- bytes-before bytes-after)))
+           (tombstones (_cu/imax 0 (fx- docs-before live-before)))
+           (reclaimed-bytes (_cu/imax 0 (fx- bytes-before bytes-after)))
            (rep (pitr/make-vacuumreport "fts" docs-before live-before tombstones
                                         bytes-before bytes-after reclaimed-bytes)))
       (make-ftsvacuumout idx2 rep))))

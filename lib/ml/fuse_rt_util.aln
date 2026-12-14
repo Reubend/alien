@@ -3,6 +3,7 @@
 
 (module ml.fuse_rt_util
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.num :as num)
   (import ml.bin_codec :as bc)
   (import ml.shape :as sh)
@@ -21,29 +22,25 @@
   ;; Scalar wire formatting and i64 list helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Returns the lowercase hexadecimal digit string for a 4-bit nibble in [0, 15].
-  (def- hex-nibble ((v i64)) -> str
-    (string-ref "0123456789abcdef" (fxand v 15)))
-
   ;; Formats an unsigned 16-bit integer as a 4-character lowercase hex string.
   (def- u16-to-hex4 ((v i64)) -> str
     (let ((u (fxand v 65535)))
-      (cat (hex-nibble (fxshr u 12))
-           (hex-nibble (fxshr u 8))
-           (hex-nibble (fxshr u 4))
-           (hex-nibble u))))
+      (cat (_cu/hex-nibble (fxshr u 12))
+           (_cu/hex-nibble (fxshr u 8))
+           (_cu/hex-nibble (fxshr u 4))
+           (_cu/hex-nibble u))))
 
   ;; Formats an unsigned 32-bit integer as an 8-character lowercase hex string.
   (def- u32-to-hex8 ((v i64)) -> str
     (let ((u (num/u32-mask v)))
-      (cat (hex-nibble (fxshr u 28))
-           (hex-nibble (fxshr u 24))
-           (hex-nibble (fxshr u 20))
-           (hex-nibble (fxshr u 16))
-           (hex-nibble (fxshr u 12))
-           (hex-nibble (fxshr u 8))
-           (hex-nibble (fxshr u 4))
-           (hex-nibble u))))
+      (cat (_cu/hex-nibble (fxshr u 28))
+           (_cu/hex-nibble (fxshr u 24))
+           (_cu/hex-nibble (fxshr u 20))
+           (_cu/hex-nibble (fxshr u 16))
+           (_cu/hex-nibble (fxshr u 12))
+           (_cu/hex-nibble (fxshr u 8))
+           (_cu/hex-nibble (fxshr u 4))
+           (_cu/hex-nibble u))))
 
   ;; Converts an Alien numeric or boolean value to f64.
   (def to-f64 ((v any)) -> f64
@@ -99,25 +96,13 @@
       acc
       (fmt-i64-scalar-args-acc (cdr xs) (cons (cat "s:i64:" (str (car xs))) acc))))
 
-  ;; Joins a list of i64 integers with separator sep.
-  (def- join-ints-loop ((xs (list i64)) (acc (list str))) -> (list str)
-    (if (null xs)
-      (reverse acc)
-      (join-ints-loop (cdr xs) (cons (str (car xs)) acc))))
-
   ;; Formats a list of i64 values separated by sep.
   (def join-ints ((xs (list i64)) (sep str)) -> str
-    (string-join (join-ints-loop xs nil) sep))
-
-  ;; Tail-recursively collects the first k elements of a list of i64 into reversed acc.
-  (def- list-take-i64-loop ((xs (list i64)) (k i64) (acc (list i64))) -> (list i64)
-    (if (or (fx<= k 0) (null xs))
-      (reverse acc)
-      (list-take-i64-loop (cdr xs) (fx- k 1) (cons (car xs) acc))))
+    (string-join (_cu/join-ints-loop xs nil) sep))
 
   ;; Returns the first k elements of a list of i64.
   (def list-take-i64 ((xs (list i64)) (k i64)) -> (list i64)
-    (list-take-i64-loop xs k nil))
+    (_cu/list-take-i64-loop xs k nil))
 
   ;; Drops the first k elements of a list of i64.
   (def list-drop-i64 ((xs (list i64)) (k i64)) -> (list i64)

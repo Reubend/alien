@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 30 fns, 7 structs | 16 effectful]
+// [Alien pure view (cpp) | 29 fns, 7 structs | 16 effectful]
 // effects: spawn=2
 
 #include <any>
@@ -514,6 +514,7 @@ namespace acr_grpc_health {
 // export: grpc-health-unknown, grpc-health-serving, grpc-health-not-serving, grpc-health-service-unknown, grpc-health-status-name, grpc-health-encode-req, grpc-health-decode-req, grpc-health-encode-resp, grpc-health-decode-resp, grpchealth, grpchealthcheckres, make-grpchealthcheckres, grpchealthcheckres-grpc-status, grpchealthcheckres-serving-status, grpchealthcheckres-message, grpc-health-new, grpc-health-set, grpc-health-del, grpc-health-get, grpc-health-stop, grpc-health-mount, grpc-health-check
 
 // namespace pb = acr_proto  (import acr_proto)
+// namespace _cu = common_util  (import common_util)
 // namespace grpc = acr_grpc  (import acr_grpc)
 // using namespace result  (import result)
 
@@ -640,12 +641,6 @@ struct GrpcHealthCheckRes {
   }
 }
 
-/// True when byte b is a UTF-8 continuation byte (0x80..0xBF).
-// local
-[[nodiscard]] bool utf8_cont_p(int64_t b) {
-  return ((b >= int64_t{128}) && (b <= int64_t{191}));
-}
-
 /// Validate RFC 3629 UTF-8 encoding of string s over [i, n), rejecting overlongs and surrogates.
 // local
 [[nodiscard]] bool utf8_valid_loop(std::string s, int64_t i, int64_t n) {
@@ -657,7 +652,7 @@ struct GrpcHealthCheckRes {
       return utf8_valid_loop(s, al_fx_add(i, int64_t{1}), n);
     } else if ((b0 >= int64_t{194}) && (b0 <= int64_t{223})) {
       return ((al_fx_add(i, int64_t{2}) <= n) &&
-        utf8_cont_p(al_at(s, al_fx_add(i, int64_t{1}))) &&
+        al_truthy(_cu::utf8_cont_p(al_at(s, al_fx_add(i, int64_t{1})))) &&
         utf8_valid_loop(s, al_fx_add(i, int64_t{2}), n));
     } else if ((b0 >= int64_t{224}) && (b0 <= int64_t{239})) {
       return ((al_fx_add(i, int64_t{3}) <= n) &&
@@ -665,7 +660,7 @@ struct GrpcHealthCheckRes {
           const auto b1 = al_at(s, al_fx_add(i, int64_t{1}));
           const auto b2 = al_at(s, al_fx_add(i, int64_t{2}));
           return al_and(
-            utf8_cont_p(b2),
+            _cu::utf8_cont_p(b2),
             [&]() -> AlVal {
               return al_and(
                 [&]() -> AlVal {
@@ -674,7 +669,7 @@ struct GrpcHealthCheckRes {
                   } else if (b0 == int64_t{237}) {
                     return ((b1 >= int64_t{128}) && (b1 <= int64_t{159}));
                   } else {
-                    return utf8_cont_p(b1);
+                    return _cu::utf8_cont_p(b1);
                   }
                 }(),
                 [&]() -> AlVal {
@@ -691,10 +686,10 @@ struct GrpcHealthCheckRes {
           const auto b2 = al_at(s, al_fx_add(i, int64_t{2}));
           const auto b3 = al_at(s, al_fx_add(i, int64_t{3}));
           return al_and(
-            utf8_cont_p(b2),
+            _cu::utf8_cont_p(b2),
             [&]() -> AlVal {
               return al_and(
-                utf8_cont_p(b3),
+                _cu::utf8_cont_p(b3),
                 [&]() -> AlVal {
                   return al_and(
                     [&]() -> AlVal {
@@ -703,7 +698,7 @@ struct GrpcHealthCheckRes {
                       } else if (b0 == int64_t{244}) {
                         return ((b1 >= int64_t{128}) && (b1 <= int64_t{143}));
                       } else {
-                        return utf8_cont_p(b1);
+                        return _cu::utf8_cont_p(b1);
                       }
                     }(),
                     [&]() -> AlVal {
@@ -739,7 +734,7 @@ struct GrpcHealthCheckRes {
 /// Step backward from cut while pointing at a UTF-8 continuation byte so truncation stays valid UTF-8.
 // local
 [[nodiscard]] int64_t utf8_trunc_pos(std::string s, int64_t cut) {
-  if ((cut <= int64_t{0}) || (!(utf8_cont_p(al_at(s, cut))))) {
+  if ((cut <= int64_t{0}) || (!(al_truthy(_cu::utf8_cont_p(al_at(s, cut)))))) {
     return cut;
   } else {
     return utf8_trunc_pos(s, al_fx_sub(cut, int64_t{1}));

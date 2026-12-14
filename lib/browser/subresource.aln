@@ -14,6 +14,7 @@
           subresource-plan-html subresource-verify-css-sri)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import html5_tags :as tg)
   (import browser.verify_sec :as vs)
   (import browser.limits :as lim)
@@ -47,7 +48,7 @@
                      (allow-origins (list str))) -> bool
     (let* ((torig (u/safeurl-origin target))
            (same? (u/origin-same? tab-orig torig))
-           (in-allow? (in-list? (u/origin-to-str torig) allow-origins))
+           (in-allow? (_cu/str-in-list? (u/origin-to-str torig) allow-origins))
            (valid-kind? (or (fx= kind (SUB-IMAGE)) (fx= kind (SUB-STYLE)) (fx= kind (SUB-FONT)))))
       (cond
         ((not valid-kind?) nil)
@@ -58,9 +59,6 @@
          (and (not (fx= (fxand cap-mask (lim/CAP-IMG-ALLOWLIST)) 0)) in-allow?))
         (t
          (and (not (fx= (fxand cap-mask (lim/CAP-NET-ALLOWLIST)) 0)) in-allow?)))))
-
-  (def- in-list? ((x str) (xs (list str))) -> bool
-    (cond ((null xs) nil) ((equal x (car xs)) t) (t (in-list? x (cdr xs)))))
 
   ;; Plan and admit a list of `(kind . raw-url)` subresources under UrlPolicy, mixed-content, capabilities & caps.
   (def- plan-loop ((items (list (pair i64 str))) (base u/SafeUrl) (cap-mask i64) (allow-origins (list str))
@@ -147,41 +145,33 @@
   (def- clamp-cap ((x i64) (lo i64) (hi i64)) -> i64
     (cond ((fx< x lo) lo) ((fx> x hi) hi) (t x)))
 
-  ;; HTML ASCII whitespace (space, tab, LF, FF, CR).
-  (def- html-ws? ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 12) (fx= b 13)))
-
   ;; Skip HTML ASCII whitespace starting at i.
   (def- html-skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (html-ws? (byte s i))) (html-skip-ws s (fx+ i 1) n) i))
+    (if (and (fx< i n) (_cu/html-ws? (byte s i))) (html-skip-ws s (fx+ i 1) n) i))
 
   ;; End index of an HTML5 tag name (stops at whitespace, `/`, or `>`).
   (def- html-tag-name-end ((s str) (i i64) (n i64)) -> i64
     (if (and (fx< i n)
-             (let ((b (byte s i))) (not (or (html-ws? b) (fx= b 47) (fx= b 62)))))
+             (let ((b (byte s i))) (not (or (_cu/html-ws? b) (fx= b 47) (fx= b 62)))))
       (html-tag-name-end s (fx+ i 1) n)
       i))
 
   ;; End index of an attribute name (stops at whitespace, `/`, `>`, or `=`).
   (def- html-name-end ((s str) (i i64) (n i64)) -> i64
     (if (and (fx< i n)
-             (let ((b (byte s i))) (not (or (html-ws? b) (fx= b 47) (fx= b 62) (fx= b 61)))))
+             (let ((b (byte s i))) (not (or (_cu/html-ws? b) (fx= b 47) (fx= b 62) (fx= b 61)))))
       (html-name-end s (fx+ i 1) n)
       i))
 
   ;; End index of an unquoted attribute value (stops at whitespace or `>`).
   (def- html-unq-end ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (let ((b (byte s i))) (not (or (html-ws? b) (fx= b 62)))))
+    (if (and (fx< i n) (let ((b (byte s i))) (not (or (_cu/html-ws? b) (fx= b 62)))))
       (html-unq-end s (fx+ i 1) n)
       i))
 
-  ;; ASCII letter test for start-tag recognition.
-  (def- html-alpha? ((b i64)) -> bool
-    (let ((c (fxor b 32))) (and (fx>= c 97) (fx<= c 122))))
-
   ;; Skip ASCII whitespace backwards from i down to lo.
   (def- html-rskip-ws ((s str) (i i64) (lo i64)) -> i64
-    (if (and (fx>= i lo) (html-ws? (byte s i))) (html-rskip-ws s (fx- i 1) lo) i))
+    (if (and (fx>= i lo) (_cu/html-ws? (byte s i))) (html-rskip-ws s (fx- i 1) lo) i))
 
   ;; Inline scan for `=` (61) in s[i, lim), returning index or -1.
   (def- html-find-eq-inline ((s str) (i i64) (lim i64)) -> i64
@@ -212,7 +202,7 @@
   (def- html-skip-unq-to ((s str) (i i64) (lim i64)) -> i64
     (cond
       ((fx>= i lim) lim)
-      ((html-ws? (byte s i)) i)
+      ((_cu/html-ws? (byte s i)) i)
       (t (html-skip-unq-to s (fx+ i 1) lim))))
 
   ;; Fast quote-aware tag-end scanner: walks `=` inside [i, gt) and skips quoted values, returning (values next-pos last-q2).
@@ -228,7 +218,7 @@
           (if (not has-nm)
             (html-skip-tag-gt2 s (fx+ eq 1) gt n lq)
             (let ((vs (let ((v0 (fx+ eq 1)))
-                        (if (and (fx< v0 gt) (not (html-ws? (byte s v0)))) v0 (html-skip-ws s v0 gt)))))
+                        (if (and (fx< v0 gt) (not (_cu/html-ws? (byte s v0)))) v0 (html-skip-ws s v0 gt)))))
               (if (fx>= vs gt)
                 (values (fx+ gt 1) lq)
                 (let ((q (byte s vs)))
@@ -623,7 +613,7 @@
 
   ;; Trim trailing ASCII whitespace index in s[lo..hi).
   (def- html-trim-hi ((s str) (lo i64) (hi i64)) -> i64
-    (if (and (fx> hi lo) (html-ws? (byte s (fx- hi 1)))) (html-trim-hi s lo (fx- hi 1)) hi))
+    (if (and (fx> hi lo) (_cu/html-ws? (byte s (fx- hi 1)))) (html-trim-hi s lo (fx- hi 1)) hi))
 
   ;; Record attribute `name` = `v` into `a` when it is rel/href/src and has not been seen yet.
   (def- hattrs-record ((a HAttrs) (name str) (v str) (end i64)) -> HAttrs
@@ -686,7 +676,7 @@
   (def- html-raw-end-delim? ((s str) (end i64) (n i64)) -> bool
     (or (fx>= end n)
         (let ((b (byte s end)))
-          (or (html-ws? b) (fx= b 47) (fx= b 62)))))
+          (or (_cu/html-ws? b) (fx= b 47) (fx= b 62)))))
 
   ;; Skip HTML5 `<script>` content in strict O(N) time respecting escaped (`<!--`/`-->`) and double-escaped states.
   (def- html-skip-script ((lo str) (i i64) (n i64) (esc bool) (dbl bool) (dd0 i64)) -> i64
@@ -850,7 +840,7 @@
         (reverse acc)
         (let ((b1 (byte s (fx+ p 1))))
           (cond
-            ((html-alpha? b1)
+            ((_cu/alpha? b1)
              (let* ((t0 (fx+ p 1))
                     (k (html-tag-name-end s (fx+ t0 1) n)))
                (if (fx>= k n)
@@ -865,7 +855,7 @@
              (let ((t0 (fx+ p 2)))
                (cond
                  ((fx>= t0 n) (reverse acc))
-                 ((html-alpha? (byte s t0))
+                 ((_cu/alpha? (byte s t0))
                   (let* ((k (html-tag-name-end s (fx+ t0 1) n))
                          (nxt (if (and (fx< k n) (fx= (byte s k) 62)) (fx+ k 1) (html-skip-tag-end s k n))))
                     (if (and (fx= (hst-tpl st) 0) (null fs))

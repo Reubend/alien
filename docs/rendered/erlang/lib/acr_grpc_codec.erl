@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 82 fns, 3 structs | 0 effectful]
+% [Alien pure view (erlang) | 75 fns, 3 structs | 0 effectful]
 -module(acr_grpc_codec).
 -export([imin/2, ms_until/2, u32_be/1, u16_be/1, rd_u16/2, rd_u32/2, starts_with/2, ends_with/2, grpc_pct_encode/1, grpc_pct_decode/1, grpc_base64_encode/1, grpc_base64_decode/1, parse_digits/4, grpc_parse_timeout/1, grpc_format_timeout/1, grpc_http_status_to_code/1, md_to_wire/3, grpc_binary_metadata_values/2, md_decode/1, pairs_to_map/2, grpc_content_type_p/1, gs_flood_new/0, gs_flood_ctl/1, gs_flood_open/1, gs_flood_reset/1, gs_hdr_clen/1, make_gsreqhdrs_err/3, gs_parse_hdrs/5, gs_req_hdrs/1, gs_hpack_decode/7, strip_headers/2, strip_data/2, chunks_len/2, header_frames/7, status_pairs/3, resp_pairs/0, call_headers/2, parse_status/1, grpc_path_ok/1, grpc_settings_has_iws_p/3, grpc_parse_settings/6]).
 
@@ -81,27 +81,6 @@ ends_with(S, Suffix) ->
     K = al_len(Suffix),
     ((N >= K) andalso (al_sub(S, al_wrap((N - K)), N) =:= Suffix)).
 
-%% Upper-case hexadecimal digit for a nibble.
-% local
-% -spec hex_char(integer()) -> string().
-hex_char(N) ->
-    al_sub("0123456789ABCDEF", N, al_wrap((N + 1))).
-
-%% Value of an ASCII hexadecimal digit, or -1.
-% local
-% -spec hex_val(integer()) -> integer().
-hex_val(C) ->
-    case ((C >= 48) andalso (C =< 57)) of
-        true -> al_wrap((C - 48));
-        false -> case ((C >= 65) andalso (C =< 70)) of
-            true -> al_wrap((C - 55));
-            false -> case ((C >= 97) andalso (C =< 102)) of
-                true -> al_wrap((C - 87));
-                false -> -1
-            end
-        end
-    end.
-
 %% Percent-encode bytes outside printable ASCII and '%' (gRPC grpc-message encoding), plus a leading
 %% or trailing space, which RFC 9113 Section 8.2.1 forbids at the edges of a field value.
 % local
@@ -119,7 +98,7 @@ pct_enc_loop(S, I, N, Acc) ->
                     (C > 126) orelse
                     (C =:= 37) orelse
                     ((C =:= 32) andalso ((I =:= 0) orelse (I =:= al_wrap((N - 1)))))) of
-                    true -> ("%" ++ hex_char((C bsr 4)) ++ hex_char((C band 15)));
+                    true -> ("%" ++ common_util:hex_char((C bsr 4)) ++ common_util:hex_char((C band 15)));
                     false -> al_sub(S, I, al_wrap((I + 1)))
                 end, Acc)
             )
@@ -140,14 +119,14 @@ pct_dec_loop(S, I, N, Acc) ->
             C = al_at(S, I),
             case ((C =:= 37) andalso
                 (al_wrap((I + 2)) < N) andalso
-                (hex_val(al_at(S, al_wrap((I + 1)))) >= 0) andalso
-                (hex_val(al_at(S, al_wrap((I + 2)))) >= 0)) of
+                (common_util:hex_val(al_at(S, al_wrap((I + 1)))) >= 0) andalso
+                (common_util:hex_val(al_at(S, al_wrap((I + 2)))) >= 0)) of
                 true ->
                     pct_dec_loop(
                         S,
                         al_wrap((I + 3)),
                         N,
-                        al_cons(bytes_byte((al_wrap((hex_val(al_at(S, al_wrap((I + 1)))) bsl 4)) bor hex_val(al_at(S, al_wrap((I + 2)))))), Acc)
+                        al_cons(bytes_byte((al_wrap((common_util:hex_val(al_at(S, al_wrap((I + 1)))) bsl 4)) bor common_util:hex_val(al_at(S, al_wrap((I + 2)))))), Acc)
                     );
                 false -> pct_dec_loop(S, al_wrap((I + 1)), N, al_cons(al_sub(S, I, al_wrap((I + 1))), Acc))
             end
@@ -447,7 +426,7 @@ md_to_wire(Md, Keys, Acc) ->
             K0 = al_car(Keys),
             K = string:lowercase(K0),
             V0 = maps:get(K0, Md, nil),
-            Start = md_left(V0, 0, al_len(V0)),
+            Start = common_util:md_left(V0, 0, al_len(V0)),
             V = case al_truthy(ends_with(K, "-bin")) of
                 true -> V0;
                 false -> al_sub(V0, Start, md_right(V0, Start, al_len(V0)))
@@ -462,15 +441,6 @@ md_to_wire(Md, Keys, Acc) ->
                     end
                 end
             end
-    end.
-
-%% Trim HTTP optional whitespace from the left of one metadata value.
-% local
-% -spec md_left(string(), integer(), integer()) -> integer().
-md_left(S, I, End) ->
-    case ((I < End) andalso ((al_at(S, I) =:= 32) orelse (al_at(S, I) =:= 9))) of
-        true -> md_left(S, al_wrap((I + 1)), End);
-        false -> I
     end.
 
 %% Trim HTTP optional whitespace from the right of one metadata value.
@@ -492,7 +462,7 @@ md_bin_decode(S, I, Acc) ->
         true -> al_len(S);
         false -> Comma
     end,
-    Start = md_left(S, I, End),
+    Start = common_util:md_left(S, I, End),
     V = grpc_base64_decode(al_sub(S, Start, md_right(S, Start, End))),
     case (V =:= nil orelse V =:= []) of
         true -> nil;
@@ -646,12 +616,6 @@ hv_ok_loop(V, I, N) ->
         end
     end.
 
-%% True for ASCII SP or HTAB.
-% local
-% -spec ws_byte_p(integer()) -> boolean().
-ws_byte_p(C) ->
-    ((C =:= 32) orelse (C =:= 9)).
-
 %% RFC 9113 Section 8.2.1 field value check: valid field-content bytes only and no leading or trailing SP/HTAB.
 % local
 % -spec hv_ok(string()) -> boolean().
@@ -660,7 +624,8 @@ hv_ok(V) ->
     case al_truthy(hv_ok_loop(V, 0, N)) of
         true ->
             ((N =:= 0) orelse
-                (not (al_truthy(ws_byte_p(al_at(V, 0))) orelse al_truthy(ws_byte_p(al_at(V, al_wrap((N - 1))))))));
+                (not (al_truthy(common_util:ws_byte_p(al_at(V, 0))) orelse
+                    al_truthy(common_util:ws_byte_p(al_at(V, al_wrap((N - 1))))))));
         false -> nil
     end.
 
@@ -717,12 +682,6 @@ pseudo_token_loop(S, I, N) ->
         end
     end.
 
-%% True for an ASCII letter (A-Z or a-z).
-% local
-% -spec ascii_alpha_p(integer()) -> boolean().
-ascii_alpha_p(C) ->
-    (((C >= 65) andalso (C =< 90)) orelse ((C >= 97) andalso (C =< 122))).
-
 %% True for an RFC 3986 Section 3.1 scheme tail: *(ALPHA / DIGIT / "+" / "-" / ".").
 % local
 % -spec pseudo_scheme_loop(string(), integer(), integer()) -> boolean().
@@ -731,7 +690,7 @@ pseudo_scheme_loop(S, I, N) ->
         true -> true;
         false -> case al_truthy(begin
             C = al_at(S, I),
-            case ascii_alpha_p(C) of
+            case common_util:ascii_alpha_p(C) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                 _ ->
                     (((C >= 48) andalso (C =< 57)) orelse (C =:= 43) orelse (C =:= 45) orelse (C =:= 46))
@@ -748,7 +707,7 @@ pseudo_scheme_loop(S, I, N) ->
 pseudo_scheme_ok(S) ->
     case (al_len(S) > 0) of
         true ->
-            case al_truthy(ascii_alpha_p(al_at(S, 0))) of
+            case al_truthy(common_util:ascii_alpha_p(al_at(S, 0))) of
                 true ->
                     pseudo_scheme_loop(S, 1, al_len(S));
                 false -> nil
@@ -761,12 +720,6 @@ pseudo_scheme_ok(S) ->
 % -spec pseudo_authority_ok(string()) -> boolean().
 pseudo_authority_ok(A) ->
     case (al_len(A) > 0) of true -> http1_lex:valid_host_value_p(A); false -> nil end.
-
-%% True for message-framing/routing headers forbidden in trailers (RFC 9110 Section 6.5.1).
-% local
-% -spec gs_forbidden_trailer_p(string()) -> boolean().
-gs_forbidden_trailer_p(K) ->
-    ((K =:= "content-length") orelse (K =:= "host") orelse (K =:= "te")).
 
 %% Parse a non-empty decimal content-length value, or -1 if malformed or overflowing.
 % local
@@ -793,7 +746,7 @@ pseudo_path_ok(Method, Scheme, Path) ->
     Sl = string:lowercase(Scheme),
     case (N > 0) of
         true ->
-            case al_truthy(path_ok_loop(Path, 0, N)) of
+            case al_truthy(common_util:path_ok_loop(Path, 0, N)) of
                 true ->
                     ((not ((Sl =:= "http") orelse (Sl =:= "https"))) orelse
                         (al_at(Path, 0) =:= 47) orelse
@@ -859,7 +812,7 @@ gs_parse_hdrs(Pairs, TrailersP, SeenReg, R, Frags) ->
                             true -> make_gsreqhdrs_err(Ps, Hs, "invalid header name");
                             false -> case al_truthy(conn_specific_p(K)) of
                                 true -> make_gsreqhdrs_err(Ps, Hs, ("connection-specific header " ++ K));
-                                false -> case (al_truthy(TrailersP) andalso al_truthy(gs_forbidden_trailer_p(K))) of
+                                false -> case (al_truthy(TrailersP) andalso al_truthy(common_util:gs_forbidden_trailer_p(K))) of
                                     true -> make_gsreqhdrs_err(Ps, Hs, ("forbidden trailer header " ++ K));
                                     false -> case (K =:= "te") of
                                         true -> case ((not (V =:= "trailers")) orelse maps:is_key("te", Frags)) of
@@ -1171,27 +1124,16 @@ parse_status(S) ->
             end
     end.
 
-%% Check every byte of a request :path from i (visible non-space ASCII only, preventing header injection).
-% local
-% -spec path_ok_loop(string(), integer(), integer()) -> boolean().
-path_ok_loop(S, I, N) ->
-    case (I >= N) of
-        true -> true;
-        false -> case al_truthy(begin
-            C = al_at(S, I),
-            ((C >= 33) andalso (C =< 126))
-        end) of
-            true -> path_ok_loop(S, al_wrap((I + 1)), N);
-            false -> nil
-        end
-    end.
-
 %% True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes.
 % -spec grpc_path_ok(string()) -> boolean().
 grpc_path_ok(Path) ->
     case (al_len(Path) > 0) of
         true ->
-            case (al_at(Path, 0) =:= 47) of true -> path_ok_loop(Path, 0, al_len(Path)); false -> nil end;
+            case (al_at(Path, 0) =:= 47) of
+                true ->
+                    common_util:path_ok_loop(Path, 0, al_len(Path));
+                false -> nil
+            end;
         false -> nil
     end.
 

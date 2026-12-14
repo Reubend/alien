@@ -11,6 +11,7 @@
           xlsx-sheet-find-cell xlsx-sheet-cell-rc xlsx-cell-val-equal?)
 
   (import result :as r)
+  (import common_util :as _cu)
   (import archive :as arc)
   (import xml :as xml)
   (import xlsx_types :as t)
@@ -206,15 +207,8 @@
 
   ;; Split part path "a/b/file.xml" into (cons "a/b" "file.xml"), or (cons "" "file.xml") at package root.
   (def- split-part-dir ((path str)) -> (pair str str)
-    (let ((last (find-last-slash path (fx- (len path) 1))))
+    (let ((last (_cu/last-slash path (fx- (len path) 1))))
       (if (fx< last 0) (cons "" path) (cons (sub path 0 last) (sub path (fx+ last 1) (len path))))))
-
-  ;; Find rightmost '/' in path scanning backward from i, or -1 if absent.
-  (def- find-last-slash ((s str) (i i64)) -> i64
-    (cond
-      ((fx< i 0) -1)
-      ((fx= (byte s i) 47) i)
-      (t (find-last-slash s (fx- i 1)))))
 
   ;; Parsed relationship record: Id, Type URI, resolved safe internal path, and external flag.
   (struct RelEntry (id str) (rtype str) (target str) (external bool))

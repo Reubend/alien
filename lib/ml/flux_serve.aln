@@ -21,6 +21,7 @@
 
 (module ml.flux_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.runtime :as rt)
   (import ml.safetensors :as st)
@@ -460,14 +461,11 @@
   (def- w4-buffers ((sess rt/RtSession) (c FxConfig) (m (map str i64))) -> (map str i64) (!io !net !try)
     (let* ((pa (s/split-ws (call! sess (list "L3_PLAN" (fx-steps) (moda-width c) (fxconfig-dim c)))))
            (pb (s/split-ws (call! sess (list "L3_PLAN" (fx-steps) (modb-width c) (fxconfig-dim c)))))
-           (ws (max-i64 (s/parse-int-strict (nth 1 pa)) (s/parse-int-strict (nth 1 pb))))
-           (se (max-i64 (s/parse-int-strict (nth 2 pa)) (s/parse-int-strict (nth 2 pb)))))
+           (ws (_cu/imax (s/parse-int-strict (nth 1 pa)) (s/parse-int-strict (nth 1 pb))))
+           (se (_cu/imax (s/parse-int-strict (nth 2 pa)) (s/parse-int-strict (nth 2 pb)))))
       (put (put (put m "DQ" (alloc! sess "bf16" (w4-scratch c)))
-                "WS" (alloc! sess "f32" (max-i64 ws 1)))
-           "SEM" (alloc! sess "u32" (max-i64 se 1)))))
-
-  ;; Larger of two i64s.
-  (def- max-i64 ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
+                "WS" (alloc! sess "f32" (_cu/imax ws 1)))
+           "SEM" (alloc! sess "u32" (_cu/imax se 1)))))
 
   ;; Writes the timestep sinusoid of every schedule step into TPROJ rows.
   (def- tproj-rows! ((sess rt/RtSession) (h i64) (k i64)) -> bool (!io !net !try)

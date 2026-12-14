@@ -23,6 +23,7 @@
           ttf-draw-text ttf-draw-text-buf)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import raster_math :as m)
   (import raster_path :as rp)
   (import raster_scan :as sc)
@@ -678,10 +679,6 @@
     (depth i64)
     (visited (list i64)))
 
-  ;; True iff x appears in integer list xs (used for compound glyph cycle detection).
-  (def- int-in-list? ((x i64) (xs (list i64))) -> bool
-    (cond ((null xs) nil) ((fx= x (car xs)) t) (t (int-in-list? x (cdr xs)))))
-
   ;; Single direct self-tail-recursive glyph decoder (mode 0=enter gid, 1=step component, 2=return to parent; O(1) stack).
   (def- decode-glyph-loop ((font TtfFont) (mode i64) (gid i64) (pos i64) (gend i64) (mt m/Matrix)
                            (depth i64) (visited (list i64)) (rem-comps i64) (rem-pts i64)
@@ -692,7 +689,7 @@
          (cond
            ((or (fx< gid 0) (fx>= gid (ttffont-num-glyphs font))) (res/Err "ttf: glyph ID out of range"))
            ((fx> depth (ttflimits-max-compound-depth lim)) (res/Err "ttf: compound glyph recursion depth exceeded"))
-           ((int-in-list? gid visited) (res/Err "ttf: cyclic compound glyph reference"))
+           ((_cu/stop-p gid visited) (res/Err "ttf: cyclic compound glyph reference"))
            ((fx< rem-pts 0) (res/Err "ttf: glyph point budget exceeded"))
            (t (let ((off0 (loca-offset font gid))
                     (off1 (loca-offset font (fx+ gid 1)))

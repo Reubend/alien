@@ -11,6 +11,7 @@
           fn-vlookup fn-hlookup fn-index fn-match fn-sumif fn-countif)
 
   (import result :as r)
+  (import common_util :as _cu)
   (import xlsx_types :as t)
 
   ;; ---------------------------------------------------------------------------
@@ -116,17 +117,13 @@
       ((t/XBool b) (r/Ok (if b "TRUE" "FALSE")))
       ((t/XErr ec) (r/Err ec))))
 
-  ;; Fold ASCII byte to lowercase for case-insensitive comparisons and wildcard matching.
-  (def- ascii-lo ((b i64)) -> i64
-    (if (and (fx>= b 65) (fx<= b 90)) (fx+ b 32) b))
-
   ;; Lexicographical ASCII case-insensitive string comparison returning -1, 0, or 1.
   (def- ci-cmp-loop ((a str) (b str) (i i64) (na i64) (nb i64)) -> i64
     (cond
       ((and (fx>= i na) (fx>= i nb)) 0)
       ((fx>= i na) -1)
       ((fx>= i nb) 1)
-      (t (let ((la (ascii-lo (byte a i))) (lb (ascii-lo (byte b i))))
+      (t (let ((la (_cu/lower (byte a i))) (lb (_cu/lower (byte b i))))
            (cond
              ((fx< la lb) -1)
              ((fx> la lb) 1)
@@ -425,8 +422,8 @@
         (cond
           ((fx= b 42) (values (strbuf-to-str sb) i))
           ((and (fx= b 126) (fx< (fx+ i 1) n))
-           (wc-next-seg pat (fx+ i 2) n (strbuf-push-byte! sb (ascii-lo (byte pat (fx+ i 1))))))
-          (t (wc-next-seg pat (fx+ i 1) n (strbuf-push-byte! sb (ascii-lo b))))))))
+           (wc-next-seg pat (fx+ i 2) n (strbuf-push-byte! sb (_cu/lower (byte pat (fx+ i 1))))))
+          (t (wc-next-seg pat (fx+ i 1) n (strbuf-push-byte! sb (_cu/lower b))))))))
 
   ;; Skip consecutive '*' bytes starting at i.
   (def- wc-skip-stars ((pat str) (i i64) (n i64)) -> i64
@@ -499,13 +496,13 @@
        (wc-match-loop pat (fx+ pi 1) pn txt (next-cp txt ti tn) tn star-p star-t (fx- vrem 1)))
       ((and (fx< pi pn) (fx= (byte pat pi) 126) (fx< (fx+ pi 1) pn))
        (cond
-         ((and (fx< ti tn) (fx= (ascii-lo (byte pat (fx+ pi 1))) (ascii-lo (byte txt ti))))
+         ((and (fx< ti tn) (fx= (_cu/lower (byte pat (fx+ pi 1))) (_cu/lower (byte txt ti))))
           (wc-match-loop pat (fx+ pi 2) pn txt (fx+ ti 1) tn star-p star-t (fx- vrem 1)))
          ((and (fx>= star-p 0) (fx< star-t tn))
           (let ((nt (next-cp txt star-t tn)))
             (wc-match-loop pat star-p pn txt nt tn star-p nt (fx- vrem 1))))
          (t (values nil (fx- vrem 1)))))
-      ((and (fx< pi pn) (fx< ti tn) (fx= (ascii-lo (byte pat pi)) (ascii-lo (byte txt ti))))
+      ((and (fx< pi pn) (fx< ti tn) (fx= (_cu/lower (byte pat pi)) (_cu/lower (byte txt ti))))
        (wc-match-loop pat (fx+ pi 1) pn txt (fx+ ti 1) tn star-p star-t (fx- vrem 1)))
       ((and (fx>= star-p 0) (fx< star-t tn))
        (let ((nt (next-cp txt star-t tn)))

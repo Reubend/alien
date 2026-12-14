@@ -29,6 +29,7 @@
           rmmoe-fwd-plan-compile! rmmoe-train-plan-compile! rmmoe-plan-free!)
 
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
 
   ;; Configuration for fused multi-task MMoE/PLE gate + expert combine.
   (struct RmmoeCfg (dt sym) (b-size i64) (n-tasks i64) (n-experts i64) (hidden i64))
@@ -56,9 +57,6 @@
   (def rmmoe-arch-ok-p ((arch str)) -> bool
     (or (equal arch "sm_80") (equal arch "sm_86") (equal arch "sm_90")
         (equal arch "sm_100") (equal arch "sm_89") (equal arch "sm_120")))
-
-  (def- vec-elems ((dt sym)) -> i64 (if (eq dt 'f32) 4 8))
-  (def- elem-bytes ((dt sym)) -> i64 (if (eq dt 'f32) 4 2))
 
   ;; Validates RmmoeCfg dimensions, alignment, and bounds (T in 1..64, E in 2..16).
   (def rmmoe-cfg-ok-p ((c RmmoeCfg)) -> bool
@@ -273,7 +271,7 @@
   ;; Emits single-pass SMEM-cached fused MMoE/PLE forward PTX.
   (def rmmoe-fwd-ptx-for ((arch str) (dt sym)) -> str
     (let* ((_ok (check-kargs! "rmmoe-fwd-ptx-for" arch dt))
-           (eb (elem-bytes dt)) (ve (vec-elems dt)) (is-f32 (eq dt 'f32))
+           (eb (_cu/dt-esz dt)) (ve (_cu/vec-w dt)) (is-f32 (eq dt 'f32))
            (ebs (if is-f32 "4" "2"))
            (hdr (ptx-hdr arch (rmmoe-fwd-name dt)
                   (list "  .param .u64 p_exp,\n  .param .u64 p_exp_len,\n  .param .u64 p_gate,\n  .param .u64 p_gate_len,\n  .param .u64 p_out,\n  .param .u64 p_out_len,\n  .param .u64 p_wout,\n  .param .u64 p_wout_len,\n  .param .u32 p_b,\n  .param .u32 p_t,\n  .param .u32 p_e,\n  .param .u32 p_h")
@@ -367,7 +365,7 @@
   ;; Emits single-pass zero-atomic deterministic SMEM-cached MMoE/PLE backward PTX.
   (def rmmoe-bwd-ptx-for ((arch str) (dt sym)) -> str
     (let* ((_ok (check-kargs! "rmmoe-bwd-ptx-for" arch dt))
-           (eb (elem-bytes dt)) (ve (vec-elems dt)) (is-f32 (eq dt 'f32))
+           (eb (_cu/dt-esz dt)) (ve (_cu/vec-w dt)) (is-f32 (eq dt 'f32))
            (ebs (if is-f32 "4" "2"))
            (hdr (ptx-hdr arch (rmmoe-bwd-name dt)
                   (list "  .param .u64 p_dout,\n  .param .u64 p_dout_len,\n  .param .u64 p_exp,\n  .param .u64 p_exp_len,\n  .param .u64 p_w,\n  .param .u64 p_w_len,\n  .param .u64 p_dexp,\n  .param .u64 p_dexp_len,\n  .param .u64 p_dgate,\n  .param .u64 p_dgate_len,\n  .param .u32 p_b,\n  .param .u32 p_t,\n  .param .u32 p_e,\n  .param .u32 p_h")
@@ -522,10 +520,6 @@
       (error (cat "rmmoe-all-kernels-for: bad arch " arch))
       (all-k-dts arch (list 'f32 'bf16 'f16))))
 
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   ;; Pure PLAN_CREATE builder for forward (`experts, gate_logits -> out, gate_probs`).
   (def rmmoe-fwd-plan-build ((c RmmoeCfg) (refs (map str str)) (kids (map str i64))) -> RmmoePlan
     (let* ((_ok (check-cfg! "rmmoe-fwd-plan-build" c))
@@ -541,8 +535,8 @@
            (p2 (mr/pe-alloc p1 'f32 (fx* (fx* bb tt) ee) nil))
            (w-r (mr/pe-last-reg p2))
            (p3 (mr/pe-klaunch "rmmoe-plan" p2 kids fnm fgr 256
-                              (list (rd dt re) (rd dt rg) (wr dt (mr/pe-rref out-r)) (wr 'f32 (mr/pe-rref w-r))
-                                    (u32a bb) (u32a tt) (u32a ee) (u32a hh))))
+                              (list (_cu/rd dt re) (_cu/rd dt rg) (_cu/wr dt (mr/pe-rref out-r)) (_cu/wr 'f32 (mr/pe-rref w-r))
+                                    (_cu/u32a bb) (_cu/u32a tt) (_cu/u32a ee) (_cu/u32a hh))))
            (rmap (put (put (map) "out" out-r) "gate_probs" w-r)))
       (make-rmmoeplan (reverse (mr/mpe-rev p3)) (list out-r w-r) (list "out" "gate_probs") rmap)))
 
@@ -562,16 +556,16 @@
            (p2 (mr/pe-alloc p1 'f32 (fx* (fx* bb tt) ee) nil))
            (w-r (mr/pe-last-reg p2))
            (p3 (mr/pe-klaunch "rmmoe-plan" p2 kids fnm fgr 256
-                              (list (rd dt re) (rd dt rg) (wr dt (mr/pe-rref out-r)) (wr 'f32 (mr/pe-rref w-r))
-                                    (u32a bb) (u32a tt) (u32a ee) (u32a hh))))
+                              (list (_cu/rd dt re) (_cu/rd dt rg) (_cu/wr dt (mr/pe-rref out-r)) (_cu/wr 'f32 (mr/pe-rref w-r))
+                                    (_cu/u32a bb) (_cu/u32a tt) (_cu/u32a ee) (_cu/u32a hh))))
            (p4 (mr/pe-alloc p3 dt (fx* (fx* bb ee) hh) nil))
            (de-r (mr/pe-last-reg p4))
            (p5 (mr/pe-alloc p4 dt (fx* (fx* bb tt) ee) nil))
            (dg-r (mr/pe-last-reg p5))
            (p6 (mr/pe-klaunch "rmmoe-plan" p5 kids (rmmoe-bwd-name dt) (rmmoe-grid bb) 256
-                              (list (rd dt rdo) (rd dt re) (rd 'f32 (mr/pe-rref w-r))
-                                    (wr dt (mr/pe-rref de-r)) (wr dt (mr/pe-rref dg-r))
-                                    (u32a bb) (u32a tt) (u32a ee) (u32a hh))))
+                              (list (_cu/rd dt rdo) (_cu/rd dt re) (_cu/rd 'f32 (mr/pe-rref w-r))
+                                    (_cu/wr dt (mr/pe-rref de-r)) (_cu/wr dt (mr/pe-rref dg-r))
+                                    (_cu/u32a bb) (_cu/u32a tt) (_cu/u32a ee) (_cu/u32a hh))))
            (rmap (put (put (put (put (map) "out" out-r) "gate_probs" w-r) "d_experts" de-r) "d_gate_logits" dg-r)))
       (make-rmmoeplan (reverse (mr/mpe-rev p6))
                       (list out-r w-r de-r dg-r)

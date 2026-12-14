@@ -7,6 +7,7 @@
 
 (module ml.trainer
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.num :as num)
   (import ml.tensor :as ten)
@@ -581,10 +582,6 @@
               fr
               (free-handles-except-loop! sess (cdr hs) keep-set (put freed h t))))))))
 
-  ;; Inserts a list of i64 handles into a lookup set map.
-  (def- handles-to-set ((hs (list i64)) (acc (map i64 bool))) -> (map i64 bool)
-    (if (null hs) acc (handles-to-set (cdr hs) (put acc (car hs) t))))
-
   ;; Uploads every pure tensor in map m to sess (keeping already-rt tensors untouched),
   ;; tracking newly allocated handles so partial failure frees them cleanly without leaks.
   (def- upload-tensor-map-loop! ((sess rt/RtSession) (ks (list str))
@@ -825,7 +822,7 @@
         ep-res
         (let* ((res-pair (cdr ep-res))
                (new-acc (cdr res-pair))
-               (keep-set (handles-to-set (pytree-rt-handles (tc/gradaccumstate-grads new-acc)) (map)))
+               (keep-set (_cu/bm-owned-map-go (pytree-rt-handles (tc/gradaccumstate-grads new-acc)) (map)))
                (fr (free-handles-except-loop! sess old-acc-hs keep-set (map))))
           (if (eq (car fr) 'err) fr ep-res)))))
 
@@ -987,7 +984,7 @@
                      (_free-old
                        (if skipped-p
                          (cons 'ok t)
-                         (let ((keep-set (handles-to-set
+                         (let ((keep-set (_cu/bm-owned-map-go
                                            (append (pytree-rt-handles new-params)
                                                    (append (pytree-rt-handles (opt/adamstate-m new-opt))
                                                            (pytree-rt-handles (opt/adamstate-v new-opt))))

@@ -19,6 +19,7 @@
 
 (module ml.cuda_gemm_sym
   (import ml.math_pure :as mp)
+  (import common_util :as _cu)
   (export SymLaunch make-symlaunch symlaunch-p symlaunch-kernel symlaunch-gx symlaunch-gy symlaunch-block
           symlaunch-sam symlaunch-sak symlaunch-sbk symlaunch-sbn symlaunch-flags
           sym-gemm-kernel-names sym-gemm-kernel-name sym-gemm-ptx sym-gemm-c-block sym-gemm-launch
@@ -71,14 +72,9 @@
   ;; PTX text helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Register name helpers.
-  (def- r ((i i64)) -> str (cat "%r" (str i)))
   (def- f ((i i64)) -> str (cat "%f" (str i)))
   (def- h ((i i64)) -> str (cat "%h" (str i)))
   (def- p ((i i64)) -> str (cat "%p" (str i)))
-
-  ;; One indented instruction line.
-  (def- ins ((s str)) -> str (cat "  " s ";"))
 
   ;; Concatenates a list of line lists.
   (def- cat-lines ((xs (list (list str)))) -> (list str)
@@ -107,18 +103,18 @@
 
   ;; Parameter loads, thread and CTA origin (r10 tid, r11 n0, r12 m0, r25 / r26 shared bases).
   (def- prologue () -> (list str)
-    (list (ins "ld.param.u64 %rd1, [sg_a]") (ins "ld.param.u64 %rd2, [sg_b]")
-          (ins "ld.param.u64 %rd3, [sg_bias]") (ins "ld.param.u64 %rd4, [sg_d]")
-          (ins "cvta.to.global.u64 %rd1, %rd1") (ins "cvta.to.global.u64 %rd2, %rd2")
-          (ins "cvta.to.global.u64 %rd3, %rd3") (ins "cvta.to.global.u64 %rd4, %rd4")
-          (ins "ld.param.u32 %r1, [sg_m]") (ins "ld.param.u32 %r2, [sg_n]") (ins "ld.param.u32 %r3, [sg_k]")
-          (ins "ld.param.u32 %r4, [sg_sam]") (ins "ld.param.u32 %r5, [sg_sak]")
-          (ins "ld.param.u32 %r6, [sg_sbk]") (ins "ld.param.u32 %r7, [sg_sbn]")
-          (ins "ld.param.u32 %r8, [sg_ldc]") (ins "ld.param.u32 %r9, [sg_flags]")
-          (ins "mov.u32 %r10, %tid.x")
-          (ins "mov.u32 %r11, %ctaid.x") (ins "shl.b32 %r11, %r11, 6")
-          (ins "mov.u32 %r12, %ctaid.y") (ins "shl.b32 %r12, %r12, 6")
-          (ins "mov.u32 %r25, sg_sa") (ins "mov.u32 %r26, sg_sb")))
+    (list (_cu/ins "ld.param.u64 %rd1, [sg_a]") (_cu/ins "ld.param.u64 %rd2, [sg_b]")
+          (_cu/ins "ld.param.u64 %rd3, [sg_bias]") (_cu/ins "ld.param.u64 %rd4, [sg_d]")
+          (_cu/ins "cvta.to.global.u64 %rd1, %rd1") (_cu/ins "cvta.to.global.u64 %rd2, %rd2")
+          (_cu/ins "cvta.to.global.u64 %rd3, %rd3") (_cu/ins "cvta.to.global.u64 %rd4, %rd4")
+          (_cu/ins "ld.param.u32 %r1, [sg_m]") (_cu/ins "ld.param.u32 %r2, [sg_n]") (_cu/ins "ld.param.u32 %r3, [sg_k]")
+          (_cu/ins "ld.param.u32 %r4, [sg_sam]") (_cu/ins "ld.param.u32 %r5, [sg_sak]")
+          (_cu/ins "ld.param.u32 %r6, [sg_sbk]") (_cu/ins "ld.param.u32 %r7, [sg_sbn]")
+          (_cu/ins "ld.param.u32 %r8, [sg_ldc]") (_cu/ins "ld.param.u32 %r9, [sg_flags]")
+          (_cu/ins "mov.u32 %r10, %tid.x")
+          (_cu/ins "mov.u32 %r11, %ctaid.x") (_cu/ins "shl.b32 %r11, %r11, 6")
+          (_cu/ins "mov.u32 %r12, %ctaid.y") (_cu/ins "shl.b32 %r12, %r12, 6")
+          (_cu/ins "mov.u32 %r25, sg_sa") (_cu/ins "mov.u32 %r26, sg_sb")))
 
   ;; Geometry of one operand tile (rows of the M or N edge, bk columns along K) and its thread mapping.
   ;; ld: shared row stride in elements; tr: true when shared memory holds the tile k-major ([k][row]).
@@ -137,63 +133,63 @@
   (def- operand-map ((g Geo) (o Opr)) -> (list str)
     (let* ((bk (geo-bk g)) (per-k (fx/ (geo-threads g) bk)) (per-r (fx/ (geo-threads g) 64))
            (pk (p (opr-pkc o))) (esz (geo-esz g)) (ld (geo-ld g)))
-      (list (ins (cat "setp.eq.u32 " pk ", " (opr-scol o) ", 1"))
-            (ins (cat "shr.u32 %r70, %r10, " (str (lg bk)))) (ins (cat "and.b32 %r71, %r10, " (str (fx- bk 1))))
-            (ins "and.b32 %r72, %r10, 63") (ins "shr.u32 %r73, %r10, 6")
-            (ins (cat "selp.b32 " (r (opr-r0 o)) ", %r70, %r72, " pk))
-            (ins (cat "selp.b32 " (r (opr-c0 o)) ", %r71, %r73, " pk))
-            (ins (cat "selp.b32 " (r (opr-dr o)) ", " (str per-k) ", 0, " pk))
-            (ins (cat "selp.b32 " (r (opr-dc o)) ", 0, " (str per-r) ", " pk))
-            (ins (cat "add.u32 " (opr-origin o) ", " (opr-origin o) ", " (r (opr-r0 o))))
+      (list (_cu/ins (cat "setp.eq.u32 " pk ", " (opr-scol o) ", 1"))
+            (_cu/ins (cat "shr.u32 %r70, %r10, " (str (lg bk)))) (_cu/ins (cat "and.b32 %r71, %r10, " (str (fx- bk 1))))
+            (_cu/ins "and.b32 %r72, %r10, 63") (_cu/ins "shr.u32 %r73, %r10, 6")
+            (_cu/ins (cat "selp.b32 " (_cu/rg-2 (opr-r0 o)) ", %r70, %r72, " pk))
+            (_cu/ins (cat "selp.b32 " (_cu/rg-2 (opr-c0 o)) ", %r71, %r73, " pk))
+            (_cu/ins (cat "selp.b32 " (_cu/rg-2 (opr-dr o)) ", " (str per-k) ", 0, " pk))
+            (_cu/ins (cat "selp.b32 " (_cu/rg-2 (opr-dc o)) ", 0, " (str per-r) ", " pk))
+            (_cu/ins (cat "add.u32 " (opr-origin o) ", " (opr-origin o) ", " (_cu/rg-2 (opr-r0 o))))
             (smem-offsets g pk (opr-r0 o) (opr-c0 o) (opr-soff o) (opr-sbase o))
             (smem-offsets g pk (opr-dr o) (opr-dc o) (opr-sd o) "")
-            (ins (cat "mul.wide.u32 " (opr-delta o) ", " (r (opr-dr o)) ", " (opr-srow o)))
-            (ins (cat "mul.wide.u32 %rd8, " (r (opr-dc o)) ", " (opr-scol o)))
-            (ins (cat "add.u64 " (opr-delta o) ", " (opr-delta o) ", %rd8"))
-            (ins (cat "shl.b64 " (opr-delta o) ", " (opr-delta o) ", " (str (lg esz)))))))
+            (_cu/ins (cat "mul.wide.u32 " (opr-delta o) ", " (_cu/rg-2 (opr-dr o)) ", " (opr-srow o)))
+            (_cu/ins (cat "mul.wide.u32 %rd8, " (_cu/rg-2 (opr-dc o)) ", " (opr-scol o)))
+            (_cu/ins (cat "add.u64 " (opr-delta o) ", " (opr-delta o) ", %rd8"))
+            (_cu/ins (cat "shl.b64 " (opr-delta o) ", " (opr-delta o) ", " (str (lg esz)))))))
 
   ;; Shared byte offset of tile element (row ri, k ci) into register out (plus base unless ""). Strict FP32
   ;; tiles are k-major ([k][row], ld 68); 16-bit tiles keep the operand's contiguous direction: [row][k]
   ;; (ld 40) when k-contiguous (pk), [k][row] (ld-t 72) otherwise, read back by ldmatrix / ldmatrix.trans.
   (def- smem-offsets ((g Geo) (pk str) (ri i64) (ci i64) (out i64) (base str)) -> str
-    (let ((sh (str (lg (geo-esz g)))) (fin (if (equal base "") "" (cat "; add.u32 " (r out) ", " (r out) ", " base))))
+    (let ((sh (str (lg (geo-esz g)))) (fin (if (equal base "") "" (cat "; add.u32 " (_cu/rg-2 out) ", " (_cu/rg-2 out) ", " base))))
       (if (geo-tr g)
-        (cat "  mad.lo.u32 " (r out) ", " (r ci) ", " (str (geo-ld g)) ", " (r ri) "; shl.b32 " (r out) ", " (r out) ", " sh fin ";")
-        (cat "  mad.lo.u32 %r74, " (r ri) ", " (str (geo-ld g)) ", " (r ci) "; mad.lo.u32 %r75, " (r ci) ", " (str (geo-ldt g))
-             ", " (r ri) "; selp.b32 " (r out) ", %r74, %r75, " pk "; shl.b32 " (r out) ", " (r out) ", " sh fin ";"))))
+        (cat "  mad.lo.u32 " (_cu/rg-2 out) ", " (_cu/rg-2 ci) ", " (str (geo-ld g)) ", " (_cu/rg-2 ri) "; shl.b32 " (_cu/rg-2 out) ", " (_cu/rg-2 out) ", " sh fin ";")
+        (cat "  mad.lo.u32 %r74, " (_cu/rg-2 ri) ", " (str (geo-ld g)) ", " (_cu/rg-2 ci) "; mad.lo.u32 %r75, " (_cu/rg-2 ci) ", " (str (geo-ldt g))
+             ", " (_cu/rg-2 ri) "; selp.b32 " (_cu/rg-2 out) ", %r74, %r75, " pk "; shl.b32 " (_cu/rg-2 out) ", " (_cu/rg-2 out) ", " sh fin ";"))))
 
   ;; Predicated loads of one operand tile at k origin %r21 into the prefetch registers named by reg.
   (def- tile-load ((g Geo) (o Opr) (count i64) (reg (fn (i64) str))) -> (list str)
     (let ((half (fx= (geo-esz g) 2)))
       (append
-        (list (ins (cat "mov.u32 %r31, " (opr-origin o)))
-              (ins (cat "add.u32 %r32, %r21, " (r (opr-c0 o))))
-              (ins (cat "mul.wide.u32 %rd7, %r31, " (opr-srow o)))
-              (ins (cat "mul.wide.u32 %rd8, %r32, " (opr-scol o)))
-              (ins "add.u64 %rd7, %rd7, %rd8")
-              (ins (cat "shl.b64 %rd7, %rd7, " (str (lg (geo-esz g)))))
-              (ins (cat "add.u64 %rd7, %rd7, " (opr-base o))))
+        (list (_cu/ins (cat "mov.u32 %r31, " (opr-origin o)))
+              (_cu/ins (cat "add.u32 %r32, %r21, " (_cu/rg-2 (opr-c0 o))))
+              (_cu/ins (cat "mul.wide.u32 %rd7, %r31, " (opr-srow o)))
+              (_cu/ins (cat "mul.wide.u32 %rd8, %r32, " (opr-scol o)))
+              (_cu/ins "add.u64 %rd7, %rd7, %rd8")
+              (_cu/ins (cat "shl.b64 %rd7, %rd7, " (str (lg (geo-esz g)))))
+              (_cu/ins (cat "add.u64 %rd7, %rd7, " (opr-base o))))
         (for-range 0 count
                    (lambda ((i i64)) -> (list str)
                      (let ((v (funcall reg i)))
-                       (list (ins (cat "setp.lt.u32 %p3, %r31, " (opr-rbound o)))
-                             (ins "setp.lt.u32 %p4, %r32, %r3")
-                             (ins "and.pred %p3, %p3, %p4")
-                             (ins (if half (cat "mov.b16 " v ", 0") (cat "mov.f32 " v ", 0f00000000")))
-                             (ins (cat "@%p3 ld.global.nc." (if half "u16 " "f32 ") v ", [%rd7]"))
-                             (ins (cat "add.u32 %r31, %r31, " (r (opr-dr o))))
-                             (ins (cat "add.u32 %r32, %r32, " (r (opr-dc o))))
-                             (ins (cat "add.u64 %rd7, %rd7, " (opr-delta o))))))
+                       (list (_cu/ins (cat "setp.lt.u32 %p3, %r31, " (opr-rbound o)))
+                             (_cu/ins "setp.lt.u32 %p4, %r32, %r3")
+                             (_cu/ins "and.pred %p3, %p3, %p4")
+                             (_cu/ins (if half (cat "mov.b16 " v ", 0") (cat "mov.f32 " v ", 0f00000000")))
+                             (_cu/ins (cat "@%p3 ld.global.nc." (if half "u16 " "f32 ") v ", [%rd7]"))
+                             (_cu/ins (cat "add.u32 %r31, %r31, " (_cu/rg-2 (opr-dr o))))
+                             (_cu/ins (cat "add.u32 %r32, %r32, " (_cu/rg-2 (opr-dc o))))
+                             (_cu/ins (cat "add.u64 %rd7, %rd7, " (opr-delta o))))))
                    nil))))
 
   ;; Stores the prefetch registers of one operand into its shared tile.
   (def- tile-store ((g Geo) (o Opr) (count i64) (reg (fn (i64) str))) -> (list str)
     (let ((half (fx= (geo-esz g) 2)))
-      (cons (ins (if (geo-tr g) (cat "mov.u32 %r33, " (r (opr-soff o))) (cat "add.u32 %r33, " (r (opr-soff o)) ", %r65")))
+      (cons (_cu/ins (if (geo-tr g) (cat "mov.u32 %r33, " (_cu/rg-2 (opr-soff o))) (cat "add.u32 %r33, " (_cu/rg-2 (opr-soff o)) ", %r65")))
             (for-range 0 count
                        (lambda ((i i64)) -> (list str)
-                         (list (ins (cat "st.shared." (if half "u16" "f32") " [%r33], " (funcall reg i)))
-                               (ins (cat "add.u32 %r33, %r33, " (r (opr-sd o))))))
+                         (list (_cu/ins (cat "st.shared." (if half "u16" "f32") " [%r33], " (funcall reg i)))
+                               (_cu/ins (cat "add.u32 %r33, %r33, " (_cu/rg-2 (opr-sd o))))))
                        nil))))
 
   ;; The k-tile loop shared by every kernel: prologue tile, then prefetch next / compute / store. ld / sto
@@ -205,17 +201,17 @@
                    (compute (list str))) -> (list str)
     (cat-lines
       (if db
-        (list (list (ins "mov.u32 %r21, 0") (ins "mov.u32 %r64, 0") (ins "mov.u32 %r65, 0")) (funcall ld "0") (funcall sto "0")
-              (list (ins "bar.sync 0") "Lsg_loop:" (ins (cat "add.u32 %r21, %r21, " (str bk)))) (funcall ld "1")
-              (list (ins "add.u32 %r67, %r40, %r64") (ins "add.u32 %r68, %r41, %r64") (ins "add.u32 %r114, %r112, %r64")
-                    (ins "add.u32 %r115, %r113, %r64"))
+        (list (list (_cu/ins "mov.u32 %r21, 0") (_cu/ins "mov.u32 %r64, 0") (_cu/ins "mov.u32 %r65, 0")) (funcall ld "0") (funcall sto "0")
+              (list (_cu/ins "bar.sync 0") "Lsg_loop:" (_cu/ins (cat "add.u32 %r21, %r21, " (str bk)))) (funcall ld "1")
+              (list (_cu/ins "add.u32 %r67, %r40, %r64") (_cu/ins "add.u32 %r68, %r41, %r64") (_cu/ins "add.u32 %r114, %r112, %r64")
+                    (_cu/ins "add.u32 %r115, %r113, %r64"))
               compute
-              (list (ins (cat "xor.b32 %r65, %r64, " (str stage)))) (funcall sto "1")
-              (list (ins "bar.sync 0") (ins "mov.u32 %r64, %r65") (ins "setp.lt.u32 %p21, %r21, %r3") (ins "@%p21 bra.uni Lsg_loop")))
-        (list (list (ins "mov.u32 %r21, 0")) (funcall ld "0") (funcall sto "0") (list (ins "bar.sync 0") "Lsg_loop:")
-              (list (ins (cat "add.u32 %r21, %r21, " (str bk)))) (funcall ld "1") compute
-              (list (ins "bar.sync 0")) (funcall sto "1")
-              (list (ins "bar.sync 0") (ins "setp.lt.u32 %p21, %r21, %r3") (ins "@%p21 bra.uni Lsg_loop"))))))
+              (list (_cu/ins (cat "xor.b32 %r65, %r64, " (str stage)))) (funcall sto "1")
+              (list (_cu/ins "bar.sync 0") (_cu/ins "mov.u32 %r64, %r65") (_cu/ins "setp.lt.u32 %p21, %r21, %r3") (_cu/ins "@%p21 bra.uni Lsg_loop")))
+        (list (list (_cu/ins "mov.u32 %r21, 0")) (funcall ld "0") (funcall sto "0") (list (_cu/ins "bar.sync 0") "Lsg_loop:")
+              (list (_cu/ins (cat "add.u32 %r21, %r21, " (str bk)))) (funcall ld "1") compute
+              (list (_cu/ins "bar.sync 0")) (funcall sto "1")
+              (list (_cu/ins "bar.sync 0") (_cu/ins "setp.lt.u32 %p21, %r21, %r3") (_cu/ins "@%p21 bra.uni Lsg_loop"))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 16-byte vector path of the 16-bit kernels
@@ -233,33 +229,33 @@
   ;; so a vector is either wholly inside or wholly outside the operand.
   (def- vec-map ((g Geo) (o Opr) (v Vv)) -> (list str)
     (let ((pk (p (opr-pkc o))))
-      (list (ins "shr.u32 %r70, %r10, 2") (ins "and.b32 %r71, %r10, 3") (ins "shl.b32 %r71, %r71, 3")
-            (ins "and.b32 %r72, %r10, 7") (ins "shl.b32 %r72, %r72, 3") (ins "shr.u32 %r73, %r10, 3")
-            (ins (cat "selp.b32 " (r (vv-r0 v)) ", %r70, %r72, " pk))
-            (ins (cat "selp.b32 " (r (vv-c0 v)) ", %r71, %r73, " pk))
-            (ins (cat "selp.b32 " (r (vv-dr v)) ", 32, 0, " pk))
-            (ins (cat "selp.b32 " (r (vv-dc v)) ", 0, 16, " pk))
-            (ins (cat "add.u32 " (r (vv-origin v)) ", " (vv-obase v) ", " (r (vv-r0 v))))
+      (list (_cu/ins "shr.u32 %r70, %r10, 2") (_cu/ins "and.b32 %r71, %r10, 3") (_cu/ins "shl.b32 %r71, %r71, 3")
+            (_cu/ins "and.b32 %r72, %r10, 7") (_cu/ins "shl.b32 %r72, %r72, 3") (_cu/ins "shr.u32 %r73, %r10, 3")
+            (_cu/ins (cat "selp.b32 " (_cu/rg-2 (vv-r0 v)) ", %r70, %r72, " pk))
+            (_cu/ins (cat "selp.b32 " (_cu/rg-2 (vv-c0 v)) ", %r71, %r73, " pk))
+            (_cu/ins (cat "selp.b32 " (_cu/rg-2 (vv-dr v)) ", 32, 0, " pk))
+            (_cu/ins (cat "selp.b32 " (_cu/rg-2 (vv-dc v)) ", 0, 16, " pk))
+            (_cu/ins (cat "add.u32 " (_cu/rg-2 (vv-origin v)) ", " (vv-obase v) ", " (_cu/rg-2 (vv-r0 v))))
             (smem-offsets g pk (vv-r0 v) (vv-c0 v) (vv-soff v) (opr-sbase o))
             (smem-offsets g pk (vv-dr v) (vv-dc v) (vv-sd v) "")
-            (ins (cat "mul.wide.u32 " (vv-delta v) ", " (r (vv-dr v)) ", " (opr-srow o)))
-            (ins (cat "mul.wide.u32 %rd8, " (r (vv-dc v)) ", " (opr-scol o)))
-            (ins (cat "add.u64 " (vv-delta v) ", " (vv-delta v) ", %rd8"))
-            (ins (cat "shl.b64 " (vv-delta v) ", " (vv-delta v) ", 1"))
-            (ins (cat "selp.b32 %r77, %r3, " (opr-rbound o) ", " pk))
-            (ins (cat "selp.b32 %r78, " (opr-srow o) ", " (opr-scol o) ", " pk))
-            (ins "or.b32 %r77, %r77, %r78")
-            (ins "and.b32 %r77, %r77, 7")
-            (ins (cat "cvt.u32.u64 %r79, " (opr-base o)))
-            (ins "and.b32 %r79, %r79, 15")
-            (ins "or.b32 %r77, %r77, %r79")
-            (ins (cat "setp.eq.u32 " (p (vv-pv v)) ", %r77, 0"))
-            (ins (cat "setp.eq.or.u32 %p20, " (opr-srow o) ", 1, " pk))
-            (ins (cat "and.pred " (p (vv-pv v)) ", " (p (vv-pv v)) ", %p20")))))
+            (_cu/ins (cat "mul.wide.u32 " (vv-delta v) ", " (_cu/rg-2 (vv-dr v)) ", " (opr-srow o)))
+            (_cu/ins (cat "mul.wide.u32 %rd8, " (_cu/rg-2 (vv-dc v)) ", " (opr-scol o)))
+            (_cu/ins (cat "add.u64 " (vv-delta v) ", " (vv-delta v) ", %rd8"))
+            (_cu/ins (cat "shl.b64 " (vv-delta v) ", " (vv-delta v) ", 1"))
+            (_cu/ins (cat "selp.b32 %r77, %r3, " (opr-rbound o) ", " pk))
+            (_cu/ins (cat "selp.b32 %r78, " (opr-srow o) ", " (opr-scol o) ", " pk))
+            (_cu/ins "or.b32 %r77, %r77, %r78")
+            (_cu/ins "and.b32 %r77, %r77, 7")
+            (_cu/ins (cat "cvt.u32.u64 %r79, " (opr-base o)))
+            (_cu/ins "and.b32 %r79, %r79, 15")
+            (_cu/ins "or.b32 %r77, %r77, %r79")
+            (_cu/ins (cat "setp.eq.u32 " (p (vv-pv v)) ", %r77, 0"))
+            (_cu/ins (cat "setp.eq.or.u32 %p20, " (opr-srow o) ", 1, " pk))
+            (_cu/ins (cat "and.pred " (p (vv-pv v)) ", " (p (vv-pv v)) ", %p20")))))
 
   ;; Prefetch register q of vector load i.
   (def- vreg ((v Vv) (i i64) (q i64)) -> str
-    (r (fx+ (vv-regs v) (fx+ (fx* i 4) q))))
+    (_cu/rg-2 (fx+ (vv-regs v) (fx+ (fx* i 4) q))))
 
   ;; The 4 prefetch registers of vector load i as a PTX vector operand.
   (def- vregs ((v Vv) (i i64)) -> str
@@ -268,83 +264,83 @@
   ;; Two predicated 16-byte loads of one operand tile at k origin %r21.
   (def- vec-load ((o Opr) (v Vv)) -> (list str)
     (append
-      (list (ins (cat "mov.u32 %r31, " (r (vv-origin v)))) (ins (cat "add.u32 %r32, %r21, " (r (vv-c0 v))))
-            (ins (cat "mul.wide.u32 %rd7, %r31, " (opr-srow o))) (ins (cat "mul.wide.u32 %rd8, %r32, " (opr-scol o)))
-            (ins "add.u64 %rd7, %rd7, %rd8") (ins "shl.b64 %rd7, %rd7, 1") (ins (cat "add.u64 %rd7, %rd7, " (opr-base o))))
+      (list (_cu/ins (cat "mov.u32 %r31, " (_cu/rg-2 (vv-origin v)))) (_cu/ins (cat "add.u32 %r32, %r21, " (_cu/rg-2 (vv-c0 v))))
+            (_cu/ins (cat "mul.wide.u32 %rd7, %r31, " (opr-srow o))) (_cu/ins (cat "mul.wide.u32 %rd8, %r32, " (opr-scol o)))
+            (_cu/ins "add.u64 %rd7, %rd7, %rd8") (_cu/ins "shl.b64 %rd7, %rd7, 1") (_cu/ins (cat "add.u64 %rd7, %rd7, " (opr-base o))))
       (for-range 0 2
                  (lambda ((i i64)) -> (list str)
-                   (list (ins (cat "setp.lt.u32 %p3, %r31, " (opr-rbound o))) (ins "setp.lt.u32 %p4, %r32, %r3")
-                         (ins "and.pred %p3, %p3, %p4")
-                         (ins (cat "mov.b32 " (vreg v i 0) ", 0")) (ins (cat "mov.b32 " (vreg v i 1) ", 0"))
-                         (ins (cat "mov.b32 " (vreg v i 2) ", 0")) (ins (cat "mov.b32 " (vreg v i 3) ", 0"))
-                         (ins (cat "@%p3 ld.global.nc.v4.u32 " (vregs v i) ", [%rd7]"))
-                         (ins (cat "add.u32 %r31, %r31, " (r (vv-dr v)))) (ins (cat "add.u32 %r32, %r32, " (r (vv-dc v))))
-                         (ins (cat "add.u64 %rd7, %rd7, " (vv-delta v)))))
+                   (list (_cu/ins (cat "setp.lt.u32 %p3, %r31, " (opr-rbound o))) (_cu/ins "setp.lt.u32 %p4, %r32, %r3")
+                         (_cu/ins "and.pred %p3, %p3, %p4")
+                         (_cu/ins (cat "mov.b32 " (vreg v i 0) ", 0")) (_cu/ins (cat "mov.b32 " (vreg v i 1) ", 0"))
+                         (_cu/ins (cat "mov.b32 " (vreg v i 2) ", 0")) (_cu/ins (cat "mov.b32 " (vreg v i 3) ", 0"))
+                         (_cu/ins (cat "@%p3 ld.global.nc.v4.u32 " (vregs v i) ", [%rd7]"))
+                         (_cu/ins (cat "add.u32 %r31, %r31, " (_cu/rg-2 (vv-dr v)))) (_cu/ins (cat "add.u32 %r32, %r32, " (_cu/rg-2 (vv-dc v))))
+                         (_cu/ins (cat "add.u64 %rd7, %rd7, " (vv-delta v)))))
                  nil)))
 
   ;; Shared stores of the vector prefetch: one 16-byte store per vector in either tile layout.
   (def- vec-store ((v Vv)) -> (list str)
-    (cons (ins (cat "add.u32 %r33, " (r (vv-soff v)) ", %r65"))
+    (cons (_cu/ins (cat "add.u32 %r33, " (_cu/rg-2 (vv-soff v)) ", %r65"))
           (for-range 0 2 (lambda ((i i64)) -> (list str)
-                           (list (ins (cat "st.shared.v4.b32 [%r33], " (vregs v i))) (ins (cat "add.u32 %r33, %r33, " (r (vv-sd v))))))
+                           (list (_cu/ins (cat "st.shared.v4.b32 [%r33], " (vregs v i))) (_cu/ins (cat "add.u32 %r33, %r33, " (_cu/rg-2 (vv-sd v))))))
                      nil)))
 
   ;; Uniform branch between the vector and scalar forms of one operand's section.
   (def- vec-or-scalar ((v Vv) (tag str) (vec (list str)) (scalar (list str))) -> (list str)
     (let ((lv (cat "Lv" tag)) (le (cat "Le" tag)))
-      (cat-lines (list (list (ins (cat "@" (p (vv-pv v)) " bra.uni " lv))) scalar (list (ins (cat "bra.uni " le)) (cat lv ":"))
+      (cat-lines (list (list (_cu/ins (cat "@" (p (vv-pv v)) " bra.uni " lv))) scalar (list (_cu/ins (cat "bra.uni " le)) (cat lv ":"))
                        vec (list (cat le ":"))))))
 
   ;; Epilogue flag predicates (p5 bias, p6 ReLU, p7 SiLU).
   (def- epi-flags () -> (list str)
-    (list (ins "and.b32 %r60, %r9, 1") (ins "setp.ne.u32 %p5, %r60, 0")
-          (ins "and.b32 %r60, %r9, 2") (ins "setp.ne.u32 %p6, %r60, 0")
-          (ins "and.b32 %r60, %r9, 4") (ins "setp.ne.u32 %p7, %r60, 0")))
+    (list (_cu/ins "and.b32 %r60, %r9, 1") (_cu/ins "setp.ne.u32 %p5, %r60, 0")
+          (_cu/ins "and.b32 %r60, %r9, 2") (_cu/ins "setp.ne.u32 %p6, %r60, 0")
+          (_cu/ins "and.b32 %r60, %r9, 4") (_cu/ins "setp.ne.u32 %p7, %r60, 0")))
 
   ;; Widens the 16-bit bias value %h33 of dtype dt into fv under predicate %p8.
   (def- bias-widen ((dt str) (fv str)) -> (list str)
     (if (equal dt "bf16")
-      (list (ins "@%p8 cvt.u32.u16 %r63, %h33") (ins "@%p8 shl.b32 %r63, %r63, 16") (ins (cat "@%p8 mov.b32 " fv ", %r63")))
-      (list (ins (cat "@%p8 cvt.f32.f16 " fv ", %h33")))))
+      (list (_cu/ins "@%p8 cvt.u32.u16 %r63, %h33") (_cu/ins "@%p8 shl.b32 %r63, %r63, 16") (_cu/ins (cat "@%p8 mov.b32 " fv ", %r63")))
+      (list (_cu/ins (cat "@%p8 cvt.f32.f16 " fv ", %h33")))))
 
   ;; Loads bias[colbase + off] into fv (0 when the column is out of range or there is no bias); pc is the
   ;; column predicate the stores reuse. dt "f32" or a 16-bit dtype name.
   (def- bias-col ((dt str) (off i64) (pc i64) (fv str)) -> (list str)
     (let ((esz (if (equal dt "f32") 4 2)))
       (append
-        (list (ins (cat "add.u32 %r61, %r59, " (str off)))
-              (ins (cat "setp.lt.u32 " (p pc) ", %r61, %r2"))
-              (ins (cat "and.pred %p8, " (p pc) ", %p5"))
-              (ins (cat "mov.f32 " fv ", 0f00000000"))
-              (ins (if (equal dt "f32")
+        (list (_cu/ins (cat "add.u32 %r61, %r59, " (str off)))
+              (_cu/ins (cat "setp.lt.u32 " (p pc) ", %r61, %r2"))
+              (_cu/ins (cat "and.pred %p8, " (p pc) ", %p5"))
+              (_cu/ins (cat "mov.f32 " fv ", 0f00000000"))
+              (_cu/ins (if (equal dt "f32")
                      (cat "@%p8 ld.global.nc.f32 " fv ", [%rd11+" (str (fx* off esz)) "]")
                      (cat "@%p8 ld.global.nc.u16 %h33, [%rd11+" (str (fx* off esz)) "]"))))
         (if (equal dt "f32") nil (bias-widen dt fv)))))
 
   ;; Row origin of the epilogue: %rd12 = D + row * ldc + colbase (bytes) and the row predicate %p8.
   (def- epi-row ((off i64) (esz i64)) -> (list str)
-    (list (ins (cat "add.u32 %r62, %r58, " (str off)))
-          (ins "setp.lt.u32 %p8, %r62, %r1")
-          (ins "mul.wide.u32 %rd9, %r62, %r8")
-          (ins (cat "shl.b64 %rd9, %rd9, " (str (lg esz))))
-          (ins "add.u64 %rd9, %rd9, %rd4")
-          (ins "add.u64 %rd12, %rd9, %rd10")))
+    (list (_cu/ins (cat "add.u32 %r62, %r58, " (str off)))
+          (_cu/ins "setp.lt.u32 %p8, %r62, %r1")
+          (_cu/ins "mul.wide.u32 %rd9, %r62, %r8")
+          (_cu/ins (cat "shl.b64 %rd9, %rd9, " (str (lg esz))))
+          (_cu/ins "add.u64 %rd9, %rd9, %rd4")
+          (_cu/ins "add.u64 %rd12, %rd9, %rd10")))
 
   ;; Bias, activation, rounding and the bounds-checked store of accumulator acc at byte offset off.
   (def- epi-elem ((dt str) (acc str) (fbias str) (pc i64) (off i64)) -> (list str)
     (append
-      (list (ins (cat "and.pred %p17, %p8, " (p pc)))
-            (ins (cat "mov.f32 %f41, " acc))
-            (ins (cat "@%p5 add.f32 %f41, %f41, " fbias))
-            (ins "@%p6 max.NaN.f32 %f41, %f41, 0f00000000")
-            (ins "@%p7 mul.f32 %f42, %f41, 0fBFB8AA3B")
-            (ins "@%p7 ex2.approx.ftz.f32 %f42, %f42")
-            (ins "@%p7 add.f32 %f42, %f42, 0f3F800000")
-            (ins "@%p7 div.rn.f32 %f41, %f41, %f42"))
+      (list (_cu/ins (cat "and.pred %p17, %p8, " (p pc)))
+            (_cu/ins (cat "mov.f32 %f41, " acc))
+            (_cu/ins (cat "@%p5 add.f32 %f41, %f41, " fbias))
+            (_cu/ins "@%p6 max.NaN.f32 %f41, %f41, 0f00000000")
+            (_cu/ins "@%p7 mul.f32 %f42, %f41, 0fBFB8AA3B")
+            (_cu/ins "@%p7 ex2.approx.ftz.f32 %f42, %f42")
+            (_cu/ins "@%p7 add.f32 %f42, %f42, 0f3F800000")
+            (_cu/ins "@%p7 div.rn.f32 %f41, %f41, %f42"))
       (cond
-        ((equal dt "f32") (list (ins (cat "@%p17 st.global.f32 [%rd12+" (str off) "], %f41"))))
-        (t (list (ins (cat "cvt.rn." dt ".f32 %h34, %f41"))
-                 (ins (cat "@%p17 st.global.u16 [%rd12+" (str off) "], %h34")))))))
+        ((equal dt "f32") (list (_cu/ins (cat "@%p17 st.global.f32 [%rd12+" (str off) "], %f41"))))
+        (t (list (_cu/ins (cat "cvt.rn." dt ".f32 %h34, %f41"))
+                 (_cu/ins (cat "@%p17 st.global.u16 [%rd12+" (str off) "], %h34")))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Tensor-core kernels (bf16 / f16 operands, FP32 accumulation)
@@ -359,29 +355,29 @@
   ;; [row][k] tiles, r112 / r113 the ldmatrix.trans addresses of [k][row] tiles (A: k lane % 8 + 8 (lane /
   ;; 16), m 8 (lane / 8 % 2); B: k lane % 8 + 8 (lane / 8 % 2), n 8 (lane / 16)).
   (def- tc-warp () -> (list str)
-    (list (ins "and.b32 %r34, %r10, 31") (ins "shr.u32 %r35, %r10, 5") (ins "shr.u32 %r36, %r34, 2")
-          (ins "and.b32 %r37, %r34, 3") (ins "shr.u32 %r38, %r35, 1") (ins "and.b32 %r39, %r35, 1")
-          (ins "shl.b32 %r76, %r37, 1")
-          (ins "and.b32 %r77, %r34, 15") (ins "shl.b32 %r40, %r38, 5") (ins "add.u32 %r40, %r40, %r77")
-          (ins "shr.u32 %r78, %r34, 4") (ins "shl.b32 %r78, %r78, 3") (ins "mad.lo.u32 %r40, %r40, 40, %r78")
-          (ins "shl.b32 %r40, %r40, 1") (ins "add.u32 %r40, %r40, %r25")
-          (ins "and.b32 %r77, %r34, 7") (ins "shr.u32 %r78, %r34, 4") (ins "shl.b32 %r78, %r78, 3")
-          (ins "add.u32 %r77, %r77, %r78") (ins "shl.b32 %r41, %r39, 5") (ins "add.u32 %r41, %r41, %r77")
-          (ins "shr.u32 %r78, %r34, 3") (ins "and.b32 %r78, %r78, 1") (ins "shl.b32 %r78, %r78, 3")
-          (ins "mad.lo.u32 %r41, %r41, 40, %r78") (ins "shl.b32 %r41, %r41, 1") (ins "add.u32 %r41, %r41, %r26")
-          (ins "shr.u32 %r77, %r34, 4") (ins "shl.b32 %r77, %r77, 3") (ins "and.b32 %r78, %r34, 7") (ins "add.u32 %r77, %r77, %r78")
-          (ins "shr.u32 %r78, %r34, 3") (ins "and.b32 %r78, %r78, 1") (ins "shl.b32 %r78, %r78, 3") (ins "shl.b32 %r79, %r38, 5")
-          (ins "add.u32 %r78, %r78, %r79") (ins "mad.lo.u32 %r112, %r77, 72, %r78") (ins "shl.b32 %r112, %r112, 1")
-          (ins "add.u32 %r112, %r112, %r25")
-          (ins "shr.u32 %r77, %r34, 3") (ins "and.b32 %r77, %r77, 1") (ins "shl.b32 %r77, %r77, 3") (ins "and.b32 %r78, %r34, 7")
-          (ins "add.u32 %r77, %r77, %r78") (ins "shr.u32 %r78, %r34, 4") (ins "shl.b32 %r78, %r78, 3") (ins "shl.b32 %r79, %r39, 5")
-          (ins "add.u32 %r78, %r78, %r79") (ins "mad.lo.u32 %r113, %r77, 72, %r78") (ins "shl.b32 %r113, %r113, 1")
-          (ins "add.u32 %r113, %r113, %r26")))
+    (list (_cu/ins "and.b32 %r34, %r10, 31") (_cu/ins "shr.u32 %r35, %r10, 5") (_cu/ins "shr.u32 %r36, %r34, 2")
+          (_cu/ins "and.b32 %r37, %r34, 3") (_cu/ins "shr.u32 %r38, %r35, 1") (_cu/ins "and.b32 %r39, %r35, 1")
+          (_cu/ins "shl.b32 %r76, %r37, 1")
+          (_cu/ins "and.b32 %r77, %r34, 15") (_cu/ins "shl.b32 %r40, %r38, 5") (_cu/ins "add.u32 %r40, %r40, %r77")
+          (_cu/ins "shr.u32 %r78, %r34, 4") (_cu/ins "shl.b32 %r78, %r78, 3") (_cu/ins "mad.lo.u32 %r40, %r40, 40, %r78")
+          (_cu/ins "shl.b32 %r40, %r40, 1") (_cu/ins "add.u32 %r40, %r40, %r25")
+          (_cu/ins "and.b32 %r77, %r34, 7") (_cu/ins "shr.u32 %r78, %r34, 4") (_cu/ins "shl.b32 %r78, %r78, 3")
+          (_cu/ins "add.u32 %r77, %r77, %r78") (_cu/ins "shl.b32 %r41, %r39, 5") (_cu/ins "add.u32 %r41, %r41, %r77")
+          (_cu/ins "shr.u32 %r78, %r34, 3") (_cu/ins "and.b32 %r78, %r78, 1") (_cu/ins "shl.b32 %r78, %r78, 3")
+          (_cu/ins "mad.lo.u32 %r41, %r41, 40, %r78") (_cu/ins "shl.b32 %r41, %r41, 1") (_cu/ins "add.u32 %r41, %r41, %r26")
+          (_cu/ins "shr.u32 %r77, %r34, 4") (_cu/ins "shl.b32 %r77, %r77, 3") (_cu/ins "and.b32 %r78, %r34, 7") (_cu/ins "add.u32 %r77, %r77, %r78")
+          (_cu/ins "shr.u32 %r78, %r34, 3") (_cu/ins "and.b32 %r78, %r78, 1") (_cu/ins "shl.b32 %r78, %r78, 3") (_cu/ins "shl.b32 %r79, %r38, 5")
+          (_cu/ins "add.u32 %r78, %r78, %r79") (_cu/ins "mad.lo.u32 %r112, %r77, 72, %r78") (_cu/ins "shl.b32 %r112, %r112, 1")
+          (_cu/ins "add.u32 %r112, %r112, %r25")
+          (_cu/ins "shr.u32 %r77, %r34, 3") (_cu/ins "and.b32 %r77, %r77, 1") (_cu/ins "shl.b32 %r77, %r77, 3") (_cu/ins "and.b32 %r78, %r34, 7")
+          (_cu/ins "add.u32 %r77, %r77, %r78") (_cu/ins "shr.u32 %r78, %r34, 4") (_cu/ins "shl.b32 %r78, %r78, 3") (_cu/ins "shl.b32 %r79, %r39, 5")
+          (_cu/ins "add.u32 %r78, %r78, %r79") (_cu/ins "mad.lo.u32 %r113, %r77, 72, %r78") (_cu/ins "shl.b32 %r113, %r113, 1")
+          (_cu/ins "add.u32 %r113, %r113, %r26")))
 
   ;; The fragment load of one operand: ldmatrix from a [row][k] tile (pk) or ldmatrix.trans from a [k][row] one.
   (def- ldm ((regs str) (pk str) (addr-n str) (addr-t str)) -> (list str)
-    (list (ins (cat "@" pk " ldmatrix.sync.aligned.m8n8.x4.shared.b16 " regs ", [" addr-n "]"))
-          (ins (cat "@!" pk " ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 " regs ", [" addr-t "]"))))
+    (list (_cu/ins (cat "@" pk " ldmatrix.sync.aligned.m8n8.x4.shared.b16 " regs ", [" addr-n "]"))
+          (_cu/ins (cat "@!" pk " ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 " regs ", [" addr-t "]"))))
 
   ;; One k16 step: 2 A and 2 B ldmatrix.x4 fragment loads and the 8 mma.sync of the 32x32 warp tile.
   (def- tc-kstep ((dt str) (ks i64)) -> (list str)
@@ -390,14 +386,14 @@
         (for-range 0 2
                    (lambda ((mi i64)) -> (list str)
                      (let ((ra (fx+ 42 (fx* mi 4))))
-                       (ldm (cat "{" (r ra) ", " (r (fx+ ra 1)) ", " (r (fx+ ra 2)) ", " (r (fx+ ra 3)) "}") "%p1"
+                       (ldm (cat "{" (_cu/rg-2 ra) ", " (_cu/rg-2 (fx+ ra 1)) ", " (_cu/rg-2 (fx+ ra 2)) ", " (_cu/rg-2 (fx+ ra 3)) "}") "%p1"
                             (cat "%r67+" (str (fx+ (fx* mi 1280) ko))) (cat "%r114+" (str (fx+ (fx* mi 32) (fx* ks 2304)))))))
                    nil)
         (append
           (for-range 0 2
                      (lambda ((np i64)) -> (list str)
                        (let ((rb (fx+ 50 (fx* np 4))))
-                         (ldm (cat "{" (r rb) ", " (r (fx+ rb 1)) ", " (r (fx+ rb 2)) ", " (r (fx+ rb 3)) "}") "%p2"
+                         (ldm (cat "{" (_cu/rg-2 rb) ", " (_cu/rg-2 (fx+ rb 1)) ", " (_cu/rg-2 (fx+ rb 2)) ", " (_cu/rg-2 (fx+ rb 3)) "}") "%p2"
                               (cat "%r68+" (str (fx+ (fx* np 1280) ko))) (cat "%r115+" (str (fx+ (fx* np 32) (fx* ks 2304)))))))
                      nil)
           (for-range 0 8
@@ -405,18 +401,18 @@
                        (let* ((mi (fx/ q 4)) (ni (fxmod q 4)) (ra (fx+ 42 (fx* mi 4))) (rb (fx+ 50 (fx* ni 2)))
                               (c (cat "{" (tc-acc mi ni 0) ", " (tc-acc mi ni 1) ", " (tc-acc mi ni 2) ", "
                                       (tc-acc mi ni 3) "}")))
-                         (list (ins (cat "mma.sync.aligned.m16n8k16.row.col.f32." dt "." dt ".f32 " c ", {"
-                                         (r ra) ", " (r (fx+ ra 1)) ", " (r (fx+ ra 2)) ", " (r (fx+ ra 3)) "}, {"
-                                         (r rb) ", " (r (fx+ rb 1)) "}, " c)))))
+                         (list (_cu/ins (cat "mma.sync.aligned.m16n8k16.row.col.f32." dt "." dt ".f32 " c ", {"
+                                         (_cu/rg-2 ra) ", " (_cu/rg-2 (fx+ ra 1)) ", " (_cu/rg-2 (fx+ ra 2)) ", " (_cu/rg-2 (fx+ ra 3)) "}, {"
+                                         (_cu/rg-2 rb) ", " (_cu/rg-2 (fx+ rb 1)) "}, " c)))))
                      nil)))))
 
   ;; Epilogue of the tensor-core kernels: 8 bias columns per lane, then 4 rows x 8 columns of outputs.
   (def- tc-epilogue ((dt str)) -> (list str)
     (cat-lines
       (list (epi-flags)
-            (list (ins "shl.b32 %r58, %r38, 5") (ins "add.u32 %r58, %r58, %r36") (ins "add.u32 %r58, %r58, %r12")
-                  (ins "shl.b32 %r59, %r39, 5") (ins "add.u32 %r59, %r59, %r76") (ins "add.u32 %r59, %r59, %r11")
-                  (ins "mul.wide.u32 %rd10, %r59, 2") (ins "add.u64 %rd11, %rd3, %rd10"))
+            (list (_cu/ins "shl.b32 %r58, %r38, 5") (_cu/ins "add.u32 %r58, %r58, %r36") (_cu/ins "add.u32 %r58, %r58, %r12")
+                  (_cu/ins "shl.b32 %r59, %r39, 5") (_cu/ins "add.u32 %r59, %r59, %r76") (_cu/ins "add.u32 %r59, %r59, %r11")
+                  (_cu/ins "mul.wide.u32 %rd10, %r59, 2") (_cu/ins "add.u64 %rd11, %rd3, %rd10"))
             (for-range 0 8
                        (lambda ((c i64)) -> (list str)
                          (bias-col dt (fx+ (fx* (fx/ c 2) 8) (fxmod c 2)) (fx+ 9 c) (f (fx+ 33 c))))
@@ -449,11 +445,11 @@
                           (vec-or-scalar vb (cat "sb" tag) (vec-store vb) (tile-store g b 16 rb))))))
       (cat-lines
         (list (kernel-head (cat "alien_sym_gemm_tc_" dt) 128 10240) (prologue)
-              (list (ins "mov.u32 %r23, %r12") (ins "mov.u32 %r24, %r11"))
+              (list (_cu/ins "mov.u32 %r23, %r12") (_cu/ins "mov.u32 %r24, %r11"))
               (operand-map g a) (operand-map g b) (vec-map g a va) (vec-map g b vb) (tc-warp)
-              (for-range 0 32 (lambda ((i i64)) -> (list str) (list (ins (cat "mov.f32 " (f (fx+ 1 i)) ", 0f00000000")))) nil)
+              (for-range 0 32 (lambda ((i i64)) -> (list str) (list (_cu/ins (cat "mov.f32 " (f (fx+ 1 i)) ", 0f00000000")))) nil)
               (main-loop 32 t 5120 ld sto (append (tc-kstep dt 0) (tc-kstep dt 1)))
-              (tc-epilogue dt) (list (ins "ret") "}")))))
+              (tc-epilogue dt) (list (_cu/ins "ret") "}")))))
 
   ;; ---------------------------------------------------------------------------
   ;; Strict FP32 kernel
@@ -465,21 +461,21 @@
       (append
         (for-range 0 4
                    (lambda ((i i64)) -> (list str)
-                     (list (ins (cat "ld.shared.f32 " (f (fx+ 60 i)) ", [%r40+" (str (fx+ ko (fx* i 64))) "]"))
-                           (ins (cat "ld.shared.f32 " (f (fx+ 64 i)) ", [%r41+" (str (fx+ ko (fx* i 64))) "]"))))
+                     (list (_cu/ins (cat "ld.shared.f32 " (f (fx+ 60 i)) ", [%r40+" (str (fx+ ko (fx* i 64))) "]"))
+                           (_cu/ins (cat "ld.shared.f32 " (f (fx+ 64 i)) ", [%r41+" (str (fx+ ko (fx* i 64))) "]"))))
                    nil)
         (for-range 0 16
                    (lambda ((q i64)) -> (list str)
                      (let ((acc (f (fx+ 1 q))))
-                       (list (ins (cat "fma.rn.f32 " acc ", " (f (fx+ 60 (fx/ q 4))) ", " (f (fx+ 64 (fxmod q 4))) ", " acc)))))
+                       (list (_cu/ins (cat "fma.rn.f32 " acc ", " (f (fx+ 60 (fx/ q 4))) ", " (f (fx+ 64 (fxmod q 4))) ", " acc)))))
                    nil))))
 
   ;; Epilogue of the FP32 kernel: rows m0 + ty + 16 i, columns n0 + tx + 16 j.
   (def- f32-epilogue () -> (list str)
     (cat-lines
       (list (epi-flags)
-            (list (ins "add.u32 %r58, %r35, %r12") (ins "add.u32 %r59, %r34, %r11")
-                  (ins "mul.wide.u32 %rd10, %r59, 4") (ins "add.u64 %rd11, %rd3, %rd10"))
+            (list (_cu/ins "add.u32 %r58, %r35, %r12") (_cu/ins "add.u32 %r59, %r34, %r11")
+                  (_cu/ins "mul.wide.u32 %rd10, %r59, 4") (_cu/ins "add.u64 %rd11, %rd3, %rd10"))
             (for-range 0 4 (lambda ((j i64)) -> (list str) (bias-col "f32" (fx* j 16) (fx+ 9 j) (f (fx+ 33 j)))) nil)
             (for-range 0 4
                        (lambda ((i i64)) -> (list str)
@@ -498,16 +494,16 @@
            (ra (lambda ((i i64)) -> str (f (fx+ 50 i)))) (rb (lambda ((i i64)) -> str (f (fx+ 54 i)))))
       (cat-lines
         (list (kernel-head "alien_sym_gemm_f32" 256 4352) (prologue)
-              (list (ins "mov.u32 %r23, %r12") (ins "mov.u32 %r24, %r11"))
+              (list (_cu/ins "mov.u32 %r23, %r12") (_cu/ins "mov.u32 %r24, %r11"))
               (operand-map g a) (operand-map g b)
-              (list (ins "and.b32 %r34, %r10, 15") (ins "shr.u32 %r35, %r10, 4")
-                    (ins "shl.b32 %r40, %r35, 2") (ins "add.u32 %r40, %r40, %r25")
-                    (ins "shl.b32 %r41, %r34, 2") (ins "add.u32 %r41, %r41, %r26"))
-              (for-range 0 16 (lambda ((i i64)) -> (list str) (list (ins (cat "mov.f32 " (f (fx+ 1 i)) ", 0f00000000")))) nil)
+              (list (_cu/ins "and.b32 %r34, %r10, 15") (_cu/ins "shr.u32 %r35, %r10, 4")
+                    (_cu/ins "shl.b32 %r40, %r35, 2") (_cu/ins "add.u32 %r40, %r40, %r25")
+                    (_cu/ins "shl.b32 %r41, %r34, 2") (_cu/ins "add.u32 %r41, %r41, %r26"))
+              (for-range 0 16 (lambda ((i i64)) -> (list str) (list (_cu/ins (cat "mov.f32 " (f (fx+ 1 i)) ", 0f00000000")))) nil)
               (main-loop 16 nil 0 (lambda ((tag str)) -> (list str) (append (tile-load g a 4 ra) (tile-load g b 4 rb)))
                          (lambda ((tag str)) -> (list str) (append (tile-store g a 4 ra) (tile-store g b 4 rb)))
                          (for-range 0 16 (lambda ((kk i64)) -> (list str) (f32-kstep kk)) nil))
-              (f32-epilogue) (list (ins "ret") "}")))))
+              (f32-epilogue) (list (_cu/ins "ret") "}")))))
 
   ;; ---------------------------------------------------------------------------
   ;; Module text, C rendering and the f64 reference

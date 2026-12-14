@@ -6,6 +6,7 @@
           arr-index arr-index-span index-msg toks-equal? toks-prefix? esc-len
           loc-len loc-ptr max-path-bytes steps-bytes path-join)
   (import result :as res)
+  (import common_util :as _cu)
   (import json :as json)
   (import json_scan :as scan)
   (import jsonpath_lex :as lex)
@@ -56,7 +57,7 @@
     (let ((esc (named-escape b)))
       (if (fx> (len esc) 0)
         (strbuf-push-str! out esc)
-        (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-str! out "\\u00") (hex-code (fxshr b 4))) (hex-code (fxand b 15))))))
+        (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-str! out "\\u00") (_cu/hex-nib (fxshr b 4))) (_cu/hex-nib (fxand b 15))))))
 
   ;; Writes a quoted JSON string.
   (def- emit-str ((x str) (out !strbuf)) -> !strbuf
@@ -269,10 +270,6 @@
           (let (((name !strbuf) (norm-name-run k 0 0 (len k) (strbuf-push-str! out "['"))))
             (path-pieces (cdr steps) (strbuf-push-str! name "']")))
           (path-pieces (cdr steps) (strbuf-push-byte! (strbuf-push-str! (strbuf-push-byte! out 91) (str k)) 93))))))
-
-  ;; Byte code of the lowercase hex digit of a nibble.
-  (def- hex-code ((v i64)) -> i64
-    (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
 
   ;; True for the bytes a normalized-path member name escapes: ', \ and control characters (see norm-len).
   (def- norm-special? ((b i64)) -> bool

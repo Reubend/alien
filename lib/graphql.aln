@@ -16,6 +16,7 @@
 
 (module graphql
   (import result :as res)
+  (import common_util :as _cu)
   (import graphql_ast :as ast)
   (import graphql_print :only (op-word m-defs e-defs k-defs c-defs))
   (import graphql_validate :only (verr qn validate-core spreads-of op-spreads last-frags))
@@ -58,9 +59,6 @@
 
   ;; Larger of two fixnums.
   (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
-  ;; Smaller of two fixnums.
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
 
   ;; Decimal digits of raw from i, saturating at 2^53-1.
   (def- int-sat ((raw str) (i i64) (n i64) (acc i64)) -> i64
@@ -197,9 +195,6 @@
   ;; ASCII NameStart check: '_' or A-Z or a-z.
   (def- g-ns? ((b i64)) -> bool (or (let ((u (fxand b 223))) (and (fx>= u 65) (fx<= u 90))) (fx= b 95)))
 
-  ;; ASCII decimal digit check.
-  (def- g-dig? ((b i64)) -> bool (and (fx>= b 48) (fx<= b 57)))
-
   ;; ASCII NameContinue check: lowercase a-z fast path first (85% of GraphQL identifier bytes), then A-Z, 0-9, '_'.
   (def- g-nc? ((b i64)) -> bool
     (and (fx<= b 122)
@@ -220,23 +215,16 @@
       (g-name-end s (fx+ i 1) n)
       i))
 
-  ;; Backs a clip cut offset off UTF-8 continuation bytes.
-  (def- g-clip-at ((s str) (i i64)) -> i64
-    (if (and (fx> i 0) (fx= (fxand (byte s i) 192) 128)) (g-clip-at s (fx- i 1)) i))
-
   ;; Clips attacker-controlled text to 64 bytes plus "..." without splitting a UTF-8 sequence.
   (def- g-clip ((s str)) -> str
-    (if (fx<= (len s) 64) s (cat (sub s 0 (g-clip-at s 64)) "...")))
-
-  ;; Uppercase hexadecimal digit byte of nibble d.
-  (def- g-hex-dig ((d i64)) -> i64 (if (fx< d 10) (fx+ d 48) (fx+ d 55)))
+    (if (fx<= (len s) 64) s (cat (sub s 0 (_cu/g-clip-at s 64)) "...")))
 
   ;; Four uppercase hex digits of v (0..FFFF) in one !strbuf.
   (def- g-hex4-str ((v i64)) -> str
-    (let* (((sb0 !strbuf) (strbuf-push-byte! (strbuf-new 4) (g-hex-dig (fxand (fxshr v 12) 15))))
-           ((sb1 !strbuf) (strbuf-push-byte! sb0 (g-hex-dig (fxand (fxshr v 8) 15))))
-           ((sb2 !strbuf) (strbuf-push-byte! sb1 (g-hex-dig (fxand (fxshr v 4) 15)))))
-      (strbuf-to-str (strbuf-push-byte! sb2 (g-hex-dig (fxand v 15))))))
+    (let* (((sb0 !strbuf) (strbuf-push-byte! (strbuf-new 4) (_cu/hex-digit-2 (fxand (fxshr v 12) 15))))
+           ((sb1 !strbuf) (strbuf-push-byte! sb0 (_cu/hex-digit-2 (fxand (fxshr v 8) 15))))
+           ((sb2 !strbuf) (strbuf-push-byte! sb1 (_cu/hex-digit-2 (fxand (fxshr v 4) 15)))))
+      (strbuf-to-str (strbuf-push-byte! sb2 (_cu/hex-digit-2 (fxand v 15))))))
 
   ;; 1-based line and column (in Unicode scalar values) of byte offset pos; CR, LF and CRLF each end a line.
   (def- g-line-col ((s str) (i i64) (pos i64) (line i64) (col i64)) -> (values i64 i64)
@@ -265,8 +253,8 @@
     (let* ((s (fastpx-s c)) (n (fastpx-n c)) (b (g-peek-at s pos n)))
       (cond
         ((fx< b 0) "<EOF>")
-        ((g-ns? b) (cat "Name \"" (g-clip (sub s pos (g-name-end s pos (imin n (fx+ pos 65))))) "\""))
-        ((or (g-dig? b) (fx= b 45)) "Number")
+        ((g-ns? b) (cat "Name \"" (g-clip (sub s pos (g-name-end s pos (_cu/imin n (fx+ pos 65))))) "\""))
+        ((or (_cu/digit? b) (fx= b 45)) "Number")
         ((fx= b 34) "String")
         ((string-eq-at s pos "...") "\"...\"")
         ((and (fx> b 32) (fx< b 127)) (cat "\"" (bytes-byte b) "\""))
@@ -277,22 +265,18 @@
   (def- g-expected ((c FastPx) (st i64) (what str)) -> str
     (g-err c (fxand st 134217727) (cat "Expected " what ", found " (g-tok-desc c (fxand st 134217727)))))
 
-  ;; True when byte i exists and lies in lo..hi.
-  (def- g-cont? ((s str) (i i64) (n i64) (lo i64) (hi i64)) -> bool
-    (and (fx< i n) (let ((b (byte s i))) (and (fx>= b lo) (fx<= b hi)))))
-
   ;; Length of well-formed UTF-8 scalar at i (lead byte b >= 0x80), or 0 when malformed/overlong/surrogate.
   (def- g-utf8-size ((s str) (i i64) (n i64) (b i64)) -> i64
     (let ((c1 (fx+ i 1)) (c2 (fx+ i 2)) (c3 (fx+ i 3)))
       (cond
-        ((and (fx>= b 194) (fx<= b 223)) (if (g-cont? s c1 n 128 191) 2 0))
-        ((fx= b 224) (if (and (g-cont? s c1 n 160 191) (g-cont? s c2 n 128 191)) 3 0))
-        ((fx= b 237) (if (and (g-cont? s c1 n 128 159) (g-cont? s c2 n 128 191)) 3 0))
-        ((and (fx>= b 225) (fx<= b 239)) (if (and (g-cont? s c1 n 128 191) (g-cont? s c2 n 128 191)) 3 0))
-        ((fx= b 240) (if (and (g-cont? s c1 n 144 191) (g-cont? s c2 n 128 191) (g-cont? s c3 n 128 191)) 4 0))
+        ((and (fx>= b 194) (fx<= b 223)) (if (_cu/g-cont? s c1 n 128 191) 2 0))
+        ((fx= b 224) (if (and (_cu/g-cont? s c1 n 160 191) (_cu/g-cont? s c2 n 128 191)) 3 0))
+        ((fx= b 237) (if (and (_cu/g-cont? s c1 n 128 159) (_cu/g-cont? s c2 n 128 191)) 3 0))
+        ((and (fx>= b 225) (fx<= b 239)) (if (and (_cu/g-cont? s c1 n 128 191) (_cu/g-cont? s c2 n 128 191)) 3 0))
+        ((fx= b 240) (if (and (_cu/g-cont? s c1 n 144 191) (_cu/g-cont? s c2 n 128 191) (_cu/g-cont? s c3 n 128 191)) 4 0))
         ((and (fx>= b 241) (fx<= b 243))
-         (if (and (g-cont? s c1 n 128 191) (g-cont? s c2 n 128 191) (g-cont? s c3 n 128 191)) 4 0))
-        ((fx= b 244) (if (and (g-cont? s c1 n 128 143) (g-cont? s c2 n 128 191) (g-cont? s c3 n 128 191)) 4 0))
+         (if (and (_cu/g-cont? s c1 n 128 191) (_cu/g-cont? s c2 n 128 191) (_cu/g-cont? s c3 n 128 191)) 4 0))
+        ((fx= b 244) (if (and (_cu/g-cont? s c1 n 128 143) (_cu/g-cont? s c2 n 128 191) (_cu/g-cont? s c3 n 128 191)) 4 0))
         (t 0))))
 
   ;; Scans a comment body from i until CR, LF, or EOF in one O(comment_len) pass, validating non-ASCII UTF-8.
@@ -326,7 +310,7 @@
           ((fx= b 35)
            (bind ((ce i64) (err str)) (g-skip-comment c s (fx+ i 1) n)
              (if (fx< ce 0) (values -1 err) (g-skip-ignored c s ce n))))
-          ((and (fx= b 239) (g-cont? s (fx+ i 1) n 187 187) (g-cont? s (fx+ i 2) n 191 191))
+          ((and (fx= b 239) (_cu/g-cont? s (fx+ i 1) n 187 187) (_cu/g-cont? s (fx+ i 2) n 191 191))
            (g-skip-ignored c s (fx+ i 3) n))
           (t (values i ""))))))
 
@@ -429,18 +413,10 @@
   ;; String, block string, and number scanners (SIMD-accelerated, zero f64, zero catch-return)
   ;; ---------------------------------------------------------------------------
 
-  ;; Hex digit value 0..15, or -1.
-  (def- g-hex-val ((b i64)) -> i64
-    (cond
-      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
-      ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
-      ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
-      (t -1)))
-
   ;; Four hex digits at i, or -1.
   (def- g-hex4 ((s str) (i i64) (n i64)) -> i64
-    (let ((a (g-hex-val (g-peek-at s i n))) (b (g-hex-val (g-peek-at s (fx+ i 1) n)))
-          (c (g-hex-val (g-peek-at s (fx+ i 2) n))) (d (g-hex-val (g-peek-at s (fx+ i 3) n))))
+    (let ((a (_cu/hexv (g-peek-at s i n))) (b (_cu/hexv (g-peek-at s (fx+ i 1) n)))
+          (c (_cu/hexv (g-peek-at s (fx+ i 2) n))) (d (_cu/hexv (g-peek-at s (fx+ i 3) n))))
       (if (or (fx< a 0) (fx< b 0) (fx< c 0) (fx< d 0)) -1 (fxor (fxshl a 12) (fxor (fxshl b 8) (fxor (fxshl c 4) d))))))
 
   ;; True when v is a Unicode scalar value (0..D7FF or E000..10FFFF).
@@ -464,7 +440,7 @@
 
   ;; Decodes braced escape \u{...} starting at k; returns (values scalar size err).
   (def- g-esc-braced ((c FastPx) (s str) (n i64) (j i64) (k i64) (v i64) (digits i64)) -> (values i64 i64 str)
-    (let* ((b (g-peek-at s k n)) (h (g-hex-val b)))
+    (let* ((b (g-peek-at s k n)) (h (_cu/hexv b)))
       (cond
         ((fx>= h 0) (g-esc-braced c s n j (fx+ k 1) (if (fx> v 1114111) v (fxor (fxshl v 4) h)) (fx+ digits 1)))
         ((and (fx= b 125) (fx> digits 0) (g-scalar? v)) (values v (fx- (fx+ k 1) j) ""))
@@ -612,7 +588,7 @@
 
   ;; End of a digit run starting at i.
   (def- g-dig-run ((s str) (n i64) (i i64)) -> i64
-    (if (and (fx< i n) (g-dig? (byte s i))) (g-dig-run s n (fx+ i 1)) i))
+    (if (and (fx< i n) (_cu/digit? (byte s i))) (g-dig-run s n (fx+ i 1)) i))
 
   ;; Parses clamped unsigned exponent digits s[i..j3) into 0..1000000000.
   (def- g-parse-exp ((s str) (i i64) (end i64) (acc i64)) -> i64
@@ -660,16 +636,16 @@
            (b0 (g-peek-at s j0 n)))
       (cond
         ((fx= b0 48)
-         (if (g-dig? (g-peek-at s (fx+ j0 1) n))
+         (if (_cu/digit? (g-peek-at s (fx+ j0 1) n))
            (values -1 nil (g-err c (fx+ j0 1) "Invalid number, unexpected digit after 0"))
            (g-scan-num-frac c s n i j0 (fx+ j0 1))))
-        ((g-dig? b0) (g-scan-num-frac c s n i j0 (g-dig-run s n (fx+ j0 1))))
+        ((_cu/digit? b0) (g-scan-num-frac c s n i j0 (g-dig-run s n (fx+ j0 1))))
         (t (values -1 nil (g-err c j0 "Invalid number, expected digit"))))))
 
   ;; Scans optional fractional and exponent parts of a number whose integer part is s[j0..j1).
   (def- g-scan-num-frac ((c FastPx) (s str) (n i64) (i i64) (j0 i64) (j1 i64)) -> (values i64 bool str)
     (let ((frac (fx= (g-peek-at s j1 n) 46)))
-      (if (and frac (not (g-dig? (g-peek-at s (fx+ j1 1) n))))
+      (if (and frac (not (_cu/digit? (g-peek-at s (fx+ j1 1) n))))
         (values -1 nil (g-err c (fx+ j1 1) "Invalid number, expected digit"))
         (let* ((j2 (if frac (g-dig-run s n (fx+ j1 2)) j1))
                (b2 (g-peek-at s j2 n))
@@ -679,7 +655,7 @@
              (let* ((k (fx+ j2 1)) (bk (g-peek-at s k n))
                     (eneg (fx= bk 45))
                     (ed (if (or (fx= bk 43) eneg) (fx+ k 1) k)))
-               (if (not (g-dig? (g-peek-at s ed n)))
+               (if (not (_cu/digit? (g-peek-at s ed n)))
                  (values -1 nil (g-err c ed "Invalid number, expected digit"))
                  (let* ((j3 (g-dig-run s n (fx+ ed 1))) (b3 (g-peek-at s j3 n)))
                    (cond
@@ -741,7 +717,7 @@
                    ((and (fx= k 5) (string-eq-at s pos "false")) (values (ast/VBool nil) st1 cnt1 ""))
                    ((and (fx= k 4) (string-eq-at s pos "null")) (values (ast/VNull) st1 cnt1 ""))
                    (t (values (ast/VEnum (sub s pos e)) st1 cnt1 ""))))))))
-        ((or (g-dig? b) (fx= b 45))
+        ((or (_cu/digit? b) (fx= b 45))
          (bind ((e i64) (fl bool) (e1 str)) (g-scan-number c pos)
            (if (fx< e 0) (values (no-val) -1 0 e1)
              (bind ((st1 i64) (e2 str)) (g-adv c st e)

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 82 fns, 3 structs | 0 effectful]
+// [Alien pure view (cpp) | 75 fns, 3 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -209,6 +209,7 @@ template <typename R, typename T> inline R al_narrow(T&& x) {
     return out;
   } else { (void)x; return R{}; }
 }
+template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
   using R2 = std::decay_t<std::invoke_result_t<F2>>;
@@ -493,6 +494,7 @@ namespace acr_grpc_codec {
 // export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok, grpcsettings, grpcsettings-err, grpcsettings-has-ht, grpcsettings-ht, grpcsettings-min-ht, grpcsettings-iw, grpcsettings-mf, grpcsettings-ms, grpc-settings-has-iws-p, grpc-parse-settings
 
 // namespace h2 = acr_h2  (import acr_h2)
+// namespace _cu = common_util  (import common_util)
 // namespace h1x = http1_lex  (import http1_lex)
 
 /// Validated request header block: err is "" when well-formed.
@@ -535,9 +537,7 @@ struct GrpcSettings {
 struct GsReqHdrs;
 struct GsFlood;
 struct GrpcSettings;
-[[nodiscard]] int64_t md_left(std::string s, int64_t i, int64_t end);
 [[nodiscard]] int64_t md_right(std::string s, int64_t start, int64_t end);
-[[nodiscard]] bool path_ok_loop(std::string s, int64_t i, int64_t n);
 
 /// Smaller of two integers.
 [[nodiscard]] int64_t imin(int64_t a, int64_t b) {
@@ -611,26 +611,6 @@ struct GrpcSettings;
   return ((n >= k) && al_equal(al_sub(s, al_fx_sub(n, k), n), suffix));
 }
 
-/// Upper-case hexadecimal digit for a nibble.
-// local
-[[nodiscard]] std::string hex_char(int64_t n) {
-  return al_sub("0123456789ABCDEF", n, al_fx_add(n, int64_t{1}));
-}
-
-/// Value of an ASCII hexadecimal digit, or -1.
-// local
-[[nodiscard]] int64_t hex_val(int64_t c) {
-  if ((c >= int64_t{48}) && (c <= int64_t{57})) {
-    return al_fx_sub(c, int64_t{48});
-  } else if ((c >= int64_t{65}) && (c <= int64_t{70})) {
-    return al_fx_sub(c, int64_t{55});
-  } else if ((c >= int64_t{97}) && (c <= int64_t{102})) {
-    return al_fx_sub(c, int64_t{87});
-  } else {
-    return int64_t{-1};
-  }
-}
-
 /// Percent-encode bytes outside printable ASCII and '%' (gRPC grpc-message encoding), plus a leading
 /// or trailing space, which RFC 9113 Section 8.2.1 forbids at the edges of a field value.
 // local
@@ -648,7 +628,7 @@ struct GrpcSettings;
           (c > int64_t{126}) ||
           (c == int64_t{37}) ||
           ((c == int64_t{32}) && ((i == int64_t{0}) || (i == al_fx_sub(n, int64_t{1}))))) {
-          return al_cat("%", hex_char(al_shr(c, int64_t{4})), hex_char((c & int64_t{15})));
+          return al_cat("%", _cu::hex_char(al_shr(c, int64_t{4})), _cu::hex_char((c & int64_t{15})));
         } else {
           return al_sub(s, i, al_fx_add(i, int64_t{1}));
         }
@@ -671,13 +651,13 @@ struct GrpcSettings;
     const auto c = al_at(s, i);
     if ((c == int64_t{37}) &&
       (al_fx_add(i, int64_t{2}) < n) &&
-      (hex_val(al_at(s, al_fx_add(i, int64_t{1}))) >= int64_t{0}) &&
-      (hex_val(al_at(s, al_fx_add(i, int64_t{2}))) >= int64_t{0})) {
+      (_cu::hex_val(al_at(s, al_fx_add(i, int64_t{1}))) >= int64_t{0}) &&
+      (_cu::hex_val(al_at(s, al_fx_add(i, int64_t{2}))) >= int64_t{0})) {
       return pct_dec_loop(
         s,
         al_fx_add(i, int64_t{3}),
         n,
-        al_cons(al_bytes_byte((al_shl(hex_val(al_at(s, al_fx_add(i, int64_t{1}))), int64_t{4}) | hex_val(al_at(s, al_fx_add(i, int64_t{2}))))), acc)
+        al_cons(al_bytes_byte((al_shl(_cu::hex_val(al_at(s, al_fx_add(i, int64_t{1}))), int64_t{4}) | _cu::hex_val(al_at(s, al_fx_add(i, int64_t{2}))))), acc)
       );
     } else {
       return pct_dec_loop(
@@ -965,7 +945,7 @@ struct GrpcSettings;
     const auto k0 = al_head(keys);
     const auto k = al_string_downcase(k0);
     const auto v0 = al_get(md, k0);
-    const auto start = md_left(v0, int64_t{0}, al_len(v0));
+    const auto start = _cu::md_left(v0, int64_t{0}, al_len(v0));
     const auto v = al_if(ends_with(k, "-bin"), [&]() { return v0; }, [&]() { return al_sub(v0, start, md_right(v0, start, al_len(v0))); });
     if ((!md_name_ok(k)) || md_reserved(k)) {
       return md_to_wire(md, al_tail(keys), acc);
@@ -976,16 +956,6 @@ struct GrpcSettings;
     } else {
       return md_to_wire(md, al_tail(keys), acc);
     }
-  }
-}
-
-/// Trim HTTP optional whitespace from the left of one metadata value.
-// local
-[[nodiscard]] int64_t md_left(std::string s, int64_t i, int64_t end) {
-  if ((i < end) && ((al_at(s, i) == int64_t{32}) || (al_at(s, i) == int64_t{9}))) {
-    return md_left(s, al_fx_add(i, int64_t{1}), end);
-  } else {
-    return i;
   }
 }
 
@@ -1006,7 +976,7 @@ struct GrpcSettings;
 [[nodiscard]] std::vector<std::string> md_bin_decode(std::string s, int64_t i, std::vector<std::string> acc) {
   const auto comma = al_bytes_find_byte(s, i, int64_t{44});
   const auto end = al_if((comma < int64_t{0}), [&]() { return al_len(s); }, [&]() { return comma; });
-  const auto start = md_left(s, i, end);
+  const auto start = _cu::md_left(s, i, end);
   const auto v = grpc_base64_decode(al_sub(s, start, md_right(s, start, end)));
   if (al_is_null(v)) {
     return {};
@@ -1142,19 +1112,14 @@ struct GrpcSettings;
   }
 }
 
-/// True for ASCII SP or HTAB.
-// local
-[[nodiscard]] bool ws_byte_p(int64_t c) {
-  return ((c == int64_t{32}) || (c == int64_t{9}));
-}
-
 /// RFC 9113 Section 8.2.1 field value check: valid field-content bytes only and no leading or trailing SP/HTAB.
 // local
 [[nodiscard]] bool hv_ok(std::string v) {
   const auto n = al_len(v);
   return (hv_ok_loop(v, int64_t{0}, n) &&
     ((n == int64_t{0}) ||
-      (!(ws_byte_p(al_at_c<0>(v)) || ws_byte_p(al_at(v, al_fx_sub(n, int64_t{1})))))));
+      (!(al_truthy(_cu::ws_byte_p(al_at_c<0>(v))) ||
+        al_truthy(_cu::ws_byte_p(al_at(v, al_fx_sub(n, int64_t{1}))))))));
 }
 
 /// True for a lowercase RFC 9110 tchar byte (RFC 9113 Section 8.2.1 regular field-name alphabet).
@@ -1206,12 +1171,6 @@ struct GrpcSettings;
   }
 }
 
-/// True for an ASCII letter (A-Z or a-z).
-// local
-[[nodiscard]] bool ascii_alpha_p(int64_t c) {
-  return (((c >= int64_t{65}) && (c <= int64_t{90})) || ((c >= int64_t{97}) && (c <= int64_t{122})));
-}
-
 /// True for an RFC 3986 Section 3.1 scheme tail: *(ALPHA / DIGIT / "+" / "-" / ".").
 // local
 [[nodiscard]] bool pseudo_scheme_loop(std::string s, int64_t i, int64_t n) {
@@ -1219,11 +1178,15 @@ struct GrpcSettings;
     return true;
   } else if (al_truthy([&]() -> AlVal {
     const auto c = al_at(s, i);
-    return (ascii_alpha_p(c) ||
-      ((c >= int64_t{48}) && (c <= int64_t{57})) ||
-      (c == int64_t{43}) ||
-      (c == int64_t{45}) ||
-      (c == int64_t{46}));
+    return al_or(
+      _cu::ascii_alpha_p(c),
+      [&]() -> AlVal {
+        return (((c >= int64_t{48}) && (c <= int64_t{57})) ||
+          (c == int64_t{43}) ||
+          (c == int64_t{45}) ||
+          (c == int64_t{46}));
+      }
+    );
   }())) {
     return pseudo_scheme_loop(s, al_fx_add(i, int64_t{1}), n);
   } else {
@@ -1235,7 +1198,7 @@ struct GrpcSettings;
 // local
 [[nodiscard]] bool pseudo_scheme_ok(std::string s) {
   return ((al_len(s) > int64_t{0}) &&
-    ascii_alpha_p(al_at_c<0>(s)) &&
+    al_truthy(_cu::ascii_alpha_p(al_at_c<0>(s))) &&
     pseudo_scheme_loop(s, int64_t{1}, al_len(s)));
 }
 
@@ -1243,12 +1206,6 @@ struct GrpcSettings;
 // local
 [[nodiscard]] bool pseudo_authority_ok(std::string a) {
   return ((al_len(a) > int64_t{0}) && al_truthy(h1x::valid_host_value_p(a)));
-}
-
-/// True for message-framing/routing headers forbidden in trailers (RFC 9110 Section 6.5.1).
-// local
-[[nodiscard]] bool gs_forbidden_trailer_p(std::string k) {
-  return (al_equal(k, "content-length") || al_equal(k, "host") || al_equal(k, "te"));
 }
 
 /// Parse a non-empty decimal content-length value, or -1 if malformed or overflowing.
@@ -1276,7 +1233,7 @@ struct GrpcSettings;
   const auto n = al_len(path);
   const auto sl = al_string_downcase(scheme);
   return ((n > int64_t{0}) &&
-    path_ok_loop(path, int64_t{0}, n) &&
+    al_truthy(_cu::path_ok_loop(path, int64_t{0}, n)) &&
     ((!(al_equal(sl, "http") || al_equal(sl, "https"))) ||
       (al_at_c<0>(path) == int64_t{47}) ||
       (al_equal(method, "OPTIONS") && al_equal(path, "*"))));
@@ -1340,7 +1297,7 @@ struct GrpcSettings;
       return make_gsreqhdrs_err(ps, hs, "invalid header name");
     } else if (conn_specific_p(k)) {
       return make_gsreqhdrs_err(ps, hs, al_cat("connection-specific header ", k));
-    } else if (trailers_p && gs_forbidden_trailer_p(k)) {
+    } else if (trailers_p && al_truthy(_cu::gs_forbidden_trailer_p(k))) {
       return make_gsreqhdrs_err(ps, hs, al_cat("forbidden trailer header ", k));
     } else if (al_equal(k, "te")) {
       if ((!(al_equal(v, "trailers"))) || al_has(frags, "te")) {
@@ -1641,26 +1598,11 @@ struct GrpcSettings;
   }
 }
 
-/// Check every byte of a request :path from i (visible non-space ASCII only, preventing header injection).
-// local
-[[nodiscard]] bool path_ok_loop(std::string s, int64_t i, int64_t n) {
-  if (i >= n) {
-    return true;
-  } else if (al_truthy([&]() -> AlVal {
-    const auto c = al_at(s, i);
-    return ((c >= int64_t{33}) && (c <= int64_t{126}));
-  }())) {
-    return path_ok_loop(s, al_fx_add(i, int64_t{1}), n);
-  } else {
-    return false;
-  }
-}
-
 /// True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes.
 [[nodiscard]] bool grpc_path_ok(std::string path) {
   return ((al_len(path) > int64_t{0}) &&
     (al_at_c<0>(path) == int64_t{47}) &&
-    path_ok_loop(path, int64_t{0}, al_len(path)));
+    al_truthy(_cu::path_ok_loop(path, int64_t{0}, al_len(path))));
 }
 
 /// Return t iff SETTINGS payload p[off..n) contains any SETTINGS_INITIAL_WINDOW_SIZE (id 4) entry.

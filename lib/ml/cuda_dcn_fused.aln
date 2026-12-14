@@ -13,6 +13,7 @@
 
 (module ml.cuda_dcn_fused
   (import ml.gpu_fe :as fe)
+  (import common_util :as _cu)
   (import ml.gpu_verify :as gv)
   (export dcn-dt-ok-p dcn-act-ok-p dcn-vec8-p dcn-odd-half-p dcn-f32-2d-p
           dcn-cross-fwd-ast dcn-cross-fwd-grid dcn-cross-fwd-block
@@ -38,29 +39,21 @@
   (def- assert-act! ((who str) (act sym)) -> bool
     (if (dcn-act-ok-p act) t (error (cat who ": unsupported activation " (str act)))))
 
-  ;; True when dt is a 16-bit float dtype.
-  (def- half-dt-p ((dt sym)) -> bool
-    (or (eq dt 'bf16) (eq dt 'f16)))
-
   ;; Fails closed when dt is not a 16-bit float dtype (bf16 or f16).
   (def- assert-half-dt! ((who str) (dt sym)) -> bool
-    (if (half-dt-p dt) t (error (cat who ": requires 16-bit dtype (bf16 or f16), got " (str dt)))))
+    (if (_cu/half-dt-p dt) t (error (cat who ": requires 16-bit dtype (bf16 or f16), got " (str dt)))))
 
   ;; True when (dt, cols) takes the dual-u64 (128-bit/thread, 8 halves/thread) coalesced fast path.
   (def dcn-vec8-p ((dt sym) (cols i64)) -> bool
-    (and (half-dt-p dt) (fx> cols 0) (fx= (fxmod cols 4) 0)))
+    (and (_cu/half-dt-p dt) (fx> cols 0) (fx= (fxmod cols 4) 0)))
 
   ;; True when (dt, cols) is 16-bit with an odd column count (backward splits dbias into a read-only pass).
   (def dcn-odd-half-p ((dt sym) (cols i64)) -> bool
-    (and (half-dt-p dt) (fx> cols 0) (fx= (fxmod cols 2) 1)))
+    (and (_cu/half-dt-p dt) (fx> cols 0) (fx= (fxmod cols 2) 1)))
 
   ;; True when f32 forward uses the 2D 8-warp bias-hoisted kernel (cols >= 128); narrower widths use the 1D flat kernel.
   (def dcn-f32-2d-p ((cols i64)) -> bool
     (fx>= cols 128))
-
-  ;; Interns a symbol from prefix and integer suffix.
-  (def- nm ((pre str) (k i64)) -> sym
-    (sym (cat pre (str k))))
 
   ;; Integer ceiling division for positive a and b.
   (def- ceil-div ((a i64) (b i64)) -> i64
@@ -240,8 +233,8 @@
 
   ;; Emits one f32 column strip k (0..3) of DCN cross forward at (+ rbase ck) using hoisted bias bk.
   (def- fwd-f32-strip ((biased bool) (act sym) (k i64)) -> any
-    (let ((idx `(+ rbase ,(nm "c" k)))
-          (bv (if biased (nm "b" k) nil)))
+    (let ((idx `(+ rbase ,(_cu/nm "c" k)))
+          (bv (if biased (_cu/nm "b" k) nil)))
       `(put! out ,idx ,(cross-fwd-elem biased act `(at x0 ,idx) `(at y ,idx) bv `(at x ,idx)))))
 
   ;; Emits 4 batched f32 column strips (c0..c3) of DCN cross forward at row base rb, issuing all 12 loads before stores.
@@ -460,8 +453,8 @@
   ;; Emits one u32 word (2 halves) of fused DCN backward at global word idx using bias/db pair k (0 or 2).
   (def- bwd-u32-word ((dt sym) (biased bool) (accum-dx0 bool) (write-dx bool) (idx any) (k i64)) -> any
     (let* ((ox (if accum-dx0 (list `(oxw u32 (at dx0 ,idx))) nil))
-           (ba (nm "b" k)) (bb (nm "b" (fx+ k 1)))
-           (da (nm "db" k)) (db (nm "db" (fx+ k 1)))
+           (ba (_cu/nm "b" k)) (bb (_cu/nm "b" (fx+ k 1)))
+           (da (_cu/nm "db" k)) (db (_cu/nm "db" (fx+ k 1)))
            (yb0 (if biased `(+ ,(widen-u32 dt 'yw nil) ,ba) (widen-u32 dt 'yw nil)))
            (yb1 (if biased `(+ ,(widen-u32 dt 'yw t) ,bb) (widen-u32 dt 'yw t)))
            (dx0-0 (if accum-dx0 `(fma ,(widen-u32 dt 'dow nil) ,yb0 ,(widen-u32 dt 'oxw nil)) `(* ,(widen-u32 dt 'dow nil) ,yb0)))
@@ -621,13 +614,13 @@
 
   ;; Emits one column strip k (0..3) of fused f32 backward inside the row loop.
   (def- bwd-f32-strip ((biased bool) (accum-dx0 bool) (write-dx bool) (k i64)) -> any
-    (let* ((ck (nm "c" k))
+    (let* ((ck (_cu/nm "c" k))
            (idx `(+ rbase ,ck))
-           (yb (if biased `(+ (at y ,idx) ,(nm "b" k)) `(at y ,idx)))
+           (yb (if biased `(+ (at y ,idx) ,(_cu/nm "b" k)) `(at y ,idx)))
            (dx0v (if accum-dx0 `(fma dov ,yb (at dx0 ,idx)) `(* dov ,yb))))
       `(let* ((dov f32 (at d_out ,idx))
               (dyv f32 (* dov (at x0 ,idx))))
-         ,@(if biased (list `(set! ,(nm "db" k) (+ ,(nm "db" k) dyv))) nil)
+         ,@(if biased (list `(set! ,(_cu/nm "db" k) (+ ,(_cu/nm "db" k) dyv))) nil)
          (put! dy ,idx dyv)
          (put! dx0 ,idx ,dx0v)
          ,@(if write-dx (list `(put! dx ,idx dov)) nil))))

@@ -29,6 +29,7 @@
           v18-sched-drain v18-sched-drain-fenced)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.limits :as lim)
   (import browser.js_vm :as vm)
   (import browser.js_es6_desugar :as es6)
@@ -55,9 +56,6 @@
     (observers (list d18/MutObsV18)) (storage d18/StorageIsoV18) (logs (list str))
     (nav-seq i64) (realm-inc i64) (realm-gen i64) (queued-bytes i64))
 
-  (def- clampi ((v i64) (lo i64) (hi i64)) -> i64
-    (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
-
   (def v18-sched-new-bound ((top-site str) (origin str) (priv bool) (sess bool)
                             (nav-seq i64) (realm-inc i64) (realm-gen i64)) -> EventLoopV18
     (make-eventloopv18 0 1 0 0 nil 0 nil nil nil nil (d18/v18-storage-new top-site origin priv sess) nil
@@ -72,8 +70,8 @@
            (bef (eventloopv18-nav-fuel-used ev))
            (rem-nav (fx- bud bef))
            (eff (if (fx< rem-nav (V18-TURN-FUEL-COST)) rem-nav (V18-TURN-FUEL-COST)))
-           (inh (clampi (eventloopv18-nesting-depth ev) 0 1000))
-           (dms (clampi delay-ms 0 (V18-MAX-DELAY-MS))))
+           (inh (_cu/clampi (eventloopv18-nesting-depth ev) 0 1000))
+           (dms (_cu/clampi delay-ms 0 (V18-MAX-DELAY-MS))))
       (and (not (eventloopv18-terminated ev))
            (fx> eff 0)
            (fx<= mt (V18-MAX-MICROTASKS)) (fx<= tm (V18-MAX-TIMERS))
@@ -120,9 +118,9 @@
     (let* ((ts (eventloopv18-timers ev))
            (sl (len src))
            (nest (fx+ (eventloopv18-nesting-depth ev) 1))
-           (raw-d (clampi delay-ms 0 (V18-MAX-DELAY-MS)))
+           (raw-d (_cu/clampi delay-ms 0 (V18-MAX-DELAY-MS)))
            (d (if (and (fx> nest 5) (fx< raw-d 4)) 4 raw-d))
-           (raw-iv (clampi interval-ms 0 (V18-MAX-DELAY-MS)))
+           (raw-iv (_cu/clampi interval-ms 0 (V18-MAX-DELAY-MS)))
            (iv (if (and (fx> raw-iv 0) (fx> nest 5) (fx< raw-iv 4)) 4 raw-iv)))
       (if (or (not (charge-qb-ok? ev sl))
               (not (sched-gate-ok? ev (len (eventloopv18-micros ev)) (fx+ (len ts) 1)
@@ -178,15 +176,12 @@
                     (append obs (list (d18/v18-mut-obs-new nid target cb attrs child-list subtree)))
                     (fx+ (eventloopv18-queued-bytes ev) bl)))))))
 
-  (def- str-in-list? ((want str) (xs (list str))) -> bool
-    (cond ((null xs) nil) ((equal want (car xs)) t) (t (str-in-list? want (cdr xs)))))
-
   ;; Subtree ancestry check: matches exact target, explicit ancestor list, or path-prefixed descendant (`obs + "/..."`).
   (def- mut-target-matches? ((obs-t str) (rec-t str) (anc (list str)) (subtree bool)) -> bool
     (cond
       ((equal obs-t rec-t) t)
       ((not subtree) nil)
-      ((str-in-list? obs-t anc) t)
+      ((_cu/str-in-list? obs-t anc) t)
       ((and (fx> (len obs-t) 0) (fx> (len rec-t) (fx+ (len obs-t) 1))
             (equal (sub rec-t 0 (len obs-t)) obs-t)
             (fx= (byte rec-t (len obs-t)) 47)) t)
@@ -220,7 +215,7 @@
 
   ;; Advance monotonic virtual clock by clamped `delta-ms in [0, 86,400,000]`.
   (def v18-sched-advance-ms ((ev EventLoopV18) (delta-ms i64)) -> EventLoopV18
-    (let ((d (clampi delta-ms 0 (V18-MAX-DELAY-MS))))
+    (let ((d (_cu/clampi delta-ms 0 (V18-MAX-DELAY-MS))))
       (ev-upd ev (fx+ (eventloopv18-now-ms ev) d) (eventloopv18-next-id ev) (eventloopv18-steps-used ev)
         (eventloopv18-nav-fuel-used ev) (eventloopv18-terminated ev) (eventloopv18-nesting-depth ev)
         (eventloopv18-micros ev) (eventloopv18-timers ev) (eventloopv18-rafs ev) (eventloopv18-observers ev))))

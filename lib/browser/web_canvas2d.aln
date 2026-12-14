@@ -27,13 +27,9 @@
           canvas2d-get-image-data canvas2d-to-data-url-bmp)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import browser.verify_sec :as vs)
   (import browser.web_v16_fx :as fx)
-
-  (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
-  (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-  (def- iabs ((v i64)) -> i64 (if (fx< v 0) (fx- 0 v) v))
-  (def- iclamp ((v i64) (lo i64) (hi i64)) -> i64 (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
 
   ;; Exact straight-alpha blend over destination channel.
   (def- blend255 ((src i64) (dst i64) (a i64)) -> i64
@@ -158,11 +154,11 @@
           (canvasstatev16-alpha c) m1 (canvasstatev16-stack c)))))
 
   (def canvas2d-translate ((c CanvasStateV16) (tx i64) (ty i64)) -> CanvasStateV16
-    (if (and (coord-ok? tx) (coord-ok? ty) (fx<= (iabs tx) 4096) (fx<= (iabs ty) 4096))
+    (if (and (coord-ok? tx) (coord-ok? ty) (fx<= (_cu/iabs tx) 4096) (fx<= (_cu/iabs ty) 4096))
       (apply-ctm c (fx/v16-mat-translate tx ty)) c))
 
   (def canvas2d-scale ((c CanvasStateV16) (sx-q16 i64) (sy-q16 i64)) -> CanvasStateV16
-    (if (and (fx<= (iabs sx-q16) 524288) (fx<= (iabs sy-q16) 524288))
+    (if (and (fx<= (_cu/iabs sx-q16) 524288) (fx<= (_cu/iabs sy-q16) 524288))
       (apply-ctm c (fx/v16-mat-scale sx-q16 sy-q16)) c))
 
   (def canvas2d-rotate-deg ((c CanvasStateV16) (deg-milli i64)) -> CanvasStateV16
@@ -194,7 +190,7 @@
         (let* ((dr (u8-vec-ref buf off)) (dg (u8-vec-ref buf (fx+ off 1)))
                (db (u8-vec-ref buf (fx+ off 2))) (da (u8-vec-ref buf (fx+ off 3)))
                (na (fx+ sa (fx/v16-div-floor (fx+ (fx* da (fx- 255 sa)) 127) 255)))
-               (wa (if (fx<= na 0) 0 (imin 255 (fx/ (fx* sa 255) na))))
+               (wa (if (fx<= na 0) 0 (_cu/imin 255 (fx/ (fx* sa 255) na))))
                (nr (if (fx<= na 0) 0 (blend255 sr dr wa)))
                (ng (if (fx<= na 0) 0 (blend255 sg dg wa)))
                (nb (if (fx<= na 0) 0 (blend255 sb db wa))))
@@ -216,10 +212,10 @@
   (def- rect-aabb ((m fx/Mat2D) (rx i64) (ry i64) (rw i64) (rh i64) (cw i64) (ch i64)) -> fx/AabbV16
     (let* ((p0 (xform-pt m rx ry)) (p1 (xform-pt m (fx+ rx rw) ry))
            (p2 (xform-pt m rx (fx+ ry rh))) (p3 (xform-pt m (fx+ rx rw) (fx+ ry rh)))
-           (x0 (iclamp (fx- (imin (imin (car p0) (car p1)) (imin (car p2) (car p3))) 1) 0 cw))
-           (y0 (iclamp (fx- (imin (imin (cdr p0) (cdr p1)) (imin (cdr p2) (cdr p3))) 1) 0 ch))
-           (x1 (iclamp (fx+ (imax (imax (car p0) (car p1)) (imax (car p2) (car p3))) 2) x0 cw))
-           (y1 (iclamp (fx+ (imax (imax (cdr p0) (cdr p1)) (imax (cdr p2) (cdr p3))) 2) y0 ch)))
+           (x0 (_cu/clampi (fx- (_cu/imin (_cu/imin (car p0) (car p1)) (_cu/imin (car p2) (car p3))) 1) 0 cw))
+           (y0 (_cu/clampi (fx- (_cu/imin (_cu/imin (cdr p0) (cdr p1)) (_cu/imin (cdr p2) (cdr p3))) 1) 0 ch))
+           (x1 (_cu/clampi (fx+ (_cu/imax (_cu/imax (car p0) (car p1)) (_cu/imax (car p2) (car p3))) 2) x0 cw))
+           (y1 (_cu/clampi (fx+ (_cu/imax (_cu/imax (cdr p0) (cdr p1)) (_cu/imax (cdr p2) (cdr p3))) 2) y0 ch)))
       (fx/make-aabbv16 x0 y0 x1 y1)))
 
   (def- eff-alpha ((col i64) (ga i64)) -> i64
@@ -270,7 +266,7 @@
     (if (or (not (coord-ok? rx)) (not (coord-ok? ry)) (fx<= rw 0) (fx<= rh 0) (fx> rw 4096) (fx> rh 4096)
             (not (ctm-nonsingular? (canvasstatev16-ctm c))))
       (res/Ok c)
-      (let* ((lw (imax 1 (fxshr (canvasstatev16-lw-q4 c) 4)))
+      (let* ((lw (_cu/imax 1 (fxshr (canvasstatev16-lw-q4 c) 4)))
              (c0 (canvas2d-set-fill c (canvasstatev16-stroke c))))
         (if (or (fx<= rw (fxshl lw 1)) (fx<= rh (fxshl lw 1)))
           (match (canvas2d-fill-rect c0 rx ry rw rh turn-id)
@@ -358,7 +354,7 @@
     (if (or (not (coord-ok? acx)) (not (coord-ok? acy)) (fx<= rad 0) (fx> rad 4096)
             (fx< a0-mdeg -36000000) (fx> a0-mdeg 36000000) (fx< a1-mdeg -36000000) (fx> a1-mdeg 36000000))
       (res/Ok c)
-      (arc-steps-go c acx acy rad a0-mdeg (iclamp (fx- a1-mdeg a0-mdeg) -360000 360000) 0 24)))
+      (arc-steps-go c acx acy rad a0-mdeg (_cu/clampi (fx- a1-mdeg a0-mdeg) -360000 360000) 0 24)))
 
   (def canvas2d-close-path ((c CanvasStateV16)) -> (res/Result CanvasStateV16 str)
     (if (not (canvasstatev16-has-pt c)) (res/Ok c)
@@ -379,8 +375,8 @@
   (def- stroke-seg! ((buf !u8-vec) (cw i64) (ch i64) (x0 i64) (y0 i64) (x1 i64) (y1 i64) (rad i64)
                      (k i64) (steps i64) (sr i64) (sg i64) (sb i64) (sa i64)) -> !u8-vec
     (if (fx> k steps) buf
-      (let ((px (fx+ x0 (fx/ (fx* (fx- x1 x0) k) (imax 1 steps))))
-            (py (fx+ y0 (fx/ (fx* (fx- y1 y0) k) (imax 1 steps)))))
+      (let ((px (fx+ x0 (fx/ (fx* (fx- x1 x0) k) (_cu/imax 1 steps))))
+            (py (fx+ y0 (fx/ (fx* (fx- y1 y0) k) (_cu/imax 1 steps)))))
         (stroke-seg! (stamp-disc! buf cw ch px py rad (fx- 0 rad) (fx- 0 rad) sr sg sb sa)
           cw ch x0 y0 x1 y1 rad (fx+ k 1) steps sr sg sb sa))))
 
@@ -391,7 +387,7 @@
       (let* ((sg0 (car segs))
              (p0 (xform-pt m (c2dseg-x0 sg0) (c2dseg-y0 sg0)))
              (p1 (xform-pt m (c2dseg-x1 sg0) (c2dseg-y1 sg0)))
-             (steps (imin 2048 (imax (iabs (fx- (car p1) (car p0))) (iabs (fx- (cdr p1) (cdr p0))))))
+             (steps (_cu/imin 2048 (_cu/imax (_cu/iabs (fx- (car p1) (car p0))) (_cu/iabs (fx- (cdr p1) (cdr p0))))))
              (diam (fx+ (fxshl rad 1) 1))
              (cost (fx* (fx+ steps 1) (fx* diam diam))))
         (stroke-segs-cost m (cdr segs) rad (fx+ acc cost)))))
@@ -403,7 +399,7 @@
       (let* ((sg0 (car segs))
              (p0 (xform-pt m (c2dseg-x0 sg0) (c2dseg-y0 sg0)))
              (p1 (xform-pt m (c2dseg-x1 sg0) (c2dseg-y1 sg0)))
-             (steps (imin 2048 (imax (iabs (fx- (car p1) (car p0))) (iabs (fx- (cdr p1) (cdr p0))))))
+             (steps (_cu/imin 2048 (_cu/imax (_cu/iabs (fx- (car p1) (car p0))) (_cu/iabs (fx- (cdr p1) (cdr p0))))))
              ((b1 !u8-vec) (stroke-seg! buf cw ch (car p0) (cdr p0) (car p1) (cdr p1) rad 0 steps sr sg sb sa)))
         (stroke-segs-go! b1 cw ch m (cdr segs) rad sr sg sb sa))))
 
@@ -414,7 +410,7 @@
              (ch (canvasstatev16-h c))
              (col (canvasstatev16-stroke c))
              (sa (eff-alpha col (canvasstatev16-alpha c)))
-             (rad (iclamp (fxshr (canvasstatev16-lw-q4 c) 5) 0 32))
+             (rad (_cu/clampi (fxshr (canvasstatev16-lw-q4 c) 5) 0 32))
              (tot-cost (fx+ (fx* cw ch) (stroke-segs-cost (canvasstatev16-ctm c) (canvasstatev16-path c) rad 0))))
         (cond
           ((fx<= sa 0) (res/Ok c))
@@ -458,8 +454,8 @@
   (def- segs-bbox-x ((segs (list C2dSeg)) (x0 i64) (y0 i64) (x1 i64) (y1 i64)) -> fx/AabbV16
     (if (null segs) (fx/make-aabbv16 x0 y0 x1 y1)
       (let ((sg (car segs)))
-        (segs-bbox-x (cdr segs) (imin x0 (imin (c2dseg-x0 sg) (c2dseg-x1 sg))) (imin y0 (imin (c2dseg-y0 sg) (c2dseg-y1 sg)))
-          (imax x1 (imax (c2dseg-x0 sg) (c2dseg-x1 sg))) (imax y1 (imax (c2dseg-y0 sg) (c2dseg-y1 sg)))))))
+        (segs-bbox-x (cdr segs) (_cu/imin x0 (_cu/imin (c2dseg-x0 sg) (c2dseg-x1 sg))) (_cu/imin y0 (_cu/imin (c2dseg-y0 sg) (c2dseg-y1 sg)))
+          (_cu/imax x1 (_cu/imax (c2dseg-x0 sg) (c2dseg-x1 sg))) (_cu/imax y1 (_cu/imax (c2dseg-y0 sg) (c2dseg-y1 sg)))))))
 
   (def canvas2d-fill-path ((c CanvasStateV16) (turn-id i64)) -> (res/Result CanvasStateV16 str)
     (if (or (null (canvasstatev16-path c)) (not (ctm-nonsingular? (canvasstatev16-ctm c))))
@@ -468,13 +464,13 @@
              (ch (canvasstatev16-h c))
              (xsegs (xform-segs-go (canvasstatev16-path c) (canvasstatev16-ctm c) nil))
              (bb0 (segs-bbox-x xsegs cw ch 0 0))
-             (x0 (iclamp (fx/aabbv16-x0 bb0) 0 cw))
-             (y0 (iclamp (fx/aabbv16-y0 bb0) 0 ch))
-             (x1 (iclamp (fx+ (fx/aabbv16-x1 bb0) 1) x0 cw))
-             (y1 (iclamp (fx+ (fx/aabbv16-y1 bb0) 1) y0 ch))
+             (x0 (_cu/clampi (fx/aabbv16-x0 bb0) 0 cw))
+             (y0 (_cu/clampi (fx/aabbv16-y0 bb0) 0 ch))
+             (x1 (_cu/clampi (fx+ (fx/aabbv16-x1 bb0) 1) x0 cw))
+             (y1 (_cu/clampi (fx+ (fx/aabbv16-y1 bb0) 1) y0 ch))
              (apx (fx* (fx- x1 x0) (fx- y1 y0)))
              ;; Charge clone cost (w*h) + full O(apx * segs) winding work BEFORE rasterizing (skip clone if apx == 0)!
-             (nseg (imax 1 (canvasstatev16-segs c)))
+             (nseg (_cu/imax 1 (canvasstatev16-segs c)))
              (pwork (if (fx> apx (fx/ 4194305 nseg)) 4194305 (fx* apx nseg)))
              (work (fx+ (fx* cw ch) pwork))
              (col (canvasstatev16-fill c))
@@ -496,7 +492,7 @@
       ((fx>= y y1) buf)
       ((fx>= x x1) (grad-paint-go! buf cw rx0 rw (fx+ y 1) y1 x0 x0 x1 c0 c1 ga))
       (t
-       (let* ((t255 (iclamp (fx/ (fx* (fx- x rx0) 255) (imax 1 rw)) 0 255))
+       (let* ((t255 (_cu/clampi (fx/ (fx* (fx- x rx0) 255) (_cu/imax 1 rw)) 0 255))
               (r (blend255 (fxand (fxshr c1 24) 255) (fxand (fxshr c0 24) 255) t255))
               (g (blend255 (fxand (fxshr c1 16) 255) (fxand (fxshr c0 16) 255) t255))
               (b (blend255 (fxand (fxshr c1 8) 255) (fxand (fxshr c0 8) 255) t255))
@@ -510,8 +506,8 @@
       ((or (not (coord-ok? rx)) (not (coord-ok? ry)) (fx<= rw 0) (fx<= rh 0) (fx> rw 4096) (fx> rh 4096)) (res/Ok c))
       (t
        (let* ((cw (canvasstatev16-w c)) (ch (canvasstatev16-h c))
-              (x0 (iclamp rx 0 cw)) (y0 (iclamp ry 0 ch))
-              (x1 (iclamp (fx+ rx rw) x0 cw)) (y1 (iclamp (fx+ ry rh) y0 ch))
+              (x0 (_cu/clampi rx 0 cw)) (y0 (_cu/clampi ry 0 ch))
+              (x1 (_cu/clampi (fx+ rx rw) x0 cw)) (y1 (_cu/clampi (fx+ ry rh) y0 ch))
               (apx (fx* (fx- x1 x0) (fx- y1 y0))))
          (if (fx= apx 0)
            (res/Ok c)
@@ -535,7 +531,7 @@
 
   (def canvas2d-fill-text ((c CanvasStateV16) (txt str) (x i64) (y i64) (turn-id i64)) -> (res/Result CanvasStateV16 str)
     (let* ((cw (canvasstatev16-w c)) (ch (canvasstatev16-h c))
-           (n (imin (len txt) 256)) (col (canvasstatev16-fill c))
+           (n (_cu/imin (len txt) 256)) (col (canvasstatev16-fill c))
            (sa (eff-alpha col (canvasstatev16-alpha c))))
       (if (or (fx= n 0) (fx<= sa 0) (not (coord-ok? x)) (not (coord-ok? y)))
         (res/Ok c)
@@ -555,8 +551,8 @@
       ((fx>= y y1) dst)
       ((fx>= x x1) (draw-img-go! dst cw src sw sh dx0 dy0 dw dh (fx+ y 1) y1 x0 x0 x1 ga))
       (t
-       (let* ((sx (iclamp (fx/ (fx* (fx- x dx0) sw) (imax 1 dw)) 0 (fx- sw 1)))
-              (sy (iclamp (fx/ (fx* (fx- y dy0) sh) (imax 1 dh)) 0 (fx- sh 1)))
+       (let* ((sx (_cu/clampi (fx/ (fx* (fx- x dx0) sw) (_cu/imax 1 dw)) 0 (fx- sw 1)))
+              (sy (_cu/clampi (fx/ (fx* (fx- y dy0) sh) (_cu/imax 1 dh)) 0 (fx- sh 1)))
               (so (fxshl (fx+ (fx* sy sw) sx) 2))
               (sa (fx/ (fx+ (fx* (u8-vec-ref src (fx+ so 3)) ga) 127) 255)))
          (if (fx<= sa 0)
@@ -587,8 +583,8 @@
          (res/Ok c))
         (t
          (let* ((cw (canvasstatev16-w c)) (ch (canvasstatev16-h c))
-                (x0 (iclamp dx 0 cw)) (y0 (iclamp dy 0 ch))
-                (x1 (iclamp (fx+ dx dw) x0 cw)) (y1 (iclamp (fx+ dy dh) y0 ch))
+                (x0 (_cu/clampi dx 0 cw)) (y0 (_cu/clampi dy 0 ch))
+                (x1 (_cu/clampi (fx+ dx dw) x0 cw)) (y1 (_cu/clampi (fx+ dy dh) y0 ch))
                 (apx (fx* (fx- x1 x0) (fx- y1 y0)))
                 (so (imgsnapv16-origin snap)) (do0 (canvasstatev16-doc-origin c))
                 (new-taint (or (canvasstatev16-tainted c) (imgsnapv16-tainted snap) (imgsnapv16-opaque snap)

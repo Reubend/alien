@@ -22,6 +22,7 @@
     dw-cd-try-1row-f64-topn)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.column :as c)
   (import dw.plan :as p)
@@ -45,10 +46,6 @@
   ;; Mix a (group-key, distinct-value) pair into a power-of-two hash table slot.
   (def- hash-pair ((a i64) (b i64) (mask i64)) -> i64
     (au/dw-hash-i64-slot (fxxor a (fx* b 2654435761)) mask))
-
-  ;; Compute the smallest power of two >= t0 starting from p2.
-  (def- next-p2-ge ((t0 i64) (p2 i64)) -> i64
-    (if (fx>= p2 t0) p2 (next-p2-ge t0 (fxshl p2 1))))
 
   ;; Map a packed group key to a partition in [0..nparts) using high hash bits orthogonal to low table masks.
   (def- cd-gk-part ((gk i64) (nparts i64)) -> i64
@@ -301,13 +298,6 @@
   (def- sum-flat-pcnt ((sts (list DwCdRaw)) (acc i64)) -> i64
     (if (null sts) acc (sum-flat-pcnt (cdr sts) (fx+ acc (dwcdraw-p-cnt (car sts))))))
 
-  ;; Find matching or empty slot in borrowed group hash table (self-tail leaf).
-  (def- probe-g-slot ((gks &i64-vec) (gus &u8-vec) (gk i64) (sl i64) (gmask i64)) -> i64
-    (cond
-      ((fx= (u8-vec-ref gus sl) 0) sl)
-      ((fx= (i64-vec-ref gks sl) gk) sl)
-      (t (probe-g-slot gks gus gk (fxand (fx+ sl 1) gmask) gmask))))
-
   ;; Find matching or empty slot in borrowed pair hash table (self-tail leaf).
   (def- probe-p-slot ((pgks &i64-vec) (pvs &i64-vec) (pus &u8-vec) (gk i64) (v i64) (sl i64) (pmask i64)) -> i64
     (cond
@@ -348,7 +338,7 @@
                       (gu0 (u8-vec-ref gus gsl0))
                       (gsl (if (or (fx= gu0 0) (fx= (i64-vec-ref gks gsl0) gk))
                              gsl0
-                             (probe-g-slot gks gus gk (fxand (fx+ gsl0 1) gmask) gmask)))
+                             (_cu/grp-hash-probe-i64 gks gus gk (fxand (fx+ gsl0 1) gmask) gmask)))
                       (is-new (fx= (u8-vec-ref gus gsl) 0)))
                  (dedup-flat-lp (if is-new (i64-vec-set gks gsl gk) gks)
                                 (if is-new (u8-vec-set gus gsl 1) gus)
@@ -367,7 +357,7 @@
   (def dw-cd-merge-part-flat ((sts (list DwCdRaw)) (part i64) (nparts i64)) -> DwCdRaw
     (if (null sts) (empty-cd-raw)
       (let* ((pc (cnt-flat-part-sts sts part nparts 0))
-             (cap (next-p2-ge (fx+ (fx* pc 2) 16) 64))
+             (cap (_cu/next-pow2 (fx+ (fx* pc 2) 16) 64))
              (mask (fx- cap 1))
              (s0 (car sts)))
         (dedup-flat-lp (i64-vec-make cap 0) (u8-vec-make cap 0) (i64-vec-make cap 0) mask 0
@@ -378,7 +368,7 @@
   (def dw-cd-merge-flat ((sts (list DwCdRaw))) -> DwCdRaw
     (if (null sts) (empty-cd-raw)
       (let* ((pc (sum-flat-pcnt sts 0))
-             (cap (next-p2-ge (fx+ (fx* pc 2) 16) 64))
+             (cap (_cu/next-pow2 (fx+ (fx* pc 2) 16) 64))
              (mask (fx- cap 1))
              (s0 (car sts)))
         (dedup-flat-lp (i64-vec-make cap 0) (u8-vec-make cap 0) (i64-vec-make cap 0) mask 0

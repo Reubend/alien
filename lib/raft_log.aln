@@ -11,6 +11,7 @@
 ;;;   crc32(u32). All integers are little-endian and bounded to [0, 2^60 - 1].
 (module raft_log
   (import result :as r)
+  (import common_util :as _cu)
   (export raft-vec-cap raft-str-cap raft-fixnum-max raft-max-term raft-max-index
           RaftLimits make-raftlimits raftlimits-p
           raftlimits-max-entries raftlimits-max-entry-bytes raftlimits-max-snapshot-bytes
@@ -353,10 +354,6 @@
   (def raft-peers-valid-p ((peers (list i64)) (max-peers i64)) -> bool
     (peers-sorted-loop peers 0 0 max-peers))
 
-  ;; Reverse rev onto tail in O(1) stack.
-  (def- rev-prepend ((rev (list i64)) (tail (list i64))) -> (list i64)
-    (if (null rev) tail (rev-prepend (cdr rev) (cons (car rev) tail))))
-
   ;; Validate peer IDs (> 0) and count (<= lim), detecting already-sorted input while building singleton runs.
   (def- peers-check-runs ((ps (list i64)) (prev i64) (sorted? bool) (cnt i64) (lim i64)
                           (runs (list (list i64)))) -> (r/Result (pair bool (list (list i64))) str)
@@ -370,8 +367,8 @@
   ;; Tail-recursively merge two strictly ascending peer lists, rejecting duplicates.
   (def- merge-uniq ((a (list i64)) (b (list i64)) (acc (list i64))) -> (r/Result (list i64) str)
     (cond
-      ((null a) (r/Ok (rev-prepend acc b)))
-      ((null b) (r/Ok (rev-prepend acc a)))
+      ((null a) (r/Ok (_cu/rev-onto acc b)))
+      ((null b) (r/Ok (_cu/rev-onto acc a)))
       ((fx= (car a) (car b)) (r/Err "raft: duplicate peer id"))
       ((fx< (car a) (car b)) (merge-uniq (cdr a) b (cons (car a) acc)))
       (t (merge-uniq a (cdr b) (cons (car b) acc)))))
@@ -407,9 +404,9 @@
   ;; Tail-recursive sorted peer insertion preserving orig when id is already present.
   (def- peers-add-loop ((orig (list i64)) (ps (list i64)) (id i64) (acc (list i64))) -> (list i64)
     (cond
-      ((null ps) (rev-prepend acc (list id)))
+      ((null ps) (_cu/rev-onto acc (list id)))
       ((fx= (car ps) id) orig)
-      ((fx< id (car ps)) (rev-prepend acc (cons id ps)))
+      ((fx< id (car ps)) (_cu/rev-onto acc (cons id ps)))
       (t (peers-add-loop orig (cdr ps) id (cons (car ps) acc)))))
 
   ;; Insert id into a sorted peer list in O(1) stack (no-op if already present).
@@ -420,7 +417,7 @@
   (def- peers-rem-loop ((orig (list i64)) (ps (list i64)) (id i64) (acc (list i64))) -> (list i64)
     (cond
       ((null ps) orig)
-      ((fx= (car ps) id) (rev-prepend acc (cdr ps)))
+      ((fx= (car ps) id) (_cu/rev-onto acc (cdr ps)))
       ((fx> (car ps) id) orig)
       (t (peers-rem-loop orig (cdr ps) id (cons (car ps) acc)))))
 
@@ -453,10 +450,6 @@
   (def- kind-from-byte ((kb i64)) -> EntryKind
     (cond ((fx= kb 0) (EntryNormal)) ((fx= kb 1) (EntryConfChange)) (t (EntryNoop))))
 
-  ;; Read proven-fixnum lane from a chunk's packed i64-vec as i64.
-  (def- ivec-fx ((v i64-vec) (i i64)) -> i64
-    (let ((x (i64-vec-ref v i))) (if (fixnump x) x 0)))
-
   ;; Read LogChunk at chunk index ci from 2-level block spine (32 chunks = 1024 entries per block).
   (def- chunk-at-raw ((blocks (vec (vec LogChunk))) (cb (vec LogChunk)) (ci i64)) -> LogChunk
     (let ((bi (fxshr ci 5)))
@@ -465,7 +458,7 @@
   ;; Read exact term at in-chunk offset off (0..31), using O(1) const-term fast path when uniform.
   (def- chunk-term ((ch LogChunk) (off i64)) -> i64
     (let ((ct (logchunk-const-term ch)))
-      (if (fx> ct 0) ct (ivec-fx (logchunk-terms ch) off))))
+      (if (fx> ct 0) ct (_cu/ivec-fx (logchunk-terms ch) off))))
 
   ;; Read exact kind byte (0=Normal, 1=ConfChange, 2=Noop) at in-chunk offset off (0..31).
   ;; uniform-len >= 0 (forward uniform) or <= -2 (reversed uniform) both denote all-EntryNormal chunks.
@@ -487,7 +480,7 @@
          (let ((d (if (fx= ul 0) "" (let ((s0 (fx* off ul))) (sub (logchunk-data ch) s0 (fx+ s0 ul))))))
            (make-logentry ct idx (EntryNormal) d)))
         (t
-         (let* ((tm (if (fx> ct 0) ct (ivec-fx (logchunk-terms ch) off)))
+         (let* ((tm (if (fx> ct 0) ct (_cu/ivec-fx (logchunk-terms ch) off)))
                 (big (logchunk-big ch)))
            (if (fx>= ul 0)
              (let ((d (if (fx= ul 0) "" (let ((s0 (fx* off ul))) (sub (logchunk-data ch) s0 (fx+ s0 ul))))))

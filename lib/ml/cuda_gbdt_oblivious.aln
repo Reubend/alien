@@ -19,6 +19,7 @@
 
 (module ml.cuda_gbdt_oblivious
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.cuda_moe_route_fused :as mr)
 
   (export GbdtCudaCfg make-gbdtcudacfg gbdtcudacfg-p
@@ -1115,10 +1116,6 @@
 
   (def gbdt-all-kernels () -> (list GbdtKSpec) (gbdt-all-kernels-for "sm_80"))
 
-  (def- rd ((dt sym) (r str)) -> str (cat "r:" (str dt) ":" r))
-  (def- wr ((dt sym) (r str)) -> str (cat "w:" (str dt) ":" r))
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
-
   ;; Pure PLAN_CREATE builder for GPU binary-search quantization [F, N] f32 -> packed u8x4 [F, N_words].
   (def gbdt-quantize-plan-build ((n i64) (nf i64) (nb i64) (refs (map str str)) (kids (map str i64))) -> GbdtPlan
     (let* ((_v (if (and (fx> n 0) (fx<= n 1073741823) (fx> nf 0) (fx<= nf 1073741823) (fx>= nb 2) (fx<= nb 128))
@@ -1130,8 +1127,8 @@
            (p1 (mr/pe-alloc (mr/make-mpe nil 0) 'i32 (fx* nf nw) nil))
            (qr (mr/pe-last-reg p1))
            (p2 (mr/pe-klaunch "gbdt-q" p1 kids (gbdt-quantize-name) (list (ceil-div nw 256) nf 1) 256
-                              (list (rd 'f32 rx) (rd 'f32 rc) (wr 'i32 (mr/pe-rref qr))
-                                    (u32a n) (u32a nw) (u32a nf) (u32a nb)))))
+                              (list (_cu/rd 'f32 rx) (_cu/rd 'f32 rc) (_cu/wr 'i32 (mr/pe-rref qr))
+                                    (_cu/u32a n) (_cu/u32a nw) (_cu/u32a nf) (_cu/u32a nb)))))
       (make-gbdtplan (reverse (mr/mpe-rev p2)) (list qr) (list "qmat") (fx+ qr 1))))
 
   ;; Single-graph level histogram + split finder plan (returns best_gain[F], best_bin[F]).
@@ -1153,17 +1150,17 @@
            (p2 (mr/pe-alloc p1 'f32 nf nil)) (bgr (mr/pe-last-reg p2))
            (p3 (mr/pe-alloc p2 'i32 nf nil)) (bbr (mr/pe-last-reg p3))
            (p4 (mr/pe-klaunch "gbdt-lvl" p3 kids (gbdt-zero-u64-name) (list (ceil-div nu64 256) 1 1) 256
-                              (list (wr 'i32 (mr/pe-rref hr)) (u32a nu64))))
+                              (list (_cu/wr 'i32 (mr/pe-rref hr)) (_cu/u32a nu64))))
            (p5 (mr/pe-klaunch "gbdt-lvl" p4 kids (gbdt-hist-build-name) (list nf nt gz) 256
-                              (list (rd 'i32 rq) (rd 'i32 rl) (rd 'i32 rg) (wr 'i32 (mr/pe-rref hr))
-                                    (u32a n) (u32a nw) (u32a nf) (u32a nl) (u32a nb) (u32a wpt) (u32a lc))))
+                              (list (_cu/rd 'i32 rq) (_cu/rd 'i32 rl) (_cu/rd 'i32 rg) (_cu/wr 'i32 (mr/pe-rref hr))
+                                    (_cu/u32a n) (_cu/u32a nw) (_cu/u32a nf) (_cu/u32a nl) (_cu/u32a nb) (_cu/u32a wpt) (_cu/u32a lc))))
            (p6 (mr/pe-klaunch "gbdt-lvl" p5 kids (gbdt-find-split-name) (list nf 1 1) 128
-                              (list (rd 'i32 (mr/pe-rref hr)) (rd 'i32 rc)
-                                    (wr 'f32 (mr/pe-rref bgr)) (wr 'i32 (mr/pe-rref bbr))
-                                    (u32a nf) (u32a nl) (u32a nb)
-                                    (u32a (gbdtcudacfg-inv-scale-bits c))
-                                    (u32a (gbdtcudacfg-l2-bits c))
-                                    (u32a (gbdtcudacfg-min-hess-bits c))))))
+                              (list (_cu/rd 'i32 (mr/pe-rref hr)) (_cu/rd 'i32 rc)
+                                    (_cu/wr 'f32 (mr/pe-rref bgr)) (_cu/wr 'i32 (mr/pe-rref bbr))
+                                    (_cu/u32a nf) (_cu/u32a nl) (_cu/u32a nb)
+                                    (_cu/u32a (gbdtcudacfg-inv-scale-bits c))
+                                    (_cu/u32a (gbdtcudacfg-l2-bits c))
+                                    (_cu/u32a (gbdtcudacfg-min-hess-bits c))))))
       (make-gbdtplan (reverse (mr/mpe-rev p6)) (list bgr bbr) (list "best_gain" "best_bin") (fx+ bbr 1))))
 
   ;; Single-graph final leaf totals + Newton leaf values + prediction update plan.
@@ -1177,17 +1174,17 @@
            (p1 (mr/pe-alloc (mr/make-mpe nil 0) 'i32 (fx* nu64 2) nil)) (lghr (mr/pe-last-reg p1))
            (p2 (mr/pe-alloc p1 'f32 nl nil)) (vr (mr/pe-last-reg p2))
            (p3 (mr/pe-klaunch "gbdt-la" p2 kids (gbdt-zero-u64-name) (list (ceil-div nu64 256) 1 1) 256
-                              (list (wr 'i32 (mr/pe-rref lghr)) (u32a nu64))))
+                              (list (_cu/wr 'i32 (mr/pe-rref lghr)) (_cu/u32a nu64))))
            (p4 (mr/pe-klaunch "gbdt-la" p3 kids (gbdt-leaf-totals-name) (list nt 1 1) 256
-                              (list (rd 'i32 rl) (rd 'i32 rg) (wr 'i32 (mr/pe-rref lghr))
-                                    (u32a n) (u32a nl) (u32a rpt))))
+                              (list (_cu/rd 'i32 rl) (_cu/rd 'i32 rg) (_cu/wr 'i32 (mr/pe-rref lghr))
+                                    (_cu/u32a n) (_cu/u32a nl) (_cu/u32a rpt))))
            (p5 (mr/pe-klaunch "gbdt-la" p4 kids (gbdt-compute-leaves-name) (list 1 1 1) 256
-                              (list (rd 'i32 (mr/pe-rref lghr)) (wr 'f32 (mr/pe-rref vr))
-                                    (u32a nl) (u32a (gbdtcudacfg-inv-scale-bits c))
-                                    (u32a (gbdtcudacfg-lr-bits c)) (u32a (gbdtcudacfg-l2-bits c))
-                                    (u32a (gbdtcudacfg-min-hess-bits c)))))
+                              (list (_cu/rd 'i32 (mr/pe-rref lghr)) (_cu/wr 'f32 (mr/pe-rref vr))
+                                    (_cu/u32a nl) (_cu/u32a (gbdtcudacfg-inv-scale-bits c))
+                                    (_cu/u32a (gbdtcudacfg-lr-bits c)) (_cu/u32a (gbdtcudacfg-l2-bits c))
+                                    (_cu/u32a (gbdtcudacfg-min-hess-bits c)))))
            (p6 (mr/pe-klaunch "gbdt-la" p5 kids (gbdt-apply-leaves-name) (list (ceil-div n 256) 1 1) 256
-                              (list (rd 'i32 rl) (rd 'f32 (mr/pe-rref vr)) (wr 'f32 rp) (u32a n) (u32a nl)))))
+                              (list (_cu/rd 'i32 rl) (_cu/rd 'f32 (mr/pe-rref vr)) (_cu/wr 'f32 rp) (_cu/u32a n) (_cu/u32a nl)))))
       (make-gbdtplan (reverse (mr/mpe-rev p6)) (list vr) (list "leaf_vals") (fx+ vr 1))))
 
   ;; Recursive level loop emitter for single-CUDA-Graph full depth-D oblivious tree growth.
@@ -1201,26 +1198,26 @@
              (lc (gbdt-leaf-chunk nl nb)) (gz (ceil-div nl lc))
              (wpt (ceil-div nw nt)) (nu64 (fx* (fx* (fx* nf nl) nb) 2))
              (p1 (mr/pe-klaunch "gbdt-tr" pe kids (gbdt-zero-u64-name) (list (ceil-div nu64 256) 1 1) 256
-                                (list (wr 'i32 (mr/pe-rref hr)) (u32a nu64))))
+                                (list (_cu/wr 'i32 (mr/pe-rref hr)) (_cu/u32a nu64))))
              (p2 (mr/pe-klaunch "gbdt-tr" p1 kids (gbdt-hist-build-name) (list nf nt gz) 256
-                                (list (rd 'i32 rq) (rd 'i32 (mr/pe-rref lfr)) (rd 'i32 (mr/pe-rref ghr))
-                                      (wr 'i32 (mr/pe-rref hr))
-                                      (u32a n) (u32a nw) (u32a nf) (u32a nl) (u32a nb) (u32a wpt) (u32a lc))))
+                                (list (_cu/rd 'i32 rq) (_cu/rd 'i32 (mr/pe-rref lfr)) (_cu/rd 'i32 (mr/pe-rref ghr))
+                                      (_cu/wr 'i32 (mr/pe-rref hr))
+                                      (_cu/u32a n) (_cu/u32a nw) (_cu/u32a nf) (_cu/u32a nl) (_cu/u32a nb) (_cu/u32a wpt) (_cu/u32a lc))))
              (p3 (mr/pe-klaunch "gbdt-tr" p2 kids (gbdt-find-split-name) (list nf 1 1) 128
-                                (list (rd 'i32 (mr/pe-rref hr)) (rd 'i32 rc)
-                                      (wr 'f32 (mr/pe-rref bgr)) (wr 'i32 (mr/pe-rref bbr))
-                                      (u32a nf) (u32a nl) (u32a nb)
-                                      (u32a (gbdtcudacfg-inv-scale-bits c))
-                                      (u32a (gbdtcudacfg-l2-bits c))
-                                      (u32a (gbdtcudacfg-min-hess-bits c)))))
+                                (list (_cu/rd 'i32 (mr/pe-rref hr)) (_cu/rd 'i32 rc)
+                                      (_cu/wr 'f32 (mr/pe-rref bgr)) (_cu/wr 'i32 (mr/pe-rref bbr))
+                                      (_cu/u32a nf) (_cu/u32a nl) (_cu/u32a nb)
+                                      (_cu/u32a (gbdtcudacfg-inv-scale-bits c))
+                                      (_cu/u32a (gbdtcudacfg-l2-bits c))
+                                      (_cu/u32a (gbdtcudacfg-min-hess-bits c)))))
              (p4 (mr/pe-klaunch "gbdt-tr" p3 kids (gbdt-pick-feat-name) (list 1 1 1) 1
-                                (list (rd 'f32 (mr/pe-rref bgr)) (rd 'i32 (mr/pe-rref bbr))
-                                      (wr 'i32 (mr/pe-rref tfr)) (wr 'i32 (mr/pe-rref tbr))
-                                      (u32a nf) (u32a lvl) (u32a dep))))
+                                (list (_cu/rd 'f32 (mr/pe-rref bgr)) (_cu/rd 'i32 (mr/pe-rref bbr))
+                                      (_cu/wr 'i32 (mr/pe-rref tfr)) (_cu/wr 'i32 (mr/pe-rref tbr))
+                                      (_cu/u32a nf) (_cu/u32a lvl) (_cu/u32a dep))))
              (p5 (mr/pe-klaunch "gbdt-tr" p4 kids (gbdt-advance-leaf-dev-name) (list (ceil-div nw 256) 1 1) 256
-                                (list (rd 'i32 rq) (wr 'i32 (mr/pe-rref lfr))
-                                      (rd 'i32 (mr/pe-rref tfr)) (rd 'i32 (mr/pe-rref tbr))
-                                      (u32a n) (u32a nw) (u32a nf) (u32a lvl) (u32a dep)))))
+                                (list (_cu/rd 'i32 rq) (_cu/wr 'i32 (mr/pe-rref lfr))
+                                      (_cu/rd 'i32 (mr/pe-rref tfr)) (_cu/rd 'i32 (mr/pe-rref tbr))
+                                      (_cu/u32a n) (_cu/u32a nw) (_cu/u32a nf) (_cu/u32a lvl) (_cu/u32a dep)))))
         (emit-tree-levels c (fx+ lvl 1) dep rq rc kids lfr ghr hr bgr bbr tfr tbr p5))))
 
   ;; Complete 1-CUDA-Graph depth-D oblivious tree trainer (0 host syncs per tree!).
@@ -1250,24 +1247,24 @@
            (p8 (mr/pe-alloc p7 'f32 nl-fin nil)) (tlr (mr/pe-last-reg p8))
            (p9 (mr/pe-klaunch "gbdt-tr" p8 kids (gbdt-grad-hess-name (gbdtcudacfg-loss c))
                               (list (ceil-div n 256) 1 1) 256
-                              (list (rd 'f32 rp) (rd 'f32 ry) (rd 'f32 rw) (wr 'i32 (mr/pe-rref ghr))
-                                    (u32a n) (u32a (gbdtcudacfg-scale-bits c)) (u32a (gbdtcudacfg-eps-bits c)))))
+                              (list (_cu/rd 'f32 rp) (_cu/rd 'f32 ry) (_cu/rd 'f32 rw) (_cu/wr 'i32 (mr/pe-rref ghr))
+                                    (_cu/u32a n) (_cu/u32a (gbdtcudacfg-scale-bits c)) (_cu/u32a (gbdtcudacfg-eps-bits c)))))
            (p10 (mr/pe-klaunch "gbdt-tr" p9 kids (gbdt-zero-u32-name) (list (ceil-div n 256) 1 1) 256
-                               (list (wr 'i32 (mr/pe-rref lfr)) (u32a n))))
+                               (list (_cu/wr 'i32 (mr/pe-rref lfr)) (_cu/u32a n))))
            (p11 (emit-tree-levels c 0 dep rq rc kids lfr ghr hr bgr bbr tfr tbr p10))
            (p12 (mr/pe-klaunch "gbdt-tr" p11 kids (gbdt-zero-u64-name) (list (ceil-div lgh-nu64 256) 1 1) 256
-                               (list (wr 'i32 (mr/pe-rref lghr)) (u32a lgh-nu64))))
+                               (list (_cu/wr 'i32 (mr/pe-rref lghr)) (_cu/u32a lgh-nu64))))
            (p13 (mr/pe-klaunch "gbdt-tr" p12 kids (gbdt-leaf-totals-name) (list nt 1 1) 256
-                               (list (rd 'i32 (mr/pe-rref lfr)) (rd 'i32 (mr/pe-rref ghr))
-                                     (wr 'i32 (mr/pe-rref lghr)) (u32a n) (u32a nl-fin) (u32a rpt))))
+                               (list (_cu/rd 'i32 (mr/pe-rref lfr)) (_cu/rd 'i32 (mr/pe-rref ghr))
+                                     (_cu/wr 'i32 (mr/pe-rref lghr)) (_cu/u32a n) (_cu/u32a nl-fin) (_cu/u32a rpt))))
            (p14 (mr/pe-klaunch "gbdt-tr" p13 kids (gbdt-compute-leaves-name) (list 1 1 1) 256
-                               (list (rd 'i32 (mr/pe-rref lghr)) (wr 'f32 (mr/pe-rref tlr))
-                                     (u32a nl-fin) (u32a (gbdtcudacfg-inv-scale-bits c))
-                                     (u32a (gbdtcudacfg-lr-bits c)) (u32a (gbdtcudacfg-l2-bits c))
-                                     (u32a (gbdtcudacfg-min-hess-bits c)))))
+                               (list (_cu/rd 'i32 (mr/pe-rref lghr)) (_cu/wr 'f32 (mr/pe-rref tlr))
+                                     (_cu/u32a nl-fin) (_cu/u32a (gbdtcudacfg-inv-scale-bits c))
+                                     (_cu/u32a (gbdtcudacfg-lr-bits c)) (_cu/u32a (gbdtcudacfg-l2-bits c))
+                                     (_cu/u32a (gbdtcudacfg-min-hess-bits c)))))
            (p15 (mr/pe-klaunch "gbdt-tr" p14 kids (gbdt-apply-leaves-name) (list (ceil-div n 256) 1 1) 256
-                               (list (rd 'i32 (mr/pe-rref lfr)) (rd 'f32 (mr/pe-rref tlr)) (wr 'f32 rp)
-                                     (u32a n) (u32a nl-fin)))))
+                               (list (_cu/rd 'i32 (mr/pe-rref lfr)) (_cu/rd 'f32 (mr/pe-rref tlr)) (_cu/wr 'f32 rp)
+                                     (_cu/u32a n) (_cu/u32a nl-fin)))))
       (make-gbdtplan (reverse (mr/mpe-rev p15)) (list tfr tbr tlr)
                      (list "tree_feats" "tree_bins" "tree_leaves") (fx+ tlr 1))))
 
@@ -1286,9 +1283,9 @@
            (rl (mr/pe-ref-of "gbdt-inf" refs "tree_leaves"))
            (p1 (mr/pe-alloc (mr/make-mpe nil 0) 'f32 n nil)) (pr (mr/pe-last-reg p1))
            (p2 (mr/pe-klaunch "gbdt-inf" p1 kids (gbdt-infer-name) (list (ceil-div n 256) 1 1) 256
-                              (list (rd 'i32 rq) (rd 'i32 rf) (rd 'i32 rb) (rd 'f32 rl)
-                                    (wr 'f32 (mr/pe-rref pr))
-                                    (u32a n) (u32a nw) (u32a nf) (u32a ntrees) (u32a depth) (u32a base-bits)))))
+                              (list (_cu/rd 'i32 rq) (_cu/rd 'i32 rf) (_cu/rd 'i32 rb) (_cu/rd 'f32 rl)
+                                    (_cu/wr 'f32 (mr/pe-rref pr))
+                                    (_cu/u32a n) (_cu/u32a nw) (_cu/u32a nf) (_cu/u32a ntrees) (_cu/u32a depth) (_cu/u32a base-bits)))))
       (make-gbdtplan (reverse (mr/mpe-rev p2)) (list pr) (list "preds") (fx+ pr 1))))
 
   (def- (load-ks! !e) ((load-fn (fn (str str i64) (pair sym any) !e))

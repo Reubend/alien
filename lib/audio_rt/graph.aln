@@ -23,6 +23,7 @@
     topo-order graph-cyclic-delays graph-violations graph-output-latency)
 
   (import audio_rt.f32_exact :as fe)
+  (import common_util :as _cu)
 
   ;; Connection endpoint in a DSP graph: kernel audio input channel `ch` or output `port` of node `id`.
   (data GPort (GIn (ch i64)) (GNodePort (id i64) (port i64)))
@@ -100,19 +101,7 @@
     (nodes (list GNode)) (outputs (list GPort)))
 
   ;; True when `s` is a valid C identifier (letter or `_`, then letters, digits, `_`).
-  (def- c-ident-p ((s str)) -> bool (and (fx> (len s) 0) (c-ident-at s 0)))
-
-  ;; Check identifier bytes from index `i`.
-  (def- c-ident-at ((s str) (i i64)) -> bool
-    (if (fx>= i (len s)) t
-      (let ((b (byte s i)))
-        (and (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90)) (fx= b 95)
-                 (and (fx> i 0) (fx>= b 48) (fx<= b 57)))
-             (c-ident-at s (fx+ i 1))))))
-
-  ;; True when `s` starts with `pref`.
-  (def- starts-with-p ((s str) (pref str)) -> bool
-    (and (fx>= (len s) (len pref)) (equal (sub s 0 (len pref)) pref)))
+  (def- c-ident-p ((s str)) -> bool (and (fx> (len s) 0) (_cu/c-ident-at s 0)))
 
   ;; True when every rate is positive, unique, and within 1 .. 384000.
   (def- rates-ok-p ((rs (list i64)) (seen (list i64))) -> bool
@@ -430,7 +419,7 @@
            (eb (graph-budget-e g))
            (gb (graph-group-g g)))
       (append
-        (if (and (c-ident-p nm) (not (starts-with-p nm "_adsp_i_"))) nil
+        (if (and (c-ident-p nm) (not (_cu/starts-with-p nm "_adsp_i_"))) nil
           (list "graph name must be a C identifier not starting with '_adsp_i_'"))
         (append
           (if (and (fx>= (graph-max-frames g) 1) (fx<= (graph-max-frames g) 4096)) nil

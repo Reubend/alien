@@ -10,6 +10,7 @@
 
 (module ml.triton_autotune
   (import str :as strx)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import ml.gpu_ir :as ir)
   (import ml.ptx_emit :as pe)
@@ -128,10 +129,6 @@
   (def- min-i64 ((a i64) (b i64)) -> i64
     (if (fx<= a b) a b))
 
-  ;; Returns the maximum of two integers.
-  (def- max-i64 ((a i64) (b i64)) -> i64
-    (if (fx>= a b) a b))
-
   ;; Parses the full decimal field, bounding it before fixed-width arithmetic.
   (def- counter-field ((field str) (prefix str) (suffix str)) -> (? i64)
     (let* ((start (len prefix))
@@ -188,9 +185,9 @@
            (cmem (usage-counter (cdr fields) "" " bytes cmem[0]")))
       (if (or (null regs) (null smem) (null bars) (null cmem))
         nil
-        (make-ptxasstats (max-i64 (ptxasstats-regs stats) regs) (max-i64 (ptxasstats-smem-bytes stats) smem)
+        (make-ptxasstats (_cu/max-i64 (ptxasstats-regs stats) regs) (_cu/max-i64 (ptxasstats-smem-bytes stats) smem)
           (ptxasstats-stack-bytes stats) (ptxasstats-spill-stores stats) (ptxasstats-spill-loads stats)
-          (max-i64 (ptxasstats-barriers stats) bars) (max-i64 (ptxasstats-cmem-bytes stats) cmem)
+          (_cu/max-i64 (ptxasstats-barriers stats) bars) (_cu/max-i64 (ptxasstats-cmem-bytes stats) cmem)
           (ptxasstats-raw-log stats)))))
 
   ;; Fails closed on incomplete properties records, missing usage, or oversized totals.
@@ -295,7 +292,7 @@
                (reg-gran 256)
                (smem-gran 128)
                (max-blocks-sm 32)
-               (warps-per-blk (max-i64 1 (ceil-div threads-per-block 32)))
+               (warps-per-blk (_cu/max-i64 1 (ceil-div threads-per-block 32)))
                (blk-by-warps (fx/ max-warps-sm warps-per-blk))
                (regs-per-warp (if (fx<= regs-per-thread 0)
                                 reg-gran
@@ -314,8 +311,8 @@
 
   ;; Computes arithmetic intensity (FLOPs/byte) for a TileSpec and TileOptConfig.
   (def compute-arith-intensity ((spec tr/TileSpec) (cfg tr/TileOptConfig)) -> f64
-    (let ((bm (f64 (max-i64 1 (tr/tileoptconfig-block-m cfg))))
-          (bn (f64 (max-i64 1 (tr/tileoptconfig-block-n cfg)))))
+    (let ((bm (f64 (_cu/max-i64 1 (tr/tileoptconfig-block-m cfg))))
+          (bn (f64 (_cu/max-i64 1 (tr/tileoptconfig-block-n cfg)))))
       (if (or (eq (tr/tilespec-kind spec) 'matmul-epilogue)
               (eq (tr/tilespec-kind spec) 'flash-attn-fwd))
         (f64/ (f64* bm bn) (f64* 2.0 (f64+ bm bn)))

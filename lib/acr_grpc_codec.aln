@@ -14,6 +14,7 @@
     GrpcSettings grpcsettings-err grpcsettings-has-ht grpcsettings-ht grpcsettings-min-ht
     grpcsettings-iw grpcsettings-mf grpcsettings-ms grpc-settings-has-iws-p grpc-parse-settings)
   (import acr_h2 :as h2)
+  (import common_util :as _cu)
   (import http1_lex :as h1x)
 
   ;; ---------------------------------------------------------------------------
@@ -72,18 +73,6 @@
     (let ((n (len s)) (k (len suffix)))
       (and (fx>= n k) (equal (sub s (fx- n k) n) suffix))))
 
-  ;; Upper-case hexadecimal digit for a nibble.
-  (def- hex-char ((n i64)) -> str
-    (sub "0123456789ABCDEF" n (fx+ n 1)))
-
-  ;; Value of an ASCII hexadecimal digit, or -1.
-  (def- hex-val ((c i64)) -> i64
-    (cond
-      ((and (fx>= c 48) (fx<= c 57)) (fx- c 48))
-      ((and (fx>= c 65) (fx<= c 70)) (fx- c 55))
-      ((and (fx>= c 97) (fx<= c 102)) (fx- c 87))
-      (t -1)))
-
   ;; Percent-encode bytes outside printable ASCII and '%' (gRPC grpc-message encoding), plus a leading
   ;; or trailing space, which RFC 9113 Section 8.2.1 forbids at the edges of a field value.
   (def- pct-enc-loop ((s str) (i i64) (n i64) (acc (list str))) -> str
@@ -92,7 +81,7 @@
       (let ((c (byte s i)))
         (pct-enc-loop s (fx+ i 1) n
           (cons (if (or (fx< c 32) (fx> c 126) (fx= c 37) (and (fx= c 32) (or (fx= i 0) (fx= i (fx- n 1)))))
-                  (cat "%" (hex-char (fxshr c 4)) (hex-char (fxand c 15)))
+                  (cat "%" (_cu/hex-char (fxshr c 4)) (_cu/hex-char (fxand c 15)))
                   (sub s i (fx+ i 1)))
                 acc)))))
 
@@ -106,9 +95,9 @@
       (bytes-concat (reverse acc))
       (let ((c (byte s i)))
         (if (and (fx= c 37) (fx< (fx+ i 2) n)
-                 (fx>= (hex-val (byte s (fx+ i 1))) 0) (fx>= (hex-val (byte s (fx+ i 2))) 0))
+                 (fx>= (_cu/hex-val (byte s (fx+ i 1))) 0) (fx>= (_cu/hex-val (byte s (fx+ i 2))) 0))
           (pct-dec-loop s (fx+ i 3) n
-            (cons (bytes-byte (fxor (fxshl (hex-val (byte s (fx+ i 1))) 4) (hex-val (byte s (fx+ i 2))))) acc))
+            (cons (bytes-byte (fxor (fxshl (_cu/hex-val (byte s (fx+ i 1))) 4) (_cu/hex-val (byte s (fx+ i 2))))) acc))
           (pct-dec-loop s (fx+ i 1) n (cons (sub s i (fx+ i 1)) acc))))))
 
   ;; Decode a percent-encoded grpc-message value.
@@ -275,18 +264,13 @@
       (let* ((k0 (car keys))
              (k (string-downcase k0))
              (v0 (get md k0))
-             (start (md-left v0 0 (len v0)))
+             (start (_cu/md-left v0 0 (len v0)))
              (v (if (ends-with k "-bin") v0 (sub v0 start (md-right v0 start (len v0))))))
         (cond
           ((or (not (md-name-ok k)) (md-reserved k)) (md-to-wire md (cdr keys) acc))
           ((ends-with k "-bin") (md-to-wire md (cdr keys) (cons (cons k (grpc-base64-encode v)) acc)))
           ((md-value-ok v) (md-to-wire md (cdr keys) (cons (cons k v) acc)))
           (t (md-to-wire md (cdr keys) acc))))))
-
-  ;; Trim HTTP optional whitespace from the left of one metadata value.
-  (def- md-left ((s str) (i i64) (end i64)) -> i64
-    (if (and (fx< i end) (or (fx= (byte s i) 32) (fx= (byte s i) 9)))
-      (md-left s (fx+ i 1) end) i))
 
   ;; Trim HTTP optional whitespace from the right of one metadata value.
   (def- md-right ((s str) (start i64) (end i64)) -> i64
@@ -297,7 +281,7 @@
   (def- md-bin-decode ((s str) (i i64) (acc (list str))) -> (list str)
     (let* ((comma (bytes-find-byte s i 44))
            (end (if (fx< comma 0) (len s) comma))
-           (start (md-left s i end))
+           (start (_cu/md-left s i end))
            (v (grpc-base64-decode (sub s start (md-right s start end)))))
       (cond
         ((null v) nil)
@@ -345,7 +329,6 @@
     (let ((c (string-downcase ct)))
       (or (equal c "application/grpc") (starts-with c "application/grpc+") (starts-with c "application/grpc;"))))
 
-
   ;; ---------------------------------------------------------------------------
   ;; HTTP/2 Header Validation & Bounded HPACK Decoding
   ;; ---------------------------------------------------------------------------
@@ -355,7 +338,6 @@
     (err str)
     (pseudo (map str str))
     (headers (map str str)))
-
 
   ;; Per-connection HTTP/2 control-frame and rapid-reset flood counters (CVE-2019-9512/9515, CVE-2023-44487).
   (struct GsFlood (ctl-frames i64) (opened i64) (resets i64))
@@ -390,15 +372,11 @@
       ((let ((c (byte v i))) (or (and (fx< c 32) (not (fx= c 9))) (fx= c 127))) nil)
       (t (hv-ok-loop v (fx+ i 1) n))))
 
-  ;; True for ASCII SP or HTAB.
-  (def- ws-byte-p ((c i64)) -> bool
-    (or (fx= c 32) (fx= c 9)))
-
   ;; RFC 9113 Section 8.2.1 field value check: valid field-content bytes only and no leading or trailing SP/HTAB.
   (def- hv-ok ((v str)) -> bool
     (let ((n (len v)))
       (and (hv-ok-loop v 0 n)
-           (or (fx= n 0) (not (or (ws-byte-p (byte v 0)) (ws-byte-p (byte v (fx- n 1)))))))))
+           (or (fx= n 0) (not (or (_cu/ws-byte-p (byte v 0)) (_cu/ws-byte-p (byte v (fx- n 1)))))))))
 
   ;; True for a lowercase RFC 9110 tchar byte (RFC 9113 Section 8.2.1 regular field-name alphabet).
   (def- hn-tchar-lower-p ((c i64)) -> bool
@@ -420,30 +398,22 @@
       ((let ((c (byte s i))) (or (and (fx>= c 65) (fx<= c 90)) (hn-tchar-lower-p c))) (pseudo-token-loop s (fx+ i 1) n))
       (t nil)))
 
-  ;; True for an ASCII letter (A-Z or a-z).
-  (def- ascii-alpha-p ((c i64)) -> bool
-    (or (and (fx>= c 65) (fx<= c 90)) (and (fx>= c 97) (fx<= c 122))))
-
   ;; True for an RFC 3986 Section 3.1 scheme tail: *(ALPHA / DIGIT / "+" / "-" / ".").
   (def- pseudo-scheme-loop ((s str) (i i64) (n i64)) -> bool
     (cond
       ((fx>= i n) t)
       ((let ((c (byte s i)))
-         (or (ascii-alpha-p c) (and (fx>= c 48) (fx<= c 57)) (fx= c 43) (fx= c 45) (fx= c 46)))
+         (or (_cu/ascii-alpha? c) (and (fx>= c 48) (fx<= c 57)) (fx= c 43) (fx= c 45) (fx= c 46)))
        (pseudo-scheme-loop s (fx+ i 1) n))
       (t nil)))
 
   ;; True for a valid RFC 3986 :scheme pseudo-header.
   (def- pseudo-scheme-ok ((s str)) -> bool
-    (and (fx> (len s) 0) (ascii-alpha-p (byte s 0)) (pseudo-scheme-loop s 1 (len s))))
+    (and (fx> (len s) 0) (_cu/ascii-alpha? (byte s 0)) (pseudo-scheme-loop s 1 (len s))))
 
   ;; True for a valid RFC 9113 Section 8.3.1 :authority or host value (non-empty host[:port]).
   (def- pseudo-authority-ok ((a str)) -> bool
     (and (fx> (len a) 0) (h1x/valid-host-value? a)))
-
-  ;; True for message-framing/routing headers forbidden in trailers (RFC 9110 Section 6.5.1).
-  (def- gs-forbidden-trailer-p ((k str)) -> bool
-    (or (equal k "content-length") (equal k "host") (equal k "te")))
 
   ;; Parse a non-empty decimal content-length value, or -1 if malformed or overflowing.
   (def- gs-parse-clen ((v str)) -> i64
@@ -457,7 +427,7 @@
   (def- pseudo-path-ok ((method str) (scheme str) (path str)) -> bool
     (let ((n (len path))
           (sl (string-downcase scheme)))
-      (and (fx> n 0) (path-ok-loop path 0 n)
+      (and (fx> n 0) (_cu/path-ok-loop path 0 n)
            (or (not (or (equal sl "http") (equal sl "https")))
                (fx= (byte path 0) 47)
                (and (equal method "OPTIONS") (equal path "*"))))))
@@ -496,7 +466,7 @@
              (t (gs-parse-hdrs (cdr pairs) trailers-p nil (gsreqhdrs-with-pseudo r (put ps k v)) frags))))
           ((not (hn-ok-loop k 0 (len k))) (make-gsreqhdrs-err ps hs "invalid header name"))
           ((conn-specific-p k) (make-gsreqhdrs-err ps hs (cat "connection-specific header " k)))
-          ((and trailers-p (gs-forbidden-trailer-p k)) (make-gsreqhdrs-err ps hs (cat "forbidden trailer header " k)))
+          ((and trailers-p (_cu/gs-forbidden-trailer-p k)) (make-gsreqhdrs-err ps hs (cat "forbidden trailer header " k)))
           ((equal k "te")
            (if (or (not (equal v "trailers")) (has frags "te"))
              (make-gsreqhdrs-err ps hs "te other than single trailers")
@@ -651,16 +621,9 @@
       (let ((v (parse-digits s 0 (len s) 0)))
         (if (fx> v 16) -1 v))))
 
-  ;; Check every byte of a request :path from i (visible non-space ASCII only, preventing header injection).
-  (def- path-ok-loop ((s str) (i i64) (n i64)) -> bool
-    (cond
-      ((fx>= i n) t)
-      ((let ((c (byte s i))) (and (fx>= c 33) (fx<= c 126))) (path-ok-loop s (fx+ i 1) n))
-      (t nil)))
-
   ;; True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes.
   (def grpc-path-ok ((path str)) -> bool
-    (and (fx> (len path) 0) (fx= (byte path 0) 47) (path-ok-loop path 0 (len path))))
+    (and (fx> (len path) 0) (fx= (byte path 0) 47) (_cu/path-ok-loop path 0 (len path))))
 
   ;; Summary of one validated RFC 9113 SETTINGS frame applied in O(K + M) instead of O(K * M).
   (struct GrpcSettings

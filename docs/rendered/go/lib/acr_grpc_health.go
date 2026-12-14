@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 30 fns, 7 structs | 16 effectful]
+// [Alien pure view (go) | 29 fns, 7 structs | 16 effectful]
 // effects: spawn=2
 package acr_grpc_health
 
@@ -187,6 +187,8 @@ func alRecvTimeout(ms int64) any { _ = ms; return nil }
 
 // import acr_proto as pb
 
+// import common_util as _cu
+
 // import acr_grpc as grpc
 
 // import result
@@ -226,12 +228,6 @@ func grpcHealthStatusName(status int64) string {
 	}
 }
 
-// True when byte b is a UTF-8 continuation byte (0x80..0xBF).
-// local
-func utf8ContP(b int64) bool {
-	return ((b >= 128) && (b <= 191))
-}
-
 // Validate RFC 3629 UTF-8 encoding of string s over [i, n), rejecting overlongs and surrogates.
 // local
 func utf8ValidLoop(s string, i int64, n int64) bool {
@@ -243,7 +239,7 @@ func utf8ValidLoop(s string, i int64, n int64) bool {
 			return utf8ValidLoop(s, alWrap((i + 1)), n)
 		} else if ((b0 >= 194) && (b0 <= 223)) {
 			return ((alWrap((i + 2)) <= n) &&
-				alTruthy(utf8ContP(alAt(s, alWrap((i + 1))))) &&
+				alTruthy(_cu.utf8ContP(alAt(s, alWrap((i + 1))))) &&
 				alTruthy(utf8ValidLoop(s, alWrap((i + 2)), n)))
 		} else if ((b0 >= 224) && (b0 <= 239)) {
 			return ((alWrap((i + 3)) <= n) &&
@@ -251,7 +247,7 @@ func utf8ValidLoop(s string, i int64, n int64) bool {
 					b1 := alAt(s, alWrap((i + 1)))
 					b2 := alAt(s, alWrap((i + 2)))
 					return alAnd(
-						utf8ContP(b2),
+						_cu.utf8ContP(b2),
 						func() any {
 							return alAnd(
 								func() any {
@@ -260,7 +256,7 @@ func utf8ValidLoop(s string, i int64, n int64) bool {
 									} else if (b0 == 237) {
 										return ((b1 >= 128) && (b1 <= 159))
 									} else {
-										return utf8ContP(b1)
+										return _cu.utf8ContP(b1)
 									}
 								}(),
 								func() any {
@@ -277,10 +273,10 @@ func utf8ValidLoop(s string, i int64, n int64) bool {
 					b2 := alAt(s, alWrap((i + 2)))
 					b3 := alAt(s, alWrap((i + 3)))
 					return alAnd(
-						utf8ContP(b2),
+						_cu.utf8ContP(b2),
 						func() any {
 							return alAnd(
-								utf8ContP(b3),
+								_cu.utf8ContP(b3),
 								func() any {
 									return alAnd(
 										func() any {
@@ -289,7 +285,7 @@ func utf8ValidLoop(s string, i int64, n int64) bool {
 											} else if (b0 == 244) {
 												return ((b1 >= 128) && (b1 <= 143))
 											} else {
-												return utf8ContP(b1)
+												return _cu.utf8ContP(b1)
 											}
 										}(),
 										func() any {
@@ -325,7 +321,7 @@ func findLastField(fields []pb.Protofield, num int64, best *pb.Protofield) *pb.P
 // Step backward from cut while pointing at a UTF-8 continuation byte so truncation stays valid UTF-8.
 // local
 func utf8TruncPos(s string, cut int64) int64 {
-	if ((cut <= 0) || (!(alTruthy(utf8ContP(alAt(s, cut)))))) {
+	if ((cut <= 0) || (!(alTruthy(_cu.utf8ContP(alAt(s, cut)))))) {
 		return cut
 	} else {
 		return utf8TruncPos(s, alWrap((cut - 1)))

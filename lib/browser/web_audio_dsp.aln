@@ -34,6 +34,7 @@
     web-audio-topo-order web-audio-lower-graph web-audio-compile-wasm)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import ml.math_pure :as mp)
   (import browser.web_audio_rt :as wrt)
   (import audio_rt.f32_exact :as fe)
@@ -165,15 +166,7 @@
           (t (all-finite-p (cdr xs)))))
 
   ;; True when `s` is a valid non-empty C identifier.
-  (def- c-ident-p ((s str)) -> bool (and (fx> (len s) 0) (c-ident-at s 0)))
-
-  ;; Check identifier bytes from index `i`.
-  (def- c-ident-at ((s str) (i i64)) -> bool
-    (if (fx>= i (len s)) t
-      (let ((b (byte s i)))
-        (and (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90)) (fx= b 95)
-                 (and (fx> i 0) (fx>= b 48) (fx<= b 57)))
-             (c-ident-at s (fx+ i 1))))))
+  (def- c-ident-p ((s str)) -> bool (and (fx> (len s) 0) (_cu/c-ident-at s 0)))
 
   ;; Validate decoded audio asset header against the 3,840,000-frame cap in `browser.web_audio_rt`.
   (def web-audio-validate-asset ((encoded-bytes i64) (rate i64) (channels i64) (frames i64)

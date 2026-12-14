@@ -14,6 +14,7 @@
 
 (module ml.cuda_moe_gate_dispatch
   (import ml.cuda_moe_route_fused :as mr)
+  (import common_util :as _cu)
   (export MoeGateDispatchCfg make-moegatedispatchcfg moegatedispatchcfg-p
           moegatedispatchcfg-dt moegatedispatchcfg-n-tok moegatedispatchcfg-d-model
           moegatedispatchcfg-n-experts moegatedispatchcfg-top-k
@@ -45,12 +46,9 @@
   ;; Live compiled plan handle.
   (struct MgdHandle (pid i64) (plan MgdPlan) (kids (map str i64)))
 
-  ;; True when dt is bf16, f16, or f32.
-  (def- dt-ok-p ((dt sym)) -> bool (or (eq dt 'bf16) (eq dt 'f16) (eq dt 'f32)))
-
   ;; Fail closed on bad dtype or arch.
   (def- check-dt! ((dt sym)) -> bool
-    (if (dt-ok-p dt) t (error (cat "cuda_moe_gate_dispatch: bad dt " (str dt)))))
+    (if (_cu/dt-ok-p dt) t (error (cat "cuda_moe_gate_dispatch: bad dt " (str dt)))))
   (def- check-arch! ((arch str)) -> bool
     (if (or (equal arch "sm_80") (equal arch "sm_90")) t
       (error (cat "cuda_moe_gate_dispatch: bad arch " arch))))
@@ -61,7 +59,7 @@
           (d (moegatedispatchcfg-d-model c)) (e (moegatedispatchcfg-n-experts c))
           (k (moegatedispatchcfg-top-k c)) (a (moegatedispatchcfg-aux-alpha c)))
       (cond
-        ((not (dt-ok-p dt)) "dt must be bf16, f16, or f32")
+        ((not (_cu/dt-ok-p dt)) "dt must be bf16, f16, or f32")
         ((or (fx< n 1) (fx> n 262144)) "n-tok must be in [1, 262144]")
         ((or (fx< d 1) (fx> d 16384)) "d-model must be in [1, 16384]")
         ((or (fx< e 2) (fx> e 64)) "n-experts must be in [2, 64]")
@@ -72,31 +70,23 @@
   ;; True when c is valid.
   (def mgd-cfg-ok-p ((c MoeGateDispatchCfg)) -> bool (equal (mgd-cfg-ok c) ""))
 
-  ;; Dtype helpers.
-  (def- dt-tag ((dt sym)) -> str (cond ((eq dt 'bf16) "bf16") ((eq dt 'f16) "f16") (t "f32")))
-  (def- elem-shift ((dt sym)) -> i64 (if (eq dt 'f32) 2 1))
-  (def- elem-mask ((dt sym)) -> i64 (if (eq dt 'f32) 3 1))
   (def- cdiv ((a i64) (b i64)) -> i64 (fx/ (fx+ a (fx- b 1)) b))
   (def- join-nl ((ls (list str))) -> str (string-join ls "\n"))
   (def- flatmap ((f (fn (any) (list any))) (xs (list any))) -> (list any)
     (if (null xs) nil (append (funcall f (car xs)) (flatmap f (cdr xs)))))
 
   ;; Kernel entry names.
-  (def mgd-gate-name ((dt sym)) -> str (check-dt! dt) (cat "mgd_gate_topk_" (dt-tag dt)))
+  (def mgd-gate-name ((dt sym)) -> str (check-dt! dt) (cat "mgd_gate_topk_" (_cu/dt-tag dt)))
   (def mgd-aux-s1-name () -> str "mgd_aux_s1")
   (def mgd-aux-s2-name () -> str "mgd_aux_s2")
   (def mgd-aux-s3-name () -> str "mgd_aux_s3")
-  (def mgd-perm-name ((dt sym)) -> str (check-dt! dt) (cat "mgd_permute_" (dt-tag dt)))
-  (def mgd-unperm-name ((dt sym)) -> str (check-dt! dt) (cat "mgd_unpermute_" (dt-tag dt)))
+  (def mgd-perm-name ((dt sym)) -> str (check-dt! dt) (cat "mgd_permute_" (_cu/dt-tag dt)))
+  (def mgd-unperm-name ((dt sym)) -> str (check-dt! dt) (cat "mgd_unpermute_" (_cu/dt-tag dt)))
 
   ;; PTX module header & slice/buffer helpers.
   (def- ptx-hdr ((arch str)) -> (list str)
     (check-arch! arch)
     (list (if (equal arch "sm_90") ".version 8.5" ".version 7.8") (cat ".target " arch) ".address_size 64"))
-
-  (def- ld-sl ((idx i64) (rp str) (rl str)) -> (list str)
-    (list (cat "  ld.param.u64 " rp ", [p" (str idx) "];")
-          (cat "  ld.param.u64 " rl ", [n" (str idx) "];")))
 
   (def- chk-cta ((bx i64)) -> (list str)
     (list
@@ -105,29 +95,6 @@
       "  mov.u32 %r0, %ntid.z; setp.ne.u32 %p0, %r0, 1; @%p0 trap;"
       "  mov.u32 %r0, %nctaid.y; setp.ne.u32 %p0, %r0, 1; @%p0 trap;"
       "  mov.u32 %r0, %nctaid.z; setp.ne.u32 %p0, %r0, 1; @%p0 trap;"))
-
-  (def- chk-buf ((rp str) (rl str) (req str) (mask i64)) -> (list str)
-    (list (cat "  setp.eq.u64 %p0, " rp ", 0; @%p0 trap;")
-          (cat "  and.b64 %rd30, " rp ", " (str mask) "; setp.ne.u64 %p0, %rd30, 0; @%p0 trap;")
-          (cat "  setp.lt.u64 %p0, " rl ", " req "; @%p0 trap;")))
-
-  (def- ld-elem ((dt sym) (addr str) (dst str)) -> (list str)
-    (cond
-      ((eq dt 'f32) (list (cat "  ld.global.f32 " dst ", [" addr "];")))
-      ((eq dt 'bf16)
-       (list (cat "  ld.global.u16 %h0, [" addr "];")
-             (cat "  cvt.u32.u16 %r48, %h0; shl.b32 %r48, %r48, 16; mov.b32 " dst ", %r48;")))
-      (t (list (cat "  ld.global.b16 %h0, [" addr "];")
-               (cat "  cvt.f32.f16 " dst ", %h0;")))))
-
-  (def- st-elem ((dt sym) (addr str) (src str)) -> (list str)
-    (cond
-      ((eq dt 'f32) (list (cat "  st.global.f32 [" addr "], " src ";")))
-      ((eq dt 'bf16)
-       (list (cat "  cvt.rn.bf16.f32 %h0, " src ";")
-             (cat "  st.global.b16 [" addr "], %h0;")))
-      (t (list (cat "  cvt.rn.f16.f32 %h0, " src ";")
-               (cat "  st.global.b16 [" addr "], %h0;")))))
 
   ;; ---------------------------------------------------------------------------
   ;; Kernel 1: mgd_gate_topk_{dt} (256 threads/CTA, 1 thread per token!)
@@ -138,7 +105,7 @@
   ;; Emit PTX for mgd_gate_topk_{dt}.
   (def mgd-gate-ptx ((arch str) (dt sym)) -> str
     (check-dt! dt)
-    (let ((sh (elem-shift dt)) (mk (elem-mask dt)))
+    (let ((sh (_cu/elem-shift dt)) (mk (_cu/elem-mask dt)))
       (join-nl
         (append
           (ptx-hdr arch)
@@ -161,12 +128,12 @@
             "  setp.lt.u32 %p0, %r2, 2; @%p0 trap; setp.gt.u32 %p0, %r2, 64; @%p0 trap;"
             "  setp.eq.u32 %p0, %r3, 0; @%p0 trap; setp.gt.u32 %p0, %r3, 8; @%p0 trap;"
             "  setp.gt.u32 %p0, %r3, %r2; @%p0 trap; setp.gt.u32 %p0, %r4, 1; @%p0 trap;")
-          (ld-sl 0 "%rd0" "%rd1") (ld-sl 1 "%rd2" "%rd3")
-          (ld-sl 2 "%rd4" "%rd5") (ld-sl 3 "%rd6" "%rd7")
+          (_cu/ld-sl 0 "%rd0" "%rd1") (_cu/ld-sl 1 "%rd2" "%rd3")
+          (_cu/ld-sl 2 "%rd4" "%rd5") (_cu/ld-sl 3 "%rd6" "%rd7")
           (list "  mul.wide.u32 %rd8, %r1, %r2; mul.wide.u32 %rd9, %r1, %r3;"
                 "  setp.gt.u64 %p0, %rd9, 2147483647; @%p0 trap;")
-          (chk-buf "%rd0" "%rd1" "%rd8" mk) (chk-buf "%rd2" "%rd3" "%rd9" 3)
-          (chk-buf "%rd4" "%rd5" "%rd9" 3)  (chk-buf "%rd6" "%rd7" "%rd8" 3)
+          (_cu/chk-buf "%rd0" "%rd1" "%rd8" mk) (_cu/chk-buf "%rd2" "%rd3" "%rd9" 3)
+          (_cu/chk-buf "%rd4" "%rd5" "%rd9" 3)  (_cu/chk-buf "%rd6" "%rd7" "%rd8" 3)
           (list
             "  mov.u32 %r5, %ctaid.x; mov.u32 %r6, %tid.x; mov.u32 %r8, %nctaid.x;"
             "  mul.wide.u32 %rd23, %r5, 256; cvt.u64.u32 %rd24, %r6; add.u64 %rd23, %rd23, %rd24;"
@@ -184,7 +151,7 @@
             "  setp.ge.u32 %p0, %r9, %r2; @%p0 bra L_GT_EXP0;"
             "  cvt.u64.u32 %rd13, %r9;"
             (cat "  shl.b64 %rd13, %rd13, " (str sh) "; add.u64 %rd13, %rd11, %rd13;"))
-          (ld-elem dt "%rd13" "%f1")
+          (_cu/ld-elem dt "%rd13" "%f1")
           (list
             "  max.NaN.f32 %f0, %f0, %f1; add.u32 %r9, %r9, 1; bra L_GT_MAX;"
             ;; Pass 2: sum exp & store unnormalized exp into probs[tok, e]
@@ -194,7 +161,7 @@
             "  setp.ge.u32 %p0, %r9, %r2; @%p0 bra L_GT_NORM0;"
             "  cvt.u64.u32 %rd13, %r9;"
             (cat "  shl.b64 %rd13, %rd13, " (str sh) "; add.u64 %rd13, %rd11, %rd13;"))
-          (ld-elem dt "%rd13" "%f1")
+          (_cu/ld-elem dt "%rd13" "%f1")
           (list
             "  sub.f32 %f1, %f1, %f0; mul.f32 %f1, %f1, 0f3fb8aa3b; ex2.approx.f32 %f1, %f1;"
             "  add.f32 %f2, %f2, %f1;"
@@ -273,14 +240,14 @@
           "  setp.lt.u32 %p0, %r2, 2; @%p0 trap; setp.gt.u32 %p0, %r2, 64; @%p0 trap;"
           "  setp.eq.u32 %p0, %r3, 0; @%p0 trap; setp.gt.u32 %p0, %r3, 8; @%p0 trap;"
           "  setp.gt.u32 %p0, %r3, %r2; @%p0 trap;")
-        (ld-sl 0 "%rd0" "%rd1") (ld-sl 1 "%rd2" "%rd3")
-        (ld-sl 2 "%rd4" "%rd5") (ld-sl 3 "%rd6" "%rd7")
+        (_cu/ld-sl 0 "%rd0" "%rd1") (_cu/ld-sl 1 "%rd2" "%rd3")
+        (_cu/ld-sl 2 "%rd4" "%rd5") (_cu/ld-sl 3 "%rd6" "%rd7")
         (list
           "  mul.wide.u32 %rd8, %r1, %r3; mul.wide.u32 %rd9, %r1, %r2;"
           "  setp.gt.u64 %p0, %rd8, 2147483647; @%p0 trap;"
           "  mul.wide.u32 %rd10, %r2, 64;")
-        (chk-buf "%rd0" "%rd1" "%rd8" 3)  (chk-buf "%rd2" "%rd3" "%rd9" 3)
-        (chk-buf "%rd4" "%rd5" "%rd10" 3) (chk-buf "%rd6" "%rd7" "%rd10" 3)
+        (_cu/chk-buf "%rd0" "%rd1" "%rd8" 3)  (_cu/chk-buf "%rd2" "%rd3" "%rd9" 3)
+        (_cu/chk-buf "%rd4" "%rd5" "%rd10" 3) (_cu/chk-buf "%rd6" "%rd7" "%rd10" 3)
         (list
           "  mov.u32 %r4, %tid.x; setp.ge.u32 %p0, %r4, %r2; @%p0 bra L_S1_DONE;"
           "  mov.u32 %r5, %ctaid.x; add.u32 %r6, %r5, 1;"
@@ -343,15 +310,15 @@
           "  mul.wide.u32 %rd16, %r1, %r3; setp.gt.u64 %p0, %rd16, 2147483647; @%p0 trap;"
           "  setp.ltu.f32 %p0, %f0, 0f00000000; @%p0 trap;"
           "  setp.geu.f32 %p0, %f0, 0f7f800000; @%p0 trap;")
-        (ld-sl 0 "%rd0" "%rd1") (ld-sl 1 "%rd2" "%rd3")
-        (ld-sl 2 "%rd4" "%rd5") (ld-sl 3 "%rd6" "%rd7")
-        (ld-sl 4 "%rd8" "%rd9") (ld-sl 5 "%rd10" "%rd11")
+        (_cu/ld-sl 0 "%rd0" "%rd1") (_cu/ld-sl 1 "%rd2" "%rd3")
+        (_cu/ld-sl 2 "%rd4" "%rd5") (_cu/ld-sl 3 "%rd6" "%rd7")
+        (_cu/ld-sl 4 "%rd8" "%rd9") (_cu/ld-sl 5 "%rd10" "%rd11")
         (list
           "  mul.wide.u32 %rd12, %r2, 64; cvt.u64.u32 %rd13, %r2;"
           "  add.u64 %rd14, %rd13, 1; mov.u64 %rd15, 1;")
-        (chk-buf "%rd0" "%rd1" "%rd12" 3) (chk-buf "%rd2" "%rd3" "%rd12" 3)
-        (chk-buf "%rd4" "%rd5" "%rd13" 3) (chk-buf "%rd6" "%rd7" "%rd14" 3)
-        (chk-buf "%rd8" "%rd9" "%rd12" 3) (chk-buf "%rd10" "%rd11" "%rd15" 3)
+        (_cu/chk-buf "%rd0" "%rd1" "%rd12" 3) (_cu/chk-buf "%rd2" "%rd3" "%rd12" 3)
+        (_cu/chk-buf "%rd4" "%rd5" "%rd13" 3) (_cu/chk-buf "%rd6" "%rd7" "%rd14" 3)
+        (_cu/chk-buf "%rd8" "%rd9" "%rd12" 3) (_cu/chk-buf "%rd10" "%rd11" "%rd15" 3)
         (list
           "  mov.u32 %r4, %tid.x; setp.ge.u32 %p1, %r4, %r2;"
           "  mov.u32 %r5, 0; mov.f64 %fd0, 0d0000000000000000; @%p1 bra L_S2_ST;"
@@ -422,11 +389,11 @@
           "  setp.lt.u32 %p0, %r2, 2; @%p0 trap; setp.gt.u32 %p0, %r2, 64; @%p0 trap;"
           "  setp.eq.u32 %p0, %r3, 0; @%p0 trap; setp.gt.u32 %p0, %r3, 8; @%p0 trap;"
           "  setp.gt.u32 %p0, %r3, %r2; @%p0 trap;")
-        (ld-sl 0 "%rd0" "%rd1") (ld-sl 1 "%rd2" "%rd3") (ld-sl 2 "%rd4" "%rd5")
+        (_cu/ld-sl 0 "%rd0" "%rd1") (_cu/ld-sl 1 "%rd2" "%rd3") (_cu/ld-sl 2 "%rd4" "%rd5")
         (list "  mul.wide.u32 %rd6, %r1, %r3; setp.gt.u64 %p0, %rd6, 2147483647; @%p0 trap;"
               "  mul.wide.u32 %rd7, %r2, 64;")
-        (chk-buf "%rd0" "%rd1" "%rd6" 3) (chk-buf "%rd2" "%rd3" "%rd7" 3)
-        (chk-buf "%rd4" "%rd5" "%rd6" 3)
+        (_cu/chk-buf "%rd0" "%rd1" "%rd6" 3) (_cu/chk-buf "%rd2" "%rd3" "%rd7" 3)
+        (_cu/chk-buf "%rd4" "%rd5" "%rd6" 3)
         (list
           "  mov.u32 %r4, %tid.x; setp.ge.u32 %p0, %r4, %r2; @%p0 bra L_S3_DONE;"
           "  mov.u32 %r5, %ctaid.x; add.u32 %r6, %r5, 1;"
@@ -454,7 +421,7 @@
   ;; Emit PTX for mgd_permute_{dt}.
   (def mgd-perm-ptx ((arch str) (dt sym)) -> str
     (check-dt! dt)
-    (let ((sh (elem-shift dt)) (mk (elem-mask dt)))
+    (let ((sh (_cu/elem-shift dt)) (mk (_cu/elem-mask dt)))
       (join-nl
         (append
           (ptx-hdr arch)
@@ -476,15 +443,15 @@
             "  ld.param.u32 %r1, [sN]; ld.param.u32 %r2, [sD]; ld.param.u32 %r3, [sK];"
             "  setp.eq.u32 %p0, %r1, 0; @%p0 trap; setp.eq.u32 %p0, %r2, 0; @%p0 trap;"
             "  setp.eq.u32 %p0, %r3, 0; @%p0 trap; setp.gt.u32 %p0, %r2, 2147483647; @%p0 trap;")
-          (ld-sl 0 "%rd0" "%rd1") (ld-sl 1 "%rd2" "%rd3") (ld-sl 2 "%rd4" "%rd5")
-          (ld-sl 3 "%rd6" "%rd7") (ld-sl 4 "%rd8" "%rd9")
+          (_cu/ld-sl 0 "%rd0" "%rd1") (_cu/ld-sl 1 "%rd2" "%rd3") (_cu/ld-sl 2 "%rd4" "%rd5")
+          (_cu/ld-sl 3 "%rd6" "%rd7") (_cu/ld-sl 4 "%rd8" "%rd9")
           (list
             "  mul.wide.u32 %rd10, %r1, %r2; mul.wide.u32 %rd11, %r1, %r3;"
             "  setp.gt.u64 %p0, %rd11, 2147483647; @%p0 trap;"
             "  cvt.u32.u64 %r4, %rd11; mul.wide.u32 %rd12, %r4, %r2;")
-          (chk-buf "%rd0" "%rd1" "%rd10" mk) (chk-buf "%rd2" "%rd3" "%rd11" 3)
-          (chk-buf "%rd4" "%rd5" "%rd11" 3)  (chk-buf "%rd6" "%rd7" "%rd12" mk)
-          (chk-buf "%rd8" "%rd9" "%rd11" 3)
+          (_cu/chk-buf "%rd0" "%rd1" "%rd10" mk) (_cu/chk-buf "%rd2" "%rd3" "%rd11" 3)
+          (_cu/chk-buf "%rd4" "%rd5" "%rd11" 3)  (_cu/chk-buf "%rd6" "%rd7" "%rd12" mk)
+          (_cu/chk-buf "%rd8" "%rd9" "%rd11" 3)
           (list
             "  mov.u32 %r5, %ctaid.x; mov.u32 %r7, %tid.x;"
             "  cvt.u64.u32 %rd13, %r2;" (cat "  shl.b64 %rd13, %rd13, " (str sh) ";")
@@ -531,7 +498,7 @@
   ;; Emit PTX for mgd_unpermute_{dt}.
   (def mgd-unperm-ptx ((arch str) (dt sym)) -> str
     (check-dt! dt)
-    (let ((sh (elem-shift dt)) (mk (elem-mask dt)))
+    (let ((sh (_cu/elem-shift dt)) (mk (_cu/elem-mask dt)))
       (join-nl
         (append
           (ptx-hdr arch)
@@ -552,13 +519,13 @@
             "  ld.param.u32 %r1, [sN]; ld.param.u32 %r2, [sD]; ld.param.u32 %r3, [sK];"
             "  setp.eq.u32 %p0, %r1, 0; @%p0 trap; setp.eq.u32 %p0, %r2, 0; @%p0 trap;"
             "  setp.eq.u32 %p0, %r3, 0; @%p0 trap; setp.gt.u32 %p0, %r2, 2147483647; @%p0 trap;")
-          (ld-sl 0 "%rd0" "%rd1") (ld-sl 1 "%rd2" "%rd3")
-          (ld-sl 2 "%rd4" "%rd5") (ld-sl 3 "%rd6" "%rd7")
+          (_cu/ld-sl 0 "%rd0" "%rd1") (_cu/ld-sl 1 "%rd2" "%rd3")
+          (_cu/ld-sl 2 "%rd4" "%rd5") (_cu/ld-sl 3 "%rd6" "%rd7")
           (list
             "  mul.wide.u32 %rd9, %r1, %r3; setp.gt.u64 %p0, %rd9, 2147483647; @%p0 trap;"
             "  cvt.u32.u64 %r4, %rd9; mul.wide.u32 %rd8, %r4, %r2; mul.wide.u32 %rd10, %r1, %r2;")
-          (chk-buf "%rd0" "%rd1" "%rd8" mk) (chk-buf "%rd2" "%rd3" "%rd9" 3)
-          (chk-buf "%rd4" "%rd5" "%rd9" 3)  (chk-buf "%rd6" "%rd7" "%rd10" mk)
+          (_cu/chk-buf "%rd0" "%rd1" "%rd8" mk) (_cu/chk-buf "%rd2" "%rd3" "%rd9" 3)
+          (_cu/chk-buf "%rd4" "%rd5" "%rd9" 3)  (_cu/chk-buf "%rd6" "%rd7" "%rd10" mk)
           (list
             "  mov.u32 %r5, %ctaid.x; mov.u32 %r7, %tid.x;"
             "L_UP_TOK:"
@@ -578,12 +545,12 @@
             "  add.u64 %rd17, %rd14, %rd15; ld.global.f32 %f1, [%rd17];"
             "  mul.wide.u32 %rd18, %r10, %r2; cvt.u64.u32 %rd19, %r8; add.u64 %rd18, %rd18, %rd19;"
             (cat "  shl.b64 %rd18, %rd18, " (str sh) "; add.u64 %rd18, %rd0, %rd18;"))
-          (ld-elem dt "%rd18" "%f2")
+          (_cu/ld-elem dt "%rd18" "%f2")
           (list
             "  fma.rn.f32 %f0, %f1, %f2, %f0; add.u32 %r9, %r9, 1; bra L_UP_K;"
             "L_UP_ST:"
             "  cvt.u64.u32 %rd20, %r8;" (cat "  shl.b64 %rd20, %rd20, " (str sh) "; add.u64 %rd20, %rd11, %rd20;"))
-          (st-elem dt "%rd20" "%f0")
+          (_cu/st-elem dt "%rd20" "%f0")
           (list
             "  add.u32 %r8, %r8, 256; bra L_UP_D;"
             "L_UP_NEXT:"
@@ -608,18 +575,14 @@
   ;; PLAN_CREATE Builders & CUDA-Graph Plan Lifecycles
   ;; ---------------------------------------------------------------------------
 
-  (def- rd ((dt sym) (ref str)) -> str (cat "r:" (dt-tag dt) ":" ref))
-  (def- wr ((dt sym) (ref str)) -> str (cat "w:" (dt-tag dt) ":" ref))
-  (def- u32a ((v i64)) -> str (cat "s:u32:" (str v)))
+  (def- rd ((dt sym) (ref str)) -> str (cat "r:" (_cu/dt-tag dt) ":" ref))
+  (def- wr ((dt sym) (ref str)) -> str (cat "w:" (_cu/dt-tag dt) ":" ref))
   (def- f32a ((v f64)) -> str
     (let ((av (if (f64< v 0.0) (f64- 0.0 v) v)))
       (if (not (f64> av 7.006492321624085e-46)) "s:f32:0.0" (cat "s:f32:" (str v)))))
 
   (def- check-cfg! ((c MoeGateDispatchCfg)) -> bool
     (let ((m (mgd-cfg-ok c))) (if (equal m "") t (error (cat "cuda_moe_gate_dispatch: " m)))))
-
-  (def- zip-reg-map ((ns (list str)) (rs (list i64)) (acc (map str i64))) -> (map str i64)
-    (if (or (null ns) (null rs)) acc (zip-reg-map (cdr ns) (cdr rs) (put acc (car ns) (car rs)))))
 
   ;; Input/output keys for dispatch and combine plans.
   (def mgd-dispatch-input-keys () -> (list str) (list "x" "gate_logits"))
@@ -651,27 +614,27 @@
            (p10 (mr/pe-klaunch "mgd" p9c kids (mgd-gate-name dt) (list gx-g 1 1) 256
                   (list (rd dt r-g) (cat "w:i32:" (mr/pe-rref r-ti))
                         (cat "w:f32:" (mr/pe-rref r-tw)) (cat "w:f32:" (mr/pe-rref r-pr))
-                        (u32a n) (u32a e) (u32a k) (u32a (if (moegatedispatchcfg-renorm c) 1 0)))))
+                        (_cu/u32a n) (_cu/u32a e) (_cu/u32a k) (_cu/u32a (if (moegatedispatchcfg-renorm c) 1 0)))))
            (p11a (mr/pe-klaunch "mgd" p10 kids (mgd-aux-s1-name) (list 64 1 1) 64
                    (list (cat "r:i32:" (mr/pe-rref r-ti)) (cat "r:f32:" (mr/pe-rref r-pr))
                          (cat "w:i32:" (mr/pe-rref r-pc)) (cat "w:f32:" (mr/pe-rref r-pp))
-                         (u32a n) (u32a e) (u32a k))))
+                         (_cu/u32a n) (_cu/u32a e) (_cu/u32a k))))
            (p11b (mr/pe-klaunch "mgd" p11a kids (mgd-aux-s2-name) (list 1 1 1) 64
                    (list (cat "r:i32:" (mr/pe-rref r-pc)) (cat "r:f32:" (mr/pe-rref r-pp))
                          (cat "w:i32:" (mr/pe-rref r-cnt)) (cat "w:i32:" (mr/pe-rref r-off))
                          (cat "w:i32:" (mr/pe-rref r-po)) (cat "w:f32:" (mr/pe-rref r-aux))
-                         (u32a n) (u32a e) (u32a k) (f32a (moegatedispatchcfg-aux-alpha c)))))
+                         (_cu/u32a n) (_cu/u32a e) (_cu/u32a k) (f32a (moegatedispatchcfg-aux-alpha c)))))
            (p11c (mr/pe-klaunch "mgd" p11b kids (mgd-aux-s3-name) (list 64 1 1) 64
                    (list (cat "r:i32:" (mr/pe-rref r-ti)) (cat "r:i32:" (mr/pe-rref r-po))
-                         (cat "w:i32:" (mr/pe-rref r-sm)) (u32a n) (u32a e) (u32a k))))
+                         (cat "w:i32:" (mr/pe-rref r-sm)) (_cu/u32a n) (_cu/u32a e) (_cu/u32a k))))
            (gx-p (if (fx> nk 65535) 65535 nk))
            (p12 (mr/pe-klaunch "mgd" p11c kids (mgd-perm-name dt) (list gx-p 1 1) 256
                   (list (rd dt r-x) (cat "r:i32:" (mr/pe-rref r-sm))
                         (cat "r:f32:" (mr/pe-rref r-tw)) (wr dt (mr/pe-rref r-xp))
-                        (cat "w:f32:" (mr/pe-rref r-wp)) (u32a n) (u32a d) (u32a k))))
+                        (cat "w:f32:" (mr/pe-rref r-wp)) (_cu/u32a n) (_cu/u32a d) (_cu/u32a k))))
            (oregs (list r-xp r-wp r-ti r-tw r-cnt r-off r-sm r-aux))
            (onames (mgd-dispatch-output-keys)))
-      (make-mgdplan (reverse (mr/mpe-rev p12)) oregs onames (zip-reg-map onames oregs (map)))))
+      (make-mgdplan (reverse (mr/mpe-rev p12)) oregs onames (_cu/zip-reg-map onames oregs (map)))))
 
   ;; Build fused MoE Unpermute Weighted Combine PLAN_CREATE bundle.
   (def mgd-combine-plan-build ((c MoeGateDispatchCfg) (refs (map str str)) (kids (map str i64))) -> MgdPlan
@@ -685,9 +648,9 @@
            (gx (if (fx> n 65535) 65535 n))
            (p2 (mr/pe-klaunch "mgd" p1 kids (mgd-unperm-name dt) (list gx 1 1) 256
                  (list (rd dt r-yp) (cat "r:i32:" r-sm) (cat "r:f32:" r-tw)
-                       (wr dt (mr/pe-rref r-yo)) (u32a n) (u32a d) (u32a k))))
+                       (wr dt (mr/pe-rref r-yo)) (_cu/u32a n) (_cu/u32a d) (_cu/u32a k))))
            (oregs (list r-yo)) (onames (mgd-combine-output-keys)))
-      (make-mgdplan (reverse (mr/mpe-rev p2)) oregs onames (zip-reg-map onames oregs (map)))))
+      (make-mgdplan (reverse (mr/mpe-rev p2)) oregs onames (_cu/zip-reg-map onames oregs (map)))))
 
   (def- (load-ks! !e)
     ((load-k (fn (str str i64) (pair sym any) !e)) (ks (list MgdKernel)) (acc (map str i64))) -> (pair sym any) !e

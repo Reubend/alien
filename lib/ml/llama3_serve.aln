@@ -20,6 +20,7 @@
 
 (module ml.llama3_serve
   (import str :as s)
+  (import common_util :as _cu)
   (import sh :as sh)
   (import sjson :as sj)
   (import ml.runtime :as rt)
@@ -162,10 +163,6 @@
   (def- q-width ((c L3Config)) -> i64
     (fx* (l3config-n-heads c) (l3config-head-dim c)))
 
-  ;; HF parameter name helpers.
-  (def- lname ((l i64) (suffix str)) -> str
-    (cat "model.layers." (str l) "." suffix))
-
   ;; Accumulates (name shape mean std) for every parameter of layers l..n-1 (reversed). Residual output
   ;; projections use the Megatron / GPT-2 scaled init 0.02 / sqrt(2 * n-layers).
   (def- layer-params ((c L3Config) (l i64) (acc (list any))) -> (list any)
@@ -174,15 +171,15 @@
       (let* ((d (l3config-dim c)) (f (l3config-ffn c)) (q (q-width c)) (kv (kv-width c))
              (os (f64/ 0.02 (f64sqrt (f64 (fx* 2 (l3config-n-layers c)))))))
         (layer-params c (fx+ l 1)
-                      (append (list (list (lname l "mlp.down_proj.weight") (list d f) 0.0 os)
-                                    (list (lname l "mlp.up_proj.weight") (list f d) 0.0 0.02)
-                                    (list (lname l "mlp.gate_proj.weight") (list f d) 0.0 0.02)
-                                    (list (lname l "self_attn.o_proj.weight") (list d q) 0.0 os)
-                                    (list (lname l "self_attn.v_proj.weight") (list kv d) 0.0 0.02)
-                                    (list (lname l "self_attn.k_proj.weight") (list kv d) 0.0 0.02)
-                                    (list (lname l "self_attn.q_proj.weight") (list q d) 0.0 0.02)
-                                    (list (lname l "post_attention_layernorm.weight") (list d) 1.0 0.05)
-                                    (list (lname l "input_layernorm.weight") (list d) 1.0 0.05))
+                      (append (list (list (_cu/lname l "mlp.down_proj.weight") (list d f) 0.0 os)
+                                    (list (_cu/lname l "mlp.up_proj.weight") (list f d) 0.0 0.02)
+                                    (list (_cu/lname l "mlp.gate_proj.weight") (list f d) 0.0 0.02)
+                                    (list (_cu/lname l "self_attn.o_proj.weight") (list d q) 0.0 os)
+                                    (list (_cu/lname l "self_attn.v_proj.weight") (list kv d) 0.0 0.02)
+                                    (list (_cu/lname l "self_attn.k_proj.weight") (list kv d) 0.0 0.02)
+                                    (list (_cu/lname l "self_attn.q_proj.weight") (list q d) 0.0 0.02)
+                                    (list (_cu/lname l "post_attention_layernorm.weight") (list d) 1.0 0.05)
+                                    (list (_cu/lname l "input_layernorm.weight") (list d) 1.0 0.05))
                               acc)))))
 
   ;; Every HF parameter as (name shape init-mean init-std), embeddings first; lm-std is the LM head init std.
@@ -192,17 +189,13 @@
                     (list (list "model.norm.weight" (list (l3config-dim c)) 1.0 0.05)
                           (list "lm_head.weight" (list (l3config-vocab c) (l3config-dim c)) 0.0 lm-std)))))
 
-  ;; Product of a shape.
-  (def- prod ((xs (list i64))) -> i64
-    (if (null xs) 1 (fx* (car xs) (prod (cdr xs)))))
-
   ;; Total parameter count of a configuration.
   (def l3-param-count ((c L3Config)) -> i64
     (sum-params (l3-param-names c 0.02) 0))
 
   ;; Sums parameter element counts.
   (def- sum-params ((ps (list any)) (acc i64)) -> i64
-    (if (null ps) acc (sum-params (cdr ps) (fx+ acc (prod (nth 1 (car ps)))))))
+    (if (null ps) acc (sum-params (cdr ps) (fx+ acc (_cu/prod (nth 1 (car ps)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Transport: S1 shared-ring RPCs (socket fallback) that raise on error
@@ -278,11 +271,7 @@
 
   ;; Byte value of two hex digits at offset o.
   (def- hexbyte ((h str) (o i64)) -> i64
-    (fx+ (fx* 16 (hexdig (byte h o))) (hexdig (byte h (fx+ o 1)))))
-
-  ;; Value of one hex digit byte.
-  (def- hexdig ((b i64)) -> i64
-    (cond ((fx<= b 57) (fx- b 48)) ((fx<= b 70) (fx- b 55)) (t (fx- b 87))))
+    (fx+ (fx* 16 (_cu/hexdig (byte h o))) (_cu/hexdig (byte h (fx+ o 1)))))
 
   ;; Reads an i32 slot of n elements through the shared ring (DOWNLOAD_INLINE hex reply).
   (def- download-i32! ((sess rt/RtSession) (h i64) (n i64)) -> (list i64) (!io !fs-ro !net !try)
@@ -291,11 +280,7 @@
       (if (and (fx= (length parts) 3) (equal (car parts) "INLINE"))
         (hex-i32s (nth 2 parts) 0 n nil)
         (let ((r (ok! "download i32" (rt/rt-download-i32 sess h))))
-          (i32-list r 0 n nil)))))
-
-  ;; First n elements of an i32-vec as a list.
-  (def- i32-list ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (i32-list v (fx+ i 1) n (cons (i32-vec-ref v i) acc))))
+          (_cu/i32-list r 0 n nil)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Synthetic checkpoints (deterministic Philox weights written by the C writer)
@@ -307,7 +292,7 @@
     (if (null ps)
       acc
       (let* ((p (car ps))
-             (h (l3-alloc! sess "bf16" (prod (nth 1 p)))))
+             (h (l3-alloc! sess "bf16" (_cu/prod (nth 1 p)))))
         (l3-call! sess (j (list "L3_RANDN" h seed idx (nth 2 p) (nth 3 p))))
         (ok! "save add" (st/st-save-add! sess wid (nth 0 p) (nth 1 p) h))
         (gen-params sess wid (cdr ps) seed (fx+ idx 1) (cons h acc)))))
@@ -370,14 +355,14 @@
     (if (fx>= l (l3config-n-layers c))
       (reverse acc)
       (let* ((d (l3config-dim c)) (f (l3config-ffn c))
-             (an (ok! "attn norm" (st/st-load! sess fid (lname l "input_layernorm.weight") "bf16")))
-             (fn (ok! "ffn norm" (st/st-load! sess fid (lname l "post_attention_layernorm.weight") "bf16")))
+             (an (ok! "attn norm" (st/st-load! sess fid (_cu/lname l "input_layernorm.weight") "bf16")))
+             (fn (ok! "ffn norm" (st/st-load! sess fid (_cu/lname l "post_attention_layernorm.weight") "bf16")))
              (qkv (load-w4! sess fid (qkv-width c) d
-                            (list (lname l "self_attn.q_proj.weight") (lname l "self_attn.k_proj.weight")
-                                  (lname l "self_attn.v_proj.weight"))))
-             (o (load-w4! sess fid d (q-width c) (list (lname l "self_attn.o_proj.weight"))))
-             (gu (load-w4! sess fid (fx* 2 f) d (list (lname l "mlp.gate_proj.weight") (lname l "mlp.up_proj.weight"))))
-             (dn (load-w4! sess fid d f (list (lname l "mlp.down_proj.weight")))))
+                            (list (_cu/lname l "self_attn.q_proj.weight") (_cu/lname l "self_attn.k_proj.weight")
+                                  (_cu/lname l "self_attn.v_proj.weight"))))
+             (o (load-w4! sess fid d (q-width c) (list (_cu/lname l "self_attn.o_proj.weight"))))
+             (gu (load-w4! sess fid (fx* 2 f) d (list (_cu/lname l "mlp.gate_proj.weight") (_cu/lname l "mlp.up_proj.weight"))))
+             (dn (load-w4! sess fid d f (list (_cu/lname l "mlp.down_proj.weight")))))
         (load-layers sess fid c (fx+ l 1)
                      (cons (make-l3layer an fn (car qkv) (cdr qkv) (car o) (cdr o) (car gu) (cdr gu) (car dn) (cdr dn))
                            acc)))))
@@ -503,11 +488,11 @@
     (if (fx>= l (l3config-n-layers c))
       acc
       (let* ((d (l3config-dim c)) (f (l3config-ffn c))
-             (specs (list (list "qkv" (qkv-width c) d (list (lname l "self_attn.q_proj.weight") (lname l "self_attn.k_proj.weight")
-                                                            (lname l "self_attn.v_proj.weight")))
-                          (list "o" d (q-width c) (list (lname l "self_attn.o_proj.weight")))
-                          (list "gu" (fx* 2 f) d (list (lname l "mlp.gate_proj.weight") (lname l "mlp.up_proj.weight")))
-                          (list "down" d f (list (lname l "mlp.down_proj.weight"))))))
+             (specs (list (list "qkv" (qkv-width c) d (list (_cu/lname l "self_attn.q_proj.weight") (_cu/lname l "self_attn.k_proj.weight")
+                                                            (_cu/lname l "self_attn.v_proj.weight")))
+                          (list "o" d (q-width c) (list (_cu/lname l "self_attn.o_proj.weight")))
+                          (list "gu" (fx* 2 f) d (list (_cu/lname l "mlp.gate_proj.weight") (_cu/lname l "mlp.up_proj.weight")))
+                          (list "down" d f (list (_cu/lname l "mlp.down_proj.weight"))))))
         (export-layers sess fid wid c (fx+ l 1) (export-specs sess fid wid l specs acc)))))
 
   ;; Quantizes each (tag n k names) spec with a codes slot and adds codes + scales to the writer.
@@ -692,10 +677,7 @@
 
   ;; Repeats v n times.
   (def- rep ((v i64) (n i64)) -> (list i64)
-    (rep-go v n nil))
-  ;; Tail-recursive accumulator of rep.
-  (def- rep-go ((v i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx<= n 0) acc (rep-go v (fx- n 1) (cons v acc))))
+    (_cu/rep-go v n nil))
 
   ;; Builds an engine for up to max-batch concurrent sequences of max-ctx tokens with BF16 KV cache and
   ;; captures its decode graph (use-graph nil keeps eager decode). gemm is 'auto, 'w4t or 'l3.
@@ -917,10 +899,7 @@
 
   ;; Flattens prompt token lists.
   (def- flat ((xs (list any)) (acc (list i64))) -> (list i64)
-    (if (null xs) (reverse acc) (flat (cdr xs) (rev-onto (car xs) acc))))
-  ;; Reverses xs onto acc.
-  (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
+    (if (null xs) (reverse acc) (flat (cdr xs) (_cu/rev-onto (car xs) acc))))
 
   ;; Paged-KV slot mapping for positions 0..sl-1 of every sequence's block list.
   (def- prefill-slots ((blocks (list any)) (sl i64) (acc (list i64))) -> (list i64)
@@ -928,10 +907,6 @@
   ;; Slot ids of positions p..sl-1 of one block list (reversed onto acc).
   (def- seq-slots ((bl (list i64)) (p i64) (sl i64) (acc (list i64))) -> (list i64)
     (pa/pa-slots-onto bl p sl 16 acc))
-
-  ;; Index of the last prompt token of each sequence in the flattened batch.
-  (def- last-idx ((bp i64) (sl i64) (i i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i bp) (reverse acc) (last-idx bp sl (fx+ i 1) (cons (fx- (fx* (fx+ i 1) sl) 1) acc))))
 
   ;; Prefills bp equal-length prompts whose KV blocks are given (lists of physical block ids), writing the KV
   ;; cache and sampling each sequence's first token. Returns (first-tokens . logits-handle-or-0); when
@@ -958,7 +933,7 @@
                    nil))
            (ids (upload-i32! sess (flat prompts nil)))
            (slots (upload-i32! sess (prefill-slots blocks sl nil)))
-           (lidx (upload-i32! sess (last-idx bp sl 0 nil)))
+           (lidx (upload-i32! sess (_cu/last-idx bp sl 0 nil)))
            (adt "bf16")
            (bufs (list (l3-alloc! sess "bf16" (fx* tt d)) (l3-alloc! sess "bf16" (fx* tt d)) (l3-alloc! sess "bf16" (fx* tt d))
                        (l3-alloc! sess "bf16" (fx* tt (qkv-width c))) (l3-alloc! sess adt (fx* tt qd))
@@ -1050,12 +1025,7 @@
 
   ;; Row-major [B, mbps] block table with unused entries -1 (L3_STEP_PREP flags any position without a block).
   (def- block-table ((seqs (list any)) (mbps i64)) -> (list i64)
-    (if (null seqs) nil (append (bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
-  ;; One block-table row of n entries, padded with -1.
-  (def- bt-row ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
-    (cond ((fx<= n 0) (reverse acc))
-          ((null xs) (bt-row nil (fx- n 1) (cons -1 acc)))
-          (t (bt-row (cdr xs) (fx- n 1) (cons (car xs) acc)))))
+    (if (null seqs) nil (append (_cu/bt-row (car seqs) mbps nil) (block-table (cdr seqs) mbps))))
 
   ;; Fresh scheduler state for an engine: (free-blocks ctx-lens next-tokens block-lists).
   (def l3-sched-init ((e L3Engine)) -> (list any)

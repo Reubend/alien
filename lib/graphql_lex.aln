@@ -1,6 +1,7 @@
 ;; GraphQL lexical scanners, token accounting and source diagnostics, independent of the public AST.
 (module graphql_lex
   (import result :as res)
+  (import common_util :as _cu)
   (import graphql_limits :only (sat-cap imin))
   (export hex4-str peek-at cont? clip Px fail fail-limit name-start? digit? name-end skip-ignored st-pos peek
     adv nodes+ alias+ tok-desc expected expect open kw? expect-kw scan-string scan-block scan-number p-name
@@ -9,20 +10,12 @@
 
   ;; Clips attacker-controlled text to 64 bytes plus "..." without splitting a UTF-8 sequence.
   (def- clip ((s str)) -> str
-    (if (fx<= (len s) 64) s (cat (sub s 0 (clip-at s 64)) "...")))
-
-  ;; Backs a cut offset off UTF-8 continuation bytes.
-  (def- clip-at ((s str) (i i64)) -> i64
-    (if (and (fx> i 0) (fx= (fxand (byte s i) 192) 128)) (clip-at s (fx- i 1)) i))
-
-  ;; Uppercase hexadecimal digit of a nibble.
-  (def- hex-digit ((d i64)) -> i64
-    (if (fx< d 10) (fx+ d 48) (fx+ d 55)))
+    (if (fx<= (len s) 64) s (cat (sub s 0 (_cu/g-clip-at s 64)) "...")))
 
   ;; Four uppercase hex digits of v (0..FFFF).
   (def- hex4-str ((v i64)) -> str
-    (cat (bytes-byte (hex-digit (fxand (fxshr v 12) 15))) (bytes-byte (hex-digit (fxand (fxshr v 8) 15)))
-      (bytes-byte (hex-digit (fxand (fxshr v 4) 15))) (bytes-byte (hex-digit (fxand v 15)))))
+    (cat (bytes-byte (_cu/hex-digit-2 (fxand (fxshr v 12) 15))) (bytes-byte (_cu/hex-digit-2 (fxand (fxshr v 8) 15)))
+      (bytes-byte (_cu/hex-digit-2 (fxand (fxshr v 4) 15))) (bytes-byte (_cu/hex-digit-2 (fxand v 15)))))
 
   ;; 1-based line and column (in Unicode scalar values) of byte offset pos; CR, LF and CRLF each end a line.
   (def- line-col ((s str) (i i64) (pos i64) (line i64) (col i64)) -> (values i64 i64)
@@ -432,14 +425,10 @@
 
   ;; True for the 19 October 2021 directive locations.
   (def- location? ((w str)) -> bool
-    (str-member? w (list "QUERY" "MUTATION" "SUBSCRIPTION" "FIELD" "FRAGMENT_DEFINITION" "FRAGMENT_SPREAD"
+    (_cu/str-in-list? w (list "QUERY" "MUTATION" "SUBSCRIPTION" "FIELD" "FRAGMENT_DEFINITION" "FRAGMENT_SPREAD"
                      "INLINE_FRAGMENT" "VARIABLE_DEFINITION" "SCHEMA" "SCALAR" "OBJECT" "FIELD_DEFINITION"
                      "ARGUMENT_DEFINITION" "INTERFACE" "UNION" "ENUM" "ENUM_VALUE" "INPUT_OBJECT"
                      "INPUT_FIELD_DEFINITION")))
-
-  ;; True when w equals some element of xs.
-  (def- str-member? ((w str) (xs (list str))) -> bool
-    (cond ((null xs) nil) ((equal w (car xs)) t) (t (str-member? w (cdr xs)))))
 
   ;; Parses DirectiveLocation (| DirectiveLocation)*.
   (def- p-locations ((c Px) (st i64) (cnt i64) (acc (list str))) -> (values (list str) i64 i64)

@@ -5,6 +5,7 @@
 
 (module bench
   (import str :as s)
+  (import common_util :as _cu)
   (export PosRuns median-i64 min-i64 max-i64 median-f64 min-f64
           paired-delta-f64 paired-sum-sq-diff-f64 weighted-mean-f64
           fmt-f64-1 fmt-f64-2 ratio-str exceeds-limit-p
@@ -176,10 +177,6 @@
        (f64/ (f64+ a b) 2.0))
       (t (f64+ (f64/ a 2.0) (f64/ b 2.0)))))
 
-  ;; Computes floor(log2(n)) for n >= 1 to bound Introselect partition depth.
-  (def- ilog2-i64 ((n i64) (acc i64)) -> i64
-    (if (fx<= n 1) acc (ilog2-i64 (fxshr n 1) (fx+ acc 1))))
-
   ;; Shifts elements greater than key right inside v[lo..i), inserts key, and tail-continues insertion sort.
   (def- ins-shift-f64 ((v !f64-vec) (lo i64) (i i64) (hi i64) (j i64) (key f64)) -> !f64-vec
     (if (fx< j lo)
@@ -341,7 +338,7 @@
     (let* ((mid (fxshr n 1))
            ((pv f64-vec) (if (fx<= n 7)
                            (ins-sort-range v 0 1 n)
-                           (introselect-f64 v 0 n mid (fxshl (ilog2-i64 n 0) 1)))))
+                           (introselect-f64 v 0 n mid (fxshl (_cu/ilog2-i64 n 0) 1)))))
       (if (fx= (fxand n 1) 1)
         (let ((m (f64-vec-ref pv mid)))
           (if (f64= m 0.0) (resolve-zero-median pv 0 n mid 0) m))

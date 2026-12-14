@@ -5,6 +5,7 @@
 
 (module game.soa
   (import game.core :as gcore)
+  (import common_util :as _cu)
   (export soa-seed-pair soa-chase-move! soa-chase-hits! soa-collide-step!
           soa-integrate-axis! soa-checksum-pair)
 
@@ -31,7 +32,7 @@
       (cond
         ((not (finite-f64? dt)) pos)
         ((fx= lv lp) (f64-vec-axpy dt vel pos))
-        (t (integrate-axis-loop dt vel pos 0 (min2 lv lp))))))
+        (t (integrate-axis-loop dt vel pos 0 (_cu/imin lv lp))))))
 
   ;; Deterministic X-axis coordinate seeder over [0, w].
   (def- seed-x-loop ((v !f64-vec) (i i64) (n i64) (rng i64) (w f64)) -> !f64-vec
@@ -53,9 +54,6 @@
       ((fx<= n 0) 0)
       ((fx> n cap) cap)
       (t n)))
-
-  ;; Minimum of two fixnum lengths.
-  (def- min2 ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
 
   ;; Clamp a non-negative finite extent; non-finite or negative values collapse to 0.0.
   (def- safe-extent ((x f64)) -> f64
@@ -150,7 +148,7 @@
         (vec ex ey)
         (let* ((lx (len ex))
                (ly (len ey))
-               (cnt (clamp-n n (min2 lx ly))))
+               (cnt (clamp-n n (_cu/imin lx ly))))
           (if (or (f64> (abs-f64 px) 1.0e150) (f64> (abs-f64 py) 1.0e150) (f64> (abs-f64 step) 1.0e150))
             (chase-move-safe-loop ex ey px py step 0 cnt)
             (chase-move-loop ex ey px py step 0 cnt))))))
@@ -162,7 +160,7 @@
       (vec ex ey 0)
       (let* ((lx (len ex))
              (ly (len ey))
-             (cnt (clamp-n n (min2 lx ly)))
+             (cnt (clamp-n n (_cu/imin lx ly)))
              (hr2 (f64* hit-r hit-r)))
         (respawn-hits-loop ex ey px py hr2 hit-r (not (finite-f64? hr2)) 0 cnt 0))))
 
@@ -272,7 +270,7 @@
                (lcy (len cy))
                (lvx (len vx))
                (lvy (len vy))
-               (cap (min2 (min2 lcx lcy) (min2 lvx lvy)))
+               (cap (_cu/imin (_cu/imin lcx lcy) (_cu/imin lvx lvy)))
                (cnt (clamp-n n cap))
                (r-safe (cond
                          ((not (f64> rad 0.0)) 0.0)

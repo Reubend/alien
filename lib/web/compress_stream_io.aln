@@ -13,6 +13,7 @@
     compress-stream-register-sidecar-ex sidecar-server-assets)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import deflate :as df)
   (import inflate_stream :as is)
   (import web.types :as wt)
@@ -60,21 +61,14 @@
   (def- safe-abs-path-p ((s str)) -> bool
     (and (fx> (len s) 0) (fx= (byte s 0) 47) (safe-path-loop s 0 (len s))))
 
-  ;; Find the last '/' index in path, or -1 if none.
-  (def- last-slash ((s str) (i i64)) -> i64
-    (cond
-      ((fx< i 0) -1)
-      ((fx= (byte s i) 47) i)
-      (t (last-slash s (fx- i 1)))))
-
   ;; Return parent directory of absolute path s.
   (def- path-dir ((s str)) -> str
-    (let ((sl (last-slash s (fx- (len s) 1))))
+    (let ((sl (_cu/last-slash s (fx- (len s) 1))))
       (cond ((fx<= sl 0) "/") (t (sub s 0 sl)))))
 
   ;; Return final basename component of path s.
   (def- path-base ((s str)) -> str
-    (let ((sl (last-slash s (fx- (len s) 1))))
+    (let ((sl (_cu/last-slash s (fx- (len s) 1))))
       (if (fx< sl 0) s (sub s (fx+ sl 1) (len s)))))
 
   ;; True iff all bytes in s[i..end) are lowercase ASCII hexadecimal digits (0-9, a-f).

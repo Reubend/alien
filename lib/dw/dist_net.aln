@@ -20,6 +20,7 @@
     dw-raft-gc-s3-keys!)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import ct :as ct)
   (import acr_net :as net)
   (import dw.schema :as s)
@@ -56,17 +57,13 @@
   (def dw-net-worker-with-token ((wh DwNetWorkerHandle) (tok str)) -> DwNetWorkerHandle
     (make-dwnetworkerhandle (dwnetworkerhandle-port wh) (dwnetworkerhandle-node-id wh) tok))
 
-  ;; Convert a 4-bit nibble (0..15) to its lowercase ASCII hex byte.
-  (def- hex-nib ((v i64)) -> i64
-    (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
-
   ;; Encode raw[i..n) into lowercase hex inside a strbuf.
   (def- hex-push-lp ((sb !strbuf) (raw str) (i i64) (n i64)) -> !strbuf
     (if (fx>= i n)
       sb
       (let* ((b (byte raw i))
-             ((s1 !strbuf) (strbuf-push-byte! sb (hex-nib (fxshr b 4))))
-             ((s2 !strbuf) (strbuf-push-byte! s1 (hex-nib (fxand b 15)))))
+             ((s1 !strbuf) (strbuf-push-byte! sb (_cu/hex-nib (fxshr b 4))))
+             ((s2 !strbuf) (strbuf-push-byte! s1 (_cu/hex-nib (fxand b 15)))))
         (hex-push-lp s2 raw (fx+ i 1) n))))
 
   ;; Generate a default 128-bit OS-CSPRNG bearer token (32 lowercase hex chars) for ALNX1 workers.

@@ -61,6 +61,7 @@
     free-model!)
 
   (import str :as strx)
+  (import common_util :as _cu)
   (import ml.runtime :as rt)
   (import ml.num :as num)
   (import ml.math_pure :as mp)
@@ -69,14 +70,6 @@
   ;; -------------------------------------------------------------------------
   ;; Pure configuration, bucket routing, and VRAM accounting
   ;; -------------------------------------------------------------------------
-
-  ;; Minimum of two i64 values.
-  (def- imin ((a i64) (b i64)) -> i64
-    (if (fx< a b) a b))
-
-  ;; Maximum of two i64 values.
-  (def- imax ((a i64) (b i64)) -> i64
-    (if (fx> a b) a b))
 
   ;; Default serving batch bucket ladder for RecSys overarch CUDA Graphs.
   (def default-serve-buckets () -> (list i64)
@@ -1031,7 +1024,7 @@
     (let* ((kind (get mdl "kind")) (dm (get mdl "d_model")) (sl (get mdl "seq_len"))
            (m (fx* b sl)) (nk (get mdl "n_tasks")) (tbe (get mdl "tbe"))
            (nt (get tbe "n_tables")) (de (get tbe "d_emb")) (nd (get mdl "n_dense"))
-           (max-w (if (eq kind 'hstu_12l) (imax dm (get mdl "ffn")) dm))
+           (max-w (if (eq kind 'hstu_12l) (_cu/imax dm (get mdl "ffn")) dm))
            (base (map "h0" (rq-alloc! s "bf16" (fx* m max-w))
                       "h1" (rq-alloc! s "bf16" (fx* m max-w))
                       "h2" (rq-alloc! s "bf16" (fx* m max-w))
@@ -1764,7 +1757,7 @@
   ;; Appends need zero bytes using 4 KiB slices.
   (def- pad-zeros-loop ((sb !strbuf) (zs str) (need i64)) -> !strbuf
     (if (fx<= need 0) sb
-      (let* ((k (imin need (len zs)))
+      (let* ((k (_cu/imin need (len zs)))
              ((s1 !strbuf) (strbuf-push-slice! sb zs 0 k)))
         (pad-zeros-loop s1 zs (fx- need k)))))
 
@@ -1849,7 +1842,7 @@
            (sorted (sort-f64 ts))
            (n (len sorted))
            (p50 (nth-f64 sorted (fx/ n 2)))
-           (p99 (nth-f64 sorted (imin (fx- n 1) (fx/ (fx* n 99) 100))))
+           (p99 (nth-f64 sorted (_cu/imin (fx- n 1) (fx/ (fx* n 99) 100))))
            ;; Also measure amortized GPU replay throughput via CGRAPH_RUN_MANY
            (t0 (sys-time-ns))
            (_m (rpc! s (cat "CGRAPH_RUN_MANY " (str gid) " 1 " (str iters))))

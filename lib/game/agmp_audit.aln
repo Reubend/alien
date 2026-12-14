@@ -25,6 +25,7 @@
 
 (module game.agmp_audit
   (import game.core :as gcore)
+  (import common_util :as _cu)
   (export agmp-audit-wasm)
 
   ;; Decodes canonical unsigned 32-bit LEB128; returns (val . next-pos) or (-1 . -1) on error.
@@ -257,8 +258,6 @@
            (cons w (fx+ p 14)))
           (t (cons 0 -1))))))
 
-  ;; Smaller of two fixnums for pessimistic credit joins.
-  (def- min2 ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
   ;; Pack (op-credit in [0..1024], helper-call-credit in [0..64]) into one fixnum.
   (def- pack-cr ((ops i64) (hc i64)) -> i64 (fxor (fxshl ops 8) hc))
   ;; Unpack op-credit from packed credit word.
@@ -266,12 +265,12 @@
   ;; Unpack helper-call-credit from packed credit word.
   (def- un-hc ((cr i64)) -> i64 (fxand cr 255))
   ;; Component-wise minimum of two packed credit words (pessimistic control-flow join).
-  (def- min-cr ((a i64) (b i64)) -> i64 (pack-cr (min2 (un-ops a) (un-ops b)) (min2 (un-hc a) (un-hc b))))
+  (def- min-cr ((a i64) (b i64)) -> i64 (pack-cr (_cu/imin (un-ops a) (un-ops b)) (_cu/imin (un-hc a) (un-hc b))))
   ;; Credit amortized op (+32*w, cap 1024) and helper-call (+w, cap 64) allowance on a canonical fuel check.
   (def- add-cr ((cr i64) (w i64)) -> i64
     (let* ((op-add (if (fx> w 32) 1024 (fx* w 32)))
            (hc-add (if (fx> w 64) 64 w)))
-      (pack-cr (min2 1024 (fx+ (un-ops cr) op-add)) (min2 64 (fx+ (un-hc cr) hc-add)))))
+      (pack-cr (_cu/imin 1024 (fx+ (un-ops cr) op-add)) (_cu/imin 64 (fx+ (un-hc cr) hc-add)))))
   ;; Spend one metered opcode (or return cr unchanged outside loops/non-exported user funcs); -1 on exhaustion.
   (def- spend-op ((metered bool) (cr i64)) -> i64
     (cond

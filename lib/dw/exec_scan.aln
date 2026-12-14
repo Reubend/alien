@@ -19,6 +19,7 @@
     dw-filter-str-view-prefix dw-filter-str-view-substr)
 
   (import result :as res)
+  (import common_util :as _cu)
   (import dw.schema :as s)
   (import dw.column :as c)
   (import dw.plan :as p)
@@ -329,29 +330,12 @@
                (cast-i64-digits st (fx+ lo 1) hi 0 nil)))
             (t (cast-i64-digits st lo hi 0 nil)))))))
 
-  ;; Validate strict decimal float grammar over st[i..end): [+-]?(digits(.digits?)?|.digits)([eE][+-]?digits)?.
-  (def- cast-f64-str-ok-p ((st str) (i i64) (end i64) (digits bool) (dot bool)
-                           (exp bool) (exp-digits bool) (allow-sign bool)) -> bool
-    (if (fx>= i end)
-      (and digits (or (not exp) exp-digits))
-      (let ((c (byte st i)))
-        (cond
-          ((and (fx>= c 48) (fx<= c 57))
-           (cast-f64-str-ok-p st (fx+ i 1) end t dot exp (if exp t exp-digits) nil))
-          ((and (fx= c 46) (not dot) (not exp))
-           (cast-f64-str-ok-p st (fx+ i 1) end digits t exp exp-digits nil))
-          ((and (or (fx= c 101) (fx= c 69)) digits (not exp))
-           (cast-f64-str-ok-p st (fx+ i 1) end digits dot t nil t))
-          ((and (or (fx= c 43) (fx= c 45)) allow-sign)
-           (cast-f64-str-ok-p st (fx+ i 1) end digits dot exp exp-digits nil))
-          (t nil)))))
-
   ;; Checked string-to-f64 CAST failing closed with DwErrTypeError or DwErrOverflow (never panics).
   (def- eval-cast-str->f64 ((st str)) -> (res/Result s/DwVal s/DwErr)
     (let* ((sn (len st)) (lo (trim-left-idx st 0 sn)) (hi (trim-right-idx st sn lo)))
       (cond
         ((fx>= lo hi) (res/Err (s/DwErrTypeError "cannot CAST empty string to DOUBLE")))
-        ((not (cast-f64-str-ok-p st lo hi nil nil nil nil t))
+        ((not (_cu/valid-f64-str-p st lo hi nil nil nil nil t))
          (res/Err (s/DwErrTypeError (cat "cannot CAST string to DOUBLE: " st))))
         (t
          (let ((v (f64 (if (and (fx= lo 0) (fx= hi sn)) st (sub st lo hi)))))

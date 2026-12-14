@@ -2,6 +2,7 @@
 
 (module ml.static_plan
   (import str :as s)
+  (import common_util :as _cu)
   (import ml.autograd :as ag)
   (import ml.exec_rt :as xrt)
   (import ml.infer_model :as mdl)
@@ -434,7 +435,7 @@
       (let* ((kv (kv-bindings ks vs nil))
              (line (string-join (append (list "PLAN_DECODE_GREEDY" (str (decodeplan-id plan)) (str n) (str block-size)
                                               (str metadata-h) (str (length kv)))
-                                        (append (map-str kv nil) (cons (str (length stop-ids)) (map-str stop-ids nil))))
+                                        (append (_cu/join-ints-loop kv nil) (cons (str (length stop-ids)) (_cu/join-ints-loop stop-ids nil))))
                                 " "))
              (r (rt/rt-rpc (decodeplan-sess plan) line)))
         (if (eq (car r) 'err) r
@@ -444,10 +445,6 @@
             (if (or (not (fixnump status)) (null ws) (fx< (length ws) 2) (and (null ids) (fx> (length ws) 2)))
               (cons 'err (cat "malformed PLAN_DECODE_GREEDY reply: " (cdr r)))
               (cons 'ok (cons status (if (null ids) nil ids)))))))))
-
-  ;; Renders each integer as a string.
-  (def- map-str ((xs (list i64)) (acc (list str))) -> (list str)
-    (if (null xs) (reverse acc) (map-str (cdr xs) (cons (str (car xs)) acc))))
 
   ;; Converts a fallback logits download to the neutral eager sampler's input.
   (def- logits-list ((v f32-vec) (i i64) (acc (list f64))) -> (list f64)

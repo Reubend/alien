@@ -5,6 +5,7 @@
 
 (module ml.sampling
   (import ml.num :as num)
+  (import common_util :as _cu)
   (import ml.math_pure :as mp)
   (import ml.philox :as philox)
   (import sjson :as sjson)
@@ -532,14 +533,6 @@
   ;; Extract active string or number byte length from a packed PDA state key.
   (def- pda-sub ((k i64)) -> i64 (fxand (fxshr k 30) 1023))
 
-  ;; Return t iff byte b is RFC 8259 whitespace (space, tab, LF, CR).
-  (def- ws-byte-p ((b i64)) -> bool
-    (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13)))
-
-  ;; Return t iff byte b is an ASCII decimal digit '0'..'9'.
-  (def- digit-byte-p ((b i64)) -> bool
-    (and (fx>= b 48) (fx<= b 57)))
-
   ;; Return t iff byte b is a valid single-character JSON escape after backslash.
   (def- esc-char-p ((b i64)) -> bool
     (or (fx= b 34) (fx= b 92) (fx= b 47)
@@ -548,7 +541,7 @@
   ;; Convert one hexadecimal byte or return -1 without accumulating a Unicode value in the graph.
   (def- hex-nibble ((b i64)) -> i64
     (cond
-      ((digit-byte-p b) (fx- b 48))
+      ((_cu/digit? b) (fx- b 48))
       ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
       ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
       (t -1)))
@@ -604,7 +597,7 @@
   (def- step-after-val ((b i64) (depth i64) (stk i64) (fields i64) (max-fields i64)) -> i64
     (let ((top-arr (fx= (fxand stk 1) 1)))
       (cond
-        ((ws-byte-p b) (pda-pack 29 depth stk fields 0))
+        ((_cu/ws? b) (pda-pack 29 depth stk fields 0))
         ((and (not top-arr) (fx= b 125)) (pda-close-container depth stk fields))
         ((and (not top-arr) (fx= b 44) (fx< fields max-fields))
          (pda-pack 2 depth stk fields 0))
@@ -641,19 +634,19 @@
       (case mode
         (0
          (cond
-           ((ws-byte-p b) skey)
+           ((_cu/ws? b) skey)
            ((fx= b 123) (pda-pack 1 1 0 0 0))
            (t -1)))
         (1
          (cond
-           ((ws-byte-p b) skey)
+           ((_cu/ws? b) skey)
            ((fx= b 125) (pda-close-container depth stk fields))
            ((and (fx= b 34) (fx< fields max-fields))
             (pda-pack 3 depth stk (fx+ fields 1) 0))
            (t -1)))
         (2
          (cond
-           ((ws-byte-p b) skey)
+           ((_cu/ws? b) skey)
            ((and (fx= b 34) (fx< fields max-fields))
             (pda-pack 3 depth stk (fx+ fields 1) 0))
            (t -1)))
@@ -661,16 +654,16 @@
         (4 (step-escaped b 3 32 depth stk fields sub max-str))
         (5
          (cond
-           ((ws-byte-p b) skey)
+           ((_cu/ws? b) skey)
            ((fx= b 58) (pda-pack 6 depth stk fields 0))
            (t -1)))
         (6
-         (if (ws-byte-p b)
+         (if (_cu/ws? b)
            skey
            (step-val-start b depth stk fields max-depth max-num)))
         (7
          (cond
-           ((ws-byte-p b) skey)
+           ((_cu/ws? b) skey)
            ((fx= b 93) (pda-close-container depth stk fields))
            ((fx< fields max-fields)
             (step-val-start b depth stk (fx+ fields 1) max-depth max-num))
@@ -702,7 +695,7 @@
            (t (step-after-val b depth stk fields max-fields))))
         (22
          (cond
-           ((and (digit-byte-p b) (fx< sub max-num))
+           ((and (_cu/digit? b) (fx< sub max-num))
             (pda-pack 22 depth stk fields (fx+ sub 1)))
            ((and (fx= b 46) (fx< (fx+ sub 1) max-num))
             (pda-pack 23 depth stk fields (fx+ sub 1)))
@@ -710,12 +703,12 @@
             (pda-pack 25 depth stk fields (fx+ sub 1)))
            (t (step-after-val b depth stk fields max-fields))))
         (23
-         (if (and (digit-byte-p b) (fx< sub max-num))
+         (if (and (_cu/digit? b) (fx< sub max-num))
            (pda-pack 24 depth stk fields (fx+ sub 1))
            -1))
         (24
          (cond
-           ((and (digit-byte-p b) (fx< sub max-num))
+           ((and (_cu/digit? b) (fx< sub max-num))
             (pda-pack 24 depth stk fields (fx+ sub 1)))
            ((and (or (fx= b 101) (fx= b 69)) (fx< (fx+ sub 1) max-num))
             (pda-pack 25 depth stk fields (fx+ sub 1)))
@@ -724,20 +717,20 @@
          (cond
            ((and (or (fx= b 43) (fx= b 45)) (fx< (fx+ sub 1) max-num))
             (pda-pack 26 depth stk fields (fx+ sub 1)))
-           ((and (digit-byte-p b) (fx< sub max-num))
+           ((and (_cu/digit? b) (fx< sub max-num))
             (pda-pack 27 depth stk fields (fx+ sub 1)))
            (t -1)))
         (26
-         (if (and (digit-byte-p b) (fx< sub max-num))
+         (if (and (_cu/digit? b) (fx< sub max-num))
            (pda-pack 27 depth stk fields (fx+ sub 1))
            -1))
         (27
          (cond
-           ((and (digit-byte-p b) (fx< sub max-num))
+           ((and (_cu/digit? b) (fx< sub max-num))
             (pda-pack 27 depth stk fields (fx+ sub 1)))
            (t (step-after-val b depth stk fields max-fields))))
         (29 (step-after-val b depth stk fields max-fields))
-        (30 (if (ws-byte-p b) skey -1))
+        (30 (if (_cu/ws? b) skey -1))
         (else
          (if (and (fx>= mode 32) (fx< sub max-str))
            (let ((phase (unicode-phase (fxand mode 15) b sub max-str)))
@@ -818,14 +811,14 @@
       (let* ((b (byte s i)) (q (if (fx= b 34) (fx+ quotes 1) quotes)))
         (or (fx>= q 4)
             (and prev-digit (or (fx= b 46) (fx= b 69) (fx= b 101)))
-            (token-needs-screen-p s (fx+ i 1) n q (digit-byte-p b))))))
+            (token-needs-screen-p s (fx+ i 1) n q (_cu/digit? b))))))
 
   ;; A token can change the class of a pending integer only before its first non-digit delimiter.
   (def- leading-num-marker ((s str) (i i64) (n i64)) -> i64
     (if (fx>= i n)
       0
       (let ((b (byte s i)))
-        (cond ((digit-byte-p b) (leading-num-marker s (fx+ i 1) n))
+        (cond ((_cu/digit? b) (leading-num-marker s (fx+ i 1) n))
               ((fx= b 46) 1)
               ((or (fx= b 69) (fx= b 101)) 2)
               (t 0)))))

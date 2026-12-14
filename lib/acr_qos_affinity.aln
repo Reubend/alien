@@ -8,6 +8,7 @@
     qos-get-affinity qos-thread-affinity qos-cpu-count qos-threads qos-thread-cpu
     qos-set-thread-affinity qos-pin-worker qos-pin-workers qos-pin-tool)
   (import result :as res)
+  (import common_util :as _cu)
 
   ;; ================================================================
   ;; 0. Pure environment & cpulist parsers
@@ -88,14 +89,6 @@
       (qos-trim-end s (fx- n 1))
       n))
 
-  ;; Merge two ascending id lists.
-  (def- qos-merge ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
-    (cond
-      ((null a) (append (reverse acc) b))
-      ((null b) (append (reverse acc) a))
-      ((fx<= (car a) (car b)) (qos-merge (cdr a) b (cons (car a) acc)))
-      (t (qos-merge a (cdr b) (cons (car b) acc)))))
-
   ;; Deal a list alternately into two halves.
   (def- qos-split ((xs (list i64)) (a (list i64)) (b (list i64))) -> (pair (list i64) (list i64))
     (if (null xs) (cons a b) (qos-split (cdr xs) (cons (car xs) b) a)))
@@ -105,7 +98,7 @@
     (if (or (null xs) (null (cdr xs)))
       xs
       (let ((p (qos-split xs nil nil)))
-        (qos-merge (qos-msort (car p)) (qos-msort (cdr p)) nil))))
+        (_cu/qos-merge (qos-msort (car p)) (qos-msort (cdr p)) nil))))
 
   ;; Drop adjacent duplicates of an ascending list.
   (def- qos-dedup ((xs (list i64)) (acc (list i64))) -> (list i64)
@@ -127,13 +120,9 @@
         (let ((r (qos-cpu-tokens s 0 n nil 0)))
           (if (null r) nil (qos-cpu-set r))))))
 
-  ;; Convert CPU ids to decimal strings, preserving order.
-  (def- qos-cpu-strs ((cpus (list i64)) (acc (list str))) -> (list str)
-    (if (null cpus) (reverse acc) (qos-cpu-strs (cdr cpus) (cons (str (car cpus)) acc))))
-
   ;; Render a CPU id list as a comma-separated cpulist accepted by taskset -c.
   (def qos-format-cpu-list ((cpus (list i64))) -> str
-    (string-join (qos-cpu-strs cpus nil) ","))
+    (string-join (_cu/join-ints-loop cpus nil) ","))
 
   ;; Verified Linux syscall numbers for affinity work: x86-64 203/204/309, AArch64 122/123/168
   ;; (asm-generic); -1 for unknown names or targets. Mirrors xa-acr-rt-qos-syscall-nr in the driver.
@@ -151,10 +140,6 @@
   ;; 1. CPU affinity telemetry & worker pinning (procfs + optional taskset)
   ;; ================================================================
 
-  ;; Skip spaces and tabs from i.
-  (def- qos-skip-ws ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (or (fx= (byte s i) 32) (fx= (byte s i) 9))) (qos-skip-ws s (fx+ i 1) n) i))
-
   ;; Value of a `Key:\tvalue` line in a /proc status image, or nil when the key is absent.
   (def- qos-status-field ((text str) (key str)) -> (? str)
     (let* ((pfx (cat key ":"))
@@ -163,7 +148,7 @@
       (if (fx< start 0)
         nil
         (let* ((n (len text))
-               (v0 (qos-skip-ws text start n))
+               (v0 (_cu/md-left text start n))
                (nl (string-find text "\n" v0)))
           (sub text v0 (if (fx< nl 0) n nl))))))
 
@@ -222,7 +207,7 @@
 
   ;; Return the k-th space-separated field of s starting at i, or nil.
   (def- qos-nth-field ((s str) (i i64) (n i64) (k i64)) -> (? str)
-    (let* ((b (qos-skip-ws s i n))
+    (let* ((b (_cu/md-left s i n))
            (e (string-find s " " b))
            (e1 (if (fx< e 0) n e)))
       (cond
