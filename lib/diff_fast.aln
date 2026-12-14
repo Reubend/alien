@@ -30,25 +30,28 @@
   ;; Single-pass zero-substring line-offset scanner
   ;; ---------------------------------------------------------------------------
 
-  ;; Scans line end offsets of s[i..n) into offs[idx..], storing line count in last slot; zero closures!
-  (def- scan-offs-loop ((s str) (i i64) (n i64) (idx i64) (lim i64) (offs !i32-vec)) -> i32-vec
-    (let* ((k (bytes-find-byte s i 10))
-           (end (if (fx< k 0) n (fx+ k 1)))
-           (need-grow (fx>= idx lim))
-           (nlim (if need-grow (fx+ (fxshl lim 1) 1) lim))
-           ((v0 !i32-vec) (if need-grow (grow-i32 offs idx (fx+ nlim 1)) offs))
-           ((v1 !i32-vec) (i32-vec-set v0 idx end)))
-      (if (or (fx< k 0) (fx>= end n))
-        (i32-vec-set v1 nlim idx)
-        (scan-offs-loop s end n (fx+ idx 1) nlim v1))))
+  ;; Scans up to ml + 1 line end offsets of s[i..n) into offs[idx..], stopping immediately once idx > ml.
+  (def- scan-offs-loop ((s str) (i i64) (n i64) (idx i64) (lim i64) (ml i64) (offs !i32-vec)) -> i32-vec
+    (if (fx> idx ml)
+      (i32-vec-set offs lim idx)
+      (let* ((k (bytes-find-byte s i 10))
+             (end (if (fx< k 0) n (fx+ k 1)))
+             (need-grow (fx>= idx lim))
+             (nlim (if need-grow (imin (fx+ (fxshl lim 1) 1) (fx+ ml 2)) lim))
+             ((v0 !i32-vec) (if need-grow (grow-i32 offs idx (fx+ nlim 1)) offs))
+             ((v1 !i32-vec) (i32-vec-set v0 idx end)))
+        (if (or (fx< k 0) (fx>= end n))
+          (i32-vec-set v1 nlim idx)
+          (scan-offs-loop s end n (fx+ idx 1) nlim ml v1)))))
 
-  ;; Returns offs i32-vec where line k is s[offs[k]..offs[k+1)) and offs[len-1] == nlines; zero substring allocations.
+  ;; Returns offs i32-vec where line k is s[offs[k]..offs[k+1)) and offs[len-1] == nlines (capped at ml + 1).
   (def- scan-line-offs ((s str) (ml i64)) -> i32-vec
     (let ((n (len s)))
       (if (fx= n 0)
         (i32-vec-make 2 0)
-        (let* ((lim (imax (imin (fx+ (fxshr n 4) 64) (fx+ ml 2)) 8)))
-          (scan-offs-loop s 0 n 1 lim (i32-vec-make (fx+ lim 1) 0))))))
+        (let* ((mlc (imin ml n))
+               (lim (imax (imin (fx+ (fxshr n 4) 64) (fx+ mlc 2)) 8)))
+          (scan-offs-loop s 0 n 1 lim mlc (i32-vec-make (fx+ lim 1) 0))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Zero-allocation exact range comparison and fast 31-bit inline hashing
@@ -462,21 +465,23 @@
          (res/Ok "")))
       (t
        (let* ((oa (scan-line-offs a ml))
-              (na (i32-vec-ref oa (fx- (i32-vec-len oa) 1)))
-              (ob (scan-line-offs b ml))
-              (nb (i32-vec-ref ob (fx- (i32-vec-len ob) 1))))
-         (if (or (fx> na ml) (fx> nb ml))
+              (na (i32-vec-ref oa (fx- (i32-vec-len oa) 1))))
+         (if (fx> na ml)
            (res/Err "diff: input exceeds max-lines")
-           (let* ((ids (intern-offs a oa na b ob nb))
-                  ((mk !u8-vec) (if patience (dm/patience-marks md mw ids na nb) (dm/myers-marks md mw ids na nb)))
-                  (st (u8-vec-ref mk (fx- (len mk) 1))))
-             (cond
-               ((fx= st 1) (res/Err "diff: search exceeds max-work"))
-               ((fx= st 2) (res/Err "diff: edit distance exceeds max-edit-d"))
-               ((fx= st 3) (res/Err "diff: internal error"))
-               (t
-                (let* ((m2 (dm/shift-all ids na (dm/make-dbox 0 na 0 nb) mk))
-                       (dd (u8-vec-sum m2)))
-                  (if (fx> dd md)
-                    (res/Err "diff: edit distance exceeds max-edit-d")
-                    (render-fast a oa na b ob nb m2 ctx cap old-label new-label))))))))))))
+           (let* ((ob (scan-line-offs b ml))
+                  (nb (i32-vec-ref ob (fx- (i32-vec-len ob) 1))))
+             (if (fx> nb ml)
+               (res/Err "diff: input exceeds max-lines")
+               (let* ((ids (intern-offs a oa na b ob nb))
+                      ((mk !u8-vec) (if patience (dm/patience-marks md mw ids na nb) (dm/myers-marks md mw ids na nb)))
+                      (st (u8-vec-ref mk (fx- (len mk) 1))))
+                 (cond
+                   ((fx= st 1) (res/Err "diff: search exceeds max-work"))
+                   ((fx= st 2) (res/Err "diff: edit distance exceeds max-edit-d"))
+                   ((fx= st 3) (res/Err "diff: internal error"))
+                   (t
+                    (let* ((m2 (dm/shift-all ids na (dm/make-dbox 0 na 0 nb) mk))
+                           (dd (u8-vec-sum m2)))
+                      (if (fx> dd md)
+                        (res/Err "diff: edit distance exceeds max-edit-d")
+                        (render-fast a oa na b ob nb m2 ctx cap old-label new-label))))))))))))))

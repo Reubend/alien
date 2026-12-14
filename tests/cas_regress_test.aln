@@ -393,8 +393,74 @@
     (list (cons "60k distinct sin terms evaluate in linear time" ok-big)
           (cons "memo window misses recompute repeated calls exactly" ok-rep))))
 
+;; Builds a 1 x k row with odd denominators starting at base + 1 for pre-check LCM bomb regressions.
+(def- mk-bigden-row ((j i64) (base int) (acc (list q/Rat))) -> (list q/Rat)
+  (if (fx< j 0) acc
+    (let ((v (match (q/rat-make 1 (+ base (fx+ (fx* j 2) 1))) ((r/Ok x) x) ((r/Err _e) (q/rat-one)))))
+      (mk-bigden-row (fx- j 1) base (cons v acc)))))
+
+;; Builds one row i of an n x n diagonal matrix with entries 1 / (base + 2*i + 1).
+(def- mk-bigdiag-row ((i i64) (j i64) (n i64) (base int) (acc (list q/Rat))) -> (list q/Rat)
+  (if (fx< j 0) acc
+    (let ((v (if (fx= i j)
+               (match (q/rat-make 1 (+ base (fx+ (fx* i 2) 1))) ((r/Ok x) x) ((r/Err _e) (q/rat-one)))
+               (q/rat-zero))))
+      (mk-bigdiag-row i (fx- j 1) n base (cons v acc)))))
+
+;; Builds an n x n diagonal matrix with denominators base + 2*i + 1.
+(def- mk-bigdiag-rows ((i i64) (n i64) (base int) (acc (list (list q/Rat)))) -> (list (list q/Rat))
+  (if (fx< i 0) acc
+    (mk-bigdiag-rows (fx- i 1) n base (cons (mk-bigdiag-row i (fx- n 1) n base nil) acc))))
+
+;; Verifies rational_mat enforces MatLimits (size-ok, sprod digit cap, and early LCM/scaling cap without CPU bomb).
+(def- m8-checks () -> (list (pair str bool))
+  (let* ((ml-def (qm/mat-limits-default))
+         (ml-16 (qm/mat-limits 512 65536 16))
+         (ml-sm (qm/mat-limits 2 4 20000))
+         (p200 (q/ipow10 200))
+         (r300 (match (qm/rat-mat-from-rows ml-def (list (mk-bigden-row 299 p200 nil)))
+                 ((r/Ok m) m) ((r/Err _e) (match (qm/rat-mat-identity ml-def 1) ((r/Ok m) m) ((r/Err _e2) (error "id"))))))
+         (diag5 (match (qm/rat-mat-from-rows ml-def (mk-bigdiag-rows 4 5 p200 nil))
+                  ((r/Ok m) m) ((r/Err _e) (match (qm/rat-mat-identity ml-def 1) ((r/Ok m) m) ((r/Err _e2) (error "id"))))))
+         (id5 (match (qm/rat-mat-identity ml-def 5) ((r/Ok m) m) ((r/Err _e) (error "id5"))))
+         (rhs5 (list (q/rat-one) (q/rat-one) (q/rat-one) (q/rat-one) (q/rat-one)))
+         (row2 (match (qm/rat-mat-from-rows ml-def (list (mk-bigden-row 1 p200 nil) (mk-bigden-row 1 (+ p200 100) nil)))
+                 ((r/Ok m) m) ((r/Err _e) id5)))
+         (single1 (match (qm/rat-mat-from-rows ml-def (list (list (match (q/rat-make 1 (+ p200 1)) ((r/Ok x) x) ((r/Err _e) (q/rat-one)))
+                                                                  (q/rat-zero) (q/rat-zero))))
+                    ((r/Ok m) m) ((r/Err _e) id5)))
+         (diag2-ok (match (qm/rat-mat-from-rows ml-def (list (list (qx "1/1000") (q/rat-zero))
+                                                             (list (q/rat-zero) (qx "1/1000"))))
+                     ((r/Ok m) m) ((r/Err _e) id5))))
+    (list (cons "1x300 big-denom rref fails fast under max-digits 16"
+                (match (qm/rat-mat-rref ml-16 r300)
+                  ((r/Ok _v) nil) ((r/Err e) (fx>= (string-find e "digit limit" 0) 0))))
+          (cons "5x5 big-denom diagonal det enforces max-digits 16 on sprod"
+                (match (qm/rat-mat-det ml-16 diag5)
+                  ((r/Ok _v) nil) ((r/Err e) (fx>= (string-find e "digit limit" 0) 0))))
+          (cons "2x2 big-denom solve and inv fail fast under max-digits 16"
+                (and (match (qm/rat-mat-solve ml-16 row2 (list (q/rat-one) (q/rat-one)))
+                       ((r/Ok _v) nil) ((r/Err e) (fx>= (string-find e "digit limit" 0) 0)))
+                     (match (qm/rat-mat-inv ml-16 row2)
+                       ((r/Ok _v) nil) ((r/Err e) (fx>= (string-find e "digit limit" 0) 0)))))
+          (cons "5x5 matrix rejected by det, solve, inv, rref, rank under max-dim 2"
+                (and (match (qm/rat-mat-det ml-sm id5) ((r/Ok _v) nil) ((r/Err e) (fx>= (string-find e "bad dimension" 0) 0)))
+                     (match (qm/rat-mat-solve ml-sm id5 rhs5) ((r/Ok _v) nil) ((r/Err e) (fx>= (string-find e "bad dimension" 0) 0)))
+                     (match (qm/rat-mat-inv ml-sm id5) ((r/Ok _v) nil) ((r/Err e) (fx>= (string-find e "bad dimension" 0) 0)))
+                     (match (qm/rat-mat-rref ml-sm id5) ((r/Ok _v) nil) ((r/Err e) (fx>= (string-find e "bad dimension" 0) 0)))
+                     (match (qm/rat-mat-rank ml-sm id5) ((r/Ok _v) nil) ((r/Err e) (fx>= (string-find e "bad dimension" 0) 0)))))
+          (cons "single non-zero big-denom row still succeeds in rref under max-digits 16"
+                (match (qm/rat-mat-rref ml-16 single1)
+                  ((r/Ok pr) (and (q/rat-eq (qm/rat-mat-ref (car pr) 0 0) (q/rat-one))
+                                  (equal (cdr pr) (list 0))))
+                  ((r/Err _e) nil)))
+          (cons "2x2 diagonal 1/1000 det succeeds under max-digits 16 with exact 1/1000000"
+                (match (qm/rat-mat-det ml-16 diag2-ok)
+                  ((r/Ok d) (q/rat-eq d (qx "1/1000000")))
+                  ((r/Err _e) nil))))))
+
 ;; The finding identifiers in order.
-(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5" "M6" "M7"))
+(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5" "M6" "M7" "M8"))
 
 ;; The checks of one finding.
 (def- group ((id str)) -> (list (pair str bool))
@@ -402,7 +468,7 @@
         ((equal id "H2") (h2-checks)) ((equal id "H3") (h3-checks)) ((equal id "H4") (h4-checks)) ((equal id "H5") (h5-checks))
         ((equal id "H6") (h6-checks)) ((equal id "H7") (h7-checks)) ((equal id "M1") (m1-checks)) ((equal id "M2") (m2-checks))
         ((equal id "M3") (m3-checks)) ((equal id "M4") (m4-checks)) ((equal id "M5") (m5-checks)) ((equal id "M6") (m6-checks))
-        ((equal id "M7") (m7-checks)) (t nil)))
+        ((equal id "M7") (m7-checks)) ((equal id "M8") (m8-checks)) (t nil)))
 
 ;; Runs one finding's group under xa-try with a time bound; returns the number of failures.
 (def- run-group ((id str) (bound-ms i64)) -> i64 (!io !try)

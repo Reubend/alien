@@ -9,6 +9,7 @@
 ;;; "FAIL: <labels>".
 
 (import diff :as df)
+(import diff_fast :as dff)
 (import result :as r)
 
 ;; ---------------------------------------------------------------------------
@@ -889,6 +890,23 @@
       (ck-parity "interner 65 interleaved colliding myers" 3 nil ca65 cb65)
       (ck-parity "interner 65 interleaved colliding patience" 1 t ca65 cb65))))
 
+;; Bounded-allocation regressions for direct diff_fast/unified-format-fast max-lines enforcement and 61-bit max ml.
+(def- t-review-f ((f Tally)) -> Tally
+  (let* ((nl250k (rep (rep "\n" 500) 500))
+         (u-diff (dff/unified-format-fast 10 100 10000 65536 3 nil "a" "b" nl250k "x\n"))
+         (u-same (dff/unified-format-fast 10 100 10000 65536 3 nil "a" "b" nl250k nl250k))
+         (u-b-over (dff/unified-format-fast 10 100 10000 65536 3 nil "a" "b" "x\n" nl250k))
+         (u-zero-ok (dff/unified-format-fast 0 100 10000 65536 3 nil "a" "b" "" ""))
+         (u-zero-err (dff/unified-format-fast 0 100 10000 65536 3 nil "a" "b" "x\n" ""))
+         (u-max-ml (dff/unified-format-fast 1152921504606846975 100 10000 65536 3 nil "a" "b" "1\n" "2\n")))
+    (->> f
+      (ckerr "diff_fast 250k-line a stops early at max-lines 10" "max-lines" (rs u-diff))
+      (ckerr "diff_fast 250k-line equal stops early at max-lines 10" "max-lines" (rs u-same))
+      (ckerr "diff_fast 250k-line b stops early at max-lines 10" "max-lines" (rs u-b-over))
+      (ck "diff_fast max-lines 0 empty inputs succeed" "" (rs u-zero-ok))
+      (ckerr "diff_fast max-lines 0 non-empty rejects" "max-lines" (rs u-zero-err))
+      (ck "diff_fast max 61-bit ml does not wrap" "--- a\n+++ b\n@@ -1 +1 @@\n-1\n+2\n" (rs u-max-ml)))))
+
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
               (t-split)
@@ -908,7 +926,8 @@
               (t-fast-and-onp)
               (t-review-c)
               (t-review-d)
-              (t-review-e))))
+              (t-review-e)
+              (t-review-f))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-n tl)) " checks")
       (cat "FAIL: " (string-join (reverse (tally-fails tl)) "; ")))))
