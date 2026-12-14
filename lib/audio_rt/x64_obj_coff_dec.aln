@@ -126,16 +126,48 @@
     (let ((code (fxand (fxshr chars 20) 15)))
       (if (and (fx>= code 1) (fx<= code 14)) (fxshl 1 (fx- code 1)) 1)))
 
+  ;; Hard object, section, symbol, relocation, and string-table ceilings blocking amplification and O(N^2) bombs.
+  (def- MAX-OBJ-BYTES () -> i64 33554432)
+  ;; Maximum COFF section count accepted by the decoder.
+  (def- MAX-COFF-SECS () -> i64 256)
+  ;; Maximum COFF symbol table entries accepted by the decoder.
+  (def- MAX-COFF-SYMS () -> i64 65536)
+  ;; Maximum total COFF relocations across all sections.
+  (def- MAX-COFF-RELS () -> i64 65536)
+  ;; Maximum cumulative newly-scanned string-table bytes across unique offsets.
+  (def- MAX-STR-BUDGET () -> i64 4194304)
+
+  ;; Offset-keyed string-table cache with a remaining unique-scan byte budget (blocks exact and staggered aliasing).
+  (struct StrCache (seen (map i64 str)) (rem i64))
+
+  ;; Construct a fresh string-table cache bounded to min(max(4 * tab-len, 65536), 4 MiB).
+  (def- str-cache-new ((tab-len i64)) -> StrCache
+    (let* ((q (fxshl tab-len 2))
+           (b0 (if (fx< q 65536) 65536 q))
+           (b1 (if (fx> b0 (MAX-STR-BUDGET)) (MAX-STR-BUDGET) b0)))
+      (make-StrCache (map) b1)))
+
   ;; Find first NUL byte in `bs[pos..lim)`, returning index or `lim` if none.
   (def- scan-nul ((bs str) (pos i64) (lim i64)) -> i64
     (cond ((fx>= pos lim) lim) ((fx= (byte bs pos) 0) pos) (t (scan-nul bs (fx+ pos 1) lim))))
 
-  ;; Read NUL-terminated string from COFF string table `strtab` at offset `off` (`off >= 4`).
-  (def- rd-strtab ((strtab str) (off i64)) -> (? str)
+  ;; Read cached NUL-terminated string from COFF `strtab` at `off >= 4`, enforcing the remaining byte budget.
+  (def- rd-strtab-cached ((strtab str) (off i64) (sc StrCache)) -> (res/Result (pair str StrCache) str)
     (let ((lim (len strtab)))
-      (if (or (fx< off 4) (fx>= off lim)) nil
-        (let ((e (scan-nul strtab off lim)))
-          (if (fx>= e lim) nil (sub strtab off e))))))
+      (if (or (fx< off 4) (fx>= off lim))
+        (res/Err "x64_obj_coff_dec: string table offset out of range")
+        (if-some (hit (map-get (StrCache-seen sc) off))
+          (res/Ok (cons hit sc))
+          (let* ((rem (StrCache-rem sc))
+                 (scan-lim (let ((c (fx+ off (fx+ rem 1)))) (if (fx< c lim) c lim)))
+                 (e (scan-nul strtab off scan-lim)))
+            (cond
+              ((fx>= e lim) (res/Err "x64_obj_coff_dec: unterminated COFF string table entry"))
+              ((fx>= e scan-lim) (res/Err "x64_obj_coff_dec: COFF string table byte budget exceeded"))
+              (t
+               (let* ((s (sub strtab off e))
+                      (cost (fx+ (fx- e off) 1)))
+                 (res/Ok (cons s (make-StrCache (map-put (StrCache-seen sc) off s) (fx- rem cost))))))))))))
 
   ;; Parse decimal ASCII integer from `s[pos..end)`, returning `-1` on invalid digit.
   (def- parse-dec ((s str) (pos i64) (end i64) (acc i64)) -> i64
@@ -145,31 +177,42 @@
           (parse-dec s (fx+ pos 1) end (fx+ (fx* acc 10) (fx- c 48)))
           -1))))
 
-  ;; Decode 8-byte COFF section name field (supporting `/decimal` string-table indirection).
-  (def- rd-sec-name ((bs str) (off i64) (strtab str)) -> (? str)
+  ;; Decode 8-byte COFF section name field (supporting `/decimal` string-table indirection) with caching.
+  (def- rd-sec-name ((bs str) (off i64) (strtab str) (sc StrCache)) -> (res/Result (pair str StrCache) str)
     (let* ((e (scan-nul bs off (fx+ off 8)))
            (raw (sub bs off e)))
       (if (and (fx>= (len raw) 2) (fx= (byte raw 0) 47))
         (let ((so (parse-dec raw 1 (len raw) 0)))
-          (if (fx< so 4) nil (rd-strtab strtab so)))
-        raw)))
+          (if (fx< so 4)
+            (res/Err "x64_obj_coff_dec: invalid /decimal section name offset")
+            (rd-strtab-cached strtab so sc)))
+        (res/Ok (cons raw sc)))))
 
-  ;; Decode 8-byte COFF symbol name field (`Zeroes == 0` -> string-table offset at `+4`).
-  (def- rd-sym-name ((bs str) (off i64) (strtab str)) -> (? str)
+  ;; Decode 8-byte COFF symbol name field (`Zeroes == 0` -> string-table offset at `+4`) with caching.
+  (def- rd-sym-name ((bs str) (off i64) (strtab str) (sc StrCache)) -> (res/Result (pair str StrCache) str)
     (let ((z (rd-u32 bs off)))
       (if (fx= z 0)
-        (rd-strtab strtab (rd-u32 bs (fx+ off 4)))
+        (rd-strtab-cached strtab (rd-u32 bs (fx+ off 4)) sc)
         (let ((e (scan-nul bs off (fx+ off 8))))
-          (sub bs off e)))))
+          (res/Ok (cons (sub bs off e) sc))))))
 
   ;; ---- Section Table Parsing ----
 
-  ;; Parse `nsec` 40-byte COFF section headers starting at byte offset `20`.
-  (def- parse-secs ((bs str) (i i64) (nsec i64) (fl i64) (strtab str)
-                    (acc (list CoffDecSec))) -> (res/Result (list CoffDecSec) str)
-    (if (fx>= i nsec) (res/Ok (reverse acc))
+  ;; True when `[a0, a0 + alen)` overlaps any non-empty span `(b0 . b1)` recorded in `spans`.
+  (def- span-overlaps-any ((a0 i64) (a1 i64) (spans (list (pair i64 i64)))) -> bool
+    (if (null spans)
+      nil
+      (let ((sp (car spans)))
+        (if (and (fx< a0 (cdr sp)) (fx< (car sp) a1))
+          t
+          (span-overlaps-any a0 a1 (cdr spans))))))
+
+  ;; Parse `nsec` 40-byte COFF section headers starting at byte offset `20`, rejecting overlapping raw/reloc spans.
+  (def- parse-secs ((bs str) (i i64) (nsec i64) (fl i64) (strtab str) (sc StrCache)
+                    (raw-tot i64) (rel-tot i64) (raw-spans (list (pair i64 i64)))
+                    (acc (list CoffDecSec))) -> (res/Result (pair (list CoffDecSec) StrCache) str)
+    (if (fx>= i nsec) (res/Ok (cons (reverse acc) sc))
       (let* ((o (fx+ 20 (fx* i 40)))
-             (nm (rd-sec-name bs o strtab))
              (rsz (rd-u32 bs (fx+ o 16)))
              (rptr (rd-u32 bs (fx+ o 20)))
              (relp (rd-u32 bs (fx+ o 24)))
@@ -177,21 +220,32 @@
              (ch (rd-u32 bs (fx+ o 36)))
              (al (decode-sec-align ch))
              (has-ovfl (not (fx= (fxand ch 16777216) 0)))) ;; IMAGE_SCN_LNK_NRELOC_OVFL = 0x01000000
-        (cond
-          ((null nm) (res/Err (cat "x64_obj_coff_dec: invalid section name at index " (str (fx+ i 1)))))
-          (has-ovfl (res/Err (cat "x64_obj_coff_dec: unsupported NRELOC_OVFL in section " nm)))
-          ((and (fx> rsz 0) (or (fx> rptr fl) (fx> rsz (fx- fl rptr))))
-           (res/Err (cat "x64_obj_coff_dec: raw data out of file bounds for section " nm)))
-          ((and (fx> nrel 0) (or (fx> relp fl) (fx> (fx* nrel 10) (fx- fl relp))))
-           (res/Err (cat "x64_obj_coff_dec: relocations out of file bounds for section " nm)))
-          (t
-           (let ((dat (if (fx> rsz 0) (sub bs rptr (fx+ rptr rsz)) "")))
-             (parse-secs bs (fx+ i 1) nsec fl strtab
-                         (cons (make-CoffDecSec (fx+ i 1) nm rsz rptr relp nrel ch al dat) acc))))))))
+        (match (rd-sec-name bs o strtab sc)
+          ((res/Err m) (res/Err m))
+          ((res/Ok np)
+           (let* ((nm (car np))
+                  (sc2 (cdr np))
+                  (new-raw (fx+ raw-tot rsz))
+                  (new-rel (fx+ rel-tot nrel)))
+             (cond
+               (has-ovfl (res/Err (cat "x64_obj_coff_dec: unsupported NRELOC_OVFL in section " nm)))
+               ((and (fx> rsz 0) (or (fx> rptr fl) (fx> rsz (fx- fl rptr))))
+                (res/Err (cat "x64_obj_coff_dec: raw data out of file bounds for section " nm)))
+               ((and (fx> rsz 0) (or (fx> new-raw fl) (span-overlaps-any rptr (fx+ rptr rsz) raw-spans)))
+                (res/Err (cat "x64_obj_coff_dec: overlapping section raw data in section " nm)))
+               ((and (fx> nrel 0) (or (fx> relp fl) (fx> (fx* nrel 10) (fx- fl relp))))
+                (res/Err (cat "x64_obj_coff_dec: relocations out of file bounds for section " nm)))
+               ((or (fx> new-rel (MAX-COFF-RELS)) (fx> (fx* new-rel 10) fl))
+                (res/Err (cat "x64_obj_coff_dec: total relocations exceed bounds at section " nm)))
+               (t
+                (let ((dat (if (fx> rsz 0) (sub bs rptr (fx+ rptr rsz)) ""))
+                      (spans2 (if (fx> rsz 0) (cons (cons rptr (fx+ rptr rsz)) raw-spans) raw-spans)))
+                  (parse-secs bs (fx+ i 1) nsec fl strtab sc2 new-raw new-rel spans2
+                              (cons (make-CoffDecSec (fx+ i 1) nm rsz rptr relp nrel ch al dat) acc)))))))))))
 
-  ;; Find section by 1-based index.
-  (def- find-sec-idx ((secs (list CoffDecSec)) (idx i64)) -> (? CoffDecSec)
-    (cond ((null secs) nil) ((fx= (CoffDecSec-idx (car secs)) idx) (car secs)) (t (find-sec-idx (cdr secs) idx))))
+  ;; Convert section list into a 0-based vector for O(1) section-number lookup during symbol decoding.
+  (def- secs-to-vec ((secs (list CoffDecSec)) (v (vec CoffDecSec)) (i i64)) -> (vec CoffDecSec)
+    (if (null secs) v (secs-to-vec (cdr secs) (vec-set v i (car secs)) (fx+ i 1))))
 
   ;; Find section by exact name.
   (def- find-sec-name ((secs (list CoffDecSec)) (nm str)) -> (? CoffDecSec)
@@ -199,35 +253,34 @@
 
   ;; ---- Symbol Table Parsing ----
 
-  ;; Parse COFF symbol table starting at `sym-off`, skipping auxiliary entries accurately.
+  ;; Parse COFF symbol table starting at `sym-off`, skipping auxiliary entries with O(1) section lookup and string cache.
   (def- parse-syms ((bs str) (sym-off i64) (i i64) (nsyms i64) (nsec i64) (strtab str)
-                    (secs (list CoffDecSec)) (acc (list CoffDecSym))) -> (res/Result (list CoffDecSym) str)
+                    (svec (vec CoffDecSec)) (sc StrCache) (acc (list CoffDecSym))) -> (res/Result (list CoffDecSym) str)
     (if (fx>= i nsyms)
       (res/Ok (reverse acc))
       (let* ((o (fx+ sym-off (fx* i 18)))
-             (nm (rd-sym-name bs o strtab))
              (val (rd-u32 bs (fx+ o 8)))
              (snum (rd-s16 bs (fx+ o 12)))
              (sty (rd-u16 bs (fx+ o 14)))
              (scl (byte bs (fx+ o 16)))
-             (aux (byte bs (fx+ o 17)))
-             (snm
-               (cond
-                 ((fx= snum 0) "")
-                 ((fx< snum 0) "<special>")
-                 (t
-                  (if-some (sc (find-sec-idx secs snum))
-                    (CoffDecSec-name sc)
-                    "<bad>")))))
+             (aux (byte bs (fx+ o 17))))
         (cond
-          ((null nm) (res/Err (cat "x64_obj_coff_dec: invalid symbol name at sym " (str i))))
           ((fx> (fx+ i (fx+ 1 aux)) nsyms)
            (res/Err (cat "x64_obj_coff_dec: auxiliary symbol count overflows symtab at sym " (str i))))
           ((and (fx> snum 0) (fx> snum nsec))
            (res/Err (cat "x64_obj_coff_dec: symbol section number OOB at sym " (str i))))
           (t
-           (parse-syms bs sym-off (fx+ i (fx+ 1 aux)) nsyms nsec strtab secs
-                       (cons (make-CoffDecSym i nm val snum snm sty scl aux) acc)))))))
+           (match (rd-sym-name bs o strtab sc)
+             ((res/Err m) (res/Err m))
+             ((res/Ok np)
+              (let ((nm (car np))
+                    (sc2 (cdr np))
+                    (snm (cond
+                           ((fx= snum 0) "")
+                           ((fx< snum 0) "<special>")
+                           (t (CoffDecSec-name (at svec (fx- snum 1)))))))
+                (parse-syms bs sym-off (fx+ i (fx+ 1 aux)) nsyms nsec strtab svec sc2
+                            (cons (make-CoffDecSym i nm val snum snm sty scl aux) acc))))))))))
 
   ;; Build `sym-idx -> CoffDecSym` map.
   (def- build-sym-map ((syms (list CoffDecSym)) (acc (map i64 CoffDecSym))) -> (map i64 CoffDecSym)
@@ -235,10 +288,10 @@
 
   ;; ---- Relocation & `.pdata` Parsing ----
 
-  ;; Parse 10-byte COFF relocations for section `sec`, joining with symbols and in-section `s32` displacement.
-  (def- parse-sec-rels ((bs str) (sec CoffDecSec) (i i64) (smap (map i64 CoffDecSym))
-                        (acc (list CoffDecRel))) -> (res/Result (list CoffDecRel) str)
-    (if (fx>= i (CoffDecSec-nrels sec)) (res/Ok (reverse acc))
+  ;; Parse 10-byte COFF relocations for section `sec`, prepending onto `acc` in O(N) time.
+  (def- parse-sec-rels-acc ((bs str) (sec CoffDecSec) (i i64) (smap (map i64 CoffDecSym))
+                            (acc (list CoffDecRel))) -> (res/Result (list CoffDecRel) str)
+    (if (fx>= i (CoffDecSec-nrels sec)) (res/Ok acc)
       (let* ((o (fx+ (CoffDecSec-rel-ptr sec) (fx* i 10)))
              (va (rd-u32 bs o))
              (sidx (rd-u32 bs (fx+ o 4)))
@@ -251,22 +304,28 @@
           (t
            (if-some (sy (map-get smap sidx))
              (let ((disp (rd-s32 dat va)))
-               (parse-sec-rels bs sec (fx+ i 1) smap
-                               (cons (make-CoffDecRel va rt disp sidx (CoffDecSym-name sy)
-                                                      (CoffDecSym-sec-num sy) (CoffDecSym-val sy)
-                                                      (CoffDecSym-sclass sy)) acc)))
+               (parse-sec-rels-acc bs sec (fx+ i 1) smap
+                                   (cons (make-CoffDecRel va rt disp sidx (CoffDecSym-name sy)
+                                                          (CoffDecSym-sec-num sy) (CoffDecSym-val sy)
+                                                          (CoffDecSym-sclass sy)) acc)))
              (res/Err (cat "x64_obj_coff_dec: relocation references invalid symbol index " (str sidx)))))))))
 
-  ;; Collect relocations from all non-`.text`, non-`.pdata` sections.
+  ;; Parse 10-byte COFF relocations for section `sec` in original order.
+  (def- parse-sec-rels ((bs str) (sec CoffDecSec) (smap (map i64 CoffDecSym))) -> (res/Result (list CoffDecRel) str)
+    (match (parse-sec-rels-acc bs sec 0 smap nil)
+      ((res/Err m) (res/Err m))
+      ((res/Ok rev) (res/Ok (reverse rev)))))
+
+  ;; Collect relocations from all non-`.text`, non-`.pdata` sections in O(N) time (no quadratic append).
   (def- parse-other-rels ((bs str) (secs (list CoffDecSec)) (smap (map i64 CoffDecSym))
                           (acc (list CoffDecRel))) -> (res/Result (list CoffDecRel) str)
-    (if (null secs) (res/Ok acc)
+    (if (null secs) (res/Ok (reverse acc))
       (let* ((sc (car secs)) (nm (CoffDecSec-name sc)))
         (if (or (equal nm ".text") (equal nm ".pdata") (fx= (CoffDecSec-nrels sc) 0))
           (parse-other-rels bs (cdr secs) smap acc)
-          (match (parse-sec-rels bs sc 0 smap nil)
+          (match (parse-sec-rels-acc bs sc 0 smap acc)
             ((res/Err m) (res/Err m))
-            ((res/Ok rs) (parse-other-rels bs (cdr secs) smap (append acc rs))))))))
+            ((res/Ok acc2) (parse-other-rels bs (cdr secs) smap acc2)))))))
 
   ;; Parse 12-byte `.pdata` `RUNTIME_FUNCTION` records.
   (def- parse-pdata-recs ((pdata str) (off i64) (plen i64) (acc (list CoffPdataRec)))
@@ -349,58 +408,65 @@
   ;; Decode a raw Windows x64 COFF `.obj` binary string into a verified `CoffDecObj`.
   (def decode-x64-coff ((bs str)) -> (res/Result CoffDecObj str)
     (let ((fl (len bs)))
-      (if (fx< fl 20)
-        (res/Err "x64_obj_coff_dec: file smaller than 20-byte COFF header")
-        (let* ((mach (rd-u16 bs 0))
-               (nsec (rd-u16 bs 2))
-               (sym-off (rd-u32 bs 8))
-               (nsyms (rd-u32 bs 12))
-               (opt-sz (rd-u16 bs 16))
-               (sh-end (fx+ 20 (fx* nsec 40)))
-               (sym-end (fx+ sym-off (fx* nsyms 18))))
-          (cond
-            ((not (fx= mach 34404))
-             (res/Err (cat "x64_obj_coff_dec: bad Machine (want 0x8664, got " (str mach) ")")))
-            ((not (fx= opt-sz 0)) (res/Err "x64_obj_coff_dec: non-zero SizeOfOptionalHeader"))
-            ((or (fx<= nsec 0) (fx> sh-end fl)) (res/Err "x64_obj_coff_dec: section table out of bounds"))
-            ((or (fx= sym-off 0) (fx<= nsyms 0) (fx> sym-off fl) (fx> (fx* nsyms 18) (fx- fl sym-off)))
-             (res/Err "x64_obj_coff_dec: symbol table missing or out of bounds"))
-            ((fx> (fx+ sym-end 4) fl) (res/Err "x64_obj_coff_dec: missing 4-byte COFF string table header"))
-            (t
-             (let* ((st-sz (rd-u32 bs sym-end)))
-               (if (or (fx< st-sz 4) (fx> st-sz (fx- fl sym-end)))
-                 (res/Err "x64_obj_coff_dec: COFF string table size out of bounds")
-                 (let ((strtab (sub bs sym-end (fx+ sym-end st-sz))))
-                   (match (parse-secs bs 0 nsec fl strtab nil)
-                     ((res/Err m) (res/Err m))
-                     ((res/Ok secs)
-                      (match (parse-syms bs sym-off 0 nsyms nsec strtab secs nil)
-                        ((res/Err m) (res/Err m))
-                        ((res/Ok syms)
-                         (let* ((smap (build-sym-map syms (map)))
-                                (st (find-sec-name secs ".text"))
-                                (sr (find-sec-name secs ".rdata"))
-                                (sp (find-sec-name secs ".pdata"))
-                                (sx (find-sec-name secs ".xdata")))
-                           (cond
-                             ((null st) (res/Err "x64_obj_coff_dec: missing .text section"))
-                             ((null sr) (res/Err "x64_obj_coff_dec: missing .rdata section"))
-                             ((null sp) (res/Err "x64_obj_coff_dec: missing .pdata section"))
-                             ((null sx) (res/Err "x64_obj_coff_dec: missing .xdata section"))
-                             (t
-                              (match (parse-sec-rels bs st 0 smap nil)
-                                ((res/Err m) (res/Err m))
-                                ((res/Ok trels)
-                                 (match (parse-sec-rels bs sp 0 smap nil)
+      (cond
+        ((fx< fl 20) (res/Err "x64_obj_coff_dec: file smaller than 20-byte COFF header"))
+        ((fx> fl (MAX-OBJ-BYTES)) (res/Err "x64_obj_coff_dec: file exceeds 32 MiB object ceiling"))
+        (t
+         (let* ((mach (rd-u16 bs 0))
+                (nsec (rd-u16 bs 2))
+                (sym-off (rd-u32 bs 8))
+                (nsyms (rd-u32 bs 12))
+                (opt-sz (rd-u16 bs 16))
+                (sh-end (fx+ 20 (fx* nsec 40)))
+                (sym-end (fx+ sym-off (fx* nsyms 18))))
+           (cond
+             ((not (fx= mach 34404))
+              (res/Err (cat "x64_obj_coff_dec: bad Machine (want 0x8664, got " (str mach) ")")))
+             ((not (fx= opt-sz 0)) (res/Err "x64_obj_coff_dec: non-zero SizeOfOptionalHeader"))
+             ((or (fx<= nsec 0) (fx> nsec (MAX-COFF-SECS)) (fx> sh-end fl))
+              (res/Err "x64_obj_coff_dec: section table out of bounds or exceeds limit"))
+             ((or (fx= sym-off 0) (fx<= nsyms 0) (fx> nsyms (MAX-COFF-SYMS))
+                  (fx> sym-off fl) (fx> (fx* nsyms 18) (fx- fl sym-off)))
+              (res/Err "x64_obj_coff_dec: symbol table missing, out of bounds, or exceeds limit"))
+             ((fx> (fx+ sym-end 4) fl) (res/Err "x64_obj_coff_dec: missing 4-byte COFF string table header"))
+             (t
+              (let* ((st-sz (rd-u32 bs sym-end)))
+                (if (or (fx< st-sz 4) (fx> st-sz (fx- fl sym-end)))
+                  (res/Err "x64_obj_coff_dec: COFF string table size out of bounds")
+                  (let ((strtab (sub bs sym-end (fx+ sym-end st-sz))))
+                    (match (parse-secs bs 0 nsec fl strtab (str-cache-new st-sz) 0 0 nil nil)
+                      ((res/Err m) (res/Err m))
+                      ((res/Ok sp-res)
+                       (let* ((secs (car sp-res))
+                              (sc2 (cdr sp-res))
+                              (svec (secs-to-vec secs (vec-make nsec (car secs)) 0)))
+                         (match (parse-syms bs sym-off 0 nsyms nsec strtab svec sc2 nil)
+                           ((res/Err m) (res/Err m))
+                           ((res/Ok syms)
+                            (let* ((smap (build-sym-map syms (map)))
+                                   (st (find-sec-name secs ".text"))
+                                   (sr (find-sec-name secs ".rdata"))
+                                   (sp (find-sec-name secs ".pdata"))
+                                   (sx (find-sec-name secs ".xdata")))
+                              (cond
+                                ((null st) (res/Err "x64_obj_coff_dec: missing .text section"))
+                                ((null sr) (res/Err "x64_obj_coff_dec: missing .rdata section"))
+                                ((null sp) (res/Err "x64_obj_coff_dec: missing .pdata section"))
+                                ((null sx) (res/Err "x64_obj_coff_dec: missing .xdata section"))
+                                (t
+                                 (match (parse-sec-rels bs st smap)
                                    ((res/Err m) (res/Err m))
-                                   ((res/Ok prels)
-                                    (match (parse-other-rels bs secs smap nil)
+                                   ((res/Ok trels)
+                                    (match (parse-sec-rels bs sp smap)
                                       ((res/Err m) (res/Err m))
-                                      ((res/Ok orels)
-                                       (match (parse-pdata-recs (CoffDecSec-data sp) 0 (len (CoffDecSec-data sp)) nil)
+                                      ((res/Ok prels)
+                                       (match (parse-other-rels bs secs smap nil)
                                          ((res/Err m) (res/Err m))
-                                         ((res/Ok precs)
-                                          (res/Ok (make-CoffDecObj mach secs syms trels prels orels
-                                                                   (CoffDecSec-data st) (CoffDecSec-data sr)
-                                                                   (CoffDecSec-data sp) (CoffDecSec-data sx)
-                                                                   (CoffDecSec-align sr) precs)))))))))))))))))))))))))))
+                                         ((res/Ok orels)
+                                          (match (parse-pdata-recs (CoffDecSec-data sp) 0 (len (CoffDecSec-data sp)) nil)
+                                            ((res/Err m) (res/Err m))
+                                            ((res/Ok precs)
+                                             (res/Ok (make-CoffDecObj mach secs syms trels prels orels
+                                                                      (CoffDecSec-data st) (CoffDecSec-data sr)
+                                                                      (CoffDecSec-data sp) (CoffDecSec-data sx)
+                                                                      (CoffDecSec-align sr) precs)))))))))))))))))))))))))))))
