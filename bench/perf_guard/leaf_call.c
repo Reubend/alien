@@ -5,7 +5,7 @@
  * pointers: the two Alien exports in "alien" mode, or two noinline C functions with the same signatures and results
  * in "c" mode. Prints "RESULT leaf mode=<m> calls=<n> add1_ps=<ps per call> mix_ps=<ps per call> verify=OK".
  * The guard subtracts the "c" run's instructions from the "alien" run's, so the loop, the indirect call and library
- * init cancel and the metric is the export overhead alone, independent of which C compiler built this file. */
+ * init cancel and the metric is the export overhead alone, independent of which C compiler (or flags) built this file. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,11 +14,36 @@
 int alien_lib_init(void);
 int64_t pg_add1(int64_t);
 uint64_t pg_mix(uint64_t, uint64_t);
-__attribute__((noinline)) static int64_t c_add1(int64_t x) { return x + 1; }
-__attribute__((noinline)) static uint64_t c_mix(uint64_t a, uint64_t b) {
+/* Baseline callees. On x86-64 and AArch64 they are fixed assembly, so C compiler flags that change function prologues
+ * (-fcf-protection's endbr64, -mbranch-protection's bti/pac, stack protectors, instrumentation) cannot change the
+ * baseline; elsewhere they fall back to C. c_mix_ref is the C reference used only for the result checks. */
+static uint64_t c_mix_ref(uint64_t a, uint64_t b) {
   uint64_t x = a + b;
   return ((x << 13) | (x >> 51)) * 11400714819323198485ULL;
 }
+#if defined(__x86_64__)
+int64_t pg_c_add1(int64_t);
+uint64_t pg_c_mix(uint64_t, uint64_t);
+__asm__(".text\n.p2align 4\n.globl pg_c_add1\n.type pg_c_add1,@function\npg_c_add1:\n  leaq 1(%rdi), %rax\n  ret\n"
+        ".size pg_c_add1,.-pg_c_add1\n"
+        ".p2align 4\n.globl pg_c_mix\n.type pg_c_mix,@function\npg_c_mix:\n  leaq (%rdi,%rsi), %rax\n  rolq $13, %rax\n"
+        "  movabsq $-7046029254386353131, %rdx\n  imulq %rdx, %rax\n  ret\n.size pg_c_mix,.-pg_c_mix\n");
+#define c_add1 pg_c_add1
+#define c_mix pg_c_mix
+#elif defined(__aarch64__) && defined(__ELF__)
+int64_t pg_c_add1(int64_t);
+uint64_t pg_c_mix(uint64_t, uint64_t);
+__asm__(".text\n.p2align 4\n.globl pg_c_add1\n.type pg_c_add1,%function\npg_c_add1:\n  add x0, x0, #1\n  ret\n"
+        ".size pg_c_add1,.-pg_c_add1\n"
+        ".p2align 4\n.globl pg_c_mix\n.type pg_c_mix,%function\npg_c_mix:\n  add x0, x0, x1\n  ror x0, x0, #51\n"
+        "  movz x2, #0x7c15\n  movk x2, #0x7f4a, lsl #16\n  movk x2, #0x79b9, lsl #32\n  movk x2, #0x9e37, lsl #48\n"
+        "  mul x0, x0, x2\n  ret\n.size pg_c_mix,.-pg_c_mix\n");
+#define c_add1 pg_c_add1
+#define c_mix pg_c_mix
+#else
+__attribute__((noinline)) static int64_t c_add1(int64_t x) { return x + 1; }
+__attribute__((noinline)) static uint64_t c_mix(uint64_t a, uint64_t b) { return c_mix_ref(a, b); }
+#endif
 static int64_t (*volatile add1_fp)(int64_t);
 static uint64_t (*volatile mix_fp)(uint64_t, uint64_t);
 static volatile uint64_t sink;
@@ -29,7 +54,8 @@ int main(int argc, char **argv) {
   int alien = strcmp(argv[2], "alien") == 0;
   if (calls < 0 || (!alien && strcmp(argv[2], "c") != 0)) return 2;
   if (alien_lib_init() != 0) return 3;
-  if (pg_add1(41) != 42 || pg_add1(-1) != 0 || pg_mix(1, 2) != c_mix(1, 2) || pg_mix(~0ULL, 7) != c_mix(~0ULL, 7)) return 2;
+  if (pg_add1(41) != 42 || pg_add1(-1) != 0 || pg_mix(1, 2) != c_mix_ref(1, 2) || pg_mix(~0ULL, 7) != c_mix_ref(~0ULL, 7)) return 2;
+  if (c_add1(41) != 42 || c_mix(1, 2) != c_mix_ref(1, 2) || c_mix(~0ULL, 7) != c_mix_ref(~0ULL, 7)) return 2;
   add1_fp = alien ? pg_add1 : c_add1;
   mix_fp = alien ? pg_mix : c_mix;
   double t0 = now_ns();
