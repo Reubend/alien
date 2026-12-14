@@ -7225,7 +7225,12 @@ func xaAirR3usInstSw(ins any, b int64, swM any, domW any, idom any, nb int64, de
 		} else if (numberp(m) && (!f64p(m)) && (m >= 0) && (m <= 1152921504606846975)) {
 			return 61
 		} else if alEqual(m, -8) {
-			return xaAirR3usSwAt(nth(0, as), b, swM, domW, idom, nb)
+			w0 := xaAirR3usSwAt(nth(0, as), b, swM, domW, idom, nb)
+			if (w0 < 4) {
+				return 4
+			} else {
+				return w0
+			}
 		} else {
 			return 64
 		}

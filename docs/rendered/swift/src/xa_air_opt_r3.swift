@@ -5670,7 +5670,12 @@ private func xaAirR3usInstSw(_ ins: Any?, _ b: Int64, _ swM: Any?, _ domW: Any?,
         } else if (numberp(m) && !f64p(m) && m >= 0 && m <= 1152921504606846975) {
             return 61
         } else if m == -8 {
-            return xaAirR3usSwAt(nth(0, `as`), b, swM, domW, idom, nb)
+            let w0 = xaAirR3usSwAt(nth(0, `as`), b, swM, domW, idom, nb)
+            if w0 < 4 {
+                return 4
+            } else {
+                return w0
+            }
         } else {
             return 64
         }

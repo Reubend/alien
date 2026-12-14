@@ -8764,7 +8764,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (m <= int64_t{1152921504606846975LL})) {
       return int64_t{61};
     } else if (al_equal(m, int64_t{-8})) {
-      return xa_air_r3us_sw_at(al_nth(int64_t{0}, as), b, sw_m, dom_w, idom, nb);
+      const auto w0 = xa_air_r3us_sw_at(al_nth(int64_t{0}, as), b, sw_m, dom_w, idom, nb);
+      if (w0 < int64_t{4}) {
+        return int64_t{4};
+      } else {
+        return w0;
+      }
     } else {
       return int64_t{64};
     }

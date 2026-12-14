@@ -6334,7 +6334,12 @@ function xaAirR3usInstSw(ins: unknown, b: bigint, swM: unknown, domW: unknown, i
     } else if ((numberp(m) && (!f64p(m)) && (m >= 0n) && (m <= 1152921504606846975n))) {
       return 61n;
     } else if (al_equal(m, -8n)) {
-      return xaAirR3usSwAt(nth(0n, as), b, swM, domW, idom, nb);
+      const w0 = xaAirR3usSwAt(nth(0n, as), b, swM, domW, idom, nb);
+      if ((w0 < 4n)) {
+        return 4n;
+      } else {
+        return w0;
+      }
     } else {
       return 64n;
     }

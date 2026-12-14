@@ -6560,7 +6560,12 @@ fn xa_air_r3us_inst_sw(ins: Val, b: i64, sw_m: Val, dom_w: Val, idom: Val, nb: i
         } else if (numberp(m) && (!f64p(m)) && (m >= 0) && (m <= 1152921504606846975)) {
             61
         } else if (m == -8) {
-            xa_air_r3us_sw_at(nth(0, as_), b, sw_m, dom_w, idom, nb)
+            let w0 = xa_air_r3us_sw_at(nth(0, as_), b, sw_m, dom_w, idom, nb);
+            if (w0 < 4) {
+                4
+            } else {
+                w0
+            }
         } else {
             64
         }

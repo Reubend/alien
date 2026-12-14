@@ -7351,23 +7351,27 @@ xa_air_r3us_inst_sw(Ins, B, SwM, DomW, Idom, Nb, DefM, LenM, Vt) ->
                             false -> case (is_number(M) andalso (not is_float(M)) andalso (M >= 0) andalso (M =< 1152921504606846975)) of
                                 true -> 61;
                                 false -> case (M =:= -8) of
-                                    true -> xa_air_r3us_sw_at(al_nth(0, As), B, SwM, DomW, Idom, Nb);
+                                    true -> W0_1 = xa_air_r3us_sw_at(al_nth(0, As), B, SwM, DomW, Idom, Nb),
+                                    case (W0_1 < 4) of
+                                        true -> 4;
+                                        false -> W0_1
+                                    end;
                                     false -> 64
                                 end
                             end
                         end;
                         false -> case (((Op =:= "l.xor") orelse (Op =:= "l.or")) andalso (xa_list_len(As) =:= 2)) of
-                            true -> W0_1 = xa_air_r3us_sw_at(al_nth(0, As), B, SwM, DomW, Idom, Nb),
+                            true -> W0_2 = xa_air_r3us_sw_at(al_nth(0, As), B, SwM, DomW, Idom, Nb),
                             W1 = xa_air_r3us_sw_at(al_nth(1, As), B, SwM, DomW, Idom, Nb),
-                            case (W0_1 > W1) of
-                                true -> W0_1;
+                            case (W0_2 > W1) of
+                                true -> W0_2;
                                 false -> W1
                             end;
                             false -> case (((Op =:= "l.add") orelse (Op =:= "l.sub")) andalso (xa_list_len(As) =:= 2)) of
-                                true -> W0_2 = xa_air_r3us_sw_at(al_nth(0, As), B, SwM, DomW, Idom, Nb),
+                                true -> W0_3 = xa_air_r3us_sw_at(al_nth(0, As), B, SwM, DomW, Idom, Nb),
                                 W1_1 = xa_air_r3us_sw_at(al_nth(1, As), B, SwM, DomW, Idom, Nb),
-                                Wm = case (W0_2 > W1_1) of
-                                    true -> W0_2;
+                                Wm = case (W0_3 > W1_1) of
+                                    true -> W0_3;
                                     false -> W1_1
                                 end,
                                 case (Wm >= 63) of

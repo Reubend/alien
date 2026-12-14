@@ -413870,7 +413870,7 @@ pH U2 ^ !pH0 xA8w
                ((and (xa-air-s3-fixnum-p s) (fx>= s 3) (fx<= s 60)) (fx- 64 s))
                ((and (xa-air-s3-fixnum-p s) (fx>= s 1) (fx<= s 2)) (let ((w0 (xa-air-r3us-sw-at (nth 0 as) b sw-m dom-w idom nb))) (if (fx<= w0 s) 1 (fx- w0 s)))) (t 64))))
       ((and (equal op "l.and") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i))
-       (let ((m (xa-air-v-op-arg1 (nth 1 as)))) (cond ((and (numberp m) (not (f64p m)) (>= m 0) (<= m 2147483647)) 32) ((and (numberp m) (not (f64p m)) (>= m 0) (<= m 1152921504606846975)) 61) ((equal m -8) (xa-air-r3us-sw-at (nth 0 as) b sw-m dom-w idom nb)) (t 64))))
+       (let ((m (xa-air-v-op-arg1 (nth 1 as)))) (cond ((and (numberp m) (not (f64p m)) (>= m 0) (<= m 2147483647)) 32) ((and (numberp m) (not (f64p m)) (>= m 0) (<= m 1152921504606846975)) 61) ((equal m -8) (let ((w0 (xa-air-r3us-sw-at (nth 0 as) b sw-m dom-w idom nb))) (if (fx< w0 4) 4 w0))) (t 64))))
       ((and (or (equal op "l.xor") (equal op "l.or")) (fx= (xa-list-len as) 2)) (let ((w0 (xa-air-r3us-sw-at (nth 0 as) b sw-m dom-w idom nb)) (w1 (xa-air-r3us-sw-at (nth 1 as) b sw-m dom-w idom nb))) (if (fx> w0 w1) w0 w1)))
       ((and (or (equal op "l.add") (equal op "l.sub")) (fx= (xa-list-len as) 2)) (let* ((w0 (xa-air-r3us-sw-at (nth 0 as) b sw-m dom-w idom nb)) (w1 (xa-air-r3us-sw-at (nth 1 as) b sw-m dom-w idom nb)) (wm (if (fx> w0 w1) w0 w1))) (if (fx>= wm 63) 64 (fx+ wm 1))))
       ((and (equal op "l.shl") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as))) (fx>= (xa-air-v-op-arg1 (nth 1 as)) 0) (fx<= (xa-air-v-op-arg1 (nth 1 as)) 60))

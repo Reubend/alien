@@ -6133,7 +6133,12 @@ private fun xaAirR3usInstSw(ins: Any?, b: Long, swM: Any?, domW: Any?, idom: Any
                     return 61L
                 }
                 m == -8L -> {
-                    return xaAirR3usSwAt(nth(0L, `as`), b, swM, domW, idom, nb)
+                    val w0 = xaAirR3usSwAt(nth(0L, `as`), b, swM, domW, idom, nb)
+                    if (w0 < 4L) {
+                        return 4L
+                    } else {
+                        return w0
+                    }
                 }
                 else -> {
                     return 64L

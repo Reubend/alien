@@ -5897,7 +5897,11 @@ def xa_air_r3us_inst_sw(ins, b: int, sw_m, dom_w, idom, nb: int, def_m, len_m, v
         elif (numberp(m) and (not f64p(m)) and (m >= 0) and (m <= 1152921504606846975)):
             return 61
         elif al_equal(m, -8):
-            return xa_air_r3us_sw_at(nth(0, as_), b, sw_m, dom_w, idom, nb)
+            w0 = xa_air_r3us_sw_at(nth(0, as_), b, sw_m, dom_w, idom, nb)
+            if (w0 < 4):
+                return 4
+            else:
+                return w0
         else:
             return 64
     elif ((al_equal(op, "l.xor") or al_equal(op, "l.or")) and al_num_eq(xa_list_len(as_), 2)):
