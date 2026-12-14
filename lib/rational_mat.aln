@@ -129,19 +129,30 @@
   ;; Elementwise and product operations
   ;; ---------------------------------------------------------------------------
 
-  ;; The dot product of row i of a and column j of b over k = 0 .. mid-1.
-  (def- dot ((ac (vec q/Rat)) (bc (vec q/Rat)) (aoff i64) (bcols i64) (j i64) (k i64) (mid i64) (acc q/Rat)) -> q/Rat
-    (if (fx>= k mid) acc
-      (dot ac bc aoff bcols j (fx+ k 1) mid
-        (q/rat-add acc (q/rat-mul (vec-ref ac (fx+ aoff k)) (vec-ref bc (fx+ (fx* k bcols) j)))))))
+  ;; True when either numerator or denominator of v exceeds dcap decimal digits.
+  (def- rat-digits-over ((v q/Rat) (dcap i64)) -> bool
+    (or (q/idigits-over (q/rat-num v) dcap) (q/idigits-over (q/rat-den v) dcap)))
 
-  ;; Fill matrix product a * b into flat !vec.
-  (def- mul-loop ((ac (vec q/Rat)) (bc (vec q/Rat)) (ar i64) (mid i64) (bc0 i64) (i i64) (j i64) (out (!vec q/Rat))) -> (vec q/Rat)
+  ;; The dot product of row i of a and column j of b over k = 0 .. mid-1, enforcing max-digits.
+  (def- dot ((ac (vec q/Rat)) (bc (vec q/Rat)) (aoff i64) (bcols i64) (j i64) (k i64) (mid i64)
+             (dcap i64) (acc q/Rat)) -> (r/Result q/Rat str)
+    (if (fx>= k mid) (r/Ok acc)
+      (let ((p (q/rat-mul (vec-ref ac (fx+ aoff k)) (vec-ref bc (fx+ (fx* k bcols) j)))))
+        (if (rat-digits-over p dcap)
+          (r/Err "rational: limit: product exceeds the digit limit")
+          (let ((s (q/rat-add acc p)))
+            (if (rat-digits-over s dcap)
+              (r/Err "rational: limit: product exceeds the digit limit")
+              (dot ac bc aoff bcols j (fx+ k 1) mid dcap s)))))))
+
+  ;; Fill matrix product a * b into flat !vec, returning Err if any intermediate or final entry exceeds dcap digits.
+  (def- mul-loop ((ac (vec q/Rat)) (bc (vec q/Rat)) (ar i64) (mid i64) (bc0 i64) (i i64) (j i64)
+                  (dcap i64) (out (!vec q/Rat))) -> (r/Result (vec q/Rat) str)
     (cond
-      ((fx>= i ar) out)
-      ((fx>= j bc0) (mul-loop ac bc ar mid bc0 (fx+ i 1) 0 out))
-      (t (mul-loop ac bc ar mid bc0 i (fx+ j 1)
-           (put out (fx+ (fx* i bc0) j) (dot ac bc (fx* i mid) bc0 j 0 mid (q/rat-zero)))))))
+      ((fx>= i ar) (r/Ok out))
+      ((fx>= j bc0) (mul-loop ac bc ar mid bc0 (fx+ i 1) 0 dcap out))
+      (t (ok-let ((v (dot ac bc (fx* i mid) bc0 j 0 mid dcap (q/rat-zero))))
+           (mul-loop ac bc ar mid bc0 i (fx+ j 1) dcap (put out (fx+ (fx* i bc0) j) v))))))
 
   ;; a * b; Err on mismatched shapes or a product past the limits.
   (def rat-mat-mul ((lim MatLimits) (a RatMat) (b RatMat)) -> (r/Result RatMat str)
@@ -149,8 +160,9 @@
       (cond
         ((not (fx= ac br)) (r/Err "rational: matrix shapes do not match"))
         ((not (size-ok lim ar bc)) (r/Err "rational: limit: product too large"))
-        (t (r/Ok (make-ratmat ar bc (mul-loop (ratmat-cells a) (ratmat-cells b) ar ac bc 0 0
-                                      (vec-make (fx* ar bc) (q/rat-zero)))))))))
+        (t (ok-let ((cells (mul-loop (ratmat-cells a) (ratmat-cells b) ar ac bc 0 0 (matlimits-max-digits lim)
+                             (vec-make (fx* ar bc) (q/rat-zero)))))
+             (r/Ok (make-ratmat ar bc cells)))))))
 
   ;; a * x for a column vector x; Err on a length mismatch.
   (def rat-mat-vec ((a RatMat) (x (list q/Rat))) -> (r/Result (list q/Rat) str)

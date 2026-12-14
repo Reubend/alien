@@ -459,8 +459,84 @@
                   ((r/Ok d) (q/rat-eq d (qx "1/1000000")))
                   ((r/Err _e) nil))))))
 
+;; Builds a sum of n disjoint sin(x_i)^2 + cos(y_i)^2 terms for O(N) pyth-pass regression checks.
+(def- mk-disjoint-trig ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx> i n) (strbuf-to-str sb)
+    (let* (((s1 !strbuf) (if (fx> i 1) (strbuf-push-str! sb "+") sb))
+           ((s2 !strbuf) (strbuf-push-str! s1 (cat "sin(x" (str i) ")^2+cos(y" (str i) ")^2"))))
+      (mk-disjoint-trig (fx+ i 1) n s2))))
+
+;; Builds a product (x+1)*(x+2)*...*(x+n) for product-rule node-budget regression checks.
+(def- mk-lin-prod ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx> i n) (strbuf-to-str sb)
+    (let* (((s1 !strbuf) (if (fx> i 1) (strbuf-push-str! sb "*") sb))
+           ((s2 !strbuf) (strbuf-push-str! s1 (cat "(x+" (str i) ")"))))
+      (mk-lin-prod (fx+ i 1) n s2))))
+
+;; True when odd integer n >= 3 has no odd divisor up to sqrt(n).
+(def- odd-prime-p ((n i64) (d i64)) -> bool
+  (cond ((fx> (fx* d d) n) t) ((fx= (fxmod n d) 0) nil) (t (odd-prime-p n (fx+ d 2)))))
+
+;; Next odd prime >= n.
+(def- next-odd-prime ((n i64)) -> i64
+  (if (odd-prime-p n 3) n (next-odd-prime (fx+ n 2))))
+
+;; Builds a sum of n terms (1/p_i)*x_i with distinct prime denominators starting at p.
+(def- mk-prime-frac-sum ((i i64) (n i64) (p i64) (sb !strbuf)) -> str
+  (if (fx> i n) (strbuf-to-str sb)
+    (let* (((s1 !strbuf) (if (fx> i 1) (strbuf-push-str! sb "+") sb))
+           ((s2 !strbuf) (strbuf-push-str! s1 (cat "(1/" (str p) ")*x" (str i)))))
+      (mk-prime-frac-sum (fx+ i 1) n (next-odd-prime (fx+ p 2)) s2))))
+
+;; M9: bounded iroot bisection, O(N) pyth-pass, DKMul node-budget fail-fast, bounded const-product/sum-content, rat-mat-mul digits.
+(def- m9-checks () -> (list (pair str bool))
+  (let* ((lim (cl))
+         (ml-def (qm/mat-limits-default))
+         (ml-16 (qm/mat-limits 16 256 16))
+         (z8001 (cat "1" (rep "0" 8001) "^(1/4000)"))
+         (z16000 (cat "1" (rep "0" 16000) "^(1/4000)"))
+         (big-tok (cat "1" (rep "0" 4000)))
+         (big-mul (cat big-tok (rep (cat "*" big-tok) 59)))
+         (big-zero (cat big-mul "*0"))
+         (trig-e (ex (mk-disjoint-trig 1 1200 (strbuf-new 32768))))
+         (prod-e (ex (mk-lin-prod 1 1500 (strbuf-new 16384))))
+         (frac-sq (cat "(" (mk-prime-frac-sum 1 3000 10007 (strbuf-new 65536)) ")^2"))
+         (big-q (q/rat-from-int (q/ipow10 500)))
+         (m-big (match (qm/rat-mat-from-rows ml-def (list (list big-q (q/rat-zero)) (list (q/rat-zero) big-q)))
+                  ((r/Ok m) m) ((r/Err _e) (error "m-big"))))
+         (m-ok (match (qm/rat-mat-from-rows ml-16 (list (list (qx "1/3") (qx "2")) (list (qx "-1") (qx "5/7"))))
+                 ((r/Ok m) m) ((r/Err _e) (error "m-ok")))))
+    (list (cons "iroot 10^8001^(1/4000) stays irrational promptly"
+                (match (c/cas-parse lim z8001) ((r/Ok e) (fx> (c/cas-size e) 1)) ((r/Err _m) nil)))
+          (cons "iroot 10^16000^(1/4000) simplifies exactly to 10000"
+                (match (c/cas-parse lim z16000) ((r/Ok e) (equal (c/cas-format e) "10000")) ((r/Err _m) nil)))
+          (cons "iroot 2^100^(1/2) and 3^120^(1/3) remain exact"
+                (and (equal (c/cas-format (ex "1267650600228229401496703205376^(1/2)")) "1125899906842624")
+                     (equal (c/cas-format (ex "1797010299914431210413179829509605039731475627537851106401^(1/3)")) "12157665459056928801")))
+          (cons "pyth-pass reduces cos-before-sin and scales linearly on 2400 disjoint trig terms"
+                (and (match (c/cas-simplify lim (ex "3*cos(a)^2 + 3*sin(a)^2 + cos(b)^2*x + sin(b)^2*x"))
+                       ((r/Ok e) (equal (c/cas-format e) "x + 3")) ((r/Err _m) nil))
+                     (match (c/cas-simplify lim trig-e) ((r/Ok e) (fx> (c/cas-size e) 2400)) ((r/Err _m) nil))))
+          (cons "cas-diff fails fast on 1500-factor product past max-nodes"
+                (match (c/cas-diff lim prod-e "x")
+                  ((r/Ok _e) nil) ((r/Err m) (fx>= (string-find m "too many nodes" 0) 0))))
+          (cons "const-product fails fast past max-digits and short-circuits on zero"
+                (and (match (c/cas-parse lim big-mul)
+                       ((r/Ok _e) nil) ((r/Err m) (fx>= (string-find m "too many digits" 0) 0)))
+                     (match (c/cas-parse lim big-zero)
+                       ((r/Ok e) (equal (c/cas-format e) "0")) ((r/Err _m) nil))))
+          (cons "sum-content-scan bounds denominator LCM and parses 3000-prime fraction square cleanly"
+                (match (c/cas-parse lim frac-sq) ((r/Ok e) (fx> (c/cas-size e) 3000)) ((r/Err _m) nil)))
+          (cons "rat-mat-mul enforces max-digits 16 and preserves exact small products"
+                (and (match (qm/rat-mat-mul ml-16 m-big m-big)
+                       ((r/Ok _m) nil) ((r/Err e) (fx>= (string-find e "digit limit" 0) 0)))
+                     (match (qm/rat-mat-mul ml-16 m-ok m-ok)
+                       ((r/Ok p) (and (q/rat-eq (qm/rat-mat-ref p 0 0) (qx "-17/9"))
+                                      (q/rat-eq (qm/rat-mat-ref p 1 1) (qx "-73/49"))))
+                       ((r/Err _e) nil)))))))
+
 ;; The finding identifiers in order.
-(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5" "M6" "M7" "M8"))
+(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5" "M6" "M7" "M8" "M9"))
 
 ;; The checks of one finding.
 (def- group ((id str)) -> (list (pair str bool))
@@ -468,7 +544,7 @@
         ((equal id "H2") (h2-checks)) ((equal id "H3") (h3-checks)) ((equal id "H4") (h4-checks)) ((equal id "H5") (h5-checks))
         ((equal id "H6") (h6-checks)) ((equal id "H7") (h7-checks)) ((equal id "M1") (m1-checks)) ((equal id "M2") (m2-checks))
         ((equal id "M3") (m3-checks)) ((equal id "M4") (m4-checks)) ((equal id "M5") (m5-checks)) ((equal id "M6") (m6-checks))
-        ((equal id "M7") (m7-checks)) ((equal id "M8") (m8-checks)) (t nil)))
+        ((equal id "M7") (m7-checks)) ((equal id "M8") (m8-checks)) ((equal id "M9") (m9-checks)) (t nil)))
 
 ;; Runs one finding's group under xa-try with a time bound; returns the number of failures.
 (def- run-group ((id str) (bound-ms i64)) -> i64 (!io !try)
