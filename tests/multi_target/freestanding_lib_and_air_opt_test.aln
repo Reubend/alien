@@ -3540,6 +3540,86 @@
                  "f!=\"\"&&c&&m&&z{n++;f=\"\"} END{print n+0}'")) "")))
     (if (fx= (at r 0) 0) (int (s/trim (at r 1))) -1)))
 
+;; Regression checks for R19 soundness fixes: block-0 p0 backedge rebind (R19-2), `l.fix.word` without `tag0`
+;; and stale `(range ...)` param facts on sentinel headers (R19-3), proper `(attr tag0 t)` on `x-val-p`
+;; vectorization (R19-1), and `sw-arm` param-use blocking in header-first sentinel BCE (R19-3).
+(def- r19-extra-soundness-ok () -> bool (!exec)
+  (let* ((ir-rc-b0-neg (cat "(air-module m "
+                            "(func swap ((ptw_p0 val) (other val) (n i64)) -> (val) (attrs (effects read write trap div noreturn) loop-opt) "
+                            "(block ptw_sb ((ptw_p0 val) (other val) (n i64)) (tailcall (sym swap__pwf) ptw_p0 other n))) "
+                            "(func swap__pwf ((v val) (other val) (n i64)) -> (val) (attrs (effects read write trap div noreturn) loop-opt) "
+                            "(block e ((v val) (other val) (n i64)) (= (c b1) (l.le n (i 0))) (br c done lp)) "
+                            "(block lp () (= (n1 i64) (l.sub n (i 1))) (jump e other other n1)) (block done () (ret v))) "
+                            "(func caller ((ptw_p0 val ((len-is 128) (kind i32-vec))) (other val) (n i64)) -> (val) (attrs (effects read write trap div noreturn) loop-opt) "
+                            "(block ptw_sb ((ptw_p0 val ((len-is 128) (kind i32-vec))) (other val) (n i64)) (tailcall (sym caller__pwf) ptw_p0 other n))) "
+                            "(func caller__pwf ((st val ((len-is 128) (kind i32-vec))) (other val) (n i64)) -> (val) (attrs (effects read write trap div noreturn) loop-opt) "
+                            "(block e ((st val ((len-is 128) (kind i32-vec))) (other val) (n i64)) "
+                            "(= (r val) (call (sym swap__pwf) st other n) (facts (len-is 128) (kind i32-vec))) (ret r))))"))
+         (ir-rc-b0-pos (cat "(air-module m "
+                            "(func keep ((ptw_p0 val) (n i64)) -> (val) (attrs (effects read write trap div noreturn) loop-opt) "
+                            "(block ptw_sb ((ptw_p0 val) (n i64)) (tailcall (sym keep__pwf) ptw_p0 n))) "
+                            "(func keep__pwf ((v val) (n i64)) -> (val) (attrs (effects read write trap div noreturn) loop-opt) "
+                            "(block e ((v val) (n i64)) (= (c b1) (l.le n (i 0))) (br c done lp)) "
+                            "(block lp () (= (n1 i64) (l.sub n (i 1))) (jump e v n1)) (block done () (ret v))) "
+                            "(func caller ((ptw_p0 val ((len-is 128) (kind i32-vec))) (n i64)) -> (val) (attrs (effects read write trap div noreturn) loop-opt) "
+                            "(block ptw_sb ((ptw_p0 val ((len-is 128) (kind i32-vec))) (n i64)) (tailcall (sym caller__pwf) ptw_p0 n))) "
+                            "(func caller__pwf ((st val ((len-is 128) (kind i32-vec))) (n i64)) -> (val) (attrs (effects read write trap div noreturn) loop-opt) "
+                            "(block e ((st val ((len-is 128) (kind i32-vec))) (n i64)) "
+                            "(= (r val) (call (sym keep__pwf) st n) (facts (len-is 128) (kind i32-vec))) (ret r))))"))
+         (ir-sb-notag0 (cat "(air-module m (func f ((st val ((len-is 128) (kind i32-vec))) (w0 i64)) -> (i64) (attrs (effects read trap div noreturn) loop-opt) "
+                            "(block pre ((st val ((len-is 128) (kind i32-vec))) (w0 i64)) (= (fw0 val) (l.fix.word w0)) (= (c0 b1) (l.eq w0 (i 5))) (br c0 ex (hdr fw0 (i 0)))) "
+                            "(block hdr ((p val) (acc i64)) (attrs loop-header) (= (x i64) (l.val.bits p)) (= (u b1) (l.ult x (i 4))) (br u body trp)) "
+                            "(block body () (= (a1 i64) (l.add acc (i 1))) (= (w1 i64) (l.add x (i 5))) (= (fw1 val) (l.fix.word w1)) (= (cn b1) (l.ne w1 (i 5))) (br cn (hdr fw1 a1) ex)) "
+                            "(block ex () (ret (i 99))) (block trp () (attrs cold) (trap (sym bounds)))))"))
+         (ir-sb-tag0   (cat "(air-module m (func f ((st val ((len-is 128) (kind i32-vec))) (w0 i64)) -> (i64) (attrs (effects read trap div noreturn) loop-opt) "
+                            "(block pre ((st val ((len-is 128) (kind i32-vec))) (w0 i64)) (= (fw0 val) (l.fix.word w0) (attr tag0 t)) (= (c0 b1) (l.eq w0 (i -8))) (br c0 ex (hdr fw0 (i 0)))) "
+                            "(block hdr ((p val (fix)) (acc i64)) (attrs loop-header) (= (x i64) (l.val.bits p)) (= (u b1) (l.ult x (i 114))) (br u body trp)) "
+                            "(block body () (= (a1 i64) (l.add acc (i 1))) (= (w1 i64) (l.add x (i 8))) (= (fw1 val) (l.fix.word w1) (attr tag0 t)) (= (cn b1) (l.ne w1 (i -8))) (br cn (hdr fw1 a1) ex)) "
+                            "(block ex () (ret (i 99))) (block trp () (attrs cold) (trap (sym bounds)))))"))
+         (ir-sb-rng    (cat "(air-module m (func f ((st val ((len-is 128) (kind i32-vec))) (cur i64 ((range -1 1000)))) -> (i64) (attrs (effects read trap div noreturn) loop-opt) "
+                            "(block pre ((st val ((len-is 128) (kind i32-vec))) (cur i64 ((range -1 1000)))) (= (c0 b1) (l.eq cur (i -1))) (br c0 ex (hdr cur))) "
+                            "(block hdr ((x i64 ((range 0 1000)))) (attrs loop-header) (= (u b1) (l.ult x (i 10))) (br u body trp)) "
+                            "(block body () (= (v i32) (l.loadx (type i32) st x (i 4) (i 11))) (= (vx i64) (l.sext (type i64) v)) (= (cn b1) (l.ne vx (i -1))) (br cn (hdr vx) ex)) "
+                            "(block ex () (ret (i 42))) (block trp () (attrs cold) (trap (sym bounds)))))"))
+         (ir-sb-swarm  (cat "(air-module m (func f ((st val ((len-is 128) (kind i32-vec))) (cur i64)) -> (i64) (attrs (effects read trap div noreturn) loop-opt) "
+                            "(block pre ((st val ((len-is 128) (kind i32-vec))) (cur i64)) (jump entry st cur)) "
+                            "(block entry ((s0 val ((len-is 128) (kind i32-vec))) (l_0 i64)) (attrs loop-header) (= (c1 b1) (l.eq l_0 (i -8))) (br c1 ex (els_1 s0))) "
+                            "(block ex () (ret (i 0))) (block els_1 ((s1 val ((len-is 128) (kind i32-vec)))) (attrs loop-header) (= (c2 b1) (l.ult l_0 (i 114))) (br c2 body slow)) "
+                            "(block body () (switch l_0 ((i 0) (sw0 s1)) (default (sw1 s1)))) "
+                            "(block sw0 ((sb0 val ((len-is 128) (kind i32-vec)))) (ret (i 1))) (block sw1 ((sb1 val ((len-is 128) (kind i32-vec)))) (ret (i 2))) "
+                            "(block slow () (attrs cold) (= (sl i64) (l.load (type i64) s1 (i 3))) (trap (sym bounds)))))"))
+         (ir-ve-xval   (cat "(air-module m (func f ((n i64) (ci f64)) -> (i64) (attrs (effects div) loop-opt) "
+                            "(block e ((n i64) (ci f64)) (= (z0 val) (h.const (i 0)) (facts fix)) (jump ho z0 (i 0))) "
+                            "(block ho ((xp val (fix)) (acc i64)) (attrs loop-header) (= (x i64) (l.val.bits xp)) (= (c b1) (l.ge x n)) (br c ex sd)) "
+                            "(block ex () (ret acc)) "
+                            "(block sd () (= (xs i64) (l.sar x (i 3))) (= (xf f64) (l.cvt.f64.i64 xs)) (= (f0 f64) (l.bitcast (type f64) (i 0))) "
+                            "(= (lim f64) (l.bitcast (type f64) (i 4616189618054758400))) (jump hi f0 (i 0))) "
+                            "(block hi ((s f64) (iv i64)) (attrs loop-header) (= (ci1 b1) (l.ge iv (i 10))) (br ci1 le ib)) "
+                            "(block ib () (= (s1 f64) (l.fadd s xf)) (= (gt b1) (l.fcmp (sym ogt) s1 lim)) (br gt ee il)) "
+                            "(block il () (= (iv1 i64) (l.add iv (i 1))) (jump hi s1 iv1)) "
+                            "(block le () (jump po (i 0))) (block ee () (jump po (i 1))) "
+                            "(block po ((r i64)) (= (xb i64) (l.val.bits xp)) (= (a0 i64) (l.add acc r)) (= (a1 i64) (l.add a0 xb)) "
+                            "(= (x1 i64) (l.add x (i 8))) (= (xp1 val) (l.fix.word x1) (attr tag0 t)) (jump ho xp1 a1))))"))
+         (r-rc-neg (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-r19-inl-pwf-text" "--args" (cat "(\"" ir-rc-b0-neg "\")")) ""))
+         (r-rc-pos (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-r19-inl-pwf-text" "--args" (cat "(\"" ir-rc-b0-pos "\")")) ""))
+         (r-sb-nt0 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sb-notag0 "\")")) ""))
+         (r-sb-t0  (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sb-tag0 "\")")) ""))
+         (r-sb-rng (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sb-rng "\")")) ""))
+         (r-sb-sw  (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sb-swarm "\")")) ""))
+         (r-ve-xv  (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-ve-xval "\")")) "")))
+    (and (r19-air-verify-ok r-rc-neg) (r19-air-verify-ok r-rc-pos)
+         (r19-air-verify-ok r-sb-nt0) (r19-air-verify-ok r-sb-t0)
+         (r19-air-verify-ok r-sb-rng) (r19-air-verify-ok r-sb-sw) (r19-air-verify-ok r-ve-xv)
+         (s/contains (at r-rc-neg 1) "(call (sym swap__pwf)")
+         (not (s/contains (at r-rc-pos 1) "(call (sym keep__pwf)")) (s/contains (at r-rc-pos 1) "ll0#post")
+         (not (s/contains (at r-sb-nt0 1) "_r19sb_"))
+         (s/contains (at r-sb-t0 1) "_r19sb_chk_")
+         (not (s/contains (at r-sb-rng 1) "_r19sb_"))
+         (not (s/contains (at r-sb-sw 1) "_r19sb_"))
+         (s/contains (at r-ve-xv 1) "(attrs lv-avx2)")
+         (s/contains (at r-ve-xv 1) "(= (_r19v_x1v val) (l.fix.word _r19v_x1) (attr tag0 t))")
+         (not (s/contains (at r-ve-xv 1) "(attr unknown")))))
+
 ;; Exercises all AWFY R19 general-purpose passes end-to-end across x86-64, Wasm32, and AArch64 plus verified AIR-L & MIR tests:
 ;;   1) R19-1: 4-wide AVX2 lockstep outer-loop early-exit `f64` vectorizer (`xa-air-opt-r19-simd-early-exit-fn` +
 ;;      `xa-be-x64-wide-inst-bad-p`): sizes 0,1,2,3,4,5,7,8,9,17,50 + IEEE-754 monotone escape latch & mixed-lane NaN/Inf
@@ -3911,7 +3991,7 @@
                       (s/contains (at tf 2) "bounds") (not (s/contains (at tf 2) "NO-TRAP"))))
          (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at x2-sw 0) 0)
                   (equal (at x1 1) (at x2 1)) (equal (at x1 1) (at x2-sw 1)) (equal want golden-r19)
-                  avx-exec-ok try-ok dis-ok w32-ok a64-ok air-v-ok
+                  avx-exec-ok try-ok dis-ok w32-ok a64-ok air-v-ok (r19-extra-soundness-ok)
                   ;; R19-1 matched baseline positive control + 2-hop closure pos + 3x single-mutation negatives!
                   (s/contains (at uve-b 1) "(attrs lv-avx2)") (s/contains (at uve-b 1) "(v.cmpgt ")
                   (s/contains (at uve0 1) "(attrs lv-avx2)") (s/contains (at uve0 1) "(= (_r19c_c0 f64)") (s/contains (at uve0 1) "(= (_r19c_c1 f64) (l.fadd _r19c_c0 ci))")
