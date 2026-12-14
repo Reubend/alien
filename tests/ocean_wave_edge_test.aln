@@ -74,9 +74,22 @@
       (campaign (fx+ i 1) (fxand (fx+ (fx* seed 1664525) 1013904223) 2147483647) wave model pile lim))
     (t (error (cat "ocean edge failure in class " (str (fxand i 31)) " trial " (str i))))))
 
+;; Widens a raw-f64 record to a generic vector under strict-types so vec-set can forge a tagged raw-f64 record.
+(def- (as-vec a) ((x a)) -> (vec f64) (let ((y (if (eq 0 1) 0 x))) y))
+
+;; Verifies vec-set-forged raw-f64 OceanWave and OceanPile records with NaN or negative fields are rejected.
+(def- forged-raw-ok? ((wave w/OceanWave) (pile p/OceanPile) (lim w/OceanLimits)) -> bool
+  (let ((nan (f64/ 0.0 0.0)) (no-cur (f64-vec-make 0 0.0)))
+    (and (r/err-p (w/ocean-wave-data (vec-set (as-vec wave) 4 nan)))
+         (r/err-p (w/ocean-shoal-refract 1.0 0.2 wave (vec-set (as-vec wave) 5 -5.0)))
+         (r/err-p (p/ocean-morison-pile wave (vec-set (as-vec pile) 1 -5.0) 2.0 0.3 no-cur lim))
+         (r/err-p (p/ocean-kc-reynolds wave (vec-set (as-vec pile) 5 -5.0) 2.0)))))
+
 ;; The benchmark runner also applies process timeout and a peak RSS bound.
 (def main () -> str
   (let* ((wave (ok (w/ocean-dispersion 7.2 12.0 9.81))) (model (ok (s/ocean-pm-spectrum 3.0 1.2)))
          (pile (ok (p/ocean-pile 1.4 1025.0 1.2 1.9 1e-6))) (lim (w/ocean-default-limits))
          (n (campaign 0 1 wave model pile lim)))
-    (cat "OCEAN_EDGE_OK trials=" (str n) " finite-ok=6400 rejected=44800 raises=0 nonfinite-ok=0")))
+    (if (not (forged-raw-ok? wave pile lim))
+      (error "ocean edge failure: vec-set forged raw-f64 record accepted")
+      (cat "OCEAN_EDGE_OK trials=" (str n) " finite-ok=6400 rejected=44800 raises=0 nonfinite-ok=0"))))
