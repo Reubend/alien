@@ -1561,7 +1561,7 @@
     (t nil)))
 
 (def- xa-air-ptw-trap-rt-p (rtn)
-  (and (stringp rtn)
+  (and (stringp rtn) (not (equal rtn "rt_err_i64_msg"))
        (or (string-eq-at rtn 0 "rt_err_") (string-eq-at rtn 0 "rt_prim_oob")
            (string-eq-at rtn 0 "rt_w1d_err_") (equal rtn "rt_sb_stack_err"))))
 

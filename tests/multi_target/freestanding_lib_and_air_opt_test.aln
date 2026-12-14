@@ -4326,13 +4326,18 @@
          (ucl  (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" cp-lbl-in " t)")) ""))
          (ursp (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-dead-sr-p" "--args" "(4 ((19 5) (4 4 0) (21)) () t 16)") ""))
          (unr1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-noreturn-rt-p" "--args" "(\"rt_err_i64_msg\")") ""))
-         (unr2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-gcd-noreturn-lbl-p" "--args" "(\"rt_err_i64_msg\")") "")))
+         (unr2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-gcd-noreturn-lbl-p" "--args" "(\"rt_err_i64_msg\")") ""))
+         (unr3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-a64-csp-ev-noreturn-p" "--args" "(\"rt_err_i64_msg\")") ""))
+         (a64-imsg "((cbz 0 10) (cbz 1 11) (ret) (lbl 10) (bl \"rt_err_i64_msg\") (brk 0) (lbl 11) (bl \"rt_err_i64_msg\") (brk 0))")
+         (ua64 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-a64-peep-post" "--args" (cat "(" a64-imsg ")")) "")))
     (and (fx= (at uir 0) 0)  (equal (s/trim (at uir 1)) inc-ret-in)
          (fx= (at ucr 0) 0)  (equal (s/trim (at ucr 1)) cp-ret-exp)
          (fx= (at ucl 0) 0)  (equal (s/trim (at ucl 1)) cp-lbl-in)
          (fx= (at ursp 0) 0) (equal (s/trim (at ursp 1)) "nil")
          (fx= (at unr1 0) 0) (equal (s/trim (at unr1 1)) "nil")
-         (fx= (at unr2 0) 0) (equal (s/trim (at unr2 1)) "nil"))))
+         (fx= (at unr2 0) 0) (equal (s/trim (at unr2 1)) "nil")
+         (fx= (at unr3 0) 0) (equal (s/trim (at unr3 1)) "nil")
+         (fx= (at ua64 0) 0) (equal (s/trim (at ua64 1)) a64-imsg))))
 
 ;; AWFY R21 soundness tests:
 ;;   (1) R21-1 `xa-be-x64-pp-i32-inc-try`: exact-equality positive (`mov + movslq + add 1 + cmp INT32_MAX + jg + mov`

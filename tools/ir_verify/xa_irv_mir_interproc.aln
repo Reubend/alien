@@ -864,7 +864,7 @@
     (bind (ok-s bsum acyc cl) (xav-amir-fn-arg-blks 0 nb bmap imap llist l2b fn-name (nth 1 fe) has-jtbl jmap (vec-make nb nil) t nil)
       (bind (mk tcs) (xav-amir-fn-mv-scan imap 0 n l2b 5 nil)
         (let* ((m0 (if ok-s (xav-amir-fn-live-in nb bsum masks acyc) 53199))
-               (init-k (cond ((fx<= mk 1) 1) ((fx> mk 4) (if (null tcs) 1 4)) (t mk)))
+               (init-k (cond ((fx<= mk 1) 1) ((fx> mk 4) 5) (t mk)))
                (er (nth 9 idx-res))
                (cr (nth 10 idx-res)))
           (values (put masks fn-name m0)

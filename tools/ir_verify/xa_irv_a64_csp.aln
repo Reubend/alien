@@ -179,10 +179,10 @@
     ((tbz tbz-far tbnz tbnz-far) (xav-i3 ins))
     (else nil)))
 
-;; Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*`, the bounds, divide, stack,
-;; fuel, capability and out-of-memory traps.
+;; Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*` except returning `rt_err_i64_msg`,
+;; plus the bounds, divide, stack, fuel, capability and out-of-memory traps.
 (def xav-a64-csp-noreturn-p ((lbl any)) -> bool
-  (and (stringp lbl)
+  (and (stringp lbl) (not (equal lbl "rt_err_i64_msg"))
        (or (xav-str-starts-with-p lbl "rt_err_")
            (equal lbl "rt_prim_oob") (equal lbl "rt_prim_oob_val") (equal lbl "rt_div_zero")
            (equal lbl "rt_sb_stack_err") (equal lbl "rt_sandbox_fuel_err") (equal lbl "rt_sb_cap_err")
@@ -1846,10 +1846,123 @@
              (t (xav-a64-bcs-orig-reg imap (fx+ k 1) lim rstr ssl)))))
         (t (xav-a64-bcs-orig-reg imap (fx+ k 1) lim rstr ssl))))))
 
-;; True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word (not frame/TCB/sp-off).
-(def xav-a64-sa-str-len-ld-p ((op sym) (off i64) rb (xlens xai-str-int-map) (spm i64) (tcm i64) sp-off) -> bool
-  (and (eq op 'ldur-x) (fx= off 6) (fx> (map-len xlens) 0) (fixnump rb) (fx>= rb 0) (fx< rb 28)
-       (fx= (fxand (fxor spm tcm) (xav-bit rb)) 0) (or (null sp-off) (not (has sp-off rb)))))
+;; True when `sub` is a tag-5 vector subtype whose `[rb + 3]` word is an immutable 64-bit integer element count.
+(def- xav-a64-sa-vec-sub-p ((sub any)) -> bool
+  (and (fixnump sub)
+       (or (fx= sub 56) (fx= sub 88) (fx= sub 104) (fx= sub 136) (fx= sub 184) (fx= sub 248))))
+
+;; Backward scan in `[lo, k]` confirming straight-line dominating `(and-bm t2 rb 0 2; cmp-i t2 5; bcond ne)` and
+;; `(ldur-x t rb -5; and-bm t t 61 4; cmp-i t vec-sub; bcond ne)` guards on `rb` with no intervening label, call,
+;; store, or write to `rb`.
+(def- xav-a64-sa-vec-len-guard-p ((imap vec) (k i64) (lo i64) (rb i64) (sub-ok bool)) -> bool
+  (if (fx< k lo)
+    nil
+    (let* ((ins (at imap k)) (op (car ins)))
+      (cond
+        ((case op ((lbl b b-far bl blr br ret brk stur-x str-x stp-off str-d stur-d stp-d-off str-w stur-w
+                    str-b stur-b str-h stur-h str-s stur-s str-q stur-q stp-q-off str-rx str-rb str-rw str-rd str-rh) t) (else nil))
+         nil)
+        ((not (fx= (fxand (xav-a64-gpr-write-mask ins) (xav-bit rb)) 0)) nil)
+        ((and (not sub-ok) (fx>= k 3) (eq op 'bcond) (equal (xav-i1 ins) "ne")
+              (let ((i1 (at imap (fx- k 1))) (i2 (at imap (fx- k 2))) (i3 (at imap (fx- k 3))))
+                (and (eq (car i1) 'cmp-i) (xav-a64-sa-vec-sub-p (xav-i2 i1))
+                     (let ((t1 (xav-i1 i1)))
+                       (and (fixnump t1) (fx>= t1 0) (fx< t1 30) (not (fx= t1 rb))
+                            (eq (car i2) 'and-bm) (equal (xav-i1 i2) t1) (equal (xav-i2 i2) t1)
+                            (equal (xav-i3 i2) 61) (equal (xav-i4 i2) 4)
+                            (eq (car i3) 'ldur-x) (equal (xav-i1 i3) t1) (equal (xav-i2 i3) rb) (equal (xav-i3 i3) -5))))))
+         (xav-a64-sa-vec-len-guard-p imap (fx- k 4) lo rb t))
+        ((and sub-ok (fx>= k 2) (eq op 'bcond) (equal (xav-i1 ins) "ne")
+              (let ((i1 (at imap (fx- k 1))) (i2 (at imap (fx- k 2))))
+                (and (eq (car i1) 'cmp-i) (equal (xav-i2 i1) 5)
+                     (let ((t2 (xav-i1 i1)))
+                       (and (fixnump t2) (fx>= t2 0) (fx< t2 30) (not (fx= t2 rb))
+                            (eq (car i2) 'and-bm) (equal (xav-i1 i2) t2) (equal (xav-i2 i2) rb)
+                            (equal (xav-i3 i2) 0) (equal (xav-i4 i2) 2))))))
+         t)
+        (t (xav-a64-sa-vec-len-guard-p imap (fx- k 1) lo rb sub-ok))))))
+
+;; True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word, or `(ldur-x d rb 3)` reads a length word
+;; of a straight-line tag-5 vector-subtype-guarded register (never frame/TCB/sp-off).
+(def xav-a64-sa-str-len-ld-p ((op sym) (off i64) rb (xlens xai-str-int-map) (spm i64) (tcm i64) sp-off (imap vec) (idx i64)) -> bool
+  (and (eq op 'ldur-x) (fixnump rb) (fx>= rb 0) (fx< rb 28)
+       (fx= (fxand (fxor spm tcm) (xav-bit rb)) 0) (or (null sp-off) (not (has sp-off rb)))
+       (or (and (fx= off 6) (fx> (map-len xlens) 0))
+           (and (fx= off 3) (fx> idx 5)
+                (xav-a64-sa-vec-len-guard-p imap (fx- idx 1) (if (fx> (fx- idx 24) 0) (fx- idx 24) 0) rb nil)))))
+
+;; Compute tag-7 fixnum-proven mask for `(and-bm rd rn 0 2)`: for in-place `rd == rn`, expand live copies of `rn`
+;; before `rd` is overwritten and clear `rd`'s own bit.
+(def xav-a64-gc-andbm-t7-mask ((rd i64) (rn i64) (om xai-int-int-map) (exp-m i64)) -> i64
+  (let ((b (fxor (if (fx= rd rn) exp-m (xav-bit rn)) (get-or om rn 0))))
+    (if (and (fx>= rd 0) (fx< rd 31)) (fxand b (fxxor (xav-bit rd) -1)) b)))
+
+;; Drop or narrow `orr-m` entries affected by GPR write mask `wm` (narrowing `700..780` tag-test bitmasks when only
+;; a subset of tested registers is overwritten, and deleting when the tag/boolean register itself is written).
+(def xav-a64-gc-orrm-kill ((ks list) (om xai-int-int-map) (wm i64)) -> xai-int-int-map
+  (if (null ks) om
+    (let* ((k (car ks)) (v (get om k)))
+      (cond
+        ((or (and (fx>= k 700) (fx< k 731)) (and (fx>= k 750) (fx< k 781)))
+         (let ((r (if (fx>= k 750) (fx- k 750) (fx- k 700))))
+           (cond
+             ((not (fx= (fxand wm (xav-bit r)) 0)) (xav-a64-gc-orrm-kill (cdr ks) (del om k) wm))
+             ((not (fx= (fxand wm v) 0))
+              (let ((nv (fxand v (fxxor wm -1))))
+                (xav-a64-gc-orrm-kill (cdr ks) (if (fx= nv 0) (del om k) (put om k nv)) wm)))
+             (t (xav-a64-gc-orrm-kill (cdr ks) om wm)))))
+        (t
+         (let ((hit (cond
+                      ((and (fx>= k 600) (fx< k 631))
+                       (or (not (fx= (fxand wm (xav-bit (fx- k 600))) 0))
+                           (and (fx>= v 10) (fx<= v 40) (not (fx= (fxand wm (xav-bit (fx- v 10))) 0)))
+                           (and (fx>= v 50) (fx<= v 80) (not (fx= (fxand wm (xav-bit (fx- v 50))) 0)))))
+                      ((fx= k 640) (or (not (fx= (fxand wm (xav-bit (fxshr v 5))) 0)) (not (fx= (fxand wm (xav-bit (fxand v 31))) 0))))
+                      ((and (fx>= k 512) (fx< k 543)) (not (fx= (fxand wm (xav-bit (fx- k 512))) 0)))
+                      ((and (fx>= k 256) (fx< k 287))
+                       (or (not (fx= (fxand wm (xav-bit (fx- k 256))) 0)) (not (fx= (fxand wm (xav-bit v)) 0))))
+                      ((and (fx>= k 64) (fx< k 95)) (not (fx= (fxand wm (xav-bit (fx- k 64))) 0)))
+                      ((or (fx= k 130) (fx= k 132)) (not (fx= (fxand wm (xav-bit v)) 0)))
+                      ((and (fx>= k 0) (fx< k 31)) (or (not (fx= (fxand wm (xav-bit k)) 0)) (not (fx= (fxand wm v) 0))))
+                      (t nil))))
+           (xav-a64-gc-orrm-kill (cdr ks) (if hit (del om k) om) wm)))))))
+
+;; Intersect two `orr-m` maps at a CFG join: bitmask-intersect `700..780` tag-proof sets, exact-match all other keys.
+(def xav-a64-gc-om-inter ((ks list) (a xai-int-int-map) (b xai-int-int-map) (acc xai-int-int-map)) -> xai-int-int-map
+  (if (null ks) acc
+    (let ((k (car ks)))
+      (if (not (has b k))
+        (xav-a64-gc-om-inter (cdr ks) a b acc)
+        (let ((va (get a k)) (vb (get b k)))
+          (cond
+            ((or (and (fx>= k 700) (fx< k 731)) (and (fx>= k 750) (fx< k 781)))
+             (let ((nv (fxand va vb)))
+               (xav-a64-gc-om-inter (cdr ks) a b (if (fx= nv 0) acc (put acc k nv)))))
+            ((fx= va vb) (xav-a64-gc-om-inter (cdr ks) a b (put acc k va)))
+            (t (xav-a64-gc-om-inter (cdr ks) a b acc))))))))
+
+;; Preserve callee-saved (`x19..x25`, mask `66584576`) `700..780` tag-proof entries across a call (ABI preserves
+;; `x19..x25`, and GC relocation preserves low 3 tag bits of `x19..x22`).
+(def xav-a64-gc-om-call-keep ((ks list) (om xai-int-int-map) (acc xai-int-int-map)) -> xai-int-int-map
+  (if (null ks) acc
+    (let ((k (car ks)))
+      (if (or (and (fx>= k 719) (fx<= k 725)) (and (fx>= k 769) (fx<= k 775)))
+        (let ((nv (fxand (get om k) 66584576)))
+          (xav-a64-gc-om-call-keep (cdr ks) om (if (fx= nv 0) acc (put acc k nv))))
+        (xav-a64-gc-om-call-keep (cdr ks) om acc)))))
+
+;; Record `cset rd eq/ne` tag-test boolean provenance in `om[750+rd]` (`eq`) or `om[700+rd]` (`ne`) when `st0` holds
+;; an active NZCV fixnum test (`cinv == -1`, `cfxm != 0`), clearing `rd`'s own bit from the proven register mask.
+(def xav-a64-gc-cset-om ((st0 vec) (s1 vec) (rd i64) (cc any)) -> vec
+  (let ((cfxm (at st0 12)) (cinv (at st0 13)))
+    (if (and (fx= cinv -1) (not (fx= cfxm 0)) (fx>= rd 0) (fx< rd 31) (stringp cc))
+      (let ((fm (fxand cfxm (fxxor (xav-bit rd) -1))))
+        (cond
+          ((fx= fm 0) s1)
+          ((or (equal cc "eq") (equal cc "e")) (put s1 15 (put (at s1 15) (fx+ 750 rd) fm)))
+          ((equal cc "ne") (put s1 15 (put (at s1 15) (fx+ 700 rd) fm)))
+          (t s1)))
+      s1)))
 
 ;; True when `ins` at `imap[i]` is either an `ro` string load or a verified-AIR-L in-bounds tag-2 string payload read.
 (def xav-a64-sa-str-pay-ld-p ((op sym) (ins list) (imap vec) (i i64) sp-off (xlens xai-str-int-map)) -> bool
