@@ -525,7 +525,28 @@
       (check (equal h-nested (cat "<p>" s-nested-brks "</p>\n")) "5k nested brackets literal")
       (check (and (html-well-formed-p h-open) (html-well-formed-p h-close)
                   (html-well-formed-p h-lbm) (html-well-formed-p h-tbm))
-        "all ReDoS outputs well-formed"))))
+        "all ReDoS outputs well-formed")
+      ;; Parenthesized link titles: valid plain, escaped parens, escaped backslash before '(', multiline, and unclosed tails.
+      (check-html "[x](https://a.test (hello))"
+        "<p><a href=\"https://a.test\" title=\"hello\">x</a></p>\n"
+        "parenthesized link title")
+      (check-html "[x](https://a.test (t1)) [y](https://b.test)"
+        "<p><a href=\"https://a.test\" title=\"t1\">x</a> <a href=\"https://b.test\">y</a></p>\n"
+        "parenthesized link title followed by later link")
+      (check-html "[x](https://a.test (a \\(b\\) c))"
+        "<p><a href=\"https://a.test\" title=\"a (b) c\">x</a></p>\n"
+        "parenthesized link title with escaped parens")
+      (check-html "[x](https://a.test (a \\\\(b))"
+        "<p>[x](https://a.test (a \\(b))</p>\n"
+        "parenthesized link title rejects unescaped ( after escaped backslash")
+      (check-html "[x](https://a.test (line1\nline2))"
+        "<p><a href=\"https://a.test\" title=\"line1\nline2\">x</a></p>\n"
+        "multiline parenthesized link title")
+      (check-html "[x](https://a.test (()"
+        "<p>[x](https://a.test (()</p>\n"
+        "parenthesized link title rejects immediate unescaped (")
+      (let ((s-pt (cat (repeat-str "[](a (" 200) ")")))
+        (check-html s-pt (cat "<p>" s-pt "</p>\n") "repeated unclosed paren-title tails stay literal")))))
 
 ;; An autolink closes any earlier link opener, but does not close image descriptions.
 (def test-autolink-nesting () -> bool
