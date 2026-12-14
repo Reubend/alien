@@ -1694,6 +1694,7 @@ fun xaBeA64RcsStripFrame(xs: Any?, seenPro: Any?, acc: Any?): Any? {
 // True when `lbl` is a known noreturn runtime error/trap target that never returns to clobber `[x28 + 512..]`.
 private fun xaBeA64TcOvfNoreturnP(lbl: Any?): Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         ((lbl.size > 7L && sub(lbl, 0L, 7L) == "rt_err_") ||
             lbl == "rt_prim_oob" ||
             lbl == "rt_prim_oob_val" ||

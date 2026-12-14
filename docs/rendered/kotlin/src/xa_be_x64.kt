@@ -4614,10 +4614,11 @@ fun xaBeX64MirColdCall(op: Any?, mi: Any?, nogcOnlyP: Any?): Any? {
     }
 }
 
-// Runtime error routines (rt_err_* and fatal/OOB diagnostics) that mark a calling block as an error path; only a
-// layout/spill-weight hint, so a wrong or missing name costs speed, never correctness.
+// True for verified noreturn runtime error routines (`rt_err_*` except returning `rt_err_i64_msg`, plus fatal/OOB traps);
+// used by both cold-block layout and post-RA deadness/peephole passes, so returning helpers must never match.
 fun xaBeX64NoreturnRtP(nm: Any?): Any? {
     return (stringp(nm) &&
+        !(nm == "rt_err_i64_msg") &&
         ((nm.size > 7L && (stringEqAt(nm, 0L, "rt_err_")) != null) ||
             nm == "rt_prim_oob" ||
             nm == "rt_prim_oob_val" ||

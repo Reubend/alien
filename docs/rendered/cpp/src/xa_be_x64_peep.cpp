@@ -7161,7 +7161,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_fx_sub(fuel, int64_t{1})
         );
       }
-    } else if ((op == int64_t{19}) && (!(al_nth(int64_t{1}, ins) == r))) {
+    } else if ((op == int64_t{19}) && (!(al_nth(int64_t{1}, ins) == r)) && (!(r == int64_t{4}))) {
       return xa_be_x64_pp_r2_dead_wl(
         r,
         al_tail(xs),

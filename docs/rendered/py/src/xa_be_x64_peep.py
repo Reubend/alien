@@ -4056,7 +4056,7 @@ def xa_be_x64_pp_r2_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: int)
                 return True
             else:
                 return xa_be_x64_pp_r2_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
-        elif (al_num_eq(op, 19) and (not al_num_eq(nth(1, ins), r))):
+        elif (al_num_eq(op, 19) and (not al_num_eq(nth(1, ins), r)) and (not al_num_eq(r, 4))):
             return xa_be_x64_pp_r2_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         elif ((al_num_eq(op, 7) or al_num_eq(op, 9)) and al_truthy(xa_be_x64_noreturn_rt_p(nth(1, ins)))):
             if (al_num_eq(r, 4) or al_num_eq(r, 5)):

@@ -5007,7 +5007,7 @@ private func xaBeX64PpR2DeadWl(_ r: Int64, _ xs: Any?, _ wl: Any?, _ seen: Any?,
             } else {
                 return xaBeX64PpR2DeadWl(r, wl.0, wl.1, seen, ltM, singleRetP, fuel - 1)
             }
-        } else if (op == 19 && !(nth(1, ins) == r)) {
+        } else if (op == 19 && !(nth(1, ins) == r) && !(r == 4)) {
             return xaBeX64PpR2DeadWl(r, xs.1, wl, seen, ltM, singleRetP, fuel - 1)
         } else if ((op == 7 || op == 9) && (xaBeX64NoreturnRtP(nth(1, ins))) != nil) {
             if (r == 4 || r == 5) {

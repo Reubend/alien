@@ -2781,6 +2781,7 @@ xa_be_x64_gcd_skip_nils(Xs, N, Acc) ->
 %% that never returns to the instruction after `call` (so the trailing `pause` is an unreachable exit for `xa-gcd-run`).
 xa_be_x64_gcd_noreturn_lbl_p(Lbl) ->
     (is_list(Lbl) andalso
+        (not (Lbl =:= "rt_err_i64_msg")) andalso
         (((al_len(Lbl) > 7) andalso (al_sub(Lbl, 0, 7) =:= "rt_err_")) orelse
             (Lbl =:= "rt_prim_oob") orelse
             (Lbl =:= "rt_prim_oob_val") orelse

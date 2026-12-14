@@ -4352,22 +4352,26 @@ xa_be_x64_mir_cold_call(Op, Mi, NogcOnlyP) ->
         false -> Mi
     end.
 
-%% Runtime error routines (rt_err_* and fatal/OOB diagnostics) that mark a calling block as an error path; only a
-%% layout/spill-weight hint, so a wrong or missing name costs speed, never correctness.
+%% True for verified noreturn runtime error routines (`rt_err_*` except returning `rt_err_i64_msg`, plus fatal/OOB traps);
+%% used by both cold-block layout and post-RA deadness/peephole passes, so returning helpers must never match.
 xa_be_x64_noreturn_rt_p(Nm) ->
     case is_list(Nm) of
         true ->
-            case case (al_len(Nm) > 7) of true -> string_eq_at(Nm, 0, "rt_err_"); false -> nil end of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    ((Nm =:= "rt_prim_oob") orelse
-                        (Nm =:= "rt_prim_oob_val") orelse
-                        (Nm =:= "rt_div_zero") orelse
-                        (Nm =:= "rt_fatal_str") orelse
-                        (Nm =:= "rt_gc_oom") orelse
-                        (Nm =:= "rt_sb_stack_err") orelse
-                        (Nm =:= "rt_b_error") orelse
-                        (Nm =:= "rt_sandbox_fuel_err"))
+            case (not (Nm =:= "rt_err_i64_msg")) of
+                true ->
+                    case case (al_len(Nm) > 7) of true -> string_eq_at(Nm, 0, "rt_err_"); false -> nil end of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            ((Nm =:= "rt_prim_oob") orelse
+                                (Nm =:= "rt_prim_oob_val") orelse
+                                (Nm =:= "rt_div_zero") orelse
+                                (Nm =:= "rt_fatal_str") orelse
+                                (Nm =:= "rt_gc_oom") orelse
+                                (Nm =:= "rt_sb_stack_err") orelse
+                                (Nm =:= "rt_b_error") orelse
+                                (Nm =:= "rt_sandbox_fuel_err"))
+                    end;
+                false -> nil
             end;
         false -> nil
     end.

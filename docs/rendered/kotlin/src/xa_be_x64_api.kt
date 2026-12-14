@@ -2725,6 +2725,7 @@ fun xaBeX64GcdSkipNils(xs: Any?, n: Any?, acc: Any?): Any? {
 // that never returns to the instruction after `call` (so the trailing `pause` is an unreachable exit for `xa-gcd-run`).
 fun xaBeX64GcdNoreturnLblP(lbl: Any?): Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         ((lbl.size > 7L && sub(lbl, 0L, 7L) == "rt_err_") ||
             lbl == "rt_prim_oob" ||
             lbl == "rt_prim_oob_val" ||

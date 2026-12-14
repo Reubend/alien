@@ -2438,6 +2438,7 @@ func xaBeX64GcdSkipNils(_ xs: Any?, _ n: Any?, _ acc: Any?) -> Any? {
 /// that never returns to the instruction after `call` (so the trailing `pause` is an unreachable exit for `xa-gcd-run`).
 func xaBeX64GcdNoreturnLblP(_ lbl: Any?) -> Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         ((Int64(lbl.count) > 7 && sub(lbl, 0, 7) == "rt_err_") ||
             lbl == "rt_prim_oob" ||
             lbl == "rt_prim_oob_val" ||

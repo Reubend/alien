@@ -3884,31 +3884,35 @@ def xa_be_x64_mir_cold_call(op, mi, nogc_only_p):
     else:
         return mi
 
-# Runtime error routines (rt_err_* and fatal/OOB diagnostics) that mark a calling block as an error path; only a
-# layout/spill-weight hint, so a wrong or missing name costs speed, never correctness.
+# True for verified noreturn runtime error routines (`rt_err_*` except returning `rt_err_i64_msg`, plus fatal/OOB traps);
+# used by both cold-block layout and post-RA deadness/peephole passes, so returning helpers must never match.
 def xa_be_x64_noreturn_rt_p(nm):
     return (
-        al_or(
-            (string_eq_at(nm, 0, "rt_err_") if (al_len(nm) > 7) else None),
-            lambda: (
-                al_equal(nm, "rt_prim_oob") or
-                (
-                    al_equal(nm, "rt_prim_oob_val") or
+        (
+            al_or(
+                (string_eq_at(nm, 0, "rt_err_") if (al_len(nm) > 7) else None),
+                lambda: (
+                    al_equal(nm, "rt_prim_oob") or
                     (
-                        al_equal(nm, "rt_div_zero") or
+                        al_equal(nm, "rt_prim_oob_val") or
                         (
-                            al_equal(nm, "rt_fatal_str") or
+                            al_equal(nm, "rt_div_zero") or
                             (
-                                al_equal(nm, "rt_gc_oom") or
+                                al_equal(nm, "rt_fatal_str") or
                                 (
-                                    al_equal(nm, "rt_sb_stack_err") or
-                                    (al_equal(nm, "rt_b_error") or al_equal(nm, "rt_sandbox_fuel_err"))
+                                    al_equal(nm, "rt_gc_oom") or
+                                    (
+                                        al_equal(nm, "rt_sb_stack_err") or
+                                        (al_equal(nm, "rt_b_error") or al_equal(nm, "rt_sandbox_fuel_err"))
+                                    )
                                 )
                             )
                         )
                     )
                 )
             )
+            if (not al_equal(nm, "rt_err_i64_msg"))
+            else None
         )
         if stringp(nm)
         else None

@@ -3927,6 +3927,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// that never returns to the instruction after `call` (so the trailing `pause` is an unreachable exit for `xa-gcd-run`).
 [[nodiscard]] AlVal xa_be_x64_gcd_noreturn_lbl_p(auto lbl) {
   return (al_is_str(lbl) &&
+    (!(al_equal(lbl, "rt_err_i64_msg"))) &&
     (((al_len(lbl) > int64_t{7}) && al_equal(al_sub(lbl, int64_t{0}, int64_t{7}), "rt_err_")) ||
       al_equal(lbl, "rt_prim_oob") ||
       al_equal(lbl, "rt_prim_oob_val") ||

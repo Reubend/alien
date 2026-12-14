@@ -4431,23 +4431,28 @@ func xaBeX64MirColdCall(op any, mi any, nogcOnlyP any) any {
 	}
 }
 
-// Runtime error routines (rt_err_* and fatal/OOB diagnostics) that mark a calling block as an error path; only a
-// layout/spill-weight hint, so a wrong or missing name costs speed, never correctness.
+// True for verified noreturn runtime error routines (`rt_err_*` except returning `rt_err_i64_msg`, plus fatal/OOB traps);
+// used by both cold-block layout and post-RA deadness/peephole passes, so returning helpers must never match.
 func xaBeX64NoreturnRtP(nm any) any {
 	return alAnd(
 		stringp(nm),
 		func() any {
-			return alOr(
-				alAnd((alLen(nm) > 7), func() any { return stringEqAt(nm, 0, "rt_err_") }),
+			return alAnd(
+				(!(alEqual(nm, "rt_err_i64_msg"))),
 				func() any {
-					return (alEqual(nm, "rt_prim_oob") ||
-						alEqual(nm, "rt_prim_oob_val") ||
-						alEqual(nm, "rt_div_zero") ||
-						alEqual(nm, "rt_fatal_str") ||
-						alEqual(nm, "rt_gc_oom") ||
-						alEqual(nm, "rt_sb_stack_err") ||
-						alEqual(nm, "rt_b_error") ||
-						alEqual(nm, "rt_sandbox_fuel_err"))
+					return alOr(
+						alAnd((alLen(nm) > 7), func() any { return stringEqAt(nm, 0, "rt_err_") }),
+						func() any {
+							return (alEqual(nm, "rt_prim_oob") ||
+								alEqual(nm, "rt_prim_oob_val") ||
+								alEqual(nm, "rt_div_zero") ||
+								alEqual(nm, "rt_fatal_str") ||
+								alEqual(nm, "rt_gc_oom") ||
+								alEqual(nm, "rt_sb_stack_err") ||
+								alEqual(nm, "rt_b_error") ||
+								alEqual(nm, "rt_sandbox_fuel_err"))
+						},
+					)
 				},
 			)
 		},

@@ -1468,6 +1468,7 @@ func xaBeA64RcsStripFrame(_ xs: Any?, _ seenPro: Any?, _ acc: Any?) -> Any? {
 /// True when `lbl` is a known noreturn runtime error/trap target that never returns to clobber `[x28 + 512..]`.
 private func xaBeA64TcOvfNoreturnP(_ lbl: Any?) -> Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         ((Int64(lbl.count) > 7 && sub(lbl, 0, 7) == "rt_err_") ||
             lbl == "rt_prim_oob" ||
             lbl == "rt_prim_oob_val" ||

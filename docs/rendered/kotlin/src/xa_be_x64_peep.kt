@@ -5271,7 +5271,7 @@ private fun xaBeX64PpR2DeadWl(r: Long, xs: Any?, wl: Any?, seen: Any?, ltM: Any?
                         return xaBeX64PpR2DeadWl(r, wl.first, wl.second, seen, ltM, singleRetP, fuel - 1L)
                     }
                 }
-                (op == 19L && !(nth(1L, ins) == r)) -> {
+                (op == 19L && !(nth(1L, ins) == r) && !(r == 4L)) -> {
                     return xaBeX64PpR2DeadWl(r, xs.second, wl, seen, ltM, singleRetP, fuel - 1L)
                 }
                 ((op == 7L || op == 9L) && (xaBeX64NoreturnRtP(nth(1L, ins))) != null) -> {

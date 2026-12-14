@@ -5909,7 +5909,7 @@ func xaBeX64PpR2DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP an
 			} else {
 				return xaBeX64PpR2DeadWl(r, alHead(wl), alTail(wl), seen, ltM, singleRetP, alWrap((fuel - 1)))
 			}
-		} else if ((op == 19) && (!(nth(1, ins) == r))) {
+		} else if ((op == 19) && (!(nth(1, ins) == r)) && (!(r == 4))) {
 			return xaBeX64PpR2DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
 		} else if (((op == 7) || (op == 9)) && alTruthy(xaBeX64NoreturnRtP(nth(1, ins)))) {
 			if ((r == 4) || (r == 5)) {

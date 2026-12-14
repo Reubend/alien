@@ -4791,7 +4791,7 @@ function xaBeX64PpR2DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown, l
       } else {
         return xaBeX64PpR2DeadWl(r, head(wl), tail(wl), seen, ltM, singleRetP, al_wrap((fuel - 1n)));
       }
-    } else if (((op === 19n) && (!(nth(1n, ins) === r)))) {
+    } else if (((op === 19n) && (!(nth(1n, ins) === r)) && (!(r === 4n)))) {
       return xaBeX64PpR2DeadWl(r, tail(xs), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
     } else if ((((op === 7n) || (op === 9n)) && al_truthy(xaBeX64NoreturnRtP(nth(1n, ins))))) {
       if (((r === 4n) || (r === 5n))) {

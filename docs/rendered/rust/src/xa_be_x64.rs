@@ -4371,29 +4371,33 @@ pub fn xa_be_x64_mir_cold_call(op: Val, mi: Val, nogc_only_p: Val) -> Val {
     }
 }
 
-/// Runtime error routines (rt_err_* and fatal/OOB diagnostics) that mark a calling block as an error path; only a
-/// layout/spill-weight hint, so a wrong or missing name costs speed, never correctness.
+/// True for verified noreturn runtime error routines (`rt_err_*` except returning `rt_err_i64_msg`, plus fatal/OOB traps);
+/// used by both cold-block layout and post-RA deadness/peephole passes, so returning helpers must never match.
 pub fn xa_be_x64_noreturn_rt_p(nm: Val) -> Val {
     if stringp(nm) {
-        al_or(
-            (if (nm.len() > 7) { string_eq_at(nm, 0, "rt_err_") } else { None }),
-            || (
-                (nm == "rt_prim_oob") ||
-                (
-                    (nm == "rt_prim_oob_val") ||
+        if (!(nm == "rt_err_i64_msg")) {
+            al_or(
+                (if (nm.len() > 7) { string_eq_at(nm, 0, "rt_err_") } else { None }),
+                || (
+                    (nm == "rt_prim_oob") ||
                     (
-                        (nm == "rt_div_zero") ||
+                        (nm == "rt_prim_oob_val") ||
                         (
-                            (nm == "rt_fatal_str") ||
+                            (nm == "rt_div_zero") ||
                             (
-                                (nm == "rt_gc_oom") ||
-                                ((nm == "rt_sb_stack_err") || ((nm == "rt_b_error") || (nm == "rt_sandbox_fuel_err")))
+                                (nm == "rt_fatal_str") ||
+                                (
+                                    (nm == "rt_gc_oom") ||
+                                    ((nm == "rt_sb_stack_err") || ((nm == "rt_b_error") || (nm == "rt_sandbox_fuel_err")))
+                                )
                             )
                         )
                     )
                 )
             )
-        )
+        } else {
+            None
+        }
     } else {
         None
     }

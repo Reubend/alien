@@ -4265,7 +4265,7 @@ fn xa_be_x64_pp_r2_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, singl
             } else {
                 xa_be_x64_pp_r2_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
             }
-        } else if ((op == 19) && (!(nth(1, ins) == r))) {
+        } else if ((op == 19) && (!(nth(1, ins) == r)) && (!(r == 4))) {
             xa_be_x64_pp_r2_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         } else if (((op == 7) || (op == 9)) && al_truthy(&(xa_be_x64_noreturn_rt_p(nth(1, ins))))) {
             if ((r == 4) || (r == 5)) {

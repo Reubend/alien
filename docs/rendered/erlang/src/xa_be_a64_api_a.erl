@@ -1580,6 +1580,7 @@ xa_be_a64_rcs_strip_frame(Xs, SeenPro, Acc) ->
 % local
 xa_be_a64_tc_ovf_noreturn_p(Lbl) ->
     (is_list(Lbl) andalso
+        (not (Lbl =:= "rt_err_i64_msg")) andalso
         (((al_len(Lbl) > 7) andalso (al_sub(Lbl, 0, 7) =:= "rt_err_")) orelse
             (Lbl =:= "rt_prim_oob") orelse
             (Lbl =:= "rt_prim_oob_val") orelse

@@ -5466,23 +5466,28 @@ template <typename A = AlVal>
   }
 }
 
-/// Runtime error routines (rt_err_* and fatal/OOB diagnostics) that mark a calling block as an error path; only a
-/// layout/spill-weight hint, so a wrong or missing name costs speed, never correctness.
+/// True for verified noreturn runtime error routines (`rt_err_*` except returning `rt_err_i64_msg`, plus fatal/OOB traps);
+/// used by both cold-block layout and post-RA deadness/peephole passes, so returning helpers must never match.
 [[nodiscard]] AlVal xa_be_x64_noreturn_rt_p(auto nm) {
   return al_and(
     al_is_str(nm),
     [&]() -> AlVal {
-      return al_or(
-        ((al_len(nm) > int64_t{7}) && al_string_eq_at(nm, int64_t{0}, "rt_err_")),
+      return al_and(
+        (!(al_equal(nm, "rt_err_i64_msg"))),
         [&]() -> AlVal {
-          return (al_equal(nm, "rt_prim_oob") ||
-            al_equal(nm, "rt_prim_oob_val") ||
-            al_equal(nm, "rt_div_zero") ||
-            al_equal(nm, "rt_fatal_str") ||
-            al_equal(nm, "rt_gc_oom") ||
-            al_equal(nm, "rt_sb_stack_err") ||
-            al_equal(nm, "rt_b_error") ||
-            al_equal(nm, "rt_sandbox_fuel_err"));
+          return al_or(
+            ((al_len(nm) > int64_t{7}) && al_string_eq_at(nm, int64_t{0}, "rt_err_")),
+            [&]() -> AlVal {
+              return (al_equal(nm, "rt_prim_oob") ||
+                al_equal(nm, "rt_prim_oob_val") ||
+                al_equal(nm, "rt_div_zero") ||
+                al_equal(nm, "rt_fatal_str") ||
+                al_equal(nm, "rt_gc_oom") ||
+                al_equal(nm, "rt_sb_stack_err") ||
+                al_equal(nm, "rt_b_error") ||
+                al_equal(nm, "rt_sandbox_fuel_err"));
+            }
+          );
         }
       );
     }

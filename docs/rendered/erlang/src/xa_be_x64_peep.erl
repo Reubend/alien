@@ -6200,7 +6200,7 @@ xa_be_x64_pp_r2_dead_wl(R, Xs, Wl, Seen, LtM, SingleRetP, Fuel) ->
                     true -> true;
                     false -> xa_be_x64_pp_r2_dead_wl(R, al_car(Wl), al_cdr(Wl), Seen, LtM, SingleRetP, al_wrap((Fuel - 1)))
                 end;
-                false -> case ((Op =:= 19) andalso (not (al_nth(1, Ins) =:= R))) of
+                false -> case ((Op =:= 19) andalso (not (al_nth(1, Ins) =:= R)) andalso (not (R =:= 4))) of
                     true -> xa_be_x64_pp_r2_dead_wl(R, al_cdr(Xs), Wl, Seen, LtM, SingleRetP, al_wrap((Fuel - 1)));
                     false -> case (((Op =:= 7) orelse (Op =:= 9)) andalso al_truthy(xa_be_x64_noreturn_rt_p(al_nth(1, Ins)))) of
                         true -> case ((R =:= 4) orelse (R =:= 5)) of
