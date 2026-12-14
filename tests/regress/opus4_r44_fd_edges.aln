@@ -33,7 +33,9 @@
         (r44-raised-p (xa-try (lambda () (fd-pread fd 67108865 0))))
         (r44-raised-p (xa-try (lambda () (fd-pwrite-u8 fd (u8-vec-make 2 65) 1 2 0))))
         (r44-raised-p (xa-try (lambda () (fd-pwrite-u8 2147483648 (u8-vec-make 2 65) 1 2 0))))
-        (fd-pwrite-u8 2147483648 (u8-vec-make 2 65) 0 2 0)))
+        (fd-pwrite-u8 2147483648 (u8-vec-make 2 65) 0 2 0)
+        (fd-pwrite fd "" -1)
+        (fd-pwrite-u8 fd (u8-vec-make 0 0) 0 0 -1)))
 
 ;; Runs every row against a fresh 6-byte scratch file and returns the results, the file afterwards and both closes.
 (def main () (!io !fs-ro !fs-rw !try)

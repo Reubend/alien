@@ -93,7 +93,9 @@
          (if (< rc 0)
            (ret (fix-word (shl rc 3))))
          (let ((fsize i64 (load i64 st 8)))
-           (ret (fix-word (shl fsize 3))))))))
+           (if (and (>= fsize -1152921504606846976) (<= fsize 1152921504606846975))
+             (ret (fix-word (shl fsize 3)))
+             (tailcall "rt_i64_to_val" fsize)))))))
 
 ;; Returns fd-pread routine: positional read of up to len bytes, returns string.
 (def xa-air-rt-w1f-fd-pread-routine ()
@@ -145,6 +147,7 @@
             (buf i64 (+ co 16))
             (done i64 0))
        (if (u> fd 2147483647) (ret (fix-word (shl -9 3))))
+       (if (< off 0) (ret (fix-word (shl -22 3))))
        (while (< done slen)
          (let ((rc i64 (sys pwrite64 fd (+ buf done) (- slen done) (+ off done))))
            (if (== rc -4) (continue))
@@ -235,6 +238,7 @@
            (if (or (< boff 0) (< blen 0) (u> (+ boff blen) vlen))
              (progn (call-void "rt_prim_oob") (ret (nil))))
            (if (u> fd 2147483647) (ret (fix-word (shl -9 3))))
+           (if (< foff 0) (ret (fix-word (shl -22 3))))
            (let* ((base i64 (+ (- bw 5) 16 boff))
                   (done i64 0))
              (while (< done blen)

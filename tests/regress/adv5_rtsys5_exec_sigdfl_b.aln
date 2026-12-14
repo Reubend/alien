@@ -1,5 +1,8 @@
 ;; regress: modes=o1,o2,gc64k
-;; sys-exec children start with SIGPIPE and SIGXFSZ at SIG_DFL (not inherited SIG_IGN): bits 12 and 24 of SigIgn are clear
-(def main () !exec
-  (let ((r (sys-exec (list "/bin/sh" "-c" "v=$(grep SigIgn /proc/self/status | cut -f2); echo $((0x$v & 0x1001000))") "")))
-    (list (nth 0 r) (nth 1 r))))
+;; sys-exec children start with SIGPIPE and SIGXFSZ at SIG_DFL (not inherited SIG_IGN): bits 12 and 24 of SigIgn are clear;
+;; closing fd 0 before sys-exec must still deliver stdin (pipe2 O_CLOEXEC cleared on in_rd == 0).
+(def main () (!exec !fs-rw)
+  (let* ((r (sys-exec (list "/bin/sh" "-c" "v=$(grep SigIgn /proc/self/status | cut -f2); echo $((0x$v & 0x1001000))") ""))
+         (_c0 (fd-close 0))
+         (r0 (sys-exec (list "/bin/cat") "hello-fd0")))
+    (list (nth 0 r) (nth 1 r) r0)))
