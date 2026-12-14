@@ -298,11 +298,28 @@
     (if (and (fx= (len iv) 35) (f64< (q/abs-f (f64- j1 -2.4663178522261177e-10)) 1e-20)) t
       (error (cat "asymmetric Newton diode J(-0.15) mismatch: " (f64->str j1))))))
 
+;; Regression for zero-alloc Newton sweep workspace reuse across zero-bias reset and duplicate consecutive biases.
+(def- dd-sweep-reuse () -> bool
+  (let* ((dev (ok (d/semi-pn-device 300.0 1e16 1e16 1e10 0.0002 1350.0 450.0 1e-5 1e-5 0.0)))
+         (lim (d/semi-default-limits))
+         (vs (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 6 0.0)
+               0 0.0) 1 -0.1) 2 -0.1) 3 0.0) 4 0.25) 5 0.25))
+         (iv (ok (d/semi-pn-iv-sweep dev 21 vs 'newton lim)))
+         (sr (cdr (ok (d/semi-pn-iv-solve dev 21 -0.1 'newton lim))))
+         (sf (cdr (ok (d/semi-pn-iv-solve dev 21 0.25 'newton lim))))
+         (jr (at sr 1)) (jf (at sf 1)))
+    (if (and (fx= (len iv) 30) (f64= (at iv 1) 0.0) (f64= (at iv 16) 0.0)
+             (f64< (q/abs-f (f64- (at iv 6) jr)) 1e-15) (f64= (at iv 6) (at iv 11))
+             (f64< (q/abs-f (f64- (at iv 21) jf)) (f64* 1e-12 (q/abs-f jf))) (f64= (at iv 21) (at iv 26)))
+      t
+      (error "Newton sweep reuse parity mismatch"))))
+
 ;; Runs each review regression and the strict 100-by-100 drain monotonicity check in the transcript.
 (def- mos-review () -> str
   (let* ((strong (mos-review-strong)) (dev (ok (m/semi-mos-silicon 300.0 1e16 1e10 5e-7 -0.1))))
-    (if (and (mos-review-tiny) (mos-review-flat) (mos-review-capacitance) (dd-asymmetric-newton) (review-grid dev 0 0 0.0))
-      (cat "MOS_REVIEW_OK regressions=5 monotone_grid=10000 " strong)
+    (if (and (mos-review-tiny) (mos-review-flat) (mos-review-capacitance) (dd-asymmetric-newton)
+             (dd-sweep-reuse) (review-grid dev 0 0 0.0))
+      (cat "MOS_REVIEW_OK regressions=6 monotone_grid=10000 " strong)
       (error "MOS review regression failed"))))
 
 ;; Emits the measured errors and deterministic raw-number digests for the four-mode gate.
