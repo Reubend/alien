@@ -20,98 +20,52 @@ preconditioner, `A @ x`, `solve_ivp(method='Radau')` for the stiff problem, `sol
 
 ## Results
 
-Seven interleaved rounds (arm order reversed on odd rounds), pinned with `taskset` to CPU 112 (1c) or CPUs 112-119 (8c).
-Times are medians in milliseconds per repetition. Versions: gcc 15.2.1, rustc 1.100.1, go 1.27.3, Python 3.14.10 with
-NumPy 2.5.5 and SciPy 1.18.1. All 7 C workloads passed a Clang 21.1.0 AddressSanitizer + UndefinedBehaviorSanitizer +
-LeakSanitizer preflight before timing. Raw medians are in [results.json](results.json).
+Five interleaved rounds (arm order reversed on odd rounds), pinned with `taskset` to CPU 140 (1c) or CPUs 140-147 (8c) on AMD EPYC Genoa (`0a546d08d5`).
+Times are medians in milliseconds per repetition. Versions: GCC 11.5.0 `-O3 -march=native`, Rust 1.99.1 `-O`, Go 1.27.3, Python 3.9.25 / SciPy 1.13.1. Raw medians are in [results.json](results.json).
 
 ```text
-start: 11:01:52 up 2 days, 23:55,  0 users,  load average: 17.90, 17.75, 18.46
-end:   11:03:43 up 2 days, 23:56,  0 users,  load average: 18.66, 18.14, 18.51
+start: 18:29:40 up 9 days, 34 min,  3 users,  load average: 24.71, 26.53, 26.03
+end:   18:31:07 up 9 days, 35 min,  3 users,  load average: 22.40, 25.42, 25.69
 ```
 
 - **`pcg_poisson200` (#1 overall):**
-  - **Alien -O2:** 68.37
-  - **C -O3:** 135.53
-  - **Rust -O:** 149.93
-  - **Go:** 243.24
-  - **Python/SciPy:** 111.14
-  - **Alien / C:** 0.50x
-- **`spmv_1c` (Active WIP):**
-  - **Alien -O2:** 27.59
-  - **C -O3:** 12.79
-  - **Rust -O:** 19.10
-  - **Go:** 33.20
-  - **Python/SciPy:** 13.98
-  - **Alien / C:** 2.16x
-- **`spmv_8c` (Active WIP):**
-  - **Alien -O2:** 12.48
-  - **C -O3:** 4.31
-  - **Rust -O:** 21.93
-  - **Go:** 13.53
-  - **Python/SciPy:** --
-  - **Alien / C:** 2.90x
+  - **Alien -O2:** 67.59
+  - **C -O3:** 137.07
+  - **Rust -O:** 149.15
+  - **Go:** 243.88
+  - **Python/SciPy:** 111.79
+- **`spline_100k` (#1 overall):**
+  - **Alien -O2:** 2.70
+  - **C -O3:** 5.09
+  - **Rust -O:** 5.65
+  - **Go:** 6.86
+  - **Python/SciPy:** 12.57
 - **`vdp_rodas3` (#1 overall):**
-  - **Alien -O2:** 0.92
+  - **Alien -O2:** 0.93
   - **C -O3:** 1.03
   - **Rust -O:** 1.09
-  - **Go:** 1.61
-  - **Python/SciPy:** 222.28
-  - **Alien / C:** 0.89x
-- **`lorenz_rk45` (Active WIP vs Rust; beats C/Go/SciPy):**
-  - **Alien -O2:** 7.31
-  - **C -O3:** 7.94
-  - **Rust -O:** 6.60
-  - **Go:** 16.30
-  - **Python/SciPy:** 2235.17
-  - **Alien / C:** 0.92x
-- **`spline_100k` (Active WIP vs C; beats Rust/Go/SciPy):**
-  - **Alien -O2:** 5.24
-  - **C -O3:** 4.83
-  - **Rust -O:** 5.58
-  - **Go:** 6.63
-  - **Python/SciPy:** 14.26
-  - **Alien / C:** 1.08x
-- **`quad_1000` (Active WIP vs Rust; beats C/Go/SciPy):**
-  - **Alien -O2:** 2.94
-  - **C -O3:** 3.67
-  - **Rust -O:** 2.36
-  - **Go:** 5.11
-  - **Python/SciPy:** 50.28
-  - **Alien / C:** 0.80x
-
-- Alien ranks `#1` overall on 2 of 7 workloads (`pcg_poisson200` 1.98x faster than C, `vdp_rodas3` 1.12x faster than C),
-  beats C (`gcc 15.2.1 -O3 -march=native`) on 4 of 7 workloads (`pcg_poisson200`, `vdp_rodas3`, `lorenz_rk45`,
-  `quad_1000`), beats Rust on 4 of 7 (`pcg_poisson200`, `spmv_8c`, `vdp_rodas3`, `spline_100k`), beats Go on all 7, and
-  beats SciPy on 5 of 6 SciPy-supported workloads.
-- Optimizations landed in `lib/interp_spline.aln` and `lib/ode.aln`:
-  - **`spline_100k` (Active WIP vs C, 5.24 ms vs C 4.83 ms; beats Rust 5.58 ms, Go 6.63 ms, SciPy 14.26 ms):** 6-GPR
-    zero-TLS-spill `eval-cubic-values-ext`/`noext` with 4-way same-interval and next-interval unroll and 6-GPR/7-XMM
-    `cubic-solve-direct!` / `cubic-bwd-direct!` using exact IEEE-754 divisions to preserve power-of-two scale
-    equivariance (`interp_rbf_scale` parity and bit-exact checksum `305984.1305926154`).
-  - **`lorenz_rk45` (7.31 ms vs C 7.94 ms, down from 13.06 ms on this compiler):** 8-XMM register-carried state
-    `(tc h0 y0 y1 y2 k00 k01 k02)` with zero `f64-vec-set` / FBIP checks inside the RK45 loop, 1-division batched error
-    norm, and 1-Newton-step degree-6 `err2^(-1/10)` (cut `%rbp` spills from 788 to 342).
-- Open compiler and runtime optimization opportunities for the remaining gaps to #1:
-  - **`spmv_1c` (27.59 ms vs C 12.79 ms):** Per-entry `i32-vec` / `f64-vec` bounds checks and fixnum tag shifts on
-    data-dependent `x[indices[k]]` accesses inside generic CSR row loops.
-  - **`spmv_8c` (12.48 ms vs C OpenMP 4.31 ms):** `pmap-vec` worker-heap isolation copies and decodes each strip
-    return vector (`320 KB` per SpMV across 100 calls) before merging into `y`, whereas C OpenMP writes directly into
-    a shared `double *y` buffer.
-  - **`quad_1000` (2.94 ms vs Rust 2.36 ms; beats C 3.67 ms):** Per-access `f64-vec` writability/bounds checks and
-    `subsd + maxsd` abs sequences vs LLVM's `vandpd` abs and loop-invariant hoisting in Rust.
-  - **`lorenz_rk45` (7.31 ms vs Rust 6.60 ms; beats C 7.94 ms) & `spline_100k` (5.24 ms vs C 4.83 ms; beats Rust
-    5.58 ms):** Avoiding inlining cold `oc/inv-tenth-root` slow-path calls into the hot RK45 CFG, static AVX2/FMA3
-    emission without runtime CPUID branches, and scalar division pipelining in exact-division Thomas/Hermite sweeps.
-- Shared-host numbers move between runs, most on the 8-core rows. Compare the columns of one run, not runs.
-
-## Reproduce
-
-```sh
-make compiler tools
-ALIEN_PYTHON_BIN=/path/to/python-with-scipy ./bench/scicomp/run.aln --rounds 5 --out-json /tmp/scicomp.json
-```
-
-`ALIEN_BENCH_CPU_BASE=<n>` moves the pinning to CPUs `n` and `n..n+7`, `ALIEN_RUSTC` and `ALIEN_SANITIZER_CC` name a
-specific `rustc` or sanitizer-capable C compiler, and `ALIEN_BEFORE_BIN` adds a prebuilt Alien arm from another
-revision. Missing optional tools print `[SKIP]` and drop that arm.
+  - **Go:** 1.63
+  - **Python/SciPy:** 176.13
+- **`quad_1000` (beats C -O3, Go, SciPy):**
+  - **Alien -O2:** 2.95
+  - **C -O3:** 3.70
+  - **Rust -O:** 2.70
+  - **Go:** 5.10
+  - **Python/SciPy:** 53.57
+- **`lorenz_rk45` (beats C -O3, Go, SciPy):**
+  - **Alien -O2:** 7.21
+  - **C -O3:** 7.95
+  - **Rust -O:** 6.75
+  - **Go:** 16.33
+  - **Python/SciPy:** 2535.69
+- **`spmv_1c` (beats Go; Active WIP vs C/Rust):**
+  - **Alien -O2:** 19.69
+  - **C -O3:** 12.59
+  - **Rust -O:** 18.78
+  - **Go:** 33.70
+  - **Python/SciPy:** 14.04
+- **`spmv_8c` (beats Rust; Active WIP vs C OpenMP/Go):**
+  - **Alien -O2:** 20.57
+  - **C -O3:** 4.30
+  - **Rust -O:** 27.10
+  - **Go:** 14.67

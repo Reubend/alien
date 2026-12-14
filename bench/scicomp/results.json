@@ -1,67 +1,67 @@
 {
-  "c_asan_ubsan_lsan": "pass (clang version 21.1.0)",
-  "cpu_1c": "112",
-  "cpu_8c": "112-119",
-  "rounds": 7,
-  "sanitizer_cc": "clang",
+  "c_asan_ubsan_lsan": "skip",
+  "cpu_1c": "140",
+  "cpu_8c": "140-147",
+  "rounds": 5,
+  "sanitizer_cc": "",
   "tool_versions": {
     "alien": "-O2 --strict-types --caps io",
-    "c": "gcc 15.2.1",
+    "c": "gcc 11.5.0",
     "go": "go version go1.27.3 (Red Hat 1.27.3-1.el9) linux/amd64",
-    "python": "3.14.10 / SciPy 1.18.1",
-    "rust": "rustc 1.100.1",
-    "sanitizer": "clang version 21.1.0"
+    "python": "3.9.25 / SciPy 1.13.1",
+    "rust": "rustc 1.99.1",
+    "sanitizer": ""
   },
-  "uptime_end": "11:03:43 up 2 days, 23:56,  0 users,  load average: 18.66, 18.14, 18.51",
-  "uptime_start": "11:01:52 up 2 days, 23:55,  0 users,  load average: 17.90, 17.75, 18.46",
+  "uptime_end": "18:31:07 up 9 days, 35 min,  3 users,  load average: 22.40, 25.42, 25.69",
+  "uptime_start": "18:29:40 up 9 days, 34 min,  3 users,  load average: 24.71, 26.53, 26.03",
   "workloads": {
     "lorenz_rk45": {
-      "alien": 7.30863,
-      "c": 7.936782,
-      "go": 16.299174,
-      "rust": 6.597379,
-      "scipy": 2235.168631
+      "alien": 7.209525,
+      "c": 7.947838,
+      "go": 16.329992,
+      "rust": 6.747711,
+      "scipy": 2535.687331
     },
     "pcg_poisson200": {
-      "alien": 68.365177,
-      "c": 135.528788,
-      "go": 243.237337,
-      "rust": 149.930307,
-      "scipy": 111.140874
+      "alien": 67.5943735,
+      "c": 137.067525,
+      "go": 243.879114,
+      "rust": 149.154874,
+      "scipy": 111.786622
     },
     "quad_1000": {
-      "alien": 2.939214333333333,
-      "c": 3.672302,
-      "go": 5.108219,
-      "rust": 2.356427,
-      "scipy": 50.278778
+      "alien": 2.9457963333333335,
+      "c": 3.701541,
+      "go": 5.102959,
+      "rust": 2.696022,
+      "scipy": 53.568442
     },
     "spline_100k": {
-      "alien": 5.238747,
-      "c": 4.831644,
-      "go": 6.632291,
-      "rust": 5.577066,
-      "scipy": 14.260433
+      "alien": 2.700373,
+      "c": 5.090772,
+      "go": 6.855594,
+      "rust": 5.654395,
+      "scipy": 12.566845
     },
     "spmv_1c": {
-      "alien": 27.591479666666668,
-      "c": 12.790485,
-      "go": 33.202406,
-      "rust": 19.10374,
-      "scipy": 13.979623
+      "alien": 19.693951666666667,
+      "c": 12.585463,
+      "go": 33.701438,
+      "rust": 18.780138,
+      "scipy": 14.042366
     },
     "spmv_8c": {
-      "alien": 12.48389,
-      "c": 4.310521,
-      "go": 13.528087,
-      "rust": 21.929553
+      "alien": 20.574318,
+      "c": 4.304056,
+      "go": 14.668957,
+      "rust": 27.098909
     },
     "vdp_rodas3": {
-      "alien": 0.9210956,
-      "c": 1.032826,
-      "go": 1.611552,
-      "rust": 1.088311,
-      "scipy": 222.281403
+      "alien": 0.925427,
+      "c": 1.030915,
+      "go": 1.63421,
+      "rust": 1.091538,
+      "scipy": 176.134128
     }
   }
 }
