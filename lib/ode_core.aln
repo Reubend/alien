@@ -186,7 +186,7 @@
   (def rms-norm ((v f64-vec) (s f64-vec)) -> f64
     (let* ((n (f64-vec-len v))
            (ss (sq-ratio v s 0 n 1.0 0.0)))
-      (if (or (and (f64= (f64- ss ss) 0.0) (f64> ss 1.0e-280)) (f64= ss 0.0))
+      (if (and (f64= (f64- ss ss) 0.0) (f64> ss 1.0e-280))
         (f64/ (f64sqrt ss) (f64sqrt (f64 n)))
         (let ((mx (max-ratio v s 0 n 0.0)))
           (if (or (f64= mx 0.0) (not (f64= (f64- mx mx) 0.0)))
@@ -218,7 +218,7 @@
   (def err-norm ((e f64-vec) (y f64-vec) (y1 f64-vec) (rtol f64) (atol f64)) -> f64
     (let* ((n (f64-vec-len y))
            (ss (err-sq-direct e y y1 rtol atol 0 n 0.0)))
-      (if (or (and (f64= (f64- ss ss) 0.0) (f64> ss 1.0e-280)) (f64= ss 0.0))
+      (if (and (f64= (f64- ss ss) 0.0) (f64> ss 1.0e-280))
         (f64/ (f64sqrt ss) (f64sqrt (f64 n)))
         (rms-norm e (scale-loop y y1 rtol atol (f64-vec-make n 0.0) 0 n)))))
 
