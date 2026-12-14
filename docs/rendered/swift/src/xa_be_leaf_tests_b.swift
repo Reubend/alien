@@ -262,6 +262,31 @@ func xaBeLeafStDescCases() -> Any? {
             true
         ],
         [
+            "x64-desc-win64-tier2-1024",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, nil, nil, 1024, nil), 2),
+            true
+        ],
+        [
+            "x64-desc-win64-tier2-1040",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, nil, nil, 1040, nil), 2),
+            nil
+        ],
+        [
+            "x64-desc-win64-tier2-1032-cs1",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, nil, [3], 1032, nil), 2),
+            nil
+        ],
+        [
+            "x64-desc-win64-tier1-1040",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, nil, nil, 1040, nil), 1),
+            true
+        ],
+        [
+            "x64-desc-win64-tier1-3984",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, nil, nil, 3984, nil), 1),
+            true
+        ],
+        [
             "x64-desc-rejects-4097",
             xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "sysv", true, nil, nil, 4112, nil), 1),
             nil

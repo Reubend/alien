@@ -276,6 +276,7 @@ func xacMcHashedOptKeys() XacStrlist {
 		"strict-types",
 		"no-typecheck",
 		"strict-c-abi",
+		"win64-leaf-tier2",
 		"check-contracts",
 		"lib",
 		"lib-prefix",

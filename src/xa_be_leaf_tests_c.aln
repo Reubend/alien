@@ -355,8 +355,8 @@
       (cat "    (block ok_6 () (= (q_8 i64) (" op " l_8 l_14)) (= (r16 val) (call.rt (sym rt_w1d_u64_to_val) q_8)) (ret r16)))"))))
 
 ;; Test #9 full-replay cases: both ops unify through the whole replay (two R11 transactions, the witnessed division,
-;; R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV and
-;; AArch64 (Win64 declines its Tier-2 outcome until the live RtlVirtualUnwind gate).
+;; R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV,
+;; AArch64 and, through the full leaf driver, Win64 with the `--win64-leaf-tier2` opt-in (declining without it).
 (def xa-be-leaf-stc-t9-cases ()
   (let* ((uu '(("a" . "u64") ("b" . "u64")))
          (d (xa-be-leaf-fx-sdivu "l.sdiv"))
@@ -374,7 +374,43 @@
       (list "t9-sdiv-x64-sysv-tier2" (xa-be-leaf-st-x64-tier d uu "u64" nil) 2)
       (list "t9-srem-x64-sysv-tier2" (xa-be-leaf-st-x64-tier r uu "u64" nil) 2)
       (list "t9-sdiv-a64-tier2" (xa-be-leaf-st-a64-tier d uu "u64") 2)
-      (list "t9-srem-a64-tier2" (xa-be-leaf-st-a64-tier r uu "u64") 2))))
+      (list "t9-srem-a64-tier2" (xa-be-leaf-st-a64-tier r uu "u64") 2)
+      (list "t9-sdiv-x64-win64-driver-tier2" (xa-be-leaf-stc-drv-tier d "sdivu" uu "u64" "win64-t2") 2)
+      (list "t9-srem-x64-win64-driver-tier2" (xa-be-leaf-stc-drv-tier r "sremu" uu "u64" "win64-t2") 2)
+      (list "t9-sdiv-x64-sysv-driver-tier2" (xa-be-leaf-stc-drv-tier d "sdivu" uu "u64" "x86-64-linux") 2)
+      (list "win64-driver-add1-tier2"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-add1) "add1" '(("x" . "i64")) "i64" "win64-t2") 2)
+      (list "win64-driver-write-i32-tier2"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-writei32) "wri32" '(("p" . "c-ptr") ("v" . "i64")) "i64" "win64-t2") 2)
+      ;; Without the opt-in a Win64 Tier-2 outcome keeps the general trampoline (fail-closed default).
+      (list "t9-sdiv-x64-win64-default-declines" (xa-be-leaf-stc-drv-tier d "sdivu" uu "u64" "x86-64-pc-windows-msvc") 0)
+      (list "win64-default-add1-declines"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-add1) "add1" '(("x" . "i64")) "i64" "x86-64-pc-windows-msvc") 0)
+      (list "win64-driver-read-u8-tier1"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-readu8) "rdu8" '(("p" . "c-ptr")) "i64" "x86-64-pc-windows-msvc") 1)
+      (list "win64-t2-read-u8-tier1"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-readu8) "rdu8" '(("p" . "c-ptr")) "i64" "win64-t2") 1)
+      ;; Win64 raw-argument registers are positional (xmm<pos>, never xmm<fp count>): the Tier-2 save/restore plan of
+      ;; pc_w4f3.aln's mixed int/f64 signatures (SysV counts each class separately).
+      (list "win64-arg-regs-int-f64-int-f64"
+        (xa-be-x64-leaf-arg-regs '(("x" . "i64") ("a" . "f64") ("y" . "i64") ("b" . "f64")) t 0 0 0 nil)
+        '((g . 1) (f . 1) (g . 8) (f . 3)))
+      (list "win64-arg-regs-f64-f64-f64-int"
+        (xa-be-x64-leaf-arg-regs '(("a" . "f64") ("b" . "f64") ("c" . "f64") ("x" . "i64")) t 0 0 0 nil)
+        '((f . 0) (f . 1) (f . 2) (g . 9)))
+      (list "sysv-arg-regs-int-f64-int-f64"
+        (xa-be-x64-leaf-arg-regs '(("x" . "i64") ("a" . "f64") ("y" . "i64") ("b" . "f64")) nil 0 0 0 nil)
+        '((g . 7) (f . 0) (g . 6) (f . 1))))))
+
+;; Tier the full x86-64 leaf driver `xa-be-x64-leaf-u-try` selects for fixture src exported as c-sym with C params cps
+;; and return cret on target tgt (`"win64-t2"`: Win64 with the opt-in marker): 1 or 2, or 0 for the general trampoline.
+(def xa-be-leaf-stc-drv-tier (src c-sym cps cret tgt)
+  (let* ((f (xa-be-leaf-st-fn src ""))
+         (d (xa-ffi-mk-export c-sym (str (xa-air-fn-name f)) cps cret))
+         (td0 (xa-tgt-lookup (if (equal tgt "win64-t2") "x86-64-pc-windows-msvc" tgt)))
+         (cl (xa-be-x64-leaf-u-try d "f" (put (map) "f" (list f))
+               (if (equal tgt "win64-t2") (xa-tgt-with-win64-leaf-tier2 td0) td0))))
+    (if (null cl) 0 (vec-ref cl 3))))
 
 ;; Live Test #9 object for leaf_cabi_c.aln: the x86-64 SysV (isa "x86-64") or AArch64 (isa "aarch64") fast bodies
 ;; `xa_lf_fast_sdivu` / `xa_lf_fast_sremu` of the full-replay fixtures, as selected and checked by the real leaf drivers,

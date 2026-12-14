@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 212 fns, 0 structs | 24 effectful]
+// [Alien pure view (go) | 213 fns, 0 structs | 24 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4021,6 +4021,8 @@ func xaObjCliParse(av any, opts any) any {
 			return xaObjCliParse(rest, alPut(opts_2, "tc", alSym("strict")))
 		} else if alEqual(a, "--strict-c-abi") {
 			return xaObjCliParse(rest, alPut(opts_2, "strict-c-abi", true))
+		} else if alEqual(a, "--win64-leaf-tier2") {
+			return xaObjCliParse(rest, alPut(opts_2, "win64-leaf-tier2", true))
 		} else if alEqual(a, "--shake") {
 			return xaObjCliParse(rest, alPut(opts_2, "shake", true))
 		} else if alEqual(a, "--no-shake") {
@@ -4193,6 +4195,28 @@ func xaTgtWithTcR15(td any) any {
 	}
 }
 
+// Return target descriptor td with the Win64 Tier-2 leaf opt-in tag on its implementation chain (slot 7), keeping
+// every other slot (Section 7.7 of docs/ALIEN-LEAF-CABI-DESIGN.md).
+func xaTgtWithWin64LeafTier2(td any) any {
+	if ((td == nil) || alTruthy(xaTgtImplHasP(nth(7, td), "win64-leaf-tier2"))) {
+		return td
+	} else {
+		return xaAppendFast(
+			[]any{
+				nth(0, td),
+				nth(1, td),
+				nth(2, td),
+				nth(3, td),
+				nth(4, td),
+				nth(5, td),
+				nth(6, td),
+				alCons("win64-leaf-tier2", nth(7, td)),
+			},
+			alTail(alTail(alTail(alTail(alTail(alTail(alTail(alTail(td)))))))),
+		)
+	}
+}
+
 // Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 // local
 // !caps: (!io !fs !exec !try !jit)
@@ -4261,7 +4285,17 @@ func xaCompileAirObjCliOpts(opts any) any {
 			return true
 		}
 	}()
-	td0b := func() any { if alEqual(libTc, "r15") { return xaTgtWithTcR15(td0) }; return td0 }()
+	w64t2 := alGet(opts, "win64-leaf-tier2")
+	_w64chk := func() any { if (alTruthy(w64t2) && (!(alTruthy(libP) && alEqual(tname, "x86-64-pc-windows-msvc")))) { return func() any { panic("Target error: --win64-leaf-tier2 requires --lib on x86-64-pc-windows-msvc") }() }; return true }()
+	td0b := func() any {
+		if alEqual(libTc, "r15") {
+			return xaTgtWithTcR15(td0)
+		} else if alTruthy(w64t2) {
+			return xaTgtWithWin64LeafTier2(td0)
+		} else {
+			return td0
+		}
+	}()
 	adbg := func() any {
 		if (alGet(opts, "debug-comp-dir") == nil) {
 			return nil

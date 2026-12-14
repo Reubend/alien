@@ -1859,6 +1859,7 @@ export function xacPrintHelp(): bigint {
   print("  --lib-tc=gs|r15           x86-64-linux --lib TC base register: gs (default) or r15 (closed bundle, no %gs/arch_prctl)");
   print("  --freestanding            native --lib --out-obj (x86-64/aarch64-linux): zero-GC, zero-libc, 0-undef leaf .o");
   print("  --strict-c-abi            Reject narrow 61-bit i64/fixnum Alien params for C i64/int64_t export-c/callback entries");
+  print("  --win64-leaf-tier2        x86-64-pc-windows-msvc --lib: allow Tier-2 bailout leaf exports (live-qualified baseline)");
   xacPrintHelpWasm();
   print("  --emit-header <path>      Emit deterministic C99/C++ header for exported C-ABI symbols");
   print("  --emit-modulemap <path>   Emit a Clang/Swift module.modulemap for the --emit-header header");
@@ -2756,6 +2757,8 @@ function xacBoolFlagKey(a: string): unknown {
     return "strict-types";
   } else if (al_equal(a, "--strict-c-abi")) {
     return "strict-c-abi";
+  } else if (al_equal(a, "--win64-leaf-tier2")) {
+    return "win64-leaf-tier2";
   } else if (al_equal(a, "--acr-coop")) {
     return "acr-coop";
   } else if (al_equal(a, "--acr-rt-qos")) {

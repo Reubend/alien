@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 131 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -486,6 +486,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_leaf_has_op_blks(auto bs, auto i, auto ops);
 [[nodiscard]] AlVal xa_be_leaf_has_op_insts(auto xs, auto i, auto ops);
 [[nodiscard]] AlVal xa_be_leaf_addr_tag_p(auto tags);
+[[nodiscard]] AlVal xa_be_leaf_win64_t2_p(auto td);
 [[nodiscard]] AlVal xa_be_x64_leaf_u_assemble(auto c_sym, auto params, auto r, auto td, auto tags, auto stk_cls);
 [[nodiscard]] AlVal xa_be_x64_leaf_final_ok_p(auto fast, auto d, auto tier, auto c_sym);
 [[nodiscard]] AlVal xa_be_leaf_mir_cap_ok_p(auto fast, auto n);
@@ -964,7 +965,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Check a descriptor (Section 3.6): allowed unique callee-saved set, `n` within 4096 B (Win64 Tier 2 within
-/// 3968 B), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
+/// 1024 B, its live-qualified cap, swept natively up to N = 1016 B; Section 7.7), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
 /// private allocation below the callee-saved area, a frameless descriptor carrying nothing.
 [[nodiscard]] AlVal xa_be_leaf_desc_ok_p(auto d, auto tier) {
   const auto isa = xa_be_leaf_desc_isa(d);
@@ -991,7 +992,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           xa_be_leaf_uniq_p(cs, AlMap{}),
           [&]() -> AlVal {
             return al_and(
-              (n <= ((al_equal(abi, "win64") && (tier == int64_t{2})) ? int64_t{3968} : int64_t{4096})),
+              (n <= ((al_equal(abi, "win64") && (tier == int64_t{2})) ? int64_t{1024} : int64_t{4096})),
               [&]() -> AlVal {
                 return al_and(
                   (al_equal(isa, "aarch64") ? ((n & int64_t{15}) == int64_t{0}) : ((al_fx_add(al_fx_mul(int64_t{8}, k), n) & int64_t{15}) == int64_t{0})),
@@ -3702,7 +3703,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Unified x86-64 leaf of export d (target label flbl) for target td: `#(leaf-clone fast desc tier tags cls-list)`
 /// where fast is the complete `xa_lf_fast_<c-sym>` instruction list, or nil to keep the general trampoline.
 /// Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
-/// Win64 Tier 2 declines until the live RtlVirtualUnwind gate.
+/// Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
+/// it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
+/// `xa-be-leaf-desc-ok-p`.
 [[nodiscard]] AlVal xa_be_x64_leaf_u_try(auto d, auto flbl, auto idx, auto td) {
   const auto params = xa_ffi_exp_params(d);
   const auto ret_ty = al_str(xa_ffi_exp_ret(d));
@@ -3810,7 +3813,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return r1;
       }
     }();
-    if (al_is_null(r2) || (al_truthy(win64_p) && (al_at_c<1>(r2) == int64_t{2}))) {
+    if (al_is_null(r2) ||
+      (al_truthy(win64_p) &&
+        (al_at_c<1>(r2) == int64_t{2}) &&
+        (!al_truthy(xa_be_leaf_win64_t2_p(td0))))) {
       return nullptr;
     } else {
       return xa_be_x64_leaf_u_assemble(
@@ -3823,6 +3829,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       );
     }
   }
+}
+
+/// Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
+/// `"win64-leaf-tier2"`, which the object CLI adds for `--win64-leaf-tier2` (`xa-tgt-with-win64-leaf-tier2`).
+[[nodiscard]] AlVal xa_be_leaf_win64_t2_p(auto td) {
+  return al_and(
+    al_is_pair(td),
+    [&]() -> AlVal {
+      return xa_tgt_impl_has_p(al_nth(int64_t{7}, td), "win64-leaf-tier2");
+    }
+  );
 }
 
 /// Build the descriptor and the `xa_lf_fast_<c-sym>` body from a checked clone result r, verify the caller-stack

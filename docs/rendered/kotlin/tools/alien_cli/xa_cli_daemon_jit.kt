@@ -967,6 +967,9 @@ fun xacUnsupportedXaoFlagsErr(opts: XacOpts, mode: String): Any? {
         opts["lib-tc"] != null -> {
             return mode + " does not support --lib-tc"
         }
+        opts["win64-leaf-tier2"] != null -> {
+            return mode + " does not support --win64-leaf-tier2"
+        }
         opts["freestanding"] != null -> {
             return mode + " does not support --freestanding"
         }

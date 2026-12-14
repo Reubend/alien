@@ -7543,6 +7543,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return true;
     }
   }();
+  [[maybe_unused]] const auto _chk3w = [&]() -> AlVal {
+    if (al_truthy(al_get(opts, "win64-leaf-tier2"))) {
+      throw std::runtime_error(al_str("Target error: --acr cannot be combined with --win64-leaf-tier2"));
+    } else {
+      return true;
+    }
+  }();
   const auto forms = xa_obj_read_forms_loop(al_list(file_path), nullptr);
   return xa_acr_obj_write_outputs(
     opts,

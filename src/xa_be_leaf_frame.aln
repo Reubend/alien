@@ -227,7 +227,7 @@
     (t nil)))
 
 ;; Check a descriptor (Section 3.6): allowed unique callee-saved set, `n` within 4096 B (Win64 Tier 2 within
-;; 3968 B), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
+;; 1024 B, its live-qualified cap, swept natively up to N = 1016 B; Section 7.7), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
 ;; private allocation below the callee-saved area, a frameless descriptor carrying nothing.
 (def xa-be-leaf-desc-ok-p (d tier)
   (let* ((isa (xa-be-leaf-desc-isa d)) (abi (xa-be-leaf-desc-abi d)) (cs (xa-be-leaf-desc-cs d))
@@ -238,7 +238,7 @@
       ((not (xa-be-leaf-desc-framed-p d))
        (and (null cs) (fx= n 0) (null (xa-be-leaf-desc-saves d)) (not (xa-be-leaf-desc-raw-p d))))
       (t (and (xa-be-leaf-subset-p cs (xa-be-leaf-cs-allowed isa abi)) (xa-be-leaf-uniq-p cs (map))
-              (fx<= n (if (and (equal abi "win64") (fx= tier 2)) 3968 4096))
+              (fx<= n (if (and (equal abi "win64") (fx= tier 2)) 1024 4096))
               (if (equal isa "aarch64") (fx= (fxand n 15) 0) (fx= (fxand (fx+ (fx* 8 k) n) 15) 0))
               (if (equal isa "aarch64") (fx>= n cs-bytes) t)
               (or (xa-be-leaf-desc-raw-p d) (null (xa-be-leaf-desc-saves d)))
@@ -1146,7 +1146,9 @@
 ;; Unified x86-64 leaf of export d (target label flbl) for target td: `#(leaf-clone fast desc tier tags cls-list)`
 ;; where fast is the complete `xa_lf_fast_<c-sym>` instruction list, or nil to keep the general trampoline.
 ;; Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
-;; Win64 Tier 2 declines until the live RtlVirtualUnwind gate.
+;; Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
+;; it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
+;; `xa-be-leaf-desc-ok-p`.
 (def xa-be-x64-leaf-u-try (d flbl idx td)
   (let* ((params (xa-ffi-exp-params d)) (ret-ty (str (xa-ffi-exp-ret d))) (c-sym (xa-ffi-exp-c-sym d))
          (td0 (if (null td) (xa-tgt-lookup "x86-64-linux") td))
@@ -1181,9 +1183,14 @@
                    (xa-be-x64-leaf-u-clone-checked-ex (xa-be-x64-leaf-u-compile-plan lfn flbl c-sym vtgt td plan)
                      flbl c-sym fixr win64-p nil mem-p t wits)
                    r1)))
-        (if (or (null r2) (and win64-p (fx= (vec-ref r2 1) 2)))
+        (if (or (null r2) (and win64-p (fx= (vec-ref r2 1) 2) (not (xa-be-leaf-win64-t2-p td0))))
           nil
           (xa-be-x64-leaf-u-assemble c-sym params r2 td0 tags (if has-stk-p cls-list nil)))))))
+
+;; Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
+;; `"win64-leaf-tier2"`, which the object CLI adds for `--win64-leaf-tier2` (`xa-tgt-with-win64-leaf-tier2`).
+(def xa-be-leaf-win64-t2-p (td)
+  (and (pairp td) (xa-tgt-impl-has-p (nth 7 td) "win64-leaf-tier2")))
 
 ;; Build the descriptor and the `xa_lf_fast_<c-sym>` body from a checked clone result r, verify the caller-stack
 ;; prefix exception on the final remapped stream (Section 3.5) and the final-stream structural check;

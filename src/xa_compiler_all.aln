@@ -267291,7 +267291,7 @@ pH U2 ^ !pH0 xA8w
     (t nil)))
 
 ;; Check a descriptor (Section 3.6): allowed unique callee-saved set, `n` within 4096 B (Win64 Tier 2 within
-;; 3968 B), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
+;; 1024 B, its live-qualified cap, swept natively up to N = 1016 B; Section 7.7), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
 ;; private allocation below the callee-saved area, a frameless descriptor carrying nothing.
 (def xa-be-leaf-desc-ok-p (d tier)
   (let* ((isa (xa-be-leaf-desc-isa d)) (abi (xa-be-leaf-desc-abi d)) (cs (xa-be-leaf-desc-cs d))
@@ -267302,7 +267302,7 @@ pH U2 ^ !pH0 xA8w
       ((not (xa-be-leaf-desc-framed-p d))
        (and (null cs) (fx= n 0) (null (xa-be-leaf-desc-saves d)) (not (xa-be-leaf-desc-raw-p d))))
       (t (and (xa-be-leaf-subset-p cs (xa-be-leaf-cs-allowed isa abi)) (xa-be-leaf-uniq-p cs (map))
-              (fx<= n (if (and (equal abi "win64") (fx= tier 2)) 3968 4096))
+              (fx<= n (if (and (equal abi "win64") (fx= tier 2)) 1024 4096))
               (if (equal isa "aarch64") (fx= (fxand n 15) 0) (fx= (fxand (fx+ (fx* 8 k) n) 15) 0))
               (if (equal isa "aarch64") (fx>= n cs-bytes) t)
               (or (xa-be-leaf-desc-raw-p d) (null (xa-be-leaf-desc-saves d)))
@@ -268210,7 +268210,9 @@ pH U2 ^ !pH0 xA8w
 ;; Unified x86-64 leaf of export d (target label flbl) for target td: `#(leaf-clone fast desc tier tags cls-list)`
 ;; where fast is the complete `xa_lf_fast_<c-sym>` instruction list, or nil to keep the general trampoline.
 ;; Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
-;; Win64 Tier 2 declines until the live RtlVirtualUnwind gate.
+;; Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
+;; it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
+;; `xa-be-leaf-desc-ok-p`.
 (def xa-be-x64-leaf-u-try (d flbl idx td)
   (let* ((params (xa-ffi-exp-params d)) (ret-ty (str (xa-ffi-exp-ret d))) (c-sym (xa-ffi-exp-c-sym d))
          (td0 (if (null td) (xa-tgt-lookup "x86-64-linux") td))
@@ -268245,9 +268247,14 @@ pH U2 ^ !pH0 xA8w
                    (xa-be-x64-leaf-u-clone-checked-ex (xa-be-x64-leaf-u-compile-plan lfn flbl c-sym vtgt td plan)
                      flbl c-sym fixr win64-p nil mem-p t wits)
                    r1)))
-        (if (or (null r2) (and win64-p (fx= (vec-ref r2 1) 2)))
+        (if (or (null r2) (and win64-p (fx= (vec-ref r2 1) 2) (not (xa-be-leaf-win64-t2-p td0))))
           nil
           (xa-be-x64-leaf-u-assemble c-sym params r2 td0 tags (if has-stk-p cls-list nil)))))))
+
+;; Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
+;; `"win64-leaf-tier2"`, which the object CLI adds for `--win64-leaf-tier2` (`xa-tgt-with-win64-leaf-tier2`).
+(def xa-be-leaf-win64-t2-p (td)
+  (and (pairp td) (xa-tgt-impl-has-p (nth 7 td) "win64-leaf-tier2")))
 
 ;; Build the descriptor and the `xa_lf_fast_<c-sym>` body from a checked clone result r, verify the caller-stack
 ;; prefix exception on the final remapped stream (Section 3.5) and the final-stream structural check;
@@ -271856,6 +271863,13 @@ pH U2 ^ !pH0 xA8w
       (list "x64-desc-rejects-overlap" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t t nil 16 '((g 7 -8) (g 6 -8))) 2) nil)
       (list "x64-desc-win64-tier2-cap" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 4000 nil) 2) nil)
       (list "x64-desc-win64-tier1-4000" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 4000 nil) 1) t)
+      ;; The Win64 Tier-2 cap at its boundary: 1024 B is the largest admitted frame, 1040 B (and 1032 B with one
+      ;; callee-saved push) the smallest refused; Tier 1 keeps the 4096 B limit.
+      (list "x64-desc-win64-tier2-1024" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 1024 nil) 2) t)
+      (list "x64-desc-win64-tier2-1040" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 1040 nil) 2) nil)
+      (list "x64-desc-win64-tier2-1032-cs1" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil '(3) 1032 nil) 2) nil)
+      (list "x64-desc-win64-tier1-1040" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 1040 nil) 1) t)
+      (list "x64-desc-win64-tier1-3984" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 3984 nil) 1) t)
       (list "x64-desc-rejects-4097" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t nil nil 4112 nil) 1) nil)
       (list "a64-desc-rejects-x18" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "aarch64" "aapcs64" t nil '(18) 16 nil) 1) nil)
       (list "a64-desc-rejects-x28" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "aarch64" "aapcs64" t nil '(28) 16 nil) 1) nil)
@@ -272669,8 +272683,8 @@ pH U2 ^ !pH0 xA8w
       (cat "    (block ok_6 () (= (q_8 i64) (" op " l_8 l_14)) (= (r16 val) (call.rt (sym rt_w1d_u64_to_val) q_8)) (ret r16)))"))))
 
 ;; Test #9 full-replay cases: both ops unify through the whole replay (two R11 transactions, the witnessed division,
-;; R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV and
-;; AArch64 (Win64 declines its Tier-2 outcome until the live RtlVirtualUnwind gate).
+;; R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV,
+;; AArch64 and, through the full leaf driver, Win64 with the `--win64-leaf-tier2` opt-in (declining without it).
 (def xa-be-leaf-stc-t9-cases ()
   (let* ((uu '(("a" . "u64") ("b" . "u64")))
          (d (xa-be-leaf-fx-sdivu "l.sdiv"))
@@ -272688,7 +272702,43 @@ pH U2 ^ !pH0 xA8w
       (list "t9-sdiv-x64-sysv-tier2" (xa-be-leaf-st-x64-tier d uu "u64" nil) 2)
       (list "t9-srem-x64-sysv-tier2" (xa-be-leaf-st-x64-tier r uu "u64" nil) 2)
       (list "t9-sdiv-a64-tier2" (xa-be-leaf-st-a64-tier d uu "u64") 2)
-      (list "t9-srem-a64-tier2" (xa-be-leaf-st-a64-tier r uu "u64") 2))))
+      (list "t9-srem-a64-tier2" (xa-be-leaf-st-a64-tier r uu "u64") 2)
+      (list "t9-sdiv-x64-win64-driver-tier2" (xa-be-leaf-stc-drv-tier d "sdivu" uu "u64" "win64-t2") 2)
+      (list "t9-srem-x64-win64-driver-tier2" (xa-be-leaf-stc-drv-tier r "sremu" uu "u64" "win64-t2") 2)
+      (list "t9-sdiv-x64-sysv-driver-tier2" (xa-be-leaf-stc-drv-tier d "sdivu" uu "u64" "x86-64-linux") 2)
+      (list "win64-driver-add1-tier2"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-add1) "add1" '(("x" . "i64")) "i64" "win64-t2") 2)
+      (list "win64-driver-write-i32-tier2"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-writei32) "wri32" '(("p" . "c-ptr") ("v" . "i64")) "i64" "win64-t2") 2)
+      ;; Without the opt-in a Win64 Tier-2 outcome keeps the general trampoline (fail-closed default).
+      (list "t9-sdiv-x64-win64-default-declines" (xa-be-leaf-stc-drv-tier d "sdivu" uu "u64" "x86-64-pc-windows-msvc") 0)
+      (list "win64-default-add1-declines"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-add1) "add1" '(("x" . "i64")) "i64" "x86-64-pc-windows-msvc") 0)
+      (list "win64-driver-read-u8-tier1"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-readu8) "rdu8" '(("p" . "c-ptr")) "i64" "x86-64-pc-windows-msvc") 1)
+      (list "win64-t2-read-u8-tier1"
+        (xa-be-leaf-stc-drv-tier (xa-be-leaf-fx-readu8) "rdu8" '(("p" . "c-ptr")) "i64" "win64-t2") 1)
+      ;; Win64 raw-argument registers are positional (xmm<pos>, never xmm<fp count>): the Tier-2 save/restore plan of
+      ;; pc_w4f3.aln's mixed int/f64 signatures (SysV counts each class separately).
+      (list "win64-arg-regs-int-f64-int-f64"
+        (xa-be-x64-leaf-arg-regs '(("x" . "i64") ("a" . "f64") ("y" . "i64") ("b" . "f64")) t 0 0 0 nil)
+        '((g . 1) (f . 1) (g . 8) (f . 3)))
+      (list "win64-arg-regs-f64-f64-f64-int"
+        (xa-be-x64-leaf-arg-regs '(("a" . "f64") ("b" . "f64") ("c" . "f64") ("x" . "i64")) t 0 0 0 nil)
+        '((f . 0) (f . 1) (f . 2) (g . 9)))
+      (list "sysv-arg-regs-int-f64-int-f64"
+        (xa-be-x64-leaf-arg-regs '(("x" . "i64") ("a" . "f64") ("y" . "i64") ("b" . "f64")) nil 0 0 0 nil)
+        '((g . 7) (f . 0) (g . 6) (f . 1))))))
+
+;; Tier the full x86-64 leaf driver `xa-be-x64-leaf-u-try` selects for fixture src exported as c-sym with C params cps
+;; and return cret on target tgt (`"win64-t2"`: Win64 with the opt-in marker): 1 or 2, or 0 for the general trampoline.
+(def xa-be-leaf-stc-drv-tier (src c-sym cps cret tgt)
+  (let* ((f (xa-be-leaf-st-fn src ""))
+         (d (xa-ffi-mk-export c-sym (str (xa-air-fn-name f)) cps cret))
+         (td0 (xa-tgt-lookup (if (equal tgt "win64-t2") "x86-64-pc-windows-msvc" tgt)))
+         (cl (xa-be-x64-leaf-u-try d "f" (put (map) "f" (list f))
+               (if (equal tgt "win64-t2") (xa-tgt-with-win64-leaf-tier2 td0) td0))))
+    (if (null cl) 0 (vec-ref cl 3))))
 
 ;; Live Test #9 object for leaf_cabi_c.aln: the x86-64 SysV (isa "x86-64") or AArch64 (isa "aarch64") fast bodies
 ;; `xa_lf_fast_sdivu` / `xa_lf_fast_sremu` of the full-replay fixtures, as selected and checked by the real leaf drivers,
@@ -484377,6 +484427,7 @@ pH U2 ^ !pH0 xA8w
           ((equal a "--no-typecheck") (xa-obj-cli-parse rest (put opts "tc" t)))
           ((equal a "--strict-types") (xa-obj-cli-parse rest (put opts "tc" 'strict)))
           ((equal a "--strict-c-abi") (xa-obj-cli-parse rest (put opts "strict-c-abi" t)))
+          ((equal a "--win64-leaf-tier2") (xa-obj-cli-parse rest (put opts "win64-leaf-tier2" t)))
           ((equal a "--shake") (xa-obj-cli-parse rest (put opts "shake" t)))
           ((equal a "--no-shake") (xa-obj-cli-parse rest (put opts "shake" nil)))
           ((equal a "--check-contracts") (xa-obj-cli-parse rest (put opts "contracts" t)))
@@ -484476,6 +484527,15 @@ pH U2 ^ !pH0 xA8w
                           (fxor (nth 6 td) (xa-air-cap-bit "jit")) (cons "tc-r15" (nth 7 td)))
       (cdr (cdr (cdr (cdr (cdr (cdr (cdr (cdr td)))))))))))
 
+;; Return target descriptor td with the Win64 Tier-2 leaf opt-in tag on its implementation chain (slot 7), keeping
+;; every other slot (Section 7.7 of docs/ALIEN-LEAF-CABI-DESIGN.md).
+(def xa-tgt-with-win64-leaf-tier2 (td)
+  (if (or (null td) (xa-tgt-impl-has-p (nth 7 td) "win64-leaf-tier2"))
+    td
+    (xa-append-fast (list (nth 0 td) (nth 1 td) (nth 2 td) (nth 3 td) (nth 4 td) (nth 5 td) (nth 6 td)
+                          (cons "win64-leaf-tier2" (nth 7 td)))
+      (cdr (cdr (cdr (cdr (cdr (cdr (cdr (cdr td)))))))))))
+
 ;; Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 (def- xa-compile-air-obj-cli-hosted (av) (!io !fs !exec !try !jit)
   (xa-compile-air-obj-cli-opts (xa-obj-cli-parse av (xa-obj-cli-hosted-defaults))))
@@ -484519,7 +484579,12 @@ pH U2 ^ !pH0 xA8w
                     (error (cat "Target error: --lib-tc is only supported on x86-64-linux --lib, got " (str tname))))
                    (fs-p (error "Target error: --lib-tc cannot be combined with --freestanding"))
                    (t t)))
-         (td0b (if (equal lib-tc "r15") (xa-tgt-with-tc-r15 td0) td0))
+         (w64t2 (get opts "win64-leaf-tier2"))
+         (_w64chk (if (and w64t2 (not (and lib-p (equal tname "x86-64-pc-windows-msvc"))))
+                    (error "Target error: --win64-leaf-tier2 requires --lib on x86-64-pc-windows-msvc") t))
+         (td0b (cond ((equal lib-tc "r15") (xa-tgt-with-tc-r15 td0))
+                     (w64t2 (xa-tgt-with-win64-leaf-tier2 td0))
+                     (t td0)))
          (adbg (cond
                  ((null (get opts "debug-comp-dir")) nil)
                  ((or (xa-tgt-apple-p td0b) (xa-tgt-android-p td0b) (xa-tgt-coff-p td0b)
@@ -541808,6 +541873,7 @@ pH U2 ^ !pH0 xA8w
          (_chk3 (if (not (null (get opts "lib-tc")))
                   (error (cat "Target error: --acr cannot be combined with --lib-tc=" (get opts "lib-tc")))
                   t))
+         (_chk3w (if (get opts "win64-leaf-tier2") (error "Target error: --acr cannot be combined with --win64-leaf-tier2") t))
          (forms (xa-obj-read-forms-loop (list file-path) nil)))
     (xa-acr-obj-write-outputs opts out-obj
       (xa-acr-compile-x64-obj-td-fpc forms tgt o2 t lib-p lib-pfx
@@ -543150,6 +543216,7 @@ pH U2 ^ !pH0 xA8w
          (_chk-ltc (if (not (null (get opts "lib-tc")))
                      (error (cat "Target error: --acr cannot be combined with --lib-tc=" (get opts "lib-tc")))
                      t))
+         (_chk-w64 (if (get opts "win64-leaf-tier2") (error "Target error: --acr cannot be combined with --win64-leaf-tier2") t))
          (_chk3 (xa-acr-a64-check-obj-target tgt))
          (forms (xa-obj-read-forms-loop (list file-path) nil)))
     (xa-acr-obj-write-outputs opts out-obj

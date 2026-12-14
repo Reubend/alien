@@ -1805,6 +1805,7 @@
          (_chk3 (if (not (null (get opts "lib-tc")))
                   (error (cat "Target error: --acr cannot be combined with --lib-tc=" (get opts "lib-tc")))
                   t))
+         (_chk3w (if (get opts "win64-leaf-tier2") (error "Target error: --acr cannot be combined with --win64-leaf-tier2") t))
          (forms (xa-obj-read-forms-loop (list file-path) nil)))
     (xa-acr-obj-write-outputs opts out-obj
       (xa-acr-compile-x64-obj-td-fpc forms tgt o2 t lib-p lib-pfx

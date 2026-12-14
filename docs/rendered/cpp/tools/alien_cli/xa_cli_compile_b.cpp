@@ -582,6 +582,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     "strict-types",
     "no-typecheck",
     "strict-c-abi",
+    "win64-leaf-tier2",
     "check-contracts",
     "lib",
     "lib-prefix",

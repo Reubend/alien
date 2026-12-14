@@ -343,6 +343,31 @@ pub fn xa_be_leaf_st_desc_cases() -> Val {
             true
         ],
         vec![
+            "x64-desc-win64-tier2-1024",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", true, None, None, 1024, None), 2),
+            true
+        ],
+        vec![
+            "x64-desc-win64-tier2-1040",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", true, None, None, 1040, None), 2),
+            None
+        ],
+        vec![
+            "x64-desc-win64-tier2-1032-cs1",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", true, None, vec![3], 1032, None), 2),
+            None
+        ],
+        vec![
+            "x64-desc-win64-tier1-1040",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", true, None, None, 1040, None), 1),
+            true
+        ],
+        vec![
+            "x64-desc-win64-tier1-3984",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", true, None, None, 3984, None), 1),
+            true
+        ],
+        vec![
             "x64-desc-rejects-4097",
             xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "sysv", true, None, None, 4112, None), 1),
             None

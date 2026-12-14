@@ -1943,6 +1943,7 @@ func xaAcrCompileA64ObjCli() any {
 	_chk1 := func() any { if (stringp(outObj) && (alLen(outObj) > 0)) { return true }; return func() any { panic("xa-acr-compile-a64-obj-cli: missing --out-obj <path.o>") }() }()
 	_chk2 := func() any { if (stringp(filePath) && (alLen(filePath) > 0)) { return true }; return func() any { panic("xa-acr-compile-a64-obj-cli: missing --file <path.aln>") }() }()
 	_chkLtc := func() any { if (!(alGet(opts, "lib-tc") == nil)) { return func() any { panic(alCat("Target error: --acr cannot be combined with --lib-tc=", alGet(opts, "lib-tc"))) }() }; return true }()
+	_chkW64 := func() any { if alTruthy(alGet(opts, "win64-leaf-tier2")) { return func() any { panic("Target error: --acr cannot be combined with --win64-leaf-tier2") }() }; return true }()
 	_chk3 := xaAcrA64CheckObjTarget(tgt)
 	forms := xaObjReadFormsLoop([]any{filePath}, nil)
 	return xaAcrObjWriteOutputs(

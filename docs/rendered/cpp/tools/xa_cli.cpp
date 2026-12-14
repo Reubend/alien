@@ -852,6 +852,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     return "--check-only cannot be combined with --lib";
   } else if (!(al_is_null(al_get(opts, "lib-tc")))) {
     return "--check-only cannot be combined with --lib-tc";
+  } else if (al_truthy(al_get(opts, "win64-leaf-tier2"))) {
+    return "--check-only cannot be combined with --win64-leaf-tier2";
   } else if (al_truthy(al_get(opts, "strict-c-abi"))) {
     return "--check-only cannot be combined with --strict-c-abi";
   } else if (!(al_is_null(al_get(opts, "a64-lse")))) {
@@ -1323,6 +1325,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     }
   } else if (!(al_is_null(al_get(opts, "lib-tc")))) {
     return al_cons("compile", al_cat("--acr cannot be combined with --lib-tc=", al_get(opts, "lib-tc")));
+  } else if (al_truthy(al_get(opts, "win64-leaf-tier2"))) {
+    return al_cons("compile", "--acr cannot be combined with --win64-leaf-tier2");
   } else if (al_truthy(xac_acr_obj_target_p(opts)) && (!al_truthy(xac_obj_mode_p(opts)))) {
     return al_cons("compile", al_cat("--acr on ", al_get(opts, "target"), " builds ", xac_acr_obj_kind(opts), " object: use --out-obj (or --link-*)"));
   } else if (al_truthy(xac_acr_obj_target_p(opts)) &&
@@ -1536,6 +1540,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     return "--lib-prefix";
   } else if (!(al_is_null(al_get(opts, "lib-tc")))) {
     return "--lib-tc";
+  } else if (al_truthy(al_get(opts, "win64-leaf-tier2"))) {
+    return "--win64-leaf-tier2";
   } else if (!(al_is_null(al_get(opts, "emit-header")))) {
     return "--emit-header";
   } else if (!(al_is_null(al_get(opts, "emit-modulemap")))) {
@@ -1721,6 +1727,14 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   } else if (al_equal(al_get(opts, "lib-tc"), "r15") &&
     (al_truthy(al_get(opts, "safe-jit")) || al_truthy(al_get(opts, "sandbox")))) {
     return al_cons("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox");
+  } else if (al_truthy(al_get(opts, "win64-leaf-tier2")) &&
+    (!(al_truthy(xac_obj_mode_p(opts)) && al_truthy(xac_effective_lib_p(opts))))) {
+    return al_cons("cli", "--win64-leaf-tier2 requires --lib with --out-obj (or --link-shared/--link-staticlib)");
+  } else if (al_truthy(al_get(opts, "win64-leaf-tier2")) &&
+    (!(al_equal(tgt, "x86-64-pc-windows-msvc")))) {
+    return al_cons("cli", al_cat("--win64-leaf-tier2 is only supported on x86-64-pc-windows-msvc --lib; got ", tgt));
+  } else if (al_truthy(al_get(opts, "win64-leaf-tier2")) && al_truthy(al_get(opts, "freestanding"))) {
+    return al_cons("cli", "--win64-leaf-tier2 cannot be combined with --freestanding");
   } else if ((!(al_is_null(al_get(opts, "emit-header")))) && (!al_truthy(xac_obj_mode_p(opts)))) {
     return al_cons("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib");
   } else if (al_truthy(al_get(opts, "strict-c-abi")) && (!al_truthy(xac_obj_mode_p(opts)))) {

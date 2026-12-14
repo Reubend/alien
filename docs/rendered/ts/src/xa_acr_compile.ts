@@ -2950,6 +2950,11 @@ export function xaAcrCompileX64ObjCli(): unknown {
       ? (() => { throw new Error(("Target error: --acr cannot be combined with --lib-tc=" + (opts.get("lib-tc") ?? null))); })()
       : true
   );
+  const _chk3w = (
+    al_truthy((opts.get("win64-leaf-tier2") ?? null))
+      ? (() => { throw new Error("Target error: --acr cannot be combined with --win64-leaf-tier2"); })()
+      : true
+  );
   const forms = xaObjReadFormsLoop([filePath], null);
   return xaAcrObjWriteOutputs(opts, outObj, xaAcrCompileX64ObjTdFpc(forms, tgt, o2, true, libP, libPfx, xaObjMainNurseryBytesTd((opts.get("gc-size") ?? null), xaTgtLookup(tgt)), (opts.get("fp-contract") ?? null)));
 }

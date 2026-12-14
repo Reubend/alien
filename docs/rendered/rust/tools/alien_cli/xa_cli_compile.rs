@@ -2244,7 +2244,11 @@ pub fn xac_stock_obj_compile_argv(opts: XacOpts, compiler: String, obj_path: Str
     let r9 = cons((if al_truthy(&(opts.get("no-shake"))) { "--no-shake" } else { "--shake" }), r8);
     let r10 = xac_push_opt_flag(
         xac_push_opt_flag(
-            xac_push_opt_flag(r9, "--strict-c-abi", opts.get("strict-c-abi")),
+            xac_push_opt_flag(
+                xac_push_opt_flag(r9, "--strict-c-abi", opts.get("strict-c-abi")),
+                "--win64-leaf-tier2",
+                opts.get("win64-leaf-tier2")
+            ),
             "--check-contracts",
             opts.get("check-contracts")
         ),

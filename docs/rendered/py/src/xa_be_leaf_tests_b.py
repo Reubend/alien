@@ -306,6 +306,31 @@ def xa_be_leaf_st_desc_cases():
             True
         ],
         [
+            "x64-desc-win64-tier2-1024",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", True, None, None, 1024, None), 2),
+            True
+        ],
+        [
+            "x64-desc-win64-tier2-1040",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", True, None, None, 1040, None), 2),
+            None
+        ],
+        [
+            "x64-desc-win64-tier2-1032-cs1",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", True, None, [3], 1032, None), 2),
+            None
+        ],
+        [
+            "x64-desc-win64-tier1-1040",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", True, None, None, 1040, None), 1),
+            True
+        ],
+        [
+            "x64-desc-win64-tier1-3984",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "win64", True, None, None, 3984, None), 1),
+            True
+        ],
+        [
             "x64-desc-rejects-4097",
             xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "sysv", True, None, None, 4112, None), 1),
             None

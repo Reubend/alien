@@ -469,6 +469,8 @@ def xac_check_only_conflict_err(opts: XacOpts) -> Any:
         return "--check-only cannot be combined with --lib"
     elif (not (opts.get("lib-tc") is None)):
         return "--check-only cannot be combined with --lib-tc"
+    elif al_truthy(opts.get("win64-leaf-tier2")):
+        return "--check-only cannot be combined with --win64-leaf-tier2"
     elif al_truthy(opts.get("strict-c-abi")):
         return "--check-only cannot be combined with --strict-c-abi"
     elif (not (opts.get("a64-lse") is None)):
@@ -923,6 +925,8 @@ def xac_acr_conflict_err(opts: XacOpts) -> Any:
             return None
     elif (not (opts.get("lib-tc") is None)):
         return cons("compile", ("--acr cannot be combined with --lib-tc=" + opts.get("lib-tc")))
+    elif al_truthy(opts.get("win64-leaf-tier2")):
+        return cons("compile", "--acr cannot be combined with --win64-leaf-tier2")
     elif (al_truthy(xac_acr_obj_target_p(opts)) and (not al_truthy(xac_obj_mode_p(opts)))):
         return cons(
             "compile",
@@ -1158,6 +1162,8 @@ def xac_first_mt_flag(opts: XacOpts) -> Any:
         return "--lib-prefix"
     elif (not (opts.get("lib-tc") is None)):
         return "--lib-tc"
+    elif al_truthy(opts.get("win64-leaf-tier2")):
+        return "--win64-leaf-tier2"
     elif (not (opts.get("emit-header") is None)):
         return "--emit-header"
     elif (not (opts.get("emit-modulemap") is None)):
@@ -1356,6 +1362,13 @@ def xac_mt_conflict_err(opts: XacOpts) -> Any:
     elif (al_equal(opts.get("lib-tc"), "r15") and
         (al_truthy(opts.get("safe-jit")) or al_truthy(opts.get("sandbox")))):
         return cons("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
+    elif (al_truthy(opts.get("win64-leaf-tier2")) and
+        (not (al_truthy(xac_obj_mode_p(opts)) and al_truthy(xac_effective_lib_p(opts))))):
+        return cons("cli", "--win64-leaf-tier2 requires --lib with --out-obj (or --link-shared/--link-staticlib)")
+    elif (al_truthy(opts.get("win64-leaf-tier2")) and (not al_equal(tgt, "x86-64-pc-windows-msvc"))):
+        return cons("cli", ("--win64-leaf-tier2 is only supported on x86-64-pc-windows-msvc --lib; got " + tgt))
+    elif (al_truthy(opts.get("win64-leaf-tier2")) and al_truthy(opts.get("freestanding"))):
+        return cons("cli", "--win64-leaf-tier2 cannot be combined with --freestanding")
     elif ((not (opts.get("emit-header") is None)) and (not al_truthy(xac_obj_mode_p(opts)))):
         return cons("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")
     elif (al_truthy(opts.get("strict-c-abi")) and (not al_truthy(xac_obj_mode_p(opts)))):

@@ -1,0 +1,28 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc_w4f3.aln -- Wave 4F-3 Win64 Tier-2 fixtures with f64 register arguments at
+;;; Win64 positions that differ from their FP count (xmm<pos>, not xmm<fi>), so a bailout must restore each raw
+;;; argument in its own positional register. Tier 2 on all 8 targets (Win64 with `--win64-leaf-tier2`) except `w4f3_pfv`
+;;; on AArch64, which keeps the general trampoline there; the live Win64 gate is bench/leaf_cabi/win64_unwind_live.py.
+
+;; int, f64, int, f64: rcx, xmm1, r8, xmm3 on Win64; the pre-effect `(+ x y)` overflow bails.
+(def fm2 ((x int) (a f64) (y int) (b f64)) -> f64 (if (> (+ x y) 0) a b))
+(export-c "w4f3_fm2" fm2 ((x i64) (a f64) (y i64) (b f64)) -> f64)
+
+;; f64 at positions 0..2 and the int at position 3 (xmm0, xmm1, xmm2, r9).
+(def f3i ((a f64) (b f64) (c f64) (x int)) -> f64 (if (> (+ x 1) 0) b c))
+(export-c "w4f3_f3i" f3i ((a f64) (b f64) (c f64) (x i64)) -> f64)
+
+;; c-ptr, f64, int: the range-checked store bails before any effect; the f64 compare follows the last cut.
+(def pfv ((p int) (a f64) (v int)) -> int (!ffi)
+  (progn (ffi-write-i32 p 0 v) (if (f64> a 0.0) 1 0)))
+(export-c "w4f3_pfv" pfv ((p c-ptr) (a f64) (v i64)) -> i64)
+
+;; f64 on the stack (position 4, above the shadow space) with an overflow bail on a GPR argument.
+(def f5 ((x int) (a f64) (b f64) (c f64) (d f64)) -> f64 (if (> (+ x 1) 0) d a))
+(export-c "w4f3_f5" f5 ((x i64) (a f64) (b f64) (c f64) (d f64)) -> f64)
+
+;; Large-frame Win64 Tier-2 leaf: 40 simultaneously live u64 values spill into an UWOP_ALLOC_LARGE frame (N >= 256 B);
+;; the pre-effect `(+ s 1)` overflow bails.
+(def big-frame ((s int) (a int) (b int) (c int)) -> int
+  (let* ((s1 (+ s 1)) (d (u64+ s1 a)) (t0 (u64* (u64+ a 1) 1)) (t1 (u64* (u64+ b 8) 427799)) (t2 (u64* (u64+ c 15) 855599)) (t3 (u64* (u64+ d 22) 283395)) (t4 (u64* (u64+ a 29) 711193)) (t5 (u64* (u64+ b 36) 138989)) (t6 (u64* (u64+ c 43) 566789)) (t7 (u64* (u64+ d 50) 994587)) (t8 (u64* (u64+ a 57) 422383)) (t9 (u64* (u64+ b 64) 850183)) (t10 (u64* (u64+ c 71) 277979)) (t11 (u64* (u64+ d 78) 705777)) (t12 (u64* (u64+ a 85) 133573)) (t13 (u64* (u64+ b 92) 561373)) (t14 (u64* (u64+ c 99) 989171)) (t15 (u64* (u64+ d 106) 416967)) (t16 (u64* (u64+ a 113) 844767)) (t17 (u64* (u64+ b 120) 272563)) (t18 (u64* (u64+ c 127) 700361)) (t19 (u64* (u64+ d 134) 128157)) (t20 (u64* (u64+ a 141) 555957)) (t21 (u64* (u64+ b 148) 983755)) (t22 (u64* (u64+ c 155) 411551)) (t23 (u64* (u64+ d 162) 839351)) (t24 (u64* (u64+ a 169) 267147)) (t25 (u64* (u64+ b 176) 694945)) (t26 (u64* (u64+ c 183) 122741)) (t27 (u64* (u64+ d 190) 550541)) (t28 (u64* (u64+ a 197) 978339)) (t29 (u64* (u64+ b 204) 406135)) (t30 (u64* (u64+ c 211) 833935)) (t31 (u64* (u64+ d 218) 261731)) (t32 (u64* (u64+ a 225) 689529)) (t33 (u64* (u64+ b 232) 117325)) (t34 (u64* (u64+ c 239) 545125)) (t35 (u64* (u64+ d 246) 972923)) (t36 (u64* (u64+ a 253) 400719)) (t37 (u64* (u64+ b 260) 828519)) (t38 (u64* (u64+ c 267) 256315)) (t39 (u64* (u64+ d 274) 684113)))
+    (u64+ s1 (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl (u64+ (u64-rotl t39 7) t38) 7) t37) 7) t36) 7) t35) 7) t34) 7) t33) 7) t32) 7) t31) 7) t30) 7) t29) 7) t28) 7) t27) 7) t26) 7) t25) 7) t24) 7) t23) 7) t22) 7) t21) 7) t20) 7) t19) 7) t18) 7) t17) 7) t16) 7) t15) 7) t14) 7) t13) 7) t12) 7) t11) 7) t10) 7) t9) 7) t8) 7) t7) 7) t6) 7) t5) 7) t4) 7) t3) 7) t2) 7) t1) 7) t0))))
+(export-c "w4f3_big_frame" big-frame ((s i64) (a u64) (b u64) (c u64)) -> u64)

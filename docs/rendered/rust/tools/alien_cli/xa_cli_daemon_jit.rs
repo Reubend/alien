@@ -958,6 +958,8 @@ pub fn xac_unsupported_xao_flags_err(opts: XacOpts, mode: String) -> Val {
         concat(mode, " does not support --lib-prefix")
     } else if (!opts.get("lib-tc").is_none()) {
         concat(mode, " does not support --lib-tc")
+    } else if al_truthy(&(opts.get("win64-leaf-tier2"))) {
+        concat(mode, " does not support --win64-leaf-tier2")
     } else if al_truthy(&(opts.get("freestanding"))) {
         concat(mode, " does not support --freestanding")
     } else {

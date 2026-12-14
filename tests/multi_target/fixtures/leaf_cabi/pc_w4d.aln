@@ -8,20 +8,20 @@
 ;;;      - `w4d_u64_mod_max`: wide `_c64_` materialized constant-divisor `dk = 2^60 - 1` mod (Tier 1 all targets)
 ;;;   2. Multi-value exact-arity helper splicing + path-sensitive l.select u32-to-i32 narrowing:
 ;;;      - `w4d_mv_pair_hash`: 2-return (values lo hi) helper + i32 pair store (Tier 1 all targets)
-;;;      - `w4d_mv_tri_split`: 3-return (values a b c) helper with Tier-2 overflow bailout (Tier 2 POSIX/A64, Tier 0 Win64)
+;;;      - `w4d_mv_tri_split`: 3-return (values a b c) helper with Tier-2 overflow bailout (Tier 2 POSIX/A64; Win64 with --win64-leaf-tier2)
 ;;;   3. Binary-search midpoint convexity + directional Cousot-Cousot widening:
 ;;;      - `w4d_bsearch_u32`: lower-bound binary search over uint32_t[] (Tier 1 all targets)
 ;;;   4. Checked relational implication (n > 0 => p >= 8) + non-negative mask-remainder:
 ;;;      - `w4d_ptr_len_scan`: nullable (p, n) 8-byte chunk + byte tail scan (Tier 1 all targets)
 ;;;   5. R1bt constant-BigInt tag-6 fold + read-only bigs PRE-safety:
-;;;      - `w4d_bigint_tag_bail`: fixnum fast path + BigInt fallback against 2^64 (Tier 2 POSIX/A64, Tier 0 Win64)
+;;;      - `w4d_bigint_tag_bail`: fixnum fast path + BigInt fallback against 2^64 (Tier 2 POSIX/A64; Win64 with --win64-leaf-tier2)
 ;;;   6. Raised 16-parameter framed C-stack limit:
 ;;;      - `w4d_args_12_sum`: 12-argument framed scalar validator (Tier 1 all targets)
 ;;;   7. Spilling register-arg leaf with early-exit guard & >96 post-unbox blocks:
 ;;;      - `w4d_unrolled_diff`: 4x-unrolled int32 array diff into output buffers (Tier 1 all targets)
 ;;;   8. Negative control & live NULL-pointer loop-implication regression:
 ;;;      - `w4d_neg_u64_escape`: uncancelled full-width u64 returning BigInt (Tier 0 all targets)
-;;;      - `st2`: loop-local count `n = i - lim` with nullable backedge pointer `q` (Tier 2 POSIX/A64, Tier 0 Win64;
+;;;      - `st2`: loop-local count `n = i - lim` with nullable backedge pointer `q` (Tier 2 POSIX/A64; Win64 with --win64-leaf-tier2;
 ;;;        must return `:on-error -77` on `st2(buf, NULL, 3)`, never SIGSEGV)
 
 ;; 1. Closed-network full-64-bit unsigned mix loop + positive-divisor modulo (R5u64, Tier 1 all targets).
@@ -65,7 +65,7 @@
         -2))))
 (export-c "w4d_mv_pair_hash" w4d-mv-pair-hash ((a i64) (b i64) (out_ptr c-ptr)) -> i64 :on-error -77)
 
-;; 3. 3-return multi-value helper splicing with Tier-2 overflow bailout (Tier 2 POSIX/A64, Tier 0 Win64).
+;; 3. 3-return multi-value helper splicing with Tier-2 overflow bailout (Tier 2 POSIX/A64; Win64 with --win64-leaf-tier2).
 (def- w4d-mv-tri-step ((x int)) -> (values int int int)
   (let* ((q (/ x 100))
          (r (mod x 100))
@@ -127,7 +127,7 @@
     (t (w4d-scan-chunks p 0 (fxand n -8) n 5381))))
 (export-c "w4d_ptr_len_scan" w4d-ptr-len-scan ((p c-ptr) (n i64)) -> i64 :on-error -77)
 
-;; 6. Constant-BigInt tag-6 branch fold (R1bt) + read-only bigs PRE-safety (Tier 2 POSIX/A64, Tier 0 Win64).
+;; 6. Constant-BigInt tag-6 branch fold (R1bt) + read-only bigs PRE-safety (Tier 2 POSIX/A64; Win64 with --win64-leaf-tier2).
 (def w4d-bigint-tag-bail ((x int) (pct int)) -> i64
   (if (or (not (fixnump pct)) (fx< pct 0) (fx> pct 100))
     -1

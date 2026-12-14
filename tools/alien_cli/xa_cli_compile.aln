@@ -1362,7 +1362,8 @@
          (r9 (cons (if (get opts "no-shake") "--no-shake" "--shake") r8))
          (r10 (xac-push-opt-flag
                 (xac-push-opt-flag
-                  (xac-push-opt-flag r9 "--strict-c-abi" (get opts "strict-c-abi"))
+                  (xac-push-opt-flag (xac-push-opt-flag r9 "--strict-c-abi" (get opts "strict-c-abi"))
+                    "--win64-leaf-tier2" (get opts "win64-leaf-tier2"))
                   "--check-contracts" (get opts "check-contracts"))
                 "--verify-ir" (get opts "verify-ir")))
          (lse-f (xac-a64-lse-flag opts))

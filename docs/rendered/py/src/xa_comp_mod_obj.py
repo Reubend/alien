@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 212 fns, 0 structs | 24 effectful]
+# [Alien pure view (python) | 213 fns, 0 structs | 24 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3155,6 +3155,8 @@ def xa_obj_cli_parse(av, opts):
             return xa_obj_cli_parse(rest, map_put(opts_2, "tc", sym("strict")))
         elif al_equal(a, "--strict-c-abi"):
             return xa_obj_cli_parse(rest, map_put(opts_2, "strict-c-abi", True))
+        elif al_equal(a, "--win64-leaf-tier2"):
+            return xa_obj_cli_parse(rest, map_put(opts_2, "win64-leaf-tier2", True))
         elif al_equal(a, "--shake"):
             return xa_obj_cli_parse(rest, map_put(opts_2, "shake", True))
         elif al_equal(a, "--no-shake"):
@@ -3293,6 +3295,26 @@ def xa_tgt_with_tc_r15(td):
             tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
         )
 
+# Return target descriptor td with the Win64 Tier-2 leaf opt-in tag on its implementation chain (slot 7), keeping
+# every other slot (Section 7.7 of docs/ALIEN-LEAF-CABI-DESIGN.md).
+def xa_tgt_with_win64_leaf_tier2(td):
+    if ((td is None) or al_truthy(xa_tgt_impl_has_p(nth(7, td), "win64-leaf-tier2"))):
+        return td
+    else:
+        return xa_append_fast(
+            [
+                nth(0, td),
+                nth(1, td),
+                nth(2, td),
+                nth(3, td),
+                nth(4, td),
+                nth(5, td),
+                nth(6, td),
+                cons("win64-leaf-tier2", nth(7, td))
+            ],
+            tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
+        )
+
 # Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 # local
 # !caps: (!io !fs !exec !try !jit)
@@ -3343,7 +3365,13 @@ def xa_compile_air_obj_cli_opts(opts):
     fs_p = al_bool((not (opts.get("freestanding") is None)))
     lib_tc = opts.get("lib-tc")
     _ltchk = (True if (lib_tc is None) else (raise_err("Target error: --lib-tc requires --lib") if (not al_truthy(lib_p)) else (raise_err(("Target error: --lib-tc is only supported on x86-64-linux --lib, got " + str(tname))) if (not al_equal(tname, "x86-64-linux")) else (raise_err("Target error: --lib-tc cannot be combined with --freestanding") if al_truthy(fs_p) else True))))
-    td0b = (xa_tgt_with_tc_r15(td0) if al_equal(lib_tc, "r15") else td0)
+    w64t2 = opts.get("win64-leaf-tier2")
+    _w64chk = (
+        raise_err("Target error: --win64-leaf-tier2 requires --lib on x86-64-pc-windows-msvc")
+        if (al_truthy(w64t2) and (not (al_truthy(lib_p) and al_equal(tname, "x86-64-pc-windows-msvc"))))
+        else True
+    )
+    td0b = (xa_tgt_with_tc_r15(td0) if al_equal(lib_tc, "r15") else (xa_tgt_with_win64_leaf_tier2(td0) if al_truthy(w64t2) else td0))
     adbg = (None if (opts.get("debug-comp-dir") is None) else ((lambda d0: append(d0, [xa_dws_ctx(nth(1, d0))]))(xa_dwarf_obj_cli_dbg(opts)) if (al_truthy(xa_tgt_apple_p(td0b)) or
         al_truthy(xa_tgt_android_p(td0b)) or
         al_truthy(xa_tgt_coff_p(td0b)) or

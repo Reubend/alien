@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 212 fns, 0 structs | 24 effectful]
+// [Alien pure view (js) | 213 fns, 0 structs | 24 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3355,6 +3355,8 @@ function xaObjCliParse(av, opts) {
       return xaObjCliParse(rest, mapPut(opts_2, "tc", sym("strict")));
     } else if (al_equal(a, "--strict-c-abi")) {
       return xaObjCliParse(rest, mapPut(opts_2, "strict-c-abi", true));
+    } else if (al_equal(a, "--win64-leaf-tier2")) {
+      return xaObjCliParse(rest, mapPut(opts_2, "win64-leaf-tier2", true));
     } else if (al_equal(a, "--shake")) {
       return xaObjCliParse(rest, mapPut(opts_2, "shake", true));
     } else if (al_equal(a, "--no-shake")) {
@@ -3530,6 +3532,30 @@ function xaTgtWithTcR15(td) {
   }
 }
 
+/**
+ * Return target descriptor td with the Win64 Tier-2 leaf opt-in tag on its implementation chain (slot 7), keeping
+ * every other slot (Section 7.7 of docs/ALIEN-LEAF-CABI-DESIGN.md).
+ */
+function xaTgtWithWin64LeafTier2(td) {
+  if (((td === null) || al_truthy(xaTgtImplHasP(nth(7n, td), "win64-leaf-tier2")))) {
+    return td;
+  } else {
+    return xaAppendFast(
+      [
+        nth(0n, td),
+        nth(1n, td),
+        nth(2n, td),
+        nth(3n, td),
+        nth(4n, td),
+        nth(5n, td),
+        nth(6n, td),
+        cons("win64-leaf-tier2", nth(7n, td))
+      ],
+      tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
+    );
+  }
+}
+
 /** Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets. */
 // local
 /** @caps (!io !fs !exec !try !jit) */
@@ -3590,7 +3616,13 @@ function xaCompileAirObjCliOpts(opts) {
   const fsP = al_bool((!((opts.get("freestanding") ?? null) === null)));
   const libTc = (opts.get("lib-tc") ?? null);
   const _ltchk = ((libTc === null) ? true : ((!al_truthy(libP)) ? (() => { throw new Error("Target error: --lib-tc requires --lib"); })() : ((!(al_equal(tname, "x86-64-linux"))) ? (() => { throw new Error(("Target error: --lib-tc is only supported on x86-64-linux --lib, got " + al_str(tname))); })() : (al_truthy(fsP) ? (() => { throw new Error("Target error: --lib-tc cannot be combined with --freestanding"); })() : true))));
-  const td0b = (al_equal(libTc, "r15") ? xaTgtWithTcR15(td0) : td0);
+  const w64t2 = (opts.get("win64-leaf-tier2") ?? null);
+  const _w64chk = (
+    (al_truthy(w64t2) && (!(al_truthy(libP) && al_equal(tname, "x86-64-pc-windows-msvc"))))
+      ? (() => { throw new Error("Target error: --win64-leaf-tier2 requires --lib on x86-64-pc-windows-msvc"); })()
+      : true
+  );
+  const td0b = (al_equal(libTc, "r15") ? xaTgtWithTcR15(td0) : (al_truthy(w64t2) ? xaTgtWithWin64LeafTier2(td0) : td0));
   const adbg = (((opts.get("debug-comp-dir") ?? null) === null) ? null : ((al_truthy(xaTgtAppleP(td0b)) ||
     al_truthy(xaTgtAndroidP(td0b)) ||
     al_truthy(xaTgtCoffP(td0b)) ||

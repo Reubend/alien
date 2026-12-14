@@ -330,6 +330,31 @@ fun xaBeLeafStDescCases(): Any? {
             true
         ),
         listOf(
+            "x64-desc-win64-tier2-1024",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, null, 1024L, null), 2L),
+            true
+        ),
+        listOf(
+            "x64-desc-win64-tier2-1040",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, null, 1040L, null), 2L),
+            null
+        ),
+        listOf(
+            "x64-desc-win64-tier2-1032-cs1",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, listOf(3L), 1032L, null), 2L),
+            null
+        ),
+        listOf(
+            "x64-desc-win64-tier1-1040",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, null, 1040L, null), 1L),
+            true
+        ),
+        listOf(
+            "x64-desc-win64-tier1-3984",
+            xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, null, 3984L, null), 1L),
+            true
+        ),
+        listOf(
             "x64-desc-rejects-4097",
             xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "sysv", true, null, null, 4112L, null), 1L),
             null

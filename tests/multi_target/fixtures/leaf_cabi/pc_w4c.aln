@@ -9,9 +9,9 @@
 ;;;   3. Constant BigInt bound comparison folding (R1b):
 ;;;      - `w4c_bigint_bounds`: range checks against INT64_MIN, INT64_MAX, 2^64 (Tier 1 all targets)
 ;;;   4. Tier-2 arithmetic & division/modulo bailouts (`rt_add2`, `rt_sub2`, `rt_mul2`, `rt_div2`, `rt_mod2`):
-;;;      - `w4c_add_bail`, `w4c_sub_bail`, `w4c_mul_bail`, `w4c_div_bail`, `w4c_mod_bail` (Tier 2 POSIX/A64, Tier 0 Win64)
-;;;      - `w4c_div_chain`: chained `/`, `/`, `mod`, `-` with positive ordered guards (Tier 2 POSIX/A64, Tier 0 Win64)
-;;;      - `w4c_clamped_div`: clamped divisor with sole W2 preservation + cmov/csel zwalk (Tier 2 POSIX/A64, Tier 0 Win64)
+;;;      - `w4c_add_bail`, `w4c_sub_bail`, `w4c_mul_bail`, `w4c_div_bail`, `w4c_mod_bail` (Tier 2 POSIX/A64; Win64 with --win64-leaf-tier2)
+;;;      - `w4c_div_chain`: chained `/`, `/`, `mod`, `-` with positive ordered guards (Tier 2 POSIX/A64; Win64 with --win64-leaf-tier2)
+;;;      - `w4c_clamped_div`: clamped divisor with sole W2 preservation + cmov/csel zwalk (Tier 2 POSIX/A64; Win64 with --win64-leaf-tier2)
 ;;;      - `w4c_pos_div_t1`: positive-guarded `/` + `mod` with ordered W2 + ccmp-i + rdx copy-alias (Tier 1 all targets)
 ;;;   5. Cold/dead non-BigInt string-data pruning (Tier 1 all targets):
 ;;;      - `w4c_checked_div_t1`: inlined `(error "...")` helper under caller `(> b 0)` guard (Tier 1 all targets)
@@ -171,7 +171,7 @@
 (def w4c-mod-bail ((a int) (b int)) -> int (mod a b))
 (export-c "w4c_mod_bail" w4c-mod-bail ((a i64) (b i64)) -> i64 :on-error -77)
 
-;; 9. Chained `/`, `/`, `mod`, `-` with positive ordered guards (Tier 2 POSIX/A64 via PRE non-trapping div + ordered W2).
+;; 9. Chained `/`, `/`, `mod`, `-` with positive ordered guards (Tier 2 POSIX/A64, Win64 with --win64-leaf-tier2, via PRE non-trapping div + ordered W2).
 (def w4c-div-chain ((size int) (cap int) (align int)) -> int
   (if (or (<= size 0) (<= cap 0) (<= align 0) (> size cap))
     -1
@@ -182,7 +182,7 @@
       (if (< res 0) -1 res))))
 (export-c "w4c_div_chain" w4c-div-chain ((size i64) (cap i64) (align i64)) -> i64 :on-error -77)
 
-;; 10. Clamped divisor dividing a constant (Tier 2 POSIX/A64 via sole W2 preservation + cmov/csel zwalk + BigInt bounds).
+;; 10. Clamped divisor dividing a constant (Tier 2 POSIX/A64, Win64 with --win64-leaf-tier2, via sole W2 preservation + cmov/csel zwalk + BigInt bounds).
 (def w4c-clamped-div ((base int) (delta int) (scale int)) -> int
   (if (or (< base -9223372036854775808) (> base 9223372036854775807)
           (< delta -9223372036854775808) (> delta 9223372036854775807)

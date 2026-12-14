@@ -452,6 +452,8 @@ fn xac_check_only_conflict_err(opts: XacOpts) -> Val {
         "--check-only cannot be combined with --lib"
     } else if (!opts.get("lib-tc").is_none()) {
         "--check-only cannot be combined with --lib-tc"
+    } else if al_truthy(&(opts.get("win64-leaf-tier2"))) {
+        "--check-only cannot be combined with --win64-leaf-tier2"
     } else if al_truthy(&(opts.get("strict-c-abi"))) {
         "--check-only cannot be combined with --strict-c-abi"
     } else if (!opts.get("a64-lse").is_none()) {
@@ -976,6 +978,8 @@ pub fn xac_acr_conflict_err(opts: XacOpts) -> Val {
         }
     } else if (!opts.get("lib-tc").is_none()) {
         cons("compile", concat("--acr cannot be combined with --lib-tc=", opts.get("lib-tc")))
+    } else if al_truthy(&(opts.get("win64-leaf-tier2"))) {
+        cons("compile", "--acr cannot be combined with --win64-leaf-tier2")
     } else if (al_truthy(&(xac_acr_obj_target_p(opts))) && (!al_truthy(&(xac_obj_mode_p(opts))))) {
         cons(
             "compile",
@@ -1228,6 +1232,8 @@ pub fn xac_first_mt_flag(opts: XacOpts) -> Val {
         "--lib-prefix"
     } else if (!opts.get("lib-tc").is_none()) {
         "--lib-tc"
+    } else if al_truthy(&(opts.get("win64-leaf-tier2"))) {
+        "--win64-leaf-tier2"
     } else if (!opts.get("emit-header").is_none()) {
         "--emit-header"
     } else if (!opts.get("emit-modulemap").is_none()) {
@@ -1435,6 +1441,16 @@ pub fn xac_mt_conflict_err(opts: XacOpts) -> Val {
     } else if ((opts.get("lib-tc") == "r15") &&
         (al_truthy(&(opts.get("safe-jit"))) || al_truthy(&(opts.get("sandbox"))))) {
         cons("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
+    } else if (al_truthy(&(opts.get("win64-leaf-tier2"))) &&
+        (!(al_truthy(&(xac_obj_mode_p(opts))) && al_truthy(&(xac_effective_lib_p(opts)))))) {
+        cons("cli", "--win64-leaf-tier2 requires --lib with --out-obj (or --link-shared/--link-staticlib)")
+    } else if (al_truthy(&(opts.get("win64-leaf-tier2"))) && (!(tgt == "x86-64-pc-windows-msvc"))) {
+        cons(
+            "cli",
+            concat("--win64-leaf-tier2 is only supported on x86-64-pc-windows-msvc --lib; got ", tgt)
+        )
+    } else if (al_truthy(&(opts.get("win64-leaf-tier2"))) && al_truthy(&(opts.get("freestanding")))) {
+        cons("cli", "--win64-leaf-tier2 cannot be combined with --freestanding")
     } else if ((!opts.get("emit-header").is_none()) && (!al_truthy(&(xac_obj_mode_p(opts))))) {
         cons("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")
     } else if (al_truthy(&(opts.get("strict-c-abi"))) && (!al_truthy(&(xac_obj_mode_p(opts))))) {

@@ -2171,7 +2171,11 @@ fun xacStockObjCompileArgv(opts: XacOpts, compiler: String, objPath: String): Xa
     val r9 = Pair(if (opts["no-shake"] != null) "--no-shake" else "--shake", r8)
     val r10 = xacPushOptFlag(
         xacPushOptFlag(
-            xacPushOptFlag(r9, "--strict-c-abi", opts["strict-c-abi"]),
+            xacPushOptFlag(
+                xacPushOptFlag(r9, "--strict-c-abi", opts["strict-c-abi"]),
+                "--win64-leaf-tier2",
+                opts["win64-leaf-tier2"]
+            ),
             "--check-contracts",
             opts["check-contracts"]
         ),

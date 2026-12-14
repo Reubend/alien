@@ -399,6 +399,8 @@ private func xacCheckOnlyConflictErr(_ opts: XacOpts) -> Any {
         return "--check-only cannot be combined with --lib"
     } else if opts["lib-tc"] != nil {
         return "--check-only cannot be combined with --lib-tc"
+    } else if opts["win64-leaf-tier2"] != nil {
+        return "--check-only cannot be combined with --win64-leaf-tier2"
     } else if opts["strict-c-abi"] != nil {
         return "--check-only cannot be combined with --strict-c-abi"
     } else if opts["a64-lse"] != nil {
@@ -788,6 +790,8 @@ func xacAcrConflictErr(_ opts: XacOpts) -> Any {
         }
     } else if opts["lib-tc"] != nil {
         return ("compile", "--acr cannot be combined with --lib-tc=" + opts["lib-tc"])
+    } else if opts["win64-leaf-tier2"] != nil {
+        return ("compile", "--acr cannot be combined with --win64-leaf-tier2")
     } else if (xacAcrObjTargetP(opts) != nil && !(xacObjModeP(opts) != nil)) {
         return ("compile", "--acr on " + opts["target"] + " builds " + xacAcrObjKind(opts) + " object: use --out-obj (or --link-*)")
     } else if (xacAcrObjTargetP(opts) != nil && (opts["acr-coop"] != nil || opts["acr-rt-qos"] != nil)) {
@@ -994,6 +998,8 @@ func xacFirstMtFlag(_ opts: XacOpts) -> Any {
         return "--lib-prefix"
     } else if opts["lib-tc"] != nil {
         return "--lib-tc"
+    } else if opts["win64-leaf-tier2"] != nil {
+        return "--win64-leaf-tier2"
     } else if opts["emit-header"] != nil {
         return "--emit-header"
     } else if opts["emit-modulemap"] != nil {
@@ -1155,6 +1161,13 @@ func xacMtConflictErr(_ opts: XacOpts) -> Any {
         return ("cli", "--lib-tc cannot be combined with --freestanding")
     } else if (opts["lib-tc"] == "r15" && (opts["safe-jit"] != nil || opts["sandbox"] != nil)) {
         return ("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
+    } else if (opts["win64-leaf-tier2"] != nil &&
+        !(xacObjModeP(opts) != nil && xacEffectiveLibP(opts) != nil)) {
+        return ("cli", "--win64-leaf-tier2 requires --lib with --out-obj (or --link-shared/--link-staticlib)")
+    } else if (opts["win64-leaf-tier2"] != nil && !(tgt == "x86-64-pc-windows-msvc")) {
+        return ("cli", "--win64-leaf-tier2 is only supported on x86-64-pc-windows-msvc --lib; got " + tgt)
+    } else if (opts["win64-leaf-tier2"] != nil && opts["freestanding"] != nil) {
+        return ("cli", "--win64-leaf-tier2 cannot be combined with --freestanding")
     } else if (opts["emit-header"] != nil && !(xacObjModeP(opts) != nil)) {
         return ("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")
     } else if (opts["strict-c-abi"] != nil && !(xacObjModeP(opts) != nil)) {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 131 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -409,7 +409,7 @@ pub fn xa_be_leaf_subset_p(xs: Val, ys: Val) -> Val {
 }
 
 /// Check a descriptor (Section 3.6): allowed unique callee-saved set, `n` within 4096 B (Win64 Tier 2 within
-/// 3968 B), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
+/// 1024 B, its live-qualified cap, swept natively up to N = 1016 B; Section 7.7), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
 /// private allocation below the callee-saved area, a frameless descriptor carrying nothing.
 pub fn xa_be_leaf_desc_ok_p(d: Val, tier: Val) -> Val {
     let isa = xa_be_leaf_desc_isa(d);
@@ -428,7 +428,7 @@ pub fn xa_be_leaf_desc_ok_p(d: Val, tier: Val) -> Val {
     } else {
         if al_truthy(&(xa_be_leaf_subset_p(cs, xa_be_leaf_cs_allowed(isa, abi)))) {
             if al_truthy(&(xa_be_leaf_uniq_p(cs, HashMap::new()))) {
-                if (n <= (if ((abi == "win64") && (tier == 2)) { 3968 } else { 4096 })) {
+                if (n <= (if ((abi == "win64") && (tier == 2)) { 1024 } else { 4096 })) {
                     if al_truthy(&(if (isa == "aarch64") {
                             ((n & 15) == 0)
                         } else {
@@ -2479,7 +2479,9 @@ pub fn xa_be_x64_leaf_u_clone_checked(ir: Val, flbl: Val, c_sym: Val, fixr: Val,
 /// Unified x86-64 leaf of export d (target label flbl) for target td: `#(leaf-clone fast desc tier tags cls-list)`
 /// where fast is the complete `xa_lf_fast_<c-sym>` instruction list, or nil to keep the general trampoline.
 /// Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
-/// Win64 Tier 2 declines until the live RtlVirtualUnwind gate.
+/// Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
+/// it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
+/// `xa-be-leaf-desc-ok-p`.
 pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
     let params = xa_ffi_exp_params(d);
     let ret_ty = xa_ffi_exp_ret(d).to_string();
@@ -2548,12 +2550,19 @@ pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
         } else {
             r1
         };
-        if (r2.is_none() || (al_truthy(&(win64_p)) && (r2[1] == 2))) {
+        if (r2.is_none() ||
+            (al_truthy(&(win64_p)) && (r2[1] == 2) && (!al_truthy(&(xa_be_leaf_win64_t2_p(td0)))))) {
             None
         } else {
             xa_be_x64_leaf_u_assemble(c_sym, params, r2, td0, tags, (if al_truthy(&(has_stk_p)) { cls_list } else { None }))
         }
     }
+}
+
+/// Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
+/// `"win64-leaf-tier2"`, which the object CLI adds for `--win64-leaf-tier2` (`xa-tgt-with-win64-leaf-tier2`).
+pub fn xa_be_leaf_win64_t2_p(td: Val) -> Val {
+    (if pairp(td) { xa_tgt_impl_has_p(nth(7, td), "win64-leaf-tier2") } else { None })
 }
 
 /// Build the descriptor and the `xa_lf_fast_<c-sym>` body from a checked clone result r, verify the caller-stack

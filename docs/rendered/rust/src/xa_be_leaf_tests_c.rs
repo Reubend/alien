@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 79 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 80 fns, 0 structs | 6 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -629,8 +629,8 @@ pub fn xa_be_leaf_fx_sdivu(op: Val) -> Val {
 }
 
 /// Test #9 full-replay cases: both ops unify through the whole replay (two R11 transactions, the witnessed division,
-/// R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV and
-/// AArch64 (Win64 declines its Tier-2 outcome until the live RtlVirtualUnwind gate).
+/// R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV,
+/// AArch64 and, through the full leaf driver, Win64 with the `--win64-leaf-tier2` opt-in (declining without it).
 pub fn xa_be_leaf_stc_t9_cases() -> Val {
     let uu = vec![cons("a", "u64"), cons("b", "u64")];
     let d = xa_be_leaf_fx_sdivu("l.sdiv");
@@ -676,8 +676,108 @@ pub fn xa_be_leaf_stc_t9_cases() -> Val {
         vec!["t9-sdiv-x64-sysv-tier2", xa_be_leaf_st_x64_tier(d, uu, "u64", None), 2],
         vec!["t9-srem-x64-sysv-tier2", xa_be_leaf_st_x64_tier(r, uu, "u64", None), 2],
         vec!["t9-sdiv-a64-tier2", xa_be_leaf_st_a64_tier(d, uu, "u64"), 2],
-        vec!["t9-srem-a64-tier2", xa_be_leaf_st_a64_tier(r, uu, "u64"), 2]
+        vec!["t9-srem-a64-tier2", xa_be_leaf_st_a64_tier(r, uu, "u64"), 2],
+        vec![
+            "t9-sdiv-x64-win64-driver-tier2",
+            xa_be_leaf_stc_drv_tier(d, "sdivu", uu, "u64", "win64-t2"),
+            2
+        ],
+        vec![
+            "t9-srem-x64-win64-driver-tier2",
+            xa_be_leaf_stc_drv_tier(r, "sremu", uu, "u64", "win64-t2"),
+            2
+        ],
+        vec![
+            "t9-sdiv-x64-sysv-driver-tier2",
+            xa_be_leaf_stc_drv_tier(d, "sdivu", uu, "u64", "x86-64-linux"),
+            2
+        ],
+        vec![
+            "win64-driver-add1-tier2",
+            xa_be_leaf_stc_drv_tier(xa_be_leaf_fx_add1(), "add1", vec![cons("x", "i64")], "i64", "win64-t2"),
+            2
+        ],
+        vec![
+            "win64-driver-write-i32-tier2",
+            xa_be_leaf_stc_drv_tier(xa_be_leaf_fx_writei32(), "wri32", vec![cons("p", "c-ptr"), cons("v", "i64")], "i64", "win64-t2"),
+            2
+        ],
+        vec![
+            "t9-sdiv-x64-win64-default-declines",
+            xa_be_leaf_stc_drv_tier(d, "sdivu", uu, "u64", "x86-64-pc-windows-msvc"),
+            0
+        ],
+        vec![
+            "win64-default-add1-declines",
+            xa_be_leaf_stc_drv_tier(xa_be_leaf_fx_add1(), "add1", vec![cons("x", "i64")], "i64", "x86-64-pc-windows-msvc"),
+            0
+        ],
+        vec![
+            "win64-driver-read-u8-tier1",
+            xa_be_leaf_stc_drv_tier(xa_be_leaf_fx_readu8(), "rdu8", vec![cons("p", "c-ptr")], "i64", "x86-64-pc-windows-msvc"),
+            1
+        ],
+        vec![
+            "win64-t2-read-u8-tier1",
+            xa_be_leaf_stc_drv_tier(xa_be_leaf_fx_readu8(), "rdu8", vec![cons("p", "c-ptr")], "i64", "win64-t2"),
+            1
+        ],
+        vec![
+            "win64-arg-regs-int-f64-int-f64",
+            xa_be_x64_leaf_arg_regs(
+                vec![cons("x", "i64"), cons("a", "f64"), cons("y", "i64"), cons("b", "f64")],
+                true,
+                0,
+                0,
+                0,
+                None
+            ),
+            vec![cons(sym("g"), 1), cons(sym("f"), 1), cons(sym("g"), 8), cons(sym("f"), 3)]
+        ],
+        vec![
+            "win64-arg-regs-f64-f64-f64-int",
+            xa_be_x64_leaf_arg_regs(
+                vec![cons("a", "f64"), cons("b", "f64"), cons("c", "f64"), cons("x", "i64")],
+                true,
+                0,
+                0,
+                0,
+                None
+            ),
+            vec![cons(sym("f"), 0), cons(sym("f"), 1), cons(sym("f"), 2), cons(sym("g"), 9)]
+        ],
+        vec![
+            "sysv-arg-regs-int-f64-int-f64",
+            xa_be_x64_leaf_arg_regs(
+                vec![cons("x", "i64"), cons("a", "f64"), cons("y", "i64"), cons("b", "f64")],
+                None,
+                0,
+                0,
+                0,
+                None
+            ),
+            vec![cons(sym("g"), 7), cons(sym("f"), 0), cons(sym("g"), 6), cons(sym("f"), 1)]
+        ]
     ]
+}
+
+/// Tier the full x86-64 leaf driver `xa-be-x64-leaf-u-try` selects for fixture src exported as c-sym with C params cps
+/// and return cret on target tgt (`"win64-t2"`: Win64 with the opt-in marker): 1 or 2, or 0 for the general trampoline.
+pub fn xa_be_leaf_stc_drv_tier(src: Val, c_sym: Val, cps: Val, cret: Val, tgt: Val) -> Val {
+    let f = xa_be_leaf_st_fn(src, "");
+    let d = xa_ffi_mk_export(c_sym, xa_air_fn_name(f).to_string(), cps, cret);
+    let td0 = xa_tgt_lookup((if (tgt == "win64-t2") { "x86-64-pc-windows-msvc" } else { tgt }));
+    let cl = xa_be_x64_leaf_u_try(
+        d,
+        "f",
+        map_put(HashMap::new(), "f", vec![f]),
+        (if (tgt == "win64-t2") { xa_tgt_with_win64_leaf_tier2(td0) } else { td0 })
+    );
+    if cl.is_none() {
+        0
+    } else {
+        cl[3]
+    }
 }
 
 /// Live Test #9 object for leaf_cabi_c.aln: the x86-64 SysV (isa "x86-64") or AArch64 (isa "aarch64") fast bodies

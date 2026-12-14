@@ -125,6 +125,13 @@
       (list "x64-desc-rejects-overlap" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t t nil 16 '((g 7 -8) (g 6 -8))) 2) nil)
       (list "x64-desc-win64-tier2-cap" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 4000 nil) 2) nil)
       (list "x64-desc-win64-tier1-4000" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 4000 nil) 1) t)
+      ;; The Win64 Tier-2 cap at its boundary: 1024 B is the largest admitted frame, 1040 B (and 1032 B with one
+      ;; callee-saved push) the smallest refused; Tier 1 keeps the 4096 B limit.
+      (list "x64-desc-win64-tier2-1024" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 1024 nil) 2) t)
+      (list "x64-desc-win64-tier2-1040" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 1040 nil) 2) nil)
+      (list "x64-desc-win64-tier2-1032-cs1" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil '(3) 1032 nil) 2) nil)
+      (list "x64-desc-win64-tier1-1040" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 1040 nil) 1) t)
+      (list "x64-desc-win64-tier1-3984" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 3984 nil) 1) t)
       (list "x64-desc-rejects-4097" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t nil nil 4112 nil) 1) nil)
       (list "a64-desc-rejects-x18" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "aarch64" "aapcs64" t nil '(18) 16 nil) 1) nil)
       (list "a64-desc-rejects-x28" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "aarch64" "aapcs64" t nil '(28) 16 nil) 1) nil)

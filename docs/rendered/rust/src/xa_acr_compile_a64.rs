@@ -1611,6 +1611,11 @@ pub fn xa_acr_compile_a64_obj_cli() -> Val {
     } else {
         true
     };
+    let _chk_w64 = if al_truthy(&(opts.get("win64-leaf-tier2"))) {
+        panic!("{}", "Target error: --acr cannot be combined with --win64-leaf-tier2")
+    } else {
+        true
+    };
     let _chk3 = xa_acr_a64_check_obj_target(tgt);
     let forms = xa_obj_read_forms_loop(vec![file_path], None);
     xa_acr_obj_write_outputs(

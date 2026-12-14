@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 79 fns, 0 structs | 6 effectful]
+// [Alien pure view (ts) | 80 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -642,8 +642,8 @@ export function xaBeLeafFxSdivu(op: unknown): unknown {
 
 /**
  * Test #9 full-replay cases: both ops unify through the whole replay (two R11 transactions, the witnessed division,
- * R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV and
- * AArch64 (Win64 declines its Tier-2 outcome until the live RtlVirtualUnwind gate).
+ * R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV,
+ * AArch64 and, through the full leaf driver, Win64 with the `--win64-leaf-tier2` opt-in (declining without it).
  */
 export function xaBeLeafStcT9Cases(): unknown {
   const uu = [cons("a", "u64"), cons("b", "u64")];
@@ -678,8 +678,98 @@ export function xaBeLeafStcT9Cases(): unknown {
     ["t9-sdiv-x64-sysv-tier2", xaBeLeafStX64Tier(d, uu, "u64", null), 2n],
     ["t9-srem-x64-sysv-tier2", xaBeLeafStX64Tier(r, uu, "u64", null), 2n],
     ["t9-sdiv-a64-tier2", xaBeLeafStA64Tier(d, uu, "u64"), 2n],
-    ["t9-srem-a64-tier2", xaBeLeafStA64Tier(r, uu, "u64"), 2n]
+    ["t9-srem-a64-tier2", xaBeLeafStA64Tier(r, uu, "u64"), 2n],
+    ["t9-sdiv-x64-win64-driver-tier2", xaBeLeafStcDrvTier(d, "sdivu", uu, "u64", "win64-t2"), 2n],
+    ["t9-srem-x64-win64-driver-tier2", xaBeLeafStcDrvTier(r, "sremu", uu, "u64", "win64-t2"), 2n],
+    ["t9-sdiv-x64-sysv-driver-tier2", xaBeLeafStcDrvTier(d, "sdivu", uu, "u64", "x86-64-linux"), 2n],
+    [
+      "win64-driver-add1-tier2",
+      xaBeLeafStcDrvTier(xaBeLeafFxAdd1(), "add1", [cons("x", "i64")], "i64", "win64-t2"),
+      2n
+    ],
+    [
+      "win64-driver-write-i32-tier2",
+      xaBeLeafStcDrvTier(xaBeLeafFxWritei32(), "wri32", [cons("p", "c-ptr"), cons("v", "i64")], "i64", "win64-t2"),
+      2n
+    ],
+    [
+      "t9-sdiv-x64-win64-default-declines",
+      xaBeLeafStcDrvTier(d, "sdivu", uu, "u64", "x86-64-pc-windows-msvc"),
+      0n
+    ],
+    [
+      "win64-default-add1-declines",
+      xaBeLeafStcDrvTier(xaBeLeafFxAdd1(), "add1", [cons("x", "i64")], "i64", "x86-64-pc-windows-msvc"),
+      0n
+    ],
+    [
+      "win64-driver-read-u8-tier1",
+      xaBeLeafStcDrvTier(xaBeLeafFxReadu8(), "rdu8", [cons("p", "c-ptr")], "i64", "x86-64-pc-windows-msvc"),
+      1n
+    ],
+    [
+      "win64-t2-read-u8-tier1",
+      xaBeLeafStcDrvTier(xaBeLeafFxReadu8(), "rdu8", [cons("p", "c-ptr")], "i64", "win64-t2"),
+      1n
+    ],
+    [
+      "win64-arg-regs-int-f64-int-f64",
+      xaBeX64LeafArgRegs(
+        [cons("x", "i64"), cons("a", "f64"), cons("y", "i64"), cons("b", "f64")],
+        true,
+        0n,
+        0n,
+        0n,
+        null
+      ),
+      [cons(sym("g"), 1n), cons(sym("f"), 1n), cons(sym("g"), 8n), cons(sym("f"), 3n)]
+    ],
+    [
+      "win64-arg-regs-f64-f64-f64-int",
+      xaBeX64LeafArgRegs(
+        [cons("a", "f64"), cons("b", "f64"), cons("c", "f64"), cons("x", "i64")],
+        true,
+        0n,
+        0n,
+        0n,
+        null
+      ),
+      [cons(sym("f"), 0n), cons(sym("f"), 1n), cons(sym("f"), 2n), cons(sym("g"), 9n)]
+    ],
+    [
+      "sysv-arg-regs-int-f64-int-f64",
+      xaBeX64LeafArgRegs(
+        [cons("x", "i64"), cons("a", "f64"), cons("y", "i64"), cons("b", "f64")],
+        null,
+        0n,
+        0n,
+        0n,
+        null
+      ),
+      [cons(sym("g"), 7n), cons(sym("f"), 0n), cons(sym("g"), 6n), cons(sym("f"), 1n)]
+    ]
   ];
+}
+
+/**
+ * Tier the full x86-64 leaf driver `xa-be-x64-leaf-u-try` selects for fixture src exported as c-sym with C params cps
+ * and return cret on target tgt (`"win64-t2"`: Win64 with the opt-in marker): 1 or 2, or 0 for the general trampoline.
+ */
+export function xaBeLeafStcDrvTier(src: unknown, cSym: unknown, cps: unknown, cret: unknown, tgt: unknown): unknown {
+  const f = xaBeLeafStFn(src, "");
+  const d = xaFfiMkExport(cSym, al_str(xaAirFnName(f)), cps, cret);
+  const td0 = xaTgtLookup((al_equal(tgt, "win64-t2") ? "x86-64-pc-windows-msvc" : tgt));
+  const cl = xaBeX64LeafUTry(
+    d,
+    "f",
+    mapPut(new Map(), "f", [f]),
+    (al_equal(tgt, "win64-t2") ? xaTgtWithWin64LeafTier2(td0) : td0)
+  );
+  if ((cl === null)) {
+    return 0n;
+  } else {
+    return al_vec_ref(cl, 3n);
+  }
 }
 
 /**

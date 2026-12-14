@@ -284,6 +284,31 @@ export function xaBeLeafStDescCases(): unknown {
       true
     ],
     [
+      "x64-desc-win64-tier2-1024",
+      xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, null, 1024n, null), 2n),
+      true
+    ],
+    [
+      "x64-desc-win64-tier2-1040",
+      xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, null, 1040n, null), 2n),
+      null
+    ],
+    [
+      "x64-desc-win64-tier2-1032-cs1",
+      xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, [3n], 1032n, null), 2n),
+      null
+    ],
+    [
+      "x64-desc-win64-tier1-1040",
+      xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, null, 1040n, null), 1n),
+      true
+    ],
+    [
+      "x64-desc-win64-tier1-3984",
+      xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "win64", true, null, null, 3984n, null), 1n),
+      true
+    ],
+    [
       "x64-desc-rejects-4097",
       xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "sysv", true, null, null, 4112n, null), 1n),
       null

@@ -1107,6 +1107,8 @@ func xacUnsupportedXaoFlagsErr(opts XacOpts, mode string) any {
 		return alCat(mode, " does not support --lib-prefix")
 	} else if (!(alGet(opts, "lib-tc") == nil)) {
 		return alCat(mode, " does not support --lib-tc")
+	} else if alTruthy(alGet(opts, "win64-leaf-tier2")) {
+		return alCat(mode, " does not support --win64-leaf-tier2")
 	} else if alTruthy(alGet(opts, "freestanding")) {
 		return alCat(mode, " does not support --freestanding")
 	} else {

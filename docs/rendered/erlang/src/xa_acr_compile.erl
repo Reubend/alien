@@ -2526,6 +2526,10 @@ xa_acr_compile_x64_obj_cli() ->
         true -> error(("Target error: --acr cannot be combined with --lib-tc=" ++ maps:get("lib-tc", Opts, nil)));
         false -> true
     end,
+    _Chk3w = case al_truthy(maps:get("win64-leaf-tier2", Opts, nil)) of
+        true -> error("Target error: --acr cannot be combined with --win64-leaf-tier2");
+        false -> true
+    end,
     Forms = xa_obj_read_forms_loop([FilePath], nil),
     xa_acr_obj_write_outputs(
         Opts,

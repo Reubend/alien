@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 212 fns, 0 structs | 24 effectful]
+// [Alien pure view (cpp) | 213 fns, 0 structs | 24 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4973,6 +4973,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_obj_cli_parse(rest, al_put(opts_2, "tc", al_sym("strict")));
     } else if (al_equal(a, "--strict-c-abi")) {
       return xa_obj_cli_parse(rest, al_put(opts_2, "strict-c-abi", true));
+    } else if (al_equal(a, "--win64-leaf-tier2")) {
+      return xa_obj_cli_parse(rest, al_put(opts_2, "win64-leaf-tier2", true));
     } else if (al_equal(a, "--shake")) {
       return xa_obj_cli_parse(rest, al_put(opts_2, "shake", true));
     } else if (al_equal(a, "--no-shake")) {
@@ -5177,6 +5179,28 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// Return target descriptor td with the Win64 Tier-2 leaf opt-in tag on its implementation chain (slot 7), keeping
+/// every other slot (Section 7.7 of docs/ALIEN-LEAF-CABI-DESIGN.md).
+[[nodiscard]] AlVal xa_tgt_with_win64_leaf_tier2(auto td) {
+  if (al_is_null(td) || al_truthy(xa_tgt_impl_has_p(al_nth(int64_t{7}, td), "win64-leaf-tier2"))) {
+    return td;
+  } else {
+    return xa_append_fast(
+      al_list(
+        al_nth(int64_t{0}, td),
+        al_nth(int64_t{1}, td),
+        al_nth(int64_t{2}, td),
+        al_nth(int64_t{3}, td),
+        al_nth(int64_t{4}, td),
+        al_nth(int64_t{5}, td),
+        al_nth(int64_t{6}, td),
+        al_cons("win64-leaf-tier2", al_nth(int64_t{7}, td))
+      ),
+      al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(td))))))))
+    );
+  }
+}
+
 /// Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 // local
 // effects: (!io !fs !exec !try !jit)
@@ -5271,7 +5295,23 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return true;
     }
   }();
-  const auto td0b = al_if(al_equal(lib_tc, "r15"), [&]() { return xa_tgt_with_tc_r15(td0); }, [&]() { return td0; });
+  const auto w64t2 = al_get(opts, "win64-leaf-tier2");
+  [[maybe_unused]] const auto _w64chk = [&]() -> AlVal {
+    if (al_truthy(w64t2) && (!(al_truthy(lib_p) && al_equal(tname, "x86-64-pc-windows-msvc")))) {
+      throw std::runtime_error(al_str("Target error: --win64-leaf-tier2 requires --lib on x86-64-pc-windows-msvc"));
+    } else {
+      return true;
+    }
+  }();
+  const auto td0b = [&]() -> AlVal {
+    if (al_equal(lib_tc, "r15")) {
+      return xa_tgt_with_tc_r15(td0);
+    } else if (al_truthy(w64t2)) {
+      return xa_tgt_with_win64_leaf_tier2(td0);
+    } else {
+      return td0;
+    }
+  }();
   const auto adbg = [&]() -> AlVal {
     if (al_is_null(al_get(opts, "debug-comp-dir"))) {
       return nullptr;

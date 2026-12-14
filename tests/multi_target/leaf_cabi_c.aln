@@ -2,7 +2,7 @@
 ;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.2). Imported by leaf_cabi_test.aln, which owns the counters and the exit
 ;;; code. Fixtures (kernel libraries, C hosts, callee-saved probes) live in tests/multi_target/fixtures/leaf_cabi/.
 ;;;   Test #1  NULL c-ptr: Tier 2 on SysV / Android / AArch64 with a debug counter (gdb breakpoints on x86-64, the
-;;;            qemu-aarch64 exec trace on AArch64) showing one fast entry and one bailout; Win64 declines (no fast body);
+;;;            qemu-aarch64 exec trace on AArch64) showing one fast entry and one bailout; Win64 selects the same Tier 2 with --win64-leaf-tier2;
 ;;;            a data-backed BigInt constant in the prefix declines.
 ;;;   Test #3  high-bit and TBI-tagged c-ptr: zero fast entries, slow-path parity (dereferencing TBI arm on AArch64).
 ;;;   Test #4  pointer + offset arithmetic and interval boundaries (4a-4g live; 4h-4k synthetic in the Part A suite).
@@ -77,9 +77,11 @@
         (if (fx< d 0) -1 (lcc-hexnum-loop h (fx+ i 1) (fx+ (fx* acc 16) d))))))
   (def lcc-fix () "tests/multi_target/fixtures/leaf_cabi")
 
-  ;; Build src for target with flags into out: true on success.
+  ;; Build src for target with flags into out: true on success. Win64 builds opt in to Tier-2 bailout leaves
+  ;; (`--win64-leaf-tier2`), so every target expects the same tiers.
   (def lcc-build (alien src target flags out) (!fs-ro !exec)
-    (lcc-ok-p (lcc-run (append (list alien "--file" src "--target" target "--out-obj" out) flags))))
+    (lcc-ok-p (lcc-run (append (list alien "--file" src "--target" target "--out-obj" out)
+                               (if (equal target "x86-64-pc-windows-msvc") (cons "--win64-leaf-tier2" flags) flags)))))
   (def lcc-strict () (list "-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi"))
 
   ;; Decoded records `(name tier c-off c-len fast-off fast-len slow-off slow-len)` of an object, via the Section 6.3
@@ -148,16 +150,16 @@
   ;; Static tiers (Tests #1, #3, #5, #6, #9, #15a)
   ;; ===========================================================================================================
 
-  (def lcc-want-pc (w64)
-    (list (list "rd_u8" (if w64 0 2)) (list "wr_i32" (if w64 0 2)) (list "rd_big" 0) (list "padd" (if w64 0 2)) (list "rd_off" (if w64 0 2))
-          (list "rd_i64" 1) (list "rd_u64be" 1) (list "rd_u64be_i" 0) (list "rd_i64fx" 0) (list "wr_u8" (if w64 0 2)) (list "u64_mix" 1) (list "mix_i" 1)
-          (list "div_scalar" (if w64 0 2)) (list "udiv" (if w64 0 2)) (list "div_g" 1) (list "udiv_mem" 0) (list "add_ovf" (if w64 0 2))
+  (def lcc-want-pc ()
+    (list (list "rd_u8" 2) (list "wr_i32" 2) (list "rd_big" 0) (list "padd" 2) (list "rd_off" 2)
+          (list "rd_i64" 1) (list "rd_u64be" 1) (list "rd_u64be_i" 0) (list "rd_i64fx" 0) (list "wr_u8" 2) (list "u64_mix" 1) (list "mix_i" 1)
+          (list "div_scalar" 2) (list "udiv" 2) (list "div_g" 1) (list "udiv_mem" 0) (list "add_ovf" 2)
           (list "wr_rd" 0) (list "rd_wr" 0) (list "hot_rt" 0) (list "bool_id" 1) (list "press" 1) (list "f64_wide" 1)
-          (list "p2_ne_neg1_branch" (if w64 0 2)) (list "p5_boom" 1) (list "u64_inc" (if w64 0 2)) (list "u64_inc_g" 1)))
+          (list "p2_ne_neg1_branch" 2) (list "p5_boom" 1) (list "u64_inc" 2) (list "u64_inc_g" 1)))
   (def lcc-static-tiers (st arun dir objs) (!io !fs-ro !exec)
     (if (null objs)
       st
-      (let* ((tg (car (car objs))) (recs (lcc-records arun (cdr (car objs)))) (want (lcc-want-pc (equal tg "x86-64-pc-windows-msvc"))))
+      (let* ((tg (car (car objs))) (recs (lcc-records arun (cdr (car objs)))) (want (lcc-want-pc)))
         (lcc-static-tiers
           (lcc-chk st (cat "T1/T3/T5/T6/T9 " tg " per-target tiers from the metadata record: " (lcc-tiers-str recs want)) (lcc-tiers-ok-p recs want))
           arun dir (cdr objs)))))
@@ -741,8 +743,8 @@
                (s1 (lcc-chk s0 "Part C kernels build for 6 targets" (fx= (len objs) 6)))
                (s2 (lcc-static-tiers s1 arun dir objs))
                (w64 (cdr (lcc-assoc "x86-64-pc-windows-msvc" objs)))
-               (s3 (lcc-chk s2 "T1 x86-64-pc-windows-msvc: Tier-2 kernels decline with zero fast bodies (no xa_lf_fast_rd_u8 / xa_lf_fast_wr_i32)"
-                     (let ((o (at (lcc-run (list nm w64)) 1))) (and (not (s/contains o "xa_lf_fast_rd_u8")) (not (s/contains o "xa_lf_fast_wr_i32"))))))
+               (s3 (lcc-chk s2 "T1 x86-64-pc-windows-msvc: Tier-2 kernels are selected with fast bodies (xa_lf_fast_rd_u8 / xa_lf_fast_wr_i32)"
+                     (let ((o (at (lcc-run (list nm w64)) 1))) (and (s/contains o "xa_lf_fast_rd_u8") (s/contains o "xa_lf_fast_wr_i32")))))
                (s4 (lcc-chk s3 "T11 x86-64-pc-windows-msvc: no selected c-sym or fast range names xmm6..xmm15 (Win64 leaf frames pick XMM temporaries from (5 4 3 2 1 0))"
                      (lcc-w64-clean-p od w64 (lcc-records arun w64))))
                (s4w (lcc-w64-live s4 tools arun dir w64))
@@ -762,13 +764,12 @@
           (lcc-gate s16 arun)))))
 
   ;; Expected tiers of pc_w4a2.aln (Wave 4A-2 + B0): positive B0 & B1 unlocks + strict Tier-0 negative controls.
-  (def lcc-w4a2-want (tgt)
-    (let ((w64 (equal tgt "x86-64-pc-windows-msvc")))
-      (list (list "u64_hash_16" 1) (list "buf_diff_32" 1) (list "b1_call_tail" 1) (list "b1_word_hash" 1)
-            (list "b1_bytes_eq" 1) (list "b1_countdown" 1) (list "b1_helper_t2" (if w64 0 2)) (list "b1_f64_helper" 1)
-            (list "b0_varint2" 1) (list "b0_gm_pct" 1) (list "b0_gm_masked" 1) (list "b0_gm_chained" 1) (list "b0_cmp_bool_eq" 1) (list "b0_ret_bool_and" 1)
-            (list "b0_bool_params_eq" 1) (list "b0_rw_u64be" 1) (list "b0_wr_i64_signed" 1)
-            (list "b1_neg_rec" 0) (list "b1_neg_alloc" 0) (list "b1_neg_post_store" 0) (list "b0_neg_unbounded_wr" 0))))
+  (def lcc-w4a2-want ()
+    (list (list "u64_hash_16" 1) (list "buf_diff_32" 1) (list "b1_call_tail" 1) (list "b1_word_hash" 1)
+          (list "b1_bytes_eq" 1) (list "b1_countdown" 1) (list "b1_helper_t2" 2) (list "b1_f64_helper" 1)
+          (list "b0_varint2" 1) (list "b0_gm_pct" 1) (list "b0_gm_masked" 1) (list "b0_gm_chained" 1) (list "b0_cmp_bool_eq" 1)
+          (list "b0_ret_bool_and" 1) (list "b0_bool_params_eq" 1) (list "b0_rw_u64be" 1) (list "b0_wr_i64_signed" 1)
+          (list "b1_neg_rec" 0) (list "b1_neg_alloc" 0) (list "b1_neg_post_store" 0) (list "b0_neg_unbounded_wr" 0)))
 
   ;; Wave 4A-2 + B0 cross-target matrix (all 8 targets, -O2 and -O2 -g invariance, Win64 zero xmm6..15) and live
   ;; fast-vs-slow parity hosts on x86-64-linux, x86-64-linux-android, and aarch64-linux (qemu-aarch64 0-TLS).
@@ -783,7 +784,7 @@
     (if (null tgs)
       st
       (let* ((tgt (car tgs)) (od (nth 7 tools)) (o (cat dir "/w4a2_" tgt ".o")) (og (cat dir "/w4a2_" tgt "_g.o"))
-             (want (lcc-w4a2-want tgt))
+             (want (lcc-w4a2-want))
              (ok (and (lcc-build alien src tgt (lcc-strict) o) (lcc-build alien src tgt (append (lcc-strict) (list "-g")) og)))
              (r0 (if ok (lcc-records arun o) nil)) (rg (if ok (lcc-records arun og) nil))
              (s1 (lcc-chk st (cat "W4A2 " tgt ": -O2 and -O2 -g tiers match " (lcc-tiers-str r0 want))
@@ -815,14 +816,13 @@
       (lcc-chk st (cat "W4A2 " tgt ": live fast == forced-slow parity (Tests #4i, #10, #15d, B0, negative controls)")
         (and ok (s/contains (lcc-out (lcc-run (list exe))) "W4A2_OK")))))
 
-  ;; Expected tiers of pc_w4a3.aln (Wave 4A-3 classifier-driven stack extra args): Tier-2 stack-arg exports decline on
-  ;; Win64 until live RtlVirtualUnwind; Wave 4D raised the framed C-stack limit to 16 (matching export-c's 16-arg max).
-  (def lcc-w4a3-want (tgt)
-    (let ((w64 (equal tgt "x86-64-pc-windows-msvc")))
-      (list (list "stk_i64_10" (if w64 0 2)) (list "stk_i32_7" 1) (list "stk_i32_7_t2" (if w64 0 2)) (list "stk_u64_tag7" 1)
-            (list "stk_u64_raw7" 1) (list "stk_f64_sum8" 1) (list "stk_f64_10" 1) (list "stk_apple_pack" 1)
-            (list "stk_mixed_10" 1) (list "stk_t2_bail10" (if w64 0 2)) (list "stk_press_10" 1)
-            (list "stk_press_10_t2" (if w64 0 2)) (list "stk_neg_11" 1))))
+  ;; Expected tiers of pc_w4a3.aln (Wave 4A-3 classifier-driven stack extra args), identical on all 8 targets since
+  ;; Win64 builds opt in with --win64-leaf-tier2 (lcc-build); Wave 4D raised the framed C-stack limit to 16 (export-c's max).
+  (def lcc-w4a3-want ()
+    (list (list "stk_i64_10" 2) (list "stk_i32_7" 1) (list "stk_i32_7_t2" 2) (list "stk_u64_tag7" 1)
+          (list "stk_u64_raw7" 1) (list "stk_f64_sum8" 1) (list "stk_f64_10" 1) (list "stk_apple_pack" 1)
+          (list "stk_mixed_10" 1) (list "stk_t2_bail10" 2) (list "stk_press_10" 1)
+          (list "stk_press_10_t2" 2) (list "stk_neg_11" 1)))
   (def lcc-w4a3-want-csv (want)
     (if (null want) "" (cat (nth 0 (car want)) "=" (str (nth 1 (car want))) (if (null (cdr want)) "" ",") (lcc-w4a3-want-csv (cdr want)))))
 
@@ -842,7 +842,7 @@
     (if (null tgs)
       st
       (let* ((tgt (car tgs)) (od (nth 7 tools)) (o (cat dir "/w4a3_" tgt ".o")) (og (cat dir "/w4a3_" tgt "_g.o"))
-             (want (lcc-w4a3-want tgt)) (wcsv (lcc-w4a3-want-csv want))
+             (want (lcc-w4a3-want)) (wcsv (lcc-w4a3-want-csv want))
              (apple-p (s/contains tgt "-apple-"))
              (ok (and (lcc-build alien src tgt (append (lcc-strict) (list "--verify-ir")) o)
                       (lcc-build alien src tgt (append (lcc-strict) (list "-g" "--verify-ir")) og)))

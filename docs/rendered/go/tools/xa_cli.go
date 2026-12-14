@@ -607,6 +607,8 @@ func xacCheckOnlyConflictErr(opts XacOpts) any {
 		return "--check-only cannot be combined with --lib"
 	} else if (!(alGet(opts, "lib-tc") == nil)) {
 		return "--check-only cannot be combined with --lib-tc"
+	} else if alTruthy(alGet(opts, "win64-leaf-tier2")) {
+		return "--check-only cannot be combined with --win64-leaf-tier2"
 	} else if alTruthy(alGet(opts, "strict-c-abi")) {
 		return "--check-only cannot be combined with --strict-c-abi"
 	} else if (!(alGet(opts, "a64-lse") == nil)) {
@@ -1102,6 +1104,8 @@ func xacAcrConflictErr(opts XacOpts) any {
 		}
 	} else if (!(alGet(opts, "lib-tc") == nil)) {
 		return alCons("compile", alCat("--acr cannot be combined with --lib-tc=", alGet(opts, "lib-tc")))
+	} else if alTruthy(alGet(opts, "win64-leaf-tier2")) {
+		return alCons("compile", "--acr cannot be combined with --win64-leaf-tier2")
 	} else if (alTruthy(xacAcrObjTargetP(opts)) && (!alTruthy(xacObjModeP(opts)))) {
 		return alCons("compile", alCat("--acr on ", alGet(opts, "target"), " builds ", xacAcrObjKind(opts), " object: use --out-obj (or --link-*)"))
 	} else if (alTruthy(xacAcrObjTargetP(opts)) &&
@@ -1314,6 +1318,8 @@ func xacFirstMtFlag(opts XacOpts) any {
 		return "--lib-prefix"
 	} else if (!(alGet(opts, "lib-tc") == nil)) {
 		return "--lib-tc"
+	} else if alTruthy(alGet(opts, "win64-leaf-tier2")) {
+		return "--win64-leaf-tier2"
 	} else if (!(alGet(opts, "emit-header") == nil)) {
 		return "--emit-header"
 	} else if (!(alGet(opts, "emit-modulemap") == nil)) {
@@ -1499,6 +1505,13 @@ func xacMtConflictErr(opts XacOpts) any {
 	} else if (alEqual(alGet(opts, "lib-tc"), "r15") &&
 		(alTruthy(alGet(opts, "safe-jit")) || alTruthy(alGet(opts, "sandbox")))) {
 		return alCons("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
+	} else if (alTruthy(alGet(opts, "win64-leaf-tier2")) &&
+		(!(alTruthy(xacObjModeP(opts)) && alTruthy(xacEffectiveLibP(opts))))) {
+		return alCons("cli", "--win64-leaf-tier2 requires --lib with --out-obj (or --link-shared/--link-staticlib)")
+	} else if (alTruthy(alGet(opts, "win64-leaf-tier2")) && (!(alEqual(tgt, "x86-64-pc-windows-msvc")))) {
+		return alCons("cli", alCat("--win64-leaf-tier2 is only supported on x86-64-pc-windows-msvc --lib; got ", tgt))
+	} else if (alTruthy(alGet(opts, "win64-leaf-tier2")) && alTruthy(alGet(opts, "freestanding"))) {
+		return alCons("cli", "--win64-leaf-tier2 cannot be combined with --freestanding")
 	} else if ((!(alGet(opts, "emit-header") == nil)) && (!alTruthy(xacObjModeP(opts)))) {
 		return alCons("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")
 	} else if (alTruthy(alGet(opts, "strict-c-abi")) && (!alTruthy(xacObjModeP(opts)))) {

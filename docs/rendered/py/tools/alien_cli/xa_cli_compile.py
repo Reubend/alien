@@ -2051,7 +2051,11 @@ def xac_stock_obj_compile_argv(opts: XacOpts, compiler: str, obj_path: str) -> X
     r9 = cons(("--no-shake" if al_truthy(opts.get("no-shake")) else "--shake"), r8)
     r10 = xac_push_opt_flag(
         xac_push_opt_flag(
-            xac_push_opt_flag(r9, "--strict-c-abi", opts.get("strict-c-abi")),
+            xac_push_opt_flag(
+                xac_push_opt_flag(r9, "--strict-c-abi", opts.get("strict-c-abi")),
+                "--win64-leaf-tier2",
+                opts.get("win64-leaf-tier2")
+            ),
             "--check-contracts",
             opts.get("check-contracts")
         ),

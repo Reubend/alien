@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 79 fns, 0 structs | 6 effectful]
+% [Alien pure view (erlang) | 80 fns, 0 structs | 6 effectful]
 -module(alien_mod).
--export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_stc_mod_unify/4, xa_be_leaf_stc_fm/2, xa_be_leaf_stc_mod_splice/2, xa_be_leaf_fx_r2z/2, xa_be_leaf_fx_gm/1, xa_be_leaf_fx_gmb/2, xa_be_leaf_fx_gmc/2, xa_be_leaf_fx_gmc_t/3, xa_be_leaf_fx_vsh/1, xa_be_leaf_fx_r7b_join/0, xa_be_leaf_fx_r7b_eq/0, xa_be_leaf_fx_r11bj/0, xa_be_leaf_fx_r3w/4, xa_be_leaf_fx_r3w_u64be/0, xa_be_leaf_stc_w4a2_b0_cases/0, xa_be_leaf_fx_diamond_dag/2, xa_be_leaf_stc_w4a2_sp_cases/0, xa_be_leaf_fx_fixw/3, xa_be_leaf_fx_fixw_var/2, xa_be_leaf_stc_ret_imm/1, xa_be_leaf_stc_ret_imm_b/4, xa_be_leaf_fx_dead_calls/1, xa_be_leaf_fx_dead_calls_loop/3, xa_be_leaf_stc_w4a2_r2_cases/0, xa_be_leaf_st_write_fixw/2, xa_be_leaf_stc_fixw_fast/3, xa_be_leaf_st_write_fill/2, xa_be_leaf_stc_csh_cases/0, xa_be_leaf_stc_w4a3_cls_cases/0, xa_be_leaf_stc_stk_ok/7, xa_be_leaf_stc_w4a3_mir_cases/0, xa_be_leaf_stc_w4a3_r2_cases/0, xa_be_leaf_stc_w4a3_r3_asm_cases/0, xa_be_leaf_stc_w4a3_r3_mir_cases/0, xa_be_leaf_stc_w4a3_r4_asm_cases/0, xa_be_leaf_stc_w4c_air_cases/0, xa_be_leaf_stc_w4c_mir_cases/0, xa_be_leaf_stc_w4d_air_cases/0, xa_be_leaf_stc_w4d_iv_cases/0, xa_be_leaf_stc_w4d_r2_iv_cases/0, xa_be_leaf_stc_w4d_gm_mod/3, xa_be_leaf_stc_w4d_gm_1e9/2, xa_be_leaf_stc_w4d_gm_neg/1, xa_be_leaf_stc_w4d_r2_rw_cases/0, xa_be_leaf_stc_w4d_sel_rp_cases/0, xa_be_leaf_stc_w4e_iv_cases/0, xa_be_leaf_stc_w4e_rw_cases/0, xa_be_leaf_stc_w4e_mir_cases/0, xa_be_leaf_partc_selftest/0]).
+-export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_stc_drv_tier/5, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_stc_mod_unify/4, xa_be_leaf_stc_fm/2, xa_be_leaf_stc_mod_splice/2, xa_be_leaf_fx_r2z/2, xa_be_leaf_fx_gm/1, xa_be_leaf_fx_gmb/2, xa_be_leaf_fx_gmc/2, xa_be_leaf_fx_gmc_t/3, xa_be_leaf_fx_vsh/1, xa_be_leaf_fx_r7b_join/0, xa_be_leaf_fx_r7b_eq/0, xa_be_leaf_fx_r11bj/0, xa_be_leaf_fx_r3w/4, xa_be_leaf_fx_r3w_u64be/0, xa_be_leaf_stc_w4a2_b0_cases/0, xa_be_leaf_fx_diamond_dag/2, xa_be_leaf_stc_w4a2_sp_cases/0, xa_be_leaf_fx_fixw/3, xa_be_leaf_fx_fixw_var/2, xa_be_leaf_stc_ret_imm/1, xa_be_leaf_stc_ret_imm_b/4, xa_be_leaf_fx_dead_calls/1, xa_be_leaf_fx_dead_calls_loop/3, xa_be_leaf_stc_w4a2_r2_cases/0, xa_be_leaf_st_write_fixw/2, xa_be_leaf_stc_fixw_fast/3, xa_be_leaf_st_write_fill/2, xa_be_leaf_stc_csh_cases/0, xa_be_leaf_stc_w4a3_cls_cases/0, xa_be_leaf_stc_stk_ok/7, xa_be_leaf_stc_w4a3_mir_cases/0, xa_be_leaf_stc_w4a3_r2_cases/0, xa_be_leaf_stc_w4a3_r3_asm_cases/0, xa_be_leaf_stc_w4a3_r3_mir_cases/0, xa_be_leaf_stc_w4a3_r4_asm_cases/0, xa_be_leaf_stc_w4c_air_cases/0, xa_be_leaf_stc_w4c_mir_cases/0, xa_be_leaf_stc_w4d_air_cases/0, xa_be_leaf_stc_w4d_iv_cases/0, xa_be_leaf_stc_w4d_r2_iv_cases/0, xa_be_leaf_stc_w4d_gm_mod/3, xa_be_leaf_stc_w4d_gm_1e9/2, xa_be_leaf_stc_w4d_gm_neg/1, xa_be_leaf_stc_w4d_r2_rw_cases/0, xa_be_leaf_stc_w4d_sel_rp_cases/0, xa_be_leaf_stc_w4e_iv_cases/0, xa_be_leaf_stc_w4e_rw_cases/0, xa_be_leaf_stc_w4e_mir_cases/0, xa_be_leaf_partc_selftest/0]).
 
 %% `-O2` AIR-L of the spilling four-argument `f64` kernel `f64-wide` (bench/leaf_cabi/frames.aln).
 xa_be_leaf_fx_f64wide() ->
@@ -619,8 +619,8 @@ xa_be_leaf_fx_sdivu(Op) ->
     ).
 
 %% Test #9 full-replay cases: both ops unify through the whole replay (two R11 transactions, the witnessed division,
-%% R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV and
-%% AArch64 (Win64 declines its Tier-2 outcome until the live RtlVirtualUnwind gate).
+%% R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV,
+%% AArch64 and, through the full leaf driver, Win64 with the `--win64-leaf-tier2` opt-in (declining without it).
 xa_be_leaf_stc_t9_cases() ->
     Uu = [["a" | "u64"], ["b" | "u64"]],
     D = xa_be_leaf_fx_sdivu("l.sdiv"),
@@ -676,8 +676,120 @@ xa_be_leaf_stc_t9_cases() ->
         ["t9-sdiv-x64-sysv-tier2", xa_be_leaf_st_x64_tier(D, Uu, "u64", nil), 2],
         ["t9-srem-x64-sysv-tier2", xa_be_leaf_st_x64_tier(R, Uu, "u64", nil), 2],
         ["t9-sdiv-a64-tier2", xa_be_leaf_st_a64_tier(D, Uu, "u64"), 2],
-        ["t9-srem-a64-tier2", xa_be_leaf_st_a64_tier(R, Uu, "u64"), 2]
+        ["t9-srem-a64-tier2", xa_be_leaf_st_a64_tier(R, Uu, "u64"), 2],
+        ["t9-sdiv-x64-win64-driver-tier2", xa_be_leaf_stc_drv_tier(D, "sdivu", Uu, "u64", "win64-t2"), 2],
+        ["t9-srem-x64-win64-driver-tier2", xa_be_leaf_stc_drv_tier(R, "sremu", Uu, "u64", "win64-t2"), 2],
+        ["t9-sdiv-x64-sysv-driver-tier2", xa_be_leaf_stc_drv_tier(D, "sdivu", Uu, "u64", "x86-64-linux"), 2],
+        [
+            "win64-driver-add1-tier2",
+            xa_be_leaf_stc_drv_tier(xa_be_leaf_fx_add1(), "add1", [["x" | "i64"]], "i64", "win64-t2"),
+            2
+        ],
+        [
+            "win64-driver-write-i32-tier2",
+            xa_be_leaf_stc_drv_tier(
+                xa_be_leaf_fx_writei32(),
+                "wri32",
+                [["p" | "c-ptr"], ["v" | "i64"]],
+                "i64",
+                "win64-t2"
+            ),
+            2
+        ],
+        [
+            "t9-sdiv-x64-win64-default-declines",
+            xa_be_leaf_stc_drv_tier(D, "sdivu", Uu, "u64", "x86-64-pc-windows-msvc"),
+            0
+        ],
+        [
+            "win64-default-add1-declines",
+            xa_be_leaf_stc_drv_tier(
+                xa_be_leaf_fx_add1(),
+                "add1",
+                [["x" | "i64"]],
+                "i64",
+                "x86-64-pc-windows-msvc"
+            ),
+            0
+        ],
+        [
+            "win64-driver-read-u8-tier1",
+            xa_be_leaf_stc_drv_tier(
+                xa_be_leaf_fx_readu8(),
+                "rdu8",
+                [["p" | "c-ptr"]],
+                "i64",
+                "x86-64-pc-windows-msvc"
+            ),
+            1
+        ],
+        [
+            "win64-t2-read-u8-tier1",
+            xa_be_leaf_stc_drv_tier(xa_be_leaf_fx_readu8(), "rdu8", [["p" | "c-ptr"]], "i64", "win64-t2"),
+            1
+        ],
+        [
+            "win64-arg-regs-int-f64-int-f64",
+            xa_be_x64_leaf_arg_regs(
+                [["x" | "i64"], ["a" | "f64"], ["y" | "i64"], ["b" | "f64"]],
+                true,
+                0,
+                0,
+                0,
+                nil
+            ),
+            [[g | 1], [f | 1], [g | 8], [f | 3]]
+        ],
+        [
+            "win64-arg-regs-f64-f64-f64-int",
+            xa_be_x64_leaf_arg_regs(
+                [["a" | "f64"], ["b" | "f64"], ["c" | "f64"], ["x" | "i64"]],
+                true,
+                0,
+                0,
+                0,
+                nil
+            ),
+            [[f | 0], [f | 1], [f | 2], [g | 9]]
+        ],
+        [
+            "sysv-arg-regs-int-f64-int-f64",
+            xa_be_x64_leaf_arg_regs(
+                [["x" | "i64"], ["a" | "f64"], ["y" | "i64"], ["b" | "f64"]],
+                nil,
+                0,
+                0,
+                0,
+                nil
+            ),
+            [[g | 7], [f | 0], [g | 6], [f | 1]]
+        ]
     ].
+
+%% Tier the full x86-64 leaf driver `xa-be-x64-leaf-u-try` selects for fixture src exported as c-sym with C params cps
+%% and return cret on target tgt (`"win64-t2"`: Win64 with the opt-in marker): 1 or 2, or 0 for the general trampoline.
+xa_be_leaf_stc_drv_tier(Src, CSym, Cps, Cret, Tgt) ->
+    F = xa_be_leaf_st_fn(Src, ""),
+    D = xa_ffi_mk_export(CSym, al_str(xa_air_fn_name(F)), Cps, Cret),
+    Td0 = xa_tgt_lookup(
+        case (Tgt =:= "win64-t2") of
+            true -> "x86-64-pc-windows-msvc";
+            false -> Tgt
+        end
+    ),
+    Cl = xa_be_x64_leaf_u_try(
+        D,
+        "f",
+        al_put(#{}, "f", [F]),
+        case (Tgt =:= "win64-t2") of
+            true -> xa_tgt_with_win64_leaf_tier2(Td0);
+            false -> Td0
+        end
+    ),
+    case (Cl =:= nil orelse Cl =:= []) of
+        true -> 0;
+        false -> al_at(Cl, 3)
+    end.
 
 %% Live Test #9 object for leaf_cabi_c.aln: the x86-64 SysV (isa "x86-64") or AArch64 (isa "aarch64") fast bodies
 %% `xa_lf_fast_sdivu` / `xa_lf_fast_sremu` of the full-replay fixtures, as selected and checked by the real leaf drivers,

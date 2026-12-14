@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 79 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 80 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -803,8 +803,8 @@ func xaBeLeafFxSdivu(op any) any {
 }
 
 // Test #9 full-replay cases: both ops unify through the whole replay (two R11 transactions, the witnessed division,
-// R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV and
-// AArch64 (Win64 declines its Tier-2 outcome until the live RtlVirtualUnwind gate).
+// R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV,
+// AArch64 and, through the full leaf driver, Win64 with the `--win64-leaf-tier2` opt-in (declining without it).
 func xaBeLeafStcT9Cases() any {
 	uu := []any{alCons("a", "u64"), alCons("b", "u64")}
 	d := xaBeLeafFxSdivu("l.sdiv")
@@ -851,6 +851,139 @@ func xaBeLeafStcT9Cases() any {
 		[]any{"t9-srem-x64-sysv-tier2", xaBeLeafStX64Tier(r, uu, "u64", nil), 2},
 		[]any{"t9-sdiv-a64-tier2", xaBeLeafStA64Tier(d, uu, "u64"), 2},
 		[]any{"t9-srem-a64-tier2", xaBeLeafStA64Tier(r, uu, "u64"), 2},
+		[]any{
+			"t9-sdiv-x64-win64-driver-tier2",
+			xaBeLeafStcDrvTier(d, "sdivu", uu, "u64", "win64-t2"),
+			2,
+		},
+		[]any{
+			"t9-srem-x64-win64-driver-tier2",
+			xaBeLeafStcDrvTier(r, "sremu", uu, "u64", "win64-t2"),
+			2,
+		},
+		[]any{
+			"t9-sdiv-x64-sysv-driver-tier2",
+			xaBeLeafStcDrvTier(d, "sdivu", uu, "u64", "x86-64-linux"),
+			2,
+		},
+		[]any{
+			"win64-driver-add1-tier2",
+			xaBeLeafStcDrvTier(xaBeLeafFxAdd1(), "add1", []any{alCons("x", "i64")}, "i64", "win64-t2"),
+			2,
+		},
+		[]any{
+			"win64-driver-write-i32-tier2",
+			xaBeLeafStcDrvTier(
+				xaBeLeafFxWritei32(),
+				"wri32",
+				[]any{alCons("p", "c-ptr"), alCons("v", "i64")},
+				"i64",
+				"win64-t2",
+			),
+			2,
+		},
+		[]any{
+			"t9-sdiv-x64-win64-default-declines",
+			xaBeLeafStcDrvTier(d, "sdivu", uu, "u64", "x86-64-pc-windows-msvc"),
+			0,
+		},
+		[]any{
+			"win64-default-add1-declines",
+			xaBeLeafStcDrvTier(
+				xaBeLeafFxAdd1(),
+				"add1",
+				[]any{alCons("x", "i64")},
+				"i64",
+				"x86-64-pc-windows-msvc",
+			),
+			0,
+		},
+		[]any{
+			"win64-driver-read-u8-tier1",
+			xaBeLeafStcDrvTier(
+				xaBeLeafFxReadu8(),
+				"rdu8",
+				[]any{alCons("p", "c-ptr")},
+				"i64",
+				"x86-64-pc-windows-msvc",
+			),
+			1,
+		},
+		[]any{
+			"win64-t2-read-u8-tier1",
+			xaBeLeafStcDrvTier(xaBeLeafFxReadu8(), "rdu8", []any{alCons("p", "c-ptr")}, "i64", "win64-t2"),
+			1,
+		},
+		[]any{
+			"win64-arg-regs-int-f64-int-f64",
+			xaBeX64LeafArgRegs(
+				[]any{alCons("x", "i64"), alCons("a", "f64"), alCons("y", "i64"), alCons("b", "f64")},
+				true,
+				0,
+				0,
+				0,
+				nil,
+			),
+			[]any{
+				alCons(alSym("g"), 1),
+				alCons(alSym("f"), 1),
+				alCons(alSym("g"), 8),
+				alCons(alSym("f"), 3),
+			},
+		},
+		[]any{
+			"win64-arg-regs-f64-f64-f64-int",
+			xaBeX64LeafArgRegs(
+				[]any{alCons("a", "f64"), alCons("b", "f64"), alCons("c", "f64"), alCons("x", "i64")},
+				true,
+				0,
+				0,
+				0,
+				nil,
+			),
+			[]any{
+				alCons(alSym("f"), 0),
+				alCons(alSym("f"), 1),
+				alCons(alSym("f"), 2),
+				alCons(alSym("g"), 9),
+			},
+		},
+		[]any{
+			"sysv-arg-regs-int-f64-int-f64",
+			xaBeX64LeafArgRegs(
+				[]any{alCons("x", "i64"), alCons("a", "f64"), alCons("y", "i64"), alCons("b", "f64")},
+				nil,
+				0,
+				0,
+				0,
+				nil,
+			),
+			[]any{
+				alCons(alSym("g"), 7),
+				alCons(alSym("f"), 0),
+				alCons(alSym("g"), 6),
+				alCons(alSym("f"), 1),
+			},
+		},
+	}
+}
+
+// Tier the full x86-64 leaf driver `xa-be-x64-leaf-u-try` selects for fixture src exported as c-sym with C params cps
+// and return cret on target tgt (`"win64-t2"`: Win64 with the opt-in marker): 1 or 2, or 0 for the general trampoline.
+func xaBeLeafStcDrvTier(src any, cSym any, cps any, cret any, tgt any) any {
+	f := xaBeLeafStFn(src, "")
+	d := xaFfiMkExport(cSym, alStr(xaAirFnName(f)), cps, cret)
+	td0 := xaTgtLookup(func() any { if alEqual(tgt, "win64-t2") { return "x86-64-pc-windows-msvc" }; return tgt }())
+	cl := xaBeX64LeafUTry(
+		d,
+		"f",
+		alPut(map[any]any{}, "f", []any{f}),
+		func() any { if alEqual(tgt, "win64-t2") { return xaTgtWithWin64LeafTier2(td0) }; return td0 }(),
+	)
+	if (cl == nil) {
+		return 0
+	} else {
+		return alVecRef(cl, 3)
 	}
 }
 

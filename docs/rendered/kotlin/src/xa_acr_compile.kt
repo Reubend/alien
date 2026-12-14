@@ -4116,6 +4116,7 @@ fun xaAcrCompileX64ObjCli(): Any? {
     val _chk1 = if (stringp(outObj) && outObj.size > 0L) true else error("xa-acr-compile-x64-obj-cli: missing --out-obj <path.o>")
     val _chk2 = if (stringp(filePath) && filePath.size > 0L) true else error("xa-acr-compile-x64-obj-cli: missing --file <path.aln>")
     val _chk3 = if (opts["lib-tc"] != null) error("Target error: --acr cannot be combined with --lib-tc=" + opts["lib-tc"]) else true
+    val _chk3w = if (opts["win64-leaf-tier2"] != null) error("Target error: --acr cannot be combined with --win64-leaf-tier2") else true
     val forms = xaObjReadFormsLoop(listOf(filePath), null)
     return xaAcrObjWriteOutputs(
         opts,

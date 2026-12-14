@@ -1628,6 +1628,11 @@ function xaAcrCompileA64ObjCli() {
       ? (() => { throw new Error(("Target error: --acr cannot be combined with --lib-tc=" + (opts.get("lib-tc") ?? null))); })()
       : true
   );
+  const _chkW64 = (
+    al_truthy((opts.get("win64-leaf-tier2") ?? null))
+      ? (() => { throw new Error("Target error: --acr cannot be combined with --win64-leaf-tier2"); })()
+      : true
+  );
   const _chk3 = xaAcrA64CheckObjTarget(tgt);
   const forms = xaObjReadFormsLoop([filePath], null);
   return xaAcrObjWriteOutputs(

@@ -996,9 +996,12 @@ xac_unsupported_xao_flags_err(Opts, Mode) ->
                                         true -> (Mode ++ " does not support --lib-prefix");
                                         false -> case (not al_null(maps:get("lib-tc", Opts, nil))) of
                                             true -> (Mode ++ " does not support --lib-tc");
-                                            false -> case al_truthy(maps:get("freestanding", Opts, nil)) of
-                                                true -> (Mode ++ " does not support --freestanding");
-                                                false -> nil
+                                            false -> case al_truthy(maps:get("win64-leaf-tier2", Opts, nil)) of
+                                                true -> (Mode ++ " does not support --win64-leaf-tier2");
+                                                false -> case al_truthy(maps:get("freestanding", Opts, nil)) of
+                                                    true -> (Mode ++ " does not support --freestanding");
+                                                    false -> nil
+                                                end
                                             end
                                         end
                                     end

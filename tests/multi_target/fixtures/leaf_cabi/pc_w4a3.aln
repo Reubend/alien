@@ -3,7 +3,7 @@
 ;;; Tests #10, #11, #15a).
 ;;; Build: alien -O2 --lib --strict-c-abi --strict-types --caps ffi --target <tgt> --out-obj <out> --file pc_w4a3.aln
 
-;; 10 signed i64 args (`tagged-61-signed` stack guards + Tier-2 pre-effect overflow bailout on SysV/Android/AArch64; Win64 declines).
+;; 10 signed i64 args (`tagged-61-signed` stack guards + Tier-2 pre-effect overflow bailout on SysV/Android/AArch64; Win64 with --win64-leaf-tier2).
 (def stk-i64-10 ((a int) (b int) (c int) (d int) (e int) (f int) (g int) (h int) (i int) (j int)) -> int
   (+ (+ (+ a b) (+ c d)) (+ (+ (+ e f) (+ g h)) (+ i j))))
 (export-c "stk_i64_10" stk-i64-10
@@ -15,7 +15,7 @@
 (export-c "stk_i32_7" stk-i32-7
   ((a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (g i32)) -> i64)
 
-;; Tier-2 variant of 7th signed i32 with pre-effect bailout on NULL c-ptr (Tier 2 SysV/Android/AArch64; Win64 declines).
+;; Tier-2 variant of 7th signed i32 with pre-effect bailout on NULL c-ptr (Tier 2 SysV/Android/AArch64; Win64 with --win64-leaf-tier2).
 (def stk-i32-7-t2 ((p int) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64)) -> i64 (!ffi)
   (fx+ (ffi-read-u8 p 0) (fx+ (fx+ b c) (fx+ (fx+ d e) (fx+ f g)))))
 (export-c "stk_i32_7_t2" stk-i32-7-t2
@@ -82,7 +82,7 @@
 (export-c "stk_press_10" stk-press-10
   ((a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (g i32) (h i32) (i i32) (j i32)) -> i64)
 
-;; High-pressure 10-arg Tier-2 stack leaf exercising <cs> save/restore + arg_save + NULL c-ptr bailout (SysV/Android/AArch64; Win64 declines).
+;; High-pressure 10-arg Tier-2 stack leaf exercising <cs> save/restore + arg_save + NULL c-ptr bailout (SysV/Android/AArch64; Win64 with --win64-leaf-tier2).
 (def stk-press-10-t2 ((p int) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64)) -> i64 (!ffi)
   (let* ((a (ffi-read-u8 p 0))
          (s1 (fx+ (fx* a b) (fx* c d))) (s2 (fx+ (fx* e f) (fx* g h))) (s3 (fx+ (fx* i j) (fx* a c)))

@@ -2880,7 +2880,11 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   const auto r9 = al_cons((al_truthy(al_get(opts, "no-shake")) ? "--no-shake" : "--shake"), r8);
   const auto r10 = xac_push_opt_flag(
     xac_push_opt_flag(
-      xac_push_opt_flag(r9, "--strict-c-abi", al_get(opts, "strict-c-abi")),
+      xac_push_opt_flag(
+        xac_push_opt_flag(r9, "--strict-c-abi", al_get(opts, "strict-c-abi")),
+        "--win64-leaf-tier2",
+        al_get(opts, "win64-leaf-tier2")
+      ),
       "--check-contracts",
       al_get(opts, "check-contracts")
     ),

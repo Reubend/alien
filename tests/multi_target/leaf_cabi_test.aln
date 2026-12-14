@@ -34,8 +34,8 @@
 ;;;     4A1e. Backend self-tests: clone-context leaf_bail lowering, final-MIR tiers on real kernels (both ISAs), checked
 ;;;           frame descriptor and templates, MIR allowlist negatives, may-write flag classifiers, prefix
 ;;;           classification, division W1/W2 witnesses, the Win64 xa_lf_fast_ unwind close, final-stream negatives.
-;;;     4A1f. Per-target tiers in the three-symbol layout (Tier 2 framed bailouts on SysV, Android and AArch64; Win64
-;;;           Tier 2 declines; a register-pressure kernel is a framed Tier-1 leaf with callee-saved registers).
+;;;     4A1f. Per-target tiers in the three-symbol layout (Tier 2 framed bailouts on SysV, Android, AArch64 and Win64;
+;;;           a register-pressure kernel is a framed Tier-1 leaf with callee-saved registers).
 ;;;     4A1g. Win64 framed-leaf SEH record (PUSH_NONVOL + ALLOC, no SET_FPREG).
 ;;;     4A1h. .note.alien.leaf metadata kept by -g, -O2 vs -O2 -g code identity, descriptor-driven CFI rows.
 ;;;     4A1i. Live x86-64 SysV and Android C hosts (bailouts reproduce the slow path; nonvolatiles preserved).
@@ -775,6 +775,11 @@
 ;; Compile `src` for `target` with extra flags into `obj`, recording a check.
 (def- lc-build ((st (list i64)) (alien str) (src str) (target str) (flags (list str)) (obj str) (tag str))
     -> (list i64) (!io !fs-ro !exec)
+  (lc-build-raw st alien src target (if (and (equal target "x86-64-pc-windows-msvc") (fx< (string-find tag "default" 0) 0))
+                                      (cons "--win64-leaf-tier2" flags) flags) obj tag))
+;; Build without the Win64 Tier-2 opt-in that `lc-build` adds (tags containing "default" also skip it).
+(def- lc-build-raw ((st (list i64)) (alien str) (src str) (target str) (flags (list str)) (obj str) (tag str))
+    -> (list i64) (!io !fs-ro !exec)
   (let ((r (lc-run (append (list alien "--target" target) (append flags (list "--out-obj" obj "--file" src))))))
     (if (not (fx= (at r 0) 0)) (print (cat "    " (s/trim (at r 2)))) nil)
     (lc-chk st (cat "build " tag) (fx= (at r 0) 0))))
@@ -964,11 +969,40 @@
 (def- lc-pb-has-b-p ((xs (list any))) -> bool
   (cond ((null xs) nil) ((equal (car (car xs)) "b") t) (t (lc-pb-has-b-p (cdr xs)))))
 
-;; Expected tiers: SysV / Android / AArch64 (Tier 2 framed bailouts), Win64 (Tier 2 declines until its live gate).
-(def- lc-pb-want-sysv () -> (list any)
+;; Expected tiers on every target: Tier 2 framed bailouts on SysV, Android, AArch64 and Win64 (built with the
+;; `--win64-leaf-tier2` opt-in by `lc-build`; `lc-pb-target-default` checks the fail-closed default).
+;; `--win64-leaf-tier2` is rejected (nonzero exit) outside `x86-64-pc-windows-msvc --lib` object builds: another
+;; target, a Win64 object without --lib, an executable, a run, --check-only, and --acr.
+(def- lc-w64-flag-rejections ((st (list i64)) (alien str) (src str) (dir str)) -> (list i64) (!io !fs-ro !exec)
+  (let* ((o (cat dir "/w64flag.o"))
+         (cases (list (list "x86-64-linux --lib --out-obj" (list "--target" "x86-64-linux" "--lib" "--out-obj" o))
+                      (list "x86-64-pc-windows-msvc --out-obj without --lib" (list "--target" "x86-64-pc-windows-msvc" "--out-obj" o))
+                      (list "--out-elf" (list "--out-elf" (cat dir "/w64flag.elf")))
+                      (list "--run" (list "--run" "add1-int-pure"))
+                      (list "--check-only" (list "--check-only"))
+                      (list "x86-64-linux --acr --lib --out-obj" (list "--target" "x86-64-linux" "--acr" "--lib" "--out-obj" o)))))
+    (lc-w64-flag-loop st alien src cases)))
+(def- lc-w64-flag-loop ((st (list i64)) (alien str) (src str) (cases (list any))) -> (list i64) (!io !fs-ro !exec)
+  (if (null cases)
+    st
+    (let* ((c (car cases))
+           (r (lc-run (append (list alien "--win64-leaf-tier2" "--file" src) (nth 1 c)))))
+      (lc-w64-flag-loop (lc-chk st (cat "--win64-leaf-tier2 rejected with " (nth 0 c))
+                          (and (not (fx= (at r 0) 0)) (s/contains (cat (at r 1) (at r 2)) "--win64-leaf-tier2")))
+        alien src (cdr cases)))))
+
+;; Without `--win64-leaf-tier2`, a Win64 build keeps its Tier-2 kernels on the general trampoline (fail-closed default).
+(def- lc-pb-target-default ((st (list i64)) (alien str) (od str) (src str) (dir str)) -> (list i64) (!io !fs-ro !exec)
+  (let* ((obj (cat dir "/pb_win64_default.o"))
+         (s1 (lc-build st alien src "x86-64-pc-windows-msvc" (list "-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi")
+               obj "x86-64-pc-windows-msvc Part B kernels (default, no Tier-2 opt-in)"))
+         (r (lc-run (list od "-d" "--no-show-raw-insn" obj))))
+    (lc-pb-tiers s1 "x86-64-pc-windows-msvc default" (s/split-lines (at r 1))
+      (list (list "pkt_parse" 1) (list "add1_int_pure" 0) (list "read_u8" 1) (list "write_i32" 0) (list "u64_mix" 1)
+            (list "noop_alloc" 0) (list "press" 1)))))
+
+(def- lc-pb-want () -> (list any)
   (list (list "pkt_parse" 1) (list "add1_int_pure" 2) (list "read_u8" 1) (list "write_i32" 2) (list "u64_mix" 1) (list "noop_alloc" 0) (list "press" 1)))
-(def- lc-pb-want-win64 () -> (list any)
-  (list (list "pkt_parse" 1) (list "add1_int_pure" 0) (list "read_u8" 1) (list "write_i32" 0) (list "u64_mix" 1) (list "noop_alloc" 0) (list "press" 1)))
 
 ;; Live x86-64 C host: fast values, Tier-2 bailouts (overflow, range, NULL) reproduce the slow path exactly, the
 ;; framed callee-saved leaf preserves every C nonvolatile and matches a reference over 100000 random inputs.
@@ -1006,11 +1040,13 @@
          (gcc (lc-tool "GCC" '("gcc") '("/usr/bin/gcc"))))
     (if (or (null od) (null ro) (null dd) (null gcc))
       (lc-skip s1 "4A1f-4A1i Part B object, unwind and live groups" "llvm-objdump, llvm-readobj, llvm-dwarfdump or gcc")
-      (let* ((s2 (lc-pb-target s1 alien od src dir "x86-64-linux" (lc-pb-want-sysv)))
-             (s3 (lc-pb-target s2 alien od src dir "x86-64-linux-android" (lc-pb-want-sysv)))
-             (s4 (lc-pb-target s3 alien od src dir "x86-64-pc-windows-msvc" (lc-pb-want-win64)))
-             (s5 (lc-pb-target s4 alien od src dir "aarch64-linux" (lc-pb-want-sysv)))
-             (s6 (lc-pb-target s5 alien od src dir "aarch64-apple-darwin" (lc-pb-want-sysv)))
+      (let* ((s2 (lc-pb-target s1 alien od src dir "x86-64-linux" (lc-pb-want)))
+             (s3 (lc-pb-target s2 alien od src dir "x86-64-linux-android" (lc-pb-want)))
+             (s4a (lc-pb-target s3 alien od src dir "x86-64-pc-windows-msvc" (lc-pb-want)))
+             (s4b (lc-pb-target-default s4a alien od src dir))
+             (s4 (lc-w64-flag-rejections s4b alien src dir))
+             (s5 (lc-pb-target s4 alien od src dir "aarch64-linux" (lc-pb-want)))
+             (s6 (lc-pb-target s5 alien od src dir "aarch64-apple-darwin" (lc-pb-want)))
              (s7 (lc-pb-unwind s6 alien ro dd src dir)))
         (lc-pb-a64-live (lc-pb-live s7 gcc dir) dir)))))
 

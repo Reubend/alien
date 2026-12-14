@@ -1463,6 +1463,11 @@ def xa_acr_compile_a64_obj_cli():
         if (not (opts.get("lib-tc") is None))
         else True
     )
+    _chk_w64 = (
+        raise_err("Target error: --acr cannot be combined with --win64-leaf-tier2")
+        if al_truthy(opts.get("win64-leaf-tier2"))
+        else True
+    )
     _chk3 = xa_acr_a64_check_obj_target(tgt)
     forms = xa_obj_read_forms_loop([file_path], None)
     return xa_acr_obj_write_outputs(

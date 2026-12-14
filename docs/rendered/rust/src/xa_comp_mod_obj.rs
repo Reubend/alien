@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 212 fns, 0 structs | 24 effectful]
+// [Alien pure view (rust) | 213 fns, 0 structs | 24 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3494,6 +3494,8 @@ pub fn xa_obj_cli_parse(av: Val, opts: Val) -> Val {
             xa_obj_cli_parse(rest, map_put(opts_2, "tc", sym("strict")))
         } else if (a == "--strict-c-abi") {
             xa_obj_cli_parse(rest, map_put(opts_2, "strict-c-abi", true))
+        } else if (a == "--win64-leaf-tier2") {
+            xa_obj_cli_parse(rest, map_put(opts_2, "win64-leaf-tier2", true))
         } else if (a == "--shake") {
             xa_obj_cli_parse(rest, map_put(opts_2, "shake", true))
         } else if (a == "--no-shake") {
@@ -3664,6 +3666,28 @@ pub fn xa_tgt_with_tc_r15(td: Val) -> Val {
     }
 }
 
+/// Return target descriptor td with the Win64 Tier-2 leaf opt-in tag on its implementation chain (slot 7), keeping
+/// every other slot (Section 7.7 of docs/ALIEN-LEAF-CABI-DESIGN.md).
+pub fn xa_tgt_with_win64_leaf_tier2(td: Val) -> Val {
+    if (td.is_none() || al_truthy(&(xa_tgt_impl_has_p(nth(7, td), "win64-leaf-tier2")))) {
+        td
+    } else {
+        xa_append_fast(
+            vec![
+                nth(0, td),
+                nth(1, td),
+                nth(2, td),
+                nth(3, td),
+                nth(4, td),
+                nth(5, td),
+                nth(6, td),
+                cons("win64-leaf-tier2", nth(7, td))
+            ],
+            tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
+        )
+    }
+}
+
 /// Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 // local
 // !caps: (!io !fs !exec !try !jit)
@@ -3724,7 +3748,13 @@ pub fn xa_compile_air_obj_cli_opts(opts: Val) -> Val {
     let fs_p = (!opts.get("freestanding").is_none());
     let lib_tc = opts.get("lib-tc");
     let _ltchk = (if lib_tc.is_none() { true } else { (if (!al_truthy(&(lib_p))) { panic!("{}", "Target error: --lib-tc requires --lib") } else { (if (!(tname == "x86-64-linux")) { panic!("{}", concat("Target error: --lib-tc is only supported on x86-64-linux --lib, got ", tname.to_string())) } else { (if al_truthy(&(fs_p)) { panic!("{}", "Target error: --lib-tc cannot be combined with --freestanding") } else { true }) }) }) });
-    let td0b = (if (lib_tc == "r15") { xa_tgt_with_tc_r15(td0) } else { td0 });
+    let w64t2 = opts.get("win64-leaf-tier2");
+    let _w64chk = if (al_truthy(&(w64t2)) && (!(al_truthy(&(lib_p)) && (tname == "x86-64-pc-windows-msvc")))) {
+        panic!("{}", "Target error: --win64-leaf-tier2 requires --lib on x86-64-pc-windows-msvc")
+    } else {
+        true
+    };
+    let td0b = (if (lib_tc == "r15") { xa_tgt_with_tc_r15(td0) } else { (if al_truthy(&(w64t2)) { xa_tgt_with_win64_leaf_tier2(td0) } else { td0 }) });
     let adbg = (if opts.get("debug-comp-dir").is_none() { None } else { (if (al_truthy(&(xa_tgt_apple_p(td0b))) ||
         al_truthy(&(xa_tgt_android_p(td0b))) ||
         al_truthy(&(xa_tgt_coff_p(td0b))) ||

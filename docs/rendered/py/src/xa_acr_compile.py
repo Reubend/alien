@@ -2746,6 +2746,11 @@ def xa_acr_compile_x64_obj_cli():
         if (not (opts.get("lib-tc") is None))
         else True
     )
+    _chk3w = (
+        raise_err("Target error: --acr cannot be combined with --win64-leaf-tier2")
+        if al_truthy(opts.get("win64-leaf-tier2"))
+        else True
+    )
     forms = xa_obj_read_forms_loop([file_path], None)
     return xa_acr_obj_write_outputs(opts, out_obj, xa_acr_compile_x64_obj_td_fpc(forms, tgt, o2, True, lib_p, lib_pfx, xa_obj_main_nursery_bytes_td(opts.get("gc-size"), xa_tgt_lookup(tgt)), opts.get("fp-contract")))
 

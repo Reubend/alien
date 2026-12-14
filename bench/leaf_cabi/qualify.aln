@@ -74,19 +74,22 @@
   (or (null want) (and (q-rec-tier-is recs (nth 0 (car want)) (nth 1 (car want))) (q-cover-loop recs (cdr want)))))
 (def- q-rec-tier-is (recs nm tier) (cond ((null recs) nil) ((equal (q-r-name (car recs)) nm) (fx= (q-r-tier (car recs)) tier)) (t (q-rec-tier-is (cdr recs) nm tier))))
 
-;; Wave 4A-2 expected tiers of the Section 6.1 kernels. Win64 declines Tier 2 until its live RtlVirtualUnwind gate;
-;; u64_hash_16 and buf_diff_32 qualify as Tier 1 across all 8 targets via Wave 4A-2 helper splicing.
+;; Wave 4A-2 expected tiers of the Section 6.1 kernels, identical on all 8 targets (Win64 objects are built with the
+;; `--win64-leaf-tier2` opt-in); u64_hash_16 and buf_diff_32 qualify as Tier 1 via Wave 4A-2 helper splicing.
 (def- q-want (target)
-  (let ((w64 (equal target "x86-64-pc-windows-msvc")))
-    (list (list "pkt_parse" 1) (list "u64_hash_16" 1) (list "buf_diff_32" 1) (list "add1_int_pure" (if w64 0 2)) (list "read_u8" 1)
-          (list "write_i32" (if w64 0 2)) (list "u64_mix" 1) (list "noop_alloc" 0))))
+  (list (list "pkt_parse" 1) (list "u64_hash_16" 1) (list "buf_diff_32" 1) (list "add1_int_pure" 2) (list "read_u8" 1)
+        (list "write_i32" 2) (list "u64_mix" 1) (list "noop_alloc" 0)))
 (def- q-targets ()
   '("x86-64-linux" "x86-64-linux-android" "x86-64-pc-windows-msvc" "aarch64-linux" "aarch64-linux-android"
     "aarch64-apple-darwin" "aarch64-apple-ios" "aarch64-apple-ios-sim"))
 (def- q-apple-p (target) (s/contains target "-apple-"))
 
 ;; Build src for target through the object CLI with the Section 6.1 flags plus extra: true on success.
-(def- q-build (comp src target out extra) (!fs-ro !exec) (q-build-via comp "xa-compile-air-obj-cli" src target out extra))
+(def- q-build (comp src target out extra) (!fs-ro !exec)
+  (q-build-via comp "xa-compile-air-obj-cli" src target out (q-append (q-w64-optin target) extra)))
+;; Win64 objects opt in to Tier-2 bailout leaves (`--win64-leaf-tier2`), so every target expects the same tiers;
+;; `q-w64-default-off` gates the fail-closed default separately.
+(def- q-w64-optin (target) (if (equal target "x86-64-pc-windows-msvc") (list "--win64-leaf-tier2") nil))
 ;; The same build through the compiler entry entry (the hosted object CLI, or a harness-only twin of it).
 (def- q-build-via (comp entry src target out extra) (!fs-ro !exec)
   (fx= (at (q-run (q-append (list comp "--call" entry "--" "--target" target "--out-obj" out "--lib" "-O2"
@@ -208,6 +211,7 @@
               (dir-w4c (sh/mktemp-dir "leaf-qualify-w4c"))
               (dir-w4d (sh/mktemp-dir "leaf-qualify-w4d"))
               (dir-w4e (sh/mktemp-dir "leaf-qualify-w4e"))
+              (dir-w4f3 (sh/mktemp-dir "leaf-qualify-w4f3"))
               (src (q-kernels-from-script (q-script-path)))
               (w4a3-src (q-w4a3-src-path))
               (w4c-src (q-w4c-src-path))
@@ -219,13 +223,17 @@
               (st1b (if self-only st1 (q-w4a3-matrix st1 comp od dd dir-w4a3 w4a3-src (q-targets))))
               (st1c (if self-only st1b (q-w4c-matrix st1b comp od dd dir-w4c w4c-src (q-targets))))
               (st1d (if self-only st1c (q-w4d-matrix st1c comp od dd dir-w4d w4d-src (q-targets))))
-              (st1e (if self-only st1d (q-w4e-matrix st1d comp od dd dir-w4e w4e-src (q-targets))))
-              (st2 (q-self-tests st1e comp od dd dir src)))
+              (st1e0 (if self-only st1d (q-w4e-matrix st1d comp od dd dir-w4e w4e-src (q-targets))))
+              (st1e (if self-only st1e0 (q-w4f3-matrix st1e0 comp od dd dir-w4f3 (q-w4f3-src-path) (q-targets))))
+              (st1g (if self-only st1e (q-w4f3cap-matrix st1e comp od dd dir-w4f3 (q-w4f3cap-src-path) (q-targets))))
+              (st1f (if self-only st1g (q-w64-default-off st1g comp od dd dir-w4f3 src)))
+              (st2 (q-self-tests st1f comp od dd dir src)))
          (sh/rm-rf dir)
          (sh/rm-rf dir-w4a3)
          (sh/rm-rf dir-w4c)
          (sh/rm-rf dir-w4d)
          (sh/rm-rf dir-w4e)
+         (sh/rm-rf dir-w4f3)
          (print (cat "=== qualify: PASS=" (str (nth 0 st2)) " FAIL=" (str (nth 1 st2)) " ==="))
          (if (fx= (nth 1 st2) 0) 0 1))))))
 
@@ -244,13 +252,13 @@
   (let ((ov (sh/getenv "LEAF_W4A3_SRC")))
     (if (and (stringp ov) (fx> (len ov) 0)) ov (q-w4a3-from-script (q-script-path)))))
 
-;; Expected tiers of Wave 4A-3 stack-arg fixture `pc_w4a3.aln` across all 8 targets (including Android x2 & Apple Mach-O x3).
+;; Expected tiers of Wave 4A-3 stack-arg fixture `pc_w4a3.aln`, identical on all 8 targets (Android x2, Win64 COFF,
+;; Apple Mach-O x3).
 (def- q-w4a3-want (target)
-  (let ((w64 (equal target "x86-64-pc-windows-msvc")))
-    (list (list "stk_i64_10" (if w64 0 2)) (list "stk_i32_7" 1) (list "stk_i32_7_t2" (if w64 0 2)) (list "stk_u64_tag7" 1)
-          (list "stk_u64_raw7" 1) (list "stk_f64_sum8" 1) (list "stk_f64_10" 1) (list "stk_apple_pack" 1)
-          (list "stk_mixed_10" 1) (list "stk_t2_bail10" (if w64 0 2)) (list "stk_press_10" 1)
-          (list "stk_press_10_t2" (if w64 0 2)) (list "stk_neg_11" 1))))
+  (list (list "stk_i64_10" 2) (list "stk_i32_7" 1) (list "stk_i32_7_t2" 2) (list "stk_u64_tag7" 1)
+        (list "stk_u64_raw7" 1) (list "stk_f64_sum8" 1) (list "stk_f64_10" 1) (list "stk_apple_pack" 1)
+        (list "stk_mixed_10" 1) (list "stk_t2_bail10" 2) (list "stk_press_10" 1)
+        (list "stk_press_10_t2" 2) (list "stk_neg_11" 1)))
 
 ;; Qualify Wave 4A-3 stack-arg leaves across all 8 targets (ELF, Android ELF, COFF, and Apple Mach-O with twin/manifest).
 ;; Fails closed with `[FAIL]` if the fixture path cannot be resolved (Sol-R2-L2; never silently skips).
@@ -278,14 +286,13 @@
 
 ;; Expected tiers of Wave 4C fixture `pc_w4c.aln` across all 8 targets (ELF, Android ELF, COFF, Apple Mach-O x3).
 (def- q-w4c-want (target)
-  (let ((w64 (equal target "x86-64-pc-windows-msvc")))
-    (list (list "w4c_fsm_140" 1) (list "w4c_varint_dec" 1) (list "w4c_pkt_hdr_parse" 1)
-          (list "w4c_hash_chunk4" 1) (list "w4c_bigint_bounds" 1)
-          (list "w4c_add_bail" (if w64 0 2)) (list "w4c_sub_bail" (if w64 0 2))
-          (list "w4c_mul_bail" (if w64 0 2)) (list "w4c_div_bail" (if w64 0 2)) (list "w4c_mod_bail" (if w64 0 2))
-          (list "w4c_div_chain" (if w64 0 2)) (list "w4c_clamped_div" (if w64 0 2))
-          (list "w4c_pos_div_t1" 1) (list "w4c_checked_div_t1" 1) (list "w4c_cold_str_t1" 1)
-          (list "w4c_neg_post_effect_ovf" 0))))
+  (list (list "w4c_fsm_140" 1) (list "w4c_varint_dec" 1) (list "w4c_pkt_hdr_parse" 1)
+        (list "w4c_hash_chunk4" 1) (list "w4c_bigint_bounds" 1)
+        (list "w4c_add_bail" 2) (list "w4c_sub_bail" 2)
+        (list "w4c_mul_bail" 2) (list "w4c_div_bail" 2) (list "w4c_mod_bail" 2)
+        (list "w4c_div_chain" 2) (list "w4c_clamped_div" 2)
+        (list "w4c_pos_div_t1" 1) (list "w4c_checked_div_t1" 1) (list "w4c_cold_str_t1" 1)
+        (list "w4c_neg_post_effect_ovf" 0)))
 
 ;; Qualify Wave 4C coverage-unlock leaves across all 8 targets (fails closed if fixture missing).
 (def- q-w4c-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
@@ -312,12 +319,11 @@
 
 ;; Expected tiers of Wave 4D fixture `pc_w4d.aln` across all 8 targets (ELF, Android ELF, COFF, Apple Mach-O x3).
 (def- q-w4d-want (target)
-  (let ((w64 (equal target "x86-64-pc-windows-msvc")))
-    (list (list "w4d_u64_mix_mod" 1) (list "w4d_u64_mod7" 1) (list "w4d_u64_mod9" 1)
-          (list "w4d_u64_mod_max" 1) (list "w4d_mv_pair_hash" 1) (list "w4d_mv_tri_split" (if w64 0 2))
-          (list "w4d_bsearch_u32" 1) (list "w4d_ptr_len_scan" 1) (list "w4d_bigint_tag_bail" (if w64 0 2))
-          (list "w4d_args_12_sum" 1) (list "w4d_unrolled_diff" 1) (list "w4d_sel_bot" 1)
-          (list "w4d_neg_u64_escape" 0) (list "st2" (if w64 0 2)))))
+  (list (list "w4d_u64_mix_mod" 1) (list "w4d_u64_mod7" 1) (list "w4d_u64_mod9" 1)
+        (list "w4d_u64_mod_max" 1) (list "w4d_mv_pair_hash" 1) (list "w4d_mv_tri_split" 2)
+        (list "w4d_bsearch_u32" 1) (list "w4d_ptr_len_scan" 1) (list "w4d_bigint_tag_bail" 2)
+        (list "w4d_args_12_sum" 1) (list "w4d_unrolled_diff" 1) (list "w4d_sel_bot" 1)
+        (list "w4d_neg_u64_escape" 0) (list "st2" 2)))
 
 ;; Qualify Wave 4D coverage-unlock leaves across all 8 targets (fails closed if fixture missing).
 (def- q-w4d-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
@@ -342,20 +348,19 @@
   (let ((ov (sh/getenv "LEAF_W4E_SRC")))
     (if (and (stringp ov) (fx> (len ov) 0)) ov (q-w4e-from-script (q-script-path)))))
 
-;; Expected tiers of Wave 4E fixture `pc_w4e.aln` across all 8 targets (ELF, Android ELF, COFF, Apple Mach-O x3).
+;; Expected tiers of Wave 4E fixture `pc_w4e.aln` across all 8 targets (Win64 objects built with `--win64-leaf-tier2`).
 (def- q-w4e-want (target)
-  (let ((w64 (equal target "x86-64-pc-windows-msvc")))
-    (list (list "w4e_u64_range_partition" (if w64 0 2))
-          (list "w4e_struct_encode" (if w64 0 2))
-          (list "w4e_sketch_query" 1)
-          (list "w4e_verify_codes" 1)
-          (list "w4e_bool_decide" 1)
-          (list "w4e_guarded_div" (if w64 0 2))
-          (list "w4e_r8nc_fast_write" (if w64 0 2))
-          (list "w4e_neg_err_stub" 0)
-          (list "w4e_aligned_tier1" 1)
-          (list "w4e_neg_mixed_sort" 0)
-          (list "w4e_r7b_sib_false" 1))))
+  (list (list "w4e_u64_range_partition" 2)
+        (list "w4e_struct_encode" 2)
+        (list "w4e_sketch_query" 1)
+        (list "w4e_verify_codes" 1)
+        (list "w4e_bool_decide" 1)
+        (list "w4e_guarded_div" 2)
+        (list "w4e_r8nc_fast_write" 2)
+        (list "w4e_neg_err_stub" 0)
+        (list "w4e_aligned_tier1" 1)
+        (list "w4e_neg_mixed_sort" 0)
+        (list "w4e_r7b_sib_false" 1)))
 
 ;; Qualify Wave 4E coverage-unlock leaves across all 8 targets (fails closed if fixture missing).
 (def- q-w4e-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
@@ -368,6 +373,65 @@
     (progn
       (print (cat "=== W4E " (car ts) " ==="))
       (q-w4e-matrix-loop (q-gate-target st comp od dd dir src (car ts) (q-w4e-want (car ts))) comp od dd dir src (cdr ts)))))
+
+;; Resolve the Wave 4F-3 fixture path relative to the script's repository root (independent of CWD).
+(def- q-w4f3-src-path () (!fs-ro !exec)
+  (let ((ov (sh/getenv "LEAF_W4F3_SRC")))
+    (if (and (stringp ov) (fx> (len ov) 0))
+      ov
+      (cat (sh/dirname (sh/dirname (sh/abs-path (sh/dirname (q-script-path))))) "/tests/multi_target/fixtures/leaf_cabi/pc_w4f3.aln"))))
+
+;; Expected tiers of Wave 4F-3 fixture `pc_w4f3.aln` (f64 register arguments at Win64 positions unlike their FP count):
+;; Tier 2 everywhere except `w4f3_pfv` on AArch64.
+(def- q-w4f3-want (target)
+  (list (list "w4f3_fm2" 2) (list "w4f3_f3i" 2) (list "w4f3_pfv" (if (s/contains target "aarch64") 0 2)) (list "w4f3_f5" 2)
+        (list "w4f3_big_frame" 2)))
+
+;; Qualify the Wave 4F-3 leaves across all 8 targets (fails closed if the fixture is missing).
+(def- q-w4f3-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
+  (cond
+    ((or (not (stringp src)) (not (sh/file-p src)))
+     (q-chk st (cat "W4F3 fixture missing (fail-closed): " (if (stringp src) src "<nil>")) nil))
+    ((null ts) st)
+    (t (progn
+         (print (cat "=== W4F3 " (car ts) " ==="))
+         (q-w4f3-matrix (q-gate-target st comp od dd dir (sh/abs-path src) (car ts) (q-w4f3-want (car ts))) comp od dd dir src (cdr ts))))))
+
+;; Wave 4F-3 frame-cap boundary fixture `pc_w4f3_cap.aln`: `w4f3_cap_in` (N = 1016 B) is Win64 Tier 2 under the
+;; opt-in, `w4f3_cap_out` (N = 1032 B) exceeds the 1024 B Win64 Tier-2 cap and declines there; both stay Tier 2 on
+;; the other x86-64 targets and keep the general trampoline on AArch64.
+(def- q-w4f3cap-src-path () (!fs-ro !exec)
+  (let ((ov (sh/getenv "LEAF_W4F3CAP_SRC")))
+    (if (and (stringp ov) (fx> (len ov) 0))
+      ov
+      (cat (sh/dirname (sh/dirname (sh/abs-path (sh/dirname (q-script-path))))) "/tests/multi_target/fixtures/leaf_cabi/pc_w4f3_cap.aln"))))
+(def- q-w4f3cap-want (target)
+  (let ((a64 (s/contains target "aarch64")) (w64 (equal target "x86-64-pc-windows-msvc")))
+    (list (list "w4f3_cap_in" (if a64 0 2)) (list "w4f3_cap_out" (if (or a64 w64) 0 2)))))
+(def- q-w4f3cap-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
+  (cond
+    ((or (not (stringp src)) (not (sh/file-p src)))
+     (q-chk st (cat "W4F3 cap fixture missing (fail-closed): " (if (stringp src) src "<nil>")) nil))
+    ((null ts) st)
+    (t (progn
+         (print (cat "=== W4F3 cap " (car ts) " ==="))
+         (q-w4f3cap-matrix (q-gate-target st comp od dd dir (sh/abs-path src) (car ts) (q-w4f3cap-want (car ts)))
+           comp od dd dir src (cdr ts))))))
+
+;; The fail-closed Win64 default: without `--win64-leaf-tier2` the Section 6.1 Tier-2 kernels keep the general
+;; trampoline on x86-64-pc-windows-msvc, and the object still passes every Section 6.3 rule.
+(def- q-w64-default-off (st comp od dd dir src) (!io !fs !fs-ro !exec)
+  (let* ((o (cat dir "/q_w64_default.o"))
+         (ok (q-build-via comp "xa-compile-air-obj-cli" src "x86-64-pc-windows-msvc" o nil))
+         (s1 (q-chk st "x86-64-pc-windows-msvc default (no --win64-leaf-tier2): object builds" ok)))
+    (if (not ok)
+      s1
+      (progn
+        (print "=== Win64 default (no Tier-2 opt-in) ===")
+        (q-gate-obj s1 "x86-64-pc-windows-msvc default -O2" od dd o
+          (list (list "pkt_parse" 1) (list "u64_hash_16" 1) (list "buf_diff_32" 1) (list "add1_int_pure" 0) (list "read_u8" 1)
+                (list "write_i32" 0) (list "u64_mix" 1) (list "noop_alloc" 0))
+          nil nil)))))
 
 ;; Parse `name=tier,name=tier` into `((name tier) ...)`.
 (def- q-parse-want (w) (q-parse-want-loop (s/split-char w ",") nil))
@@ -704,9 +768,12 @@
          (badc (q-w4c-matrix (list 0 0 'quiet) comp od dd dir (cat dir "/missing_pc_w4c.aln") (q-targets)))
          (badd (q-w4d-matrix (list 0 0 'quiet) comp od dd dir (cat dir "/missing_pc_w4d.aln") (q-targets)))
          (bade (q-w4e-matrix (list 0 0 'quiet) comp od dd dir (cat dir "/missing_pc_w4e.aln") (q-targets)))
-         (s2 (q-chk s1 "self-test w4a3/w4c/w4d/w4e: matrices fail closed on unresolved fixture paths (never silently skip)"
+         (badf (q-w4f3-matrix (list 0 0 'quiet) comp od dd dir (cat dir "/missing_pc_w4f3.aln") (q-targets)))
+         (wf (q-w4f3-src-path))
+         (s2 (q-chk s1 "self-test w4a3/w4c/w4d/w4e/w4f3: matrices fail closed on unresolved fixture paths (never silently skip)"
                (and (fx= (nth 0 bad) 0) (fx= (nth 1 bad) 1) (fx= (nth 0 badc) 0) (fx= (nth 1 badc) 1)
-                    (fx= (nth 0 badd) 0) (fx= (nth 1 badd) 1) (fx= (nth 0 bade) 0) (fx= (nth 1 bade) 1)))))
+                    (fx= (nth 0 badd) 0) (fx= (nth 1 badd) 1) (fx= (nth 0 bade) 0) (fx= (nth 1 bade) 1)
+                    (fx= (nth 0 badf) 0) (fx= (nth 1 badf) 1) (stringp wf) (sh/file-p wf)))))
     (if (equal (sh/getenv "LEAF_QUALIFY_IN_OOR_TEST") "1")
       s2
       (let* ((bdir (sh/dirname comp))

@@ -841,6 +841,54 @@ inline std::string al_read_file(const std::string&) { return {}; }
       true
     ),
     al_list(
+      "x64-desc-win64-tier2-1024",
+      xa_be_leaf_desc_ok_p(
+        xa_be_leaf_mk_desc("x86-64", "win64", true, nullptr, nullptr, int64_t{1024}, nullptr),
+        int64_t{2}
+      ),
+      true
+    ),
+    al_list(
+      "x64-desc-win64-tier2-1040",
+      xa_be_leaf_desc_ok_p(
+        xa_be_leaf_mk_desc("x86-64", "win64", true, nullptr, nullptr, int64_t{1040}, nullptr),
+        int64_t{2}
+      ),
+      nullptr
+    ),
+    al_list(
+      "x64-desc-win64-tier2-1032-cs1",
+      xa_be_leaf_desc_ok_p(
+        xa_be_leaf_mk_desc(
+          "x86-64",
+          "win64",
+          true,
+          nullptr,
+          sexp(int64_t{3}),
+          int64_t{1032},
+          nullptr
+        ),
+        int64_t{2}
+      ),
+      nullptr
+    ),
+    al_list(
+      "x64-desc-win64-tier1-1040",
+      xa_be_leaf_desc_ok_p(
+        xa_be_leaf_mk_desc("x86-64", "win64", true, nullptr, nullptr, int64_t{1040}, nullptr),
+        int64_t{1}
+      ),
+      true
+    ),
+    al_list(
+      "x64-desc-win64-tier1-3984",
+      xa_be_leaf_desc_ok_p(
+        xa_be_leaf_mk_desc("x86-64", "win64", true, nullptr, nullptr, int64_t{3984}, nullptr),
+        int64_t{1}
+      ),
+      true
+    ),
+    al_list(
       "x64-desc-rejects-4097",
       xa_be_leaf_desc_ok_p(
         xa_be_leaf_mk_desc("x86-64", "sysv", true, nullptr, nullptr, int64_t{4112}, nullptr),

@@ -436,6 +436,9 @@ private fun xacCheckOnlyConflictErr(opts: XacOpts): Any? {
         opts["lib-tc"] != null -> {
             return "--check-only cannot be combined with --lib-tc"
         }
+        opts["win64-leaf-tier2"] != null -> {
+            return "--check-only cannot be combined with --win64-leaf-tier2"
+        }
         opts["strict-c-abi"] != null -> {
             return "--check-only cannot be combined with --strict-c-abi"
         }
@@ -900,6 +903,9 @@ fun xacAcrConflictErr(opts: XacOpts): Any? {
         opts["lib-tc"] != null -> {
             return Pair("compile", "--acr cannot be combined with --lib-tc=" + opts["lib-tc"])
         }
+        opts["win64-leaf-tier2"] != null -> {
+            return Pair("compile", "--acr cannot be combined with --win64-leaf-tier2")
+        }
         (xacAcrObjTargetP(opts) != null && !(xacObjModeP(opts) != null)) -> {
             return Pair("compile", "--acr on " + opts["target"] + " builds " + xacAcrObjKind(opts) + " object: use --out-obj (or --link-*)")
         }
@@ -1183,6 +1189,9 @@ fun xacFirstMtFlag(opts: XacOpts): Any? {
         opts["lib-tc"] != null -> {
             return "--lib-tc"
         }
+        opts["win64-leaf-tier2"] != null -> {
+            return "--win64-leaf-tier2"
+        }
         opts["emit-header"] != null -> {
             return "--emit-header"
         }
@@ -1403,6 +1412,16 @@ fun xacMtConflictErr(opts: XacOpts): Any? {
         }
         (opts["lib-tc"] == "r15" && (opts["safe-jit"] != null || opts["sandbox"] != null)) -> {
             return Pair("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
+        }
+        (opts["win64-leaf-tier2"] != null &&
+            !(xacObjModeP(opts) != null && xacEffectiveLibP(opts) != null)) -> {
+            return Pair("cli", "--win64-leaf-tier2 requires --lib with --out-obj (or --link-shared/--link-staticlib)")
+        }
+        (opts["win64-leaf-tier2"] != null && !(tgt == "x86-64-pc-windows-msvc")) -> {
+            return Pair("cli", "--win64-leaf-tier2 is only supported on x86-64-pc-windows-msvc --lib; got " + tgt)
+        }
+        (opts["win64-leaf-tier2"] != null && opts["freestanding"] != null) -> {
+            return Pair("cli", "--win64-leaf-tier2 cannot be combined with --freestanding")
         }
         (opts["emit-header"] != null && !(xacObjModeP(opts) != null)) -> {
             return Pair("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")

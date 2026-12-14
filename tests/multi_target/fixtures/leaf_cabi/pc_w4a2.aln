@@ -87,7 +87,7 @@
     -1))
 (export-c "b1_countdown" b1-countdown ((p c-ptr) (n i32)) -> i64)
 
-;; B1: helper with Tier-2 overflow bailout (Tier 2 on POSIX/AArch64; Win64 declines).
+;; B1: helper with Tier-2 overflow bailout (Tier 2 on POSIX and AArch64; Win64 with --win64-leaf-tier2).
 (def- helper-ovf ((a int) (b int)) -> int (+ (+ a b) 1))
 (def b1-helper-t2 ((a int) (b int)) -> int (helper-ovf a b))
 (export-c "b1_helper_t2" b1-helper-t2 ((a i64) (b i64)) -> i64 :on-error -9)

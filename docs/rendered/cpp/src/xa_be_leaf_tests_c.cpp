@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 79 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 80 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -428,6 +428,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] AlVal xa_be_leaf_stc_bundle(auto leaf_p);
 [[nodiscard]] AlVal xa_be_leaf_stc_macho_shape(auto leaf_p);
 [[nodiscard]] AlVal xa_be_leaf_stc_macho_payload();
+[[nodiscard]] AlVal xa_be_leaf_stc_drv_tier(auto src, auto c_sym, auto cps, auto cret, auto tgt);
 [[nodiscard]] AlVal xa_be_leaf_stc_t9_fast(auto isa, auto c_sym, auto op);
 [[nodiscard]] AlVal xa_be_leaf_stc_fm(auto fs, auto m);
 [[nodiscard]] AlVal xa_be_leaf_fx_gmc_t(auto p1, auto m1, auto sty);
@@ -1358,8 +1359,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 }
 
 /// Test #9 full-replay cases: both ops unify through the whole replay (two R11 transactions, the witnessed division,
-/// R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV and
-/// AArch64 (Win64 declines its Tier-2 outcome until the live RtlVirtualUnwind gate).
+/// R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV,
+/// AArch64 and, through the full leaf driver, Win64 with the `--win64-leaf-tier2` opt-in (declining without it).
 [[nodiscard]] AlVal xa_be_leaf_stc_t9_cases() {
   const auto uu = sexp(al_cons("a", "u64"), al_cons("b", "u64"));
   const auto d = xa_be_leaf_fx_sdivu("l.sdiv");
@@ -1428,8 +1429,153 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       int64_t{2}
     ),
     al_list("t9-sdiv-a64-tier2", xa_be_leaf_st_a64_tier(d, uu, "u64"), int64_t{2}),
-    al_list("t9-srem-a64-tier2", xa_be_leaf_st_a64_tier(r, uu, "u64"), int64_t{2})
+    al_list("t9-srem-a64-tier2", xa_be_leaf_st_a64_tier(r, uu, "u64"), int64_t{2}),
+    al_list(
+      "t9-sdiv-x64-win64-driver-tier2",
+      xa_be_leaf_stc_drv_tier(d, "sdivu", uu, "u64", "win64-t2"),
+      int64_t{2}
+    ),
+    al_list(
+      "t9-srem-x64-win64-driver-tier2",
+      xa_be_leaf_stc_drv_tier(r, "sremu", uu, "u64", "win64-t2"),
+      int64_t{2}
+    ),
+    al_list(
+      "t9-sdiv-x64-sysv-driver-tier2",
+      xa_be_leaf_stc_drv_tier(d, "sdivu", uu, "u64", "x86-64-linux"),
+      int64_t{2}
+    ),
+    al_list(
+      "win64-driver-add1-tier2",
+      xa_be_leaf_stc_drv_tier(
+        xa_be_leaf_fx_add1(),
+        "add1",
+        sexp(al_cons("x", "i64")),
+        "i64",
+        "win64-t2"
+      ),
+      int64_t{2}
+    ),
+    al_list(
+      "win64-driver-write-i32-tier2",
+      xa_be_leaf_stc_drv_tier(
+        xa_be_leaf_fx_writei32(),
+        "wri32",
+        sexp(al_cons("p", "c-ptr"), al_cons("v", "i64")),
+        "i64",
+        "win64-t2"
+      ),
+      int64_t{2}
+    ),
+    al_list(
+      "t9-sdiv-x64-win64-default-declines",
+      xa_be_leaf_stc_drv_tier(d, "sdivu", uu, "u64", "x86-64-pc-windows-msvc"),
+      int64_t{0}
+    ),
+    al_list(
+      "win64-default-add1-declines",
+      xa_be_leaf_stc_drv_tier(
+        xa_be_leaf_fx_add1(),
+        "add1",
+        sexp(al_cons("x", "i64")),
+        "i64",
+        "x86-64-pc-windows-msvc"
+      ),
+      int64_t{0}
+    ),
+    al_list(
+      "win64-driver-read-u8-tier1",
+      xa_be_leaf_stc_drv_tier(
+        xa_be_leaf_fx_readu8(),
+        "rdu8",
+        sexp(al_cons("p", "c-ptr")),
+        "i64",
+        "x86-64-pc-windows-msvc"
+      ),
+      int64_t{1}
+    ),
+    al_list(
+      "win64-t2-read-u8-tier1",
+      xa_be_leaf_stc_drv_tier(
+        xa_be_leaf_fx_readu8(),
+        "rdu8",
+        sexp(al_cons("p", "c-ptr")),
+        "i64",
+        "win64-t2"
+      ),
+      int64_t{1}
+    ),
+    al_list(
+      "win64-arg-regs-int-f64-int-f64",
+      xa_be_x64_leaf_arg_regs(
+        sexp(al_cons("x", "i64"), al_cons("a", "f64"), al_cons("y", "i64"), al_cons("b", "f64")),
+        true,
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        nullptr
+      ),
+      sexp(
+        al_cons(al_sym("g"), int64_t{1}),
+        al_cons(al_sym("f"), int64_t{1}),
+        al_cons(al_sym("g"), int64_t{8}),
+        al_cons(al_sym("f"), int64_t{3})
+      )
+    ),
+    al_list(
+      "win64-arg-regs-f64-f64-f64-int",
+      xa_be_x64_leaf_arg_regs(
+        sexp(al_cons("a", "f64"), al_cons("b", "f64"), al_cons("c", "f64"), al_cons("x", "i64")),
+        true,
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        nullptr
+      ),
+      sexp(
+        al_cons(al_sym("f"), int64_t{0}),
+        al_cons(al_sym("f"), int64_t{1}),
+        al_cons(al_sym("f"), int64_t{2}),
+        al_cons(al_sym("g"), int64_t{9})
+      )
+    ),
+    al_list(
+      "sysv-arg-regs-int-f64-int-f64",
+      xa_be_x64_leaf_arg_regs(
+        sexp(al_cons("x", "i64"), al_cons("a", "f64"), al_cons("y", "i64"), al_cons("b", "f64")),
+        nullptr,
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        nullptr
+      ),
+      sexp(
+        al_cons(al_sym("g"), int64_t{7}),
+        al_cons(al_sym("f"), int64_t{0}),
+        al_cons(al_sym("g"), int64_t{6}),
+        al_cons(al_sym("f"), int64_t{1})
+      )
+    )
   );
+}
+
+/// Tier the full x86-64 leaf driver `xa-be-x64-leaf-u-try` selects for fixture src exported as c-sym with C params cps
+/// and return cret on target tgt (`"win64-t2"`: Win64 with the opt-in marker): 1 or 2, or 0 for the general trampoline.
+[[nodiscard]] AlVal xa_be_leaf_stc_drv_tier(auto src, auto c_sym, auto cps, auto cret, auto tgt) {
+  const auto f = xa_be_leaf_st_fn(src, "");
+  const auto d = xa_ffi_mk_export(c_sym, al_str(xa_air_fn_name(f)), cps, cret);
+  const auto td0 = xa_tgt_lookup(al_if(al_equal(tgt, "win64-t2"), [&]() { return "x86-64-pc-windows-msvc"; }, [&]() { return tgt; }));
+  const auto cl = xa_be_x64_leaf_u_try(
+    d,
+    "f",
+    al_put(AlMap{}, "f", al_list(f)),
+    al_if(al_equal(tgt, "win64-t2"), [&]() { return xa_tgt_with_win64_leaf_tier2(td0); }, [&]() { return td0; })
+  );
+  if (al_is_null(cl)) {
+    return int64_t{0};
+  } else {
+    return al_at_c<3>(cl);
+  }
 }
 
 /// Live Test #9 object for leaf_cabi_c.aln: the x86-64 SysV (isa "x86-64") or AArch64 (isa "aarch64") fast bodies

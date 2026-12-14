@@ -2597,7 +2597,11 @@ xac_stock_obj_compile_argv(Opts, Compiler, ObjPath) ->
 end, R8),
     R10 = xac_push_opt_flag(
         xac_push_opt_flag(
-            xac_push_opt_flag(R9, "--strict-c-abi", maps:get("strict-c-abi", Opts, nil)),
+            xac_push_opt_flag(
+                xac_push_opt_flag(R9, "--strict-c-abi", maps:get("strict-c-abi", Opts, nil)),
+                "--win64-leaf-tier2",
+                maps:get("win64-leaf-tier2", Opts, nil)
+            ),
             "--check-contracts",
             maps:get("check-contracts", Opts, nil)
         ),

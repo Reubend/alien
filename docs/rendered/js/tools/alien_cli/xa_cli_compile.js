@@ -2324,7 +2324,11 @@ function xacStockObjCompileArgv(opts, compiler, objPath) {
   const r9 = cons((al_truthy((opts.get("no-shake") ?? null)) ? "--no-shake" : "--shake"), r8);
   const r10 = xacPushOptFlag(
     xacPushOptFlag(
-      xacPushOptFlag(r9, "--strict-c-abi", (opts.get("strict-c-abi") ?? null)),
+      xacPushOptFlag(
+        xacPushOptFlag(r9, "--strict-c-abi", (opts.get("strict-c-abi") ?? null)),
+        "--win64-leaf-tier2",
+        (opts.get("win64-leaf-tier2") ?? null)
+      ),
       "--check-contracts",
       (opts.get("check-contracts") ?? null)
     ),

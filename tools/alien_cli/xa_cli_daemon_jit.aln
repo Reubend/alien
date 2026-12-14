@@ -644,6 +644,7 @@ $me\" ] || exit 2; exit 0; fi; exit 1"))
       ((not (null (get opts "sdk-version"))) (cat mode " does not support --sdk-version"))
       ((not (null (get opts "lib-prefix"))) (cat mode " does not support --lib-prefix"))
       ((not (null (get opts "lib-tc"))) (cat mode " does not support --lib-tc"))
+      ((get opts "win64-leaf-tier2") (cat mode " does not support --win64-leaf-tier2"))
       ((get opts "freestanding") (cat mode " does not support --freestanding"))
       (t nil))))
 

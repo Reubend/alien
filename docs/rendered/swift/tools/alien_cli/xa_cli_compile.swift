@@ -1968,7 +1968,11 @@ func xacStockObjCompileArgv(_ opts: XacOpts, _ compiler: String, _ objPath: Stri
     let r9 = ((opts["no-shake"] != nil ? "--no-shake" : "--shake"), r8)
     let r10 = xacPushOptFlag(
         xacPushOptFlag(
-            xacPushOptFlag(r9, "--strict-c-abi", opts["strict-c-abi"]),
+            xacPushOptFlag(
+                xacPushOptFlag(r9, "--strict-c-abi", opts["strict-c-abi"]),
+                "--win64-leaf-tier2",
+                opts["win64-leaf-tier2"]
+            ),
             "--check-contracts",
             opts["check-contracts"]
         ),

@@ -3,7 +3,7 @@
 ;;; flags: -O2 --lib --strict-c-abi --strict-types --caps ffi. Every `:on-error` value is distinct from every valid
 ;;; result the hosts check, so an error return is always visible.
 
-;; Test #1: unguarded c-ptr reads and writes (Tier 2 on SysV, Android, AArch64; Win64 declines).
+;; Test #1: unguarded c-ptr reads and writes (Tier 2 on SysV, Android, AArch64, and Win64 with --win64-leaf-tier2).
 (def rd-u8 ((p int)) -> int (!ffi) (ffi-read-u8 p 0))
 (export-c "rd_u8" rd-u8 ((p c-ptr)) -> i64 :on-error -9)
 (def wr-i32 ((p int) (v int)) -> int (!ffi) (progn (ffi-write-i32 p 0 v) 1))

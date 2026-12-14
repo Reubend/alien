@@ -2043,6 +2043,7 @@
           ((equal a "--no-typecheck") (xa-obj-cli-parse rest (put opts "tc" t)))
           ((equal a "--strict-types") (xa-obj-cli-parse rest (put opts "tc" 'strict)))
           ((equal a "--strict-c-abi") (xa-obj-cli-parse rest (put opts "strict-c-abi" t)))
+          ((equal a "--win64-leaf-tier2") (xa-obj-cli-parse rest (put opts "win64-leaf-tier2" t)))
           ((equal a "--shake") (xa-obj-cli-parse rest (put opts "shake" t)))
           ((equal a "--no-shake") (xa-obj-cli-parse rest (put opts "shake" nil)))
           ((equal a "--check-contracts") (xa-obj-cli-parse rest (put opts "contracts" t)))
@@ -2142,6 +2143,15 @@
                           (fxor (nth 6 td) (xa-air-cap-bit "jit")) (cons "tc-r15" (nth 7 td)))
       (cdr (cdr (cdr (cdr (cdr (cdr (cdr (cdr td)))))))))))
 
+;; Return target descriptor td with the Win64 Tier-2 leaf opt-in tag on its implementation chain (slot 7), keeping
+;; every other slot (Section 7.7 of docs/ALIEN-LEAF-CABI-DESIGN.md).
+(def xa-tgt-with-win64-leaf-tier2 (td)
+  (if (or (null td) (xa-tgt-impl-has-p (nth 7 td) "win64-leaf-tier2"))
+    td
+    (xa-append-fast (list (nth 0 td) (nth 1 td) (nth 2 td) (nth 3 td) (nth 4 td) (nth 5 td) (nth 6 td)
+                          (cons "win64-leaf-tier2" (nth 7 td)))
+      (cdr (cdr (cdr (cdr (cdr (cdr (cdr (cdr td)))))))))))
+
 ;; Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 (def- xa-compile-air-obj-cli-hosted (av) (!io !fs !exec !try !jit)
   (xa-compile-air-obj-cli-opts (xa-obj-cli-parse av (xa-obj-cli-hosted-defaults))))
@@ -2185,7 +2195,12 @@
                     (error (cat "Target error: --lib-tc is only supported on x86-64-linux --lib, got " (str tname))))
                    (fs-p (error "Target error: --lib-tc cannot be combined with --freestanding"))
                    (t t)))
-         (td0b (if (equal lib-tc "r15") (xa-tgt-with-tc-r15 td0) td0))
+         (w64t2 (get opts "win64-leaf-tier2"))
+         (_w64chk (if (and w64t2 (not (and lib-p (equal tname "x86-64-pc-windows-msvc"))))
+                    (error "Target error: --win64-leaf-tier2 requires --lib on x86-64-pc-windows-msvc") t))
+         (td0b (cond ((equal lib-tc "r15") (xa-tgt-with-tc-r15 td0))
+                     (w64t2 (xa-tgt-with-win64-leaf-tier2 td0))
+                     (t td0)))
          (adbg (cond
                  ((null (get opts "debug-comp-dir")) nil)
                  ((or (xa-tgt-apple-p td0b) (xa-tgt-android-p td0b) (xa-tgt-coff-p td0b)

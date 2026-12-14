@@ -2374,7 +2374,11 @@ func xacStockObjCompileArgv(opts XacOpts, compiler string, objPath string) XacSt
 	r9 := alCons(func() any { if alTruthy(alGet(opts, "no-shake")) { return "--no-shake" }; return "--shake" }(), r8)
 	r10 := xacPushOptFlag(
 		xacPushOptFlag(
-			xacPushOptFlag(r9, "--strict-c-abi", alGet(opts, "strict-c-abi")),
+			xacPushOptFlag(
+				xacPushOptFlag(r9, "--strict-c-abi", alGet(opts, "strict-c-abi")),
+				"--win64-leaf-tier2",
+				alGet(opts, "win64-leaf-tier2"),
+			),
 			"--check-contracts",
 			alGet(opts, "check-contracts"),
 		),

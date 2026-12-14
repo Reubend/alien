@@ -3322,6 +3322,7 @@ func xaAcrCompileX64ObjCli() -> Any? {
     let _chk1 = ((stringp(outObj) && Int64(outObj.count) > 0) ? true : fatalError("xa-acr-compile-x64-obj-cli: missing --out-obj <path.o>"))
     let _chk2 = ((stringp(filePath) && Int64(filePath.count) > 0) ? true : fatalError("xa-acr-compile-x64-obj-cli: missing --file <path.aln>"))
     let _chk3 = (opts["lib-tc"] != nil ? fatalError("Target error: --acr cannot be combined with --lib-tc=" + opts["lib-tc"]) : true)
+    let _chk3w = (opts["win64-leaf-tier2"] != nil ? fatalError("Target error: --acr cannot be combined with --win64-leaf-tier2") : true)
     let forms = xaObjReadFormsLoop([filePath], nil)
     return xaAcrObjWriteOutputs(
         opts,

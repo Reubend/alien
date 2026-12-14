@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 131 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -593,7 +593,7 @@ func xaBeLeafSubsetP(xs any, ys any) any {
 }
 
 // Check a descriptor (Section 3.6): allowed unique callee-saved set, `n` within 4096 B (Win64 Tier 2 within
-// 3968 B), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
+// 1024 B, its live-qualified cap, swept natively up to N = 1016 B; Section 7.7), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
 // private allocation below the callee-saved area, a frameless descriptor carrying nothing.
 func xaBeLeafDescOkP(d any, tier any) any {
 	isa := xaBeLeafDescIsa(d)
@@ -614,7 +614,7 @@ func xaBeLeafDescOkP(d any, tier any) any {
 					xaBeLeafUniqP(cs, map[any]any{}),
 					func() any {
 						return alAnd(
-							(n <= func() any { if (alEqual(abi, "win64") && (tier == 2)) { return 3968 }; return 4096 }()),
+							(n <= func() any { if (alEqual(abi, "win64") && (tier == 2)) { return 1024 }; return 4096 }()),
 							func() any {
 								return alAnd(
 									func() any { if alEqual(isa, "aarch64") { return ((n & 15) == 0) }; return ((alWrap((alWrap((8 * k)) + n)) & 15) == 0) }(),
@@ -3005,7 +3005,9 @@ func xaBeX64LeafUCloneChecked(ir any, flbl any, cSym any, fixr any, win64P any, 
 // Unified x86-64 leaf of export d (target label flbl) for target td: `#(leaf-clone fast desc tier tags cls-list)`
 // where fast is the complete `xa_lf_fast_<c-sym>` instruction list, or nil to keep the general trampoline.
 // Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
-// Win64 Tier 2 declines until the live RtlVirtualUnwind gate.
+// Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
+// it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
+// `xa-be-leaf-desc-ok-p`.
 func xaBeX64LeafUTry(d any, flbl any, idx any, td any) any {
 	params := xaFfiExpParams(d)
 	retTy := alStr(xaFfiExpRet(d))
@@ -3106,7 +3108,8 @@ func xaBeX64LeafUTry(d any, flbl any, idx any, td any) any {
 				return r1
 			}
 		}()
-		if ((r2 == nil) || (alTruthy(win64P) && (alVecRef(r2, 1) == 2))) {
+		if ((r2 == nil) ||
+			(alTruthy(win64P) && (alVecRef(r2, 1) == 2) && (!alTruthy(xaBeLeafWin64T2P(td0))))) {
 			return nil
 		} else {
 			return xaBeX64LeafUAssemble(
@@ -3119,6 +3122,12 @@ func xaBeX64LeafUTry(d any, flbl any, idx any, td any) any {
 			)
 		}
 	}
+}
+
+// Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
+// `"win64-leaf-tier2"`, which the object CLI adds for `--win64-leaf-tier2` (`xa-tgt-with-win64-leaf-tier2`).
+func xaBeLeafWin64T2P(td any) any {
+	return alAnd(pairp(td), func() any { return xaTgtImplHasP(nth(7, td), "win64-leaf-tier2") })
 }
 
 // Build the descriptor and the `xa_lf_fast_<c-sym>` body from a checked clone result r, verify the caller-stack

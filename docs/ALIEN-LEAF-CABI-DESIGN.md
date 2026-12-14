@@ -810,7 +810,7 @@ We therefore use a **positive replayable-prefix whitelist** over real `src/xa_ai
     - Example: `l.alloc 16 4312; l.store f64; l.tag 5; call.rt rt_ffi_write_f64` in `xa-air-h2l-emit-ffi-f64-write` (`src/xa_air_lower_h2l_ops.aln:406-408`).
   - Otherwise, if any `NON_PRE` instruction precedes `call.rt`/`trap` inside `b`, or if `touched-effect[b] == true`, cloning **fails closed** to the general trampoline.
   - FP ops remain legal in Tier 2 strictly AFTER the last reachable bailout cut.
-  - **Win64 Tier-2 frame cap:** a Win64 Tier-2 framed leaf requires `N <= 3968 B` (`< 4096 B`); larger frames decline Tier 2.
+  - **Win64 Tier-2 frame cap:** a Win64 Tier-2 framed leaf requires `N <= 3968 B` (`< 4096 B`); larger frames decline Tier 2. Wave 4F-3 lowers this cap to `N <= 1024 B` (Section 7.7).
     - `xa-obj-x64-win64-probe-expand` (`src/xa_ir_asm_enc.aln:2913-2919`) fires only on `sub rsp, N` with `N >= 4096`, so it can NEVER insert an `op 182` probe ahead of a Tier-2 bailout.
     - With at most `8` pushes (`64 B`), the whole leaf frame stays below one 4 KiB page.
 
@@ -847,7 +847,7 @@ Every leaf export emits three non-overlapping symbols (retaining the `xa_` inter
   - No extent symbol, end label, or pseudo-instruction is ever added to any text section (Section 6.3); extents travel in a separate non-allocated metadata section.
 
 #### Single Checked Frame-Layout Descriptor and Tier-2 Raw-Arg Save Plan
-- One checked descriptor governs incoming ABI locations (from `xa-ffi-classify-args`), callee-saved slots `<cs_1..k>`, disjoint `arg_save` slots, RA spill and lowering-temporary slots, total frame allocation `N` (`<= 4096 B`; Win64 Tier 2 `<= 3968 B`), restore sequences, AND the per-PC CFI rows below.
+- One checked descriptor governs incoming ABI locations (from `xa-ffi-classify-args`), callee-saved slots `<cs_1..k>`, disjoint `arg_save` slots, RA spill and lowering-temporary slots, total frame allocation `N` (`<= 4096 B`; Win64 Tier 2 `<= 3968 B`, 1024 B since Wave 4F-3), restore sequences, AND the per-PC CFI rows below.
 - **Stack capacity (Sol R1-11):** the caller must provide enough host C stack for the chosen fast frame (`16 B + 8k + N` on x86-64, `16 B + N` on AArch64) AND for the slow path.
   - A Tier-2 bailout tears the leaf frame down before jumping to `xa_lf_slow_<c-sym>`, so peak usage is `max(leaf frame, slow frame)`, never their sum.
   - `4096 B` is a bound, not a claim of being smaller than every slow frame: the AArch64 general trampoline already uses `gc-bytes + 416 B` (`src/xa_be_a64_prog_b.aln:1826-1829`). Sufficient remaining host stack is an explicit caller assumption.
@@ -926,7 +926,10 @@ Every leaf export emits three non-overlapping symbols (retaining the `xa_` inter
   - Leaf records never emit `SET_FPREG` before an `ALLOC`, so this safety net is never relied on.
 - **Tier-1 vs Tier-2 Win64 gate:**
   - Wave 4A-1 ships Tier-1 framed Win64 leaves with canonical Microsoft x64 epilogue `[add rsp, N;] pop <cs_k>; ...; pop <cs_1>; pop rbp; ret`.
-  - Win64 Tier-2 framed bailout (`jmp xa_lf_slow_<c-sym>`) is **explicitly gated on live Windows `RtlVirtualUnwind` verification** at EVERY prologue and epilogue PC, plus the `N <= 3968 B` cap (Section 3.5). Until that gate passes, Win64 Tier-2 candidates decline to the general trampoline.
+  - Win64 Tier-2 framed bailout (`jmp xa_lf_slow_<c-sym>`) is **gated on live Windows `RtlVirtualUnwind` verification** at EVERY prologue and epilogue PC, plus the `N <= 3968 B` cap (Section 3.5; lowered to 1024 B by Wave 4F-3). The gate has PASSED on the qualified baseline (Wave 4F-3, Section 7.7). The leaf driver therefore accepts Win64 Tier-2 outcomes under the `--win64-leaf-tier2` opt-in, and keeps declining them without it.
+    - Why the bailout stub unwinds: the Windows x64 unwinder recognizes an epilogue at the current PC by its code bytes: an optional `add rsp, imm`, then `pop` of 64-bit registers, then `ret` or a `jmp rel8/rel32` whose target lies outside the function's `[BeginAddress, EndAddress)`.
+      The stub is `[add rsp, N;] pop <cs_k>; ...; pop rbp; jmp xa_lf_slow_<c-sym>` (MIR `ret-conv = nil`, nothing in between), and `xa_lf_slow_<c-sym>` is the next non-dot label, so the fast record's `EndAddress` is exactly the jump target (the Section 6.3 `.pdata` rule bounds `EndAddress` by the next owner).
+      Between the end of the prologue and an epilogue rsp never moves, so every body PC unwinds through the prologue codes.
     - A Win64 candidate is Tier 2 only if a `.Lleaf_bail_<c-sym>` jump remains after the unreachable-MIR sweep; one with none left is a Tier-1 leaf under the Tier-1 Win64 rules, with no stub emitted (Section 3.4, tier from the final MIR).
 
 #### Mach-O and `-g` Invariance
@@ -1148,16 +1151,16 @@ Exposing `tc-r15` on `x86-64-linux --lib` via `--lib-tc=r15` (default remains `-
 
 ### 5.2 Adversarial Negative Test Matrix (Mandatory Fail-Closed Verification)
 
-Each group carries its owning wave and target scope. "All 4 targets" means x86-64 SysV Linux (`gs:`), Android x86-64 `tc-r15`, Win64 COFF, and AArch64 (Linux, Android, Apple). Where a Win64 Tier-2 leaf is expected, Win64 asserts an explicit DECLINE (general trampoline, identical
-observable result) until the live `RtlVirtualUnwind` gate passes.
+Each group carries its owning wave and target scope. "All 4 targets" means x86-64 SysV Linux (`gs:`), Android x86-64 `tc-r15`, Win64 COFF, and AArch64 (Linux, Android, Apple). Win64 asserted an explicit DECLINE (general trampoline, identical
+observable result) for every expected Tier-2 leaf until the live `RtlVirtualUnwind` gate passed (Wave 4F-3, Section 7.7). It still does by default; with the `--win64-leaf-tier2` opt-in, Win64 expects the same Tier 2 as the other targets.
 
 Tier detection everywhere in this matrix uses the Section 6.3 method (the object's leaf metadata record plus the decoded branch targets inside its independently verified fast range), never a private `.L*` label, which ELF drops from `.symtab` (`src/xa_obj_elf.aln:679-695`).
 
-1. **NULL `c-ptr` without user guard** `[Wave 4A-1; all 4 targets; Win64 expects decline]`:
+1. **NULL `c-ptr` without user guard** `[Wave 4A-1; all 4 targets; Win64 Tier 2 with --win64-leaf-tier2 (Wave 4F-3)]`:
    - `(ffi-read-u8 p 0)` and `(ffi-write-i32 p 0 1)` with `p = NULL` MUST NOT `SIGSEGV`, trap `"FFI: null pointer\n"`, populate `alien_last_error()`, increment `rt_lib_err_active`, and return `:on-error`. Two DIFFERENT mechanisms produce that result, and the test asserts which one ran (Sol R2-2):
      - **SysV, Android, AArch64: a SELECTED fast clone taking a runtime bailout.** The leaf record says Tier 2, `xa_lf_fast_<c-sym>` exists and contains a branch to `xa_lf_slow_<c-sym>`, and a debug counter shows the call entered `xa_lf_fast_<c-sym>` and then left through its bailout.
-     - **Win64: ordinary slow rejection.** Tier 2 is declined until the live unwind gate passes, so the leaf record says declined, no `xa_lf_fast_<c-sym>` exists, and the call runs only the general trampoline (zero fast-clone entries).
-   - Positive selection assertion: the unguarded `read_u8`/`write_i32` fixtures ARE selected as Tier 2 on SysV, Android, and AArch64 (leaf record plus branch-target check).
+     - **Win64: the same selected Tier-2 clone with `--win64-leaf-tier2`** (Wave 4F-3). Without the opt-in, as before the live unwind gate passed, it is an ordinary slow rejection (record declined, no `xa_lf_fast_<c-sym>`, zero fast-clone entries); now the record says Tier 2 and `xa_lf_fast_<c-sym>` exists, and the live gate single-steps the bailout on Windows (Section 7.7).
+   - Positive selection assertion: the unguarded `read_u8`/`write_i32` fixtures ARE selected as Tier 2 on SysV, Android, AArch64, and Win64 (leaf record plus branch-target check).
    - Negative selection: the same fixture with a data-backed `h.const` (string or BigInt) in the prefix MUST decline.
 2. **Post-trap `rt_lib_err_active` recovery** `[Wave 4B-0; Android x86-64 tc-r15; other targets regression-only]`:
    - **Primary reproducer (callback path):** a caught trap leaves an outstanding error on the thread; the host then invokes a static `ffi-callback` trampoline on the same thread, which returns successfully; assert `TC[70048] == 0` AND `rt_lib_err_active == 0` afterwards, and that the next eligible leaf call runs fast.
@@ -1165,7 +1168,7 @@ Tier detection everywhere in this matrix uses the Section 6.3 method (the object
    - **Extra coverage:** trap an ineligible export, then call an eligible leaf on the same thread (routes slow once, decrements to `0`, then resumes fast).
 3. **High-bit / tagged `c-ptr`** `[Wave 4A-1; all 4 targets; Android 11+ TBI device arm on AArch64 Android]`: `>= 2^56`, `0x8000...`, `0xffff...`, and TBI-tagged pointers must fail the 56-bit entry check and route unmodified to `xa_lf_slow_<c-sym>` (never stripping the top byte).
 Dereferencing arms use only platform-valid addresses (Section 6.3).
-4. **Exact pointer + offset arithmetic and interval boundaries** `[Wave 4A-1; all 4 targets; Win64 bail arms expect decline]`:
+4. **Exact pointer + offset arithmetic and interval boundaries** `[Wave 4A-1; all 4 targets; Win64 bail arms Tier 2 with --win64-leaf-tier2]`:
    - **4a (Negative underflow):** `p = 16, off = -32` (tagged `sum = -128 < 0`) -> Tier-2 bailout -> `"FFI: pointer arithmetic overflow\n"`.
    - **4b (Exact zero sum):** `p = 16, off = -16` (`sum == 0`) -> dereference traps `"FFI: null pointer\n"`, while `(ffi-ptr-add p off)` returns valid `0`.
    - **4c (64-bit unsigned wrap):** `p = 0xfffffffffffffff0, off = 32` -> 56-bit fallback -> `"FFI: pointer arithmetic overflow\n"`.
@@ -1211,9 +1214,9 @@ Dereferencing arms use only platform-valid addresses (Section 6.3).
    - `(ffi-read-u8 p1 0)` followed by unguarded `(ffi-write-i32 out 0 v)` MUST decline cloning.
    - FP op (`l.fdiv`/`l.fcmp` on NaN) followed by an unguarded `ffi-read-u8` MUST decline cloning (MXCSR/FPSR safety).
    - A self-tail loop whose body stores and whose `entry`-block guard is unguarded on the next iteration MUST decline (the real backedge propagates `true` into `entry` past the synthetic `false` edge).
-   - `l.popcnt` in a prefix, a feature-gated or SIMD MIR instruction in a prefix range, and a Win64 Tier-2 frame with `N > 3968 B` MUST decline Tier 2.
+   - `l.popcnt` in a prefix, a feature-gated or SIMD MIR instruction in a prefix range, and a Win64 Tier-2 frame with `N > 3968 B` (`N > 1024 B` since Wave 4F-3) MUST decline Tier 2.
    - Hot non-cold `call.rt` (`(u64->int x) -> int`) MUST decline cloning (zero hot-bail regression).
-6. **Out-of-range write values** `[Wave 4A-1; all 4 targets; Win64 bail arms expect decline]`: `ffi-write-u8` with `-1`/`256` and `ffi-write-i32` with `-2^31 - 1`/`2^32` MUST bail out cleanly and trap `"FFI: integer out of range\n"`.
+6. **Out-of-range write values** `[Wave 4A-1; all 4 targets; Win64 bail arms Tier 2 with --win64-leaf-tier2]`: `ffi-write-u8` with `-1`/`256` and `ffi-write-i32` with `-2^31 - 1`/`2^32` MUST bail out cleanly and trap `"FFI: integer out of range\n"`.
 7. **Signed/unsigned 64-bit & 32-bit boundaries, split by legality (Sol R1-4):**
    - **7a (compile-time rejection)** `[Wave 4A-1; target-independent, run on x86-64 SysV]`:
      - An `export-c` pairing C `u64` with a narrow Alien `(a i64)` parameter, and C `u64` with a narrow Alien `-> i64` return, MUST fail compilation (`xa-ffi-alien-type-compat-p`, `src/xa_ffi_abi.aln:183-204`, applied at `:678-683` and `:744-753`).
@@ -1221,7 +1224,7 @@ Dereferencing arms use only platform-valid addresses (Section 6.3).
    - **7b (runtime overflow at `2^60`)** `[Wave 4A-1; all 4 targets]`:
      - WITHOUT `--strict-c-abi`, the legal pairing C `i64` <-> Alien `(a i64)` called with signed input `2^60` MUST fail the `tagged-61-signed` entry gate in `c-sym` and decline to `xa_lf_slow_<c-sym>` (zero fast-clone entries, asserted by the debug counter).
        It must produce exactly the trap of a direct forced-slow call (`rt_d_msg_i64ovf` from the narrow guard), never a fast-body overflow and never `raw-u64-mod` (Sol R2-2).
-     - A legal C `i64` return paired with an Alien `-> i64` narrow return guard, whose body produces BigInt `2^60` from an in-range input (e.g. `(+ x 1)` at `x = 2^60 - 1`): the fast clone takes its pre-effect `l.add.ovf` bailout (Tier 2; Win64 declines until the gate), and the result equals the forced-slow trap.
+     - A legal C `i64` return paired with an Alien `-> i64` narrow return guard, whose body produces BigInt `2^60` from an in-range input (e.g. `(+ x 1)` at `x = 2^60 - 1`): the fast clone takes its pre-effect `l.add.ovf` bailout (Tier 2 on every target, Win64 with `--win64-leaf-tier2`), and the result equals the forced-slow trap.
    - **7c (raw boundaries)** `[Wave 4A-1; all 4 targets]`:
      - `ffi-read-u64-be` reading `0x8000000000000000` into `-> i64`/`-> int` MUST trap `rt_err_i64raw_ovf` (`src/xa_air_rt_core.aln:67`), while `-> u64` returns `0x8000000000000000ULL` on the fast path.
      - Mixed-signedness joins and `i32`/`u32` boundary values (`-2^31 - 1`, `-2^31`, `2^31 - 1`, `2^31`, `2^32 - 1`, `2^32`) are differentially tested against the general trampoline.
@@ -1240,12 +1243,12 @@ Dereferencing arms use only platform-valid addresses (Section 6.3).
        Only those words are tested and divided: a surviving `(br (l.ne wb (imm-i 0)) ok z)` W2 test whose cold arm `z` is a pre-effect `(trap (sym div0))`, then `(l.sdiv wa wb)`/`(l.srem wa wb)`, boxed with `rt_w1d_u64_to_val` for a C `-> u64` return (R5).
        Each R11 transaction collapses its parameter's diamond (R4), so the replay exercises R11, R4, R1, R9, R5, and R6 together.
        It replays to exact `ref == lfn-unpriv`, passes the MIR verifier, and returns `0x8000000000000000` for the quotient and `0` for the remainder of `0x8000000000000000` by `0xffffffffffffffff`.
-       Its expected tier follows the final MIR (Tier 2 while the `div0` bailout jump survives; Win64 declines a Tier-2 outcome until its gate), and `b = 0` bails to the forced-slow trap.
+       Its expected tier follows the final MIR (Tier 2 while the `div0` bailout jump survives, on Win64 with `--win64-leaf-tier2`), and `b = 0` bails to the forced-slow trap.
    - **Pre-effect `div0` through two-argument C exports (Opus R3-3, Sol R4-3):** the divisor `0` is passed at RUN TIME, never as a source literal.
      - `div_scalar` is `(def div-scalar ((a i64) (b i64)) -> i64 (fx/ a b))` exported as `((a i32) (b i32)) -> i64` under the full Section 6.1 flags, or as `((a i64) (b i64)) -> i64` WITHOUT `--strict-c-abi`; both build in the v5 spike (`div9.aln`, `div9_ns.aln`).
      - C `i64` (and C `int`, which normalizes to C `i64`) with Alien `(a i64)` is rejected under `--strict-c-abi` (`src/xa_ffi_abi.aln:652-656`), so neither is used there.
      - `udiv` is `(def udiv ((a int) (b int)) -> int (u64-div a b))` exported as `((a u64) (b u64)) -> u64`.
-     - Called with `b = 0`, both ARE selected as Tier 2 on SysV, Android, and AArch64 (Win64 declines until the live unwind gate passes). Their zero check lowers to a cold `(trap (sym div0))` before the division with no `NON_PRE` op ahead of it (`div.O2.airl:8932-8941,9042-9051`).
+     - Called with `b = 0`, both ARE selected as Tier 2 on SysV, Android, AArch64, and Win64 (Win64 with the Wave 4F-3 `--win64-leaf-tier2` opt-in). Their zero check lowers to a cold `(trap (sym div0))` before the division with no `NON_PRE` op ahead of it (`div.O2.airl:8932-8941,9042-9051`).
      - Theorem 2 rewrites it to `(trap "leaf_bail")`; at run time they bail and trap `"Division by zero\n"` (`src/xa_air_rt_core.aln:36`), never `SIGFPE`.
    - **Guarded `div_g`, tier from the final MIR (Opus R4-3, Neon R5-1):** `(if (fx= b 0) -1 (fx/ a b))`, exported like `div_scalar`, keeps a redundant `(l.ne l_3 (i 0))` on the false edge of `(l.eq l_3 (i 0))` (`div.O2.airl:8970-8981`).
      - An interval cannot exclude an interior `0`, so in AIR-L its cold `div0` trap stays as a pre-effect `(trap "leaf_bail")`, and the surviving `els_1` test is the AIR W2 witness. It returns `-1` for `b = 0`.
@@ -1253,7 +1256,7 @@ Dereferencing arms use only platform-valid addresses (Section 6.3).
        The v5 spike `div9.o` `xfn_2` is evidence only that the redundant branch is ABSENT: after `body_0`'s zero test (`0x2836`, `je 28a2`, whose target is the normal `-1` return), the next zero test is the division's own (`0x2849`, `je 2914`), and no branch tests the folded condition (Opus R6-3, Sol R7-2).
        It shows no block to be unreachable: no branch targets the `div0` block at `0x28f7-0x2912`, but it directly follows the cold type-error path entered from `0x2830` (`call rt_err_i64_val` at `0x28f0`, `pause` at `0x28f5`), so the sweep's fallthrough rule gives it an edge unless that call is separately known not to return.
        Block removal is therefore tested on the final clone MIR (whose stream differs: a clone holds no `call`): the unreachable-MIR sweep of Section 3.4 must drop every block unreachable from the clone entry BEFORE the tier choice, so no dead bailout jump can survive into it.
-     - Expected outcome per target: Tier 1 when no `.Lleaf_bail_div_g` jump remains after the sweep (the stub is not emitted; the MIR W2 witness is `body_0`'s surviving `test; je`), on Win64 too; Tier 2 only if such a jump remains (Win64 then declines until its gate).
+     - Expected outcome per target: Tier 1 when no `.Lleaf_bail_div_g` jump remains after the sweep (the stub is not emitted; the MIR W2 witness is `body_0`'s surviving `test; je`), on Win64 too; Tier 2 only if such a jump remains (on Win64 with `--win64-leaf-tier2`).
      - The gate asserts that the leaf record matches that final-stream fact, so the expected tier is never hard-coded from AIR-L.
    - Post-effect `div0`: a divisor read from memory and used unguarded DECLINES cloning (its zero-check trap follows a foreign load) and traps identically on the general trampoline.
    - MIR division negatives: the Section 3.4 synthetic MIR fixtures (changed divisor register, changed `rax`/`rdx` after `cqo`, a branch bypassing the overflow guard, an edge bypassing the zero test, an AArch64 divisor rewritten after `cbnz`) are rejected by the MIR verifier before execution.
@@ -1266,7 +1269,7 @@ Dereferencing arms use only platform-valid addresses (Section 6.3).
    - `fx/` floor rounding (`-7 / 3 == -3`) and pre-/post-effect `add/sub/mul` overflow match baseline exactly.
 10. **Wave 4A-2 & Wave 4A-3 edge cases:**
     - **Splicing** `[Wave 4A-2; all 4 targets]`: transitive `call -> tailcall` (verifying post-call code in the wrapper runs), self-loop to `entry`/`body_0`, `call.u`/`tailcall.u`, zero-`ret` helper pruning, multi-value and `(ret-guard ...)` rejection, cap-widening rejection, and edge-argument preservation on backedges.
-    - **Stack args `7..10`** `[Wave 4A-3; SysV, Android, AArch64; Win64 Tier-1 only until the gate]`:
+    - **Stack args `7..10`** `[Wave 4A-3; SysV, Android, AArch64; Win64 (Tier 2 with --win64-leaf-tier2)]`:
       - Mixed GPR/FPR overflow, Win64 positional slots `>= 4` above shadow space, and Apple ARM64 packed `i32`/`bool` stack pairs.
       - A C `u64` stack argument on the `tagged-60-unsigned` arm (`2^60 - 1` fast, `2^60` slow), and bailout preserving unmodified stack args.
       - The Tier-2 bailout arms pass the MIR verifier only through the Section 3.5 caller-stack load exception; synthetic MIR negatives with a stack-argument load after the first body store, at an unclassified slot, at a wrong width, or with a store to a caller slot are rejected (Sol R2-6).
@@ -1348,7 +1351,7 @@ Dereferencing arms use only platform-valid addresses (Section 6.3).
         - **Negative control, re-emitted (Sol R9-1):** the Test #12 harness compiles the same source with the form at `src/xa_be_a64_prog_b.aln:1901` left as today's `(bcond "cs" "rt_err_catch_depth")` (a harness-only emitter parameter, unreachable from the CLI),
           and writes the Mach-O object, the twin, the manifest, and the metadata afresh, so every relocation and extent is regenerated rather than two words patched over a stale `BRANCH26`.
           The predictor and the writer MUST both give `_E2` `N_ALT_ENTRY`, and the gate MUST fail on exactly the rule that every record's global at `c_off` is primary.
-    - Win64 COFF: `llvm-readobj --unwind` showing `FrameRegister = 0` and no `SET_FPREG` for `N > 0` leaves, unchanged `SET_FPREG` records for regular Alien functions, AND the live Windows `RtlVirtualUnwind` check at EVERY prologue and epilogue PC (gating Win64 Tier-2).
+    - Win64 COFF: `llvm-readobj --unwind` showing `FrameRegister = 0` and no `SET_FPREG` for `N > 0` leaves, unchanged `SET_FPREG` records for regular Alien functions, AND the live Windows `RtlVirtualUnwind` check at EVERY prologue and epilogue PC (the Win64 Tier-2 gate, passed in Wave 4F-3 by `bench/leaf_cabi/win64_unwind_live.py`, Section 7.7).
       - **`N == 0`, `k == 2` positive (Sol R8-3, Neon R9-2, Opus R9-1):** a Win64 Tier-1 framed leaf with no allocation and two saves (for example an `l.memcpy` fixture with no spill, pushing `rdi` and `rsi`, Section 3.6) passes the `.pdata` rule.
         Its `llvm-readobj --unwind` shows `PUSH_NONVOL reg=RBP` at offset `1`, the two `PUSH_NONVOL` at `5` and `6`, `SET_FPREG reg=RBP` at `6`, `SizeOfProlog` `6`, and header `FrameRegister` `RBP` and `FrameOffset` `1`,
         and the live `RtlVirtualUnwind` check recovers the caller frame at every prologue PC (`0`, `1`, `4`, `5`, `6`) and every epilogue PC.
@@ -1374,7 +1377,7 @@ Dereferencing arms use only platform-valid addresses (Section 6.3).
     - Separately test (a) failed initialization -> `:on-error`.
     - (b) Busy shutdown (`EBUSY` `-1` with attached threads) on all targets, plus the intermediate stopping state `3` on POSIX targets only (Win64 `rt_lib_shutdown` has no such state, `src/xa_air_rt_pal_win.aln:1205-1227`).
     - (c) Post-terminal-shutdown rejection (`rt_lib_init_state != 1` -> `xa_lf_slow_<c-sym>` -> `:on-error`), under the documented host-quiescence contract (`docs/MULTI-TARGET.md:425-427`).
-15. **Translation validator, per-`ret` return conversion, and post-splice qualification** `[Wave 4A-1 for 15a-15c (15a re-run in 4A-2), Wave 4A-2 for 15d; all 4 targets; Win64 Tier-2 arms expect decline]`:
+15. **Translation validator, per-`ret` return conversion, and post-splice qualification** `[Wave 4A-1 for 15a-15c (15a re-run in 4A-2), Wave 4A-2 for 15d; all 4 targets; Win64 Tier-2 arms Tier 2 with --win64-leaf-tier2]`:
     - **Full replay in 15a, 15b, and 15d (Sol R5-1):** each positive arm below runs the complete validator replay from `fn-pre` and asserts exact final `ref == lfn-unpriv` equality (signature, attributes, `used-eff`, and every block), then that `lfn` adds exactly `("no-tc" "noguard")`; a shape check alone never passes.
     - **15a (uniform return type):** for every POSITIVE Section 6.1 clone applicable to the current wave and target, `lfn-unpriv` has one AIR return type and passes `xa-air-v-verify-fn-opts2` and the validator (Sol R1-19). `u64_mix` replays through its two R11 transactions.
       - Wave 4A-1 runs it on `add1_int_pure`, `read_u8`, `write_i32`, `pkt_parse`, and `u64_mix`; Wave 4A-2 re-runs it adding `u64_hash_16` and `buf_diff_32`.
@@ -1438,8 +1441,8 @@ Dereferencing arms use only platform-valid addresses (Section 6.3).
           - the live Win64 arm of Test #11: bit-identical results from the fast and forced-slow paths, with all 128 bits of `xmm6..xmm15` preserved;
           - the full prolog for `xa_lf_slow_leaf_f64_sum8` (`p7-win64-rf-full-p`, `tests/multi_target/p7_leaf_export_parity_test.aln:279-282`).
           - Its SysV, Android, and AArch64 leaf audits (`tests/multi_target/p7_leaf_export_parity_test.aln:320,324,358`), where all eight arguments are in registers, are unchanged apart from the Wave 4A-1 extent audit.
-      - Excluded: `noop_alloc` (a negative fixture checked by the Section 6.3 negative expectation), the 4A-2 splice kernels during 4A-1, and every Win64 Tier-2 kernel until the live `RtlVirtualUnwind` gate passes (the Section 6.3 gate checks those as expected declines).
-      - The final MIR has ZERO instructions between the last epilogue restore and `ret`/`jmp`/`b` on every target, and Win64 Tier-1 `llvm-readobj --unwind` plus live `RtlVirtualUnwind` accept every epilogue PC.
+      - Excluded: `noop_alloc` (a negative fixture checked by the Section 6.3 negative expectation), the 4A-2 splice kernels during 4A-1, and, without `--win64-leaf-tier2`, every Win64 Tier-2 kernel (the Section 6.3 gate checks those as expected declines in its default-Win64 arm, and as Tier 2 in its opt-in matrix).
+      - The final MIR has ZERO instructions between the last epilogue restore and `ret`/`jmp`/`b` on every target, and Win64 `llvm-readobj --unwind` plus live `RtlVirtualUnwind` accept every prologue, epilogue, and bailout-stub PC (Tier 1 and Tier 2, Section 7.7).
     - **15b (`bool` and mixed sorts):** `bool identity(bool)` qualifies and returns `0`/`1` for C inputs `0`, `1`, and the noncanonical bytes `0x02` and `0xFF`, matching the forced-slow path's low-byte test.
       - A typed C `_Bool` call supplies only `0` or `1`, so the noncanonical arms use an ABI stub (Sol R1-4): an assembly caller that sets only the argument register's low byte (`mov dil, 0x02` / `mov w0, #0xff`, with garbage in the upper bits), or a C stub declaring that parameter `uint8_t`.
       - `(if (> p 0) (ffi-read-i64 p 0) -1)` and `(if (> p 0) (ffi-read-u64-be p 0) 0)` with Alien `-> int` under `--strict-types` qualify, exempting their tautological `-> int` return guard (v5 spike `wide.O2.airl:8968-8980,9038-9050`, Neon R4-2), and return the raw word and the constant without double-untagging.
@@ -1521,9 +1524,9 @@ The sources below are committed verbatim to `bench/leaf_cabi/`; each compiles wi
 ```
 
 - **Single-operation kernels (also committed verbatim):**
-  - `add1_int_pure`: `(def add1-int-pure ((x int)) -> int (+ x 1))`, C `((x i64)) -> i64`. **Tier 2 framed:** the pre-effect `l.add.ovf` flag cannot fold at `x = 2^60 - 1`, whose BigInt result `2^60` the slow path returns exactly; Win64 declines until its Tier-2 gate.
+  - `add1_int_pure`: `(def add1-int-pure ((x int)) -> int (+ x 1))`, C `((x i64)) -> i64`. **Tier 2 framed:** the pre-effect `l.add.ovf` flag cannot fold at `x = 2^60 - 1`, whose BigInt result `2^60` the slow path returns exactly; Tier 2 on Win64 too with `--win64-leaf-tier2`.
   - `read_u8`: `(def read-u8 ((p int)) -> int (!ffi) (if (> p 0) (ffi-read-u8 p 0) -1))`, C `((p c-ptr)) -> i64`. **Tier 1** (all address guards fold).
-  - `write_i32`: `(def write-i32 ((p int) (v int)) -> int (!ffi) (progn (ffi-write-i32 p 0 v) 1))`, C `((p c-ptr) (v i64)) -> i64`. **Tier 2** (pre-effect `p > 0` and `v` range guards bail); Win64 declines until its gate.
+  - `write_i32`: `(def write-i32 ((p int) (v int)) -> int (!ffi) (progn (ffi-write-i32 p 0 v) 1))`, C `((p c-ptr) (v i64)) -> i64`. **Tier 2** (pre-effect `p > 0` and `v` range guards bail), on Win64 too with `--win64-leaf-tier2`.
   - `u64_mix`: `(def u64-mix ((a int) (b int)) -> int (u64* (u64-rotl (u64+ a b) 13) 11400714819323198485))`, C `((a u64) (b u64)) -> u64`. **Tier 1**, `raw-u64-mod` params and collapsed return, all `2^64` values on the fast path.
   - `noop_alloc`: `(def noop-alloc ((x int)) -> int (len (cons x nil)))`, C `(export-c "noop_alloc" noop-alloc ((x i64)) -> i64)`. **Negative fixture: never a leaf** (Sol R1-19).
     - At `-O2` its body keeps `l.alloc (i 24) (i 6152)` and a hot `call.rt (sym rt_b_len)` (regenerated v5 spike `noop.O2.airl:8929,8933`), so Steps 3f/Theorem 2 decline it. The spike's `(car (cons x nil))` folds to `(ret x)` at `-O2` and would be leaf-eligible, so it is NOT used.
@@ -1717,7 +1720,7 @@ Ratios below compare against the Section 1.1 spike baselines and are hypotheses 
   - **Negative expectation `noop_alloc`:** its record says tier `0` with zero `fast_*`/`slow_*` fields, and the declined checks of (c) pass.
     The trampoline calls `rt_lib_enter` (checked in the regenerated v5 spike for SysV) or `rt_lib_attach_tc`, and no `xa_lf_fast_noop_alloc` or `xa_lf_slow_noop_alloc` symbol exists (by name on ELF and COFF, through the twin on Mach-O).
     - The gate also follows the trampoline's call to the target body (resolved like a branch target) and checks that body, not only the trampoline: it must contain the allocation and the `rt_b_len` call (the v5 spike's `xfn_1`), so a stale or folded fixture cannot pass as the negative.
-  - Expected declines are explicit per target (Win64 Tier-2 kernels until the `RtlVirtualUnwind` gate passes), so a silent fail-closed outcome can never pass CI.
+  - Expected tiers are explicit per target (Win64 Tier-2 kernels are expected declines by default, and Tier 2 under `--win64-leaf-tier2`), so a silent fail-closed outcome can never pass CI.
 - **Permanent benchmark suite (`bench/leaf_cabi/`):** records raw trials, exact commands and compiler flags, disassembly, C `-O3` comparators, AND four mandatory negative/fallback arms per target:
   - (1) **Forced-slow without dereferencing a noncanonical address:**
     - `add1_int_pure` with `x = 2^60` (61-bit entry check fails; comparator: C `x + 1`).
@@ -1749,7 +1752,7 @@ Ratios below compare against the Section 1.1 spike baselines and are hypotheses 
   - Emit canonical `fp`-first framed `xa_lf_fast_<c-sym>` / `xa_lf_slow_<c-sym>` across all 4 targets (AArch64 allocate-then-save order) and Mach-O `N_ALT_ENTRY`,
     with the AArch64 `--lib` general trampoline's catch-depth check emitted as `(bcond-far "cs" "rt_err_catch_depth")` (`b.cc .+8; b rt_err_catch_depth`), so no export's span crosses a later `c_off` (Section 3.6, Sol R8-1).
   - Emit descriptor-driven per-PC DWARF CFI (initial `DW_CFA_same_value` rows at the entry PC, explicit `DW_CFA_same_value` for every restored register on post-pop/post-`ldp` rows, `xzr`-paired odd AArch64 saves; AArch64 `restore_state` after `ret`/`b`)
-    and the `xa_lf_fast_`-gated Win64 SEH extension (Tier 2 gated on live `RtlVirtualUnwind` and `N <= 3968 B`).
+    and the `xa_lf_fast_`-gated Win64 SEH extension (Tier 2 gated on live `RtlVirtualUnwind`, passed in Wave 4F-3 for the `--win64-leaf-tier2` opt-in, and `N <= 3968 B`, 1024 B since Wave 4F-3).
   - Make the x86-64 XMM temporary candidate list a property of the frame (`(5 4 3 2 1 0)` for Win64 leaf frames, every other frame unchanged) and apply `xa-be-x64-leaf-xmm-ok-p` to every XMM operand of the Win64 leaf MIR, so no Win64 leaf touches `xmm6..xmm15` (Section 3.6, Neon R9-1).
   - Emit the leaf metadata section from all three object writers (ObjBundle field `16`; `.note.alien.leaf`, `.alienlf` appended LAST in COFF `dsecs`, `__ALIEN,__leaf`), teach both `-g` post-passes to keep it, and add the Apple twin ELF serialization and bundle symbol manifest used only by the gate.
   - Apply the Wave 4A-1 p7 audit update of Test #15a (whole-range `c-sym` guard and `xa_lf_fast_<c-sym>` audits driven by the decoded metadata extents on x86-64 and AArch64, with their synthetic negatives) in the same change that introduces the three-symbol layout.
@@ -1810,8 +1813,8 @@ git diff --stat origin/main...HEAD
     It records both commits, their build-input tree ids, and all four binary hashes; a caller-supplied `--base-alien` binary is recorded as unverified external provenance.
     A cancelled run leaves no build or copied binary behind (Sol R4-L1): a detached watchdog that outlives the runner stops the process group of any worktree build still running, then removes the worktrees and the temporary directory.
   - The Win64 fast bodies executed with the Win64 convention on the Linux host; every ELF, COFF, and Mach-O object, twin, and manifest passed the Section 6.3 gate.
-- **Pending native runners:** macOS `ld64 -dead_strip` link-and-execute (the Test #12 Apple arm), Windows `RtlVirtualUnwind` at every prologue and epilogue PC, physical Android 11+ TBI devices, and native AArch64 PMU timings for the no-regression rule.
-- **Fail-closed until then:** Win64 Tier 2 stays declined (the leaf driver refuses every Win64 Tier-2 outcome) until the live `RtlVirtualUnwind` gate passes; the other pending runs add evidence on their hosts and change no emitted code.
+- **Pending native runners:** macOS `ld64 -dead_strip` link-and-execute (the Test #12 Apple arm), physical Android 11+ TBI devices, and native AArch64 PMU timings for the no-regression rule. The Windows `RtlVirtualUnwind` run at every prologue and epilogue PC passed in Wave 4F-3 (Section 7.7).
+- **Fail-closed until then:** Win64 Tier 2 stays declined by default. The leaf driver accepts a Win64 Tier-2 outcome only under the `--win64-leaf-tier2` opt-in, whose live `RtlVirtualUnwind` gate passed in Wave 4F-3; the other pending runs add evidence on their hosts and change no emitted code.
 
 ### 7.2 Wave 4B Scope, Per-Target Before/After Measurements, and Pending Native-Runner Dispositions
 
@@ -1875,7 +1878,7 @@ git diff --stat origin/main...HEAD
     - Static pre-attach prologue stores before `bl rt_lib_attach_tc` (`llvm-objdump` verified): `a64_zero_i64` `18 -> 10` (`-8`), `a64_one_gpr` / `noop_alloc` `18 -> 11` (`-7`), `a64_mix_1g_10f` `18 -> 15` (`-3`), `a64_mix_10g_1f` `18 -> 15` (`-3`).
     - `qemu-aarch64` emulated wall time: `noop_alloc/cs` `415.41 -> 309.18 ns` (`-25.6%`), `arm1_add1_2p60/cs` `806.92 -> 661.85 ns` (`-18.0%`), `arm1_ptr_add_2p56/cs` `365.00 -> 277.20 ns` (`-24.1%`), `arm3_nested_noop_alloc/cs` `406.75 -> 385.45 ns` (`-5.2%`), `arm4_trap_null_write/cs` `899.79 -> 786.89 ns` (`-12.5%`).
 - **Pending external native CI runners (not runnable on this Linux x86-64 host):**
-  - Native Windows OS CI runner (real Windows kernel `TlsGetValue`/`GetLastError`, native Windows OS hardware PMU cycle admission, and `RtlVirtualUnwind` gating Win64 Tier 2, which remains fail-closed declined).
+  - Native Windows OS CI runner for hardware PMU cycle admission. The `RtlVirtualUnwind` gate and real-kernel `TlsGetValue`/`GetLastError` execution ran live on Windows 11 in Wave 4F-3 (Section 7.7), qualifying the `--win64-leaf-tier2` opt-in.
   - Bare-metal ARM64 Linux, Apple Silicon (`aarch64-apple-darwin` / `ios` / `ios-sim`), and Android ARM64 (`aarch64-linux-android`) hardware runners for native ARM64 hardware PMU cycle admission and Darwin/Bionic live sign-off.
   - A host or VM booted with kernel `nofsgsbase` (`CR4.FSGSBASE = 0`) for hardware `#UD` enforcement of the Test #13f `r15`-only `strace` arm (the Linux host masks `AT_HWCAP2` bit 1 via `getauxval` interposition and pairs it with the fail-closed static `rdgsbase*`/`wrgsbase*` verifier).
 
@@ -1899,7 +1902,7 @@ git diff --stat origin/main...HEAD
     drop a bailout) plus early non-convergence bailout so measured 500-block Tier-0 stress fixtures (arithmetic and string-data) compile in `< 0.5 s` on quiet runs.
   - Admits `fn-pre` against the full module `data-map` (no early non-BigInt data rejection) while keeping the final empty-`data-map` verification on `lfn-unpriv` as the soundness backstop, so dead `h.const` string/byte data removed by `R10` and cold `(error "...")` or out-of-fixnum string arms pruned by `R1`/`R8` unlock Tier 1 / Tier 2 cleanly.
 - **Tier-2 arithmetic bailout & verified non-trapping divisions in `PRE` (`src/xa_be_leaf_rw3.aln`, `src/xa_be_leaf_unify.aln`, `src/xa_be_leaf_mir.aln`, `src/xa_be_leaf_a64.aln`, `src/xa_be_leaf_frame.aln`):**
-  - Preserves exact BigInt overflow, divide-by-zero, `MIN_FIXNUM / -1`, `INT64_MIN / -1`, and floored negative-modulo semantics for `rt_mul2`, `rt_div2`, `rt_mod2`, `rt_add2`, and `rt_sub2` on x86-64, AArch64, and Win64 (Win64 Tier 2 remains fail-closed to Tier 0).
+  - Preserves exact BigInt overflow, divide-by-zero, `MIN_FIXNUM / -1`, `INT64_MIN / -1`, and floored negative-modulo semantics for `rt_mul2`, `rt_div2`, `rt_mod2`, `rt_add2`, and `rt_sub2` on x86-64, AArch64, and Win64 (Win64 Tier 2 stayed fail-closed to Tier 0 until Wave 4F-3).
   - Reorders clone verification so MIR division proof (`xa-be-x64-leaf-div-ok-p` / `xa-be-a64-leaf-div-ok-p`) runs before `xa-be-leaf-prefix-ok-ex2-p`; only when MIR division verification succeeds are `div`/`idiv`/`sdiv`/`udiv` admitted as pure replayable ops inside `PRE`.
   - Precomputes `xa-be-leaf-ub-keep-w2-map` once per round (separating `iv-analyze`, W2 indexing via `xa-be-leaf-rw-w2-index`, and per-division `alias-src`/`idom`/cold-arm classification) so `R1` never folds away a witness marked as the sole surviving W2 division witness at round start when its cold arm can be converted to an `R8` bailout.
 - **Bucket B0/B1 false-rejection unlocks (`src/xa_be_leaf_rw.aln`, `src/xa_be_leaf_iv.aln`, `src/xa_be_leaf_mir.aln`, `src/xa_be_leaf_a64.aln`, `src/xa_be_x64_leaf.aln`, `src/xa_comp_mod_obj.aln`):**
@@ -2012,6 +2015,108 @@ git diff --stat origin/main...HEAD
     live parity hosts (`host_w4e.c`, `host_w4e_win64.c`) across Linux x86-64 `gs:`, Linux x86-64 `--lib-tc=r15`, Android x86-64 `tc-r15`, freestanding AArch64 under
     `qemu-aarch64` (verifying zero TC lookups on `w4e_u64_range_partition`, `w4e_struct_encode`, `w4e_sketch_query`, `w4e_guarded_div`, and `w4e_r8nc_fast_write` fast paths plus
     real Tier-2 bailouts), and Win64 COFF `ms_abi` (zero `TlsGetValue`, `LastError` preserved, 16-byte entry alignment).
+
+### 7.7 Wave 4F-3: Win64 Tier-2 Leaf Bailout via the Live `RtlVirtualUnwind` Gate (Landed)
+
+- **Section ordering note:** Wave 4E is Section 7.5 and the Wave 4F design is planned as Section 7.6. This section records the landed 4F-3 implementation and its gate results.
+- **Opt-in (`--win64-leaf-tier2`, `src/xa_be_leaf_frame.aln`, `src/xa_comp_mod_obj.aln`):** `xa-be-x64-leaf-u-try` accepts a Win64 clone whose final MIR is Tier 2 only when the target descriptor's implementation chain carries `"win64-leaf-tier2"`.
+  - The object CLI adds that tag for `--win64-leaf-tier2`, which requires `--lib` on `x86-64-pc-windows-msvc`. The `alien` CLI forwards the flag, and the flag is part of the `--mod-cache` key.
+  - Without the flag, Win64 Tier-2 outcomes keep declining exactly as before. The default is fail-closed, as Section 7.6.3 requires while the supported-version matrix is limited to the qualified baseline.
+  - Every other Win64 rule is unchanged and still applies:
+    - the Tier-2 frame cap in `xa-be-leaf-desc-ok-p`, lowered from the design's 3968 B to 1024 B (the live gate sweeps frames up to 1016 B, and a 1024 B frame uses the same `UWOP_ALLOC_LARGE` encoding with no probe);
+    - the final-stream checks of `xa-be-x64-leaf-final-ok-p` (exact epilogue immediately before every `ret` and the bailout `jmp`);
+    - the cap's consequence that `xa-obj-x64-win64-probe-expand`, which fires only at `N >= 4096` and runs after that check, never puts an `op 182` probe in a Tier-2 body;
+    - the Section 3.5 prefix and caller-stack load rules, and the `xmm6..xmm15` ban.
+  - SysV, Android, and AArch64 objects are byte-identical, and so are Win64 objects built without the flag. With the flag, a Win64 export whose final MIR is Tier 1 keeps its tier and its fast-body bytes. Its frameless guard's branch displacements can still shift, because the objects around it changed layout.
+- **Bailout jump encoding (amends the Section 7.6.3 plan):** the bailout keeps the existing direct `jmp rel32` (`E9`) to `xa_lf_slow_<c-sym>`.
+  - The Windows x64 unwinder recognizes an epilogue at the current PC by its code bytes: an optional `add rsp, imm`, then `pop`s, then `ret`, a `jmp rel8/rel32` whose target lies outside the function's `[BeginAddress, EndAddress)`, or a `jmp [mem]` with ModRM `mod = 00`.
+  - Microsoft's documented v1 epilogue grammar names only the memory-indirect `jmp`. The direct form is unwinder behavior that Microsoft's own compiler output relies on.
+    - The Windows 11 system DLLs contain MSVC tail-call epilogues of exactly this shape: 141 functions in `ntdll.dll`, 88 in `kernelbase.dll`, 19 in `kernel32.dll`, and 650 in `ucrtbase.dll`.
+    - For example, `RtlSetBits` in `ntdll.dll` ends `add rsp, 0x20; pop rdi; jmp RtlReleaseSRWLockExclusive`, a jump outside its own `.pdata` range.
+    - Every exception unwound through those functions depends on the same recognition.
+  - `xa_lf_slow_<c-sym>` is the next non-dot label, so the fast record's `EndAddress` is exactly the jump target. The Section 6.3 `.pdata` rule bounds `EndAddress` by the next owner, so CI rejects an `EndAddress` that would pull the target inside the range.
+  - The live gate below also qualified both memory-indirect forms the plan named, `FF 25 rel32` and `48 FF 25 rel32`, by re-encoding at load time every bailout jump with enough alignment fill after it: 43 of 45 for `FF 25` and 41 of 45 for `48 FF 25`. The remaining stubs keep `E9`. All three encodings pass. The direct form needs no `.rdata` slot, no `ADDR64`/`DIR64` relocation, and no indirect branch in the MIR allowlist.
+  - Some Tier-2 stubs have no fill byte after the jump, so the 6- or 7-byte indirect forms would also grow the code.
+- **Live gate (`bench/leaf_cabi/win64_unwind_live.py`):** an optional runner; the build and CI never need it.
+  - `plan` (any host) reads the `.alienlf` records and decodes each fast body. It classifies the prologue, the raw-argument saves, every epilogue, and the bailout stub, including its raw-argument reloads.
+  - It writes a call spec that sweeps each export's C prototype: edge integers, NULL, valid, and wild pointers, and floats that differ by position.
+  - The prototypes come from the header the compiler emitted with the object (`--emit-header`), never from re-parsing Alien source: exactly one prototype per leaf export, and only types the runner can marshal.
+  - The spec keeps the declared C widths, which the runner passes through matching `ctypes` types.
+  - Only calls with a `c-ptr` parameter and a wild pointer or out-of-buffer offset are marked as possibly faulting.
+  - `run` (64-bit Windows, Python standard library only) has two image modes. It either maps the COFF object itself (imports resolved against the system DLLs, `.pdata` registered with `RtlAddFunctionTable`), or loads a DLL linked from the same object with the real Windows loader (`--dll`, ASLR base relocation, loader-registered `.pdata`). Either way `alien_lib_init` runs on the real Windows runtime.
+  - Every export is called through a stub that loads sentinels into the eight Win64 nonvolatile GPRs and sets `EFLAGS.TF`. A vectored handler single-steps every executed instruction of the frameless `c-sym` entry and the fast body.
+  - At EVERY executed PC it unwinds a copy of the live `CONTEXT` with the real `RtlLookupFunctionEntry` + `RtlVirtualUnwind`, using the documented leaf rule for frameless PCs. It requires the caller's Rip and Rsp, all eight sentinels, and unchanged `xmm6..xmm15`.
+  - On every return from a fast body it checks the live registers: Rsp, the sentinels, all 128 bits of `xmm6..xmm15`, the 32-byte shadow space and stack arguments byte for byte, the caller's `LastError` (read from the TEB), and zero `TlsGetValue` calls. `TlsGetValue` is counted through an import thunk in the COFF mode.
+  - On entry to `xa_lf_slow_<c-sym>` it checks that the PC starts the slow trampoline's own `.pdata` record and unwinds to the same caller.
+  - After a bailout it also checks Rsp and the sentinels, that each raw register argument is back in its Win64 position (`rcx`/`rdx`/`r8`/`r9` or `xmm<pos>`), that the shadow space and stack arguments are untouched, and that `LastError` and the `TlsGetValue` count are unchanged.
+  - A second phase re-enters every epilogue and bailout stub of every framed body from the live state just after the raw-argument saves. Rsp is constant from there to every epilogue, and every save slot is filled. The stub, reloads included, is then single-stepped for real, so stubs that no input reaches are covered too.
+    - Every other decoded PC of a framed fast body that no call executed (body arms no input reaches, alignment fill) is then unwound from that same live state without being executed.
+    - Both re-entry and probing depend on rsp being constant there. So `plan` refuses a framed body that has any of the following outside the prologue, the epilogues and the stub:
+      - an instruction naming `%rsp`/`%esp`/`%sp`/`%spl`;
+      - a push, pop, `pushf`, `popf`, call, `enter`, `leave` or `ret`;
+      - an indirect jump.
+    - It counts a `jmp` as an epilogue terminator only when its target lies outside the body, and it refuses a `ret` or outgoing `jmp` with no epilogue in front of it. Legacy prefixes (`rep`, `bnd` and so on) are stripped before any check.
+    - Frameless fast bodies have no `.pdata` record. The leaf rule is checked at every PC a call executes, but full PC coverage is required only for framed bodies.
+  - A third phase replays inputs that faulted inside a framed fast body without the sentinel stub, up to three per export. The OS dispatches each access violation from the exact faulting context through the leaf's `.pdata` to the host's `__try`/`__except`, and `RtlUnwindEx` unwinds the leaf frame.
+    - Each replay must reproduce the original exception code and fast-body PC.
+    - Divide and overflow faults, `NULL`-page accesses, and any fault on an input not marked as possibly faulting are failures.
+  - Untraced native parity then calls every export for real and calls `xa_lf_slow_<c-sym>` directly, requiring equal return values and equal bytes over the 64 KiB argument buffer. Every input whose fast path faulted must also fault on the slow path.
+  - In DLL mode the runner binds the DLL to the planned object.
+    - Every fast body's bytes, outside relocation fields, must equal the object's.
+    - Every loader `.pdata` record of a framed fast body and of each slow trampoline must match the object's record: same start, same end, identical `UNWIND_INFO`.
+    - The DLL digest and `.text` RVA are recorded. Bailouts run the slow path through `rt_lib_enter`, `TlsGetValue`, `GetLastError`/`SetLastError`, and `:on-error`.
+  - `check` requires:
+    - a result produced from this exact object and plan (both digests recorded by `run`);
+    - one traced result per planned call;
+    - zero failures;
+    - every decoded PC of every framed fast body unwound;
+    - per-input native parity and fault parity with zero mismatches;
+    - exactly the scheduled replays, each reproducing its traced fault;
+    - in DLL mode, a binding of every fast and slow `.pdata`/`UNWIND_INFO` record and every fast body's bytes to the object;
+    - at least one re-encoded jump in an alternate-encoding mode that has bailout jumps.
+  - `mutate` builds the negative controls. A control passes only when its own object ran with full coverage and the gate reported failures.
+  - `receipt` writes the committed receipt layout directly: modes, per-mode totals, and the host, compiler, and flag metadata from a `--meta` file.
+- **Scope of the live evidence:** Windows 11 23H2 (build 22631) is the only build the available hosts run.
+  - The Win64 Tier-2 cap is 1024 B; the largest frame swept live is 1016 B. Self-tests pin the cap at its boundary: 1024 is admitted, and 1040 (and 1032 with one callee-saved push) are refused.
+  - `tests/multi_target/fixtures/leaf_cabi/pc_w4f3_cap.aln` exercises it end to end.
+    - `w4f3_cap_in` needs a 1016 B `UWOP_ALLOC_LARGE` frame. It is Win64 Tier 2 and is run live.
+    - `w4f3_cap_out` needs 1032 B. It declines on Win64 even with the opt-in, while staying Tier 2 on the other x86-64 targets.
+  - The leaf clone size caps (192 blocks, 1536 AIR-L and 2048 MIR instructions) keep frames far below the design's former 3968 B bound in practice.
+  - Other Windows releases are covered by the shared unwinder behavior shown above, not by a live run.
+- **Support policy (per Section 7.6.3):** Win64 Tier 2 stays disabled by default.
+  - The `--win64-leaf-tier2` opt-in is qualified for the baseline the live gate covered, Windows 11 23H2 (build 22631).
+  - The one version-sensitive behavior is the unwinder's recognition of a direct `jmp` that leaves the function, and MSVC output in the Windows system DLLs depends on it.
+  - Static gates pin the layout the unwinder relies on: the Section 6.3 `.pdata` `EndAddress` rule and the final-stream exact-epilogue check.
+  - Default enablement needs a named Windows support matrix with passing native linked-DLL sweeps on each supported release line, including the oldest supported baseline and any Windows Server line claimed, with near-cap frames and the negative controls, plus an enforced CI gate for the rerun triggers below.
+  - The live gate MUST be rerun with the opt-in, and its receipt refreshed, whenever a change touches:
+    - the Win64 leaf emitters (`xa-be-x64-leaf-*`: prologue, epilogue, bailout stub, raw-argument save plan);
+    - the Win64 unwind collector (`xa-obj-x64-collect-unwind`, `xa-obj-x64-leaf-unw-close`);
+    - the COFF `.pdata`/`.xdata` writer;
+    - the leaf layout (fast/slow symbol order and alignment fill).
+  - A native Windows CI host can run the same runner unchanged to add other Windows builds.
+- **Result on Windows 11 x64 (build 22631)** (receipt `bench/leaf_cabi/win64_unwind_results.json`). Three Windows hosts across two device pools were checked, and all run this build.
+  - 16 objects (every x86-64 leaf fixture plus the Section 6.1 kernels, built with `--win64-leaf-tier2`): 83 framed fast bodies, 53 of them Tier 2.
+  - Every check passes in each of four modes: the COFF object with the direct `jmp rel32` bailout, the same object with the bailout jumps re-encoded as `FF 25 rel32` (47 of 53) or `48 FF 25 rel32` (45 of 53), and a DLL linked from the object and loaded by the Windows loader.
+  - Per mode: 7,183 calls with 0 failures, and all 7,694 decoded PCs of the framed fast bodies unwound (1,074 of them probed).
+  - 50 of the 53 Tier-2 stubs are reached by a natural bailout. `w4c_div_chain`, `w4d_mv_tri_split`, and `w4e_u64_range_partition` have no reachable bailout input, so re-entry covers them.
+  - 5,800 fast returns pass the register, shadow-space, `LastError`, and `TlsGetValue` checks.
+  - All 66 scheduled structured-exception replays unwind to the host handler. Each export replays its first three faulting inputs, which is 66 of the 96 in total.
+  - All 129 fast-path faults fault on the slow path too.
+  - Native parity is 6,523 / 6,523. In 8 of those calls both the export and `xa_lf_slow_<c-sym>` raise the same exception on a wild input.
+  - All seven negative controls are rejected:
+    - `add1_int_pure` `EndAddress + 1`: 4 failures, at the stub's `pop rbp` and `jmp`;
+    - `add1_int_pure` `ALLOC_SMALL + 8`;
+    - `w4f3_big_frame` `ALLOC_LARGE + 8`;
+    - a compiler that maps Win64 f64 argument position `p` to `xmm(3 - p)`: the slow-entry register check and native parity both fail on `w4f3_fm2`;
+    - in DLL mode, the unmodified DLL run against each of the three metadata-mutated objects: the DLL binding rejects all three.
+- **Win64 Tier-2 exports the opt-in unlocks in the repository fixtures:** 53, across the Section 6.1 kernels and every leaf fixture (`pc`, `pc_odd`, `pc_ns`, `pc_w4a2`, `pc_w4a3`, `pc_w4c`, `pc_w4d`, `pc_w4e`, `pc_w4f3`, `pc_w4f3_cap`, and the `w4b_*` libraries).
+- **Gates:**
+  - `bench/leaf_cabi/qualify.aln` and `tests/multi_target/leaf_cabi_{test,c}.aln` build Win64 objects with `--win64-leaf-tier2`, and expect the same tiers there as on the other targets.
+  - Dedicated default arms (`q-w64-default-off`, `lc-pb-target-default`) check that without the flag the Tier-2 kernels keep the general trampoline.
+  - The Win64 `ms_abi` hosts of the Wave 4B/4C/4D suites keep running the default build.
+  - The new `tests/multi_target/fixtures/leaf_cabi/pc_w4f3.aln` (`q-w4f3-matrix`, all 8 targets) covers f64 register arguments at Win64 positions unlike their FP count, an f64 stack argument, and an `UWOP_ALLOC_LARGE` frame (`N = 264 B`).
+  - Driver-level self-tests in `xa-be-leaf-stc-t9-cases` run `xa-be-x64-leaf-u-try` on a Win64 target. With the opt-in tag they expect Tier 2 for `sdivu`, `sremu`, `add1`, and `write_i32`, and Tier 1 for `read_u8`. Without it they expect `sdivu` and `add1` to decline. Positional-register self-tests pin the Win64 and SysV raw-argument plans.
+  - Refusing Win64 Tier 2 unconditionally fails the opt-in driver self-tests, and accepting it without the tag fails the default ones. Mapping f64 arguments to `xmm<3 - pos>` fails the positional self-tests, and the live gate's slow-entry check fails on that mutant's objects too.
 
 ## 8. Review Closure Index
 
