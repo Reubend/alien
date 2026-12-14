@@ -49,17 +49,23 @@
 (import leaf_cabi_w4c :as w4c)
 (import leaf_cabi_w4d :as w4d)
 
-;; Record one check into (pass fail skip) counters and print PASS or FAIL.
+;; Record one check into (pass fail mand-skip opt-skip) counters and print PASS or FAIL.
 (def- lc-chk ((st (list i64)) (name str) (ok bool)) -> (list i64) !io
   (if ok
-    (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st)))
-    (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st)))))
+    (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st) (nth 3 st)))
+    (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st) (nth 3 st)))))
 
-;; Record one check group skipped for a missing host tool into (pass fail skip) counters (any skip fails the run).
+;; Record one mandatory check group skipped for a missing host tool into (pass fail mand-skip opt-skip) (exits 1).
 (def- lc-skip ((st (list i64)) (name str) (tool str)) -> (list i64) !io
   (progn
     (print (cat "  [SKIP] " name ": " tool " not found"))
-    (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1))))
+    (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1) (nth 3 st))))
+
+;; Record one optional check group skipped for a missing extra tool into (pass fail mand-skip opt-skip) (non-fatal).
+(def- lc-opt-skip ((st (list i64)) (name str) (tool str)) -> (list i64) !io
+  (progn
+    (print (cat "  [SKIP] " name ": " tool " not found"))
+    (list (nth 0 st) (nth 1 st) (nth 2 st) (fx+ (nth 3 st) 1))))
 
 ;; Run argv under a 120 s limit, returning #(rc stdout stderr).
 (def- lc-run ((argv (list str))) -> (vec any) (!fs-ro !exec)
@@ -1082,7 +1088,7 @@
          (lld (lc-tool "LLD" '("ld.lld") '("/usr/bin/ld.lld")))
          (qemu (sh/find-qemu-aarch64)))
     (if (or (null clang) (null lld) (null qemu))
-      (lc-skip st "4A1j AArch64 live host" "clang, ld.lld or qemu-aarch64")
+      (lc-opt-skip st "4A1j AArch64 live host" "clang, ld.lld or qemu-aarch64")
       (let* ((host (cat dir "/pb_a64_host.c")) (ho (cat dir "/pb_a64_host.o")) (exe (cat dir "/pb_a64_host"))
              (_w (write-file host (lc-pb-a64-host)))
              (rc (lc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-c" host "-o" ho)))
@@ -1103,8 +1109,9 @@
     (lc-chk st (cat "4A1i live " target ": fast values, Tier-2 bailouts equal the slow path, framed callee-saved leaf == reference")
       (and (fx= (at rx 0) 0) (s/contains (at rx 1) "LC_PB_OK")))))
 
-;; Entrypoint running every landed Section 5.2 group (Test #2). Fail-closed: any FAIL or any SKIP (a missing
-;; llvm-objdump, gcc, or objcopy drops a mandatory group) exits 1.
+;; Entrypoint running every landed Section 5.2 group (Test #2). Fail-closed on any FAIL or mandatory-tool SKIP
+;; (llvm-objdump, gcc, objcopy, llvm-readobj, llvm-dwarfdump, llvm-nm, strace); optional gdb / AArch64-QEMU skips
+;; print [SKIP] honestly without failing the suite.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((env-build (sh/getenv "BUILD"))
          (build (if (and (stringp env-build) (fx> (len env-build) 0)) env-build "build"))
@@ -1112,7 +1119,7 @@
          (comp (cat alien "-compiler"))
          (dir (sh/mktemp-dir "leaf-cabi"))
          (_h (print "=== Test #2: post-trap rt_lib_err_active recovery (Wave 4B-0, Android x86-64 tc-r15) ==="))
-         (s0 (lc-chk (list 0 0 0) "native compiler and CLI available" (and (sh/file-p alien) (sh/file-p comp))))
+         (s0 (lc-chk (list 0 0 0 0) "native compiler and CLI available" (and (sh/file-p alien) (sh/file-p comp))))
          (s1 (lc-ir-audit s0 comp))
          (s2 (lc-object-groups s1 alien dir))
          (_h2 (print "=== Wave 4A-1 Part A: unified AIR-L leaf pipeline (interval domain, replay validator, verifiers) ==="))
@@ -1128,5 +1135,6 @@
          (_h7 (print "=== Wave 4D: Zero-Alloc u64/i64 Conversion & Helper-Loop Leaf Unlocks ==="))
          (s3 (w4d/w4d-run s3e comp alien dir)))
     (sh/rm-rf dir)
-    (print (cat "=== leaf_cabi_test: PASS=" (str (nth 0 s3)) " FAIL=" (str (nth 1 s3)) " SKIP=" (str (nth 2 s3)) " ==="))
+    (print (cat "=== leaf_cabi_test: PASS=" (str (nth 0 s3)) " FAIL=" (str (nth 1 s3))
+                " SKIP=" (str (fx+ (nth 2 s3) (nth 3 s3))) " ==="))
     (if (and (fx= (nth 1 s3) 0) (fx= (nth 2 s3) 0)) 0 1)))

@@ -24,14 +24,21 @@
   ;; Helpers
   ;; ===========================================================================================================
 
+  ;; Record one check into (pass fail mand-skip opt-skip) counters and print it.
   (def w4b-chk (st name ok) !io
     (if ok
-      (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st)))
-      (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st)))))
+      (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st) (nth 3 st)))
+      (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st) (nth 3 st)))))
 
+  ;; Record a mandatory-tool skip (exits 1).
   (def w4b-skip (st name tool) !io
     (progn (print (cat "  [SKIP] " name ": " tool " not found"))
-           (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1))))
+           (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1) (nth 3 st))))
+
+  ;; Record an optional-tool skip (non-fatal when FAIL == 0 and mandatory skips == 0).
+  (def w4b-opt-skip (st name tool) !io
+    (progn (print (cat "  [SKIP] " name ": " tool " not found"))
+           (list (nth 0 st) (nth 1 st) (nth 2 st) (fx+ (nth 3 st) 1))))
 
   (def w4b-run-cmd (argv) (!fs-ro !exec) (sh/exec-timeout 180 nil argv ""))
   (def w4b-ok-p (r) (fx= (at r 0) 0))
@@ -1177,7 +1184,7 @@
            (lld (w4b-tool "LLD" '("ld.lld") '("/usr/bin/ld.lld")))
            (qemu (sh/find-qemu-aarch64)))
       (if (or (null clang) (null lld) (null qemu))
-        (w4b-skip st "13a/13b/13c/13g/13h live AArch64 host" "clang, ld.lld or qemu-aarch64")
+        (w4b-opt-skip st "13a/13b/13c/13g/13h live AArch64 host" "clang, ld.lld or qemu-aarch64")
         (let* ((a64-o (cat dir "/w4b_a64.o"))
                (a64-g (cat dir "/w4b_a64_g.o"))
                (ho (cat dir "/host_w4b_a64.o"))
