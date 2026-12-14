@@ -2891,11 +2891,11 @@
                        (marker str) (modes (list sym)) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
   (if (null modes) tally
     (let* ((mode (car modes)) (opts (mode-flags mode))
-           (bin (sh/path-join tmp-dir (cat "sqlite_" fn "_" (str mode))))
+           (bin (sh/path-join tmp-dir (cat "sqlite_" (sh/basename file) "_" fn "_" (str mode))))
            (built (run-marker-check repo-dir (cat label " build " (mode-label mode))
                     (append (list alien (car opts)) (append extra (list "--strict-types" "--lib-dir" "lib" "--file" file "--bin" bin)))
                     nil nil tally))
-           (ran (if (sh/file-p bin)
+           (ran (if (and (fx= (cdr built) (cdr tally)) (sh/file-p bin))
                   (run-marker-check repo-dir (cat label " " (mode-label mode))
                     (append (cons bin (cdr opts)) (cons "--call" (cons fn (sqlite-fixture-args)))) nil marker built)
                   built)))
