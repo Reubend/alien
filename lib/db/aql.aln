@@ -305,9 +305,107 @@
   (def aql-scan ((snap st/DbSnap) (tid i64)) -> (list (vec dbt/DbVal))
     (vals-of (st/db-snap-all-rows snap tid) nil))
 
-  ;; Rows where p evaluates to true (unknown rows are dropped).
+  ;; Compiled predicate tree replacing large AqlIn lists (> 16 items) with O(1) hash sets.
+  (data PrepPred
+    (PpLeaf (p AqlPred))
+    (PpIn (col i64) (vals (map str bool)) (unk bool))
+    (PpAnd (a PrepPred) (b PrepPred))
+    (PpOr (a PrepPred) (b PrepPred))
+    (PpNot (a PrepPred)))
+
+  ;; Worklist items for O(1)-stack AqlPred -> PrepPred compilation.
+  (data PrepCompileW
+    (PcwVisit (p AqlPred))
+    (PcwAnd)
+    (PcwOr)
+    (PcwNot))
+
+  ;; Worklist items for O(1)-stack PrepPred Kleene 3VL evaluation.
+  (data PrepEvalW
+    (PewEval (p PrepPred))
+    (PewAnd)
+    (PewOr)
+    (PewNot))
+
+  ;; True when any AqlIn node in work holds more than 16 items (O(1) stack).
+  (def- pred-has-big-in? ((work (list AqlPred))) -> bool
+    (if (null work)
+      nil
+      (match (car work)
+        ((AqlIn _ vs) (if (fx> (len vs) 16) t (pred-has-big-in? (cdr work))))
+        ((AqlAnd a b) (pred-has-big-in? (cons a (cons b (cdr work)))))
+        ((AqlOr a b) (pred-has-big-in? (cons a (cons b (cdr work)))))
+        ((AqlNot a) (pred-has-big-in? (cons a (cdr work))))
+        (_ (pred-has-big-in? (cdr work))))))
+
+  ;; Build (hash-set . has-unknown?) for a non-empty AqlIn candidate list using aql-key-str.
+  (def- build-in-set ((vs (list dbt/DbVal)) (m (!map str bool)) (unk bool)) -> (pair (map str bool) bool)
+    (if (null vs)
+      (cons m unk)
+      (let ((k (aql-key-str (car vs))))
+        (if (null k)
+          (build-in-set (cdr vs) m t)
+          (build-in-set (cdr vs) (put m k t) unk)))))
+
+  ;; O(1)-stack worklist compiler turning large AqlIn leaves into O(1) PpIn hash sets.
+  (def- prep-compile-loop ((work (list PrepCompileW)) (vals (list PrepPred))) -> PrepPred
+    (if (null work)
+      (car vals)
+      (match (car work)
+        ((PcwVisit p)
+         (match p
+           ((AqlAnd a b) (prep-compile-loop (cons (PcwVisit a) (cons (PcwVisit b) (cons (PcwAnd) (cdr work)))) vals))
+           ((AqlOr a b) (prep-compile-loop (cons (PcwVisit a) (cons (PcwVisit b) (cons (PcwOr) (cdr work)))) vals))
+           ((AqlNot a) (prep-compile-loop (cons (PcwVisit a) (cons (PcwNot) (cdr work))) vals))
+           ((AqlIn c vs)
+            (if (fx> (len vs) 16)
+              (let ((pr (build-in-set vs (make-map) nil)))
+                (prep-compile-loop (cdr work) (cons (PpIn c (car pr) (cdr pr)) vals)))
+              (prep-compile-loop (cdr work) (cons (PpLeaf p) vals))))
+           (_ (prep-compile-loop (cdr work) (cons (PpLeaf p) vals)))))
+        ((PcwAnd) (prep-compile-loop (cdr work) (cons (PpAnd (car (cdr vals)) (car vals)) (cdr (cdr vals)))))
+        ((PcwOr) (prep-compile-loop (cdr work) (cons (PpOr (car (cdr vals)) (car vals)) (cdr (cdr vals)))))
+        ((PcwNot) (prep-compile-loop (cdr work) (cons (PpNot (car vals)) (cdr vals)))))))
+
+  ;; O(1) Kleene 3VL membership check for a non-empty compiled PpIn set (exact parity with in3).
+  (def- in3-prep ((x dbt/DbVal) (vals (map str bool)) (unk bool)) -> i64
+    (let ((k (aql-key-str x)))
+      (cond ((null k) -1) ((has vals k) 1) (unk -1) (t 0))))
+
+  ;; Strictly self-tail-recursive evaluator for compiled PrepPred trees (O(1) stack on Wasm32).
+  (def- prep-eval-loop ((work (list PrepEvalW)) (vals (list i64)) (row (vec dbt/DbVal))) -> i64
+    (if (null work)
+      (if (null vals) 0 (car vals))
+      (match (car work)
+        ((PewEval p)
+         (match p
+           ((PpAnd a b) (prep-eval-loop (cons (PewEval a) (cons (PewEval b) (cons (PewAnd) (cdr work)))) vals row))
+           ((PpOr a b) (prep-eval-loop (cons (PewEval a) (cons (PewEval b) (cons (PewOr) (cdr work)))) vals row))
+           ((PpNot a) (prep-eval-loop (cons (PewEval a) (cons (PewNot) (cdr work))) vals row))
+           ((PpIn c m unk) (prep-eval-loop (cdr work) (cons (in3-prep (col-at row c) m unk) vals) row))
+           ((PpLeaf lp) (prep-eval-loop (cdr work) (cons (pred-eval-leaf lp row) vals) row))))
+        ((PewAnd) (prep-eval-loop (cdr work) (cons (and3 (car (cdr vals)) (car vals)) (cdr (cdr vals))) row))
+        ((PewOr) (prep-eval-loop (cdr work) (cons (or3 (car (cdr vals)) (car vals)) (cdr (cdr vals))) row))
+        ((PewNot) (let ((r (car vals))) (prep-eval-loop (cdr work) (cons (if (fx< r 0) -1 (fx- 1 r)) (cdr vals)) row))))))
+
+  ;; Evaluate compiled PrepPred over row (fast dispatch for top-level PpIn).
+  (def- prep-pred-eval ((p PrepPred) (row (vec dbt/DbVal))) -> i64
+    (match p
+      ((PpIn c m unk) (in3-prep (col-at row c) m unk))
+      ((PpLeaf lp) (pred-eval-leaf lp row))
+      (_ (prep-eval-loop (list (PewEval p)) nil row))))
+
+  ;; Accumulator loop behind aql-filter for compiled PrepPred trees.
+  (def- filter-prep-loop ((rows (list (vec dbt/DbVal))) (p PrepPred) (acc (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
+    (if (null rows)
+      (reverse acc)
+      (filter-prep-loop (cdr rows) p (if (fx= (prep-pred-eval p (car rows)) 1) (cons (car rows) acc) acc))))
+
+  ;; Rows where p evaluates to true (unknown rows are dropped); compiles large AqlIn lists into O(1) hash sets.
   (def aql-filter ((rows (list (vec dbt/DbVal))) (p AqlPred)) -> (list (vec dbt/DbVal))
-    (filter-loop rows p nil))
+    (if (and (not (null rows)) (not (null (cdr rows))) (pred-has-big-in? (list p)))
+      (filter-prep-loop rows (prep-compile-loop (list (PcwVisit p)) nil) nil)
+      (filter-loop rows p nil)))
 
   ;; Accumulator loop behind aql-filter.
   (def- filter-loop ((rows (list (vec dbt/DbVal))) (p AqlPred) (acc (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
@@ -600,19 +698,74 @@
       (let ((x (num-of (col-at (at pv i) col))))
         (if (null x) (frame-avg pv col (fx+ i 1) hi s n) (frame-avg pv col (fx+ i 1) hi (f64+ s x) (fx+ n 1))))))
 
+  ;; O(N) moving average when window w >= partition length n (zero sliding queue needed, O(1) stack).
+  (def- mavg-unbounded ((pv (vec (vec dbt/DbVal))) (col i64) (i i64) (n i64) (s f64) (cnt i64)
+                        (acc (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
+    (if (fx>= i n)
+      acc
+      (let* ((r (at pv i))
+             (x (num-of (col-at r col)))
+             (s1 (if (null x) s (f64+ s x)))
+             (c1 (if (null x) cnt (fx+ cnt 1)))
+             (avg (if (fx= c1 0) (dbt/DbNull) (dbt/DbReal (f64/ s1 (f64 c1))))))
+        (mavg-unbounded pv col (fx+ i 1) n s1 c1 (cons (row-append r avg) acc)))))
+
+  ;; Flip back-stack (val . cnt) entries into front-stack suffix (agg-sum . agg-cnt) entries (O(1) stack).
+  (def- mavg-flip ((bs (list (pair f64 i64))) (s f64) (cnt i64)
+                   (fs (list (pair f64 i64)))) -> (list (pair f64 i64))
+    (if (null bs)
+      fs
+      (let* ((e (car bs))
+             (s1 (f64+ s (car e)))
+             (c1 (fx+ cnt (cdr e))))
+        (mavg-flip (cdr bs) s1 c1 (cons (cons s1 c1) fs)))))
+
+  ;; Strictly O(N) moving average via two-stack monoid queue (zero subtraction, exact on Inf/NaN/large spread, O(1) stack).
+  (def- mavg-sliding ((pv (vec (vec dbt/DbVal))) (col i64) (w i64) (i i64) (n i64)
+                      (bs (list (pair f64 i64))) (bsum f64) (bcnt i64)
+                      (fs (list (pair f64 i64))) (acc (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
+    (if (fx>= i n)
+      acc
+      (let* ((r (at pv i))
+             (x (num-of (col-at r col)))
+             (v (if (null x) 0.0 x))
+             (c (if (null x) 0 1))
+             (bs1 (cons (cons v c) bs))
+             (bsum1 (if (fx= c 0) bsum (f64+ bsum v)))
+             (bcnt1 (fx+ bcnt c)))
+        (if (fx< i w)
+          (let* ((tot-s (if (null fs) bsum1 (f64+ bsum1 (car (car fs)))))
+                 (tot-c (if (null fs) bcnt1 (fx+ bcnt1 (cdr (car fs)))))
+                 (avg (if (fx= tot-c 0) (dbt/DbNull) (dbt/DbReal (f64/ tot-s (f64 tot-c))))))
+            (mavg-sliding pv col w (fx+ i 1) n bs1 bsum1 bcnt1 fs (cons (row-append r avg) acc)))
+          (let* ((flipped (null fs))
+                 (fs1 (cdr (if flipped (mavg-flip bs1 0.0 0 nil) fs)))
+                 (bs2 (if flipped nil bs1))
+                 (bsum2 (if flipped 0.0 bsum1))
+                 (bcnt2 (if flipped 0 bcnt1))
+                 (tot-s (if (null fs1) bsum2 (f64+ bsum2 (car (car fs1)))))
+                 (tot-c (if (null fs1) bcnt2 (fx+ bcnt2 (cdr (car fs1)))))
+                 (avg (if (fx= tot-c 0) (dbt/DbNull) (dbt/DbReal (f64/ tot-s (f64 tot-c))))))
+            (mavg-sliding pv col w (fx+ i 1) n bs2 bsum2 bcnt2 fs1 (cons (row-append r avg) acc)))))))
+
   ;; Per-partition frame or offset computation: mode 0 moving average over w rows, mode 1 lag/lead by w.
   (def- frame-part ((pv (vec (vec dbt/DbVal))) (col i64) (mode i64) (w i64) (dflt dbt/DbVal) (i i64)
                     (acc (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
-    (if (fx>= i (len pv))
-      acc
-      (let* ((j (fx+ i w))
-             (x
-               (cond
-                 ((fx= mode 0)
-                  (frame-avg pv col (if (fx> (fx- i (fx- w 1)) 0) (fx- i (fx- w 1)) 0) i 0.0 0))
-                 ((and (fx>= j 0) (fx< j (len pv))) (col-at (at pv j) col))
-                 (t dflt))))
-        (frame-part pv col mode w dflt (fx+ i 1) (cons (row-append (at pv i) x) acc)))))
+    (cond
+      ((and (fx= mode 0) (fx= i 0) (fx> w 16))
+       (if (fx>= w (len pv))
+         (mavg-unbounded pv col 0 (len pv) 0.0 0 acc)
+         (mavg-sliding pv col w 0 (len pv) nil 0.0 0 nil acc)))
+      ((fx>= i (len pv)) acc)
+      (t
+       (let* ((j (fx+ i w))
+              (x
+                (cond
+                  ((fx= mode 0)
+                   (frame-avg pv col (if (fx> (fx- i (fx- w 1)) 0) (fx- i (fx- w 1)) 0) i 0.0 0))
+                  ((and (fx>= j 0) (fx< j (len pv))) (col-at (at pv j) col))
+                  (t dflt))))
+         (frame-part pv col mode w dflt (fx+ i 1) (cons (row-append (at pv i) x) acc))))))
 
   ;; Fold frame-part across partitions.
   (def- frame-all ((ps (list (list (vec dbt/DbVal)))) (col i64) (mode i64) (w i64) (dflt dbt/DbVal)

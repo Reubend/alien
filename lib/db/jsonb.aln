@@ -1109,15 +1109,40 @@
     (CKObj (hoff i64) (hcnt i64) (noff i64) (i i64) (ncnt i64))
     (CKObjM (hoff i64) (hi i64) (hcnt i64) (noff i64) (ni i64) (ncnt i64))
     (CKArr (hoff i64) (hcnt i64) (noff i64) (ni i64) (ncnt i64))
-    (CKAny (hoff i64) (hi i64) (hcnt i64) (neoff i64) (saved (list ContK))))
+    (CKArrIdx (sset (map str bool)) (eset (map str bool)) (coffs (list i64)) (noff i64) (ni i64) (ncnt i64))
+    (CKAny (hoff i64) (hi i64) (hcnt i64) (neoff i64) (saved (list ContK)))
+    (CKAnyList (coffs (list i64)) (neoff i64) (saved (list ContK))))
 
-  ;; Unwind continuation stack on failure to the nearest enclosing existential CKAny frame, or nil.
+  ;; Unwind continuation stack on failure to the nearest enclosing existential CKAny/CKAnyList frame, or nil.
   (def- cont-unwind-fail ((ks (list ContK))) -> (? ContK)
     (if (null ks)
       nil
       (match (car ks)
         ((CKAny _ _ _ _ _) (car ks))
+        ((CKAnyList _ _ _) (car ks))
         (_ (cont-unwind-fail (cdr ks))))))
+
+  ;; Canonical equality key for a validated AJNB scalar node (integral f64 canonicalized to Tag 3 i64, matching scalar-contains?).
+  (def- arr-scalar-key ((s str) (off i64) (tag i64)) -> str
+    (cond
+      ((fx< tag 3) (bytes-byte tag))
+      ((fx= tag 3) (sub s off (fx+ off 9)))
+      ((fx= tag 4)
+       (let ((f (bytes-f64-at s (fx+ off 1))))
+         (if (f64-i64-integral? f) (cat (bytes-byte 3) (int-f64-bytes f)) (sub s off (fx+ off 9)))))
+      (t (sub s off (fx+ (fx+ off 5) (bytes-u32-at s (fx+ off 1)))))))
+
+  ;; Build O(1) scalar and exact-container hash sets plus container-offset list for a haystack array (O(hcnt), O(1) stack).
+  (def- arr-build-index ((hs str) (hoff i64) (i i64) (hcnt i64) (sset (!map str bool)) (eset (!map str bool))
+                         (coffs (list i64))) -> (values (map str bool) (map str bool) (list i64))
+    (if (fx>= i hcnt)
+      (values sset eset (reverse coffs))
+      (let* ((heoff (fx+ hoff (bytes-u32-at hs (fx+ (fx+ hoff 9) (fxshl i 2)))))
+             (tag (byte hs heoff)))
+        (if (fx< tag 6)
+          (arr-build-index hs hoff (fx+ i 1) hcnt (put sset (arr-scalar-key hs heoff tag) t) eset coffs)
+          (let ((raw (sub hs heoff (fx+ heoff (node-byte-len hs heoff)))))
+            (arr-build-index hs hoff (fx+ i 1) hcnt sset (put eset raw t) (cons heoff coffs)))))))
 
   ;; Leaf scalar equality check for AJNB containment (@>).
   (def- scalar-contains? ((hs str) (hoff i64) (ht i64) (ns str) (noff i64) (nt i64)) -> bool
@@ -1163,6 +1188,10 @@
                 (contains-loop hs ns 2 0 0 saved)
                 (let ((heoff (fx+ ah (bytes-u32-at hs (fx+ (fx+ ah 9) (fxshl hi 2))))))
                   (contains-loop hs ns 0 heoff neoff (cons (CKAny ah (fx+ hi 1) hcnt neoff saved) nil)))))
+             ((CKAnyList coffs neoff saved)
+              (if (null coffs)
+                (contains-loop hs ns 2 0 0 saved)
+                (contains-loop hs ns 0 (car coffs) neoff (list (CKAnyList (cdr coffs) neoff saved)))))
              (_ nil)))))
       ((fx= mode 1)
        (if (null ks)
@@ -1170,6 +1199,7 @@
          (let ((rest (cdr ks)))
            (match (car ks)
              ((CKAny _ _ _ _ saved) (contains-loop hs ns 1 0 0 saved))
+             ((CKAnyList _ _ saved) (contains-loop hs ns 1 0 0 saved))
              ((CKObj oh hcnt on i ncnt)
               (if (fx>= i ncnt)
                 (contains-loop hs ns 1 0 0 rest)
@@ -1198,7 +1228,22 @@
               (if (fx>= ni ncnt)
                 (contains-loop hs ns 1 0 0 rest)
                 (let ((neoff (fx+ an (bytes-u32-at ns (fx+ (fx+ an 9) (fxshl ni 2))))))
-                  (contains-loop hs ns 2 0 0 (list (CKAny ah 0 hcnt neoff (cons (CKArr ah hcnt an (fx+ ni 1) ncnt) rest)))))))))))
+                  (contains-loop hs ns 2 0 0 (list (CKAny ah 0 hcnt neoff (cons (CKArr ah hcnt an (fx+ ni 1) ncnt) rest)))))))
+             ((CKArrIdx sset eset coffs an ni ncnt)
+              (if (fx>= ni ncnt)
+                (contains-loop hs ns 1 0 0 rest)
+                (let* ((neoff (fx+ an (bytes-u32-at ns (fx+ (fx+ an 9) (fxshl ni 2)))))
+                       (ntag (byte ns neoff))
+                       (next-f (CKArrIdx sset eset coffs an (fx+ ni 1) ncnt)))
+                  (if (fx< ntag 6)
+                    (if (has sset (arr-scalar-key ns neoff ntag))
+                      (contains-loop hs ns 1 0 0 (cons next-f rest))
+                      (contains-loop hs ns 2 0 0 rest))
+                    (let ((nraw (sub ns neoff (fx+ neoff (node-byte-len ns neoff)))))
+                      (cond
+                        ((has eset nraw) (contains-loop hs ns 1 0 0 (cons next-f rest)))
+                        ((null coffs) (contains-loop hs ns 2 0 0 rest))
+                        (t (contains-loop hs ns 2 0 0 (list (CKAnyList coffs neoff (cons next-f rest)))))))))))))))
       (t
        (let ((ht (byte hs hoff)) (nt (byte ns noff)))
          (cond
@@ -1210,8 +1255,12 @@
                         (CKObj hoff hc noff 0 nc))
                       ks))))
            ((and (fx= ht 6) (fx= nt 6))
-            (contains-loop hs ns 1 0 0
-              (cons (CKArr hoff (bytes-u32-at hs (fx+ hoff 5)) noff 0 (bytes-u32-at ns (fx+ noff 5))) ks)))
+            (let ((hc (bytes-u32-at hs (fx+ hoff 5))) (nc (bytes-u32-at ns (fx+ noff 5))))
+              (if (and (fx>= hc 16) (fx>= nc 16))
+                (bind ((sset (map str bool)) (eset (map str bool)) (coffs (list i64)))
+                  (arr-build-index hs hoff 0 hc (make-map) (make-map) nil)
+                  (contains-loop hs ns 1 0 0 (cons (CKArrIdx sset eset coffs noff 0 nc) ks)))
+                (contains-loop hs ns 1 0 0 (cons (CKArr hoff hc noff 0 nc) ks)))))
            (t (contains-loop hs ns (if (scalar-contains? hs hoff ht ns noff nt) 1 2) 0 0 ks)))))))
 
   ;; True when f64 f is integral and inside the signed 64-bit range [-2^63, 2^63).

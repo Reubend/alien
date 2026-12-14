@@ -925,6 +925,49 @@
     (+ (check "fts-rrf-exact-i61-fixmax" ok1)
        (check "fts-rrf-exact-i61-2p53-plus-1" ok2))))
 
+;; Build JSON array of n sequential integers (ascending or reversed) for O(N+M) jsonb-contains? regression.
+(def- mk-seq-json-arr ((i i64) (n i64) (rev? bool) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str (strbuf-push-byte! sb 93))
+    (let* ((v (if rev? (fx- (fx- n 1) i) i))
+           ((s1 !strbuf) (if (fx= i 0) sb (strbuf-push-byte! sb 44))))
+      (mk-seq-json-arr (fx+ i 1) n rev? (strbuf-push-i64! s1 v)))))
+
+;; Build JSON array of n nested objects [{"a":i,"x":1}, ...] (with or without extra key "x").
+(def- mk-obj-json-arr ((i i64) (n i64) (rev? bool) (extra? bool) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str (strbuf-push-byte! sb 93))
+    (let* ((v (if rev? (fx- (fx- n 1) i) i))
+           ((s1 !strbuf) (if (fx= i 0) sb (strbuf-push-byte! sb 44)))
+           (entry (if extra? (cat "{\"a\":" (str v) ",\"x\":1}") (cat "{\"a\":" (str v) "}"))))
+      (mk-obj-json-arr (fx+ i 1) n rev? extra? (strbuf-push-str! s1 entry)))))
+
+;; Verify O(N+M) KMP phrase search (repeated-token backtracking bomb) and O(N+M) hash-indexed JSONB array containment.
+(def- test-fts-kmp-and-jsonb-arr-contains () -> i64 !io
+  (let* ((doc-hit (cat (r487-rep-str "aa " 3000 (strbuf-new 9000)) "bb"))
+         (doc-miss (r487-rep-str "aa " 3000 (strbuf-new 9000)))
+         (phr (cat (r487-rep-str "aa " 1500 (strbuf-new 4500)) "bb"))
+         (ix (fts/fts-build (fts/fts-config-default) (vec doc-hit doc-miss)))
+         (ph-hits (fts/fts-search-phrase ix phr 5))
+         (bm-hits (fts/fts-search-bm25 ix (cat "\"" phr "\"") 5))
+         (h-sc (must-jsonb (mk-seq-json-arr 0 1000 nil (strbuf-push-byte! (strbuf-new 8000) 91))))
+         (n-sc (must-jsonb (mk-seq-json-arr 0 1000 t (strbuf-push-byte! (strbuf-new 8000) 91))))
+         (n-miss (must-jsonb (cat (sub (mk-seq-json-arr 0 20 nil (strbuf-push-byte! (strbuf-new 128) 91)) 0 50) ",999999]")))
+         (h-flt (must-jsonb "[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1.5]"))
+         (n-flt-ok (must-jsonb "[-0.0,1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,9.0,10.0,11.0,12.0,13.0,14.0,15.0,16.0,1.5]"))
+         (n-flt-bad (must-jsonb "[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,2.5]"))
+         (h-obj (must-jsonb (mk-obj-json-arr 0 30 nil t (strbuf-push-byte! (strbuf-new 1024) 91))))
+         (n-obj-ex (must-jsonb (mk-obj-json-arr 0 30 t t (strbuf-push-byte! (strbuf-new 1024) 91))))
+         (n-obj-sub (must-jsonb (mk-obj-json-arr 0 30 t nil (strbuf-push-byte! (strbuf-new 1024) 91))))
+         (n-obj-miss (must-jsonb (cat (sub (mk-obj-json-arr 0 16 nil nil (strbuf-push-byte! (strbuf-new 512) 91)) 0 1) "{\"a\":999}," (sub (mk-obj-json-arr 0 16 nil nil (strbuf-push-byte! (strbuf-new 512) 91)) 1 (len (mk-obj-json-arr 0 16 nil nil (strbuf-push-byte! (strbuf-new 512) 91))))))))
+    (+ (+ (check "fts-kmp-long-repeated-phrase-exact" (equal (res-ids ph-hits nil) (list 0)))
+          (check "fts-kmp-bm25-quoted-phrase-exact" (equal (res-ids bm-hits nil) (list 0))))
+       (+ (+ (check "jsonb-arr-contains-1000-reversed-true" (jb/jsonb-contains? h-sc n-sc))
+             (check "jsonb-arr-contains-1000-miss-false" (not (jb/jsonb-contains? h-sc n-miss))))
+          (+ (+ (check "jsonb-arr-contains-integral-f64-neg-zero"
+                       (and (jb/jsonb-contains? h-flt n-flt-ok) (not (jb/jsonb-contains? h-flt n-flt-bad))))
+                (check "jsonb-arr-contains-exact-containers" (jb/jsonb-contains? h-obj n-obj-ex)))
+             (check "jsonb-arr-contains-superset-containers"
+                    (and (jb/jsonb-contains? h-obj n-obj-sub) (not (jb/jsonb-contains? h-obj n-obj-miss)))))))))
+
 ;; Run all FTS + JSONB suites and report the failure count.
 (def main () -> i64 !io
   (let* ((f1 (test-fts-bm25))
@@ -941,7 +984,8 @@
          (f12 (test-r487-jsonb-gin-stack))
          (f13 (test-r696-deep-jsonb-and-crc-wrap))
          (f14 (test-fts-hybrid-rrf-i61-ids))
-         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) (+ f13 f14))))))))
+         (f15 (test-fts-kmp-and-jsonb-arr-contains))
+         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) (+ (+ f13 f14) f15))))))))
     (progn
       (if (fx= tot 0)
         (print "PASS: all FTS BM25 + Hybrid RRF + JSONB + GIN tests passed!\n")

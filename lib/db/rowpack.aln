@@ -124,17 +124,17 @@
   ;; Absolute offset of column i of the row at p.
   (def- col-off ((s str) (p i64) (i i64)) -> i64 (bytes-u32-at s (fx+ p (fx+ 16 (fx* 4 i)))))
 
-  ;; True iff the tagged value at o (hdr <= o < end <= len(s)) lies inside [hdr, end) with valid fixnum/bool payloads.
-  (defmacro val-ok (s o tag end)
+  ;; Exact byte length of the tagged value at o (cur <= o < end <= len(s)), or -1 when truncated or malformed.
+  (defmacro val-len-ok (s o tag end)
     `(let* ((s# ,s) (o# ,o) (e# ,end) (rem# (fx- e# o#)))
        (case ,tag
-         (1 (and (fx>= rem# 9) (let ((b7# (byte s# (fx+ o# 8)))) (or (fx<= b7# 15) (fx>= b7# 240)))))
-         (3 (and (fx>= rem# 5) (fx<= (bytes-u32-at s# (fx+ o# 1)) (fx- rem# 5))))
-         (4 (and (fx>= rem# 2) (fx<= (byte s# (fx+ o# 1)) 1)))
-         (0 t)
-         (2 (fx>= rem# 9))
-         (5 (and (fx>= rem# 5) (fx<= (bytes-u32-at s# (fx+ o# 1)) (fx- rem# 5))))
-         (else nil))))
+         (0 1)
+         (1 (if (and (fx>= rem# 9) (let ((b7# (byte s# (fx+ o# 8)))) (or (fx<= b7# 15) (fx>= b7# 240)))) 9 -1))
+         (2 (if (fx>= rem# 9) 9 -1))
+         (3 (if (fx>= rem# 5) (let ((ln# (bytes-u32-at s# (fx+ o# 1)))) (if (fx<= ln# (fx- rem# 5)) (fx+ 5 ln#) -1)) -1))
+         (4 (if (and (fx>= rem# 2) (fx<= (byte s# (fx+ o# 1)) 1)) 2 -1))
+         (5 (if (fx>= rem# 5) (let ((ln# (bytes-u32-at s# (fx+ o# 1)))) (if (fx<= ln# (fx- rem# 5)) (fx+ 5 ln#) -1)) -1))
+         (else -1))))
 
   ;; Tag of column i of the prechecked row at p.
   (def rowpack-col-tag ((s str) (p i64) (i i64)) -> i64 (byte s (col-off s p i)))
@@ -158,17 +158,22 @@
   ;; Column type name of tag for decode diagnostics.
   (def- tag-name ((tag i64)) -> str (case tag (1 "i64") (3 "str") (4 "bool") (else "?")))
 
-  ;; Validate columns i..n of the sound-header row at p against ASCII digit string tags; returns "" or diagnostic.
-  (def- tags-loop ((s str) (p i64) (i i64) (n i64) (tags str) (hdr i64) (end i64)) -> str
+  ;; Validate columns i..n of the sound-header row at p against ASCII digit string tags in strict contiguous order; returns "" or diagnostic.
+  (def- tags-loop ((s str) (p i64) (i i64) (n i64) (tags str) (cur i64) (end i64)) -> str
     (cond
-      ((fx>= i (len tags)) (if (fx= i n) "" "dbrow: too many columns"))
+      ((fx>= i (len tags))
+       (cond ((not (fx= i n)) "dbrow: too many columns")
+             ((not (fx= cur end)) "rowpack: trailing bytes inside row")
+             (t "")))
       ((fx>= i n) "dbrow: too few columns")
       (t (let ((o (bytes-u32-at s (fx+ p (fx+ 16 (fx* 4 i))))) (want (fx- (byte tags i) 48)))
            (cond
-             ((or (fx< o hdr) (fx>= o end)) (cat "rowpack: column " (str i) " offset out of bounds"))
+             ((or (not (fx= o cur)) (fx>= o end)) (cat "rowpack: column " (str i) " offset out of bounds"))
              ((not (fx= (byte s o) want)) (cat "dbrow: column " (str i) " is not " (tag-name want)))
-             ((val-ok s o want end) (tags-loop s p (fx+ i 1) n tags hdr end))
-             (t (cat "rowpack: column " (str i) " is truncated or malformed")))))))
+             (t (let ((sz (val-len-ok s o want end)))
+                  (if (fx< sz 0)
+                    (cat "rowpack: column " (str i) " is truncated or malformed")
+                    (tags-loop s p (fx+ i 1) n tags (fx+ cur sz) end)))))))))
 
   ;; Typed decode precheck of the row at p against ASCII digit tags (e.g. "133131"); returns "" or diagnostic.
   (def rowpack-row-check ((s str) (p i64) (tags str)) -> str
@@ -182,11 +187,13 @@
             ((fx= (rowpack-col-i64 s p 0) (rowpack-row-pk s p)) "")
             (t "dbrow: pk column disagrees with row pk"))))))
 
-  ;; True iff every column i..n of the sound-header row at p lies inside [hdr, end) with valid payload bytes.
-  (def- cols-ok ((s str) (p i64) (i i64) (n i64) (hdr i64) (end i64)) -> bool
-    (if (fx>= i n) t
+  ;; True iff every column i..n of the sound-header row at p is strictly contiguous in [cur, end) with valid payloads.
+  (def- cols-ok ((s str) (p i64) (i i64) (n i64) (cur i64) (end i64)) -> bool
+    (if (fx>= i n) (fx= cur end)
       (let ((o (col-off s p i)))
-        (if (and (fx>= o hdr) (fx< o end) (val-ok s o (byte s o) end)) (cols-ok s p (fx+ i 1) n hdr end) nil))))
+        (if (or (not (fx= o cur)) (fx>= o end)) nil
+          (let ((sz (val-len-ok s o (byte s o) end)))
+            (if (fx< sz 0) nil (cols-ok s p (fx+ i 1) n (fx+ cur sz) end)))))))
 
   ;; Decode well-formed column i of the row at p into a generic DbVal.
   (def- read-val ((s str) (p i64) (i i64)) -> dbt/DbVal
@@ -649,23 +656,29 @@
                         `(if (and (fx>= ,o 0) (fx<= ,o (fx- ,end 5))) (bytes-u32-at ,s (fx+ ,o 1)) -1)) acc)
             acc)))))
 
-  ;; Emit inline bounds, tag, fixnum-range, and bool validation expressions for all columns without offset wrap.
-  (def- rp-col-checks (cols s hdr end use-len i acc)
-    (if (null cols) (reverse acc)
+  ;; Emit inline contiguous-offset, bounds, tag, fixnum-range, and bool validation expressions without offset wrap.
+  (def- rp-col-checks (cols s exp end use-len i acc)
+    (if (null cols) (reverse (cons `(fx= ,exp ,end) acc))
       (let* ((ty (nth 1 (car cols))) (o (rp-mksym "rp_o" (str i)))
              (chk (cond
                     ((eq ty 'i64)
-                     `(and (fx>= ,o ,hdr) (fx<= ,o (fx- ,end 9)) (fx= (byte ,s ,o) 1)
+                     `(and (fx= ,o ,exp) (fx<= ,o (fx- ,end 9)) (fx= (byte ,s ,o) 1)
                            (let ((rp_b7 (byte ,s (fx+ ,o 8)))) (or (fx<= rp_b7 15) (fx>= rp_b7 240)))))
                     ((eq ty 'str)
                      (if use-len
                        (let ((ls (rp-mksym "rp_l" (str i))))
-                         `(and (fx>= ,o ,hdr) (fx>= ,ls 0) (fx= (byte ,s ,o) 3) (fx<= ,ls (fx- (fx- ,end ,o) 5))))
-                       `(and (fx>= ,o ,hdr) (fx<= ,o (fx- ,end 5)) (fx= (byte ,s ,o) 3)
+                         `(and (fx= ,o ,exp) (fx>= ,ls 0) (fx= (byte ,s ,o) 3) (fx<= ,ls (fx- (fx- ,end ,o) 5))))
+                       `(and (fx= ,o ,exp) (fx<= ,o (fx- ,end 5)) (fx= (byte ,s ,o) 3)
                              (fx<= (bytes-u32-at ,s (fx+ ,o 1)) (fx- (fx- ,end ,o) 5)))))
-                    (t `(and (fx>= ,o ,hdr) (fx<= ,o (fx- ,end 2)) (fx= (byte ,s ,o) 4)
-                             (fx<= (byte ,s (fx+ ,o 1)) 1))))))
-        (rp-col-checks (cdr cols) s hdr end use-len (+ i 1) (cons chk acc)))))
+                    (t `(and (fx= ,o ,exp) (fx<= ,o (fx- ,end 2)) (fx= (byte ,s ,o) 4)
+                             (fx<= (byte ,s (fx+ ,o 1)) 1)))))
+             (nxt (cond
+                    ((eq ty 'i64) `(fx+ ,o 9))
+                    ((eq ty 'str)
+                     (if use-len `(fx+ ,o (fx+ 5 ,(rp-mksym "rp_l" (str i))))
+                       `(fx+ ,o (fx+ 5 (bytes-u32-at ,s (fx+ ,o 1))))))
+                    (t `(fx+ ,o 2)))))
+        (rp-col-checks (cdr cols) s nxt end use-len (+ i 1) (cons chk acc)))))
 
   ;; Emit direct column field expressions from preloaded offsets rp_o0..rp_o(N-1).
   (def- rp-direct-reads (cols s i acc)

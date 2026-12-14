@@ -471,6 +471,58 @@
 (def- sum-n ((xs (list i64)) (acc i64)) -> i64
   (if (null xs) acc (sum-n (cdr xs) (fx+ acc (car xs)))))
 
+;; Build n rows (i, i+1) for O(N) moving-average and AqlIn regressions.
+(def- mk-lin-rows ((i i64) (n i64) (acc (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
+  (if (fx>= i n) (reverse acc)
+    (mk-lin-rows (fx+ i 1) n (cons (vec (dbt/DbInt i) (dbt/DbInt (fx+ i 1))) acc))))
+
+;; Build n candidate DbInt values base..base+n-1 for large AqlIn regressions.
+(def- mk-in-cands ((i i64) (n i64) (base i64) (acc (list dbt/DbVal))) -> (list dbt/DbVal)
+  (if (fx>= i n) (reverse acc) (mk-in-cands (fx+ i 1) n base (cons (dbt/DbInt (fx+ base i)) acc))))
+
+;; Build rows [0..n-1] with 1.0e300 at i=0, NULL at every 5th row, and 2.0 elsewhere (tests zero-subtraction sliding window).
+(def- mk-spread-rows ((i i64) (n i64) (acc (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
+  (if (fx>= i n) (reverse acc)
+    (let ((v (cond ((fx= i 0) (dbt/DbReal 1.0e300)) ((fx= (fxmod i 5) 0) (dbt/DbNull)) (t (dbt/DbReal 2.0)))))
+      (mk-spread-rows (fx+ i 1) n (cons (vec (dbt/DbInt i) v) acc)))))
+
+;; Last element of a non-empty row list.
+(def- last-row ((xs (list (vec dbt/DbVal)))) -> (vec dbt/DbVal)
+  (if (null (cdr xs)) (car xs) (last-row (cdr xs))))
+
+;; Verify O(N) moving average (unbounded + two-stack sliding, zero cancellation with 1e300/NULL) and O(N+M) AqlIn 3VL parity.
+(def- test-linear-mavg-and-in () -> (list str)
+  (let* ((rs (mk-lin-rows 0 1500 nil))
+         (unb (aq/aql-win-moving-avg rs nil (list (cons 0 nil)) 1 1500))
+         (sld (aq/aql-win-moving-avg rs nil (list (cons 0 nil)) 1 500))
+         (unb-last (at (last-row unb) 2))
+         (sld-last (at (last-row sld) 2))
+         ;; Extreme spread: 1e300 at row 0 must leave window w=20 by row 20 with zero subtraction loss (exact 2.0).
+         (sp (aq/aql-win-moving-avg (mk-spread-rows 0 40 nil) nil (list (cons 0 nil)) 1 20))
+         (sp-last (at (last-row sp) 2))
+         ;; Large AqlIn (1000 items over 1500 rows) + 3VL semantics (NULL in list, -0.0 == 0.0, int != real, nested Not/And).
+         (cands (mk-in-cands 0 1000 1000 nil))
+         (in-hits (aq/aql-filter rs (aq/AqlIn 0 cands)))
+         (in-not-clean (aq/aql-filter rs (aq/AqlNot (aq/AqlIn 0 cands))))
+         (in-not-null (aq/aql-filter rs (aq/AqlNot (aq/AqlIn 0 (cons (dbt/DbNull) cands)))))
+         (real-rows (list (vec (dbt/DbReal -0.0)) (vec (dbt/DbInt 1)) (vec (dbt/DbNull))))
+         (real-cands (cons (dbt/DbReal 0.0) (cons (dbt/DbReal 1.0) (mk-in-cands 0 20 100 nil))))
+         (real-hits (aq/aql-filter real-rows (aq/AqlAnd (aq/AqlTrue) (aq/AqlIn 0 real-cands)))))
+    (sum-fails
+      (list (ck "mavg-unbounded-1500-exact"
+                (match unb-last ((dbt/DbReal r) (f64= r 750.5)) (_ nil)))
+            (ck "mavg-sliding-500-exact"
+                (match sld-last ((dbt/DbReal r) (f64= r 1250.5)) (_ nil)))
+            (ck "mavg-sliding-zero-cancellation"
+                (match sp-last ((dbt/DbReal r) (f64= r 2.0)) (_ nil)))
+            (ck "aql-in-large-exact-count" (fx= (len in-hits) 500))
+            (ck "aql-not-in-large-no-null" (fx= (len in-not-clean) 1000))
+            (ck "aql-not-in-large-with-null-3vl" (fx= (len in-not-null) 0))
+            (ck "aql-in-large-neg-zero-and-type-strict"
+                (and (fx= (len real-hits) 1)
+                     (match (at (car real-hits) 0) ((dbt/DbReal r) (f64= r 0.0)) (_ nil)))))
+      nil)))
+
 ;; Entry: runs every section and returns the total failure count (0 prints AQL_ENGINE_W10_OK).
 (def main () -> i64 !io
   (let ((total (sum-n (list (report "cidx composite keys" (test-cidx))
@@ -482,6 +534,7 @@
                             (report "aql matviews" (test-matviews))
                             (report "aql multimodal" (test-multimodal))
                             (report "sql_render (render only)" (test-sql-render))
-                            (report "ieee754/i61/o1-stack regressions" (test-edge-and-deep)))
+                            (report "ieee754/i61/o1-stack regressions" (test-edge-and-deep))
+                            (report "linear mavg and AqlIn regressions" (test-linear-mavg-and-in)))
                       0)))
     (if (fx= total 0) (let ((_ (print "AQL_ENGINE_W10_OK"))) 0) total)))
