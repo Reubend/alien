@@ -104,6 +104,14 @@
             (v (if (fx= flag 1) (fx+ n 7) 0)))
        (preheader-heap-cond-imm 1 (fx- n 1) flag (fx+ acc (fx+ (count-chain g 0) v)))))))
 
+;; Regression for `xa-air-ipa-lr-slice-by-fn` empty-name (`||`, prefix `p = 0`) parity under parallel `pmap-vec` IPA (`>= 8` colon-free fns).
+(def- || ((v i32-vec) (flag i64) (k i64) (acc i64)) -> i64
+  (if (fx<= k 0)
+    acc
+    (let* ((picked (if (fx= (fxand (fx+ flag k) 1) 0) v (i32-vec-make 16 k)))
+           (x (i32-vec-ref picked (fxand k 15))))
+      (|| v flag (fx- k 1) (fx+ acc x)))))
+
 (def main () -> i64 !io
   (let* ((ch (build-chain 250 nil))
          (clen (count-chain ch 0))
@@ -114,10 +122,11 @@
          (bhi "ABCDEFGHIJKLMNOPQ0123456789ABCDEFGH")
          (c23 (check-c2-c3-len blo bhi 1 0))
          (ph (preheader-heap-cond-imm 0 80 0 0))
+         (ej (|| (i32-vec-make 16 7) 1 10 0))
          (ar (with-arena
                (let ((tmp (build-chain 2000 nil)))
                  (fx+ (count-chain tmp 0) (arena-c3-stress 200 0))))))
-    (print (cat "p12:" (str clen) ":" (str sw) ":" (str c23) ":" (str ph) ":" (str ar)))
+    (print (cat "p12:" (str clen) ":" (str sw) ":" (str c23) ":" (str ph) ":" (str ar) ":" (str ej)))
     0))
 
 (main)
