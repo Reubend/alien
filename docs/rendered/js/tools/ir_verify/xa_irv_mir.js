@@ -1128,7 +1128,7 @@ function xavAmirCheckD4aIsa(ins, fnName, idx, strictP, allowPriv, op, alen) {
   }
 }
 
-/** Validate 128-bit lane-selector AVX2 opcodes `257` (`vinserti128 y, y, x, 0|1`) and `258` (`vextracti128 x, y, 0|1`). */
+/** Validate 128-bit lane-selector AVX2 opcodes `257`/`258` and AVX `vcmppd` (`270`, 5-bit predicate `0..31`). */
 // local
 /** @param {string} fnName @param {bigint} idx @param {bigint} op @param {bigint} alen @returns {(string | null)} */
 function xavAmirCheckAvx2Lane(ins, fnName, idx, op, alen) {
@@ -1142,6 +1142,18 @@ function xavAmirCheckAvx2Lane(ins, fnName, idx, op, alen) {
       return null;
     } else {
       return (fnName + "@" + al_str(idx) + ": invalid vinserti128 operand in op 257");
+    }
+  } else if ((op === 270n)) {
+    if (((alen === 5n) &&
+      al_truthy(xavRegOkP(xavI1(ins))) &&
+      al_truthy(xavRegOkP(xavI2(ins))) &&
+      al_truthy(xavRegOkP(xavI3(ins))) &&
+      al_truthy(fixnump(xavI4(ins))) &&
+      (xavI4(ins) >= 0n) &&
+      (xavI4(ins) <= 31n))) {
+      return null;
+    } else {
+      return (fnName + "@" + al_str(idx) + ": invalid vcmppd operand in op 270");
     }
   } else if (((alen === 4n) &&
     al_truthy(xavRegOkP(xavI1(ins))) &&
@@ -1170,12 +1182,12 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
     const alen = xavListLen(ins);
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 267n) ||
+      (op > 272n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||
       (op === 182n))) {
-      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..267: " + al_str(op));
+      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..272: " + al_str(op));
     } else {
       switch (op) {
         case 0n:
@@ -1215,6 +1227,8 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
         case 256n:
         case 259n:
         case 260n:
+        case 271n:
+        case 272n:
         {
           if (((alen === 3n) && al_truthy(xavRegOkP(xavI1(ins))) && al_truthy(xavRegOkP(xavI2(ins))))) {
             return null;
@@ -1270,6 +1284,8 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
         case 251n:
         case 252n:
         case 264n:
+        case 268n:
+        case 269n:
         {
           if (((alen === 4n) &&
             al_truthy(xavRegOkP(xavI1(ins))) &&
@@ -1514,6 +1530,7 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
         }
         case 257n:
         case 258n:
+        case 270n:
         {
           return xavAmirCheckAvx2Lane(ins, fnName, idx, op, alen);
         }
@@ -2028,6 +2045,11 @@ function xavFpxKeepSmP(op) {
     case 264n:
     case 265n:
     case 266n:
+    case 268n:
+    case 269n:
+    case 270n:
+    case 271n:
+    case 272n:
     {
       return true;
     }
@@ -3348,7 +3370,7 @@ function xavAmirNhrScanInsts(insts, idx, blkStart, imap, l2b, strictNoalloc, all
     );
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 267n) ||
+      (op > 272n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||
@@ -6066,6 +6088,8 @@ function xavAmirLlblStep(ins, prevIns, fpm, fpm1, l2b, rmask, wmask, codeLbls) {
     (op === 80n) ||
     (op === 93n) ||
     (op === 260n) ||
+    (op === 271n) ||
+    (op === 272n) ||
     al_truthy(xavAmirSetccZextP(ins, prevIns)) ||
     (((op === 24n) || (op === 27n) || (op === 163n)) && al_equal(nth(1n, ins), nth(2n, ins)))) ? (m0 & ((wmask ^ 65535n) & 65535n)) : ((((op === 11n) && al_truthy(xavAmirStaticTagP(prevIns, nth(1n, ins), nth(2n, ins), codeLbls))) ||
     ((op === 14n) && al_truthy(xavAmirStaticTagP(prevIns, nth(2n, ins), nth(3n, ins), codeLbls)))) ? (m0 & ((wmask ^ 65535n) & 65535n)) : ((op === 1n) ? (() => {

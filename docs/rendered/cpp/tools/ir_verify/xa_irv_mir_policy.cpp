@@ -4111,6 +4111,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (op == int64_t{80}) ||
     (op == int64_t{93}) ||
     (op == int64_t{260}) ||
+    (op == int64_t{271}) ||
+    (op == int64_t{272}) ||
     al_truthy(xav_amir_setcc_zext_p(ins, prev_ins)) ||
     (((op == int64_t{24}) || (op == int64_t{27}) || (op == int64_t{163})) &&
       al_equal(xav_i1(ins), xav_i2(ins)))) {

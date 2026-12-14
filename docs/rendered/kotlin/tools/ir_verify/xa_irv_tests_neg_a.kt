@@ -8511,7 +8511,7 @@ private fun xavAirNegGroup51(): List<Any?> {
             0L,
             true,
             listOf(0L, "xfn_avx2_6"),
-            listOf(268L, 0L, 1L),
+            listOf(273L, 0L, 1L),
             listOf(21L)
         ),
         xavAmirNeg(

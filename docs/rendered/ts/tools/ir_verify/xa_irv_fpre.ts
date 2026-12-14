@@ -1026,7 +1026,13 @@ function xavFpAvx2IntOpP(mapSel: bigint, op: bigint): boolean {
                         al_bool((op === 239n)) ||
                         (
                           al_bool((op === 235n)) ||
-                          (al_bool((op === 116n)) || (al_bool((op === 111n)) || al_bool((op === 127n))))
+                          (
+                            al_bool((op === 116n)) ||
+                            (
+                              al_bool((op === 100n)) ||
+                              (al_bool((op === 102n)) || (al_bool((op === 111n)) || al_bool((op === 127n))))
+                            )
+                          )
                         )
                       )
                     )

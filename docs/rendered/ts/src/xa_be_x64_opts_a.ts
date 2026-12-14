@@ -250,6 +250,8 @@ export function xaBeX64LvStep(ins: unknown, live: unknown, lblToBid: unknown, li
     case 84n:
     case 93n:
     case 132n:
+    case 271n:
+    case 272n:
     {
       return (live & (131071n ^ al_wrap((1n << (head(tail(ins)) & 63n)))));
     }
@@ -565,6 +567,9 @@ export function xaBeX64LvStep(ins: unknown, live: unknown, lblToBid: unknown, li
     case 262n:
     case 264n:
     case 265n:
+    case 268n:
+    case 269n:
+    case 270n:
     {
       return live;
     }
@@ -690,6 +695,9 @@ export function xaBeX64LvBodyUd(revBody: unknown, u: unknown, k: unknown, callAr
       case 262n:
       case 264n:
       case 265n:
+      case 268n:
+      case 269n:
+      case 270n:
       {
         return xaBeX64LvBodyUd(rem, u, k, callArityM);
       }
@@ -740,6 +748,8 @@ export function xaBeX64LvBodyUd(revBody: unknown, u: unknown, k: unknown, callAr
       case 84n:
       case 93n:
       case 132n:
+      case 271n:
+      case 272n:
       {
         const db = al_wrap((1n << (head(tail(ins)) & 63n)));
         return xaBeX64LvBodyUd(rem, (u & (131071n ^ db)), (k | db), callArityM);
@@ -1353,6 +1363,8 @@ export function xaBeX64LvRetargetProd(ins: unknown, r: unknown, dst: unknown, fl
     case 84n:
     case 93n:
     case 132n:
+    case 271n:
+    case 272n:
     {
       if ((nth(1n, ins) === r)) {
         return [op, dst, nth(2n, ins)];
@@ -2215,6 +2227,8 @@ function xaBeX64LvProdDst(ins: unknown): unknown {
     case 246n:
     case 247n:
     case 261n:
+    case 271n:
+    case 272n:
     {
       return nth(1n, ins);
     }
@@ -2391,6 +2405,8 @@ export function xaBeX64LvStraightRwMask(ins: unknown): unknown {
     case 142n:
     case 151n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       return al_wrap((1n << (nth(1n, ins) & 63n)));
     }
@@ -2452,6 +2468,9 @@ export function xaBeX64LvStraightRwMask(ins: unknown): unknown {
       return (al_wrap((1n << (nth(2n, ins) & 63n))) | al_wrap((1n << (nth(3n, ins) & 63n))));
     }
     case 150n:
+    case 268n:
+    case 269n:
+    case 270n:
     {
       return 0n;
     }

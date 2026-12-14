@@ -402,17 +402,9 @@ function xaInstSize(ins, pos) {
     {
       return xaImm8Or32Size(nth(3n, ins));
     }
-    case 81n:
-    {
-      const tl = xaMemTailLen(nth(2n, ins), nth(3n, ins));
-      if (((nth(1n, ins) >= 8n) || (nth(2n, ins) >= 8n))) {
-        return al_wrap((4n + tl));
-      } else {
-        return al_wrap((3n + tl));
-      }
-    }
     case 82n:
     case 83n:
+    case 84n:
     case 85n:
     case 86n:
     case 87n:
@@ -429,6 +421,7 @@ function xaInstSize(ins, pos) {
     case 117n:
     case 118n:
     case 119n:
+    case 168n:
     {
       if (((nth(1n, ins) >= 8n) || (nth(2n, ins) >= 8n))) {
         return 5n;
@@ -436,14 +429,7 @@ function xaInstSize(ins, pos) {
         return 4n;
       }
     }
-    case 84n:
-    {
-      if (((nth(1n, ins) >= 8n) || (nth(2n, ins) >= 8n))) {
-        return 5n;
-      } else {
-        return 4n;
-      }
-    }
+    case 81n:
     case 95n:
     case 97n:
     case 114n:
@@ -458,6 +444,7 @@ function xaInstSize(ins, pos) {
     case 96n:
     case 98n:
     case 115n:
+    case 151n:
     {
       const tl = xaMemTailLen(nth(1n, ins), nth(2n, ins));
       if (((nth(1n, ins) >= 8n) || (nth(3n, ins) >= 8n))) {
@@ -515,6 +502,7 @@ function xaInstSize(ins, pos) {
     case 257n:
     case 258n:
     case 264n:
+    case 270n:
     {
       return 6n;
     }
@@ -565,15 +553,6 @@ function xaInstSize(ins, pos) {
     case 150n:
     {
       return 13n;
-    }
-    case 151n:
-    {
-      const tl = xaMemTailLen(nth(1n, ins), nth(2n, ins));
-      if (((nth(1n, ins) >= 8n) || (nth(3n, ins) >= 8n))) {
-        return al_wrap((4n + tl));
-      } else {
-        return al_wrap((3n + tl));
-      }
     }
     case 152n:
     case 153n:
@@ -636,16 +615,12 @@ function xaInstSize(ins, pos) {
     case 256n:
     case 259n:
     case 260n:
+    case 268n:
+    case 269n:
+    case 271n:
+    case 272n:
     {
       return 5n;
-    }
-    case 168n:
-    {
-      if (((nth(1n, ins) >= 8n) || (nth(2n, ins) >= 8n))) {
-        return 5n;
-      } else {
-        return 4n;
-      }
     }
     case 169n:
     case 170n:
@@ -2101,7 +2076,10 @@ function xaEncInstRaw(ins, vaddr, lbls, acc) {
     return xaEncInstRawLow(ins, vaddr, lbls, acc);
   } else if ((op < 130n)) {
     return xaEncInstRawMid(ins, vaddr, lbls, acc);
-  } else if ((((op >= 249n) && (op <= 260n)) || (op === 264n) || (op === 265n))) {
+  } else if ((((op >= 249n) && (op <= 260n)) ||
+    (op === 264n) ||
+    (op === 265n) ||
+    ((op >= 268n) && (op <= 272n)))) {
     return xaEncAvx2IntRaw(op, ins, acc);
   } else {
     return xaEncInstRawHigh(ins, vaddr, lbls, acc);
@@ -2118,7 +2096,7 @@ function xaChkU1(n, what) {
   }
 }
 
-/** Encode first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 (3-byte VEX). */
+/** Encode first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272. */
 function xaEncAvx2IntRaw(op, ins, acc) {
   const d = xaChkReg16(nth(1n, ins), "avx2-int");
   const s = xaChkReg16(nth(2n, ins), "avx2-int");
@@ -2127,6 +2105,8 @@ function xaEncAvx2IntRaw(op, ins, acc) {
     case 250n:
     case 251n:
     case 252n:
+    case 268n:
+    case 269n:
     {
       return xaEncVexYyyPpRaw(1n, 1n, 0n, (() => {
         switch (op) {
@@ -2141,6 +2121,14 @@ function xaEncAvx2IntRaw(op, ins, acc) {
           case 251n:
           {
             return 244n;
+          }
+          case 268n:
+          {
+            return 100n;
+          }
+          case 269n:
+          {
+            return 102n;
           }
           default:
           {
@@ -2223,6 +2211,31 @@ function xaEncAvx2IntRaw(op, ins, acc) {
         )
       );
     }
+    case 270n:
+    {
+      const s2 = xaChkReg16(nth(3n, ins), "vcmppd");
+      const ib = nth(4n, ins);
+      if ((numberp(ib) && (!f64p(ib)) && (ib >= 0n) && (ib <= 31n))) {
+        return cons(
+          xaPk6(
+            196n,
+            xaVexB1(xaRegHi(d), xaRegHi(s2), 1n),
+            xaVexB2Pp(0n, s, 1n, 1n),
+            194n,
+            xaModrm(3n, xaRegLo(d), xaRegLo(s2)),
+            ib
+          ),
+          acc
+        );
+      } else {
+        throw new Error(("vcmppd: predicate imm8 out of range 0..31: " + al_str(ib)));
+      }
+    }
+    case 271n:
+    case 272n:
+    {
+      return xaEncVexYyPpRaw(1n, ((op === 271n) ? 0n : 1n), 80n, d, s, acc);
+    }
     default:
     {
       return xaX64MirUnknownErr(op);
@@ -2230,7 +2243,7 @@ function xaEncAvx2IntRaw(op, ins, acc) {
   }
 }
 
-/** Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS. */
+/** Render first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272 in Intel-syntax GAS. */
 function xaGasAvx2Int(op, ins) {
   const d = xaChkReg16(nth(1n, ins), "avx2-int");
   const s = xaChkReg16(nth(2n, ins), "avx2-int");
@@ -2240,6 +2253,8 @@ function xaGasAvx2Int(op, ins) {
     case 251n:
     case 252n:
     case 264n:
+    case 268n:
+    case 269n:
     {
       return xaGasYyy(
         (() => {
@@ -2259,6 +2274,14 @@ function xaGasAvx2Int(op, ins) {
             case 264n:
             {
               return "  vpmullq ";
+            }
+            case 268n:
+            {
+              return "  vpcmpgtb ";
+            }
+            case 269n:
+            {
+              return "  vpcmpgtd ";
             }
             default:
             {
@@ -2340,6 +2363,26 @@ function xaGasAvx2Int(op, ins) {
     case 260n:
     {
       return xaCat5("  vmovq ", xaRegName(d), ", ", xaXmmName(s), "\n");
+    }
+    case 270n:
+    {
+      const ib = nth(4n, ins);
+      if ((numberp(ib) && (!f64p(ib)) && (ib >= 0n) && (ib <= 31n))) {
+        return xaCat5(
+          "  vcmppd ",
+          xaYmmName(d),
+          ", ",
+          xaYmmName(s),
+          xaCat5(", ", xaYmmName(xaChkReg16(nth(3n, ins), "vcmppd")), ", ", al_str(ib), "\n")
+        );
+      } else {
+        throw new Error(("vcmppd: predicate imm8 out of range 0..31: " + al_str(ib)));
+      }
+    }
+    case 271n:
+    case 272n:
+    {
+      return xaCat5(((op === 271n) ? "  vmovmskps " : "  vmovmskpd "), xaReg32Name(d), ", ", xaYmmName(s), "\n");
     }
     default:
     {
@@ -5873,6 +5916,8 @@ function xaObjX64UnwPreOkP(ins) {
     case 260n:
     case 261n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       const d = nth(1n, ins);
       return al_bool((!(al_equal(d, 4n) || al_equal(d, 5n))));
@@ -5953,10 +5998,7 @@ function xaObjX64UnwChkTailPushes(fn, insts) {
   }
 }
 
-/**
- * True for an instruction the rsp-only (nofp) prologue collector would describe (or a Win64 stack probe preceding
- * sub rsp): a push, probe (op 182), sub rsp by a multiple of 8, mov rbp, rsp, lea rbp, [rsp+d] or aligned xmm save.
- */
+/** True for a nofp prologue insn or Win64 stack probe before sub rsp (push, probe 182, sub rsp 8k, mov/lea rbp, xmm save). */
 function xaObjX64UnwPrologOpP(ins) {
   const op = head(ins);
   return (
@@ -5998,10 +6040,7 @@ function xaObjX64UnwFinal(fn, mode, ops, pro, nk) {
   }
 }
 
-/**
- * Append a finished unwind entry (fn-name start end prolog-size ops-asc) when the function described any op. The
- * prolog ends at the newest described op, which is pro except for a SET_FPREG capped by xa-obj-x64-unw-fp-close.
- */
+/** Append a finished unwind entry (fn-name start end prolog-size ops-asc) if non-empty; prolog ends at newest op (or SET_FPREG cap). */
 function xaObjX64UnwEmit(fn, start, pos, pro, ops, acc) {
   if (((!(fn === null)) && pairp(ops))) {
     return cons([fn, start, pos, ((nth(1n, head(ops)) < pro) ? nth(1n, head(ops)) : pro), reverse(ops)], acc);
@@ -6010,10 +6049,7 @@ function xaObjX64UnwEmit(fn, start, pos, pro, ops, acc) {
   }
 }
 
-/**
- * Rewrite a reversed op list so every op applies from offset 0 (a continuation label entered with the frame of the
- * preceding function already established, e.g. rt_try_catch inside rt_b_xa_try's frame after rt_sb_longjmp).
- */
+/** Rewrite a reversed op list so every op applies at offset 0 (continuation label reusing preceding frame, e.g. rt_try_catch). */
 function xaObjX64UnwZeroOffs(ops, acc) {
   if ((ops === null)) {
     return reverse(acc);

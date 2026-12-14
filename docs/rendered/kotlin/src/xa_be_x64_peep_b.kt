@@ -629,13 +629,13 @@ private fun xaBeX64ExtU16PairLoop(xs: Any?, ltM: Any?, acc: Any?): Any? {
 private fun xaBeX64ExtDefMask(ins: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 3L, 5L, 6L, 7L, 8L, 10L, 13L, 18L, 20L, 21L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 50L, 51L, 71L, 75L, 136L, 142L, 144L, 186L, 188L, 190L, 191L, 267L, 210L, 211L, 248L -> {
+        0L, 3L, 5L, 6L, 7L, 8L, 10L, 13L, 18L, 20L, 21L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 50L, 51L, 71L, 75L, 136L, 142L, 144L, 186L, 188L, 190L, 191L, 267L, 210L, 211L, 248L, 268L, 269L, 270L -> {
             return 0L
         }
         17L -> {
             return 2048L
         }
-        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 245L, 246L, 247L, 261L, 266L -> {
+        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 245L, 246L, 247L, 261L, 266L, 271L, 272L -> {
             return 1L shl nth(1L, ins)
         }
         76L, 140L, 145L -> {
@@ -5519,15 +5519,15 @@ fun xaBeX64LfAnalyze(origRev: Any?, acc: Any?, entryLive: Any?, exitLive: Any?, 
     }
 }
 
-// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
+// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq MIR opcodes.
 fun xaBeX64ChkAvx2IntOk(op: Any?, ins: Any?): Any? {
     return (xaAsmProperListP(ins) != null &&
         xaListLen(ins) == run {
             when (op) {
-                256L, 259L, 260L -> {
+                256L, 259L, 260L, 271L, 272L -> {
                     3L
                 }
-                257L -> {
+                257L, 270L -> {
                     5L
                 }
                 else -> {
@@ -5539,7 +5539,7 @@ fun xaBeX64ChkAvx2IntOk(op: Any?, ins: Any?): Any? {
         (xaBeX64ChkRegP(nth(2L, ins))) != null &&
         (run {
             when (op) {
-                249L, 250L, 251L, 252L, 264L -> {
+                249L, 250L, 251L, 252L, 264L, 268L, 269L -> {
                     xaBeX64ChkRegP(nth(3L, ins))
                 }
                 253L, 254L, 255L, 265L -> {
@@ -5553,6 +5553,13 @@ fun xaBeX64ChkAvx2IntOk(op: Any?, ins: Any?): Any? {
                 }
                 258L -> {
                     (numberp(nth(3L, ins)) && !(f64p(nth(3L, ins))) && (nth(3L, ins) == 0L || nth(3L, ins) == 1L))
+                }
+                270L -> {
+                    ((xaBeX64ChkRegP(nth(3L, ins))) != null &&
+                        numberp(nth(4L, ins)) &&
+                        !(f64p(nth(4L, ins))) &&
+                        nth(4L, ins) >= 0L &&
+                        nth(4L, ins) <= 31L)
                 }
                 else -> {
                     true

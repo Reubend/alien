@@ -1290,6 +1290,8 @@ func xavFpAvx2IntOpP(mapSel int64, op int64) bool {
 				(op == 239) ||
 				(op == 235) ||
 				(op == 116) ||
+				(op == 100) ||
+				(op == 102) ||
 				(op == 111) ||
 				(op == 127))))
 }

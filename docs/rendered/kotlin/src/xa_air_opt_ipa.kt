@@ -4382,7 +4382,8 @@ private fun xaBeX64OvfSlotSafeP(op: Any?, ins: Any?): Any? {
             (op >= 212L && op <= 226L) ||
             op == 262L ||
             op == 264L ||
-            op == 265L) -> {
+            op == 265L ||
+            (op >= 268L && op <= 270L)) -> {
             return true
         }
         (op == 79L || op == 81L || op == 92L || op == 95L || op == 97L || op == 114L) -> {
@@ -4402,7 +4403,9 @@ private fun xaBeX64OvfSlotSafeP(op: Any?, ins: Any?): Any? {
             op == 138L ||
             op == 183L ||
             op == 207L ||
-            op == 238L) -> {
+            op == 238L ||
+            op == 271L ||
+            op == 272L) -> {
             return !(nth(1L, ins) == 5L)
         }
         else -> {
@@ -4592,7 +4595,8 @@ private fun xaBeX64TcOvfBadRbpOpP(op: Any?, ins: Any?): Any? {
                 op == 244L ||
                 op == 262L ||
                 op == 264L ||
-                op == 265L) -> {
+                op == 265L ||
+                (op >= 268L && op <= 270L)) -> {
                 true
             }
             (op == 18L ||
@@ -4615,7 +4619,9 @@ private fun xaBeX64TcOvfBadRbpOpP(op: Any?, ins: Any?): Any? {
                 op == 151L ||
                 op == 183L ||
                 op == 207L ||
-                op == 238L) -> {
+                op == 238L ||
+                op == 271L ||
+                op == 272L) -> {
                 !(nth(1L, ins) == 5L)
             }
             (op == 17L || op == 79L || op == 81L || op == 92L || op == 95L || op == 97L || op == 114L) -> {

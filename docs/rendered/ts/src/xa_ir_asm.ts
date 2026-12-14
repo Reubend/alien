@@ -615,6 +615,16 @@ export function xaOpIdV2(op: string): bigint {
     return 264n;
   } else if (al_equal(op, "vprolq-yyi")) {
     return 265n;
+  } else if (al_equal(op, "vpcmpgtb-yyy")) {
+    return 268n;
+  } else if (al_equal(op, "vpcmpgtd-yyy")) {
+    return 269n;
+  } else if (al_equal(op, "vcmppd-yyyi")) {
+    return 270n;
+  } else if (al_equal(op, "vmovmskps-ry")) {
+    return 271n;
+  } else if (al_equal(op, "vmovmskpd-ry")) {
+    return 272n;
   } else {
     return xaOpIdBad(op);
   }
@@ -2821,6 +2831,9 @@ export function xaPeepOpModifiesRegP(ins: unknown, reg: unknown): unknown {
     case 262n:
     case 264n:
     case 265n:
+    case 268n:
+    case 269n:
+    case 270n:
     {
       return null;
     }
@@ -2884,6 +2897,8 @@ export function xaPeepOpModifiesRegP(ins: unknown, reg: unknown): unknown {
     case 260n:
     case 261n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       return al_bool((nth(1n, ins) === reg));
     }
@@ -4118,6 +4133,8 @@ export function xaGcdRegpos(op: unknown): unknown {
     case 236n:
     case 260n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       return [1n];
     }
@@ -4308,6 +4325,9 @@ export function xaGcdRegpos(op: unknown): unknown {
     case 262n:
     case 264n:
     case 265n:
+    case 268n:
+    case 269n:
+    case 270n:
     {
       return null;
     }
@@ -6421,7 +6441,10 @@ export function xaGasInst(ins: unknown): unknown {
     return xaGasInstLow(op, ins);
   } else if ((op < 120n)) {
     return xaGasInstMid(op, ins);
-  } else if ((((op >= 249n) && (op <= 260n)) || (op === 264n) || (op === 265n))) {
+  } else if ((((op >= 249n) && (op <= 260n)) ||
+    (op === 264n) ||
+    (op === 265n) ||
+    ((op >= 268n) && (op <= 272n)))) {
     return xaGasAvx2Int(op, ins);
   } else {
     return xaGasInstHigh(op, ins);

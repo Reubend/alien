@@ -668,6 +668,9 @@ function xaBeX64ExtDefMask(ins) {
     case 210n:
     case 211n:
     case 248n:
+    case 268n:
+    case 269n:
+    case 270n:
     {
       return 0n;
     }
@@ -734,6 +737,8 @@ function xaBeX64ExtDefMask(ins) {
     case 247n:
     case 261n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       return al_wrap((1n << (nth(1n, ins) & 63n)));
     }
@@ -5327,7 +5332,7 @@ function xaBeX64LfAnalyze(origRev, acc, entryLive, exitLive, refCnt) {
   }
 }
 
-/** Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260. */
+/** Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq MIR opcodes. */
 function xaBeX64ChkAvx2IntOk(op, ins) {
   return (
     al_truthy(xaAsmProperListP(ins))
@@ -5337,10 +5342,13 @@ function xaBeX64ChkAvx2IntOk(op, ins) {
             case 256n:
             case 259n:
             case 260n:
+            case 271n:
+            case 272n:
             {
               return 3n;
             }
             case 257n:
+            case 270n:
             {
               return 5n;
             }
@@ -5361,6 +5369,8 @@ function xaBeX64ChkAvx2IntOk(op, ins) {
                       case 251n:
                       case 252n:
                       case 264n:
+                      case 268n:
+                      case 269n:
                       {
                         return xaBeX64ChkRegP(nth(3n, ins));
                       }
@@ -5399,6 +5409,20 @@ function xaBeX64ChkAvx2IntOk(op, ins) {
                             al_bool((!(f64p(nth(3n, ins))))) &&
                             (al_bool((nth(3n, ins) === 0n)) || al_bool((nth(3n, ins) === 1n)))
                           )
+                        );
+                      }
+                      case 270n:
+                      {
+                        return (
+                          al_truthy(xaBeX64ChkRegP(nth(3n, ins)))
+                            ? (
+                              numberp(nth(4n, ins)) &&
+                              (
+                                al_bool((!(f64p(nth(4n, ins))))) &&
+                                (al_bool((nth(4n, ins) >= 0n)) && al_bool((nth(4n, ins) <= 31n)))
+                              )
+                            )
+                            : null
                         );
                       }
                       default:

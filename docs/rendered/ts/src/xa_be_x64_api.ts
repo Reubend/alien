@@ -1499,8 +1499,11 @@ export function xaBeX64GsGrowP(ins: unknown): unknown {
     case 148n:
     case 163n:
     case 177n:
+    case 260n:
     case 261n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       return al_bool((nth(1n, ins) === 4n));
     }

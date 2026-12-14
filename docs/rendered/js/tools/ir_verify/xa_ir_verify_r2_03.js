@@ -1025,6 +1025,9 @@ function xavAmirAdrCdStep(ins, prevIns, st, cd, rw, codeLbls) {
     case 262n:
     case 264n:
     case 265n:
+    case 268n:
+    case 269n:
+    case 270n:
     {
       return cd;
     }
@@ -1258,6 +1261,8 @@ function xavAmirAdrCdStep(ins, prevIns, st, cd, rw, codeLbls) {
     case 93n:
     case 132n:
     case 260n:
+    case 271n:
+    case 272n:
     {
       const db = (xavBitm(xavI1(ins)) & 65487n);
       const clr = (al_wrap((db << 21n)) | al_wrap((db << 37n)));

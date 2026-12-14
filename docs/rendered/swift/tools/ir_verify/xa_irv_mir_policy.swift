@@ -2857,6 +2857,8 @@ private func xavAmirClobDeadMask(_ ins: [Any], _ prevIns: Any?, _ c0: Int64, _ s
         op == 80 ||
         op == 93 ||
         op == 260 ||
+        op == 271 ||
+        op == 272 ||
         (xavAmirSetccZextP(ins, prevIns)) != nil ||
         ((op == 24 || op == 27 || op == 163) && xavI1(ins) == xavI2(ins))) {
         return c0 & notw

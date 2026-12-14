@@ -702,9 +702,9 @@ xa_be_x64_ext_u16_pair_loop(Xs, LtM, Acc) ->
 xa_be_x64_ext_def_mask(Ins) ->
     Op = al_car(Ins),
     case Op of
-        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 3; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 10; AlCase_1 =:= 13; AlCase_1 =:= 18; AlCase_1 =:= 20; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 28; AlCase_1 =:= 263; AlCase_1 =:= 39; AlCase_1 =:= 41; AlCase_1 =:= 43; AlCase_1 =:= 45; AlCase_1 =:= 50; AlCase_1 =:= 51; AlCase_1 =:= 71; AlCase_1 =:= 75; AlCase_1 =:= 136; AlCase_1 =:= 142; AlCase_1 =:= 144; AlCase_1 =:= 186; AlCase_1 =:= 188; AlCase_1 =:= 190; AlCase_1 =:= 191; AlCase_1 =:= 267; AlCase_1 =:= 210; AlCase_1 =:= 211; AlCase_1 =:= 248 -> 0;
+        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 3; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 10; AlCase_1 =:= 13; AlCase_1 =:= 18; AlCase_1 =:= 20; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 28; AlCase_1 =:= 263; AlCase_1 =:= 39; AlCase_1 =:= 41; AlCase_1 =:= 43; AlCase_1 =:= 45; AlCase_1 =:= 50; AlCase_1 =:= 51; AlCase_1 =:= 71; AlCase_1 =:= 75; AlCase_1 =:= 136; AlCase_1 =:= 142; AlCase_1 =:= 144; AlCase_1 =:= 186; AlCase_1 =:= 188; AlCase_1 =:= 190; AlCase_1 =:= 191; AlCase_1 =:= 267; AlCase_1 =:= 210; AlCase_1 =:= 211; AlCase_1 =:= 248; AlCase_1 =:= 268; AlCase_1 =:= 269; AlCase_1 =:= 270 -> 0;
         17 -> 2048;
-        AlCase_2 when AlCase_2 =:= 1; AlCase_2 =:= 2; AlCase_2 =:= 4; AlCase_2 =:= 11; AlCase_2 =:= 12; AlCase_2 =:= 14; AlCase_2 =:= 15; AlCase_2 =:= 16; AlCase_2 =:= 19; AlCase_2 =:= 23; AlCase_2 =:= 24; AlCase_2 =:= 25; AlCase_2 =:= 26; AlCase_2 =:= 27; AlCase_2 =:= 29; AlCase_2 =:= 30; AlCase_2 =:= 31; AlCase_2 =:= 32; AlCase_2 =:= 33; AlCase_2 =:= 34; AlCase_2 =:= 35; AlCase_2 =:= 36; AlCase_2 =:= 37; AlCase_2 =:= 38; AlCase_2 =:= 40; AlCase_2 =:= 42; AlCase_2 =:= 44; AlCase_2 =:= 56; AlCase_2 =:= 57; AlCase_2 =:= 58; AlCase_2 =:= 61; AlCase_2 =:= 62; AlCase_2 =:= 67; AlCase_2 =:= 69; AlCase_2 =:= 70; AlCase_2 =:= 77; AlCase_2 =:= 78; AlCase_2 =:= 80; AlCase_2 =:= 84; AlCase_2 =:= 93; AlCase_2 =:= 120; AlCase_2 =:= 132; AlCase_2 =:= 135; AlCase_2 =:= 137; AlCase_2 =:= 138; AlCase_2 =:= 207; AlCase_2 =:= 139; AlCase_2 =:= 141; AlCase_2 =:= 143; AlCase_2 =:= 148; AlCase_2 =:= 163; AlCase_2 =:= 183; AlCase_2 =:= 187; AlCase_2 =:= 189; AlCase_2 =:= 245; AlCase_2 =:= 246; AlCase_2 =:= 247; AlCase_2 =:= 261; AlCase_2 =:= 266 -> al_wrap((1 bsl (al_nth(1, Ins) band 63)));
+        AlCase_2 when AlCase_2 =:= 1; AlCase_2 =:= 2; AlCase_2 =:= 4; AlCase_2 =:= 11; AlCase_2 =:= 12; AlCase_2 =:= 14; AlCase_2 =:= 15; AlCase_2 =:= 16; AlCase_2 =:= 19; AlCase_2 =:= 23; AlCase_2 =:= 24; AlCase_2 =:= 25; AlCase_2 =:= 26; AlCase_2 =:= 27; AlCase_2 =:= 29; AlCase_2 =:= 30; AlCase_2 =:= 31; AlCase_2 =:= 32; AlCase_2 =:= 33; AlCase_2 =:= 34; AlCase_2 =:= 35; AlCase_2 =:= 36; AlCase_2 =:= 37; AlCase_2 =:= 38; AlCase_2 =:= 40; AlCase_2 =:= 42; AlCase_2 =:= 44; AlCase_2 =:= 56; AlCase_2 =:= 57; AlCase_2 =:= 58; AlCase_2 =:= 61; AlCase_2 =:= 62; AlCase_2 =:= 67; AlCase_2 =:= 69; AlCase_2 =:= 70; AlCase_2 =:= 77; AlCase_2 =:= 78; AlCase_2 =:= 80; AlCase_2 =:= 84; AlCase_2 =:= 93; AlCase_2 =:= 120; AlCase_2 =:= 132; AlCase_2 =:= 135; AlCase_2 =:= 137; AlCase_2 =:= 138; AlCase_2 =:= 207; AlCase_2 =:= 139; AlCase_2 =:= 141; AlCase_2 =:= 143; AlCase_2 =:= 148; AlCase_2 =:= 163; AlCase_2 =:= 183; AlCase_2 =:= 187; AlCase_2 =:= 189; AlCase_2 =:= 245; AlCase_2 =:= 246; AlCase_2 =:= 247; AlCase_2 =:= 261; AlCase_2 =:= 266; AlCase_2 =:= 271; AlCase_2 =:= 272 -> al_wrap((1 bsl (al_nth(1, Ins) band 63)));
         AlCase_3 when AlCase_3 =:= 76; AlCase_3 =:= 140; AlCase_3 =:= 145 -> al_wrap((1 bsl (al_nth(2, Ins) band 63)));
         52 -> 4;
         AlCase_4 when AlCase_4 =:= 63; AlCase_4 =:= 64; AlCase_4 =:= 65; AlCase_4 =:= 66; AlCase_4 =:= 238 -> 5;
@@ -5930,13 +5930,13 @@ end) bxor -1)),
             end
     end.
 
-%% Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
+%% Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq MIR opcodes.
 xa_be_x64_chk_avx2_int_ok(Op, Ins) ->
     case al_truthy(xa_asm_proper_list_p(Ins)) of
         true ->
             case (xa_list_len(Ins) =:= case Op of
-                AlCase_1 when AlCase_1 =:= 256; AlCase_1 =:= 259; AlCase_1 =:= 260 -> 3;
-                257 -> 5;
+                AlCase_1 when AlCase_1 =:= 256; AlCase_1 =:= 259; AlCase_1 =:= 260; AlCase_1 =:= 271; AlCase_1 =:= 272 -> 3;
+                AlCase_2 when AlCase_2 =:= 257; AlCase_2 =:= 270 -> 5;
                 _ -> 4
             end) of
                 true ->
@@ -5945,8 +5945,8 @@ xa_be_x64_chk_avx2_int_ok(Op, Ins) ->
                             case al_truthy(xa_be_x64_chk_reg_p(al_nth(2, Ins))) of
                                 true ->
                                     case Op of
-                                        AlCase_2 when AlCase_2 =:= 249; AlCase_2 =:= 250; AlCase_2 =:= 251; AlCase_2 =:= 252; AlCase_2 =:= 264 -> xa_be_x64_chk_reg_p(al_nth(3, Ins));
-                                        AlCase_3 when AlCase_3 =:= 253; AlCase_3 =:= 254; AlCase_3 =:= 255; AlCase_3 =:= 265 -> (is_number(al_nth(3, Ins)) andalso
+                                        AlCase_3 when AlCase_3 =:= 249; AlCase_3 =:= 250; AlCase_3 =:= 251; AlCase_3 =:= 252; AlCase_3 =:= 264; AlCase_3 =:= 268; AlCase_3 =:= 269 -> xa_be_x64_chk_reg_p(al_nth(3, Ins));
+                                        AlCase_4 when AlCase_4 =:= 253; AlCase_4 =:= 254; AlCase_4 =:= 255; AlCase_4 =:= 265 -> (is_number(al_nth(3, Ins)) andalso
                                             (not is_float(al_nth(3, Ins))) andalso
                                             (al_nth(3, Ins) >= 0) andalso
                                             (al_nth(3, Ins) =< 255));
@@ -5960,6 +5960,14 @@ xa_be_x64_chk_avx2_int_ok(Op, Ins) ->
                                         258 -> (is_number(al_nth(3, Ins)) andalso
                                             (not is_float(al_nth(3, Ins))) andalso
                                             ((al_nth(3, Ins) =:= 0) orelse (al_nth(3, Ins) =:= 1)));
+                                        270 -> case al_truthy(xa_be_x64_chk_reg_p(al_nth(3, Ins))) of
+                                            true ->
+                                                (is_number(al_nth(4, Ins)) andalso
+                                                    (not is_float(al_nth(4, Ins))) andalso
+                                                    (al_nth(4, Ins) >= 0) andalso
+                                                    (al_nth(4, Ins) =< 31));
+                                            false -> nil
+                                        end;
                                         _ -> true
                                     end;
                                 false -> nil

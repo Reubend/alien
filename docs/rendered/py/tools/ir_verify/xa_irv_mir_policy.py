@@ -2952,6 +2952,8 @@ def xav_amir_clob_dead_mask(ins: list[Any], prev_ins, c0: int, spill: bool, rsp:
         al_num_eq(op, 80) or
         al_num_eq(op, 93) or
         al_num_eq(op, 260) or
+        al_num_eq(op, 271) or
+        al_num_eq(op, 272) or
         al_truthy(xav_amir_setcc_zext_p(ins, prev_ins)) or
         ((al_num_eq(op, 24) or al_num_eq(op, 27) or al_num_eq(op, 163)) and
             al_equal(xav_i1(ins), xav_i2(ins)))):

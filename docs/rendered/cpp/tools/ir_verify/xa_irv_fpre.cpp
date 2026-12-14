@@ -1836,6 +1836,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         (op == int64_t{239}) ||
         (op == int64_t{235}) ||
         (op == int64_t{116}) ||
+        (op == int64_t{100}) ||
+        (op == int64_t{102}) ||
         (op == int64_t{111}) ||
         (op == int64_t{127}))));
 }

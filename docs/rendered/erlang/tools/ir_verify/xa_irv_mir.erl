@@ -838,7 +838,7 @@ xav_amir_check_d4a_isa(Ins, FnName, Idx, StrictP, AllowPriv, Op, Alen) ->
         end
     end.
 
-%% Validate 128-bit lane-selector AVX2 opcodes `257` (`vinserti128 y, y, x, 0|1`) and `258` (`vextracti128 x, y, 0|1`).
+%% Validate 128-bit lane-selector AVX2 opcodes `257`/`258` and AVX `vcmppd` (`270`, 5-bit predicate `0..31`).
 % local
 % -spec xav_amir_check_avx2_lane(any(), string(), integer(), integer(), integer()) -> string() | nil.
 xav_amir_check_avx2_lane(Ins, FnName, Idx, Op, Alen) ->
@@ -852,13 +852,25 @@ xav_amir_check_avx2_lane(Ins, FnName, Idx, Op, Alen) ->
             true -> nil;
             false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid vinserti128 operand in op 257")
         end;
-        false -> case ((Alen =:= 4) andalso
-            al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
-            al_truthy(xav_reg_ok_p(xav_i2(Ins))) andalso
-            al_truthy(fixnump(xav_i3(Ins))) andalso
-            ((xav_i3(Ins) =:= 0) orelse (xav_i3(Ins) =:= 1))) of
-            true -> nil;
-            false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid vextracti128 operand in op 258")
+        false -> case (Op =:= 270) of
+            true -> case ((Alen =:= 5) andalso
+                al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
+                al_truthy(xav_reg_ok_p(xav_i2(Ins))) andalso
+                al_truthy(xav_reg_ok_p(xav_i3(Ins))) andalso
+                al_truthy(fixnump(xav_i4(Ins))) andalso
+                (xav_i4(Ins) >= 0) andalso
+                (xav_i4(Ins) =< 31)) of
+                true -> nil;
+                false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid vcmppd operand in op 270")
+            end;
+            false -> case ((Alen =:= 4) andalso
+                al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
+                al_truthy(xav_reg_ok_p(xav_i2(Ins))) andalso
+                al_truthy(fixnump(xav_i3(Ins))) andalso
+                ((xav_i3(Ins) =:= 0) orelse (xav_i3(Ins) =:= 1))) of
+                true -> nil;
+                false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid vextracti128 operand in op 258")
+            end
         end
     end.
 
@@ -876,12 +888,12 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
             Alen = xav_list_len(Ins),
             case ((not is_number(Op)) orelse
                 (Op < 0) orelse
-                (Op > 267) orelse
+                (Op > 272) orelse
                 (Op =:= 146) orelse
                 (Op =:= 147) orelse
                 (Op =:= 149) orelse
                 (Op =:= 182)) of
-                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": MIR opcode out of range 0..267: " ++ al_str(Op));
+                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": MIR opcode out of range 0..272: " ++ al_str(Op));
                 false ->
                     case Op of
                         AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 9; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 17; AlCase_1 =:= 47; AlCase_1 =:= 180 -> xav_amir_check_inst_labels(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, StrictP, Op, Alen);
@@ -892,7 +904,7 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
                                 false -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden wrgsbase: the GS base is the thread-context pointer")
                             end
                         end;
-                        AlCase_3 when AlCase_3 =:= 164; AlCase_3 =:= 165; AlCase_3 =:= 166; AlCase_3 =:= 167; AlCase_3 =:= 168; AlCase_3 =:= 169; AlCase_3 =:= 170; AlCase_3 =:= 173; AlCase_3 =:= 214; AlCase_3 =:= 256; AlCase_3 =:= 259; AlCase_3 =:= 260 -> case ((Alen =:= 3) andalso
+                        AlCase_3 when AlCase_3 =:= 164; AlCase_3 =:= 165; AlCase_3 =:= 166; AlCase_3 =:= 167; AlCase_3 =:= 168; AlCase_3 =:= 169; AlCase_3 =:= 170; AlCase_3 =:= 173; AlCase_3 =:= 214; AlCase_3 =:= 256; AlCase_3 =:= 259; AlCase_3 =:= 260; AlCase_3 =:= 271; AlCase_3 =:= 272 -> case ((Alen =:= 3) andalso
                             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
                             al_truthy(xav_reg_ok_p(xav_i2(Ins)))) of
                             true -> nil;
@@ -913,7 +925,7 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
                         end;
                         AlCase_4 when AlCase_4 =:= 215; AlCase_4 =:= 216; AlCase_4 =:= 225; AlCase_4 =:= 226 -> xav_check_fpx_inst(Ins, FnName, Idx, Op, Alen);
                         AlCase_5 when AlCase_5 =:= 217; AlCase_5 =:= 218; AlCase_5 =:= 219; AlCase_5 =:= 220; AlCase_5 =:= 221; AlCase_5 =:= 222; AlCase_5 =:= 223; AlCase_5 =:= 224 -> xav_check_fpx_inst(Ins, FnName, Idx, Op, Alen);
-                        AlCase_6 when AlCase_6 =:= 172; AlCase_6 =:= 174; AlCase_6 =:= 175; AlCase_6 =:= 176; AlCase_6 =:= 212; AlCase_6 =:= 213; AlCase_6 =:= 249; AlCase_6 =:= 250; AlCase_6 =:= 251; AlCase_6 =:= 252; AlCase_6 =:= 264 -> case ((Alen =:= 4) andalso
+                        AlCase_6 when AlCase_6 =:= 172; AlCase_6 =:= 174; AlCase_6 =:= 175; AlCase_6 =:= 176; AlCase_6 =:= 212; AlCase_6 =:= 213; AlCase_6 =:= 249; AlCase_6 =:= 250; AlCase_6 =:= 251; AlCase_6 =:= 252; AlCase_6 =:= 264; AlCase_6 =:= 268; AlCase_6 =:= 269 -> case ((Alen =:= 4) andalso
                             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
                             al_truthy(xav_reg_ok_p(xav_i2(Ins))) andalso
                             al_truthy(xav_reg_ok_p(xav_i3(Ins)))) of
@@ -1057,7 +1069,7 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
                             true -> nil;
                             false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid SSE/SSSE3 xxi imm8 operand in op " ++ al_str(Op))
                         end;
-                        AlCase_14 when AlCase_14 =:= 257; AlCase_14 =:= 258 -> xav_amir_check_avx2_lane(Ins, FnName, Idx, Op, Alen);
+                        AlCase_14 when AlCase_14 =:= 257; AlCase_14 =:= 258; AlCase_14 =:= 270 -> xav_amir_check_avx2_lane(Ins, FnName, Idx, Op, Alen);
                         AlCase_15 when AlCase_15 =:= 161; AlCase_15 =:= 162 -> case ((Alen =:= 4) andalso
                             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
                             al_truthy(xav_reg_ok_p(xav_i2(Ins))) andalso
@@ -1431,7 +1443,7 @@ xav_fpx_keep_flags_p(Op) ->
 % -spec xav_fpx_keep_sm_p(integer()) -> boolean().
 xav_fpx_keep_sm_p(Op) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 76; AlCase_1 =:= 79; AlCase_1 =:= 80; AlCase_1 =:= 82; AlCase_1 =:= 83; AlCase_1 =:= 85; AlCase_1 =:= 86; AlCase_1 =:= 87; AlCase_1 =:= 88; AlCase_1 =:= 89; AlCase_1 =:= 90; AlCase_1 =:= 91; AlCase_1 =:= 92; AlCase_1 =:= 93; AlCase_1 =:= 94; AlCase_1 =:= 95; AlCase_1 =:= 97; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 163; AlCase_1 =:= 215; AlCase_1 =:= 216; AlCase_1 =:= 217; AlCase_1 =:= 218; AlCase_1 =:= 219; AlCase_1 =:= 220; AlCase_1 =:= 221; AlCase_1 =:= 222; AlCase_1 =:= 223; AlCase_1 =:= 224; AlCase_1 =:= 225; AlCase_1 =:= 226; AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252; AlCase_1 =:= 253; AlCase_1 =:= 254; AlCase_1 =:= 255; AlCase_1 =:= 256; AlCase_1 =:= 257; AlCase_1 =:= 258; AlCase_1 =:= 259; AlCase_1 =:= 260; AlCase_1 =:= 262; AlCase_1 =:= 263; AlCase_1 =:= 264; AlCase_1 =:= 265; AlCase_1 =:= 266 -> true;
+        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 76; AlCase_1 =:= 79; AlCase_1 =:= 80; AlCase_1 =:= 82; AlCase_1 =:= 83; AlCase_1 =:= 85; AlCase_1 =:= 86; AlCase_1 =:= 87; AlCase_1 =:= 88; AlCase_1 =:= 89; AlCase_1 =:= 90; AlCase_1 =:= 91; AlCase_1 =:= 92; AlCase_1 =:= 93; AlCase_1 =:= 94; AlCase_1 =:= 95; AlCase_1 =:= 97; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 163; AlCase_1 =:= 215; AlCase_1 =:= 216; AlCase_1 =:= 217; AlCase_1 =:= 218; AlCase_1 =:= 219; AlCase_1 =:= 220; AlCase_1 =:= 221; AlCase_1 =:= 222; AlCase_1 =:= 223; AlCase_1 =:= 224; AlCase_1 =:= 225; AlCase_1 =:= 226; AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252; AlCase_1 =:= 253; AlCase_1 =:= 254; AlCase_1 =:= 255; AlCase_1 =:= 256; AlCase_1 =:= 257; AlCase_1 =:= 258; AlCase_1 =:= 259; AlCase_1 =:= 260; AlCase_1 =:= 262; AlCase_1 =:= 263; AlCase_1 =:= 264; AlCase_1 =:= 265; AlCase_1 =:= 266; AlCase_1 =:= 268; AlCase_1 =:= 269; AlCase_1 =:= 270; AlCase_1 =:= 271; AlCase_1 =:= 272 -> true;
         _ -> nil
     end.
 
@@ -2580,7 +2592,7 @@ xav_amir_nhr_scan_insts(Insts, Idx, BlkStart, Imap, L2b, StrictNoalloc, AllowR12
             end,
             case ((not is_number(Op)) orelse
                 (Op < 0) orelse
-                (Op > 267) orelse
+                (Op > 272) orelse
                 (Op =:= 146) orelse
                 (Op =:= 147) orelse
                 (Op =:= 149) orelse
@@ -5180,6 +5192,8 @@ xav_amir_llbl_step(Ins, PrevIns, Fpm, Fpm1, L2b, Rmask, Wmask, CodeLbls) ->
                                         (Op =:= 80) orelse
                                         (Op =:= 93) orelse
                                         (Op =:= 260) orelse
+                                        (Op =:= 271) orelse
+                                        (Op =:= 272) orelse
                                         al_truthy(xav_amir_setcc_zext_p(Ins, PrevIns)) orelse
                                         (((Op =:= 24) orelse (Op =:= 27) orelse (Op =:= 163)) andalso
                                             (al_nth(1, Ins) =:= al_nth(2, Ins)))) of

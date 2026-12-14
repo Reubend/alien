@@ -1840,6 +1840,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{148}:
       case int64_t{261}:
       case int64_t{266}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return true;
       }
@@ -4285,6 +4287,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{135}:
       case int64_t{141}:
       case int64_t{261}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         const auto d = al_head(al_tail(ins));
         const auto cm1 = al_if(al_is_null(copy_m), [&]() { return nullptr; }, [&]() { return xa_be_x64_peep_al_del_copy(d, copy_m, nullptr); });

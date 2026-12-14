@@ -1290,6 +1290,8 @@ export function xaBeX64PeepSingleGprDefP(op: unknown): unknown {
     case 148n:
     case 261n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       return true;
     }
@@ -2717,6 +2719,8 @@ export function xaBeX64PeepRunExTailB(ins: unknown, op: unknown, r1: unknown, re
     case 135n:
     case 141n:
     case 261n:
+    case 271n:
+    case 272n:
     {
       const d = head(tail(ins));
       const cm1 = ((copyM === null) ? null : xaBeX64PeepAlDelCopy(d, copyM, null));

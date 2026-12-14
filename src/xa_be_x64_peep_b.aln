@@ -330,9 +330,9 @@
 (def- xa-be-x64-ext-def-mask (ins)
   (let ((op (car ins)))
     (case op
-      ((0 3 5 6 7 8 10 13 18 20 21 22 28 263 39 41 43 45 50 51 71 75 136 142 144 186 188 190 191 267 210 211 248) 0)
+      ((0 3 5 6 7 8 10 13 18 20 21 22 28 263 39 41 43 45 50 51 71 75 136 142 144 186 188 190 191 267 210 211 248 268 269 270) 0)
       ((17) 2048)
-      ((1 2 4 11 12 14 15 16 19 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 42 44 56 57 58 61 62 67 69 70 77 78 80 84 93 120 132 135 137 138 207 139 141 143 148 163 183 187 189 245 246 247 261 266)
+      ((1 2 4 11 12 14 15 16 19 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 42 44 56 57 58 61 62 67 69 70 77 78 80 84 93 120 132 135 137 138 207 139 141 143 148 163 183 187 189 245 246 247 261 266 271 272)
        (fxshl 1 (nth 1 ins)))
       ((76 140 145) (fxshl 1 (nth 2 ins)))
       ((52) 4)
@@ -2649,17 +2649,18 @@
                             (list kind cnt lim idx-r step base disp (xa-air-list-to-vec (reverse nodes-rev))
                                   inv-consts k-out (get env k-out) fold lane-wm (nth 1 lrw) inv-rm dst lane0)))))))))))))))
 
-;; Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
+;; Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq MIR opcodes.
 (def xa-be-x64-chk-avx2-int-ok (op ins)
   (and (xa-asm-proper-list-p ins)
-       (fx= (xa-list-len ins) (case op ((256 259 260) 3) (257 5) (else 4)))
+       (fx= (xa-list-len ins) (case op ((256 259 260 271 272) 3) ((257 270) 5) (else 4)))
        (xa-be-x64-chk-reg-p (nth 1 ins))
        (xa-be-x64-chk-reg-p (nth 2 ins))
        (case op
-         ((249 250 251 252 264) (xa-be-x64-chk-reg-p (nth 3 ins)))
+         ((249 250 251 252 264 268 269) (xa-be-x64-chk-reg-p (nth 3 ins)))
          ((253 254 255 265) (and (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (>= (nth 3 ins) 0) (<= (nth 3 ins) 255)))
          (257 (and (xa-be-x64-chk-reg-p (nth 3 ins)) (numberp (nth 4 ins)) (not (f64p (nth 4 ins))) (or (fx= (nth 4 ins) 0) (fx= (nth 4 ins) 1))))
          (258 (and (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (or (fx= (nth 3 ins) 0) (fx= (nth 3 ins) 1))))
+         (270 (and (xa-be-x64-chk-reg-p (nth 3 ins)) (numberp (nth 4 ins)) (not (f64p (nth 4 ins))) (>= (nth 4 ins) 0) (<= (nth 4 ins) 31)))
          (else t))))
 
 ;;; ============================================================================

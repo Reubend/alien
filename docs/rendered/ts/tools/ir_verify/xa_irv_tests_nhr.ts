@@ -4821,6 +4821,31 @@ function xavPolPosBsxFpxCases(): readonly unknown[] {
           [21n]
         ]
       )
+    ],
+    [
+      "avx2-pos-cmp-movemask-268-272",
+      true,
+      xavPolDump(
+        "xfn_avxc_p1",
+        0n,
+        [
+          [0n, "xfn_avxc_p1"],
+          [113n, 4n, 4n, 4n],
+          [113n, 8n, 8n, 8n],
+          [113n, 10n, 10n, 10n],
+          [113n, 12n, 12n, 12n],
+          [268n, 15n, 8n, 12n],
+          [269n, 0n, 15n, 8n],
+          [270n, 10n, 4n, 10n, 0n],
+          [270n, 10n, 4n, 10n, 1n],
+          [270n, 15n, 8n, 0n, 31n],
+          [271n, 11n, 10n],
+          [272n, 11n, 10n],
+          [105n],
+          [4n, 0n, 7n],
+          [21n]
+        ]
+      )
     ]
   ];
 }
@@ -6075,6 +6100,76 @@ function xavPolNegBsxNzPrespillCases(): readonly unknown[] {
         ]
       ),
       "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
+    ],
+    [
+      "avx2-neg-vcmppd-imm32",
+      true,
+      xavPolDump("xfn_avxc_n1", 0n, [[0n, "xfn_avxc_n1"], [270n, 0n, 1n, 2n, 32n], [4n, 0n, 7n], [21n]]),
+      "xfn_avxc_n1@1: invalid vcmppd operand in op 270"
+    ],
+    [
+      "avx2-neg-vcmppd-arity4",
+      true,
+      xavPolDump("xfn_avxc_n2", 0n, [[0n, "xfn_avxc_n2"], [270n, 0n, 1n, 2n], [4n, 0n, 7n], [21n]]),
+      "xfn_avxc_n2@1: invalid vcmppd operand in op 270"
+    ],
+    [
+      "avx2-neg-vpcmpgtb-badreg",
+      true,
+      xavPolDump("xfn_avxc_n3", 0n, [[0n, "xfn_avxc_n3"], [268n, 16n, 1n, 2n], [4n, 0n, 7n], [21n]]),
+      "xfn_avxc_n3@1: invalid VEX yyy operand in op 268"
+    ],
+    [
+      "avx2-neg-vmovmskpd-raw-root",
+      true,
+      xavPolDump(
+        "xfn_avxc_n4",
+        1n,
+        [
+          [0n, "xfn_avxc_n4"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [12n, 4n, 8n],
+          [142n, 5n, -16n, 7n],
+          [113n, 1n, 1n, 1n],
+          [272n, 0n, 1n],
+          [3n, 5n, -16n, 0n],
+          [9n, "rt_b_cons"],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_avxc_n4@9: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+    ],
+    [
+      "avx2-neg-vmovmskps-r203-retaddr",
+      true,
+      xavPolDump(
+        "xfn_avxc_n5",
+        2n,
+        [
+          [0n, "xfn_avxc_n5"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 2n],
+          [18n, 3n],
+          [20n, 7n],
+          [12n, 4n, 16n],
+          [2n, 0n, 5n, 8n],
+          [79n, 0n, 0n],
+          [271n, 1n, 0n],
+          [34n, 1n, 3n],
+          [1n, 3n, 1n],
+          [9n, "rt_b_cons"],
+          [2n, 3n, 5n, -16n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_avxc_n5@12: R1 violation: raw unboxed value in callee-saved GC root reg"
     ]
   ];
 }

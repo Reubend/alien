@@ -593,11 +593,11 @@ private func xaBeX64ExtU16PairLoop(_ xs: Any?, _ ltM: Any?, _ acc: Any?) -> Any?
 private func xaBeX64ExtDefMask(_ ins: Any?) -> Any? {
     let op = ins.0
     switch op {
-    case 0, 3, 5, 6, 7, 8, 10, 13, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 50, 51, 71, 75, 136, 142, 144, 186, 188, 190, 191, 267, 210, 211, 248:
+    case 0, 3, 5, 6, 7, 8, 10, 13, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 50, 51, 71, 75, 136, 142, 144, 186, 188, 190, 191, 267, 210, 211, 248, 268, 269, 270:
         return 0
     case 17:
         return 2048
-    case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 148, 163, 183, 187, 189, 245, 246, 247, 261, 266:
+    case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 148, 163, 183, 187, 189, 245, 246, 247, 261, 266, 271, 272:
         return 1 << nth(1, ins)
     case 76, 140, 145:
         return 1 << nth(2, ins)
@@ -4882,14 +4882,14 @@ func xaBeX64LfAnalyze(_ origRev: Any?, _ acc: Any?, _ entryLive: Any?, _ exitLiv
     }
 }
 
-/// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
+/// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq MIR opcodes.
 func xaBeX64ChkAvx2IntOk(_ op: Any?, _ ins: Any?) -> Any? {
     return (xaAsmProperListP(ins) != nil &&
         xaListLen(ins) == ({
             switch op {
-            case 256, 259, 260:
+            case 256, 259, 260, 271, 272:
                 return 3
-            case 257:
+            case 257, 270:
                 return 5
             default:
                 return 4
@@ -4899,7 +4899,7 @@ func xaBeX64ChkAvx2IntOk(_ op: Any?, _ ins: Any?) -> Any? {
         (xaBeX64ChkRegP(nth(2, ins))) != nil &&
         ({
             switch op {
-            case 249, 250, 251, 252, 264:
+            case 249, 250, 251, 252, 264, 268, 269:
                 return xaBeX64ChkRegP(nth(3, ins))
             case 253, 254, 255, 265:
                 return (numberp(nth(3, ins)) && !(f64p(nth(3, ins))) && nth(3, ins) >= 0 && nth(3, ins) <= 255)
@@ -4910,6 +4910,12 @@ func xaBeX64ChkAvx2IntOk(_ op: Any?, _ ins: Any?) -> Any? {
                     (nth(4, ins) == 0 || nth(4, ins) == 1))
             case 258:
                 return (numberp(nth(3, ins)) && !(f64p(nth(3, ins))) && (nth(3, ins) == 0 || nth(3, ins) == 1))
+            case 270:
+                return ((xaBeX64ChkRegP(nth(3, ins))) != nil &&
+                    numberp(nth(4, ins)) &&
+                    !(f64p(nth(4, ins))) &&
+                    nth(4, ins) >= 0 &&
+                    nth(4, ins) <= 31)
             default:
                 return true
             }

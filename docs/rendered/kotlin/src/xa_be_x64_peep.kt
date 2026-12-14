@@ -1095,7 +1095,7 @@ fun xaBeX64PeepTrimAccLbl(acc: Any?, lbl: Any?): Any? {
 // Return true if `op` defines a single destination GPR in operand slot 1 (O(1) jump-table dispatch).
 fun xaBeX64PeepSingleGprDefP(op: Any?): Any? {
     when (op) {
-        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 183L, 138L, 207L, 139L, 141L, 143L, 148L, 261L, 266L -> {
+        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 183L, 138L, 207L, 139L, 141L, 143L, 148L, 261L, 266L, 271L, 272L -> {
             return true
         }
         else -> {
@@ -3088,7 +3088,7 @@ fun xaBeX64PeepRunExTailB(ins: Any?, op: Any?, r1: Any?, refM: Any?, safeSlotMin
                 backM, edgeCm, acc
             )
         }
-        16L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 56L, 70L, 80L, 84L, 93L, 120L, 132L, 135L, 141L, 261L -> {
+        16L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 56L, 70L, 80L, 84L, 93L, 120L, 132L, 135L, 141L, 261L, 271L, 272L -> {
             val d = cadr(ins)
             val cm1 = if (copyM == null) null else xaBeX64PeepAlDelCopy(d, copyM, null)
             val am1 = if (andM == null) null else xaBeX64PeepAlDelAnd(d, andM, null)

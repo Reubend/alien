@@ -2313,325 +2313,322 @@ xav_pol_neg_s1_nhr_fphdr_cases() ->
     V = " R4 violation: call/trap ",
     Bh = " before the prologue push-i writes the frame header [rbp-8]",
     Ah = " after mov rsp, rbp freed the frame header [rbp-8] that rbp still names",
-    xav_pol_both_tiers(
+    xav_pol_both_tiers([
         [
-            [
-                "s1-neg-fphdr-way-a-jmp-trap",
-                nil,
-                xav_pol_dump("xfn_s1n125", 0, xav_pol_fphdr_plant_insts("xfn_s1n125", [[7, "rt_err_type"]])),
-                ("xfn_s1n125@10:" ++ V ++ "rt_err_type" ++ Bh)
-            ],
-            [
-                "s1-neg-fphdr-way-a-jcc-trap-gc",
-                nil,
-                xav_pol_dump(
+            "s1-neg-fphdr-way-a-jmp-trap",
+            nil,
+            xav_pol_dump("xfn_s1n125", 0, xav_pol_fphdr_plant_insts("xfn_s1n125", [[7, "rt_err_type"]])),
+            ("xfn_s1n125@10:" ++ V ++ "rt_err_type" ++ Bh)
+        ],
+        [
+            "s1-neg-fphdr-way-a-jcc-trap-gc",
+            nil,
+            xav_pol_dump(
+                "xfn_s1n126",
+                1,
+                xav_pol_fphdr_plant_insts(
                     "xfn_s1n126",
-                    1,
-                    xav_pol_fphdr_plant_insts(
-                        "xfn_s1n126",
+                    [
+                        [10, 7, 0],
+                        [5, "ne", "rt_err_type"],
+                        [20, 1],
+                        [12, 4, 8],
+                        [4, 0, 7],
+                        [3, 5, -16, 0],
+                        [1, 4, 5],
+                        [19, 5],
+                        [21]
+                    ]
+                )
+            ),
+            ("xfn_s1n126@11:" ++ V ++ "rt_err_type" ++ Bh)
+        ],
+        [
+            "s1-neg-fphdr-way-a-call-trapping-callee",
+            nil,
+            xav_pol_fns_dump(
+                [
+                    [
+                        "xfn_s1n128",
+                        0,
+                        80,
+                        true,
+                        xav_pol_fphdr_plant_insts(
+                            "xfn_s1n128",
+                            [[9, "xfn_s1n128_t"], [20, 0], [4, 0, 7], [1, 4, 5], [19, 5], [21]]
+                        )
+                    ],
+                    ["xfn_s1n128_t", 0, 80, true, [[0, "xfn_s1n128_t"], [7, "rt_err_type"]]]
+                ]
+            ),
+            ("xfn_s1n128@10:" ++ V ++ "xfn_s1n128_t" ++ Bh)
+        ],
+        [
+            "s1-neg-fphdr-way-b-jmp-trap",
+            nil,
+            xav_pol_dump(
+                "xfn_s1n129",
+                0,
+                [
+                    [0, "xfn_s1n129"],
+                    [18, 5],
+                    [20, 1515870755],
+                    [4, 0, 3735928559],
+                    [18, 0],
+                    [18, 0],
+                    [11, 4, 24],
+                    [1, 5, 4],
+                    [7, "rt_err_type"]
+                ]
+            ),
+            ("xfn_s1n129@8:" ++ V ++ "rt_err_type" ++ Bh)
+        ],
+        [
+            "s1-neg-r387-compact-post-push-sguard",
+            nil,
+            xav_pol_dump(
+                "xfn_r387n1",
+                0,
+                [
+                    [0, "xfn_r387n1"],
+                    [18, 12],
+                    [70, 11, 504],
+                    [22, 4, 11],
+                    [5, "be", "rt_sb_stack_err"],
+                    [4, 12, 9],
+                    [1, 0, 12],
+                    [19, 12],
+                    [21]
+                ]
+            ),
+            "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+        ],
+        [
+            "s1-neg-r387-compact-backedge-entry-sguard",
+            nil,
+            xav_pol_dump(
+                "xfn_r387n2",
+                0,
+                [
+                    [0, "xfn_r387n2"],
+                    [70, 11, 504],
+                    [22, 4, 11],
+                    [5, "be", "rt_sb_stack_err"],
+                    [18, 12],
+                    [4, 12, 9],
+                    [10, 7, 0],
+                    [5, "ne", "xfn_r387n2"],
+                    [1, 0, 12],
+                    [19, 12],
+                    [21]
+                ]
+            ),
+            "MIR stack depth mismatch at merge"
+        ],
+        [
+            "s1-neg-r387-compact-calls-entry-sguard-callee",
+            nil,
+            xav_pol_fns_dump(
+                [
+                    [
+                        "xfn_r387n3",
+                        0,
+                        80,
+                        true,
+                        [[0, "xfn_r387n3"], [18, 12], [4, 12, 9], [9, "xfn_r387n3_c"], [19, 12], [21]]
+                    ],
+                    [
+                        "xfn_r387n3_c",
+                        0,
+                        80,
+                        true,
                         [
-                            [10, 7, 0],
-                            [5, "ne", "rt_err_type"],
-                            [20, 1],
-                            [12, 4, 8],
-                            [4, 0, 7],
-                            [3, 5, -16, 0],
-                            [1, 4, 5],
-                            [19, 5],
+                            [0, "xfn_r387n3_c"],
+                            [70, 11, 504],
+                            [22, 4, 11],
+                            [5, "be", "rt_sb_stack_err"],
+                            [18, 12],
+                            [4, 12, 9],
+                            [1, 0, 12],
+                            [19, 12],
                             [21]
                         ]
-                    )
-                ),
-                ("xfn_s1n126@11:" ++ V ++ "rt_err_type" ++ Bh)
-            ],
-            [
-                "s1-neg-fphdr-way-a-call-trapping-callee",
-                nil,
-                xav_pol_fns_dump(
-                    [
-                        [
-                            "xfn_s1n128",
-                            0,
-                            80,
-                            true,
-                            xav_pol_fphdr_plant_insts(
-                                "xfn_s1n128",
-                                [[9, "xfn_s1n128_t"], [20, 0], [4, 0, 7], [1, 4, 5], [19, 5], [21]]
-                            )
-                        ],
-                        ["xfn_s1n128_t", 0, 80, true, [[0, "xfn_s1n128_t"], [7, "rt_err_type"]]]
                     ]
-                ),
-                ("xfn_s1n128@10:" ++ V ++ "xfn_s1n128_t" ++ Bh)
-            ],
-            [
-                "s1-neg-fphdr-way-b-jmp-trap",
-                nil,
-                xav_pol_dump(
-                    "xfn_s1n129",
-                    0,
-                    [
-                        [0, "xfn_s1n129"],
-                        [18, 5],
-                        [20, 1515870755],
-                        [4, 0, 3735928559],
-                        [18, 0],
-                        [18, 0],
-                        [11, 4, 24],
-                        [1, 5, 4],
-                        [7, "rt_err_type"]
-                    ]
-                ),
-                ("xfn_s1n129@8:" ++ V ++ "rt_err_type" ++ Bh)
-            ],
-            [
-                "s1-neg-r387-compact-post-push-sguard",
-                nil,
-                xav_pol_dump(
-                    "xfn_r387n1",
-                    0,
-                    [
-                        [0, "xfn_r387n1"],
-                        [18, 12],
-                        [70, 11, 504],
-                        [22, 4, 11],
-                        [5, "be", "rt_sb_stack_err"],
-                        [4, 12, 9],
-                        [1, 0, 12],
-                        [19, 12],
-                        [21]
-                    ]
-                ),
-                "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-            ],
-            [
-                "s1-neg-r387-compact-backedge-entry-sguard",
-                nil,
-                xav_pol_dump(
-                    "xfn_r387n2",
-                    0,
-                    [
-                        [0, "xfn_r387n2"],
-                        [70, 11, 504],
-                        [22, 4, 11],
-                        [5, "be", "rt_sb_stack_err"],
-                        [18, 12],
-                        [4, 12, 9],
-                        [10, 7, 0],
-                        [5, "ne", "xfn_r387n2"],
-                        [1, 0, 12],
-                        [19, 12],
-                        [21]
-                    ]
-                ),
-                "MIR stack depth mismatch at merge"
-            ],
-            [
-                "s1-neg-r387-compact-calls-entry-sguard-callee",
-                nil,
-                xav_pol_fns_dump(
-                    [
-                        [
-                            "xfn_r387n3",
-                            0,
-                            80,
-                            true,
-                            [[0, "xfn_r387n3"], [18, 12], [4, 12, 9], [9, "xfn_r387n3_c"], [19, 12], [21]]
-                        ],
-                        [
-                            "xfn_r387n3_c",
-                            0,
-                            80,
-                            true,
-                            [
-                                [0, "xfn_r387n3_c"],
-                                [70, 11, 504],
-                                [22, 4, 11],
-                                [5, "be", "rt_sb_stack_err"],
-                                [18, 12],
-                                [4, 12, 9],
-                                [1, 0, 12],
-                                [19, 12],
-                                [21]
-                            ]
-                        ]
-                    ]
-                ),
-                "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-            ],
-            [
-                "s1-neg-r387-compact-selfrec-entry-sguard",
-                nil,
-                xav_pol_dump(
-                    "xfn_r387n4",
-                    0,
-                    [
-                        [0, "xfn_r387n4"],
-                        [70, 11, 504],
-                        [22, 4, 11],
-                        [5, "be", "rt_sb_stack_err"],
-                        [18, 12],
-                        [4, 12, 9],
-                        [9, "xfn_r387n4"],
-                        [1, 0, 12],
-                        [19, 12],
-                        [21]
-                    ]
-                ),
-                "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-            ],
-            [
-                "s1-neg-fphdr-way-b-jcc-trap-gc",
-                nil,
-                xav_pol_dump(
-                    "xfn_s1n130",
-                    1,
-                    [
-                        [0, "xfn_s1n130"],
-                        [18, 5],
-                        [20, 1515870755],
-                        [4, 0, 3735928559],
-                        [18, 0],
-                        [18, 0],
-                        [11, 4, 24],
-                        [1, 5, 4],
-                        [10, 7, 0],
-                        [5, "ne", "rt_err_type"],
-                        [20, 1],
-                        [12, 4, 8],
-                        [4, 0, 7],
-                        [3, 5, -16, 0],
-                        [1, 4, 5],
-                        [19, 5],
-                        [21]
-                    ]
-                ),
-                ("xfn_s1n130@9:" ++ V ++ "rt_err_type" ++ Bh)
-            ],
-            [
-                "s1-neg-fphdr-epilogue-jmp-trap",
-                nil,
-                xav_pol_dump(
-                    "xfn_s1n132",
-                    0,
-                    [
-                        [0, "xfn_s1n132"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [1, 4, 5],
-                        [20, 1515870755],
-                        [4, 0, 3735928559],
-                        [18, 0],
-                        [18, 0],
-                        [7, "rt_err_type"]
-                    ]
-                ),
-                ("xfn_s1n132@9:" ++ V ++ "rt_err_type" ++ Ah)
-            ],
-            [
-                "s1-neg-fphdr-epilogue-call-trap-gc",
-                nil,
-                xav_pol_dump(
-                    "xfn_s1n133",
-                    1,
-                    [
-                        [0, "xfn_s1n133"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 1],
-                        [12, 4, 8],
-                        [4, 0, 7],
-                        [3, 5, -16, 0],
-                        [1, 4, 5],
-                        [20, 1515870755],
-                        [4, 0, 3735928559],
-                        [18, 0],
-                        [18, 0],
-                        [9, "rt_err_type"]
-                    ]
-                ),
-                ("xfn_s1n133@12:" ++ V ++ "rt_err_type" ++ Ah)
-            ],
-            [
-                "s1-neg-fphdr-epilogue-sub-store-jcc",
-                nil,
-                xav_pol_dump(
-                    "xfn_s1n134",
-                    0,
-                    [
-                        [0, "xfn_s1n134"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [1, 4, 5],
-                        [12, 4, 24],
-                        [4, 0, 1515870755],
-                        [3, 4, 16, 0],
-                        [4, 0, 3735928559],
-                        [3, 4, 8, 0],
-                        [3, 4, 0, 0],
-                        [10, 7, 0],
-                        [5, "ne", "rt_err_type"],
-                        [11, 4, 24],
-                        [19, 5],
-                        [4, 0, 7],
-                        [21]
-                    ]
-                ),
-                ("xfn_s1n134@12:" ++ V ++ "rt_err_type" ++ Ah)
-            ],
-            [
-                "s1-neg-fphdr-epilogue-reframe-trap",
-                nil,
-                xav_pol_dump(
-                    "xfn_s1n135",
-                    0,
-                    [
-                        [0, "xfn_s1n135"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [1, 4, 5],
-                        [20, 1515870755],
-                        [4, 0, 3735928559],
-                        [18, 0],
-                        [18, 0],
-                        [11, 4, 24],
-                        [1, 5, 4],
-                        [7, "rt_err_type"]
-                    ]
-                ),
-                ("xfn_s1n135@11:" ++ V ++ "rt_err_type" ++ Bh)
-            ],
-            [
-                "s1-neg-fphdr-epilogue-join-trap",
-                nil,
-                xav_pol_dump(
-                    "xfn_s1n136",
-                    0,
-                    [
-                        [0, "xfn_s1n136"],
-                        [18, 5],
-                        [13, 7, 7],
-                        [5, "ne", 96],
-                        [1, 5, 4],
-                        [20, 0],
-                        [4, 0, 7],
-                        [1, 4, 5],
-                        [0, 96],
-                        [13, 6, 7],
-                        [5, "ne", "rt_err_type"],
-                        [19, 5],
-                        [4, 0, 7],
-                        [21]
-                    ]
-                ),
-                ("xfn_s1n136@10:" ++ V ++ "rt_err_type" ++ Ah)
-            ]
+                ]
+            ),
+            "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
         ],
-        nil
-    ).
+        [
+            "s1-neg-r387-compact-selfrec-entry-sguard",
+            nil,
+            xav_pol_dump(
+                "xfn_r387n4",
+                0,
+                [
+                    [0, "xfn_r387n4"],
+                    [70, 11, 504],
+                    [22, 4, 11],
+                    [5, "be", "rt_sb_stack_err"],
+                    [18, 12],
+                    [4, 12, 9],
+                    [9, "xfn_r387n4"],
+                    [1, 0, 12],
+                    [19, 12],
+                    [21]
+                ]
+            ),
+            "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+        ],
+        [
+            "s1-neg-fphdr-way-b-jcc-trap-gc",
+            nil,
+            xav_pol_dump(
+                "xfn_s1n130",
+                1,
+                [
+                    [0, "xfn_s1n130"],
+                    [18, 5],
+                    [20, 1515870755],
+                    [4, 0, 3735928559],
+                    [18, 0],
+                    [18, 0],
+                    [11, 4, 24],
+                    [1, 5, 4],
+                    [10, 7, 0],
+                    [5, "ne", "rt_err_type"],
+                    [20, 1],
+                    [12, 4, 8],
+                    [4, 0, 7],
+                    [3, 5, -16, 0],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            ("xfn_s1n130@9:" ++ V ++ "rt_err_type" ++ Bh)
+        ],
+        [
+            "s1-neg-fphdr-epilogue-jmp-trap",
+            nil,
+            xav_pol_dump(
+                "xfn_s1n132",
+                0,
+                [
+                    [0, "xfn_s1n132"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [1, 4, 5],
+                    [20, 1515870755],
+                    [4, 0, 3735928559],
+                    [18, 0],
+                    [18, 0],
+                    [7, "rt_err_type"]
+                ]
+            ),
+            ("xfn_s1n132@9:" ++ V ++ "rt_err_type" ++ Ah)
+        ],
+        [
+            "s1-neg-fphdr-epilogue-call-trap-gc",
+            nil,
+            xav_pol_dump(
+                "xfn_s1n133",
+                1,
+                [
+                    [0, "xfn_s1n133"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [12, 4, 8],
+                    [4, 0, 7],
+                    [3, 5, -16, 0],
+                    [1, 4, 5],
+                    [20, 1515870755],
+                    [4, 0, 3735928559],
+                    [18, 0],
+                    [18, 0],
+                    [9, "rt_err_type"]
+                ]
+            ),
+            ("xfn_s1n133@12:" ++ V ++ "rt_err_type" ++ Ah)
+        ],
+        [
+            "s1-neg-fphdr-epilogue-sub-store-jcc",
+            nil,
+            xav_pol_dump(
+                "xfn_s1n134",
+                0,
+                [
+                    [0, "xfn_s1n134"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [1, 4, 5],
+                    [12, 4, 24],
+                    [4, 0, 1515870755],
+                    [3, 4, 16, 0],
+                    [4, 0, 3735928559],
+                    [3, 4, 8, 0],
+                    [3, 4, 0, 0],
+                    [10, 7, 0],
+                    [5, "ne", "rt_err_type"],
+                    [11, 4, 24],
+                    [19, 5],
+                    [4, 0, 7],
+                    [21]
+                ]
+            ),
+            ("xfn_s1n134@12:" ++ V ++ "rt_err_type" ++ Ah)
+        ],
+        [
+            "s1-neg-fphdr-epilogue-reframe-trap",
+            nil,
+            xav_pol_dump(
+                "xfn_s1n135",
+                0,
+                [
+                    [0, "xfn_s1n135"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [1, 4, 5],
+                    [20, 1515870755],
+                    [4, 0, 3735928559],
+                    [18, 0],
+                    [18, 0],
+                    [11, 4, 24],
+                    [1, 5, 4],
+                    [7, "rt_err_type"]
+                ]
+            ),
+            ("xfn_s1n135@11:" ++ V ++ "rt_err_type" ++ Bh)
+        ],
+        [
+            "s1-neg-fphdr-epilogue-join-trap",
+            nil,
+            xav_pol_dump(
+                "xfn_s1n136",
+                0,
+                [
+                    [0, "xfn_s1n136"],
+                    [18, 5],
+                    [13, 7, 7],
+                    [5, "ne", 96],
+                    [1, 5, 4],
+                    [20, 0],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [0, 96],
+                    [13, 6, 7],
+                    [5, "ne", "rt_err_type"],
+                    [19, 5],
+                    [4, 0, 7],
+                    [21]
+                ]
+            ),
+            ("xfn_s1n136@10:" ++ V ++ "rt_err_type" ++ Ah)
+        ]
+    ], nil).
 
 %% Neon-Rev R225 HIGH-1 seals: a flag-only cmp/test (op 10, 13, 22, 28) of r12 or r13 in a mir-nhr function steps
 %% through xav-amir-nhr-read-err instead of the xav-amir-exec-blk fast path (xav-amir-nhr-flag-read-p).
@@ -4521,6 +4518,31 @@ xav_pol_pos_bsx_fpx_cases() ->
                     [21]
                 ]
             )
+        ],
+        [
+            "avx2-pos-cmp-movemask-268-272",
+            true,
+            xav_pol_dump(
+                "xfn_avxc_p1",
+                0,
+                [
+                    [0, "xfn_avxc_p1"],
+                    [113, 4, 4, 4],
+                    [113, 8, 8, 8],
+                    [113, 10, 10, 10],
+                    [113, 12, 12, 12],
+                    [268, 15, 8, 12],
+                    [269, 0, 15, 8],
+                    [270, 10, 4, 10, 0],
+                    [270, 10, 4, 10, 1],
+                    [270, 15, 8, 0, 31],
+                    [271, 11, 10],
+                    [272, 11, 10],
+                    [105],
+                    [4, 0, 7],
+                    [21]
+                ]
+            )
         ]
     ].
 
@@ -5735,6 +5757,76 @@ xav_pol_neg_bsx_nz_prespill_cases() ->
                 ]
             ),
             "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
+        ],
+        [
+            "avx2-neg-vcmppd-imm32",
+            true,
+            xav_pol_dump("xfn_avxc_n1", 0, [[0, "xfn_avxc_n1"], [270, 0, 1, 2, 32], [4, 0, 7], [21]]),
+            "xfn_avxc_n1@1: invalid vcmppd operand in op 270"
+        ],
+        [
+            "avx2-neg-vcmppd-arity4",
+            true,
+            xav_pol_dump("xfn_avxc_n2", 0, [[0, "xfn_avxc_n2"], [270, 0, 1, 2], [4, 0, 7], [21]]),
+            "xfn_avxc_n2@1: invalid vcmppd operand in op 270"
+        ],
+        [
+            "avx2-neg-vpcmpgtb-badreg",
+            true,
+            xav_pol_dump("xfn_avxc_n3", 0, [[0, "xfn_avxc_n3"], [268, 16, 1, 2], [4, 0, 7], [21]]),
+            "xfn_avxc_n3@1: invalid VEX yyy operand in op 268"
+        ],
+        [
+            "avx2-neg-vmovmskpd-raw-root",
+            true,
+            xav_pol_dump(
+                "xfn_avxc_n4",
+                1,
+                [
+                    [0, "xfn_avxc_n4"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [12, 4, 8],
+                    [142, 5, -16, 7],
+                    [113, 1, 1, 1],
+                    [272, 0, 1],
+                    [3, 5, -16, 0],
+                    [9, "rt_b_cons"],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "xfn_avxc_n4@9: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+        ],
+        [
+            "avx2-neg-vmovmskps-r203-retaddr",
+            true,
+            xav_pol_dump(
+                "xfn_avxc_n5",
+                2,
+                [
+                    [0, "xfn_avxc_n5"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 2],
+                    [18, 3],
+                    [20, 7],
+                    [12, 4, 16],
+                    [2, 0, 5, 8],
+                    [79, 0, 0],
+                    [271, 1, 0],
+                    [34, 1, 3],
+                    [1, 3, 1],
+                    [9, "rt_b_cons"],
+                    [2, 3, 5, -16],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "xfn_avxc_n5@12: R1 violation: raw unboxed value in callee-saved GC root reg"
         ]
     ].
 

@@ -1124,6 +1124,8 @@ private fun xavFpAvx2IntOpP(mapSel: Long, op: Long): Boolean {
                 op == 239L ||
                 op == 235L ||
                 op == 116L ||
+                op == 100L ||
+                op == 102L ||
                 op == 111L ||
                 op == 127L)))
 }

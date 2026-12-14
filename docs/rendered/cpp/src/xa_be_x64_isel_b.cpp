@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 92 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1281,71 +1281,6 @@ inline std::string al_string_downcase(std::string s) {
 /// Load an operand into an XMM register, pooling `imm-f` constants and narrowing to f32 via cvtsd2ss when ety is "f32".
 [[nodiscard]] AlVal xa_be_x64_load_op_xmm_typed(auto op, auto ety, auto xreg, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
   return xa_be_x64_load_op_xmm_pooled(op, ety, xreg, loc_map, vmap, fr, data_map, st);
-}
-
-/// Encode AVX2 `vpcmpgtb ymm_dst, ymm_src1, ymm_src2` (3-byte VEX `C4 b1 b2 64 ModRM`) padded with a 3-byte NOP
-/// (`0F 1F 00`) as a positive 56-bit fixnum for opcode 46 (`quad-data`).
-// local
-[[nodiscard]] AlVal xa_be_x64_vpcmpgtb_q64(auto dst, auto src1, auto src2) {
-  const auto rb = ((dst >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto bb = ((src2 >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto b1 = (al_shl(rb, int64_t{7}) | (int64_t{64} | (al_shl(bb, int64_t{5}) | int64_t{1})));
-  const auto b2 = (al_shl(al_fx_sub(int64_t{15}, src1), int64_t{3}) | int64_t{5});
-  const auto modrm = (int64_t{192} | (al_shl((dst & int64_t{7}), int64_t{3}) | (src2 & int64_t{7})));
-  const auto lo = (int64_t{196} | (al_shl(b1, int64_t{8}) | (al_shl(b2, int64_t{16}) | al_shl(int64_t{100}, int64_t{24}))));
-  const auto hi = (modrm | int64_t{2035456});
-  return (lo | al_shl(hi, int64_t{32}));
-}
-
-/// Encode AVX2 `vpcmpgtd ymm_dst, ymm_src1, ymm_src2` (3-byte VEX `C4 b1 b2 66 ModRM` + 3-byte NOP `0F 1F 00`).
-// local
-[[nodiscard]] AlVal xa_be_x64_vpcmpgtd_q64(auto dst, auto src1, auto src2) {
-  const auto rb = ((dst >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto bb = ((src2 >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto b1 = (al_shl(rb, int64_t{7}) | (int64_t{64} | (al_shl(bb, int64_t{5}) | int64_t{1})));
-  const auto b2 = (al_shl(al_fx_sub(int64_t{15}, src1), int64_t{3}) | int64_t{5});
-  const auto modrm = (int64_t{192} | (al_shl((dst & int64_t{7}), int64_t{3}) | (src2 & int64_t{7})));
-  const auto lo = (int64_t{196} | (al_shl(b1, int64_t{8}) | (al_shl(b2, int64_t{16}) | al_shl(int64_t{102}, int64_t{24}))));
-  const auto hi = (modrm | int64_t{2035456});
-  return (lo | al_shl(hi, int64_t{32}));
-}
-
-/// Encode AVX `vmovmskps r32, ymm_src` (3-byte VEX `C4 b1 7C 50 ModRM` + 3-byte NOP `0F 1F 00`).
-// local
-[[nodiscard]] AlVal xa_be_x64_vmovmskps_q64(auto dg, auto sx) {
-  const auto rb = ((dg >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto bb = ((sx >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto b1 = (al_shl(rb, int64_t{7}) | (int64_t{64} | (al_shl(bb, int64_t{5}) | int64_t{1})));
-  const auto modrm = (int64_t{192} | (al_shl((dg & int64_t{7}), int64_t{3}) | (sx & int64_t{7})));
-  const auto lo = (int64_t{196} | (al_shl(b1, int64_t{8}) | (al_shl(int64_t{124}, int64_t{16}) | al_shl(int64_t{80}, int64_t{24}))));
-  const auto hi = (modrm | int64_t{2035456});
-  return (lo | al_shl(hi, int64_t{32}));
-}
-
-/// Encode AVX `vmovmskpd r32, ymm_src` (3-byte VEX `C4 b1 7D 50 ModRM` + 3-byte NOP `0F 1F 00`).
-// local
-[[nodiscard]] AlVal xa_be_x64_vmovmskpd_q64(auto dg, auto sx) {
-  const auto rb = ((dg >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto bb = ((sx >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto b1 = (al_shl(rb, int64_t{7}) | (int64_t{64} | (al_shl(bb, int64_t{5}) | int64_t{1})));
-  const auto modrm = (int64_t{192} | (al_shl((dg & int64_t{7}), int64_t{3}) | (sx & int64_t{7})));
-  const auto lo = (int64_t{196} | (al_shl(b1, int64_t{8}) | (al_shl(int64_t{125}, int64_t{16}) | al_shl(int64_t{80}, int64_t{24}))));
-  const auto hi = (modrm | int64_t{2035456});
-  return (lo | al_shl(hi, int64_t{32}));
-}
-
-/// Encode AVX `vcmppd ymm_dst, ymm_src1, ymm_src2, imm` prefixed with canonical 2-byte NOP `66 90`
-/// with `imm` in `{0 (EQ_OQ), 1 (LT_OS)}` (< 8, so the 8-byte word fits strictly inside a positive 57-bit fixnum).
-// local
-[[nodiscard]] AlVal xa_be_x64_vcmppd_q64(auto dst, auto src1, auto src2, auto imm) {
-  const auto rb = ((dst >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto bb = ((src2 >= int64_t{8}) ? int64_t{0} : int64_t{1});
-  const auto b1 = (al_shl(rb, int64_t{7}) | (int64_t{64} | (al_shl(bb, int64_t{5}) | int64_t{1})));
-  const auto b2 = (al_shl(al_fx_sub(int64_t{15}, src1), int64_t{3}) | int64_t{5});
-  const auto modrm = (int64_t{192} | (al_shl((dst & int64_t{7}), int64_t{3}) | (src2 & int64_t{7})));
-  const auto lo = (int64_t{102} | (al_shl(int64_t{144}, int64_t{8}) | (al_shl(int64_t{196}, int64_t{16}) | al_shl(b1, int64_t{24}))));
-  const auto hi = (b2 | (al_shl(int64_t{194}, int64_t{8}) | (al_shl(modrm, int64_t{16}) | al_shl(imm, int64_t{24}))));
-  return (lo | al_shl(hi, int64_t{32}));
 }
 
 /// Float/SIMD binary op helper on XMM (dst = op-a op op-b; preserves operand order for NaN payload parity;
@@ -3873,9 +3808,9 @@ inline std::string al_string_downcase(std::string s) {
       }
     } else if (al_equal(opstr, "v.cmpgt")) {
       if (al_equal(ety, "i8")) {
-        return al_sym("vpcmpgtb");
+        return int64_t{268};
       } else if (al_equal(ety, "i32")) {
-        return al_sym("vpcmpgtd");
+        return int64_t{269};
       } else if (al_equal(ety, "f64")) {
         return al_sym("vcmpgtpd");
       } else {
@@ -3925,14 +3860,10 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_is_null(opc)) {
     return nullptr;
   } else if (tb == int64_t{32}) {
-    if (al_eq(opc, al_sym("vpcmpgtb"))) {
-      return xa_be_x64_emit(al_list(int64_t{46}, xa_be_x64_vpcmpgtb_q64(dx, ax, bx)), st);
-    } else if (al_eq(opc, al_sym("vpcmpgtd"))) {
-      return xa_be_x64_emit(al_list(int64_t{46}, xa_be_x64_vpcmpgtd_q64(dx, ax, bx)), st);
-    } else if (al_eq(opc, al_sym("vcmpeqpd"))) {
-      return xa_be_x64_emit(al_list(int64_t{46}, xa_be_x64_vcmppd_q64(dx, ax, bx, int64_t{0})), st);
+    if (al_eq(opc, al_sym("vcmpeqpd"))) {
+      return xa_be_x64_emit(al_list(int64_t{270}, dx, ax, bx, int64_t{0}), st);
     } else if (al_eq(opc, al_sym("vcmpgtpd"))) {
-      return xa_be_x64_emit(al_list(int64_t{46}, xa_be_x64_vcmppd_q64(dx, bx, ax, int64_t{1})), st);
+      return xa_be_x64_emit(al_list(int64_t{270}, dx, bx, ax, int64_t{1}), st);
     } else {
       return xa_be_x64_emit(al_list(opc, dx, ax, bx), st);
     }
@@ -4188,9 +4119,9 @@ inline std::string al_string_downcase(std::string s) {
       } else if (al_equal(ety, "i8") && (tb == int64_t{16})) {
         return int64_t{84};
       } else if (al_equal(ety, "i32") && (tb == int64_t{32})) {
-        return al_sym("vmovmskps");
+        return int64_t{271};
       } else if (al_equal(ety, "f64") && (tb == int64_t{32})) {
-        return al_sym("vmovmskpd");
+        return int64_t{272};
       } else {
         return nullptr;
       }
@@ -4198,22 +4129,6 @@ inline std::string al_string_downcase(std::string s) {
     const auto dg = xa_be_x64_op_gpr_id(d0_xloc);
     if (al_is_null(opc) || (sx < int64_t{0})) {
       return nullptr;
-    } else if (al_eq(opc, al_sym("vmovmskps"))) {
-      if (dg >= int64_t{0}) {
-        return xa_be_x64_emit(al_list(int64_t{46}, xa_be_x64_vmovmskps_q64(dg, sx)), st);
-      } else {
-        [[maybe_unused]] const auto _x_th_1 = st;
-        [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{46}, xa_be_x64_vmovmskps_q64(int64_t{11}, sx)), _x_th_1);
-        return xa_be_x64_store_gpr(d0_xloc, int64_t{11}, _x_th_2);
-      }
-    } else if (al_eq(opc, al_sym("vmovmskpd"))) {
-      if (dg >= int64_t{0}) {
-        return xa_be_x64_emit(al_list(int64_t{46}, xa_be_x64_vmovmskpd_q64(dg, sx)), st);
-      } else {
-        [[maybe_unused]] const auto _x_th_1 = st;
-        [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{46}, xa_be_x64_vmovmskpd_q64(int64_t{11}, sx)), _x_th_1);
-        return xa_be_x64_store_gpr(d0_xloc, int64_t{11}, _x_th_2);
-      }
     } else if (dg >= int64_t{0}) {
       return xa_be_x64_emit(al_list(opc, dg, sx), st);
     } else {

@@ -371,13 +371,17 @@
     ((not (fx= alen 1)) (cat fn-name "@" (str idx) ": unexpected operands on 0-arg op " (str op)))
     (t nil)))
 
-;; Validate 128-bit lane-selector AVX2 opcodes `257` (`vinserti128 y, y, x, 0|1`) and `258` (`vextracti128 x, y, 0|1`).
+;; Validate 128-bit lane-selector AVX2 opcodes `257`/`258` and AVX `vcmppd` (`270`, 5-bit predicate `0..31`).
 (def- xav-amir-check-avx2-lane (ins (fn-name str) (idx i64) (op i64) (alen i64)) -> (? str)
   (cond
     ((fx= op 257)
      (if (and (fx= alen 5) (xav-reg-ok-p (xav-i1 ins)) (xav-reg-ok-p (xav-i2 ins)) (xav-reg-ok-p (xav-i3 ins))
               (fixnump (xav-i4 ins)) (or (fx= (xav-i4 ins) 0) (fx= (xav-i4 ins) 1)))
        nil (cat fn-name "@" (str idx) ": invalid vinserti128 operand in op 257")))
+    ((fx= op 270)
+     (if (and (fx= alen 5) (xav-reg-ok-p (xav-i1 ins)) (xav-reg-ok-p (xav-i2 ins)) (xav-reg-ok-p (xav-i3 ins))
+              (fixnump (xav-i4 ins)) (fx>= (xav-i4 ins) 0) (fx<= (xav-i4 ins) 31))
+       nil (cat fn-name "@" (str idx) ": invalid vcmppd operand in op 270")))
     ((and (fx= alen 4) (xav-reg-ok-p (xav-i1 ins)) (xav-reg-ok-p (xav-i2 ins))
           (fixnump (xav-i3 ins)) (or (fx= (xav-i3 ins) 0) (fx= (xav-i3 ins) 1)))
      nil)
@@ -394,8 +398,8 @@
     (cat fn-name "@" (str idx) ": MIR instruction is not a list")
     (let ((op (car ins))
           (alen (xav-list-len ins)))
-      (if (or (not (numberp op)) (< op 0) (> op 267) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
-        (cat fn-name "@" (str idx) ": MIR opcode out of range 0..267: " (str op))
+      (if (or (not (numberp op)) (< op 0) (> op 272) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+        (cat fn-name "@" (str idx) ": MIR opcode out of range 0..272: " (str op))
         (case op
           ((0 5 6 7 8 9 15 16 17 47 180)
            (xav-amir-check-inst-labels ins fn-name idx local-lbls fn-entries code-lbls strict-p op alen))
@@ -406,7 +410,7 @@
              ((fx= op 177)
               (cat fn-name "@" (str idx) ": forbidden rdgsbase: the GS base is the thread-context pointer"))
              (t (cat fn-name "@" (str idx) ": forbidden wrgsbase: the GS base is the thread-context pointer"))))
-          ((164 165 166 167 168 169 170 173 214 256 259 260)
+          ((164 165 166 167 168 169 170 173 214 256 259 260 271 272)
            (if (and (fx= alen 3) (xav-reg-ok-p (xav-i1 ins)) (xav-reg-ok-p (xav-i2 ins)))
              nil (cat fn-name "@" (str idx) ": invalid SIMD reg-reg operand in op " (str op))))
           (263
@@ -419,7 +423,7 @@
            (xav-check-fpx-inst ins fn-name idx op alen))
           ((217 218 219 220 221 222 223 224)
            (xav-check-fpx-inst ins fn-name idx op alen))
-          ((172 174 175 176 212 213 249 250 251 252 264)
+          ((172 174 175 176 212 213 249 250 251 252 264 268 269)
            (if (and (fx= alen 4) (xav-reg-ok-p (xav-i1 ins)) (xav-reg-ok-p (xav-i2 ins)) (xav-reg-ok-p (xav-i3 ins)))
              nil (cat fn-name "@" (str idx) ": invalid VEX yyy operand in op " (str op))))
           ((40 42 44 187 120 246 247)
@@ -499,7 +503,7 @@
            (if (and (fx= alen 4) (xav-reg-ok-p (xav-i1 ins)) (xav-reg-ok-p (xav-i2 ins))
                     (fixnump (xav-i3 ins)) (fx>= (xav-i3 ins) 0) (fx<= (xav-i3 ins) 255))
              nil (cat fn-name "@" (str idx) ": invalid SSE/SSSE3 xxi imm8 operand in op " (str op))))
-          ((257 258) (xav-amir-check-avx2-lane ins fn-name idx op alen))
+          ((257 258 270) (xav-amir-check-avx2-lane ins fn-name idx op alen))
           ((161 162)
            (if (and (fx= alen 4) (xav-reg-ok-p (xav-i1 ins)) (xav-reg-ok-p (xav-i2 ins)) (xav-reg-ok-p (xav-i3 ins)))
              nil (cat fn-name "@" (str idx) ": invalid scalar FMA operands")))
@@ -705,7 +709,7 @@
 (def- xav-fpx-keep-sm-p ((op i64)) -> bool
   (case op
     ((0 1 2 4 5 6 7 10 11 12 13 14 15 16 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 76 79 80
-      82 83 85 86 87 88 89 90 91 92 93 94 95 97 140 141 163 215 216 217 218 219 220 221 222 223 224 225 226 249 250 251 252 253 254 255 256 257 258 259 260 262 263 264 265 266) t)
+      82 83 85 86 87 88 89 90 91 92 93 94 95 97 140 141 163 215 216 217 218 219 220 221 222 223 224 225 226 249 250 251 252 253 254 255 256 257 258 259 260 262 263 264 265 266 268 269 270 271 272) t)
     (else nil)))
 
 ;; Sound abstract step of MIR feature-guard state `#(gm rm sm cc)` across one x86-64 MIR instruction `ins`.
@@ -1322,7 +1326,7 @@
                               (or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 60)))
                        (fx+ idx 1)
                        blk-start)))
-       (if (or (not (numberp op)) (< op 0) (> op 267) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+       (if (or (not (numberp op)) (< op 0) (> op 272) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
          (values nil 0)
          (bind (rmask wmask _xrm _xwm) (xav-amir-rw-masks ins)
            (bind (d1 tk1)
@@ -2656,7 +2660,7 @@
                ((fx= op 53) (fxor (fxand m0 (fxand (fxxor 2051 65535) 65535)) 2))
                ((or (fx= m0 0) (fx= wmask 0)) m0)
                ((or (fx= op 9) (fx= op 59)) m0)
-               ((or (fx= op 4) (fx= op 80) (fx= op 93) (fx= op 260) (xav-amir-setcc-zext-p ins prev-ins)
+               ((or (fx= op 4) (fx= op 80) (fx= op 93) (fx= op 260) (fx= op 271) (fx= op 272) (xav-amir-setcc-zext-p ins prev-ins)
                     (and (or (fx= op 24) (fx= op 27) (fx= op 163)) (equal (nth 1 ins) (nth 2 ins))))
                 (fxand m0 (fxand (fxxor wmask 65535) 65535)))
                ((or (and (fx= op 11) (xav-amir-static-tag-p prev-ins (nth 1 ins) (nth 2 ins) code-lbls))

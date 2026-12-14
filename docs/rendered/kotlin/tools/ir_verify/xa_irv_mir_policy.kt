@@ -3500,6 +3500,8 @@ private fun xavAmirClobDeadMask(ins: List<Any?>, prevIns: Any?, c0: Long, spill:
             op == 80L ||
             op == 93L ||
             op == 260L ||
+            op == 271L ||
+            op == 272L ||
             (xavAmirSetccZextP(ins, prevIns)) != null ||
             ((op == 24L || op == 27L || op == 163L) && xavI1(ins) == xavI2(ins))) -> {
             return c0 and notw

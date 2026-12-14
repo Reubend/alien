@@ -4368,12 +4368,12 @@ xa_be_x64_chk_one_inst(Ins, Idx, Errs) ->
             case (not is_number(Op)) of
                 true -> al_cons(("non-integer opcode at #" ++ al_str(Idx)), Errs);
                 false -> case ((Op < 0) orelse
-                    (Op > 267) orelse
+                    (Op > 272) orelse
                     (Op =:= 146) orelse
                     (Op =:= 147) orelse
                     (Op =:= 149) orelse
                     (Op =:= 182)) of
-                    true -> al_cons(("opcode out of range 0..267 at #" ++ al_str(Idx)), Errs);
+                    true -> al_cons(("opcode out of range 0..272 at #" ++ al_str(Idx)), Errs);
                     false -> case ((Op =:= 191) orelse (Op =:= 267)) of
                         true -> case (al_null(al_cdr(Ins)) orelse
                             (al_null(al_cdr(al_cdr(Ins))) andalso
@@ -4726,7 +4726,7 @@ xa_be_x64_chk_one_inst_ext(Ins, Op, Idx, Errs) ->
             true -> Errs;
             false -> al_cons(("invalid 3-reg AVX operand at #" ++ al_str(Idx)), Errs)
         end;
-        AlCase_15 when AlCase_15 =:= 249; AlCase_15 =:= 250; AlCase_15 =:= 251; AlCase_15 =:= 252; AlCase_15 =:= 253; AlCase_15 =:= 254; AlCase_15 =:= 255; AlCase_15 =:= 256; AlCase_15 =:= 257; AlCase_15 =:= 258; AlCase_15 =:= 259; AlCase_15 =:= 260; AlCase_15 =:= 264; AlCase_15 =:= 265 -> case al_truthy(xa_be_x64_chk_avx2_int_ok(Op, Ins)) of
+        AlCase_15 when AlCase_15 =:= 249; AlCase_15 =:= 250; AlCase_15 =:= 251; AlCase_15 =:= 252; AlCase_15 =:= 253; AlCase_15 =:= 254; AlCase_15 =:= 255; AlCase_15 =:= 256; AlCase_15 =:= 257; AlCase_15 =:= 258; AlCase_15 =:= 259; AlCase_15 =:= 260; AlCase_15 =:= 264; AlCase_15 =:= 265; AlCase_15 =:= 268; AlCase_15 =:= 269; AlCase_15 =:= 270; AlCase_15 =:= 271; AlCase_15 =:= 272 -> case al_truthy(xa_be_x64_chk_avx2_int_ok(Op, Ins)) of
             true -> Errs;
             false -> al_cons(("invalid AVX2 int operand at #" ++ al_str(Idx)), Errs)
         end;

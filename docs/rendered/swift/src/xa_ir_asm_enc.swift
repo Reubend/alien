@@ -181,33 +181,20 @@ func xaInstSize(_ ins: Any?, _ pos: Any?) -> Any? {
         return 3 + xaMemTailLen(nth(1, ins), nth(2, ins))
     case 77:
         return xaImm8Or32Size(nth(3, ins))
-    case 81:
+    case 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 94, 99, 100, 101, 102, 116, 117, 118, 119, 168:
+        if (nth(1, ins) >= 8 || nth(2, ins) >= 8) {
+            return 5
+        } else {
+            return 4
+        }
+    case 81, 95, 97, 114:
         let tl = xaMemTailLen(nth(2, ins), nth(3, ins))
         if (nth(1, ins) >= 8 || nth(2, ins) >= 8) {
             return 4 + tl
         } else {
             return 3 + tl
         }
-    case 82, 83, 85, 86, 87, 88, 89, 90, 91, 94, 99, 100, 101, 102, 116, 117, 118, 119:
-        if (nth(1, ins) >= 8 || nth(2, ins) >= 8) {
-            return 5
-        } else {
-            return 4
-        }
-    case 84:
-        if (nth(1, ins) >= 8 || nth(2, ins) >= 8) {
-            return 5
-        } else {
-            return 4
-        }
-    case 95, 97, 114:
-        let tl = xaMemTailLen(nth(2, ins), nth(3, ins))
-        if (nth(1, ins) >= 8 || nth(2, ins) >= 8) {
-            return 4 + tl
-        } else {
-            return 3 + tl
-        }
-    case 96, 98, 115:
+    case 96, 98, 115, 151:
         let tl = xaMemTailLen(nth(1, ins), nth(2, ins))
         if (nth(1, ins) >= 8 || nth(3, ins) >= 8) {
             return 4 + tl
@@ -224,7 +211,7 @@ func xaInstSize(_ ins: Any?, _ pos: Any?) -> Any? {
         return 4 + xaMemTailLen(nth(1, ins), nth(2, ins))
     case 108, 109, 110, 113, 123, 124, 125, 129, 130, 131, 132, 133, 161, 162:
         return 5
-    case 112, 253, 254, 255, 257, 258, 264:
+    case 112, 253, 254, 255, 257, 258, 264, 270:
         return 6
     case 265:
         return 7
@@ -256,13 +243,6 @@ func xaInstSize(_ ins: Any?, _ pos: Any?) -> Any? {
         return 2 + xaIdxDispTailLen(nth(2, ins), nth(5, ins))
     case 150:
         return 13
-    case 151:
-        let tl = xaMemTailLen(nth(1, ins), nth(2, ins))
-        if (nth(1, ins) >= 8 || nth(3, ins) >= 8) {
-            return 4 + tl
-        } else {
-            return 3 + tl
-        }
     case 152, 153, 154, 158, 159, 160, 179, 181, 184, 185, 192, 193, 194, 195, 199, 201, 203, 204, 205, 206, 208, 209, 240, 241, 242:
         if (nth(1, ins) >= 8 || nth(2, ins) >= 8) {
             return 5
@@ -275,14 +255,8 @@ func xaInstSize(_ ins: Any?, _ pos: Any?) -> Any? {
         } else {
             return 8
         }
-    case 164, 165, 166, 167, 172, 173, 174, 175, 176, 177, 178, 212, 213, 214, 249, 250, 251, 252, 256, 259, 260:
+    case 164, 165, 166, 167, 172, 173, 174, 175, 176, 177, 178, 212, 213, 214, 249, 250, 251, 252, 256, 259, 260, 268, 269, 271, 272:
         return 5
-    case 168:
-        if (nth(1, ins) >= 8 || nth(2, ins) >= 8) {
-            return 5
-        } else {
-            return 4
-        }
     case 169, 170, 198, 200, 202:
         if (nth(1, ins) >= 8 || nth(2, ins) >= 8) {
             return 4
@@ -1160,7 +1134,7 @@ func xaEncInstRaw(_ ins: Any?, _ vaddr: Any?, _ lbls: Any?, _ acc: Any?) -> Any?
         return xaEncInstRawLow(ins, vaddr, lbls, acc)
     } else if op < 130 {
         return xaEncInstRawMid(ins, vaddr, lbls, acc)
-    } else if ((op >= 249 && op <= 260) || op == 264 || op == 265) {
+    } else if ((op >= 249 && op <= 260) || op == 264 || op == 265 || (op >= 268 && op <= 272)) {
         return xaEncAvx2IntRaw(op, ins, acc)
     } else {
         return xaEncInstRawHigh(ins, vaddr, lbls, acc)
@@ -1176,12 +1150,12 @@ private func xaChkU1(_ n: Any?, _ what: Any?) -> Any? {
     }
 }
 
-/// Encode first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 (3-byte VEX).
+/// Encode first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272.
 func xaEncAvx2IntRaw(_ op: Any?, _ ins: Any?, _ acc: Any?) -> Any? {
     let d = xaChkReg16(nth(1, ins), "avx2-int")
     let s = xaChkReg16(nth(2, ins), "avx2-int")
     switch op {
-    case 249, 250, 251, 252:
+    case 249, 250, 251, 252, 268, 269:
         return xaEncVexYyyPpRaw(
             1,
             1,
@@ -1194,6 +1168,10 @@ func xaEncAvx2IntRaw(_ op: Any?, _ ins: Any?, _ acc: Any?) -> Any? {
                     return 219
                 case 251:
                     return 244
+                case 268:
+                    return 100
+                case 269:
+                    return 102
                 default:
                     return 108
                 }
@@ -1242,17 +1220,34 @@ func xaEncAvx2IntRaw(_ op: Any?, _ ins: Any?, _ acc: Any?) -> Any? {
         let ib = xaChkU8(nth(3, ins), "vprolq")
         let b1 = 209 | ((1 - xaRegHi(s)) << 5)
         return (xaPk1(ib), (xaPk6(98, b1, 133 | ((15 - d) << 3), 40, 114, xaModrm(3, 1, xaRegLo(s))), acc))
+    case 270:
+        let s2 = xaChkReg16(nth(3, ins), "vcmppd")
+        let ib = nth(4, ins)
+        if (numberp(ib) && !f64p(ib) && ib >= 0 && ib <= 31) {
+            return (xaPk6(
+                196,
+                xaVexB1(xaRegHi(d), xaRegHi(s2), 1),
+                xaVexB2Pp(0, s, 1, 1),
+                194,
+                xaModrm(3, xaRegLo(d), xaRegLo(s2)),
+                ib
+            ), acc)
+        } else {
+            fatalError("vcmppd: predicate imm8 out of range 0..31: " + String(ib))
+        }
+    case 271, 272:
+        return xaEncVexYyPpRaw(1, (op == 271 ? 0 : 1), 80, d, s, acc)
     default:
         return xaX64MirUnknownErr(op)
     }
 }
 
-/// Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS.
+/// Render first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272 in Intel-syntax GAS.
 func xaGasAvx2Int(_ op: Any?, _ ins: Any?) -> Any? {
     let d = xaChkReg16(nth(1, ins), "avx2-int")
     let s = xaChkReg16(nth(2, ins), "avx2-int")
     switch op {
-    case 249, 250, 251, 252, 264:
+    case 249, 250, 251, 252, 264, 268, 269:
         return xaGasYyy(
             ({
                 switch op {
@@ -1264,6 +1259,10 @@ func xaGasAvx2Int(_ op: Any?, _ ins: Any?) -> Any? {
                     return "  vpmuludq "
                 case 264:
                     return "  vpmullq "
+                case 268:
+                    return "  vpcmpgtb "
+                case 269:
+                    return "  vpcmpgtd "
                 default:
                     return "  vpunpcklqdq "
                 }
@@ -1319,6 +1318,21 @@ func xaGasAvx2Int(_ op: Any?, _ ins: Any?) -> Any? {
         return xaCat5("  vmovq ", xaXmmName(d), ", ", xaRegName(s), "\n")
     case 260:
         return xaCat5("  vmovq ", xaRegName(d), ", ", xaXmmName(s), "\n")
+    case 270:
+        let ib = nth(4, ins)
+        if (numberp(ib) && !f64p(ib) && ib >= 0 && ib <= 31) {
+            return xaCat5(
+                "  vcmppd ",
+                xaYmmName(d),
+                ", ",
+                xaYmmName(s),
+                xaCat5(", ", xaYmmName(xaChkReg16(nth(3, ins), "vcmppd")), ", ", String(ib), "\n")
+            )
+        } else {
+            fatalError("vcmppd: predicate imm8 out of range 0..31: " + String(ib))
+        }
+    case 271, 272:
+        return xaCat5((op == 271 ? "  vmovmskps " : "  vmovmskpd "), xaReg32Name(d), ", ", xaYmmName(s), "\n")
     default:
         return xaX64MirUnknownErr(op)
     }
@@ -4817,7 +4831,7 @@ func xaObjX64UnwPreOkP(_ ins: Any?) -> Any? {
     switch op {
     case 19:
         return nil
-    case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 238, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 145, 148, 163, 183, 260, 261, 266:
+    case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 238, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 145, 148, 163, 183, 260, 261, 266, 271, 272:
         let d = nth(1, ins)
         return !(d == 4 || d == 5)
     case 76:
@@ -4886,8 +4900,7 @@ func xaObjX64UnwChkTailPushes(_ fn: Any?, _ insts: Any?) -> Any? {
     }
 }
 
-/// True for an instruction the rsp-only (nofp) prologue collector would describe (or a Win64 stack probe preceding
-/// sub rsp): a push, probe (op 182), sub rsp by a multiple of 8, mov rbp, rsp, lea rbp, [rsp+d] or aligned xmm save.
+/// True for a nofp prologue insn or Win64 stack probe before sub rsp (push, probe 182, sub rsp 8k, mov/lea rbp, xmm save).
 func xaObjX64UnwPrologOpP(_ ins: Any?) -> Any? {
     let op = ins.0
     return (op == 18 ||
@@ -4908,8 +4921,7 @@ func xaObjX64UnwFinal(_ fn: Any?, _ mode: Any?, _ ops: Any?, _ pro: Any?, _ nk: 
     }
 }
 
-/// Append a finished unwind entry (fn-name start end prolog-size ops-asc) when the function described any op. The
-/// prolog ends at the newest described op, which is pro except for a SET_FPREG capped by xa-obj-x64-unw-fp-close.
+/// Append a finished unwind entry (fn-name start end prolog-size ops-asc) if non-empty; prolog ends at newest op (or SET_FPREG cap).
 func xaObjX64UnwEmit(_ fn: Any?, _ start: Any?, _ pos: Any?, _ pro: Any?, _ ops: Any?, _ acc: Any?) -> Any? {
     if (fn != nil && pairp(ops)) {
         return ([fn, start, pos, (nth(1, ops.0) < pro ? nth(1, ops.0) : pro), reverse(ops)], acc)
@@ -4918,8 +4930,7 @@ func xaObjX64UnwEmit(_ fn: Any?, _ start: Any?, _ pos: Any?, _ pro: Any?, _ ops:
     }
 }
 
-/// Rewrite a reversed op list so every op applies from offset 0 (a continuation label entered with the frame of the
-/// preceding function already established, e.g. rt_try_catch inside rt_b_xa_try's frame after rt_sb_longjmp).
+/// Rewrite a reversed op list so every op applies at offset 0 (continuation label reusing preceding frame, e.g. rt_try_catch).
 func xaObjX64UnwZeroOffs(_ ops: Any?, _ acc: Any?) -> Any? {
     if ops == nil {
         return reverse(acc)

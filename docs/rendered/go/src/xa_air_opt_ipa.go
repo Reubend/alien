@@ -4575,7 +4575,8 @@ func xaBeX64OvfSlotSafeP(op any, ins any) any {
 		((op >= 212) && (op <= 226)) ||
 		(op == 262) ||
 		(op == 264) ||
-		(op == 265)) {
+		(op == 265) ||
+		((op >= 268) && (op <= 270))) {
 		return true
 	} else if ((op == 79) || (op == 81) || (op == 92) || (op == 95) || (op == 97) || (op == 114)) {
 		return (!(nth(2, ins) == 5))
@@ -4593,7 +4594,9 @@ func xaBeX64OvfSlotSafeP(op any, ins any) any {
 		(op == 138) ||
 		(op == 183) ||
 		(op == 207) ||
-		(op == 238)) {
+		(op == 238) ||
+		(op == 271) ||
+		(op == 272)) {
 		return (!(nth(1, ins) == 5))
 	} else {
 		return nil
@@ -4769,7 +4772,8 @@ func xaBeX64TcOvfBadRbpOpP(op any, ins any) any {
 			(op == 244) ||
 			(op == 262) ||
 			(op == 264) ||
-			(op == 265)) {
+			(op == 265) ||
+			((op >= 268) && (op <= 270))) {
 			return true
 		} else if ((op == 18) ||
 			(op == 19) ||
@@ -4791,7 +4795,9 @@ func xaBeX64TcOvfBadRbpOpP(op any, ins any) any {
 			(op == 151) ||
 			(op == 183) ||
 			(op == 207) ||
-			(op == 238)) {
+			(op == 238) ||
+			(op == 271) ||
+			(op == 272)) {
 			return (!(nth(1, ins) == 5))
 		} else if ((op == 17) ||
 			(op == 79) ||

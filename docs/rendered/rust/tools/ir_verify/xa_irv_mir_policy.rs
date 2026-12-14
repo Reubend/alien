@@ -3343,6 +3343,8 @@ fn xav_amir_clob_dead_mask(ins: Vec<Val>, prev_ins: Val, c0: i64, spill: bool, r
         (op == 80) ||
         (op == 93) ||
         (op == 260) ||
+        (op == 271) ||
+        (op == 272) ||
         al_truthy(&(xav_amir_setcc_zext_p(ins, prev_ins))) ||
         (((op == 24) || (op == 27) || (op == 163)) && (xav_i1(ins) == xav_i2(ins)))) {
         (c0 & notw)

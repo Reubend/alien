@@ -244,7 +244,14 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
         77 => {
             xa_imm8_or32_size(nth(3, ins))
         }
-        81 => {
+        82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 94 | 99 | 100 | 101 | 102 | 116 | 117 | 118 | 119 | 168 => {
+            if ((nth(1, ins) >= 8) || (nth(2, ins) >= 8)) {
+                5
+            } else {
+                4
+            }
+        }
+        81 | 95 | 97 | 114 => {
             let tl = xa_mem_tail_len(nth(2, ins), nth(3, ins));
             if ((nth(1, ins) >= 8) || (nth(2, ins) >= 8)) {
                 al_wrap((4 + tl))
@@ -252,29 +259,7 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
                 al_wrap((3 + tl))
             }
         }
-        82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 94 | 99 | 100 | 101 | 102 | 116 | 117 | 118 | 119 => {
-            if ((nth(1, ins) >= 8) || (nth(2, ins) >= 8)) {
-                5
-            } else {
-                4
-            }
-        }
-        84 => {
-            if ((nth(1, ins) >= 8) || (nth(2, ins) >= 8)) {
-                5
-            } else {
-                4
-            }
-        }
-        95 | 97 | 114 => {
-            let tl = xa_mem_tail_len(nth(2, ins), nth(3, ins));
-            if ((nth(1, ins) >= 8) || (nth(2, ins) >= 8)) {
-                al_wrap((4 + tl))
-            } else {
-                al_wrap((3 + tl))
-            }
-        }
-        96 | 98 | 115 => {
+        96 | 98 | 115 | 151 => {
             let tl = xa_mem_tail_len(nth(1, ins), nth(2, ins));
             if ((nth(1, ins) >= 8) || (nth(3, ins) >= 8)) {
                 al_wrap((4 + tl))
@@ -297,7 +282,7 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
         108 | 109 | 110 | 113 | 123 | 124 | 125 | 129 | 130 | 131 | 132 | 133 | 161 | 162 => {
             5
         }
-        112 | 253 | 254 | 255 | 257 | 258 | 264 => {
+        112 | 253 | 254 | 255 | 257 | 258 | 264 | 270 => {
             6
         }
         265 => {
@@ -339,14 +324,6 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
         150 => {
             13
         }
-        151 => {
-            let tl = xa_mem_tail_len(nth(1, ins), nth(2, ins));
-            if ((nth(1, ins) >= 8) || (nth(3, ins) >= 8)) {
-                al_wrap((4 + tl))
-            } else {
-                al_wrap((3 + tl))
-            }
-        }
         152 | 153 | 154 | 158 | 159 | 160 | 179 | 181 | 184 | 185 | 192 | 193 | 194 | 195 | 199 | 201 | 203 | 204 | 205 | 206 | 208 | 209 | 240 | 241 | 242 => {
             if ((nth(1, ins) >= 8) || (nth(2, ins) >= 8)) {
                 5
@@ -361,15 +338,8 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
                 8
             }
         }
-        164 | 165 | 166 | 167 | 172 | 173 | 174 | 175 | 176 | 177 | 178 | 212 | 213 | 214 | 249 | 250 | 251 | 252 | 256 | 259 | 260 => {
+        164 | 165 | 166 | 167 | 172 | 173 | 174 | 175 | 176 | 177 | 178 | 212 | 213 | 214 | 249 | 250 | 251 | 252 | 256 | 259 | 260 | 268 | 269 | 271 | 272 => {
             5
-        }
-        168 => {
-            if ((nth(1, ins) >= 8) || (nth(2, ins) >= 8)) {
-                5
-            } else {
-                4
-            }
         }
         169 | 170 | 198 | 200 | 202 => {
             if ((nth(1, ins) >= 8) || (nth(2, ins) >= 8)) {
@@ -1441,7 +1411,7 @@ pub fn xa_enc_inst_raw(ins: Val, vaddr: Val, lbls: Val, acc: Val) -> Val {
         xa_enc_inst_raw_low(ins, vaddr, lbls, acc)
     } else if (op < 130) {
         xa_enc_inst_raw_mid(ins, vaddr, lbls, acc)
-    } else if (((op >= 249) && (op <= 260)) || (op == 264) || (op == 265)) {
+    } else if (((op >= 249) && (op <= 260)) || (op == 264) || (op == 265) || ((op >= 268) && (op <= 272))) {
         xa_enc_avx2_int_raw(op, ins, acc)
     } else {
         xa_enc_inst_raw_high(ins, vaddr, lbls, acc)
@@ -1458,12 +1428,12 @@ fn xa_chk_u1(n: Val, what: Val) -> Val {
     }
 }
 
-/// Encode first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 (3-byte VEX).
+/// Encode first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272.
 pub fn xa_enc_avx2_int_raw(op: Val, ins: Val, acc: Val) -> Val {
     let d = xa_chk_reg16(nth(1, ins), "avx2-int");
     let s = xa_chk_reg16(nth(2, ins), "avx2-int");
     match op {
-        249 | 250 | 251 | 252 => {
+        249 | 250 | 251 | 252 | 268 | 269 => {
             xa_enc_vex_yyy_pp_raw(1, 1, 0, {
                 match op {
                     249 => {
@@ -1474,6 +1444,12 @@ pub fn xa_enc_avx2_int_raw(op: Val, ins: Val, acc: Val) -> Val {
                     }
                     251 => {
                         244
+                    }
+                    268 => {
+                        100
+                    }
+                    269 => {
+                        102
                     }
                     _ => {
                         108
@@ -1545,18 +1521,40 @@ pub fn xa_enc_avx2_int_raw(op: Val, ins: Val, acc: Val) -> Val {
                 )
             )
         }
+        270 => {
+            let s2 = xa_chk_reg16(nth(3, ins), "vcmppd");
+            let ib = nth(4, ins);
+            if (numberp(ib) && (!f64p(ib)) && (ib >= 0) && (ib <= 31)) {
+                cons(
+                    xa_pk6(
+                        196,
+                        xa_vex_b1(xa_reg_hi(d), xa_reg_hi(s2), 1),
+                        xa_vex_b2_pp(0, s, 1, 1),
+                        194,
+                        xa_modrm(3, xa_reg_lo(d), xa_reg_lo(s2)),
+                        ib
+                    ),
+                    acc
+                )
+            } else {
+                panic!("{}", concat("vcmppd: predicate imm8 out of range 0..31: ", ib.to_string()));
+            }
+        }
+        271 | 272 => {
+            xa_enc_vex_yy_pp_raw(1, (if (op == 271) { 0 } else { 1 }), 80, d, s, acc)
+        }
         _ => {
             xa_x64_mir_unknown_err(op)
         }
     }
 }
 
-/// Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS.
+/// Render first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272 in Intel-syntax GAS.
 pub fn xa_gas_avx2_int(op: Val, ins: Val) -> Val {
     let d = xa_chk_reg16(nth(1, ins), "avx2-int");
     let s = xa_chk_reg16(nth(2, ins), "avx2-int");
     match op {
-        249 | 250 | 251 | 252 | 264 => {
+        249 | 250 | 251 | 252 | 264 | 268 | 269 => {
             xa_gas_yyy(
                 {
                     match op {
@@ -1571,6 +1569,12 @@ pub fn xa_gas_avx2_int(op: Val, ins: Val) -> Val {
                         }
                         264 => {
                             "  vpmullq "
+                        }
+                        268 => {
+                            "  vpcmpgtb "
+                        }
+                        269 => {
+                            "  vpcmpgtd "
                         }
                         _ => {
                             "  vpunpcklqdq "
@@ -1638,6 +1642,29 @@ pub fn xa_gas_avx2_int(op: Val, ins: Val) -> Val {
         }
         260 => {
             xa_cat5("  vmovq ", xa_reg_name(d), ", ", xa_xmm_name(s), "\n")
+        }
+        270 => {
+            let ib = nth(4, ins);
+            if (numberp(ib) && (!f64p(ib)) && (ib >= 0) && (ib <= 31)) {
+                xa_cat5(
+                    "  vcmppd ",
+                    xa_ymm_name(d),
+                    ", ",
+                    xa_ymm_name(s),
+                    xa_cat5(", ", xa_ymm_name(xa_chk_reg16(nth(3, ins), "vcmppd")), ", ", ib.to_string(), "\n")
+                )
+            } else {
+                panic!("{}", concat("vcmppd: predicate imm8 out of range 0..31: ", ib.to_string()));
+            }
+        }
+        271 | 272 => {
+            xa_cat5(
+                (if (op == 271) { "  vmovmskps " } else { "  vmovmskpd " }),
+                xa_reg32_name(d),
+                ", ",
+                xa_ymm_name(s),
+                "\n"
+            )
         }
         _ => {
             xa_x64_mir_unknown_err(op)
@@ -4871,7 +4898,7 @@ pub fn xa_obj_x64_unw_pre_ok_p(ins: Val) -> Val {
         19 => {
             None
         }
-        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 52 | 56 | 57 | 58 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 145 | 148 | 163 | 183 | 260 | 261 | 266 => {
+        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 52 | 56 | 57 | 58 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 145 | 148 | 163 | 183 | 260 | 261 | 266 | 271 | 272 => {
             let d = nth(1, ins);
             (!((d == 4) || (d == 5)))
         }
@@ -4945,8 +4972,7 @@ pub fn xa_obj_x64_unw_chk_tail_pushes(fn_: Val, insts: Val) -> Val {
     }
 }
 
-/// True for an instruction the rsp-only (nofp) prologue collector would describe (or a Win64 stack probe preceding
-/// sub rsp): a push, probe (op 182), sub rsp by a multiple of 8, mov rbp, rsp, lea rbp, [rsp+d] or aligned xmm save.
+/// True for a nofp prologue insn or Win64 stack probe before sub rsp (push, probe 182, sub rsp 8k, mov/lea rbp, xmm save).
 pub fn xa_obj_x64_unw_prolog_op_p(ins: Val) -> Val {
     let op = head(ins);
     (
@@ -4979,8 +5005,7 @@ pub fn xa_obj_x64_unw_final(fn_: Val, mode: Val, ops: Val, pro: Val, nk: Val) ->
     }
 }
 
-/// Append a finished unwind entry (fn-name start end prolog-size ops-asc) when the function described any op. The
-/// prolog ends at the newest described op, which is pro except for a SET_FPREG capped by xa-obj-x64-unw-fp-close.
+/// Append a finished unwind entry (fn-name start end prolog-size ops-asc) if non-empty; prolog ends at newest op (or SET_FPREG cap).
 pub fn xa_obj_x64_unw_emit(fn_: Val, start: Val, pos: Val, pro: Val, ops: Val, acc: Val) -> Val {
     if ((!fn_.is_none()) && pairp(ops)) {
         cons(
@@ -4998,8 +5023,7 @@ pub fn xa_obj_x64_unw_emit(fn_: Val, start: Val, pos: Val, pro: Val, ops: Val, a
     }
 }
 
-/// Rewrite a reversed op list so every op applies from offset 0 (a continuation label entered with the frame of the
-/// preceding function already established, e.g. rt_try_catch inside rt_b_xa_try's frame after rt_sb_longjmp).
+/// Rewrite a reversed op list so every op applies at offset 0 (continuation label reusing preceding frame, e.g. rt_try_catch).
 pub fn xa_obj_x64_unw_zero_offs(ops: Val, acc: Val) -> Val {
     if ops.is_none() {
         reverse(acc)

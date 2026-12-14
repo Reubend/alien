@@ -602,13 +602,13 @@ fn xa_be_x64_ext_u16_pair_loop(xs: Val, lt_m: Val, acc: Val) -> Val {
 fn xa_be_x64_ext_def_mask(ins: Val) -> Val {
     let op = head(ins);
     match op {
-        0 | 3 | 5 | 6 | 7 | 8 | 10 | 13 | 18 | 20 | 21 | 22 | 28 | 263 | 39 | 41 | 43 | 45 | 50 | 51 | 71 | 75 | 136 | 142 | 144 | 186 | 188 | 190 | 191 | 267 | 210 | 211 | 248 => {
+        0 | 3 | 5 | 6 | 7 | 8 | 10 | 13 | 18 | 20 | 21 | 22 | 28 | 263 | 39 | 41 | 43 | 45 | 50 | 51 | 71 | 75 | 136 | 142 | 144 | 186 | 188 | 190 | 191 | 267 | 210 | 211 | 248 | 268 | 269 | 270 => {
             0
         }
         17 => {
             2048
         }
-        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 19 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 56 | 57 | 58 | 61 | 62 | 67 | 69 | 70 | 77 | 78 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 148 | 163 | 183 | 187 | 189 | 245 | 246 | 247 | 261 | 266 => {
+        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 19 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 56 | 57 | 58 | 61 | 62 | 67 | 69 | 70 | 77 | 78 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 148 | 163 | 183 | 187 | 189 | 245 | 246 | 247 | 261 | 266 | 271 | 272 => {
             al_wrap((1 << (nth(1, ins) & 63)))
         }
         76 | 140 | 145 => {
@@ -5007,15 +5007,15 @@ pub fn xa_be_x64_lf_analyze(orig_rev: Val, acc: Val, entry_live: Val, exit_live:
     }
 }
 
-/// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
+/// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq MIR opcodes.
 pub fn xa_be_x64_chk_avx2_int_ok(op: Val, ins: Val) -> Val {
     if al_truthy(&(xa_asm_proper_list_p(ins))) {
         if (xa_list_len(ins) == {
                 match op {
-                    256 | 259 | 260 => {
+                    256 | 259 | 260 | 271 | 272 => {
                         3
                     }
-                    257 => {
+                    257 | 270 => {
                         5
                     }
                     _ => {
@@ -5027,7 +5027,7 @@ pub fn xa_be_x64_chk_avx2_int_ok(op: Val, ins: Val) -> Val {
                 if al_truthy(&(xa_be_x64_chk_reg_p(nth(2, ins)))) {
                     {
                         match op {
-                            249 | 250 | 251 | 252 | 264 => {
+                            249 | 250 | 251 | 252 | 264 | 268 | 269 => {
                                 xa_be_x64_chk_reg_p(nth(3, ins))
                             }
                             253 | 254 | 255 | 265 => {
@@ -5045,6 +5045,16 @@ pub fn xa_be_x64_chk_avx2_int_ok(op: Val, ins: Val) -> Val {
                             }
                             258 => {
                                 (numberp(nth(3, ins)) && ((!(f64p(nth(3, ins)))) && ((nth(3, ins) == 0) || (nth(3, ins) == 1))))
+                            }
+                            270 => {
+                                if al_truthy(&(xa_be_x64_chk_reg_p(nth(3, ins)))) {
+                                    (
+                                        numberp(nth(4, ins)) &&
+                                        ((!(f64p(nth(4, ins)))) && ((nth(4, ins) >= 0) && (nth(4, ins) <= 31)))
+                                    )
+                                } else {
+                                    None
+                                }
                             }
                             _ => {
                                 true

@@ -141,35 +141,26 @@ end + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
         AlCase_22 when AlCase_22 =:= 72; AlCase_22 =:= 74 -> al_wrap((4 + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
         73 -> al_wrap((3 + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
         77 -> xa_imm8_or32_size(al_nth(3, Ins));
-        81 -> Tl = xa_mem_tail_len(al_nth(2, Ins), al_nth(3, Ins)),
+        AlCase_23 when AlCase_23 =:= 82; AlCase_23 =:= 83; AlCase_23 =:= 84; AlCase_23 =:= 85; AlCase_23 =:= 86; AlCase_23 =:= 87; AlCase_23 =:= 88; AlCase_23 =:= 89; AlCase_23 =:= 90; AlCase_23 =:= 91; AlCase_23 =:= 94; AlCase_23 =:= 99; AlCase_23 =:= 100; AlCase_23 =:= 101; AlCase_23 =:= 102; AlCase_23 =:= 116; AlCase_23 =:= 117; AlCase_23 =:= 118; AlCase_23 =:= 119; AlCase_23 =:= 168 -> case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
+            true -> 5;
+            false -> 4
+        end;
+        AlCase_24 when AlCase_24 =:= 81; AlCase_24 =:= 95; AlCase_24 =:= 97; AlCase_24 =:= 114 -> Tl = xa_mem_tail_len(al_nth(2, Ins), al_nth(3, Ins)),
         case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
             true -> al_wrap((4 + Tl));
             false -> al_wrap((3 + Tl))
         end;
-        AlCase_23 when AlCase_23 =:= 82; AlCase_23 =:= 83; AlCase_23 =:= 85; AlCase_23 =:= 86; AlCase_23 =:= 87; AlCase_23 =:= 88; AlCase_23 =:= 89; AlCase_23 =:= 90; AlCase_23 =:= 91; AlCase_23 =:= 94; AlCase_23 =:= 99; AlCase_23 =:= 100; AlCase_23 =:= 101; AlCase_23 =:= 102; AlCase_23 =:= 116; AlCase_23 =:= 117; AlCase_23 =:= 118; AlCase_23 =:= 119 -> case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
-            true -> 5;
-            false -> 4
-        end;
-        84 -> case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
-            true -> 5;
-            false -> 4
-        end;
-        AlCase_24 when AlCase_24 =:= 95; AlCase_24 =:= 97; AlCase_24 =:= 114 -> Tl_1 = xa_mem_tail_len(al_nth(2, Ins), al_nth(3, Ins)),
-        case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
+        AlCase_25 when AlCase_25 =:= 96; AlCase_25 =:= 98; AlCase_25 =:= 115; AlCase_25 =:= 151 -> Tl_1 = xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins)),
+        case ((al_nth(1, Ins) >= 8) orelse (al_nth(3, Ins) >= 8)) of
             true -> al_wrap((4 + Tl_1));
             false -> al_wrap((3 + Tl_1))
-        end;
-        AlCase_25 when AlCase_25 =:= 96; AlCase_25 =:= 98; AlCase_25 =:= 115 -> Tl_2 = xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins)),
-        case ((al_nth(1, Ins) >= 8) orelse (al_nth(3, Ins) >= 8)) of
-            true -> al_wrap((4 + Tl_2));
-            false -> al_wrap((3 + Tl_2))
         end;
         103 -> 2;
         AlCase_26 when AlCase_26 =:= 104; AlCase_26 =:= 105; AlCase_26 =:= 186 -> 3;
         AlCase_27 when AlCase_27 =:= 106; AlCase_27 =:= 111; AlCase_27 =:= 121; AlCase_27 =:= 126; AlCase_27 =:= 127; AlCase_27 =:= 134 -> al_wrap((4 + xa_mem_tail_len(al_nth(2, Ins), al_nth(3, Ins))));
         AlCase_28 when AlCase_28 =:= 107; AlCase_28 =:= 122; AlCase_28 =:= 128 -> al_wrap((4 + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
         AlCase_29 when AlCase_29 =:= 108; AlCase_29 =:= 109; AlCase_29 =:= 110; AlCase_29 =:= 113; AlCase_29 =:= 123; AlCase_29 =:= 124; AlCase_29 =:= 125; AlCase_29 =:= 129; AlCase_29 =:= 130; AlCase_29 =:= 131; AlCase_29 =:= 132; AlCase_29 =:= 133; AlCase_29 =:= 161; AlCase_29 =:= 162 -> 5;
-        AlCase_30 when AlCase_30 =:= 112; AlCase_30 =:= 253; AlCase_30 =:= 254; AlCase_30 =:= 255; AlCase_30 =:= 257; AlCase_30 =:= 258; AlCase_30 =:= 264 -> 6;
+        AlCase_30 when AlCase_30 =:= 112; AlCase_30 =:= 253; AlCase_30 =:= 254; AlCase_30 =:= 255; AlCase_30 =:= 257; AlCase_30 =:= 258; AlCase_30 =:= 264; AlCase_30 =:= 270 -> 6;
         265 -> 7;
         120 -> al_wrap((2 + xa_idx_disp_tail_len(al_nth(2, Ins), xa_idx_disp(Ins))));
         140 -> case (al_nth(2, Ins) >= 4) of
@@ -191,11 +182,6 @@ end + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
         end;
         148 -> al_wrap((2 + xa_idx_disp_tail_len(al_nth(2, Ins), al_nth(5, Ins))));
         150 -> 13;
-        151 -> Tl_3 = xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins)),
-        case ((al_nth(1, Ins) >= 8) orelse (al_nth(3, Ins) >= 8)) of
-            true -> al_wrap((4 + Tl_3));
-            false -> al_wrap((3 + Tl_3))
-        end;
         AlCase_31 when AlCase_31 =:= 152; AlCase_31 =:= 153; AlCase_31 =:= 154; AlCase_31 =:= 158; AlCase_31 =:= 159; AlCase_31 =:= 160; AlCase_31 =:= 179; AlCase_31 =:= 181; AlCase_31 =:= 184; AlCase_31 =:= 185; AlCase_31 =:= 192; AlCase_31 =:= 193; AlCase_31 =:= 194; AlCase_31 =:= 195; AlCase_31 =:= 199; AlCase_31 =:= 201; AlCase_31 =:= 203; AlCase_31 =:= 204; AlCase_31 =:= 205; AlCase_31 =:= 206; AlCase_31 =:= 208; AlCase_31 =:= 209; AlCase_31 =:= 240; AlCase_31 =:= 241; AlCase_31 =:= 242 -> case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
             true -> 5;
             false -> 4
@@ -204,11 +190,7 @@ end + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
             true -> 9;
             false -> 8
         end;
-        AlCase_32 when AlCase_32 =:= 164; AlCase_32 =:= 165; AlCase_32 =:= 166; AlCase_32 =:= 167; AlCase_32 =:= 172; AlCase_32 =:= 173; AlCase_32 =:= 174; AlCase_32 =:= 175; AlCase_32 =:= 176; AlCase_32 =:= 177; AlCase_32 =:= 178; AlCase_32 =:= 212; AlCase_32 =:= 213; AlCase_32 =:= 214; AlCase_32 =:= 249; AlCase_32 =:= 250; AlCase_32 =:= 251; AlCase_32 =:= 252; AlCase_32 =:= 256; AlCase_32 =:= 259; AlCase_32 =:= 260 -> 5;
-        168 -> case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
-            true -> 5;
-            false -> 4
-        end;
+        AlCase_32 when AlCase_32 =:= 164; AlCase_32 =:= 165; AlCase_32 =:= 166; AlCase_32 =:= 167; AlCase_32 =:= 172; AlCase_32 =:= 173; AlCase_32 =:= 174; AlCase_32 =:= 175; AlCase_32 =:= 176; AlCase_32 =:= 177; AlCase_32 =:= 178; AlCase_32 =:= 212; AlCase_32 =:= 213; AlCase_32 =:= 214; AlCase_32 =:= 249; AlCase_32 =:= 250; AlCase_32 =:= 251; AlCase_32 =:= 252; AlCase_32 =:= 256; AlCase_32 =:= 259; AlCase_32 =:= 260; AlCase_32 =:= 268; AlCase_32 =:= 269; AlCase_32 =:= 271; AlCase_32 =:= 272 -> 5;
         AlCase_33 when AlCase_33 =:= 169; AlCase_33 =:= 170; AlCase_33 =:= 198; AlCase_33 =:= 200; AlCase_33 =:= 202 -> case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
             true -> 4;
             false -> 3
@@ -910,7 +892,10 @@ xa_enc_inst_raw(Ins, Vaddr, Lbls, Acc) ->
         true -> xa_enc_inst_raw_low(Ins, Vaddr, Lbls, Acc);
         false -> case (Op < 130) of
             true -> xa_enc_inst_raw_mid(Ins, Vaddr, Lbls, Acc);
-            false -> case (((Op >= 249) andalso (Op =< 260)) orelse (Op =:= 264) orelse (Op =:= 265)) of
+            false -> case (((Op >= 249) andalso (Op =< 260)) orelse
+                (Op =:= 264) orelse
+                (Op =:= 265) orelse
+                ((Op >= 268) andalso (Op =< 272))) of
                 true -> xa_enc_avx2_int_raw(Op, Ins, Acc);
                 false -> xa_enc_inst_raw_high(Ins, Vaddr, Lbls, Acc)
             end
@@ -925,12 +910,12 @@ xa_chk_u1(N, What) ->
         false -> error(("Invalid 0..1 lane immediate in " ++ What ++ ": " ++ al_str(N)))
     end.
 
-%% Encode first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 (3-byte VEX).
+%% Encode first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272.
 xa_enc_avx2_int_raw(Op, Ins, Acc) ->
     D = xa_chk_reg16(al_nth(1, Ins), "avx2-int"),
     S = xa_chk_reg16(al_nth(2, Ins), "avx2-int"),
     case Op of
-        AlCase_1 when AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252 -> xa_enc_vex_yyy_pp_raw(
+        AlCase_1 when AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252; AlCase_1 =:= 268; AlCase_1 =:= 269 -> xa_enc_vex_yyy_pp_raw(
             1,
             1,
             0,
@@ -938,6 +923,8 @@ xa_enc_avx2_int_raw(Op, Ins, Acc) ->
                 249 -> 251;
                 250 -> 219;
                 251 -> 244;
+                268 -> 100;
+                269 -> 102;
                 _ -> 108
             end,
             D,
@@ -996,20 +983,47 @@ xa_enc_avx2_int_raw(Op, Ins, Acc) ->
     114,
     xa_modrm(3, 1, xa_reg_lo(S))
 ), Acc)];
+        270 -> S2_2 = xa_chk_reg16(al_nth(3, Ins), "vcmppd"),
+        Ib_5 = al_nth(4, Ins),
+        case (is_number(Ib_5) andalso (not is_float(Ib_5)) andalso (Ib_5 >= 0) andalso (Ib_5 =< 31)) of
+            true ->
+                al_cons(xa_pk6(
+    196,
+    xa_vex_b1(xa_reg_hi(D), xa_reg_hi(S2_2), 1),
+    xa_vex_b2_pp(0, S, 1, 1),
+    194,
+    xa_modrm(3, xa_reg_lo(D), xa_reg_lo(S2_2)),
+    Ib_5
+), Acc);
+            false -> error(("vcmppd: predicate imm8 out of range 0..31: " ++ al_str(Ib_5)))
+        end;
+        AlCase_3 when AlCase_3 =:= 271; AlCase_3 =:= 272 -> xa_enc_vex_yy_pp_raw(
+            1,
+            case (Op =:= 271) of
+                true -> 0;
+                false -> 1
+            end,
+            80,
+            D,
+            S,
+            Acc
+        );
         _ -> xa_x64_mir_unknown_err(Op)
     end.
 
-%% Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS.
+%% Render first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272 in Intel-syntax GAS.
 xa_gas_avx2_int(Op, Ins) ->
     D = xa_chk_reg16(al_nth(1, Ins), "avx2-int"),
     S = xa_chk_reg16(al_nth(2, Ins), "avx2-int"),
     case Op of
-        AlCase_1 when AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252; AlCase_1 =:= 264 -> xa_gas_yyy(
+        AlCase_1 when AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252; AlCase_1 =:= 264; AlCase_1 =:= 268; AlCase_1 =:= 269 -> xa_gas_yyy(
             case Op of
                 249 -> "  vpsubq ";
                 250 -> "  vpand ";
                 251 -> "  vpmuludq ";
                 264 -> "  vpmullq ";
+                268 -> "  vpcmpgtb ";
+                269 -> "  vpcmpgtd ";
                 _ -> "  vpunpcklqdq "
             end,
             D,
@@ -1051,6 +1065,28 @@ xa_gas_avx2_int(Op, Ins) ->
         );
         259 -> xa_cat5("  vmovq ", xa_xmm_name(D), ", ", xa_reg_name(S), "\n");
         260 -> xa_cat5("  vmovq ", xa_reg_name(D), ", ", xa_xmm_name(S), "\n");
+        270 -> Ib = al_nth(4, Ins),
+        case (is_number(Ib) andalso (not is_float(Ib)) andalso (Ib >= 0) andalso (Ib =< 31)) of
+            true ->
+                xa_cat5(
+                    "  vcmppd ",
+                    xa_ymm_name(D),
+                    ", ",
+                    xa_ymm_name(S),
+                    xa_cat5(", ", xa_ymm_name(xa_chk_reg16(al_nth(3, Ins), "vcmppd")), ", ", al_str(Ib), "\n")
+                );
+            false -> error(("vcmppd: predicate imm8 out of range 0..31: " ++ al_str(Ib)))
+        end;
+        AlCase_3 when AlCase_3 =:= 271; AlCase_3 =:= 272 -> xa_cat5(
+            case (Op =:= 271) of
+                true -> "  vmovmskps ";
+                false -> "  vmovmskpd "
+            end,
+            xa_reg32_name(D),
+            ", ",
+            xa_ymm_name(S),
+            "\n"
+        );
         _ -> xa_x64_mir_unknown_err(Op)
     end.
 
@@ -5086,7 +5122,7 @@ xa_obj_x64_unw_pre_ok_p(Ins) ->
     Op = al_car(Ins),
     case Op of
         19 -> nil;
-        AlCase_1 when AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 37; AlCase_1 =:= 38; AlCase_1 =:= 40; AlCase_1 =:= 42; AlCase_1 =:= 44; AlCase_1 =:= 187; AlCase_1 =:= 245; AlCase_1 =:= 246; AlCase_1 =:= 247; AlCase_1 =:= 52; AlCase_1 =:= 56; AlCase_1 =:= 57; AlCase_1 =:= 58; AlCase_1 =:= 61; AlCase_1 =:= 62; AlCase_1 =:= 63; AlCase_1 =:= 64; AlCase_1 =:= 65; AlCase_1 =:= 66; AlCase_1 =:= 238; AlCase_1 =:= 67; AlCase_1 =:= 69; AlCase_1 =:= 70; AlCase_1 =:= 77; AlCase_1 =:= 78; AlCase_1 =:= 189; AlCase_1 =:= 80; AlCase_1 =:= 84; AlCase_1 =:= 93; AlCase_1 =:= 120; AlCase_1 =:= 132; AlCase_1 =:= 135; AlCase_1 =:= 137; AlCase_1 =:= 138; AlCase_1 =:= 207; AlCase_1 =:= 139; AlCase_1 =:= 141; AlCase_1 =:= 143; AlCase_1 =:= 145; AlCase_1 =:= 148; AlCase_1 =:= 163; AlCase_1 =:= 183; AlCase_1 =:= 260; AlCase_1 =:= 261; AlCase_1 =:= 266 -> D = al_nth(1, Ins),
+        AlCase_1 when AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 37; AlCase_1 =:= 38; AlCase_1 =:= 40; AlCase_1 =:= 42; AlCase_1 =:= 44; AlCase_1 =:= 187; AlCase_1 =:= 245; AlCase_1 =:= 246; AlCase_1 =:= 247; AlCase_1 =:= 52; AlCase_1 =:= 56; AlCase_1 =:= 57; AlCase_1 =:= 58; AlCase_1 =:= 61; AlCase_1 =:= 62; AlCase_1 =:= 63; AlCase_1 =:= 64; AlCase_1 =:= 65; AlCase_1 =:= 66; AlCase_1 =:= 238; AlCase_1 =:= 67; AlCase_1 =:= 69; AlCase_1 =:= 70; AlCase_1 =:= 77; AlCase_1 =:= 78; AlCase_1 =:= 189; AlCase_1 =:= 80; AlCase_1 =:= 84; AlCase_1 =:= 93; AlCase_1 =:= 120; AlCase_1 =:= 132; AlCase_1 =:= 135; AlCase_1 =:= 137; AlCase_1 =:= 138; AlCase_1 =:= 207; AlCase_1 =:= 139; AlCase_1 =:= 141; AlCase_1 =:= 143; AlCase_1 =:= 145; AlCase_1 =:= 148; AlCase_1 =:= 163; AlCase_1 =:= 183; AlCase_1 =:= 260; AlCase_1 =:= 261; AlCase_1 =:= 266; AlCase_1 =:= 271; AlCase_1 =:= 272 -> D = al_nth(1, Ins),
         (not ((D =:= 4) orelse (D =:= 5)));
         76 -> D_1 = al_nth(2, Ins),
         (not ((D_1 =:= 4) orelse (D_1 =:= 5)));
@@ -5159,8 +5195,7 @@ xa_obj_x64_unw_chk_tail_pushes(Fn, Insts) ->
         end
     end.
 
-%% True for an instruction the rsp-only (nofp) prologue collector would describe (or a Win64 stack probe preceding
-%% sub rsp): a push, probe (op 182), sub rsp by a multiple of 8, mov rbp, rsp, lea rbp, [rsp+d] or aligned xmm save.
+%% True for a nofp prologue insn or Win64 stack probe before sub rsp (push, probe 182, sub rsp 8k, mov/lea rbp, xmm save).
 xa_obj_x64_unw_prolog_op_p(Ins) ->
     Op = al_car(Ins),
     ((Op =:= 18) orelse
@@ -5181,8 +5216,7 @@ xa_obj_x64_unw_final(Fn, Mode, Ops, Pro, Nk) ->
         false -> Ops
     end.
 
-%% Append a finished unwind entry (fn-name start end prolog-size ops-asc) when the function described any op. The
-%% prolog ends at the newest described op, which is pro except for a SET_FPREG capped by xa-obj-x64-unw-fp-close.
+%% Append a finished unwind entry (fn-name start end prolog-size ops-asc) if non-empty; prolog ends at newest op (or SET_FPREG cap).
 xa_obj_x64_unw_emit(Fn, Start, Pos, Pro, Ops, Acc) ->
     case ((not (Fn =:= nil orelse Fn =:= [])) andalso (is_list(Ops) andalso Ops =/= [])) of
         true ->
@@ -5199,8 +5233,7 @@ xa_obj_x64_unw_emit(Fn, Start, Pos, Pro, Ops, Acc) ->
         false -> Acc
     end.
 
-%% Rewrite a reversed op list so every op applies from offset 0 (a continuation label entered with the frame of the
-%% preceding function already established, e.g. rt_try_catch inside rt_b_xa_try's frame after rt_sb_longjmp).
+%% Rewrite a reversed op list so every op applies at offset 0 (continuation label reusing preceding frame, e.g. rt_try_catch).
 xa_obj_x64_unw_zero_offs(Ops, Acc) ->
     case (Ops =:= nil orelse Ops =:= []) of
         true -> lists:reverse(Acc);

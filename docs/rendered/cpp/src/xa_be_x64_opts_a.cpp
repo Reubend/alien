@@ -685,6 +685,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{84}:
       case int64_t{93}:
       case int64_t{132}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return (live & (int64_t{131071} ^ al_shl(int64_t{1}, al_head(al_tail(ins)))));
       }
@@ -1000,6 +1002,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{262}:
       case int64_t{264}:
       case int64_t{265}:
+      case int64_t{268}:
+      case int64_t{269}:
+      case int64_t{270}:
       {
         return live;
       }
@@ -1124,6 +1129,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         case int64_t{262}:
         case int64_t{264}:
         case int64_t{265}:
+        case int64_t{268}:
+        case int64_t{269}:
+        case int64_t{270}:
         {
           return xa_be_x64_lv_body_ud(rem, u, k, call_arity_m);
         }
@@ -1194,6 +1202,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         case int64_t{84}:
         case int64_t{93}:
         case int64_t{132}:
+        case int64_t{271}:
+        case int64_t{272}:
         {
           const auto db = al_shl(int64_t{1}, al_head(al_tail(ins)));
           return xa_be_x64_lv_body_ud(rem, (u & (int64_t{131071} ^ db)), (k | db), call_arity_m);
@@ -2117,6 +2127,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{84}:
       case int64_t{93}:
       case int64_t{132}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         if (al_nth(int64_t{1}, ins) == r) {
           return al_list(op, dst, al_nth(int64_t{2}, ins));
@@ -3076,6 +3088,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{246}:
       case int64_t{247}:
       case int64_t{261}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return al_nth(int64_t{1}, ins);
       }
@@ -3283,6 +3297,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{142}:
       case int64_t{151}:
       case int64_t{266}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return al_shl(int64_t{1}, al_nth(int64_t{1}, ins));
       }
@@ -3344,6 +3360,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return (al_shl(int64_t{1}, al_nth(int64_t{2}, ins)) | al_shl(int64_t{1}, al_nth(int64_t{3}, ins)));
       }
       case int64_t{150}:
+      case int64_t{268}:
+      case int64_t{269}:
+      case int64_t{270}:
       {
         return int64_t{0};
       }

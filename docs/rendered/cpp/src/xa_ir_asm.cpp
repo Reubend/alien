@@ -1100,6 +1100,16 @@ using XaIrStrSet = std::unordered_map<std::string, bool>;
     return int64_t{264};
   } else if (al_equal(op, "vprolq-yyi")) {
     return int64_t{265};
+  } else if (al_equal(op, "vpcmpgtb-yyy")) {
+    return int64_t{268};
+  } else if (al_equal(op, "vpcmpgtd-yyy")) {
+    return int64_t{269};
+  } else if (al_equal(op, "vcmppd-yyyi")) {
+    return int64_t{270};
+  } else if (al_equal(op, "vmovmskps-ry")) {
+    return int64_t{271};
+  } else if (al_equal(op, "vmovmskpd-ry")) {
+    return int64_t{272};
   } else {
     return xa_op_id_bad(op);
   }
@@ -3607,6 +3617,9 @@ template <typename A = AlVal>
       case int64_t{262}:
       case int64_t{264}:
       case int64_t{265}:
+      case int64_t{268}:
+      case int64_t{269}:
+      case int64_t{270}:
       {
         return nullptr;
       }
@@ -3670,6 +3683,8 @@ template <typename A = AlVal>
       case int64_t{260}:
       case int64_t{261}:
       case int64_t{266}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return (al_nth(int64_t{1}, ins) == reg);
       }
@@ -5012,6 +5027,8 @@ template <typename A = AlVal>
       case int64_t{236}:
       case int64_t{260}:
       case int64_t{266}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return sexp(int64_t{1});
       }
@@ -5202,6 +5219,9 @@ template <typename A = AlVal>
       case int64_t{262}:
       case int64_t{264}:
       case int64_t{265}:
+      case int64_t{268}:
+      case int64_t{269}:
+      case int64_t{270}:
       {
         return nullptr;
       }
@@ -8201,7 +8221,8 @@ template <typename A = AlVal>
     return xa_gas_inst_mid(op, ins);
   } else if (((op >= int64_t{249}) && (op <= int64_t{260})) ||
     (op == int64_t{264}) ||
-    (op == int64_t{265})) {
+    (op == int64_t{265}) ||
+    ((op >= int64_t{268}) && (op <= int64_t{272}))) {
     return xa_gas_avx2_int(op, ins);
   } else {
     return xa_gas_inst_high(op, ins);

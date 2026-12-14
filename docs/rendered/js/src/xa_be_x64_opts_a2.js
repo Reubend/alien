@@ -1878,6 +1878,8 @@ function xaBeX64NtsDefBit(ins) {
     case 247n:
     case 261n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       const d = nth(1n, ins);
       if ((numberp(d) && (d >= 0n) && (d <= 15n))) {
@@ -2219,6 +2221,9 @@ function xaBeX64LeaCse(xs, ref, lm, acc) {
         case 262n:
         case 264n:
         case 265n:
+        case 268n:
+        case 269n:
+        case 270n:
         {
           return true;
         }
@@ -2857,6 +2862,9 @@ function xaBeX64FcsWriteCsMask(ins) {
     case 262n:
     case 264n:
     case 265n:
+    case 268n:
+    case 269n:
+    case 270n:
     {
       return 0n;
     }
@@ -2920,6 +2928,8 @@ function xaBeX64FcsWriteCsMask(ins) {
     case 247n:
     case 261n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       const r = nth(1n, ins);
       if (((r === 3n) || (r === 12n) || (r === 13n) || (r === 14n) || (r === 15n))) {
@@ -6821,6 +6831,9 @@ function xaBeX64LrFnOk(xs, gcLo, safeMin, slotOk) {
         case 264n:
         case 265n:
         case 267n:
+        case 268n:
+        case 269n:
+        case 270n:
         {
           return null;
         }
@@ -6931,6 +6944,8 @@ function xaBeX64LrFnOk(xs, gcLo, safeMin, slotOk) {
         case 238n:
         case 260n:
         case 266n:
+        case 271n:
+        case 272n:
         {
           return al_bool((!(al_truthy(xaBeX64LrGprP(nth(1n, ins))))));
         }

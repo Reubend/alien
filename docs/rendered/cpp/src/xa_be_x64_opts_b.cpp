@@ -1569,6 +1569,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{262}:
       case int64_t{264}:
       case int64_t{265}:
+      case int64_t{268}:
+      case int64_t{269}:
+      case int64_t{270}:
       {
         return int64_t{0};
       }
@@ -1642,6 +1645,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{163}:
       case int64_t{261}:
       case int64_t{266}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return al_shl(int64_t{1}, al_nth(int64_t{1}, ins));
       }
@@ -1962,6 +1967,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{262}:
       case int64_t{264}:
       case int64_t{265}:
+      case int64_t{268}:
+      case int64_t{269}:
+      case int64_t{270}:
       {
         return ins;
       }
@@ -2016,6 +2024,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{137}:
       case int64_t{183}:
       case int64_t{266}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return al_list(
           op,
@@ -2383,7 +2393,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         ((op >= int64_t{212}) && (op <= int64_t{226})) ||
         (op == int64_t{262}) ||
         (op == int64_t{264}) ||
-        (op == int64_t{265})) {
+        (op == int64_t{265}) ||
+        ((op >= int64_t{268}) && (op <= int64_t{270}))) {
         return xa_be_x64_rcs_can_strip_frame_p(al_tail(xs), seen_pro);
       } else if ((op == int64_t{57}) ||
         (op == int64_t{58}) ||
@@ -2404,7 +2415,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         (op == int64_t{266}) ||
         (op == int64_t{138}) ||
         (op == int64_t{207}) ||
-        (op == int64_t{151})) {
+        (op == int64_t{151}) ||
+        (op == int64_t{271}) ||
+        (op == int64_t{272})) {
         if ((al_nth(int64_t{1}, ins) == int64_t{4}) || (al_nth(int64_t{1}, ins) == int64_t{5})) {
           return nullptr;
         } else {

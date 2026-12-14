@@ -3131,6 +3131,8 @@ xav_amir_clob_dead_mask(Ins, PrevIns, C0, Spill, Rsp, Framed, Rslots, Fpm, Rmask
                         (Op =:= 80) orelse
                         (Op =:= 93) orelse
                         (Op =:= 260) orelse
+                        (Op =:= 271) orelse
+                        (Op =:= 272) orelse
                         al_truthy(xav_amir_setcc_zext_p(Ins, PrevIns)) orelse
                         (((Op =:= 24) orelse (Op =:= 27) orelse (Op =:= 163)) andalso (xav_i1(Ins) =:= xav_i2(Ins)))) of
                         true -> (C0 band Notw);

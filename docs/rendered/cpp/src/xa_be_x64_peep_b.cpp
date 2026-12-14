@@ -1270,6 +1270,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{210}:
       case int64_t{211}:
       case int64_t{248}:
+      case int64_t{268}:
+      case int64_t{269}:
+      case int64_t{270}:
       {
         return int64_t{0};
       }
@@ -1336,6 +1339,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{247}:
       case int64_t{261}:
       case int64_t{266}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return al_shl(int64_t{1}, al_nth(int64_t{1}, ins));
       }
@@ -7357,7 +7362,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX2 integer & VEX.128 vmovq MIR opcodes 249..260.
+/// Validate arity, register bounds, and imm8/lane bounds for 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq MIR opcodes.
 [[nodiscard]] AlVal xa_be_x64_chk_avx2_int_ok(auto op, auto ins) {
   return al_and(
     xa_asm_proper_list_p(ins),
@@ -7370,10 +7375,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
               case int64_t{256}:
               case int64_t{259}:
               case int64_t{260}:
+              case int64_t{271}:
+              case int64_t{272}:
               {
                 return int64_t{3};
               }
               case int64_t{257}:
+              case int64_t{270}:
               {
                 return int64_t{5};
               }
@@ -7398,6 +7406,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                         case int64_t{251}:
                         case int64_t{252}:
                         case int64_t{264}:
+                        case int64_t{268}:
+                        case int64_t{269}:
                         {
                           return xa_be_x64_chk_reg_p(al_nth(int64_t{3}, ins));
                         }
@@ -7427,6 +7437,18 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                           return (al_is_int(al_nth(int64_t{3}, ins)) &&
                             (!(al_is_f64(al_nth(int64_t{3}, ins)))) &&
                             ((al_nth(int64_t{3}, ins) == int64_t{0}) || (al_nth(int64_t{3}, ins) == int64_t{1})));
+                        }
+                        case int64_t{270}:
+                        {
+                          return al_and(
+                            xa_be_x64_chk_reg_p(al_nth(int64_t{3}, ins)),
+                            [&]() -> AlVal {
+                              return (al_is_int(al_nth(int64_t{4}, ins)) &&
+                                (!(al_is_f64(al_nth(int64_t{4}, ins)))) &&
+                                (al_nth(int64_t{4}, ins) >= int64_t{0}) &&
+                                (al_nth(int64_t{4}, ins) <= int64_t{31}));
+                            }
+                          );
                         }
                         default: break;
                       }

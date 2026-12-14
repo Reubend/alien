@@ -554,9 +554,14 @@ function xavGenFpxOps(acc: readonly unknown[]): readonly unknown[] {
   const __th_29 = xavGenCross(262n, [r, r, [0n, 1n, 2n, 3n, 8n, 9n, 10n, 11n]], __th_28);
   const __th_30 = xavGenCross(264n, rrr, __th_29);
   const __th_31 = xavGenCross(265n, [r, r, [0n, 1n, 7n, 31n, 63n, 128n, 255n]], __th_30);
+  const __th_32 = xavGenCross(268n, rrr, __th_31);
+  const __th_33 = xavGenCross(269n, rrr, __th_32);
+  const __th_34 = xavGenCross(270n, [r, r, r, [0n, 1n, 2n, 14n, 17n, 30n, 31n]], __th_33);
+  const __th_35 = xavGenCross(271n, [[0n, 4n, 5n, 7n, 8n, 12n, 13n, 15n], r], __th_34);
+  const __th_36 = xavGenCross(272n, [[0n, 4n, 5n, 7n, 8n, 12n, 13n, 15n], r], __th_35);
   return append(
     [[227n], [228n], [229n], [230n], [231n], [232n], [233n], [234n], [237n], [243n], [244n]],
-    __th_31
+    __th_36
   );
 }
 
@@ -1355,13 +1360,13 @@ function xavCheckFpxEncoding(comp: string, td: string): [boolean, string] {
   }
 }
 
-/** Pin every 256-bit AVX2 integer & VEX.128 vmovq opcode 249..260 against exact VEX bytes. */
+/** Pin every 256-bit AVX/AVX2 integer/compare/movemask & VEX.128 vmovq opcode 249..260, 268..272 against exact VEX bytes. */
 // local
 /** @caps (!fs !exec) */
 function xavCheckAvx2IntEncoding(comp: string, td: string): [boolean, string] {
   const path = xavPathJoin(td, "enc_avx2_int.elf");
-  const args = ("(((0 \"_start\") (249 15 8 12) (250 0 15 8) (251 8 15 0) (252 15 0 8) " + "(253 15 8 30) (254 0 15 32) (255 8 15 177) (256 15 8) " + "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) (21)) ((46 1)) 0)");
-  const hex = ("c4413dfbfcc4c105dbc0c46105f4c0c4417d6cf8c4c10573d01ec4c17d73f720" + "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8c3");
+  const args = ("(((0 \"_start\") (249 15 8 12) (250 0 15 8) (251 8 15 0) (252 15 0 8) " + "(253 15 8 30) (254 0 15 32) (255 8 15 177) (256 15 8) " + "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) " + "(268 15 8 12) (269 0 15 8) (270 10 4 10 1) (271 13 10) (272 13 10) (21)) ((46 1)) 0)");
+  const hex = ("c4413dfbfcc4c105dbc0c46105f4c0c4417d6cf8c4c10573d01ec4c17d73f720" + "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8" + "c4413d64fcc4c10566c0c4415dc2d201c4417c50eac4417d50eac3");
   const [ok, msg] = xavRunCmd(
   [comp, "--call", "xa-emit-elf-packed", "--args", args, "--out-elf", path],
   "AVX2 integer x86 encoder fixture"
@@ -1370,7 +1375,7 @@ function xavCheckAvx2IntEncoding(comp: string, td: string): [boolean, string] {
     return [null, msg];
   } else {
     const raw = readFile(path);
-    if (((al_len(raw) >= 258n) && al_truthy(xavEncHexAtP(raw, 192n, hex, 0n)))) {
+    if (((al_len(raw) >= 284n) && al_truthy(xavEncHexAtP(raw, 192n, hex, 0n)))) {
       return [true, "avx2_int_bytes=OK"];
     } else {
       return [null, "AVX2 integer x86 fixture: text bytes differ"];

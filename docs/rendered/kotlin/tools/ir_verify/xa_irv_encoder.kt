@@ -666,6 +666,11 @@ private fun xavGenFpxOps(acc: List<Any?>): List<Any?> {
     val __th_29 = xavGenCross(262L, listOf(r, r, listOf(0L, 1L, 2L, 3L, 8L, 9L, 10L, 11L)), __th_28)
     val __th_30 = xavGenCross(264L, rrr, __th_29)
     val __th_31 = xavGenCross(265L, listOf(r, r, listOf(0L, 1L, 7L, 31L, 63L, 128L, 255L)), __th_30)
+    val __th_32 = xavGenCross(268L, rrr, __th_31)
+    val __th_33 = xavGenCross(269L, rrr, __th_32)
+    val __th_34 = xavGenCross(270L, listOf(r, r, r, listOf(0L, 1L, 2L, 14L, 17L, 30L, 31L)), __th_33)
+    val __th_35 = xavGenCross(271L, listOf(listOf(0L, 4L, 5L, 7L, 8L, 12L, 13L, 15L), r), __th_34)
+    val __th_36 = xavGenCross(272L, listOf(listOf(0L, 4L, 5L, 7L, 8L, 12L, 13L, 15L), r), __th_35)
     return append(
         listOf(
             listOf(227L),
@@ -680,7 +685,7 @@ private fun xavGenFpxOps(acc: List<Any?>): List<Any?> {
             listOf(243L),
             listOf(244L)
         ),
-        __th_31
+        __th_36
     )
 }
 
@@ -1546,12 +1551,12 @@ private fun xavCheckFpxEncoding(comp: String, td: String): Pair<Boolean, String>
     }
 }
 
-// Pin every 256-bit AVX2 integer & VEX.128 vmovq opcode 249..260 against exact VEX bytes.
+// Pin every 256-bit AVX/AVX2 integer/compare/movemask & VEX.128 vmovq opcode 249..260, 268..272 against exact VEX bytes.
 // !caps: (!fs !exec)
 private fun xavCheckAvx2IntEncoding(comp: String, td: String): Pair<Boolean, String> {
     val path = xavPathJoin(td, "enc_avx2_int.elf")
-    val args = "(((0 \"_start\") (249 15 8 12) (250 0 15 8) (251 8 15 0) (252 15 0 8) " + "(253 15 8 30) (254 0 15 32) (255 8 15 177) (256 15 8) " + "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) (21)) ((46 1)) 0)"
-    val hex = "c4413dfbfcc4c105dbc0c46105f4c0c4417d6cf8c4c10573d01ec4c17d73f720" + "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8c3"
+    val args = "(((0 \"_start\") (249 15 8 12) (250 0 15 8) (251 8 15 0) (252 15 0 8) " + "(253 15 8 30) (254 0 15 32) (255 8 15 177) (256 15 8) " + "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) " + "(268 15 8 12) (269 0 15 8) (270 10 4 10 1) (271 13 10) (272 13 10) (21)) ((46 1)) 0)"
+    val hex = "c4413dfbfcc4c105dbc0c46105f4c0c4417d6cf8c4c10573d01ec4c17d73f720" + "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8" + "c4413d64fcc4c10566c0c4415dc2d201c4417c50eac4417d50eac3"
     val (ok, msg) = xavRunCmd(
         listOf(comp, "--call", "xa-emit-elf-packed", "--args", args, "--out-elf", path),
         "AVX2 integer x86 encoder fixture"
@@ -1560,7 +1565,7 @@ private fun xavCheckAvx2IntEncoding(comp: String, td: String): Pair<Boolean, Str
         return Pair(null, msg)
     } else {
         val raw = readFile(path)
-        if (raw.length >= 258L && xavEncHexAtP(raw, 192L, hex, 0L)) {
+        if (raw.length >= 284L && xavEncHexAtP(raw, 192L, hex, 0L)) {
             return Pair(true, "avx2_int_bytes=OK")
         } else {
             return Pair(null, "AVX2 integer x86 fixture: text bytes differ")

@@ -1290,6 +1290,8 @@ function xaBeX64PeepSingleGprDefP(op) {
     case 148n:
     case 261n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       return true;
     }
@@ -2722,6 +2724,8 @@ function xaBeX64PeepRunExTailB(ins, op, r1, refM, safeSlotMin, hasJtblP, copyM, 
     case 135n:
     case 141n:
     case 261n:
+    case 271n:
+    case 272n:
     {
       const d = head(tail(ins));
       const cm1 = ((copyM === null) ? null : xaBeX64PeepAlDelCopy(d, copyM, null));

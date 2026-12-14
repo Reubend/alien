@@ -674,7 +674,7 @@ private fun xavAmirCheckD4aIsa(ins: Any?, fnName: String, idx: Long, strictP: Bo
     }
 }
 
-// Validate 128-bit lane-selector AVX2 opcodes `257` (`vinserti128 y, y, x, 0|1`) and `258` (`vextracti128 x, y, 0|1`).
+// Validate 128-bit lane-selector AVX2 opcodes `257`/`258` and AVX `vcmppd` (`270`, 5-bit predicate `0..31`).
 private fun xavAmirCheckAvx2Lane(ins: Any?, fnName: String, idx: Long, op: Long, alen: Long): String? {
     when {
         op == 257L -> {
@@ -687,6 +687,19 @@ private fun xavAmirCheckAvx2Lane(ins: Any?, fnName: String, idx: Long, op: Long,
                 return null
             } else {
                 return fnName + "@" + idx.toString() + ": invalid vinserti128 operand in op 257"
+            }
+        }
+        op == 270L -> {
+            if (alen == 5L &&
+                xavRegOkP(xavI1(ins)) != null &&
+                xavRegOkP(xavI2(ins)) != null &&
+                xavRegOkP(xavI3(ins)) != null &&
+                fixnump(xavI4(ins)) != null &&
+                xavI4(ins) >= 0L &&
+                xavI4(ins) <= 31L) {
+                return null
+            } else {
+                return fnName + "@" + idx.toString() + ": invalid vcmppd operand in op 270"
             }
         }
         (alen == 4L &&
@@ -713,8 +726,8 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
     } else {
         val op = ins.first
         val alen = xavListLen(ins)
-        if (!numberp(op) || op < 0L || op > 267L || op == 146L || op == 147L || op == 149L || op == 182L) {
-            return fnName + "@" + idx.toString() + ": MIR opcode out of range 0..267: " + op.toString()
+        if (!numberp(op) || op < 0L || op > 272L || op == 146L || op == 147L || op == 149L || op == 182L) {
+            return fnName + "@" + idx.toString() + ": MIR opcode out of range 0..272: " + op.toString()
         } else {
             when (op) {
                 0L, 5L, 6L, 7L, 8L, 9L, 15L, 16L, 17L, 47L, 180L -> {
@@ -733,7 +746,7 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
                         }
                     }
                 }
-                164L, 165L, 166L, 167L, 168L, 169L, 170L, 173L, 214L, 256L, 259L, 260L -> {
+                164L, 165L, 166L, 167L, 168L, 169L, 170L, 173L, 214L, 256L, 259L, 260L, 271L, 272L -> {
                     if (alen == 3L && xavRegOkP(xavI1(ins)) != null && xavRegOkP(xavI2(ins)) != null) {
                         return null
                     } else {
@@ -763,7 +776,7 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
                 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L -> {
                     return xavCheckFpxInst(ins, fnName, idx, op, alen)
                 }
-                172L, 174L, 175L, 176L, 212L, 213L, 249L, 250L, 251L, 252L, 264L -> {
+                172L, 174L, 175L, 176L, 212L, 213L, 249L, 250L, 251L, 252L, 264L, 268L, 269L -> {
                     if (alen == 4L &&
                         xavRegOkP(xavI1(ins)) != null &&
                         xavRegOkP(xavI2(ins)) != null &&
@@ -961,7 +974,7 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
                         return fnName + "@" + idx.toString() + ": invalid SSE/SSSE3 xxi imm8 operand in op " + op.toString()
                     }
                 }
-                257L, 258L -> {
+                257L, 258L, 270L -> {
                     return xavAmirCheckAvx2Lane(ins, fnName, idx, op, alen)
                 }
                 161L, 162L -> {
@@ -1381,7 +1394,7 @@ private fun xavFpxKeepFlagsP(op: Long): Boolean {
 // True when MIR opcode `op` writes no stack memory (safe to preserve `[rbp+disp]` spill-slot facts).
 private fun xavFpxKeepSmP(op: Long): Boolean {
     when (op) {
-        0L, 1L, 2L, 4L, 5L, 6L, 7L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 76L, 79L, 80L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 97L, 140L, 141L, 163L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 260L, 262L, 263L, 264L, 265L, 266L -> {
+        0L, 1L, 2L, 4L, 5L, 6L, 7L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 76L, 79L, 80L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 97L, 140L, 141L, 163L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 260L, 262L, 263L, 264L, 265L, 266L, 268L, 269L, 270L, 271L, 272L -> {
             return true
         }
         else -> {
@@ -2460,7 +2473,7 @@ private fun xavAmirNhrScanInsts(insts: List<Any?>, idx: Long, blkStart: Long, im
                     blkStart
                 }
             }
-            if (!numberp(op) || op < 0L || op > 267L || op == 146L || op == 147L || op == 149L || op == 182L) {
+            if (!numberp(op) || op < 0L || op > 272L || op == 146L || op == 147L || op == 149L || op == 182L) {
                 return Pair(null, 0L)
             } else {
                 val (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)
@@ -4893,6 +4906,8 @@ private fun xavAmirLlblStep(ins: List<Any?>, prevIns: Any?, fpm: XaiFpMap, fpm1:
                 op == 80L ||
                 op == 93L ||
                 op == 260L ||
+                op == 271L ||
+                op == 272L ||
                 xavAmirSetccZextP(ins, prevIns) ||
                 ((op == 24L || op == 27L || op == 163L) && nth(1L, ins) == nth(2L, ins))) -> {
                 m0 and ((wmask xor 65535L) and 65535L)

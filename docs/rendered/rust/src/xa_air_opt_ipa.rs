@@ -3970,7 +3970,8 @@ fn xa_be_x64_ovf_slot_safe_p(op: Val, ins: Val) -> Val {
         ((op >= 212) && (op <= 226)) ||
         (op == 262) ||
         (op == 264) ||
-        (op == 265)) {
+        (op == 265) ||
+        ((op >= 268) && (op <= 270))) {
         true
     } else if ((op == 79) || (op == 81) || (op == 92) || (op == 95) || (op == 97) || (op == 114)) {
         (!(nth(2, ins) == 5))
@@ -3988,7 +3989,9 @@ fn xa_be_x64_ovf_slot_safe_p(op: Val, ins: Val) -> Val {
         (op == 138) ||
         (op == 183) ||
         (op == 207) ||
-        (op == 238)) {
+        (op == 238) ||
+        (op == 271) ||
+        (op == 272)) {
         (!(nth(1, ins) == 5))
     } else {
         None
@@ -4160,7 +4163,8 @@ fn xa_be_x64_tc_ovf_bad_rbp_op_p(op: Val, ins: Val) -> Val {
         (op == 244) ||
         (op == 262) ||
         (op == 264) ||
-        (op == 265)) { true } else { (if ((op == 18) ||
+        (op == 265) ||
+        ((op >= 268) && (op <= 270))) { true } else { (if ((op == 18) ||
         (op == 19) ||
         (op == 57) ||
         (op == 58) ||
@@ -4180,7 +4184,9 @@ fn xa_be_x64_tc_ovf_bad_rbp_op_p(op: Val, ins: Val) -> Val {
         (op == 151) ||
         (op == 183) ||
         (op == 207) ||
-        (op == 238)) { (!(nth(1, ins) == 5)) } else { (if ((op == 17) ||
+        (op == 238) ||
+        (op == 271) ||
+        (op == 272)) { (!(nth(1, ins) == 5)) } else { (if ((op == 17) ||
         (op == 79) ||
         (op == 81) ||
         (op == 92) ||

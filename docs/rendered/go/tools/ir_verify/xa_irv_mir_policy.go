@@ -3179,6 +3179,8 @@ func xavAmirClobDeadMask(ins []any, prevIns any, c0 int64, spill bool, rsp int64
 		(op == 80) ||
 		(op == 93) ||
 		(op == 260) ||
+		(op == 271) ||
+		(op == 272) ||
 		alTruthy(xavAmirSetccZextP(ins, prevIns)) ||
 		(((op == 24) || (op == 27) || (op == 163)) && alEqual(xavI1(ins), xavI2(ins)))) {
 		return (c0 & notw)

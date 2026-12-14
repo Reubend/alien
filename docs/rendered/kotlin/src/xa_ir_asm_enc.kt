@@ -233,7 +233,14 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
         77L -> {
             return xaImm8Or32Size(nth(3L, ins))
         }
-        81L -> {
+        82L, 83L, 84L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 99L, 100L, 101L, 102L, 116L, 117L, 118L, 119L, 168L -> {
+            if (nth(1L, ins) >= 8L || nth(2L, ins) >= 8L) {
+                return 5L
+            } else {
+                return 4L
+            }
+        }
+        81L, 95L, 97L, 114L -> {
             val tl = xaMemTailLen(nth(2L, ins), nth(3L, ins))
             if (nth(1L, ins) >= 8L || nth(2L, ins) >= 8L) {
                 return 4L + tl
@@ -241,29 +248,7 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
                 return 3L + tl
             }
         }
-        82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 99L, 100L, 101L, 102L, 116L, 117L, 118L, 119L -> {
-            if (nth(1L, ins) >= 8L || nth(2L, ins) >= 8L) {
-                return 5L
-            } else {
-                return 4L
-            }
-        }
-        84L -> {
-            if (nth(1L, ins) >= 8L || nth(2L, ins) >= 8L) {
-                return 5L
-            } else {
-                return 4L
-            }
-        }
-        95L, 97L, 114L -> {
-            val tl = xaMemTailLen(nth(2L, ins), nth(3L, ins))
-            if (nth(1L, ins) >= 8L || nth(2L, ins) >= 8L) {
-                return 4L + tl
-            } else {
-                return 3L + tl
-            }
-        }
-        96L, 98L, 115L -> {
+        96L, 98L, 115L, 151L -> {
             val tl = xaMemTailLen(nth(1L, ins), nth(2L, ins))
             if (nth(1L, ins) >= 8L || nth(3L, ins) >= 8L) {
                 return 4L + tl
@@ -286,7 +271,7 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
         108L, 109L, 110L, 113L, 123L, 124L, 125L, 129L, 130L, 131L, 132L, 133L, 161L, 162L -> {
             return 5L
         }
-        112L, 253L, 254L, 255L, 257L, 258L, 264L -> {
+        112L, 253L, 254L, 255L, 257L, 258L, 264L, 270L -> {
             return 6L
         }
         265L -> {
@@ -328,14 +313,6 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
         150L -> {
             return 13L
         }
-        151L -> {
-            val tl = xaMemTailLen(nth(1L, ins), nth(2L, ins))
-            if (nth(1L, ins) >= 8L || nth(3L, ins) >= 8L) {
-                return 4L + tl
-            } else {
-                return 3L + tl
-            }
-        }
         152L, 153L, 154L, 158L, 159L, 160L, 179L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 199L, 201L, 203L, 204L, 205L, 206L, 208L, 209L, 240L, 241L, 242L -> {
             if (nth(1L, ins) >= 8L || nth(2L, ins) >= 8L) {
                 return 5L
@@ -350,15 +327,8 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
                 return 8L
             }
         }
-        164L, 165L, 166L, 167L, 172L, 173L, 174L, 175L, 176L, 177L, 178L, 212L, 213L, 214L, 249L, 250L, 251L, 252L, 256L, 259L, 260L -> {
+        164L, 165L, 166L, 167L, 172L, 173L, 174L, 175L, 176L, 177L, 178L, 212L, 213L, 214L, 249L, 250L, 251L, 252L, 256L, 259L, 260L, 268L, 269L, 271L, 272L -> {
             return 5L
-        }
-        168L -> {
-            if (nth(1L, ins) >= 8L || nth(2L, ins) >= 8L) {
-                return 5L
-            } else {
-                return 4L
-            }
         }
         169L, 170L, 198L, 200L, 202L -> {
             if (nth(1L, ins) >= 8L || nth(2L, ins) >= 8L) {
@@ -1554,7 +1524,7 @@ fun xaEncInstRaw(ins: Any?, vaddr: Any?, lbls: Any?, acc: Any?): Any? {
         op < 130L -> {
             return xaEncInstRawMid(ins, vaddr, lbls, acc)
         }
-        ((op >= 249L && op <= 260L) || op == 264L || op == 265L) -> {
+        ((op >= 249L && op <= 260L) || op == 264L || op == 265L || (op >= 268L && op <= 272L)) -> {
             return xaEncAvx2IntRaw(op, ins, acc)
         }
         else -> {
@@ -1572,12 +1542,12 @@ private fun xaChkU1(n: Any?, what: Any?): Any? {
     }
 }
 
-// Encode first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 (3-byte VEX).
+// Encode first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272.
 fun xaEncAvx2IntRaw(op: Any?, ins: Any?, acc: Any?): Any? {
     val d = xaChkReg16(nth(1L, ins), "avx2-int")
     val s = xaChkReg16(nth(2L, ins), "avx2-int")
     when (op) {
-        249L, 250L, 251L, 252L -> {
+        249L, 250L, 251L, 252L, 268L, 269L -> {
             return xaEncVexYyyPpRaw(
                 1L,
                 1L,
@@ -1592,6 +1562,12 @@ fun xaEncAvx2IntRaw(op: Any?, ins: Any?, acc: Any?): Any? {
                         }
                         251L -> {
                             244L
+                        }
+                        268L -> {
+                            100L
+                        }
+                        269L -> {
+                            102L
                         }
                         else -> {
                             108L
@@ -1652,18 +1628,37 @@ fun xaEncAvx2IntRaw(op: Any?, ins: Any?, acc: Any?): Any? {
             val b1 = 209L or ((1L - xaRegHi(s)) shl 5L)
             return Pair(xaPk1(ib), Pair(xaPk6(98L, b1, 133L or ((15L - d) shl 3L), 40L, 114L, xaModrm(3L, 1L, xaRegLo(s))), acc))
         }
+        270L -> {
+            val s2 = xaChkReg16(nth(3L, ins), "vcmppd")
+            val ib = nth(4L, ins)
+            if (numberp(ib) && !f64p(ib) && ib >= 0L && ib <= 31L) {
+                return Pair(xaPk6(
+                    196L,
+                    xaVexB1(xaRegHi(d), xaRegHi(s2), 1L),
+                    xaVexB2Pp(0L, s, 1L, 1L),
+                    194L,
+                    xaModrm(3L, xaRegLo(d), xaRegLo(s2)),
+                    ib
+                ), acc)
+            } else {
+                error("vcmppd: predicate imm8 out of range 0..31: " + ib.toString())
+            }
+        }
+        271L, 272L -> {
+            return xaEncVexYyPpRaw(1L, if (op == 271L) 0L else 1L, 80L, d, s, acc)
+        }
         else -> {
             return xaX64MirUnknownErr(op)
         }
     }
 }
 
-// Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS.
+// Render first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272 in Intel-syntax GAS.
 fun xaGasAvx2Int(op: Any?, ins: Any?): Any? {
     val d = xaChkReg16(nth(1L, ins), "avx2-int")
     val s = xaChkReg16(nth(2L, ins), "avx2-int")
     when (op) {
-        249L, 250L, 251L, 252L, 264L -> {
+        249L, 250L, 251L, 252L, 264L, 268L, 269L -> {
             return xaGasYyy(
                 run {
                     when (op) {
@@ -1678,6 +1673,12 @@ fun xaGasAvx2Int(op: Any?, ins: Any?): Any? {
                         }
                         264L -> {
                             "  vpmullq "
+                        }
+                        268L -> {
+                            "  vpcmpgtb "
+                        }
+                        269L -> {
+                            "  vpcmpgtd "
                         }
                         else -> {
                             "  vpunpcklqdq "
@@ -1745,6 +1746,29 @@ fun xaGasAvx2Int(op: Any?, ins: Any?): Any? {
         }
         260L -> {
             return xaCat5("  vmovq ", xaRegName(d), ", ", xaXmmName(s), "\n")
+        }
+        270L -> {
+            val ib = nth(4L, ins)
+            if (numberp(ib) && !f64p(ib) && ib >= 0L && ib <= 31L) {
+                return xaCat5(
+                    "  vcmppd ",
+                    xaYmmName(d),
+                    ", ",
+                    xaYmmName(s),
+                    xaCat5(", ", xaYmmName(xaChkReg16(nth(3L, ins), "vcmppd")), ", ", ib.toString(), "\n")
+                )
+            } else {
+                error("vcmppd: predicate imm8 out of range 0..31: " + ib.toString())
+            }
+        }
+        271L, 272L -> {
+            return xaCat5(
+                if (op == 271L) "  vmovmskps " else "  vmovmskpd ",
+                xaReg32Name(d),
+                ", ",
+                xaYmmName(s),
+                "\n"
+            )
         }
         else -> {
             return xaX64MirUnknownErr(op)
@@ -5651,7 +5675,7 @@ fun xaObjX64UnwPreOkP(ins: Any?): Any? {
         19L -> {
             return null
         }
-        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 52L, 56L, 57L, 58L, 61L, 62L, 63L, 64L, 65L, 66L, 238L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 145L, 148L, 163L, 183L, 260L, 261L, 266L -> {
+        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 52L, 56L, 57L, 58L, 61L, 62L, 63L, 64L, 65L, 66L, 238L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 145L, 148L, 163L, 183L, 260L, 261L, 266L, 271L, 272L -> {
             val d = nth(1L, ins)
             return !(d == 4L || d == 5L)
         }
@@ -5737,8 +5761,7 @@ fun xaObjX64UnwChkTailPushes(fn: Any?, insts: Any?): Any? {
     }
 }
 
-// True for an instruction the rsp-only (nofp) prologue collector would describe (or a Win64 stack probe preceding
-// sub rsp): a push, probe (op 182), sub rsp by a multiple of 8, mov rbp, rsp, lea rbp, [rsp+d] or aligned xmm save.
+// True for a nofp prologue insn or Win64 stack probe before sub rsp (push, probe 182, sub rsp 8k, mov/lea rbp, xmm save).
 fun xaObjX64UnwPrologOpP(ins: Any?): Any? {
     val op = ins.first
     return (op == 18L ||
@@ -5759,8 +5782,7 @@ fun xaObjX64UnwFinal(fn: Any?, mode: Any?, ops: Any?, pro: Any?, nk: Any?): Any?
     }
 }
 
-// Append a finished unwind entry (fn-name start end prolog-size ops-asc) when the function described any op. The
-// prolog ends at the newest described op, which is pro except for a SET_FPREG capped by xa-obj-x64-unw-fp-close.
+// Append a finished unwind entry (fn-name start end prolog-size ops-asc) if non-empty; prolog ends at newest op (or SET_FPREG cap).
 fun xaObjX64UnwEmit(fn: Any?, start: Any?, pos: Any?, pro: Any?, ops: Any?, acc: Any?): Any? {
     if (fn != null && pairp(ops)) {
         return Pair(listOf(fn, start, pos, if (nth(1L, ops.first) < pro) nth(1L, ops.first) else pro, reverse(ops)), acc)
@@ -5769,8 +5791,7 @@ fun xaObjX64UnwEmit(fn: Any?, start: Any?, pos: Any?, pro: Any?, ops: Any?, acc:
     }
 }
 
-// Rewrite a reversed op list so every op applies from offset 0 (a continuation label entered with the frame of the
-// preceding function already established, e.g. rt_try_catch inside rt_b_xa_try's frame after rt_sb_longjmp).
+// Rewrite a reversed op list so every op applies at offset 0 (continuation label reusing preceding frame, e.g. rt_try_catch).
 fun xaObjX64UnwZeroOffs(ops: Any?, acc: Any?): Any? {
     if (ops == null) {
         return reverse(acc)

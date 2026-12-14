@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 92 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -681,71 +681,6 @@ pub fn xa_be_x64_emit_clz_clean(dst_xloc: Val, op_a: Val, loc_map: Val, vmap: Va
 /// Load an operand into an XMM register, pooling `imm-f` constants and narrowing to f32 via cvtsd2ss when ety is "f32".
 pub fn xa_be_x64_load_op_xmm_typed(op: Val, ety: Val, xreg: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
     xa_be_x64_load_op_xmm_pooled(op, ety, xreg, loc_map, vmap, fr, data_map, st)
-}
-
-/// Encode AVX2 `vpcmpgtb ymm_dst, ymm_src1, ymm_src2` (3-byte VEX `C4 b1 b2 64 ModRM`) padded with a 3-byte NOP
-/// (`0F 1F 00`) as a positive 56-bit fixnum for opcode 46 (`quad-data`).
-// local
-fn xa_be_x64_vpcmpgtb_q64(dst: Val, src1: Val, src2: Val) -> Val {
-    let rb = (if (dst >= 8) { 0 } else { 1 });
-    let bb = (if (src2 >= 8) { 0 } else { 1 });
-    let b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)));
-    let b2 = (al_wrap((al_wrap((15 - src1)) << 3)) | 5);
-    let modrm = (192 | (al_wrap(((dst & 7) << 3)) | (src2 & 7)));
-    let lo = (196 | (al_wrap((b1 << 8)) | (al_wrap((b2 << 16)) | al_wrap((100 << 24)))));
-    let hi = (modrm | 2035456);
-    (lo | al_wrap((hi << 32)))
-}
-
-/// Encode AVX2 `vpcmpgtd ymm_dst, ymm_src1, ymm_src2` (3-byte VEX `C4 b1 b2 66 ModRM` + 3-byte NOP `0F 1F 00`).
-// local
-fn xa_be_x64_vpcmpgtd_q64(dst: Val, src1: Val, src2: Val) -> Val {
-    let rb = (if (dst >= 8) { 0 } else { 1 });
-    let bb = (if (src2 >= 8) { 0 } else { 1 });
-    let b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)));
-    let b2 = (al_wrap((al_wrap((15 - src1)) << 3)) | 5);
-    let modrm = (192 | (al_wrap(((dst & 7) << 3)) | (src2 & 7)));
-    let lo = (196 | (al_wrap((b1 << 8)) | (al_wrap((b2 << 16)) | al_wrap((102 << 24)))));
-    let hi = (modrm | 2035456);
-    (lo | al_wrap((hi << 32)))
-}
-
-/// Encode AVX `vmovmskps r32, ymm_src` (3-byte VEX `C4 b1 7C 50 ModRM` + 3-byte NOP `0F 1F 00`).
-// local
-fn xa_be_x64_vmovmskps_q64(dg: Val, sx: Val) -> Val {
-    let rb = (if (dg >= 8) { 0 } else { 1 });
-    let bb = (if (sx >= 8) { 0 } else { 1 });
-    let b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)));
-    let modrm = (192 | (al_wrap(((dg & 7) << 3)) | (sx & 7)));
-    let lo = (196 | (al_wrap((b1 << 8)) | (al_wrap((124 << 16)) | al_wrap((80 << 24)))));
-    let hi = (modrm | 2035456);
-    (lo | al_wrap((hi << 32)))
-}
-
-/// Encode AVX `vmovmskpd r32, ymm_src` (3-byte VEX `C4 b1 7D 50 ModRM` + 3-byte NOP `0F 1F 00`).
-// local
-fn xa_be_x64_vmovmskpd_q64(dg: Val, sx: Val) -> Val {
-    let rb = (if (dg >= 8) { 0 } else { 1 });
-    let bb = (if (sx >= 8) { 0 } else { 1 });
-    let b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)));
-    let modrm = (192 | (al_wrap(((dg & 7) << 3)) | (sx & 7)));
-    let lo = (196 | (al_wrap((b1 << 8)) | (al_wrap((125 << 16)) | al_wrap((80 << 24)))));
-    let hi = (modrm | 2035456);
-    (lo | al_wrap((hi << 32)))
-}
-
-/// Encode AVX `vcmppd ymm_dst, ymm_src1, ymm_src2, imm` prefixed with canonical 2-byte NOP `66 90`
-/// with `imm` in `{0 (EQ_OQ), 1 (LT_OS)}` (< 8, so the 8-byte word fits strictly inside a positive 57-bit fixnum).
-// local
-fn xa_be_x64_vcmppd_q64(dst: Val, src1: Val, src2: Val, imm: Val) -> Val {
-    let rb = (if (dst >= 8) { 0 } else { 1 });
-    let bb = (if (src2 >= 8) { 0 } else { 1 });
-    let b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)));
-    let b2 = (al_wrap((al_wrap((15 - src1)) << 3)) | 5);
-    let modrm = (192 | (al_wrap(((dst & 7) << 3)) | (src2 & 7)));
-    let lo = (102 | (al_wrap((144 << 8)) | (al_wrap((196 << 16)) | al_wrap((b1 << 24)))));
-    let hi = (b2 | (al_wrap((194 << 8)) | (al_wrap((modrm << 16)) | al_wrap((imm << 24)))));
-    (lo | al_wrap((hi << 32)))
 }
 
 /// Float/SIMD binary op helper on XMM (dst = op-a op op-b; preserves operand order for NaN payload parity;
@@ -2669,9 +2604,9 @@ pub fn xa_be_x64_v_binop_opc(opstr: Val, ety: Val, tb: Val) -> Val {
             }
         } else if (opstr == "v.cmpgt") {
             if (ety == "i8") {
-                sym("vpcmpgtb")
+                268
             } else if (ety == "i32") {
-                sym("vpcmpgtd")
+                269
             } else if (ety == "f64") {
                 sym("vcmpgtpd")
             } else {
@@ -2719,14 +2654,10 @@ pub fn xa_be_x64_v_fast_binop(opstr: Val, args: Val, d0_xloc: Val, d0_ty: Val, v
     } else if opc.is_none() {
         None
     } else if (tb == 32) {
-        if al_eq(opc, sym("vpcmpgtb")) {
-            xa_be_x64_emit(vec![46, xa_be_x64_vpcmpgtb_q64(dx, ax, bx)], st)
-        } else if al_eq(opc, sym("vpcmpgtd")) {
-            xa_be_x64_emit(vec![46, xa_be_x64_vpcmpgtd_q64(dx, ax, bx)], st)
-        } else if al_eq(opc, sym("vcmpeqpd")) {
-            xa_be_x64_emit(vec![46, xa_be_x64_vcmppd_q64(dx, ax, bx, 0)], st)
+        if al_eq(opc, sym("vcmpeqpd")) {
+            xa_be_x64_emit(vec![270, dx, ax, bx, 0], st)
         } else if al_eq(opc, sym("vcmpgtpd")) {
-            xa_be_x64_emit(vec![46, xa_be_x64_vcmppd_q64(dx, bx, ax, 1)], st)
+            xa_be_x64_emit(vec![270, dx, bx, ax, 1], st)
         } else {
             xa_be_x64_emit(vec![opc, dx, ax, bx], st)
         }
@@ -2926,26 +2857,10 @@ pub fn xa_be_x64_emit_v_fast(opstr: Val, args: Val, d0_xloc: Val, d0_ty: Val, va
         let ety = nth(0, xa_be_x64_vec_info(sty));
         let tb = xa_be_x64_v_bytes(sty);
         let sx = xa_be_x64_v_op_xid(src_op, loc_map, vmap, fr);
-        let opc = (if ((ety == "i8") && (tb == 32)) { 132 } else { (if ((ety == "i8") && (tb == 16)) { 84 } else { (if ((ety == "i32") && (tb == 32)) { sym("vmovmskps") } else { (if ((ety == "f64") && (tb == 32)) { sym("vmovmskpd") } else { None }) }) }) });
+        let opc = (if ((ety == "i8") && (tb == 32)) { 132 } else { (if ((ety == "i8") && (tb == 16)) { 84 } else { (if ((ety == "i32") && (tb == 32)) { 271 } else { (if ((ety == "f64") && (tb == 32)) { 272 } else { None }) }) }) });
         let dg = xa_be_x64_op_gpr_id(d0_xloc);
         if (opc.is_none() || (sx < 0)) {
             None
-        } else if al_eq(opc, sym("vmovmskps")) {
-            if (dg >= 0) {
-                xa_be_x64_emit(vec![46, xa_be_x64_vmovmskps_q64(dg, sx)], st)
-            } else {
-                let __th_1 = st;
-                let __th_2 = xa_be_x64_emit(vec![46, xa_be_x64_vmovmskps_q64(11, sx)], __th_1);
-                xa_be_x64_store_gpr(d0_xloc, 11, __th_2)
-            }
-        } else if al_eq(opc, sym("vmovmskpd")) {
-            if (dg >= 0) {
-                xa_be_x64_emit(vec![46, xa_be_x64_vmovmskpd_q64(dg, sx)], st)
-            } else {
-                let __th_1 = st;
-                let __th_2 = xa_be_x64_emit(vec![46, xa_be_x64_vmovmskpd_q64(11, sx)], __th_1);
-                xa_be_x64_store_gpr(d0_xloc, 11, __th_2)
-            }
         } else if (dg >= 0) {
             xa_be_x64_emit(vec![opc, dg, sx], st)
         } else {

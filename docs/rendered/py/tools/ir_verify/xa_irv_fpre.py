@@ -886,7 +886,13 @@ def xav_fp_avx2_int_op_p(map_sel: int, op: int) -> bool:
                                                 al_bool(al_num_eq(op, 239)) or
                                                 (
                                                     al_bool(al_num_eq(op, 235)) or
-                                                    (al_bool(al_num_eq(op, 116)) or (al_bool(al_num_eq(op, 111)) or al_bool(al_num_eq(op, 127))))
+                                                    (
+                                                        al_bool(al_num_eq(op, 116)) or
+                                                        (
+                                                            al_bool(al_num_eq(op, 100)) or
+                                                            (al_bool(al_num_eq(op, 102)) or (al_bool(al_num_eq(op, 111)) or al_bool(al_num_eq(op, 127))))
+                                                        )
+                                                    )
                                                 )
                                             )
                                         )

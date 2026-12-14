@@ -3597,6 +3597,8 @@ function xavAmirClobDeadMask(ins, prevIns, c0, spill, rsp, framed, rslots, fpm, 
     (op === 80n) ||
     (op === 93n) ||
     (op === 260n) ||
+    (op === 271n) ||
+    (op === 272n) ||
     al_truthy(xavAmirSetccZextP(ins, prevIns)) ||
     (((op === 24n) || (op === 27n) || (op === 163n)) && al_equal(xavI1(ins), xavI2(ins))))) {
     return (c0 & notw);

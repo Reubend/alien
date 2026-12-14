@@ -502,7 +502,12 @@ private func xavGenFpxOps(_ acc: [Any]) -> [Any] {
     let __th_29 = xavGenCross(262, [r, r, [0, 1, 2, 3, 8, 9, 10, 11]], __th_28)
     let __th_30 = xavGenCross(264, rrr, __th_29)
     let __th_31 = xavGenCross(265, [r, r, [0, 1, 7, 31, 63, 128, 255]], __th_30)
-    return append([[227], [228], [229], [230], [231], [232], [233], [234], [237], [243], [244]], __th_31)
+    let __th_32 = xavGenCross(268, rrr, __th_31)
+    let __th_33 = xavGenCross(269, rrr, __th_32)
+    let __th_34 = xavGenCross(270, [r, r, r, [0, 1, 2, 14, 17, 30, 31]], __th_33)
+    let __th_35 = xavGenCross(271, [[0, 4, 5, 7, 8, 12, 13, 15], r], __th_34)
+    let __th_36 = xavGenCross(272, [[0, 4, 5, 7, 8, 12, 13, 15], r], __th_35)
+    return append([[227], [228], [229], [230], [231], [232], [233], [234], [237], [243], [244]], __th_36)
 }
 
 /// Build exhaustive executable IR covering all 172 executable opcodes in 0..179 (excluding data pseudos 46..50 and
@@ -1224,12 +1229,12 @@ private func xavCheckFpxEncoding(_ comp: String, _ td: String) -> (Bool, String)
     }
 }
 
-/// Pin every 256-bit AVX2 integer & VEX.128 vmovq opcode 249..260 against exact VEX bytes.
+/// Pin every 256-bit AVX/AVX2 integer/compare/movemask & VEX.128 vmovq opcode 249..260, 268..272 against exact VEX bytes.
 // !caps: (!fs !exec)
 private func xavCheckAvx2IntEncoding(_ comp: String, _ td: String) -> (Bool, String) {
     let path = xavPathJoin(td, "enc_avx2_int.elf")
-    let args = "(((0 \"_start\") (249 15 8 12) (250 0 15 8) (251 8 15 0) (252 15 0 8) " + "(253 15 8 30) (254 0 15 32) (255 8 15 177) (256 15 8) " + "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) (21)) ((46 1)) 0)"
-    let hex = "c4413dfbfcc4c105dbc0c46105f4c0c4417d6cf8c4c10573d01ec4c17d73f720" + "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8c3"
+    let args = "(((0 \"_start\") (249 15 8 12) (250 0 15 8) (251 8 15 0) (252 15 0 8) " + "(253 15 8 30) (254 0 15 32) (255 8 15 177) (256 15 8) " + "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) " + "(268 15 8 12) (269 0 15 8) (270 10 4 10 1) (271 13 10) (272 13 10) (21)) ((46 1)) 0)"
+    let hex = "c4413dfbfcc4c105dbc0c46105f4c0c4417d6cf8c4c10573d01ec4c17d73f720" + "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8" + "c4413d64fcc4c10566c0c4415dc2d201c4417c50eac4417d50eac3"
     let (ok, msg) = xavRunCmd(
         [comp, "--call", "xa-emit-elf-packed", "--args", args, "--out-elf", path],
         "AVX2 integer x86 encoder fixture"
@@ -1238,7 +1243,7 @@ private func xavCheckAvx2IntEncoding(_ comp: String, _ td: String) -> (Bool, Str
         return (nil, msg)
     } else {
         let raw = readFile(path)
-        if (Int64(raw.count) >= 258 && xavEncHexAtP(raw, 192, hex, 0)) {
+        if (Int64(raw.count) >= 284 && xavEncHexAtP(raw, 192, hex, 0)) {
             return (true, "avx2_int_bytes=OK")
         } else {
             return (nil, "AVX2 integer x86 fixture: text bytes differ")

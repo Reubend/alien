@@ -1149,6 +1149,8 @@ xav_fp_avx2_int_op_p(MapSel, Op) ->
                 (Op =:= 239) orelse
                 (Op =:= 235) orelse
                 (Op =:= 116) orelse
+                (Op =:= 100) orelse
+                (Op =:= 102) orelse
                 (Op =:= 111) orelse
                 (Op =:= 127)))).
 

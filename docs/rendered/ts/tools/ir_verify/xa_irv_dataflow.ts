@@ -1738,6 +1738,8 @@ export function xavInstRwMasks(ins: unknown): unknown {
     case 93n:
     case 132n:
     case 260n:
+    case 271n:
+    case 272n:
     {
       return [0n, xavBitm(xavI1(ins)), xavBitm(xavI2(ins)), 0n];
     }
@@ -1976,6 +1978,9 @@ export function xavInstRwMasks(ins: unknown): unknown {
     case 252n:
     case 257n:
     case 264n:
+    case 268n:
+    case 269n:
+    case 270n:
     {
       return [0n, 0n, (xavBitm(xavI2(ins)) | xavBitm(xavI3(ins))), xavBitm(xavI1(ins))];
     }
@@ -2477,6 +2482,8 @@ export function xavUpdateVkind(ins: readonly unknown[], prevIns: unknown, prevVk
     case 260n:
     case 261n:
     case 266n:
+    case 271n:
+    case 272n:
     {
       const d = xavI1(ins);
       return [xavVkSet(vk, d, 2n), rslots, xavNfxClr(nfx, d)];
@@ -3214,6 +3221,9 @@ export function xavGprWriteSuperset(ins: readonly unknown[]): bigint {
     case 263n:
     case 264n:
     case 265n:
+    case 268n:
+    case 269n:
+    case 270n:
     {
       return 0n;
     }
@@ -3607,6 +3617,11 @@ function xavSlotEqPureOpP(op: bigint): boolean {
     case 262n:
     case 264n:
     case 265n:
+    case 268n:
+    case 269n:
+    case 270n:
+    case 271n:
+    case 272n:
     {
       return true;
     }

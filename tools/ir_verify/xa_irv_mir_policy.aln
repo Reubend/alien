@@ -1490,7 +1490,7 @@
          (if clob-ld (fxor (fxand c0 notw) (xav-bitm (xav-i1 ins))) (fxand c0 notw))))
       ((fx= c0 0) 0)
       ((or (fx= op 9) (fx= op 59) (fx= wmask 0)) c0)
-      ((or (fx= op 4) (fx= op 15) (fx= op 16) (fx= op 70) (fx= op 80) (fx= op 93) (fx= op 260) (xav-amir-setcc-zext-p ins prev-ins)
+      ((or (fx= op 4) (fx= op 15) (fx= op 16) (fx= op 70) (fx= op 80) (fx= op 93) (fx= op 260) (fx= op 271) (fx= op 272) (xav-amir-setcc-zext-p ins prev-ins)
            (and (or (fx= op 24) (fx= op 27) (fx= op 163)) (equal (xav-i1 ins) (xav-i2 ins))))
        (fxand c0 notw))
       ((fx= op 1)

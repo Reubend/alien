@@ -972,17 +972,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       {
         return xa_imm8_or32_size(al_nth(int64_t{3}, ins));
       }
-      case int64_t{81}:
-      {
-        const auto tl = xa_mem_tail_len(al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins));
-        if ((al_nth(int64_t{1}, ins) >= int64_t{8}) || (al_nth(int64_t{2}, ins) >= int64_t{8})) {
-          return al_fx_add(int64_t{4}, tl);
-        } else {
-          return al_fx_add(int64_t{3}, tl);
-        }
-      }
       case int64_t{82}:
       case int64_t{83}:
+      case int64_t{84}:
       case int64_t{85}:
       case int64_t{86}:
       case int64_t{87}:
@@ -999,6 +991,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{117}:
       case int64_t{118}:
       case int64_t{119}:
+      case int64_t{168}:
       {
         if ((al_nth(int64_t{1}, ins) >= int64_t{8}) || (al_nth(int64_t{2}, ins) >= int64_t{8})) {
           return int64_t{5};
@@ -1006,14 +999,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           return int64_t{4};
         }
       }
-      case int64_t{84}:
-      {
-        if ((al_nth(int64_t{1}, ins) >= int64_t{8}) || (al_nth(int64_t{2}, ins) >= int64_t{8})) {
-          return int64_t{5};
-        } else {
-          return int64_t{4};
-        }
-      }
+      case int64_t{81}:
       case int64_t{95}:
       case int64_t{97}:
       case int64_t{114}:
@@ -1028,6 +1014,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{96}:
       case int64_t{98}:
       case int64_t{115}:
+      case int64_t{151}:
       {
         const auto tl = xa_mem_tail_len(al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
         if ((al_nth(int64_t{1}, ins) >= int64_t{8}) || (al_nth(int64_t{3}, ins) >= int64_t{8})) {
@@ -1085,6 +1072,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{257}:
       case int64_t{258}:
       case int64_t{264}:
+      case int64_t{270}:
       {
         return int64_t{6};
       }
@@ -1138,15 +1126,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{150}:
       {
         return int64_t{13};
-      }
-      case int64_t{151}:
-      {
-        const auto tl = xa_mem_tail_len(al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
-        if ((al_nth(int64_t{1}, ins) >= int64_t{8}) || (al_nth(int64_t{3}, ins) >= int64_t{8})) {
-          return al_fx_add(int64_t{4}, tl);
-        } else {
-          return al_fx_add(int64_t{3}, tl);
-        }
       }
       case int64_t{152}:
       case int64_t{153}:
@@ -1209,16 +1188,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{256}:
       case int64_t{259}:
       case int64_t{260}:
+      case int64_t{268}:
+      case int64_t{269}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return int64_t{5};
-      }
-      case int64_t{168}:
-      {
-        if ((al_nth(int64_t{1}, ins) >= int64_t{8}) || (al_nth(int64_t{2}, ins) >= int64_t{8})) {
-          return int64_t{5};
-        } else {
-          return int64_t{4};
-        }
       }
       case int64_t{169}:
       case int64_t{170}:
@@ -3375,7 +3350,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return xa_enc_inst_raw_mid(ins, vaddr, lbls, acc);
   } else if (((op >= int64_t{249}) && (op <= int64_t{260})) ||
     (op == int64_t{264}) ||
-    (op == int64_t{265})) {
+    (op == int64_t{265}) ||
+    ((op >= int64_t{268}) && (op <= int64_t{272}))) {
     return xa_enc_avx2_int_raw(op, ins, acc);
   } else {
     return xa_enc_inst_raw_high(ins, vaddr, lbls, acc);
@@ -3392,7 +3368,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Encode first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 (3-byte VEX).
+/// Encode first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272.
 [[nodiscard]] AlVal xa_enc_avx2_int_raw(auto op, auto ins, auto acc) {
   const auto d = xa_chk_reg16(al_nth(int64_t{1}, ins), "avx2-int");
   const auto s = xa_chk_reg16(al_nth(int64_t{2}, ins), "avx2-int");
@@ -3403,6 +3379,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{250}:
       case int64_t{251}:
       case int64_t{252}:
+      case int64_t{268}:
+      case int64_t{269}:
       {
         return xa_enc_vex_yyy_pp_raw(
           int64_t{1},
@@ -3423,6 +3401,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                 case int64_t{251}:
                 {
                   return int64_t{244};
+                }
+                case int64_t{268}:
+                {
+                  return int64_t{100};
+                }
+                case int64_t{269}:
+                {
+                  return int64_t{102};
                 }
                 default: break;
               }
@@ -3527,13 +3513,42 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           xa_modrm(int64_t{3}, int64_t{1}, xa_reg_lo(s))
         ), acc));
       }
+      case int64_t{270}:
+      {
+        const auto s2 = xa_chk_reg16(al_nth(int64_t{3}, ins), "vcmppd");
+        const auto ib = al_nth(int64_t{4}, ins);
+        if (al_is_int(ib) && (!al_is_f64(ib)) && (ib >= int64_t{0}) && (ib <= int64_t{31})) {
+          return al_cons(xa_pk6(
+            int64_t{196},
+            xa_vex_b1(xa_reg_hi(d), xa_reg_hi(s2), int64_t{1}),
+            xa_vex_b2_pp(int64_t{0}, s, int64_t{1}, int64_t{1}),
+            int64_t{194},
+            xa_modrm(int64_t{3}, xa_reg_lo(d), xa_reg_lo(s2)),
+            ib
+          ), acc);
+        } else {
+          throw std::runtime_error(al_str(al_cat("vcmppd: predicate imm8 out of range 0..31: ", al_str(ib))));
+        }
+      }
+      case int64_t{271}:
+      case int64_t{272}:
+      {
+        return xa_enc_vex_yy_pp_raw(
+          int64_t{1},
+          ((op == int64_t{271}) ? int64_t{0} : int64_t{1}),
+          int64_t{80},
+          d,
+          s,
+          acc
+        );
+      }
       default: break;
     }
   }
   return xa_x64_mir_unknown_err(op);
 }
 
-/// Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS.
+/// Render first-class 256-bit AVX/AVX2/AVX-512VL+DQ & VEX.128 vmovq opcodes 249..260, 264..265, 268..272 in Intel-syntax GAS.
 [[nodiscard]] AlVal xa_gas_avx2_int(auto op, auto ins) {
   const auto d = xa_chk_reg16(al_nth(int64_t{1}, ins), "avx2-int");
   const auto s = xa_chk_reg16(al_nth(int64_t{2}, ins), "avx2-int");
@@ -3545,6 +3560,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{251}:
       case int64_t{252}:
       case int64_t{264}:
+      case int64_t{268}:
+      case int64_t{269}:
       {
         return xa_gas_yyy(
           [&]() -> AlVal {
@@ -3566,6 +3583,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                 case int64_t{264}:
                 {
                   return "  vpmullq ";
+                }
+                case int64_t{268}:
+                {
+                  return "  vpcmpgtb ";
+                }
+                case int64_t{269}:
+                {
+                  return "  vpcmpgtd ";
                 }
                 default: break;
               }
@@ -3647,6 +3672,38 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{260}:
       {
         return xa_cat5("  vmovq ", xa_reg_name(d), ", ", xa_xmm_name(s), "\n");
+      }
+      case int64_t{270}:
+      {
+        const auto ib = al_nth(int64_t{4}, ins);
+        if (al_is_int(ib) && (!al_is_f64(ib)) && (ib >= int64_t{0}) && (ib <= int64_t{31})) {
+          return xa_cat5(
+            "  vcmppd ",
+            xa_ymm_name(d),
+            ", ",
+            xa_ymm_name(s),
+            xa_cat5(
+              ", ",
+              xa_ymm_name(xa_chk_reg16(al_nth(int64_t{3}, ins), "vcmppd")),
+              ", ",
+              al_str(ib),
+              "\n"
+            )
+          );
+        } else {
+          throw std::runtime_error(al_str(al_cat("vcmppd: predicate imm8 out of range 0..31: ", al_str(ib))));
+        }
+      }
+      case int64_t{271}:
+      case int64_t{272}:
+      {
+        return xa_cat5(
+          ((op == int64_t{271}) ? "  vmovmskps " : "  vmovmskpd "),
+          xa_reg32_name(d),
+          ", ",
+          xa_ymm_name(s),
+          "\n"
+        );
       }
       default: break;
     }
@@ -8466,6 +8523,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{260}:
       case int64_t{261}:
       case int64_t{266}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         const auto d = al_nth(int64_t{1}, ins);
         return (!(al_equal(d, int64_t{4}) || al_equal(d, int64_t{5})));
@@ -8542,8 +8601,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// True for an instruction the rsp-only (nofp) prologue collector would describe (or a Win64 stack probe preceding
-/// sub rsp): a push, probe (op 182), sub rsp by a multiple of 8, mov rbp, rsp, lea rbp, [rsp+d] or aligned xmm save.
+/// True for a nofp prologue insn or Win64 stack probe before sub rsp (push, probe 182, sub rsp 8k, mov/lea rbp, xmm save).
 [[nodiscard]] AlVal xa_obj_x64_unw_prolog_op_p(auto ins) {
   const auto op = al_head(ins);
   return ((op == int64_t{18}) ||
@@ -8573,8 +8631,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Append a finished unwind entry (fn-name start end prolog-size ops-asc) when the function described any op. The
-/// prolog ends at the newest described op, which is pro except for a SET_FPREG capped by xa-obj-x64-unw-fp-close.
+/// Append a finished unwind entry (fn-name start end prolog-size ops-asc) if non-empty; prolog ends at newest op (or SET_FPREG cap).
 [[nodiscard]] AlVal xa_obj_x64_unw_emit(auto fn, auto start, auto pos, auto pro, auto ops, auto acc) {
   if ((!al_is_null(fn)) && al_is_pair(ops)) {
     return al_cons(al_list(
@@ -8589,8 +8646,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Rewrite a reversed op list so every op applies from offset 0 (a continuation label entered with the frame of the
-/// preceding function already established, e.g. rt_try_catch inside rt_b_xa_try's frame after rt_sb_longjmp).
+/// Rewrite a reversed op list so every op applies at offset 0 (continuation label reusing preceding frame, e.g. rt_try_catch).
 [[nodiscard]] AlVal xa_obj_x64_unw_zero_offs(auto ops, auto acc) {
   if (al_is_null(ops)) {
     return al_reverse(acc);

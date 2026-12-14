@@ -1634,6 +1634,9 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
       case int64_t{262}:
       case int64_t{264}:
       case int64_t{265}:
+      case int64_t{268}:
+      case int64_t{269}:
+      case int64_t{270}:
       {
         return cd;
       }
@@ -1877,6 +1880,8 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
       case int64_t{93}:
       case int64_t{132}:
       case int64_t{260}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         const auto db = (xav_bitm(xav_i1(ins)) & int64_t{65487});
         const auto clr = (al_shl(db, int64_t{21}) | al_shl(db, int64_t{37}));

@@ -3915,8 +3915,8 @@ fun xaBeX64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
             !numberp(op) -> {
                 return Pair("non-integer opcode at #" + idx.toString(), errs)
             }
-            (op < 0L || op > 267L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
-                return Pair("opcode out of range 0..267 at #" + idx.toString(), errs)
+            (op < 0L || op > 272L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
+                return Pair("opcode out of range 0..272 at #" + idx.toString(), errs)
             }
             (op == 191L || op == 267L) -> {
                 if (ins.second == null ||
@@ -4352,7 +4352,7 @@ fun xaBeX64ChkOneInstExt(ins: Any?, op: Any?, idx: Any?, errs: Any?): Any? {
                 return Pair("invalid 3-reg AVX operand at #" + idx.toString(), errs)
             }
         }
-        249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 260L, 264L, 265L -> {
+        249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 260L, 264L, 265L, 268L, 269L, 270L, 271L, 272L -> {
             if ((xaBeX64ChkAvx2IntOk(op, ins)) != null) {
                 return errs
             } else {

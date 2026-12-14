@@ -2243,8 +2243,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{148}:
       case int64_t{163}:
       case int64_t{177}:
+      case int64_t{260}:
       case int64_t{261}:
       case int64_t{266}:
+      case int64_t{271}:
+      case int64_t{272}:
       {
         return (al_nth(int64_t{1}, ins) == int64_t{4});
       }

@@ -3506,8 +3506,8 @@ func xaBeX64ChkOneInst(_ ins: Any?, _ idx: Any?, _ errs: Any?) -> Any? {
         let op = ins.0
         if !numberp(op) {
             return ("non-integer opcode at #" + String(idx), errs)
-        } else if (op < 0 || op > 267 || op == 146 || op == 147 || op == 149 || op == 182) {
-            return ("opcode out of range 0..267 at #" + String(idx), errs)
+        } else if (op < 0 || op > 272 || op == 146 || op == 147 || op == 149 || op == 182) {
+            return ("opcode out of range 0..272 at #" + String(idx), errs)
         } else if (op == 191 || op == 267) {
             if (ins.1 == nil ||
                 (ins.1.1 == nil &&
@@ -3864,7 +3864,7 @@ func xaBeX64ChkOneInstExt(_ ins: Any?, _ op: Any?, _ idx: Any?, _ errs: Any?) ->
         } else {
             return ("invalid 3-reg AVX operand at #" + String(idx), errs)
         }
-    case 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 264, 265:
+    case 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 264, 265, 268, 269, 270, 271, 272:
         if (xaBeX64ChkAvx2IntOk(op, ins)) != nil {
             return errs
         } else {

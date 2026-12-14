@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 97 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 92 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -624,66 +624,6 @@ def xa_be_x64_emit_clz_clean(dst_xloc, op_a, loc_map, vmap, fr, data_map, st):
 # Load an operand into an XMM register, pooling `imm-f` constants and narrowing to f32 via cvtsd2ss when ety is "f32".
 def xa_be_x64_load_op_xmm_typed(op, ety, xreg, loc_map, vmap, fr, data_map, st):
     return xa_be_x64_load_op_xmm_pooled(op, ety, xreg, loc_map, vmap, fr, data_map, st)
-
-# Encode AVX2 `vpcmpgtb ymm_dst, ymm_src1, ymm_src2` (3-byte VEX `C4 b1 b2 64 ModRM`) padded with a 3-byte NOP
-# (`0F 1F 00`) as a positive 56-bit fixnum for opcode 46 (`quad-data`).
-# local
-def xa_be_x64_vpcmpgtb_q64(dst, src1, src2):
-    rb = (0 if (dst >= 8) else 1)
-    bb = (0 if (src2 >= 8) else 1)
-    b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)))
-    b2 = (al_wrap((al_wrap((15 - src1)) << 3)) | 5)
-    modrm = (192 | (al_wrap(((dst & 7) << 3)) | (src2 & 7)))
-    lo = (196 | (al_wrap((b1 << 8)) | (al_wrap((b2 << 16)) | al_wrap((100 << 24)))))
-    hi = (modrm | 2035456)
-    return (lo | al_wrap((hi << 32)))
-
-# Encode AVX2 `vpcmpgtd ymm_dst, ymm_src1, ymm_src2` (3-byte VEX `C4 b1 b2 66 ModRM` + 3-byte NOP `0F 1F 00`).
-# local
-def xa_be_x64_vpcmpgtd_q64(dst, src1, src2):
-    rb = (0 if (dst >= 8) else 1)
-    bb = (0 if (src2 >= 8) else 1)
-    b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)))
-    b2 = (al_wrap((al_wrap((15 - src1)) << 3)) | 5)
-    modrm = (192 | (al_wrap(((dst & 7) << 3)) | (src2 & 7)))
-    lo = (196 | (al_wrap((b1 << 8)) | (al_wrap((b2 << 16)) | al_wrap((102 << 24)))))
-    hi = (modrm | 2035456)
-    return (lo | al_wrap((hi << 32)))
-
-# Encode AVX `vmovmskps r32, ymm_src` (3-byte VEX `C4 b1 7C 50 ModRM` + 3-byte NOP `0F 1F 00`).
-# local
-def xa_be_x64_vmovmskps_q64(dg, sx):
-    rb = (0 if (dg >= 8) else 1)
-    bb = (0 if (sx >= 8) else 1)
-    b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)))
-    modrm = (192 | (al_wrap(((dg & 7) << 3)) | (sx & 7)))
-    lo = (196 | (al_wrap((b1 << 8)) | (al_wrap((124 << 16)) | al_wrap((80 << 24)))))
-    hi = (modrm | 2035456)
-    return (lo | al_wrap((hi << 32)))
-
-# Encode AVX `vmovmskpd r32, ymm_src` (3-byte VEX `C4 b1 7D 50 ModRM` + 3-byte NOP `0F 1F 00`).
-# local
-def xa_be_x64_vmovmskpd_q64(dg, sx):
-    rb = (0 if (dg >= 8) else 1)
-    bb = (0 if (sx >= 8) else 1)
-    b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)))
-    modrm = (192 | (al_wrap(((dg & 7) << 3)) | (sx & 7)))
-    lo = (196 | (al_wrap((b1 << 8)) | (al_wrap((125 << 16)) | al_wrap((80 << 24)))))
-    hi = (modrm | 2035456)
-    return (lo | al_wrap((hi << 32)))
-
-# Encode AVX `vcmppd ymm_dst, ymm_src1, ymm_src2, imm` prefixed with canonical 2-byte NOP `66 90`
-# with `imm` in `{0 (EQ_OQ), 1 (LT_OS)}` (< 8, so the 8-byte word fits strictly inside a positive 57-bit fixnum).
-# local
-def xa_be_x64_vcmppd_q64(dst, src1, src2, imm):
-    rb = (0 if (dst >= 8) else 1)
-    bb = (0 if (src2 >= 8) else 1)
-    b1 = (al_wrap((rb << 7)) | (64 | (al_wrap((bb << 5)) | 1)))
-    b2 = (al_wrap((al_wrap((15 - src1)) << 3)) | 5)
-    modrm = (192 | (al_wrap(((dst & 7) << 3)) | (src2 & 7)))
-    lo = (102 | (al_wrap((144 << 8)) | (al_wrap((196 << 16)) | al_wrap((b1 << 24)))))
-    hi = (b2 | (al_wrap((194 << 8)) | (al_wrap((modrm << 16)) | al_wrap((imm << 24)))))
-    return (lo | al_wrap((hi << 32)))
 
 # Float/SIMD binary op helper on XMM (dst = op-a op op-b; preserves operand order for NaN payload parity;
 # `f32-cvt-p` promotes f32->f64->op->f32; `simd16-p` uses 128b save/restore).
@@ -2797,9 +2737,9 @@ def xa_be_x64_v_binop_opc(opstr, ety, tb):
                 return None
         elif al_equal(opstr, "v.cmpgt"):
             if al_equal(ety, "i8"):
-                return sym("vpcmpgtb")
+                return 268
             elif al_equal(ety, "i32"):
-                return sym("vpcmpgtd")
+                return 269
             elif al_equal(ety, "f64"):
                 return sym("vcmpgtpd")
             else:
@@ -2844,14 +2784,10 @@ def xa_be_x64_v_fast_binop(opstr, args, d0_xloc, d0_ty, valtbl, loc_map, vmap, f
     elif (opc is None):
         return None
     elif al_num_eq(tb, 32):
-        if al_eq(opc, sym("vpcmpgtb")):
-            return xa_be_x64_emit([46, xa_be_x64_vpcmpgtb_q64(dx, ax, bx)], st)
-        elif al_eq(opc, sym("vpcmpgtd")):
-            return xa_be_x64_emit([46, xa_be_x64_vpcmpgtd_q64(dx, ax, bx)], st)
-        elif al_eq(opc, sym("vcmpeqpd")):
-            return xa_be_x64_emit([46, xa_be_x64_vcmppd_q64(dx, ax, bx, 0)], st)
+        if al_eq(opc, sym("vcmpeqpd")):
+            return xa_be_x64_emit([270, dx, ax, bx, 0], st)
         elif al_eq(opc, sym("vcmpgtpd")):
-            return xa_be_x64_emit([46, xa_be_x64_vcmppd_q64(dx, bx, ax, 1)], st)
+            return xa_be_x64_emit([270, dx, bx, ax, 1], st)
         else:
             return xa_be_x64_emit([opc, dx, ax, bx], st)
     elif al_num_eq(dx, ax):
@@ -3033,24 +2969,10 @@ def xa_be_x64_emit_v_fast(opstr, args, d0_xloc, d0_ty, valtbl, loc_map, vmap, fr
         ety = nth(0, xa_be_x64_vec_info(sty))
         tb = xa_be_x64_v_bytes(sty)
         sx = xa_be_x64_v_op_xid(src_op, loc_map, vmap, fr)
-        opc = (132 if (al_equal(ety, "i8") and al_num_eq(tb, 32)) else (84 if (al_equal(ety, "i8") and al_num_eq(tb, 16)) else (sym("vmovmskps") if (al_equal(ety, "i32") and al_num_eq(tb, 32)) else (sym("vmovmskpd") if (al_equal(ety, "f64") and al_num_eq(tb, 32)) else None))))
+        opc = (132 if (al_equal(ety, "i8") and al_num_eq(tb, 32)) else (84 if (al_equal(ety, "i8") and al_num_eq(tb, 16)) else (271 if (al_equal(ety, "i32") and al_num_eq(tb, 32)) else (272 if (al_equal(ety, "f64") and al_num_eq(tb, 32)) else None))))
         dg = xa_be_x64_op_gpr_id(d0_xloc)
         if ((opc is None) or (sx < 0)):
             return None
-        elif al_eq(opc, sym("vmovmskps")):
-            if (dg >= 0):
-                return xa_be_x64_emit([46, xa_be_x64_vmovmskps_q64(dg, sx)], st)
-            else:
-                __th_1 = st
-                __th_2 = xa_be_x64_emit([46, xa_be_x64_vmovmskps_q64(11, sx)], __th_1)
-                return xa_be_x64_store_gpr(d0_xloc, 11, __th_2)
-        elif al_eq(opc, sym("vmovmskpd")):
-            if (dg >= 0):
-                return xa_be_x64_emit([46, xa_be_x64_vmovmskpd_q64(dg, sx)], st)
-            else:
-                __th_1 = st
-                __th_2 = xa_be_x64_emit([46, xa_be_x64_vmovmskpd_q64(11, sx)], __th_1)
-                return xa_be_x64_store_gpr(d0_xloc, 11, __th_2)
         elif (dg >= 0):
             return xa_be_x64_emit([opc, dg, sx], st)
         else:

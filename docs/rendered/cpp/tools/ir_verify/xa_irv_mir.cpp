@@ -1299,7 +1299,7 @@ template <typename V = AlVal>
   }
 }
 
-/// Validate 128-bit lane-selector AVX2 opcodes `257` (`vinserti128 y, y, x, 0|1`) and `258` (`vextracti128 x, y, 0|1`).
+/// Validate 128-bit lane-selector AVX2 opcodes `257`/`258` and AVX `vcmppd` (`270`, 5-bit predicate `0..31`).
 // local
 [[nodiscard]] std::optional<std::string> xav_amir_check_avx2_lane(auto ins, std::string fn_name, int64_t idx, int64_t op, int64_t alen) {
   if (op == int64_t{257}) {
@@ -1312,6 +1312,18 @@ template <typename V = AlVal>
       return std::nullopt;
     } else {
       return al_cat(fn_name, "@", al_str(idx), ": invalid vinserti128 operand in op 257");
+    }
+  } else if (op == int64_t{270}) {
+    if ((alen == int64_t{5}) &&
+      al_truthy(xav_reg_ok_p(xav_i1(ins))) &&
+      al_truthy(xav_reg_ok_p(xav_i2(ins))) &&
+      al_truthy(xav_reg_ok_p(xav_i3(ins))) &&
+      al_truthy(fixnump(xav_i4(ins))) &&
+      (xav_i4(ins) >= int64_t{0}) &&
+      (xav_i4(ins) <= int64_t{31})) {
+      return std::nullopt;
+    } else {
+      return al_cat(fn_name, "@", al_str(idx), ": invalid vcmppd operand in op 270");
     }
   } else if ((alen == int64_t{4}) &&
     al_truthy(xav_reg_ok_p(xav_i1(ins))) &&
@@ -1338,12 +1350,12 @@ template <typename V = AlVal>
     const auto alen = xav_list_len(ins);
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{267}) ||
+      (op > int64_t{272}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..267: ", al_str(op));
+      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..272: ", al_str(op));
     } else {
       const auto xar_case_k = op;
       if (al_is_int(xar_case_k)) {
@@ -1395,6 +1407,8 @@ template <typename V = AlVal>
           case int64_t{256}:
           case int64_t{259}:
           case int64_t{260}:
+          case int64_t{271}:
+          case int64_t{272}:
           {
             if ((alen == int64_t{3}) &&
               al_truthy(xav_reg_ok_p(xav_i1(ins))) &&
@@ -1454,6 +1468,8 @@ template <typename V = AlVal>
           case int64_t{251}:
           case int64_t{252}:
           case int64_t{264}:
+          case int64_t{268}:
+          case int64_t{269}:
           {
             if ((alen == int64_t{4}) &&
               al_truthy(xav_reg_ok_p(xav_i1(ins))) &&
@@ -1706,6 +1722,7 @@ template <typename V = AlVal>
           }
           case int64_t{257}:
           case int64_t{258}:
+          case int64_t{270}:
           {
             return xav_amir_check_avx2_lane(ins, fn_name, idx, op, alen);
           }
@@ -2255,6 +2272,11 @@ template <typename V = AlVal>
     case int64_t{264}:
     case int64_t{265}:
     case int64_t{266}:
+    case int64_t{268}:
+    case int64_t{269}:
+    case int64_t{270}:
+    case int64_t{271}:
+    case int64_t{272}:
     {
       return true;
     }
@@ -3501,7 +3523,7 @@ template <typename V = AlVal>
     }();
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{267}) ||
+      (op > int64_t{272}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
@@ -6184,6 +6206,8 @@ template <typename V = AlVal>
       (op == int64_t{80}) ||
       (op == int64_t{93}) ||
       (op == int64_t{260}) ||
+      (op == int64_t{271}) ||
+      (op == int64_t{272}) ||
       xav_amir_setcc_zext_p(ins, prev_ins) ||
       (((op == int64_t{24}) || (op == int64_t{27}) || (op == int64_t{163})) &&
         al_equal(al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins)))) {

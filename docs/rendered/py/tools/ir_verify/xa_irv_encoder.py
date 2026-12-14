@@ -451,7 +451,12 @@ def xav_gen_fpx_ops(acc: list[Any]) -> list[Any]:
     __th_29 = xav_gen_cross(262, [r, r, [0, 1, 2, 3, 8, 9, 10, 11]], __th_28)
     __th_30 = xav_gen_cross(264, rrr, __th_29)
     __th_31 = xav_gen_cross(265, [r, r, [0, 1, 7, 31, 63, 128, 255]], __th_30)
-    return append([[227], [228], [229], [230], [231], [232], [233], [234], [237], [243], [244]], __th_31)
+    __th_32 = xav_gen_cross(268, rrr, __th_31)
+    __th_33 = xav_gen_cross(269, rrr, __th_32)
+    __th_34 = xav_gen_cross(270, [r, r, r, [0, 1, 2, 14, 17, 30, 31]], __th_33)
+    __th_35 = xav_gen_cross(271, [[0, 4, 5, 7, 8, 12, 13, 15], r], __th_34)
+    __th_36 = xav_gen_cross(272, [[0, 4, 5, 7, 8, 12, 13, 15], r], __th_35)
+    return append([[227], [228], [229], [230], [231], [232], [233], [234], [237], [243], [244]], __th_36)
 
 # Build exhaustive executable IR covering all 172 executable opcodes in 0..179 (excluding data pseudos 46..50 and
 # reserved 146, 147, 149) plus indexed-with-displacement forms (40..45, 120, 148).
@@ -1156,13 +1161,13 @@ def xav_check_fpx_encoding(comp: str, td: str) -> tuple[bool, str]:
         else:
             return (None, "numeric SIMD x86 fixture: text bytes differ")
 
-# Pin every 256-bit AVX2 integer & VEX.128 vmovq opcode 249..260 against exact VEX bytes.
+# Pin every 256-bit AVX/AVX2 integer/compare/movemask & VEX.128 vmovq opcode 249..260, 268..272 against exact VEX bytes.
 # local
 # !caps: (!fs !exec)
 def xav_check_avx2_int_encoding(comp: str, td: str) -> tuple[bool, str]:
     path = xav_path_join(td, "enc_avx2_int.elf")
-    args = ("(((0 \"_start\") (249 15 8 12) (250 0 15 8) (251 8 15 0) (252 15 0 8) " + "(253 15 8 30) (254 0 15 32) (255 8 15 177) (256 15 8) " + "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) (21)) ((46 1)) 0)")
-    hex = ("c4413dfbfcc4c105dbc0c46105f4c0c4417d6cf8c4c10573d01ec4c17d73f720" + "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8c3")
+    args = ("(((0 \"_start\") (249 15 8 12) (250 0 15 8) (251 8 15 0) (252 15 0 8) " + "(253 15 8 30) (254 0 15 32) (255 8 15 177) (256 15 8) " + "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) " + "(268 15 8 12) (269 0 15 8) (270 10 4 10 1) (271 13 10) (272 13 10) (21)) ((46 1)) 0)")
+    hex = ("c4413dfbfcc4c105dbc0c46105f4c0c4417d6cf8c4c10573d01ec4c17d73f720" + "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8" + "c4413d64fcc4c10566c0c4415dc2d201c4417c50eac4417d50eac3")
     ok, msg = xav_run_cmd(
     [comp, "--call", "xa-emit-elf-packed", "--args", args, "--out-elf", path],
     "AVX2 integer x86 encoder fixture"
@@ -1171,7 +1176,7 @@ def xav_check_avx2_int_encoding(comp: str, td: str) -> tuple[bool, str]:
         return (None, msg)
     else:
         raw = read_file(path)
-        if ((al_len(raw) >= 258) and al_truthy(xav_enc_hex_at_p(raw, 192, hex, 0))):
+        if ((al_len(raw) >= 284) and al_truthy(xav_enc_hex_at_p(raw, 192, hex, 0))):
             return (True, "avx2_int_bytes=OK")
         else:
             return (None, "AVX2 integer x86 fixture: text bytes differ")
