@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 131 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 140 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -49,6 +49,113 @@ def xa_be_leaf_slow_lbl(c_sym):
 # `no-tc` attribute alone (privileged runtime routines carry it too) never enables `leaf_bail` lowering.
 def xa_be_leaf_ctx_data_map(c_sym, plan):
     return map_put({}, sym("xa-leaf-clone-ctx"), [sym("leaf-ctx"), c_sym, xa_be_leaf_bail_lbl(c_sym), plan])
+
+# lfn with the codegen-only `leaf-nojt` function attribute, added at the clone compile after the translation validator
+# and the `("no-tc" "noguard")` attribute check: the backends lower its switches of at most xa-be-leaf-nojt-max-arms
+# arms as compare chains instead of a jump table (whose table is cmod data the clone compile declines, and whose
+# indirect branch the clone MIR checks reject), so a small dense `case` still compiles to a register-only clone.
+# The attribute is added only while the jump-table switches of lfn total at most that many arms and none of them lies
+# on a CFG cycle, so the converted switches add at most one maximal switch's worth of chained compares per call (switches
+# that were compare chains already are unchanged); larger, more numerous or
+# looping switches keep their jump tables (and so the general path), where the chains would cost more than the entry
+# saves. a64-p picks the AArch64 jump-table rule. The clone stays subject to every independent MIR check.
+def xa_be_leaf_nojt_fn(lfn, a64_p):
+    if (xa_be_leaf_nojt_arms(xa_air_fn_blocks(lfn), 0, xa_air_fn_valtbl(lfn), a64_p, 0) > xa_be_leaf_nojt_max_arms()):
+        return lfn
+    else:
+        return xa_air_mk_fn(
+            xa_air_fn_name(lfn),
+            xa_air_fn_params(lfn),
+            xa_air_fn_rets(lfn),
+            xa_air_fn_effects(lfn),
+            xa_air_fn_caps(lfn),
+            xa_air_fn_blocks(lfn),
+            xa_air_fn_valtbl(lfn),
+            xa_air_fn_valord(lfn),
+            xa_air_fn_blkidx(lfn),
+            cons("leaf-nojt", xa_air_fn_attrs(lfn))
+        )
+
+# Total arms of the jump-table switches in blocks i.. of bs (acc running), under the x86-64 or AArch64 rule; a
+# jump-table switch on a CFG cycle counts as over budget. Stops at the first excess, so at most 4 cycle walks run
+# (every jump-table switch has at least 4 arms).
+def xa_be_leaf_nojt_arms(bs, i, valtbl, a64_p, acc):
+    if (i >= xa_air_v_nblks(bs)):
+        return acc
+    else:
+        blk = xa_air_v_blk_at(bs, i)
+        tm = xa_air_blk_term(blk)
+        ji = (
+            (
+                xa_be_a64_switch_jtbl_info(xa_air_term_args(tm), valtbl)
+                if al_truthy(a64_p)
+                else xa_be_x64_switch_jtbl_info(xa_air_term_args(tm), valtbl)
+            )
+            if ((not (tm is None)) and al_equal(str(xa_air_term_op(tm)), "switch"))
+            else None
+        )
+        nacc = (acc if (ji is None) else al_wrap((acc + xa_list_len(nth(4, ji)))))
+        if (nacc > xa_be_leaf_nojt_max_arms()):
+            return nacc
+        elif ((not (ji is None)) and
+            al_truthy(xa_be_leaf_nojt_reach_p(bs, xa_be_leaf_nojt_bmap(bs, 0, {}), xa_be_leaf_nojt_succs(tm), {}, xa_air_blk_name(blk)))):
+            return al_wrap((xa_be_leaf_nojt_max_arms() + 1))
+        else:
+            return xa_be_leaf_nojt_arms(bs, al_wrap((i + 1)), valtbl, a64_p, nacc)
+
+# Map block name -> index for blocks i.. of bs.
+def xa_be_leaf_nojt_bmap(bs, i, m):
+    if (i >= xa_air_v_nblks(bs)):
+        return m
+    else:
+        return xa_be_leaf_nojt_bmap(bs, al_wrap((i + 1)), map_put(m, xa_air_blk_name(xa_air_v_blk_at(bs, i)), i))
+
+# Successor block names of terminator tm (every jump, br and switch target; none for ret, trap or a missing term).
+def xa_be_leaf_nojt_succs(tm):
+    if (tm is None):
+        return None
+    else:
+        return xa_be_leaf_nojt_names(xa_be_leaf_iv_term_refs(tm), None)
+
+def xa_be_leaf_nojt_names(refs, acc):
+    if (refs is None):
+        return acc
+    else:
+        return xa_be_leaf_nojt_names(tail(refs), cons(nth(1, head(refs)), acc))
+
+# True when block target is reachable from the worklist of block names (seen: names already expanded). An unknown
+# name counts as reaching target, so a malformed CFG keeps the jump tables.
+def xa_be_leaf_nojt_reach_p(bs, bmap, work, seen, target):
+    if (work is None):
+        return None
+    elif al_equal(head(work), target):
+        return True
+    elif (head(work) in seen):
+        return xa_be_leaf_nojt_reach_p(bs, bmap, tail(work), seen, target)
+    elif (not (head(work) in bmap)):
+        return True
+    else:
+        return xa_be_leaf_nojt_reach_p(bs, bmap, xa_append_fast(
+            xa_be_leaf_nojt_succs(xa_air_blk_term(xa_air_v_blk_at(bs, bmap.get(head(work))))),
+            tail(work)
+        ), map_put(seen, head(work), True), target)
+
+# True when air-fn carries the `leaf-nojt` attribute set by xa-be-leaf-nojt-fn.
+def xa_be_leaf_nojt_p(air_fn):
+    return xa_air_v_has_attr_p(xa_air_fn_attrs(air_fn), "leaf-nojt")
+
+# Most arms a `leaf-nojt` switch lowers as a compare chain, and most jump-table arms a clone may convert in total.
+def xa_be_leaf_nojt_max_arms():
+    return 16
+
+# Jump-table metadata ji (arms in slot 4) as a `leaf-nojt` fn sees it: nil (compare chain) for small switches.
+def xa_be_leaf_nojt_jinfo(nojt, ji):
+    if (al_truthy(nojt) and
+        (not (ji is None)) and
+        (xa_list_len(nth(4, ji)) <= xa_be_leaf_nojt_max_arms())):
+        return None
+    else:
+        return ji
 
 # The clone context `#(leaf-ctx c-sym bail-lbl plan)` carried by data-map, or nil outside a clone compile.
 def xa_be_leaf_ctx_of(data_map):
@@ -2099,7 +2206,7 @@ def xa_be_x64_leaf_ra_tgt_cs(win64_p):
 def xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, td, plan):
     fm = map_put({}, xa_air_fn_name(lfn), [flbl, ""])
     cr = xa_be_x64_compile_fn_ra_sv_td_nhr(
-        lfn,
+        xa_be_leaf_nojt_fn(lfn, None),
         fm,
         xa_be_leaf_ctx_data_map(c_sym, plan),
         xa_cmod_new(),

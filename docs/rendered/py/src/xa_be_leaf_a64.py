@@ -2092,7 +2092,7 @@ def xa_be_a64_leaf_ra_tgt_cs():
 def xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, plan):
     fm = map_put({}, xa_air_fn_name(lfn), [flbl, ""])
     cr = xa_be_a64_compile_fn_with_tgt_sv_nhr(
-        lfn,
+        xa_be_leaf_nojt_fn(lfn, True),
         fm,
         xa_be_leaf_ctx_data_map(c_sym, plan),
         xa_cmod_new(),

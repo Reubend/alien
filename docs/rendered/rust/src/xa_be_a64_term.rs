@@ -1944,7 +1944,7 @@ pub fn xa_be_a64_lower_term(bid: Val, term: Val, next_bid: Val, air_fn: Val, ctx
                 xa_be_a64_emit(vec![sym("b"), "rt_tail_guard"], __th_3)
             }
         } else if (opstr == "switch") {
-            let jinfo = xa_be_a64_switch_jtbl_info(args, valtbl);
+            let jinfo = xa_be_a64_switch_jtbl_info_fn(air_fn, args, valtbl);
             if (!jinfo.is_none()) {
                 xa_be_a64_emit_switch_jtbl(bid, jinfo, next_bid, air_fn, ctx, st)
             } else {

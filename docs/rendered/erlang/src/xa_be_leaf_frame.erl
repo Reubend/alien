@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 131 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 140 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_bail_lbl/1, xa_be_leaf_fast_lbl/1, xa_be_leaf_slow_lbl/1, xa_be_leaf_ctx_data_map/2, xa_be_leaf_ctx_of/1, xa_be_x64_leaf_bail_lower/2, xa_be_a64_leaf_bail_lower/2, xa_be_leaf_tag_div/7, xa_be_leaf_tag_seg/4, xa_be_leaf_tag_seg_acc/5, xa_be_leaf_op_tag_loc/2, xa_be_x64_leaf_tag_div/9, xa_be_a64_leaf_tag_div/9, xa_be_leaf_div_tag_p/1, xa_be_leaf_keep_div_tag/2, xa_be_leaf_strip_div_tags/2, xa_be_leaf_last/1, xa_be_leaf_butlast/1, xa_be_leaf_mk_desc/7, xa_be_leaf_desc_isa/1, xa_be_leaf_desc_abi/1, xa_be_leaf_desc_framed_p/1, xa_be_leaf_desc_raw_p/1, xa_be_leaf_desc_cs/1, xa_be_leaf_desc_n/1, xa_be_leaf_desc_saves/1, xa_be_leaf_frameless_desc/2, xa_be_leaf_align16/1, xa_be_leaf_save_slots/3, xa_be_leaf_c_abi_plan/1, xa_be_leaf_cls_has_stack_p/1, xa_be_leaf_cls_reg_counts/3, xa_be_x64_leaf_mk_desc_ex/6, xa_be_x64_leaf_mk_desc/5, xa_be_a64_leaf_mk_desc_ex/5, xa_be_a64_leaf_mk_desc/3, xa_be_leaf_uniq_p/2, xa_be_leaf_saves_ok_p/5, xa_be_leaf_cs_allowed/2, xa_be_leaf_subset_p/2, xa_be_leaf_desc_ok_p/2, xa_be_x64_leaf_arg_regs/6, xa_be_x64_leaf_slot_moves/3, xa_be_x64_leaf_prologue/1, xa_be_x64_leaf_push_list/2, xa_be_x64_leaf_epilogue/2, xa_be_x64_leaf_pop_rev/2, xa_be_x64_leaf_bail_stub/2, xa_be_x64_leaf_frame_rets/3, xa_be_x64_leaf_fast_body/5, xa_be_x64_leaf_rmask/2, xa_be_x64_leaf_rbit/2, xa_be_x64_leaf_rbits/4, xa_be_x64_leaf_xmms_ok_p/3, xa_be_x64_leaf_i32_p/1, xa_be_x64_leaf_idx_disp/1, xa_be_x64_leaf_idx_ok_p/1, xa_be_x64_leaf_mir_regs/5, xa_be_x64_leaf_spill_p/2, xa_be_x64_leaf_stk_p/3, xa_be_x64_leaf_mir_mem_regs/4, xa_be_x64_leaf_u_succs/4, xa_be_x64_leaf_u_reach/6, xa_be_x64_leaf_u_emit_insts/8, xa_be_x64_leaf_u_emit_blks/8, xa_be_leaf_bail_refs/3, xa_be_leaf_used_cs/3, xa_be_x64_leaf_ra_unframe/1, xa_be_x64_leaf_unframe_exits/2, xa_be_x64_leaf_remap_spills/3, xa_be_x64_leaf_min_neg_rbp/2, xa_be_x64_leaf_uses_rbp_off_p/2, xa_be_leaf_stk_desc_matches_cls_p/3, xa_be_leaf_stk_has_gpr_p/2, xa_be_leaf_promo_find_load/6, xa_be_leaf_promo_skip_conv/4, xa_be_leaf_promo_fp_load_p/2, xa_be_leaf_promo_priv_store_p/2, xa_be_leaf_promo_step/3, xa_be_leaf_promo_walk/8, xa_be_leaf_promo_forwarded_p/7, xa_be_leaf_remap_stk_desc_body_ex/6, xa_be_leaf_remap_stk_desc_loop/10, xa_be_leaf_remap_stk_desc_body/6, xa_be_leaf_remap_stk_desc/3, xa_be_x64_leaf_clone_u_ex/9, xa_be_x64_leaf_clone_u/8, xa_be_leaf_c_params_ok_p/1, xa_be_x64_leaf_u_sig_p/3, xa_be_x64_leaf_cabi_split/9, xa_be_x64_leaf_cabi_load_stk/3, xa_be_x64_emit_entry_params_leaf_c_abi/9, xa_be_x64_leaf_param_homes/5, xa_be_x64_leaf_param_homes_loop/8, xa_be_x64_leaf_arg_regs_cls/3, xa_be_x64_leaf_fix_regs_cls/4, xa_be_leaf_cnt_tag61/2, xa_be_x64_leaf_chk_cls/5, xa_be_x64_leaf_chk_cls_loop/6, xa_be_x64_leaf_tag_cls/4, xa_be_x64_leaf_ra_tgt_cs/1, xa_be_x64_leaf_u_compile_plan/6, xa_be_x64_leaf_u_compile/5, xa_be_x64_leaf_xmm_pos/1, xa_be_x64_leaf_xmm_used/2, xa_be_x64_leaf_xmm_add/3, xa_be_leaf_fn_has_op_p/2, xa_be_leaf_has_op_blks/3, xa_be_leaf_has_op_insts/3, xa_be_leaf_mem_ok_p/2, xa_be_leaf_addr_tag_p/1, xa_be_x64_leaf_u_clone_checked_ex/9, xa_be_x64_leaf_u_clone_checked/9, xa_be_x64_leaf_u_try/4, xa_be_leaf_win64_t2_p/1, xa_be_x64_leaf_u_assemble/6, xa_be_x64_leaf_final_ok_p/4, xa_be_leaf_mir_max/0, xa_be_leaf_mir_cap_ok_p/2, xa_be_leaf_prefix_eq_p/3, xa_be_x64_leaf_final_scan/7, xa_be_x64_leaf_emit_tramp3/8, xa_be_x64_leaf_g_early/3, xa_obj_x64_leaf_fast_p/1, xa_obj_x64_unw_has_alloc_p/1, xa_obj_x64_leaf_unw_close/6, xa_be_x64_leaf_code_pushes/3, xa_be_x64_leaf_code_alloc/1, xa_be_x64_leaf_code_alloc_at/2, xa_be_x64_leaf_epi_indep_p/4, xa_be_x64_leaf_epi_pops_p/4]).
+-export([xa_be_leaf_bail_lbl/1, xa_be_leaf_fast_lbl/1, xa_be_leaf_slow_lbl/1, xa_be_leaf_ctx_data_map/2, xa_be_leaf_nojt_fn/2, xa_be_leaf_nojt_arms/5, xa_be_leaf_nojt_bmap/3, xa_be_leaf_nojt_succs/1, xa_be_leaf_nojt_names/2, xa_be_leaf_nojt_reach_p/5, xa_be_leaf_nojt_p/1, xa_be_leaf_nojt_max_arms/0, xa_be_leaf_nojt_jinfo/2, xa_be_leaf_ctx_of/1, xa_be_x64_leaf_bail_lower/2, xa_be_a64_leaf_bail_lower/2, xa_be_leaf_tag_div/7, xa_be_leaf_tag_seg/4, xa_be_leaf_tag_seg_acc/5, xa_be_leaf_op_tag_loc/2, xa_be_x64_leaf_tag_div/9, xa_be_a64_leaf_tag_div/9, xa_be_leaf_div_tag_p/1, xa_be_leaf_keep_div_tag/2, xa_be_leaf_strip_div_tags/2, xa_be_leaf_last/1, xa_be_leaf_butlast/1, xa_be_leaf_mk_desc/7, xa_be_leaf_desc_isa/1, xa_be_leaf_desc_abi/1, xa_be_leaf_desc_framed_p/1, xa_be_leaf_desc_raw_p/1, xa_be_leaf_desc_cs/1, xa_be_leaf_desc_n/1, xa_be_leaf_desc_saves/1, xa_be_leaf_frameless_desc/2, xa_be_leaf_align16/1, xa_be_leaf_save_slots/3, xa_be_leaf_c_abi_plan/1, xa_be_leaf_cls_has_stack_p/1, xa_be_leaf_cls_reg_counts/3, xa_be_x64_leaf_mk_desc_ex/6, xa_be_x64_leaf_mk_desc/5, xa_be_a64_leaf_mk_desc_ex/5, xa_be_a64_leaf_mk_desc/3, xa_be_leaf_uniq_p/2, xa_be_leaf_saves_ok_p/5, xa_be_leaf_cs_allowed/2, xa_be_leaf_subset_p/2, xa_be_leaf_desc_ok_p/2, xa_be_x64_leaf_arg_regs/6, xa_be_x64_leaf_slot_moves/3, xa_be_x64_leaf_prologue/1, xa_be_x64_leaf_push_list/2, xa_be_x64_leaf_epilogue/2, xa_be_x64_leaf_pop_rev/2, xa_be_x64_leaf_bail_stub/2, xa_be_x64_leaf_frame_rets/3, xa_be_x64_leaf_fast_body/5, xa_be_x64_leaf_rmask/2, xa_be_x64_leaf_rbit/2, xa_be_x64_leaf_rbits/4, xa_be_x64_leaf_xmms_ok_p/3, xa_be_x64_leaf_i32_p/1, xa_be_x64_leaf_idx_disp/1, xa_be_x64_leaf_idx_ok_p/1, xa_be_x64_leaf_mir_regs/5, xa_be_x64_leaf_spill_p/2, xa_be_x64_leaf_stk_p/3, xa_be_x64_leaf_mir_mem_regs/4, xa_be_x64_leaf_u_succs/4, xa_be_x64_leaf_u_reach/6, xa_be_x64_leaf_u_emit_insts/8, xa_be_x64_leaf_u_emit_blks/8, xa_be_leaf_bail_refs/3, xa_be_leaf_used_cs/3, xa_be_x64_leaf_ra_unframe/1, xa_be_x64_leaf_unframe_exits/2, xa_be_x64_leaf_remap_spills/3, xa_be_x64_leaf_min_neg_rbp/2, xa_be_x64_leaf_uses_rbp_off_p/2, xa_be_leaf_stk_desc_matches_cls_p/3, xa_be_leaf_stk_has_gpr_p/2, xa_be_leaf_promo_find_load/6, xa_be_leaf_promo_skip_conv/4, xa_be_leaf_promo_fp_load_p/2, xa_be_leaf_promo_priv_store_p/2, xa_be_leaf_promo_step/3, xa_be_leaf_promo_walk/8, xa_be_leaf_promo_forwarded_p/7, xa_be_leaf_remap_stk_desc_body_ex/6, xa_be_leaf_remap_stk_desc_loop/10, xa_be_leaf_remap_stk_desc_body/6, xa_be_leaf_remap_stk_desc/3, xa_be_x64_leaf_clone_u_ex/9, xa_be_x64_leaf_clone_u/8, xa_be_leaf_c_params_ok_p/1, xa_be_x64_leaf_u_sig_p/3, xa_be_x64_leaf_cabi_split/9, xa_be_x64_leaf_cabi_load_stk/3, xa_be_x64_emit_entry_params_leaf_c_abi/9, xa_be_x64_leaf_param_homes/5, xa_be_x64_leaf_param_homes_loop/8, xa_be_x64_leaf_arg_regs_cls/3, xa_be_x64_leaf_fix_regs_cls/4, xa_be_leaf_cnt_tag61/2, xa_be_x64_leaf_chk_cls/5, xa_be_x64_leaf_chk_cls_loop/6, xa_be_x64_leaf_tag_cls/4, xa_be_x64_leaf_ra_tgt_cs/1, xa_be_x64_leaf_u_compile_plan/6, xa_be_x64_leaf_u_compile/5, xa_be_x64_leaf_xmm_pos/1, xa_be_x64_leaf_xmm_used/2, xa_be_x64_leaf_xmm_add/3, xa_be_leaf_fn_has_op_p/2, xa_be_leaf_has_op_blks/3, xa_be_leaf_has_op_insts/3, xa_be_leaf_mem_ok_p/2, xa_be_leaf_addr_tag_p/1, xa_be_x64_leaf_u_clone_checked_ex/9, xa_be_x64_leaf_u_clone_checked/9, xa_be_x64_leaf_u_try/4, xa_be_leaf_win64_t2_p/1, xa_be_x64_leaf_u_assemble/6, xa_be_x64_leaf_final_ok_p/4, xa_be_leaf_mir_max/0, xa_be_leaf_mir_cap_ok_p/2, xa_be_leaf_prefix_eq_p/3, xa_be_x64_leaf_final_scan/7, xa_be_x64_leaf_emit_tramp3/8, xa_be_x64_leaf_g_early/3, xa_obj_x64_leaf_fast_p/1, xa_obj_x64_unw_has_alloc_p/1, xa_obj_x64_leaf_unw_close/6, xa_be_x64_leaf_code_pushes/3, xa_be_x64_leaf_code_alloc/1, xa_be_x64_leaf_code_alloc_at/2, xa_be_x64_leaf_epi_indep_p/4, xa_be_x64_leaf_epi_pops_p/4]).
 
 %% Private bailout label of export c-sym (a dot label: never a symbol).
 xa_be_leaf_bail_lbl(CSym) ->
@@ -18,6 +18,133 @@ xa_be_leaf_slow_lbl(CSym) ->
 %% `no-tc` attribute alone (privileged runtime routines carry it too) never enables `leaf_bail` lowering.
 xa_be_leaf_ctx_data_map(CSym, Plan) ->
     al_put(#{}, 'xa-leaf-clone-ctx', al_vec(['leaf-ctx', CSym, xa_be_leaf_bail_lbl(CSym), Plan])).
+
+%% lfn with the codegen-only `leaf-nojt` function attribute, added at the clone compile after the translation validator
+%% and the `("no-tc" "noguard")` attribute check: the backends lower its switches of at most xa-be-leaf-nojt-max-arms
+%% arms as compare chains instead of a jump table (whose table is cmod data the clone compile declines, and whose
+%% indirect branch the clone MIR checks reject), so a small dense `case` still compiles to a register-only clone.
+%% The attribute is added only while the jump-table switches of lfn total at most that many arms and none of them lies
+%% on a CFG cycle, so the converted switches add at most one maximal switch's worth of chained compares per call (switches
+%% that were compare chains already are unchanged); larger, more numerous or
+%% looping switches keep their jump tables (and so the general path), where the chains would cost more than the entry
+%% saves. a64-p picks the AArch64 jump-table rule. The clone stays subject to every independent MIR check.
+xa_be_leaf_nojt_fn(Lfn, A64P) ->
+    case (xa_be_leaf_nojt_arms(xa_air_fn_blocks(Lfn), 0, xa_air_fn_valtbl(Lfn), A64P, 0) > xa_be_leaf_nojt_max_arms()) of
+        true -> Lfn;
+        false ->
+            xa_air_mk_fn(
+                xa_air_fn_name(Lfn),
+                xa_air_fn_params(Lfn),
+                xa_air_fn_rets(Lfn),
+                xa_air_fn_effects(Lfn),
+                xa_air_fn_caps(Lfn),
+                xa_air_fn_blocks(Lfn),
+                xa_air_fn_valtbl(Lfn),
+                xa_air_fn_valord(Lfn),
+                xa_air_fn_blkidx(Lfn),
+                al_cons("leaf-nojt", xa_air_fn_attrs(Lfn))
+            )
+    end.
+
+%% Total arms of the jump-table switches in blocks i.. of bs (acc running), under the x86-64 or AArch64 rule; a
+%% jump-table switch on a CFG cycle counts as over budget. Stops at the first excess, so at most 4 cycle walks run
+%% (every jump-table switch has at least 4 arms).
+xa_be_leaf_nojt_arms(Bs, I, Valtbl, A64P, Acc) ->
+    case (I >= xa_air_v_nblks(Bs)) of
+        true -> Acc;
+        false ->
+            Blk = xa_air_v_blk_at(Bs, I),
+            Tm = xa_air_blk_term(Blk),
+            Ji = case ((not (Tm =:= nil orelse Tm =:= [])) andalso (al_str(xa_air_term_op(Tm)) =:= "switch")) of
+                true ->
+                    case al_truthy(A64P) of
+                        true -> xa_be_a64_switch_jtbl_info(xa_air_term_args(Tm), Valtbl);
+                        false -> xa_be_x64_switch_jtbl_info(xa_air_term_args(Tm), Valtbl)
+                    end;
+                false -> nil
+            end,
+            Nacc = case (Ji =:= nil orelse Ji =:= []) of
+                true -> Acc;
+                false -> al_wrap((Acc + xa_list_len(al_nth(4, Ji))))
+            end,
+            case (Nacc > xa_be_leaf_nojt_max_arms()) of
+                true -> Nacc;
+                false -> case ((not (Ji =:= nil orelse Ji =:= [])) andalso
+                    al_truthy(xa_be_leaf_nojt_reach_p(
+                        Bs,
+                        xa_be_leaf_nojt_bmap(Bs, 0, #{}),
+                        xa_be_leaf_nojt_succs(Tm),
+                        #{},
+                        xa_air_blk_name(Blk)
+                    ))) of
+                    true -> al_wrap((xa_be_leaf_nojt_max_arms() + 1));
+                    false -> xa_be_leaf_nojt_arms(Bs, al_wrap((I + 1)), Valtbl, A64P, Nacc)
+                end
+            end
+    end.
+
+%% Map block name -> index for blocks i.. of bs.
+xa_be_leaf_nojt_bmap(Bs, I, M) ->
+    case (I >= xa_air_v_nblks(Bs)) of
+        true -> M;
+        false -> xa_be_leaf_nojt_bmap(Bs, al_wrap((I + 1)), al_put(M, xa_air_blk_name(xa_air_v_blk_at(Bs, I)), I))
+    end.
+
+%% Successor block names of terminator tm (every jump, br and switch target; none for ret, trap or a missing term).
+xa_be_leaf_nojt_succs(Tm) ->
+    case (Tm =:= nil orelse Tm =:= []) of
+        true -> nil;
+        false -> xa_be_leaf_nojt_names(xa_be_leaf_iv_term_refs(Tm), nil)
+    end.
+
+xa_be_leaf_nojt_names(Refs, Acc) ->
+    case (Refs =:= nil orelse Refs =:= []) of
+        true -> Acc;
+        false -> xa_be_leaf_nojt_names(al_cdr(Refs), al_cons(al_nth(1, al_car(Refs)), Acc))
+    end.
+
+%% True when block target is reachable from the worklist of block names (seen: names already expanded). An unknown
+%% name counts as reaching target, so a malformed CFG keeps the jump tables.
+xa_be_leaf_nojt_reach_p(Bs, Bmap, Work, Seen, Target) ->
+    case (Work =:= nil orelse Work =:= []) of
+        true -> nil;
+        false -> case (al_car(Work) =:= Target) of
+            true -> true;
+            false -> case maps:is_key(al_car(Work), Seen) of
+                true -> xa_be_leaf_nojt_reach_p(Bs, Bmap, al_cdr(Work), Seen, Target);
+                false -> case (not maps:is_key(al_car(Work), Bmap)) of
+                    true -> true;
+                    false -> xa_be_leaf_nojt_reach_p(
+                        Bs,
+                        Bmap,
+                        xa_append_fast(
+                            xa_be_leaf_nojt_succs(xa_air_blk_term(xa_air_v_blk_at(Bs, maps:get(al_car(Work), Bmap, nil)))),
+                            al_cdr(Work)
+                        ),
+                        al_put(Seen, al_car(Work), true),
+                        Target
+                    )
+                end
+            end
+        end
+    end.
+
+%% True when air-fn carries the `leaf-nojt` attribute set by xa-be-leaf-nojt-fn.
+xa_be_leaf_nojt_p(AirFn) ->
+    xa_air_v_has_attr_p(xa_air_fn_attrs(AirFn), "leaf-nojt").
+
+%% Most arms a `leaf-nojt` switch lowers as a compare chain, and most jump-table arms a clone may convert in total.
+xa_be_leaf_nojt_max_arms() ->
+    16.
+
+%% Jump-table metadata ji (arms in slot 4) as a `leaf-nojt` fn sees it: nil (compare chain) for small switches.
+xa_be_leaf_nojt_jinfo(Nojt, Ji) ->
+    case (al_truthy(Nojt) andalso
+        (not (Ji =:= nil orelse Ji =:= [])) andalso
+        (xa_list_len(al_nth(4, Ji)) =< xa_be_leaf_nojt_max_arms())) of
+        true -> nil;
+        false -> Ji
+    end.
 
 %% The clone context `#(leaf-ctx c-sym bail-lbl plan)` carried by data-map, or nil outside a clone compile.
 xa_be_leaf_ctx_of(DataMap) ->
@@ -2794,7 +2921,7 @@ xa_be_x64_leaf_ra_tgt_cs(Win64P) ->
 xa_be_x64_leaf_u_compile_plan(Lfn, Flbl, CSym, RaTgt, Td, Plan) ->
     Fm = al_put(#{}, xa_air_fn_name(Lfn), [Flbl, ""]),
     Cr = xa_be_x64_compile_fn_ra_sv_td_nhr(
-        Lfn,
+        xa_be_leaf_nojt_fn(Lfn, nil),
         Fm,
         xa_be_leaf_ctx_data_map(CSym, Plan),
         xa_cmod_new(),

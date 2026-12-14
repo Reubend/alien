@@ -746,7 +746,7 @@ def xa_be_x64_scan_jtbl_targets(ord, blks, valtbl, bmap, bjoin_m, air_fn, ctx0, 
         tm = xa_air_blk_term(blk)
         if ((not (tm is None)) and
             al_truthy((lambda top: (al_eq(top, sym("switch")) or al_equal(str(top), "switch")))(xa_air_term_op(tm)))):
-            jinfo = xa_be_x64_switch_jtbl_info(xa_air_term_args(tm), valtbl)
+            jinfo = xa_be_x64_switch_jtbl_info_fn(air_fn, xa_air_term_args(tm), valtbl)
             if (jinfo is None):
                 return xa_be_x64_scan_jtbl_targets(tail(ord), blks, valtbl, bmap, bjoin_m, air_fn, ctx0, acc)
             else:
@@ -2089,7 +2089,7 @@ def xa_be_x64_lower_term(bid, term, next_bid, air_fn, ctx, st):
             )
             return xa_be_x64_emit_cc_br("ne", bid, tbref, fbref, next_bid, air_fn, ctx, st_tst)
         elif al_equal(opstr, "switch"):
-            jinfo = xa_be_x64_switch_jtbl_info(args, valtbl)
+            jinfo = xa_be_x64_switch_jtbl_info_fn(air_fn, args, valtbl)
             if (not (jinfo is None)):
                 return xa_be_x64_emit_switch_jtbl(bid, jinfo, next_bid, air_fn, ctx, st)
             else:

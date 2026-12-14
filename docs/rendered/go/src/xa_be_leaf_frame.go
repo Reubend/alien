@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 131 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 140 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -181,6 +181,132 @@ func xaBeLeafSlowLbl(cSym any) any {
 // `no-tc` attribute alone (privileged runtime routines carry it too) never enables `leaf_bail` lowering.
 func xaBeLeafCtxDataMap(cSym any, plan any) any {
 	return alPut(map[any]any{}, alSym("xa-leaf-clone-ctx"), []any{alSym("leaf-ctx"), cSym, xaBeLeafBailLbl(cSym), plan})
+}
+
+// lfn with the codegen-only `leaf-nojt` function attribute, added at the clone compile after the translation validator
+// and the `("no-tc" "noguard")` attribute check: the backends lower its switches of at most xa-be-leaf-nojt-max-arms
+// arms as compare chains instead of a jump table (whose table is cmod data the clone compile declines, and whose
+// indirect branch the clone MIR checks reject), so a small dense `case` still compiles to a register-only clone.
+// The attribute is added only while the jump-table switches of lfn total at most that many arms and none of them lies
+// on a CFG cycle, so the converted switches add at most one maximal switch's worth of chained compares per call (switches
+// that were compare chains already are unchanged); larger, more numerous or
+// looping switches keep their jump tables (and so the general path), where the chains would cost more than the entry
+// saves. a64-p picks the AArch64 jump-table rule. The clone stays subject to every independent MIR check.
+func xaBeLeafNojtFn(lfn any, a64P any) any {
+	if (xaBeLeafNojtArms(xaAirFnBlocks(lfn), 0, xaAirFnValtbl(lfn), a64P, 0) > xaBeLeafNojtMaxArms()) {
+		return lfn
+	} else {
+		return xaAirMkFn(
+			xaAirFnName(lfn),
+			xaAirFnParams(lfn),
+			xaAirFnRets(lfn),
+			xaAirFnEffects(lfn),
+			xaAirFnCaps(lfn),
+			xaAirFnBlocks(lfn),
+			xaAirFnValtbl(lfn),
+			xaAirFnValord(lfn),
+			xaAirFnBlkidx(lfn),
+			alCons("leaf-nojt", xaAirFnAttrs(lfn)),
+		)
+	}
+}
+
+// Total arms of the jump-table switches in blocks i.. of bs (acc running), under the x86-64 or AArch64 rule; a
+// jump-table switch on a CFG cycle counts as over budget. Stops at the first excess, so at most 4 cycle walks run
+// (every jump-table switch has at least 4 arms).
+func xaBeLeafNojtArms(bs any, i any, valtbl any, a64P any, acc any) any {
+	if (i >= xaAirVNblks(bs)) {
+		return acc
+	} else {
+		blk := xaAirVBlkAt(bs, i)
+		tm := xaAirBlkTerm(blk)
+		ji := func() any { if ((!(tm == nil)) && alEqual(alStr(xaAirTermOp(tm)), "switch")) { return func() any { if alTruthy(a64P) { return xaBeA64SwitchJtblInfo(xaAirTermArgs(tm), valtbl) }; return xaBeX64SwitchJtblInfo(xaAirTermArgs(tm), valtbl) }() }; return nil }()
+		nacc := func() any { if (ji == nil) { return acc }; return alWrap((acc + xaListLen(nth(4, ji)))) }()
+		if (nacc > xaBeLeafNojtMaxArms()) {
+			return nacc
+		} else if ((!(ji == nil)) &&
+			alTruthy(xaBeLeafNojtReachP(
+				bs,
+				xaBeLeafNojtBmap(bs, 0, map[any]any{}),
+				xaBeLeafNojtSuccs(tm),
+				map[any]any{},
+				xaAirBlkName(blk),
+			))) {
+			return alWrap((xaBeLeafNojtMaxArms() + 1))
+		} else {
+			return xaBeLeafNojtArms(bs, alWrap((i + 1)), valtbl, a64P, nacc)
+		}
+	}
+}
+
+// Map block name -> index for blocks i.. of bs.
+func xaBeLeafNojtBmap(bs any, i any, m any) any {
+	if (i >= xaAirVNblks(bs)) {
+		return m
+	} else {
+		return xaBeLeafNojtBmap(bs, alWrap((i + 1)), alPut(m, xaAirBlkName(xaAirVBlkAt(bs, i)), i))
+	}
+}
+
+// Successor block names of terminator tm (every jump, br and switch target; none for ret, trap or a missing term).
+func xaBeLeafNojtSuccs(tm any) any {
+	if (tm == nil) {
+		return nil
+	} else {
+		return xaBeLeafNojtNames(xaBeLeafIvTermRefs(tm), nil)
+	}
+}
+
+func xaBeLeafNojtNames(refs any, acc any) any {
+	if (refs == nil) {
+		return acc
+	} else {
+		return xaBeLeafNojtNames(alTail(refs), alCons(nth(1, alHead(refs)), acc))
+	}
+}
+
+// True when block target is reachable from the worklist of block names (seen: names already expanded). An unknown
+// name counts as reaching target, so a malformed CFG keeps the jump tables.
+func xaBeLeafNojtReachP(bs any, bmap any, work any, seen any, target any) any {
+	if (work == nil) {
+		return nil
+	} else if alEqual(alHead(work), target) {
+		return true
+	} else if alHas(seen, alHead(work)) {
+		return xaBeLeafNojtReachP(bs, bmap, alTail(work), seen, target)
+	} else if (!(alHas(bmap, alHead(work)))) {
+		return true
+	} else {
+		return xaBeLeafNojtReachP(
+			bs,
+			bmap,
+			xaAppendFast(
+				xaBeLeafNojtSuccs(xaAirBlkTerm(xaAirVBlkAt(bs, alGet(bmap, alHead(work))))),
+				alTail(work),
+			),
+			alPut(seen, alHead(work), true),
+			target,
+		)
+	}
+}
+
+// True when air-fn carries the `leaf-nojt` attribute set by xa-be-leaf-nojt-fn.
+func xaBeLeafNojtP(airFn any) any {
+	return xaAirVHasAttrP(xaAirFnAttrs(airFn), "leaf-nojt")
+}
+
+// Most arms a `leaf-nojt` switch lowers as a compare chain, and most jump-table arms a clone may convert in total.
+func xaBeLeafNojtMaxArms() any {
+	return 16
+}
+
+// Jump-table metadata ji (arms in slot 4) as a `leaf-nojt` fn sees it: nil (compare chain) for small switches.
+func xaBeLeafNojtJinfo(nojt any, ji any) any {
+	if (alTruthy(nojt) && (!(ji == nil)) && (xaListLen(nth(4, ji)) <= xaBeLeafNojtMaxArms())) {
+		return nil
+	} else {
+		return ji
+	}
 }
 
 // The clone context `#(leaf-ctx c-sym bail-lbl plan)` carried by data-map, or nil outside a clone compile.
@@ -2823,7 +2949,7 @@ func xaBeX64LeafRaTgtCs(win64P any) any {
 func xaBeX64LeafUCompilePlan(lfn any, flbl any, cSym any, raTgt any, td any, plan any) any {
 	fm := alPut(map[any]any{}, xaAirFnName(lfn), []any{flbl, ""})
 	cr := xaBeX64CompileFnRaSvTdNhr(
-		lfn,
+		xaBeLeafNojtFn(lfn, nil),
 		fm,
 		xaBeLeafCtxDataMap(cSym, plan),
 		xaCmodNew(),

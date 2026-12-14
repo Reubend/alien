@@ -813,7 +813,7 @@ function xaBeX64ScanJtblTargets(ord, blks, valtbl, bmap, bjoinM, airFn, ctx0, ac
         const top = xaAirTermOp(tm);
         return (al_eq(top, sym("switch")) || al_equal(al_str(top), "switch"));
       })()))) {
-      const jinfo = xaBeX64SwitchJtblInfo(xaAirTermArgs(tm), valtbl);
+      const jinfo = xaBeX64SwitchJtblInfoFn(airFn, xaAirTermArgs(tm), valtbl);
       if ((jinfo === null)) {
         return xaBeX64ScanJtblTargets(tail(ord), blks, valtbl, bmap, bjoinM, airFn, ctx0, acc);
       } else {
@@ -2268,7 +2268,7 @@ function xaBeX64LowerTerm(bid, term, nextBid, airFn, ctx, st) {
       );
       return xaBeX64EmitCcBr("ne", bid, tbref, fbref, nextBid, airFn, ctx, stTst);
     } else if (al_equal(opstr, "switch")) {
-      const jinfo = xaBeX64SwitchJtblInfo(args, valtbl);
+      const jinfo = xaBeX64SwitchJtblInfoFn(airFn, args, valtbl);
       if ((!(jinfo === null))) {
         return xaBeX64EmitSwitchJtbl(bid, jinfo, nextBid, airFn, ctx, st);
       } else {

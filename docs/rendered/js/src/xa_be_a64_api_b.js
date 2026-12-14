@@ -1831,7 +1831,7 @@ function xaBeA64CollectJtblBlks(blks, i, n, airFn, ctx0, jmap, cmod) {
     const blk = xaAirVBlkAt(blks, i);
     const tm = xaAirBlkTerm(blk);
     if (((!(tm === null)) && al_equal(xaBeA64OpStr(xaAirTermOp(tm)), "switch"))) {
-      const jinfo = xaBeA64SwitchJtblInfo(xaAirTermArgs(tm), xaAirFnValtbl(airFn));
+      const jinfo = xaBeA64SwitchJtblInfoFn(airFn, xaAirTermArgs(tm), xaAirFnValtbl(airFn));
       if ((jinfo === null)) {
         return xaBeA64CollectJtblBlks(blks, al_wrap((i + 1n)), n, airFn, ctx0, jmap, cmod);
       } else {

@@ -2155,7 +2155,7 @@ func xaBeA64LowerTerm(bid any, term any, nextBid any, airFn any, ctx any, st any
 				return xaBeA64Emit([]any{alSym("b"), "rt_tail_guard"}, __th_3)
 			}
 		} else if alEqual(opstr, "switch") {
-			jinfo := xaBeA64SwitchJtblInfo(args, valtbl)
+			jinfo := xaBeA64SwitchJtblInfoFn(airFn, args, valtbl)
 			if (!(jinfo == nil)) {
 				return xaBeA64EmitSwitchJtbl(bid, jinfo, nextBid, airFn, ctx, st)
 			} else {

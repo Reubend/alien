@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 214 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1298,6 +1298,11 @@ function xaBeA64SwitchJtblScan(arms, mn, mx, n) {
   }
 }
 
+/** Jump-table metadata of a switch in air-fn, or nil for a small switch of a `leaf-nojt` clone (compare chain instead). */
+function xaBeA64SwitchJtblInfoFn(airFn, args, valtbl) {
+  return xaBeLeafNojtJinfo(xaBeLeafNojtP(airFn), xaBeA64SwitchJtblInfo(args, valtbl));
+}
+
 /**
  * Check if a switch qualifies for dense jump-table dispatch (>=4 integer arms, span <= 256, dense)
  * and return its jump-table metadata.
@@ -1681,7 +1686,7 @@ function xaBeA64ParcopiesNeedTmpP(pcs) {
 }
 
 /** Detect terminators (>8 GPR / >=2 FP tailcalls, jump-table switches, MV ret) that may need `x29` scratch slots. */
-function xaBeA64TermMayUseTmpP(tm, valtbl) {
+function xaBeA64TermMayUseTmpP(tm, valtbl, nojt) {
   if ((tm === null)) {
     return null;
   } else {
@@ -1707,7 +1712,7 @@ function xaBeA64TermMayUseTmpP(tm, valtbl) {
             pairp(args) &&
             (
               al_bool((!(al_eq(xaAirVOpTag(head(args)), sym("var"))))) ||
-              al_bool((!(xaBeA64SwitchJtblInfo(args, valtbl) === null)))
+              al_bool((!(xaBeLeafNojtJinfo(nojt, xaBeA64SwitchJtblInfo(args, valtbl)) === null)))
             )
           )
         ) ||
@@ -1717,16 +1722,16 @@ function xaBeA64TermMayUseTmpP(tm, valtbl) {
   }
 }
 
-/** Check whether any block terminator in a function may require frame scratch slots. */
-function xaBeA64FnUsesTmpP(blks, i, n, valtbl) {
+/** Check whether any block terminator in a function may require frame scratch slots (nojt: a `leaf-nojt` fn). */
+function xaBeA64FnUsesTmpP(blks, i, n, valtbl, nojt) {
   if ((i >= n)) {
     return null;
   } else {
     const blk = xaAirVBlkAt(blks, i);
-    if (al_truthy(xaBeA64TermMayUseTmpP(xaAirBlkTerm(blk), valtbl))) {
+    if (al_truthy(xaBeA64TermMayUseTmpP(xaAirBlkTerm(blk), valtbl, nojt))) {
       return true;
     } else {
-      return xaBeA64FnUsesTmpP(blks, al_wrap((i + 1n)), n, valtbl);
+      return xaBeA64FnUsesTmpP(blks, al_wrap((i + 1n)), n, valtbl, nojt);
     }
   }
 }
@@ -1947,7 +1952,7 @@ function xaBeA64BuildFrameWithScan(airFn, mfn, raRes, vrepM, fscan, forceFrameP)
     al_truthy(canFramelessBase)
       ? (
         al_bool((!al_truthy(xaBeA64ParcopiesNeedTmpP(xaAirRaResParcopies(raRes))))) &&
-        al_bool((!(al_truthy(xaBeA64FnUsesTmpP(blks, 0n, nb, xaAirFnValtbl(airFn))))))
+        al_bool((!(al_truthy(xaBeA64FnUsesTmpP(blks, 0n, nb, xaAirFnValtbl(airFn), xaBeLeafNojtP(airFn))))))
       )
       : null
   );

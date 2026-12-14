@@ -761,7 +761,7 @@ func xaBeX64ScanJtblTargets(_ ord: Any?, _ blks: Any?, _ valtbl: Any?, _ bmap: A
                 let top = xaAirTermOp(tm)
                 return (top == "switch" || String(top) == "switch")
             }())) {
-            let jinfo = xaBeX64SwitchJtblInfo(xaAirTermArgs(tm), valtbl)
+            let jinfo = xaBeX64SwitchJtblInfoFn(airFn, xaAirTermArgs(tm), valtbl)
             if jinfo == nil {
                 return xaBeX64ScanJtblTargets(ord.1, blks, valtbl, bmap, bjoinM, airFn, ctx0, acc)
             } else {
@@ -2144,7 +2144,7 @@ func xaBeX64LowerTerm(_ bid: Any?, _ term: Any?, _ nextBid: Any?, _ airFn: Any?,
             }())
             return xaBeX64EmitCcBr("ne", bid, tbref, fbref, nextBid, airFn, ctx, stTst)
         } else if opstr == "switch" {
-            let jinfo = xaBeX64SwitchJtblInfo(args, valtbl)
+            let jinfo = xaBeX64SwitchJtblInfoFn(airFn, args, valtbl)
             if jinfo != nil {
                 return xaBeX64EmitSwitchJtbl(bid, jinfo, nextBid, airFn, ctx, st)
             } else {

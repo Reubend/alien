@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 214 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1144,6 +1144,11 @@ func xaBeA64SwitchJtblScan(arms any, mn any, mx any, n any) any {
 	}
 }
 
+// Jump-table metadata of a switch in air-fn, or nil for a small switch of a `leaf-nojt` clone (compare chain instead).
+func xaBeA64SwitchJtblInfoFn(airFn any, args any, valtbl any) any {
+	return xaBeLeafNojtJinfo(xaBeLeafNojtP(airFn), xaBeA64SwitchJtblInfo(args, valtbl))
+}
+
 // Check if a switch qualifies for dense jump-table dispatch (>=4 integer arms, span <= 256, dense)
 // and return its jump-table metadata.
 func xaBeA64SwitchJtblInfo(args any, valtbl any) any {
@@ -1503,7 +1508,7 @@ func xaBeA64ParcopiesNeedTmpP(pcs any) any {
 }
 
 // Detect terminators (>8 GPR / >=2 FP tailcalls, jump-table switches, MV ret) that may need `x29` scratch slots.
-func xaBeA64TermMayUseTmpP(tm any, valtbl any) any {
+func xaBeA64TermMayUseTmpP(tm any, valtbl any, nojt any) any {
 	if (tm == nil) {
 		return nil
 	} else {
@@ -1528,23 +1533,23 @@ func xaBeA64TermMayUseTmpP(tm any, valtbl any) any {
 				return ((alEqual(op, "switch") &&
 						pairp(args) &&
 						((!(alEq(xaAirVOpTag(alHead(args)), alSym("var")))) ||
-							(!(xaBeA64SwitchJtblInfo(args, valtbl) == nil)))) ||
+							(!(xaBeLeafNojtJinfo(nojt, xaBeA64SwitchJtblInfo(args, valtbl)) == nil)))) ||
 					(alEqual(op, "ret") && (xaListLen(args) > 1)))
 			},
 		)
 	}
 }
 
-// Check whether any block terminator in a function may require frame scratch slots.
-func xaBeA64FnUsesTmpP(blks any, i any, n any, valtbl any) any {
+// Check whether any block terminator in a function may require frame scratch slots (nojt: a `leaf-nojt` fn).
+func xaBeA64FnUsesTmpP(blks any, i any, n any, valtbl any, nojt any) any {
 	if (i >= n) {
 		return nil
 	} else {
 		blk := xaAirVBlkAt(blks, i)
-		if alTruthy(xaBeA64TermMayUseTmpP(xaAirBlkTerm(blk), valtbl)) {
+		if alTruthy(xaBeA64TermMayUseTmpP(xaAirBlkTerm(blk), valtbl, nojt)) {
 			return true
 		} else {
-			return xaBeA64FnUsesTmpP(blks, alWrap((i + 1)), n, valtbl)
+			return xaBeA64FnUsesTmpP(blks, alWrap((i + 1)), n, valtbl, nojt)
 		}
 	}
 }
@@ -1747,7 +1752,7 @@ func xaBeA64BuildFrameWithScan(airFn any, mfn any, raRes any, vrepM any, fscan a
 		canFramelessBase,
 		func() any {
 			return ((!alTruthy(xaBeA64ParcopiesNeedTmpP(xaAirRaResParcopies(raRes)))) &&
-				(!(alTruthy(xaBeA64FnUsesTmpP(blks, 0, nb, xaAirFnValtbl(airFn))))))
+				(!(alTruthy(xaBeA64FnUsesTmpP(blks, 0, nb, xaAirFnValtbl(airFn), xaBeLeafNojtP(airFn))))))
 		},
 	)
 	rsplit := func() any { if alTruthy(hasRaw) { return xaBeA64SplitRawSlots(0, maxRawIdx, simdM, nil, nil) }; return alCons(nil, nil) }()

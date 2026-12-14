@@ -524,8 +524,9 @@ pub fn xa_air_reserved_clause_p(hd: Val) -> bool {
     )
 }
 
-/// Wave-13 internal function attributes (`wproof-body`, `wproof-calls`, `fpre`, `h-final`, `mod-local`, `raw-mv`,
-/// `raw-f64-v2`, `closed-world`), rejected in parsed input as atoms and as list heads since `xa-air-v-has-tag-p` matches both shapes.
+/// Internal function attributes (`wproof-body`, `wproof-calls`, `fpre`, `h-final`, `mod-local`, `raw-mv`, `raw-f64-v2`,
+/// `closed-world`, and the leaf clone compile's `leaf-nojt`), rejected in parsed input as atoms and as list heads since
+/// `xa-air-v-has-tag-p` matches both shapes.
 pub fn xa_air_reserved_fn_attr_p(x: Val) -> bool {
     let k = (if (pairp(x) && al_truthy(&(xa_air_proper_list_p(x)))) { xa_air_ident_str(head(x)) } else { (if (symbolp(x) || stringp(x)) { xa_air_ident_str(x) } else { None }) });
     (
@@ -536,7 +537,10 @@ pub fn xa_air_reserved_fn_attr_p(x: Val) -> bool {
                 (k == "wproof-calls") ||
                 (
                     (k == "fpre") ||
-                    ((k == "mod-local") || ((k == "raw-mv") || ((k == "raw-f64-v2") || (k == "closed-world"))))
+                    (
+                        (k == "mod-local") ||
+                        ((k == "raw-mv") || ((k == "raw-f64-v2") || ((k == "closed-world") || (k == "leaf-nojt"))))
+                    )
                 )
             )
         )

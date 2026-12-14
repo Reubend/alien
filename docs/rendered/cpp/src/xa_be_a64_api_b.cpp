@@ -2759,7 +2759,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto blk = xa_air_v_blk_at(blks, i);
     const auto tm = xa_air_blk_term(blk);
     if ((!al_is_null(tm)) && al_equal(xa_be_a64_op_str(xa_air_term_op(tm)), "switch")) {
-      const auto jinfo = xa_be_a64_switch_jtbl_info(xa_air_term_args(tm), xa_air_fn_valtbl(air_fn));
+      const auto jinfo = xa_be_a64_switch_jtbl_info_fn(air_fn, xa_air_term_args(tm), xa_air_fn_valtbl(air_fn));
       if (al_is_null(jinfo)) {
         return xa_be_a64_collect_jtbl_blks(blks, al_fx_add(i, int64_t{1}), n, air_fn, ctx0, jmap, cmod);
       } else {

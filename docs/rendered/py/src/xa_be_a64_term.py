@@ -1867,7 +1867,7 @@ def xa_be_a64_lower_term(bid, term, next_bid, air_fn, ctx, st):
                 __th_3 = xa_be_a64_emit([sym("movz"), 11, tg, 0], __th_2)
                 return xa_be_a64_emit([sym("b"), "rt_tail_guard"], __th_3)
         elif al_equal(opstr, "switch"):
-            jinfo = xa_be_a64_switch_jtbl_info(args, valtbl)
+            jinfo = xa_be_a64_switch_jtbl_info_fn(air_fn, args, valtbl)
             if (not (jinfo is None)):
                 return xa_be_a64_emit_switch_jtbl(bid, jinfo, next_bid, air_fn, ctx, st)
             else:

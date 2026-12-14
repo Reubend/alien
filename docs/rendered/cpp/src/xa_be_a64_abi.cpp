@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 214 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -528,6 +528,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 [[nodiscard]] AlVal xa_be_a64_rt_fixed_arity_1_g2(auto rt_name);
+[[nodiscard]] AlVal xa_be_a64_switch_jtbl_info(auto args, auto valtbl);
 [[nodiscard]] AlVal xa_be_a64_insts_have_call_p(auto insts, auto i, auto n);
 [[nodiscard]] AlVal xa_be_a64_ra_loc(auto locs, auto vid);
 [[nodiscard]] AlVal xa_be_a64_resolve_loc_typed(auto loc, auto simd_p, auto fr);
@@ -1633,6 +1634,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Jump-table metadata of a switch in air-fn, or nil for a small switch of a `leaf-nojt` clone (compare chain instead).
+[[nodiscard]] AlVal xa_be_a64_switch_jtbl_info_fn(auto air_fn, auto args, auto valtbl) {
+  return xa_be_leaf_nojt_jinfo(
+    xa_be_leaf_nojt_p(air_fn),
+    xa_be_a64_switch_jtbl_info(args, valtbl)
+  );
+}
+
 /// Check if a switch qualifies for dense jump-table dispatch (>=4 integer arms, span <= 256, dense)
 /// and return its jump-table metadata.
 [[nodiscard]] AlVal xa_be_a64_switch_jtbl_info(auto args, auto valtbl) {
@@ -2019,7 +2028,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Detect terminators (>8 GPR / >=2 FP tailcalls, jump-table switches, MV ret) that may need `x29` scratch slots.
-[[nodiscard]] AlVal xa_be_a64_term_may_use_tmp_p(auto tm, auto valtbl) {
+[[nodiscard]] AlVal xa_be_a64_term_may_use_tmp_p(auto tm, auto valtbl, auto nojt) {
   if (al_is_null(tm)) {
     return nullptr;
   } else {
@@ -2044,23 +2053,23 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return ((al_equal(op, "switch") &&
             al_is_pair(args) &&
             ((!(al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var")))) ||
-              (!(al_is_null(xa_be_a64_switch_jtbl_info(args, valtbl)))))) ||
+              (!(al_is_null(xa_be_leaf_nojt_jinfo(nojt, xa_be_a64_switch_jtbl_info(args, valtbl))))))) ||
           (al_equal(op, "ret") && (xa_list_len(args) > int64_t{1})));
       }
     );
   }
 }
 
-/// Check whether any block terminator in a function may require frame scratch slots.
-[[nodiscard]] AlVal xa_be_a64_fn_uses_tmp_p(auto blks, auto i, auto n, auto valtbl) {
+/// Check whether any block terminator in a function may require frame scratch slots (nojt: a `leaf-nojt` fn).
+[[nodiscard]] AlVal xa_be_a64_fn_uses_tmp_p(auto blks, auto i, auto n, auto valtbl, auto nojt) {
   if (i >= n) {
     return nullptr;
   } else {
     const auto blk = xa_air_v_blk_at(blks, i);
-    if (al_truthy(xa_be_a64_term_may_use_tmp_p(xa_air_blk_term(blk), valtbl))) {
+    if (al_truthy(xa_be_a64_term_may_use_tmp_p(xa_air_blk_term(blk), valtbl, nojt))) {
       return true;
     } else {
-      return xa_be_a64_fn_uses_tmp_p(blks, al_fx_add(i, int64_t{1}), n, valtbl);
+      return xa_be_a64_fn_uses_tmp_p(blks, al_fx_add(i, int64_t{1}), n, valtbl, nojt);
     }
   }
 }
@@ -2336,7 +2345,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     can_frameless_base,
     [&]() -> AlVal {
       return ((!al_truthy(xa_be_a64_parcopies_need_tmp_p(xa_air_ra_res_parcopies(ra_res)))) &&
-        (!(al_truthy(xa_be_a64_fn_uses_tmp_p(blks, int64_t{0}, nb, xa_air_fn_valtbl(air_fn))))));
+        (!(al_truthy(xa_be_a64_fn_uses_tmp_p(
+          blks,
+          int64_t{0},
+          nb,
+          xa_air_fn_valtbl(air_fn),
+          xa_be_leaf_nojt_p(air_fn)
+        )))));
     }
   );
   const auto rsplit = al_if(al_truthy(has_raw), [&]() { return xa_be_a64_split_raw_slots(int64_t{0}, max_raw_idx, simd_m, nullptr, nullptr); }, [&]() { return al_cons(nullptr, nullptr); });

@@ -2183,7 +2183,7 @@ func xaBeA64LeafRaTgtCs() -> Any? {
 func xaBeA64LeafUCompilePlan(_ lfn: Any?, _ flbl: Any?, _ cSym: Any?, _ raTgt: Any?, _ plan: Any?) -> Any? {
     let fm = [:].merging([xaAirFnName(lfn): [flbl, ""]]) { _, new in new }
     let cr = xaBeA64CompileFnWithTgtSvNhr(
-        lfn,
+        xaBeLeafNojtFn(lfn, true),
         fm,
         xaBeLeafCtxDataMap(cSym, plan),
         xaCmodNew(),

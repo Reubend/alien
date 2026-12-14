@@ -1473,7 +1473,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         const auto top = xa_air_term_op(tm);
         return (al_eq(top, al_sym("switch")) || al_equal(al_str(top), "switch"));
       }())) {
-      const auto jinfo = xa_be_x64_switch_jtbl_info(xa_air_term_args(tm), valtbl);
+      const auto jinfo = xa_be_x64_switch_jtbl_info_fn(air_fn, xa_air_term_args(tm), valtbl);
       if (al_is_null(jinfo)) {
         return xa_be_x64_scan_jtbl_targets(
           al_tail(ord),
@@ -3190,7 +3190,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }();
       return xa_be_x64_emit_cc_br("ne", bid, tbref, fbref, next_bid, air_fn, ctx, st_tst);
     } else if (al_equal(opstr, "switch")) {
-      const auto jinfo = xa_be_x64_switch_jtbl_info(args, valtbl);
+      const auto jinfo = xa_be_x64_switch_jtbl_info_fn(air_fn, args, valtbl);
       if (!al_is_null(jinfo)) {
         return xa_be_x64_emit_switch_jtbl(bid, jinfo, next_bid, air_fn, ctx, st);
       } else {

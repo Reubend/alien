@@ -750,6 +750,10 @@
               (nmx (if (or (null mx) (> key mx)) key mx)))
           (xa-be-x64-switch-jtbl-scan (cdr arms) scrut-val-p nmn nmx (fx+ n 1)))))))
 
+;; Jump-table metadata of a switch in air-fn, or nil for a small switch of a `leaf-nojt` clone (compare chain instead).
+(def xa-be-x64-switch-jtbl-info-fn (air-fn args valtbl)
+  (xa-be-leaf-nojt-jinfo (xa-be-leaf-nojt-p air-fn) (xa-be-x64-switch-jtbl-info args valtbl)))
+
 ;; Decide whether a switch terminator qualifies for dense jump-table lowering
 ;; (>=4 integer arms, span <= 256, density <= 2*n + 8) and extract its dispatch descriptor.
 (def xa-be-x64-switch-jtbl-info (args valtbl)
@@ -1023,7 +1027,7 @@
 
 ;; Conservatively detect terminators (multi-arg tailcalls, jump-table switches, MV ret)
 ;; that may require rbp-relative scratch slots.
-(def xa-be-x64-term-may-use-tmp-p (tm valtbl)
+(def xa-be-x64-term-may-use-tmp-p (tm valtbl nojt)
   (if (null tm)
     nil
     (let ((op (str (xa-air-term-op tm)))
@@ -1035,7 +1039,7 @@
           (and (equal op "switch")
                (pairp args)
                (or (not (eq (xa-air-v-op-tag (car args)) 'var))
-                   (not (null (xa-be-x64-switch-jtbl-info args valtbl)))))
+                   (not (null (xa-be-leaf-nojt-jinfo nojt (xa-be-x64-switch-jtbl-info args valtbl))))))
           (and (equal op "ret") (fx> (xa-list-len args) 1))))))
 
 ;; Check whether any instruction in a block may use frame scratch slots.
@@ -1045,16 +1049,17 @@
     ((xa-be-x64-inst-may-use-tmp-p (xa-air-v-inst-at insts i)) t)
     (t (xa-be-x64-blk-uses-tmp-p insts (fx+ i 1) n))))
 
-;; Check whether any block or terminator in a function may require rbp-relative scratch slots.
-(def xa-be-x64-fn-uses-tmp-p (blks i n valtbl)
+;; Check whether any block or terminator in a function may require rbp-relative scratch slots (nojt: a `leaf-nojt` fn,
+;; whose small switches lower without jump tables; see xa-be-x64-switch-jtbl-info-fn).
+(def xa-be-x64-fn-uses-tmp-p (blks i n valtbl nojt)
   (if (fx>= i n)
     nil
     (let* ((blk (xa-air-v-blk-at blks i))
            (insts (xa-air-blk-insts blk)))
       (if (or (xa-be-x64-blk-uses-tmp-p insts 0 (xa-air-v-ninsts insts))
-              (xa-be-x64-term-may-use-tmp-p (xa-air-blk-term blk) valtbl))
+              (xa-be-x64-term-may-use-tmp-p (xa-air-blk-term blk) valtbl nojt))
         t
-        (xa-be-x64-fn-uses-tmp-p blks (fx+ i 1) n valtbl)))))
+        (xa-be-x64-fn-uses-tmp-p blks (fx+ i 1) n valtbl nojt)))))
 
 ;; Compute the peak GC-rooted staging slot count across all blocks and terminators of a function.
 (def xa-be-x64-fn-max-stage (blks i n mx)
@@ -1282,7 +1287,7 @@
                      (not has-simd)
                      (let ((pk (xa-be-x64-count-params-kinds (xa-air-fn-params air-fn) 0 0)))
                        (and (fx<= (car pk) 6) (fx< (cdr pk) 2)))
-                     (not (xa-be-x64-fn-uses-tmp-p blks 0 nb valtbl))))))
+                     (not (xa-be-x64-fn-uses-tmp-p blks 0 nb valtbl (xa-be-leaf-nojt-p air-fn)))))))
          (rsplit (if has-raw (xa-be-x64-split-raw-slots 0 max-raw-idx simd-m nil nil) (cons nil nil)))
          (s16 (car rsplit))
          (s8 (cdr rsplit))

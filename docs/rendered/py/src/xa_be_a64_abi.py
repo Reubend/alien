@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 213 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 214 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1086,6 +1086,10 @@ def xa_be_a64_switch_jtbl_scan(arms, mn, mx, n):
             nmx = (key if ((mx is None) or (key > mx)) else mx)
             return xa_be_a64_switch_jtbl_scan(tail(arms), nmn, nmx, al_wrap((n + 1)))
 
+# Jump-table metadata of a switch in air-fn, or nil for a small switch of a `leaf-nojt` clone (compare chain instead).
+def xa_be_a64_switch_jtbl_info_fn(air_fn, args, valtbl):
+    return xa_be_leaf_nojt_jinfo(xa_be_leaf_nojt_p(air_fn), xa_be_a64_switch_jtbl_info(args, valtbl))
+
 # Check if a switch qualifies for dense jump-table dispatch (>=4 integer arms, span <= 256, dense)
 # and return its jump-table metadata.
 def xa_be_a64_switch_jtbl_info(args, valtbl):
@@ -1403,7 +1407,7 @@ def xa_be_a64_parcopies_need_tmp_p(pcs):
         return xa_be_a64_parcopies_need_tmp_p(tail(pcs))
 
 # Detect terminators (>8 GPR / >=2 FP tailcalls, jump-table switches, MV ret) that may need `x29` scratch slots.
-def xa_be_a64_term_may_use_tmp_p(tm, valtbl):
+def xa_be_a64_term_may_use_tmp_p(tm, valtbl, nojt):
     if (tm is None):
         return None
     else:
@@ -1429,7 +1433,7 @@ def xa_be_a64_term_may_use_tmp_p(tm, valtbl):
                         pairp(args) and
                         (
                             al_bool((not al_eq(xa_air_v_op_tag(head(args)), sym("var")))) or
-                            al_bool((not (xa_be_a64_switch_jtbl_info(args, valtbl) is None)))
+                            al_bool((not (xa_be_leaf_nojt_jinfo(nojt, xa_be_a64_switch_jtbl_info(args, valtbl)) is None)))
                         )
                     )
                 ) or
@@ -1437,16 +1441,16 @@ def xa_be_a64_term_may_use_tmp_p(tm, valtbl):
             )
         )
 
-# Check whether any block terminator in a function may require frame scratch slots.
-def xa_be_a64_fn_uses_tmp_p(blks, i, n, valtbl):
+# Check whether any block terminator in a function may require frame scratch slots (nojt: a `leaf-nojt` fn).
+def xa_be_a64_fn_uses_tmp_p(blks, i, n, valtbl, nojt):
     if (i >= n):
         return None
     else:
         blk = xa_air_v_blk_at(blks, i)
-        if al_truthy(xa_be_a64_term_may_use_tmp_p(xa_air_blk_term(blk), valtbl)):
+        if al_truthy(xa_be_a64_term_may_use_tmp_p(xa_air_blk_term(blk), valtbl, nojt)):
             return True
         else:
-            return xa_be_a64_fn_uses_tmp_p(blks, al_wrap((i + 1)), n, valtbl)
+            return xa_be_a64_fn_uses_tmp_p(blks, al_wrap((i + 1)), n, valtbl, nojt)
 
 # Build a lookup set of vreg ids with valid live-interval starts (filtering unused params/defs).
 def xa_be_a64_live_vids_map(ivs, m):
@@ -1650,7 +1654,7 @@ def xa_be_a64_build_frame_with_scan(air_fn, mfn, ra_res, vrep_m, fscan, force_fr
     frameless_p = (
         (
             al_bool((not al_truthy(xa_be_a64_parcopies_need_tmp_p(xa_air_ra_res_parcopies(ra_res))))) and
-            al_bool((not al_truthy(xa_be_a64_fn_uses_tmp_p(blks, 0, nb, xa_air_fn_valtbl(air_fn)))))
+            al_bool((not al_truthy(xa_be_a64_fn_uses_tmp_p(blks, 0, nb, xa_air_fn_valtbl(air_fn), xa_be_leaf_nojt_p(air_fn)))))
         )
         if al_truthy(can_frameless_base)
         else None

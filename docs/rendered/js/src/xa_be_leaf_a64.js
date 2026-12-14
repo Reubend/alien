@@ -2572,7 +2572,7 @@ function xaBeA64LeafRaTgtCs() {
 function xaBeA64LeafUCompilePlan(lfn, flbl, cSym, raTgt, plan) {
   const fm = mapPut(new Map(), xaAirFnName(lfn), [flbl, ""]);
   const cr = xaBeA64CompileFnWithTgtSvNhr(
-    lfn,
+    xaBeLeafNojtFn(lfn, true),
     fm,
     xaBeLeafCtxDataMap(cSym, plan),
     xaCmodNew(),

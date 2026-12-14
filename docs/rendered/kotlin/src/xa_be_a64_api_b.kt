@@ -1861,7 +1861,7 @@ fun xaBeA64CollectJtblBlks(blks: Any?, i: Any?, n: Any?, airFn: Any?, ctx0: Any?
         val blk = xaAirVBlkAt(blks, i)
         val tm = xaAirBlkTerm(blk)
         if (tm != null && xaBeA64OpStr(xaAirTermOp(tm)) == "switch") {
-            val jinfo = xaBeA64SwitchJtblInfo(xaAirTermArgs(tm), xaAirFnValtbl(airFn))
+            val jinfo = xaBeA64SwitchJtblInfoFn(airFn, xaAirTermArgs(tm), xaAirFnValtbl(airFn))
             if (jinfo == null) {
                 return xaBeA64CollectJtblBlks(blks, i + 1L, n, airFn, ctx0, jmap, cmod)
             } else {

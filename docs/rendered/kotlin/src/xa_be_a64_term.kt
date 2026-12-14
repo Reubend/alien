@@ -2095,7 +2095,7 @@ fun xaBeA64LowerTerm(bid: Any?, term: Any?, nextBid: Any?, airFn: Any?, ctx: Any
                 }
             }
             opstr == "switch" -> {
-                val jinfo = xaBeA64SwitchJtblInfo(args, valtbl)
+                val jinfo = xaBeA64SwitchJtblInfoFn(airFn, args, valtbl)
                 if (jinfo != null) {
                     return xaBeA64EmitSwitchJtbl(bid, jinfo, nextBid, airFn, ctx, st)
                 } else {

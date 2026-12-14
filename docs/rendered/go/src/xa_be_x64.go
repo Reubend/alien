@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 195 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 196 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1647,6 +1647,11 @@ func xaBeX64SwitchJtblScan(arms any, scrutValP any, mn any, mx any, n any) any {
 	}
 }
 
+// Jump-table metadata of a switch in air-fn, or nil for a small switch of a `leaf-nojt` clone (compare chain instead).
+func xaBeX64SwitchJtblInfoFn(airFn any, args any, valtbl any) any {
+	return xaBeLeafNojtJinfo(xaBeLeafNojtP(airFn), xaBeX64SwitchJtblInfo(args, valtbl))
+}
+
 // Decide whether a switch terminator qualifies for dense jump-table lowering
 // (>=4 integer arms, span <= 256, density <= 2*n + 8) and extract its dispatch descriptor.
 func xaBeX64SwitchJtblInfo(args any, valtbl any) any {
@@ -2116,7 +2121,7 @@ func xaBeX64InstMayUseTmpP(ins any) any {
 
 // Conservatively detect terminators (multi-arg tailcalls, jump-table switches, MV ret)
 // that may require rbp-relative scratch slots.
-func xaBeX64TermMayUseTmpP(tm any, valtbl any) any {
+func xaBeX64TermMayUseTmpP(tm any, valtbl any, nojt any) any {
 	if (tm == nil) {
 		return nil
 	} else {
@@ -2141,7 +2146,7 @@ func xaBeX64TermMayUseTmpP(tm any, valtbl any) any {
 				return ((alEqual(op, "switch") &&
 						pairp(args) &&
 						((!(alEq(xaAirVOpTag(alHead(args)), alSym("var")))) ||
-							(!(xaBeX64SwitchJtblInfo(args, valtbl) == nil)))) ||
+							(!(xaBeLeafNojtJinfo(nojt, xaBeX64SwitchJtblInfo(args, valtbl)) == nil)))) ||
 					(alEqual(op, "ret") && (xaListLen(args) > 1)))
 			},
 		)
@@ -2159,18 +2164,19 @@ func xaBeX64BlkUsesTmpP(insts any, i any, n any) any {
 	}
 }
 
-// Check whether any block or terminator in a function may require rbp-relative scratch slots.
-func xaBeX64FnUsesTmpP(blks any, i any, n any, valtbl any) any {
+// Check whether any block or terminator in a function may require rbp-relative scratch slots (nojt: a `leaf-nojt` fn,
+// whose small switches lower without jump tables; see xa-be-x64-switch-jtbl-info-fn).
+func xaBeX64FnUsesTmpP(blks any, i any, n any, valtbl any, nojt any) any {
 	if (i >= n) {
 		return nil
 	} else {
 		blk := xaAirVBlkAt(blks, i)
 		insts := xaAirBlkInsts(blk)
 		if (alTruthy(xaBeX64BlkUsesTmpP(insts, 0, xaAirVNinsts(insts))) ||
-			alTruthy(xaBeX64TermMayUseTmpP(xaAirBlkTerm(blk), valtbl))) {
+			alTruthy(xaBeX64TermMayUseTmpP(xaAirBlkTerm(blk), valtbl, nojt))) {
 			return true
 		} else {
-			return xaBeX64FnUsesTmpP(blks, alWrap((i + 1)), n, valtbl)
+			return xaBeX64FnUsesTmpP(blks, alWrap((i + 1)), n, valtbl, nojt)
 		}
 	}
 }
@@ -2480,7 +2486,7 @@ func xaBeX64BuildFrameOpts(airFn any, mfn any, raRes any, vrepM any, framelessMo
 											return ((alHead(pk) <= 6) && (alTail(pk) < 2))
 										}(),
 										func() any {
-											return (!(alTruthy(xaBeX64FnUsesTmpP(blks, 0, nb, valtbl))))
+											return (!(alTruthy(xaBeX64FnUsesTmpP(blks, 0, nb, valtbl, xaBeLeafNojtP(airFn)))))
 										},
 									)
 								},

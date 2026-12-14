@@ -1,0 +1,213 @@
+#!/usr/bin/env alien-run
+;;; tests/multi_target/leaf_switch_test.aln -- dense `case` exports reach the TC-free leaf clone.
+;;;
+;;; A dense `case` lowers to an AIR `switch`, which the general backends emit as a jump table. Leaf clones get the
+;;; `leaf-nojt` attribute while their jump-table switches total at most 16 arms and none lies on a CFG cycle; those
+;;; switches then use the compare chain, which the clone checks (no cmod data, no indirect branch) admit. Otherwise the
+;;; jump tables stay and the export keeps the general path.
+;;; Checks:
+;;;   1. Structural (llvm-nm or nm), on x86-64 Linux (-O1, -O2, -O2 --verify-ir), AArch64 Linux (-O1, -O2), Android
+;;;      x86-64 and Windows x64: fast clones for dense10, sparse, negk, nested, isvowel, dense16 (16 arms, span 31),
+;;;      mixsw (16-arm dense plus a sparse case) and loopct (loop over a sparse case); none for dense17, wide24, two9
+;;;      (two 9-arm cases), loopsw (loop over a dense case) or armlp (back edges only through switch arms). Ordinary
+;;;      dense cases in standalone x86-64 and AArch64 binaries keep their jump tables, and parsed AIR cannot carry the
+;;;      attribute.
+;;;   2. Runtime (Linux x86-64 host with gcc), at -O1 and -O2: dense10, sparse, negk, nested, isvowel, wide24, dense16
+;;;      and mixsw against C reference code for keys -300..300 (every sparse and mixsw key included) plus out-of-range
+;;;      64-bit inputs, loopsw and loopct for n = 0, 37, 74, ... 999; and a stack-canary probe proving that in-range calls
+;;;      of dense10, negk, sparse and dense16 run the fast clone and out-of-range calls the general path.
+;;; Usage: build/alien-run --lib-dir lib tests/multi_target/leaf_switch_test.aln
+
+(import str :as s)
+(import sh :as sh)
+
+;; Fixture: dense, sparse, negative, nested, bool-result, 16/17/24-arm, two-switch, looping (with a non-jump-table loop
+;; control) and dense-plus-sparse case exports.
+(def- fixture-src () -> str
+  (cat "(def dense10 ((x int)) -> int\n"
+       "  (case x (0 11) (1 23) (2 37) (3 41) (4 53) (5 67) (6 71) (7 83) (8 97) (9 101) (else 5)))\n"
+       "(export-c \"dense10\" dense10 ((x i64)) -> i64 :on-error -9)\n"
+       "(def sparse ((x int)) -> int\n"
+       "  (case x (1 2) (10 20) (100 200) (1000 2000) (10000 20000) (else -1)))\n"
+       "(export-c \"sparse\" sparse ((x i64)) -> i64 :on-error -9)\n"
+       "(def negk ((x int)) -> int\n"
+       "  (case x (-4 1) (-3 2) (-2 3) (-1 4) (0 5) (1 6) (2 7) (3 8) (else 0)))\n"
+       "(export-c \"negk\" negk ((x i64)) -> i64 :on-error -9)\n"
+       "(def nested ((x int) (y int)) -> int\n"
+       "  (case x (0 (case y (0 1) (1 2) (2 3) (3 4) (else 9))) (1 (+ y 100)) (2 (- y 100)) (3 (* y 3)) (4 7) (else (+ x y))))\n"
+       "(export-c \"nested\" nested ((x i32) (y i32)) -> i64 :on-error -9)\n"
+       "(def isvowel ((c int)) -> bool\n"
+       "  (case c (97 t) (101 t) (105 t) (111 t) (117 t) (else nil)))\n"
+       "(export-c \"isvowel\" isvowel ((c i32)) -> bool)\n"
+       "(def wide24 ((x int)) -> int\n"
+       "  (case x (0 1) (1 2) (2 3) (3 4) (4 5) (5 6) (6 7) (7 8) (8 9) (9 10) (10 11) (11 12) (12 13) (13 14) (14 15)\n"
+       "    (15 16) (16 17) (17 18) (18 19) (19 20) (20 21) (21 22) (22 23) (23 24) (else 0)))\n"
+       "(export-c \"wide24\" wide24 ((x i64)) -> i64 :on-error -9)\n"
+       "(def dense16 ((x int)) -> int (case x (0 1) (2 4) (4 7) (6 10) (8 13) (10 16) (12 19) (14 22) (16 25) (18 28) (20 31) (22 34) (24 37) (26 40) (28 43) (30 46) (else 0)))\n"
+       "(export-c \"dense16\" dense16 ((x i64)) -> i64 :on-error -9)\n"
+       "(def dense17 ((x int)) -> int (case x (0 1) (1 2) (2 3) (3 4) (4 5) (5 6) (6 7) (7 8) (8 9) (9 10) (10 11) (11 12) (12 13) (13 14) (14 15) (15 16) (16 17) (else 0)))\n"
+       "(export-c \"dense17\" dense17 ((x i64)) -> i64 :on-error -9)\n"
+       "(def two9 ((x int) (y int)) -> int (+ (case x (0 1) (1 2) (2 3) (3 4) (4 5) (5 6) (6 7) (7 8) (8 9) (else 0)) (case y (0 2) (1 3) (2 4) (3 5) (4 6) (5 7) (6 8) (7 9) (8 10) (else 0))))\n"
+       "(export-c \"two9\" two9 ((x i64) (y i64)) -> i64 :on-error -9)\n"
+       "(def- loopsw-go ((n i64) (acc i64)) -> i64 (if (fx<= n 0) acc (loopsw-go (fx- n 1) (fxand (fx+ acc (case n (0 1) (1 2) (2 3) (3 4) (4 5) (5 6) (6 7) (7 8) (8 9) (9 10) (10 11) (11 12) (12 13) (13 14) (14 15) (15 16) (else 1))) 1048575))))\n"
+       "(def loopsw ((n i64)) -> i64 (if (or (fx< n 0) (fx> n 100000)) -1 (loopsw-go n 0)))\n"
+       "(export-c \"loopsw\" loopsw ((n i32)) -> i64 :on-error -9)\n"
+       "(def- loopct-go ((n i64) (acc i64)) -> i64 (if (fx<= n 0) acc (loopct-go (fx- n 1) (fxand (fx+ acc (case n (1 5) (7 9) (900 2) (else 1))) 1048575))))\n"
+       "(def loopct ((n i64)) -> i64 (if (or (fx< n 0) (fx> n 100000)) -1 (loopct-go n 0)))\n"
+       "(export-c \"loopct\" loopct ((n i32)) -> i64 :on-error -9)\n"
+       "(def- armlp-go ((n i64) (acc i64)) -> i64 (case n (0 acc) (1 (armlp-go (fx- n 1) (fxand (fx+ acc 3) 1048575))) (2 (armlp-go (fx- n 1) (fxand (fx+ acc 6) 1048575))) (3 (armlp-go (fx- n 1) (fxand (fx+ acc 9) 1048575))) (4 (armlp-go (fx- n 1) (fxand (fx+ acc 12) 1048575))) (5 (armlp-go (fx- n 1) (fxand (fx+ acc 15) 1048575))) (6 (armlp-go (fx- n 1) (fxand (fx+ acc 18) 1048575))) (7 (armlp-go (fx- n 1) (fxand (fx+ acc 21) 1048575))) (8 (armlp-go (fx- n 1) (fxand (fx+ acc 24) 1048575))) (9 (armlp-go (fx- n 1) (fxand (fx+ acc 27) 1048575))) (10 (armlp-go (fx- n 1) (fxand (fx+ acc 30) 1048575))) (11 (armlp-go (fx- n 1) (fxand (fx+ acc 33) 1048575))) (12 (armlp-go (fx- n 1) (fxand (fx+ acc 36) 1048575))) (13 (armlp-go (fx- n 1) (fxand (fx+ acc 39) 1048575))) (14 (armlp-go (fx- n 1) (fxand (fx+ acc 42) 1048575))) (15 (armlp-go (fx- n 1) (fxand (fx+ acc 45) 1048575))) (else -1)))\n"
+       "(def armlp ((n i64)) -> i64 (if (or (fx< n 0) (fx> n 15)) -1 (armlp-go n 0)))\n"
+       "(export-c \"armlp\" armlp ((n i32)) -> i64 :on-error -9)\n"
+       "(def mixsw ((x int) (y int)) -> int\n"
+       "  (+ (case x (0 1) (2 4) (4 7) (6 10) (8 13) (10 16) (12 19) (14 22) (16 25) (18 28) (20 31) (22 34) (24 37) (26 40) (28 43) (30 46) (else 0)) (case y (3 1) (700 2) (90000 3) (5000000 4) (77 5) (123456 6) (999 7) (else 0))))\n"
+       "(export-c \"mixsw\" mixsw ((x i64) (y i64)) -> i64 :on-error -9)\n"))
+
+;; C host: compare every export against reference C code over -300..300 and a set of out-of-range inputs.
+(def- host-c () -> str
+  (cat "#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\n"
+       "int32_t alien_lib_init(void);\nint64_t dense10(int64_t);\nint64_t sparse(int64_t);\nint64_t negk(int64_t);\n"
+       "int64_t nested(int32_t,int32_t);\nbool isvowel(int32_t);\nint64_t wide24(int64_t);\nint64_t dense16(int64_t);\n"
+       "int64_t mixsw(int64_t,int64_t);\nint64_t loopsw(int32_t);\nint64_t loopct(int32_t);\n"
+       "static int64_t r_mix(int64_t x,int64_t y){int64_t a=(x>=0&&x<=30&&(x%2)==0)?(3*(x/2)+1):0; int64_t b=0;\n"
+       "  switch(y){case 3:b=1;break;case 700:b=2;break;case 90000:b=3;break;case 5000000:b=4;break;case 77:b=5;break;case 123456:b=6;break;case 999:b=7;break;default:b=0;} return a+b;}\n"
+       "static int64_t r_loop(int64_t n,int dense){int64_t acc=0; for(int64_t k=n;k>0;k--){int64_t v=1;\n"
+       "  if(dense){ if(k<16) v=k+1; } else { if(k==1) v=5; else if(k==7) v=9; else if(k==900) v=2; } acc=(acc+v)&1048575;} return acc;}\n"
+       "/* probe(fn, a): fill 512 B below the call with a canary, call fn(a), return 1 when the canary was overwritten. */\n"
+       "extern int64_t probe(void *fn, int64_t a);\n"
+       "__asm__(\".text\\n.globl probe\\n.type probe,@function\\nprobe:\\n  pushq %rbx\\n  movq %rdi, %rax\\n  movq %rsi, %rdi\\n\"\n"
+       "  \"  movabsq $0x5a5a5a5a5a5a5a5a, %r10\\n  leaq -512(%rsp), %r11\\n  leaq -16(%rsp), %rcx\\n\"\n"
+       "  \"1:\\n  movq %r10, (%r11)\\n  addq $8, %r11\\n  cmpq %rcx, %r11\\n  jbe 1b\\n  callq *%rax\\n\"\n"
+       "  \"  xorl %ebx, %ebx\\n  movabsq $0x5a5a5a5a5a5a5a5a, %r10\\n  leaq -512(%rsp), %r11\\n  leaq -16(%rsp), %rcx\\n\"\n"
+       "  \"2:\\n  cmpq %r10, (%r11)\\n  je 3f\\n  movl $1, %ebx\\n3:\\n  addq $8, %r11\\n  cmpq %rcx, %r11\\n  jbe 2b\\n\"\n"
+       "  \"  movq %rbx, %rax\\n  popq %rbx\\n  ret\\n.size probe, .-probe\\n\");\n"
+       "static int64_t r_dense(int64_t x){static const int64_t t[10]={11,23,37,41,53,67,71,83,97,101};return (x>=0&&x<10)?t[x]:5;}\n"
+       "static int64_t r_sparse(int64_t x){switch(x){case 1:return 2;case 10:return 20;case 100:return 200;case 1000:return 2000;case 10000:return 20000;default:return -1;}}\n"
+       "static int64_t r_negk(int64_t x){return (x>=-4&&x<=3)?x+5:0;}\n"
+       "static int64_t r_nested(int64_t x,int64_t y){switch(x){case 0:return (y>=0&&y<=3)?y+1:9;case 1:return y+100;case 2:return y-100;case 3:return y*3;case 4:return 7;default:return x+y;}}\n"
+       "static bool r_vowel(int64_t c){return c==97||c==101||c==105||c==111||c==117;}\n"
+       "int main(void){ if(alien_lib_init()!=0) return 2; long bad=0, n=0;\n"
+       "  for(int64_t x=-300;x<=300;x++){ n+=6; bad+=dense10(x)!=r_dense(x); bad+=sparse(x)!=r_sparse(x);\n"
+       "    bad+=sparse(x*37)!=r_sparse(x*37); bad+=wide24(x)!=((x>=0&&x<24)?x+1:0);\n"
+       "    n++; bad+=dense16(x)!=((x>=0&&x<=30&&(x%2)==0)?(3*(x/2)+1):0);\n"
+       "    n+=6; bad+=mixsw(x,x)!=r_mix(x,x); bad+=mixsw(x,700)!=r_mix(x,700); bad+=mixsw(-x,123456)!=r_mix(-x,123456);\n"
+       "    bad+=mixsw(x,999)!=r_mix(x,999); bad+=mixsw(x,90000)!=r_mix(x,90000); bad+=mixsw(x,5000000)!=r_mix(x,5000000);\n"
+       "    bad+=negk(x)!=r_negk(x); bad+=isvowel((int32_t)x)!=r_vowel(x);\n"
+       "    for(int32_t y=-5;y<=5;y++){ n++; bad+=nested((int32_t)(x%7),y)!=r_nested(x%7,y);} }\n"
+       "  n+=2; bad+=sparse(10000)!=20000; bad+=sparse(1000)!=2000;\n"
+       "  for(int32_t m=0;m<=1000;m+=37){ n+=2; bad+=loopsw(m)!=r_loop(m,1); bad+=loopct(m)!=r_loop(m,0); }\n"
+       "  long fast=0, slow=0; void *fl[4]={(void*)dense10,(void*)negk,(void*)sparse,(void*)dense16};\n"
+       "  for(int k=0;k<4;k++){ for(int64_t x=-3;x<12;x++){ fast+=probe(fl[k],x)==0; } slow+=probe(fl[k],INT64_MAX)==1; }\n"
+       "  printf(\"FASTCALLS %ld/60 SLOWCALLS %ld/4\\n\",fast,slow);\n"
+       "  int64_t big[6]={INT64_MIN,INT64_MAX,(int64_t)1<<60,-((int64_t)1<<60),(int64_t)1<<61,-((int64_t)1<<61)-1};\n"
+       "  for(int i=0;i<6;i++){ n+=3; bad+=dense10(big[i])!=5; bad+=sparse(big[i])!=-1; bad+=negk(big[i])!=0; }\n"
+       "  printf(\"CHECKED %ld BAD %ld\\n\",n,bad); return bad!=0||fast!=60||slow!=4; }\n"))
+
+;; Count one check: print PASS/FAIL and return the updated (pass . fail) pair.
+(def- check ((st (pair i64 i64)) (ok bool) (name str) (detail str)) -> (pair i64 i64) !io
+  (if ok
+    (progn (print (cat "[PASS] " name)) (cons (fx+ (car st) 1) (cdr st)))
+    (progn (print-err (cat "[FAIL] " name ": " detail)) (cons (car st) (fx+ (cdr st) 1)))))
+
+;; Symbol listing of obj from llvm-nm (preferred) or nm, or "" when neither works.
+(def- syms ((obj str)) -> str (!io !fs-ro !exec)
+  (let* ((ln (or (sh/which "llvm-nm") (if (fx= (at (sh/exec-cmd (list "test" "-x" "/opt/llvm/bin/llvm-nm") "") 0) 0) "/opt/llvm/bin/llvm-nm" nil)))
+         (r (if (null ln) (vec 1 "" "") (sh/exec-cmd (list ln obj) ""))))
+    (if (fx= (at r 0) 0)
+      (at r 1)
+      (let ((nm (sh/which "nm")))
+        (if (null nm) "" (at (sh/exec-cmd (list nm obj) "") 1))))))
+
+;; True when the symbol listing carries a fast clone for every export.
+(def- all-fast-p ((ls str)) -> bool
+  (and (s/contains ls "xa_lf_fast_dense10") (s/contains ls "xa_lf_fast_sparse") (s/contains ls "xa_lf_fast_negk")
+       (s/contains ls "xa_lf_fast_nested") (s/contains ls "xa_lf_fast_isvowel") (s/contains ls "xa_lf_fast_dense16")
+       (s/contains ls "xa_lf_fast_mixsw") (s/contains ls "xa_lf_fast_loopct")))
+
+;; Build the fixture object for one flag set and check that every export has a fast clone.
+(def- obj-case ((wd str) (st (pair i64 i64)) (tag str) (flags (list str))) -> (pair i64 i64) (!io !fs-ro !fs !exec)
+  (let* ((o (sh/path-join wd (cat tag ".o")))
+         (r (sh/exec-cmd (append (list "build/alien" "--lib" "--caps" "ffi" "--strict-types" "--strict-c-abi"
+                                       "--file" (sh/path-join wd "sw.aln") "--out-obj" o) flags) ""))
+         (ls (if (fx= (at r 0) 0) (syms o) "")))
+    (cond
+      ((not (fx= (at r 0) 0)) (check st nil (cat tag " fixture builds") (at r 2)))
+      ((equal ls "") (progn (print (cat "[SKIP] " tag " fast-clone check: no nm tool")) st))
+      (t (check st (and (all-fast-p ls) (not (s/contains ls "xa_lf_fast_wide24")) (not (s/contains ls "xa_lf_fast_dense17"))
+                        (not (s/contains ls "xa_lf_fast_two9")) (not (s/contains ls "xa_lf_fast_loopsw"))
+                        (not (s/contains ls "xa_lf_fast_armlp")))
+           (cat tag ": dense/sparse/negative/nested/bool/16-arm/16+sparse/loop-control exports have xa_lf_fast_*; 17-arm, 24-arm, 2x9-arm, looping-dense and arm-back-edge do not") ls)))))
+
+;; Runtime parity of the fixture at one optimization level on the Linux x86-64 host.
+(def- run-case ((wd str) (st (pair i64 i64)) (gcc str) (opt str)) -> (pair i64 i64) (!io !fs-ro !fs !exec)
+  (let* ((o (sh/path-join wd (cat "rt" opt ".o")))
+         (exe (sh/path-join wd (cat "rt" opt)))
+         (c1 (sh/exec-cmd (list "build/alien" opt "--lib" "--caps" "ffi" "--strict-types" "--strict-c-abi"
+                                "--file" (sh/path-join wd "sw.aln") "--out-obj" o) ""))
+         (c2 (if (fx= (at c1 0) 0)
+               (sh/exec-cmd (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" (sh/path-join wd "host.c") o "-lpthread" "-lm" "-o" exe) "")
+               c1))
+         (r (if (fx= (at c2 0) 0) (sh/exec-cmd (list exe) "") c2)))
+    (check st (and (fx= (at r 0) 0) (s/contains (at r 1) "BAD 0") (s/contains (at r 1) "FASTCALLS 60/60")
+                   (s/contains (at r 1) "SLOWCALLS 4/4"))
+      (cat "x86-64 " opt ": 9,000+ results equal the C reference, in-range calls run the fast clone, out-of-range calls the general path")
+      (cat (at r 1) (at r 2)))))
+
+;; The jump table stays on for ordinary code: a dense `case` in a standalone x86-64 binary dispatches indirectly.
+(def- general-case ((wd str) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !fs !exec)
+  (let* ((src (sh/path-join wd "gen.aln"))
+         (exe (sh/path-join wd "gen"))
+         (_w (write-file src (cat "(def pick ((x int)) -> int\n"
+                                  "  (case x (0 11) (1 23) (2 37) (3 41) (4 53) (5 67) (6 71) (7 83) (8 97) (9 101) (else 5)))\n"
+                                  "(def main () -> int !io (progn (print (pick (string-length (str (sys-time-ns))))) 0))\n")))
+         (c (sh/exec-cmd (list "build/alien" "-O2" "-g" "--file" src "--out-elf" exe) ""))
+         (od (sh/which "objdump")))
+    (cond
+      ((not (fx= (at c 0) 0)) (check st nil "general dense case builds" (at c 2)))
+      ((null od) (progn (print "[SKIP] general jump-table check: objdump not found") st))
+      (t (let* ((b (fn-body (at (sh/exec-cmd (list od "-d" "--no-show-raw-insn" exe) "") 1) "pick"))
+                (st1 (check st (or (s/contains b "jmp    *") (s/contains b "jmpq   *")) "ordinary x86-64 dense case still uses the jump table" b))
+                (ea (sh/path-join wd "gen_a64"))
+                (ca (sh/exec-cmd (list "build/alien" "-O2" "-g" "--target" "aarch64-linux" "--file" src "--out-elf" ea) ""))
+                (lod (or (sh/which "llvm-objdump") (if (fx= (at (sh/exec-cmd (list "test" "-x" "/opt/llvm/bin/llvm-objdump") "") 0) 0) "/opt/llvm/bin/llvm-objdump" nil))))
+           (cond
+             ((not (fx= (at ca 0) 0)) (check st1 nil "general AArch64 dense case builds" (at ca 2)))
+             ((null lod) (progn (print "[SKIP] AArch64 jump-table check: llvm-objdump not found") st1))
+             (t (let ((ba (fn-body (at (sh/exec-cmd (list lod "-d" ea) "") 1) "pick")))
+                  (check st1 (s/contains ba "br\tx") "ordinary AArch64 dense case still uses the jump table" ba)))))))))
+
+;; Disassembly text of function fname in dis (header line to the next blank line), or "".
+(def- fn-body ((dis str) (fname str)) -> str
+  (let ((i (s/index-of dis (cat "<" fname ">:"))))
+    (if (fx< i 0)
+      ""
+      (let* ((rest (sub dis i (len dis)))
+             (j (s/index-of rest "\n\n")))
+        (if (fx< j 0) rest (sub rest 0 j))))))
+
+(def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
+  (let ((wd (sh/mktemp-dir "leaf_switch")))
+    (if (null wd)
+      (error "leaf_switch_test: mktemp-dir failed")
+      (let* ((_w1 (write-file (sh/path-join wd "sw.aln") (fixture-src)))
+             (_w2 (write-file (sh/path-join wd "host.c") (host-c)))
+             (st0 (cons 0 0))
+             (st1 (obj-case wd st0 "x86-64-linux -O2" (list "-O2" "--target" "x86-64-linux")))
+             (st2 (obj-case wd st1 "x86-64-linux -O1" (list "-O1" "--target" "x86-64-linux")))
+             (st3 (obj-case wd st2 "x86-64-linux -O2 --verify-ir" (list "-O2" "--verify-ir" "--target" "x86-64-linux")))
+             (st4 (obj-case wd st3 "aarch64-linux -O2" (list "-O2" "--target" "aarch64-linux")))
+             (st5 (obj-case wd st4 "aarch64-linux -O1" (list "-O1" "--target" "aarch64-linux")))
+             (st6 (obj-case wd st5 "x86_64-linux-android -O2" (list "-O2" "--target" "x86_64-linux-android")))
+             (st7 (obj-case wd st6 "x86-64-pc-windows-msvc -O2" (list "-O2" "--target" "x86-64-pc-windows-msvc")))
+             (st7b (let* ((fa (sh/path-join wd "r.air"))
+                          (_w (write-file fa "(air-module m (func f ((x i64)) -> (i64) (attrs leaf-nojt) (block b0 ((x i64)) (ret x))))\n"))
+                          (r (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-parse-str" "--file-arg" fa) "")))
+                     (check st7 (s/contains (at r 1) "reserved (leaf-nojt") "parsed AIR may not carry the leaf-nojt attribute" (at r 1))))
+             (st8 (general-case wd st7b))
+             (gcc (sh/which "gcc"))
+             (arch (s/trim (at (sh/exec-cmd (list "uname" "-m") "") 1)))
+             (st9 (if (or (null gcc) (not (equal arch "x86_64")))
+                    (progn (print "[SKIP] x86-64 runtime parity: needs gcc on a Linux x86-64 host") st8)
+                    (run-case wd (run-case wd st8 gcc "-O1") gcc "-O2")))
+             (_rm (sh/rm-rf wd)))
+        (print (cat "=== leaf_switch_test: PASS=" (str (car st9)) " FAIL=" (str (cdr st9)) " ==="))
+        (if (fx= (cdr st9) 0) 0 (error "leaf_switch_test failed"))))))

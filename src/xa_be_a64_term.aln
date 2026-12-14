@@ -1387,7 +1387,7 @@
                (xa-be-a64-emit (list 'movz 11 tg 0))
                (xa-be-a64-emit (list 'b "rt_tail_guard"))))))
         ((equal opstr "switch")
-         (let ((jinfo (xa-be-a64-switch-jtbl-info args valtbl)))
+         (let ((jinfo (xa-be-a64-switch-jtbl-info-fn air-fn args valtbl)))
            (if (not (null jinfo))
              (xa-be-a64-emit-switch-jtbl bid jinfo next-bid air-fn ctx st)
              (let* ((op-scrut (car args))

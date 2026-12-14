@@ -2845,7 +2845,7 @@ inline std::string al_string_downcase(std::string s) {
         return xa_be_a64_emit(al_list(al_sym("b"), "rt_tail_guard"), _x_th_3);
       }
     } else if (al_equal(opstr, "switch")) {
-      const auto jinfo = xa_be_a64_switch_jtbl_info(args, valtbl);
+      const auto jinfo = xa_be_a64_switch_jtbl_info_fn(air_fn, args, valtbl);
       if (!al_is_null(jinfo)) {
         return xa_be_a64_emit_switch_jtbl(bid, jinfo, next_bid, air_fn, ctx, st);
       } else {

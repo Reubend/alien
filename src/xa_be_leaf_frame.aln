@@ -34,6 +34,76 @@
 (def xa-be-leaf-ctx-data-map (c-sym plan)
   (put (map) 'xa-leaf-clone-ctx (vec 'leaf-ctx c-sym (xa-be-leaf-bail-lbl c-sym) plan)))
 
+;; lfn with the codegen-only `leaf-nojt` function attribute, added at the clone compile after the translation validator
+;; and the `("no-tc" "noguard")` attribute check: the backends lower its switches of at most xa-be-leaf-nojt-max-arms
+;; arms as compare chains instead of a jump table (whose table is cmod data the clone compile declines, and whose
+;; indirect branch the clone MIR checks reject), so a small dense `case` still compiles to a register-only clone.
+;; The attribute is added only while the jump-table switches of lfn total at most that many arms and none of them lies
+;; on a CFG cycle, so the converted switches add at most one maximal switch's worth of chained compares per call (switches
+;; that were compare chains already are unchanged); larger, more numerous or
+;; looping switches keep their jump tables (and so the general path), where the chains would cost more than the entry
+;; saves. a64-p picks the AArch64 jump-table rule. The clone stays subject to every independent MIR check.
+(def xa-be-leaf-nojt-fn (lfn a64-p)
+  (if (fx> (xa-be-leaf-nojt-arms (xa-air-fn-blocks lfn) 0 (xa-air-fn-valtbl lfn) a64-p 0) (xa-be-leaf-nojt-max-arms))
+    lfn
+    (xa-air-mk-fn (xa-air-fn-name lfn) (xa-air-fn-params lfn) (xa-air-fn-rets lfn) (xa-air-fn-effects lfn)
+      (xa-air-fn-caps lfn) (xa-air-fn-blocks lfn) (xa-air-fn-valtbl lfn) (xa-air-fn-valord lfn) (xa-air-fn-blkidx lfn)
+      (cons "leaf-nojt" (xa-air-fn-attrs lfn)))))
+
+;; Total arms of the jump-table switches in blocks i.. of bs (acc running), under the x86-64 or AArch64 rule; a
+;; jump-table switch on a CFG cycle counts as over budget. Stops at the first excess, so at most 4 cycle walks run
+;; (every jump-table switch has at least 4 arms).
+(def xa-be-leaf-nojt-arms (bs i valtbl a64-p acc)
+  (if (fx>= i (xa-air-v-nblks bs))
+    acc
+    (let* ((blk (xa-air-v-blk-at bs i))
+           (tm (xa-air-blk-term blk))
+           (ji (if (and (not (null tm)) (equal (str (xa-air-term-op tm)) "switch"))
+                 (if a64-p
+                   (xa-be-a64-switch-jtbl-info (xa-air-term-args tm) valtbl)
+                   (xa-be-x64-switch-jtbl-info (xa-air-term-args tm) valtbl))
+                 nil))
+           (nacc (if (null ji) acc (fx+ acc (xa-list-len (nth 4 ji))))))
+      (cond
+        ((fx> nacc (xa-be-leaf-nojt-max-arms)) nacc)
+        ((and (not (null ji))
+              (xa-be-leaf-nojt-reach-p bs (xa-be-leaf-nojt-bmap bs 0 (map)) (xa-be-leaf-nojt-succs tm) (map)
+                (xa-air-blk-name blk)))
+         (fx+ (xa-be-leaf-nojt-max-arms) 1))
+        (t (xa-be-leaf-nojt-arms bs (fx+ i 1) valtbl a64-p nacc))))))
+
+;; Map block name -> index for blocks i.. of bs.
+(def xa-be-leaf-nojt-bmap (bs i m)
+  (if (fx>= i (xa-air-v-nblks bs)) m (xa-be-leaf-nojt-bmap bs (fx+ i 1) (put m (xa-air-blk-name (xa-air-v-blk-at bs i)) i))))
+
+;; Successor block names of terminator tm (every jump, br and switch target; none for ret, trap or a missing term).
+(def xa-be-leaf-nojt-succs (tm)
+  (if (null tm) nil (xa-be-leaf-nojt-names (xa-be-leaf-iv-term-refs tm) nil)))
+(def xa-be-leaf-nojt-names (refs acc)
+  (if (null refs) acc (xa-be-leaf-nojt-names (cdr refs) (cons (nth 1 (car refs)) acc))))
+
+;; True when block target is reachable from the worklist of block names (seen: names already expanded). An unknown
+;; name counts as reaching target, so a malformed CFG keeps the jump tables.
+(def xa-be-leaf-nojt-reach-p (bs bmap work seen target)
+  (cond
+    ((null work) nil)
+    ((equal (car work) target) t)
+    ((has seen (car work)) (xa-be-leaf-nojt-reach-p bs bmap (cdr work) seen target))
+    ((not (has bmap (car work))) t)
+    (t (xa-be-leaf-nojt-reach-p bs bmap
+         (xa-append-fast (xa-be-leaf-nojt-succs (xa-air-blk-term (xa-air-v-blk-at bs (get bmap (car work))))) (cdr work))
+         (put seen (car work) t) target))))
+
+;; True when air-fn carries the `leaf-nojt` attribute set by xa-be-leaf-nojt-fn.
+(def xa-be-leaf-nojt-p (air-fn) (xa-air-v-has-attr-p (xa-air-fn-attrs air-fn) "leaf-nojt"))
+
+;; Most arms a `leaf-nojt` switch lowers as a compare chain, and most jump-table arms a clone may convert in total.
+(def xa-be-leaf-nojt-max-arms () 16)
+
+;; Jump-table metadata ji (arms in slot 4) as a `leaf-nojt` fn sees it: nil (compare chain) for small switches.
+(def xa-be-leaf-nojt-jinfo (nojt ji)
+  (if (and nojt (not (null ji)) (fx<= (xa-list-len (nth 4 ji)) (xa-be-leaf-nojt-max-arms))) nil ji))
+
 ;; The clone context `#(leaf-ctx c-sym bail-lbl plan)` carried by data-map, or nil outside a clone compile.
 (def xa-be-leaf-ctx-of (data-map)
   (if (and (mapp data-map) (has data-map 'xa-leaf-clone-ctx))
@@ -1063,7 +1133,7 @@
 ;; or nil (any compile error or `.rodata` cmod data declines).
 (def xa-be-x64-leaf-u-compile-plan (lfn flbl c-sym ra-tgt td plan)
   (let* ((fm (put (map) (xa-air-fn-name lfn) (list flbl "")))
-         (cr (xa-be-x64-compile-fn-ra-sv-td-nhr lfn fm (xa-be-leaf-ctx-data-map c-sym plan) (xa-cmod-new) nil t ra-tgt (map) td nil nil)))
+         (cr (xa-be-x64-compile-fn-ra-sv-td-nhr (xa-be-leaf-nojt-fn lfn nil) fm (xa-be-leaf-ctx-data-map c-sym plan) (xa-cmod-new) nil t ra-tgt (map) td nil nil)))
     (if (or (xa-air-err-p cr) (not (null (xa-cmod-xcmdata (nth 1 (cdr cr))))))
       nil
       (let* ((meta (nth 2 (cdr cr))) (homes (if (and (pairp meta) (fx> (xa-list-len meta) 5)) (nth 5 meta) nil)))

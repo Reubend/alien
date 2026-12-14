@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 195 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 196 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1901,6 +1901,11 @@ export function xaBeX64SwitchJtblScan(arms: unknown, scrutValP: unknown, mn: unk
   }
 }
 
+/** Jump-table metadata of a switch in air-fn, or nil for a small switch of a `leaf-nojt` clone (compare chain instead). */
+export function xaBeX64SwitchJtblInfoFn(airFn: unknown, args: unknown, valtbl: unknown): unknown {
+  return xaBeLeafNojtJinfo(xaBeLeafNojtP(airFn), xaBeX64SwitchJtblInfo(args, valtbl));
+}
+
 /**
  * Decide whether a switch terminator qualifies for dense jump-table lowering
  * (>=4 integer arms, span <= 256, density <= 2*n + 8) and extract its dispatch descriptor.
@@ -2511,7 +2516,7 @@ export function xaBeX64InstMayUseTmpP(ins: unknown): unknown {
  * Conservatively detect terminators (multi-arg tailcalls, jump-table switches, MV ret)
  * that may require rbp-relative scratch slots.
  */
-export function xaBeX64TermMayUseTmpP(tm: unknown, valtbl: unknown): unknown {
+export function xaBeX64TermMayUseTmpP(tm: unknown, valtbl: unknown, nojt: unknown): unknown {
   if ((tm === null)) {
     return null;
   } else {
@@ -2537,7 +2542,7 @@ export function xaBeX64TermMayUseTmpP(tm: unknown, valtbl: unknown): unknown {
             pairp(args) &&
             (
               al_bool((!(al_eq(xaAirVOpTag(head(args)), sym("var"))))) ||
-              al_bool((!(xaBeX64SwitchJtblInfo(args, valtbl) === null)))
+              al_bool((!(xaBeLeafNojtJinfo(nojt, xaBeX64SwitchJtblInfo(args, valtbl)) === null)))
             )
           )
         ) ||
@@ -2558,18 +2563,21 @@ export function xaBeX64BlkUsesTmpP(insts: unknown, i: unknown, n: unknown): unkn
   }
 }
 
-/** Check whether any block or terminator in a function may require rbp-relative scratch slots. */
-export function xaBeX64FnUsesTmpP(blks: unknown, i: unknown, n: unknown, valtbl: unknown): unknown {
+/**
+ * Check whether any block or terminator in a function may require rbp-relative scratch slots (nojt: a `leaf-nojt` fn,
+ * whose small switches lower without jump tables; see xa-be-x64-switch-jtbl-info-fn).
+ */
+export function xaBeX64FnUsesTmpP(blks: unknown, i: unknown, n: unknown, valtbl: unknown, nojt: unknown): unknown {
   if ((i >= n)) {
     return null;
   } else {
     const blk = xaAirVBlkAt(blks, i);
     const insts = xaAirBlkInsts(blk);
     if ((al_truthy(xaBeX64BlkUsesTmpP(insts, 0n, xaAirVNinsts(insts))) ||
-      al_truthy(xaBeX64TermMayUseTmpP(xaAirBlkTerm(blk), valtbl)))) {
+      al_truthy(xaBeX64TermMayUseTmpP(xaAirBlkTerm(blk), valtbl, nojt)))) {
       return true;
     } else {
-      return xaBeX64FnUsesTmpP(blks, al_wrap((i + 1n)), n, valtbl);
+      return xaBeX64FnUsesTmpP(blks, al_wrap((i + 1n)), n, valtbl, nojt);
     }
   }
 }
@@ -2875,7 +2883,7 @@ export function xaBeX64BuildFrameOpts(airFn: unknown, mfn: unknown, raRes: unkno
                   const pk = xaBeX64CountParamsKinds(xaAirFnParams(airFn), 0n, 0n);
                   return (al_bool((head(pk) <= 6n)) && al_bool((tail(pk) < 2n)));
                 })())
-                  ? al_bool((!(al_truthy(xaBeX64FnUsesTmpP(blks, 0n, nb, valtbl)))))
+                  ? al_bool((!(al_truthy(xaBeX64FnUsesTmpP(blks, 0n, nb, valtbl, xaBeLeafNojtP(airFn))))))
                   : null
               )
               : null

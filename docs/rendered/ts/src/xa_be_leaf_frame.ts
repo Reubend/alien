@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 131 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 140 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -62,6 +62,134 @@ export function xaBeLeafSlowLbl(cSym: unknown): unknown {
  */
 export function xaBeLeafCtxDataMap(cSym: unknown, plan: unknown): unknown {
   return mapPut(new Map(), sym("xa-leaf-clone-ctx"), [sym("leaf-ctx"), cSym, xaBeLeafBailLbl(cSym), plan]);
+}
+
+/**
+ * lfn with the codegen-only `leaf-nojt` function attribute, added at the clone compile after the translation validator
+ * and the `("no-tc" "noguard")` attribute check: the backends lower its switches of at most xa-be-leaf-nojt-max-arms
+ * arms as compare chains instead of a jump table (whose table is cmod data the clone compile declines, and whose
+ * indirect branch the clone MIR checks reject), so a small dense `case` still compiles to a register-only clone.
+ * The attribute is added only while the jump-table switches of lfn total at most that many arms and none of them lies
+ * on a CFG cycle, so the converted switches add at most one maximal switch's worth of chained compares per call (switches
+ * that were compare chains already are unchanged); larger, more numerous or
+ * looping switches keep their jump tables (and so the general path), where the chains would cost more than the entry
+ * saves. a64-p picks the AArch64 jump-table rule. The clone stays subject to every independent MIR check.
+ */
+export function xaBeLeafNojtFn(lfn: unknown, a64P: unknown): unknown {
+  if ((xaBeLeafNojtArms(xaAirFnBlocks(lfn), 0n, xaAirFnValtbl(lfn), a64P, 0n) > xaBeLeafNojtMaxArms())) {
+    return lfn;
+  } else {
+    return xaAirMkFn(
+      xaAirFnName(lfn),
+      xaAirFnParams(lfn),
+      xaAirFnRets(lfn),
+      xaAirFnEffects(lfn),
+      xaAirFnCaps(lfn),
+      xaAirFnBlocks(lfn),
+      xaAirFnValtbl(lfn),
+      xaAirFnValord(lfn),
+      xaAirFnBlkidx(lfn),
+      cons("leaf-nojt", xaAirFnAttrs(lfn))
+    );
+  }
+}
+
+/**
+ * Total arms of the jump-table switches in blocks i.. of bs (acc running), under the x86-64 or AArch64 rule; a
+ * jump-table switch on a CFG cycle counts as over budget. Stops at the first excess, so at most 4 cycle walks run
+ * (every jump-table switch has at least 4 arms).
+ */
+export function xaBeLeafNojtArms(bs: unknown, i: unknown, valtbl: unknown, a64P: unknown, acc: unknown): unknown {
+  if ((i >= xaAirVNblks(bs))) {
+    return acc;
+  } else {
+    const blk = xaAirVBlkAt(bs, i);
+    const tm = xaAirBlkTerm(blk);
+    const ji = (
+      ((!(tm === null)) && al_equal(al_str(xaAirTermOp(tm)), "switch"))
+        ? (
+          al_truthy(a64P)
+            ? xaBeA64SwitchJtblInfo(xaAirTermArgs(tm), valtbl)
+            : xaBeX64SwitchJtblInfo(xaAirTermArgs(tm), valtbl)
+        )
+        : null
+    );
+    const nacc = ((ji === null) ? acc : al_wrap((acc + xaListLen(nth(4n, ji)))));
+    if ((nacc > xaBeLeafNojtMaxArms())) {
+      return nacc;
+    } else if (((!(ji === null)) &&
+      al_truthy(xaBeLeafNojtReachP(bs, xaBeLeafNojtBmap(bs, 0n, new Map()), xaBeLeafNojtSuccs(tm), new Map(), xaAirBlkName(blk))))) {
+      return al_wrap((xaBeLeafNojtMaxArms() + 1n));
+    } else {
+      return xaBeLeafNojtArms(bs, al_wrap((i + 1n)), valtbl, a64P, nacc);
+    }
+  }
+}
+
+/** Map block name -> index for blocks i.. of bs. */
+export function xaBeLeafNojtBmap(bs: unknown, i: unknown, m: unknown): unknown {
+  if ((i >= xaAirVNblks(bs))) {
+    return m;
+  } else {
+    return xaBeLeafNojtBmap(bs, al_wrap((i + 1n)), mapPut(m, xaAirBlkName(xaAirVBlkAt(bs, i)), i));
+  }
+}
+
+/** Successor block names of terminator tm (every jump, br and switch target; none for ret, trap or a missing term). */
+export function xaBeLeafNojtSuccs(tm: unknown): unknown {
+  if ((tm === null)) {
+    return null;
+  } else {
+    return xaBeLeafNojtNames(xaBeLeafIvTermRefs(tm), null);
+  }
+}
+
+export function xaBeLeafNojtNames(refs: unknown, acc: unknown): unknown {
+  if ((refs === null)) {
+    return acc;
+  } else {
+    return xaBeLeafNojtNames(tail(refs), cons(nth(1n, head(refs)), acc));
+  }
+}
+
+/**
+ * True when block target is reachable from the worklist of block names (seen: names already expanded). An unknown
+ * name counts as reaching target, so a malformed CFG keeps the jump tables.
+ */
+export function xaBeLeafNojtReachP(bs: unknown, bmap: unknown, work: unknown, seen: unknown, target: unknown): unknown {
+  if ((work === null)) {
+    return null;
+  } else if (al_equal(head(work), target)) {
+    return true;
+  } else if (seen.has(head(work))) {
+    return xaBeLeafNojtReachP(bs, bmap, tail(work), seen, target);
+  } else if ((!bmap.has(head(work)))) {
+    return true;
+  } else {
+    return xaBeLeafNojtReachP(bs, bmap, xaAppendFast(
+      xaBeLeafNojtSuccs(xaAirBlkTerm(xaAirVBlkAt(bs, (bmap.get(head(work)) ?? null)))),
+      tail(work)
+    ), mapPut(seen, head(work), true), target);
+  }
+}
+
+/** True when air-fn carries the `leaf-nojt` attribute set by xa-be-leaf-nojt-fn. */
+export function xaBeLeafNojtP(airFn: unknown): unknown {
+  return xaAirVHasAttrP(xaAirFnAttrs(airFn), "leaf-nojt");
+}
+
+/** Most arms a `leaf-nojt` switch lowers as a compare chain, and most jump-table arms a clone may convert in total. */
+export function xaBeLeafNojtMaxArms(): unknown {
+  return 16n;
+}
+
+/** Jump-table metadata ji (arms in slot 4) as a `leaf-nojt` fn sees it: nil (compare chain) for small switches. */
+export function xaBeLeafNojtJinfo(nojt: unknown, ji: unknown): unknown {
+  if ((al_truthy(nojt) && (!(ji === null)) && (xaListLen(nth(4n, ji)) <= xaBeLeafNojtMaxArms()))) {
+    return null;
+  } else {
+    return ji;
+  }
 }
 
 /** The clone context `#(leaf-ctx c-sym bail-lbl plan)` carried by data-map, or nil outside a clone compile. */
@@ -2370,7 +2498,7 @@ export function xaBeX64LeafRaTgtCs(win64P: unknown): unknown {
 export function xaBeX64LeafUCompilePlan(lfn: unknown, flbl: unknown, cSym: unknown, raTgt: unknown, td: unknown, plan: unknown): unknown {
   const fm = mapPut(new Map(), xaAirFnName(lfn), [flbl, ""]);
   const cr = xaBeX64CompileFnRaSvTdNhr(
-    lfn,
+    xaBeLeafNojtFn(lfn, null),
     fm,
     xaBeLeafCtxDataMap(cSym, plan),
     xaCmodNew(),

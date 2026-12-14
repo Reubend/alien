@@ -4024,7 +4024,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_be_a64_leaf_u_compile_plan(auto lfn, auto flbl, auto c_sym, auto ra_tgt, auto plan) {
   const auto fm = al_put(AlMap{}, xa_air_fn_name(lfn), al_list(flbl, ""));
   const auto cr = xa_be_a64_compile_fn_with_tgt_sv_nhr(
-    lfn,
+    xa_be_leaf_nojt_fn(lfn, true),
     fm,
     xa_be_leaf_ctx_data_map(c_sym, plan),
     xa_cmod_new(),

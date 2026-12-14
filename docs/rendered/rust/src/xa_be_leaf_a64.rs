@@ -2261,7 +2261,7 @@ pub fn xa_be_a64_leaf_ra_tgt_cs() -> Val {
 pub fn xa_be_a64_leaf_u_compile_plan(lfn: Val, flbl: Val, c_sym: Val, ra_tgt: Val, plan: Val) -> Val {
     let fm = map_put(HashMap::new(), xa_air_fn_name(lfn), vec![flbl, ""]);
     let cr = xa_be_a64_compile_fn_with_tgt_sv_nhr(
-        lfn,
+        xa_be_leaf_nojt_fn(lfn, true),
         fm,
         xa_be_leaf_ctx_data_map(c_sym, plan),
         xa_cmod_new(),

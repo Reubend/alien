@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 131 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 140 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -469,6 +469,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
 
+[[nodiscard]] AlVal xa_be_leaf_nojt_arms(auto bs, auto i, auto valtbl, auto a64_p, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_nojt_bmap(auto bs, auto i, auto m);
+[[nodiscard]] AlVal xa_be_leaf_nojt_succs(auto tm);
+[[nodiscard]] AlVal xa_be_leaf_nojt_names(auto refs, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_nojt_reach_p(auto bs, auto bmap, auto work, auto seen, auto target);
+[[nodiscard]] AlVal xa_be_leaf_nojt_max_arms();
 [[nodiscard]] AlVal xa_be_leaf_tag_seg(auto xs, auto old, auto ops, auto tag);
 [[nodiscard]] AlVal xa_be_leaf_tag_seg_acc(auto xs, auto old, auto ops, auto tag, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_last(auto xs);
@@ -518,6 +524,154 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// `no-tc` attribute alone (privileged runtime routines carry it too) never enables `leaf_bail` lowering.
 [[nodiscard]] AlVal xa_be_leaf_ctx_data_map(auto c_sym, auto plan) {
   return al_put(AlMap{}, al_sym("xa-leaf-clone-ctx"), std::vector<AlVal>{al_sym("leaf-ctx"), c_sym, xa_be_leaf_bail_lbl(c_sym), plan});
+}
+
+/// lfn with the codegen-only `leaf-nojt` function attribute, added at the clone compile after the translation validator
+/// and the `("no-tc" "noguard")` attribute check: the backends lower its switches of at most xa-be-leaf-nojt-max-arms
+/// arms as compare chains instead of a jump table (whose table is cmod data the clone compile declines, and whose
+/// indirect branch the clone MIR checks reject), so a small dense `case` still compiles to a register-only clone.
+/// The attribute is added only while the jump-table switches of lfn total at most that many arms and none of them lies
+/// on a CFG cycle, so the converted switches add at most one maximal switch's worth of chained compares per call (switches
+/// that were compare chains already are unchanged); larger, more numerous or
+/// looping switches keep their jump tables (and so the general path), where the chains would cost more than the entry
+/// saves. a64-p picks the AArch64 jump-table rule. The clone stays subject to every independent MIR check.
+[[nodiscard]] AlVal xa_be_leaf_nojt_fn(auto lfn, auto a64_p) {
+  if (xa_be_leaf_nojt_arms(
+    xa_air_fn_blocks(lfn),
+    int64_t{0},
+    xa_air_fn_valtbl(lfn),
+    a64_p,
+    int64_t{0}
+  ) > xa_be_leaf_nojt_max_arms()) {
+    return lfn;
+  } else {
+    return xa_air_mk_fn(
+      xa_air_fn_name(lfn),
+      xa_air_fn_params(lfn),
+      xa_air_fn_rets(lfn),
+      xa_air_fn_effects(lfn),
+      xa_air_fn_caps(lfn),
+      xa_air_fn_blocks(lfn),
+      xa_air_fn_valtbl(lfn),
+      xa_air_fn_valord(lfn),
+      xa_air_fn_blkidx(lfn),
+      al_cons("leaf-nojt", xa_air_fn_attrs(lfn))
+    );
+  }
+}
+
+/// Total arms of the jump-table switches in blocks i.. of bs (acc running), under the x86-64 or AArch64 rule; a
+/// jump-table switch on a CFG cycle counts as over budget. Stops at the first excess, so at most 4 cycle walks run
+/// (every jump-table switch has at least 4 arms).
+[[nodiscard]] AlVal xa_be_leaf_nojt_arms(auto bs, auto i, auto valtbl, auto a64_p, auto acc) {
+  if (i >= xa_air_v_nblks(bs)) {
+    return acc;
+  } else {
+    const auto blk = xa_air_v_blk_at(bs, i);
+    const auto tm = xa_air_blk_term(blk);
+    const auto ji = [&]() -> AlVal {
+      if ((!al_is_null(tm)) && al_equal(al_str(xa_air_term_op(tm)), "switch")) {
+        if (al_truthy(a64_p)) {
+          return xa_be_a64_switch_jtbl_info(xa_air_term_args(tm), valtbl);
+        } else {
+          return xa_be_x64_switch_jtbl_info(xa_air_term_args(tm), valtbl);
+        }
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto nacc = al_if(al_is_null(ji), [&]() { return acc; }, [&]() { return al_fx_add(acc, xa_list_len(al_nth(int64_t{4}, ji))); });
+    if (nacc > xa_be_leaf_nojt_max_arms()) {
+      return nacc;
+    } else if ((!al_is_null(ji)) &&
+      al_truthy(xa_be_leaf_nojt_reach_p(
+        bs,
+        xa_be_leaf_nojt_bmap(bs, int64_t{0}, AlMap{}),
+        xa_be_leaf_nojt_succs(tm),
+        AlMap{},
+        xa_air_blk_name(blk)
+      ))) {
+      return al_fx_add(xa_be_leaf_nojt_max_arms(), int64_t{1});
+    } else {
+      return xa_be_leaf_nojt_arms(bs, al_fx_add(i, int64_t{1}), valtbl, a64_p, nacc);
+    }
+  }
+}
+
+/// Map block name -> index for blocks i.. of bs.
+[[nodiscard]] AlVal xa_be_leaf_nojt_bmap(auto bs, auto i, auto m) {
+  if (i >= xa_air_v_nblks(bs)) {
+    return m;
+  } else {
+    return xa_be_leaf_nojt_bmap(
+      bs,
+      al_fx_add(i, int64_t{1}),
+      al_put(m, xa_air_blk_name(xa_air_v_blk_at(bs, i)), i)
+    );
+  }
+}
+
+/// Successor block names of terminator tm (every jump, br and switch target; none for ret, trap or a missing term).
+[[nodiscard]] AlVal xa_be_leaf_nojt_succs(auto tm) {
+  if (al_is_null(tm)) {
+    return nullptr;
+  } else {
+    return xa_be_leaf_nojt_names(xa_be_leaf_iv_term_refs(tm), nullptr);
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_nojt_names(auto refs, auto acc) {
+  if (al_is_null(refs)) {
+    return acc;
+  } else {
+    return xa_be_leaf_nojt_names(al_tail(refs), al_cons(al_nth(int64_t{1}, al_head(refs)), acc));
+  }
+}
+
+/// True when block target is reachable from the worklist of block names (seen: names already expanded). An unknown
+/// name counts as reaching target, so a malformed CFG keeps the jump tables.
+[[nodiscard]] AlVal xa_be_leaf_nojt_reach_p(auto bs, auto bmap, auto work, auto seen, auto target) {
+  if (al_is_null(work)) {
+    return nullptr;
+  } else if (al_equal(al_head(work), target)) {
+    return true;
+  } else if (al_has(seen, al_head(work))) {
+    return xa_be_leaf_nojt_reach_p(bs, bmap, al_tail(work), seen, target);
+  } else if (!(al_has(bmap, al_head(work)))) {
+    return true;
+  } else {
+    return xa_be_leaf_nojt_reach_p(
+      bs,
+      bmap,
+      xa_append_fast(
+        xa_be_leaf_nojt_succs(xa_air_blk_term(xa_air_v_blk_at(bs, al_get(bmap, al_head(work))))),
+        al_tail(work)
+      ),
+      al_put(seen, al_head(work), true),
+      target
+    );
+  }
+}
+
+/// True when air-fn carries the `leaf-nojt` attribute set by xa-be-leaf-nojt-fn.
+[[nodiscard]] AlVal xa_be_leaf_nojt_p(auto air_fn) {
+  return xa_air_v_has_attr_p(xa_air_fn_attrs(air_fn), "leaf-nojt");
+}
+
+/// Most arms a `leaf-nojt` switch lowers as a compare chain, and most jump-table arms a clone may convert in total.
+[[nodiscard]] AlVal xa_be_leaf_nojt_max_arms() {
+  return int64_t{16};
+}
+
+/// Jump-table metadata ji (arms in slot 4) as a `leaf-nojt` fn sees it: nil (compare chain) for small switches.
+[[nodiscard]] AlVal xa_be_leaf_nojt_jinfo(auto nojt, auto ji) {
+  if (al_truthy(nojt) &&
+    (!al_is_null(ji)) &&
+    (xa_list_len(al_nth(int64_t{4}, ji)) <= xa_be_leaf_nojt_max_arms())) {
+    return nullptr;
+  } else {
+    return ji;
+  }
 }
 
 /// The clone context `#(leaf-ctx c-sym bail-lbl plan)` carried by data-map, or nil outside a clone compile.
@@ -3486,7 +3640,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_x64_leaf_u_compile_plan(auto lfn, auto flbl, auto c_sym, auto ra_tgt, auto td, auto plan) {
   const auto fm = al_put(AlMap{}, xa_air_fn_name(lfn), al_list(flbl, ""));
   const auto cr = xa_be_x64_compile_fn_ra_sv_td_nhr(
-    lfn,
+    xa_be_leaf_nojt_fn(lfn, nullptr),
     fm,
     xa_be_leaf_ctx_data_map(c_sym, plan),
     xa_cmod_new(),

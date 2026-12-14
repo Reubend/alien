@@ -767,7 +767,7 @@ pub fn xa_be_x64_scan_jtbl_targets(ord: Val, blks: Val, valtbl: Val, bmap: Val, 
                 let top = xa_air_term_op(tm);
                 (al_eq(top, sym("switch")) || (top.to_string() == "switch"))
             }))) {
-            let jinfo = xa_be_x64_switch_jtbl_info(xa_air_term_args(tm), valtbl);
+            let jinfo = xa_be_x64_switch_jtbl_info_fn(air_fn, xa_air_term_args(tm), valtbl);
             if jinfo.is_none() {
                 xa_be_x64_scan_jtbl_targets(tail(ord), blks, valtbl, bmap, bjoin_m, air_fn, ctx0, acc)
             } else {
@@ -2184,7 +2184,7 @@ pub fn xa_be_x64_lower_term(bid: Val, term: Val, next_bid: Val, air_fn: Val, ctx
             };
             xa_be_x64_emit_cc_br("ne", bid, tbref, fbref, next_bid, air_fn, ctx, st_tst)
         } else if (opstr == "switch") {
-            let jinfo = xa_be_x64_switch_jtbl_info(args, valtbl);
+            let jinfo = xa_be_x64_switch_jtbl_info_fn(air_fn, args, valtbl);
             if (!jinfo.is_none()) {
                 xa_be_x64_emit_switch_jtbl(bid, jinfo, next_bid, air_fn, ctx, st)
             } else {

@@ -2044,7 +2044,7 @@ func xaBeA64CollectJtblBlks(blks any, i any, n any, airFn any, ctx0 any, jmap an
 		blk := xaAirVBlkAt(blks, i)
 		tm := xaAirBlkTerm(blk)
 		if ((!(tm == nil)) && alEqual(xaBeA64OpStr(xaAirTermOp(tm)), "switch")) {
-			jinfo := xaBeA64SwitchJtblInfo(xaAirTermArgs(tm), xaAirFnValtbl(airFn))
+			jinfo := xaBeA64SwitchJtblInfoFn(airFn, xaAirTermArgs(tm), xaAirFnValtbl(airFn))
 			if (jinfo == nil) {
 				return xaBeA64CollectJtblBlks(blks, alWrap((i + 1)), n, airFn, ctx0, jmap, cmod)
 			} else {

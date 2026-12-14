@@ -2608,7 +2608,7 @@ xa_be_a64_leaf_ra_tgt_cs() ->
 xa_be_a64_leaf_u_compile_plan(Lfn, Flbl, CSym, RaTgt, Plan) ->
     Fm = al_put(#{}, xa_air_fn_name(Lfn), [Flbl, ""]),
     Cr = xa_be_a64_compile_fn_with_tgt_sv_nhr(
-        Lfn,
+        xa_be_leaf_nojt_fn(Lfn, true),
         Fm,
         xa_be_leaf_ctx_data_map(CSym, Plan),
         xa_cmod_new(),

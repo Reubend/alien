@@ -2288,7 +2288,7 @@ xa_be_a64_lower_term(Bid, Term, NextBid, AirFn, Ctx, St) ->
                                     xa_be_a64_emit([b, "rt_tail_guard"], _Th3)
                             end;
                             false -> case (Opstr =:= "switch") of
-                                true -> Jinfo = xa_be_a64_switch_jtbl_info(Args, Valtbl),
+                                true -> Jinfo = xa_be_a64_switch_jtbl_info_fn(AirFn, Args, Valtbl),
                                 case (not (Jinfo =:= nil orelse Jinfo =:= [])) of
                                     true -> xa_be_a64_emit_switch_jtbl(Bid, Jinfo, NextBid, AirFn, Ctx, St);
                                     false ->

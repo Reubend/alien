@@ -868,7 +868,7 @@ fun xaBeX64ScanJtblTargets(ord: Any?, blks: Any?, valtbl: Any?, bmap: Any?, bjoi
                 val top = xaAirTermOp(tm)
                 (top == "switch" || top.toString() == "switch")
             }) {
-            val jinfo = xaBeX64SwitchJtblInfo(xaAirTermArgs(tm), valtbl)
+            val jinfo = xaBeX64SwitchJtblInfoFn(airFn, xaAirTermArgs(tm), valtbl)
             if (jinfo == null) {
                 return xaBeX64ScanJtblTargets(ord.second, blks, valtbl, bmap, bjoinM, airFn, ctx0, acc)
             } else {
@@ -2407,7 +2407,7 @@ fun xaBeX64LowerTerm(bid: Any?, term: Any?, nextBid: Any?, airFn: Any?, ctx: Any
                 return xaBeX64EmitCcBr("ne", bid, tbref, fbref, nextBid, airFn, ctx, stTst)
             }
             opstr == "switch" -> {
-                val jinfo = xaBeX64SwitchJtblInfo(args, valtbl)
+                val jinfo = xaBeX64SwitchJtblInfoFn(airFn, args, valtbl)
                 if (jinfo != null) {
                     return xaBeX64EmitSwitchJtbl(bid, jinfo, nextBid, airFn, ctx, st)
                 } else {

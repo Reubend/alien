@@ -879,7 +879,7 @@ xa_be_x64_scan_jtbl_targets(Ord, Blks, Valtbl, Bmap, BjoinM, AirFn, Ctx0, Acc) -
                     ((Top =:= switch) orelse (al_str(Top) =:= "switch"))
                 end)) of
                 true ->
-                    Jinfo = xa_be_x64_switch_jtbl_info(xa_air_term_args(Tm), Valtbl),
+                    Jinfo = xa_be_x64_switch_jtbl_info_fn(AirFn, xa_air_term_args(Tm), Valtbl),
                     case (Jinfo =:= nil orelse Jinfo =:= []) of
                         true -> xa_be_x64_scan_jtbl_targets(al_cdr(Ord), Blks, Valtbl, Bmap, BjoinM, AirFn, Ctx0, Acc);
                         false ->
@@ -2531,7 +2531,7 @@ xa_be_x64_lower_term(Bid, Term, NextBid, AirFn, Ctx, St) ->
                     end,
                     xa_be_x64_emit_cc_br("ne", Bid, Tbref, Fbref, NextBid, AirFn, Ctx, StTst);
                     false -> case (Opstr =:= "switch") of
-                        true -> Jinfo = xa_be_x64_switch_jtbl_info(Args, Valtbl),
+                        true -> Jinfo = xa_be_x64_switch_jtbl_info_fn(AirFn, Args, Valtbl),
                         case (not (Jinfo =:= nil orelse Jinfo =:= [])) of
                             true -> xa_be_x64_emit_switch_jtbl(Bid, Jinfo, NextBid, AirFn, Ctx, St);
                             false ->

@@ -1916,7 +1916,7 @@ xa_be_a64_collect_jtbl_blks(Blks, I, N, AirFn, Ctx0, Jmap, Cmod) ->
             case ((not (Tm =:= nil orelse Tm =:= [])) andalso
                 (xa_be_a64_op_str(xa_air_term_op(Tm)) =:= "switch")) of
                 true ->
-                    Jinfo = xa_be_a64_switch_jtbl_info(xa_air_term_args(Tm), xa_air_fn_valtbl(AirFn)),
+                    Jinfo = xa_be_a64_switch_jtbl_info_fn(AirFn, xa_air_term_args(Tm), xa_air_fn_valtbl(AirFn)),
                     case (Jinfo =:= nil orelse Jinfo =:= []) of
                         true -> xa_be_a64_collect_jtbl_blks(Blks, al_wrap((I + 1)), N, AirFn, Ctx0, Jmap, Cmod);
                         false ->

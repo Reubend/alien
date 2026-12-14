@@ -1029,8 +1029,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(hd, "u32"));
 }
 
-/// Wave-13 internal function attributes (`wproof-body`, `wproof-calls`, `fpre`, `h-final`, `mod-local`, `raw-mv`,
-/// `raw-f64-v2`, `closed-world`), rejected in parsed input as atoms and as list heads since `xa-air-v-has-tag-p` matches both shapes.
+/// Internal function attributes (`wproof-body`, `wproof-calls`, `fpre`, `h-final`, `mod-local`, `raw-mv`, `raw-f64-v2`,
+/// `closed-world`, and the leaf clone compile's `leaf-nojt`), rejected in parsed input as atoms and as list heads since
+/// `xa-air-v-has-tag-p` matches both shapes.
 [[nodiscard]] bool xa_air_reserved_fn_attr_p(auto x) {
   const auto k = [&]() -> AlVal {
     if (al_is_pair(x) && al_truthy(xa_air_proper_list_p(x))) {
@@ -1048,7 +1049,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(k, "mod-local") ||
     al_equal(k, "raw-mv") ||
     al_equal(k, "raw-f64-v2") ||
-    al_equal(k, "closed-world"));
+    al_equal(k, "closed-world") ||
+    al_equal(k, "leaf-nojt"));
 }
 
 /// Rejects (attr k v) keys that have dedicated first-class clause syntax.

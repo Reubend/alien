@@ -1872,7 +1872,7 @@ func xaBeA64LowerTerm(_ bid: Any?, _ term: Any?, _ nextBid: Any?, _ airFn: Any?,
                 return xaBeA64Emit(["b", "rt_tail_guard"], __th_3)
             }
         } else if opstr == "switch" {
-            let jinfo = xaBeA64SwitchJtblInfo(args, valtbl)
+            let jinfo = xaBeA64SwitchJtblInfoFn(airFn, args, valtbl)
             if jinfo != nil {
                 return xaBeA64EmitSwitchJtbl(bid, jinfo, nextBid, airFn, ctx, st)
             } else {

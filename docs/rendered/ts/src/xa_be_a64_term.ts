@@ -1934,7 +1934,7 @@ export function xaBeA64LowerTerm(bid: unknown, term: unknown, nextBid: unknown, 
         return xaBeA64Emit([sym("b"), "rt_tail_guard"], __th_3);
       }
     } else if (al_equal(opstr, "switch")) {
-      const jinfo = xaBeA64SwitchJtblInfo(args, valtbl);
+      const jinfo = xaBeA64SwitchJtblInfoFn(airFn, args, valtbl);
       if ((!(jinfo === null))) {
         return xaBeA64EmitSwitchJtbl(bid, jinfo, nextBid, airFn, ctx, st);
       } else {

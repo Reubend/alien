@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 195 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 196 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -574,6 +574,7 @@ using XaBeX64Alist = std::vector<std::pair<K, V>>;
 
 [[nodiscard]] AlVal xa_be_x64_norm_qval_take(auto k, auto rem, auto valstk, auto acc);
 [[nodiscard]] AlVal xa_be_x64_rt_fixed_arity_2(auto rt_name);
+[[nodiscard]] AlVal xa_be_x64_switch_jtbl_info(auto args, auto valtbl);
 [[nodiscard]] AlVal xa_be_x64_insts_have_call_p(auto insts, auto i, auto n);
 [[nodiscard]] XaBeX64I64List xa_be_x64_fr_xmm_cands(auto fr);
 [[nodiscard]] AlVal xa_be_x64_vec_to_list(auto v);
@@ -2265,6 +2266,14 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   }
 }
 
+/// Jump-table metadata of a switch in air-fn, or nil for a small switch of a `leaf-nojt` clone (compare chain instead).
+[[nodiscard]] AlVal xa_be_x64_switch_jtbl_info_fn(auto air_fn, auto args, auto valtbl) {
+  return xa_be_leaf_nojt_jinfo(
+    xa_be_leaf_nojt_p(air_fn),
+    xa_be_x64_switch_jtbl_info(args, valtbl)
+  );
+}
+
 /// Decide whether a switch terminator qualifies for dense jump-table lowering
 /// (>=4 integer arms, span <= 256, density <= 2*n + 8) and extract its dispatch descriptor.
 [[nodiscard]] AlVal xa_be_x64_switch_jtbl_info(auto args, auto valtbl) {
@@ -2766,7 +2775,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
 
 /// Conservatively detect terminators (multi-arg tailcalls, jump-table switches, MV ret)
 /// that may require rbp-relative scratch slots.
-[[nodiscard]] AlVal xa_be_x64_term_may_use_tmp_p(auto tm, auto valtbl) {
+[[nodiscard]] AlVal xa_be_x64_term_may_use_tmp_p(auto tm, auto valtbl, auto nojt) {
   if (al_is_null(tm)) {
     return nullptr;
   } else {
@@ -2791,7 +2800,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
         return ((al_equal(op, "switch") &&
             al_is_pair(args) &&
             ((!(al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var")))) ||
-              (!(al_is_null(xa_be_x64_switch_jtbl_info(args, valtbl)))))) ||
+              (!(al_is_null(xa_be_leaf_nojt_jinfo(nojt, xa_be_x64_switch_jtbl_info(args, valtbl))))))) ||
           (al_equal(op, "ret") && (xa_list_len(args) > int64_t{1})));
       }
     );
@@ -2809,18 +2818,19 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   }
 }
 
-/// Check whether any block or terminator in a function may require rbp-relative scratch slots.
-[[nodiscard]] AlVal xa_be_x64_fn_uses_tmp_p(auto blks, auto i, auto n, auto valtbl) {
+/// Check whether any block or terminator in a function may require rbp-relative scratch slots (nojt: a `leaf-nojt` fn,
+/// whose small switches lower without jump tables; see xa-be-x64-switch-jtbl-info-fn).
+[[nodiscard]] AlVal xa_be_x64_fn_uses_tmp_p(auto blks, auto i, auto n, auto valtbl, auto nojt) {
   if (i >= n) {
     return nullptr;
   } else {
     const auto blk = xa_air_v_blk_at(blks, i);
     const auto insts = xa_air_blk_insts(blk);
     if (al_truthy(xa_be_x64_blk_uses_tmp_p(insts, int64_t{0}, xa_air_v_ninsts(insts))) ||
-      al_truthy(xa_be_x64_term_may_use_tmp_p(xa_air_blk_term(blk), valtbl))) {
+      al_truthy(xa_be_x64_term_may_use_tmp_p(xa_air_blk_term(blk), valtbl, nojt))) {
       return true;
     } else {
-      return xa_be_x64_fn_uses_tmp_p(blks, al_fx_add(i, int64_t{1}), n, valtbl);
+      return xa_be_x64_fn_uses_tmp_p(blks, al_fx_add(i, int64_t{1}), n, valtbl, nojt);
     }
   }
 }
@@ -3212,7 +3222,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
                       return ((al_head(pk) <= int64_t{6}) && (al_tail(pk) < int64_t{2}));
                     }(),
                     [&]() -> AlVal {
-                      return (!(al_truthy(xa_be_x64_fn_uses_tmp_p(blks, int64_t{0}, nb, valtbl))));
+                      return (!(al_truthy(xa_be_x64_fn_uses_tmp_p(blks, int64_t{0}, nb, valtbl, xa_be_leaf_nojt_p(air_fn)))));
                     }
                   );
                 }

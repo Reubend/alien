@@ -1632,7 +1632,7 @@ func xaBeA64CollectJtblBlks(_ blks: Any?, _ i: Any?, _ n: Any?, _ airFn: Any?, _
         let blk = xaAirVBlkAt(blks, i)
         let tm = xaAirBlkTerm(blk)
         if (tm != nil && xaBeA64OpStr(xaAirTermOp(tm)) == "switch") {
-            let jinfo = xaBeA64SwitchJtblInfo(xaAirTermArgs(tm), xaAirFnValtbl(airFn))
+            let jinfo = xaBeA64SwitchJtblInfoFn(airFn, xaAirTermArgs(tm), xaAirFnValtbl(airFn))
             if jinfo == nil {
                 return xaBeA64CollectJtblBlks(blks, i + 1, n, airFn, ctx0, jmap, cmod)
             } else {

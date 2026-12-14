@@ -2403,7 +2403,7 @@ fun xaBeA64LeafRaTgtCs(): Any? {
 fun xaBeA64LeafUCompilePlan(lfn: Any?, flbl: Any?, cSym: Any?, raTgt: Any?, plan: Any?): Any? {
     val fm = (emptyMap() + (xaAirFnName(lfn) to listOf(flbl, "")))
     val cr = xaBeA64CompileFnWithTgtSvNhr(
-        lfn,
+        xaBeLeafNojtFn(lfn, true),
         fm,
         xaBeLeafCtxDataMap(cSym, plan),
         xaCmodNew(),

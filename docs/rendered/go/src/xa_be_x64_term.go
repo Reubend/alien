@@ -1002,7 +1002,7 @@ func xaBeX64ScanJtblTargets(ord any, blks any, valtbl any, bmap any, bjoinM any,
 				top := xaAirTermOp(tm)
 				return (alEq(top, alSym("switch")) || alEqual(alStr(top), "switch"))
 			}())) {
-			jinfo := xaBeX64SwitchJtblInfo(xaAirTermArgs(tm), valtbl)
+			jinfo := xaBeX64SwitchJtblInfoFn(airFn, xaAirTermArgs(tm), valtbl)
 			if (jinfo == nil) {
 				return xaBeX64ScanJtblTargets(alTail(ord), blks, valtbl, bmap, bjoinM, airFn, ctx0, acc)
 			} else {
@@ -2523,7 +2523,7 @@ func xaBeX64LowerTerm(bid any, term any, nextBid any, airFn any, ctx any, st any
 			}()
 			return xaBeX64EmitCcBr("ne", bid, tbref, fbref, nextBid, airFn, ctx, stTst)
 		} else if alEqual(opstr, "switch") {
-			jinfo := xaBeX64SwitchJtblInfo(args, valtbl)
+			jinfo := xaBeX64SwitchJtblInfoFn(airFn, args, valtbl)
 			if (!(jinfo == nil)) {
 				return xaBeX64EmitSwitchJtbl(bid, jinfo, nextBid, airFn, ctx, st)
 			} else {

@@ -2812,7 +2812,7 @@ func xaBeA64LeafRaTgtCs() any {
 func xaBeA64LeafUCompilePlan(lfn any, flbl any, cSym any, raTgt any, plan any) any {
 	fm := alPut(map[any]any{}, xaAirFnName(lfn), []any{flbl, ""})
 	cr := xaBeA64CompileFnWithTgtSvNhr(
-		lfn,
+		xaBeLeafNojtFn(lfn, true),
 		fm,
 		xaBeLeafCtxDataMap(cSym, plan),
 		xaCmodNew(),

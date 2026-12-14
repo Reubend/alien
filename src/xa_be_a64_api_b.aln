@@ -1046,7 +1046,7 @@
     (let* ((blk (xa-air-v-blk-at blks i))
            (tm (xa-air-blk-term blk)))
       (if (and (not (null tm)) (equal (xa-be-a64-op-str (xa-air-term-op tm)) "switch"))
-        (let ((jinfo (xa-be-a64-switch-jtbl-info (xa-air-term-args tm) (xa-air-fn-valtbl air-fn))))
+        (let ((jinfo (xa-be-a64-switch-jtbl-info-fn air-fn (xa-air-term-args tm) (xa-air-fn-valtbl air-fn))))
           (if (null jinfo)
             (xa-be-a64-collect-jtbl-blks blks (fx+ i 1) n air-fn ctx0 jmap cmod)
             (let* ((r1 (xa-be-a64-jtbl-reg-bref (nth 5 jinfo) air-fn ctx0 jmap cmod))

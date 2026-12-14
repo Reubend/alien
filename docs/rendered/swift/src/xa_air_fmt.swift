@@ -483,8 +483,9 @@ func xaAirReservedClauseP(_ hd: Any?) -> Bool {
         hd == "u32")
 }
 
-/// Wave-13 internal function attributes (`wproof-body`, `wproof-calls`, `fpre`, `h-final`, `mod-local`, `raw-mv`,
-/// `raw-f64-v2`, `closed-world`), rejected in parsed input as atoms and as list heads since `xa-air-v-has-tag-p` matches both shapes.
+/// Internal function attributes (`wproof-body`, `wproof-calls`, `fpre`, `h-final`, `mod-local`, `raw-mv`, `raw-f64-v2`,
+/// `closed-world`, and the leaf clone compile's `leaf-nojt`), rejected in parsed input as atoms and as list heads since
+/// `xa-air-v-has-tag-p` matches both shapes.
 func xaAirReservedFnAttrP(_ x: Any?) -> Bool {
     let k = ({
         if (pairp(x) && xaAirProperListP(x) != nil) {
@@ -502,7 +503,8 @@ func xaAirReservedFnAttrP(_ x: Any?) -> Bool {
         k == "mod-local" ||
         k == "raw-mv" ||
         k == "raw-f64-v2" ||
-        k == "closed-world")
+        k == "closed-world" ||
+        k == "leaf-nojt")
 }
 
 /// Rejects (attr k v) keys that have dedicated first-class clause syntax.

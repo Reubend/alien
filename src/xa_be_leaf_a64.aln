@@ -1053,7 +1053,7 @@
 ;; Compile lfn for AArch64 under the explicit clone context of c-sym with optional `"leaf-c-abi"` plan: `(cons ir homes)` or nil.
 (def xa-be-a64-leaf-u-compile-plan (lfn flbl c-sym ra-tgt plan)
   (let* ((fm (put (map) (xa-air-fn-name lfn) (list flbl "")))
-         (cr (xa-be-a64-compile-fn-with-tgt-sv-nhr lfn fm (xa-be-leaf-ctx-data-map c-sym plan) (xa-cmod-new) nil t ra-tgt (map) nil)))
+         (cr (xa-be-a64-compile-fn-with-tgt-sv-nhr (xa-be-leaf-nojt-fn lfn t) fm (xa-be-leaf-ctx-data-map c-sym plan) (xa-cmod-new) nil t ra-tgt (map) nil)))
     (if (or (xa-air-err-p cr) (not (null (xa-cmod-xcmdata (nth 1 (cdr cr))))))
       nil
       (let* ((meta (nth 2 (cdr cr))) (homes (if (and (pairp meta) (fx> (xa-list-len meta) 4)) (nth 4 meta) nil)))

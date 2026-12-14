@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 195 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 196 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1703,6 +1703,11 @@ pub fn xa_be_x64_switch_jtbl_scan(arms: Val, scrut_val_p: Val, mn: Val, mx: Val,
     }
 }
 
+/// Jump-table metadata of a switch in air-fn, or nil for a small switch of a `leaf-nojt` clone (compare chain instead).
+pub fn xa_be_x64_switch_jtbl_info_fn(air_fn: Val, args: Val, valtbl: Val) -> Val {
+    xa_be_leaf_nojt_jinfo(xa_be_leaf_nojt_p(air_fn), xa_be_x64_switch_jtbl_info(args, valtbl))
+}
+
 /// Decide whether a switch terminator qualifies for dense jump-table lowering
 /// (>=4 integer arms, span <= 256, density <= 2*n + 8) and extract its dispatch descriptor.
 pub fn xa_be_x64_switch_jtbl_info(args: Val, valtbl: Val) -> Val {
@@ -2300,7 +2305,7 @@ pub fn xa_be_x64_inst_may_use_tmp_p(ins: Val) -> Val {
 
 /// Conservatively detect terminators (multi-arg tailcalls, jump-table switches, MV ret)
 /// that may require rbp-relative scratch slots.
-pub fn xa_be_x64_term_may_use_tmp_p(tm: Val, valtbl: Val) -> Val {
+pub fn xa_be_x64_term_may_use_tmp_p(tm: Val, valtbl: Val, nojt: Val) -> Val {
     if tm.is_none() {
         None
     } else {
@@ -2326,7 +2331,7 @@ pub fn xa_be_x64_term_may_use_tmp_p(tm: Val, valtbl: Val) -> Val {
                         pairp(args) &&
                         (
                             (!(al_eq(xa_air_v_op_tag(head(args)), sym("var")))) ||
-                            (!((xa_be_x64_switch_jtbl_info(args, valtbl)).is_none()))
+                            (!((xa_be_leaf_nojt_jinfo(nojt, xa_be_x64_switch_jtbl_info(args, valtbl))).is_none()))
                         )
                     )
                 ) ||
@@ -2347,18 +2352,19 @@ pub fn xa_be_x64_blk_uses_tmp_p(insts: Val, i: Val, n: Val) -> Val {
     }
 }
 
-/// Check whether any block or terminator in a function may require rbp-relative scratch slots.
-pub fn xa_be_x64_fn_uses_tmp_p(blks: Val, i: Val, n: Val, valtbl: Val) -> Val {
+/// Check whether any block or terminator in a function may require rbp-relative scratch slots (nojt: a `leaf-nojt` fn,
+/// whose small switches lower without jump tables; see xa-be-x64-switch-jtbl-info-fn).
+pub fn xa_be_x64_fn_uses_tmp_p(blks: Val, i: Val, n: Val, valtbl: Val, nojt: Val) -> Val {
     if (i >= n) {
         None
     } else {
         let blk = xa_air_v_blk_at(blks, i);
         let insts = xa_air_blk_insts(blk);
         if (al_truthy(&(xa_be_x64_blk_uses_tmp_p(insts, 0, xa_air_v_ninsts(insts)))) ||
-            al_truthy(&(xa_be_x64_term_may_use_tmp_p(xa_air_blk_term(blk), valtbl)))) {
+            al_truthy(&(xa_be_x64_term_may_use_tmp_p(xa_air_blk_term(blk), valtbl, nojt)))) {
             true
         } else {
-            xa_be_x64_fn_uses_tmp_p(blks, al_wrap((i + 1)), n, valtbl)
+            xa_be_x64_fn_uses_tmp_p(blks, al_wrap((i + 1)), n, valtbl, nojt)
         }
     }
 }
@@ -2648,7 +2654,7 @@ pub fn xa_be_x64_build_frame_opts(air_fn: Val, mfn: Val, ra_res: Val, vrep_m: Va
                         let pk = xa_be_x64_count_params_kinds(xa_air_fn_params(air_fn), 0, 0);
                         ((head(pk) <= 6) && (tail(pk) < 2))
                     })) {
-                    (!(al_truthy(&(xa_be_x64_fn_uses_tmp_p(blks, 0, nb, valtbl)))))
+                    (!(al_truthy(&(xa_be_x64_fn_uses_tmp_p(blks, 0, nb, valtbl, xa_be_leaf_nojt_p(air_fn))))))
                 } else {
                     None
                 }
