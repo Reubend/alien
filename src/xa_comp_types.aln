@@ -71,43 +71,56 @@
     ((equal name "fixnump") "i64")
     (t nil)))
 
-;; Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test path.
+;; Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test
+;; path, plus `(local . non-nil)` facts when an immutable nil-typed (or unresolved uv) local is tested for truthiness.
 (def xa-typ-f64-test-vars (stk env funs mset acc)
   (if (null stk)
     acc
     (let* ((test (car (car stk)))
            (truth (cdr (car stk)))
            (rem (cdr stk)))
-      (if (and (pairp test) (symbolp (car test)))
-        (let* ((hn (str (car test)))
-               (c0 (if (fx> (len hn) 0) (char-code-at hn 0) 0))
-               (args (cdr test)))
-          (cond
-            ((or (and truth (fx= c0 97) (equal hn "and")) (and (null truth) (fx= c0 111) (equal hn "or")))
-             (xa-typ-f64-test-vars (xa-air-l-cw-tself-seq-all args truth rem) env funs mset acc))
-            ((and (or (fx= c0 101) (fx= c0 95)) (pairp args) (pairp (cdr args)) (null (cdr (cdr args))))
-             (let ((eqf (xa-sym-mono-eq-fact hn args env funs mset truth)))
-               (xa-typ-f64-test-vars rem env funs mset (if (null eqf) acc (cons eqf acc)))))
-            ((and (pairp args) (null (cdr args))
-                  (or (fx= c0 110) (fx= c0 102) (fx= c0 105) (fx= c0 95)))
-             (let* ((is-al (and (fx= c0 95) (xa-bi-alias-p hn)))
-                    (name (if is-al (xa-bi-name hn) hn))
-                    (isnot (equal name "not"))
-                    (tgt (if (symbolp (car args)) (xa-typ-scalar-pred-fact name truth) nil)))
-               (cond
-                 ((not (or isnot tgt)) (xa-typ-f64-test-vars rem env funs mset acc))
-                 ((and (not is-al) (or (xa-sb-has-p hn env) (xa-sb-has-p hn funs)))
-                  (xa-typ-f64-test-vars rem env funs mset acc))
-                 (isnot
-                  (xa-typ-f64-test-vars (cons (cons (car args) (null truth)) rem) env funs mset acc))
-                 (t
-                  (let ((vn (str (car args))))
-                    (xa-typ-f64-test-vars rem env funs mset
-                      (if (and (xa-sb-has-p vn env) (null (xa-sb-has-p vn mset)))
-                        (cons (cons vn tgt) acc)
-                        acc)))))))
-            (t (xa-typ-f64-test-vars rem env funs mset acc))))
-        (xa-typ-f64-test-vars rem env funs mset acc)))))
+      (cond
+        ((and (pairp test) (symbolp (car test)))
+         (let* ((hn (str (car test)))
+                (c0 (if (fx> (len hn) 0) (char-code-at hn 0) 0))
+                (args (cdr test)))
+           (cond
+             ((or (and truth (fx= c0 97) (equal hn "and")) (and (null truth) (fx= c0 111) (equal hn "or")))
+              (xa-typ-f64-test-vars (xa-air-l-cw-tself-seq-all args truth rem) env funs mset acc))
+             ((and (or (fx= c0 101) (fx= c0 95)) (pairp args) (pairp (cdr args)) (null (cdr (cdr args))))
+              (let ((eqf (xa-sym-mono-eq-fact hn args env funs mset truth)))
+                (xa-typ-f64-test-vars rem env funs mset (if (null eqf) acc (cons eqf acc)))))
+             ((and (pairp args) (null (cdr args))
+                   (or (fx= c0 110) (fx= c0 102) (fx= c0 105) (fx= c0 95)))
+              (let* ((is-al (and (fx= c0 95) (xa-bi-alias-p hn)))
+                     (name (if is-al (xa-bi-name hn) hn))
+                     (isnot (or (equal name "not")
+                                (and (null truth) (equal name "null") (symbolp (car args)) (not (null (car args))))))
+                     (tgt (if (symbolp (car args)) (xa-typ-scalar-pred-fact name truth) nil)))
+                (cond
+                  ((not (or isnot tgt)) (xa-typ-f64-test-vars rem env funs mset acc))
+                  ((and (not is-al) (or (xa-sb-has-p hn env) (xa-sb-has-p hn funs)))
+                   (xa-typ-f64-test-vars rem env funs mset acc))
+                  (isnot
+                   (xa-typ-f64-test-vars (cons (cons (car args) (null truth)) rem) env funs mset acc))
+                  (t
+                   (let ((vn (str (car args))))
+                     (xa-typ-f64-test-vars rem env funs mset
+                       (if (and (xa-sb-has-p vn env) (null (xa-sb-has-p vn mset)))
+                         (cons (cons vn tgt) acc)
+                         acc)))))))
+             (t (xa-typ-f64-test-vars rem env funs mset acc)))))
+        ((and truth (symbolp test) (not (null test)) (not (null env)))
+         (let* ((vn (str test))
+                (hit (xa-avl-get vn env))
+                (tp (if (null hit) nil (cdr hit))))
+           (xa-typ-f64-test-vars rem env funs mset
+             (if (and (not (null hit))
+                      (or (equal tp "nil") (and (pairp tp) (equal (car tp) "uv")))
+                      (null (xa-sb-has-p vn mset)))
+               (cons (cons vn 'non-nil) acc)
+               acc))))
+        (t (xa-typ-f64-test-vars rem env funs mset acc))))))
 
 ;; Refined mono descriptor a local of current type `tp` takes once a scalar predicate proving `tgt` holds,
 ;; or `'dead` when no value of `tp` can satisfy the predicate (making the branch unreachable). `fixnump` and
@@ -152,17 +165,21 @@
       ((equal tgt "f64") (if (equal cls "f") c 'dead))
       (t (if (equal cls "i") c 'dead)))))
 
-;; Refines immutable locals through `(local . proved-type)` facts and returns nil when one of them makes the
-;; path unreachable.
+;; Refines immutable locals through `(local . proved-type)` and `'non-nil` facts and returns nil when one of them makes
+;; the path unreachable.
 (def xa-typ-f64-refine (vars env)
   (if (null vars)
     (cons t env)
     (let* ((vn (car (car vars)))
-           (tgt (cdr (car vars)))
-           (nt (xa-typ-pred-refine-fact (xa-sb-get-val vn env) tgt)))
-      (if (eq nt 'dead)
-        nil
-        (xa-typ-f64-refine (cdr vars) (xa-avl-put vn nt env))))))
+           (tgt (cdr (car vars))))
+      (if (eq tgt 'non-nil)
+        (if (equal (xa-sb-get-val vn env) "nil")
+          nil
+          (xa-typ-f64-refine (cdr vars) env))
+        (let ((nt (xa-typ-pred-refine-fact (xa-sb-get-val vn env) tgt)))
+          (if (eq nt 'dead)
+            nil
+            (xa-typ-f64-refine (cdr vars) (xa-avl-put vn nt env))))))))
 
 ;; Extracts `(vnm . struct-name)` from a `match`-generated boxed or raw struct predicate expression, or `nil`.
 (def xa-struct-match-test-pair (test)
@@ -233,13 +250,18 @@
        (cdr ptypes)
        (xa-avl-put (str (car params)) (car ptypes) env)))))
 
-;; Refines dynamic locals through held-`f64p` facts as `xa-gtyp-f64p-kind` classifies them, returning nil only when
-;; one makes the path unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
+;; Refines dynamic locals through held-`f64p` and `'non-nil` facts, returning nil only when one makes the path
+;; unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
 (def xa-gtyp-f64-refine (vars env subst)
   (if (null vars)
     (cons t env)
     (let* ((vn (car (car vars)))
-           (k (if (equal (cdr (car vars)) "f64") (xa-gtyp-f64p-kind (xa-sb-get-val vn (car env)) subst) 'keep)))
+           (tgt (cdr (car vars)))
+           (k (cond
+                ((eq tgt 'non-nil)
+                 (if (equal (xa-gtyp-deref-raw (xa-sb-get-val vn (car env)) subst) "nil") 'dead 'keep))
+                ((equal tgt "f64") (xa-gtyp-f64p-kind (xa-sb-get-val vn (car env)) subst))
+                (t 'keep))))
       (cond
         ((eq k 'dead) nil)
         ((eq k 'f64) (xa-gtyp-f64-refine (cdr vars) (xa-gtyp-env-put vn "f64" env) subst))

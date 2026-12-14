@@ -1,0 +1,22 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Testing an immutable nil-typed local for truthiness prunes the statically unreachable branch without rejecting valid
+;; macro expansions (`some->`, `when-let`, `if-let`, `cond-let`, `and-let*`).
+
+;; `some-> nil (+ 3)` and `when-let (v nil) (+ v 1)` expansion shape.
+(def- some-nil () -> (? i64)
+  (let ((s nil))
+    (if s (+ s 3) nil)))
+
+;; `if-let (v nil) (+ v 1) fallback` and `(not n)` / `(null n)` / `(and n ...)` dead-branch shapes.
+(def- dead-nil-branches ((x i64)) -> (list (? i64))
+  (let* ((a (some-nil))
+         (b (let ((v nil)) (if v (let ((y v)) (fx+ y 1)) x)))
+         (c (let ((v nil)) (if (not v) (fx+ x 10) (fx+ v 1))))
+         (d (let ((v nil)) (if (null v) (fx+ x 20) (fx+ v 1))))
+         (e (let ((v nil)) (if (and v (fx+ v 1)) 1 nil)))
+         (f (let ((v nil)) (cond (v (fx+ v 99)) (t (fx+ x 30))))))
+    (list a b c d e f)))
+
+;; Entry point.
+(def main () -> (list (? i64))
+  (dead-nil-branches 5))

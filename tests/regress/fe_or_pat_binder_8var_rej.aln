@@ -1,0 +1,13 @@
+;; regress: modes=o1,o2,gc64k,noa64
+;; Mixed-type > 7-var `or`-pattern binders must join to `(or i64 str)` instead of erasing to `any` through packed vecs.
+(data Big8M
+  (B1 (a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64))
+  (B2 (a str) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64)))
+
+;; Rejects adding `a` (`(or i64 str)`) to `b`.
+(def- bad ((x Big8M)) -> i64
+  (match x
+    ((or (B1 a b c d e f g h) (B2 a b c d e f g h)) (fx+ a b))))
+
+;; Entry point.
+(def main () -> i64 (bad (B2 "oops" 2 3 4 5 6 7 8)))

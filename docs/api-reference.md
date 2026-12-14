@@ -1997,7 +1997,7 @@ See [Language Guide: Pure Concurrency & Actors](language-guide.md#pure-concurren
 
 Under `--acr`, the parallel forms use the [green-actor scheduler](ACR.md#structured-parallelism-on-green-actors). Purity and the order of results do not change.
 
-- **`par-let` ([`xa-mac-rw-par-let`](../src/xa_comp_mac_match.aln#L2198)):**
+- **`par-let` ([`xa-mac-rw-par-let`](../src/xa_comp_mac_match.aln#L2202)):**
   - **Signature:** `(par-let ((x e1) (y e2) ...) body...)`
   - **Cap:** `pure`
   - **Description:** Structured fork-join with 2-level nested divide-and-conquer, `!T` unique bindings, and Lean 4 extraction.
@@ -2009,7 +2009,7 @@ Under `--acr`, the parallel forms use the [green-actor scheduler](ACR.md#structu
   - **Signature:** `(pfold f c e xs)`
   - **Cap:** `pure`
   - **Description:** Deterministic parallel map-reduce with fixed `K = clamp(n/32, 1, 4096)` chunk tree; bit-identical across cores and `alien-eval`. The result joins `e` with the combiner's result as `map-fold` joins its sides.
-- **`future` ([`xa-mac-rw-future`](../src/xa_comp_mac_match.aln#L2213)):**
+- **`future` ([`xa-mac-rw-future`](../src/xa_comp_mac_match.aln#L2217)):**
   - **Signature:** `(future expr)`
   - **Cap:** `pure`
   - **Description:** Start an asynchronous pure computation on the current runtime (inline fallback inside sandboxes). Statically infers `(future T)` from `expr : T`.
@@ -2056,7 +2056,7 @@ Under `--acr`, the parallel forms use the [green-actor scheduler](ACR.md#structu
   - **Signature:** `(recv-timeout ms)`
   - **Cap:** `!actors`
   - **Description:** Block up to `ms` milliseconds for a message; returns `(cons 'ok msg)` on arrival or `nil` on timeout.
-- **`recv-match` ([`xa-mac-expand-recv-match`](../src/xa_comp_mac_match.aln#L2037)):**
+- **`recv-match` ([`xa-mac-expand-recv-match`](../src/xa_comp_mac_match.aln#L2041)):**
   - **Signature:** `(recv-match (pat [:when g] body...) ... ((:after ms) body...))`
   - **Cap:** `!actors`
   - **Description:** Selective Erlang-style mailbox receive with GC-rooted FIFO stash for unmatched messages, `:when` guards, and monotonic `:after` timeout.

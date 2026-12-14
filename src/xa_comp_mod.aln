@@ -497,58 +497,58 @@
     (cat pfx (str id))
     (xa-cat3 objpfx pfx (str id))))
 
-;; Pre-intern literals inside elements of a quoted list or vector while tracking max spill slot and node weight.
-(def xa-init-preintern-qelems (xs slot maxs w mod)
-  (if (null xs)
+;; Prepends reversed list `rxs` onto worklist `stk` as `(elem . slot)` entries so elements visit in forward order.
+(def xa-init-preintern-push-rev (rxs slot stk)
+  (if (null rxs)
+    stk
+    (xa-init-preintern-push-rev (cdr rxs) slot (cons (cons (car rxs) slot) stk))))
+
+;; Explicit-stack pre-interner walking quoted datums in exact emission order without recursing on the compiler stack.
+(def xa-init-preintern-loop (stk maxs w mod)
+  (if (null stk)
     (list maxs w mod)
-    (let ((r (xa-init-preintern-qval (car xs) slot maxs w mod)))
-      (xa-init-preintern-qelems (cdr xs) slot (nth 0 r) (nth 1 r) (nth 2 r)))))
-
-;; Pre-intern a quoted map literal's key-value pair list in exact `xa-init-build-qmap` order.
-(def xa-init-preintern-qmap (pairs slot maxs w mod)
-  (xa-init-preintern-qval pairs slot maxs (fx+ w 2) mod))
-
-;; Pre-intern a quoted vector literal's elements and compute exact stack-slot watermark: a staged literal
-;; (`xa-init-qvec-staged-p`) holds its `n` elements in slots `slot..slot+n-1`, an in-place one only its heap vector in
-;; `slot`, and its elements build above those slots.
-(def xa-init-preintern-qvec (elems slot maxs w mod)
-  (if (< (xa-chk-plen elems 0) 0)
-    (error "Malformed vector literal: improper argument list")
-    (let ((n (xa-list-len elems)))
-      (if (fx= n 0)
-        (list maxs (fx+ w 3) mod)
-        (let* ((slot1 (if (xa-init-qvec-staged-p slot n) (fx+ slot n) (fx+ slot 1)))
-               (max1 (if (fx> slot1 maxs) slot1 maxs)))
-          (xa-init-preintern-qelems elems slot1 max1 (fx+ w 3) mod))))))
-
-;; Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly.
-(def xa-init-preintern-qlist (qv slot maxs w mod)
-  (let* ((sp (xa-be-a64-q-list-split qv nil))
-         (revs (car sp))
-         (tail (cdr sp))
-         (slot1 (fx+ slot 1))
-         (max1 (if (fx> slot1 maxs) slot1 maxs))
-         (rt (xa-init-preintern-qval tail slot1 max1 (fx+ w 1) mod)))
-    (xa-init-preintern-qelems revs slot1 (nth 0 rt) (nth 1 rt) (nth 2 rt))))
+    (let* ((it (car stk))
+           (rem (cdr stk))
+           (qv (car it))
+           (slot (cdr it)))
+      (cond
+        ((null qv) (xa-init-preintern-loop rem maxs (fx+ w 1) mod))
+        ((numberp qv)
+         (xa-init-preintern-loop rem maxs (fx+ w 1)
+           (if (xa-fixnum-fits qv) mod (cdr (xa-cmod-intern-big (str qv) mod)))))
+        ((stringp qv)
+         (xa-init-preintern-loop rem maxs (fx+ w 1)
+           (if (fx= (len qv) 0) mod (cdr (xa-cmod-intern-str qv mod)))))
+        ((symbolp qv)
+         (let ((low (string-downcase (str qv))))
+           (xa-init-preintern-loop rem maxs (fx+ w 1)
+             (if (equal low "t") mod (cdr (xa-cmod-intern-sym low mod))))))
+        ((f64p qv) (xa-init-preintern-loop rem maxs (fx+ w 2) mod))
+        ((null (pairp qv)) (error (cat "Unsupported quoted literal value: " (format-sexp qv))))
+        ((and (symbolp (car qv)) (equal (str (car qv)) "__xa_vec_lit"))
+         (let ((elems (cdr qv)))
+           (if (< (xa-chk-plen elems 0) 0)
+             (error "Malformed vector literal: improper argument list")
+             (let ((n (xa-list-len elems)))
+               (if (fx= n 0)
+                 (xa-init-preintern-loop rem maxs (fx+ w 3) mod)
+                 (let* ((slot1 (if (xa-init-qvec-staged-p slot n) (fx+ slot n) (fx+ slot 1)))
+                        (max1 (if (fx> slot1 maxs) slot1 maxs)))
+                   (xa-init-preintern-loop (xa-init-preintern-push-rev (reverse elems) slot1 rem) max1 (fx+ w 3) mod)))))))
+        ((and (symbolp (car qv)) (equal (str (car qv)) "__xa_map_lit"))
+         (xa-init-preintern-loop (cons (cons (cdr qv) slot) rem) maxs (fx+ w 2) mod))
+        (t
+         (let* ((sp (xa-be-a64-q-list-split qv nil))
+                (revs (car sp))
+                (tail (cdr sp))
+                (slot1 (fx+ slot 1))
+                (max1 (if (fx> slot1 maxs) slot1 maxs))
+                (stk1 (cons (cons tail slot1) (xa-init-preintern-push-rev (reverse revs) slot1 rem))))
+           (xa-init-preintern-loop stk1 max1 (fx+ w 1) mod)))))))
 
 ;; Pre-intern every symbol, string, and bignum inside a quoted datum and return `(maxs weight mod)` without emitting IR.
 (def xa-init-preintern-qval (qv slot maxs w mod)
-  (cond
-    ((null qv) (list maxs (fx+ w 1) mod))
-    ((numberp qv)
-     (list maxs (fx+ w 1) (if (xa-fixnum-fits qv) mod (cdr (xa-cmod-intern-big (str qv) mod)))))
-    ((stringp qv)
-     (list maxs (fx+ w 1) (if (fx= (len qv) 0) mod (cdr (xa-cmod-intern-str qv mod)))))
-    ((symbolp qv)
-     (let ((low (string-downcase (str qv))))
-       (list maxs (fx+ w 1) (if (equal low "t") mod (cdr (xa-cmod-intern-sym low mod))))))
-    ((f64p qv) (list maxs (fx+ w 2) mod))
-    ((null (pairp qv)) (error (cat "Unsupported quoted literal value: " (format-sexp qv))))
-    ((and (symbolp (car qv)) (equal (str (car qv)) "__xa_vec_lit"))
-     (xa-init-preintern-qvec (cdr qv) slot maxs w mod))
-    ((and (symbolp (car qv)) (equal (str (car qv)) "__xa_map_lit"))
-     (xa-init-preintern-qmap (cdr qv) slot maxs w mod))
-    (t (xa-init-preintern-qlist qv slot maxs w mod))))
+  (xa-init-preintern-loop (list (cons qv slot)) maxs w mod))
 
 ;; Pre-intern all module quotes in emission order, returning `(maxs total-weight weighted-quos mod)`.
 (def xa-init-preintern-quotes (quos slot maxs totw wacc mod)
@@ -575,100 +575,8 @@
       (stringp qv)
       (symbolp qv)))
 
-;; Emit a quoted map literal into rax as pre-normalized numeric IR onto a reverse accumulator.
-(def xa-init-emit-qmap-buf (pairs slot qenv acc)
-  (let ((a1 (xa-init-emit-qval-dst pairs 7 slot qenv acc)))
-    (cons (list 9 "rt_b_map_from_pairs") a1)))
-
-;; Emit quoted vector elements into descending stack slots as pre-normalized numeric IR onto a reverse accumulator.
-(def xa-init-emit-qvec-loop-buf (elems sl slot1 qenv acc)
-  (if (null elems)
-    acc
-    (->> acc
-      (xa-init-emit-qval-dst (car elems) 0 slot1 qenv)
-      (cons (list 3 5 (xa-slot-off sl) 0))
-      (xa-init-emit-qvec-loop-buf (cdr elems) (fx- sl 1) slot1 qenv))))
-
-;; Emit a quoted vector literal `#(...)` into rax as pre-normalized numeric IR onto a reverse accumulator. A literal too
-;; wide for init-frame staging (`xa-init-qvec-staged-p`) is built in place by `xa-init-emit-qvec-heap-buf`.
-(def xa-init-emit-qvec-buf (elems slot qenv acc)
-  (let ((n (xa-list-len elems)))
-    (cond
-      ((fx= n 0) (cons (list 9 "rt_b_vec") (cons (list 4 6 0) (cons (list 4 7 0) acc))))
-      ((xa-init-qvec-staged-p slot n)
-       (let* ((slot1 (fx+ slot n))
-              (topsl (fx- slot1 1))
-              (a1 (xa-init-emit-qvec-loop-buf elems topsl slot1 qenv acc)))
-         (cons (list 9 "rt_b_vec")
-           (cons (list 14 6 5 (xa-slot-off topsl))
-             (cons (list 4 7 n) a1)))))
-      (t (xa-init-emit-qvec-heap-buf elems n slot qenv acc)))))
-
-;; Emit an in-place quoted vector build as pre-normalized numeric IR: `rt_w2p_alloc_vec_nil` allocates the nil-filled
-;; `n`-element vector (from the old generation when it outgrows the nursery) into GC slot `slot`, then every element,
-;; built above that slot, is stored through the `rt_rem_slot` write barrier at the vector's current address, reloaded
-;; from the slot after each build since a collection may move it. Leaves the vector in rax.
-(def xa-init-emit-qvec-heap-buf (elems n slot qenv acc)
-  (let ((voff (xa-slot-off slot)))
-    (->> acc
-      (cons (list 4 7 n))
-      (cons (list 9 "rt_w2p_alloc_vec_nil"))
-      (cons (list 3 5 voff 0))
-      (xa-init-emit-qvec-heap-loop-buf elems 0 voff (fx+ slot 1) qenv)
-      (cons (list 2 0 5 voff)))))
-
-;; Store quoted vector elements `i..` into the heap vector rooted at `[rbp+voff]`: build the element into rsi (nested
-;; data uses slots from `slot1`), load the vector, point rdi at its element `i` (tagged address + 16 - 5 + 8i) and
-;; call `rt_rem_slot`, which stores and records the slot when an old-generation vector receives a nursery object.
-(def xa-init-emit-qvec-heap-loop-buf (elems i voff slot1 qenv acc)
-  (if (null elems)
-    acc
-    (->> acc
-      (xa-init-emit-qval-dst (car elems) 6 slot1 qenv)
-      (cons (list 2 7 5 voff))
-      (cons (list 11 7 (fx+ 11 (fx* 8 i))))
-      (cons (list 9 "rt_rem_slot"))
-      (xa-init-emit-qvec-heap-loop-buf (cdr elems) (fx+ i 1) voff slot1 qenv))))
-
-;; Emit a quoted list's right-to-left `rt_b_cons` loop directly as pre-normalized numeric IR, keeping atom-car
-;; steps in registers (`mov rsi, rax`) and spilling to GC-rooted `[rbp+toff]` only before compound-car calls.
-(def xa-init-emit-qlist-cons-buf (revs toff slot1 qenv acc)
-  (if (null revs)
-    acc
-    (let ((el (car revs)))
-      (if (xa-init-qval-atom-p el)
-        (->> acc
-          (cons (list 1 6 0))
-          (xa-init-emit-qval-dst el 7 slot1 qenv)
-          (cons (list 9 "rt_b_cons"))
-          (xa-init-emit-qlist-cons-buf (cdr revs) toff slot1 qenv))
-        (let* ((a1 (cons (list 3 5 toff 0) acc))
-               (a2 (xa-init-emit-qval-dst el 7 slot1 qenv a1))
-               (a3 (cons (list 9 "rt_b_cons") (cons (list 2 6 5 toff) a2))))
-          (xa-init-emit-qlist-cons-buf (cdr revs) toff slot1 qenv a3))))))
-
-;; Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations.
-(def xa-init-emit-qlist-buf (qv slot qenv acc)
-  (let* ((sp (xa-be-a64-q-list-split qv nil))
-         (revs (car sp))
-         (tail (cdr sp))
-         (toff (xa-slot-off slot))
-         (slot1 (fx+ slot 1))
-         (el0 (car revs)))
-    (if (xa-init-qval-atom-p el0)
-      (->> acc
-        (xa-init-emit-qval-dst tail 6 slot1 qenv)
-        (xa-init-emit-qval-dst el0 7 slot1 qenv)
-        (cons (list 9 "rt_b_cons"))
-        (xa-init-emit-qlist-cons-buf (cdr revs) toff slot1 qenv))
-      (let* ((a1 (xa-init-emit-qval-dst tail 0 slot1 qenv acc))
-             (a2 (cons (list 3 5 toff 0) a1))
-             (a3 (xa-init-emit-qval-dst el0 7 slot1 qenv a2))
-             (a4 (cons (list 9 "rt_b_cons") (cons (list 2 6 5 toff) a3))))
-        (xa-init-emit-qlist-cons-buf (cdr revs) toff slot1 qenv a4)))))
-
-;; Emit pre-normalized numeric IR materializing a pre-interned quoted datum into GPR `dst` (0=rax, 6=rsi, 7=rdi).
-(def xa-init-emit-qval-dst (qv dst slot qenv acc)
+;; Emit a pre-interned atom (nil, int, str, sym) directly into GPR `dst` onto a reverse IR accumulator.
+(def xa-init-emit-qatom-dst (qv dst qenv acc)
   (cond
     ((null qv) (cons (list 4 dst 7) acc))
     ((and (numberp qv) (not (f64p qv)))
@@ -677,26 +585,116 @@
        (let ((lbl (xa-init-qenv-lbl "xbig_" (get (at qenv 2) (str qv)) (at qenv 3))))
          (cons (list 16 dst lbl) acc))))
     ((stringp qv) (xa-init-emit-str-buf qv dst qenv acc))
-    ((symbolp qv)
+    (t
      (let ((low (string-downcase (str qv))))
        (if (equal low "t")
          (cons (list 16 dst "rt_val_t") acc)
          (let ((lbl (xa-init-qenv-lbl "xsym_" (get (at qenv 0) low) (at qenv 3))))
-           (cons (list 16 dst lbl) acc)))))
+           (cons (list 16 dst lbl) acc)))))))
+
+;; Tail-recursively emit remaining reversed list elements onto the running tail in `rax`, spilling only before compound cars.
+(def xa-init-emit-qlist-step (revs toff slot1 qenv acc kstk)
+  (if (null revs)
+    (xa-init-emit-qval-cont kstk qenv acc)
+    (let ((el (car revs)))
+      (if (xa-init-qval-atom-p el)
+        (let* ((a1 (cons (list 1 6 0) acc))
+               (a2 (xa-init-emit-qatom-dst el 7 qenv a1))
+               (a3 (cons (list 9 "rt_b_cons") a2)))
+          (xa-init-emit-qlist-step (cdr revs) toff slot1 qenv a3 kstk))
+        (xa-init-emit-qval-eval el 7 slot1 qenv (cons (list 3 5 toff 0) acc)
+          (cons (list 'list-r (cdr revs) toff slot1) kstk))))))
+
+;; Continuation dispatcher for `xa-init-emit-qval-eval` keeping deep nested quoted datums in O(1) compiler stack.
+(def xa-init-emit-qval-cont (kstk qenv acc)
+  (if (null kstk)
+    acc
+    (let* ((fr (car kstk))
+           (rem (cdr kstk))
+           (tag (car fr)))
+      (cond
+        ((eq tag 'dst) (xa-init-emit-qval-cont rem qenv (cons (list 1 (nth 1 fr) 0) acc)))
+        ((eq tag 'map) (xa-init-emit-qval-cont rem qenv (cons (list 9 "rt_b_map_from_pairs") acc)))
+        ((eq tag 'vec-s)
+         (let ((rest (nth 1 fr))
+               (sl (nth 2 fr))
+               (slot1 (nth 3 fr))
+               (n (nth 4 fr))
+               (topsl (nth 5 fr))
+               (a1 (cons (list 3 5 (xa-slot-off (nth 2 fr)) 0) acc)))
+           (if (null rest)
+             (xa-init-emit-qval-cont rem qenv
+               (cons (list 9 "rt_b_vec") (cons (list 14 6 5 (xa-slot-off topsl)) (cons (list 4 7 n) a1))))
+             (xa-init-emit-qval-eval (car rest) 0 slot1 qenv a1
+               (cons (list 'vec-s (cdr rest) (fx- sl 1) slot1 n topsl) rem)))))
+        ((eq tag 'vec-h)
+         (let* ((rest (nth 1 fr))
+                (i (nth 2 fr))
+                (voff (nth 3 fr))
+                (slot1 (nth 4 fr))
+                (a1 (cons (list 9 "rt_rem_slot")
+                      (cons (list 11 7 (fx+ 11 (fx* 8 i)))
+                        (cons (list 2 7 5 voff) acc)))))
+           (if (null rest)
+             (xa-init-emit-qval-cont rem qenv (cons (list 2 0 5 voff) a1))
+             (xa-init-emit-qval-eval (car rest) 6 slot1 qenv a1
+               (cons (list 'vec-h (cdr rest) (fx+ i 1) voff slot1) rem)))))
+        ((eq tag 'list-a)
+         (let ((a1 (cons (list 9 "rt_b_cons") (xa-init-emit-qatom-dst (nth 1 fr) 7 qenv acc))))
+           (xa-init-emit-qlist-step (nth 2 fr) (nth 3 fr) (nth 4 fr) qenv a1 rem)))
+        ((eq tag 'list-c)
+         (xa-init-emit-qval-eval (nth 1 fr) 7 (nth 4 fr) qenv (cons (list 3 5 (nth 3 fr) 0) acc)
+           (cons (list 'list-r (nth 2 fr) (nth 3 fr) (nth 4 fr)) rem)))
+        (t
+         (let ((a1 (cons (list 9 "rt_b_cons") (cons (list 2 6 5 (nth 2 fr)) acc))))
+           (xa-init-emit-qlist-step (nth 1 fr) (nth 2 fr) (nth 3 fr) qenv a1 rem)))))))
+
+;; Explicit-stack evaluator emitting pre-normalized numeric IR for any quoted datum into GPR `dst`.
+(def xa-init-emit-qval-eval (qv dst slot qenv acc kstk)
+  (cond
+    ((xa-init-qval-atom-p qv)
+     (xa-init-emit-qval-cont kstk qenv (xa-init-emit-qatom-dst qv dst qenv acc)))
     ((f64p qv)
-     (let ((a1 (cons (list 9 "rt_f64_box")
-                 (cons (list 79 0 0) (cons (list 4 0 (xa-be-a64-f64-to-bits qv)) acc)))))
-       (if (fx= dst 0) a1 (cons (list 1 dst 0) a1))))
+     (let* ((a1 (cons (list 9 "rt_f64_box")
+                  (cons (list 79 0 0) (cons (list 4 0 (xa-be-a64-f64-to-bits qv)) acc))))
+            (a2 (if (fx= dst 0) a1 (cons (list 1 dst 0) a1))))
+       (xa-init-emit-qval-cont kstk qenv a2)))
     ((null (pairp qv)) (error (cat "Unsupported quoted literal value: " (format-sexp qv))))
     ((and (symbolp (car qv)) (equal (str (car qv)) "__xa_vec_lit"))
-     (let ((a1 (xa-init-emit-qvec-buf (cdr qv) slot qenv acc)))
-       (if (fx= dst 0) a1 (cons (list 1 dst 0) a1))))
+     (let* ((elems (cdr qv))
+            (n (xa-list-len elems))
+            (k0 (if (fx= dst 0) kstk (cons (list 'dst dst) kstk))))
+       (cond
+         ((fx= n 0)
+          (xa-init-emit-qval-cont k0 qenv (cons (list 9 "rt_b_vec") (cons (list 4 6 0) (cons (list 4 7 0) acc)))))
+         ((xa-init-qvec-staged-p slot n)
+          (let* ((slot1 (fx+ slot n))
+                 (topsl (fx- slot1 1)))
+            (xa-init-emit-qval-eval (car elems) 0 slot1 qenv acc
+              (cons (list 'vec-s (cdr elems) topsl slot1 n topsl) k0))))
+         (t
+          (let* ((voff (xa-slot-off slot))
+                 (a1 (cons (list 3 5 voff 0) (cons (list 9 "rt_w2p_alloc_vec_nil") (cons (list 4 7 n) acc)))))
+            (xa-init-emit-qval-eval (car elems) 6 (fx+ slot 1) qenv a1
+              (cons (list 'vec-h (cdr elems) 0 voff (fx+ slot 1)) k0)))))))
     ((and (symbolp (car qv)) (equal (str (car qv)) "__xa_map_lit"))
-     (let ((a1 (xa-init-emit-qmap-buf (cdr qv) slot qenv acc)))
-       (if (fx= dst 0) a1 (cons (list 1 dst 0) a1))))
+     (let ((k0 (if (fx= dst 0) kstk (cons (list 'dst dst) kstk))))
+       (xa-init-emit-qval-eval (cdr qv) 7 slot qenv acc (cons (list 'map) k0))))
     (t
-     (let ((a1 (xa-init-emit-qlist-buf qv slot qenv acc)))
-       (if (fx= dst 0) a1 (cons (list 1 dst 0) a1))))))
+     (let* ((k0 (if (fx= dst 0) kstk (cons (list 'dst dst) kstk)))
+            (sp (xa-be-a64-q-list-split qv nil))
+            (revs (car sp))
+            (tail (cdr sp))
+            (toff (xa-slot-off slot))
+            (slot1 (fx+ slot 1))
+            (el0 (car revs)))
+       (if (xa-init-qval-atom-p el0)
+         (xa-init-emit-qval-eval tail 6 slot1 qenv acc (cons (list 'list-a el0 (cdr revs) toff slot1) k0))
+         (xa-init-emit-qval-eval tail 0 slot1 qenv acc (cons (list 'list-c el0 (cdr revs) toff slot1) k0)))))))
+
+;; Emit pre-normalized numeric IR materializing a pre-interned quoted datum into GPR `dst` (0=rax, 6=rsi, 7=rdi).
+(def xa-init-emit-qval-dst (qv dst slot qenv acc)
+  (xa-init-emit-qval-eval qv dst slot qenv acc nil))
 
 ;; Emit IR materializing a pre-interned quoted datum into `rax` directly onto a reverse IR accumulator.
 (def xa-init-emit-qval-buf (qv slot qenv acc)
@@ -785,127 +783,122 @@
              (res-vec (pmap-vec xa-init-par-quote-chunk tasks)))
         (xa-init-merge-qchunks res-vec 0 (vec-len res-vec) vbase (car sst) (nth 1 sst) (nth 2 sst))))))
 
+;; Continuation dispatcher for `xa-init-build-qval-eval` keeping nested quoted datums in O(1) compiler stack.
+(def xa-init-build-qval-cont (ctx mod kstk)
+  (if (null kstk)
+    (cons ctx mod)
+    (let* ((fr (car kstk))
+           (rem (cdr kstk))
+           (tag (car fr)))
+      (cond
+        ((eq tag 'qmap)
+         (let ((ctx1 (xa-ctx-restore-slot (nth 1 fr) ctx))
+               (m1 (xa-emit mod (mov-rr 7 0) (call "rt_b_map_from_pairs"))))
+           (xa-init-build-qval-cont ctx1 m1 rem)))
+        ((eq tag 'qvec-s)
+         (let* ((saved-out (nth 1 fr))
+                (saved-el (nth 2 fr))
+                (rest (nth 3 fr))
+                (sl (nth 4 fr))
+                (n (nth 5 fr))
+                (topsl (nth 6 fr))
+                (ctx1 (xa-ctx-restore-slot saved-el ctx))
+                (m1 (xa-emit mod (mov-mr 5 (xa-slot-off sl) 0))))
+           (if (null rest)
+             (xa-init-build-qval-cont (xa-ctx-restore-slot saved-out ctx1)
+               (xa-emit (xa-emit m1 (mov-ri 7 n)) (lea-rm 6 5 (xa-slot-off topsl)) (call "rt_b_vec")) rem)
+             (xa-init-build-qval-eval (car rest) ctx1 m1
+               (cons (list 'qvec-s saved-out saved-el (cdr rest) (- sl 1) n topsl) rem)))))
+        ((eq tag 'qvec-h)
+         (let* ((saved-out (nth 1 fr))
+                (saved-el (nth 2 fr))
+                (rest (nth 3 fr))
+                (i (nth 4 fr))
+                (voff (nth 5 fr))
+                (ctx1 (xa-ctx-restore-slot saved-el ctx))
+                (m1 (xa-emit mod (mov-rr 6 0) (mov-rm 7 5 voff) (add-ri 7 (fx+ 11 (fx* 8 i))) (call "rt_rem_slot"))))
+           (if (null rest)
+             (xa-init-build-qval-cont (xa-ctx-restore-slot saved-out ctx1) (xa-emit m1 (mov-rm 0 5 voff)) rem)
+             (xa-init-build-qval-eval (car rest) ctx1 m1
+               (cons (list 'qvec-h saved-out saved-el (cdr rest) (fx+ i 1) voff) rem)))))
+        ((eq tag 'qlist-t)
+         (let* ((saved-out (nth 1 fr))
+                (saved-el (nth 2 fr))
+                (stail (nth 3 fr))
+                (revs (nth 4 fr))
+                (ctx1 (xa-ctx-restore-slot saved-el ctx))
+                (m1 (xa-emit mod (mov-mr 5 (xa-slot-off stail) 0))))
+           (if (null revs)
+             (xa-init-build-qval-cont (xa-ctx-restore-slot saved-out ctx1) m1 rem)
+             (xa-init-build-qval-eval (car revs) ctx1 m1
+               (cons (list 'qlist-c saved-out saved-el stail (cdr revs)) rem)))))
+        (t
+         (let* ((saved-out (nth 1 fr))
+                (saved-el (nth 2 fr))
+                (stail (nth 3 fr))
+                (rest (nth 4 fr))
+                (ctx1 (xa-ctx-restore-slot saved-el ctx))
+                (m1 (xa-emit mod (mov-rr 7 0) (mov-rm 6 5 (xa-slot-off stail)) (call "rt_b_cons"))))
+           (if (null rest)
+             (xa-init-build-qval-cont (xa-ctx-restore-slot saved-out ctx1) m1 rem)
+             (let ((m2 (xa-emit m1 (mov-mr 5 (xa-slot-off stail) 0))))
+               (xa-init-build-qval-eval (car rest) ctx1 m2
+                 (cons (list 'qlist-c saved-out saved-el stail (cdr rest)) rem))))))))))
+
+;; Explicit-stack startup code emitter materializing any quoted datum (atoms, f64, vectors, maps, and lists) into rax.
+(def xa-init-build-qval-eval (qv ctx mod kstk)
+  (cond
+    ((null qv) (xa-init-build-qval-cont ctx (xa-emit mod (mov-ri 0 7)) kstk))
+    ((numberp qv) (xa-init-build-qval-cont ctx (xa-cg-int qv mod) kstk))
+    ((stringp qv) (xa-init-build-qval-cont ctx (xa-cg-str qv mod) kstk))
+    ((symbolp qv) (xa-init-build-qval-cont ctx (xa-cg-sym-lit (str qv) mod) kstk))
+    ((f64p qv)
+     (xa-init-build-qval-cont ctx (xa-emit mod (mov-ri 0 (xa-be-a64-f64-to-bits qv)) (movq-xr 0 0) (call "rt_f64_box")) kstk))
+    ((null (pairp qv)) (error (cat "Unsupported quoted literal value: " (format-sexp qv))))
+    ((and (symbolp (car qv)) (equal (str (car qv)) "__xa_vec_lit"))
+     (let ((elems (cdr qv)))
+       (if (< (xa-chk-plen elems 0) 0)
+         (error "Malformed vector literal: improper argument list")
+         (let ((n (xa-list-len elems)))
+           (cond
+             ((equal n 0)
+              (xa-init-build-qval-cont ctx (xa-emit mod (mov-ri 7 0) (mov-ri 6 0) (call "rt_b_vec")) kstk))
+             ((not (xa-init-qvec-staged-p (xa-fnctx-xfcslot ctx) n))
+              (let* ((saved-out (xa-fnctx-xfcslot ctx))
+                     (sp (xa-ctx-alloc-slot ctx))
+                     (voff (xa-slot-off (car sp)))
+                     (ctx1 (cdr sp))
+                     (saved-el (xa-fnctx-xfcslot ctx1))
+                     (m1 (xa-emit mod (mov-ri 7 n) (call "rt_w2p_alloc_vec_nil") (mov-mr 5 voff 0))))
+                (xa-init-build-qval-eval (car elems) ctx1 m1
+                  (cons (list 'qvec-h saved-out saved-el (cdr elems) 0 voff) kstk))))
+             (t
+              (let* ((saved-out (xa-fnctx-xfcslot ctx))
+                     (sp (xa-ctx-alloc-slots n ctx))
+                     (base (car sp))
+                     (ctx1 (cdr sp))
+                     (saved-el (xa-fnctx-xfcslot ctx1))
+                     (topsl (- (+ base n) 1)))
+                (xa-init-build-qval-eval (car elems) ctx1 mod
+                  (cons (list 'qvec-s saved-out saved-el (cdr elems) topsl n topsl) kstk)))))))))
+    ((and (symbolp (car qv)) (equal (str (car qv)) "__xa_map_lit"))
+     (xa-init-build-qval-eval (cdr qv) ctx mod (cons (list 'qmap (xa-fnctx-xfcslot ctx)) kstk)))
+    (t
+     (let* ((sp (xa-be-a64-q-list-split qv nil))
+            (revs (car sp))
+            (tail (cdr sp))
+            (saved-out (xa-fnctx-xfcslot ctx))
+            (slp (xa-ctx-alloc-slot ctx))
+            (stail (car slp))
+            (ctx1 (cdr slp))
+            (saved-el (xa-fnctx-xfcslot ctx1)))
+       (xa-init-build-qval-eval tail ctx1 mod
+         (cons (list 'qlist-t saved-out saved-el stail revs) kstk))))))
+
 ;; Emit startup initialization code materializing an arbitrary quoted datum (atoms, f64, vectors, maps, and lists) into rax.
 ;; An f64 is boxed directly from its exact IEEE-754 bits via `rt_f64_box` (avoids pulling the decimal parser/BigInt stack).
 (def xa-init-build-qval (qv ctx mod)
-  (cond
-    ((null qv) (cons ctx (xa-emit mod (mov-ri 0 7))))
-    ((numberp qv) (cons ctx (xa-cg-int qv mod)))
-    ((stringp qv) (cons ctx (xa-cg-str qv mod)))
-    ((symbolp qv) (cons ctx (xa-cg-sym-lit (str qv) mod)))
-    ((f64p qv) (cons ctx (xa-emit mod (mov-ri 0 (xa-be-a64-f64-to-bits qv)) (movq-xr 0 0) (call "rt_f64_box"))))
-    ((null (pairp qv)) (error (cat "Unsupported quoted literal value: " (format-sexp qv))))
-    ((and
-       (symbolp (car qv))
-       (equal (str (car qv)) "__xa_vec_lit"))
-     (xa-init-build-qvec (cdr qv) ctx mod))
-    ((and
-       (symbolp (car qv))
-       (equal (str (car qv)) "__xa_map_lit"))
-     (xa-init-build-qmap (cdr qv) ctx mod))
-    (t (xa-init-build-qlist-spine qv ctx mod))))
-
-;; Emit startup code constructing a quoted map literal by building its key-value pair list and calling `rt_b_map_from_pairs`.
-(def xa-init-build-qmap (pairs ctx mod)
-  (let* ((saved (xa-fnctx-xfcslot ctx))
-         (rr (xa-init-build-qval pairs ctx mod))
-         (ctx1 (xa-ctx-restore-slot saved (car rr)))
-         (m1 (xa-emit (cdr rr) (mov-rr 7 0) (call "rt_b_map_from_pairs"))))
-    (cons ctx1 m1)))
-
-;; Emit startup code evaluating quoted vector elements into descending stack slots for `rt_b_vec`.
-(def xa-init-build-qvec-loop (elems sl ctx mod)
-  (if (null elems)
-    (cons ctx mod)
-    (let* ((saved (xa-fnctx-xfcslot ctx))
-           (rr (xa-init-build-qval (car elems) ctx mod))
-           (ctx1 (xa-ctx-restore-slot saved (car rr)))
-           (m1 (xa-emit (cdr rr) (mov-mr 5 (xa-slot-off sl) 0))))
-      (xa-init-build-qvec-loop (cdr elems) (- sl 1) ctx1 m1))))
-
-;; Emit startup code constructing a quoted `#(...)` vector literal via `rt_b_vec`, or in place
-;; (`xa-init-build-qvec-heap`) when its elements would overrun the init-frame staging budget.
-(def xa-init-build-qvec (elems ctx mod)
-  (if (< (xa-chk-plen elems 0) 0)
-    (error "Malformed vector literal: improper argument list")
-    (let ((n (xa-list-len elems)))
-      (cond
-        ((equal n 0) (xa-init-build-qvec0-in ctx mod))
-        ((not (xa-init-qvec-staged-p (xa-fnctx-xfcslot ctx) n)) (xa-init-build-qvec-heap elems n ctx mod))
-        (t
-         (let* ((saved (xa-fnctx-xfcslot ctx))
-                (sp (xa-ctx-alloc-slots n ctx))
-                (base (car sp))
-                (ctx1 (cdr sp))
-                (topsl (- (+ base n) 1))
-                (ev (xa-init-build-qvec-loop elems topsl ctx1 mod))
-                (ctx2 (xa-ctx-restore-slot saved (car ev))))
-           (cons ctx2
-             (xa-emit (xa-emit (cdr ev) (mov-ri 7 n))
-               (lea-rm 6 5 (xa-slot-off topsl))
-               (call "rt_b_vec")))))))))
-
-;; Emit startup code building a quoted vector literal too wide for init-frame staging (`xa-init-qvec-staged-p`) in
-;; place: `rt_w2p_alloc_vec_nil` allocates it nil-filled into one reserved GC slot, then each element, built above that
-;; slot, is stored through the `rt_rem_slot` barrier at the vector's current (reloaded) address. Leaves it in rax.
-(def xa-init-build-qvec-heap (elems n ctx mod)
-  (let* ((saved (xa-fnctx-xfcslot ctx))
-         (sp (xa-ctx-alloc-slot ctx))
-         (voff (xa-slot-off (car sp)))
-         (m1 (xa-emit mod (mov-ri 7 n) (call "rt_w2p_alloc_vec_nil") (mov-mr 5 voff 0)))
-         (ev (xa-init-build-qvec-heap-loop elems 0 voff (cdr sp) m1))
-         (ctx2 (xa-ctx-restore-slot saved (car ev))))
-    (cons ctx2 (xa-emit (cdr ev) (mov-rm 0 5 voff)))))
-
-;; Emit startup code storing quoted vector elements `i..` into the heap vector rooted at `[rbp+voff]`: build the
-;; element into rax, move it to rsi, point rdi at element `i` of the reloaded vector (tagged address + 16 - 5 + 8i)
-;; and call `rt_rem_slot`, which stores it and records the slot when an old-generation vector gets a nursery object.
-(def xa-init-build-qvec-heap-loop (elems i voff ctx mod)
-  (if (null elems)
-    (cons ctx mod)
-    (let* ((saved (xa-fnctx-xfcslot ctx))
-           (rr (xa-init-build-qval (car elems) ctx mod))
-           (ctx1 (xa-ctx-restore-slot saved (car rr)))
-           (m1 (xa-emit (cdr rr) (mov-rr 6 0) (mov-rm 7 5 voff) (add-ri 7 (fx+ 11 (fx* 8 i))) (call "rt_rem_slot"))))
-      (xa-init-build-qvec-heap-loop (cdr elems) (fx+ i 1) voff ctx1 m1))))
-
-;; Fast path emitting startup construction of an empty quoted vector `#()`.
-(def xa-init-build-qvec0-in (ctx mod)
-  (cons ctx
-    (xa-emit mod
-      (mov-ri 7 0)
-      (mov-ri 6 0)
-      (call "rt_b_vec"))))
-
-;; Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot.
-(def xa-init-qlist-cons-loop (revs stail ctx mod)
-  (if (null revs)
-    (cons ctx mod)
-    (let* ((saved (xa-fnctx-xfcslot ctx))
-           (r1 (xa-init-build-qval (car revs) ctx mod))
-           (ctx1 (xa-ctx-restore-slot saved (car r1)))
-           (m1 (xa-emit (cdr r1) (mov-rr 7 0)))
-           (m2 (xa-emit m1 (mov-rm 6 5 (xa-slot-off stail))))
-           (m3 (xa-emit m2 (call "rt_b_cons"))))
-      (if (null (cdr revs))
-        (cons ctx1 m3)
-        (let ((m4 (xa-emit m3 (mov-mr 5 (xa-slot-off stail) 0))))
-          (xa-init-qlist-cons-loop (cdr revs) stail ctx1 m4))))))
-
-;; Emit iterative startup code constructing a quoted proper or dotted list without deep recursion.
-(def xa-init-build-qlist-spine (qv ctx mod)
-  (let* ((sp (xa-be-a64-q-list-split qv nil))
-         (revs (car sp))
-         (tail (cdr sp))
-         (saved (xa-fnctx-xfcslot ctx))
-         (slp (xa-ctx-alloc-slot ctx))
-         (stail (car slp))
-         (ctx1 (cdr slp))
-         (rt (xa-init-build-qval tail ctx1 mod))
-         (ctx2 (xa-ctx-restore-slot (xa-fnctx-xfcslot ctx1) (car rt)))
-         (m1 (xa-emit (cdr rt) (mov-mr 5 (xa-slot-off stail) 0)))
-         (rl (xa-init-qlist-cons-loop revs stail ctx2 m1)))
-    (cons (xa-ctx-restore-slot saved (car rl)) (cdr rl))))
+  (xa-init-build-qval-eval qv ctx mod nil))
 
 ;; Emit startup code populating every `xq_*` quoted-aggregate global slot in the module.
 (def xa-init-quotes-loop (quos ctx mod)
