@@ -1886,6 +1886,8 @@ func xaTrCparamListP(_ ps: Any?) -> Any? {
         return nil
     } else if pairp(ps.0) {
         return true
+    } else if (symbolp(ps.0) && ps.0 != nil && stringDowncase(String(ps.0)) == ":where") {
+        return true
     } else {
         return xaTrCparamListP(ps.1)
     }

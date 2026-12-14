@@ -318,13 +318,15 @@ function xaeT15ParseRecField(f) {
 function xaeT15ParseRecArgs(args, seen, sorted) {
   if ((args === null)) {
     return [true, sorted, null];
+  } else if ((!pairp(args))) {
+    return xaeRaise(("Type error: malformed record type tail " + xaeFormatSexp(args)));
   } else {
     const a = head(args);
     const rest = tail(args);
     if ((symbolp(a) && (!(a === null)) && al_equal(stringDowncase(al_str(a)), "&open"))) {
       if ((rest === null)) {
         return [null, sorted, null];
-      } else if (((tail(rest) === null) && symbolp(head(rest)) && (!(head(rest) === null)))) {
+      } else if ((pairp(rest) && (tail(rest) === null) && symbolp(head(rest)) && (!(head(rest) === null)))) {
         return [null, sorted, stringDowncase(al_str(head(rest)))];
       } else {
         return xaeRaise("Type error: &open must end a record type");

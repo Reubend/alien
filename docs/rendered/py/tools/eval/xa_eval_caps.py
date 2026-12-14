@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 53 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 54 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -148,23 +148,35 @@ def xae_caps_clause(after1):
     else:
         return None
 
-# Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed definition without one,
-# -1 (keep the caller's context) for a wholly untyped definition without one (gradual code, which alien-eval runs
-# without capability checks) or a clause naming an unknown capability. An effect-polymorphic header yields
-# #(concrete-mask effect-param-indices): a call narrows to the clause's concrete capabilities plus the effects of
-# the arguments bound to its effect variables (`xae-caps-resolve`), or keeps the caller's context when the clause
-# or an argument's effects are unknown.
+# Subset of header effect variables `effset` that actually appear in capability clause list `xs`.
+def xae_caps_spec_effset(xs, effset, acc):
+    if (not pairp(xs)):
+        return acc
+    elif (symbolp(head(xs)) and (not (head(xs) is None))):
+        s = string_downcase(str(head(xs)))
+        return xae_caps_spec_effset(tail(xs), effset, (map_put(acc, s, True) if (s in effset) else acc))
+    else:
+        return xae_caps_spec_effset(tail(xs), effset, acc)
+
+# Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed or effect-polymorphic
+# definition without one, -1 (keep the caller's context) for a wholly untyped definition without one (gradual code,
+# which alien-eval runs without capability checks) or a clause naming an unknown capability. An effect-polymorphic
+# header yields `#(concrete-mask effect-param-indices)` restricted to the effect variables actually named in `spec`.
 def xae_caps_of_def(after1, effset, eps, typed: bool, params, wcons):
     spec = xae_caps_clause(after1)
     if (eps is None):
         return xae_caps_spec_mask(spec, {}, typed)
+    elif (spec is None):
+        return 0
     else:
         conc = xae_caps_concrete(spec, effset)
-        idxs = xae_caps_eff_idxs(params, effset, 0, None)
-        if ((spec is None) or (conc < 0)):
+        slist = (spec if pairp(spec) else [spec])
+        seff = xae_caps_spec_effset(slist, effset, {})
+        idxs = xae_caps_eff_idxs(params, seff, 0, None)
+        if (conc < 0):
             return -1
-        elif al_truthy(xae_caps_unbound_var_p((spec if pairp(spec) else [spec]), params, effset)):
-            return [conc, idxs, xae_t18b_caps_wspec(wcons, params, effset, None)]
+        elif al_truthy(xae_caps_unbound_var_p(slist, params, seff)):
+            return [conc, idxs, xae_t18b_caps_wspec(wcons, params, seff, None)]
         elif (idxs is None):
             return conc
         else:

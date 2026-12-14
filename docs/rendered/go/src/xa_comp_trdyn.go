@@ -288,13 +288,15 @@ func xaTrdynSpecArgs(xs any, tlow any, effs any, binds any) any {
 		if (alTruthy(xaProperListP(c)) &&
 			alEqual(xaListLen(c), 3) &&
 			pairp(nth(1, c)) &&
-			symbolp(alHead(nth(1, c)))) {
-			return xaTrdynSpecArgs(
-				alTail(xs),
-				tlow,
-				effs,
-				alCons(alCons(stringDowncase(alStr(alHead(nth(1, c)))), nth(2, c)), binds),
-			)
+			(alTail(nth(1, c)) == nil) &&
+			symbolp(alHead(nth(1, c))) &&
+			(!(alHead(nth(1, c)) == nil))) {
+			anm := stringDowncase(alStr(alHead(nth(1, c))))
+			if alTruthy(xaTrdynBindOf(xaTrBaseName(anm), binds)) {
+				panic(alCat("Type error: duplicate associated type binding ", alCat(anm, alCat(" in (dyn ", alCat(tlow, ")")))))
+			} else {
+				return xaTrdynSpecArgs(alTail(xs), tlow, effs, alCons(alCons(anm, nth(2, c)), binds))
+			}
 		} else {
 			panic(alCat("Type error: malformed associated type binding ", alCat(formatSexp(c), " in a dyn type")))
 		}

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 53 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 54 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -317,27 +317,41 @@ func xaeCapsClause(after1 any) any {
 	}
 }
 
-// Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed definition without one,
-// -1 (keep the caller's context) for a wholly untyped definition without one (gradual code, which alien-eval runs
-// without capability checks) or a clause naming an unknown capability. An effect-polymorphic header yields
-// #(concrete-mask effect-param-indices): a call narrows to the clause's concrete capabilities plus the effects of
-// the arguments bound to its effect variables (`xae-caps-resolve`), or keeps the caller's context when the clause
-// or an argument's effects are unknown.
+// Subset of header effect variables `effset` that actually appear in capability clause list `xs`.
+func xaeCapsSpecEffset(xs any, effset any, acc any) any {
+	if (!pairp(xs)) {
+		return acc
+	} else if (symbolp(alHead(xs)) && (!(alHead(xs) == nil))) {
+		s := stringDowncase(alStr(alHead(xs)))
+		return xaeCapsSpecEffset(
+			alTail(xs),
+			effset,
+			func() any { if alHas(effset, s) { return alPut(acc, s, true) }; return acc }(),
+		)
+	} else {
+		return xaeCapsSpecEffset(alTail(xs), effset, acc)
+	}
+}
+
+// Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed or effect-polymorphic
+// definition without one, -1 (keep the caller's context) for a wholly untyped definition without one (gradual code,
+// which alien-eval runs without capability checks) or a clause naming an unknown capability. An effect-polymorphic
+// header yields `#(concrete-mask effect-param-indices)` restricted to the effect variables actually named in `spec`.
 func xaeCapsOfDef(after1 any, effset any, eps any, typed bool, params any, wcons any) any {
 	spec := xaeCapsClause(after1)
 	if (eps == nil) {
 		return xaeCapsSpecMask(spec, map[any]any{}, typed)
+	} else if (spec == nil) {
+		return 0
 	} else {
 		conc := xaeCapsConcrete(spec, effset)
-		idxs := xaeCapsEffIdxs(params, effset, 0, nil)
-		if ((spec == nil) || (conc < 0)) {
+		slist := func() any { if pairp(spec) { return spec }; return []any{spec} }()
+		seff := xaeCapsSpecEffset(slist, effset, map[any]any{})
+		idxs := xaeCapsEffIdxs(params, seff, 0, nil)
+		if (conc < 0) {
 			return -1
-		} else if alTruthy(xaeCapsUnboundVarP(
-			func() any { if pairp(spec) { return spec }; return []any{spec} }(),
-			params,
-			effset,
-		)) {
-			return []any{conc, idxs, xaeT18bCapsWspec(wcons, params, effset, nil)}
+		} else if alTruthy(xaeCapsUnboundVarP(slist, params, seff)) {
+			return []any{conc, idxs, xaeT18bCapsWspec(wcons, params, seff, nil)}
 		} else if (idxs == nil) {
 			return conc
 		} else {

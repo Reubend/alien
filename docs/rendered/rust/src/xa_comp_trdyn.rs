@@ -139,8 +139,15 @@ pub fn xa_trdyn_spec_args(xs: Val, tlow: Val, effs: Val, binds: Val) -> Val {
         if (al_truthy(&(xa_proper_list_p(c))) &&
             (xa_list_len(c) == 3) &&
             pairp(nth(1, c)) &&
-            symbolp(head(nth(1, c)))) {
-            xa_trdyn_spec_args(tail(xs), tlow, effs, cons(cons(string_downcase((head(nth(1, c))).to_string()), nth(2, c)), binds))
+            (tail(nth(1, c))).is_none() &&
+            symbolp(head(nth(1, c))) &&
+            (!((head(nth(1, c))).is_none()))) {
+            let anm = string_downcase((head(nth(1, c))).to_string());
+            if al_truthy(&(xa_trdyn_bind_of(xa_tr_base_name(anm), binds))) {
+                panic!("{}", concat("Type error: duplicate associated type binding ", concat(anm, concat(" in (dyn ", concat(tlow, ")")))));
+            } else {
+                xa_trdyn_spec_args(tail(xs), tlow, effs, cons(cons(anm, nth(2, c)), binds))
+            }
         } else {
             panic!("{}", concat("Type error: malformed associated type binding ", concat(format_sexp(c), " in a dyn type")));
         }

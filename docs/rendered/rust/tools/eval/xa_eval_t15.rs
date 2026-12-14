@@ -267,13 +267,15 @@ fn xae_t15_parse_rec_field(f: Val) -> Val {
 fn xae_t15_parse_rec_args(args: Val, seen: Val, sorted: Val) -> Val {
     if args.is_none() {
         (true, sorted, None)
+    } else if (!pairp(args)) {
+        xae_raise(concat("Type error: malformed record type tail ", xae_format_sexp(args)))
     } else {
         let a = head(args);
         let rest = tail(args);
         if (symbolp(a) && (!a.is_none()) && (string_downcase(a.to_string()) == "&open")) {
             if rest.is_none() {
                 (None, sorted, None)
-            } else if (tail(rest).is_none() && symbolp(head(rest)) && (!head(rest).is_none())) {
+            } else if (pairp(rest) && tail(rest).is_none() && symbolp(head(rest)) && (!head(rest).is_none())) {
                 (None, sorted, string_downcase(head(rest).to_string()))
             } else {
                 xae_raise("Type error: &open must end a record type")

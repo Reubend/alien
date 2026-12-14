@@ -266,13 +266,15 @@ def xae_t15_parse_rec_field(f):
 def xae_t15_parse_rec_args(args, seen, sorted):
     if (args is None):
         return (True, sorted, None)
+    elif (not pairp(args)):
+        return xae_raise(("Type error: malformed record type tail " + xae_format_sexp(args)))
     else:
         a = head(args)
         rest = tail(args)
         if (symbolp(a) and (not (a is None)) and al_equal(string_downcase(str(a)), "&open")):
             if (rest is None):
                 return (None, sorted, None)
-            elif ((tail(rest) is None) and symbolp(head(rest)) and (not (head(rest) is None))):
+            elif (pairp(rest) and (tail(rest) is None) and symbolp(head(rest)) and (not (head(rest) is None))):
                 return (None, sorted, string_downcase(str(head(rest))))
             else:
                 return xae_raise("Type error: &open must end a record type")

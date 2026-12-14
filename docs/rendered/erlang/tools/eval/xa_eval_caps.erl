@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 53 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 54 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xae_caps_all/0, xae_caps_dyn_bit/0, xae_cap_name_mask/1, xae_cap_sym_mask/2, xae_cap_list_mask/3, xae_caps_typed_params_p/1, xae_caps_spec_mask/3, xae_caps_clause/1, xae_caps_of_def/6, xae_caps_unbound_var_p/3, xae_caps_params_mention_p/2, xae_caps_concrete/2, xae_caps_concrete_list/3, xae_caps_eff_idxs/4, xae_caps_mentions_p/2, xae_caps_eff/1, xae_caps_narrow/2, xae_caps_keeps_p/2, xae_caps_resolve/3, xae_caps_resolve_idxs/5, xae_caps_val_ub/2, xae_caps_bi_ub/1, xae_caps_lam_ub/2, xae_caps_param_names/2, xae_caps_push_forms/3, xae_caps_local_p/3, xae_caps_plain_form_p/1, xae_caps_scan/5, xae_caps_scan_form/9, xae_caps_val_ub_flat/1, xae_caps_callee_ub/4, xae_caps_push_clauses/3, xae_caps_push_inits/3, xae_caps_push_letstar_inits/3, xae_bi_cap_name/1, xae_bi_cap_name_2/1, xae_bi_stdio_call_p/2, xae_caps_check/3, xae_t12c_clause_disp/1, xae_t12c_fail/3, xae_t12c_missing_part/2, xae_t12c_missing_loop/2, xae_t12c_head_cap/4, xae_t12c_shadow_binders/2, xae_t12c_push/3, xae_t12c_push_arms/4, xae_t12c_scan/5, xae_t12c_step/8, xae_t12c_inits/2, xae_t12c_push_letstar_inits/3, xae_t12c_chk_def/6, xae_t12c_chk_impl/2, xae_t12c_chk_impl_defs/3]).
+-export([xae_caps_all/0, xae_caps_dyn_bit/0, xae_cap_name_mask/1, xae_cap_sym_mask/2, xae_cap_list_mask/3, xae_caps_typed_params_p/1, xae_caps_spec_mask/3, xae_caps_clause/1, xae_caps_spec_effset/3, xae_caps_of_def/6, xae_caps_unbound_var_p/3, xae_caps_params_mention_p/2, xae_caps_concrete/2, xae_caps_concrete_list/3, xae_caps_eff_idxs/4, xae_caps_mentions_p/2, xae_caps_eff/1, xae_caps_narrow/2, xae_caps_keeps_p/2, xae_caps_resolve/3, xae_caps_resolve_idxs/5, xae_caps_val_ub/2, xae_caps_bi_ub/1, xae_caps_lam_ub/2, xae_caps_param_names/2, xae_caps_push_forms/3, xae_caps_local_p/3, xae_caps_plain_form_p/1, xae_caps_scan/5, xae_caps_scan_form/9, xae_caps_val_ub_flat/1, xae_caps_callee_ub/4, xae_caps_push_clauses/3, xae_caps_push_inits/3, xae_caps_push_letstar_inits/3, xae_bi_cap_name/1, xae_bi_cap_name_2/1, xae_bi_stdio_call_p/2, xae_caps_check/3, xae_t12c_clause_disp/1, xae_t12c_fail/3, xae_t12c_missing_part/2, xae_t12c_missing_loop/2, xae_t12c_head_cap/4, xae_t12c_shadow_binders/2, xae_t12c_push/3, xae_t12c_push_arms/4, xae_t12c_scan/5, xae_t12c_step/8, xae_t12c_inits/2, xae_t12c_push_letstar_inits/3, xae_t12c_chk_def/6, xae_t12c_chk_impl/2, xae_t12c_chk_impl_defs/3]).
 
 %% Every capability, outside any `!dyn` region: the context of top-level code, `--call`, actors and jit units.
 % -spec xae_caps_all() -> integer().
@@ -128,37 +128,53 @@ xae_caps_clause(After1) ->
         false -> nil
     end.
 
-%% Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed definition without one,
-%% -1 (keep the caller's context) for a wholly untyped definition without one (gradual code, which alien-eval runs
-%% without capability checks) or a clause naming an unknown capability. An effect-polymorphic header yields
-%% #(concrete-mask effect-param-indices): a call narrows to the clause's concrete capabilities plus the effects of
-%% the arguments bound to its effect variables (`xae-caps-resolve`), or keeps the caller's context when the clause
-%% or an argument's effects are unknown.
+%% Subset of header effect variables `effset` that actually appear in capability clause list `xs`.
+xae_caps_spec_effset(Xs, Effset, Acc) ->
+    case (not (is_list(Xs) andalso Xs =/= [])) of
+        true -> Acc;
+        false -> case (is_atom(al_car(Xs)) andalso (not al_null(al_car(Xs)))) of
+            true -> S = string:lowercase(al_str(al_car(Xs))),
+            xae_caps_spec_effset(
+                al_cdr(Xs),
+                Effset,
+                case maps:is_key(S, Effset) of
+                    true -> al_put(Acc, S, true);
+                    false -> Acc
+                end
+            );
+            false -> xae_caps_spec_effset(al_cdr(Xs), Effset, Acc)
+        end
+    end.
+
+%% Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed or effect-polymorphic
+%% definition without one, -1 (keep the caller's context) for a wholly untyped definition without one (gradual code,
+%% which alien-eval runs without capability checks) or a clause naming an unknown capability. An effect-polymorphic
+%% header yields `#(concrete-mask effect-param-indices)` restricted to the effect variables actually named in `spec`.
 % -spec xae_caps_of_def(any(), any(), any(), boolean(), any(), any()) -> any().
 xae_caps_of_def(After1, Effset, Eps, Typed, Params, Wcons) ->
     Spec = xae_caps_clause(After1),
     case (Eps =:= nil orelse Eps =:= []) of
         true -> xae_caps_spec_mask(Spec, #{}, Typed);
-        false ->
-            Conc = xae_caps_concrete(Spec, Effset),
-            Idxs = xae_caps_eff_idxs(Params, Effset, 0, nil),
-            case ((Spec =:= nil orelse Spec =:= []) orelse (Conc < 0)) of
+        false -> case (Spec =:= nil orelse Spec =:= []) of
+            true -> 0;
+            false -> Conc = xae_caps_concrete(Spec, Effset),
+            Slist = case (is_list(Spec) andalso Spec =/= []) of
+                true -> Spec;
+                false -> [Spec]
+            end,
+            Seff = xae_caps_spec_effset(Slist, Effset, #{}),
+            Idxs = xae_caps_eff_idxs(Params, Seff, 0, nil),
+            case (Conc < 0) of
                 true -> -1;
-                false -> case al_truthy(xae_caps_unbound_var_p(
-                    case (is_list(Spec) andalso Spec =/= []) of
-                        true -> Spec;
-                        false -> [Spec]
-                    end,
-                    Params,
-                    Effset
-                )) of
-                    true -> al_vec([Conc, Idxs, xae_t18b_caps_wspec(Wcons, Params, Effset, nil)]);
+                false -> case al_truthy(xae_caps_unbound_var_p(Slist, Params, Seff)) of
+                    true -> al_vec([Conc, Idxs, xae_t18b_caps_wspec(Wcons, Params, Seff, nil)]);
                     false -> case (Idxs =:= nil orelse Idxs =:= []) of
                         true -> Conc;
                         false -> al_vec([Conc, Idxs])
                     end
                 end
             end
+        end
     end.
 
 %% True when a clause names an effect variable no parameter annotation mentions: one a Wave-T18 `:where` constraint

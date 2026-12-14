@@ -2967,6 +2967,10 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return nullptr;
   } else if (al_is_pair(al_head(ps))) {
     return true;
+  } else if (al_is_sym(al_head(ps)) &&
+    (!al_is_null(al_head(ps))) &&
+    al_equal(al_string_downcase(al_str(al_head(ps))), ":where")) {
+    return true;
   } else {
     return xa_tr_cparam_list_p(al_tail(ps));
   }

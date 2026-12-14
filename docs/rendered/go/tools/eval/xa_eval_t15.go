@@ -442,17 +442,19 @@ func xaeT15ParseRecField(f any) any {
 
 // Walks record arguments after `record`/`!record`, collecting sorted fields, openness, and optional row variable.
 // local
-func xaeT15ParseRecArgs(args any, seen any, sorted any) (any, any, any) {
+func xaeT15ParseRecArgs(args any, seen any, sorted any) any {
 	if (args == nil) {
-		return true, sorted, nil
+		return alValues(true, sorted, nil)
+	} else if (!pairp(args)) {
+		return xaeRaise(alCat("Type error: malformed record type tail ", xaeFormatSexp(args)))
 	} else {
 		a := alHead(args)
 		rest := alTail(args)
 		if (symbolp(a) && (!(a == nil)) && alEqual(stringDowncase(alStr(a)), "&open")) {
 			if (rest == nil) {
-				return nil, sorted, nil
-			} else if ((alTail(rest) == nil) && symbolp(alHead(rest)) && (!(alHead(rest) == nil))) {
-				return nil, sorted, stringDowncase(alStr(alHead(rest)))
+				return alValues(nil, sorted, nil)
+			} else if (pairp(rest) && (alTail(rest) == nil) && symbolp(alHead(rest)) && (!(alHead(rest) == nil))) {
+				return alValues(nil, sorted, stringDowncase(alStr(alHead(rest))))
 			} else {
 				return xaeRaise("Type error: &open must end a record type")
 			}

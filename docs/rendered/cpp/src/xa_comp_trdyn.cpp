@@ -637,13 +637,20 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     if (al_truthy(xa_proper_list_p(c)) &&
       al_equal(xa_list_len(c), int64_t{3}) &&
       al_is_pair(al_nth(int64_t{1}, c)) &&
-      al_is_sym(al_head(al_nth(int64_t{1}, c)))) {
-      return xa_trdyn_spec_args(
-        al_tail(xs),
-        tlow,
-        effs,
-        al_cons(al_cons(al_string_downcase(al_str(al_head(al_nth(int64_t{1}, c)))), al_nth(int64_t{2}, c)), binds)
-      );
+      al_is_null(al_tail(al_nth(int64_t{1}, c))) &&
+      al_is_sym(al_head(al_nth(int64_t{1}, c))) &&
+      (!(al_is_null(al_head(al_nth(int64_t{1}, c)))))) {
+      const auto anm = al_string_downcase(al_str(al_head(al_nth(int64_t{1}, c))));
+      if (al_truthy(xa_trdyn_bind_of(xa_tr_base_name(anm), binds))) {
+        throw std::runtime_error(al_str(al_cat("Type error: duplicate associated type binding ", al_cat(anm, al_cat(" in (dyn ", al_cat(tlow, ")"))))));
+      } else {
+        return xa_trdyn_spec_args(
+          al_tail(xs),
+          tlow,
+          effs,
+          al_cons(al_cons(anm, al_nth(int64_t{2}, c)), binds)
+        );
+      }
     } else {
       throw std::runtime_error(al_str(al_cat("Type error: malformed associated type binding ", al_cat(al_format_sexp(c), " in a dyn type"))));
     }

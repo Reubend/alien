@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 53 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 54 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -186,26 +186,40 @@ function xaeCapsClause(after1) {
   }
 }
 
+/** Subset of header effect variables `effset` that actually appear in capability clause list `xs`. */
+function xaeCapsSpecEffset(xs, effset, acc) {
+  if ((!pairp(xs))) {
+    return acc;
+  } else if ((symbolp(head(xs)) && (!(head(xs) === null)))) {
+    const s = stringDowncase(al_str(head(xs)));
+    return xaeCapsSpecEffset(tail(xs), effset, (effset.has(s) ? mapPut(acc, s, true) : acc));
+  } else {
+    return xaeCapsSpecEffset(tail(xs), effset, acc);
+  }
+}
+
 /**
- * Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed definition without one,
- * -1 (keep the caller's context) for a wholly untyped definition without one (gradual code, which alien-eval runs
- * without capability checks) or a clause naming an unknown capability. An effect-polymorphic header yields
- * #(concrete-mask effect-param-indices): a call narrows to the clause's concrete capabilities plus the effects of
- * the arguments bound to its effect variables (`xae-caps-resolve`), or keeps the caller's context when the clause
- * or an argument's effects are unknown.
+ * Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed or effect-polymorphic
+ * definition without one, -1 (keep the caller's context) for a wholly untyped definition without one (gradual code,
+ * which alien-eval runs without capability checks) or a clause naming an unknown capability. An effect-polymorphic
+ * header yields `#(concrete-mask effect-param-indices)` restricted to the effect variables actually named in `spec`.
  */
 /** @param {boolean} typed */
 function xaeCapsOfDef(after1, effset, eps, typed, params, wcons) {
   const spec = xaeCapsClause(after1);
   if ((eps === null)) {
     return xaeCapsSpecMask(spec, new Map(), typed);
+  } else if ((spec === null)) {
+    return 0n;
   } else {
     const conc = xaeCapsConcrete(spec, effset);
-    const idxs = xaeCapsEffIdxs(params, effset, 0n, null);
-    if (((spec === null) || (conc < 0n))) {
+    const slist = (pairp(spec) ? spec : [spec]);
+    const seff = xaeCapsSpecEffset(slist, effset, new Map());
+    const idxs = xaeCapsEffIdxs(params, seff, 0n, null);
+    if ((conc < 0n)) {
       return -1n;
-    } else if (al_truthy(xaeCapsUnboundVarP((pairp(spec) ? spec : [spec]), params, effset))) {
-      return [conc, idxs, xaeT18bCapsWspec(wcons, params, effset, null)];
+    } else if (al_truthy(xaeCapsUnboundVarP(slist, params, seff))) {
+      return [conc, idxs, xaeT18bCapsWspec(wcons, params, seff, null)];
     } else if ((idxs === null)) {
       return conc;
     } else {

@@ -854,13 +854,18 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_t15_parse_rec_args(auto args, auto seen, auto sorted) {
   if (al_is_null(args)) {
     return std::make_tuple(true, sorted, nullptr);
+  } else if (!al_is_pair(args)) {
+    return xae_raise(al_cat("Type error: malformed record type tail ", xae_format_sexp(args)));
   } else {
     const auto a = al_head(args);
     const auto rest = al_tail(args);
     if (al_is_sym(a) && (!al_is_null(a)) && al_equal(al_string_downcase(al_str(a)), "&open")) {
       if (al_is_null(rest)) {
         return std::make_tuple(nullptr, sorted, nullptr);
-      } else if (al_is_null(al_tail(rest)) && al_is_sym(al_head(rest)) && (!al_is_null(al_head(rest)))) {
+      } else if (al_is_pair(rest) &&
+        al_is_null(al_tail(rest)) &&
+        al_is_sym(al_head(rest)) &&
+        (!al_is_null(al_head(rest)))) {
         return std::make_tuple(nullptr, sorted, al_string_downcase(al_str(al_head(rest))));
       } else {
         return xae_raise("Type error: &open must end a record type");

@@ -2115,7 +2115,12 @@ xa_tr_cparam_list_p(Ps) ->
             true -> nil;
             false -> case al_pairp(al_car(Ps)) of
                 true -> true;
-                false -> xa_tr_cparam_list_p(al_cdr(Ps))
+                false -> case (is_atom(al_car(Ps)) andalso
+                    (not al_null(al_car(Ps))) andalso
+                    (string:lowercase(al_str(al_car(Ps))) =:= ":where")) of
+                    true -> true;
+                    false -> xa_tr_cparam_list_p(al_cdr(Ps))
+                end
             end
         end
     end.

@@ -121,14 +121,15 @@ xa_trdyn_spec_args(Xs, Tlow, Effs, Binds) ->
             case (al_truthy(xa_proper_list_p(C)) andalso
                 (xa_list_len(C) =:= 3) andalso
                 al_pairp(al_nth(1, C)) andalso
-                is_atom(al_car(al_nth(1, C)))) of
+                al_null(al_cdr(al_nth(1, C))) andalso
+                is_atom(al_car(al_nth(1, C))) andalso
+                (not al_null(al_car(al_nth(1, C))))) of
                 true ->
-                    xa_trdyn_spec_args(
-                        al_cdr(Xs),
-                        Tlow,
-                        Effs,
-                        al_cons(al_cons(string:lowercase(al_str(al_car(al_nth(1, C)))), al_nth(2, C)), Binds)
-                    );
+                    Anm = string:lowercase(al_str(al_car(al_nth(1, C)))),
+                    case al_truthy(xa_trdyn_bind_of(xa_tr_base_name(Anm), Binds)) of
+                        true -> error(("Type error: duplicate associated type binding " ++ (Anm ++ (" in (dyn " ++ (Tlow ++ ")")))));
+                        false -> xa_trdyn_spec_args(al_cdr(Xs), Tlow, Effs, al_cons(al_cons(Anm, al_nth(2, C)), Binds))
+                    end;
                 false -> error(("Type error: malformed associated type binding " ++ (format_sexp(C) ++ " in a dyn type")))
             end;
             false -> case al_truthy(xa_tref_effarg_p(al_car(Xs))) of

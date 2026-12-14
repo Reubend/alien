@@ -226,36 +226,42 @@ private fun xaeT15ParseRecField(f: Any?): Any? {
 
 // Walks record arguments after `record`/`!record`, collecting sorted fields, openness, and optional row variable.
 private fun xaeT15ParseRecArgs(args: Any?, seen: Any?, sorted: Any?): Any? {
-    if (args == null) {
-        return Triple(true, sorted, null)
-    } else {
-        val a = args.first
-        val rest = args.second
-        when {
-            (symbolp(a) && a != null && stringDowncase(a.toString()) == "&open") -> {
-                when {
-                    rest == null -> {
-                        return Triple(null, sorted, null)
-                    }
-                    (rest.second == null && symbolp(rest.first) && rest.first != null) -> {
-                        return Triple(null, sorted, stringDowncase(rest.first.toString()))
-                    }
-                    else -> {
-                        return xaeRaise("Type error: &open must end a record type")
+    when {
+        args == null -> {
+            return Triple(true, sorted, null)
+        }
+        !pairp(args) -> {
+            return xaeRaise("Type error: malformed record type tail " + xaeFormatSexp(args))
+        }
+        else -> {
+            val a = args.first
+            val rest = args.second
+            when {
+                (symbolp(a) && a != null && stringDowncase(a.toString()) == "&open") -> {
+                    when {
+                        rest == null -> {
+                            return Triple(null, sorted, null)
+                        }
+                        (pairp(rest) && rest.second == null && symbolp(rest.first) && rest.first != null) -> {
+                            return Triple(null, sorted, stringDowncase(rest.first.toString()))
+                        }
+                        else -> {
+                            return xaeRaise("Type error: &open must end a record type")
+                        }
                     }
                 }
-            }
-            pairp(a) -> {
-                val fld = xaeT15ParseRecField(a)
-                val ks = fld[0]
-                if (seen.containsKey(ks)) {
-                    return xaeRaise("Type error: duplicate record key " + ks)
-                } else {
-                    return xaeT15ParseRecArgs(rest, (seen + (ks to true)), xaeT15InsertField(fld, sorted))
+                pairp(a) -> {
+                    val fld = xaeT15ParseRecField(a)
+                    val ks = fld[0]
+                    if (seen.containsKey(ks)) {
+                        return xaeRaise("Type error: duplicate record key " + ks)
+                    } else {
+                        return xaeT15ParseRecArgs(rest, (seen + (ks to true)), xaeT15InsertField(fld, sorted))
+                    }
                 }
-            }
-            else -> {
-                return xaeRaise("Type error: malformed record field " + xaeFormatSexp(a) + ", expected (:key T) or (:key :opt T)")
+                else -> {
+                    return xaeRaise("Type error: malformed record field " + xaeFormatSexp(a) + ", expected (:key T) or (:key :opt T)")
+                }
             }
         }
     }

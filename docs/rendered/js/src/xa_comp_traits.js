@@ -2198,6 +2198,10 @@ function xaTrCparamListP(ps) {
     return null;
   } else if (pairp(head(ps))) {
     return true;
+  } else if ((symbolp(head(ps)) &&
+    (!(head(ps) === null)) &&
+    al_equal(stringDowncase(al_str(head(ps))), ":where"))) {
+    return true;
   } else {
     return xaTrCparamListP(tail(ps));
   }

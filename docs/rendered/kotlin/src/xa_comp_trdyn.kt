@@ -139,13 +139,15 @@ fun xaTrdynSpecArgs(xs: Any?, tlow: Any?, effs: Any?, binds: Any?): Any? {
             if (xaProperListP(c) != null &&
                 xaListLen(c) == 3L &&
                 pairp(nth(1L, c)) &&
-                symbolp((nth(1L, c)).first)) {
-                return xaTrdynSpecArgs(
-                    xs.second,
-                    tlow,
-                    effs,
-                    Pair(Pair(stringDowncase(((nth(1L, c)).first).toString()), nth(2L, c)), binds)
-                )
+                ((nth(1L, c)).second) == null &&
+                symbolp((nth(1L, c)).first) &&
+                ((nth(1L, c)).first) != null) {
+                val anm = stringDowncase(((nth(1L, c)).first).toString())
+                if ((xaTrdynBindOf(xaTrBaseName(anm), binds)) != null) {
+                    error("Type error: duplicate associated type binding " + anm + " in (dyn " + tlow + ")")
+                } else {
+                    return xaTrdynSpecArgs(xs.second, tlow, effs, Pair(Pair(anm, nth(2L, c)), binds))
+                }
             } else {
                 error("Type error: malformed associated type binding " + formatSexp(c) + " in a dyn type")
             }

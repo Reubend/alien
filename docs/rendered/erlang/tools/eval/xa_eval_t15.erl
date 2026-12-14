@@ -255,15 +255,19 @@ xae_t15_parse_rec_field(F) ->
 xae_t15_parse_rec_args(Args, Seen, Sorted) ->
     case (Args =:= nil orelse Args =:= []) of
         true -> {values, true, Sorted, nil};
-        false ->
-            A = al_car(Args),
+        false -> case (not (is_list(Args) andalso Args =/= [])) of
+            true -> xae_raise(("Type error: malformed record type tail " ++ xae_format_sexp(Args)));
+            false -> A = al_car(Args),
             Rest = al_cdr(Args),
             case (is_atom(A) andalso
                 (not (A =:= nil orelse A =:= [])) andalso
                 (string:lowercase(al_str(A)) =:= "&open")) of
                 true -> case (Rest =:= nil orelse Rest =:= []) of
                     true -> {values, nil, Sorted, nil};
-                    false -> case (al_null(al_cdr(Rest)) andalso is_atom(al_car(Rest)) andalso (not al_null(al_car(Rest)))) of
+                    false -> case ((is_list(Rest) andalso Rest =/= []) andalso
+                        al_null(al_cdr(Rest)) andalso
+                        is_atom(al_car(Rest)) andalso
+                        (not al_null(al_car(Rest)))) of
                         true -> {values, nil, Sorted, string:lowercase(al_str(al_car(Rest)))};
                         false -> xae_raise("Type error: &open must end a record type")
                     end
@@ -278,6 +282,7 @@ xae_t15_parse_rec_args(Args, Seen, Sorted) ->
                     false -> xae_raise(("Type error: malformed record field " ++ xae_format_sexp(A) ++ ", expected (:key T) or (:key :opt T)"))
                 end
             end
+        end
     end.
 
 %% Parses a `(record ...)` or `(!record ...)` form into `#(closed fields rowvar is-bang)`.

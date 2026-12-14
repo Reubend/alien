@@ -373,11 +373,29 @@ def xae_test_t15_records_static():
                                         (
                                             (
                                                 (
-                                                    xae_assert_err_msg(
-                                                        "t15-rec-depth-over-16",
-                                                        "(type R0 (record (:a i64))) (type R1 (record (:a R0))) (type R2 (record (:a R1)))\n       (type R3 (record (:a R2))) (type R4 (record (:a R3))) (type R5 (record (:a R4)))\n       (type R6 (record (:a R5))) (type R7 (record (:a R6))) (type R8 (record (:a R7)))\n       (type R9 (record (:a R8))) (type R10 (record (:a R9))) (type R11 (record (:a R10)))\n       (type R12 (record (:a R11))) (type R13 (record (:a R12))) (type R14 (record (:a R13)))\n       (type R15 (record (:a R14))) (type R16 (record (:a R15)))\n       (def f ((x R16)) -> i64 0)",
-                                                        "nests deeper than 16 levels",
-                                                        xae_make_env()
+                                                    (
+                                                        (
+                                                            xae_assert_err_msg(
+                                                                "t15-rec-open-dotted-tail",
+                                                                "(def f ((r (record &open . bad))) -> i64 1) 1",
+                                                                "&open must end a record type",
+                                                                xae_make_env()
+                                                            )
+                                                            if al_truthy(xae_assert_err_msg(
+                                                                "t15-rec-dotted-tail",
+                                                                "(def f ((r (record (:a i64) . bad))) -> i64 1) 1",
+                                                                "malformed record type tail bad",
+                                                                xae_make_env()
+                                                            ))
+                                                            else None
+                                                        )
+                                                        if al_truthy(xae_assert_err_msg(
+                                                            "t15-rec-depth-over-16",
+                                                            "(type R0 (record (:a i64))) (type R1 (record (:a R0))) (type R2 (record (:a R1)))\n       (type R3 (record (:a R2))) (type R4 (record (:a R3))) (type R5 (record (:a R4)))\n       (type R6 (record (:a R5))) (type R7 (record (:a R6))) (type R8 (record (:a R7)))\n       (type R9 (record (:a R8))) (type R10 (record (:a R9))) (type R11 (record (:a R10)))\n       (type R12 (record (:a R11))) (type R13 (record (:a R12))) (type R14 (record (:a R13)))\n       (type R15 (record (:a R14))) (type R16 (record (:a R15)))\n       (def f ((x R16)) -> i64 0)",
+                                                            "nests deeper than 16 levels",
+                                                            xae_make_env()
+                                                        ))
+                                                        else None
                                                     )
                                                     if al_truthy(xae_assert_err_msg(
                                                         "t15-rec-misplaced-open",

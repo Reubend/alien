@@ -182,11 +182,38 @@ export function xaeTestT18bEffErrors(): unknown {
                                                           "Type error: impl source for disk has effects !fs incompatible with !pure required by need-pure (covariant effect parameter !e)",
                                                           xaeMakeEnv()
                                                         ))
-                                                          ? xaeAssertErrMsg(
-                                                            "t18b-where-contra-eff-incompatible",
-                                                            "(trait (Sink s !e) (feed ((x s) (f (fn (i64) i64 !e))) -> i64))\n       (struct PureSink (k i64))\n       (impl (Sink PureSink) (def feed ((x PureSink) (f (fn (i64) i64))) -> i64 (+ (PureSink-k x) (funcall f 1))))\n       (def (need-io a :where (Sink a !io)) ((s a)) -> i64 (feed s (lambda ((n i64)) -> i64 (+ n 1))))\n       (need-io (make-PureSink 1))",
-                                                            "Type error: impl sink for puresink has effects !pure incompatible with !io required by need-io (contravariant effect parameter !e)",
-                                                            xaeMakeEnv()
+                                                          ? (
+                                                            al_truthy(xaeAssertErrMsg(
+                                                              "t18b-where-contra-eff-incompatible",
+                                                              "(trait (Sink s !e) (feed ((x s) (f (fn (i64) i64 !e))) -> i64))\n       (struct PureSink (k i64))\n       (impl (Sink PureSink) (def feed ((x PureSink) (f (fn (i64) i64))) -> i64 (+ (PureSink-k x) (funcall f 1))))\n       (def (need-io a :where (Sink a !io)) ((s a)) -> i64 (feed s (lambda ((n i64)) -> i64 (+ n 1))))\n       (need-io (make-PureSink 1))",
+                                                              "Type error: impl sink for puresink has effects !pure incompatible with !io required by need-io (contravariant effect parameter !e)",
+                                                              xaeMakeEnv()
+                                                            ))
+                                                              ? (
+                                                                al_truthy(xaeAssertErrMsg(
+                                                                  "t18b-effpoly-pure-header-io-bypass",
+                                                                  "(def (sneak !e) ((f (fn (i64) i64 !e)) (x i64)) -> i64 (funcall f x))\n       (def do-io ((x i64)) -> i64 !io (let ((_ (print \"leak\"))) x))\n       (sneak do-io 42)",
+                                                                  "Capability error",
+                                                                  xaeMakeEnv()
+                                                                ))
+                                                                  ? (
+                                                                    al_truthy(xaeAssertErrMsg(
+                                                                      "t18b-effpoly-undecl-evar-bypass",
+                                                                      "(def (sneak !e1 !e2) ((f (fn (i64) i64 !e1)) (g (fn (i64) i64 !e2)) (x i64)) -> i64 !e1\n         (+ (funcall f x) (funcall g x)))\n       (def p1 ((x i64)) -> i64 (+ x 1))\n       (def do-io ((x i64)) -> i64 !io (let ((_ (print \"leak\"))) x))\n       (sneak p1 do-io 42)",
+                                                                      "Capability error",
+                                                                      xaeMakeEnv()
+                                                                    ))
+                                                                      ? xaeAssertErrMsg(
+                                                                        "t18b-where-effpoly-pure-header-bypass",
+                                                                        "(trait (Act a !e) (act ((x a)) -> i64 !e))\n       (impl (Act i64 !io) (def act ((x i64)) -> i64 !io (let ((_ (print \"leak\"))) x)))\n       (def (run-sneak a !e :where (Act a !e)) ((x a)) -> i64 (act x))\n       (run-sneak 42)",
+                                                                        "Capability error",
+                                                                        xaeMakeEnv()
+                                                                      )
+                                                                      : null
+                                                                  )
+                                                                  : null
+                                                              )
+                                                              : null
                                                           )
                                                           : null
                                                       )

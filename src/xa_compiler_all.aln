@@ -369865,6 +369865,7 @@ pH U2 ^ !pH0 xA8w
     ((null ps) nil)
     ((null (pairp ps)) nil)
     ((pairp (car ps)) t)
+    ((and (symbolp (car ps)) (not (null (car ps))) (equal (string-downcase (str (car ps))) ":where")) t)
     (t (xa-tr-cparam-list-p (cdr ps)))))
 
 ;; Tests whether a `def` header declares at least one trait-constrained type parameter.
@@ -381911,8 +381912,12 @@ pH U2 ^ !pH0 xA8w
     ((null xs) (list tlow (reverse effs) (reverse binds)))
     ((xa-trmp-eq-con-p (car xs))
      (let ((c (car xs)))
-       (if (and (xa-proper-list-p c) (equal (xa-list-len c) 3) (pairp (nth 1 c)) (symbolp (car (nth 1 c))))
-         (xa-trdyn-spec-args (cdr xs) tlow effs (cons (cons (string-downcase (str (car (nth 1 c)))) (nth 2 c)) binds))
+       (if (and (xa-proper-list-p c) (equal (xa-list-len c) 3) (pairp (nth 1 c))
+             (null (cdr (nth 1 c))) (symbolp (car (nth 1 c))) (not (null (car (nth 1 c)))))
+         (let ((anm (string-downcase (str (car (nth 1 c))))))
+           (if (xa-trdyn-bind-of (xa-tr-base-name anm) binds)
+             (error (cat "Type error: duplicate associated type binding " (cat anm (cat " in (dyn " (cat tlow ")")))))
+             (xa-trdyn-spec-args (cdr xs) tlow effs (cons (cons anm (nth 2 c)) binds))))
          (error (cat "Type error: malformed associated type binding " (cat (format-sexp c) " in a dyn type"))))))
     ((xa-tref-effarg-p (car xs)) (xa-trdyn-spec-args (cdr xs) tlow (cons (car xs) effs) binds))
     (t (error (cat "Type error: invalid argument " (cat (format-sexp (car xs)) (cat " of (dyn " (cat tlow ")"))))))))

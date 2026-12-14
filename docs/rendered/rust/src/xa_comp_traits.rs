@@ -2049,6 +2049,10 @@ pub fn xa_tr_cparam_list_p(ps: Val) -> Val {
         None
     } else if pairp(head(ps)) {
         true
+    } else if (symbolp(head(ps)) &&
+        (!head(ps).is_none()) &&
+        (string_downcase(head(ps).to_string()) == ":where")) {
+        true
     } else {
         xa_tr_cparam_list_p(tail(ps))
     }

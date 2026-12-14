@@ -141,8 +141,14 @@ def xa_trdyn_spec_args(xs, tlow, effs, binds):
         if (al_truthy(xa_proper_list_p(c)) and
             al_equal(xa_list_len(c), 3) and
             pairp(nth(1, c)) and
-            symbolp(head(nth(1, c)))):
-            return xa_trdyn_spec_args(tail(xs), tlow, effs, cons(cons(string_downcase(str(head(nth(1, c)))), nth(2, c)), binds))
+            (tail(nth(1, c)) is None) and
+            symbolp(head(nth(1, c))) and
+            (not (head(nth(1, c)) is None))):
+            anm = string_downcase(str(head(nth(1, c))))
+            if al_truthy(xa_trdyn_bind_of(xa_tr_base_name(anm), binds)):
+                raise RuntimeError(("Type error: duplicate associated type binding " + (anm + (" in (dyn " + (tlow + ")")))))
+            else:
+                return xa_trdyn_spec_args(tail(xs), tlow, effs, cons(cons(anm, nth(2, c)), binds))
         else:
             raise RuntimeError(("Type error: malformed associated type binding " + (format_sexp(c) + " in a dyn type")))
     elif al_truthy(xa_tref_effarg_p(head(xs))):

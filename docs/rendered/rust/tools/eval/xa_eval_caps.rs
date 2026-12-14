@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 53 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 54 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -134,23 +134,37 @@ pub fn xae_caps_clause(after1: Val) -> Val {
     }
 }
 
-/// Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed definition without one,
-/// -1 (keep the caller's context) for a wholly untyped definition without one (gradual code, which alien-eval runs
-/// without capability checks) or a clause naming an unknown capability. An effect-polymorphic header yields
-/// #(concrete-mask effect-param-indices): a call narrows to the clause's concrete capabilities plus the effects of
-/// the arguments bound to its effect variables (`xae-caps-resolve`), or keeps the caller's context when the clause
-/// or an argument's effects are unknown.
+/// Subset of header effect variables `effset` that actually appear in capability clause list `xs`.
+pub fn xae_caps_spec_effset(xs: Val, effset: Val, acc: Val) -> Val {
+    if (!pairp(xs)) {
+        acc
+    } else if (symbolp(head(xs)) && (!head(xs).is_none())) {
+        let s = string_downcase(head(xs).to_string());
+        xae_caps_spec_effset(tail(xs), effset, (if effset.contains_key(s) { map_put(acc, s, true) } else { acc }))
+    } else {
+        xae_caps_spec_effset(tail(xs), effset, acc)
+    }
+}
+
+/// Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed or effect-polymorphic
+/// definition without one, -1 (keep the caller's context) for a wholly untyped definition without one (gradual code,
+/// which alien-eval runs without capability checks) or a clause naming an unknown capability. An effect-polymorphic
+/// header yields `#(concrete-mask effect-param-indices)` restricted to the effect variables actually named in `spec`.
 pub fn xae_caps_of_def(after1: Val, effset: Val, eps: Val, typed: bool, params: Val, wcons: Val) -> Val {
     let spec = xae_caps_clause(after1);
     if eps.is_none() {
         xae_caps_spec_mask(spec, HashMap::new(), typed)
+    } else if spec.is_none() {
+        0
     } else {
         let conc = xae_caps_concrete(spec, effset);
-        let idxs = xae_caps_eff_idxs(params, effset, 0, None);
-        if (spec.is_none() || (conc < 0)) {
+        let slist = (if pairp(spec) { spec } else { vec![spec] });
+        let seff = xae_caps_spec_effset(slist, effset, HashMap::new());
+        let idxs = xae_caps_eff_idxs(params, seff, 0, None);
+        if (conc < 0) {
             -1
-        } else if al_truthy(&(xae_caps_unbound_var_p((if pairp(spec) { spec } else { vec![spec] }), params, effset))) {
-            vec![conc, idxs, xae_t18b_caps_wspec(wcons, params, effset, None)]
+        } else if al_truthy(&(xae_caps_unbound_var_p(slist, params, seff))) {
+            vec![conc, idxs, xae_t18b_caps_wspec(wcons, params, seff, None)]
         } else if idxs.is_none() {
             conc
         } else {

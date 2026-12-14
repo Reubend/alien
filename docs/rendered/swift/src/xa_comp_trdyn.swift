@@ -117,8 +117,18 @@ func xaTrdynSpecArgs(_ xs: Any?, _ tlow: Any?, _ effs: Any?, _ binds: Any?) -> A
         return [tlow, reverse(effs), reverse(binds)]
     } else if xaTrmpEqConP(xs.0) != nil {
         let c = xs.0
-        if (xaProperListP(c) != nil && xaListLen(c) == 3 && pairp(nth(1, c)) && symbolp((nth(1, c)).0)) {
-            return xaTrdynSpecArgs(xs.1, tlow, effs, ((stringDowncase(String((nth(1, c)).0)), nth(2, c)), binds))
+        if (xaProperListP(c) != nil &&
+            xaListLen(c) == 3 &&
+            pairp(nth(1, c)) &&
+            ((nth(1, c)).1) == nil &&
+            symbolp((nth(1, c)).0) &&
+            ((nth(1, c)).0) != nil) {
+            let anm = stringDowncase(String((nth(1, c)).0))
+            if (xaTrdynBindOf(xaTrBaseName(anm), binds)) != nil {
+                fatalError("Type error: duplicate associated type binding " + anm + " in (dyn " + tlow + ")")
+            } else {
+                return xaTrdynSpecArgs(xs.1, tlow, effs, ((anm, nth(2, c)), binds))
+            }
         } else {
             fatalError("Type error: malformed associated type binding " + formatSexp(c) + " in a dyn type")
         }

@@ -197,13 +197,15 @@ private func xaeT15ParseRecField(_ f: Any?) -> Any? {
 private func xaeT15ParseRecArgs(_ args: Any?, _ seen: Any?, _ sorted: Any?) -> Any? {
     if args == nil {
         return (true, sorted, nil)
+    } else if !pairp(args) {
+        return xaeRaise("Type error: malformed record type tail " + xaeFormatSexp(args))
     } else {
         let a = args.0
         let rest = args.1
         if (symbolp(a) && a != nil && stringDowncase(String(a)) == "&open") {
             if rest == nil {
                 return (nil, sorted, nil)
-            } else if (rest.1 == nil && symbolp(rest.0) && rest.0 != nil) {
+            } else if (pairp(rest) && rest.1 == nil && symbolp(rest.0) && rest.0 != nil) {
                 return (nil, sorted, stringDowncase(String(rest.0)))
             } else {
                 return xaeRaise("Type error: &open must end a record type")

@@ -2200,6 +2200,10 @@ func xaTrCparamListP(ps any) any {
 		return nil
 	} else if pairp(alHead(ps)) {
 		return true
+	} else if (symbolp(alHead(ps)) &&
+		(!(alHead(ps) == nil)) &&
+		alEqual(stringDowncase(alStr(alHead(ps))), ":where")) {
+		return true
 	} else {
 		return xaTrCparamListP(alTail(ps))
 	}

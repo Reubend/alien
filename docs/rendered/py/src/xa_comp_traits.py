@@ -1822,6 +1822,10 @@ def xa_tr_cparam_list_p(ps):
         return None
     elif pairp(head(ps)):
         return True
+    elif (symbolp(head(ps)) and
+        (not (head(ps) is None)) and
+        al_equal(string_downcase(str(head(ps))), ":where")):
+        return True
     else:
         return xa_tr_cparam_list_p(tail(ps))
 

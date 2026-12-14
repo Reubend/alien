@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 53 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 54 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -622,27 +622,41 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed definition without one,
-/// -1 (keep the caller's context) for a wholly untyped definition without one (gradual code, which alien-eval runs
-/// without capability checks) or a clause naming an unknown capability. An effect-polymorphic header yields
-/// #(concrete-mask effect-param-indices): a call narrows to the clause's concrete capabilities plus the effects of
-/// the arguments bound to its effect variables (`xae-caps-resolve`), or keeps the caller's context when the clause
-/// or an argument's effects are unknown.
+/// Subset of header effect variables `effset` that actually appear in capability clause list `xs`.
+[[nodiscard]] AlVal xae_caps_spec_effset(auto xs, auto effset, auto acc) {
+  if (!al_is_pair(xs)) {
+    return acc;
+  } else if (al_is_sym(al_head(xs)) && (!al_is_null(al_head(xs)))) {
+    const auto s = al_string_downcase(al_str(al_head(xs)));
+    return xae_caps_spec_effset(
+      al_tail(xs),
+      effset,
+      al_if(al_has(effset, s), [&]() { return al_put(acc, s, true); }, [&]() { return acc; })
+    );
+  } else {
+    return xae_caps_spec_effset(al_tail(xs), effset, acc);
+  }
+}
+
+/// Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed or effect-polymorphic
+/// definition without one, -1 (keep the caller's context) for a wholly untyped definition without one (gradual code,
+/// which alien-eval runs without capability checks) or a clause naming an unknown capability. An effect-polymorphic
+/// header yields `#(concrete-mask effect-param-indices)` restricted to the effect variables actually named in `spec`.
 [[nodiscard]] AlVal xae_caps_of_def(auto after1, auto effset, auto eps, bool typed, auto params, auto wcons) {
   const auto spec = xae_caps_clause(after1);
   if (al_is_null(eps)) {
     return xae_caps_spec_mask(spec, AlMap{}, typed);
+  } else if (al_is_null(spec)) {
+    return int64_t{0};
   } else {
     const auto conc = xae_caps_concrete(spec, effset);
-    const auto idxs = xae_caps_eff_idxs(params, effset, int64_t{0}, nullptr);
-    if (al_is_null(spec) || (conc < int64_t{0})) {
+    const auto slist = al_if(al_is_pair(spec), [&]() { return spec; }, [&]() { return al_list(spec); });
+    const auto seff = xae_caps_spec_effset(slist, effset, AlMap{});
+    const auto idxs = xae_caps_eff_idxs(params, seff, int64_t{0}, nullptr);
+    if (conc < int64_t{0}) {
       return int64_t{-1};
-    } else if (xae_caps_unbound_var_p(
-      al_if(al_is_pair(spec), [&]() { return spec; }, [&]() { return al_list(spec); }),
-      params,
-      effset
-    )) {
-      return std::vector<AlVal>{conc, idxs, xae_t18b_caps_wspec(wcons, params, effset, nullptr)};
+    } else if (xae_caps_unbound_var_p(slist, params, seff)) {
+      return std::vector<AlVal>{conc, idxs, xae_t18b_caps_wspec(wcons, params, seff, nullptr)};
     } else if (al_is_null(idxs)) {
       return conc;
     } else {

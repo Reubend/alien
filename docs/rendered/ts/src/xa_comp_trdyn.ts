@@ -181,8 +181,15 @@ export function xaTrdynSpecArgs(xs: unknown, tlow: unknown, effs: unknown, binds
     if ((al_truthy(xaProperListP(c)) &&
       al_equal(xaListLen(c), 3n) &&
       pairp(nth(1n, c)) &&
-      symbolp(head(nth(1n, c))))) {
-      return xaTrdynSpecArgs(tail(xs), tlow, effs, cons(cons(stringDowncase(al_str(head(nth(1n, c)))), nth(2n, c)), binds));
+      (tail(nth(1n, c)) === null) &&
+      symbolp(head(nth(1n, c))) &&
+      (!(head(nth(1n, c)) === null)))) {
+      const anm = stringDowncase(al_str(head(nth(1n, c))));
+      if (al_truthy(xaTrdynBindOf(xaTrBaseName(anm), binds))) {
+        throw new Error(("Type error: duplicate associated type binding " + (anm + (" in (dyn " + (tlow + ")")))));
+      } else {
+        return xaTrdynSpecArgs(tail(xs), tlow, effs, cons(cons(anm, nth(2n, c)), binds));
+      }
     } else {
       throw new Error(("Type error: malformed associated type binding " + (formatSexp(c) + " in a dyn type")));
     }

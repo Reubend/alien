@@ -2159,6 +2159,9 @@ fun xaTrCparamListP(ps: Any?): Any? {
         pairp(ps.first) -> {
             return true
         }
+        (symbolp(ps.first) && ps.first != null && stringDowncase(ps.first.toString()) == ":where") -> {
+            return true
+        }
         else -> {
             return xaTrCparamListP(ps.second)
         }
