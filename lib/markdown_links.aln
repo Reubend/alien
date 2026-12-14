@@ -199,15 +199,30 @@
           (t (parse-link-title-loop s (fx+ i 1) n start close-ch forbid-lp nil))))))
 
   ;; SIMD fast path for single-line unescaped link titles before falling back to full title scanner.
+  ;; For parenthesized titles (forbid-lp), bound the ')' search at the next '(' first so repeated
+  ;; unclosed `](dest (` prefixes fail in O(1) instead of scanning O(N) to a distant ')'.
   (def- parse-link-title-fast ((s str) (start i64) (n i64) (close-ch i64) (forbid-lp bool)) -> (? (tuple str i64))
-    (let ((q (bytes-find-byte-in s start n close-ch)))
-      (cond
-        ((fx< q 0) nil)
-        ((and (fx< (bytes-find-byte-in s start q 92) 0)
-              (fx< (bytes-find-byte-in s start q 10) 0)
-              (or (not forbid-lp) (fx< (bytes-find-byte-in s start q 40) 0)))
-         (vec (unescape-md (sub s start q)) (fx+ q 1)))
-        (t (parse-link-title-loop s start n start close-ch forbid-lp nil)))))
+    (if forbid-lp
+      (let* ((lp (bytes-find-byte-in s start n 40))
+             (lim (if (fx< lp 0) n lp))
+             (q (bytes-find-byte-in s start lim 41)))
+        (cond
+          ((fx>= q 0)
+           (if (and (fx< (bytes-find-byte-in s start q 92) 0)
+                    (fx< (bytes-find-byte-in s start q 10) 0))
+             (vec (unescape-md (sub s start q)) (fx+ q 1))
+             (parse-link-title-loop s start n start 41 t nil)))
+          ((fx< lp 0) nil)
+          ((and (fx> lp start) (fx= (byte s (fx- lp 1)) 92))
+           (parse-link-title-loop s start n start 41 t nil))
+          (t nil)))
+      (let ((q (bytes-find-byte-in s start n close-ch)))
+        (cond
+          ((fx< q 0) nil)
+          ((and (fx< (bytes-find-byte-in s start q 92) 0)
+                (fx< (bytes-find-byte-in s start q 10) 0))
+           (vec (unescape-md (sub s start q)) (fx+ q 1)))
+          (t (parse-link-title-loop s start n start close-ch nil nil))))))
 
   ;; Parses a CommonMark link title ("...", '...', or (...)) at pos, returning (title, next-pos) or nil.
   (def- parse-link-title ((s str) (pos i64) (n i64)) -> (? (tuple str i64))
