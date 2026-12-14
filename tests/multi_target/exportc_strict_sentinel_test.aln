@@ -345,7 +345,7 @@
          (st5 (if (null od)
                 (progn (print "[SKIP] aarch64 sentinel disassembly check: aarch64-capable objdump not found") st4)
                 (let* ((da64 (es-run (list od "-d" a64-o)))
-                       (t1 (es-disasm-sym (str (at da64 1)) "fn_i64min"))
+                       (t1 (es-disasm-export (str (at da64 1)) "fn_i64min"))
                        (p1 (string-find t1 "d2f00000" 0))
                        (p2 (if (>= p1 0) (string-find t1 "d2f00000" (+ p1 8)) -1))
                        (s4a (es-chk st4 "aarch64 fn_i64min emits INT64_MIN (d2f00000) on both catch and fail exits"
@@ -356,13 +356,13 @@
                        (s4b (es-chk s4a "aarch64 leaf fn_m99 emits -99 (92800c40) on both slow catch and fail exits"
                               (and (= (at da64 0) 0) (>= q1 0) (>= q2 0)) (s/trim (es-out da64))))
                        (d3 (es-run (list od "-d" (cat dir "/lib_and_x64.o"))))
-                       (t3 (es-disasm-sym (str (at d3 1)) "fn_i64min"))
+                       (t3 (es-disasm-export (str (at d3 1)) "fn_i64min"))
                        (r1 (es-find-movabs-i64min t3 0))
                        (r2 (if (>= r1 0) (es-find-movabs-i64min t3 (+ r1 16)) -1))
                        (s4c (es-chk s4b "x86-64 android tc-r15 fn_i64min emits movabs INT64_MIN on both catch and fail exits"
                               (and (= (at d3 0) 0) (>= r1 0) (>= r2 0)) (s/trim (es-out d3))))
                        (d4 (es-run (list od "-d" (cat dir "/lib_win64.obj"))))
-                       (t4 (es-disasm-sym (str (at d4 1)) "fn_i64min"))
+                       (t4 (es-disasm-export (str (at d4 1)) "fn_i64min"))
                        (w1 (es-find-movabs-i64min t4 0))
                        (w2 (if (>= w1 0) (es-find-movabs-i64min t4 (+ w1 16)) -1)))
                   (es-chk s4c "x86-64 Win64 fn_i64min emits movabs INT64_MIN on both catch and fail exits"

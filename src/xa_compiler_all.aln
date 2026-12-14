@@ -480893,6 +480893,29 @@ pH U2 ^ !pH0 xA8w
              (ret (call "rt_acr_decode_local_down" word) 1))
            (ret (if (== word 6) (true) (i64->val word)) 1))))))
 
+;; Emit the non-parking wire-decode unwind helper for detached ACR mailbox nodes.
+;; Allocating the 1-slot unwind entry in its own frame guarantees the slot lives on the current
+;; stack even when rt_acr_recv_mbox_impl previously parked and relocated its green-actor stack.
+(def- xa-acr-rt-abi-recv-decode-wire ()
+  '(
+    (routine "rt_acr_recv_decode_wire" ((m i64)) -> (val i64)
+      (attrs noguard)
+      (let ((slot i64 (ptr->i64 (alloca 8)))
+            (tcr i64 (tc-load base)))
+        (store i64 (i64->ptr slot) 0 (or m 1))
+        (store i64 (i64->ptr (+ tcr 69656)) 0 0)
+        (store i64 (i64->ptr (+ tcr 69664)) 0 0)
+        (store i64 (i64->ptr (+ tcr 69672)) 0 slot)
+        (store i64 (i64->ptr (+ tcr 69680)) 0 1)
+        (store i64 (i64->ptr (+ tcr 69688)) 0 0)
+        (let-mv ((mv val) (ok i64)) (call "rt_wire_decode" m)
+          (call "rt_w2p_pool_rec_clear")
+          (call-void "rt_acr_msg_free" m)
+          (let ((tc1 i64 (tc-load base)))
+            (if (!= (load i64 (i64->ptr (+ tc1 69720)) 0) 0)
+              (call-void "rt_w2p_fut_drain_dead" tc1)))
+          (ret mv ok))))))
+
 ;; Assemble the mailbox receive loop with its original lock and retry scopes.
 (def- xa-acr-rt-abi-mailbox-recv ()
   `(
@@ -481027,21 +481050,9 @@ pH U2 ^ !pH0 xA8w
               (if (!= (and (load i64 (i64->ptr m) 16) (shl 1 57)) 0)
                 (let ((av val (call "rt_acr_mv_adopt" m)))
                   (ret av 1)))
-              ;; The remaining node is detached and contains a wire payload; arm the 1-slot unwind record so
-              ;; a caught OOM inside rt_wire_decode frees m and releases any SHARED_BIN / future / remote-pend holds.
-              (let ((tcr i64 (tc-load base)))
-                (store i64 (i64->ptr ts_i) 0 (or m 1))
-                (store i64 (i64->ptr (+ tcr 69656)) 0 0)
-                (store i64 (i64->ptr (+ tcr 69664)) 0 0)
-                (store i64 (i64->ptr (+ tcr 69672)) 0 ts_i)
-                (store i64 (i64->ptr (+ tcr 69680)) 0 1)
-                (store i64 (i64->ptr (+ tcr 69688)) 0 0))
-              (let-mv ((mv val) (ok i64)) (call "rt_wire_decode" m)
-                (call "rt_w2p_pool_rec_clear")
-                (call-void "rt_acr_msg_free" m)
-                (let ((tc1 i64 (tc-load base)))
-                  (if (!= (load i64 (i64->ptr (+ tc1 69720)) 0) 0)
-                    (call-void "rt_w2p_fut_drain_dead" tc1)))
+              ;; The remaining node is detached and contains a wire payload; decode in a fresh non-parking
+              ;; frame so the 1-slot unwind record never touches ts_i across a relocated green stack.
+              (let-mv ((mv val) (ok i64)) (call "rt_acr_recv_decode_wire" m)
                 (if (!= ok 0) (ret mv 1)))))
           (ret (nil) 0))))))
 
@@ -482164,6 +482175,7 @@ pH U2 ^ !pH0 xA8w
     ,@(xa-acr-rt-abi-park-evac)
     ,@(xa-acr-rt-abi-park-restore)
     ,@(xa-acr-rt-abi-park-timers)
+    ,@(xa-acr-rt-abi-recv-decode-wire)
     ,@(xa-acr-rt-abi-mailbox-recv)
     ,@(xa-acr-rt-abi-self)
     ,@(xa-acr-rt-abi-make-ref)
@@ -482308,7 +482320,8 @@ pH U2 ^ !pH0 xA8w
     (list "rt_acr_live_reclaim_all" nil (list "i64"))
     (list "rt_acr_live_take" (list "i64" "i64") (list "i64"))
     (list "rt_acr_live_put" (list "i64" "i64") nil)
-    (list "rt_acr_spawn_pick_w" (list "i64" "i64" "i64" "i64") (list "i64"))))
+    (list "rt_acr_spawn_pick_w" (list "i64" "i64" "i64" "i64") (list "i64"))
+    (list "rt_acr_recv_decode_wire" (list "i64") (list "val" "i64"))))
 
 ;; Return the exact signature allowlist matching every (routine ...) in xa-acr-rt-forms.
 (def xa-acr-rt-expected-sigs ()

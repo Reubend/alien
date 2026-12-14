@@ -171,7 +171,7 @@
                                   (ck (and (fx= (at ls 0) 0)
                                            (s/contains (at ls 1) "(\"four-lane-mix\"")
                                            (s/contains (at ls 1) "(a64 3 0 0 0 0 48 30)")
-                                           (s/contains (at ls 1) "(\"hot-cold-join\" (x64 1 9 0 0 1 8 910) (a64 0 0 0 0 0 0 10))")
+                                           (s/contains (at ls 1) "(\"hot-cold-join\" (x64 1 7 0 0 2 16 710) (a64 0 0 0 0 0 0 10))")
                                            (s/contains (at ls 1) "(\"csp-vec-loop\" (x64 0 10 0 0 3 72 1020) (a64 0 0 0 0 0 80 0))"))
                                       "RA-stats: four-lane-mix (a64 0 loop-movs/spills), hot-cold-join & csp-vec-loop hold" (at ls 1))))))))))
 
