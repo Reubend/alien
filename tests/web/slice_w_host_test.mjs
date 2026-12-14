@@ -61,6 +61,14 @@ class FakeEl {
     if (this.ownerDocument.failAppend && this.ownerDocument.failAppend(this, c)) throw new Error("injected DOM failure");
     c.remove(); c.parentNode = this; this.children.push(c); return c;
   }
+  insertBefore(c, ref) {
+    if (this.ownerDocument.failAppend && this.ownerDocument.failAppend(this, c)) throw new Error("injected DOM failure");
+    if (c === ref) return c;
+    c.remove(); c.parentNode = this;
+    const i = ref ? this.children.indexOf(ref) : -1;
+    if (i < 0) this.children.push(c); else this.children.splice(i, 0, c);
+    return c;
+  }
   replaceChildren(...cs) {
     if (this.ownerDocument.failReplace && this.ownerDocument.failReplace(this, cs)) throw new Error("injected DOM failure");
     this.children.forEach((c) => (c.parentNode = null)); this.children = []; this._text = "";
@@ -2140,6 +2148,144 @@ test("wave26d: form input_type/return_key/focused props, IME composition guard, 
      "AM_EV_LIFECYCLE(THEME_DARK=4) dispatched as singleton batch");
   r.host.destroy();
   eq(r.host.lifecycle(0), false, "lifecycle rejected after destroy()");
+});
+test("web scroll & gesture polish: iOS momentum, incremental child diff, async decode, 0-vel, inList pan-y, nested tap dedup, and 8px/650ms guards", async () => {
+  // 1. SCR iOS momentum styles, async image decoding, incremental child diff preserves untouched siblings
+  const lw = { list: 9, total: 100, first: 0, end: 3, itemH: 200 * 16, restore: 0 };
+  const tree = ambp(1, 1, 1, [
+    OP.create(1, 9), OP.create(2, 0), OP.create(3, 0), OP.create(4, 7),
+    OP.root(1), OP.insert(1, 2, 0), OP.insert(1, 3, 1), OP.insert(2, 4, 0),
+    OP.frame(1, 0, 0, 6400, 12800), OP.frame(2, 0, 0, 6400, 3200), OP.frame(3, 0, 3200, 6400, 3200), OP.frame(4, 0, 0, 1600, 1600),
+    OP.bind(2, 16, 81), OP.bind(2, 2, 82), OP.bind(4, 2, 83), OP.list(1, lw),
+  ]);
+  const r = await booted({ tree });
+  const L = r.host.rec.els.get(1), outer = L.el, row2 = r.host.rec.els.get(2).el, row3 = r.host.rec.els.get(3).el, img4 = r.host.rec.els.get(4).el;
+  eq(outer.style.WebkitOverflowScrolling, "touch", "SCR enables native iOS momentum");
+  eq(outer.style.touchAction, "pan-y", "SCR sets touch-action: pan-y");
+  eq(img4.decoding, "async", "AM_VIEW_IMAGE sets decoding=async");
+  eq(row2.style.touchAction, "pan-y", "PAN node inside [role=list] never forces touch-action: none");
+
+  // Incremental child diff: sliding window (remove row 2, append row 5) never detaches surviving row 3
+  let row3Removes = 0;
+  const origRm = row3.remove.bind(row3);
+  row3.remove = () => { row3Removes++; origRm(); };
+  r.core.responses.push(() => ({
+    patch: ambp(0, 1, 2, [
+      OP.remove(1, 2), OP.remove(2, 4), OP.destroy(4), OP.destroy(2),
+      OP.create(5, 0), OP.insert(1, 5, 1), OP.frame(5, 0, 6400, 6400, 3200),
+      OP.list(1, { list: 9, total: 100, first: 1, end: 4, itemH: 200 * 16, restore: 3200 }),
+    ]),
+  }));
+  r.host.enqueue({ kind: 8 }); await tick();
+  eq(row3Removes, 0, "incremental syncKids must not detach untouched sibling row 3");
+  deq(L.win.children.map((x) => Number(x.dataset.amId)), [3, 5], "list window children updated cleanly in order");
+
+  // 2. onScroll emits arg2=0 (no raw Q4 velocity overscan thrash), caches 1:1 winY, guards fling restore vs forced jump
+  outer.clientHeight = 800;
+  outer.dispatch("touchstart");
+  outer._scrollTop = 400; outer.dispatch("scroll");
+  r.flushRaf(); await tick();
+  const sEv = r.core.batches.at(-1).recs[0];
+  eq(sEv.kind, 6); eq(sEv.arg2, 0, "web onScroll emits velocity 0 to prevent overscan thrash");
+  r.host.rec.setScroll(L, 0, 0);
+  eq(outer.scrollTop, 400, "non-forced scroll restore skipped during active touch");
+  outer.dispatch("touchend");
+  r.host.rec.setScroll(L, 0, 0);
+  eq(outer.scrollTop, 400, "non-forced scroll restore skipped during 650 ms fling window");
+  r.host.rec.setScroll(L, 1600, 1);
+  eq(outer.scrollTop, 100, "forced OP_SCROLL_TO jump still applies immediately");
+
+  // 3. Nested TAP VNodes fire strictly once (__amTapHandled + stopPropagation); 8px slop; 650ms/48px synthetic detail=0 ghost-click dedup
+  const r2 = await booted({ tree: ambp(1, 1, 1, [
+    OP.create(1, 0), OP.create(2, 0), OP.create(3, 0),
+    OP.root(1), OP.insert(1, 2, 0), OP.insert(2, 3, 0),
+    OP.bind(2, 2, 10), OP.bind(3, 2, 11),
+    OP.frame(1, 0, 0, 6400, 6400), OP.frame(2, 0, 0, 6400, 6400), OP.frame(3, 0, 0, 3200, 3200),
+  ]) });
+  const parentEl = r2.host.rec.els.get(2).el, childEl = r2.host.rec.els.get(3).el;
+  let from = r2.core.batches.length;
+  const sharedClick = { isTrusted: true, detail: 1, clientX: 20, clientY: 20, stopPropagation() { this.stopped = true; } };
+  const ev1 = childEl.dispatch("click", sharedClick);
+  parentEl.dispatch("click", ev1); // simulate bubble delivery of the same event object
+  const fired = recsOf(r2, from).flat();
+  deq(fired.map((x) => [x.target, x.handler]), [[3, 11]], "nested TAP dispatches once for innermost child only");
+  eq(ev1.stopped, true, "click stops propagation once handled");
+  eq(ev1.__amTapHandled, 1, "click stamps __amTapHandled");
+
+  // Synthetic detail=0 ghost click at non-zero touch coords within 650 ms / 48 px is swallowed
+  from = r2.core.batches.length;
+  childEl.dispatch("pointerdown", { pointerType: "touch", pointerId: 11, isPrimary: true, clientX: 100, clientY: 120 });
+  childEl.dispatch("pointerup", { pointerType: "touch", pointerId: 11, isPrimary: true, clientX: 102, clientY: 121 });
+  r2.timers.advance(550);
+  childEl.dispatch("click", { isTrusted: true, detail: 0, clientX: 130, clientY: 125 });
+  eq(recsOf(r2, from).flat().length, 1, "650 ms / 48 px dedup swallows synthetic detail=0 ghost click at touch coords");
+
+  // 9 px touch drag cancels tap (8 px slop)
+  from = r2.core.batches.length;
+  childEl.dispatch("pointerdown", { pointerType: "touch", pointerId: 12, isPrimary: true, clientX: 100, clientY: 100 });
+  childEl.dispatch("pointermove", { pointerType: "touch", pointerId: 12, clientX: 100, clientY: 109 });
+  childEl.dispatch("pointerup", { pointerType: "touch", pointerId: 12, clientX: 100, clientY: 109 });
+  eq(recsOf(r2, from).flat().length, 0, "9 px touch drag cancels tap under 8 px slop");
+
+  // 4. DOUBLE_TAP-only node never emits spurious handler=0 TAP; TAP+DOUBLE_TAP survives same-epoch frame updates
+  const r3 = await booted({ tree: baseTree(1, [OP.bind(2, 17, 50), OP.bind(3, 17, 51), OP.bind(3, 2, 52)]) });
+  const dtOnly = r3.host.rec.els.get(2).el, both = r3.host.rec.els.get(3).el;
+  from = r3.core.batches.length;
+  dtOnly.dispatch("click", { clientX: 15, clientY: 15 });
+  r3.timers.advance(350); await tick();
+  eq(recsOf(r3, from).flat().length, 0, "DOUBLE_TAP-only node does not emit spurious TAP on timer expiry");
+  from = r3.core.batches.length;
+  both.dispatch("click", { clientX: 15, clientY: 15 });
+  // Simulate unrelated same-epoch frame commit (frameSeq 1 -> 2, viewEpoch stays 1) during 300 ms window
+  r3.core.responses.push(() => ({ patch: ambp(0, 1, 2, [OP.i32(2, 8, 200)]) }));
+  r3.host.enqueue({ kind: 8 }); await tick();
+  r3.timers.advance(300); await tick();
+  const tapAfterCommit = recsOf(r3, from).flat().filter((x) => x.kind === 2);
+  deq(tapAfterCommit.map((x) => [x.target, x.handler]), [[3, 52]], "delayed single-tap survives same-epoch frame commits");
+
+  // 5. Round-1 audit regressions:
+  // (a) TAP+DOUBLE_TAP+PAN node: automatic lostpointercapture right after pointerup must NOT clear single-tap or double-tap
+  const r4 = await booted({ tree: baseTree(1, [OP.bind(2, 2, 60), OP.bind(2, 17, 61), OP.bind(2, 16, 62)]) });
+  const panDt = r4.host.rec.els.get(2).el;
+  from = r4.core.batches.length;
+  panDt.dispatch("pointerdown", { pointerType: "touch", pointerId: 21, isPrimary: true, clientX: 50, clientY: 50 });
+  panDt.dispatch("pointerup", { pointerType: "touch", pointerId: 21, isPrimary: true, clientX: 50, clientY: 50 });
+  panDt.dispatch("lostpointercapture", { pointerType: "touch", pointerId: 21, isPrimary: true, clientX: 50, clientY: 50 });
+  r4.timers.advance(310); await tick();
+  const singleAfterLpc = recsOf(r4, from).flat().filter((x) => x.kind === 2);
+  deq(singleAfterLpc.map((x) => [x.target, x.handler]), [[2, 60]], "single TAP survives automatic lostpointercapture after pointerup");
+
+  from = r4.core.batches.length;
+  panDt.dispatch("pointerdown", { pointerType: "touch", pointerId: 22, isPrimary: true, clientX: 50, clientY: 50 });
+  panDt.dispatch("pointerup", { pointerType: "touch", pointerId: 22, isPrimary: true, clientX: 50, clientY: 50 });
+  panDt.dispatch("lostpointercapture", { pointerType: "touch", pointerId: 22, isPrimary: true, clientX: 50, clientY: 50 });
+  r4.timers.advance(100);
+  panDt.dispatch("pointerdown", { pointerType: "touch", pointerId: 23, isPrimary: true, clientX: 51, clientY: 51 });
+  panDt.dispatch("pointerup", { pointerType: "touch", pointerId: 23, isPrimary: true, clientX: 51, clientY: 51 });
+  panDt.dispatch("lostpointercapture", { pointerType: "touch", pointerId: 23, isPrimary: true, clientX: 51, clientY: 51 });
+  await tick();
+  const dblAfterLpc = recsOf(r4, from).flat().filter((x) => x.kind === 17);
+  deq(dblAfterLpc.map((x) => [x.target, x.handler]), [[2, 61]], "DOUBLE_TAP survives automatic lostpointercapture between taps");
+
+  // (b) TAP child inside PAN parent: pointerup must NOT call stopPropagation so parent PAN cleans up cleanly
+  const r5 = await booted({ tree: ambp(1, 1, 1, [
+    OP.create(1, 0), OP.create(2, 0), OP.create(3, 0),
+    OP.root(1), OP.insert(1, 2, 0), OP.insert(2, 3, 0),
+    OP.str(1, 104, "list"), // app-authored role="list" on non-scroll BOX must NOT force pan-y
+    OP.bind(2, 16, 70), OP.bind(3, 2, 71),
+    OP.frame(1, 0, 0, 6400, 6400), OP.frame(2, 0, 0, 6400, 6400), OP.frame(3, 0, 0, 3200, 3200),
+  ]) });
+  const panParent = r5.host.rec.els.get(2).el, tapChild = r5.host.rec.els.get(3).el;
+  eq(panParent.style.touchAction, "none", "non-scroll BOX with app-authored role=list preserves PAN touch-action: none");
+  const downEv = { pointerType: "touch", pointerId: 31, isPrimary: true, clientX: 40, clientY: 40 };
+  tapChild.dispatch("pointerdown", downEv);
+  panParent.dispatch("pointerdown", downEv);
+  const upObj = { pointerType: "touch", pointerId: 31, isPrimary: true, clientX: 40, clientY: 40, stopPropagation() { this.stopped = true; } };
+  const up1 = tapChild.dispatch("pointerup", upObj);
+  eq(up1.stopped, undefined, "pointerup tap handling must not stopPropagation");
+  panParent.dispatch("pointerup", up1);
+  eq(panParent.amG.size, 0, "ancestor PAN cleans up active pointer cleanly after child TAP pointerup");
+  deq(r5.host.ledger, [], "no leaked PAN session in active gesture ledger");
 });
 test("static: combined seven core modules <= 24 KiB gzip (gzip -9 and -6)", () => {
   let t9 = 0, t6 = 0;

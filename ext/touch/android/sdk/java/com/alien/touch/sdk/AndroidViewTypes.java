@@ -217,6 +217,33 @@ final class AndroidViewTypes {
             }
         }
 
+        /** Quantize scroll speed into coarse overscan buckets (am_layout.c adds |vel|/256 rows):
+         *  0 rows below 1800 px/s (keeps 120 Hz intra-window fast path active),
+         *  +1 row at 1800..3600 px/s, +2 rows at >= 3600 px/s.
+         *  Uses unsigned 64-bit quotient/remainder math so every long (signedDyPx, dtMs) pair
+         *  is exact with zero overflow (including Long.MIN_VALUE and Long.MAX_VALUE). */
+        static int quantizeScrollVelocityQ4(long signedDyPx, long dtMs) {
+            if (signedDyPx == 0L || dtMs <= 0L) return 0;
+            long uDy = (signedDyPx < 0L) ? -signedDyPx : signedDyPx;
+            long q = Long.divideUnsigned(uDy, dtMs);
+            long r = Long.remainderUnsigned(uDy, dtMs);
+            int mag;
+            if (Long.compareUnsigned(q, 4L) >= 0) {
+                mag = 512;
+            } else if (q == 3L) {
+                long need36 = (dtMs / 5L) * 3L + ((dtMs % 5L) * 3L + 4L) / 5L;
+                mag = (r >= need36) ? 512 : 256;
+            } else if (q == 2L) {
+                mag = 256;
+            } else if (q == 1L) {
+                long need18 = (dtMs / 5L) * 4L + ((dtMs % 5L) * 4L + 4L) / 5L;
+                mag = (r >= need18) ? 256 : 0;
+            } else {
+                mag = 0;
+            }
+            return (signedDyPx < 0L) ? -mag : mag;
+        }
+
         @Override
         protected void onScrollChanged(int l, int t, int oldl, int oldt) {
             super.onScrollChanged(l, t, oldl, oldt);
@@ -230,8 +257,7 @@ final class AndroidViewTypes {
             int velocityQ4 = 0;
             if (lastScrollTimeNs != 0L && nowNs > lastScrollTimeNs) {
                 long dtMs = Math.max(1L, (nowNs - lastScrollTimeNs) / 1_000_000L);
-                long dyQ4 = host.pxToQ4(t - lastScrollY);
-                velocityQ4 = (int) AmProtocol.clampLong((dyQ4 * 1000L) / dtMs, -1_000_000L, 1_000_000L);
+                velocityQ4 = quantizeScrollVelocityQ4((long) (t - lastScrollY), dtMs);
             }
             lastScrollY = t;
             lastScrollTimeNs = nowNs;
@@ -323,7 +349,9 @@ final class AndroidViewTypes {
         int imageAspectQ4;
         int frameWQ4;
         int frameHQ4;
-        long imageRequestGen;
+        volatile long imageRequestGen;
+        int loadedAssetBucketPx;
+        String loadedAssetId;
         AlienImageLruCache.Key committedImageKey;
         AlienImageLruCache.Key pendingImageKey;
         boolean imageDirty;
@@ -417,6 +445,8 @@ final class AndroidViewTypes {
             frameWQ4 = 0;
             frameHQ4 = 0;
             imageRequestGen = 0L;
+            loadedAssetBucketPx = 0;
+            loadedAssetId = "";
             committedImageKey = null;
             pendingImageKey = null;
             imageDirty = false;

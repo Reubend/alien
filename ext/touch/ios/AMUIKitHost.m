@@ -676,6 +676,7 @@ static int ui_destroy(void *c, uint32_t id) {
   if (n.kind == AM_VIEW_NATIVE) destroyNativeHostedView(v, n);
   n.desiredFocused = NO;
   if (n.imageTask) { [n.imageTask cancel]; n.imageTask = nil; }
+  n.imageRequestGen = ++v.nextImageReqGen;
   if (n.refreshControl) { [n.refreshControl endRefreshing]; n.refreshControl = nil; }
   if (n.blurView) { [n.blurView removeFromSuperview]; n.blurView = nil; }
   [n.view removeFromSuperview];
@@ -1055,6 +1056,115 @@ static NSString *S(const uint8_t *s, uint16_t n) {
                                 encoding:NSUTF8StringEncoding]
              ?: @"";
 }
+static void loadBundledPlaceholderOffMain(AMUIKitViewController *vc, AMUIKitNode *n,
+                                          UIImageView *iv, NSString *phKey) {
+  if (!phKey.length) return;
+  UIImage *cached = [photoAssetCache() objectForKey:phKey];
+  if (cached) {
+    if (!iv.image) iv.image = cached;
+    return;
+  }
+  UIImage *named = [UIImage imageNamed:phKey];
+  if (named) {
+    NSUInteger cost = (NSUInteger)(named.size.width * named.size.height * named.scale * named.scale * 4.0);
+    [photoAssetCache() setObject:named forKey:phKey cost:cost > 0 ? cost : 1];
+    if (!iv.image) iv.image = named;
+    return;
+  }
+  NSString *bp = [[NSBundle mainBundle] pathForResource:phKey ofType:@"jpg"];
+  if (!bp) bp = [[NSBundle mainBundle] pathForResource:phKey ofType:@"png"];
+  if (!bp) return;
+  NSString *keyCopy = [phKey copy];
+  NSString *pathCopy = [bp copy];
+  uint32_t nodeId = n.nodeId;
+  __weak AMUIKitViewController *wvc = vc;
+  __weak AMUIKitNode *wn = n;
+  dispatch_async(photoDecodeQueue(), ^{
+    UIImage *ready = [photoAssetCache() objectForKey:keyCopy];
+    if (!ready) {
+      UIImage *raw = [UIImage imageWithContentsOfFile:pathCopy];
+      if (!raw) return;
+      ready = raw;
+      if (@available(iOS 15.0, *)) {
+        UIImage *prep = [raw imageByPreparingForDisplay];
+        if (prep) ready = prep;
+      }
+      NSUInteger cost = (NSUInteger)(ready.size.width * ready.size.height * ready.scale * ready.scale * 4.0);
+      [photoAssetCache() setObject:ready forKey:keyCopy cost:cost > 0 ? cost : 1];
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      AMUIKitViewController *svc = wvc;
+      AMUIKitNode *sn = wn;
+      if (!svc || !sn || N(svc, nodeId) != sn || sn.kind != AM_VIEW_IMAGE) return;
+      UIImageView *siv = (UIImageView *)sn.view;
+      if (!siv.image && !sn.isIcon && [sn.imagePlaceholder isEqualToString:keyCopy]) {
+        siv.image = ready;
+      }
+    });
+  });
+}
+static void loadBundledImageOffMain(AMUIKitViewController *vc, AMUIKitNode *n,
+                                    UIImageView *iv, NSString *assetKey, BOOL tryNamed) {
+  if (n.imageTask) { [n.imageTask cancel]; n.imageTask = nil; }
+  uint64_t reqGen = ++vc.nextImageReqGen;
+  n.imageRequestGen = reqGen;
+  if (assetKey.length == 0) {
+    UIImage *ph = n.imagePlaceholder.length ? [photoAssetCache() objectForKey:n.imagePlaceholder] : nil;
+    iv.image = ph;
+    if (!ph && n.imagePlaceholder.length) loadBundledPlaceholderOffMain(vc, n, iv, n.imagePlaceholder);
+    return;
+  }
+  UIImage *im = [photoAssetCache() objectForKey:assetKey];
+  if (im) {
+    BOOL imgChanged = (iv.image != im || iv.layer.contents == nil);
+    if (imgChanged) iv.image = im;
+    if (imgChanged) prefetchBundledPhotoSiblings(assetKey);
+    return;
+  }
+  if (tryNamed) {
+    UIImage *named = [UIImage imageNamed:assetKey];
+    if (named) {
+      NSUInteger cost = (NSUInteger)(named.size.width * named.size.height * named.scale * named.scale * 4.0);
+      [photoAssetCache() setObject:named forKey:assetKey cost:cost > 0 ? cost : 1];
+      iv.image = named;
+      prefetchBundledPhotoSiblings(assetKey);
+      return;
+    }
+  }
+  UIImage *ph = n.imagePlaceholder.length ? [photoAssetCache() objectForKey:n.imagePlaceholder] : nil;
+  if (iv.image != ph) iv.image = ph;
+  if (!ph && n.imagePlaceholder.length) loadBundledPlaceholderOffMain(vc, n, iv, n.imagePlaceholder);
+  NSString *bp = [[NSBundle mainBundle] pathForResource:assetKey ofType:@"jpg"];
+  if (!bp) bp = [[NSBundle mainBundle] pathForResource:assetKey ofType:@"png"];
+  if (!bp) return;
+  NSString *keyCopy = [assetKey copy];
+  NSString *pathCopy = [bp copy];
+  uint32_t nodeId = n.nodeId;
+  __weak AMUIKitViewController *wvc = vc;
+  __weak AMUIKitNode *wn = n;
+  dispatch_async(photoDecodeQueue(), ^{
+    UIImage *ready = [photoAssetCache() objectForKey:keyCopy];
+    if (!ready) {
+      UIImage *raw = [UIImage imageWithContentsOfFile:pathCopy];
+      if (!raw) return;
+      ready = raw;
+      if (@available(iOS 15.0, *)) {
+        UIImage *prep = [raw imageByPreparingForDisplay];
+        if (prep) ready = prep;
+      }
+      NSUInteger cost = (NSUInteger)(ready.size.width * ready.size.height * ready.scale * ready.scale * 4.0);
+      [photoAssetCache() setObject:ready forKey:keyCopy cost:cost > 0 ? cost : 1];
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      AMUIKitViewController *svc = wvc;
+      AMUIKitNode *sn = wn;
+      if (!svc || !sn || N(svc, nodeId) != sn || sn.kind != AM_VIEW_IMAGE ||
+          sn.imageRequestGen != reqGen) return;
+      ((UIImageView *)sn.view).image = ready;
+    });
+  });
+  prefetchBundledPhotoSiblings(assetKey);
+}
 static int ui_str(void *c, uint32_t id, uint16_t p, const uint8_t *s,
                   uint16_t z) {
   AMUIKitViewController *vc = VC(c);
@@ -1083,6 +1193,8 @@ static int ui_str(void *c, uint32_t id, uint16_t p, const uint8_t *s,
   else if (p == AM_PROP_ASSET_ID && n.kind == AM_VIEW_IMAGE) {
     UIImageView *iv = (UIImageView *)n.view;
     if ([x hasPrefix:@"icon:"]) {
+      if (n.imageTask) { [n.imageTask cancel]; n.imageTask = nil; }
+      n.imageRequestGen = ++vc.nextImageReqGen;
       n.isIcon = YES;
       NSString *sf = sfSymbolForIcon([x substringFromIndex:5]);
       CGFloat symPt = [n.chromeRole isEqualToString:@"chrome:heart_burst"] ? 68.0 : 20.0;
@@ -1110,36 +1222,13 @@ static int ui_str(void *c, uint32_t id, uint16_t p, const uint8_t *s,
       if (iv.contentMode != cm) iv.contentMode = cm;
       if (!iv.clipsToBounds) iv.clipsToBounds = YES;
       iv.tintColor = nil;
-      UIImage *im = [photoAssetCache() objectForKey:x];
-      BOOL cacheMiss = (im == nil);
-      if (!im) {
-        im = [UIImage imageNamed:x];
-        if (!im) {
-          NSString *bp = [[NSBundle mainBundle] pathForResource:x ofType:@"jpg"];
-          if (!bp) bp = [[NSBundle mainBundle] pathForResource:x ofType:@"png"];
-          if (bp) im = [UIImage imageWithContentsOfFile:bp];
-        }
-        if (im) {
-          NSUInteger cost = (NSUInteger)(im.size.width * im.size.height * im.scale * im.scale * 4.0);
-          [photoAssetCache() setObject:im forKey:x cost:cost > 0 ? cost : 1];
-        }
-      }
-      BOOL imgChanged = (iv.image != im || (im != nil && iv.layer.contents == nil));
-      if (imgChanged) iv.image = im;
-      if (cacheMiss || imgChanged) prefetchBundledPhotoSiblings(x);
+      loadBundledImageOffMain(vc, n, iv, x, YES);
     }
   } else if (p == AM_PROP_IMAGE_PLACEHOLDER && n.kind == AM_VIEW_IMAGE) {
     n.imagePlaceholder = x;
     UIImageView *iv = (UIImageView *)n.view;
     if (!iv.image && x.length) {
-      UIImage *ph = [photoAssetCache() objectForKey:x];
-      if (!ph) {
-        NSString *bp = [[NSBundle mainBundle] pathForResource:x ofType:@"jpg"];
-        if (!bp) bp = [[NSBundle mainBundle] pathForResource:x ofType:@"png"];
-        if (bp) ph = [UIImage imageWithContentsOfFile:bp];
-        if (ph) [photoAssetCache() setObject:ph forKey:x];
-      }
-      if (ph) iv.image = ph;
+      loadBundledPlaceholderOffMain(vc, n, iv, x);
     }
   } else if (p == AM_PROP_IMAGE_URI && n.kind == AM_VIEW_IMAGE) {
     if (n.imageTask) { [n.imageTask cancel]; n.imageTask = nil; }
@@ -1148,25 +1237,21 @@ static int ui_str(void *c, uint32_t id, uint16_t p, const uint8_t *s,
     UIImageView *iv = (UIImageView *)n.view;
     NSData *ud = [x dataUsingEncoding:NSUTF8StringEncoding];
     if (!ud || !am_ios_valid_image_uri(ud.bytes, ud.length)) {
-      iv.image = n.imagePlaceholder.length ? [photoAssetCache() objectForKey:n.imagePlaceholder] : nil;
+      UIImage *ph = n.imagePlaceholder.length ? [photoAssetCache() objectForKey:n.imagePlaceholder] : nil;
+      iv.image = ph;
+      if (!ph && n.imagePlaceholder.length) loadBundledPlaceholderOffMain(vc, n, iv, n.imagePlaceholder);
       return AM_OK;
     }
     if ([x hasPrefix:@"bundle://"]) {
-      NSString *bid = [x substringFromIndex:9];
-      UIImage *im = [photoAssetCache() objectForKey:bid];
-      if (!im) {
-        NSString *bp = [[NSBundle mainBundle] pathForResource:bid ofType:@"jpg"];
-        if (!bp) bp = [[NSBundle mainBundle] pathForResource:bid ofType:@"png"];
-        if (bp) im = [UIImage imageWithContentsOfFile:bp];
-        if (im) [photoAssetCache() setObject:im forKey:bid];
-      }
-      iv.image = im;
+      loadBundledImageOffMain(vc, n, iv, [x substringFromIndex:9], NO);
       return AM_OK;
     }
     NSURL *url = [NSURL URLWithString:x];
     if (!url.host || ![url.scheme.lowercaseString isEqualToString:@"https"] ||
         !vc.allowedImageHostSet || ![vc.allowedImageHostSet containsObject:url.host]) {
-      iv.image = n.imagePlaceholder.length ? [photoAssetCache() objectForKey:n.imagePlaceholder] : nil;
+      UIImage *ph = n.imagePlaceholder.length ? [photoAssetCache() objectForKey:n.imagePlaceholder] : nil;
+      iv.image = ph;
+      if (!ph && n.imagePlaceholder.length) loadBundledPlaceholderOffMain(vc, n, iv, n.imagePlaceholder);
       return AM_OK;
     }
     UIImage *cached = [photoAssetCache() objectForKey:x];
@@ -1180,6 +1265,7 @@ static int ui_str(void *c, uint32_t id, uint16_t p, const uint8_t *s,
       vc.imageSession = [NSURLSession sessionWithConfiguration:sc delegate:del delegateQueue:nil];
     }
     uint64_t reqGen = n.imageRequestGen;
+    uint32_t nodeId = n.nodeId;
     __weak AMUIKitViewController *wvc = vc;
     __weak AMUIKitNode *wn = n;
     NSURLSessionDataTask *task = [vc.imageSession dataTaskWithURL:url
@@ -1194,12 +1280,18 @@ static int ui_str(void *c, uint32_t id, uint16_t p, const uint8_t *s,
           size_t ph = CGImageGetHeight(decoded.CGImage);
           if (pw == 0 || ph == 0 || pw > 4096U || ph > 4096U ||
               (uint64_t)pw * (uint64_t)ph > 16777216ULL) return;
-          [photoAssetCache() setObject:decoded forKey:x cost:(NSUInteger)(pw * ph * 4U)];
+          UIImage *ready = decoded;
+          if (@available(iOS 15.0, *)) {
+            UIImage *prep = [decoded imageByPreparingForDisplay];
+            if (prep) ready = prep;
+          }
+          [photoAssetCache() setObject:ready forKey:x cost:(NSUInteger)(pw * ph * 4U)];
           dispatch_async(dispatch_get_main_queue(), ^{
             AMUIKitViewController *svc = wvc;
             AMUIKitNode *sn = wn;
-            if (!svc || !sn || sn.imageRequestGen != reqGen) return;
-            ((UIImageView *)sn.view).image = decoded;
+            if (!svc || !sn || N(svc, nodeId) != sn || sn.kind != AM_VIEW_IMAGE ||
+                sn.imageRequestGen != reqGen) return;
+            ((UIImageView *)sn.view).image = ready;
           });
         }];
     n.imageTask = task;

@@ -603,6 +603,104 @@ static uint8_t *app_lazy(size_t *len, bool with_row) {
     return o;
 }
 
+/* LAZY_BOUND_SCROLL: like app_lazy, but binds AM_EV_SCROLL->7 on LAZY_LIST:
+ *   handler=7 & arg0==111 -> mutates state to 1760
+ *   handler=7 & arg0==122 -> keeps state, emits AM_EFF_LOG("scroll")
+ *   handler=7 otherwise   -> returns (state . nil) unchanged (fast-scroll eligible) */
+static uint8_t *app_lazy_bound_scroll(size_t *len) {
+    Bc *b = bc_new();
+    b->cap_mask = AM_CAP_LOG;
+    bc_desc(b, DESC_I59, sizeof(DESC_I59));
+    uint16_t fi, fu, fv, fr;
+    BFn *f = bc_fn(b, 0, 1, &fi);
+    ld(b, f, 0, 1600);
+    ret(f, 0);
+    BFn *u = bc_fn(b, 2, 16, &fu);
+    sget(u, 2, 1, 1); /* handler_id */
+    ld(b, u, 3, 1);
+    op3(u, AM_OP_CMP_EQ, 4, 2, 3);
+    uint32_t j_tap = jif(u, 4);
+    sget(u, 5, 1, 2);
+    nil(u, 6);
+    cons(u, 7, 5);
+    ret(u, 7);
+    here(u, j_tap);
+    ld(b, u, 3, 7);
+    op3(u, AM_OP_CMP_EQ, 4, 2, 3);
+    uint32_t j_scr = jif(u, 4);
+    sget(u, 5, 1, 2); /* scroll_y */
+    ld(b, u, 6, 111);
+    op3(u, AM_OP_CMP_EQ, 7, 5, 6);
+    uint32_t j_mut = jif(u, 7);
+    ld(b, u, 8, 1760);
+    nil(u, 9);
+    cons(u, 10, 8);
+    ret(u, 10);
+    here(u, j_mut);
+    ld(b, u, 6, 133);
+    op3(u, AM_OP_CMP_EQ, 7, 5, 6);
+    uint32_t j_rev = jif(u, 7);
+    ld(b, u, 8, 1600);
+    nil(u, 9);
+    cons(u, 10, 8);
+    ret(u, 10);
+    here(u, j_rev);
+    ld(b, u, 6, 122);
+    op3(u, AM_OP_CMP_EQ, 7, 5, 6);
+    uint32_t j_eff = jif(u, 7);
+    ld(b, u, 8, AM_EFF_LOG);
+    lds(b, u, 9, "scroll");
+    prim(u, 10, 8, AM_PRIM_MAKE_EFFECT);
+    mkvec(u, 11, 10, 1);
+    mov(u, 12, 0);
+    mov(u, 13, 11);
+    cons(u, 14, 12);
+    ret(u, 14);
+    here(u, j_eff);
+    here(u, j_scr);
+    emit_update_identity(u);
+    BFn *v = bc_fn(b, 1, 64, &fv);
+    ld(b, v, 30, AM_VIEW_LAZY_LIST);
+    ld(b, v, 31, 1);
+    nil(v, 32);
+    pair_ii(b, v, 38, 12, AM_EV_SCROLL, 7);
+    mkvec(v, 33, 38, 1);
+    nil(v, 34);
+    int64_t st[17];
+    memcpy(st, STYLE_DEFAULT, sizeof(st));
+    st[12] = 0;
+    style(b, v, 35, 40, st, 0);
+    ld(b, v, 40, 42);
+    ld(b, v, 41, 1000);
+    ld(b, v, 42, 160);
+    ld(b, v, 43, 2);
+    ld(b, v, 44, 4);
+    ld(b, v, 45, 0);
+    ld(b, v, 46, 0);
+    mkvec(v, 36, 40, 7);
+    vnode(v, 37, 30, 7);
+    mkvec(v, 24, 37, 1);
+    ld(b, v, 20, AM_VIEW_VSTACK);
+    ld(b, v, 21, 0);
+    nil(v, 22);
+    pair_ii(b, v, 26, 10, AM_EV_TAP, 1);
+    mkvec(v, 23, 26, 1);
+    vnode(v, 25, 20, 5);
+    ret(v, 25);
+    BFn *r = bc_fn(b, 3, 6, &fr);
+    ld(b, r, 3, AM_VIEW_BOX);
+    mov(r, 4, 2);
+    vnode(r, 5, 3, 2);
+    ret(r, 5);
+    b->e_init = fi;
+    b->e_update = fu;
+    b->e_view = fv;
+    b->e_row = fr;
+    uint8_t *o = bc_build(b, len);
+    bc_free(b);
+    return o;
+}
+
 /* SCROLL: State = I59 child height. view = SCROLL_VIEW(key0, TAP->1, pad top
  * 32 bot 48){BOX(key1, h = state)}. */
 static uint8_t *app_scroll(size_t *len) {
@@ -4449,6 +4547,194 @@ static void test_intra_window_scroll_fast_path(void) {
     free(bc);
 }
 
+static void ev_scroll_lazy_h(Ev *e, uint32_t nid, uint32_t hid, int64_t y,
+                             uint32_t ep, uint32_t gen, uint32_t sseq) {
+    AmEvRec r;
+    memset(&r, 0, sizeof(r));
+    r.kind = AM_EV_SCROLL;
+    r.target_node_id = nid;
+    r.handler_id = hid;
+    r.arg0 = y;
+    r.arg1 = 1600;
+    r.arg3 = am_u32_to_i32(ep);
+    r.arg4 = am_u32_to_i32(gen);
+    r.aux_seq = sseq;
+    ev_add(e, &r);
+}
+
+/* Verify run_update() preserves fast_scroll_state when a bound AM_EV_SCROLL
+ * handler leaves state unchanged and emits zero effects, while still falling
+ * back to the full pipeline on state mutations, emitted effects, or mixed
+ * batches containing another non-scroll event. */
+static void test_bound_scroll_noop_fast_path(void) {
+    size_t len;
+    uint8_t *bc = app_lazy_bound_scroll(&len);
+    AmApp *app_fast = mk_app(AM_CAP_LOG, bc, len);
+    AmApp *app_ref  = mk_app(AM_CAP_LOG, bc, len);
+    Ev e;
+    AmPatchEnvelope pf, pr;
+
+    ev_begin(&e, 0, 0, 0);
+    ev_viewport(&e, 16, 1600, 16000, 1);
+    REQUIRE(step(app_fast, &e, &pf) == AM_STATUS_PATCH_PENDING);
+    REQUIRE(step(app_ref,  &e, &pr) == AM_STATUS_PATCH_PENDING);
+    REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
+    REQUIRE(am_app_commit(app_ref,  pr.pending_token) == AM_OK);
+
+    /* Prime to y=16 so window widens [0, 12) -> [0, 13) before sub-row checks. */
+    uint32_t sseq = 1;
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));
+    ev_scroll_lazy_h(&e, 2, 7, 16, am_app_committed_view_epoch(app_fast), 0, sseq);
+    REQUIRE(step(app_fast, &e, &pf) == AM_STATUS_PATCH_PENDING);
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_ref), am_app_committed_frame_seq(app_ref));
+    ev_scroll_lazy_h(&e, 2, 7, 16, am_app_committed_view_epoch(app_ref), 0, sseq);
+    ev_ui(&e, AM_EV_TAP, 1, 1, 1600, 0, am_app_committed_view_epoch(app_ref));
+    REQUIRE(step(app_ref, &e, &pr) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(pf.patch_len, pr.patch_len);
+    CHECK(memcmp(pf.patch_bytes, pr.patch_bytes, pf.patch_len) == 0);
+    REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
+    REQUIRE(am_app_commit(app_ref,  pr.pending_token) == AM_OK);
+
+    /* 1. Bound AM_EV_SCROLL returning unchanged state + 0 effects hits fast path (2U) byte-exact. */
+    sseq += 1U;
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));
+    ev_scroll_lazy_h(&e, 2, 7, 64, am_app_committed_view_epoch(app_fast), 0, sseq);
+    REQUIRE(step(app_fast, &e, &pf) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(app_fast->turn.fast_scroll_state, 2U);
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_ref), am_app_committed_frame_seq(app_ref));
+    ev_scroll_lazy_h(&e, 2, 7, 64, am_app_committed_view_epoch(app_ref), 0, sseq);
+    ev_ui(&e, AM_EV_TAP, 1, 1, 1600, 0, am_app_committed_view_epoch(app_ref));
+    REQUIRE(step(app_ref, &e, &pr) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(app_ref->turn.fast_scroll_state, 1U);
+    CHECK_EQ(pf.patch_len, pr.patch_len);
+    CHECK(memcmp(pf.patch_bytes, pr.patch_bytes, pf.patch_len) == 0);
+    REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
+    REQUIRE(am_app_commit(app_ref,  pr.pending_token) == AM_OK);
+
+    /* 2. Mixed batch [TAP (no-op), bound SCROLL (no-op)]: prev_fast=1U stays blocked (1U). */
+    sseq += 1U;
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));
+    ev_ui(&e, AM_EV_TAP, 1, 1, 1600, 0, am_app_committed_view_epoch(app_fast));
+    ev_scroll_lazy_h(&e, 2, 7, 80, am_app_committed_view_epoch(app_fast), 0, sseq);
+    REQUIRE(step(app_fast, &e, &pf) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(app_fast->turn.fast_scroll_state, 1U);
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_ref), am_app_committed_frame_seq(app_ref));
+    ev_ui(&e, AM_EV_TAP, 1, 1, 1600, 0, am_app_committed_view_epoch(app_ref));
+    ev_scroll_lazy_h(&e, 2, 7, 80, am_app_committed_view_epoch(app_ref), 0, sseq);
+    REQUIRE(step(app_ref, &e, &pr) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(pf.patch_len, pr.patch_len);
+    CHECK(memcmp(pf.patch_bytes, pr.patch_bytes, pf.patch_len) == 0);
+    REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
+    REQUIRE(am_app_commit(app_ref,  pr.pending_token) == AM_OK);
+
+    /* 3. Bound AM_EV_SCROLL emitting AM_EFF_LOG (y=122) keeps state unchanged but MUST bail (1U). */
+    sseq += 1U;
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));
+    ev_scroll_lazy_h(&e, 2, 7, 122, am_app_committed_view_epoch(app_fast), 0, sseq);
+    REQUIRE(step(app_fast, &e, &pf) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(app_fast->turn.fast_scroll_state, 1U);
+    CHECK_EQ(app_fast->turn.effect_count, 1U);
+    REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
+    const uint8_t *eb = NULL;
+    uint32_t el = 0;
+    REQUIRE(am_app_read_effects(app_fast, &eb, &el) == AM_OK);
+    CHECK(el > 0U);
+    REQUIRE(am_app_ack_effects(app_fast) == AM_OK);
+
+    /* 4. Same-batch mutate-then-revert ([SCROLL(111 -> 1760), SCROLL(133 -> 1600)]):
+     *    even though final state equals initial 1600, intermediate mutation sets fast_scroll_state=1U
+     *    so prev_fast=1U stays blocked. */
+    sseq += 1U;
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));
+    ev_scroll_lazy_h(&e, 2, 7, 111, am_app_committed_view_epoch(app_fast), 0, sseq);
+    ev_scroll_lazy_h(&e, 2, 7, 133, am_app_committed_view_epoch(app_fast), 0, sseq + 1U);
+    sseq += 1U;
+    REQUIRE(step(app_fast, &e, &pf) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(app_fast->turn.fast_scroll_state, 1U);
+    REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
+    CHECK_EQ(am_val_to_i59(app_fast->committed_state), 1600);
+
+    /* 5. Bound AM_EV_SCROLL mutating state (y=111 -> state=1760) MUST bail (1U) and commit new height. */
+    sseq += 1U;
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));
+    ev_scroll_lazy_h(&e, 2, 7, 111, am_app_committed_view_epoch(app_fast), 0, sseq);
+    REQUIRE(step(app_fast, &e, &pf) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(app_fast->turn.fast_scroll_state, 1U);
+    REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
+    CHECK_EQ(am_val_to_i59(app_fast->committed_state), 1760);
+
+    am_app_destroy(app_fast);
+    am_app_destroy(app_ref);
+    free(bc);
+
+    /* 6. Bound AM_EV_SCROLL no-op on AM_VIEW_SCROLL_VIEW hits fast_scroll_state == 3U byte-exact. */
+    {
+        Bc *b = bc_new();
+        bc_desc(b, DESC_I59, sizeof(DESC_I59));
+        uint16_t fi, fu, fv;
+        BFn *f = bc_fn(b, 0, 1, &fi);
+        ld(b, f, 0, 8000);
+        ret(f, 0);
+        BFn *u = bc_fn(b, 2, 8, &fu);
+        sget(u, 2, 1, 1);
+        ld(b, u, 3, 1);
+        op3(u, AM_OP_CMP_EQ, 4, 2, 3);
+        uint32_t j = jif(u, 4);
+        sget(u, 5, 1, 2);
+        nil(u, 6);
+        cons(u, 7, 5);
+        ret(u, 7);
+        here(u, j);
+        emit_update_identity(u);
+        BFn *v = bc_fn(b, 1, 64, &fv);
+        ld(b, v, 30, AM_VIEW_BOX);
+        ld(b, v, 31, 1);
+        nil(v, 32);
+        nil(v, 33);
+        nil(v, 34);
+        style(b, v, 35, 40, STYLE_DEFAULT, 0);
+        vnode(v, 37, 30, 6);
+        mkvec(v, 24, 37, 1);
+        style(b, v, 25, 40, STYLE_DEFAULT, -1);
+        ld(b, v, 20, AM_VIEW_SCROLL_VIEW);
+        ld(b, v, 21, 0);
+        nil(v, 22);
+        pair_ii(b, v, 26, 10, AM_EV_TAP, 1);
+        pair_ii(b, v, 27, 12, AM_EV_SCROLL, 7);
+        mkvec(v, 23, 26, 2);
+        vnode(v, 29, 20, 6);
+        ret(v, 29);
+        b->e_init = fi;
+        b->e_update = fu;
+        b->e_view = fv;
+        size_t slen = 0;
+        uint8_t *sbc = bc_build(b, &slen);
+        bc_free(b);
+        AmApp *sf = mk_app(0, sbc, slen);
+        AmApp *sr = mk_app(0, sbc, slen);
+        ev_begin(&e, 0, 0, 0);
+        ev_viewport(&e, 16, 1600, 1600, 1);
+        REQUIRE(step_commit(sf, &e) == AM_OK);
+        REQUIRE(step_commit(sr, &e) == AM_OK);
+        ev_sync(&e, sf, 0);
+        ev_scroll_lazy_h(&e, 1, 7, 320, am_app_committed_view_epoch(sf), 0, 1);
+        REQUIRE(step(sf, &e, &pf) == AM_STATUS_PATCH_PENDING);
+        CHECK_EQ(sf->turn.fast_scroll_state, 3U);
+        ev_sync(&e, sr, 0);
+        ev_scroll_lazy_h(&e, 1, 7, 320, am_app_committed_view_epoch(sr), 0, 1);
+        ev_ui(&e, AM_EV_TAP, 1, 1, 8000, 0, am_app_committed_view_epoch(sr));
+        REQUIRE(step(sr, &e, &pr) == AM_STATUS_PATCH_PENDING);
+        CHECK_EQ(sr->turn.fast_scroll_state, 1U);
+        CHECK_EQ(pf.patch_len, pr.patch_len);
+        CHECK(memcmp(pf.patch_bytes, pr.patch_bytes, pf.patch_len) == 0);
+        REQUIRE(am_app_commit(sf, pf.pending_token) == AM_OK);
+        REQUIRE(am_app_commit(sr, pr.pending_token) == AM_OK);
+        am_app_destroy(sf);
+        am_app_destroy(sr);
+        free(sbc);
+    }
+}
+
 /* Round R1: verify AM_VIEW_SCROLL_VIEW 120 Hz intra-frame scroll fast path
  * (fast_scroll_state == 3) matches the full pipeline byte-for-byte on normal
  * scrolls, abort rollback, coalesced multi-event batches, <0 & >max_scroll
@@ -4583,6 +4869,7 @@ int main(void) {
     test_lazy_kernel();
     test_lazy_pipeline();
     test_intra_window_scroll_fast_path();
+    test_bound_scroll_noop_fast_path();
     printf("[ok] lazy list (+ intra-window scroll fast path)\n");
     test_gc();
     printf("[ok] gc compaction\n");

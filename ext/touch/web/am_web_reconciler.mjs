@@ -90,7 +90,8 @@ const EASE="cubic-bezier(0.42, 0, 0.58, 1)";
 const color=(v)=>`rgba(${v>>>24}, ${(v>>>16)&255}, ${(v>>>8)&255}, ${(v&255)/255})`;
 const visual=(p)=>({transform:cssTransform(p[24]|0,p[25]|0,p[26]|0,p[23]??256),opacity:""+(p[8]??255)/255,backgroundColor:p[1]?color(p[1]):"",color:color(p[2]??255)});
 const TX=["","fade","slide","sheet","alert"],txOf=(e,sh)=>{const m=sh.nodes.get(e.root)?.p[21];return TX[m>0&&m<3?m:m===0?0:e.pres>1?e.pres+1:0]||"";};
-const lKey=(e)=>`${e.screen}:${e.root}:${e.pres}`,px=(v)=>v/16+"px",TAGS={5:"button",6:"input",7:"img",10:"input"},SCR={overflowY:"auto",overscrollBehaviorY:"contain"},IT="text email text search password  done next search send".split(" ");
+const lKey=(e)=>`${e.screen}:${e.root}:${e.pres}`,px=(v)=>v/16+"px",TAGS={5:"button",6:"input",7:"img",10:"input"},SCR={overflowY:"auto",WebkitOverflowScrolling:"touch",touchAction:"pan-y",overscrollBehaviorY:"contain"},IT="text email text search password  done next search send".split(" ");
+const syncKids=(b,k)=>{if(!b.insertBefore)return b.replaceChildren(...k);const s=new Set(k);for(const c of[...b.children])if(!s.has(c))c.remove();for(let i=0;i<k.length;i++)if(b.children[i]!==k[i])b.insertBefore(k[i],b.children[i]||null);};
 export class Reconciler{
 constructor(o){
 OA(this,o,{els:new Map(),committed:emptyShadow(),vp:{wQ4:0,hQ4:0,safeTopQ4:0},layers:[],gen:0});
@@ -106,10 +107,10 @@ if(!patch.reset&&st.has(0)&&count>sh.stack.length)this.ghostPop(sh);
 if(patch.reset)this.teardown();
 for(const[id,r]of E)if(!N.has(id))this.drop(id,r);
 for(const id of cr)this.create(N.get(id));
-for(const p of st)if(N.has(p))E.get(p).box.replaceChildren(...N.get(p).children.map((c)=>E.get(c).el));
+for(const p of st)if(N.has(p))syncKids(E.get(p).box,N.get(p).children.map((c)=>E.get(c).el));
 const fQ=[];
 for(const id of td)if(N.has(id))this.apply(N.get(id),old.nodes.get(id),cr.has(id),fQ);
-for(const o of sc){const r=E.get(o.id);if(r?.list&&(o.op===15||o.jump>r.list.jump)){r.list.jump=o.jump;this.setScroll(r,o.target);}}
+for(const o of sc){const r=E.get(o.id);if(r?.list&&(o.op===15||o.jump>r.list.jump)){r.list.jump=o.jump;this.setScroll(r,o.target,o.op===14);}}
 if(st.has(0)||patch.reset)this.present(sh,patch.reset);
 else this.layers.forEach((l,i)=>this.sizeL(l,sh.stack[i],sh));
 for(const[el,fc]of fQ)fc?el.focus?.():el.blur?.();
@@ -127,15 +128,17 @@ const k=n.kind,el=this.doc.createElement(TAGS[k]||"div"),r={el,box:el};
 ST(el,{position:abs,boxSizing:"border-box",margin:"0",padding:"0"});
 if(k===10)el.type="checkbox";
 if(k===5)el.type="button";
-if(k===7){el.draggable=false;el.alt="";}
+if(k===7){el.draggable=false;el.alt="";el.decoding="async";}
 if(k===8||k===9){
-ST(el,SCR);
+ST(el,SCR);el.dataset.amScr="1";
 r.box=this.div(el,{position:"relative",width:"100%"});
 if(k===9){el.setAttribute("role","list");(r.track=r.box).style.overflow="hidden";r.box=r.win=this.div(r.track,{position:abs,left:"0",top:"0",width:"100%"});}
-r.list={gen:0,seq:0,jump:0,exp:null,log:0,t:0};
+r.list={gen:0,seq:0,jump:0,exp:null,touch:0,act:0};
 const ps={passive:true};
 el.addEventListener("scroll",()=>this.onScroll(n.id,r),ps);
-for(const t of "pointerdown touchstart wheel keydown".split(" "))el.addEventListener(t,()=>{r.list.exp=null;},ps);
+el.addEventListener("touchstart",()=>{r.list.exp=null;r.list.touch=1;r.list.act=this.cb.now()+650;},ps);
+for(const t of["touchend","touchcancel"])el.addEventListener(t,()=>{r.list.touch=0;r.list.act=this.cb.now()+650;},ps);
+for(const t of"pointerdown wheel keydown".split(" "))el.addEventListener(t,()=>{r.list.exp=null;},ps);
 }
 el.dataset.amId=n.id;this.els.set(n.id,r);
 }
@@ -235,24 +238,27 @@ const c=r.lw?.contentH||0,el=r.el;
 return{scaled:c/16>AM_WEB_MAX_SENTINEL_PX,maxPhys:M.max(0,el.scrollHeight-el.clientHeight),maxLog:M.max(0,c-el.clientHeight*16),eps:M.max(1,1/(this.win.devicePixelRatio||1))};
 }
 toLog(r,phys){const m=this.metrics(r);return m.scaled?invScroll(phys,m.maxLog,m.maxPhys,m.eps):M.round(phys*16);}
-setScroll(r,log){
-const m=this.metrics(r);
+setScroll(r,log,force){
+const L=r.list,m=this.metrics(r);
+if(!force&&(L.touch||this.cb.now()<L.act))return this.place(r);
+if(force){L.touch=0;L.act=0;}
 r.el.scrollTop=m.scaled?fwdScroll(log,m.maxLog,m.maxPhys):cl(log,0,r.lw?m.maxLog:Infinity)/16;
-r.list.exp={gen:r.list.gen,top:r.el.scrollTop,until:this.cb.now()+100};
+L.exp={gen:L.gen,top:r.el.scrollTop,until:this.cb.now()+100};
 this.place(r);
 }
-place(r){if(r.lw){const top=r.el.scrollTop;r.win.style.transform=`translate3d(0, ${top-(this.toLog(r,top)-r.lw.origin)/16}px, 0)`;}}
+place(r){if(r.lw){const m=this.metrics(r),top=r.el.scrollTop,y=m.scaled?top-(this.toLog(r,top)-r.lw.origin)/16:r.lw.origin/16;if(r.winY!==y){r.winY=y;r.win.style.transform=`translate3d(0, ${y}px, 0)`;}}}
 listWindow(lw,r,fresh){
 if(r.list.gen!==lw.scrollGen)r.list.seq=0;
 r.lw=lw;r.list.gen=lw.scrollGen;r.track.style.height=sentinelPx(lw.contentH)+"px";
-if(fresh){r.list.jump=lw.jump;this.setScroll(r,lw.restore);}else this.place(r);
+if(fresh){r.list.jump=lw.jump;this.setScroll(r,lw.restore,0);}else this.place(r);
 }
 onScroll(id,r){
 const L=r.list,top=r.el.scrollTop,t=this.cb.now(),e=L.exp;
 this.place(r);L.exp=null;
 if(e&&M.abs(top-e.top)<=1&&t<=e.until&&L.gen===e.gen)return;
-const log=this.toLog(r,top),vel=L.t?M.round(((log-L.log)*1e3)/M.max(1,t-L.t)):0;
-OA(L,{log,t,seq:L.seq+1});
-this.cb.emitContinuous({kind:6,target:id,handler:this.cb.bound(id,6),arg0:log,arg1:r.el.clientHeight*16,arg2:vel|0,arg3:this.cb.epoch(),arg4:r.lw?L.gen:0,aux:L.seq});
+L.act=t+650;
+const log=this.toLog(r,top);
+L.seq++;
+this.cb.emitContinuous({kind:6,target:id,handler:this.cb.bound(id,6),arg0:log,arg1:r.el.clientHeight*16,arg2:0,arg3:this.cb.epoch(),arg4:r.lw?L.gen:0,aux:L.seq});
 }
 }

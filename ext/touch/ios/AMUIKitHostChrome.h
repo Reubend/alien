@@ -68,12 +68,24 @@ static NSString *sfSymbolForIcon(NSString *name) {
 
 static NSCache<NSString *, UIImage *> *photoAssetCache(void) {
   static NSCache<NSString *, UIImage *> *cache = nil;
-  if (!cache) {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
     cache = [NSCache new];
     cache.countLimit = 256;
     cache.totalCostLimit = 64 * 1024 * 1024;
-  }
+  });
   return cache;
+}
+
+static dispatch_queue_t photoDecodeQueue(void) {
+  static dispatch_queue_t q = nil;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(
+        DISPATCH_QUEUE_CONCURRENT, QOS_CLASS_USER_INITIATED, 0);
+    q = dispatch_queue_create("com.alien.touch.photo_decode", attr);
+  });
+  return q;
 }
 
 static dispatch_queue_t photoPrefetchQueue(void) {
@@ -81,7 +93,7 @@ static dispatch_queue_t photoPrefetchQueue(void) {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(
-        DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0);
+        DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0);
     q = dispatch_queue_create("com.alien.touch.photo_prefetch", attr);
   });
   return q;

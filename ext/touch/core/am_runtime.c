@@ -769,6 +769,8 @@ static int collect_effects(AmApp *app, AmVal effs) {
 static int run_update(AmApp *app, const AmEvRec *r, AmVal *state) {
     if (!am_profile_event_admitted((uint32_t)app->profile, (uint32_t)r->kind)) return AM_ERR_INVALID;
     AmTurn *t = &app->turn;
+    uint8_t prev_fast = t->fast_scroll_state;
+    uint32_t prev_effects = t->effect_count;
     t->fast_scroll_state = 1U;
     AmExecCtx *ctx = &app->ctx;
     AmCodeSlot *slot = &app->code[t->staged_code_slot];
@@ -799,6 +801,9 @@ static int run_update(AmApp *app, const AmEvRec *r, AmVal *state) {
     if (rc != AM_OK) return rc;
     rc = am_state_conforms(ctx, ns, slot->desc, slot->desc_len);
     if (rc != AM_OK) return rc;
+    if (r->kind == AM_EV_SCROLL && ns == *state && t->effect_count == prev_effects) {
+        t->fast_scroll_state = prev_fast;
+    }
     *state = ns;
     return AM_OK;
 }
@@ -1178,11 +1183,12 @@ static int step_quarantine(AmApp *app, const AmEvHdr *h, AmPatchEnvelope *op) {
 }
 
 /* Intra-window LazyList & ScrollView 120 Hz scroll fast path: when an unbound
- * scroll batch leaves state, viewport, code slot, and (for LAZY_LIST) the sole
- * live list's materialized window [first_idx, end_idx) unchanged, emit only the
- * exact OP_LIST_WINDOW or 0-op header and stage an in-place commit without
- * running view(), render_row(), layout, reconcile, or copying tree_buf.
- * Byte-identical AMBP wire output and committed tree state; falls back cleanly. */
+ * or no-op bound scroll batch leaves state, effects, viewport, code slot, and
+ * (for LAZY_LIST) the sole live list's materialized window [first_idx, end_idx)
+ * unchanged, emit only the exact OP_LIST_WINDOW or 0-op header and stage an
+ * in-place commit without running view(), render_row(), layout, reconcile, or
+ * copying tree_buf. Byte-identical AMBP wire output and committed tree state;
+ * falls back cleanly. */
 AM_WASM_NOINLINE static bool try_fast_intra_window_scroll(AmApp *app, AmPatchEnvelope *op, int *out_rc) {
     AmTurn *t = &app->turn;
     /* t->want_full_reset already implies !app->has_tree || app->force_full_reset || req_reset;

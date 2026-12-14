@@ -164,6 +164,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
         };
     private final ConcurrentHashMap<String, Boolean> inFlightAssetPrefetch = new ConcurrentHashMap<String, Boolean>();
     private final ConcurrentHashMap<String, Boolean> missingAssetCache = new ConcurrentHashMap<String, Boolean>();
+    private ThreadPoolExecutor assetDecodeExecutor;
     private ThreadPoolExecutor assetPrefetchExecutor;
     private volatile boolean backendDestroyed = false;
     private final Thread uiThread;
@@ -185,6 +186,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
     private final HashMap<String, Integer> drawableIdCache = new HashMap<String, Integer>(64);
     private final AmProtocol.LongSet tintedChromeNodes = new AmProtocol.LongSet(8);
     private final AmProtocol.LongSet dirtyBackgroundNodes = new AmProtocol.LongSet(16);
+    private final AmProtocol.LongSet pendingAssetNodes = new AmProtocol.LongSet(16);
 
     private float density;
     private float fontScale;
@@ -454,18 +456,25 @@ public final class AndroidViewBackend implements AlienViewBackend {
     /** Shut down background image workers and release all resources on Activity destroy. */
     public void destroy() {
         checkUiThread();
-        ThreadPoolExecutor exec;
+        ThreadPoolExecutor decodeExec;
+        ThreadPoolExecutor prefetchExec;
         synchronized (assetCacheLock) {
             backendDestroyed = true;
-            exec = assetPrefetchExecutor;
+            decodeExec = assetDecodeExecutor;
+            assetDecodeExecutor = null;
+            prefetchExec = assetPrefetchExecutor;
             assetPrefetchExecutor = null;
             inFlightAssetPrefetch.clear();
             missingAssetCache.clear();
             assetBitmapCache.evictAll();
         }
-        if (exec != null) {
-            exec.shutdownNow();
+        if (decodeExec != null) {
+            decodeExec.shutdownNow();
         }
+        if (prefetchExec != null) {
+            prefetchExec.shutdownNow();
+        }
+        pendingAssetNodes.clear();
         tintedChromeNodes.clear();
         clearViewPools();
         modalPresenter.cancelNavTransitionOverlay();
@@ -562,6 +571,24 @@ public final class AndroidViewBackend implements AlienViewBackend {
         applyBatchDepth++;
     }
 
+    private void flushPendingAssetLoads() {
+        if (pendingAssetNodes.isEmpty()) {
+            return;
+        }
+        int cap = pendingAssetNodes.capacity();
+        for (int i = 0; i < cap; i++) {
+            if (!pendingAssetNodes.isSlotOccupied(i)) continue;
+            long nodeId = pendingAssetNodes.keyAt(i);
+            NodeRecord rec = nodes.get(nodeId);
+            if (rec != null && rec.view instanceof ImageView && !rec.isIcon
+                    && rec.assetId != null && !rec.assetId.isEmpty()
+                    && !rec.assetId.startsWith("icon:")) {
+                loadBundledAssetAsync(nodeId, rec, rec.assetId);
+            }
+        }
+        pendingAssetNodes.clear();
+    }
+
     @Override
     public void endApplyBatch() {
         checkUiThread();
@@ -570,6 +597,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
         }
         if (applyBatchDepth == 0) {
             flushDirtyBackgrounds();
+            flushPendingAssetLoads();
         }
     }
 
@@ -784,6 +812,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
             return;
         }
         tintedChromeNodes.remove(id);
+        pendingAssetNodes.remove(id);
         if (rec.bgDirty) {
             rec.bgDirty = false;
             dirtyBackgroundNodes.remove(id);
@@ -883,6 +912,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
     public void onCandidateAborted() {
         checkUiThread();
         applyBatchDepth = 0;
+        pendingAssetNodes.clear();
         /* Flush any staged background writes so View state stays consistent with NodeRecord fields
          * even if a caller aborts without calling clearAll(). */
         flushDirtyBackgrounds();
@@ -904,6 +934,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
         checkUiThread();
         applyBatchDepth = 0;
         flushDirtyBackgrounds();
+        flushPendingAssetLoads();
         if (chromeDirty) {
             chromeDirty = false;
             if (!tintedChromeNodes.isEmpty()) {
@@ -1027,6 +1058,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
 
     private void cancelAndUnpinNodeImage(long nodeId, NodeRecord rec) {
         if (rec == null) return;
+        rec.imageRequestGen = imageLoader.nextRequestGen();
         AlienImageLruCache.Key oldKey = rec.committedImageKey;
         rec.committedImageKey = null;
         if (oldKey != null) {
@@ -1169,6 +1201,20 @@ public final class AndroidViewBackend implements AlienViewBackend {
         }
         if (rec.kind == AmProtocol.VIEW_IMAGE) {
             stageNodeImageCandidate(rec);
+            if (profile != AmProtocol.PROFILE_WAVE3_V1 && !rec.isIcon
+                    && rec.assetId != null && !rec.assetId.isEmpty()
+                    && !rec.assetId.startsWith("icon:")
+                    && !pendingAssetNodes.contains(id)
+                    && rec.loadedAssetBucketPx > 0) {
+                int wantBucket = computeAssetBucketPx(rec);
+                if (wantBucket > rec.loadedAssetBucketPx) {
+                    if (applyBatchDepth > 0) {
+                        pendingAssetNodes.add(id);
+                    } else {
+                        loadBundledAssetAsync(id, rec, rec.assetId);
+                    }
+                }
+            }
         }
 
         AlienScrollView sv = rec.scrollView;
@@ -1395,6 +1441,24 @@ public final class AndroidViewBackend implements AlienViewBackend {
         }
     }
 
+    private ThreadPoolExecutor ensureAssetDecodeExecutor() {
+        synchronized (assetCacheLock) {
+            if (backendDestroyed) return null;
+            if (assetDecodeExecutor == null) {
+                /* Unbounded visible-image decode pool: on-screen rows are never dropped
+                 * by speculative prefetch traffic, and stale tasks exit immediately via
+                 * volatile NodeRecord.imageRequestGen checks before reading disk. */
+                ThreadPoolExecutor exec = new ThreadPoolExecutor(
+                    2, 2, 15L, TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<Runnable>(),
+                    new PrefetchThreadFactory());
+                exec.allowCoreThreadTimeOut(true);
+                assetDecodeExecutor = exec;
+            }
+            return assetDecodeExecutor;
+        }
+    }
+
     private ThreadPoolExecutor ensureAssetPrefetchExecutor() {
         synchronized (assetCacheLock) {
             if (backendDestroyed) return null;
@@ -1424,14 +1488,61 @@ public final class AndroidViewBackend implements AlienViewBackend {
         }
     }
 
-    private Bitmap decodeAndCacheBundledAsset(String assetId) {
+    private static final int ASSET_DEFAULT_BUCKET_PX = 1024;
+    private static final int ASSET_MAX_BUCKET_PX = 2048;
+
+    private int computeAssetBucketPx(NodeRecord rec) {
+        int longPx = Math.max(q4ToPx(rec.frameWQ4), q4ToPx(rec.frameHQ4));
+        if (longPx <= 0) {
+            return ASSET_DEFAULT_BUCKET_PX;
+        }
+        int rounded = ((longPx + 255) / 256) * 256;
+        if (rounded > ASSET_MAX_BUCKET_PX) return ASSET_MAX_BUCKET_PX;
+        return rounded;
+    }
+
+    private static String assetCacheKey(String assetId, int bucketPx) {
+        return assetId + "#" + bucketPx;
+    }
+
+    static int computeInSampleSize(int outW, int outH, int maxDimPx) {
+        int sample = 1;
+        if (maxDimPx <= 0 || outW <= 0 || outH <= 0) {
+            return sample;
+        }
+        while ((outW / (sample * 2)) >= maxDimPx && (outH / (sample * 2)) >= maxDimPx) {
+            sample *= 2;
+        }
+        return sample;
+    }
+
+    private Bitmap decodeAndCacheBundledAsset(String assetId, int bucketPx) {
+        final String cacheKey = assetCacheKey(assetId, bucketPx);
         boolean allNotFound = true;
         for (int i = 0; i < ASSET_EXTS.length; i++) {
             if (backendDestroyed) return null;
             String ext = ASSET_EXTS[i];
+            int sample = 1;
+            try (InputStream probe = appContext.getAssets().open(assetId + ext)) {
+                allNotFound = false;
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeStream(probe, null, bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    continue;
+                }
+                sample = computeInSampleSize(bounds.outWidth, bounds.outHeight, bucketPx);
+            } catch (FileNotFoundException ignored) {
+                continue;
+            } catch (IOException ignored) {
+                allNotFound = false;
+                continue;
+            }
+            if (backendDestroyed) return null;
             try (InputStream is = appContext.getAssets().open(assetId + ext)) {
                 allNotFound = false;
                 BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = sample;
                 /* Opaque JPEG photos decode ~2x faster and consume half the RAM in RGB_565. */
                 if (i == 0) {
                     opts.inPreferredConfig = Bitmap.Config.RGB_565;
@@ -1448,12 +1559,12 @@ public final class AndroidViewBackend implements AlienViewBackend {
                             bmp.recycle();
                             return null;
                         }
-                        CachedBitmap existing = assetBitmapCache.get(assetId);
+                        CachedBitmap existing = assetBitmapCache.get(cacheKey);
                         if (existing != null && !existing.bitmap.isRecycled()) {
                             bmp.recycle();
                             return existing.bitmap;
                         }
-                        assetBitmapCache.put(assetId, new CachedBitmap(bmp));
+                        assetBitmapCache.put(cacheKey, new CachedBitmap(bmp));
                         return bmp;
                     }
                 }
@@ -1482,7 +1593,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
     }
 
     /** Asynchronously pre-decode and GPU-warm upcoming indexed sibling photos (e.g. photo_N+1..N+6). */
-    private void prefetchSiblingAssets(String assetId) {
+    private void prefetchSiblingAssets(String assetId, final int bucketPx) {
         if (backendDestroyed || assetId == null) return;
         int under = assetId.lastIndexOf('_');
         if (under <= 0 || under >= assetId.length() - 1) return;
@@ -1498,10 +1609,11 @@ public final class AndroidViewBackend implements AlienViewBackend {
         String prefix = assetId.substring(0, under + 1);
         for (int delta = 1; delta <= ASSET_PREFETCH_LOOKAHEAD; delta++) {
             final String nextId = prefix + (baseIdx + delta);
-            if (getCachedAssetBitmap(nextId) != null || missingAssetCache.containsKey(nextId)) {
+            final String nextKey = assetCacheKey(nextId, bucketPx);
+            if (getCachedAssetBitmap(nextKey) != null || missingAssetCache.containsKey(nextId)) {
                 continue;
             }
-            if (inFlightAssetPrefetch.putIfAbsent(nextId, Boolean.TRUE) != null) {
+            if (inFlightAssetPrefetch.putIfAbsent(nextKey, Boolean.TRUE) != null) {
                 continue;
             }
             try {
@@ -1510,40 +1622,94 @@ public final class AndroidViewBackend implements AlienViewBackend {
                     public void run() {
                         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                         try {
-                            if (!backendDestroyed && getCachedAssetBitmap(nextId) == null
+                            if (!backendDestroyed && getCachedAssetBitmap(nextKey) == null
                                     && !missingAssetCache.containsKey(nextId)) {
-                                decodeAndCacheBundledAsset(nextId);
+                                decodeAndCacheBundledAsset(nextId, bucketPx);
                             }
                         } finally {
-                            inFlightAssetPrefetch.remove(nextId);
+                            inFlightAssetPrefetch.remove(nextKey);
                         }
                     }
                 });
             } catch (RuntimeException rejected) {
-                inFlightAssetPrefetch.remove(nextId);
+                inFlightAssetPrefetch.remove(nextKey);
                 return;
             }
         }
     }
 
-    private Bitmap loadBundledAssetBitmap(String assetId) {
+    private void loadBundledAssetAsync(final long nodeId, final NodeRecord rec, final String assetId) {
+        final long reqGen = imageLoader.nextRequestGen();
+        rec.imageRequestGen = reqGen;
         if (assetId == null || assetId.isEmpty() || assetId.indexOf('/') >= 0
                 || assetId.indexOf('\\') >= 0 || assetId.indexOf("..") >= 0) {
-            return null;
+            rec.loadedAssetBucketPx = 0;
+            rec.loadedAssetId = "";
+            applyImagePlaceholderIfReady(rec);
+            return;
         }
-        Bitmap cached = getCachedAssetBitmap(assetId);
+        final int bucketPx = computeAssetBucketPx(rec);
+        final String cacheKey = assetCacheKey(assetId, bucketPx);
+        Bitmap cached = getCachedAssetBitmap(cacheKey);
         if (cached != null) {
-            prefetchSiblingAssets(assetId);
-            return cached;
+            rec.loadedAssetBucketPx = bucketPx;
+            rec.loadedAssetId = assetId;
+            AndroidViewTypes.setNodeImageBitmap(rec, cached);
+            prefetchSiblingAssets(assetId, bucketPx);
+            return;
         }
         if (missingAssetCache.containsKey(assetId)) {
-            return null;
+            rec.loadedAssetBucketPx = 0;
+            rec.loadedAssetId = "";
+            applyImagePlaceholderIfReady(rec);
+            return;
         }
-        Bitmap bmp = decodeAndCacheBundledAsset(assetId);
-        if (bmp != null) {
-            prefetchSiblingAssets(assetId);
+        /* Keep the currently displayed lower-resolution bitmap on screen during a
+         * frame-growth bucket upgrade (avoiding visible flicker on rotation/lightbox). */
+        boolean preserveCurrent = (rec.loadedAssetBucketPx > 0 && assetId.equals(rec.loadedAssetId));
+        rec.loadedAssetBucketPx = bucketPx;
+        if (!preserveCurrent) {
+            rec.loadedAssetId = "";
+            applyImagePlaceholderIfReady(rec);
         }
-        return bmp;
+        ThreadPoolExecutor exec = ensureAssetDecodeExecutor();
+        if (exec == null) {
+            return;
+        }
+        try {
+            exec.execute(new Runnable() {
+                @Override
+                public void run() {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                    if (backendDestroyed || rec.imageRequestGen != reqGen) return;
+                    Bitmap ready = getCachedAssetBitmap(cacheKey);
+                    if (ready == null) {
+                        ready = decodeAndCacheBundledAsset(assetId, bucketPx);
+                    }
+                    if (ready == null || backendDestroyed || rec.imageRequestGen != reqGen) return;
+                    final Bitmap decoded = ready;
+                    uiHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (backendDestroyed) return;
+                            NodeRecord cur = nodes.get(nodeId);
+                            if (cur != rec || cur == null || cur.kind != AmProtocol.VIEW_IMAGE
+                                    || cur.imageRequestGen != reqGen
+                                    || !assetId.equals(cur.assetId)
+                                    || decoded.isRecycled()) {
+                                return;
+                            }
+                            cur.loadedAssetBucketPx = bucketPx;
+                            cur.loadedAssetId = assetId;
+                            AndroidViewTypes.setNodeImageBitmap(cur, decoded);
+                            prefetchSiblingAssets(assetId, bucketPx);
+                        }
+                    });
+                }
+            });
+        } catch (RuntimeException ignored) {
+            /* Executor shutting down during backend destroy(). */
+        }
     }
 
     private void destroyNativeHostedView(NodeRecord rec) {
@@ -1965,6 +2131,10 @@ public final class AndroidViewBackend implements AlienViewBackend {
                 rec.assetId = text;
                 if (v instanceof ImageView && text.startsWith("icon:")) {
                     ImageView iv = (ImageView) v;
+                    pendingAssetNodes.remove(id);
+                    rec.imageRequestGen = imageLoader.nextRequestGen();
+                    rec.loadedAssetBucketPx = 0;
+                    rec.loadedAssetId = "";
                     rec.isIcon = true;
                     int resId = resolveIconDrawableId(text);
                     iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -1975,6 +2145,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
                         AndroidViewTypes.setNodeImageTint(rec, ColorStateList.valueOf(rec.fgColorArgb));
                     }
                 } else if (profile == AmProtocol.PROFILE_WAVE3_V1 && rec.kind == AmProtocol.VIEW_IMAGE) {
+                    pendingAssetNodes.remove(id);
                     rec.isIcon = false;
                     stageNodeImageCandidate(rec);
                 } else if (v instanceof ImageView) {
@@ -1985,20 +2156,32 @@ public final class AndroidViewBackend implements AlienViewBackend {
                         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     }
                     if (text.isEmpty()) {
+                        pendingAssetNodes.remove(id);
+                        rec.imageRequestGen = imageLoader.nextRequestGen();
+                        rec.loadedAssetBucketPx = 0;
+                        rec.loadedAssetId = "";
                         AndroidViewTypes.clearNodeImage(rec);
                     } else {
                         /* Preserve deterministic drawable-resource-first precedence; drawableIdCache
                          * caches misses as 0 in O(1) (1024 entries), avoiding repeated JNI scans. */
                         int resId = resolveDrawableId(text);
                         if (resId != 0) {
+                            pendingAssetNodes.remove(id);
+                            rec.imageRequestGen = imageLoader.nextRequestGen();
+                            rec.loadedAssetBucketPx = 0;
+                            rec.loadedAssetId = "";
                             AndroidViewTypes.setNodeImageResource(rec, resId);
-                        } else {
-                            Bitmap bmp = loadBundledAssetBitmap(text);
-                            if (bmp != null) {
-                                AndroidViewTypes.setNodeImageBitmap(rec, bmp);
-                            } else {
-                                AndroidViewTypes.clearNodeImage(rec);
+                        } else if (applyBatchDepth > 0) {
+                            /* Defer until endApplyBatch() so OP_SET_FRAME populates true view bounds
+                             * before computeAssetBucketPx() chooses the downsampling bucket. */
+                            rec.imageRequestGen = imageLoader.nextRequestGen();
+                            if (!text.equals(rec.loadedAssetId)) {
+                                rec.loadedAssetBucketPx = 0;
+                                rec.loadedAssetId = "";
                             }
+                            pendingAssetNodes.add(id);
+                        } else {
+                            loadBundledAssetAsync(id, rec, text);
                         }
                     }
                     if (applyBatchDepth > 0) {
@@ -2315,6 +2498,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
         dirtyImageCount = 0;
         applyBatchDepth = 0;
         dirtyBackgroundNodes.clear();
+        pendingAssetNodes.clear();
         tintedChromeNodes.clear();
         mainLayer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         mainLayer.removeAllViews();

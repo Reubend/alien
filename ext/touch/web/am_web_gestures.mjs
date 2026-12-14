@@ -23,6 +23,7 @@ clear(){this.q=[];}
 }
 const dist=(a,b)=>M.hypot(a.x-b.x,a.y-b.y),mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),pt=(e)=>({x:nf(e.clientX),y:nf(e.clientY)});
 const isNat=(x,s)=>{for(;x&&x!==s;x=x.parentNode){if(/^(INPUT|TEXTAREA|SELECT)$/.test(x.tagName)||(!x.amG&&/^(BUTTON|A)$/.test(x.tagName)))return 1;if(x.amG)return 0;}return 1;};
+const inScr=(x)=>{for(;x;x=x.parentNode)if(x.dataset?.amScr)return 1;return 0;};
 export class GestureController{
 constructor(host,{now=()=>performance.now(),timers}={}){
 OA(this,{h:host,now,t:timers||G,taps:new Map(),sess:new Map(),els:new Set()});
@@ -31,9 +32,9 @@ this.gp=(e)=>{if(e.pointerType!=="touch"||isNat(e.target,host.mount))this.g=0;};
 host.mount?.addEventListener?.("click",this.gc,true);
 host.mount?.addEventListener?.("pointerdown",this.gp,true);
 }
-sw(e){const g=this.g;if(e.detail===0||!g||this.now()>g.u||dist(g,pt(e))>28)return 0;if(--g.n<=0)this.g=0;return 1;}
+sw(e){const g=this.g,p=pt(e);if((e.detail===0&&!p.x&&!p.y)||!g||this.now()>g.u||dist(g,p)>48)return 0;if(--g.n<=0)this.g=0;return 1;}
 sync(el,id,b){
-el.style.touchAction=touchActionFor(b[PINCH],b[PAN]);el.style.cursor=b[TAP]||b[DTAP]?"pointer":"";
+el.style.touchAction=inScr(el)?"pan-y":touchActionFor(b[PINCH],b[PAN]);el.style.cursor=b[TAP]||b[DTAP]?"pointer":"";
 const on=(t,f,ps)=>el.addEventListener(t,f,{passive:ps});
 if(b[PINCH]&&!el.amP){el.amP=1;on("touchmove",(e)=>this.touch(e,id),false);on("wheel",(e)=>this.wheel(e,id),false);}
 if(el.amG)return;
@@ -43,14 +44,18 @@ for(const s of[0,1])on("composition"+(s?"start":"end"),(e)=>{if(!(el.amIme=s))th
 }
 rec(kind,id,a){return{kind,target:id,handler:this.h.bound(id,kind),arg0:0,arg1:0,arg2:0,arg3:this.h.epoch(),arg4:0,aux:0,...a};}
 click(e,id){
+if(e.__amTapHandled)return;
 const h=this.h,p=pt(e),prev=this.taps.get(id);
 if(e.type==="click"&&(this.sw(e)||(e.target&&isNat(e.target,h.mount))))return;
-if(!h.bound(id,DTAP))return h.bound(id,TAP)&&h.emitDirect(this.rec(TAP,id),e);
+const tapH=h.bound(id,TAP),dtH=h.bound(id,DTAP);
+if(!tapH&&!dtH)return;
+e.__amTapHandled=1;if(e.type==="click")e.stopPropagation?.();
+if(!dtH)return h.emitDirect(this.rec(TAP,id),e);
 if(prev)this.clr(prev.timer);
 this.taps.delete(id);
 if(prev&&this.now()-prev.at<=300&&dist(prev,p)<=24){const[x,y]=h.local(id,p.x,p.y);return h.emitDirect(this.rec(DTAP,id,{arg0:x,arg2:y}),e);}
 const ep=h.epoch();
-this.taps.set(id,{...p,at:this.now(),timer:this.t.setTimeout(()=>{this.taps.delete(id);h.epoch()===ep&&h.bound(id,TAP)&&h.emitDirect(this.rec(TAP,id),null);},300)});
+this.taps.set(id,{...p,at:this.now(),timer:this.t.setTimeout(()=>{this.taps.delete(id);tapH&&h.epoch()===ep&&h.bound(id,TAP)===tapH&&h.emitDirect(this.rec(TAP,id),null);},300)});
 }
 change(e,id,el){el.type==="checkbox"&&this.h.bound(id,TOGGLE)&&this.h.emitDirect(this.rec(TOGGLE,id,{arg1:+el.checked}),e);}
 input(e,id,el){
@@ -106,17 +111,17 @@ else if(pts.length===2&&h.bound(id,PINCH)){this.kd();this.end(id,2);this.begin(i
 }
 move(e,id,el){
 const pid=e.pointerId,g=el.amG;this.clr(this.lp);
-if(this.tp?.pid===pid&&dist(this.tp,pt(e))>10)this.kd();
+if(this.tp?.pid===pid&&dist(this.tp,pt(e))>8)this.kd();
 if(g.has(pid)){g.set(pid,pt(e));this.step(id,[...g.values()]);}
 }
 up(e,id,el){
 const tp=this.tp,p=pt(e),own=tp&&tp.id===id&&tp.pid===e.pointerId;
 this.lift(e,id,el,2);if(!own)return;
 this.tp=0;const now=this.now(),g=this.g;
-this.g={...p,u:now+500,n:g&&g.u>now&&dist(g,p)<=28?g.n+1:1};
-if(!tp.d&&dist(tp,p)<=10&&!el.disabled)this.click(e,id);
+this.g={...p,u:now+650,n:g&&g.u>now&&dist(g,p)<=48?g.n+1:1};
+if(!tp.d&&dist(tp,p)<=8&&!el.disabled)this.click(e,id);
 }
-cancel(e,id,el){this.lift(e,id,el,3);}
+cancel(e,id,el){if(e.type==="pointercancel"){const t=this.taps.get(id);if(t){this.clr(t.timer);this.taps.delete(id);}}this.lift(e,id,el,3);}
 lift(e,id,el,ph){const g=el.amG;if(ph===3&&this.tp?.pid===e.pointerId)this.tp=0;this.clr(this.lp);if(g.delete(e.pointerId)){g.size||this.els.delete(el);this.end(id,ph);}}
 touch(e,id){
 if(!this.h.bound(id,PINCH)||this.h.bound(id,PAN))return;
