@@ -10,5 +10,4 @@ __pycache__/
 *.pyc
 .DS_Store
 bench/results.partial.json
-bench/perf_guard/budgets.json.lock
 bench/perf_guard/budgets.json.ratchet.*

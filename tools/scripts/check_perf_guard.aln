@@ -182,13 +182,24 @@
          (p (field-pos out (cat key "=") 0)))
     (if (fx< p 0)
       -1
-      (let ((a (scan-uint out (fx+ p (fx+ (len key) 1)) 0 0)))
-        (if (and (fx> (at a 2) 0) (or (fx= (at a 1) (len out)) (fx= (at out (at a 1)) 32))) (at a 0) -1)))))
+      (let ((a (scan-digits out (fx+ p (fx+ (len key) 1)) 0 0)))
+        (if (and (fx> (at a 2) 0) (fx<= (at a 2) 15) (or (fx= (at a 1) (len out)) (fx= (at out (at a 1)) 32))) (at a 0) -1)))))
+
+;; Parses plain decimal digits from i (no separators); returns #(value next-index digits).
+(def- scan-digits ((t0 str) (i i64) (acc i64) (nd i64)) -> (vec any)
+  (if (and (fx< i (len t0)) (fx>= (at t0 i) 48) (fx<= (at t0 i) 57) (fx< nd 18))
+    (scan-digits t0 (fx+ i 1) (fx+ (fx* acc 10) (fx- (at t0 i) 48)) (fx+ nd 1))
+    (vec acc i nd)))
 
 ;; True when the last RESULT line carries the field verify=OK (not merely the text somewhere in the output).
 (def- verified-p ((out0 str)) -> bool
   (let ((ln (result-line (s/split-lines out0) "")))
-    (or (s/ends-with ln " verify=OK") (s/contains ln " verify=OK "))))
+    (and (or (s/ends-with ln " verify=OK") (s/contains ln " verify=OK ")) (fx= (count-sub ln " verify=" 0 0) 1))))
+
+;; Occurrences of needle in t0 at or after i.
+(def- count-sub ((t0 str) (needle str) (i i64) (acc i64)) -> i64
+  (let ((p (string-find t0 needle i)))
+    (if (fx< p 0) acc (count-sub t0 needle (fx+ p 1) (fx+ acc 1)))))
 
 ;; The last line starting with "RESULT " ("" when there is none), so diagnostics cannot supply a field.
 (def- result-line ((ls (list str)) (acc str)) -> str
@@ -1229,7 +1240,9 @@
                      (fx= (result-field "diag median_us=0\nRESULT Sieve verify=OK" "median_us") -1)
                      (fx= (result-field "RESULT Sieve median_us=0oops verify=FAIL" "median_us") -1)
                      (not (verified-p "diag verify=OK\nRESULT Sieve median_us=5 verify=FAIL"))
-                     (verified-p "RESULT Sieve median_us=5 min_us=4 verify=OK"))
+                     (verified-p "RESULT Sieve median_us=5 min_us=4 verify=OK")
+                     (not (verified-p "RESULT Sieve median_us=0 verify=OK verify=FAIL"))
+                     (fx= (result-field "RESULT Sieve median_us=0, verify=OK" "median_us") -1))
         "RESULT keys must start a field")
       (st-check (and (cpu-syntax-p "4,6,8-11" 0) (not (cpu-syntax-p "44-44-44" 0)) (not (cpu-syntax-p "4-2" 0))
                      (not (cpu-syntax-p "12junk" 0)) (not (cpu-syntax-p "2305843009213693964" 0)) (not (cpu-syntax-p "" 0)))
@@ -1352,7 +1365,7 @@
     ((and (equal (car as) "--jobs") (pairp (cdr as)) (not (cpu-part-ok-n (car (cdr as)))))
      (put o "error" (cat "--jobs needs an integer in 1..16, got " (car (cdr as)))))
     ((and (member-str (car as) (list "--budgets" "--json-out" "--cpus" "--only")) (pairp (cdr as))
-          (s/starts-with (car (cdr as)) "-"))
+          (s/starts-with (car (cdr as)) "--"))
      (put o "error" (cat (car as) " needs a value, got " (car (cdr as)))))
     ((and (member-str (car as) (list "--budgets" "--json-out" "--cpus" "--only" "--jobs")) (pairp (cdr as)))
      (let ((k (sub (car as) 2 (len (car as)))))
@@ -1491,9 +1504,10 @@
 
 ;; Writes the ratcheted budgets when --ratchet is set and no harness error occurred, as a compare-and-swap: read the
 ;; file, compute the tightened budgets from that exact content, write them to a sibling temp file, then under
-;; `flock <budgets>.lock` replace the budgets file only if its SHA-256 still equals what was read (retrying up to 5
-;; times when another ratchet won the race). A kernel flock dies with its holder, so a crash can never strand the lock,
-;; and a stale read can never overwrite a tighter budget. Returns 0, or 2 on any failure.
+;; a flock on the budgets file's directory replace the file only if its SHA-256 still equals what was read (retrying
+;; up to 5 times when another ratchet won the race). A kernel flock dies with its holder, so a crash can never strand
+;; the lock; a directory cannot be replaced by a report file the way a lock file could; and a stale read can never
+;; overwrite a tighter budget. Returns 0, or 2 on any failure.
 (def- maybe-ratchet ((cfg any) (o any) (st any) (rows (list any))) -> i64 (!io !fs-ro !fs !exec !try)
   (cond
     ((not (get o "ratchet")) 0)
@@ -1523,14 +1537,14 @@
                  ((fx= rc 3) (ratchet-cas cfg o rows (fx- tries 1)))
                  (t (progn (print (cat "[RATCHET] ERROR: could not replace " path " (rc " (str rc) ")")) 2))))))))))
 
-;; Writes content to a temp file beside path and renames it over path under flock only when path's SHA-256 still
+;; Writes content to a temp file beside path and renames it over path under a flock on path's directory only when path's SHA-256 still
 ;; equals expect ("MISSING" = path must not exist). Returns 0 on success, 3 when path changed, other values on errors
 ;; (4: path is a symlink or not a regular file).
 (def- swap-budgets ((path str) (content str) (expect str)) -> i64 (!io !fs-ro !fs !exec !try)
   (let ((tmp (cat path ".ratchet." (sh/rand-hex 8))))
     (if (not (sh/write-atomic tmp content nil))
       5
-      (let ((r (sh/exec-cmd (list "flock" "-w" "60" (cat path ".lock") "sh" "-c" (swap-shim) "sh" path tmp expect) "")))
+      (let ((r (sh/exec-cmd (list "flock" "-w" "60" (sh/dirname path) "sh" "-c" (swap-shim) "sh" path tmp expect) "")))
         (progn (if (sh/exists-p tmp) (sh/rm-rf tmp) nil) (at r 0))))))
 
 ;; Shell body of swap-budgets: $1 budgets, $2 temp file, $3 expected SHA-256 or MISSING.
@@ -1644,7 +1658,7 @@
 ;; components that do not exist yet; without it, the lexical absolute path.
 (def- canon-path ((p str)) -> str (!fs-ro !exec !try)
   (let ((r (sh/exec-cmd (list "realpath" "-m" "--" p) "")))
-    (if (and (fx= (at r 0) 0) (fx> (len (s/trim (at r 1))) 0)) (s/trim (at r 1)) (sh/abs-path p))))
+    (if (and (fx= (at r 0) 0) (fx> (len (s/rstrip-nl (at r 1))) 0)) (s/rstrip-nl (at r 1)) (sh/abs-path p))))
 
 ;; True when --only is set and selects no compile, runtime program, leaf call or Stage-2 compile in this mode.
 (def- nothing-selected-p ((o any)) -> bool
