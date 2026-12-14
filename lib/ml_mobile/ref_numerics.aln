@@ -105,9 +105,17 @@
   (def- le16 ((v i64)) -> (list i64)
     (list (fxand v 255) (fxand (fxshr v 8) 255)))
 
-  ;; Map signed quants to their two's-complement bytes.
+  ;; Tail-recursively prepend elements of xs in reverse order onto acc (O(|xs|), O(1) stack).
+  (def- rev-prepend-b ((xs (list i64)) (acc (list i64))) -> (list i64)
+    (if (null xs) acc (rev-prepend-b (cdr xs) (cons (car xs) acc))))
+
+  ;; Tail-recursively map signed quants to their two's-complement bytes onto acc in reverse.
+  (def- u8-of-all-loop ((qs (list i64)) (acc (list i64))) -> (list i64)
+    (if (null qs) (reverse acc) (u8-of-all-loop (cdr qs) (cons (fxand (car qs) 255) acc))))
+
+  ;; Map signed quants to their two's-complement bytes in O(1) stack.
   (def- u8-of-all ((qs (list i64))) -> (list i64)
-    (if (null qs) nil (cons (fxand (car qs) 255) (u8-of-all (cdr qs)))))
+    (u8-of-all-loop qs nil))
 
   ;; Quantize one block of 32 values to A8_32 (Section 5.4): (status . 36 bytes).
   (def- quant-block ((xs (list f64))) -> (pair i64 (list i64))
@@ -123,21 +131,25 @@
               (cons (err-ok)
                     (append (le16 h) (append (le16 (fxand (cdr r) 65535)) (u8-of-all (car r)))))))))))
 
-  ;; The first n elements of a list.
+  ;; Tail-recursive helper taking up to n elements of xs into acc.
+  (def- take-n-loop ((xs (list f64)) (n i64) (acc (list f64))) -> (list f64)
+    (if (or (fx<= n 0) (null xs)) (reverse acc) (take-n-loop (cdr xs) (fx- n 1) (cons (car xs) acc))))
+
+  ;; The first n elements of a list in O(1) stack.
   (def- take-n ((xs (list f64)) (n i64)) -> (list f64)
-    (if (or (fx<= n 0) (null xs)) nil (cons (car xs) (take-n (cdr xs) (fx- n 1)))))
+    (take-n-loop xs n nil))
 
   ;; The list without its first n elements.
   (def- drop-n ((xs (list f64)) (n i64)) -> (list f64)
     (if (or (fx<= n 0) (null xs)) xs (drop-n (cdr xs) (fx- n 1))))
 
-  ;; Quantize blocks of 32 values in order, stopping at the first error.
+  ;; Quantize blocks of 32 values in order in O(N) time and O(1) stack, stopping at the first error.
   (def- quant-blocks ((xs (list f64)) (acc (list i64))) -> (pair i64 (list i64))
     (if (null xs)
-      (cons (err-ok) acc)
+      (cons (err-ok) (reverse acc))
       (let ((r (quant-block (take-n xs 32))))
         (if (fx= (car r) (err-ok))
-          (quant-blocks (drop-n xs 32) (append acc (cdr r)))
+          (quant-blocks (drop-n xs 32) (rev-prepend-b (cdr r) acc))
           r))))
 
   ;; Quantize k binary32 values to A8_32 blocks block by block: (status . bytes), the status of the first
@@ -153,11 +165,11 @@
   (def- quant-a8-256-groups ((xs (list f64)) (id f64) (g i64) (bs (list i64)) (qs (list i64)))
     -> (pair (list i64) (list i64))
     (if (fx>= g 8)
-      (cons bs qs)
+      (cons (reverse bs) (reverse qs))
       (let ((r (quantize-all (take-n xs 32) id nil 0)))
         (quant-a8-256-groups (drop-n xs 32) id (fx+ g 1)
-                             (append bs (le16 (fxand (cdr r) 65535)))
-                             (append qs (u8-of-all (car r)))))))
+                             (rev-prepend-b (le16 (fxand (cdr r) 65535)) bs)
+                             (rev-prepend-b (u8-of-all (car r)) qs)))))
 
   ;; Quantize one block of 256 values to A8_256 (Section 5.4, Appendix A.9): (status . 276 bytes).
   ;; Overflow threshold 2^64 (0x5F800000 = 1602224128); zero threshold 2^-80 (0x17800000 = 394264576).
@@ -175,13 +187,13 @@
                    (r (quant-a8-256-groups xs id 0 nil nil)))
               (cons (err-ok) (append (le32 (f32-bits d)) (append (car r) (cdr r))))))))))
 
-  ;; Quantize blocks of 256 values in order, stopping at the first error.
+  ;; Quantize blocks of 256 values in order in O(N) time and O(1) stack, stopping at the first error.
   (def- quant-blocks-256 ((xs (list f64)) (acc (list i64))) -> (pair i64 (list i64))
     (if (null xs)
-      (cons (err-ok) acc)
+      (cons (err-ok) (reverse acc))
       (let ((r (quant-block-256 (take-n xs 256))))
         (if (fx= (car r) (err-ok))
-          (quant-blocks-256 (drop-n xs 256) (append acc (cdr r)))
+          (quant-blocks-256 (drop-n xs 256) (rev-prepend-b (cdr r) acc))
           r))))
 
   ;; Quantize k binary32 values to A8_256 blocks block by block: (status . bytes), the status of the first
@@ -189,9 +201,19 @@
   (def quant-a8-256 ((xs (list f64))) -> (pair i64 (list i64))
     (if (fx= (fxmod (len xs) 256) 0) (quant-blocks-256 xs nil) (cons (err-arg) nil)))
 
-  ;; The first n bytes of a byte list.
+  ;; Tail-recursive helper taking up to n bytes of xs into acc.
+  (def- take-b-loop ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
+    (if (or (fx<= n 0) (null xs)) (reverse acc) (take-b-loop (cdr xs) (fx- n 1) (cons (car xs) acc))))
+
+  ;; The first n bytes of a byte list in O(1) stack.
   (def- take-b ((xs (list i64)) (n i64)) -> (list i64)
-    (if (or (fx<= n 0) (null xs)) nil (cons (car xs) (take-b (cdr xs) (fx- n 1)))))
+    (take-b-loop xs n nil))
+
+  ;; Validate nb >= 0 and that w and a hold at least nb blocks of w-blk and a-blk bytes without wraparound.
+  (def- check-dot-blocks ((w (list i64)) (a (list i64)) (nb i64) (w-blk i64) (a-blk i64)) -> bool
+    (if (or (fx< nb 0) (fx> nb (fx/ (len w) w-blk)) (fx> nb (fx/ (len a) a-blk)))
+      (error "ref_numerics: truncated block list or negative nb")
+      t))
 
   ;; The byte list without its first n bytes.
   (def- drop-b ((xs (list i64)) (n i64)) -> (list i64)
@@ -238,7 +260,8 @@
 
   ;; Dot product of nb Q8_0 weight blocks with nb A8_32 activation blocks.
   (def dot-q8-0-a8-32 ((w (list i64)) (a (list i64)) (nb i64)) -> f64
-    (dot-q8-loop w a 0 nb 0.0 0.0))
+    (let ((_ (check-dot-blocks w a nb 34 36)))
+      (dot-q8-loop w a 0 nb 0.0 0.0)))
 
   ;; Accumulate Q4_0 blocks into two accumulators by block parity.
   (def- dot-q4-loop ((w (list i64)) (a (list i64)) (b i64) (nb i64) (acc0 f64) (acc1 f64)) -> f64
@@ -254,7 +277,8 @@
 
   ;; Dot product of nb Q4_0 weight blocks with nb A8_32 activation blocks.
   (def dot-q4-0-a8-32 ((w (list i64)) (a (list i64)) (nb i64)) -> f64
-    (dot-q4-loop w a 0 nb 0.0 0.0))
+    (let ((_ (check-dot-blocks w a nb 18 36)))
+      (dot-q4-loop w a 0 nb 0.0 0.0)))
 
   ;; A little-endian u32 from the first four bytes.
   (def- u32-at0 ((bs (list i64))) -> i64
@@ -323,7 +347,8 @@
 
   ;; Dot product of nb Q4_K weight super-blocks (144 B each) with nb A8_256 blocks (276 B each).
   (def dot-q4-k-a8-256 ((w (list i64)) (a (list i64)) (nb i64)) -> f64
-    (dot-q4k-loop w a 0 nb 0.0 0.0))
+    (let ((_ (check-dot-blocks w a nb 144 276)))
+      (dot-q4k-loop w a 0 nb 0.0 0.0)))
 
   ;; Sum 16 elements of one Q6_K sub-block at (ql, qh, aq) with nibble shift sh-l (0 or 4) and
   ;; high-bit shift sh-h (0, 2, 4 or 6): sum_{j=0..15} ((q - 32) * aq[j]).
@@ -373,7 +398,8 @@
 
   ;; Dot product of nb Q6_K weight super-blocks (210 B each) with nb A8_256 blocks (276 B each).
   (def dot-q6-k-a8-256 ((w (list i64)) (a (list i64)) (nb i64)) -> f64
-    (dot-q6k-loop w a 0 nb 0.0 0.0))
+    (let ((_ (check-dot-blocks w a nb 210 276)))
+      (dot-q6k-loop w a 0 nb 0.0 0.0)))
 
   ;; Add v to the partial sum at index i of an 8-element list.
   (def- add-at ((ps (list f64)) (i i64) (v f64)) -> (list f64)

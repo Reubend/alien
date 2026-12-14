@@ -91,9 +91,13 @@
             (cons 'err (cat "SAFETENSORS_OPEN_INDEX: bad reply " (cdr r)))
             (cons 'ok vals))))))
 
-  ;; Parses each token as a strict integer (nil for bad tokens).
+  ;; Tail-recursively parses each token as a strict integer (nil for bad tokens) onto acc.
+  (def- map-ints-loop ((toks (list str)) (acc (list any))) -> (list any)
+    (if (null toks) (reverse acc) (map-ints-loop (cdr toks) (cons (s/parse-int-strict (car toks)) acc))))
+
+  ;; Parses each token as a strict integer (nil for bad tokens) in O(1) stack.
   (def- map-ints ((toks (list str))) -> (list any)
-    (if (null toks) nil (cons (s/parse-int-strict (car toks)) (map-ints (cdr toks)))))
+    (map-ints-loop toks nil))
 
   ;; Returns t when the list holds a nil.
   (def- has-nil ((xs (list any))) -> bool
@@ -107,9 +111,13 @@
   (def st-shape-spec ((shape (list i64))) -> str
     (if (null shape) "s" (string-join (map-str shape) "x")))
 
-  ;; Formats integers as strings.
+  ;; Tail-recursively formats integers as strings onto acc.
+  (def- map-str-loop ((xs (list i64)) (acc (list str))) -> (list str)
+    (if (null xs) (reverse acc) (map-str-loop (cdr xs) (cons (str (car xs)) acc))))
+
+  ;; Formats integers as strings in O(1) stack.
   (def- map-str ((xs (list i64))) -> (list str)
-    (if (null xs) nil (cons (str (car xs)) (map-str (cdr xs)))))
+    (map-str-loop xs nil))
 
   ;; Parses d0xd1x... into a list of dims (nil list for "s").
   (def- parse-shape ((spec str)) -> (list any)
@@ -210,9 +218,13 @@
     (rpc! sess (string-join (list "SAFETENSORS_LOAD_QUANT_W4_SLICE" (str fid) (str codes) (str scales)
                                   (str group) (str r0) (str nr) (str c0) (str nc) (st-pct-encode name)) " ")))
 
-  ;; Percent-encodes every name.
+  ;; Tail-recursively percent-encodes every name onto acc.
+  (def- map-pct-loop ((xs (list str)) (acc (list str))) -> (list str)
+    (if (null xs) (reverse acc) (map-pct-loop (cdr xs) (cons (st-pct-encode (car xs)) acc))))
+
+  ;; Percent-encodes every name in O(1) stack.
   (def- map-pct ((xs (list str))) -> (list str)
-    (if (null xs) nil (cons (st-pct-encode (car xs)) (map-pct (cdr xs)))))
+    (map-pct-loop xs nil))
 
   ;; Returns the loader statistics line as a (map str str).
   (def st-stat! ((sess rt/RtSession)) -> (pair sym any) (!io !net !try)

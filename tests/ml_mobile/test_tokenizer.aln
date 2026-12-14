@@ -543,8 +543,24 @@
           ((s/contains (at r 1) "[SKIP]") (tc/skip (s/trim (sub (at r 1) 7 (len (at r 1))))))
           (t (print (s/trim (at r 1))) 0))))))
 
+;; Hostile-input and O(L log L) BPE regression checks for ref_tok (OOB decode-utf8-at, bad n-ranges, long right-end BPE).
+(def- check-tok-hostile () -> i64 (!io !try)
+  (let* ((d1 (rt/decode-utf8-at "" 0 0))
+         (d2 (rt/decode-utf8-at (bytes-byte 195) 0 5))
+         (d3 (rt/decode-utf8-at "abc" -1 3))
+         (bad-nr (xa-try (lambda () (rt/init-reftok 1 nil nil (vec 1 2) 1))))
+         (bad-mg (xa-try (lambda () (rt/init-reftok 1 nil (list (list 0 1)) (vec) 0))))
+         (tok (rt/init-reftok 1 (list (cons "a" nil) (cons "b" nil)) (list (list 0 1 1 0)) (vec) 0))
+         (long-res (rt/ref-bpe-piece tok (cat (s/repeat "a" 4096) "b")))
+         (ok (and (equal d1 (cons 65533 0)) (equal d2 (cons 65533 1)) (equal d3 (cons 65533 0))
+                  (eq (at bad-nr 0) 'err) (eq (at bad-mg 0) 'err)
+                  (equal long-res (list 1)))))
+    (if ok
+      (progn (print "[PASS] tokenizer hostile guards: OOB decode-utf8-at, bad n-ranges/merges, 4096-byte O(L log L) BPE") 0)
+      (progn (print-err "[FAIL] tokenizer hostile guards") 1))))
+
 ;; Entry point (supports --fast, --full, and --emit DIR for tests/run_sanitizers_test.aln).
-(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec)
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((args (cdr (sys-argv)))
          (emit-only (and (pairp args) (equal (car args) "--emit")))
          (full (and (pairp args) (equal (car args) "--full")))
@@ -558,12 +574,13 @@
       (progn (print "[PASS] tokenizer fixtures written") 0)
       (let* ((f-exp (check-pretok-expectations (at rs 0) (at rs 1) (at rs 2)))
              (_pe (if (fx= f-exp 0) (print "[PASS] tokenizer expectations: Family 1/2/3 pre-tokenizers, leftmost BPE and prefix specials") nil))
+             (f-hos (check-tok-hostile))
              (f-l3 (check-l3-ascii-parity (at rs 0)))
              (f-ug (check-unicode-gen))
              (f-nat (run-native dir fix full))
              (f-a64 (run-a64 dir fix))
              (f-w32 (run-wasm dir fix))
-             (tot (fx+ (fx+ f-exp f-l3) (fx+ (fx+ f-ug f-nat) (fx+ f-a64 f-w32))))
+             (tot (fx+ (fx+ f-exp (fx+ f-hos f-l3)) (fx+ (fx+ f-ug f-nat) (fx+ f-a64 f-w32))))
              (fails (tc/fails-of tot))
              (skips (tc/skips-of tot)))
         (cond

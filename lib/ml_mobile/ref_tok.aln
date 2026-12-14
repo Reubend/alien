@@ -33,12 +33,14 @@
   ;; merges list of (left right result rank) in any order, and range vec + count.
   (def init-reftok-flags ((fam i64) (vocab (list (pair str i64))) (merges (list (list i64)))
                           (ranges (vec i64)) (n-ranges i64)) -> RefTok
-    (let* ((bt (build-byte-tok-f vocab 0 (map)))
-           (wt (build-whole-tok-f vocab 0 (map)))
-           (sps (collect-flagged vocab 0 1 nil))
-           (uds (collect-flagged vocab 0 2 nil))
-           (mm (build-merge-map merges (map))))
-      (make-reftok fam bt wt (pairp merges) sps uds mm ranges n-ranges)))
+    (if (or (fx< n-ranges 0) (fx> n-ranges (fx/ (len ranges) 3)))
+      (error "ref_tok: n-ranges out of bounds for ranges vector")
+      (let* ((bt (build-byte-tok-f vocab 0 (map)))
+             (wt (build-whole-tok-f vocab 0 (map)))
+             (sps (collect-flagged vocab 0 1 nil))
+             (uds (collect-flagged vocab 0 2 nil))
+             (mm (build-merge-map merges (map))))
+        (make-reftok fam bt wt (pairp merges) sps uds mm ranges n-ranges))))
 
   ;; Backward-compatible RefTok constructor taking (bytes . is-special-bool).
   (def init-reftok ((fam i64) (vocab (list (pair str bool))) (merges (list (list i64)))
@@ -81,39 +83,45 @@
     -> (map i64 (pair i64 i64))
     (if (null ms)
       acc
-      (let* ((m (car ms))
-             (k (merge-key (at m 0) (at m 1)))
-             (v (cons (at m 3) (at m 2))))
-        (build-merge-map (cdr ms) (put acc k v)))))
+      (let ((m (car ms)))
+        (if (fx< (len m) 4)
+          (error "ref_tok: merge record must have 4 elements (left right result rank)")
+          (let* ((k (merge-key (at m 0) (at m 1)))
+                 (v (cons (at m 3) (at m 2))))
+            (build-merge-map (cdr ms) (put acc k v)))))))
 
   ;; Decode one UTF-8 code point at byte index pos in s[0..end): returns (cp . nbytes).
-  ;; Invalid/truncated/overlong/surrogate bytes return (0xFFFD . 1).
+  ;; Clamps end to len(s) and returns (0xFFFD . 0) when pos is out of range; invalid bytes return (0xFFFD . 1).
   (def decode-utf8-at ((s str) (pos i64) (end i64)) -> (pair i64 i64)
-    (let ((b0 (byte s pos)))
-      (cond
-        ((fx< b0 128) (cons b0 1))
-        ((and (fx>= b0 194) (fx<= b0 223) (fx< (fx+ pos 1) end))
-         (let ((b1 (byte s (fx+ pos 1))))
-           (if (fx= (fxand b1 192) 128)
-             (cons (fxor (fxshl (fxand b0 31) 6) (fxand b1 63)) 2)
-             (cons 65533 1))))
-        ((and (fx>= b0 224) (fx<= b0 239) (fx< (fx+ pos 2) end))
-         (let ((b1 (byte s (fx+ pos 1))) (b2 (byte s (fx+ pos 2))))
-           (if (and (fx= (fxand b1 192) 128) (fx= (fxand b2 192) 128)
-                    (not (and (fx= b0 224) (fx< b1 160)))
-                    (not (and (fx= b0 237) (fx>= b1 160))))
-             (cons (fxor (fxshl (fxand b0 15) 12) (fxor (fxshl (fxand b1 63) 6) (fxand b2 63))) 3)
-             (cons 65533 1))))
-        ((and (fx>= b0 240) (fx<= b0 244) (fx< (fx+ pos 3) end))
-         (let ((b1 (byte s (fx+ pos 1))) (b2 (byte s (fx+ pos 2))) (b3 (byte s (fx+ pos 3))))
-           (if (and (fx= (fxand b1 192) 128) (fx= (fxand b2 192) 128) (fx= (fxand b3 192) 128)
-                    (not (and (fx= b0 240) (fx< b1 144)))
-                    (not (and (fx= b0 244) (fx>= b1 144))))
-             (cons (fxor (fxshl (fxand b0 7) 18)
-                         (fxor (fxshl (fxand b1 63) 12) (fxor (fxshl (fxand b2 63) 6) (fxand b3 63))))
-                   4)
-             (cons 65533 1))))
-        (t (cons 65533 1)))))
+    (let* ((slen (len s))
+           (eff-end (if (fx> end slen) slen end)))
+      (if (or (fx< pos 0) (fx>= pos eff-end))
+        (cons 65533 0)
+        (let ((b0 (byte s pos)))
+          (cond
+            ((fx< b0 128) (cons b0 1))
+            ((and (fx>= b0 194) (fx<= b0 223) (fx< (fx+ pos 1) eff-end))
+             (let ((b1 (byte s (fx+ pos 1))))
+               (if (fx= (fxand b1 192) 128)
+                 (cons (fxor (fxshl (fxand b0 31) 6) (fxand b1 63)) 2)
+                 (cons 65533 1))))
+            ((and (fx>= b0 224) (fx<= b0 239) (fx< (fx+ pos 2) eff-end))
+             (let ((b1 (byte s (fx+ pos 1))) (b2 (byte s (fx+ pos 2))))
+               (if (and (fx= (fxand b1 192) 128) (fx= (fxand b2 192) 128)
+                        (not (and (fx= b0 224) (fx< b1 160)))
+                        (not (and (fx= b0 237) (fx>= b1 160))))
+                 (cons (fxor (fxshl (fxand b0 15) 12) (fxor (fxshl (fxand b1 63) 6) (fxand b2 63))) 3)
+                 (cons 65533 1))))
+            ((and (fx>= b0 240) (fx<= b0 244) (fx< (fx+ pos 3) eff-end))
+             (let ((b1 (byte s (fx+ pos 1))) (b2 (byte s (fx+ pos 2))) (b3 (byte s (fx+ pos 3))))
+               (if (and (fx= (fxand b1 192) 128) (fx= (fxand b2 192) 128) (fx= (fxand b3 192) 128)
+                        (not (and (fx= b0 240) (fx< b1 144)))
+                        (not (and (fx= b0 244) (fx>= b1 144))))
+                 (cons (fxor (fxshl (fxand b0 7) 18)
+                             (fxor (fxshl (fxand b1 63) 12) (fxor (fxshl (fxand b2 63) 6) (fxand b3 63))))
+                       4)
+                 (cons 65533 1))))
+            (t (cons 65533 1)))))))
 
   ;; Unicode category (1=Letter, 2=Number, 3=Space, 0=Other) via range table or ASCII fallback.
   (def- ucat ((rt RefTok) (cp i64)) -> i64
@@ -284,6 +292,87 @@
       ((fx= i target) (append (reverse acc) (cons dst (cdr (cdr ts)))))
       (t (apply-merge-at (cdr ts) (fx+ i 1) target dst (cons (car ts) acc)))))
 
+  ;; Min-heap ordered by (merge-rank asc, node-position asc) for O(L log L) leftmost-first BPE on long pieces.
+  (data BpeHeap (BEmpty) (BNode (rk i64) (pos i64) (kids (list BpeHeap))))
+
+  ;; Melds two BPE min-heaps in O(1) time.
+  (def- bheap-meld ((a BpeHeap) (b BpeHeap)) -> BpeHeap
+    (match a
+      ((BEmpty) b)
+      ((BNode ar ap ak)
+       (match b
+         ((BEmpty) a)
+         ((BNode br bp bk)
+          (if (or (fx< ar br) (and (fx= ar br) (fx< ap bp)))
+            (BNode ar ap (cons b ak))
+            (BNode br bp (cons a bk))))))))
+
+  ;; Collapses paired child heaps from right to left in O(1) stack.
+  (def- bheap-collapse ((xs (list BpeHeap)) (acc BpeHeap)) -> BpeHeap
+    (if (null xs) acc (bheap-collapse (cdr xs) (bheap-meld (car xs) acc))))
+
+  ;; Pairs adjacent child heaps after removing the min root (two-pass pairing heap merge).
+  (def- bheap-merge-kids ((xs (list BpeHeap)) (acc (list BpeHeap))) -> BpeHeap
+    (cond
+      ((null xs) (bheap-collapse acc (BEmpty)))
+      ((null (cdr xs)) (bheap-collapse acc (car xs)))
+      (t (bheap-merge-kids (cdr (cdr xs)) (cons (bheap-meld (car xs) (car (cdr xs))) acc)))))
+
+  ;; Initializes doubly-linked token arrays and initial pair min-heap for a piece of length n.
+  (def- bpe-fast-init ((ts (list i64)) (i i64) (n i64) (mm (map i64 (pair i64 i64)))
+                       (toks !i64-vec) (prevs !i64-vec) (nexts !i64-vec) (hp BpeHeap)) -> (list i64)
+    (if (null ts)
+      (bpe-fast-loop toks prevs nexts mm hp)
+      (let* ((a (car ts))
+             (nxt (if (fx< (fx+ i 1) n) (fx+ i 1) -1))
+             ((t1 !i64-vec) (i64-vec-set toks i a))
+             ((p1 !i64-vec) (i64-vec-set prevs i (fx- i 1)))
+             ((n1 !i64-vec) (i64-vec-set nexts i nxt))
+             (hp1 (if (pairp (cdr ts))
+                    (let ((hit (get mm (merge-key a (car (cdr ts))))))
+                      (if (not (null hit)) (bheap-meld hp (BNode (car hit) i nil)) hp))
+                    hp)))
+        (bpe-fast-init (cdr ts) (fx+ i 1) n mm t1 p1 n1 hp1))))
+
+  ;; Collects surviving token IDs from head 0 in O(L) time and O(1) stack.
+  (def- bpe-fast-collect ((toks i64-vec) (nexts i64-vec) (i i64) (acc (list i64))) -> (list i64)
+    (if (fx< i 0)
+      (reverse acc)
+      (bpe-fast-collect toks nexts (i64-vec-ref nexts i) (cons (i64-vec-ref toks i) acc))))
+
+  ;; Pops lowest-rank leftmost live pairs and splices doubly-linked neighbors in O(L log L) time and O(1) stack.
+  (def- bpe-fast-loop ((toks !i64-vec) (prevs !i64-vec) (nexts !i64-vec)
+                       (mm (map i64 (pair i64 i64))) (hp BpeHeap)) -> (list i64)
+    (match hp
+      ((BEmpty) (bpe-fast-collect toks nexts 0 nil))
+      ((BNode rk i kids)
+       (let* ((hp1 (bheap-merge-kids kids nil))
+              (a (i64-vec-ref toks i))
+              (j (i64-vec-ref nexts i)))
+         (if (or (fx< a 0) (fx< j 0))
+           (bpe-fast-loop toks prevs nexts mm hp1)
+           (let* ((b (i64-vec-ref toks j))
+                  (hit (if (fx>= b 0) (get mm (merge-key a b)) nil)))
+             (if (or (null hit) (not (fx= (car hit) rk)))
+               (bpe-fast-loop toks prevs nexts mm hp1)
+               (let* ((nid (cdr hit))
+                      (p (i64-vec-ref prevs i))
+                      (k (i64-vec-ref nexts j))
+                      ((t1 !i64-vec) (i64-vec-set toks i nid))
+                      ((t2 !i64-vec) (i64-vec-set t1 j -1))
+                      ((n1 !i64-vec) (i64-vec-set nexts i k))
+                      ((n2 !i64-vec) (i64-vec-set n1 j -1))
+                      ((p1 !i64-vec) (if (fx>= k 0) (i64-vec-set prevs k i) prevs))
+                      (hp2 (if (fx>= p 0)
+                             (let ((hl (get mm (merge-key (i64-vec-ref t2 p) nid))))
+                               (if (not (null hl)) (bheap-meld hp1 (BNode (car hl) p nil)) hp1))
+                             hp1))
+                      (hp3 (if (fx>= k 0)
+                             (let ((hr (get mm (merge-key nid (i64-vec-ref t2 k)))))
+                               (if (not (null hr)) (bheap-meld hp2 (BNode (car hr) i nil)) hp2))
+                             hp2)))
+                 (bpe-fast-loop t2 p1 n2 mm hp3)))))))))
+
   ;; Iteratively merge lowest-rank leftmost pair until no pair merges.
   (def- bpe-loop ((mm (map i64 (pair i64 i64))) (ts (list i64))) -> (list i64)
     (let ((best (find-best-pair mm ts 0 -1 0 0)))
@@ -301,7 +390,13 @@
                    nil)))
         (if (not (null hit))
           (list hit)
-          (bpe-loop (reftok-merges rt) (piece->toks (reftok-byte-tok rt) piece 0 (len piece) nil))))))
+          (let* ((ts (piece->toks (reftok-byte-tok rt) piece 0 (len piece) nil))
+                 (n (len ts)))
+            (cond
+              ((fx<= n 1) ts)
+              ((fx<= n 32) (bpe-loop (reftok-merges rt) ts))
+              (t (bpe-fast-init ts 0 n (reftok-merges rt)
+                                (i64-vec-make n -1) (i64-vec-make n -1) (i64-vec-make n -1) (BEmpty)))))))))
 
   ;; Longest matching special token at s[pos..end): returns (tok-id . match-len) or (-1 . 0).
   (def- longest-special-at ((sps (list (pair str i64))) (s str) (pos i64) (end i64)

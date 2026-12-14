@@ -311,18 +311,24 @@
   (def- devsq ((xs (list f64)) (mean f64) (acc (list f64))) -> (list f64)
     (if (null xs) (reverse acc) (let ((d (rn/r32-sub (car xs) mean))) (devsq (cdr xs) mean (cons (rn/r32-mul d d) acc)))))
 
-  ;; LAYERNORM of one row (mirrors ampk_op_norm): (rc . values), NONFINITE when var + eps is not finite.
+  ;; LAYERNORM of one row (mirrors ampk_op_norm): (rc . values), ERR_ARG on bad lengths/eps, NONFINITE on non-finite var + eps.
   (def ref-layernorm ((xs (list f64)) (ws (list f64)) (bs (? (list f64))) (eps f64)) -> (pair i64 (list f64))
-    (let* ((inv (rn/r32-div 1.0 (f64 (len xs))))
-           (mean (rn/r32-mul (sum8 xs 0 (zeros8)) inv))
-           (ve (rn/r32-add (rn/r32-mul (sum8 (devsq xs mean nil) 0 (zeros8)) inv) eps)))
-      (if (num/f64-finite-p ve)
-        (cons (rn/err-ok) (ln-vals xs mean (rs/sqrt32 ve) ws bs nil))
-        (cons (rn/err-nonfinite) nil))))
+    (let ((n (len xs)))
+      (if (or (fx<= n 0) (not (fx= (len ws) n)) (and (not (null bs)) (not (fx= (len bs) n)))
+              (not (num/f64-finite-p eps)) (not (f64> eps 0.0)))
+        (cons (rn/err-arg) nil)
+        (let* ((inv (rn/r32-div 1.0 (f64 n)))
+               (mean (rn/r32-mul (sum8 xs 0 (zeros8)) inv))
+               (ve (rn/r32-add (rn/r32-mul (sum8 (devsq xs mean nil) 0 (zeros8)) inv) eps)))
+          (if (num/f64-finite-p ve)
+            (cons (rn/err-ok) (ln-vals xs mean (rs/sqrt32 ve) ws bs nil))
+            (cons (rn/err-nonfinite) nil))))))
 
   ;; F32-weight MATMUL of one row: dot(w_o, x) (+ bias) for every weight row (no finite check, as the executor).
   (def ref-matmul-f32 ((ws (list (list f64))) (bs (? (list f64))) (x (list f64))) -> (list f64)
-    (mm-f32-loop ws bs x nil))
+    (if (and (not (null bs)) (fx< (len bs) (len ws)))
+      (error "ref_vision: ref-matmul-f32 bias length shorter than weight rows")
+      (mm-f32-loop ws bs x nil)))
 
   ;; Loop of ref-matmul-f32.
   (def- mm-f32-loop ((ws (list (list f64))) (bs (? (list f64))) (x (list f64)) (acc (list f64))) -> (list f64)

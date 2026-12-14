@@ -99,28 +99,45 @@
   ;; Bytes per GGUF block of a data type.
   (def block-bytes ((dt i64)) -> i64 (ad/block-bytes dt))
 
-  ;; The product of the dimensions after the first: the number of rows.
+  ;; The product of the dimensions after the first (the number of rows), or -1 on non-positive or >= 2^48 overflow.
   (def- rows-of ((dims (list i64))) -> i64
     (if (null dims) 1 (rows-loop (cdr dims) 1)))
 
-  ;; Multiply the remaining dimensions into acc.
+  ;; Multiply the remaining positive dimensions into acc with 2^48 overflow guard (-1 on invalid/overflow).
   (def- rows-loop ((ds (list i64)) (acc i64)) -> i64
-    (if (null ds) acc (rows-loop (cdr ds) (fx* acc (car ds)))))
+    (cond
+      ((null ds) acc)
+      ((or (fx<= (car ds) 0) (fx< acc 0)) -1)
+      (t (rows-loop (cdr ds) (ad/mul48 acc (car ds))))))
 
   ;; The (quant bytes . scale bytes) of a tensor, as the validator recomputes them (Section 4.3, A.4): layout 0
   ;; is rows of GGUF blocks; layouts 1 and 2 pad the rows to 4 or 8 and keep binary16 scales apart; layout 3
-  ;; splits K-quant super-blocks into header and quant arrays.
+  ;; splits K-quant super-blocks into header and quant arrays. Returns (-1 . -1) on invalid or overflowing inputs.
   (def tensor-sizes ((dt i64) (layout i64) (dims (list i64))) -> (pair i64 i64)
-    (let* ((rows (rows-of dims))
-           (nb (fx/ (car dims) (block-elems dt))))
-      (cond
-        ((fx= layout 0) (cons (fx* rows (fx* nb (block-bytes dt))) 0))
-        ((or (fx= layout 1) (fx= layout 2))
-         (let* ((r (if (fx= layout 1) 4 8))
-                (padded (fx* (fx/ (fx+ rows (fx- r 1)) r) r))
-                (bq (if (fx= dt 2) 16 32)))
-           (cons (fx* (fx* padded nb) bq) (fx* (fx* padded nb) 2))))
-        (t (cons (fx* (fx* rows nb) (if (fx= dt 12) 128 192)) (fx* (fx* rows nb) (if (fx= dt 12) 16 18)))))))
+    (let ((g (ad/block-geometry dt)))
+      (if (or (null dims) (null g) (not (ad/layout-ok dt layout))
+              (fx<= (car dims) 0) (not (fx= (fxmod (car dims) (car g)) 0)))
+        (cons -1 -1)
+        (let* ((rows (rows-of dims))
+               (nb (fx/ (car dims) (car g))))
+          (cond
+            ((or (fx< rows 0) (fx< (ad/mul48 rows (car dims)) 0)) (cons -1 -1))
+            ((fx= layout 0)
+             (let ((q (ad/mul48 rows (ad/mul48 nb (cdr g)))))
+               (if (fx< q 0) (cons -1 -1) (cons q 0))))
+            ((or (fx= layout 1) (fx= layout 2))
+             (let* ((r (if (fx= layout 1) 4 8))
+                    (padded (if (fx> rows (fx- (ad/value-limit) r)) -1 (fx* (fx/ (fx+ rows (fx- r 1)) r) r)))
+                    (bq (if (fx= dt 2) 16 32))
+                    (blocks (ad/mul48 padded nb))
+                    (qb (ad/mul48 blocks bq))
+                    (sb (ad/mul48 blocks 2)))
+               (if (or (fx< qb 0) (fx< sb 0)) (cons -1 -1) (cons qb sb))))
+            (t
+             (let* ((blocks (ad/mul48 rows nb))
+                    (qb (ad/mul48 blocks (if (fx= dt 12) 128 192)))
+                    (sb (ad/mul48 blocks (if (fx= dt 12) 16 18))))
+               (if (or (fx< qb 0) (fx< sb 0)) (cons -1 -1) (cons qb sb)))))))))
 
   ;; n zero bytes, built by doubling.
   (def zeros ((n i64)) -> str (ad/zeros n))
@@ -598,13 +615,28 @@
   (def- count-extras ((xs (list AmpkExtra)) (acc i64)) -> i64 (if (null xs) acc (count-extras (cdr xs) (fx+ acc 1))))
 
   ;; The end of sections of the given (length . alignment exponent) placed in file order from META at 640, each
-  ;; at align_up(previous end): the file size, computed from the lengths alone.
+  ;; at align_up(previous end): the file size, computed from the lengths alone, saturating at 2^48 on invalid/overflow.
   (def layout-file-size ((lens (list (pair i64 i64)))) -> i64
-    (if (null lens) 640 (size-loop (cdr lens) (fx+ 640 (car (car lens))))))
+    (if (null lens)
+      640
+      (let ((l0 (car (car lens))))
+        (if (or (fx< l0 0) (fx>= l0 (fx- (ad/value-limit) 640)))
+          (ad/value-limit)
+          (size-loop (cdr lens) (fx+ 640 l0))))))
 
-  ;; Place the remaining lengths from end.
+  ;; Place the remaining lengths from end, saturating at 2^48 so shift or addition never wraps 61-bit fixnums.
   (def- size-loop ((lens (list (pair i64 i64))) (end i64)) -> i64
-    (if (null lens) end (size-loop (cdr lens) (fx+ (align-up end (fxshl 1 (cdr (car lens)))) (car (car lens))))))
+    (if (null lens)
+      end
+      (let* ((sz (car (car lens)))
+             (al (cdr (car lens))))
+        (if (or (fx< sz 0) (fx< al 0) (fx> al 30) (fx>= end (ad/value-limit)))
+          (ad/value-limit)
+          (let* ((a (fxshl 1 al))
+                 (aligned (align-up end a)))
+            (if (or (fx>= aligned (ad/value-limit)) (fx> sz (fx- (ad/value-limit) aligned)))
+              (ad/value-limit)
+              (size-loop (cdr lens) (fx+ aligned sz))))))))
 
   ;; The (length . alignment exponent) of every section of a checked specification, in file order.
   (def- section-lengths ((spec AmpkSpec)) -> (list (pair i64 i64))
@@ -651,22 +683,26 @@
   ;; does not allow, or a role table that misses a role) is refused with that checker's rule and location.
   (def pack-ampk ((spec AmpkSpec)) -> (pair bool str)
     (let ((e (pack-error spec)))
-      (if (null e)
-        (let* ((b (pack-bytes spec)) (v0 (ac/check-package b nil)) (v (if (ac/v-ok-p v0) (plan-verdict b) v0)))
-          (if (ac/v-ok-p v)
-            (cons t b)
-            (cons nil (cat "the structural checker rejects it: rule " (cat (str (ac/verdict-check v)) (cat " at " (str (ac/verdict-where v))))))))
-        (cons nil e))))
+      (cond
+        ((not (null e)) (cons nil e))
+        ((fx> (layout-file-size (section-lengths spec)) 67108864)
+         (cons nil "in-memory pack-ampk exceeds 64 MiB string limit"))
+        (t (let* ((b (pack-bytes spec)) (v0 (ac/check-package b nil)) (v (if (ac/v-ok-p v0) (plan-verdict b) v0)))
+             (if (ac/v-ok-p v)
+               (cons t b)
+               (cons nil (cat "the structural checker rejects it: rule " (cat (str (ac/verdict-check v)) (cat " at " (str (ac/verdict-where v))))))))))))
 
   ;; Pack and gate on full container + predicates 1 to 7 + Section 7.3 step 6 validation.
   (def pack-ampk-full ((spec AmpkSpec)) -> (pair bool str)
     (let ((e (pack-error spec)))
-      (if (null e)
-        (let* ((b (pack-bytes spec)) (v0 (ac/check-package b nil)) (v (if (ac/v-ok-p v0) (plan-verdict-full b) v0)))
-          (if (ac/v-ok-p v)
-            (cons t b)
-            (cons nil (cat "the structural checker rejects it: rule " (cat (str (ac/verdict-check v)) (cat " at " (str (ac/verdict-where v))))))))
-        (cons nil e))))
+      (cond
+        ((not (null e)) (cons nil e))
+        ((fx> (layout-file-size (section-lengths spec)) 67108864)
+         (cons nil "in-memory pack-ampk exceeds 64 MiB string limit"))
+        (t (let* ((b (pack-bytes spec)) (v0 (ac/check-package b nil)) (v (if (ac/v-ok-p v0) (plan-verdict-full b) v0)))
+             (if (ac/v-ok-p v)
+               (cons t b)
+               (cons nil (cat "the structural checker rejects it: rule " (cat (str (ac/verdict-check v)) (cat " at " (str (ac/verdict-where v))))))))))))
 
   ;; The full plan checker's verdict on a package whose prefix and TENSORS were accepted.
   (def- plan-verdict-full ((b str)) -> ac/Verdict

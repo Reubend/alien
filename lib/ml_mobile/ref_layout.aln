@@ -42,23 +42,37 @@
   (def unpack-layout2-q8-0 ((wq str) (ws str) (rows i64) (nb i64)) -> str
     (unpack-interleave wq ws rows nb 32 8 8 0))
 
+  ;; Check non-negative rows/nb and exact Layout-3 input byte length without 61-bit wraparound.
+  (def- check-pack-l3 ((raw str) (rows i64) (nb i64) (blk-bytes i64)) -> i64
+    (if (or (fx< rows 0) (fx< nb 0) (not (= (len raw) (* (* rows nb) blk-bytes))))
+      (error "ref_layout: invalid rows/nb or buffer length")
+      (fx* rows nb)))
+
+  ;; Check non-negative rows/nb and exact Layout-3 quant and header byte lengths without 61-bit wraparound.
+  (def- check-unpack-l3 ((wq str) (wh str) (rows i64) (nb i64) (h-bytes i64) (q-bytes i64)) -> i64
+    (if (or (fx< rows 0) (fx< nb 0)
+            (not (= (len wq) (* (* rows nb) q-bytes)))
+            (not (= (len wh) (* (* rows nb) h-bytes))))
+      (error "ref_layout: invalid rows/nb or buffer length")
+      (fx* rows nb)))
+
   ;; Pack `rows` rows of layout-0 GGUF Q4_K super-blocks (`nb` super-blocks/row, 144 B each) into layout 3:
   ;; returns `(quant-bytes . header-bytes)` where header is 16 B `{f16 d, f16 dmin, u8 scales[12]}` and quant is 128 B `qs`.
   (def pack-layout3-q4-k ((raw str) (rows i64) (nb i64)) -> (pair str str)
-    (pack-l3-loop raw (fx* rows nb) 0 144 16 128 t nil nil))
+    (pack-l3-loop raw (check-pack-l3 raw rows nb 144) 0 144 16 128 t nil nil))
 
   ;; Unpack layout-3 Q4_K `(quant . headers)` back into `rows` rows of layout-0 GGUF Q4_K super-blocks.
   (def unpack-layout3-q4-k ((wq str) (wh str) (rows i64) (nb i64)) -> str
-    (unpack-l3-loop wq wh (fx* rows nb) 0 16 128 t nil))
+    (unpack-l3-loop wq wh (check-unpack-l3 wq wh rows nb 16 128) 0 16 128 t nil))
 
   ;; Pack `rows` rows of layout-0 GGUF Q6_K super-blocks (`nb` super-blocks/row, 210 B each) into layout 3:
   ;; returns `(quant-bytes . header-bytes)` where quant is 192 B `{ql[128], qh[64]}` and header is 18 B `{i8 scales[16], f16 d}`.
   (def pack-layout3-q6-k ((raw str) (rows i64) (nb i64)) -> (pair str str)
-    (pack-l3-loop raw (fx* rows nb) 0 210 18 192 nil nil nil))
+    (pack-l3-loop raw (check-pack-l3 raw rows nb 210) 0 210 18 192 nil nil nil))
 
   ;; Unpack layout-3 Q6_K `(quant . headers)` back into `rows` rows of layout-0 GGUF Q6_K super-blocks.
   (def unpack-layout3-q6-k ((wq str) (wh str) (rows i64) (nb i64)) -> str
-    (unpack-l3-loop wq wh (fx* rows nb) 0 18 192 nil nil))
+    (unpack-l3-loop wq wh (check-unpack-l3 wq wh rows nb 18 192) 0 18 192 nil nil))
 
   ;; Emit `n` zero bytes in O(log n) concatenations.
   (def- zeros ((n i64)) -> str
@@ -84,8 +98,10 @@
   ;; `((r / R) * nb + b) * R * Bq + ((i / C) * R + (r mod R)) * C + (i mod C)`.
   (def- pack-interleave ((raw str) (rows i64) (nb i64) (blk-bytes i64) (bq i64) (r-fac i64) (c-wid i64) (xmask i64))
     -> (pair str str)
-    (let ((nrg (fx/ (fx+ rows (fx- r-fac 1)) r-fac)))
-      (pack-rg-loop raw rows nb blk-bytes bq r-fac c-wid xmask 0 nrg nil nil)))
+    (if (or (fx< rows 0) (fx< nb 0) (not (= (len raw) (* (* rows nb) blk-bytes))))
+      (error "ref_layout: invalid rows/nb or buffer length")
+      (let ((nrg (if (fx= rows 0) 0 (fx/ (fx+ rows (fx- r-fac 1)) r-fac))))
+        (pack-rg-loop raw rows nb blk-bytes bq r-fac c-wid xmask 0 nrg nil nil))))
 
   ;; Row-group loop for pack-interleave.
   (def- pack-rg-loop ((raw str) (rows i64) (nb i64) (blk-bytes i64) (bq i64) (r-fac i64) (c-wid i64) (xmask i64)
@@ -138,7 +154,10 @@
 
   ;; Generic interleaved unpacker recovering `rows` layout-0 rows.
   (def- unpack-interleave ((wq str) (ws str) (rows i64) (nb i64) (bq i64) (r-fac i64) (c-wid i64) (xmask i64)) -> str
-    (unpack-row-loop wq ws rows nb bq r-fac c-wid xmask 0 nil))
+    (let ((padded (if (or (fx< rows 0) (fx< nb 0)) -1 (* (/ (+ rows (- r-fac 1)) r-fac) r-fac))))
+      (if (or (< padded 0) (not (= (len wq) (* (* padded nb) bq))) (not (= (len ws) (* (* padded nb) 2))))
+        (error "ref_layout: invalid rows/nb or buffer length")
+        (unpack-row-loop wq ws rows nb bq r-fac c-wid xmask 0 nil))))
 
   ;; Row loop for unpack-interleave.
   (def- unpack-row-loop ((wq str) (ws str) (rows i64) (nb i64) (bq i64) (r-fac i64) (c-wid i64) (xmask i64)

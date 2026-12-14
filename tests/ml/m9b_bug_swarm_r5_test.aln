@@ -278,7 +278,14 @@
       (assert-equal "r5-6 writer round trip" '(2.0 3.0)
                     (ten/tensor-to-list (assert-ok "r5-6 read back"
                                                    (mdata/alndata-read-dense-batch (open-ok! "r5-6 open written" ok-path) "x" 1 3)))))
-    (print "  [OK] R5-6 crafted ALNDATA1 shards and manifests return err without raising; writer refuses unreadable columns")
+    (let* ((bad-dm (put (make-map) "x" (put (put (put (put (make-map) "dtype" "f32") "dim" 1) "offset" 0) "nbytes" 40)))
+           (bad-jm (put (make-map) "c" (put (put (put (put (put (make-map) "values_dtype" "i64")
+                                                          "offsets_offset" 0) "offsets_nbytes" 88)
+                                                 "values_offset" 88) "values_nbytes" 8)))
+           (forged (mdata/make-alndatashard "short" 100 10 bad-dm bad-jm)))
+      (assert-err-no-raise "r5-6 forged shard dense" (xa-try (lambda () (mdata/alndata-read-dense-batch forged "x" 0 1))))
+      (assert-err-no-raise "r5-6 forged shard jagged" (xa-try (lambda () (mdata/alndata-read-jagged-batch forged "c" 0 1)))))
+    (print "  [OK] R5-6 crafted/forged ALNDATA1 shards and manifests return err without raising; writer refuses unreadable columns")
     t))
 
 ;; ---------------------------------------------------------------------------
