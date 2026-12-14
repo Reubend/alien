@@ -530,6 +530,26 @@
          (h-oob (res/err-p (jh/build-huff-table "0123456789abcdef" 0 32 0))))
     (and ok-4k ok-6k h-wrap h-max h-neg h-oob)))
 
+;; Regression: tiny truncated 4096x4096 baseline, progressive AC, and progressive DC SOS scans must reject
+;; in handle-sos/prog-r5-parse-sos before allocating 4-64 MiB component buffers (OOM-safe in compact Wasm32).
+(def- test-sos-prealloc-bombs () -> bool
+  (let* ((soi (unhex "ffd8"))
+         (dqt (mk-const-dqt 1))
+         (dht-dc (unhex "ffc40014000100000000000000000000000000000000"))
+         (dht-ac (unhex "ffc40014100100000000000000000000000000000000"))
+         (hdr (cat soi (cat dqt (cat dht-dc dht-ac))))
+         (sof0 (unhex "ffc00014081000100004011100021100031100041100"))
+         (sof2 (unhex "ffc20014081000100004011100021100031100041100"))
+         (sos-b (unhex "ffda000e040100020003000400003f0000"))
+         (sos-pa (unhex "ffda0008010100013f0000"))
+         (sos-pd (unhex "ffda000e04010002000300040000000000"))
+         (j-base (cat hdr (cat sof0 sos-b)))
+         (j-pac (cat hdr (cat sof2 sos-pa)))
+         (j-pdc (cat hdr (cat sof2 sos-pd))))
+    (and (match (jpeg/jpeg-decode j-base) ((res/Err m) (equal m "jpeg: truncated entropy-coded scan")) (_ nil))
+         (match (jpeg/jpeg-decode j-pac) ((res/Err m) (equal m "jpeg: truncated entropy-coded scan")) (_ nil))
+         (match (jpeg/jpeg-decode j-pdc) ((res/Err m) (equal m "jpeg: truncated entropy-coded scan")) (_ nil)))))
+
 ;; Runs all jpeg pure tests.
 (def main () -> str
   (cond
@@ -541,4 +561,5 @@
     ((not (test-prog-r5-regressions)) "FAIL: test-prog-r5-regressions")
     ((not (test-prog-256-scans-o1-stack)) "FAIL: test-prog-256-scans-o1-stack")
     ((not (test-sof2-lazy-alloc-and-huff-wrap)) "FAIL: test-sof2-lazy-alloc-and-huff-wrap")
+    ((not (test-sos-prealloc-bombs)) "FAIL: test-sos-prealloc-bombs")
     (t "ALL_TESTS_PASSED")))

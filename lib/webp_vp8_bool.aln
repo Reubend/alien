@@ -4,7 +4,7 @@
   (export BoolDec booldec-pos booldec-end booldec-eof
           bool-init bool-get-bit bool-get-flag bool-get-value bool-get-signed bool-get-sign
           bool-st-make bool-st-bit! bool-st-flag! bool-st-value! bool-st-signed! bool-st-sign!
-          bool-st-out bool-st-eof? bool-st-pos)
+          bool-st-out bool-st-eof? bool-st-pos vp8-parts-nonempty?)
   (import result :as res)
 
   ;; Immutable VP8 Boolean decoder state (raw constructor kept private).
@@ -201,4 +201,11 @@
     (let* (((s1 !i64-vec) (st-value-loop! src st n 0 norm))
            (mag (i64-vec-ref s1 6))
            ((s2 !i64-vec) (bool-st-flag! src s1 norm)))
-      (i64-vec-set s2 6 (if (fx= (i64-vec-ref s2 6) 0) mag (fx- 0 mag))))))
+      (i64-vec-set s2 6 (if (fx= (i64-vec-ref s2 6) 0) mag (fx- 0 mag)))))
+
+  ;; True iff every active VP8 token partition [i..active) contains at least one byte (required when skip-on is false).
+  (def vp8-parts-nonempty? ((ps i64-vec) (pe i64-vec) (i i64) (active i64)) -> bool
+    (cond
+      ((fx>= i active) t)
+      ((fx>= (i64-vec-ref ps i) (i64-vec-ref pe i)) nil)
+      (t (vp8-parts-nonempty? ps pe (fx+ i 1) active)))))

@@ -786,6 +786,32 @@
          (equal neg-wr "")
          (equal neg-cap ""))))
 
+;; Builds a 11 KiB VP8 RIFF claiming 4096x4096 with skip-on=0 and 0 bytes of token partition data.
+(def- make-empty-part-vp8-bomb () -> str
+  (let* ((p0-len 11000)
+         (tag (fxor (fxshl p0-len 5) 16))
+         (vlen (fx+ 10 p0-len))
+         (pay (cat (bytes-byte (fxand tag 255))
+                   (bytes-byte (fxand (fxshr tag 8) 255))
+                   (bytes-byte (fxand (fxshr tag 16) 255))
+                   (bytes-byte 157) (bytes-byte 1) (bytes-byte 42)
+                   (bytes-byte 0) (bytes-byte 16) (bytes-byte 0) (bytes-byte 16)
+                   (bytes-from-tvec (u8-vec-make p0-len 0) 0 p0-len))))
+    (cat "RIFF" (bytes-u32 (fx+ 12 vlen)) "WEBPVP8 " (bytes-u32 vlen) pay)))
+
+;; Regression: 30-byte 2048x4096/4096x4096 VP8L bombs and 11 KiB empty-token-partition VP8 bombs must reject
+;; before allocating 24-64 MiB pixel/YUV buffers (otherwise they OOM-crash compact Wasm32 sandboxes).
+(def- crafted-vp8l-vp8-prealloc-bombs () -> bool
+  (let* ((bits (fxor 24 (fxor 128 (fxor (fxshl 1 15) (fxor (fxshl 1 19) (fxor (fxshl 1 23) (fxshl 1 27)))))))
+         (w32 (vp8l (fxor 2047 (fxshl 4095 14)) (bytes-u32 bits)))
+         (w64 (vp8l (fxor 4095 (fxshl 4095 14)) (bytes-u32 bits)))
+         (lim64 (c/codec-limits-webp 16384 16384 16777216 67108864 67108864 2048 524288))
+         (vp (make-empty-part-vp8-bomb)))
+    (and (match (wpfull/webp-decode w32) ((res/Err e) (equal e "webp: truncated pixel code")) (_ nil))
+         (match (wpfull/webp-decode-opts w64 lim64) ((res/Err e) (equal e "webp: truncated pixel code")) (_ nil))
+         (match (wpfull/webp-decode-opts vp lim64) ((res/Err e) (equal e "webp: truncated VP8 token partition")) (_ nil))
+         (match (wpfull/webp-decode-yuv vp lim64) ((res/Err e) (equal e "webp: truncated VP8 token partition")) (_ nil)))))
+
 ;; Runs 15,000 inputs per format (60,000 total) after checking all explicit malformed cases.
 (def main () -> str
   (let* ((im (seed-image)) (lim (limits))
@@ -811,6 +837,7 @@
       ((not (crafted-bmp-rle-wrap)) "FAIL: crafted BMP RLE 61-bit wraparound case")
       ((not (crafted-media-alloc-bombs)) "FAIL: crafted media pre-alloc bomb cases")
       ((not (crafted-bmp-rle-prealloc-bomb)) "FAIL: crafted BMP RLE pre-allocation bomb case")
+      ((not (crafted-vp8l-vp8-prealloc-bombs)) "FAIL: crafted VP8L/VP8 pre-allocation bomb cases")
       ((not (crafted-vp8l-op-packed-bounds)) "FAIL: crafted VP8L op-packed bounds/wrap case")
       ((not (crafted-bmp-pnm bmp24)) "FAIL: crafted BMP/PNM hostile cases")
       (t (let* ((a (fuzz 0 (vec gif-a gif-d) lim 811 0 15000 0))

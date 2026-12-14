@@ -247,14 +247,16 @@
                  (skip-on (not (fx= (i64-vec-ref s3 6) 0)))
                  ((s4 !i64-vec) (if skip-on (bd/bool-st-value! s s3 8 norm) s3))
                  (skip-p (if skip-on (i64-vec-ref s4 6) 0)))
-            (if (not (fx= (i64-vec-ref s4 5) 0))
-              (res/Err "webp: truncated VP8 partition 0")
-              (let* ((dq-mats (build-dq-mats (tbl/vp8-dc-q-lookup) (tbl/vp8-ac-q-lookup) base-q
-                                             d1 d2 d3 d4 d5 seg-on seg-abs seg-q)))
-                (res/Ok (cons (make-vp8hdr w h mb-w mb-h seg-on seg-upd-map seg-abs seg-pr seg-lf dq-mats
-                                           lf-simple lf-level lf-sharp lf-delta-on lf-ref0 lf-mode0
-                                           n-parts p-starts p-ends probs skip-on skip-p)
-                              s4)))))))))
+            (cond
+              ((not (fx= (i64-vec-ref s4 5) 0)) (res/Err "webp: truncated VP8 partition 0"))
+              ((and (not skip-on) (not (bd/vp8-parts-nonempty? p-starts p-ends 0 (if (fx< n-parts mb-h) n-parts mb-h))))
+               (res/Err "webp: truncated VP8 token partition"))
+              (t (let* ((dq-mats (build-dq-mats (tbl/vp8-dc-q-lookup) (tbl/vp8-ac-q-lookup) base-q
+                                                d1 d2 d3 d4 d5 seg-on seg-abs seg-q)))
+                   (res/Ok (cons (make-vp8hdr w h mb-w mb-h seg-on seg-upd-map seg-abs seg-pr seg-lf dq-mats
+                                              lf-simple lf-level lf-sharp lf-delta-on lf-ref0 lf-mode0
+                                              n-parts p-starts p-ends probs skip-on skip-p)
+                                 s4))))))))))
 
   ;; Continues Partition 0 header parsing: filter header, token partition table, quant, and token probs.
   (def- parse-p0-filter-and-rest ((s str) (p0-end i64) (end i64) (w i64) (h i64) (mb-w i64) (mb-h i64)

@@ -728,8 +728,9 @@
                    (res/Err "tile: PNG palette index out of range")
                    (let (((dst1 !u8-vec)
                           (if (and (fx>= y ry) (fx< y (fx+ ry rh)))
-                            (let ((doff (fx* (fx- y ry) (fx* rw-px (pngtilehdr-out-bpp hdr)))))
-                              (png-copy-roi-row pp1 cur-d hdr rx rw-px dst doff))
+                            (let* ((obpp (pngtilehdr-out-bpp hdr))
+                                   ((d0 !u8-vec) (if (fx= (u8-vec-len dst) 0) (u8-vec-make (fx* (fx* rw-px rh) obpp) 0) dst)))
+                              (png-copy-roi-row pp1 cur-d hdr rx rw-px d0 (fx* (fx- y ry) (fx* rw-px obpp))))
                             dst)))
                      (png-region-loop zs hdr rx ry rw-px rh stop-y val-tail (fx+ y 1) 0 rb rw2 pp1 dst1))))))))))
 
@@ -762,7 +763,7 @@
                              (out-nb (fx* (fx* rw-px rh) obpp)))
                         (match (png-region-loop zs hdr rx ry rw-px rh stop-y val-tail 0 0 rb (cdr zr)
                                                 (u8-vec-make (fx* 2 (fx+ 1 rb)) 0)
-                                                (u8-vec-make out-nb 0))
+                                                (u8-vec-make 0 0))
                           ((res/Err e) (res/Err e))
                           ((res/Ok pix)
                            (mf/frame-make-packed rw-px rh (pngtilehdr-out-fmt hdr) pix
@@ -814,8 +815,8 @@
                  (if (and (fx= (pngtilehdr-ct hdr) 3)
                           (not (check-pal-row pp1 cur-d 0 iw (pngtilehdr-plte-n hdr))))
                    (res/Err "tile: PNG palette index out of range")
-                   (let* ((doff (fx* (fx- y sy) (fx* iw obpp)))
-                          ((sbuf1 !u8-vec) (png-copy-roi-row pp1 cur-d hdr 0 iw sbuf doff))
+                   (let* (((sb0 !u8-vec) (if (fx= (u8-vec-len sbuf) 0) (u8-vec-make (fx* (fx* iw cur-sh) obpp) 0) sbuf))
+                          ((sbuf1 !u8-vec) (png-copy-roi-row pp1 cur-d hdr 0 iw sb0 (fx* (fx- y sy) (fx* iw obpp))))
                           (ny (fx+ y 1)))
                      (if (fx= (fx- ny sy) cur-sh)
                        (let ((snb (fx* (fx* iw cur-sh) obpp)))
@@ -824,9 +825,8 @@
                            ((res/Err e) (res/Err e))
                            ((res/Ok fr-out)
                             (let* ((acc1 (funcall fold acc sy fr-out))
-                                   (nsh (if (fx< ny ih) (mtg/strip-height-for ih ny strip-h) 0))
-                                   ((nsbuf !u8-vec) (u8-vec-make (fx* (fx* iw nsh) obpp) 0)))
-                              (png-strips-loop zs hdr strip-h val-tail ny 0 ny nsh rb rw2 pp1 nsbuf acc1 fold)))))
+                                   (nsh (if (fx< ny ih) (mtg/strip-height-for ih ny strip-h) 0)))
+                              (png-strips-loop zs hdr strip-h val-tail ny 0 ny nsh rb rw2 pp1 (u8-vec-make 0 0) acc1 fold)))))
                        (png-strips-loop zs hdr strip-h val-tail ny 0 sy cur-sh rb rw2 pp1 sbuf1 acc fold)))))))))))
 
   ;; Streams a PNG image into strips of height <= strip-h under TileLimits.
@@ -855,7 +855,7 @@
                       (res/Err (ds/zlibstep-err-msg st0))
                       (png-strips-loop zs hdr strip-h (tilelimits-validate-tail lim) 0 0 0 sh0 rb (cdr zr)
                                        (u8-vec-make (fx* 2 (fx+ 1 rb)) 0)
-                                       (u8-vec-make (fx* (fx* iw sh0) obpp) 0) init fold)))))))))))
+                                       (u8-vec-make 0 0) init fold)))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; JPEG streaming decoder (single-scan SOF0/SOF1 with all-component vertical halo)
@@ -1194,12 +1194,15 @@
                      (rs0 (jscan/make-mcurowstate (jpg/jpegheader-sos-pos hdr) 0 0 0 rw0
                                                   (i64-vec-make 4 0) dri 0 nil))
                      (out-nb (fx* (fx* rw-px rh) obpp)))
-                (match (jpg-region-loop tctx rx ry rw-px rh idct-s idct-e stop-mr val-tail
-                                        0 rs0 nil 0 (empty-planes3) (empty-planes3) (u8-vec-make out-nb 0))
-                  ((res/Err e) (res/Err e))
-                  ((res/Ok pix)
-                   (mf/frame-make-packed rw-px rh (jpgtilectx-out-fmt tctx) pix
-                                         (mf/frame-limits rw-px rh (fx* rw-px rh) out-nb)))))))))))
+                (if (fx< (fx- (len data) (jpg/jpegheader-sos-pos hdr))
+                         (fxshr (fx+ (fx* (fx+ stop-mr 1) (jpg/jpegheader-mcu-cols hdr)) 3) 2))
+                  (res/Err "jpeg: truncated entropy-coded scan")
+                  (match (jpg-region-loop tctx rx ry rw-px rh idct-s idct-e stop-mr val-tail
+                                          0 rs0 nil 0 (empty-planes3) (empty-planes3) (u8-vec-make out-nb 0))
+                    ((res/Err e) (res/Err e))
+                    ((res/Ok pix)
+                     (mf/frame-make-packed rw-px rh (jpgtilectx-out-fmt tctx) pix
+                                           (mf/frame-limits rw-px rh (fx* rw-px rh) out-nb))))))))))))
 
   ;; Strictly self-tail-recursive JPEG MCU-row & strip emitter (O(1) stack under --wasm-no-tail-call).
   (def- (jpg-strips-loop a) ((tctx JpgTileCtx) (strip-h i64) (val-tail bool)
@@ -1287,11 +1290,14 @@
             (res/Err "tile: strip exceeds pixel or byte limit"))
            ((not (mtg/tile-jpeg-work-mem-ok? iw (jpg/jpegheader-max-v hdr) (tilelimits-max-working-bytes lim)))
             (res/Err "tile: working memory budget exceeded"))
-           (t (let ((rs0 (jscan/make-mcurowstate (jpg/jpegheader-sos-pos hdr) 0 0 0 rw0
-                                                 (i64-vec-make 4 0) (jpg/jpegheader-dri hdr) 0 nil)))
-                (jpg-strips-loop tctx strip-h (tilelimits-validate-tail lim)
-                                 (empty-planes3) (i64-vec-make 4 0) 0 0 0 rs0 nil 0 (empty-planes3) (empty-planes3)
-                                 0 sh0 (u8-vec-make (fx* (fx* iw sh0) obpp) 0) init fold))))))))
+           (t (if (fx< (fx- (len data) (jpg/jpegheader-sos-pos hdr))
+                       (fxshr (fx+ (fx* (jpg/jpegheader-mcu-rows hdr) (jpg/jpegheader-mcu-cols hdr)) 3) 2))
+                (res/Err "jpeg: truncated entropy-coded scan")
+                (let ((rs0 (jscan/make-mcurowstate (jpg/jpegheader-sos-pos hdr) 0 0 0 rw0
+                                                   (i64-vec-make 4 0) (jpg/jpegheader-dri hdr) 0 nil)))
+                  (jpg-strips-loop tctx strip-h (tilelimits-validate-tail lim)
+                                   (empty-planes3) (i64-vec-make 4 0) 0 0 0 rs0 nil 0 (empty-planes3) (empty-planes3)
+                                   0 sh0 (u8-vec-make (fx* (fx* iw sh0) obpp) 0) init fold)))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Progressive JPEG (SOF2) region decode (132 B/block peak + single-MCU-row serial render)

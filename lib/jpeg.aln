@@ -691,6 +691,44 @@
         (sos-blk-sum st sc-idx (fx+ j 1) ns
                      (fx+ acc (fx* (i64-vec-ref (jpegst-comp-h st) ci) (i64-vec-ref (jpegst-comp-v st) ci)))))))
 
+  ;; Scans symbols in ac-tab[1056+i .. 1056+hi) at code length l, tracking best (run, bits) maximizing run/bits.
+  (def- ac-sym-best ((tab i64-vec) (i i64) (hi i64) (l i64) (brun i64) (bbits i64)) -> (values i64 i64)
+    (if (fx>= i hi)
+      (values brun bbits)
+      (let* ((sym (i64-vec-ref tab (fx+ 1056 i)))
+             (r (fxshr sym 4))
+             (eob? (and (fx= (fxand sym 15) 0) (fx<= r 14)))
+             (run (if eob? (fx- (fxshl 1 (fx+ r 1)) 1) 1))
+             (bits (if eob? (fx+ l r) l)))
+        (if (or (fx= brun 0) (fx> (fx* run bbits) (fx* brun bits)))
+          (ac-sym-best tab (fx+ i 1) hi l run bits)
+          (ac-sym-best tab (fx+ i 1) hi l brun bbits)))))
+
+  ;; Walks code lengths l = 1..16 of ac-tab to find the maximum blocks/bit ratio (brun, bbits) for progressive AC scans.
+  (def- ac-tab-best ((tab i64-vec) (l i64) (idx i64) (brun i64) (bbits i64)) -> (values i64 i64)
+    (if (fx> l 16)
+      (values brun bbits)
+      (let ((lim (i64-vec-ref tab (fx+ 1024 (fx- l 1)))))
+        (if (fx< lim 0)
+          (ac-tab-best tab (fx+ l 1) idx brun bbits)
+          (let ((hi (fx+ lim (i64-vec-ref tab (fx+ 1040 (fx- l 1))))))
+            (bind ((br1 i64) (bb1 i64)) (ac-sym-best tab idx hi l brun bbits)
+              (ac-tab-best tab (fx+ l 1) hi br1 bb1)))))))
+
+  ;; True iff rem trailing entropy bytes can mathematically encode tot-blks blocks for this SOS scan before plane allocation.
+  (def- scan-min-bytes-ok? ((st JpegSt) (sc-ta i64-vec) (prog bool) (ss i64) (tot-blks i64) (rem i64)) -> bool
+    (cond
+      ((fx<= rem 0) nil)
+      ((not prog) (fx>= rem (fxshr (fx+ tot-blks 3) 2)))
+      ((fx= ss 0) (fx>= rem (fxshr (fx+ tot-blks 7) 3)))
+      ((fx>= rem (fxshr (fx+ tot-blks 7) 3)) t)
+      (t (let ((ac (vec-ref (jpegst-ac-tabs st) (i64-vec-ref sc-ta 0))))
+           (bind ((brun i64) (bbits i64)) (ac-tab-best ac 1 0 0 1)
+             (if (fx<= brun 0)
+               nil
+               (let ((need-bits (fx/ (fx+ (fx* tot-blks bbits) (fx- brun 1)) brun)))
+                 (fx>= rem (fxshr (fx+ need-bits 7) 3)))))))))
+
   ;; Parses SOS header, validates P13 jpeg-scan-spec-ok + progressive state (M7) and latches DQT (L2), returning SosParsed.
   (def- handle-sos ((data str) (n i64) (off i64) (end i64) (st JpegSt) (rem-work i64)) -> (res/Result SosParsed str)
     (cond
@@ -717,26 +755,29 @@
                         ((res/Err e) (res/Err e))
                         ((res/Ok sc3)
                          (let ((scan-cost (sos-scan-cost st (soscomps-idx sc3) ns)))
-                           (if (and (fx>= rem-work 0) (fx< rem-work scan-cost))
-                             (res/Err "jpeg: work budget exceeded")
-                             (let ((rw1 (if (fx>= rem-work 0) (fx- rem-work scan-cost) rem-work))
-                                   (bits-res (if prog
-                                               (advance-prog-bits (soscomps-idx sc3) 0 ns ss se ah al (jpegst-coef-bits st))
-                                               (res/Ok (jpegst-coef-bits st)))))
-                               (match bits-res
-                                 ((res/Err e) (res/Err e))
-                                 ((res/Ok nb)
-                                  (let* ((st-p (if prog
-                                                 (latch-scan-qts (jpegst-with-coef-bits st nb) (soscomps-idx sc3) 0 ns)
-                                                 st))
-                                         (ctx (jscan/make-scanctx
-                                                data n (jpegst-ncomp st-p) ns
-                                                (soscomps-idx sc3) (soscomps-td sc3) (soscomps-ta sc3)
-                                                (jpegst-comp-h st-p) (jpegst-comp-v st-p) (jpegst-comp-qt st-p)
-                                                (jpegst-comp-bw st-p) (jpegst-comp-cbw st-p) (jpegst-comp-cbh st-p)
-                                                (jpegst-mcu-cols st-p) (jpegst-mcu-rows st-p) (jpegst-dri st-p)
-                                                ss se ah al (jpegst-qts st-p) (jpegst-dc-tabs st-p) (jpegst-ac-tabs st-p))))
-                                    (res/Ok (make-sosparsed st-p rw1 ctx ss ah (i64-vec-ref (soscomps-idx sc3) 0))))))))))))))))))))
+                           (cond
+                             ((and (fx>= rem-work 0) (fx< rem-work scan-cost))
+                              (res/Err "jpeg: work budget exceeded"))
+                             ((not (scan-min-bytes-ok? st (soscomps-ta sc3) prog ss (fxshr scan-cost 6) (fx- n end)))
+                              (res/Err "jpeg: truncated entropy-coded scan"))
+                             (t (let ((rw1 (if (fx>= rem-work 0) (fx- rem-work scan-cost) rem-work))
+                                      (bits-res (if prog
+                                                  (advance-prog-bits (soscomps-idx sc3) 0 ns ss se ah al (jpegst-coef-bits st))
+                                                  (res/Ok (jpegst-coef-bits st)))))
+                                  (match bits-res
+                                    ((res/Err e) (res/Err e))
+                                    ((res/Ok nb)
+                                     (let* ((st-p (if prog
+                                                    (latch-scan-qts (jpegst-with-coef-bits st nb) (soscomps-idx sc3) 0 ns)
+                                                    st))
+                                            (ctx (jscan/make-scanctx
+                                                   data n (jpegst-ncomp st-p) ns
+                                                   (soscomps-idx sc3) (soscomps-td sc3) (soscomps-ta sc3)
+                                                   (jpegst-comp-h st-p) (jpegst-comp-v st-p) (jpegst-comp-qt st-p)
+                                                   (jpegst-comp-bw st-p) (jpegst-comp-cbw st-p) (jpegst-comp-cbh st-p)
+                                                   (jpegst-mcu-cols st-p) (jpegst-mcu-rows st-p) (jpegst-dri st-p)
+                                                   ss se ah al (jpegst-qts st-p) (jpegst-dc-tabs st-p) (jpegst-ac-tabs st-p))))
+                                       (res/Ok (make-sosparsed st-p rw1 ctx ss ah (i64-vec-ref (soscomps-idx sc3) 0)))))))))))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Marker loop and final plane/color assembly
@@ -1087,20 +1128,22 @@
                                       (i64-vec-make ns 0) (i64-vec-make ns 0) (i64-vec-make ns 0) 0)
                 ((res/Err _) (res/Err ""))
                 ((res/Ok sc3)
-                 (match (advance-prog-bits (soscomps-idx sc3) 0 ns ss se ah al (jpegst-coef-bits st))
-                   ((res/Err _) (res/Err ""))
-                   ((res/Ok nb)
-                    (let* ((sc-idx (soscomps-idx sc3)) (sc-td (soscomps-td sc3)) (sc-ta (soscomps-ta sc3))
-                           (st1 (latch-scan-qts (jpegst-with-scan-count (jpegst-with-coef-bits st nb)
-                                                                        (fx+ (jpegst-scan-count st) 1))
-                                                sc-idx 0 ns))
-                           (ctx (jscan/make-scanctx
-                                  data n (jpegst-ncomp st1) ns sc-idx sc-td sc-ta
-                                  (jpegst-comp-h st1) (jpegst-comp-v st1) (jpegst-comp-qt st1)
-                                  (jpegst-comp-bw st1) (jpegst-comp-cbw st1) (jpegst-comp-cbh st1)
-                                  (jpegst-mcu-cols st1) (jpegst-mcu-rows st1) 0
-                                  ss se ah al (jpegst-qts st1) (jpegst-dc-tabs st1) (jpegst-ac-tabs st1))))
-                      (res/Ok (make-progr5sosplan st1 ctx sc-idx sc-td sc-ta ns ss se ah al)))))))))))))
+                 (if (not (scan-min-bytes-ok? st (soscomps-ta sc3) t ss (fxshr (sos-scan-cost st (soscomps-idx sc3) ns) 6) (fx- n end)))
+                   (res/Err "")
+                   (match (advance-prog-bits (soscomps-idx sc3) 0 ns ss se ah al (jpegst-coef-bits st))
+                     ((res/Err _) (res/Err ""))
+                     ((res/Ok nb)
+                      (let* ((sc-idx (soscomps-idx sc3)) (sc-td (soscomps-td sc3)) (sc-ta (soscomps-ta sc3))
+                             (st1 (latch-scan-qts (jpegst-with-scan-count (jpegst-with-coef-bits st nb)
+                                                                          (fx+ (jpegst-scan-count st) 1))
+                                                  sc-idx 0 ns))
+                             (ctx (jscan/make-scanctx
+                                    data n (jpegst-ncomp st1) ns sc-idx sc-td sc-ta
+                                    (jpegst-comp-h st1) (jpegst-comp-v st1) (jpegst-comp-qt st1)
+                                    (jpegst-comp-bw st1) (jpegst-comp-cbw st1) (jpegst-comp-cbh st1)
+                                    (jpegst-mcu-cols st1) (jpegst-mcu-rows st1) 0
+                                    ss se ah al (jpegst-qts st1) (jpegst-dc-tabs st1) (jpegst-ac-tabs st1))))
+                        (res/Ok (make-progr5sosplan st1 ctx sc-idx sc-td sc-ta ns ss se ah al))))))))))))))
 
   ;; Lazily allocates component ci's !u8-vec coefficient plane on first use so truncated SOF2 headers never pre-allocate.
   (def- prog-r5-plane ((u !u8-vec) (st JpegSt) (ci i64)) -> !u8-vec

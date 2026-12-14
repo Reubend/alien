@@ -628,7 +628,9 @@
                           (fpos (fx+ (fx+ ep-end 2) ilen)))
                      (cond
                        ((fx> fpos gend) (res/Err "ttf: truncated simple glyph instructions"))
-                       ((fx>= fpos gend) (res/Err "ttf: truncated simple glyph flags"))
+                       ((or (fx>= fpos gend)
+                            (fx> npts (fx+ (fxshl (fxshr (fx- gend fpos) 1) 8) (fxand (fx- gend fpos) 1))))
+                        (res/Err "ttf: truncated simple glyph flags"))
                        (t (bind (ok-fl flags xpos) (read-flags data fpos gend 0 npts (u8-vec-make npts 0))
                             (if (not ok-fl)
                               (res/Err "ttf: truncated simple glyph flags")

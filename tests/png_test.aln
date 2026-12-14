@@ -1102,6 +1102,20 @@
          (res/err-p (png/png-decode p3))
          (res/err-p (pz/zlib-inflate-direct-stream id0 (list (cons 0 14)) 14 4000 4000 4)))))
 
+;; Verifies 16 KiB 4096x4096 pal8 PNGs with immediate-EOB fixed Huffman or invalid-HLIT dynamic Huffman reject
+;; cleanly without pre-allocating 48+16 MiB output buffers in zlib-inflate-stream-core / zlib-inflate-u8-r5.
+(def- test-png-pal8-and-dyn-prealloc-bombs () -> bool
+  (let* ((ihdr (mk-chunk "IHDR" (mk-ihdr 4096 4096 8 3 0)))
+         (plte (mk-chunk "PLTE" (bytes-of (list 0 0 0) (strbuf-new 3))))
+         (iend (mk-chunk "IEND" ""))
+         (pad (bytes-from-tvec (u8-vec-make 16304 0) 0 16304))
+         (id-eob (cat (bytes-of (list 120 156 3 0) (strbuf-new 4)) pad))
+         (id-dyn (cat (bytes-of (list 120 156 253 0) (strbuf-new 4)) pad))
+         (p-eob (cat (png-sig) (cat ihdr (cat plte (cat (mk-chunk "IDAT" id-eob) iend)))))
+         (p-dyn (cat (png-sig) (cat ihdr (cat plte (cat (mk-chunk "IDAT" id-dyn) iend))))))
+    (and (err-eq? (png/png-decode p-eob) "png: zlib: adler-32 mismatch")
+         (res/err-p (png/png-decode p-dyn)))))
+
 ;; Runs all png pure tests.
 (def main () -> str
   (cond
@@ -1121,4 +1135,5 @@
     ((not (test-chunked-inflate-stack-safe)) "FAIL: test-chunked-inflate-stack-safe")
     ((not (test-empty-and-dup-trns)) "FAIL: test-empty-and-dup-trns")
     ((not (test-png-tiny-idat-bomb)) "FAIL: test-png-tiny-idat-bomb")
+    ((not (test-png-pal8-and-dyn-prealloc-bombs)) "FAIL: test-png-pal8-and-dyn-prealloc-bombs")
     (t "ALL_TESTS_PASSED")))
