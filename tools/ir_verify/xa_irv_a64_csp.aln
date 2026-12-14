@@ -1907,6 +1907,7 @@
                            (and (fx>= v 50) (fx<= v 80) (not (fx= (fxand wm (xav-bit (fx- v 50))) 0)))))
                       ((fx= k 640) (or (not (fx= (fxand wm (xav-bit (fxshr v 5))) 0)) (not (fx= (fxand wm (xav-bit (fxand v 31))) 0))))
                       ((and (fx>= k 512) (fx< k 543)) (not (fx= (fxand wm (xav-bit (fx- k 512))) 0)))
+                      ((and (fx>= k 800) (fx< k 831)) (not (fx= (fxand wm (xav-bit (fx- k 800))) 0)))
                       ((and (fx>= k 256) (fx< k 287))
                        (or (not (fx= (fxand wm (xav-bit (fx- k 256))) 0)) (not (fx= (fxand wm (xav-bit v)) 0))))
                       ((and (fx>= k 64) (fx< k 95)) (not (fx= (fxand wm (xav-bit (fx- k 64))) 0)))
@@ -1951,6 +1952,36 @@
           ((equal cc "ne") (put s1 15 (put (at s1 15) (fx+ 700 rd) fm)))
           (t s1)))
       s1)))
+
+;; Upgrade a proven-tagged stack slot `[x29 + w]` (`sl[w] == 1`) to `3` (`pfix`) on a proven `(slot & 7) == 0` edge.
+(def xav-a64-gc-refine-slot-pfix ((st vec) (w i64)) -> vec
+  (if (and (fx<= w -16) (fx= (fxand w 7) 0) (fx= (get-or (at st 8) w 2) 1))
+    (put st 8 (put (at st 8) w 3))
+    st))
+
+;; Refine an NZCV stack-slot tag-test (`om[850] == w`) to `pfix` on a matching `bcond` edge (`eq` taken / `ne` fallthrough).
+(def xav-a64-gc-bcond-slot-pfix ((st vec) (top sym) (ok-p bool)) -> vec
+  (if (and (eq top 'bcond) ok-p (has (at st 15) 850))
+    (xav-a64-gc-refine-slot-pfix st (get (at st 15) 850))
+    st))
+
+;; Record GPR tag-test (`om[700+rd] = fm`) and stack-slot tag-test (`om[800+rd] = w` from `om[512+rn]`) after `and-bm rd rn 0 2`.
+(def xav-a64-gc-andbm-slot-om ((s1 vec) (om xai-int-int-map) (is-t7 bool) (rd i64) (rn i64) (fm i64)) -> vec
+  (if (not (and (fx>= rd 0) (fx< rd 31)))
+    s1
+    (let* ((m0 (at s1 15))
+           (m1 (if (not (fx= fm 0)) (put m0 (fx+ 700 rd) fm) m0))
+           (sw (if (and is-t7 (fx>= rn 0) (fx< rn 31) (has om (fx+ 512 rn))) (get om (fx+ 512 rn)) 0))
+           (m2 (if (and (fx<= sw -16) (fx= (fxand sw 7) 0)) (put m1 (fx+ 800 rd) sw) m1)))
+      (if (eq m2 m0) s1 (put s1 15 m2)))))
+
+;; Update NZCV stack-slot tag-test `om[850]` on a flag-setting instruction: bind `om[800+r]` on `cmp-i r 0`, else clear.
+(def xav-a64-gc-cmp-slot-om ((om xai-int-int-map) (op sym) (r any) (imm any)) -> xai-int-int-map
+  (cond
+    ((and (eq op 'cmp-i) (equal imm 0) (fixnump r) (fx>= r 0) (fx< r 31) (has om (fx+ 800 r)))
+     (put om 850 (get om (fx+ 800 r))))
+    ((has om 850) (del om 850))
+    (t om)))
 
 ;; True when `ins` at `imap[i]` is either an `ro` string load or a verified-AIR-L in-bounds tag-2 string payload read.
 (def xav-a64-sa-str-pay-ld-p ((op sym) (ins list) (imap vec) (i i64) sp-off (xlens xai-str-int-map)) -> bool

@@ -175,7 +175,9 @@
                 (tp (xav-a64-csp-root al (car (car ps)) 16))
                 (sl (get-or (at ax 6) (car (car ps)) -1))
                 (kw (get-or (at ax 9) fa nil))
-                (acc0 (if (fixnump kw) (cons (cons (cons 'k kw) (cons 'w tp)) acc) acc)))
+                (acc0 (if (fixnump kw)
+                        (cons (if (not (fx= sl -1)) (cons sl (cons (cons 'k kw) (cons 'w tp))) (cons (cons 'k kw) (cons 'w tp))) acc)
+                        acc)))
            (cond
              ((and (not (fx= sl -1)) (has (at ax 8) tp))
               (let* ((gt (get (at ax 8) tp))
@@ -1157,7 +1159,7 @@
            (iv (at (at (at af 10) bid) 6))
            (w3 (xav-a64-csp-cold-watch v cm-cold bid idx j lc res lco iv ni al w2)))
       (xav-a64-csp-watches af li hm cm-cold (cdr sites)
-        (xav-a64-csp-blk-watches iv (fx+ idx 1) ni hm bid idx j al
+        (xav-a64-csp-blk-watches iv (fx+ idx 1) ni hm bid idx j tj al
           (xav-a64-csp-set-of (append res lc)) w3)
         al v cs gcs))))
 
@@ -1577,3 +1579,226 @@
         (values t "OK")
         (let ((err (xav-a64-csp-check-ev prep fent ev (if (vecp imap) imap (apply vec (nth 4 fent))))))
           (if (null err) (values t "OK") (values nil (cat (str (nth 0 fent)) ": [A-CSP] " err))))))))
+
+;;; ---- Tier-2 loop-carried unique-call and 2-way phi helpers (shared with xa_irv_a64_tier2) ----
+
+;; Lexicographical `<` on two strings for canonical 2-way Tier-2 phi tokens.
+(def- xav-t2-phi-lt-loop ((a str) (b str) (i i64) (na i64) (nb i64)) -> bool
+  (cond
+    ((fx>= i na) (fx< na nb))
+    ((fx>= i nb) nil)
+    (t
+     (let ((ca (byte a i)) (cb (byte b i)))
+       (cond ((fx< ca cb) t) ((fx> ca cb) nil) (t (xav-t2-phi-lt-loop a b (fx+ i 1) na nb)))))))
+
+;; True when `tok` is a non-nested Tier-2 base token (`param:*` or `call:*`) eligible for 2-way loop-phi joining.
+(def xav-t2-phi-base-p (tok) -> bool
+  (and (stringp tok) (or (xav-str-starts-with-p tok "param:") (xav-str-starts-with-p tok "call:"))))
+
+;; True when canonical 2-way `"(phi A B)"` token `phi` contains exact constituent `base`.
+(def xav-t2-phi-has-p ((phi str) (base str)) -> bool
+  (let ((pre (cat "(phi " base " "))
+        (suf (cat " " base ")")))
+    (or (xav-str-starts-with-p phi pre)
+        (and (fx>= (len phi) (len suf)) (string-eq-at phi (fx- (len phi) (len suf)) suf)))))
+
+;; True when `ld1` is `"(load (phi ...) OFF)"` and `ld2` is `"(load BASE OFF)"` with the same `OFF` and `BASE` in `phi`.
+(def- xav-t2-load-phi-sub-p ((ld1 str) (ld2 str)) -> bool
+  (if (and (xav-str-starts-with-p ld1 "(load (phi ") (xav-str-starts-with-p ld2 "(load "))
+    (let ((p1 (string-find ld1 ") " 11))
+          (p2 (string-find ld2 " " 6)))
+      (and (fx> p1 11) (fx> p2 6)
+           (equal (sub ld1 (fx+ p1 2) (len ld1)) (sub ld2 (fx+ p2 1) (len ld2)))
+           (let ((phi (sub ld1 6 (fx+ p1 1)))
+                 (base (sub ld2 6 p2)))
+             (and (xav-t2-phi-base-p base) (xav-t2-phi-has-p phi base)))))
+    nil))
+
+;; Finite-height (height 3) semilattice meet of two Tier-2 tokens: equal, 2-way `"(phi A B)"` of base tokens,
+;; monotone `(load BASE OFF) <= (load (phi A B) OFF)` subsumption, or nil.
+(def xav-t2-phi-meet (va vb)
+  (cond
+    ((or (not (stringp va)) (not (stringp vb))) nil)
+    ((equal va vb) va)
+    ((and (xav-t2-phi-base-p va) (xav-t2-phi-base-p vb))
+     (if (xav-t2-phi-lt-loop vb va 0 (len vb) (len va)) (cat "(phi " vb " " va ")") (cat "(phi " va " " vb ")")))
+    ((and (xav-str-starts-with-p va "(phi ") (xav-t2-phi-base-p vb) (xav-t2-phi-has-p va vb)) va)
+    ((and (xav-str-starts-with-p vb "(phi ") (xav-t2-phi-base-p va) (xav-t2-phi-has-p vb va)) vb)
+    ((xav-t2-load-phi-sub-p va vb) va)
+    ((xav-t2-load-phi-sub-p vb va) vb)
+    (t nil)))
+
+;; True when `k` is a Tier-2 register/spill value key (`g:*`, `f:*`, `m:*`, or `tc:*`).
+(def xav-t2-val-key-p (k) -> bool
+  (and (stringp k)
+       (or (xav-str-starts-with-p k "g:") (xav-str-starts-with-p k "f:")
+           (xav-str-starts-with-p k "m:") (xav-str-starts-with-p k "tc:"))))
+
+;; True when any value slot in `m` holds token `tok`.
+(def- xav-t2-tmap-has-tok-p (ks m (tok str)) -> bool
+  (cond
+    ((not (pairp ks)) nil)
+    ((and (xav-t2-val-key-p (car ks)) (equal (get m (car ks)) tok)) t)
+    (t (xav-t2-tmap-has-tok-p (cdr ks) m tok))))
+
+;; True when neither `m1` nor `m2` already carries `phi` in a heap-dirty state (without `"pc:<phi>"`).
+(def xav-t2-phi-can-mint-p (m1 m2 (phi str)) -> bool
+  (let ((pk (cat "pc:" phi)))
+    (and (not (and (not (has m1 pk)) (xav-t2-tmap-has-tok-p (map-keys m1) m1 phi)))
+         (not (and (not (has m2 pk)) (xav-t2-tmap-has-tok-p (map-keys m2) m2 phi))))))
+
+;; Drop any value slot in `tmap` whose token contains `sub` (invalidating prior-iteration copies of a loop call result).
+(def xav-t2-drop-tok-sub (ks (sub str) tmap)
+  (if (not (pairp ks))
+    tmap
+    (let ((k (car ks)))
+      (if (and (xav-t2-val-key-p k) (stringp (get tmap k)) (fx>= (string-find (get tmap k) sub 0) 0))
+        (xav-t2-drop-tok-sub (cdr ks) sub (del tmap k))
+        (xav-t2-drop-tok-sub (cdr ks) sub tmap)))))
+
+;; Remove `"hclean"` and all `"pc:*"` per-phi heap-clean epoch markers from `tmap` on any heap write.
+(def xav-t2-drop-hclean (tmap)
+  (xav-t2-drop-pc-loop (map-keys tmap) (del tmap "hclean")))
+
+;; Tail loop dropping every `"pc:*"` key from `tmap`.
+(def- xav-t2-drop-pc-loop (ks tmap)
+  (if (not (pairp ks))
+    tmap
+    (let ((k (car ks)))
+      (xav-t2-drop-pc-loop (cdr ks) (if (and (stringp k) (xav-str-starts-with-p k "pc:")) (del tmap k) tmap)))))
+
+;; Meet two per-callee single-site sets (`nil < site-id < "!"`), returning updated map `acc`.
+(def xav-t2-us-meet (m1 m2)
+  (let ((s1 (map-fold
+              (lambda (acc k v1)
+                (if (has m2 k)
+                  (let ((v2 (get m2 k)))
+                    (put acc k (if (and (equal v1 v2) (not (equal v1 "!"))) v1 "!")))
+                  (put acc k v1)))
+              (map) m1)))
+    (map-fold (lambda (acc k v2) (if (has s1 k) acc (put acc k v2))) s1 m2)))
+
+;; True when two `us` maps have identical keys and equal values.
+(def- xav-t2-us-eq-p (ks m1 m2) -> bool
+  (cond
+    ((not (pairp ks)) t)
+    ((and (has m2 (car ks)) (equal (get m1 (car ks)) (get m2 (car ks)))) (xav-t2-us-eq-p (cdr ks) m1 m2))
+    (t nil)))
+
+;; Step single-site call map `us` across one AIR-L block body `forms` in block `bnm` from statement index `i`.
+(def- xav-t2-air-us-body (forms (bnm str) (i i64) us)
+  (if (not (pairp forms))
+    us
+    (let* ((f (car forms))
+           (is-eq (and (pairp f) (equal (xav-air-id (car f)) "=") (fx>= (xav-list-len f) 3)))
+           (rhs (if is-eq (nth 2 f) f))
+           (op (if (pairp rhs) (xav-air-id (car rhs)) "")))
+      (if (and (or (equal op "call") (equal op "call.dir") (equal op "l.call.dir")) (fx>= (xav-list-len rhs) 2))
+        (let* ((c0 (nth 1 rhs))
+               (cn (cond ((and (pairp c0) (fx>= (xav-list-len c0) 2) (equal (xav-air-id (car c0)) "sym")) (xav-air-id (nth 1 c0)))
+                         ((not (pairp c0)) (xav-air-id c0))
+                         (t nil)))
+               (sid (cat bnm ":" (str i)))
+               (us1 (if (and (stringp cn) (fx> (len cn) 0))
+                      (let ((pv (get-or us cn nil)))
+                        (put us cn (cond ((null pv) sid) ((equal pv sid) sid) (t "!"))))
+                      us)))
+          (xav-t2-air-us-body (cdr forms) bnm (fx+ i 1) us1))
+        (xav-t2-air-us-body (cdr forms) bnm (fx+ i 1) us)))))
+
+;; Compute per-AIR-block entry single-site call map (`bnm -> (map cname -> site-id | "!")`) via CFG fixpoint.
+(def xav-t2-air-us-fix (entry bmap succs-fn)
+  (if (null entry)
+    (map)
+    (xav-t2-air-us-wl bmap (put (map) entry (map)) (list entry) succs-fn (fx* 32 (fx+ 2 (map-len bmap))))))
+
+;; Worklist loop for `xav-t2-air-us-fix`.
+(def- xav-t2-air-us-wl (bmap in-m wl succs-fn (steps i64))
+  (if (or (not (pairp wl)) (fx<= steps 0))
+    in-m
+    (let* ((b (car wl))
+           (body (get-or bmap b nil)))
+      (if (not (pairp body))
+        (xav-t2-air-us-wl bmap in-m (cdr wl) succs-fn (fx- steps 1))
+        (let* ((out-us (xav-t2-air-us-body body b 0 (get-or in-m b (map))))
+               (succs (funcall succs-fn (car (reverse body)))))
+          (bind (in1 wl1) (xav-t2-air-us-succs succs out-us in-m (cdr wl))
+            (xav-t2-air-us-wl bmap in1 wl1 succs-fn (fx- steps 1))))))))
+
+;; Propagate `out-us` into CFG successors `succs`, returning `(values in-m wl)`.
+(def- xav-t2-air-us-succs (succs out-us in-m wl)
+  (if (not (pairp succs))
+    (values in-m wl)
+    (let ((s (car succs)))
+      (if (not (has in-m s))
+        (xav-t2-air-us-succs (cdr succs) out-us (put in-m s out-us) (cons s wl))
+        (let* ((old (get in-m s))
+               (nv (xav-t2-us-meet old out-us)))
+          (if (not (and (fx= (map-len nv) (map-len old)) (xav-t2-us-eq-p (map-keys nv) nv old)))
+            (xav-t2-air-us-succs (cdr succs) out-us (put in-m s nv) (cons s wl))
+            (xav-t2-air-us-succs (cdr succs) out-us in-m wl)))))))
+
+;; True when `k` is a per-callee single-site tracker key `"us:<cname>"`.
+(def xav-t2-us-key-p (k) -> bool
+  (and (stringp k) (xav-str-starts-with-p k "us:")))
+
+;; Copy one-sided `"us:*"` keys from `m2` into `acc` during `xav-t2-tmap-meet`.
+(def xav-t2-tmap-meet-us2 (ks m1 m2 acc)
+  (if (not (pairp ks))
+    acc
+    (let ((k (car ks)))
+      (xav-t2-tmap-meet-us2 (cdr ks) m1 m2
+        (if (and (xav-t2-us-key-p k) (not (has m1 k))) (put acc k (get m2 k)) acc)))))
+
+;; Build per-block seed map (`bnm -> (map phi-tok -> t)`) for blocks defining `(phi ...)` block parameters.
+(def- xav-t2-air-pc-seeds (bks bparams air-toks acc)
+  (if (not (pairp bks))
+    acc
+    (let* ((b (car bks))
+           (s (xav-list-fold
+                (lambda (m pn)
+                  (let ((tk (get-or air-toks pn nil)))
+                    (if (and (stringp tk) (xav-str-starts-with-p tk "(phi ")) (put m tk t) m)))
+                (map) (get bparams b))))
+      (xav-t2-air-pc-seeds (cdr bks) bparams air-toks (if (fx> (map-len s) 0) (put acc b s) acc)))))
+
+;; Intersect two `phi-tok -> t` sets and union with block seed `sd`.
+(def- xav-t2-pc-meet-seed (m1 m2 sd)
+  (let ((inter (map-fold (lambda (acc k _v) (if (has m2 k) (put acc k t) acc)) (map) m1)))
+    (map-fold (lambda (acc k _v) (put acc k t)) inter sd)))
+
+;; Compute per-AIR-block entry clean phi-token set `bnm -> (map phi-tok -> t)` via fixed-point intersection.
+(def xav-t2-air-pc-fix (entry bmap bparams air-toks writes-fn succs-fn)
+  (let ((seeds (xav-t2-air-pc-seeds (map-keys bparams) bparams air-toks (map))))
+    (if (or (null entry) (fx= (map-len seeds) 0))
+      (map)
+      (xav-t2-air-pc-wl bmap seeds (put (map) entry (get-or seeds entry (map))) (list entry)
+        writes-fn succs-fn (fx* 32 (fx+ 2 (map-len bmap)))))))
+
+;; Worklist loop for `xav-t2-air-pc-fix`.
+(def- xav-t2-air-pc-wl (bmap seeds in-m wl writes-fn succs-fn (steps i64))
+  (if (or (not (pairp wl)) (fx<= steps 0))
+    in-m
+    (let* ((b (car wl))
+           (body (get-or bmap b nil)))
+      (if (not (pairp body))
+        (xav-t2-air-pc-wl bmap seeds in-m (cdr wl) writes-fn succs-fn (fx- steps 1))
+        (let* ((out-pc (if (funcall writes-fn body) (map) (get-or in-m b (map))))
+               (succs (funcall succs-fn (car (reverse body)))))
+          (bind (in1 wl1) (xav-t2-air-pc-succs succs out-pc seeds in-m (cdr wl))
+            (xav-t2-air-pc-wl bmap seeds in1 wl1 writes-fn succs-fn (fx- steps 1))))))))
+
+;; Propagate `out-pc` into CFG successors `succs`, returning `(values in-m wl)`.
+(def- xav-t2-air-pc-succs (succs out-pc seeds in-m wl)
+  (if (not (pairp succs))
+    (values in-m wl)
+    (let* ((s (car succs))
+           (sd (get-or seeds s (map))))
+      (if (not (has in-m s))
+        (let ((nv (map-fold (lambda (acc k _v) (put acc k t)) out-pc sd)))
+          (xav-t2-air-pc-succs (cdr succs) out-pc seeds (put in-m s nv) (cons s wl)))
+        (let* ((old (get in-m s))
+               (nv (xav-t2-pc-meet-seed old out-pc sd)))
+          (if (fx< (map-len nv) (map-len old))
+            (xav-t2-air-pc-succs (cdr succs) out-pc seeds (put in-m s nv) (cons s wl))
+            (xav-t2-air-pc-succs (cdr succs) out-pc seeds in-m wl)))))))

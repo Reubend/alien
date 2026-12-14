@@ -689,6 +689,7 @@
         (if (and (stringp k)
                  (or (and (fx>= (len k) 2) (string-eq-at k 0 "m:"))
                      (xav-t2-cc-key-p k)
+                     (xav-t2-us-key-p k)
                      (equal k "sp")
                      (equal k "f64clean")
                      (xav-t2-callee-saved-key-p arch k)))
@@ -743,6 +744,7 @@
         (if (and (stringp k)
                  (or (and (fx>= (len k) 2) (string-eq-at k 0 "m:"))
                      (xav-t2-cc-key-p k)
+                     (xav-t2-us-key-p k)
                      (equal k "sp")
                      (equal k "f64clean")))
           (put acc k (get tmap k))
@@ -859,12 +861,23 @@
                 (cname (if is-air (get lbl-to-air tgt) tgt))
                 (ck (cat (if is-air "cc:" "rcc:") cname))
                 (pfx (if is-air "call:" "rtcall:"))
-                (k (if (has t1a ck) (get t1a ck) 0)))
-           (if (fixnump k)
-             (let ((ctok (cat pfx cname "#" (str k))))
-               (put (put (put t1a ck (fx+ k 1)) "f:0" ctok) "g:0" ctok))
-             (let ((itok (cat "inst:" (str idx))))
-               (put (put (put t1a ck "?") "f:0" itok) "g:0" itok)))))))))
+                (k (if (has t1a ck) (get t1a ck) 0))
+                (uk (cat "us:" cname))
+                (me (str idx))
+                (pv-u (get-or t1a uk nil))
+                (nu (cond ((null pv-u) me) ((equal pv-u me) me) (t "!")))
+                (t1u (if is-air (put t1a uk nu) t1a)))
+           (cond
+             ((fixnump k)
+              (let ((ctok (cat pfx cname "#" (str k))))
+                (put (put (put t1u ck (fx+ k 1)) "f:0" ctok) "g:0" ctok)))
+             ((and is-air (equal nu me))
+              (let* ((ctok (cat "call:" cname "#0"))
+                     (t1b (xav-t2-drop-tok-sub (map-keys t1u) ctok t1u)))
+                (put (put (put t1b ck "?") "f:0" ctok) "g:0" ctok)))
+             (t
+              (let ((itok (cat "inst:" (str idx))))
+                (put (put (put t1u ck "?") "f:0" itok) "g:0" itok))))))))))
 
 ;; Decode ARM64 8-bit VFP `fmov` immediate `imm8` into its exact 64-bit IEEE-754 decimal bit string.
 (def- xav-t2-a64-fmov-imm8-str ((imm8 i64)) -> str
@@ -972,7 +985,7 @@
                (jm1 (xav-t2-air-add-term-jumps term jmap)))
           (xav-t2-air-collect-jumps (cdr blks) bp1 jm1))))))
 
-;; Return the unanimous expected token for block parameter index `k` across all incoming `(jump ...)` arg lists, or nil.
+;; Return the joined expected token (unanimous or 2-way `(phi A B)`) for block param `k` across all incoming edges, or nil.
 (def- xav-t2-air-jump-param-tok (jlists (k i64) air-toks cur)
   (if (not (pairp jlists))
     cur
@@ -981,8 +994,8 @@
       (cond
         ((not (stringp tok)) nil)
         ((null cur) (xav-t2-air-jump-param-tok (cdr jlists) k air-toks tok))
-        ((equal cur tok) (xav-t2-air-jump-param-tok (cdr jlists) k air-toks cur))
-        (t nil)))))
+        (t (let ((m (xav-t2-phi-meet cur tok)))
+             (if (stringp m) (xav-t2-air-jump-param-tok (cdr jlists) k air-toks m) nil)))))))
 
 ;; Bind block parameters `pnames` of one block whose incoming `(jump ...)` arguments all agree on one expected token.
 (def- xav-t2-air-bind-bparams (pnames (k i64) jlists air-toks)
@@ -1201,23 +1214,27 @@
       (xav-t2-air-ccnt-wl bmap (put (map) entry (map)) (map) (list entry)
         (fx* 32 (fx+ 2 (xav-list-len blks)))))))
 
-;; Fixed-point iteration of AIR-L expected-token discovery across block bodies and unanimous `(jump ...)` block params.
-(def- xav-t2-air-tok-fix (blks bparams jmap hdirty in-ccnt acc f64v (steps i64))
-  (let* ((r (xav-t2-air-tok-blks blks hdirty in-ccnt acc f64v))
+;; Fixed-point iteration of AIR-L expected-token discovery across block bodies and `(jump ...)` block params.
+(def- xav-t2-air-tok-fix (blks entry bmap bparams jmap hdirty in-ccnt in-us acc f64v (steps i64))
+  (let* ((in-pc (xav-t2-air-pc-fix entry bmap bparams acc xav-t2-air-blk-writes-p xav-t2-air-term-succs))
+         (r (xav-t2-air-tok-blks blks hdirty in-ccnt in-pc in-us acc f64v))
          (acc1 (nth 0 r))
          (f64v1 (nth 1 r))
          (acc2 (xav-t2-air-prop-bparams (map-keys bparams) bparams jmap acc1)))
     (if (or (fx<= steps 1) (and (fx= (map-len acc2) (map-len acc)) (fx= (map-len f64v1) (map-len f64v))))
       acc2
-      (xav-t2-air-tok-fix blks bparams jmap hdirty in-ccnt acc2 f64v1 (fx- steps 1)))))
+      (xav-t2-air-tok-fix blks entry bmap bparams jmap hdirty in-ccnt in-us acc2 f64v1 (fx- steps 1)))))
 
 ;; Build expected value-token map (`AIR-VID -> expected-token`) across all parameters and AIR-L blocks `blks`.
 (def- xav-t2-build-air-tokens (params blks)
   (bind (bparams jmap) (xav-t2-air-collect-jumps blks (map) (map))
-    (let ((hdirty (xav-t2-air-dirty-fix blks (map) (fx+ 2 (xav-list-len blks))))
-          (in-ccnt (xav-t2-air-ccnt-fix blks))
-          (f64v0 (xav-t2-air-f64-params params (map))))
-      (xav-t2-air-tok-fix blks bparams jmap hdirty in-ccnt (xav-t2-air-tok-params params (map)) f64v0 6))))
+    (bind (entry bmap) (xav-t2-air-bmap blks (map) nil)
+      (let ((hdirty (xav-t2-air-dirty-fix blks (map) (fx+ 2 (xav-list-len blks))))
+            (in-ccnt (xav-t2-air-ccnt-fix blks))
+            (in-us (xav-t2-air-us-fix entry bmap xav-t2-air-term-succs))
+            (f64v0 (xav-t2-air-f64-params params (map))))
+        (xav-t2-air-tok-fix blks entry bmap bparams jmap hdirty in-ccnt in-us
+          (xav-t2-air-tok-params params (map)) f64v0 6)))))
 
 ;; Seed expected token map with `"param:<pnm>"` for every function parameter.
 (def- xav-t2-air-tok-params (ps acc)
@@ -1242,19 +1259,21 @@
     (t nil)))
 
 ;; Walk AIR-L blocks `blks` recording expected tokens for constants, copies, refinements, FP ops, conversions & calls
-;; using each block's CFG-computed entry call-ordinal map from `in-ccnt`.
-(def- xav-t2-air-tok-blks (blks hdirty in-ccnt acc f64v)
+;; using each block's CFG-computed entry call-ordinal map (`in-ccnt`), clean phi-epoch (`in-pc`), and single-site (`in-us`).
+(def- xav-t2-air-tok-blks (blks hdirty in-ccnt in-pc in-us acc f64v)
   (if (not (pairp blks))
     (list acc f64v)
     (let ((blk (car blks)))
       (if (not (and (pairp blk) (equal (xav-air-id (car blk)) "block") (fx>= (xav-list-len blk) 4)))
-        (xav-t2-air-tok-blks (cdr blks) hdirty in-ccnt acc f64v)
+        (xav-t2-air-tok-blks (cdr blks) hdirty in-ccnt in-pc in-us acc f64v)
         (let* ((bnm (xav-air-id (nth 1 blk)))
                (f64v0 (xav-t2-air-f64-params (nth 2 blk) f64v))
                (body (xav-t2-air-blk-body blk))
                (cc0 (get-or in-ccnt bnm nil))
-               (r (xav-t2-air-tok-body body acc cc0 f64v0 (not (has hdirty bnm)))))
-          (xav-t2-air-tok-blks (cdr blks) hdirty in-ccnt (nth 0 r) (nth 2 r)))))))
+               (pc0 (get-or in-pc bnm (map)))
+               (us0 (get-or in-us bnm (map)))
+               (r (xav-t2-air-tok-body body bnm 0 acc cc0 f64v0 (not (has hdirty bnm)) pc0 us0)))
+          (xav-t2-air-tok-blks (cdr blks) hdirty in-ccnt in-pc in-us (nth 0 r) (nth 2 r)))))))
 
 ;; Extract callee name string from AIR-L direct call operand `(sym NAME)` or bare symbol/string, or nil.
 (def- xav-t2-air-call-name (op)
@@ -1272,8 +1291,8 @@
        (not (pairp (nth 2 rhs))) (has f64v (xav-air-id (nth 2 rhs)))))
 
 ;; Record expected tokens for one AIR-L block body `forms`, tracking path-sensitive per-callee call ordinals in `ccnt`
-;; (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, and `hclean`.
-(def- xav-t2-air-tok-body (forms acc ccnt f64v (hclean bool))
+;; (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, `hclean`, per-phi clean epoch `pc`, and single-site map `us`.
+(def- xav-t2-air-tok-body (forms (bnm str) (si i64) acc ccnt f64v (hclean bool) pc us)
   (if (not (pairp forms))
     (list acc ccnt f64v hclean)
     (let* ((f (car forms))
@@ -1281,35 +1300,46 @@
                        (pairp (nth 1 f)) (not (pairp (car (nth 1 f)))))))
       (if (not is-eq)
         (let* ((fop (if (pairp f) (xav-air-id (car f)) ""))
-               (hc1 (if (and (stringp fop) (xav-t2-air-heap-write-p fop f)) nil hclean))
-               (cc1 (if (and (not (null ccnt)) (or (equal fop "call") (equal fop "call.dir") (equal fop "l.call.dir"))
-                             (fx>= (xav-list-len f) 2))
-                      (let ((cn (xav-t2-air-call-name (nth 1 f))))
-                        (if (and (stringp cn) (fx> (len cn) 0))
-                          (let ((k (if (has ccnt cn) (get ccnt cn) 0)))
-                            (put ccnt cn (if (fixnump k) (fx+ k 1) "?")))
-                          ccnt))
-                      ccnt)))
-          (xav-t2-air-tok-body (cdr forms) acc cc1 f64v hc1))
+               (hw (and (stringp fop) (xav-t2-air-heap-write-p fop f)))
+               (hc1 (if hw nil hclean))
+               (pc1 (if hw (map) pc))
+               (cn0 (if (and (or (equal fop "call") (equal fop "call.dir") (equal fop "l.call.dir")) (fx>= (xav-list-len f) 2))
+                      (xav-t2-air-call-name (nth 1 f)) nil))
+               (cc1 (if (and (not (null ccnt)) (stringp cn0) (fx> (len cn0) 0))
+                      (let ((k (if (has ccnt cn0) (get ccnt cn0) 0)))
+                        (put ccnt cn0 (if (fixnump k) (fx+ k 1) "?")))
+                      ccnt))
+               (us1 (if (and (stringp cn0) (fx> (len cn0) 0))
+                      (let ((sid (cat bnm ":" (str si))) (pv (get-or us cn0 nil)))
+                        (put us cn0 (cond ((null pv) sid) ((equal pv sid) sid) (t "!"))))
+                      us)))
+          (xav-t2-air-tok-body (cdr forms) bnm (fx+ si 1) acc cc1 f64v hc1 pc1 us1))
         (let* ((vid (xav-air-id (car (nth 1 f))))
                (rhs (nth 2 f))
                (op (if (pairp rhs) (xav-air-id (car rhs)) ""))
                (n (if (pairp rhs) (xav-list-len rhs) 0))
-               (hc1 (if (and (stringp op) (xav-t2-air-heap-write-p op rhs)) nil hclean))
+               (hw (and (stringp op) (xav-t2-air-heap-write-p op rhs)))
+               (hc1 (if hw nil hclean))
+               (pc1 (if hw (map) pc))
                (is-f64b (or (equal op "h.f64.box")
                             (xav-t2-has-f64-kind-p (cdr (cdr f)))
                             (and (or (equal op "l.copy") (equal op "h.refine")) (fx>= n 2)
                                  (not (pairp (nth 1 rhs))) (has f64v (xav-air-id (nth 1 rhs))))))
                (f64v1 (if is-f64b (put f64v vid t) f64v)))
           (if (and (or (equal op "call") (equal op "call.dir") (equal op "l.call.dir")) (fx>= n 2))
-            (let ((cname (xav-t2-air-call-name (nth 1 rhs))))
+            (let* ((cname (xav-t2-air-call-name (nth 1 rhs)))
+                   (sid (cat bnm ":" (str si)))
+                   (pv (if (and (stringp cname) (fx> (len cname) 0)) (get-or us cname nil) nil))
+                   (nu (cond ((null pv) sid) ((equal pv sid) sid) (t "!")))
+                   (us1 (if (and (stringp cname) (fx> (len cname) 0)) (put us cname nu) us)))
               (if (and (stringp cname) (fx> (len cname) 0) (not (null ccnt)))
                 (let ((k (if (has ccnt cname) (get ccnt cname) 0)))
                   (if (fixnump k)
                     (let ((tok (cat "call:" cname "#" (str k))))
-                      (xav-t2-air-tok-body (cdr forms) (put acc vid tok) (put ccnt cname (fx+ k 1)) f64v1 nil))
-                    (xav-t2-air-tok-body (cdr forms) acc (put ccnt cname "?") f64v1 nil)))
-                (xav-t2-air-tok-body (cdr forms) acc ccnt f64v1 nil)))
+                      (xav-t2-air-tok-body (cdr forms) bnm (fx+ si 1) (put acc vid tok) (put ccnt cname (fx+ k 1)) f64v1 nil (map) us1))
+                    (let ((acc1 (if (equal nu sid) (put acc vid (cat "call:" cname "#0")) acc)))
+                      (xav-t2-air-tok-body (cdr forms) bnm (fx+ si 1) acc1 (put ccnt cname "?") f64v1 nil (map) us1))))
+                (xav-t2-air-tok-body (cdr forms) bnm (fx+ si 1) acc ccnt f64v1 nil (map) us1)))
             (let ((tok
                     (cond
                       ((and (equal op "l.bitcast") (fx>= n 3))
@@ -1352,15 +1382,15 @@
                        (let ((ta (xav-t2-air-op-tok (nth 2 rhs) acc)))
                          (if (stringp ta) (cat "(load " ta " 3)") nil)))
                       ((and (equal op "l.load") (fx>= n 4) (pairp (nth 3 rhs))
-                            (equal (xav-air-id (car (nth 3 rhs))) "i") (fixnump (nth 1 (nth 3 rhs)))
-                            (or hclean (xav-t2-air-f64-unbox-load-p rhs f64v1)))
+                            (equal (xav-air-id (car (nth 3 rhs))) "i") (fixnump (nth 1 (nth 3 rhs))))
                        (let ((ta (xav-t2-air-op-tok (nth 2 rhs) acc)))
-                         (if (stringp ta) (cat "(load " ta " " (str (nth 1 (nth 3 rhs))) ")") nil)))
+                         (if (and (stringp ta) (or hclean (xav-t2-air-f64-unbox-load-p rhs f64v1) (has pc ta)))
+                           (cat "(load " ta " " (str (nth 1 (nth 3 rhs))) ")") nil)))
                       ((and (or (equal op "l.cvt.f64.f32") (equal op "l.f32.to.f64")) (fx>= n 2))
                        (let ((ta (xav-t2-air-op-tok (nth 1 rhs) acc)))
                          (if (stringp ta) (cat "(f32tof64 " ta ")") nil)))
                       (t nil))))
-              (xav-t2-air-tok-body (cdr forms) (if (stringp tok) (put acc vid tok) acc) ccnt f64v1 hc1))))))))
+              (xav-t2-air-tok-body (cdr forms) bnm (fx+ si 1) (if (stringp tok) (put acc vid tok) acc) ccnt f64v1 hc1 pc1 us))))))))
 
 ;; Parse `(rodata (LBL BITS) ...)` rows into a `lbl -> str(bits)` map.
 (def- xav-t2-parse-rodata-rows (rows acc)
@@ -1427,6 +1457,7 @@
            (xav-str-starts-with-p tok "call:")
            (xav-str-starts-with-p tok "rtcall:")
            (xav-str-starts-with-p tok "(load ")
+           (xav-str-starts-with-p tok "(phi ")
            (xav-str-starts-with-p tok "rodata:")
            (equal tok "clo:self"))))
 
@@ -1505,10 +1536,10 @@
                ((and (not (fx= mkind 7)) (or (fx= base 4) (fx= base 5)))
                 (xav-t2-drop-all-mem (map-keys tmap) tmap))
                ((and (not (fx= mkind 7)) (xav-t2-heap-base-tok-p bt))
-                (let* ((t0 (del tmap "hclean"))
+                (let* ((t0 (xav-t2-drop-hclean tmap))
                        (ov (or (fx<= width 0) (and (fx< disp 11) (fx< 3 (fx+ disp width))))))
                   (if (and ov (not (xav-t2-fresh-alloc-tok-p bt))) (del t0 "f64clean") t0)))
-               (t (xav-t2-drop-all-mem (map-keys tmap) (del (del tmap "hclean") "f64clean"))))))
+               (t (xav-t2-drop-all-mem (map-keys tmap) (del (xav-t2-drop-hclean tmap) "f64clean"))))))
     (if (fx= mkind 4) (xav-t2-step-tok-x64-default ins idx t1) t1)))
 
 ;; Advance value-token map `tmap` across one x86-64 MIR instruction `ins` at `idx` using exact opcode semantics from
@@ -1556,10 +1587,10 @@
                      (put tmap "sp" (cat "fp:" (str (fx+ so 8)))))
                     (t tmap))))
            (put t1 (cat "g:" (str dst)) (cat "inst:" (str idx)))))
-        ;; rep movs/stos (54/55/243/244): arbitrary memory write -> drop m:*/hclean/f64clean and invalidate regs
+        ;; rep movs/stos (54/55/243/244): arbitrary memory write -> drop m:*/hclean/pc:*/f64clean and invalidate regs
         ((or (equal op 54) (equal op 55) (equal op 243) (equal op 244))
          (xav-t2-step-tok-x64-default ins idx
-           (xav-t2-drop-all-mem (map-keys tmap) (del (del tmap "hclean") "f64clean"))))
+           (xav-t2-drop-all-mem (map-keys tmap) (del (xav-t2-drop-hclean tmap) "f64clean"))))
         ;; mov r, imm64 (4 dst imm)
         ((and (equal op 4) (fx>= (xav-list-len ins) 3) (fixnump (nth 1 ins)) (numberp (nth 2 ins)))
          (put tmap (cat "g:" (str (nth 1 ins))) (cat "imm:" (str (nth 2 ins)))))
@@ -1654,7 +1685,7 @@
               (let ((mk (cat "m:" (str (fx+ boff (nth 3 ins))))))
                 (put tmap dk (if (has tmap mk) (get tmap mk) (cat "inst:" (str idx))))))
              ((and (xav-t2-heap-base-tok-p bt)
-                   (or (has tmap "hclean") (and (fx= (nth 3 ins) 3) (has tmap "f64clean"))))
+                   (or (has tmap "hclean") (and (fx= (nth 3 ins) 3) (has tmap "f64clean")) (has tmap (cat "pc:" bt))))
               (put tmap dk (cat "(load " bt " " (str (nth 3 ins)) ")")))
              (t (put tmap dk (cat "inst:" (str idx)))))))
         ;; All stores classified via xav-amir-mem-info (mkind 3/4/5/7), else default register invalidation
@@ -1776,9 +1807,9 @@
       ((or (fx= base 29) (fx= base 31))
        (xav-t2-drop-all-mem (map-keys tmap) tmap))
       ((and (not (fx= base 28)) (xav-t2-heap-base-tok-p bt))
-       (let ((t0 (del tmap "hclean")))
+       (let ((t0 (xav-t2-drop-hclean tmap)))
          (if (and (fx< lo 11) (fx< 3 hi) (not (xav-t2-fresh-alloc-tok-p bt))) (del t0 "f64clean") t0)))
-      (t (xav-t2-drop-all-mem (map-keys tmap) (del (del tmap "hclean") "f64clean"))))))
+      (t (xav-t2-drop-all-mem (map-keys tmap) (del (xav-t2-drop-hclean tmap) "f64clean"))))))
 
 ;; Step AArch64 `sub-i`/`add-i`/`add-i12`: propagate `fp:D±imm` (including `sp` updates) and exact TC catch-stack
 ;; offsets (`tc:off:D` -> `tc:catch` at `>= 8704`).
@@ -1914,7 +1945,7 @@
               (let ((lbl (sub bt 7 (len bt))))
                 (put tmap dk (if (has rmap lbl) (cat "imm:" (get rmap lbl)) bt))))
              ((and (xav-t2-heap-base-tok-p bt)
-                   (or (has tmap "hclean") (and (fx= (nth 3 ins) 3) (has tmap "f64clean"))))
+                   (or (has tmap "hclean") (and (fx= (nth 3 ins) 3) (has tmap "f64clean")) (has tmap (cat "pc:" bt))))
               (put tmap dk (cat "(load " bt " " (str (nth 3 ins)) ")")))
              (t (put tmap dk (cat "inst:" (str idx)))))))
         ((and (or (eq op 'ldp-off) (eq op 'ldp-d-off)) (fx>= (xav-list-len ins) 5)
@@ -1934,8 +1965,8 @@
                 (bt (if (fixnump b) (get-or tmap (cat "g:" (str b)) nil) nil))
                 (t1 (if (and (fixnump b) (not (fx= b 29)) (not (fx= b 31)) (not (fx= b 28))
                              (xav-t2-heap-base-tok-p bt))
-                      (del (del tmap "hclean") "f64clean")
-                      (xav-t2-drop-all-mem (map-keys tmap) (del (del tmap "hclean") "f64clean")))))
+                      (del (xav-t2-drop-hclean tmap) "f64clean")
+                      (xav-t2-drop-all-mem (map-keys tmap) (del (xav-t2-drop-hclean tmap) "f64clean")))))
            (xav-t2-step-tok-a64-default ins idx t1)))
         (t
          (bind (is-st base lo hi) (xav-t2-a64-store-span ins)
@@ -1957,15 +1988,23 @@
       (xav-t2-tmap-meet-cc2 (cdr ks) m1
         (if (and (xav-t2-cc-key-p k) (not (has m1 k))) (put acc k "?") acc)))))
 
-;; Meet two token maps `m1` and `m2`: keep `(k . v)` iff `k` is in both maps with equal value `v`, and poison any
-;; disagreeing or one-sided `"cc:C"` call ordinal to `"?"`.
+;; Meet two token maps `m1` and `m2`: keep equal `(k . v)`, join 2-way `(phi A B)` base tokens on value keys (minting
+;; `"pc:<phi>"` when neither side carried `phi` dirty), join `"us:*"` single-site call maps, and poison `"cc:C"` to `"?"`.
 (def- xav-t2-tmap-meet (ks m1 m2 acc)
   (if (not (pairp ks))
-    (xav-t2-tmap-meet-cc2 (map-keys m2) m1 acc)
+    (xav-t2-tmap-meet-us2 (map-keys m2) m1 m2 (xav-t2-tmap-meet-cc2 (map-keys m2) m1 acc))
     (let ((k (car ks)))
       (xav-t2-tmap-meet (cdr ks) m1 m2
         (cond
           ((and (has m2 k) (equal (get m1 k) (get m2 k))) (put acc k (get m1 k)))
+          ((xav-t2-us-key-p k) (put acc k (if (has m2 k) "!" (get m1 k))))
+          ((and (has m2 k) (xav-t2-val-key-p k))
+           (let ((j (xav-t2-phi-meet (get m1 k) (get m2 k))))
+             (if (stringp j)
+               (let ((a1 (put acc k j)))
+                 (if (and (xav-str-starts-with-p j "(phi ") (xav-t2-phi-can-mint-p m1 m2 j))
+                   (put a1 (cat "pc:" j) "1") a1))
+               acc)))
           ((xav-t2-cc-key-p k) (put acc k "?"))
           (t acc))))))
 
