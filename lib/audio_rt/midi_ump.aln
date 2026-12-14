@@ -409,10 +409,12 @@
 
   ;; Fail-closed reset of all slots (triggered if any slot generation or clock reaches `2^50`).
   (def- reset-all-slots ((st MpeAlloc)) -> MpeAlloc
-    (make-mpealloc (make-empty-slots (mpealloc-n-voices st) nil) (mpealloc-n-voices st) 0
-                   (mpealloc-lower-members st) (mpealloc-upper-members st)
-                   (make-f64-list 256 0.0 nil) (make-f64-list 256 0.0 nil) (make-f64-list 256 0.0 nil)
-                   (fx+ (mpealloc-rollovers st) 1)))
+    (let* ((raw-nv (mpealloc-n-voices st))
+           (nv (cond ((fx< raw-nv 1) 1) ((fx> raw-nv 128) 128) (t raw-nv))))
+      (make-mpealloc (make-empty-slots nv nil) nv 0
+                     (mpealloc-lower-members st) (mpealloc-upper-members st)
+                     (make-f64-list 256 0.0 nil) (make-f64-list 256 0.0 nil) (make-f64-list 256 0.0 nil)
+                     (fx+ (mpealloc-rollovers st) 1))))
 
   ;; Allocate or steal a slot for `(group, ch, note, vel)` with monotonic generation increment, finite velocity clamp,
   ;; and `2^50` rollover guard on both slot generation and allocator clock.

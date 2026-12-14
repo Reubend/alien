@@ -97,49 +97,53 @@
   ;; Return the lowercase SHA-256 hex digest of the standalone certificate artifact.
   (def bundle-cert-sha ((b ArtBundle)) -> str (ArtBundle-cert-sha b))
 
-  ;; Lowercase hex digit character for nibble 0..15.
-  (def- hex-nib ((v i64)) -> str (sub "0123456789abcdef" v (fx+ v 1)))
+  ;; Lowercase hex ASCII code for nibble 0..15.
+  (def- hex-byte ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
 
-  ;; Append hex bytes i..n-1 of raw digest d onto acc.
-  (def- bytes-to-hex ((d str) (i i64) (n i64) (acc str)) -> str
+  ;; Append hex bytes i..n-1 of raw digest d into strbuf sb in O(N).
+  (def- bytes-to-hex-sb ((d str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
-      acc
-      (let ((b (byte d i)))
-        (bytes-to-hex d (fx+ i 1) n (cat acc (hex-nib (fxshr b 4)) (hex-nib (fxand b 15)))))))
+      (strbuf-to-str sb)
+      (let* ((b (byte d i))
+             ((s1 !strbuf) (strbuf-push-byte! sb (hex-byte (fxshr b 4)))))
+        (bytes-to-hex-sb d (fx+ i 1) n (strbuf-push-byte! s1 (hex-byte (fxand b 15)))))))
 
   ;; Compute lowercase 64-char SHA-256 hex digest of `text`.
   (def sha256-hex ((text str)) -> str
-    (let ((d (sha256 text))) (bytes-to-hex d 0 (len d) "")))
+    (let ((d (sha256 text))) (bytes-to-hex-sb d 0 (len d) (strbuf-new (fxshl (len d) 1)))))
 
-  ;; Format a non-negative 60-bit fixnum as 16-digit lowercase hex (exact in JavaScript / JSON).
-  (def- u64-hex-loop ((v i64) (nib i64) (acc str)) -> str
+  ;; Format a non-negative 60-bit fixnum as 16-digit lowercase hex into strbuf sb.
+  (def- u64-hex-loop ((v i64) (nib i64) (sb !strbuf)) -> str
     (if (fx< nib 0)
-      acc
+      (strbuf-to-str sb)
       (let ((d (fxand (fxshr v (fx* nib 4)) 15)))
-        (u64-hex-loop v (fx- nib 1) (cat acc (hex-nib d))))))
+        (u64-hex-loop v (fx- nib 1) (strbuf-push-byte! sb (hex-byte d))))))
 
   ;; Format a non-negative integer as a 16-character lowercase hex string (`0x` omitted).
-  (def u64-hex ((v i64)) -> str (u64-hex-loop v 15 ""))
+  (def u64-hex ((v i64)) -> str (u64-hex-loop v 15 (strbuf-new 16)))
 
-  ;; Escape all JSON special and RFC 8259 control bytes (`< 0x20`, `"`, `\`) in s[i..n).
-  (def- json-esc ((s str) (i i64) (n i64) (acc str)) -> str
+  ;; Escape all JSON special and RFC 8259 control bytes (`< 0x20`, `"`, `\`) in s[i..n) into sb in O(N).
+  (def- json-esc ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
-      acc
+      (strbuf-to-str sb)
       (let ((b (byte s i)))
         (json-esc s (fx+ i 1) n
                   (cond
-                    ((fx= b 34) (cat acc "\\\""))
-                    ((fx= b 92) (cat acc "\\\\"))
-                    ((fx= b 8) (cat acc "\\b"))
-                    ((fx= b 12) (cat acc "\\f"))
-                    ((fx= b 10) (cat acc "\\n"))
-                    ((fx= b 13) (cat acc "\\r"))
-                    ((fx= b 9) (cat acc "\\t"))
-                    ((fx< b 32) (cat acc "\\u00" (hex-nib (fxshr b 4)) (hex-nib (fxand b 15))))
-                    (t (cat acc (sub s i (fx+ i 1)))))))))
+                    ((fx= b 34) (strbuf-push-str! sb "\\\""))
+                    ((fx= b 92) (strbuf-push-str! sb "\\\\"))
+                    ((fx= b 8) (strbuf-push-str! sb "\\b"))
+                    ((fx= b 12) (strbuf-push-str! sb "\\f"))
+                    ((fx= b 10) (strbuf-push-str! sb "\\n"))
+                    ((fx= b 13) (strbuf-push-str! sb "\\r"))
+                    ((fx= b 9) (strbuf-push-str! sb "\\t"))
+                    ((fx< b 32)
+                     (let* (((s1 !strbuf) (strbuf-push-str! sb "\\u00"))
+                            ((s2 !strbuf) (strbuf-push-byte! s1 (hex-byte (fxshr b 4)))))
+                       (strbuf-push-byte! s2 (hex-byte (fxand b 15)))))
+                    (t (strbuf-push-byte! sb b)))))))
 
   ;; Escape a string according to RFC 8259 section 7 (without outer quotes).
-  (def json-escape ((s str)) -> str (json-esc s 0 (len s) ""))
+  (def json-escape ((s str)) -> str (json-esc s 0 (len s) (strbuf-new (len s))))
 
   ;; Render a JSON string literal with full RFC 8259 escaping.
   (def- json-str ((s str)) -> str (cat "\"" (json-escape s) "\""))

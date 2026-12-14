@@ -418,7 +418,7 @@
                       (fxshl (byte bs (fx+ off 3)) 24)))))
 
   ;; Decode all 4-byte instructions in `text` into a vector of `A64Insn`.
-  (def- decode-loop ((text str) (i i64) (n i64) (v (vec A64Insn))) -> (vec A64Insn)
+  (def- decode-loop ((text str) (i i64) (n i64) (v (!vec A64Insn))) -> (vec A64Insn)
     (if (fx>= i n) v
       (decode-loop text (fx+ i 1) n (vec-set v i (decode-a64-word (rd-u32 text (fx* i 4)))))))
 

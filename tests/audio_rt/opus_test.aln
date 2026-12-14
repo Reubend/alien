@@ -751,13 +751,23 @@
                                        (res/err-p (ogg/ogg-mux-opus 1 312 48000 0 42 "v" (list pkt) 1152921504606846975)))))
                                (_ nil)))
                             (_ nil)))
+                (rc-forged-ok
+                  (let ((d-bad (rc/make-ecdec "" 0 10 0 0 0 0 0 128 0 0 0 nil))
+                        (e-big (rc/ec-enc-init 1000000000))
+                        (e-neg (rc/make-ecenc -5 0 (list 1 2) (list 3 4) 5 0 0 33 5 128 0 0 -1 nil)))
+                    (bind (vb _d2) (rc/ec-dec-bits d-bad 8)
+                      (bind (vs d3) (rc/ec-decode d-bad 16)
+                        (let ((d4 (rc/ec-dec-update d3 0 1 16)))
+                          (bind (bs-neg _e2) (rc/ec-enc-done e-neg)
+                            (and (fx= vb 0) (fx>= vs 0) (fx< vs 16) (fx>= (rc/ecdec-rng d4) 0)
+                                 (rc/ecenc-error e-big) (fx= (len bs-neg) 0))))))))
                 (silk-guard-ok
                   (let ((_se (senc/silk-enc-new 1 0)))
                     (and (fx= (st/silk-inv32-varq 100 16) 655)
                          (fx= (st/silk-div32-varq 100 10 -5) 0)
                          (fx= (st/silk-div32-varq 100 10 60) 2147483647)
                          (fx= (st/silk-div32-varq -1152921504606846976 10 0) -2147483647)))))
-           (and crc-safe head-safe mux-safe silk-guard-ok)))))
+           (and crc-safe head-safe mux-safe rc-forged-ok silk-guard-ok)))))
 
 ;; Run all 6 pure Opus test groups; returns `0` on full pass or 1-based failing group index.
 (def main () -> i64

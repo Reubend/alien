@@ -583,6 +583,49 @@
 (def- first-fail ((xs (list bool)) (i i64)) -> i64
   (cond ((null xs) 0) ((car xs) (first-fail (cdr xs) (fx+ i 1))) (t i)))
 
+;; Repeat `n` identical Wasm instructions onto `acc`.
+(def- rep-winsns ((n i64) (ins wd/WInsn) (acc (list wd/WInsn))) -> (list wd/WInsn)
+  (if (fx<= n 0) acc (rep-winsns (fx- n 1) ins (cons ins acc))))
+
+;; Fill `!vec` of `WInsn` from list `xs` in O(N).
+(def- mk-winsn-vec ((xs (list wd/WInsn)) (v (!vec wd/WInsn)) (i i64)) -> (vec wd/WInsn)
+  (if (null xs) v (mk-winsn-vec (cdr xs) (vec-set v i (car xs)) (fx+ i 1))))
+
+;; Build `n` pairs of `i32.const 1; local.set i` for sparse `lprov` stress testing.
+(def- rep-local-sets ((i i64) (n i64) (acc (list wd/WInsn))) -> (list wd/WInsn)
+  (if (fx>= i n) (reverse acc)
+    (rep-local-sets (fx+ i 1) n (cons (wd/WiLocalSet i) (cons (wd/WiI32Const 1 1) acc)))))
+
+;; Verify O(1)-stack `CStk`, O(N log N) loop-write havoc, and sparse `lprov` on deep/large hostile inputs.
+(def- test-hostile-o1-stack-and-linear-flow ((p sc/Program) (wml wl/WasmMemLayout)) -> bool
+  (let* ((ins-a (append (rep-winsns 5000 (wd/WiBlock (we/WT-VOID)) nil)
+                        (cons (wd/WiReturn) (rep-winsns 5001 (wd/WiEnd) nil))))
+         (va (mk-winsn-vec ins-a (vec-make (len ins-a) (wd/WiNop)) 0))
+         (ra (waf/audit-fn-flow "process" va (len ins-a) 1 p wml nil))
+         (ins-b (append (rep-winsns 10000 (wd/WiLoop (we/WT-VOID)) nil)
+                        (rep-winsns 10001 (wd/WiEnd) nil)))
+         (vb (mk-winsn-vec ins-b (vec-make (len ins-b) (wd/WiNop)) 0))
+         (rb (waf/audit-fn-flow "process" vb (len ins-b) 1 p wml nil))
+         (ins-c (append (list (wd/WiI32Const 1 1) (wd/WiIf (we/WT-VOID)))
+                        (append (rep-local-sets 0 2000 nil) (list (wd/WiEnd) (wd/WiEnd)))))
+         (vc (mk-winsn-vec ins-c (vec-make (len ins-c) (wd/WiNop)) 0))
+         (rc (waf/audit-fn-flow "process" vc (len ins-c) 50000 p wml nil))
+         ;; Dead write inside `if` followed by real loop write must still havoc local 0 (blocking unproven store)!
+         (waddr (fx+ (wl/wasmmemlayout-slab-base wml) 384))
+         (ins-d (list (wd/WiI32Const waddr waddr) (wd/WiLocalSet 0)
+                      (wd/WiI32Const 1 1) (wd/WiIf (we/WT-VOID))
+                      (wd/WiBr 0) (wd/WiI32Const waddr waddr) (wd/WiLocalSet 0) (wd/WiEnd)
+                      (wd/WiLoop (we/WT-VOID))
+                      (wd/WiLocalGet 0) (wd/WiI32Const 0 0) (wd/WiMemStore 54 2 0 4)
+                      (wd/WiI32Const 0 0) (wd/WiLocalSet 0)
+                      (wd/WiEnd) (wd/WiEnd)))
+         (vd (mk-winsn-vec ins-d (vec-make (len ins-d) (wd/WiNop)) 0))
+         (rd (waf/audit-fn-flow "process" vd (len ins-d) 4 p wml nil)))
+    (and (null (waf/flowres-errs ra))
+         (null (waf/flowres-errs rb))
+         (null (waf/flowres-errs rc))
+         (any-has (waf/flowres-errs rd) "unproven dynamic store"))))
+
 ;; Run all positive audits, negative controls, and WasmBundle checks.
 (def main () -> i64
   (let* ((gm (must-lower (kw1/w1-gain-mix-graph nil)))
@@ -618,5 +661,6 @@
         (any-has (wa/audit-wasm dv nil "bad") "decode failed")
         (any-has (wa/audit-wasm dv nil (sub dv-u 0 (fx- (len dv-u) 3))) "decode failed")
         (test-neg-memidx-reserved)
-        (test-wasm-bundle bq bq-f))
+        (test-wasm-bundle bq bq-f)
+        (test-hostile-o1-stack-and-linear-flow gm (wl/wasm-layout-of gm)))
       1)))

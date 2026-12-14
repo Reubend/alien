@@ -148,10 +148,18 @@
     (and (f64< (let ((d (f64- n-hi 5.0e160))) (if (f64< d 0.0) (f64- 0.0 d) d)) 1.0e146)
          (f64< (let ((d (f64- n-lo 5.0e-165))) (if (f64< d 0.0) (f64- 0.0 d) d)) 1.0e-179)
          (f64= n-0 0.0) (not (q/finite? n-inf)) (f64> n-inf 0.0) (not (f64= n-nan n-nan)))))
+;; Verify p3d-next-pow2 guards zero/negative caps and 61-bit shift wraps, and p3d-flat-sap rejects invalid bounds.
+(def- flat-sap-and-pow2-ok? () -> bool
+  (and (fx= (c/p3d-next-pow2 0 16) 16)
+       (fx= (c/p3d-next-pow2 -8 16) 16)
+       (fx= (c/p3d-next-pow2 1 1152921504606846975) 576460752303423488)
+       (r/err-p (c/p3d-flat-sap (f64-vec-make 0 0.0) (i32-vec-make 0 0) (f64-vec-make 0 0.0) -1 16 16 0))
+       (r/err-p (c/p3d-flat-sap (f64-vec-make 0 0.0) (i32-vec-make 0 0) (f64-vec-make 0 0.0) 4 16 16 0))))
 ;; Govern the pure process externally by a wall-time and peak-RSS gate.
 (def main () -> str
   (let* ((z (q/zero)) (b (ok (p/p3d-dynamic (c/Sphere 0.5) z (q/identity) z z 1.0 0.0 0.0)))
          (w (ok (p/p3d-new (vec b) (vec) z (c/p3d-default-limits)))))
-    (if (and (budgets b) (lazy-collider-check) (v3-norm-scale-ok?) (small-heap-grid-check 1024 32 8) (small-heap-grid-check 197 14 400))
+    (if (and (budgets b) (lazy-collider-check) (v3-norm-scale-ok?) (flat-sap-and-pow2-ok?)
+             (small-heap-grid-check 1024 32 8) (small-heap-grid-check 197 14 400))
       (cat "P3D_EDGE_OK trials=64000 rejected=58000 valid=" (str (campaign w b 0 53141416 0)) " raises=0 nonfinite=0")
       (error "physics3d budget regression"))))

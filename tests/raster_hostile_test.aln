@@ -704,6 +704,21 @@
                       ((res/Err _) nil)
                       ((res/Ok c2)
                        (fx> (r/color-r (r/canvas-pixel-at c2 19 10)) (r/color-r (r/canvas-pixel-at c2 10 10)))))))))))
+      (no-raise! "forged make-edges with short data or wrapping count fails closed instead of OOB"
+        (lambda () -> bool
+          (let* ((clip (r/clip-full 16 16))
+                 (pt (r/paint-solid (r/rgba 255 0 0 255)))
+                 (ed-empty (rp/make-edges (f64-vec-make 0 0.0) 10 0.0 0.0 16.0 16.0))
+                 (ed-short (rp/make-edges (f64-vec-make 9 0.0) 5 0.0 0.0 16.0 16.0))
+                 (ed-wrap (rp/make-edges (f64-vec-make 9 0.0) 1152921504606846975 0.0 0.0 16.0 16.0))
+                 ((px0 !i32-vec) (rs/px32-make 16 16 (r/rgba 0 0 0 255)))
+                 ((px1 !i32-vec) (rs/px32-fill-edges px0 16 16 clip ed-empty 'nonzero pt))
+                 ((px2 !i32-vec) (rs/px32-fill-edges px1 16 16 clip ed-short 'nonzero pt))
+                 ((px3 !i32-vec) (rs/px32-fill-edges px2 16 16 clip ed-wrap 'nonzero pt))
+                 ((b0 !u8-vec) (r/buf-make 16 16))
+                 ((b1 !u8-vec) (r/buf-fill-path b0 16 16 clip ed-empty 'nonzero pt))
+                 ((b2 !u8-vec) (r/buf-stroke-path b1 16 16 clip ed-wrap pt)))
+            (and (fx= (i32-vec-len px3) 256) (fx= (u8-vec-len b2) 1024)))))
       (no-raise! "forged make-ttflimits depth=200 clamps to 32 and decodes depth-32 compound glyph in O(1) stack"
         (lambda () -> bool
           (let ((forged (ttf/make-ttflimits 33554432 128 65536 4096 65536 200 1000)))

@@ -12,6 +12,8 @@
 (import audio_rt.kernels_w2 :as kw2)
 (import audio_rt.kernels_w4 :as kw4)
 (import audio_rt.x64_dec :as dec)
+(import audio_rt.x64_obj_elf :as oe)
+(import audio_rt.x64_obj_coff :as oc)
 (import audio_rt.x64_obj_coff_dec :as cd)
 (import audio_rt.emit_x64 :as ex64)
 (import audio_rt.x64_audit :as au)
@@ -660,6 +662,15 @@
     ((res/Err _) t)
     ((res/Ok _) nil)))
 
+;; Verify `audit-x64-coff` stays O(N log N) on large `nop`/`ret` COFF bodies without quadratic `(nth idx insns)` scans.
+(def- t-coff-audit-linear-guards () -> bool
+  (let* ((p (kw1/w1-gain-mix nil))
+         (body (strbuf-to-str (strbuf-push-byte! (push-rep-b (strbuf-new 6001) 144 6000) 195)))
+         (s1 (list (oe/make-objsym "adsp_w1_gain_mix_process" 1 0 (len body) t))))
+    (match (oc/emit-x64-coff-reloc body "" 16 s1 nil nil)
+      ((res/Ok bs) (not (null (au/audit-x64-coff p bs))))
+      (_ nil))))
+
 ;; Entry point: run positive audits, unwind walker, all negative mutants, bomb guards, and optional `lld-link` cross-link.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((r1 (if (t-positive-audits) 0 (progn (print-err "[FAIL] x64_coff_test: positive audits") 1)))
@@ -667,5 +678,6 @@
          (r3 (if (t-negative-mutants) 0 (progn (print-err "[FAIL] x64_coff_test: negative mutants") 1)))
          (r3b (if (t-unwind-wrap-guard) 0 (progn (print-err "[FAIL] x64_coff_test: unwind 61-bit wrap guard") 1)))
          (r3c (if (t-coff-bomb-guards) 0 (progn (print-err "[FAIL] x64_coff_test: COFF alloc/O(N^2) bomb guards") 1)))
+         (r3d (if (t-coff-audit-linear-guards) 0 (progn (print-err "[FAIL] x64_coff_test: COFF linear audit guards") 1)))
          (r4 (t-optional-lld-link)))
-    (fx+ r1 (fx+ r2 (fx+ r3 (fx+ r3b (fx+ r3c r4)))))))
+    (fx+ r1 (fx+ r2 (fx+ r3 (fx+ r3b (fx+ r3c (fx+ r3d r4))))))))

@@ -1351,6 +1351,25 @@
                      (_ nil))))
     (and ok-stag ok-exact ok-shnum)))
 
+;; Append `n` copies of byte `b` onto `sb`.
+(def- push-rep-x64-b ((sb !strbuf) (b i64) (n i64)) -> !strbuf
+  (if (fx<= n 0) sb (push-rep-x64-b (strbuf-push-byte! sb b) b (fx- n 1))))
+
+;; Verify `audit-x64-elf` stays O(N log N) on large `nop`/`ret` bodies without quadratic `(nth idx insns)` scans.
+(def- t-x64-audit-linear-guards () -> bool
+  (let* ((p (kw1/w1-gain-mix nil))
+         (body-nop (strbuf-to-str (strbuf-push-byte! (push-rep-x64-b (strbuf-new 10001) 144 10000) 195)))
+         (body-ret (strbuf-to-str (push-rep-x64-b (strbuf-new 2000) 195 2000)))
+         (s1 (list (oe/make-objsym "adsp_w1_gain_mix_process" 1 0 (len body-nop) t)))
+         (s2 (list (oe/make-objsym "adsp_w1_gain_mix_process" 1 0 (len body-ret) t)))
+         (ok1 (match (oe/emit-x64-elf64-reloc body-nop "" 16 s1 nil)
+                ((res/Ok bs) (not (null (au/audit-x64-elf p bs))))
+                (_ nil)))
+         (ok2 (match (oe/emit-x64-elf64-reloc body-ret "" 16 s2 nil)
+                ((res/Ok bs) (not (null (au/audit-x64-elf p bs))))
+                (_ nil))))
+    (and ok1 ok2)))
+
 ;; Entry point: returns 0 on full pass, or bitmask of failed suites.
 (def main () -> i64
   (let ((r0 (if (t-positive-audits) 0 1))
@@ -1367,5 +1386,6 @@
         (r11 (if (t-mutants-ymm256) 0 2048))
         (r12 (if (t-ymm-widen-soundness) 0 4096))
         (r13 (if (t-bulk-readout-soundness) 0 8192))
-        (r14 (if (t-x64-obj-dec-bomb-guards) 0 16384)))
-    (fxor r0 (fxor r1 (fxor r2 (fxor r3 (fxor r4 (fxor r5 (fxor r6 (fxor r7 (fxor r8 (fxor r9 (fxor r10 (fxor r11 (fxor r12 (fxor r13 r14))))))))))))))))
+        (r14 (if (t-x64-obj-dec-bomb-guards) 0 16384))
+        (r15 (if (t-x64-audit-linear-guards) 0 32768)))
+    (fxor r0 (fxor r1 (fxor r2 (fxor r3 (fxor r4 (fxor r5 (fxor r6 (fxor r7 (fxor r8 (fxor r9 (fxor r10 (fxor r11 (fxor r12 (fxor r13 (fxor r14 r15)))))))))))))))))

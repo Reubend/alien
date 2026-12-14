@@ -504,17 +504,30 @@
          (fx= (dec/decinsn-mem-disp i) disp) (fx= (dec/decinsn-width i) 16)
          (fx= (dec/decinsn-dst i) reg)))
 
+  ;; Fill `!vec` of decoded instructions from linked list `insns` in O(N).
+  (def- fill-insn-vec ((xs (list dec/DecInsn)) (v (!vec dec/DecInsn)) (i i64)) -> (vec dec/DecInsn)
+    (if (null xs) v (fill-insn-vec (cdr xs) (vec-set v i (car xs)) (fx+ i 1))))
+
+  ;; Convert decoded instruction list to an O(1)-indexed vector (returns empty vec for `nil`).
+  (def- insns-to-vec ((xs (list dec/DecInsn))) -> (vec dec/DecInsn)
+    (if (null xs) (vec)
+      (fill-insn-vec xs (vec-make (len xs) (car xs)) 0)))
+
+  ;; Build O(1) lookup set `ret-idx -> t` from `ret-idxs`.
+  (def- build-ret-set ((rs (list i64)) (acc (map i64 bool))) -> (map i64 bool)
+    (if (null rs) acc (build-ret-set (cdr rs) (map-put acc (car rs) t))))
+
   ;; Check 10 consecutive XMM saves `xmm6..15` at `insns[base..base+9]`.
   (def- check-xmm-saves ((insns (list dec/DecInsn)) (base i64) (k i64)) -> bool
     (if (fx>= k 10) t
       (and (is-xmm-save-p (nth (fx+ base k) insns) (fx+ 6 k) (fx+ 64 (fx* k 16)))
            (check-xmm-saves insns base (fx+ k 1)))))
 
-  ;; Check 10 consecutive XMM restores `xmm6..15` at `insns[base..base+9]`.
-  (def- check-xmm-rests ((insns (list dec/DecInsn)) (base i64) (k i64)) -> bool
+  ;; Check 10 consecutive XMM restores `xmm6..15` at `iv[base..base+9]` in O(1) per lane.
+  (def- check-xmm-rests ((iv (vec dec/DecInsn)) (base i64) (k i64)) -> bool
     (if (fx>= k 10) t
-      (and (is-xmm-rest-p (nth (fx+ base k) insns) (fx+ 6 k) (fx+ 64 (fx* k 16)))
-           (check-xmm-rests insns base (fx+ k 1)))))
+      (and (is-xmm-rest-p (at iv (fx+ base k)) (fx+ 6 k) (fx+ 64 (fx* k 16)))
+           (check-xmm-rests iv base (fx+ k 1)))))
 
   ;; Verify frozen Win64 prologue (`push rbp; sub rsp, frame; 7 GPR saves; 10 XMM saves if FP`), returning `(frame . errs)`.
   (def- audit-win64-prologue ((nm str) (insns (list dec/DecInsn)) (is-fp bool)) -> (pair i64 (list str))
@@ -550,55 +563,69 @@
       (find-ret-indices (cdr insns) (fx+ idx 1)
                         (if (fx= (dec/decinsn-op (car insns)) (dec/OP-RET)) (cons idx acc) acc))))
 
-  ;; Collect `(start-pc . ret-pc)` epilogue spans backing off `k` instructions before each `ret`.
-  (def- collect-ep-spans ((insns (list dec/DecInsn)) (ret-idxs (list i64)) (k i64)
-                          (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
-    (if (null ret-idxs) acc
+  ;; Pack ascending `(start-pc, ret-pc)` epilogue spans into a flat `i64-vec` in O(m).
+  (def- pack-ep-spans ((iv (vec dec/DecInsn)) (ret-idxs (list i64)) (k i64) (j i64)
+                       (out !i64-vec)) -> (pair i64-vec i64)
+    (if (null ret-idxs) (cons out j)
       (let ((ri (car ret-idxs)))
         (if (fx>= ri k)
-          (collect-ep-spans insns (cdr ret-idxs) k
-            (cons (cons (dec/decinsn-off (nth (fx- ri k) insns)) (dec/decinsn-off (nth ri insns))) acc))
-          (collect-ep-spans insns (cdr ret-idxs) k acc)))))
+          (let ((o (fxshl j 1)))
+            (pack-ep-spans iv (cdr ret-idxs) k (fx+ j 1)
+              (i64-vec-set (i64-vec-set out o (dec/decinsn-off (at iv (fx- ri k))))
+                           (fx+ o 1) (dec/decinsn-off (at iv ri)))))
+          (pack-ep-spans iv (cdr ret-idxs) k j out)))))
 
-  ;; True when `pc` falls strictly inside `(lo, hi]` for any span.
-  (def- hits-open-closed-p ((pc i64) (spans (list (pair i64 i64)))) -> bool
-    (cond ((null spans) nil)
-          ((and (fx> pc (car (car spans))) (fx<= pc (cdr (car spans)))) t)
-          (t (hits-open-closed-p pc (cdr spans)))))
+  ;; Collect monotone packed `(start-pc, ret-pc)` epilogue spans backing off `k` instructions before each `ret`.
+  (def- collect-ep-spans ((iv (vec dec/DecInsn)) (ret-idxs (list i64)) (k i64)) -> (pair i64-vec i64)
+    (pack-ep-spans iv ret-idxs k 0 (i64-vec-make (fxshl (len ret-idxs) 1) 0)))
+
+  ;; Binary search largest index `j in [0, m)` with `lo[j] < pc` (or `-1` if none).
+  (def- bsearch-span-lo ((spans i64-vec) (pc i64) (lo i64) (hi i64)) -> i64
+    (if (fx>= lo hi) (fx- lo 1)
+      (let ((mid (fx+ lo (fxshr (fx- hi lo) 1))))
+        (if (fx< (i64-vec-ref spans (fxshl mid 1)) pc)
+          (bsearch-span-lo spans pc (fx+ mid 1) hi)
+          (bsearch-span-lo spans pc lo mid)))))
+
+  ;; True when `pc` falls strictly inside `(lo, hi]` for any monotone span in packed `spans` (O(log m)).
+  (def- hits-open-closed-p ((pc i64) (spans i64-vec) (m i64)) -> bool
+    (if (fx<= m 0) nil
+      (let ((j (bsearch-span-lo spans pc 0 m)))
+        (and (fx>= j 0) (fx<= pc (i64-vec-ref spans (fx+ (fxshl j 1) 1)))))))
 
   ;; Reject any jump landing inside the middle of an epilogue.
-  (def- audit-no-mid-ep-jumps ((nm str) (insns (list dec/DecInsn)) (ep-spans (list (pair i64 i64)))
+  (def- audit-no-mid-ep-jumps ((nm str) (insns (list dec/DecInsn)) (ep-spans i64-vec) (m i64)
                                (errs (list str))) -> (list str)
     (if (null insns) errs
       (let* ((i (car insns)) (op (dec/decinsn-op i)))
         (if (and (or (fx= op (dec/OP-JMP)) (fx= op (dec/OP-JCC)))
-                 (hits-open-closed-p (dec/decinsn-target i) ep-spans))
-          (audit-no-mid-ep-jumps nm (cdr insns) ep-spans
+                 (hits-open-closed-p (dec/decinsn-target i) ep-spans m))
+          (audit-no-mid-ep-jumps nm (cdr insns) ep-spans m
             (cons (cat "x64_audit_coff: mid-epilogue jump in " nm " at " (str (dec/decinsn-off i))) errs))
-          (audit-no-mid-ep-jumps nm (cdr insns) ep-spans errs)))))
+          (audit-no-mid-ep-jumps nm (cdr insns) ep-spans m errs)))))
 
-  ;; Check 7 GPR restores + `add rsp, fbytes` + `pop rbp` ending right before `ret` at `ri`.
-  (def- ok-nonfp-tail-p ((insns (list dec/DecInsn)) (ri i64) (fbytes i64)) -> bool
+  ;; Check 7 GPR restores + `add rsp, fbytes` + `pop rbp` ending right before `ret` at `ri` in O(1).
+  (def- ok-nonfp-tail-p ((iv (vec dec/DecInsn)) (ri i64) (fbytes i64)) -> bool
     (and (fx>= ri 9)
-         (is-gpr-rest-p (nth (fx- ri 9) insns) 3 0)
-         (is-gpr-rest-p (nth (fx- ri 8) insns) 7 8)
-         (is-gpr-rest-p (nth (fx- ri 7) insns) 6 16)
-         (is-gpr-rest-p (nth (fx- ri 6) insns) 12 24)
-         (is-gpr-rest-p (nth (fx- ri 5) insns) 13 32)
-         (is-gpr-rest-p (nth (fx- ri 4) insns) 14 40)
-         (is-gpr-rest-p (nth (fx- ri 3) insns) 15 48)
-         (let ((iad (nth (fx- ri 2) insns)) (ipop (nth (fx- ri 1) insns)))
+         (is-gpr-rest-p (at iv (fx- ri 9)) 3 0)
+         (is-gpr-rest-p (at iv (fx- ri 8)) 7 8)
+         (is-gpr-rest-p (at iv (fx- ri 7)) 6 16)
+         (is-gpr-rest-p (at iv (fx- ri 6)) 12 24)
+         (is-gpr-rest-p (at iv (fx- ri 5)) 13 32)
+         (is-gpr-rest-p (at iv (fx- ri 4)) 14 40)
+         (is-gpr-rest-p (at iv (fx- ri 3)) 15 48)
+         (let ((iad (at iv (fx- ri 2))) (ipop (at iv (fx- ri 1))))
            (and (fx= (dec/decinsn-op iad) (dec/OP-ALU)) (not (dec/decinsn-has-mem iad))
                 (fx= (dec/decinsn-subop iad) 0) (fx= (dec/decinsn-width iad) 8)
                 (fx= (dec/decinsn-dst iad) 4) (fx= (dec/decinsn-imm iad) fbytes)
                 (fx= (dec/decinsn-op ipop) (dec/OP-POP)) (fx= (dec/decinsn-dst ipop) 5)))))
 
-  ;; Audit Win64 FP entry MXCSR setup (`insns[19..24]`), zero mid-body `vldmxcsr`, and full 21-insn FP epilogue
+  ;; Audit Win64 FP entry MXCSR setup (`iv[19..24]`), zero mid-body `vldmxcsr`, and full 21-insn FP epilogue
   ;; (`10x vmovdqa xmm6..15 -> vzeroupper -> vldmxcsr [rsp+56] -> 7 GPRs -> add rsp -> pop rbp -> ret`).
-  (def- audit-win64-fp-mxcsr-exits ((nm str) (insns (list dec/DecInsn)) (rel-map (map i64 cd/CoffDecRel))
-                                    (fbytes i64) (ret-idxs (list i64))) -> (list str)
-    (let* ((i19 (nth 19 insns)) (i20 (nth 20 insns)) (i21 (nth 21 insns))
-           (i22 (nth 22 insns)) (i23 (nth 23 insns)) (i24 (nth 24 insns))
+  (def- audit-win64-fp-mxcsr-exits ((nm str) (insns (list dec/DecInsn)) (iv (vec dec/DecInsn))
+                                    (rel-map (map i64 cd/CoffDecRel)) (fbytes i64) (ret-idxs (list i64))) -> (list str)
+    (let* ((i19 (at iv 19)) (i20 (at iv 20)) (i21 (at iv 21))
+           (i22 (at iv 22)) (i23 (at iv 23)) (i24 (at iv 24))
            (r24 (map-get rel-map (dec/decinsn-disp-off i24)))
            (ok-mx (and (fx= (dec/decinsn-op i19) (dec/OP-VSTMXCSR)) (fx= (dec/decinsn-mem-base i19) 4)
                        (fx= (dec/decinsn-mem-disp i19) (rt/WIN64-MXCSR-OFF))
@@ -614,47 +641,49 @@
                        (fx= (dec/decinsn-op i24) (dec/OP-VLDMXCSR)) (fx= (dec/decinsn-mem-base i24) -2)
                        (not (null r24)) (equal (cd/coffdecrel-sym-name r24) "Lx64_mxcsr_1f80")))
            (e0 (if ok-mx nil (list (cat "x64_audit_coff: invalid Win64 MXCSR setup in " nm))))
-           (e1 (audit-win64-fp-exits-loop nm insns 0 (len insns) fbytes nil))
-           (e2 (audit-no-mid-ep-jumps nm insns (collect-ep-spans insns ret-idxs 21 nil) nil)))
+           (e1 (audit-win64-fp-exits-loop nm iv 0 (len iv) fbytes nil))
+           (ep (collect-ep-spans iv ret-idxs 21))
+           (e2 (audit-no-mid-ep-jumps nm insns (car ep) (cdr ep) nil)))
       (append e0 (append e1 e2))))
 
-  ;; Check every `ret` and `vldmxcsr` inside a Win64 FP entry.
-  (def- audit-win64-fp-exits-loop ((nm str) (insns (list dec/DecInsn)) (idx i64) (n i64)
+  ;; Check every `ret` and `vldmxcsr` inside a Win64 FP entry in O(N).
+  (def- audit-win64-fp-exits-loop ((nm str) (iv (vec dec/DecInsn)) (idx i64) (n i64)
                                    (fbytes i64) (errs (list str))) -> (list str)
     (if (fx>= idx n) errs
-      (let* ((ins (nth idx insns)) (op (dec/decinsn-op ins))
+      (let* ((ins (at iv idx)) (op (dec/decinsn-op ins))
              (e (cond
                   ((fx= op (dec/OP-RET))
                    (if (and (fx>= idx 21)
-                            (check-xmm-rests insns (fx- idx 21) 0)
-                            (fx= (dec/decinsn-op (nth (fx- idx 11) insns)) (dec/OP-VZEROUPPER))
-                            (let ((ild (nth (fx- idx 10) insns)))
+                            (check-xmm-rests iv (fx- idx 21) 0)
+                            (fx= (dec/decinsn-op (at iv (fx- idx 11))) (dec/OP-VZEROUPPER))
+                            (let ((ild (at iv (fx- idx 10))))
                               (and (fx= (dec/decinsn-op ild) (dec/OP-VLDMXCSR)) (dec/decinsn-has-mem ild)
                                    (fx= (dec/decinsn-mem-base ild) 4) (fx= (dec/decinsn-mem-idx ild) -1)
                                    (fx= (dec/decinsn-mem-disp ild) (rt/WIN64-MXCSR-OFF))))
-                            (ok-nonfp-tail-p insns idx fbytes))
+                            (ok-nonfp-tail-p iv idx fbytes))
                      "" (cat "x64_audit_coff: Win64 FP exit missing xmm6..15/vzeroupper/MXCSR/GPR restore in " nm)))
                   ((and (fx= op (dec/OP-VLDMXCSR)) (not (fx= idx 24)))
-                   (if (and (fx< (fx+ idx 10) n) (fx= (dec/decinsn-op (nth (fx+ idx 10) insns)) (dec/OP-RET))
+                   (if (and (fx< (fx+ idx 10) n) (fx= (dec/decinsn-op (at iv (fx+ idx 10))) (dec/OP-RET))
                             (dec/decinsn-has-mem ins) (fx= (dec/decinsn-mem-base ins) 4)
                             (fx= (dec/decinsn-mem-idx ins) -1) (fx= (dec/decinsn-mem-disp ins) (rt/WIN64-MXCSR-OFF)))
                      "" (cat "x64_audit_coff: forbidden mid-body vldmxcsr in " nm " at " (str (dec/decinsn-off ins)))))
                   (t ""))))
-        (audit-win64-fp-exits-loop nm insns (fx+ idx 1) n fbytes (add-err errs e)))))
+        (audit-win64-fp-exits-loop nm iv (fx+ idx 1) n fbytes (add-err errs e)))))
 
   ;; Audit Win64 non-FP entry exits (`7 GPRs -> add rsp -> pop rbp -> ret`, zero FP/VEX, zero mid-epilogue jumps).
-  (def- audit-win64-nonfp-exits ((nm str) (insns (list dec/DecInsn)) (idx i64) (n i64)
+  (def- audit-win64-nonfp-exits ((nm str) (insns (list dec/DecInsn)) (iv (vec dec/DecInsn)) (idx i64) (n i64)
                                  (fbytes i64) (ret-idxs (list i64)) (errs (list str))) -> (list str)
     (if (fx>= idx n)
-      (audit-no-mid-ep-jumps nm insns (collect-ep-spans insns ret-idxs 9 nil) errs)
-      (let* ((ins (nth idx insns))
+      (let ((ep (collect-ep-spans iv ret-idxs 9)))
+        (audit-no-mid-ep-jumps nm insns (car ep) (cdr ep) errs))
+      (let* ((ins (at iv idx))
              (e (cond
                   ((or (dec/decinsn-is-fp ins) (dec/decinsn-is-vex ins))
                    (cat "x64_audit_coff: forbidden FP/VEX in non-FP entry " nm))
-                  ((and (fx= (dec/decinsn-op ins) (dec/OP-RET)) (not (ok-nonfp-tail-p insns idx fbytes)))
+                  ((and (fx= (dec/decinsn-op ins) (dec/OP-RET)) (not (ok-nonfp-tail-p iv idx fbytes)))
                    (cat "x64_audit_coff: Win64 non-FP exit missing GPR/rsp/rbp restore in " nm))
                   (t ""))))
-        (audit-win64-nonfp-exits nm insns (fx+ idx 1) n fbytes ret-idxs (add-err errs e)))))
+        (audit-win64-nonfp-exits nm insns iv (fx+ idx 1) n fbytes ret-idxs (add-err errs e)))))
 
   ;; True when instruction `i` writes GPR `decinsn-dst`.
   (def- writes-gpr-p ((i dec/DecInsn)) -> bool
@@ -686,15 +715,15 @@
   ;; Win64 full stack safety audit: protects `[0..223]` (FP) or `[0..55]` (non-FP), forbids red-zone,
   ;; `lea [rsp]`, SIB `[rsp+idx]`, `[rbp+k]`, mid-body push/pop, and `rsp`/`rbp`/`rbx` corruption!
   (def- audit-win64-stack ((nm str) (insns (list dec/DecInsn)) (idx i64) (fbytes i64) (is-fp bool)
-                           (ret-idxs (list i64)) (rcx-mod bool) (rbx-init bool) (errs (list str))) -> (list str)
+                           (ret-set (map i64 bool)) (rcx-mod bool) (rbx-init bool) (errs (list str))) -> (list str)
     (if (null insns) errs
       (let* ((i (car insns))
              (op (dec/decinsn-op i))
              (prot-end (if is-fp 224 56))
              (pro-end-idx (if is-fp 19 9))
-             (in-ep-add (not (null (member (fx+ idx 2) ret-idxs))))
-             (in-ep-pop (not (null (member (fx+ idx 1) ret-idxs))))
-             (in-ep-rbx (not (null (member (fx+ idx 9) ret-idxs))))
+             (in-ep-add (not (null (map-get ret-set (fx+ idx 2)))))
+             (in-ep-pop (not (null (map-get ret-set (fx+ idx 1)))))
+             (in-ep-rbx (not (null (map-get ret-set (fx+ idx 9)))))
              (is-rbx-init (and (not rbx-init) (not rcx-mod) (fx<= idx 28) (fx= op (dec/OP-MOV))
                                (not (dec/decinsn-has-mem i)) (fx= (dec/decinsn-dst i) 3)
                                (fx= (dec/decinsn-src1 i) 1) (fx= (dec/decinsn-width i) 8)))
@@ -728,7 +757,7 @@
                         (cat "x64_audit_coff: write into protected Win64 save slot [rsp+" (str d) "] in " nm))
                        (t ""))))
                   (t ""))))
-        (audit-win64-stack nm (cdr insns) (fx+ idx 1) fbytes is-fp ret-idxs rcx-mod1 rbx-init1 (add-err errs e)))))
+        (audit-win64-stack nm (cdr insns) (fx+ idx 1) fbytes is-fp ret-set rcx-mod1 rbx-init1 (add-err errs e)))))
 
   ;; ---- Getters, Win64 Argument Roles, CFG/IDIV & Section 6.6 Checks ----
 
@@ -845,7 +874,7 @@
   ;; Verify Win64 `_process`/`_process_interleaved` arg binding (`rbx=rcx, r12=rdx, r13=r8, r14d=r9d` at `insns[25..28]`),
   ;; immutable ABI base registers, host guards, base-register role checking, and `cons@256`/`pos@260` publication!
   (def- audit-win64-proc ((nm str) (p sc/Program) (insns (list dec/DecInsn))
-                          (rel-map (map i64 cd/CoffDecRel)) (ret-idxs (list i64))
+                          (rel-map (map i64 cd/CoffDecRel)) (ret-set (map i64 bool))
                           (interleaved bool)) -> (list str)
     (let* ((ok-bind (and (fx>= (len insns) 29)
                          (let ((a0 (nth 25 insns)) (a1 (nth 26 insns)) (a2 (nth 27 insns)) (a3 (nth 28 insns)))
@@ -858,7 +887,7 @@
                                 (fx= (dec/decinsn-op a3) (dec/OP-MOV)) (not (dec/decinsn-has-mem a3))
                                 (fx= (dec/decinsn-dst a3) 14) (fx= (dec/decinsn-src1 a3) 9) (fx= (dec/decinsn-width a3) 4)))))
            (e0 (if ok-bind nil (list (cat "x64_audit_coff: missing Win64 ABI arg bind rbx/r12/r13/r14 in " nm))))
-           (e1 (check-win64-abi-const nm insns 0 ret-idxs nil))
+           (e1 (check-win64-abi-const nm insns 0 ret-set nil))
            (e2 (audit-proc-guards nm p insns))
            (ro-spans (ro-slab-spans p (ir/kernel-regions (sc/program-kernel p)) nil))
            (e3 (audit-proc-mem-and-pub nm p insns rel-map ro-spans interleaved)))
@@ -866,18 +895,18 @@
 
   ;; Reject mid-body writes to `rbx/r12/r13/r14` outside `insns[25..28]` and Win64 epilogue restores.
   (def- check-win64-abi-const ((nm str) (insns (list dec/DecInsn)) (idx i64)
-                               (ret-idxs (list i64)) (errs (list str))) -> (list str)
+                               (ret-set (map i64 bool)) (errs (list str))) -> (list str)
     (if (null insns) errs
       (let* ((i (car insns)) (dst (dec/decinsn-dst i))
              (is-abi (or (fx= dst 3) (fx= dst 12) (fx= dst 13) (fx= dst 14)))
-             (in-ep (or (not (null (member (fx+ idx 9) ret-idxs)))
-                        (not (null (member (fx+ idx 6) ret-idxs)))
-                        (not (null (member (fx+ idx 5) ret-idxs)))
-                        (not (null (member (fx+ idx 4) ret-idxs)))))
+             (in-ep (or (not (null (map-get ret-set (fx+ idx 9))))
+                        (not (null (map-get ret-set (fx+ idx 6))))
+                        (not (null (map-get ret-set (fx+ idx 5))))
+                        (not (null (map-get ret-set (fx+ idx 4))))))
              (in-bind (and (fx>= idx 25) (fx<= idx 28)))
              (e (if (and is-abi (writes-gpr-p i) (not in-bind) (not in-ep))
                   (cat "x64_audit_coff: mid-body write to ABI base reg " (str dst) " in " nm) "")))
-        (check-win64-abi-const nm (cdr insns) (fx+ idx 1) ret-idxs (add-err errs e)))))
+        (check-win64-abi-const nm (cdr insns) (fx+ idx 1) ret-set (add-err errs e)))))
 
   ;; Find index of first memory access using base register `reg`, or `len` if none.
   (def- first-base-io-idx ((insns (list dec/DecInsn)) (reg i64) (idx i64)) -> i64
@@ -1262,17 +1291,33 @@
   (def- build-off-idx ((insns (list dec/DecInsn)) (i i64) (acc (map i64 i64))) -> (map i64 i64)
     (if (null insns) acc (build-off-idx (cdr insns) (fx+ i 1) (map-put acc (dec/decinsn-off (car insns)) i))))
 
-  ;; Check loop `[lo, hi]` has advancing non-`rsp` step, `cmp`/`test`, and exit `jcc`.
-  (def- loop-has-progress-p ((insns (list dec/DecInsn)) (i i64) (hi i64)
-                             (has-step bool) (has-cmp bool) (has-exit bool) (end-off i64)) -> bool
-    (if (fx> i hi) (and has-step has-cmp has-exit)
-      (let* ((ins (nth i insns)) (op (dec/decinsn-op ins))
-             (s1 (or has-step (and (fx= op (dec/OP-ALU)) (or (fx= (dec/decinsn-subop ins) 0) (fx= (dec/decinsn-subop ins) 5))
-                                   (not (fx= (dec/decinsn-dst ins) 4)))))
-             (c1 (or has-cmp (fx= op (dec/OP-CMP)) (fx= op (dec/OP-TEST))))
-             (x1 (or has-exit (and (fx= op (dec/OP-JCC)) (or (fx> (dec/decinsn-target ins) end-off)
-                                                             (fx= (dec/decinsn-off ins) end-off))))))
-        (loop-has-progress-p insns (fx+ i 1) hi s1 c1 x1 end-off))))
+  ;; Precompute prefix sums of non-`rsp` `add`/`sub` steps and `cmp`/`test` instructions over `iv[0..n)`.
+  (def- build-loop-prefs ((iv (vec dec/DecInsn)) (i i64) (n i64) (ps !i32-vec) (pc !i32-vec))
+      -> (pair i32-vec i32-vec)
+    (if (fx>= i n) (cons ps pc)
+      (let* ((ins (at iv i)) (op (dec/decinsn-op ins))
+             (is-st (and (fx= op (dec/OP-ALU)) (or (fx= (dec/decinsn-subop ins) 0) (fx= (dec/decinsn-subop ins) 5))
+                         (not (fx= (dec/decinsn-dst ins) 4))))
+             (is-cm (or (fx= op (dec/OP-CMP)) (fx= op (dec/OP-TEST))))
+             (s1 (fx+ (i32-vec-ref ps i) (if is-st 1 0)))
+             (c1 (fx+ (i32-vec-ref pc i) (if is-cm 1 0))))
+        (build-loop-prefs iv (fx+ i 1) n (i32-vec-set ps (fx+ i 1) s1) (i32-vec-set pc (fx+ i 1) c1)))))
+
+  ;; True when range `iv[i..hi]` contains an exit `jcc` past `end-off` or at `end-off`.
+  (def- loop-has-exit-jcc-p ((iv (vec dec/DecInsn)) (i i64) (hi i64) (end-off i64)) -> bool
+    (if (fx> i hi) nil
+      (let ((ins (at iv i)))
+        (if (and (fx= (dec/decinsn-op ins) (dec/OP-JCC))
+                 (or (fx> (dec/decinsn-target ins) end-off) (fx= (dec/decinsn-off ins) end-off)))
+          t
+          (loop-has-exit-jcc-p iv (fx+ i 1) hi end-off)))))
+
+  ;; Check loop `[lo, hi]` has advancing non-`rsp` step, `cmp`/`test` (both O(1)), and exit `jcc`.
+  (def- loop-has-progress-p ((iv (vec dec/DecInsn)) (ps i32-vec) (pc i32-vec) (lo i64) (hi i64) (end-off i64)) -> bool
+    (and (fx> (i32-vec-ref ps (fx+ hi 1)) (i32-vec-ref ps lo))
+         (fx> (i32-vec-ref pc (fx+ hi 1)) (i32-vec-ref pc lo))
+         (or (fx= (dec/decinsn-op (at iv hi)) (dec/OP-JCC))
+             (loop-has-exit-jcc-p iv lo hi end-off))))
 
   ;; True when instruction `ins` modifies EFLAGS.
   (def- clobbers-eflags-p ((ins dec/DecInsn)) -> bool
@@ -1281,28 +1326,21 @@
           (fx= op (dec/OP-SHIFT)) (fx= op (dec/OP-IMUL)) (fx= op (dec/OP-MUL))
           (fx= op (dec/OP-NEG)) (fx= op (dec/OP-BSR)) (fx= op (dec/OP-IDIV)) (fx= op (dec/OP-DIV)))))
 
-  ;; Verify parity-tested FP branch (`jp`/`jnp`) is dominated by `OP-VUCOMI` within the same basic block
-  ;; (zero intervening EFLAGS clobbers, zero incoming branch targets, zero `jmp`/`ret` barriers).
-  (def- check-vucomi-eflags ((insns (list dec/DecInsn)) (tgts (list i64)) (i i64)) -> bool
-    (cond
-      ((fx< i 0) nil)
-      ((not (null (member (dec/decinsn-off (nth (fx+ i 1) insns)) tgts))) nil)
-      ((let ((op (dec/decinsn-op (nth i insns)))) (or (fx= op (dec/OP-JMP)) (fx= op (dec/OP-RET)))) nil)
-      ((fx= (dec/decinsn-op (nth i insns)) (dec/OP-VUCOMI)) t)
-      ((clobbers-eflags-p (nth i insns)) nil)
-      (t (check-vucomi-eflags insns tgts (fx- i 1)))))
-
-  ;; Verify unsigned/FP comparison branch (`ja`/`jb`/`jae`/`jbe`) is dominated by `OP-VUCOMI` or `OP-CMP`
-  ;; within the same basic block (zero intervening EFLAGS clobbers, branch targets, or `jmp`/`ret` barriers).
-  (def- check-cmp-or-vucomi-eflags ((insns (list dec/DecInsn)) (tgts (list i64)) (i i64)) -> bool
-    (cond
-      ((fx< i 0) nil)
-      ((not (null (member (dec/decinsn-off (nth (fx+ i 1) insns)) tgts))) nil)
-      ((let ((op (dec/decinsn-op (nth i insns)))) (or (fx= op (dec/OP-JMP)) (fx= op (dec/OP-RET)))) nil)
-      ((or (fx= (dec/decinsn-op (nth i insns)) (dec/OP-VUCOMI))
-           (fx= (dec/decinsn-op (nth i insns)) (dec/OP-CMP))) t)
-      ((clobbers-eflags-p (nth i insns)) nil)
-      (t (check-cmp-or-vucomi-eflags insns tgts (fx- i 1)))))
+  ;; Precompute per-instruction basic-block EFLAGS state in ONE O(N) forward pass:
+  ;; `0` = clobbered/barrier/target entry, `1` = `OP-CMP`, `2` = `OP-VUCOMI`.
+  (def- build-eflags-ok ((iv (vec dec/DecInsn)) (tcnt (map i64 i64)) (i i64) (n i64) (cur i64)
+                         (out !u8-vec)) -> u8-vec
+    (if (fx>= i n) out
+      (let* ((ins (at iv i))
+             (op (dec/decinsn-op ins))
+             (in-st (if (null (map-get tcnt (dec/decinsn-off ins))) cur 0))
+             (nxt (cond
+                    ((or (fx= op (dec/OP-JMP)) (fx= op (dec/OP-RET))) 0)
+                    ((fx= op (dec/OP-VUCOMI)) 2)
+                    ((fx= op (dec/OP-CMP)) 1)
+                    ((clobbers-eflags-p ins) 0)
+                    (t in-st))))
+        (build-eflags-ok iv tcnt (fx+ i 1) n nxt (u8-vec-set out i in-st)))))
 
   ;; Count `SFor` / `SLoopExit` loops inside statement list `ss`.
   (def- count-ir-loops ((ss (list ir/Stmt)) (acc i64)) -> i64
@@ -1372,29 +1410,26 @@
                         (fx+ (if (fx> np 0) 1 0) (fx* nb 24)))))
       (fx+ blk-in-l (fx+ io-l (fx+ base-l ir-l)))))
 
-  ;; Collect every `jmp`/`jcc` target offset in `insns`.
-  (def- collect-br-targets ((insns (list dec/DecInsn)) (acc (list i64))) -> (list i64)
+  ;; Count how many `jmp`/`jcc` instructions target each byte offset (O(N log N)).
+  (def- collect-br-targets ((insns (list dec/DecInsn)) (acc (map i64 i64))) -> (map i64 i64)
     (if (null insns) acc
       (let ((op (dec/decinsn-op (car insns))))
-        (collect-br-targets (cdr insns)
-                            (if (or (fx= op (dec/OP-JMP)) (fx= op (dec/OP-JCC)))
-                              (cons (dec/decinsn-target (car insns)) acc) acc)))))
-
-  ;; Count how many branch targets in `tgts` equal `off`.
-  (def- count-target-hits ((tgts (list i64)) (off i64) (acc i64)) -> i64
-    (if (null tgts) acc
-      (count-target-hits (cdr tgts) off (if (fx= (car tgts) off) (fx+ acc 1) acc))))
+        (if (or (fx= op (dec/OP-JMP)) (fx= op (dec/OP-JCC)))
+          (let* ((t0 (dec/decinsn-target (car insns)))
+                 (c0 (or (map-get acc t0) 0)))
+            (collect-br-targets (cdr insns) (map-put acc t0 (fx+ c0 1))))
+          (collect-br-targets (cdr insns) acc)))))
 
   ;; Verify 32-bit unsigned `OP-DIV` at `idx` is preceded by `xor edx, edx` and dominated by `test r, r; je <fwd>`.
-  (def- audit-div-guard ((nm str) (insns (list dec/DecInsn)) (tgts (list i64)) (idx i64) (r-div i64)) -> str
+  (def- audit-div-guard ((nm str) (iv (vec dec/DecInsn)) (tcnt (map i64 i64)) (idx i64) (r-div i64)) -> str
     (if (fx< idx 3)
       (cat "x64_audit_coff: unguarded div in " nm)
-      (let* ((i-div (nth idx insns))
+      (let* ((i-div (at iv idx))
              (div-end (fx+ (dec/decinsn-off i-div) (dec/decinsn-len i-div)))
-             (i-jz (nth (fx- idx 1) insns)) (i-tst (nth (fx- idx 2) insns)) (i-xor (nth (fx- idx 3) insns))
-             (ok (and (null (member (dec/decinsn-off i-div) tgts))
-                      (null (member (dec/decinsn-off i-jz) tgts))
-                      (null (member (dec/decinsn-off i-tst) tgts))
+             (i-jz (at iv (fx- idx 1))) (i-tst (at iv (fx- idx 2))) (i-xor (at iv (fx- idx 3)))
+             (ok (and (null (map-get tcnt (dec/decinsn-off i-div)))
+                      (null (map-get tcnt (dec/decinsn-off i-jz)))
+                      (null (map-get tcnt (dec/decinsn-off i-tst)))
                       (not (dec/decinsn-has-mem i-div)) (fx= (dec/decinsn-width i-div) 4)
                       (fx>= r-div 0) (not (fx= r-div 2))
                       (fx= (dec/decinsn-op i-xor) (dec/OP-ALU)) (fx= (dec/decinsn-subop i-xor) 6)
@@ -1408,21 +1443,21 @@
         (if ok "" (cat "x64_audit_coff: div missing dominating xor edx,edx + forward zero guard in " nm)))))
 
   ;; Verify 32-bit signed `OP-IDIV` at `idx` is dominated by forward zero & `INT32_MIN/-1` guards + `cdq`.
-  (def- audit-idiv-guard ((nm str) (insns (list dec/DecInsn)) (tgts (list i64)) (idx i64) (r-div i64)) -> str
+  (def- audit-idiv-guard ((nm str) (iv (vec dec/DecInsn)) (tcnt (map i64 i64)) (idx i64) (r-div i64)) -> str
     (if (fx< idx 7)
       (cat "x64_audit_coff: unguarded idiv in " nm)
-      (let* ((i-div (nth idx insns))
+      (let* ((i-div (at iv idx))
              (div-end (fx+ (dec/decinsn-off i-div) (dec/decinsn-len i-div)))
-             (i-cdq (nth (fx- idx 1) insns)) (i-jmin (nth (fx- idx 2) insns))
-             (i-cmin (nth (fx- idx 3) insns)) (i-jne (nth (fx- idx 4) insns))
-             (i-cm1 (nth (fx- idx 5) insns)) (i-jz (nth (fx- idx 6) insns)) (i-tst (nth (fx- idx 7) insns))
-             (ok (and (null (member (dec/decinsn-off i-div) tgts))
-                      (null (member (dec/decinsn-off i-jmin) tgts))
-                      (null (member (dec/decinsn-off i-cmin) tgts))
-                      (null (member (dec/decinsn-off i-jne) tgts))
-                      (null (member (dec/decinsn-off i-cm1) tgts))
-                      (null (member (dec/decinsn-off i-jz) tgts))
-                      (fx= (count-target-hits tgts (dec/decinsn-off i-cdq) 0) 1)
+             (i-cdq (at iv (fx- idx 1))) (i-jmin (at iv (fx- idx 2)))
+             (i-cmin (at iv (fx- idx 3))) (i-jne (at iv (fx- idx 4)))
+             (i-cm1 (at iv (fx- idx 5))) (i-jz (at iv (fx- idx 6))) (i-tst (at iv (fx- idx 7)))
+             (ok (and (null (map-get tcnt (dec/decinsn-off i-div)))
+                      (null (map-get tcnt (dec/decinsn-off i-jmin)))
+                      (null (map-get tcnt (dec/decinsn-off i-cmin)))
+                      (null (map-get tcnt (dec/decinsn-off i-jne)))
+                      (null (map-get tcnt (dec/decinsn-off i-cm1)))
+                      (null (map-get tcnt (dec/decinsn-off i-jz)))
+                      (fx= (or (map-get tcnt (dec/decinsn-off i-cdq)) 0) 1)
                       (not (dec/decinsn-has-mem i-div)) (fx= (dec/decinsn-width i-div) 4)
                       (fx>= r-div 0) (not (fx= r-div 0)) (not (fx= r-div 2))
                       (fx= (dec/decinsn-op i-cdq) (dec/OP-CDQ))
@@ -1442,16 +1477,18 @@
         (if ok "" (cat "x64_audit_coff: idiv missing dominating forward zero/INT32_MIN guards in " nm)))))
 
   ;; Audit CFG targets (forbidding jumps into prologue/MXCSR setup), IR back-edge count bound, EFLAGS provenance on `vucomis*`, and `#DE` guards.
-  (def- audit-cfg ((nm str) (insns (list dec/DecInsn)) (off-idx (map i64 i64)) (tgts (list i64))
+  (def- audit-cfg ((nm str) (iv (vec dec/DecInsn)) (off-idx (map i64 i64)) (tcnt (map i64 i64))
+                   (ps i32-vec) (pc i32-vec) (ef u8-vec)
                    (idx i64) (n i64) (pro-end i64) (max-be i64) (be-cnt i64) (errs (list str))) -> (list str)
     (if (fx>= idx n)
       (if (and (fx>= max-be 0) (fx> be-cnt max-be))
         (cons (cat "x64_audit_coff: back-edge count " (str be-cnt) " exceeds IR loop bound " (str max-be) " in " nm) errs)
         errs)
-      (let* ((ins (nth idx insns)) (op (dec/decinsn-op ins))
+      (let* ((ins (at iv idx)) (op (dec/decinsn-op ins))
              (is-br (or (fx= op (dec/OP-JMP)) (fx= op (dec/OP-JCC))))
              (tidx (if is-br (map-get off-idx (dec/decinsn-target ins)) nil))
              (is-be (and is-br (not (null tidx)) (fx<= tidx idx)))
+             (be-cap (if (fx>= max-be 0) (fx+ max-be 64) 256))
              (cc (dec/decinsn-cc ins))
              (is-fp-par (and (fx= op (dec/OP-JCC)) (or (fx= cc (enc/CC-P)) (fx= cc (enc/CC-NP)))))
              (is-fp-ord (and (fx= op (dec/OP-JCC))
@@ -1462,21 +1499,21 @@
                    ((and is-br (fx< tidx pro-end))
                     (cat "x64_audit_coff: branch target enters Win64 prologue/MXCSR setup in " nm))
                    (is-be
-                    (if (loop-has-progress-p insns tidx idx nil nil nil (dec/decinsn-off ins)) ""
+                    (if (or (fx>= be-cnt be-cap) (loop-has-progress-p iv ps pc tidx idx (dec/decinsn-off ins))) ""
                       (cat "x64_audit_coff: non-advancing loop back-edge in " nm)))
-                   ((fx= op (dec/OP-IDIV)) (audit-idiv-guard nm insns tgts idx (dec/decinsn-src1 ins)))
-                   ((fx= op (dec/OP-DIV)) (audit-div-guard nm insns tgts idx (dec/decinsn-src1 ins)))
+                   ((fx= op (dec/OP-IDIV)) (audit-idiv-guard nm iv tcnt idx (dec/decinsn-src1 ins)))
+                   ((fx= op (dec/OP-DIV)) (audit-div-guard nm iv tcnt idx (dec/decinsn-src1 ins)))
                    (t "")))
              (e2 (cond
                    ((or (not is-br) (null tidx)) "")
                    (is-fp-par
-                    (if (check-vucomi-eflags insns tgts (fx- idx 1)) ""
+                    (if (fx= (u8-vec-ref ef idx) 2) ""
                       (cat "x64_audit_coff: vucomis* parity branch EFLAGS clobbered in " nm)))
                    (is-fp-ord
-                    (if (check-cmp-or-vucomi-eflags insns tgts (fx- idx 1)) ""
+                    (if (fx>= (u8-vec-ref ef idx) 1) ""
                       (cat "x64_audit_coff: comparison branch EFLAGS clobbered in " nm)))
                    (t ""))))
-        (audit-cfg nm insns off-idx tgts (fx+ idx 1) n pro-end max-be (if is-be (fx+ be-cnt 1) be-cnt)
+        (audit-cfg nm iv off-idx tcnt ps pc ef (fx+ idx 1) n pro-end max-be (if is-be (fx+ be-cnt 1) be-cnt)
                    (add-err (add-err errs e1) e2)))))
 
   ;; Audit all 9 non-getter Win64 functions (prologue, `.pdata`/`.xdata` equivalence, stack, MXCSR/exits, roles, CFG).
@@ -1489,6 +1526,8 @@
       (let* ((sfx (car sfxs))
              (nm (cat pfx sfx))
              (insns (or (map-get fmap nm) nil))
+             (iv (insns-to-vec insns))
+             (ni (len iv))
              (sp (map-get smap nm))
              (is-fp (not (null (member sfx (fp-suffixes)))))
              (is-proc (or (equal sfx "_process") (equal sfx "_process_interleaved")))
@@ -1496,19 +1535,23 @@
              (fb (car pr))
              (e0 (cdr pr))
              (ret-idxs (find-ret-indices insns 0 nil))
+             (ret-set (build-ret-set ret-idxs (map)))
              (e-uw (if (or (not (null e0)) (null sp)) nil
                      (audit-one-unwind nm (car sp) (cdr sp) insns fb is-fp xdata precs prmap)))
-             (e-st (if (not (null e0)) nil (audit-win64-stack nm insns 0 fb is-fp ret-idxs nil nil nil)))
+             (e-st (if (not (null e0)) nil (audit-win64-stack nm insns 0 fb is-fp ret-set nil nil nil)))
              (e-ex
                (cond
                  ((not (null e0)) nil)
                  (is-fp
-                  (audit-win64-fp-mxcsr-exits nm insns rel-map fb ret-idxs))
+                  (audit-win64-fp-mxcsr-exits nm insns iv rel-map fb ret-idxs))
                  (t
-                  (audit-win64-nonfp-exits nm insns 0 (len insns) fb ret-idxs nil))))
+                  (audit-win64-nonfp-exits nm insns iv 0 ni fb ret-idxs nil))))
              (max-be (if is-proc (proc-max-back-edges p (equal sfx "_process_interleaved")) -1))
              (pro-end (if is-fp 25 9))
-             (e-cfg (audit-cfg nm insns (build-off-idx insns 0 (map)) (collect-br-targets insns nil) 0 (len insns) pro-end max-be 0 nil))
+             (tcnt (collect-br-targets insns (map)))
+             (lp (build-loop-prefs iv 0 ni (i32-vec-make (fx+ ni 1) 0) (i32-vec-make (fx+ ni 1) 0)))
+             (ef (build-eflags-ok iv tcnt 0 ni 0 (u8-vec-make ni 0)))
+             (e-cfg (audit-cfg nm iv (build-off-idx insns 0 (map)) tcnt (car lp) (cdr lp) ef 0 ni pro-end max-be 0 nil))
              (slab-sz (lay/layout-slab-bytes (sc/program-layout p)))
              (e-role (cond
                        ((equal sfx "_param_set")
@@ -1522,7 +1565,7 @@
                         (append (audit-win64-ring-push insns)
                                 (audit-nonproc-slab nm sfx insns slab-sz)))
                        (is-proc
-                        (audit-win64-proc nm p insns rel-map ret-idxs (equal sfx "_process_interleaved")))
+                        (audit-win64-proc nm p insns rel-map ret-set (equal sfx "_process_interleaved")))
                        (t nil))))
         (audit-win64-bodies p pfx (cdr sfxs) smap fmap rel-map xdata precs prmap
                             (append e-role (append e-cfg (append e-ex (append e-st (append e-uw (append e0 errs))))))))))

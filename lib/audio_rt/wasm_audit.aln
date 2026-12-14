@@ -252,7 +252,7 @@
         (audit-div-guards nm v (fx+ i 1) n (if (equal err "") acc (cons err acc))))))
 
   ;; Fill vector `v` from list `xs` starting at index `i`.
-  (def- fill-insns ((xs (list wd/WInsn)) (v (vec wd/WInsn)) (i i64)) -> (vec wd/WInsn)
+  (def- fill-insns ((xs (list wd/WInsn)) (v (!vec wd/WInsn)) (i i64)) -> (vec wd/WInsn)
     (if (null xs) v (fill-insns (cdr xs) (vec-set v i (car xs)) (fx+ i 1))))
 
   ;; Convert instruction list into a vector for O(1) indexed auditing.

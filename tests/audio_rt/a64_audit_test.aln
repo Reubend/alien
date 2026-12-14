@@ -1204,6 +1204,21 @@
                       ((res/Err m) (has m "invalid AArch64 ELF64")) (_ nil))))
     (and ok-stag ok-exact ok-ovex ok-ovre ok-m-stag ok-m-ovex ok-m-ovre ok-lk-pad ok-lk-ov ok-lk-bad)))
 
+;; Build reverse-order AArch64 CFG of `n` basic blocks (`b +(n-1)`, `ret`, `b -1`...) to stress CHK dominators.
+(def- mk-a64-rev-cfg ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let ((w (cond ((fx= i 0) (fxor 335544320 (fxand (fx- n 1) 67108863)))
+                   ((fx= i 1) 3596551104)
+                   (t (fxor 335544320 (fxand -1 67108863))))))
+      (mk-a64-rev-cfg (fx+ i 1) n (strbuf-push-u32! sb w)))))
+
+;; Verify CHK RPO immediate dominators + O(1) Euler-tour queries stay linear on a 2,000-block reverse CFG.
+(def- t-a64-cfg-chk-dom-linear () -> bool
+  (let* ((p (kw1/w1-gain-mix nil))
+         (code (mk-a64-rev-cfg 0 2000 (strbuf-new 8000)))
+         (ci (cfg/audit-fn-cfg "process" "process" code 0 t nil (map) p)))
+    (and (fx= (cfg/cfginfo-nbb ci) 2000) (not (null (cfg/cfginfo-errs ci))))))
+
 ;; Return 0 when all groups pass, else 1-based index of first failing group.
 (def- first-fail ((xs (list bool)) (i i64)) -> i64
   (cond ((null xs) 0) ((car xs) (first-fail (cdr xs) (fx+ i 1))) (t i)))
@@ -1232,5 +1247,6 @@
             (t-neg-h1-ro-const-ranges)
             (t-3llm-audit-fixes fp fp-e fp-m)
             (t-r2-3llm-fixes fp fp-e)
-            (t-a64-obj-dec-bomb-guards))
+            (t-a64-obj-dec-bomb-guards)
+            (t-a64-cfg-chk-dom-linear))
       1)))
