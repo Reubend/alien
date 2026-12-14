@@ -1241,18 +1241,21 @@
             (values t (list 'xaire-raw-bytes bs)))))))
     ((equal kind "symbol") (values t (if (symbolp payload) payload (sym (str payload)))))
     ((equal kind "bigint")
-     (values t
-       (cond
-         ((numberp payload) payload)
-         ((stringp payload) (int payload))
-         (t (int (str payload))))))
+     (cond
+       ((and (numberp payload) (not (f64p payload))) (values t payload))
+       ((stringp payload)
+        (let ((iv (xaire-parse-int-str payload)))
+          (if (numberp iv) (values t iv) (values nil (cat "invalid bigint payload: " payload)))))
+       (t (values nil "invalid bigint payload"))))
     ((equal kind "f64")
-     (values t
-       (cond
-         ((f64p payload) payload)
-         ((numberp payload) (f64 payload))
-         ((stringp payload) (let ((fv (xaire-parse-f64-str payload))) (if (f64p fv) fv (f64 0))))
-         (t (f64 0)))))
+     (cond
+       ((f64p payload) (values t payload))
+       ((numberp payload) (values t (f64 payload)))
+       ((or (stringp payload) (symbolp payload))
+        (let* ((s (if (symbolp payload) (symbol-to-string payload) payload))
+               (fv (xaire-parse-f64-str s)))
+          (if (f64p fv) (values t fv) (values nil (cat "invalid f64 payload: " s)))))
+       (t (values nil "invalid f64 payload"))))
     ((equal kind "vec")
      (values t
        (cond
@@ -1807,25 +1810,43 @@
       ((> i1 slen) slen)
       (t i1))))
 
+;; Cycle-guarded helper indexing a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+(def- xaire-rt-nth-vis ((i i64) (xs any) (dgen xaae-gen-set) (mem xaae-mem-map) (vis xaae-gen-set))
+  (bind (ok0 dv0) (xaire-deref xs dgen)
+    (cond
+      ((null ok0) (values nil dv0))
+      ((and (xaire-tag-head-p dv0 'xaire-href) (= (nth 2 dv0) 1) (not (null mem)))
+       (let ((addr (nth 1 dv0)))
+         (cond
+           ((= i 0) (values t (list (xaire-mem-load mem (+ addr 8) "val"))))
+           ((has vis addr) (values nil (list 'trap "fuel" "cyclic heap list in nth")))
+           (t (xaire-rt-nth-vis (- i 1) (xaire-mem-load mem (+ addr 16) "val") dgen mem (put vis addr t))))))
+      ((and (pairp dv0) (not (xaire-raw-p dv0)) (not (xaire-special-val-p dv0)))
+       (if (= i 0) (values t (list (car dv0))) (xaire-rt-nth-vis (- i 1) (cdr dv0) dgen mem vis)))
+      (t (values t (list nil))))))
+
 ;; Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
 (def xaire-rt-nth-loop ((i i64) (xs any) (dgen xaae-gen-set) (mem xaae-mem-map))
-  (bind (ok dv) (xaire-deref-mem xs dgen mem)
+  (xaire-rt-nth-vis i xs dgen mem (map)))
+
+;; Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+(def- xaire-rt-reverse-vis ((xs any) (acc xaae-any-list) (dgen xaae-gen-set) (mem xaae-mem-map) (vis xaae-gen-set))
+  (bind (ok0 dv0) (xaire-deref xs dgen)
     (cond
-      ((null ok) (values nil dv))
-      ((and (pairp dv) (not (xaire-raw-p dv)) (not (xaire-special-val-p dv)))
-       (if (= i 0)
-         (values t (list (car dv)))
-         (xaire-rt-nth-loop (- i 1) (cdr dv) dgen mem)))
-      (t (values t (list nil))))))
+      ((null ok0) (values nil dv0))
+      ((and (xaire-tag-head-p dv0 'xaire-href) (= (nth 2 dv0) 1) (not (null mem)))
+       (let ((addr (nth 1 dv0)))
+         (if (has vis addr)
+           (values nil (list 'trap "fuel" "cyclic heap list in reverse"))
+           (xaire-rt-reverse-vis (xaire-mem-load mem (+ addr 16) "val")
+             (cons (xaire-mem-load mem (+ addr 8) "val") acc) dgen mem (put vis addr t)))))
+      ((and (pairp dv0) (not (xaire-raw-p dv0)) (not (xaire-special-val-p dv0)))
+       (xaire-rt-reverse-vis (cdr dv0) (cons (car dv0) acc) dgen mem vis))
+      (t (values t acc)))))
 
 ;; Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
 (def xaire-rt-reverse-loop ((xs any) (acc xaae-any-list) (dgen xaae-gen-set) (mem xaae-mem-map))
-  (bind (ok dv) (xaire-deref-mem xs dgen mem)
-    (cond
-      ((null ok) (values nil dv))
-      ((and (pairp dv) (not (xaire-raw-p dv)) (not (xaire-special-val-p dv)))
-       (xaire-rt-reverse-loop (cdr dv) (cons (car dv) acc) dgen mem))
-      (t (values t acc)))))
+  (xaire-rt-reverse-vis xs acc dgen mem (map)))
 
 ;; Converts an f64 to a signed 64-bit integer with exact IEEE-754 range checks matching `rt_b_f64_to_int`.
 (def xaire-rt-f64-to-int ((fv f64) (astk xaae-arena-stack))

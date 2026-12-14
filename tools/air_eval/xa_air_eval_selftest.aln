@@ -2192,6 +2192,32 @@
       (xaire-st-check "69c.u8_vec_2d_and_sha256_slice" m69b "xa_main" nil 10000 nil 'done
         "(values 111 99 32 99)"))))
 
+;; Runs regression checks for cyclic heap reification/equality/list ops, forged header caps, and strict data parsing.
+(def- xaire-tests-25-harden ((acc xaae-st-list)) -> xaae-st-list (!io !try)
+  (let ((m-cdr "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (ret c))))")
+        (m-car "(air-module m (func main () -> (val) (block entry () (= n (h.const nil)) (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) n) (ret c))))")
+        (m-vec "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 104))) (l.store i64 p (i 8) (i 1)) (= (v val) (l.tag p (i 5))) (l.store val p (i 16) v) (ret v))))")
+        (m-vhg "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 104))) (l.store i64 p (i 8) (i 999999999)) (= (v val) (l.tag p (i 5))) (ret v))))")
+        (m-rhg "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 25600000120))) (= (v val) (l.tag p (i 5))) (ret v))))")
+        (m-big "(air-module m (data d bigint \"not_an_int\") (func main () -> (val) (block entry () (= v (h.const (data d))) (ret v))))")
+        (m-f64 "(air-module m (data d f64 \"not_a_float\") (func main () -> (val) (block entry () (= v (h.const (data d))) (ret v))))")
+        (m-ceq "(air-module m (func main () -> (val) (block entry () (= one (h.const 1)) (= (p1 ptr) (l.alloc (i 24) (i 2056))) (= (c1 val) (l.tag p1 (i 1))) (l.store val p1 (i 8) one) (l.store val p1 (i 16) c1) (= (p2 ptr) (l.alloc (i 24) (i 2056))) (= (c2 val) (l.tag p2 (i 1))) (l.store val p2 (i 8) one) (l.store val p2 (i 16) c2) (= r (h.equal c1 c2)) (ret r))))")
+        (m-cln "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_length c)) (ret r))))")
+        (m-crv "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_reverse c)) (ret r))))")
+        (m-cnt "(air-module m (func main () -> (val) (block entry () (= k (h.const 999999)) (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_nth k c)) (ret r))))"))
+    (->> acc
+      (xaire-st-check "70a.reify_cdr_cycle" m-cdr "main" nil 500 nil 'done "(#<href 0x10000001> . #<href 0x10000001>)")
+      (xaire-st-check "70b.reify_car_cycle" m-car "main" nil 500 nil 'done "(#<href 0x10000001>)")
+      (xaire-st-check "70c.reify_vec_cycle" m-vec "main" nil 500 nil 'done "#(#<href 0x10000005>)")
+      (xaire-st-check "70d.reify_forged_vlen" m-vhg "main" nil 500 nil 'done "#<href 0x10000005>")
+      (xaire-st-check "70e.reify_forged_raw_totb" m-rhg "main" nil 500 nil 'done "#<href 0x10000005>")
+      (xaire-st-check "70f.data_bad_bigint_trap" m-big "main" nil 500 nil 'trap "parse")
+      (xaire-st-check "70g.data_bad_f64_trap" m-f64 "main" nil 500 nil 'trap "parse")
+      (xaire-st-check "70h.cyclic_equal_trap" m-ceq "main" nil 500 nil 'trap "fuel")
+      (xaire-st-check "70i.cyclic_length_trap" m-cln "main" nil 500 nil 'trap "fuel")
+      (xaire-st-check "70j.cyclic_reverse_trap" m-crv "main" nil 500 nil 'trap "fuel")
+      (xaire-st-check "70k.cyclic_nth_trap" m-cnt "main" nil 500 nil 'trap "fuel"))))
+
 ;; Runs the built-in AIR-H, AIR-L, TCO, arena, catch-ret, IEEE-754/FMA, SIMD, atomic,
 ;; fact-check, and privileged-op regression suite.
 (def xaire-run-all-self-tests () -> xaae-st-list (!io !try)
@@ -2220,6 +2246,7 @@
     (xaire-tests-22-audit)
     (xaire-tests-23-vred)
     (xaire-tests-24-word-rt)
+    (xaire-tests-25-harden)
     reverse))
 
 ;; Wraps `inner` in `n` nested parenthesis pairs for deep-reification self-test expectations.

@@ -2259,12 +2259,15 @@
     (let ((i (fx- n 1)))
       (xan-s-collect-tids-loop i (cons i acc)))))
 
-;; Find an exact opposing coefficient vector in a short hypothesis prefix. A miss still goes to full search.
-(def- xan-s-quick-opposite ((hyps (list any)) (idx i64) (cs (list any)) (threshold any)) -> (? i64)
-  (cond
-    ((or (null hyps) (fx> idx 32)) nil)
-    ((and (> (caar hyps) threshold) (equal (cdar hyps) cs)) idx)
-    (t (xan-s-quick-opposite (cdr hyps) (fx+ idx 1) cs threshold))))
+;; Find an exact opposing coefficient vector across all hypotheses (fast-filtering on leading variable id).
+(def- xan-s-quick-opposite ((hyps (list any)) (idx i64) (v0 i64) (cs (list any)) (threshold any)) -> (? i64)
+  (if (null hyps)
+    nil
+    (let* ((h (car hyps))
+           (hcs (cdr h)))
+      (if (and (pairp hcs) (fx= (caar hcs) v0) (> (car h) threshold) (equal hcs cs))
+        idx
+        (xan-s-quick-opposite (cdr hyps) (fx+ idx 1) v0 cs threshold)))))
 
 ;; Build a plain CG certificate for a constant contradiction or two exact opposing inequalities.
 ;; Bank indices are in input order; the unmodified kernel replays all arithmetic and checks the conclusion.
@@ -2276,7 +2279,8 @@
         ((null (cdr h)) (if (> (car h) 0) (list 'cg nil 0) nil))
         ((null (cdr hyps)) nil)
         (t
-         (let ((idx (xan-s-quick-opposite (cdr hyps) 1 (xan-lin-neg-coeffs (cdr h) nil) (- 0 (car h)))))
+         (let* ((ncs (xan-lin-neg-coeffs (cdr h) nil))
+                (idx (xan-s-quick-opposite (cdr hyps) 1 (caar ncs) ncs (- 0 (car h)))))
            (if (null idx)
              nil
              (list 'cg (list (list 'comb (list (cons 0 1) (cons idx 1)))) (xan-proper-list-len hyps)))))))))

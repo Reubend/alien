@@ -440,8 +440,8 @@
      (xar-kt-render-quote-list (cdr xs) (cons (xar-kt-render-quote (car xs)) acc)))
     (t (xar-kt-fold-cons acc (xar-kt-render-quote xs)))))
 
-;; Render quoted Alien data into idiomatic Kotlin literals (`null`, `true`, numbers, strings, `listOf`).
-(def xar-kt-render-quote (q) -> str
+;; Render a scalar quoted Alien datum into Kotlin syntax.
+(def- xar-kt-render-quote-atom (q) -> str
   (cond
     ((null q) "null")
     ((eq q t) "true")
@@ -449,12 +449,16 @@
     ((f64p q) (xar-kt-f64-lit q))
     ((stringp q) (xar-kt-escape-str q))
     ((symbolp q) (xar-kt-escape-str (str q)))
-    ((vecp q) (xar-kt-render-quote-list (xar-vec-to-list q) nil))
-    ((pairp q)
-     (if (and (symbolp (car q)) (eq (car q) '__xa_vec_lit))
-       (xar-kt-render-quote-list (cdr q) nil)
-       (xar-kt-render-quote-list q nil)))
     (t (xar-kt-escape-str (format-sexp q)))))
+
+;; Render quoted Alien data into idiomatic Kotlin literals iteratively without stack overflow or O(D^3) blowup.
+(def xar-kt-render-quote (q) -> str
+  (let ((cfg (vec "listOf(" ")" "listOf(" ")" "emptyList()" 'cons "Pair(" ", " ")")))
+    (xar-render-quote-iter q
+      xar-kt-render-quote-atom
+      (lambda (items _is-vec)
+        (if (null items) "emptyList()" (xar-fmt-delim-packed "listOf(" ")" items "    " nil 96)))
+      cfg)))
 
 ;; Parenthesize a Kotlin receiver expression when spaces or a leading unary minus could change precedence.
 (def xar-kt-wrap-recv ((s str)) -> str
@@ -578,7 +582,7 @@
            (cat (xar-kt-wrap-recv (xar-kt-render-expr (cadr inner) env stbl)) " != null")
            (cat "!" (xar-kt-wrap-recv (xar-kt-render-cond inner env stbl))))))
       ((and (not local) (xar-str-eq2 hn "and" "or") (fx>= n 2))
-       (xar-fmt-bin-chain (xar-kt-render-cond-list args env stbl nil)
+       (xar-fmt-bin-chain (xar-kt-render-cond-list (xar-flatten-andor-args hn args env) env stbl nil)
          (if (equal hn "and") "&&" "||") "    " 96))
       (t
        (let ((s (xar-kt-render-expr expr env stbl)))
@@ -801,11 +805,12 @@
 (def- xar-kt-render-std-builtin ((hn str) args (n i64) env stbl)
   (cond
     ((xar-str-eq2 hn "and" "or")
-     (cond
-       ((not (pairp args)) (if (equal hn "and") "true" "false"))
-       ((or (fx= n 1) (not (pairp (cdr args)))) (xar-kt-render-expr (car args) env stbl))
-       (t (xar-fmt-bin-chain (xar-kt-render-cond-list args env stbl nil)
-            (if (equal hn "and") "&&" "||") "    " 96))))
+     (let ((fargs (xar-flatten-andor-args hn args env)))
+       (cond
+         ((not (pairp fargs)) (if (equal hn "and") "true" "false"))
+         ((not (pairp (cdr fargs))) (xar-kt-render-expr (car fargs) env stbl))
+         (t (xar-fmt-bin-chain (xar-kt-render-cond-list fargs env stbl nil)
+              (if (equal hn "and") "&&" "||") "    " 96)))))
     ((and (equal hn "not") (fx= n 1)) (xar-kt-render-cond (cons 'not args) env stbl))
     ((and (equal hn "null") (fx= n 1)) (cat (xar-kt-wrap-recv (xar-kt-render-expr (car args) env stbl)) " == null"))
     ((or (equal hn "string-append") (equal hn "cat") (equal hn "str-cat"))
@@ -828,11 +833,21 @@
     ((and (equal hn "f64-trunc") (fx= n 1))
      (cat "kotlin.math.truncate(" (xar-kt-render-expr (car args) env stbl) ")"))
     ((and (equal hn "cons") (fx= n 2))
-     (cat "Pair(" (xar-kt-render-expr (car args) env stbl) ", " (xar-kt-render-expr (cadr args) env stbl) ")"))
+     (bind (cnt hs tail) (xar-peel-cons-chain (cons 'cons args) env nil 0)
+       (if (fx>= cnt 16)
+         (xar-wrap-cons-chain "Pair(" ", " ")"
+           (xar-kt-render-expr-list hs env stbl nil)
+           (xar-kt-render-expr tail env stbl))
+         (cat "Pair(" (xar-kt-render-expr (car args) env stbl) ", " (xar-kt-render-expr (cadr args) env stbl) ")"))))
     ((and (equal hn "car") (fx= n 1)) (cat (xar-kt-wrap-recv (xar-kt-render-expr (car args) env stbl)) ".first"))
     ((and (equal hn "cdr") (fx= n 1)) (cat (xar-kt-wrap-recv (xar-kt-render-expr (car args) env stbl)) ".second"))
     ((and (or (equal hn "list") (equal hn "vec") (equal hn "__xa_vec_lit")) (fx= n 0)) "emptyList()")
-    ((or (equal hn "list") (equal hn "vec") (equal hn "__xa_vec_lit"))
+    ((equal hn "__xa_vec_lit")
+     (bind (cnt inner) (xar-peel-singleton-vec (cons '__xa_vec_lit args) 0)
+       (if (fx>= cnt 2)
+         (xar-repeat-wrap "listOf(" ")" cnt (xar-kt-render-expr inner env stbl))
+         (xar-fmt-delim-packed "listOf(" ")" (xar-kt-render-expr-list args env stbl nil) "    " nil 96))))
+    ((or (equal hn "list") (equal hn "vec"))
      (xar-fmt-delim-packed "listOf(" ")" (xar-kt-render-expr-list args env stbl nil) "    " nil 96))
     ((and (equal hn "make-map") (fx= n 0)) "emptyMap()")
     ((equal hn "map") (xar-kt-render-map-expr args env stbl))
@@ -966,8 +981,11 @@
              (xar-kt-env-lookup raw env stbl)))
          (xar-kt-env-lookup raw env stbl))))
     ((vecp expr)
-     (let ((vals (xar-kt-render-expr-list (xar-vec-to-list expr) env stbl nil)))
-       (if (null vals) "emptyList()" (xar-fmt-delim-packed "listOf(" ")" vals "    " nil 96))))
+     (bind (cnt inner) (xar-peel-singleton-vec expr 0)
+       (if (fx>= cnt 2)
+         (xar-repeat-wrap "listOf(" ")" cnt (xar-kt-render-expr inner env stbl))
+         (let ((vals (xar-kt-render-expr-list (xar-vec-to-list expr) env stbl nil)))
+           (if (null vals) "emptyList()" (xar-fmt-delim-packed "listOf(" ")" vals "    " nil 96))))))
     ((pairp expr)
      (if (symbolp (car expr))
        (xar-kt-render-builtin-expr expr env stbl)

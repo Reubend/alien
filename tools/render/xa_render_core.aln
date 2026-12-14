@@ -426,12 +426,21 @@
            (end-s (if (or (not (null rem)) trail) ",\n" "\n")))
       (xar-fmt-delim-items-loop rem unit trail (cons (cat unit it end-s) acc)))))
 
+;; Return true when any rendered item exceeds `cap` bytes (preventing O(D^3) repeated indentation on deep trees).
+(def- xar-any-item-over-p ((items xar-StrList) (cap i64)) -> bool
+  (cond
+    ((null items) nil)
+    ((fx> (len (car items)) cap) t)
+    (t (xar-any-item-over-p (cdr items) cap))))
+
 ;; Format OPEN + ITEMS + CLOSE inline when short and single-line, or wrapped across indented lines when long.
 (def xar-fmt-delim ((open str) (close str) (items xar-StrList) (unit str) (trail bool) (limit i64)) -> str
   (cond
     ((null items) (cat open close))
     ((and (null (cdr items)) (fx< (string-find (car items) "\n" 0) 0))
      (cat open (car items) close))
+    ((xar-any-item-over-p items 8192)
+     (cat open (string-join items ", ") close))
     ((xar-list-needs-wrap-p items (fx+ (len open) (len close)) limit)
      (cat open "\n" (xar-fmt-delim-items-loop items unit trail nil) close))
     (t (cat open (string-join items ", ") close))))
@@ -484,6 +493,8 @@
     ((null items) (cat open close))
     ((and (null (cdr items)) (fx< (string-find (car items) "\n" 0) 0))
      (cat open (car items) close))
+    ((xar-any-item-over-p items 8192)
+     (cat open (string-join items ", ") close))
     ((not (xar-list-needs-wrap-p items (fx+ (len open) (len close)) limit))
      (cat open (string-join items ", ") close))
     ((and (fx>= (xar-proper-list-len items) 4) (xar-all-simple-scalar-atoms-p items))
@@ -1875,3 +1886,207 @@
          (fx= (at s 0) open)
          (fx= (at s (fx- n 1)) close)
          (xar-balanced-wrap-loop s 1 (fx- n 1) 1 open close nil nil))))
+
+;; ============================================================================
+;; Deep-Nesting O(N) / O(1)-Stack Rendering Helpers (Quotes, Vecs, Cons, And/Or)
+;; ============================================================================
+
+;; Split a quoted list into leading elements, improper-tail flag, and tail datum (stopping before `__xa_vec_lit`).
+(def- xar-quote-split-list (xs acc)
+  (cond
+    ((null xs) (values (reverse acc) nil nil))
+    ((and (pairp xs) (not (and (symbolp (car xs)) (eq (car xs) '__xa_vec_lit))))
+     (xar-quote-split-list (cdr xs) (cons (car xs) acc)))
+    (t (values (reverse acc) t xs))))
+
+;; Push `n` copies of `item` onto `ops` in O(n) tail-recursively.
+(def- xar-push-repeat ((n i64) item ops)
+  (if (fx<= n 0) ops (xar-push-repeat (fx- n 1) item (cons item ops))))
+
+;; Push comma-separated `('val . e)` stream ops onto `tail-ops` from reversed elements `relems`.
+(def- xar-quote-push-seq (relems (sep str) tail-ops (first bool))
+  (if (null relems)
+    tail-ops
+    (let* ((op1 (cons 'val (car relems)))
+           (ops1 (if first (cons op1 tail-ops) (cons op1 (cons (cons 'lit sep) tail-ops)))))
+      (xar-quote-push-seq (cdr relems) sep ops1 nil))))
+
+;; Push nested `dot-open e dot-sep ... tail dot-close...` stream ops onto `tail-ops` from reversed elements `relems`.
+(def- xar-quote-push-cons-ops (relems (dopen str) (dsep str) tail-ops)
+  (if (null relems)
+    tail-ops
+    (xar-quote-push-cons-ops (cdr relems) dopen dsep
+      (cons (cons 'lit dopen) (cons (cons 'val (car relems)) (cons (cons 'lit dsep) tail-ops))))))
+
+;; Flat O(N) explicit-stack quote fragment streamer used beyond nesting depth 16 to avoid O(D^3) indentation blowup.
+;; cfg = #(open close vopen vclose empty-list dot-mode dot-open dot-sep dot-close)
+(def- xar-quote-stream-loop (ops atom-fn cfg (rev-frags xar-StrList)) -> str
+  (if (null ops)
+    (bytes-concat (reverse rev-frags))
+    (let* ((op (car ops))
+           (rem (cdr ops))
+           (tag (car op))
+           (val (cdr op)))
+      (cond
+        ((eq tag 'lit) (xar-quote-stream-loop rem atom-fn cfg (cons val rev-frags)))
+        ((vecp val)
+         (xar-quote-stream-loop (cons (cons 'lst (cons t (xar-vec-to-list val))) rem) atom-fn cfg rev-frags))
+        ((and (eq tag 'val) (pairp val))
+         (let ((is-vec (and (symbolp (car val)) (eq (car val) '__xa_vec_lit))))
+           (xar-quote-stream-loop (cons (cons 'lst (cons is-vec (if is-vec (cdr val) val))) rem) atom-fn cfg rev-frags)))
+        ((eq tag 'val)
+         (xar-quote-stream-loop rem atom-fn cfg (cons (funcall atom-fn val) rev-frags)))
+        (t
+         (let ((is-vec (car val))
+               (xs (cdr val)))
+           (bind (elems imp tail) (xar-quote-split-list xs nil)
+             (cond
+               ((and (not imp) (null elems))
+                (let ((s (if is-vec (cat (at cfg 2) (at cfg 3)) (at cfg 4))))
+                  (xar-quote-stream-loop rem atom-fn cfg (cons s rev-frags))))
+               ((not imp)
+                (let* ((opn (if is-vec (at cfg 2) (at cfg 0)))
+                       (cls (if is-vec (at cfg 3) (at cfg 1)))
+                       (ops1 (xar-quote-push-seq (reverse elems) ", " (cons (cons 'lit cls) rem) t)))
+                  (xar-quote-stream-loop (cons (cons 'lit opn) ops1) atom-fn cfg rev-frags)))
+               ((eq (at cfg 5) 'erl-bar)
+                (let* ((ops0 (if is-vec (cons (cons 'lit "}") rem) rem))
+                       (ops1 (cons (cons 'lit (at cfg 8)) ops0))
+                       (ops2 (cons (cons 'lit (at cfg 7)) (cons (cons 'val tail) ops1)))
+                       (ops3 (xar-quote-push-seq (reverse elems) ", " ops2 t))
+                       (ops4 (cons (cons 'lit (at cfg 6)) ops3))
+                       (ops5 (if is-vec (cons (cons 'lit "{al_vec, ") ops4) ops4)))
+                  (xar-quote-stream-loop ops5 atom-fn cfg rev-frags)))
+               (t
+                (let* ((n (xar-proper-list-len elems))
+                       (ops1 (xar-push-repeat n (cons 'lit (at cfg 8)) rem))
+                       (ops2 (cons (cons 'val tail) ops1))
+                       (ops3 (xar-quote-push-cons-ops (reverse elems) (at cfg 6) (at cfg 7) ops2)))
+                  (xar-quote-stream-loop ops3 atom-fn cfg rev-frags)))))))))))
+
+;; Fold reversed leading elements of a dotted quoted list onto `tail-s` according to `cfg`.
+(def- xar-quote-fold-dot (cfg (is-vec bool) (racc xar-StrList) (tail-s str)) -> str
+  (if (eq (at cfg 5) 'erl-bar)
+    (let ((inner (cat (at cfg 6) (string-join (reverse racc) ", ") (at cfg 7) tail-s (at cfg 8))))
+      (if is-vec (cat "{al_vec, " inner "}") inner))
+    (xar-wrap-cons-chain (at cfg 6) (at cfg 7) (at cfg 8) (reverse racc) tail-s)))
+
+;; Explicit-stack iterative quote renderer: preserves exact `fmt-list-fn` formatting for depth < 16 and switches to O(N) streaming at depth >= 16.
+(def- xar-render-quote-loop ((mode sym) cur stk (depth i64) atom-fn fmt-list-fn cfg) -> str
+  (cond
+    ((eq mode 'enter)
+     (cond
+       ((fx>= depth 16)
+        (xar-render-quote-loop 'ret (xar-quote-stream-loop (list (cons 'val cur)) atom-fn cfg nil) stk depth atom-fn fmt-list-fn cfg))
+       ((vecp cur)
+        (let ((elems (xar-vec-to-list cur)))
+          (if (null elems)
+            (xar-render-quote-loop 'ret (funcall fmt-list-fn nil t) stk depth atom-fn fmt-list-fn cfg)
+            (xar-render-quote-loop 'enter (car elems)
+              (cons (vec 'qlist t nil (cdr elems) nil nil) stk) (fx+ depth 1) atom-fn fmt-list-fn cfg))))
+       ((pairp cur)
+        (let* ((is-vec (and (symbolp (car cur)) (eq (car cur) '__xa_vec_lit)))
+               (xs (if is-vec (cdr cur) cur)))
+          (bind (elems imp tail) (xar-quote-split-list xs nil)
+            (cond
+              ((and (not imp) (null elems))
+               (xar-render-quote-loop 'ret (funcall fmt-list-fn nil is-vec) stk depth atom-fn fmt-list-fn cfg))
+              ((null elems)
+               (xar-render-quote-loop 'enter tail stk depth atom-fn fmt-list-fn cfg))
+              (t
+               (xar-render-quote-loop 'enter (car elems)
+                 (cons (vec 'qlist is-vec imp (cdr elems) tail nil) stk) (fx+ depth 1) atom-fn fmt-list-fn cfg))))))
+       (t (xar-render-quote-loop 'ret (funcall atom-fn cur) stk depth atom-fn fmt-list-fn cfg))))
+    ((null stk) cur)
+    (t
+     (let* ((fr (car stk))
+            (rest (cdr stk))
+            (tag (at fr 0)))
+       (if (eq tag 'qtail)
+         (xar-render-quote-loop 'ret (xar-quote-fold-dot cfg (at fr 1) (at fr 2) cur) rest (fx- depth 1) atom-fn fmt-list-fn cfg)
+         (let ((is-vec (at fr 1))
+               (imp (at fr 2))
+               (rem (at fr 3))
+               (tail (at fr 4))
+               (nacc (cons cur (at fr 5))))
+           (cond
+             ((not (null rem))
+              (xar-render-quote-loop 'enter (car rem)
+                (cons (vec 'qlist is-vec imp (cdr rem) tail nacc) rest) depth atom-fn fmt-list-fn cfg))
+             (imp
+              (xar-render-quote-loop 'enter tail
+                (cons (vec 'qtail is-vec nacc) rest) depth atom-fn fmt-list-fn cfg))
+             (t
+              (xar-render-quote-loop 'ret (funcall fmt-list-fn (reverse nacc) is-vec) rest (fx- depth 1) atom-fn fmt-list-fn cfg)))))))))
+
+;; Entry point for O(N) stack-safe quoted-datum rendering across all target languages.
+(def xar-render-quote-iter (q atom-fn fmt-list-fn cfg) -> str
+  (xar-render-quote-loop 'enter q nil 0 atom-fn fmt-list-fn cfg))
+
+;; Peel nested 1-element `#(...)` / `(__xa_vec_lit x)` wrappers iteratively in O(1) stack.
+(def xar-peel-singleton-vec (expr (count i64))
+  (cond
+    ((and (vecp expr) (fx= (vec-len expr) 1))
+     (xar-peel-singleton-vec (vec-ref expr 0) (fx+ count 1)))
+    ((and (pairp expr) (symbolp (car expr)) (eq (car expr) '__xa_vec_lit)
+          (pairp (cdr expr)) (null (cddr expr)))
+     (xar-peel-singleton-vec (cadr expr) (fx+ count 1)))
+    (t (values count expr))))
+
+;; Wrap `inner` with `count` nested copies of `open` and `close` in one O(N) `bytes-concat`.
+(def xar-repeat-wrap ((open str) (close str) (count i64) (inner str)) -> str
+  (let* ((sfxs (xar-push-repeat count close nil))
+         (parts (xar-push-repeat count open (cons inner sfxs))))
+    (bytes-concat parts)))
+
+;; Peel a right-nested unshadowed `(cons h1 (cons h2 ... tail))` chain iteratively in O(1) stack.
+(def xar-peel-cons-chain (expr env heads-rev (count i64))
+  (if (and (pairp expr) (symbolp (car expr)) (equal (str (car expr)) "cons")
+           (null (get (xar-env-rmap env) "cons"))
+           (fx= (xar-proper-list-len (cdr expr)) 2))
+    (xar-peel-cons-chain (car (cddr expr)) env (cons (cadr expr) heads-rev) (fx+ count 1))
+    (values count (reverse heads-rev) expr)))
+
+;; Assemble `open h1 sep open h2 sep ... tail-s close...` in O(N) with a single `bytes-concat`.
+(def- xar-wrap-cons-loop ((open str) (sep str) (close str) (hs xar-StrList) (rev-pfxs xar-StrList) (sfxs xar-StrList) (tail-s str)) -> str
+  (if (null hs)
+    (bytes-concat (xar-chain-rev-append rev-pfxs (cons tail-s sfxs)))
+    (xar-wrap-cons-loop open sep close (cdr hs)
+      (cons sep (cons (car hs) (cons open rev-pfxs)))
+      (cons close sfxs) tail-s)))
+
+;; Render a peeled right-nested `cons` chain as one O(N) `bytes-concat`.
+(def xar-wrap-cons-chain ((open str) (sep str) (close str) (heads xar-StrList) (tail-s str)) -> str
+  (xar-wrap-cons-loop open sep close heads nil nil tail-s))
+
+;; Check whether an unshadowed `and`/`or` expression nests the same head `limit` or more levels deep.
+(def- xar-andor-deep-loop ((hn str) xs (limit i64)) -> bool
+  (cond
+    ((fx<= limit 0) t)
+    ((not (pairp xs)) nil)
+    (t
+     (let ((last-e (xar-list-last xs))
+           (first-e (car xs)))
+       (cond
+         ((and (pairp last-e) (symbolp (car last-e)) (equal (str (car last-e)) hn) (pairp (cdr last-e)))
+          (xar-andor-deep-loop hn (cdr last-e) (fx- limit 1)))
+         ((and (pairp first-e) (symbolp (car first-e)) (equal (str (car first-e)) hn) (pairp (cdr first-e)))
+          (xar-andor-deep-loop hn (cdr first-e) (fx- limit 1)))
+         (t nil))))))
+
+;; Iteratively flatten associative nested `(hn ...)` operands via an explicit worklist in O(N) time and O(1) stack.
+(def- xar-flatten-andor-wl ((hn str) wl acc)
+  (if (null wl)
+    (reverse acc)
+    (let ((cur (car wl))
+          (rem (cdr wl)))
+      (if (and (pairp cur) (symbolp (car cur)) (equal (str (car cur)) hn)
+               (pairp (cdr cur)) (xar-proper-list-p (cdr cur)))
+        (xar-flatten-andor-wl hn (xar-append-fast (cdr cur) rem) acc)
+        (xar-flatten-andor-wl hn rem (cons cur acc))))))
+
+;; Flatten deeply nested unshadowed `(and ...)` / `(or ...)` trees (depth >= 8) to prevent O(D^3) indentation DoS.
+(def xar-flatten-andor-args ((hn str) args env)
+  (if (and (null (get (xar-env-rmap env) hn)) (xar-andor-deep-loop hn args 8))
+    (xar-flatten-andor-wl hn args nil)
+    args))

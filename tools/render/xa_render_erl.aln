@@ -873,8 +873,8 @@
      (let ((tail-s (xar-erl-render-quote xs kw)))
        (cat "[" (string-join (reverse acc) ", ") " | " tail-s "]")))))
 
-;; Render quoted Alien data into Erlang literals (`nil`, `true`, atoms, strings, `{al_vec, [...]}` tuples, or lists).
-(def xar-erl-render-quote (q kw)
+;; Render a scalar quoted Alien datum into Erlang syntax.
+(def- xar-erl-render-quote-atom (q kw) -> str
   (cond
     ((null q) "nil")
     ((eq q t) "true")
@@ -882,12 +882,17 @@
     ((f64p q) (xar-erl-f64-lit q))
     ((stringp q) (xar-erl-escape-str q))
     ((symbolp q) (xar-erl-atom-lit (str q) kw))
-    ((vecp q) (cat "{al_vec, " (xar-erl-quote-list (xar-vec-to-list q) kw nil) "}"))
-    ((pairp q)
-     (if (and (symbolp (car q)) (eq (car q) '__xa_vec_lit))
-       (cat "{al_vec, " (xar-erl-quote-list (cdr q) kw nil) "}")
-       (xar-erl-quote-list q kw nil)))
     (t (xar-erl-escape-str (format-sexp q)))))
+
+;; Render quoted Alien data into Erlang literals iteratively without stack overflow or O(D^3) indentation blowup.
+(def xar-erl-render-quote (q kw)
+  (let ((cfg (vec "[" "]" "{al_vec, [" "]}" "[]" 'erl-bar "[" " | " "]")))
+    (xar-render-quote-iter q
+      (lambda (a) (xar-erl-render-quote-atom a kw))
+      (lambda (items is-vec)
+        (let ((s (xar-fmt-delim "[" "]" items "    " nil 100)))
+          (if is-vec (cat "{al_vec, " s "}") s)))
+      cfg)))
 
 ;; Quasiquote renderer: tracks nesting depth so (unquote x) and (unquote-splicing xs) evaluate only at depth 1.
 (def xar-erl-qq-list-has-splice-p (xs)
@@ -1628,8 +1633,9 @@
 
 ;; and / or in value position (preserves Alien deciding-operand semantics)
 (def xar-erl-render-andor (hn args env stbl lvl)
-  (let ((bt-start (xar-erl-bool-tail-start args env 0 -1)))
-    (xar-erl-andor-fwd hn args env stbl lvl 0 bt-start nil)))
+  (let* ((fargs (xar-flatten-andor-args hn args env))
+         (bt-start (xar-erl-bool-tail-start fargs env 0 -1)))
+    (xar-erl-andor-fwd hn fargs env stbl lvl 0 bt-start nil)))
 
 ;; case (Alien multi-key equality dispatch)
 (def xar-erl-case-guard-list (vnm keys kw acc)
@@ -2101,18 +2107,26 @@
   (xar-cge-m-cond hn n (xar-erl-m-call args env stbl)
     ;; Lists, cons, car, cdr
     ((and (equal hn "cons") (fx= n 2))
-     (bind (h u1) (xar-erl-expr (car args) env stbl nil 0)
-       (let ((tl-ast (cadr args)))
-         (cond
-           ((or (null tl-ast)
-                (and (pairp tl-ast) (symbolp (car tl-ast)) (eq (car tl-ast) 'quote) (null (cadr tl-ast))))
-            (values (cat "[" h "]") u1))
-           ((and (pairp tl-ast) (symbolp (car tl-ast)) (xar-str-eq2 (str (car tl-ast)) "list" "cons"))
-            (bind (tl u2) (xar-erl-expr tl-ast (xar-erl-env-with-used env u1) stbl nil 0)
-              (values (cat "[" h " | " tl "]") u2)))
-           (t
-            (bind (tl u2) (xar-erl-expr tl-ast (xar-erl-env-with-used env u1) stbl nil 0)
-              (values (cat "al_cons(" h ", " tl ")") u2)))))))
+     (bind (cnt hs tail) (xar-peel-cons-chain (cons 'cons args) env nil 0)
+       (if (fx>= cnt 16)
+         (bind (hstrs u1) (xar-erl-expr-list hs env stbl nil)
+           (if (or (null tail)
+                   (and (pairp tail) (symbolp (car tail)) (eq (car tail) 'quote) (null (cadr tail))))
+             (values (cat "[" (string-join hstrs ", ") "]") u1)
+             (bind (tl u2) (xar-erl-expr tail (xar-erl-env-with-used env u1) stbl nil 0)
+               (values (xar-wrap-cons-chain "al_cons(" ", " ")" hstrs tl) u2))))
+         (bind (h u1) (xar-erl-expr (car args) env stbl nil 0)
+           (let ((tl-ast (cadr args)))
+             (cond
+               ((or (null tl-ast)
+                    (and (pairp tl-ast) (symbolp (car tl-ast)) (eq (car tl-ast) 'quote) (null (cadr tl-ast))))
+                (values (cat "[" h "]") u1))
+               ((and (pairp tl-ast) (symbolp (car tl-ast)) (xar-str-eq2 (str (car tl-ast)) "list" "cons"))
+                (bind (tl u2) (xar-erl-expr tl-ast (xar-erl-env-with-used env u1) stbl nil 0)
+                  (values (cat "[" h " | " tl "]") u2)))
+               (t
+                (bind (tl u2) (xar-erl-expr tl-ast (xar-erl-env-with-used env u1) stbl nil 0)
+                  (values (cat "al_cons(" h ", " tl ")") u2)))))))))
     ("al_car" 1 "car")
     ("al_cdr" 1 "cdr")
     (("al_car(al_cdr(" "))") 1 "cadr")
@@ -2238,8 +2252,12 @@
       ((equal hn "quasiquote")
        (if (pairp args) (xar-erl-render-qq (car args) env stbl) (values "nil" u)))
       ((equal hn "__xa_vec_lit")
-       (bind (avals u1) (xar-erl-expr-list args env stbl nil)
-         (values (xar-erl-fmt-delim "al_vec([" "])" avals lvl 100) u1)))
+       (bind (cnt inner) (xar-peel-singleton-vec expr 0)
+         (if (fx>= cnt 2)
+           (bind (is u1) (xar-erl-expr inner env stbl nil 0)
+             (values (xar-repeat-wrap "al_vec([" "])" cnt is) u1))
+           (bind (avals u1) (xar-erl-expr-list args env stbl nil)
+             (values (xar-erl-fmt-delim "al_vec([" "])" avals lvl 100) u1)))))
       ;; Thread-last macro (shared desugarer per One Reader invariant)
       ((equal hn "->>")
        (xar-erl-expr (xar-desugar-thread args env) env stbl in-seq lvl))
