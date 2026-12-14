@@ -2189,7 +2189,7 @@
               (and (or (fx= op 27) (fx= op 163)) (fx= (nth 1 ins) r) (fx= (nth 2 ins) r))
               (and (fx= op 140) (fx= (nth 2 ins) r) (pairp (cdr xs)) (equal (cadr xs) (list 141 r))))
           (if (null wl) t (xa-be-x64-pp-r2-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))))
-         ((and (fx= op 19) (not (fx= (nth 1 ins) r)))
+         ((and (fx= op 19) (not (fx= (nth 1 ins) r)) (not (fx= r 4)))
           (xa-be-x64-pp-r2-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
          ;; Noreturn runtime error call/tail-jmp: 0-arg traps read no GPR args (except rsp/rbp);
          ;; general noreturn traps conservatively keep SysV arg regs (`rcx/rdx/rsi/rdi/r8/r9`) live.
