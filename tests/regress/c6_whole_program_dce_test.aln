@@ -39,6 +39,92 @@
     acc
     (gen-unused-exps (fx+ i 1) n (cat acc " u" (str i)))))
 
+;; Run Wave C6 soundness regressions for standalone modules with internal impl/dyn, non-runtime top-level
+;; declarations, internal ffi-callback / --no-shake preservation, and --strict-types dead-code diagnostics under FFI.
+(def- run-c6-soundness-checks ((alien str) (dir str)) -> (list bool) (!exec !fs-ro !fs-rw)
+  (let* (;; 13: Standalone (module ...) with internal (impl ...) and pack-dyn retains all exports.
+         (s13 (cat dir "/t_solo_impl_dyn.aln"))
+         (b13 (cat dir "/t_solo_impl_dyn"))
+         (_w13 (write-file s13
+                 (cat "(module solo (export ans Box make-box box-v Show show-v mk-d)\n"
+                      "  (struct Box (v i64))\n"
+                      "  (trait (Show a) (show-v ((self a)) -> i64))\n"
+                      "  (impl (Show Box) (def show-v ((self Box)) -> i64 (box-v self)))\n"
+                      "  (def mk-d ((n i64)) -> (dyn Show) (pack-dyn Show (make-box n)))\n"
+                      "  (def ans () -> i64 42))\n")))
+         (r13 (build-and-call alien (list "-O2") s13 b13 "solo/ans"))
+         (solo-impl-ok (and (fx= (car r13) 0) (equal (nth 1 r13) "42\n")))
+         ;; 14: Standalone (module ...) with non-runtime top-level decls (type, trait, impl, def-, empty progn, noop macro).
+         (s14 (cat dir "/t_solo_decls.aln"))
+         (b14 (cat dir "/t_solo_decls"))
+         (_w14 (write-file s14
+                 (cat "(module solo (export ans Show show-v)\n"
+                      "  (trait (Show a) (show-v ((self a)) -> i64))\n"
+                      "  (def ans () -> i64 42))\n"
+                      "(import solo)\n"
+                      "(type MyInt i64)\n"
+                      "(trait (UnusedT a) (ut-m ((x a)) -> i64))\n"
+                      "(impl (solo/Show i64) (def show-v ((self i64)) -> i64 self))\n"
+                      "(def- priv-h () -> i64 1)\n"
+                      "(defmacro noop () (quote (progn)))\n"
+                      "(progn)\n"
+                      "(noop)\n")))
+         (r14 (build-and-call alien (list "-O2" "--no-macro-cache") s14 b14 "solo/ans"))
+         (solo-decls-ok (and (fx= (car r14) 0) (equal (nth 1 r14) "42\n")))
+         ;; 15: Internal ffi-callback never turns a standalone module or --no-shake unit into a closed export list.
+         (s15a (cat dir "/t_solo_cb.aln"))
+         (o15a (cat dir "/t_solo_cb.o"))
+         (_w15a (write-file s15a
+                  (cat "(module abi_m (export entry-fn cb-fn other-fn)\n"
+                       "  (def cb-fn ((x i64)) -> i64 (fx+ x 1))\n"
+                       "  (def other-fn () -> str \"C6_SOLO_CB_LIVE_SENTINEL\")\n"
+                       "  (def entry-fn ((x i64)) -> i64 !ffi\n"
+                       "    (let ((p (ffi-callback cb-fn ((v i64)) -> i64))) (if (fx= p 0) 0 (fx+ x 5)))))\n")))
+         (r15a (sys-exec (list alien "-O2" "--lib" "--file" s15a "--out-obj" o15a) ""))
+         (s15b (cat dir "/t_obj_cb.aln"))
+         (o15b (cat dir "/t_obj_cb.o"))
+         (o15b-ns (cat dir "/t_obj_cb_ns.o"))
+         (_w15b (write-file s15b
+                  (cat "(module abi_m (export entry-fn cb-fn dead-fn)\n"
+                       "  (def cb-fn ((x i64)) -> i64 (fx+ x 1))\n"
+                       "  (def dead-fn () -> str \"C6_OBJ_CB_DEAD_SENTINEL\")\n"
+                       "  (def entry-fn ((x i64)) -> i64 !ffi\n"
+                       "    (let ((p (ffi-callback cb-fn ((v i64)) -> i64))) (if (fx= p 0) 0 (fx+ x 5)))))\n"
+                       "(import abi_m :as am)\n"
+                       "(def my-api () -> str \"C6_OBJ_CB_API_SENTINEL\")\n"
+                       "(def main () -> i64 !ffi (am/entry-fn 37))\n")))
+         (r15b (sys-exec (list alien "-O2" "--file" s15b "--out-obj" o15b) ""))
+         (r15b-ns (sys-exec (list alien "-O2" "--no-shake" "--file" s15b "--out-obj" o15b-ns) ""))
+         (cb-roots-ok (and (fx= (car r15a) 0) (bin-has-p o15a "C6_SOLO_CB_LIVE_SENTINEL")
+                           (fx= (car r15b) 0) (bin-has-p o15b "C6_OBJ_CB_API_SENTINEL")
+                           (not (bin-has-p o15b "C6_OBJ_CB_DEAD_SENTINEL"))
+                           (fx= (car r15b-ns) 0) (bin-has-p o15b-ns "C6_OBJ_CB_API_SENTINEL")
+                           (bin-has-p o15b-ns "C6_OBJ_CB_DEAD_SENTINEL")))
+         ;; 16: --strict-types still rejects dead type errors alongside export-c and dead imported ffi-callback.
+         (s16a (cat dir "/t_strict_expc.aln"))
+         (o16a (cat dir "/t_strict_expc.o"))
+         (_w16a (write-file s16a
+                  (cat "(module abi_m (export entry-fn bad-dead)\n"
+                       "  (def entry-fn ((x i64)) -> i64 (fx+ x 1))\n"
+                       "  (def bad-dead ((x i64)) -> str x))\n"
+                       "(import abi_m :as am)\n"
+                       "(export-c \"c6_strict_entry\" am/entry-fn ((x i64)) -> i64)\n")))
+         (r16a (sys-exec (list alien "-O2" "--strict-types" "--lib" "--file" s16a "--out-obj" o16a) ""))
+         (s16b (cat dir "/t_strict_dead_cb.aln"))
+         (o16b (cat dir "/t_strict_dead_cb.o"))
+         (_w16b (write-file s16b
+                  (cat "(module abi_m (export pure-fn cb-fn cb-user bad-dead)\n"
+                       "  (def pure-fn ((x i64)) -> i64 (fx+ x 1))\n"
+                       "  (def cb-fn ((x i64)) -> i64 (fx+ x 2))\n"
+                       "  (def cb-user ((x i64)) -> i64 !ffi\n"
+                       "    (let ((p (ffi-callback cb-fn ((v i64)) -> i64))) (if (fx= p 0) 0 x)))\n"
+                       "  (def bad-dead ((x i64)) -> str x))\n"
+                       "(import abi_m :as am)\n"
+                       "(def main () -> i64 (am/pure-fn 41))\n")))
+         (r16b (sys-exec (list alien "-O2" "--strict-types" "--file" s16b "--out-obj" o16b) ""))
+         (strict-ffi-ok (and (not (fx= (car r16a) 0)) (not (fx= (car r16b) 0)))))
+    (list solo-impl-ok solo-decls-ok cb-roots-ok strict-ffi-ok)))
+
 ;; Run all 7 Wave C6 dead-export stripping & soundness checks inside a private scratch directory.
 (def main () -> (list any) (!exec !fs-ro !fs-rw !try)
   (let* ((alien (alien-bin))
@@ -196,20 +282,23 @@
                           (r12-c (build-and-call alien (list "-O2") s12 b12-c "so/q"))
                           (r12-nc (build-and-call alien (list "-O2" "--no-macro-cache") s12 b12-nc "so/q"))
                           (cache-parity-ok (and (fx= (car r12-c) 0) (equal (nth 1 r12-c) "43\n")
-                                                (fx= (car r12-nc) 0) (equal (nth 1 r12-nc) "43\n"))))
-                     (list (car r1) (nth 1 r1)
-                           (car r1-ns) (nth 1 r1-ns)
-                           dead-stripped noshake-kept
-                           (car r3) (nth 1 r3)
-                           (not (fx= (car r4) 0))
-                           (car r5a) (nth 1 r5a) (not (fx= (car r5b) 0))
-                           (car r6a) (car r6b) (fx= sz6a sz6b)
-                           abi-ok
-                           (car r8) (nth 1 r8)
-                           (car r9) (nth 1 r9)
-                           mac-mod-ok
-                           call-dead-ok
-                           cache-parity-ok)))))
+                                                (fx= (car r12-nc) 0) (equal (nth 1 r12-nc) "43\n")))
+                          (snd (run-c6-soundness-checks alien dir)))
+                     (append
+                       (list (car r1) (nth 1 r1)
+                             (car r1-ns) (nth 1 r1-ns)
+                             dead-stripped noshake-kept
+                             (car r3) (nth 1 r3)
+                             (not (fx= (car r4) 0))
+                             (car r5a) (nth 1 r5a) (not (fx= (car r5b) 0))
+                             (car r6a) (car r6b) (fx= sz6a sz6b)
+                             abi-ok
+                             (car r8) (nth 1 r8)
+                             (car r9) (nth 1 r9)
+                             mac-mod-ok
+                             call-dead-ok
+                             cache-parity-ok)
+                       snd)))))
              (rm (sys-exec (list "rm" "-rf" "--" dir) "")))
         (if (and (fx= (car rm) 0) (eq (at res 0) 'ok))
           (at res 1)
