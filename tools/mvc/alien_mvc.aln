@@ -849,6 +849,14 @@
                           ((equal kind "touch-schema") (mvc-cli-touch m))
                           (t (cat "(import mvc.schema :as schema)\n\n" (mvc-cli-schema m))))) 0)))))))
 
+;; Count proper list elements, returning -1 for improper/dotted lists so callers never trap on dotted pairs.
+(def- mvc-cli-proper-len-loop ((xs any) (n i64)) -> i64
+  (cond ((null xs) n) ((pairp xs) (mvc-cli-proper-len-loop (cdr xs) (fx+ n 1))) (t -1)))
+
+;; Return the length of proper list xs, or -1 if xs is not a proper list.
+(def- mvc-cli-proper-len ((xs any)) -> i64
+  (mvc-cli-proper-len-loop xs 0))
+
 ;; Use the compiler's reader and real macro expansion rather than maintaining a
 ;; second implementation of resource expansion, scope inheritance and helpers.
 (def- mvc-cli-items ((x any)) -> forms
@@ -871,21 +879,21 @@
 
 ;; Collect named declarations in source order, including inside module bodies.
 (def- mvc-cli-decl-forms ((xs forms) (matches (fn (str) bool)) (acc forms)) -> forms
-  (if (null xs) (reverse acc)
+  (if (not (pairp xs)) (reverse acc)
     (let* ((x (mvc-cli-items (car xs))) (head (mvc-cli-head x)))
       (cond
         ((and (funcall matches head) (pairp (cdr x)) (not (equal (mvc-cli-symbol (cadr x)) "")))
          (mvc-cli-decl-forms (cdr xs) matches (cons (car xs) acc)))
-        ((equal head "progn") (mvc-cli-decl-forms (append (cdr x) (cdr xs)) matches acc))
-        ((and (equal head "module") (pairp (cdr x)))
+        ((and (equal head "progn") (pairp (cdr x))) (mvc-cli-decl-forms (append (cdr x) (cdr xs)) matches acc))
+        ((and (equal head "module") (pairp (cdr x)) (pairp (cddr x)))
          (mvc-cli-decl-forms (append (cddr x) (cdr xs)) matches acc))
         (t (mvc-cli-decl-forms (cdr xs) matches acc))))))
 
 (def- mvc-cli-def-p ((xs forms) (name str)) -> bool
-  (if (null xs) nil
+  (if (not (pairp xs)) nil
     (let* ((x (mvc-cli-items (car xs))) (head (mvc-cli-head x)))
-      (cond ((and (equal "def" head) (not (null (cdr x))) (equal (mvc-cli-symbol (cadr x)) name)) t)
-            ((equal head "progn") (mvc-cli-def-p (append (cdr x) (cdr xs)) name))
+      (cond ((and (equal "def" head) (pairp (cdr x)) (equal (mvc-cli-symbol (cadr x)) name)) t)
+            ((and (equal head "progn") (pairp (cdr x))) (mvc-cli-def-p (append (cdr x) (cdr xs)) name))
             (t (mvc-cli-def-p (cdr xs) name))))))
 
 ;; Derive the macro's exact table names, including names already ending in -routes.
@@ -898,14 +906,15 @@
 ;; RouteDoc stores a flattened callable symbol. Recover exact Controller#action
 ;; spelling from explicit clauses (including hyphenated action names).
 (def- mvc-cli-targets ((xs forms) (out options)) -> options
-  (if (null xs) out
+  (if (not (pairp xs)) out
     (let* ((x (mvc-cli-items (car xs))) (head (mvc-cli-head x)) (tail (cdr xs)))
       (cond
-        ((or (mvc-cli-route-form-p head) (equal head ":scope") (equal head ":nested") (equal head ":resources"))
+        ((and (or (mvc-cli-route-form-p head) (equal head ":scope") (equal head ":nested") (equal head ":resources"))
+              (pairp (cdr x)))
          (mvc-cli-targets (append (cdr x) tail) out))
-        ((and (s/starts-with head ":") (fx>= (len x) 3))
+        ((and (s/starts-with head ":") (fx>= (mvc-cli-proper-len x) 3))
          (let ((ref (mvc-cli-items (nth 2 x))))
-           (if (not (fx= (len ref) 2)) (mvc-cli-targets tail out)
+           (if (not (fx= (mvc-cli-proper-len ref) 2)) (mvc-cli-targets tail out)
              (let ((ctrl (mvc-cli-symbol (car ref))) (action (mvc-cli-symbol (cadr ref))))
                (mvc-cli-targets tail (put out (cat ctrl "-" action) (cat ctrl "#" action)))))))
         (t (mvc-cli-targets tail out))))))
@@ -916,11 +925,11 @@
 
 (def- mvc-cli-quote-value ((x any)) -> str
   (let ((xs (mvc-cli-items x)))
-    (if (and (fx= (len xs) 2) (equal (mvc-cli-head xs) "quote")) (mvc-cli-symbol (cadr xs)) "")))
+    (if (and (fx= (mvc-cli-proper-len xs) 2) (equal (mvc-cli-head xs) "quote")) (mvc-cli-symbol (cadr xs)) "")))
 
 (def- mvc-cli-route-row ((form any) (targets options)) -> str
   (let ((x (mvc-cli-items form)))
-    (if (and (equal (mvc-cli-head x) "mvc.core/make-routedoc") (fx= (len x) 7)
+    (if (and (equal (mvc-cli-head x) "mvc.core/make-routedoc") (fx= (mvc-cli-proper-len x) 7)
              (stringp (nth 1 x)) (stringp (nth 2 x)) (stringp (nth 3 x)) (stringp (nth 6 x)))
       (let ((a (mvc-cli-quote-value (nth 4 x))) (f (mvc-cli-quote-value (nth 5 x))))
         (if (or (equal a "") (equal f "")) ""
@@ -928,7 +937,7 @@
       "")))
 
 (def- mvc-cli-route-rows ((xs forms) (targets options) (acc args)) -> (res/Result args str)
-  (if (null xs) (res/Ok acc)
+  (if (not (pairp xs)) (if (null xs) (res/Ok acc) (res/Err "unexpected expanded RouteDoc syntax"))
     (let ((row (mvc-cli-route-row (car xs) targets)))
       (if (equal row "") (res/Err "unexpected expanded RouteDoc syntax")
         (mvc-cli-route-rows (cdr xs) targets (cons row acc))))))
@@ -939,13 +948,14 @@
         (t (mvc-cli-drop-name key (cdr xs) (cons (car xs) acc)))))
 
 (def- mvc-cli-route-tables ((xs forms) (tables args) (targets options) (acc args)) -> (res/Result args str)
-  (if (null xs) (if (null tables) (res/Ok (reverse acc)) (res/Err "missing expanded route table"))
+  (if (not (pairp xs)) (if (null tables) (res/Ok (reverse acc)) (res/Err "missing expanded route table"))
     (let* ((x (mvc-cli-items (car xs))) (head (mvc-cli-head x))
-           (name (if (fx>= (len x) 2) (mvc-cli-symbol (cadr x)) "")))
+           (xlen (mvc-cli-proper-len x))
+           (name (if (fx>= xlen 2) (mvc-cli-symbol (cadr x)) "")))
       (cond
-        ((equal head "progn") (mvc-cli-route-tables (append (cdr x) (cdr xs)) tables targets acc))
+        ((and (equal head "progn") (pairp (cdr x))) (mvc-cli-route-tables (append (cdr x) (cdr xs)) tables targets acc))
         ((and (equal head "def") (not (null (member name tables))))
-         (let ((body (if (fx>= (len x) 6) (mvc-cli-items (nth 5 x)) nil)))
+         (let ((body (if (fx>= xlen 6) (mvc-cli-items (nth 5 x)) nil)))
            (if (not (equal (mvc-cli-head body) "list")) (res/Err (cat "unexpected route table body for " name))
              (match (mvc-cli-route-rows (cdr body) targets acc)
                ((res/Err e) (res/Err e))
@@ -986,10 +996,10 @@
 
 ;; Top-level module metadata is not supported; inspect the original file before expanding imports.
 (def- mvc-cli-module-meta-p ((xs forms)) -> bool
-  (and (not (null xs))
+  (and (pairp xs)
        (let* ((x (mvc-cli-items (car xs))) (h (mvc-cli-head x)))
          (or (equal h "module")
-             (mvc-cli-module-meta-p (if (equal h "progn") (append (cdr x) (cdr xs)) (cdr xs)))))))
+             (mvc-cli-module-meta-p (if (and (equal h "progn") (pairp (cdr x))) (append (cdr x) (cdr xs)) (cdr xs)))))))
 
 ;; Reserve the staging namespace even when the user's import is aliased or selectively opened.
 (def- mvc-cli-reserved-meta-p ((xs forms)) -> bool
@@ -1054,10 +1064,10 @@
 
 ;; Check the entire source import closure before expansion, tracking visited module names across cycles.
 (def- mvc-cli-audit-imports ((work forms) (dir str) (lib str) (seen (map str bool))) -> (res/Result bool str) (!fs-ro !try)
-  (if (null work) (res/Ok t)
+  (if (not (pairp work)) (res/Ok t)
     (let* ((x (mvc-cli-items (car work))) (h (mvc-cli-head x)) (tail (cdr work)))
       (cond
-        ((equal h "progn") (mvc-cli-audit-imports (append (cdr x) tail) dir lib seen))
+        ((and (equal h "progn") (pairp (cdr x))) (mvc-cli-audit-imports (append (cdr x) tail) dir lib seen))
         ((not (equal h "import")) (mvc-cli-audit-imports tail dir lib seen))
         ((mvc-cli-reserved-meta-p (list x)) (res/Err "mvc__cli is reserved for artifact generation"))
         (t (let ((n (if (pairp (cdr x)) (mvc-cli-symbol (cadr x)) "")))
@@ -1089,10 +1099,10 @@
 
 ;; Inventory every unqualified expanded declaration; no ambient types may generate hidden names.
 (def- mvc-cli-inventory ((xs forms) (path str) (acc (map str bool))) -> (res/Result (map str bool) str)
-  (if (null xs) (res/Ok acc)
+  (if (not (pairp xs)) (res/Ok acc)
     (let* ((x (mvc-cli-items (car xs))) (h (mvc-cli-head x)) (name (mvc-cli-declared-name x)))
       (cond
-        ((equal h "progn") (mvc-cli-inventory (append (cdr x) (cdr xs)) path acc))
+        ((and (equal h "progn") (pairp (cdr x))) (mvc-cli-inventory (append (cdr x) (cdr xs)) path acc))
         ((or (s/starts-with name "mvc__cli") (s/contains name "/mvc__cli"))
          (res/Err "mvc__cli is reserved for artifact generation"))
         ((or (equal h "module") (equal h "import") (s/contains name "/")) (mvc-cli-inventory (cdr xs) path acc))
@@ -1115,25 +1125,27 @@
 
 ;; Validate the expanded literal body against the exact constructor grammar, not an evaluator.
 (def- mvc-cli-literal-items-p ((xs forms) (kind sym)) -> bool
-  (or (null xs)
-      (and (case kind
-             (routes (not (equal (mvc-cli-route-row (car xs) (map)) "")))
-             (fields (let ((x (mvc-cli-items (car xs))))
-                       (and (fx= (len x) 8) (equal (mvc-cli-head x) "mvc.core/make-apifieldmeta")
-                            (stringp (nth 1 x))
-                            (not (null (member (mvc-cli-quote-value (nth 2 x)) (list "i64" "str" "bool"))))
-                            (mvc-cli-literal-bools-p (cdr (cddr x))))))
-             (secrets (stringp (car xs)))
-             (else nil))
-           (mvc-cli-literal-items-p (cdr xs) kind))))
+  (cond
+    ((null xs) t)
+    ((not (pairp xs)) nil)
+    (t (and (case kind
+              (routes (not (equal (mvc-cli-route-row (car xs) (map)) "")))
+              (fields (let ((x (mvc-cli-items (car xs))))
+                        (and (fx= (mvc-cli-proper-len x) 8) (equal (mvc-cli-head x) "mvc.core/make-apifieldmeta")
+                             (stringp (nth 1 x))
+                             (not (null (member (mvc-cli-quote-value (nth 2 x)) (list "i64" "str" "bool"))))
+                             (mvc-cli-literal-bools-p (cdr (cddr x))))))
+              (secrets (stringp (car xs)))
+              (else nil))
+            (mvc-cli-literal-items-p (cdr xs) kind)))))
 
 ;; Each projected field flag is a boolean literal, never a callable expression.
 (def- mvc-cli-literal-bools-p ((xs forms)) -> bool
-  (or (null xs) (and (or (eq (car xs) t) (null (car xs))) (mvc-cli-literal-bools-p (cdr xs)))))
+  (or (null xs) (and (pairp xs) (or (eq (car xs) t) (null (car xs))) (mvc-cli-literal-bools-p (cdr xs)))))
 
 ;; Match the generated signatures as well as literal bodies, rejecting effect or type expressions.
 (def- mvc-cli-extractable-p ((x forms) (kind sym)) -> bool
-  (and (fx= (len x) 6) (symbolp (cadr x)) (null (nth 2 x)) (eq (nth 3 x) '->)
+  (and (fx= (mvc-cli-proper-len x) 6) (symbolp (cadr x)) (null (nth 2 x)) (eq (nth 3 x) '->)
        (let ((ty (nth 4 x)) (b (nth 5 x)))
          (if (eq kind 'name) (and (eq ty 'str) (stringp b))
            (let* ((ys (mvc-cli-items b))
@@ -1144,12 +1156,12 @@
 ;; Compare extracted declarations against the metadata inventory before copying a single form.
 (def- mvc-cli-extract ((xs forms) (path str) (meta str) (names (map str bool)) (tables args) (api-kinds (map str sym))
                       (seen (map str bool)) (acc forms)) -> (res/Result forms str)
-  (if (null xs) (res/Ok (reverse acc))
+  (if (not (pairp xs)) (res/Ok (reverse acc))
     (let* ((x (mvc-cli-items (car xs))) (h (mvc-cli-head x)) (name (mvc-cli-declared-name x))
            (kind (if (and (mvc-cli-expanded-def-p h) (not (s/contains name "/")))
                    (mvc-cli-extract-kind x name tables api-kinds) 'other)))
       (cond
-        ((equal h "progn") (mvc-cli-extract (append (cdr x) (cdr xs)) path meta names tables api-kinds seen acc))
+        ((and (equal h "progn") (pairp (cdr x))) (mvc-cli-extract (append (cdr x) (cdr xs)) path meta names tables api-kinds seen acc))
         ((eq kind 'other) (mvc-cli-extract (cdr xs) path meta names tables api-kinds seen acc))
         ((has names name) (res/Err (cat "extracted definition " name " from " path " collides with a definition in " meta)))
         ((has seen name) (res/Err (cat "duplicate extracted definition " name)))

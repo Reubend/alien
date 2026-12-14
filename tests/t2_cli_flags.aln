@@ -2119,6 +2119,38 @@
                   "alien-games validates --opt (2) and alien-fx-import refuses symlinked --out ancestor (1)" f3)))
     f4))
 
+;; Regression tests for bounded --warn=non-exhaustive matrix checks, deep alien-fmt indent/comment linear time, and linear sync-doc-links scanning.
+(def- run-tools-dos-and-deep-group ((alien str) (alien-fmt str) (alien-run str) (tdir str) (env-base (list (pair str str))) (fail i64)) -> i64 (!io !fs !exec !try)
+  (let* ((d (sh/path-join tdir "tools_dos"))
+         (doc-d (sh/path-join d "docrepo"))
+         (_mk (and (sh/mkdir-p (sh/path-join doc-d "docs"))))
+         (wne-f (sh/path-join d "wne_exp.aln"))
+         (arm "(or (P) (P) (P) (P) (P) (P) (P) (P) (P) (P) (P) (P))")
+         (wne-src (cat "(data B (P) (Q))\n"
+                       "(data R (Mk (f0 B) (f1 B) (f2 B) (f3 B) (f4 B) (f5 B) (f6 B) (f7 B) (f8 B)))\n"
+                       "(def g ((r R)) -> i64 (match r ((Mk " arm " " arm " " arm " " arm " " arm " " arm " " arm " " arm " (P)) 1)"
+                       " ((Mk (Q) _ _ _ _ _ _ _ _) 2) ((Mk _ (Q) _ _ _ _ _ _ _) 2) ((Mk _ _ (Q) _ _ _ _ _ _) 2)"
+                       " ((Mk _ _ _ (Q) _ _ _ _ _) 2) ((Mk _ _ _ _ (Q) _ _ _ _) 2) ((Mk _ _ _ _ _ (Q) _ _ _) 2)"
+                       " ((Mk _ _ _ _ _ _ (Q) _ _) 2) ((Mk _ _ _ _ _ _ _ (Q) _) 2) ((Mk _ _ _ _ _ _ _ _ (Q)) 2)))\n"
+                       "(def main () -> i64 0)\n"))
+         (_w1 (write-file wne-f wne-src))
+         (r-wne (sh/exec-timeout 5 env-base (list alien "--check-only" "--warn=non-exhaustive" "--file" wne-f) ""))
+         (f1 (chk (and (not (fx= (at r-wne 0) 124)) (s/contains (combined-out r-wne) "non-exhaustive"))
+                  "alien --warn=non-exhaustive bounds exponential (or ...) pattern matrix without hanging" fail))
+         (fmt-f (sh/path-join d "fmt_deep_semi.aln"))
+         (fmt-src (cat "(def f (x)\n" (s/repeat "(let ((a 1)) (let ((b 2)) (progn " 400) "\"x;\"" (s/repeat ")))" 400) ")\n"))
+         (_w2 (write-file fmt-f fmt-src))
+         (r-fmt (sh/exec-timeout 5 env-base (list alien-fmt fmt-f) ""))
+         (f2 (chk (and (fx= (at r-fmt 0) 0) (not (s/contains (at r-fmt 2) "Maximum recursion"))
+                       (s/contains (at r-fmt 1) "(let*"))
+                  "alien-fmt handles depth-1200 indent normalization and ';' literal without recursion crash or O(N^2) hang" f1))
+         (md-f (sh/path-join doc-d "README.md"))
+         (_w3 (write-file md-f (cat "# " (s/repeat "[" 4000) "](a)\n" (s/repeat "[](a(" 4000) ")\n")))
+         (r-md (sh/exec-timeout 5 env-base (list alien-run "--lib-dir" "lib" "tools/scripts/sync-doc-links.aln" "--root" doc-d "--check") ""))
+         (f3 (chk (and (fx= (at r-md 0) 1) (s/contains (combined-out r-md) "missing target 'a'"))
+                  "sync-doc-links scans hostile unmatched brackets and garbled '](' runs in linear time" f2)))
+    f3))
+
 ;; Entry point creating an isolated scratch directory and executing the CLI/tool regression groups.
 (def xa-cli-main () (!io !fs !exec !try)
   (let* ((b-env (env-nonempty "BUILD" "build"))
@@ -2193,6 +2225,7 @@
              (f43 (run-tools-output-alias-and-errors-group alien alien-opt alien-run tdir env-base f42))
              (f44 (run-scripts-cli-hardening-group alien-run env-base f43))
              (f45 (run-scripts-sec-hardening-group alien-run tdir env-base f44))
+             (f46 (run-tools-dos-and-deep-group alien alien-fmt alien-run tdir env-base f45))
              (_uw (sh/exec-cmd (list "chmod" "-R" "u+w" "--" tdir) ""))
              (_rm (sh/rm-rf tdir)))
-        (if (fx= f45 0) 0 1)))))
+        (if (fx= f46 0) 0 1)))))

@@ -217,6 +217,13 @@
 ;; Pure Core: Markdown Inline Link Scanner
 ;; ===========================================================================
 
+;; Returns the last byte index of ch in s at or before i, or -1 if absent.
+(def- last-byte-pos ((s str) (i i64) (ch i64)) -> i64
+  (cond
+    ((fx< i 0) -1)
+    ((fx= (byte s i) ch) i)
+    (t (last-byte-pos s (fx- i 1) ch))))
+
 ;; Finds the matching closing backtick run of exact length run-len starting at i, or -1 if absent.
 (def- find-closing-backticks ((line str) (i i64) (n i64) (run-len i64)) -> i64
   (if (fx>= i n)
@@ -229,25 +236,42 @@
             end
             (find-closing-backticks line end n run-len)))))))
 
-;; Scans balanced [...] starting after '[', respecting nested brackets, escapes, and backtick spans.
-;; Returns the index of the matching ']', or -1 if unmatched.
-(def- scan-bracket-close ((line str) (i i64) (n i64) (depth i64)) -> i64
+;; Single-pass O(N) stack matcher mapping each matched '[' index to its closing ']' index outside escapes and backtick spans.
+(def- build-bracket-closes-loop ((line str) (i i64) (n i64) (stk IntList) (no-bt (map i64 bool)) (m (map i64 i64))) -> (map i64 i64)
   (if (fx>= i n)
-    -1
+    m
     (let ((c (byte line i)))
       (cond
-        ((fx= c 92) (scan-bracket-close line (fx+ i 2) n depth))
+        ((fx= c 92) (build-bracket-closes-loop line (fx+ i 2) n stk no-bt m))
         ((fx= c 96)
          (let* ((end-run (skip-byte-run line i n 96))
-                (rlen (fx- end-run i))
-                (close-bt (find-closing-backticks line end-run n rlen)))
-           (if (fx>= close-bt 0)
-             (scan-bracket-close line close-bt n depth)
-             (scan-bracket-close line end-run n depth))))
-        ((fx= c 91) (scan-bracket-close line (fx+ i 1) n (fx+ depth 1)))
+                (rlen (fx- end-run i)))
+           (if (has no-bt rlen)
+             (build-bracket-closes-loop line end-run n stk no-bt m)
+             (let ((close-bt (find-closing-backticks line end-run n rlen)))
+               (if (fx>= close-bt 0)
+                 (build-bracket-closes-loop line close-bt n stk no-bt m)
+                 (build-bracket-closes-loop line end-run n stk (put no-bt rlen t) m))))))
+        ((fx= c 91) (build-bracket-closes-loop line (fx+ i 1) n (cons i stk) no-bt m))
         ((fx= c 93)
-         (if (fx= depth 1) i (scan-bracket-close line (fx+ i 1) n (fx- depth 1))))
-        (t (scan-bracket-close line (fx+ i 1) n depth))))))
+         (if (pairp stk)
+           (build-bracket-closes-loop line (fx+ i 1) n (cdr stk) no-bt (put m (car stk) i))
+           (build-bracket-closes-loop line (fx+ i 1) n stk no-bt m)))
+        (t (build-bracket-closes-loop line (fx+ i 1) n stk no-bt m))))))
+
+;; Single-pass O(N) stack matcher mapping each unquoted '(' index to its matching ')' index (skipping backslash escapes).
+(def- build-paren-closes-loop ((line str) (i i64) (n i64) (stk IntList) (m (map i64 i64))) -> (map i64 i64)
+  (if (fx>= i n)
+    m
+    (let ((c (byte line i)))
+      (cond
+        ((fx= c 92) (build-paren-closes-loop line (fx+ i 2) n stk m))
+        ((fx= c 40) (build-paren-closes-loop line (fx+ i 1) n (cons i stk) m))
+        ((fx= c 41)
+         (if (pairp stk)
+           (build-paren-closes-loop line (fx+ i 1) n (cdr stk) (put m (car stk) i))
+           (build-paren-closes-loop line (fx+ i 1) n stk m)))
+        (t (build-paren-closes-loop line (fx+ i 1) n stk m))))))
 
 ;; Scans destination and optional quoted title inside (...) starting at k (after '(').
 ;; Respects balanced parens in URLs and unbalanced parens inside quoted title strings.
@@ -275,68 +299,87 @@
         (t
          (scan-paren-target-loop line (fx+ k 1) n pdepth tgt-start tgt-end 0))))))
 
-;; Scans a parenthesized link target immediately after '](', handling <url> with optional titles.
-(def- scan-paren-target ((line str) (open-paren i64) (n i64))
-  (let ((k0 (skip-ws line (fx+ open-paren 1) n)))
-    (cond
-      ((fx>= k0 n) nil)
-      ((fx= (byte line k0) 60)
-       (let ((gt (bytes-find-byte line (fx+ k0 1) 62)))
-         (if (fx< gt 0)
-           nil
-           (let ((after (skip-ws line (fx+ gt 1) n)))
-             (cond
-               ((fx>= after n) nil)
-               ((fx= (byte line after) 41) (vec (fx+ k0 1) gt after))
-               (t (scan-paren-target-loop line after n 1 (fx+ k0 1) gt 0)))))))
-      (t (scan-paren-target-loop line k0 n 1 k0 -1 0)))))
+;; Scans a parenthesized link target immediately after '](', using precomputed pmap/last-q to reject unmatched '(' in O(1).
+(def- scan-paren-target ((line str) (open-paren i64) (n i64) (pmap (map i64 i64)) (last-q i64) (last-rp i64))
+  (if (or (fx>= open-paren last-rp)
+          (and (fx< last-q open-paren) (not (has pmap open-paren))))
+    nil
+    (let ((k0 (skip-ws line (fx+ open-paren 1) n)))
+      (cond
+        ((fx>= k0 n) nil)
+        ((fx= (byte line k0) 60)
+         (let ((gt (bytes-find-byte line (fx+ k0 1) 62)))
+           (if (fx< gt 0)
+             nil
+             (let ((after (skip-ws line (fx+ gt 1) n)))
+               (cond
+                 ((fx>= after n) nil)
+                 ((fx= (byte line after) 41) (vec (fx+ k0 1) gt after))
+                 (t (scan-paren-target-loop line after n 1 (fx+ k0 1) gt 0)))))))
+        (t (scan-paren-target-loop line k0 n 1 k0 -1 0))))))
 
-;; Tail-recursively extracts all inline Markdown links and image embeds from line outside inline code spans.
-(def- scan-md-links-loop ((line str) (i i64) (n i64) (acc LinkList)) -> LinkList
+;; Tail-recursively extracts all inline Markdown links and image embeds from line outside inline code spans in O(N).
+(def- scan-md-links-loop ((line str) (i i64) (n i64) (bmap (map i64 i64)) (pmap (map i64 i64))
+                          (last-q i64) (last-rp i64) (no-bt (map i64 bool)) (acc LinkList)) -> LinkList
   (if (fx>= i n)
     (reverse acc)
     (let ((c (byte line i)))
       (cond
-        ((fx= c 92) (scan-md-links-loop line (fx+ i 2) n acc))
+        ((fx= c 92) (scan-md-links-loop line (fx+ i 2) n bmap pmap last-q last-rp no-bt acc))
         ((fx= c 96)
          (let* ((end-run (skip-byte-run line i n 96))
-                (rlen (fx- end-run i))
-                (close-bt (find-closing-backticks line end-run n rlen)))
-           (scan-md-links-loop line (if (fx>= close-bt 0) close-bt end-run) n acc)))
+                (rlen (fx- end-run i)))
+           (if (has no-bt rlen)
+             (scan-md-links-loop line end-run n bmap pmap last-q last-rp no-bt acc)
+             (let ((close-bt (find-closing-backticks line end-run n rlen)))
+               (if (fx>= close-bt 0)
+                 (scan-md-links-loop line close-bt n bmap pmap last-q last-rp no-bt acc)
+                 (scan-md-links-loop line end-run n bmap pmap last-q last-rp (put no-bt rlen t) acc))))))
         ((and (fx= c 33) (fx< (fx+ i 1) n) (fx= (byte line (fx+ i 1)) 91))
          ;; An image embed ![alt](src) is a file link too (a missing src renders as a broken image); resume after
          ;; its ')' so the alt text is not re-scanned as a link.
-         (let ((cl (scan-bracket-close line (fx+ i 2) n 1)))
+         (let ((cl (get-or bmap (fx+ i 1) -1)))
            (if (and (fx>= cl 0) (fx< (fx+ cl 1) n) (fx= (byte line (fx+ cl 1)) 40))
-             (let ((pt (scan-paren-target line (fx+ cl 1) n)))
+             (let ((pt (scan-paren-target line (fx+ cl 1) n pmap last-q last-rp)))
                (if (null pt)
-                 (scan-md-links-loop line (fx+ i 2) n acc)
+                 (scan-md-links-loop line (fx+ i 2) n bmap pmap last-q last-rp no-bt acc)
                  (let ((tgt (sub line (at pt 0) (at pt 1))))
-                   (scan-md-links-loop line (fx+ (at pt 2) 1) n
+                   (scan-md-links-loop line (fx+ (at pt 2) 1) n bmap pmap last-q last-rp no-bt
                      (if (fx> (len tgt) 0) (cons (vec (sub line (fx+ i 2) cl) tgt (at pt 0) (at pt 1)) acc) acc)))))
-             (scan-md-links-loop line (fx+ i 2) n acc))))
+             (scan-md-links-loop line (fx+ i 2) n bmap pmap last-q last-rp no-bt acc))))
         ((fx= c 91)
-         (let ((cl (scan-bracket-close line (fx+ i 1) n 1)))
+         (let ((cl (get-or bmap i -1)))
            (if (and (fx>= cl 0) (fx< (fx+ cl 1) n) (fx= (byte line (fx+ cl 1)) 40))
-             (let ((pt (scan-paren-target line (fx+ cl 1) n)))
+             (let ((pt (scan-paren-target line (fx+ cl 1) n pmap last-q last-rp)))
                (if (null pt)
-                 (scan-md-links-loop line (fx+ i 1) n acc)
+                 (scan-md-links-loop line (fx+ i 1) n bmap pmap last-q last-rp no-bt acc)
                  (let* ((tstart (at pt 0))
                         (tend (at pt 1))
                         (cparen (at pt 2))
                         (lbl (sub line (fx+ i 1) cl))
                         (tgt (sub line tstart tend)))
                    (if (fx> (len tgt) 0)
-                     (scan-md-links-loop line (fx+ cparen 1) n (cons (vec lbl tgt tstart tend) acc))
-                     (scan-md-links-loop line (fx+ cparen 1) n acc)))))
-             (scan-md-links-loop line (fx+ i 1) n acc))))
-        (t (scan-md-links-loop line (fx+ i 1) n acc))))))
+                     (scan-md-links-loop line (fx+ cparen 1) n bmap pmap last-q last-rp no-bt (cons (vec lbl tgt tstart tend) acc))
+                     (scan-md-links-loop line (fx+ cparen 1) n bmap pmap last-q last-rp no-bt acc)))))
+             (scan-md-links-loop line (fx+ i 1) n bmap pmap last-q last-rp no-bt acc))))
+        (t (scan-md-links-loop line (fx+ i 1) n bmap pmap last-q last-rp no-bt acc))))))
 
-;; Extracts all inline Markdown links [label](target) and image embeds ![alt](src) from one line, ignoring inline code.
+;; Extracts all inline Markdown links [label](target) and image embeds ![alt](src) from one line in O(N), ignoring inline code.
 (def- scan-md-links ((line str)) -> LinkList
-  (if (fx< (bytes-find-byte line 0 91) 0)
-    nil
-    (scan-md-links-loop line 0 (len line) nil)))
+  (let ((n (len line)))
+    (if (or (fx< (bytes-find-byte line 0 91) 0)
+            (fx< (bytes-find-byte line 0 93) 0)
+            (fx< (bytes-find-byte line 0 40) 0))
+      nil
+      (let ((last-rp (last-byte-pos line (fx- n 1) 41)))
+        (if (fx< last-rp 0)
+          nil
+          (let* ((bmap (build-bracket-closes-loop line 0 n nil (map) (map)))
+                 (pmap (build-paren-closes-loop line 0 n nil (map)))
+                 (q1 (last-byte-pos line (fx- n 1) 34))
+                 (q2 (last-byte-pos line (fx- n 1) 39))
+                 (last-q (if (fx> q1 q2) q1 q2)))
+            (scan-md-links-loop line 0 n bmap pmap last-q last-rp (map) nil)))))))
 
 ;; Compares lowercase ASCII prefix against txt starting at offset 0 without allocating.
 (def- ci-prefix-loop ((txt str) (pfx str) (i i64) (np i64)) -> bool
@@ -442,8 +485,8 @@
 ;; Pure Core: GFM Heading Slugging & HTML Anchor Indexing
 ;; ===========================================================================
 
-;; Strips HTML tags (<...>) outside inline code spans so backticked generics like `Option<T>` stay intact.
-(def- strip-html-tags-loop ((txt str) (i i64) (n i64) (acc StrList)) -> str
+;; Strips HTML tags (<...>) outside inline code spans in O(N) so backticked generics like `Option<T>` stay intact.
+(def- strip-html-tags-loop ((txt str) (i i64) (n i64) (no-bt (map i64 bool)) (acc StrList)) -> str
   (if (fx>= i n)
     (bytes-concat (reverse acc))
     (let ((lt (bytes-find-byte txt i 60))
@@ -451,10 +494,13 @@
       (cond
         ((and (fx>= bt 0) (or (fx< lt 0) (fx< bt lt)))
          (let* ((end-run (skip-byte-run txt bt n 96))
-                (rlen (fx- end-run bt))
-                (close-bt (find-closing-backticks txt end-run n rlen))
-                (span-end (if (fx>= close-bt 0) close-bt end-run)))
-           (strip-html-tags-loop txt span-end n (cons (sub txt i span-end) acc))))
+                (rlen (fx- end-run bt)))
+           (if (has no-bt rlen)
+             (strip-html-tags-loop txt end-run n no-bt (cons (sub txt i end-run) acc))
+             (let ((close-bt (find-closing-backticks txt end-run n rlen)))
+               (if (fx>= close-bt 0)
+                 (strip-html-tags-loop txt close-bt n no-bt (cons (sub txt i close-bt) acc))
+                 (strip-html-tags-loop txt end-run n (put no-bt rlen t) (cons (sub txt i end-run) acc)))))))
         ((fx< lt 0)
          (bytes-concat (reverse (cons (sub txt i n) acc))))
         (t
@@ -462,10 +508,11 @@
            (if (fx< gt 0)
              (bytes-concat (reverse (cons (sub txt i n) acc)))
              (let ((acc2 (if (fx> lt i) (cons (sub txt i lt) acc) acc)))
-               (strip-html-tags-loop txt (fx+ gt 1) n acc2)))))))))
+               (strip-html-tags-loop txt (fx+ gt 1) n no-bt acc2)))))))))
 
-;; Unwraps inline Markdown links [text](url) inside headings while keeping backticked code spans literal.
-(def- unwrap-md-links-loop ((txt str) (i i64) (n i64) (acc StrList)) -> str
+;; Unwraps inline Markdown links [text](url) inside headings in O(N) while keeping backticked code spans literal.
+(def- unwrap-md-links-loop ((txt str) (i i64) (n i64) (bmap (map i64 i64)) (pmap (map i64 i64))
+                            (last-q i64) (last-rp i64) (no-bt (map i64 bool)) (acc StrList)) -> str
   (if (fx>= i n)
     (bytes-concat (reverse acc))
     (let ((lb (bytes-find-byte txt i 91))
@@ -473,22 +520,42 @@
       (cond
         ((and (fx>= bt 0) (or (fx< lb 0) (fx< bt lb)))
          (let* ((end-run (skip-byte-run txt bt n 96))
-                (rlen (fx- end-run bt))
-                (close-bt (find-closing-backticks txt end-run n rlen))
-                (span-end (if (fx>= close-bt 0) close-bt end-run)))
-           (unwrap-md-links-loop txt span-end n (cons (sub txt i span-end) acc))))
+                (rlen (fx- end-run bt)))
+           (if (has no-bt rlen)
+             (unwrap-md-links-loop txt end-run n bmap pmap last-q last-rp no-bt (cons (sub txt i end-run) acc))
+             (let ((close-bt (find-closing-backticks txt end-run n rlen)))
+               (if (fx>= close-bt 0)
+                 (unwrap-md-links-loop txt close-bt n bmap pmap last-q last-rp no-bt (cons (sub txt i close-bt) acc))
+                 (unwrap-md-links-loop txt end-run n bmap pmap last-q last-rp (put no-bt rlen t) (cons (sub txt i end-run) acc)))))))
         ((fx< lb 0)
          (bytes-concat (reverse (cons (sub txt i n) acc))))
         (t
-         (let ((cl (scan-bracket-close txt (fx+ lb 1) n 1)))
+         (let ((cl (get-or bmap lb -1)))
            (if (and (fx>= cl 0) (fx< (fx+ cl 1) n) (fx= (byte txt (fx+ cl 1)) 40))
-             (let ((pt (scan-paren-target txt (fx+ cl 1) n)))
+             (let ((pt (scan-paren-target txt (fx+ cl 1) n pmap last-q last-rp)))
                (if (null pt)
-                 (unwrap-md-links-loop txt (fx+ lb 1) n (cons (sub txt i (fx+ lb 1)) acc))
+                 (unwrap-md-links-loop txt (fx+ lb 1) n bmap pmap last-q last-rp no-bt (cons (sub txt i (fx+ lb 1)) acc))
                  (let* ((acc1 (if (fx> lb i) (cons (sub txt i lb) acc) acc))
                         (inner (sub txt (fx+ lb 1) cl)))
-                   (unwrap-md-links-loop txt (fx+ (at pt 2) 1) n (cons inner acc1)))))
-             (unwrap-md-links-loop txt (fx+ lb 1) n (cons (sub txt i (fx+ lb 1)) acc)))))))))
+                   (unwrap-md-links-loop txt (fx+ (at pt 2) 1) n bmap pmap last-q last-rp no-bt (cons inner acc1)))))
+             (unwrap-md-links-loop txt (fx+ lb 1) n bmap pmap last-q last-rp no-bt (cons (sub txt i (fx+ lb 1)) acc)))))))))
+
+;; Unwraps inline Markdown links [text](url) in heading text in O(N), fast-exiting when link delimiters are absent.
+(def- unwrap-md-links ((txt str)) -> str
+  (let ((n (len txt)))
+    (if (or (fx< (bytes-find-byte txt 0 91) 0)
+            (fx< (bytes-find-byte txt 0 93) 0)
+            (fx< (bytes-find-byte txt 0 40) 0))
+      txt
+      (let ((last-rp (last-byte-pos txt (fx- n 1) 41)))
+        (if (fx< last-rp 0)
+          txt
+          (let* ((bmap (build-bracket-closes-loop txt 0 n nil (map) (map)))
+                 (pmap (build-paren-closes-loop txt 0 n nil (map)))
+                 (q1 (last-byte-pos txt (fx- n 1) 34))
+                 (q2 (last-byte-pos txt (fx- n 1) 39))
+                 (last-q (if (fx> q1 q2) q1 q2)))
+            (unwrap-md-links-loop txt 0 n bmap pmap last-q last-rp (map) nil)))))))
 
 ;; Tests whether codepoint cp is in a punctuation, symbol, separator, or format range dropped by GitHub's
 ;; [^\p{Word}\- ] heading-anchor filter (Latin-1 symbols, general punctuation, arrows, math, dingbats, CJK/fullwidth punctuation, emoji).
@@ -646,8 +713,8 @@
 
 ;; Computes the base GitHub-Flavored Markdown anchor slug for a heading text string (tags stripped, links unwrapped, entities decoded).
 (def- gfm-slug-base ((heading str)) -> str
-  (let* ((no-html (strip-html-tags-loop heading 0 (len heading) nil))
-         (unwrapped (unwrap-md-links-loop no-html 0 (len no-html) nil))
+  (let* ((no-html (strip-html-tags-loop heading 0 (len heading) (map) nil))
+         (unwrapped (unwrap-md-links no-html))
          (decoded (if (fx< (bytes-find-byte unwrapped 0 38) 0)
                     unwrapped
                     (decode-char-refs-loop unwrapped 0 (len unwrapped) 0 nil))))

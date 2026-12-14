@@ -394,7 +394,7 @@
       nil
       (let ((b (byte line i)))
         (cond
-          ((fx= b 40) (sdh-scan-bare-dest line (fx+ i 1) n (fx+ pdepth 1) t has-mark))
+          ((fx= b 40) (if (fx>= pdepth 32) nil (sdh-scan-bare-dest line (fx+ i 1) n (fx+ pdepth 1) t has-mark)))
           ((fx= b 41)
            (cond
              ((fx> pdepth 0)
@@ -415,7 +415,7 @@
   (def- sdh-parse-garbled-tail ((line str) (start i64) (n i64)) -> (? (vec any))
     (let ((p (sdh-skip-hws line start n)))
       (cond
-        ((fx>= p n) nil)
+        ((or (fx>= p n) (fx< (bytes-find-byte line p 41) 0)) nil)
         ((fx= (byte line p) 60)
          (let ((gt (bytes-find-byte line (fx+ p 1) 62)))
            (if (or (fx< gt 0) (fx= gt (fx+ p 1)))

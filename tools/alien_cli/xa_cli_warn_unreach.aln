@@ -383,31 +383,33 @@
       (and (or (equal nm "t") (equal nm "else") (equal nm "otherwise"))
            (not (has env nm))))))
 
+;; True when any pattern in worklist `ps` (expanding `(or ...)` iteratively) is an unconditional catch-all.
+(def- xac-wu-any-catchall-p ((ps (list vec)) (dvars xac-StrSet) (unqual bool)) -> bool
+  (if (null ps)
+    nil
+    (let* ((pat (car ps))
+           (rest (cdr ps))
+           (pk (at pat 0)))
+      (cond
+        ((or (eq pk 'sym) (eq pk 'bsym))
+         (let* ((raw (at pat 1))
+                (low (string-downcase raw))
+                (c0 (if (fx> (len raw) 0) (at raw 0) 0)))
+           (cond
+             ((or (equal low "_") (equal low "else")) t)
+             ((or (equal low "nil") (equal low "t") (equal low ".")) (xac-wu-any-catchall-p rest dvars unqual))
+             ((or (xac-starts-with-p low ":") (fx>= (string-find raw "/" 0) 0)) (xac-wu-any-catchall-p rest dvars unqual))
+             ((has dvars low) (xac-wu-any-catchall-p rest dvars unqual))
+             ((and (fx>= c0 65) (fx<= c0 90)) (xac-wu-any-catchall-p rest dvars unqual))
+             (unqual (xac-wu-any-catchall-p rest dvars unqual))
+             (t t))))
+        ((and (eq pk 'list) (equal (xac-wu-head pat) "or"))
+         (xac-wu-any-catchall-p (append (cdr (at pat 1)) rest) dvars unqual))
+        (t (xac-wu-any-catchall-p rest dvars unqual))))))
+
 ;; True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
 (def- xac-wu-match-catchall-p ((pat vec) (dvars xac-StrSet) (unqual bool)) -> bool
-  (cond
-    ((or (eq (at pat 0) 'sym) (eq (at pat 0) 'bsym))
-     (let* ((raw (at pat 1))
-            (low (string-downcase raw))
-            (c0 (if (fx> (len raw) 0) (at raw 0) 0)))
-       (cond
-         ((or (equal low "_") (equal low "else")) t)
-         ((or (equal low "nil") (equal low "t") (equal low ".")) nil)
-         ((or (xac-starts-with-p low ":") (fx>= (string-find raw "/" 0) 0)) nil)
-         ((has dvars low) nil)
-         ((and (fx>= c0 65) (fx<= c0 90)) nil)
-         (unqual nil)
-         (t t))))
-    ((and (eq (at pat 0) 'list) (equal (xac-wu-head pat) "or"))
-     (xac-wu-any-catchall-p (cdr (at pat 1)) dvars unqual))
-    (t nil)))
-
-;; True when any pattern in `ps` is an unconditional catch-all.
-(def- xac-wu-any-catchall-p ((ps (list vec)) (dvars xac-StrSet) (unqual bool)) -> bool
-  (cond
-    ((null ps) nil)
-    ((xac-wu-match-catchall-p (car ps) dvars unqual) t)
-    (t (xac-wu-any-catchall-p (cdr ps) dvars unqual))))
+  (xac-wu-any-catchall-p (list pat) dvars unqual))
 
 ;; Push `(vec node env qq)` frames for reversed spanned nodes `rxs` onto `stk`.
 (def- xac-wu-push-nodes-rev ((rxs (list vec)) (env xac-StrSet) (qq i64) (stk (list vec))) -> (list vec)
@@ -678,17 +680,18 @@
            (val (cond ((null prev) tlow) ((equal prev tlow) tlow) (t ""))))
       (xac-wne-reg-ctors (cdr ctors) tlow (put m c val)))))
 
-;; Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
-;; `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
-(def- xac-wne-collect-adts ((forms (list vec)) (adt-m map) (c2a map)) -> (pair map map)
+;; Explicit-stack collector over top-level and `(module ...)` forms building `(cons adt-m c2a)` in O(1) call stack.
+(def- xac-wne-collect-adts-stk ((forms (list vec)) (stk (list (list vec))) (adt-m map) (c2a map)) -> (pair map map)
   (if (null forms)
-    (cons adt-m c2a)
+    (if (null stk)
+      (cons adt-m c2a)
+      (xac-wne-collect-adts-stk (car stk) (cdr stk) adt-m c2a))
     (let* ((nd (car forms))
+           (rem (cdr forms))
            (h (xac-wu-head nd)))
       (cond
         ((and (equal h "module") (eq (at nd 0) 'list) (pairp (cdr (at nd 1))))
-         (let ((sub (xac-wne-collect-adts (cdr (cdr (at nd 1))) adt-m c2a)))
-           (xac-wne-collect-adts (cdr forms) (car sub) (cdr sub))))
+         (xac-wne-collect-adts-stk (cdr (cdr (at nd 1))) (if (null rem) stk (cons rem stk)) adt-m c2a))
         ((and (equal h "data") (eq (at nd 0) 'list) (pairp (cdr (at nd 1))) (pairp (cdr (cdr (at nd 1)))))
          (let* ((tn-nd (nth 1 (at nd 1)))
                 (orig (cond
@@ -701,11 +704,16 @@
                 (ctors (xac-wne-data-ctors (cdr (cdr (at nd 1))) nil)))
            (if (and (fx> (len tlow) 0) (pairp ctors))
              (let ((dup (has adt-m tlow)))
-               (xac-wne-collect-adts (cdr forms)
+               (xac-wne-collect-adts-stk rem stk
                  (put adt-m tlow (if dup nil (vec orig ctors)))
                  (xac-wne-reg-ctors ctors (if dup "" tlow) c2a)))
-             (xac-wne-collect-adts (cdr forms) adt-m c2a))))
-        (t (xac-wne-collect-adts (cdr forms) adt-m c2a))))))
+             (xac-wne-collect-adts-stk rem stk adt-m c2a))))
+        (t (xac-wne-collect-adts-stk rem stk adt-m c2a))))))
+
+;; Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
+;; `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+(def- xac-wne-collect-adts ((forms (list vec)) (adt-m map) (c2a map)) -> (pair map map)
+  (xac-wne-collect-adts-stk forms nil adt-m c2a))
 
 ;; True when match arm `elems` carries a `:when` guard keyword (case-insensitive) at position 1.
 (def- xac-wne-guarded-p ((elems (list vec))) -> bool
@@ -874,47 +882,64 @@
     ((fx= col 0) (append (reverse acc) (append rep (cdr row))))
     (t (xac-wne-splice-col (cdr row) (fx- col 1) rep (cons (car row) acc)))))
 
-;; Collect all subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`).
-(def- xac-wne-match-ctor-pats ((ps (list vec)) (clow str) (arity i64) (c2a map) (acc (list (list vec)))) -> (list (list vec))
-  (if (null ps)
-    (reverse acc)
-    (let* ((p (car ps))
-           (pk (at p 0)))
-      (cond
-        ((xac-wne-irrefut-p p c2a)
-         (xac-wne-match-ctor-pats (cdr ps) clow arity c2a (cons (xac-wne-wild-n arity nil) acc)))
-        ((or (eq pk 'sym) (eq pk 'bsym))
-         (let ((nm (string-downcase (at p 1))))
-           (if (and (equal nm clow) (fx= arity 0))
-             (xac-wne-match-ctor-pats (cdr ps) clow arity c2a (cons nil acc))
-             (xac-wne-match-ctor-pats (cdr ps) clow arity c2a acc))))
-        ((and (eq pk 'list) (pairp (at p 1))
-              (or (eq (at (car (at p 1)) 0) 'sym) (eq (at (car (at p 1)) 0) 'bsym)))
-         (let* ((elems (at p 1))
-                (cn (string-downcase (at (car elems) 1)))
-                (fargs (cdr elems)))
-           (cond
-             ((equal cn "or")
-              (xac-wne-match-ctor-pats (append fargs (cdr ps)) clow arity c2a acc))
-             ((and (equal cn clow) (fx= (len fargs) arity))
-              (xac-wne-match-ctor-pats (cdr ps) clow arity c2a (cons fargs acc)))
-             (t (xac-wne-match-ctor-pats (cdr ps) clow arity c2a acc)))))
-        (t (xac-wne-match-ctor-pats (cdr ps) clow arity c2a acc))))))
+;; Collect subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`),
+;; deduplicating 0-arity matches and returning `'overflow` if expansion exceeds `cap` to prevent exponential DoS.
+(def- xac-wne-match-ctor-pats ((ps (list vec)) (clow str) (arity i64) (c2a map) (cap i64) (cnt i64) (acc (list (list vec)))) -> any
+  (cond
+    ((fx> cnt cap) 'overflow)
+    ((null ps) (reverse acc))
+    (t
+     (let* ((p (car ps))
+            (pk (at p 0)))
+       (cond
+         ((xac-wne-irrefut-p p c2a)
+          (if (and (fx= arity 0) (pairp acc))
+            (xac-wne-match-ctor-pats (cdr ps) clow arity c2a cap cnt acc)
+            (xac-wne-match-ctor-pats (cdr ps) clow arity c2a cap (fx+ cnt 1) (cons (xac-wne-wild-n arity nil) acc))))
+         ((or (eq pk 'sym) (eq pk 'bsym))
+          (let ((nm (string-downcase (at p 1))))
+            (if (and (equal nm clow) (fx= arity 0))
+              (if (pairp acc)
+                (xac-wne-match-ctor-pats (cdr ps) clow arity c2a cap cnt acc)
+                (xac-wne-match-ctor-pats (cdr ps) clow arity c2a cap (fx+ cnt 1) (cons nil acc)))
+              (xac-wne-match-ctor-pats (cdr ps) clow arity c2a cap cnt acc))))
+         ((and (eq pk 'list) (pairp (at p 1))
+               (or (eq (at (car (at p 1)) 0) 'sym) (eq (at (car (at p 1)) 0) 'bsym)))
+          (let* ((elems (at p 1))
+                 (cn (string-downcase (at (car elems) 1)))
+                 (fargs (cdr elems)))
+            (cond
+              ((equal cn "or")
+               (xac-wne-match-ctor-pats (append fargs (cdr ps)) clow arity c2a cap cnt acc))
+              ((and (equal cn clow) (fx= (len fargs) arity))
+               (if (and (fx= arity 0) (pairp acc))
+                 (xac-wne-match-ctor-pats (cdr ps) clow arity c2a cap cnt acc)
+                 (xac-wne-match-ctor-pats (cdr ps) clow arity c2a cap (fx+ cnt 1) (cons fargs acc))))
+              (t (xac-wne-match-ctor-pats (cdr ps) clow arity c2a cap cnt acc)))))
+         (t (xac-wne-match-ctor-pats (cdr ps) clow arity c2a cap cnt acc)))))))
 
-;; Append spliced rows for each replacement subpattern list in `reps`.
-(def- xac-wne-push-spliced ((row (list vec)) (col i64) (reps (list (list vec))) (acc (list (list vec)))) -> (list (list vec))
-  (if (null reps)
-    acc
-    (xac-wne-push-spliced row col (cdr reps) (cons (xac-wne-splice-col row col (car reps) nil) acc))))
+;; Append spliced rows for each replacement subpattern list in `reps`, tracking row count against `cap`.
+(def- xac-wne-push-spliced ((row (list vec)) (col i64) (reps (list (list vec))) (cap i64) (cnt i64) (acc (list (list vec)))) -> any
+  (cond
+    ((fx> cnt cap) 'overflow)
+    ((null reps) (cons cnt acc))
+    (t (xac-wne-push-spliced row col (cdr reps) cap (fx+ cnt 1) (cons (xac-wne-splice-col row col (car reps) nil) acc)))))
 
-;; Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`.
-(def- xac-wne-spec-ctor ((rows (list (list vec))) (col i64) (clow str) (arity i64) (c2a map) (acc (list (list vec)))) -> (list (list vec))
-  (if (null rows)
-    (reverse acc)
-    (let* ((row (car rows))
-           (p (xac-wne-row-at row col))
-           (reps (if (null p) nil (xac-wne-match-ctor-pats (list p) clow arity c2a nil))))
-      (xac-wne-spec-ctor (cdr rows) col clow arity c2a (xac-wne-push-spliced row col reps acc)))))
+;; Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`, returning `'overflow` past `cap` rows.
+(def- xac-wne-spec-ctor ((rows (list (list vec))) (col i64) (clow str) (arity i64) (c2a map) (cap i64) (cnt i64) (acc (list (list vec)))) -> any
+  (cond
+    ((fx> cnt cap) 'overflow)
+    ((null rows) (reverse acc))
+    (t
+     (let* ((row (car rows))
+            (p (xac-wne-row-at row col))
+            (reps (if (null p) nil (xac-wne-match-ctor-pats (list p) clow arity c2a cap 0 nil))))
+       (if (eq reps 'overflow)
+         'overflow
+         (let ((pr (xac-wne-push-spliced row col reps cap cnt acc)))
+           (if (eq pr 'overflow)
+             'overflow
+             (xac-wne-spec-ctor (cdr rows) col clow arity c2a cap (car pr) (cdr pr)))))))))
 
 ;; True when pattern worklist `ps` (expanding `(or ...)`) matches boolean value `want-t`.
 (def- xac-wne-match-bool-p ((ps (list vec)) (want-t bool) (c2a map)) -> bool
@@ -933,15 +958,17 @@
          (xac-wne-match-bool-p (append (cdr (at p 1)) (cdr ps)) want-t c2a))
         (t (xac-wne-match-bool-p (cdr ps) want-t c2a))))))
 
-;; Specialize pattern matrix `rows` on column `col` for boolean `want-t`.
-(def- xac-wne-spec-bool ((rows (list (list vec))) (col i64) (want-t bool) (c2a map) (acc (list (list vec)))) -> (list (list vec))
-  (if (null rows)
-    (reverse acc)
-    (let* ((row (car rows))
-           (p (xac-wne-row-at row col)))
-      (if (and (not (null p)) (xac-wne-match-bool-p (list p) want-t c2a))
-        (xac-wne-spec-bool (cdr rows) col want-t c2a (cons (xac-wne-splice-col row col nil nil) acc))
-        (xac-wne-spec-bool (cdr rows) col want-t c2a acc)))))
+;; Specialize pattern matrix `rows` on column `col` for boolean `want-t`, returning `'overflow` past `cap` rows.
+(def- xac-wne-spec-bool ((rows (list (list vec))) (col i64) (want-t bool) (c2a map) (cap i64) (cnt i64) (acc (list (list vec)))) -> any
+  (cond
+    ((fx> cnt cap) 'overflow)
+    ((null rows) (reverse acc))
+    (t
+     (let* ((row (car rows))
+            (p (xac-wne-row-at row col)))
+       (if (and (not (null p)) (xac-wne-match-bool-p (list p) want-t c2a))
+         (xac-wne-spec-bool (cdr rows) col want-t c2a cap (fx+ cnt 1) (cons (xac-wne-splice-col row col nil nil) acc))
+         (xac-wne-spec-bool (cdr rows) col want-t c2a cap cnt acc))))))
 
 ;; Return string element at 0-based index `idx` of `xs`, or "".
 (def- xac-wne-str-at ((xs (list str)) (idx i64)) -> str
@@ -954,44 +981,58 @@
     ((fx= col 0) (append (reverse acc) (append rep (cdr fts))))
     (t (xac-wne-splice-fts (cdr fts) (fx- col 1) rep (cons (car fts) acc)))))
 
-;; Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`.
-(def- xac-wne-ctors-exhaust-p ((ctors (list vec)) (rows (list (list vec))) (fts (list str)) (col i64) (adt-m map) (c2a map) (depth i64)) -> bool
-  (if (null ctors)
-    t
-    (let* ((cd (car ctors))
-           (spec (xac-wne-spec-ctor rows col (at cd 0) (at cd 2) c2a nil))
-           (fts1 (xac-wne-splice-fts fts col (at cd 3) nil)))
-      (and (pairp spec)
-           (xac-wne-rows-exhaust-p spec fts1 adt-m c2a (fx- depth 1))
-           (xac-wne-ctors-exhaust-p (cdr ctors) rows fts col adt-m c2a depth)))))
-
-;; Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant.
-(def- xac-wne-rows-exhaust-p ((rows (list (list vec))) (fts (list str)) (adt-m map) (c2a map) (depth i64)) -> bool
+;; Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`, threading work `fuel`.
+(def- xac-wne-ctors-exhaust-p ((ctors (list vec)) (rows (list (list vec))) (fts (list str)) (col i64) (adt-m map) (c2a map) (depth i64) (fuel i64)) -> (pair bool i64)
   (cond
-    ((null rows) nil)
-    ((xac-wne-any-wild-row-p rows c2a) t)
-    ((fx<= depth 0) nil)
+    ((null ctors) (cons t fuel))
+    ((fx<= fuel 0) (cons nil 0))
+    (t
+     (let* ((cd (car ctors))
+            (spec (xac-wne-spec-ctor rows col (at cd 0) (at cd 2) c2a 256 0 nil)))
+       (if (or (eq spec 'overflow) (not (pairp spec)))
+         (cons nil (fx- fuel 1))
+         (let* ((fts1 (xac-wne-splice-fts fts col (at cd 3) nil))
+                (r1 (xac-wne-rows-exhaust-p spec fts1 adt-m c2a (fx- depth 1) (fx- fuel 1))))
+           (if (not (car r1))
+             r1
+             (xac-wne-ctors-exhaust-p (cdr ctors) rows fts col adt-m c2a depth (cdr r1)))))))))
+
+;; Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant,
+;; returning `(cons exhausted-p rem-fuel)` capped at 256 rows/step and bounded total work `fuel`.
+(def- xac-wne-rows-exhaust-p ((rows (list (list vec))) (fts (list str)) (adt-m map) (c2a map) (depth i64) (fuel i64)) -> (pair bool i64)
+  (cond
+    ((null rows) (cons nil fuel))
+    ((xac-wne-any-wild-row-p rows c2a) (cons t fuel))
+    ((or (fx<= depth 0) (fx<= fuel 0)) (cons nil 0))
     (t
      (let ((col (xac-wne-first-refut-col rows c2a -1)))
        (if (fx< col 0)
-         t
+         (cons t fuel)
          (let* ((ci (xac-wne-col-info rows col c2a "" nil nil))
                 (adt (at ci 0))
                 (hbool (at ci 1))
                 (hoth (at ci 2))
                 (ft (xac-wne-str-at fts col)))
            (cond
-             (hoth nil)
+             (hoth (cons nil (fx- fuel 1)))
              ((and (not (equal adt "")) (not hbool) (equal ft adt))
               (let ((rec (get-or adt-m adt nil)))
                 (if (null rec)
-                  nil
-                  (xac-wne-ctors-exhaust-p (at rec 1) rows fts col adt-m c2a depth))))
+                  (cons nil (fx- fuel 1))
+                  (xac-wne-ctors-exhaust-p (at rec 1) rows fts col adt-m c2a depth (fx- fuel 1)))))
              ((and hbool (equal adt "") (equal ft "bool"))
-              (let ((fts1 (xac-wne-splice-fts fts col nil nil)))
-                (and (xac-wne-rows-exhaust-p (xac-wne-spec-bool rows col t c2a nil) fts1 adt-m c2a (fx- depth 1))
-                     (xac-wne-rows-exhaust-p (xac-wne-spec-bool rows col nil c2a nil) fts1 adt-m c2a (fx- depth 1)))))
-             (t nil))))))))
+              (let* ((fts1 (xac-wne-splice-fts fts col nil nil))
+                     (st (xac-wne-spec-bool rows col t c2a 256 0 nil)))
+                (if (eq st 'overflow)
+                  (cons nil 0)
+                  (let ((r1 (xac-wne-rows-exhaust-p st fts1 adt-m c2a (fx- depth 1) (fx- fuel 1))))
+                    (if (not (car r1))
+                      r1
+                      (let ((sf (xac-wne-spec-bool rows col nil c2a 256 0 nil)))
+                        (if (eq sf 'overflow)
+                          (cons nil 0)
+                          (xac-wne-rows-exhaust-p sf fts1 adt-m c2a (fx- depth 1) (cdr r1)))))))))
+             (t (cons nil (fx- fuel 1))))))))))
 
 ;; Resolve referenced constructor keys to a single unambiguous lowercased ADT type name, or "".
 (def- xac-wne-match-adt ((ks (list str)) (c2a map) (cur str)) -> str
@@ -1013,7 +1054,7 @@
            (orig (at cd 1))
            (cov (or (not (null (get seen clow)))
                     (let ((rs (get-or rows-m clow nil)))
-                      (and (pairp rs) (xac-wne-rows-exhaust-p rs (at cd 3) adt-m c2a 8))))))
+                      (and (pairp rs) (car (xac-wne-rows-exhaust-p rs (at cd 3) adt-m c2a 8 1024)))))))
       (xac-wne-missing (cdr ctors) seen rows-m adt-m c2a (if cov acc (cons orig acc))))))
 
 ;; Push executable bodies of `(case scrut ((d1 ...) body...) ...)` onto the non-exhaustive walk stack without datum lists.

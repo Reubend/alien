@@ -153,24 +153,41 @@
 (def xaf-splice-at-p ((s str) (i i64) (end i64)) -> bool
   (and (fx= (byte s i) 44) (fx< (fx+ i 1) end) (fx= (byte s (fx+ i 1)) 64)))
 
-;; Mode after consuming s[i,end). A `;` outside a literal skips to the end of its line. Mode 1 never survives a line end.
+;; True when a `|` at offset `lit` in `s[i..end)` starts a `|symbol|` literal rather than sitting mid-atom.
+(def- xaf-bar-opens-lit-p ((s str) (i i64) (lit i64) (m any)) -> bool
+  (if (fx= lit i)
+    (not (eq m 1))
+    (or (xaf-delim-p (byte s (fx- lit 1)))
+        (and (fx>= (fx- lit 2) i) (fx= (byte s (fx- lit 2)) 44) (fx= (byte s (fx- lit 1)) 64)))))
+
+;; SIMD-accelerated mode after consuming s[i,end). A `;` outside a literal skips to `\n`; mode 1 never survives `end`.
 (def xaf-scan-mode (s i end m esc)
-  (if (fx>= i end)
-    (if (eq m 1) nil m)
-    (let ((c (at s i)))
-      (cond
-        ((xaf-lit-p m)
-         (cond
-           (esc (xaf-scan-mode s (fx+ i 1) end m nil))
-           ((fx= c 92) (xaf-scan-mode s (fx+ i 1) end m t))
-           ((fx= c m) (xaf-scan-mode s (fx+ i 1) end nil nil))
-           (t (xaf-scan-mode s (fx+ i 1) end m nil))))
-        ((fx= c 59)
-         (let ((nl (bytes-find-byte s i 10)))
-           (if (or (fx< nl 0) (fx>= nl end)) nil (xaf-scan-mode s nl end nil nil))))
-        ((xaf-splice-at-p s i end) (xaf-scan-mode s (fx+ i 2) end nil nil))
-        ((and (eq m 1) (fx= c 124)) (xaf-scan-mode s (fx+ i 1) end 1 nil))
-        (t (xaf-scan-mode s (fx+ i 1) end (xaf-step-mode c) nil))))))
+  (cond
+    ((fx>= i end) (if (eq m 1) nil m))
+    ((xaf-lit-p m)
+     (let ((start (if esc (fx+ i 1) i)))
+       (if (fx>= start end)
+         m
+         (bind (ok nxt _ls) (xaf-skip-lit-loop-q s start end m -1 -1)
+           (if ok (xaf-scan-mode s nxt end nil nil) m)))))
+    (t
+     (let ((q (bytes-find-byte-in s i end 34))
+           (b (bytes-find-byte-in s i end 124)))
+       (if (and (fx< q 0) (fx< b 0))
+         nil
+         (let* ((lit (cond ((fx< q 0) b) ((fx< b 0) q) ((fx< q b) q) (t b)))
+                (sc (bytes-find-byte-in s i lit 59)))
+           (cond
+             ((fx>= sc 0)
+              (let ((nl (bytes-find-byte-in s sc end 10)))
+                (if (fx< nl 0) nil (xaf-scan-mode s (fx+ nl 1) end nil nil))))
+             ((fx= lit q)
+              (bind (ok nxt _ls) (xaf-skip-lit-loop-q s (fx+ lit 1) end 34 -1 -1)
+                (if ok (xaf-scan-mode s nxt end nil nil) 34)))
+             ((xaf-bar-opens-lit-p s i lit m)
+              (bind (ok nxt _ls) (xaf-skip-lit-loop-q s (fx+ lit 1) end 124 -1 -1)
+                (if ok (xaf-scan-mode s nxt end nil nil) 124)))
+             (t (xaf-scan-mode s (fx+ lit 1) end 1 nil)))))))))
 
 ;; Does s[i,n) (one line, starting in mode m) contain a `;` comment outside any literal?
 (def xaf-line-has-cmt-loop (s i n m esc)
@@ -190,14 +207,17 @@
         (t (xaf-line-has-cmt-loop s (fx+ i 1) n (xaf-step-mode c) nil))))))
 
 ;; Detect a live `;` comment on a rendered block's final line so closing parens break safely.
+;; Checks the final line for `;` first so deeply nested forms with earlier `;` bytes stay O(1).
 (def xaf-has-trailing-line-cmt (s)
-  (if (fx< (bytes-find-byte s 0 59) 0)
-    nil
-    (let* ((n (len s))
-           (ls (xaf-find-last-nl s (fx- n 1)))
-           (st (fx+ ls 1))
-           (m0 (xaf-scan-mode s 0 st nil nil)))
-      (xaf-line-has-cmt-loop s st n m0 nil))))
+  (let ((n (len s)))
+    (if (fx= n 0)
+      nil
+      (let* ((ls (xaf-find-last-nl s (fx- n 1)))
+             (st (fx+ ls 1)))
+        (if (or (fx>= st n) (fx< (bytes-find-byte s st 59) 0))
+          nil
+          (let ((m0 (xaf-scan-mode s 0 st nil nil)))
+            (xaf-line-has-cmt-loop s st n m0 nil)))))))
 
 ;; Scan backward for the final newline byte to isolate a string's last line.
 (def xaf-find-last-nl ((s str) (i i64)) -> i64
