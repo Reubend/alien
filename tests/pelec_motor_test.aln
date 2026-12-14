@@ -222,20 +222,43 @@
       (list (f64->bits err-r) (f64->bits err-s) (f64->bits err-b))
       (error "batch path failed to reject nonfinite input"))))
 
-;; Pins batch Clarke rounding to the base (a + b) + c order (overflow edge stays Ok like pelec-clarke) and requires a
-;; zero sample at a subnormal DC bus, where 1/dc is infinite, to give centered duties instead of Ok with NaN lanes.
+;; Verifies every lane of a pelec-svpwm-batch output matches single-point pelec-svpwm bit-for-bit.
+(def- svpwm-batch-matches? ((al f64-vec) (be f64-vec) (dc f64) (out f64-vec) (i i64) (n i64)) -> bool
+  (if (fx>= i n) t
+    (let* ((d (ok (p/pelec-svpwm (f64-vec-ref al i) (f64-vec-ref be i) dc))) (o (fxshl i 2)))
+      (and (f64= (f64-vec-ref out o) (p/pelecduties-a d))
+           (f64= (f64-vec-ref out (fx+ o 1)) (p/pelecduties-b d))
+           (f64= (f64-vec-ref out (fx+ o 2)) (p/pelecduties-c d))
+           (f64= (f64-vec-ref out (fx+ o 3)) (f64 (p/pelecduties-sector d)))
+           (svpwm-batch-matches? al be dc out (fx+ i 1) n)))))
+
+;; Pins batch Clarke rounding to the base (a + b) + c order (overflow edge stays Ok like pelec-clarke) and requires
+;; subnormal and extreme DC bus SVPWM batches (linear hexagon, zero, overmod, and NaN rejection) to match pelec-svpwm.
 (def- batch-edges () -> (list int)
   (let* ((lim (p/pelec-default-limits))
+         (nan (f64/ 0.0 0.0))
          (edge (ok (p/pelec-clarke-batch (packed -1e308 1e308 1e308) 'amplitude lim)))
          (one (ok (p/pelec-clarke (ok (p/pelec-frame -1e308 1e308 1e308)) 'amplitude)))
          (pw (ok (p/pelec-clarke-batch (packed -1e308 1e308 1e308) 'power lim)))
          (z (ok (p/pelec-clarke-batch (packed 0.1 0.7 0.3) 'amplitude lim)))
-         (sv (ok (p/pelec-svpwm-batch (packed 0.0 -0.0 0.25) (packed 0.0 0.0 0.0) 5e-324 lim))))
+         (sv (ok (p/pelec-svpwm-batch (packed 0.0 -0.0 0.25) (packed 0.0 0.0 0.0) 5e-324 lim)))
+         (al-sub (packed 0.0 -0.0 1e-312 -1e-312 1e-311 1e-310 1e-320 5e-324))
+         (be-sub (packed 0.0 -0.0 0.0 1e-312 1e-312 0.0 1e-320 0.0))
+         (sv-sub (ok (p/pelec-svpwm-batch al-sub be-sub 1e-310 lim)))
+         (sv-sub2 (ok (p/pelec-svpwm-batch al-sub be-sub 5e-309 lim)))
+         (al-hi (packed 0.0 1e306 1e307 1e308 -1e306))
+         (be-hi (packed 0.0 0.0 1e306 1e308 1e306))
+         (sv-hi (ok (p/pelec-svpwm-batch al-hi be-hi 1e308 lim)))
+         (bad-sub (p/pelec-svpwm-batch (f64-vec-set (f64-vec-make 2 0.0) 1 nan) (packed 0.0 0.0) 1e-310 lim)))
     (if (and (f64= (f64-vec-ref edge 0) (p/pelecframe-x one)) (f64= (f64-vec-ref edge 2) (p/pelecframe-z one))
              (f64= (f64-vec-ref z 2) 0.3666666666666666) (f64< (abs-f (f64-vec-ref pw 0)) 1.7e308)
              (f64= (f64-vec-ref sv 0) 0.5) (f64= (f64-vec-ref sv 2) 0.5) (f64= (f64-vec-ref sv 4) 0.5)
-             (f64= (f64-vec-ref sv 7) 1.0))
-      (bits sv 0 nil)
+             (f64= (f64-vec-ref sv 7) 1.0)
+             (svpwm-batch-matches? al-sub be-sub 1e-310 sv-sub 0 (len al-sub))
+             (svpwm-batch-matches? al-sub be-sub 5e-309 sv-sub2 0 (len al-sub))
+             (svpwm-batch-matches? al-hi be-hi 1e308 sv-hi 0 (len al-hi))
+             (match bad-sub ((r/Err _) t) ((r/Ok _) nil)))
+      (bits sv-sub 0 nil)
       (error "batch Clarke rounding or subnormal-DC SVPWM edge regressed"))))
 
 ;; Builds n angles t0 + i*step for the rotor chunk-admission pins.
