@@ -12940,7 +12940,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
               sexp(al_sym("<"), al_sym("rng0"), int64_t{128}),
               sexp(al_sym("u>"), al_sym("rng0"), int64_t{256}),
               sexp(al_sym("<"), al_sym("bits0"), int64_t{-8}),
-              sexp(al_sym(">"), al_sym("bits0"), int64_t{55}),
+              sexp(al_sym(">"), al_sym("bits0"), int64_t{52}),
               sexp(al_sym("<"), al_sym("mbw"), int64_t{1}),
               sexp(al_sym("u>"), al_sym("mbw"), int64_t{1024}),
               sexp(
@@ -13681,7 +13681,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
                       sexp(al_sym("<"), al_sym("rng0"), int64_t{128}),
                       sexp(al_sym("u>"), al_sym("rng0"), int64_t{256}),
                       sexp(al_sym("<"), al_sym("bits0"), int64_t{-8}),
-                      sexp(al_sym(">"), al_sym("bits0"), int64_t{55})
+                      sexp(al_sym(">"), al_sym("bits0"), int64_t{52})
                     ),
                     sexp(al_sym("set!"), al_sym("ok"), int64_t{0})
                   ),

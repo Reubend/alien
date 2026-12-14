@@ -8548,7 +8548,7 @@ def xa_air_rt_w1r5_vp8_p0_row_routine():
                             [sym("<"), sym("rng0"), 128],
                             [sym("u>"), sym("rng0"), 256],
                             [sym("<"), sym("bits0"), -8],
-                            [sym(">"), sym("bits0"), 55],
+                            [sym(">"), sym("bits0"), 52],
                             [sym("<"), sym("mbw"), 1],
                             [sym("u>"), sym("mbw"), 1024],
                             [sym("u>"), [sym("+"), 1456, [sym("*"), sym("mbw"), 20]], sym("p0_off")],
@@ -9021,7 +9021,7 @@ def xa_air_rt_w1r5_vp8_ext_routine():
                                             [sym("<"), sym("rng0"), 128],
                                             [sym("u>"), sym("rng0"), 256],
                                             [sym("<"), sym("bits0"), -8],
-                                            [sym(">"), sym("bits0"), 55]
+                                            [sym(">"), sym("bits0"), 52]
                                         ],
                                         [sym("set!"), sym("ok"), 0]
                                     ],

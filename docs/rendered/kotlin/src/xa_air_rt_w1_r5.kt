@@ -7867,7 +7867,7 @@ private fun xaAirRtW1r5Vp8P0RowRoutine(): Any? {
                             listOf("<", "rng0", 128L),
                             listOf("u>", "rng0", 256L),
                             listOf("<", "bits0", -8L),
-                            listOf(">", "bits0", 55L),
+                            listOf(">", "bits0", 52L),
                             listOf("<", "mbw", 1L),
                             listOf("u>", "mbw", 1024L),
                             listOf("u>", listOf("+", 1456L, listOf("*", "mbw", 20L)), "p0_off"),
@@ -8311,7 +8311,7 @@ private fun xaAirRtW1r5Vp8ExtRoutine(): Any? {
                                             listOf("<", "rng0", 128L),
                                             listOf("u>", "rng0", 256L),
                                             listOf("<", "bits0", -8L),
-                                            listOf(">", "bits0", 55L)
+                                            listOf(">", "bits0", 52L)
                                         ),
                                         listOf("set!", "ok", 0L)
                                     ),

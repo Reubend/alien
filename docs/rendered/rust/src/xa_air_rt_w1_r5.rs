@@ -9624,7 +9624,7 @@ fn xa_air_rt_w1r5_vp8_p0_row_routine() -> Val {
                             vec![sym("<"), sym("rng0"), 128],
                             vec![sym("u>"), sym("rng0"), 256],
                             vec![sym("<"), sym("bits0"), -8],
-                            vec![sym(">"), sym("bits0"), 55],
+                            vec![sym(">"), sym("bits0"), 52],
                             vec![sym("<"), sym("mbw"), 1],
                             vec![sym("u>"), sym("mbw"), 1024],
                             vec![sym("u>"), vec![sym("+"), 1456, vec![sym("*"), sym("mbw"), 20]], sym("p0_off")],
@@ -10135,7 +10135,7 @@ fn xa_air_rt_w1r5_vp8_ext_routine() -> Val {
                                             vec![sym("<"), sym("rng0"), 128],
                                             vec![sym("u>"), sym("rng0"), 256],
                                             vec![sym("<"), sym("bits0"), -8],
-                                            vec![sym(">"), sym("bits0"), 55]
+                                            vec![sym(">"), sym("bits0"), 52]
                                         ],
                                         vec![sym("set!"), sym("ok"), 0]
                                     ],

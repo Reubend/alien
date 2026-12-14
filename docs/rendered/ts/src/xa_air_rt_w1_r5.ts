@@ -8703,7 +8703,7 @@ function xaAirRtW1r5Vp8P0RowRoutine(): unknown {
               [sym("<"), sym("rng0"), 128n],
               [sym("u>"), sym("rng0"), 256n],
               [sym("<"), sym("bits0"), -8n],
-              [sym(">"), sym("bits0"), 55n],
+              [sym(">"), sym("bits0"), 52n],
               [sym("<"), sym("mbw"), 1n],
               [sym("u>"), sym("mbw"), 1024n],
               [sym("u>"), [sym("+"), 1456n, [sym("*"), sym("mbw"), 20n]], sym("p0_off")],
@@ -9186,7 +9186,7 @@ function xaAirRtW1r5Vp8ExtRoutine(): unknown {
                       [sym("<"), sym("rng0"), 128n],
                       [sym("u>"), sym("rng0"), 256n],
                       [sym("<"), sym("bits0"), -8n],
-                      [sym(">"), sym("bits0"), 55n]
+                      [sym(">"), sym("bits0"), 52n]
                     ],
                     [sym("set!"), sym("ok"), 0n]
                   ],

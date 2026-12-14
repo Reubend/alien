@@ -11570,7 +11570,7 @@ func xaAirRtW1r5Vp8P0RowRoutine() any {
 							[]any{alSym("<"), alSym("rng0"), 128},
 							[]any{alSym("u>"), alSym("rng0"), 256},
 							[]any{alSym("<"), alSym("bits0"), -8},
-							[]any{alSym(">"), alSym("bits0"), 55},
+							[]any{alSym(">"), alSym("bits0"), 52},
 							[]any{alSym("<"), alSym("mbw"), 1},
 							[]any{alSym("u>"), alSym("mbw"), 1024},
 							[]any{
@@ -12224,7 +12224,7 @@ func xaAirRtW1r5Vp8ExtRoutine() any {
 											[]any{alSym("<"), alSym("rng0"), 128},
 											[]any{alSym("u>"), alSym("rng0"), 256},
 											[]any{alSym("<"), alSym("bits0"), -8},
-											[]any{alSym(">"), alSym("bits0"), 55},
+											[]any{alSym(">"), alSym("bits0"), 52},
 										},
 										[]any{alSym("set!"), alSym("ok"), 0},
 									},

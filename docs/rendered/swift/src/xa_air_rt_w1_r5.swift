@@ -6128,7 +6128,7 @@ private func xaAirRtW1r5Vp8P0RowRoutine() -> Any? {
                             ["<", "rng0", 128],
                             ["u>", "rng0", 256],
                             ["<", "bits0", -8],
-                            [">", "bits0", 55],
+                            [">", "bits0", 52],
                             ["<", "mbw", 1],
                             ["u>", "mbw", 1024],
                             ["u>", ["+", 1456, ["*", "mbw", 20]], "p0_off"],
@@ -6516,7 +6516,7 @@ private func xaAirRtW1r5Vp8ExtRoutine() -> Any? {
                                             ["<", "rng0", 128],
                                             ["u>", "rng0", 256],
                                             ["<", "bits0", -8],
-                                            [">", "bits0", 55]
+                                            [">", "bits0", 52]
                                         ],
                                         ["set!", "ok", 0]
                                     ],
