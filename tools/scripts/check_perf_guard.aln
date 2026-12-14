@@ -1654,11 +1654,14 @@
   (and (not (equal a ""))
        (or (equal (sh/abs-path a) (sh/abs-path b)) (equal (canon-path a) (canon-path b)))))
 
-;; Fully resolved path of p: `realpath -m` resolves every symlink component before applying "..", and accepts
-;; components that do not exist yet; without it, the lexical absolute path.
+;; Fully resolved path of p: `realpath -m -z` resolves every symlink component before applying "..", accepts
+;; components that do not exist yet, and NUL-terminates its output so names ending in spaces, CR or LF survive
+;; exactly; without it, the lexical absolute path.
 (def- canon-path ((p str)) -> str (!fs-ro !exec !try)
-  (let ((r (sh/exec-cmd (list "realpath" "-m" "--" p) "")))
-    (if (and (fx= (at r 0) 0) (fx> (len (s/rstrip-nl (at r 1))) 0)) (s/rstrip-nl (at r 1)) (sh/abs-path p))))
+  (let* ((r (sh/exec-cmd (list "realpath" "-m" "-z" "--" p) ""))
+         (o (at r 1))
+         (n (len o)))
+    (if (and (fx= (at r 0) 0) (fx> n 1) (fx= (at o (fx- n 1)) 0)) (sub o 0 (fx- n 1)) (sh/abs-path p))))
 
 ;; True when --only is set and selects no compile, runtime program, leaf call or Stage-2 compile in this mode.
 (def- nothing-selected-p ((o any)) -> bool

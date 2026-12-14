@@ -1,0 +1,60 @@
+# Perf & compile-time guard CI (bench/perf_guard/README.md, `make check-perf-guard`).
+#
+# Ready-to-copy GitHub Actions workflow. It lives under tools/ci/ because the repository automation token lacks the
+# `workflow` scope; to enable it, copy this file to .github/workflows/perf-guard.yml and push it with a token (or a
+# maintainer account) that has the `workflow` scope.
+#
+# Hosted runners usually expose no hardware counters to the guest, so `perf stat -e instructions:u` is unavailable
+# there and the runner CPU has no budget profile: the job then enforces every host-independent size budget (compiler
+# binary, hand-written src/ lines, fixed compiler outputs), fails on any compile or program error, and reports the
+# instruction and wall metrics as NEW without failing on shared-runner noise. A self-hosted runner with a budget
+# profile in bench/perf_guard/budgets.json enforces every budget. The JSON report is uploaded for the commit watchdog.
+
+name: Perf Guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: perf-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  perf-guard:
+    name: Perf & compile-time guard (full)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install host tools (C compiler for bootstrap and the leaf C-ABI driver, perf when the kernel allows it)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential util-linux
+          sudo apt-get install -y -qq "linux-tools-$(uname -r)" linux-tools-common || true
+          command -v perf && perf stat -e instructions:u true || echo "perf instructions:u unavailable on this runner"
+
+      - name: Cold bootstrap (Stage-0 C VM to Stage-2 == Stage-3)
+        run: make bootstrap
+
+      - name: Build tools
+        run: NO_RENDER=1 make tools
+
+      - name: Perf guard (full)
+        run: make check-perf-guard PERF_GUARD_ARGS="--json-out perf-guard-report.json"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: perf-guard-report
+          path: perf-guard-report.json
+          if-no-files-found: ignore
