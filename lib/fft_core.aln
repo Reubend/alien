@@ -37,18 +37,31 @@
       (split-rows-loop src z (fx+ r 1) nr nc c0 w
         (cons (copy-row-tmpl src (fx+ (fx* r nc) c0) z w) acc))))
 
-  ;; Extracts nr row slices src[r*nc + c0 .. r*nc + c0 + w) as a vector of nr f64-vecs of length w.
+  ;; Extracts nr row slices src[r*nc + c0 .. r*nc + c0 + w) as a vector of nr f64-vecs of length w (empty on OOB).
   (def split-rows-slice ((src f64-vec) (z f64-vec) (nr i64) (nc i64) (c0 i64) (w i64)) -> (vec f64-vec)
-    (split-rows-loop src z 0 nr nc c0 w nil))
+    (let ((full (fp/checked-mul-max nr nc (f64-vec-len src))))
+      (if (or (fx< nr 0) (fx< nc 0) (fx< c0 0) (fx< w 0) (fx> c0 nc) (fx> w (fx- nc c0))
+              (fx> w (f64-vec-len z)) (fx> nr (fp/fft-max-len)) (fx< full 0))
+        (vec)
+        (split-rows-loop src z 0 nr nc c0 w nil))))
 
-  ;; Copies row vectors rows[r][0..w) into flat dst[r*stride + c0 .. r*stride + c0 + w) in place.
-  (def join-rows-into ((rows (vec f64-vec)) (dst !f64-vec) (r i64) (nr i64) (stride i64) (c0 i64) (w i64))
+  ;; Inner row-copy loop writing rows[r..nr)[0..w) into validated flat dst.
+  (def- join-rows-into-loop ((rows (vec f64-vec)) (dst !f64-vec) (r i64) (nr i64) (stride i64) (c0 i64) (w i64))
     -> !f64-vec
     (if (fx>= r nr)
       dst
-      (join-rows-into rows
+      (join-rows-into-loop rows
         (fp/copy-f64-into (vec-ref rows r) 0 dst (fx+ (fx* r stride) c0) 0 w)
         (fx+ r 1) nr stride c0 w)))
+
+  ;; Copies row vectors rows[r][0..w) into flat dst[r*stride + c0 .. r*stride + c0 + w) in place (no-op on OOB).
+  (def join-rows-into ((rows (vec f64-vec)) (dst !f64-vec) (r i64) (nr i64) (stride i64) (c0 i64) (w i64))
+    -> !f64-vec
+    (let ((dt (fp/checked-mul-max nr stride (f64-vec-len dst))))
+      (if (or (fx< r 0) (fx<= nr r) (fx> nr (len rows)) (fx< stride 0) (fx< c0 0) (fx< w 0)
+              (fx> c0 stride) (fx> w (fx- stride c0)) (fx< dt 0))
+        dst
+        (join-rows-into-loop rows dst r nr stride c0 w))))
 
   ;; Computes elementwise complex product (ar + i*ai) * (br + i*bi) using 4-wide AVX2 f64-vec ops.
   (def- cvec-mul ((ar f64-vec) (ai f64-vec) (br f64-vec) (bi f64-vec)) -> (pair f64-vec f64-vec)
@@ -203,19 +216,30 @@
   ;; Engine 2: Zero-Alloc Flat Ping-Pong 256-bit AVX2+FMA3 Stockham & Four-Step FFT
   ;; ---------------------------------------------------------------------------
 
-  ;; Kept for backward-compatible module exports; delegates row-vector batching to flat Stockham.
+  ;; Verifies every row vector in rows[i..nr) has length >= w before flat joining.
+  (def- rows-width-ok? ((rows (vec f64-vec)) (i i64) (nr i64) (w i64)) -> bool
+    (cond
+      ((fx>= i nr) t)
+      ((fx< (f64-vec-len (vec-ref rows i)) w) nil)
+      (t (rows-width-ok? rows (fx+ i 1) nr w))))
+
+  ;; Kept for backward-compatible module exports; delegates row-vector batching to flat Stockham (guards bounds/OOM).
   (def stockham-rows-fwd-worker ((re (vec f64-vec)) (im (vec f64-vec)) (wre f64-vec) (wim f64-vec)
                                  (nr i64) (tw-stride i64)) -> (pair (vec f64-vec) (vec f64-vec))
-    (if (fx<= nr 1)
-      (cons re im)
-      (let* ((w (f64-vec-len (vec-ref re 0)))
-             (tot (fx* nr w))
-             (fre (join-rows-into re (f64-vec-make tot 0.0) 0 nr w 0 w))
-             (fim (join-rows-into im (f64-vec-make tot 0.0) 0 nr w 0 w))
-             (res (stockham-flat-fwd fre fim wre wim nr w tw-stride))
-             (zw (f64-vec-make w 0.0)))
-        (cons (split-rows-slice (car res) zw nr w 0 w)
-              (split-rows-slice (cdr res) zw nr w 0 w)))))
+    (cond
+      ((fx<= nr 1) (cons re im))
+      ((or (fx< (len re) nr) (fx< (len im) nr) (not (tw-ok? wre wim nr tw-stride))) (cons (vec) (vec)))
+      (t
+       (let* ((w (f64-vec-len (vec-ref re 0)))
+              (tot (fp/checked-mul-max nr w (fp/fft-max-len))))
+         (if (or (fx< tot 0) (not (rows-width-ok? re 0 nr w)) (not (rows-width-ok? im 0 nr w)))
+           (cons (vec) (vec))
+           (let* ((fre (join-rows-into-loop re (f64-vec-make tot 0.0) 0 nr w 0 w))
+                  (fim (join-rows-into-loop im (f64-vec-make tot 0.0) 0 nr w 0 w))
+                  (res (stockham-flat-fwd fre fim wre wim nr w tw-stride))
+                  (zw (f64-vec-make w 0.0)))
+             (cons (split-rows-slice (car res) zw nr w 0 w)
+                   (split-rows-slice (cdr res) zw nr w 0 w))))))))
 
   ;; Runs batched row-vector FFT inside a short-lived arena so only the final rows survive.
   (def stockham-rows-fwd ((re (vec f64-vec)) (im (vec f64-vec)) (wre f64-vec) (wim f64-vec)
@@ -1145,29 +1169,46 @@
   (def fft-plan-create ((n i64)) -> (res/Result fp/FftPlan str)
     (fft-plan-create-for n 'both))
 
-  ;; Runs forward DFT on already-validated (re, im) of length plan.n.
+  ;; Inner forward DFT dispatcher on already-validated (re, im) and plan.
+  (def- fft-exec-fwd-raw ((re f64-vec) (im f64-vec) (plan fp/FftPlan) (n i64)) -> fp/ComplexVec
+    (cond
+      ((not (eq (fp/fftplan-kind plan) 'pow2)) (fft-bluestein-fwd re im plan))
+      ((fx> n 65536)
+       (fft-pow2-avx-fwd re im n (fp/fftplan-tw-re plan) (fp/fftplan-tw-im plan)
+         (fp/fftplan-bfft-re plan) (fp/fftplan-bfft-im plan) nil))
+      (t (fft-pow2-scalar-fwd re im n
+           (fp/fftplan-tw-re plan) (fp/fftplan-tw-im plan) (fp/fftplan-bitrev plan) 0))))
+
+  ;; Runs forward DFT on (re, im) of length plan.n (validates forged FftPlan and buffer lengths; empty on error).
   (def fft-exec-fwd ((re f64-vec) (im f64-vec) (plan fp/FftPlan)) -> fp/ComplexVec
-    (let ((n (fp/fftplan-n plan)))
-      (cond
-        ((not (eq (fp/fftplan-kind plan) 'pow2)) (fft-bluestein-fwd re im plan))
-        ((fx> n 65536)
-         (fft-pow2-avx-fwd re im n (fp/fftplan-tw-re plan) (fp/fftplan-tw-im plan)
-           (fp/fftplan-bfft-re plan) (fp/fftplan-bfft-im plan) nil))
-        (t (fft-pow2-scalar-fwd re im n
-             (fp/fftplan-tw-re plan) (fp/fftplan-tw-im plan) (fp/fftplan-bitrev plan) 0)))))
+    (match (fp/fft-plan-validate plan 'complex)
+      ((res/Err _) (fp/make-complexvec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
+      ((res/Ok n)
+       (if (and (fx= (f64-vec-len re) n) (fx= (f64-vec-len im) n))
+         (fft-exec-fwd-raw re im plan n)
+         (fp/make-complexvec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))))))
 
-  ;; Transforms adjacent real lanes by loading pairs directly into scalar butterflies or four-step tiles.
+  ;; Transforms adjacent real lanes by loading pairs directly into scalar butterflies or four-step tiles (validates plan/len).
   (def fft-exec-real-pairs ((x f64-vec) (plan fp/FftPlan)) -> fp/ComplexVec
-    (let ((n (fp/fftplan-n plan)) (wr (fp/fftplan-tw-re plan)) (wi (fp/fftplan-tw-im plan)))
-      (if (fx> n 65536)
-        (fft-pow2-avx-fwd x x n wr wi (fp/fftplan-bfft-re plan) (fp/fftplan-bfft-im plan) t)
-        (fft-pow2-scalar-fwd x x n wr wi (fp/fftplan-bitrev plan) 1))))
+    (match (fp/fft-plan-validate plan 'complex)
+      ((res/Err _) (fp/make-complexvec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
+      ((res/Ok n)
+       (if (and (eq (fp/fftplan-kind plan) 'pow2) (fx= (f64-vec-len x) (fxshl n 1)))
+         (let ((wr (fp/fftplan-tw-re plan)) (wi (fp/fftplan-tw-im plan)))
+           (if (fx> n 65536)
+             (fft-pow2-avx-fwd x x n wr wi (fp/fftplan-bfft-re plan) (fp/fftplan-bfft-im plan) t)
+             (fft-pow2-scalar-fwd x x n wr wi (fp/fftplan-bitrev plan) 1)))
+         (fp/make-complexvec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))))))
 
-  ;; Runs inverse DFT via conj(FFT(conj(x))) / N on already-validated (re, im) of length plan.n.
+  ;; Runs inverse DFT via conj(FFT(conj(x))) / N on (re, im) of length plan.n (validates forged FftPlan and buffer lengths).
   (def fft-exec-inv ((re f64-vec) (im f64-vec) (plan fp/FftPlan)) -> fp/ComplexVec
-    (let* ((n (fp/fftplan-n plan))
-           (fwd (fft-exec-fwd re (f64-vec-scale im -1.0) plan))
-           (inv-n (f64/ 1.0 (f64 n))))
-      (fp/make-complexvec
-        (f64-vec-scale (fp/complexvec-re fwd) inv-n)
-        (f64-vec-scale (fp/complexvec-im fwd) (f64- 0.0 inv-n))))))
+    (match (fp/fft-plan-validate plan 'complex)
+      ((res/Err _) (fp/make-complexvec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
+      ((res/Ok n)
+       (if (and (fx= (f64-vec-len re) n) (fx= (f64-vec-len im) n))
+         (let* ((fwd (fft-exec-fwd-raw re (f64-vec-scale im -1.0) plan n))
+                (inv-n (f64/ 1.0 (f64 n))))
+           (fp/make-complexvec
+             (f64-vec-scale (fp/complexvec-re fwd) inv-n)
+             (f64-vec-scale (fp/complexvec-im fwd) (f64- 0.0 inv-n))))
+         (fp/make-complexvec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))))))

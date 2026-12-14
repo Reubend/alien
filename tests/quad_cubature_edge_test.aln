@@ -241,9 +241,19 @@
          (ok-tsub (match (qk/quad-tanh-sinh-dist (lambda ((x f64) (dl f64) (dr f64)) -> f64 1.0e-318) 0.0 1.0 0.0 1.0e-4 8 lim)
                     ((r/Ok res) (and (qk/quad-result-converged? res)
                                      (f64< (qabs (f64- (qk/quad-result-value res) 1.0e-318)) 1.0e-320)))
-                    ((r/Err _) nil))))
+                    ((r/Err _) nil)))
+         (ok-qags-helpers
+          (and (fx= (f64-vec-len (qk/quad-qags-slot-set (f64-vec-make 2 0.0) 5 0.0 1.0 0.0 0.0)) 2)
+               (fx= (f64-vec-len (qk/quad-qags-heap-down (f64-vec-make 4 0.0) 0 10 0.0 1.0 0.0 0.0)) 4)
+               (fx= (f64-vec-len (qk/quad-qags-heap-push (f64-vec-make 4 0.0) 5 0.0 1.0 0.0 0.0)) 4)
+               (fx= (f64-vec-len (qk/quad-qags-heap-pop (f64-vec-make 4 0.0) 10)) 4)
+               (fx= (f64-vec-len (qk/quad-qags-grow (f64-vec-make 4 0.0) 1 0 1 10000000)) 0)
+               (fx= (f64-vec-len (qk/quad-qags-merge-held (f64-vec-make 4 0.0) 1 2 10)) 4)
+               (fx= (f64-vec-len (qk/quad-wynn-step-80 (f64-vec-make 80 0.0) 0 0)) 80)
+               (fx= (f64-vec-len (qk/quad-wynn-step-80 (f64-vec-make 80 0.0) 60 0)) 80))))
     (cond ((not ok-qawc) "qawc-wide-1e308") ((not ok-qawo1) "qawo-f-1e308") ((not ok-qawo2) "qawo-wide-1e308")
-          ((not ok-qags) "qags-wide-1e308") ((not ok-tsd) "ts-dist-wide") ((not ok-tsub) "ts-dist-subnorm") (t ""))))
+          ((not ok-qags) "qags-wide-1e308") ((not ok-tsd) "ts-dist-wide") ((not ok-tsub) "ts-dist-subnorm")
+          ((not ok-qags-helpers) "qags-helper-guards") (t ""))))
 
 ;; Builds shared fixtures and runs n trials.
 (def- run-edge ((n i64)) -> str

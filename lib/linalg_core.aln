@@ -86,15 +86,15 @@
       ((fx> a (fx/ limit b)) -1)
       (t (fx* a b))))
 
-  ;; Allocates a fresh unique !f64-vec of length n initialized to val via native f64-vec-make.
+  ;; Allocates a fresh unique !f64-vec of length n initialized to val (bounded by mat-max-elems to prevent OOM).
   (def alloc-filled-f64 ((n i64) (val f64)) -> !f64-vec
-    (if (fx<= n 0)
+    (if (or (fx<= n 0) (fx> n (mat-max-elems)))
       (f64-vec-make 0 0.0)
       (f64-vec-make n val)))
 
-  ;; Allocates a fresh unique !f64-vec of length n initialized to 0.0 via native memset.
+  ;; Allocates a fresh unique !f64-vec of length n initialized to 0.0 (bounded by mat-max-elems to prevent OOM).
   (def alloc-zeros-f64 ((n i64)) -> !f64-vec
-    (if (fx<= n 0)
+    (if (or (fx<= n 0) (fx> n (mat-max-elems)))
       (f64-vec-make 0 0.0)
       (f64-vec-make n 0.0)))
 
@@ -149,13 +149,22 @@
   (def scale-f64-2step ((x f64) (s1 f64) (s2 f64)) -> f64
     (f64* (f64* x s1) s2))
 
-  ;; Copies count lanes from src[src-off..] into dst[dst-off..] in place via single-latch 256-bit AVX2 SLP.
-  (def copy-f64-into ((src f64-vec) (src-off i64) (dst !f64-vec) (dst-off i64) (i i64) (count i64)) -> !f64-vec
+  ;; Inner FBIP copy loop over pre-validated slices [src-off+i..src-off+count) -> [dst-off+i..dst-off+count).
+  (def- copy-f64-into-loop ((src f64-vec) (src-off i64) (dst !f64-vec) (dst-off i64) (i i64) (count i64)) -> !f64-vec
     (if (fx>= i count)
       dst
-      (copy-f64-into src src-off
+      (copy-f64-into-loop src src-off
         (f64-vec-set dst (fx+ dst-off i) (f64-vec-ref src (fx+ src-off i)))
         dst-off (fx+ i 1) count)))
+
+  ;; Copies count lanes from src[src-off+i..] into dst[dst-off+i..] in place via single-latch 256-bit AVX2 SLP (no-op on OOB).
+  (def copy-f64-into ((src f64-vec) (src-off i64) (dst !f64-vec) (dst-off i64) (i i64) (count i64)) -> !f64-vec
+    (let ((sl (f64-vec-len src)) (dl (f64-vec-len dst)))
+      (if (or (fx< i 0) (fx<= count i) (fx< src-off 0) (fx< dst-off 0)
+              (fx> src-off sl) (fx> dst-off dl)
+              (fx> count (fx- sl src-off)) (fx> count (fx- dl dst-off)))
+        dst
+        (copy-f64-into-loop src src-off dst dst-off i count))))
 
   ;; Validates dimensions (each <= mat-max-elems), element count, buffer length, and finiteness to build a Matrix.
   (def mat-new ((rows i64) (cols i64) (data f64-vec)) -> (res/Result Matrix str)
@@ -458,7 +467,8 @@
            (cond
              ((and (fx>= ncols 0) (not (fx= rc ncols)))
               (res/Err "linalg: ragged row lengths in mat-from-lists"))
-             ((fx< (checked-mul-max (fx+ nrows 1) rc (mat-max-elems)) 0)
+             ((or (fx> (fx+ nrows 1) (mat-max-elems)) (fx> rc (mat-max-elems))
+                  (fx< (checked-mul-max (fx+ nrows 1) rc (mat-max-elems)) 0))
               (res/Err "linalg: matrix element count exceeds maximum limit"))
              (t (flatten-rows (cdr rows) (fx+ nrows 1) rc (cdr pair1)))))))))
 
@@ -579,12 +589,18 @@
            (res/Ok (make-matrix n m (f64-vec-make 0 0.0)))
            (res/Ok (make-matrix n m (transpose-blocked (matrix-data a) (f64-vec-make tot 0.0) m n 0 0))))))))
 
-  ;; Finds maximum |v[i]| over v[i..n-1] for overflow-safe norm and decomposition scaling.
-  (def vec-max-abs ((v f64-vec) (i i64) (n i64) (best f64)) -> f64
+  ;; Inner loop scanning maximum |v[i]| over pre-validated range [i..n).
+  (def- vec-max-abs-loop ((v f64-vec) (i i64) (n i64) (best f64)) -> f64
     (if (fx>= i n)
       best
       (let* ((x (f64-vec-ref v i)) (av (cond ((f64< x 0.0) (f64- 0.0 x)) ((f64= x 0.0) 0.0) (t x))))
-        (vec-max-abs v (fx+ i 1) n (if (f64> av best) av best)))))
+        (vec-max-abs-loop v (fx+ i 1) n (if (f64> av best) av best)))))
+
+  ;; Finds maximum |v[i]| over v[i..n-1] for overflow-safe norm and decomposition scaling (returns best on OOB).
+  (def vec-max-abs ((v f64-vec) (i i64) (n i64) (best f64)) -> f64
+    (if (or (fx< i 0) (fx<= n i) (fx> n (f64-vec-len v)))
+      best
+      (vec-max-abs-loop v i n best)))
 
   ;; Computes the SIMD dot product of two statically equal-length f64 vectors.
   (def (vec-dot-n N) ((a (f64-vec N)) (b (f64-vec N))) -> f64
@@ -871,9 +887,15 @@
              (let ((c0f c0))
                (cons c0f (gemm-1x1-j c1 c0f a10 0 (gemmpairctx-n rc))))))))))
 
-  ;; Self-tail-recursive K-driver chunking arbitrary kk in <= 72-step spans (<= 24 mutual calls -> O(1) --wasm-compact stack)
-  ;; while threading c0/c1 directly through one continuous bit-exact FMA chain.
-  (def gemm-2x3-k ((rc GemmPairCtx) (k i64) (c0 !f64-vec) (c1 !f64-vec)) -> (pair f64-vec f64-vec)
+  ;; Verifies every B-panel row brows[k..kk) has length >= n before entering GEMM inner kernels.
+  (def- gemm-brows-ok? ((br (vec f64-vec)) (k i64) (kk i64) (n i64)) -> bool
+    (cond
+      ((fx>= k kk) t)
+      ((fx< (f64-vec-len (vec-ref br k)) n) nil)
+      (t (gemm-brows-ok? br (fx+ k 1) kk n))))
+
+  ;; Inner self-tail-recursive K-driver chunking arbitrary kk in <= 72-step spans over validated GemmPairCtx.
+  (def- gemm-2x3-k-loop ((rc GemmPairCtx) (k i64) (c0 !f64-vec) (c1 !f64-vec)) -> (pair f64-vec f64-vec)
     (let ((kk (gemmpairctx-kk rc)))
       (if (fx<= (fx- kk k) 72)
         (gemm-2x3-k-step rc k c0 c1)
@@ -883,7 +905,21 @@
                (p (gemm-2x3-k-step sub-rc k c0 c1))
                ((nc0 !f64-vec) (f64-vec-scale (car p) 1.0))
                ((nc1 !f64-vec) (f64-vec-scale (cdr p) 1.0)))
-          (gemm-2x3-k rc k1 nc0 nc1)))))
+          (gemm-2x3-k-loop rc k1 nc0 nc1)))))
+
+  ;; Self-tail-recursive K-driver chunking arbitrary kk in <= 72-step spans (guards forged GemmPairCtx bounds).
+  (def gemm-2x3-k ((rc GemmPairCtx) (k i64) (c0 !f64-vec) (c1 !f64-vec)) -> (pair f64-vec f64-vec)
+    (let* ((a (gemmpairctx-a rc)) (al (f64-vec-len a))
+           (br (gemmpairctx-brows rc)) (kk (gemmpairctx-kk rc))
+           (ao0 (gemmpairctx-ao0 rc)) (ao1 (gemmpairctx-ao1 rc))
+           (n (gemmpairctx-n rc)))
+      (if (or (fx< k 0) (fx< kk k) (fx< n 0) (fx< ao0 0) (fx< ao1 0)
+              (fx> kk (len br)) (fx> ao0 al) (fx> ao1 al)
+              (fx> kk (fx- al ao0)) (fx> kk (fx- al ao1))
+              (fx> n (f64-vec-len c0)) (fx> n (f64-vec-len c1))
+              (not (gemm-brows-ok? br k kk n)))
+        (cons c0 c1)
+        (gemm-2x3-k-loop rc k c0 c1))))
 
   ;; 1x3 AVX2+FMA3 SLP loop for an unpaired final odd row (matches 2x3 k-grouping bit-for-bit).
   (def- gemm-1x3-j ((c0 !f64-vec) (b0 f64-vec) (b1 f64-vec) (b2 f64-vec)
@@ -901,18 +937,27 @@
       c0
       (gemm-1x1-j (f64-vec-set c0 j (f64-fma a0 (f64-vec-ref b0 j) (f64-vec-ref c0 j))) b0 a0 (fx+ j 1) n)))
 
-  ;; K-driver for an unpaired odd row computing C[i, :] via identical 3-step + 1-step FMA grouping.
-  (def gemm-1x3-k ((a f64-vec) (br (vec f64-vec)) (c0 !f64-vec) (ao i64) (k i64) (kk i64) (n i64)) -> f64-vec
+  ;; Inner K-driver for an unpaired odd row over validated buffers.
+  (def- gemm-1x3-k-loop ((a f64-vec) (br (vec f64-vec)) (c0 !f64-vec) (ao i64) (k i64) (kk i64) (n i64)) -> f64-vec
     (cond
       ((fx<= (fx+ k 3) kk)
        (let ((ak (fx+ ao k)))
-         (gemm-1x3-k a br
+         (gemm-1x3-k-loop a br
            (gemm-1x3-j c0 (vec-ref br k) (vec-ref br (fx+ k 1)) (vec-ref br (fx+ k 2))
              (f64-vec-ref a ak) (f64-vec-ref a (fx+ ak 1)) (f64-vec-ref a (fx+ ak 2)) 0 n)
            ao (fx+ k 3) kk n)))
       ((fx< k kk)
-       (gemm-1x3-k a br (gemm-1x1-j c0 (vec-ref br k) (f64-vec-ref a (fx+ ao k)) 0 n) ao (fx+ k 1) kk n))
+       (gemm-1x3-k-loop a br (gemm-1x1-j c0 (vec-ref br k) (f64-vec-ref a (fx+ ao k)) 0 n) ao (fx+ k 1) kk n))
       (t c0)))
+
+  ;; K-driver for an unpaired odd row computing C[i, :] via identical 3-step + 1-step FMA grouping (guards bounds).
+  (def gemm-1x3-k ((a f64-vec) (br (vec f64-vec)) (c0 !f64-vec) (ao i64) (k i64) (kk i64) (n i64)) -> f64-vec
+    (let ((al (f64-vec-len a)))
+      (if (or (fx< k 0) (fx< kk k) (fx< n 0) (fx< ao 0) (fx> kk (len br))
+              (fx> ao al) (fx> kk (fx- al ao)) (fx> n (f64-vec-len c0))
+              (not (gemm-brows-ok? br k kk n)))
+        c0
+        (gemm-1x3-k-loop a br c0 ao k kk n))))
 
   ;; Copies w contiguous f64 lanes from borrowed src[off..off+w) into dst[0..w) via 256-bit AVX2 stores.
   (def- gemm-copy-row-in ((src &f64-vec) (off i64) (dst !f64-vec) (j i64) (w i64)) -> !f64-vec

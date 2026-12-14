@@ -66,5 +66,14 @@
     ((invalid i) (campaign (fx+ i 1)))
     (t (error "bad rejection count"))))
 
+;; Verifies cheb-roots on degree-128 Chebyshev polynomial stays O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- cheb-o1-stack-ok? () -> bool
+  (let* ((n 128)
+         (c (f64-vec-set (f64-vec-make (fx+ n 1) 0.0) n 1.0))
+         (lim (ch/cheb-default-limits)))
+    (match (ch/cheb-new c -1.0 1.0)
+      ((res/Err _) nil)
+      ((res/Ok f) (match (o/cheb-roots f lim) ((res/Ok rs) (fx= (len rs) n)) ((res/Err _) nil))))))
+
 ;; Returning a marker lets the test runner check this pure suite without I/O capability.
-(def main () -> str (campaign 0))
+(def main () -> str (if (cheb-o1-stack-ok?) (campaign 0) (error "cheb o1 stack check failed")))

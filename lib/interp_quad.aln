@@ -462,58 +462,61 @@
   (defmacro abs2-at (w ys i j)
     `(f64* ,w (f64+ (absf-m (f64-vec-ref ,ys ,i)) (absf-m (f64-vec-ref ,ys ,j)))))
 
-  ;; Computes unscaled 15-point Kronrod rule sum resk from ys[off..off+14] (zero vec writes, unboxed f64 return).
+  ;; Computes unscaled 15-point Kronrod rule sum resk from ys[off..off+14] (NaN on out-of-bounds slice).
   (def gk15-val-at ((ys &f64-vec) (off i64)) -> f64
-    (let* ((fc (f64-vec-ref ys off))
-           (s1 (f64+ (f64-vec-ref ys (fx+ off 3)) (f64-vec-ref ys (fx+ off 4))))
-           (s3 (f64+ (f64-vec-ref ys (fx+ off 7)) (f64-vec-ref ys (fx+ off 8))))
-           (s5 (f64+ (f64-vec-ref ys (fx+ off 11)) (f64-vec-ref ys (fx+ off 12)))))
-      (f64+ (f64+ (f64+ (f64* fc 0.209482141084727828012999174891714)
-                        (f64* 0.022935322010529224963732008058970 (f64+ (f64-vec-ref ys (fx+ off 1)) (f64-vec-ref ys (fx+ off 2)))))
-                  (f64+ (f64* 0.063092092629978553290700663189204 s1)
-                        (f64* 0.104790010322250183839876322541518 (f64+ (f64-vec-ref ys (fx+ off 5)) (f64-vec-ref ys (fx+ off 6))))))
-            (f64+ (f64+ (f64* 0.140653259715525918745189590510238 s3)
-                        (f64* 0.169004726639267902826583426598550 (f64+ (f64-vec-ref ys (fx+ off 9)) (f64-vec-ref ys (fx+ off 10)))))
-                  (f64+ (f64* 0.190350578064785409913256402421014 s5)
-                        (f64* 0.204432940075298892414161999234649 (f64+ (f64-vec-ref ys (fx+ off 13)) (f64-vec-ref ys (fx+ off 14)))))))))
+    (if (or (fx< off 0) (fx> off (fx- (f64-vec-len ys) 15)))
+      (f64/ 0.0 0.0)
+      (let* ((fc (f64-vec-ref ys off))
+             (s1 (f64+ (f64-vec-ref ys (fx+ off 3)) (f64-vec-ref ys (fx+ off 4))))
+             (s3 (f64+ (f64-vec-ref ys (fx+ off 7)) (f64-vec-ref ys (fx+ off 8))))
+             (s5 (f64+ (f64-vec-ref ys (fx+ off 11)) (f64-vec-ref ys (fx+ off 12)))))
+        (f64+ (f64+ (f64+ (f64* fc 0.209482141084727828012999174891714)
+                          (f64* 0.022935322010529224963732008058970 (f64+ (f64-vec-ref ys (fx+ off 1)) (f64-vec-ref ys (fx+ off 2)))))
+                    (f64+ (f64* 0.063092092629978553290700663189204 s1)
+                          (f64* 0.104790010322250183839876322541518 (f64+ (f64-vec-ref ys (fx+ off 5)) (f64-vec-ref ys (fx+ off 6))))))
+              (f64+ (f64+ (f64* 0.140653259715525918745189590510238 s3)
+                          (f64* 0.169004726639267902826583426598550 (f64+ (f64-vec-ref ys (fx+ off 9)) (f64-vec-ref ys (fx+ off 10)))))
+                    (f64+ (f64* 0.190350578064785409913256402421014 s5)
+                          (f64* 0.204432940075298892414161999234649 (f64+ (f64-vec-ref ys (fx+ off 13)) (f64-vec-ref ys (fx+ off 14))))))))))
 
-  ;; Computes exact QUADPACK QK15 error estimate from ys[off..off+14], resk, and dh = |hw| (skips resabs via exact
-  ;; triangle-inequality bound whenever 50*eps*(resasc + |val|) <= e1; zero vec writes, unboxed f64 return).
+  ;; Computes exact QUADPACK QK15 error estimate from ys[off..off+14], resk, and dh = |hw| (NaN on OOB slice).
   (def gk15-err-at ((ys &f64-vec) (off i64) (resk f64) (dh f64)) -> f64
-    (let* ((fc (f64-vec-ref ys off))
-           (resg (f64+ (f64+ (f64* fc 0.417959183673469387755102040816327)
-                             (f64* 0.129484966168869693270611432679082 (f64+ (f64-vec-ref ys (fx+ off 3)) (f64-vec-ref ys (fx+ off 4)))))
-                       (f64+ (f64* 0.279705391489276667901467771423780 (f64+ (f64-vec-ref ys (fx+ off 7)) (f64-vec-ref ys (fx+ off 8))))
-                             (f64* 0.381830050505118944950369775488975 (f64+ (f64-vec-ref ys (fx+ off 11)) (f64-vec-ref ys (fx+ off 12)))))))
-           (mean (f64* resk 0.5))
-           (asc (f64+ (f64+ (f64+ (f64* 0.209482141084727828012999174891714 (absf-m (f64- fc mean)))
-                                  (dev2-at 0.022935322010529224963732008058970 ys (fx+ off 1) (fx+ off 2) mean))
-                            (f64+ (dev2-at 0.063092092629978553290700663189204 ys (fx+ off 3) (fx+ off 4) mean)
-                                  (dev2-at 0.104790010322250183839876322541518 ys (fx+ off 5) (fx+ off 6) mean)))
-                      (f64+ (f64+ (dev2-at 0.140653259715525918745189590510238 ys (fx+ off 7) (fx+ off 8) mean)
-                                  (dev2-at 0.169004726639267902826583426598550 ys (fx+ off 9) (fx+ off 10) mean))
-                            (f64+ (dev2-at 0.190350578064785409913256402421014 ys (fx+ off 11) (fx+ off 12) mean)
-                                  (dev2-at 0.204432940075298892414161999234649 ys (fx+ off 13) (fx+ off 14) mean)))))
-           (e0 (absf-m (f64- resk resg)))
-           (e1r (if (and (not (f64= asc 0.0)) (not (f64= e0 0.0)))
-                  (let ((e200 (f64* 200.0 e0)))
-                    (if (f64< e200 asc) (let ((q (f64/ e200 asc))) (f64* e200 (f64sqrt q))) asc))
-                  e0))
-           (e1 (f64* dh e1r))
-           (ub (f64* 1.01 (f64* dh (f64+ asc (absf-m resk))))))
-      (if (and (fin? ub) (not (f64> (f64* 1.1102230246251565e-14 ub) e1)))
-        e1
-        (let* ((ra (f64+ (f64+ (f64+ (absf-m (f64* fc 0.209482141084727828012999174891714))
-                                     (abs2-at 0.022935322010529224963732008058970 ys (fx+ off 1) (fx+ off 2)))
-                               (f64+ (abs2-at 0.063092092629978553290700663189204 ys (fx+ off 3) (fx+ off 4))
-                                     (abs2-at 0.104790010322250183839876322541518 ys (fx+ off 5) (fx+ off 6))))
-                         (f64+ (f64+ (abs2-at 0.140653259715525918745189590510238 ys (fx+ off 7) (fx+ off 8))
-                                     (abs2-at 0.169004726639267902826583426598550 ys (fx+ off 9) (fx+ off 10)))
-                               (f64+ (abs2-at 0.190350578064785409913256402421014 ys (fx+ off 11) (fx+ off 12))
-                                     (abs2-at 0.204432940075298892414161999234649 ys (fx+ off 13) (fx+ off 14))))))
-               (resabs (f64* dh ra))
-               (fl (f64* 1.1102230246251565e-14 resabs)))
-          (if (and (f64> resabs 2.004168360008973e-294) (f64> fl e1)) fl e1)))))
+    (if (or (fx< off 0) (fx> off (fx- (f64-vec-len ys) 15)))
+      (f64/ 0.0 0.0)
+      (let* ((fc (f64-vec-ref ys off))
+             (resg (f64+ (f64+ (f64* fc 0.417959183673469387755102040816327)
+                               (f64* 0.129484966168869693270611432679082 (f64+ (f64-vec-ref ys (fx+ off 3)) (f64-vec-ref ys (fx+ off 4)))))
+                         (f64+ (f64* 0.279705391489276667901467771423780 (f64+ (f64-vec-ref ys (fx+ off 7)) (f64-vec-ref ys (fx+ off 8))))
+                               (f64* 0.381830050505118944950369775488975 (f64+ (f64-vec-ref ys (fx+ off 11)) (f64-vec-ref ys (fx+ off 12)))))))
+             (mean (f64* resk 0.5))
+             (asc (f64+ (f64+ (f64+ (f64* 0.209482141084727828012999174891714 (absf-m (f64- fc mean)))
+                                    (dev2-at 0.022935322010529224963732008058970 ys (fx+ off 1) (fx+ off 2) mean))
+                              (f64+ (dev2-at 0.063092092629978553290700663189204 ys (fx+ off 3) (fx+ off 4) mean)
+                                    (dev2-at 0.104790010322250183839876322541518 ys (fx+ off 5) (fx+ off 6) mean)))
+                        (f64+ (f64+ (dev2-at 0.140653259715525918745189590510238 ys (fx+ off 7) (fx+ off 8) mean)
+                                    (dev2-at 0.169004726639267902826583426598550 ys (fx+ off 9) (fx+ off 10) mean))
+                              (f64+ (dev2-at 0.190350578064785409913256402421014 ys (fx+ off 11) (fx+ off 12) mean)
+                                    (dev2-at 0.204432940075298892414161999234649 ys (fx+ off 13) (fx+ off 14) mean)))))
+             (e0 (absf-m (f64- resk resg)))
+             (e1r (if (and (not (f64= asc 0.0)) (not (f64= e0 0.0)))
+                    (let ((e200 (f64* 200.0 e0)))
+                      (if (f64< e200 asc) (let ((q (f64/ e200 asc))) (f64* e200 (f64sqrt q))) asc))
+                    e0))
+             (e1 (f64* dh e1r))
+             (ub (f64* 1.01 (f64* dh (f64+ asc (absf-m resk))))))
+        (if (and (fin? ub) (not (f64> (f64* 1.1102230246251565e-14 ub) e1)))
+          e1
+          (let* ((ra (f64+ (f64+ (f64+ (absf-m (f64* fc 0.209482141084727828012999174891714))
+                                       (abs2-at 0.022935322010529224963732008058970 ys (fx+ off 1) (fx+ off 2)))
+                                 (f64+ (abs2-at 0.063092092629978553290700663189204 ys (fx+ off 3) (fx+ off 4))
+                                       (abs2-at 0.104790010322250183839876322541518 ys (fx+ off 5) (fx+ off 6))))
+                           (f64+ (f64+ (abs2-at 0.140653259715525918745189590510238 ys (fx+ off 7) (fx+ off 8))
+                                       (abs2-at 0.169004726639267902826583426598550 ys (fx+ off 9) (fx+ off 10)))
+                                 (f64+ (abs2-at 0.190350578064785409913256402421014 ys (fx+ off 11) (fx+ off 12))
+                                       (abs2-at 0.204432940075298892414161999234649 ys (fx+ off 13) (fx+ off 14))))))
+                 (resabs (f64* dh ra))
+                 (fl (f64* 1.1102230246251565e-14 resabs)))
+            (if (and (f64> resabs 2.004168360008973e-294) (f64> fl e1)) fl e1))))))
 
   ;; Swaps headered-heap records i and j (records start at lane 8: k = 8 + 4*i).
   (def- hdr-swap ((h !f64-vec) (i i64) (j i64)) -> !f64-vec
@@ -524,34 +527,67 @@
         (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set h ki b0) (fx+ ki 1) b1) (fx+ ki 2) b2) (fx+ ki 3) b3)
         kj a0) (fx+ kj 1) a1) (fx+ kj 2) a2) (fx+ kj 3) a3)))
 
-  ;; Restores max-error heap order upward from record i in an 8-lane-headered heap.
-  (def quad-hdr-sift-up ((h !f64-vec) (i i64)) -> !f64-vec
+  ;; Inner upward sift loop over validated 8-lane-headered heap.
+  (def- hdr-sift-up-loop ((h !f64-vec) (i i64)) -> !f64-vec
     (if (fx<= i 0) h
       (let ((pa (fxshr (fx- i 1) 1)))
         (if (f64< (f64-vec-ref h (fx+ 11 (fxshl pa 2))) (f64-vec-ref h (fx+ 11 (fxshl i 2))))
-          (quad-hdr-sift-up (hdr-swap h i pa) pa) h))))
+          (hdr-sift-up-loop (hdr-swap h i pa) pa) h))))
 
-  ;; Restores max-error heap order downward from record i among n records in an 8-lane-headered heap.
-  (def quad-hdr-sift-down ((h !f64-vec) (i i64) (n i64)) -> !f64-vec
+  ;; Restores max-error heap order upward from record i in an 8-lane-headered heap (no-op on OOB).
+  (def quad-hdr-sift-up ((h !f64-vec) (i i64)) -> !f64-vec
+    (let ((hl (f64-vec-len h)))
+      (if (or (fx<= i 0) (fx< hl 12) (fx> i (fxshr (fx- hl 12) 2)))
+        h
+        (hdr-sift-up-loop h i))))
+
+  ;; Inner downward sift loop over validated 8-lane-headered heap.
+  (def- hdr-sift-down-loop ((h !f64-vec) (i i64) (n i64)) -> !f64-vec
     (let* ((l (fx+ (fxshl i 1) 1)) (r (fx+ l 1))
            (c (if (and (fx< r n) (f64> (f64-vec-ref h (fx+ 11 (fxshl r 2))) (f64-vec-ref h (fx+ 11 (fxshl l 2))))) r l)))
       (if (and (fx< c n) (f64> (f64-vec-ref h (fx+ 11 (fxshl c 2))) (f64-vec-ref h (fx+ 11 (fxshl i 2)))))
-        (quad-hdr-sift-down (hdr-swap h i c) c n) h)))
+        (hdr-sift-down-loop (hdr-swap h i c) c n) h)))
 
-  ;; Exact sum of record values in an 8-lane-headered heap [i, n).
+  ;; Restores max-error heap order downward from record i among n records in an 8-lane-headered heap (no-op on OOB).
+  (def quad-hdr-sift-down ((h !f64-vec) (i i64) (n i64)) -> !f64-vec
+    (let ((hl (f64-vec-len h)))
+      (if (or (fx< i 0) (fx<= n i) (fx< hl 8) (fx> n (fxshr (fx- hl 8) 2)))
+        h
+        (hdr-sift-down-loop h i n))))
+
+  ;; Inner sum loop for headered-heap record values [i, n).
+  (def- hdr-resum-val-loop ((h &f64-vec) (i i64) (n i64) (acc f64)) -> f64
+    (if (fx< i n) (hdr-resum-val-loop h (fx+ i 1) n (f64+ acc (f64-vec-ref h (fx+ 10 (fxshl i 2))))) acc))
+
+  ;; Exact sum of record values in an 8-lane-headered heap [i, n) (returns acc on OOB).
   (def quad-hdr-resum-val ((h &f64-vec) (i i64) (n i64) (acc f64)) -> f64
-    (if (fx< i n) (quad-hdr-resum-val h (fx+ i 1) n (f64+ acc (f64-vec-ref h (fx+ 10 (fxshl i 2))))) acc))
+    (let ((hl (f64-vec-len h)))
+      (if (or (fx< i 0) (fx<= n i) (fx< hl 8) (fx> n (fxshr (fx- hl 8) 2)))
+        acc
+        (hdr-resum-val-loop h i n acc))))
 
-  ;; Exact sum of record errors in an 8-lane-headered heap [i, n).
+  ;; Inner sum loop for headered-heap record errors [i, n).
+  (def- hdr-resum-err-loop ((h &f64-vec) (i i64) (n i64) (acc f64)) -> f64
+    (if (fx< i n) (hdr-resum-err-loop h (fx+ i 1) n (f64+ acc (f64-vec-ref h (fx+ 11 (fxshl i 2))))) acc))
+
+  ;; Exact sum of record errors in an 8-lane-headered heap [i, n) (returns acc on OOB).
   (def quad-hdr-resum-err ((h &f64-vec) (i i64) (n i64) (acc f64)) -> f64
-    (if (fx< i n) (quad-hdr-resum-err h (fx+ i 1) n (f64+ acc (f64-vec-ref h (fx+ 11 (fxshl i 2))))) acc))
+    (let ((hl (f64-vec-len h)))
+      (if (or (fx< i 0) (fx<= n i) (fx< hl 8) (fx> n (fxshr (fx- hl 8) 2)))
+        acc
+        (hdr-resum-err-loop h i n acc))))
 
-  ;; Grows an 8-lane-headered heap on demand so record n fits (doubles capacity up to limit + 1).
+  ;; Grows an 8-lane-headered heap on demand so record n fits (doubles capacity up to limit + 1; no-op on bad args).
   (def quad-hdr-ensure-cap ((h !f64-vec) (n i64) (limit i64)) -> !f64-vec
-    (let ((cap (fxshr (fx- (f64-vec-len h) 8) 2)))
-      (if (fx< n cap) h
-        (let* ((lim1 (fx+ limit 1)) (c2 (fxshl (if (fx< cap 16) 16 cap) 1)) (ncap (if (fx< c2 lim1) c2 lim1)))
-          (hcopy! (f64-vec-make (fx+ 8 (fxshl ncap 2)) 0.0) h 0 (fx+ 8 (fxshl n 2)))))))
+    (let ((hl (f64-vec-len h)))
+      (if (or (fx< hl 8) (fx< n 0) (fx< limit 0) (fx> limit 10000) (fx> n limit))
+        h
+        (let ((cap (fxshr (fx- hl 8) 2)))
+          (cond
+            ((fx< n cap) h)
+            ((fx> n cap) h)
+            (t (let* ((lim1 (fx+ limit 1)) (c2 (fxshl (if (fx< cap 16) 16 cap) 1)) (ncap (if (fx< c2 lim1) c2 lim1)))
+                 (hcopy! (f64-vec-make (fx+ 8 (fxshl ncap 2)) 0.0) h 0 (fx+ 8 (fxshl n 2))))))))))
 
   ;; Validates finite bounds, tolerances and limit for specialized quadrature; returns "" on success.
   (def quad-validate-args ((a f64) (b f64) (epsabs f64) (epsrel f64) (limit i64)) -> str
@@ -564,10 +600,16 @@
       ((or (fx< limit 1) (fx> limit 10000)) "quad: limit must be in [1, 10000]")
       (t "")))
 
-  ;; Builds a QuadResult from the output header slots h[4..7] = [val, err, nsub, status].
+  ;; Builds a QuadResult from the output header slots h[4..7] = [val, err, nsub, status] (fails closed on short/non-finite header).
   (def quad-hdr-result ((h &f64-vec)) -> QuadResult
-    (let ((n (f64->int (f64-vec-ref h 6))) (st (f64->int (f64-vec-ref h 7))))
-      (make-quadresult (f64-vec-ref h 4) (f64-vec-ref h 5) (if (fx= n 0) 0 (fx* 15 (fx- (fxshl n 1) 1))) n st)))
+    (if (fx< (f64-vec-len h) 8)
+      (make-quadresult (f64/ 0.0 0.0) (f64/ 0.0 0.0) 0 0 3)
+      (let ((nf (f64-vec-ref h 6)) (sf (f64-vec-ref h 7)))
+        (if (not (and (fin? nf) (fin? sf) (not (f64< nf 0.0)) (not (f64> nf 1000000.0))
+                      (not (f64< sf -100.0)) (not (f64> sf 100.0))))
+          (make-quadresult (f64/ 0.0 0.0) (f64/ 0.0 0.0) 0 0 3)
+          (let ((n (f64->int nf)) (st (f64->int sf)))
+            (make-quadresult (f64-vec-ref h 4) (f64-vec-ref h 5) (if (fx= n 0) 0 (fx* 15 (fx- (fxshl n 1) 1))) n st))))))
 
   ;; 16-lane GK15 Kronrod weights paired with gk15-nodes16 (lane 15 = 0.0 for 4-wide AVX2 f64-vec-dot).
   (def gk15-weights16 () -> (f64-vec 16)
