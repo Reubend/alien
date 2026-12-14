@@ -2924,7 +2924,7 @@ fun xaAirOptLOpConstI64X(opnd: Any?, ci64M: Any?, valtbl: Any?, blocks: Any?): A
     }
 }
 
-// Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
+// Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
 fun xaAirOptLSrOverflow(insts: List<Any?>, i: Long, n: Long, valtbl: Any?, blocks: Any?, tag0M: Any?, ci64M: Any?, cb1M: Any?, notB1M: Any?, defM: Any?, subst: Any?, ext1: Any?, tmpId: Any?, acc: Any?, chg: Any?, accKeep: Any?, nchgKeep: Any?, opstr: Any?, args: Any?, d0: Any?, dsts: Any?, ins: Any?, fit61M: Any?, allocM: Any?, fstore1: Any?): Any? {
     val a0 = nth(0L, args)
     val a1 = nth(1L, args)
@@ -2934,6 +2934,23 @@ fun xaAirOptLSrOverflow(insts: List<Any?>, i: Long, n: Long, valtbl: Any?, block
     val isMul0 = (d1 != null &&
         opstr == "l.mul.ovf" &&
         ((ca != null && ca.second == 0L) || (cb != null && cb.second == 0L)))
+    val bothRes = run {
+        if (d1 != null &&
+            ca != null &&
+            cb != null &&
+            (opstr == "l.add.ovf" || opstr == "l.sub.ovf") &&
+            xaAirLFixnumFits(ca.second) != null &&
+            xaAirLFixnumFits(cb.second) != null) {
+            val r = if (opstr == "l.add.ovf") ca.second + cb.second else ca.second - cb.second
+            if (xaAirLFixnumFits(r) != null) {
+                r
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+    }
     val add0Op = run {
         when {
             d1 == null -> {
@@ -2964,6 +2981,25 @@ fun xaAirOptLSrOverflow(insts: List<Any?>, i: Long, n: Long, valtbl: Any?, block
                 notB1M,
                 defM,
                 (subst + (d0 to listOf("imm-i", 0L))),
+                listOf((fit61M + (d0 to true)), allocM, fstore1),
+                tmpId,
+                xaAirOptLSrAcc(insts, i, ins, acc, chg, true),
+                true
+            )
+        }
+        bothRes != null -> {
+            return xaAirOptLSrInsts(
+                insts,
+                i + 1L,
+                n,
+                valtbl,
+                blocks,
+                if ((bothRes and 7L) == 0L) (tag0M + (d0 to true)) else tag0M,
+                (ci64M + (d0 to bothRes)),
+                (cb1M + (d1 to "false")),
+                notB1M,
+                defM,
+                (subst + (d0 to listOf("imm-i", bothRes))),
                 listOf((fit61M + (d0 to true)), allocM, fstore1),
                 tmpId,
                 xaAirOptLSrAcc(insts, i, ins, acc, chg, true),

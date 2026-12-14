@@ -115,6 +115,7 @@ func xaAirPwfRoOpP(_ op: Any?) -> Any? {
         op == "l.loadx" ||
         op == "l.load.imm" ||
         op == "l.tc.load" ||
+        op == "l.cpu.has" ||
         op == "l.fix.word" ||
         op == "l.val.bits" ||
         op == "l.tag" ||
@@ -150,14 +151,41 @@ func xaAirPwfRoOpP(_ op: Any?) -> Any? {
         op == "l.popcnt" ||
         op == "l.bswap" ||
         op == "l.rotr32" ||
-        op == "l.nop")
+        op == "l.nop" ||
+        (Int64(op.count) >= 2 &&
+            (stringEqAt(op, 0, "v.")) != nil &&
+            (op == "v.load" ||
+                op == "v.add" ||
+                op == "v.sub" ||
+                op == "v.mul" ||
+                op == "v.div" ||
+                op == "v.sqrt" ||
+                op == "v.min" ||
+                op == "v.max" ||
+                op == "v.or" ||
+                op == "v.and" ||
+                op == "v.xor" ||
+                op == "v.fma" ||
+                op == "v.sdot" ||
+                op == "v.f16.widen" ||
+                op == "v.f16.narrow" ||
+                op == "v.broadcast" ||
+                op == "v.pack" ||
+                op == "v.packh" ||
+                op == "v.cmpeq" ||
+                op == "v.cmpgt" ||
+                op == "v.movemask" ||
+                op == "v.reduce" ||
+                op == "v.widen" ||
+                op == "v.extract" ||
+                op == "v.zeroupper")))
 }
 
 /// Instructions that leave every proof intact: pure value computation, loads (including thread-context reads),
 /// plain stores and the inline ownership probes. Nothing here calls, allocates, reaches a GC safepoint, changes the
 /// thread context or an arena, or returns abnormally except by a noreturn trap.
 func xaAirPwfSafeOpP(_ op: Any?) -> Any? {
-    return (xaAirPwfRoOpP(op) != nil || op == "l.store" || op == "l.storex")
+    return (xaAirPwfRoOpP(op) != nil || op == "l.store" || op == "l.storex" || op == "v.store")
 }
 
 /// True when instruction `ins` keeps every proof: an allowlisted op, or one of the inline TC-window probes.

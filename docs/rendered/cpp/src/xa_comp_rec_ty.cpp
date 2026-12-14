@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 240 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 243 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2456,24 +2456,86 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Multi-param PTW helpers shared with `xa_comp_rec.aln`.
-[[nodiscard]] AlVal xa_air_ptw_pick_params(auto params, auto idx, auto limit, auto acc) {
-  if (al_is_null(params) || (limit <= int64_t{0})) {
-    return al_reverse(acc);
+/// True when fact list `fs` carries an explicit packed-vector `(kind ...)` fact.
+// local
+[[nodiscard]] AlVal xa_air_ptw_param_has_pvec_kind_p(auto fs) {
+  if (al_is_null(fs)) {
+    return nullptr;
+  } else if (al_is_pair(al_head(fs)) &&
+    al_equal(al_str(al_head(al_head(fs))), "kind") &&
+    al_is_pair(al_tail(al_head(fs)))) {
+    const auto k = al_str(al_nth(int64_t{1}, al_head(fs)));
+    return (al_equal(k, "f64-vec") ||
+      al_equal(k, "f32-vec") ||
+      al_equal(k, "i64-vec") ||
+      al_equal(k, "i32-vec") ||
+      al_equal(k, "u8-vec") ||
+      al_equal(k, "strbuf"));
+  } else {
+    return xa_air_ptw_param_has_pvec_kind_p(al_tail(fs));
+  }
+}
+
+/// Partition eligible `val` params into `(kind-annotated-rev . unannotated-rev)` in parameter order.
+// local
+[[nodiscard]] AlVal xa_air_ptw_pick_part(auto params, int64_t idx, auto kacc, auto uacc) {
+  if (al_is_null(params)) {
+    return al_cons(al_reverse(kacc), al_reverse(uacc));
   } else {
     const auto p = al_head(params);
-    if (al_equal(al_str(xa_air_v_param_type(p)), "val") &&
-      al_truthy(xa_air_ptw_param_facts_ok_p(xa_air_v_param_facts(p)))) {
-      return xa_air_ptw_pick_params(
-        al_tail(params),
-        al_fx_add(idx, int64_t{1}),
-        al_fx_sub(limit, int64_t{1}),
-        al_cons(al_cons(idx, xa_air_v_param_name(p)), acc)
-      );
+    const auto fs = xa_air_v_param_facts(p);
+    const auto ok = al_and(
+      al_equal(al_str(xa_air_v_param_type(p)), "val"),
+      [&]() -> AlVal {
+        return xa_air_ptw_param_facts_ok_p(fs);
+      }
+    );
+    if (!al_truthy(ok)) {
+      return xa_air_ptw_pick_part(al_tail(params), al_fx_add(idx, int64_t{1}), kacc, uacc);
     } else {
-      return xa_air_ptw_pick_params(al_tail(params), al_fx_add(idx, int64_t{1}), limit, acc);
+      const auto ent = al_cons(idx, xa_air_v_param_name(p));
+      if (al_truthy(xa_air_ptw_param_has_pvec_kind_p(fs))) {
+        return xa_air_ptw_pick_part(
+          al_tail(params),
+          al_fx_add(idx, int64_t{1}),
+          al_cons(ent, kacc),
+          uacc
+        );
+      } else {
+        return xa_air_ptw_pick_part(
+          al_tail(params),
+          al_fx_add(idx, int64_t{1}),
+          kacc,
+          al_cons(ent, uacc)
+        );
+      }
     }
   }
+}
+
+/// Merge two ascending-by-index param lists `a` and `b` in ascending parameter-index order.
+// local
+[[nodiscard]] AlVal xa_air_ptw_pick_merge(auto a, auto b, auto acc) {
+  if (al_is_null(a)) {
+    return xa_rev_prepend(acc, b);
+  } else if (al_is_null(b)) {
+    return xa_rev_prepend(acc, a);
+  } else if (al_head(al_head(a)) < al_head(al_head(b))) {
+    return xa_air_ptw_pick_merge(al_tail(a), b, al_cons(al_head(a), acc));
+  } else {
+    return xa_air_ptw_pick_merge(a, al_tail(b), al_cons(al_head(b), acc));
+  }
+}
+
+/// Multi-param PTW param picker: prioritizes explicit packed-vector `(kind ...)` params over unannotated `val` params
+/// (such as `bool`) before applying `limit`, keeping the selected list in ascending parameter-index order.
+[[nodiscard]] AlVal xa_air_ptw_pick_params(auto params, auto idx, auto limit, auto acc) {
+  (void)(acc);
+  const auto pr = xa_air_ptw_pick_part(params, al_narrow<int64_t>(idx), nullptr, nullptr);
+  const auto ks = xa_air_ptw_take_n(al_head(pr), limit, nullptr);
+  const auto rem = al_fx_sub(limit, xa_list_len(ks));
+  const auto us = al_if((rem > int64_t{0}), [&]() { return xa_air_ptw_take_n(al_tail(pr), rem, nullptr); }, [&]() { return nullptr; });
+  return xa_air_ptw_pick_merge(ks, us, nullptr);
 }
 
 /// Extract kind symbol and object-provenance root from a PTW state entry `(kind . root)` (or nil).
@@ -2555,6 +2617,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return al_put(st, dst, vk);
         }
       }();
+      return xa_air_ptw_local_xfer(insts, al_fx_add(i, int64_t{1}), n, st1);
+    } else if (al_equal(op, "l.select") && (xa_list_len(args) == int64_t{3}) && (!al_is_null(dst))) {
+      const auto va = xa_air_pwf_var(al_nth(int64_t{1}, args));
+      const auto vb = xa_air_pwf_var(al_nth(int64_t{2}, args));
+      const auto mv = al_if((al_is_null(va) || al_is_null(vb)), [&]() { return nullptr; }, [&]() { return xa_air_ptw_meet_val(al_get(st, va), al_get(st, vb)); });
+      const auto st1 = al_if(al_is_null(mv), [&]() { return xa_air_pwf_kill(st, dst); }, [&]() { return al_put(st, dst, mv); });
       return xa_air_ptw_local_xfer(insts, al_fx_add(i, int64_t{1}), n, st1);
     } else if (al_equal(op, "call.rt") && al_truthy(xa_air_ptw_fbip_rt_p(xa_air_v_callee_name(args)))) {
       const auto fk = xa_air_pwf_rt_kind(xa_air_v_callee_name(args));

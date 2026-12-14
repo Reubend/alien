@@ -1480,7 +1480,8 @@ pub fn xa_air_ra_compute_weights_tgt(order: Val, blks: Val, vregs: Val, target: 
     xa_air_ra_compute_weights_impl(order, blks, vregs, target)
 }
 
-/// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs.
+/// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs,
+/// and prioritize `simd` vector vregs (`16x` weight) over scalar `f64` params so 256-bit AVX2 loops never spill YMMs.
 // !unique: wm: !i64-vec, -> !i64-vec
 pub fn xa_air_ra_wv_depri_pwf(vregs: Val, i: i64, n: i64, wm: Vec<i64>) -> Vec<i64> {
     if (i >= n) {
@@ -1489,19 +1490,22 @@ pub fn xa_air_ra_wv_depri_pwf(vregs: Val, i: i64, n: i64, wm: Vec<i64>) -> Vec<i
         let vr = al_vec_ref(vregs, i);
         let vid = vr[0];
         let nm = vr[1];
-        xa_air_ra_wv_depri_pwf(vregs, al_wrap((i + 1)), n, if (stringp(nm) &&
-                (nm.len() >= 4) &&
-                al_truthy(&(string_eq_at(nm, 0, "pwf_"))) &&
-                numberp(vid) &&
-                (vid >= 0) &&
-                (vid < wm.len())) {
-            {
-                let cur = al_vec_ref(wm, vid);
-                i64_vec_set(wm, vid, (if (cur > 8) { (cur >> 3) } else { (if (cur > 0) { 1 } else { 0 }) }))
+        let rep = vr[2];
+        let in_rng = (numberp(vid) && ((vid >= 0) && (vid < wm.len())));
+        xa_air_ra_wv_depri_pwf(vregs, al_wrap((i + 1)), n, (if (al_truthy(&(in_rng)) &&
+            stringp(nm) &&
+            (nm.len() >= 4) &&
+            al_truthy(&(string_eq_at(nm, 0, "pwf_")))) { {
+            let cur = al_vec_ref(wm, vid);
+            i64_vec_set(wm, vid, (if (cur > 8) { (cur >> 3) } else { (if (cur > 0) { 1 } else { 0 }) }))
+        } } else { (if (al_truthy(&(in_rng)) && (rep == "simd")) { {
+            let cur = al_vec_ref(wm, vid);
+            if ((cur > 0) && (cur < 67108864)) {
+                i64_vec_set(wm, vid, al_wrap((cur << 4)))
+            } else {
+                wm
             }
-        } else {
-            wm
-        })
+        } } else { wm }) }))
     }
 }
 

@@ -2300,7 +2300,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return xa_air_ra_compute_weights_impl(order, blks, vregs, target);
 }
 
-/// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs.
+/// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs,
+/// and prioritize `simd` vector vregs (`16x` weight) over scalar `f64` params so 256-bit AVX2 loops never spill YMMs.
 // !unique: wm: !i64-vec, -> !i64-vec
 [[nodiscard]] std::vector<int64_t> xa_air_ra_wv_depri_pwf(auto vregs, int64_t i, int64_t n, std::vector<int64_t> wm) {
   if (i >= n) {
@@ -2309,17 +2310,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto vr = al_vec_ref(vregs, i);
     const auto vid = al_at_c<0>(vr);
     const auto nm = al_at_c<1>(vr);
+    const auto rep = al_at_c<2>(vr);
+    const auto in_rng = (al_is_int(vid) && (vid >= int64_t{0}) && (vid < al_len(wm)));
     return xa_air_ra_wv_depri_pwf(
       vregs,
       al_fx_add(i, int64_t{1}),
       n,
       [&]() -> AlVal {
-        if (al_is_str(nm) &&
+        if (al_truthy(in_rng) &&
+          al_is_str(nm) &&
           (al_len(nm) >= int64_t{4}) &&
-          al_string_eq_at(nm, int64_t{0}, "pwf_") &&
-          al_is_int(vid) &&
-          (vid >= int64_t{0}) &&
-          (vid < al_len(wm))) {
+          al_string_eq_at(nm, int64_t{0}, "pwf_")) {
           const auto cur = al_vec_ref(wm, vid);
           return al_vec_set(wm, vid, [&]() -> AlVal {
             if (cur > int64_t{8}) {
@@ -2330,6 +2331,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
               return int64_t{0};
             }
           }());
+        } else if (al_truthy(in_rng) && al_equal(rep, "simd")) {
+          const auto cur = al_vec_ref(wm, vid);
+          if ((cur > int64_t{0}) && (cur < int64_t{67108864})) {
+            return al_vec_set(wm, vid, al_shl(cur, int64_t{4}));
+          } else {
+            return wm;
+          }
         } else {
           return wm;
         }

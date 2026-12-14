@@ -3341,7 +3341,7 @@ xa_air_opt_l_op_const_i64_x(Opnd, Ci64M, Valtbl, Blocks) ->
         end
     end.
 
-%% Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
+%% Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
 % -spec xa_air_opt_l_sr_overflow(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
 xa_air_opt_l_sr_overflow(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M, DefM, Subst, Ext1, TmpId, Acc, Chg, AccKeep, NchgKeep, Opstr, Args, D0, Dsts, Ins, Fit61M, AllocM, Fstore1) ->
     A0 = al_nth(0, Args),
@@ -3356,6 +3356,23 @@ xa_air_opt_l_sr_overflow(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M
         (Opstr =:= "l.mul.ovf") andalso
         (((not (Ca =:= nil orelse Ca =:= [])) andalso (al_cdr(Ca) == 0)) orelse
             ((not (Cb =:= nil orelse Cb =:= [])) andalso (al_cdr(Cb) == 0)))),
+    BothRes = case ((not (D1 =:= nil orelse D1 =:= [])) andalso
+        (not (Ca =:= nil orelse Ca =:= [])) andalso
+        (not (Cb =:= nil orelse Cb =:= [])) andalso
+        ((Opstr =:= "l.add.ovf") orelse (Opstr =:= "l.sub.ovf")) andalso
+        al_truthy(xa_air_l_fixnum_fits(al_cdr(Ca))) andalso
+        al_truthy(xa_air_l_fixnum_fits(al_cdr(Cb)))) of
+        true ->
+            R = case (Opstr =:= "l.add.ovf") of
+                true -> (al_cdr(Ca) + al_cdr(Cb));
+                false -> (al_cdr(Ca) - al_cdr(Cb))
+            end,
+            case al_truthy(xa_air_l_fixnum_fits(R)) of
+                true -> R;
+                false -> nil
+            end;
+        false -> nil
+    end,
     Add0Op = case (D1 =:= nil orelse D1 =:= []) of
         true -> nil;
         false -> case ((Opstr =:= "l.add.ovf") andalso (not (Ca =:= nil orelse Ca =:= [])) andalso (al_cdr(Ca) == 0)) of
@@ -3386,52 +3403,74 @@ xa_air_opt_l_sr_overflow(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M
             xa_air_opt_l_sr_acc(Insts, I, Ins, Acc, Chg, true),
             true
         );
-        false -> case (not (Add0Op =:= nil orelse Add0Op =:= [])) of
-            true -> Cr = xa_air_opt_l_copy_to_op(D0, Add0Op, "i64", Valtbl, Tag0M, Ci64M, DefM, Fit61M, Subst),
-            xa_air_opt_l_sr_insts(
+        false -> case (not (BothRes =:= nil orelse BothRes =:= [])) of
+            true -> xa_air_opt_l_sr_insts(
                 Insts,
                 al_wrap((I + 1)),
                 N,
                 Valtbl,
                 Blocks,
-                al_nth(1, Cr),
-                al_nth(2, Cr),
+                case ((BothRes band 7) =:= 0) of
+                    true -> al_put(Tag0M, D0, true);
+                    false -> Tag0M
+                end,
+                al_put(Ci64M, D0, BothRes),
                 al_put(Cb1M, D1, '$alien:sym:false'),
                 NotB1M,
-                al_nth(3, Cr),
-                al_nth(0, Cr),
-                [al_nth(4, Cr), AllocM, Fstore1],
+                DefM,
+                al_put(Subst, D0, ['imm-i', BothRes]),
+                [al_put(Fit61M, D0, true), AllocM, Fstore1],
                 TmpId,
                 xa_air_opt_l_sr_acc(Insts, I, Ins, Acc, Chg, true),
                 true
             );
-            false -> T0A = xa_air_opt_l_op_tag0_p(A0, Tag0M),
-            T0B = xa_air_opt_l_op_tag0_p(A1, Tag0M),
-            IsT0 = case (Opstr =:= "l.mul.ovf") of
-                true -> case T0A of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> T0B end;
-                false -> case al_truthy(T0A) of true -> T0B; false -> nil end
-            end,
-            Ntag0 = case al_truthy(IsT0) of
-                true -> al_put(Tag0M, D0, true);
-                false -> Tag0M
-            end,
-            xa_air_opt_l_sr_insts(
-                Insts,
-                al_wrap((I + 1)),
-                N,
-                Valtbl,
-                Blocks,
-                Ntag0,
-                Ci64M,
-                Cb1M,
-                NotB1M,
-                DefM,
-                Subst,
-                Ext1,
-                TmpId,
-                AccKeep,
-                NchgKeep
-            )
+            false -> case (not (Add0Op =:= nil orelse Add0Op =:= [])) of
+                true -> Cr = xa_air_opt_l_copy_to_op(D0, Add0Op, "i64", Valtbl, Tag0M, Ci64M, DefM, Fit61M, Subst),
+                xa_air_opt_l_sr_insts(
+                    Insts,
+                    al_wrap((I + 1)),
+                    N,
+                    Valtbl,
+                    Blocks,
+                    al_nth(1, Cr),
+                    al_nth(2, Cr),
+                    al_put(Cb1M, D1, '$alien:sym:false'),
+                    NotB1M,
+                    al_nth(3, Cr),
+                    al_nth(0, Cr),
+                    [al_nth(4, Cr), AllocM, Fstore1],
+                    TmpId,
+                    xa_air_opt_l_sr_acc(Insts, I, Ins, Acc, Chg, true),
+                    true
+                );
+                false -> T0A = xa_air_opt_l_op_tag0_p(A0, Tag0M),
+                T0B = xa_air_opt_l_op_tag0_p(A1, Tag0M),
+                IsT0 = case (Opstr =:= "l.mul.ovf") of
+                    true -> case T0A of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> T0B end;
+                    false -> case al_truthy(T0A) of true -> T0B; false -> nil end
+                end,
+                Ntag0 = case al_truthy(IsT0) of
+                    true -> al_put(Tag0M, D0, true);
+                    false -> Tag0M
+                end,
+                xa_air_opt_l_sr_insts(
+                    Insts,
+                    al_wrap((I + 1)),
+                    N,
+                    Valtbl,
+                    Blocks,
+                    Ntag0,
+                    Ci64M,
+                    Cb1M,
+                    NotB1M,
+                    DefM,
+                    Subst,
+                    Ext1,
+                    TmpId,
+                    AccKeep,
+                    NchgKeep
+                )
+            end
         end
     end.
 

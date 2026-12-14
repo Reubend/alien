@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 240 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 243 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1379,17 +1379,65 @@ def xa_air_ptw_param_facts_ok_p(fs):
         else:
             return xa_air_ptw_param_facts_ok_p(tail(fs))
 
-# Multi-param PTW helpers shared with `xa_comp_rec.aln`.
-def xa_air_ptw_pick_params(params, idx, limit, acc):
-    if ((params is None) or (limit <= 0)):
-        return reverse(acc)
+# True when fact list `fs` carries an explicit packed-vector `(kind ...)` fact.
+# local
+def xa_air_ptw_param_has_pvec_kind_p(fs):
+    if (fs is None):
+        return None
+    elif (pairp(head(fs)) and al_equal(str(head(head(fs))), "kind") and pairp(tail(head(fs)))):
+        k = str(nth(1, head(fs)))
+        return (
+            al_equal(k, "f64-vec") or
+            (
+                al_equal(k, "f32-vec") or
+                (
+                    al_equal(k, "i64-vec") or
+                    (al_equal(k, "i32-vec") or (al_equal(k, "u8-vec") or al_equal(k, "strbuf")))
+                )
+            )
+        )
+    else:
+        return xa_air_ptw_param_has_pvec_kind_p(tail(fs))
+
+# Partition eligible `val` params into `(kind-annotated-rev . unannotated-rev)` in parameter order.
+# local
+def xa_air_ptw_pick_part(params, idx: int, kacc, uacc):
+    if (params is None):
+        return cons(reverse(kacc), reverse(uacc))
     else:
         p = head(params)
-        if (al_equal(str(xa_air_v_param_type(p)), "val") and
-            al_truthy(xa_air_ptw_param_facts_ok_p(xa_air_v_param_facts(p)))):
-            return xa_air_ptw_pick_params(tail(params), al_wrap((idx + 1)), al_wrap((limit - 1)), cons(cons(idx, xa_air_v_param_name(p)), acc))
+        fs = xa_air_v_param_facts(p)
+        ok = (xa_air_ptw_param_facts_ok_p(fs) if al_equal(str(xa_air_v_param_type(p)), "val") else None)
+        if (not al_truthy(ok)):
+            return xa_air_ptw_pick_part(tail(params), al_wrap((idx + 1)), kacc, uacc)
         else:
-            return xa_air_ptw_pick_params(tail(params), al_wrap((idx + 1)), limit, acc)
+            ent = cons(idx, xa_air_v_param_name(p))
+            if al_truthy(xa_air_ptw_param_has_pvec_kind_p(fs)):
+                return xa_air_ptw_pick_part(tail(params), al_wrap((idx + 1)), cons(ent, kacc), uacc)
+            else:
+                return xa_air_ptw_pick_part(tail(params), al_wrap((idx + 1)), kacc, cons(ent, uacc))
+
+# Merge two ascending-by-index param lists `a` and `b` in ascending parameter-index order.
+# local
+def xa_air_ptw_pick_merge(a, b, acc):
+    if (a is None):
+        return xa_rev_prepend(acc, b)
+    elif (b is None):
+        return xa_rev_prepend(acc, a)
+    elif (head(head(a)) < head(head(b))):
+        return xa_air_ptw_pick_merge(tail(a), b, cons(head(a), acc))
+    else:
+        return xa_air_ptw_pick_merge(a, tail(b), cons(head(b), acc))
+
+# Multi-param PTW param picker: prioritizes explicit packed-vector `(kind ...)` params over unannotated `val` params
+# (such as `bool`) before applying `limit`, keeping the selected list in ascending parameter-index order.
+def xa_air_ptw_pick_params(params, idx, limit, acc):
+    _ = acc
+    pr = xa_air_ptw_pick_part(params, idx, None, None)
+    ks = xa_air_ptw_take_n(head(pr), limit, None)
+    rem = al_wrap((limit - xa_list_len(ks)))
+    us = (xa_air_ptw_take_n(tail(pr), rem, None) if (rem > 0) else None)
+    return xa_air_ptw_pick_merge(ks, us, None)
 
 # Extract kind symbol and object-provenance root from a PTW state entry `(kind . root)` (or nil).
 def xa_air_ptw_vk(v):
@@ -1448,6 +1496,12 @@ def xa_air_ptw_local_xfer(insts, i, n, st):
             v = (xa_air_pwf_var(head(args)) if pairp(args) else None)
             vk = (None if (v is None) else st.get(v))
             st1 = (st if (dst is None) else (xa_air_pwf_kill(st, dst) if (vk is None) else map_put(st, dst, vk)))
+            return xa_air_ptw_local_xfer(insts, al_wrap((i + 1)), n, st1)
+        elif (al_equal(op, "l.select") and al_num_eq(xa_list_len(args), 3) and (not (dst is None))):
+            va = xa_air_pwf_var(nth(1, args))
+            vb = xa_air_pwf_var(nth(2, args))
+            mv = (None if ((va is None) or (vb is None)) else xa_air_ptw_meet_val(st.get(va), st.get(vb)))
+            st1 = (xa_air_pwf_kill(st, dst) if (mv is None) else map_put(st, dst, mv))
             return xa_air_ptw_local_xfer(insts, al_wrap((i + 1)), n, st1)
         elif (al_equal(op, "call.rt") and al_truthy(xa_air_ptw_fbip_rt_p(xa_air_v_callee_name(args)))):
             fk = xa_air_pwf_rt_kind(xa_air_v_callee_name(args))

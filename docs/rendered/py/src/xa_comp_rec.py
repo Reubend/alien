@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 262 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 266 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2183,22 +2183,27 @@ def xa_air_ptw_collect_deadf(sites, preds, acc):
             else acc
         ))
 
-# Collect cold 4-inst fbox fail blocks belonging strictly to recognized sites whose vector & kind match.
+# Collect all paramless cold 4-inst fbox blocks across `blocks[b..nb)` (verified strictly in `xa-air-ptw-xfer-insts`).
 # local
-def xa_air_ptw_collect_fbox(sites, blocks, acc):
-    if (sites is None):
+def xa_air_ptw_collect_fbox_blks(blocks, b: int, nb: int, uses, acc):
+    if (b >= nb):
         return acc
     else:
-        s = head(sites)
-        f = nth(3, s)
-        m = xa_air_ptw_match_fbox_cold(al_vec_ref(blocks, f))
-        return xa_air_ptw_collect_fbox(tail(sites), blocks, (
-            map_put(acc, f, True)
-            if ((not (m is None)) and
-                al_eq(nth(0, m), nth(5, s)) and
-                al_equal(xa_air_pwf_var(nth(1, m)), nth(4, s)))
-            else acc
-        ))
+        blk = al_vec_ref(blocks, b)
+        m = (
+            xa_air_ptw_match_fbox_cold(blk)
+            if (al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold")) and
+                (xa_air_blk_params(blk) is None))
+            else None
+        )
+        ok = (
+            al_bool((not (m is None))) and
+            (
+                al_bool(al_num_eq(xa_air_ipa_get_cnt(uses, nth(7, m)), 2)) and
+                al_bool(al_num_eq(xa_air_ipa_get_cnt(uses, nth(8, m)), 1))
+            )
+        )
+        return xa_air_ptw_collect_fbox_blks(blocks, al_wrap((b + 1)), nb, uses, (map_put(acc, b, True) if al_truthy(ok) else acc))
 
 # local
 def xa_air_ptw_ovf_alu_p(op):
@@ -2417,7 +2422,7 @@ def xa_air_ptw_analyze_fn(fn, all_names):
                 return None
             else:
                 deadf = xa_air_ptw_collect_deadf(sites, preds, {})
-                fboxm = xa_air_ptw_collect_fbox(sites, blocks, {})
+                fboxm = xa_air_ptw_collect_fbox_blks(blocks, 0, nb, uses, {})
                 sr = xa_air_ptw_scan_blks(blocks, 0, nb, deadf, fboxm, None)
                 if (not al_truthy(head(sr))):
                     return None
@@ -2535,6 +2540,12 @@ def xa_air_ptw_xfer_insts(insts, i, n, st, cands, ro_fns, retp):
             v = (xa_air_pwf_var(head(args)) if pairp(args) else None)
             vk = (None if (v is None) else st.get(v))
             st1 = (st if (dst is None) else (xa_air_pwf_kill(st, dst) if (vk is None) else map_put(st, dst, vk)))
+            return xa_air_ptw_xfer_insts(insts, al_wrap((i + 1)), n, st1, cands, ro_fns, retp)
+        elif (al_equal(op, "l.select") and al_num_eq(xa_list_len(args), 3) and (not (dst is None))):
+            va = xa_air_pwf_var(nth(1, args))
+            vb = xa_air_pwf_var(nth(2, args))
+            mv = (None if ((va is None) or (vb is None)) else xa_air_ptw_meet_val(st.get(va), st.get(vb)))
+            st1 = (xa_air_pwf_kill(st, dst) if (mv is None) else map_put(st, dst, mv))
             return xa_air_ptw_xfer_insts(insts, al_wrap((i + 1)), n, st1, cands, ro_fns, retp)
         elif al_equal(op, "call"):
             cn = str(xa_air_v_op_arg1(head(args)))
@@ -3765,10 +3776,10 @@ def xa_air_ptw_b0_kind_ok_p(rec, pname, pk, exits):
         pm = tail(xa_air_ptw_join_edges(es, exits, xa_air_blk_params(b0), est, {}, None, True, rec[9]))
         return al_eq(xa_air_ptw_vk(pm.get(pname)), pk)
 
-# Inside a `<fn>__pwf` twin's `lv-wdisp` loop-versioning dispatch block, fold `l.tc.load sandbox` to `0` and
-# `(call.rt rt_w1d_vec_writable (l.sub (l.val.bits V) 5))` to `1` when `V` is proven writable at block entry (`b-st`).
+# Inside a `<fn>__pwf` twin block with non-empty proven entry state `b-st`, fold `rt_w1d_vec_writable(V - 5)` to `1`
+# for proven `V` (and in `lv-wdisp` blocks fold `l.tc.load sandbox` to `0`; elsewhere fold `(l.ne sb 2)` to `true`).
 # local
-def xa_air_ptw_elide_wdisp_insts(insts, i, n, b_st, bits_m, ob_m, acc):
+def xa_air_ptw_elide_wdisp_insts(insts, i, n, b_st, wdisp_p, bits_m, ob_m, sb_m, acc):
     if (i >= n):
         return xa_air_list_to_vec(reverse(acc))
     else:
@@ -3794,6 +3805,15 @@ def xa_air_ptw_elide_wdisp_insts(insts, i, n, b_st, bits_m, ob_m, acc):
                 (xa_air_pwf_var(head(args)) in bits_m1))
             else ob_m
         )
+        is_sb = (
+            al_equal(op, "l.tc.load") and
+            (
+                al_bool(al_num_eq(xa_list_len(args), 2)) and
+                (al_equal(nth(1, args), [sym("imm-sym"), "sandbox"]) and al_bool((not (dst is None))))
+            )
+        )
+        sb_m1 = (map_put(sb_m, dst, True) if al_truthy(is_sb) else sb_m)
+        st1 = xa_air_ptw_cold_step_st(ins, b_st)
         nins = (xa_air_mk_inst(
             xa_air_inst_dsts(ins),
             "l.add",
@@ -3801,10 +3821,20 @@ def xa_air_ptw_elide_wdisp_insts(insts, i, n, b_st, bits_m, ob_m, acc):
             None,
             None,
             None
-        ) if (al_equal(op, "l.tc.load") and
+        ) if (al_truthy(is_sb) and al_truthy(wdisp_p) and (al_len(b_st) > 0)) else (xa_air_mk_inst(
+            xa_air_inst_dsts(ins),
+            "l.eq",
+            [[sym("imm-i"), 0], [sym("imm-i"), 0]],
+            None,
+            None,
+            None
+        ) if (al_equal(op, "l.ne") and
             al_num_eq(xa_list_len(args), 2) and
-            al_equal(nth(1, args), [sym("imm-sym"), "sandbox"]) and
-            (not (dst is None))) else (xa_air_mk_inst(
+            (not (dst is None)) and
+            al_equal(nth(1, args), [sym("imm-i"), 2]) and
+            (not (xa_air_pwf_var(head(args)) is None)) and
+            (xa_air_pwf_var(head(args)) in sb_m1) and
+            (al_len(b_st) > 0)) else (xa_air_mk_inst(
             xa_air_inst_dsts(ins),
             "l.add",
             [[sym("imm-i"), 1], [sym("imm-i"), 0]],
@@ -3819,37 +3849,107 @@ def xa_air_ptw_elide_wdisp_insts(insts, i, n, b_st, bits_m, ob_m, acc):
             al_truthy((
                 lambda vn:
                     (al_bool((not (vn is None))) and al_bool((vn in b_st)))
-            )(ob_m1.get(xa_air_pwf_var(nth(1, args)))))) else ins))
-        return xa_air_ptw_elide_wdisp_insts(insts, al_wrap((i + 1)), n, b_st, bits_m1, ob_m1, cons(nins, acc))
+            )(ob_m1.get(xa_air_pwf_var(nth(1, args)))))) else ins)))
+        return xa_air_ptw_elide_wdisp_insts(insts, al_wrap((i + 1)), n, st1, wdisp_p, bits_m1, ob_m1, sb_m1, cons(nins, acc))
 
-# Apply `xa-air-ptw-elide-wdisp-insts` to every `lv-wdisp` block of a `<fn>__pwf` twin.
+# True when any instruction in `insts[i..n)` still calls `rt_w1d_vec_writable`.
 # local
-def xa_air_ptw_elide_lv_wdisp(blocks, i, nb, nst, acc):
-    if (i >= nb):
+def xa_air_ptw_insts_has_wr_p(insts, i: int, n: int):
+    if (i >= n):
+        return None
+    elif al_truthy((
+        lambda in0:
+            (
+                al_equal(xa_air_pwf_op(in0), "call.rt") and
+                al_equal(xa_air_v_callee_name(xa_air_inst_args(in0)), "rt_w1d_vec_writable")
+            )
+    )(xa_air_v_inst_at(insts, i))):
+        return True
+    else:
+        return xa_air_ptw_insts_has_wr_p(insts, al_wrap((i + 1)), n)
+
+# Remove `tag` from attribute list `attrs`.
+# local
+def xa_air_ptw_drop_attr(attrs, tag, acc):
+    if (attrs is None):
+        return reverse(acc)
+    elif al_equal(head(attrs), tag):
+        return xa_air_ptw_drop_attr(tail(attrs), tag, acc)
+    else:
+        return xa_air_ptw_drop_attr(tail(attrs), tag, cons(head(attrs), acc))
+
+# Strip stale `"lv-wfh"` from all blocks of a `<fn>__pwf` twin once zero `"lv-wdisp"` blocks remain.
+# local
+def xa_air_ptw_strip_wfh(blks, acc):
+    if (blks is None):
         return xa_air_list_to_vec(reverse(acc))
     else:
-        blk = al_vec_ref(blocks, i)
-        b_st = (
-            nst.get(xa_air_blk_name(blk))
-            if al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "lv-wdisp"))
-            else None
+        blk = head(blks)
+        at = xa_air_blk_attrs(blk)
+        nblk = (
+            xa_air_mk_blk(
+                xa_air_blk_id(blk),
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                xa_air_blk_insts(blk),
+                xa_air_blk_term(blk),
+                xa_air_ptw_drop_attr(at, "lv-wfh", None)
+            )
+            if al_truthy(xa_air_v_has_attr_p(at, "lv-wfh"))
+            else blk
         )
+        return xa_air_ptw_strip_wfh(tail(blks), cons(nblk, acc))
+
+# Apply `xa-air-ptw-elide-wdisp-insts` to every block of a `<fn>__pwf` twin with non-empty entry proof `b-st`,
+# dropping `"lv-wdisp"` once all `rt_w1d_vec_writable` probes are folded away (and `"lv-wfh"` when none remain).
+# local
+def xa_air_ptw_elide_lv_wdisp_loop(blocks, i, nb, nst, any_wdisp, acc):
+    if (i >= nb):
+        if al_truthy(any_wdisp):
+            return xa_air_list_to_vec(reverse(acc))
+        else:
+            return xa_air_ptw_strip_wfh(reverse(acc), None)
+    else:
+        blk = al_vec_ref(blocks, i)
+        at = xa_air_blk_attrs(blk)
+        b_st = nst.get(xa_air_blk_name(blk))
+        wdisp_p = xa_air_v_has_attr_p(at, "lv-wdisp")
         nblk = (
             blk
-            if (b_st is None)
+            if ((b_st is None) or al_num_eq(al_len(b_st), 0))
             else (
                 lambda insts:
-                    xa_air_mk_blk(
-                        xa_air_blk_id(blk),
-                        xa_air_blk_name(blk),
-                        xa_air_blk_params(blk),
-                        xa_air_ptw_elide_wdisp_insts(insts, 0, xa_air_v_ninsts(insts), b_st, {}, {}, None),
-                        xa_air_blk_term(blk),
-                        xa_air_blk_attrs(blk)
-                    )
+                    (
+                        lambda nins:
+                            (
+                                lambda drop_wd:
+                                    (
+                                        lambda nat:
+                                            xa_air_mk_blk(
+                                                xa_air_blk_id(blk),
+                                                xa_air_blk_name(blk),
+                                                xa_air_blk_params(blk),
+                                                nins,
+                                                xa_air_blk_term(blk),
+                                                nat
+                                            )
+                                    )((xa_air_ptw_drop_attr(at, "lv-wdisp", None) if al_truthy(drop_wd) else at))
+                            )((
+                                    al_bool((not al_truthy(xa_air_ptw_insts_has_wr_p(nins, 0, xa_air_v_ninsts(nins)))))
+                                    if al_truthy(wdisp_p)
+                                    else None
+                                ))
+                    )(xa_air_ptw_elide_wdisp_insts(insts, 0, xa_air_v_ninsts(insts), b_st, wdisp_p, {}, {}, {}, None))
             )(xa_air_blk_insts(blk))
         )
-        return xa_air_ptw_elide_lv_wdisp(blocks, al_wrap((i + 1)), nb, nst, cons(nblk, acc))
+        still_wd = xa_air_v_has_attr_p(xa_air_blk_attrs(nblk), "lv-wdisp")
+        return xa_air_ptw_elide_lv_wdisp_loop(blocks, al_wrap((i + 1)), nb, nst, (any_wdisp if al_truthy(any_wdisp) else still_wd), cons(nblk, acc))
+
+# Elide proven `rt_w1d_vec_writable` and `sandbox != 2` checks across `<fn>__pwf` twin blocks and drop stale `lv-wdisp`/`lv-wfh`.
+# local
+def xa_air_ptw_elide_lv_wdisp(blocks, i, nb, nst, acc):
+    _ = acc
+    return xa_air_ptw_elide_lv_wdisp_loop(blocks, i, nb, nst, None, None)
 
 # local
 def xa_air_ptw_tag_plist(plist, rec, exits, sk, bv, nparams):
@@ -3915,11 +4015,26 @@ def xa_air_ptw_build_twin(rec, twins, conv, ro_fns, retp):
         xa_air_ptw_twin_attrs(xa_air_fn_attrs(fn), None)
     )
     tfn1 = xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(tfn0, bv3))
-    nst = (xa_air_ptw_name_exits(blocks0, 0, nb, nth(2, vr), {}) if al_truthy(head(vr)) else {})
+    est = (xa_air_ptw_seed_est(rec[1], sk, {}) if al_truthy(head(vr)) else {})
+    nst = (
+        xa_air_ptw_name_entries(blocks0, 0, nb, rec[8], nth(2, vr), est, rec[9], {})
+        if al_truthy(head(vr))
+        else {}
+    )
     b1 = xa_air_fn_blocks(tfn1)
     b1b = xa_air_ptw_elide_lv_wdisp(b1, 0, al_len(b1), nst, None)
     uses1 = xa_air_pwf_uses(b1b, 0, al_len(b1b), {})
-    b2 = xa_air_ptw_inline_cold_blks(b1b, 0, al_len(b1b), nst, uses1, None, None)
+    b2 = xa_air_ptw_inline_cold_blks_ex(
+        b1b,
+        0,
+        al_len(b1b),
+        nst,
+        uses1,
+        xa_air_ptw_fixword_vt(b1b, 0, al_len(b1b), xa_air_fn_valtbl(tfn1)),
+        "ptw_",
+        None,
+        None
+    )
     tfn2 = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(tfn1, b2))
     return xa_air_opt_l_cfg_dce(xa_air_opt_bw_fn(xa_air_opt_licm_fn(xa_air_opt_l_fn_core(xa_air_opt_l_cfg_dce(tfn2)))))
 
@@ -4285,25 +4400,41 @@ def xa_air_opt_loop_short_trip_p(lim, iv, fx, c: int, mt: int):
         lo = (None if (lo0 is None) else ((lo0 * 8) if al_truthy(pval) else lo0))
         return (al_bool((not (lo is None))) and al_bool(((lv - lo) < al_wrap((mt * c)))))
 
-# Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
+# Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions (plus root exit-allocating twins).
 def xa_air_ptw_mod_pass(fns, mod_data):
     all_names = xa_be_wasm_fn_name_set(fns, {})
     ro_fns = xa_air_ptw_collect_leafs(fns, xa_air_pwf_ro_fns(fns, {}))
     c0 = xa_air_ptw_collect(fns, all_names, {})
-    if al_num_eq(al_len(c0), 0):
-        return fns
+    gp = (
+        cons({}, {})
+        if al_num_eq(al_len(c0), 0)
+        else (
+            lambda c1:
+                (
+                    lambda retp0:
+                        xa_air_ptw_gfp_pair(c1, ro_fns, retp0, 12)
+                )(xa_air_ptw_init_retp(map_keys(c1), c1, {}))
+        )(xa_air_ptw_prop_kinds(c0, 6))
+    )
+    conv = head(gp)
+    retp = tail(gp)
+    twins = (
+        {}
+        if al_num_eq(al_len(conv), 0)
+        else xa_air_ptw_select_twins(map_keys(conv), conv, xa_air_ptw_called_set(map_keys(conv), conv, {}), {})
+    )
+    ext_tc = ({} if al_num_eq(al_len(conv), 0) else xa_air_ptw_ext_tc_set(conv, ro_fns, {}, 16))
+    renv = [twins, ro_fns, retp, ext_tc]
+    roots = xa_air_ptw_root_collect(fns, all_names, renv, {})
+    f1 = (
+        fns
+        if al_num_eq(al_len(twins), 0)
+        else xa_air_ptw_apply_fns(fns, twins, conv, ro_fns, retp, None, None)
+    )
+    if al_num_eq(al_len(roots), 0):
+        return f1
     else:
-        c1 = xa_air_ptw_prop_kinds(c0, 6)
-        retp0 = xa_air_ptw_init_retp(map_keys(c1), c1, {})
-        gp = xa_air_ptw_gfp_pair(c1, ro_fns, retp0, 12)
-        conv = head(gp)
-        retp = tail(gp)
-        called = xa_air_ptw_called_set(map_keys(conv), conv, {})
-        twins = xa_air_ptw_select_twins(map_keys(conv), conv, called, {})
-        if al_num_eq(al_len(twins), 0):
-            return fns
-        else:
-            return xa_air_ptw_apply_fns(fns, twins, conv, ro_fns, retp, None, None)
+        return xa_air_ptw_root_apply(f1, roots, renv, None, None)
 
 # local
 def xa_be_x64_sw_ft_pro_pure_p(xs):

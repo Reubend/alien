@@ -584,82 +584,418 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Strictly read-only pure/load op allowlist for `ro-fns` (zero stores, atomics, calls, allocs, or TC writes).
 [[nodiscard]] AlVal xa_air_pwf_ro_op_p(auto op) {
-  return (al_equal(op, "h.const") ||
-    al_equal(op, "h.refine") ||
-    al_equal(op, "l.add") ||
-    al_equal(op, "l.sub") ||
-    al_equal(op, "l.mul") ||
-    al_equal(op, "l.and") ||
-    al_equal(op, "l.or") ||
-    al_equal(op, "l.xor") ||
-    al_equal(op, "l.shl") ||
-    al_equal(op, "l.shr") ||
-    al_equal(op, "l.sar") ||
-    al_equal(op, "l.neg") ||
-    al_equal(op, "l.not") ||
-    al_equal(op, "l.add.ovf") ||
-    al_equal(op, "l.sub.ovf") ||
-    al_equal(op, "l.mul.ovf") ||
-    al_equal(op, "l.add.c") ||
-    al_equal(op, "l.sub.c") ||
-    al_equal(op, "l.mulh") ||
-    al_equal(op, "l.umulh") ||
-    al_equal(op, "l.sdiv") ||
-    al_equal(op, "l.srem") ||
-    al_equal(op, "l.udiv") ||
-    al_equal(op, "l.urem") ||
-    al_equal(op, "l.eq") ||
-    al_equal(op, "l.ne") ||
-    al_equal(op, "l.lt") ||
-    al_equal(op, "l.le") ||
-    al_equal(op, "l.gt") ||
-    al_equal(op, "l.ge") ||
-    al_equal(op, "l.ult") ||
-    al_equal(op, "l.ule") ||
-    al_equal(op, "l.ugt") ||
-    al_equal(op, "l.uge") ||
-    al_equal(op, "l.select") ||
-    al_equal(op, "l.copy") ||
-    al_equal(op, "l.load") ||
-    al_equal(op, "l.loadx") ||
-    al_equal(op, "l.load.imm") ||
-    al_equal(op, "l.tc.load") ||
-    al_equal(op, "l.fix.word") ||
-    al_equal(op, "l.val.bits") ||
-    al_equal(op, "l.tag") ||
-    al_equal(op, "l.untag") ||
-    al_equal(op, "l.i64.to.ptr") ||
-    al_equal(op, "l.ptr.to.i64") ||
-    al_equal(op, "l.ptr.add") ||
-    al_equal(op, "l.trunc") ||
-    al_equal(op, "l.zext") ||
-    al_equal(op, "l.sext") ||
-    al_equal(op, "l.fadd") ||
-    al_equal(op, "l.fsub") ||
-    al_equal(op, "l.fmul") ||
-    al_equal(op, "l.fdiv") ||
-    al_equal(op, "l.fsqrt") ||
-    al_equal(op, "l.ffloor") ||
-    al_equal(op, "l.fceil") ||
-    al_equal(op, "l.ftrunc") ||
-    al_equal(op, "l.fma") ||
-    al_equal(op, "l.fmsub") ||
-    al_equal(op, "l.fmin") ||
-    al_equal(op, "l.fmax") ||
-    al_equal(op, "l.fcmp") ||
-    al_equal(op, "l.cvt.i64.f64") ||
-    al_equal(op, "l.cvt.f64.i64") ||
-    al_equal(op, "l.cvt.f32.f64") ||
-    al_equal(op, "l.cvt.f64.f32") ||
-    al_equal(op, "l.bitcast") ||
-    al_equal(op, "l.bits.f64") ||
-    al_equal(op, "l.f64.bits") ||
-    al_equal(op, "l.clz") ||
-    al_equal(op, "l.ctz") ||
-    al_equal(op, "l.popcnt") ||
-    al_equal(op, "l.bswap") ||
-    al_equal(op, "l.rotr32") ||
-    al_equal(op, "l.nop"));
+  return al_or(
+    al_equal(op, "h.const"),
+    [&]() -> AlVal {
+      return al_or(
+        al_equal(op, "h.refine"),
+        [&]() -> AlVal {
+          return al_or(
+            al_equal(op, "l.add"),
+            [&]() -> AlVal {
+              return al_or(
+                al_equal(op, "l.sub"),
+                [&]() -> AlVal {
+                  return al_or(
+                    al_equal(op, "l.mul"),
+                    [&]() -> AlVal {
+                      return al_or(
+                        al_equal(op, "l.and"),
+                        [&]() -> AlVal {
+                          return al_or(
+                            al_equal(op, "l.or"),
+                            [&]() -> AlVal {
+                              return al_or(
+                                al_equal(op, "l.xor"),
+                                [&]() -> AlVal {
+                                  return al_or(
+                                    al_equal(op, "l.shl"),
+                                    [&]() -> AlVal {
+                                      return al_or(
+                                        al_equal(op, "l.shr"),
+                                        [&]() -> AlVal {
+                                          return al_or(
+                                            al_equal(op, "l.sar"),
+                                            [&]() -> AlVal {
+                                              return al_or(
+                                                al_equal(op, "l.neg"),
+                                                [&]() -> AlVal {
+                                                  return al_or(
+                                                    al_equal(op, "l.not"),
+                                                    [&]() -> AlVal {
+                                                      return al_or(
+                                                        al_equal(op, "l.add.ovf"),
+                                                        [&]() -> AlVal {
+                                                          return al_or(
+                                                            al_equal(op, "l.sub.ovf"),
+                                                            [&]() -> AlVal {
+                                                              return al_or(
+                                                                al_equal(op, "l.mul.ovf"),
+                                                                [&]() -> AlVal {
+                                                                  return al_or(
+                                                                    al_equal(op, "l.add.c"),
+                                                                    [&]() -> AlVal {
+                                                                      return al_or(
+                                                                        al_equal(op, "l.sub.c"),
+                                                                        [&]() -> AlVal {
+                                                                          return al_or(
+                                                                            al_equal(op, "l.mulh"),
+                                                                            [&]() -> AlVal {
+                                                                              return al_or(
+                                                                                al_equal(op, "l.umulh"),
+                                                                                [&]() -> AlVal {
+                                                                                  return al_or(
+                                                                                    al_equal(op, "l.sdiv"),
+                                                                                    [&]() -> AlVal {
+                                                                                      return al_or(
+                                                                                        al_equal(op, "l.srem"),
+                                                                                        [&]() -> AlVal {
+                                                                                          return al_or(
+                                                                                            al_equal(op, "l.udiv"),
+                                                                                            [&]() -> AlVal {
+                                                                                              return al_or(
+                                                                                                al_equal(op, "l.urem"),
+                                                                                                [&]() -> AlVal {
+                                                                                                  return al_or(
+                                                                                                    al_equal(op, "l.eq"),
+                                                                                                    [&]() -> AlVal {
+                                                                                                      return al_or(
+                                                                                                        al_equal(op, "l.ne"),
+                                                                                                        [&]() -> AlVal {
+                                                                                                          return al_or(
+                                                                                                            al_equal(op, "l.lt"),
+                                                                                                            [&]() -> AlVal {
+                                                                                                              return al_or(
+                                                                                                                al_equal(op, "l.le"),
+                                                                                                                [&]() -> AlVal {
+                                                                                                                  return al_or(
+                                                                                                                    al_equal(op, "l.gt"),
+                                                                                                                    [&]() -> AlVal {
+                                                                                                                      return al_or(
+                                                                                                                        al_equal(op, "l.ge"),
+                                                                                                                        [&]() -> AlVal {
+                                                                                                                          return al_or(
+                                                                                                                            al_equal(op, "l.ult"),
+                                                                                                                            [&]() -> AlVal {
+                                                                                                                              return al_or(
+                                                                                                                                al_equal(op, "l.ule"),
+                                                                                                                                [&]() -> AlVal {
+                                                                                                                                  return al_or(
+                                                                                                                                    al_equal(op, "l.ugt"),
+                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                      return al_or(
+                                                                                                                                        al_equal(op, "l.uge"),
+                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                          return al_or(
+                                                                                                                                            al_equal(op, "l.select"),
+                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                              return al_or(
+                                                                                                                                                al_equal(op, "l.copy"),
+                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                  return al_or(
+                                                                                                                                                    al_equal(op, "l.load"),
+                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                      return al_or(
+                                                                                                                                                        al_equal(op, "l.loadx"),
+                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                          return al_or(
+                                                                                                                                                            al_equal(op, "l.load.imm"),
+                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                              return al_or(
+                                                                                                                                                                al_equal(op, "l.tc.load"),
+                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                  return al_or(
+                                                                                                                                                                    al_equal(op, "l.cpu.has"),
+                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                      return al_or(
+                                                                                                                                                                        al_equal(op, "l.fix.word"),
+                                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                                          return al_or(
+                                                                                                                                                                            al_equal(op, "l.val.bits"),
+                                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                                              return al_or(
+                                                                                                                                                                                al_equal(op, "l.tag"),
+                                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                                  return al_or(
+                                                                                                                                                                                    al_equal(op, "l.untag"),
+                                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                                      return al_or(
+                                                                                                                                                                                        al_equal(op, "l.i64.to.ptr"),
+                                                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                                                          return al_or(
+                                                                                                                                                                                            al_equal(op, "l.ptr.to.i64"),
+                                                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                                                              return al_or(
+                                                                                                                                                                                                al_equal(op, "l.ptr.add"),
+                                                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                                                  return al_or(
+                                                                                                                                                                                                    al_equal(op, "l.trunc"),
+                                                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                                                      return al_or(
+                                                                                                                                                                                                        al_equal(op, "l.zext"),
+                                                                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                                                                          return al_or(
+                                                                                                                                                                                                            al_equal(op, "l.sext"),
+                                                                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                                                                              return al_or(
+                                                                                                                                                                                                                al_equal(op, "l.fadd"),
+                                                                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                                                                  return al_or(
+                                                                                                                                                                                                                    al_equal(op, "l.fsub"),
+                                                                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                                                                      return al_or(
+                                                                                                                                                                                                                        al_equal(op, "l.fmul"),
+                                                                                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                                                                                          return al_or(
+                                                                                                                                                                                                                            al_equal(op, "l.fdiv"),
+                                                                                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                                                                                              return al_or(
+                                                                                                                                                                                                                                al_equal(op, "l.fsqrt"),
+                                                                                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                                                                                  return al_or(
+                                                                                                                                                                                                                                    al_equal(op, "l.ffloor"),
+                                                                                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                                                                                      return al_or(
+                                                                                                                                                                                                                                        al_equal(op, "l.fceil"),
+                                                                                                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                                                                                                          return al_or(
+                                                                                                                                                                                                                                            al_equal(op, "l.ftrunc"),
+                                                                                                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                                                                                                              return al_or(
+                                                                                                                                                                                                                                                al_equal(op, "l.fma"),
+                                                                                                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                                                                                                  return al_or(
+                                                                                                                                                                                                                                                    al_equal(op, "l.fmsub"),
+                                                                                                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                                                                                                      return al_or(
+                                                                                                                                                                                                                                                        al_equal(op, "l.fmin"),
+                                                                                                                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                                                                                                                          return al_or(
+                                                                                                                                                                                                                                                            al_equal(op, "l.fmax"),
+                                                                                                                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                                                                                                                              return al_or(
+                                                                                                                                                                                                                                                                al_equal(op, "l.fcmp"),
+                                                                                                                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                                                                                                                  return al_or(
+                                                                                                                                                                                                                                                                    al_equal(op, "l.cvt.i64.f64"),
+                                                                                                                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                                                                                                                      return al_or(
+                                                                                                                                                                                                                                                                        al_equal(op, "l.cvt.f64.i64"),
+                                                                                                                                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                                                                                                                                          return al_or(
+                                                                                                                                                                                                                                                                            al_equal(op, "l.cvt.f32.f64"),
+                                                                                                                                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                                                                                                                                              return al_or(
+                                                                                                                                                                                                                                                                                al_equal(op, "l.cvt.f64.f32"),
+                                                                                                                                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                  return al_or(
+                                                                                                                                                                                                                                                                                    al_equal(op, "l.bitcast"),
+                                                                                                                                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                      return al_or(
+                                                                                                                                                                                                                                                                                        al_equal(op, "l.bits.f64"),
+                                                                                                                                                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                          return al_or(
+                                                                                                                                                                                                                                                                                            al_equal(op, "l.f64.bits"),
+                                                                                                                                                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                              return al_or(
+                                                                                                                                                                                                                                                                                                al_equal(op, "l.clz"),
+                                                                                                                                                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                                  return al_or(
+                                                                                                                                                                                                                                                                                                    al_equal(op, "l.ctz"),
+                                                                                                                                                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                                      return al_or(
+                                                                                                                                                                                                                                                                                                        al_equal(op, "l.popcnt"),
+                                                                                                                                                                                                                                                                                                        [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                                          return al_or(
+                                                                                                                                                                                                                                                                                                            al_equal(op, "l.bswap"),
+                                                                                                                                                                                                                                                                                                            [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                                              return al_or(
+                                                                                                                                                                                                                                                                                                                al_equal(op, "l.rotr32"),
+                                                                                                                                                                                                                                                                                                                [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                                                  return al_or(
+                                                                                                                                                                                                                                                                                                                    al_equal(op, "l.nop"),
+                                                                                                                                                                                                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                                                                                                                                                                                                      return ((al_len(op) >= int64_t{2}) &&
+                                                                                                                                                                                                                                                                                                                        al_string_eq_at(op, int64_t{0}, "v.") &&
+                                                                                                                                                                                                                                                                                                                        (al_equal(op, "v.load") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.add") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.sub") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.mul") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.div") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.sqrt") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.min") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.max") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.or") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.and") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.xor") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.fma") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.sdot") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.f16.widen") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.f16.narrow") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.broadcast") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.pack") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.packh") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.cmpeq") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.cmpgt") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.movemask") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.reduce") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.widen") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.extract") ||
+                                                                                                                                                                                                                                                                                                                          al_equal(op, "v.zeroupper")));
+                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                  );
+                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                              );
+                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                          );
+                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                      );
+                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                  );
+                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                              );
+                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                          );
+                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                      );
+                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                  );
+                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                              );
+                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                          );
+                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                      );
+                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                  );
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                              );
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                          );
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                      );
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                  );
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                              );
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                          );
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                      );
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                  );
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                              );
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                          );
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                      );
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                  );
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                              );
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                          );
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                      );
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                  );
+                                                                                                                                                                                                }
+                                                                                                                                                                                              );
+                                                                                                                                                                                            }
+                                                                                                                                                                                          );
+                                                                                                                                                                                        }
+                                                                                                                                                                                      );
+                                                                                                                                                                                    }
+                                                                                                                                                                                  );
+                                                                                                                                                                                }
+                                                                                                                                                                              );
+                                                                                                                                                                            }
+                                                                                                                                                                          );
+                                                                                                                                                                        }
+                                                                                                                                                                      );
+                                                                                                                                                                    }
+                                                                                                                                                                  );
+                                                                                                                                                                }
+                                                                                                                                                              );
+                                                                                                                                                            }
+                                                                                                                                                          );
+                                                                                                                                                        }
+                                                                                                                                                      );
+                                                                                                                                                    }
+                                                                                                                                                  );
+                                                                                                                                                }
+                                                                                                                                              );
+                                                                                                                                            }
+                                                                                                                                          );
+                                                                                                                                        }
+                                                                                                                                      );
+                                                                                                                                    }
+                                                                                                                                  );
+                                                                                                                                }
+                                                                                                                              );
+                                                                                                                            }
+                                                                                                                          );
+                                                                                                                        }
+                                                                                                                      );
+                                                                                                                    }
+                                                                                                                  );
+                                                                                                                }
+                                                                                                              );
+                                                                                                            }
+                                                                                                          );
+                                                                                                        }
+                                                                                                      );
+                                                                                                    }
+                                                                                                  );
+                                                                                                }
+                                                                                              );
+                                                                                            }
+                                                                                          );
+                                                                                        }
+                                                                                      );
+                                                                                    }
+                                                                                  );
+                                                                                }
+                                                                              );
+                                                                            }
+                                                                          );
+                                                                        }
+                                                                      );
+                                                                    }
+                                                                  );
+                                                                }
+                                                              );
+                                                            }
+                                                          );
+                                                        }
+                                                      );
+                                                    }
+                                                  );
+                                                }
+                                              );
+                                            }
+                                          );
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
 }
 
 /// Instructions that leave every proof intact: pure value computation, loads (including thread-context reads),
@@ -669,7 +1005,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return al_or(
     xa_air_pwf_ro_op_p(op),
     [&]() -> AlVal {
-      return (al_equal(op, "l.store") || al_equal(op, "l.storex"));
+      return (al_equal(op, "l.store") || al_equal(op, "l.storex") || al_equal(op, "v.store"));
     }
   );
 }

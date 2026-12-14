@@ -252,82 +252,426 @@ func xaAirPwfVar(op any) any {
 
 // Strictly read-only pure/load op allowlist for `ro-fns` (zero stores, atomics, calls, allocs, or TC writes).
 func xaAirPwfRoOpP(op any) any {
-	return (alEqual(op, "h.const") ||
-		alEqual(op, "h.refine") ||
-		alEqual(op, "l.add") ||
-		alEqual(op, "l.sub") ||
-		alEqual(op, "l.mul") ||
-		alEqual(op, "l.and") ||
-		alEqual(op, "l.or") ||
-		alEqual(op, "l.xor") ||
-		alEqual(op, "l.shl") ||
-		alEqual(op, "l.shr") ||
-		alEqual(op, "l.sar") ||
-		alEqual(op, "l.neg") ||
-		alEqual(op, "l.not") ||
-		alEqual(op, "l.add.ovf") ||
-		alEqual(op, "l.sub.ovf") ||
-		alEqual(op, "l.mul.ovf") ||
-		alEqual(op, "l.add.c") ||
-		alEqual(op, "l.sub.c") ||
-		alEqual(op, "l.mulh") ||
-		alEqual(op, "l.umulh") ||
-		alEqual(op, "l.sdiv") ||
-		alEqual(op, "l.srem") ||
-		alEqual(op, "l.udiv") ||
-		alEqual(op, "l.urem") ||
-		alEqual(op, "l.eq") ||
-		alEqual(op, "l.ne") ||
-		alEqual(op, "l.lt") ||
-		alEqual(op, "l.le") ||
-		alEqual(op, "l.gt") ||
-		alEqual(op, "l.ge") ||
-		alEqual(op, "l.ult") ||
-		alEqual(op, "l.ule") ||
-		alEqual(op, "l.ugt") ||
-		alEqual(op, "l.uge") ||
-		alEqual(op, "l.select") ||
-		alEqual(op, "l.copy") ||
-		alEqual(op, "l.load") ||
-		alEqual(op, "l.loadx") ||
-		alEqual(op, "l.load.imm") ||
-		alEqual(op, "l.tc.load") ||
-		alEqual(op, "l.fix.word") ||
-		alEqual(op, "l.val.bits") ||
-		alEqual(op, "l.tag") ||
-		alEqual(op, "l.untag") ||
-		alEqual(op, "l.i64.to.ptr") ||
-		alEqual(op, "l.ptr.to.i64") ||
-		alEqual(op, "l.ptr.add") ||
-		alEqual(op, "l.trunc") ||
-		alEqual(op, "l.zext") ||
-		alEqual(op, "l.sext") ||
-		alEqual(op, "l.fadd") ||
-		alEqual(op, "l.fsub") ||
-		alEqual(op, "l.fmul") ||
-		alEqual(op, "l.fdiv") ||
-		alEqual(op, "l.fsqrt") ||
-		alEqual(op, "l.ffloor") ||
-		alEqual(op, "l.fceil") ||
-		alEqual(op, "l.ftrunc") ||
-		alEqual(op, "l.fma") ||
-		alEqual(op, "l.fmsub") ||
-		alEqual(op, "l.fmin") ||
-		alEqual(op, "l.fmax") ||
-		alEqual(op, "l.fcmp") ||
-		alEqual(op, "l.cvt.i64.f64") ||
-		alEqual(op, "l.cvt.f64.i64") ||
-		alEqual(op, "l.cvt.f32.f64") ||
-		alEqual(op, "l.cvt.f64.f32") ||
-		alEqual(op, "l.bitcast") ||
-		alEqual(op, "l.bits.f64") ||
-		alEqual(op, "l.f64.bits") ||
-		alEqual(op, "l.clz") ||
-		alEqual(op, "l.ctz") ||
-		alEqual(op, "l.popcnt") ||
-		alEqual(op, "l.bswap") ||
-		alEqual(op, "l.rotr32") ||
-		alEqual(op, "l.nop"))
+	return alOr(
+		alEqual(op, "h.const"),
+		func() any {
+			return alOr(
+				alEqual(op, "h.refine"),
+				func() any {
+					return alOr(
+						alEqual(op, "l.add"),
+						func() any {
+							return alOr(
+								alEqual(op, "l.sub"),
+								func() any {
+									return alOr(
+										alEqual(op, "l.mul"),
+										func() any {
+											return alOr(
+												alEqual(op, "l.and"),
+												func() any {
+													return alOr(
+														alEqual(op, "l.or"),
+														func() any {
+															return alOr(
+																alEqual(op, "l.xor"),
+																func() any {
+																	return alOr(
+																		alEqual(op, "l.shl"),
+																		func() any {
+																			return alOr(
+																				alEqual(op, "l.shr"),
+																				func() any {
+																					return alOr(
+																						alEqual(op, "l.sar"),
+																						func() any {
+																							return alOr(
+																								alEqual(op, "l.neg"),
+																								func() any {
+																									return alOr(
+																										alEqual(op, "l.not"),
+																										func() any {
+																											return alOr(
+																												alEqual(op, "l.add.ovf"),
+																												func() any {
+																													return alOr(
+																														alEqual(op, "l.sub.ovf"),
+																														func() any {
+																															return alOr(
+																																alEqual(op, "l.mul.ovf"),
+																																func() any {
+																																	return alOr(
+																																		alEqual(op, "l.add.c"),
+																																		func() any {
+																																			return alOr(
+																																				alEqual(op, "l.sub.c"),
+																																				func() any {
+																																					return alOr(
+																																						alEqual(op, "l.mulh"),
+																																						func() any {
+																																							return alOr(
+																																								alEqual(op, "l.umulh"),
+																																								func() any {
+																																									return alOr(
+																																										alEqual(op, "l.sdiv"),
+																																										func() any {
+																																											return alOr(
+																																												alEqual(op, "l.srem"),
+																																												func() any {
+																																													return alOr(
+																																														alEqual(op, "l.udiv"),
+																																														func() any {
+																																															return alOr(
+																																																alEqual(op, "l.urem"),
+																																																func() any {
+																																																	return alOr(
+																																																		alEqual(op, "l.eq"),
+																																																		func() any {
+																																																			return alOr(
+																																																				alEqual(op, "l.ne"),
+																																																				func() any {
+																																																					return alOr(
+																																																						alEqual(op, "l.lt"),
+																																																						func() any {
+																																																							return alOr(
+																																																								alEqual(op, "l.le"),
+																																																								func() any {
+																																																									return alOr(
+																																																										alEqual(op, "l.gt"),
+																																																										func() any {
+																																																											return alOr(
+																																																												alEqual(op, "l.ge"),
+																																																												func() any {
+																																																													return alOr(
+																																																														alEqual(op, "l.ult"),
+																																																														func() any {
+																																																															return alOr(
+																																																																alEqual(op, "l.ule"),
+																																																																func() any {
+																																																																	return alOr(
+																																																																		alEqual(op, "l.ugt"),
+																																																																		func() any {
+																																																																			return alOr(
+																																																																				alEqual(op, "l.uge"),
+																																																																				func() any {
+																																																																					return alOr(
+																																																																						alEqual(op, "l.select"),
+																																																																						func() any {
+																																																																							return alOr(
+																																																																								alEqual(op, "l.copy"),
+																																																																								func() any {
+																																																																									return alOr(
+																																																																										alEqual(op, "l.load"),
+																																																																										func() any {
+																																																																											return alOr(
+																																																																												alEqual(op, "l.loadx"),
+																																																																												func() any {
+																																																																													return alOr(
+																																																																														alEqual(op, "l.load.imm"),
+																																																																														func() any {
+																																																																															return alOr(
+																																																																																alEqual(op, "l.tc.load"),
+																																																																																func() any {
+																																																																																	return alOr(
+																																																																																		alEqual(op, "l.cpu.has"),
+																																																																																		func() any {
+																																																																																			return alOr(
+																																																																																				alEqual(op, "l.fix.word"),
+																																																																																				func() any {
+																																																																																					return alOr(
+																																																																																						alEqual(op, "l.val.bits"),
+																																																																																						func() any {
+																																																																																							return alOr(
+																																																																																								alEqual(op, "l.tag"),
+																																																																																								func() any {
+																																																																																									return alOr(
+																																																																																										alEqual(op, "l.untag"),
+																																																																																										func() any {
+																																																																																											return alOr(
+																																																																																												alEqual(op, "l.i64.to.ptr"),
+																																																																																												func() any {
+																																																																																													return alOr(
+																																																																																														alEqual(op, "l.ptr.to.i64"),
+																																																																																														func() any {
+																																																																																															return alOr(
+																																																																																																alEqual(op, "l.ptr.add"),
+																																																																																																func() any {
+																																																																																																	return alOr(
+																																																																																																		alEqual(op, "l.trunc"),
+																																																																																																		func() any {
+																																																																																																			return alOr(
+																																																																																																				alEqual(op, "l.zext"),
+																																																																																																				func() any {
+																																																																																																					return alOr(
+																																																																																																						alEqual(op, "l.sext"),
+																																																																																																						func() any {
+																																																																																																							return alOr(
+																																																																																																								alEqual(op, "l.fadd"),
+																																																																																																								func() any {
+																																																																																																									return alOr(
+																																																																																																										alEqual(op, "l.fsub"),
+																																																																																																										func() any {
+																																																																																																											return alOr(
+																																																																																																												alEqual(op, "l.fmul"),
+																																																																																																												func() any {
+																																																																																																													return alOr(
+																																																																																																														alEqual(op, "l.fdiv"),
+																																																																																																														func() any {
+																																																																																																															return alOr(
+																																																																																																																alEqual(op, "l.fsqrt"),
+																																																																																																																func() any {
+																																																																																																																	return alOr(
+																																																																																																																		alEqual(op, "l.ffloor"),
+																																																																																																																		func() any {
+																																																																																																																			return alOr(
+																																																																																																																				alEqual(op, "l.fceil"),
+																																																																																																																				func() any {
+																																																																																																																					return alOr(
+																																																																																																																						alEqual(op, "l.ftrunc"),
+																																																																																																																						func() any {
+																																																																																																																							return alOr(
+																																																																																																																								alEqual(op, "l.fma"),
+																																																																																																																								func() any {
+																																																																																																																									return alOr(
+																																																																																																																										alEqual(op, "l.fmsub"),
+																																																																																																																										func() any {
+																																																																																																																											return alOr(
+																																																																																																																												alEqual(op, "l.fmin"),
+																																																																																																																												func() any {
+																																																																																																																													return alOr(
+																																																																																																																														alEqual(op, "l.fmax"),
+																																																																																																																														func() any {
+																																																																																																																															return alOr(
+																																																																																																																																alEqual(op, "l.fcmp"),
+																																																																																																																																func() any {
+																																																																																																																																	return alOr(
+																																																																																																																																		alEqual(op, "l.cvt.i64.f64"),
+																																																																																																																																		func() any {
+																																																																																																																																			return alOr(
+																																																																																																																																				alEqual(op, "l.cvt.f64.i64"),
+																																																																																																																																				func() any {
+																																																																																																																																					return alOr(
+																																																																																																																																						alEqual(op, "l.cvt.f32.f64"),
+																																																																																																																																						func() any {
+																																																																																																																																							return alOr(
+																																																																																																																																								alEqual(op, "l.cvt.f64.f32"),
+																																																																																																																																								func() any {
+																																																																																																																																									return alOr(
+																																																																																																																																										alEqual(op, "l.bitcast"),
+																																																																																																																																										func() any {
+																																																																																																																																											return alOr(
+																																																																																																																																												alEqual(op, "l.bits.f64"),
+																																																																																																																																												func() any {
+																																																																																																																																													return alOr(
+																																																																																																																																														alEqual(op, "l.f64.bits"),
+																																																																																																																																														func() any {
+																																																																																																																																															return alOr(
+																																																																																																																																																alEqual(op, "l.clz"),
+																																																																																																																																																func() any {
+																																																																																																																																																	return alOr(
+																																																																																																																																																		alEqual(op, "l.ctz"),
+																																																																																																																																																		func() any {
+																																																																																																																																																			return alOr(
+																																																																																																																																																				alEqual(op, "l.popcnt"),
+																																																																																																																																																				func() any {
+																																																																																																																																																					return alOr(
+																																																																																																																																																						alEqual(op, "l.bswap"),
+																																																																																																																																																						func() any {
+																																																																																																																																																							return alOr(
+																																																																																																																																																								alEqual(op, "l.rotr32"),
+																																																																																																																																																								func() any {
+																																																																																																																																																									return alOr(
+																																																																																																																																																										alEqual(op, "l.nop"),
+																																																																																																																																																										func() any {
+																																																																																																																																																											return alAnd(
+																																																																																																																																																												(alLen(op) >= 2),
+																																																																																																																																																												func() any {
+																																																																																																																																																													return alAnd(
+																																																																																																																																																														stringEqAt(op, 0, "v."),
+																																																																																																																																																														func() any {
+																																																																																																																																																															return (alEqual(op, "v.load") ||
+																																																																																																																																																																alEqual(op, "v.add") ||
+																																																																																																																																																																alEqual(op, "v.sub") ||
+																																																																																																																																																																alEqual(op, "v.mul") ||
+																																																																																																																																																																alEqual(op, "v.div") ||
+																																																																																																																																																																alEqual(op, "v.sqrt") ||
+																																																																																																																																																																alEqual(op, "v.min") ||
+																																																																																																																																																																alEqual(op, "v.max") ||
+																																																																																																																																																																alEqual(op, "v.or") ||
+																																																																																																																																																																alEqual(op, "v.and") ||
+																																																																																																																																																																alEqual(op, "v.xor") ||
+																																																																																																																																																																alEqual(op, "v.fma") ||
+																																																																																																																																																																alEqual(op, "v.sdot") ||
+																																																																																																																																																																alEqual(op, "v.f16.widen") ||
+																																																																																																																																																																alEqual(op, "v.f16.narrow") ||
+																																																																																																																																																																alEqual(op, "v.broadcast") ||
+																																																																																																																																																																alEqual(op, "v.pack") ||
+																																																																																																																																																																alEqual(op, "v.packh") ||
+																																																																																																																																																																alEqual(op, "v.cmpeq") ||
+																																																																																																																																																																alEqual(op, "v.cmpgt") ||
+																																																																																																																																																																alEqual(op, "v.movemask") ||
+																																																																																																																																																																alEqual(op, "v.reduce") ||
+																																																																																																																																																																alEqual(op, "v.widen") ||
+																																																																																																																																																																alEqual(op, "v.extract") ||
+																																																																																																																																																																alEqual(op, "v.zeroupper"))
+																																																																																																																																																														},
+																																																																																																																																																													)
+																																																																																																																																																												},
+																																																																																																																																																											)
+																																																																																																																																																										},
+																																																																																																																																																									)
+																																																																																																																																																								},
+																																																																																																																																																							)
+																																																																																																																																																						},
+																																																																																																																																																					)
+																																																																																																																																																				},
+																																																																																																																																																			)
+																																																																																																																																																		},
+																																																																																																																																																	)
+																																																																																																																																																},
+																																																																																																																																															)
+																																																																																																																																														},
+																																																																																																																																													)
+																																																																																																																																												},
+																																																																																																																																											)
+																																																																																																																																										},
+																																																																																																																																									)
+																																																																																																																																								},
+																																																																																																																																							)
+																																																																																																																																						},
+																																																																																																																																					)
+																																																																																																																																				},
+																																																																																																																																			)
+																																																																																																																																		},
+																																																																																																																																	)
+																																																																																																																																},
+																																																																																																																															)
+																																																																																																																														},
+																																																																																																																													)
+																																																																																																																												},
+																																																																																																																											)
+																																																																																																																										},
+																																																																																																																									)
+																																																																																																																								},
+																																																																																																																							)
+																																																																																																																						},
+																																																																																																																					)
+																																																																																																																				},
+																																																																																																																			)
+																																																																																																																		},
+																																																																																																																	)
+																																																																																																																},
+																																																																																																															)
+																																																																																																														},
+																																																																																																													)
+																																																																																																												},
+																																																																																																											)
+																																																																																																										},
+																																																																																																									)
+																																																																																																								},
+																																																																																																							)
+																																																																																																						},
+																																																																																																					)
+																																																																																																				},
+																																																																																																			)
+																																																																																																		},
+																																																																																																	)
+																																																																																																},
+																																																																																															)
+																																																																																														},
+																																																																																													)
+																																																																																												},
+																																																																																											)
+																																																																																										},
+																																																																																									)
+																																																																																								},
+																																																																																							)
+																																																																																						},
+																																																																																					)
+																																																																																				},
+																																																																																			)
+																																																																																		},
+																																																																																	)
+																																																																																},
+																																																																															)
+																																																																														},
+																																																																													)
+																																																																												},
+																																																																											)
+																																																																										},
+																																																																									)
+																																																																								},
+																																																																							)
+																																																																						},
+																																																																					)
+																																																																				},
+																																																																			)
+																																																																		},
+																																																																	)
+																																																																},
+																																																															)
+																																																														},
+																																																													)
+																																																												},
+																																																											)
+																																																										},
+																																																									)
+																																																								},
+																																																							)
+																																																						},
+																																																					)
+																																																				},
+																																																			)
+																																																		},
+																																																	)
+																																																},
+																																															)
+																																														},
+																																													)
+																																												},
+																																											)
+																																										},
+																																									)
+																																								},
+																																							)
+																																						},
+																																					)
+																																				},
+																																			)
+																																		},
+																																	)
+																																},
+																															)
+																														},
+																													)
+																												},
+																											)
+																										},
+																									)
+																								},
+																							)
+																						},
+																					)
+																				},
+																			)
+																		},
+																	)
+																},
+															)
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
 }
 
 // Instructions that leave every proof intact: pure value computation, loads (including thread-context reads),
@@ -337,7 +681,7 @@ func xaAirPwfSafeOpP(op any) any {
 	return alOr(
 		xaAirPwfRoOpP(op),
 		func() any {
-			return (alEqual(op, "l.store") || alEqual(op, "l.storex"))
+			return (alEqual(op, "l.store") || alEqual(op, "l.storex") || alEqual(op, "v.store"))
 		},
 	)
 }

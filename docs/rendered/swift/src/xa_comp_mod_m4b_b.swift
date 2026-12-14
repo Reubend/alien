@@ -2651,7 +2651,7 @@ func xaAirOptLOpConstI64X(_ opnd: Any?, _ ci64M: Any?, _ valtbl: Any?, _ blocks:
     }
 }
 
-/// Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
+/// Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
 func xaAirOptLSrOverflow(_ insts: [Any], _ i: Int64, _ n: Int64, _ valtbl: Any?, _ blocks: Any?, _ tag0M: Any?, _ ci64M: Any?, _ cb1M: Any?, _ notB1M: Any?, _ defM: Any?, _ subst: Any?, _ ext1: Any?, _ tmpId: Any?, _ acc: Any?, _ chg: Any?, _ accKeep: Any?, _ nchgKeep: Any?, _ opstr: Any?, _ args: Any?, _ d0: Any?, _ dsts: Any?, _ ins: Any?, _ fit61M: Any?, _ allocM: Any?, _ fstore1: Any?) -> Any? {
     let a0 = nth(0, args)
     let a1 = nth(1, args)
@@ -2659,6 +2659,23 @@ func xaAirOptLSrOverflow(_ insts: [Any], _ i: Int64, _ n: Int64, _ valtbl: Any?,
     let cb = xaAirOptLOpConstI64X(a1, ci64M, valtbl, blocks)
     let d1 = ((pairp(dsts) && pairp(dsts.1)) ? xaAirVDstName(nth(1, dsts)) : nil)
     let isMul0 = (d1 != nil && opstr == "l.mul.ovf" && ((ca != nil && ca.1 == 0) || (cb != nil && cb.1 == 0)))
+    let bothRes = ({
+        if (d1 != nil &&
+            ca != nil &&
+            cb != nil &&
+            (opstr == "l.add.ovf" || opstr == "l.sub.ovf") &&
+            xaAirLFixnumFits(ca.1) != nil &&
+            xaAirLFixnumFits(cb.1) != nil) {
+            let r = (opstr == "l.add.ovf" ? ca.1 + cb.1 : ca.1 - cb.1)
+            if xaAirLFixnumFits(r) != nil {
+                return r
+            } else {
+                return nil
+            }
+        } else {
+            return nil
+        }
+    }())
     let add0Op = ({
         if d1 == nil {
             return nil
@@ -2683,6 +2700,24 @@ func xaAirOptLSrOverflow(_ insts: [Any], _ i: Int64, _ n: Int64, _ valtbl: Any?,
             notB1M,
             defM,
             subst.merging([d0: ["imm-i", 0]]) { _, new in new },
+            [fit61M.merging([d0: true]) { _, new in new }, allocM, fstore1],
+            tmpId,
+            xaAirOptLSrAcc(insts, i, ins, acc, chg, true),
+            true
+        )
+    } else if bothRes != nil {
+        return xaAirOptLSrInsts(
+            insts,
+            i + 1,
+            n,
+            valtbl,
+            blocks,
+            ((bothRes & 7) == 0 ? tag0M.merging([d0: true]) { _, new in new } : tag0M),
+            ci64M.merging([d0: bothRes]) { _, new in new },
+            cb1M.merging([d1: "false"]) { _, new in new },
+            notB1M,
+            defM,
+            subst.merging([d0: ["imm-i", bothRes]]) { _, new in new },
             [fit61M.merging([d0: true]) { _, new in new }, allocM, fstore1],
             tmpId,
             xaAirOptLSrAcc(insts, i, ins, acc, chg, true),

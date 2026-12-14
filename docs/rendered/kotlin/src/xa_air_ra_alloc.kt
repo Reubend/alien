@@ -1709,7 +1709,8 @@ fun xaAirRaComputeWeightsTgt(order: Any?, blks: Any?, vregs: Any?, target: Any?)
     return xaAirRaComputeWeightsImpl(order, blks, vregs, target)
 }
 
-// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs.
+// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs,
+// and prioritize `simd` vector vregs (`16x` weight) over scalar `f64` params so 256-bit AVX2 loops never spill YMMs.
 // !unique: wm: !i64-vec, -> !i64-vec
 fun xaAirRaWvDepriPwf(vregs: Any?, i: Long, n: Long, wm: LongArray): LongArray {
     if (i >= n) {
@@ -1718,37 +1719,45 @@ fun xaAirRaWvDepriPwf(vregs: Any?, i: Long, n: Long, wm: LongArray): LongArray {
         val vr = vregs[i.toInt()]
         val vid = vr[0]
         val nm = vr[1]
+        val rep = vr[2]
+        val inRng = (numberp(vid) && vid >= 0L && vid < wm.size)
         return xaAirRaWvDepriPwf(
             vregs,
             i + 1L,
             n,
             run {
-                if (stringp(nm) &&
-                    nm.size >= 4L &&
-                    (stringEqAt(nm, 0L, "pwf_")) != null &&
-                    numberp(vid) &&
-                    vid >= 0L &&
-                    vid < wm.size) {
-                    val cur = wm[vid.toInt()]
-                    i64VecSet(
-                        wm,
-                        vid,
-                        run {
-                            when {
-                                cur > 8L -> {
-                                    cur shr 3L
-                                }
-                                cur > 0L -> {
-                                    1L
-                                }
-                                else -> {
-                                    0L
+                when {
+                    (inRng != null && stringp(nm) && nm.size >= 4L && (stringEqAt(nm, 0L, "pwf_")) != null) -> {
+                        val cur = wm[vid.toInt()]
+                        i64VecSet(
+                            wm,
+                            vid,
+                            run {
+                                when {
+                                    cur > 8L -> {
+                                        cur shr 3L
+                                    }
+                                    cur > 0L -> {
+                                        1L
+                                    }
+                                    else -> {
+                                        0L
+                                    }
                                 }
                             }
+                        )
+                    }
+                    (inRng != null && rep == "simd") -> {
+                        val cur = wm[vid.toInt()]
+                        if (cur > 0L && cur < 67108864L) {
+                            i64VecSet(wm, vid, cur shl 4L)
+                        } else {
+                            wm
                         }
-                    )
-                } else {
-                    wm
+                    }
+                    else -> {
+                        wm
+                    }
                 }
             }
         )

@@ -1558,7 +1558,10 @@ export function xaAirRaComputeWeightsTgt(order: unknown, blks: unknown, vregs: u
   return xaAirRaComputeWeightsImpl(order, blks, vregs, target);
 }
 
-/** Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs. */
+/**
+ * Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs,
+ * and prioritize `simd` vector vregs (`16x` weight) over scalar `f64` params so 256-bit AVX2 loops never spill YMMs.
+ */
 /** @unique wm: !i64-vec, -> !i64-vec */
 export function xaAirRaWvDepriPwf(vregs: unknown, i: bigint, n: bigint, wm: bigint[]): bigint[] {
   if ((i >= n)) {
@@ -1567,19 +1570,19 @@ export function xaAirRaWvDepriPwf(vregs: unknown, i: bigint, n: bigint, wm: bigi
     const vr = al_vec_ref(vregs, i);
     const vid = al_vec_ref(vr, 0n);
     const nm = al_vec_ref(vr, 1n);
-    return xaAirRaWvDepriPwf(vregs, al_wrap((i + 1n)), n, (
-      (stringp(nm) &&
-        (al_len(nm) >= 4n) &&
-        al_truthy(stringEqAt(nm, 0n, "pwf_")) &&
-        numberp(vid) &&
-        (vid >= 0n) &&
-        (vid < al_len(wm)))
-        ? (() => {
-          const cur = al_vec_ref(wm, vid);
-          return i64VecSet(wm, vid, ((cur > 8n) ? (cur >> 3n) : ((cur > 0n) ? 1n : 0n)));
-        })()
-        : wm
-    ));
+    const rep = al_vec_ref(vr, 2n);
+    const inRng = (numberp(vid) && (al_bool((vid >= 0n)) && al_bool((vid < al_len(wm)))));
+    return xaAirRaWvDepriPwf(vregs, al_wrap((i + 1n)), n, ((al_truthy(inRng) && stringp(nm) && (al_len(nm) >= 4n) && al_truthy(stringEqAt(nm, 0n, "pwf_"))) ? (() => {
+      const cur = al_vec_ref(wm, vid);
+      return i64VecSet(wm, vid, ((cur > 8n) ? (cur >> 3n) : ((cur > 0n) ? 1n : 0n)));
+    })() : ((al_truthy(inRng) && al_equal(rep, "simd")) ? (() => {
+      const cur = al_vec_ref(wm, vid);
+      if (((cur > 0n) && (cur < 67108864n))) {
+        return i64VecSet(wm, vid, al_wrap((cur << 4n)));
+      } else {
+        return wm;
+      }
+    })() : wm)));
   }
 }
 

@@ -1703,7 +1703,7 @@
            nil)))
       (t nil))))
 
-;; Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
+;; Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
 (def xa-air-opt-l-sr-overflow ((insts vec) (i i64) (n i64) valtbl blocks tag0-m ci64-m cb1-m not-b1-m def-m subst
                                 ext1 tmp-id acc chg acc-keep nchg-keep opstr args d0 dsts ins fit61-m alloc-m fstore1)
   (let* ((a0 (nth 0 args)) (a1 (nth 1 args))
@@ -1712,6 +1712,12 @@
          (d1 (if (and (pairp dsts) (pairp (cdr dsts))) (xa-air-v-dst-name (nth 1 dsts)) nil))
          (is-mul0 (and (not (null d1)) (equal opstr "l.mul.ovf")
                        (or (and (not (null ca)) (= (cdr ca) 0)) (and (not (null cb)) (= (cdr cb) 0)))))
+         (both-res (if (and (not (null d1)) (not (null ca)) (not (null cb))
+                            (or (equal opstr "l.add.ovf") (equal opstr "l.sub.ovf"))
+                            (xa-air-l-fixnum-fits (cdr ca)) (xa-air-l-fixnum-fits (cdr cb)))
+                     (let ((r (if (equal opstr "l.add.ovf") (+ (cdr ca) (cdr cb)) (- (cdr ca) (cdr cb)))))
+                       (if (xa-air-l-fixnum-fits r) r nil))
+                     nil))
          (add0-op (cond
                     ((null d1) nil)
                     ((and (equal opstr "l.add.ovf") (not (null ca)) (= (cdr ca) 0)) a1)
@@ -1722,6 +1728,11 @@
        (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks
          (put tag0-m d0 t) (put ci64-m d0 0) (put cb1-m d1 'false) not-b1-m def-m (put subst d0 (list 'imm-i 0))
          (list (put fit61-m d0 t) alloc-m fstore1) tmp-id (xa-air-opt-l-sr-acc insts i ins acc chg t) t))
+      ((not (null both-res))
+       (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks
+         (if (fx= (fxand both-res 7) 0) (put tag0-m d0 t) tag0-m) (put ci64-m d0 both-res) (put cb1-m d1 'false)
+         not-b1-m def-m (put subst d0 (list 'imm-i both-res)) (list (put fit61-m d0 t) alloc-m fstore1)
+         tmp-id (xa-air-opt-l-sr-acc insts i ins acc chg t) t))
       ((not (null add0-op))
        (let ((cr (xa-air-opt-l-copy-to-op d0 add0-op "i64" valtbl tag0-m ci64-m def-m fit61-m subst)))
          (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks

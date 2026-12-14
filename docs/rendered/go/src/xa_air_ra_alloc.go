@@ -1836,7 +1836,8 @@ func xaAirRaComputeWeightsTgt(order any, blks any, vregs any, target any) any {
 	return xaAirRaComputeWeightsImpl(order, blks, vregs, target)
 }
 
-// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs.
+// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs,
+// and prioritize `simd` vector vregs (`16x` weight) over scalar `f64` params so 256-bit AVX2 loops never spill YMMs.
 // !unique: wm: !i64-vec, -> !i64-vec
 func xaAirRaWvDepriPwf(vregs any, i int64, n int64, wm []int64) []int64 {
 	if (i >= n) {
@@ -1845,17 +1846,14 @@ func xaAirRaWvDepriPwf(vregs any, i int64, n int64, wm []int64) []int64 {
 		vr := alVecRef(vregs, i)
 		vid := alVecRef(vr, 0)
 		nm := alVecRef(vr, 1)
+		rep := alVecRef(vr, 2)
+		inRng := (numberp(vid) && (vid >= 0) && (vid < alLen(wm)))
 		return xaAirRaWvDepriPwf(
 			vregs,
 			alWrap((i + 1)),
 			n,
 			func() any {
-				if (stringp(nm) &&
-					(alLen(nm) >= 4) &&
-					alTruthy(stringEqAt(nm, 0, "pwf_")) &&
-					numberp(vid) &&
-					(vid >= 0) &&
-					(vid < alLen(wm))) {
+				if (alTruthy(inRng) && stringp(nm) && (alLen(nm) >= 4) && alTruthy(stringEqAt(nm, 0, "pwf_"))) {
 					cur := alVecRef(wm, vid)
 					return i64VecSet(
 						wm,
@@ -1870,6 +1868,13 @@ func xaAirRaWvDepriPwf(vregs any, i int64, n int64, wm []int64) []int64 {
 							}
 						}(),
 					)
+				} else if (alTruthy(inRng) && alEqual(rep, "simd")) {
+					cur := alVecRef(wm, vid)
+					if ((cur > 0) && (cur < 67108864)) {
+						return i64VecSet(wm, vid, alWrap(alShl(cur, 4)))
+					} else {
+						return wm
+					}
 				} else {
 					return wm
 				}

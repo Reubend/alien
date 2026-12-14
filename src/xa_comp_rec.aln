@@ -1551,18 +1551,15 @@
           (put acc f t)
           acc)))))
 
-;; Collect cold 4-inst fbox fail blocks belonging strictly to recognized sites whose vector & kind match.
-(def- xa-air-ptw-collect-fbox (sites blocks acc)
-  (if (null sites)
+;; Collect all paramless cold 4-inst fbox blocks across `blocks[b..nb)` (verified strictly in `xa-air-ptw-xfer-insts`).
+(def- xa-air-ptw-collect-fbox-blks (blocks (b i64) (nb i64) uses acc)
+  (if (fx>= b nb)
     acc
-    (let* ((s (car sites))
-           (f (nth 3 s))
-           (m (xa-air-ptw-match-fbox-cold (vec-ref blocks f))))
-      (xa-air-ptw-collect-fbox (cdr sites) blocks
-        (if (and (not (null m)) (eq (nth 0 m) (nth 5 s))
-                 (equal (xa-air-pwf-var (nth 1 m)) (nth 4 s)))
-          (put acc f t)
-          acc)))))
+    (let* ((blk (vec-ref blocks b))
+           (m (if (and (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "cold") (null (xa-air-blk-params blk)))
+                (xa-air-ptw-match-fbox-cold blk) nil))
+           (ok (and (not (null m)) (fx= (xa-air-ipa-get-cnt uses (nth 7 m)) 2) (fx= (xa-air-ipa-get-cnt uses (nth 8 m)) 1))))
+      (xa-air-ptw-collect-fbox-blks blocks (fx+ b 1) nb uses (if ok (put acc b t) acc)))))
 
 (def- xa-air-ptw-ovf-alu-p (op)
   (or (equal op "l.add.ovf") (equal op "l.sub.ovf") (equal op "l.mul.ovf")))
@@ -1692,7 +1689,7 @@
                  (sites (xa-air-pwf-sites blocks 0 nb preds defs uses blkidx nil)))
             (if (not (xa-air-ptw-sites-kind-ok-p sites)) nil
               (let* ((deadf (xa-air-ptw-collect-deadf sites preds (map)))
-                     (fboxm (xa-air-ptw-collect-fbox sites blocks (map)))
+                     (fboxm (xa-air-ptw-collect-fbox-blks blocks 0 nb uses (map)))
                      (sr (xa-air-ptw-scan-blks blocks 0 nb deadf fboxm nil)))
                 (if (not (car sr)) nil
                   (let* ((rr (xa-air-opt-blks-rpo blocks blkidx))
@@ -1782,6 +1779,11 @@
                     ((null dst) st)
                     ((null vk) (xa-air-pwf-kill st dst))
                     (t (put st dst vk)))))
+           (xa-air-ptw-xfer-insts insts (fx+ i 1) n st1 cands ro-fns retp)))
+        ((and (equal op "l.select") (fx= (xa-list-len args) 3) (not (null dst)))
+         (let* ((va (xa-air-pwf-var (nth 1 args))) (vb (xa-air-pwf-var (nth 2 args)))
+                (mv (if (or (null va) (null vb)) nil (xa-air-ptw-meet-val (get st va) (get st vb))))
+                (st1 (if (null mv) (xa-air-pwf-kill st dst) (put st dst mv))))
            (xa-air-ptw-xfer-insts insts (fx+ i 1) n st1 cands ro-fns retp)))
         ((equal op "call")
          (let* ((cn (str (xa-air-v-op-arg1 (car args))))
@@ -2348,9 +2350,9 @@
              (pm (cdr (xa-air-ptw-join-edges es exits (xa-air-blk-params b0) est (map) nil t (vec-ref rec 9)))))
         (eq (xa-air-ptw-vk (get pm pname)) pk)))))
 
-;; Inside a `<fn>__pwf` twin's `lv-wdisp` loop-versioning dispatch block, fold `l.tc.load sandbox` to `0` and
-;; `(call.rt rt_w1d_vec_writable (l.sub (l.val.bits V) 5))` to `1` when `V` is proven writable at block entry (`b-st`).
-(def- xa-air-ptw-elide-wdisp-insts (insts i n b-st bits-m ob-m acc)
+;; Inside a `<fn>__pwf` twin block with non-empty proven entry state `b-st`, fold `rt_w1d_vec_writable(V - 5)` to `1`
+;; for proven `V` (and in `lv-wdisp` blocks fold `l.tc.load sandbox` to `0`; elsewhere fold `(l.ne sb 2)` to `true`).
+(def- xa-air-ptw-elide-wdisp-insts (insts i n b-st wdisp-p bits-m ob-m sb-m acc)
   (if (fx>= i n)
     (xa-air-list-to-vec (reverse acc))
     (let* ((ins (xa-air-v-inst-at insts i))
@@ -2365,30 +2367,73 @@
                            (has bits-m1 (xa-air-pwf-var (car args))))
                     (put ob-m dst (get bits-m1 (xa-air-pwf-var (car args))))
                     ob-m))
+           (is-sb (and (equal op "l.tc.load") (fx= (xa-list-len args) 2) (equal (nth 1 args) (list 'imm-sym "sandbox")) (not (null dst))))
+           (sb-m1 (if is-sb (put sb-m dst t) sb-m))
+           (st1 (xa-air-ptw-cold-step-st ins b-st))
            (nins
              (cond
-               ((and (equal op "l.tc.load") (fx= (xa-list-len args) 2) (equal (nth 1 args) (list 'imm-sym "sandbox")) (not (null dst)))
+               ((and is-sb wdisp-p (fx> (map-len b-st) 0))
                 (xa-air-mk-inst (xa-air-inst-dsts ins) "l.add" (list (list 'imm-i 0) (list 'imm-i 0)) nil nil nil))
+               ((and (equal op "l.ne") (fx= (xa-list-len args) 2) (not (null dst))
+                     (equal (nth 1 args) (list 'imm-i 2)) (not (null (xa-air-pwf-var (car args))))
+                     (has sb-m1 (xa-air-pwf-var (car args))) (fx> (map-len b-st) 0))
+                (xa-air-mk-inst (xa-air-inst-dsts ins) "l.eq" (list (list 'imm-i 0) (list 'imm-i 0)) nil nil nil))
                ((and (equal op "call.rt") (fx= (xa-list-len args) 2) (equal (xa-air-v-callee-name args) "rt_w1d_vec_writable")
                      (not (null dst)) (not (null (xa-air-pwf-var (nth 1 args))))
                      (let ((vn (get ob-m1 (xa-air-pwf-var (nth 1 args)))))
                        (and (not (null vn)) (has b-st vn))))
                 (xa-air-mk-inst (xa-air-inst-dsts ins) "l.add" (list (list 'imm-i 1) (list 'imm-i 0)) nil nil nil))
                (t ins))))
-      (xa-air-ptw-elide-wdisp-insts insts (fx+ i 1) n b-st bits-m1 ob-m1 (cons nins acc)))))
+      (xa-air-ptw-elide-wdisp-insts insts (fx+ i 1) n st1 wdisp-p bits-m1 ob-m1 sb-m1 (cons nins acc)))))
 
-;; Apply `xa-air-ptw-elide-wdisp-insts` to every `lv-wdisp` block of a `<fn>__pwf` twin.
-(def- xa-air-ptw-elide-lv-wdisp (blocks i nb nst acc)
+;; True when any instruction in `insts[i..n)` still calls `rt_w1d_vec_writable`.
+(def- xa-air-ptw-insts-has-wr-p (insts (i i64) (n i64))
+  (cond
+    ((fx>= i n) nil)
+    ((let ((in0 (xa-air-v-inst-at insts i)))
+       (and (equal (xa-air-pwf-op in0) "call.rt")
+            (equal (xa-air-v-callee-name (xa-air-inst-args in0)) "rt_w1d_vec_writable"))) t)
+    (t (xa-air-ptw-insts-has-wr-p insts (fx+ i 1) n))))
+
+;; Remove `tag` from attribute list `attrs`.
+(def- xa-air-ptw-drop-attr (attrs tag acc)
+  (cond
+    ((null attrs) (reverse acc))
+    ((equal (car attrs) tag) (xa-air-ptw-drop-attr (cdr attrs) tag acc))
+    (t (xa-air-ptw-drop-attr (cdr attrs) tag (cons (car attrs) acc)))))
+
+;; Strip stale `"lv-wfh"` from all blocks of a `<fn>__pwf` twin once zero `"lv-wdisp"` blocks remain.
+(def- xa-air-ptw-strip-wfh (blks acc)
+  (if (null blks) (xa-air-list-to-vec (reverse acc))
+    (let* ((blk (car blks)) (at (xa-air-blk-attrs blk))
+           (nblk (if (xa-air-v-has-attr-p at "lv-wfh")
+                   (xa-air-mk-blk (xa-air-blk-id blk) (xa-air-blk-name blk) (xa-air-blk-params blk)
+                     (xa-air-blk-insts blk) (xa-air-blk-term blk) (xa-air-ptw-drop-attr at "lv-wfh" nil))
+                   blk)))
+      (xa-air-ptw-strip-wfh (cdr blks) (cons nblk acc)))))
+
+;; Apply `xa-air-ptw-elide-wdisp-insts` to every block of a `<fn>__pwf` twin with non-empty entry proof `b-st`,
+;; dropping `"lv-wdisp"` once all `rt_w1d_vec_writable` probes are folded away (and `"lv-wfh"` when none remain).
+(def- xa-air-ptw-elide-lv-wdisp-loop (blocks i nb nst any-wdisp acc)
   (if (fx>= i nb)
-    (xa-air-list-to-vec (reverse acc))
+    (if any-wdisp (xa-air-list-to-vec (reverse acc)) (xa-air-ptw-strip-wfh (reverse acc) nil))
     (let* ((blk (vec-ref blocks i))
-           (b-st (if (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "lv-wdisp") (get nst (xa-air-blk-name blk)) nil))
-           (nblk (if (null b-st) blk
-                   (let ((insts (xa-air-blk-insts blk)))
+           (at (xa-air-blk-attrs blk))
+           (b-st (get nst (xa-air-blk-name blk)))
+           (wdisp-p (xa-air-v-has-attr-p at "lv-wdisp"))
+           (nblk (if (or (null b-st) (fx= (map-len b-st) 0)) blk
+                   (let* ((insts (xa-air-blk-insts blk))
+                          (nins (xa-air-ptw-elide-wdisp-insts insts 0 (xa-air-v-ninsts insts) b-st wdisp-p (map) (map) (map) nil))
+                          (drop-wd (and wdisp-p (not (xa-air-ptw-insts-has-wr-p nins 0 (xa-air-v-ninsts nins)))))
+                          (nat (if drop-wd (xa-air-ptw-drop-attr at "lv-wdisp" nil) at)))
                      (xa-air-mk-blk (xa-air-blk-id blk) (xa-air-blk-name blk) (xa-air-blk-params blk)
-                       (xa-air-ptw-elide-wdisp-insts insts 0 (xa-air-v-ninsts insts) b-st (map) (map) nil)
-                       (xa-air-blk-term blk) (xa-air-blk-attrs blk))))))
-      (xa-air-ptw-elide-lv-wdisp blocks (fx+ i 1) nb nst (cons nblk acc)))))
+                       nins (xa-air-blk-term blk) nat))))
+           (still-wd (xa-air-v-has-attr-p (xa-air-blk-attrs nblk) "lv-wdisp")))
+      (xa-air-ptw-elide-lv-wdisp-loop blocks (fx+ i 1) nb nst (or any-wdisp still-wd) (cons nblk acc)))))
+
+;; Elide proven `rt_w1d_vec_writable` and `sandbox != 2` checks across `<fn>__pwf` twin blocks and drop stale `lv-wdisp`/`lv-wfh`.
+(def- xa-air-ptw-elide-lv-wdisp (blocks i nb nst acc)
+  (let ((_ acc)) (xa-air-ptw-elide-lv-wdisp-loop blocks i nb nst nil nil)))
 
 (def- xa-air-ptw-tag-plist (plist rec exits sk bv nparams)
   (if (null plist)
@@ -2424,13 +2469,15 @@
          (tfn0 (xa-air-mk-fn (cat (xa-air-fn-name fn) "__pwf") nparams (xa-air-fn-rets fn)
                  (xa-air-fn-effects fn) (xa-air-fn-caps fn) bv3 (map) nil (map)
                  (xa-air-ptw-twin-attrs (xa-air-fn-attrs fn) nil)))
-         ;; Prune dead-after-hoist slow blocks first, then inline any remaining cold i32/u8/f64/f32 FBIP setters into nogc AIR-L.
+         ;; Prune dead-after-hoist slow blocks first, then inline any remaining cold i32/u8/i64/f64/f32 FBIP setters into nogc AIR-L.
          (tfn1 (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn tfn0 bv3)))
-         (nst (if (car vr) (xa-air-ptw-name-exits blocks0 0 nb (nth 2 vr) (map)) (map)))
+         (est (if (car vr) (xa-air-ptw-seed-est (vec-ref rec 1) sk (map)) (map)))
+         (nst (if (car vr) (xa-air-ptw-name-entries blocks0 0 nb (vec-ref rec 8) (nth 2 vr) est (vec-ref rec 9) (map)) (map)))
          (b1 (xa-air-fn-blocks tfn1))
          (b1b (xa-air-ptw-elide-lv-wdisp b1 0 (vec-len b1) nst nil))
          (uses1 (xa-air-pwf-uses b1b 0 (vec-len b1b) (map)))
-         (b2 (xa-air-ptw-inline-cold-blks b1b 0 (vec-len b1b) nst uses1 nil nil))
+         (b2 (xa-air-ptw-inline-cold-blks-ex b1b 0 (vec-len b1b) nst uses1
+               (xa-air-ptw-fixword-vt b1b 0 (vec-len b1b) (xa-air-fn-valtbl tfn1)) "ptw_" nil nil))
          (tfn2 (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn tfn1 b2))))
     (xa-air-opt-l-cfg-dce (xa-air-opt-bw-fn (xa-air-opt-licm-fn (xa-air-opt-l-fn-core (xa-air-opt-l-cfg-dce tfn2)))))))
 
@@ -2614,20 +2661,24 @@
                  (t lo0))))
         (and (not (null lo)) (< (- lv lo) (fx* mt c)))))))
 
-;; Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
+;; Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions (plus root exit-allocating twins).
 (def xa-air-ptw-mod-pass (fns mod-data)
   (let* ((all-names (xa-be-wasm-fn-name-set fns (map)))
          (ro-fns (xa-air-ptw-collect-leafs fns (xa-air-pwf-ro-fns fns (map))))
-         (c0 (xa-air-ptw-collect fns all-names (map))))
-    (if (fx= (map-len c0) 0) fns
-      (let* ((c1 (xa-air-ptw-prop-kinds c0 6))
-             (retp0 (xa-air-ptw-init-retp (map-keys c1) c1 (map)))
-             (gp (xa-air-ptw-gfp-pair c1 ro-fns retp0 12))
-             (conv (car gp))
-             (retp (cdr gp))
-             (called (xa-air-ptw-called-set (map-keys conv) conv (map)))
-             (twins (xa-air-ptw-select-twins (map-keys conv) conv called (map))))
-        (if (fx= (map-len twins) 0) fns (xa-air-ptw-apply-fns fns twins conv ro-fns retp nil nil))))))
+         (c0 (xa-air-ptw-collect fns all-names (map)))
+         (gp (if (fx= (map-len c0) 0) (cons (map) (map))
+               (let* ((c1 (xa-air-ptw-prop-kinds c0 6))
+                      (retp0 (xa-air-ptw-init-retp (map-keys c1) c1 (map))))
+                 (xa-air-ptw-gfp-pair c1 ro-fns retp0 12))))
+         (conv (car gp))
+         (retp (cdr gp))
+         (twins (if (fx= (map-len conv) 0) (map)
+                  (xa-air-ptw-select-twins (map-keys conv) conv (xa-air-ptw-called-set (map-keys conv) conv (map)) (map))))
+         (ext-tc (if (fx= (map-len conv) 0) (map) (xa-air-ptw-ext-tc-set conv ro-fns (map) 16)))
+         (renv (list twins ro-fns retp ext-tc))
+         (roots (xa-air-ptw-root-collect fns all-names renv (map)))
+         (f1 (if (fx= (map-len twins) 0) fns (xa-air-ptw-apply-fns fns twins conv ro-fns retp nil nil))))
+    (if (fx= (map-len roots) 0) f1 (xa-air-ptw-root-apply f1 roots renv nil nil))))
 
 ;;; ============================================================================
 ;;; Fallthrough Early-Return Shrink-Wrapping (`xa-be-x64-sw-fallthrough-ret`)

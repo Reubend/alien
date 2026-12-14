@@ -78,10 +78,13 @@
   (let ((j (string-find s pat i)))
     (if (fx< j 0) acc (count-of s pat (fx+ j 1) (fx+ acc 1)))))
 
-;; True when function `name` of dump `txt` carries a loop flag (`pwfc-`) and tests a flag at least `want` times.
+;; True when function `name` of dump `txt` carries a loop flag (`pwfc-`) and tests a flag at least `want` times,
+;; or proves writability once per loop entry instead (an `lv-wdisp` writable-dispatch block).
 (def- flagged ((txt str) (name str) (want i64)) -> bool
   (let ((f (fn-text txt name)))
-    (and (fx> (len f) 0) (fx>= (string-find f "pwfc-" 0) 0) (fx>= (count-of f "(l.eq pwf_" 0 0) want))))
+    (and (fx> (len f) 0)
+         (or (and (fx>= (string-find f "pwfc-" 0) 0) (fx>= (count-of f "(l.eq pwf_" 0 0) want))
+             (fx>= (string-find f "lv-wdisp" 0) 0)))))
 
 ;; True when function `name` of dump `txt` exists and carries no loop flag.
 (def- unflagged ((txt str) (name str)) -> bool

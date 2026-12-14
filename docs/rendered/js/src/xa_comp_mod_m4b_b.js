@@ -2794,7 +2794,7 @@ function xaAirOptLOpConstI64X(opnd, ci64M, valtbl, blocks) {
   }
 }
 
-/** Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`. */
+/** Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`. */
 /** @param {readonly unknown[]} insts @param {bigint} i @param {bigint} n */
 function xaAirOptLSrOverflow(insts, i, n, valtbl, blocks, tag0M, ci64M, cb1M, notB1M, defM, subst, ext1, tmpId, acc, chg, accKeep, nchgKeep, opstr, args, d0, dsts, ins, fit61M, allocM, fstore1) {
   const a0 = nth(0n, args);
@@ -2812,6 +2812,23 @@ function xaAirOptLSrOverflow(insts, i, n, valtbl, blocks, tag0M, ci64M, cb1M, no
       )
     )
   );
+  const bothRes = (
+    ((!(d1 === null)) &&
+      (!(ca === null)) &&
+      (!(cb === null)) &&
+      (al_equal(opstr, "l.add.ovf") || al_equal(opstr, "l.sub.ovf")) &&
+      al_truthy(xaAirLFixnumFits(tail(ca))) &&
+      al_truthy(xaAirLFixnumFits(tail(cb))))
+      ? (() => {
+        const r = (al_equal(opstr, "l.add.ovf") ? (tail(ca) + tail(cb)) : (tail(ca) - tail(cb)));
+        if (al_truthy(xaAirLFixnumFits(r))) {
+          return r;
+        } else {
+          return null;
+        }
+      })()
+      : null
+  );
   const add0Op = ((d1 === null) ? null : ((al_equal(opstr, "l.add.ovf") && (!(ca === null)) && (tail(ca) === 0n)) ? a1 : (((al_equal(opstr, "l.add.ovf") || al_equal(opstr, "l.sub.ovf")) &&
     (!(cb === null)) &&
     (tail(cb) === 0n)) ? a0 : null)));
@@ -2828,6 +2845,24 @@ function xaAirOptLSrOverflow(insts, i, n, valtbl, blocks, tag0M, ci64M, cb1M, no
       notB1M,
       defM,
       mapPut(subst, d0, [sym("imm-i"), 0n]),
+      [mapPut(fit61M, d0, true), allocM, fstore1],
+      tmpId,
+      xaAirOptLSrAcc(insts, i, ins, acc, chg, true),
+      true
+    );
+  } else if ((!(bothRes === null))) {
+    return xaAirOptLSrInsts(
+      insts,
+      al_wrap((i + 1n)),
+      n,
+      valtbl,
+      blocks,
+      (((bothRes & 7n) === 0n) ? mapPut(tag0M, d0, true) : tag0M),
+      mapPut(ci64M, d0, bothRes),
+      mapPut(cb1M, d1, sym("false")),
+      notB1M,
+      defM,
+      mapPut(subst, d0, [sym("imm-i"), bothRes]),
       [mapPut(fit61M, d0, true), allocM, fstore1],
       tmpId,
       xaAirOptLSrAcc(insts, i, ins, acc, chg, true),

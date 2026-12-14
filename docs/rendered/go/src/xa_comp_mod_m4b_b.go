@@ -3142,7 +3142,7 @@ func xaAirOptLOpConstI64X(opnd any, ci64M any, valtbl any, blocks any) any {
 	}
 }
 
-// Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
+// Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
 func xaAirOptLSrOverflow(insts []any, i int64, n int64, valtbl any, blocks any, tag0M any, ci64M any, cb1M any, notB1M any, defM any, subst any, ext1 any, tmpId any, acc any, chg any, accKeep any, nchgKeep any, opstr any, args any, d0 any, dsts any, ins any, fit61M any, allocM any, fstore1 any) any {
 	a0 := nth(0, args)
 	a1 := nth(1, args)
@@ -3152,6 +3152,23 @@ func xaAirOptLSrOverflow(insts []any, i int64, n int64, valtbl any, blocks any, 
 	isMul0 := ((!(d1 == nil)) &&
 		alEqual(opstr, "l.mul.ovf") &&
 		(((!(ca == nil)) && (alTail(ca) == 0)) || ((!(cb == nil)) && (alTail(cb) == 0))))
+	bothRes := func() any {
+		if ((!(d1 == nil)) &&
+			(!(ca == nil)) &&
+			(!(cb == nil)) &&
+			(alEqual(opstr, "l.add.ovf") || alEqual(opstr, "l.sub.ovf")) &&
+			alTruthy(xaAirLFixnumFits(alTail(ca))) &&
+			alTruthy(xaAirLFixnumFits(alTail(cb)))) {
+			r := func() any { if alEqual(opstr, "l.add.ovf") { return (alTail(ca) + alTail(cb)) }; return (alTail(ca) - alTail(cb)) }()
+			if alTruthy(xaAirLFixnumFits(r)) {
+				return r
+			} else {
+				return nil
+			}
+		} else {
+			return nil
+		}
+	}()
 	add0Op := func() any {
 		if (d1 == nil) {
 			return nil
@@ -3178,6 +3195,24 @@ func xaAirOptLSrOverflow(insts []any, i int64, n int64, valtbl any, blocks any, 
 			notB1M,
 			defM,
 			alPut(subst, d0, []any{alSym("imm-i"), 0}),
+			[]any{alPut(fit61M, d0, true), allocM, fstore1},
+			tmpId,
+			xaAirOptLSrAcc(insts, i, ins, acc, chg, true),
+			true,
+		)
+	} else if (!(bothRes == nil)) {
+		return xaAirOptLSrInsts(
+			insts,
+			alWrap((i + 1)),
+			n,
+			valtbl,
+			blocks,
+			func() any { if ((bothRes & 7) == 0) { return alPut(tag0M, d0, true) }; return tag0M }(),
+			alPut(ci64M, d0, bothRes),
+			alPut(cb1M, d1, alSym("false")),
+			notB1M,
+			defM,
+			alPut(subst, d0, []any{alSym("imm-i"), bothRes}),
 			[]any{alPut(fit61M, d0, true), allocM, fstore1},
 			tmpId,
 			xaAirOptLSrAcc(insts, i, ins, acc, chg, true),

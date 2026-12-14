@@ -1523,7 +1523,8 @@ func xaAirRaComputeWeightsTgt(_ order: Any?, _ blks: Any?, _ vregs: Any?, _ targ
     return xaAirRaComputeWeightsImpl(order, blks, vregs, target)
 }
 
-/// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs.
+/// Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs,
+/// and prioritize `simd` vector vregs (`16x` weight) over scalar `f64` params so 256-bit AVX2 loops never spill YMMs.
 // !unique: wm: !i64-vec, -> !i64-vec
 func xaAirRaWvDepriPwf(_ vregs: Any?, _ i: Int64, _ n: Int64, _ wm: [Int64]) -> [Int64] {
     if i >= n {
@@ -1532,17 +1533,14 @@ func xaAirRaWvDepriPwf(_ vregs: Any?, _ i: Int64, _ n: Int64, _ wm: [Int64]) -> 
         let vr = vregs[Int(i)]
         let vid = vr[0]
         let nm = vr[1]
+        let rep = vr[2]
+        let inRng = (numberp(vid) && vid >= 0 && vid < Int64(wm.count))
         return xaAirRaWvDepriPwf(
             vregs,
             i + 1,
             n,
             ({
-                if (stringp(nm) &&
-                    Int64(nm.count) >= 4 &&
-                    (stringEqAt(nm, 0, "pwf_")) != nil &&
-                    numberp(vid) &&
-                    vid >= 0 &&
-                    vid < Int64(wm.count)) {
+                if (inRng != nil && stringp(nm) && Int64(nm.count) >= 4 && (stringEqAt(nm, 0, "pwf_")) != nil) {
                     let cur = wm[Int(vid)]
                     return i64VecSet(
                         wm,
@@ -1557,6 +1555,13 @@ func xaAirRaWvDepriPwf(_ vregs: Any?, _ i: Int64, _ n: Int64, _ wm: [Int64]) -> 
                             }
                         }())
                     )
+                } else if (inRng != nil && rep == "simd") {
+                    let cur = wm[Int(vid)]
+                    if (cur > 0 && cur < 67108864) {
+                        return i64VecSet(wm, vid, cur << 4)
+                    } else {
+                        return wm
+                    }
                 } else {
                     return wm
                 }

@@ -5372,7 +5372,8 @@ xa_air_r2u_body_ok_insts(Insts, I, N, ColdTrapP, Defset) ->
                 (Op =:= "h.arena.enter") orelse
                 (Op =:= "h.arena.exit") orelse
                 (Op =:= "h.catch.enter") orelse
-                (Op =:= "h.catch.exit")) of
+                (Op =:= "h.catch.exit") orelse
+                ((al_len(Op) >= 2) andalso al_truthy(string_eq_at(Op, 0, "v.")))) of
                 true -> nil;
                 false ->
                     xa_air_r2u_body_ok_insts(

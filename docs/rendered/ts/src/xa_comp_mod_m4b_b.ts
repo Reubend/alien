@@ -2792,7 +2792,7 @@ export function xaAirOptLOpConstI64X(opnd: unknown, ci64M: unknown, valtbl: unkn
   }
 }
 
-/** Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`. */
+/** Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`. */
 export function xaAirOptLSrOverflow(insts: readonly unknown[], i: bigint, n: bigint, valtbl: unknown, blocks: unknown, tag0M: unknown, ci64M: unknown, cb1M: unknown, notB1M: unknown, defM: unknown, subst: unknown, ext1: unknown, tmpId: unknown, acc: unknown, chg: unknown, accKeep: unknown, nchgKeep: unknown, opstr: unknown, args: unknown, d0: unknown, dsts: unknown, ins: unknown, fit61M: unknown, allocM: unknown, fstore1: unknown): unknown {
   const a0 = nth(0n, args);
   const a1 = nth(1n, args);
@@ -2808,6 +2808,23 @@ export function xaAirOptLSrOverflow(insts: readonly unknown[], i: bigint, n: big
         (al_bool((!(cb === null))) && al_bool((tail(cb) === 0n)))
       )
     )
+  );
+  const bothRes = (
+    ((!(d1 === null)) &&
+      (!(ca === null)) &&
+      (!(cb === null)) &&
+      (al_equal(opstr, "l.add.ovf") || al_equal(opstr, "l.sub.ovf")) &&
+      al_truthy(xaAirLFixnumFits(tail(ca))) &&
+      al_truthy(xaAirLFixnumFits(tail(cb))))
+      ? (() => {
+        const r = (al_equal(opstr, "l.add.ovf") ? (tail(ca) + tail(cb)) : (tail(ca) - tail(cb)));
+        if (al_truthy(xaAirLFixnumFits(r))) {
+          return r;
+        } else {
+          return null;
+        }
+      })()
+      : null
   );
   const add0Op = ((d1 === null) ? null : ((al_equal(opstr, "l.add.ovf") && (!(ca === null)) && (tail(ca) === 0n)) ? a1 : (((al_equal(opstr, "l.add.ovf") || al_equal(opstr, "l.sub.ovf")) &&
     (!(cb === null)) &&
@@ -2825,6 +2842,24 @@ export function xaAirOptLSrOverflow(insts: readonly unknown[], i: bigint, n: big
       notB1M,
       defM,
       mapPut(subst, d0, [sym("imm-i"), 0n]),
+      [mapPut(fit61M, d0, true), allocM, fstore1],
+      tmpId,
+      xaAirOptLSrAcc(insts, i, ins, acc, chg, true),
+      true
+    );
+  } else if ((!(bothRes === null))) {
+    return xaAirOptLSrInsts(
+      insts,
+      al_wrap((i + 1n)),
+      n,
+      valtbl,
+      blocks,
+      (((bothRes & 7n) === 0n) ? mapPut(tag0M, d0, true) : tag0M),
+      mapPut(ci64M, d0, bothRes),
+      mapPut(cb1M, d1, sym("false")),
+      notB1M,
+      defM,
+      mapPut(subst, d0, [sym("imm-i"), bothRes]),
       [mapPut(fit61M, d0, true), allocM, fstore1],
       tmpId,
       xaAirOptLSrAcc(insts, i, ins, acc, chg, true),

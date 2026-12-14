@@ -6464,7 +6464,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(op, "h.arena.enter") ||
       al_equal(op, "h.arena.exit") ||
       al_equal(op, "h.catch.enter") ||
-      al_equal(op, "h.catch.exit")) {
+      al_equal(op, "h.catch.exit") ||
+      ((al_len(op) >= int64_t{2}) && al_string_eq_at(op, int64_t{0}, "v."))) {
       return nullptr;
     } else {
       return xa_air_r2u_body_ok_insts(

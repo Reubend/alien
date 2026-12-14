@@ -3842,7 +3842,8 @@ def xa_air_r2u_body_ok_insts(insts: list[Any], i: int, n: int, cold_trap_p, defs
             al_equal(op, "h.arena.enter") or
             al_equal(op, "h.arena.exit") or
             al_equal(op, "h.catch.enter") or
-            al_equal(op, "h.catch.exit")):
+            al_equal(op, "h.catch.exit") or
+            ((al_len(op) >= 2) and al_truthy(string_eq_at(op, 0, "v.")))):
             return None
         else:
             return xa_air_r2u_body_ok_insts(insts, al_wrap((i + 1)), n, cold_trap_p, xa_air_opt_loop_dset(xa_air_inst_dsts(ins), defset))

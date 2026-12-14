@@ -4235,7 +4235,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
+/// Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
 [[nodiscard]] AlVal xa_air_opt_l_sr_overflow(std::vector<AlVal> insts, int64_t i, int64_t n, auto valtbl, auto blocks, auto tag0_m, auto ci64_m, auto cb1_m, auto not_b1_m, auto def_m, auto subst, auto ext1, auto tmp_id, auto acc, auto chg, auto acc_keep, auto nchg_keep, auto opstr, auto args, auto d0, auto dsts, auto ins, auto fit61_m, auto alloc_m, auto fstore1) {
   const auto a0 = al_nth(int64_t{0}, args);
   const auto a1 = al_nth(int64_t{1}, args);
@@ -4246,6 +4246,23 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_equal(opstr, "l.mul.ovf") &&
     (((!al_is_null(ca)) && (al_tail(ca) == int64_t{0})) ||
       ((!al_is_null(cb)) && (al_tail(cb) == int64_t{0}))));
+  const auto both_res = [&]() -> AlVal {
+    if ((!al_is_null(d1)) &&
+      (!al_is_null(ca)) &&
+      (!al_is_null(cb)) &&
+      (al_equal(opstr, "l.add.ovf") || al_equal(opstr, "l.sub.ovf")) &&
+      al_truthy(xa_air_l_fixnum_fits(al_tail(ca))) &&
+      al_truthy(xa_air_l_fixnum_fits(al_tail(cb)))) {
+      const auto r = al_if(al_equal(opstr, "l.add.ovf"), [&]() { return (al_tail(ca) + al_tail(cb)); }, [&]() { return (al_tail(ca) - al_tail(cb)); });
+      if (al_truthy(xa_air_l_fixnum_fits(r))) {
+        return r;
+      } else {
+        return nullptr;
+      }
+    } else {
+      return nullptr;
+    }
+  }();
   const auto add0_op = [&]() -> AlVal {
     if (al_is_null(d1)) {
       return nullptr;
@@ -4272,6 +4289,24 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       not_b1_m,
       def_m,
       al_put(subst, d0, al_list(al_sym("imm-i"), int64_t{0})),
+      al_list(al_put(fit61_m, d0, true), alloc_m, fstore1),
+      tmp_id,
+      xa_air_opt_l_sr_acc(insts, i, ins, acc, chg, true),
+      true
+    );
+  } else if (!al_is_null(both_res)) {
+    return xa_air_opt_l_sr_insts(
+      insts,
+      al_fx_add(i, int64_t{1}),
+      n,
+      valtbl,
+      blocks,
+      al_if(((both_res & int64_t{7}) == int64_t{0}), [&]() { return al_put(tag0_m, d0, true); }, [&]() { return tag0_m; }),
+      al_put(ci64_m, d0, both_res),
+      al_put(cb1_m, d1, al_sym("false")),
+      not_b1_m,
+      def_m,
+      al_put(subst, d0, al_list(al_sym("imm-i"), both_res)),
       al_list(al_put(fit61_m, d0, true), alloc_m, fstore1),
       tmp_id,
       xa_air_opt_l_sr_acc(insts, i, ins, acc, chg, true),

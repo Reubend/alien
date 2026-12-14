@@ -93,230 +93,396 @@ pub fn xa_air_pwf_var(op: Val) -> Val {
 
 /// Strictly read-only pure/load op allowlist for `ro-fns` (zero stores, atomics, calls, allocs, or TC writes).
 pub fn xa_air_pwf_ro_op_p(op: Val) -> Val {
-    (
-        (op == "h.const") ||
-        (
-            (op == "h.refine") ||
-            (
-                (op == "l.add") ||
-                (
-                    (op == "l.sub") ||
-                    (
-                        (op == "l.mul") ||
-                        (
-                            (op == "l.and") ||
-                            (
-                                (op == "l.or") ||
-                                (
-                                    (op == "l.xor") ||
-                                    (
-                                        (op == "l.shl") ||
-                                        (
-                                            (op == "l.shr") ||
-                                            (
-                                                (op == "l.sar") ||
-                                                (
-                                                    (op == "l.neg") ||
-                                                    (
-                                                        (op == "l.not") ||
-                                                        (
-                                                            (op == "l.add.ovf") ||
-                                                            (
-                                                                (op == "l.sub.ovf") ||
-                                                                (
-                                                                    (op == "l.mul.ovf") ||
-                                                                    (
-                                                                        (op == "l.add.c") ||
-                                                                        (
-                                                                            (op == "l.sub.c") ||
-                                                                            (
-                                                                                (op == "l.mulh") ||
-                                                                                (
-                                                                                    (op == "l.umulh") ||
-                                                                                    (
-                                                                                        (op == "l.sdiv") ||
-                                                                                        (
-                                                                                            (op == "l.srem") ||
-                                                                                            (
-                                                                                                (op == "l.udiv") ||
-                                                                                                (
-                                                                                                    (op == "l.urem") ||
-                                                                                                    (
-                                                                                                        (op == "l.eq") ||
-                                                                                                        (
-                                                                                                            (op == "l.ne") ||
-                                                                                                            (
-                                                                                                                (op == "l.lt") ||
-                                                                                                                (
-                                                                                                                    (op == "l.le") ||
-                                                                                                                    (
-                                                                                                                        (op == "l.gt") ||
-                                                                                                                        (
-                                                                                                                            (op == "l.ge") ||
-                                                                                                                            (
-                                                                                                                                (op == "l.ult") ||
-                                                                                                                                (
-                                                                                                                                    (op == "l.ule") ||
-                                                                                                                                    (
-                                                                                                                                        (op == "l.ugt") ||
-                                                                                                                                        (
-                                                                                                                                            (op == "l.uge") ||
-                                                                                                                                            (
-                                                                                                                                                (op == "l.select") ||
-                                                                                                                                                (
-                                                                                                                                                    (op == "l.copy") ||
-                                                                                                                                                    (
-                                                                                                                                                        (op == "l.load") ||
-                                                                                                                                                        (
-                                                                                                                                                            (op == "l.loadx") ||
-                                                                                                                                                            (
-                                                                                                                                                                (op == "l.load.imm") ||
-                                                                                                                                                                (
-                                                                                                                                                                    (op == "l.tc.load") ||
-                                                                                                                                                                    (
-                                                                                                                                                                        (op == "l.fix.word") ||
-                                                                                                                                                                        (
-                                                                                                                                                                            (op == "l.val.bits") ||
-                                                                                                                                                                            (
-                                                                                                                                                                                (op == "l.tag") ||
-                                                                                                                                                                                (
-                                                                                                                                                                                    (op == "l.untag") ||
-                                                                                                                                                                                    (
-                                                                                                                                                                                        (op == "l.i64.to.ptr") ||
-                                                                                                                                                                                        (
-                                                                                                                                                                                            (op == "l.ptr.to.i64") ||
-                                                                                                                                                                                            (
-                                                                                                                                                                                                (op == "l.ptr.add") ||
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    (op == "l.trunc") ||
-                                                                                                                                                                                                    (
-                                                                                                                                                                                                        (op == "l.zext") ||
-                                                                                                                                                                                                        (
-                                                                                                                                                                                                            (op == "l.sext") ||
-                                                                                                                                                                                                            (
-                                                                                                                                                                                                                (op == "l.fadd") ||
-                                                                                                                                                                                                                (
-                                                                                                                                                                                                                    (op == "l.fsub") ||
-                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                        (op == "l.fmul") ||
-                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                            (op == "l.fdiv") ||
-                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                (op == "l.fsqrt") ||
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    (op == "l.ffloor") ||
-                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                        (op == "l.fceil") ||
-                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                            (op == "l.ftrunc") ||
-                                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                                (op == "l.fma") ||
-                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                    (op == "l.fmsub") ||
-                                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                                        (op == "l.fmin") ||
-                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                            (op == "l.fmax") ||
-                                                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                                                (op == "l.fcmp") ||
-                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                    (op == "l.cvt.i64.f64") ||
-                                                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                                                        (op == "l.cvt.f64.i64") ||
-                                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                                            (op == "l.cvt.f32.f64") ||
-                                                                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                                                                (op == "l.cvt.f64.f32") ||
-                                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                                    (op == "l.bitcast") ||
-                                                                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                                                                        (op == "l.bits.f64") ||
-                                                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                                                            (op == "l.f64.bits") ||
-                                                                                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                                                                                (op == "l.clz") ||
-                                                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                                                    (op == "l.ctz") ||
-                                                                                                                                                                                                                                                                                                    ((op == "l.popcnt") || ((op == "l.bswap") || ((op == "l.rotr32") || (op == "l.nop"))))
-                                                                                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                )
-                                                                                                                                                                                                            )
-                                                                                                                                                                                                        )
-                                                                                                                                                                                                    )
-                                                                                                                                                                                                )
-                                                                                                                                                                                            )
-                                                                                                                                                                                        )
-                                                                                                                                                                                    )
-                                                                                                                                                                                )
-                                                                                                                                                                            )
-                                                                                                                                                                        )
-                                                                                                                                                                    )
-                                                                                                                                                                )
-                                                                                                                                                            )
-                                                                                                                                                        )
-                                                                                                                                                    )
-                                                                                                                                                )
-                                                                                                                                            )
-                                                                                                                                        )
-                                                                                                                                    )
-                                                                                                                                )
-                                                                                                                            )
-                                                                                                                        )
-                                                                                                                    )
-                                                                                                                )
-                                                                                                            )
-                                                                                                        )
-                                                                                                    )
-                                                                                                )
-                                                                                            )
-                                                                                        )
-                                                                                    )
-                                                                                )
-                                                                            )
-                                                                        )
-                                                                    )
-                                                                )
-                                                            )
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    )
+    if (op == "h.const") {
+        true
+    } else {
+        if (op == "h.refine") {
+            true
+        } else {
+            if (op == "l.add") {
+                true
+            } else {
+                if (op == "l.sub") {
+                    true
+                } else {
+                    if (op == "l.mul") {
+                        true
+                    } else {
+                        if (op == "l.and") {
+                            true
+                        } else {
+                            if (op == "l.or") {
+                                true
+                            } else {
+                                if (op == "l.xor") {
+                                    true
+                                } else {
+                                    if (op == "l.shl") {
+                                        true
+                                    } else {
+                                        if (op == "l.shr") {
+                                            true
+                                        } else {
+                                            if (op == "l.sar") {
+                                                true
+                                            } else {
+                                                if (op == "l.neg") {
+                                                    true
+                                                } else {
+                                                    if (op == "l.not") {
+                                                        true
+                                                    } else {
+                                                        if (op == "l.add.ovf") {
+                                                            true
+                                                        } else {
+                                                            if (op == "l.sub.ovf") {
+                                                                true
+                                                            } else {
+                                                                if (op == "l.mul.ovf") {
+                                                                    true
+                                                                } else {
+                                                                    if (op == "l.add.c") {
+                                                                        true
+                                                                    } else {
+                                                                        if (op == "l.sub.c") {
+                                                                            true
+                                                                        } else {
+                                                                            if (op == "l.mulh") {
+                                                                                true
+                                                                            } else {
+                                                                                if (op == "l.umulh") {
+                                                                                    true
+                                                                                } else {
+                                                                                    if (op == "l.sdiv") {
+                                                                                        true
+                                                                                    } else {
+                                                                                        if (op == "l.srem") {
+                                                                                            true
+                                                                                        } else {
+                                                                                            if (op == "l.udiv") {
+                                                                                                true
+                                                                                            } else {
+                                                                                                if (op == "l.urem") {
+                                                                                                    true
+                                                                                                } else {
+                                                                                                    if (op == "l.eq") {
+                                                                                                        true
+                                                                                                    } else {
+                                                                                                        if (op == "l.ne") {
+                                                                                                            true
+                                                                                                        } else {
+                                                                                                            if (op == "l.lt") {
+                                                                                                                true
+                                                                                                            } else {
+                                                                                                                if (op == "l.le") {
+                                                                                                                    true
+                                                                                                                } else {
+                                                                                                                    if (op == "l.gt") {
+                                                                                                                        true
+                                                                                                                    } else {
+                                                                                                                        if (op == "l.ge") {
+                                                                                                                            true
+                                                                                                                        } else {
+                                                                                                                            if (op == "l.ult") {
+                                                                                                                                true
+                                                                                                                            } else {
+                                                                                                                                if (op == "l.ule") {
+                                                                                                                                    true
+                                                                                                                                } else {
+                                                                                                                                    if (op == "l.ugt") {
+                                                                                                                                        true
+                                                                                                                                    } else {
+                                                                                                                                        if (op == "l.uge") {
+                                                                                                                                            true
+                                                                                                                                        } else {
+                                                                                                                                            if (op == "l.select") {
+                                                                                                                                                true
+                                                                                                                                            } else {
+                                                                                                                                                if (op == "l.copy") {
+                                                                                                                                                    true
+                                                                                                                                                } else {
+                                                                                                                                                    if (op == "l.load") {
+                                                                                                                                                        true
+                                                                                                                                                    } else {
+                                                                                                                                                        if (op == "l.loadx") {
+                                                                                                                                                            true
+                                                                                                                                                        } else {
+                                                                                                                                                            if (op == "l.load.imm") {
+                                                                                                                                                                true
+                                                                                                                                                            } else {
+                                                                                                                                                                if (op == "l.tc.load") {
+                                                                                                                                                                    true
+                                                                                                                                                                } else {
+                                                                                                                                                                    if (op == "l.cpu.has") {
+                                                                                                                                                                        true
+                                                                                                                                                                    } else {
+                                                                                                                                                                        if (op == "l.fix.word") {
+                                                                                                                                                                            true
+                                                                                                                                                                        } else {
+                                                                                                                                                                            if (op == "l.val.bits") {
+                                                                                                                                                                                true
+                                                                                                                                                                            } else {
+                                                                                                                                                                                if (op == "l.tag") {
+                                                                                                                                                                                    true
+                                                                                                                                                                                } else {
+                                                                                                                                                                                    if (op == "l.untag") {
+                                                                                                                                                                                        true
+                                                                                                                                                                                    } else {
+                                                                                                                                                                                        if (op == "l.i64.to.ptr") {
+                                                                                                                                                                                            true
+                                                                                                                                                                                        } else {
+                                                                                                                                                                                            if (op == "l.ptr.to.i64") {
+                                                                                                                                                                                                true
+                                                                                                                                                                                            } else {
+                                                                                                                                                                                                if (op == "l.ptr.add") {
+                                                                                                                                                                                                    true
+                                                                                                                                                                                                } else {
+                                                                                                                                                                                                    if (op == "l.trunc") {
+                                                                                                                                                                                                        true
+                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                        if (op == "l.zext") {
+                                                                                                                                                                                                            true
+                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                            if (op == "l.sext") {
+                                                                                                                                                                                                                true
+                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                if (op == "l.fadd") {
+                                                                                                                                                                                                                    true
+                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                    if (op == "l.fsub") {
+                                                                                                                                                                                                                        true
+                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                        if (op == "l.fmul") {
+                                                                                                                                                                                                                            true
+                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                            if (op == "l.fdiv") {
+                                                                                                                                                                                                                                true
+                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                if (op == "l.fsqrt") {
+                                                                                                                                                                                                                                    true
+                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                    if (op == "l.ffloor") {
+                                                                                                                                                                                                                                        true
+                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                        if (op == "l.fceil") {
+                                                                                                                                                                                                                                            true
+                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                            if (op == "l.ftrunc") {
+                                                                                                                                                                                                                                                true
+                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                if (op == "l.fma") {
+                                                                                                                                                                                                                                                    true
+                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                    if (op == "l.fmsub") {
+                                                                                                                                                                                                                                                        true
+                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                        if (op == "l.fmin") {
+                                                                                                                                                                                                                                                            true
+                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                            if (op == "l.fmax") {
+                                                                                                                                                                                                                                                                true
+                                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                                if (op == "l.fcmp") {
+                                                                                                                                                                                                                                                                    true
+                                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                                    if (op == "l.cvt.i64.f64") {
+                                                                                                                                                                                                                                                                        true
+                                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                                        if (op == "l.cvt.f64.i64") {
+                                                                                                                                                                                                                                                                            true
+                                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                                            if (op == "l.cvt.f32.f64") {
+                                                                                                                                                                                                                                                                                true
+                                                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                                                if (op == "l.cvt.f64.f32") {
+                                                                                                                                                                                                                                                                                    true
+                                                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                                                    if (op == "l.bitcast") {
+                                                                                                                                                                                                                                                                                        true
+                                                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                                                        if (op == "l.bits.f64") {
+                                                                                                                                                                                                                                                                                            true
+                                                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                                                            if (op == "l.f64.bits") {
+                                                                                                                                                                                                                                                                                                true
+                                                                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                                                                if (op == "l.clz") {
+                                                                                                                                                                                                                                                                                                    true
+                                                                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                                                                    if (op == "l.ctz") {
+                                                                                                                                                                                                                                                                                                        true
+                                                                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                                                                        if (op == "l.popcnt") {
+                                                                                                                                                                                                                                                                                                            true
+                                                                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                                                                            if (op == "l.bswap") {
+                                                                                                                                                                                                                                                                                                                true
+                                                                                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                                                                                if (op == "l.rotr32") {
+                                                                                                                                                                                                                                                                                                                    true
+                                                                                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                                                                                    if (op == "l.nop") {
+                                                                                                                                                                                                                                                                                                                        true
+                                                                                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                                                                                        if (op.len() >= 2) {
+                                                                                                                                                                                                                                                                                                                            if al_truthy(&(string_eq_at(op, 0, "v."))) {
+                                                                                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                                                                                    (op == "v.load") ||
+                                                                                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                                                                                        (op == "v.add") ||
+                                                                                                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                                                                                                            (op == "v.sub") ||
+                                                                                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                                                                                (op == "v.mul") ||
+                                                                                                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                                                                                                    (op == "v.div") ||
+                                                                                                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                                                                                                        (op == "v.sqrt") ||
+                                                                                                                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                                                                                                                            (op == "v.min") ||
+                                                                                                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                                                                                                (op == "v.max") ||
+                                                                                                                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                                                                                                                    (op == "v.or") ||
+                                                                                                                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                                                                                                                        (op == "v.and") ||
+                                                                                                                                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                                                                                                                                            (op == "v.xor") ||
+                                                                                                                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                                                                                                                (op == "v.fma") ||
+                                                                                                                                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                                                                                                                                    (op == "v.sdot") ||
+                                                                                                                                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                                                                                                                                        (op == "v.f16.widen") ||
+                                                                                                                                                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                                                                                                                                                            (op == "v.f16.narrow") ||
+                                                                                                                                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                                                                                                                                (op == "v.broadcast") ||
+                                                                                                                                                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                                                                                                                                                    (op == "v.pack") ||
+                                                                                                                                                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                                                                                                                                                        (op == "v.packh") ||
+                                                                                                                                                                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                                                                                                                                                                            (op == "v.cmpeq") ||
+                                                                                                                                                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                                                                                                                                                (op == "v.cmpgt") ||
+                                                                                                                                                                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                                                                                                                                                                    (op == "v.movemask") ||
+                                                                                                                                                                                                                                                                                                                                                                                                                    ((op == "v.reduce") || ((op == "v.widen") || ((op == "v.extract") || (op == "v.zeroupper"))))
+                                                                                                                                                                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                                                                                                None
+                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                                                                                            None
+                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                }
+                                                                                                                                                                                            }
+                                                                                                                                                                                        }
+                                                                                                                                                                                    }
+                                                                                                                                                                                }
+                                                                                                                                                                            }
+                                                                                                                                                                        }
+                                                                                                                                                                    }
+                                                                                                                                                                }
+                                                                                                                                                            }
+                                                                                                                                                        }
+                                                                                                                                                    }
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        }
+                                                                                                                                    }
+                                                                                                                                }
+                                                                                                                            }
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                }
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Instructions that leave every proof intact: pure value computation, loads (including thread-context reads),
 /// plain stores and the inline ownership probes. Nothing here calls, allocates, reaches a GC safepoint, changes the
 /// thread context or an arena, or returns abnormally except by a noreturn trap.
 pub fn xa_air_pwf_safe_op_p(op: Val) -> Val {
-    al_or(xa_air_pwf_ro_op_p(op), || ((op == "l.store") || (op == "l.storex")))
+    al_or(
+        xa_air_pwf_ro_op_p(op),
+        || ((op == "l.store") || ((op == "l.storex") || (op == "v.store")))
+    )
 }
 
 /// True when instruction `ins` keeps every proof: an allowlisted op, or one of the inline TC-window probes.

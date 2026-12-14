@@ -1707,7 +1707,8 @@ xa_air_ra_w_dense_len(Vregs, I, N, Hi) ->
 xa_air_ra_compute_weights_tgt(Order, Blks, Vregs, Target) ->
     xa_air_ra_compute_weights_impl(Order, Blks, Vregs, Target).
 
-%% Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs.
+%% Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs,
+%% and prioritize `simd` vector vregs (`16x` weight) over scalar `f64` params so 256-bit AVX2 loops never spill YMMs.
 % !unique: Wm: !i64-vec, -> !i64-vec
 % -spec xa_air_ra_wv_depri_pwf(any(), integer(), integer(), list(integer())) -> list(integer()).
 xa_air_ra_wv_depri_pwf(Vregs, I, N, Wm) ->
@@ -1717,30 +1718,36 @@ xa_air_ra_wv_depri_pwf(Vregs, I, N, Wm) ->
             Vr = al_at(Vregs, I),
             Vid = al_at(Vr, 0),
             Nm = al_at(Vr, 1),
+            Rep = al_at(Vr, 2),
+            InRng = (is_number(Vid) andalso (Vid >= 0) andalso (Vid < al_len(Wm))),
             xa_air_ra_wv_depri_pwf(
                 Vregs,
                 al_wrap((I + 1)),
                 N,
-                case (is_list(Nm) andalso
+                case (al_truthy(InRng) andalso
+                    is_list(Nm) andalso
                     (al_len(Nm) >= 4) andalso
-                    al_truthy(string_eq_at(Nm, 0, "pwf_")) andalso
-                    is_number(Vid) andalso
-                    (Vid >= 0) andalso
-                    (Vid < al_len(Wm))) of
-                    true ->
-                        Cur = al_at(Wm, Vid),
-                        i64_vec_set(
-                            Wm,
-                            Vid,
-                            case (Cur > 8) of
-                                true -> (Cur bsr 3);
-                                false -> case (Cur > 0) of
-                                    true -> 1;
-                                    false -> 0
-                                end
+                    al_truthy(string_eq_at(Nm, 0, "pwf_"))) of
+                    true -> Cur = al_at(Wm, Vid),
+                    i64_vec_set(
+                        Wm,
+                        Vid,
+                        case (Cur > 8) of
+                            true -> (Cur bsr 3);
+                            false -> case (Cur > 0) of
+                                true -> 1;
+                                false -> 0
                             end
-                        );
-                    false -> Wm
+                        end
+                    );
+                    false -> case (al_truthy(InRng) andalso (Rep =:= "simd")) of
+                        true -> Cur_1 = al_at(Wm, Vid),
+                        case ((Cur_1 > 0) andalso (Cur_1 < 67108864)) of
+                            true -> i64_vec_set(Wm, Vid, al_wrap((Cur_1 bsl 4)));
+                            false -> Wm
+                        end;
+                        false -> Wm
+                    end
                 end
             )
     end.

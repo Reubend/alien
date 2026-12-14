@@ -2,7 +2,8 @@
 ;; Machine-verifies x86-64 -O2 codegen and AIR-L properties across all five Wave 2 compiler optimizations:
 ;; (1) movzwq zero-extend on bytes-u16-at / u8-vec-u16-at (zero movswq),
 ;; (2) bswap32 on bytes-u32be-at and SWAR byte-swap u8-vec-set-u32 / strbuf-push-u32!,
-;; (3) pwfc carried writability flag on wide (> 6 GPR) packed-vector loops with a non-writing back-edge,
+;; (3) pwfc carried writability flag (or a once-per-entry `lv-wdisp` writability dispatch) on wide (> 6 GPR)
+;;     packed-vector loops with a non-writing back-edge,
 ;; (4) short-trip step-16 bytes-u32-at loop BCE hoisting,
 ;; (5) inline HAMT root probe (RIP-relative hash seed + popcnt) for i64 and short-string map-get, plus
 ;;     LICM hoisting of pure vector length and vector sum loads outside tight read-only loops.
@@ -72,7 +73,7 @@
       (and (has-str ru16v "movzwq") (not (has-str ru16v "movswq")))
       (and (has-str rbe "bswap") (has-str sww "bswap") (has-str swp "bswap")
            (not (has-str usw32 "bswap")) (not (has-str usw16 "bswap")))
-      (or (has-str pwf-air "pwfc-") (has-str pwf-air "wide-mixed__pwf"))
+      (or (has-str pwf-air "pwfc-") (has-str pwf-air "wide-mixed__pwf") (has-str pwf-air "lv-wdisp"))
       (has-str bce-air "_lvd0")
       (and (has-str gfix "popcnt") (has-str gfix "(%rip)") (has-str gfix "rt_b_map_get_id_sub"))
       (and (has-str gstr "popcnt") (has-str gstr "(%rip)") (has-str gstr "rt_b_map_get_str_sub")

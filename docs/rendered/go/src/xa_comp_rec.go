@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 266 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2846,19 +2846,23 @@ func xaAirPtwCollectDeadf(sites any, preds any, acc any) any {
 	}
 }
 
-// Collect cold 4-inst fbox fail blocks belonging strictly to recognized sites whose vector & kind match.
+// Collect all paramless cold 4-inst fbox blocks across `blocks[b..nb)` (verified strictly in `xa-air-ptw-xfer-insts`).
 // local
-func xaAirPtwCollectFbox(sites any, blocks any, acc any) any {
-	if (sites == nil) {
+func xaAirPtwCollectFboxBlks(blocks any, b int64, nb int64, uses any, acc any) any {
+	if (b >= nb) {
 		return acc
 	} else {
-		s := alHead(sites)
-		f := nth(3, s)
-		m := xaAirPtwMatchFboxCold(alVecRef(blocks, f))
-		return xaAirPtwCollectFbox(
-			alTail(sites),
+		blk := alVecRef(blocks, b)
+		m := func() any { if (alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold")) && (xaAirBlkParams(blk) == nil)) { return xaAirPtwMatchFboxCold(blk) }; return nil }()
+		ok := ((!(m == nil)) &&
+			(xaAirIpaGetCnt(uses, nth(7, m)) == 2) &&
+			(xaAirIpaGetCnt(uses, nth(8, m)) == 1))
+		return xaAirPtwCollectFboxBlks(
 			blocks,
-			func() any { if ((!(m == nil)) && alEq(nth(0, m), nth(5, s)) && alEqual(xaAirPwfVar(nth(1, m)), nth(4, s))) { return alPut(acc, f, true) }; return acc }(),
+			alWrap((b + 1)),
+			nb,
+			uses,
+			func() any { if alTruthy(ok) { return alPut(acc, b, true) }; return acc }(),
 		)
 	}
 }
@@ -3101,7 +3105,7 @@ func xaAirPtwAnalyzeFn(fn any, allNames any) any {
 				return nil
 			} else {
 				deadf := xaAirPtwCollectDeadf(sites, preds, map[any]any{})
-				fboxm := xaAirPtwCollectFbox(sites, blocks, map[any]any{})
+				fboxm := xaAirPtwCollectFboxBlks(blocks, 0, nb, uses, map[any]any{})
 				sr := xaAirPtwScanBlks(blocks, 0, nb, deadf, fboxm, nil)
 				if (!alTruthy(alHead(sr))) {
 					return nil
@@ -3290,6 +3294,12 @@ func xaAirPtwXferInsts(insts any, i any, n any, st any, cands any, roFns any, re
 					return alPut(st, dst, vk)
 				}
 			}()
+			return xaAirPtwXferInsts(insts, alWrap((i + 1)), n, st1, cands, roFns, retp)
+		} else if (alEqual(op, "l.select") && (xaListLen(args) == 3) && (!(dst == nil))) {
+			va := xaAirPwfVar(nth(1, args))
+			vb := xaAirPwfVar(nth(2, args))
+			mv := func() any { if ((va == nil) || (vb == nil)) { return nil }; return xaAirPtwMeetVal(alGet(st, va), alGet(st, vb)) }()
+			st1 := func() any { if (mv == nil) { return xaAirPwfKill(st, dst) }; return alPut(st, dst, mv) }()
 			return xaAirPtwXferInsts(insts, alWrap((i + 1)), n, st1, cands, roFns, retp)
 		} else if alEqual(op, "call") {
 			cn := alStr(xaAirVOpArg1(alHead(args)))
@@ -5114,10 +5124,10 @@ func xaAirPtwB0KindOkP(rec any, pname any, pk any, exits any) any {
 	}
 }
 
-// Inside a `<fn>__pwf` twin's `lv-wdisp` loop-versioning dispatch block, fold `l.tc.load sandbox` to `0` and
-// `(call.rt rt_w1d_vec_writable (l.sub (l.val.bits V) 5))` to `1` when `V` is proven writable at block entry (`b-st`).
+// Inside a `<fn>__pwf` twin block with non-empty proven entry state `b-st`, fold `rt_w1d_vec_writable(V - 5)` to `1`
+// for proven `V` (and in `lv-wdisp` blocks fold `l.tc.load sandbox` to `0`; elsewhere fold `(l.ne sb 2)` to `true`).
 // local
-func xaAirPtwElideWdispInsts(insts any, i any, n any, bSt any, bitsM any, obM any, acc any) any {
+func xaAirPtwElideWdispInsts(insts any, i any, n any, bSt any, wdispP any, bitsM any, obM any, sbM any, acc any) any {
 	if (i >= n) {
 		return xaAirListToVec(reverse(acc))
 	} else {
@@ -5147,14 +5157,32 @@ func xaAirPtwElideWdispInsts(insts any, i any, n any, bSt any, bitsM any, obM an
 				return obM
 			}
 		}()
+		isSb := (alEqual(op, "l.tc.load") &&
+			(xaListLen(args) == 2) &&
+			alEqual(nth(1, args), []any{alSym("imm-sym"), "sandbox"}) &&
+			(!(dst == nil)))
+		sbM1 := func() any { if alTruthy(isSb) { return alPut(sbM, dst, true) }; return sbM }()
+		st1 := xaAirPtwColdStepSt(ins, bSt)
 		nins := func() any {
-			if (alEqual(op, "l.tc.load") &&
-				(xaListLen(args) == 2) &&
-				alEqual(nth(1, args), []any{alSym("imm-sym"), "sandbox"}) &&
-				(!(dst == nil))) {
+			if (alTruthy(isSb) && alTruthy(wdispP) && (alLen(bSt) > 0)) {
 				return xaAirMkInst(
 					xaAirInstDsts(ins),
 					"l.add",
+					[]any{[]any{alSym("imm-i"), 0}, []any{alSym("imm-i"), 0}},
+					nil,
+					nil,
+					nil,
+				)
+			} else if (alEqual(op, "l.ne") &&
+				(xaListLen(args) == 2) &&
+				(!(dst == nil)) &&
+				alEqual(nth(1, args), []any{alSym("imm-i"), 2}) &&
+				(!(xaAirPwfVar(alHead(args)) == nil)) &&
+				alHas(sbM1, xaAirPwfVar(alHead(args))) &&
+				(alLen(bSt) > 0)) {
+				return xaAirMkInst(
+					xaAirInstDsts(ins),
+					"l.eq",
 					[]any{[]any{alSym("imm-i"), 0}, []any{alSym("imm-i"), 0}},
 					nil,
 					nil,
@@ -5181,35 +5209,139 @@ func xaAirPtwElideWdispInsts(insts any, i any, n any, bSt any, bitsM any, obM an
 				return ins
 			}
 		}()
-		return xaAirPtwElideWdispInsts(insts, alWrap((i + 1)), n, bSt, bitsM1, obM1, alCons(nins, acc))
+		return xaAirPtwElideWdispInsts(
+			insts,
+			alWrap((i + 1)),
+			n,
+			st1,
+			wdispP,
+			bitsM1,
+			obM1,
+			sbM1,
+			alCons(nins, acc),
+		)
 	}
 }
 
-// Apply `xa-air-ptw-elide-wdisp-insts` to every `lv-wdisp` block of a `<fn>__pwf` twin.
+// True when any instruction in `insts[i..n)` still calls `rt_w1d_vec_writable`.
 // local
-func xaAirPtwElideLvWdisp(blocks any, i any, nb any, nst any, acc any) any {
-	if (i >= nb) {
+func xaAirPtwInstsHasWrP(insts any, i int64, n int64) any {
+	if (i >= n) {
+		return nil
+	} else if alTruthy(func() any {
+		in0 := xaAirVInstAt(insts, i)
+		return (alEqual(xaAirPwfOp(in0), "call.rt") &&
+			alEqual(xaAirVCalleeName(xaAirInstArgs(in0)), "rt_w1d_vec_writable"))
+	}()) {
+		return true
+	} else {
+		return xaAirPtwInstsHasWrP(insts, alWrap((i + 1)), n)
+	}
+}
+
+// Remove `tag` from attribute list `attrs`.
+// local
+func xaAirPtwDropAttr(attrs any, tag any, acc any) any {
+	if (attrs == nil) {
+		return reverse(acc)
+	} else if alEqual(alHead(attrs), tag) {
+		return xaAirPtwDropAttr(alTail(attrs), tag, acc)
+	} else {
+		return xaAirPtwDropAttr(alTail(attrs), tag, alCons(alHead(attrs), acc))
+	}
+}
+
+// Strip stale `"lv-wfh"` from all blocks of a `<fn>__pwf` twin once zero `"lv-wdisp"` blocks remain.
+// local
+func xaAirPtwStripWfh(blks any, acc any) any {
+	if (blks == nil) {
 		return xaAirListToVec(reverse(acc))
 	} else {
-		blk := alVecRef(blocks, i)
-		bSt := func() any { if alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "lv-wdisp")) { return alGet(nst, xaAirBlkName(blk)) }; return nil }()
+		blk := alHead(blks)
+		at := xaAirBlkAttrs(blk)
 		nblk := func() any {
-			if (bSt == nil) {
-				return blk
-			} else {
-				insts := xaAirBlkInsts(blk)
+			if alTruthy(xaAirVHasAttrP(at, "lv-wfh")) {
 				return xaAirMkBlk(
 					xaAirBlkId(blk),
 					xaAirBlkName(blk),
 					xaAirBlkParams(blk),
-					xaAirPtwElideWdispInsts(insts, 0, xaAirVNinsts(insts), bSt, map[any]any{}, map[any]any{}, nil),
+					xaAirBlkInsts(blk),
 					xaAirBlkTerm(blk),
-					xaAirBlkAttrs(blk),
+					xaAirPtwDropAttr(at, "lv-wfh", nil),
+				)
+			} else {
+				return blk
+			}
+		}()
+		return xaAirPtwStripWfh(alTail(blks), alCons(nblk, acc))
+	}
+}
+
+// Apply `xa-air-ptw-elide-wdisp-insts` to every block of a `<fn>__pwf` twin with non-empty entry proof `b-st`,
+// dropping `"lv-wdisp"` once all `rt_w1d_vec_writable` probes are folded away (and `"lv-wfh"` when none remain).
+// local
+func xaAirPtwElideLvWdispLoop(blocks any, i any, nb any, nst any, anyWdisp any, acc any) any {
+	if (i >= nb) {
+		if alTruthy(anyWdisp) {
+			return xaAirListToVec(reverse(acc))
+		} else {
+			return xaAirPtwStripWfh(reverse(acc), nil)
+		}
+	} else {
+		blk := alVecRef(blocks, i)
+		at := xaAirBlkAttrs(blk)
+		bSt := alGet(nst, xaAirBlkName(blk))
+		wdispP := xaAirVHasAttrP(at, "lv-wdisp")
+		nblk := func() any {
+			if ((bSt == nil) || (alLen(bSt) == 0)) {
+				return blk
+			} else {
+				insts := xaAirBlkInsts(blk)
+				nins := xaAirPtwElideWdispInsts(
+					insts,
+					0,
+					xaAirVNinsts(insts),
+					bSt,
+					wdispP,
+					map[any]any{},
+					map[any]any{},
+					map[any]any{},
+					nil,
+				)
+				dropWd := alAnd(
+					wdispP,
+					func() any {
+						return (!(alTruthy(xaAirPtwInstsHasWrP(nins, 0, xaAirVNinsts(nins)))))
+					},
+				)
+				nat := func() any { if alTruthy(dropWd) { return xaAirPtwDropAttr(at, "lv-wdisp", nil) }; return at }()
+				return xaAirMkBlk(
+					xaAirBlkId(blk),
+					xaAirBlkName(blk),
+					xaAirBlkParams(blk),
+					nins,
+					xaAirBlkTerm(blk),
+					nat,
 				)
 			}
 		}()
-		return xaAirPtwElideLvWdisp(blocks, alWrap((i + 1)), nb, nst, alCons(nblk, acc))
+		stillWd := xaAirVHasAttrP(xaAirBlkAttrs(nblk), "lv-wdisp")
+		return xaAirPtwElideLvWdispLoop(
+			blocks,
+			alWrap((i + 1)),
+			nb,
+			nst,
+			alOr(anyWdisp, func() any { return stillWd }),
+			alCons(nblk, acc),
+		)
 	}
+}
+
+// Elide proven `rt_w1d_vec_writable` and `sandbox != 2` checks across `<fn>__pwf` twin blocks and drop stale `lv-wdisp`/`lv-wfh`.
+// local
+func xaAirPtwElideLvWdisp(blocks any, i any, nb any, nst any, acc any) any {
+	_ = acc
+	return xaAirPtwElideLvWdispLoop(blocks, i, nb, nst, nil, nil)
 }
 
 // local
@@ -5280,11 +5412,37 @@ func xaAirPtwBuildTwin(rec any, twins any, conv any, roFns any, retp any) any {
 		xaAirPtwTwinAttrs(xaAirFnAttrs(fn), nil),
 	)
 	tfn1 := xaAirOptLCfgDce(xaAirOptRebuildFn(tfn0, bv3))
-	nst := func() any { if alTruthy(alHead(vr)) { return xaAirPtwNameExits(blocks0, 0, nb, nth(2, vr), map[any]any{}) }; return map[any]any{} }()
+	est := func() any { if alTruthy(alHead(vr)) { return xaAirPtwSeedEst(alVecRef(rec, 1), sk, map[any]any{}) }; return map[any]any{} }()
+	nst := func() any {
+		if alTruthy(alHead(vr)) {
+			return xaAirPtwNameEntries(
+				blocks0,
+				0,
+				nb,
+				alVecRef(rec, 8),
+				nth(2, vr),
+				est,
+				alVecRef(rec, 9),
+				map[any]any{},
+			)
+		} else {
+			return map[any]any{}
+		}
+	}()
 	b1 := xaAirFnBlocks(tfn1)
 	b1b := xaAirPtwElideLvWdisp(b1, 0, alLen(b1), nst, nil)
 	uses1 := xaAirPwfUses(b1b, 0, alLen(b1b), map[any]any{})
-	b2 := xaAirPtwInlineColdBlks(b1b, 0, alLen(b1b), nst, uses1, nil, nil)
+	b2 := xaAirPtwInlineColdBlksEx(
+		b1b,
+		0,
+		alLen(b1b),
+		nst,
+		uses1,
+		xaAirPtwFixwordVt(b1b, 0, alLen(b1b), xaAirFnValtbl(tfn1)),
+		"ptw_",
+		nil,
+		nil,
+	)
 	tfn2 := xaAirOptLFnCore(xaAirOptRebuildFn(tfn1, b2))
 	return xaAirOptLCfgDce(xaAirOptBwFn(xaAirOptLicmFn(xaAirOptLFnCore(xaAirOptLCfgDce(tfn2)))))
 }
@@ -5731,26 +5889,42 @@ func xaAirOptLoopShortTripP(lim any, iv any, fx_2 any, c int64, mt int64) any {
 	}
 }
 
-// Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
+// Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions (plus root exit-allocating twins).
 func xaAirPtwModPass(fns any, modData any) any {
 	allNames := xaBeWasmFnNameSet(fns, map[any]any{})
 	roFns := xaAirPtwCollectLeafs(fns, xaAirPwfRoFns(fns, map[any]any{}))
 	c0 := xaAirPtwCollect(fns, allNames, map[any]any{})
-	if (alLen(c0) == 0) {
-		return fns
-	} else {
-		c1 := xaAirPtwPropKinds(c0, 6)
-		retp0 := xaAirPtwInitRetp(mapKeys(c1), c1, map[any]any{})
-		gp := xaAirPtwGfpPair(c1, roFns, retp0, 12)
-		conv := alHead(gp)
-		retp := alTail(gp)
-		called := xaAirPtwCalledSet(mapKeys(conv), conv, map[any]any{})
-		twins := xaAirPtwSelectTwins(mapKeys(conv), conv, called, map[any]any{})
-		if (alLen(twins) == 0) {
-			return fns
+	gp := func() any {
+		if (alLen(c0) == 0) {
+			return alCons(map[any]any{}, map[any]any{})
 		} else {
-			return xaAirPtwApplyFns(fns, twins, conv, roFns, retp, nil, nil)
+			c1 := xaAirPtwPropKinds(c0, 6)
+			retp0 := xaAirPtwInitRetp(mapKeys(c1), c1, map[any]any{})
+			return xaAirPtwGfpPair(c1, roFns, retp0, 12)
 		}
+	}()
+	conv := alHead(gp)
+	retp := alTail(gp)
+	twins := func() any {
+		if (alLen(conv) == 0) {
+			return map[any]any{}
+		} else {
+			return xaAirPtwSelectTwins(
+				mapKeys(conv),
+				conv,
+				xaAirPtwCalledSet(mapKeys(conv), conv, map[any]any{}),
+				map[any]any{},
+			)
+		}
+	}()
+	extTc := func() any { if (alLen(conv) == 0) { return map[any]any{} }; return xaAirPtwExtTcSet(conv, roFns, map[any]any{}, 16) }()
+	renv := []any{twins, roFns, retp, extTc}
+	roots := xaAirPtwRootCollect(fns, allNames, renv, map[any]any{})
+	f1 := func() any { if (alLen(twins) == 0) { return fns }; return xaAirPtwApplyFns(fns, twins, conv, roFns, retp, nil, nil) }()
+	if (alLen(roots) == 0) {
+		return f1
+	} else {
+		return xaAirPtwRootApply(f1, roots, renv, nil, nil)
 	}
 }
 

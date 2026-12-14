@@ -4347,7 +4347,8 @@ private func xaAirR2uBodyOkInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ coldT
             op == "h.arena.enter" ||
             op == "h.arena.exit" ||
             op == "h.catch.enter" ||
-            op == "h.catch.exit") {
+            op == "h.catch.exit" ||
+            (Int64(op.count) >= 2 && (stringEqAt(op, 0, "v.")) != nil)) {
             return nil
         } else {
             return xaAirR2uBodyOkInsts(insts, i + 1, n, coldTrapP, xaAirOptLoopDset(xaAirInstDsts(ins), defset))

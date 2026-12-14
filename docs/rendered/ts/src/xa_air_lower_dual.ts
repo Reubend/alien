@@ -4384,7 +4384,8 @@ function xaAirR2uBodyOkInsts(insts: readonly unknown[], i: bigint, n: bigint, co
       al_equal(op, "h.arena.enter") ||
       al_equal(op, "h.arena.exit") ||
       al_equal(op, "h.catch.enter") ||
-      al_equal(op, "h.catch.exit"))) {
+      al_equal(op, "h.catch.exit") ||
+      ((al_len(op) >= 2n) && al_truthy(stringEqAt(op, 0n, "v."))))) {
       return null;
     } else {
       return xaAirR2uBodyOkInsts(insts, al_wrap((i + 1n)), n, coldTrapP, xaAirOptLoopDset(xaAirInstDsts(ins), defset));

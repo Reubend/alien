@@ -4931,7 +4931,8 @@ private fun xaAirR2uBodyOkInsts(insts: List<Any?>, i: Long, n: Long, coldTrapP: 
             op == "h.arena.enter" ||
             op == "h.arena.exit" ||
             op == "h.catch.enter" ||
-            op == "h.catch.exit") {
+            op == "h.catch.exit" ||
+            (op.length >= 2L && (stringEqAt(op, 0L, "v.")) != null)) {
             return null
         } else {
             return xaAirR2uBodyOkInsts(insts, i + 1L, n, coldTrapP, xaAirOptLoopDset(xaAirInstDsts(ins), defset))

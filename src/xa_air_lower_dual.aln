@@ -2645,7 +2645,8 @@
       (if (or (equal op "l.alloc") (equal op "l.alloc.clo") (equal op "call.ind")
               (and (equal op "call.rt") (not cold-trap-p))
               (equal op "h.case") (equal op "h.arena.enter") (equal op "h.arena.exit")
-              (equal op "h.catch.enter") (equal op "h.catch.exit"))
+              (equal op "h.catch.enter") (equal op "h.catch.exit")
+              (and (fx>= (len op) 2) (string-eq-at op 0 "v.")))
         nil
         (xa-air-r2u-body-ok-insts insts (fx+ i 1) n cold-trap-p (xa-air-opt-loop-dset (xa-air-inst-dsts ins) defset))))))
 

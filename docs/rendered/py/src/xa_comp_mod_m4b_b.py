@@ -2738,7 +2738,7 @@ def xa_air_opt_l_op_const_i64_x(opnd, ci64_m, valtbl, blocks):
     else:
         return None
 
-# Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
+# Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
 def xa_air_opt_l_sr_overflow(insts: list[Any], i: int, n: int, valtbl, blocks, tag0_m, ci64_m, cb1_m, not_b1_m, def_m, subst, ext1, tmp_id, acc, chg, acc_keep, nchg_keep, opstr, args, d0, dsts, ins, fit61_m, alloc_m, fstore1):
     a0 = nth(0, args)
     a1 = nth(1, args)
@@ -2754,6 +2754,19 @@ def xa_air_opt_l_sr_overflow(insts: list[Any], i: int, n: int, valtbl, blocks, t
                 (al_bool((not (cb is None))) and al_bool(al_num_eq(tail(cb), 0)))
             )
         )
+    )
+    both_res = (
+        (
+            lambda r:
+                (r if al_truthy(xa_air_l_fixnum_fits(r)) else None)
+        )(((tail(ca) + tail(cb)) if al_equal(opstr, "l.add.ovf") else (tail(ca) - tail(cb))))
+        if ((not (d1 is None)) and
+            (not (ca is None)) and
+            (not (cb is None)) and
+            (al_equal(opstr, "l.add.ovf") or al_equal(opstr, "l.sub.ovf")) and
+            al_truthy(xa_air_l_fixnum_fits(tail(ca))) and
+            al_truthy(xa_air_l_fixnum_fits(tail(cb))))
+        else None
     )
     add0_op = (None if (d1 is None) else (a1 if (al_equal(opstr, "l.add.ovf") and (not (ca is None)) and al_num_eq(tail(ca), 0)) else (a0 if ((al_equal(opstr, "l.add.ovf") or al_equal(opstr, "l.sub.ovf")) and
         (not (cb is None)) and
@@ -2771,6 +2784,24 @@ def xa_air_opt_l_sr_overflow(insts: list[Any], i: int, n: int, valtbl, blocks, t
             not_b1_m,
             def_m,
             map_put(subst, d0, [sym("imm-i"), 0]),
+            [map_put(fit61_m, d0, True), alloc_m, fstore1],
+            tmp_id,
+            xa_air_opt_l_sr_acc(insts, i, ins, acc, chg, True),
+            True
+        )
+    elif (not (both_res is None)):
+        return xa_air_opt_l_sr_insts(
+            insts,
+            al_wrap((i + 1)),
+            n,
+            valtbl,
+            blocks,
+            (map_put(tag0_m, d0, True) if al_num_eq((both_res & 7), 0) else tag0_m),
+            map_put(ci64_m, d0, both_res),
+            map_put(cb1_m, d1, sym("false")),
+            not_b1_m,
+            def_m,
+            map_put(subst, d0, [sym("imm-i"), both_res]),
             [map_put(fit61_m, d0, True), alloc_m, fstore1],
             tmp_id,
             xa_air_opt_l_sr_acc(insts, i, ins, acc, chg, True),

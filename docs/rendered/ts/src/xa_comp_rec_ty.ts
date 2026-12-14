@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 240 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 243 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1645,19 +1645,75 @@ function xaAirPtwParamFactsOkP(fs: unknown): unknown {
   }
 }
 
-/** Multi-param PTW helpers shared with `xa_comp_rec.aln`. */
-export function xaAirPtwPickParams(params: unknown, idx: unknown, limit: unknown, acc: unknown): unknown {
-  if (((params === null) || (limit <= 0n))) {
-    return reverse(acc);
+/** True when fact list `fs` carries an explicit packed-vector `(kind ...)` fact. */
+// local
+function xaAirPtwParamHasPvecKindP(fs: unknown): unknown {
+  if ((fs === null)) {
+    return null;
+  } else if ((pairp(head(fs)) && al_equal(al_str(head(head(fs))), "kind") && pairp(tail(head(fs))))) {
+    const k = al_str(nth(1n, head(fs)));
+    return (
+      al_equal(k, "f64-vec") ||
+      (
+        al_equal(k, "f32-vec") ||
+        (
+          al_equal(k, "i64-vec") ||
+          (al_equal(k, "i32-vec") || (al_equal(k, "u8-vec") || al_equal(k, "strbuf")))
+        )
+      )
+    );
+  } else {
+    return xaAirPtwParamHasPvecKindP(tail(fs));
+  }
+}
+
+/** Partition eligible `val` params into `(kind-annotated-rev . unannotated-rev)` in parameter order. */
+// local
+function xaAirPtwPickPart(params: unknown, idx: bigint, kacc: unknown, uacc: unknown): unknown {
+  if ((params === null)) {
+    return cons(reverse(kacc), reverse(uacc));
   } else {
     const p = head(params);
-    if ((al_equal(al_str(xaAirVParamType(p)), "val") &&
-      al_truthy(xaAirPtwParamFactsOkP(xaAirVParamFacts(p))))) {
-      return xaAirPtwPickParams(tail(params), al_wrap((idx + 1n)), al_wrap((limit - 1n)), cons(cons(idx, xaAirVParamName(p)), acc));
+    const fs = xaAirVParamFacts(p);
+    const ok = (al_equal(al_str(xaAirVParamType(p)), "val") ? xaAirPtwParamFactsOkP(fs) : null);
+    if ((!al_truthy(ok))) {
+      return xaAirPtwPickPart(tail(params), al_wrap((idx + 1n)), kacc, uacc);
     } else {
-      return xaAirPtwPickParams(tail(params), al_wrap((idx + 1n)), limit, acc);
+      const ent = cons(idx, xaAirVParamName(p));
+      if (al_truthy(xaAirPtwParamHasPvecKindP(fs))) {
+        return xaAirPtwPickPart(tail(params), al_wrap((idx + 1n)), cons(ent, kacc), uacc);
+      } else {
+        return xaAirPtwPickPart(tail(params), al_wrap((idx + 1n)), kacc, cons(ent, uacc));
+      }
     }
   }
+}
+
+/** Merge two ascending-by-index param lists `a` and `b` in ascending parameter-index order. */
+// local
+function xaAirPtwPickMerge(a: unknown, b: unknown, acc: unknown): unknown {
+  if ((a === null)) {
+    return xaRevPrepend(acc, b);
+  } else if ((b === null)) {
+    return xaRevPrepend(acc, a);
+  } else if ((head(head(a)) < head(head(b)))) {
+    return xaAirPtwPickMerge(tail(a), b, cons(head(a), acc));
+  } else {
+    return xaAirPtwPickMerge(a, tail(b), cons(head(b), acc));
+  }
+}
+
+/**
+ * Multi-param PTW param picker: prioritizes explicit packed-vector `(kind ...)` params over unannotated `val` params
+ * (such as `bool`) before applying `limit`, keeping the selected list in ascending parameter-index order.
+ */
+export function xaAirPtwPickParams(params: unknown, idx: unknown, limit: unknown, acc: unknown): unknown {
+  const _ = acc;
+  const pr = xaAirPtwPickPart(params, idx, null, null);
+  const ks = xaAirPtwTakeN(head(pr), limit, null);
+  const rem = al_wrap((limit - xaListLen(ks)));
+  const us = ((rem > 0n) ? xaAirPtwTakeN(tail(pr), rem, null) : null);
+  return xaAirPtwPickMerge(ks, us, null);
 }
 
 /** Extract kind symbol and object-provenance root from a PTW state entry `(kind . root)` (or nil). */
@@ -1727,6 +1783,16 @@ function xaAirPtwLocalXfer(insts: unknown, i: unknown, n: unknown, st: unknown):
       const v = (pairp(args) ? xaAirPwfVar(head(args)) : null);
       const vk = ((v === null) ? null : (st.get(v) ?? null));
       const st1 = ((dst === null) ? st : ((vk === null) ? xaAirPwfKill(st, dst) : mapPut(st, dst, vk)));
+      return xaAirPtwLocalXfer(insts, al_wrap((i + 1n)), n, st1);
+    } else if ((al_equal(op, "l.select") && (xaListLen(args) === 3n) && (!(dst === null)))) {
+      const va = xaAirPwfVar(nth(1n, args));
+      const vb = xaAirPwfVar(nth(2n, args));
+      const mv = (
+        ((va === null) || (vb === null))
+          ? null
+          : xaAirPtwMeetVal((st.get(va) ?? null), (st.get(vb) ?? null))
+      );
+      const st1 = ((mv === null) ? xaAirPwfKill(st, dst) : mapPut(st, dst, mv));
       return xaAirPtwLocalXfer(insts, al_wrap((i + 1n)), n, st1);
     } else if ((al_equal(op, "call.rt") && al_truthy(xaAirPtwFbipRtP(xaAirVCalleeName(args))))) {
       const fk = xaAirPwfRtKind(xaAirVCalleeName(args));

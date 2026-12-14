@@ -5174,7 +5174,8 @@ func xaAirR2uBodyOkInsts(insts []any, i int64, n int64, coldTrapP any, defset an
 			alEqual(op, "h.arena.enter") ||
 			alEqual(op, "h.arena.exit") ||
 			alEqual(op, "h.catch.enter") ||
-			alEqual(op, "h.catch.exit")) {
+			alEqual(op, "h.catch.exit") ||
+			((alLen(op) >= 2) && alTruthy(stringEqAt(op, 0, "v.")))) {
 			return nil
 		} else {
 			return xaAirR2uBodyOkInsts(

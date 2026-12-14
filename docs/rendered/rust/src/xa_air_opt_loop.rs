@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 254 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 255 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2179,7 +2179,7 @@ pub fn xa_air_opt_loop_bce_cond_ex(cks: Val, fcks: Val, wf: Val, lp: Val, iv: Va
     let c = iv[5];
     let b0 = xa_air_opt_loop_b0_lp(lp, iv, dk, xa_air_opt_loop_ms(dk[3]), fx);
     let ml = xa_air_opt_loop_mat(iv[4], lp, fx, am, tail(b0), 0);
-    let mt = (if ((xa_list_len(cks) >= 4) || ((!wf.is_none()) && (xa_list_len(nth(0, wf)) >= 4))) { 3 } else { (if al_truthy(&(xa_air_opt_loop_low_mt_p(cks, wf, lp, iv, fx))) { 2 } else { 8 }) });
+    let mt = (if ((!wf.is_none()) && cks.is_none() && fcks.is_none()) { 1 } else { (if (!wf.is_none()) { 2 } else { (if (xa_list_len(cks) >= 4) { 3 } else { (if al_truthy(&(xa_air_opt_loop_low_mt_p(cks, wf, lp, iv, fx))) { 2 } else { 8 }) }) }) });
     let le = if ml.is_none() {
         None
     } else {
@@ -2715,14 +2715,15 @@ pub fn xa_air_opt_loop_bce(fn_: Val, fx: Val, lp: Val, iv: Val) -> Val {
     xa_air_opt_loop_bce_n(fn_, fx, lp, iv, 1)
 }
 
-/// Loop BCE/FFI/writable versioning of one canonical loop with at least `mn` bounds or FFI guards, or (when `mn == 1`)
-/// a hoistable writable-setter plan (`wf`) even after `(len-is N)` folded away all bounds checks.
+/// Loop BCE/FFI/writable versioning of one canonical loop with at least `mn` bounds/FFI/writable guards, or (when
+/// `mn == 1`) any hoistable writable-setter plan (`wf`) even after `(len-is N)` folded away all bounds checks.
 pub fn xa_air_opt_loop_bce_n(fn_: Val, fx: Val, lp: Val, iv: Val, mn: i64) -> Val {
     let cks = xa_air_opt_loop_checks(lp[2], lp, iv, fx, None);
     let fcks = xa_air_opt_loop_ffi_checks(lp[2], lp, iv, fx, None);
     let nck = al_wrap((xa_list_len(cks) + xa_list_len(fcks)));
-    let wf0 = (if ((nck < mn) && (mn == 1)) { xa_air_opt_loop_wf_plan(fx, lp, iv, cks, fcks) } else { None });
-    if ((nck < mn) && wf0.is_none()) {
+    let wf0 = (if (nck < mn) { xa_air_opt_loop_wf_plan(fx, lp, iv, cks, fcks) } else { None });
+    let wf_ok = ((!wf0.is_none()) && ((mn == 1) || (al_wrap((nck + xa_list_len(nth(0, wf0)))) >= mn)));
+    if ((nck < mn) && (!al_truthy(&(wf_ok)))) {
         None
     } else {
         let rg = xa_air_opt_loop_region(lp, fx);
@@ -2732,14 +2733,14 @@ pub fn xa_air_opt_loop_bce_n(fn_: Val, fx: Val, lp: Val, iv: Val, mn: i64) -> Va
             if (xa_list_len(fcks) >= 2) {
                 true
             } else {
-                (if (!wf0.is_none()) { true } else { xa_air_opt_loop_has_clen_p(cks) })
+                (if al_truthy(&(wf_ok)) { wf_ok } else { xa_air_opt_loop_has_clen_p(cks) })
             }
         };
         let lc = xa_air_opt_loop_lcssa(lp, iv, fx, rg, HashMap::new(), multi_ok);
         if al_eq(lc, sym("no")) {
             None
         } else {
-            let wf = (if (!wf0.is_none()) { wf0 } else { xa_air_opt_loop_wf_plan(fx, lp, iv, cks, fcks) });
+            let wf = (if al_truthy(&(wf_ok)) { wf0 } else { xa_air_opt_loop_wf_plan(fx, lp, iv, cks, fcks) });
             let dk = xa_air_opt_loop_disp(lp, fx, tail(lc));
             let cr = xa_air_opt_loop_bce_cond_ex(cks, fcks, wf, lp, iv, fx, dk, true);
             if cr.is_none() {
@@ -3117,45 +3118,59 @@ pub fn xa_air_opt_loop_bce_apply(fn_: Val, fx: Val, lp: Val, iv: Val, cks: Val, 
     let cb2 = xa_air_opt_loop_force(cb1, iv[9], blocks, bmap, 2);
     let hn = lp[5];
     let fh = bmap.get(hn);
-    let cb3a = if wf.is_none() {
+    let cb3a0 = if wf.is_none() {
         cb2
     } else {
-        xa_air_opt_loop_mark_fh(xa_air_opt_loop_wf_force(nth(0, wf), cb2, blocks, bmap, nth(3, wf)), fh)
+        xa_air_opt_loop_wf_expand_clone(
+            xa_air_opt_loop_wf_force(nth(0, wf), cb2, blocks, bmap, nth(3, wf)),
+            wf,
+            lp,
+            fx,
+            blocks,
+            bmap,
+            cl[2],
+            cl[3]
+        )
     };
-    let cb3b = xa_air_opt_loop_eq_to_u(cb3a, lp, iv, dk, fx, blocks, bmap, cl[2]);
-    let cb3c = xa_air_opt_loop_fold_iv_sar(cb3b, fh, iv, fn_, fx, rids, bmap, cl[3]);
-    let cb3d = xa_air_opt_loop_fold_cks_sar(cb3c, fh, bmap.get(nth(1, iv[6])), cks, cl[2], fx);
-    let cb3 = xa_air_opt_loop_tag_bce_fh(cb3d, fh, None);
-    let dps = xa_air_sroa_param_vars(dk[1], None);
-    let sp = xa_air_opt_loop_split(reverse(ms[0]), cr[2], None);
-    let tn = xa_air_opt_loop_fresh_blk(dk[0], "_t", 0, fx[1], cl[3]);
-    let d0 = xa_air_mk_blk(
-        -1,
-        dk[0],
-        dk[1],
-        xa_air_list_to_vec(head(sp)),
-        xa_air_mk_term(
-            "br",
-            vec![cr[1], vec![sym("blk-ref"), hn, dps], vec![sym("blk-ref"), tn, None]],
-            None,
-            None
-        ),
+    if al_eq(cb3a0, sym("fail")) {
         None
-    );
-    let d1 = xa_air_mk_blk(
-        -1,
-        tn,
-        None,
-        xa_air_list_to_vec(tail(sp)),
-        xa_air_mk_term(
-            "br",
-            vec![cr[0], vec![sym("blk-ref"), fh, dps], vec![sym("blk-ref"), hn, dps]],
-            None,
+    } else {
+        let cb3a = (if wf.is_none() { cb3a0 } else { xa_air_opt_loop_mark_fh(cb3a0, fh) });
+        let cb3b = xa_air_opt_loop_eq_to_u(cb3a, lp, iv, dk, fx, blocks, bmap, cl[2]);
+        let cb3c = xa_air_opt_loop_fold_iv_sar(cb3b, fh, iv, fn_, fx, rids, bmap, cl[3]);
+        let cb3d = xa_air_opt_loop_fold_cks_sar(cb3c, fh, bmap.get(nth(1, iv[6])), cks, cl[2], fx);
+        let cb3 = xa_air_opt_loop_tag_bce_fh(cb3d, fh, None);
+        let dps = xa_air_sroa_param_vars(dk[1], None);
+        let sp = xa_air_opt_loop_split(reverse(ms[0]), cr[2], None);
+        let tn = xa_air_opt_loop_fresh_blk(dk[0], "_t", 0, fx[1], cl[3]);
+        let d0 = xa_air_mk_blk(
+            -1,
+            dk[0],
+            dk[1],
+            xa_air_list_to_vec(head(sp)),
+            xa_air_mk_term(
+                "br",
+                vec![cr[1], vec![sym("blk-ref"), hn, dps], vec![sym("blk-ref"), tn, None]],
+                None,
+                None
+            ),
             None
-        ),
-        (if wf.is_none() { None } else { vec!["lv-wdisp"] })
-    );
-    cons(xa_air_opt_loop_assemble(fn_, fx, lp, rm, cons(d0, cons(d1, cb3)), dk[0]), vec![hn, fh])
+        );
+        let d1 = xa_air_mk_blk(
+            -1,
+            tn,
+            None,
+            xa_air_list_to_vec(tail(sp)),
+            xa_air_mk_term(
+                "br",
+                vec![cr[0], vec![sym("blk-ref"), fh, dps], vec![sym("blk-ref"), hn, dps]],
+                None,
+                None
+            ),
+            (if wf.is_none() { None } else { vec!["lv-wdisp"] })
+        );
+        cons(xa_air_opt_loop_assemble(fn_, fx, lp, rm, cons(d0, cons(d1, cb3)), dk[0]), vec![hn, fh])
+    }
 }
 
 /// True when `rtn` names a packed setter routine (`rt_fbip_*_vec_set`, `rt_b_*_vec_set` of the five packed kinds): it
@@ -3513,9 +3528,8 @@ pub fn xa_air_opt_loop_hdrop(sites: Val, blocks: Val, uses: Val, m: Val) -> Val 
     }
 }
 
-/// Writable-versioning plan (sites hps fmap hdrop) of a loop with bounds checks `cks`, or nil (see the section
-/// header): the body's setter sites, their distinct container parameters, the forcing map and the check-block test
-/// lengths (xa-air-opt-loop-hdrop).
+/// Writable-versioning plan `(sites hps fmap hdrop exp-blks exp-calls kmap exp-reqs rs)` of a loop (affine or
+/// indirect-index, with or without `iv`), or nil: supports expandable cold FBIP blocks in indirect-index loops.
 pub fn xa_air_opt_loop_wf_plan(fx: Val, lp: Val, iv: Val, cks: Val, fcks: Val) -> Val {
     let blocks = fx[0];
     let nb = blocks.len();
@@ -3535,24 +3549,33 @@ pub fn xa_air_opt_loop_wf_plan(fx: Val, lp: Val, iv: Val, cks: Val, fcks: Val) -
     if (sites.is_none() || al_eq(sites, sym("no"))) {
         None
     } else {
-        let fm = xa_air_opt_loop_fmap_sites(sites, xa_air_opt_loop_ffi_fmap(
-            fcks,
-            xa_air_sroa_clo_alias_ps(
-                xa_air_opt_loop_ck_bids(cks, None),
-                1,
-                xa_air_sroa_clo_alias_ps(iv[9], 2, HashMap::new())
-            )
-        ));
+        let fm0 = (if iv.is_none() { HashMap::new() } else { xa_air_sroa_clo_alias_ps(iv[9], 2, HashMap::new()) });
+        let fm = xa_air_opt_loop_fmap_sites(sites, xa_air_opt_loop_ffi_fmap(fcks, xa_air_sroa_clo_alias_ps(xa_air_opt_loop_ck_bids(cks, None), 1, fm0)));
         let rs = xa_air_opt_loop_reach(vec![lp[0]], fm, blocks, blkidx, lp[1], HashMap::new());
-        let hps = if al_truthy(&(xa_air_opt_loop_safe_blks_p(map_keys(rs), blocks))) {
-            xa_air_opt_loop_wf_hps(sites, lp, fx, rs, None)
-        } else {
-            sym("no")
-        };
-        if (al_eq(hps, sym("no")) || hps.is_none()) {
+        let sc = xa_air_opt_loop_wf_scan_rs(map_keys(rs), blocks, uses, fx[2], HashMap::new(), HashMap::new(), None);
+        if al_eq(sc, sym("no")) {
             None
         } else {
-            vec![sites, hps, fm, xa_air_opt_loop_hdrop(sites, blocks, uses, HashMap::new())]
+            let exp_blks = nth(0, sc);
+            let exp_calls = nth(1, sc);
+            let exp_reqs = nth(2, sc);
+            let all_reqs = xa_air_opt_loop_wf_site_reqs(sites, exp_reqs);
+            let hr = xa_air_opt_loop_wf_hps_ex(all_reqs, lp, fx, rs, exp_calls, None, HashMap::new());
+            if al_eq(hr, sym("no")) {
+                None
+            } else {
+                vec![
+                    sites,
+                    head(hr),
+                    fm,
+                    xa_air_opt_loop_hdrop(sites, blocks, uses, HashMap::new()),
+                    exp_blks,
+                    exp_calls,
+                    tail(hr),
+                    exp_reqs,
+                    rs
+                ]
+            }
         }
     }
 }
@@ -4543,9 +4566,22 @@ pub fn xa_air_opt_loop_ins_desc(x: Val, ps: Val, acc: Val) -> Val {
     }
 }
 
+/// Try IV-free writable-only loop versioning on multi-latch header `h` by merging its latches `ls`.
+// local
+fn xa_air_opt_loop_wbce_multi(fn_: Val, fx: Val, h: i64, ls: Val) -> Val {
+    let f1 = xa_air_opt_loop_fwd(fn_, fx, h, ls);
+    let fx1 = xa_air_opt_loop_fcx(f1);
+    let lp = (if fx1.is_none() { None } else { xa_air_opt_loop_rec_n(h, fx1, 512) });
+    if ((!lp.is_none()) && numberp(lp[4])) {
+        xa_air_opt_loop_wbce(f1, fx1, lp)
+    } else {
+        None
+    }
+}
+
 /// Tries `kind` on the headers `hdrs` (inner loops first): returns (fn done real-p), or nil when no header is left.
-/// BCE takes loops of up to 128 blocks and guards down the header's spine, and 'mbce only multi-latch loops (2 to 4
-/// latches, xa-air-opt-loop-sep-bce); strength reduction takes the mode-1 guards, unrolling only the mode-0 ones.
+/// BCE takes loops of up to 128 blocks and guards down the header's spine, 'mbce multi-latch loops (2 to 4 latches),
+/// 'wbce IV-free writable-only loops; strength reduction takes mode-1 guards, unrolling only mode-0 ones.
 pub fn xa_air_opt_loop_try(kind: Val, hdrs: Val, fn_: Val, fx: Val, done: Val) -> Val {
     if hdrs.is_none() {
         None
@@ -4554,7 +4590,7 @@ pub fn xa_air_opt_loop_try(kind: Val, hdrs: Val, fn_: Val, fx: Val, done: Val) -
         let hn = xa_air_blk_name(al_vec_ref(fx[0], h));
         let bi = fx[1];
         let key = concat(kind.to_string(), concat(":", hn));
-        let bce = (al_eq(kind, sym("bce")) || al_eq(kind, sym("mbce")));
+        let bce = (al_eq(kind, sym("bce")) || (al_eq(kind, sym("mbce")) || al_eq(kind, sym("wbce"))));
         let skip = if done.contains_key(key) {
             true
         } else {
@@ -4573,13 +4609,29 @@ pub fn xa_air_opt_loop_try(kind: Val, hdrs: Val, fn_: Val, fx: Val, done: Val) -
         } else {
             xa_air_opt_loop_rec_n(h, fx, (if al_truthy(&(bce)) { 512 } else { 24 }))
         };
-        let iv = if lp.is_none() {
+        let iv = if (lp.is_none() || al_eq(kind, sym("wbce"))) {
             None
         } else {
             xa_air_opt_loop_iv_x(lp, fx, (if al_truthy(&(bce)) { 2 } else { (if al_eq(kind, sym("lsr")) { 1 } else { 0 }) }))
         };
         if al_truthy(&(skip)) {
             xa_air_opt_loop_try(kind, tail(hdrs), fn_, fx, map_put(done, key, true))
+        } else if al_eq(kind, sym("wbce")) {
+            if (!lp.is_none()) {
+                if al_eq(lp[4], sym("entry")) {
+                    vec![xa_air_opt_loop_canon_entry(fn_, fx), done, None]
+                } else {
+                    xa_air_opt_loop_took(kind, xa_air_opt_loop_wbce(fn_, fx, lp), hdrs, fn_, fx, done, key)
+                }
+            } else if (pairp(tail(ls)) && (xa_list_len(ls) <= 4)) {
+                if (h == 0) {
+                    vec![xa_air_opt_loop_canon_entry(fn_, fx), done, None]
+                } else {
+                    xa_air_opt_loop_took(kind, xa_air_opt_loop_wbce_multi(fn_, fx, h, ls), hdrs, fn_, fx, done, key)
+                }
+            } else {
+                xa_air_opt_loop_try(kind, tail(hdrs), fn_, fx, map_put(done, key, true))
+            }
         } else if (al_eq(kind, sym("mbce")) && lp.is_none() && pairp(tail(ls)) && (xa_list_len(ls) <= 4)) {
             if (h == 0) {
                 vec![xa_air_opt_loop_canon_entry(fn_, fx), done, None]
@@ -4665,7 +4717,16 @@ pub fn xa_air_opt_loop_phases(fn_: Val) -> Val {
         xa_air_opt_loop_phase_c(sym("mbce"), f2, nth(1, pv), nth(2, pv), 6, nth(3, p1))
     };
     let f3 = (if (nth(2, pm) > nth(2, pv)) { xa_air_opt_l_fn_core(nth(0, pm)) } else { nth(0, pm) });
-    let p2 = xa_air_opt_loop_phase_c(sym("lsr"), f3, nth(1, pm), nth(2, pm), 6, nth(3, pm));
+    let b3 = xa_air_fn_blocks(f3);
+    let pw = if (vecp(b3) &&
+            al_truthy(&(xa_air_pwf_any_probe_p(b3, 0, b3.len()))) &&
+            (!al_truthy(&(xa_air_opt_loop_wbce_skip_ptw_p(f3))))) {
+        xa_air_opt_loop_phase_c(sym("wbce"), f3, nth(1, pm), nth(2, pm), 6, (if al_eq(f3, nth(0, pm)) { nth(3, pm) } else { None }))
+    } else {
+        vec![f3, nth(1, pm), nth(2, pm), (if al_eq(f3, nth(0, pm)) { nth(3, pm) } else { None })]
+    };
+    let f4 = (if (nth(2, pw) > nth(2, pm)) { xa_air_opt_l_fn_core(nth(0, pw)) } else { nth(0, pw) });
+    let p2 = xa_air_opt_loop_phase_c(sym("lsr"), f4, nth(1, pw), nth(2, pw), 6, (if al_eq(f4, nth(0, pw)) { nth(3, pw) } else { None }));
     let p3 = xa_air_opt_loop_phase_c(sym("unroll"), nth(0, p2), nth(1, p2), nth(2, p2), 6, nth(3, p2));
     vec![nth(0, p3), nth(2, p3)]
 }

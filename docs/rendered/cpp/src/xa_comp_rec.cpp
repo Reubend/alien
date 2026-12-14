@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 266 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3446,27 +3446,30 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Collect cold 4-inst fbox fail blocks belonging strictly to recognized sites whose vector & kind match.
+/// Collect all paramless cold 4-inst fbox blocks across `blocks[b..nb)` (verified strictly in `xa-air-ptw-xfer-insts`).
 // local
-[[nodiscard]] AlVal xa_air_ptw_collect_fbox(auto sites, auto blocks, auto acc) {
-  if (al_is_null(sites)) {
+[[nodiscard]] AlVal xa_air_ptw_collect_fbox_blks(auto blocks, int64_t b, int64_t nb, auto uses, auto acc) {
+  if (b >= nb) {
     return acc;
   } else {
-    const auto s = al_head(sites);
-    const auto f = al_nth(int64_t{3}, s);
-    const auto m = xa_air_ptw_match_fbox_cold(al_vec_ref(blocks, f));
-    return xa_air_ptw_collect_fbox(
-      al_tail(sites),
+    const auto blk = al_vec_ref(blocks, b);
+    const auto m = [&]() -> AlVal {
+      if (al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold")) &&
+        al_is_null(xa_air_blk_params(blk))) {
+        return xa_air_ptw_match_fbox_cold(blk);
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto ok = ((!al_is_null(m)) &&
+      (xa_air_ipa_get_cnt(uses, al_nth(int64_t{7}, m)) == int64_t{2}) &&
+      (xa_air_ipa_get_cnt(uses, al_nth(int64_t{8}, m)) == int64_t{1}));
+    return xa_air_ptw_collect_fbox_blks(
       blocks,
-      [&]() -> AlVal {
-        if ((!al_is_null(m)) &&
-          al_eq(al_nth(int64_t{0}, m), al_nth(int64_t{5}, s)) &&
-          al_equal(xa_air_pwf_var(al_nth(int64_t{1}, m)), al_nth(int64_t{4}, s))) {
-          return al_put(acc, f, true);
-        } else {
-          return acc;
-        }
-      }()
+      al_fx_add(b, int64_t{1}),
+      nb,
+      uses,
+      al_if(al_truthy(ok), [&]() { return al_put(acc, b, true); }, [&]() { return acc; })
     );
   }
 }
@@ -3722,7 +3725,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         return nullptr;
       } else {
         const auto deadf = xa_air_ptw_collect_deadf(sites, preds, AlMap{});
-        const auto fboxm = xa_air_ptw_collect_fbox(sites, blocks, AlMap{});
+        const auto fboxm = xa_air_ptw_collect_fbox_blks(blocks, int64_t{0}, nb, uses, AlMap{});
         const auto sr = xa_air_ptw_scan_blks(blocks, int64_t{0}, nb, deadf, fboxm, nullptr);
         if (!al_truthy(al_head(sr))) {
           return nullptr;
@@ -3916,6 +3919,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           return al_put(st, dst, vk);
         }
       }();
+      return xa_air_ptw_xfer_insts(insts, al_fx_add(i, int64_t{1}), n, st1, cands, ro_fns, retp);
+    } else if (al_equal(op, "l.select") && (xa_list_len(args) == int64_t{3}) && (!al_is_null(dst))) {
+      const auto va = xa_air_pwf_var(al_nth(int64_t{1}, args));
+      const auto vb = xa_air_pwf_var(al_nth(int64_t{2}, args));
+      const auto mv = al_if((al_is_null(va) || al_is_null(vb)), [&]() { return nullptr; }, [&]() { return xa_air_ptw_meet_val(al_get(st, va), al_get(st, vb)); });
+      const auto st1 = al_if(al_is_null(mv), [&]() { return xa_air_pwf_kill(st, dst); }, [&]() { return al_put(st, dst, mv); });
       return xa_air_ptw_xfer_insts(insts, al_fx_add(i, int64_t{1}), n, st1, cands, ro_fns, retp);
     } else if (al_equal(op, "call")) {
       const auto cn = al_str(xa_air_v_op_arg1(al_head(args)));
@@ -5883,10 +5892,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Inside a `<fn>__pwf` twin's `lv-wdisp` loop-versioning dispatch block, fold `l.tc.load sandbox` to `0` and
-/// `(call.rt rt_w1d_vec_writable (l.sub (l.val.bits V) 5))` to `1` when `V` is proven writable at block entry (`b-st`).
+/// Inside a `<fn>__pwf` twin block with non-empty proven entry state `b-st`, fold `rt_w1d_vec_writable(V - 5)` to `1`
+/// for proven `V` (and in `lv-wdisp` blocks fold `l.tc.load sandbox` to `0`; elsewhere fold `(l.ne sb 2)` to `true`).
 // local
-[[nodiscard]] AlVal xa_air_ptw_elide_wdisp_insts(auto insts, auto i, auto n, auto b_st, auto bits_m, auto ob_m, auto acc) {
+[[nodiscard]] AlVal xa_air_ptw_elide_wdisp_insts(auto insts, auto i, auto n, auto b_st, auto wdisp_p, auto bits_m, auto ob_m, auto sb_m, auto acc) {
   if (i >= n) {
     return xa_air_list_to_vec(al_reverse(acc));
   } else {
@@ -5916,14 +5925,32 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         return ob_m;
       }
     }();
+    const auto is_sb = (al_equal(op, "l.tc.load") &&
+      (xa_list_len(args) == int64_t{2}) &&
+      al_equal(al_nth(int64_t{1}, args), al_list(al_sym("imm-sym"), "sandbox")) &&
+      (!al_is_null(dst)));
+    const auto sb_m1 = al_if(al_truthy(is_sb), [&]() { return al_put(sb_m, dst, true); }, [&]() { return sb_m; });
+    const auto st1 = xa_air_ptw_cold_step_st(ins, b_st);
     const auto nins = [&]() -> AlVal {
-      if (al_equal(op, "l.tc.load") &&
-        (xa_list_len(args) == int64_t{2}) &&
-        al_equal(al_nth(int64_t{1}, args), al_list(al_sym("imm-sym"), "sandbox")) &&
-        (!al_is_null(dst))) {
+      if (al_truthy(is_sb) && al_truthy(wdisp_p) && (al_len(b_st) > int64_t{0})) {
         return xa_air_mk_inst(
           xa_air_inst_dsts(ins),
           "l.add",
+          al_list(al_list(al_sym("imm-i"), int64_t{0}), al_list(al_sym("imm-i"), int64_t{0})),
+          nullptr,
+          nullptr,
+          nullptr
+        );
+      } else if (al_equal(op, "l.ne") &&
+        (xa_list_len(args) == int64_t{2}) &&
+        (!al_is_null(dst)) &&
+        al_equal(al_nth(int64_t{1}, args), al_list(al_sym("imm-i"), int64_t{2})) &&
+        (!al_is_null(xa_air_pwf_var(al_head(args)))) &&
+        al_has(sb_m1, xa_air_pwf_var(al_head(args))) &&
+        (al_len(b_st) > int64_t{0})) {
+        return xa_air_mk_inst(
+          xa_air_inst_dsts(ins),
+          "l.eq",
           al_list(al_list(al_sym("imm-i"), int64_t{0}), al_list(al_sym("imm-i"), int64_t{0})),
           nullptr,
           nullptr,
@@ -5954,47 +5981,135 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       insts,
       al_fx_add(i, int64_t{1}),
       n,
-      b_st,
+      st1,
+      wdisp_p,
       bits_m1,
       ob_m1,
+      sb_m1,
       al_cons(nins, acc)
     );
   }
 }
 
-/// Apply `xa-air-ptw-elide-wdisp-insts` to every `lv-wdisp` block of a `<fn>__pwf` twin.
+/// True when any instruction in `insts[i..n)` still calls `rt_w1d_vec_writable`.
 // local
-[[nodiscard]] AlVal xa_air_ptw_elide_lv_wdisp(auto blocks, auto i, auto nb, auto nst, auto acc) {
-  if (i >= nb) {
+[[nodiscard]] AlVal xa_air_ptw_insts_has_wr_p(auto insts, int64_t i, int64_t n) {
+  if (i >= n) {
+    return nullptr;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto in0 = xa_air_v_inst_at(insts, i);
+    return (al_equal(xa_air_pwf_op(in0), "call.rt") &&
+      al_equal(xa_air_v_callee_name(xa_air_inst_args(in0)), "rt_w1d_vec_writable"));
+  }())) {
+    return true;
+  } else {
+    return xa_air_ptw_insts_has_wr_p(insts, al_fx_add(i, int64_t{1}), n);
+  }
+}
+
+/// Remove `tag` from attribute list `attrs`.
+// local
+[[nodiscard]] AlVal xa_air_ptw_drop_attr(auto attrs, auto tag, auto acc) {
+  if (al_is_null(attrs)) {
+    return al_reverse(acc);
+  } else if (al_equal(al_head(attrs), tag)) {
+    return xa_air_ptw_drop_attr(al_tail(attrs), tag, acc);
+  } else {
+    return xa_air_ptw_drop_attr(al_tail(attrs), tag, al_cons(al_head(attrs), acc));
+  }
+}
+
+/// Strip stale `"lv-wfh"` from all blocks of a `<fn>__pwf` twin once zero `"lv-wdisp"` blocks remain.
+// local
+[[nodiscard]] AlVal xa_air_ptw_strip_wfh(auto blks, auto acc) {
+  if (al_is_null(blks)) {
     return xa_air_list_to_vec(al_reverse(acc));
   } else {
-    const auto blk = al_vec_ref(blocks, i);
-    const auto b_st = al_if(al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "lv-wdisp")), [&]() { return al_get(nst, xa_air_blk_name(blk)); }, [&]() { return nullptr; });
+    const auto blk = al_head(blks);
+    const auto at = xa_air_blk_attrs(blk);
     const auto nblk = [&]() -> AlVal {
-      if (al_is_null(b_st)) {
-        return blk;
-      } else {
-        const auto insts = xa_air_blk_insts(blk);
+      if (al_truthy(xa_air_v_has_attr_p(at, "lv-wfh"))) {
         return xa_air_mk_blk(
           xa_air_blk_id(blk),
           xa_air_blk_name(blk),
           xa_air_blk_params(blk),
-          xa_air_ptw_elide_wdisp_insts(
-            insts,
-            int64_t{0},
-            xa_air_v_ninsts(insts),
-            b_st,
-            AlMap{},
-            AlMap{},
-            nullptr
-          ),
+          xa_air_blk_insts(blk),
           xa_air_blk_term(blk),
-          xa_air_blk_attrs(blk)
+          xa_air_ptw_drop_attr(at, "lv-wfh", nullptr)
+        );
+      } else {
+        return blk;
+      }
+    }();
+    return xa_air_ptw_strip_wfh(al_tail(blks), al_cons(nblk, acc));
+  }
+}
+
+/// Apply `xa-air-ptw-elide-wdisp-insts` to every block of a `<fn>__pwf` twin with non-empty entry proof `b-st`,
+/// dropping `"lv-wdisp"` once all `rt_w1d_vec_writable` probes are folded away (and `"lv-wfh"` when none remain).
+// local
+[[nodiscard]] AlVal xa_air_ptw_elide_lv_wdisp_loop(auto blocks, auto i, auto nb, auto nst, auto any_wdisp, auto acc) {
+  if (i >= nb) {
+    if (al_truthy(any_wdisp)) {
+      return xa_air_list_to_vec(al_reverse(acc));
+    } else {
+      return xa_air_ptw_strip_wfh(al_reverse(acc), nullptr);
+    }
+  } else {
+    const auto blk = al_vec_ref(blocks, i);
+    const auto at = xa_air_blk_attrs(blk);
+    const auto b_st = al_get(nst, xa_air_blk_name(blk));
+    const auto wdisp_p = xa_air_v_has_attr_p(at, "lv-wdisp");
+    const auto nblk = [&]() -> AlVal {
+      if (al_is_null(b_st) || (al_len(b_st) == int64_t{0})) {
+        return blk;
+      } else {
+        const auto insts = xa_air_blk_insts(blk);
+        const auto nins = xa_air_ptw_elide_wdisp_insts(
+          insts,
+          int64_t{0},
+          xa_air_v_ninsts(insts),
+          b_st,
+          wdisp_p,
+          AlMap{},
+          AlMap{},
+          AlMap{},
+          nullptr
+        );
+        const auto drop_wd = al_and(
+          wdisp_p,
+          [&]() -> AlVal {
+            return (!(al_truthy(xa_air_ptw_insts_has_wr_p(nins, int64_t{0}, xa_air_v_ninsts(nins)))));
+          }
+        );
+        const auto nat = al_if(al_truthy(drop_wd), [&]() { return xa_air_ptw_drop_attr(at, "lv-wdisp", nullptr); }, [&]() { return at; });
+        return xa_air_mk_blk(
+          xa_air_blk_id(blk),
+          xa_air_blk_name(blk),
+          xa_air_blk_params(blk),
+          nins,
+          xa_air_blk_term(blk),
+          nat
         );
       }
     }();
-    return xa_air_ptw_elide_lv_wdisp(blocks, al_fx_add(i, int64_t{1}), nb, nst, al_cons(nblk, acc));
+    const auto still_wd = xa_air_v_has_attr_p(xa_air_blk_attrs(nblk), "lv-wdisp");
+    return xa_air_ptw_elide_lv_wdisp_loop(
+      blocks,
+      al_fx_add(i, int64_t{1}),
+      nb,
+      nst,
+      al_or(any_wdisp, [&]() -> AlVal { return still_wd; }),
+      al_cons(nblk, acc)
+    );
   }
+}
+
+/// Elide proven `rt_w1d_vec_writable` and `sandbox != 2` checks across `<fn>__pwf` twin blocks and drop stale `lv-wdisp`/`lv-wfh`.
+// local
+[[nodiscard]] AlVal xa_air_ptw_elide_lv_wdisp(auto blocks, auto i, auto nb, auto nst, auto acc) {
+  (void)(acc);
+  return xa_air_ptw_elide_lv_wdisp_loop(blocks, i, nb, nst, nullptr, nullptr);
 }
 
 // local
@@ -6085,11 +6200,37 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     xa_air_ptw_twin_attrs(xa_air_fn_attrs(fn), nullptr)
   );
   const auto tfn1 = xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(tfn0, bv3));
-  const auto nst = al_if(al_truthy(al_head(vr)), [&]() { return xa_air_ptw_name_exits(blocks0, int64_t{0}, nb, al_nth(int64_t{2}, vr), AlMap{}); }, [&]() { return AlMap{}; });
+  const auto est = al_if(al_truthy(al_head(vr)), [&]() { return xa_air_ptw_seed_est(al_at_c<1>(rec), sk, AlMap{}); }, [&]() { return AlMap{}; });
+  const auto nst = [&]() -> AlVal {
+    if (al_truthy(al_head(vr))) {
+      return xa_air_ptw_name_entries(
+        blocks0,
+        int64_t{0},
+        nb,
+        al_at_c<8>(rec),
+        al_nth(int64_t{2}, vr),
+        est,
+        al_at_c<9>(rec),
+        AlMap{}
+      );
+    } else {
+      return AlMap{};
+    }
+  }();
   const auto b1 = xa_air_fn_blocks(tfn1);
   const auto b1b = xa_air_ptw_elide_lv_wdisp(b1, int64_t{0}, al_len(b1), nst, nullptr);
   const auto uses1 = xa_air_pwf_uses(b1b, int64_t{0}, al_len(b1b), AlMap{});
-  const auto b2 = xa_air_ptw_inline_cold_blks(b1b, int64_t{0}, al_len(b1b), nst, uses1, nullptr, nullptr);
+  const auto b2 = xa_air_ptw_inline_cold_blks_ex(
+    b1b,
+    int64_t{0},
+    al_len(b1b),
+    nst,
+    uses1,
+    xa_air_ptw_fixword_vt(b1b, int64_t{0}, al_len(b1b), xa_air_fn_valtbl(tfn1)),
+    "ptw_",
+    nullptr,
+    nullptr
+  );
   const auto tfn2 = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(tfn1, b2));
   return xa_air_opt_l_cfg_dce(xa_air_opt_bw_fn(xa_air_opt_licm_fn(xa_air_opt_l_fn_core(xa_air_opt_l_cfg_dce(tfn2)))));
 }
@@ -6556,26 +6697,42 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
+/// Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions (plus root exit-allocating twins).
 [[nodiscard]] AlVal xa_air_ptw_mod_pass(auto fns, [[maybe_unused]] auto mod_data) {
   const auto all_names = xa_be_wasm_fn_name_set(fns, AlMap{});
   const auto ro_fns = xa_air_ptw_collect_leafs(fns, xa_air_pwf_ro_fns(fns, AlMap{}));
   const auto c0 = xa_air_ptw_collect(fns, all_names, AlMap{});
-  if (al_len(c0) == int64_t{0}) {
-    return fns;
-  } else {
-    const auto c1 = xa_air_ptw_prop_kinds(c0, int64_t{6});
-    const auto retp0 = xa_air_ptw_init_retp(al_map_keys(c1), c1, AlMap{});
-    const auto gp = xa_air_ptw_gfp_pair(c1, ro_fns, retp0, int64_t{12});
-    const auto conv = al_head(gp);
-    const auto retp = al_tail(gp);
-    const auto called = xa_air_ptw_called_set(al_map_keys(conv), conv, AlMap{});
-    const auto twins = xa_air_ptw_select_twins(al_map_keys(conv), conv, called, AlMap{});
-    if (al_len(twins) == int64_t{0}) {
-      return fns;
+  const auto gp = [&]() -> AlVal {
+    if (al_len(c0) == int64_t{0}) {
+      return al_cons(AlMap{}, AlMap{});
     } else {
-      return xa_air_ptw_apply_fns(fns, twins, conv, ro_fns, retp, nullptr, nullptr);
+      const auto c1 = xa_air_ptw_prop_kinds(c0, int64_t{6});
+      const auto retp0 = xa_air_ptw_init_retp(al_map_keys(c1), c1, AlMap{});
+      return xa_air_ptw_gfp_pair(c1, ro_fns, retp0, int64_t{12});
     }
+  }();
+  const auto conv = al_head(gp);
+  const auto retp = al_tail(gp);
+  const auto twins = [&]() -> AlVal {
+    if (al_len(conv) == int64_t{0}) {
+      return AlMap{};
+    } else {
+      return xa_air_ptw_select_twins(
+        al_map_keys(conv),
+        conv,
+        xa_air_ptw_called_set(al_map_keys(conv), conv, AlMap{}),
+        AlMap{}
+      );
+    }
+  }();
+  const auto ext_tc = al_if((al_len(conv) == int64_t{0}), [&]() { return AlMap{}; }, [&]() { return xa_air_ptw_ext_tc_set(conv, ro_fns, AlMap{}, int64_t{16}); });
+  const auto renv = al_list(twins, ro_fns, retp, ext_tc);
+  const auto roots = xa_air_ptw_root_collect(fns, all_names, renv, AlMap{});
+  const auto f1 = al_if((al_len(twins) == int64_t{0}), [&]() { return fns; }, [&]() { return xa_air_ptw_apply_fns(fns, twins, conv, ro_fns, retp, nullptr, nullptr); });
+  if (al_len(roots) == int64_t{0}) {
+    return f1;
+  } else {
+    return xa_air_ptw_root_apply(f1, roots, renv, nullptr, nullptr);
   }
 }
 

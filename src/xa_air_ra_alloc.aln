@@ -909,26 +909,27 @@
 
 ;; Target-aware spill weights (adds x86-64 cheap pure-immediate `l.add` constant decay on x86-64).
 (def xa-air-ra-compute-weights-tgt (order blks vregs target) (xa-air-ra-compute-weights-impl order blks vregs target))
-;; Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs.
+;; Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs,
+;; and prioritize `simd` vector vregs (`16x` weight) over scalar `f64` params so 256-bit AVX2 loops never spill YMMs.
 (def xa-air-ra-wv-depri-pwf (vregs (i i64) (n i64) (wm !i64-vec)) -> !i64-vec
   (if (fx>= i n)
     wm
     (let* ((vr (vec-ref vregs i))
            (vid (vec-ref vr 0))
-           (nm (vec-ref vr 1)))
+           (nm (vec-ref vr 1))
+           (rep (vec-ref vr 2))
+           (in-rng (and (numberp vid) (fx>= vid 0) (fx< vid (i64-vec-len wm)))))
       (xa-air-ra-wv-depri-pwf vregs
         (fx+ i 1)
         n
-        (if (and (stringp nm) (fx>= (len nm) 4) (string-eq-at nm 0 "pwf_")
-                 (numberp vid) (fx>= vid 0) (fx< vid (i64-vec-len wm)))
-          (let ((cur (i64-vec-ref wm vid)))
-            (i64-vec-set wm
-              vid
-              (cond
-                ((fx> cur 8) (fxshr cur 3))
-                ((fx> cur 0) 1)
-                (t 0))))
-          wm)))))
+        (cond
+          ((and in-rng (stringp nm) (fx>= (len nm) 4) (string-eq-at nm 0 "pwf_"))
+           (let ((cur (i64-vec-ref wm vid)))
+             (i64-vec-set wm vid (cond ((fx> cur 8) (fxshr cur 3)) ((fx> cur 0) 1) (t 0)))))
+          ((and in-rng (equal rep "simd"))
+           (let ((cur (i64-vec-ref wm vid)))
+             (if (and (fx> cur 0) (fx< cur 67108864)) (i64-vec-set wm vid (fxshl cur 4)) wm)))
+          (t wm))))))
 
 ;; Reads the accumulated spill weight for `vid` from a dense weight vector or map, defaulting to 0 when no weight
 ;; table is active.

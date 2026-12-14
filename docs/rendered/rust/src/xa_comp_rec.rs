@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 266 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2534,20 +2534,24 @@ fn xa_air_ptw_collect_deadf(sites: Val, preds: Val, acc: Val) -> Val {
     }
 }
 
-/// Collect cold 4-inst fbox fail blocks belonging strictly to recognized sites whose vector & kind match.
+/// Collect all paramless cold 4-inst fbox blocks across `blocks[b..nb)` (verified strictly in `xa-air-ptw-xfer-insts`).
 // local
-fn xa_air_ptw_collect_fbox(sites: Val, blocks: Val, acc: Val) -> Val {
-    if sites.is_none() {
+fn xa_air_ptw_collect_fbox_blks(blocks: Val, b: i64, nb: i64, uses: Val, acc: Val) -> Val {
+    if (b >= nb) {
         acc
     } else {
-        let s = head(sites);
-        let f = nth(3, s);
-        let m = xa_air_ptw_match_fbox_cold(al_vec_ref(blocks, f));
-        xa_air_ptw_collect_fbox(tail(sites), blocks, if ((!m.is_none()) && al_eq(nth(0, m), nth(5, s)) && (xa_air_pwf_var(nth(1, m)) == nth(4, s))) {
-            map_put(acc, f, true)
+        let blk = al_vec_ref(blocks, b);
+        let m = if (al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold"))) &&
+                xa_air_blk_params(blk).is_none()) {
+            xa_air_ptw_match_fbox_cold(blk)
         } else {
-            acc
-        })
+            None
+        };
+        let ok = (
+            (!m.is_none()) &&
+            ((xa_air_ipa_get_cnt(uses, nth(7, m)) == 2) && (xa_air_ipa_get_cnt(uses, nth(8, m)) == 1))
+        );
+        xa_air_ptw_collect_fbox_blks(blocks, al_wrap((b + 1)), nb, uses, (if al_truthy(&(ok)) { map_put(acc, b, true) } else { acc }))
     }
 }
 
@@ -2785,7 +2789,7 @@ fn xa_air_ptw_analyze_fn(fn_: Val, all_names: Val) -> Val {
                 None
             } else {
                 let deadf = xa_air_ptw_collect_deadf(sites, preds, HashMap::new());
-                let fboxm = xa_air_ptw_collect_fbox(sites, blocks, HashMap::new());
+                let fboxm = xa_air_ptw_collect_fbox_blks(blocks, 0, nb, uses, HashMap::new());
                 let sr = xa_air_ptw_scan_blks(blocks, 0, nb, deadf, fboxm, None);
                 if (!al_truthy(&(head(sr)))) {
                     None
@@ -2927,6 +2931,16 @@ fn xa_air_ptw_xfer_insts(insts: Val, i: Val, n: Val, st: Val, cands: Val, ro_fns
             let v = (if pairp(args) { xa_air_pwf_var(head(args)) } else { None });
             let vk = (if v.is_none() { None } else { st.get(v) });
             let st1 = (if dst.is_none() { st } else { (if vk.is_none() { xa_air_pwf_kill(st, dst) } else { map_put(st, dst, vk) }) });
+            xa_air_ptw_xfer_insts(insts, al_wrap((i + 1)), n, st1, cands, ro_fns, retp)
+        } else if ((op == "l.select") && (xa_list_len(args) == 3) && (!dst.is_none())) {
+            let va = xa_air_pwf_var(nth(1, args));
+            let vb = xa_air_pwf_var(nth(2, args));
+            let mv = if (va.is_none() || vb.is_none()) {
+                None
+            } else {
+                xa_air_ptw_meet_val(st.get(va), st.get(vb))
+            };
+            let st1 = (if mv.is_none() { xa_air_pwf_kill(st, dst) } else { map_put(st, dst, mv) });
             xa_air_ptw_xfer_insts(insts, al_wrap((i + 1)), n, st1, cands, ro_fns, retp)
         } else if (op == "call") {
             let cn = xa_air_v_op_arg1(head(args)).to_string();
@@ -4483,10 +4497,10 @@ fn xa_air_ptw_b0_kind_ok_p(rec: Val, pname: Val, pk: Val, exits: Val) -> Val {
     }
 }
 
-/// Inside a `<fn>__pwf` twin's `lv-wdisp` loop-versioning dispatch block, fold `l.tc.load sandbox` to `0` and
-/// `(call.rt rt_w1d_vec_writable (l.sub (l.val.bits V) 5))` to `1` when `V` is proven writable at block entry (`b-st`).
+/// Inside a `<fn>__pwf` twin block with non-empty proven entry state `b-st`, fold `rt_w1d_vec_writable(V - 5)` to `1`
+/// for proven `V` (and in `lv-wdisp` blocks fold `l.tc.load sandbox` to `0`; elsewhere fold `(l.ne sb 2)` to `true`).
 // local
-fn xa_air_ptw_elide_wdisp_insts(insts: Val, i: Val, n: Val, b_st: Val, bits_m: Val, ob_m: Val, acc: Val) -> Val {
+fn xa_air_ptw_elide_wdisp_insts(insts: Val, i: Val, n: Val, b_st: Val, wdisp_p: Val, bits_m: Val, ob_m: Val, sb_m: Val, acc: Val) -> Val {
     if (i >= n) {
         xa_air_list_to_vec(reverse(acc))
     } else {
@@ -4512,12 +4526,31 @@ fn xa_air_ptw_elide_wdisp_insts(insts: Val, i: Val, n: Val, b_st: Val, bits_m: V
         } else {
             ob_m
         };
-        let nins = (if ((op == "l.tc.load") &&
-            (xa_list_len(args) == 2) &&
-            (nth(1, args) == vec![sym("imm-sym"), "sandbox"]) &&
-            (!dst.is_none())) { xa_air_mk_inst(
+        let is_sb = (
+            (op == "l.tc.load") &&
+            (
+                (xa_list_len(args) == 2) &&
+                ((nth(1, args) == vec![sym("imm-sym"), "sandbox"]) && (!dst.is_none()))
+            )
+        );
+        let sb_m1 = (if al_truthy(&(is_sb)) { map_put(sb_m, dst, true) } else { sb_m });
+        let st1 = xa_air_ptw_cold_step_st(ins, b_st);
+        let nins = (if (al_truthy(&(is_sb)) && al_truthy(&(wdisp_p)) && (b_st.len() > 0)) { xa_air_mk_inst(
             xa_air_inst_dsts(ins),
             "l.add",
+            vec![vec![sym("imm-i"), 0], vec![sym("imm-i"), 0]],
+            None,
+            None,
+            None
+        ) } else { (if ((op == "l.ne") &&
+            (xa_list_len(args) == 2) &&
+            (!dst.is_none()) &&
+            (nth(1, args) == vec![sym("imm-i"), 2]) &&
+            (!xa_air_pwf_var(head(args)).is_none()) &&
+            sb_m1.contains_key(xa_air_pwf_var(head(args))) &&
+            (b_st.len() > 0)) { xa_air_mk_inst(
+            xa_air_inst_dsts(ins),
+            "l.eq",
             vec![vec![sym("imm-i"), 0], vec![sym("imm-i"), 0]],
             None,
             None,
@@ -4537,40 +4570,112 @@ fn xa_air_ptw_elide_wdisp_insts(insts: Val, i: Val, n: Val, b_st: Val, bits_m: V
             None,
             None,
             None
-        ) } else { ins }) });
-        xa_air_ptw_elide_wdisp_insts(insts, al_wrap((i + 1)), n, b_st, bits_m1, ob_m1, cons(nins, acc))
+        ) } else { ins }) }) });
+        xa_air_ptw_elide_wdisp_insts(insts, al_wrap((i + 1)), n, st1, wdisp_p, bits_m1, ob_m1, sb_m1, cons(nins, acc))
     }
 }
 
-/// Apply `xa-air-ptw-elide-wdisp-insts` to every `lv-wdisp` block of a `<fn>__pwf` twin.
+/// True when any instruction in `insts[i..n)` still calls `rt_w1d_vec_writable`.
 // local
-fn xa_air_ptw_elide_lv_wdisp(blocks: Val, i: Val, nb: Val, nst: Val, acc: Val) -> Val {
-    if (i >= nb) {
+fn xa_air_ptw_insts_has_wr_p(insts: Val, i: i64, n: i64) -> Val {
+    if (i >= n) {
+        None
+    } else if al_truthy(&({
+        let in0 = xa_air_v_inst_at(insts, i);
+        (
+            (xa_air_pwf_op(in0) == "call.rt") &&
+            (xa_air_v_callee_name(xa_air_inst_args(in0)) == "rt_w1d_vec_writable")
+        )
+    })) {
+        true
+    } else {
+        xa_air_ptw_insts_has_wr_p(insts, al_wrap((i + 1)), n)
+    }
+}
+
+/// Remove `tag` from attribute list `attrs`.
+// local
+fn xa_air_ptw_drop_attr(attrs: Val, tag: Val, acc: Val) -> Val {
+    if attrs.is_none() {
+        reverse(acc)
+    } else if (head(attrs) == tag) {
+        xa_air_ptw_drop_attr(tail(attrs), tag, acc)
+    } else {
+        xa_air_ptw_drop_attr(tail(attrs), tag, cons(head(attrs), acc))
+    }
+}
+
+/// Strip stale `"lv-wfh"` from all blocks of a `<fn>__pwf` twin once zero `"lv-wdisp"` blocks remain.
+// local
+fn xa_air_ptw_strip_wfh(blks: Val, acc: Val) -> Val {
+    if blks.is_none() {
         xa_air_list_to_vec(reverse(acc))
     } else {
-        let blk = al_vec_ref(blocks, i);
-        let b_st = if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "lv-wdisp"))) {
-            nst.get(xa_air_blk_name(blk))
+        let blk = head(blks);
+        let at = xa_air_blk_attrs(blk);
+        let nblk = if al_truthy(&(xa_air_v_has_attr_p(at, "lv-wfh"))) {
+            xa_air_mk_blk(
+                xa_air_blk_id(blk),
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                xa_air_blk_insts(blk),
+                xa_air_blk_term(blk),
+                xa_air_ptw_drop_attr(at, "lv-wfh", None)
+            )
         } else {
-            None
+            blk
         };
-        let nblk = if b_st.is_none() {
+        xa_air_ptw_strip_wfh(tail(blks), cons(nblk, acc))
+    }
+}
+
+/// Apply `xa-air-ptw-elide-wdisp-insts` to every block of a `<fn>__pwf` twin with non-empty entry proof `b-st`,
+/// dropping `"lv-wdisp"` once all `rt_w1d_vec_writable` probes are folded away (and `"lv-wfh"` when none remain).
+// local
+fn xa_air_ptw_elide_lv_wdisp_loop(blocks: Val, i: Val, nb: Val, nst: Val, any_wdisp: Val, acc: Val) -> Val {
+    if (i >= nb) {
+        if al_truthy(&(any_wdisp)) {
+            xa_air_list_to_vec(reverse(acc))
+        } else {
+            xa_air_ptw_strip_wfh(reverse(acc), None)
+        }
+    } else {
+        let blk = al_vec_ref(blocks, i);
+        let at = xa_air_blk_attrs(blk);
+        let b_st = nst.get(xa_air_blk_name(blk));
+        let wdisp_p = xa_air_v_has_attr_p(at, "lv-wdisp");
+        let nblk = if (b_st.is_none() || (b_st.len() == 0)) {
             blk
         } else {
             {
                 let insts = xa_air_blk_insts(blk);
+                let nins = xa_air_ptw_elide_wdisp_insts(insts, 0, xa_air_v_ninsts(insts), b_st, wdisp_p, HashMap::new(), HashMap::new(), HashMap::new(), None);
+                let drop_wd = if al_truthy(&(wdisp_p)) {
+                    (!(al_truthy(&(xa_air_ptw_insts_has_wr_p(nins, 0, xa_air_v_ninsts(nins))))))
+                } else {
+                    None
+                };
+                let nat = (if al_truthy(&(drop_wd)) { xa_air_ptw_drop_attr(at, "lv-wdisp", None) } else { at });
                 xa_air_mk_blk(
                     xa_air_blk_id(blk),
                     xa_air_blk_name(blk),
                     xa_air_blk_params(blk),
-                    xa_air_ptw_elide_wdisp_insts(insts, 0, xa_air_v_ninsts(insts), b_st, HashMap::new(), HashMap::new(), None),
+                    nins,
                     xa_air_blk_term(blk),
-                    xa_air_blk_attrs(blk)
+                    nat
                 )
             }
         };
-        xa_air_ptw_elide_lv_wdisp(blocks, al_wrap((i + 1)), nb, nst, cons(nblk, acc))
+        let still_wd = xa_air_v_has_attr_p(xa_air_blk_attrs(nblk), "lv-wdisp");
+        xa_air_ptw_elide_lv_wdisp_loop(blocks, al_wrap((i + 1)), nb, nst, (if al_truthy(&(any_wdisp)) { any_wdisp } else { still_wd }), cons(nblk, acc))
     }
+}
+
+/// Elide proven `rt_w1d_vec_writable` and `sandbox != 2` checks across `<fn>__pwf` twin blocks and drop stale `lv-wdisp`/`lv-wfh`.
+// local
+fn xa_air_ptw_elide_lv_wdisp(blocks: Val, i: Val, nb: Val, nst: Val, acc: Val) -> Val {
+    let _ = acc;
+    xa_air_ptw_elide_lv_wdisp_loop(blocks, i, nb, nst, None, None)
 }
 
 // local
@@ -4638,15 +4743,30 @@ fn xa_air_ptw_build_twin(rec: Val, twins: Val, conv: Val, ro_fns: Val, retp: Val
         xa_air_ptw_twin_attrs(xa_air_fn_attrs(fn_), None)
     );
     let tfn1 = xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(tfn0, bv3));
+    let est = if al_truthy(&(head(vr))) {
+        xa_air_ptw_seed_est(rec[1], sk, HashMap::new())
+    } else {
+        HashMap::new()
+    };
     let nst = if al_truthy(&(head(vr))) {
-        xa_air_ptw_name_exits(blocks0, 0, nb, nth(2, vr), HashMap::new())
+        xa_air_ptw_name_entries(blocks0, 0, nb, rec[8], nth(2, vr), est, rec[9], HashMap::new())
     } else {
         HashMap::new()
     };
     let b1 = xa_air_fn_blocks(tfn1);
     let b1b = xa_air_ptw_elide_lv_wdisp(b1, 0, b1.len(), nst, None);
     let uses1 = xa_air_pwf_uses(b1b, 0, b1b.len(), HashMap::new());
-    let b2 = xa_air_ptw_inline_cold_blks(b1b, 0, b1b.len(), nst, uses1, None, None);
+    let b2 = xa_air_ptw_inline_cold_blks_ex(
+        b1b,
+        0,
+        b1b.len(),
+        nst,
+        uses1,
+        xa_air_ptw_fixword_vt(b1b, 0, b1b.len(), xa_air_fn_valtbl(tfn1)),
+        "ptw_",
+        None,
+        None
+    );
     let tfn2 = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(tfn1, b2));
     xa_air_opt_l_cfg_dce(xa_air_opt_bw_fn(xa_air_opt_licm_fn(xa_air_opt_l_fn_core(xa_air_opt_l_cfg_dce(tfn2)))))
 }
@@ -5060,26 +5180,43 @@ pub fn xa_air_opt_loop_short_trip_p(lim: Val, iv: Val, fx: Val, c: i64, mt: i64)
     }
 }
 
-/// Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions.
+/// Module-wide Proven-Writable Fast Twin pass on finalized AIR-L functions (plus root exit-allocating twins).
 pub fn xa_air_ptw_mod_pass(fns: Val, mod_data: Val) -> Val {
     let all_names = xa_be_wasm_fn_name_set(fns, HashMap::new());
     let ro_fns = xa_air_ptw_collect_leafs(fns, xa_air_pwf_ro_fns(fns, HashMap::new()));
     let c0 = xa_air_ptw_collect(fns, all_names, HashMap::new());
-    if (c0.len() == 0) {
+    let gp = if (c0.len() == 0) {
+        cons(HashMap::new(), HashMap::new())
+    } else {
+        {
+            let c1 = xa_air_ptw_prop_kinds(c0, 6);
+            let retp0 = xa_air_ptw_init_retp(map_keys(c1), c1, HashMap::new());
+            xa_air_ptw_gfp_pair(c1, ro_fns, retp0, 12)
+        }
+    };
+    let conv = head(gp);
+    let retp = tail(gp);
+    let twins = if (conv.len() == 0) {
+        HashMap::new()
+    } else {
+        xa_air_ptw_select_twins(map_keys(conv), conv, xa_air_ptw_called_set(map_keys(conv), conv, HashMap::new()), HashMap::new())
+    };
+    let ext_tc = if (conv.len() == 0) {
+        HashMap::new()
+    } else {
+        xa_air_ptw_ext_tc_set(conv, ro_fns, HashMap::new(), 16)
+    };
+    let renv = vec![twins, ro_fns, retp, ext_tc];
+    let roots = xa_air_ptw_root_collect(fns, all_names, renv, HashMap::new());
+    let f1 = if (twins.len() == 0) {
         fns
     } else {
-        let c1 = xa_air_ptw_prop_kinds(c0, 6);
-        let retp0 = xa_air_ptw_init_retp(map_keys(c1), c1, HashMap::new());
-        let gp = xa_air_ptw_gfp_pair(c1, ro_fns, retp0, 12);
-        let conv = head(gp);
-        let retp = tail(gp);
-        let called = xa_air_ptw_called_set(map_keys(conv), conv, HashMap::new());
-        let twins = xa_air_ptw_select_twins(map_keys(conv), conv, called, HashMap::new());
-        if (twins.len() == 0) {
-            fns
-        } else {
-            xa_air_ptw_apply_fns(fns, twins, conv, ro_fns, retp, None, None)
-        }
+        xa_air_ptw_apply_fns(fns, twins, conv, ro_fns, retp, None, None)
+    };
+    if (roots.len() == 0) {
+        f1
+    } else {
+        xa_air_ptw_root_apply(f1, roots, renv, None, None)
     }
 }
 

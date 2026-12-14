@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 240 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 243 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1871,24 +1871,74 @@ func xaAirPtwParamFactsOkP(fs any) any {
 	}
 }
 
-// Multi-param PTW helpers shared with `xa_comp_rec.aln`.
-func xaAirPtwPickParams(params any, idx any, limit any, acc any) any {
-	if ((params == nil) || (limit <= 0)) {
-		return reverse(acc)
+// True when fact list `fs` carries an explicit packed-vector `(kind ...)` fact.
+// local
+func xaAirPtwParamHasPvecKindP(fs any) any {
+	if (fs == nil) {
+		return nil
+	} else if (pairp(alHead(fs)) && alEqual(alStr(alHead(alHead(fs))), "kind") && pairp(alTail(alHead(fs)))) {
+		k := alStr(nth(1, alHead(fs)))
+		return (alEqual(k, "f64-vec") ||
+			alEqual(k, "f32-vec") ||
+			alEqual(k, "i64-vec") ||
+			alEqual(k, "i32-vec") ||
+			alEqual(k, "u8-vec") ||
+			alEqual(k, "strbuf"))
+	} else {
+		return xaAirPtwParamHasPvecKindP(alTail(fs))
+	}
+}
+
+// Partition eligible `val` params into `(kind-annotated-rev . unannotated-rev)` in parameter order.
+// local
+func xaAirPtwPickPart(params any, idx int64, kacc any, uacc any) any {
+	if (params == nil) {
+		return alCons(reverse(kacc), reverse(uacc))
 	} else {
 		p := alHead(params)
-		if (alEqual(alStr(xaAirVParamType(p)), "val") &&
-			alTruthy(xaAirPtwParamFactsOkP(xaAirVParamFacts(p)))) {
-			return xaAirPtwPickParams(
-				alTail(params),
-				alWrap((idx + 1)),
-				alWrap((limit - 1)),
-				alCons(alCons(idx, xaAirVParamName(p)), acc),
-			)
+		fs := xaAirVParamFacts(p)
+		ok := alAnd(
+			alEqual(alStr(xaAirVParamType(p)), "val"),
+			func() any {
+				return xaAirPtwParamFactsOkP(fs)
+			},
+		)
+		if (!alTruthy(ok)) {
+			return xaAirPtwPickPart(alTail(params), alWrap((idx + 1)), kacc, uacc)
 		} else {
-			return xaAirPtwPickParams(alTail(params), alWrap((idx + 1)), limit, acc)
+			ent := alCons(idx, xaAirVParamName(p))
+			if alTruthy(xaAirPtwParamHasPvecKindP(fs)) {
+				return xaAirPtwPickPart(alTail(params), alWrap((idx + 1)), alCons(ent, kacc), uacc)
+			} else {
+				return xaAirPtwPickPart(alTail(params), alWrap((idx + 1)), kacc, alCons(ent, uacc))
+			}
 		}
 	}
+}
+
+// Merge two ascending-by-index param lists `a` and `b` in ascending parameter-index order.
+// local
+func xaAirPtwPickMerge(a any, b any, acc any) any {
+	if (a == nil) {
+		return xaRevPrepend(acc, b)
+	} else if (b == nil) {
+		return xaRevPrepend(acc, a)
+	} else if (alHead(alHead(a)) < alHead(alHead(b))) {
+		return xaAirPtwPickMerge(alTail(a), b, alCons(alHead(a), acc))
+	} else {
+		return xaAirPtwPickMerge(a, alTail(b), alCons(alHead(b), acc))
+	}
+}
+
+// Multi-param PTW param picker: prioritizes explicit packed-vector `(kind ...)` params over unannotated `val` params
+// (such as `bool`) before applying `limit`, keeping the selected list in ascending parameter-index order.
+func xaAirPtwPickParams(params any, idx any, limit any, acc any) any {
+	_ = acc
+	pr := xaAirPtwPickPart(params, idx, nil, nil)
+	ks := xaAirPtwTakeN(alHead(pr), limit, nil)
+	rem := alWrap((limit - xaListLen(ks)))
+	us := func() any { if (rem > 0) { return xaAirPtwTakeN(alTail(pr), rem, nil) }; return nil }()
+	return xaAirPtwPickMerge(ks, us, nil)
 }
 
 // Extract kind symbol and object-provenance root from a PTW state entry `(kind . root)` (or nil).
@@ -1970,6 +2020,12 @@ func xaAirPtwLocalXfer(insts any, i any, n any, st any) any {
 					return alPut(st, dst, vk)
 				}
 			}()
+			return xaAirPtwLocalXfer(insts, alWrap((i + 1)), n, st1)
+		} else if (alEqual(op, "l.select") && (xaListLen(args) == 3) && (!(dst == nil))) {
+			va := xaAirPwfVar(nth(1, args))
+			vb := xaAirPwfVar(nth(2, args))
+			mv := func() any { if ((va == nil) || (vb == nil)) { return nil }; return xaAirPtwMeetVal(alGet(st, va), alGet(st, vb)) }()
+			st1 := func() any { if (mv == nil) { return xaAirPwfKill(st, dst) }; return alPut(st, dst, mv) }()
 			return xaAirPtwLocalXfer(insts, alWrap((i + 1)), n, st1)
 		} else if (alEqual(op, "call.rt") && alTruthy(xaAirPtwFbipRtP(xaAirVCalleeName(args)))) {
 			fk := xaAirPwfRtKind(xaAirVCalleeName(args))

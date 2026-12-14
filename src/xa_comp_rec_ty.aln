@@ -997,15 +997,46 @@
              nil)))
         (t (xa-air-ptw-param-facts-ok-p (cdr fs)))))))
 
-;; Multi-param PTW helpers shared with `xa_comp_rec.aln`.
+;; True when fact list `fs` carries an explicit packed-vector `(kind ...)` fact.
+(def- xa-air-ptw-param-has-pvec-kind-p (fs)
+  (cond
+    ((null fs) nil)
+    ((and (pairp (car fs)) (equal (str (car (car fs))) "kind") (pairp (cdr (car fs))))
+     (let ((k (str (nth 1 (car fs)))))
+       (or (equal k "f64-vec") (equal k "f32-vec") (equal k "i64-vec")
+           (equal k "i32-vec") (equal k "u8-vec") (equal k "strbuf"))))
+    (t (xa-air-ptw-param-has-pvec-kind-p (cdr fs)))))
+
+;; Partition eligible `val` params into `(kind-annotated-rev . unannotated-rev)` in parameter order.
+(def- xa-air-ptw-pick-part (params (idx i64) kacc uacc)
+  (if (null params)
+    (cons (reverse kacc) (reverse uacc))
+    (let* ((p (car params)) (fs (xa-air-v-param-facts p))
+           (ok (and (equal (str (xa-air-v-param-type p)) "val") (xa-air-ptw-param-facts-ok-p fs))))
+      (if (not ok)
+        (xa-air-ptw-pick-part (cdr params) (fx+ idx 1) kacc uacc)
+        (let ((ent (cons idx (xa-air-v-param-name p))))
+          (if (xa-air-ptw-param-has-pvec-kind-p fs)
+            (xa-air-ptw-pick-part (cdr params) (fx+ idx 1) (cons ent kacc) uacc)
+            (xa-air-ptw-pick-part (cdr params) (fx+ idx 1) kacc (cons ent uacc))))))))
+
+;; Merge two ascending-by-index param lists `a` and `b` in ascending parameter-index order.
+(def- xa-air-ptw-pick-merge (a b acc)
+  (cond
+    ((null a) (xa-rev-prepend acc b))
+    ((null b) (xa-rev-prepend acc a))
+    ((fx< (car (car a)) (car (car b))) (xa-air-ptw-pick-merge (cdr a) b (cons (car a) acc)))
+    (t (xa-air-ptw-pick-merge a (cdr b) (cons (car b) acc)))))
+
+;; Multi-param PTW param picker: prioritizes explicit packed-vector `(kind ...)` params over unannotated `val` params
+;; (such as `bool`) before applying `limit`, keeping the selected list in ascending parameter-index order.
 (def xa-air-ptw-pick-params (params idx limit acc)
-  (if (or (null params) (fx<= limit 0))
-    (reverse acc)
-    (let ((p (car params)))
-      (if (and (equal (str (xa-air-v-param-type p)) "val")
-               (xa-air-ptw-param-facts-ok-p (xa-air-v-param-facts p)))
-        (xa-air-ptw-pick-params (cdr params) (fx+ idx 1) (fx- limit 1) (cons (cons idx (xa-air-v-param-name p)) acc))
-        (xa-air-ptw-pick-params (cdr params) (fx+ idx 1) limit acc)))))
+  (let* ((_ acc)
+         (pr (xa-air-ptw-pick-part params idx nil nil))
+         (ks (xa-air-ptw-take-n (car pr) limit nil))
+         (rem (fx- limit (xa-list-len ks)))
+         (us (if (fx> rem 0) (xa-air-ptw-take-n (cdr pr) rem nil) nil)))
+    (xa-air-ptw-pick-merge ks us nil)))
 
 ;; Extract kind symbol and object-provenance root from a PTW state entry `(kind . root)` (or nil).
 (def xa-air-ptw-vk (v) (if (pairp v) (car v) v))
@@ -1046,6 +1077,11 @@
          (let* ((v (if (pairp args) (xa-air-pwf-var (car args)) nil))
                 (vk (if (null v) nil (get st v)))
                 (st1 (cond ((null dst) st) ((null vk) (xa-air-pwf-kill st dst)) (t (put st dst vk)))))
+           (xa-air-ptw-local-xfer insts (fx+ i 1) n st1)))
+        ((and (equal op "l.select") (fx= (xa-list-len args) 3) (not (null dst)))
+         (let* ((va (xa-air-pwf-var (nth 1 args))) (vb (xa-air-pwf-var (nth 2 args)))
+                (mv (if (or (null va) (null vb)) nil (xa-air-ptw-meet-val (get st va) (get st vb))))
+                (st1 (if (null mv) (xa-air-pwf-kill st dst) (put st dst mv))))
            (xa-air-ptw-local-xfer insts (fx+ i 1) n st1)))
         ((and (equal op "call.rt") (xa-air-ptw-fbip-rt-p (xa-air-v-callee-name args)))
          (let* ((fk (xa-air-pwf-rt-kind (xa-air-v-callee-name args)))

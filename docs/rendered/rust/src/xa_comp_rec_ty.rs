@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 240 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 243 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1558,19 +1558,74 @@ fn xa_air_ptw_param_facts_ok_p(fs: Val) -> Val {
     }
 }
 
-/// Multi-param PTW helpers shared with `xa_comp_rec.aln`.
-pub fn xa_air_ptw_pick_params(params: Val, idx: Val, limit: Val, acc: Val) -> Val {
-    if (params.is_none() || (limit <= 0)) {
-        reverse(acc)
+/// True when fact list `fs` carries an explicit packed-vector `(kind ...)` fact.
+// local
+fn xa_air_ptw_param_has_pvec_kind_p(fs: Val) -> Val {
+    if fs.is_none() {
+        None
+    } else if (pairp(head(fs)) && (head(head(fs)).to_string() == "kind") && pairp(tail(head(fs)))) {
+        let k = (nth(1, head(fs))).to_string();
+        (
+            (k == "f64-vec") ||
+            (
+                (k == "f32-vec") ||
+                ((k == "i64-vec") || ((k == "i32-vec") || ((k == "u8-vec") || (k == "strbuf"))))
+            )
+        )
+    } else {
+        xa_air_ptw_param_has_pvec_kind_p(tail(fs))
+    }
+}
+
+/// Partition eligible `val` params into `(kind-annotated-rev . unannotated-rev)` in parameter order.
+// local
+fn xa_air_ptw_pick_part(params: Val, idx: i64, kacc: Val, uacc: Val) -> Val {
+    if params.is_none() {
+        cons(reverse(kacc), reverse(uacc))
     } else {
         let p = head(params);
-        if ((xa_air_v_param_type(p).to_string() == "val") &&
-            al_truthy(&(xa_air_ptw_param_facts_ok_p(xa_air_v_param_facts(p))))) {
-            xa_air_ptw_pick_params(tail(params), al_wrap((idx + 1)), al_wrap((limit - 1)), cons(cons(idx, xa_air_v_param_name(p)), acc))
+        let fs = xa_air_v_param_facts(p);
+        let ok = if (xa_air_v_param_type(p).to_string() == "val") {
+            xa_air_ptw_param_facts_ok_p(fs)
         } else {
-            xa_air_ptw_pick_params(tail(params), al_wrap((idx + 1)), limit, acc)
+            None
+        };
+        if (!al_truthy(&(ok))) {
+            xa_air_ptw_pick_part(tail(params), al_wrap((idx + 1)), kacc, uacc)
+        } else {
+            let ent = cons(idx, xa_air_v_param_name(p));
+            if al_truthy(&(xa_air_ptw_param_has_pvec_kind_p(fs))) {
+                xa_air_ptw_pick_part(tail(params), al_wrap((idx + 1)), cons(ent, kacc), uacc)
+            } else {
+                xa_air_ptw_pick_part(tail(params), al_wrap((idx + 1)), kacc, cons(ent, uacc))
+            }
         }
     }
+}
+
+/// Merge two ascending-by-index param lists `a` and `b` in ascending parameter-index order.
+// local
+fn xa_air_ptw_pick_merge(a: Val, b: Val, acc: Val) -> Val {
+    if a.is_none() {
+        xa_rev_prepend(acc, b)
+    } else if b.is_none() {
+        xa_rev_prepend(acc, a)
+    } else if (head(head(a)) < head(head(b))) {
+        xa_air_ptw_pick_merge(tail(a), b, cons(head(a), acc))
+    } else {
+        xa_air_ptw_pick_merge(a, tail(b), cons(head(b), acc))
+    }
+}
+
+/// Multi-param PTW param picker: prioritizes explicit packed-vector `(kind ...)` params over unannotated `val` params
+/// (such as `bool`) before applying `limit`, keeping the selected list in ascending parameter-index order.
+pub fn xa_air_ptw_pick_params(params: Val, idx: Val, limit: Val, acc: Val) -> Val {
+    let _ = acc;
+    let pr = xa_air_ptw_pick_part(params, idx, None, None);
+    let ks = xa_air_ptw_take_n(head(pr), limit, None);
+    let rem = al_wrap((limit - xa_list_len(ks)));
+    let us = (if (rem > 0) { xa_air_ptw_take_n(tail(pr), rem, None) } else { None });
+    xa_air_ptw_pick_merge(ks, us, None)
 }
 
 /// Extract kind symbol and object-provenance root from a PTW state entry `(kind . root)` (or nil).
@@ -1640,6 +1695,16 @@ fn xa_air_ptw_local_xfer(insts: Val, i: Val, n: Val, st: Val) -> Val {
             let v = (if pairp(args) { xa_air_pwf_var(head(args)) } else { None });
             let vk = (if v.is_none() { None } else { st.get(v) });
             let st1 = (if dst.is_none() { st } else { (if vk.is_none() { xa_air_pwf_kill(st, dst) } else { map_put(st, dst, vk) }) });
+            xa_air_ptw_local_xfer(insts, al_wrap((i + 1)), n, st1)
+        } else if ((op == "l.select") && (xa_list_len(args) == 3) && (!dst.is_none())) {
+            let va = xa_air_pwf_var(nth(1, args));
+            let vb = xa_air_pwf_var(nth(2, args));
+            let mv = if (va.is_none() || vb.is_none()) {
+                None
+            } else {
+                xa_air_ptw_meet_val(st.get(va), st.get(vb))
+            };
+            let st1 = (if mv.is_none() { xa_air_pwf_kill(st, dst) } else { map_put(st, dst, mv) });
             xa_air_ptw_local_xfer(insts, al_wrap((i + 1)), n, st1)
         } else if ((op == "call.rt") && al_truthy(&(xa_air_ptw_fbip_rt_p(xa_air_v_callee_name(args))))) {
             let fk = xa_air_pwf_rt_kind(xa_air_v_callee_name(args));

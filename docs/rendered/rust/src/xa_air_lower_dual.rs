@@ -4394,7 +4394,8 @@ fn xa_air_r2u_body_ok_insts(insts: Vec<Val>, i: i64, n: i64, cold_trap_p: Val, d
             (op == "h.arena.enter") ||
             (op == "h.arena.exit") ||
             (op == "h.catch.enter") ||
-            (op == "h.catch.exit")) {
+            (op == "h.catch.exit") ||
+            ((op.len() >= 2) && al_truthy(&(string_eq_at(op, 0, "v."))))) {
             None
         } else {
             xa_air_r2u_body_ok_insts(insts, al_wrap((i + 1)), n, cold_trap_p, xa_air_opt_loop_dset(xa_air_inst_dsts(ins), defset))

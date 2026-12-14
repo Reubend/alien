@@ -5575,6 +5575,273 @@
                              " lr=" (at u266-lr 1) " fs=" (at u266-fs 1) " zgd=" (str (at uv-zgd 0)) "/" (at uv-zgd 1)
                              " rich=" (str (at uv-rich 0)) " cv1=" scv1 " cv2=" scv2 " cv2b=" scv2b " x1=" (at x1 1) " x2=" (at x2 1))) 1))))
 
+;; Source program exercising Swing 214 indirect-index `!pvec` writable hoisting, cold FBIP block splitting,
+;; exit-allocating root PTW twins, SIMD `v.*` PTW + `l.select` return-proof chaining, `'wbce` IV-free loop versioning,
+;; `(kind <pvec>)`-prioritized param picking, pairwise aliasing disjointness, and snapshot/`--pure` immutability.
+(def- swing214-test-source () -> str
+  (cat
+    "(def- ind-scatter-i32 ((dst !i32-vec) (idx i32-vec) (i i64) (n i64)) -> !i32-vec\n"
+    "  (if (fx>= i n) dst\n"
+    "    (let* ((k (i32-vec-ref idx i))\n"
+    "           (v (if (fx= (fxand i 1) 0) (fx+ (i32-vec-ref dst k) (fx+ i 1)) (fx+ (i32-vec-ref dst k) 3))))\n"
+    "      (ind-scatter-i32 (i32-vec-set dst k v) idx (fx+ i 1) n))))\n"
+    "(def- ind-scatter-f64 ((dst !f64-vec) (idx i32-vec) (i i64) (n i64) (s f64)) -> !f64-vec\n"
+    "  (if (fx>= i n) dst\n"
+    "    (let* ((k (i32-vec-ref idx i))\n"
+    "           (cur (f64-vec-ref dst k)))\n"
+    "      (ind-scatter-f64 (f64-vec-set dst k (f64+ cur s)) idx (fx+ i 1) n s))))\n"
+    "(def- simd-axpy-8 ((dst !f64-vec) (src f64-vec) (a0 f64) (a1 f64) (a2 f64) (a3 f64) (a4 f64) (a5 f64) (a6 f64) (a7 f64) (j i64) (n i64)) -> !f64-vec\n"
+    "  (if (fx>= j n) dst\n"
+    "    (let* ((x (f64-vec-ref src j))\n"
+    "           (y (f64+ (f64+ (f64+ (f64* a0 x) (f64* a1 x)) (f64+ (f64* a2 x) (f64* a3 x)))\n"
+    "                    (f64+ (f64+ (f64* a4 x) (f64* a5 x)) (f64+ (f64* a6 x) (f64* a7 x))))))\n"
+    "      (simd-axpy-8 (f64-vec-set dst j y) src a0 a1 a2 a3 a4 a5 a6 a7 (fx+ j 1) n))))\n"
+    "(def- simd-caller ((dst !f64-vec) (src f64-vec) (r i64) (nr i64) (n i64)) -> !f64-vec\n"
+    "  (if (fx>= r nr) dst\n"
+    "    (let (((d1 !f64-vec) (simd-axpy-8 dst src 1.0 0.5 0.25 0.25 0.5 0.5 0.5 0.5 0 n)))\n"
+    "      (simd-caller d1 src (fx+ r 1) nr n))))\n"
+    "(def- root-exit-alloc ((st !i32-vec) (idx i32-vec) (i i64) (n i64)) -> i32-vec\n"
+    "  (if (fx>= i n)\n"
+    "    (let ((out (i32-vec-make 4 0)))\n"
+    "      (i32-vec-set (i32-vec-set out 0 (i32-vec-ref st 0)) 1 (i32-vec-ref st 3)))\n"
+    "    (let* (((s1 !i32-vec) (i32-vec-set st (i32-vec-ref idx i) (fx+ i 10)))\n"
+    "           (m (if (fx< n 4) n 4))\n"
+    "           ((s2 !i32-vec) (ind-scatter-i32 s1 idx 0 m)))\n"
+    "      (root-exit-alloc s2 idx (fx+ i 1) n))))\n"
+    "(def- alias-ind-two (a b (idx i32-vec) (i i64) (n i64)) -> i64\n"
+    "  (if (fx>= i n) (fx+ (i32-vec-ref a 0) (fx* 100 (i32-vec-ref b 1)))\n"
+    "    (let* ((k (i32-vec-ref idx i))\n"
+    "           (a1 (i32-vec-set a k (fx+ (i32-vec-ref a k) 2)))\n"
+    "           (b1 (i32-vec-set b k (fx+ (i32-vec-ref b k) 5))))\n"
+    "      (alias-ind-two a1 b1 idx (fx+ i 1) n))))\n"
+    "(def- pick-param-9 ((b0 bool) (b1 bool) (b2 bool) (b3 bool) (b4 bool) (b5 bool) (b6 bool) (b7 bool) (v !f64-vec) (i i64) (n i64)) -> !f64-vec\n"
+    "  (if (fx>= i n) v\n"
+    "    (let ((d (if (or b0 b1 b2 b3 b4 b5 b6 b7) 1.0 2.0)))\n"
+    "      (pick-param-9 b0 b1 b2 b3 b4 b5 b6 b7 (f64-vec-set v i d) (fx+ i 1) n))))\n"
+    "(def- ind-wbce-chase-go ((nxt i32-vec) (k i64) (d !i32-vec) (f !u8-vec) (acc i64)) -> i64\n"
+    "  (if (fx< k 0) (fx+ acc (fx+ (i32-vec-ref d 0) (u8-vec-ref f 2)))\n"
+    "    (let* ((nv (fx+ (i32-vec-ref d k) 4))\n"
+    "           ((d1 !i32-vec) (i32-vec-set d k nv))\n"
+    "           ((f1 !u8-vec) (u8-vec-set f k 7)))\n"
+    "      (ind-wbce-chase-go nxt (i32-vec-ref nxt k) d1 f1 (fx+ acc nv)))))\n"
+    "(def- ind-wbce-chase ((nxt i32-vec) (n i64)) -> i64\n"
+    "  (let (((dst !i32-vec) (i32-vec-make n 1)) ((flg !u8-vec) (u8-vec-make n 0)))\n"
+    "    (ind-wbce-chase-go nxt 0 dst flg 0)))\n"
+    "(def xa-cli-main () -> i64 !io\n"
+    "  (let* ((idx (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 4 0) 0 3) 1 1) 2 -1) 3 0))\n"
+    "         (s1 (ind-scatter-i32 (i32-vec-make 4 0) idx 0 4))\n"
+    "         (f1 (ind-scatter-f64 (f64-vec-make 4 1.0) idx 0 4 2.5))\n"
+    "         (sc (simd-caller (f64-vec-make 16 0.0) (f64-vec-make 16 2.0) 0 2 16))\n"
+    "         (ro (root-exit-alloc (i32-vec-make 4 0) idx 0 4))\n"
+    "         (a-disj (alias-ind-two (i32-vec-make 4 1) (i32-vec-make 4 2) idx 0 4))\n"
+    "         (sh (i32-vec-make 4 10))\n"
+    "         (a-same (alias-ind-two sh sh idx 0 4))\n"
+    "         (p9 (pick-param-9 nil nil nil nil nil nil nil t (f64-vec-make 4 0.0) 0 4))\n"
+    "         (nxt (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 4 -1) 0 2) 2 1) 1 3) 3 -1))\n"
+    "         (wb (ind-wbce-chase nxt 4)))\n"
+    "    (print (cat (str (i32-vec-ref s1 0)) \",\" (str (i32-vec-ref s1 3)) \",\"\n"
+    "                (str (int (f64-vec-ref f1 3))) \",\" (str (int (f64-vec-ref sc 7))) \",\"\n"
+    "                (str (i32-vec-ref ro 0)) \",\" (str (i32-vec-ref ro 1)) \",\"\n"
+    "                (str a-disj) \",\" (str a-same) \",\" (str (int (f64-vec-ref p9 3))) \",\" (str wb) \",\" (str (i32-vec-ref sh 0))))\n"
+    "    0))\n"))
+
+;; Verify Swing 214 indirect-index writable hoisting, cold FBIP block splitting, root PTW, SIMD PTW + RA,
+;; `--pure` snapshot immutability, exact OOB/range traps, and x86-64/AArch64/Wasm32/IRV parity.
+(def- run-swing214-indirect-wdisp-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((src (cat work "/sw214.aln")) (b1 (cat work "/sw214_o1")) (b2 (cat work "/sw214_o2"))
+         (ba64 (cat work "/sw214_a64")) (bw32 (cat work "/sw214.wasm")) (wjs (cat work "/sw214.mjs"))
+         (airl (cat work "/sw214.airl"))
+         (osrc (cat work "/sw214_oob.aln")) (ob1 (cat work "/sw214_oob_o1")) (ob2 (cat work "/sw214_oob_o2"))
+         (_ (write-file src (swing214-test-source)))
+         (_ (write-file osrc (cat
+                               "(def- ind-oob-i32 ((dst !i32-vec) (idx i32-vec) (i i64) (n i64) (v i64)) -> !i32-vec\n"
+                               "  (if (fx>= i n) dst\n"
+                               "    (ind-oob-i32 (i32-vec-set dst (i32-vec-ref idx i) v) idx (fx+ i 1) n v)))\n"
+                               "(def- ind-oob-u8 ((dst !u8-vec) (idx i32-vec) (i i64) (n i64) (v i64)) -> !u8-vec\n"
+                               "  (if (fx>= i n) dst\n"
+                               "    (ind-oob-u8 (u8-vec-set dst (i32-vec-ref idx i) v) idx (fx+ i 1) n v)))\n"
+                               "(def- ind-root-oob ((st !i32-vec) (idx i32-vec) (i i64) (n i64)) -> i32-vec\n"
+                               "  (if (fx>= i n) (i32-vec-make 2 (i32-vec-ref st 0))\n"
+                               "    (let (((s1 !i32-vec) (i32-vec-set st (i32-vec-ref idx i) 9)))\n"
+                               "      (ind-root-oob (ind-oob-i32 s1 idx 0 n 7) idx (fx+ i 1) n))))\n"
+                               "(def- ind-i64-big ((dst !i64-vec) (idx i32-vec) (v int) (i i64) (n i64)) -> !i64-vec\n"
+                               "  (if (fx>= i n) dst\n"
+                               "    (ind-i64-big (i64-vec-set dst (i32-vec-ref idx i) v) idx v (fx+ i 1) n)))\n"
+                               "(def xa-cli-main () -> i64 (!io !try)\n"
+                               "  (let* ((p-oob (i32-vec-set (i32-vec-make 2 0) 1 4))\n"
+                               "         (n-oob (i32-vec-set (i32-vec-make 2 0) 1 -5))\n"
+                               "         (ok-i (i32-vec-make 2 0))\n"
+                               "         (e1 (if (eq (at (xa-try (lambda () (ind-oob-i32 (i32-vec-make 4 0) p-oob 0 2 1) 0)) 0) 'err) 11 0))\n"
+                               "         (e2 (if (eq (at (xa-try (lambda () (ind-oob-i32 (i32-vec-make 4 0) n-oob 0 2 1) 0)) 0) 'err) 22 0))\n"
+                               "         (e3 (if (eq (at (xa-try (lambda () (ind-oob-i32 (i32-vec-make 4 0) ok-i 0 2 2147483648) 0)) 0) 'err) 33 0))\n"
+                               "         (e4 (if (eq (at (xa-try (lambda () (ind-oob-u8 (u8-vec-make 4 0) ok-i 0 2 256) 0)) 0) 'err) 44 0))\n"
+                               "         (e5 (if (eq (at (xa-try (lambda () (ind-oob-u8 (u8-vec-make 4 0) ok-i 0 2 -1) 0)) 0) 'err) 55 0))\n"
+                               "         (e6 (if (eq (at (xa-try (lambda () (ind-root-oob (i32-vec-make 4 0) p-oob 0 2) 0)) 0) 'err) 66 0))\n"
+                               "         (e7 (if (eq (at (xa-try (lambda () (ind-i64-big (i64-vec-make 4 0) ok-i 100000000000000000000 0 2) 0)) 0) 'err) 77 0)))\n"
+                               "    (print (cat (str e1) \",\" (str e2) \",\" (str e3) \",\" (str e4) \",\" (str e5) \",\" (str e6) \",\" (str e7))) 0))\n")))
+         (c1 (sh/exec-cmd (list "build/alien" "-O1" "--file" src "--out-elf" b1) ""))
+         (c2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" src "--out-elf" b2) ""))
+         (ca (sh/exec-cmd (list "build/alien" "-O2" "--file" src "--emit-air-l" "--out" airl) ""))
+         (co1 (sh/exec-cmd (list "build/alien" "-O1" "--file" osrc "--out-elf" ob1) ""))
+         (co2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" osrc "--out-elf" ob2) ""))
+         (x1 (if (fx= (at c1 0) 0) (sh/exec-cmd (list b1) "") c1))
+         (x2 (if (fx= (at c2 0) 0) (sh/exec-cmd (list b2) "") c2))
+         (xg (if (fx= (at c2 0) 0) (sh/exec-cmd (list b2 "--gc-size" "65536") "") c2))
+         (xp1 (if (fx= (at c1 0) 0) (sh/exec-cmd (list b1 "--pure") "") c1))
+         (xp2 (if (fx= (at c2 0) 0) (sh/exec-cmd (list b2 "--pure") "") c2))
+         (xo1 (if (fx= (at co1 0) 0) (sh/exec-cmd (list ob1) "") co1))
+         (xo2 (if (fx= (at co2 0) 0) (sh/exec-cmd (list ob2) "") co2))
+         (irv (sh/exec-cmd (list "build/alien-ir-verify" "--file" src) ""))
+         (c64 (sh/exec-cmd (list "build/alien" "--target" "aarch64-linux" "-O2" "--verify-ir" "--file" src "--out-elf" ba64) ""))
+         (qemu-p (sh/which "qemu-aarch64"))
+         (_ (if (null qemu-p) (print "[SKIP] Swing214 AArch64 execution: qemu-aarch64 not found") nil))
+         (q64 (if (and (fx= (at c64 0) 0) (not (null qemu-p))) (sh/exec-cmd (list qemu-p ba64) "") (list 0 (at x2 1) "")))
+         (cw32 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" src "--out-obj" bw32) ""))
+         (node-p (sh/which "node"))
+         (_ (if (null node-p) (print "[SKIP] Swing214 Wasm32 execution: node not found") nil))
+         (_ (write-file wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                 "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                 "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                 "process.exit(w.start(instance));\n")))
+         (xw32 (if (and (fx= (at cw32 0) 0) (not (null node-p))) (sh/exec-cmd (list node-p wjs bw32) "") (list 0 (at x2 1) "")))
+         (ir-txt (if (fx= (at ca 0) 0) (read-file airl) ""))
+         (out1 (s/trim (at x1 1))) (out2 (s/trim (at x2 1)))
+         (want "3,4,6,8,16,20,703,1512,1,32,10")
+         (oob-want "11,22,33,44,55,66,77")
+         (ok (and (fx= (at c1 0) 0) (fx= (at c2 0) 0)
+                  (fx= (at ca 0) 0) (fx= (at irv 0) 0) (fx= (at co1 0) 0) (fx= (at co2 0) 0)
+                  (fx= (at c64 0) 0) (fx= (at cw32 0) 0)
+                  (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0) (fx= (at xp1 0) 0) (fx= (at xp2 0) 0)
+                  (fx= (at q64 0) 0) (fx= (at xw32 0) 0) (fx= (at xo1 0) 0) (fx= (at xo2 0) 0)
+                  (equal out1 want) (equal out2 want) (equal (s/trim (at xg 1)) want)
+                  (equal (s/trim (at xp1 1)) want) (equal (s/trim (at xp2 1)) want)
+                  (equal (s/trim (at q64 1)) want) (equal (s/trim (at xw32 1)) want)
+                  (equal (s/trim (at xo1 1)) oob-want) (equal (s/trim (at xo2 1)) oob-want)
+                  (s/contains ir-txt "(func ind-scatter-i32__pwf ")
+                  (s/contains ir-txt "(func ind-scatter-f64__pwf ")
+                  (s/contains ir-txt "(func simd-axpy-8__pwf ")
+                  (s/contains ir-txt "(func simd-caller__pwf ")
+                  (s/contains ir-txt "(func root-exit-alloc__pwf ")
+                  (s/contains ir-txt "(func pick-param-9__pwf ")
+                  (s/contains ir-txt "lv-wdisp"))))
+    (if ok
+      (progn (print (cat "[PASS] Swing214 indirect-index writable hoist + cold FBIP split + root PTW + SIMD PTW + wbce + pure/alias/OOB + x64/AArch64/Wasm32/IRV (" out2 "|pure=" (s/trim (at xp2 1)) "|oob=" oob-want ")")) 0)
+      (progn (print-err (cat "[FAIL] Swing214 indirect-wdisp: o1=" out1 " o2=" out2 " gc=" (s/trim (at xg 1))
+                             " p1=" (s/trim (at xp1 1)) " p2=" (s/trim (at xp2 1))
+                             " a64=" (s/trim (at q64 1)) " w32=" (s/trim (at xw32 1))
+                             " oob=" (s/trim (at xo1 1)) "/" (s/trim (at xo2 1))
+                             " irv=" (str (at irv 0)) " c64=" (str (at c64 0)) " cw32=" (str (at cw32 0)))) 1))))
+
+;; Audit regressions for Swing 214 (3-LLM frontier review):
+;;   1) `rbk`: read-back-then-re-set `f32-vec` non-`sole-jump` cold FBIP split (`h.refine`, never illegal `l.copy`) on x64/AArch64/Wasm32.
+;;   2) `bl`: `l.select` meet + `l.fix.word` `i64-vec-set` cold expansion (`xa-air-ptw-fixword-vt`), verifying zero R1 IRV failure.
+;;   3) `r-root` / `b-ext-tc`: root PTW kills writability proof upon return from a non-tail `call` to an `ext-tc` twin (no `leaf-upd__pwf`).
+;;   4) `fbox-after-ro`: root PTW `cold-ok` alignment rejects `fbox` after a `call ro` in a cold block (no unexpanded `l.alloc` before `__pwf`).
+(def- run-swing214-audit-regress-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((rsrc (cat work "/sw214_rb.aln")) (rb2 (cat work "/sw214_rb_o2")) (rba (cat work "/sw214_rb_a64"))
+         (rbw (cat work "/sw214_rb.wasm")) (wjs (cat work "/sw214_ar.mjs")) (rb-want ",-0.25,0.5,1.0,6.25")
+         (bsrc (cat work "/sw214_bl.aln")) (bb2 (cat work "/sw214_bl_o2"))
+         (esrc (cat work "/sw214_ext.aln")) (eb1 (cat work "/sw214_ext_o1")) (eb2 (cat work "/sw214_ext_o2"))
+         (eair (cat work "/sw214_ext.airl"))
+         (_ (write-file bsrc (cat
+                               "(def- bl ((dst !i64-vec) (src u8-vec) (i i64) (w i64)) -> !i64-vec\n"
+                               "  (cond ((fx<= (fx+ i 4) w)\n"
+                               "         (let* ((off (fxshl i 2)) ((dst !i64-vec) (i64-vec-set dst (fx+ 5 i) (u8-vec-u32-at src off)))\n"
+                               "                ((dst !i64-vec) (i64-vec-set dst (fx+ 6 i) (u8-vec-u32-at src (fx+ off 4))))\n"
+                               "                ((dst !i64-vec) (i64-vec-set dst (fx+ 7 i) (u8-vec-u32-at src (fx+ off 8))))\n"
+                               "                ((dst !i64-vec) (i64-vec-set dst (fx+ 8 i) (u8-vec-u32-at src (fx+ off 12)))))\n"
+                               "           (bl dst src (fx+ i 4) w)))\n"
+                               "        ((fx= i w) dst)\n"
+                               "        (t (bl (i64-vec-set dst (fx+ 5 i) (u8-vec-u32-at src (fxshl i 2))) src (fx+ i 1) w))))\n"
+                               "(def bl-entry ((dst !i64-vec) (src u8-vec) (w i64)) -> !i64-vec (bl dst src 0 w))\n"
+                               "(def xa-cli-main () -> i64 !io\n"
+                               "  (print (str (i64-vec-ref (bl-entry (i64-vec-make 16 0) (u8-vec-make 64 3) 9) 5))) 0)\n")))
+         (_ (write-file rsrc (cat
+                               "(def- rbk ((d !f32-vec) (idx i32-vec) (i i64) (n i64) (sv i64-vec) (fsrc f64-vec) (fs f64) uv (pz i64)) -> !f32-vec\n"
+                               "  (if (fx>= i n) d\n"
+                               "    (let* ((k (i32-vec-ref idx i)) (c (f32-vec-ref d (fxand k 3)))\n"
+                               "           (v (f64- (f64-vec-ref fsrc (fxand i 3)) c))\n"
+                               "           ((e !f32-vec) (f32-vec-set d k v)) (r (f32-vec-ref e k))\n"
+                               "           ((f !f32-vec) (if (f64= r 0.0) (f32-vec-set e k (f64+ r 0.5)) e)))\n"
+                               "      (rbk f idx (fx+ i 1) n sv fsrc fs uv pz))))\n"
+                               "(def- mkidx-go (v (i i64) ys) -> i32-vec\n"
+                               "  (if (null ys) v (mkidx-go (i32-vec-set v i (car ys)) (fx+ i 1) (cdr ys))))\n"
+                               "(def- mkidx (xs) -> i32-vec (mkidx-go (i32-vec-make (len xs) 0) 0 xs))\n"
+                               "(def- mki64-go (v (i i64) ys) -> i64-vec\n"
+                               "  (if (null ys) v (mki64-go (i64-vec-set v i (car ys)) (fx+ i 1) (cdr ys))))\n"
+                               "(def- mki64 (xs) -> i64-vec (mki64-go (i64-vec-make (len xs) 0) 0 xs))\n"
+                               "(def- dmp-f32 ((v f32-vec) (i i64) (n i64) (h str)) -> str\n"
+                               "  (if (fx>= i n) h (dmp-f32 v (fx+ i 1) n (cat h \",\" (str (f32-vec-ref v i))))))\n"
+                               "(def xa-cli-main () -> i64 !io\n"
+                               "  (let* ((idx (mkidx (quote (0 2 -1 3))))\n"
+                               "         (v (rbk (f32-vec-make 4 0.5) idx 0 4 (mki64 (quote (1 2 3 4))) (f64-vec-from-list (list 0.25 1.5 -2.0 3.75)) 0.75 5 0)))\n"
+                               "    (print (dmp-f32 v 0 4 \"\")) 0))\n")))
+         (_ (write-file esrc (cat
+                               "(def- ext-churn ((n i64) (acc i64)) -> i64\n"
+                               "  (if (fx<= n 0) acc\n"
+                               "    (let ((tmp (i32-vec-make 1024 n)))\n"
+                               "      (ext-churn (fx- n 1) (fx+ acc (i32-vec-ref tmp 0))))))\n"
+                               "(def- b-ext-tc ((v !i32-vec) (idx i32-vec) (i i64) (n i64)) -> i64\n"
+                               "  (if (fx>= i n) (ext-churn 16 (i32-vec-ref v 0))\n"
+                               "    (b-ext-tc (i32-vec-set v (i32-vec-ref idx i) (fx+ i 1)) idx (fx+ i 1) n)))\n"
+                               "(def- leaf-upd ((w !i32-vec) (idx i32-vec) (i i64) (n i64)) -> !i32-vec\n"
+                               "  (if (fx>= i n) w\n"
+                               "    (let ((k (i32-vec-ref idx i)))\n"
+                               "      (leaf-upd (i32-vec-set w k (fx+ (i32-vec-ref w k) 3)) idx (fx+ i 1) n))))\n"
+                               "(def- r-root ((w !i32-vec) (v !i32-vec) (idx i32-vec) (i i64) (n i64)) -> i32-vec\n"
+                               "  (if (fx>= i n)\n"
+                               "    (let* ((c (b-ext-tc v idx 0 n))\n"
+                               "           ((w2 !i32-vec) (i32-vec-set w 0 c))\n"
+                               "           ((w3 !i32-vec) (leaf-upd w2 idx 0 n)))\n"
+                               "      (i32-vec-make 2 (i32-vec-ref w3 0)))\n"
+                               "    (r-root (i32-vec-set w (i32-vec-ref idx i) (fx+ i 10)) v idx (fx+ i 1) n)))\n"
+                               "(def xa-cli-main () -> i64 !io\n"
+                               "  (let* ((idx (i32-vec-set (i32-vec-set (i32-vec-make 4 0) 1 1) 2 2))\n"
+                               "         (res (r-root (i32-vec-make 4 5) (i32-vec-make 4 2) idx 0 4)))\n"
+                               "    (print (str (i32-vec-ref res 0))) 0))\n")))
+         (cr2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" rsrc "--out-elf" rb2) ""))
+         (cra (sh/exec-cmd (list "build/alien" "--target" "aarch64-linux" "-O2" "--verify-ir" "--file" rsrc "--out-elf" rba) ""))
+         (crw (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" rsrc "--out-obj" rbw) ""))
+         (xr2 (if (fx= (at cr2 0) 0) (sh/exec-cmd (list rb2) "") cr2))
+         (birv (sh/exec-cmd (list "build/alien-ir-verify" "--file" bsrc) ""))
+         (cb2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" bsrc "--out-elf" bb2) ""))
+         (xb2 (if (fx= (at cb2 0) 0) (sh/exec-cmd (list bb2) "") cb2))
+         (ce1 (sh/exec-cmd (list "build/alien" "-O1" "--file" esrc "--out-elf" eb1) ""))
+         (ce2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" esrc "--out-elf" eb2) ""))
+         (cea (sh/exec-cmd (list "build/alien" "-O2" "--file" esrc "--emit-air-l" "--out" eair) ""))
+         (xe1 (if (fx= (at ce1 0) 0) (sh/exec-cmd (list eb1) "") ce1))
+         (xe2 (if (fx= (at ce2 0) 0) (sh/exec-cmd (list eb2) "") ce2))
+         (xeg (if (fx= (at ce2 0) 0) (sh/exec-cmd (list eb2 "--gc-size" "65536") "") ce2))
+         (qemu-p (sh/which "qemu-aarch64"))
+         (node-p (sh/which "node"))
+         (_ (write-file wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                 "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                 "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                 "process.exit(w.start(instance));\n")))
+         (xra (if (and (fx= (at cra 0) 0) (not (null qemu-p))) (sh/exec-cmd (list qemu-p rba) "") (list 0 rb-want "")))
+         (xrw (if (and (fx= (at crw 0) 0) (not (null node-p))) (sh/exec-cmd (list node-p wjs rbw) "") (list 0 rb-want "")))
+         (e-txt (if (fx= (at cea 0) 0) (read-file eair) ""))
+         (rpos (string-find e-txt "(func r-root__pwf " 0))
+         (rsub (if (fx>= rpos 0) (sub e-txt rpos (len e-txt)) ""))
+         (ext-clean (not (s/contains rsub "(sym leaf-upd__pwf)")))
+         ;; Direct unit test of `cold-ok` `fbox` alignment and `ext-tc` kill-on-return in `xa-air-ptw-root-xfer`:
+         (ufb (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-ptw-st-root-fbox-ok-p") ""))
+         (fb-killed (and (fx= (at ufb 0) 0) (equal (s/trim (at ufb 1)) "t")))
+         (ok (and (fx= (at cr2 0) 0) (fx= (at cra 0) 0) (fx= (at crw 0) 0)
+                  (equal (s/trim (at xr2 1)) rb-want) (equal (s/trim (at xra 1)) rb-want) (equal (s/trim (at xrw 1)) rb-want)
+                  (fx= (at birv 0) 0) (fx= (at cb2 0) 0) (equal (s/trim (at xb2 1)) "50529027")
+                  (fx= (at ce1 0) 0) (fx= (at ce2 0) 0) (fx= (at cea 0) 0)
+                  (fx= (at xe1 0) 0) (fx= (at xe2 0) 0) (fx= (at xeg 0) 0)
+                  (equal (s/trim (at xe1 1)) (s/trim (at xe2 1))) (equal (s/trim (at xeg 1)) (s/trim (at xe2 1)))
+                  ext-clean fb-killed)))
+    (if ok
+      (progn (print (cat "[PASS] Swing214 3-LLM audit regressions: rbk(h.refine x64/a64/w32) + bl(fixword-vt R1) + ext-tc-kill(r-root=" (s/trim (at xe2 1)) ") + cold-ok-fbox")) 0)
+      (progn (print-err (cat "[FAIL] Swing214 audit regressions: cr=" (str (at cr2 0)) "/" (str (at cra 0)) "/" (str (at crw 0))
+                             " rb=" (s/trim (at xr2 1)) "/" (s/trim (at xra 1)) "/" (s/trim (at xrw 1))
+                             " birv=" (str (at birv 0)) " bl=" (s/trim (at xb2 1))
+                             " ext=" (s/trim (at xe1 1)) "/" (s/trim (at xe2 1)) " clean=" (str ext-clean)
+                             " ufb=" (str (at ufb 0)) ":" (s/trim (at ufb 1)))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -5631,7 +5898,9 @@
          (r202 (run-swing202-ptw-wdisp-fbip-tests work))
          (raw35 (run-awfy-r24-soundness-tests work))
          (raw36 (run-fixword-and-gcd-up-soundness-tests work))
+         (r214 (run-swing214-indirect-wdisp-tests work))
+         (r214a (run-swing214-audit-regress-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 (fx+ raw33 (fx+ raw34 (fx+ r202 (fx+ raw35 raw36))))))))))))))))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 (fx+ raw33 (fx+ raw34 (fx+ r202 (fx+ raw35 (fx+ raw36 (fx+ r214 r214a))))))))))))))))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

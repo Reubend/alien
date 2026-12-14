@@ -1267,7 +1267,8 @@ def xa_air_ra_w_dense_len(vregs, i, n, hi):
 def xa_air_ra_compute_weights_tgt(order, blks, vregs, target):
     return xa_air_ra_compute_weights_impl(order, blks, vregs, target)
 
-# Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs.
+# Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs,
+# and prioritize `simd` vector vregs (`16x` weight) over scalar `f64` params so 256-bit AVX2 loops never spill YMMs.
 # !unique: wm: !i64-vec, -> !i64-vec
 def xa_air_ra_wv_depri_pwf(vregs, i: int, n: int, wm: list[int]) -> list[int]:
     if (i >= n):
@@ -1276,19 +1277,18 @@ def xa_air_ra_wv_depri_pwf(vregs, i: int, n: int, wm: list[int]) -> list[int]:
         vr = al_vec_ref(vregs, i)
         vid = vr[0]
         nm = vr[1]
-        return xa_air_ra_wv_depri_pwf(vregs, al_wrap((i + 1)), n, (
-            (
-                lambda cur:
-                    i64_vec_set(wm, vid, ((cur >> 3) if (cur > 8) else (1 if (cur > 0) else 0)))
-            )(al_vec_ref(wm, vid))
-            if (stringp(nm) and
-                (al_len(nm) >= 4) and
-                al_truthy(string_eq_at(nm, 0, "pwf_")) and
-                numberp(vid) and
-                (vid >= 0) and
-                (vid < al_len(wm)))
-            else wm
-        ))
+        rep = vr[2]
+        in_rng = (numberp(vid) and (al_bool((vid >= 0)) and al_bool((vid < al_len(wm)))))
+        return xa_air_ra_wv_depri_pwf(vregs, al_wrap((i + 1)), n, ((
+            lambda cur:
+                i64_vec_set(wm, vid, ((cur >> 3) if (cur > 8) else (1 if (cur > 0) else 0)))
+        )(al_vec_ref(wm, vid)) if (al_truthy(in_rng) and
+            stringp(nm) and
+            (al_len(nm) >= 4) and
+            al_truthy(string_eq_at(nm, 0, "pwf_"))) else ((
+            lambda cur:
+                (i64_vec_set(wm, vid, al_wrap((cur << 4))) if ((cur > 0) and (cur < 67108864)) else wm)
+        )(al_vec_ref(wm, vid)) if (al_truthy(in_rng) and al_equal(rep, "simd")) else wm)))
 
 # Reads the accumulated spill weight for `vid` from a dense weight vector or map, defaulting to 0 when no weight
 # table is active.

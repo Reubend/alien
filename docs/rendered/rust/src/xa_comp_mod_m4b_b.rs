@@ -2926,7 +2926,7 @@ pub fn xa_air_opt_l_op_const_i64_x(opnd: Val, ci64_m: Val, valtbl: Val, blocks: 
     }
 }
 
-/// Folds trivial zero-operand `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
+/// Folds trivial zero-operand and two-constant `s60` `l.{add,sub,mul}.ovf` identities (never overflows) and propagates `tag0`.
 pub fn xa_air_opt_l_sr_overflow(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, blocks: Val, tag0_m: Val, ci64_m: Val, cb1_m: Val, not_b1_m: Val, def_m: Val, subst: Val, ext1: Val, tmp_id: Val, acc: Val, chg: Val, acc_keep: Val, nchg_keep: Val, opstr: Val, args: Val, d0: Val, dsts: Val, ins: Val, fit61_m: Val, alloc_m: Val, fstore1: Val) -> Val {
     let a0 = nth(0, args);
     let a1 = nth(1, args);
@@ -2940,6 +2940,23 @@ pub fn xa_air_opt_l_sr_overflow(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, bl
             (((!ca.is_none()) && (tail(ca) == 0)) || ((!cb.is_none()) && (tail(cb) == 0)))
         )
     );
+    let both_res = if ((!d1.is_none()) &&
+            (!ca.is_none()) &&
+            (!cb.is_none()) &&
+            ((opstr == "l.add.ovf") || (opstr == "l.sub.ovf")) &&
+            al_truthy(&(xa_air_l_fixnum_fits(tail(ca)))) &&
+            al_truthy(&(xa_air_l_fixnum_fits(tail(cb))))) {
+        {
+            let r = (if (opstr == "l.add.ovf") { (tail(ca) + tail(cb)) } else { (tail(ca) - tail(cb)) });
+            if al_truthy(&(xa_air_l_fixnum_fits(r))) {
+                r
+            } else {
+                None
+            }
+        }
+    } else {
+        None
+    };
     let add0_op = (if d1.is_none() { None } else { (if ((opstr == "l.add.ovf") && (!ca.is_none()) && (tail(ca) == 0)) { a1 } else { (if (((opstr == "l.add.ovf") || (opstr == "l.sub.ovf")) && (!cb.is_none()) && (tail(cb) == 0)) { a0 } else { None }) }) });
     if al_truthy(&(is_mul0)) {
         xa_air_opt_l_sr_insts(
@@ -2954,6 +2971,24 @@ pub fn xa_air_opt_l_sr_overflow(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, bl
             not_b1_m,
             def_m,
             map_put(subst, d0, vec![sym("imm-i"), 0]),
+            vec![map_put(fit61_m, d0, true), alloc_m, fstore1],
+            tmp_id,
+            xa_air_opt_l_sr_acc(insts, i, ins, acc, chg, true),
+            true
+        )
+    } else if (!both_res.is_none()) {
+        xa_air_opt_l_sr_insts(
+            insts,
+            al_wrap((i + 1)),
+            n,
+            valtbl,
+            blocks,
+            (if ((both_res & 7) == 0) { map_put(tag0_m, d0, true) } else { tag0_m }),
+            map_put(ci64_m, d0, both_res),
+            map_put(cb1_m, d1, sym("false")),
+            not_b1_m,
+            def_m,
+            map_put(subst, d0, vec![sym("imm-i"), both_res]),
             vec![map_put(fit61_m, d0, true), alloc_m, fstore1],
             tmp_id,
             xa_air_opt_l_sr_acc(insts, i, ins, acc, chg, true),
