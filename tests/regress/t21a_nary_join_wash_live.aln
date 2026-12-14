@@ -209,7 +209,8 @@
       (list "cont-hetvec-slot" "got (or (pair (fn ((fn (i64) i64)) i64) orderid) (pair (fn (i64) i64) userid) f64 i64)"
         (cat h sig "(take-p (if (= k 2) c (vec-ref (if (= k 0) (vec a 1) (vec b 2)) k)))" m))
       (list "cont-hetlist2" uk (cat h sig "(take-p (if (= k 2) c (nth k (list a b))))" m) uc)
-      (list "cont-hetmap" uk (cat h sig "(let ((mp (put (put (map) \"a\" a) \"b\" b))) (take-p (if (= k 2) c (get mp \"a\"))))" m))
+      (list "cont-hetmap" uk (cat h sig "(let ((mp (put (put (map) \"a\" a) \"b\" b))) (take-p (if (= k 2) c (get mp \"a\"))))" m)
+        "got (or (pair (fn ((fn (i64) i64)) i64) orderid) f64 (pair (fn (i64) i64) userid))")
       (list "narrow-pairp-ja" "got (or (pair (fn ((fn (i64) i64)) i64) orderid) (pair (fn (i64) i64) userid))"
         (cat h sig "(let ((x (if (= k 0) a b))) (take-p (if (pairp x) (if (= k 2) c x) c)))" m) sf)
       (list "narrow-pairp-car" uk (cat h sig "(let ((x (car (if (= k 0) (cons a 1) b)))) (take-p (if (pairp x) (if (= k 2) c x) c)))" m) sc)

@@ -1,0 +1,146 @@
+;; regress: modes=o1,noa64
+;; Frontend soundness regressions for:
+;; (1) shadowed ADT match field accessors (`xa-gtyp-eval-mfld` / `xa-typ-mfld-call` / `xa-fncap-eff-tracked-p`)
+;;     across newtype, `!pure` effect contract, function, scalar, `if-match`, and module-qualified ADTs;
+;; (2) signed 62..64-bit integer literals (`"i64b"`) rejecting non-numeric targets under `--strict-types` and
+;;     nominal newtypes in both modes while preserving `i64-vec` / `int` / `num` compatibility;
+;; (3) `--strict-types` preservation of nominal newtypes and function types across `get`/`map-get`, `map-merge`
+;;     (record + map), `append`, `map-from-pairs`, `member`, `xa-try`, and generic literal-record widening.
+
+;; True when `needle` appears anywhere inside `hay`.
+(def- fms-has ((hay str) (needle str)) -> bool
+  (fx>= (string-find hay needle 0) 0))
+
+;; Create a private temporary directory under `/tmp` for isolated compile probes.
+(def- fms-mktemp () -> str !exec
+  (let* ((r (sys-exec (list "/bin/mktemp" "-d" "/tmp/alien_fms_XXXXXX") ""))
+         (out (at r 1))
+         (n (len out)))
+    (if (and (fx> n 0) (fx= (byte out (fx- n 1)) 10)) (sub out 0 (fx- n 1)) out)))
+
+;; Remove a temporary directory recursively after probes complete.
+(def- fms-rmrf ((d str)) -> bool !exec
+  (fx= (at (sys-exec (list "/bin/rm" "-rf" d) "") 0) 0))
+
+;; Run one `./build/alien` invocation and return `(list rc combined-output)`.
+(def- fms-run ((args (list str))) -> (list any) !exec
+  (let ((r (sys-exec (cons "./build/alien" args) "")))
+    (list (at r 0) (cat (at r 1) (at r 2)))))
+
+;; Verify `src` is rejected under `flags` with `needle` in the compiler diagnostic.
+(def- fms-rej ((dir str) (tag str) (src str) (flags (list str)) (needle str)) -> bool (!fs !exec)
+  (let* ((sp (cat dir "/" tag ".aln"))
+         (_w (write-file sp src))
+         (r (fms-run (append (list "--file" sp "--check-only") flags))))
+    (and (not (fx= (car r) 0)) (fms-has (cadr r) needle))))
+
+;; Verify `src` compiles and executes `main` under `flags`, printing `want`.
+(def- fms-ok ((dir str) (tag str) (src str) (flags (list str)) (want str)) -> bool (!fs !exec)
+  (let* ((sp (cat dir "/" tag ".aln"))
+         (bp (cat dir "/" tag ".bin"))
+         (_w (write-file sp src))
+         (r (fms-run (append (list "--file" sp "--bin" bp) flags))))
+    (if (not (fx= (car r) 0))
+      nil
+      (let ((rr (sys-exec (list bp "--call" "main") "")))
+        (and (fx= (at rr 0) 0) (fms-has (at rr 1) want))))))
+
+;; Probes for shadowed ADT match field accessors in both `--strict-types` and default modes.
+(def- fms-mfld-cases ((dir str)) -> (list bool) (!fs !exec)
+  (let ((st (list "--strict-types"))
+        (nt-src
+          "(newtype UserId i64)\n(newtype OrderId i64)\n(data Box (MkBox (v OrderId)))\n(def forge ((b Box)) -> UserId (let ((mkbox-v 0)) (match b ((MkBox x) x))))\n(def main () -> i64 (UserId-val (forge (MkBox (make-OrderId 42)))))\n")
+        (pure-src
+          "(data Box (MkBox (cb (fn ((fn (i64) i64 !pure)) i64))))\n(def pure-g ((cb (fn (i64) i64 !pure))) -> i64 (funcall cb 41))\n(def io-cb ((x i64)) -> i64 !io (progn (print \"NO\") (+ x 1)))\n(def run-it ((b Box)) -> i64 (!io !dyn) (let ((mkbox-cb 0)) (match b ((MkBox f) (funcall f io-cb)))))\n(def main () -> i64 (!io !dyn) (run-it (MkBox pure-g)))\n")
+        (fn-src
+          "(data Box (MkBox (v (fn (str) str))))\n(def forge ((b Box)) -> (fn (i64) i64) (let ((mkbox-v 0)) (match b ((MkBox f) f))))\n(def main () -> i64 (funcall (forge (MkBox (lambda ((s str)) -> str s))) 1))\n")
+        (ifm-src
+          "(newtype UserId i64)\n(newtype OrderId i64)\n(data Box (MkBox (v OrderId)))\n(def forge ((b Box)) -> UserId (let ((mkbox-v 0)) (if-match (MkBox x) b x (make-UserId 0))))\n(def main () -> i64 (UserId-val (forge (MkBox (make-OrderId 42)))))\n")
+        (mod-src
+          "(module M (export Box MkBox UserId OrderId make-UserId make-OrderId UserId-val) (newtype UserId i64) (newtype OrderId i64) (data Box (MkBox (v OrderId))))\n(import M)\n(def forge ((b M/Box)) -> M/UserId (let ((m/mkbox-v 0)) (match b ((M/MkBox x) x))))\n(def main () -> i64 (M/UserId-val (forge (M/MkBox (M/make-OrderId 42)))))\n")
+        (ok-src
+          "(newtype OrderId i64)\n(data Box (MkBox (v OrderId)))\n(def read-it ((mkbox-v Box)) -> i64 (match mkbox-v ((MkBox x) (OrderId-val x))))\n(def main () -> i64 (read-it (MkBox (make-OrderId 42))))\n"))
+    (list
+      (fms-rej dir "mf_nt_st" nt-src st "expected userid, got orderid")
+      (fms-rej dir "mf_nt_def" nt-src nil "expected userid, got orderid")
+      (fms-rej dir "mf_pure_st" pure-src st "exceeds expected ()")
+      (fms-rej dir "mf_pure_def" pure-src nil "exceeds expected ()")
+      (fms-rej dir "mf_fn_st" fn-src st "expected (fn (i64) i64), got (fn (str) str)")
+      (fms-rej dir "mf_ifm_st" ifm-src st "expected userid, got orderid")
+      (fms-rej dir "mf_mod_st" mod-src st "expected m/userid, got m/orderid")
+      (fms-ok dir "mf_ok_st" ok-src st "42"))))
+
+;; Probes for signed 62..64-bit integer literals (`"i64b"`) across strict/default newtypes and non-numeric slots.
+(def- fms-i64b-cases ((dir str)) -> (list bool) (!fs !exec)
+  (let ((st (list "--strict-types"))
+        (nt-src
+          "(newtype SecretInt int)\n(def forge () -> SecretInt 5000000000000000000)\n(def main () -> int (SecretInt-val (forge)))\n")
+        (qnt-src
+          "(newtype SecretInt int)\n(def forge () -> SecretInt (quote 5000000000000000000))\n(def main () -> int (SecretInt-val (forge)))\n")
+        (str-src
+          "(def need-s ((s str)) -> i64 (len s))\n(def main () -> i64 (need-s 5000000000000000000))\n")
+        (fn-src
+          "(def need-f ((f (fn (i64) i64))) -> i64 (funcall f 1))\n(def main () -> i64 (need-f 5000000000000000000))\n")
+        (pid-src
+          "(def need-p ((p (pid i64))) -> i64 !actors (progn (send p 1) 0))\n(def main () -> i64 !actors (need-p 5000000000000000000))\n")
+        (vec-src
+          "(def need-vs ((xs (vec str))) -> i64 (len (vec-ref xs 0)))\n(def main () -> i64 (need-vs (vec 5000000000000000000)))\n")
+        (ok-src
+          "(def main () -> int (let* ((v (i64-vec-make 2 0)) (v2 (i64-vec-set v 0 5000000000000000000))) (i64-vec-ref v2 0)))\n"))
+    (list
+      (fms-rej dir "i64b_nt_st" nt-src st "expected secretint, got int")
+      (fms-rej dir "i64b_nt_def" nt-src nil "expected secretint, got int")
+      (fms-rej dir "i64b_qnt_st" qnt-src st "expected secretint, got int")
+      (fms-rej dir "i64b_str_st" str-src st "expected str, got int")
+      (fms-rej dir "i64b_fn_st" fn-src st "expected (fn (i64) i64), got int")
+      (fms-rej dir "i64b_pid_st" pid-src st "expected (pid i64), got int")
+      (fms-rej dir "i64b_vec_st" vec-src st "expected (vec str), got (vec int)")
+      (fms-ok dir "i64b_ok_st" ok-src st "5000000000000000000"))))
+
+;; Probes for `--strict-types` newtype and function preservation in `get`, `map-merge`, `append`, `map-from-pairs`, `member`, `xa-try`, and generic record widening.
+(def- fms-container-cases ((dir str)) -> (list bool) (!fs !exec)
+  (let ((st (list "--strict-types"))
+        (hdr "(newtype UserId i64)\n(newtype OrderId i64)\n"))
+    (list
+      (fms-rej dir "c_get_nt"
+        (cat hdr "(def f ((m (map sym OrderId))) -> UserId (let ((v (get m ':a))) (if (null v) (make-UserId 0) v)))\n(def main () -> i64 0)\n")
+        st "expected userid, got orderid")
+      (fms-rej dir "c_get_fn"
+        "(def f ((m (map sym (fn (str) str)))) -> (fn (i64) i64) (let ((v (get m ':a))) (if (null v) (lambda ((x i64)) -> i64 x) v)))\n(def main () -> i64 0)\n"
+        st "expected (fn (i64) i64), got (fn (str) str)")
+      (fms-rej dir "c_merge_rec_map"
+        (cat hdr "(def f ((r (record (:a UserId))) (m (map sym OrderId))) -> UserId (get (map-merge r m) ':a))\n(def main () -> i64 0)\n")
+        st "expected userid, got (or userid orderid)")
+      (fms-rej dir "c_app_nt"
+        (cat hdr "(def f () -> UserId (car (cdr (append (list (make-UserId 1)) (list (make-OrderId 99))))))\n(def main () -> i64 0)\n")
+        st "expected userid, got (or userid orderid)")
+      (fms-rej dir "c_app_fn"
+        "(def f () -> (fn (i64) i64) (car (cdr (append (list (lambda ((x i64)) -> i64 x)) (list (lambda ((s str)) -> str s))))))\n(def main () -> i64 0)\n"
+        st "Strict type error: branches join function types")
+      (fms-rej dir "c_mfp_nt"
+        (cat hdr "(def f ((k sym)) -> UserId (get-or (map-from-pairs (list (cons ':a (make-UserId 1)) (cons ':b (make-OrderId 99)))) k (make-UserId 0)))\n(def main () -> i64 0)\n")
+        st "expected userid, got (or userid orderid)")
+      (fms-rej dir "c_mem_nt"
+        (cat hdr "(def f ((xs (list OrderId)) (k OrderId)) -> UserId (let ((h (member k xs))) (if (null h) (make-UserId 0) (car h))))\n(def main () -> i64 0)\n")
+        st "expected userid, got orderid")
+      (fms-rej dir "c_try_nt"
+        (cat hdr "(def f () -> UserId !try (at (xa-try (lambda () -> OrderId (make-OrderId 42))) 1))\n(def main () -> i64 !try (UserId-val (f)))\n")
+        st "expected userid, got (or orderid str)")
+      (fms-rej dir "c_try_fn"
+        "(def f () -> (fn (i64) i64) !try (at (xa-try (lambda () -> (fn (str) str) (lambda ((s str)) -> str s))) 1))\n(def main () -> i64 !try (funcall (f) 1))\n"
+        st "expected (fn (i64) i64), got (or (fn (str) str) str)")
+      (fms-rej dir "c_rec_widen"
+        (cat hdr "(def (id a) ((x a)) -> a x)\n(def f ((k sym)) -> UserId (get-or (id (map ':a (make-UserId 1) ':b (make-OrderId 99))) k (make-UserId 0)))\n(def main () -> i64 0)\n")
+        st "expected userid, got (or userid orderid)")
+      (fms-ok dir "c_ok_pos"
+        (cat hdr "(def main () -> i64 (let* ((m (map-from-pairs (list (cons ':a (make-UserId 10)) (cons ':b (make-UserId 32))))) (u1 (get-or m ':a (make-UserId 0))) (u2 (car (append (list (make-UserId 32)) nil)))) (+ (UserId-val u1) (UserId-val u2))))\n")
+        st "42"))))
+
+;; Run all three frontend soundness groups and clean up the scratch directory.
+(def main () -> (list (list bool)) (!fs !exec)
+  (let* ((dir (fms-mktemp))
+         (g1 (fms-mfld-cases dir))
+         (g2 (fms-i64b-cases dir))
+         (g3 (fms-container-cases dir))
+         (_c (fms-rmrf dir)))
+    (list g1 g2 g3)))

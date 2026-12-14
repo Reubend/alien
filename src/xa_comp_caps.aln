@@ -562,7 +562,7 @@
     ((xa-trdyn-dynm-callee-p e) t)
     ((and (equal (str (car e)) "__xa_uniq") (pairp (cdr (cdr e))))
      (let ((spec (xa-gtyp-mfld-spec (cdr e))))
-       (or (and (not (null spec)) (null (xa-sb-has-p (str (car spec)) bnd))
+       (or (and (not (null spec))
              (xa-fncap-fn-ret-evars-p (str (car spec)) stypes))
          (xa-fncap-eff-tracked-p (nth 2 e) bnd stypes (+ depth 1)))))
     (t

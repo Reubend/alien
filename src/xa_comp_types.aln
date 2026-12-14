@@ -23,11 +23,13 @@
     ((equal val 0) 0)
     ((null acc) val)
     ((equal acc val) acc)
+    ((or (and (equal acc 1) (equal val "i64b")) (and (equal acc "i64b") (equal val 1))) 1)
+    ((or (and (equal acc "i64b") (equal val "int")) (and (equal acc "int") (equal val "i64b"))) "int")
     (t 0)))
 
-;; Tests whether a mono-pass descriptor is one of the four numeric scalars (`1` is `i64`).
+;; Tests whether a mono-pass descriptor is one of the numeric scalars (`1` is `i64`, `"i64b"` is signed 64-bit literal).
 (def xa-typ-num-base-mono-p (d)
-  (or (equal d 1) (equal d "int") (equal d "num") (equal d "f64")))
+  (or (equal d 1) (equal d "i64b") (equal d "int") (equal d "num") (equal d "f64")))
 
 ;; Mono-pass result type of a 2-argument `+`/`-`/`*`/`/`: keeps the legacy `f64 x f64 -> f64` and
 ;; `otherwise gradual` rules untouched, and adds the exact lattice once an `int` or `num` operand appears
@@ -38,12 +40,11 @@
     ((and (equal a "f64") (equal b "f64")) "f64")
     ((null (and (xa-typ-num-base-mono-p a) (xa-typ-num-base-mono-p b))) 0)
     ((and (null (xa-str-in a "int" "num")) (null (xa-str-in b "int" "num"))) 0)
-    ((and (or (equal a 1) (equal a "int")) (or (equal b 1) (equal b "int"))) "int")
+    ((and (or (equal a 1) (equal a "i64b") (equal a "int")) (or (equal b 1) (equal b "i64b") (equal b "int"))) "int")
     (t "num")))
-;; Mono descriptor of an integer literal in Pass A, matching the generic checker's `xa-gtyp-int-lit-type`: a
-;; 61-bit fixnum is `i64` (`1`); a BigInt still inside the signed 64-bit range stays gradual (`0`), because raw
-;; `i64` struct fields, `i64-vec` slots and the 64-bit builtins legitimately take one (the `allowbig` codegen
-;; path); anything wider is the exact `int`, whose `"int"` runtime guards AIR lowering now emits.
+;; Mono descriptor of an integer literal in Pass A: a 61-bit fixnum is `i64` (`1`); a BigInt inside the signed
+;; 64-bit range stays gradual (`0`) in Pass A so Pass B (`xa-gtyp-int-lit-type` -> `"i64b"`) enforces flow-sensitive
+;; `(? i64)` narrowing, strict-mode non-numeric rejections, and nominal newtype isolation; anything wider is `int`.
 (def xa-typ-int-lit-type (x)
   (cond
     ((xa-fixnum-fits x) 1)
@@ -710,9 +711,9 @@
 ;; inferred type exactly as it was: `(let (((x int) 5)) x)` infers `int`, not the literal's `i64`.
 (def xa-typ-ann-widen (d val)
   (cond
-    ((equal d "int") (if (or (equal val 1) (equal val "int")) "int" val))
+    ((equal d "int") (if (or (equal val 1) (equal val "i64b") (equal val "int")) "int" val))
     ((equal d "num")
-     (if (or (equal val 1) (and (stringp val) (xa-str-in val "int" "num" "f64" "float"))) "num" val))
+     (if (or (equal val 1) (and (stringp val) (xa-str-in val "i64b" "int" "num" "f64" "float"))) "num" val))
     (t val)))
 
 ;; Type-inference step for `let`/`let*`, threading inferred initializer types into the body environment.
@@ -740,14 +741,14 @@
     (xa-typ-cont 0 kstk state)))
 
 ;; Legacy-pass view of an ADT `match` field-read marker (see `xa-gtyp-mfld-spec`): the accessor call `(acc v)`
-;; whose type the binder takes when `v` is statically the variant's monomorphic ADT and `acc` is unshadowed, else nil.
+;; whose type the binder takes when `v` is statically the variant's monomorphic ADT (ignoring lexical shadowing of
+;; `acc`, since runtime projection lowers directly to `__xa_b_vec-ref`), else nil.
 (def xa-typ-mfld-call (args env)
   (let* ((spec (xa-gtyp-mfld-spec args))
          (rhs (if (null spec) nil (nth 1 args)))
          (vs (if (and (pairp rhs) (pairp (cdr rhs)) (symbolp (nth 1 rhs)) (not (null (nth 1 rhs)))) (nth 1 rhs) nil))
          (vh (if (null vs) nil (xa-avl-get (str vs) env))))
-    (if (and (not (null vh)) (equal (cdr vh) (cat "struct:" (nth 1 spec)))
-          (null (xa-avl-get (str (car spec)) env)))
+    (if (and (not (null vh)) (equal (cdr vh) (cat "struct:" (nth 1 spec))))
       (list (car spec) vs)
       nil)))
 
@@ -794,7 +795,7 @@
                 ((xa-mty-marker-spec args) (xa-typ-eval-mty-marker args env kstk state))
                 ((xa-trdyn-mspec args) (xa-typ-cont 0 kstk state))
                 ((xa-typ-mfld-hint args env state) (xa-typ-cont (xa-typ-mfld-hint args env state) kstk state))
-                ((xa-typ-mfld-call args env) (xa-typ-eval (xa-typ-mfld-call args env) env kstk state))
+                ((xa-typ-mfld-call args env) (xa-typ-eval-fn-ret (str (car (xa-typ-mfld-call args env))) kstk state))
                 ((and (pairp (cdr args)) (pairp (cdr (cdr args))) (xa-cc-copy-tag-p (nth 2 args)))
                  (xa-typ-eval (nth 1 (nth 2 args)) env kstk state))
                 ((pairp (cdr args))
@@ -1382,6 +1383,7 @@
       (t
        (and (not (equal ta 0))
          (not (equal ta 1))
+         (not (equal ta "i64b"))
          (not (equal ta "int"))
          (not (equal ta "num"))
          (not (equal ta "f64"))
@@ -1757,13 +1759,13 @@
      (xa-gtyp-mk-opt (xa-gtyp-mk-or (xa-gtyp-norm-list (cdr (cdr t0)) nil))))
     (t nil)))
 
-;; Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt still inside
-;; the signed 64-bit range stays gradual, because raw `i64` struct fields, `i64-vec` slots and the 64-bit
-;; builtins legitimately take one (the `allowbig` codegen path); anything wider is the exact `int`.
+;; Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt inside the
+;; signed 64-bit range is `"i64b"` (compatible with `i64`, `int`, and `num`, never with non-numeric types or
+;; nominal newtypes); anything wider is the exact `int`.
 (def xa-gtyp-int-lit-type (x)
   (cond
     ((xa-fixnum-fits x) "i64")
-    ((and (>= x -9223372036854775808) (<= x 9223372036854775807)) nil)
+    ((and (>= x -9223372036854775808) (<= x 9223372036854775807)) "i64b")
     (t "int")))
 
 ;; Constructs a normalized nullable generic type `("?" t0)` (or `("?" t0 'inf)` when `inf` is non-nil for
@@ -2688,6 +2690,7 @@
         ((equal d "__unk__") (xa-gtyp-fmt-cont-n "unknown" subst kstk n1))
         ((equal d "__het__") (xa-gtyp-fmt-cont-n "mixed" subst kstk n1))
         ((equal d "__err__") (xa-gtyp-fmt-cont-n "?" subst kstk n1))
+        ((equal d "i64b") (xa-gtyp-fmt-cont-n "int" subst kstk n1))
         ((xa-nt-code-p d) (xa-gtyp-fmt-cont-n (xa-nt-code-name d) subst kstk n1))
         ((stringp d) (xa-gtyp-fmt-cont-n (if (xa-sym-lit-p d) (xa-sym-disp d) d) subst kstk n1))
         ((and (pairp d) (equal (car d) "uv")) (xa-gtyp-fmt-cont-n "?" subst kstk n1))

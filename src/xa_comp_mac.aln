@@ -2336,6 +2336,7 @@
   (cond
     ((equal typ 0) "any")
     ((equal typ 1) "i64")
+    ((equal typ "i64b") "int")
     ((xa-nt-code-p typ) (xa-nt-code-name typ))
     ((stringp typ) (if (xa-sym-lit-p typ) (xa-sym-disp typ) typ))
     ((pairp typ) (xa-typ-desc-name typ))
@@ -2372,12 +2373,13 @@
   (and (stringp tp) (>= (len tp) 4) (equal (sub tp 0 4) "tup:")))
 
 ;; Exact-integer and numeric widening of the mono pass's descriptors: `i64 <: int <: num` and `f64 <: num`
-;; hold one way only, so a `num` or `int` actual never satisfies a narrower `i64`/`f64` slot and only a
-;; predicate refinement (`fixnump`, `integerp`, `f64p`) can recover the narrower type.
+;; hold one way only; signed 62..64-bit integer literals (`"i64b"`) widen to `i64`, `int`, and `num` (matching
+;; the `allowbig` codegen path) without matching non-numeric types or nominal newtypes.
 (def xa-typ-num-widen-ok-p (t1 t2)
   (cond
-    ((equal t2 "num") (or (equal t1 1) (equal t1 "int") (equal t1 "f64") (equal t1 "num")))
-    ((equal t2 "int") (or (equal t1 1) (equal t1 "int")))
+    ((equal t2 "num") (or (equal t1 1) (equal t1 "i64b") (equal t1 "int") (equal t1 "f64") (equal t1 "num")))
+    ((equal t2 "int") (or (equal t1 1) (equal t1 "i64b") (equal t1 "int")))
+    ((equal t2 1) (equal t1 "i64b"))
     (t nil)))
 
 ;; Gradual type compatibility predicate for non-optional base types: `any` matches all, structs/tuples match `vec`, and `list`/`pair` interoperate.

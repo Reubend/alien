@@ -1332,14 +1332,11 @@
         nil))
     nil))
 
-;; Types an ADT `match` field binder exactly as the generated accessor call `(acc v)` would be typed, so the binder
-;; carries the variant's declared (instantiated, effect-parameterized) field type with zero runtime cost. A matched
-;; value whose static type is not the variant's ADT (`struct:T` / `("g" T ...)`) is passed as `any`, the accessor's
-;; own erased typing (an unknown effect charges `!dyn`); under `--strict-types`, rigid type parameters evaluate `rhs`
-;; directly (preserving opaque `<a#e>`), a known non-ADT scrutinee (a vector or union the variant test may meet as a
-;; forgery) and a shadowed-accessor one carrying typed `(pid M)` or rigid parameters bind a fresh opaque rigid type
-;; instead of `any`. A matched union holding a newtype over the ADT is refused (`xa-mty-chk-nom-member`): the variant
-;; test passes the newtype's erased values too.
+;; Types an ADT `match` field binder directly against the generated accessor's module signature (`xa-gtyp-apcv-user`),
+;; bypassing local lexical shadowing of `acc` because runtime projection lowers to `__xa_b_vec-ref` and never calls
+;; the shadowed local. Under `--strict-types`, rigid type parameters evaluate `rhs` directly, while a non-ADT scrutinee
+;; or missing accessor binds a fresh opaque rigid type instead of `any`. A matched union holding a newtype over the
+;; ADT is refused (`xa-mty-chk-nom-member`): the variant test passes the newtype's erased values too.
 (def xa-gtyp-eval-mfld (rhs spec env kstk state dyn)
   (let* ((vs (if (and (pairp rhs) (pairp (cdr rhs)) (symbolp (nth 1 rhs)) (not (null (nth 1 rhs)))) (nth 1 rhs) nil))
          (acc (str (car spec)))
@@ -1348,19 +1345,26 @@
          (vt (if (null av) nil (xa-gtyp-deref (cdr av) (car dyn))))
          (adt-p (or (and (stringp vt) (equal vt (cat "struct:" tname)))
                   (and (pairp vt) (equal (car vt) "g") (equal (nth 1 vt) tname))))
-         (shad (not (null (xa-avl-get acc (car env)))))
          (strict-p (vec-ref state 10))
          (_nt (if (or adt-p (null vt)) t (xa-mty-chk-nom-member vt tname (xa-mty-cx state dyn)))))
     (cond
       ((and strict-p (pairp vt) (equal (car vt) "tp"))
        (xa-gtyp-eval rhs env kstk state dyn))
-      ((and strict-p (not (null vt))
-            (or (not adt-p) (and shad (or (xa-gtyp-type-has-typed-pid-p vt (car dyn)) (xa-gtyp-type-has-tp-p vt (car dyn))))))
+      ((and strict-p (not (null vt)) (not adt-p))
        (let ((gid (cdr dyn)))
          (xa-gtyp-cont (list "tp" (cons nil (cat "#mf:" (str gid)))) env kstk state (cons (car dyn) (+ gid 1)))))
-      ((or shad (null vs))
-       (xa-gtyp-cont nil env kstk state dyn))
-      (t (xa-gtyp-apply-call acc (list vs) (list (if adt-p vt nil)) env kstk state dyn)))))
+      ((null vs)
+       (if strict-p
+         (let ((gid (cdr dyn)))
+           (xa-gtyp-cont (list "tp" (cons nil (cat "#mf:" (str gid)))) env kstk state (cons (car dyn) (+ gid 1))))
+         (xa-gtyp-cont nil env kstk state dyn)))
+      (t
+       (let* ((ghit (xa-gtyp-raw-signature acc state))
+              (res (xa-gtyp-apcv-user acc (list vs) (list (if adt-p vt nil)) env state dyn 1 ghit
+                     (vec-ref state 0) (vec-ref state 2) (vec-ref state 3) (vec-ref state 6))))
+         (if (and (null kstk) (null (vec-ref state 8)))
+           res
+           (xa-gtyp-cont (car res) env kstk state (cdr res))))))))
 
 ;; Checks a typed uniqueness/let-annotation wrapper (including bidirectional typed-lambda, effect, and branch checks),
 ;; preserving parameter static types across contract snapshot wrappers.
@@ -1448,7 +1452,7 @@
     ((numberp e)
      (cond
        ((xa-fixnum-fits e) '(ok . "i64"))
-       ((and (>= e -9223372036854775808) (<= e 9223372036854775807)) '(ok))
+       ((and (>= e -9223372036854775808) (<= e 9223372036854775807)) '(ok . "i64b"))
        (t '(ok . "int"))))
     ((stringp e) '(ok . "str"))
     ((symbolp e)

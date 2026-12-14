@@ -2364,7 +2364,7 @@
   (cond
     ((eq acc 'bad) 'bad)
     ((equal t0 "num") 'bad)
-    ((or (equal t0 "i64") (equal t0 "int")) (if (or (null acc) (eq acc 'exact)) 'exact 'bad))
+    ((xa-str-in t0 "i64" "i64b" "int") (if (or (null acc) (eq acc 'exact)) 'exact 'bad))
     ((equal t0 "f64") (if (or (null acc) (eq acc 'f64)) 'f64 'bad))
     (t acc)))
 
