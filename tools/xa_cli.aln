@@ -931,6 +931,8 @@
                     (xac-acr-conflict-err opts0))
                    ((not (null (xac-debug-info-mode-err opts0)))
                     (xac-debug-info-mode-err opts0))
+                   ((not (null (xac-o0-mode-err opts0)))
+                    (xac-o0-mode-err opts0))
                    ((not (null (xac-daemon-flags-conflict-err opts0)))
                     (xac-daemon-flags-conflict-err opts0))
                    ((not (null (xac-no-typecheck-conflict-err opts0)))

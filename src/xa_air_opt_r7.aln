@@ -2266,17 +2266,21 @@
                (t nn-m))))
           (t nn-m))))))
 
-;; Intersect two `nn-m` maps soundly: exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
-(def- xa-air-r18lp-inter-keys (ks m1 m2 acc)
-  (if (null ks) acc
-    (let* ((k (car ks)) (v1 (get m1 k)) (v2 (get m2 k)))
-      (xa-air-r18lp-inter-keys (cdr ks) m1 m2
-        (cond
-          ((null v2) acc)
-          ((equal v1 v2) (put acc k v1))
-          ((and (xa-air-s3-fixnum-p v1) (xa-air-s3-fixnum-p v2))
-           (put acc k (if (fx< v1 v2) v1 v2)))
-          (t acc))))))
+;; Intersect two `nn-m` maps soundly via unordered `map-fold` over the smaller map (zero `map-keys` sort):
+;; pointer-eq / exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
+(def- xa-air-r18lp-inter-maps (m1 m2)
+  (let* ((sw (fx> (map-len m1) (map-len m2)))
+         (sm (if sw m2 m1)) (bg (if sw m1 m2)))
+    (if (fx= (map-len sm) 0) (map)
+      (map-fold (lambda (acc k v1)
+                  (let ((v2 (get bg k)))
+                    (cond
+                      ((null v2) acc)
+                      ((or (eq v1 v2) (equal v1 v2)) (put acc k v1))
+                      ((and (xa-air-s3-fixnum-p v1) (xa-air-s3-fixnum-p v2))
+                       (put acc k (if (fx< v1 v2) v1 v2)))
+                      (t acc))))
+        (map) sm))))
 
 (def- xa-air-r18lp-merge-preds (ps (b i64) (blks vec) def-m vt out-m l1 cur)
   (if (null ps) cur
@@ -2284,7 +2288,7 @@
       (if (null po) nil
         (let ((em (xa-air-r18lp-edge-nn p b blks def-m vt po l1)))
           (xa-air-r18lp-merge-preds (cdr ps) b blks def-m vt out-m l1
-            (if (null cur) em (xa-air-r18lp-inter-keys (map-keys cur) cur em (map)))))))))
+            (if (null cur) em (xa-air-r18lp-inter-maps cur em))))))))
 
 ;; Extended header-safety check: when `allow-fbip-p` is true (ONLY for `lpres-m` length-preservation), also permits
 ;; fixed-length `rt_fbip_*_vec_set`, read-only `rt_w1d_vec_writable`, and `l.tc.load` -- strictly rejecting resizing ops!
@@ -2307,22 +2311,22 @@
          (xa-air-r18lp-insts-safe-p iv (fx+ i 1) n lp-m vt nn-m l1 m8 allow-fbip-p))
         (t nil)))))
 
-(def- xa-air-r18lp-rpo-safe-p (rpo (blks vec) (nb i64) preds-m idom pc def-m lp-m vt l1 m8 allow-fbip-p out-m) -> bool
+(def- xa-air-r18lp-rpo-safe-p (rpo (blks vec) (nb i64) preds-m idom pc def-m lp-m vt l1 m8 allow-fbip-p pvk-m0 out-m) -> bool
   (if (null rpo) t
     (let* ((b (car rpo)) (blk (vec-ref blks b)) (ps (get preds-m b))
            (nn0 (cond
-                  ((fx= b 0) (map))
+                  ((fx= b 0) pvk-m0)
                   ((pairp ps)
                    (let ((mg (xa-air-r18lp-merge-preds ps b blks def-m vt out-m l1 nil)))
                      (if (not (null mg)) mg
                        (let* ((id (if (vecp idom) (vec-ref idom b) (get idom b)))
                               (io (if (and (not (null id)) (fx>= id 0)) (get out-m id) nil)))
-                         (if (null io) (map) io)))))
-                  (t (map))))
-           (nn1 (if (fx> b 0) (xa-air-r3lp-nn-add-ps (xa-air-blk-params blk) 0 blks nb (str (xa-air-blk-name blk)) idom pc def-m vt nn0 l1) nn0))
+                         (if (null io) pvk-m0 io)))))
+                  (t pvk-m0)))
+           (nn1 (if (fx> b 0) (xa-air-r3lp-nn-add-ps (xa-air-blk-params blk) 0 blks ps (str (xa-air-blk-name blk)) idom pc def-m vt nn0 l1) nn0))
            (iv (xa-air-blk-insts blk)))
       (if (not (xa-air-r18lp-insts-safe-p iv 0 (vec-len iv) lp-m vt nn1 l1 m8 allow-fbip-p)) nil
-        (xa-air-r18lp-rpo-safe-p (cdr rpo) blks nb preds-m idom pc def-m lp-m vt l1 m8 allow-fbip-p (put out-m b nn1))))))
+        (xa-air-r18lp-rpo-safe-p (cdr rpo) blks nb preds-m idom pc def-m lp-m vt l1 m8 allow-fbip-p pvk-m0 (put out-m b nn1))))))
 
 (def xa-air-r18lp-hdr-safe-p-ex (fn (blks vec) (nb i64) lp-m allow-fbip-p) -> bool
   (let* ((bi (xa-air-fn-blkidx fn)) (vt (xa-air-fn-valtbl fn))
@@ -2330,8 +2334,9 @@
     (if (not (fx= (xa-list-len rpo) nb)) nil
       (let* ((pc (xa-air-opt-l-dp-pred-counts blks 0 nb bi (map)))
              (def-m (nth 0 (xa-air-r1-scan-blks blks 0 nb (map) (map) (map) (map))))
-             (m8-m (xa-air-r6-r3lp-collect-m8 blks nb def-m vt)))
-        (xa-air-r18lp-rpo-safe-p rpo blks nb preds-m idom pc def-m lp-m vt nil m8-m allow-fbip-p (map))))))
+             (m8-m (xa-air-r6-r3lp-collect-m8 blks nb def-m vt))
+             (pvk-m0 (put (map) "\x00pvk" (xa-air-r3lp-pvk-of vt nil))))
+        (xa-air-r18lp-rpo-safe-p rpo blks nb preds-m idom pc def-m lp-m vt nil m8-m allow-fbip-p pvk-m0 (map))))))
 
 (def xa-air-r18lp-hdr-safe-p (fn (blks vec) (nb i64) lp-m) -> bool
   (xa-air-r18lp-hdr-safe-p-ex fn blks nb lp-m nil))

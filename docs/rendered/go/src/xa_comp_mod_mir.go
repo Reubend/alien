@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 179 fns, 0 structs | 9 effectful]
+// [Alien pure view (go) | 180 fns, 0 structs | 10 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2836,6 +2836,15 @@ func xaCompileAirA64ToElfFullProf(forms any, capsStr any, shk any, prof any, pur
 // !caps: (!jit !io !try)
 func xaCompileAirA64ToElfFull(forms any, capsStr any, shk any, pure any, o2 any) any {
 	return xaBeA64BuildElfFromAir(forms, capsStr, shk, pure, o2)
+}
+
+// Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed AArch64 ELF64 binary.
+// !caps: (!jit !io !try)
+func xaCompileAirA64ToElfO0(forms any) any {
+	return xaBeA64BuildElfFromCmod(
+		xaAirPrepCmodOpts(forms, "all", true, nil, true, nil, nil, nil, true),
+		alSym("o0"),
+	)
 }
 
 // Compile forms through the AIR AArch64 backend into a packed AArch64 ELF64 binary.

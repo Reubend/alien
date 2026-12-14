@@ -33,7 +33,7 @@
 
 ;; Ordered list of all output-affecting option keys hashed into `--mod-cache` Layer-3 keys.
 (def- xac-mc-hashed-opt-keys () -> xac-StrList
-  (list "target" "o2" "opt-size" "o1-set" "shake" "no-shake" "caps" "pure" "strict-types" "no-typecheck"
+  (list "target" "o0" "o2" "opt-size" "o1-set" "shake" "no-shake" "caps" "pure" "strict-types" "no-typecheck"
         "strict-c-abi" "win64-leaf-tier2" "check-contracts" "lib" "lib-prefix" "lib-tc" "freestanding" "minos" "sdk-version"
         "android-api" "a64-lse" "a64-dotprod" "gc-size" "gc-max-heap" "fp-contract" "acr" "runtime-set" "acr-coop"
         "acr-rt-qos" "acr-workers" "no-actor-fastpath" "acr-fastpath" "opt" "opt-laws"
@@ -599,6 +599,8 @@
        (xac-err-opts opts "cli" "--sandbox and --safe-jit require --jit-aln <path>" 1 t0))
       ((not (null (xac-debug-info-err opts)))
        (xac-err-opts opts "cli" (xac-debug-info-err opts) 1 t0))
+      ((not (null (xac-o0-conflict-err opts)))
+       (xac-err-opts opts "cli" (xac-o0-conflict-err opts) 1 t0))
       ((and (not (null (get opts "gc-max-heap"))) (xac-wasm-target-p opts))
        (xac-err-opts opts "cli" "--gc-max-heap is not supported on wasm32 targets (use --wasm-max-pages <N>)" 1 t0))
       ((and (not (null (get opts "gc-max-heap"))) (or (xac-obj-mode-p opts) (not (xac-elf-exe-target-p opts))))

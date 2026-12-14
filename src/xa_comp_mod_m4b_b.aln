@@ -1504,11 +1504,12 @@
          (hmod1 (if inline-p
                   (xa-air-mk-mod (xa-air-mod-name hmod) mod-data hfuncs1 (xa-air-mod-attrs hmod))
                   hmod))
-         (par-small (and (null verify-ir) (null (xa-cmod-sandbox-p cmod0)) (fx>= (xa-list-len hfuncs1) 4)))
+         (o0-p (eq no-inl 'o0))
+         (par-small (and (not o0-p) (null verify-ir) (null (xa-cmod-sandbox-p cmod0)) (fx>= (xa-list-len hfuncs1) 4)))
          (opt-res (if par-small
                     (xa-air-m4b-opt-hmod-par-small hmod1 (or inline-p no-inl) (xa-cmod-o2-p cmod0) chk)
                     (let ((_c (xa-air-run-deferred-chk chk)))
-                      (cons (xa-air-opt-compile-hmod-opts nil hmod1 (or inline-p no-inl)) nil))))
+                      (cons (xa-air-opt-compile-hmod-opts o0-p hmod1 (or inline-p no-inl)) nil))))
          (lmod0 (car opt-res))
          (lfuncs0 (xa-air-mod-funcs lmod0))
          (fn-lbl-map (xa-air-reg-lifted-lams-loop lfuncs0 fn-lbl-map0 0))
@@ -1568,6 +1569,14 @@
 ;; Default-option M4b build (no profiling, contracts, or tracing).
 (def xa-compile-air-m4b-elf-full (forms caps-str shk pure o2) (!jit !io !try)
   (xa-compile-air-m4b-elf-full-prof forms caps-str shk nil pure o2 nil nil))
+
+;; Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed M4b ELF64 binary.
+(def xa-compile-air-m4b-elf-o0 (forms) (!jit !io !try)
+  (let* ((cmod (xa-air-prep-cmod-opts forms "all" t nil t nil nil nil t))
+         (top-fn (xa-air-pick-top-fn (xa-cmod-xcmfuns cmod) 0))
+         (lr (xa-air-l-lower-mod-cmod-opts cmod top-fn (list "module" t nil)))
+         (hmod (if (xa-air-err-p lr) (error (cdr lr)) (cdr lr))))
+    (xa-air-m4b-finish-hmod-chk cmod top-fn nil nil 'o0 hmod (xa-cli-verify-ir-p) nil)))
 
 ;; Compile forms into a packed shaken M4b AIR-runtime ELF64 binary.
 (def xa-compile-air-m4b-elf-packed (forms) (!jit !io !try)
@@ -2968,17 +2977,17 @@
          (f0 (xa-air-m4b-wproof-pre-ipa mid nil))
          (f1 (xa-air-ipa-len-range-l-mod f0 mod-data))
          (f1b (xa-air-opt-l-inline-ro-loop-fns f1))
-         (f2 (xa-air-ipa-svnm-promote-x64 f1b))
+         (f2 (if o2-p (xa-air-ipa-svnm-promote-x64 f1b) f1b))
          (ro-fns (xa-air-pwf-ro-fns f2 (map)))
          (f2p (if (and o2-p (fx>= (xa-list-len f2) 8))
-                (xa-air-m4b-par-map-ord f2 'lpost ro-fns k-lim)
+                (xa-air-m4b-par-map-ord f2 'lpost ro-fns 16)
                 (xa-air-m4b-seq-lpost-loop f2 ro-fns nil)))
          (f3 (xa-air-opt-l-inline-straight-mod f2p))
          (f4 (cond
-               ((not o2-p) f3)
-               ((fx>= (xa-list-len f3) 24)
+               ((or (not o2-p) (not (xa-air-any-o2-non-size-p f3))) f3)
+               ((fx>= (xa-list-len f3) 8)
                 (let ((f3a (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data (xa-air-opt-r3-inl-pwf-fns f3) mod-data) mod-data)))
-                  (xa-air-opt-r4-post-mod-data (xa-air-m4b-par-map-ord f3a 'r2post nil k-lim) mod-data)))
+                  (xa-air-opt-r4-post-mod-data (xa-air-m4b-par-map-ord f3a 'r2post nil 16) mod-data)))
                (t (xa-air-opt-r2-post-mod-data f3 mod-data))))
          (f5 (xa-air-m4b-wproof-pre-ipa f4 nil))
          (priv-p (xa-air-v-has-attr-p (xa-air-mod-attrs hmod1) "privileged"))

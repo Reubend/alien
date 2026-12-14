@@ -560,9 +560,10 @@
                             (if emit-ok (xac-emit-build-ok opts bin-path "xao" err t0) nil)
                             0)))))))))))))))
 
-;; Return the effective optimization flag (`-O1`, `-O2`, or `-Os`) from CLI options `opts`.
+;; Return the effective optimization flag (`-O0`, `-O1`, `-O2`, or `-Os`) from CLI options `opts`.
 (def- xac-opt-flag ((opts xac-Opts)) -> str
   (cond
+    ((get opts "o0") "-O0")
     ((get opts "opt-size") "-Os")
     ((get opts "o2") "-O2")
     (t "-O1")))
@@ -665,6 +666,40 @@
     ((null vals) nil)
     ((fx<= (string-find (car vals) "=" 0) 0) (car vals))
     (t (xac-debug-bad-map (cdr vals)))))
+
+;; Reject `-O0` combinations that would otherwise silently fall back to `-O1` or `-O2`.
+(def xac-o0-conflict-err ((opts xac-Opts)) -> any
+  (if (null (get opts "o0"))
+    nil
+    (let ((bad (cond
+                 ((get opts "acr") "--acr")
+                 ((get opts "verify-ir") "--verify-ir")
+                 ((get opts "debug-info") "-g")
+                 ((not (null (get opts "debug-prefix-map-rev"))) "--debug-prefix-map")
+                 ((get opts "xao-cache") "--xao-cache")
+                 ((get opts "auto-xao") "--auto-xao")
+                 ((get opts "fast") "--fast")
+                 ((get opts "profile") "--profile")
+                 ((not (null (get opts "trace"))) "--trace")
+                 ((not (null (get opts "check-contracts"))) "--check-contracts")
+                 ((not (null (get opts "caps"))) "--caps")
+                 ((get opts "no-shake") "--no-shake")
+                 ((get opts "freestanding") "--freestanding")
+                 ((xac-freestanding-target-p opts) "--target freestanding")
+                 (t nil))))
+      (if (null bad) nil (cat "-O0 cannot be combined with " bad " (use -O1 or -O2)")))))
+
+;; Reject `-O0` when paired with a non-compile CLI mode (eval, JIT, verify, fmt, render, lean, daemons)
+;; or any unsupported `-O0` build flag.
+(def xac-o0-mode-err ((opts xac-Opts)) -> any
+  (if (null (get opts "o0"))
+    nil
+    (let ((nc (xac-active-non-compile-flag opts))
+          (ce (xac-o0-conflict-err opts)))
+      (cond
+        ((not (null nc)) (cons "cli" (cat "-O0 cannot be combined with " nc " (-O0 applies only to AOT builds)")))
+        ((not (null ce)) (cons "cli" ce))
+        (t nil)))))
 
 ;; `(mode . message)` when `-g` or `--debug-prefix-map` reaches a mode that builds no binary or object (render, lean,
 ;; verify, the JIT, the daemons, fmt, emit-air ...), which would otherwise drop it silently; nil when none applies.
@@ -877,6 +912,10 @@
                    (append (list compiler "--call" (if is-a64 "xa-compile-air-a64-to-elf-full-prof" "xa-compile-air-m4b-elf-full-prof"))
                            in-flags
                            (list "--args" (xac-air-full-prof-args opts))
+                           tail))
+                  ((get opts "o0")
+                   (append (list compiler "--call" (if is-a64 "xa-compile-air-a64-to-elf-o0" "xa-compile-air-m4b-elf-o0"))
+                           in-flags
                            tail))
                   ((get opts "o2")
                    (append (list compiler "--call" (if is-a64 "xa-compile-air-a64-to-elf-o2" "xa-compile-air-m4b-elf-o2"))

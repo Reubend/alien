@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 179 fns, 0 structs | 9 effectful]
+// [Alien pure view (cpp) | 180 fns, 0 structs | 10 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3803,6 +3803,25 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 // effects: (!jit !io !try)
 [[nodiscard]] AlVal xa_compile_air_a64_to_elf_full(auto forms, auto caps_str, auto shk, auto pure, auto o2) {
   return xa_be_a64_build_elf_from_air(forms, caps_str, shk, pure, o2);
+}
+
+/// Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed AArch64 ELF64 binary.
+// effects: (!jit !io !try)
+[[nodiscard]] AlVal xa_compile_air_a64_to_elf_o0(auto forms) {
+  return xa_be_a64_build_elf_from_cmod(
+    xa_air_prep_cmod_opts(
+      forms,
+      "all",
+      true,
+      nullptr,
+      true,
+      nullptr,
+      nullptr,
+      nullptr,
+      true
+    ),
+    al_sym("o0")
+  );
 }
 
 /// Compile forms through the AIR AArch64 backend into a packed AArch64 ELF64 binary.

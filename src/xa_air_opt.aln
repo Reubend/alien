@@ -1515,15 +1515,11 @@
           out)))))
 
 ;; Retain immutable `"vl:"` (fixed-length vector element count) keys across dominator merges without extending `"vb:"` live ranges across loops.
-(def xa-air-opt-dp-keep-vl (ks add-m out)
-  (if (null ks)
-    out
-    (let ((k (car ks)))
-      (xa-air-opt-dp-keep-vl (cdr ks) add-m
-        (if (and (stringp k) (fx>= (len k) 3)
-                 (or (string-eq-at k 0 "vl:") (string-eq-at k 0 "vb:")))
-          (put out k (get add-m k))
-          out)))))
+(def xa-air-opt-dp-keep-vl (add-m)
+  (map-fold (lambda (out k v)
+              (if (and (stringp k) (fx>= (len k) 3) (or (string-eq-at k 0 "vl:") (string-eq-at k 0 "vb:")))
+                (put out k v) out))
+    (map) add-m))
 
 ;; Propagate non-negative `srng` bounds from `(l.shl base 3)` (`"shl3:<v>" -> base` in `ptr-m`) back to `base`.
 ;; Sound because `"shl3:"` is recorded only for fit61 `base` (`base * 8` cannot wrap signed i64).

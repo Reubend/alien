@@ -37,11 +37,11 @@ Alien lets you dial static checking, build latency, and optimization intensity a
   - **Typical Latency:** Warm `AF_UNIX` RPC, no compiler start-up
   - **Static Checking:** Full static checking by default, or per-request `--no-typecheck` / `--strict-types` in the `compile-v2` RPC
   - **Runtime & Codegen Profile:** Zero-fork standalone static ELF64 emitted by the persistent pure-Alien daemon
-- **3. Default `-O1` AOT + full gradual typing:**
-  - **Entrypoint / Flags:** `alien --file app.aln` *(default `-O1`)*
-  - **Typical Latency:** Sub-second cold
+- **3. Fast dev `-O0` & default `-O1` AOT + full gradual typing:**
+  - **Entrypoint / Flags:** `alien --file app.aln -O0` *(fast unoptimized dev compile)* or `alien --file app.aln` *(default `-O1`)*
+  - **Typical Latency:** Sub-second cold (`-O0` skips AIR-H/AIR-L optimization passes and `--lib` leaf C-ABI clone search for fastest edit-compile-run turnaround; low-level compiler entries: `xa-compile-air-m4b-elf-o0`, `xa-compile-air-a64-to-elf-o0`, and `xa-compile-air-obj-cli -O0`)
   - **Static Checking:** Full unification typechecking: `(? T)` + flow narrowing, `(tuple ...)`, `(future T)`, `(values ...)` + typed `bind`/`lambda`, effect-polymorphic `(fn ... !e)`, parameterized containers, generic `struct`/`data`, `(def (name a b) ...)`, and `(type ...)` aliases
-  - **Runtime & Codegen Profile:** Native ELF64 through the full AIR optimizer, with full runtime safety guards and zero libc
+  - **Runtime & Codegen Profile:** Native ELF64 (or `--out-obj` / `--lib` / `wasm32`) with full runtime safety guards and zero libc (`-O0` rejects `--acr`, `--verify-ir`, `-g`, `--debug-prefix-map`, `--xao-cache`, `--auto-xao`, `--fast`, `--profile`, `--trace`, `--check-contracts`, `--caps`, `--no-shake`, `--freestanding`, and freestanding targets; use `-O1` or `-O2` with those flags)
 - **4. Release `-O2` & `--strict-types`:**
   - **Entrypoint / Flags:** `alien --file app.aln -O2 --strict-types`
   - **Typical Latency:** Sub-second cold
@@ -636,7 +636,7 @@ Across all CLI modes, `--json` emits a single-line JSON object containing:
 
 ## 4. Runtime Flags & Telemetry of Compiled Binaries
 
-Standalone ELF64 executables produced by Alien (for programs that do not define their own [`xa_cli_main`](../src/xa_comp_mod_mir.aln#L1389)) accept the following runtime flags directly:
+Standalone ELF64 executables produced by Alien (for programs that do not define their own [`xa_cli_main`](../src/xa_comp_mod_mir.aln#L1393)) accept the following runtime flags directly:
 
 - **`--call <fn>`:**
   - **Value / Range:** Exported function name

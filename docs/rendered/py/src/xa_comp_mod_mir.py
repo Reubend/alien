@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 179 fns, 0 structs | 9 effectful]
+# [Alien pure view (python) | 180 fns, 0 structs | 10 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1911,6 +1911,14 @@ def xa_compile_air_a64_to_elf_full_prof(forms, caps_str, shk, prof, pure, o2, co
 # !caps: (!jit !io !try)
 def xa_compile_air_a64_to_elf_full(forms, caps_str, shk, pure, o2):
     return xa_be_a64_build_elf_from_air(forms, caps_str, shk, pure, o2)
+
+# Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed AArch64 ELF64 binary.
+# !caps: (!jit !io !try)
+def xa_compile_air_a64_to_elf_o0(forms):
+    return xa_be_a64_build_elf_from_cmod(
+        xa_air_prep_cmod_opts(forms, "all", True, None, True, None, None, None, True),
+        sym("o0")
+    )
 
 # Compile forms through the AIR AArch64 backend into a packed AArch64 ELF64 binary.
 # !caps: (!jit !io !try)

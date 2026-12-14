@@ -337,6 +337,22 @@
   (xa-air-mk-mod (xa-air-mod-name lmod) (xa-air-mod-data lmod)
     (xa-air-opt-no-sb2-fns (xa-air-mod-funcs lmod) nil) (xa-air-mod-attrs lmod)))
 
+;; O(nb) incoming-edge argument collector (`blk-name -> (arg-list ...)`), replacing O(nb^2) all-block scans in `m8` & `r11ss`.
+(def- xa-air-r5-inc-ops (ops m)
+  (if (null ops) m
+    (let* ((o (car ops)) (tg (xa-air-v-op-tag o)))
+      (cond
+        ((eq tg 'blk-ref)
+         (let ((tnm (str (xa-air-v-op-arg1 o))))
+           (xa-air-r5-inc-ops (cdr ops) (put m tnm (cons (xa-air-v-op-arg2 o) (get m tnm))))))
+        ((eq tg 'sw-arm) (xa-air-r5-inc-ops (cons (nth 2 o) (cdr ops)) m))
+        (t (xa-air-r5-inc-ops (cdr ops) m))))))
+
+(def xa-air-r5-collect-inc-args ((blks vec) (b i64) (nb i64) m)
+  (if (fx>= b nb) m
+    (let ((tm (xa-air-blk-term (vec-ref blks b))))
+      (xa-air-r5-collect-inc-args blks (fx+ b 1) nb (if (null tm) m (xa-air-r5-inc-ops (xa-air-term-args tm) m))))))
+
 ;; True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).
 (def xa-air-r5-has-lh-p ((blks vec) (b i64) (nb i64)) -> bool
   (cond

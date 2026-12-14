@@ -2518,17 +2518,16 @@
                 (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn bv))))))))))
 
 ;; Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-(def xa-air-opt-dp-keep-ptr-inv2 (ks ptr-m out)
-  (if (null ks) out
-    (let ((k (car ks)))
-      (xa-air-opt-dp-keep-ptr-inv2 (cdr ks) ptr-m
-        (if (and (stringp k)
-                 (or (and (fx>= (len k) 5) (or (string-eq-at k 0 "s104:") (string-eq-at k 0 "shl3:") (string-eq-at k 0 "ub8v:")))
-                     (and (fx>= (len k) 4) (or (string-eq-at k 0 "ref:") (string-eq-at k 0 "ls3:") (string-eq-at k 0 "lb8:")
-                                               (string-eq-at k 0 "lbv:") (string-eq-at k 0 "ubv:")))
-                     (and (fx>= (len k) 3) (or (string-eq-at k 0 "lv:") (string-eq-at k 0 "lb:") (string-eq-at k 0 "ul:")
-                                               (string-eq-at k 0 "um:") (string-eq-at k 0 "ak:")))))
-          (put out k (get ptr-m k)) out)))))
+(def xa-air-opt-dp-keep-ptr-inv2 (ptr-m)
+  (map-fold (lambda (out k v)
+              (if (and (stringp k)
+                       (or (and (fx>= (len k) 5) (or (string-eq-at k 0 "s104:") (string-eq-at k 0 "shl3:") (string-eq-at k 0 "ub8v:")))
+                           (and (fx>= (len k) 4) (or (string-eq-at k 0 "ref:") (string-eq-at k 0 "ls3:") (string-eq-at k 0 "lb8:")
+                                                     (string-eq-at k 0 "lbv:") (string-eq-at k 0 "ubv:")))
+                           (and (fx>= (len k) 3) (or (string-eq-at k 0 "lv:") (string-eq-at k 0 "lb:") (string-eq-at k 0 "ul:")
+                                                     (string-eq-at k 0 "um:") (string-eq-at k 0 "ak:")))))
+                (put out k v) out))
+    (map) ptr-m))
 
 ;; Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.
 (def xa-air-opt-dp-track-rel (d0 dty op args valtbl ptr-m)

@@ -2608,53 +2608,47 @@
        t)
       (t (xa-air-opt-bw-ule-dom-p vr k p cx (fx- n 1))))))
 
+(def xa-air-any-o2-non-size-p (fns)
+  (cond ((null fns) nil)
+        ((let ((at (xa-air-fn-attrs (car fns)))) (and (xa-air-v-has-attr-p at "loop-opt") (not (xa-air-v-has-attr-p at "opt-size")))) t)
+        (t (xa-air-any-o2-non-size-p (cdr fns)))))
+(def- xa-air-fns-x64-tgt-p (fns)
+  (if (null fns) nil
+    (let ((at (xa-air-fn-attrs (car fns)))) (and (not (xa-air-v-has-attr-p at "tgt-a64")) (not (xa-air-v-has-attr-p at "tgt-wasm"))))))
 (def xa-air-opt-l-fn-post-ro (fn ro-fns)
-  (xa-air-wproof-l-check
-    (xa-air-opt-r1-sink-cold-fn
-      (xa-air-opt-r1-sink-br-fn
-        (xa-air-opt-r1-load2-win-fn
-          (xa-air-opt-r1-sink-br-fn
-            (xa-air-opt-r2-post-dom-fn
-              (xa-air-opt-r1-sar3-fn
-              (xa-air-opt-r1-untag-use-fn
-                (xa-air-opt-r1-bce-win-fn
-                  (xa-air-opt-r1-sar3-fn
-                    (xa-air-opt-r1-ult-add-fn
-                      (xa-air-opt-r1-unbox-lh-fn
-                        (xa-air-opt-r1-sar3-fn
-                          (xa-air-opt-r1-dedup-phi-fn
-                            (xa-air-opt-br-select-fn
-                              (xa-air-opt-sb-batch-fn
-                                (xa-air-opt-lv-id-tramp-fn
-                                  (xa-air-opt-l-pwf-reopt (xa-air-opt-pwf-fn-ro fn ro-fns))))))))))))))))))))
-
-(def xa-air-opt-l-fn-post (fn)
-  (xa-air-opt-l-fn-post-ro fn nil))
-
+  (let ((f0 (xa-air-opt-br-select-fn (xa-air-opt-sb-batch-fn (xa-air-opt-lv-id-tramp-fn (xa-air-opt-l-pwf-reopt (xa-air-opt-pwf-fn-ro fn ro-fns)))))))
+    (if (not (xa-air-opt-loop-enabled-p f0)) (xa-air-wproof-l-check f0)
+      (let* ((f1 (xa-air-opt-r1-sar3-fn (xa-air-opt-r1-dedup-phi-fn f0)))
+             (f2 (xa-air-opt-r1-ult-add-fn (xa-air-opt-r1-unbox-lh-fn f1)))
+             (f2b (if (eq f2 f1) f2 (xa-air-opt-r1-sar3-fn f2)))
+             (f3 (xa-air-opt-r1-untag-use-fn (xa-air-opt-r1-bce-win-fn f2b)))
+             (f3b (if (eq f3 f2b) f3 (xa-air-opt-r1-sar3-fn f3)))
+             (f4 (xa-air-opt-r1-sink-br-fn (xa-air-opt-r2-post-dom-fn f3b)))
+             (f5 (xa-air-opt-r1-load2-win-fn f4))
+             (f6 (if (eq f5 f4) f5 (xa-air-opt-r1-sink-br-fn f5))))
+        (xa-air-wproof-l-check (xa-air-opt-r1-sink-cold-fn f6))))))
+(def xa-air-opt-l-fn-post (fn) (xa-air-opt-l-fn-post-ro fn nil))
 (def xa-air-opt-l-fns-pre-loop (fns acc)
-  (if (null fns) (reverse acc)
-    (xa-air-opt-l-fns-pre-loop (cdr fns) (cons (xa-air-opt-l-fn-pre (car fns)) acc))))
-
-;; Revalidate or demote W13-C `wproof` sites on functions carrying `(wproof-calls ...)` before module-wide AIR-L IPA.
+  (if (null fns) (reverse acc) (xa-air-opt-l-fns-pre-loop (cdr fns) (cons (xa-air-opt-l-fn-pre (car fns)) acc))))
 (def- xa-air-wproof-l-check-pre-ipa (fns acc)
   (if (null fns) (reverse acc)
     (let ((fn (car fns)))
-      (xa-air-wproof-l-check-pre-ipa (cdr fns)
-        (cons (if (null (xa-air-wproof-calls-of fn)) fn (xa-air-wproof-l-check fn)) acc)))))
-
-;; Run pre-IPA W13-C demotion, module-wide AIR-L `(len-is K)` + `(range lo hi)` IPA, post-loop read-only leaf-loop
-;; inlining, and x86-64 `"sv-nomv"` promotion before post-PTW passes.
+      (xa-air-wproof-l-check-pre-ipa (cdr fns) (cons (if (null (xa-air-wproof-calls-of fn)) fn (xa-air-wproof-l-check fn)) acc)))))
 (def xa-air-ptw-post-fns-data (fns mod-data)
   (let* ((fns0 (xa-air-wproof-l-check-pre-ipa fns nil))
-         (fns1 (xa-air-ipa-len-range-l-mod fns0 mod-data))
-         (fns1b (xa-air-opt-l-inline-ro-loop-fns fns1))
-         (fns2 (xa-air-ipa-svnm-promote-x64 fns1b))
-         (ro-fns (xa-air-pwf-ro-fns fns2 (map))))
-    (xa-air-wproof-l-check-pre-ipa (xa-air-opt-r2-post-mod-data (xa-air-opt-l-inline-straight-mod (xa-air-ptw-post-fns-ro fns2 ro-fns nil)) mod-data) nil)))
-
+         (o2-p (xa-air-any-o2-non-size-p fns0))
+         (fns1 (xa-air-opt-l-inline-ro-loop-fns (xa-air-ipa-len-range-l-mod fns0 mod-data)))
+         (fns2 (if (and o2-p (xa-air-fns-x64-tgt-p fns1)) (xa-air-ipa-svnm-promote-x64 fns1) fns1))
+         (p1 (xa-air-opt-l-inline-straight-mod (xa-air-ptw-post-fns-ro fns2 (xa-air-pwf-ro-fns fns2 (map)) nil))))
+    (xa-air-wproof-l-check-pre-ipa (if o2-p (xa-air-opt-r2-post-mod-data p1 mod-data) p1) nil)))
+(def- xa-air-ptw-post-par-task (t0) (xa-air-opt-l-fn-post-ro (car t0) (cdr t0)))
+(def- xa-air-ptw-post-mk-tasks (fns ro-fns acc)
+  (if (null fns) (xa-air-list-to-vec (reverse acc))
+    (xa-air-ptw-post-mk-tasks (cdr fns) ro-fns (cons (cons (car fns) ro-fns) acc))))
 (def xa-air-ptw-post-fns-ro (fns ro-fns acc)
-  (if (null fns) (reverse acc)
-    (xa-air-ptw-post-fns-ro (cdr fns) ro-fns (cons (xa-air-opt-l-fn-post-ro (car fns) ro-fns) acc))))
+  (if (and (null acc) (fx>= (xa-list-len fns) 8))
+    (xa-be-x64-vec-to-list (pmap-vec xa-air-ptw-post-par-task (xa-air-ptw-post-mk-tasks fns ro-fns nil)))
+    (if (null fns) (reverse acc) (xa-air-ptw-post-fns-ro (cdr fns) ro-fns (cons (xa-air-opt-l-fn-post-ro (car fns) ro-fns) acc)))))
 
 (def xa-air-ptw-post-fns (fns acc)
   (xa-air-ptw-post-fns-ro fns nil acc))

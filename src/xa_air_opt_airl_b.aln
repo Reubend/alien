@@ -2803,7 +2803,8 @@
 ;; FBIP updates (xa-air-opt-pwf-fn) and back-edge identity trampoline collapse (xa-air-opt-lv-id-tramp-fn, final CFG);
 ;; W13-C first drops stale peer facts (xa-air-wproof-peer-drop) and last revalidates (or demotes) `wproof` sites.
 (def xa-air-opt-l-fn-pre (fn0)
-  (let* ((f0 (xa-air-opt-l-alg-fold-fn (xa-air-opt-l-ifconv-fn
+  (let* ((wasm-p (xa-air-v-has-attr-p (xa-air-fn-attrs fn0) "tgt-wasm"))
+         (f0 (xa-air-opt-l-alg-fold-fn (xa-air-opt-l-ifconv-fn
                (xa-air-opt-l-fminmax-fn
                  (xa-air-opt-l-str-bypass-fn
                    (xa-air-opt-l-unswitch-fn (xa-air-opt-licm-sink-fn (xa-air-opt-l-bswap-fn (xa-air-opt-l-fn-core (xa-air-wproof-peer-drop fn0))))))))))
@@ -2811,11 +2812,11 @@
          (caps1 (xa-air-fn-caps f1))
          (f2 (if (and (not (eq f1 f0)) (numberp caps1) (not (fx= (fxand caps1 512) 0))
                       (not (fx= (vec-len (xa-air-fn-blocks f1)) (vec-len (xa-air-fn-blocks f0)))))
-               (xa-air-opt-l-fn-core f1)
-               f1)))
-    (if (xa-air-v-has-attr-p (xa-air-fn-attrs f2) "opt-size")
-      (xa-air-opt-l-o2-post-pre (xa-air-opt-l-cse-imm64-fn (xa-air-opt-l-hoist-imm64-fn (xa-air-opt-l-o2-pre f2))))
-      (xa-air-opt-l-o2-post-pre (xa-air-opt-l-cse-imm64-fn (xa-air-opt-l-hoist-imm64-fn (xa-air-opt-bw-fn (xa-air-opt-loop-fn (xa-air-opt-l-o2-pre (xa-air-opt-l-unroll-scan-fn f2))))))))))
+               (xa-air-opt-l-fn-core f1) f1))
+         (f3 (if (xa-air-v-has-attr-p (xa-air-fn-attrs f2) "opt-size")
+               (xa-air-opt-l-o2-pre f2)
+               (xa-air-opt-bw-fn (xa-air-opt-loop-fn (xa-air-opt-l-o2-pre (xa-air-opt-l-unroll-scan-fn f2)))))))
+    (xa-air-opt-l-o2-post-pre (if wasm-p f3 (xa-air-opt-l-cse-imm64-fn (xa-air-opt-l-hoist-imm64-fn f3))))))
 
 (def xa-air-opt-l-fn (fn0)
   (xa-air-opt-l-fn-post (xa-air-opt-l-fn-pre fn0)))

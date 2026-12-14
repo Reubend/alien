@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 179 fns, 0 structs | 9 effectful]
+// [Alien pure view (js) | 180 fns, 0 structs | 10 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2171,6 +2171,15 @@ function xaCompileAirA64ToElfFullProf(forms, capsStr, shk, prof, pure, o2, contr
 /** @caps (!jit !io !try) */
 function xaCompileAirA64ToElfFull(forms, capsStr, shk, pure, o2) {
   return xaBeA64BuildElfFromAir(forms, capsStr, shk, pure, o2);
+}
+
+/** Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed AArch64 ELF64 binary. */
+/** @caps (!jit !io !try) */
+function xaCompileAirA64ToElfO0(forms) {
+  return xaBeA64BuildElfFromCmod(
+    xaAirPrepCmodOpts(forms, "all", true, null, true, null, null, null, true),
+    sym("o0")
+  );
 }
 
 /** Compile forms through the AIR AArch64 backend into a packed AArch64 ELF64 binary. */

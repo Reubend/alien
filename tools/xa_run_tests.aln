@@ -2028,6 +2028,8 @@
       (vec repo need-cd "o2w256u64r1" (xrt-aln-script repo "tests/multi_target/o2_a64_w256_u64peel_r1w_test.aln" nil) env-s))
     (xrt-mk-job 'temp-cmd "r434-frontend-soundness-hygiene" ""
       (vec repo need-cd "r434fe" (xrt-aln-script repo "tests/compiler/r434_frontend_soundness_hygiene_test.aln" nil) env-s))
+    (xrt-mk-job 'temp-cmd "o0-target-gating" ""
+      (vec repo need-cd "o0tgt" (xrt-aln-script repo "tests/compiler/o0_target_gating_test.aln" nil) env-s))
     (xrt-mk-job 'temp-cmd "o1-mv-leaf-abi-r4" ""
       (vec repo need-cd "o1mvleaf" (xrt-aln-script repo "tests/multi_target/o1_mv_leaf_and_abi_r4_test.aln" nil) env-s))
     (xrt-mk-job 'temp-cmd "ra-coalesce-loop-spills" ""

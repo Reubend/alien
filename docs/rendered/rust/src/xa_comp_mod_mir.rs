@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 179 fns, 0 structs | 9 effectful]
+// [Alien pure view (rust) | 180 fns, 0 structs | 10 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2182,6 +2182,15 @@ pub fn xa_compile_air_a64_to_elf_full_prof(forms: Val, caps_str: Val, shk: Val, 
 // !caps: (!jit !io !try)
 pub fn xa_compile_air_a64_to_elf_full(forms: Val, caps_str: Val, shk: Val, pure: Val, o2: Val) -> Val {
     xa_be_a64_build_elf_from_air(forms, caps_str, shk, pure, o2)
+}
+
+/// Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed AArch64 ELF64 binary.
+// !caps: (!jit !io !try)
+pub fn xa_compile_air_a64_to_elf_o0(forms: Val) -> Val {
+    xa_be_a64_build_elf_from_cmod(
+        xa_air_prep_cmod_opts(forms, "all", true, None, true, None, None, None, true),
+        sym("o0")
+    )
 }
 
 /// Compile forms through the AIR AArch64 backend into a packed AArch64 ELF64 binary.

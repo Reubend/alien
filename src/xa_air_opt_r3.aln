@@ -676,10 +676,16 @@
            (f6 (xa-air-opt-r3-order-latch-fn f5b)))
       (if (eq f6 fn) fn (xa-air-opt-l-cse-imm64-fn (xa-air-opt-l-hoist-imm64-fn f6))))))
 ;; Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+(def- xa-air-r2-par-map-one (f) (xa-air-opt-r2-post-fn f))
+(def- xa-air-r2-par-map (fns)
+  (if (fx< (xa-list-len fns) 8)
+    (xa-air-opt-r2-post-mod-loop fns nil)
+    (xa-be-x64-vec-to-list (pmap-vec xa-air-r2-par-map-one (xa-air-list-to-vec fns)))))
 (def xa-air-opt-r2-post-mod-data (fns mod-data)
-  (let* ((f1 (xa-air-opt-r3-inl-pwf-fns fns))
-         (f2 (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data f1 mod-data) mod-data)))
-    (xa-air-opt-r4-post-mod-data (xa-air-opt-r2-post-mod-loop f2 nil) mod-data)))
+  (if (not (xa-air-any-o2-non-size-p fns)) fns
+    (let* ((f1 (xa-air-opt-r3-inl-pwf-fns fns))
+           (f2 (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data f1 mod-data) mod-data)))
+      (xa-air-opt-r4-post-mod-data (xa-air-r2-par-map f2) mod-data))))
 ;; Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 (def xa-air-opt-r2-post-mod (fns) (xa-air-opt-r2-post-mod-data fns nil))
 (def- xa-air-opt-r2-post-mod-loop (fns acc)
@@ -1106,27 +1112,28 @@
              (cons base (cat "i:" (str (xa-air-v-op-arg1 a0)))))
             (t nil)))))))
 ;; `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
-(def- xa-air-r3lp-hdr-dfs (wl (blks vec) (nb i64) kids idom pc def-m lp-m vt l1 m8)
+(def- xa-air-r3lp-hdr-dfs (wl (blks vec) (nb i64) preds-m kids idom pc def-m lp-m vt l1 m8)
   (if (null wl) t
     (let* ((e (car wl)) (b (car e)) (nn0 (cdr e)) (blk (vec-ref blks b))
-           (nn1 (if (fx> b 0) (xa-air-r3lp-nn-add-ps (xa-air-blk-params blk) 0 blks nb (str (xa-air-blk-name blk)) idom pc def-m vt nn0 l1) nn0))
+           (nn1 (if (fx> b 0) (xa-air-r3lp-nn-add-ps (xa-air-blk-params blk) 0 blks (get preds-m b) (str (xa-air-blk-name blk)) idom pc def-m vt nn0 l1) nn0))
            (iv (xa-air-blk-insts blk)))
       (if (not (xa-air-r3lp-insts-len-safe-p iv 0 (vec-len iv) lp-m vt nn1 l1 m8)) nil
         (xa-air-r3lp-hdr-dfs (xa-air-r3lp-hdr-push (get kids b) b blks pc def-m vt nn1 l1 (cdr wl))
-          blks nb kids idom pc def-m lp-m vt l1 m8)))))
+          blks nb preds-m kids idom pc def-m lp-m vt l1 m8)))))
 (def- xa-air-r3lp-hdr-push (ks (p i64) (blks vec) pc def-m vt nn-m l1 wl)
   (if (null ks) wl
     (let* ((k (car ks)) (nn1 (xa-air-r3lp-nn-edge p k blks pc def-m vt nn-m l1)))
       (xa-air-r3lp-hdr-push (cdr ks) p blks pc def-m vt nn-m l1 (cons (cons k nn1) wl)))))
 (def xa-air-r3lp-fn-hdr-safe-p-ex (fn (blks vec) (nb i64) lp-m l1)
   (let* ((bi (xa-air-fn-blkidx fn)) (vt (xa-air-fn-valtbl fn))
-         (pri (xa-air-opt-blks-pri blks bi)) (rpo (nth 1 pri)) (idom (nth 2 pri)))
+         (pri (xa-air-opt-blks-pri blks bi)) (preds-m (nth 0 pri)) (rpo (nth 1 pri)) (idom (nth 2 pri)))
     (if (not (fx= (xa-list-len rpo) nb)) nil
       (let* ((pc (xa-air-opt-l-dp-pred-counts blks 0 nb bi (map)))
              (kids (xa-air-r3ic-build-kids 1 nb idom (map)))
              (def-m (nth 0 (xa-air-r1-scan-blks blks 0 nb (map) (map) (map) (map))))
-             (m8-m (xa-air-r6-r3lp-collect-m8 blks nb def-m vt)))
-        (xa-air-r3lp-hdr-dfs (list (cons 0 (map))) blks nb kids idom pc def-m lp-m vt l1 m8-m)))))
+             (m8-m (xa-air-r6-r3lp-collect-m8 blks nb def-m vt))
+             (nn0 (put (map) "\x00pvk" (xa-air-r3lp-pvk-of vt l1))))
+        (xa-air-r3lp-hdr-dfs (list (cons 0 nn0)) blks nb preds-m kids idom pc def-m lp-m vt l1 m8-m)))))
 (def- xa-air-r3lp-fn-hdr-safe-p (fn (blks vec) (nb i64) lp-m)
   (xa-air-r3lp-fn-hdr-safe-p-ex fn blks nb lp-m nil))
 ;; Seed `eqm` with `p0nm` + dsts of direct calls to `lp-m` functions whose arg 0 is in `eqm`, plus phis of `eqm`.

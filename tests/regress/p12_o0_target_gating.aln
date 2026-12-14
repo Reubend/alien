@@ -1,0 +1,91 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;;; Regression test for Wave P1/P2 compile-time algorithmic optimizations & target/level pass gating:
+;;; - >= 10 retained recursive functions so every >= 8 `pmap-vec` branch (`r2-par-map`, `r6m-map-fns`,
+;;;   `r10-post-mod-fns`, `ptw-post-fns-ro`) executes deterministically at -O2.
+;;; - Unordered `map-fold` precomputed `pvk` & `nn-m` intersection (`xa-air-r3lp-pvk-of`, `xa-air-r18lp-inter-maps`).
+;;; - O(nb) incoming-edge `preds-m` / `inc-m` fixpoints in `r3lp`, `m8`, and `r11ss` across multi-pred i32-vec loops.
+;;; - Unordered `map-fold` `dom-prop` `ptr-m`/`add-m` invariant preservation across calls and stores.
+
+(def- fill-i32 ((v i32-vec) (i i64) (n i64)) -> i32-vec
+  (if (fx>= i n) v (fill-i32 (i32-vec-set v i (fx+ (fx* i 3) 1)) (fx+ i 1) n)))
+
+(def- stride-sum-i32 ((v i32-vec) (i i64) (n i64) (mode i64) (acc i64)) -> i64
+  (if (fx>= i n)
+    acc
+    (let* ((j
+             (cond
+               ((fx= mode 0) i)
+               ((fx= (fxand i 1) 0) (fx+ i 0))
+               (t i)))
+           (x (if (fx< j 16) (i32-vec-ref v j) 0))
+           (y (if (fx< (fx+ j 1) 16) (i32-vec-ref v (fx+ j 1)) 0))
+           (k (if (fx> x y) x y)))
+      (stride-sum-i32 v (fx+ i 2) n mode (fx+ acc (fx+ x (fx+ y k)))))))
+
+(def- bump-pair ((v i32-vec) (idx i64)) -> i32-vec
+  (if (and (fx>= idx 0) (fx< idx 15))
+    (let* ((a (i32-vec-ref v idx))
+           (b (i32-vec-ref v (fx+ idx 1)))
+           (v1 (i32-vec-set v idx (fx+ a 1))))
+      (i32-vec-set v1 (fx+ idx 1) (fx+ b 2)))
+    v))
+
+(def- run-bumps ((v i32-vec) (k i64)) -> i32-vec
+  (if (fx>= k 14) v (run-bumps (bump-pair v k) (fx+ k 1))))
+
+(def- rev-scan-i32 ((v i32-vec) (i i64) (acc i64)) -> i64
+  (if (fx< i 0)
+    acc
+    (let ((x (if (fx< i 16) (i32-vec-ref v i) 0)))
+      (rev-scan-i32 v (fx- i 1) (fx+ (fx* acc 3) x)))))
+
+(def- xor-fold-i32 ((v i32-vec) (i i64) (n i64) (acc i64)) -> i64
+  (if (fx>= i n)
+    acc
+    (xor-fold-i32 v (fx+ i 1) n (fxxor acc (if (fx< i 16) (i32-vec-ref v i) 0)))))
+
+(def- max-diff-i32 ((v i32-vec) (i i64) (best i64)) -> i64
+  (if (fx>= i 15)
+    best
+    (let* ((d (fx- (i32-vec-ref v (fx+ i 1)) (i32-vec-ref v i)))
+           (ad (if (fx< d 0) (fx- 0 d) d)))
+      (max-diff-i32 v (fx+ i 1) (if (fx> ad best) ad best)))))
+
+(def- scale-i32 ((v i32-vec) (i i64) (k i64)) -> i32-vec
+  (if (fx>= i 16)
+    v
+    (scale-i32 (i32-vec-set v i (fx+ (i32-vec-ref v i) k)) (fx+ i 1) k)))
+
+(def- even-sum-i32 ((v i32-vec) (i i64) (acc i64)) -> i64
+  (if (fx>= i 16)
+    acc
+    (let ((x (i32-vec-ref v i)))
+      (even-sum-i32 v (fx+ i 1) (if (fx= (fxand x 1) 0) (fx+ acc x) acc)))))
+
+(def- odd-sum-i32 ((v i32-vec) (i i64) (acc i64)) -> i64
+  (if (fx>= i 16)
+    acc
+    (let ((x (i32-vec-ref v i)))
+      (odd-sum-i32 v (fx+ i 1) (if (fx= (fxand x 1) 1) (fx+ acc x) acc)))))
+
+(def- count-gt-i32 ((v i32-vec) (i i64) (thr i64) (cnt i64)) -> i64
+  (if (fx>= i 16)
+    cnt
+    (count-gt-i32 v (fx+ i 1) thr (if (fx> (i32-vec-ref v i) thr) (fx+ cnt 1) cnt))))
+
+(def main () -> i64 !io
+  (let* ((v0 (fill-i32 (i32-vec-make 16 0) 0 16))
+         (v1 (run-bumps v0 0))
+         (v2 (scale-i32 v1 0 2))
+         (s0 (stride-sum-i32 v2 0 16 0 0))
+         (s1 (stride-sum-i32 v2 0 16 1 0))
+         (rv (mod (rev-scan-i32 v2 15 0) 1000003))
+         (xr (xor-fold-i32 v2 0 16 0))
+         (md (max-diff-i32 v2 0 0))
+         (es (even-sum-i32 v2 0 0))
+         (os (odd-sum-i32 v2 0 0))
+         (cg (count-gt-i32 v2 0 20 0)))
+    (print (cat "p12cg:" (str s0) ":" (str s1) ":" (str rv) ":" (str xr) ":" (str md) ":" (str es) ":" (str os) ":" (str cg)))
+    0))
+
+(main)

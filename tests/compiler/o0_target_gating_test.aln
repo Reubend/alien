@@ -1,0 +1,129 @@
+#!/usr/bin/env alien-run
+;;; tests/compiler/o0_target_gating_test.aln -- Wave P1/P2 `-O0` fast dev-compile & target/level gating tests:
+;;;   1. `-O0` compiles & runs byte-identical output vs `-O2` on x86-64 ELF64 (12-fn parallel-threshold fixture).
+;;;   2. `-O0` compiles valid AArch64 ELF64; when `qemu-aarch64` is installed, runs it via its resolved absolute path
+;;;      for parity (otherwise prints `[SKIP]` and records the skip in the summary; never fabricates a PASS).
+;;;   3. `-O0` compiles valid Wasm32 object (`\x00asm`) and `--lib --out-obj` ELF64 objects (`-O0` and `-Os`).
+;;;   4. `-O2` parallel compilation is 100% deterministic (two independent compiles emit identical bytes).
+;;;   5. `-O0` fails closed (non-zero exit + explicit error) on every unsupported flag combination
+;;;      (`--caps`, `--verify-ir`, `-g`, `--acr`, `--no-shake`, `--check-contracts`, `--xao-cache`, `--fast`).
+
+(def- report ((ok bool) (label str) (detail str)) -> i64 !io
+  (if ok
+    (progn (print (cat "  [PASS] " label)) 0)
+    (progn (print (cat "  [FAIL] " label ": " detail)) 1)))
+
+(def- trim-nl ((s str)) -> str
+  (let ((n (len s)))
+    (if (and (fx> n 0) (or (fx= (char-code (string-ref s (fx- n 1))) 10)
+                           (fx= (char-code (string-ref s (fx- n 1))) 13)))
+      (trim-nl (sub s 0 (fx- n 1)))
+      s)))
+
+(def- find-tool ((name str)) -> str !exec
+  (let ((r (sys-exec (list "/bin/sh" "-c" (cat "command -v " name " 2>/dev/null")) "")))
+    (if (fx= (at r 0) 0) (trim-nl (at r 1)) "")))
+
+(def- check-o0-reject ((alien str) (src str) (out str) (flag-args (list str)) (label str)) -> i64 (!io !exec)
+  (let* ((cmd (append (list alien "-O0" "--file" src "--bin" out) flag-args))
+         (r (sys-exec cmd ""))
+         (rc (at r 0))
+         (err (cat (at r 1) (at r 2)))
+         (ok (and (not (fx= rc 0)) (fx>= (string-find err "-O0 cannot be combined with" 0) 0))))
+    (report ok (cat "reject " label) (cat "rc=" (str rc) " out=" err))))
+
+(def- run-reject-cases ((alien str) (src str) (out str) cases (fails i64)) -> i64 (!io !exec)
+  (if (null cases)
+    fails
+    (let* ((c (car cases))
+           (f (check-o0-reject alien src out (car c) (cdr c))))
+      (run-reject-cases alien src out (cdr cases) (fx+ fails f)))))
+
+(def main () -> i64 (!io !fs-ro !fs-rw !exec)
+  (let* ((alien-bin (find-tool "./build/alien"))
+         (cmp-bin (find-tool "cmp"))
+         (qemu-bin (find-tool "qemu-aarch64"))
+         (src "tests/regress/p12_o0_target_gating.aln")
+         (lib-src "tests/multi_target/fixtures/leaf_cabi/pc.aln")
+         (tmp (cat "/tmp/alien_o0_test_" (str (sys-time-ns))))
+         (b-o0 (cat tmp "_o0"))
+         (b-o2a (cat tmp "_o2a"))
+         (b-o2b (cat tmp "_o2b"))
+         (b-a64 (cat tmp "_a64_o0"))
+         (b-wasm (cat tmp "_o0.wasm"))
+         (b-lib0 (cat tmp "_lib_o0.o"))
+         (b-libs (cat tmp "_lib_os.o"))
+         (b-bad (cat tmp "_bad")))
+    (print "=== o0_target_gating_test ===")
+    (print (cat "  preflight: alien=" (if (fx> (len alien-bin) 0) alien-bin "missing")
+                " cmp=" (if (fx> (len cmp-bin) 0) cmp-bin "missing")
+                " qemu-aarch64=" (if (fx> (len qemu-bin) 0) qemu-bin "missing")))
+    (if (or (fx= (len cmp-bin) 0) (fx= (len alien-bin) 0))
+      (progn
+        (print (cat "  [FAIL] preflight: required tool missing (alien=" alien-bin " cmp=" cmp-bin ")"))
+        1)
+      (let* ((alien alien-bin)
+             (r-o0 (sys-exec (list alien "-O0" "--file" src "--bin" b-o0) ""))
+             (r-o2a (sys-exec (list alien "-O2" "--file" src "--bin" b-o2a) ""))
+             (r-o2b (sys-exec (list alien "-O2" "--file" src "--bin" b-o2b) ""))
+             (f0 (report (and (fx= (at r-o0 0) 0) (fx= (at r-o2a 0) 0) (fx= (at r-o2b 0) 0))
+                   "x64 -O0/-O2 build" (cat (at r-o0 2) (at r-o2a 2) (at r-o2b 2))))
+             (x-o0 (if (fx= f0 0) (sys-exec (list b-o0) "") (list 1 "" "skip")))
+             (x-o2 (if (fx= f0 0) (sys-exec (list b-o2a) "") (list 1 "" "skip")))
+             (f1 (report (and (fx= (at x-o0 0) 0) (fx= (at x-o2 0) 0) (equal (at x-o0 1) (at x-o2 1)))
+                   "x64 -O0 == -O2 runtime parity" (cat "o0=" (at x-o0 1) " o2=" (at x-o2 1))))
+             (cmp-r (if (fx= f0 0) (sys-exec (list cmp-bin "-s" b-o2a b-o2b) "") (list 1 "" "")))
+             (f2 (report (fx= (at cmp-r 0) 0)
+                   "x64 -O2 parallel determinism (12-fn byte-exact)" "two -O2 compiles differed"))
+             (r-a64 (sys-exec (list alien "-O0" "--target" "aarch64-linux" "--file" src "--bin" b-a64) ""))
+             (a64-b (if (fx= (at r-a64 0) 0) (read-file b-a64) ""))
+             (f3a (report (and (fx= (at r-a64 0) 0) (fx>= (len a64-b) 64)
+                               (fx= (char-code (string-ref a64-b 0)) 127) (equal (sub a64-b 1 4) "ELF"))
+                    "aarch64 -O0 ELF64 build" (at r-a64 2)))
+             (skip-a64 (if (fx= (len qemu-bin) 0) 1 0))
+             (f3b (cond
+                    ((fx= skip-a64 1)
+                     (progn (print "  [SKIP] aarch64 -O0 runtime parity: qemu-aarch64 not found") 0))
+                    ((not (fx= f3a 0))
+                     (report nil "aarch64 -O0 runtime parity" "build failed"))
+                    (t
+                     (let ((x-a64 (sys-exec (list qemu-bin b-a64) "")))
+                       (report (and (fx= (at x-a64 0) 0) (equal (at x-a64 1) (at x-o2 1)))
+                         "aarch64 -O0 runtime parity" (cat "rc=" (str (at x-a64 0)) " out=" (at x-a64 1)))))))
+             (r-wasm (sys-exec (list alien "-O0" "--target" "wasm32-unknown-unknown" "--file" src "--out-obj" b-wasm) ""))
+             (w-bytes (if (fx= (at r-wasm 0) 0) (read-file b-wasm) ""))
+             (f4 (report (and (fx= (at r-wasm 0) 0) (fx>= (len w-bytes) 8)
+                              (fx= (char-code (string-ref w-bytes 0)) 0) (equal (sub w-bytes 1 4) "asm"))
+                   "wasm32 -O0 valid module" (at r-wasm 2)))
+             (r-lib0 (sys-exec (list alien "-O0" "--lib" "--file" lib-src "--out-obj" b-lib0) ""))
+             (r-libs (sys-exec (list alien "-Os" "--lib" "--file" lib-src "--out-obj" b-libs) ""))
+             (l0-b (if (fx= (at r-lib0 0) 0) (read-file b-lib0) ""))
+             (ls-b (if (fx= (at r-libs 0) 0) (read-file b-libs) ""))
+             (f5 (report (and (fx= (at r-lib0 0) 0) (fx= (at r-libs 0) 0)
+                              (fx>= (len l0-b) 64) (fx= (char-code (string-ref l0-b 0)) 127) (equal (sub l0-b 1 4) "ELF")
+                              (fx>= (len ls-b) 64) (fx= (char-code (string-ref ls-b 0)) 127) (equal (sub ls-b 1 4) "ELF"))
+                   "--lib -O0 & -Os ELF64 objects" (cat (at r-lib0 2) (at r-libs 2))))
+             (neg-cases
+               (list
+                 (cons (list "--caps" "all") "-O0 --caps")
+                 (cons (list "--verify-ir") "-O0 --verify-ir")
+                 (cons (list "-g") "-O0 -g")
+                 (cons (list "--acr") "-O0 --acr")
+                 (cons (list "--no-shake") "-O0 --no-shake")
+                 (cons (list "--check-contracts") "-O0 --check-contracts")
+                 (cons (list "--xao-cache" "/tmp") "-O0 --xao-cache")
+                 (cons (list "--fast") "-O0 --fast")))
+             (f6 (run-reject-cases alien src b-bad neg-cases 0))
+             (total (fx+ f0 (fx+ f1 (fx+ f2 (fx+ f3a (fx+ f3b (fx+ f4 (fx+ f5 f6))))))))
+             (n-checks (fx+ 7 (len neg-cases)))
+             (passed (fx- (fx- n-checks skip-a64) total)))
+        (sys-exec (list "/bin/rm" "-f" b-o0 b-o2a b-o2b b-a64 b-wasm b-lib0 b-libs b-bad) "")
+        (if (fx= total 0)
+          (progn
+            (print (cat "[OK] o0_target_gating_test: " (str passed) " passed, " (str skip-a64) " skipped, 0 failed."))
+            0)
+          (progn
+            (print (cat "[FAIL] o0_target_gating_test: " (str passed) " passed, " (str skip-a64) " skipped, " (str total) " failed."))
+            1))))))
+
+(main)

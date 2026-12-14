@@ -714,8 +714,8 @@
 ;; and preserves immutable `s104:`/`ref:`/`vl:` facts across all dominator merges.
 (def- xa-air-opt-l-dp-pure-st (st nogc-notc-p)
   (let* ((pm (at st 4)) (am (at st 5)) (pm1 (cond (nogc-notc-p pm) ((fx= (map-len pm) 0) pm)
-             (t (xa-air-opt-dp-keep-ptr-inv2 (map-keys pm) pm (map))))) (am1 (cond (nogc-notc-p am)
-             ((fx= (map-len am) 0) am) (t (xa-air-opt-dp-keep-vl (map-keys am) am (map))))))
+             (t (xa-air-opt-dp-keep-ptr-inv2 pm)))) (am1 (cond (nogc-notc-p am)
+             ((fx= (map-len am) 0) am) (t (xa-air-opt-dp-keep-vl am)))))
     (vec (at st 0) (at st 1) (at st 2) (at st 3) pm1 am1 (at st 6) (at st 7))))
 
 ;; True when `opnd` is an `i64` SSA variable or signed 64-bit integer immediate.
@@ -970,7 +970,7 @@
            (has-add (fx> (map-len add-m) 0))
            (keep-ptr (if (or has-ptr has-add) (xa-air-opt-l-dp-noncall-nogc-p op attrs) t))
            (keep-add (or keep-ptr (and no-tc-p (xa-air-opt-l-dp-nogc-call-p op attrs))))
-           (ptr-m0a (if (or (not has-ptr) keep-ptr) ptr-m (xa-air-opt-dp-keep-ptr-inv2 (map-keys ptr-m) ptr-m (map))))
+           (ptr-m0a (if (or (not has-ptr) keep-ptr) ptr-m (xa-air-opt-dp-keep-ptr-inv2 ptr-m)))
            (ref-src (cond
                       ((and one (equal op "h.refine") (pairp args) (eq (xa-air-v-op-tag (car args)) 'var))
                        (xa-air-v-op-arg1 (car args)))
@@ -988,7 +988,7 @@
                      (let* ((p0 (put ptr-m0a (cat "ref:" d0) (xa-air-opt-dp-ref-get ref-src ptr-m0a)))
                             (lb (if (equal op "h.refine") (get ptr-m0a (cat "lbv:" ref-src)) nil)))
                        (if (null lb) p0 (put p0 (cat "lbv:" d0) lb)))))
-           (add-m0 (if (or (not has-add) keep-add) add-m (xa-air-opt-dp-keep-vl (map-keys add-m) add-m (map))))
+           (add-m0 (if (or (not has-add) keep-add) add-m (xa-air-opt-dp-keep-vl add-m)))
            (srng1 (if (and one (equal dty "i64")) (xa-air-opt-l-dp-srng-inst d0 op args valtbl srng) srng))
            (dp-ex (if (and one (equal dty "i64")) (xa-air-opt-dp-track-i64 d0 op args valtbl ptr-m0 srng1) nil))
            (ptr-m1a (if (null dp-ex) ptr-m0 (car dp-ex)))
