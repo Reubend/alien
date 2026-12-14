@@ -1111,6 +1111,44 @@
                (all (if (fx= (len dm) 0) b (scan-prefix-delta (map-keys dm) pref plen b))))
           (fts-search-or-norm idx all (clamp-k idx k))))))
 
+  ;; Precompiled phrase matcher: short phrases (<= 4 tokens) scan raw lists directly; longer phrases use O(N+M) KMP.
+  (struct CompiledPhrase
+    (raw (list str))
+    (pat (vec str))
+    (lps i32-vec)
+    (m i64))
+
+  ;; Fill KMP prefix-function table lps[i..m) for pattern vector pat (O(m), 100% tail-recursive).
+  (def- kmp-build-lps ((pat (vec str)) (m i64) (i i64) (k i64) (lps !i32-vec)) -> i32-vec
+    (cond
+      ((fx>= i m) lps)
+      ((equal (vec-ref pat i) (vec-ref pat k))
+       (kmp-build-lps pat m (fx+ i 1) (fx+ k 1) (i32-vec-set lps i (fx+ k 1))))
+      ((fx> k 0) (kmp-build-lps pat m i (i32-vec-ref lps (fx- k 1)) lps))
+      (t (kmp-build-lps pat m (fx+ i 1) 0 (i32-vec-set lps i 0)))))
+
+  ;; Fill pattern vector pat[i..m) from token list ps (100% tail-recursive).
+  (def- fill-pat-vec ((ps (list str)) (i i64) (out (!vec str))) -> (vec str)
+    (if (null ps) out (fill-pat-vec (cdr ps) (fx+ i 1) (vec-set out i (car ps)))))
+
+  ;; Precompile tokenized phrase ps once: KMP table for > 4 tokens, zero vector allocation for <= 4 tokens.
+  (def- compile-phrase ((ps (list str))) -> CompiledPhrase
+    (let ((m (len ps)))
+      (if (fx<= m 4)
+        (make-compiledphrase ps (vec) (i32-vec-make 0 0) m)
+        (let* ((pat (fill-pat-vec ps 0 (vec-make m "")))
+               (lps (kmp-build-lps pat m 1 0 (i32-vec-make m 0))))
+          (make-compiledphrase ps pat lps m)))))
+
+  ;; True when KMP pattern pat[0..m) with prefix table lps occurs contiguously in token list ds (O(|ds| + m), O(1) stack).
+  (def- kmp-match-toks? ((pat (vec str)) (lps i32-vec) (m i64) (j i64) (ds (list str))) -> bool
+    (cond
+      ((fx>= j m) t)
+      ((null ds) nil)
+      ((equal (car ds) (vec-ref pat j)) (kmp-match-toks? pat lps m (fx+ j 1) (cdr ds)))
+      ((fx> j 0) (kmp-match-toks? pat lps m (i32-vec-ref lps (fx- j 1)) ds))
+      (t (kmp-match-toks? pat lps m 0 (cdr ds)))))
+
   ;; True when phrase tokens ps match the leading elements of doc tokens ds.
   (def- phrase-prefix-match? ((ps (list str)) (ds (list str))) -> bool
     (cond
@@ -1119,7 +1157,7 @@
       ((equal (car ps) (car ds)) (phrase-prefix-match? (cdr ps) (cdr ds)))
       (t nil)))
 
-  ;; True when phrase tokens ps appear contiguously anywhere in doc tokens ds.
+  ;; True when short phrase tokens ps appear contiguously anywhere in doc tokens ds.
   (def- phrase-in-toks? ((ps (list str)) (ds (list str))) -> bool
     (cond
       ((null ps) t)
@@ -1127,12 +1165,19 @@
       ((phrase-prefix-match? ps ds) t)
       (t (phrase-in-toks? ps (cdr ds)))))
 
-  ;; True when every phrase token list in pts occurs contiguously in doc tokens ds.
-  (def- all-phrases-in-toks? ((pts (list (list str))) (ds (list str))) -> bool
-    (or (null pts) (and (phrase-in-toks? (car pts) ds) (all-phrases-in-toks? (cdr pts) ds))))
+  ;; True when compiled phrase cp occurs contiguously in doc tokens ds (O(|ds| + |cp|)).
+  (def- compiled-phrase-in-toks? ((cp CompiledPhrase) (ds (list str))) -> bool
+    (let ((m (compiledphrase-m cp)))
+      (if (fx<= m 4)
+        (phrase-in-toks? (compiledphrase-raw cp) ds)
+        (kmp-match-toks? (compiledphrase-pat cp) (compiledphrase-lps cp) m 0 ds))))
+
+  ;; True when every compiled phrase in pts occurs contiguously in doc tokens ds.
+  (def- all-phrases-in-toks? ((pts (list CompiledPhrase)) (ds (list str))) -> bool
+    (or (null pts) (and (compiled-phrase-in-toks? (car pts) ds) (all-phrases-in-toks? (cdr pts) ds))))
 
   ;; Keep candidates (score order) whose text holds every phrase in pts, stopping after k matches.
-  (def- filter-phrase-cands ((idx FtsIndex) (pts (list (list str))) (cands (list (pair i64 f64)))
+  (def- filter-phrase-cands ((idx FtsIndex) (pts (list CompiledPhrase)) (cands (list (pair i64 f64)))
                              (k i64) (acc (list (pair i64 f64)))) -> (list (pair i64 f64))
     (if (or (null cands) (fx<= k 0))
       (reverse acc)
@@ -1154,7 +1199,7 @@
         ((null (cdr ptoks)) (search-single idx (car ptoks) kk))
         (t
          (let ((cands (fts-search-and-norm idx ptoks (clamp-k idx (ftsindex-live-docs idx)))))
-           (filter-phrase-cands idx (list ptoks) cands kk nil))))))
+           (filter-phrase-cands idx (list (compile-phrase ptoks)) cands kk nil))))))
 
   ;; Add optional-term BM25 boost only to docs already matching all req-m required terms.
   (def- accum-opt-slice ((posts i64-vec) (i i64) (end i64) (w f64) (dnorm f64-vec)
@@ -1258,9 +1303,9 @@
       acc
       (collect-phrase-terms cfg (cdr phrs) (append (fts-tokenize cfg (car phrs)) acc))))
 
-  ;; Tokenize every phrase clause.
-  (def- tok-phrases ((cfg FtsConfig) (phrs (list str)) (acc (list (list str)))) -> (list (list str))
-    (if (null phrs) (reverse acc) (tok-phrases cfg (cdr phrs) (cons (fts-tokenize cfg (car phrs)) acc))))
+  ;; Tokenize and precompile every phrase clause once before candidate verification.
+  (def- tok-phrases ((cfg FtsConfig) (phrs (list str)) (acc (list CompiledPhrase))) -> (list CompiledPhrase)
+    (if (null phrs) (reverse acc) (tok-phrases cfg (cdr phrs) (cons (compile-phrase (fts-tokenize cfg (car phrs))) acc))))
 
   ;; Keep the top-k candidates (score order) that satisfy every phrase constraint.
   (def- filter-all-phrases ((idx FtsIndex) (phrs (list str)) (cands (list (pair i64 f64))) (k i64))

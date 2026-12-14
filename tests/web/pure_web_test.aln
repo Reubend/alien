@@ -1115,6 +1115,49 @@
          (snap1 (db/db-apply-delta-to-snap (db/dbengine-snap eng0) 2 10 (mk-delta-put-ops 10 1 3000 nil))))
     (chk "db-apply-delta-3000-o1-stack" (and (not (null snap1)) (fx= (db/db-snap-count snap1 10) 3000)))))
 
+;; Push n copies of offset off as little-endian u32s into sb.
+(def- push-dup-offs ((sb !strbuf) (off i64) (n i64)) -> !strbuf
+  (if (fx<= n 0) sb (push-dup-offs (strbuf-push-u32! sb off) off (fx- n 1))))
+
+;; Build a hostile rowpack row whose n column offsets all alias one str-len byte DbText payload.
+(def- mk-overlap-rowpack ((ncols i64) (str-len i64)) -> str
+  (let* ((hdr (fx+ 16 (fx* 4 ncols)))
+         (end (fx+ hdr (fx+ 5 str-len)))
+         ((s0 !strbuf) (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u64! (strbuf-new end) 1) ncols) end))
+         ((s1 !strbuf) (push-dup-offs s0 hdr ncols))
+         ((s2 !strbuf) (strbuf-push-u32! (strbuf-push-byte! s1 3) str-len)))
+    (strbuf-to-str (strbuf-push-str! s2 (str-repeat-k "x" str-len (strbuf-new str-len))))))
+
+;; Repeat string s k times into sb.
+(def- str-repeat-k ((s str) (k i64) (sb !strbuf)) -> str
+  (if (fx<= k 0) (strbuf-to-str sb) (str-repeat-k s (fx- k 1) (strbuf-push-str! sb s))))
+
+;; Verify overlapping column offsets and trailing inner-row bytes fail closed across generic and defrowpack codecs.
+(def- test-rowpack-overlap-regress () -> bool
+  (let* ((bomb (mk-overlap-rowpack 500 2000))
+         (good-row (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbText "hi") (dt/DbText "sec") (dt/DbBool t))))
+         (raw-good (strbuf-to-str (rp/rowpack-push-row! (strbuf-new 64) good-row)))
+         ;; Patch col 2 ("sec") offset at byte 24 to alias col 1 ("hi") offset at byte 20.
+         (o1 (bytes-u32-at raw-good 20))
+         (alias-rp (bytes-patch-u32 raw-good 24 o1))
+         ;; Trailing hidden byte inside [hdr, end): append 1 byte and bump row end u32 at offset 12 by 1.
+         (trail-rp (bytes-patch-u32 (cat raw-good "Z") 12 (fx+ (bytes-u32-at raw-good 12) 1)))
+         (alias-k2 (strbuf-to-str (strbuf-push-str! (strbuf-push-u32! (strbuf-push-byte! (strbuf-push-u32! (strbuf-new 80) 1) 2) 1) alias-rp)))
+         (trail-k2 (strbuf-to-str (strbuf-push-str! (strbuf-push-u32! (strbuf-push-byte! (strbuf-push-u32! (strbuf-new 80) 1) 2) 1) trail-rp))))
+    (and (chk "rowpack-overlap-alloc-bomb-rejected" (res/err-p (rp/rowpack-read-row bomb 0)))
+         (chk "rowpack-alias-check-rejected" (not (equal (rp/rowpack-row-check alias-rp 0 "1334") "")))
+         (chk "rowpack-alias-generic-rejected" (res/err-p (rp/rowpack-read-row alias-rp 0)))
+         (chk "rowpack-alias-defrowpack-rejected"
+              (and (res/err-p (packed->rpitem alias-rp 0))
+                   (res/err-p (decode-rpitem-chunks (list alias-k2)))
+                   (res/err-p (packed->rpitem-chunks-json (list alias-k2)))))
+         (chk "rowpack-inner-trailing-rejected"
+              (and (res/err-p (rp/rowpack-read-row trail-rp 0))
+                   (not (equal (rp/rowpack-row-check trail-rp 0 "1334") ""))
+                   (res/err-p (packed->rpitem trail-rp 0))
+                   (res/err-p (decode-rpitem-chunks (list trail-k2)))
+                   (res/err-p (packed->rpitem-chunks-json (list trail-k2))))))))
+
 ;; Run pure web primitives and immutable batch transaction regressions.
 (def main () -> i64
   (if (and (test-batch-overwrites nil)
@@ -1132,6 +1175,7 @@
            (test-web-view-and-builder)
            (test-mw-session-form-entropy)
            (test-rowpack-and-json-stream)
+           (test-rowpack-overlap-regress)
            (test-db-apply-delta-o1-stack)
            (test-middleware)
            (test-rpc-and-alnr)
