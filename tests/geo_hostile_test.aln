@@ -247,6 +247,36 @@
             (t (digits-at s (fx+ i 1) acc nil))))))
 
 ;; Runs the crafted attacks, the deep-nesting attacks, 240,000 mutants and the algorithm checks; prints stats.
+;; Builds a shared-substructure GeoCollection DAG of depth d (2^d virtual leaves in O(d) memory).
+(def- make-dag-geom ((g gio/Geometry) (d i64)) -> gio/Geometry
+  (if (fx<= d 0) g (make-dag-geom (gio/GeoCollection 0 (vec g g)) (fx- d 1))))
+
+;; Regression: haversine-distance-r overflow/NaN, sort-ids-by-key bounds, and DAG exponential-expansion guards.
+(def- crafted-geo-bounds-and-dag-checks () -> bool
+  (let* ((h-same (gd/haversine-distance-r 0.0 0.0 0.0 0.0 1.0e308))
+         (h-small (gd/haversine-distance-r 0.0 0.0 0.0 0.001 1.0e308))
+         (h-anti (gd/haversine-distance-r 0.0 0.0 0.0 180.0 1.0e308))
+         (kx (f64-vec-from-list (list 2.0 1.0)))
+         (ky (f64-vec-from-list (list 1.0 1.0)))
+         (s-neg (gg/sort-ids-by-key (i32-vec-from-list (list -1 0)) kx ky))
+         (s-oob (gg/sort-ids-by-key (i32-vec-from-list (list 999 0)) kx ky))
+         (s-one-oob (gg/sort-ids-by-key (i32-vec-from-list (list 5)) kx ky))
+         (s-ok (gg/sort-ids-by-key (i32-vec-from-list (list 0 1)) kx ky))
+         (dag (make-dag-geom (gio/GeoPoint 0 (f64-vec-from-list (list 1.0 2.0))) 60)))
+    (and (match h-same ((r/Ok v) (f64= v 0.0)) (_ nil))
+      (match h-small ((r/Ok v) (and (gg/finite? v) (f64> v 1.0e303))) (_ nil))
+      (err? h-anti)
+      (fx= (len s-neg) 0)
+      (fx= (len s-oob) 0)
+      (fx= (len s-one-oob) 0)
+      (fx= (len s-ok) 2)
+      (fx= (at s-ok 0) 1)
+      (fx= (at s-ok 1) 0)
+      (not (gio/geom-valid? dag))
+      (err? (gio/wkb-encode dag))
+      (err? (gx/wkt-format dag))
+      (err? (gx/geojson-format dag)))))
+
 (def main () -> str (!io !fs-ro)
   (let* ((t0 (sys-time-ns))
          (c1 (check (all-rejected? (wkb-attacks) (lambda ((s str)) -> (r/Result gio/Geometry str) (gio/wkb-decode s))) "crafted WKB attack accepted"))
@@ -262,6 +292,7 @@
                          (err? (gx/geojson-parse-opts "{\"type\":\"Point\",\"coordinates\":[1,2]}" (gio/make-geolimits 10 32 100 100 100))))
                     "empty-point NaN convention and limits"))
          (c8 (algorithm-checks))
+         (c9 (check (crafted-geo-bounds-and-dag-checks) "geo bounds and DAG checks"))
          (wkb-seeds (seeds-of (seed-wkt) (lambda ((g gio/Geometry)) -> str (ok (gio/wkb-encode g))) nil))
          (wkb-be (seeds-of (seed-wkt) (lambda ((g gio/Geometry)) -> str (ok (gio/wkb-encode-be g))) nil))
          (wkt-seeds (seeds-of (seed-wkt) (lambda ((g gio/Geometry)) -> str (ok (gx/wkt-format g))) nil))
@@ -274,7 +305,7 @@
               (progn
                 (print (cat "mutants=240000 accepted=" (str (+ (+ a1 a2) (+ a3 a4))) " max_input_us=" (str (/ maxns 1000))
                             " total_ms=" (str ms) " vmhwm_kb=" (str kb)))
-                (check (and c1 c2 c3 c4 c5 c6 c7 c8) "hostile checks")
+                (check (and c1 c2 c3 c4 c5 c6 c7 c8 c9) "hostile checks")
                 (check (< maxns 250000000) "an input took longer than 250 ms (hang guard)")
                 (check (or (fx= kb 0) (< kb 1048576)) "peak RSS above 1 GiB")
                 "ALL_TESTS_PASSED"))))))))

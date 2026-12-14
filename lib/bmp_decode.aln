@@ -240,8 +240,8 @@
       ((res/Ok sp)
        (let ((kind (spec-codec sp)))
          (if (not (or (fx= kind 1) (fx= kind 2))) (decode-raster sp (u8-vec-make 0 0))
-           (match (rle/decode-rle s (spec-first sp) (spec-end sp) (spec-width sp) (spec-height sp) (fx= kind 2)
-                                  (c/codeclimits-max-blocks lim))
+           (match (rle/decode-rle-checked s (spec-first sp) (spec-end sp) (spec-width sp) (spec-height sp) (fx= kind 2)
+                                          (c/codeclimits-max-blocks lim) (spec-colors sp))
              ((res/Err e) (res/Err e))
              ((res/Ok raw) (decode-raster sp raw))))))))
 
