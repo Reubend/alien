@@ -6,6 +6,7 @@
 (module arrow_ipc_read
   (import result :as r)
   (import arrow_ipc_meta :as m)
+  (import arrow_ipc_lz4 :as z4)
   (import lz4 :as lz4)
   (import zstd :as zstd)
   (export Frame EndOfStream Framed read-frame block-frame Dicts dict-fields value-field load-batch load-dictionary
@@ -103,25 +104,143 @@
       (cond ((fx< cost 0) (r/Err "arrow: invalid compressed buffer length prefix"))
             ((fx< n 8) (r/Err "arrow: compressed buffer shorter than its length prefix"))
             ((and (fx= cost 0) (fx= (bytes-u32-at s p) 4294967295)) (r/Ok (m/make-buf s (fx+ p 8) (fx- n 8))))
-            (t (let* ((z (sub s (fx+ p 8) (fx+ p n)))
-                      (res (if (fx= (job-codec j) 0) (lz4/frame-decompress-limit z cost) (zstd/decompress-limits z cost 134217728))))
+            (t (let ((res (if (fx= (job-codec j) 0)
+                            (z4/frame-decompress-range s (fx+ p 8) (fx+ p n) cost)
+                            (zstd/decompress-limits (sub s (fx+ p 8) (fx+ p n)) cost 134217728))))
                  (match res
                    ((r/Err e) (r/Err (cat "arrow: " e)))
                    ((r/Ok x) (if (fx= (len x) cost) (r/Ok (m/make-buf x 0 cost)) (r/Err "arrow: decompressed buffer length mismatch")))))))))
 
-  ;; Runs jobs in order, in parallel over the worker pool when there are several and their compressed input
-  ;; reaches 1 MiB (small bodies stay on the calling thread).
+  ;; True when j is a valid raw (-1 length prefix) buffer needing no decompression.
+  (def- raw-job? ((j Job) (cost i64)) -> bool
+    (and (fx= cost 0) (fx>= (job-len j) 8) (fx= (bytes-u32-at (job-src j) (job-pos j)) 4294967295)))
+
+  ;; Insertion-sorts (idx . job) pairs descending by (job-cost + job-len) for LPT scheduling (used only for <= 512 jobs).
+  (def- insert-lpt ((item (pair i64 Job)) (wt i64) (xs (list (pair i64 Job))) (acc (list (pair i64 Job)))) -> (list (pair i64 Job))
+    (if (null xs) (rev-pairs nil (cons item acc))
+      (let* ((h (car xs)) (hw (fx+ (job-cost (cdr h)) (job-len (cdr h)))))
+        (if (fx>= wt hw)
+          (rev-pairs (cons item xs) acc)
+          (insert-lpt item wt (cdr xs) (cons h acc))))))
+
+  ;; Prepends rev onto tail in O(len(rev)) time and O(1) stack.
+  (def- rev-pairs ((tail (list (pair i64 Job))) (rev (list (pair i64 Job)))) -> (list (pair i64 Job))
+    (if (null rev) tail (rev-pairs (cons (car rev) tail) (cdr rev))))
+
+  ;; Sorts (idx . job) pairs descending by work estimate (LPT) in O(1) stack.
+  (def- sort-lpt ((xs (list (pair i64 Job))) (sorted (list (pair i64 Job)))) -> (list (pair i64 Job))
+    (if (null xs) sorted
+      (let* ((it (car xs)) (j (cdr it)))
+        (sort-lpt (cdr xs) (insert-lpt it (fx+ (job-cost j) (job-len j)) sorted nil)))))
+
+  ;; Resolves raw (-1) and invalid jobs directly on the main thread (preventing pmap-vec from snapshotting the entire
+  ;; source file per raw buffer), collecting only actual compressed jobs into (active-list . (count . bytes)).
+  (def- split-jobs ((js (vec Job)) (i i64) (n i64) (out (!vec (r/Result m/Buf str)))
+                    (act (list (pair i64 Job))) (acnt i64) (abytes i64))
+    -> (tuple (vec (r/Result m/Buf str)) (list (pair i64 Job)) i64 i64)
+    (if (fx>= i n) (vec out (reverse act) acnt abytes)
+      (let* ((j (at js i)) (cost (job-cost j)))
+        (cond
+          ((fx< cost 0)
+           (split-jobs js (fx+ i 1) n (vec-set out i (r/Err "arrow: invalid compressed buffer length prefix")) act acnt abytes))
+          ((raw-job? j cost)
+           (let ((raw-buf (m/make-buf (job-src j) (fx+ (job-pos j) 8) (fx- (job-len j) 8))))
+             (split-jobs js (fx+ i 1) n (vec-set out i (r/Ok raw-buf)) act acnt abytes)))
+          (t
+           (split-jobs js (fx+ i 1) n out (cons (cons i j) act) (fx+ acnt 1) (fx+ abytes (job-len j))))))))
+
+  ;; Extracts jobs from (idx . job) list into a flat vector.
+  (def- active-job-vec ((xs (list (pair i64 Job))) (i i64) (out (!vec Job))) -> (vec Job)
+    (if (null xs) out (active-job-vec (cdr xs) (fx+ i 1) (vec-set out i (cdr (car xs))))))
+
+  ;; Scatters parallel decompression results back into original job slots.
+  (def- scatter-job-res ((xs (list (pair i64 Job))) (rs (vec (r/Result m/Buf str))) (k i64)
+                         (out (!vec (r/Result m/Buf str)))) -> (vec (r/Result m/Buf str))
+    (if (null xs) out (scatter-job-res (cdr xs) rs (fx+ k 1) (vec-set out (car (car xs)) (at rs k)))))
+
+  ;; Runs active jobs sequentially directly into out.
+  (def- run-active-seq ((xs (list (pair i64 Job))) (out (!vec (r/Result m/Buf str)))) -> (vec (r/Result m/Buf str))
+    (if (null xs) out (run-active-seq (cdr xs) (vec-set out (car (car xs)) (run-job (cdr (car xs)))))))
+
+  ;; True when every active job uses LZ4_FRAME (codec == 0) and has >= 8 bytes.
+  (def- all-lz4-jobs? ((xs (list (pair i64 Job)))) -> bool
+    (cond ((null xs) t)
+          ((or (not (fx= (job-codec (cdr (car xs))) 0)) (fx< (job-len (cdr (car xs))) 8)) nil)
+          (t (all-lz4-jobs? (cdr xs)))))
+
+  ;; Returns index (0..nb-1) of the least-loaded bucket in loads.
+  (def- min-load-idx ((loads (vec i64)) (i i64) (nb i64) (bi i64) (bv i64)) -> i64
+    (if (fx>= i nb) bi
+      (let ((v (at loads i)))
+        (if (fx< v bv) (min-load-idx loads (fx+ i 1) nb i v) (min-load-idx loads (fx+ i 1) nb bi bv)))))
+
+  ;; Packs LPT-sorted (idx . Job) pairs greedily into nb balanced buckets of (idx . (src pos end cost)).
+  (def- pack-lz4-buckets ((xs (list (pair i64 Job))) (nb i64) (loads (vec i64))
+                          (bidxs (vec (list i64))) (bspecs (vec (list (tuple str i64 i64 i64)))))
+    -> (pair (vec (list i64)) (vec (list (tuple str i64 i64 i64))))
+    (if (null xs) (cons bidxs bspecs)
+      (let* ((it (car xs)) (idx (car it)) (j (cdr it))
+             (k (min-load-idx loads 1 nb 0 (at loads 0)))
+             (p (job-pos j)) (n (job-len j)) (cost (job-cost j))
+             (spec (vec (job-src j) (fx+ p 8) (fx+ p n) cost)))
+        (pack-lz4-buckets (cdr xs) nb
+          (vec-set loads k (fx+ (at loads k) (fx+ cost n)))
+          (vec-set bidxs k (cons idx (at bidxs k)))
+          (vec-set bspecs k (cons spec (at bspecs k)))))))
+
+  ;; Scatters one packed bucket's (big-str . descriptors) into out as zero-copy m/Buf slices, checking declared lengths.
+  (def- scatter-lz4-one ((idxs (list i64)) (specs (list (tuple str i64 i64 i64))) (big str)
+                         (items (list (tuple i64 i64 (r/Result str str))))
+                         (out (!vec (r/Result m/Buf str)))) -> (!vec (r/Result m/Buf str))
+    (if (or (null idxs) (null specs) (null items)) out
+      (let* ((cost (at (car specs) 3))
+             (it (car items))
+             (off (at it 0)) (ln (at it 1))
+             (v (if (fx>= off 0)
+                  (if (fx= ln cost) (r/Ok (m/make-buf big off ln)) (r/Err "arrow: decompressed buffer length mismatch"))
+                  (match (at it 2)
+                    ((r/Err e) (r/Err (cat "arrow: " e)))
+                    ((r/Ok x) (if (fx= (len x) cost) (r/Ok (m/make-buf x 0 cost)) (r/Err "arrow: decompressed buffer length mismatch")))))))
+        (scatter-lz4-one (cdr idxs) (cdr specs) big (cdr items) (vec-set out (car idxs) v)))))
+
+  ;; Scatters all packed bucket decompression results back into original job slots.
+  (def- scatter-lz4-buckets ((bidxs (vec (list i64))) (bspecs (vec (list (tuple str i64 i64 i64))))
+                             (brs (vec (pair str (list (tuple i64 i64 (r/Result str str)))))) (k i64) (nb i64)
+                             (out (!vec (r/Result m/Buf str)))) -> (vec (r/Result m/Buf str))
+    (if (fx>= k nb) out
+      (let ((pr (at brs k)))
+        (scatter-lz4-buckets bidxs bspecs brs (fx+ k 1) nb
+          (scatter-lz4-one (at bidxs k) (at bspecs k) (car pr) (cdr pr) out)))))
+
+  ;; Runs jobs in order: raw (-1) buffers resolve zero-copy on the main thread; LZ4 batches >= 12 jobs pack into
+  ;; 8 LPT-balanced worker buckets decoding into one packed !u8-vec + one AVX2 bytes-from-tvec per worker; ZSTD runs LPT pmap-vec.
   (def run-jobs ((js (vec Job))) -> (vec (r/Result m/Buf str))
-    (if (or (fx< (len js) 2) (fx< (jobs-bytes js 0 0) 1048576)) (run-seq js 0 nil)
-      (pmap-vec (lambda ((j Job)) -> (r/Result m/Buf str) (run-job j)) js)))
-
-  ;; Total compressed bytes of jobs.
-  (def- jobs-bytes ((js (vec Job)) (i i64) (acc i64)) -> i64
-    (if (fx= i (len js)) acc (jobs-bytes js (fx+ i 1) (fx+ acc (job-len (at js i))))))
-
-  ;; Runs jobs sequentially.
-  (def- run-seq ((js (vec Job)) (i i64) (acc (list (r/Result m/Buf str)))) -> (vec (r/Result m/Buf str))
-    (if (fx= i (len js)) (apply vec (reverse acc)) (run-seq js (fx+ i 1) (cons (run-job (at js i)) acc))))
+    (let ((n (len js)))
+      (if (fx= n 0) (vec)
+        (let* ((sp (split-jobs js 0 n (vec-make n (r/Ok (m/empty-buf))) nil 0 0))
+               (out0 (at sp 0))
+               (act (at sp 1))
+               (acnt (at sp 2))
+               (abytes (at sp 3)))
+          (cond
+            ((fx= acnt 0) out0)
+            ((or (fx< acnt 2) (fx< abytes 131072))
+             (run-active-seq act (vec-take out0 n)))
+            ((and (fx>= acnt 12) (fx<= acnt 512) (all-lz4-jobs? act))
+             (let* ((ordered (sort-lpt act nil))
+                    (nb 8)
+                    (pk (pack-lz4-buckets ordered nb (vec-make nb 0) (vec-make nb nil) (vec-make nb nil)))
+                    (bidxs (car pk))
+                    (bspecs (cdr pk))
+                    (brs (pmap-vec (lambda ((bk (list (tuple str i64 i64 i64))))
+                                     -> (pair str (list (tuple i64 i64 (r/Result str str))))
+                                     (z4/decompress-bucket-packed bk)) bspecs)))
+               (scatter-lz4-buckets bidxs bspecs brs 0 nb (vec-take out0 n))))
+            (t
+             (let* ((ordered (if (fx<= acnt 512) (sort-lpt act nil) act))
+                    (jv (active-job-vec ordered 0 (vec-make acnt (cdr (car ordered)))))
+                    (rs (pmap-vec (lambda ((j Job)) -> (r/Result m/Buf str) (run-job j)) jv)))
+               (scatter-job-res ordered rs 0 (vec-take out0 n)))))))))
 
   ;; Decompresses one buffer inline after charging its declared size to the remaining budget.
   (def- inflate ((b Body) (j Job) (c Cur)) -> (r/Result (pair m/Buf Cur) str)
@@ -190,22 +309,18 @@
       (let ((x (bytes-u32-at s q)))
         (if (or (fx< x prev) (fx> x lim)) -1 (offsets32-tail s (fx+ q 4) qend x lim)))))
 
-  ;; Checks 8 int32 offsets per iteration via branchless sign-bit OR; prev and lim <= 2^31 - 1 and unsigned u32 loads
-  ;; x0..x7 <= 2^32 - 1 keep all differences inside 61-bit fixnums, so a single sign check proves prev <= x0 <= ... <= x7 <= lim.
+  ;; Checks 8 int32 offsets per iteration via incremental branchless sign-bit OR (3 live values, zero stack spills).
   (def- offsets32-fast ((s str) (q i64) (qstop i64) (qend i64) (prev i64) (lim i64)) -> i64
     (if (fx>= q qstop) (offsets32-tail s q qend prev lim)
-      (let* ((x0 (bytes-u32-at s q)) (x1 (bytes-u32-at s (fx+ q 4)))
-             (x2 (bytes-u32-at s (fx+ q 8))) (x3 (bytes-u32-at s (fx+ q 12)))
-             (x4 (bytes-u32-at s (fx+ q 16))) (x5 (bytes-u32-at s (fx+ q 20)))
-             (x6 (bytes-u32-at s (fx+ q 24))) (x7 (bytes-u32-at s (fx+ q 28)))
-             (bad (fxor (fx- x0 prev)
-                    (fxor (fx- x1 x0)
-                      (fxor (fx- x2 x1)
-                        (fxor (fx- x3 x2)
-                          (fxor (fx- x4 x3)
-                            (fxor (fx- x5 x4)
-                              (fxor (fx- x6 x5)
-                                (fxor (fx- x7 x6) (fx- lim x7)))))))))))
+      (let* ((x0 (bytes-u32-at s q)) (b0 (fx- x0 prev))
+             (x1 (bytes-u32-at s (fx+ q 4))) (b1 (fxor b0 (fx- x1 x0)))
+             (x2 (bytes-u32-at s (fx+ q 8))) (b2 (fxor b1 (fx- x2 x1)))
+             (x3 (bytes-u32-at s (fx+ q 12))) (b3 (fxor b2 (fx- x3 x2)))
+             (x4 (bytes-u32-at s (fx+ q 16))) (b4 (fxor b3 (fx- x4 x3)))
+             (x5 (bytes-u32-at s (fx+ q 20))) (b5 (fxor b4 (fx- x5 x4)))
+             (x6 (bytes-u32-at s (fx+ q 24))) (b6 (fxor b5 (fx- x6 x5)))
+             (x7 (bytes-u32-at s (fx+ q 28)))
+             (bad (fxor b6 (fxor (fx- x7 x6) (fx- lim x7)))))
         (if (fx< bad 0) -1 (offsets32-fast s (fx+ q 32) qstop qend x7 lim)))))
 
   ;; Checks int32 offsets 0..n at p: each below 2^31, nondecreasing and at most limit; returns the last or -1.
@@ -221,17 +336,14 @@
       (let ((x (m/u60-at s q)))
         (if (or (fx< x prev) (fx> x limit)) -1 (offsets64-tail s (fx+ q 8) qend x limit)))))
 
-  ;; Checks 4 int64 offsets per iteration via branchless sign-bit OR; ORing x0..x3 catches any -1 sentinel from
-  ;; u60-at, and when all x0..x3 >= 0 every difference lies in [-(2^60 - 1), 2^60 - 1] without fixnum overflow.
+  ;; Checks 4 int64 offsets per iteration via incremental branchless sign-bit OR (zero stack spills).
   (def- offsets64-fast ((s str) (q i64) (qstop i64) (qend i64) (prev i64) (limit i64)) -> i64
     (if (fx>= q qstop) (offsets64-tail s q qend prev limit)
-      (let* ((x0 (m/u60-at s q)) (x1 (m/u60-at s (fx+ q 8)))
-             (x2 (m/u60-at s (fx+ q 16))) (x3 (m/u60-at s (fx+ q 24)))
-             (bad (fxor (fxor (fxor x0 x1) (fxor x2 x3))
-                    (fxor (fx- x0 prev)
-                      (fxor (fx- x1 x0)
-                        (fxor (fx- x2 x1)
-                          (fxor (fx- x3 x2) (fx- limit x3))))))))
+      (let* ((x0 (m/u60-at s q)) (b0 (fxor x0 (fx- x0 prev)))
+             (x1 (m/u60-at s (fx+ q 8))) (b1 (fxor b0 (fxor x1 (fx- x1 x0))))
+             (x2 (m/u60-at s (fx+ q 16))) (b2 (fxor b1 (fxor x2 (fx- x2 x1))))
+             (x3 (m/u60-at s (fx+ q 24)))
+             (bad (fxor b2 (fxor x3 (fxor (fx- x3 x2) (fx- limit x3))))))
         (if (fx< bad 0) -1 (offsets64-fast s (fx+ q 32) qstop qend x3 limit)))))
 
   ;; Checks int64 offsets 0..n at p: nondecreasing, below 2^60 and at most limit; returns the last or -1.

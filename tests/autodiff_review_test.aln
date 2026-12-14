@@ -784,6 +784,104 @@
          (_cap _id))
     (and (f64= g0 5.0) (f64= (rev/ad-tbuf-adj _cap cap 1) 3.0))))
 
+;; The 5 lanes (value, 4 tangents) of one jet4 slot, read inline.
+(defmacro j4-slot (v k)
+  `(list (f64-vec-ref ,v (fx* ,k 5)) (f64-vec-ref ,v (fx+ (fx* ,k 5) 1)) (f64-vec-ref ,v (fx+ (fx* ,k 5) 2))
+         (f64-vec-ref ,v (fx+ (fx* ,k 5) 3)) (f64-vec-ref ,v (fx+ (fx* ,k 5) 4))))
+
+;; Macro-free jet4 sum of two lane lists.
+(def- l-add ((x (list f64)) (y (list f64))) -> (list f64) (if (null x) nil (cons (f64+ (car x) (car y)) (l-add (cdr x) (cdr y)))))
+
+;; Macro-free jet4 product tangents a_i * b0 + a0 * b_i (the jet4 mul rounding order).
+(def- l-mul-t ((x (list f64)) (y (list f64)) (x0 f64) (y0 f64)) -> (list f64)
+  (if (null x) nil (cons (f64+ (f64* (car x) y0) (f64* x0 (car y))) (l-mul-t (cdr x) (cdr y) x0 y0))))
+
+;; Macro-free jet4 product of two lane lists.
+(def- l-mul ((x (list f64)) (y (list f64))) -> (list f64) (cons (f64* (car x) (car y)) (l-mul-t (cdr x) (cdr y) (car x) (car y))))
+
+;; Bitwise equality of two lane lists.
+(def- l-eq ((x (list f64)) (y (list f64))) -> bool
+  (if (null x) (null y) (and (pairp y) (f64= (car x) (car y)) (l-eq (cdr x) (cdr y)))))
+
+;; Verifies ad-jet4-with-slot preserves distinct inner destination slots, composes deeply, respects hygiene, and
+;; matches step-by-step evaluation bit-for-bit across add/mul (both a < b and a > b) and unary chains.
+(def- jet4-fusion-and-bce-check () -> bool
+  (let* (((w0 !f64-vec) (f64-vec-make 30 0.0))
+         ((w0 !f64-vec) (ad/ad-jet-init-var w0 5 0 2.5 0))
+         ((w0 !f64-vec) (ad/ad-jet-init-var w0 5 1 0.7 1))
+         ((w0 !f64-vec) (ad/ad-jet-init-var w0 5 2 -0.4 2))
+         ((w0 !f64-vec) (ad/ad-jet-init-var w0 5 3 1.2 3))
+         ;; Distinct-slot preservation: inner writes slot 3, outer overwrites slot 4 only -> slot 3 MUST stay updated.
+         ((wd !f64-vec) (ad/ad-jet4-scale (ad/ad-jet4-sq (ad/ad-jet4-rsub-const w0 3 1.5 1) 4 3) 4 -1.3 4))
+         (ok-distinct (and (f64= (f64-vec-ref wd 15) 0.8) (f64= (f64-vec-ref wd 17) -1.0)
+                           (f64< (abs-f (f64- (f64-vec-ref wd 20) (f64* -1.3 0.64))) 1e-14)
+                           (f64< (abs-f (f64- (f64-vec-ref wd 22) (f64* -1.3 -1.6))) 1e-14)))
+         ;; Hygienic deep same-slot chain with colliding caller names (_ws, _s, _a0, _c) vs step-by-step reference.
+         (_s 2.0) (_c 3.0) (_a0 0.5)
+         ((_ws !f64-vec) (f64-vec-make 30 0.0))
+         ((_ws !f64-vec) (ad/ad-jet-init-var _ws 5 0 1.25 0))
+         ((_ws !f64-vec) (ad/ad-jet-init-var _ws 5 1 0.6 1))
+         ((_ws !f64-vec) (ad/ad-jet-init-var _ws 5 2 -0.3 2))
+         ((_ws !f64-vec) (ad/ad-jet-init-var _ws 5 3 0.9 3))
+         ((wf !f64-vec) (ad/ad-jet4-rsub-const
+                          (ad/ad-jet4-scale (ad/ad-jet4-scale (ad/ad-jet4-sq (ad/ad-jet4-rsub-const _ws 4 _a0 1) 4 4) 4 _s 4) 4 -0.5 4)
+                          4 _c 4))
+         ((wr !f64-vec) (f64-vec-make 30 0.0))
+         ((wr !f64-vec) (ad/ad-jet-init-var wr 5 0 1.25 0))
+         ((wr !f64-vec) (ad/ad-jet-init-var wr 5 1 0.6 1))
+         ((wr !f64-vec) (ad/ad-jet-init-var wr 5 2 -0.3 2))
+         ((wr !f64-vec) (ad/ad-jet-init-var wr 5 3 0.9 3))
+         ((wr !f64-vec) (ad/ad-jet4-rsub-const wr 4 _a0 1))
+         ((wr !f64-vec) (ad/ad-jet4-sq wr 4 4))
+         ((wr !f64-vec) (ad/ad-jet4-scale wr 4 _s 4))
+         ((wr !f64-vec) (ad/ad-jet4-scale wr 4 -0.5 4))
+         ((wr !f64-vec) (ad/ad-jet4-rsub-const wr 4 _c 4))
+         (ok-fused (and (f64= (f64-vec-ref wf 20) (f64-vec-ref wr 20))
+                        (f64= (f64-vec-ref wf 21) (f64-vec-ref wr 21))
+                        (f64= (f64-vec-ref wf 22) (f64-vec-ref wr 22))
+                        (f64= (f64-vec-ref wf 23) (f64-vec-ref wr 23))
+                        (f64= (f64-vec-ref wf 24) (f64-vec-ref wr 24))))
+         ;; Binary add/mul with both a < b and a > b (load-max-first BCE paths) against a macro-free reference on wr.
+         ((wb !f64-vec) (ad/ad-jet4-add (ad/ad-jet4-mul wf 5 4 0) 4 0 5))
+         ((wb !f64-vec) (ad/ad-jet4-mul (ad/ad-jet4-mul (ad/ad-jet4-add wb 5 4 2) 4 5 1) 3 1 4))
+         (a4 (l-add (j4-slot wr 0) (l-mul (j4-slot wr 4) (j4-slot wr 0))))
+         (a5 (l-add a4 (j4-slot wr 2)))
+         (m4 (l-mul a5 (j4-slot wr 1)))
+         (ok-bin (and (l-eq (j4-slot wb 5) a5) (l-eq (j4-slot wb 4) m4) (l-eq (j4-slot wb 3) (l-mul (j4-slot wr 1) m4)))))
+    (and ok-distinct ok-fused ok-bin)))
+
+;; A caller-owned function sharing an autodiff macro's bare name; fusion must call it, never inline autodiff's op.
+(def- ad-jet4-sq ((ws !f64-vec) (dst i64) (a i64)) -> !f64-vec (f64-vec-set ws (fx* dst 5) 42.0))
+
+;; Caller slot names matching ad-jet4-exp's internal bindings must not be captured (destination and source).
+(def- exp-dst-v ((ws !f64-vec) (_v i64)) -> !f64-vec (ad/ad-jet4-exp ws _v 1))
+(def- exp-dst-tab ((ws !f64-vec) (_tab i64)) -> !f64-vec (ad/ad-jet4-exp ws _tab 1))
+(def- exp-src-ws ((ws !f64-vec) (_j4ws i64)) -> !f64-vec (ad/ad-jet4-exp ws 2 _j4ws))
+
+;; A caller vector named _j4ws read by an inner scale constant of a fused ad-jet4-exp chain.
+(def- exp-fused-ws ((ws !f64-vec) (_j4ws f64-vec)) -> !f64-vec
+  (ad/ad-jet4-exp (ad/ad-jet4-scale ws 2 (f64-vec-ref _j4ws 0) 2) 2 2))
+
+;; A 30-lane workspace with lane k = (k + 1) / 100.
+(def- ramp30 ((v !f64-vec) (k i64)) -> !f64-vec
+  (if (fx>= k 30) v (ramp30 (f64-vec-set v k (f64/ (f64 (fx+ k 1)) 100.0)) (fx+ k 1))))
+
+;; Bitwise lane equality of two 30-lane workspaces.
+(def- ws= ((a f64-vec) (b f64-vec) (k i64)) -> bool
+  (or (fx>= k 30) (and (f64= (f64-vec-ref a k) (f64-vec-ref b k)) (ws= a b (fx+ k 1)))))
+
+;; Name capture: a same-named caller function is called (not fused), and ad-jet4-exp captures no caller names.
+(def- jet4-name-capture-check () -> bool
+  (let* (((w !f64-vec) (ad/ad-jet4-scale (ad-jet4-sq (f64-vec-make 30 1.0) 3 3) 3 2.0 3))
+         (ok-shadow (and (f64= (f64-vec-ref w 15) 84.0) (f64= (f64-vec-ref w 16) 2.0) (f64= (f64-vec-ref w 19) 2.0)))
+         (want (ad/ad-jet4-exp (ramp30 (f64-vec-make 30 0.0) 0) 2 1))
+         (want-fused (ad/ad-jet4-exp (ad/ad-jet4-scale (ramp30 (f64-vec-make 30 0.0) 0) 2 0.5 2) 2 2)))
+    (and ok-shadow
+         (ws= (exp-dst-v (ramp30 (f64-vec-make 30 0.0) 0) 2) want 0)
+         (ws= (exp-dst-tab (ramp30 (f64-vec-make 30 0.0) 0) 2) want 0)
+         (ws= (exp-src-ws (ramp30 (f64-vec-make 30 0.0) 0) 1) want 0)
+         (ws= (exp-fused-ws (ramp30 (f64-vec-make 30 0.0) 0) (f64-vec-make 30 0.5)) want-fused 0))))
+
 ;; Requires all individual review regressions and their negative controls to pass.
 (def main () -> str
   (let ((r (report)))
@@ -791,7 +889,7 @@
              (sincos-check) (helpers-check) (tbuf-check) (fast-ad-check) (tbuf-nonfinite-check)
              (tbuf-carry-and-fastpath-check) (tbuf-foreign-buffer-check) (tbuf-wrapping-cap-check)
              (jet4-exp-check) (tbuf-same-prev-check) (tbuf-unrolled-and-jet4-exp-check)
-             (tbuf-seed-error-lanes-check) (tbuf-adj-hygiene-check))
+             (tbuf-seed-error-lanes-check) (tbuf-adj-hygiene-check) (jet4-fusion-and-bce-check) (jet4-name-capture-check))
       "AUTODIFF_REVIEW_OK"
       (error (cat r " sc=" (bit (sincos-check)) " hlp=" (bit (helpers-check))
                   " tb=" (bit (tbuf-check)) " fad=" (bit (fast-ad-check))
@@ -799,4 +897,5 @@
                   " tbf=" (bit (tbuf-foreign-buffer-check)) " tbw=" (bit (tbuf-wrapping-cap-check))
                   " j4e=" (bit (jet4-exp-check)) " tsp=" (bit (tbuf-same-prev-check))
                   " tuje=" (bit (tbuf-unrolled-and-jet4-exp-check)) " tsel=" (bit (tbuf-seed-error-lanes-check))
-                  " tahy=" (bit (tbuf-adj-hygiene-check)))))))
+                  " tahy=" (bit (tbuf-adj-hygiene-check)) " j4fb=" (bit (jet4-fusion-and-bce-check))
+                  " j4nc=" (bit (jet4-name-capture-check)))))))

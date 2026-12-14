@@ -476,6 +476,101 @@
                     (fx= (len dv) (fx+ (fx* 63 2) 2))
                     (fx= (len dl) (fx+ (fx* 62 2) 2))))))))))))
 
+;; Repeats string s count times into a strbuf in O(count * len(s)) time and O(1) stack.
+(def- rep-str-loop ((s str) (k i64) (sb !strbuf)) -> str
+  (if (fx<= k 0) (strbuf-to-str sb) (rep-str-loop s (fx- k 1) (strbuf-push-str! sb s))))
+
+;; Single-byte string for byte b.
+(def- byte1 ((b i64)) -> str (strbuf-to-str (strbuf-push-byte! (strbuf-new 1) b)))
+
+;; Builds n pseudorandom incompressible bytes into a string for LZ4 early-abort tests.
+(def- pseudo-incomp ((i i64) (n i64) (st i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let ((nx (fxand (fx+ (fx* st 1103515245) 12345) 2147483647)))
+      (pseudo-incomp (fx+ i 1) n nx (strbuf-push-byte! sb (fxand (fxshr nx 16) 255))))))
+
+;; Builds k identical 4096-row batches mixing incompressible i64 (stored raw -1), compressible utf8, and empty validity.
+(def- make-mixed-lz4-batches ((k i64) (base m/Batch) (acc (list m/Batch))) -> (list m/Batch)
+  (if (fx<= k 0) acc (make-mixed-lz4-batches (fx- k 1) base (cons base acc))))
+
+;; Builds 32-bit offsets 0, 12, 24, ..., n*12 for n-row utf8 batch tests.
+(def- make-offs12 ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx> i n) (strbuf-to-str sb) (make-offs12 (fx+ i 1) n (strbuf-push-u32! sb (fx* i 12)))))
+
+;; Verifies packed parallel LZ4 buckets (>= 12 batches, >= 128 KiB), raw -1 bypass, late-match early-abort in
+;; enc-emit-slow!, slice-direct frame-decompress-range (with/without content size, long matches, short dist), and
+;; incremental offsets32/offsets64 validation boundaries.
+(def- packed-lz4-and-offsets-check? () -> bool
+  (let* ((raw-incomp (pseudo-incomp 0 4096 17 (strbuf-new 4096)))
+         ;; Late match after 4080 random bytes: forces enc-emit-slow! early abort when fin >= omax (zero OOB!).
+         (late-incomp (cat raw-incomp (sub raw-incomp 4000 4012)))
+         (ok-abort (match (z4/frame-range-if-smaller late-incomp 0 (len late-incomp))
+                     ((r/Ok s) (fx= (len s) 0))
+                     (_ nil)))
+         ;; Slice-direct decompression on padded slice with long matches (>= 19 & >= 280), short dist (< 4), and flags 0x60/0x68.
+         (payload (cat (rep-str-loop "alpha1234567" 200 (strbuf-new 2400))
+                       (rep-str-loop "ab" 40 (strbuf-new 80))
+                       (rep-str-loop "Z" 320 (strbuf-new 320))
+                       "tail_end_99"))
+         (ok-range
+          (match (z4/frame payload)
+            ((r/Err _) nil)
+            ((r/Ok fr)
+             (let* ((padded (cat "PREFIX12" fr "SUFFIX99"))
+                    (r1 (z4/frame-decompress-range padded 8 (fx+ 8 (len fr)) (len payload)))
+                    ;; Strip 8-byte content size from frame to test flags == 0x60 (no content size) fast path!
+                    (d60 (cat (byte1 96) (byte1 112)))
+                    (hc60 (fxand (fxshr (lz4/xxh32 d60) 8) 255))
+                    (fr60 (cat (sub fr 0 4) d60 (byte1 hc60) (sub fr 15 (len fr))))
+                    (r2 (z4/frame-decompress-range (cat "XX" fr60 "YY") 2 (fx+ 2 (len fr60)) (len payload)))
+                    ;; Truncated frame must fail cleanly.
+                    (r3 (z4/frame-decompress-range padded 8 (fx+ 8 (fx- (len fr) 3)) (len payload))))
+               (and (match r1 ((r/Ok s) (equal s payload)) (_ nil))
+                    (match r2 ((r/Ok s) (equal s payload)) (_ nil))
+                    (r/err-p r3))))))
+         ;; Packed bucket parallel write-lz4 + read-file-bytes round-trip across 14 batches (> 12 buckets, > 128 KiB).
+         (n 4096)
+         (i64-bytes (pseudo-incomp 0 (fx* n 8) 99 (strbuf-new (fx* n 8))))
+         (c-i64 (m/make-array (m/TInt 64 t) n 0 (m/empty-buf) (m/make-buf i64-bytes 0 (len i64-bytes)) (m/empty-buf) (vec) nil))
+         (s-data (rep-str-loop "alpha1234567" n (strbuf-new (fx* n 12))))
+         (s-offs-s (make-offs12 0 n (strbuf-new (fx* (fx+ n 1) 4))))
+         (c-str (m/make-array (m/TUtf8) n 0 (m/empty-buf) (m/make-buf s-offs-s 0 (len s-offs-s))
+                  (m/make-buf s-data 0 (len s-data)) (vec) nil))
+         (sc (m/make-schema (vec (m/make-field "i" nil (m/TInt 64 t) nil (vec) nil)
+                                 (m/make-field "s" nil (m/TUtf8) nil (vec) nil)) nil))
+         (batches (make-mixed-lz4-batches 14 (m/make-batch n (vec c-i64 c-str) (vec 0 0)) nil))
+         (ok-packed
+          (match (w/write-file sc batches (w/make-options 0 64 nil 67108864))
+            ((r/Err _) nil)
+            ((r/Ok wire)
+             (match (a/read-ipc wire)
+               ((r/Err _) nil)
+               ((r/Ok tbl)
+                (and (fx= (len (a/table-batches tbl)) 14)
+                     (let* ((b0 (car (a/table-batches tbl)))
+                            (b13 (nth 13 (a/table-batches tbl)))
+                            (a0 (at (m/batch-columns b0) 1))
+                            (a13 (at (m/batch-columns b13) 0)))
+                       (and (fx= (m/array-length a0) n)
+                            (equal (sub (m/buf-src (m/array-b2 a0)) (m/buf-off (m/array-b2 a0))
+                                        (fx+ (m/buf-off (m/array-b2 a0)) 24))
+                                   "alpha1234567alpha1234567")
+                            (equal (sub (m/buf-src (m/array-b1 a13)) (m/buf-off (m/array-b1 a13))
+                                        (fx+ (m/buf-off (m/array-b1 a13)) 32))
+                                   (sub i64-bytes 0 32))))))))))
+         ;; Incremental offsets32-fast & offsets64-fast boundary rejection (lane 5 decrease & lane 7 > lim).
+         (bad32-sb (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32!
+                     (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32!
+                       (strbuf-push-u32! (strbuf-new 36) 0) 1) 2) 3) 4) 3) 6) 7) 8))
+         (bad32-s (strbuf-to-str bad32-sb))
+         (bad32-arr (m/make-array (m/TUtf8) 8 0 (m/empty-buf) (m/make-buf bad32-s 0 36) (m/make-buf "01234567" 0 8) (vec) nil))
+         (bad64-sb (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64!
+                     (strbuf-push-u64! (strbuf-new 40) 0) 2) 4) 6) 9))
+         (bad64-s (strbuf-to-str bad64-sb))
+         (bad64-arr (m/make-array (m/TLargeUtf8) 4 0 (m/empty-buf) (m/make-buf bad64-s 0 40) (m/make-buf "01234567" 0 8) (vec) nil))
+         (ok-offs (and (r/err-p (rd/validate-array bad32-arr)) (r/err-p (rd/validate-array bad64-arr)))))
+    (and ok-abort ok-range ok-packed ok-offs)))
+
 ;; Entry point.
 (def main () -> str (!io !try)
   (let* ((pure (run-all (list (cons "H2a nested dictionary replacement" (lambda () (nested-replacement?)))
@@ -497,7 +592,8 @@
                               (cons "depth-64 nested Struct stream O(1) stack" (lambda () (deep-struct-stream?)))
                               (cons "61-bit bitmap byte-count overflow" (lambda () (bitmap-length-overflow?)))
                               (cons "depth-62 nested List concat O(1) stack" (lambda () (deep-concat-o1-stack?)))
-                              (cons "depth-63 Struct/List dump O(1) stack" (lambda () (deep-dump-o1-stack?))))
+                              (cons "depth-63 Struct/List dump O(1) stack" (lambda () (deep-dump-o1-stack?)))
+                              (cons "packed LZ4 buckets, early abort, range dec & offsets" (lambda () (packed-lz4-and-offsets-check?))))
                         t))
          (h6 (report "H6 builder raises" (builder-raises?))) (h7 (report "H7 vector shapes" (vector-shapes?)))
          (m2 (report "M2 decimal precision" (decimal-precision?))) (m3 (report "M3 list offsets" (list-offsets?))))
