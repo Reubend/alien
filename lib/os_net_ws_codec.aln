@@ -406,10 +406,12 @@
     (or (and (fx>= op 0) (fx<= op 2))
         (and (fx>= op 8) (fx<= op 10))))
 
-  ;; Decode 64-bit big-endian length in buf[2..10), rejecting high bit set or non-minimal (< 65536).
-  (def- parse-len64 ((buf str)) -> (res/Result i64 str)
-    (let ((b0 (byte buf 2)) (b1 (byte buf 3)) (b2 (byte buf 4)) (b3 (byte buf 5))
-          (b4 (byte buf 6)) (b5 (byte buf 7)) (b6 (byte buf 8)) (b7 (byte buf 9)))
+  ;; Decode 64-bit big-endian length in buf[off+2..off+10), rejecting high bit set or non-minimal (< 65536).
+  (def- parse-len64 ((buf str) (off i64)) -> (res/Result i64 str)
+    (let ((b0 (byte buf (fx+ off 2))) (b1 (byte buf (fx+ off 3)))
+          (b2 (byte buf (fx+ off 4))) (b3 (byte buf (fx+ off 5)))
+          (b4 (byte buf (fx+ off 6))) (b5 (byte buf (fx+ off 7)))
+          (b6 (byte buf (fx+ off 8))) (b7 (byte buf (fx+ off 9))))
       (if (or (not (fx= (fxand b0 128) 0))
               (not (fx= b0 0)) (not (fx= b1 0)) (not (fx= b2 0)) (not (fx= b3 0)))
         (res/Err (abi/net-err-proto))
@@ -533,18 +535,27 @@
           (let ((ev-opt (cdr dp)))
             (res/Ok (cons (car dp) (if (null ev-opt) evs-rev (cons ev-opt evs-rev))))))))))
 
-  ;; Try to parse complete RFC 6455 server frames from dec's chunked buffer, validating
-  ;; cumulative size, fragment cap, and quota at header-parse time before waiting for payload.
-  (def- decode-loop ((dec WsDecoder) (evs-rev (list WsEvent))) -> (res/Result WsDecodeStep str)
-    (let ((blen (wsdecoder-buf-len dec))
-          (need (wsdecoder-need-bytes dec)))
+  ;; Slice unconsumed suffix buf[off..blen) at most once when decode-buf-loop finishes.
+  (def- finish-decode-buf ((dec WsDecoder) (buf str) (off i64) (blen i64) (need i64)
+                           (evs-rev (list WsEvent))) -> (res/Result WsDecodeStep str)
+    (let* ((avail (fx- blen off))
+           (rchunks (cond
+                      ((fx<= avail 0) nil)
+                      ((fx= off 0) (list buf))
+                      (t (list (sub buf off blen))))))
+      (res/Ok (make-wsdecodestep (dec-with-buf dec rchunks avail need) (reverse evs-rev)))))
+
+  ;; Parse complete RFC 6455 server frames from flattened buf[off..blen) in O(N) time and O(1) stack
+  ;; (zero per-frame suffix slicing), validating size, fragment cap, and quota at header-parse time.
+  (def- decode-buf-loop ((dec WsDecoder) (buf str) (off i64) (blen i64)
+                         (evs-rev (list WsEvent))) -> (res/Result WsDecodeStep str)
+    (let ((avail (fx- blen off)))
       (cond
-        ((and (wsdecoder-closed dec) (fx> blen 0)) (res/Err (abi/net-err-proto)))
-        ((fx< blen need) (res/Ok (make-wsdecodestep dec (reverse evs-rev))))
+        ((and (wsdecoder-closed dec) (fx> avail 0)) (res/Err (abi/net-err-proto)))
+        ((fx< avail 2) (finish-decode-buf dec buf off blen 2 evs-rev))
         (t
-         (let* ((buf (flatten-rev-chunks (wsdecoder-buf-chunks dec) blen))
-                (b0 (byte buf 0))
-                (b1 (byte buf 1))
+         (let* ((b0 (byte buf off))
+                (b1 (byte buf (fx+ off 1)))
                 (fin (not (fx= (fxand b0 128) 0)))
                 (rsv (fxand b0 112))
                 (op (fxand b0 15))
@@ -557,16 +568,15 @@
              ((not (valid-opcode-p op)) (res/Err (abi/net-err-proto)))
              ((and (fx>= op 8) (or (not fin) (fx> len7 (WS-MAX-CTRL-BYTES))))
               (res/Err (abi/net-err-proto)))
-             ((fx< blen hdr-len)
-              (res/Ok (make-wsdecodestep (dec-with-buf dec (list buf) blen hdr-len) (reverse evs-rev))))
+             ((fx< avail hdr-len) (finish-decode-buf dec buf off blen hdr-len evs-rev))
              (t
               (let ((plen-res
                       (cond
                         ((fx< len7 126) (res/Ok len7))
                         ((fx= len7 126)
-                         (let ((v (u16-be buf 2)))
+                         (let ((v (u16-be buf (fx+ off 2))))
                            (if (fx< v 126) (res/Err (abi/net-err-proto)) (res/Ok v))))
-                        (t (parse-len64 buf)))))
+                        (t (parse-len64 buf off)))))
                 (match plen-res
                   ((res/Err e) (res/Err e))
                   ((res/Ok plen)
@@ -579,16 +589,27 @@
                        ((res/Err e) (res/Err e))
                        ((res/Ok _ok)
                         (let ((frame-len (fx+ hdr-len plen)))
-                          (if (fx< blen frame-len)
-                            (res/Ok (make-wsdecodestep (dec-with-buf dec (list buf) blen frame-len)
-                                                       (reverse evs-rev)))
-                            (let* ((payload (if (fx= plen 0) "" (sub buf hdr-len frame-len)))
-                                   (rlen (fx- blen frame-len))
-                                   (rchunks (if (fx> rlen 0) (list (sub buf frame-len blen)) nil))
-                                   (dec1 (dec-with-buf dec rchunks rlen 2)))
-                              (match (dispatch-frame dec1 fin op payload evs-rev)
+                          (if (fx< avail frame-len)
+                            (finish-decode-buf dec buf off blen frame-len evs-rev)
+                            (let* ((pay-off (fx+ off hdr-len))
+                                   (next-off (fx+ off frame-len))
+                                   (payload (if (fx= plen 0) "" (sub buf pay-off next-off))))
+                              (match (dispatch-frame dec fin op payload evs-rev)
                                 ((res/Err e) (res/Err e))
-                                ((res/Ok nxt) (decode-loop (car nxt) (cdr nxt))))))))))))))))))))
+                                ((res/Ok nxt)
+                                 (decode-buf-loop (car nxt) buf next-off blen (cdr nxt))))))))))))))))))))
+
+  ;; Try to parse complete RFC 6455 server frames from dec's chunked buffer, flattening at most once
+  ;; when buffered bytes reach need-bytes.
+  (def- decode-loop ((dec WsDecoder) (evs-rev (list WsEvent))) -> (res/Result WsDecodeStep str)
+    (let ((blen (wsdecoder-buf-len dec))
+          (need (wsdecoder-need-bytes dec)))
+      (cond
+        ((and (wsdecoder-closed dec) (fx> blen 0)) (res/Err (abi/net-err-proto)))
+        ((fx< blen need) (res/Ok (make-wsdecodestep dec (reverse evs-rev))))
+        (t
+         (let ((buf (flatten-rev-chunks (wsdecoder-buf-chunks dec) blen)))
+           (decode-buf-loop (dec-with-buf dec nil 0 2) buf 0 blen evs-rev))))))
 
   ;; Feed newly decrypted server bytes (or HTTP 101 plaintext spill) into WsDecoder incrementally.
   (def os-net-ws-decoder-feed ((dec WsDecoder) (bytes str)) -> (res/Result WsDecodeStep str)

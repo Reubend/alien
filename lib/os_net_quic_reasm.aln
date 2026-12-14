@@ -27,7 +27,9 @@
     os-net-quic-build-short-hdr
     os-net-quic-build-long-hdr
     os-net-quic-pad-initial-hdr-pt
-    os-net-quic-xor-hp-mask)
+    os-net-quic-xor-hp-mask
+    os-net-quic-rx-acc-push
+    os-net-quic-rx-acc-join)
 
   (import result :as res)
 
@@ -395,4 +397,30 @@
                ((s4 !strbuf) (strbuf-push-byte! s3 (fxxor (byte hdr (fx+ pn-off 1)) (byte m5 2))))
                ((s5 !strbuf) (strbuf-push-byte! s4 (fxxor (byte hdr (fx+ pn-off 2)) (byte m5 3))))
                ((s6 !strbuf) (strbuf-push-byte! s5 (fxxor (byte hdr (fx+ pn-off 3)) (byte m5 4)))))
-          (strbuf-to-str (strbuf-push-str! s6 ct)))))))
+          (strbuf-to-str (strbuf-push-str! s6 ct))))))
+
+  ;; Append fresh stream bytes to per-stream (total-bytes . rev-chunks) map entry in O(1).
+  (def os-net-quic-rx-acc-push ((acc (map i64 (pair i64 (list str)))) (sid i64)
+                                (chunk str)) -> (map i64 (pair i64 (list str)))
+    (let ((n (len chunk)))
+      (cond
+        ((fx= n 0) acc)
+        ((has acc sid)
+         (let ((e (get acc sid)))
+           (put acc sid (cons (fx+ (car e) n) (cons chunk (cdr e))))))
+        (t (put acc sid (cons n (list chunk)))))))
+
+  ;; Push ordered stream chunks into !strbuf in one linear pass.
+  (def- push-rx-chunks ((xs (list str)) (sb !strbuf)) -> str
+    (if (null xs) (strbuf-to-str sb) (push-rx-chunks (cdr xs) (strbuf-push-str! sb (car xs)))))
+
+  ;; Join existing rx-buf prefix old with reversed chunk list rcs of total length tot in O(N).
+  (def os-net-quic-rx-acc-join ((old str) (tot i64) (rcs (list str))) -> str
+    (let ((olen (len old)))
+      (cond
+        ((or (fx<= tot 0) (null rcs)) old)
+        ((and (fx= olen 0) (null (cdr rcs))) (car rcs))
+        (t
+         (let* (((sb !strbuf) (strbuf-new (fx+ olen tot)))
+                ((sb !strbuf) (if (fx= olen 0) sb (strbuf-push-str! sb old))))
+           (push-rx-chunks (reverse rcs) sb)))))))

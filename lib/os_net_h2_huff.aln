@@ -2,7 +2,34 @@
   (export huff-encode huff-decode-range huff-bits
           val-smuggle-and-bits name-check-and-bits
           push-huff-loop! huff-encode-req-fast huff-decode-block-fast
-          has-ctl-smuggle-loop pseudo-bad-p)
+          has-ctl-smuggle-loop pseudo-bad-p
+          h2-chunk-acc-push h2-chunk-acc-join)
+
+  ;; Append chunk to per-stream (total-bytes . rev-chunks) map entry in O(1) without string copying.
+  (def h2-chunk-acc-push ((acc (map i64 (pair i64 (list str)))) (sid i64)
+                          (chunk str)) -> (map i64 (pair i64 (list str)))
+    (let ((n (len chunk)))
+      (cond
+        ((fx= n 0) acc)
+        ((has acc sid)
+         (let ((e (get acc sid)))
+           (put acc sid (cons (fx+ (car e) n) (cons chunk (cdr e))))))
+        (t (put acc sid (cons n (list chunk)))))))
+
+  ;; Push ordered chunks into !strbuf in one linear pass.
+  (def- push-acc-chunks ((xs (list str)) (sb !strbuf)) -> str
+    (if (null xs) (strbuf-to-str sb) (push-acc-chunks (cdr xs) (strbuf-push-str! sb (car xs)))))
+
+  ;; Join existing body prefix old with reversed chunk list rcs of total length tot in O(N) (zero extra alloc for 1 chunk).
+  (def h2-chunk-acc-join ((old str) (tot i64) (rcs (list str))) -> str
+    (let ((olen (len old)))
+      (cond
+        ((or (fx<= tot 0) (null rcs)) old)
+        ((and (fx= olen 0) (null (cdr rcs))) (car rcs))
+        (t
+         (let* (((sb !strbuf) (strbuf-new (fx+ olen tot)))
+                ((sb !strbuf) (if (fx= olen 0) sb (strbuf-push-str! sb old))))
+           (push-acc-chunks (reverse rcs) sb))))))
 
   ;; True iff s[i..n) contains any RFC 9110/9113 forbidden control byte (0x00..0x08, 0x0A..0x1F, or DEL 0x7F).
   (def has-ctl-smuggle-loop ((s str) (i i64) (n i64)) -> bool
