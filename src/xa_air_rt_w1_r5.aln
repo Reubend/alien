@@ -1726,7 +1726,7 @@
                 (ok i64 1)
                 (k i64 0))
            (store i64 (i64->ptr dp) (+ p0_off 56) 0)
-           (if (or (< pos0 0) (u> pos0 send) (< rng0 128) (u> rng0 256) (< bits0 -8) (> bits0 55)
+           (if (or (< pos0 0) (u> pos0 send) (< rng0 128) (u> rng0 256) (< bits0 -8) (> bits0 52)
                    (< mbw 1) (u> mbw 1024)
                    (u> (+ 1456 (* mbw 20)) p0_off)
                    (u> (+ (+ p0_off 984) (shl mbw 2)) dlen))
@@ -1850,7 +1850,7 @@
                  (store i64 (i64->ptr sp) 56 0)
                  ;; Validate bool state (rng0 in [128..256]!), zz[0..15] <= 15, band33[0..15] <= 231, blk_nz_bits <= 8!
                  (let ((ok i64 1) (k i64 0))
-                   (if (or (< pos0 0) (u> pos0 roff) (< rng0 128) (u> rng0 256) (< bits0 -8) (> bits0 55)) (set! ok 0))
+                   (if (or (< pos0 0) (u> pos0 roff) (< rng0 128) (u> rng0 256) (< bits0 -8) (> bits0 52)) (set! ok 0))
                    (if (== mode 4)
                      (let* ((mbw i64 (load i64 (i64->ptr dp) 32)) (mbb i64 (and (+ 71 (shl mbw 1)) -8)))
                        (if (or (< mbw 1) (u> mbw 1024) (u> (+ 1456 (* mbw 20)) plen) (u> (+ mbb (* mbw 896)) dlen)) (set! ok 0))))

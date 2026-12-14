@@ -7,6 +7,7 @@
 (import media_decode :as md)
 (import webp :as webp)
 (import webp_encode :as wenc)
+(import webp_vp8_enc :as venc)
 (import webp_vp8_tables :as tbl)
 (import webp_vp8_bool :as bd)
 (import webp_vp8_pred :as pred)
@@ -1243,14 +1244,74 @@
                         (u8-vec-eq-range (img/image-bytes im) 0 ref 0 (u8-vec-len ref))))))))
            "wht4x4 s16 wrap (37125 -> -28411 -> Y=0, not sat 32767 -> 255)")))
 
-;; Group 12: Wave 42 branchless has_nz s16-wraparound + WHT4x4 s16-wrap regressions.
+;; Builds deterministic 33x33 RGB8 scene whose encoded VP8 stream rolls back row 2 at bits==53 with bit-60 set in val.
+(def- mk-bits53-scene-loop ((v !u8-vec) (x i64) (y i64)) -> u8-vec
+  (cond
+    ((fx>= y 33) v)
+    ((fx>= x 33) (mk-bits53-scene-loop v 0 (fx+ y 1)))
+    (t
+     (let* ((o (fx* (fx+ (fx* y 33) x) 3))
+            (blk (fxand (fx+ (fxshr x 4) (fxshr y 4)) 3))
+            (r (cond
+                 ((fx= blk 0) 120)
+                 ((fx= blk 1) (fxand (fx+ (fx* x 19) (fx* y 7)) 255))
+                 ((fx= blk 2) (if (fx= (fxand (fx+ x y) 4) 0) 245 15))
+                 (t (fxand (fx+ (fx* (fx+ x 132) 73) (fx* y 37)) 255))))
+            (g (cond
+                 ((fx= blk 0) 120)
+                 ((fx= blk 1) (fxand (fx+ (fx* y 23) (fx* x 5)) 255))
+                 ((fx= blk 2) (if (fx= (fxand x 2) 0) 230 20))
+                 (t (fxand (fx+ (fx* x 41) (fx* (fx+ y 132) 89)) 255))))
+            (b (cond
+                 ((fx= blk 0) 120)
+                 ((fx= blk 1) (fxand (fx* (fx+ x y) 13) 255))
+                 ((fx= blk 2) (if (fx= (fxand y 2) 0) 250 10))
+                 (t (fxand (fx+ (fx* x 113) (fx* y 59)) 255))))
+            ((v1 !u8-vec) (u8-vec-set v o r))
+            ((v2 !u8-vec) (u8-vec-set v1 (fx+ o 1) g)))
+       (mk-bits53-scene-loop (u8-vec-set v2 (fx+ o 2) b) (fx+ x 1) y)))))
+
+;; Verifies HW VP8 bool-decoder exit un-reads 1 byte when bits==53 so 61-bit fixnum val never wraps negative on fallback.
+(def- check-bool-bits53-eof-parity () -> i64 (!io)
+  (let* ((pix (mk-bits53-scene-loop (u8-vec-make 3267 0) 0 0))
+         (opts (venc/vp8encopts-with-sharpness
+                 (venc/vp8encopts-with-filter-strength
+                   (venc/vp8encopts-with-quality (venc/vp8-enc-default-opts) 25) 63)
+                 7)))
+    (check (match (img/image-make 33 33 3 8 pix)
+             ((res/Err _) nil)
+             ((res/Ok im0)
+              (match (venc/webp-encode-vp8-opts im0 opts)
+                ((res/Err _) nil)
+                ((res/Ok wb)
+                 (let ((frame (sub wb 20 (len wb))))
+                   (match (vd/vp8-decode-yuv-limits frame 0 (len frame) 16383 16383 8388608 33554432)
+                     ((res/Err _) nil)
+                     ((res/Ok yuv)
+                      (let ((y32 (u8-vec-ref (vd/vp8yuv-y yuv) 1568))
+                            (u16 (u8-vec-ref (vd/vp8yuv-u yuv) 400))
+                            (v16 (u8-vec-ref (vd/vp8yuv-v yuv) 400))
+                            (ref (vy/vp8-yuv-to-rgba (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
+                                                     (u8-vec-make 0 0) (vd/vp8yuv-width yuv) (vd/vp8yuv-height yuv)
+                                                     (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv))))
+                        (match (webp/webp-decode wb)
+                          ((res/Err _) nil)
+                          ((res/Ok im)
+                           (and (fx= y32 118)
+                                (fx= u16 130)
+                                (fx= v16 134)
+                                (u8-vec-eq-range (img/image-bytes im) 0 ref 0 (u8-vec-len ref)))))))))))))
+           "vp8 hw bool bits==53 exit un-read parity (33x33 q=25 f=63 last MB Y=118 U=130 V=134)")))
+
+;; Group 12: Wave 42 branchless has_nz s16-wraparound + WHT4x4 s16-wrap + bits==53 EOF-handoff regressions.
 (def- test-w42-hasnz-wrap-parity () -> i64 (!io)
-  (fx+ (check-wht-s16-wrap)
-       (fx+ (check-hasnz-wrap-one 69 1024 0 "hasnz wrap q=69 +1024")
-            (fx+ (check-hasnz-wrap-one 69 1024 1 "hasnz wrap q=69 -1024")
-                 (fx+ (check-hasnz-wrap-one 115 512 0 "hasnz wrap q=115 +512")
-                      (fx+ (check-hasnz-wrap-one 35 2048 0 "hasnz wrap q=35 +2048")
-                           (check-hasnz-wrap-one 99 2048 0 "hasnz wrap q=99 +2048")))))))
+  (fx+ (check-bool-bits53-eof-parity)
+       (fx+ (check-wht-s16-wrap)
+            (fx+ (check-hasnz-wrap-one 69 1024 0 "hasnz wrap q=69 +1024")
+                 (fx+ (check-hasnz-wrap-one 69 1024 1 "hasnz wrap q=69 -1024")
+                      (fx+ (check-hasnz-wrap-one 115 512 0 "hasnz wrap q=115 +512")
+                           (fx+ (check-hasnz-wrap-one 35 2048 0 "hasnz wrap q=35 +2048")
+                                (check-hasnz-wrap-one 99 2048 0 "hasnz wrap q=99 +2048"))))))))
 
 ;; Group 13: Dense all-ge2 16x16 VP8 keyframe exercises all 24 blocks x 16 |coeff|>=2 steps in parse-mb-blocks-fast!
 ;; to guarantee O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
