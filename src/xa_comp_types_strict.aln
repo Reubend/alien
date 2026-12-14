@@ -1302,6 +1302,29 @@
               (cat ": argument to append expected list, got "
                 (xa-gtyp-fmt-eval d subst nil)))))))))
 
+;; True when any dereferenced type in `ts` is gradual `any` (`nil`).
+(def xa-gtyp-any-nil-p (ts subst)
+  (cond
+    ((null ts) nil)
+    ((null (xa-gtyp-deref (car ts) subst)) t)
+    (t (xa-gtyp-any-nil-p (cdr ts) subst))))
+
+;; Positional `--strict-types` `apply`/`spawn` check covering both monomorphic and generic callees: exact positional
+;; lists run `xa-gtyp-call-fn-type` so concrete and repeated-type-parameter mismatches never get swallowed, while
+;; generic callees receiving an `any` element run `xa-gtyp-chk-apply-claims` first so open variables absorb opaque `#ap`.
+(def xa-gtyp-apply-strict-pos (hn ft0 rem-vals rem-orig env state dyn)
+  (let ((ap (xa-gtyp-apply-args-opt ft0 rem-vals rem-orig env state dyn t)))
+    (if (nth 3 ap)
+      (if (and (xa-gtyp-has-uv-ge-p (nth 1 ft0) 0 (car dyn))
+               (xa-gtyp-any-nil-p (nth 0 ap) (car (nth 2 ap))))
+        (let ((dyn1 (xa-gtyp-chk-apply-claims hn rem-vals rem-orig (nth 1 ft0) env state (nth 2 ap))))
+          (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state dyn1))
+        (let* ((r0 (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state (nth 2 ap)))
+               (dyn1 (xa-gtyp-chk-apply-claims hn rem-vals rem-orig (nth 1 ft0) env state (cdr r0))))
+          (cons (car r0) dyn1)))
+      (let ((dyn1 (xa-gtyp-chk-apply-claims hn rem-vals rem-orig (nth 1 ft0) env state (nth 2 ap))))
+        (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state dyn1)))))
+
 ;; Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 ;; `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 ;; obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
@@ -1355,7 +1378,9 @@
               (has-vn (xa-vlu-type-has-vn-p ft0 (car dyn)))
               (is-rest (and (pairp args_orig) (symbolp (car args_orig)) (not (null (car args_orig)))
                             (not (null (xa-sb-get (cat " ?rest:" (str (car args_orig))) (vec-ref state 3))))))
-              (strict-mono (and sp (null has-vn) (null is-rest) (null (xa-gtyp-has-uv-ge-p (nth 1 ft0) 0 (car dyn)))))
+              (strict-pos (and sp (null has-vn) (null is-rest)
+                            (not (and (xa-gtyp-has-uv-ge-p (nth 1 ft0) 0 (car dyn))
+                                      (xa-gtyp-any-tp-p (cdr arg_vals) (car dyn))))))
               (_pe (if (and strict-pid-args
                             (xa-gtyp-type-has-bare-pid-p (list "values" (nth 1 ft0)) (car dyn)))
                      (error
@@ -1390,14 +1415,8 @@
                          (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state dyn1)))))
                   (has-vn
                    (xa-vlu-apply-vn hn ft0 args_orig arg_vals env state dyn))
-                  (strict-mono
-                   (let ((ap (xa-gtyp-apply-args-opt ft0 (cdr arg_vals) rem-orig env state dyn t)))
-                     (if (nth 3 ap)
-                       (let* ((r0 (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state (nth 2 ap)))
-                              (dyn1 (xa-gtyp-chk-apply-claims hn (cdr arg_vals) rem-orig (nth 1 ft0) env state (cdr r0))))
-                         (cons (car r0) dyn1))
-                       (let ((dyn1 (xa-gtyp-chk-apply-claims hn (cdr arg_vals) rem-orig (nth 1 ft0) env state (nth 2 ap))))
-                         (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state dyn1)))))
+                  (strict-pos
+                   (xa-gtyp-apply-strict-pos hn ft0 (cdr arg_vals) rem-orig env state dyn))
                   (t
                    (let ((bad (if (and sp (null has-vn) (null is-rest))
                                 (xa-gtyp-apply-bad-arity (xa-list-len (nth 1 ft0)) (cdr arg_vals) rem-orig env state dyn)
@@ -1526,14 +1545,17 @@
                    jt)))
         (cons (list "g" "vec" (list el)) dyn2)))))
 
-;; Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union when any slot carries
-;; positive effects (without negative obligations) or typed pids so effects and `(pid M)` protocols never erase to
-;; `any`, while preserving gradual `ja` (and the documented `lib/result` dynamic-index coercion) for plain values.
+;; Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union under `--strict-types`
+;; for concrete slots (or whenever any slot carries typed pids, strict newtypes, or positive effects without negative
+;; obligations), while keeping gradual `ja` (and `lib/result`'s rigid-`tp` dynamic-index coercion) otherwise.
 (def xa-gtyp-vecref-het-dyn (lits state dyn1)
   (let ((sub (car dyn1)))
     (cond
       ((not (pairp lits)) (cons nil dyn1))
-      ((or (xa-gtyp-any-typed-pid-p lits sub)
+      ((or (and (vec-ref state 10)
+                (null (xa-gtyp-any-tp-p lits sub))
+                (null (xa-gtyp-any-nil-p lits sub)))
+           (xa-gtyp-any-typed-pid-p lits sub)
            (xa-gtyp-strict-any-nt-p lits sub)
            (and (not (xa-gtyp-any-neg-p lits sub)) (xa-gtyp-type-has-eff-p lits)))
        (let* ((jr (xa-gtyp-join-list lits dyn1 (vec-ref state 10)))
@@ -1756,13 +1778,22 @@
       (xa-gtyp-close-or-join all state dyn1)
       (let ((_k (xa-gtyp-neg-kept-chk hn (list t0 tdef) nil state sub))) (cons nil dyn1)))))
 
-;; Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
-;; typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
-;; `(at r 1)` cannot erase the result type to gradual `any`.
+;; Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, returns the exact
+;; disjoint tagged-tuple union `(or (tuple 'ok R) (tuple 'err str))` whenever the thunk has a known return type `R`
+;; (or `(tuple 'err str)` for diverging `"__err__"`), so `(at r 1)` cannot erase `R` to gradual `any` while
+;; `(if (eq (at r 0) 'ok) (at r 1) ...)` narrows `(at r 1)` cleanly to `R`.
 (def xa-gtyp-xatry-ret (ft state subst)
   (let ((d (xa-gtyp-deref ft subst)))
-    (if (and (vec-ref state 10) (pairp d) (equal (car d) "fn") (xa-gtyp-strict-keep-val-p (nth 2 d) subst))
-      (list "g" "tuple" (list "sym" (xa-gtyp-mk-or (list (xa-gtyp-resolve-eval (nth 2 d) subst nil) "str"))))
+    (if (and (vec-ref state 10) (pairp d) (equal (car d) "fn"))
+      (let ((r (xa-gtyp-deref (nth 2 d) subst)))
+        (cond
+          ((null r) "vec")
+          ((equal r "__err__") (list "g" "tuple" (list "sym:err" "str")))
+          (t
+           (let ((rr (xa-gtyp-resolve-eval (nth 2 d) subst nil)))
+             (xa-gtyp-mk-or
+               (list (list "g" "tuple" (list "sym:ok" rr))
+                     (list "g" "tuple" (list "sym:err" "str"))))))))
       "vec")))
 
 ;; Continuation handler for `xa-gtyp-cont-at` kind-12 frames (`xa-try`, `catch-return`, `return-val`): runs
@@ -1891,32 +1922,66 @@
         nil))
     nil))
 
-;; Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
-;; dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+;; Extracts the lowercase symbol name from `(quote <sym>)`, or nil.
+(def xa-gtyp-quoted-sym-tag (q)
+  (if (and (pairp q) (equal (car q) 'quote) (pairp (cdr q)) (null (cdr (cdr q))) (symbolp (nth 1 q)) (not (null (nth 1 q))))
+    (string-downcase (str (nth 1 q)))
+    nil))
+
+;; Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+(def xa-gtyp-slot0-var (e env state)
+  (if (and (pairp e) (symbolp (car e))
+           (let ((bn (xa-bi-name (str (car e)))))
+             (and (or (equal bn "vec-ref") (equal bn "at"))
+                  (xa-gtyp-unshadowed-bi-p (str (car e)) env state)))
+           (equal (xa-list-len (cdr e)) 2) (symbolp (nth 1 e)) (not (null (nth 1 e))) (equal (nth 2 e) 0))
+    (str (nth 1 e))
+    nil))
+
+;; True when union member `m` is NOT a tagged tuple whose slot-0 singleton symbol provably differs from `tag`.
+(def xa-gtyp-tuple-tag-may-p (m tag subst)
+  (let ((d (xa-gtyp-deref m subst)))
+    (if (and (pairp d) (equal (car d) "g") (equal (nth 1 d) "tuple") (pairp (nth 2 d)))
+      (let ((s0 (xa-gtyp-deref (car (nth 2 d)) subst)))
+        (if (xa-sym-lit-p s0) (equal (xa-sym-lit-name s0) tag) t))
+      t)))
+
+;; Filters closed-union members `ms` to those whose slot-0 tag can equal `tag`.
+(def xa-gtyp-narrow-tuple-tag-ms (ms tag subst acc)
+  (if (null ms)
+    (reverse acc)
+    (xa-gtyp-narrow-tuple-tag-ms (cdr ms) tag subst
+      (if (xa-gtyp-tuple-tag-may-p (car ms) tag subst) (cons (car ms) acc) acc))))
+
+;; Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
+;; or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
 (def xa-gtyp-narrow-struct-tag-env (c mset env state dyn)
   (if (and (pairp c) (symbolp (car c)) (equal (xa-list-len (cdr c)) 2)
            (let ((rhn (str (car c))))
              (and (equal (xa-bi-name rhn) "eq") (xa-gtyp-unshadowed-bi-p rhn env state))))
     (let* ((a (nth 1 c))
            (b (nth 2 c))
-           (pr (cond
-                 ((and (pairp a) (symbolp (car a)) (equal (xa-bi-name (str (car a))) "vec-ref")
-                       (xa-gtyp-unshadowed-bi-p (str (car a)) env state)
-                       (equal (xa-list-len (cdr a)) 2) (symbolp (nth 1 a)) (equal (nth 2 a) 0))
-                  (let ((sn (xa-gtyp-quoted-struct-tag b))) (if (null sn) nil (cons (str (nth 1 a)) sn))))
-                 ((and (pairp b) (symbolp (car b)) (equal (xa-bi-name (str (car b))) "vec-ref")
-                       (xa-gtyp-unshadowed-bi-p (str (car b)) env state)
-                       (equal (xa-list-len (cdr b)) 2) (symbolp (nth 1 b)) (equal (nth 2 b) 0))
-                  (let ((sn (xa-gtyp-quoted-struct-tag a))) (if (null sn) nil (cons (str (nth 1 b)) sn))))
-                 (t nil))))
-      (if (or (null pr) (xa-sb-has-p (car pr) mset))
+           (va (xa-gtyp-slot0-var a env state))
+           (vb (if (null va) (xa-gtyp-slot0-var b env state) nil))
+           (vn (if (not (null va)) va vb))
+           (qexpr (if (not (null va)) b a))
+           (stag (if (null vn) nil (xa-gtyp-quoted-struct-tag qexpr)))
+           (qsym (if (or (null vn) (not (null stag))) nil (xa-gtyp-quoted-sym-tag qexpr))))
+      (if (or (null vn) (and (null stag) (null qsym)) (xa-sb-has-p vn mset))
         env
-        (let ((hit (xa-avl-get (car pr) (car env))))
+        (let ((hit (xa-avl-get vn (car env))))
           (if (null hit)
             env
             (let ((cur (xa-gtyp-deref-raw (cdr hit) (car dyn))))
-              (if (null (xa-gtyp-or-p cur))
-                env
-                (let ((sres (xa-gtyp-narrow-struct-type (cdr pr) cur t t t (car dyn) (vec-ref state 3))))
-                  (if (null sres) env (xa-gtyp-env-put (car pr) (cdr sres) env)))))))))
+              (cond
+                ((null (xa-gtyp-or-p cur)) env)
+                ((not (null stag))
+                 (let ((sres (xa-gtyp-narrow-struct-type stag cur t t t (car dyn) (vec-ref state 3))))
+                   (if (null sres) env (xa-gtyp-env-put vn (cdr sres) env))))
+                (t
+                 (let* ((ms (nth 1 cur))
+                        (kept (xa-gtyp-narrow-tuple-tag-ms ms qsym (car dyn) nil)))
+                   (if (and (pairp kept) (< (xa-list-len kept) (xa-list-len ms)))
+                     (xa-gtyp-env-put vn (if (null (cdr kept)) (car kept) (xa-gtyp-mk-or kept)) env)
+                     env)))))))))
     env))

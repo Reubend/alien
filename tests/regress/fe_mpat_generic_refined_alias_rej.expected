@@ -1,0 +1,1 @@
+COMPILE-ERROR: type pattern (posrec i64) cannot be decided against any

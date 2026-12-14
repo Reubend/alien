@@ -1,0 +1,129 @@
+;; regress: modes=o1,noa64
+;; Frontend soundness matrix covering `--strict-types` generic `apply`/`spawn` argument checking, `xa-try`
+;; tagged-tuple return and `(eq (at r 0) 'ok)` narrowing, concrete heterogeneous vector dynamic indexing,
+;; union-callback parallel worker purity, generic newtype union equality, and `match` `quote`-pattern arity parity.
+
+;; True when `needle` appears anywhere inside `hay`.
+(def- fsa-has ((hay str) (needle str)) -> bool
+  (fx>= (string-find hay needle 0) 0))
+
+;; Create a private temporary directory under `/tmp` for isolated compile probes.
+(def- fsa-mktemp () -> str !exec
+  (let* ((r (sys-exec (list "/bin/mktemp" "-d" "/tmp/alien_fsa_XXXXXX") ""))
+         (out (at r 1))
+         (n (len out)))
+    (if (and (fx> n 0) (fx= (byte out (fx- n 1)) 10)) (sub out 0 (fx- n 1)) out)))
+
+;; Remove a temporary directory recursively after probes complete.
+(def- fsa-rmrf ((d str)) -> bool !exec
+  (fx= (at (sys-exec (list "/bin/rm" "-rf" d) "") 0) 0))
+
+;; Run one `./build/alien` invocation and return `(list rc combined-output)`.
+(def- fsa-run ((args (list str))) -> (list any) !exec
+  (let ((r (sys-exec (cons "./build/alien" args) "")))
+    (list (at r 0) (cat (at r 1) (at r 2)))))
+
+;; Verify `src` is rejected by `./build/alien` under `flags` with `needle` in the diagnostic.
+(def- fsa-rej ((dir str) (tag str) (src str) (flags (list str)) (needle str)) -> bool (!fs !exec)
+  (let* ((sp (cat dir "/" tag ".aln"))
+         (_w (write-file sp src))
+         (r (fsa-run (append (list "--file" sp "--check-only") flags))))
+    (and (not (fx= (car r) 0)) (fsa-has (cadr r) needle))))
+
+;; Verify `src` is rejected by `./build/alien-eval` with `needle` in the diagnostic.
+(def- fsa-eval-rej ((dir str) (tag str) (src str) (needle str)) -> bool (!fs !exec)
+  (let* ((sp (cat dir "/" tag "_ev.aln"))
+         (_w (write-file sp src))
+         (r (sys-exec (list "./build/alien-eval" "--eval-file" sp "--call" "main") "")))
+    (and (not (fx= (at r 0) 0)) (fsa-has (cat (at r 1) (at r 2)) needle))))
+
+;; Verify `src` compiles and executes `main` under `flags`, printing `want`.
+(def- fsa-ok ((dir str) (tag str) (src str) (flags (list str)) (want str)) -> bool (!fs !exec)
+  (let* ((sp (cat dir "/" tag ".aln"))
+         (bp (cat dir "/" tag ".bin"))
+         (_w (write-file sp src))
+         (r (fsa-run (append (list "--file" sp "--bin" bp) flags))))
+    (if (not (fx= (car r) 0))
+      nil
+      (let ((rr (sys-exec (list bp "--call" "main") "")))
+        (and (fx= (at rr 0) 0) (fsa-has (at rr 1) want))))))
+
+;; Probes for `--strict-types` generic `apply`/`spawn` argument and repeated-type-parameter checking.
+(def- fsa-apply-cases ((dir str)) -> (list bool) (!fs !exec)
+  (let ((st (list "--strict-types")))
+    (list
+      (fsa-rej dir "ap_gen_conc"
+        "(def (f a) ((x a) (y i64)) -> i64 (+ y 1))\n(def main () -> i64 (apply f (list 1 \"evil\")))\n"
+        st "argument to apply expected i64, got str")
+      (fsa-rej dir "ap_gen_struct"
+        "(struct Secret (x str))\n(def (snd a) ((x a) (y a)) -> a y)\n(def main () -> i64 (len (Secret-x (apply snd (list (make-Secret \"ok\") 42)))))\n"
+        st "argument to apply expected struct:secret, got i64")
+      (fsa-rej dir "ap_gen_adt"
+        "(data Color (Red (x str)) Blue)\n(def (snd a) ((x a) (y a)) -> a y)\n(def main () -> i64 (match (apply snd (list (Red \"hi\") 42)) ((Red s) (len s)) (Blue 0)))\n"
+        st "argument to apply expected struct:color, got i64")
+      (fsa-rej dir "ap_gen_pfx"
+        "(def (f a) ((x a) (y i64) (z str)) -> i64 (+ y (len z)))\n(def main () -> i64 (apply f 1 (list \"bad\" 999)))\n"
+        st "argument to apply expected i64, got str")
+      (fsa-rej dir "ap_gen_spread"
+        "(def (f a) ((x a) (y i64)) -> i64 (+ y 1))\n(def g ((xs (list str))) -> i64 (apply f xs))\n(def main () -> i64 (g (list \"a\" \"b\")))\n"
+        st "argument to apply expected i64, got str")
+      (fsa-rej dir "sp_gen_conc"
+        "(def (w a) ((x a) (y i64)) -> i64 (+ y 1))\n(def main () -> i64 !actors (let ((_p (spawn w (list 1 \"evil\")))) 0))\n"
+        st "argument to spawn expected i64, got str")
+      (fsa-ok dir "ap_gen_ok"
+        "(def (f a) ((x a) (y i64)) -> i64 (+ y 1))\n(def main () -> i64 (apply f (list \"ok\" 41)))\n"
+        st "42"))))
+
+;; Probes for `--strict-types` `xa-try` tagged-tuple results, narrowing, and concrete heterogeneous vector reads.
+(def- fsa-try-vec-cases ((dir str)) -> (list bool) (!fs !exec)
+  (let ((st (list "--strict-types")))
+    (list
+      (fsa-rej dir "try_nt"
+        "(newtype UserId i64)\n(def forge () -> UserId !try (at (xa-try (lambda () -> i64 42)) 1))\n(def main () -> i64 !try (UserId-val (forge)))\n"
+        st "return expected userid, got (or i64 str)")
+      (fsa-rej dir "try_nt_narrow"
+        "(newtype UserId i64)\n(def forge () -> UserId !try (let ((r (xa-try (lambda () -> i64 42)))) (if (eq (at r 0) 'ok) (at r 1) (make-UserId 0))))\n(def main () -> i64 !try (UserId-val (forge)))\n"
+        st "return expected userid, got i64")
+      (fsa-rej dir "try_struct"
+        "(struct Secret (x str))\n(def forge () -> Secret !try (at (xa-try (lambda () -> i64 42)) 1))\n(def main () -> i64 !try (len (Secret-x (forge))))\n"
+        st "return expected struct:secret, got (or i64 str)")
+      (fsa-rej dir "try_tp"
+        "(def (erase a) ((x a)) -> str !try (at (xa-try (lambda () -> a x)) 1))\n(def main () -> i64 !try (len (erase 42)))\n"
+        st "return expected str, got (or a str)")
+      (fsa-ok dir "try_ok_narrow"
+        "(def safe () -> i64 !try (let ((r (xa-try (lambda () -> i64 42)))) (if (eq (at r 0) 'ok) (at r 1) 0)))\n(def main () -> i64 !try (safe))\n"
+        st "42")
+      (fsa-rej dir "hvec_nt"
+        "(newtype UserId i64)\n(def forge ((i i64)) -> UserId (at (vec 42 \"hello\") i))\n(def main () -> i64 (UserId-val (forge 1)))\n"
+        st "return expected userid, got (or i64 str)")
+      (fsa-rej dir "hvec_struct"
+        "(struct Secret (x str))\n(def forge ((i i64)) -> Secret (at (vec 42 \"hello\") i))\n(def main () -> i64 (len (Secret-x (forge 0))))\n"
+        st "return expected struct:secret, got (or i64 str)"))))
+
+;; Probes for union-callback worker purity, newtype union equality, and match quote-pattern arity parity.
+(def- fsa-cap-pat-cases ((dir str)) -> (list bool) (!fs !exec)
+  (let ((st (list "--strict-types"))
+        (q2 "(def main () -> i64 (match 'a ((quote a b) 2) (_ 3)))\n"))
+    (list
+      (fsa-rej dir "cap_pfold"
+        "(def main () -> i64 (!io !dyn) (let (((f (or (fn (i64) i64 !pure) (fn (i64) i64 !io))) (lambda ((x i64)) -> i64 (print x) x))) (pfold f + 0 (vec 1 2))))\n"
+        st "worker function must be pure")
+      (fsa-rej dir "cap_pmap"
+        "(def main () -> i64 (!io !actors !dyn) (let (((f (or (fn (i64) i64 !pure) (fn (i64) i64 !io))) (lambda ((x i64)) -> i64 (print x) x))) (len (pmap f (list 1 2)))))\n"
+        st "pmap worker function must be pure")
+      (fsa-rej dir "cap_unann"
+        "(def main () -> i64 (!io !dyn) (let (((f (or (fn (i64) i64 !pure) (fn (i64) i64))) (lambda ((x i64)) -> i64 (print x) x))) (len (pmap-vec f (vec 1 2)))))\n"
+        st "pmap worker lambda cannot perform dynamic closure call")
+      (fsa-rej dir "q2_aot" q2 nil "Match error: quote pattern expects 1 argument")
+      (fsa-eval-rej dir "q2_ev" q2 "Match error: quote pattern expects 1 argument")
+      (fsa-eval-rej dir "q0_ev" "(def main () -> i64 (match nil ((quote) 2) (_ 3)))\n"
+        "Match error: quote pattern expects 1 argument"))))
+
+;; Run all three soundness groups and clean up the scratch directory.
+(def main () -> (list (list bool)) (!fs !exec)
+  (let* ((dir (fsa-mktemp))
+         (g1 (fsa-apply-cases dir))
+         (g2 (fsa-try-vec-cases dir))
+         (g3 (fsa-cap-pat-cases dir))
+         (_c (fsa-rmrf dir)))
+    (list g1 g2 g3)))

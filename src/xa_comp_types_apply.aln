@@ -7,6 +7,21 @@
   (xa-gtyp-eval-ho-bi-core hn argc args_orig arg_vals env state
     (xa-gtyp-chk-apply-unk-callee hn arg_vals args_orig env state dyn)))
 
+;; Checks that every callable member of `ft` (a single `fn` or a union of functions) has an effect allowed in `state`.
+(def- xa-gtyp-chk-fn-eff-list (hn ms state subst)
+  (if (null ms)
+    t
+    (let ((_ok (xa-gtyp-chk-fn-eff-val hn (car ms) state subst)))
+      (xa-gtyp-chk-fn-eff-list hn (cdr ms) state subst))))
+
+;; Checks that `ft` (a function type or closed union containing function types) only uses effects allowed in `state`.
+(def- xa-gtyp-chk-fn-eff-val (hn ft state subst)
+  (let ((d (xa-gtyp-deref ft subst)))
+    (cond
+      ((and (pairp d) (equal (car d) "fn")) (xa-gtyp-chk-call-eff-allowed hn (xa-gtyp-fn-eff d) state))
+      ((xa-gtyp-or-p d) (xa-gtyp-chk-fn-eff-list hn (nth 1 d) state subst))
+      (t t))))
+
 ;; Type-checks `(map-fold fn init m)`: unifies `m`'s key/value types into `fn`'s `(acc k v)` parameters,
 ;; enforces callback effect bounds and `--strict-types` pid/record soundness, checks the second fold step with
 ;; `fn`'s return type, and joins `init` with it via `xa-gtyp-strict-fold-acc-join`.
@@ -67,9 +82,7 @@
          (_sl (xa-gtyp-chk-strict-lam-args args_orig exps state dyn2))
          (dyn3 (xa-gtyp-refine-lambda-args hn args_orig arg_vals exps env state dyn2))
          (ft (xa-gtyp-deref (nth 0 arg_vals) (car dyn3)))
-         (_efok (if (and (pairp ft) (equal (car ft) "fn"))
-                  (xa-gtyp-chk-call-eff-allowed hn (xa-gtyp-fn-eff ft) state)
-                  t))
+         (_efok (xa-gtyp-chk-fn-eff-val hn ft state (car dyn3)))
          (tinit (xa-gtyp-own-uv-or-nil (xa-gtyp-resolve-eval uacc (car dyn3) nil) (+ gid 2)))
          (tret (xa-gtyp-own-uv-or-nil (xa-gtyp-resolve-eval uret (car dyn3) nil) (+ gid 3)))
          (dyn4

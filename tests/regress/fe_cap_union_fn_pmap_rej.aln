@@ -1,0 +1,8 @@
+;; regress: modes=o1,o2,gc64k
+;; Union callback `(or (fn (i64) i64 !pure) (fn (i64) i64 !io))` must join all callable arms and fail pure worker checks.
+
+;; Passing an impure `!io` lambda typed as a pure/io callback union to `pmap-vec` must be rejected.
+(def main () -> i64 (!io !dyn)
+  (let (((f (or (fn (i64) i64 !pure) (fn (i64) i64 !io)))
+         (lambda ((x i64)) -> i64 (print x) x)))
+    (len (pmap-vec f (vec 1 2)))))

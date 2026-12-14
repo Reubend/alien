@@ -250,13 +250,39 @@
      (xa-parse-fn-type-eff (nth 3 rawt) nil nil))
     (t nil)))
 
-;; Returns the effect spec of the first effect-annotated `(fn ...)` member of a union annotation, so a
-;; union-wrapped callback (`(or (fn (i64) i64 !e) i64)`) still counts as an effect-carrying parameter.
-(def xa-fncap-rawt-or-fn-eff (ms)
+;; True when a raw union member without an explicit `(fn ... eff)` annotation may still hold an unannotated callable
+;; (`any`, bare `fn`/`function`, effect-less `(fn ...)`/`(function ...)`, or a nullable wrapper around one).
+(def xa-fncap-rawt-may-be-fn-p (rawt)
+  (cond
+    ((null rawt) nil)
+    ((symbolp rawt)
+     (xa-str-in (string-downcase (str rawt)) "any" "fn" "function"))
+    ((and (pairp rawt) (xa-proper-list-p rawt) (symbolp (car rawt)))
+     (let ((hs (string-downcase (str (car rawt)))))
+       (cond
+         ((xa-str-in hs "fn" "function") t)
+         ((and (equal hs "?") (equal (xa-list-len (cdr rawt)) 1))
+          (xa-fncap-rawt-may-be-fn-p (nth 1 rawt)))
+         (t nil))))
+    (t nil)))
+
+;; Worker of `xa-fncap-rawt-or-fn-eff` joining the effects of every effect-annotated callable member in a union,
+;; returning `nil` (opaque callable) if any member may hold an unannotated callable or if no member carries an effect.
+(def xa-fncap-rawt-or-fn-eff-loop (ms found mask evs)
   (if (null (pairp ms))
-    nil
-    (let ((pe (xa-fncap-rawt-fn-eff (car ms))))
-      (if (null pe) (xa-fncap-rawt-or-fn-eff (cdr ms)) pe))))
+    (if found (list "eff" mask evs) nil)
+    (let* ((m (car ms))
+           (pe (xa-fncap-rawt-fn-eff m)))
+      (cond
+        ((not (null pe))
+         (xa-fncap-rawt-or-fn-eff-loop (cdr ms) t (fxor mask (nth 1 pe)) (xa-fncap-union-caps (nth 2 pe) evs)))
+        ((xa-fncap-rawt-may-be-fn-p m) nil)
+        (t (xa-fncap-rawt-or-fn-eff-loop (cdr ms) found mask evs))))))
+
+;; Returns the joined effect spec of all effect-annotated `(fn ...)` members of a union annotation, or `nil` when any
+;; member is an unannotated callable (`any`/`fn`/effect-less `(fn ...)`) so impure union arms cannot masquerade as pure.
+(def xa-fncap-rawt-or-fn-eff (ms)
+  (xa-fncap-rawt-or-fn-eff-loop ms nil 0 nil))
 
 ;; Builds initial lexical binding map `bnd0` mapping each parameter to `("eff" mask evars)` if effect-annotated,
 ;; to `("eff" mask evars "cont")` if it is a CONTAINER of effect-polymorphic callbacks, else `t`. A `"cont"`

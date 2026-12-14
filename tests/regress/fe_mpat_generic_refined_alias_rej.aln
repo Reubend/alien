@@ -1,0 +1,13 @@
+;; regress: modes=o1,o2,gc64k
+;; A generic type alias referencing a refined alias must enter `xa-mpat-ref-closure` and be rejected as inexact against `any`.
+(type Pos (i64 x (> x 0)))
+(type (PosRec a) (record (:x Pos) (:y a)))
+
+;; Testing `(: r (PosRec i64))` against `any` must be rejected like a non-generic refined record alias.
+(def check-rec ((v any)) -> i64
+  (match v
+    ((: r (PosRec i64)) (get r ':x))
+    (_ 0)))
+
+;; Entrypoint calling `check-rec` with an unvalidated map.
+(def main () -> i64 (check-rec (map ':x -5 ':y 1)))
