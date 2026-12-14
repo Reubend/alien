@@ -302,7 +302,9 @@
          ((r/Ok hd)
           (let* ((q (car hd)) (h (cdr hd)) (kind (m/i32-field h 1)) (raw (m/i32-field h 2))
                  (size (m/i32-field h 3)) (e (fx+ q size)))
-            (if (or (fx< raw 0) (fx< size 0) (fx> e end) (fx> raw (w/string-limit))) nil
+            (if (or (fx<= raw 0) (fx<= size 1) (fx> e end) (fx> raw (w/string-limit))
+                    (fx> raw (fx* 32 (fx- size 1))))
+              nil
               (let ((n (sp-page-n s q e raw kind h tw)))
                 (if (or (fx< n 0) (fx> (fx+ raw-tot raw) rmax)) nil
                   (scan-sp-headers s e end cnt tw pmax rmax (fx+ entries n) (fx+ pages 1) (fx+ raw-tot raw)
