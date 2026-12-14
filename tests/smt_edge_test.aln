@@ -582,12 +582,27 @@
     (and (chk-sat? c1-474) (chk-sat? c1-134) (euf-min-core-ok?) l1-ok
       (chk-sat? d60-sat) (chk-unsat? d59-unsat) (rejects? d64-err) (chk-unsat? bm7-unsat) bm11-ok)))
 
+;; Verifies public masked LRA entrypoints fail closed on empty, truncated, or oversized atom tables and scratch workspaces.
+(def- lra-mask-guards-ok? () -> bool
+  (let* ((empty (i32-vec-make 0 0))
+         (big-atab (i32-vec-from-list (list 10000 10000 0 0)))
+         (neg-atab (i32-vec-from-list (list -1 1 0 0))))
+    (and (fx= (len (l/lra-mask-scratch empty)) 0)
+         (fx= (len (l/lra-mask-scratch big-atab)) 0)
+         (fx= (len (l/lra-mask-scratch neg-atab)) 0)
+         (fx= (len (l/lra-run-mask (i32-vec-make 0 0) empty 0 -1 10)) 0)
+         (r/err-p (l/lra-mask-model (i32-vec-make 0 0) 5 5))
+         (r/err-p (l/lra-mask-model (i32-vec-set (i32-vec-make 16 0) 0 7) 100 1))
+         (fx= (len (l/lra-mask-conflict (i32-vec-make 0 0) empty 0)) 0)
+         (null (l/lra-mask-block (i32-vec-make 0 0) empty 0)))))
+
 ;; Runs the exact same corpus under default and 64 KiB GC settings.
 ;; Runs cutoff? (which allocates a 2.1 MiB oversized-input fixture) last so dead fixture bytes do not linger in old gen across fuzz.
 (def main () -> str
   (if (and (wides? '(1152921504606846976 4611686018427387904 -9223372036854775808 1267650600228229401496703205376))
         (euf-chain-ok? 172) (euf-chain-ok? 352) (comments-ok?)
-        (lra-bigint-ok?) (lra-strict-ok?) (push-pop-ok?) (euf-cyclic-ok?) (smt-dpllt-ok?) (smt-swing115-ok?) (smt-adv-regress-ok?))
+        (lra-bigint-ok?) (lra-strict-ok?) (push-pop-ok?) (euf-cyclic-ok?) (smt-dpllt-ok?) (smt-swing115-ok?) (smt-adv-regress-ok?)
+        (lra-mask-guards-ok?))
     (let ((res (fuzz 50000 719)))
       (if (cutoff?) res "SMT_EDGE_FAIL limits"))
     "SMT_EDGE_FAIL limits"))

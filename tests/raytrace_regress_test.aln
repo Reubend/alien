@@ -626,6 +626,24 @@
                      (and (fx= (f64-vec-len st) 16) (f64= (f64-vec-ref st 0) -5.0) (f64= (f64-vec-ref st 7) 100.0)))))
     (and mesh-ok bvh-s-ok bvh-b-ok parity-ok short-ok)))
 
+;; Regression: forged make-meshlimits exceeding hard element, n-gon, or string ceilings are rejected across mesh_core/ply/obj/stl.
+(def- m21-forged-meshlimits-rejected? () -> bool
+  (let* ((bad-hi (mc/make-meshlimits 100000000 100000000 100000000 100000000 100000 10000000000))
+         (bad-neg (mc/make-meshlimits -1 10 10 10 4 1024))
+         (bad-ngon (mc/make-meshlimits 10 10 10 10 2 1024))
+         (bx (mesh/mesh-box 0.0 0.0 0.0 1.0 1.0 1.0)))
+    (and (not (mc/mesh-limits-ok? bad-hi))
+         (not (mc/mesh-limits-ok? bad-neg))
+         (not (mc/mesh-limits-ok? bad-ngon))
+         (res/err-p (mc/mesh-validate-opts bx bad-hi))
+         (res/err-p (mc/mesh-validate-opts bx bad-neg))
+         (res/err-p (mc/mesh-merge-opts bx bx bad-hi))
+         (res/err-p (mesh/ply-parse-opts "ply\n" bad-hi))
+         (res/err-p (mesh/obj-parse-opts "v 0 0 0\n" bad-hi))
+         (res/err-p (mesh/stl-parse-opts "solid x\nendsolid x\n" bad-hi))
+         (res/err-p (mesh/stl-write-binary-opts bx bad-hi))
+         (res/err-p (mesh/ply-write-binary-opts bx bad-hi)))))
+
 ;; Light regression checks (every compile mode and qemu-aarch64).
 (def main () -> str (!io !fs-ro !try)
   (let ((fails (run-all (list (cons "c1-ply-duplicate-elements" c1-duplicate-elements?)
@@ -645,7 +663,8 @@
                               (cons "m17-wasm-deep-traversal-stack" m17-wasm-deep-traversal-stack?)
                               (cons "m18-mt-nan-no-phantom-hit" m18-mt-nan-no-phantom-hit?)
                               (cons "m19-octants-and-bvh-opt" m19-octants-and-bvh-opt?)
-                              (cons "m20-bvh-mesh-extreme-scale-and-ray-parity" m20-bvh-mesh-extreme-scale-and-ray-parity?))
+                              (cons "m20-bvh-mesh-extreme-scale-and-ray-parity" m20-bvh-mesh-extreme-scale-and-ray-parity?)
+                              (cons "m21-forged-meshlimits-rejected" m21-forged-meshlimits-rejected?))
                         (run-h3))))
     (if (fx= fails 0) "ALL_TESTS_PASSED" (cat "FAIL: " (str fails) " regression checks"))))
 
