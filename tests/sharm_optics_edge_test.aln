@@ -4,6 +4,7 @@
 (import sharm_transform :as s)
 (import optics_tmm :as o)
 (import stats_num :as num)
+(import ml.math_pure :as math)
 
 ;; Deliberately passes an unboxed record where the policy validator expects a boxed tagged vector.
 (struct RawForeign (x f64) (y f64))
@@ -146,8 +147,22 @@
                 ((r/Err _) nil)))
          (ok6 (match (o/optics-tmm-single st-exr 0.0 550.0 's lim)
                 ((r/Ok v) (and (num/finite-vector? v) (f64< (num/abs (f64- (f64+ (f64+ (f64-vec-ref v 0) (f64-vec-ref v 1)) (f64-vec-ref v 2)) 1.0)) 1e-12)))
+                ((r/Err _) nil)))
+         ;; Critical-angle weak-absorption regression (k=1e-170): scaled hypot in normal-q must not underflow q to 0.
+         (th-crit 0.5235987755982989)
+         (p-crit (f64* 2.0 (math/sin th-crit)))
+         (st-crit-sub (f64-vec-from-list (list 2.0 0.0 0.0 p-crit 1.0e-170 0.0)))
+         (st-crit-film (f64-vec-from-list (list 2.0 0.0 0.0 p-crit 1.0e-170 1.0e86 2.0 0.0 0.0)))
+         (ok7 (match (o/optics-tmm-single st-crit-sub th-crit 1.0 's lim)
+                ((r/Ok v) (and (num/finite-vector? v)
+                               (f64< (num/abs (f64- (f64-vec-ref v 1) 2.3094010767585032e-85)) 1.0e-95)))
+                ((r/Err _) nil)))
+         (ok8 (match (o/optics-tmm-single st-crit-film th-crit 1.0 's lim)
+                ((r/Ok v) (and (num/finite-vector? v)
+                               (f64> (f64-vec-ref v 1) 1.0e-230)
+                               (f64< (f64-vec-ref v 1) 1.0e-220)))
                 ((r/Err _) nil))))
-    (and ok1 ok2 ok3 ok4 ok5 ok6)))
+    (and ok1 ok2 ok3 ok4 ok5 ok6 ok7 ok8)))
 
 ;; Runs the same rejection corpus and output marker on either heap size.
 (def main () -> str

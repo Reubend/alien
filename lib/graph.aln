@@ -574,21 +574,46 @@
   (defmacro g-rh-bucket (d last)
     `(let ((x# (fxxor ,d ,last))) (if (fx= x# 0) 0 (fx- 64 (i64-clz x#)))))
 
-  ;; Link vertex v at the head of radix bucket b inside rh (layout: 0..59 bhead, 60..60+n bprev, 60+n..60+2n bnext, 60+2n..60+3n bidx).
+  ;; Sift vertex v up in the bucket-0 binary min-heap rh[b0 .. b0+sz) ordered by vertex ID.
+  (def- g-rh-b0-up ((rh !i32-vec) (b0 i64) (i i64) (v i64)) -> !i32-vec
+    (if (fx= i 0)
+      (i32-vec-set rh b0 v)
+      (let* ((p (fxshr (fx- i 1) 1)) (pv (i32-vec-ref rh (fx+ b0 p))))
+        (if (fx< v pv)
+          (g-rh-b0-up (i32-vec-set rh (fx+ b0 i) pv) b0 p v)
+          (i32-vec-set rh (fx+ b0 i) v)))))
+
+  ;; Sift vertex v down in the bucket-0 binary min-heap rh[b0 .. b0+sz) ordered by vertex ID.
+  (def- g-rh-b0-down ((rh !i32-vec) (b0 i64) (i i64) (sz i64) (v i64)) -> !i32-vec
+    (let ((l (fx+ (fxshl i 1) 1)))
+      (if (fx>= l sz)
+        (i32-vec-set rh (fx+ b0 i) v)
+        (let* ((rr (fx+ l 1)) (lv (i32-vec-ref rh (fx+ b0 l)))
+               (best (if (and (fx< rr sz) (fx< (i32-vec-ref rh (fx+ b0 rr)) lv)) rr l))
+               (bv (i32-vec-ref rh (fx+ b0 best))))
+          (if (fx< bv v)
+            (g-rh-b0-down (i32-vec-set rh (fx+ b0 i) bv) b0 best sz v)
+            (i32-vec-set rh (fx+ b0 i) v))))))
+
+  ;; Insert vertex v into bucket 0's binary min-heap (O(1) fast path when empty, O(log |B0|) on ties).
+  (def- g-rh-b0-push ((rh !i32-vec) (n i64) (v i64)) -> !i32-vec
+    (let* ((sz (i32-vec-ref rh 0)) (bi-off (fx+ 60 (fxshl n 1))) (b0 (fx+ bi-off n))
+           ((rh !i32-vec) (i32-vec-set (i32-vec-set rh (fx+ bi-off v) 0) 0 (fx+ sz 1))))
+      (if (fx= sz 0) (i32-vec-set rh b0 v) (g-rh-b0-up rh b0 sz v))))
+
+  ;; Link vertex v into radix bucket b inside rh (layout: 0 b0-size, 1..59 bhead, 60..60+n bprev, 60+n..60+2n bnext, 60+2n..60+3n bidx, 60+3n..60+4n b0-heap).
   (def- g-rh-link ((rh !i32-vec) (n i64) (b i64) (v i64)) -> !i32-vec
-    (let* ((old (i32-vec-ref rh b)) (bn-off (fx+ 60 n)) (bi-off (fx+ 60 (fxshl n 1)))
-           ((rh !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set rh b v) (fx+ 60 v) -1) (fx+ bn-off v) old) (fx+ bi-off v) b)))
-      (if (fx>= old 0) (i32-vec-set rh (fx+ 60 old) v) rh)))
+    (if (fx= b 0)
+      (g-rh-b0-push rh n v)
+      (let* ((old (i32-vec-ref rh b)) (bn-off (fx+ 60 n)) (bi-off (fx+ 60 (fxshl n 1)))
+             ((rh !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set rh b v) (fx+ 60 v) -1) (fx+ bn-off v) old) (fx+ bi-off v) b)))
+        (if (fx>= old 0) (i32-vec-set rh (fx+ 60 old) v) rh))))
 
   ;; Find minimum distance among all vertices linked in bucket b starting at vertex v.
   (def- g-rh-bmin ((m &i64-vec) (rh &i32-vec) (bn-off i64) (v i64) (best i64)) -> i64
     (if (fx< v 0) best
       (let ((d (i64-vec-ref m v)))
         (g-rh-bmin m rh bn-off (i32-vec-ref rh (fx+ bn-off v)) (if (fx< d best) d best)))))
-
-  ;; Find smallest vertex ID in bucket 0 for deterministic equal-distance predecessor tie-breaking.
-  (def- g-rh-min-v ((rh &i32-vec) (bn-off i64) (v i64) (best i64)) -> i64
-    (if (fx< v 0) best (g-rh-min-v rh bn-off (i32-vec-ref rh (fx+ bn-off v)) (if (fx< v best) v best))))
 
   ;; Single-function Radix-Heap Dijkstra keeping m (dist/parent) and rh (radix buckets) 100% unique (O(1) Wasm32 stack).
   ;; State: i < end relaxes arcs [i, end); end == -1 redistributes bucket list starting at vertex i; else pops next vertex.
@@ -622,14 +647,12 @@
            (g-dijk-loop m (g-rh-link rh n nb i) n off to ws last (fxor mask (fxshl 1 nb)) 0 0 nx -1))))
       ((fx= mask 0) m)
       ((fx= (fxand mask 1) 1)
-       (let* ((hd (i32-vec-ref rh 0)) (bn-off (fx+ 60 n)) (hnx (i32-vec-ref rh (fx+ bn-off hd))))
-         (if (fx< hnx 0)
-           (g-dijk-loop m (i32-vec-set rh 0 -1) n off to ws last (fxand mask -2) hd last
-             (i64-vec-ref off hd) (i64-vec-ref off (fx+ hd 1)))
-           (let* ((nu (g-rh-min-v rh bn-off hnx hd))
-                  (pr (i32-vec-ref rh (fx+ 60 nu))) (nx (i32-vec-ref rh (fx+ bn-off nu)))
-                  ((rh !i32-vec) (if (fx>= nx 0) (i32-vec-set rh (fx+ 60 nx) pr) rh))
-                  ((rh !i32-vec) (if (fx>= pr 0) (i32-vec-set rh (fx+ bn-off pr) nx) (i32-vec-set rh 0 nx))))
+       (let* ((sz (i32-vec-ref rh 0)) (b0 (fx+ 60 (fx+ (fxshl n 1) n))) (nu (i32-vec-ref rh b0)))
+         (if (fx= sz 1)
+           (g-dijk-loop m (i32-vec-set rh 0 0) n off to ws last (fxand mask -2) nu last
+             (i64-vec-ref off nu) (i64-vec-ref off (fx+ nu 1)))
+           (let* ((nsz (fx- sz 1)) (lv (i32-vec-ref rh (fx+ b0 nsz)))
+                  ((rh !i32-vec) (g-rh-b0-down (i32-vec-set rh 0 nsz) b0 0 nsz lv)))
              (g-dijk-loop m rh n off to ws last mask nu last (i64-vec-ref off nu) (i64-vec-ref off (fx+ nu 1)))))))
       (t (let* ((b (i64-ctz mask)) (hd (i32-vec-ref rh b)) (bn-off (fx+ 60 n))
                 (nlast (g-rh-bmin m rh bn-off hd (graph-infinity)))
@@ -645,7 +668,7 @@
         ((graph-negative-p g) (res/Err "graph: Dijkstra requires nonnegative weights"))
         (t (let* ((src (int source))
                   ((m !i64-vec) (i64-vec-set (init-dist (i64-vec-make (fxshl n 1) -1) 0 n) src 0))
-                  ((rh !i32-vec) (g-rh-link (i32-vec-make (fx+ 60 (fx* 3 n)) -1) n 0 src)))
+                  ((rh !i32-vec) (g-rh-b0-push (i32-vec-set (i32-vec-make (fx+ 60 (fxshl n 2)) -1) 0 0) n src)))
              (res/Ok (path-result (g-dijk-loop m rh n (graph-offsets g) (graph-to g) (graph-weights g) 0 1 0 0 0 0) n src)))))))
 
   ;; Snapshot only the active frontier so each round extends paths by at most one edge.

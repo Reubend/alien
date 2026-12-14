@@ -197,6 +197,26 @@
                        (t (valid-trial cid k g)))))
       (if pass (loop-trials (fx+ i 1) nxt g) (error (cat "nonfinite accepted trial " (str i)))))))
 
+;; Fills n diagonal stretch tensors F = diag(2.0, 0.5, 1.0) that force the cold scalar Ogden tile fallback.
+(def- fill-cold-ogden-fs ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v
+    (let ((o (fx* i 9)))
+      (fill-cold-ogden-fs (f64-vec-set (f64-vec-set (f64-vec-set v o 2.0) (fx+ o 4) 0.5) (fx+ o 8) 1.0) (fx+ i 1) n))))
+
+;; Verifies O(1) Wasm32 --wasm-compact --wasm-no-tail-call stack over 6,000 cold Ogden Gauss points under default limits.
+(def- ogden-cold-o1-stack-ok? ((og hy/HyperModel) (lim hy/MatLimits)) -> bool
+  (let* ((n 6000)
+         (fs (fill-cold-ogden-fs (f64-vec-make (fx* n 9) 0.0) 0 n))
+         (f0 (fvec 2.0 0.0 0.0 0.0 0.5 0.0 0.0 0.0 1.0))
+         (ref (ok (hy/mat-hyper-eval og f0))))
+    (match (hy/mat-hyper-eval-batch og fs lim)
+      ((r/Err _) nil)
+      ((r/Ok hb)
+       (let ((psis (hy/hyperbatch-psi hb)))
+         (and (= (hy/hyperbatch-count hb) n)
+              (f64= (f64-vec-ref psis 0) (hy/hyperresult-psi ref))
+              (f64= (f64-vec-ref psis (fx- n 1)) (hy/hyperresult-psi ref))))))))
+
 ;; Entrypoint executing the 56,000-trial edge and wide-int corpus with zero exception masking.
 (def main () -> str
   (let* ((lim (hy/mat-default-limits))
@@ -210,4 +230,6 @@
          (fid (fvec 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0))
          (s6 (fvec 100.0 20.0 -10.0 15.0 5.0 -8.0))
          (e6 (fvec 0.004 -0.001 -0.001 0.002 0.0 0.0)))
-    (loop-trials 0 28471923 (make-fix lim tiny nh og j2 j2st pm vst fid s6 e6))))
+    (if (ogden-cold-o1-stack-ok? og lim)
+      (loop-trials 0 28471923 (make-fix lim tiny nh og j2 j2st pm vst fid s6 e6))
+      (error "ogden cold-tile Wasm32 O(1)-stack check failed"))))

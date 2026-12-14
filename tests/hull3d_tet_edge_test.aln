@@ -137,10 +137,49 @@
                      (fx+ o 2) (f64* (f64 s3) 1.0e-9))
         (fx+ i 1) n s3))))
 
+;; Bit-reverses the low bits of x to distribute circle vertices in van der Corput order.
+(def- bitrev10 ((x i64) (bits i64) (acc i64)) -> i64
+  (if (fx<= bits 0) acc (bitrev10 (fxshr x 1) (fx- bits 1) (fxor (fxshl acc 1) (fxand x 1)))))
+
+;; Places k points on a circle of radius 10 at z = 0.5 using rational stereographic coordinates.
+(def- fill-cone-ring ((pts !f64-vec) (base i64) (i i64) (k i64)) -> !f64-vec
+  (if (fx>= i k) pts
+    (let* ((u (f64/ (f64 (bitrev10 (fx+ i 1) 10 0)) 1024.0))
+           (t0 (f64* 20.0 (f64- u 0.5)))
+           (t2 (f64* t0 t0))
+           (den (f64+ 1.0 t2))
+           (x (f64* 10.0 (f64/ (f64- 1.0 t2) den)))
+           (y (f64* 10.0 (f64/ (f64* 2.0 t0) den)))
+           (o (fx* (fx+ base i) 3)))
+      (fill-cone-ring (f64-vec-set (f64-vec-set (f64-vec-set pts o x) (fx+ o 1) y) (fx+ o 2) 0.5) base (fx+ i 1) k))))
+
+;; Places na stacked bottom apexes below z = -10 so each apex sees the full lower cone cavity.
+(def- fill-cone-apexes ((pts !f64-vec) (base i64) (i i64) (na i64)) -> !f64-vec
+  (if (fx>= i na) pts
+    (let ((o (fx* (fx+ base i) 3)))
+      (fill-cone-apexes (f64-vec-set pts (fx+ o 2) (f64- -10.0 (f64* 0.1 (f64 (fx+ i 1))))) base (fx+ i 1) na))))
+
+;; Verifies O(M log M) rim heapsort (rim-order-u/d) on large cone cavities with full hull certification.
+(def- cone-rim-heapsort-ok? ((l h/Hull3dLimits)) -> bool
+  (let* ((k 400) (na 20) (n (fx+ (fx+ k na) 4))
+         ((p0 !f64-vec) (f64-vec-make (fx* n 3) 0.0))
+         ((p0 !f64-vec) (f64-vec-set p0 0 1.0))
+         ((p0 !f64-vec) (f64-vec-set (f64-vec-set p0 3 -0.5) 4 0.8660254037844386))
+         ((p0 !f64-vec) (f64-vec-set (f64-vec-set p0 6 -0.5) 7 -0.8660254037844386))
+         ((p0 !f64-vec) (f64-vec-set p0 11 10.0))
+         ((p1 !f64-vec) (fill-cone-apexes p0 4 0 na))
+         (pts (fill-cone-ring p1 (fx+ 4 na) 0 k)))
+    (match (h/hull3d-convex-hull pts l)
+      ((r/Err _) nil)
+      ((r/Ok hh)
+       (and (fx= (i32-vec-len (h/hull3d-triangles hh)) (fx* k 6))
+            (r/ok-p (h/hull3d-verify-hull hh l)))))))
+
 ;; Exercises flattened Quickhull (qh-loop) and Bowyer-Watson 3D Delaunay (tet-loop) on 250 sites.
 (def- stack-flattened-3d-ok? ((l h/Hull3dLimits)) -> bool
   (let ((pts (fill-3d-cloud (f64-vec-make 750 0.0) 0 250 1337)))
-    (and (match (h/hull3d-convex-hull pts l)
+    (and (cone-rim-heapsort-ok? l)
+         (match (h/hull3d-convex-hull pts l)
            ((r/Ok hh) (fx>= (fx/ (i32-vec-len (h/hull3d-triangles hh)) 3) 4))
            ((r/Err _) nil))
          (match (d/hull3d-delaunay pts l)
