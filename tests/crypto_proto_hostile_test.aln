@@ -111,7 +111,7 @@
          (tr (xa-try thunk))
          (ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
     (cond
-      ((not (at tr 0))
+      ((not (eq (at tr 0) 'ok))
        (print (cat "[FAIL] bomb raised in " label ": " (str (at tr 1))))
        nil)
       ((fx> ms max-ms)
@@ -196,7 +196,7 @@
 ;; Fuzz counters: total, ok-count, err-count, raise-count, max-single-ms.
 (struct FuzzStats (total i64) (oks i64) (errs i64) (raises i64) (max-ms i64))
 
-;; Update FuzzStats with one xa-try result (ok-flag . is-ok-res) and elapsed ms.
+;; Update FuzzStats with one xa-try outcome (no-raise flag, thunk returned true) and elapsed ms.
 (def- add-stat ((st FuzzStats) (no-raise bool) (is-ok bool) (ms i64)) -> FuzzStats
   (let ((mx (if (fx> ms (fuzzstats-max-ms st)) ms (fuzzstats-max-ms st))))
     (make-fuzzstats (fx+ (fuzzstats-total st) 1)
@@ -221,7 +221,7 @@
                          (r2 (b32/bech32-decode-bytes inp)))
                      (or (res/ok-p r1) (res/ok-p r2))))))
            (ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
-      (fuzz-bech32-loop seeds (fx+ i 1) n (car mp) (add-stat st (at tr 0) (and (at tr 0) (at tr 1)) ms)))))
+      (fuzz-bech32-loop seeds (fx+ i 1) n (car mp) (add-stat st (eq (at tr 0) 'ok) (and (eq (at tr 0) 'ok) (eq (at tr 1) t)) ms)))))
 
 ;; Fuzz Argon2 PHC parser + capped verifier (max 32 KiB, 1 pass, 2 lanes) over n-iters mutated inputs.
 (def- fuzz-argon2-loop ((seeds (vec str)) (lim a2/Argon2Limits) (i i64) (n i64) (rng i64) (st FuzzStats)) -> (pair i64 FuzzStats) (!io !try)
@@ -235,7 +235,7 @@
            (t0 (sys-time-ns))
            (tr (xa-try (lambda () -> bool (res/ok-p (a2/argon2-verify-limits "pw" inp lim)))))
            (ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
-      (fuzz-argon2-loop seeds lim (fx+ i 1) n (car mp) (add-stat st (at tr 0) (and (at tr 0) (at tr 1)) ms)))))
+      (fuzz-argon2-loop seeds lim (fx+ i 1) n (car mp) (add-stat st (eq (at tr 0) 'ok) (and (eq (at tr 0) 'ok) (eq (at tr 1) t)) ms)))))
 
 ;; Fuzz Noise handshake read-message and transport decrypt over n-iters mutated inputs.
 (def- fuzz-noise-loop ((seeds (vec str)) (hr-xx ns/HandshakeState) (hr-ik ns/HandshakeState)
@@ -256,7 +256,7 @@
                      ((fx= kind 1) (res/ok-p (ns/noise-read-message hr-ik inp)))
                      (t (res/ok-p (ns/noise-decrypt-transport ts inp)))))))
            (ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
-      (fuzz-noise-loop seeds hr-xx hr-ik ts (fx+ i 1) n (car mp) (add-stat st (at tr 0) (and (at tr 0) (at tr 1)) ms)))))
+      (fuzz-noise-loop seeds hr-xx hr-ik ts (fx+ i 1) n (car mp) (add-stat st (eq (at tr 0) 'ok) (and (eq (at tr 0) 'ok) (eq (at tr 1) t)) ms)))))
 
 ;; Fuzz age v1 header parser and X25519 STREAM decryptor over n-iters mutated inputs.
 (def- fuzz-age-loop ((seeds (vec str)) (sec str) (lim age/AgeLimits) (i i64) (n i64) (rng i64) (st FuzzStats)) -> (pair i64 FuzzStats) (!io !try)
@@ -270,7 +270,7 @@
            (t0 (sys-time-ns))
            (tr (xa-try (lambda () -> bool (res/ok-p (age/age-decrypt-x25519-limits sec inp lim)))))
            (ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
-      (fuzz-age-loop seeds sec lim (fx+ i 1) n (car mp) (add-stat st (at tr 0) (and (at tr 0) (at tr 1)) ms)))))
+      (fuzz-age-loop seeds sec lim (fx+ i 1) n (car mp) (add-stat st (eq (at tr 0) 'ok) (and (eq (at tr 0) 'ok) (eq (at tr 1) t)) ms)))))
 
 ;; Run per-protocol mutation fuzzing (n-each per protocol = 4 * n-each total) and verify 0 raises.
 (def- run-fuzz ((n-each i64)) -> bool (!io !try)
