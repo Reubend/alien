@@ -255,11 +255,13 @@
 
   ;; --- Bounded Paragraph Level Resolution & L2 Run Reordering ---
 
-  (def- list-i64-to-vec-go ((xs (list i64)) (i i64) (v (vec i64))) -> (vec i64)
+  ;; Fill pre-allocated affine !vec from i64 list in O(n) without intermediate copies.
+  (def- list-i64-to-vec-go ((xs (list i64)) (i i64) (v (!vec i64))) -> (vec i64)
     (if (null xs) v (list-i64-to-vec-go (cdr xs) (fx+ i 1) (vec-set v i (car xs)))))
 
+  ;; Convert i64 list to vector in O(n) with one allocation.
   (def- list-i64-to-vec ((xs (list i64))) -> (vec i64)
-    (list-i64-to-vec-go xs 0 (vec-make (len xs) 0)))
+    (if (null xs) (vec) (list-i64-to-vec-go xs 0 (vec-make (len xs) 0))))
 
   ;; UAX #9 P2/P3/X5c isolate-aware first-strong direction detector.
   ;; Skips content inside nested isolate initiator..PDI pairs; stops at unmatched PDI when `stop-pdi?` is true (FSI).

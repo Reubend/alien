@@ -706,17 +706,25 @@
          (res/Err (s/DwErrCorrupt "table ref expects name or (as table alias)"))))
       (_ (res/Err (s/DwErrCorrupt "table ref expects name or (as table alias)")))))
 
-  ;; Flatten `(and p1 p2 ...)` into a list of conjunct S-expressions.
-  (def- flatten-on-and ((sx AqlSexp)) -> (list AqlSexp)
-    (match sx
-      ((SList xs)
-       (if (and (not (null xs)) (equal (string-downcase (let ((t0 (atom-text (car xs)))) (if (null t0) "" t0))) "and"))
-         (flatten-on-list (cdr xs) nil)
-         (list sx)))
-      (_ (list sx))))
+  ;; Prepend reversed AqlSexp list onto worklist preserving left-to-right order in O(n).
+  (def- prepend-rev-sexps ((rev-xs (list AqlSexp)) (work (list AqlSexp))) -> (list AqlSexp)
+    (if (null rev-xs) work (prepend-rev-sexps (cdr rev-xs) (cons (car rev-xs) work))))
 
-  (def- flatten-on-list ((xs (list AqlSexp)) (acc (list AqlSexp))) -> (list AqlSexp)
-    (if (null xs) acc (flatten-on-list (cdr xs) (append acc (flatten-on-and (car xs))))))
+  ;; Iteratively flatten nested `(and p1 p2 ...)` conjuncts in O(N) time and O(1) stack.
+  (def- flatten-on-work ((work (list AqlSexp)) (acc (list AqlSexp))) -> (list AqlSexp)
+    (if (null work)
+      (reverse acc)
+      (let ((sx (car work)) (rest (cdr work)))
+        (match sx
+          ((SList xs)
+           (if (and (not (null xs)) (equal (string-downcase (let ((t0 (atom-text (car xs)))) (if (null t0) "" t0))) "and"))
+             (flatten-on-work (prepend-rev-sexps (reverse (cdr xs)) rest) acc)
+             (flatten-on-work rest (cons sx acc))))
+          (_ (flatten-on-work rest (cons sx acc)))))))
+
+  ;; Flatten `(and p1 p2 ...)` into a list of conjunct S-expressions in O(N) time and O(1) stack.
+  (def- flatten-on-and ((sx AqlSexp)) -> (list AqlSexp)
+    (flatten-on-work (list sx) nil))
 
   ;; Extract equi-join key pairs (left-col, right-col) and optional residual predicate from join :on!
   (def- bind-join-on-lp ((lenv ColEnv) (renv ColEnv) (merged ColEnv) (cs (list AqlSexp))

@@ -5287,6 +5287,35 @@
                    ((res/Err e) (equal e "ERR_CORRUPT")) (_ nil)))
          "iommu: enforce 52-bit max-addr ceiling (sealing 61-bit wrap) and 2048-RMRR O(N log N) validation")))
 
+;; Build ascending list of SPI IDs [lo..hi] for linear GIC quarantine/stop-spis scale tests.
+(def- mk-spi-range ((i i64) (hi i64) (acc (list i64))) -> (list i64)
+  (if (fx> i hi) (reverse acc) (mk-spi-range (fx+ i 1) hi (cons i acc))))
+
+;; Repeat byte chunk s n times into a single string for FDT O(N) property scale regressions.
+(def- rep-bytes-fdt ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-bytes-fdt s (fx- n 1) (strbuf-push-str! sb s))))
+
+;; Verify linear O(N) FDT property/IRQ/rsvmap vector fills and O(N) GIC 988-SPI quarantine/stop-spis paths.
+(def- test-fdt-gic-linear-vec-seals ((st (pair i64 i64))) -> (pair i64 i64) !io
+  (let* ((cell (cat (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 7)))
+         (u32-blob (rep-bytes-fdt cell 16384 (strbuf-new 65536)))
+         (slist (rep-bytes-fdt (cat "a" (bytes-byte 0)) 16384 (strbuf-new 32768)))
+         (spis (mk-spi-range 32 1019 nil))
+         (u32-ok (match (fdt/fdt-prop-u32-vec u32-blob)
+                   ((res/Ok vs) (and (fx= (len vs) 16384) (fx= (at vs 0) 7) (fx= (at vs 16383) 7)))
+                   ((res/Err _) nil)))
+         (str-ok (match (fdt/fdt-prop-str-list slist)
+                   ((res/Ok vs) (and (fx= (len vs) 16384) (equal (at vs 0) "a") (equal (at vs 16383) "a")))
+                   ((res/Err _) nil)))
+         (q-ok (match (gic/gic-quarantine-stop-spis spis 1019)
+                 ((res/Ok ops) (fx= (length ops) 1977))
+                 ((res/Err _) nil)))
+         (st0 (gic/gic-stop-spis-begin spis 1019 10))
+         (step0 (gic/gic-stop-spis-step st0 (ht/EvStart)))
+         (st-ok (and (not (ht/drvstep-done step0)) (fx= (length (ht/drvstep-ops step0)) 990))))
+    (chk st (and u32-ok str-ok q-ok st-ok)
+         "fdt/gic: linear O(N) u32-vec/str-list decoding (16384 entries) and 988-SPI quarantine/stop-spis")))
+
 ;; Run all ahal-5 firmware-table, PCIe, IOMMU and Arm64 platform tests and exit non-zero on any failure.
 (def xa-cli-main () -> i64 (!io !fs !exec)
   (let* ((s0 (cons 0 0))
@@ -5350,7 +5379,8 @@
                      "pci: bar-size/flr/sbr transducers fail closed ERR_STATE on short DrvState words")))
          (s36 (test-fdt-acpi-scale-and-overlap s35))
          (s37 (test-pci-iommu-scale-and-seals s36))
-         (passed (car s37))
-         (failed (cdr s37)))
+         (s38 (test-fdt-gic-linear-vec-seals s37))
+         (passed (car s38))
+         (failed (cdr s38)))
     (print (cat "[ahal-5-platform] passed=" (str passed) " failed=" (str failed)))
     (if (fx= failed 0) 0 1)))

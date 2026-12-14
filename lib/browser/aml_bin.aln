@@ -881,23 +881,22 @@
           ((fx> (fx+ d 1) max-d) (res/Err "ERR_LIMIT: NODE tree depth exceeds max_depth"))
           (t (check-bfs-depths raws (fx+ i 1) nc max-d (fill-bfs-child-depths depths (rawnode-fc r) cc (fx+ d 1))))))))
 
-  ;; Gather built children nodes[fc .. fc+rem) into a list in left-to-right order.
-  (def- gather-built-kids ((nodes (vec ast/AmlNode)) (fc i64) (rem i64) (acc (list ast/AmlNode))) -> (list ast/AmlNode)
-    (if (fx<= rem 0) acc
-      (gather-built-kids nodes fc (fx- rem 1) (cons (at nodes (fx+ fc (fx- rem 1))) acc))))
-
-  ;; Bottom-up BFS reconstruction from nc-1 down to 0 (every child index > parent index, O(1) stack on Wasm32).
-  (def- build-tree-rev ((raws (vec RawNode)) (i i64) (nodes (vec ast/AmlNode))) -> ast/AmlNode
+  ;; Bottom-up BFS reconstruction from nc-1 down to 0 in O(N) via affine !vec (O(1) stack on Wasm32).
+  (def- build-tree-rev ((raws (vec RawNode)) (i i64) (k i64) (ch (list ast/AmlNode)) (nodes (!vec ast/AmlNode))) -> ast/AmlNode
     (if (fx< i 0)
       (at nodes 0)
-      (let* ((r (at raws i))
-             (ch (if (fx= (rawnode-cc r) 0) nil (gather-built-kids nodes (rawnode-fc r) (rawnode-cc r) nil)))
-             (nd (ast/make-amlnode (rawnode-kind r) (rawnode-flags r) (rawnode-style-id r)
-                   (rawnode-action-id r) (rawnode-text r) (rawnode-aux-a r) (rawnode-aux-b r)
-                   (rawnode-props r) ch)))
-        (build-tree-rev raws (fx- i 1) (vec-set nodes i nd)))))
+      (let ((r (at raws i)))
+        (if (fx> k 0)
+          (let ((c (at nodes (fx+ (rawnode-fc r) (fx- k 1)))))
+            (build-tree-rev raws i (fx- k 1) (cons c ch) nodes))
+          (let* ((nd (ast/make-amlnode (rawnode-kind r) (rawnode-flags r) (rawnode-style-id r)
+                       (rawnode-action-id r) (rawnode-text r) (rawnode-aux-a r) (rawnode-aux-b r)
+                       (rawnode-props r) ch))
+                 ((n1 (!vec ast/AmlNode)) (vec-set nodes i nd))
+                 (ni (fx- i 1)))
+            (build-tree-rev raws ni (if (fx>= ni 0) (rawnode-cc (at raws ni)) 0) nil n1))))))
 
-  ;; Reconstruct AmlNode tree from validated flat BFS RawNode vector with strict max_depth enforcement (O(1) stack).
+  ;; Reconstruct AmlNode tree from validated flat BFS RawNode vector with strict max_depth enforcement (O(N), O(1) stack).
   (def- build-tree ((raws (vec RawNode)) (idx i64) (depth i64) (max-depth i64)) -> (res/Result ast/AmlNode str)
     (let ((nc (len raws)))
       (cond
@@ -908,8 +907,9 @@
            (match (check-bfs-depths raws idx nc max-depth depths)
              ((res/Err e) (res/Err e))
              ((res/Ok _)
-              (let ((dummy (ast/make-amlnode 0 0 0 0 "" 0 0 nil nil)))
-                (res/Ok (build-tree-rev raws (fx- nc 1) (vec-make nc dummy)))))))))))
+              (let ((dummy (ast/make-amlnode 0 0 0 0 "" 0 0 nil nil))
+                    (last-i (fx- nc 1)))
+                (res/Ok (build-tree-rev raws last-i (rawnode-cc (at raws last-i)) nil (vec-make nc dummy)))))))))))
 
   ;; Decode ACTN section and run mandatory static bytecode verification.
   (def- decode-fields-loop ((buf str) (pos i64) (rem i64) (strs (vec str)) (acc (list ast/AmlStateField)))

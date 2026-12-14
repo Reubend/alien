@@ -463,7 +463,8 @@
         ((res/Err e) (res/Err e))
         ((res/Ok pr) (parse-alt-more s (cdr pr) n d start (car pr))))))
 
-  (def- list-to-inst-vec ((xs (list RxInst)) (i i64) (v (vec RxInst))) -> (vec RxInst)
+  ;; Fill pre-allocated affine !vec from instruction list in O(n).
+  (def- list-to-inst-vec ((xs (list RxInst)) (i i64) (v (!vec RxInst))) -> (vec RxInst)
     (if (null xs) v (list-to-inst-vec (cdr xs) (fx+ i 1) (vec-set v i (car xs)))))
 
   ;; Compile pattern + flags into bounded Pike VM RxProg; validates UTF-8 and vs/sec-regex-compile-ok.
@@ -565,144 +566,114 @@
   ;; Pike VM thread: current pc and 18 capture slots (s0,e0 .. s8,e8).
   (struct PikeTh (pc i64) (slots (vec i64)))
 
-  ;; Build unanchored program by prepending [Split(2, 1), AnyCp] shifted by +2 (total <= 130 insts).
-  (def- build-search-vec ((v (vec RxInst)) (i i64) (n i64) (out (vec RxInst))) -> (vec RxInst)
-    (if (fx>= i n) out
-      (build-search-vec v (fx+ i 1) n (vec-set out (fx+ i 2) (shift-inst (at v i) 2)))))
-
+  ;; Build unanchored program by prepending 3 insts: 0:Split(3,1), 1:AnyCp, 2:Jmp(0), 3..body(+3) in O(n) via !vec.
   (def- make-search-insts ((p RxProg)) -> (vec RxInst)
     (let* ((v (rxprog-insts p))
            (n (len v))
-           (out0 (vec-make (fx+ n 2) (make-rxinst 0 0 0 "" nil)))
-           (out1 (vec-set (vec-set out0 0 (make-rxinst 5 2 1 "" nil)) 1 (make-rxinst 3 0 0 "" nil)))
-           ;; Op 1 (AnyCp) naturally falls through to pc=2? No, after consuming 1 cp we want to loop back to pc=0!
-           ;; Use 3 prefix insts: 0:Split(3,1), 1:AnyCp, 2:Jmp(0), 3..body(+3).
-           (o0 (vec-make (fx+ n 3) (make-rxinst 0 0 0 "" nil)))
-           (o1 (vec-set (vec-set (vec-set o0 0 (make-rxinst 5 3 1 "" nil))
-                                 1 (make-rxinst 3 0 0 "" nil))
-                        2 (make-rxinst 6 0 0 "" nil))))
+           ((o0 (!vec RxInst)) (vec-make (fx+ n 3) (make-rxinst 0 0 0 "" nil)))
+           ((o1 (!vec RxInst)) (vec-set (vec-set (vec-set o0 0 (make-rxinst 5 3 1 "" nil))
+                                                 1 (make-rxinst 3 0 0 "" nil))
+                                        2 (make-rxinst 6 0 0 "" nil))))
       (build-search-vec3 v 0 n o1)))
 
-  (def- build-search-vec3 ((v (vec RxInst)) (i i64) (n i64) (out (vec RxInst))) -> (vec RxInst)
+  ;; Shift and copy NFA instructions into pre-allocated affine !vec in O(n).
+  (def- build-search-vec3 ((v (vec RxInst)) (i i64) (n i64) (out (!vec RxInst))) -> (vec RxInst)
     (if (fx>= i n) out
       (build-search-vec3 v (fx+ i 1) n (vec-set out (fx+ i 3) (shift-inst (at v i) 3)))))
 
-  ;; Add thread at `pc` with insertion-time dedup via `seen[pc] == gen` (guarantees <= 1 thread per state!).
-  ;; Uses an explicit stack (list PikeTh) for 100% tail-recursive epsilon closure in leftmost-first priority order.
-  (struct EpsSt (threads (list PikeTh)) (seen (vec i64)) (steps i64) (budget-hit bool))
-
+  ;; True iff byte offset `pos` is at beginning of string or line (in multiline mode).
   (def- at-bol? ((s str) (pos i64) (ml bool)) -> bool
     (or (fx= pos 0) (and ml (fx> pos 0) (fx= (byte s (fx- pos 1)) 10))))
 
+  ;; True iff byte offset `pos` is at end of string or line (in multiline mode).
   (def- at-eol? ((s str) (pos i64) (n i64) (ml bool)) -> bool
     (or (fx= pos n) (and ml (fx< pos n) (fx= (byte s pos) 10))))
 
-  (def- eps-loop ((iv (vec RxInst)) (stk (list PikeTh)) (s str) (pos i64) (n i64) (ml bool)
-                  (gen i64) (max-steps i64) (es EpsSt)) -> EpsSt
+  ;; Unified single-pass Pike VM loop (epsilon closure + frontier step + UTF-8 scan) with zero-copy affine `seen !i64-vec`.
+  ;; Invariant: while `estk` is non-empty we drain epsilon transitions into `nths` at position `epos` with mark `egen`;
+  ;; when `estk` is empty and `ths` is non-empty we consume one frontier thread against `(cp, w)` at `pos`;
+  ;; when both are empty we advance `pos` to `epos` and decode the next UTF-8 code point.
+  (def- pike-vm-go ((iv (vec RxInst)) (s str) (n i64) (ic bool) (ml bool) (max-steps i64)
+                    (pos i64) (w i64) (cp i64) (epos i64) (egen i64)
+                    (estk (list PikeTh)) (ths (list PikeTh)) (nths (list PikeTh))
+                    (seen !i64-vec) (steps i64) (best (? (vec i64))) (eof-done bool))
+      -> (res/Result (pair (? (vec i64)) i64) str)
     (cond
-      ((null stk) es)
-      ((fx>= (epsst-steps es) max-steps)
-       (make-epsst (epsst-threads es) (epsst-seen es) (epsst-steps es) t))
-      (t
-       (let* ((th (car stk)) (rest (cdr stk)) (pc (piketh-pc th)) (sn (epsst-seen es)))
-         (if (or (fx< pc 0) (fx>= pc (len iv)) (fx= (at sn pc) gen))
-           (eps-loop iv rest s pos n ml gen max-steps es)
-           (let* ((sn1 (vec-set sn pc gen))
-                  (st1 (fx+ (epsst-steps es) 1))
+      ((fx>= steps max-steps) (res/Err "RangeError: RegExp step limit exceeded"))
+      ((not (null estk))
+       (let* ((th (car estk)) (rest (cdr estk)) (pc (piketh-pc th)))
+         (if (or (fx< pc 0) (fx>= pc (len iv)) (fx= (i64-vec-ref seen pc) egen))
+           (pike-vm-go iv s n ic ml max-steps pos w cp epos egen rest ths nths seen steps best eof-done)
+           (let* (((sn1 !i64-vec) (i64-vec-set seen pc egen))
+                  (st1 (fx+ steps 1))
                   (ins (at iv pc)) (op (rxinst-op ins)))
              (cond
                ((fx= op 6) ;; Jmp
-                (eps-loop iv (cons (make-piketh (rxinst-a ins) (piketh-slots th)) rest) s pos n ml gen max-steps
-                          (make-epsst (epsst-threads es) sn1 st1 nil)))
+                (pike-vm-go iv s n ic ml max-steps pos w cp epos egen
+                            (cons (make-piketh (rxinst-a ins) (piketh-slots th)) rest) ths nths sn1 st1 best eof-done))
                ((fx= op 5) ;; Split(a, b): push b then a so a runs FIRST (leftmost-first priority!)
                 (let ((sl (piketh-slots th)))
-                  (eps-loop iv (cons (make-piketh (rxinst-a ins) sl)
-                                     (cons (make-piketh (rxinst-b ins) sl) rest))
-                            s pos n ml gen max-steps (make-epsst (epsst-threads es) sn1 st1 nil))))
+                  (pike-vm-go iv s n ic ml max-steps pos w cp epos egen
+                              (cons (make-piketh (rxinst-a ins) sl) (cons (make-piketh (rxinst-b ins) sl) rest))
+                              ths nths sn1 st1 best eof-done)))
                ((fx= op 7) ;; Save(slot)
                 (let* ((sl (piketh-slots th)) (k (rxinst-a ins))
-                       (sl1 (if (and (fx>= k 0) (fx< k (len sl))) (vec-set sl k pos) sl)))
-                  (eps-loop iv (cons (make-piketh (fx+ pc 1) sl1) rest) s pos n ml gen max-steps
-                            (make-epsst (epsst-threads es) sn1 st1 nil))))
+                       (sl1 (if (and (fx>= k 0) (fx< k (len sl))) (vec-set sl k epos) sl)))
+                  (pike-vm-go iv s n ic ml max-steps pos w cp epos egen
+                              (cons (make-piketh (fx+ pc 1) sl1) rest) ths nths sn1 st1 best eof-done)))
                ((fx= op 8) ;; Bol
-                (let ((stk1 (if (at-bol? s pos ml) (cons (make-piketh (fx+ pc 1) (piketh-slots th)) rest) rest)))
-                  (eps-loop iv stk1 s pos n ml gen max-steps (make-epsst (epsst-threads es) sn1 st1 nil))))
+                (let ((ek1 (if (at-bol? s epos ml) (cons (make-piketh (fx+ pc 1) (piketh-slots th)) rest) rest)))
+                  (pike-vm-go iv s n ic ml max-steps pos w cp epos egen ek1 ths nths sn1 st1 best eof-done)))
                ((fx= op 9) ;; Eol
-                (let ((stk1 (if (at-eol? s pos n ml) (cons (make-piketh (fx+ pc 1) (piketh-slots th)) rest) rest)))
-                  (eps-loop iv stk1 s pos n ml gen max-steps (make-epsst (epsst-threads es) sn1 st1 nil))))
-               ((fx= op 10) ;; ClearSlots(lo, hi) on repetition entry
-                (let* ((sl (piketh-slots th))
-                       (sl1 (clear-slots-go sl (rxinst-a ins) (rxinst-b ins))))
-                  (eps-loop iv (cons (make-piketh (fx+ pc 1) sl1) rest) s pos n ml gen max-steps
-                            (make-epsst (epsst-threads es) sn1 st1 nil))))
-               (t ;; Consuming op (Char/Any/Class) or Match(0): retain in active frontier in priority order
-                (eps-loop iv rest s pos n ml gen max-steps
-                          (make-epsst (cons th (epsst-threads es)) sn1 st1 nil))))))))))
-
-  ;; Step current frontier threads over one UTF-8 code point `cp` (width `w`) at `pos`, advancing to `pos + w`.
-  ;; Stops accepting lower-priority threads once a Match(0) thread is encountered (Pike leftmost-first!).
-  (def- step-frontier-go ((iv (vec RxInst)) (ths (list PikeTh)) (s str) (pos i64) (n i64) (w i64) (cp i64)
-                          (ic bool) (ml bool) (next-gen i64) (max-steps i64)
-                          (best (? (vec i64))) (es EpsSt)) -> (pair (? (vec i64)) EpsSt)
-    (cond
-      ((or (null ths) (epsst-budget-hit es)) (cons best es))
-      (t
-       (let* ((th (car ths)) (pc (piketh-pc th)) (ins (at iv pc)) (op (rxinst-op ins)))
+                (let ((ek1 (if (at-eol? s epos n ml) (cons (make-piketh (fx+ pc 1) (piketh-slots th)) rest) rest)))
+                  (pike-vm-go iv s n ic ml max-steps pos w cp epos egen ek1 ths nths sn1 st1 best eof-done)))
+               ((fx= op 10) ;; ClearSlots(lo, hi)
+                (let ((sl1 (clear-slots-go (piketh-slots th) (rxinst-a ins) (rxinst-b ins))))
+                  (pike-vm-go iv s n ic ml max-steps pos w cp epos egen
+                              (cons (make-piketh (fx+ pc 1) sl1) rest) ths nths sn1 st1 best eof-done)))
+               (t ;; Consuming op (Char/Any/Class) or Match(0): keep in next frontier
+                (pike-vm-go iv s n ic ml max-steps pos w cp epos egen
+                            rest ths (cons th nths) sn1 st1 best eof-done)))))))
+      ((not (null ths))
+       (let* ((th (car ths)) (rest (cdr ths)) (pc (piketh-pc th)) (ins (at iv pc)) (op (rxinst-op ins)))
          (cond
            ((fx= op 0)
             ;; Leftmost-first match found! Drop all lower-priority threads in current frontier.
-            (cons (piketh-slots th) es))
+            (if eof-done
+              (res/Ok (cons (piketh-slots th) steps))
+              (pike-vm-go iv s n ic ml max-steps pos w cp epos egen nil nil nths seen steps (piketh-slots th) nil)))
            ((fx<= w 0)
-            ;; At EOF: only Match(0) can succeed; keep scanning higher-priority frontier for Match.
-            (step-frontier-go iv (cdr ths) s pos n w cp ic ml next-gen max-steps best es))
+            (pike-vm-go iv s n ic ml max-steps pos w cp epos egen nil rest nths seen steps best eof-done))
            (t
             (let* ((cs-cost (if (fx= op 4) (fx+ 1 (fxshr (len (rxinst-cs ins)) 2)) 0))
-                   (st1 (fx+ (epsst-steps es) cs-cost))
-                   (es-c (make-epsst (epsst-threads es) (epsst-seen es) st1 (fx>= st1 max-steps))))
-              (if (epsst-budget-hit es-c) (cons best es-c)
+                   (st1 (fx+ steps cs-cost)))
+              (if (fx>= st1 max-steps)
+                (res/Err "RangeError: RegExp step limit exceeded")
                 (let ((ok (cond
-                            ((fx= op 3) t) ;; AnyCp (matches \n too)
-                            ((fx= op 2) (not (fx= cp 10))) ;; '.' excludes \n
+                            ((fx= op 3) t)
+                            ((fx= op 2) (not (fx= cp 10)))
                             ((fx= op 1) (if ic (fx= (ascii-lo cp) (ascii-lo (rxinst-a ins))) (fx= cp (rxinst-a ins))))
                             ((fx= op 4) (let ((h (match-cs-go (rxinst-cs ins) 0 (len (rxinst-cs ins)) cp ic)))
                                           (if (rxinst-neg ins) (not h) h)))
                             (t nil))))
                   (if (not ok)
-                    (step-frontier-go iv (cdr ths) s pos n w cp ic ml next-gen max-steps best es-c)
-                    (let ((es1 (eps-loop iv (list (make-piketh (fx+ pc 1) (piketh-slots th)))
-                                         s (fx+ pos w) n ml next-gen max-steps es-c)))
-                      (step-frontier-go iv (cdr ths) s pos n w cp ic ml next-gen max-steps best es1))))))))))))
-
-  ;; Main Pike VM code-point scan loop from `pos` through `n`.
-  (def- pike-scan-go ((iv (vec RxInst)) (ths (list PikeTh)) (s str) (pos i64) (n i64)
-                      (ic bool) (ml bool) (gen i64) (max-steps i64) (seen (vec i64))
-                      (steps i64) (best (? (vec i64)))) -> (res/Result (pair (? (vec i64)) i64) str)
-    (cond
-      ((fx>= steps max-steps) (res/Err "RangeError: RegExp step limit exceeded"))
-      ((null ths) (res/Ok (cons best steps)))
-      ((fx>= pos n)
-       ;; Terminal EOF check over current frontier (charges EOF step).
-       (let* ((r (step-frontier-go iv ths s pos n 0 0 ic ml (fx+ gen 1) max-steps best
-                                   (make-epsst nil seen (fx+ steps 1) nil)))
-              (es1 (cdr r)))
-         (if (epsst-budget-hit es1) (res/Err "RangeError: RegExp step limit exceeded")
-           (res/Ok (cons (car r) (epsst-steps es1))))))
+                    (pike-vm-go iv s n ic ml max-steps pos w cp epos egen nil rest nths seen st1 best nil)
+                    (pike-vm-go iv s n ic ml max-steps pos w cp epos egen
+                                (list (make-piketh (fx+ pc 1) (piketh-slots th))) rest nths seen st1 best nil)))))))))
+      (eof-done (res/Ok (cons best steps)))
+      ((null nths) (res/Ok (cons best steps)))
+      ((fx>= epos n)
+       (pike-vm-go iv s n ic ml max-steps epos 0 0 epos (fx+ egen 1) nil (reverse nths) nil seen (fx+ steps 1) best t))
       (t
-       (let ((w (rx-utf8-cp-len s pos n)))
-         (if (fx<= w 0) (res/Err "RangeError: invalid UTF-8 offset in RegExp scan")
-           (let* ((cp (decode-cp s pos w))
-                  (r (step-frontier-go iv ths s pos n w cp ic ml (fx+ gen 1) max-steps best
-                                       (make-epsst nil seen steps nil)))
-                  (best1 (car r)) (es1 (cdr r)))
-             (if (epsst-budget-hit es1) (res/Err "RangeError: RegExp step limit exceeded")
-               (let ((next-ths (reverse (epsst-threads es1))))
-                 (if (and (null next-ths) (not (null best1)))
-                   (res/Ok (cons best1 (epsst-steps es1)))
-                   (pike-scan-go iv next-ths s (fx+ pos w) n ic ml (fx+ gen 1) max-steps
-                                 (epsst-seen es1) (epsst-steps es1) best1))))))))))
+       (let ((nw (rx-utf8-cp-len s epos n)))
+         (if (fx<= nw 0)
+           (res/Err "RangeError: invalid UTF-8 offset in RegExp scan")
+           (let ((ncp (decode-cp s epos nw)))
+             (pike-vm-go iv s n ic ml max-steps epos nw ncp (fx+ epos nw) (fx+ egen 1)
+                         nil (reverse nths) nil seen steps best nil)))))))
 
-  ;; Build groups vector from slots vector.
-  (def- build-groups-go ((sl (vec i64)) (i i64) (ng i64) (out (vec (pair i64 i64)))) -> (vec (pair i64 i64))
+  ;; Build groups vector from slots vector in O(ng) via affine !vec.
+  (def- build-groups-go ((sl (vec i64)) (i i64) (ng i64) (out (!vec (pair i64 i64)))) -> (vec (pair i64 i64))
     (if (fx> i ng) out
       (build-groups-go sl (fx+ i 1) ng (vec-set out i (cons (at sl (fx* i 2)) (at sl (fx+ (fx* i 2) 1)))))))
 
@@ -714,21 +685,18 @@
        (res/Err "RangeError: RegExp offset is not a UTF-8 code-point boundary"))
       (t
        (let* ((nst (len iv))
-              (seen0 (vec-make nst 0))
-              (slots0 (vec-make (fx* (fx+ (RX-MAX-GROUPS) 1) 2) -1))
-              (es0 (eps-loop iv (list (make-piketh 0 slots0)) s from n (rxprog-multiline p) 1 rem-budget
-                             (make-epsst nil seen0 0 nil))))
-         (if (epsst-budget-hit es0) (res/Err "RangeError: RegExp step limit exceeded")
-           (match (pike-scan-go iv (reverse (epsst-threads es0)) s from n (rxprog-icase p) (rxprog-multiline p)
-                                1 rem-budget (epsst-seen es0) (epsst-steps es0) nil)
-             ((res/Err e) (res/Err e))
-             ((res/Ok pr)
-              (let ((bsl (car pr)) (stps (cdr pr)))
-                (if (null bsl)
-                  (res/Ok (make-rxmatch nil -1 -1 (vec) stps))
-                  (let* ((ng (rxprog-ngroups p))
-                         (gs (build-groups-go bsl 0 ng (vec-make (fx+ ng 1) (cons -1 -1)))))
-                    (res/Ok (make-rxmatch t (at bsl 0) (at bsl 1) gs stps))))))))))))
+              (slots0 (vec-make (fx* (fx+ (RX-MAX-GROUPS) 1) 2) -1)))
+         (match (pike-vm-go iv s n (rxprog-icase p) (rxprog-multiline p) rem-budget
+                            from 0 0 from 1 (list (make-piketh 0 slots0)) nil nil
+                            (i64-vec-make nst 0) 0 nil nil)
+           ((res/Err e) (res/Err e))
+           ((res/Ok pr)
+            (let ((bsl (car pr)) (stps (cdr pr)))
+              (if (null bsl)
+                (res/Ok (make-rxmatch nil -1 -1 (vec) stps))
+                (let* ((ng (rxprog-ngroups p))
+                       (gs (build-groups-go bsl 0 ng (vec-make (fx+ ng 1) (cons -1 -1)))))
+                  (res/Ok (make-rxmatch t (at bsl 0) (at bsl 1) gs stps)))))))))))
 
   ;; Execute single linear-time Pike VM search on `s` starting at UTF-8 byte offset `from` under `rem-budget`.
   (def rx-exec-from ((p RxProg) (s str) (from i64) (rem-budget i64)) -> (res/Result RxMatch str)

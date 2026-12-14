@@ -400,23 +400,30 @@
   (def- indent-str ((n i64) (sb !strbuf)) -> str
     (if (fx<= n 0) (strbuf-to-str sb) (indent-str (fx- n 1) (strbuf-push-str! sb "  "))))
 
-  (def- dump-node-txt! ((sb !strbuf) (nd A11yNode) (depth i64)) -> !strbuf
-    (let* ((ind (indent-str depth (strbuf-new (fxshl depth 1))))
-           (nm-esc (json-esc-loop (a11ynode-name nd) 0 (len (a11ynode-name nd)) (strbuf-new (fx+ (len (a11ynode-name nd)) 8))))
-           (line (cat ind "[" (a11ynode-role-name nd) " #" (str (a11ynode-id nd))
-                      (if (fx> (a11ynode-heading-level nd) 0) (cat " level=" (str (a11ynode-heading-level nd))) "")
-                      (if (a11ynode-focusable nd) " focusable" "")
-                      (if (a11ynode-disabled nd) " disabled" "")
-                      (if (fx> (len nm-esc) 0) (cat " \"" nm-esc "\"") "")
-                      "]\n"))
-           ((s1 !strbuf) (strbuf-push-str! sb line)))
-      (dump-kids-txt! s1 (a11ynode-children nd) (fx+ depth 1))))
+  ;; Push reversed A11yNode children at depth d onto pre-order text dump worklist.
+  (def- push-txt-kids ((rev-cs (list A11yNode)) (d i64) (work (list (pair A11yNode i64))))
+      -> (list (pair A11yNode i64))
+    (if (null rev-cs) work (push-txt-kids (cdr rev-cs) d (cons (cons (car rev-cs) d) work))))
 
-  (def- dump-kids-txt! ((sb !strbuf) (cs (list A11yNode)) (depth i64)) -> !strbuf
-    (if (null cs) sb (dump-kids-txt! (dump-node-txt! sb (car cs) depth) (cdr cs) depth)))
+  ;; Iterative O(1)-stack pre-order text dump (Wasm32 --wasm-compact --wasm-no-tail-call safe at any depth).
+  (def- dump-txt-loop! ((sb !strbuf) (work (list (pair A11yNode i64)))) -> !strbuf
+    (if (null work)
+      sb
+      (let* ((it (car work)) (nd (car it)) (depth (cdr it))
+             (ind (indent-str depth (strbuf-new (fxshl depth 1))))
+             (nm-esc (json-esc-loop (a11ynode-name nd) 0 (len (a11ynode-name nd)) (strbuf-new (fx+ (len (a11ynode-name nd)) 8))))
+             (line (cat ind "[" (a11ynode-role-name nd) " #" (str (a11ynode-id nd))
+                        (if (fx> (a11ynode-heading-level nd) 0) (cat " level=" (str (a11ynode-heading-level nd))) "")
+                        (if (a11ynode-focusable nd) " focusable" "")
+                        (if (a11ynode-disabled nd) " disabled" "")
+                        (if (fx> (len nm-esc) 0) (cat " \"" nm-esc "\"") "")
+                        "]\n"))
+             ((s1 !strbuf) (strbuf-push-str! sb line))
+             (w1 (push-txt-kids (reverse (a11ynode-children nd)) (fx+ depth 1) (cdr work))))
+        (dump-txt-loop! s1 w1))))
 
   (def a11y-tree-to-text ((tree A11yTree)) -> str
-    (strbuf-to-str (dump-node-txt! (strbuf-new 256) (a11ytree-root tree) 0)))
+    (strbuf-to-str (dump-txt-loop! (strbuf-new 256) (list (cons (a11ytree-root tree) 0)))))
 
   ;; Escape JSON string safely (handles quotes, backslashes, and control bytes < 0x20).
   (def- json-esc-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -440,21 +447,35 @@
       (let (((s1 !strbuf) (if (fx> i 0) (strbuf-push-byte! sb 44) sb)))
         (dump-focus-ids! (strbuf-push-str! s1 (str (at fo i))) fo (fx+ i 1) n))))
 
-  (def- dump-node-json! ((sb !strbuf) (nd A11yNode) (budget i64)) -> !strbuf
-    (let* (((s1 !strbuf) (strbuf-push-str! sb (cat "{\"id\":" (str (a11ynode-id nd))
-                                                   ",\"role\":" (json-str (a11ynode-role-name nd))
-                                                   ",\"name\":" (json-str (a11ynode-name nd))
-                                                   ",\"focusable\":" (if (a11ynode-focusable nd) "true" "false")
-                                                   ",\"level\":" (str (a11ynode-heading-level nd))
-                                                   ",\"children\":[")))
-           ((s2 !strbuf) (if (fx<= budget 0) s1 (dump-kids-json! s1 (a11ynode-children nd) t (fx- budget 1)))))
-      (strbuf-push-str! s2 "]}")))
+  ;; Explicit worklist items for O(1)-stack iterative JSON tree serialization.
+  (data A11yJWork
+    (AJNode (nd A11yNode) (rem i64) (first? bool))
+    (AJClose))
 
-  (def- dump-kids-json! ((sb !strbuf) (cs (list A11yNode)) (first? bool) (budget i64)) -> !strbuf
-    (if (null cs)
+  ;; Push reversed A11yNode children onto JSON worklist preserving comma separation.
+  (def- push-json-kids ((rev-cs (list A11yNode)) (rem i64) (work (list A11yJWork))) -> (list A11yJWork)
+    (if (null rev-cs)
+      work
+      (let ((first? (null (cdr rev-cs))))
+        (push-json-kids (cdr rev-cs) rem (cons (AJNode (car rev-cs) rem first?) work)))))
+
+  ;; Iterative O(1)-stack JSON serializer for A11yNode trees (Wasm32 --wasm-no-tail-call safe).
+  (def- dump-json-loop! ((sb !strbuf) (work (list A11yJWork))) -> !strbuf
+    (if (null work)
       sb
-      (let (((s1 !strbuf) (if first? sb (strbuf-push-byte! sb 44))))
-        (dump-kids-json! (dump-node-json! s1 (car cs) budget) (cdr cs) nil budget))))
+      (match (car work)
+        ((AJClose) (dump-json-loop! (strbuf-push-str! sb "]}") (cdr work)))
+        ((AJNode nd rem first?)
+         (let* (((s0 !strbuf) (if first? sb (strbuf-push-byte! sb 44)))
+                ((s1 !strbuf) (strbuf-push-str! s0 (cat "{\"id\":" (str (a11ynode-id nd))
+                                                        ",\"role\":" (json-str (a11ynode-role-name nd))
+                                                        ",\"name\":" (json-str (a11ynode-name nd))
+                                                        ",\"focusable\":" (if (a11ynode-focusable nd) "true" "false")
+                                                        ",\"level\":" (str (a11ynode-heading-level nd))
+                                                        ",\"children\":[")))
+                (w-close (cons (AJClose) (cdr work)))
+                (w-next (if (fx<= rem 0) w-close (push-json-kids (reverse (a11ynode-children nd)) (fx- rem 1) w-close))))
+           (dump-json-loop! s1 w-next))))))
 
   (def a11y-tree-to-json ((tree A11yTree)) -> str
     (let* (((sb0 !strbuf) (strbuf-new 512))
@@ -463,6 +484,6 @@
                                                      ",\"focus_order\":[")))
            ((sb2 !strbuf) (dump-focus-ids! sb1 (a11ytree-focus-order tree) 0 (len (a11ytree-focus-order tree))))
            ((sb3 !strbuf) (strbuf-push-str! sb2 "],\"root\":"))
-           ((sb4 !strbuf) (dump-node-json! sb3 (a11ytree-root tree) 32))
+           ((sb4 !strbuf) (dump-json-loop! sb3 (list (AJNode (a11ytree-root tree) 32 t))))
            ((sb5 !strbuf) (strbuf-push-byte! sb4 125)))
       (strbuf-to-str sb5))))

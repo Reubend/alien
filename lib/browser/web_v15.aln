@@ -244,9 +244,9 @@
   (def- next-set-pos ((v (vec (pair i64 i64))) (i i64) (n i64)) -> i64
     (cond ((fx>= i n) (fx- n 1)) ((fx>= (cdr (at v i)) 0) i) (t (next-set-pos v (fx+ i 1) n))))
 
-  ;; Finalize stop offsets (fill omitted endpoints 0/1000, linearly distribute interior, clamp monotone).
+  ;; Finalize stop offsets in-place via affine !vec (fill omitted endpoints 0/1000, linearly distribute interior, clamp monotone).
   (def- finalize-stops-go ((v (vec (pair i64 i64))) (i i64) (n i64) (prev-p i64)
-                           (out (vec CssGradStop)) (max-a i64)) -> (pair (vec CssGradStop) i64)
+                           (out (!vec CssGradStop)) (max-a i64)) -> (pair (vec CssGradStop) i64)
     (if (fx>= i n) (cons out max-a)
       (let* ((pr (at v i)) (col (car pr)) (p0 (cdr pr))
              (p1 (cond
@@ -262,7 +262,8 @@
              (a (fxand col 255)))
         (finalize-stops-go v (fx+ i 1) n pm (vec-set out i (make-cssgradstop col pm)) (imax max-a a)))))
 
-  (def- list-to-pair-vec ((xs (list (pair i64 i64))) (i i64) (v (vec (pair i64 i64)))) -> (vec (pair i64 i64))
+  ;; Fill pre-allocated affine !vec from stop pairs list in O(n).
+  (def- list-to-pair-vec ((xs (list (pair i64 i64))) (i i64) (v (!vec (pair i64 i64)))) -> (vec (pair i64 i64))
     (if (null xs) v (list-to-pair-vec (cdr xs) (fx+ i 1) (vec-set v i (car xs)))))
 
   ;; Parse CSS linear-gradient(...) or radial-gradient(...) -> (? CssGradient) (fail-closed nil).
