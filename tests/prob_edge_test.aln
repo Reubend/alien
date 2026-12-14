@@ -380,6 +380,37 @@
          (match c11 ((r/Err _) nil) ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 440) (fx> (mc/mcmcchain-accepted ch) 15))))
          (match c256 ((r/Err _) nil) ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 30720) (fx> (mc/mcmcchain-accepted ch) 30)))))))
 
+;; Verifies 8x-unrolled PTW HMC kernels across all mod-8 remainder lanes (d=8, 9, 10, 12, 13, 17, 25) and serial==par parity.
+(def- hmc-8x-rem-and-par-ok? () -> bool
+  (let* ((l (p/prob-limits))
+         (o (mc/mcmc-hmc-options 5 24 0.2 3 nil))
+         (d8 (mc/mcmc-hmc wide-target (f64-vec-make 8 0.15) o 31 0 l))
+         (d9 (mc/mcmc-hmc wide-target (f64-vec-make 9 0.15) o 32 0 l))
+         (d12 (mc/mcmc-hmc wide-target (f64-vec-make 12 0.15) o 33 0 l))
+         (d13 (mc/mcmc-hmc wide-target (f64-vec-make 13 0.15) o 34 0 l))
+         (d17 (mc/mcmc-hmc wide-target (f64-vec-make 17 0.15) o 35 0 l))
+         (d25 (mc/mcmc-hmc wide-target (f64-vec-make 25 0.12) o 36 0 l))
+         (starts (vec (f64-vec-make 10 0.1) (f64-vec-make 10 -0.1)))
+         (ser (mc/mcmc-hmc-serial wide-target starts o 37 l))
+         (par (mc/mcmc-hmc-par wide-target starts o 37 l)))
+    (and (match d8 ((r/Err _) nil) ((r/Ok ch) (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 192)))
+         (match d9 ((r/Err _) nil) ((r/Ok ch) (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 216)))
+         (match d12 ((r/Err _) nil) ((r/Ok ch) (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 288)))
+         (match d13 ((r/Err _) nil) ((r/Ok ch) (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 312)))
+         (match d17 ((r/Err _) nil) ((r/Ok ch) (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 408)))
+         (match d25 ((r/Err _) nil) ((r/Ok ch) (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 600)))
+         (match ser
+           ((r/Err _) nil)
+           ((r/Ok cs)
+            (match par
+              ((r/Err _) nil)
+              ((r/Ok cp)
+               (let ((s0 (at cs 0)) (p0 (at cp 0)) (s1 (at cs 1)) (p1 (at cp 1)))
+                 (and (fx= (mc/mcmcchain-accepted s0) (mc/mcmcchain-accepted p0))
+                      (fx= (mc/mcmcchain-accepted s1) (mc/mcmcchain-accepted p1))
+                      (equal (mc/mcmcchain-draws s0) (mc/mcmcchain-draws p0))
+                      (equal (mc/mcmcchain-draws s1) (mc/mcmcchain-draws p1)))))))))))
+
 ;; Runs every invalid trial under a pure compilation; any raise fails the enclosing process.
 (def main () -> str
   (let ((review (main-review)))
@@ -398,6 +429,7 @@
       ((not (hmc-wide-chunk-ok?)) "hmc wide-chunk arena regression")
       ((not (hmc-fused-boundaries-ok?)) "hmc fused leapfrog boundary regression")
       ((not (hmc-ptw-rem-and-256d-ok?)) "hmc PTW remainder and 256-D GC64K regression")
+      ((not (hmc-8x-rem-and-par-ok?)) "hmc 8x remainder and serial==par regression")
       ((or (fx< (len review) 14) (not (equal (sub review 0 14) "PROB_REVIEW_OK"))) review)
       (t (let ((done (fuzz 0 60000 (rng/rng-from-seed 9037021))))
            (if (fx= done 60000) "PROB_EDGE_OK 60000 invalid trials; 0 raises"

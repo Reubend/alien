@@ -65,11 +65,11 @@
   (defmacro u64->rng (s)
     `(rng/make-proprng (u64->fx (u64-shr ,s 32)) (u64->fx (u64-and ,s 4294967295))))
 
-  ;; Packs compile-time u64 IEEE-754 word literals into one immutable .rodata bytes table.
+  ;; Packs compile-time u64/f64 IEEE-754 word literals into one immutable .rodata bytes table.
   (defmacro hmc-pack-words (&rest ws)
     (let ((pack (lambda (self ws acc)
                   (if (null ws) (bytes-concat (reverse acc))
-                    (self self (cdr ws) (cons (bytes-u64 (car ws)) acc))))))
+                    (self self (cdr ws) (cons (bytes-u64 (if (f64p (car ws)) (f64->bits (car ws)) (car ws))) acc))))))
       (pack pack ws nil)))
 
   ;; Compile-time .rodata log prefix [0..511] (256 intervals [1/c_i, ln(c_i)]).
@@ -190,7 +190,8 @@
       13848146212715761577 13601541219342059563 13848536419888771912 13601776398628901933 13848747740613028723 13602011577915744303 13848942844199533891 13602246757202586673 13849137947786039058 13602481936489429043 13849333051372544226 13602717115776271413 13849528154959049393 13602952295063113783 13849723258545554561 13603187474349956153
       13849918362132059728 13603422653636798523 13850113465718564896 13603657832923640893 13850308569305070063 13603893012210483263 13850503672891575230 13604128191497325633 13850698776478080398 13604363370784168003 13850893880064585565 13604598550071010373 13851088983651090733 13604833729357852743 13851284087237595900 13605068908644695113
       13851479190824101068 13605304087931537483 13851674294410606235 13605456870752324134 13851869397997111403 13605574460395745319 13852064501583616570 13605692050039166504 13852259605170121738 13605809639682587689 13852454708756626905 13605927229326008874 13852649812343132073 13606044818969430059 13852844915929637240 13606162408612851244
-      13853040019516142408 13606279998256272429 13853153788447146636 13606397587899693614 13853251340240399219 13606515177543114799 13853348892033651803 13606632767186535984 13853446443826904387 13606750356829957169 13853543995620156970 13606867946473378354 13853641547413409554 13606985536116799539 13853739099206662138 13607103125760220724))
+      13853040019516142408 13606279998256272429 13853153788447146636 13606397587899693614 13853251340240399219 13606515177543114799 13853348892033651803 13606632767186535984 13853446443826904387 13606750356829957169 13853543995620156970 13606867946473378354 13853641547413409554 13606985536116799539 13853739099206662138 13607103125760220724
+      0.008333333333333333 -0.16666666666666666 0.041666666666666664))
 
   ;; Combined 13 KiB L1-resident read-only math table literal (zero runtime build cost or allocation).
   (defmacro hmc-mtab-lit ()
@@ -211,15 +212,15 @@
                        (f64+ (f64+ (bytes-f64-at ,tab (fx+ kidx# 8)) (bytes-f64-at ,tab (fx+ idx# 8))) p#))))
        (if (f64< lv# 0.0) lv# 0.0)))
 
-  ;; Direct u64-bit 512-table cos(2*pi*sm64_unit(s)): |h| <= pi/512, fused shift/mask, dying operand on left, bit-exact.
+  ;; Direct u64-bit 512-table cos(2*pi*sm64_unit(s)): |h| <= pi/512, table-resident poly coeffs -> zero XMM spills, bit-exact.
   (defmacro cos-2pi-sm64 (s tab)
     `(let* ((k# (u64- 9007199254740992 (u64-shr (sm64-mix ,s) 11)))
             (j# (fx+ 4096 (u64->fx (u64-and (u64-shr k# 40) 8176))))
             (rem# (fx- (u64->fx (u64-and k# 17592186044415)) 8796093022208))
             (h# (f64* (f64 rem#) 6.975736996017264e-16))
             (h2# (f64* h# h#))
-            (ch# (f64+ (f64* (f64+ (f64* h2# 0.041666666666666664) -0.5) h2#) 1.0))
-            (sh# (f64* (f64+ (f64* (f64+ (f64* h2# 0.008333333333333333) -0.16666666666666666) h2#) 1.0) h#)))
+            (ch# (f64+ (f64* (f64+ (f64* h2# (bytes-f64-at ,tab 13328)) -0.5) h2#) 1.0))
+            (sh# (f64* (f64+ (f64* (f64+ (f64* h2# (bytes-f64-at ,tab 13312)) (bytes-f64-at ,tab 13320)) h2#) 1.0) h#)))
        (f64- (f64* (bytes-f64-at ,tab j#) ch#) (f64* (bytes-f64-at ,tab (fx+ j# 8)) sh#))))
 
   ;; Branchless intra-module cos(2*pi*w) for w in [0, 1]: degree-10 Chebyshev polynomial in z = (w - 0.5)^2 in [0, 0.25]
@@ -329,28 +330,37 @@
     (if (fx>= i n) out
       (store! (f64-vec-set out (fx+ base i) (f64-vec-ref x i)) x base (fx+ i 1) n)))
 
-  ;; PTW-chained 1x tail for per-draw stores (step=1 param keeps loop-opt without lv_ow_lv0 -> chains store-draw-4x!.lambda in M4b!).
+  ;; PTW-chained 1x tail for per-draw stores (step=1 param keeps loop-opt without lv_ow_lv0 -> chains store-draw-8x!.lambda in M4b!).
   (def- store-draw-1x! ((out !f64-vec) (i i64) (x f64-vec) (base i64) (n i64) (step i64)) -> !f64-vec
     (if (fx>= i n)
       (if (fx= n 2147483647) (f64-vec-set out 0 0.0) out)
       (store-draw-1x! (f64-vec-set out (fx+ base i) (f64-vec-ref x i)) (fx+ i step) x base n step)))
 
-  ;; PTW-chained 4x-unrolled per-draw store with inline rem==0/2 & sandwich BCE (zero XMM spills, 0 tail call on n%4==0/2).
-  (def- store-draw-4x! ((out !f64-vec) (i i64) (x f64-vec) (base i64) (n i64)) -> !f64-vec
-    (let ((i3 (fx+ i 3)))
-      (if (fx>= i3 n)
+  ;; PTW-chained 8x-unrolled per-draw store with split 4+4 registers, inline rem==0/2/4 & sandwich BCE (zero XMM spills).
+  (def- store-draw-8x! ((out !f64-vec) (i i64) (x f64-vec) (base i64) (n i64)) -> !f64-vec
+    (let ((i7 (fx+ i 7)))
+      (if (fx>= i7 n)
         (let ((rem (fx- n i)))
           (cond
             ((fx<= rem 0) out)
             ((fx= rem 2)
              (let ((x1 (f64-vec-ref x (fx+ i 1))) (x0 (f64-vec-ref x i)))
                (f64-vec-set (f64-vec-set out (fx+ base (fx+ i 1)) x1) (fx+ base i) x0)))
+            ((fx= rem 4)
+             (let* ((x3 (f64-vec-ref x (fx+ i 3))) (x2 (f64-vec-ref x (fx+ i 2)))
+                    (x1 (f64-vec-ref x (fx+ i 1))) (x0 (f64-vec-ref x i))
+                    ((o1 !f64-vec) (f64-vec-set (f64-vec-set out (fx+ base (fx+ i 3)) x3) (fx+ base (fx+ i 2)) x2)))
+               (f64-vec-set (f64-vec-set o1 (fx+ base (fx+ i 1)) x1) (fx+ base i) x0)))
             (t (store-draw-1x! out i x base n 1))))
-        (let* ((x3 (f64-vec-ref x i3)) (x2 (f64-vec-ref x (fx+ i 2)))
+        (let* ((x7 (f64-vec-ref x i7)) (x6 (f64-vec-ref x (fx+ i 6)))
+               (x5 (f64-vec-ref x (fx+ i 5))) (x4 (f64-vec-ref x (fx+ i 4)))
+               ((o1 !f64-vec) (f64-vec-set (f64-vec-set out (fx+ base i7) x7) (fx+ base (fx+ i 6)) x6))
+               ((o2 !f64-vec) (f64-vec-set (f64-vec-set o1 (fx+ base (fx+ i 5)) x5) (fx+ base (fx+ i 4)) x4))
+               (x3 (f64-vec-ref x (fx+ i 3))) (x2 (f64-vec-ref x (fx+ i 2)))
                (x1 (f64-vec-ref x (fx+ i 1))) (x0 (f64-vec-ref x i))
-               ((o1 !f64-vec) (f64-vec-set (f64-vec-set out (fx+ base i3) x3) (fx+ base (fx+ i 2)) x2))
-               ((o2 !f64-vec) (f64-vec-set (f64-vec-set o1 (fx+ base (fx+ i 1)) x1) (fx+ base i) x0)))
-          (store-draw-4x! o2 (fx+ i 4) x base n)))))
+               ((o3 !f64-vec) (f64-vec-set (f64-vec-set o2 (fx+ base (fx+ i 3)) x3) (fx+ base (fx+ i 2)) x2))
+               ((o4 !f64-vec) (f64-vec-set (f64-vec-set o3 (fx+ base (fx+ i 1)) x1) (fx+ base i) x0)))
+          (store-draw-8x! o4 (fx+ i 8) x base n)))))
 
   ;; Packs loop-invariant HMC chain configuration so hot chain/leapfrog loops stay register-compact.
   (struct HmcCfg (target Target) (n i64) (warm i64) (end i64) (leaps i64) (adapt bool))
@@ -374,10 +384,10 @@
       (let ((x (f64+ (f64* (f64-vec-ref g i) heps) (f64-vec-ref v i))))
         (kick-kinetic-1x v g heps (fx+ i 1) n (f64+ acc (f64* (f64* 0.5 x) x))))))
 
-  ;; 4x-unrolled fused final half-step momentum kick + exact left-to-right kinetic energy (sandwich BCE, inline rem==0/2).
+  ;; 8x-unrolled fused final half-step momentum kick + exact left-to-right kinetic energy (sandwich BCE, inline rem==0/2).
   (def- kick-kinetic ((v &f64-vec) (g f64-vec) (heps f64) (i i64) (n i64) (acc f64)) -> f64
-    (let ((i3 (fx+ i 3)))
-      (if (fx>= i3 n)
+    (let ((i7 (fx+ i 7)))
+      (if (fx>= i7 n)
         (let ((rem (fx- n i)))
           (cond
             ((fx<= rem 0) acc)
@@ -386,16 +396,37 @@
                     (x1 (f64+ (f64* (f64-vec-ref g i1) heps) (f64-vec-ref v i1)))
                     (x0 (f64+ (f64* (f64-vec-ref g i) heps) (f64-vec-ref v i))))
                (f64+ (f64+ acc (f64* (f64* 0.5 x0) x0)) (f64* (f64* 0.5 x1) x1))))
-            (t (kick-kinetic-1x v g heps i n acc))))
-        (let* ((i1 (fx+ i 1)) (i2 (fx+ i 2))
-               (x3 (f64+ (f64* (f64-vec-ref g i3) heps) (f64-vec-ref v i3)))
-               (x2 (f64+ (f64* (f64-vec-ref g i2) heps) (f64-vec-ref v i2)))
-               (x1 (f64+ (f64* (f64-vec-ref g i1) heps) (f64-vec-ref v i1)))
+            ((fx< rem 4) (kick-kinetic-1x v g heps i n acc))
+            (t
+             (let* ((x0 (f64+ (f64* (f64-vec-ref g i) heps) (f64-vec-ref v i)))
+                    (x1 (f64+ (f64* (f64-vec-ref g (fx+ i 1)) heps) (f64-vec-ref v (fx+ i 1))))
+                    (x2 (f64+ (f64* (f64-vec-ref g (fx+ i 2)) heps) (f64-vec-ref v (fx+ i 2))))
+                    (x3 (f64+ (f64* (f64-vec-ref g (fx+ i 3)) heps) (f64-vec-ref v (fx+ i 3))))
+                    (a4 (f64+ (f64+ (f64+ (f64+ acc (f64* (f64* 0.5 x0) x0)) (f64* (f64* 0.5 x1) x1)) (f64* (f64* 0.5 x2) x2))
+                              (f64* (f64* 0.5 x3) x3))))
+               (cond
+                 ((fx= rem 4) a4)
+                 ((fx= rem 6)
+                  (let ((x4 (f64+ (f64* (f64-vec-ref g (fx+ i 4)) heps) (f64-vec-ref v (fx+ i 4))))
+                        (x5 (f64+ (f64* (f64-vec-ref g (fx+ i 5)) heps) (f64-vec-ref v (fx+ i 5)))))
+                    (f64+ (f64+ a4 (f64* (f64* 0.5 x4) x4)) (f64* (f64* 0.5 x5) x5))))
+                 (t (kick-kinetic-1x v g heps (fx+ i 4) n a4)))))))
+        (let* ((x7 (f64+ (f64* (f64-vec-ref g i7) heps) (f64-vec-ref v i7)))
                (x0 (f64+ (f64* (f64-vec-ref g i) heps) (f64-vec-ref v i)))
                (a1 (f64+ acc (f64* (f64* 0.5 x0) x0)))
+               (x1 (f64+ (f64* (f64-vec-ref g (fx+ i 1)) heps) (f64-vec-ref v (fx+ i 1))))
                (a2 (f64+ a1 (f64* (f64* 0.5 x1) x1)))
-               (a3 (f64+ a2 (f64* (f64* 0.5 x2) x2))))
-          (kick-kinetic v g heps (fx+ i 4) n (f64+ a3 (f64* (f64* 0.5 x3) x3)))))))
+               (x2 (f64+ (f64* (f64-vec-ref g (fx+ i 2)) heps) (f64-vec-ref v (fx+ i 2))))
+               (a3 (f64+ a2 (f64* (f64* 0.5 x2) x2)))
+               (x3 (f64+ (f64* (f64-vec-ref g (fx+ i 3)) heps) (f64-vec-ref v (fx+ i 3))))
+               (a4 (f64+ a3 (f64* (f64* 0.5 x3) x3)))
+               (x4 (f64+ (f64* (f64-vec-ref g (fx+ i 4)) heps) (f64-vec-ref v (fx+ i 4))))
+               (a5 (f64+ a4 (f64* (f64* 0.5 x4) x4)))
+               (x5 (f64+ (f64* (f64-vec-ref g (fx+ i 5)) heps) (f64-vec-ref v (fx+ i 5))))
+               (a6 (f64+ a5 (f64* (f64* 0.5 x5) x5)))
+               (x6 (f64+ (f64* (f64-vec-ref g (fx+ i 6)) heps) (f64-vec-ref v (fx+ i 6))))
+               (a7 (f64+ a6 (f64* (f64* 0.5 x6) x6))))
+          (kick-kinetic v g heps (fx+ i 8) n (f64+ a7 (f64* (f64* 0.5 x7) x7)))))))
 
   ;; Cold fallback drift + exact all-finite? check (invoked only when drift-8x! finite-sum pre-screen overflows or sees NaN/Inf).
   (def- drift-check-cold! ((q !f64-vec) (xq f64-vec) (v &f64-vec) (i i64) (n i64) (eps f64)) -> (values f64-vec bool)
@@ -411,11 +442,11 @@
       (let ((qi (f64+ (f64* (f64-vec-ref v i) eps) (f64-vec-ref xq i))))
         (drift-1x! (f64-vec-set q i qi) (fx+ i 1) xq v n eps (f64+ acc qi)))))
 
-  ;; PTW-chained 4x-unrolled fused drift + finite-sum check (i64 i at param 1 -> 100% .lambda PTW, sandwich BCE,
-  ;; inline rem==0/2 for zero tail call on n%4==0/2; returns xq sentinel on rare sum overflow/NaN/Inf).
-  (def- drift-4x! ((q !f64-vec) (i i64) (xq f64-vec) (v &f64-vec) (n i64) (eps f64) (acc f64)) -> f64-vec
-    (let ((i3 (fx+ i 3)))
-      (if (fx>= i3 n)
+  ;; PTW-chained 8x-unrolled fused drift + finite-sum check (split 4+4 regs: zero XMM spills, single sandwich BCE per 8 lanes,
+  ;; inline rem==0/2 for zero tail call on n%8==0/2; returns xq sentinel on rare sum overflow/NaN/Inf).
+  (def- drift-8x! ((q !f64-vec) (i i64) (xq f64-vec) (v &f64-vec) (n i64) (eps f64) (acc f64)) -> f64-vec
+    (let ((i7 (fx+ i 7)))
+      (if (fx>= i7 n)
         (let ((rem (fx- n i)))
           (cond
             ((fx<= rem 0) (if (fin-p acc) q xq))
@@ -424,25 +455,44 @@
                     (q1 (f64+ (f64* (f64-vec-ref v i1) eps) (f64-vec-ref xq i1)))
                     (q0 (f64+ (f64* (f64-vec-ref v i) eps) (f64-vec-ref xq i))))
                (if (fin-p (f64+ acc (f64+ q0 q1))) (f64-vec-set (f64-vec-set q i1 q1) i q0) xq)))
-            (t (drift-1x! q i xq v n eps acc))))
-        (let* ((i1 (fx+ i 1)) (i2 (fx+ i 2))
-               (q3 (f64+ (f64* (f64-vec-ref v i3) eps) (f64-vec-ref xq i3)))
-               (q2 (f64+ (f64* (f64-vec-ref v i2) eps) (f64-vec-ref xq i2)))
-               (q1 (f64+ (f64* (f64-vec-ref v i1) eps) (f64-vec-ref xq i1)))
+            ((fx< rem 4) (drift-1x! q i xq v n eps acc))
+            (t
+             (let* ((q3 (f64+ (f64* (f64-vec-ref v (fx+ i 3)) eps) (f64-vec-ref xq (fx+ i 3))))
+                    (q2 (f64+ (f64* (f64-vec-ref v (fx+ i 2)) eps) (f64-vec-ref xq (fx+ i 2))))
+                    (q1 (f64+ (f64* (f64-vec-ref v (fx+ i 1)) eps) (f64-vec-ref xq (fx+ i 1))))
+                    (q0 (f64+ (f64* (f64-vec-ref v i) eps) (f64-vec-ref xq i)))
+                    ((qn !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set q (fx+ i 3) q3) (fx+ i 2) q2) (fx+ i 1) q1) i q0))
+                    (a4 (f64+ acc (f64+ (f64+ q0 q1) (f64+ q2 q3)))))
+               (cond
+                 ((fx= rem 4) (if (fin-p a4) qn xq))
+                 ((fx= rem 6)
+                  (let ((q5 (f64+ (f64* (f64-vec-ref v (fx+ i 5)) eps) (f64-vec-ref xq (fx+ i 5))))
+                        (q4 (f64+ (f64* (f64-vec-ref v (fx+ i 4)) eps) (f64-vec-ref xq (fx+ i 4)))))
+                    (if (fin-p (f64+ a4 (f64+ q4 q5))) (f64-vec-set (f64-vec-set qn (fx+ i 5) q5) (fx+ i 4) q4) xq)))
+                 (t (drift-1x! qn (fx+ i 4) xq v n eps a4)))))))
+        (let* ((q7 (f64+ (f64* (f64-vec-ref v i7) eps) (f64-vec-ref xq i7)))
+               (q6 (f64+ (f64* (f64-vec-ref v (fx+ i 6)) eps) (f64-vec-ref xq (fx+ i 6))))
+               (q5 (f64+ (f64* (f64-vec-ref v (fx+ i 5)) eps) (f64-vec-ref xq (fx+ i 5))))
+               (q4 (f64+ (f64* (f64-vec-ref v (fx+ i 4)) eps) (f64-vec-ref xq (fx+ i 4))))
+               ((qm !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set q i7 q7) (fx+ i 6) q6) (fx+ i 5) q5) (fx+ i 4) q4))
+               (s1 (f64+ (f64+ q4 q5) (f64+ q6 q7)))
+               (q3 (f64+ (f64* (f64-vec-ref v (fx+ i 3)) eps) (f64-vec-ref xq (fx+ i 3))))
+               (q2 (f64+ (f64* (f64-vec-ref v (fx+ i 2)) eps) (f64-vec-ref xq (fx+ i 2))))
+               (q1 (f64+ (f64* (f64-vec-ref v (fx+ i 1)) eps) (f64-vec-ref xq (fx+ i 1))))
                (q0 (f64+ (f64* (f64-vec-ref v i) eps) (f64-vec-ref xq i)))
-               ((qn !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set q i3 q3) i2 q2) i1 q1) i q0)))
-          (drift-4x! qn (fx+ i 4) xq v n eps (f64+ acc (f64+ (f64+ q0 q1) (f64+ q2 q3))))))))
+               ((qn !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set qm (fx+ i 3) q3) (fx+ i 2) q2) (fx+ i 1) q1) i q0)))
+          (drift-8x! qn (fx+ i 8) xq v n eps (f64+ (f64+ acc (f64+ (f64+ q0 q1) (f64+ q2 q3))) s1))))))
 
-  ;; PTW-chained 1x tail for interior momentum kick (step=1 param keeps loop-opt without lv_ow_lv0 -> chains kick-4x!.lambda in M4b!).
+  ;; PTW-chained 1x tail for interior momentum kick (step=1 param keeps loop-opt without lv_ow_lv0 -> chains kick-8x!.lambda in M4b!).
   (def- kick-1x! ((v !f64-vec) (i i64) (ng f64-vec) (n i64) (step i64) (eps f64)) -> !f64-vec
     (if (fx>= i n)
       (if (fx= n 2147483647) (f64-vec-set v 0 0.0) v)
       (kick-1x! (f64-vec-set v i (f64+ (f64* (f64-vec-ref ng i) eps) (f64-vec-ref v i))) (fx+ i step) ng n step eps)))
 
-  ;; PTW-chained 4x-unrolled interior momentum kick (100% .lambda PTW twin in M4b, zero XMM spills, sandwich BCE, inline rem==0/2).
-  (def- kick-4x! ((v !f64-vec) (i i64) (ng f64-vec) (n i64) (eps f64)) -> !f64-vec
-    (let ((i3 (fx+ i 3)))
-      (if (fx>= i3 n)
+  ;; PTW-chained 8x-unrolled interior momentum kick (split 4+4 regs: zero XMM spills, single sandwich BCE per 8 lanes, inline rem==0/2).
+  (def- kick-8x! ((v !f64-vec) (i i64) (ng f64-vec) (n i64) (eps f64)) -> !f64-vec
+    (let ((i7 (fx+ i 7)))
+      (if (fx>= i7 n)
         (let ((rem (fx- n i)))
           (cond
             ((fx<= rem 0) v)
@@ -451,45 +501,64 @@
                     (v1 (f64+ (f64* (f64-vec-ref ng i1) eps) (f64-vec-ref v i1)))
                     (v0 (f64+ (f64* (f64-vec-ref ng i) eps) (f64-vec-ref v i))))
                (f64-vec-set (f64-vec-set v i1 v1) i v0)))
-            (t (kick-1x! v i ng n 1 eps))))
-        (let* ((i1 (fx+ i 1)) (i2 (fx+ i 2))
-               (v3 (f64+ (f64* (f64-vec-ref ng i3) eps) (f64-vec-ref v i3)))
-               (v2 (f64+ (f64* (f64-vec-ref ng i2) eps) (f64-vec-ref v i2)))
-               (v1 (f64+ (f64* (f64-vec-ref ng i1) eps) (f64-vec-ref v i1)))
-               (v0 (f64+ (f64* (f64-vec-ref ng i) eps) (f64-vec-ref v i)))
-               ((vn !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set v i3 v3) i2 v2) i1 v1) i v0)))
-          (kick-4x! vn (fx+ i 4) ng n eps)))))
+            ((fx< rem 4) (kick-1x! v i ng n 1 eps))
+            (t
+             (let* ((v3 (f64+ (f64* (f64-vec-ref ng (fx+ i 3)) eps) (f64-vec-ref v (fx+ i 3))))
+                    (v2 (f64+ (f64* (f64-vec-ref ng (fx+ i 2)) eps) (f64-vec-ref v (fx+ i 2))))
+                    (v1 (f64+ (f64* (f64-vec-ref ng (fx+ i 1)) eps) (f64-vec-ref v (fx+ i 1))))
+                    (v0 (f64+ (f64* (f64-vec-ref ng i) eps) (f64-vec-ref v i)))
+                    ((vn !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set v (fx+ i 3) v3) (fx+ i 2) v2) (fx+ i 1) v1) i v0)))
+               (cond
+                 ((fx= rem 4) vn)
+                 ((fx= rem 6)
+                  (let ((v5 (f64+ (f64* (f64-vec-ref ng (fx+ i 5)) eps) (f64-vec-ref vn (fx+ i 5))))
+                        (v4 (f64+ (f64* (f64-vec-ref ng (fx+ i 4)) eps) (f64-vec-ref vn (fx+ i 4)))))
+                    (f64-vec-set (f64-vec-set vn (fx+ i 5) v5) (fx+ i 4) v4)))
+                 (t (kick-1x! vn (fx+ i 4) ng n 1 eps)))))))
+        (let* ((v7 (f64+ (f64* (f64-vec-ref ng i7) eps) (f64-vec-ref v i7)))
+               (v6 (f64+ (f64* (f64-vec-ref ng (fx+ i 6)) eps) (f64-vec-ref v (fx+ i 6))))
+               (v5 (f64+ (f64* (f64-vec-ref ng (fx+ i 5)) eps) (f64-vec-ref v (fx+ i 5))))
+               (v4 (f64+ (f64* (f64-vec-ref ng (fx+ i 4)) eps) (f64-vec-ref v (fx+ i 4))))
+               ((vm !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set v i7 v7) (fx+ i 6) v6) (fx+ i 5) v5) (fx+ i 4) v4))
+               (v3 (f64+ (f64* (f64-vec-ref ng (fx+ i 3)) eps) (f64-vec-ref vm (fx+ i 3))))
+               (v2 (f64+ (f64* (f64-vec-ref ng (fx+ i 2)) eps) (f64-vec-ref vm (fx+ i 2))))
+               (v1 (f64+ (f64* (f64-vec-ref ng (fx+ i 1)) eps) (f64-vec-ref vm (fx+ i 1))))
+               (v0 (f64+ (f64* (f64-vec-ref ng i) eps) (f64-vec-ref vm i)))
+               ((vn !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set vm (fx+ i 3) v3) (fx+ i 2) v2) (fx+ i 1) v1) i v0)))
+          (kick-8x! vn (fx+ i 8) ng n eps)))))
 
   ;; PTW-chained 1x tail for Box-Muller + exact left-to-right k0 + initial half-step kick (i64 i at param 1, stores k0 in v[n]).
   (def- refresh-kick-1x! ((v !f64-vec) (i i64) (cg f64-vec) (h i64) (l i64) (n i64) (heps f64) (acc f64)) -> !f64-vec
     (if (fx>= i n)
-      (f64-vec-set v n acc)
+      (f64-vec-set v n (f64* 0.5 acc))
       (let* ((tab (hmc-mtab-lit))
              (s1 (sm64-skip (pack-u64 h l) (fx+ (fxshl i 1) 1)))
              (s2 (sm64-next s1))
              (r (f64sqrt (f64* (log-u01-sm64 s1 tab) -2.0)))
              (z (f64* r (cos-2pi-sm64 s2 tab)))
-             (k1 (f64+ acc (f64* (f64* 0.5 z) z)))
+             (k1 (f64+ acc (f64* z z)))
              (vi (f64+ z (f64* (f64-vec-ref cg i) heps))))
         (refresh-kick-1x! (f64-vec-set v i vi) (fx+ i 1) cg h l n heps k1))))
 
-  ;; PTW-chained 2x-unrolled Box-Muller + exact left-to-right k0 + initial half-step kick (sandwich BCE on cg & v, 0 XMM spills).
+  ;; PTW-chained 2x-unrolled Box-Muller + exact left-to-right k0 + initial half-step kick:
+  ;; writes v[i] before lane 1 and hoists *0.5 to exit -> ZERO XMM spills + inline even-n exit (0 tail calls for even n!).
   (def- refresh-kick-2x! ((v !f64-vec) (i i64) (cg f64-vec) (h i64) (l i64) (n i64) (heps f64) (acc f64)) -> !f64-vec
     (let ((i1 (fx+ i 1)))
       (if (fx>= i1 n)
-        (refresh-kick-1x! v i cg h l n heps acc)
+        (if (fx>= i n) (f64-vec-set v n (f64* 0.5 acc)) (refresh-kick-1x! v i cg h l n heps acc))
         (let* ((tab (hmc-mtab-lit))
                (s1 (sm64-skip (pack-u64 h l) (fx+ (fxshl i 1) 1)))
                (s2 (sm64-next s1))
                (z0 (f64* (f64sqrt (f64* (log-u01-sm64 s1 tab) -2.0)) (cos-2pi-sm64 s2 tab)))
-               (k1 (f64+ acc (f64* (f64* 0.5 z0) z0)))
+               (k1 (f64+ acc (f64* z0 z0)))
+               (v0 (f64+ z0 (f64* (f64-vec-ref cg i) heps)))
+               ((vm !f64-vec) (f64-vec-set v i v0))
                (s3 (sm64-next s2))
                (s4 (sm64-next s3))
                (z1 (f64* (f64sqrt (f64* (log-u01-sm64 s3 tab) -2.0)) (cos-2pi-sm64 s4 tab)))
-               (k2 (f64+ k1 (f64* (f64* 0.5 z1) z1)))
-               (v1 (f64+ z1 (f64* (f64-vec-ref cg i1) heps)))
-               (v0 (f64+ z0 (f64* (f64-vec-ref cg i) heps))))
-          (refresh-kick-2x! (f64-vec-set (f64-vec-set v i1 v1) i v0) (fx+ i 2) cg h l n heps k2)))))
+               (k2 (f64+ k1 (f64* z1 z1)))
+               (v1 (f64+ z1 (f64* (f64-vec-ref cg i1) heps))))
+          (refresh-kick-2x! (f64-vec-set vm i1 v1) (fx+ i 2) cg h l n heps k2)))))
 
   ;; Packs u64 state s into two unboxed 32-bit fixnums via a tiny macro to prevent BigInt boxing across loop params.
   (defmacro u64-hi32 (s) `(u64->fx (u64-shr ,s 32)))
@@ -499,14 +568,14 @@
   ;; Zero-boxing leapfrog integrator for warmup: stores ke1 (or NaN) in v[n] and nlp in v[n+1].
   (def- hmc-leap! ((v !f64-vec) (target Target) (xq f64-vec) (eps f64) (heps f64) (n i64) (left i64))
       -> (values f64-vec f64-vec f64-vec)
-    (let ((q0 (drift-4x! (f64-vec-make n 0.0) 0 xq v n eps 0.0)))
+    (let ((q0 (drift-8x! (f64-vec-make n 0.0) 0 xq v n eps 0.0)))
       (bind (q qok) (if (not (eq q0 xq)) (values q0 t) (drift-check-cold! (f64-vec-make n 0.0) xq v 0 n eps))
         (if (not qok)
           (values (f64-vec-set v n (f64/ 0.0 0.0)) xq xq)
           (let* ((ev (funcall target q)) (nlp (car ev)) (ng (cdr ev)))
             (if (and (f64p nlp) (f64-vecp ng) (fin-p nlp) (fx= n (f64-vec-len ng)))
               (if (fx> left 1)
-                (hmc-leap! (kick-4x! v 0 ng n eps) target q eps heps n (fx- left 1))
+                (hmc-leap! (kick-8x! v 0 ng n eps) target q eps heps n (fx- left 1))
                 (let ((ke1 (kick-kinetic v ng heps 0 n 0.0)))
                   (values (f64-vec-set (f64-vec-set v (fx+ n 1) nlp) n ke1) q ng)))
               (values (f64-vec-set v n (f64/ 0.0 0.0)) xq xq)))))))
@@ -548,7 +617,8 @@
                       (hmc-warm-chunk! cfg cq clp cg nh nl0 j stop (cdr up) (car up)))
                     (hmc-warm-chunk! cfg cq clp cg nh nl0 j stop eps state))
                   (let* ((good (not (f64< ratio 0.0)))
-                         (acc (or good (f64< (log-u01-sm64 ns (hmc-mtab-lit)) ratio)))
+                         (tab (hmc-mtab-lit))
+                         (acc (or good (f64< (log-u01-sm64 ns tab) ratio)))
                          (nq (if acc q cq)) (nl (if acc nlp clp)) (ng1 (if acc ng cg)))
                     (if (hmccfg-adapt cfg)
                       (let ((up (adapt-step state (if good 1.0 (m/exp ratio)) j (fx= j warm))))
@@ -556,50 +626,49 @@
                       (hmc-warm-chunk! cfg nq nl ng1 nh nl0 j stop eps state)))))))))))
 
   ;; Fused post-warmup draw + leapfrog loop reusing ONE !f64-vec momentum buffer v across the chunk:
-  ;; keeps leaps/left/heps unpacked (no bit-unpack overhead) and lazy pack-u64 (only at left==0/1).
+  ;; hot leapfrog branch (left > 0) falls straight through with lazy pack-u64 (only at left==0/1).
   (def- hmc-sample-chunk! ((out !f64-vec) (v !f64-vec) (target Target) (cq f64-vec) (cg f64-vec) (xq f64-vec)
                            (n i64) (leaps i64) (left i64) (h i64) (l i64) (off i64) (yb i64)
                            (clp f64) (k0 f64) (eps f64) (heps f64))
       -> (tuple HmcChunk f64-vec i64 i64 i64)
-    (cond
-      ((fx= left 0)
-       (let ((s (pack-u64 h l)))
-         (if (fx>= off (f64-vec-len out))
-           (let (((ve !f64-vec) (f64-vec-set (f64-vec-set v 0 clp) 1 eps)))
-             (save-hmc-chunk cq (f64-vec-ref ve 0) cg s 0 (f64-vec-ref ve 1)
-               (make-Adapt 0.0 0.0 0.0) (fxand yb 1073741823) (fxshr yb 30) out))
-           (let* (((v1 !f64-vec) (refresh-kick-2x! v 0 cg h l n heps 0.0))
-                  (nk0 (f64-vec-ref v1 n))
-                  (ns (sm64-next (sm64-skip s (fxshl n 1)))) (nh (u64-hi32 ns)) (nl0 (u64-lo32 ns)))
-             (if (not (fin-p nk0))
-               (hmc-sample-chunk! (store-draw-4x! out 0 cq off n) v1 target cq cg cq
-                 n leaps 0 nh nl0 (fx+ off n) (fx+ yb 1073741824) clp 0.0 eps heps)
-               (hmc-sample-chunk! out v1 target cq cg cq n leaps leaps nh nl0 off yb clp nk0 eps heps))))))
-      (t
-       (let ((q0 (drift-4x! (f64-vec-make n 0.0) 0 xq v n eps 0.0)))
-         (bind (q qok) (if (not (eq q0 xq)) (values q0 t) (drift-check-cold! (f64-vec-make n 0.0) xq v 0 n eps))
-           (if (not qok)
-             (hmc-sample-chunk! (store-draw-4x! out 0 cq off n) v target cq cg cq
-               n leaps 0 h l (fx+ off n) (fx+ yb 1073741824) clp 0.0 eps heps)
-             (let* ((ev (funcall target q)) (nlp (car ev)) (ng (cdr ev)))
-               (if (and (f64p nlp) (f64-vecp ng) (fin-p nlp) (fx= n (f64-vec-len ng)))
-                 (if (fx> left 1)
-                   (hmc-sample-chunk! out (kick-4x! v 0 ng n eps) target cq cg q
-                     n leaps (fx- left 1) h l off yb clp k0 eps heps)
-                   (let* ((ke1 (kick-kinetic v ng heps 0 n 0.0))
-                          (ratio (f64+ (f64- nlp clp) (f64- k0 ke1))))
-                     (if (not (fin-p ratio))
-                       (hmc-sample-chunk! (store-draw-4x! out 0 cq off n) v target cq cg cq
-                         n leaps 0 h l (fx+ off n) (fx+ yb 1073741824) clp 0.0 eps heps)
-                       (let* ((good (not (f64< ratio 0.0)))
-                              (acc (or good (f64< (log-u01-sm64 (pack-u64 h l) (hmc-mtab-lit)) ratio)))
-                              (nq (if acc q cq)))
-                         (hmc-sample-chunk! (store-draw-4x! out 0 nq off n) v target nq (if acc ng cg) nq
-                           n leaps 0 h l (fx+ off n) (if acc (fx+ yb 1) yb) (if acc nlp clp) 0.0 eps heps)))))
-                 (hmc-sample-chunk! (store-draw-4x! out 0 cq off n) v target cq cg cq
-                   n leaps 0 h l (fx+ off n) (fx+ yb 1073741824) clp 0.0 eps heps)))))))))
+    (if (fx> left 0)
+      (let ((q0 (drift-8x! (f64-vec-make n 0.0) 0 xq v n eps 0.0)))
+        (bind (q qok) (if (not (eq q0 xq)) (values q0 t) (drift-check-cold! (f64-vec-make n 0.0) xq v 0 n eps))
+          (if (not qok)
+            (hmc-sample-chunk! (store-draw-8x! out 0 cq off n) v target cq cg cq
+              n leaps 0 h l (fx+ off n) (fx+ yb 1073741824) clp 0.0 eps heps)
+            (let* ((ev (funcall target q)) (nlp (car ev)) (ng (cdr ev)))
+              (if (and (f64p nlp) (f64-vecp ng) (fin-p nlp) (fx= n (f64-vec-len ng)))
+                (if (fx> left 1)
+                  (hmc-sample-chunk! out (kick-8x! v 0 ng n eps) target cq cg q
+                    n leaps (fx- left 1) h l off yb clp k0 eps heps)
+                  (let* ((ke1 (kick-kinetic v ng heps 0 n 0.0))
+                         (ratio (f64+ (f64- nlp clp) (f64- k0 ke1))))
+                    (if (not (fin-p ratio))
+                      (hmc-sample-chunk! (store-draw-8x! out 0 cq off n) v target cq cg cq
+                        n leaps 0 h l (fx+ off n) (fx+ yb 1073741824) clp 0.0 eps heps)
+                      (let* ((good (not (f64< ratio 0.0)))
+                             (tab (hmc-mtab-lit))
+                             (acc (or good (f64< (log-u01-sm64 (pack-u64 h l) tab) ratio)))
+                             (nq (if acc q cq)))
+                        (hmc-sample-chunk! (store-draw-8x! out 0 nq off n) v target nq (if acc ng cg) nq
+                          n leaps 0 h l (fx+ off n) (if acc (fx+ yb 1) yb) (if acc nlp clp) 0.0 eps heps)))))
+                (hmc-sample-chunk! (store-draw-8x! out 0 cq off n) v target cq cg cq
+                  n leaps 0 h l (fx+ off n) (fx+ yb 1073741824) clp 0.0 eps heps))))))
+      (let ((s (pack-u64 h l)))
+        (if (fx>= off (f64-vec-len out))
+          (let (((ve !f64-vec) (f64-vec-set (f64-vec-set v 0 clp) 1 eps)))
+            (save-hmc-chunk cq (f64-vec-ref ve 0) cg s 0 (f64-vec-ref ve 1)
+              (make-Adapt 0.0 0.0 0.0) (fxand yb 1073741823) (fxshr yb 30) out))
+          (let* (((v1 !f64-vec) (refresh-kick-2x! v 0 cg h l n heps 0.0))
+                 (nk0 (f64-vec-ref v1 n))
+                 (ns (sm64-next (sm64-skip s (fxshl n 1)))) (nh (u64-hi32 ns)) (nl0 (u64-lo32 ns)))
+            (if (not (fin-p nk0))
+              (hmc-sample-chunk! (store-draw-8x! out 0 cq off n) v1 target cq cg cq
+                n leaps 0 nh nl0 (fx+ off n) (fx+ yb 1073741824) clp 0.0 eps heps)
+              (hmc-sample-chunk! out v1 target cq cg cq n leaps leaps nh nl0 off yb clp nk0 eps heps)))))))
 
-  ;; Retained draws per arena chunk: bounded to <= 256 (few exits, low worker page-fault count) and <= 16,384 lanes (GC64K cap).
+  ;; Retained draws per arena chunk: bounded to <= 256 (few exits, L2-resident arena) and <= 16,384 lanes (GC64K cap).
   (def- chunk-draws ((n i64)) -> i64
     (let ((c (fx/ 16384 n))) (cond ((fx< c 1) 1) ((fx> c 256) 256) (t c))))
 
@@ -620,7 +689,7 @@
                (st1 (at res 0)) (draws (at res 1)))
           (if (and (fx= i warm) (fx= stop end))
             (make-McmcChain draws (hmcchunk-yes st1) (hmcchunk-bad st1) (hmcchunk-eps st1))
-            (let (((out1 !f64-vec) (store-draw-4x! out 0 draws (fx* (fx- i warm) n) (fx* n nd))))
+            (let (((out1 !f64-vec) (store! out draws (fx* (fx- i warm) n) 0 (fx* n nd))))
               (hmc-chain-sample! cfg st1 stop out1)))))))
 
   ;; Warmup phase driver using L1/L2-resident arena chunks before handing off to hmc-chain-sample!.
