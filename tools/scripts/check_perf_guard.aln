@@ -162,7 +162,7 @@
     (let* ((ln (s/trim (car ls)))
            (a (scan-uint ln 0 0 0)))
       (cond
-        ((and (s/contains ln "instructions") (s/contains ln "<not counted>") (not (scaled-line-p ln)))
+        ((and (s/contains ln "instructions") (s/contains ln "<not counted>"))
          (parse-perf-lines (cdr ls) insns us bad))
         ((and (s/contains ln "instructions") (or (s/contains ln "<not") (scaled-line-p ln)))
          (parse-perf-lines (cdr ls) insns us t))
@@ -174,7 +174,7 @@
 
 ;; True when a perf counter line carries a running-time percentage other than 100.00% (a scaled estimate).
 (def- scaled-line-p ((ln str)) -> bool
-  (and (s/contains ln "%)") (not (s/contains ln "(100.00%)")) (not (s/contains ln "(0.00%)"))))
+  (and (s/contains ln "%)") (not (s/contains ln "(100.00%)"))))
 
 ;; Extracts integer field `key=<digits>` from a RESULT line, or -1.
 (def- result-field ((out0 str) (key str)) -> i64
@@ -1085,13 +1085,20 @@
     ((s/ends-with id ".loc") " lines")
     (t " B")))
 
+;; Explains how a NEW row gets a budget: wall rows need a 3-sample median, and the Stage-2 wall is measured once.
+(def- new-note ((id str) (n i64)) -> str
+  (cond
+    ((equal id "compile.stage2_self.wall_us") " (measured once per --full run, so it is never seeded and only ever warns)")
+    ((and (equal (metric-cat id) "wall") (fx< n 3)) " (no budget yet; a 3-sample --full --ratchet records it)")
+    (t " (no budget yet; --ratchet records it)")))
+
 ;; One human-readable report line.
 (def- row-line ((r (vec any)) (goals any)) -> str
   (let* ((id (at r 0))
          (g (if (and (mapp goals) (fixnump (get goals id))) (get goals id) -1))
          (gtxt (if (fx> g 0) (cat " (goal " (s/fmt-commas g) ", " (str (fx/ (at r 2) (if (fx> g 0) g 1))) "x over)") "")))
     (if (equal (at r 5) "NEW")
-      (cat "[NEW]      " id " = " (s/fmt-commas (at r 2)) (unit-of id) " (no budget yet; --ratchet records it)" gtxt)
+      (cat "[NEW]      " id " = " (s/fmt-commas (at r 2)) (unit-of id) (new-note id (at r 7)) gtxt)
       (cat (s/pad-right (cat "[" (at r 5) "]") 11 " ") id " = " (s/fmt-commas (at r 2)) (unit-of id)
            " vs budget " (s/fmt-commas (at r 3)) " (" (fmt-bp (at r 6)) ", limit " (s/fmt-commas (at r 4)) ")" gtxt))))
 
@@ -1194,6 +1201,7 @@
              (fx= (at (parse-perf "  100   cpu_core/instructions:u/\n  <not counted>  cpu_atom/instructions:u/  (0.00%)\n") 0) 100)
              (fx= (at (parse-perf "  <not counted>  instructions:u\n") 0) -1)
              (fx= (at (parse-perf "  <not supported>  instructions:u\n") 0) -1)
+             (fx= (at (parse-perf "  309   instructions:u  (0.00%)\n") 0) -1)
              (fx= (at (parse-perf "  100   instructions:u  (100.00%)\n") 0) 100))
         "partial or scaled counts are invalid")
       (st-check (and (fx= (result-field "RESULT x not_median_us=0 verify=OK" "median_us") -1)
@@ -1318,6 +1326,9 @@
     ((equal (car as) "--keep-work") (parse-args (cdr as) (put o "keep" t)))
     ((equal (car as) "--self-test") (parse-args (cdr as) (put o "self-test" t)))
     ((equal (car as) "--require-profile") (parse-args (cdr as) (put o "require-profile" t)))
+    ((and (equal (car as) "--jobs") (pairp (cdr as))
+          (let ((a (scan-uint (car (cdr as)) 0 0 0))) (or (fx= (at a 2) 0) (fx> (at a 2) 4) (not (fx= (at a 1) (len (car (cdr as))))))))
+     (put o "error" (cat "--jobs needs a positive integer, got " (car (cdr as)))))
     ((and (member-str (car as) (list "--budgets" "--json-out" "--cpus" "--only" "--jobs")) (pairp (cdr as)))
      (let ((k (sub (car as) 2 (len (car as)))))
        (parse-args (cdr (cdr as)) (put o k (if (equal k "jobs") (at (scan-uint (car (cdr as)) 0 0 0) 0) (car (cdr as)))))))
@@ -1456,7 +1467,8 @@
   (cond
     ((not (get o "ratchet")) 0)
     ((pairp (get st "errors")) (progn (print "[RATCHET] skipped: harness errors") 0))
-    ((not (stringp (sh/which "flock"))) (progn (print "[RATCHET] ERROR: --ratchet needs flock(1); budgets unchanged") 2))
+    ((not (and (stringp (sh/which "flock")) (stringp (sh/which "sha256sum")) (stringp (sh/which "cut"))))
+     (progn (print "[RATCHET] ERROR: --ratchet needs flock(1), sha256sum and cut; budgets unchanged") 2))
     (t (let ((tr (xa-try (lambda () -> i64 (ratchet-cas cfg o rows 5)))))
          (if (eq (at tr 0) 'ok) (at tr 1) (progn (print (cat "[RATCHET] ERROR: " (str (at tr 1)))) 2))))))
 
@@ -1538,7 +1550,12 @@
               (st (strict-profile (put o "perf-ok" (get cfg "perf")) rows (check-orphans cfg o b1 (check-coverage st0 (expected-metrics cfg)))))
               (rc (finish cfg b1 o st rows t0))
               (rrc (if (fx= rc 2) (if (get o "ratchet") (progn (print "[RATCHET] skipped: harness error") 0) 0) (maybe-ratchet cfg o st rows)))
-              (_e (if (fx= rrc 2) (print (cat "PERF GUARD (" (get cfg "mode") "): ERROR -- the ratchet failed")) nil)))
+              (_e (if (fx= rrc 2)
+                    (progn (print (cat "PERF GUARD (" (get cfg "mode") "): ERROR -- the ratchet failed"))
+                           (if (equal (get o "json-out") "")
+                             nil
+                             (sh/write-atomic (get o "json-out") (report-json cfg rows (add-err st "ratchet failed") "ERROR") nil)))
+                    nil)))
          (progn (if (get o "keep") (print (cat "[INFO] work dir kept: " (get cfg "work"))) (sh/rm-rf (get cfg "work")))
                 (if (fx> rrc rc) rrc rc)))))))
 
