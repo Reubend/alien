@@ -3528,8 +3528,9 @@
 ;; Regression test for ALIEN_MAX_HEAP clamping in rt_w1s_nursery_soft0 and rt_w1s_nursery_unsoft:
 ;; (1) ALIEN_MAX_HEAP in (1 MiB, nursery-size) keeps the 1 MiB soft nursery (matching unlimited MINOR) instead of
 ;;     expanding to mcap, while ALIEN_MAX_HEAP=512 KiB clamps below 1 MiB (x86-64 -O1/-O2 and AArch64 parity);
-;; (2) Tier-1 xa-jit-sandbox entry (rt_w1s_nursery_unsoft) stays clamped by ALIEN_MAX_HEAP so a 19.6 MiB live
-;;     sandbox allocation OOMs under a 12 MiB cap while small sandbox calls still succeed.
+;; (2) Tier-1 xa-jit-sandbox entry (rt_w1s_nursery_unsoft) stays clamped by ALIEN_MAX_HEAP so a 28.1 MiB live
+;;     sandbox allocation (> 12 MiB clamped nursery + 12 MiB old-gen = 24 MiB, < 32 MiB sandbox budget)
+;;     deterministically OOMs under a 12 MiB cap while pre- and post-OOM small sandbox calls still succeed.
 (def- run-soft-nursery-max-heap-regress-tests ((work string)) -> i64 (!io !fs !exec)
   (let* ((f-ch (cat work "/nursery_mh_churn.aln"))
          (b-c1 (cat work "/nursery_mh_churn_o1"))
@@ -3546,10 +3547,11 @@
          (sb-src (cat
                    "(def main () !jit\n"
                    "  (let* ((c1 \"(defun sq (x) (fx* x x))\")\n"
-                   "         (c2 \"(defun mk (i acc) (if (fx>= i 300) (length acc) (mk (fx+ i 1) (cons (u8-vec-make 65536 1) acc)))) (defun big () (mk 0 nil))\")\n"
+                   "         (c2 \"(defun mk (i acc) (if (fx>= i 450) (length acc) (mk (fx+ i 1) (cons (u8-vec-make 65536 1) acc)))) (defun big () (mk 0 nil))\")\n"
                    "         (r1 (xa-jit-sandbox (parse-lisp c1) \"sq\" (list 12) \"none\" 1048576 100000))\n"
-                   "         (r2 (xa-jit-sandbox (parse-lisp c2) \"big\" nil \"none\" 33554432 10000000)))\n"
-                   "    (list r1 r2)))\n"))
+                   "         (r2 (xa-jit-sandbox (parse-lisp c2) \"big\" nil \"none\" 33554432 10000000))\n"
+                   "         (r3 (xa-jit-sandbox (parse-lisp c1) \"sq\" (list 9) \"none\" 1048576 100000)))\n"
+                   "    (list r1 r2 r3)))\n"))
          (_ (write-file f-ch ch-src)) (_ (write-file f-sb sb-src))
          (c1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-ch "--out-elf" b-c1) ""))
          (c2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-ch "--out-elf" b-c2) ""))
@@ -3570,7 +3572,8 @@
          (sb-out (s/trim (at x-sb 1)))
          (sb-ok (and (fx= (at x-sb 0) 0)
                      (fx>= (string-find sb-out "#(ok 144)" 0) 0)
-                     (fx>= (string-find sb-out "#(err \"Out of memory:" 0) 0)))
+                     (fx>= (string-find sb-out "#(err \"Out of memory:" 0) 0)
+                     (fx>= (string-find sb-out "#(ok 81)" 0) 0)))
          (ok (and (fx= (at c1 0) 0) (fx= (at c2 0) 0) (fx= (at ca 0) 0)
                   (fx= (at x-u 0) 0) (fx= (at x-1 0) 0) (fx= (at x-16 0) 0) (fx= (at x-31 0) 0) (fx= (at x-512 0) 0)
                   (fx= (at x-a16 0) 0)
