@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 207 fns, 0 structs | 4 effectful]
+// [Alien pure view (ts) | 227 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2612,8 +2612,539 @@ function xaBeX64NhrUnionNogc(ks: unknown, acc: unknown): unknown {
   }
 }
 
-/** Shared post-legalization backend. Runtime callers must apply their trusted whole-module context first. */
+/** True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`). */
+// local
+function xaBeX64R15bTcOpP(op: bigint): boolean {
+  return (
+    al_bool((op === 70n)) ||
+    (
+      al_bool((op === 71n)) ||
+      (al_bool((op === 150n)) || (al_bool((op === 177n)) || al_bool((op === 178n))))
+    )
+  );
+}
+
+/**
+ * True when MIR `ins` may sit in a borrowing function's entry prefix (`r15` still the caller's TC): a label, `align32`,
+ * the stack guard's own `r11` forms and jumps, or the multi-value marker reset; none of them writes `r15`.
+ */
+// local
+function xaBeX64R15bPfxInsP(ins: unknown): unknown {
+  const op = head(ins);
+  return (
+    al_bool((op === 0n)) ||
+    (
+      al_bool((op === 191n)) ||
+      (
+        al_bool((op === 5n)) ||
+        (
+          al_bool((op === 7n)) ||
+          (
+            al_equal(ins, [150n, 224n, 0n]) ||
+            (
+              (al_bool((op === 70n)) && al_bool((nth(1n, ins) === 11n))) ||
+              (
+                (al_bool((op === 22n)) && (al_bool((nth(1n, ins) === 4n)) && al_bool((nth(2n, ins) === 11n)))) ||
+                (
+                  (al_bool((op === 28n)) && (al_bool((nth(1n, ins) === 11n)) && al_bool((nth(2n, ins) === 11n)))) ||
+                  (al_bool((op === 11n)) && al_bool((nth(1n, ins) === 11n)))
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+/** Jump target label of a `jcc`/`jmp` MIR instruction (ops 5 to 8), or nil for any other op. */
+// local
+function xaBeX64R15bJmpLbl(ins: unknown): unknown {
+  const op = head(ins);
+  if (((op === 5n) || (op === 6n))) {
+    return nth(2n, ins);
+  } else if (((op === 7n) || (op === 8n))) {
+    return nth(1n, ins);
+  } else {
+    return null;
+  }
+}
+
+/** True when `ir` saves `r15` (a raw `(3 5 off 15)` store or a `(18 15)` push), so the function borrows it. */
+// local
+function xaBeX64R15bUsesR15P(ir: unknown): unknown {
+  if ((ir === null)) {
+    return null;
+  } else if ((al_equal(head(ir), [18n, 15n]) ||
+    ((head(head(ir)) === 3n) && (nth(1n, head(ir)) === 5n) && al_equal(nth(3n, head(ir)), 15n)))) {
+    return true;
+  } else {
+    return xaBeX64R15bUsesR15P(tail(ir));
+  }
+}
+
+/** Set of the labels `ir` defines (`(0 lbl)`), added to map `m`. */
+// local
+function xaBeX64R15bLbls(ir: unknown, m: unknown): unknown {
+  if ((ir === null)) {
+    return m;
+  } else if ((head(head(ir)) === 0n)) {
+    return xaBeX64R15bLbls(tail(ir), mapPut(m, nth(1n, head(ir)), true));
+  } else {
+    return xaBeX64R15bLbls(tail(ir), m);
+  }
+}
+
+/**
+ * Safety net for an `r15` borrower: no call, `syscall` or indirect jump; TC ops only in the entry prefix (whose jumps
+ * reach `rt_sb_stack_err` or `defs`); later jumps only to `defs` labels no prefix TC op or guard jump follows.
+ */
+// local
+function xaBeX64R15bIrOkP(ir: unknown, pfx: unknown, defs: unknown, bad: unknown, pend: unknown): unknown {
+  if ((ir === null)) {
+    return true;
+  } else {
+    const ins = head(ir);
+    const op = head(ins);
+    const l = xaBeX64R15bJmpLbl(ins);
+    if (((op === 9n) || (op === 59n) || (op === 53n) || (op === 60n))) {
+      return null;
+    } else if ((al_truthy(pfx) &&
+      al_truthy(xaBeX64R15bPfxInsP(ins)) &&
+      ((l === null) || al_equal(l, "rt_sb_stack_err") || defs.has(l)))) {
+      if ((op === 0n)) {
+        return xaBeX64R15bIrOkP(tail(ir), true, defs, bad, cons(nth(1n, ins), pend));
+      } else if ((al_truthy(xaBeX64R15bTcOpP(op)) || al_equal(l, "rt_sb_stack_err"))) {
+        return xaBeX64R15bIrOkP(tail(ir), true, defs, append(pend, bad), null);
+      } else {
+        return xaBeX64R15bIrOkP(tail(ir), true, defs, bad, pend);
+      }
+    } else if (al_truthy(xaBeX64R15bTcOpP(op))) {
+      return null;
+    } else if (((!(l === null)) && ((!defs.has(l)) || al_truthy(member(l, bad))))) {
+      return null;
+    } else {
+      return xaBeX64R15bIrOkP(tail(ir), null, defs, bad, pend);
+    }
+  }
+}
+
+/**
+ * True when `ir`, past its entry prefix, opens exactly the raw `rbp` frame the `-g` CFI walker describes (`push rbp;
+ * mov rbp, rsp; [push hdr]; sub rsp, k`) and saves `r15` in the run of distinct aligned stores that follows it.
+ */
+// local
+function xaBeX64R15bFrameOkP(ir: unknown): unknown {
+  if ((ir === null)) {
+    return null;
+  } else if (al_truthy(xaBeX64R15bPfxInsP(head(ir)))) {
+    return xaBeX64R15bFrameOkP(tail(ir));
+  } else if ((al_equal(head(ir), [18n, 5n]) && pairp(tail(ir)) && al_equal(head(tail(ir)), [1n, 5n, 4n]))) {
+    const r = tail(tail(ir));
+    const hdr = (pairp(r) && al_bool((head(head(r)) === 20n)));
+    const r2 = (al_truthy(hdr) ? tail(r) : r);
+    return (
+      pairp(r2)
+        ? (
+          (head(head(r2)) === 12n)
+            ? (
+              (nth(1n, head(r2)) === 4n)
+                ? (
+                  numberp(nth(2n, head(r2)))
+                    ? xaBeX64R15bSavesR15P(tail(r2), al_wrap((nth(2n, head(r2)) + (al_truthy(hdr) ? 8n : 0n))), (al_truthy(hdr) ? -16n : -8n), null)
+                    : null
+                )
+                : null
+            )
+            : null
+        )
+        : null
+    );
+  } else {
+    return null;
+  }
+}
+
+/**
+ * True when the leading `(3 5 off reg)` stores of `ir` (callee-saved `reg`, distinct, 8-aligned `off` in
+ * `[-lim, top]`, `lim` the frame bytes below `rbp`) include `r15`; `seen` holds the registers and offsets so far.
+ */
+// local
+function xaBeX64R15bSavesR15P(ir: unknown, lim: unknown, top: unknown, seen: unknown): unknown {
+  const ins = (pairp(ir) ? head(ir) : null);
+  return (
+    pairp(ins)
+      ? (
+        (head(ins) === 3n)
+          ? (
+            (nth(1n, ins) === 5n)
+              ? (
+                numberp(nth(2n, ins))
+                  ? (
+                    (nth(2n, ins) <= top)
+                      ? (
+                        (nth(2n, ins) >= al_wrap((0n - lim)))
+                          ? (
+                            ((nth(2n, ins) & 7n) === 0n)
+                              ? (
+                                al_truthy(xaDwcCsRegP(nth(3n, ins)))
+                                  ? (
+                                    (!(al_truthy(member(nth(3n, ins), seen))))
+                                      ? (
+                                        (!(al_truthy(member(nth(2n, ins), seen))))
+                                          ? (
+                                            (nth(3n, ins) === 15n)
+                                              ? true
+                                              : xaBeX64R15bSavesR15P(tail(ir), lim, top, cons(nth(3n, ins), cons(nth(2n, ins), seen)))
+                                          )
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
+/**
+ * True when `ir` contains a `(150 224 0)` multi-value marker reset; a `no-tc` routine has none and may run before
+ * its thread has a TC, so it must never gain one.
+ */
+// local
+function xaBeX64R15bHasMvResetP(ir: unknown): unknown {
+  if ((ir === null)) {
+    return null;
+  } else if (al_equal(head(ir), [150n, 224n, 0n])) {
+    return true;
+  } else {
+    return xaBeX64R15bHasMvResetP(tail(ir));
+  }
+}
+
+/** True when `ir` starts with a string entry label `(0 "name")`, or an `align16`/`align32` (`51`/`191`) before one. */
+// local
+function xaBeX64R15bEntryLeadP(ir: unknown): unknown {
+  const op = head(head(ir));
+  if ((op === 0n)) {
+    return stringp(nth(1n, head(ir)));
+  } else if (((op === 51n) || (op === 191n))) {
+    return (pairp(tail(ir)) ? xaBeX64R15bEntryLeadP(tail(ir)) : null);
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Moves every `(150 224 0)` reset of `ir` to one right after the leading entry labels: a call-free function never sets
+ * the marker, so clearing it on entry (while `r15` is still the TC) equals clearing it on every return.
+ */
+// local
+function xaBeX64R15bMoveMvReset(ir: unknown, lead: unknown, acc: unknown): unknown {
+  if ((ir === null)) {
+    return reverse(acc);
+  } else if (al_equal(head(ir), [150n, 224n, 0n])) {
+    return xaBeX64R15bMoveMvReset(tail(ir), lead, acc);
+  } else if ((al_truthy(lead) && al_truthy(xaBeX64R15bEntryLeadP(ir)))) {
+    return xaBeX64R15bMoveMvReset(tail(ir), true, cons(head(ir), acc));
+  } else if (al_truthy(lead)) {
+    return xaBeX64R15bMoveMvReset(ir, null, cons([150n, 224n, 0n], acc));
+  } else {
+    return xaBeX64R15bMoveMvReset(tail(ir), null, cons(head(ir), acc));
+  }
+}
+
+/** xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`. */
+// local
+function xaBeX64R15bStOk(ir: unknown): unknown {
+  return xaBeX64R15bIrOkP(ir, true, xaBeX64R15bLbls(ir, new Map()), null, null);
+}
+
+/** Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names. */
+export function xaBeX64R15bSelftest(): unknown {
+  const g = [[0n, "f"], [70n, 11n, 504n], [22n, 4n, 11n], [5n, "be", "rt_sb_stack_err"], [150n, 224n, 0n]];
+  const body = [[0n, ".L1"], [1n, 15n, 7n], [5n, "ne", ".L1"], [21n]];
+  const mv = xaBeX64R15bMoveMvReset([
+    [0n, "f"],
+    [0n, "f_alias"],
+    [191n],
+    [1n, 15n, 7n],
+    [150n, 224n, 0n],
+    [21n],
+    [150n, 224n, 0n],
+    [21n]
+  ], true, null);
+  const cs = [
+    cons("r15b-guard-prefix-ok", xaBeX64R15bStOk(append(g, body))),
+    cons(
+      "r15b-call-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [9n, "rt_x"]))))))
+    ),
+    cons(
+      "r15b-syscall-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [53n]))))))
+    ),
+    cons(
+      "r15b-indirect-jump-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [60n, 11n]))))))
+    ),
+    cons(
+      "r15b-late-tc-op-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [150n, 224n, 0n]))))))
+    ),
+    cons(
+      "r15b-prefix-r15-write-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk(cons([0n, "f"], cons([70n, 15n, 504n], body)))))))
+    ),
+    cons(
+      "r15b-external-jump-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [5n, "e", "rt_prim_oob"]))))))
+    ),
+    cons(
+      "r15b-undefined-label-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [7n, ".Lnowhere"]))))))
+    ),
+    cons(
+      "r15b-reentry-into-prefix-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [7n, "f"]))))))
+    ),
+    cons(
+      "r15b-reset-before-entry-loop-label",
+      al_equal(xaBeX64R15bMoveMvReset([[0n, "f"], [191n], [0n, 1n], [150n, 224n, 0n], [21n]], true, null), [[0n, "f"], [150n, 224n, 0n], [191n], [0n, 1n], [21n]])
+    ),
+    cons(
+      "r15b-raw-frame-save-ok",
+      xaBeX64R15bFrameOkP([
+        [0n, "f"],
+        [150n, 224n, 0n],
+        [18n, 5n],
+        [1n, 5n, 4n],
+        [20n, 9n],
+        [12n, 4n, 40n],
+        [3n, 5n, -16n, 3n],
+        [3n, 5n, -24n, 15n],
+        [1n, 15n, 7n]
+      ])
+    ),
+    cons(
+      "r15b-frameless-push-rejected",
+      (
+        al_truthy(xaBeX64R15bUsesR15P([[0n, "f"], [18n, 3n], [18n, 15n], [1n, 15n, 7n]]))
+          ? al_bool((!(al_truthy(xaBeX64R15bFrameOkP([[0n, "f"], [18n, 3n], [18n, 15n], [1n, 15n, 7n]])))))
+          : null
+      )
+    ),
+    cons(
+      "r15b-reentry-into-guard-branch-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk([
+        [0n, "f"],
+        [70n, 11n, 504n],
+        [22n, 4n, 11n],
+        [0n, ".Lg"],
+        [5n, "be", "rt_sb_stack_err"],
+        [0n, ".L1"],
+        [1n, 15n, 7n],
+        [7n, ".Lg"],
+        [21n]
+      ])))))
+    ),
+    cons(
+      "r15b-duplicate-or-missing-sub-rejected",
+      (
+        (!(al_truthy(xaBeX64R15bFrameOkP([[18n, 5n], [1n, 5n, 4n], [20n, 9n], [12n, 4n, 40n], [3n, 5n, -16n, 3n], [3n, 5n, -16n, 15n]]))))
+          ? (
+            al_truthy(xaBeX64R15bFrameOkP([[18n, 5n], [1n, 5n, 4n], [20n, 9n], [12n, 4n, 40n], [3n, 5n, -16n, 15n]]))
+              ? (
+                al_bool((!(al_truthy(xaBeX64R15bFrameOkP([[18n, 5n], [1n, 5n, 4n], [20n, 9n], [3n, 5n, -16n, 15n]]))))) &&
+                al_bool((!(al_truthy(xaBeX64R15bFrameOkP([[18n, 5n], [1n, 5n, 4n], [20n, 9n], [12n, 4n, 40n], [3n, 5n, -8n, 15n]])))))
+              )
+              : null
+          )
+          : null
+      )
+    ),
+    cons(
+      "r15b-late-r15-save-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bFrameOkP([[0n, "f"], [18n, 5n], [1n, 5n, 4n], [20n, 9n], [12n, 4n, 40n], [1n, 3n, 7n], [3n, 5n, -24n, 15n]])))))
+    ),
+    cons(
+      "r15b-has-reset",
+      (
+        al_truthy(xaBeX64R15bHasMvResetP(g))
+          ? al_bool((!al_truthy(xaBeX64R15bHasMvResetP(body))))
+          : null
+      )
+    ),
+    cons(
+      "r15b-reset-moved-after-entry-labels",
+      al_equal(mv, [[0n, "f"], [0n, "f_alias"], [150n, 224n, 0n], [191n], [1n, 15n, 7n], [21n], [21n]])
+    )
+  ];
+  return xaBeX64R15bStFails(cs, null);
+}
+
+/** Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix. */
+// local
+function xaBeX64R15bStWith(g: unknown, body: unknown, ins: unknown): unknown {
+  return append(g, cons(head(body), cons(head(tail(body)), cons(ins, tail(tail(body))))));
+}
+
+/** Names of the checks in the `(name . ok)` list `cs` whose `ok` is false. */
+// local
+function xaBeX64R15bStFails(cs: unknown, acc: unknown): unknown {
+  if ((cs === null)) {
+    return reverse(acc);
+  } else if (al_truthy(tail(head(cs)))) {
+    return xaBeX64R15bStFails(tail(cs), acc);
+  } else {
+    return xaBeX64R15bStFails(tail(cs), cons(head(head(cs)), acc));
+  }
+}
+
+/**
+ * True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
+ * code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
+ */
+// local
+function xaBeX64R15bInstsOkP(insts: unknown, i: bigint, n: bigint): boolean {
+  if ((i >= n)) {
+    return true;
+  } else if (al_truthy((() => {
+    const ins = xaAirVInstAt(insts, i);
+    const o = al_str(xaAirInstOp(ins));
+    return (
+      al_truthy(xaAirLR1wCallInsP(ins))
+        ? (
+          al_bool((!(al_equal(o, "h.const")))) &&
+          (al_bool((!(al_equal(o, "h.refine")))) && al_bool((!(al_equal(o, "l.alloca")))))
+        )
+        : null
+    );
+  })())) {
+    return null;
+  } else if (al_truthy((() => {
+    const o = al_str(xaAirInstOp(xaAirVInstAt(insts, i)));
+    return al_or(stringEqAt(o, 0n, "l.tc."), () => al_equal(o, "l.sys"));
+  })())) {
+    return null;
+  } else {
+    return xaBeX64R15bInstsOkP(insts, al_wrap((i + 1n)), n);
+  }
+}
+
+/**
+ * True when every block of `blocks[b..nb)` is call- and TC-free and ends in `jump`, `br` or a single-value `ret`
+ * (no trap, tail call, jump-table `switch` or multi-value return).
+ */
+// local
+function xaBeX64R15bBlksOkP(blocks: unknown, b: bigint, nb: bigint): boolean {
+  if ((b >= nb)) {
+    return true;
+  } else {
+    const blk = xaAirVBlkAt(blocks, b);
+    const insts = xaAirBlkInsts(blk);
+    const tm = xaAirBlkTerm(blk);
+    const op = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
+    return (
+      al_truthy(xaBeX64R15bInstsOkP(insts, 0n, xaAirVNinsts(insts)))
+        ? (
+          (al_equal(op, "jump") ||
+            al_equal(op, "br") ||
+            (al_equal(op, "ret") && (xaListLen(xaAirTermArgs(tm)) <= 1n)))
+            ? xaBeX64R15bBlksOkP(blocks, al_wrap((b + 1n)), nb)
+            : null
+        )
+        : null
+    );
+  }
+}
+
+/**
+ * True when root-register `target` pins `r15` for a Linux/Android `tc-r15` TC and AIR-L `fn` may borrow it: not a
+ * leaf C-ABI clone or sandbox, at most 6 params (no TC staging); `-g` changes nothing, keeping images byte-identical.
+ */
+// local
+function xaBeX64R15bCandP(fn: unknown, target: unknown, td: unknown, cmod: unknown, dataMap: unknown): unknown {
+  return (
+    (!(td === null))
+      ? (
+        al_truthy(xaTgtTcR15P(td))
+          ? (
+            (!al_truthy(xaTgtWin64AbiP(td)))
+              ? (
+                (!al_truthy(xaCmodSandboxP(cmod)))
+                  ? (
+                    (xaBeLeafCtxOf(dataMap) === null)
+                      ? (
+                        al_equal(xaAirRaTgtName(target), "x86-64")
+                          ? (
+                            al_truthy(xaAirRaTgtIsPinnedP(target, "r15"))
+                              ? (
+                                (!(al_truthy(xaAirRaTgtIsPinnedP(target, "rbx"))))
+                                  ? (
+                                    (xaListLen(xaAirFnRets(fn)) <= 1n)
+                                      ? (
+                                        (xaListLen(xaAirFnParams(fn)) <= 6n)
+                                          ? (() => {
+                                            const blocks = xaAirFnBlocks(fn);
+                                            return xaBeX64R15bBlksOkP(blocks, 0n, xaAirVNblks(blocks));
+                                          })()
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
+/** The `r15`-unpinned twin of a pinned-TC x86-64 RA target: the no-heap-regs one when `r12`/`r13` are free. */
+// local
+function xaBeX64R15bTarget(target: unknown): unknown {
+  if (al_truthy(xaAirRaTgtIsPinnedP(target, "r12"))) {
+    return xaAirRaTargetX64();
+  } else {
+    return xaAirRaTargetX64Nhr();
+  }
+}
+
+/**
+ * Shared post-legalization backend; runtime callers apply their trusted whole-module context first. A call-free
+ * `tc-r15` function may borrow `r15` (xa-be-x64-r15b-cand-p), recompiled with it pinned if its IR fails the check.
+ */
 export function xaBeX64CompileFnLegalized(airLFn0: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown, target0: unknown, svM: unknown, td: unknown, nogcFns: unknown, nhrCtx: unknown, ipraM: unknown): unknown {
+  return xaBeX64CompileFnLegalizedB(airLFn0, fnLblMap, dataMap, cmod, fastRaP, checkP, target0, svM, td, nogcFns, nhrCtx, ipraM, al_bool((!al_truthy(fastRaP))));
+}
+
+/** xa-be-x64-compile-fn-legalized with `r15` borrowing allowed only when `r15b-ok`. */
+// local
+function xaBeX64CompileFnLegalizedB(airLFn0: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown, target0: unknown, svM: unknown, td: unknown, nogcFns: unknown, nhrCtx: unknown, ipraM: unknown, r15bOk: unknown): unknown {
   if ((al_truthy(xaAirVHasAttrP(xaAirFnAttrs(airLFn0), "x64-hw-leaf")) &&
     ((td === null) || (!al_truthy(xaTgtWindowsP(td)))))) {
     return xaX64CompileMediaLeaf(xaAirFnName(airLFn0), cmod);
@@ -2646,7 +3177,9 @@ export function xaBeX64CompileFnLegalized(airLFn0: unknown, fnLblMap: unknown, d
         )
         : null
     );
-    const target = (al_truthy(isNhr) ? ((nhrTgt === null) ? xaAirRaTargetX64ForNhr(target0) : nhrTgt) : target0);
+    const target1 = (al_truthy(isNhr) ? ((nhrTgt === null) ? xaAirRaTargetX64ForNhr(target0) : nhrTgt) : target0);
+    const r15bP = (al_truthy(r15bOk) ? xaBeX64R15bCandP(airLFn0, target1, td, cmod, dataMap) : null);
+    const target = (al_truthy(r15bP) ? xaBeX64R15bTarget(target1) : target1);
     const effNogc = ((!al_truthy(isNhr)) ? nogcFns : ((nogcFns === null) ? (al_truthy(xaCmodMapP(nhrTag)) ? nhrTag : mapPut(new Map(), fn0Name, true)) : (al_truthy(xaCmodMapP(nhrTag)) ? xaBeX64NhrUnionNogc(mapKeys(nhrTag), nogcFns) : (nogcFns.has(fn0Name) ? nogcFns : mapPut(nogcFns, fn0Name, true)))));
     const rm = xaBeX64RaRematIpra(airLFn0, fastRaP, checkP, target, effNogc, ipraM, fnLblMap);
     const airLFn = nth(0n, rm);
@@ -2744,7 +3277,11 @@ export function xaBeX64CompileFnLegalized(airLFn0: unknown, fnLblMap: unknown, d
           )
           : res0
       );
-      const irList = head(res1);
+      const irList = (
+        (al_truthy(r15bP) && al_truthy(xaBeX64R15bHasMvResetP(head(res1))))
+          ? xaBeX64R15bMoveMvReset(head(res1), true, null)
+          : head(res1)
+      );
       const newCmod = tail(res1);
       const nVregs = al_len(xaAirRaMfnVregs(mfn));
       const nGcSlots = xaBeX64FrNTot(fr);
@@ -2761,7 +3298,12 @@ export function xaBeX64CompileFnLegalized(airLFn0: unknown, fnLblMap: unknown, d
           ? xaBeX64CheckIrFull(irList, xaBeX64FrCountedP(fr), nGcMin, noguardP, minGuard)
           : cons(true, null)
       );
-      if ((head(chk) === null)) {
+      if ((al_truthy(r15bP) &&
+        ((!(al_truthy(xaBeX64R15bIrOkP(irList, true, xaBeX64R15bLbls(irList, new Map()), null, null)))) ||
+          (al_truthy(xaBeX64R15bUsesR15P(irList)) && (!al_truthy(xaBeX64R15bFrameOkP(irList)))) ||
+          (!(al_eq(xaCmodXcmquos(newCmod), xaCmodXcmquos(cmod))))))) {
+        return xaBeX64CompileFnLegalizedB(airLFn0, fnLblMap, dataMap, cmod, fastRaP, checkP, target0, svM, td, nogcFns, nhrCtx, ipraM, null);
+      } else if ((head(chk) === null)) {
         return xaAirErr(("Post-emission IR check failed in " + (fname + (": " + xaBeX64JoinErrs(tail(chk))))));
       } else {
         return xaAirOk(

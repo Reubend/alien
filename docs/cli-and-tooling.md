@@ -412,6 +412,8 @@ The unified driver ([`tools/xa_cli.aln`](../tools/xa_cli.aln)) wraps compilation
 - **`--lib-tc=<gs|r15>` (`--lib-tc <gs|r15>`):**
   - Thread Context base-register mode for `x86-64-linux --lib` objects (default: `gs`).
   - `r15` emits a closed-bundle object pinning `r15` as TC with zero `%gs:`, `rdgsbase`/`wrgsbase`, or `arch_prctl` GS syscalls (compiling runtime helpers live instead of using `gs:` templates), fails closed on `!jit`, `--freestanding`, `--check-only`, XAO, and daemon modes, and isolates `--mod-cache` keys.
+  - Under `r15` (and on Android x86-64, which also pins `r15`), a function that reaches no call, trap, heap allocation, write barrier, multi-value return or thread-context access may still allocate `r15` as an ordinary callee-saved register, saved and restored around its body.
+  - Register-heavy call-free code such as the scalar SHA-256 block routine therefore spills no more than under `gs`, and the `-g` call-frame information records the save, so debuggers and unwinders recover the caller's thread context.
   - `--acr --lib` rejects any explicit `--lib-tc` value (`gs` or `r15`).
 - **`--strict-c-abi`:** Reject narrow 61-bit `i64`/`fixnum` Alien target parameters for C `i64` (`int64_t`) `export-c` and `ffi-callback` entries (requires `--out-obj` or `--link-*`; still allows `i64`/`fixnum` returns and C `i32`/`u32` parameters).
 - **`--wasm-no-eh`:** `wasm32`: emit no exception handling (no tag section, `try`, or `throw`; Alien errors trap with `unreachable` while keeping `alien_last_error`; a host exception thrown out of an `extern-c` import requires `alien_wasm_reset()` from top level before reuse).

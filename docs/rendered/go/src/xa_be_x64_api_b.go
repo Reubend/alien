@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 207 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 227 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2887,8 +2887,534 @@ func xaBeX64NhrUnionNogc(ks any, acc any) any {
 	}
 }
 
-// Shared post-legalization backend. Runtime callers must apply their trusted whole-module context first.
+// True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
+// local
+func xaBeX64R15bTcOpP(op int64) bool {
+	return ((op == 70) || (op == 71) || (op == 150) || (op == 177) || (op == 178))
+}
+
+// True when MIR `ins` may sit in a borrowing function's entry prefix (`r15` still the caller's TC): a label, `align32`,
+// the stack guard's own `r11` forms and jumps, or the multi-value marker reset; none of them writes `r15`.
+// local
+func xaBeX64R15bPfxInsP(ins any) any {
+	op := alHead(ins)
+	return ((op == 0) ||
+		(op == 191) ||
+		(op == 5) ||
+		(op == 7) ||
+		alEqual(ins, []any{150, 224, 0}) ||
+		((op == 70) && (nth(1, ins) == 11)) ||
+		((op == 22) && (nth(1, ins) == 4) && (nth(2, ins) == 11)) ||
+		((op == 28) && (nth(1, ins) == 11) && (nth(2, ins) == 11)) ||
+		((op == 11) && (nth(1, ins) == 11)))
+}
+
+// Jump target label of a `jcc`/`jmp` MIR instruction (ops 5 to 8), or nil for any other op.
+// local
+func xaBeX64R15bJmpLbl(ins any) any {
+	op := alHead(ins)
+	if ((op == 5) || (op == 6)) {
+		return nth(2, ins)
+	} else if ((op == 7) || (op == 8)) {
+		return nth(1, ins)
+	} else {
+		return nil
+	}
+}
+
+// True when `ir` saves `r15` (a raw `(3 5 off 15)` store or a `(18 15)` push), so the function borrows it.
+// local
+func xaBeX64R15bUsesR15P(ir any) any {
+	if (ir == nil) {
+		return nil
+	} else if (alEqual(alHead(ir), []any{18, 15}) ||
+		((alHead(alHead(ir)) == 3) && (nth(1, alHead(ir)) == 5) && alEqual(nth(3, alHead(ir)), 15))) {
+		return true
+	} else {
+		return xaBeX64R15bUsesR15P(alTail(ir))
+	}
+}
+
+// Set of the labels `ir` defines (`(0 lbl)`), added to map `m`.
+// local
+func xaBeX64R15bLbls(ir any, m any) any {
+	if (ir == nil) {
+		return m
+	} else if (alHead(alHead(ir)) == 0) {
+		return xaBeX64R15bLbls(alTail(ir), alPut(m, nth(1, alHead(ir)), true))
+	} else {
+		return xaBeX64R15bLbls(alTail(ir), m)
+	}
+}
+
+// Safety net for an `r15` borrower: no call, `syscall` or indirect jump; TC ops only in the entry prefix (whose jumps
+// reach `rt_sb_stack_err` or `defs`); later jumps only to `defs` labels no prefix TC op or guard jump follows.
+// local
+func xaBeX64R15bIrOkP(ir any, pfx any, defs any, bad any, pend any) any {
+	if (ir == nil) {
+		return true
+	} else {
+		ins := alHead(ir)
+		op := alHead(ins)
+		l := xaBeX64R15bJmpLbl(ins)
+		if ((op == 9) || (op == 59) || (op == 53) || (op == 60)) {
+			return nil
+		} else if (alTruthy(pfx) &&
+			alTruthy(xaBeX64R15bPfxInsP(ins)) &&
+			((l == nil) || alEqual(l, "rt_sb_stack_err") || alHas(defs, l))) {
+			if (op == 0) {
+				return xaBeX64R15bIrOkP(alTail(ir), true, defs, bad, alCons(nth(1, ins), pend))
+			} else if (alTruthy(xaBeX64R15bTcOpP(op)) || alEqual(l, "rt_sb_stack_err")) {
+				return xaBeX64R15bIrOkP(alTail(ir), true, defs, append(pend, bad), nil)
+			} else {
+				return xaBeX64R15bIrOkP(alTail(ir), true, defs, bad, pend)
+			}
+		} else if alTruthy(xaBeX64R15bTcOpP(op)) {
+			return nil
+		} else if ((!(l == nil)) && ((!(alHas(defs, l))) || alTruthy(member(l, bad)))) {
+			return nil
+		} else {
+			return xaBeX64R15bIrOkP(alTail(ir), nil, defs, bad, pend)
+		}
+	}
+}
+
+// True when `ir`, past its entry prefix, opens exactly the raw `rbp` frame the `-g` CFI walker describes (`push rbp;
+// mov rbp, rsp; [push hdr]; sub rsp, k`) and saves `r15` in the run of distinct aligned stores that follows it.
+// local
+func xaBeX64R15bFrameOkP(ir any) any {
+	if (ir == nil) {
+		return nil
+	} else if alTruthy(xaBeX64R15bPfxInsP(alHead(ir))) {
+		return xaBeX64R15bFrameOkP(alTail(ir))
+	} else if (alEqual(alHead(ir), []any{18, 5}) &&
+		pairp(alTail(ir)) &&
+		alEqual(alHead(alTail(ir)), []any{1, 5, 4})) {
+		r := alTail(alTail(ir))
+		hdr := (pairp(r) && (alHead(alHead(r)) == 20))
+		r2 := func() any { if alTruthy(hdr) { return alTail(r) }; return r }()
+		return alAnd(
+			pairp(r2),
+			func() any {
+				return alAnd(
+					(alHead(alHead(r2)) == 12),
+					func() any {
+						return alAnd(
+							(nth(1, alHead(r2)) == 4),
+							func() any {
+								return alAnd(
+									numberp(nth(2, alHead(r2))),
+									func() any {
+										return xaBeX64R15bSavesR15P(
+											alTail(r2),
+											alWrap((nth(2, alHead(r2)) + func() any { if alTruthy(hdr) { return 8 }; return 0 }())),
+											func() any { if alTruthy(hdr) { return -16 }; return -8 }(),
+											nil,
+										)
+									},
+								)
+							},
+						)
+					},
+				)
+			},
+		)
+	} else {
+		return nil
+	}
+}
+
+// True when the leading `(3 5 off reg)` stores of `ir` (callee-saved `reg`, distinct, 8-aligned `off` in
+// `[-lim, top]`, `lim` the frame bytes below `rbp`) include `r15`; `seen` holds the registers and offsets so far.
+// local
+func xaBeX64R15bSavesR15P(ir any, lim any, top any, seen any) any {
+	ins := func() any { if pairp(ir) { return alHead(ir) }; return nil }()
+	return alAnd(
+		pairp(ins),
+		func() any {
+			return alAnd(
+				(alHead(ins) == 3),
+				func() any {
+					return alAnd(
+						(nth(1, ins) == 5),
+						func() any {
+							return alAnd(
+								numberp(nth(2, ins)),
+								func() any {
+									return alAnd(
+										(nth(2, ins) <= top),
+										func() any {
+											return alAnd(
+												(nth(2, ins) >= alWrap((0 - lim))),
+												func() any {
+													return alAnd(
+														((nth(2, ins) & 7) == 0),
+														func() any {
+															return alAnd(
+																xaDwcCsRegP(nth(3, ins)),
+																func() any {
+																	return alAnd(
+																		(!(alTruthy(member(nth(3, ins), seen)))),
+																		func() any {
+																			return alAnd(
+																				(!(alTruthy(member(nth(2, ins), seen)))),
+																				func() any {
+																					return alOr(
+																						(nth(3, ins) == 15),
+																						func() any {
+																							return xaBeX64R15bSavesR15P(alTail(ir), lim, top, alCons(nth(3, ins), alCons(nth(2, ins), seen)))
+																						},
+																					)
+																				},
+																			)
+																		},
+																	)
+																},
+															)
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// True when `ir` contains a `(150 224 0)` multi-value marker reset; a `no-tc` routine has none and may run before
+// its thread has a TC, so it must never gain one.
+// local
+func xaBeX64R15bHasMvResetP(ir any) any {
+	if (ir == nil) {
+		return nil
+	} else if alEqual(alHead(ir), []any{150, 224, 0}) {
+		return true
+	} else {
+		return xaBeX64R15bHasMvResetP(alTail(ir))
+	}
+}
+
+// True when `ir` starts with a string entry label `(0 "name")`, or an `align16`/`align32` (`51`/`191`) before one.
+// local
+func xaBeX64R15bEntryLeadP(ir any) any {
+	op := alHead(alHead(ir))
+	if (op == 0) {
+		return stringp(nth(1, alHead(ir)))
+	} else if ((op == 51) || (op == 191)) {
+		return alAnd(pairp(alTail(ir)), func() any { return xaBeX64R15bEntryLeadP(alTail(ir)) })
+	} else {
+		return nil
+	}
+}
+
+// Moves every `(150 224 0)` reset of `ir` to one right after the leading entry labels: a call-free function never sets
+// the marker, so clearing it on entry (while `r15` is still the TC) equals clearing it on every return.
+// local
+func xaBeX64R15bMoveMvReset(ir any, lead any, acc any) any {
+	if (ir == nil) {
+		return reverse(acc)
+	} else if alEqual(alHead(ir), []any{150, 224, 0}) {
+		return xaBeX64R15bMoveMvReset(alTail(ir), lead, acc)
+	} else if (alTruthy(lead) && alTruthy(xaBeX64R15bEntryLeadP(ir))) {
+		return xaBeX64R15bMoveMvReset(alTail(ir), true, alCons(alHead(ir), acc))
+	} else if alTruthy(lead) {
+		return xaBeX64R15bMoveMvReset(ir, nil, alCons([]any{150, 224, 0}, acc))
+	} else {
+		return xaBeX64R15bMoveMvReset(alTail(ir), nil, alCons(alHead(ir), acc))
+	}
+}
+
+// xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
+// local
+func xaBeX64R15bStOk(ir any) any {
+	return xaBeX64R15bIrOkP(ir, true, xaBeX64R15bLbls(ir, map[any]any{}), nil, nil)
+}
+
+// Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
+func xaBeX64R15bSelftest() any {
+	g := []any{
+		[]any{0, "f"},
+		[]any{70, 11, 504},
+		[]any{22, 4, 11},
+		[]any{5, "be", "rt_sb_stack_err"},
+		[]any{150, 224, 0},
+	}
+	body := []any{[]any{0, ".L1"}, []any{1, 15, 7}, []any{5, "ne", ".L1"}, []any{21}}
+	mv := xaBeX64R15bMoveMvReset(
+		[]any{
+			[]any{0, "f"},
+			[]any{0, "f_alias"},
+			[]any{191},
+			[]any{1, 15, 7},
+			[]any{150, 224, 0},
+			[]any{21},
+			[]any{150, 224, 0},
+			[]any{21},
+		},
+		true,
+		nil,
+	)
+	cs := []any{
+		alCons("r15b-guard-prefix-ok", xaBeX64R15bStOk(append(g, body))),
+		alCons("r15b-call-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{9, "rt_x"})))))),
+		alCons("r15b-syscall-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{53})))))),
+		alCons("r15b-indirect-jump-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{60, 11})))))),
+		alCons("r15b-late-tc-op-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{150, 224, 0})))))),
+		alCons("r15b-prefix-r15-write-rejected", (!(alTruthy(xaBeX64R15bStOk(alCons([]any{0, "f"}, alCons([]any{70, 15, 504}, body))))))),
+		alCons("r15b-external-jump-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{5, "e", "rt_prim_oob"})))))),
+		alCons("r15b-undefined-label-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{7, ".Lnowhere"})))))),
+		alCons("r15b-reentry-into-prefix-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{7, "f"})))))),
+		alCons("r15b-reset-before-entry-loop-label", alEqual(xaBeX64R15bMoveMvReset(
+			[]any{[]any{0, "f"}, []any{191}, []any{0, 1}, []any{150, 224, 0}, []any{21}},
+			true,
+			nil,
+		), []any{[]any{0, "f"}, []any{150, 224, 0}, []any{191}, []any{0, 1}, []any{21}})),
+		alCons("r15b-raw-frame-save-ok", xaBeX64R15bFrameOkP(
+			[]any{
+				[]any{0, "f"},
+				[]any{150, 224, 0},
+				[]any{18, 5},
+				[]any{1, 5, 4},
+				[]any{20, 9},
+				[]any{12, 4, 40},
+				[]any{3, 5, -16, 3},
+				[]any{3, 5, -24, 15},
+				[]any{1, 15, 7},
+			},
+		)),
+		alCons("r15b-frameless-push-rejected", alAnd(
+			xaBeX64R15bUsesR15P([]any{[]any{0, "f"}, []any{18, 3}, []any{18, 15}, []any{1, 15, 7}}),
+			func() any {
+				return (!(alTruthy(xaBeX64R15bFrameOkP([]any{[]any{0, "f"}, []any{18, 3}, []any{18, 15}, []any{1, 15, 7}}))))
+			},
+		)),
+		alCons("r15b-reentry-into-guard-branch-rejected", (!(alTruthy(xaBeX64R15bStOk(
+			[]any{
+				[]any{0, "f"},
+				[]any{70, 11, 504},
+				[]any{22, 4, 11},
+				[]any{0, ".Lg"},
+				[]any{5, "be", "rt_sb_stack_err"},
+				[]any{0, ".L1"},
+				[]any{1, 15, 7},
+				[]any{7, ".Lg"},
+				[]any{21},
+			},
+		))))),
+		alCons("r15b-duplicate-or-missing-sub-rejected", alAnd(
+			(!(alTruthy(xaBeX64R15bFrameOkP(
+				[]any{
+					[]any{18, 5},
+					[]any{1, 5, 4},
+					[]any{20, 9},
+					[]any{12, 4, 40},
+					[]any{3, 5, -16, 3},
+					[]any{3, 5, -16, 15},
+				},
+			)))),
+			func() any {
+				return alAnd(
+					xaBeX64R15bFrameOkP([]any{[]any{18, 5}, []any{1, 5, 4}, []any{20, 9}, []any{12, 4, 40}, []any{3, 5, -16, 15}}),
+					func() any {
+						return ((!(alTruthy(xaBeX64R15bFrameOkP([]any{[]any{18, 5}, []any{1, 5, 4}, []any{20, 9}, []any{3, 5, -16, 15}})))) &&
+							(!(alTruthy(xaBeX64R15bFrameOkP([]any{[]any{18, 5}, []any{1, 5, 4}, []any{20, 9}, []any{12, 4, 40}, []any{3, 5, -8, 15}})))))
+					},
+				)
+			},
+		)),
+		alCons("r15b-late-r15-save-rejected", (!(alTruthy(xaBeX64R15bFrameOkP(
+			[]any{
+				[]any{0, "f"},
+				[]any{18, 5},
+				[]any{1, 5, 4},
+				[]any{20, 9},
+				[]any{12, 4, 40},
+				[]any{1, 3, 7},
+				[]any{3, 5, -24, 15},
+			},
+		))))),
+		alCons("r15b-has-reset", alAnd(
+			xaBeX64R15bHasMvResetP(g),
+			func() any {
+				return (!alTruthy(xaBeX64R15bHasMvResetP(body)))
+			},
+		)),
+		alCons("r15b-reset-moved-after-entry-labels", alEqual(mv, []any{
+			[]any{0, "f"},
+			[]any{0, "f_alias"},
+			[]any{150, 224, 0},
+			[]any{191},
+			[]any{1, 15, 7},
+			[]any{21},
+			[]any{21},
+		})),
+	}
+	return xaBeX64R15bStFails(cs, nil)
+}
+
+// Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
+// local
+func xaBeX64R15bStWith(g any, body any, ins any) any {
+	return append(g, alCons(alHead(body), alCons(alHead(alTail(body)), alCons(ins, alTail(alTail(body))))))
+}
+
+// Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
+// local
+func xaBeX64R15bStFails(cs any, acc any) any {
+	if (cs == nil) {
+		return reverse(acc)
+	} else if alTruthy(alTail(alHead(cs))) {
+		return xaBeX64R15bStFails(alTail(cs), acc)
+	} else {
+		return xaBeX64R15bStFails(alTail(cs), alCons(alHead(alHead(cs)), acc))
+	}
+}
+
+// True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
+// code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
+// local
+func xaBeX64R15bInstsOkP(insts any, i int64, n int64) bool {
+	if (i >= n) {
+		return true
+	} else if alTruthy(func() any {
+		ins := xaAirVInstAt(insts, i)
+		o := alStr(xaAirInstOp(ins))
+		return alAnd(
+			xaAirLR1wCallInsP(ins),
+			func() any {
+				return ((!(alEqual(o, "h.const"))) && (!(alEqual(o, "h.refine"))) && (!(alEqual(o, "l.alloca"))))
+			},
+		)
+	}()) {
+		return nil
+	} else if alTruthy(func() any {
+		o := alStr(xaAirInstOp(xaAirVInstAt(insts, i)))
+		return alOr(stringEqAt(o, 0, "l.tc."), func() any { return alEqual(o, "l.sys") })
+	}()) {
+		return nil
+	} else {
+		return xaBeX64R15bInstsOkP(insts, alWrap((i + 1)), n)
+	}
+}
+
+// True when every block of `blocks[b..nb)` is call- and TC-free and ends in `jump`, `br` or a single-value `ret`
+// (no trap, tail call, jump-table `switch` or multi-value return).
+// local
+func xaBeX64R15bBlksOkP(blocks any, b int64, nb int64) bool {
+	if (b >= nb) {
+		return true
+	} else {
+		blk := xaAirVBlkAt(blocks, b)
+		insts := xaAirBlkInsts(blk)
+		tm := xaAirBlkTerm(blk)
+		op := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+		return (alTruthy(xaBeX64R15bInstsOkP(insts, 0, xaAirVNinsts(insts))) &&
+			(alEqual(op, "jump") ||
+				alEqual(op, "br") ||
+				(alEqual(op, "ret") && (xaListLen(xaAirTermArgs(tm)) <= 1))) &&
+			alTruthy(xaBeX64R15bBlksOkP(blocks, alWrap((b + 1)), nb)))
+	}
+}
+
+// True when root-register `target` pins `r15` for a Linux/Android `tc-r15` TC and AIR-L `fn` may borrow it: not a
+// leaf C-ABI clone or sandbox, at most 6 params (no TC staging); `-g` changes nothing, keeping images byte-identical.
+// local
+func xaBeX64R15bCandP(fn any, target any, td any, cmod any, dataMap any) any {
+	return alAnd(
+		(!(td == nil)),
+		func() any {
+			return alAnd(
+				xaTgtTcR15P(td),
+				func() any {
+					return alAnd(
+						(!alTruthy(xaTgtWin64AbiP(td))),
+						func() any {
+							return alAnd(
+								(!alTruthy(xaCmodSandboxP(cmod))),
+								func() any {
+									return alAnd(
+										(xaBeLeafCtxOf(dataMap) == nil),
+										func() any {
+											return alAnd(
+												alEqual(xaAirRaTgtName(target), "x86-64"),
+												func() any {
+													return alAnd(
+														xaAirRaTgtIsPinnedP(target, "r15"),
+														func() any {
+															return alAnd(
+																(!(alTruthy(xaAirRaTgtIsPinnedP(target, "rbx")))),
+																func() any {
+																	return alAnd(
+																		(xaListLen(xaAirFnRets(fn)) <= 1),
+																		func() any {
+																			return alAnd(
+																				(xaListLen(xaAirFnParams(fn)) <= 6),
+																				func() any {
+																					return func() any {
+																						blocks := xaAirFnBlocks(fn)
+																						return xaBeX64R15bBlksOkP(blocks, 0, xaAirVNblks(blocks))
+																					}()
+																				},
+																			)
+																		},
+																	)
+																},
+															)
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// The `r15`-unpinned twin of a pinned-TC x86-64 RA target: the no-heap-regs one when `r12`/`r13` are free.
+// local
+func xaBeX64R15bTarget(target any) any {
+	if alTruthy(xaAirRaTgtIsPinnedP(target, "r12")) {
+		return xaAirRaTargetX64()
+	} else {
+		return xaAirRaTargetX64Nhr()
+	}
+}
+
+// Shared post-legalization backend; runtime callers apply their trusted whole-module context first. A call-free
+// `tc-r15` function may borrow `r15` (xa-be-x64-r15b-cand-p), recompiled with it pinned if its IR fails the check.
 func xaBeX64CompileFnLegalized(airLFn0 any, fnLblMap any, dataMap any, cmod any, fastRaP any, checkP any, target0 any, svM any, td any, nogcFns any, nhrCtx any, ipraM any) any {
+	return xaBeX64CompileFnLegalizedB(
+		airLFn0,
+		fnLblMap,
+		dataMap,
+		cmod,
+		fastRaP,
+		checkP,
+		target0,
+		svM,
+		td,
+		nogcFns,
+		nhrCtx,
+		ipraM,
+		(!alTruthy(fastRaP)),
+	)
+}
+
+// xa-be-x64-compile-fn-legalized with `r15` borrowing allowed only when `r15b-ok`.
+// local
+func xaBeX64CompileFnLegalizedB(airLFn0 any, fnLblMap any, dataMap any, cmod any, fastRaP any, checkP any, target0 any, svM any, td any, nogcFns any, nhrCtx any, ipraM any, r15bOk any) any {
 	if (alTruthy(xaAirVHasAttrP(xaAirFnAttrs(airLFn0), "x64-hw-leaf")) &&
 		((td == nil) || (!alTruthy(xaTgtWindowsP(td))))) {
 		return xaX64CompileMediaLeaf(xaAirFnName(airLFn0), cmod)
@@ -2942,7 +3468,9 @@ func xaBeX64CompileFnLegalized(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 				)
 			},
 		)
-		target := func() any { if alTruthy(isNhr) { return func() any { if (nhrTgt == nil) { return xaAirRaTargetX64ForNhr(target0) }; return nhrTgt }() }; return target0 }()
+		target1 := func() any { if alTruthy(isNhr) { return func() any { if (nhrTgt == nil) { return xaAirRaTargetX64ForNhr(target0) }; return nhrTgt }() }; return target0 }()
+		r15bP := alAnd(r15bOk, func() any { return xaBeX64R15bCandP(airLFn0, target1, td, cmod, dataMap) })
+		target := func() any { if alTruthy(r15bP) { return xaBeX64R15bTarget(target1) }; return target1 }()
 		effNogc := func() any {
 			if (!alTruthy(isNhr)) {
 				return nogcFns
@@ -3059,7 +3587,7 @@ func xaBeX64CompileFnLegalized(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 					return res0
 				}
 			}()
-			irList := alHead(res1)
+			irList := func() any { if (alTruthy(r15bP) && alTruthy(xaBeX64R15bHasMvResetP(alHead(res1)))) { return xaBeX64R15bMoveMvReset(alHead(res1), true, nil) }; return alHead(res1) }()
 			newCmod := alTail(res1)
 			nVregs := alLen(xaAirRaMfnVregs(mfn))
 			nGcSlots := xaBeX64FrNTot(fr)
@@ -3068,7 +3596,26 @@ func xaBeX64CompileFnLegalized(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 			nGcMin := func() any { if (numberp(pushi0) && (pushi0 < nGcSlots) && alTruthy(xaCmodO2P(cmod1))) { return xaListLen(xaBeX64FrSavedRoots(fr)) }; return nGcSlots }()
 			minGuard := func() any { if alTruthy(xaBeX64FrFramelessP(fr)) { return 0 }; return alWrap((totBytes + 16)) }()
 			chk := func() any { if alTruthy(checkP) { return xaBeX64CheckIrFull(irList, xaBeX64FrCountedP(fr), nGcMin, noguardP, minGuard) }; return alCons(true, nil) }()
-			if (alHead(chk) == nil) {
+			if (alTruthy(r15bP) &&
+				((!(alTruthy(xaBeX64R15bIrOkP(irList, true, xaBeX64R15bLbls(irList, map[any]any{}), nil, nil)))) ||
+					(alTruthy(xaBeX64R15bUsesR15P(irList)) && (!alTruthy(xaBeX64R15bFrameOkP(irList)))) ||
+					(!(alEq(xaCmodXcmquos(newCmod), xaCmodXcmquos(cmod)))))) {
+				return xaBeX64CompileFnLegalizedB(
+					airLFn0,
+					fnLblMap,
+					dataMap,
+					cmod,
+					fastRaP,
+					checkP,
+					target0,
+					svM,
+					td,
+					nogcFns,
+					nhrCtx,
+					ipraM,
+					nil,
+				)
+			} else if (alHead(chk) == nil) {
 				return xaAirErr(alCat("Post-emission IR check failed in ", alCat(fname, alCat(": ", xaBeX64JoinErrs(alTail(chk))))))
 			} else {
 				return xaAirOk(

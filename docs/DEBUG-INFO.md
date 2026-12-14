@@ -180,9 +180,11 @@ entry and the C host up to its `main`.
 
 A framed function saves the root registers it uses (`rbx`, `r14`, `r15`; `r12`/`r13` are pinned) as GC-root slots
 right after building its frame: `push %rbp; mov %rsp,%rbp; push $n; push %rbx; push %r14; push %r15`, contiguous, with
-only conditional branches out of the function (the stack check) before it. The epilogue reloads them from those
-slots before `mov %rbp,%rsp; pop %rbp`, so the pushed values are the caller's. The scan of the leading events finds
-this prologue, marks the push that completes the set, and the dataflow carries a *saved* bit from that push until the
+only conditional branches out of the function (the stack check) before it. A raw (uncounted) frame instead stores
+them after its `sub $k,%rsp` (`push %rbp; mov %rsp,%rbp; push $hdr; sub $k,%rsp; mov %rbx,-0x10(%rbp); ...`), including
+`r12`/`r13` and, on `tc-r15` targets, an `r15` the function borrows from the thread context. The epilogue reloads them
+from those slots before `mov %rbp,%rsp; pop %rbp`, so the saved values are the caller's. The scan of the leading events finds
+this prologue, marks the push (or raw store) that completes the set, and the dataflow carries a *saved* bit from it until the
 frame is torn down (`mov %rbp,%rsp`, `leave`, `pop %rbp` or any other write to `rbp`), so the bit follows control flow,
 not address order. While it is set each register is `DW_CFA_offset` at its slot (for example `rbx` at `cfa-32`,
 `r14` at `cfa-40`, `r15` at `cfa-48`), and `DW_CFA_restore` follows the teardown (and any region whose CFA is

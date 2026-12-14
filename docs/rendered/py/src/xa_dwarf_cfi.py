@@ -1,8 +1,9 @@
-# [Alien pure view (python) | 110 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 114 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
+def al_or(a, b): return a if al_truthy(a) else b()  # Alien `or`: first non-nil operand
 def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
     if a is b: return True
     if (a is None or a is False) and (b is None or b is False): return True
@@ -206,6 +207,20 @@ def xa_dwc_cls_mov(len_2, m, rex, dst, src):
     else:
         return xa_dwc_clobber(len_2, xa_dwc_dest_mask(dst, None, rex))
 
+# Classify an `89` store to memory: a 64-bit `mov [rbp-d], reg` of a callee-saved register to an 8-byte slot (a raw
+# frame's save, kind 23 with arg `reg + 32 * d`) is tracked; any other store writes no register.
+def xa_dwc_cls_store(s, j, len_2, m, rex):
+    src = xa_dwc_mreg(m, rex)
+    d = al_wrap((0 - xa_dwc_mem_disp(s, j)))
+    if ((not al_num_eq((rex & 8), 0)) and
+        al_truthy(xa_dwc_mem_rbp_p(s, j, rex)) and
+        al_truthy(xa_dwc_cs_reg_p(src)) and
+        (d > 0) and
+        al_num_eq((d & 7), 0)):
+        return xa_dwc_pk(len_2, 23, al_wrap((src + al_wrap((32 * d)))))
+    else:
+        return xa_dwc_pk(len_2, 0, 0)
+
 # Displacement of the memory operand whose ModRM byte is at `j` (0 when it has none).
 def xa_dwc_mem_disp(s, j):
     m = al_at(s, j)
@@ -318,7 +333,7 @@ def xa_dwc_cls_1b_mid(s, j, k, isz, len_2, op, m, rex):
         if al_num_eq((m >> 6), 3):
             return xa_dwc_cls_mov(len_2, m, rex, xa_dwc_mrm(m, rex), xa_dwc_mreg(m, rex))
         else:
-            return xa_dwc_pk(len_2, 0, 0)
+            return xa_dwc_cls_store(s, j, len_2, m, rex)
     elif al_num_eq(op, 138):
         return xa_dwc_clobber(len_2, xa_dwc_dest_mask(xa_dwc_mreg(m, rex), True, rex))
     elif al_num_eq(op, 139):
@@ -767,11 +782,11 @@ def xa_dwc_st_pair_pop_nested(sp, fp, sv, n):
         return xa_dwc_st(sp2, fp, sv)
 
 # Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved bit, which the
-# instruction completing the callee-saved set (kind 21) sets and any frame teardown or other write to fp clears.
+# instruction completing the callee-saved set (kind 21, or 25 for a raw-frame store) sets and a teardown clears.
 def xa_dwc_step_strong(st, pk, a64):
     k = xa_dwc_pk_kind(pk)
     r = xa_dwc_step_frame(st, pk, a64)
-    if al_num_eq(k, 21):
+    if (al_num_eq(k, 21) or al_num_eq(k, 25)):
         return xa_dwc_st_with_cs(r, True)
     elif (al_num_eq(k, 6) or
         al_num_eq(k, 7) or
@@ -1063,7 +1078,7 @@ def xa_dwc_sp_walk(work, all, fnlen, fuel, res):
             return xa_dwc_sp_walk(cons(cons(tail(es), al_wrap((d + a))), rest), all, fnlen, f, res)
         elif al_num_eq(k, 4):
             return xa_dwc_sp_walk(cons(cons(tail(es), al_wrap((d - a))), rest), all, fnlen, f, res)
-        elif al_num_eq(k, 18):
+        elif (al_num_eq(k, 18) or al_num_eq(k, 23) or al_num_eq(k, 25)):
             return xa_dwc_sp_walk(cons(cons(tail(es), d), rest), all, fnlen, f, res)
         elif (al_num_eq(k, 8) or (al_num_eq(k, 9) and (tg < 0))):
             return xa_dwc_sp_walk(rest, all, fnlen, f, xa_dwc_sp_merge(res, (al_wrap((8 - d)) if (al_wrap((8 - d)) >= 8) else -1)))
@@ -1200,7 +1215,8 @@ def xa_dwc_cs_reg_p(r):
     return (al_bool(al_num_eq(r, 3)) or (al_bool((r >= 12)) and al_bool((r <= 15))))
 
 # Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
-# `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes; `sp` = CFA - rsp after the
+# `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes, 4 among a raw frame's
+# distinct `mov [rbp-d], reg` saves inside its `sub rsp` area (slot `16 + d` below the CFA); `sp` = CFA - rsp after the
 # previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed `(dwarf-reg . slot)` saves,
 # `tgts` the internal branch targets (none may land inside the prologue). Returns `(saves . completing-offset)`.
 def xa_dwc_cs_scan(evs, phase, sp, end, acc, tgts):
@@ -1212,7 +1228,7 @@ def xa_dwc_cs_scan(evs, phase, sp, end, acc, tgts):
         a = xa_dwc_pk_arg(tail(ev))
         adj = al_bool(al_num_eq(head(ev), end))
         nend = al_wrap((head(ev) + xa_dwc_pk_len(tail(ev))))
-        if (al_num_eq(phase, 0) and al_num_eq(k, 10)):
+        if (al_num_eq(phase, 0) and (al_num_eq(k, 10) or al_num_eq(k, 23))):
             return xa_dwc_cs_scan(tail(evs), 0, 8, -1, None, tgts)
         elif (al_num_eq(phase, 0) and al_num_eq(k, 1) and al_num_eq(a, 5)):
             return xa_dwc_cs_scan(tail(evs), 1, 16, nend, None, tgts)
@@ -1221,15 +1237,83 @@ def xa_dwc_cs_scan(evs, phase, sp, end, acc, tgts):
         elif (not al_truthy(adj)):
             return xa_dwc_cs_result(acc)
         elif al_truthy(xa_dwc_cs_target_in_p(tgts, head(ev))):
-            return None
+            if al_truthy(xa_dwc_cs_consumes_p(phase, k, a, sp, acc)):
+                return None
+            else:
+                return xa_dwc_cs_result(acc)
         elif (al_num_eq(phase, 1) and al_num_eq(k, 5)):
             return xa_dwc_cs_scan(tail(evs), 2, sp, nend, None, tgts)
         elif (al_num_eq(phase, 2) and al_num_eq(k, 1) and al_num_eq(a, 16)):
             return xa_dwc_cs_scan(tail(evs), 3, al_wrap((sp + 8)), nend, None, tgts)
-        elif ((phase >= 2) and al_num_eq(k, 1) and al_truthy(xa_dwc_cs_reg_p(a))):
+        elif ((phase >= 2) and (phase <= 3) and al_num_eq(k, 1) and al_truthy(xa_dwc_cs_reg_p(a))):
             return xa_dwc_cs_scan(tail(evs), 3, al_wrap((sp + 8)), nend, cons([a, al_wrap((sp + 8)), head(ev)], acc), tgts)
+        elif ((phase >= 2) and (phase <= 3) and al_num_eq(k, 3) and (acc is None)):
+            return xa_dwc_cs_scan(tail(evs), 4, al_wrap((sp + a)), nend, None, tgts)
+        elif (al_num_eq(phase, 4) and
+            al_num_eq(k, 23) and
+            (al_wrap((16 + (a >> 5))) <= sp) and
+            (not al_truthy(xa_dwc_cs_has_reg_p(acc, (a & 31)))) and
+            (not al_truthy(xa_dwc_cs_has_slot_p(acc, al_wrap((16 + (a >> 5))))))):
+            return xa_dwc_cs_scan(tail(evs), 4, sp, nend, cons([(a & 31), al_wrap((16 + (a >> 5))), head(ev)], acc), tgts)
         else:
             return xa_dwc_cs_result(acc)
+
+# True when xa-dwc-cs-scan would take event kind `k` (arg `a`) into the prologue at `phase`: a branch target there
+# enters the prologue midway (no rules), while one on the first body instruction keeps the completed saves.
+def xa_dwc_cs_consumes_p(phase, k, a, sp, acc):
+    return (
+        True
+        if (al_num_eq(phase, 1) and al_num_eq(k, 5))
+        else (
+            True
+            if (al_num_eq(phase, 2) and al_num_eq(k, 1) and al_num_eq(a, 16))
+            else al_or(
+                (
+                    (
+                        al_or(
+                            (xa_dwc_cs_reg_p(a) if al_num_eq(k, 1) else None),
+                            lambda: (al_bool(al_num_eq(k, 3)) and al_bool((acc is None)))
+                        )
+                        if (phase <= 3)
+                        else None
+                    )
+                    if (phase >= 2)
+                    else None
+                ),
+                lambda: (
+                    al_bool(al_num_eq(phase, 4)) and
+                    (
+                        al_bool(al_num_eq(k, 23)) and
+                        (
+                            al_bool((al_wrap((16 + (a >> 5))) <= sp)) and
+                            (
+                                al_bool((not al_truthy(xa_dwc_cs_has_reg_p(acc, (a & 31))))) and
+                                al_bool((not al_truthy(xa_dwc_cs_has_slot_p(acc, al_wrap((16 + (a >> 5)))))))
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# True when the reversed save records `acc` already hold register `r` (a second store is not a prologue save).
+def xa_dwc_cs_has_reg_p(acc, r):
+    if (acc is None):
+        return None
+    elif al_num_eq(al_at(head(acc), 0), r):
+        return True
+    else:
+        return xa_dwc_cs_has_reg_p(tail(acc), r)
+
+# True when the reversed save records `acc` already use CFA slot `slot` (overlapping saves are not a prologue).
+def xa_dwc_cs_has_slot_p(acc, slot):
+    if (acc is None):
+        return None
+    elif al_num_eq(al_at(head(acc), 1), slot):
+        return True
+    else:
+        return xa_dwc_cs_has_slot_p(tail(acc), slot)
 
 # True when an internal branch target equals offset `p`.
 def xa_dwc_cs_target_in_p(tgts, p):
@@ -1254,13 +1338,14 @@ def xa_dwc_cs_saves(acc, out):
     else:
         return xa_dwc_cs_saves(tail(acc), cons(cons(al_at(head(acc), 0), al_at(head(acc), 1)), out))
 
-# Events with the push at offset `p` re-kinded 21 (completes the callee-saved set).
+# Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25): it completes the callee-saved set.
 def xa_dwc_cs_mark(evs, p, acc):
     if (evs is None):
         return reverse(acc)
     elif al_num_eq(head(head(evs)), p):
         pk = tail(head(evs))
-        return xa_dwc_rev_onto(cons(cons(p, xa_dwc_pk(xa_dwc_pk_len(pk), 21, xa_dwc_pk_arg(pk))), acc), tail(evs))
+        k2 = (25 if al_num_eq(xa_dwc_pk_kind(pk), 23) else 21)
+        return xa_dwc_rev_onto(cons(cons(p, xa_dwc_pk(xa_dwc_pk_len(pk), k2, xa_dwc_pk_arg(pk))), acc), tail(evs))
     else:
         return xa_dwc_cs_mark(tail(evs), p, cons(head(evs), acc))
 

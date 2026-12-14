@@ -3336,6 +3336,14 @@ func xrtMtMlJobs(cfg any) any {
 			wd,
 			180,
 		),
+		xrtCmdJob(
+			"lib-tc-r15-borrow",
+			"",
+			xrtAlnScript(repo, "tests/multi_target/lib_tc_r15_borrow_test.aln", nil),
+			env,
+			wd,
+			180,
+		),
 	}
 }
 

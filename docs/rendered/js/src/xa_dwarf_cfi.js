@@ -1,9 +1,10 @@
-// [Alien pure view (js) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 114 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
 const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 const al_bool = (x) => (x ? true : null); // Alien predicates return true or null (nil)
+const al_or = (a, b) => (al_truthy(a) ? a : b()); // Alien `or`: first non-nil operand
 const al_eq = (a, b) => (a === b ? true : null); // eq: identity (numbers by value; returns true or null)
 function al_bytes(s) { // UTF-8 bytes of a string; a lone surrogate U+DC80..U+DCFF stands for the raw byte 0x80..0xFF
   const out = [];
@@ -254,6 +255,24 @@ function xaDwcClsMov(len_2, m, rex, dst, src) {
   }
 }
 
+/**
+ * Classify an `89` store to memory: a 64-bit `mov [rbp-d], reg` of a callee-saved register to an 8-byte slot (a raw
+ * frame's save, kind 23 with arg `reg + 32 * d`) is tracked; any other store writes no register.
+ */
+function xaDwcClsStore(s, j, len_2, m, rex) {
+  const src = xaDwcMreg(m, rex);
+  const d = al_wrap((0n - xaDwcMemDisp(s, j)));
+  if (((!((rex & 8n) === 0n)) &&
+    al_truthy(xaDwcMemRbpP(s, j, rex)) &&
+    al_truthy(xaDwcCsRegP(src)) &&
+    (d > 0n) &&
+    ((d & 7n) === 0n))) {
+    return xaDwcPk(len_2, 23n, al_wrap((src + al_wrap((32n * d)))));
+  } else {
+    return xaDwcPk(len_2, 0n, 0n);
+  }
+}
+
 /** Displacement of the memory operand whose ModRM byte is at `j` (0 when it has none). */
 function xaDwcMemDisp(s, j) {
   const m = al_at(s, j);
@@ -381,7 +400,7 @@ function xaDwcCls1bMid(s, j, k, isz, len_2, op, m, rex) {
     if (((m >> 6n) === 3n)) {
       return xaDwcClsMov(len_2, m, rex, xaDwcMrm(m, rex), xaDwcMreg(m, rex));
     } else {
-      return xaDwcPk(len_2, 0n, 0n);
+      return xaDwcClsStore(s, j, len_2, m, rex);
     }
   } else if ((op === 138n)) {
     return xaDwcClobber(len_2, xaDwcDestMask(xaDwcMreg(m, rex), true, rex));
@@ -926,12 +945,12 @@ function xaDwcStPairPopNested(sp, fp, sv, n) {
 
 /**
  * Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved bit, which the
- * instruction completing the callee-saved set (kind 21) sets and any frame teardown or other write to fp clears.
+ * instruction completing the callee-saved set (kind 21, or 25 for a raw-frame store) sets and a teardown clears.
  */
 function xaDwcStepStrong(st, pk, a64) {
   const k = xaDwcPkKind(pk);
   const r = xaDwcStepFrame(st, pk, a64);
-  if ((k === 21n)) {
+  if (((k === 21n) || (k === 25n))) {
     return xaDwcStWithCs(r, true);
   } else if (((k === 6n) ||
     (k === 7n) ||
@@ -1319,7 +1338,7 @@ function xaDwcSpWalk(work, all, fnlen, fuel, res) {
       return xaDwcSpWalk(cons(cons(tail(es), al_wrap((d + a))), rest), all, fnlen, f, res);
     } else if ((k === 4n)) {
       return xaDwcSpWalk(cons(cons(tail(es), al_wrap((d - a))), rest), all, fnlen, f, res);
-    } else if ((k === 18n)) {
+    } else if (((k === 18n) || (k === 23n) || (k === 25n))) {
       return xaDwcSpWalk(cons(cons(tail(es), d), rest), all, fnlen, f, res);
     } else if (((k === 8n) || ((k === 9n) && (tg < 0n)))) {
       return xaDwcSpWalk(rest, all, fnlen, f, xaDwcSpMerge(res, ((al_wrap((8n - d)) >= 8n) ? al_wrap((8n - d)) : -1n)));
@@ -1488,7 +1507,8 @@ function xaDwcCsRegP(r) {
 
 /**
  * Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
- * `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes; `sp` = CFA - rsp after the
+ * `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes, 4 among a raw frame's
+ * distinct `mov [rbp-d], reg` saves inside its `sub rsp` area (slot `16 + d` below the CFA); `sp` = CFA - rsp after the
  * previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed `(dwarf-reg . slot)` saves,
  * `tgts` the internal branch targets (none may land inside the prologue). Returns `(saves . completing-offset)`.
  */
@@ -1501,7 +1521,7 @@ function xaDwcCsScan(evs, phase, sp, end, acc, tgts) {
     const a = xaDwcPkArg(tail(ev));
     const adj = al_bool((head(ev) === end));
     const nend = al_wrap((head(ev) + xaDwcPkLen(tail(ev))));
-    if (((phase === 0n) && (k === 10n))) {
+    if (((phase === 0n) && ((k === 10n) || (k === 23n)))) {
       return xaDwcCsScan(tail(evs), 0n, 8n, -1n, null, tgts);
     } else if (((phase === 0n) && (k === 1n) && (a === 5n))) {
       return xaDwcCsScan(tail(evs), 1n, 16n, nend, null, tgts);
@@ -1510,16 +1530,92 @@ function xaDwcCsScan(evs, phase, sp, end, acc, tgts) {
     } else if ((!al_truthy(adj))) {
       return xaDwcCsResult(acc);
     } else if (al_truthy(xaDwcCsTargetInP(tgts, head(ev)))) {
-      return null;
+      if (al_truthy(xaDwcCsConsumesP(phase, k, a, sp, acc))) {
+        return null;
+      } else {
+        return xaDwcCsResult(acc);
+      }
     } else if (((phase === 1n) && (k === 5n))) {
       return xaDwcCsScan(tail(evs), 2n, sp, nend, null, tgts);
     } else if (((phase === 2n) && (k === 1n) && (a === 16n))) {
       return xaDwcCsScan(tail(evs), 3n, al_wrap((sp + 8n)), nend, null, tgts);
-    } else if (((phase >= 2n) && (k === 1n) && al_truthy(xaDwcCsRegP(a)))) {
+    } else if (((phase >= 2n) && (phase <= 3n) && (k === 1n) && al_truthy(xaDwcCsRegP(a)))) {
       return xaDwcCsScan(tail(evs), 3n, al_wrap((sp + 8n)), nend, cons([a, al_wrap((sp + 8n)), head(ev)], acc), tgts);
+    } else if (((phase >= 2n) && (phase <= 3n) && (k === 3n) && (acc === null))) {
+      return xaDwcCsScan(tail(evs), 4n, al_wrap((sp + a)), nend, null, tgts);
+    } else if (((phase === 4n) &&
+      (k === 23n) &&
+      (al_wrap((16n + (a >> 5n))) <= sp) &&
+      (!(al_truthy(xaDwcCsHasRegP(acc, (a & 31n))))) &&
+      (!(al_truthy(xaDwcCsHasSlotP(acc, al_wrap((16n + (a >> 5n))))))))) {
+      return xaDwcCsScan(tail(evs), 4n, sp, nend, cons([(a & 31n), al_wrap((16n + (a >> 5n))), head(ev)], acc), tgts);
     } else {
       return xaDwcCsResult(acc);
     }
+  }
+}
+
+/**
+ * True when xa-dwc-cs-scan would take event kind `k` (arg `a`) into the prologue at `phase`: a branch target there
+ * enters the prologue midway (no rules), while one on the first body instruction keeps the completed saves.
+ */
+function xaDwcCsConsumesP(phase, k, a, sp, acc) {
+  return (
+    ((phase === 1n) && (k === 5n))
+      ? true
+      : (
+        ((phase === 2n) && (k === 1n) && (a === 16n))
+          ? true
+          : al_or(
+            (
+              (phase >= 2n)
+                ? (
+                  (phase <= 3n)
+                    ? al_or(
+                      ((k === 1n) ? xaDwcCsRegP(a) : null),
+                      () => (al_bool((k === 3n)) && al_bool((acc === null)))
+                    )
+                    : null
+                )
+                : null
+            ),
+            () => (
+              al_bool((phase === 4n)) &&
+              (
+                al_bool((k === 23n)) &&
+                (
+                  al_bool((al_wrap((16n + (a >> 5n))) <= sp)) &&
+                  (
+                    al_bool((!(al_truthy(xaDwcCsHasRegP(acc, (a & 31n)))))) &&
+                    al_bool((!(al_truthy(xaDwcCsHasSlotP(acc, al_wrap((16n + (a >> 5n))))))))
+                  )
+                )
+              )
+            )
+          )
+      )
+  );
+}
+
+/** True when the reversed save records `acc` already hold register `r` (a second store is not a prologue save). */
+function xaDwcCsHasRegP(acc, r) {
+  if ((acc === null)) {
+    return null;
+  } else if ((al_at(head(acc), 0n) === r)) {
+    return true;
+  } else {
+    return xaDwcCsHasRegP(tail(acc), r);
+  }
+}
+
+/** True when the reversed save records `acc` already use CFA slot `slot` (overlapping saves are not a prologue). */
+function xaDwcCsHasSlotP(acc, slot) {
+  if ((acc === null)) {
+    return null;
+  } else if ((al_at(head(acc), 1n) === slot)) {
+    return true;
+  } else {
+    return xaDwcCsHasSlotP(tail(acc), slot);
   }
 }
 
@@ -1552,13 +1648,14 @@ function xaDwcCsSaves(acc, out) {
   }
 }
 
-/** Events with the push at offset `p` re-kinded 21 (completes the callee-saved set). */
+/** Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25): it completes the callee-saved set. */
 function xaDwcCsMark(evs, p, acc) {
   if ((evs === null)) {
     return reverse(acc);
   } else if ((head(head(evs)) === p)) {
     const pk = tail(head(evs));
-    return xaDwcRevOnto(cons(cons(p, xaDwcPk(xaDwcPkLen(pk), 21n, xaDwcPkArg(pk))), acc), tail(evs));
+    const k2 = ((xaDwcPkKind(pk) === 23n) ? 25n : 21n);
+    return xaDwcRevOnto(cons(cons(p, xaDwcPk(xaDwcPkLen(pk), k2, xaDwcPkArg(pk))), acc), tail(evs));
   } else {
     return xaDwcCsMark(tail(evs), p, cons(head(evs), acc));
   }

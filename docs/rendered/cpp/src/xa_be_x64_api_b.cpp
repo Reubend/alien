@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 207 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 227 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -427,6 +427,11 @@ template <typename C, typename I, typename V> inline C al_vec_set(C c, const I& 
   } else { (void)idx; (void)v; }
   return c;
 }
+template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
+  if constexpr (requires { a.insert(a.end(), b.begin(), b.end()); }) a.insert(a.end(), b.begin(), b.end());
+  else { (void)b; }
+  return a;
+}
 template <typename X, typename C> inline bool al_member(const X& x, const C& xs) {
   if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
     for (const auto& e : xs) { if (al_equal(x, e)) return true; }
@@ -533,7 +538,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_be_x64_ra_remat_ipra(auto air_fn00, auto fast_ra_p, auto check_p, auto target, auto nogc_fns, auto ipra_m, auto fn_lbl_map);
 [[nodiscard]] AlVal xa_be_x64_ra_remat_core(auto air_fn00, auto fast_ra_p, auto check_p, auto target, auto nogc_fns, auto ipra_m, auto fn_lbl_map);
 [[nodiscard]] AlVal xa_be_x64_compile_fn_ra_sv_td_ipra(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target0, auto sv_m, auto td, auto nogc_fns, auto nhr_ctx, auto ipra_m);
+[[nodiscard]] AlVal xa_be_x64_r15b_saves_r15_p(auto ir, auto lim, auto top, auto seen);
+[[nodiscard]] AlVal xa_be_x64_r15b_st_with(auto g, auto body, auto ins);
+[[nodiscard]] AlVal xa_be_x64_r15b_st_fails(auto cs, auto acc);
 [[nodiscard]] AlVal xa_be_x64_compile_fn_legalized(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target0, auto sv_m, auto td, auto nogc_fns, auto nhr_ctx, auto ipra_m);
+[[nodiscard]] AlVal xa_be_x64_compile_fn_legalized_b(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target0, auto sv_m, auto td, auto nogc_fns, auto nhr_ctx, auto ipra_m, auto r15b_ok);
 [[nodiscard]] AlVal xa_be_x64_ipra_align(auto ipra, auto fn, auto ir);
 [[nodiscard]] AlVal xa_be_x64_jit_par_nchunks(auto n);
 [[nodiscard]] AlVal xa_be_x64_r4_iv_calls_fn(std::vector<AlVal> iv, int64_t i, int64_t n, auto fname);
@@ -3630,8 +3639,620 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Shared post-legalization backend. Runtime callers must apply their trusted whole-module context first.
+/// True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
+// local
+[[nodiscard]] bool xa_be_x64_r15b_tc_op_p(int64_t op) {
+  return ((op == int64_t{70}) ||
+    (op == int64_t{71}) ||
+    (op == int64_t{150}) ||
+    (op == int64_t{177}) ||
+    (op == int64_t{178}));
+}
+
+/// True when MIR `ins` may sit in a borrowing function's entry prefix (`r15` still the caller's TC): a label, `align32`,
+/// the stack guard's own `r11` forms and jumps, or the multi-value marker reset; none of them writes `r15`.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_pfx_ins_p(auto ins) {
+  const auto op = al_head(ins);
+  return ((op == int64_t{0}) ||
+    (op == int64_t{191}) ||
+    (op == int64_t{5}) ||
+    (op == int64_t{7}) ||
+    al_equal(ins, al_list(int64_t{150}, int64_t{224}, int64_t{0})) ||
+    ((op == int64_t{70}) && (al_nth(int64_t{1}, ins) == int64_t{11})) ||
+    ((op == int64_t{22}) &&
+      (al_nth(int64_t{1}, ins) == int64_t{4}) &&
+      (al_nth(int64_t{2}, ins) == int64_t{11})) ||
+    ((op == int64_t{28}) &&
+      (al_nth(int64_t{1}, ins) == int64_t{11}) &&
+      (al_nth(int64_t{2}, ins) == int64_t{11})) ||
+    ((op == int64_t{11}) && (al_nth(int64_t{1}, ins) == int64_t{11})));
+}
+
+/// Jump target label of a `jcc`/`jmp` MIR instruction (ops 5 to 8), or nil for any other op.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_jmp_lbl(auto ins) {
+  const auto op = al_head(ins);
+  if ((op == int64_t{5}) || (op == int64_t{6})) {
+    return al_nth(int64_t{2}, ins);
+  } else if ((op == int64_t{7}) || (op == int64_t{8})) {
+    return al_nth(int64_t{1}, ins);
+  } else {
+    return nullptr;
+  }
+}
+
+/// True when `ir` saves `r15` (a raw `(3 5 off 15)` store or a `(18 15)` push), so the function borrows it.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_uses_r15_p(auto ir) {
+  if (al_is_null(ir)) {
+    return nullptr;
+  } else if (al_equal(al_head(ir), al_list(int64_t{18}, int64_t{15})) ||
+    ((al_head(al_head(ir)) == int64_t{3}) &&
+      (al_nth(int64_t{1}, al_head(ir)) == int64_t{5}) &&
+      al_equal(al_nth(int64_t{3}, al_head(ir)), int64_t{15}))) {
+    return true;
+  } else {
+    return xa_be_x64_r15b_uses_r15_p(al_tail(ir));
+  }
+}
+
+/// Set of the labels `ir` defines (`(0 lbl)`), added to map `m`.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_lbls(auto ir, auto m) {
+  if (al_is_null(ir)) {
+    return m;
+  } else if (al_head(al_head(ir)) == int64_t{0}) {
+    return xa_be_x64_r15b_lbls(al_tail(ir), al_put(m, al_nth(int64_t{1}, al_head(ir)), true));
+  } else {
+    return xa_be_x64_r15b_lbls(al_tail(ir), m);
+  }
+}
+
+/// Safety net for an `r15` borrower: no call, `syscall` or indirect jump; TC ops only in the entry prefix (whose jumps
+/// reach `rt_sb_stack_err` or `defs`); later jumps only to `defs` labels no prefix TC op or guard jump follows.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_ir_ok_p(auto ir, auto pfx, auto defs, auto bad, auto pend) {
+  if (al_is_null(ir)) {
+    return true;
+  } else {
+    const auto ins = al_head(ir);
+    const auto op = al_head(ins);
+    const auto l = xa_be_x64_r15b_jmp_lbl(ins);
+    if ((op == int64_t{9}) || (op == int64_t{59}) || (op == int64_t{53}) || (op == int64_t{60})) {
+      return nullptr;
+    } else if (al_truthy(pfx) &&
+      al_truthy(xa_be_x64_r15b_pfx_ins_p(ins)) &&
+      (al_is_null(l) || al_equal(l, "rt_sb_stack_err") || al_has(defs, l))) {
+      if (op == int64_t{0}) {
+        return xa_be_x64_r15b_ir_ok_p(
+          al_tail(ir),
+          true,
+          defs,
+          bad,
+          al_cons(al_nth(int64_t{1}, ins), pend)
+        );
+      } else if (xa_be_x64_r15b_tc_op_p(op) || al_equal(l, "rt_sb_stack_err")) {
+        return xa_be_x64_r15b_ir_ok_p(al_tail(ir), true, defs, al_append(pend, bad), nullptr);
+      } else {
+        return xa_be_x64_r15b_ir_ok_p(al_tail(ir), true, defs, bad, pend);
+      }
+    } else if (xa_be_x64_r15b_tc_op_p(op)) {
+      return nullptr;
+    } else if ((!al_is_null(l)) && ((!(al_has(defs, l))) || al_truthy(al_member(l, bad)))) {
+      return nullptr;
+    } else {
+      return xa_be_x64_r15b_ir_ok_p(al_tail(ir), nullptr, defs, bad, pend);
+    }
+  }
+}
+
+/// True when `ir`, past its entry prefix, opens exactly the raw `rbp` frame the `-g` CFI walker describes (`push rbp;
+/// mov rbp, rsp; [push hdr]; sub rsp, k`) and saves `r15` in the run of distinct aligned stores that follows it.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_frame_ok_p(auto ir) {
+  if (al_is_null(ir)) {
+    return nullptr;
+  } else if (al_truthy(xa_be_x64_r15b_pfx_ins_p(al_head(ir)))) {
+    return xa_be_x64_r15b_frame_ok_p(al_tail(ir));
+  } else if (al_equal(al_head(ir), al_list(int64_t{18}, int64_t{5})) &&
+    al_is_pair(al_tail(ir)) &&
+    al_equal(al_head(al_tail(ir)), al_list(int64_t{1}, int64_t{5}, int64_t{4}))) {
+    const auto r = al_tail(al_tail(ir));
+    const auto hdr = (al_is_pair(r) && (al_head(al_head(r)) == int64_t{20}));
+    const auto r2 = al_if(al_truthy(hdr), [&]() { return al_tail(r); }, [&]() { return r; });
+    return al_and(
+      al_is_pair(r2),
+      [&]() -> AlVal {
+        return al_and(
+          (al_head(al_head(r2)) == int64_t{12}),
+          [&]() -> AlVal {
+            return al_and(
+              (al_nth(int64_t{1}, al_head(r2)) == int64_t{4}),
+              [&]() -> AlVal {
+                return al_and(
+                  al_is_int(al_nth(int64_t{2}, al_head(r2))),
+                  [&]() -> AlVal {
+                    return xa_be_x64_r15b_saves_r15_p(
+                      al_tail(r2),
+                      al_fx_add(al_nth(int64_t{2}, al_head(r2)), (al_truthy(hdr) ? int64_t{8} : int64_t{0})),
+                      (al_truthy(hdr) ? int64_t{-16} : int64_t{-8}),
+                      nullptr
+                    );
+                  }
+                );
+              }
+            );
+          }
+        );
+      }
+    );
+  } else {
+    return nullptr;
+  }
+}
+
+/// True when the leading `(3 5 off reg)` stores of `ir` (callee-saved `reg`, distinct, 8-aligned `off` in
+/// `[-lim, top]`, `lim` the frame bytes below `rbp`) include `r15`; `seen` holds the registers and offsets so far.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_saves_r15_p(auto ir, auto lim, auto top, auto seen) {
+  const auto ins = al_if(al_is_pair(ir), [&]() { return al_head(ir); }, [&]() { return nullptr; });
+  return al_and(
+    al_is_pair(ins),
+    [&]() -> AlVal {
+      return al_and(
+        (al_head(ins) == int64_t{3}),
+        [&]() -> AlVal {
+          return al_and(
+            (al_nth(int64_t{1}, ins) == int64_t{5}),
+            [&]() -> AlVal {
+              return al_and(
+                al_is_int(al_nth(int64_t{2}, ins)),
+                [&]() -> AlVal {
+                  return al_and(
+                    (al_nth(int64_t{2}, ins) <= top),
+                    [&]() -> AlVal {
+                      return al_and(
+                        (al_nth(int64_t{2}, ins) >= al_fx_sub(int64_t{0}, lim)),
+                        [&]() -> AlVal {
+                          return al_and(
+                            ((al_nth(int64_t{2}, ins) & int64_t{7}) == int64_t{0}),
+                            [&]() -> AlVal {
+                              return al_and(
+                                xa_dwc_cs_reg_p(al_nth(int64_t{3}, ins)),
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    (!(al_truthy(al_member(al_nth(int64_t{3}, ins), seen)))),
+                                    [&]() -> AlVal {
+                                      return al_and(
+                                        (!(al_truthy(al_member(al_nth(int64_t{2}, ins), seen)))),
+                                        [&]() -> AlVal {
+                                          return al_or(
+                                            (al_nth(int64_t{3}, ins) == int64_t{15}),
+                                            [&]() -> AlVal {
+                                              return xa_be_x64_r15b_saves_r15_p(
+                                                al_tail(ir),
+                                                lim,
+                                                top,
+                                                al_cons(al_nth(int64_t{3}, ins), al_cons(al_nth(int64_t{2}, ins), seen))
+                                              );
+                                            }
+                                          );
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
+/// True when `ir` contains a `(150 224 0)` multi-value marker reset; a `no-tc` routine has none and may run before
+/// its thread has a TC, so it must never gain one.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_has_mv_reset_p(auto ir) {
+  if (al_is_null(ir)) {
+    return nullptr;
+  } else if (al_equal(al_head(ir), al_list(int64_t{150}, int64_t{224}, int64_t{0}))) {
+    return true;
+  } else {
+    return xa_be_x64_r15b_has_mv_reset_p(al_tail(ir));
+  }
+}
+
+/// True when `ir` starts with a string entry label `(0 "name")`, or an `align16`/`align32` (`51`/`191`) before one.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_entry_lead_p(auto ir) {
+  const auto op = al_head(al_head(ir));
+  if (op == int64_t{0}) {
+    return al_is_str(al_nth(int64_t{1}, al_head(ir)));
+  } else if ((op == int64_t{51}) || (op == int64_t{191})) {
+    return al_and(
+      al_is_pair(al_tail(ir)),
+      [&]() -> AlVal {
+        return xa_be_x64_r15b_entry_lead_p(al_tail(ir));
+      }
+    );
+  } else {
+    return nullptr;
+  }
+}
+
+/// Moves every `(150 224 0)` reset of `ir` to one right after the leading entry labels: a call-free function never sets
+/// the marker, so clearing it on entry (while `r15` is still the TC) equals clearing it on every return.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_move_mv_reset(auto ir, auto lead, auto acc) {
+  if (al_is_null(ir)) {
+    return al_reverse(acc);
+  } else if (al_equal(al_head(ir), al_list(int64_t{150}, int64_t{224}, int64_t{0}))) {
+    return xa_be_x64_r15b_move_mv_reset(al_tail(ir), lead, acc);
+  } else if (al_truthy(lead) && al_truthy(xa_be_x64_r15b_entry_lead_p(ir))) {
+    return xa_be_x64_r15b_move_mv_reset(al_tail(ir), true, al_cons(al_head(ir), acc));
+  } else if (al_truthy(lead)) {
+    return xa_be_x64_r15b_move_mv_reset(
+      ir,
+      nullptr,
+      al_cons(al_list(int64_t{150}, int64_t{224}, int64_t{0}), acc)
+    );
+  } else {
+    return xa_be_x64_r15b_move_mv_reset(al_tail(ir), nullptr, al_cons(al_head(ir), acc));
+  }
+}
+
+/// xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_st_ok(auto ir) {
+  return xa_be_x64_r15b_ir_ok_p(ir, true, xa_be_x64_r15b_lbls(ir, AlMap{}), nullptr, nullptr);
+}
+
+/// Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
+[[nodiscard]] AlVal xa_be_x64_r15b_selftest() {
+  const auto g = al_list(
+    al_list(int64_t{0}, "f"),
+    al_list(int64_t{70}, int64_t{11}, int64_t{504}),
+    al_list(int64_t{22}, int64_t{4}, int64_t{11}),
+    al_list(int64_t{5}, "be", "rt_sb_stack_err"),
+    al_list(int64_t{150}, int64_t{224}, int64_t{0})
+  );
+  const auto body = al_list(
+    al_list(int64_t{0}, ".L1"),
+    al_list(int64_t{1}, int64_t{15}, int64_t{7}),
+    al_list(int64_t{5}, "ne", ".L1"),
+    al_list(int64_t{21})
+  );
+  const auto mv = xa_be_x64_r15b_move_mv_reset(
+    al_list(
+      al_list(int64_t{0}, "f"),
+      al_list(int64_t{0}, "f_alias"),
+      al_list(int64_t{191}),
+      al_list(int64_t{1}, int64_t{15}, int64_t{7}),
+      al_list(int64_t{150}, int64_t{224}, int64_t{0}),
+      al_list(int64_t{21}),
+      al_list(int64_t{150}, int64_t{224}, int64_t{0}),
+      al_list(int64_t{21})
+    ),
+    true,
+    nullptr
+  );
+  const auto cs = al_list(
+    al_cons("r15b-guard-prefix-ok", xa_be_x64_r15b_st_ok(al_append(g, body))),
+    al_cons("r15b-call-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{9}, "rt_x"))))))),
+    al_cons("r15b-syscall-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{53}))))))),
+    al_cons("r15b-indirect-jump-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{60}, int64_t{11}))))))),
+    al_cons("r15b-late-tc-op-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{150}, int64_t{224}, int64_t{0}))))))),
+    al_cons("r15b-prefix-r15-write-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(al_cons(al_list(int64_t{0}, "f"), al_cons(al_list(int64_t{70}, int64_t{15}, int64_t{504}), body))))))),
+    al_cons("r15b-external-jump-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{5}, "e", "rt_prim_oob"))))))),
+    al_cons("r15b-undefined-label-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{7}, ".Lnowhere"))))))),
+    al_cons("r15b-reentry-into-prefix-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{7}, "f"))))))),
+    al_cons("r15b-reset-before-entry-loop-label", al_equal(xa_be_x64_r15b_move_mv_reset(
+      al_list(
+        al_list(int64_t{0}, "f"),
+        al_list(int64_t{191}),
+        al_list(int64_t{0}, int64_t{1}),
+        al_list(int64_t{150}, int64_t{224}, int64_t{0}),
+        al_list(int64_t{21})
+      ),
+      true,
+      nullptr
+    ), al_list(
+      al_list(int64_t{0}, "f"),
+      al_list(int64_t{150}, int64_t{224}, int64_t{0}),
+      al_list(int64_t{191}),
+      al_list(int64_t{0}, int64_t{1}),
+      al_list(int64_t{21})
+    ))),
+    al_cons("r15b-raw-frame-save-ok", xa_be_x64_r15b_frame_ok_p(
+      al_list(
+        al_list(int64_t{0}, "f"),
+        al_list(int64_t{150}, int64_t{224}, int64_t{0}),
+        al_list(int64_t{18}, int64_t{5}),
+        al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+        al_list(int64_t{20}, int64_t{9}),
+        al_list(int64_t{12}, int64_t{4}, int64_t{40}),
+        al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{3}),
+        al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{15}),
+        al_list(int64_t{1}, int64_t{15}, int64_t{7})
+      )
+    )),
+    al_cons("r15b-frameless-push-rejected", al_and(
+      xa_be_x64_r15b_uses_r15_p(
+        al_list(
+          al_list(int64_t{0}, "f"),
+          al_list(int64_t{18}, int64_t{3}),
+          al_list(int64_t{18}, int64_t{15}),
+          al_list(int64_t{1}, int64_t{15}, int64_t{7})
+        )
+      ),
+      [&]() -> AlVal {
+        return (!(al_truthy(xa_be_x64_r15b_frame_ok_p(
+          al_list(
+            al_list(int64_t{0}, "f"),
+            al_list(int64_t{18}, int64_t{3}),
+            al_list(int64_t{18}, int64_t{15}),
+            al_list(int64_t{1}, int64_t{15}, int64_t{7})
+          )
+        ))));
+      }
+    )),
+    al_cons("r15b-reentry-into-guard-branch-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(
+      al_list(
+        al_list(int64_t{0}, "f"),
+        al_list(int64_t{70}, int64_t{11}, int64_t{504}),
+        al_list(int64_t{22}, int64_t{4}, int64_t{11}),
+        al_list(int64_t{0}, ".Lg"),
+        al_list(int64_t{5}, "be", "rt_sb_stack_err"),
+        al_list(int64_t{0}, ".L1"),
+        al_list(int64_t{1}, int64_t{15}, int64_t{7}),
+        al_list(int64_t{7}, ".Lg"),
+        al_list(int64_t{21})
+      )
+    ))))),
+    al_cons("r15b-duplicate-or-missing-sub-rejected", al_and(
+      (!(al_truthy(xa_be_x64_r15b_frame_ok_p(
+        al_list(
+          al_list(int64_t{18}, int64_t{5}),
+          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+          al_list(int64_t{20}, int64_t{9}),
+          al_list(int64_t{12}, int64_t{4}, int64_t{40}),
+          al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{3}),
+          al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{15})
+        )
+      )))),
+      [&]() -> AlVal {
+        return al_and(
+          xa_be_x64_r15b_frame_ok_p(
+            al_list(
+              al_list(int64_t{18}, int64_t{5}),
+              al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+              al_list(int64_t{20}, int64_t{9}),
+              al_list(int64_t{12}, int64_t{4}, int64_t{40}),
+              al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{15})
+            )
+          ),
+          [&]() -> AlVal {
+            return ((!(al_truthy(xa_be_x64_r15b_frame_ok_p(
+                al_list(
+                  al_list(int64_t{18}, int64_t{5}),
+                  al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+                  al_list(int64_t{20}, int64_t{9}),
+                  al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{15})
+                )
+              )))) &&
+              (!(al_truthy(xa_be_x64_r15b_frame_ok_p(
+                al_list(
+                  al_list(int64_t{18}, int64_t{5}),
+                  al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+                  al_list(int64_t{20}, int64_t{9}),
+                  al_list(int64_t{12}, int64_t{4}, int64_t{40}),
+                  al_list(int64_t{3}, int64_t{5}, int64_t{-8}, int64_t{15})
+                )
+              )))));
+          }
+        );
+      }
+    )),
+    al_cons("r15b-late-r15-save-rejected", (!(al_truthy(xa_be_x64_r15b_frame_ok_p(
+      al_list(
+        al_list(int64_t{0}, "f"),
+        al_list(int64_t{18}, int64_t{5}),
+        al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+        al_list(int64_t{20}, int64_t{9}),
+        al_list(int64_t{12}, int64_t{4}, int64_t{40}),
+        al_list(int64_t{1}, int64_t{3}, int64_t{7}),
+        al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{15})
+      )
+    ))))),
+    al_cons("r15b-has-reset", al_and(
+      xa_be_x64_r15b_has_mv_reset_p(g),
+      [&]() -> AlVal {
+        return (!al_truthy(xa_be_x64_r15b_has_mv_reset_p(body)));
+      }
+    )),
+    al_cons("r15b-reset-moved-after-entry-labels", al_equal(mv, al_list(
+      al_list(int64_t{0}, "f"),
+      al_list(int64_t{0}, "f_alias"),
+      al_list(int64_t{150}, int64_t{224}, int64_t{0}),
+      al_list(int64_t{191}),
+      al_list(int64_t{1}, int64_t{15}, int64_t{7}),
+      al_list(int64_t{21}),
+      al_list(int64_t{21})
+    )))
+  );
+  return xa_be_x64_r15b_st_fails(cs, nullptr);
+}
+
+/// Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_st_with(auto g, auto body, auto ins) {
+  return al_append(g, al_cons(al_head(body), al_cons(al_head(al_tail(body)), al_cons(ins, al_tail(al_tail(body))))));
+}
+
+/// Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_st_fails(auto cs, auto acc) {
+  if (al_is_null(cs)) {
+    return al_reverse(acc);
+  } else if (al_truthy(al_tail(al_head(cs)))) {
+    return xa_be_x64_r15b_st_fails(al_tail(cs), acc);
+  } else {
+    return xa_be_x64_r15b_st_fails(al_tail(cs), al_cons(al_head(al_head(cs)), acc));
+  }
+}
+
+/// True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
+/// code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
+// local
+[[nodiscard]] bool xa_be_x64_r15b_insts_ok_p(auto insts, int64_t i, int64_t n) {
+  if (i >= n) {
+    return true;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto ins = xa_air_v_inst_at(insts, i);
+    const auto o = al_str(xa_air_inst_op(ins));
+    return al_and(
+      xa_air_l_r1w_call_ins_p(ins),
+      [&]() -> AlVal {
+        return ((!(al_equal(o, "h.const"))) &&
+          (!(al_equal(o, "h.refine"))) &&
+          (!(al_equal(o, "l.alloca"))));
+      }
+    );
+  }())) {
+    return false;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto o = al_str(xa_air_inst_op(xa_air_v_inst_at(insts, i)));
+    return (al_string_eq_at(o, int64_t{0}, "l.tc.") || al_equal(o, "l.sys"));
+  }())) {
+    return false;
+  } else {
+    return xa_be_x64_r15b_insts_ok_p(insts, al_fx_add(i, int64_t{1}), n);
+  }
+}
+
+/// True when every block of `blocks[b..nb)` is call- and TC-free and ends in `jump`, `br` or a single-value `ret`
+/// (no trap, tail call, jump-table `switch` or multi-value return).
+// local
+[[nodiscard]] bool xa_be_x64_r15b_blks_ok_p(auto blocks, int64_t b, int64_t nb) {
+  if (b >= nb) {
+    return true;
+  } else {
+    const auto blk = xa_air_v_blk_at(blocks, b);
+    const auto insts = xa_air_blk_insts(blk);
+    const auto tm = xa_air_blk_term(blk);
+    const auto op = al_if(al_is_null(tm), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(tm)); });
+    return (xa_be_x64_r15b_insts_ok_p(insts, int64_t{0}, xa_air_v_ninsts(insts)) &&
+      (al_equal(op, "jump") ||
+        al_equal(op, "br") ||
+        (al_equal(op, "ret") && (xa_list_len(xa_air_term_args(tm)) <= int64_t{1}))) &&
+      xa_be_x64_r15b_blks_ok_p(blocks, al_fx_add(b, int64_t{1}), nb));
+  }
+}
+
+/// True when root-register `target` pins `r15` for a Linux/Android `tc-r15` TC and AIR-L `fn` may borrow it: not a
+/// leaf C-ABI clone or sandbox, at most 6 params (no TC staging); `-g` changes nothing, keeping images byte-identical.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_cand_p(auto fn, auto target, auto td, auto cmod, auto data_map) {
+  return al_and(
+    (!al_is_null(td)),
+    [&]() -> AlVal {
+      return al_and(
+        xa_tgt_tc_r15_p(td),
+        [&]() -> AlVal {
+          return al_and(
+            (!al_truthy(xa_tgt_win64_abi_p(td))),
+            [&]() -> AlVal {
+              return al_and(
+                (!al_truthy(xa_cmod_sandbox_p(cmod))),
+                [&]() -> AlVal {
+                  return al_and(
+                    al_is_null(xa_be_leaf_ctx_of(data_map)),
+                    [&]() -> AlVal {
+                      return al_and(
+                        al_equal(xa_air_ra_tgt_name(target), "x86-64"),
+                        [&]() -> AlVal {
+                          return al_and(
+                            xa_air_ra_tgt_is_pinned_p(target, "r15"),
+                            [&]() -> AlVal {
+                              return al_and(
+                                (!(al_truthy(xa_air_ra_tgt_is_pinned_p(target, "rbx")))),
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    (xa_list_len(xa_air_fn_rets(fn)) <= int64_t{1}),
+                                    [&]() -> AlVal {
+                                      return al_and(
+                                        (xa_list_len(xa_air_fn_params(fn)) <= int64_t{6}),
+                                        [&]() -> AlVal {
+                                          return [&]() -> AlVal {
+                                            const auto blocks = xa_air_fn_blocks(fn);
+                                            return xa_be_x64_r15b_blks_ok_p(blocks, int64_t{0}, xa_air_v_nblks(blocks));
+                                          }();
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
+/// The `r15`-unpinned twin of a pinned-TC x86-64 RA target: the no-heap-regs one when `r12`/`r13` are free.
+// local
+[[nodiscard]] AlVal xa_be_x64_r15b_target(auto target) {
+  if (al_truthy(xa_air_ra_tgt_is_pinned_p(target, "r12"))) {
+    return xa_air_ra_target_x64();
+  } else {
+    return xa_air_ra_target_x64_nhr();
+  }
+}
+
+/// Shared post-legalization backend; runtime callers apply their trusted whole-module context first. A call-free
+/// `tc-r15` function may borrow `r15` (xa-be-x64-r15b-cand-p), recompiled with it pinned if its IR fails the check.
 [[nodiscard]] AlVal xa_be_x64_compile_fn_legalized(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target0, auto sv_m, auto td, auto nogc_fns, auto nhr_ctx, auto ipra_m) {
+  return xa_be_x64_compile_fn_legalized_b(
+    air_l_fn0,
+    fn_lbl_map,
+    data_map,
+    cmod,
+    fast_ra_p,
+    check_p,
+    target0,
+    sv_m,
+    td,
+    nogc_fns,
+    nhr_ctx,
+    ipra_m,
+    (!al_truthy(fast_ra_p))
+  );
+}
+
+/// xa-be-x64-compile-fn-legalized with `r15` borrowing allowed only when `r15b-ok`.
+// local
+[[nodiscard]] AlVal xa_be_x64_compile_fn_legalized_b(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target0, auto sv_m, auto td, auto nogc_fns, auto nhr_ctx, auto ipra_m, auto r15b_ok) {
   if (al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn0), "x64-hw-leaf")) &&
     (al_is_null(td) || (!al_truthy(xa_tgt_windows_p(td))))) {
     return xa_x64_compile_media_leaf(xa_air_fn_name(air_l_fn0), cmod);
@@ -3685,7 +4306,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         );
       }
     );
-    const auto target = [&]() -> AlVal {
+    const auto target1 = [&]() -> AlVal {
       if (al_truthy(is_nhr)) {
         if (al_is_null(nhr_tgt)) {
           return xa_air_ra_target_x64_for_nhr(target0);
@@ -3696,6 +4317,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         return target0;
       }
     }();
+    const auto r15b_p = al_and(
+      r15b_ok,
+      [&]() -> AlVal {
+        return xa_be_x64_r15b_cand_p(air_l_fn0, target1, td, cmod, data_map);
+      }
+    );
+    const auto target = al_if(al_truthy(r15b_p), [&]() { return xa_be_x64_r15b_target(target1); }, [&]() { return target1; });
     const auto eff_nogc = [&]() -> AlVal {
       if (!al_truthy(is_nhr)) {
         return nogc_fns;
@@ -3842,7 +4470,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           return res0;
         }
       }();
-      const auto ir_list = al_head(res1);
+      const auto ir_list = al_if((al_truthy(r15b_p) && al_truthy(xa_be_x64_r15b_has_mv_reset_p(al_head(res1)))), [&]() { return xa_be_x64_r15b_move_mv_reset(al_head(res1), true, nullptr); }, [&]() { return al_head(res1); });
       const auto new_cmod = al_tail(res1);
       const auto n_vregs = al_len(xa_air_ra_mfn_vregs(mfn));
       const auto n_gc_slots = xa_be_x64_fr_n_tot(fr);
@@ -3863,7 +4491,33 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           return al_cons(true, nullptr);
         }
       }();
-      if (al_is_null(al_head(chk))) {
+      if (al_truthy(r15b_p) &&
+        ((!(al_truthy(xa_be_x64_r15b_ir_ok_p(
+            ir_list,
+            true,
+            xa_be_x64_r15b_lbls(ir_list, AlMap{}),
+            nullptr,
+            nullptr
+          )))) ||
+          (al_truthy(xa_be_x64_r15b_uses_r15_p(ir_list)) &&
+            (!al_truthy(xa_be_x64_r15b_frame_ok_p(ir_list)))) ||
+          (!(al_eq(xa_cmod_xcmquos(new_cmod), xa_cmod_xcmquos(cmod)))))) {
+        return xa_be_x64_compile_fn_legalized_b(
+          air_l_fn0,
+          fn_lbl_map,
+          data_map,
+          cmod,
+          fast_ra_p,
+          check_p,
+          target0,
+          sv_m,
+          td,
+          nogc_fns,
+          nhr_ctx,
+          ipra_m,
+          nullptr
+        );
+      } else if (al_is_null(al_head(chk))) {
         return xa_air_err(al_cat("Post-emission IR check failed in ", al_cat(fname, al_cat(": ", xa_be_x64_join_errs(al_tail(chk))))));
       } else {
         return xa_air_ok(

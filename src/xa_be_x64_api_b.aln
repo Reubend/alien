@@ -1443,8 +1443,209 @@
 (def- xa-be-x64-nhr-union-nogc (ks acc)
   (if (null ks) acc (xa-be-x64-nhr-union-nogc (cdr ks) (put acc (car ks) t))))
 
-;; Shared post-legalization backend. Runtime callers must apply their trusted whole-module context first.
+;; True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
+(def- xa-be-x64-r15b-tc-op-p ((op i64)) -> bool
+  (or (fx= op 70) (fx= op 71) (fx= op 150) (fx= op 177) (fx= op 178)))
+
+;; True when MIR `ins` may sit in a borrowing function's entry prefix (`r15` still the caller's TC): a label, `align32`,
+;; the stack guard's own `r11` forms and jumps, or the multi-value marker reset; none of them writes `r15`.
+(def- xa-be-x64-r15b-pfx-ins-p (ins)
+  (let ((op (car ins)))
+    (or (fx= op 0) (fx= op 191) (fx= op 5) (fx= op 7) (equal ins (list 150 224 0))
+        (and (fx= op 70) (fx= (nth 1 ins) 11)) (and (fx= op 22) (fx= (nth 1 ins) 4) (fx= (nth 2 ins) 11))
+        (and (fx= op 28) (fx= (nth 1 ins) 11) (fx= (nth 2 ins) 11)) (and (fx= op 11) (fx= (nth 1 ins) 11)))))
+
+;; Jump target label of a `jcc`/`jmp` MIR instruction (ops 5 to 8), or nil for any other op.
+(def- xa-be-x64-r15b-jmp-lbl (ins)
+  (let ((op (car ins)))
+    (cond ((or (fx= op 5) (fx= op 6)) (nth 2 ins)) ((or (fx= op 7) (fx= op 8)) (nth 1 ins)) (t nil))))
+
+;; True when `ir` saves `r15` (a raw `(3 5 off 15)` store or a `(18 15)` push), so the function borrows it.
+(def- xa-be-x64-r15b-uses-r15-p (ir)
+  (cond ((null ir) nil)
+        ((or (equal (car ir) (list 18 15)) (and (fx= (car (car ir)) 3) (fx= (nth 1 (car ir)) 5) (equal (nth 3 (car ir)) 15))) t)
+        (t (xa-be-x64-r15b-uses-r15-p (cdr ir)))))
+
+;; Set of the labels `ir` defines (`(0 lbl)`), added to map `m`.
+(def- xa-be-x64-r15b-lbls (ir m)
+  (cond ((null ir) m) ((fx= (car (car ir)) 0) (xa-be-x64-r15b-lbls (cdr ir) (put m (nth 1 (car ir)) t)))
+        (t (xa-be-x64-r15b-lbls (cdr ir) m))))
+
+;; Safety net for an `r15` borrower: no call, `syscall` or indirect jump; TC ops only in the entry prefix (whose jumps
+;; reach `rt_sb_stack_err` or `defs`); later jumps only to `defs` labels no prefix TC op or guard jump follows.
+(def- xa-be-x64-r15b-ir-ok-p (ir pfx defs bad pend)
+  (if (null ir)
+    t
+    (let* ((ins (car ir))
+           (op (car ins))
+           (l (xa-be-x64-r15b-jmp-lbl ins)))
+      (cond
+        ((or (fx= op 9) (fx= op 59) (fx= op 53) (fx= op 60)) nil)
+        ((and pfx (xa-be-x64-r15b-pfx-ins-p ins) (or (null l) (equal l "rt_sb_stack_err") (has defs l)))
+         (cond
+           ((fx= op 0) (xa-be-x64-r15b-ir-ok-p (cdr ir) t defs bad (cons (nth 1 ins) pend)))
+           ((or (xa-be-x64-r15b-tc-op-p op) (equal l "rt_sb_stack_err"))
+            (xa-be-x64-r15b-ir-ok-p (cdr ir) t defs (append pend bad) nil))
+           (t (xa-be-x64-r15b-ir-ok-p (cdr ir) t defs bad pend))))
+        ((xa-be-x64-r15b-tc-op-p op) nil)
+        ((and (not (null l)) (or (not (has defs l)) (member l bad))) nil)
+        (t (xa-be-x64-r15b-ir-ok-p (cdr ir) nil defs bad pend))))))
+
+;; True when `ir`, past its entry prefix, opens exactly the raw `rbp` frame the `-g` CFI walker describes (`push rbp;
+;; mov rbp, rsp; [push hdr]; sub rsp, k`) and saves `r15` in the run of distinct aligned stores that follows it.
+(def- xa-be-x64-r15b-frame-ok-p (ir)
+  (cond
+    ((null ir) nil)
+    ((xa-be-x64-r15b-pfx-ins-p (car ir)) (xa-be-x64-r15b-frame-ok-p (cdr ir)))
+    ((and (equal (car ir) (list 18 5)) (pairp (cdr ir)) (equal (cadr ir) (list 1 5 4)))
+     (let* ((r (cddr ir))
+            (hdr (and (pairp r) (fx= (car (car r)) 20)))
+            (r2 (if hdr (cdr r) r)))
+       (and (pairp r2) (fx= (car (car r2)) 12) (fx= (nth 1 (car r2)) 4) (numberp (nth 2 (car r2)))
+            (xa-be-x64-r15b-saves-r15-p (cdr r2) (fx+ (nth 2 (car r2)) (if hdr 8 0)) (if hdr -16 -8) nil))))
+    (t nil)))
+
+;; True when the leading `(3 5 off reg)` stores of `ir` (callee-saved `reg`, distinct, 8-aligned `off` in
+;; `[-lim, top]`, `lim` the frame bytes below `rbp`) include `r15`; `seen` holds the registers and offsets so far.
+(def- xa-be-x64-r15b-saves-r15-p (ir lim top seen)
+  (let ((ins (if (pairp ir) (car ir) nil)))
+    (and (pairp ins) (fx= (car ins) 3) (fx= (nth 1 ins) 5) (numberp (nth 2 ins)) (fx<= (nth 2 ins) top)
+         (fx>= (nth 2 ins) (fx- 0 lim)) (fx= (fxand (nth 2 ins) 7) 0) (xa-dwc-cs-reg-p (nth 3 ins))
+         (not (member (nth 3 ins) seen)) (not (member (nth 2 ins) seen))
+         (or (fx= (nth 3 ins) 15) (xa-be-x64-r15b-saves-r15-p (cdr ir) lim top (cons (nth 3 ins) (cons (nth 2 ins) seen)))))))
+
+;; True when `ir` contains a `(150 224 0)` multi-value marker reset; a `no-tc` routine has none and may run before
+;; its thread has a TC, so it must never gain one.
+(def- xa-be-x64-r15b-has-mv-reset-p (ir)
+  (cond ((null ir) nil) ((equal (car ir) (list 150 224 0)) t) (t (xa-be-x64-r15b-has-mv-reset-p (cdr ir)))))
+
+;; True when `ir` starts with a string entry label `(0 "name")`, or an `align16`/`align32` (`51`/`191`) before one.
+(def- xa-be-x64-r15b-entry-lead-p (ir)
+  (let ((op (car (car ir))))
+    (cond ((fx= op 0) (stringp (nth 1 (car ir))))
+          ((or (fx= op 51) (fx= op 191)) (and (pairp (cdr ir)) (xa-be-x64-r15b-entry-lead-p (cdr ir))))
+          (t nil))))
+
+;; Moves every `(150 224 0)` reset of `ir` to one right after the leading entry labels: a call-free function never sets
+;; the marker, so clearing it on entry (while `r15` is still the TC) equals clearing it on every return.
+(def- xa-be-x64-r15b-move-mv-reset (ir lead acc)
+  (cond
+    ((null ir) (reverse acc))
+    ((equal (car ir) (list 150 224 0)) (xa-be-x64-r15b-move-mv-reset (cdr ir) lead acc))
+    ((and lead (xa-be-x64-r15b-entry-lead-p ir))
+     (xa-be-x64-r15b-move-mv-reset (cdr ir) t (cons (car ir) acc)))
+    (lead (xa-be-x64-r15b-move-mv-reset ir nil (cons (list 150 224 0) acc)))
+    (t (xa-be-x64-r15b-move-mv-reset (cdr ir) nil (cons (car ir) acc)))))
+
+;; xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
+(def- xa-be-x64-r15b-st-ok (ir) (xa-be-x64-r15b-ir-ok-p ir t (xa-be-x64-r15b-lbls ir (map)) nil nil))
+
+;; Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
+(def xa-be-x64-r15b-selftest ()
+  (let* ((g (list (list 0 "f") (list 70 11 504) (list 22 4 11) (list 5 "be" "rt_sb_stack_err") (list 150 224 0)))
+         (body (list (list 0 ".L1") (list 1 15 7) (list 5 "ne" ".L1") (list 21)))
+         (mv (xa-be-x64-r15b-move-mv-reset
+               (list (list 0 "f") (list 0 "f_alias") (list 191) (list 1 15 7) (list 150 224 0) (list 21) (list 150 224 0)
+                     (list 21))
+               t nil))
+         (cs (list
+               (cons "r15b-guard-prefix-ok" (xa-be-x64-r15b-st-ok (append g body)))
+               (cons "r15b-call-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 9 "rt_x")))))
+               (cons "r15b-syscall-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 53)))))
+               (cons "r15b-indirect-jump-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 60 11)))))
+               (cons "r15b-late-tc-op-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 150 224 0)))))
+               (cons "r15b-prefix-r15-write-rejected" (not (xa-be-x64-r15b-st-ok (cons (list 0 "f") (cons (list 70 15 504) body)))))
+               (cons "r15b-external-jump-rejected"
+                 (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 5 "e" "rt_prim_oob")))))
+               (cons "r15b-undefined-label-rejected"
+                 (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 7 ".Lnowhere")))))
+               (cons "r15b-reentry-into-prefix-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 7 "f")))))
+               (cons "r15b-reset-before-entry-loop-label"
+                 (equal (xa-be-x64-r15b-move-mv-reset (list (list 0 "f") (list 191) (list 0 1) (list 150 224 0) (list 21)) t nil)
+                        (list (list 0 "f") (list 150 224 0) (list 191) (list 0 1) (list 21))))
+               (cons "r15b-raw-frame-save-ok"
+                 (xa-be-x64-r15b-frame-ok-p
+                   (list (list 0 "f") (list 150 224 0) (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 3 5 -16 3)
+                         (list 3 5 -24 15) (list 1 15 7))))
+               (cons "r15b-frameless-push-rejected"
+                 (and (xa-be-x64-r15b-uses-r15-p (list (list 0 "f") (list 18 3) (list 18 15) (list 1 15 7)))
+                      (not (xa-be-x64-r15b-frame-ok-p (list (list 0 "f") (list 18 3) (list 18 15) (list 1 15 7))))))
+               (cons "r15b-reentry-into-guard-branch-rejected"
+                 (not (xa-be-x64-r15b-st-ok
+                        (list (list 0 "f") (list 70 11 504) (list 22 4 11) (list 0 ".Lg") (list 5 "be" "rt_sb_stack_err")
+                              (list 0 ".L1") (list 1 15 7) (list 7 ".Lg") (list 21)))))
+               (cons "r15b-duplicate-or-missing-sub-rejected"
+                 (and (not (xa-be-x64-r15b-frame-ok-p
+                             (list (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 3 5 -16 3) (list 3 5 -16 15))))
+                      (xa-be-x64-r15b-frame-ok-p (list (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 3 5 -16 15)))
+                      (not (xa-be-x64-r15b-frame-ok-p (list (list 18 5) (list 1 5 4) (list 20 9) (list 3 5 -16 15))))
+                      (not (xa-be-x64-r15b-frame-ok-p (list (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 3 5 -8 15))))))
+               (cons "r15b-late-r15-save-rejected"
+                 (not (xa-be-x64-r15b-frame-ok-p
+                        (list (list 0 "f") (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 1 3 7) (list 3 5 -24 15)))))
+               (cons "r15b-has-reset" (and (xa-be-x64-r15b-has-mv-reset-p g) (not (xa-be-x64-r15b-has-mv-reset-p body))))
+               (cons "r15b-reset-moved-after-entry-labels"
+                 (equal mv (list (list 0 "f") (list 0 "f_alias") (list 150 224 0) (list 191) (list 1 15 7) (list 21)
+                                 (list 21)))))))
+    (xa-be-x64-r15b-st-fails cs nil)))
+
+;; Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
+(def- xa-be-x64-r15b-st-with (g body ins)
+  (append g (cons (car body) (cons (cadr body) (cons ins (cddr body))))))
+
+;; Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
+(def- xa-be-x64-r15b-st-fails (cs acc)
+  (cond ((null cs) (reverse acc)) ((cdr (car cs)) (xa-be-x64-r15b-st-fails (cdr cs) acc))
+        (t (xa-be-x64-r15b-st-fails (cdr cs) (cons (car (car cs)) acc)))))
+
+;; True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
+;; code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
+(def- xa-be-x64-r15b-insts-ok-p (insts (i i64) (n i64)) -> bool
+  (cond
+    ((fx>= i n) t)
+    ((let* ((ins (xa-air-v-inst-at insts i))
+            (o (str (xa-air-inst-op ins))))
+       (and (xa-air-l-r1w-call-ins-p ins) (not (equal o "h.const")) (not (equal o "h.refine")) (not (equal o "l.alloca"))))
+     nil)
+    ((let ((o (str (xa-air-inst-op (xa-air-v-inst-at insts i))))) (or (string-eq-at o 0 "l.tc.") (equal o "l.sys"))) nil)
+    (t (xa-be-x64-r15b-insts-ok-p insts (fx+ i 1) n))))
+
+;; True when every block of `blocks[b..nb)` is call- and TC-free and ends in `jump`, `br` or a single-value `ret`
+;; (no trap, tail call, jump-table `switch` or multi-value return).
+(def- xa-be-x64-r15b-blks-ok-p (blocks (b i64) (nb i64)) -> bool
+  (if (fx>= b nb)
+    t
+    (let* ((blk (xa-air-v-blk-at blocks b))
+           (insts (xa-air-blk-insts blk))
+           (tm (xa-air-blk-term blk))
+           (op (if (null tm) "" (str (xa-air-term-op tm)))))
+      (and (xa-be-x64-r15b-insts-ok-p insts 0 (xa-air-v-ninsts insts))
+           (or (equal op "jump") (equal op "br")
+               (and (equal op "ret") (fx<= (xa-list-len (xa-air-term-args tm)) 1)))
+           (xa-be-x64-r15b-blks-ok-p blocks (fx+ b 1) nb)))))
+
+;; True when root-register `target` pins `r15` for a Linux/Android `tc-r15` TC and AIR-L `fn` may borrow it: not a
+;; leaf C-ABI clone or sandbox, at most 6 params (no TC staging); `-g` changes nothing, keeping images byte-identical.
+(def- xa-be-x64-r15b-cand-p (fn target td cmod data-map)
+  (and (not (null td)) (xa-tgt-tc-r15-p td) (not (xa-tgt-win64-abi-p td))
+       (not (xa-cmod-sandbox-p cmod)) (null (xa-be-leaf-ctx-of data-map))
+       (equal (xa-air-ra-tgt-name target) "x86-64") (xa-air-ra-tgt-is-pinned-p target "r15")
+       (not (xa-air-ra-tgt-is-pinned-p target "rbx"))
+       (fx<= (xa-list-len (xa-air-fn-rets fn)) 1) (fx<= (xa-list-len (xa-air-fn-params fn)) 6)
+       (let ((blocks (xa-air-fn-blocks fn))) (xa-be-x64-r15b-blks-ok-p blocks 0 (xa-air-v-nblks blocks)))))
+
+;; The `r15`-unpinned twin of a pinned-TC x86-64 RA target: the no-heap-regs one when `r12`/`r13` are free.
+(def- xa-be-x64-r15b-target (target)
+  (if (xa-air-ra-tgt-is-pinned-p target "r12") (xa-air-ra-target-x64) (xa-air-ra-target-x64-nhr)))
+
+;; Shared post-legalization backend; runtime callers apply their trusted whole-module context first. A call-free
+;; `tc-r15` function may borrow `r15` (xa-be-x64-r15b-cand-p), recompiled with it pinned if its IR fails the check.
 (def xa-be-x64-compile-fn-legalized (air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target0 sv-m td nogc-fns nhr-ctx ipra-m)
+  (xa-be-x64-compile-fn-legalized-b air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target0 sv-m td nogc-fns nhr-ctx ipra-m
+    (not fast-ra-p)))
+
+;; xa-be-x64-compile-fn-legalized with `r15` borrowing allowed only when `r15b-ok`.
+(def- xa-be-x64-compile-fn-legalized-b (air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target0 sv-m td nogc-fns nhr-ctx ipra-m r15b-ok)
   (cond
     ((and (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn0) "x64-hw-leaf") (or (null td) (not (xa-tgt-windows-p td)))) (xa-x64-compile-media-leaf (xa-air-fn-name air-l-fn0) cmod))
     ((and (equal (xa-air-fn-name air-l-fn0) "rt_sha1_blocks_shani") (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn0) "hw-sha1") (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn0) "noguard") (or (null td) (not (xa-tgt-windows-p td)))) (let ((bl (xa-be-x64-reserve-blk-lbls 2 cmod))) (xa-air-ok (list (xa-be-x64-sha1-hw-ir (xa-be-x64-fn-lbl "rt_sha1_blocks_shani" fn-lbl-map) (car bl) (fx+ (car bl) 1)) (cdr bl) (list 0 0 0 'fast (if check-p (list nil 0 t 0) nil))))))
@@ -1458,9 +1659,11 @@
                         ((eq nhr-tag 'local) (xa-be-x64-fn-local-nhr-p air-l-fn0))
                         ((null nhr-tag) nil)
                         (t (has nhr-tag fn0-name)))))
-         (target (if is-nhr
+         (target1 (if is-nhr
                    (if (null nhr-tgt) (xa-air-ra-target-x64-for-nhr target0) nhr-tgt)
                    target0))
+         (r15b-p (and r15b-ok (xa-be-x64-r15b-cand-p air-l-fn0 target1 td cmod data-map)))
+         (target (if r15b-p (xa-be-x64-r15b-target target1) target1))
          (eff-nogc (cond
                      ((not is-nhr) nogc-fns)
                      ((null nogc-fns) (if (xa-cmod-map-p nhr-tag) nhr-tag (put (map) fn0-name t)))
@@ -1511,7 +1714,9 @@
              (res1 (if need-retry
                      (xa-be-x64-emit-fn-body-sv-td air-l-fn ra-res loc-map vmap fr fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m bjoin-m emit-ord target clo-self-vids cmod1 sv-m td)
                      res0))
-             (ir-list (car res1))
+             (ir-list (if (and r15b-p (xa-be-x64-r15b-has-mv-reset-p (car res1)))
+                        (xa-be-x64-r15b-move-mv-reset (car res1) t nil)
+                        (car res1)))
              (new-cmod (cdr res1))
              (n-vregs (vec-len (xa-air-ra-mfn-vregs mfn)))
              (n-gc-slots (xa-be-x64-fr-n-tot fr))
@@ -1524,16 +1729,23 @@
              (chk (if check-p
                     (xa-be-x64-check-ir-full ir-list (xa-be-x64-fr-counted-p fr) n-gc-min noguard-p min-guard)
                     (cons t nil))))
-        (if (null (car chk))
+        (cond
+          ((and r15b-p (or (not (xa-be-x64-r15b-ir-ok-p ir-list t (xa-be-x64-r15b-lbls ir-list (map)) nil nil))
+                           (and (xa-be-x64-r15b-uses-r15-p ir-list) (not (xa-be-x64-r15b-frame-ok-p ir-list)))
+                           (not (eq (xa-cmod-xcmquos new-cmod) (xa-cmod-xcmquos cmod)))))
+           (xa-be-x64-compile-fn-legalized-b air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target0 sv-m td nogc-fns
+             nhr-ctx ipra-m nil))
+          ((null (car chk))
           (xa-air-err (cat "Post-emission IR check failed in "
-                        (cat fname (cat ": " (xa-be-x64-join-errs (cdr chk))))))
+                        (cat fname (cat ": " (xa-be-x64-join-errs (cdr chk)))))))
+          (t
           (xa-air-ok
             (list ir-list
                   new-cmod
                   (list n-vregs n-gc-slots tot-bytes (xa-air-ra-res-mode ra-res)
                         ;; The post-emission check's frame facts, so a checked caller can re-check its peepholed IR.
                         (if check-p (list (xa-be-x64-fr-counted-p fr) n-gc-min noguard-p min-guard) nil)
-                        (if (not (null leaf-plan)) (xa-be-x64-leaf-param-homes air-l-fn leaf-plan loc-map vmap fr) nil)))))))))))
+                        (if (not (null leaf-plan)) (xa-be-x64-leaf-param-homes air-l-fn leaf-plan loc-map vmap fr) nil))))))))))))
 
 ;; Re-run the post-emission check on a checked function's peepholed IR, the instructions the assembler encodes, with
 ;; the frame facts its compile meta carries; nil when it passes, else the diagnostic (also when the facts are absent).

@@ -2516,7 +2516,8 @@ def xrt_mt_ml_jobs(cfg):
         xrt_cmd_job("export-c-mut-bytes", "", xrt_aln_script(repo, "tests/multi_target/export_c_mut_bytes_test.aln", None), env, wd, 180),
         xrt_cmd_job("alien-s-freestanding-core", "", xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", None), env, wd, 180),
         xrt_cmd_job("alien-s-freestanding-e2e", "", xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_e2e_test.aln", None), env, wd, 180),
-        xrt_cmd_job("lib-cold-attach-syscall", "", xrt_aln_script(repo, "tests/multi_target/lib_cold_attach_syscall_test.aln", None), env, wd, 180)
+        xrt_cmd_job("lib-cold-attach-syscall", "", xrt_aln_script(repo, "tests/multi_target/lib_cold_attach_syscall_test.aln", None), env, wd, 180),
+        xrt_cmd_job("lib-tc-r15-borrow", "", xrt_aln_script(repo, "tests/multi_target/lib_tc_r15_borrow_test.aln", None), env, wd, 180)
     ]
 
 # Build Wave 1 DWARF debug-info and compiler-maturation jobs in deterministic order.

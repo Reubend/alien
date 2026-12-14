@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 114 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -314,6 +314,22 @@ func xaDwcClsMov(len_2 any, m any, rex any, dst any, src any) any {
 	}
 }
 
+// Classify an `89` store to memory: a 64-bit `mov [rbp-d], reg` of a callee-saved register to an 8-byte slot (a raw
+// frame's save, kind 23 with arg `reg + 32 * d`) is tracked; any other store writes no register.
+func xaDwcClsStore(s any, j any, len_2 any, m any, rex any) any {
+	src := xaDwcMreg(m, rex)
+	d := alWrap((0 - xaDwcMemDisp(s, j)))
+	if ((!((rex & 8) == 0)) &&
+		alTruthy(xaDwcMemRbpP(s, j, rex)) &&
+		alTruthy(xaDwcCsRegP(src)) &&
+		(d > 0) &&
+		((d & 7) == 0)) {
+		return xaDwcPk(len_2, 23, alWrap((src + alWrap((32 * d)))))
+	} else {
+		return xaDwcPk(len_2, 0, 0)
+	}
+}
+
 // Displacement of the memory operand whose ModRM byte is at `j` (0 when it has none).
 func xaDwcMemDisp(s any, j any) any {
 	m := alAt(s, j)
@@ -440,7 +456,7 @@ func xaDwcCls1bMid(s any, j any, k any, isz any, len_2 any, op any, m any, rex a
 		if (alShr(m, 6) == 3) {
 			return xaDwcClsMov(len_2, m, rex, xaDwcMrm(m, rex), xaDwcMreg(m, rex))
 		} else {
-			return xaDwcPk(len_2, 0, 0)
+			return xaDwcClsStore(s, j, len_2, m, rex)
 		}
 	} else if (op == 138) {
 		return xaDwcClobber(len_2, xaDwcDestMask(xaDwcMreg(m, rex), true, rex))
@@ -1024,11 +1040,11 @@ func xaDwcStPairPopNested(sp any, fp any, sv any, n any) any {
 }
 
 // Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved bit, which the
-// instruction completing the callee-saved set (kind 21) sets and any frame teardown or other write to fp clears.
+// instruction completing the callee-saved set (kind 21, or 25 for a raw-frame store) sets and a teardown clears.
 func xaDwcStepStrong(st any, pk any, a64 any) any {
 	k := xaDwcPkKind(pk)
 	r := xaDwcStepFrame(st, pk, a64)
-	if (k == 21) {
+	if ((k == 21) || (k == 25)) {
 		return xaDwcStWithCs(r, true)
 	} else if ((k == 6) ||
 		(k == 7) ||
@@ -1388,7 +1404,7 @@ func xaDwcSpWalk(work any, all any, fnlen any, fuel any, res any) any {
 			return xaDwcSpWalk(alCons(alCons(alTail(es), alWrap((d + a))), rest), all, fnlen, f, res)
 		} else if (k == 4) {
 			return xaDwcSpWalk(alCons(alCons(alTail(es), alWrap((d - a))), rest), all, fnlen, f, res)
-		} else if (k == 18) {
+		} else if ((k == 18) || (k == 23) || (k == 25)) {
 			return xaDwcSpWalk(alCons(alCons(alTail(es), d), rest), all, fnlen, f, res)
 		} else if ((k == 8) || ((k == 9) && (tg < 0))) {
 			return xaDwcSpWalk(
@@ -1643,7 +1659,8 @@ func xaDwcCsRegP(r any) any {
 }
 
 // Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
-// `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes; `sp` = CFA - rsp after the
+// `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes, 4 among a raw frame's
+// distinct `mov [rbp-d], reg` saves inside its `sub rsp` area (slot `16 + d` below the CFA); `sp` = CFA - rsp after the
 // previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed `(dwarf-reg . slot)` saves,
 // `tgts` the internal branch targets (none may land inside the prologue). Returns `(saves . completing-offset)`.
 func xaDwcCsScan(evs any, phase any, sp any, end any, acc any, tgts any) any {
@@ -1655,7 +1672,7 @@ func xaDwcCsScan(evs any, phase any, sp any, end any, acc any, tgts any) any {
 		a := xaDwcPkArg(alTail(ev))
 		adj := (alHead(ev) == end)
 		nend := alWrap((alHead(ev) + xaDwcPkLen(alTail(ev))))
-		if ((phase == 0) && (k == 10)) {
+		if ((phase == 0) && ((k == 10) || (k == 23))) {
 			return xaDwcCsScan(alTail(evs), 0, 8, -1, nil, tgts)
 		} else if ((phase == 0) && (k == 1) && (a == 5)) {
 			return xaDwcCsScan(alTail(evs), 1, 16, nend, nil, tgts)
@@ -1664,12 +1681,16 @@ func xaDwcCsScan(evs any, phase any, sp any, end any, acc any, tgts any) any {
 		} else if (!alTruthy(adj)) {
 			return xaDwcCsResult(acc)
 		} else if alTruthy(xaDwcCsTargetInP(tgts, alHead(ev))) {
-			return nil
+			if alTruthy(xaDwcCsConsumesP(phase, k, a, sp, acc)) {
+				return nil
+			} else {
+				return xaDwcCsResult(acc)
+			}
 		} else if ((phase == 1) && (k == 5)) {
 			return xaDwcCsScan(alTail(evs), 2, sp, nend, nil, tgts)
 		} else if ((phase == 2) && (k == 1) && (a == 16)) {
 			return xaDwcCsScan(alTail(evs), 3, alWrap((sp + 8)), nend, nil, tgts)
-		} else if ((phase >= 2) && (k == 1) && alTruthy(xaDwcCsRegP(a))) {
+		} else if ((phase >= 2) && (phase <= 3) && (k == 1) && alTruthy(xaDwcCsRegP(a))) {
 			return xaDwcCsScan(
 				alTail(evs),
 				3,
@@ -1678,9 +1699,86 @@ func xaDwcCsScan(evs any, phase any, sp any, end any, acc any, tgts any) any {
 				alCons([]any{a, alWrap((sp + 8)), alHead(ev)}, acc),
 				tgts,
 			)
+		} else if ((phase >= 2) && (phase <= 3) && (k == 3) && (acc == nil)) {
+			return xaDwcCsScan(alTail(evs), 4, alWrap((sp + a)), nend, nil, tgts)
+		} else if ((phase == 4) &&
+			(k == 23) &&
+			(alWrap((16 + alShr(a, 5))) <= sp) &&
+			(!(alTruthy(xaDwcCsHasRegP(acc, (a & 31))))) &&
+			(!(alTruthy(xaDwcCsHasSlotP(acc, alWrap((16 + alShr(a, 5)))))))) {
+			return xaDwcCsScan(
+				alTail(evs),
+				4,
+				sp,
+				nend,
+				alCons([]any{(a & 31), alWrap((16 + alShr(a, 5))), alHead(ev)}, acc),
+				tgts,
+			)
 		} else {
 			return xaDwcCsResult(acc)
 		}
+	}
+}
+
+// True when xa-dwc-cs-scan would take event kind `k` (arg `a`) into the prologue at `phase`: a branch target there
+// enters the prologue midway (no rules), while one on the first body instruction keeps the completed saves.
+func xaDwcCsConsumesP(phase any, k any, a any, sp any, acc any) any {
+	return alOr(
+		((phase == 1) && (k == 5)),
+		func() any {
+			return alOr(
+				((phase == 2) && (k == 1) && (a == 16)),
+				func() any {
+					return alOr(
+						alAnd(
+							(phase >= 2),
+							func() any {
+								return alAnd(
+									(phase <= 3),
+									func() any {
+										return alOr(
+											alAnd((k == 1), func() any { return xaDwcCsRegP(a) }),
+											func() any {
+												return ((k == 3) && (acc == nil))
+											},
+										)
+									},
+								)
+							},
+						),
+						func() any {
+							return ((phase == 4) &&
+								(k == 23) &&
+								(alWrap((16 + alShr(a, 5))) <= sp) &&
+								(!(alTruthy(xaDwcCsHasRegP(acc, (a & 31))))) &&
+								(!(alTruthy(xaDwcCsHasSlotP(acc, alWrap((16 + alShr(a, 5))))))))
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// True when the reversed save records `acc` already hold register `r` (a second store is not a prologue save).
+func xaDwcCsHasRegP(acc any, r any) any {
+	if (acc == nil) {
+		return nil
+	} else if (alAt(alHead(acc), 0) == r) {
+		return true
+	} else {
+		return xaDwcCsHasRegP(alTail(acc), r)
+	}
+}
+
+// True when the reversed save records `acc` already use CFA slot `slot` (overlapping saves are not a prologue).
+func xaDwcCsHasSlotP(acc any, slot any) any {
+	if (acc == nil) {
+		return nil
+	} else if (alAt(alHead(acc), 1) == slot) {
+		return true
+	} else {
+		return xaDwcCsHasSlotP(alTail(acc), slot)
 	}
 }
 
@@ -1713,13 +1811,14 @@ func xaDwcCsSaves(acc any, out any) any {
 	}
 }
 
-// Events with the push at offset `p` re-kinded 21 (completes the callee-saved set).
+// Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25): it completes the callee-saved set.
 func xaDwcCsMark(evs any, p any, acc any) any {
 	if (evs == nil) {
 		return reverse(acc)
 	} else if (alHead(alHead(evs)) == p) {
 		pk := alTail(alHead(evs))
-		return xaDwcRevOnto(alCons(alCons(p, xaDwcPk(xaDwcPkLen(pk), 21, xaDwcPkArg(pk))), acc), alTail(evs))
+		k2 := func() any { if (xaDwcPkKind(pk) == 23) { return 25 }; return 21 }()
+		return xaDwcRevOnto(alCons(alCons(p, xaDwcPk(xaDwcPkLen(pk), k2, xaDwcPkArg(pk))), acc), alTail(evs))
 	} else {
 		return xaDwcCsMark(alTail(evs), p, alCons(alHead(evs), acc))
 	}

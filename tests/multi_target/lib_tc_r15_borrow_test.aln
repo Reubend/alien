@@ -1,0 +1,153 @@
+#!/usr/bin/env alien-run
+;;; tests/multi_target/lib_tc_r15_borrow_test.aln -- Regression test for r15 borrowing on x86-64 `--lib-tc=r15`:
+;;;   (A) a call-free function (the scalar SHA-256 block routine behind `hmac-sha256`) allocates `r15` as an ordinary
+;;;       callee-saved register (saved and restored around its body) instead of losing it to the pinned thread
+;;;       context, and its multi-value marker reset moves to the entry prefix where `r15` is still the TC;
+;;;   (B) `--lib-tc=r15` and `--lib-tc=gs` objects return identical results from a live C host for that call-free
+;;;       hash chain, a trapping export (`:on-error`; the AIR prefilter keeps it pinned) and an allocating export;
+;;;   (C) the backend safety-net self-test passes, a `-g` build emits the same borrowing routine (`-g` never changes
+;;;       code) whose call-frame information records the raw `r15` save (so unwinders recover the caller's TC), and an
+;;;       Android x86-64 object borrows `r15` in the same routine.
+
+(import sh :as sh)
+(import str :as s)
+
+;; Run `argv` with a 180 s timeout and no stdin; returns `(rc stdout stderr)`.
+(def- run-cmd (argv) (!fs-ro !exec) (sh/exec-timeout 180 nil argv ""))
+
+;; Print a PASS or FAIL line for check `name` and return the failure count (0 or 1).
+(def- check ((name str) ok (detail str)) -> i64 !io
+  (if ok
+    (progn (print (cat "  [PASS] " name)) 0)
+    (progn (print (cat "  [FAIL] " name ": " detail)) 1)))
+
+;; Library under test: a call-free hash chain, a trapping export and an allocating export.
+(def- lib-src () -> str
+  (cat
+    "(def- chain ((k str) (m str) (n i64)) -> str (if (fx<= n 0) m (chain k (hmac-sha256 k m) (fx- n 1))))\n"
+    "(def hm-run ((n i64)) -> i64 (byte (chain \"key-0123456789\" \"message-abcdef\" n) 7))\n"
+    "(def tr-run ((x i64)) -> i64 (if (> x 3) (error \"r15b-boom\") (+ x 40)))\n"
+    "(def al-run ((x i64)) -> i64 (len (cons x (cons (+ x 1) nil))))\n"
+    "(export-c \"hm_run\" hm-run ((n i64)) -> i64)\n"
+    "(export-c \"tr_run\" tr-run ((x i64)) -> i64 :on-error -77)\n"
+    "(export-c \"al_run\" al-run ((x i64)) -> i64)\n"))
+
+;; C host printing every export's result on one line.
+(def- host-src () -> str
+  (cat
+    "#include <stdint.h>\n#include <stdio.h>\n"
+    "int alien_lib_init(void);\nint64_t hm_run(int64_t), tr_run(int64_t), al_run(int64_t);\n"
+    "int main(void) {\n  if (alien_lib_init() != 0) return 3;\n"
+    "  printf(\"%ld %ld %ld %ld %ld\\n\", (long)hm_run(300), (long)hm_run(1), (long)tr_run(2), (long)tr_run(9),"
+    " (long)al_run(5));\n  return 0;\n}\n"))
+
+;; Text of the `objdump -d` listing for symbol `sym` in `dis` (from its header line to the next blank line), or "".
+(def- sym-body ((dis str) (sym str)) -> str
+  (let ((i (string-find dis (cat "<" sym ">:\n") 0)))
+    (if (fx< i 0) ""
+      (let ((j (string-find dis "\n\n" i)))
+        (sub dis i (if (fx< j 0) (len dis) j))))))
+
+;; Part A: the r15 object's scalar SHA-256 routine saves and restores r15 and resets the marker before its frame.
+(def- part-a ((dir str) (obj str)) -> i64 (!io !fs-ro !exec)
+  (let ((od (sh/which "objdump")))
+    (if (null od)
+      (progn (print "  [SKIP] r15 borrow disassembly checks: objdump not found") 0)
+      (let* ((r (run-cmd (list od "-d" obj)))
+             (body (sym-body (at r 1) "rt_w1d_sha256_blocks_scalar"))
+             (lines (s/split-lines body))
+             (first-ins (if (pairp (cdr lines)) (cadr lines) "")))
+        (+ (check "scalar SHA-256 routine present in the r15 object" (fx> (len body) 0) obj)
+           (+ (check "r15 saved and restored as a callee-saved register"
+                (and (fx>= (string-find body "%r15,-0x" 0) 0) (fx>= (string-find body "(%rbp),%r15" 0) 0)) "no r15 save/restore")
+              (check "multi-value marker reset is the first instruction (r15 still the TC)"
+                (and (fx>= (string-find first-ins "$0x0," 0) 0) (fx>= (string-find first-ins "0xe0(%r15)" 0) 0)) first-ins)))))))
+
+;; Part B: link both objects with the C host and compare their outputs.
+(def- part-b ((dir str) (o-r15 str) (o-gs str)) -> i64 (!io !fs !exec)
+  (let ((cc (or (sh/which "cc") (sh/which "gcc"))))
+    (if (null cc)
+      (progn (print "  [SKIP] live C host r15 vs gs parity: C compiler not found") 0)
+      (let* ((c (cat dir "/host.c"))
+             (_ (write-file c (host-src)))
+             (b1 (run-cmd (list cc "-O1" c o-r15 "-o" (cat dir "/h_r15") "-lpthread" "-lm")))
+             (b2 (run-cmd (list cc "-O1" c o-gs "-o" (cat dir "/h_gs") "-lpthread" "-lm")))
+             (r1 (if (fx= (at b1 0) 0) (run-cmd (list (cat dir "/h_r15"))) b1))
+             (r2 (if (fx= (at b2 0) 0) (run-cmd (list (cat dir "/h_gs"))) b2))
+             (o1 (s/trim (at r1 1)))
+             (o2 (s/trim (at r2 1))))
+        (+ (check "r15 and gs C hosts both link and run" (and (fx= (at r1 0) 0) (fx= (at r2 0) 0))
+             (cat (at b1 2) (at r1 2) (at b2 2) (at r2 2)))
+           (+ (check "r15 and gs objects return identical results" (and (fx> (len o1) 0) (equal o1 o2)) (cat o1 " vs " o2))
+              (check "trap fallback and allocation exports return the expected values"
+                (s/ends-with o1 " 42 -77 2") o1)))))))
+
+;; Part C: `xa-be-x64-r15b-selftest` returns nil and the `-g` object's scalar SHA-256 routine borrows `r15` too.
+(def- part-c ((dir str) (src str)) -> i64 (!io !fs-ro !exec)
+  (let* ((st (run-cmd (list "./build/alien-compiler" "--call" "xa-be-x64-r15b-selftest")))
+         (f0 (check "r15 borrow safety-net self-test" (and (fx= (at st 0) 0) (equal (s/trim (at st 1)) "nil"))
+               (cat (at st 1) (at st 2))))
+         (od (sh/which "objdump")))
+    (if (null od)
+      (progn (print "  [SKIP] -g and Android r15 borrowing: objdump not found") f0)
+      (let* ((og (cat dir "/lib_r15_g.o"))
+             (cg (run-cmd (list "./build/alien" "--target" "x86-64-linux" "--lib" "--lib-tc=r15" "-O2" "-g" "--out-obj" og
+                                "--file" src)))
+             (gdis (if (fx= (at cg 0) 0) (at (run-cmd (list od "-d" og)) 1) ""))
+             (body (sym-body gdis "rt_w1d_sha256_blocks_scalar")))
+        (+ f0 (+ (check "-g build borrows r15 in the scalar SHA-256 routine too (-g never changes code)"
+                   (and (fx>= (string-find body "%r15,-0x" 0) 0) (fx>= (string-find body "(%rbp),%r15" 0) 0))
+                   (cat (at cg 2) " body=" (str (len body))))
+                 (+ (part-c-cfi og gdis "rt_w1d_sha256_blocks_scalar")
+                    (part-c-android dir src od))))))))
+
+;; The `-g` object's FDE for `sym` (located by its `objdump -d` address in `dis`) records `r15` as saved
+;; (`DW_CFA_offset: r15`), read with `readelf --debug-dump=frames`.
+(def- part-c-cfi ((obj str) (dis str) (sym str)) -> i64 (!io !fs-ro !exec)
+  (let ((re (sh/which "readelf"))
+        (i (string-find dis (cat " <" sym ">:\n") 0)))
+    (if (null re)
+      (progn (print "  [SKIP] -g CFI records the r15 save: readelf not found") 0)
+      (let* ((addr (if (fx< i 16) "" (sub dis (fx- i 16) i)))
+             (fr (at (run-cmd (list re "--debug-dump=frames" obj)) 1))
+             (j (if (fx= (len addr) 0) -1 (string-find fr (cat "pc=" addr "..") 0)))
+             (k (if (fx< j 0) -1 (string-find fr " FDE " (fx+ j 1))))
+             (fde (if (fx< j 0) "" (sub fr j (if (fx< k 0) (len fr) k)))))
+        (check "-g CFI records the raw r15 save in the borrowing routine (caller's TC recoverable)"
+          (fx>= (string-find fde "DW_CFA_offset: r15" 0) 0) (cat "addr=" addr " fde=" (str (len fde))))))))
+
+;; Android x86-64 also pins `r15` for the TC: its `--lib` object's scalar SHA-256 routine saves and restores `r15`.
+(def- part-c-android ((dir str) (src str) (od str)) -> i64 (!io !fs-ro !exec)
+  (let* ((oa (cat dir "/lib_android.o"))
+         (ca (run-cmd (list "./build/alien" "--target" "x86-64-linux-android" "--lib" "-O2" "--out-obj" oa "--file" src)))
+         (body (if (fx= (at ca 0) 0) (sym-body (at (run-cmd (list od "-d" oa)) 1) "rt_w1d_sha256_blocks_scalar") "")))
+    (check "Android x86-64 object borrows r15 in the scalar SHA-256 routine"
+      (and (fx>= (string-find body "%r15,-0x" 0) 0) (fx>= (string-find body "(%rbp),%r15" 0) 0))
+      (cat (at ca 2) " body=" (str (len body))))))
+
+;; Build the library twice (`--lib-tc=r15` and `--lib-tc=gs`) in a private temp dir and run Parts A and B.
+(def xa-cli-main () -> i64 (!io !fs !exec)
+  (let* ((mk (run-cmd (list "/bin/sh" "-c" "mktemp -d /tmp/alien_r15b_XXXXXX")))
+         (dir (s/trim (at mk 1))))
+    (if (or (not (fx= (at mk 0) 0)) (fx= (len dir) 0))
+      1
+      (let* ((src (cat dir "/lib.aln"))
+             (_ (write-file src (lib-src)))
+             (o-r15 (cat dir "/lib_r15.o"))
+             (o-gs (cat dir "/lib_gs.o"))
+             (c1 (run-cmd (list "./build/alien" "--target" "x86-64-linux" "--lib" "--lib-tc=r15" "-O2" "--out-obj" o-r15
+                                "--file" src)))
+             (c2 (run-cmd (list "./build/alien" "--target" "x86-64-linux" "--lib" "--lib-tc=gs" "-O2" "--out-obj" o-gs
+                                "--file" src)))
+             (f0 (check "--lib-tc=r15 and --lib-tc=gs objects build" (and (fx= (at c1 0) 0) (fx= (at c2 0) 0))
+                   (cat (at c1 2) (at c2 2))))
+             (_ (print "=== Part A: r15 borrowed by a call-free routine ==="))
+             (fa (if (fx= f0 0) (part-a dir o-r15) 1))
+             (_ (print "=== Part B: live C host r15 vs gs parity ==="))
+             (fb (if (fx= f0 0) (part-b dir o-r15 o-gs) 1))
+             (_ (print "=== Part C: safety-net self-test and -g ==="))
+             (fc (part-c dir src))
+             (_ (sys-exec (list "rm" "-rf" dir) ""))
+             (tot (+ f0 (+ fa (+ fb fc)))))
+        (print (cat "=== lib_tc_r15_borrow_test: FAIL=" (str tot) " ==="))
+        (if (fx= tot 0) 0 1)))))

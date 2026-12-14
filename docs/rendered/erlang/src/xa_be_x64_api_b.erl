@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 207 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 227 fns, 0 structs | 4 effectful]
 -module(alien_mod).
--export([xa_be_x64_sv_scan_blks/5, xa_be_x64_sv_init_loop/4, xa_be_x64_sv_deps_ok_p/2, xa_be_x64_sv_prune_pass/4, xa_be_x64_sv_fixpoint/2, xa_be_x64_compute_sv_lbls/2, xa_be_x64_compute_nogc_fns/1, xa_be_x64_rt_nhr_p/1, xa_be_x64_leaf_fns/2, xa_be_x64_leaf_call_p/4, xa_be_x64_compute_nhr_fns/1, xa_be_x64_mk_nhr_ctx/2, xa_be_x64_fn_local_nhr_p/1, xa_be_x64_ipra_init/2, xa_be_x64_ipra_callees/3, xa_be_x64_ipra_callees_blks/5, xa_be_x64_ipra_callees_insts/5, xa_cmod_map_p/1, xa_be_x64_ipra_leaf_set/3, xa_be_x64_ipra_int_ty_p/1, xa_be_x64_ipra_int_tys_p/1, xa_be_x64_ipra_int_params_p/1, xa_be_x64_ipra_int_args_p/2, xa_be_x64_ipra_int_dsts_p/1, xa_be_x64_ipra_record/3, xa_be_x64_ipra_own_lbls/2, xa_be_x64_ipra_put_lbls/3, xa_be_x64_ipra_tgt_mask/3, xa_be_x64_ipra_ins_mask/3, xa_be_x64_ipra_ir_mask/4, xa_be_x64_ipra_gpr_name/1, xa_be_x64_ipra_mask_names/3, xa_be_x64_ipra_arg_mask/1, xa_be_x64_ipra_apply/3, xa_be_x64_ipra_apply_blks/6, xa_be_x64_ipra_apply_insts/6, xa_be_x64_ipra_site_mask/4, xa_be_x64_compile_fn_with_facts_nhr/10, xa_be_x64_compile_fn_with_facts_ipra/11, xa_be_x64_compile_fn_with_tgt/7, xa_be_x64_map_or_nil/1, xa_be_x64_ra_remat/5, xa_be_x64_ra_remat_ipra/7, xa_be_x64_r1w_fix_params/2, xa_be_x64_r1w_pneed_insts/4, xa_be_x64_r1w_pneed_p/4, xa_be_x64_r1w_pt_insts/5, xa_be_x64_r1w_pt_params/4, xa_be_x64_r1w_pt_edges/4, xa_be_x64_r1w_pt_blks/6, xa_be_x64_r1w_pt_fix/5, xa_be_x64_r1w_param_ra_fn/6, xa_be_x64_ra_remat_core/7, xa_be_x64_compile_fn_ra_sv_td_nhr/11, xa_be_x64_fpx_label_map/1, xa_be_x64_compile_fn_ra_sv_td_ipra/12, xa_be_x64_compile_fn_legalized/12, xa_be_x64_final_ir_err/3, xa_be_x64_compile_fn_ra_sv_td/10, xa_be_x64_compile_fn_ra_sv/8, xa_be_x64_compile_fn_ra/7, xa_be_x64_compile_fn_opts/6, xa_be_x64_compile_fn/5, xa_be_x64_build_data_map_loop/2, xa_be_x64_data_quote/4, xa_be_x64_ipra_align/3, xa_be_x64_compile_mod_loop_tgt_sv/9, xa_be_x64_compile_mod_loop_tgt/8, xa_be_x64_compile_mod_loop_opts/7, xa_be_x64_compile_mod_loop/6, xa_be_x64_compile_mod_full_opts_ex/8, xa_be_x64_compile_mod_full_opts/7, xa_be_x64_compile_mod_opts/5, xa_be_x64_compile_mod/4, xa_be_x64_nogc_fixture_cli/0, xa_be_x64_emit_air_raw_elf/1, xa_be_x64_jit_ext_tbl/2, xa_be_x64_jit_seed_tbl/3, xa_be_x64_jit_lookup_ext/2, xa_be_x64_jit_rel32_safe_p/2, xa_be_x64_jit_collect_lbls/2, xa_be_x64_jit_collect_irs_lbls/2, xa_be_x64_jit_need_lbls/3, xa_be_x64_jit_need_irs/3, xa_be_x64_jit_ext_need/3, xa_be_x64_jit_norm_irs/2, xa_be_x64_jit_ext_target/2, xa_be_x64_cmod_reset_code/1, xa_be_x64_cmod_reset_hot/1, xa_be_x64_cmod_set_pure_o2/2, xa_be_x64_jit_free_ven_id/3, xa_be_x64_jit_add_veneer/5, xa_be_x64_jit_rw_branch/8, xa_be_x64_jit_rw_ins/6, xa_be_x64_jit_rw_loop/6, xa_be_x64_jit_rewrite_data/4, xa_be_x64_jit_stream_irs/6, xa_be_x64_emit_jit/6, xa_be_x64_jit_init_program_ir/3, xa_be_x64_jit_compile_irs_seq/11, xa_be_x64_jit_par_span/0, xa_be_x64_jit_par_cmod/2, xa_be_x64_jit_par_chunk/1, xa_be_x64_jit_par_tasks/12, xa_be_x64_jit_fn_weight_loop/4, xa_be_x64_jit_fn_weights/2, xa_be_x64_jit_par_next_j/4, xa_be_x64_jit_par_split/8, xa_be_x64_jit_sum/2, xa_be_x64_jit_par_merge_ord/6, xa_be_x64_jit_par_ren_lbl/2, xa_be_x64_jit_par_ren_hit_p/2, xa_be_x64_jit_par_ren_insts/3, xa_be_x64_jit_par_ren_irs/3, xa_be_x64_jit_par_merge/13, xa_be_x64_jit_par_compile_irs/8, xa_be_x64_jit_par_nchunks/1, xa_be_x64_jit_compile_irs/9, xa_be_x64_compile_jit_from_cmod/3, xa_be_x64_jit_frontend/1, xa_be_x64_compile_jit/3, xa_be_x64_compile_jit_sandbox/4, xa_be_x64_dedup_lea_r11/1, xa_be_x64_r11_dead_cfg_p/3, xa_be_x64_tc_ovf_lbl_tails/1]).
+-export([xa_be_x64_sv_scan_blks/5, xa_be_x64_sv_init_loop/4, xa_be_x64_sv_deps_ok_p/2, xa_be_x64_sv_prune_pass/4, xa_be_x64_sv_fixpoint/2, xa_be_x64_compute_sv_lbls/2, xa_be_x64_compute_nogc_fns/1, xa_be_x64_rt_nhr_p/1, xa_be_x64_leaf_fns/2, xa_be_x64_leaf_call_p/4, xa_be_x64_compute_nhr_fns/1, xa_be_x64_mk_nhr_ctx/2, xa_be_x64_fn_local_nhr_p/1, xa_be_x64_ipra_init/2, xa_be_x64_ipra_callees/3, xa_be_x64_ipra_callees_blks/5, xa_be_x64_ipra_callees_insts/5, xa_cmod_map_p/1, xa_be_x64_ipra_leaf_set/3, xa_be_x64_ipra_int_ty_p/1, xa_be_x64_ipra_int_tys_p/1, xa_be_x64_ipra_int_params_p/1, xa_be_x64_ipra_int_args_p/2, xa_be_x64_ipra_int_dsts_p/1, xa_be_x64_ipra_record/3, xa_be_x64_ipra_own_lbls/2, xa_be_x64_ipra_put_lbls/3, xa_be_x64_ipra_tgt_mask/3, xa_be_x64_ipra_ins_mask/3, xa_be_x64_ipra_ir_mask/4, xa_be_x64_ipra_gpr_name/1, xa_be_x64_ipra_mask_names/3, xa_be_x64_ipra_arg_mask/1, xa_be_x64_ipra_apply/3, xa_be_x64_ipra_apply_blks/6, xa_be_x64_ipra_apply_insts/6, xa_be_x64_ipra_site_mask/4, xa_be_x64_compile_fn_with_facts_nhr/10, xa_be_x64_compile_fn_with_facts_ipra/11, xa_be_x64_compile_fn_with_tgt/7, xa_be_x64_map_or_nil/1, xa_be_x64_ra_remat/5, xa_be_x64_ra_remat_ipra/7, xa_be_x64_r1w_fix_params/2, xa_be_x64_r1w_pneed_insts/4, xa_be_x64_r1w_pneed_p/4, xa_be_x64_r1w_pt_insts/5, xa_be_x64_r1w_pt_params/4, xa_be_x64_r1w_pt_edges/4, xa_be_x64_r1w_pt_blks/6, xa_be_x64_r1w_pt_fix/5, xa_be_x64_r1w_param_ra_fn/6, xa_be_x64_ra_remat_core/7, xa_be_x64_compile_fn_ra_sv_td_nhr/11, xa_be_x64_fpx_label_map/1, xa_be_x64_compile_fn_ra_sv_td_ipra/12, xa_be_x64_r15b_selftest/0, xa_be_x64_compile_fn_legalized/12, xa_be_x64_final_ir_err/3, xa_be_x64_compile_fn_ra_sv_td/10, xa_be_x64_compile_fn_ra_sv/8, xa_be_x64_compile_fn_ra/7, xa_be_x64_compile_fn_opts/6, xa_be_x64_compile_fn/5, xa_be_x64_build_data_map_loop/2, xa_be_x64_data_quote/4, xa_be_x64_ipra_align/3, xa_be_x64_compile_mod_loop_tgt_sv/9, xa_be_x64_compile_mod_loop_tgt/8, xa_be_x64_compile_mod_loop_opts/7, xa_be_x64_compile_mod_loop/6, xa_be_x64_compile_mod_full_opts_ex/8, xa_be_x64_compile_mod_full_opts/7, xa_be_x64_compile_mod_opts/5, xa_be_x64_compile_mod/4, xa_be_x64_nogc_fixture_cli/0, xa_be_x64_emit_air_raw_elf/1, xa_be_x64_jit_ext_tbl/2, xa_be_x64_jit_seed_tbl/3, xa_be_x64_jit_lookup_ext/2, xa_be_x64_jit_rel32_safe_p/2, xa_be_x64_jit_collect_lbls/2, xa_be_x64_jit_collect_irs_lbls/2, xa_be_x64_jit_need_lbls/3, xa_be_x64_jit_need_irs/3, xa_be_x64_jit_ext_need/3, xa_be_x64_jit_norm_irs/2, xa_be_x64_jit_ext_target/2, xa_be_x64_cmod_reset_code/1, xa_be_x64_cmod_reset_hot/1, xa_be_x64_cmod_set_pure_o2/2, xa_be_x64_jit_free_ven_id/3, xa_be_x64_jit_add_veneer/5, xa_be_x64_jit_rw_branch/8, xa_be_x64_jit_rw_ins/6, xa_be_x64_jit_rw_loop/6, xa_be_x64_jit_rewrite_data/4, xa_be_x64_jit_stream_irs/6, xa_be_x64_emit_jit/6, xa_be_x64_jit_init_program_ir/3, xa_be_x64_jit_compile_irs_seq/11, xa_be_x64_jit_par_span/0, xa_be_x64_jit_par_cmod/2, xa_be_x64_jit_par_chunk/1, xa_be_x64_jit_par_tasks/12, xa_be_x64_jit_fn_weight_loop/4, xa_be_x64_jit_fn_weights/2, xa_be_x64_jit_par_next_j/4, xa_be_x64_jit_par_split/8, xa_be_x64_jit_sum/2, xa_be_x64_jit_par_merge_ord/6, xa_be_x64_jit_par_ren_lbl/2, xa_be_x64_jit_par_ren_hit_p/2, xa_be_x64_jit_par_ren_insts/3, xa_be_x64_jit_par_ren_irs/3, xa_be_x64_jit_par_merge/13, xa_be_x64_jit_par_compile_irs/8, xa_be_x64_jit_par_nchunks/1, xa_be_x64_jit_compile_irs/9, xa_be_x64_compile_jit_from_cmod/3, xa_be_x64_jit_frontend/1, xa_be_x64_compile_jit/3, xa_be_x64_compile_jit_sandbox/4, xa_be_x64_dedup_lea_r11/1, xa_be_x64_r11_dead_cfg_p/3, xa_be_x64_tc_ovf_lbl_tails/1]).
 
 %% Scan one AIR-L function's block terminators for single-value return eligibility, returning `(cons ok-p tail-dep-lbls)`.
 xa_be_x64_sv_scan_blks(Blks, I, N, FnLblMap, Deps) ->
@@ -2735,8 +2735,474 @@ xa_be_x64_nhr_union_nogc(Ks, Acc) ->
         false -> xa_be_x64_nhr_union_nogc(al_cdr(Ks), al_put(Acc, al_car(Ks), true))
     end.
 
-%% Shared post-legalization backend. Runtime callers must apply their trusted whole-module context first.
+%% True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
+% local
+% -spec xa_be_x64_r15b_tc_op_p(integer()) -> boolean().
+xa_be_x64_r15b_tc_op_p(Op) ->
+    ((Op =:= 70) orelse (Op =:= 71) orelse (Op =:= 150) orelse (Op =:= 177) orelse (Op =:= 178)).
+
+%% True when MIR `ins` may sit in a borrowing function's entry prefix (`r15` still the caller's TC): a label, `align32`,
+%% the stack guard's own `r11` forms and jumps, or the multi-value marker reset; none of them writes `r15`.
+% local
+xa_be_x64_r15b_pfx_ins_p(Ins) ->
+    Op = al_car(Ins),
+    ((Op =:= 0) orelse
+        (Op =:= 191) orelse
+        (Op =:= 5) orelse
+        (Op =:= 7) orelse
+        (Ins =:= [150, 224, 0]) orelse
+        ((Op =:= 70) andalso (al_nth(1, Ins) =:= 11)) orelse
+        ((Op =:= 22) andalso (al_nth(1, Ins) =:= 4) andalso (al_nth(2, Ins) =:= 11)) orelse
+        ((Op =:= 28) andalso (al_nth(1, Ins) =:= 11) andalso (al_nth(2, Ins) =:= 11)) orelse
+        ((Op =:= 11) andalso (al_nth(1, Ins) =:= 11))).
+
+%% Jump target label of a `jcc`/`jmp` MIR instruction (ops 5 to 8), or nil for any other op.
+% local
+xa_be_x64_r15b_jmp_lbl(Ins) ->
+    Op = al_car(Ins),
+    case ((Op =:= 5) orelse (Op =:= 6)) of
+        true -> al_nth(2, Ins);
+        false -> case ((Op =:= 7) orelse (Op =:= 8)) of
+            true -> al_nth(1, Ins);
+            false -> nil
+        end
+    end.
+
+%% True when `ir` saves `r15` (a raw `(3 5 off 15)` store or a `(18 15)` push), so the function borrows it.
+% local
+xa_be_x64_r15b_uses_r15_p(Ir) ->
+    case (Ir =:= nil orelse Ir =:= []) of
+        true -> nil;
+        false -> case ((al_car(Ir) =:= [18, 15]) orelse
+            ((al_car(al_car(Ir)) =:= 3) andalso
+                (al_nth(1, al_car(Ir)) =:= 5) andalso
+                (al_nth(3, al_car(Ir)) =:= 15))) of
+            true -> true;
+            false -> xa_be_x64_r15b_uses_r15_p(al_cdr(Ir))
+        end
+    end.
+
+%% Set of the labels `ir` defines (`(0 lbl)`), added to map `m`.
+% local
+xa_be_x64_r15b_lbls(Ir, M) ->
+    case (Ir =:= nil orelse Ir =:= []) of
+        true -> M;
+        false -> case (al_car(al_car(Ir)) =:= 0) of
+            true -> xa_be_x64_r15b_lbls(al_cdr(Ir), al_put(M, al_nth(1, al_car(Ir)), true));
+            false -> xa_be_x64_r15b_lbls(al_cdr(Ir), M)
+        end
+    end.
+
+%% Safety net for an `r15` borrower: no call, `syscall` or indirect jump; TC ops only in the entry prefix (whose jumps
+%% reach `rt_sb_stack_err` or `defs`); later jumps only to `defs` labels no prefix TC op or guard jump follows.
+% local
+xa_be_x64_r15b_ir_ok_p(Ir, Pfx, Defs, Bad, Pend) ->
+    case (Ir =:= nil orelse Ir =:= []) of
+        true -> true;
+        false ->
+            Ins = al_car(Ir),
+            Op = al_car(Ins),
+            L = xa_be_x64_r15b_jmp_lbl(Ins),
+            case ((Op =:= 9) orelse (Op =:= 59) orelse (Op =:= 53) orelse (Op =:= 60)) of
+                true -> nil;
+                false -> case (al_truthy(Pfx) andalso
+                    al_truthy(xa_be_x64_r15b_pfx_ins_p(Ins)) andalso
+                    ((L =:= nil orelse L =:= []) orelse (L =:= "rt_sb_stack_err") orelse maps:is_key(L, Defs))) of
+                    true -> case (Op =:= 0) of
+                        true -> xa_be_x64_r15b_ir_ok_p(al_cdr(Ir), true, Defs, Bad, al_cons(al_nth(1, Ins), Pend));
+                        false -> case (al_truthy(xa_be_x64_r15b_tc_op_p(Op)) orelse (L =:= "rt_sb_stack_err")) of
+                            true -> xa_be_x64_r15b_ir_ok_p(al_cdr(Ir), true, Defs, (Pend ++ Bad), nil);
+                            false -> xa_be_x64_r15b_ir_ok_p(al_cdr(Ir), true, Defs, Bad, Pend)
+                        end
+                    end;
+                    false -> case al_truthy(xa_be_x64_r15b_tc_op_p(Op)) of
+                        true -> nil;
+                        false -> case ((not (L =:= nil orelse L =:= [])) andalso
+                            ((not maps:is_key(L, Defs)) orelse al_truthy(member(L, Bad)))) of
+                            true -> nil;
+                            false -> xa_be_x64_r15b_ir_ok_p(al_cdr(Ir), nil, Defs, Bad, Pend)
+                        end
+                    end
+                end
+            end
+    end.
+
+%% True when `ir`, past its entry prefix, opens exactly the raw `rbp` frame the `-g` CFI walker describes (`push rbp;
+%% mov rbp, rsp; [push hdr]; sub rsp, k`) and saves `r15` in the run of distinct aligned stores that follows it.
+% local
+xa_be_x64_r15b_frame_ok_p(Ir) ->
+    case (Ir =:= nil orelse Ir =:= []) of
+        true -> nil;
+        false -> case al_truthy(xa_be_x64_r15b_pfx_ins_p(al_car(Ir))) of
+            true -> xa_be_x64_r15b_frame_ok_p(al_cdr(Ir));
+            false -> case ((al_car(Ir) =:= [18, 5]) andalso
+                al_pairp(al_cdr(Ir)) andalso
+                (al_car(al_cdr(Ir)) =:= [1, 5, 4])) of
+                true -> R = al_cdr(al_cdr(Ir)),
+                Hdr = ((is_list(R) andalso R =/= []) andalso (al_car(al_car(R)) =:= 20)),
+                R2 = case al_truthy(Hdr) of
+                    true -> al_cdr(R);
+                    false -> R
+                end,
+                case (is_list(R2) andalso R2 =/= []) of
+                    true ->
+                        case (al_car(al_car(R2)) =:= 12) of
+                            true ->
+                                case (al_nth(1, al_car(R2)) =:= 4) of
+                                    true ->
+                                        case is_number(al_nth(2, al_car(R2))) of
+                                            true ->
+                                                xa_be_x64_r15b_saves_r15_p(
+                                                    al_cdr(R2),
+                                                    al_wrap((al_nth(2, al_car(R2)) + case al_truthy(Hdr) of
+                                                        true -> 8;
+                                                        false -> 0
+                                                    end)),
+                                                    case al_truthy(Hdr) of
+                                                        true -> -16;
+                                                        false -> -8
+                                                    end,
+                                                    nil
+                                                );
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end;
+                    false -> nil
+                end;
+                false -> nil
+            end
+        end
+    end.
+
+%% True when the leading `(3 5 off reg)` stores of `ir` (callee-saved `reg`, distinct, 8-aligned `off` in
+%% `[-lim, top]`, `lim` the frame bytes below `rbp`) include `r15`; `seen` holds the registers and offsets so far.
+% local
+xa_be_x64_r15b_saves_r15_p(Ir, Lim, Top, Seen) ->
+    Ins = case (is_list(Ir) andalso Ir =/= []) of
+        true -> al_car(Ir);
+        false -> nil
+    end,
+    case (is_list(Ins) andalso Ins =/= []) of
+        true ->
+            case (al_car(Ins) =:= 3) of
+                true ->
+                    case (al_nth(1, Ins) =:= 5) of
+                        true ->
+                            case is_number(al_nth(2, Ins)) of
+                                true ->
+                                    case (al_nth(2, Ins) =< Top) of
+                                        true ->
+                                            case (al_nth(2, Ins) >= al_wrap((0 - Lim))) of
+                                                true ->
+                                                    case ((al_nth(2, Ins) band 7) =:= 0) of
+                                                        true ->
+                                                            case al_truthy(xa_dwc_cs_reg_p(al_nth(3, Ins))) of
+                                                                true ->
+                                                                    case (not al_truthy(member(al_nth(3, Ins), Seen))) of
+                                                                        true ->
+                                                                            case (not al_truthy(member(al_nth(2, Ins), Seen))) of
+                                                                                true ->
+                                                                                    case (al_nth(3, Ins) =:= 15) of
+                                                                                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                                                                        _ ->
+                                                                                            xa_be_x64_r15b_saves_r15_p(al_cdr(Ir), Lim, Top, [al_nth(3, Ins) | al_cons(al_nth(2, Ins), Seen)])
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% True when `ir` contains a `(150 224 0)` multi-value marker reset; a `no-tc` routine has none and may run before
+%% its thread has a TC, so it must never gain one.
+% local
+xa_be_x64_r15b_has_mv_reset_p(Ir) ->
+    case (Ir =:= nil orelse Ir =:= []) of
+        true -> nil;
+        false -> case (al_car(Ir) =:= [150, 224, 0]) of
+            true -> true;
+            false -> xa_be_x64_r15b_has_mv_reset_p(al_cdr(Ir))
+        end
+    end.
+
+%% True when `ir` starts with a string entry label `(0 "name")`, or an `align16`/`align32` (`51`/`191`) before one.
+% local
+xa_be_x64_r15b_entry_lead_p(Ir) ->
+    Op = al_car(al_car(Ir)),
+    case (Op =:= 0) of
+        true -> is_list(al_nth(1, al_car(Ir)));
+        false -> case ((Op =:= 51) orelse (Op =:= 191)) of
+            true -> case al_pairp(al_cdr(Ir)) of true -> xa_be_x64_r15b_entry_lead_p(al_cdr(Ir)); false -> nil end;
+            false -> nil
+        end
+    end.
+
+%% Moves every `(150 224 0)` reset of `ir` to one right after the leading entry labels: a call-free function never sets
+%% the marker, so clearing it on entry (while `r15` is still the TC) equals clearing it on every return.
+% local
+xa_be_x64_r15b_move_mv_reset(Ir, Lead, Acc) ->
+    case (Ir =:= nil orelse Ir =:= []) of
+        true -> lists:reverse(Acc);
+        false -> case (al_car(Ir) =:= [150, 224, 0]) of
+            true -> xa_be_x64_r15b_move_mv_reset(al_cdr(Ir), Lead, Acc);
+            false -> case (al_truthy(Lead) andalso al_truthy(xa_be_x64_r15b_entry_lead_p(Ir))) of
+                true -> xa_be_x64_r15b_move_mv_reset(al_cdr(Ir), true, al_cons(al_car(Ir), Acc));
+                false -> case al_truthy(Lead) of
+                    true -> xa_be_x64_r15b_move_mv_reset(Ir, nil, al_cons([150, 224, 0], Acc));
+                    false -> xa_be_x64_r15b_move_mv_reset(al_cdr(Ir), nil, al_cons(al_car(Ir), Acc))
+                end
+            end
+        end
+    end.
+
+%% xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
+% local
+xa_be_x64_r15b_st_ok(Ir) ->
+    xa_be_x64_r15b_ir_ok_p(Ir, true, xa_be_x64_r15b_lbls(Ir, #{}), nil, nil).
+
+%% Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
+xa_be_x64_r15b_selftest() ->
+    G = [[0, "f"], [70, 11, 504], [22, 4, 11], [5, "be", "rt_sb_stack_err"], [150, 224, 0]],
+    Body = [[0, ".L1"], [1, 15, 7], [5, "ne", ".L1"], [21]],
+    Mv = xa_be_x64_r15b_move_mv_reset(
+        [[0, "f"], [0, "f_alias"], [191], [1, 15, 7], [150, 224, 0], [21], [150, 224, 0], [21]],
+        true,
+        nil
+    ),
+    Cs = [
+        al_cons("r15b-guard-prefix-ok", xa_be_x64_r15b_st_ok((G ++ Body))),
+        al_cons("r15b-call-rejected", (not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(G, Body, [9, "rt_x"]))))),
+        al_cons("r15b-syscall-rejected", (not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(G, Body, [53]))))),
+        al_cons("r15b-indirect-jump-rejected", (not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(G, Body, [60, 11]))))),
+        al_cons("r15b-late-tc-op-rejected", (not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(G, Body, [150, 224, 0]))))),
+        al_cons("r15b-prefix-r15-write-rejected", (not al_truthy(xa_be_x64_r15b_st_ok([[0, "f"] | al_cons([70, 15, 504], Body)])))),
+        al_cons("r15b-external-jump-rejected", (not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(G, Body, [5, "e", "rt_prim_oob"]))))),
+        al_cons("r15b-undefined-label-rejected", (not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(G, Body, [7, ".Lnowhere"]))))),
+        al_cons("r15b-reentry-into-prefix-rejected", (not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(G, Body, [7, "f"]))))),
+        al_cons("r15b-reset-before-entry-loop-label", (xa_be_x64_r15b_move_mv_reset([[0, "f"], [191], [0, 1], [150, 224, 0], [21]], true, nil) =:= [[0, "f"], [150, 224, 0], [191], [0, 1], [21]])),
+        al_cons("r15b-raw-frame-save-ok", xa_be_x64_r15b_frame_ok_p(
+            [
+                [0, "f"],
+                [150, 224, 0],
+                [18, 5],
+                [1, 5, 4],
+                [20, 9],
+                [12, 4, 40],
+                [3, 5, -16, 3],
+                [3, 5, -24, 15],
+                [1, 15, 7]
+            ]
+        )),
+        al_cons("r15b-frameless-push-rejected", case al_truthy(xa_be_x64_r15b_uses_r15_p([[0, "f"], [18, 3], [18, 15], [1, 15, 7]])) of
+            true ->
+                (not al_truthy(xa_be_x64_r15b_frame_ok_p([[0, "f"], [18, 3], [18, 15], [1, 15, 7]])));
+            false -> nil
+        end),
+        al_cons("r15b-reentry-into-guard-branch-rejected", (not al_truthy(xa_be_x64_r15b_st_ok(
+            [
+                [0, "f"],
+                [70, 11, 504],
+                [22, 4, 11],
+                [0, ".Lg"],
+                [5, "be", "rt_sb_stack_err"],
+                [0, ".L1"],
+                [1, 15, 7],
+                [7, ".Lg"],
+                [21]
+            ]
+        )))),
+        al_cons("r15b-duplicate-or-missing-sub-rejected", case (not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 3], [3, 5, -16, 15]]))) of
+            true ->
+                case al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 15]])) of
+                    true ->
+                        ((not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [3, 5, -16, 15]]))) andalso
+                            (not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -8, 15]]))));
+                    false -> nil
+                end;
+            false -> nil
+        end),
+        al_cons("r15b-late-r15-save-rejected", (not al_truthy(xa_be_x64_r15b_frame_ok_p([[0, "f"], [18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [1, 3, 7], [3, 5, -24, 15]])))),
+        al_cons("r15b-has-reset", case al_truthy(xa_be_x64_r15b_has_mv_reset_p(G)) of
+            true ->
+                (not al_truthy(xa_be_x64_r15b_has_mv_reset_p(Body)));
+            false -> nil
+        end),
+        al_cons("r15b-reset-moved-after-entry-labels", (Mv =:= [[0, "f"], [0, "f_alias"], [150, 224, 0], [191], [1, 15, 7], [21], [21]]))
+    ],
+    xa_be_x64_r15b_st_fails(Cs, nil).
+
+%% Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
+% local
+xa_be_x64_r15b_st_with(G, Body, Ins) ->
+    (G ++ [al_car(Body) | [al_car(al_cdr(Body)) | al_cons(Ins, al_cdr(al_cdr(Body)))]]).
+
+%% Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
+% local
+xa_be_x64_r15b_st_fails(Cs, Acc) ->
+    case (Cs =:= nil orelse Cs =:= []) of
+        true -> lists:reverse(Acc);
+        false -> case al_truthy(al_cdr(al_car(Cs))) of
+            true -> xa_be_x64_r15b_st_fails(al_cdr(Cs), Acc);
+            false -> xa_be_x64_r15b_st_fails(al_cdr(Cs), al_cons(al_car(al_car(Cs)), Acc))
+        end
+    end.
+
+%% True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
+%% code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
+% local
+% -spec xa_be_x64_r15b_insts_ok_p(any(), integer(), integer()) -> boolean().
+xa_be_x64_r15b_insts_ok_p(Insts, I, N) ->
+    case (I >= N) of
+        true -> true;
+        false -> case al_truthy(begin
+            Ins = xa_air_v_inst_at(Insts, I),
+            O = al_str(xa_air_inst_op(Ins)),
+            case al_truthy(xa_air_l_r1w_call_ins_p(Ins)) of
+                true ->
+                    ((not (O =:= "h.const")) andalso (not (O =:= "h.refine")) andalso (not (O =:= "l.alloca")));
+                false -> nil
+            end
+        end) of
+            true -> nil;
+            false -> case al_truthy(begin
+                O_1 = al_str(xa_air_inst_op(xa_air_v_inst_at(Insts, I))),
+                case string_eq_at(O_1, 0, "l.tc.") of
+                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                    _ ->
+                        (O_1 =:= "l.sys")
+                end
+            end) of
+                true -> nil;
+                false -> xa_be_x64_r15b_insts_ok_p(Insts, al_wrap((I + 1)), N)
+            end
+        end
+    end.
+
+%% True when every block of `blocks[b..nb)` is call- and TC-free and ends in `jump`, `br` or a single-value `ret`
+%% (no trap, tail call, jump-table `switch` or multi-value return).
+% local
+% -spec xa_be_x64_r15b_blks_ok_p(any(), integer(), integer()) -> boolean().
+xa_be_x64_r15b_blks_ok_p(Blocks, B, Nb) ->
+    case (B >= Nb) of
+        true -> true;
+        false ->
+            Blk = xa_air_v_blk_at(Blocks, B),
+            Insts = xa_air_blk_insts(Blk),
+            Tm = xa_air_blk_term(Blk),
+            Op = case (Tm =:= nil orelse Tm =:= []) of
+                true -> "";
+                false -> al_str(xa_air_term_op(Tm))
+            end,
+            case al_truthy(xa_be_x64_r15b_insts_ok_p(Insts, 0, xa_air_v_ninsts(Insts))) of
+                true ->
+                    case ((Op =:= "jump") orelse
+                        (Op =:= "br") orelse
+                        ((Op =:= "ret") andalso (xa_list_len(xa_air_term_args(Tm)) =< 1))) of
+                        true ->
+                            xa_be_x64_r15b_blks_ok_p(Blocks, al_wrap((B + 1)), Nb);
+                        false -> nil
+                    end;
+                false -> nil
+            end
+    end.
+
+%% True when root-register `target` pins `r15` for a Linux/Android `tc-r15` TC and AIR-L `fn` may borrow it: not a
+%% leaf C-ABI clone or sandbox, at most 6 params (no TC staging); `-g` changes nothing, keeping images byte-identical.
+% local
+xa_be_x64_r15b_cand_p(Fn, Target, Td, Cmod, DataMap) ->
+    case (not (Td =:= nil orelse Td =:= [])) of
+        true ->
+            case al_truthy(xa_tgt_tc_r15_p(Td)) of
+                true ->
+                    case (not al_truthy(xa_tgt_win64_abi_p(Td))) of
+                        true ->
+                            case (not al_truthy(xa_cmod_sandbox_p(Cmod))) of
+                                true ->
+                                    case al_null(xa_be_leaf_ctx_of(DataMap)) of
+                                        true ->
+                                            case (xa_air_ra_tgt_name(Target) =:= "x86-64") of
+                                                true ->
+                                                    case al_truthy(xa_air_ra_tgt_is_pinned_p(Target, "r15")) of
+                                                        true ->
+                                                            case (not al_truthy(xa_air_ra_tgt_is_pinned_p(Target, "rbx"))) of
+                                                                true ->
+                                                                    case (xa_list_len(xa_air_fn_rets(Fn)) =< 1) of
+                                                                        true ->
+                                                                            case (xa_list_len(xa_air_fn_params(Fn)) =< 6) of
+                                                                                true ->
+                                                                                    begin
+                                                                                        Blocks = xa_air_fn_blocks(Fn),
+                                                                                        xa_be_x64_r15b_blks_ok_p(Blocks, 0, xa_air_v_nblks(Blocks))
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% The `r15`-unpinned twin of a pinned-TC x86-64 RA target: the no-heap-regs one when `r12`/`r13` are free.
+% local
+xa_be_x64_r15b_target(Target) ->
+    case al_truthy(xa_air_ra_tgt_is_pinned_p(Target, "r12")) of
+        true -> xa_air_ra_target_x64();
+        false -> xa_air_ra_target_x64_nhr()
+    end.
+
+%% Shared post-legalization backend; runtime callers apply their trusted whole-module context first. A call-free
+%% `tc-r15` function may borrow `r15` (xa-be-x64-r15b-cand-p), recompiled with it pinned if its IR fails the check.
 xa_be_x64_compile_fn_legalized(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP, Target0, SvM, Td, NogcFns, NhrCtx, IpraM) ->
+    xa_be_x64_compile_fn_legalized_b(
+        AirLFn0,
+        FnLblMap,
+        DataMap,
+        Cmod,
+        FastRaP,
+        CheckP,
+        Target0,
+        SvM,
+        Td,
+        NogcFns,
+        NhrCtx,
+        IpraM,
+        (not al_truthy(FastRaP))
+    ).
+
+%% xa-be-x64-compile-fn-legalized with `r15` borrowing allowed only when `r15b-ok`.
+% local
+xa_be_x64_compile_fn_legalized_b(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP, Target0, SvM, Td, NogcFns, NhrCtx, IpraM, R15bOk) ->
     case (al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(AirLFn0), "x64-hw-leaf")) andalso
         ((Td =:= nil orelse Td =:= []) orelse (not al_truthy(xa_tgt_windows_p(Td))))) of
         true -> xa_x64_compile_media_leaf(xa_air_fn_name(AirLFn0), Cmod);
@@ -2793,13 +3259,22 @@ xa_be_x64_compile_fn_legalized(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP
                     end;
                 false -> nil
             end,
-            Target = case al_truthy(IsNhr) of
+            Target1 = case al_truthy(IsNhr) of
                 true ->
                     case (NhrTgt =:= nil orelse NhrTgt =:= []) of
                         true -> xa_air_ra_target_x64_for_nhr(Target0);
                         false -> NhrTgt
                     end;
                 false -> Target0
+            end,
+            R15bP = case al_truthy(R15bOk) of
+                true ->
+                    xa_be_x64_r15b_cand_p(AirLFn0, Target1, Td, Cmod, DataMap);
+                false -> nil
+            end,
+            Target = case al_truthy(R15bP) of
+                true -> xa_be_x64_r15b_target(Target1);
+                false -> Target1
             end,
             EffNogc = case (not al_truthy(IsNhr)) of
                 true -> NogcFns;
@@ -2927,7 +3402,10 @@ xa_be_x64_compile_fn_legalized(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP
                             );
                         false -> Res0
                     end,
-                    IrList = al_car(Res1),
+                    IrList = case (al_truthy(R15bP) andalso al_truthy(xa_be_x64_r15b_has_mv_reset_p(al_car(Res1)))) of
+                        true -> xa_be_x64_r15b_move_mv_reset(al_car(Res1), true, nil);
+                        false -> al_car(Res1)
+                    end,
                     NewCmod = al_cdr(Res1),
                     NVregs = al_len(xa_air_ra_mfn_vregs(Mfn)),
                     NGcSlots = xa_be_x64_fr_n_tot(Fr),
@@ -2945,10 +3423,29 @@ xa_be_x64_compile_fn_legalized(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP
                         true -> xa_be_x64_check_ir_full(IrList, xa_be_x64_fr_counted_p(Fr), NGcMin, NoguardP, MinGuard);
                         false -> [true]
                     end,
-                    case al_null(al_car(Chk)) of
-                        true -> xa_air_err(("Post-emission IR check failed in " ++ (Fname ++ (": " ++ xa_be_x64_join_errs(al_cdr(Chk))))));
-                        false ->
-                            xa_air_ok(
+                    case (al_truthy(R15bP) andalso
+                        ((not al_truthy(xa_be_x64_r15b_ir_ok_p(IrList, true, xa_be_x64_r15b_lbls(IrList, #{}), nil, nil))) orelse
+                            (al_truthy(xa_be_x64_r15b_uses_r15_p(IrList)) andalso
+                                (not al_truthy(xa_be_x64_r15b_frame_ok_p(IrList)))) orelse
+                            (not (xa_cmod_xcmquos(NewCmod) =:= xa_cmod_xcmquos(Cmod))))) of
+                        true -> xa_be_x64_compile_fn_legalized_b(
+                            AirLFn0,
+                            FnLblMap,
+                            DataMap,
+                            Cmod,
+                            FastRaP,
+                            CheckP,
+                            Target0,
+                            SvM,
+                            Td,
+                            NogcFns,
+                            NhrCtx,
+                            IpraM,
+                            nil
+                        );
+                        false -> case al_null(al_car(Chk)) of
+                            true -> xa_air_err(("Post-emission IR check failed in " ++ (Fname ++ (": " ++ xa_be_x64_join_errs(al_cdr(Chk))))));
+                            false -> xa_air_ok(
                                 [
                                     IrList,
                                     NewCmod,
@@ -2968,6 +3465,7 @@ xa_be_x64_compile_fn_legalized(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP
                                     ]
                                 ]
                             )
+                        end
                     end
             end
         end

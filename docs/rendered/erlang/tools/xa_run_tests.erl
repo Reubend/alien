@@ -3190,6 +3190,14 @@ xrt_mt_ml_jobs(Cfg) ->
             Env,
             Wd,
             180
+        ),
+        xrt_cmd_job(
+            "lib-tc-r15-borrow",
+            "",
+            xrt_aln_script(Repo, "tests/multi_target/lib_tc_r15_borrow_test.aln", nil),
+            Env,
+            Wd,
+            180
         )
     ].
 

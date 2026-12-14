@@ -3922,6 +3922,14 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
       env,
       wd,
       int64_t{180}
+    ),
+    xrt_cmd_job(
+      "lib-tc-r15-borrow",
+      "",
+      xrt_aln_script(repo, "tests/multi_target/lib_tc_r15_borrow_test.aln", nullptr),
+      env,
+      wd,
+      int64_t{180}
     )
   );
 }

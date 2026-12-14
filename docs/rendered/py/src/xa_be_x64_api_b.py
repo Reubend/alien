@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 207 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 227 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2174,8 +2174,486 @@ def xa_be_x64_nhr_union_nogc(ks, acc):
     else:
         return xa_be_x64_nhr_union_nogc(tail(ks), map_put(acc, head(ks), True))
 
-# Shared post-legalization backend. Runtime callers must apply their trusted whole-module context first.
+# True when x86-64 MIR op `op` reads or writes the thread context (`gs:` / pinned-`r15` TC slot, `rd/wrgsbase`).
+# local
+def xa_be_x64_r15b_tc_op_p(op: int) -> bool:
+    return (
+        al_bool(al_num_eq(op, 70)) or
+        (
+            al_bool(al_num_eq(op, 71)) or
+            (al_bool(al_num_eq(op, 150)) or (al_bool(al_num_eq(op, 177)) or al_bool(al_num_eq(op, 178))))
+        )
+    )
+
+# True when MIR `ins` may sit in a borrowing function's entry prefix (`r15` still the caller's TC): a label, `align32`,
+# the stack guard's own `r11` forms and jumps, or the multi-value marker reset; none of them writes `r15`.
+# local
+def xa_be_x64_r15b_pfx_ins_p(ins):
+    op = head(ins)
+    return (
+        al_bool(al_num_eq(op, 0)) or
+        (
+            al_bool(al_num_eq(op, 191)) or
+            (
+                al_bool(al_num_eq(op, 5)) or
+                (
+                    al_bool(al_num_eq(op, 7)) or
+                    (
+                        al_equal(ins, [150, 224, 0]) or
+                        (
+                            (al_bool(al_num_eq(op, 70)) and al_bool(al_num_eq(nth(1, ins), 11))) or
+                            (
+                                (
+                                    al_bool(al_num_eq(op, 22)) and
+                                    (al_bool(al_num_eq(nth(1, ins), 4)) and al_bool(al_num_eq(nth(2, ins), 11)))
+                                ) or
+                                (
+                                    (
+                                        al_bool(al_num_eq(op, 28)) and
+                                        (al_bool(al_num_eq(nth(1, ins), 11)) and al_bool(al_num_eq(nth(2, ins), 11)))
+                                    ) or
+                                    (al_bool(al_num_eq(op, 11)) and al_bool(al_num_eq(nth(1, ins), 11)))
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# Jump target label of a `jcc`/`jmp` MIR instruction (ops 5 to 8), or nil for any other op.
+# local
+def xa_be_x64_r15b_jmp_lbl(ins):
+    op = head(ins)
+    if (al_num_eq(op, 5) or al_num_eq(op, 6)):
+        return nth(2, ins)
+    elif (al_num_eq(op, 7) or al_num_eq(op, 8)):
+        return nth(1, ins)
+    else:
+        return None
+
+# True when `ir` saves `r15` (a raw `(3 5 off 15)` store or a `(18 15)` push), so the function borrows it.
+# local
+def xa_be_x64_r15b_uses_r15_p(ir):
+    if (ir is None):
+        return None
+    elif (al_equal(head(ir), [18, 15]) or
+        (al_num_eq(head(head(ir)), 3) and
+            al_num_eq(nth(1, head(ir)), 5) and
+            al_equal(nth(3, head(ir)), 15))):
+        return True
+    else:
+        return xa_be_x64_r15b_uses_r15_p(tail(ir))
+
+# Set of the labels `ir` defines (`(0 lbl)`), added to map `m`.
+# local
+def xa_be_x64_r15b_lbls(ir, m):
+    if (ir is None):
+        return m
+    elif al_num_eq(head(head(ir)), 0):
+        return xa_be_x64_r15b_lbls(tail(ir), map_put(m, nth(1, head(ir)), True))
+    else:
+        return xa_be_x64_r15b_lbls(tail(ir), m)
+
+# Safety net for an `r15` borrower: no call, `syscall` or indirect jump; TC ops only in the entry prefix (whose jumps
+# reach `rt_sb_stack_err` or `defs`); later jumps only to `defs` labels no prefix TC op or guard jump follows.
+# local
+def xa_be_x64_r15b_ir_ok_p(ir, pfx, defs, bad, pend):
+    if (ir is None):
+        return True
+    else:
+        ins = head(ir)
+        op = head(ins)
+        l = xa_be_x64_r15b_jmp_lbl(ins)
+        if (al_num_eq(op, 9) or al_num_eq(op, 59) or al_num_eq(op, 53) or al_num_eq(op, 60)):
+            return None
+        elif (al_truthy(pfx) and
+            al_truthy(xa_be_x64_r15b_pfx_ins_p(ins)) and
+            ((l is None) or al_equal(l, "rt_sb_stack_err") or (l in defs))):
+            if al_num_eq(op, 0):
+                return xa_be_x64_r15b_ir_ok_p(tail(ir), True, defs, bad, cons(nth(1, ins), pend))
+            elif (al_truthy(xa_be_x64_r15b_tc_op_p(op)) or al_equal(l, "rt_sb_stack_err")):
+                return xa_be_x64_r15b_ir_ok_p(tail(ir), True, defs, append(pend, bad), None)
+            else:
+                return xa_be_x64_r15b_ir_ok_p(tail(ir), True, defs, bad, pend)
+        elif al_truthy(xa_be_x64_r15b_tc_op_p(op)):
+            return None
+        elif ((not (l is None)) and ((not (l in defs)) or al_truthy(member(l, bad)))):
+            return None
+        else:
+            return xa_be_x64_r15b_ir_ok_p(tail(ir), None, defs, bad, pend)
+
+# True when `ir`, past its entry prefix, opens exactly the raw `rbp` frame the `-g` CFI walker describes (`push rbp;
+# mov rbp, rsp; [push hdr]; sub rsp, k`) and saves `r15` in the run of distinct aligned stores that follows it.
+# local
+def xa_be_x64_r15b_frame_ok_p(ir):
+    if (ir is None):
+        return None
+    elif al_truthy(xa_be_x64_r15b_pfx_ins_p(head(ir))):
+        return xa_be_x64_r15b_frame_ok_p(tail(ir))
+    elif (al_equal(head(ir), [18, 5]) and pairp(tail(ir)) and al_equal(head(tail(ir)), [1, 5, 4])):
+        r = tail(tail(ir))
+        hdr = (pairp(r) and al_bool(al_num_eq(head(head(r)), 20)))
+        r2 = (tail(r) if al_truthy(hdr) else r)
+        return (
+            (
+                (
+                    (
+                        xa_be_x64_r15b_saves_r15_p(tail(r2), al_wrap((nth(2, head(r2)) + (8 if al_truthy(hdr) else 0))), (-16 if al_truthy(hdr) else -8), None)
+                        if numberp(nth(2, head(r2)))
+                        else None
+                    )
+                    if al_num_eq(nth(1, head(r2)), 4)
+                    else None
+                )
+                if al_num_eq(head(head(r2)), 12)
+                else None
+            )
+            if pairp(r2)
+            else None
+        )
+    else:
+        return None
+
+# True when the leading `(3 5 off reg)` stores of `ir` (callee-saved `reg`, distinct, 8-aligned `off` in
+# `[-lim, top]`, `lim` the frame bytes below `rbp`) include `r15`; `seen` holds the registers and offsets so far.
+# local
+def xa_be_x64_r15b_saves_r15_p(ir, lim, top, seen):
+    ins = (head(ir) if pairp(ir) else None)
+    return (
+        (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                True
+                                                if al_num_eq(nth(3, ins), 15)
+                                                else xa_be_x64_r15b_saves_r15_p(tail(ir), lim, top, cons(nth(3, ins), cons(nth(2, ins), seen)))
+                                            )
+                                            if (not al_truthy(member(nth(2, ins), seen)))
+                                            else None
+                                        )
+                                        if (not al_truthy(member(nth(3, ins), seen)))
+                                        else None
+                                    )
+                                    if al_truthy(xa_dwc_cs_reg_p(nth(3, ins)))
+                                    else None
+                                )
+                                if al_num_eq((nth(2, ins) & 7), 0)
+                                else None
+                            )
+                            if (nth(2, ins) >= al_wrap((0 - lim)))
+                            else None
+                        )
+                        if (nth(2, ins) <= top)
+                        else None
+                    )
+                    if numberp(nth(2, ins))
+                    else None
+                )
+                if al_num_eq(nth(1, ins), 5)
+                else None
+            )
+            if al_num_eq(head(ins), 3)
+            else None
+        )
+        if pairp(ins)
+        else None
+    )
+
+# True when `ir` contains a `(150 224 0)` multi-value marker reset; a `no-tc` routine has none and may run before
+# its thread has a TC, so it must never gain one.
+# local
+def xa_be_x64_r15b_has_mv_reset_p(ir):
+    if (ir is None):
+        return None
+    elif al_equal(head(ir), [150, 224, 0]):
+        return True
+    else:
+        return xa_be_x64_r15b_has_mv_reset_p(tail(ir))
+
+# True when `ir` starts with a string entry label `(0 "name")`, or an `align16`/`align32` (`51`/`191`) before one.
+# local
+def xa_be_x64_r15b_entry_lead_p(ir):
+    op = head(head(ir))
+    if al_num_eq(op, 0):
+        return stringp(nth(1, head(ir)))
+    elif (al_num_eq(op, 51) or al_num_eq(op, 191)):
+        return (xa_be_x64_r15b_entry_lead_p(tail(ir)) if pairp(tail(ir)) else None)
+    else:
+        return None
+
+# Moves every `(150 224 0)` reset of `ir` to one right after the leading entry labels: a call-free function never sets
+# the marker, so clearing it on entry (while `r15` is still the TC) equals clearing it on every return.
+# local
+def xa_be_x64_r15b_move_mv_reset(ir, lead, acc):
+    if (ir is None):
+        return reverse(acc)
+    elif al_equal(head(ir), [150, 224, 0]):
+        return xa_be_x64_r15b_move_mv_reset(tail(ir), lead, acc)
+    elif (al_truthy(lead) and al_truthy(xa_be_x64_r15b_entry_lead_p(ir))):
+        return xa_be_x64_r15b_move_mv_reset(tail(ir), True, cons(head(ir), acc))
+    elif al_truthy(lead):
+        return xa_be_x64_r15b_move_mv_reset(ir, None, cons([150, 224, 0], acc))
+    else:
+        return xa_be_x64_r15b_move_mv_reset(tail(ir), None, cons(head(ir), acc))
+
+# xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
+# local
+def xa_be_x64_r15b_st_ok(ir):
+    return xa_be_x64_r15b_ir_ok_p(ir, True, xa_be_x64_r15b_lbls(ir, {}), None, None)
+
+# Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
+def xa_be_x64_r15b_selftest():
+    g = [[0, "f"], [70, 11, 504], [22, 4, 11], [5, "be", "rt_sb_stack_err"], [150, 224, 0]]
+    body = [[0, ".L1"], [1, 15, 7], [5, "ne", ".L1"], [21]]
+    mv = xa_be_x64_r15b_move_mv_reset([[0, "f"], [0, "f_alias"], [191], [1, 15, 7], [150, 224, 0], [21], [150, 224, 0], [21]], True, None)
+    cs = [
+        cons("r15b-guard-prefix-ok", xa_be_x64_r15b_st_ok(append(g, body))),
+        cons(
+            "r15b-call-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [9, "rt_x"])))))
+        ),
+        cons(
+            "r15b-syscall-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [53])))))
+        ),
+        cons(
+            "r15b-indirect-jump-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [60, 11])))))
+        ),
+        cons(
+            "r15b-late-tc-op-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [150, 224, 0])))))
+        ),
+        cons(
+            "r15b-prefix-r15-write-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(cons([0, "f"], cons([70, 15, 504], body))))))
+        ),
+        cons(
+            "r15b-external-jump-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [5, "e", "rt_prim_oob"])))))
+        ),
+        cons(
+            "r15b-undefined-label-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [7, ".Lnowhere"])))))
+        ),
+        cons(
+            "r15b-reentry-into-prefix-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [7, "f"])))))
+        ),
+        cons(
+            "r15b-reset-before-entry-loop-label",
+            al_equal(xa_be_x64_r15b_move_mv_reset([[0, "f"], [191], [0, 1], [150, 224, 0], [21]], True, None), [[0, "f"], [150, 224, 0], [191], [0, 1], [21]])
+        ),
+        cons(
+            "r15b-raw-frame-save-ok",
+            xa_be_x64_r15b_frame_ok_p([
+                [0, "f"],
+                [150, 224, 0],
+                [18, 5],
+                [1, 5, 4],
+                [20, 9],
+                [12, 4, 40],
+                [3, 5, -16, 3],
+                [3, 5, -24, 15],
+                [1, 15, 7]
+            ])
+        ),
+        cons(
+            "r15b-frameless-push-rejected",
+            (
+                al_bool((not al_truthy(xa_be_x64_r15b_frame_ok_p([[0, "f"], [18, 3], [18, 15], [1, 15, 7]]))))
+                if al_truthy(xa_be_x64_r15b_uses_r15_p([[0, "f"], [18, 3], [18, 15], [1, 15, 7]]))
+                else None
+            )
+        ),
+        cons(
+            "r15b-reentry-into-guard-branch-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok([
+                [0, "f"],
+                [70, 11, 504],
+                [22, 4, 11],
+                [0, ".Lg"],
+                [5, "be", "rt_sb_stack_err"],
+                [0, ".L1"],
+                [1, 15, 7],
+                [7, ".Lg"],
+                [21]
+            ]))))
+        ),
+        cons(
+            "r15b-duplicate-or-missing-sub-rejected",
+            (
+                (
+                    (
+                        al_bool((not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [3, 5, -16, 15]])))) and
+                        al_bool((not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -8, 15]]))))
+                    )
+                    if al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 15]]))
+                    else None
+                )
+                if (not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 3], [3, 5, -16, 15]])))
+                else None
+            )
+        ),
+        cons(
+            "r15b-late-r15-save-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_frame_ok_p([[0, "f"], [18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [1, 3, 7], [3, 5, -24, 15]]))))
+        ),
+        cons(
+            "r15b-has-reset",
+            (
+                al_bool((not al_truthy(xa_be_x64_r15b_has_mv_reset_p(body))))
+                if al_truthy(xa_be_x64_r15b_has_mv_reset_p(g))
+                else None
+            )
+        ),
+        cons(
+            "r15b-reset-moved-after-entry-labels",
+            al_equal(mv, [[0, "f"], [0, "f_alias"], [150, 224, 0], [191], [1, 15, 7], [21], [21]])
+        )
+    ]
+    return xa_be_x64_r15b_st_fails(cs, None)
+
+# Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
+# local
+def xa_be_x64_r15b_st_with(g, body, ins):
+    return append(g, cons(head(body), cons(head(tail(body)), cons(ins, tail(tail(body))))))
+
+# Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
+# local
+def xa_be_x64_r15b_st_fails(cs, acc):
+    if (cs is None):
+        return reverse(acc)
+    elif al_truthy(tail(head(cs))):
+        return xa_be_x64_r15b_st_fails(tail(cs), acc)
+    else:
+        return xa_be_x64_r15b_st_fails(tail(cs), cons(head(head(cs)), acc))
+
+# True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
+# code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
+# local
+def xa_be_x64_r15b_insts_ok_p(insts, i: int, n: int) -> bool:
+    if (i >= n):
+        return True
+    elif al_truthy((
+        lambda ins:
+            (
+                lambda o:
+                    (
+                        (
+                            al_bool((not al_equal(o, "h.const"))) and
+                            (al_bool((not al_equal(o, "h.refine"))) and al_bool((not al_equal(o, "l.alloca"))))
+                        )
+                        if al_truthy(xa_air_l_r1w_call_ins_p(ins))
+                        else None
+                    )
+            )(str(xa_air_inst_op(ins)))
+    )(xa_air_v_inst_at(insts, i))):
+        return None
+    elif al_truthy((
+        lambda o:
+            al_or(string_eq_at(o, 0, "l.tc."), lambda: al_equal(o, "l.sys"))
+    )(str(xa_air_inst_op(xa_air_v_inst_at(insts, i))))):
+        return None
+    else:
+        return xa_be_x64_r15b_insts_ok_p(insts, al_wrap((i + 1)), n)
+
+# True when every block of `blocks[b..nb)` is call- and TC-free and ends in `jump`, `br` or a single-value `ret`
+# (no trap, tail call, jump-table `switch` or multi-value return).
+# local
+def xa_be_x64_r15b_blks_ok_p(blocks, b: int, nb: int) -> bool:
+    if (b >= nb):
+        return True
+    else:
+        blk = xa_air_v_blk_at(blocks, b)
+        insts = xa_air_blk_insts(blk)
+        tm = xa_air_blk_term(blk)
+        op = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        return (
+            (
+                xa_be_x64_r15b_blks_ok_p(blocks, al_wrap((b + 1)), nb)
+                if (al_equal(op, "jump") or
+                    al_equal(op, "br") or
+                    (al_equal(op, "ret") and (xa_list_len(xa_air_term_args(tm)) <= 1)))
+                else None
+            )
+            if al_truthy(xa_be_x64_r15b_insts_ok_p(insts, 0, xa_air_v_ninsts(insts)))
+            else None
+        )
+
+# True when root-register `target` pins `r15` for a Linux/Android `tc-r15` TC and AIR-L `fn` may borrow it: not a
+# leaf C-ABI clone or sandbox, at most 6 params (no TC staging); `-g` changes nothing, keeping images byte-identical.
+# local
+def xa_be_x64_r15b_cand_p(fn, target, td, cmod, data_map):
+    return (
+        (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                lambda blocks:
+                                                    xa_be_x64_r15b_blks_ok_p(blocks, 0, xa_air_v_nblks(blocks))
+                                            )(xa_air_fn_blocks(fn))
+                                            if (xa_list_len(xa_air_fn_params(fn)) <= 6)
+                                            else None
+                                        )
+                                        if (xa_list_len(xa_air_fn_rets(fn)) <= 1)
+                                        else None
+                                    )
+                                    if (not al_truthy(xa_air_ra_tgt_is_pinned_p(target, "rbx")))
+                                    else None
+                                )
+                                if al_truthy(xa_air_ra_tgt_is_pinned_p(target, "r15"))
+                                else None
+                            )
+                            if al_equal(xa_air_ra_tgt_name(target), "x86-64")
+                            else None
+                        )
+                        if (xa_be_leaf_ctx_of(data_map) is None)
+                        else None
+                    )
+                    if (not al_truthy(xa_cmod_sandbox_p(cmod)))
+                    else None
+                )
+                if (not al_truthy(xa_tgt_win64_abi_p(td)))
+                else None
+            )
+            if al_truthy(xa_tgt_tc_r15_p(td))
+            else None
+        )
+        if (not (td is None))
+        else None
+    )
+
+# The `r15`-unpinned twin of a pinned-TC x86-64 RA target: the no-heap-regs one when `r12`/`r13` are free.
+# local
+def xa_be_x64_r15b_target(target):
+    if al_truthy(xa_air_ra_tgt_is_pinned_p(target, "r12")):
+        return xa_air_ra_target_x64()
+    else:
+        return xa_air_ra_target_x64_nhr()
+
+# Shared post-legalization backend; runtime callers apply their trusted whole-module context first. A call-free
+# `tc-r15` function may borrow `r15` (xa-be-x64-r15b-cand-p), recompiled with it pinned if its IR fails the check.
 def xa_be_x64_compile_fn_legalized(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target0, sv_m, td, nogc_fns, nhr_ctx, ipra_m):
+    return xa_be_x64_compile_fn_legalized_b(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target0, sv_m, td, nogc_fns, nhr_ctx, ipra_m, al_bool((not al_truthy(fast_ra_p))))
+
+# xa-be-x64-compile-fn-legalized with `r15` borrowing allowed only when `r15b-ok`.
+# local
+def xa_be_x64_compile_fn_legalized_b(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target0, sv_m, td, nogc_fns, nhr_ctx, ipra_m, r15b_ok):
     if (al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn0), "x64-hw-leaf")) and
         ((td is None) or (not al_truthy(xa_tgt_windows_p(td))))):
         return xa_x64_compile_media_leaf(xa_air_fn_name(air_l_fn0), cmod)
@@ -2212,11 +2690,13 @@ def xa_be_x64_compile_fn_legalized(air_l_fn0, fn_lbl_map, data_map, cmod, fast_r
             if (not al_truthy(fast_ra_p))
             else None
         )
-        target = (
+        target1 = (
             (xa_air_ra_target_x64_for_nhr(target0) if (nhr_tgt is None) else nhr_tgt)
             if al_truthy(is_nhr)
             else target0
         )
+        r15b_p = (xa_be_x64_r15b_cand_p(air_l_fn0, target1, td, cmod, data_map) if al_truthy(r15b_ok) else None)
+        target = (xa_be_x64_r15b_target(target1) if al_truthy(r15b_p) else target1)
         eff_nogc = (nogc_fns if (not al_truthy(is_nhr)) else ((nhr_tag if al_truthy(xa_cmod_map_p(nhr_tag)) else map_put({}, fn0_name, True)) if (nogc_fns is None) else (xa_be_x64_nhr_union_nogc(map_keys(nhr_tag), nogc_fns) if al_truthy(xa_cmod_map_p(nhr_tag)) else (nogc_fns if (fn0_name in nogc_fns) else map_put(nogc_fns, fn0_name, True)))))
         rm = xa_be_x64_ra_remat_ipra(air_l_fn0, fast_ra_p, check_p, target, eff_nogc, ipra_m, fn_lbl_map)
         air_l_fn = nth(0, rm)
@@ -2319,7 +2799,11 @@ def xa_be_x64_compile_fn_legalized(air_l_fn0, fn_lbl_map, data_map, cmod, fast_r
                 if al_truthy(need_retry)
                 else res0
             )
-            ir_list = head(res1)
+            ir_list = (
+                xa_be_x64_r15b_move_mv_reset(head(res1), True, None)
+                if (al_truthy(r15b_p) and al_truthy(xa_be_x64_r15b_has_mv_reset_p(head(res1))))
+                else head(res1)
+            )
             new_cmod = tail(res1)
             n_vregs = al_len(xa_air_ra_mfn_vregs(mfn))
             n_gc_slots = xa_be_x64_fr_n_tot(fr)
@@ -2336,7 +2820,13 @@ def xa_be_x64_compile_fn_legalized(air_l_fn0, fn_lbl_map, data_map, cmod, fast_r
                 if al_truthy(check_p)
                 else cons(True, None)
             )
-            if (head(chk) is None):
+            if (al_truthy(r15b_p) and
+                ((not al_truthy(xa_be_x64_r15b_ir_ok_p(ir_list, True, xa_be_x64_r15b_lbls(ir_list, {}), None, None))) or
+                    (al_truthy(xa_be_x64_r15b_uses_r15_p(ir_list)) and
+                        (not al_truthy(xa_be_x64_r15b_frame_ok_p(ir_list)))) or
+                    (not al_eq(xa_cmod_xcmquos(new_cmod), xa_cmod_xcmquos(cmod))))):
+                return xa_be_x64_compile_fn_legalized_b(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target0, sv_m, td, nogc_fns, nhr_ctx, ipra_m, None)
+            elif (head(chk) is None):
                 return xa_air_err(("Post-emission IR check failed in " + (fname + (": " + xa_be_x64_join_errs(tail(chk))))))
             else:
                 return xa_air_ok(

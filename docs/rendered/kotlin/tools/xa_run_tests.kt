@@ -3150,6 +3150,14 @@ fun xrtMtMlJobs(cfg: Any?): Any? {
             env,
             wd,
             180L
+        ),
+        xrtCmdJob(
+            "lib-tc-r15-borrow",
+            "",
+            xrtAlnScript(repo, "tests/multi_target/lib_tc_r15_borrow_test.aln", null),
+            env,
+            wd,
+            180L
         )
     )
 }
