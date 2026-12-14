@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 147 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 152 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_cpp_spaces_loop/2, xar_cpp_indent/1, xar_cpp_oct_byte/1, xar_cpp_bidi_len/3, xar_cpp_oct_span/4, xar_cpp_escape_str_loop/6, xar_cpp_escape_str/1, xar_cpp_ends_with_bs_p/2, xar_cpp_sanitize_comment_loop/6, xar_cpp_sanitize_comment/2, xar_cpp_render_doc_prefix_loop/2, xar_cpp_render_docblock_for/4, xar_cpp_annotate_line/1, xar_cpp_fix_utf8/1, xar_cpp_kw_map/0, xar_cpp_helper_names/0, xar_cpp_internal_names/0, xar_cpp_no_dunder_loop/5, xar_cpp_fix_head/2, xar_cpp_sanitize_ident_base/2, xar_cpp_decl_pascal/4, xar_cpp_user_defs_loop/2, xar_cpp_top_slash_defs_loop/3, xar_cpp_build_mangle/2, xar_cpp_fn_name_for/3, xar_cpp_lookup_pascal/4, xar_cpp_env_lookup/3, xar_cpp_collect_top_defs/4, xar_cpp_seed_def_names/4, xar_cpp_env_seed_top_defs/2, xar_cpp_tparam_fresh/2, xar_cpp_add_str_set/2, xar_cpp_disambig_tparams_loop/5, xar_cpp_disambig_tparams/5, xar_cpp_erased_t15_impl_key/3, xar_cpp_check_t15_labels/4, xar_cpp_render_type_tp/5, xar_cpp_render_ret_type_tp/5, xar_cpp_tuple_alval_loop/2, xar_cpp_trait_name_in/4, xar_cpp_trait_name/3, xar_cpp_concept_pname/3, xar_cpp_concept_params_one/7, xar_cpp_concept_params/7, xar_cpp_method_raw/3, xar_cpp_member_ptys_loop/5, xar_cpp_member_sig_key/4, xar_cpp_impl_has_sig_p/5, xar_cpp_eff_impl_mod/2, xar_cpp_earlier_has_sig_p/7, xar_cpp_has_bool_pty_p/1, xar_cpp_bool_wrap_p/5, xar_cpp_bool_wrap_parts/7, xar_cpp_bool_wrap_decl/5, xar_cpp_impl_member_for/5, xar_cpp_impl_members_named/4, xar_cpp_concept_reqs/7, xar_cpp_concept_args/4, xar_cpp_impl_protos_for/6, xar_cpp_impl_bool_wraps/6, xar_cpp_trait_impl_protos/6, xar_cpp_impl_protos/4, xar_cpp_render_trait_env/3, xar_cpp_cons_note/3, xar_cpp_render_impl_env/3, xar_cpp_render_impl_defs/4, xar_cpp_fmt_tparams_decl_opts/3, xar_cpp_fmt_tparams_decl/2, xar_cpp_tparam_entry/7, xar_cpp_requires_terms/6, xar_cpp_bound_out_of_ns_p/3, xar_cpp_tparams_decl_b/7, xar_cpp_tparam_entries/8, xar_cpp_fmt_tparams_use/1, xar_cpp_resolve_alias_loop/4, xar_cpp_resolve_alias/3, xar_cpp_split_targs_loop/6, xar_cpp_trim_spaces_l/3, xar_cpp_trim_spaces_r/3, xar_cpp_trim_spaces/1, xar_cpp_split_targs/1, xar_cpp_tuple_elem_tys/1, xar_cpp_in_fn_p/1, xar_cpp_cap_ref/1, xar_cpp_cap_val/1, xar_cpp_stbl_in_fn/1, xar_cpp_keyword_sym_p/1, xar_cpp_int_lit/1, xar_cpp_render_quote_list/2, xar_cpp_render_qq_list/5, xar_cpp_wrap_recv/1, xar_cpp_static_bool_p/3, xar_cpp_all_static_bool_p/3, xar_cpp_alien_ty_is_list_p/3, xar_cpp_expr_is_list_p/3, xar_cpp_render_cond/3, xar_cpp_render_andor/4, xar_cpp_infix_op/1, xar_cpp_cmp_op_p/1, xar_cpp_all_atoms_p/1, xar_cpp_cmp_bind_loop/5, xar_cpp_render_cmp_chain_safe/5, xar_cpp_render_infix/4, xar_cpp_render_map_pairs/2, xar_cpp_render_map_expr/3, xar_cpp_short_type_name/1, xar_cpp_last_colons/4, xar_cpp_type_matches_p/2, xar_cpp_extract_targs_any/2, xar_cpp_default_targs_loop/2, xar_cpp_zip_tmap/3, xar_cpp_render_adt_fields/8, xar_cpp_render_adt_lit_ty/5, xar_cpp_env_for_callee_mod/3, xar_cpp_ty_mentions_tpset_p/2, xar_cpp_render_call_args/7, xar_cpp_expr_is_boxed_p/3, xar_cpp_try_struct_acc/4, xar_cpp_try_type_pred/4, xar_cpp_render_iife_ret/5, xar_cpp_render_iife/3, xar_cpp_mutates_outer_p/3, xar_cpp_param_raw_set/3, xar_cpp_render_lambda_expr/4, xar_cpp_static_int_expr_p/2, xar_cpp_static_ty/3, xar_cpp_ternary_same_kind_p/4, xar_cpp_render_tuple_args/5, xar_cpp_render_typed_expr/4, xar_cpp_render_ret_expr/3, xar_cpp_binding_ty/2, xar_cpp_dyn_alias_p/2, xar_cpp_ret_needs_narrow_p/5, xar_cpp_pack_args_loop/3, xar_cpp_pack_args/2, xar_cpp_render_user_call/4, xar_cpp_render_index_call/5, xar_cpp_render_builtin_expr/3, xar_cpp_render_expr/3, xar_cpp_pat_list/4]).
 
@@ -12,9 +12,13 @@ xar_cpp_spaces_loop(N, Acc) ->
         end
     end.
 
-%% Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8.
+%% Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8 and capping at 256 levels.
 xar_cpp_indent(Lvl) ->
-    case Lvl of
+    Clvl = case (Lvl > 256) of
+        true -> 256;
+        false -> Lvl
+    end,
+    case Clvl of
         0 -> "";
         1 -> "  ";
         2 -> "    ";
@@ -24,7 +28,7 @@ xar_cpp_indent(Lvl) ->
         6 -> "            ";
         7 -> "              ";
         8 -> "                ";
-        _ -> xar_cpp_spaces_loop(Lvl, nil)
+        _ -> xar_cpp_spaces_loop(Clvl, nil)
     end.
 
 %% Format a byte as a 3-digit C++ octal escape `\NNN` (immune to greedy hex-escape continuation).
@@ -2455,41 +2459,141 @@ xar_cpp_render_cond(Expr, Env, Stbl) ->
         end
     end.
 
+%% Return capped C++20 2-space indentation (<= 200 levels) for chained `al_and`/`al_or` assembly.
+% local
+% -spec xar_cpp_andor_pad(integer()) -> string().
+xar_cpp_andor_pad(Depth) ->
+    xar_cpp_indent(
+        case (Depth > 200) of
+            true -> 200;
+            false -> Depth
+        end
+    ).
+
+%% Find the index right after the last non-static-bool operand for C++20 `and`/`or` (O(N), tail-recursive).
+% local
+% -spec xar_cpp_andor_bt_start(any(), any(), any(), integer(), integer()) -> integer().
+xar_cpp_andor_bt_start(Xs, Env, Stbl, Idx, LastNb) ->
+    case (not (is_list(Xs) andalso Xs =/= [])) of
+        true -> al_wrap((LastNb + 1));
+        false ->
+            Nxt = case al_truthy(xar_cpp_static_bool_p(al_car(Xs), Env, Stbl)) of
+                true -> LastNb;
+                false -> Idx
+            end,
+            xar_cpp_andor_bt_start(al_cdr(Xs), Env, Stbl, al_wrap((Idx + 1)), Nxt)
+    end.
+
+%% Assemble outer multiline C++20 `al_and`/`al_or` frames in O(N) with a single `bytes-concat`.
+% local
+% -spec xar_cpp_andor_ml(string(), any(), string(), integer(), xar_strlist(), xar_strlist()) -> string().
+xar_cpp_andor_ml(Fn, Frames, Acc, Depth, RevPfxs, Sfxs) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true ->
+            Mid = xar_indent_cont(Acc, xar_cpp_andor_pad(Depth)),
+            bytes_concat(xar_chain_rev_append(RevPfxs, al_cons(Mid, Sfxs)));
+        false ->
+            Fr = al_car(Frames),
+            FirstS = al_at(Fr, 0),
+            Cap = al_at(Fr, 1),
+            P0 = xar_cpp_andor_pad(Depth),
+            P1 = xar_cpp_andor_pad(al_wrap((Depth + 1))),
+            P2 = xar_cpp_andor_pad(al_wrap((Depth + 2))),
+            Pfx = (Fn ++ "(\n" ++ P1 ++ xar_indent_cont(FirstS, P1) ++ ",\n" ++ P1 ++ Cap ++ "() -> AlVal {\n" ++ P2 ++ "return "),
+            Sfx = (";\n" ++ P1 ++ "}\n" ++ P0 ++ ")"),
+            xar_cpp_andor_ml(
+                Fn,
+                al_cdr(Frames),
+                Acc,
+                al_wrap((Depth + 2)),
+                al_cons(Pfx, RevPfxs),
+                al_cons(Sfx, Sfxs)
+            )
+    end.
+
+%% Fold inner C++20 `al_and`/`al_or` frames inline while <= 92 chars with no newline, then assemble in O(N).
+% local
+% -spec xar_cpp_andor_fold(string(), any(), string()) -> string().
+xar_cpp_andor_fold(Fn, Frames, Acc) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true -> Acc;
+        false ->
+            Fr = al_car(Frames),
+            FirstS = al_at(Fr, 0),
+            Cap = al_at(Fr, 1),
+            CanIn = ((al_len(Acc) =< 92) andalso (string_find(Acc, "\n", 0) < 0)),
+            Inline = case al_truthy(CanIn) of
+                true -> (Fn ++ "(" ++ FirstS ++ ", " ++ Cap ++ "() -> AlVal { return " ++ Acc ++ "; })");
+                false -> ""
+            end,
+            case (al_truthy(CanIn) andalso (al_len(Inline) =< 92) andalso (string_find(Inline, "\n", 0) < 0)) of
+                true -> xar_cpp_andor_fold(Fn, al_cdr(Frames), Inline);
+                false -> xar_cpp_andor_ml(Fn, lists:reverse(Frames), Acc, 0, nil, nil)
+            end
+    end.
+
+%% Tail-recursively collect C++20 `al_and`/`al_or` operand frames left-to-right up to any static-bool suffix.
+% local
+% -spec xar_cpp_andor_collect(any(), string(), any(), any(), any(), integer(), integer(), any()) -> string().
+xar_cpp_andor_collect(Hn, Fn, Args, Env, Stbl, Idx, BtStart, Frames) ->
+    case (not al_pairp(al_cdr(Args))) of
+        true -> xar_cpp_andor_fold(Fn, Frames, xar_cpp_render_expr(al_car(Args), Env, Stbl));
+        false -> case (Idx >= BtStart) of
+            true -> Vals = xar_cpp_render_expr_list(Args, Env, Stbl, nil),
+            TailS = xar_fmt_bin_chain(
+                Vals,
+                case (Hn =:= "and") of
+                    true -> "&&";
+                    false -> "||"
+                end,
+                "  ",
+                92
+            ),
+            xar_cpp_andor_fold(Fn, Frames, TailS);
+            false -> Cap = xar_cpp_cap_ref(Stbl),
+            StblIn = xar_cpp_stbl_in_fn(Stbl),
+            FirstS = xar_cpp_render_expr(al_car(Args), Env, Stbl),
+            xar_cpp_andor_collect(
+                Hn,
+                Fn,
+                al_cdr(Args),
+                Env,
+                StblIn,
+                al_wrap((Idx + 1)),
+                BtStart,
+                al_cons(al_vec([FirstS, Cap]), Frames)
+            )
+        end
+    end.
+
 %% Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 xar_cpp_render_andor(Hn, Args, Env, Stbl) ->
-    N = xar_proper_list_len(Args),
     case (not (is_list(Args) andalso Args =/= [])) of
         true -> case (Hn =:= "and") of
             true -> "true";
             false -> "nullptr"
         end;
-        false -> case ((N =:= 1) orelse (not al_pairp(al_cdr(Args)))) of
+        false -> case (not al_pairp(al_cdr(Args))) of
             true -> xar_cpp_render_expr(al_car(Args), Env, Stbl);
-            false -> case ((N >= 2) andalso al_truthy(xar_cpp_all_static_bool_p(Args, Env, Stbl))) of
-                true -> Vals = xar_cpp_render_expr_list(Args, Env, Stbl, nil),
-                xar_fmt_bin_chain(
-                    Vals,
-                    case (Hn =:= "and") of
-                        true -> "&&";
-                        false -> "||"
-                    end,
-                    "  ",
-                    92
-                );
-                false -> Cap = xar_cpp_cap_ref(Stbl),
-                StblIn = xar_cpp_stbl_in_fn(Stbl),
-                FirstS = xar_cpp_render_expr(al_car(Args), Env, Stbl),
-                RestS = xar_cpp_render_andor(Hn, al_cdr(Args), Env, StblIn),
-                Fn = case (Hn =:= "and") of
+            false -> StblIn = xar_cpp_stbl_in_fn(Stbl),
+            BtIn = xar_cpp_andor_bt_start(al_cdr(Args), Env, StblIn, 1, 0),
+            BtStart = case ((BtIn =:= 1) andalso al_truthy(xar_cpp_static_bool_p(al_car(Args), Env, Stbl))) of
+                true -> 0;
+                false -> BtIn
+            end,
+            xar_cpp_andor_collect(
+                Hn,
+                case (Hn =:= "and") of
                     true -> "al_and";
                     false -> "al_or"
                 end,
-                Inline = (Fn ++ "(" ++ FirstS ++ ", " ++ Cap ++ "() -> AlVal { return " ++ RestS ++ "; })"),
-                case ((al_len(Inline) =< 92) andalso (string_find(Inline, "\n", 0) < 0)) of
-                    true -> Inline;
-                    false -> (Fn ++ "(\n  " ++ xar_indent_cont(FirstS, "  ") ++ ",\n  " ++ Cap ++ "() -> AlVal {\n    return " ++ xar_indent_cont(RestS, "    ") ++ ";\n  }\n)")
-                end
-            end
+                Args,
+                Env,
+                Stbl,
+                0,
+                BtStart,
+                nil
+            )
         end
     end.
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 72 fns, 0 structs | 33 effectful]
+// [Alien pure view (cpp) | 78 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 
 #include <any>
@@ -484,6 +484,11 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
 }
 inline AlVal al_values() { return {}; }
 template <typename First, typename... Rest> inline std::decay_t<First> al_values(First&& first, Rest&&...) { return std::forward<First>(first); }
+template <typename C> inline auto al_reverse(const C& xs) {
+  using D = std::decay_t<C>;
+  if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
+  else return AlVal(xs);
+}
 inline std::string al_format_sexp(const AlVal&) { return {}; }
 inline int64_t al_string_find(const std::string& s, const std::string& pat, int64_t start) {
   if (start < 0 || static_cast<std::size_t>(start) > s.size()) return -1;
@@ -4295,6 +4300,127 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     al_truthy(xar_str_contains_p(al_at_c<1>(ro), "wo(X) ->")));
 }
 
+/// Build an N-deep nested `(lambda (a) ...)` fixture tail-recursively.
+// local
+[[nodiscard]] std::string xar_st_nest_lam(int64_t n, std::string acc) {
+  if (n <= int64_t{0}) {
+    return al_cat("(def nl (x) ", acc, ")\n");
+  } else {
+    return xar_st_nest_lam(al_fx_sub(n, int64_t{1}), al_cat("(lambda (a) ", acc, ")"));
+  }
+}
+
+/// Build an N-deep expression-position `if`-`else` chain fixture tail-recursively.
+// local
+[[nodiscard]] std::string xar_st_nest_if(int64_t n, std::string acc) {
+  if (n <= int64_t{0}) {
+    return al_cat("(def ni (x) (+ 1 ", acc, "))\n");
+  } else {
+    return xar_st_nest_if(al_fx_sub(n, int64_t{1}), al_cat("(if (= x 1) 1 ", acc, ")"));
+  }
+}
+
+/// Build a wide N-arm expression-position `match` fixture tail-recursively.
+// local
+[[nodiscard]] std::string xar_st_wide_match_arms(int64_t i, int64_t n, XarStrlist acc) {
+  if (i >= n) {
+    return al_bytes_concat(al_reverse(acc));
+  } else {
+    return xar_st_wide_match_arms(
+      al_fx_add(i, int64_t{1}),
+      n,
+      al_cons(al_cat("(", al_str(i), " ", al_str(i), ") "), acc)
+    );
+  }
+}
+
+/// Check that wide `and` and `or` sources render cleanly for every language in LANGS.
+// local
+// effects: !try
+[[nodiscard]] bool xar_st_wide_ao_ok(XarStrlist langs, std::string as, auto af, std::string os, auto of) {
+  if (al_is_null(langs)) {
+    return true;
+  } else {
+    const auto l = al_head(langs);
+    const auto ra = al_try([=]() -> AlVal {
+      return xar_st_m_rs(as, af, l, nullptr);
+    });
+    const auto ro = al_try([=]() -> AlVal {
+      return xar_st_m_rs(os, of, l, nullptr);
+    });
+    if (al_eq(al_at_c<0>(ra), al_sym("ok")) && al_eq(al_at_c<0>(ro), al_sym("ok"))) {
+      return xar_st_wide_ao_ok(al_tail(langs), as, af, os, of);
+    } else {
+      return false;
+    }
+  }
+}
+
+/// Check that deep expression-mode `if` chains render cleanly for every language in LANGS.
+// local
+// effects: !try
+[[nodiscard]] bool xar_st_wide_if_ok(XarStrlist langs, std::string is, auto ifm) {
+  if (al_is_null(langs)) {
+    return true;
+  } else {
+    const auto r = al_try([=]() -> AlVal {
+      return xar_st_m_rs(is, ifm, al_head(langs), nullptr);
+    });
+    if (al_eq(al_at_c<0>(r), al_sym("ok"))) {
+      return xar_st_wide_if_ok(al_tail(langs), is, ifm);
+    } else {
+      return false;
+    }
+  }
+}
+
+/// Verify non-Erlang renderers handle deep lambdas (Swift/Kotlin O(N) vs O(2^N)), wide and/or/let*/match,
+/// deep expr-mode if-chains in O(1) stack / O(N) time, and C++20 used `_` parameter naming.
+// local
+// effects: !try
+[[nodiscard]] bool xar_st_wide_deep_ok() {
+  const auto ls = xar_st_nest_lam(int64_t{100}, "x");
+  const auto lf = al_tail(xar_parse_lisp(ls));
+  const auto rsw = al_try([=]() -> AlVal {
+    return xar_st_m_rs(ls, lf, "swift", nullptr);
+  });
+  const auto rkt = al_try([=]() -> AlVal {
+    return xar_st_m_rs(ls, lf, "kotlin", nullptr);
+  });
+  const auto as = al_cat("(def wa (x) (and ", xar_st_rep_str("x ", int64_t{2000}, nullptr), "))\n");
+  const auto af = al_tail(xar_parse_lisp(as));
+  const auto os = al_cat("(def wo (x) (or ", xar_st_rep_str("x ", int64_t{2000}, nullptr), "))\n");
+  const auto of = al_tail(xar_parse_lisp(os));
+  const auto is = xar_st_nest_if(int64_t{800}, "0");
+  const auto ifm = al_tail(xar_parse_lisp(is));
+  const auto lts = al_cat("(def wl (x) (+ 1 (let* (", xar_st_rep_str("(v x) ", int64_t{2000}, nullptr), ") v)))\n");
+  const auto ms = al_cat("(def wm (x) (+ 1 (match x ", xar_st_wide_match_arms(int64_t{0}, int64_t{2000}, nullptr), "(_ 0))))\n");
+  const auto us = "(def f (_) (+ _ 1))\n";
+  const auto ru = al_try([=]() -> AlVal {
+    return xar_st_m_rs(us, al_tail(xar_parse_lisp(us)), "cpp", nullptr);
+  });
+  const auto rlt = al_try([=]() -> AlVal {
+    return xar_st_m_rs(lts, al_tail(xar_parse_lisp(lts)), "py", nullptr);
+  });
+  const auto rm = al_try([=]() -> AlVal {
+    return xar_st_m_rs(ms, al_tail(xar_parse_lisp(ms)), "py", nullptr);
+  });
+  const auto ao_ok = xar_st_wide_ao_ok(al_list("py", "js", "ts", "rust", "go", "cpp"), as, af, os, of);
+  const auto if_ok = xar_st_wide_if_ok(al_list("py", "js", "ts", "rust"), is, ifm);
+  return (al_eq(al_at_c<0>(rsw), al_sym("ok")) &&
+    al_truthy(xar_str_contains_p(al_at_c<1>(rsw), "func nl(")) &&
+    al_eq(al_at_c<0>(rkt), al_sym("ok")) &&
+    al_truthy(xar_str_contains_p(al_at_c<1>(rkt), "fun nl(")) &&
+    al_truthy(ao_ok) &&
+    al_truthy(if_ok) &&
+    al_eq(al_at_c<0>(rlt), al_sym("ok")) &&
+    al_truthy(xar_str_contains_p(al_at_c<1>(rlt), "def wl(")) &&
+    al_eq(al_at_c<0>(rm), al_sym("ok")) &&
+    al_truthy(xar_str_contains_p(al_at_c<1>(rm), "def wm(")) &&
+    al_eq(al_at_c<0>(ru), al_sym("ok")) &&
+    al_truthy(xar_str_contains_p(al_at_c<1>(ru), "f(auto _)")));
+}
+
 // effects: (!io !try)
 [[nodiscard]] AlVal xar_st_render_malformed() {
   const auto langs = al_list("py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact");
@@ -4488,6 +4614,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     "Match error:"
   );
   const auto erl_wide_ok = xar_st_erl_wide_ok();
+  const auto wd_ok = xar_st_wide_deep_ok();
   const auto cmp_ok = al_and(
     al_eq(al_at_c<0>(cr1), al_sym("ok")),
     [&]() -> AlVal {
@@ -4521,7 +4648,12 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
                                           return al_and(
                                             rec_dot_ok,
                                             [&]() -> AlVal {
-                                              return al_and(rec_fld_ok, [&]() -> AlVal { return erl_wide_ok; });
+                                              return al_and(
+                                                rec_fld_ok,
+                                                [&]() -> AlVal {
+                                                  return al_and(erl_wide_ok, [&]() -> AlVal { return wd_ok; });
+                                                }
+                                              );
                                             }
                                           );
                                         }

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 193 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -558,19 +558,101 @@ function xalWrapCtorArgLists(hd, argLists, acc) {
   }
 }
 
-/** Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks. */
-function xalEmitMatchClauses(clauses, nf, intVars, tenv, bvars, isAdt) {
+/**
+ * Computes an O(arm)-time Merkle-chained arm digest committing to `cstr`, `bstr`, `rem-len`, and the
+ * 128-bit running digest `rh` of the entire remaining fallthrough chain.
+ */
+// local
+/** @param {string} cstr @param {string} bstr @param {bigint} remLen @returns {string} */
+function xalArmDigestMerkle(cstr, bstr, remLen, rh) {
+  const rsig = (al_str(remLen) + "-" + al_str(al_at(rh, 0n)) + "-" + al_str(al_at(rh, 1n)) + "-" + al_str(al_at(rh, 2n)) + "-" + al_str(al_at(rh, 3n)));
+  const h0 = xalDigestBytes(cstr, 0n, al_len(cstr), 2166136261n, 2166136287n, 2166136243n, 2166136301n);
+  const h1 = xalDigestBytes(bstr, 0n, al_len(bstr), al_at(h0, 0n), al_at(h0, 1n), al_at(h0, 2n), al_at(h0, 3n));
+  const h2 = xalDigestBytes(rsig, 0n, al_len(rsig), al_at(h1, 0n), al_at(h1, 1n), al_at(h1, 2n), al_at(h1, 3n));
+  return (al_str(al_len(cstr)) + "-" + al_str(al_len(bstr)) + "-" + al_str(remLen) + "-" + al_str(al_at(h2, 0n)) + "-" + al_str(al_at(h2, 1n)) + "-" + al_str(al_at(h2, 2n)) + "-" + al_str(al_at(h2, 3n)));
+}
+
+/** Tail-recursively folds <= 64 collected match frames with exact full-fallthrough FNV-1a arm digests. */
+// local
+/** @param {string} acc @returns {string} */
+function xalEmitMatchFoldExact(frames, acc) {
+  if ((frames === null)) {
+    return acc;
+  } else {
+    const fr = head(frames);
+    const kind = al_at(fr, 0n);
+    const a = al_at(fr, 1n);
+    const b = al_at(fr, 2n);
+    const nxt = (al_eq(kind, sym("plain")) ? xalMatchPatTest(a, b, acc) : (al_eq(kind, sym("or-guard")) ? ("(let __xal_ofall := fun (_ : Unit) => " + acc + "; " + a + ")") : ((a === null) ? ("(let __xal_fall := fun (_ : Unit) => " + acc + "; " + b + ")") : ("(let __xal_fall := fun (_ : Unit) => " + acc + "; " + xalMatchPatTestAs(a, b, acc, "__xal_fall ()") + ")"))));
+    return xalEmitMatchFoldExact(tail(frames), nxt);
+  }
+}
+
+/** Tail-recursively folds > 64 collected match frames in O(N) time using Merkle-chained digests and one `bytes-concat`. */
+// local
+/** @param {string} base @param {bigint} remLen @returns {string} */
+function xalEmitMatchFoldFast(frames, base, remLen, rh, pfxs, revSfxs) {
+  if ((frames === null)) {
+    return bytesConcat(xalRevAppend(reverse(pfxs), cons(base, reverse(revSfxs))));
+  } else {
+    const fr = head(frames);
+    const kind = al_at(fr, 0n);
+    const a = al_at(fr, 1n);
+    const b = al_at(fr, 2n);
+    const ps = (al_eq(kind, sym("plain")) ? (() => {
+      const tag = xalArmDigestMerkle(a, b, remLen, rh);
+      return cons(
+        ("(if aTruth (aPatTake " + a + " (aUnmodelled \"match:" + tag + "\" __xal_m)) then " + b + " else "),
+        ")"
+      );
+    })() : (al_eq(kind, sym("or-guard")) ? cons("(let __xal_ofall := fun (_ : Unit) => ", ("; " + a + ")")) : ((a === null) ? cons("(let __xal_fall := fun (_ : Unit) => ", ("; " + b + ")")) : (() => {
+      const tag = xalArmDigestMerkle(a, b, remLen, rh);
+      return cons(
+        "(let __xal_fall := fun (_ : Unit) => ",
+        ("; (if aTruth (aPatTake " + a + " (aUnmodelled \"match:" + tag + "\" __xal_m)) then " + b + " else __xal_fall ()))")
+      );
+    })())));
+    const pfx = head(ps);
+    const sfx = tail(ps);
+    const nlen = al_wrap((remLen + al_wrap((al_len(pfx) + al_len(sfx)))));
+    const h1 = xalDigestBytes(pfx, 0n, al_len(pfx), al_at(rh, 0n), al_at(rh, 1n), al_at(rh, 2n), al_at(rh, 3n));
+    const h2 = xalDigestBytes(sfx, 0n, al_len(sfx), al_at(h1, 0n), al_at(h1, 1n), al_at(h1, 2n), al_at(h1, 3n));
+    return xalEmitMatchFoldFast(tail(frames), base, nlen, h2, cons(pfx, pfxs), cons(sfx, revSfxs));
+  }
+}
+
+/** Selects exact FNV-1a folding for <= 64 arms and O(N) Merkle-chained folding for wide matches. */
+// local
+/** @param {bigint} nFr @param {string} base @returns {string} */
+function xalEmitMatchFinish(frames, nFr, base) {
+  if ((nFr <= 64n)) {
+    return xalEmitMatchFoldExact(frames, base);
+  } else {
+    const bh = xalDigestBytes(base, 0n, al_len(base), 2166136261n, 2166136287n, 2166136243n, 2166136301n);
+    return xalEmitMatchFoldFast(frames, base, al_len(base), bh, null, null);
+  }
+}
+
+/** Tail-recursively collects compiled match arm frames in O(1) stack before folding onto the fallthrough base. */
+// local
+/** @param {bigint} nFr @returns {string} */
+function xalEmitMatchCollect(clauses, nf, intVars, tenv, bvars, isAdt, nFr, frames) {
   if ((clauses === null)) {
-    return "AVal.nil";
+    return xalEmitMatchFinish(frames, nFr, "AVal.nil");
   } else {
     const item = head(clauses);
     const cl = (vecp(item) ? al_at(item, 0n) : item);
     const fromOr = (vecp(item) ? al_at(item, 1n) : null);
     const sr = xalSplitMatchClause(cl);
     if ((al_at(sr, 0n) === null)) {
-      return xalEmitMatchClauses(tail(clauses), nf, intVars, tenv, bvars, isAdt);
+      return xalEmitMatchCollect(tail(clauses), nf, intVars, tenv, bvars, isAdt, nFr, frames);
     } else if (al_truthy(xalT18aClauseP(sr))) {
-      return xalT18aEmitClause(sr, tail(clauses), nf, intVars, tenv, bvars, isAdt);
+      if (al_eq(al_at(sr, 1n), sym("__xt18a_end"))) {
+        return xalEmitMatchFinish(frames, nFr, "(AVal.err \"Match failure\")");
+      } else {
+        const pr = xalT18aPrepClause(sr, nf, intVars, tenv, bvars);
+        return xalEmitMatchCollect(tail(clauses), nf, intVars, tenv, bvars, isAdt, al_wrap((nFr + 1n)), cons([sym("guard"), head(pr), tail(pr)], frames));
+      }
     } else {
       const pat = al_at(sr, 1n);
       const hasg = al_at(sr, 2n);
@@ -582,11 +664,12 @@ function xalEmitMatchClauses(clauses, nf, intVars, tenv, bvars, isAdt) {
       if ((al_truthy(topOr) || al_truthy(nestedOr))) {
         const alts = (al_truthy(topOr) ? tail(pat) : xalDistPatOr(pat, 64n));
         if ((alts === null)) {
-          return xalEmitMatchClauses(tail(clauses), nf, intVars, tenv, bvars, isAdt);
+          return xalEmitMatchCollect(tail(clauses), nf, intVars, tenv, bvars, isAdt, nFr, frames);
         } else if (al_truthy(hasg)) {
-          return ("(let __xal_ofall := fun (_ : Unit) => " + xalEmitMatchClauses(tail(clauses), nf, intVars, tenv, bvars, isAdt) + "; " + xalEmitOrGuardAlts(xalOrPatFlatAlts(alts, null), guard, body, nf, intVars, tenv, bvars) + ")");
+          const ob = xalEmitOrGuardAlts(xalOrPatFlatAlts(alts, null), guard, body, nf, intVars, tenv, bvars);
+          return xalEmitMatchCollect(tail(clauses), nf, intVars, tenv, bvars, isAdt, al_wrap((nFr + 1n)), cons([sym("or-guard"), ob, ""], frames));
         } else {
-          return xalEmitMatchClauses(xalMatchExpandOrTaggedRev(reverse(alts), tail(cl), tail(clauses)), nf, intVars, tenv, bvars, isAdt);
+          return xalEmitMatchCollect(xalMatchExpandOrTaggedRev(reverse(alts), tail(cl), tail(clauses)), nf, intVars, tenv, bvars, isAdt, nFr, frames);
         }
       } else {
         const vmap = xalTenvVmap(tenv);
@@ -604,29 +687,25 @@ function xalEmitMatchClauses(clauses, nf, intVars, tenv, bvars, isAdt) {
         const rawBstr = xalEmitProgn(body, nf, iv2, tenv, newBvs);
         if (al_truthy(hasg)) {
           const gstr = xalEmitExpr(guard, nf, iv2, tenv, newBvs);
-          const nextStr = xalEmitMatchClauses(tail(clauses), nf, intVars, tenv, bvars, isAdt);
           const gbody = xalAvalWrapBindsRev(rbnds, ("(if aTruth " + gstr + " then " + rawBstr + " else __xal_fall ())"));
-          return ("(let __xal_fall := fun (_ : Unit) => " + nextStr + "; " + (
-            (conds === null)
-              ? gbody
-              : (() => {
-                const cstr = xalAvalJoinPatConds(conds);
-                return xalMatchPatTestAs(cstr, gbody, nextStr, "__xal_fall ()");
-              })()
-          ) + ")");
+          const cstr = ((conds === null) ? null : xalAvalJoinPatConds(conds));
+          return xalEmitMatchCollect(tail(clauses), nf, intVars, tenv, bvars, isAdt, al_wrap((nFr + 1n)), cons([sym("guard"), cstr, gbody], frames));
         } else {
           const bstr = xalAvalWrapBindsRev(rbnds, rawBstr);
           if ((conds === null)) {
-            return bstr;
+            return xalEmitMatchFinish(frames, nFr, bstr);
           } else {
-            const cstr = xalAvalJoinPatConds(conds);
-            const rstr = xalEmitMatchClauses(tail(clauses), nf, intVars, tenv, bvars, isAdt);
-            return xalMatchPatTest(cstr, bstr, rstr);
+            return xalEmitMatchCollect(tail(clauses), nf, intVars, tenv, bvars, isAdt, al_wrap((nFr + 1n)), cons([sym("plain"), xalAvalJoinPatConds(conds), bstr], frames));
           }
         }
       }
     }
   }
+}
+
+/** Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks. */
+function xalEmitMatchClauses(clauses, nf, intVars, tenv, bvars, isAdt) {
+  return xalEmitMatchCollect(clauses, nf, intVars, tenv, bvars, isAdt, 0n, null);
 }
 
 /** Translates a `match` form into Lean, propagating `AVal.err` scrutinees before testing pattern arms. */

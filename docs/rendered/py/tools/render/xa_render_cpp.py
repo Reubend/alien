@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 147 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 152 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -55,9 +55,10 @@ def xar_cpp_spaces_loop(n, acc):
     else:
         return xar_cpp_spaces_loop(al_wrap((n - 1)), cons("  ", acc))
 
-# Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8.
+# Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8 and capping at 256 levels.
 def xar_cpp_indent(lvl):
-    __xar_case_k = lvl
+    clvl = (256 if (lvl > 256) else lvl)
+    __xar_case_k = clvl
     if al_equal(__xar_case_k, 0):
         return ""
     elif al_equal(__xar_case_k, 1):
@@ -77,7 +78,7 @@ def xar_cpp_indent(lvl):
     elif al_equal(__xar_case_k, 8):
         return "                "
     else:
-        return xar_cpp_spaces_loop(lvl, None)
+        return xar_cpp_spaces_loop(clvl, None)
 
 # Format a byte as a 3-digit C++ octal escape `\NNN` (immune to greedy hex-escape continuation).
 def xar_cpp_oct_byte(cc):
@@ -1914,30 +1915,90 @@ def xar_cpp_render_cond(expr, env, stbl):
         else:
             return ("al_truthy(" + s + ")")
 
+# Return capped C++20 2-space indentation (<= 200 levels) for chained `al_and`/`al_or` assembly.
+# local
+def xar_cpp_andor_pad(depth: int) -> str:
+    return xar_cpp_indent((200 if (depth > 200) else depth))
+
+# Find the index right after the last non-static-bool operand for C++20 `and`/`or` (O(N), tail-recursive).
+# local
+def xar_cpp_andor_bt_start(xs, env, stbl, idx: int, last_nb: int) -> int:
+    if (not pairp(xs)):
+        return al_wrap((last_nb + 1))
+    else:
+        nxt = (last_nb if al_truthy(xar_cpp_static_bool_p(head(xs), env, stbl)) else idx)
+        return xar_cpp_andor_bt_start(tail(xs), env, stbl, al_wrap((idx + 1)), nxt)
+
+# Assemble outer multiline C++20 `al_and`/`al_or` frames in O(N) with a single `bytes-concat`.
+# local
+def xar_cpp_andor_ml(fn: str, frames, acc: str, depth: int, rev_pfxs: XarStrlist, sfxs: XarStrlist) -> str:
+    if (frames is None):
+        mid = xar_indent_cont(acc, xar_cpp_andor_pad(depth))
+        return bytes_concat(xar_chain_rev_append(rev_pfxs, cons(mid, sfxs)))
+    else:
+        fr = head(frames)
+        first_s = fr[0]
+        cap = fr[1]
+        p0 = xar_cpp_andor_pad(depth)
+        p1 = xar_cpp_andor_pad(al_wrap((depth + 1)))
+        p2 = xar_cpp_andor_pad(al_wrap((depth + 2)))
+        pfx = (fn + "(\n" + p1 + xar_indent_cont(first_s, p1) + ",\n" + p1 + cap + "() -> AlVal {\n" + p2 + "return ")
+        sfx = (";\n" + p1 + "}\n" + p0 + ")")
+        return xar_cpp_andor_ml(fn, tail(frames), acc, al_wrap((depth + 2)), cons(pfx, rev_pfxs), cons(sfx, sfxs))
+
+# Fold inner C++20 `al_and`/`al_or` frames inline while <= 92 chars with no newline, then assemble in O(N).
+# local
+def xar_cpp_andor_fold(fn: str, frames, acc: str) -> str:
+    if (frames is None):
+        return acc
+    else:
+        fr = head(frames)
+        first_s = fr[0]
+        cap = fr[1]
+        can_in = (al_bool((al_len(acc) <= 92)) and al_bool((string_find(acc, "\n", 0) < 0)))
+        inline = (
+            (fn + "(" + first_s + ", " + cap + "() -> AlVal { return " + acc + "; })")
+            if al_truthy(can_in)
+            else ""
+        )
+        if (al_truthy(can_in) and (al_len(inline) <= 92) and (string_find(inline, "\n", 0) < 0)):
+            return xar_cpp_andor_fold(fn, tail(frames), inline)
+        else:
+            return xar_cpp_andor_ml(fn, reverse(frames), acc, 0, None, None)
+
+# Tail-recursively collect C++20 `al_and`/`al_or` operand frames left-to-right up to any static-bool suffix.
+# local
+def xar_cpp_andor_collect(hn, fn: str, args, env, stbl, idx: int, bt_start: int, frames) -> str:
+    if (not pairp(tail(args))):
+        return xar_cpp_andor_fold(fn, frames, xar_cpp_render_expr(head(args), env, stbl))
+    elif (idx >= bt_start):
+        vals = xar_cpp_render_expr_list(args, env, stbl, None)
+        tail_s = xar_fmt_bin_chain(vals, ("&&" if al_equal(hn, "and") else "||"), "  ", 92)
+        return xar_cpp_andor_fold(fn, frames, tail_s)
+    else:
+        cap = xar_cpp_cap_ref(stbl)
+        stbl_in = xar_cpp_stbl_in_fn(stbl)
+        first_s = xar_cpp_render_expr(head(args), env, stbl)
+        return xar_cpp_andor_collect(hn, fn, tail(args), env, stbl_in, al_wrap((idx + 1)), bt_start, cons([first_s, cap], frames))
+
 # Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 def xar_cpp_render_andor(hn, args, env, stbl):
-    n = xar_proper_list_len(args)
     if (not pairp(args)):
         if al_equal(hn, "and"):
             return "true"
         else:
             return "nullptr"
-    elif (al_num_eq(n, 1) or (not pairp(tail(args)))):
+    elif (not pairp(tail(args))):
         return xar_cpp_render_expr(head(args), env, stbl)
-    elif ((n >= 2) and al_truthy(xar_cpp_all_static_bool_p(args, env, stbl))):
-        vals = xar_cpp_render_expr_list(args, env, stbl, None)
-        return xar_fmt_bin_chain(vals, ("&&" if al_equal(hn, "and") else "||"), "  ", 92)
     else:
-        cap = xar_cpp_cap_ref(stbl)
         stbl_in = xar_cpp_stbl_in_fn(stbl)
-        first_s = xar_cpp_render_expr(head(args), env, stbl)
-        rest_s = xar_cpp_render_andor(hn, tail(args), env, stbl_in)
-        fn = ("al_and" if al_equal(hn, "and") else "al_or")
-        inline = (fn + "(" + first_s + ", " + cap + "() -> AlVal { return " + rest_s + "; })")
-        if ((al_len(inline) <= 92) and (string_find(inline, "\n", 0) < 0)):
-            return inline
-        else:
-            return (fn + "(\n  " + xar_indent_cont(first_s, "  ") + ",\n  " + cap + "() -> AlVal {\n    return " + xar_indent_cont(rest_s, "    ") + ";\n  }\n)")
+        bt_in = xar_cpp_andor_bt_start(tail(args), env, stbl_in, 1, 0)
+        bt_start = (
+            0
+            if (al_num_eq(bt_in, 1) and al_truthy(xar_cpp_static_bool_p(head(args), env, stbl)))
+            else bt_in
+        )
+        return xar_cpp_andor_collect(hn, ("al_and" if al_equal(hn, "and") else "al_or"), args, env, stbl, 0, bt_start, None)
 
 # Map Alien arithmetic, bitwise, and comparison primitives to their corresponding C++20 infix operator tokens.
 def xar_cpp_infix_op(hn):

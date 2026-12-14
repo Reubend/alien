@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 147 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 152 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -88,6 +88,7 @@ func alAt(v any, i int64) any {
 		return nil
 	}
 }
+func alVecRef(v any, i int64) any { return alAt(v, i) }
 func alLen(v any) int64 {
 	switch x := v.(type) {
 	case string:
@@ -210,9 +211,10 @@ func xarCppSpacesLoop(n any, acc any) any {
 	}
 }
 
-// Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8.
+// Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8 and capping at 256 levels.
 func xarCppIndent(lvl any) any {
-	__xar_case_k := lvl
+	clvl := func() any { if (lvl > 256) { return 256 }; return lvl }()
+	__xar_case_k := clvl
 	switch __xar_case_k {
 	case 0:
 		return ""
@@ -233,7 +235,7 @@ func xarCppIndent(lvl any) any {
 	case 8:
 		return "                "
 	default:
-		return xarCppSpacesLoop(lvl, nil)
+		return xarCppSpacesLoop(clvl, nil)
 	}
 }
 
@@ -2450,37 +2452,123 @@ func xarCppRenderCond(expr any, env any, stbl any) any {
 	}
 }
 
+// Return capped C++20 2-space indentation (<= 200 levels) for chained `al_and`/`al_or` assembly.
+// local
+func xarCppAndorPad(depth int64) string {
+	return xarCppIndent(func() any { if (depth > 200) { return 200 }; return depth }())
+}
+
+// Find the index right after the last non-static-bool operand for C++20 `and`/`or` (O(N), tail-recursive).
+// local
+func xarCppAndorBtStart(xs any, env any, stbl any, idx int64, lastNb int64) int64 {
+	if (!pairp(xs)) {
+		return alWrap((lastNb + 1))
+	} else {
+		nxt := func() any { if alTruthy(xarCppStaticBoolP(alHead(xs), env, stbl)) { return lastNb }; return idx }()
+		return xarCppAndorBtStart(alTail(xs), env, stbl, alWrap((idx + 1)), nxt)
+	}
+}
+
+// Assemble outer multiline C++20 `al_and`/`al_or` frames in O(N) with a single `bytes-concat`.
+// local
+func xarCppAndorMl(fn string, frames any, acc string, depth int64, revPfxs XarStrlist, sfxs XarStrlist) string {
+	if (frames == nil) {
+		mid := xarIndentCont(acc, xarCppAndorPad(depth))
+		return bytesConcat(xarChainRevAppend(revPfxs, alCons(mid, sfxs)))
+	} else {
+		fr := alHead(frames)
+		firstS := alVecRef(fr, 0)
+		cap_2 := alVecRef(fr, 1)
+		p0 := xarCppAndorPad(depth)
+		p1 := xarCppAndorPad(alWrap((depth + 1)))
+		p2 := xarCppAndorPad(alWrap((depth + 2)))
+		pfx := alCat(fn, "(\n", p1, xarIndentCont(firstS, p1), ",\n", p1, cap_2, "() -> AlVal {\n", p2, "return ")
+		sfx := alCat(";\n", p1, "}\n", p0, ")")
+		return xarCppAndorMl(
+			fn,
+			alTail(frames),
+			acc,
+			alWrap((depth + 2)),
+			alCons(pfx, revPfxs),
+			alCons(sfx, sfxs),
+		)
+	}
+}
+
+// Fold inner C++20 `al_and`/`al_or` frames inline while <= 92 chars with no newline, then assemble in O(N).
+// local
+func xarCppAndorFold(fn string, frames any, acc string) string {
+	if (frames == nil) {
+		return acc
+	} else {
+		fr := alHead(frames)
+		firstS := alVecRef(fr, 0)
+		cap_2 := alVecRef(fr, 1)
+		canIn := ((alLen(acc) <= 92) && (stringFind(acc, "\n", 0) < 0))
+		inline := func() any { if alTruthy(canIn) { return alCat(fn, "(", firstS, ", ", cap_2, "() -> AlVal { return ", acc, "; })") }; return "" }()
+		if (alTruthy(canIn) && (alLen(inline) <= 92) && (stringFind(inline, "\n", 0) < 0)) {
+			return xarCppAndorFold(fn, alTail(frames), inline)
+		} else {
+			return xarCppAndorMl(fn, reverse(frames), acc, 0, nil, nil)
+		}
+	}
+}
+
+// Tail-recursively collect C++20 `al_and`/`al_or` operand frames left-to-right up to any static-bool suffix.
+// local
+func xarCppAndorCollect(hn any, fn string, args any, env any, stbl any, idx int64, btStart int64, frames any) string {
+	if (!pairp(alTail(args))) {
+		return xarCppAndorFold(fn, frames, xarCppRenderExpr(alHead(args), env, stbl))
+	} else if (idx >= btStart) {
+		vals := xarCppRenderExprList(args, env, stbl, nil)
+		tailS := xarFmtBinChain(
+			vals,
+			func() any { if alEqual(hn, "and") { return "&&" }; return "||" }(),
+			"  ",
+			92,
+		)
+		return xarCppAndorFold(fn, frames, tailS)
+	} else {
+		cap_2 := xarCppCapRef(stbl)
+		stblIn := xarCppStblInFn(stbl)
+		firstS := xarCppRenderExpr(alHead(args), env, stbl)
+		return xarCppAndorCollect(
+			hn,
+			fn,
+			alTail(args),
+			env,
+			stblIn,
+			alWrap((idx + 1)),
+			btStart,
+			alCons([]any{firstS, cap_2}, frames),
+		)
+	}
+}
+
 // Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 func xarCppRenderAndor(hn any, args any, env any, stbl any) any {
-	n := xarProperListLen(args)
 	if (!pairp(args)) {
 		if alEqual(hn, "and") {
 			return "true"
 		} else {
 			return "nullptr"
 		}
-	} else if ((n == 1) || (!pairp(alTail(args)))) {
+	} else if (!pairp(alTail(args))) {
 		return xarCppRenderExpr(alHead(args), env, stbl)
-	} else if ((n >= 2) && alTruthy(xarCppAllStaticBoolP(args, env, stbl))) {
-		vals := xarCppRenderExprList(args, env, stbl, nil)
-		return xarFmtBinChain(
-			vals,
-			func() any { if alEqual(hn, "and") { return "&&" }; return "||" }(),
-			"  ",
-			92,
-		)
 	} else {
-		cap_2 := xarCppCapRef(stbl)
 		stblIn := xarCppStblInFn(stbl)
-		firstS := xarCppRenderExpr(alHead(args), env, stbl)
-		restS := xarCppRenderAndor(hn, alTail(args), env, stblIn)
-		fn := func() any { if alEqual(hn, "and") { return "al_and" }; return "al_or" }()
-		inline := alCat(fn, "(", firstS, ", ", cap_2, "() -> AlVal { return ", restS, "; })")
-		if ((alLen(inline) <= 92) && (stringFind(inline, "\n", 0) < 0)) {
-			return inline
-		} else {
-			return alCat(fn, "(\n  ", xarIndentCont(firstS, "  "), ",\n  ", cap_2, "() -> AlVal {\n    return ", xarIndentCont(restS, "    "), ";\n  }\n)")
-		}
+		btIn := xarCppAndorBtStart(alTail(args), env, stblIn, 1, 0)
+		btStart := func() any { if ((btIn == 1) && alTruthy(xarCppStaticBoolP(alHead(args), env, stbl))) { return 0 }; return btIn }()
+		return xarCppAndorCollect(
+			hn,
+			func() any { if alEqual(hn, "and") { return "al_and" }; return "al_or" }(),
+			args,
+			env,
+			stbl,
+			0,
+			btStart,
+			nil,
+		)
 	}
 }
 

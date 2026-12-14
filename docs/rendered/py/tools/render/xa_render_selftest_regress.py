@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 72 fns, 0 structs | 33 effectful]
+# [Alien pure view (python) | 78 fns, 0 structs | 36 effectful]
 # effects: sys-exec=14
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -3865,6 +3865,123 @@ def xar_st_erl_wide_ok() -> bool:
         else None
     )
 
+# Build an N-deep nested `(lambda (a) ...)` fixture tail-recursively.
+# local
+def xar_st_nest_lam(n: int, acc: str) -> str:
+    if (n <= 0):
+        return ("(def nl (x) " + acc + ")\n")
+    else:
+        return xar_st_nest_lam(al_wrap((n - 1)), ("(lambda (a) " + acc + ")"))
+
+# Build an N-deep expression-position `if`-`else` chain fixture tail-recursively.
+# local
+def xar_st_nest_if(n: int, acc: str) -> str:
+    if (n <= 0):
+        return ("(def ni (x) (+ 1 " + acc + "))\n")
+    else:
+        return xar_st_nest_if(al_wrap((n - 1)), ("(if (= x 1) 1 " + acc + ")"))
+
+# Build a wide N-arm expression-position `match` fixture tail-recursively.
+# local
+def xar_st_wide_match_arms(i: int, n: int, acc: XarStrlist) -> str:
+    if (i >= n):
+        return bytes_concat(reverse(acc))
+    else:
+        return xar_st_wide_match_arms(al_wrap((i + 1)), n, cons(("(" + str(i) + " " + str(i) + ") "), acc))
+
+# Check that wide `and` and `or` sources render cleanly for every language in LANGS.
+# local
+# !caps: !try
+def xar_st_wide_ao_ok(langs: XarStrlist, as_: str, af, os: str, of) -> bool:
+    if (langs is None):
+        return True
+    else:
+        l = head(langs)
+        ra = xa_try((lambda : xar_st_m_rs(as_, af, l, None)))
+        ro = xa_try((lambda : xar_st_m_rs(os, of, l, None)))
+        if (al_eq(al_at(ra, 0), sym("ok")) and al_eq(al_at(ro, 0), sym("ok"))):
+            return xar_st_wide_ao_ok(tail(langs), as_, af, os, of)
+        else:
+            return None
+
+# Check that deep expression-mode `if` chains render cleanly for every language in LANGS.
+# local
+# !caps: !try
+def xar_st_wide_if_ok(langs: XarStrlist, is_: str, ifm) -> bool:
+    if (langs is None):
+        return True
+    else:
+        r = xa_try((lambda : xar_st_m_rs(is_, ifm, head(langs), None)))
+        if al_eq(al_at(r, 0), sym("ok")):
+            return xar_st_wide_if_ok(tail(langs), is_, ifm)
+        else:
+            return None
+
+# Verify non-Erlang renderers handle deep lambdas (Swift/Kotlin O(N) vs O(2^N)), wide and/or/let*/match,
+# deep expr-mode if-chains in O(1) stack / O(N) time, and C++20 used `_` parameter naming.
+# local
+# !caps: !try
+def xar_st_wide_deep_ok() -> bool:
+    ls = xar_st_nest_lam(100, "x")
+    lf = tail(xar_parse_lisp(ls))
+    rsw = xa_try((lambda : xar_st_m_rs(ls, lf, "swift", None)))
+    rkt = xa_try((lambda : xar_st_m_rs(ls, lf, "kotlin", None)))
+    as_ = ("(def wa (x) (and " + xar_st_rep_str("x ", 2000, None) + "))\n")
+    af = tail(xar_parse_lisp(as_))
+    os = ("(def wo (x) (or " + xar_st_rep_str("x ", 2000, None) + "))\n")
+    of = tail(xar_parse_lisp(os))
+    is_ = xar_st_nest_if(800, "0")
+    ifm = tail(xar_parse_lisp(is_))
+    lts = ("(def wl (x) (+ 1 (let* (" + xar_st_rep_str("(v x) ", 2000, None) + ") v)))\n")
+    ms = ("(def wm (x) (+ 1 (match x " + xar_st_wide_match_arms(0, 2000, None) + "(_ 0))))\n")
+    us = "(def f (_) (+ _ 1))\n"
+    ru = xa_try((lambda : xar_st_m_rs(us, tail(xar_parse_lisp(us)), "cpp", None)))
+    rlt = xa_try((lambda : xar_st_m_rs(lts, tail(xar_parse_lisp(lts)), "py", None)))
+    rm = xa_try((lambda : xar_st_m_rs(ms, tail(xar_parse_lisp(ms)), "py", None)))
+    ao_ok = xar_st_wide_ao_ok(["py", "js", "ts", "rust", "go", "cpp"], as_, af, os, of)
+    if_ok = xar_st_wide_if_ok(["py", "js", "ts", "rust"], is_, ifm)
+    return (
+        (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (xar_str_contains_p(al_at(ru, 1), "f(auto _)") if al_eq(al_at(ru, 0), sym("ok")) else None)
+                                            if al_truthy(xar_str_contains_p(al_at(rm, 1), "def wm("))
+                                            else None
+                                        )
+                                        if al_eq(al_at(rm, 0), sym("ok"))
+                                        else None
+                                    )
+                                    if al_truthy(xar_str_contains_p(al_at(rlt, 1), "def wl("))
+                                    else None
+                                )
+                                if al_eq(al_at(rlt, 0), sym("ok"))
+                                else None
+                            )
+                            if al_truthy(if_ok)
+                            else None
+                        )
+                        if al_truthy(ao_ok)
+                        else None
+                    )
+                    if al_truthy(xar_str_contains_p(al_at(rkt, 1), "fun nl("))
+                    else None
+                )
+                if al_eq(al_at(rkt, 0), sym("ok"))
+                else None
+            )
+            if al_truthy(xar_str_contains_p(al_at(rsw, 1), "func nl("))
+            else None
+        )
+        if al_eq(al_at(rsw, 0), sym("ok"))
+        else None
+    )
+
 # !caps: (!io !try)
 def xar_st_render_malformed():
     langs = ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"]
@@ -4011,6 +4128,7 @@ def xar_st_render_malformed():
     rec_dot_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a 1) . 2) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:")
     rec_fld_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a . 1)) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:")
     erl_wide_ok = xar_st_erl_wide_ok()
+    wd_ok = xar_st_wide_deep_ok()
     cmp_ok = (
         (
             (
@@ -4021,7 +4139,11 @@ def xar_st_render_malformed():
                                 (
                                     (
                                         (
-                                            ((erl_wide_ok if al_truthy(rec_fld_ok) else None) if al_truthy(rec_dot_ok) else None)
+                                            (
+                                                ((wd_ok if al_truthy(erl_wide_ok) else None) if al_truthy(rec_fld_ok) else None)
+                                                if al_truthy(rec_dot_ok)
+                                                else None
+                                            )
                                             if al_truthy(sw_u_ok)
                                             else None
                                         )

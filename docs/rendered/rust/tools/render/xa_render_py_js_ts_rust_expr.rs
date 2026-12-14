@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 180 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -367,80 +367,50 @@ pub fn xar_fmt_cond_expr(fc: String, thn: String, els: String, lang: String) -> 
     }
 }
 
-/// Lower value-position `and`/`or` into short-circuit ternaries or `al_or` thunks so the deciding
-/// operand is returned without re-evaluation.
-pub fn xar_andor_value_str(hn: Val, first: Val, rest_s: Val, first_s: Val, first_bool: Val, all_bool: Val, env: Val, stbl: Val, lang: Val) -> Val {
-    if al_truthy(&(all_bool)) {
-        let op = xar_cond_op(hn, lang);
-        let u = xar_lang_unit(lang);
-        let inline = concat("(", first_s, " ", op, " ", rest_s, ")");
-        if ((inline.len() <= 96) && (string_find(inline, "\n", 0) < 0)) {
-            inline
-        } else {
-            concat("(\n", u, xar_indent_cont(first_s, u), " ", op, "\n", u, xar_indent_cont(rest_s, u), "\n)")
-        }
-    } else if (al_truthy(&(first_bool)) && (hn == "and")) {
-        let fc = xar_render_cond(first, env, stbl, lang);
-        xar_fmt_cond_expr(fc, rest_s, xar_lit_nil(lang), lang)
-    } else if (al_truthy(&(first_bool)) && (hn == "or")) {
-        let fc = xar_render_cond(first, env, stbl, lang);
-        xar_fmt_cond_expr(fc, xar_lit_true(lang), rest_s, lang)
-    } else if (hn == "and") {
-        let c = xar_truthy_call(first_s, lang);
-        xar_fmt_cond_expr(c, rest_s, xar_lit_nil(lang), lang)
-    } else if al_truthy(&(xar_atom_expr_p(first))) {
-        let c = xar_truthy_call(first_s, lang);
-        xar_fmt_cond_expr(c, first_s, rest_s, lang)
+/// Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+// local
+fn xar_andor_bool_tail_start(xs: Val, env: Val, idx: i64, last_nb: i64) -> i64 {
+    if (!pairp(xs)) {
+        al_wrap((last_nb + 1))
     } else {
-        let u = xar_lang_unit(lang);
-        let inline = xar_lang_case(
-            lang,
-            concat("al_or(", first_s, ", lambda: ", rest_s, ")"),
-            concat("al_or(", first_s, ", () => ", rest_s, ")"),
-            concat("al_or(", first_s, ", || ", rest_s, ")")
-        );
-        if ((inline.len() <= 96) && (string_find(inline, "\n", 0) < 0)) {
-            inline
-        } else {
-            xar_lang_case(
-                lang,
-                concat("al_or(\n", u, xar_indent_cont(first_s, u), ",\n", u, "lambda: ", xar_indent_cont(rest_s, u), "\n)"),
-                concat("al_or(\n", u, xar_indent_cont(first_s, u), ",\n", u, "() => ", xar_indent_cont(rest_s, u), "\n)"),
-                concat("al_or(\n", u, xar_indent_cont(first_s, u), ",\n", u, "|| ", xar_indent_cont(rest_s, u), "\n)")
-            )
-        }
+        let nxt = (if al_truthy(&(xar_static_bool_p(head(xs), env))) { last_nb } else { idx });
+        xar_andor_bool_tail_start(tail(xs), env, al_wrap((idx + 1)), nxt)
     }
 }
 
-/// `and` / `or` in value position: Alien returns the deciding operand, nil is the only false.
-pub fn xar_render_andor_tail(hn: Val, args: Val, env: Val, stbl: Val, lang: Val) -> Val {
+/// Tail-recursively collect `and`/`or` wrapper frames left-to-right and assemble them in O(N).
+// local
+fn xar_render_andor_collect(hn: Val, args: Val, env: Val, stbl: Val, lang: Val, idx: i64, bt_start: i64, frames: Val) -> String {
     let first = head(args);
     let rest = tail(args);
     if (!pairp(rest)) {
-        (xar_render_expr(first, env, stbl, lang), xar_static_bool_p(first, env))
+        xar_andor_chain(frames, xar_render_expr(first, env, stbl, lang), lang)
     } else {
-        let first_s = xar_render_expr(first, env, stbl, lang);
         let first_bool = xar_static_bool_p(first, env);
-        let (rest_s, rest_bool) = xar_render_andor_tail(hn, rest, env, stbl, lang);
-        let all_bool = (if al_truthy(&(first_bool)) { rest_bool } else { None });
-        (xar_andor_value_str(hn, first, rest_s, first_s, first_bool, all_bool, env, stbl, lang), all_bool)
+        let fr = (if (idx >= bt_start) { vec![sym("bool"), xar_render_expr(first, env, stbl, lang), xar_cond_op(hn, lang)] } else { (if (al_truthy(&(first_bool)) && (hn == "and")) { vec![sym("and"), xar_render_cond(first, env, stbl, lang), xar_lit_nil(lang)] } else { (if (al_truthy(&(first_bool)) && (hn == "or")) { vec![sym("or-cond"), xar_render_cond(first, env, stbl, lang), xar_lit_true(lang)] } else { (if (hn == "and") { vec![sym("and"), xar_truthy_call(xar_render_expr(first, env, stbl, lang), lang), xar_lit_nil(lang)] } else { (if al_truthy(&(xar_atom_expr_p(first))) { {
+            let fs = xar_render_expr(first, env, stbl, lang);
+            vec![sym("or-cond"), xar_truthy_call(fs, lang), fs]
+        } } else { vec![
+            sym("or-fn"),
+            xar_render_expr(first, env, stbl, lang),
+            xar_lang_case(lang, "lambda: ", "() => ", "|| ")
+        ] }) }) }) }) });
+        xar_render_andor_collect(hn, rest, env, stbl, lang, al_wrap((idx + 1)), bt_start, cons(fr, frames))
     }
 }
 
 /// Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 pub fn xar_render_andor(hn: Val, args: Val, env: Val, stbl: Val, lang: Val) -> Val {
-    let n = xar_proper_list_len(args);
     if (!pairp(args)) {
         if (hn == "and") {
             xar_lit_true(lang)
         } else {
             xar_lit_nil(lang)
         }
-    } else if ((n == 1) || (!pairp(tail(args)))) {
+    } else if (!pairp(tail(args))) {
         xar_render_expr(head(args), env, stbl, lang)
     } else {
-        let (s, _b) = xar_render_andor_tail(hn, args, env, stbl, lang);
-        s
+        xar_render_andor_collect(hn, args, env, stbl, lang, 0, xar_andor_bool_tail_start(args, env, 0, -1), None)
     }
 }
 
@@ -983,34 +953,41 @@ pub fn xar_render_infix_raw(hn: Val, args: Val, env: Val, stbl: Val, lang: Val) 
     }
 }
 
-/// Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
-pub fn xar_render_cond_expr_loop(clauses: Val, env: Val, stbl: Val, lang: Val) -> Val {
+/// Tail-recursively lower a value-position `(cond ...)` into O(N)-assembled host ternary/if-expressions.
+// local
+fn xar_render_cond_expr_tail(clauses: Val, env: Val, stbl: Val, lang: Val, rev_pfxs: XarStrlist, sfxs: XarStrlist) -> String {
     if (!pairp(clauses)) {
-        xar_lit_nil(lang)
+        bytes_concat(xar_chain_rev_append(rev_pfxs, cons(xar_lit_nil(lang), sfxs)))
     } else {
         let cl = head(clauses);
         let rem = tail(clauses);
         if (!pairp(cl)) {
-            xar_render_cond_expr_loop(rem, env, stbl, lang)
+            xar_render_cond_expr_tail(rem, env, stbl, lang, rev_pfxs, sfxs)
         } else {
             let test = head(cl);
             let body = tail(cl);
             let bexpr = (if body.is_none() { xar_render_expr(test, env, stbl, lang) } else { (if tail(body).is_none() { xar_render_expr(head(body), env, stbl, lang) } else { xar_render_progn_expr(body, env, stbl, lang) }) });
             if ((al_eq(test, true) && xar_env_rmap(env).get("t").is_none()) ||
                 (pairp(test) && al_eq(head(test), sym("quote")) && al_eq(head(tail(test)), true))) {
-                bexpr
+                bytes_concat(xar_chain_rev_append(rev_pfxs, cons(bexpr, sfxs)))
             } else {
                 let tc = xar_render_cond(test, env, stbl, lang);
-                let rest_e = xar_render_cond_expr_loop(rem, env, stbl, lang);
-                xar_lang_case(
+                let pfx = xar_lang_case(
                     lang,
-                    concat("(", bexpr, " if ", tc, " else ", rest_e, ")"),
-                    concat("(", tc, " ? ", bexpr, " : ", rest_e, ")"),
-                    concat("(if ", tc, " { ", bexpr, " } else { ", rest_e, " })")
-                )
+                    concat("(", bexpr, " if ", tc, " else "),
+                    concat("(", tc, " ? ", bexpr, " : "),
+                    concat("(if ", tc, " { ", bexpr, " } else { ")
+                );
+                let sfx = xar_lang_case(lang, ")", ")", " })");
+                xar_render_cond_expr_tail(rem, env, stbl, lang, cons(pfx, rev_pfxs), cons(sfx, sfxs))
             }
         }
     }
+}
+
+/// Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
+pub fn xar_render_cond_expr_loop(clauses: Val, env: Val, stbl: Val, lang: Val) -> Val {
+    xar_render_cond_expr_tail(clauses, env, stbl, lang, None, None)
 }
 
 /// Lower a value-position `(progn ...)` into a Python tuple-slice `(...)[-1]`, JS IIFE, or Rust block
@@ -1077,25 +1054,54 @@ pub fn xar_py_fmt_iife_lambda(ps_s: String, body_s: String, arg_s: String) -> St
     }
 }
 
-/// Lower expression-position `(let ...)` in Python to an immediately invoked lambda preserving
-/// parallel binding semantics.
-pub fn xar_py_let_expr(bnds: Val, body: Val, env: Val, stbl: Val) -> Val {
-    if (!al_truthy(&(xar_proper_list_p(bnds)))) {
-        xar_render_progn_expr(body, env, stbl, "py")
-    } else if bnds.is_none() {
-        xar_render_progn_expr(body, env, stbl, "py")
+/// Tail-recursively peel nested single-form Python expression `(let ...)`/`(let* ...)` chains into O(N) IIFE frames.
+// local
+fn xar_py_let_chain_body(body: Val, env: Val, stbl: Val, frames: Val) -> String {
+    if (pairp(body) &&
+        tail(body).is_none() &&
+        pairp(head(body)) &&
+        symbolp(caar(body)) &&
+        pairp(cdar(body)) &&
+        xar_env_rmap(env).get(caar(body).to_string()).is_none()) {
+        let e = head(body);
+        let hn = head(e).to_string();
+        let args = tail(e);
+        let bnds = head(args);
+        let ebody = (if tail(args).is_none() { vec![None] } else { tail(args) });
+        if (hn == "let") {
+            xar_py_let_expr_tail(bnds, ebody, env, stbl, frames)
+        } else if (hn == "let*") {
+            xar_py_letstar_expr_tail(bnds, ebody, env, stbl, frames)
+        } else {
+            xar_py_iife_chain(frames, xar_render_progn_expr(body, env, stbl, "py"))
+        }
     } else {
-        let (ps, as_, env2) = xar_py_let_expr_prep(bnds, env, env, stbl, None, None);
-        let bstr = xar_render_progn_expr(body, env2, stbl, "py");
-        xar_py_fmt_iife_lambda(string_join(ps, ", "), bstr, string_join(as_, ", "))
+        xar_py_iife_chain(frames, xar_render_progn_expr(body, env, stbl, "py"))
     }
 }
 
-/// Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
-/// sequential scoping.
-pub fn xar_py_letstar_expr(bnds: Val, body: Val, env: Val, stbl: Val) -> Val {
+/// Tail-recursively lower Python expression `(let ...)` onto accumulated IIFE frames.
+// local
+fn xar_py_let_expr_tail(bnds: Val, body: Val, env: Val, stbl: Val, frames: Val) -> String {
+    if ((!al_truthy(&(xar_proper_list_p(bnds)))) || bnds.is_none()) {
+        xar_py_let_chain_body(body, env, stbl, frames)
+    } else {
+        let (ps, as_, env2) = xar_py_let_expr_prep(bnds, env, env, stbl, None, None);
+        xar_py_let_chain_body(body, env2, stbl, cons(vec![string_join(ps, ", "), string_join(as_, ", ")], frames))
+    }
+}
+
+/// Lower expression-position `(let ...)` in Python to an immediately invoked lambda preserving
+/// parallel binding semantics.
+pub fn xar_py_let_expr(bnds: Val, body: Val, env: Val, stbl: Val) -> Val {
+    xar_py_let_expr_tail(bnds, body, env, stbl, None)
+}
+
+/// Tail-recursively lower Python expression `(let* ...)` bindings onto accumulated IIFE frames.
+// local
+fn xar_py_letstar_expr_tail(bnds: Val, body: Val, env: Val, stbl: Val, frames: Val) -> String {
     if (bnds.is_none() || (!pairp(bnds))) {
-        xar_render_progn_expr(body, env, stbl, "py")
+        xar_py_let_chain_body(body, env, stbl, frames)
     } else {
         let b = head(bnds);
         let lhs = (if pairp(b) { head(b) } else { b });
@@ -1103,9 +1109,14 @@ pub fn xar_py_letstar_expr(bnds: Val, body: Val, env: Val, stbl: Val) -> Val {
         let rstr = xar_render_expr(rhs, env, stbl, "py");
         let (sym_2, _ht, _ty) = xar_split_let_lhs(lhs);
         let (nm, env2) = xar_env_alloc_wild(sym_2, env, "py", true);
-        let inner = xar_py_letstar_expr(tail(bnds), body, env2, stbl);
-        xar_py_fmt_iife_lambda(nm, inner, rstr)
+        xar_py_letstar_expr_tail(tail(bnds), body, env2, stbl, cons(vec![nm, rstr], frames))
     }
+}
+
+/// Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
+/// sequential scoping.
+pub fn xar_py_letstar_expr(bnds: Val, body: Val, env: Val, stbl: Val) -> Val {
+    xar_py_letstar_expr_tail(bnds, body, env, stbl, None)
 }
 
 /// Lower expression-position `(mv-let ...)`/`(bind ...)` in Python via direct call for 1-var or starred tuple unpacking for multi-var.
@@ -1166,30 +1177,35 @@ pub fn xar_py_case_key_checks(kvar: Val, keys: Val, env: Val, acc: Val) -> Val {
     }
 }
 
-/// Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
-/// `else`/`t` defaults.
-pub fn xar_py_case_expr_loop(kvar: Val, clauses: Val, env: Val, stbl: Val) -> Val {
+/// Tail-recursively lower expression-position `(case ...)` in Python into O(N)-assembled ternary chains.
+// local
+fn xar_py_case_expr_tail(kvar: Val, clauses: Val, env: Val, stbl: Val, rev_pfxs: XarStrlist, sfxs: XarStrlist) -> String {
     if (!pairp(clauses)) {
-        "None"
+        bytes_concat(xar_chain_rev_append(rev_pfxs, cons("None", sfxs)))
     } else {
         let cl = head(clauses);
         let rem = tail(clauses);
         if (!pairp(cl)) {
-            xar_py_case_expr_loop(kvar, rem, env, stbl)
+            xar_py_case_expr_tail(kvar, rem, env, stbl, rev_pfxs, sfxs)
         } else {
             let kpat = head(cl);
             let body = tail(cl);
             let bstr = xar_render_progn_expr(body, env, stbl, "py");
             if al_truthy(&(xar_case_default_p(kpat))) {
-                bstr
+                bytes_concat(xar_chain_rev_append(rev_pfxs, cons(bstr, sfxs)))
             } else {
                 let keys = xar_case_keys(kpat);
                 let cond_s = xar_py_case_key_cond(kvar, keys, env);
-                let rest_s = xar_py_case_expr_loop(kvar, rem, env, stbl);
-                concat("(", bstr, " if ", cond_s, " else ", rest_s, ")")
+                xar_py_case_expr_tail(kvar, rem, env, stbl, cons(concat("(", bstr, " if ", cond_s, " else "), rev_pfxs), cons(")", sfxs))
             }
         }
     }
+}
+
+/// Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
+/// `else`/`t` defaults.
+pub fn xar_py_case_expr_loop(kvar: Val, clauses: Val, env: Val, stbl: Val) -> Val {
+    xar_py_case_expr_tail(kvar, clauses, env, stbl, None, None)
 }
 
 /// Format untyped lambda parameters with target-native variadic prefixes (`*xs` in Py, `...xs` in JS/TS).
@@ -2131,13 +2147,37 @@ pub fn xar_render_builtin_expr(expr: Val, env: Val, stbl: Val, lang: Val) -> Val
     } else if al_truthy(&(xar_infix_op(hn, lang))) {
         xar_render_infix(hn, args, env, stbl, lang)
     } else if ((hn == "if") && (n >= 2)) {
-        xar_fmt_cond_expr(xar_render_cond(head(args), env, stbl, lang), xar_render_expr(head(tail(args)), env, stbl, lang), if (n >= 3) {
-            xar_render_expr(head(tail(tail(args))), env, stbl, lang)
-        } else {
-            xar_lit_nil(lang)
-        }, lang)
+        xar_render_if_expr_chain(args, env, stbl, lang, None)
     } else {
         xar_render_primitive_call(expr, hd, hn, args, n, env, stbl, lang)
+    }
+}
+
+/// Tail-recursively peel an expression-position `if`-`else` chain into O(N)-assembled conditional frames.
+// local
+fn xar_render_if_expr_chain(args: Val, env: Val, stbl: Val, lang: Val, frames: Val) -> String {
+    let fc = xar_render_cond(head(args), env, stbl, lang);
+    let thn = xar_render_expr(head(tail(args)), env, stbl, lang);
+    let has_els = pairp(tail(tail(args)));
+    let els_e = (if al_truthy(&(has_els)) { head(tail(tail(args))) } else { None });
+    let frames1 = cons(vec![sym("or-cond"), fc, thn], frames);
+    if (al_truthy(&(has_els)) &&
+        pairp(els_e) &&
+        symbolp(head(els_e)) &&
+        (head(els_e).to_string() == "if") &&
+        xar_env_rmap(env).get("if").is_none() &&
+        (xar_proper_list_len(tail(els_e)) >= 2)) {
+        xar_render_if_expr_chain(tail(els_e), env, stbl, lang, frames1)
+    } else {
+        xar_andor_chain(
+            frames1,
+            if al_truthy(&(has_els)) {
+                xar_render_expr(els_e, env, stbl, lang)
+            } else {
+                xar_lit_nil(lang)
+            },
+            lang
+        )
     }
 }
 
@@ -3026,25 +3066,29 @@ pub fn xar_py_match_expr_or_alts(mv: Val, alts: Val, guard: Val, body: Val, rem:
     }
 }
 
-/// Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
-/// `:when` guards and pattern bindings.
-pub fn xar_py_match_expr_loop(mv: Val, clauses: Val, env: Val, stbl: Val, is_adt: Val) -> Val {
+/// Tail-recursively lower expression-position `(match ...)` in Python into O(N)-assembled conditional frames.
+// local
+fn xar_py_match_expr_tail(mv: Val, clauses: Val, env: Val, stbl: Val, is_adt: Val, frames: Val) -> String {
     if (!pairp(clauses)) {
-        "None"
+        xar_andor_chain(frames, "None", "py")
     } else {
         let cl = head(clauses);
         let rem = tail(clauses);
         if (!pairp(cl)) {
-            xar_py_match_expr_loop(mv, rem, env, stbl, is_adt)
+            xar_py_match_expr_tail(mv, rem, env, stbl, is_adt, frames)
         } else {
             let (pat, has_g, guard, raw_body) = xar_split_match_clause(cl);
             let body = (if raw_body.is_none() { vec![None] } else { raw_body });
             if al_truthy(&(xar_pat_has_or_binds_in_p(pat, env, stbl))) {
                 let alts = xar_pat_expand_ors_in(pat, env, stbl);
                 if al_truthy(&(has_g)) {
-                    xar_py_match_expr_or_alts(mv, alts, guard, body, rem, env, stbl, is_adt, None)
+                    xar_andor_chain(
+                        frames,
+                        xar_py_match_expr_or_alts(mv, alts, guard, body, rem, env, stbl, is_adt, None),
+                        "py"
+                    )
                 } else {
-                    xar_py_match_expr_loop(mv, xar_or_plain_clauses(alts, body, rem), env, stbl, is_adt)
+                    xar_py_match_expr_tail(mv, xar_or_plain_clauses(alts, body, rem), env, stbl, is_adt, frames)
                 }
             } else {
                 let is_wild = if al_eq(pat, sym("_")) {
@@ -3062,13 +3106,19 @@ pub fn xar_py_match_expr_loop(mv: Val, clauses: Val, env: Val, stbl: Val, is_adt
                 let g_expr = (if al_truthy(&(has_g)) { xar_py_wrap_pat_guard(bnds, guard, env, stbl) } else { None });
                 let full_cond = (if (!al_truthy(&(has_g))) { cond_s } else { (if (cond_s == "True") { g_expr } else { concat("(", cond_s, " and ", g_expr, ")") }) });
                 if ((!al_truthy(&(has_g))) && (cond_s == "True")) {
-                    b_expr
+                    xar_andor_chain(frames, b_expr, "py")
                 } else {
-                    xar_fmt_cond_expr(full_cond, b_expr, xar_py_match_expr_loop(mv, rem, env, stbl, is_adt), "py")
+                    xar_py_match_expr_tail(mv, rem, env, stbl, is_adt, cons(vec![sym("or-cond"), full_cond, b_expr], frames))
                 }
             }
         }
     }
+}
+
+/// Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
+/// `:when` guards and pattern bindings.
+pub fn xar_py_match_expr_loop(mv: Val, clauses: Val, env: Val, stbl: Val, is_adt: Val) -> Val {
+    xar_py_match_expr_tail(mv, clauses, env, stbl, is_adt, None)
 }
 
 /// Lower expression-position `(recv-match ...)` in Python using `recv()` or `recv_timeout(...)` with

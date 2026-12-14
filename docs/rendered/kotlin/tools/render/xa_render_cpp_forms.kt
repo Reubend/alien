@@ -1988,12 +1988,13 @@ fun xarCppFmtParamsDefLoop(pnames: Any?, ptypes: Any?, raws: Any?, hasRest: Any?
         val restTy = if (ty == null || ty == "auto") "AlVal" else ty
         val isUnused = (!(nm == "_") && usedSyms != null && !usedSyms.containsKey(raw))
         val mu = if (isUnused != null) "[[maybe_unused]] " else ""
+        val elideWild = (nm == "_" && (usedSyms == null || !usedSyms.containsKey(raw)))
         val entry = run {
             when {
                 (hasRest != null && isLast != null) -> {
-                    (if (nm == "_") "" else mu) + "const std::vector<" + restTy + ">&" + (if (nm == "_") "" else " " + nm)
+                    (if (elideWild != null) "" else mu) + "const std::vector<" + restTy + ">&" + (if (elideWild != null) "" else " " + nm)
                 }
-                nm == "_" -> {
+                elideWild != null -> {
                     ty
                 }
                 else -> {

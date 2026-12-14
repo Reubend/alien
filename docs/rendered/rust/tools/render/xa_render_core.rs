@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 173 fns, 0 structs | 7 effectful]
+// [Alien pure view (rust) | 181 fns, 0 structs | 7 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -322,9 +322,10 @@ pub fn xar_spaces_loop(n: i64, acc: XarStrList) -> String {
     }
 }
 
-/// Return 4-space indentation for Python and Rust output, fast-pathing nesting depths 0..6.
+/// Return 4-space indentation for Python and Rust output, fast-pathing depths 0..6 and capping at 256 levels.
 pub fn xar_indent(lvl: i64) -> String {
-    match lvl {
+    let clvl = (if (lvl > 256) { 256 } else { lvl });
+    match clvl {
         0 => {
             ""
         }
@@ -347,14 +348,15 @@ pub fn xar_indent(lvl: i64) -> String {
             "                        "
         }
         _ => {
-            xar_spaces_loop(al_wrap((lvl * 4)), None)
+            xar_spaces_loop(al_wrap((clvl * 4)), None)
         }
     }
 }
 
-/// Return 2-space indentation for JS/TS output, fast-pathing nesting depths 0..6.
+/// Return 2-space indentation for JS/TS output, fast-pathing depths 0..6 and capping at 256 levels.
 pub fn xar_indent2(lvl: i64) -> String {
-    match lvl {
+    let clvl = (if (lvl > 256) { 256 } else { lvl });
+    match clvl {
         0 => {
             ""
         }
@@ -377,7 +379,7 @@ pub fn xar_indent2(lvl: i64) -> String {
             "            "
         }
         _ => {
-            xar_spaces_loop(al_wrap((lvl * 2)), None)
+            xar_spaces_loop(al_wrap((clvl * 2)), None)
         }
     }
 }
@@ -423,6 +425,127 @@ pub fn xar_indent_cont(s: String, pad: String) -> String {
         s
     } else {
         xar_indent_cont_loop(s, 0, s.len(), pad, 0, None)
+    }
+}
+
+/// Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+pub fn xar_chain_rev_append(revs: XarStrList, tail_2: XarStrList) -> XarStrList {
+    if revs.is_none() {
+        tail_2
+    } else {
+        xar_chain_rev_append(tail(revs), cons(head(revs), tail_2))
+    }
+}
+
+/// Return DEPTH copies of LANG's indent unit, capped at CAP units to prevent O(N^2) space DoS.
+pub fn xar_chain_pad(lang: String, depth: i64, cap: i64) -> String {
+    let d = (if (depth > cap) { cap } else { depth });
+    if (d <= 0) {
+        ""
+    } else if al_truthy(&(xar_str_eq2(lang, "js", "ts"))) {
+        xar_spaces_loop(al_wrap((d * 2)), None)
+    } else if (lang == "cpp") {
+        xar_spaces_loop(al_wrap((d * 2)), None)
+    } else {
+        xar_spaces_loop(al_wrap((d * 4)), None)
+    }
+}
+
+/// Format one inline candidate for a chained `and`/`or`/conditional frame around ACC.
+// local
+fn xar_andor_frame_inline(kind: Val, a: String, b: String, acc: String, lang: String) -> String {
+    if al_eq(kind, sym("bool")) {
+        concat("(", a, " ", b, " ", acc, ")")
+    } else if al_eq(kind, sym("or-fn")) {
+        concat("al_or(", a, ", ", b, acc, ")")
+    } else if al_eq(kind, sym("and")) {
+        xar_lang_case(lang, concat("(", acc, " if ", a, " else ", b, ")"), concat("(", a, " ? ", acc, " : ", b, ")"), concat("(if ", a, " { ", acc, " } else { ", b, " })"))
+    } else {
+        xar_lang_case(lang, concat("(", b, " if ", a, " else ", acc, ")"), concat("(", a, " ? ", b, " : ", acc, ")"), concat("(if ", a, " { ", b, " } else { ", acc, " })"))
+    }
+}
+
+/// Build multiline prefix, suffix, and next indent depth for one outer `and`/`or`/conditional frame.
+// local
+fn xar_andor_frame_ml(kind: Val, a: String, b: String, lang: String, depth: i64) -> Val {
+    let is_js = xar_str_eq2(lang, "js", "ts");
+    let p0 = xar_chain_pad(lang, depth, 200);
+    let p1 = xar_chain_pad(lang, al_wrap((depth + 1)), 200);
+    let p2 = xar_chain_pad(lang, al_wrap((depth + 2)), 200);
+    if al_eq(kind, sym("bool")) {
+        (concat("(\n", p1, xar_indent_cont(a, p1), " ", b, "\n", p1), concat("\n", p0, ")"), al_wrap((depth + 1)))
+    } else if al_eq(kind, sym("or-fn")) {
+        (concat("al_or(\n", p1, xar_indent_cont(a, p1), ",\n", p1, b), concat("\n", p0, ")"), al_wrap((depth + 1)))
+    } else if al_eq(kind, sym("and")) {
+        xar_lang_case(lang, (concat("(\n", p1), concat("\n", p1, "if ", xar_indent_cont(a, p1), "\n", p1, "else ", xar_indent_cont(b, p1), "\n", p0, ")"), al_wrap((depth + 1))), (concat("(\n", p1, xar_indent_cont(a, p1), "\n", p2, "? "), concat("\n", p2, ": ", xar_indent_cont(b, p2), "\n", p0, ")"), al_wrap((depth + 2))), (concat("if ", xar_indent_cont(a, p1), " {\n", p1), concat("\n", p0, "} else {\n", p1, xar_indent_cont(b, p1), "\n", p0, "}"), al_wrap((depth + 1))))
+    } else {
+        xar_lang_case(lang, (concat("(\n", p1, xar_indent_cont(b, p1), "\n", p1, "if ", xar_indent_cont(a, p1), "\n", p1, "else "), concat("\n", p0, ")"), al_wrap((depth + 1))), (concat("(\n", p1, xar_indent_cont(a, p1), "\n", p2, "? ", xar_indent_cont(b, p2), "\n", p2, ": "), concat("\n", p0, ")"), al_wrap((depth + 2))), (concat("if ", xar_indent_cont(a, p1), " {\n", p1, xar_indent_cont(b, p1), "\n", p0, "} else {\n", p1), concat("\n", p0, "}"), (if al_truthy(&(is_js)) { al_wrap((depth + 2)) } else { al_wrap((depth + 1)) })))
+    }
+}
+
+/// Assemble outer multiline `and`/`or`/conditional frames in O(N) with a single `bytes-concat`.
+// local
+fn xar_andor_chain_ml(frames: Val, acc: String, lang: String, depth: i64, rev_pfxs: XarStrList, sfxs: XarStrList) -> String {
+    if frames.is_none() {
+        let mid = xar_indent_cont(acc, xar_chain_pad(lang, depth, 200));
+        bytes_concat(xar_chain_rev_append(rev_pfxs, cons(mid, sfxs)))
+    } else {
+        let fr = head(frames);
+        let (pfx, sfx, nxt_d) = xar_andor_frame_ml(fr[0], fr[1], fr[2], lang, depth);
+        xar_andor_chain_ml(tail(frames), acc, lang, nxt_d, cons(pfx, rev_pfxs), cons(sfx, sfxs))
+    }
+}
+
+/// Fold inner `and`/`or`/conditional frames inline while <= 96 chars with no newline, then assemble outer frames in O(N).
+pub fn xar_andor_chain(frames: Val, acc: String, lang: String) -> String {
+    if frames.is_none() {
+        acc
+    } else {
+        let fr = head(frames);
+        let can_in = ((acc.len() <= 96) && (string_find(acc, "\n", 0) < 0));
+        let inline = (if al_truthy(&(can_in)) { xar_andor_frame_inline(fr[0], fr[1], fr[2], acc, lang) } else { "" });
+        if (al_truthy(&(can_in)) && (inline.len() <= 96) && (string_find(inline, "\n", 0) < 0)) {
+            xar_andor_chain(tail(frames), inline, lang)
+        } else {
+            xar_andor_chain_ml(reverse(frames), acc, lang, 0, None, None)
+        }
+    }
+}
+
+/// Assemble outer multiline Python IIFE lambda frames in O(N) with a single `bytes-concat`, capping at 512 4-space units.
+// local
+fn xar_py_iife_chain_ml(frames: Val, acc: String, depth: i64, rev_pfxs: XarStrList, sfxs: XarStrList) -> String {
+    if frames.is_none() {
+        let mid = xar_indent_cont(acc, xar_chain_pad("py", depth, 512));
+        bytes_concat(xar_chain_rev_append(rev_pfxs, cons(mid, sfxs)))
+    } else {
+        let fr = head(frames);
+        let ps_s = fr[0];
+        let arg_s = fr[1];
+        let p0 = xar_chain_pad("py", depth, 512);
+        let p1 = xar_chain_pad("py", al_wrap((depth + 1)), 512);
+        let p2 = xar_chain_pad("py", al_wrap((depth + 2)), 512);
+        let pfx = concat("(\n", p1, "lambda ", ps_s, ":\n", p2);
+        let sfx = concat("\n", p0, ")(", xar_indent_cont(arg_s, p1), ")");
+        xar_py_iife_chain_ml(tail(frames), acc, al_wrap((depth + 2)), cons(pfx, rev_pfxs), cons(sfx, sfxs))
+    }
+}
+
+/// Fold Python expression-mode IIFE lambda frames inline while <= 96 chars with no newline, then assemble in O(N).
+pub fn xar_py_iife_chain(frames: Val, acc: String) -> String {
+    if frames.is_none() {
+        acc
+    } else {
+        let fr = head(frames);
+        let ps_s = fr[0];
+        let arg_s = fr[1];
+        let can_in = ((acc.len() <= 96) && (string_find(acc, "\n", 0) < 0));
+        let inline = (if al_truthy(&(can_in)) { concat("(lambda ", ps_s, ": ", acc, ")(", arg_s, ")") } else { "" });
+        if (al_truthy(&(can_in)) && (inline.len() <= 96) && (string_find(inline, "\n", 0) < 0)) {
+            xar_py_iife_chain(tail(frames), inline)
+        } else {
+            xar_py_iife_chain_ml(reverse(frames), acc, 0, None, None)
+        }
     }
 }
 

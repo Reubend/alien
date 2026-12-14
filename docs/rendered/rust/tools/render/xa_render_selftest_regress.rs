@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 72 fns, 0 structs | 33 effectful]
+// [Alien pure view (rust) | 78 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3636,6 +3636,172 @@ fn xar_st_erl_wide_ok() -> bool {
     }
 }
 
+/// Build an N-deep nested `(lambda (a) ...)` fixture tail-recursively.
+// local
+fn xar_st_nest_lam(n: i64, acc: String) -> String {
+    if (n <= 0) {
+        concat("(def nl (x) ", acc, ")\n")
+    } else {
+        xar_st_nest_lam(al_wrap((n - 1)), concat("(lambda (a) ", acc, ")"))
+    }
+}
+
+/// Build an N-deep expression-position `if`-`else` chain fixture tail-recursively.
+// local
+fn xar_st_nest_if(n: i64, acc: String) -> String {
+    if (n <= 0) {
+        concat("(def ni (x) (+ 1 ", acc, "))\n")
+    } else {
+        xar_st_nest_if(al_wrap((n - 1)), concat("(if (= x 1) 1 ", acc, ")"))
+    }
+}
+
+/// Build a wide N-arm expression-position `match` fixture tail-recursively.
+// local
+fn xar_st_wide_match_arms(i: i64, n: i64, acc: XarStrlist) -> String {
+    if (i >= n) {
+        bytes_concat(reverse(acc))
+    } else {
+        xar_st_wide_match_arms(al_wrap((i + 1)), n, cons(concat("(", i.to_string(), " ", i.to_string(), ") "), acc))
+    }
+}
+
+/// Check that wide `and` and `or` sources render cleanly for every language in LANGS.
+// local
+// !caps: !try
+fn xar_st_wide_ao_ok(langs: XarStrlist, as_: String, af: Val, os: String, of: Val) -> bool {
+    if langs.is_none() {
+        true
+    } else {
+        let l = head(langs);
+        let ra = xa_try(
+            (|| {
+                xar_st_m_rs(as_, af, l, None)
+            })
+        );
+        let ro = xa_try(
+            (|| {
+                xar_st_m_rs(os, of, l, None)
+            })
+        );
+        if (al_eq(al_at(ra, 0), sym("ok")) && al_eq(al_at(ro, 0), sym("ok"))) {
+            xar_st_wide_ao_ok(tail(langs), as_, af, os, of)
+        } else {
+            None
+        }
+    }
+}
+
+/// Check that deep expression-mode `if` chains render cleanly for every language in LANGS.
+// local
+// !caps: !try
+fn xar_st_wide_if_ok(langs: XarStrlist, is: String, ifm: Val) -> bool {
+    if langs.is_none() {
+        true
+    } else {
+        let r = xa_try(
+            (|| {
+                xar_st_m_rs(is, ifm, head(langs), None)
+            })
+        );
+        if al_eq(al_at(r, 0), sym("ok")) {
+            xar_st_wide_if_ok(tail(langs), is, ifm)
+        } else {
+            None
+        }
+    }
+}
+
+/// Verify non-Erlang renderers handle deep lambdas (Swift/Kotlin O(N) vs O(2^N)), wide and/or/let*/match,
+/// deep expr-mode if-chains in O(1) stack / O(N) time, and C++20 used `_` parameter naming.
+// local
+// !caps: !try
+fn xar_st_wide_deep_ok() -> bool {
+    let ls = xar_st_nest_lam(100, "x");
+    let lf = tail(xar_parse_lisp(ls));
+    let rsw = xa_try(
+        (|| {
+            xar_st_m_rs(ls, lf, "swift", None)
+        })
+    );
+    let rkt = xa_try(
+        (|| {
+            xar_st_m_rs(ls, lf, "kotlin", None)
+        })
+    );
+    let as_ = concat("(def wa (x) (and ", xar_st_rep_str("x ", 2000, None), "))\n");
+    let af = tail(xar_parse_lisp(as_));
+    let os = concat("(def wo (x) (or ", xar_st_rep_str("x ", 2000, None), "))\n");
+    let of = tail(xar_parse_lisp(os));
+    let is = xar_st_nest_if(800, "0");
+    let ifm = tail(xar_parse_lisp(is));
+    let lts = concat("(def wl (x) (+ 1 (let* (", xar_st_rep_str("(v x) ", 2000, None), ") v)))\n");
+    let ms = concat("(def wm (x) (+ 1 (match x ", xar_st_wide_match_arms(0, 2000, None), "(_ 0))))\n");
+    let us = "(def f (_) (+ _ 1))\n";
+    let ru = xa_try(
+        (|| {
+            xar_st_m_rs(us, tail(xar_parse_lisp(us)), "cpp", None)
+        })
+    );
+    let rlt = xa_try(
+        (|| {
+            xar_st_m_rs(lts, tail(xar_parse_lisp(lts)), "py", None)
+        })
+    );
+    let rm = xa_try(
+        (|| {
+            xar_st_m_rs(ms, tail(xar_parse_lisp(ms)), "py", None)
+        })
+    );
+    let ao_ok = xar_st_wide_ao_ok(vec!["py", "js", "ts", "rust", "go", "cpp"], as_, af, os, of);
+    let if_ok = xar_st_wide_if_ok(vec!["py", "js", "ts", "rust"], is, ifm);
+    if al_eq(al_at(rsw, 0), sym("ok")) {
+        if al_truthy(&(xar_str_contains_p(al_at(rsw, 1), "func nl("))) {
+            if al_eq(al_at(rkt, 0), sym("ok")) {
+                if al_truthy(&(xar_str_contains_p(al_at(rkt, 1), "fun nl("))) {
+                    if al_truthy(&(ao_ok)) {
+                        if al_truthy(&(if_ok)) {
+                            if al_eq(al_at(rlt, 0), sym("ok")) {
+                                if al_truthy(&(xar_str_contains_p(al_at(rlt, 1), "def wl("))) {
+                                    if al_eq(al_at(rm, 0), sym("ok")) {
+                                        if al_truthy(&(xar_str_contains_p(al_at(rm, 1), "def wm("))) {
+                                            if al_eq(al_at(ru, 0), sym("ok")) {
+                                                xar_str_contains_p(al_at(ru, 1), "f(auto _)")
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
 // !caps: (!io !try)
 pub fn xar_st_render_malformed() -> Val {
     let langs = vec!["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"];
@@ -3791,6 +3957,7 @@ pub fn xar_st_render_malformed() -> Val {
     let rec_dot_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a 1) . 2) 3)))\n", vec!["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
     let rec_fld_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a . 1)) 3)))\n", vec!["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
     let erl_wide_ok = xar_st_erl_wide_ok();
+    let wd_ok = xar_st_wide_deep_ok();
     let cmp_ok = if al_eq(al_at(cr1, 0), sym("ok")) {
         if (head(al_at(cr1, 1)) == cf1) {
             if al_eq(al_at(cr2, 0), sym("ok")) {
@@ -3802,7 +3969,11 @@ pub fn xar_st_render_malformed() -> Val {
                                     if al_truthy(&(bd_ok)) {
                                         if al_truthy(&(sw_u_ok)) {
                                             if al_truthy(&(rec_dot_ok)) {
-                                                (if al_truthy(&(rec_fld_ok)) { erl_wide_ok } else { None })
+                                                if al_truthy(&(rec_fld_ok)) {
+                                                    (if al_truthy(&(erl_wide_ok)) { wd_ok } else { None })
+                                                } else {
+                                                    None
+                                                }
                                             } else {
                                                 None
                                             }

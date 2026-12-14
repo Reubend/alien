@@ -1722,7 +1722,7 @@ xar_sw_render_lambda_expr(Params, Rest, Env, Stbl) ->
                     ("{" ++ case (al_len(Hdr) =:= 0) of
     true -> "";
     false -> (" " ++ Hdr)
-end ++ "\n" ++ xar_sw_render_stmts(B1, "ret", 1, Env2, Stbl, nil) ++ "}")
+end ++ "\n" ++ "    return " ++ xar_indent_cont(Es, "    ") ++ "\n}")
             end;
         false ->
             ("{" ++ case (al_len(Hdr) =:= 0) of

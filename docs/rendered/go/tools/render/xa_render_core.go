@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 173 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 181 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -89,6 +89,7 @@ func alAt(v any, i int64) any {
 		return nil
 	}
 }
+func alVecRef(v any, i int64) any { return alAt(v, i) }
 func alVecGetOr(v any, i any, d any) any {
 	xs, ok := v.([]any)
 	if !ok {
@@ -541,9 +542,10 @@ func xarSpacesLoop(n int64, acc XarStrList) string {
 	}
 }
 
-// Return 4-space indentation for Python and Rust output, fast-pathing nesting depths 0..6.
+// Return 4-space indentation for Python and Rust output, fast-pathing depths 0..6 and capping at 256 levels.
 func xarIndent(lvl int64) string {
-	__xar_case_k := lvl
+	clvl := func() any { if (lvl > 256) { return 256 }; return lvl }()
+	__xar_case_k := clvl
 	switch __xar_case_k {
 	case 0:
 		return ""
@@ -560,13 +562,14 @@ func xarIndent(lvl int64) string {
 	case 6:
 		return "                        "
 	default:
-		return xarSpacesLoop(alWrap((lvl * 4)), nil)
+		return xarSpacesLoop(alWrap((clvl * 4)), nil)
 	}
 }
 
-// Return 2-space indentation for JS/TS output, fast-pathing nesting depths 0..6.
+// Return 2-space indentation for JS/TS output, fast-pathing depths 0..6 and capping at 256 levels.
 func xarIndent2(lvl int64) string {
-	__xar_case_k := lvl
+	clvl := func() any { if (lvl > 256) { return 256 }; return lvl }()
+	__xar_case_k := clvl
 	switch __xar_case_k {
 	case 0:
 		return ""
@@ -583,7 +586,7 @@ func xarIndent2(lvl int64) string {
 	case 6:
 		return "            "
 	default:
-		return xarSpacesLoop(alWrap((lvl * 2)), nil)
+		return xarSpacesLoop(alWrap((clvl * 2)), nil)
 	}
 }
 
@@ -628,6 +631,153 @@ func xarIndentCont(s string, pad string) string {
 		return s
 	} else {
 		return xarIndentContLoop(s, 0, alLen(s), pad, 0, nil)
+	}
+}
+
+// Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+func xarChainRevAppend(revs XarStrList, tail XarStrList) XarStrList {
+	if (revs == nil) {
+		return tail
+	} else {
+		return xarChainRevAppend(alTail(revs), alCons(alHead(revs), tail))
+	}
+}
+
+// Return DEPTH copies of LANG's indent unit, capped at CAP units to prevent O(N^2) space DoS.
+func xarChainPad(lang string, depth int64, cap_2 int64) string {
+	d := func() any { if (depth > cap_2) { return cap_2 }; return depth }()
+	if (d <= 0) {
+		return ""
+	} else if alTruthy(xarStrEq2(lang, "js", "ts")) {
+		return xarSpacesLoop(alWrap((d * 2)), nil)
+	} else if alEqual(lang, "cpp") {
+		return xarSpacesLoop(alWrap((d * 2)), nil)
+	} else {
+		return xarSpacesLoop(alWrap((d * 4)), nil)
+	}
+}
+
+// Format one inline candidate for a chained `and`/`or`/conditional frame around ACC.
+// local
+func xarAndorFrameInline(kind any, a string, b string, acc string, lang string) string {
+	if alEq(kind, alSym("bool")) {
+		return alCat("(", a, " ", b, " ", acc, ")")
+	} else if alEq(kind, alSym("or-fn")) {
+		return alCat("al_or(", a, ", ", b, acc, ")")
+	} else if alEq(kind, alSym("and")) {
+		return xarLangCase(
+			lang,
+			alCat("(", acc, " if ", a, " else ", b, ")"),
+			alCat("(", a, " ? ", acc, " : ", b, ")"),
+			alCat("(if ", a, " { ", acc, " } else { ", b, " })"),
+		)
+	} else {
+		return xarLangCase(
+			lang,
+			alCat("(", b, " if ", a, " else ", acc, ")"),
+			alCat("(", a, " ? ", b, " : ", acc, ")"),
+			alCat("(if ", a, " { ", b, " } else { ", acc, " })"),
+		)
+	}
+}
+
+// Build multiline prefix, suffix, and next indent depth for one outer `and`/`or`/conditional frame.
+// local
+func xarAndorFrameMl(kind any, a string, b string, lang string, depth int64) any {
+	isJs := xarStrEq2(lang, "js", "ts")
+	p0 := xarChainPad(lang, depth, 200)
+	p1 := xarChainPad(lang, alWrap((depth + 1)), 200)
+	p2 := xarChainPad(lang, alWrap((depth + 2)), 200)
+	if alEq(kind, alSym("bool")) {
+		return alValues(alCat("(\n", p1, xarIndentCont(a, p1), " ", b, "\n", p1), alCat("\n", p0, ")"), alWrap((depth + 1)))
+	} else if alEq(kind, alSym("or-fn")) {
+		return alValues(alCat("al_or(\n", p1, xarIndentCont(a, p1), ",\n", p1, b), alCat("\n", p0, ")"), alWrap((depth + 1)))
+	} else if alEq(kind, alSym("and")) {
+		return xarLangCase(
+			lang,
+			alValues(alCat("(\n", p1), alCat("\n", p1, "if ", xarIndentCont(a, p1), "\n", p1, "else ", xarIndentCont(b, p1), "\n", p0, ")"), alWrap((depth + 1))),
+			alValues(alCat("(\n", p1, xarIndentCont(a, p1), "\n", p2, "? "), alCat("\n", p2, ": ", xarIndentCont(b, p2), "\n", p0, ")"), alWrap((depth + 2))),
+			alValues(alCat("if ", xarIndentCont(a, p1), " {\n", p1), alCat("\n", p0, "} else {\n", p1, xarIndentCont(b, p1), "\n", p0, "}"), alWrap((depth + 1))),
+		)
+	} else {
+		return xarLangCase(
+			lang,
+			alValues(alCat("(\n", p1, xarIndentCont(b, p1), "\n", p1, "if ", xarIndentCont(a, p1), "\n", p1, "else "), alCat("\n", p0, ")"), alWrap((depth + 1))),
+			alValues(alCat("(\n", p1, xarIndentCont(a, p1), "\n", p2, "? ", xarIndentCont(b, p2), "\n", p2, ": "), alCat("\n", p0, ")"), alWrap((depth + 2))),
+			alValues(alCat("if ", xarIndentCont(a, p1), " {\n", p1, xarIndentCont(b, p1), "\n", p0, "} else {\n", p1), alCat("\n", p0, "}"), func() any { if alTruthy(isJs) { return alWrap((depth + 2)) }; return alWrap((depth + 1)) }()),
+		)
+	}
+}
+
+// Assemble outer multiline `and`/`or`/conditional frames in O(N) with a single `bytes-concat`.
+// local
+func xarAndorChainMl(frames any, acc string, lang string, depth int64, revPfxs XarStrList, sfxs XarStrList) string {
+	if (frames == nil) {
+		mid := xarIndentCont(acc, xarChainPad(lang, depth, 200))
+		return bytesConcat(xarChainRevAppend(revPfxs, alCons(mid, sfxs)))
+	} else {
+		fr := alHead(frames)
+		pfx, sfx, nxtD := xarAndorFrameMl(alVecRef(fr, 0), alVecRef(fr, 1), alVecRef(fr, 2), lang, depth)
+		return xarAndorChainMl(alTail(frames), acc, lang, nxtD, alCons(pfx, revPfxs), alCons(sfx, sfxs))
+	}
+}
+
+// Fold inner `and`/`or`/conditional frames inline while <= 96 chars with no newline, then assemble outer frames in O(N).
+func xarAndorChain(frames any, acc string, lang string) string {
+	if (frames == nil) {
+		return acc
+	} else {
+		fr := alHead(frames)
+		canIn := ((alLen(acc) <= 96) && (stringFind(acc, "\n", 0) < 0))
+		inline := func() any { if alTruthy(canIn) { return xarAndorFrameInline(alVecRef(fr, 0), alVecRef(fr, 1), alVecRef(fr, 2), acc, lang) }; return "" }()
+		if (alTruthy(canIn) && (alLen(inline) <= 96) && (stringFind(inline, "\n", 0) < 0)) {
+			return xarAndorChain(alTail(frames), inline, lang)
+		} else {
+			return xarAndorChainMl(reverse(frames), acc, lang, 0, nil, nil)
+		}
+	}
+}
+
+// Assemble outer multiline Python IIFE lambda frames in O(N) with a single `bytes-concat`, capping at 512 4-space units.
+// local
+func xarPyIifeChainMl(frames any, acc string, depth int64, revPfxs XarStrList, sfxs XarStrList) string {
+	if (frames == nil) {
+		mid := xarIndentCont(acc, xarChainPad("py", depth, 512))
+		return bytesConcat(xarChainRevAppend(revPfxs, alCons(mid, sfxs)))
+	} else {
+		fr := alHead(frames)
+		psS := alVecRef(fr, 0)
+		argS := alVecRef(fr, 1)
+		p0 := xarChainPad("py", depth, 512)
+		p1 := xarChainPad("py", alWrap((depth + 1)), 512)
+		p2 := xarChainPad("py", alWrap((depth + 2)), 512)
+		pfx := alCat("(\n", p1, "lambda ", psS, ":\n", p2)
+		sfx := alCat("\n", p0, ")(", xarIndentCont(argS, p1), ")")
+		return xarPyIifeChainMl(
+			alTail(frames),
+			acc,
+			alWrap((depth + 2)),
+			alCons(pfx, revPfxs),
+			alCons(sfx, sfxs),
+		)
+	}
+}
+
+// Fold Python expression-mode IIFE lambda frames inline while <= 96 chars with no newline, then assemble in O(N).
+func xarPyIifeChain(frames any, acc string) string {
+	if (frames == nil) {
+		return acc
+	} else {
+		fr := alHead(frames)
+		psS := alVecRef(fr, 0)
+		argS := alVecRef(fr, 1)
+		canIn := ((alLen(acc) <= 96) && (stringFind(acc, "\n", 0) < 0))
+		inline := func() any { if alTruthy(canIn) { return alCat("(lambda ", psS, ": ", acc, ")(", argS, ")") }; return "" }()
+		if (alTruthy(canIn) && (alLen(inline) <= 96) && (stringFind(inline, "\n", 0) < 0)) {
+			return xarPyIifeChain(alTail(frames), inline)
+		} else {
+			return xarPyIifeChainMl(reverse(frames), acc, 0, nil, nil)
+		}
 	}
 }
 

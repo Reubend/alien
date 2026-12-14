@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 180 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -631,80 +631,71 @@ func xarFmtCondExpr(fc string, thn string, els string, lang string) string {
 	}
 }
 
-// Lower value-position `and`/`or` into short-circuit ternaries or `al_or` thunks so the deciding
-// operand is returned without re-evaluation.
-func xarAndorValueStr(hn any, first any, restS any, firstS any, firstBool any, allBool any, env any, stbl any, lang any) any {
-	if alTruthy(allBool) {
-		op := xarCondOp(hn, lang)
-		u := xarLangUnit(lang)
-		inline := alCat("(", firstS, " ", op, " ", restS, ")")
-		if ((alLen(inline) <= 96) && (stringFind(inline, "\n", 0) < 0)) {
-			return inline
-		} else {
-			return alCat("(\n", u, xarIndentCont(firstS, u), " ", op, "\n", u, xarIndentCont(restS, u), "\n)")
-		}
-	} else if (alTruthy(firstBool) && alEqual(hn, "and")) {
-		fc := xarRenderCond(first, env, stbl, lang)
-		return xarFmtCondExpr(fc, restS, xarLitNil(lang), lang)
-	} else if (alTruthy(firstBool) && alEqual(hn, "or")) {
-		fc := xarRenderCond(first, env, stbl, lang)
-		return xarFmtCondExpr(fc, xarLitTrue(lang), restS, lang)
-	} else if alEqual(hn, "and") {
-		c := xarTruthyCall(firstS, lang)
-		return xarFmtCondExpr(c, restS, xarLitNil(lang), lang)
-	} else if alTruthy(xarAtomExprP(first)) {
-		c := xarTruthyCall(firstS, lang)
-		return xarFmtCondExpr(c, firstS, restS, lang)
+// Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+// local
+func xarAndorBoolTailStart(xs any, env any, idx int64, lastNb int64) int64 {
+	if (!pairp(xs)) {
+		return alWrap((lastNb + 1))
 	} else {
-		u := xarLangUnit(lang)
-		inline := xarLangCase(
-			lang,
-			alCat("al_or(", firstS, ", lambda: ", restS, ")"),
-			alCat("al_or(", firstS, ", () => ", restS, ")"),
-			alCat("al_or(", firstS, ", || ", restS, ")"),
-		)
-		if ((alLen(inline) <= 96) && (stringFind(inline, "\n", 0) < 0)) {
-			return inline
-		} else {
-			return xarLangCase(
-				lang,
-				alCat("al_or(\n", u, xarIndentCont(firstS, u), ",\n", u, "lambda: ", xarIndentCont(restS, u), "\n)"),
-				alCat("al_or(\n", u, xarIndentCont(firstS, u), ",\n", u, "() => ", xarIndentCont(restS, u), "\n)"),
-				alCat("al_or(\n", u, xarIndentCont(firstS, u), ",\n", u, "|| ", xarIndentCont(restS, u), "\n)"),
-			)
-		}
+		nxt := func() any { if alTruthy(xarStaticBoolP(alHead(xs), env)) { return lastNb }; return idx }()
+		return xarAndorBoolTailStart(alTail(xs), env, alWrap((idx + 1)), nxt)
 	}
 }
 
-// `and` / `or` in value position: Alien returns the deciding operand, nil is the only false.
-func xarRenderAndorTail(hn any, args any, env any, stbl any, lang any) (any, any) {
+// Tail-recursively collect `and`/`or` wrapper frames left-to-right and assemble them in O(N).
+// local
+func xarRenderAndorCollect(hn any, args any, env any, stbl any, lang any, idx int64, btStart int64, frames any) string {
 	first := alHead(args)
 	rest := alTail(args)
 	if (!pairp(rest)) {
-		return xarRenderExpr(first, env, stbl, lang), xarStaticBoolP(first, env)
+		return xarAndorChain(frames, xarRenderExpr(first, env, stbl, lang), lang)
 	} else {
-		firstS := xarRenderExpr(first, env, stbl, lang)
 		firstBool := xarStaticBoolP(first, env)
-		restS, restBool := xarRenderAndorTail(hn, rest, env, stbl, lang)
-		allBool := alAnd(firstBool, func() any { return restBool })
-		return xarAndorValueStr(hn, first, restS, firstS, firstBool, allBool, env, stbl, lang), allBool
+		fr := func() any {
+			if (idx >= btStart) {
+				return []any{alSym("bool"), xarRenderExpr(first, env, stbl, lang), xarCondOp(hn, lang)}
+			} else if (alTruthy(firstBool) && alEqual(hn, "and")) {
+				return []any{alSym("and"), xarRenderCond(first, env, stbl, lang), xarLitNil(lang)}
+			} else if (alTruthy(firstBool) && alEqual(hn, "or")) {
+				return []any{alSym("or-cond"), xarRenderCond(first, env, stbl, lang), xarLitTrue(lang)}
+			} else if alEqual(hn, "and") {
+				return []any{alSym("and"), xarTruthyCall(xarRenderExpr(first, env, stbl, lang), lang), xarLitNil(lang)}
+			} else if alTruthy(xarAtomExprP(first)) {
+				fs := xarRenderExpr(first, env, stbl, lang)
+				return []any{alSym("or-cond"), xarTruthyCall(fs, lang), fs}
+			} else {
+				return []any{
+					alSym("or-fn"),
+					xarRenderExpr(first, env, stbl, lang),
+					xarLangCase(lang, "lambda: ", "() => ", "|| "),
+				}
+			}
+		}()
+		return xarRenderAndorCollect(hn, rest, env, stbl, lang, alWrap((idx + 1)), btStart, alCons(fr, frames))
 	}
 }
 
 // Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 func xarRenderAndor(hn any, args any, env any, stbl any, lang any) any {
-	n := xarProperListLen(args)
 	if (!pairp(args)) {
 		if alEqual(hn, "and") {
 			return xarLitTrue(lang)
 		} else {
 			return xarLitNil(lang)
 		}
-	} else if ((n == 1) || (!pairp(alTail(args)))) {
+	} else if (!pairp(alTail(args))) {
 		return xarRenderExpr(alHead(args), env, stbl, lang)
 	} else {
-		s, _ := xarRenderAndorTail(hn, args, env, stbl, lang)
-		return s
+		return xarRenderAndorCollect(
+			hn,
+			args,
+			env,
+			stbl,
+			lang,
+			0,
+			xarAndorBoolTailStart(args, env, 0, -1),
+			nil,
+		)
 	}
 }
 
@@ -1214,15 +1205,16 @@ func xarRenderInfixRaw(hn any, args any, env any, stbl any, lang any) any {
 	}
 }
 
-// Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
-func xarRenderCondExprLoop(clauses any, env any, stbl any, lang any) any {
+// Tail-recursively lower a value-position `(cond ...)` into O(N)-assembled host ternary/if-expressions.
+// local
+func xarRenderCondExprTail(clauses any, env any, stbl any, lang any, revPfxs XarStrlist, sfxs XarStrlist) string {
 	if (!pairp(clauses)) {
-		return xarLitNil(lang)
+		return bytesConcat(xarChainRevAppend(revPfxs, alCons(xarLitNil(lang), sfxs)))
 	} else {
 		cl := alHead(clauses)
 		rem := alTail(clauses)
 		if (!pairp(cl)) {
-			return xarRenderCondExprLoop(rem, env, stbl, lang)
+			return xarRenderCondExprTail(rem, env, stbl, lang, revPfxs, sfxs)
 		} else {
 			test := alHead(cl)
 			body := alTail(cl)
@@ -1237,19 +1229,25 @@ func xarRenderCondExprLoop(clauses any, env any, stbl any, lang any) any {
 			}()
 			if ((alEq(test, true) && (alGet(xarEnvRmap(env), "t") == nil)) ||
 				(pairp(test) && alEq(alHead(test), alSym("quote")) && alEq(alHead(alTail(test)), true))) {
-				return bexpr
+				return bytesConcat(xarChainRevAppend(revPfxs, alCons(bexpr, sfxs)))
 			} else {
 				tc := xarRenderCond(test, env, stbl, lang)
-				restE := xarRenderCondExprLoop(rem, env, stbl, lang)
-				return xarLangCase(
+				pfx := xarLangCase(
 					lang,
-					alCat("(", bexpr, " if ", tc, " else ", restE, ")"),
-					alCat("(", tc, " ? ", bexpr, " : ", restE, ")"),
-					alCat("(if ", tc, " { ", bexpr, " } else { ", restE, " })"),
+					alCat("(", bexpr, " if ", tc, " else "),
+					alCat("(", tc, " ? ", bexpr, " : "),
+					alCat("(if ", tc, " { ", bexpr, " } else { "),
 				)
+				sfx := xarLangCase(lang, ")", ")", " })")
+				return xarRenderCondExprTail(rem, env, stbl, lang, alCons(pfx, revPfxs), alCons(sfx, sfxs))
 			}
 		}
 	}
+}
+
+// Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
+func xarRenderCondExprLoop(clauses any, env any, stbl any, lang any) any {
+	return xarRenderCondExprTail(clauses, env, stbl, lang, nil, nil)
 }
 
 // Lower a value-position `(progn ...)` into a Python tuple-slice `(...)[-1]`, JS IIFE, or Rust block
@@ -1316,25 +1314,59 @@ func xarPyFmtIifeLambda(psS string, bodyS string, argS string) string {
 	}
 }
 
-// Lower expression-position `(let ...)` in Python to an immediately invoked lambda preserving
-// parallel binding semantics.
-func xarPyLetExpr(bnds any, body any, env any, stbl any) any {
-	if (!alTruthy(xarProperListP(bnds))) {
-		return xarRenderPrognExpr(body, env, stbl, "py")
-	} else if (bnds == nil) {
-		return xarRenderPrognExpr(body, env, stbl, "py")
+// Tail-recursively peel nested single-form Python expression `(let ...)`/`(let* ...)` chains into O(N) IIFE frames.
+// local
+func xarPyLetChainBody(body any, env any, stbl any, frames any) string {
+	if (pairp(body) &&
+		(alTail(body) == nil) &&
+		pairp(alHead(body)) &&
+		symbolp(caar(body)) &&
+		pairp(cdar(body)) &&
+		(alGet(xarEnvRmap(env), alStr(caar(body))) == nil)) {
+		e := alHead(body)
+		hn := alStr(alHead(e))
+		args := alTail(e)
+		bnds := alHead(args)
+		ebody := func() any { if (alTail(args) == nil) { return []any{nil} }; return alTail(args) }()
+		if alEqual(hn, "let") {
+			return xarPyLetExprTail(bnds, ebody, env, stbl, frames)
+		} else if alEqual(hn, "let*") {
+			return xarPyLetstarExprTail(bnds, ebody, env, stbl, frames)
+		} else {
+			return xarPyIifeChain(frames, xarRenderPrognExpr(body, env, stbl, "py"))
+		}
 	} else {
-		ps, as, env2 := xarPyLetExprPrep(bnds, env, env, stbl, nil, nil)
-		bstr := xarRenderPrognExpr(body, env2, stbl, "py")
-		return xarPyFmtIifeLambda(stringJoin(ps, ", "), bstr, stringJoin(as, ", "))
+		return xarPyIifeChain(frames, xarRenderPrognExpr(body, env, stbl, "py"))
 	}
 }
 
-// Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
-// sequential scoping.
-func xarPyLetstarExpr(bnds any, body any, env any, stbl any) any {
+// Tail-recursively lower Python expression `(let ...)` onto accumulated IIFE frames.
+// local
+func xarPyLetExprTail(bnds any, body any, env any, stbl any, frames any) string {
+	if ((!alTruthy(xarProperListP(bnds))) || (bnds == nil)) {
+		return xarPyLetChainBody(body, env, stbl, frames)
+	} else {
+		ps, as, env2 := xarPyLetExprPrep(bnds, env, env, stbl, nil, nil)
+		return xarPyLetChainBody(
+			body,
+			env2,
+			stbl,
+			alCons([]any{stringJoin(ps, ", "), stringJoin(as, ", ")}, frames),
+		)
+	}
+}
+
+// Lower expression-position `(let ...)` in Python to an immediately invoked lambda preserving
+// parallel binding semantics.
+func xarPyLetExpr(bnds any, body any, env any, stbl any) any {
+	return xarPyLetExprTail(bnds, body, env, stbl, nil)
+}
+
+// Tail-recursively lower Python expression `(let* ...)` bindings onto accumulated IIFE frames.
+// local
+func xarPyLetstarExprTail(bnds any, body any, env any, stbl any, frames any) string {
 	if ((bnds == nil) || (!pairp(bnds))) {
-		return xarRenderPrognExpr(body, env, stbl, "py")
+		return xarPyLetChainBody(body, env, stbl, frames)
 	} else {
 		b := alHead(bnds)
 		lhs := func() any { if pairp(b) { return alHead(b) }; return b }()
@@ -1342,9 +1374,14 @@ func xarPyLetstarExpr(bnds any, body any, env any, stbl any) any {
 		rstr := xarRenderExpr(rhs, env, stbl, "py")
 		sym, _, _ := xarSplitLetLhs(lhs)
 		nm, env2 := xarEnvAllocWild(sym, env, "py", true)
-		inner := xarPyLetstarExpr(alTail(bnds), body, env2, stbl)
-		return xarPyFmtIifeLambda(nm, inner, rstr)
+		return xarPyLetstarExprTail(alTail(bnds), body, env2, stbl, alCons([]any{nm, rstr}, frames))
 	}
+}
+
+// Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
+// sequential scoping.
+func xarPyLetstarExpr(bnds any, body any, env any, stbl any) any {
+	return xarPyLetstarExprTail(bnds, body, env, stbl, nil)
 }
 
 // Lower expression-position `(mv-let ...)`/`(bind ...)` in Python via direct call for 1-var or starred tuple unpacking for multi-var.
@@ -1410,30 +1447,42 @@ func xarPyCaseKeyChecks(kvar any, keys any, env any, acc any) any {
 	}
 }
 
-// Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
-// `else`/`t` defaults.
-func xarPyCaseExprLoop(kvar any, clauses any, env any, stbl any) any {
+// Tail-recursively lower expression-position `(case ...)` in Python into O(N)-assembled ternary chains.
+// local
+func xarPyCaseExprTail(kvar any, clauses any, env any, stbl any, revPfxs XarStrlist, sfxs XarStrlist) string {
 	if (!pairp(clauses)) {
-		return "None"
+		return bytesConcat(xarChainRevAppend(revPfxs, alCons("None", sfxs)))
 	} else {
 		cl := alHead(clauses)
 		rem := alTail(clauses)
 		if (!pairp(cl)) {
-			return xarPyCaseExprLoop(kvar, rem, env, stbl)
+			return xarPyCaseExprTail(kvar, rem, env, stbl, revPfxs, sfxs)
 		} else {
 			kpat := alHead(cl)
 			body := alTail(cl)
 			bstr := xarRenderPrognExpr(body, env, stbl, "py")
 			if alTruthy(xarCaseDefaultP(kpat)) {
-				return bstr
+				return bytesConcat(xarChainRevAppend(revPfxs, alCons(bstr, sfxs)))
 			} else {
 				keys := xarCaseKeys(kpat)
 				condS := xarPyCaseKeyCond(kvar, keys, env)
-				restS := xarPyCaseExprLoop(kvar, rem, env, stbl)
-				return alCat("(", bstr, " if ", condS, " else ", restS, ")")
+				return xarPyCaseExprTail(
+					kvar,
+					rem,
+					env,
+					stbl,
+					alCons(alCat("(", bstr, " if ", condS, " else "), revPfxs),
+					alCons(")", sfxs),
+				)
 			}
 		}
 	}
+}
+
+// Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
+// `else`/`t` defaults.
+func xarPyCaseExprLoop(kvar any, clauses any, env any, stbl any) any {
+	return xarPyCaseExprTail(kvar, clauses, env, stbl, nil, nil)
 }
 
 // Format untyped lambda parameters with target-native variadic prefixes (`*xs` in Py, `...xs` in JS/TS).
@@ -2459,14 +2508,33 @@ func xarRenderBuiltinExpr(expr any, env any, stbl any, lang any) any {
 	} else if alTruthy(xarInfixOp(hn, lang)) {
 		return xarRenderInfix(hn, args, env, stbl, lang)
 	} else if (alEqual(hn, "if") && (n >= 2)) {
-		return xarFmtCondExpr(
-			xarRenderCond(alHead(args), env, stbl, lang),
-			xarRenderExpr(alHead(alTail(args)), env, stbl, lang),
-			func() any { if (n >= 3) { return xarRenderExpr(alHead(alTail(alTail(args))), env, stbl, lang) }; return xarLitNil(lang) }(),
-			lang,
-		)
+		return xarRenderIfExprChain(args, env, stbl, lang, nil)
 	} else {
 		return xarRenderPrimitiveCall(expr, hd, hn, args, n, env, stbl, lang)
+	}
+}
+
+// Tail-recursively peel an expression-position `if`-`else` chain into O(N)-assembled conditional frames.
+// local
+func xarRenderIfExprChain(args any, env any, stbl any, lang any, frames any) string {
+	fc := xarRenderCond(alHead(args), env, stbl, lang)
+	thn := xarRenderExpr(alHead(alTail(args)), env, stbl, lang)
+	hasEls := pairp(alTail(alTail(args)))
+	elsE := func() any { if alTruthy(hasEls) { return alHead(alTail(alTail(args))) }; return nil }()
+	frames1 := alCons([]any{alSym("or-cond"), fc, thn}, frames)
+	if (alTruthy(hasEls) &&
+		pairp(elsE) &&
+		symbolp(alHead(elsE)) &&
+		alEqual(alStr(alHead(elsE)), "if") &&
+		(alGet(xarEnvRmap(env), "if") == nil) &&
+		(xarProperListLen(alTail(elsE)) >= 2)) {
+		return xarRenderIfExprChain(alTail(elsE), env, stbl, lang, frames1)
+	} else {
+		return xarAndorChain(
+			frames1,
+			func() any { if alTruthy(hasEls) { return xarRenderExpr(elsE, env, stbl, lang) }; return xarLitNil(lang) }(),
+			lang,
+		)
 	}
 }
 
@@ -3451,25 +3519,29 @@ func xarPyMatchExprOrAlts(mv any, alts any, guard any, body any, rem any, env an
 	}
 }
 
-// Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
-// `:when` guards and pattern bindings.
-func xarPyMatchExprLoop(mv any, clauses any, env any, stbl any, isAdt any) any {
+// Tail-recursively lower expression-position `(match ...)` in Python into O(N)-assembled conditional frames.
+// local
+func xarPyMatchExprTail(mv any, clauses any, env any, stbl any, isAdt any, frames any) string {
 	if (!pairp(clauses)) {
-		return "None"
+		return xarAndorChain(frames, "None", "py")
 	} else {
 		cl := alHead(clauses)
 		rem := alTail(clauses)
 		if (!pairp(cl)) {
-			return xarPyMatchExprLoop(mv, rem, env, stbl, isAdt)
+			return xarPyMatchExprTail(mv, rem, env, stbl, isAdt, frames)
 		} else {
 			pat, hasG, guard, rawBody := xarSplitMatchClause(cl)
 			body := func() any { if (rawBody == nil) { return []any{nil} }; return rawBody }()
 			if alTruthy(xarPatHasOrBindsInP(pat, env, stbl)) {
 				alts := xarPatExpandOrsIn(pat, env, stbl)
 				if alTruthy(hasG) {
-					return xarPyMatchExprOrAlts(mv, alts, guard, body, rem, env, stbl, isAdt, nil)
+					return xarAndorChain(
+						frames,
+						xarPyMatchExprOrAlts(mv, alts, guard, body, rem, env, stbl, isAdt, nil),
+						"py",
+					)
 				} else {
-					return xarPyMatchExprLoop(mv, xarOrPlainClauses(alts, body, rem), env, stbl, isAdt)
+					return xarPyMatchExprTail(mv, xarOrPlainClauses(alts, body, rem), env, stbl, isAdt, frames)
 				}
 			} else {
 				isWild := alOr(
@@ -3492,13 +3564,26 @@ func xarPyMatchExprLoop(mv any, clauses any, env any, stbl any, isAdt any) any {
 					}
 				}()
 				if ((!alTruthy(hasG)) && alEqual(condS, "True")) {
-					return bExpr
+					return xarAndorChain(frames, bExpr, "py")
 				} else {
-					return xarFmtCondExpr(fullCond, bExpr, xarPyMatchExprLoop(mv, rem, env, stbl, isAdt), "py")
+					return xarPyMatchExprTail(
+						mv,
+						rem,
+						env,
+						stbl,
+						isAdt,
+						alCons([]any{alSym("or-cond"), fullCond, bExpr}, frames),
+					)
 				}
 			}
 		}
 	}
+}
+
+// Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
+// `:when` guards and pattern bindings.
+func xarPyMatchExprLoop(mv any, clauses any, env any, stbl any, isAdt any) any {
+	return xarPyMatchExprTail(mv, clauses, env, stbl, isAdt, nil)
 }
 
 // Lower expression-position `(recv-match ...)` in Python using `recv()` or `recv_timeout(...)` with

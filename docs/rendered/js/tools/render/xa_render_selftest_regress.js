@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 72 fns, 0 structs | 33 effectful]
+// [Alien pure view (js) | 78 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3635,6 +3635,173 @@ function xarStErlWideOk() {
   );
 }
 
+/** Build an N-deep nested `(lambda (a) ...)` fixture tail-recursively. */
+// local
+/** @param {bigint} n @param {string} acc @returns {string} */
+function xarStNestLam(n, acc) {
+  if ((n <= 0n)) {
+    return ("(def nl (x) " + acc + ")\n");
+  } else {
+    return xarStNestLam(al_wrap((n - 1n)), ("(lambda (a) " + acc + ")"));
+  }
+}
+
+/** Build an N-deep expression-position `if`-`else` chain fixture tail-recursively. */
+// local
+/** @param {bigint} n @param {string} acc @returns {string} */
+function xarStNestIf(n, acc) {
+  if ((n <= 0n)) {
+    return ("(def ni (x) (+ 1 " + acc + "))\n");
+  } else {
+    return xarStNestIf(al_wrap((n - 1n)), ("(if (= x 1) 1 " + acc + ")"));
+  }
+}
+
+/** Build a wide N-arm expression-position `match` fixture tail-recursively. */
+// local
+/** @param {bigint} i @param {bigint} n @param {XarStrlist} acc @returns {string} */
+function xarStWideMatchArms(i, n, acc) {
+  if ((i >= n)) {
+    return bytesConcat(reverse(acc));
+  } else {
+    return xarStWideMatchArms(al_wrap((i + 1n)), n, cons(("(" + al_str(i) + " " + al_str(i) + ") "), acc));
+  }
+}
+
+/** Check that wide `and` and `or` sources render cleanly for every language in LANGS. */
+// local
+/** @param {XarStrlist} langs @param {string} as @param {string} os @caps !try @returns {boolean} */
+function xarStWideAoOk(langs, as, af, os, of_) {
+  if ((langs === null)) {
+    return true;
+  } else {
+    const l = head(langs);
+    const ra = xaTry(
+      (() => {
+        return xarStMRs(as, af, l, null);
+      })
+    );
+    const ro = xaTry(
+      (() => {
+        return xarStMRs(os, of_, l, null);
+      })
+    );
+    if ((al_eq(al_at(ra, 0n), sym("ok")) && al_eq(al_at(ro, 0n), sym("ok")))) {
+      return xarStWideAoOk(tail(langs), as, af, os, of_);
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Check that deep expression-mode `if` chains render cleanly for every language in LANGS. */
+// local
+/** @param {XarStrlist} langs @param {string} is @caps !try @returns {boolean} */
+function xarStWideIfOk(langs, is, ifm) {
+  if ((langs === null)) {
+    return true;
+  } else {
+    const r = xaTry(
+      (() => {
+        return xarStMRs(is, ifm, head(langs), null);
+      })
+    );
+    if (al_eq(al_at(r, 0n), sym("ok"))) {
+      return xarStWideIfOk(tail(langs), is, ifm);
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Verify non-Erlang renderers handle deep lambdas (Swift/Kotlin O(N) vs O(2^N)), wide and/or/let* /match,
+ * deep expr-mode if-chains in O(1) stack / O(N) time, and C++20 used `_` parameter naming.
+ */
+// local
+/** @caps !try @returns {boolean} */
+function xarStWideDeepOk() {
+  const ls = xarStNestLam(100n, "x");
+  const lf = tail(xarParseLisp(ls));
+  const rsw = xaTry(
+    (() => {
+      return xarStMRs(ls, lf, "swift", null);
+    })
+  );
+  const rkt = xaTry(
+    (() => {
+      return xarStMRs(ls, lf, "kotlin", null);
+    })
+  );
+  const as = ("(def wa (x) (and " + xarStRepStr("x ", 2000n, null) + "))\n");
+  const af = tail(xarParseLisp(as));
+  const os = ("(def wo (x) (or " + xarStRepStr("x ", 2000n, null) + "))\n");
+  const of_ = tail(xarParseLisp(os));
+  const is = xarStNestIf(800n, "0");
+  const ifm = tail(xarParseLisp(is));
+  const lts = ("(def wl (x) (+ 1 (let* (" + xarStRepStr("(v x) ", 2000n, null) + ") v)))\n");
+  const ms = ("(def wm (x) (+ 1 (match x " + xarStWideMatchArms(0n, 2000n, null) + "(_ 0))))\n");
+  const us = "(def f (_) (+ _ 1))\n";
+  const ru = xaTry(
+    (() => {
+      return xarStMRs(us, tail(xarParseLisp(us)), "cpp", null);
+    })
+  );
+  const rlt = xaTry(
+    (() => {
+      return xarStMRs(lts, tail(xarParseLisp(lts)), "py", null);
+    })
+  );
+  const rm = xaTry(
+    (() => {
+      return xarStMRs(ms, tail(xarParseLisp(ms)), "py", null);
+    })
+  );
+  const aoOk = xarStWideAoOk(["py", "js", "ts", "rust", "go", "cpp"], as, af, os, of_);
+  const ifOk = xarStWideIfOk(["py", "js", "ts", "rust"], is, ifm);
+  return (
+    al_eq(al_at(rsw, 0n), sym("ok"))
+      ? (
+        al_truthy(xarStrContainsP(al_at(rsw, 1n), "func nl("))
+          ? (
+            al_eq(al_at(rkt, 0n), sym("ok"))
+              ? (
+                al_truthy(xarStrContainsP(al_at(rkt, 1n), "fun nl("))
+                  ? (
+                    al_truthy(aoOk)
+                      ? (
+                        al_truthy(ifOk)
+                          ? (
+                            al_eq(al_at(rlt, 0n), sym("ok"))
+                              ? (
+                                al_truthy(xarStrContainsP(al_at(rlt, 1n), "def wl("))
+                                  ? (
+                                    al_eq(al_at(rm, 0n), sym("ok"))
+                                      ? (
+                                        al_truthy(xarStrContainsP(al_at(rm, 1n), "def wm("))
+                                          ? (al_eq(al_at(ru, 0n), sym("ok")) ? xarStrContainsP(al_at(ru, 1n), "f(auto _)") : null)
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
 /** @caps (!io !try) */
 function xarStRenderMalformed() {
   const langs = ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"];
@@ -3769,6 +3936,7 @@ function xarStRenderMalformed() {
   const recDotOk = xarStCleanErrAll("(def f (x) (match x ((record (:a 1) . 2) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
   const recFldOk = xarStCleanErrAll("(def f (x) (match x ((record (:a . 1)) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
   const erlWideOk = xarStErlWideOk();
+  const wdOk = xarStWideDeepOk();
   const cmpOk = (
     al_eq(al_at(cr1, 0n), sym("ok"))
       ? (
@@ -3789,7 +3957,11 @@ function xarStRenderMalformed() {
                                     al_truthy(bdOk)
                                       ? (
                                         al_truthy(swUOk)
-                                          ? (al_truthy(recDotOk) ? (al_truthy(recFldOk) ? erlWideOk : null) : null)
+                                          ? (
+                                            al_truthy(recDotOk)
+                                              ? (al_truthy(recFldOk) ? (al_truthy(erlWideOk) ? wdOk : null) : null)
+                                              : null
+                                          )
                                           : null
                                       )
                                       : null

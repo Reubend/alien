@@ -1502,7 +1502,7 @@ private fun xarSwRenderLambdaExpr(params: Any?, rest: Any?, env: Any?, stbl: Any
                 return "{ " + hdr + " " + es + " }"
             }
         } else {
-            return "{" + (if (hdr.length == 0L) "" else " " + hdr) + "\n" + xarSwRenderStmts(b1, "ret", 1L, env2, stbl, null) + "}"
+            return "{" + (if (hdr.length == 0L) "" else " " + hdr) + "\n" + "    return " + xarIndentCont(es, "    ") + "\n}"
         }
     } else {
         return "{" + (if (hdr.length == 0L) "" else " " + hdr) + "\n" + xarSwRenderStmts(b1, "ret", 1L, env2, stbl, null) + "}"

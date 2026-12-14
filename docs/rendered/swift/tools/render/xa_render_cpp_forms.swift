@@ -1706,10 +1706,11 @@ func xarCppFmtParamsDefLoop(_ pnames: Any?, _ ptypes: Any?, _ raws: Any?, _ hasR
         let restTy = ((ty == nil || ty == "auto") ? "AlVal" : ty)
         let isUnused = (!(nm == "_") && usedSyms != nil && !(usedSyms.index(forKey: raw) != nil))
         let mu = (isUnused != nil ? "[[maybe_unused]] " : "")
+        let elideWild = (nm == "_" && (usedSyms == nil || !(usedSyms.index(forKey: raw) != nil)))
         let entry = ({
             if (hasRest != nil && isLast != nil) {
-                return ((nm == "_" ? "" : mu)) + "const std::vector<" + restTy + ">&" + ((nm == "_" ? "" : " " + nm))
-            } else if nm == "_" {
+                return ((elideWild != nil ? "" : mu)) + "const std::vector<" + restTy + ">&" + ((elideWild != nil ? "" : " " + nm))
+            } else if elideWild != nil {
                 return ty
             } else {
                 return mu + ty + " " + nm

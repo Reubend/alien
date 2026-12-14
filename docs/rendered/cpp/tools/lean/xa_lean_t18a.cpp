@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 87 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2040,6 +2040,33 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// Prepare a T18a default-carrying match arm as `(cons cond-str-or-nil arm-body)` without recursing on REST.
+[[nodiscard]] AlVal xal_t18a_prep_clause(auto sr, auto nf, auto int_vars, auto tenv, auto bvars) {
+  const auto pat = al_at_c<1>(sr);
+  const auto guard = al_at_c<3>(sr);
+  const auto ds = al_tail(al_head(al_tail(guard)));
+  const auto g = al_nth(int64_t{2}, guard);
+  const auto body = al_if(al_is_null(al_at_c<4>(sr)), [&]() { return al_list(nullptr); }, [&]() { return al_at_c<4>(sr); });
+  const auto vmap = xal_tenv_vmap(tenv);
+  const auto smap = xal_tenv_smap(tenv);
+  const auto conds = al_reverse(xal_aval_pat_conds(pat, "__xal_m", vmap, smap, nullptr));
+  const auto bres = xal_aval_pat_binds(pat, "__xal_m", vmap, smap, nullptr, nullptr);
+  const auto new_bvs = xal_append_fast(al_tail(bres), bvars);
+  const auto iv2 = xal_remove_syms(al_tail(bres), int_vars);
+  const auto raw = xal_emit_progn(body, nf, iv2, tenv, new_bvs);
+  const auto inner = al_if(al_eq(g, true), [&]() { return raw; }, [&]() { return al_cat("(if aTruth ", xal_emit_expr(g, nf, iv2, tenv, new_bvs), " then ", raw, " else __xal_fall ())"); });
+  const auto arm = xal_t18a_wrap_dflts(
+    xal_t18a_dflt_presence(pat, "__xal_m", vmap, smap, nullptr),
+    ds,
+    xal_aval_wrap_binds_rev(al_head(bres), inner),
+    nf,
+    int_vars,
+    tenv,
+    bvars
+  );
+  return al_cons(al_if(al_is_null(conds), [&]() { return nullptr; }, [&]() { return xal_aval_join_pat_conds(conds); }), arm);
+}
+
 /// Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
 /// pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
 /// default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
@@ -2047,30 +2074,11 @@ inline std::string al_string_downcase(std::string s) {
   if (al_eq(al_at_c<1>(sr), al_sym("__xt18a_end"))) {
     return "(AVal.err \"Match failure\")";
   } else {
-    const auto pat = al_at_c<1>(sr);
-    const auto guard = al_at_c<3>(sr);
-    const auto ds = al_tail(al_head(al_tail(guard)));
-    const auto g = al_nth(int64_t{2}, guard);
-    const auto body = al_if(al_is_null(al_at_c<4>(sr)), [&]() { return al_list(nullptr); }, [&]() { return al_at_c<4>(sr); });
-    const auto vmap = xal_tenv_vmap(tenv);
-    const auto smap = xal_tenv_smap(tenv);
-    const auto conds = al_reverse(xal_aval_pat_conds(pat, "__xal_m", vmap, smap, nullptr));
-    const auto bres = xal_aval_pat_binds(pat, "__xal_m", vmap, smap, nullptr, nullptr);
-    const auto new_bvs = xal_append_fast(al_tail(bres), bvars);
-    const auto iv2 = xal_remove_syms(al_tail(bres), int_vars);
-    const auto raw = xal_emit_progn(body, nf, iv2, tenv, new_bvs);
-    const auto inner = al_if(al_eq(g, true), [&]() { return raw; }, [&]() { return al_cat("(if aTruth ", xal_emit_expr(g, nf, iv2, tenv, new_bvs), " then ", raw, " else __xal_fall ())"); });
-    const auto arm = xal_t18a_wrap_dflts(
-      xal_t18a_dflt_presence(pat, "__xal_m", vmap, smap, nullptr),
-      ds,
-      xal_aval_wrap_binds_rev(al_head(bres), inner),
-      nf,
-      int_vars,
-      tenv,
-      bvars
-    );
+    const auto pr = xal_t18a_prep_clause(sr, nf, int_vars, tenv, bvars);
+    const auto cstr = al_head(pr);
+    const auto arm = al_tail(pr);
     const auto next_str = xal_emit_match_clauses(rest, nf, int_vars, tenv, bvars, is_adt);
-    return al_cat("(let __xal_fall := fun (_ : Unit) => ", next_str, "; ", al_if(al_is_null(conds), [&]() { return arm; }, [&]() { return xal_match_pat_test_as(xal_aval_join_pat_conds(conds), arm, next_str, "__xal_fall ()"); }), ")");
+    return al_cat("(let __xal_fall := fun (_ : Unit) => ", next_str, "; ", al_if(al_is_null(cstr), [&]() { return arm; }, [&]() { return xal_match_pat_test_as(cstr, arm, next_str, "__xal_fall ()"); }), ")");
   }
 }
 

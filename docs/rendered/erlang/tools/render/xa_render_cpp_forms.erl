@@ -2282,15 +2282,17 @@ xar_cpp_fmt_params_def_loop(Pnames, Ptypes, Raws, HasRest, UsedSyms, Acc) ->
                 true -> "[[maybe_unused]] ";
                 false -> ""
             end,
+            ElideWild = ((Nm =:= "_") andalso
+                ((UsedSyms =:= nil orelse UsedSyms =:= []) orelse (not maps:is_key(Raw, UsedSyms)))),
             Entry = case (al_truthy(HasRest) andalso al_truthy(IsLast)) of
-                true -> (case (Nm =:= "_") of
+                true -> (case al_truthy(ElideWild) of
     true -> "";
     false -> Mu
-end ++ "const std::vector<" ++ RestTy ++ ">&" ++ case (Nm =:= "_") of
+end ++ "const std::vector<" ++ RestTy ++ ">&" ++ case al_truthy(ElideWild) of
     true -> "";
     false -> (" " ++ Nm)
 end);
-                false -> case (Nm =:= "_") of
+                false -> case al_truthy(ElideWild) of
                     true -> Ty;
                     false -> (Mu ++ Ty ++ " " ++ Nm)
                 end

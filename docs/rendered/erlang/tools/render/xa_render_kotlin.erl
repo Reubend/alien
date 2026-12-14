@@ -1463,7 +1463,7 @@ xar_kt_render_lambda_expr(Params, Rest, Env, Stbl) ->
                     ("{" ++ case (al_len(Hdr) =:= 0) of
     true -> "";
     false -> (" " ++ Hdr)
-end ++ "\n" ++ xar_kt_render_stmts(B1, "expr", 1, Env2, Stbl2, nil) ++ "}")
+end ++ "\n" ++ "    " ++ xar_indent_cont(Es, "    ") ++ "\n}")
             end;
         false ->
             ("{" ++ case (al_len(Hdr) =:= 0) of

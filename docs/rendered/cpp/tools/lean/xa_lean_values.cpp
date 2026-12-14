@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 193 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1170,19 +1170,177 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
-[[nodiscard]] AlVal xal_emit_match_clauses(auto clauses, auto nf, auto int_vars, auto tenv, auto bvars, auto is_adt) {
+/// Computes an O(arm)-time Merkle-chained arm digest committing to `cstr`, `bstr`, `rem-len`, and the
+/// 128-bit running digest `rh` of the entire remaining fallthrough chain.
+// local
+[[nodiscard]] std::string xal_arm_digest_merkle(std::string cstr, std::string bstr, int64_t rem_len, auto rh) {
+  const auto rsig = al_cat(al_str(rem_len), "-", al_str(al_at_c<0>(rh)), "-", al_str(al_at_c<1>(rh)), "-", al_str(al_at_c<2>(rh)), "-", al_str(al_at_c<3>(rh)));
+  const auto h0 = xal_digest_bytes(
+    cstr,
+    int64_t{0},
+    al_len(cstr),
+    int64_t{2166136261LL},
+    int64_t{2166136287LL},
+    int64_t{2166136243LL},
+    int64_t{2166136301LL}
+  );
+  const auto h1 = xal_digest_bytes(
+    bstr,
+    int64_t{0},
+    al_len(bstr),
+    al_at_c<0>(h0),
+    al_at_c<1>(h0),
+    al_at_c<2>(h0),
+    al_at_c<3>(h0)
+  );
+  const auto h2 = xal_digest_bytes(
+    rsig,
+    int64_t{0},
+    al_len(rsig),
+    al_at_c<0>(h1),
+    al_at_c<1>(h1),
+    al_at_c<2>(h1),
+    al_at_c<3>(h1)
+  );
+  return al_cat(al_str(al_len(cstr)), "-", al_str(al_len(bstr)), "-", al_str(rem_len), "-", al_str(al_at_c<0>(h2)), "-", al_str(al_at_c<1>(h2)), "-", al_str(al_at_c<2>(h2)), "-", al_str(al_at_c<3>(h2)));
+}
+
+/// Tail-recursively folds <= 64 collected match frames with exact full-fallthrough FNV-1a arm digests.
+// local
+[[nodiscard]] std::string xal_emit_match_fold_exact(auto frames, std::string acc) {
+  if (al_is_null(frames)) {
+    return acc;
+  } else {
+    const auto fr = al_head(frames);
+    const auto kind = al_at_c<0>(fr);
+    const auto a = al_at_c<1>(fr);
+    const auto b = al_at_c<2>(fr);
+    const auto nxt = [&]() -> AlVal {
+      if (al_eq(kind, al_sym("plain"))) {
+        return xal_match_pat_test(a, b, acc);
+      } else if (al_eq(kind, al_sym("or-guard"))) {
+        return al_cat("(let __xal_ofall := fun (_ : Unit) => ", acc, "; ", a, ")");
+      } else if (al_is_null(a)) {
+        return al_cat("(let __xal_fall := fun (_ : Unit) => ", acc, "; ", b, ")");
+      } else {
+        return al_cat("(let __xal_fall := fun (_ : Unit) => ", acc, "; ", xal_match_pat_test_as(a, b, acc, "__xal_fall ()"), ")");
+      }
+    }();
+    return xal_emit_match_fold_exact(al_tail(frames), nxt);
+  }
+}
+
+/// Tail-recursively folds > 64 collected match frames in O(N) time using Merkle-chained digests and one `bytes-concat`.
+// local
+[[nodiscard]] std::string xal_emit_match_fold_fast(auto frames, std::string base, int64_t rem_len, auto rh, auto pfxs, auto rev_sfxs) {
+  if (al_is_null(frames)) {
+    return al_bytes_concat(xal_rev_append(al_reverse(pfxs), al_cons(base, al_reverse(rev_sfxs))));
+  } else {
+    const auto fr = al_head(frames);
+    const auto kind = al_at_c<0>(fr);
+    const auto a = al_at_c<1>(fr);
+    const auto b = al_at_c<2>(fr);
+    const auto ps = [&]() -> AlVal {
+      if (al_eq(kind, al_sym("plain"))) {
+        const auto tag = xal_arm_digest_merkle(a, b, rem_len, rh);
+        return al_cons(al_cat("(if aTruth (aPatTake ", a, " (aUnmodelled \"match:", tag, "\" __xal_m)) then ", b, " else "), ")");
+      } else if (al_eq(kind, al_sym("or-guard"))) {
+        return al_cons("(let __xal_ofall := fun (_ : Unit) => ", al_cat("; ", a, ")"));
+      } else if (al_is_null(a)) {
+        return al_cons("(let __xal_fall := fun (_ : Unit) => ", al_cat("; ", b, ")"));
+      } else {
+        const auto tag = xal_arm_digest_merkle(a, b, rem_len, rh);
+        return al_cons("(let __xal_fall := fun (_ : Unit) => ", al_cat("; (if aTruth (aPatTake ", a, " (aUnmodelled \"match:", tag, "\" __xal_m)) then ", b, " else __xal_fall ()))"));
+      }
+    }();
+    const auto pfx = al_head(ps);
+    const auto sfx = al_tail(ps);
+    const auto nlen = al_fx_add(rem_len, al_fx_add(al_len(pfx), al_len(sfx)));
+    const auto h1 = xal_digest_bytes(
+      pfx,
+      int64_t{0},
+      al_len(pfx),
+      al_at_c<0>(rh),
+      al_at_c<1>(rh),
+      al_at_c<2>(rh),
+      al_at_c<3>(rh)
+    );
+    const auto h2 = xal_digest_bytes(
+      sfx,
+      int64_t{0},
+      al_len(sfx),
+      al_at_c<0>(h1),
+      al_at_c<1>(h1),
+      al_at_c<2>(h1),
+      al_at_c<3>(h1)
+    );
+    return xal_emit_match_fold_fast(
+      al_tail(frames),
+      base,
+      nlen,
+      h2,
+      al_cons(pfx, pfxs),
+      al_cons(sfx, rev_sfxs)
+    );
+  }
+}
+
+/// Selects exact FNV-1a folding for <= 64 arms and O(N) Merkle-chained folding for wide matches.
+// local
+[[nodiscard]] std::string xal_emit_match_finish(auto frames, int64_t n_fr, std::string base) {
+  if (n_fr <= int64_t{64}) {
+    return xal_emit_match_fold_exact(frames, base);
+  } else {
+    const auto bh = xal_digest_bytes(
+      base,
+      int64_t{0},
+      al_len(base),
+      int64_t{2166136261LL},
+      int64_t{2166136287LL},
+      int64_t{2166136243LL},
+      int64_t{2166136301LL}
+    );
+    return xal_emit_match_fold_fast(frames, base, al_len(base), bh, nullptr, nullptr);
+  }
+}
+
+/// Tail-recursively collects compiled match arm frames in O(1) stack before folding onto the fallthrough base.
+// local
+[[nodiscard]] std::string xal_emit_match_collect(auto clauses, auto nf, auto int_vars, auto tenv, auto bvars, auto is_adt, int64_t n_fr, auto frames) {
   if (al_is_null(clauses)) {
-    return "AVal.nil";
+    return xal_emit_match_finish(frames, n_fr, "AVal.nil");
   } else {
     const auto item = al_head(clauses);
     const auto cl = al_if(al_is_vec(item), [&]() { return al_at_c<0>(item); }, [&]() { return item; });
     const auto from_or = al_if(al_is_vec(item), [&]() { return al_at_c<1>(item); }, [&]() { return nullptr; });
     const auto sr = xal_split_match_clause(cl);
     if (al_is_null(al_at_c<0>(sr))) {
-      return xal_emit_match_clauses(al_tail(clauses), nf, int_vars, tenv, bvars, is_adt);
+      return xal_emit_match_collect(
+        al_tail(clauses),
+        nf,
+        int_vars,
+        tenv,
+        bvars,
+        is_adt,
+        n_fr,
+        frames
+      );
     } else if (al_truthy(xal_t18a_clause_p(sr))) {
-      return xal_t18a_emit_clause(sr, al_tail(clauses), nf, int_vars, tenv, bvars, is_adt);
+      if (al_eq(al_at_c<1>(sr), al_sym("__xt18a_end"))) {
+        return xal_emit_match_finish(frames, n_fr, "(AVal.err \"Match failure\")");
+      } else {
+        const auto pr = xal_t18a_prep_clause(sr, nf, int_vars, tenv, bvars);
+        return xal_emit_match_collect(
+          al_tail(clauses),
+          nf,
+          int_vars,
+          tenv,
+          bvars,
+          is_adt,
+          al_fx_add(n_fr, int64_t{1}),
+          al_cons(std::vector<AlVal>{al_sym("guard"), al_head(pr), al_tail(pr)}, frames)
+        );
+      }
     } else {
       const auto pat = al_at_c<1>(sr);
       const auto hasg = al_at_c<2>(sr);
@@ -1199,9 +1357,18 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       if (al_truthy(top_or) || al_truthy(nested_or)) {
         const auto alts = al_if(al_truthy(top_or), [&]() { return al_tail(pat); }, [&]() { return xal_dist_pat_or(pat, int64_t{64}); });
         if (al_is_null(alts)) {
-          return xal_emit_match_clauses(al_tail(clauses), nf, int_vars, tenv, bvars, is_adt);
+          return xal_emit_match_collect(
+            al_tail(clauses),
+            nf,
+            int_vars,
+            tenv,
+            bvars,
+            is_adt,
+            n_fr,
+            frames
+          );
         } else if (al_truthy(hasg)) {
-          return al_cat("(let __xal_ofall := fun (_ : Unit) => ", xal_emit_match_clauses(al_tail(clauses), nf, int_vars, tenv, bvars, is_adt), "; ", xal_emit_or_guard_alts(
+          const auto ob = xal_emit_or_guard_alts(
             xal_or_pat_flat_alts(alts, nullptr),
             guard,
             body,
@@ -1209,15 +1376,27 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
             int_vars,
             tenv,
             bvars
-          ), ")");
+          );
+          return xal_emit_match_collect(
+            al_tail(clauses),
+            nf,
+            int_vars,
+            tenv,
+            bvars,
+            is_adt,
+            al_fx_add(n_fr, int64_t{1}),
+            al_cons(std::vector<AlVal>{al_sym("or-guard"), ob, ""}, frames)
+          );
         } else {
-          return xal_emit_match_clauses(
+          return xal_emit_match_collect(
             xal_match_expand_or_tagged_rev(al_reverse(alts), al_tail(cl), al_tail(clauses)),
             nf,
             int_vars,
             tenv,
             bvars,
-            is_adt
+            is_adt,
+            n_fr,
+            frames
           );
         }
       } else {
@@ -1242,32 +1421,46 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         const auto raw_bstr = xal_emit_progn(body, nf, iv2, tenv, new_bvs);
         if (al_truthy(hasg)) {
           const auto gstr = xal_emit_expr(guard, nf, iv2, tenv, new_bvs);
-          const auto next_str = xal_emit_match_clauses(al_tail(clauses), nf, int_vars, tenv, bvars, is_adt);
           const auto gbody = xal_aval_wrap_binds_rev(
             rbnds,
             al_cat("(if aTruth ", gstr, " then ", raw_bstr, " else __xal_fall ())")
           );
-          return al_cat("(let __xal_fall := fun (_ : Unit) => ", next_str, "; ", [&]() -> AlVal {
-            if (al_is_null(conds)) {
-              return gbody;
-            } else {
-              const auto cstr = xal_aval_join_pat_conds(conds);
-              return xal_match_pat_test_as(cstr, gbody, next_str, "__xal_fall ()");
-            }
-          }(), ")");
+          const auto cstr = al_if(al_is_null(conds), [&]() { return nullptr; }, [&]() { return xal_aval_join_pat_conds(conds); });
+          return xal_emit_match_collect(
+            al_tail(clauses),
+            nf,
+            int_vars,
+            tenv,
+            bvars,
+            is_adt,
+            al_fx_add(n_fr, int64_t{1}),
+            al_cons(std::vector<AlVal>{al_sym("guard"), cstr, gbody}, frames)
+          );
         } else {
           const auto bstr = xal_aval_wrap_binds_rev(rbnds, raw_bstr);
           if (al_is_null(conds)) {
-            return bstr;
+            return xal_emit_match_finish(frames, n_fr, bstr);
           } else {
-            const auto cstr = xal_aval_join_pat_conds(conds);
-            const auto rstr = xal_emit_match_clauses(al_tail(clauses), nf, int_vars, tenv, bvars, is_adt);
-            return xal_match_pat_test(cstr, bstr, rstr);
+            return xal_emit_match_collect(
+              al_tail(clauses),
+              nf,
+              int_vars,
+              tenv,
+              bvars,
+              is_adt,
+              al_fx_add(n_fr, int64_t{1}),
+              al_cons(std::vector<AlVal>{al_sym("plain"), xal_aval_join_pat_conds(conds), bstr}, frames)
+            );
           }
         }
       }
     }
   }
+}
+
+/// Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
+[[nodiscard]] AlVal xal_emit_match_clauses(auto clauses, auto nf, auto int_vars, auto tenv, auto bvars, auto is_adt) {
+  return xal_emit_match_collect(clauses, nf, int_vars, tenv, bvars, is_adt, int64_t{0}, nullptr);
 }
 
 /// Translates a `match` form into Lean, propagating `AVal.err` scrutinees before testing pattern arms.

@@ -2107,6 +2107,7 @@ func xalRunSelfTestSuites(_ leanBin: Any?, _ tmpDir: Any?, _ njobs: Int64, _ thr
         let k36 = xalStFinishT21c(leanBin, tmpDir, p36, resMap, true)
         let k37 = xalStFinishT21a(leanBin, tmpDir, p37, resMap, true)
         return ((xalStCallgraphCycles() != nil &&
+            xalStWideMatch() != nil &&
             k1 != nil &&
             k2 != nil &&
             k3 != nil &&

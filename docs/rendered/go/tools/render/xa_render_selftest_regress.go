@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 72 fns, 0 structs | 33 effectful]
+// [Alien pure view (go) | 78 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 package alien
 
@@ -3982,6 +3982,139 @@ func xarStErlWideOk() bool {
 		alTruthy(xarStrContainsP(alAt(ro, 1), "wo(X) ->")))
 }
 
+// Build an N-deep nested `(lambda (a) ...)` fixture tail-recursively.
+// local
+func xarStNestLam(n int64, acc string) string {
+	if (n <= 0) {
+		return alCat("(def nl (x) ", acc, ")\n")
+	} else {
+		return xarStNestLam(alWrap((n - 1)), alCat("(lambda (a) ", acc, ")"))
+	}
+}
+
+// Build an N-deep expression-position `if`-`else` chain fixture tail-recursively.
+// local
+func xarStNestIf(n int64, acc string) string {
+	if (n <= 0) {
+		return alCat("(def ni (x) (+ 1 ", acc, "))\n")
+	} else {
+		return xarStNestIf(alWrap((n - 1)), alCat("(if (= x 1) 1 ", acc, ")"))
+	}
+}
+
+// Build a wide N-arm expression-position `match` fixture tail-recursively.
+// local
+func xarStWideMatchArms(i int64, n int64, acc XarStrlist) string {
+	if (i >= n) {
+		return bytesConcat(reverse(acc))
+	} else {
+		return xarStWideMatchArms(alWrap((i + 1)), n, alCons(alCat("(", alStr(i), " ", alStr(i), ") "), acc))
+	}
+}
+
+// Check that wide `and` and `or` sources render cleanly for every language in LANGS.
+// local
+// !caps: !try
+func xarStWideAoOk(langs XarStrlist, as string, af any, os string, of any) bool {
+	if (langs == nil) {
+		return true
+	} else {
+		l := alHead(langs)
+		ra := xaTry(
+			func() any {
+				return xarStMRs(as, af, l, nil)
+			},
+		)
+		ro := xaTry(
+			func() any {
+				return xarStMRs(os, of, l, nil)
+			},
+		)
+		if (alEq(alAt(ra, 0), alSym("ok")) && alEq(alAt(ro, 0), alSym("ok"))) {
+			return xarStWideAoOk(alTail(langs), as, af, os, of)
+		} else {
+			panic("non-exhaustive")
+		}
+	}
+}
+
+// Check that deep expression-mode `if` chains render cleanly for every language in LANGS.
+// local
+// !caps: !try
+func xarStWideIfOk(langs XarStrlist, is string, ifm any) bool {
+	if (langs == nil) {
+		return true
+	} else {
+		r := xaTry(
+			func() any {
+				return xarStMRs(is, ifm, alHead(langs), nil)
+			},
+		)
+		if alEq(alAt(r, 0), alSym("ok")) {
+			return xarStWideIfOk(alTail(langs), is, ifm)
+		} else {
+			panic("non-exhaustive")
+		}
+	}
+}
+
+// Verify non-Erlang renderers handle deep lambdas (Swift/Kotlin O(N) vs O(2^N)), wide and/or/let*/match,
+// deep expr-mode if-chains in O(1) stack / O(N) time, and C++20 used `_` parameter naming.
+// local
+// !caps: !try
+func xarStWideDeepOk() bool {
+	ls := xarStNestLam(100, "x")
+	lf := alTail(xarParseLisp(ls))
+	rsw := xaTry(
+		func() any {
+			return xarStMRs(ls, lf, "swift", nil)
+		},
+	)
+	rkt := xaTry(
+		func() any {
+			return xarStMRs(ls, lf, "kotlin", nil)
+		},
+	)
+	as := alCat("(def wa (x) (and ", xarStRepStr("x ", 2000, nil), "))\n")
+	af := alTail(xarParseLisp(as))
+	os := alCat("(def wo (x) (or ", xarStRepStr("x ", 2000, nil), "))\n")
+	of := alTail(xarParseLisp(os))
+	is := xarStNestIf(800, "0")
+	ifm := alTail(xarParseLisp(is))
+	lts := alCat("(def wl (x) (+ 1 (let* (", xarStRepStr("(v x) ", 2000, nil), ") v)))\n")
+	ms := alCat("(def wm (x) (+ 1 (match x ", xarStWideMatchArms(0, 2000, nil), "(_ 0))))\n")
+	us := "(def f (_) (+ _ 1))\n"
+	ru := xaTry(
+		func() any {
+			return xarStMRs(us, alTail(xarParseLisp(us)), "cpp", nil)
+		},
+	)
+	rlt := xaTry(
+		func() any {
+			return xarStMRs(lts, alTail(xarParseLisp(lts)), "py", nil)
+		},
+	)
+	rm := xaTry(
+		func() any {
+			return xarStMRs(ms, alTail(xarParseLisp(ms)), "py", nil)
+		},
+	)
+	aoOk := xarStWideAoOk([]any{"py", "js", "ts", "rust", "go", "cpp"}, as, af, os, of)
+	ifOk := xarStWideIfOk([]any{"py", "js", "ts", "rust"}, is, ifm)
+	return (alEq(alAt(rsw, 0), alSym("ok")) &&
+		alTruthy(xarStrContainsP(alAt(rsw, 1), "func nl(")) &&
+		alEq(alAt(rkt, 0), alSym("ok")) &&
+		alTruthy(xarStrContainsP(alAt(rkt, 1), "fun nl(")) &&
+		alTruthy(aoOk) &&
+		alTruthy(ifOk) &&
+		alEq(alAt(rlt, 0), alSym("ok")) &&
+		alTruthy(xarStrContainsP(alAt(rlt, 1), "def wl(")) &&
+		alEq(alAt(rm, 0), alSym("ok")) &&
+		alTruthy(xarStrContainsP(alAt(rm, 1), "def wm(")) &&
+		alEq(alAt(ru, 0), alSym("ok")) &&
+		alTruthy(xarStrContainsP(alAt(ru, 1), "f(auto _)")))
+}
+
 // !caps: (!io !try)
 func xarStRenderMalformed() any {
 	langs := []any{"py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"}
@@ -4154,6 +4287,7 @@ func xarStRenderMalformed() any {
 		"Match error:",
 	)
 	erlWideOk := xarStErlWideOk()
+	wdOk := xarStWideDeepOk()
 	cmpOk := alAnd(
 		alEq(alAt(cr1, 0), alSym("ok")),
 		func() any {
@@ -4184,7 +4318,12 @@ func xarStRenderMalformed() any {
 																			return alAnd(
 																				swUOk,
 																				func() any {
-																					return alAnd(recDotOk, func() any { return alAnd(recFldOk, func() any { return erlWideOk }) })
+																					return alAnd(
+																						recDotOk,
+																						func() any {
+																							return alAnd(recFldOk, func() any { return alAnd(erlWideOk, func() any { return wdOk }) })
+																						},
+																					)
 																				},
 																			)
 																		},

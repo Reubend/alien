@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 82 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 86 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_go_tabs_loop/2, xar_go_indent/1, xar_go_hex_byte/1, xar_go_escape_str_loop/5, xar_go_escape_str/1, xar_go_fix_utf8_loop/5, xar_go_fix_utf8/1, xar_go_kw_map/0, xar_go_helper_names/0, xar_go_internal_names/0, xar_go_san_special/1, xar_go_san_loop/5, xar_go_fix_head/2, xar_go_sanitize_ident_base/2, xar_go_ucfirst/1, xar_go_field_name/2, xar_go_user_defs_loop/2, xar_go_build_mangle/2, xar_go_detect_sole_mod/1, xar_go_last_dot_seg/1, xar_go_pkg_clean_loop/4, xar_go_pkg_name/2, xar_go_sole_mod_p/2, xar_go_mod_flat_segs/3, xar_go_mod_flat_pfx/2, xar_go_mod_pascal_segs/3, xar_go_mod_pascal_pfx/2, xar_go_lookup_pascal/4, xar_go_env_lookup/3, xar_go_collect_mod_flat_defs/5, xar_go_collect_top_defs/5, xar_go_seed_def_names/5, xar_go_env_seed_top_defs/3, xar_go_render_type_tp/5, xar_go_render_ret_type_tp/5, xar_go_any_tuple/2, xar_go_expr_values_arity/1, xar_go_int_lit/1, xar_go_num_lit/1, xar_go_render_quote_list/2, xar_go_render_qq_list/5, xar_go_wrap_recv/1, xar_go_render_cond/3, xar_go_render_andor/4, xar_go_infix_op/1, xar_go_cmp_op_p/1, xar_go_render_infix_raw/4, xar_go_render_infix/4, xar_go_render_map_pairs/2, xar_go_render_map_expr/3, xar_go_struct_lit_fields/4, xar_go_render_adt_lit_ty/5, xar_go_render_call_args/5, xar_go_render_iife/3, xar_go_render_lambda_expr/4, xar_go_render_ret_expr/3, xar_go_render_user_call/4, xar_go_render_builtin_expr/3, xar_go_render_expr/3, xar_go_pat_list/4, xar_go_pat_vec/7, xar_go_pat_struct_fields/9, xar_go_pat_struct/6, xar_go_pat_quote_eq/2, xar_go_pat_cond/4, xar_go_pat_collect_vec_binds/6, xar_go_pat_collect_struct_binds/9, xar_go_pat_collect_binds/5, xar_go_pat_struct_fields_direct/6, xar_go_pat_collect_struct_binds_direct/6, xar_go_match_struct_pat_info/4, xar_go_emit_pat_binds/4, xar_go_guard_bind_stmts/3, xar_go_render_guard_with_binds/4, xar_go_emit_nil_fallback/3, xar_go_render_ret_match_or_guarded/14, xar_go_render_ret_match_clauses/9, xar_go_render_match_or_guarded/14, xar_go_render_match_clauses/10, xar_go_call_stmt_p/1, al_toplevel/0]).
 
@@ -115,9 +115,13 @@ xar_go_tabs_loop(N, Acc) ->
         end
     end.
 
-%% Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6.
+%% Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6 and capping at 256 tabs.
 xar_go_indent(Lvl) ->
-    case Lvl of
+    Clvl = case (Lvl > 256) of
+        true -> 256;
+        false -> Lvl
+    end,
+    case Clvl of
         0 -> "";
         1 -> "\t";
         2 -> "\t\t";
@@ -125,7 +129,7 @@ xar_go_indent(Lvl) ->
         4 -> "\t\t\t\t";
         5 -> "\t\t\t\t\t";
         6 -> "\t\t\t\t\t\t";
-        _ -> xar_go_tabs_loop(Lvl, nil)
+        _ -> xar_go_tabs_loop(Clvl, nil)
     end.
 
 %% Format a byte as a two-digit Go `\xNN` escape for ASCII control bytes or invalid UTF-8 sequences.
@@ -1184,39 +1188,115 @@ xar_go_render_cond(Expr, Env, Stbl) ->
         end
     end.
 
+%% Return capped Go tab indentation (<= 200 tabs) for chained `alAnd`/`alOr` assembly.
+% local
+% -spec xar_go_andor_pad(integer()) -> string().
+xar_go_andor_pad(Depth) ->
+    xar_go_indent(
+        case (Depth > 200) of
+            true -> 200;
+            false -> Depth
+        end
+    ).
+
+%% Assemble outer multiline Go `alAnd`/`alOr` frames in O(N) with a single `bytes-concat`.
+% local
+% -spec xar_go_andor_ml(string(), any(), string(), integer(), xar_strlist(), xar_strlist()) -> string().
+xar_go_andor_ml(Fn, Frames, Acc, Depth, RevPfxs, Sfxs) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true ->
+            Mid = xar_indent_cont(Acc, xar_go_andor_pad(Depth)),
+            bytes_concat(xar_chain_rev_append(RevPfxs, al_cons(Mid, Sfxs)));
+        false ->
+            FirstS = al_car(Frames),
+            P0 = xar_go_andor_pad(Depth),
+            P1 = xar_go_andor_pad(al_wrap((Depth + 1))),
+            P2 = xar_go_andor_pad(al_wrap((Depth + 2))),
+            Pfx = (Fn ++ "(\n" ++ P1 ++ xar_indent_cont(FirstS, P1) ++ ",\n" ++ P1 ++ "func() any {\n" ++ P2 ++ "return "),
+            Sfx = ("\n" ++ P1 ++ "},\n" ++ P0 ++ ")"),
+            xar_go_andor_ml(
+                Fn,
+                al_cdr(Frames),
+                Acc,
+                al_wrap((Depth + 2)),
+                al_cons(Pfx, RevPfxs),
+                al_cons(Sfx, Sfxs)
+            )
+    end.
+
+%% Fold inner Go `alAnd`/`alOr` frames inline while <= 96 chars with no newline, then assemble in O(N).
+% local
+% -spec xar_go_andor_fold(string(), any(), string()) -> string().
+xar_go_andor_fold(Fn, Frames, Acc) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true -> Acc;
+        false ->
+            FirstS = al_car(Frames),
+            CanIn = ((al_len(Acc) =< 96) andalso (string_find(Acc, "\n", 0) < 0)),
+            Inline = case al_truthy(CanIn) of
+                true -> (Fn ++ "(" ++ FirstS ++ ", func() any { return " ++ Acc ++ " })");
+                false -> ""
+            end,
+            case (al_truthy(CanIn) andalso (al_len(Inline) =< 96) andalso (string_find(Inline, "\n", 0) < 0)) of
+                true -> xar_go_andor_fold(Fn, al_cdr(Frames), Inline);
+                false -> xar_go_andor_ml(Fn, lists:reverse(Frames), Acc, 0, nil, nil)
+            end
+    end.
+
+%% Tail-recursively collect Go `alAnd`/`alOr` operand frames left-to-right up to any static-bool suffix.
+% local
+% -spec xar_go_andor_collect(any(), string(), any(), any(), any(), integer(), integer(), any()) -> string().
+xar_go_andor_collect(Hn, Fn, Args, Env, Stbl, Idx, BtStart, Frames) ->
+    case (not al_pairp(al_cdr(Args))) of
+        true -> xar_go_andor_fold(Fn, Frames, xar_go_render_expr(al_car(Args), Env, Stbl));
+        false -> case (Idx >= BtStart) of
+            true -> Vals = xar_go_render_expr_list(Args, Env, Stbl, nil),
+            TailS = xar_fmt_bin_chain(
+                Vals,
+                case (Hn =:= "and") of
+                    true -> "&&";
+                    false -> "||"
+                end,
+                "\t",
+                96
+            ),
+            xar_go_andor_fold(Fn, Frames, TailS);
+            false -> FirstS = xar_go_render_expr(al_car(Args), Env, Stbl),
+            xar_go_andor_collect(
+                Hn,
+                Fn,
+                al_cdr(Args),
+                Env,
+                Stbl,
+                al_wrap((Idx + 1)),
+                BtStart,
+                al_cons(FirstS, Frames)
+            )
+        end
+    end.
+
 %% Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 xar_go_render_andor(Hn, Args, Env, Stbl) ->
-    N = xar_proper_list_len(Args),
     case (not (is_list(Args) andalso Args =/= [])) of
         true -> case (Hn =:= "and") of
             true -> "true";
             false -> "nil"
         end;
-        false -> case ((N =:= 1) orelse (not al_pairp(al_cdr(Args)))) of
+        false -> case (not al_pairp(al_cdr(Args))) of
             true -> xar_go_render_expr(al_car(Args), Env, Stbl);
-            false -> case ((N >= 2) andalso al_truthy(xar_all_static_bool_p(Args, Env))) of
-                true -> Vals = xar_go_render_expr_list(Args, Env, Stbl, nil),
-                xar_fmt_bin_chain(
-                    Vals,
-                    case (Hn =:= "and") of
-                        true -> "&&";
-                        false -> "||"
-                    end,
-                    "\t",
-                    96
-                );
-                false -> FirstS = xar_go_render_expr(al_car(Args), Env, Stbl),
-                RestS = xar_go_render_andor(Hn, al_cdr(Args), Env, Stbl),
-                Fn = case (Hn =:= "and") of
+            false -> xar_go_andor_collect(
+                Hn,
+                case (Hn =:= "and") of
                     true -> "alAnd";
                     false -> "alOr"
                 end,
-                Inline = (Fn ++ "(" ++ FirstS ++ ", func() any { return " ++ RestS ++ " })"),
-                case ((al_len(Inline) =< 96) andalso (string_find(Inline, "\n", 0) < 0)) of
-                    true -> Inline;
-                    false -> (Fn ++ "(\n\t" ++ xar_indent_cont(FirstS, "\t") ++ ",\n\tfunc() any {\n\t\treturn " ++ xar_indent_cont(RestS, "\t\t") ++ "\n\t},\n)")
-                end
-            end
+                Args,
+                Env,
+                Stbl,
+                0,
+                xar_andor_bool_tail_start(Args, Env, 0, -1),
+                nil
+            )
         end
     end.
 

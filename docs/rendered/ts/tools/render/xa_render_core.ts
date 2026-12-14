@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 173 fns, 0 structs | 7 effectful]
+// [Alien pure view (ts) | 181 fns, 0 structs | 7 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -46,6 +46,11 @@ function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-
 function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
   if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
+}
+function al_vec_ref(v: any, i: any): any { // negative i counts from the end; out of range is an error
+  const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
+  if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
+  return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 function al_map_get_or(m: any, k: any, d: any): any { // preserves nil values when key is present
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
@@ -386,9 +391,10 @@ export function xarSpacesLoop(n: bigint, acc: XarStrList): string {
   }
 }
 
-/** Return 4-space indentation for Python and Rust output, fast-pathing nesting depths 0..6. */
+/** Return 4-space indentation for Python and Rust output, fast-pathing depths 0..6 and capping at 256 levels. */
 export function xarIndent(lvl: bigint): string {
-  switch (lvl) {
+  const clvl = ((lvl > 256n) ? 256n : lvl);
+  switch (clvl) {
     case 0n:
     {
       return "";
@@ -419,14 +425,15 @@ export function xarIndent(lvl: bigint): string {
     }
     default:
     {
-      return xarSpacesLoop(al_wrap((lvl * 4n)), null);
+      return xarSpacesLoop(al_wrap((clvl * 4n)), null);
     }
   }
 }
 
-/** Return 2-space indentation for JS/TS output, fast-pathing nesting depths 0..6. */
+/** Return 2-space indentation for JS/TS output, fast-pathing depths 0..6 and capping at 256 levels. */
 export function xarIndent2(lvl: bigint): string {
-  switch (lvl) {
+  const clvl = ((lvl > 256n) ? 256n : lvl);
+  switch (clvl) {
     case 0n:
     {
       return "";
@@ -457,7 +464,7 @@ export function xarIndent2(lvl: bigint): string {
     }
     default:
     {
-      return xarSpacesLoop(al_wrap((lvl * 2n)), null);
+      return xarSpacesLoop(al_wrap((clvl * 2n)), null);
     }
   }
 }
@@ -503,6 +510,131 @@ export function xarIndentCont(s: string, pad: string): string {
     return s;
   } else {
     return xarIndentContLoop(s, 0n, al_len(s), pad, 0n, null);
+  }
+}
+
+/** Tail-recursively prepend elements of REVS in reverse order onto TAIL. */
+export function xarChainRevAppend(revs: XarStrList, tail_2: XarStrList): XarStrList {
+  if ((revs === null)) {
+    return tail_2;
+  } else {
+    return xarChainRevAppend(tail(revs), cons(head(revs), tail_2));
+  }
+}
+
+/** Return DEPTH copies of LANG's indent unit, capped at CAP units to prevent O(N^2) space DoS. */
+export function xarChainPad(lang: string, depth: bigint, cap: bigint): string {
+  const d = ((depth > cap) ? cap : depth);
+  if ((d <= 0n)) {
+    return "";
+  } else if (al_truthy(xarStrEq2(lang, "js", "ts"))) {
+    return xarSpacesLoop(al_wrap((d * 2n)), null);
+  } else if (al_equal(lang, "cpp")) {
+    return xarSpacesLoop(al_wrap((d * 2n)), null);
+  } else {
+    return xarSpacesLoop(al_wrap((d * 4n)), null);
+  }
+}
+
+/** Format one inline candidate for a chained `and`/`or`/conditional frame around ACC. */
+// local
+function xarAndorFrameInline(kind: unknown, a: string, b: string, acc: string, lang: string): string {
+  if (al_eq(kind, sym("bool"))) {
+    return ("(" + a + " " + b + " " + acc + ")");
+  } else if (al_eq(kind, sym("or-fn"))) {
+    return ("al_or(" + a + ", " + b + acc + ")");
+  } else if (al_eq(kind, sym("and"))) {
+    return xarLangCase(lang, ("(" + acc + " if " + a + " else " + b + ")"), ("(" + a + " ? " + acc + " : " + b + ")"), ("(if " + a + " { " + acc + " } else { " + b + " })"));
+  } else {
+    return xarLangCase(lang, ("(" + b + " if " + a + " else " + acc + ")"), ("(" + a + " ? " + b + " : " + acc + ")"), ("(if " + a + " { " + b + " } else { " + acc + " })"));
+  }
+}
+
+/** Build multiline prefix, suffix, and next indent depth for one outer `and`/`or`/conditional frame. */
+// local
+function xarAndorFrameMl(kind: unknown, a: string, b: string, lang: string, depth: bigint): unknown {
+  const isJs = xarStrEq2(lang, "js", "ts");
+  const p0 = xarChainPad(lang, depth, 200n);
+  const p1 = xarChainPad(lang, al_wrap((depth + 1n)), 200n);
+  const p2 = xarChainPad(lang, al_wrap((depth + 2n)), 200n);
+  if (al_eq(kind, sym("bool"))) {
+    return [("(\n" + p1 + xarIndentCont(a, p1) + " " + b + "\n" + p1), ("\n" + p0 + ")"), al_wrap((depth + 1n))];
+  } else if (al_eq(kind, sym("or-fn"))) {
+    return [("al_or(\n" + p1 + xarIndentCont(a, p1) + ",\n" + p1 + b), ("\n" + p0 + ")"), al_wrap((depth + 1n))];
+  } else if (al_eq(kind, sym("and"))) {
+    return xarLangCase(lang, [("(\n" + p1), ("\n" + p1 + "if " + xarIndentCont(a, p1) + "\n" + p1 + "else " + xarIndentCont(b, p1) + "\n" + p0 + ")"), al_wrap((depth + 1n))], [("(\n" + p1 + xarIndentCont(a, p1) + "\n" + p2 + "? "), ("\n" + p2 + ": " + xarIndentCont(b, p2) + "\n" + p0 + ")"), al_wrap((depth + 2n))], [("if " + xarIndentCont(a, p1) + " {\n" + p1), ("\n" + p0 + "} else {\n" + p1 + xarIndentCont(b, p1) + "\n" + p0 + "}"), al_wrap((depth + 1n))]);
+  } else {
+    return xarLangCase(lang, [("(\n" + p1 + xarIndentCont(b, p1) + "\n" + p1 + "if " + xarIndentCont(a, p1) + "\n" + p1 + "else "), ("\n" + p0 + ")"), al_wrap((depth + 1n))], [("(\n" + p1 + xarIndentCont(a, p1) + "\n" + p2 + "? " + xarIndentCont(b, p2) + "\n" + p2 + ": "), ("\n" + p0 + ")"), al_wrap((depth + 2n))], [("if " + xarIndentCont(a, p1) + " {\n" + p1 + xarIndentCont(b, p1) + "\n" + p0 + "} else {\n" + p1), ("\n" + p0 + "}"), (al_truthy(isJs) ? al_wrap((depth + 2n)) : al_wrap((depth + 1n)))]);
+  }
+}
+
+/** Assemble outer multiline `and`/`or`/conditional frames in O(N) with a single `bytes-concat`. */
+// local
+function xarAndorChainMl(frames: unknown, acc: string, lang: string, depth: bigint, revPfxs: XarStrList, sfxs: XarStrList): string {
+  if ((frames === null)) {
+    const mid = xarIndentCont(acc, xarChainPad(lang, depth, 200n));
+    return bytesConcat(xarChainRevAppend(revPfxs, cons(mid, sfxs)));
+  } else {
+    const fr = head(frames);
+    const [pfx, sfx, nxtD] = xarAndorFrameMl(al_vec_ref(fr, 0n), al_vec_ref(fr, 1n), al_vec_ref(fr, 2n), lang, depth);
+    return xarAndorChainMl(tail(frames), acc, lang, nxtD, cons(pfx, revPfxs), cons(sfx, sfxs));
+  }
+}
+
+/** Fold inner `and`/`or`/conditional frames inline while <= 96 chars with no newline, then assemble outer frames in O(N). */
+export function xarAndorChain(frames: unknown, acc: string, lang: string): string {
+  if ((frames === null)) {
+    return acc;
+  } else {
+    const fr = head(frames);
+    const canIn = (al_bool((al_len(acc) <= 96n)) && al_bool((stringFind(acc, "\n", 0n) < 0n)));
+    const inline = (
+      al_truthy(canIn)
+        ? xarAndorFrameInline(al_vec_ref(fr, 0n), al_vec_ref(fr, 1n), al_vec_ref(fr, 2n), acc, lang)
+        : ""
+    );
+    if ((al_truthy(canIn) && (al_len(inline) <= 96n) && (stringFind(inline, "\n", 0n) < 0n))) {
+      return xarAndorChain(tail(frames), inline, lang);
+    } else {
+      return xarAndorChainMl(reverse(frames), acc, lang, 0n, null, null);
+    }
+  }
+}
+
+/** Assemble outer multiline Python IIFE lambda frames in O(N) with a single `bytes-concat`, capping at 512 4-space units. */
+// local
+function xarPyIifeChainMl(frames: unknown, acc: string, depth: bigint, revPfxs: XarStrList, sfxs: XarStrList): string {
+  if ((frames === null)) {
+    const mid = xarIndentCont(acc, xarChainPad("py", depth, 512n));
+    return bytesConcat(xarChainRevAppend(revPfxs, cons(mid, sfxs)));
+  } else {
+    const fr = head(frames);
+    const psS = al_vec_ref(fr, 0n);
+    const argS = al_vec_ref(fr, 1n);
+    const p0 = xarChainPad("py", depth, 512n);
+    const p1 = xarChainPad("py", al_wrap((depth + 1n)), 512n);
+    const p2 = xarChainPad("py", al_wrap((depth + 2n)), 512n);
+    const pfx = ("(\n" + p1 + "lambda " + psS + ":\n" + p2);
+    const sfx = ("\n" + p0 + ")(" + xarIndentCont(argS, p1) + ")");
+    return xarPyIifeChainMl(tail(frames), acc, al_wrap((depth + 2n)), cons(pfx, revPfxs), cons(sfx, sfxs));
+  }
+}
+
+/** Fold Python expression-mode IIFE lambda frames inline while <= 96 chars with no newline, then assemble in O(N). */
+export function xarPyIifeChain(frames: unknown, acc: string): string {
+  if ((frames === null)) {
+    return acc;
+  } else {
+    const fr = head(frames);
+    const psS = al_vec_ref(fr, 0n);
+    const argS = al_vec_ref(fr, 1n);
+    const canIn = (al_bool((al_len(acc) <= 96n)) && al_bool((stringFind(acc, "\n", 0n) < 0n)));
+    const inline = (al_truthy(canIn) ? ("(lambda " + psS + ": " + acc + ")(" + argS + ")") : "");
+    if ((al_truthy(canIn) && (al_len(inline) <= 96n) && (stringFind(inline, "\n", 0n) < 0n))) {
+      return xarPyIifeChain(tail(frames), inline);
+    } else {
+      return xarPyIifeChainMl(reverse(frames), acc, 0n, null, null);
+    }
   }
 }
 

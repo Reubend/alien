@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 193 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -510,19 +510,94 @@ pub fn xal_wrap_ctor_arg_lists(hd: Val, arg_lists: Val, acc: Val) -> Val {
     }
 }
 
-/// Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
-pub fn xal_emit_match_clauses(clauses: Val, nf: Val, int_vars: Val, tenv: Val, bvars: Val, is_adt: Val) -> Val {
+/// Computes an O(arm)-time Merkle-chained arm digest committing to `cstr`, `bstr`, `rem-len`, and the
+/// 128-bit running digest `rh` of the entire remaining fallthrough chain.
+// local
+fn xal_arm_digest_merkle(cstr: String, bstr: String, rem_len: i64, rh: Val) -> String {
+    let rsig = concat(rem_len.to_string(), "-", (al_at(rh, 0)).to_string(), "-", (al_at(rh, 1)).to_string(), "-", (al_at(rh, 2)).to_string(), "-", (al_at(rh, 3)).to_string());
+    let h0 = xal_digest_bytes(cstr, 0, cstr.len(), 2166136261, 2166136287, 2166136243, 2166136301);
+    let h1 = xal_digest_bytes(bstr, 0, bstr.len(), al_at(h0, 0), al_at(h0, 1), al_at(h0, 2), al_at(h0, 3));
+    let h2 = xal_digest_bytes(rsig, 0, rsig.len(), al_at(h1, 0), al_at(h1, 1), al_at(h1, 2), al_at(h1, 3));
+    concat(cstr.len().to_string(), "-", bstr.len().to_string(), "-", rem_len.to_string(), "-", (al_at(h2, 0)).to_string(), "-", (al_at(h2, 1)).to_string(), "-", (al_at(h2, 2)).to_string(), "-", (al_at(h2, 3)).to_string())
+}
+
+/// Tail-recursively folds <= 64 collected match frames with exact full-fallthrough FNV-1a arm digests.
+// local
+fn xal_emit_match_fold_exact(frames: Val, acc: String) -> String {
+    if frames.is_none() {
+        acc
+    } else {
+        let fr = head(frames);
+        let kind = al_at(fr, 0);
+        let a = al_at(fr, 1);
+        let b = al_at(fr, 2);
+        let nxt = (if al_eq(kind, sym("plain")) { xal_match_pat_test(a, b, acc) } else { (if al_eq(kind, sym("or-guard")) { concat("(let __xal_ofall := fun (_ : Unit) => ", acc, "; ", a, ")") } else { (if a.is_none() { concat("(let __xal_fall := fun (_ : Unit) => ", acc, "; ", b, ")") } else { concat("(let __xal_fall := fun (_ : Unit) => ", acc, "; ", xal_match_pat_test_as(a, b, acc, "__xal_fall ()"), ")") }) }) });
+        xal_emit_match_fold_exact(tail(frames), nxt)
+    }
+}
+
+/// Tail-recursively folds > 64 collected match frames in O(N) time using Merkle-chained digests and one `bytes-concat`.
+// local
+fn xal_emit_match_fold_fast(frames: Val, base: String, rem_len: i64, rh: Val, pfxs: Val, rev_sfxs: Val) -> String {
+    if frames.is_none() {
+        bytes_concat(xal_rev_append(reverse(pfxs), cons(base, reverse(rev_sfxs))))
+    } else {
+        let fr = head(frames);
+        let kind = al_at(fr, 0);
+        let a = al_at(fr, 1);
+        let b = al_at(fr, 2);
+        let ps = (if al_eq(kind, sym("plain")) { {
+            let tag = xal_arm_digest_merkle(a, b, rem_len, rh);
+            cons(
+                concat("(if aTruth (aPatTake ", a, " (aUnmodelled \"match:", tag, "\" __xal_m)) then ", b, " else "),
+                ")"
+            )
+        } } else { (if al_eq(kind, sym("or-guard")) { cons("(let __xal_ofall := fun (_ : Unit) => ", concat("; ", a, ")")) } else { (if a.is_none() { cons("(let __xal_fall := fun (_ : Unit) => ", concat("; ", b, ")")) } else { {
+            let tag = xal_arm_digest_merkle(a, b, rem_len, rh);
+            cons(
+                "(let __xal_fall := fun (_ : Unit) => ",
+                concat("; (if aTruth (aPatTake ", a, " (aUnmodelled \"match:", tag, "\" __xal_m)) then ", b, " else __xal_fall ()))")
+            )
+        } }) }) });
+        let pfx = head(ps);
+        let sfx = tail(ps);
+        let nlen = al_wrap((rem_len + al_wrap((pfx.len() + sfx.len()))));
+        let h1 = xal_digest_bytes(pfx, 0, pfx.len(), al_at(rh, 0), al_at(rh, 1), al_at(rh, 2), al_at(rh, 3));
+        let h2 = xal_digest_bytes(sfx, 0, sfx.len(), al_at(h1, 0), al_at(h1, 1), al_at(h1, 2), al_at(h1, 3));
+        xal_emit_match_fold_fast(tail(frames), base, nlen, h2, cons(pfx, pfxs), cons(sfx, rev_sfxs))
+    }
+}
+
+/// Selects exact FNV-1a folding for <= 64 arms and O(N) Merkle-chained folding for wide matches.
+// local
+fn xal_emit_match_finish(frames: Val, n_fr: i64, base: String) -> String {
+    if (n_fr <= 64) {
+        xal_emit_match_fold_exact(frames, base)
+    } else {
+        let bh = xal_digest_bytes(base, 0, base.len(), 2166136261, 2166136287, 2166136243, 2166136301);
+        xal_emit_match_fold_fast(frames, base, base.len(), bh, None, None)
+    }
+}
+
+/// Tail-recursively collects compiled match arm frames in O(1) stack before folding onto the fallthrough base.
+// local
+fn xal_emit_match_collect(clauses: Val, nf: Val, int_vars: Val, tenv: Val, bvars: Val, is_adt: Val, n_fr: i64, frames: Val) -> String {
     if clauses.is_none() {
-        "AVal.nil"
+        xal_emit_match_finish(frames, n_fr, "AVal.nil")
     } else {
         let item = head(clauses);
         let cl = (if vecp(item) { al_at(item, 0) } else { item });
         let from_or = (if vecp(item) { al_at(item, 1) } else { None });
         let sr = xal_split_match_clause(cl);
         if (al_at(sr, 0)).is_none() {
-            xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt)
+            xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, n_fr, frames)
         } else if al_truthy(&(xal_t18a_clause_p(sr))) {
-            xal_t18a_emit_clause(sr, tail(clauses), nf, int_vars, tenv, bvars, is_adt)
+            if al_eq(al_at(sr, 1), sym("__xt18a_end")) {
+                xal_emit_match_finish(frames, n_fr, "(AVal.err \"Match failure\")")
+            } else {
+                let pr = xal_t18a_prep_clause(sr, nf, int_vars, tenv, bvars);
+                xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, al_wrap((n_fr + 1)), cons(vec![sym("guard"), head(pr), tail(pr)], frames))
+            }
         } else {
             let pat = al_at(sr, 1);
             let hasg = al_at(sr, 2);
@@ -538,11 +613,12 @@ pub fn xal_emit_match_clauses(clauses: Val, nf: Val, int_vars: Val, tenv: Val, b
             if (al_truthy(&(top_or)) || al_truthy(&(nested_or))) {
                 let alts = (if al_truthy(&(top_or)) { tail(pat) } else { xal_dist_pat_or(pat, 64) });
                 if alts.is_none() {
-                    xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt)
+                    xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, n_fr, frames)
                 } else if al_truthy(&(hasg)) {
-                    concat("(let __xal_ofall := fun (_ : Unit) => ", xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt), "; ", xal_emit_or_guard_alts(xal_or_pat_flat_alts(alts, None), guard, body, nf, int_vars, tenv, bvars), ")")
+                    let ob = xal_emit_or_guard_alts(xal_or_pat_flat_alts(alts, None), guard, body, nf, int_vars, tenv, bvars);
+                    xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, al_wrap((n_fr + 1)), cons(vec![sym("or-guard"), ob, ""], frames))
                 } else {
-                    xal_emit_match_clauses(xal_match_expand_or_tagged_rev(reverse(alts), tail(cl), tail(clauses)), nf, int_vars, tenv, bvars, is_adt)
+                    xal_emit_match_collect(xal_match_expand_or_tagged_rev(reverse(alts), tail(cl), tail(clauses)), nf, int_vars, tenv, bvars, is_adt, n_fr, frames)
                 }
             } else {
                 let vmap = xal_tenv_vmap(tenv);
@@ -568,29 +644,25 @@ pub fn xal_emit_match_clauses(clauses: Val, nf: Val, int_vars: Val, tenv: Val, b
                 let raw_bstr = xal_emit_progn(body, nf, iv2, tenv, new_bvs);
                 if al_truthy(&(hasg)) {
                     let gstr = xal_emit_expr(guard, nf, iv2, tenv, new_bvs);
-                    let next_str = xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt);
                     let gbody = xal_aval_wrap_binds_rev(rbnds, concat("(if aTruth ", gstr, " then ", raw_bstr, " else __xal_fall ())"));
-                    concat("(let __xal_fall := fun (_ : Unit) => ", next_str, "; ", if conds.is_none() {
-                        gbody
-                    } else {
-                        {
-                            let cstr = xal_aval_join_pat_conds(conds);
-                            xal_match_pat_test_as(cstr, gbody, next_str, "__xal_fall ()")
-                        }
-                    }, ")")
+                    let cstr = (if conds.is_none() { None } else { xal_aval_join_pat_conds(conds) });
+                    xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, al_wrap((n_fr + 1)), cons(vec![sym("guard"), cstr, gbody], frames))
                 } else {
                     let bstr = xal_aval_wrap_binds_rev(rbnds, raw_bstr);
                     if conds.is_none() {
-                        bstr
+                        xal_emit_match_finish(frames, n_fr, bstr)
                     } else {
-                        let cstr = xal_aval_join_pat_conds(conds);
-                        let rstr = xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt);
-                        xal_match_pat_test(cstr, bstr, rstr)
+                        xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, al_wrap((n_fr + 1)), cons(vec![sym("plain"), xal_aval_join_pat_conds(conds), bstr], frames))
                     }
                 }
             }
         }
     }
+}
+
+/// Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
+pub fn xal_emit_match_clauses(clauses: Val, nf: Val, int_vars: Val, tenv: Val, bvars: Val, is_adt: Val) -> Val {
+    xal_emit_match_collect(clauses, nf, int_vars, tenv, bvars, is_adt, 0, None)
 }
 
 /// Translates a `match` form into Lean, propagating `AVal.err` scrutinees before testing pattern arms.

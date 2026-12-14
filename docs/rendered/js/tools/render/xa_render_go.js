@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 86 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -177,9 +177,10 @@ function xarGoTabsLoop(n, acc) {
   }
 }
 
-/** Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6. */
+/** Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6 and capping at 256 tabs. */
 function xarGoIndent(lvl) {
-  switch (lvl) {
+  const clvl = ((lvl > 256n) ? 256n : lvl);
+  switch (clvl) {
     case 0n:
     {
       return "";
@@ -210,7 +211,7 @@ function xarGoIndent(lvl) {
     }
     default:
     {
-      return xarGoTabsLoop(lvl, null);
+      return xarGoTabsLoop(clvl, null);
     }
   }
 }
@@ -1567,30 +1568,77 @@ function xarGoRenderCond(expr, env, stbl) {
   }
 }
 
+/** Return capped Go tab indentation (<= 200 tabs) for chained `alAnd`/`alOr` assembly. */
+// local
+/** @param {bigint} depth @returns {string} */
+function xarGoAndorPad(depth) {
+  return xarGoIndent(((depth > 200n) ? 200n : depth));
+}
+
+/** Assemble outer multiline Go `alAnd`/`alOr` frames in O(N) with a single `bytes-concat`. */
+// local
+/** @param {string} fn @param {string} acc @param {bigint} depth @param {XarStrlist} revPfxs @param {XarStrlist} sfxs @returns {string} */
+function xarGoAndorMl(fn, frames, acc, depth, revPfxs, sfxs) {
+  if ((frames === null)) {
+    const mid = xarIndentCont(acc, xarGoAndorPad(depth));
+    return bytesConcat(xarChainRevAppend(revPfxs, cons(mid, sfxs)));
+  } else {
+    const firstS = head(frames);
+    const p0 = xarGoAndorPad(depth);
+    const p1 = xarGoAndorPad(al_wrap((depth + 1n)));
+    const p2 = xarGoAndorPad(al_wrap((depth + 2n)));
+    const pfx = (fn + "(\n" + p1 + xarIndentCont(firstS, p1) + ",\n" + p1 + "func() any {\n" + p2 + "return ");
+    const sfx = ("\n" + p1 + "},\n" + p0 + ")");
+    return xarGoAndorMl(fn, tail(frames), acc, al_wrap((depth + 2n)), cons(pfx, revPfxs), cons(sfx, sfxs));
+  }
+}
+
+/** Fold inner Go `alAnd`/`alOr` frames inline while <= 96 chars with no newline, then assemble in O(N). */
+// local
+/** @param {string} fn @param {string} acc @returns {string} */
+function xarGoAndorFold(fn, frames, acc) {
+  if ((frames === null)) {
+    return acc;
+  } else {
+    const firstS = head(frames);
+    const canIn = (al_bool((al_len(acc) <= 96n)) && al_bool((stringFind(acc, "\n", 0n) < 0n)));
+    const inline = (al_truthy(canIn) ? (fn + "(" + firstS + ", func() any { return " + acc + " })") : "");
+    if ((al_truthy(canIn) && (al_len(inline) <= 96n) && (stringFind(inline, "\n", 0n) < 0n))) {
+      return xarGoAndorFold(fn, tail(frames), inline);
+    } else {
+      return xarGoAndorMl(fn, reverse(frames), acc, 0n, null, null);
+    }
+  }
+}
+
+/** Tail-recursively collect Go `alAnd`/`alOr` operand frames left-to-right up to any static-bool suffix. */
+// local
+/** @param {string} fn @param {bigint} idx @param {bigint} btStart @returns {string} */
+function xarGoAndorCollect(hn, fn, args, env, stbl, idx, btStart, frames) {
+  if ((!pairp(tail(args)))) {
+    return xarGoAndorFold(fn, frames, xarGoRenderExpr(head(args), env, stbl));
+  } else if ((idx >= btStart)) {
+    const vals = xarGoRenderExprList(args, env, stbl, null);
+    const tailS = xarFmtBinChain(vals, (al_equal(hn, "and") ? "&&" : "||"), "\t", 96n);
+    return xarGoAndorFold(fn, frames, tailS);
+  } else {
+    const firstS = xarGoRenderExpr(head(args), env, stbl);
+    return xarGoAndorCollect(hn, fn, tail(args), env, stbl, al_wrap((idx + 1n)), btStart, cons(firstS, frames));
+  }
+}
+
 /** Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise. */
 function xarGoRenderAndor(hn, args, env, stbl) {
-  const n = xarProperListLen(args);
   if ((!pairp(args))) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nil";
     }
-  } else if (((n === 1n) || (!pairp(tail(args))))) {
+  } else if ((!pairp(tail(args)))) {
     return xarGoRenderExpr(head(args), env, stbl);
-  } else if (((n >= 2n) && al_truthy(xarAllStaticBoolP(args, env)))) {
-    const vals = xarGoRenderExprList(args, env, stbl, null);
-    return xarFmtBinChain(vals, (al_equal(hn, "and") ? "&&" : "||"), "\t", 96n);
   } else {
-    const firstS = xarGoRenderExpr(head(args), env, stbl);
-    const restS = xarGoRenderAndor(hn, tail(args), env, stbl);
-    const fn = (al_equal(hn, "and") ? "alAnd" : "alOr");
-    const inline = (fn + "(" + firstS + ", func() any { return " + restS + " })");
-    if (((al_len(inline) <= 96n) && (stringFind(inline, "\n", 0n) < 0n))) {
-      return inline;
-    } else {
-      return (fn + "(\n\t" + xarIndentCont(firstS, "\t") + ",\n\tfunc() any {\n\t\treturn " + xarIndentCont(restS, "\t\t") + "\n\t},\n)");
-    }
+    return xarGoAndorCollect(hn, (al_equal(hn, "and") ? "alAnd" : "alOr"), args, env, stbl, 0n, xarAndorBoolTailStart(args, env, 0n, -1n), null);
   }
 }
 

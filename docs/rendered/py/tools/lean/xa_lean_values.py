@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 188 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 193 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -461,19 +461,86 @@ def xal_wrap_ctor_arg_lists(hd, arg_lists, acc):
     else:
         return xal_wrap_ctor_arg_lists(hd, tail(arg_lists), cons(cons(hd, head(arg_lists)), acc))
 
-# Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
-def xal_emit_match_clauses(clauses, nf, int_vars, tenv, bvars, is_adt):
+# Computes an O(arm)-time Merkle-chained arm digest committing to `cstr`, `bstr`, `rem-len`, and the
+# 128-bit running digest `rh` of the entire remaining fallthrough chain.
+# local
+def xal_arm_digest_merkle(cstr: str, bstr: str, rem_len: int, rh) -> str:
+    rsig = (str(rem_len) + "-" + str(al_at(rh, 0)) + "-" + str(al_at(rh, 1)) + "-" + str(al_at(rh, 2)) + "-" + str(al_at(rh, 3)))
+    h0 = xal_digest_bytes(cstr, 0, al_len(cstr), 2166136261, 2166136287, 2166136243, 2166136301)
+    h1 = xal_digest_bytes(bstr, 0, al_len(bstr), al_at(h0, 0), al_at(h0, 1), al_at(h0, 2), al_at(h0, 3))
+    h2 = xal_digest_bytes(rsig, 0, al_len(rsig), al_at(h1, 0), al_at(h1, 1), al_at(h1, 2), al_at(h1, 3))
+    return (str(al_len(cstr)) + "-" + str(al_len(bstr)) + "-" + str(rem_len) + "-" + str(al_at(h2, 0)) + "-" + str(al_at(h2, 1)) + "-" + str(al_at(h2, 2)) + "-" + str(al_at(h2, 3)))
+
+# Tail-recursively folds <= 64 collected match frames with exact full-fallthrough FNV-1a arm digests.
+# local
+def xal_emit_match_fold_exact(frames, acc: str) -> str:
+    if (frames is None):
+        return acc
+    else:
+        fr = head(frames)
+        kind = al_at(fr, 0)
+        a = al_at(fr, 1)
+        b = al_at(fr, 2)
+        nxt = (xal_match_pat_test(a, b, acc) if al_eq(kind, sym("plain")) else (("(let __xal_ofall := fun (_ : Unit) => " + acc + "; " + a + ")") if al_eq(kind, sym("or-guard")) else (("(let __xal_fall := fun (_ : Unit) => " + acc + "; " + b + ")") if (a is None) else ("(let __xal_fall := fun (_ : Unit) => " + acc + "; " + xal_match_pat_test_as(a, b, acc, "__xal_fall ()") + ")"))))
+        return xal_emit_match_fold_exact(tail(frames), nxt)
+
+# Tail-recursively folds > 64 collected match frames in O(N) time using Merkle-chained digests and one `bytes-concat`.
+# local
+def xal_emit_match_fold_fast(frames, base: str, rem_len: int, rh, pfxs, rev_sfxs) -> str:
+    if (frames is None):
+        return bytes_concat(xal_rev_append(reverse(pfxs), cons(base, reverse(rev_sfxs))))
+    else:
+        fr = head(frames)
+        kind = al_at(fr, 0)
+        a = al_at(fr, 1)
+        b = al_at(fr, 2)
+        ps = ((
+            lambda tag:
+                cons(
+                    ("(if aTruth (aPatTake " + a + " (aUnmodelled \"match:" + tag + "\" __xal_m)) then " + b + " else "),
+                    ")"
+                )
+        )(xal_arm_digest_merkle(a, b, rem_len, rh)) if al_eq(kind, sym("plain")) else (cons("(let __xal_ofall := fun (_ : Unit) => ", ("; " + a + ")")) if al_eq(kind, sym("or-guard")) else (cons("(let __xal_fall := fun (_ : Unit) => ", ("; " + b + ")")) if (a is None) else (
+            lambda tag:
+                cons(
+                    "(let __xal_fall := fun (_ : Unit) => ",
+                    ("; (if aTruth (aPatTake " + a + " (aUnmodelled \"match:" + tag + "\" __xal_m)) then " + b + " else __xal_fall ()))")
+                )
+        )(xal_arm_digest_merkle(a, b, rem_len, rh)))))
+        pfx = head(ps)
+        sfx = tail(ps)
+        nlen = al_wrap((rem_len + al_wrap((al_len(pfx) + al_len(sfx)))))
+        h1 = xal_digest_bytes(pfx, 0, al_len(pfx), al_at(rh, 0), al_at(rh, 1), al_at(rh, 2), al_at(rh, 3))
+        h2 = xal_digest_bytes(sfx, 0, al_len(sfx), al_at(h1, 0), al_at(h1, 1), al_at(h1, 2), al_at(h1, 3))
+        return xal_emit_match_fold_fast(tail(frames), base, nlen, h2, cons(pfx, pfxs), cons(sfx, rev_sfxs))
+
+# Selects exact FNV-1a folding for <= 64 arms and O(N) Merkle-chained folding for wide matches.
+# local
+def xal_emit_match_finish(frames, n_fr: int, base: str) -> str:
+    if (n_fr <= 64):
+        return xal_emit_match_fold_exact(frames, base)
+    else:
+        bh = xal_digest_bytes(base, 0, al_len(base), 2166136261, 2166136287, 2166136243, 2166136301)
+        return xal_emit_match_fold_fast(frames, base, al_len(base), bh, None, None)
+
+# Tail-recursively collects compiled match arm frames in O(1) stack before folding onto the fallthrough base.
+# local
+def xal_emit_match_collect(clauses, nf, int_vars, tenv, bvars, is_adt, n_fr: int, frames) -> str:
     if (clauses is None):
-        return "AVal.nil"
+        return xal_emit_match_finish(frames, n_fr, "AVal.nil")
     else:
         item = head(clauses)
         cl = (al_at(item, 0) if vecp(item) else item)
         from_or = (al_at(item, 1) if vecp(item) else None)
         sr = xal_split_match_clause(cl)
         if (al_at(sr, 0) is None):
-            return xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt)
+            return xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, n_fr, frames)
         elif al_truthy(xal_t18a_clause_p(sr)):
-            return xal_t18a_emit_clause(sr, tail(clauses), nf, int_vars, tenv, bvars, is_adt)
+            if al_eq(al_at(sr, 1), sym("__xt18a_end")):
+                return xal_emit_match_finish(frames, n_fr, "(AVal.err \"Match failure\")")
+            else:
+                pr = xal_t18a_prep_clause(sr, nf, int_vars, tenv, bvars)
+                return xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, al_wrap((n_fr + 1)), cons([sym("guard"), head(pr), tail(pr)], frames))
         else:
             pat = al_at(sr, 1)
             hasg = al_at(sr, 2)
@@ -489,11 +556,12 @@ def xal_emit_match_clauses(clauses, nf, int_vars, tenv, bvars, is_adt):
             if (al_truthy(top_or) or al_truthy(nested_or)):
                 alts = (tail(pat) if al_truthy(top_or) else xal_dist_pat_or(pat, 64))
                 if (alts is None):
-                    return xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt)
+                    return xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, n_fr, frames)
                 elif al_truthy(hasg):
-                    return ("(let __xal_ofall := fun (_ : Unit) => " + xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt) + "; " + xal_emit_or_guard_alts(xal_or_pat_flat_alts(alts, None), guard, body, nf, int_vars, tenv, bvars) + ")")
+                    ob = xal_emit_or_guard_alts(xal_or_pat_flat_alts(alts, None), guard, body, nf, int_vars, tenv, bvars)
+                    return xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, al_wrap((n_fr + 1)), cons([sym("or-guard"), ob, ""], frames))
                 else:
-                    return xal_emit_match_clauses(xal_match_expand_or_tagged_rev(reverse(alts), tail(cl), tail(clauses)), nf, int_vars, tenv, bvars, is_adt)
+                    return xal_emit_match_collect(xal_match_expand_or_tagged_rev(reverse(alts), tail(cl), tail(clauses)), nf, int_vars, tenv, bvars, is_adt, n_fr, frames)
             else:
                 vmap = xal_tenv_vmap(tenv)
                 smap = xal_tenv_smap(tenv)
@@ -514,24 +582,19 @@ def xal_emit_match_clauses(clauses, nf, int_vars, tenv, bvars, is_adt):
                 raw_bstr = xal_emit_progn(body, nf, iv2, tenv, new_bvs)
                 if al_truthy(hasg):
                     gstr = xal_emit_expr(guard, nf, iv2, tenv, new_bvs)
-                    next_str = xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt)
                     gbody = xal_aval_wrap_binds_rev(rbnds, ("(if aTruth " + gstr + " then " + raw_bstr + " else __xal_fall ())"))
-                    return ("(let __xal_fall := fun (_ : Unit) => " + next_str + "; " + (
-                        gbody
-                        if (conds is None)
-                        else (
-                            lambda cstr:
-                                xal_match_pat_test_as(cstr, gbody, next_str, "__xal_fall ()")
-                        )(xal_aval_join_pat_conds(conds))
-                    ) + ")")
+                    cstr = (None if (conds is None) else xal_aval_join_pat_conds(conds))
+                    return xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, al_wrap((n_fr + 1)), cons([sym("guard"), cstr, gbody], frames))
                 else:
                     bstr = xal_aval_wrap_binds_rev(rbnds, raw_bstr)
                     if (conds is None):
-                        return bstr
+                        return xal_emit_match_finish(frames, n_fr, bstr)
                     else:
-                        cstr = xal_aval_join_pat_conds(conds)
-                        rstr = xal_emit_match_clauses(tail(clauses), nf, int_vars, tenv, bvars, is_adt)
-                        return xal_match_pat_test(cstr, bstr, rstr)
+                        return xal_emit_match_collect(tail(clauses), nf, int_vars, tenv, bvars, is_adt, al_wrap((n_fr + 1)), cons([sym("plain"), xal_aval_join_pat_conds(conds), bstr], frames))
+
+# Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
+def xal_emit_match_clauses(clauses, nf, int_vars, tenv, bvars, is_adt):
+    return xal_emit_match_collect(clauses, nf, int_vars, tenv, bvars, is_adt, 0, None)
 
 # Translates a `match` form into Lean, propagating `AVal.err` scrutinees before testing pattern arms.
 def xal_emit_match(scrut, clauses, nf, int_vars, tenv, bvars):

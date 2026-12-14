@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 72 fns, 0 structs | 33 effectful]
+% [Alien pure view (erlang) | 78 fns, 0 structs | 36 effectful]
 % effects: sys-exec=14
 -module(alien_mod).
 -export([xar_st_wave2_typing/1, xar_st_sol_1_shebang_eof/1, xar_st_neon_n23_n24_n25/1, xar_st_t7_types_all_langs/1, xar_st_max_line_len_loop/4, xar_st_readable_multiline/1, xar_st_r17_improper_case_ok/2, xar_st_check_erl_str/2, xar_st_neon_r1_r9/1, xar_st_run_erl/5, xar_st_repeat_a/2, xar_st_neon_r10_r17/1, xar_st_neon_r1_r17/1, xar_st_repeat_byte/3, xar_st_neon_adv_h1_h6/1, xar_st_neon_adv_m1_l2/1, xar_st_neon_adv_extra/1, xar_st_neon_adv_12/1, xar_st_render_all7/2, xar_st_validate_all7/4, xar_st_w8_slash_adt_ok/1, xar_st_w8_slash_mod_ok/2, xar_st_w8_ctor_mangle/1, xar_st_w8_bug_render/1, xar_st_t9a_src/0, xar_st_t9a_rs_src/0, xar_st_t9a_rs_shim/0, xar_st_t9a_py_tail/0, xar_st_t9a_js_tail/0, xar_st_t9a_py_ok/1, xar_st_t9a_js_ok/1, xar_st_t9a_ts_ok/1, xar_st_t9a_rs_ok/1, xar_st_t9a_go_ok/1, xar_st_t9a_erl_ok/1, xar_st_t9a_cpp_extra_src/0, xar_st_t9a_cpp_ok/2, xar_st_t9a_cmp_ok/2, xar_st_t9a_types_all_langs/1, xar_st_cpp_check_one/3, xar_st_cpp/1, xar_st_t9a_fix_src/0, xar_st_t9a_fix_rs_src/0, xar_st_t9a_fix_or_src/0, xar_st_t9a_fix_py_tail/0, xar_st_t9a_fix_js_tail/0, xar_st_t9a_fix_py_ok/1, xar_st_t9a_fix_js_ok/1, xar_st_t9a_fix_ts_ok/1, xar_st_t9a_fix_rs_ok/2, xar_st_t9a_fix_go_ok/1, xar_st_t9a_fix_erl_ok/1, xar_st_t9a_fix_cpp_ok/1, xar_st_t9a_fixes/1, xar_st_cpp_nest_acc/2, xar_st_cpp_regress/1, xar_st_audit_len_nan/1, xar_st_render_esc_inject/1, xar_st_render_malformed/0, xar_st_t9b_src/0]).
@@ -3521,6 +3521,140 @@ xar_st_erl_wide_ok() ->
         false -> nil
     end.
 
+%% Build an N-deep nested `(lambda (a) ...)` fixture tail-recursively.
+% local
+% -spec xar_st_nest_lam(integer(), string()) -> string().
+xar_st_nest_lam(N, Acc) ->
+    case (N =< 0) of
+        true -> ("(def nl (x) " ++ Acc ++ ")\n");
+        false -> xar_st_nest_lam(al_wrap((N - 1)), ("(lambda (a) " ++ Acc ++ ")"))
+    end.
+
+%% Build an N-deep expression-position `if`-`else` chain fixture tail-recursively.
+% local
+% -spec xar_st_nest_if(integer(), string()) -> string().
+xar_st_nest_if(N, Acc) ->
+    case (N =< 0) of
+        true -> ("(def ni (x) (+ 1 " ++ Acc ++ "))\n");
+        false -> xar_st_nest_if(al_wrap((N - 1)), ("(if (= x 1) 1 " ++ Acc ++ ")"))
+    end.
+
+%% Build a wide N-arm expression-position `match` fixture tail-recursively.
+% local
+% -spec xar_st_wide_match_arms(integer(), integer(), xar_strlist()) -> string().
+xar_st_wide_match_arms(I, N, Acc) ->
+    case (I >= N) of
+        true -> bytes_concat(lists:reverse(Acc));
+        false ->
+            xar_st_wide_match_arms(
+                al_wrap((I + 1)),
+                N,
+                al_cons(("(" ++ al_str(I) ++ " " ++ al_str(I) ++ ") "), Acc)
+            )
+    end.
+
+%% Check that wide `and` and `or` sources render cleanly for every language in LANGS.
+% local
+% !caps: !try
+% -spec xar_st_wide_ao_ok(xar_strlist(), string(), any(), string(), any()) -> boolean().
+xar_st_wide_ao_ok(Langs, As, Af, Os, Of) ->
+    case (Langs =:= nil orelse Langs =:= []) of
+        true -> true;
+        false ->
+            L = al_car(Langs),
+            Ra = al_try(fun() -> xar_st_m_rs(As, Af, L, nil) end),
+            Ro = al_try(fun() -> xar_st_m_rs(Os, Of, L, nil) end),
+            case ((al_at(Ra, 0) =:= ok) andalso (al_at(Ro, 0) =:= ok)) of
+                true -> xar_st_wide_ao_ok(al_cdr(Langs), As, Af, Os, Of);
+                false -> nil
+            end
+    end.
+
+%% Check that deep expression-mode `if` chains render cleanly for every language in LANGS.
+% local
+% !caps: !try
+% -spec xar_st_wide_if_ok(xar_strlist(), string(), any()) -> boolean().
+xar_st_wide_if_ok(Langs, Is, Ifm) ->
+    case (Langs =:= nil orelse Langs =:= []) of
+        true -> true;
+        false ->
+            R = al_try(fun() -> xar_st_m_rs(Is, Ifm, al_car(Langs), nil) end),
+            case (al_at(R, 0) =:= ok) of
+                true -> xar_st_wide_if_ok(al_cdr(Langs), Is, Ifm);
+                false -> nil
+            end
+    end.
+
+%% Verify non-Erlang renderers handle deep lambdas (Swift/Kotlin O(N) vs O(2^N)), wide and/or/let*/match,
+%% deep expr-mode if-chains in O(1) stack / O(N) time, and C++20 used `_` parameter naming.
+% local
+% !caps: !try
+% -spec xar_st_wide_deep_ok() -> boolean().
+xar_st_wide_deep_ok() ->
+    Ls = xar_st_nest_lam(100, "x"),
+    Lf = al_cdr(xar_parse_lisp(Ls)),
+    Rsw = al_try(fun() -> xar_st_m_rs(Ls, Lf, "swift", nil) end),
+    Rkt = al_try(fun() -> xar_st_m_rs(Ls, Lf, "kotlin", nil) end),
+    As = ("(def wa (x) (and " ++ xar_st_rep_str("x ", 2000, nil) ++ "))\n"),
+    Af = al_cdr(xar_parse_lisp(As)),
+    Os = ("(def wo (x) (or " ++ xar_st_rep_str("x ", 2000, nil) ++ "))\n"),
+    Of = al_cdr(xar_parse_lisp(Os)),
+    Is = xar_st_nest_if(800, "0"),
+    Ifm = al_cdr(xar_parse_lisp(Is)),
+    Lts = ("(def wl (x) (+ 1 (let* (" ++ xar_st_rep_str("(v x) ", 2000, nil) ++ ") v)))\n"),
+    Ms = ("(def wm (x) (+ 1 (match x " ++ xar_st_wide_match_arms(0, 2000, nil) ++ "(_ 0))))\n"),
+    Us = "(def f (_) (+ _ 1))\n",
+    Ru = al_try(fun() -> xar_st_m_rs(Us, al_cdr(xar_parse_lisp(Us)), "cpp", nil) end),
+    Rlt = al_try(fun() -> xar_st_m_rs(Lts, al_cdr(xar_parse_lisp(Lts)), "py", nil) end),
+    Rm = al_try(fun() -> xar_st_m_rs(Ms, al_cdr(xar_parse_lisp(Ms)), "py", nil) end),
+    AoOk = xar_st_wide_ao_ok(["py", "js", "ts", "rust", "go", "cpp"], As, Af, Os, Of),
+    IfOk = xar_st_wide_if_ok(["py", "js", "ts", "rust"], Is, Ifm),
+    case (al_at(Rsw, 0) =:= ok) of
+        true ->
+            case al_truthy(xar_str_contains_p(al_at(Rsw, 1), "func nl(")) of
+                true ->
+                    case (al_at(Rkt, 0) =:= ok) of
+                        true ->
+                            case al_truthy(xar_str_contains_p(al_at(Rkt, 1), "fun nl(")) of
+                                true ->
+                                    case al_truthy(AoOk) of
+                                        true ->
+                                            case al_truthy(IfOk) of
+                                                true ->
+                                                    case (al_at(Rlt, 0) =:= ok) of
+                                                        true ->
+                                                            case al_truthy(xar_str_contains_p(al_at(Rlt, 1), "def wl(")) of
+                                                                true ->
+                                                                    case (al_at(Rm, 0) =:= ok) of
+                                                                        true ->
+                                                                            case al_truthy(xar_str_contains_p(al_at(Rm, 1), "def wm(")) of
+                                                                                true ->
+                                                                                    case (al_at(Ru, 0) =:= ok) of
+                                                                                        true ->
+                                                                                            xar_str_contains_p(al_at(Ru, 1), "f(auto _)");
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
 % !caps: (!io !try)
 xar_st_render_malformed() ->
     Langs = ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"],
@@ -3673,6 +3807,7 @@ xar_st_render_malformed() ->
         "Match error:"
     ),
     ErlWideOk = xar_st_erl_wide_ok(),
+    WdOk = xar_st_wide_deep_ok(),
     CmpOk = case (al_at(Cr1, 0) =:= ok) of
         true ->
             case (al_car(al_at(Cr1, 1)) =:= Cf1) of
@@ -3695,7 +3830,11 @@ xar_st_render_malformed() ->
                                                                                 true ->
                                                                                     case al_truthy(RecDotOk) of
                                                                                         true ->
-                                                                                            case al_truthy(RecFldOk) of true -> ErlWideOk; false -> nil end;
+                                                                                            case al_truthy(RecFldOk) of
+                                                                                                true ->
+                                                                                                    case al_truthy(ErlWideOk) of true -> WdOk; false -> nil end;
+                                                                                                false -> nil
+                                                                                            end;
                                                                                         false -> nil
                                                                                     end;
                                                                                 false -> nil

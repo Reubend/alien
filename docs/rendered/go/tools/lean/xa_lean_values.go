@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 193 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -739,19 +739,113 @@ func xalWrapCtorArgLists(hd any, argLists any, acc any) any {
 	}
 }
 
-// Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
-func xalEmitMatchClauses(clauses any, nf any, intVars any, tenv any, bvars any, isAdt any) any {
+// Computes an O(arm)-time Merkle-chained arm digest committing to `cstr`, `bstr`, `rem-len`, and the
+// 128-bit running digest `rh` of the entire remaining fallthrough chain.
+// local
+func xalArmDigestMerkle(cstr string, bstr string, remLen int64, rh any) string {
+	rsig := alCat(alStr(remLen), "-", alStr(alAt(rh, 0)), "-", alStr(alAt(rh, 1)), "-", alStr(alAt(rh, 2)), "-", alStr(alAt(rh, 3)))
+	h0 := xalDigestBytes(cstr, 0, alLen(cstr), 2166136261, 2166136287, 2166136243, 2166136301)
+	h1 := xalDigestBytes(bstr, 0, alLen(bstr), alAt(h0, 0), alAt(h0, 1), alAt(h0, 2), alAt(h0, 3))
+	h2 := xalDigestBytes(rsig, 0, alLen(rsig), alAt(h1, 0), alAt(h1, 1), alAt(h1, 2), alAt(h1, 3))
+	return alCat(alStr(alLen(cstr)), "-", alStr(alLen(bstr)), "-", alStr(remLen), "-", alStr(alAt(h2, 0)), "-", alStr(alAt(h2, 1)), "-", alStr(alAt(h2, 2)), "-", alStr(alAt(h2, 3)))
+}
+
+// Tail-recursively folds <= 64 collected match frames with exact full-fallthrough FNV-1a arm digests.
+// local
+func xalEmitMatchFoldExact(frames any, acc string) string {
+	if (frames == nil) {
+		return acc
+	} else {
+		fr := alHead(frames)
+		kind := alAt(fr, 0)
+		a := alAt(fr, 1)
+		b := alAt(fr, 2)
+		nxt := func() any {
+			if alEq(kind, alSym("plain")) {
+				return xalMatchPatTest(a, b, acc)
+			} else if alEq(kind, alSym("or-guard")) {
+				return alCat("(let __xal_ofall := fun (_ : Unit) => ", acc, "; ", a, ")")
+			} else if (a == nil) {
+				return alCat("(let __xal_fall := fun (_ : Unit) => ", acc, "; ", b, ")")
+			} else {
+				return alCat("(let __xal_fall := fun (_ : Unit) => ", acc, "; ", xalMatchPatTestAs(a, b, acc, "__xal_fall ()"), ")")
+			}
+		}()
+		return xalEmitMatchFoldExact(alTail(frames), nxt)
+	}
+}
+
+// Tail-recursively folds > 64 collected match frames in O(N) time using Merkle-chained digests and one `bytes-concat`.
+// local
+func xalEmitMatchFoldFast(frames any, base string, remLen int64, rh any, pfxs any, revSfxs any) string {
+	if (frames == nil) {
+		return bytesConcat(xalRevAppend(reverse(pfxs), alCons(base, reverse(revSfxs))))
+	} else {
+		fr := alHead(frames)
+		kind := alAt(fr, 0)
+		a := alAt(fr, 1)
+		b := alAt(fr, 2)
+		ps := func() any {
+			if alEq(kind, alSym("plain")) {
+				tag := xalArmDigestMerkle(a, b, remLen, rh)
+				return alCons(alCat("(if aTruth (aPatTake ", a, " (aUnmodelled \"match:", tag, "\" __xal_m)) then ", b, " else "), ")")
+			} else if alEq(kind, alSym("or-guard")) {
+				return alCons("(let __xal_ofall := fun (_ : Unit) => ", alCat("; ", a, ")"))
+			} else if (a == nil) {
+				return alCons("(let __xal_fall := fun (_ : Unit) => ", alCat("; ", b, ")"))
+			} else {
+				tag := xalArmDigestMerkle(a, b, remLen, rh)
+				return alCons("(let __xal_fall := fun (_ : Unit) => ", alCat("; (if aTruth (aPatTake ", a, " (aUnmodelled \"match:", tag, "\" __xal_m)) then ", b, " else __xal_fall ()))"))
+			}
+		}()
+		pfx := alHead(ps)
+		sfx := alTail(ps)
+		nlen := alWrap((remLen + alWrap((alLen(pfx) + alLen(sfx)))))
+		h1 := xalDigestBytes(pfx, 0, alLen(pfx), alAt(rh, 0), alAt(rh, 1), alAt(rh, 2), alAt(rh, 3))
+		h2 := xalDigestBytes(sfx, 0, alLen(sfx), alAt(h1, 0), alAt(h1, 1), alAt(h1, 2), alAt(h1, 3))
+		return xalEmitMatchFoldFast(alTail(frames), base, nlen, h2, alCons(pfx, pfxs), alCons(sfx, revSfxs))
+	}
+}
+
+// Selects exact FNV-1a folding for <= 64 arms and O(N) Merkle-chained folding for wide matches.
+// local
+func xalEmitMatchFinish(frames any, nFr int64, base string) string {
+	if (nFr <= 64) {
+		return xalEmitMatchFoldExact(frames, base)
+	} else {
+		bh := xalDigestBytes(base, 0, alLen(base), 2166136261, 2166136287, 2166136243, 2166136301)
+		return xalEmitMatchFoldFast(frames, base, alLen(base), bh, nil, nil)
+	}
+}
+
+// Tail-recursively collects compiled match arm frames in O(1) stack before folding onto the fallthrough base.
+// local
+func xalEmitMatchCollect(clauses any, nf any, intVars any, tenv any, bvars any, isAdt any, nFr int64, frames any) string {
 	if (clauses == nil) {
-		return "AVal.nil"
+		return xalEmitMatchFinish(frames, nFr, "AVal.nil")
 	} else {
 		item := alHead(clauses)
 		cl := func() any { if vecp(item) { return alAt(item, 0) }; return item }()
 		fromOr := func() any { if vecp(item) { return alAt(item, 1) }; return nil }()
 		sr := xalSplitMatchClause(cl)
 		if (alAt(sr, 0) == nil) {
-			return xalEmitMatchClauses(alTail(clauses), nf, intVars, tenv, bvars, isAdt)
+			return xalEmitMatchCollect(alTail(clauses), nf, intVars, tenv, bvars, isAdt, nFr, frames)
 		} else if alTruthy(xalT18aClauseP(sr)) {
-			return xalT18aEmitClause(sr, alTail(clauses), nf, intVars, tenv, bvars, isAdt)
+			if alEq(alAt(sr, 1), alSym("__xt18a_end")) {
+				return xalEmitMatchFinish(frames, nFr, "(AVal.err \"Match failure\")")
+			} else {
+				pr := xalT18aPrepClause(sr, nf, intVars, tenv, bvars)
+				return xalEmitMatchCollect(
+					alTail(clauses),
+					nf,
+					intVars,
+					tenv,
+					bvars,
+					isAdt,
+					alWrap((nFr + 1)),
+					alCons([]any{alSym("guard"), alHead(pr), alTail(pr)}, frames),
+				)
+			}
 		} else {
 			pat := alAt(sr, 1)
 			hasg := alAt(sr, 2)
@@ -768,17 +862,29 @@ func xalEmitMatchClauses(clauses any, nf any, intVars any, tenv any, bvars any, 
 			if (alTruthy(topOr) || alTruthy(nestedOr)) {
 				alts := func() any { if alTruthy(topOr) { return alTail(pat) }; return xalDistPatOr(pat, 64) }()
 				if (alts == nil) {
-					return xalEmitMatchClauses(alTail(clauses), nf, intVars, tenv, bvars, isAdt)
+					return xalEmitMatchCollect(alTail(clauses), nf, intVars, tenv, bvars, isAdt, nFr, frames)
 				} else if alTruthy(hasg) {
-					return alCat("(let __xal_ofall := fun (_ : Unit) => ", xalEmitMatchClauses(alTail(clauses), nf, intVars, tenv, bvars, isAdt), "; ", xalEmitOrGuardAlts(xalOrPatFlatAlts(alts, nil), guard, body, nf, intVars, tenv, bvars), ")")
+					ob := xalEmitOrGuardAlts(xalOrPatFlatAlts(alts, nil), guard, body, nf, intVars, tenv, bvars)
+					return xalEmitMatchCollect(
+						alTail(clauses),
+						nf,
+						intVars,
+						tenv,
+						bvars,
+						isAdt,
+						alWrap((nFr + 1)),
+						alCons([]any{alSym("or-guard"), ob, ""}, frames),
+					)
 				} else {
-					return xalEmitMatchClauses(
+					return xalEmitMatchCollect(
 						xalMatchExpandOrTaggedRev(reverse(alts), alTail(cl), alTail(clauses)),
 						nf,
 						intVars,
 						tenv,
 						bvars,
 						isAdt,
+						nFr,
+						frames,
 					)
 				}
 			} else {
@@ -803,32 +909,46 @@ func xalEmitMatchClauses(clauses any, nf any, intVars any, tenv any, bvars any, 
 				rawBstr := xalEmitProgn(body, nf, iv2, tenv, newBvs)
 				if alTruthy(hasg) {
 					gstr := xalEmitExpr(guard, nf, iv2, tenv, newBvs)
-					nextStr := xalEmitMatchClauses(alTail(clauses), nf, intVars, tenv, bvars, isAdt)
 					gbody := xalAvalWrapBindsRev(
 						rbnds,
 						alCat("(if aTruth ", gstr, " then ", rawBstr, " else __xal_fall ())"),
 					)
-					return alCat("(let __xal_fall := fun (_ : Unit) => ", nextStr, "; ", func() any {
-						if (conds == nil) {
-							return gbody
-						} else {
-							cstr := xalAvalJoinPatConds(conds)
-							return xalMatchPatTestAs(cstr, gbody, nextStr, "__xal_fall ()")
-						}
-					}(), ")")
+					cstr := func() any { if (conds == nil) { return nil }; return xalAvalJoinPatConds(conds) }()
+					return xalEmitMatchCollect(
+						alTail(clauses),
+						nf,
+						intVars,
+						tenv,
+						bvars,
+						isAdt,
+						alWrap((nFr + 1)),
+						alCons([]any{alSym("guard"), cstr, gbody}, frames),
+					)
 				} else {
 					bstr := xalAvalWrapBindsRev(rbnds, rawBstr)
 					if (conds == nil) {
-						return bstr
+						return xalEmitMatchFinish(frames, nFr, bstr)
 					} else {
-						cstr := xalAvalJoinPatConds(conds)
-						rstr := xalEmitMatchClauses(alTail(clauses), nf, intVars, tenv, bvars, isAdt)
-						return xalMatchPatTest(cstr, bstr, rstr)
+						return xalEmitMatchCollect(
+							alTail(clauses),
+							nf,
+							intVars,
+							tenv,
+							bvars,
+							isAdt,
+							alWrap((nFr + 1)),
+							alCons([]any{alSym("plain"), xalAvalJoinPatConds(conds), bstr}, frames),
+						)
 					}
 				}
 			}
 		}
 	}
+}
+
+// Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
+func xalEmitMatchClauses(clauses any, nf any, intVars any, tenv any, bvars any, isAdt any) any {
+	return xalEmitMatchCollect(clauses, nf, intVars, tenv, bvars, isAdt, 0, nil)
 }
 
 // Translates a `match` form into Lean, propagating `AVal.err` scrutinees before testing pattern arms.

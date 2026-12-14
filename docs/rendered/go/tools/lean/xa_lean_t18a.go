@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 87 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1629,6 +1629,33 @@ func xalT18aTypedClsP(cls any) bool {
 	}
 }
 
+// Prepare a T18a default-carrying match arm as `(cons cond-str-or-nil arm-body)` without recursing on REST.
+func xalT18aPrepClause(sr any, nf any, intVars any, tenv any, bvars any) any {
+	pat := alAt(sr, 1)
+	guard := alAt(sr, 3)
+	ds := alTail(alHead(alTail(guard)))
+	g := nth(2, guard)
+	body := func() any { if (alAt(sr, 4) == nil) { return []any{nil} }; return alAt(sr, 4) }()
+	vmap := xalTenvVmap(tenv)
+	smap := xalTenvSmap(tenv)
+	conds := reverse(xalAvalPatConds(pat, "__xal_m", vmap, smap, nil))
+	bres := xalAvalPatBinds(pat, "__xal_m", vmap, smap, nil, nil)
+	newBvs := xalAppendFast(alTail(bres), bvars)
+	iv2 := xalRemoveSyms(alTail(bres), intVars)
+	raw := xalEmitProgn(body, nf, iv2, tenv, newBvs)
+	inner := func() any { if alEq(g, true) { return raw }; return alCat("(if aTruth ", xalEmitExpr(g, nf, iv2, tenv, newBvs), " then ", raw, " else __xal_fall ())") }()
+	arm := xalT18aWrapDflts(
+		xalT18aDfltPresence(pat, "__xal_m", vmap, smap, nil),
+		ds,
+		xalAvalWrapBindsRev(alHead(bres), inner),
+		nf,
+		intVars,
+		tenv,
+		bvars,
+	)
+	return alCons(func() any { if (conds == nil) { return nil }; return xalAvalJoinPatConds(conds) }(), arm)
+}
+
 // Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
 // pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
 // default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
@@ -1636,30 +1663,11 @@ func xalT18aEmitClause(sr any, rest any, nf any, intVars any, tenv any, bvars an
 	if alEq(alAt(sr, 1), alSym("__xt18a_end")) {
 		return "(AVal.err \"Match failure\")"
 	} else {
-		pat := alAt(sr, 1)
-		guard := alAt(sr, 3)
-		ds := alTail(alHead(alTail(guard)))
-		g := nth(2, guard)
-		body := func() any { if (alAt(sr, 4) == nil) { return []any{nil} }; return alAt(sr, 4) }()
-		vmap := xalTenvVmap(tenv)
-		smap := xalTenvSmap(tenv)
-		conds := reverse(xalAvalPatConds(pat, "__xal_m", vmap, smap, nil))
-		bres := xalAvalPatBinds(pat, "__xal_m", vmap, smap, nil, nil)
-		newBvs := xalAppendFast(alTail(bres), bvars)
-		iv2 := xalRemoveSyms(alTail(bres), intVars)
-		raw := xalEmitProgn(body, nf, iv2, tenv, newBvs)
-		inner := func() any { if alEq(g, true) { return raw }; return alCat("(if aTruth ", xalEmitExpr(g, nf, iv2, tenv, newBvs), " then ", raw, " else __xal_fall ())") }()
-		arm := xalT18aWrapDflts(
-			xalT18aDfltPresence(pat, "__xal_m", vmap, smap, nil),
-			ds,
-			xalAvalWrapBindsRev(alHead(bres), inner),
-			nf,
-			intVars,
-			tenv,
-			bvars,
-		)
+		pr := xalT18aPrepClause(sr, nf, intVars, tenv, bvars)
+		cstr := alHead(pr)
+		arm := alTail(pr)
 		nextStr := xalEmitMatchClauses(rest, nf, intVars, tenv, bvars, isAdt)
-		return alCat("(let __xal_fall := fun (_ : Unit) => ", nextStr, "; ", func() any { if (conds == nil) { return arm }; return xalMatchPatTestAs(xalAvalJoinPatConds(conds), arm, nextStr, "__xal_fall ()") }(), ")")
+		return alCat("(let __xal_fall := fun (_ : Unit) => ", nextStr, "; ", func() any { if (cstr == nil) { return arm }; return xalMatchPatTestAs(cstr, arm, nextStr, "__xal_fall ()") }(), ")")
 	}
 }
 

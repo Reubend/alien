@@ -2729,77 +2729,81 @@ xal_run_self_test_suites(LeanBin, TmpDir, Njobs, Threads) ->
             K37 = xal_st_finish_t21a(LeanBin, TmpDir, P37, ResMap, true),
             al_cons(case al_truthy(xal_st_callgraph_cycles()) of
     true ->
-        case al_truthy(K1) of
+        case al_truthy(xal_st_wide_match()) of
             true ->
-                case al_truthy(K2) of
+                case al_truthy(K1) of
                     true ->
-                        case al_truthy(K3) of
+                        case al_truthy(K2) of
                             true ->
-                                case al_truthy(K4) of
+                                case al_truthy(K3) of
                                     true ->
-                                        case al_truthy(K5) of
+                                        case al_truthy(K4) of
                                             true ->
-                                                case al_truthy(K6) of
+                                                case al_truthy(K5) of
                                                     true ->
-                                                        case al_truthy(K7) of
+                                                        case al_truthy(K6) of
                                                             true ->
-                                                                case al_truthy(K8) of
+                                                                case al_truthy(K7) of
                                                                     true ->
-                                                                        case al_truthy(K9) of
+                                                                        case al_truthy(K8) of
                                                                             true ->
-                                                                                case al_truthy(K10) of
+                                                                                case al_truthy(K9) of
                                                                                     true ->
-                                                                                        case al_truthy(K11) of
+                                                                                        case al_truthy(K10) of
                                                                                             true ->
-                                                                                                case al_truthy(K12) of
+                                                                                                case al_truthy(K11) of
                                                                                                     true ->
-                                                                                                        case al_truthy(K13) of
+                                                                                                        case al_truthy(K12) of
                                                                                                             true ->
-                                                                                                                case al_truthy(K14) of
+                                                                                                                case al_truthy(K13) of
                                                                                                                     true ->
-                                                                                                                        case al_truthy(K15) of
+                                                                                                                        case al_truthy(K14) of
                                                                                                                             true ->
-                                                                                                                                case al_truthy(K16) of
+                                                                                                                                case al_truthy(K15) of
                                                                                                                                     true ->
-                                                                                                                                        case al_truthy(K17) of
+                                                                                                                                        case al_truthy(K16) of
                                                                                                                                             true ->
-                                                                                                                                                case al_truthy(K18) of
+                                                                                                                                                case al_truthy(K17) of
                                                                                                                                                     true ->
-                                                                                                                                                        case al_truthy(K19) of
+                                                                                                                                                        case al_truthy(K18) of
                                                                                                                                                             true ->
-                                                                                                                                                                case al_truthy(K20) of
+                                                                                                                                                                case al_truthy(K19) of
                                                                                                                                                                     true ->
-                                                                                                                                                                        case al_truthy(K21) of
+                                                                                                                                                                        case al_truthy(K20) of
                                                                                                                                                                             true ->
-                                                                                                                                                                                case al_truthy(K22) of
+                                                                                                                                                                                case al_truthy(K21) of
                                                                                                                                                                                     true ->
-                                                                                                                                                                                        case al_truthy(K23) of
+                                                                                                                                                                                        case al_truthy(K22) of
                                                                                                                                                                                             true ->
-                                                                                                                                                                                                case al_truthy(K24) of
+                                                                                                                                                                                                case al_truthy(K23) of
                                                                                                                                                                                                     true ->
-                                                                                                                                                                                                        case al_truthy(K25) of
+                                                                                                                                                                                                        case al_truthy(K24) of
                                                                                                                                                                                                             true ->
-                                                                                                                                                                                                                case al_truthy(K26) of
+                                                                                                                                                                                                                case al_truthy(K25) of
                                                                                                                                                                                                                     true ->
-                                                                                                                                                                                                                        case al_truthy(K27) of
+                                                                                                                                                                                                                        case al_truthy(K26) of
                                                                                                                                                                                                                             true ->
-                                                                                                                                                                                                                                case al_truthy(K28) of
+                                                                                                                                                                                                                                case al_truthy(K27) of
                                                                                                                                                                                                                                     true ->
-                                                                                                                                                                                                                                        case al_truthy(K29) of
+                                                                                                                                                                                                                                        case al_truthy(K28) of
                                                                                                                                                                                                                                             true ->
-                                                                                                                                                                                                                                                case al_truthy(K30) of
+                                                                                                                                                                                                                                                case al_truthy(K29) of
                                                                                                                                                                                                                                                     true ->
-                                                                                                                                                                                                                                                        case al_truthy(K31) of
+                                                                                                                                                                                                                                                        case al_truthy(K30) of
                                                                                                                                                                                                                                                             true ->
-                                                                                                                                                                                                                                                                case al_truthy(K32) of
+                                                                                                                                                                                                                                                                case al_truthy(K31) of
                                                                                                                                                                                                                                                                     true ->
-                                                                                                                                                                                                                                                                        case al_truthy(K33) of
+                                                                                                                                                                                                                                                                        case al_truthy(K32) of
                                                                                                                                                                                                                                                                             true ->
-                                                                                                                                                                                                                                                                                case al_truthy(K34) of
+                                                                                                                                                                                                                                                                                case al_truthy(K33) of
                                                                                                                                                                                                                                                                                     true ->
-                                                                                                                                                                                                                                                                                        case al_truthy(K35) of
+                                                                                                                                                                                                                                                                                        case al_truthy(K34) of
                                                                                                                                                                                                                                                                                             true ->
-                                                                                                                                                                                                                                                                                                case al_truthy(K36) of true -> K37; false -> nil end;
+                                                                                                                                                                                                                                                                                                case al_truthy(K35) of
+                                                                                                                                                                                                                                                                                                    true ->
+                                                                                                                                                                                                                                                                                                        case al_truthy(K36) of true -> K37; false -> nil end;
+                                                                                                                                                                                                                                                                                                    false -> nil
+                                                                                                                                                                                                                                                                                                end;
                                                                                                                                                                                                                                                                                             false -> nil
                                                                                                                                                                                                                                                                                         end;
                                                                                                                                                                                                                                                                                     false -> nil

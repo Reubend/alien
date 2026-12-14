@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 86 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 87 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xal_t18a_bform_p/1, xal_t18a_desugar/1, xal_t18a_new_pat_p/1, xal_t18a_pat_p/1, xal_t18a_ty_test/4, xal_t18a_pat_conds/5, xal_t18a_pat_binds/6, xal_t18a_dg_p/1, xal_t18a_clause_p/1, xal_t18a_typed_cls_p/1, xal_t18a_emit_clause/7, xal_t18a_expr_head_p/1]).
+-export([xal_t18a_bform_p/1, xal_t18a_desugar/1, xal_t18a_new_pat_p/1, xal_t18a_pat_p/1, xal_t18a_ty_test/4, xal_t18a_pat_conds/5, xal_t18a_pat_binds/6, xal_t18a_dg_p/1, xal_t18a_clause_p/1, xal_t18a_typed_cls_p/1, xal_t18a_prep_clause/5, xal_t18a_emit_clause/7, xal_t18a_expr_head_p/1]).
 
 %% A bindable name: a symbol other than nil and t.
 % local
@@ -1516,6 +1516,41 @@ xal_t18a_typed_cls_p(Cls) ->
         end
     end.
 
+%% Prepare a T18a default-carrying match arm as `(cons cond-str-or-nil arm-body)` without recursing on REST.
+xal_t18a_prep_clause(Sr, Nf, IntVars, Tenv, Bvars) ->
+    Pat = al_at(Sr, 1),
+    Guard = al_at(Sr, 3),
+    Ds = al_cdr(al_car(al_cdr(Guard))),
+    G = al_nth(2, Guard),
+    Body = case al_null(al_at(Sr, 4)) of
+        true -> [nil];
+        false -> al_at(Sr, 4)
+    end,
+    Vmap = xal_tenv_vmap(Tenv),
+    Smap = xal_tenv_smap(Tenv),
+    Conds = lists:reverse(xal_aval_pat_conds(Pat, "__xal_m", Vmap, Smap, nil)),
+    Bres = xal_aval_pat_binds(Pat, "__xal_m", Vmap, Smap, nil, nil),
+    NewBvs = xal_append_fast(al_cdr(Bres), Bvars),
+    Iv2 = xal_remove_syms(al_cdr(Bres), IntVars),
+    Raw = xal_emit_progn(Body, Nf, Iv2, Tenv, NewBvs),
+    Inner = case (G =:= true) of
+        true -> Raw;
+        false -> ("(if aTruth " ++ xal_emit_expr(G, Nf, Iv2, Tenv, NewBvs) ++ " then " ++ Raw ++ " else __xal_fall ())")
+    end,
+    Arm = xal_t18a_wrap_dflts(
+        xal_t18a_dflt_presence(Pat, "__xal_m", Vmap, Smap, nil),
+        Ds,
+        xal_aval_wrap_binds_rev(al_car(Bres), Inner),
+        Nf,
+        IntVars,
+        Tenv,
+        Bvars
+    ),
+    al_cons(case (Conds =:= nil orelse Conds =:= []) of
+    true -> nil;
+    false -> xal_aval_join_pat_conds(Conds)
+end, Arm).
+
 %% Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
 %% pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
 %% default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
@@ -1523,38 +1558,13 @@ xal_t18a_emit_clause(Sr, Rest, Nf, IntVars, Tenv, Bvars, IsAdt) ->
     case (al_at(Sr, 1) =:= '__xt18a_end') of
         true -> "(AVal.err \"Match failure\")";
         false ->
-            Pat = al_at(Sr, 1),
-            Guard = al_at(Sr, 3),
-            Ds = al_cdr(al_car(al_cdr(Guard))),
-            G = al_nth(2, Guard),
-            Body = case al_null(al_at(Sr, 4)) of
-                true -> [nil];
-                false -> al_at(Sr, 4)
-            end,
-            Vmap = xal_tenv_vmap(Tenv),
-            Smap = xal_tenv_smap(Tenv),
-            Conds = lists:reverse(xal_aval_pat_conds(Pat, "__xal_m", Vmap, Smap, nil)),
-            Bres = xal_aval_pat_binds(Pat, "__xal_m", Vmap, Smap, nil, nil),
-            NewBvs = xal_append_fast(al_cdr(Bres), Bvars),
-            Iv2 = xal_remove_syms(al_cdr(Bres), IntVars),
-            Raw = xal_emit_progn(Body, Nf, Iv2, Tenv, NewBvs),
-            Inner = case (G =:= true) of
-                true -> Raw;
-                false -> ("(if aTruth " ++ xal_emit_expr(G, Nf, Iv2, Tenv, NewBvs) ++ " then " ++ Raw ++ " else __xal_fall ())")
-            end,
-            Arm = xal_t18a_wrap_dflts(
-                xal_t18a_dflt_presence(Pat, "__xal_m", Vmap, Smap, nil),
-                Ds,
-                xal_aval_wrap_binds_rev(al_car(Bres), Inner),
-                Nf,
-                IntVars,
-                Tenv,
-                Bvars
-            ),
+            Pr = xal_t18a_prep_clause(Sr, Nf, IntVars, Tenv, Bvars),
+            Cstr = al_car(Pr),
+            Arm = al_cdr(Pr),
             NextStr = xal_emit_match_clauses(Rest, Nf, IntVars, Tenv, Bvars, IsAdt),
-            ("(let __xal_fall := fun (_ : Unit) => " ++ NextStr ++ "; " ++ case (Conds =:= nil orelse Conds =:= []) of
+            ("(let __xal_fall := fun (_ : Unit) => " ++ NextStr ++ "; " ++ case (Cstr =:= nil orelse Cstr =:= []) of
     true -> Arm;
-    false -> xal_match_pat_test_as(xal_aval_join_pat_conds(Conds), Arm, NextStr, "__xal_fall ()")
+    false -> xal_match_pat_test_as(Cstr, Arm, NextStr, "__xal_fall ()")
 end ++ ")")
     end.
 

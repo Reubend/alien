@@ -1684,7 +1684,8 @@ pub fn xar_cpp_fmt_params_def_loop(pnames: Val, ptypes: Val, raws: Val, has_rest
         let rest_ty = (if (ty.is_none() || (ty == "auto")) { "AlVal" } else { ty });
         let is_unused = ((!(nm == "_")) && ((!used_syms.is_none()) && (!used_syms.contains_key(raw))));
         let mu = (if al_truthy(&(is_unused)) { "[[maybe_unused]] " } else { "" });
-        let entry = (if (al_truthy(&(has_rest)) && al_truthy(&(is_last))) { concat((if (nm == "_") { "" } else { mu }), "const std::vector<", rest_ty, ">&", (if (nm == "_") { "" } else { concat(" ", nm) })) } else { (if (nm == "_") { ty } else { concat(mu, ty, " ", nm) }) });
+        let elide_wild = ((nm == "_") && (used_syms.is_none() || (!used_syms.contains_key(raw))));
+        let entry = (if (al_truthy(&(has_rest)) && al_truthy(&(is_last))) { concat((if al_truthy(&(elide_wild)) { "" } else { mu }), "const std::vector<", rest_ty, ">&", (if al_truthy(&(elide_wild)) { "" } else { concat(" ", nm) })) } else { (if al_truthy(&(elide_wild)) { ty } else { concat(mu, ty, " ", nm) }) });
         xar_cpp_fmt_params_def_loop(tail(pnames), tail(ptypes), rem_r, has_rest, used_syms, cons(entry, acc))
     }
 }

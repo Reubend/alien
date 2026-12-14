@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 86 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -137,9 +137,10 @@ pub fn xar_go_tabs_loop(n: Val, acc: Val) -> Val {
     }
 }
 
-/// Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6.
+/// Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6 and capping at 256 tabs.
 pub fn xar_go_indent(lvl: Val) -> Val {
-    match lvl {
+    let clvl = (if (lvl > 256) { 256 } else { lvl });
+    match clvl {
         0 => {
             ""
         }
@@ -162,7 +163,7 @@ pub fn xar_go_indent(lvl: Val) -> Val {
             "\t\t\t\t\t\t"
         }
         _ => {
-            xar_go_tabs_loop(lvl, None)
+            xar_go_tabs_loop(clvl, None)
         }
     }
 }
@@ -1181,30 +1182,77 @@ pub fn xar_go_render_cond(expr: Val, env: Val, stbl: Val) -> Val {
     }
 }
 
+/// Return capped Go tab indentation (<= 200 tabs) for chained `alAnd`/`alOr` assembly.
+// local
+fn xar_go_andor_pad(depth: i64) -> String {
+    xar_go_indent((if (depth > 200) { 200 } else { depth }))
+}
+
+/// Assemble outer multiline Go `alAnd`/`alOr` frames in O(N) with a single `bytes-concat`.
+// local
+fn xar_go_andor_ml(fn_: String, frames: Val, acc: String, depth: i64, rev_pfxs: XarStrlist, sfxs: XarStrlist) -> String {
+    if frames.is_none() {
+        let mid = xar_indent_cont(acc, xar_go_andor_pad(depth));
+        bytes_concat(xar_chain_rev_append(rev_pfxs, cons(mid, sfxs)))
+    } else {
+        let first_s = head(frames);
+        let p0 = xar_go_andor_pad(depth);
+        let p1 = xar_go_andor_pad(al_wrap((depth + 1)));
+        let p2 = xar_go_andor_pad(al_wrap((depth + 2)));
+        let pfx = concat(fn_, "(\n", p1, xar_indent_cont(first_s, p1), ",\n", p1, "func() any {\n", p2, "return ");
+        let sfx = concat("\n", p1, "},\n", p0, ")");
+        xar_go_andor_ml(fn_, tail(frames), acc, al_wrap((depth + 2)), cons(pfx, rev_pfxs), cons(sfx, sfxs))
+    }
+}
+
+/// Fold inner Go `alAnd`/`alOr` frames inline while <= 96 chars with no newline, then assemble in O(N).
+// local
+fn xar_go_andor_fold(fn_: String, frames: Val, acc: String) -> String {
+    if frames.is_none() {
+        acc
+    } else {
+        let first_s = head(frames);
+        let can_in = ((acc.len() <= 96) && (string_find(acc, "\n", 0) < 0));
+        let inline = if al_truthy(&(can_in)) {
+            concat(fn_, "(", first_s, ", func() any { return ", acc, " })")
+        } else {
+            ""
+        };
+        if (al_truthy(&(can_in)) && (inline.len() <= 96) && (string_find(inline, "\n", 0) < 0)) {
+            xar_go_andor_fold(fn_, tail(frames), inline)
+        } else {
+            xar_go_andor_ml(fn_, reverse(frames), acc, 0, None, None)
+        }
+    }
+}
+
+/// Tail-recursively collect Go `alAnd`/`alOr` operand frames left-to-right up to any static-bool suffix.
+// local
+fn xar_go_andor_collect(hn: Val, fn_: String, args: Val, env: Val, stbl: Val, idx: i64, bt_start: i64, frames: Val) -> String {
+    if (!pairp(tail(args))) {
+        xar_go_andor_fold(fn_, frames, xar_go_render_expr(head(args), env, stbl))
+    } else if (idx >= bt_start) {
+        let vals = xar_go_render_expr_list(args, env, stbl, None);
+        let tail_s = xar_fmt_bin_chain(vals, (if (hn == "and") { "&&" } else { "||" }), "\t", 96);
+        xar_go_andor_fold(fn_, frames, tail_s)
+    } else {
+        let first_s = xar_go_render_expr(head(args), env, stbl);
+        xar_go_andor_collect(hn, fn_, tail(args), env, stbl, al_wrap((idx + 1)), bt_start, cons(first_s, frames))
+    }
+}
+
 /// Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 pub fn xar_go_render_andor(hn: Val, args: Val, env: Val, stbl: Val) -> Val {
-    let n = xar_proper_list_len(args);
     if (!pairp(args)) {
         if (hn == "and") {
             "true"
         } else {
             "nil"
         }
-    } else if ((n == 1) || (!pairp(tail(args)))) {
+    } else if (!pairp(tail(args))) {
         xar_go_render_expr(head(args), env, stbl)
-    } else if ((n >= 2) && al_truthy(&(xar_all_static_bool_p(args, env)))) {
-        let vals = xar_go_render_expr_list(args, env, stbl, None);
-        xar_fmt_bin_chain(vals, (if (hn == "and") { "&&" } else { "||" }), "\t", 96)
     } else {
-        let first_s = xar_go_render_expr(head(args), env, stbl);
-        let rest_s = xar_go_render_andor(hn, tail(args), env, stbl);
-        let fn_ = (if (hn == "and") { "alAnd" } else { "alOr" });
-        let inline = concat(fn_, "(", first_s, ", func() any { return ", rest_s, " })");
-        if ((inline.len() <= 96) && (string_find(inline, "\n", 0) < 0)) {
-            inline
-        } else {
-            concat(fn_, "(\n\t", xar_indent_cont(first_s, "\t"), ",\n\tfunc() any {\n\t\treturn ", xar_indent_cont(rest_s, "\t\t"), "\n\t},\n)")
-        }
+        xar_go_andor_collect(hn, (if (hn == "and") { "alAnd" } else { "alOr" }), args, env, stbl, 0, xar_andor_bool_tail_start(args, env, 0, -1), None)
     }
 }
 

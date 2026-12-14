@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 147 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 152 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -47,6 +47,11 @@ function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROX
   if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
+function al_vec_ref(v: any, i: any): any { // negative i counts from the end; out of range is an error
+  const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
+  if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
+  return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
+}
 function al_map_get_or(m: any, k: any, d: any): any { // preserves nil values when key is present
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
   return m.has(k) ? m.get(k) : d;
@@ -69,9 +74,10 @@ export function xarCppSpacesLoop(n: unknown, acc: unknown): unknown {
   }
 }
 
-/** Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8. */
+/** Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8 and capping at 256 levels. */
 export function xarCppIndent(lvl: unknown): unknown {
-  switch (lvl) {
+  const clvl = ((lvl > 256n) ? 256n : lvl);
+  switch (clvl) {
     case 0n:
     {
       return "";
@@ -110,7 +116,7 @@ export function xarCppIndent(lvl: unknown): unknown {
     }
     default:
     {
-      return xarCppSpacesLoop(lvl, null);
+      return xarCppSpacesLoop(clvl, null);
     }
   }
 }
@@ -2197,32 +2203,97 @@ export function xarCppRenderCond(expr: unknown, env: unknown, stbl: unknown): un
   }
 }
 
+/** Return capped C++20 2-space indentation (<= 200 levels) for chained `al_and`/`al_or` assembly. */
+// local
+function xarCppAndorPad(depth: bigint): string {
+  return xarCppIndent(((depth > 200n) ? 200n : depth));
+}
+
+/** Find the index right after the last non-static-bool operand for C++20 `and`/`or` (O(N), tail-recursive). */
+// local
+function xarCppAndorBtStart(xs: unknown, env: unknown, stbl: unknown, idx: bigint, lastNb: bigint): bigint {
+  if ((!pairp(xs))) {
+    return al_wrap((lastNb + 1n));
+  } else {
+    const nxt = (al_truthy(xarCppStaticBoolP(head(xs), env, stbl)) ? lastNb : idx);
+    return xarCppAndorBtStart(tail(xs), env, stbl, al_wrap((idx + 1n)), nxt);
+  }
+}
+
+/** Assemble outer multiline C++20 `al_and`/`al_or` frames in O(N) with a single `bytes-concat`. */
+// local
+function xarCppAndorMl(fn: string, frames: unknown, acc: string, depth: bigint, revPfxs: XarStrlist, sfxs: XarStrlist): string {
+  if ((frames === null)) {
+    const mid = xarIndentCont(acc, xarCppAndorPad(depth));
+    return bytesConcat(xarChainRevAppend(revPfxs, cons(mid, sfxs)));
+  } else {
+    const fr = head(frames);
+    const firstS = al_vec_ref(fr, 0n);
+    const cap = al_vec_ref(fr, 1n);
+    const p0 = xarCppAndorPad(depth);
+    const p1 = xarCppAndorPad(al_wrap((depth + 1n)));
+    const p2 = xarCppAndorPad(al_wrap((depth + 2n)));
+    const pfx = (fn + "(\n" + p1 + xarIndentCont(firstS, p1) + ",\n" + p1 + cap + "() -> AlVal {\n" + p2 + "return ");
+    const sfx = (";\n" + p1 + "}\n" + p0 + ")");
+    return xarCppAndorMl(fn, tail(frames), acc, al_wrap((depth + 2n)), cons(pfx, revPfxs), cons(sfx, sfxs));
+  }
+}
+
+/** Fold inner C++20 `al_and`/`al_or` frames inline while <= 92 chars with no newline, then assemble in O(N). */
+// local
+function xarCppAndorFold(fn: string, frames: unknown, acc: string): string {
+  if ((frames === null)) {
+    return acc;
+  } else {
+    const fr = head(frames);
+    const firstS = al_vec_ref(fr, 0n);
+    const cap = al_vec_ref(fr, 1n);
+    const canIn = (al_bool((al_len(acc) <= 92n)) && al_bool((stringFind(acc, "\n", 0n) < 0n)));
+    const inline = (
+      al_truthy(canIn)
+        ? (fn + "(" + firstS + ", " + cap + "() -> AlVal { return " + acc + "; })")
+        : ""
+    );
+    if ((al_truthy(canIn) && (al_len(inline) <= 92n) && (stringFind(inline, "\n", 0n) < 0n))) {
+      return xarCppAndorFold(fn, tail(frames), inline);
+    } else {
+      return xarCppAndorMl(fn, reverse(frames), acc, 0n, null, null);
+    }
+  }
+}
+
+/** Tail-recursively collect C++20 `al_and`/`al_or` operand frames left-to-right up to any static-bool suffix. */
+// local
+function xarCppAndorCollect(hn: unknown, fn: string, args: unknown, env: unknown, stbl: unknown, idx: bigint, btStart: bigint, frames: unknown): string {
+  if ((!pairp(tail(args)))) {
+    return xarCppAndorFold(fn, frames, xarCppRenderExpr(head(args), env, stbl));
+  } else if ((idx >= btStart)) {
+    const vals = xarCppRenderExprList(args, env, stbl, null);
+    const tailS = xarFmtBinChain(vals, (al_equal(hn, "and") ? "&&" : "||"), "  ", 92n);
+    return xarCppAndorFold(fn, frames, tailS);
+  } else {
+    const cap = xarCppCapRef(stbl);
+    const stblIn = xarCppStblInFn(stbl);
+    const firstS = xarCppRenderExpr(head(args), env, stbl);
+    return xarCppAndorCollect(hn, fn, tail(args), env, stblIn, al_wrap((idx + 1n)), btStart, cons([firstS, cap], frames));
+  }
+}
+
 /** Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise. */
 export function xarCppRenderAndor(hn: unknown, args: unknown, env: unknown, stbl: unknown): unknown {
-  const n = xarProperListLen(args);
   if ((!pairp(args))) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nullptr";
     }
-  } else if (((n === 1n) || (!pairp(tail(args))))) {
+  } else if ((!pairp(tail(args)))) {
     return xarCppRenderExpr(head(args), env, stbl);
-  } else if (((n >= 2n) && al_truthy(xarCppAllStaticBoolP(args, env, stbl)))) {
-    const vals = xarCppRenderExprList(args, env, stbl, null);
-    return xarFmtBinChain(vals, (al_equal(hn, "and") ? "&&" : "||"), "  ", 92n);
   } else {
-    const cap = xarCppCapRef(stbl);
     const stblIn = xarCppStblInFn(stbl);
-    const firstS = xarCppRenderExpr(head(args), env, stbl);
-    const restS = xarCppRenderAndor(hn, tail(args), env, stblIn);
-    const fn = (al_equal(hn, "and") ? "al_and" : "al_or");
-    const inline = (fn + "(" + firstS + ", " + cap + "() -> AlVal { return " + restS + "; })");
-    if (((al_len(inline) <= 92n) && (stringFind(inline, "\n", 0n) < 0n))) {
-      return inline;
-    } else {
-      return (fn + "(\n  " + xarIndentCont(firstS, "  ") + ",\n  " + cap + "() -> AlVal {\n    return " + xarIndentCont(restS, "    ") + ";\n  }\n)");
-    }
+    const btIn = xarCppAndorBtStart(tail(args), env, stblIn, 1n, 0n);
+    const btStart = (((btIn === 1n) && al_truthy(xarCppStaticBoolP(head(args), env, stbl))) ? 0n : btIn);
+    return xarCppAndorCollect(hn, (al_equal(hn, "and") ? "al_and" : "al_or"), args, env, stbl, 0n, btStart, null);
   }
 }
 

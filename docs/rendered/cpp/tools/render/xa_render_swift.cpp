@@ -2112,7 +2112,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
         return al_cat("{ ", hdr, " ", es, " }");
       }
     } else {
-      return al_cat("{", al_if((al_len(hdr) == int64_t{0}), [&]() { return ""; }, [&]() { return al_cat(" ", hdr); }), "\n", xar_sw_render_stmts(b1, "ret", int64_t{1}, env2, stbl, nullptr), "}");
+      return al_cat("{", al_if((al_len(hdr) == int64_t{0}), [&]() { return ""; }, [&]() { return al_cat(" ", hdr); }), "\n", "    return ", xar_indent_cont(es, "    "), "\n}");
     }
   } else {
     return al_cat("{", al_if((al_len(hdr) == int64_t{0}), [&]() { return ""; }, [&]() { return al_cat(" ", hdr); }), "\n", xar_sw_render_stmts(b1, "ret", int64_t{1}, env2, stbl, nullptr), "}");

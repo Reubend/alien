@@ -2932,108 +2932,113 @@ func xalRunSelfTestSuites(leanBin any, tmpDir any, njobs int64, threads int64) a
 			xalStCallgraphCycles(),
 			func() any {
 				return alAnd(
-					k1,
+					xalStWideMatch(),
 					func() any {
 						return alAnd(
-							k2,
+							k1,
 							func() any {
 								return alAnd(
-									k3,
+									k2,
 									func() any {
 										return alAnd(
-											k4,
+											k3,
 											func() any {
 												return alAnd(
-													k5,
+													k4,
 													func() any {
 														return alAnd(
-															k6,
+															k5,
 															func() any {
 																return alAnd(
-																	k7,
+																	k6,
 																	func() any {
 																		return alAnd(
-																			k8,
+																			k7,
 																			func() any {
 																				return alAnd(
-																					k9,
+																					k8,
 																					func() any {
 																						return alAnd(
-																							k10,
+																							k9,
 																							func() any {
 																								return alAnd(
-																									k11,
+																									k10,
 																									func() any {
 																										return alAnd(
-																											k12,
+																											k11,
 																											func() any {
 																												return alAnd(
-																													k13,
+																													k12,
 																													func() any {
 																														return alAnd(
-																															k14,
+																															k13,
 																															func() any {
 																																return alAnd(
-																																	k15,
+																																	k14,
 																																	func() any {
 																																		return alAnd(
-																																			k16,
+																																			k15,
 																																			func() any {
 																																				return alAnd(
-																																					k17,
+																																					k16,
 																																					func() any {
 																																						return alAnd(
-																																							k18,
+																																							k17,
 																																							func() any {
 																																								return alAnd(
-																																									k19,
+																																									k18,
 																																									func() any {
 																																										return alAnd(
-																																											k20,
+																																											k19,
 																																											func() any {
 																																												return alAnd(
-																																													k21,
+																																													k20,
 																																													func() any {
 																																														return alAnd(
-																																															k22,
+																																															k21,
 																																															func() any {
 																																																return alAnd(
-																																																	k23,
+																																																	k22,
 																																																	func() any {
 																																																		return alAnd(
-																																																			k24,
+																																																			k23,
 																																																			func() any {
 																																																				return alAnd(
-																																																					k25,
+																																																					k24,
 																																																					func() any {
 																																																						return alAnd(
-																																																							k26,
+																																																							k25,
 																																																							func() any {
 																																																								return alAnd(
-																																																									k27,
+																																																									k26,
 																																																									func() any {
 																																																										return alAnd(
-																																																											k28,
+																																																											k27,
 																																																											func() any {
 																																																												return alAnd(
-																																																													k29,
+																																																													k28,
 																																																													func() any {
 																																																														return alAnd(
-																																																															k30,
+																																																															k29,
 																																																															func() any {
 																																																																return alAnd(
-																																																																	k31,
+																																																																	k30,
 																																																																	func() any {
 																																																																		return alAnd(
-																																																																			k32,
+																																																																			k31,
 																																																																			func() any {
 																																																																				return alAnd(
-																																																																					k33,
+																																																																					k32,
 																																																																					func() any {
 																																																																						return alAnd(
-																																																																							k34,
+																																																																							k33,
 																																																																							func() any {
-																																																																								return alAnd(k35, func() any { return alAnd(k36, func() any { return k37 }) })
+																																																																								return alAnd(
+																																																																									k34,
+																																																																									func() any {
+																																																																										return alAnd(k35, func() any { return alAnd(k36, func() any { return k37 }) })
+																																																																									},
+																																																																								)
 																																																																							},
 																																																																						)
 																																																																					},

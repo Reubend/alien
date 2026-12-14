@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 79 fns, 0 structs | 38 effectful]
+// [Alien pure view (go) | 81 fns, 0 structs | 39 effectful]
 // effects: spawn=1
 package alien
 
@@ -2998,6 +2998,55 @@ func xalStNegChunk(srcs []string, prefix string, idx int64, remaining int64, lin
 			}
 		}
 	}
+}
+
+// Build N literal integer match arms `(0 0) ... (N-1 N-1)` tail-recursively for wide-match self-test fixtures.
+// local
+func xalStWideMatchArms(i int64, n int64, acc []string) string {
+	if (i >= n) {
+		return bytesConcat(reverse(acc))
+	} else {
+		return xalStWideMatchArms(alWrap((i + 1)), n, alCons(alCat("(", alStr(i), " ", alStr(i), ") "), acc))
+	}
+}
+
+// Verify wide `match` extraction (1500 arms) runs in O(1) stack / O(N) time and gives distinct Merkle arm tags
+// when only the final fallthrough arm differs.
+// !caps: !io
+func xalStWideMatch() any {
+	arms := xalStWideMatchArms(0, 1500, nil)
+	s1 := alCat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 0)))\n")
+	s2 := alCat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 1)))\n")
+	p1 := xalParseLisp(s1)
+	p2 := xalParseLisp(s2)
+	ok := func() any {
+		if (alTruthy(alHead(p1)) && alTruthy(alHead(p2))) {
+			ok1, c1, _, _ := xalTranslateProgramOpts(alTail(p1), "WideMatch1", true)
+			ok2, c2, _, _ := xalTranslateProgramOpts(alTail(p2), "WideMatch2", true)
+			i1 := func() any { if alTruthy(ok1) { return stringFind(c1, "match:", 0) }; return -1 }()
+			i2 := func() any { if alTruthy(ok2) { return stringFind(c2, "match:", 0) }; return -1 }()
+			return alAnd(
+				ok1,
+				func() any {
+					return alAnd(
+						ok2,
+						func() any {
+							return ((i1 >= 0) &&
+								(i2 >= 0) &&
+								(!(alEqual(alSub(c1, i1, alWrap((i1 + 48))), alSub(c2, i2, alWrap((i2 + 48)))))))
+						},
+					)
+				},
+			)
+		} else {
+			return nil
+		}
+	}()
+	return xalStReport(
+		"wide-match-linear-digest",
+		ok,
+		func() any { if alTruthy(ok) { return "1500-arm match extracted in O(N) with distinct Merkle fallthrough digests" }; return "wide match extraction failed or produced identical digests" }(),
+	)
 }
 
 // Write bounded batches so Lean starts and imports fewer times without serializing all kernel negatives.

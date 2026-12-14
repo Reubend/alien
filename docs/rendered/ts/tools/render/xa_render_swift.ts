@@ -1482,7 +1482,7 @@ function xarSwRenderLambdaExpr(params: unknown, rest: unknown, env: unknown, stb
         return ("{ " + hdr + " " + es + " }");
       }
     } else {
-      return ("{" + ((al_len(hdr) === 0n) ? "" : (" " + hdr)) + "\n" + xarSwRenderStmts(b1, "ret", 1n, env2, stbl, null) + "}");
+      return ("{" + ((al_len(hdr) === 0n) ? "" : (" " + hdr)) + "\n" + "    return " + xarIndentCont(es, "    ") + "\n}");
     }
   } else {
     return ("{" + ((al_len(hdr) === 0n) ? "" : (" " + hdr)) + "\n" + xarSwRenderStmts(b1, "ret", 1n, env2, stbl, null) + "}");

@@ -1330,7 +1330,7 @@ private func xarSwRenderLambdaExpr(_ params: Any?, _ rest: Any?, _ env: Any?, _ 
                 return "{ " + hdr + " " + es + " }"
             }
         } else {
-            return "{" + ((Int64(hdr.count) == 0 ? "" : " " + hdr)) + "\n" + xarSwRenderStmts(b1, "ret", 1, env2, stbl, nil) + "}"
+            return "{" + ((Int64(hdr.count) == 0 ? "" : " " + hdr)) + "\n" + "    return " + xarIndentCont(es, "    ") + "\n}"
         }
     } else {
         return "{" + ((Int64(hdr.count) == 0 ? "" : " " + hdr)) + "\n" + xarSwRenderStmts(b1, "ret", 1, env2, stbl, nil) + "}"

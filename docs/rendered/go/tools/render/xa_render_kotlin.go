@@ -1438,7 +1438,7 @@ func xarKtRenderLambdaExpr(params any, rest any, env any, stbl any) string {
 				return alCat("{ ", hdr, " ", es, " }")
 			}
 		} else {
-			return alCat("{", func() any { if (alLen(hdr) == 0) { return "" }; return alCat(" ", hdr) }(), "\n", xarKtRenderStmts(b1, "expr", 1, env2, stbl2, nil), "}")
+			return alCat("{", func() any { if (alLen(hdr) == 0) { return "" }; return alCat(" ", hdr) }(), "\n", "    ", xarIndentCont(es, "    "), "\n}")
 		}
 	} else {
 		return alCat("{", func() any { if (alLen(hdr) == 0) { return "" }; return alCat(" ", hdr) }(), "\n", xarKtRenderStmts(b1, "expr", 1, env2, stbl2, nil), "}")

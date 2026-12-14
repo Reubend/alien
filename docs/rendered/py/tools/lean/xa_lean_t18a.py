@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 86 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 87 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1197,6 +1197,28 @@ def xal_t18a_typed_cls_p(cls) -> bool:
     else:
         return xal_t18a_typed_cls_p(tail(cls))
 
+# Prepare a T18a default-carrying match arm as `(cons cond-str-or-nil arm-body)` without recursing on REST.
+def xal_t18a_prep_clause(sr, nf, int_vars, tenv, bvars):
+    pat = al_at(sr, 1)
+    guard = al_at(sr, 3)
+    ds = tail(head(tail(guard)))
+    g = nth(2, guard)
+    body = ([None] if (al_at(sr, 4) is None) else al_at(sr, 4))
+    vmap = xal_tenv_vmap(tenv)
+    smap = xal_tenv_smap(tenv)
+    conds = reverse(xal_aval_pat_conds(pat, "__xal_m", vmap, smap, None))
+    bres = xal_aval_pat_binds(pat, "__xal_m", vmap, smap, None, None)
+    new_bvs = xal_append_fast(tail(bres), bvars)
+    iv2 = xal_remove_syms(tail(bres), int_vars)
+    raw = xal_emit_progn(body, nf, iv2, tenv, new_bvs)
+    inner = (
+        raw
+        if al_eq(g, True)
+        else ("(if aTruth " + xal_emit_expr(g, nf, iv2, tenv, new_bvs) + " then " + raw + " else __xal_fall ())")
+    )
+    arm = xal_t18a_wrap_dflts(xal_t18a_dflt_presence(pat, "__xal_m", vmap, smap, None), ds, xal_aval_wrap_binds_rev(head(bres), inner), nf, int_vars, tenv, bvars)
+    return cons((None if (conds is None) else xal_aval_join_pat_conds(conds)), arm)
+
 # Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
 # pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
 # default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
@@ -1204,30 +1226,11 @@ def xal_t18a_emit_clause(sr, rest, nf, int_vars, tenv, bvars, is_adt):
     if al_eq(al_at(sr, 1), sym("__xt18a_end")):
         return "(AVal.err \"Match failure\")"
     else:
-        pat = al_at(sr, 1)
-        guard = al_at(sr, 3)
-        ds = tail(head(tail(guard)))
-        g = nth(2, guard)
-        body = ([None] if (al_at(sr, 4) is None) else al_at(sr, 4))
-        vmap = xal_tenv_vmap(tenv)
-        smap = xal_tenv_smap(tenv)
-        conds = reverse(xal_aval_pat_conds(pat, "__xal_m", vmap, smap, None))
-        bres = xal_aval_pat_binds(pat, "__xal_m", vmap, smap, None, None)
-        new_bvs = xal_append_fast(tail(bres), bvars)
-        iv2 = xal_remove_syms(tail(bres), int_vars)
-        raw = xal_emit_progn(body, nf, iv2, tenv, new_bvs)
-        inner = (
-            raw
-            if al_eq(g, True)
-            else ("(if aTruth " + xal_emit_expr(g, nf, iv2, tenv, new_bvs) + " then " + raw + " else __xal_fall ())")
-        )
-        arm = xal_t18a_wrap_dflts(xal_t18a_dflt_presence(pat, "__xal_m", vmap, smap, None), ds, xal_aval_wrap_binds_rev(head(bres), inner), nf, int_vars, tenv, bvars)
+        pr = xal_t18a_prep_clause(sr, nf, int_vars, tenv, bvars)
+        cstr = head(pr)
+        arm = tail(pr)
         next_str = xal_emit_match_clauses(rest, nf, int_vars, tenv, bvars, is_adt)
-        return ("(let __xal_fall := fun (_ : Unit) => " + next_str + "; " + (
-            arm
-            if (conds is None)
-            else xal_match_pat_test_as(xal_aval_join_pat_conds(conds), arm, next_str, "__xal_fall ()")
-        ) + ")")
+        return ("(let __xal_fall := fun (_ : Unit) => " + next_str + "; " + (arm if (cstr is None) else xal_match_pat_test_as(cstr, arm, next_str, "__xal_fall ()")) + ")")
 
 # Wrap an arm in its defaults, first default outermost: `__xal_t18d<i>` is nil when the key is present (the default
 # is never evaluated) and the default's value otherwise; an `AVal.err` default is returned as the arm's result.

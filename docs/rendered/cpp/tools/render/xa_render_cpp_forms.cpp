@@ -2915,10 +2915,11 @@ inline auto al_get_if(const U& x) {
     const auto rest_ty = al_if((al_is_null(ty) || al_equal(ty, "auto")), [&]() { return "AlVal"; }, [&]() { return ty; });
     const auto is_unused = ((!(al_equal(nm, "_"))) && (!al_is_null(used_syms)) && (!(al_has(used_syms, raw))));
     const auto mu = (al_truthy(is_unused) ? "[[maybe_unused]] " : "");
+    const auto elide_wild = (al_equal(nm, "_") && (al_is_null(used_syms) || (!(al_has(used_syms, raw)))));
     const auto entry = [&]() -> AlVal {
       if (al_truthy(has_rest) && al_truthy(is_last)) {
-        return al_cat(al_if(al_equal(nm, "_"), [&]() { return ""; }, [&]() { return mu; }), "const std::vector<", rest_ty, ">&", al_if(al_equal(nm, "_"), [&]() { return ""; }, [&]() { return al_cat(" ", nm); }));
-      } else if (al_equal(nm, "_")) {
+        return al_cat(al_if(al_truthy(elide_wild), [&]() { return ""; }, [&]() { return mu; }), "const std::vector<", rest_ty, ">&", al_if(al_truthy(elide_wild), [&]() { return ""; }, [&]() { return al_cat(" ", nm); }));
+      } else if (al_truthy(elide_wild)) {
         return ty;
       } else {
         return al_cat(mu, ty, " ", nm);

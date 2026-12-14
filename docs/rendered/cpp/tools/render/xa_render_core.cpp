@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 173 fns, 0 structs | 7 effectful]
+// [Alien pure view (cpp) | 181 fns, 0 structs | 7 effectful]
 
 #include <any>
 #include <cstddef>
@@ -533,6 +533,8 @@ template <typename M> inline auto al_map_keys(const M& m) {
 inline AlVal al_quasiquote(AlVal x) { return x; }
 inline AlVal al_unquote(AlVal x) { return x; }
 inline AlVal al_unquote_splice(AlVal x) { return x; }
+inline AlVal al_values() { return {}; }
+template <typename First, typename... Rest> inline std::decay_t<First> al_values(First&& first, Rest&&...) { return std::forward<First>(first); }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
@@ -1040,80 +1042,84 @@ template <typename A = AlVal>
   }
 }
 
-/// Return 4-space indentation for Python and Rust output, fast-pathing nesting depths 0..6.
+/// Return 4-space indentation for Python and Rust output, fast-pathing depths 0..6 and capping at 256 levels.
 [[nodiscard]] std::string xar_indent(int64_t lvl) {
-  const auto xar_case_k = lvl;
-  switch (al_int(xar_case_k)) {
-    case int64_t{0}:
-    {
-      return "";
-    }
-    case int64_t{1}:
-    {
-      return "    ";
-    }
-    case int64_t{2}:
-    {
-      return "        ";
-    }
-    case int64_t{3}:
-    {
-      return "            ";
-    }
-    case int64_t{4}:
-    {
-      return "                ";
-    }
-    case int64_t{5}:
-    {
-      return "                    ";
-    }
-    case int64_t{6}:
-    {
-      return "                        ";
-    }
-    default: {
-      return xar_spaces_loop(al_fx_mul(lvl, int64_t{4}), {});
+  const auto clvl = ((lvl > int64_t{256}) ? int64_t{256} : lvl);
+  const auto xar_case_k = clvl;
+  if (al_is_int(xar_case_k)) {
+    switch (al_int(xar_case_k)) {
+      case int64_t{0}:
+      {
+        return "";
+      }
+      case int64_t{1}:
+      {
+        return "    ";
+      }
+      case int64_t{2}:
+      {
+        return "        ";
+      }
+      case int64_t{3}:
+      {
+        return "            ";
+      }
+      case int64_t{4}:
+      {
+        return "                ";
+      }
+      case int64_t{5}:
+      {
+        return "                    ";
+      }
+      case int64_t{6}:
+      {
+        return "                        ";
+      }
+      default: break;
     }
   }
+  return xar_spaces_loop(al_fx_mul(clvl, int64_t{4}), {});
 }
 
-/// Return 2-space indentation for JS/TS output, fast-pathing nesting depths 0..6.
+/// Return 2-space indentation for JS/TS output, fast-pathing depths 0..6 and capping at 256 levels.
 [[nodiscard]] std::string xar_indent2(int64_t lvl) {
-  const auto xar_case_k = lvl;
-  switch (al_int(xar_case_k)) {
-    case int64_t{0}:
-    {
-      return "";
-    }
-    case int64_t{1}:
-    {
-      return "  ";
-    }
-    case int64_t{2}:
-    {
-      return "    ";
-    }
-    case int64_t{3}:
-    {
-      return "      ";
-    }
-    case int64_t{4}:
-    {
-      return "        ";
-    }
-    case int64_t{5}:
-    {
-      return "          ";
-    }
-    case int64_t{6}:
-    {
-      return "            ";
-    }
-    default: {
-      return xar_spaces_loop(al_fx_mul(lvl, int64_t{2}), {});
+  const auto clvl = ((lvl > int64_t{256}) ? int64_t{256} : lvl);
+  const auto xar_case_k = clvl;
+  if (al_is_int(xar_case_k)) {
+    switch (al_int(xar_case_k)) {
+      case int64_t{0}:
+      {
+        return "";
+      }
+      case int64_t{1}:
+      {
+        return "  ";
+      }
+      case int64_t{2}:
+      {
+        return "    ";
+      }
+      case int64_t{3}:
+      {
+        return "      ";
+      }
+      case int64_t{4}:
+      {
+        return "        ";
+      }
+      case int64_t{5}:
+      {
+        return "          ";
+      }
+      case int64_t{6}:
+      {
+        return "            ";
+      }
+      default: break;
     }
   }
+  return xar_spaces_loop(al_fx_mul(clvl, int64_t{2}), {});
 }
 
 /// Select 2-space indentation for JS/TS and 4-space indentation for Python/Rust.
@@ -1164,6 +1170,164 @@ template <typename A = AlVal>
     return s;
   } else {
     return xar_indent_cont_loop(s, int64_t{0}, al_len(s), pad, int64_t{0}, {});
+  }
+}
+
+/// Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+[[nodiscard]] XarStrList xar_chain_rev_append(XarStrList revs, XarStrList tail) {
+  if (al_list_empty(revs)) {
+    return tail;
+  } else {
+    return xar_chain_rev_append(al_tail(revs), al_cons(al_head(revs), tail));
+  }
+}
+
+/// Return DEPTH copies of LANG's indent unit, capped at CAP units to prevent O(N^2) space DoS.
+[[nodiscard]] std::string xar_chain_pad(std::string lang, int64_t depth, int64_t cap) {
+  const auto d = ((depth > cap) ? cap : depth);
+  if (d <= int64_t{0}) {
+    return "";
+  } else if (al_truthy(xar_str_eq2(lang, "js", "ts"))) {
+    return xar_spaces_loop(al_fx_mul(d, int64_t{2}), {});
+  } else if (al_equal(lang, "cpp")) {
+    return xar_spaces_loop(al_fx_mul(d, int64_t{2}), {});
+  } else {
+    return xar_spaces_loop(al_fx_mul(d, int64_t{4}), {});
+  }
+}
+
+/// Format one inline candidate for a chained `and`/`or`/conditional frame around ACC.
+// local
+[[nodiscard]] std::string xar_andor_frame_inline(auto kind, std::string a, std::string b, std::string acc, std::string lang) {
+  if (al_eq(kind, al_sym("bool"))) {
+    return al_cat("(", a, " ", b, " ", acc, ")");
+  } else if (al_eq(kind, al_sym("or-fn"))) {
+    return al_cat("al_or(", a, ", ", b, acc, ")");
+  } else if (al_eq(kind, al_sym("and"))) {
+    return xar_lang_case(
+      lang,
+      al_cat("(", acc, " if ", a, " else ", b, ")"),
+      al_cat("(", a, " ? ", acc, " : ", b, ")"),
+      al_cat("(if ", a, " { ", acc, " } else { ", b, " })")
+    );
+  } else {
+    return xar_lang_case(
+      lang,
+      al_cat("(", b, " if ", a, " else ", acc, ")"),
+      al_cat("(", a, " ? ", b, " : ", acc, ")"),
+      al_cat("(if ", a, " { ", b, " } else { ", acc, " })")
+    );
+  }
+}
+
+/// Build multiline prefix, suffix, and next indent depth for one outer `and`/`or`/conditional frame.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xar_andor_frame_ml(auto kind, std::string a, std::string b, std::string lang, int64_t depth) {
+  const auto is_js = xar_str_eq2(lang, "js", "ts");
+  const auto p0 = xar_chain_pad(lang, depth, int64_t{200});
+  const auto p1 = xar_chain_pad(lang, al_fx_add(depth, int64_t{1}), int64_t{200});
+  const auto p2 = xar_chain_pad(lang, al_fx_add(depth, int64_t{2}), int64_t{200});
+  if (al_eq(kind, al_sym("bool"))) {
+    return std::make_tuple(al_cat("(\n", p1, xar_indent_cont(a, p1), " ", b, "\n", p1), al_cat("\n", p0, ")"), al_fx_add(depth, int64_t{1}));
+  } else if (al_eq(kind, al_sym("or-fn"))) {
+    return std::make_tuple(al_cat("al_or(\n", p1, xar_indent_cont(a, p1), ",\n", p1, b), al_cat("\n", p0, ")"), al_fx_add(depth, int64_t{1}));
+  } else if (al_eq(kind, al_sym("and"))) {
+    return xar_lang_case(
+      lang,
+      al_values(al_cat("(\n", p1), al_cat("\n", p1, "if ", xar_indent_cont(a, p1), "\n", p1, "else ", xar_indent_cont(b, p1), "\n", p0, ")"), al_fx_add(depth, int64_t{1})),
+      al_values(al_cat("(\n", p1, xar_indent_cont(a, p1), "\n", p2, "? "), al_cat("\n", p2, ": ", xar_indent_cont(b, p2), "\n", p0, ")"), al_fx_add(depth, int64_t{2})),
+      al_values(al_cat("if ", xar_indent_cont(a, p1), " {\n", p1), al_cat("\n", p0, "} else {\n", p1, xar_indent_cont(b, p1), "\n", p0, "}"), al_fx_add(depth, int64_t{1}))
+    );
+  } else {
+    return xar_lang_case(
+      lang,
+      al_values(al_cat("(\n", p1, xar_indent_cont(b, p1), "\n", p1, "if ", xar_indent_cont(a, p1), "\n", p1, "else "), al_cat("\n", p0, ")"), al_fx_add(depth, int64_t{1})),
+      al_values(al_cat("(\n", p1, xar_indent_cont(a, p1), "\n", p2, "? ", xar_indent_cont(b, p2), "\n", p2, ": "), al_cat("\n", p0, ")"), al_fx_add(depth, int64_t{2})),
+      al_values(al_cat("if ", xar_indent_cont(a, p1), " {\n", p1, xar_indent_cont(b, p1), "\n", p0, "} else {\n", p1), al_cat("\n", p0, "}"), al_if(al_truthy(is_js), [&]() { return al_fx_add(depth, int64_t{2}); }, [&]() { return al_fx_add(depth, int64_t{1}); }))
+    );
+  }
+}
+
+/// Assemble outer multiline `and`/`or`/conditional frames in O(N) with a single `bytes-concat`.
+// local
+[[nodiscard]] std::string xar_andor_chain_ml(auto frames, std::string acc, std::string lang, int64_t depth, XarStrList rev_pfxs, XarStrList sfxs) {
+  if (al_is_null(frames)) {
+    const auto mid = xar_indent_cont(acc, xar_chain_pad(lang, depth, int64_t{200}));
+    return al_bytes_concat(xar_chain_rev_append(rev_pfxs, al_cons(mid, sfxs)));
+  } else {
+    const auto fr = al_head(frames);
+    const auto [pfx, sfx, nxt_d] = xar_andor_frame_ml(al_at_c<0>(fr), al_at_c<1>(fr), al_at_c<2>(fr), lang, depth);
+    return xar_andor_chain_ml(
+      al_tail(frames),
+      acc,
+      lang,
+      nxt_d,
+      al_cons(pfx, rev_pfxs),
+      al_cons(sfx, sfxs)
+    );
+  }
+}
+
+/// Fold inner `and`/`or`/conditional frames inline while <= 96 chars with no newline, then assemble outer frames in O(N).
+[[nodiscard]] std::string xar_andor_chain(auto frames, std::string acc, std::string lang) {
+  if (al_is_null(frames)) {
+    return acc;
+  } else {
+    const auto fr = al_head(frames);
+    const auto can_in = ((al_len(acc) <= int64_t{96}) && (al_string_find(acc, "\n", int64_t{0}) < int64_t{0}));
+    const auto inline_ = al_if(al_truthy(can_in), [&]() { return xar_andor_frame_inline(al_at_c<0>(fr), al_at_c<1>(fr), al_at_c<2>(fr), acc, lang); }, [&]() { return ""; });
+    if (al_truthy(can_in) &&
+      (al_len(inline_) <= int64_t{96}) &&
+      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
+      return xar_andor_chain(al_tail(frames), inline_, lang);
+    } else {
+      return xar_andor_chain_ml(al_reverse(frames), acc, lang, int64_t{0}, {}, {});
+    }
+  }
+}
+
+/// Assemble outer multiline Python IIFE lambda frames in O(N) with a single `bytes-concat`, capping at 512 4-space units.
+// local
+[[nodiscard]] std::string xar_py_iife_chain_ml(auto frames, std::string acc, int64_t depth, XarStrList rev_pfxs, XarStrList sfxs) {
+  if (al_is_null(frames)) {
+    const auto mid = xar_indent_cont(acc, xar_chain_pad("py", depth, int64_t{512}));
+    return al_bytes_concat(xar_chain_rev_append(rev_pfxs, al_cons(mid, sfxs)));
+  } else {
+    const auto fr = al_head(frames);
+    const auto ps_s = al_at_c<0>(fr);
+    const auto arg_s = al_at_c<1>(fr);
+    const auto p0 = xar_chain_pad("py", depth, int64_t{512});
+    const auto p1 = xar_chain_pad("py", al_fx_add(depth, int64_t{1}), int64_t{512});
+    const auto p2 = xar_chain_pad("py", al_fx_add(depth, int64_t{2}), int64_t{512});
+    const auto pfx = al_cat("(\n", p1, "lambda ", ps_s, ":\n", p2);
+    const auto sfx = al_cat("\n", p0, ")(", xar_indent_cont(arg_s, p1), ")");
+    return xar_py_iife_chain_ml(
+      al_tail(frames),
+      acc,
+      al_fx_add(depth, int64_t{2}),
+      al_cons(pfx, rev_pfxs),
+      al_cons(sfx, sfxs)
+    );
+  }
+}
+
+/// Fold Python expression-mode IIFE lambda frames inline while <= 96 chars with no newline, then assemble in O(N).
+[[nodiscard]] std::string xar_py_iife_chain(auto frames, std::string acc) {
+  if (al_is_null(frames)) {
+    return acc;
+  } else {
+    const auto fr = al_head(frames);
+    const auto ps_s = al_at_c<0>(fr);
+    const auto arg_s = al_at_c<1>(fr);
+    const auto can_in = ((al_len(acc) <= int64_t{96}) && (al_string_find(acc, "\n", int64_t{0}) < int64_t{0}));
+    const auto inline_ = al_if(al_truthy(can_in), [&]() { return al_cat("(lambda ", ps_s, ": ", acc, ")(", arg_s, ")"); }, [&]() { return ""; });
+    if (al_truthy(can_in) &&
+      (al_len(inline_) <= int64_t{96}) &&
+      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
+      return xar_py_iife_chain(al_tail(frames), inline_);
+    } else {
+      return xar_py_iife_chain_ml(al_reverse(frames), acc, int64_t{0}, {}, {});
+    }
   }
 }
 

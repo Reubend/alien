@@ -1124,7 +1124,7 @@ private func xarKtRenderLambdaExpr(_ params: Any?, _ rest: Any?, _ env: Any?, _ 
                 return "{ " + hdr + " " + es + " }"
             }
         } else {
-            return "{" + ((Int64(hdr.count) == 0 ? "" : " " + hdr)) + "\n" + xarKtRenderStmts(b1, "expr", 1, env2, stbl2, nil) + "}"
+            return "{" + ((Int64(hdr.count) == 0 ? "" : " " + hdr)) + "\n" + "    " + xarIndentCont(es, "    ") + "\n}"
         }
     } else {
         return "{" + ((Int64(hdr.count) == 0 ? "" : " " + hdr)) + "\n" + xarKtRenderStmts(b1, "expr", 1, env2, stbl2, nil) + "}"

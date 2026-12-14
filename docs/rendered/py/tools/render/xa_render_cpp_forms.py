@@ -1529,7 +1529,8 @@ def xar_cpp_fmt_params_def_loop(pnames, ptypes, raws, has_rest, used_syms, acc):
             (al_bool((not (used_syms is None))) and al_bool((not (raw in used_syms))))
         )
         mu = ("[[maybe_unused]] " if al_truthy(is_unused) else "")
-        entry = ((("" if al_equal(nm, "_") else mu) + "const std::vector<" + rest_ty + ">&" + ("" if al_equal(nm, "_") else (" " + nm))) if (al_truthy(has_rest) and al_truthy(is_last)) else (ty if al_equal(nm, "_") else (mu + ty + " " + nm)))
+        elide_wild = (al_equal(nm, "_") and (al_bool((used_syms is None)) or al_bool((not (raw in used_syms)))))
+        entry = ((("" if al_truthy(elide_wild) else mu) + "const std::vector<" + rest_ty + ">&" + ("" if al_truthy(elide_wild) else (" " + nm))) if (al_truthy(has_rest) and al_truthy(is_last)) else (ty if al_truthy(elide_wild) else (mu + ty + " " + nm)))
         return xar_cpp_fmt_params_def_loop(tail(pnames), tail(ptypes), rem_r, has_rest, used_syms, cons(entry, acc))
 
 # Format function or lambda definition parameters with `[[maybe_unused]]` on parameters absent from `used-syms`.

@@ -2064,10 +2064,11 @@ func xarCppFmtParamsDefLoop(pnames any, ptypes any, raws any, hasRest any, usedS
 		restTy := func() any { if ((ty == nil) || alEqual(ty, "auto")) { return "AlVal" }; return ty }()
 		isUnused := ((!(alEqual(nm, "_"))) && (!(usedSyms == nil)) && (!(alHas(usedSyms, raw))))
 		mu := func() any { if alTruthy(isUnused) { return "[[maybe_unused]] " }; return "" }()
+		elideWild := (alEqual(nm, "_") && ((usedSyms == nil) || (!(alHas(usedSyms, raw)))))
 		entry := func() any {
 			if (alTruthy(hasRest) && alTruthy(isLast)) {
-				return alCat(func() any { if alEqual(nm, "_") { return "" }; return mu }(), "const std::vector<", restTy, ">&", func() any { if alEqual(nm, "_") { return "" }; return alCat(" ", nm) }())
-			} else if alEqual(nm, "_") {
+				return alCat(func() any { if alTruthy(elideWild) { return "" }; return mu }(), "const std::vector<", restTy, ">&", func() any { if alTruthy(elideWild) { return "" }; return alCat(" ", nm) }())
+			} else if alTruthy(elideWild) {
 				return ty
 			} else {
 				return alCat(mu, ty, " ", nm)

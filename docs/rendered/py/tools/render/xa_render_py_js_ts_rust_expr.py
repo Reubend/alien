@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -380,73 +380,45 @@ def xar_fmt_cond_expr(fc: str, thn: str, els: str, lang: str) -> str:
             ("if " + xar_indent_cont(fc, u) + " {\n" + u + xar_indent_cont(thn, u) + "\n} else {\n" + u + xar_indent_cont(els, u) + "\n}")
         )
 
-# Lower value-position `and`/`or` into short-circuit ternaries or `al_or` thunks so the deciding
-# operand is returned without re-evaluation.
-def xar_andor_value_str(hn, first, rest_s, first_s, first_bool, all_bool, env, stbl, lang):
-    if al_truthy(all_bool):
-        op = xar_cond_op(hn, lang)
-        u = xar_lang_unit(lang)
-        inline = ("(" + first_s + " " + op + " " + rest_s + ")")
-        if ((al_len(inline) <= 96) and (string_find(inline, "\n", 0) < 0)):
-            return inline
-        else:
-            return ("(\n" + u + xar_indent_cont(first_s, u) + " " + op + "\n" + u + xar_indent_cont(rest_s, u) + "\n)")
-    elif (al_truthy(first_bool) and al_equal(hn, "and")):
-        fc = xar_render_cond(first, env, stbl, lang)
-        return xar_fmt_cond_expr(fc, rest_s, xar_lit_nil(lang), lang)
-    elif (al_truthy(first_bool) and al_equal(hn, "or")):
-        fc = xar_render_cond(first, env, stbl, lang)
-        return xar_fmt_cond_expr(fc, xar_lit_true(lang), rest_s, lang)
-    elif al_equal(hn, "and"):
-        c = xar_truthy_call(first_s, lang)
-        return xar_fmt_cond_expr(c, rest_s, xar_lit_nil(lang), lang)
-    elif al_truthy(xar_atom_expr_p(first)):
-        c = xar_truthy_call(first_s, lang)
-        return xar_fmt_cond_expr(c, first_s, rest_s, lang)
+# Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+# local
+def xar_andor_bool_tail_start(xs, env, idx: int, last_nb: int) -> int:
+    if (not pairp(xs)):
+        return al_wrap((last_nb + 1))
     else:
-        u = xar_lang_unit(lang)
-        inline = xar_lang_case(
-            lang,
-            ("al_or(" + first_s + ", lambda: " + rest_s + ")"),
-            ("al_or(" + first_s + ", () => " + rest_s + ")"),
-            ("al_or(" + first_s + ", || " + rest_s + ")")
-        )
-        if ((al_len(inline) <= 96) and (string_find(inline, "\n", 0) < 0)):
-            return inline
-        else:
-            return xar_lang_case(
-                lang,
-                ("al_or(\n" + u + xar_indent_cont(first_s, u) + ",\n" + u + "lambda: " + xar_indent_cont(rest_s, u) + "\n)"),
-                ("al_or(\n" + u + xar_indent_cont(first_s, u) + ",\n" + u + "() => " + xar_indent_cont(rest_s, u) + "\n)"),
-                ("al_or(\n" + u + xar_indent_cont(first_s, u) + ",\n" + u + "|| " + xar_indent_cont(rest_s, u) + "\n)")
-            )
+        nxt = (last_nb if al_truthy(xar_static_bool_p(head(xs), env)) else idx)
+        return xar_andor_bool_tail_start(tail(xs), env, al_wrap((idx + 1)), nxt)
 
-# `and` / `or` in value position: Alien returns the deciding operand, nil is the only false.
-def xar_render_andor_tail(hn, args, env, stbl, lang):
+# Tail-recursively collect `and`/`or` wrapper frames left-to-right and assemble them in O(N).
+# local
+def xar_render_andor_collect(hn, args, env, stbl, lang, idx: int, bt_start: int, frames) -> str:
     first = head(args)
     rest = tail(args)
     if (not pairp(rest)):
-        return (xar_render_expr(first, env, stbl, lang), xar_static_bool_p(first, env))
+        return xar_andor_chain(frames, xar_render_expr(first, env, stbl, lang), lang)
     else:
-        first_s = xar_render_expr(first, env, stbl, lang)
         first_bool = xar_static_bool_p(first, env)
-        rest_s, rest_bool = xar_render_andor_tail(hn, rest, env, stbl, lang)
-        all_bool = (rest_bool if al_truthy(first_bool) else None)
-        return (xar_andor_value_str(hn, first, rest_s, first_s, first_bool, all_bool, env, stbl, lang), all_bool)
+        fr = ([sym("bool"), xar_render_expr(first, env, stbl, lang), xar_cond_op(hn, lang)] if (idx >= bt_start) else ([sym("and"), xar_render_cond(first, env, stbl, lang), xar_lit_nil(lang)] if (al_truthy(first_bool) and al_equal(hn, "and")) else ([sym("or-cond"), xar_render_cond(first, env, stbl, lang), xar_lit_true(lang)] if (al_truthy(first_bool) and al_equal(hn, "or")) else ([sym("and"), xar_truthy_call(xar_render_expr(first, env, stbl, lang), lang), xar_lit_nil(lang)] if al_equal(hn, "and") else ((
+            lambda fs:
+                [sym("or-cond"), xar_truthy_call(fs, lang), fs]
+        )(xar_render_expr(first, env, stbl, lang)) if al_truthy(xar_atom_expr_p(first)) else [
+            sym("or-fn"),
+            xar_render_expr(first, env, stbl, lang),
+            xar_lang_case(lang, "lambda: ", "() => ", "|| ")
+        ])))))
+        return xar_render_andor_collect(hn, rest, env, stbl, lang, al_wrap((idx + 1)), bt_start, cons(fr, frames))
 
 # Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 def xar_render_andor(hn, args, env, stbl, lang):
-    n = xar_proper_list_len(args)
     if (not pairp(args)):
         if al_equal(hn, "and"):
             return xar_lit_true(lang)
         else:
             return xar_lit_nil(lang)
-    elif (al_num_eq(n, 1) or (not pairp(tail(args)))):
+    elif (not pairp(tail(args))):
         return xar_render_expr(head(args), env, stbl, lang)
     else:
-        s, _b = xar_render_andor_tail(hn, args, env, stbl, lang)
-        return s
+        return xar_render_andor_collect(hn, args, env, stbl, lang, 0, xar_andor_bool_tail_start(args, env, 0, -1), None)
 
 # Wrap a rendered integer expression to the 61-bit fixnum range.
 def xar_fx_wrap(s):
@@ -924,31 +896,37 @@ def xar_render_infix_raw(hn, args, env, stbl, lang):
     else:
         return ("(" + string_join(xar_render_expr_list(args, env, stbl, lang, None), (" " + op + " ")) + ")")
 
-# Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
-def xar_render_cond_expr_loop(clauses, env, stbl, lang):
+# Tail-recursively lower a value-position `(cond ...)` into O(N)-assembled host ternary/if-expressions.
+# local
+def xar_render_cond_expr_tail(clauses, env, stbl, lang, rev_pfxs: XarStrlist, sfxs: XarStrlist) -> str:
     if (not pairp(clauses)):
-        return xar_lit_nil(lang)
+        return bytes_concat(xar_chain_rev_append(rev_pfxs, cons(xar_lit_nil(lang), sfxs)))
     else:
         cl = head(clauses)
         rem = tail(clauses)
         if (not pairp(cl)):
-            return xar_render_cond_expr_loop(rem, env, stbl, lang)
+            return xar_render_cond_expr_tail(rem, env, stbl, lang, rev_pfxs, sfxs)
         else:
             test = head(cl)
             body = tail(cl)
             bexpr = (xar_render_expr(test, env, stbl, lang) if (body is None) else (xar_render_expr(head(body), env, stbl, lang) if (tail(body) is None) else xar_render_progn_expr(body, env, stbl, lang)))
             if ((al_eq(test, True) and (xar_env_rmap(env).get("t") is None)) or
                 (pairp(test) and al_eq(head(test), sym("quote")) and al_eq(head(tail(test)), True))):
-                return bexpr
+                return bytes_concat(xar_chain_rev_append(rev_pfxs, cons(bexpr, sfxs)))
             else:
                 tc = xar_render_cond(test, env, stbl, lang)
-                rest_e = xar_render_cond_expr_loop(rem, env, stbl, lang)
-                return xar_lang_case(
+                pfx = xar_lang_case(
                     lang,
-                    ("(" + bexpr + " if " + tc + " else " + rest_e + ")"),
-                    ("(" + tc + " ? " + bexpr + " : " + rest_e + ")"),
-                    ("(if " + tc + " { " + bexpr + " } else { " + rest_e + " })")
+                    ("(" + bexpr + " if " + tc + " else "),
+                    ("(" + tc + " ? " + bexpr + " : "),
+                    ("(if " + tc + " { " + bexpr + " } else { ")
                 )
+                sfx = xar_lang_case(lang, ")", ")", " })")
+                return xar_render_cond_expr_tail(rem, env, stbl, lang, cons(pfx, rev_pfxs), cons(sfx, sfxs))
+
+# Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
+def xar_render_cond_expr_loop(clauses, env, stbl, lang):
+    return xar_render_cond_expr_tail(clauses, env, stbl, lang, None, None)
 
 # Lower a value-position `(progn ...)` into a Python tuple-slice `(...)[-1]`, JS IIFE, or Rust block
 # expression.
@@ -1003,23 +981,48 @@ def xar_py_fmt_iife_lambda(ps_s: str, body_s: str, arg_s: str) -> str:
     else:
         return ("(\n    lambda " + ps_s + ":\n        " + xar_indent_cont(body_s, "        ") + "\n)(" + xar_indent_cont(arg_s, "    ") + ")")
 
+# Tail-recursively peel nested single-form Python expression `(let ...)`/`(let* ...)` chains into O(N) IIFE frames.
+# local
+def xar_py_let_chain_body(body, env, stbl, frames) -> str:
+    if (pairp(body) and
+        (tail(body) is None) and
+        pairp(head(body)) and
+        symbolp(caar(body)) and
+        pairp(cdar(body)) and
+        (xar_env_rmap(env).get(str(caar(body))) is None)):
+        e = head(body)
+        hn = str(head(e))
+        args = tail(e)
+        bnds = head(args)
+        ebody = ([None] if (tail(args) is None) else tail(args))
+        if al_equal(hn, "let"):
+            return xar_py_let_expr_tail(bnds, ebody, env, stbl, frames)
+        elif al_equal(hn, "let*"):
+            return xar_py_letstar_expr_tail(bnds, ebody, env, stbl, frames)
+        else:
+            return xar_py_iife_chain(frames, xar_render_progn_expr(body, env, stbl, "py"))
+    else:
+        return xar_py_iife_chain(frames, xar_render_progn_expr(body, env, stbl, "py"))
+
+# Tail-recursively lower Python expression `(let ...)` onto accumulated IIFE frames.
+# local
+def xar_py_let_expr_tail(bnds, body, env, stbl, frames) -> str:
+    if ((not al_truthy(xar_proper_list_p(bnds))) or (bnds is None)):
+        return xar_py_let_chain_body(body, env, stbl, frames)
+    else:
+        ps, as_, env2 = xar_py_let_expr_prep(bnds, env, env, stbl, None, None)
+        return xar_py_let_chain_body(body, env2, stbl, cons([string_join(ps, ", "), string_join(as_, ", ")], frames))
+
 # Lower expression-position `(let ...)` in Python to an immediately invoked lambda preserving
 # parallel binding semantics.
 def xar_py_let_expr(bnds, body, env, stbl):
-    if (not al_truthy(xar_proper_list_p(bnds))):
-        return xar_render_progn_expr(body, env, stbl, "py")
-    elif (bnds is None):
-        return xar_render_progn_expr(body, env, stbl, "py")
-    else:
-        ps, as_, env2 = xar_py_let_expr_prep(bnds, env, env, stbl, None, None)
-        bstr = xar_render_progn_expr(body, env2, stbl, "py")
-        return xar_py_fmt_iife_lambda(string_join(ps, ", "), bstr, string_join(as_, ", "))
+    return xar_py_let_expr_tail(bnds, body, env, stbl, None)
 
-# Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
-# sequential scoping.
-def xar_py_letstar_expr(bnds, body, env, stbl):
+# Tail-recursively lower Python expression `(let* ...)` bindings onto accumulated IIFE frames.
+# local
+def xar_py_letstar_expr_tail(bnds, body, env, stbl, frames) -> str:
     if ((bnds is None) or (not pairp(bnds))):
-        return xar_render_progn_expr(body, env, stbl, "py")
+        return xar_py_let_chain_body(body, env, stbl, frames)
     else:
         b = head(bnds)
         lhs = (head(b) if pairp(b) else b)
@@ -1027,8 +1030,12 @@ def xar_py_letstar_expr(bnds, body, env, stbl):
         rstr = xar_render_expr(rhs, env, stbl, "py")
         sym_2, _ht, _ty = xar_split_let_lhs(lhs)
         nm, env2 = xar_env_alloc_wild(sym_2, env, "py", True)
-        inner = xar_py_letstar_expr(tail(bnds), body, env2, stbl)
-        return xar_py_fmt_iife_lambda(nm, inner, rstr)
+        return xar_py_letstar_expr_tail(tail(bnds), body, env2, stbl, cons([nm, rstr], frames))
+
+# Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
+# sequential scoping.
+def xar_py_letstar_expr(bnds, body, env, stbl):
+    return xar_py_letstar_expr_tail(bnds, body, env, stbl, None)
 
 # Lower expression-position `(mv-let ...)`/`(bind ...)` in Python via direct call for 1-var or starred tuple unpacking for multi-var.
 def xar_py_mvlet_expr(vars, prod, body, env, stbl):
@@ -1077,27 +1084,31 @@ def xar_py_case_key_checks(kvar, keys, env, acc):
         kstr = xar_render_quote(head(keys), "py")
         return xar_py_case_key_checks(kvar, tail(keys), env, cons(("al_equal(" + kvar + ", " + kstr + ")"), acc))
 
-# Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
-# `else`/`t` defaults.
-def xar_py_case_expr_loop(kvar, clauses, env, stbl):
+# Tail-recursively lower expression-position `(case ...)` in Python into O(N)-assembled ternary chains.
+# local
+def xar_py_case_expr_tail(kvar, clauses, env, stbl, rev_pfxs: XarStrlist, sfxs: XarStrlist) -> str:
     if (not pairp(clauses)):
-        return "None"
+        return bytes_concat(xar_chain_rev_append(rev_pfxs, cons("None", sfxs)))
     else:
         cl = head(clauses)
         rem = tail(clauses)
         if (not pairp(cl)):
-            return xar_py_case_expr_loop(kvar, rem, env, stbl)
+            return xar_py_case_expr_tail(kvar, rem, env, stbl, rev_pfxs, sfxs)
         else:
             kpat = head(cl)
             body = tail(cl)
             bstr = xar_render_progn_expr(body, env, stbl, "py")
             if al_truthy(xar_case_default_p(kpat)):
-                return bstr
+                return bytes_concat(xar_chain_rev_append(rev_pfxs, cons(bstr, sfxs)))
             else:
                 keys = xar_case_keys(kpat)
                 cond_s = xar_py_case_key_cond(kvar, keys, env)
-                rest_s = xar_py_case_expr_loop(kvar, rem, env, stbl)
-                return ("(" + bstr + " if " + cond_s + " else " + rest_s + ")")
+                return xar_py_case_expr_tail(kvar, rem, env, stbl, cons(("(" + bstr + " if " + cond_s + " else "), rev_pfxs), cons(")", sfxs))
+
+# Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
+# `else`/`t` defaults.
+def xar_py_case_expr_loop(kvar, clauses, env, stbl):
+    return xar_py_case_expr_tail(kvar, clauses, env, stbl, None, None)
 
 # Format untyped lambda parameters with target-native variadic prefixes (`*xs` in Py, `...xs` in JS/TS).
 def xar_fmt_untyped_params(ps, has_rest, lang, acc):
@@ -1978,9 +1989,31 @@ def xar_render_builtin_expr(expr, env, stbl, lang):
     elif al_truthy(xar_infix_op(hn, lang)):
         return xar_render_infix(hn, args, env, stbl, lang)
     elif (al_equal(hn, "if") and (n >= 2)):
-        return xar_fmt_cond_expr(xar_render_cond(head(args), env, stbl, lang), xar_render_expr(head(tail(args)), env, stbl, lang), (xar_render_expr(head(tail(tail(args))), env, stbl, lang) if (n >= 3) else xar_lit_nil(lang)), lang)
+        return xar_render_if_expr_chain(args, env, stbl, lang, None)
     else:
         return xar_render_primitive_call(expr, hd, hn, args, n, env, stbl, lang)
+
+# Tail-recursively peel an expression-position `if`-`else` chain into O(N)-assembled conditional frames.
+# local
+def xar_render_if_expr_chain(args, env, stbl, lang, frames) -> str:
+    fc = xar_render_cond(head(args), env, stbl, lang)
+    thn = xar_render_expr(head(tail(args)), env, stbl, lang)
+    has_els = pairp(tail(tail(args)))
+    els_e = (head(tail(tail(args))) if al_truthy(has_els) else None)
+    frames1 = cons([sym("or-cond"), fc, thn], frames)
+    if (al_truthy(has_els) and
+        pairp(els_e) and
+        symbolp(head(els_e)) and
+        al_equal(str(head(els_e)), "if") and
+        (xar_env_rmap(env).get("if") is None) and
+        (xar_proper_list_len(tail(els_e)) >= 2)):
+        return xar_render_if_expr_chain(tail(els_e), env, stbl, lang, frames1)
+    else:
+        return xar_andor_chain(
+            frames1,
+            (xar_render_expr(els_e, env, stbl, lang) if al_truthy(has_els) else xar_lit_nil(lang)),
+            lang
+        )
 
 # Resolve a call head to the fixed leading parameter count of a variadic `&rest` function in scope
 # (qualified, module-local, unqualified import, or top level), or -1 when the callee is not variadic.
@@ -2757,25 +2790,29 @@ def xar_py_match_expr_or_alts(mv, alts, guard, body, rem, env, stbl, is_adt, pre
         full_cond = xar_prepend_prev_negs(prev_conds, c1, "py")
         return ("(" + b_expr + " if " + full_cond + " else " + xar_py_match_expr_or_alts(mv, tail(alts), guard, body, rem, env, stbl, is_adt, cons(cond_s, prev_conds)) + ")")
 
-# Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
-# `:when` guards and pattern bindings.
-def xar_py_match_expr_loop(mv, clauses, env, stbl, is_adt):
+# Tail-recursively lower expression-position `(match ...)` in Python into O(N)-assembled conditional frames.
+# local
+def xar_py_match_expr_tail(mv, clauses, env, stbl, is_adt, frames) -> str:
     if (not pairp(clauses)):
-        return "None"
+        return xar_andor_chain(frames, "None", "py")
     else:
         cl = head(clauses)
         rem = tail(clauses)
         if (not pairp(cl)):
-            return xar_py_match_expr_loop(mv, rem, env, stbl, is_adt)
+            return xar_py_match_expr_tail(mv, rem, env, stbl, is_adt, frames)
         else:
             pat, has_g, guard, raw_body = xar_split_match_clause(cl)
             body = ([None] if (raw_body is None) else raw_body)
             if al_truthy(xar_pat_has_or_binds_in_p(pat, env, stbl)):
                 alts = xar_pat_expand_ors_in(pat, env, stbl)
                 if al_truthy(has_g):
-                    return xar_py_match_expr_or_alts(mv, alts, guard, body, rem, env, stbl, is_adt, None)
+                    return xar_andor_chain(
+                        frames,
+                        xar_py_match_expr_or_alts(mv, alts, guard, body, rem, env, stbl, is_adt, None),
+                        "py"
+                    )
                 else:
-                    return xar_py_match_expr_loop(mv, xar_or_plain_clauses(alts, body, rem), env, stbl, is_adt)
+                    return xar_py_match_expr_tail(mv, xar_or_plain_clauses(alts, body, rem), env, stbl, is_adt, frames)
             else:
                 is_wild = (True if al_eq(pat, sym("_")) else (al_eq(pat, True) if al_truthy(is_adt) else None))
                 cond_s = ("True" if al_truthy(is_wild) else xar_pat_expr_cond_in(pat, mv, env, stbl))
@@ -2788,9 +2825,14 @@ def xar_py_match_expr_loop(mv, clauses, env, stbl, is_adt):
                 g_expr = (xar_py_wrap_pat_guard(bnds, guard, env, stbl) if al_truthy(has_g) else None)
                 full_cond = (cond_s if (not al_truthy(has_g)) else (g_expr if al_equal(cond_s, "True") else ("(" + cond_s + " and " + g_expr + ")")))
                 if ((not al_truthy(has_g)) and al_equal(cond_s, "True")):
-                    return b_expr
+                    return xar_andor_chain(frames, b_expr, "py")
                 else:
-                    return xar_fmt_cond_expr(full_cond, b_expr, xar_py_match_expr_loop(mv, rem, env, stbl, is_adt), "py")
+                    return xar_py_match_expr_tail(mv, rem, env, stbl, is_adt, cons([sym("or-cond"), full_cond, b_expr], frames))
+
+# Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
+# `:when` guards and pattern bindings.
+def xar_py_match_expr_loop(mv, clauses, env, stbl, is_adt):
+    return xar_py_match_expr_tail(mv, clauses, env, stbl, is_adt, None)
 
 # Lower expression-position `(recv-match ...)` in Python using `recv()` or `recv_timeout(...)` with
 # an `:after` timeout branch.

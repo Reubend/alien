@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 82 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 86 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -147,9 +147,10 @@ def xar_go_tabs_loop(n, acc):
     else:
         return xar_go_tabs_loop(al_wrap((n - 1)), cons("\t", acc))
 
-# Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6.
+# Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6 and capping at 256 tabs.
 def xar_go_indent(lvl):
-    __xar_case_k = lvl
+    clvl = (256 if (lvl > 256) else lvl)
+    __xar_case_k = clvl
     if al_equal(__xar_case_k, 0):
         return ""
     elif al_equal(__xar_case_k, 1):
@@ -165,7 +166,7 @@ def xar_go_indent(lvl):
     elif al_equal(__xar_case_k, 6):
         return "\t\t\t\t\t\t"
     else:
-        return xar_go_tabs_loop(lvl, None)
+        return xar_go_tabs_loop(clvl, None)
 
 # Format a byte as a two-digit Go `\xNN` escape for ASCII control bytes or invalid UTF-8 sequences.
 def xar_go_hex_byte(cc):
@@ -1371,28 +1372,64 @@ def xar_go_render_cond(expr, env, stbl):
         else:
             return ("alTruthy(" + s + ")")
 
+# Return capped Go tab indentation (<= 200 tabs) for chained `alAnd`/`alOr` assembly.
+# local
+def xar_go_andor_pad(depth: int) -> str:
+    return xar_go_indent((200 if (depth > 200) else depth))
+
+# Assemble outer multiline Go `alAnd`/`alOr` frames in O(N) with a single `bytes-concat`.
+# local
+def xar_go_andor_ml(fn: str, frames, acc: str, depth: int, rev_pfxs: XarStrlist, sfxs: XarStrlist) -> str:
+    if (frames is None):
+        mid = xar_indent_cont(acc, xar_go_andor_pad(depth))
+        return bytes_concat(xar_chain_rev_append(rev_pfxs, cons(mid, sfxs)))
+    else:
+        first_s = head(frames)
+        p0 = xar_go_andor_pad(depth)
+        p1 = xar_go_andor_pad(al_wrap((depth + 1)))
+        p2 = xar_go_andor_pad(al_wrap((depth + 2)))
+        pfx = (fn + "(\n" + p1 + xar_indent_cont(first_s, p1) + ",\n" + p1 + "func() any {\n" + p2 + "return ")
+        sfx = ("\n" + p1 + "},\n" + p0 + ")")
+        return xar_go_andor_ml(fn, tail(frames), acc, al_wrap((depth + 2)), cons(pfx, rev_pfxs), cons(sfx, sfxs))
+
+# Fold inner Go `alAnd`/`alOr` frames inline while <= 96 chars with no newline, then assemble in O(N).
+# local
+def xar_go_andor_fold(fn: str, frames, acc: str) -> str:
+    if (frames is None):
+        return acc
+    else:
+        first_s = head(frames)
+        can_in = (al_bool((al_len(acc) <= 96)) and al_bool((string_find(acc, "\n", 0) < 0)))
+        inline = ((fn + "(" + first_s + ", func() any { return " + acc + " })") if al_truthy(can_in) else "")
+        if (al_truthy(can_in) and (al_len(inline) <= 96) and (string_find(inline, "\n", 0) < 0)):
+            return xar_go_andor_fold(fn, tail(frames), inline)
+        else:
+            return xar_go_andor_ml(fn, reverse(frames), acc, 0, None, None)
+
+# Tail-recursively collect Go `alAnd`/`alOr` operand frames left-to-right up to any static-bool suffix.
+# local
+def xar_go_andor_collect(hn, fn: str, args, env, stbl, idx: int, bt_start: int, frames) -> str:
+    if (not pairp(tail(args))):
+        return xar_go_andor_fold(fn, frames, xar_go_render_expr(head(args), env, stbl))
+    elif (idx >= bt_start):
+        vals = xar_go_render_expr_list(args, env, stbl, None)
+        tail_s = xar_fmt_bin_chain(vals, ("&&" if al_equal(hn, "and") else "||"), "\t", 96)
+        return xar_go_andor_fold(fn, frames, tail_s)
+    else:
+        first_s = xar_go_render_expr(head(args), env, stbl)
+        return xar_go_andor_collect(hn, fn, tail(args), env, stbl, al_wrap((idx + 1)), bt_start, cons(first_s, frames))
+
 # Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 def xar_go_render_andor(hn, args, env, stbl):
-    n = xar_proper_list_len(args)
     if (not pairp(args)):
         if al_equal(hn, "and"):
             return "true"
         else:
             return "nil"
-    elif (al_num_eq(n, 1) or (not pairp(tail(args)))):
+    elif (not pairp(tail(args))):
         return xar_go_render_expr(head(args), env, stbl)
-    elif ((n >= 2) and al_truthy(xar_all_static_bool_p(args, env))):
-        vals = xar_go_render_expr_list(args, env, stbl, None)
-        return xar_fmt_bin_chain(vals, ("&&" if al_equal(hn, "and") else "||"), "\t", 96)
     else:
-        first_s = xar_go_render_expr(head(args), env, stbl)
-        rest_s = xar_go_render_andor(hn, tail(args), env, stbl)
-        fn = ("alAnd" if al_equal(hn, "and") else "alOr")
-        inline = (fn + "(" + first_s + ", func() any { return " + rest_s + " })")
-        if ((al_len(inline) <= 96) and (string_find(inline, "\n", 0) < 0)):
-            return inline
-        else:
-            return (fn + "(\n\t" + xar_indent_cont(first_s, "\t") + ",\n\tfunc() any {\n\t\treturn " + xar_indent_cont(rest_s, "\t\t") + "\n\t},\n)")
+        return xar_go_andor_collect(hn, ("alAnd" if al_equal(hn, "and") else "alOr"), args, env, stbl, 0, xar_andor_bool_tail_start(args, env, 0, -1), None)
 
 # Map Alien arithmetic, bitwise, and comparison primitives to their corresponding Go infix operator tokens.
 def xar_go_infix_op(hn):

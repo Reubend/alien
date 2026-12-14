@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 147 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 152 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <concepts>
@@ -660,9 +660,10 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
   }
 }
 
-/// Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8.
+/// Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8 and capping at 256 levels.
 [[nodiscard]] AlVal xar_cpp_indent(auto lvl) {
-  const auto xar_case_k = lvl;
+  const auto clvl = al_if((lvl > int64_t{256}), [&]() { return int64_t{256}; }, [&]() { return lvl; });
+  const auto xar_case_k = clvl;
   if (al_is_int(xar_case_k)) {
     switch (al_int(xar_case_k)) {
       case int64_t{0}:
@@ -704,7 +705,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
       default: break;
     }
   }
-  return xar_cpp_spaces_loop(lvl, nullptr);
+  return xar_cpp_spaces_loop(clvl, nullptr);
 }
 
 /// Format a byte as a 3-digit C++ octal escape `\NNN` (immune to greedy hex-escape continuation).
@@ -3019,33 +3020,120 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
   }
 }
 
+/// Return capped C++20 2-space indentation (<= 200 levels) for chained `al_and`/`al_or` assembly.
+// local
+[[nodiscard]] std::string xar_cpp_andor_pad(int64_t depth) {
+  return xar_cpp_indent(((depth > int64_t{200}) ? int64_t{200} : depth));
+}
+
+/// Find the index right after the last non-static-bool operand for C++20 `and`/`or` (O(N), tail-recursive).
+// local
+[[nodiscard]] int64_t xar_cpp_andor_bt_start(auto xs, auto env, auto stbl, int64_t idx, int64_t last_nb) {
+  if (!al_is_pair(xs)) {
+    return al_fx_add(last_nb, int64_t{1});
+  } else {
+    const auto nxt = (al_truthy(xar_cpp_static_bool_p(al_head(xs), env, stbl)) ? last_nb : idx);
+    return xar_cpp_andor_bt_start(al_tail(xs), env, stbl, al_fx_add(idx, int64_t{1}), nxt);
+  }
+}
+
+/// Assemble outer multiline C++20 `al_and`/`al_or` frames in O(N) with a single `bytes-concat`.
+// local
+[[nodiscard]] std::string xar_cpp_andor_ml(std::string fn, auto frames, std::string acc, int64_t depth, XarStrlist rev_pfxs, XarStrlist sfxs) {
+  if (al_is_null(frames)) {
+    const auto mid = xar_indent_cont(acc, xar_cpp_andor_pad(depth));
+    return al_bytes_concat(xar_chain_rev_append(rev_pfxs, al_cons(mid, sfxs)));
+  } else {
+    const auto fr = al_head(frames);
+    const auto first_s = al_at_c<0>(fr);
+    const auto cap = al_at_c<1>(fr);
+    const auto p0 = xar_cpp_andor_pad(depth);
+    const auto p1 = xar_cpp_andor_pad(al_fx_add(depth, int64_t{1}));
+    const auto p2 = xar_cpp_andor_pad(al_fx_add(depth, int64_t{2}));
+    const auto pfx = al_cat(fn, "(\n", p1, xar_indent_cont(first_s, p1), ",\n", p1, cap, "() -> AlVal {\n", p2, "return ");
+    const auto sfx = al_cat(";\n", p1, "}\n", p0, ")");
+    return xar_cpp_andor_ml(
+      fn,
+      al_tail(frames),
+      acc,
+      al_fx_add(depth, int64_t{2}),
+      al_cons(pfx, rev_pfxs),
+      al_cons(sfx, sfxs)
+    );
+  }
+}
+
+/// Fold inner C++20 `al_and`/`al_or` frames inline while <= 92 chars with no newline, then assemble in O(N).
+// local
+[[nodiscard]] std::string xar_cpp_andor_fold(std::string fn, auto frames, std::string acc) {
+  if (al_is_null(frames)) {
+    return acc;
+  } else {
+    const auto fr = al_head(frames);
+    const auto first_s = al_at_c<0>(fr);
+    const auto cap = al_at_c<1>(fr);
+    const auto can_in = ((al_len(acc) <= int64_t{92}) && (al_string_find(acc, "\n", int64_t{0}) < int64_t{0}));
+    const auto inline_ = al_if(al_truthy(can_in), [&]() { return al_cat(fn, "(", first_s, ", ", cap, "() -> AlVal { return ", acc, "; })"); }, [&]() { return ""; });
+    if (al_truthy(can_in) &&
+      (al_len(inline_) <= int64_t{92}) &&
+      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
+      return xar_cpp_andor_fold(fn, al_tail(frames), inline_);
+    } else {
+      return xar_cpp_andor_ml(fn, al_reverse(frames), acc, int64_t{0}, nullptr, nullptr);
+    }
+  }
+}
+
+/// Tail-recursively collect C++20 `al_and`/`al_or` operand frames left-to-right up to any static-bool suffix.
+// local
+[[nodiscard]] std::string xar_cpp_andor_collect(auto hn, std::string fn, auto args, auto env, auto stbl, int64_t idx, int64_t bt_start, auto frames) {
+  if (!al_is_pair(al_tail(args))) {
+    return xar_cpp_andor_fold(fn, frames, xar_cpp_render_expr(al_head(args), env, stbl));
+  } else if (idx >= bt_start) {
+    const auto vals = xar_cpp_render_expr_list(args, env, stbl, nullptr);
+    const auto tail_s = xar_fmt_bin_chain(vals, (al_equal(hn, "and") ? "&&" : "||"), "  ", int64_t{92});
+    return xar_cpp_andor_fold(fn, frames, tail_s);
+  } else {
+    const auto cap = xar_cpp_cap_ref(stbl);
+    const auto stbl_in = xar_cpp_stbl_in_fn(stbl);
+    const auto first_s = xar_cpp_render_expr(al_head(args), env, stbl);
+    return xar_cpp_andor_collect(
+      hn,
+      fn,
+      al_tail(args),
+      env,
+      stbl_in,
+      al_fx_add(idx, int64_t{1}),
+      bt_start,
+      al_cons(std::vector<AlVal>{first_s, cap}, frames)
+    );
+  }
+}
+
 /// Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 [[nodiscard]] AlVal xar_cpp_render_andor(auto hn, auto args, auto env, auto stbl) {
-  const auto n = xar_proper_list_len(args);
   if (!al_is_pair(args)) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nullptr";
     }
-  } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
+  } else if (!al_is_pair(al_tail(args))) {
     return xar_cpp_render_expr(al_head(args), env, stbl);
-  } else if ((n >= int64_t{2}) && al_truthy(xar_cpp_all_static_bool_p(args, env, stbl))) {
-    const auto vals = xar_cpp_render_expr_list(args, env, stbl, nullptr);
-    return xar_fmt_bin_chain(vals, (al_equal(hn, "and") ? "&&" : "||"), "  ", int64_t{92});
   } else {
-    const auto cap = xar_cpp_cap_ref(stbl);
     const auto stbl_in = xar_cpp_stbl_in_fn(stbl);
-    const auto first_s = xar_cpp_render_expr(al_head(args), env, stbl);
-    const auto rest_s = xar_cpp_render_andor(hn, al_tail(args), env, stbl_in);
-    const auto fn = (al_equal(hn, "and") ? "al_and" : "al_or");
-    const auto inline_ = al_cat(fn, "(", first_s, ", ", cap, "() -> AlVal { return ", rest_s, "; })");
-    if ((al_len(inline_) <= int64_t{92}) &&
-      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
-      return inline_;
-    } else {
-      return al_cat(fn, "(\n  ", xar_indent_cont(first_s, "  "), ",\n  ", cap, "() -> AlVal {\n    return ", xar_indent_cont(rest_s, "    "), ";\n  }\n)");
-    }
+    const auto bt_in = xar_cpp_andor_bt_start(al_tail(args), env, stbl_in, int64_t{1}, int64_t{0});
+    const auto bt_start = al_if(((bt_in == int64_t{1}) && al_truthy(xar_cpp_static_bool_p(al_head(args), env, stbl))), [&]() { return int64_t{0}; }, [&]() { return bt_in; });
+    return xar_cpp_andor_collect(
+      hn,
+      (al_equal(hn, "and") ? al_str("al_and") : al_str("al_or")),
+      args,
+      env,
+      stbl,
+      int64_t{0},
+      bt_start,
+      nullptr
+    );
   }
 }
 

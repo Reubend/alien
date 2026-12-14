@@ -1655,7 +1655,8 @@ export function xarCppFmtParamsDefLoop(pnames: unknown, ptypes: unknown, raws: u
       (al_bool((!(usedSyms === null))) && al_bool((!usedSyms.has(raw))))
     );
     const mu = (al_truthy(isUnused) ? "[[maybe_unused]] " : "");
-    const entry = ((al_truthy(hasRest) && al_truthy(isLast)) ? ((al_equal(nm, "_") ? "" : mu) + "const std::vector<" + restTy + ">&" + (al_equal(nm, "_") ? "" : (" " + nm))) : (al_equal(nm, "_") ? ty : (mu + ty + " " + nm)));
+    const elideWild = (al_equal(nm, "_") && (al_bool((usedSyms === null)) || al_bool((!usedSyms.has(raw)))));
+    const entry = ((al_truthy(hasRest) && al_truthy(isLast)) ? ((al_truthy(elideWild) ? "" : mu) + "const std::vector<" + restTy + ">&" + (al_truthy(elideWild) ? "" : (" " + nm))) : (al_truthy(elideWild) ? ty : (mu + ty + " " + nm)));
     return xarCppFmtParamsDefLoop(tail(pnames), tail(ptypes), remR, hasRest, usedSyms, cons(entry, acc));
   }
 }

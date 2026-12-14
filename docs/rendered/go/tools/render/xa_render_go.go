@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 86 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -337,9 +337,10 @@ func xarGoTabsLoop(n any, acc any) any {
 	}
 }
 
-// Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6.
+// Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6 and capping at 256 tabs.
 func xarGoIndent(lvl any) any {
-	__xar_case_k := lvl
+	clvl := func() any { if (lvl > 256) { return 256 }; return lvl }()
+	__xar_case_k := clvl
 	switch __xar_case_k {
 	case 0:
 		return ""
@@ -356,7 +357,7 @@ func xarGoIndent(lvl any) any {
 	case 6:
 		return "\t\t\t\t\t\t"
 	default:
-		return xarGoTabsLoop(lvl, nil)
+		return xarGoTabsLoop(clvl, nil)
 	}
 }
 
@@ -1817,35 +1818,103 @@ func xarGoRenderCond(expr any, env any, stbl any) any {
 	}
 }
 
+// Return capped Go tab indentation (<= 200 tabs) for chained `alAnd`/`alOr` assembly.
+// local
+func xarGoAndorPad(depth int64) string {
+	return xarGoIndent(func() any { if (depth > 200) { return 200 }; return depth }())
+}
+
+// Assemble outer multiline Go `alAnd`/`alOr` frames in O(N) with a single `bytes-concat`.
+// local
+func xarGoAndorMl(fn string, frames any, acc string, depth int64, revPfxs XarStrlist, sfxs XarStrlist) string {
+	if (frames == nil) {
+		mid := xarIndentCont(acc, xarGoAndorPad(depth))
+		return bytesConcat(xarChainRevAppend(revPfxs, alCons(mid, sfxs)))
+	} else {
+		firstS := alHead(frames)
+		p0 := xarGoAndorPad(depth)
+		p1 := xarGoAndorPad(alWrap((depth + 1)))
+		p2 := xarGoAndorPad(alWrap((depth + 2)))
+		pfx := alCat(fn, "(\n", p1, xarIndentCont(firstS, p1), ",\n", p1, "func() any {\n", p2, "return ")
+		sfx := alCat("\n", p1, "},\n", p0, ")")
+		return xarGoAndorMl(
+			fn,
+			alTail(frames),
+			acc,
+			alWrap((depth + 2)),
+			alCons(pfx, revPfxs),
+			alCons(sfx, sfxs),
+		)
+	}
+}
+
+// Fold inner Go `alAnd`/`alOr` frames inline while <= 96 chars with no newline, then assemble in O(N).
+// local
+func xarGoAndorFold(fn string, frames any, acc string) string {
+	if (frames == nil) {
+		return acc
+	} else {
+		firstS := alHead(frames)
+		canIn := ((alLen(acc) <= 96) && (stringFind(acc, "\n", 0) < 0))
+		inline := func() any { if alTruthy(canIn) { return alCat(fn, "(", firstS, ", func() any { return ", acc, " })") }; return "" }()
+		if (alTruthy(canIn) && (alLen(inline) <= 96) && (stringFind(inline, "\n", 0) < 0)) {
+			return xarGoAndorFold(fn, alTail(frames), inline)
+		} else {
+			return xarGoAndorMl(fn, reverse(frames), acc, 0, nil, nil)
+		}
+	}
+}
+
+// Tail-recursively collect Go `alAnd`/`alOr` operand frames left-to-right up to any static-bool suffix.
+// local
+func xarGoAndorCollect(hn any, fn string, args any, env any, stbl any, idx int64, btStart int64, frames any) string {
+	if (!pairp(alTail(args))) {
+		return xarGoAndorFold(fn, frames, xarGoRenderExpr(alHead(args), env, stbl))
+	} else if (idx >= btStart) {
+		vals := xarGoRenderExprList(args, env, stbl, nil)
+		tailS := xarFmtBinChain(
+			vals,
+			func() any { if alEqual(hn, "and") { return "&&" }; return "||" }(),
+			"\t",
+			96,
+		)
+		return xarGoAndorFold(fn, frames, tailS)
+	} else {
+		firstS := xarGoRenderExpr(alHead(args), env, stbl)
+		return xarGoAndorCollect(
+			hn,
+			fn,
+			alTail(args),
+			env,
+			stbl,
+			alWrap((idx + 1)),
+			btStart,
+			alCons(firstS, frames),
+		)
+	}
+}
+
 // Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 func xarGoRenderAndor(hn any, args any, env any, stbl any) any {
-	n := xarProperListLen(args)
 	if (!pairp(args)) {
 		if alEqual(hn, "and") {
 			return "true"
 		} else {
 			return "nil"
 		}
-	} else if ((n == 1) || (!pairp(alTail(args)))) {
+	} else if (!pairp(alTail(args))) {
 		return xarGoRenderExpr(alHead(args), env, stbl)
-	} else if ((n >= 2) && alTruthy(xarAllStaticBoolP(args, env))) {
-		vals := xarGoRenderExprList(args, env, stbl, nil)
-		return xarFmtBinChain(
-			vals,
-			func() any { if alEqual(hn, "and") { return "&&" }; return "||" }(),
-			"\t",
-			96,
-		)
 	} else {
-		firstS := xarGoRenderExpr(alHead(args), env, stbl)
-		restS := xarGoRenderAndor(hn, alTail(args), env, stbl)
-		fn := func() any { if alEqual(hn, "and") { return "alAnd" }; return "alOr" }()
-		inline := alCat(fn, "(", firstS, ", func() any { return ", restS, " })")
-		if ((alLen(inline) <= 96) && (stringFind(inline, "\n", 0) < 0)) {
-			return inline
-		} else {
-			return alCat(fn, "(\n\t", xarIndentCont(firstS, "\t"), ",\n\tfunc() any {\n\t\treturn ", xarIndentCont(restS, "\t\t"), "\n\t},\n)")
-		}
+		return xarGoAndorCollect(
+			hn,
+			func() any { if alEqual(hn, "and") { return "alAnd" }; return "alOr" }(),
+			args,
+			env,
+			stbl,
+			0,
+			xarAndorBoolTailStart(args, env, 0, -1),
+			nil,
+		)
 	}
 }
 

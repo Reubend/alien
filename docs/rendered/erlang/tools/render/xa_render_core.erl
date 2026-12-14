@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 173 fns, 0 structs | 7 effectful]
+% [Alien pure view (erlang) | 181 fns, 0 structs | 7 effectful]
 -module(alien_mod).
--export([xar_write_stdout/1, xar_write_stderr/1, xar_err/1, xar_rev_append/2, xar_append_fast/2, xar_map_list_loop/3, xar_map_list/2, xar_all_p/2, xar_filter_loop/3, xar_filter/2, xar_proper_list_len_loop/2, xar_proper_list_len/1, xar_proper_list_p/1, xar_proper_prefix/1, xar_ms_since/1, xar_format_ms/1, xar_regular_file_p/1, xar_try_regular_file_p/1, xar_safe_unlink/1, xar_path_join/2, xar_count_lines_loop/4, xar_count_lines/1, xar_str_contains_p/2, xar_spaces_loop/2, xar_indent/1, xar_indent2/1, xar_lang_indent/2, xar_lang_unit/1, xar_indent_cont_loop/6, xar_indent_cont/2, xar_list_needs_wrap_p/3, xar_fmt_delim_items_loop/4, xar_fmt_delim/6, xar_simple_scalar_atom_p/1, xar_fmt_delim_packed/6, xar_fmt_bin_chain_loop/5, xar_fmt_bin_chain/4, xar_has_depth0_nl_loop/6, xar_wrap_py_cond/1, xar_hex_nibble/1, xar_escape_ctrl/1, xar_escape_str_loop/5, xar_escape_str/1, xar_cont_p/5, xar_utf8_seq_len/3, xar_bad_byte_esc/2, xar_ascii_scan4/3, xar_find_non_ascii/3, xar_find_non_ascii_tail/3, xar_fix_bytes/2, xar_list_to_set_loop/2, xar_list_to_set/1, xar_vec_to_list_loop/3, xar_vec_to_list/1, xar_compact_str_loop/6, xar_sanitize_comment_loop/6, xar_sanitize_comment/2, xar_annotate_line/2, xar_t11_synth_def_p/1, xar_t11_src_view/1, xar_skip_shebang/2, xar_skip_ws/3, xar_find_bs_before/3, xar_bar_end/3, xar_atom_end/4, xar_vl_list/2, xar_vl_vec/3, xar_vl/1, xar_lc_first/1, xar_has_vec_loop/1, xar_parse_lisp/1, xar_kw_py/0, xar_kw_js/0, xar_kw_rust/0, xar_kw_map/1, xar_is_alnum_or_under/1, xar_cap_cc/1, xar_is_camel/1, xar_san_special/3, xar_san_loop/7, xar_fix_ident_head/2, xar_last_slash_loop/4, xar_bare_head/1, xar_split_dot_loop/5, xar_fmt_mod_segs/4, xar_fmt_mod_path/3, xar_kw_lang_from_map/1, xar_sanitize_ident/3, xar_qual_prefix_ok/3, xar_top_slash_sym_p/2, xar_sanitize_ident_base/3, xar_pascal_loop/5, xar_pascal_ident/2, xar_mod_flat_segs_loop/4, xar_mod_pascal_segs_loop/3, xar_mod_flat_pfx/3, xar_mod_pascal_pfx/2, xar_inline_mod_p/2, xar_inline_mod_root_p/2, xar_ts_resolve_alias_pfx/3, xar_mod_has_def_p/3, xar_mod_has_type_p/3, xar_top_type_p/2, xar_resolve_mod_sym/4, xar_lookup_pascal_in/5, xar_lookup_pascal/3, xar_env_empty/1, xar_env_empty_s/2, xar_env_rmap/1, xar_env_used/1, xar_env_kw/1, xar_env_curmod/1, xar_env_aliases/1, xar_env_unqual/1, xar_env_with_mod/4, xar_env_with_used/2, xar_merge_used_loop/2, xar_env_fresh_loop/4, xar_env_alloc/4, xar_env_loc_marks_loop/2, xar_env_loc_marks/1, xar_env_alloc_wild/4, xar_env_lookup_in_opt/5, xar_env_lookup_in/4, xar_env_lookup/3, xar_env_lookup_str/3, xar_mangle_fresh/4, xar_mangle_reserved/1, xar_internal_names/0, xar_mangle_marks/2, xar_user_defs_loop/2, xar_qual_mods_loop/2, xar_mangle_marks_pfx/3, xar_mangle_bases_and_map/5, xar_mangle_assign2/10, xar_mark_internal/2, xar_top_slash_mark_one/3, xar_top_slash_field_marks/4, xar_top_slash_marks_loop/3, xar_top_slash_marks/2, xar_synth_ctor_names/3, xar_name_set/2, xar_build_mangle/3, xar_merge_map/2, xar_merge_keys/3, xar_stbl_kw/2, xar_pascal_key_p/1, xar_pascal_ulow/2, xar_pascal_collect/4, xar_pascal_fresh/4, xar_pascal_assign/4, xar_pascal_apply/3, xar_fix_pascal_collisions/1, xar_strip_bang/1, xar_t18c_bor_head_p/1, xar_balanced_wrap_loop/8, xar_balanced_wrap_p/3]).
+-export([xar_write_stdout/1, xar_write_stderr/1, xar_err/1, xar_rev_append/2, xar_append_fast/2, xar_map_list_loop/3, xar_map_list/2, xar_all_p/2, xar_filter_loop/3, xar_filter/2, xar_proper_list_len_loop/2, xar_proper_list_len/1, xar_proper_list_p/1, xar_proper_prefix/1, xar_ms_since/1, xar_format_ms/1, xar_regular_file_p/1, xar_try_regular_file_p/1, xar_safe_unlink/1, xar_path_join/2, xar_count_lines_loop/4, xar_count_lines/1, xar_str_contains_p/2, xar_spaces_loop/2, xar_indent/1, xar_indent2/1, xar_lang_indent/2, xar_lang_unit/1, xar_indent_cont_loop/6, xar_indent_cont/2, xar_chain_rev_append/2, xar_chain_pad/3, xar_andor_chain/3, xar_py_iife_chain/2, xar_list_needs_wrap_p/3, xar_fmt_delim_items_loop/4, xar_fmt_delim/6, xar_simple_scalar_atom_p/1, xar_fmt_delim_packed/6, xar_fmt_bin_chain_loop/5, xar_fmt_bin_chain/4, xar_has_depth0_nl_loop/6, xar_wrap_py_cond/1, xar_hex_nibble/1, xar_escape_ctrl/1, xar_escape_str_loop/5, xar_escape_str/1, xar_cont_p/5, xar_utf8_seq_len/3, xar_bad_byte_esc/2, xar_ascii_scan4/3, xar_find_non_ascii/3, xar_find_non_ascii_tail/3, xar_fix_bytes/2, xar_list_to_set_loop/2, xar_list_to_set/1, xar_vec_to_list_loop/3, xar_vec_to_list/1, xar_compact_str_loop/6, xar_sanitize_comment_loop/6, xar_sanitize_comment/2, xar_annotate_line/2, xar_t11_synth_def_p/1, xar_t11_src_view/1, xar_skip_shebang/2, xar_skip_ws/3, xar_find_bs_before/3, xar_bar_end/3, xar_atom_end/4, xar_vl_list/2, xar_vl_vec/3, xar_vl/1, xar_lc_first/1, xar_has_vec_loop/1, xar_parse_lisp/1, xar_kw_py/0, xar_kw_js/0, xar_kw_rust/0, xar_kw_map/1, xar_is_alnum_or_under/1, xar_cap_cc/1, xar_is_camel/1, xar_san_special/3, xar_san_loop/7, xar_fix_ident_head/2, xar_last_slash_loop/4, xar_bare_head/1, xar_split_dot_loop/5, xar_fmt_mod_segs/4, xar_fmt_mod_path/3, xar_kw_lang_from_map/1, xar_sanitize_ident/3, xar_qual_prefix_ok/3, xar_top_slash_sym_p/2, xar_sanitize_ident_base/3, xar_pascal_loop/5, xar_pascal_ident/2, xar_mod_flat_segs_loop/4, xar_mod_pascal_segs_loop/3, xar_mod_flat_pfx/3, xar_mod_pascal_pfx/2, xar_inline_mod_p/2, xar_inline_mod_root_p/2, xar_ts_resolve_alias_pfx/3, xar_mod_has_def_p/3, xar_mod_has_type_p/3, xar_top_type_p/2, xar_resolve_mod_sym/4, xar_lookup_pascal_in/5, xar_lookup_pascal/3, xar_env_empty/1, xar_env_empty_s/2, xar_env_rmap/1, xar_env_used/1, xar_env_kw/1, xar_env_curmod/1, xar_env_aliases/1, xar_env_unqual/1, xar_env_with_mod/4, xar_env_with_used/2, xar_merge_used_loop/2, xar_env_fresh_loop/4, xar_env_alloc/4, xar_env_loc_marks_loop/2, xar_env_loc_marks/1, xar_env_alloc_wild/4, xar_env_lookup_in_opt/5, xar_env_lookup_in/4, xar_env_lookup/3, xar_env_lookup_str/3, xar_mangle_fresh/4, xar_mangle_reserved/1, xar_internal_names/0, xar_mangle_marks/2, xar_user_defs_loop/2, xar_qual_mods_loop/2, xar_mangle_marks_pfx/3, xar_mangle_bases_and_map/5, xar_mangle_assign2/10, xar_mark_internal/2, xar_top_slash_mark_one/3, xar_top_slash_field_marks/4, xar_top_slash_marks_loop/3, xar_top_slash_marks/2, xar_synth_ctor_names/3, xar_name_set/2, xar_build_mangle/3, xar_merge_map/2, xar_merge_keys/3, xar_stbl_kw/2, xar_pascal_key_p/1, xar_pascal_ulow/2, xar_pascal_collect/4, xar_pascal_fresh/4, xar_pascal_assign/4, xar_pascal_apply/3, xar_fix_pascal_collisions/1, xar_strip_bang/1, xar_t18c_bor_head_p/1, xar_balanced_wrap_loop/8, xar_balanced_wrap_p/3]).
 -export_type([xar_strlist/0, xar_strset/0, xar_strmap/0, xar_parseres/0, xar_mapfn/2, xar_pred/1]).
 
 %% Shared type aliases for common renderer containers and pure higher-order callbacks.
@@ -295,10 +295,14 @@ xar_spaces_loop(N, Acc) ->
         end
     end.
 
-%% Return 4-space indentation for Python and Rust output, fast-pathing nesting depths 0..6.
+%% Return 4-space indentation for Python and Rust output, fast-pathing depths 0..6 and capping at 256 levels.
 % -spec xar_indent(integer()) -> string().
 xar_indent(Lvl) ->
-    case Lvl of
+    Clvl = case (Lvl > 256) of
+        true -> 256;
+        false -> Lvl
+    end,
+    case Clvl of
         0 -> "";
         1 -> "    ";
         2 -> "        ";
@@ -306,13 +310,17 @@ xar_indent(Lvl) ->
         4 -> "                ";
         5 -> "                    ";
         6 -> "                        ";
-        _ -> xar_spaces_loop(al_wrap((Lvl * 4)), nil)
+        _ -> xar_spaces_loop(al_wrap((Clvl * 4)), nil)
     end.
 
-%% Return 2-space indentation for JS/TS output, fast-pathing nesting depths 0..6.
+%% Return 2-space indentation for JS/TS output, fast-pathing depths 0..6 and capping at 256 levels.
 % -spec xar_indent2(integer()) -> string().
 xar_indent2(Lvl) ->
-    case Lvl of
+    Clvl = case (Lvl > 256) of
+        true -> 256;
+        false -> Lvl
+    end,
+    case Clvl of
         0 -> "";
         1 -> "  ";
         2 -> "    ";
@@ -320,7 +328,7 @@ xar_indent2(Lvl) ->
         4 -> "        ";
         5 -> "          ";
         6 -> "            ";
-        _ -> xar_spaces_loop(al_wrap((Lvl * 2)), nil)
+        _ -> xar_spaces_loop(al_wrap((Clvl * 2)), nil)
     end.
 
 %% Select 2-space indentation for JS/TS and 4-space indentation for Python/Rust.
@@ -362,6 +370,167 @@ xar_indent_cont(S, Pad) ->
     case ((al_len(Pad) =:= 0) orelse (string_find(S, "\n", 0) < 0)) of
         true -> S;
         false -> xar_indent_cont_loop(S, 0, al_len(S), Pad, 0, nil)
+    end.
+
+%% Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+% -spec xar_chain_rev_append(xar_strlist(), xar_strlist()) -> xar_strlist().
+xar_chain_rev_append(Revs, Tail) ->
+    case (Revs =:= nil orelse Revs =:= []) of
+        true -> Tail;
+        false -> xar_chain_rev_append(al_cdr(Revs), al_cons(al_car(Revs), Tail))
+    end.
+
+%% Return DEPTH copies of LANG's indent unit, capped at CAP units to prevent O(N^2) space DoS.
+% -spec xar_chain_pad(string(), integer(), integer()) -> string().
+xar_chain_pad(Lang, Depth, Cap) ->
+    D = case (Depth > Cap) of
+        true -> Cap;
+        false -> Depth
+    end,
+    case (D =< 0) of
+        true -> "";
+        false -> case al_truthy(xar_str_eq2(Lang, "js", "ts")) of
+            true -> xar_spaces_loop(al_wrap((D * 2)), nil);
+            false -> case (Lang =:= "cpp") of
+                true -> xar_spaces_loop(al_wrap((D * 2)), nil);
+                false -> xar_spaces_loop(al_wrap((D * 4)), nil)
+            end
+        end
+    end.
+
+%% Format one inline candidate for a chained `and`/`or`/conditional frame around ACC.
+% local
+% -spec xar_andor_frame_inline(any(), string(), string(), string(), string()) -> string().
+xar_andor_frame_inline(Kind, A, B, Acc, Lang) ->
+    case (Kind =:= bool) of
+        true -> ("(" ++ A ++ " " ++ B ++ " " ++ Acc ++ ")");
+        false -> case (Kind =:= 'or-fn') of
+            true -> ("al_or(" ++ A ++ ", " ++ B ++ Acc ++ ")");
+            false -> case (Kind =:= 'and') of
+                true -> xar_lang_case(
+                    Lang,
+                    ("(" ++ Acc ++ " if " ++ A ++ " else " ++ B ++ ")"),
+                    ("(" ++ A ++ " ? " ++ Acc ++ " : " ++ B ++ ")"),
+                    ("(if " ++ A ++ " { " ++ Acc ++ " } else { " ++ B ++ " })")
+                );
+                false -> xar_lang_case(
+                    Lang,
+                    ("(" ++ B ++ " if " ++ A ++ " else " ++ Acc ++ ")"),
+                    ("(" ++ A ++ " ? " ++ B ++ " : " ++ Acc ++ ")"),
+                    ("(if " ++ A ++ " { " ++ B ++ " } else { " ++ Acc ++ " })")
+                )
+            end
+        end
+    end.
+
+%% Build multiline prefix, suffix, and next indent depth for one outer `and`/`or`/conditional frame.
+% local
+% -spec xar_andor_frame_ml(any(), string(), string(), string(), integer()) -> any().
+xar_andor_frame_ml(Kind, A, B, Lang, Depth) ->
+    IsJs = xar_str_eq2(Lang, "js", "ts"),
+    P0 = xar_chain_pad(Lang, Depth, 200),
+    P1 = xar_chain_pad(Lang, al_wrap((Depth + 1)), 200),
+    P2 = xar_chain_pad(Lang, al_wrap((Depth + 2)), 200),
+    case (Kind =:= bool) of
+        true -> {values, ("(\n" ++ P1 ++ xar_indent_cont(A, P1) ++ " " ++ B ++ "\n" ++ P1), ("\n" ++ P0 ++ ")"), al_wrap((Depth + 1))};
+        false -> case (Kind =:= 'or-fn') of
+            true -> {values, ("al_or(\n" ++ P1 ++ xar_indent_cont(A, P1) ++ ",\n" ++ P1 ++ B), ("\n" ++ P0 ++ ")"), al_wrap((Depth + 1))};
+            false -> case (Kind =:= 'and') of
+                true -> xar_lang_case(
+                    Lang,
+                    {values, ("(\n" ++ P1), ("\n" ++ P1 ++ "if " ++ xar_indent_cont(A, P1) ++ "\n" ++ P1 ++ "else " ++ xar_indent_cont(B, P1) ++ "\n" ++ P0 ++ ")"), al_wrap((Depth + 1))},
+                    {values, ("(\n" ++ P1 ++ xar_indent_cont(A, P1) ++ "\n" ++ P2 ++ "? "), ("\n" ++ P2 ++ ": " ++ xar_indent_cont(B, P2) ++ "\n" ++ P0 ++ ")"), al_wrap((Depth + 2))},
+                    {values, ("if " ++ xar_indent_cont(A, P1) ++ " {\n" ++ P1), ("\n" ++ P0 ++ "} else {\n" ++ P1 ++ xar_indent_cont(B, P1) ++ "\n" ++ P0 ++ "}"), al_wrap((Depth + 1))}
+                );
+                false -> xar_lang_case(
+                    Lang,
+                    {values, ("(\n" ++ P1 ++ xar_indent_cont(B, P1) ++ "\n" ++ P1 ++ "if " ++ xar_indent_cont(A, P1) ++ "\n" ++ P1 ++ "else "), ("\n" ++ P0 ++ ")"), al_wrap((Depth + 1))},
+                    {values, ("(\n" ++ P1 ++ xar_indent_cont(A, P1) ++ "\n" ++ P2 ++ "? " ++ xar_indent_cont(B, P2) ++ "\n" ++ P2 ++ ": "), ("\n" ++ P0 ++ ")"), al_wrap((Depth + 2))},
+                    {values, ("if " ++ xar_indent_cont(A, P1) ++ " {\n" ++ P1 ++ xar_indent_cont(B, P1) ++ "\n" ++ P0 ++ "} else {\n" ++ P1), ("\n" ++ P0 ++ "}"), case al_truthy(IsJs) of
+                        true -> al_wrap((Depth + 2));
+                        false -> al_wrap((Depth + 1))
+                    end}
+                )
+            end
+        end
+    end.
+
+%% Assemble outer multiline `and`/`or`/conditional frames in O(N) with a single `bytes-concat`.
+% local
+% -spec xar_andor_chain_ml(any(), string(), string(), integer(), xar_strlist(), xar_strlist()) -> string().
+xar_andor_chain_ml(Frames, Acc, Lang, Depth, RevPfxs, Sfxs) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true ->
+            Mid = xar_indent_cont(Acc, xar_chain_pad(Lang, Depth, 200)),
+            bytes_concat(xar_chain_rev_append(RevPfxs, al_cons(Mid, Sfxs)));
+        false ->
+            Fr = al_car(Frames),
+            {values, Pfx, Sfx, NxtD} = xar_andor_frame_ml(al_at(Fr, 0), al_at(Fr, 1), al_at(Fr, 2), Lang, Depth),
+            xar_andor_chain_ml(al_cdr(Frames), Acc, Lang, NxtD, al_cons(Pfx, RevPfxs), al_cons(Sfx, Sfxs))
+    end.
+
+%% Fold inner `and`/`or`/conditional frames inline while <= 96 chars with no newline, then assemble outer frames in O(N).
+% -spec xar_andor_chain(any(), string(), string()) -> string().
+xar_andor_chain(Frames, Acc, Lang) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true -> Acc;
+        false ->
+            Fr = al_car(Frames),
+            CanIn = ((al_len(Acc) =< 96) andalso (string_find(Acc, "\n", 0) < 0)),
+            Inline = case al_truthy(CanIn) of
+                true -> xar_andor_frame_inline(al_at(Fr, 0), al_at(Fr, 1), al_at(Fr, 2), Acc, Lang);
+                false -> ""
+            end,
+            case (al_truthy(CanIn) andalso (al_len(Inline) =< 96) andalso (string_find(Inline, "\n", 0) < 0)) of
+                true -> xar_andor_chain(al_cdr(Frames), Inline, Lang);
+                false -> xar_andor_chain_ml(lists:reverse(Frames), Acc, Lang, 0, nil, nil)
+            end
+    end.
+
+%% Assemble outer multiline Python IIFE lambda frames in O(N) with a single `bytes-concat`, capping at 512 4-space units.
+% local
+% -spec xar_py_iife_chain_ml(any(), string(), integer(), xar_strlist(), xar_strlist()) -> string().
+xar_py_iife_chain_ml(Frames, Acc, Depth, RevPfxs, Sfxs) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true ->
+            Mid = xar_indent_cont(Acc, xar_chain_pad("py", Depth, 512)),
+            bytes_concat(xar_chain_rev_append(RevPfxs, al_cons(Mid, Sfxs)));
+        false ->
+            Fr = al_car(Frames),
+            PsS = al_at(Fr, 0),
+            ArgS = al_at(Fr, 1),
+            P0 = xar_chain_pad("py", Depth, 512),
+            P1 = xar_chain_pad("py", al_wrap((Depth + 1)), 512),
+            P2 = xar_chain_pad("py", al_wrap((Depth + 2)), 512),
+            Pfx = ("(\n" ++ P1 ++ "lambda " ++ PsS ++ ":\n" ++ P2),
+            Sfx = ("\n" ++ P0 ++ ")(" ++ xar_indent_cont(ArgS, P1) ++ ")"),
+            xar_py_iife_chain_ml(
+                al_cdr(Frames),
+                Acc,
+                al_wrap((Depth + 2)),
+                al_cons(Pfx, RevPfxs),
+                al_cons(Sfx, Sfxs)
+            )
+    end.
+
+%% Fold Python expression-mode IIFE lambda frames inline while <= 96 chars with no newline, then assemble in O(N).
+% -spec xar_py_iife_chain(any(), string()) -> string().
+xar_py_iife_chain(Frames, Acc) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true -> Acc;
+        false ->
+            Fr = al_car(Frames),
+            PsS = al_at(Fr, 0),
+            ArgS = al_at(Fr, 1),
+            CanIn = ((al_len(Acc) =< 96) andalso (string_find(Acc, "\n", 0) < 0)),
+            Inline = case al_truthy(CanIn) of
+                true -> ("(lambda " ++ PsS ++ ": " ++ Acc ++ ")(" ++ ArgS ++ ")");
+                false -> ""
+            end,
+            case (al_truthy(CanIn) andalso (al_len(Inline) =< 96) andalso (string_find(Inline, "\n", 0) < 0)) of
+                true -> xar_py_iife_chain(al_cdr(Frames), Inline);
+                false -> xar_py_iife_chain_ml(lists:reverse(Frames), Acc, 0, nil, nil)
+            end
     end.
 
 %% Check whether a sequence of rendered items contains any newline or exceeds LIMIT columns on one line.

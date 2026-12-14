@@ -1464,7 +1464,7 @@ fn xar_sw_render_lambda_expr(params: Val, rest: Val, env: Val, stbl: Val) -> Str
                 concat("{ ", hdr, " ", es, " }")
             }
         } else {
-            concat("{", (if (hdr.len() == 0) { "" } else { concat(" ", hdr) }), "\n", xar_sw_render_stmts(b1, "ret", 1, env2, stbl, None), "}")
+            concat("{", (if (hdr.len() == 0) { "" } else { concat(" ", hdr) }), "\n", "    return ", xar_indent_cont(es, "    "), "\n}")
         }
     } else {
         concat("{", (if (hdr.len() == 0) { "" } else { concat(" ", hdr) }), "\n", xar_sw_render_stmts(b1, "ret", 1, env2, stbl, None), "}")

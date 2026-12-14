@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 86 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -654,9 +654,10 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6.
+/// Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6 and capping at 256 tabs.
 [[nodiscard]] AlVal xar_go_indent(auto lvl) {
-  const auto xar_case_k = lvl;
+  const auto clvl = al_if((lvl > int64_t{256}), [&]() { return int64_t{256}; }, [&]() { return lvl; });
+  const auto xar_case_k = clvl;
   if (al_is_int(xar_case_k)) {
     switch (al_int(xar_case_k)) {
       case int64_t{0}:
@@ -690,7 +691,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       default: break;
     }
   }
-  return xar_go_tabs_loop(lvl, nullptr);
+  return xar_go_tabs_loop(clvl, nullptr);
 }
 
 /// Format a byte as a two-digit Go `\xNN` escape for ASCII control bytes or invalid UTF-8 sequences.
@@ -2313,31 +2314,100 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
+/// Return capped Go tab indentation (<= 200 tabs) for chained `alAnd`/`alOr` assembly.
+// local
+[[nodiscard]] std::string xar_go_andor_pad(int64_t depth) {
+  return xar_go_indent(((depth > int64_t{200}) ? int64_t{200} : depth));
+}
+
+/// Assemble outer multiline Go `alAnd`/`alOr` frames in O(N) with a single `bytes-concat`.
+// local
+[[nodiscard]] std::string xar_go_andor_ml(std::string fn, auto frames, std::string acc, int64_t depth, XarStrlist rev_pfxs, XarStrlist sfxs) {
+  if (al_is_null(frames)) {
+    const auto mid = xar_indent_cont(acc, xar_go_andor_pad(depth));
+    return al_bytes_concat(xar_chain_rev_append(rev_pfxs, al_cons(mid, sfxs)));
+  } else {
+    const auto first_s = al_head(frames);
+    const auto p0 = xar_go_andor_pad(depth);
+    const auto p1 = xar_go_andor_pad(al_fx_add(depth, int64_t{1}));
+    const auto p2 = xar_go_andor_pad(al_fx_add(depth, int64_t{2}));
+    const auto pfx = al_cat(fn, "(\n", p1, xar_indent_cont(first_s, p1), ",\n", p1, "func() any {\n", p2, "return ");
+    const auto sfx = al_cat("\n", p1, "},\n", p0, ")");
+    return xar_go_andor_ml(
+      fn,
+      al_tail(frames),
+      acc,
+      al_fx_add(depth, int64_t{2}),
+      al_cons(pfx, rev_pfxs),
+      al_cons(sfx, sfxs)
+    );
+  }
+}
+
+/// Fold inner Go `alAnd`/`alOr` frames inline while <= 96 chars with no newline, then assemble in O(N).
+// local
+[[nodiscard]] std::string xar_go_andor_fold(std::string fn, auto frames, std::string acc) {
+  if (al_is_null(frames)) {
+    return acc;
+  } else {
+    const auto first_s = al_head(frames);
+    const auto can_in = ((al_len(acc) <= int64_t{96}) && (al_string_find(acc, "\n", int64_t{0}) < int64_t{0}));
+    const auto inline_ = al_if(al_truthy(can_in), [&]() { return al_cat(fn, "(", first_s, ", func() any { return ", acc, " })"); }, [&]() { return ""; });
+    if (al_truthy(can_in) &&
+      (al_len(inline_) <= int64_t{96}) &&
+      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
+      return xar_go_andor_fold(fn, al_tail(frames), inline_);
+    } else {
+      return xar_go_andor_ml(fn, al_reverse(frames), acc, int64_t{0}, nullptr, nullptr);
+    }
+  }
+}
+
+/// Tail-recursively collect Go `alAnd`/`alOr` operand frames left-to-right up to any static-bool suffix.
+// local
+[[nodiscard]] std::string xar_go_andor_collect(auto hn, std::string fn, auto args, auto env, auto stbl, int64_t idx, int64_t bt_start, auto frames) {
+  if (!al_is_pair(al_tail(args))) {
+    return xar_go_andor_fold(fn, frames, xar_go_render_expr(al_head(args), env, stbl));
+  } else if (idx >= bt_start) {
+    const auto vals = xar_go_render_expr_list(args, env, stbl, nullptr);
+    const auto tail_s = xar_fmt_bin_chain(vals, (al_equal(hn, "and") ? "&&" : "||"), "\t", int64_t{96});
+    return xar_go_andor_fold(fn, frames, tail_s);
+  } else {
+    const auto first_s = xar_go_render_expr(al_head(args), env, stbl);
+    return xar_go_andor_collect(
+      hn,
+      fn,
+      al_tail(args),
+      env,
+      stbl,
+      al_fx_add(idx, int64_t{1}),
+      bt_start,
+      al_cons(first_s, frames)
+    );
+  }
+}
+
 /// Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 [[nodiscard]] AlVal xar_go_render_andor(auto hn, auto args, auto env, auto stbl) {
-  const auto n = xar_proper_list_len(args);
   if (!al_is_pair(args)) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nil";
     }
-  } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
+  } else if (!al_is_pair(al_tail(args))) {
     return xar_go_render_expr(al_head(args), env, stbl);
-  } else if ((n >= int64_t{2}) && al_truthy(xar_all_static_bool_p(args, env))) {
-    const auto vals = xar_go_render_expr_list(args, env, stbl, nullptr);
-    return xar_fmt_bin_chain(vals, (al_equal(hn, "and") ? "&&" : "||"), "\t", int64_t{96});
   } else {
-    const auto first_s = xar_go_render_expr(al_head(args), env, stbl);
-    const auto rest_s = xar_go_render_andor(hn, al_tail(args), env, stbl);
-    const auto fn = (al_equal(hn, "and") ? "alAnd" : "alOr");
-    const auto inline_ = al_cat(fn, "(", first_s, ", func() any { return ", rest_s, " })");
-    if ((al_len(inline_) <= int64_t{96}) &&
-      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
-      return inline_;
-    } else {
-      return al_cat(fn, "(\n\t", xar_indent_cont(first_s, "\t"), ",\n\tfunc() any {\n\t\treturn ", xar_indent_cont(rest_s, "\t\t"), "\n\t},\n)");
-    }
+    return xar_go_andor_collect(
+      hn,
+      (al_equal(hn, "and") ? al_str("alAnd") : al_str("alOr")),
+      args,
+      env,
+      stbl,
+      int64_t{0},
+      xar_andor_bool_tail_start(args, env, int64_t{0}, int64_t{-1}),
+      nullptr
+    );
   }
 }
 
@@ -2385,7 +2455,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     al_equal(op, "=="));
 }
 
-[[maybe_unused]] static const int xar_init_70 = []() -> int {
+[[maybe_unused]] static const int xar_init_74 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_cmp_chain,
@@ -2455,7 +2525,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_73 = []() -> int {
+[[maybe_unused]] static const int xar_init_77 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_expr_list,
@@ -2517,7 +2587,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_77 = []() -> int {
+[[maybe_unused]] static const int xar_init_81 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_adt_vname,
@@ -2572,7 +2642,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_79 = []() -> int {
+[[maybe_unused]] static const int xar_init_83 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_adt_lit,
@@ -2625,7 +2695,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_81 = []() -> int {
+[[maybe_unused]] static const int xar_init_85 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_special_head_p,
@@ -2786,7 +2856,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return xar_fmt_delim(al_cat(fn, "("), ")", vals, "\t", true, int64_t{96});
 }
 
-[[maybe_unused]] static const int xar_init_86 = []() -> int {
+[[maybe_unused]] static const int xar_init_90 = []() -> int {
   (void)(xar_cge_m_twin(
     def_(
       xar_l_m_call,
@@ -3044,7 +3114,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_89 = []() -> int {
+[[maybe_unused]] static const int xar_init_93 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_pat_or,
@@ -3106,7 +3176,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_92 = []() -> int {
+[[maybe_unused]] static const int xar_init_96 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_scrut_is_struct_p,
@@ -3176,7 +3246,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_94 = []() -> int {
+[[maybe_unused]] static const int xar_init_98 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_pat_struct_name,
@@ -3305,7 +3375,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_98 = []() -> int {
+[[maybe_unused]] static const int xar_init_102 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_pat_collect_list_binds,

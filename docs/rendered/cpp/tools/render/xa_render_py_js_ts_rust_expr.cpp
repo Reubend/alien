@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -575,8 +575,11 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xar_render_expr_list(auto xs, auto env, auto stbl, auto lang, auto acc);
 [[nodiscard]] AlVal xar_render_infix_raw(auto hn, auto args, auto env, auto stbl, auto lang);
 [[nodiscard]] AlVal xar_render_progn_expr(auto exprs, auto env, auto stbl, auto lang);
+[[nodiscard]] std::string xar_py_let_expr_tail(auto bnds, auto body, auto env, auto stbl, auto frames);
+[[nodiscard]] std::string xar_py_letstar_expr_tail(auto bnds, auto body, auto env, auto stbl, auto frames);
 [[nodiscard]] AlVal xar_py_case_key_checks(auto kvar, auto keys, auto env, auto acc);
 [[nodiscard]] std::string xar_render_compound_call(auto expr, auto hd, std::string hn, auto args, int64_t n, auto env, auto stbl, std::string lang);
+[[nodiscard]] std::string xar_render_if_expr_chain(auto args, auto env, auto stbl, auto lang, auto frames);
 [[nodiscard]] AlVal xar_rust_pack_args(auto vals, auto k);
 [[nodiscard]] AlVal xar_varfn_call_k(auto hn, auto env, auto stbl, auto lang);
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xar_resolve_adt_var(auto raw, auto env, auto stbl);
@@ -1079,102 +1082,96 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Lower value-position `and`/`or` into short-circuit ternaries or `al_or` thunks so the deciding
-/// operand is returned without re-evaluation.
-[[nodiscard]] AlVal xar_andor_value_str(auto hn, auto first, auto rest_s, auto first_s, auto first_bool, auto all_bool, auto env, auto stbl, auto lang) {
-  if (al_truthy(all_bool)) {
-    const auto op = xar_cond_op(hn, lang);
-    const auto u = xar_lang_unit(lang);
-    const auto inline_ = al_cat("(", first_s, " ", op, " ", rest_s, ")");
-    if ((al_len(inline_) <= int64_t{96}) &&
-      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
-      return inline_;
-    } else {
-      return al_cat("(\n", u, xar_indent_cont(first_s, u), " ", op, "\n", u, xar_indent_cont(rest_s, u), "\n)");
-    }
-  } else if (al_truthy(first_bool) && al_equal(hn, "and")) {
-    const auto fc = xar_render_cond(first, env, stbl, lang);
-    return xar_fmt_cond_expr(
-      fc,
-      al_narrow<std::string>(rest_s),
-      xar_lit_nil(lang),
-      al_narrow<std::string>(lang)
-    );
-  } else if (al_truthy(first_bool) && al_equal(hn, "or")) {
-    const auto fc = xar_render_cond(first, env, stbl, lang);
-    return xar_fmt_cond_expr(
-      fc,
-      xar_lit_true(lang),
-      al_narrow<std::string>(rest_s),
-      al_narrow<std::string>(lang)
-    );
-  } else if (al_equal(hn, "and")) {
-    const auto c = xar_truthy_call(first_s, lang);
-    return xar_fmt_cond_expr(
-      c,
-      al_narrow<std::string>(rest_s),
-      xar_lit_nil(lang),
-      al_narrow<std::string>(lang)
-    );
-  } else if (al_truthy(xar_atom_expr_p(first))) {
-    const auto c = xar_truthy_call(first_s, lang);
-    return xar_fmt_cond_expr(
-      c,
-      al_narrow<std::string>(first_s),
-      al_narrow<std::string>(rest_s),
-      al_narrow<std::string>(lang)
-    );
+/// Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+// local
+[[nodiscard]] int64_t xar_andor_bool_tail_start(auto xs, auto env, int64_t idx, int64_t last_nb) {
+  if (!al_is_pair(xs)) {
+    return al_fx_add(last_nb, int64_t{1});
   } else {
-    const auto u = xar_lang_unit(lang);
-    const auto inline_ = xar_lang_case(
-      lang,
-      al_cat("al_or(", first_s, ", lambda: ", rest_s, ")"),
-      al_cat("al_or(", first_s, ", () => ", rest_s, ")"),
-      al_cat("al_or(", first_s, ", || ", rest_s, ")")
-    );
-    if ((al_len(inline_) <= int64_t{96}) &&
-      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
-      return inline_;
-    } else {
-      return xar_lang_case(
-        lang,
-        al_cat("al_or(\n", u, xar_indent_cont(first_s, u), ",\n", u, "lambda: ", xar_indent_cont(rest_s, u), "\n)"),
-        al_cat("al_or(\n", u, xar_indent_cont(first_s, u), ",\n", u, "() => ", xar_indent_cont(rest_s, u), "\n)"),
-        al_cat("al_or(\n", u, xar_indent_cont(first_s, u), ",\n", u, "|| ", xar_indent_cont(rest_s, u), "\n)")
-      );
-    }
+    const auto nxt = (al_truthy(xar_static_bool_p(al_head(xs), env)) ? last_nb : idx);
+    return xar_andor_bool_tail_start(al_tail(xs), env, al_fx_add(idx, int64_t{1}), nxt);
   }
 }
 
-/// `and` / `or` in value position: Alien returns the deciding operand, nil is the only false.
-[[nodiscard]] std::tuple<AlVal, AlVal> xar_render_andor_tail(auto hn, auto args, auto env, auto stbl, auto lang) {
+/// Tail-recursively collect `and`/`or` wrapper frames left-to-right and assemble them in O(N).
+// local
+[[nodiscard]] std::string xar_render_andor_collect(auto hn, auto args, auto env, auto stbl, auto lang, int64_t idx, int64_t bt_start, auto frames) {
   const auto first = al_head(args);
   const auto rest = al_tail(args);
   if (!al_is_pair(rest)) {
-    return std::make_tuple(xar_render_expr(first, env, stbl, lang), xar_static_bool_p(first, env));
+    return xar_andor_chain(frames, xar_render_expr(first, env, stbl, lang), lang);
   } else {
-    const auto first_s = xar_render_expr(first, env, stbl, lang);
     const auto first_bool = xar_static_bool_p(first, env);
-    const auto [rest_s, rest_bool] = xar_render_andor_tail(hn, rest, env, stbl, lang);
-    const auto all_bool = al_and(first_bool, [&]() -> AlVal { return rest_bool; });
-    return std::make_tuple(xar_andor_value_str(hn, first, rest_s, first_s, first_bool, all_bool, env, stbl, lang), all_bool);
+    const auto fr = [&]() -> AlVal {
+      if (idx >= bt_start) {
+        return std::vector<AlVal>{
+          al_sym("bool"),
+          xar_render_expr(first, env, stbl, lang),
+          xar_cond_op(hn, lang),
+        };
+      } else if (al_truthy(first_bool) && al_equal(hn, "and")) {
+        return std::vector<AlVal>{
+          al_sym("and"),
+          xar_render_cond(first, env, stbl, lang),
+          xar_lit_nil(lang),
+        };
+      } else if (al_truthy(first_bool) && al_equal(hn, "or")) {
+        return std::vector<AlVal>{
+          al_sym("or-cond"),
+          xar_render_cond(first, env, stbl, lang),
+          xar_lit_true(lang),
+        };
+      } else if (al_equal(hn, "and")) {
+        return std::vector<AlVal>{
+          al_sym("and"),
+          xar_truthy_call(xar_render_expr(first, env, stbl, lang), lang),
+          xar_lit_nil(lang),
+        };
+      } else if (al_truthy(xar_atom_expr_p(first))) {
+        const auto fs = xar_render_expr(first, env, stbl, lang);
+        return std::vector<AlVal>{al_sym("or-cond"), xar_truthy_call(fs, lang), fs};
+      } else {
+        return std::vector<AlVal>{
+          al_sym("or-fn"),
+          xar_render_expr(first, env, stbl, lang),
+          xar_lang_case(lang, "lambda: ", "() => ", "|| "),
+        };
+      }
+    }();
+    return xar_render_andor_collect(
+      hn,
+      rest,
+      env,
+      stbl,
+      lang,
+      al_fx_add(idx, int64_t{1}),
+      bt_start,
+      al_cons(fr, frames)
+    );
   }
 }
 
 /// Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 [[nodiscard]] AlVal xar_render_andor(auto hn, auto args, auto env, auto stbl, auto lang) {
-  const auto n = xar_proper_list_len(args);
   if (!al_is_pair(args)) {
     if (al_equal(hn, "and")) {
       return xar_lit_true(lang);
     } else {
       return xar_lit_nil(lang);
     }
-  } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
+  } else if (!al_is_pair(al_tail(args))) {
     return xar_render_expr(al_head(args), env, stbl, lang);
   } else {
-    const auto [s, _b] = xar_render_andor_tail(hn, args, env, stbl, lang);
-    return s;
+    return xar_render_andor_collect(
+      hn,
+      args,
+      env,
+      stbl,
+      lang,
+      int64_t{0},
+      xar_andor_bool_tail_start(args, env, int64_t{0}, int64_t{-1}),
+      nullptr
+    );
   }
 }
 
@@ -1712,15 +1709,16 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
-[[nodiscard]] AlVal xar_render_cond_expr_loop(auto clauses, auto env, auto stbl, auto lang) {
+/// Tail-recursively lower a value-position `(cond ...)` into O(N)-assembled host ternary/if-expressions.
+// local
+[[nodiscard]] std::string xar_render_cond_expr_tail(auto clauses, auto env, auto stbl, auto lang, XarStrlist rev_pfxs, XarStrlist sfxs) {
   if (!al_is_pair(clauses)) {
-    return xar_lit_nil(lang);
+    return al_bytes_concat(xar_chain_rev_append(rev_pfxs, al_cons(xar_lit_nil(lang), sfxs)));
   } else {
     const auto cl = al_head(clauses);
     const auto rem = al_tail(clauses);
     if (!al_is_pair(cl)) {
-      return xar_render_cond_expr_loop(rem, env, stbl, lang);
+      return xar_render_cond_expr_tail(rem, env, stbl, lang, rev_pfxs, sfxs);
     } else {
       const auto test = al_head(cl);
       const auto body = al_tail(cl);
@@ -1737,19 +1735,32 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         (al_is_pair(test) &&
           al_eq(al_head(test), al_sym("quote")) &&
           al_eq(al_head(al_tail(test)), true))) {
-        return bexpr;
+        return al_bytes_concat(xar_chain_rev_append(rev_pfxs, al_cons(bexpr, sfxs)));
       } else {
         const auto tc = xar_render_cond(test, env, stbl, lang);
-        const auto rest_e = xar_render_cond_expr_loop(rem, env, stbl, lang);
-        return xar_lang_case(
+        const auto pfx = xar_lang_case(
           lang,
-          al_cat("(", bexpr, " if ", tc, " else ", rest_e, ")"),
-          al_cat("(", tc, " ? ", bexpr, " : ", rest_e, ")"),
-          al_cat("(if ", tc, " { ", bexpr, " } else { ", rest_e, " })")
+          al_cat("(", bexpr, " if ", tc, " else "),
+          al_cat("(", tc, " ? ", bexpr, " : "),
+          al_cat("(if ", tc, " { ", bexpr, " } else { ")
+        );
+        const auto sfx = xar_lang_case(lang, ")", ")", " })");
+        return xar_render_cond_expr_tail(
+          rem,
+          env,
+          stbl,
+          lang,
+          al_cons(pfx, rev_pfxs),
+          al_cons(sfx, sfxs)
         );
       }
     }
   }
+}
+
+/// Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
+[[nodiscard]] AlVal xar_render_cond_expr_loop(auto clauses, auto env, auto stbl, auto lang) {
+  return xar_render_cond_expr_tail(clauses, env, stbl, lang, nullptr, nullptr);
 }
 
 /// Lower a value-position `(progn ...)` into a Python tuple-slice `(...)[-1]`, JS IIFE, or Rust block
@@ -1824,25 +1835,59 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Lower expression-position `(let ...)` in Python to an immediately invoked lambda preserving
-/// parallel binding semantics.
-[[nodiscard]] AlVal xar_py_let_expr(auto bnds, auto body, auto env, auto stbl) {
-  if (!al_truthy(xar_proper_list_p(bnds))) {
-    return xar_render_progn_expr(body, env, stbl, "py");
-  } else if (al_is_null(bnds)) {
-    return xar_render_progn_expr(body, env, stbl, "py");
+/// Tail-recursively peel nested single-form Python expression `(let ...)`/`(let* ...)` chains into O(N) IIFE frames.
+// local
+[[nodiscard]] std::string xar_py_let_chain_body(auto body, auto env, auto stbl, auto frames) {
+  if (al_is_pair(body) &&
+    al_is_null(al_tail(body)) &&
+    al_is_pair(al_head(body)) &&
+    al_is_sym(al_head(al_head(body))) &&
+    al_is_pair(al_tail(al_head(body))) &&
+    al_is_null(al_get(xar_env_rmap(env), al_str(al_head(al_head(body)))))) {
+    const auto e = al_head(body);
+    const auto hn = al_str(al_head(e));
+    const auto args = al_tail(e);
+    const auto bnds = al_head(args);
+    const auto ebody = al_if(al_is_null(al_tail(args)), [&]() { return al_list(nullptr); }, [&]() { return al_tail(args); });
+    if (al_equal(hn, "let")) {
+      return xar_py_let_expr_tail(bnds, ebody, env, stbl, frames);
+    } else if (al_equal(hn, "let*")) {
+      return xar_py_letstar_expr_tail(bnds, ebody, env, stbl, frames);
+    } else {
+      return xar_py_iife_chain(frames, xar_render_progn_expr(body, env, stbl, "py"));
+    }
   } else {
-    const auto [ps, as, env2] = xar_py_let_expr_prep(bnds, env, env, stbl, nullptr, nullptr);
-    const auto bstr = xar_render_progn_expr(body, env2, stbl, "py");
-    return xar_py_fmt_iife_lambda(al_string_join(ps, ", "), bstr, al_string_join(as, ", "));
+    return xar_py_iife_chain(frames, xar_render_progn_expr(body, env, stbl, "py"));
   }
 }
 
-/// Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
-/// sequential scoping.
-[[nodiscard]] AlVal xar_py_letstar_expr(auto bnds, auto body, auto env, auto stbl) {
+/// Tail-recursively lower Python expression `(let ...)` onto accumulated IIFE frames.
+// local
+[[nodiscard]] std::string xar_py_let_expr_tail(auto bnds, auto body, auto env, auto stbl, auto frames) {
+  if ((!al_truthy(xar_proper_list_p(bnds))) || al_is_null(bnds)) {
+    return xar_py_let_chain_body(body, env, stbl, frames);
+  } else {
+    const auto [ps, as, env2] = xar_py_let_expr_prep(bnds, env, env, stbl, nullptr, nullptr);
+    return xar_py_let_chain_body(
+      body,
+      env2,
+      stbl,
+      al_cons(std::vector<AlVal>{al_string_join(ps, ", "), al_string_join(as, ", ")}, frames)
+    );
+  }
+}
+
+/// Lower expression-position `(let ...)` in Python to an immediately invoked lambda preserving
+/// parallel binding semantics.
+[[nodiscard]] AlVal xar_py_let_expr(auto bnds, auto body, auto env, auto stbl) {
+  return xar_py_let_expr_tail(bnds, body, env, stbl, nullptr);
+}
+
+/// Tail-recursively lower Python expression `(let* ...)` bindings onto accumulated IIFE frames.
+// local
+[[nodiscard]] std::string xar_py_letstar_expr_tail(auto bnds, auto body, auto env, auto stbl, auto frames) {
   if (al_is_null(bnds) || (!al_is_pair(bnds))) {
-    return xar_render_progn_expr(body, env, stbl, "py");
+    return xar_py_let_chain_body(body, env, stbl, frames);
   } else {
     const auto b = al_head(bnds);
     const auto lhs = al_if(al_is_pair(b), [&]() { return al_head(b); }, [&]() { return b; });
@@ -1850,9 +1895,20 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto rstr = xar_render_expr(rhs, env, stbl, "py");
     const auto [sym, _ht, _ty] = xar_split_let_lhs(lhs);
     const auto [nm, env2] = xar_env_alloc_wild(sym, env, "py", true);
-    const auto inner = xar_py_letstar_expr(al_tail(bnds), body, env2, stbl);
-    return xar_py_fmt_iife_lambda(nm, inner, rstr);
+    return xar_py_letstar_expr_tail(
+      al_tail(bnds),
+      body,
+      env2,
+      stbl,
+      al_cons(std::vector<AlVal>{nm, rstr}, frames)
+    );
   }
+}
+
+/// Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
+/// sequential scoping.
+[[nodiscard]] AlVal xar_py_letstar_expr(auto bnds, auto body, auto env, auto stbl) {
+  return xar_py_letstar_expr_tail(bnds, body, env, stbl, nullptr);
 }
 
 /// Lower expression-position `(mv-let ...)`/`(bind ...)` in Python via direct call for 1-var or starred tuple unpacking for multi-var.
@@ -1918,30 +1974,42 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
-/// `else`/`t` defaults.
-[[nodiscard]] AlVal xar_py_case_expr_loop(auto kvar, auto clauses, auto env, auto stbl) {
+/// Tail-recursively lower expression-position `(case ...)` in Python into O(N)-assembled ternary chains.
+// local
+[[nodiscard]] std::string xar_py_case_expr_tail(auto kvar, auto clauses, auto env, auto stbl, XarStrlist rev_pfxs, XarStrlist sfxs) {
   if (!al_is_pair(clauses)) {
-    return "None";
+    return al_bytes_concat(xar_chain_rev_append(rev_pfxs, al_cons("None", sfxs)));
   } else {
     const auto cl = al_head(clauses);
     const auto rem = al_tail(clauses);
     if (!al_is_pair(cl)) {
-      return xar_py_case_expr_loop(kvar, rem, env, stbl);
+      return xar_py_case_expr_tail(kvar, rem, env, stbl, rev_pfxs, sfxs);
     } else {
       const auto kpat = al_head(cl);
       const auto body = al_tail(cl);
       const auto bstr = xar_render_progn_expr(body, env, stbl, "py");
       if (al_truthy(xar_case_default_p(kpat))) {
-        return bstr;
+        return al_bytes_concat(xar_chain_rev_append(rev_pfxs, al_cons(bstr, sfxs)));
       } else {
         const auto keys = xar_case_keys(kpat);
         const auto cond_s = xar_py_case_key_cond(kvar, keys, env);
-        const auto rest_s = xar_py_case_expr_loop(kvar, rem, env, stbl);
-        return al_cat("(", bstr, " if ", cond_s, " else ", rest_s, ")");
+        return xar_py_case_expr_tail(
+          kvar,
+          rem,
+          env,
+          stbl,
+          al_cons(al_cat("(", bstr, " if ", cond_s, " else "), rev_pfxs),
+          al_cons(")", sfxs)
+        );
       }
     }
   }
+}
+
+/// Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
+/// `else`/`t` defaults.
+[[nodiscard]] AlVal xar_py_case_expr_loop(auto kvar, auto clauses, auto env, auto stbl) {
+  return xar_py_case_expr_tail(kvar, clauses, env, stbl, nullptr, nullptr);
 }
 
 /// Format untyped lambda parameters with target-native variadic prefixes (`*xs` in Py, `...xs` in JS/TS).
@@ -3055,12 +3123,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else if (al_truthy(xar_infix_op(hn, lang))) {
     return xar_render_infix(hn, args, env, stbl, lang);
   } else if (al_equal(hn, "if") && (n >= int64_t{2})) {
-    return xar_fmt_cond_expr(
-      xar_render_cond(al_head(args), env, stbl, lang),
-      xar_render_expr(al_head(al_tail(args)), env, stbl, lang),
-      ((n >= int64_t{3}) ? al_str(xar_render_expr(al_head(al_tail(al_tail(args))), env, stbl, lang)) : al_str(xar_lit_nil(lang))),
-      al_narrow<std::string>(lang)
-    );
+    return xar_render_if_expr_chain(args, env, stbl, lang, nullptr);
   } else {
     return xar_render_primitive_call(
       expr,
@@ -3071,6 +3134,30 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       env,
       stbl,
       al_narrow<std::string>(lang)
+    );
+  }
+}
+
+/// Tail-recursively peel an expression-position `if`-`else` chain into O(N)-assembled conditional frames.
+// local
+[[nodiscard]] std::string xar_render_if_expr_chain(auto args, auto env, auto stbl, auto lang, auto frames) {
+  const auto fc = xar_render_cond(al_head(args), env, stbl, lang);
+  const auto thn = xar_render_expr(al_head(al_tail(args)), env, stbl, lang);
+  const auto has_els = al_is_pair(al_tail(al_tail(args)));
+  const auto els_e = al_if(al_truthy(has_els), [&]() { return al_head(al_tail(al_tail(args))); }, [&]() { return nullptr; });
+  const auto frames1 = al_cons(std::vector<AlVal>{al_sym("or-cond"), fc, thn}, frames);
+  if (al_truthy(has_els) &&
+    al_is_pair(els_e) &&
+    al_is_sym(al_head(els_e)) &&
+    al_equal(al_str(al_head(els_e)), "if") &&
+    al_is_null(al_get(xar_env_rmap(env), "if")) &&
+    (xar_proper_list_len(al_tail(els_e)) >= int64_t{2})) {
+    return xar_render_if_expr_chain(al_tail(els_e), env, stbl, lang, frames1);
+  } else {
+    return xar_andor_chain(
+      frames1,
+      al_if(al_truthy(has_els), [&]() { return xar_render_expr(els_e, env, stbl, lang); }, [&]() { return xar_lit_nil(lang); }),
+      lang
     );
   }
 }
@@ -4118,25 +4205,36 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
-/// `:when` guards and pattern bindings.
-[[nodiscard]] AlVal xar_py_match_expr_loop(auto mv, auto clauses, auto env, auto stbl, auto is_adt) {
+/// Tail-recursively lower expression-position `(match ...)` in Python into O(N)-assembled conditional frames.
+// local
+[[nodiscard]] std::string xar_py_match_expr_tail(auto mv, auto clauses, auto env, auto stbl, auto is_adt, auto frames) {
   if (!al_is_pair(clauses)) {
-    return "None";
+    return xar_andor_chain(frames, "None", "py");
   } else {
     const auto cl = al_head(clauses);
     const auto rem = al_tail(clauses);
     if (!al_is_pair(cl)) {
-      return xar_py_match_expr_loop(mv, rem, env, stbl, is_adt);
+      return xar_py_match_expr_tail(mv, rem, env, stbl, is_adt, frames);
     } else {
       const auto [pat, has_g, guard, raw_body] = xar_split_match_clause(cl);
       const auto body = al_if(al_is_null(raw_body), [&]() { return al_list(nullptr); }, [&]() { return raw_body; });
       if (al_truthy(xar_pat_has_or_binds_in_p(pat, env, stbl))) {
         const auto alts = xar_pat_expand_ors_in(pat, env, stbl);
         if (al_truthy(has_g)) {
-          return xar_py_match_expr_or_alts(mv, alts, guard, body, rem, env, stbl, is_adt, nullptr);
+          return xar_andor_chain(
+            frames,
+            xar_py_match_expr_or_alts(mv, alts, guard, body, rem, env, stbl, is_adt, nullptr),
+            "py"
+          );
         } else {
-          return xar_py_match_expr_loop(mv, xar_or_plain_clauses(alts, body, rem), env, stbl, is_adt);
+          return xar_py_match_expr_tail(
+            mv,
+            xar_or_plain_clauses(alts, body, rem),
+            env,
+            stbl,
+            is_adt,
+            frames
+          );
         }
       } else {
         const auto is_wild = al_or(
@@ -4159,18 +4257,26 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
           }
         }();
         if ((!al_truthy(has_g)) && al_equal(cond_s, "True")) {
-          return b_expr;
+          return xar_andor_chain(frames, b_expr, "py");
         } else {
-          return xar_fmt_cond_expr(
-            full_cond,
-            b_expr,
-            xar_py_match_expr_loop(mv, rem, env, stbl, is_adt),
-            "py"
+          return xar_py_match_expr_tail(
+            mv,
+            rem,
+            env,
+            stbl,
+            is_adt,
+            al_cons(std::vector<AlVal>{al_sym("or-cond"), full_cond, b_expr}, frames)
           );
         }
       }
     }
   }
+}
+
+/// Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
+/// `:when` guards and pattern bindings.
+[[nodiscard]] AlVal xar_py_match_expr_loop(auto mv, auto clauses, auto env, auto stbl, auto is_adt) {
+  return xar_py_match_expr_tail(mv, clauses, env, stbl, is_adt, nullptr);
 }
 
 /// Lower expression-position `(recv-match ...)` in Python using `recv()` or `recv_timeout(...)` with

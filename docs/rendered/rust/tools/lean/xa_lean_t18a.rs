@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 87 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1425,6 +1425,29 @@ pub fn xal_t18a_typed_cls_p(cls: Val) -> bool {
     }
 }
 
+/// Prepare a T18a default-carrying match arm as `(cons cond-str-or-nil arm-body)` without recursing on REST.
+pub fn xal_t18a_prep_clause(sr: Val, nf: Val, int_vars: Val, tenv: Val, bvars: Val) -> Val {
+    let pat = al_at(sr, 1);
+    let guard = al_at(sr, 3);
+    let ds = tail(head(tail(guard)));
+    let g = nth(2, guard);
+    let body = (if (al_at(sr, 4)).is_none() { vec![None] } else { al_at(sr, 4) });
+    let vmap = xal_tenv_vmap(tenv);
+    let smap = xal_tenv_smap(tenv);
+    let conds = reverse(xal_aval_pat_conds(pat, "__xal_m", vmap, smap, None));
+    let bres = xal_aval_pat_binds(pat, "__xal_m", vmap, smap, None, None);
+    let new_bvs = xal_append_fast(tail(bres), bvars);
+    let iv2 = xal_remove_syms(tail(bres), int_vars);
+    let raw = xal_emit_progn(body, nf, iv2, tenv, new_bvs);
+    let inner = if al_eq(g, true) {
+        raw
+    } else {
+        concat("(if aTruth ", xal_emit_expr(g, nf, iv2, tenv, new_bvs), " then ", raw, " else __xal_fall ())")
+    };
+    let arm = xal_t18a_wrap_dflts(xal_t18a_dflt_presence(pat, "__xal_m", vmap, smap, None), ds, xal_aval_wrap_binds_rev(head(bres), inner), nf, int_vars, tenv, bvars);
+    cons((if conds.is_none() { None } else { xal_aval_join_pat_conds(conds) }), arm)
+}
+
 /// Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
 /// pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
 /// default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
@@ -1432,30 +1455,11 @@ pub fn xal_t18a_emit_clause(sr: Val, rest: Val, nf: Val, int_vars: Val, tenv: Va
     if al_eq(al_at(sr, 1), sym("__xt18a_end")) {
         "(AVal.err \"Match failure\")"
     } else {
-        let pat = al_at(sr, 1);
-        let guard = al_at(sr, 3);
-        let ds = tail(head(tail(guard)));
-        let g = nth(2, guard);
-        let body = (if (al_at(sr, 4)).is_none() { vec![None] } else { al_at(sr, 4) });
-        let vmap = xal_tenv_vmap(tenv);
-        let smap = xal_tenv_smap(tenv);
-        let conds = reverse(xal_aval_pat_conds(pat, "__xal_m", vmap, smap, None));
-        let bres = xal_aval_pat_binds(pat, "__xal_m", vmap, smap, None, None);
-        let new_bvs = xal_append_fast(tail(bres), bvars);
-        let iv2 = xal_remove_syms(tail(bres), int_vars);
-        let raw = xal_emit_progn(body, nf, iv2, tenv, new_bvs);
-        let inner = if al_eq(g, true) {
-            raw
-        } else {
-            concat("(if aTruth ", xal_emit_expr(g, nf, iv2, tenv, new_bvs), " then ", raw, " else __xal_fall ())")
-        };
-        let arm = xal_t18a_wrap_dflts(xal_t18a_dflt_presence(pat, "__xal_m", vmap, smap, None), ds, xal_aval_wrap_binds_rev(head(bres), inner), nf, int_vars, tenv, bvars);
+        let pr = xal_t18a_prep_clause(sr, nf, int_vars, tenv, bvars);
+        let cstr = head(pr);
+        let arm = tail(pr);
         let next_str = xal_emit_match_clauses(rest, nf, int_vars, tenv, bvars, is_adt);
-        concat("(let __xal_fall := fun (_ : Unit) => ", next_str, "; ", if conds.is_none() {
-            arm
-        } else {
-            xal_match_pat_test_as(xal_aval_join_pat_conds(conds), arm, next_str, "__xal_fall ()")
-        }, ")")
+        concat("(let __xal_fall := fun (_ : Unit) => ", next_str, "; ", (if cstr.is_none() { arm } else { xal_match_pat_test_as(cstr, arm, next_str, "__xal_fall ()") }), ")")
     }
 }
 

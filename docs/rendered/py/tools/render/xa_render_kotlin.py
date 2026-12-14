@@ -1163,7 +1163,7 @@ def xar_kt_render_lambda_expr(params, rest, env, stbl) -> str:
             else:
                 return ("{ " + hdr + " " + es + " }")
         else:
-            return ("{" + ("" if al_num_eq(al_len(hdr), 0) else (" " + hdr)) + "\n" + xar_kt_render_stmts(b1, "expr", 1, env2, stbl2, None) + "}")
+            return ("{" + ("" if al_num_eq(al_len(hdr), 0) else (" " + hdr)) + "\n" + "    " + xar_indent_cont(es, "    ") + "\n}")
     else:
         return ("{" + ("" if al_num_eq(al_len(hdr), 0) else (" " + hdr)) + "\n" + xar_kt_render_stmts(b1, "expr", 1, env2, stbl2, None) + "}")
 

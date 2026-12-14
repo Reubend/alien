@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 79 fns, 0 structs | 38 effectful]
+// [Alien pure view (cpp) | 81 fns, 0 structs | 39 effectful]
 // effects: spawn=1
 
 #include <any>
@@ -3513,6 +3513,59 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
       }
     }
   }
+}
+
+/// Build N literal integer match arms `(0 0) ... (N-1 N-1)` tail-recursively for wide-match self-test fixtures.
+// local
+[[nodiscard]] std::string xal_st_wide_match_arms(int64_t i, int64_t n, std::vector<std::string> acc) {
+  if (i >= n) {
+    return al_bytes_concat(al_reverse(acc));
+  } else {
+    return xal_st_wide_match_arms(
+      al_fx_add(i, int64_t{1}),
+      n,
+      al_cons(al_cat("(", al_str(i), " ", al_str(i), ") "), acc)
+    );
+  }
+}
+
+/// Verify wide `match` extraction (1500 arms) runs in O(1) stack / O(N) time and gives distinct Merkle arm tags
+/// when only the final fallthrough arm differs.
+// effects: !io
+[[nodiscard]] AlVal xal_st_wide_match() {
+  const auto arms = xal_st_wide_match_arms(int64_t{0}, int64_t{1500}, {});
+  const auto s1 = al_cat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 0)))\n");
+  const auto s2 = al_cat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 1)))\n");
+  const auto p1 = xal_parse_lisp(s1);
+  const auto p2 = xal_parse_lisp(s2);
+  const auto ok = [&]() -> AlVal {
+    if (al_truthy(al_head(p1)) && al_truthy(al_head(p2))) {
+      const auto [ok1, c1, _d1, _l1] = xal_translate_program_opts(al_tail(p1), "WideMatch1", true);
+      const auto [ok2, c2, _d2, _l2] = xal_translate_program_opts(al_tail(p2), "WideMatch2", true);
+      const auto i1 = (al_truthy(ok1) ? al_string_find(c1, "match:", int64_t{0}) : int64_t{-1});
+      const auto i2 = (al_truthy(ok2) ? al_string_find(c2, "match:", int64_t{0}) : int64_t{-1});
+      return al_and(
+        ok1,
+        [&]() -> AlVal {
+          return al_and(
+            ok2,
+            [&]() -> AlVal {
+              return ((i1 >= int64_t{0}) &&
+                (i2 >= int64_t{0}) &&
+                (!(al_equal(al_sub(c1, i1, al_fx_add(i1, int64_t{48})), al_sub(c2, i2, al_fx_add(i2, int64_t{48}))))));
+            }
+          );
+        }
+      );
+    } else {
+      return nullptr;
+    }
+  }();
+  return xal_st_report(
+    "wide-match-linear-digest",
+    ok,
+    (al_truthy(ok) ? "1500-arm match extracted in O(N) with distinct Merkle fallthrough digests" : "wide match extraction failed or produced identical digests")
+  );
 }
 
 /// Write bounded batches so Lean starts and imports fewer times without serializing all kernel negatives.

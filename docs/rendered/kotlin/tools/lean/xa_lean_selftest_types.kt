@@ -2248,6 +2248,7 @@ fun xalRunSelfTestSuites(leanBin: Any?, tmpDir: Any?, njobs: Long, threads: Long
         val k36 = xalStFinishT21c(leanBin, tmpDir, p36, resMap, true)
         val k37 = xalStFinishT21a(leanBin, tmpDir, p37, resMap, true)
         return Pair((xalStCallgraphCycles() != null &&
+            xalStWideMatch() != null &&
             k1 != null &&
             k2 != null &&
             k3 != null &&

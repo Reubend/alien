@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 188 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 193 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xal_valid_case_clauses_p/2, xal_case_bare_vec_key_loop/1, xal_case_bare_vec_key_p/1, xal_case_key_list/2, xal_case_key_alts/2, xal_emit_case_clauses/5, xal_desugar_list_pat_rev/2, xal_desugar_list_pat/1, xal_aval_pat_vec_conds/6, xal_aval_join_pat_conds/1, xal_aval_or_conds/5, xal_aval_pat_conds/5, xal_aval_pat_vec_binds/7, xal_aval_pat_binds/6, xal_aval_wrap_binds_rev/2, xal_pat_list_has_adt_p/2, xal_pat_has_adt_p/2, xal_match_has_adt_p/2, xal_pat_or_lit_t_p/1, xal_tag_match_clauses/3, xal_match_expand_or_tagged_rev/3, xal_match_expand_or_clauses_rev/3, xal_or_pat_flat_alts/2, xal_digest_step/3, xal_digest_bytes/7, xal_arm_digest/3, xal_match_pat_test_as/4, xal_match_pat_test/3, xal_emit_or_guard_alts/7, xal_dist_pat_or/2, xal_dist_pat_or_alts/3, xal_dist_pat_args/2, xal_cart_cons_pats/4, xal_cons_each_tail/4, xal_wrap_ctor_arg_lists/3, xal_emit_match_clauses/6, xal_emit_match/6, xal_remove_sym/3, xal_remove_syms/2, xal_emit_let_star/6, xal_let_param_names/2, xal_let_val_exprs/6, xal_emit_let/6, xal_emit_mv_tmp_binds/3, xal_emit_mv_vars/4, xal_aval_data_tag_preds/3, xal_aval_union_member_pred/2, xal_aval_union_preds/3, xal_aval_type_pred_fn/2, xal_aval_wrap_val_guard/5, xal_aval_wrap_params_guards/5, xal_aval_wrap_ret_guard_def/3, xal_emit_mv_let/7, xal_emit_map_lit/2, xal_builtin_unary/1, xal_builtin_binary/1, xal_builtin_ternary/1, xal_builtin_quaternary/1, xal_builtin_quinary/1, xal_emit_lambda_capture_vals/4, xal_emit_lambda_guarded/5, xal_emit_expr/5, xal_fx_bin_int_fn/1, xal_fx_cmp_op_p/1, xal_int_op_str/1, xal_emit_int_args/2, xal_fold_infix/3, xal_emit_int_let_star/2, xal_int_let_val_exprs/2, xal_emit_int_let/2, xal_emit_int_expr/1, xal_fmt_params_loop/3, xal_lean_pascal_loop/5, xal_lean_pascal_ident/1, xal_lean_type_ident/1, xal_lean_variant_ident/1, xal_scalar_kind/1, xal_list_kind_p/1, xal_opt_kind_p/1, xal_kind_targs/1, xal_type_kind_list/6, xal_type_kind_in/5, xal_type_kind/3, xal_field_type_kind_in/4, xal_aval_field_guarded_p/5, xal_any_aval_field_guarded_p/5, xal_field_type_kind/3, xal_kind_lean_args/2, xal_kind_lean_type_inner/2, xal_kind_lean_type/1, xal_type_to_lean_args/5, xal_type_to_lean_inner/5, xal_type_to_lean/3, xal_type_to_lean_top/3, xal_type_decidable_eq_memo/6, xal_decl_decidable_eq_memo/6, xal_all_decidable_eq_memo/6, xal_all_decidable_eq_p_with/5, xal_kind_list_decidable_eq_p/3, xal_tyexpr_has_bool_p/4, xal_tyexpr_list_has_bool_p/4, xal_variants_have_bool_p/4, xal_kind_decidable_eq_p/3, xal_fmt_doc_params_loop/6, xal_emit_defun_doc/3, xal_fmt_tparam_binders_loop/2, xal_fmt_tparam_app_loop/2, xal_struct_field_lines/6, xal_struct_mk_elems/2, xal_struct_acc_fns/8, xal_struct_wilds/2, xal_emit_struct/3, xal_data_ctor_params/6, xal_tparam_ident_clash_p/2, xal_data_variant_lines/6, xal_data_decidable_eq_memo/6, xal_data_decidable_eq_p_with/5, xal_emit_data/3, xal_emit_type_decls_loop/4, xal_vt_get_nz_map/2, xal_vt_is_nz_p/3, xal_vt_mark_nz/3, xal_vt_get_fix_map/1, xal_vt_is_fix_p/2, xal_vt_mark_fix/2, xal_vt_mark_exact_int/2, xal_vt_is_exact_int_p/2, xal_i64vec_max_len/0, xal_i32vec_max_len/0, xal_f32vec_max_len/0, xal_u8vec_max_len/0, xal_i64_min_val/0, xal_i64_max_val/0, xal_i32_min_val/0, xal_i32_max_val/0, xal_vt_get_map_k/2, xal_vt_get_list_k/2, xal_vt_is_nonneg_p/2, xal_vt_mark_nonneg/2, xal_vt_is_cap_ok_p/2, xal_vt_mark_cap_ok/2, xal_alist_has_pair_p/3, xal_alist_drop_sym/3, xal_alist_get_sym/2, xal_vt_mark_lt_vlen/3, xal_vt_is_lt_vlen_p/3, xal_vt_mark_le_vlen/3, xal_vt_is_le_vlen_p/3, xal_vt_get_vlen_min/2, xal_vt_mark_vlen_min/3, xal_vt_get_vlen_exact/2, xal_vt_mark_vlen_exact/3, xal_vt_mark_vlen_alias/3, xal_vt_mark_eq_vlen/3, xal_vt_get_vlen_sym/2, xal_vt_link_vlen_sym_loop/5, xal_vt_mark_vlen_sym/3, xal_vt_get_ibound/2, xal_vt_refine_ibound/4, xal_map_drop_vlen_sym_val/4, xal_vt_clear_nz/2, xal_vt_clear_syms/2, xal_vt_put_var/3, xal_vec_len_op_max/1, xal_vec_base_sym/2, xal_i64vec_base_sym/2, xal_vec_len_expr_sym/2, xal_i64vec_len_expr_sym/2, xal_const_int_val/1, xal_safe_const_for_cmp/2, xal_safe_bound_for_cmp/2, xal_expr_ibound/2, xal_vec_make_max/1, xal_literal_list_elems/1, xal_vec_from_list_max/1, xal_vec_known_len_range/2, xal_i64vec_known_min_len/2, xal_vec_expr_len_sym/2, xal_eq_vlen_reach_loop/4, xal_eq_vlen_neighbors/3, xal_vec_same_len_p/3, xal_vt_bind_i64vec_info_in/5, xal_vt_bind_i64vec_info/4]).
 
@@ -526,10 +526,89 @@ xal_wrap_ctor_arg_lists(Hd, ArgLists, Acc) ->
         false -> xal_wrap_ctor_arg_lists(Hd, al_cdr(ArgLists), al_cons(al_cons(Hd, al_car(ArgLists)), Acc))
     end.
 
-%% Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
-xal_emit_match_clauses(Clauses, Nf, IntVars, Tenv, Bvars, IsAdt) ->
+%% Computes an O(arm)-time Merkle-chained arm digest committing to `cstr`, `bstr`, `rem-len`, and the
+%% 128-bit running digest `rh` of the entire remaining fallthrough chain.
+% local
+% -spec xal_arm_digest_merkle(string(), string(), integer(), any()) -> string().
+xal_arm_digest_merkle(Cstr, Bstr, RemLen, Rh) ->
+    Rsig = (al_str(RemLen) ++ "-" ++ al_str(al_at(Rh, 0)) ++ "-" ++ al_str(al_at(Rh, 1)) ++ "-" ++ al_str(al_at(Rh, 2)) ++ "-" ++ al_str(al_at(Rh, 3))),
+    H0 = xal_digest_bytes(Cstr, 0, al_len(Cstr), 2166136261, 2166136287, 2166136243, 2166136301),
+    H1 = xal_digest_bytes(Bstr, 0, al_len(Bstr), al_at(H0, 0), al_at(H0, 1), al_at(H0, 2), al_at(H0, 3)),
+    H2 = xal_digest_bytes(Rsig, 0, al_len(Rsig), al_at(H1, 0), al_at(H1, 1), al_at(H1, 2), al_at(H1, 3)),
+    (al_str(al_len(Cstr)) ++ "-" ++ al_str(al_len(Bstr)) ++ "-" ++ al_str(RemLen) ++ "-" ++ al_str(al_at(H2, 0)) ++ "-" ++ al_str(al_at(H2, 1)) ++ "-" ++ al_str(al_at(H2, 2)) ++ "-" ++ al_str(al_at(H2, 3))).
+
+%% Tail-recursively folds <= 64 collected match frames with exact full-fallthrough FNV-1a arm digests.
+% local
+% -spec xal_emit_match_fold_exact(any(), string()) -> string().
+xal_emit_match_fold_exact(Frames, Acc) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true -> Acc;
+        false ->
+            Fr = al_car(Frames),
+            Kind = al_at(Fr, 0),
+            A = al_at(Fr, 1),
+            B = al_at(Fr, 2),
+            Nxt = case (Kind =:= plain) of
+                true -> xal_match_pat_test(A, B, Acc);
+                false -> case (Kind =:= 'or-guard') of
+                    true -> ("(let __xal_ofall := fun (_ : Unit) => " ++ Acc ++ "; " ++ A ++ ")");
+                    false -> case (A =:= nil orelse A =:= []) of
+                        true -> ("(let __xal_fall := fun (_ : Unit) => " ++ Acc ++ "; " ++ B ++ ")");
+                        false -> ("(let __xal_fall := fun (_ : Unit) => " ++ Acc ++ "; " ++ xal_match_pat_test_as(A, B, Acc, "__xal_fall ()") ++ ")")
+                    end
+                end
+            end,
+            xal_emit_match_fold_exact(al_cdr(Frames), Nxt)
+    end.
+
+%% Tail-recursively folds > 64 collected match frames in O(N) time using Merkle-chained digests and one `bytes-concat`.
+% local
+% -spec xal_emit_match_fold_fast(any(), string(), integer(), any(), any(), any()) -> string().
+xal_emit_match_fold_fast(Frames, Base, RemLen, Rh, Pfxs, RevSfxs) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true -> bytes_concat(xal_rev_append(lists:reverse(Pfxs), al_cons(Base, lists:reverse(RevSfxs))));
+        false ->
+            Fr = al_car(Frames),
+            Kind = al_at(Fr, 0),
+            A = al_at(Fr, 1),
+            B = al_at(Fr, 2),
+            Ps = case (Kind =:= plain) of
+                true -> Tag = xal_arm_digest_merkle(A, B, RemLen, Rh),
+                al_cons(("(if aTruth (aPatTake " ++ A ++ " (aUnmodelled \"match:" ++ Tag ++ "\" __xal_m)) then " ++ B ++ " else "), ")");
+                false -> case (Kind =:= 'or-guard') of
+                    true -> al_cons("(let __xal_ofall := fun (_ : Unit) => ", ("; " ++ A ++ ")"));
+                    false -> case (A =:= nil orelse A =:= []) of
+                        true -> al_cons("(let __xal_fall := fun (_ : Unit) => ", ("; " ++ B ++ ")"));
+                        false -> Tag_1 = xal_arm_digest_merkle(A, B, RemLen, Rh),
+                        al_cons("(let __xal_fall := fun (_ : Unit) => ", ("; (if aTruth (aPatTake " ++ A ++ " (aUnmodelled \"match:" ++ Tag_1 ++ "\" __xal_m)) then " ++ B ++ " else __xal_fall ()))"))
+                    end
+                end
+            end,
+            Pfx = al_car(Ps),
+            Sfx = al_cdr(Ps),
+            Nlen = al_wrap((RemLen + al_wrap((al_len(Pfx) + al_len(Sfx))))),
+            H1 = xal_digest_bytes(Pfx, 0, al_len(Pfx), al_at(Rh, 0), al_at(Rh, 1), al_at(Rh, 2), al_at(Rh, 3)),
+            H2 = xal_digest_bytes(Sfx, 0, al_len(Sfx), al_at(H1, 0), al_at(H1, 1), al_at(H1, 2), al_at(H1, 3)),
+            xal_emit_match_fold_fast(al_cdr(Frames), Base, Nlen, H2, al_cons(Pfx, Pfxs), al_cons(Sfx, RevSfxs))
+    end.
+
+%% Selects exact FNV-1a folding for <= 64 arms and O(N) Merkle-chained folding for wide matches.
+% local
+% -spec xal_emit_match_finish(any(), integer(), string()) -> string().
+xal_emit_match_finish(Frames, NFr, Base) ->
+    case (NFr =< 64) of
+        true -> xal_emit_match_fold_exact(Frames, Base);
+        false ->
+            Bh = xal_digest_bytes(Base, 0, al_len(Base), 2166136261, 2166136287, 2166136243, 2166136301),
+            xal_emit_match_fold_fast(Frames, Base, al_len(Base), Bh, nil, nil)
+    end.
+
+%% Tail-recursively collects compiled match arm frames in O(1) stack before folding onto the fallthrough base.
+% local
+% -spec xal_emit_match_collect(any(), any(), any(), any(), any(), any(), integer(), any()) -> string().
+xal_emit_match_collect(Clauses, Nf, IntVars, Tenv, Bvars, IsAdt, NFr, Frames) ->
     case (Clauses =:= nil orelse Clauses =:= []) of
-        true -> "AVal.nil";
+        true -> xal_emit_match_finish(Frames, NFr, "AVal.nil");
         false ->
             Item = al_car(Clauses),
             Cl = case (is_tuple(Item) andalso element(1, Item) =:= al_vec) of
@@ -542,9 +621,23 @@ xal_emit_match_clauses(Clauses, Nf, IntVars, Tenv, Bvars, IsAdt) ->
             end,
             Sr = xal_split_match_clause(Cl),
             case al_null(al_at(Sr, 0)) of
-                true -> xal_emit_match_clauses(al_cdr(Clauses), Nf, IntVars, Tenv, Bvars, IsAdt);
+                true -> xal_emit_match_collect(al_cdr(Clauses), Nf, IntVars, Tenv, Bvars, IsAdt, NFr, Frames);
                 false -> case al_truthy(xal_t18a_clause_p(Sr)) of
-                    true -> xal_t18a_emit_clause(Sr, al_cdr(Clauses), Nf, IntVars, Tenv, Bvars, IsAdt);
+                    true -> case (al_at(Sr, 1) =:= '__xt18a_end') of
+                        true -> xal_emit_match_finish(Frames, NFr, "(AVal.err \"Match failure\")");
+                        false ->
+                            Pr = xal_t18a_prep_clause(Sr, Nf, IntVars, Tenv, Bvars),
+                            xal_emit_match_collect(
+                                al_cdr(Clauses),
+                                Nf,
+                                IntVars,
+                                Tenv,
+                                Bvars,
+                                IsAdt,
+                                al_wrap((NFr + 1)),
+                                al_cons(al_vec([guard, al_car(Pr), al_cdr(Pr)]), Frames)
+                            )
+                    end;
                     false -> Pat = al_at(Sr, 1),
                     Hasg = al_at(Sr, 2),
                     Guard = al_at(Sr, 3),
@@ -566,16 +659,28 @@ xal_emit_match_clauses(Clauses, Nf, IntVars, Tenv, Bvars, IsAdt) ->
                                 false -> xal_dist_pat_or(Pat, 64)
                             end,
                             case (Alts =:= nil orelse Alts =:= []) of
-                                true -> xal_emit_match_clauses(al_cdr(Clauses), Nf, IntVars, Tenv, Bvars, IsAdt);
+                                true -> xal_emit_match_collect(al_cdr(Clauses), Nf, IntVars, Tenv, Bvars, IsAdt, NFr, Frames);
                                 false -> case al_truthy(Hasg) of
-                                    true -> ("(let __xal_ofall := fun (_ : Unit) => " ++ xal_emit_match_clauses(al_cdr(Clauses), Nf, IntVars, Tenv, Bvars, IsAdt) ++ "; " ++ xal_emit_or_guard_alts(xal_or_pat_flat_alts(Alts, nil), Guard, Body, Nf, IntVars, Tenv, Bvars) ++ ")");
-                                    false -> xal_emit_match_clauses(
+                                    true -> Ob = xal_emit_or_guard_alts(xal_or_pat_flat_alts(Alts, nil), Guard, Body, Nf, IntVars, Tenv, Bvars),
+                                    xal_emit_match_collect(
+                                        al_cdr(Clauses),
+                                        Nf,
+                                        IntVars,
+                                        Tenv,
+                                        Bvars,
+                                        IsAdt,
+                                        al_wrap((NFr + 1)),
+                                        al_cons(al_vec(['or-guard', Ob, ""]), Frames)
+                                    );
+                                    false -> xal_emit_match_collect(
                                         xal_match_expand_or_tagged_rev(lists:reverse(Alts), al_cdr(Cl), al_cdr(Clauses)),
                                         Nf,
                                         IntVars,
                                         Tenv,
                                         Bvars,
-                                        IsAdt
+                                        IsAdt,
+                                        NFr,
+                                        Frames
                                     )
                                 end
                             end;
@@ -606,31 +711,49 @@ xal_emit_match_clauses(Clauses, Nf, IntVars, Tenv, Bvars, IsAdt) ->
                             case al_truthy(Hasg) of
                                 true ->
                                     Gstr = xal_emit_expr(Guard, Nf, Iv2, Tenv, NewBvs),
-                                    NextStr = xal_emit_match_clauses(al_cdr(Clauses), Nf, IntVars, Tenv, Bvars, IsAdt),
                                     Gbody = xal_aval_wrap_binds_rev(
                                         Rbnds,
                                         ("(if aTruth " ++ Gstr ++ " then " ++ RawBstr ++ " else __xal_fall ())")
                                     ),
-                                    ("(let __xal_fall := fun (_ : Unit) => " ++ NextStr ++ "; " ++ case (Conds =:= nil orelse Conds =:= []) of
-    true -> Gbody;
-    false ->
-        Cstr = xal_aval_join_pat_conds(Conds),
-        xal_match_pat_test_as(Cstr, Gbody, NextStr, "__xal_fall ()")
-end ++ ")");
+                                    Cstr = case (Conds =:= nil orelse Conds =:= []) of
+                                        true -> nil;
+                                        false -> xal_aval_join_pat_conds(Conds)
+                                    end,
+                                    xal_emit_match_collect(
+                                        al_cdr(Clauses),
+                                        Nf,
+                                        IntVars,
+                                        Tenv,
+                                        Bvars,
+                                        IsAdt,
+                                        al_wrap((NFr + 1)),
+                                        al_cons(al_vec([guard, Cstr, Gbody]), Frames)
+                                    );
                                 false ->
                                     Bstr = xal_aval_wrap_binds_rev(Rbnds, RawBstr),
                                     case (Conds =:= nil orelse Conds =:= []) of
-                                        true -> Bstr;
+                                        true -> xal_emit_match_finish(Frames, NFr, Bstr);
                                         false ->
-                                            Cstr_1 = xal_aval_join_pat_conds(Conds),
-                                            Rstr = xal_emit_match_clauses(al_cdr(Clauses), Nf, IntVars, Tenv, Bvars, IsAdt),
-                                            xal_match_pat_test(Cstr_1, Bstr, Rstr)
+                                            xal_emit_match_collect(
+                                                al_cdr(Clauses),
+                                                Nf,
+                                                IntVars,
+                                                Tenv,
+                                                Bvars,
+                                                IsAdt,
+                                                al_wrap((NFr + 1)),
+                                                al_cons(al_vec([plain, xal_aval_join_pat_conds(Conds), Bstr]), Frames)
+                                            )
                                     end
                             end
                     end
                 end
             end
     end.
+
+%% Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
+xal_emit_match_clauses(Clauses, Nf, IntVars, Tenv, Bvars, IsAdt) ->
+    xal_emit_match_collect(Clauses, Nf, IntVars, Tenv, Bvars, IsAdt, 0, nil).
 
 %% Translates a `match` form into Lean, propagating `AVal.err` scrutinees before testing pattern arms.
 xal_emit_match(Scrut, Clauses, Nf, IntVars, Tenv, Bvars) ->

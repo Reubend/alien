@@ -1286,7 +1286,7 @@ def xar_sw_render_lambda_expr(params, rest, env, stbl) -> str:
             else:
                 return ("{ " + hdr + " " + es + " }")
         else:
-            return ("{" + ("" if al_num_eq(al_len(hdr), 0) else (" " + hdr)) + "\n" + xar_sw_render_stmts(b1, "ret", 1, env2, stbl, None) + "}")
+            return ("{" + ("" if al_num_eq(al_len(hdr), 0) else (" " + hdr)) + "\n" + "    return " + xar_indent_cont(es, "    ") + "\n}")
     else:
         return ("{" + ("" if al_num_eq(al_len(hdr), 0) else (" " + hdr)) + "\n" + xar_sw_render_stmts(b1, "ret", 1, env2, stbl, None) + "}")
 

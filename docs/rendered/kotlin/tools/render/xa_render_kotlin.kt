@@ -1272,7 +1272,7 @@ private fun xarKtRenderLambdaExpr(params: Any?, rest: Any?, env: Any?, stbl: Any
                 return "{ " + hdr + " " + es + " }"
             }
         } else {
-            return "{" + (if (hdr.length == 0L) "" else " " + hdr) + "\n" + xarKtRenderStmts(b1, "expr", 1L, env2, stbl2, null) + "}"
+            return "{" + (if (hdr.length == 0L) "" else " " + hdr) + "\n" + "    " + xarIndentCont(es, "    ") + "\n}"
         }
     } else {
         return "{" + (if (hdr.length == 0L) "" else " " + hdr) + "\n" + xarKtRenderStmts(b1, "expr", 1L, env2, stbl2, null) + "}"
