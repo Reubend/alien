@@ -2421,7 +2421,7 @@ fn xav_update_vkind_alu(ins: Vec<Val>, prev_ins: Val, prev_vk: i64, prev_nfx: i6
             (xav_vk_set(xav_vk_set(vk, 0, 2), 2, 2), rslots, xav_nfx_clr(xav_nfx_clr(nfx, 0), 2))
         }
         103 => {
-            (xav_vk_set(xav_vk_set(xav_vk_set(xav_vk_set(vk, 0, 2), 1, 2), 2, 2), 3, 2), rslots, (nfx & 65520))
+            (xav_vk_set(xav_vk_set(xav_vk_set(xav_vk_set(vk, 0, 2), 1, 2), 2, 2), 3, 2), rslots, (nfx & (15 ^ -1)))
         }
         _ => {
             (vk, rslots, nfx)

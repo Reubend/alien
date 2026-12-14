@@ -30,6 +30,130 @@
 ;; Clear GPR bits `mask` from the `ptr60` lane (bits 37..52) of packed slot-13 word `cd`.
 (defmacro xav-cd-clr-ptr60 (cd mask) `(fxand ,cd (fxxor (fxshl ,mask 37) -1)))
 
+;; True when GPR `r` is proven on every path to hold the exact 64-bit constant 7 (`nil` / raw integer 7, never a heap
+;; pointer), stored in bits 16..31 of slot-9 `nfx` (joined by `fxand` at CFG merges).
+(defmacro xav-nilm-p (nfx r) `(not (fx= (fxand (fxshr ,nfx 16) (xav-bitm ,r)) 0)))
+
+;; Packed slot-9 (`nfx`) bit for aligned frame slot `roff` in `[-232..-16]` (slots 0..27 in bits 32..59), else 0.
+(def- xav-nilsm-bit ((roff i64)) -> i64
+  (if (and (fx= (fxand roff 7) 0) (fx<= roff -16) (fx>= roff -232))
+    (fxshl 1 (fx+ 32 (fxshr (fx- -16 roff) 3)))
+    0))
+
+;; True when aligned frame slot `[rbp + roff]` is proven on every path to hold exact constant 7 (`nilsm` bits 32..59).
+(def xav-nilsm-p ((nfx i64) (roff i64)) -> bool
+  (let ((b (xav-nilsm-bit roff)))
+    (and (not (fx= b 0)) (not (fx= (fxand nfx b) 0)))))
+
+;; Set or clear GPR `r`'s MUST-constant-7 bit (bits 16..31) in `nfx`, never marking rsp (4) or rbp (5).
+(def xav-nilm-put ((nfx i64) (r i64) (flag bool)) -> i64
+  (let ((b (fxshl (xav-bitm r) 16)))
+    (if (and flag (not (fx= r 4)) (not (fx= r 5)))
+      (fxor nfx b)
+      (fxand nfx (fxxor b -1)))))
+
+;; Set or clear aligned frame slot `roff`'s MUST-constant-7 bit (bits 32..59) in `nfx`.
+(def xav-nilsm-put ((nfx i64) (roff i64) (flag bool)) -> i64
+  (let ((b (xav-nilsm-bit roff)))
+    (cond
+      ((fx= b 0) nfx)
+      (flag (fxor nfx b))
+      (t (fxand nfx (fxxor b -1))))))
+
+;; Tail-recursive loop clearing `nilsm` bits for aligned frame slots `o` in `[o, hi)` up to `-16`.
+(def- xav-nilsm-clr-range-loop ((nfx i64) (o i64) (hi i64)) -> i64
+  (if (or (fx>= o hi) (fx> o -16))
+    nfx
+    (xav-nilsm-clr-range-loop (fxand nfx (fxxor (xav-nilsm-bit o) -1)) (fx+ o 8) hi)))
+
+;; Clear every `nilsm` bit whose 8-byte frame slot `[off, off+8)` overlaps `[lo, hi)`.
+(def xav-nilsm-clr-range ((nfx i64) (lo i64) (hi i64)) -> i64
+  (if (or (fx= (fxshr nfx 32) 0) (fx>= lo hi) (fx>= lo -8) (fx<= hi -232))
+    nfx
+    (let ((o0 (xav-align-down-8 lo)))
+      (xav-nilsm-clr-range-loop nfx (if (fx< o0 -232) -232 o0) hi))))
+
+;; Clear `nilsm` bits for each rbp-relative offset in `slots` (used when a fixnum-guard refines a frame slot to `'fx`).
+(def xav-nilsm-clr-slots ((slots xai-int-list) (nfx i64)) -> i64
+  (if (or (null slots) (fx= (fxshr nfx 32) 0))
+    nfx
+    (xav-nilsm-clr-slots (cdr slots) (xav-nilsm-put nfx (car slots) nil))))
+
+;; Clear both MAY-`nfx` (bits 0..15) and MUST-`nilm` (bits 16..31) for GPR mask `m`, preserving frame `nilsm` (bits 32..59).
+(def xav-nfx-clr-mask ((nfx i64) (m i64)) -> i64
+  (let ((m16 (fxand m 65535)))
+    (fxand nfx (fxxor (fxor m16 (fxshl m16 16)) -1))))
+
+;; Join two packed slot-9 `nfx` words at a CFG merge: MAY `nfx` (0..15) unites (`fxor`), MUST `nilm`/`nilsm` (16..59) intersects (`fxand`).
+(def xav-nfx-merge ((a i64) (b i64)) -> i64
+  (fxor (fxor (fxand a 65535) (fxand b 65535))
+        (fxand (fxand a b) -65536)))
+
+;; Update packed slot-9 `nfx` across `pop r` (19): copies `nilsm[poff]` into `nilm[r]` and clears `nilsm[poff]` (or all `nilsm` on `pop rbp`).
+(def xav-nilm-step-pop ((nfx i64) (r i64) (framed bool) (poff i64) rtag) -> i64
+  (let ((n0 (xav-nfx-put nfx r
+              (and framed (not (fx= r 5)) (fx<= poff -16) (or (eq rtag 'nfx) (eq rtag 'nfx-nil))))))
+    (if (fx= r 5)
+      (fxand n0 4294967295)
+      (xav-nilsm-put (xav-nilm-put n0 r (and framed (fx<= poff -16) (xav-nilsm-p nfx poff))) poff nil))))
+
+;; Update MUST-constant-7 (`nilm` 16..31, `nilsm` 32..59) in slot-9 `nfx` across one non-call MIR instruction.
+;; Fails closed: every GPR write in `wmask` clears `nilm`, every unmodeled/raw-base/SIB/rep store clears `nilsm`, and
+;; only exact immediate-7 writes (`mov r, 7`, `mov qword [rbp+off], 7`) seed new bits.
+(def xav-amir-step-nilm ((ins list) (st xai-amir-st) (wmask i64) (nfx0 i64)) -> i64
+  (let ((op (car ins))
+        (old (at st 9)))
+    (if (and (fx= (fxshr old 16) 0)
+             (not (and (fx= op 4) (equal (xav-i2 ins) 7)))
+             (not (and (fx= op 142) (equal (xav-i3 ins) 7))))
+      (fxand nfx0 65535)
+      (let* ((rsp (at st 0))
+             (framed (xav-flag-pm (at st 2) 1))
+             (fpm (at st 10))
+             (base (fxor (fxand nfx0 65535)
+                         (fxand old (fxxor (fxor 65535 (fxshl (fxand wmask 65535) 16)) -1)))))
+        (case op
+          (4 (if (equal (xav-i2 ins) 7) (xav-nilm-put base (xav-i1 ins) t) base))
+          (1 (xav-nilm-put base (xav-i1 ins) (xav-nilm-p old (xav-i2 ins))))
+          (2
+           (let ((be (xav-fp-base-ea (xav-i2 ins) rsp framed fpm)))
+             (if (and framed (numberp be))
+               (xav-nilm-put base (xav-i1 ins) (xav-nilsm-p old (fx+ (fx+ be (xav-i3 ins)) 8)))
+               base)))
+          ((3 142)
+           (let ((be (xav-fp-base-ea (xav-i1 ins) rsp framed fpm)))
+             (cond
+               ((or (eq be 'raw) (and (not framed) (not (null be)))) (fxand base 4294967295))
+               ((and framed (numberp be))
+                (let ((roff (fx+ (fx+ be (xav-i2 ins)) 8)))
+                  (if (not (fx= (xav-nilsm-bit roff) 0))
+                    (xav-nilsm-put base roff
+                      (if (fx= op 142) (equal (xav-i3 ins) 7) (xav-nilm-p old (xav-i3 ins))))
+                    (xav-nilsm-clr-range base roff (fx+ roff 8)))))
+               (t base))))
+          (76 (xav-nilm-put base (xav-i2 ins) (and (xav-nilm-p old (xav-i2 ins)) (xav-nilm-p old (xav-i3 ins)))))
+          ((11 12 32 33)
+           (if (equal (xav-i2 ins) 0) (xav-nilm-put base (xav-i1 ins) (xav-nilm-p old (xav-i1 ins))) base))
+          ((34 35 36)
+           (if (fx= (if (fx= op 34) (fxand (xav-i2 ins) 63) (xav-i2 ins)) 0)
+             (xav-nilm-put base (xav-i1 ins) (xav-nilm-p old (xav-i1 ins)))
+             base))
+          (14 (if (equal (xav-i3 ins) 0) (xav-nilm-put base (xav-i1 ins) (xav-nilm-p old (xav-i2 ins))) base))
+          ((63 64) (fxand base 4294967295))
+          (else
+           (bind (mkind mb md mw) (xav-amir-mem-info ins)
+             (cond
+               ((fx= mkind 7) (fxand base 4294967295))
+               ((or (fx= mkind 4) (fx= mkind 5))
+                (let ((be (xav-fp-base-ea mb rsp framed fpm)))
+                  (cond
+                    ((or (eq be 'raw) (and (not framed) (not (null be)))) (fxand base 4294967295))
+                    ((and framed (numberp be))
+                     (let ((roff (fx+ (fx+ be md) 8)))
+                       (xav-nilsm-clr-range base roff (fx+ roff mw))))
+                    (t base))))
+               (t base)))))))))
+
 ;; Bitmask of always-address registers: rsp(16) + rbp(32) = 48, plus r12(4096) when not saved in a no-heap-regs frame
 ;; (`fpm` key 39 bit 0) and r13(8192) when not saved (`fpm` key 39 bit 1). Saving r12/r13 seeds their bit into `cd.adr`
 ;; so they stay tracked as addresses until overwritten with a non-address, and monotone joins preserve one-arm paths.
@@ -1349,3 +1473,54 @@
         (list 0 "xfn_n3r75_827") (list 18 5) (list 1 5 4) (list 20 2) (list 18 3) (list 20 7) (list 12 4 64)
         (list 2 1 5 8) (list 139 2 1) (list 13 2 7) (list 5 "ne" 9) (list 1 3 2) (list 9 "rt_b_cons") (list 0 9)
         (list 2 3 5 -16) (list 1 4 5) (list 19 5) (list 21)))))
+
+;; Positive MIR fixtures for MUST-constant-7 (`nilm`/`nilsm`): unboxed `-O2` loops starting at raw i64 7 (decremented
+;; by 1 via `sub r, 1` or `lea d, [r-1]`) must NOT taint the counter as an untagged heap pointer (`aux.untag`).
+(def xav-air-mir-pos-nilm () -> list
+  (list
+    (cons "air-mir-pos-nilm-loop7-spill-sar-string-ref"
+      (list 'xa-air-mir-dump "pos" nil nil
+        (list (list "xfn_nilm_pos_1" 1 96 t
+                (list (list 0 "xfn_nilm_pos_1") (list 18 5) (list 1 5 4) (list 20 1) (list 18 3) (list 12 4 16)
+                      (list 1 3 2) (list 36 7 3) (list 3 5 -24 7) (list 142 5 -32 7) (list 4 11 7) (list 28 11 11)
+                      (list 5 "s" 75) (list 0 76) (list 15 7 "xstr_1") (list 11 7 2) (list 1 1 11) (list 34 1 2)
+                      (list 2 0 5 -24) (list 67 0) (list 34 0 3) (list 31 0 120) (list 1 6 0) (list 9 "rt_b_string_ref")
+                      (list 1 7 3) (list 1 6 0) (list 9 "rt_str_append2") (list 2 1 5 -32) (list 12 1 1)
+                      (list 3 5 -32 1) (list 1 3 0) (list 1 11 1) (list 28 1 1) (list 5 "ns" 76) (list 0 75)
+                      (list 1 0 3) (list 150 224 0) (list 2 3 5 -16) (list 1 4 5) (list 19 5) (list 21))))))
+    (cons "air-mir-pos-nilm-loop7-reg-lea-sar-string-ref"
+      (list 'xa-air-mir-dump "pos" nil nil
+        (list (list "xfn_nilm_pos_2" 0 0 t
+                (list (list 0 "xfn_nilm_pos_2") (list 1 0 2) (list 36 7 3) (list 4 6 7) (list 7 75) (list 0 76)
+                      (list 14 2 6 -1) (list 1 1 6) (list 34 1 2) (list 1 11 7) (list 67 11) (list 1 1 11)
+                      (list 34 1 3) (list 31 1 120) (list 1 0 1) (list 1 6 2) (list 0 75) (list 28 6 6)
+                      (list 5 "ns" 76) (list 15 7 "xstr_1") (list 11 7 2) (list 1 6 0) (list 9 "rt_b_string_ref")
+                      (list 21))))))))
+
+;; Negative MIR fixtures pinning MUST (`fxand`) join soundness for `nilm`/`nilsm` and rejecting constant-7 header loads.
+(def xav-air-neg-nilm-cases () -> list
+  (list
+    ;; Join of arbitrary `val` param `rdi` (maybe pair ptr) and `mov rdi, 7` MUST drop `nilm`, so `lea rcx, [rdi-1]; shl 3` stays raw.
+    (xav-amir-neg "air-mir-neg-nilm-merge-param-and-7" "xfn_nilm_neg_1" 2 t
+      (list 0 "xfn_nilm_neg_1") (list 18 5) (list 1 5 4) (list 20 2) (list 18 3) (list 20 7) (list 12 4 64)
+      (list 28 6 6) (list 5 "e" 77) (list 4 7 7) (list 0 77)
+      (list 14 1 7 -1) (list 34 1 3) (list 3 5 -24 1) (list 9 "rt_b_cons")
+      (list 2 3 5 -16) (list 1 4 5) (list 19 5) (list 21))
+    ;; Join of `[rbp-32] = rdi` (maybe pair ptr) and `[rbp-32] = 7` MUST drop `nilsm`, so reload + `sub 1; shl 3` stays raw.
+    (xav-amir-neg "air-mir-neg-nilm-slot-merge-param-and-7" "xfn_nilm_neg_2" 2 t
+      (list 0 "xfn_nilm_neg_2") (list 18 5) (list 1 5 4) (list 20 2) (list 18 3) (list 20 7) (list 12 4 64)
+      (list 3 5 -32 7) (list 28 6 6) (list 5 "e" 78) (list 142 5 -32 7) (list 0 78)
+      (list 2 0 5 -32) (list 12 0 1) (list 34 0 3) (list 3 5 -24 0) (list 9 "rt_b_cons")
+      (list 2 3 5 -16) (list 1 4 5) (list 19 5) (list 21))
+    ;; Constant 7 (`mov rax, 7`) is NEVER a heap-object pointer base: `[rax - 1]; shr 8; sub 8` must NOT yield a fixnum.
+    (xav-amir-neg "air-mir-neg-nilm-const7-hdr-launder" "xfn_nilm_neg_3" 2 t
+      (list 0 "xfn_nilm_neg_3") (list 18 5) (list 1 5 4) (list 20 2) (list 18 3) (list 20 7) (list 12 4 64)
+      (list 4 0 7) (list 2 1 0 -1) (list 35 1 8) (list 12 1 8) (list 3 5 -24 1) (list 9 "rt_b_cons")
+      (list 2 3 5 -16) (list 1 4 5) (list 19 5) (list 21))))
+
+;; Expected rejection reasons for `xav-air-neg-nilm-cases`.
+(def xav-air-neg-nilm-expected () -> xai-str-pair-list
+  (list
+    (cons "air-mir-neg-nilm-merge-param-and-7" "xfn_nilm_neg_1@14: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons")
+    (cons "air-mir-neg-nilm-slot-merge-param-and-7" "xfn_nilm_neg_2@16: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons")
+    (cons "air-mir-neg-nilm-const7-hdr-launder" "xfn_nilm_neg_3@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons")))

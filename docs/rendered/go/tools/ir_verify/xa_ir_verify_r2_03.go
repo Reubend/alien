@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 33 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 47 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -159,6 +159,220 @@ func xavCdClrAdr(cd any, mask any) any {
 // macro
 func xavCdClrPtr60(cd any, mask any) any {
 	return alQuasiquote(alList(alSym("fxand"), alUnquote(cd), alList(alSym("fxxor"), alList(alSym("fxshl"), alUnquote(mask), 37), -1)))
+}
+
+// True when GPR `r` is proven on every path to hold the exact 64-bit constant 7 (`nil` / raw integer 7, never a heap
+// pointer), stored in bits 16..31 of slot-9 `nfx` (joined by `fxand` at CFG merges).
+// macro
+func xavNilmP(nfx any, r any) any {
+	return alQuasiquote(alList(alSym("not"), alList(alSym("fx="), alList(alSym("fxand"), alList(alSym("fxshr"), alUnquote(nfx), 16), alList(alSym("xav-bitm"), alUnquote(r))), 0)))
+}
+
+// Packed slot-9 (`nfx`) bit for aligned frame slot `roff` in `[-232..-16]` (slots 0..27 in bits 32..59), else 0.
+// local
+func xavNilsmBit(roff int64) int64 {
+	if (((roff & 7) == 0) && (roff <= -16) && (roff >= -232)) {
+		return alWrap(alShl(1, alWrap((32 + alShr(alWrap((-16 - roff)), 3)))))
+	} else {
+		return 0
+	}
+}
+
+// True when aligned frame slot `[rbp + roff]` is proven on every path to hold exact constant 7 (`nilsm` bits 32..59).
+func xavNilsmP(nfx int64, roff int64) bool {
+	b := xavNilsmBit(roff)
+	return ((!(b == 0)) && (!((nfx & b) == 0)))
+}
+
+// Set or clear GPR `r`'s MUST-constant-7 bit (bits 16..31) in `nfx`, never marking rsp (4) or rbp (5).
+func xavNilmPut(nfx int64, r int64, flag bool) int64 {
+	b := alWrap(alShl(xavBitm(r), 16))
+	if (alTruthy(flag) && (!(r == 4)) && (!(r == 5))) {
+		return (nfx | b)
+	} else {
+		return (nfx & (b ^ -1))
+	}
+}
+
+// Set or clear aligned frame slot `roff`'s MUST-constant-7 bit (bits 32..59) in `nfx`.
+func xavNilsmPut(nfx int64, roff int64, flag bool) int64 {
+	b := xavNilsmBit(roff)
+	if (b == 0) {
+		return nfx
+	} else if alTruthy(flag) {
+		return (nfx | b)
+	} else {
+		return (nfx & (b ^ -1))
+	}
+}
+
+// Tail-recursive loop clearing `nilsm` bits for aligned frame slots `o` in `[o, hi)` up to `-16`.
+// local
+func xavNilsmClrRangeLoop(nfx int64, o int64, hi int64) int64 {
+	if ((o >= hi) || (o > -16)) {
+		return nfx
+	} else {
+		return xavNilsmClrRangeLoop((nfx & (xavNilsmBit(o) ^ -1)), alWrap((o + 8)), hi)
+	}
+}
+
+// Clear every `nilsm` bit whose 8-byte frame slot `[off, off+8)` overlaps `[lo, hi)`.
+func xavNilsmClrRange(nfx int64, lo int64, hi int64) int64 {
+	if ((alShr(nfx, 32) == 0) || (lo >= hi) || (lo >= -8) || (hi <= -232)) {
+		return nfx
+	} else {
+		o0 := xavAlignDown8(lo)
+		return xavNilsmClrRangeLoop(nfx, func() any { if (o0 < -232) { return -232 }; return o0 }(), hi)
+	}
+}
+
+// Clear `nilsm` bits for each rbp-relative offset in `slots` (used when a fixnum-guard refines a frame slot to `'fx`).
+func xavNilsmClrSlots(slots XaiIntList, nfx int64) int64 {
+	if ((slots == nil) || (alShr(nfx, 32) == 0)) {
+		return nfx
+	} else {
+		return xavNilsmClrSlots(alTail(slots), xavNilsmPut(nfx, alHead(slots), nil))
+	}
+}
+
+// Clear both MAY-`nfx` (bits 0..15) and MUST-`nilm` (bits 16..31) for GPR mask `m`, preserving frame `nilsm` (bits 32..59).
+func xavNfxClrMask(nfx int64, m int64) int64 {
+	m16 := (m & 65535)
+	return (nfx & ((m16 | alWrap(alShl(m16, 16))) ^ -1))
+}
+
+// Join two packed slot-9 `nfx` words at a CFG merge: MAY `nfx` (0..15) unites (`fxor`), MUST `nilm`/`nilsm` (16..59) intersects (`fxand`).
+func xavNfxMerge(a int64, b int64) int64 {
+	return (((a & 65535) | (b & 65535)) | ((a & b) & -65536))
+}
+
+// Update packed slot-9 `nfx` across `pop r` (19): copies `nilsm[poff]` into `nilm[r]` and clears `nilsm[poff]` (or all `nilsm` on `pop rbp`).
+func xavNilmStepPop(nfx int64, r int64, framed bool, poff int64, rtag any) int64 {
+	n0 := xavNfxPut(
+		nfx,
+		r,
+		alAnd(
+			framed,
+			func() any {
+				return ((!(r == 5)) && (poff <= -16) && (alEq(rtag, alSym("nfx")) || alEq(rtag, alSym("nfx-nil"))))
+			},
+		),
+	)
+	if (r == 5) {
+		return (n0 & 4294967295)
+	} else {
+		return xavNilsmPut(
+			xavNilmPut(
+				n0,
+				r,
+				alAnd(
+					framed,
+					func() any {
+						return alAnd((poff <= -16), func() any { return xavNilsmP(nfx, poff) })
+					},
+				),
+			),
+			poff,
+			nil,
+		)
+	}
+}
+
+// Update MUST-constant-7 (`nilm` 16..31, `nilsm` 32..59) in slot-9 `nfx` across one non-call MIR instruction.
+// Fails closed: every GPR write in `wmask` clears `nilm`, every unmodeled/raw-base/SIB/rep store clears `nilsm`, and
+// only exact immediate-7 writes (`mov r, 7`, `mov qword [rbp+off], 7`) seed new bits.
+func xavAmirStepNilm(ins []any, st XaiAmirSt, wmask int64, nfx0 int64) int64 {
+	op := alHead(ins)
+	old := alAt(st, 9)
+	if ((alShr(old, 16) == 0) &&
+		(!((op == 4) && alEqual(xavI2(ins), 7))) &&
+		(!((op == 142) && alEqual(xavI3(ins), 7)))) {
+		return (nfx0 & 65535)
+	} else {
+		rsp := alAt(st, 0)
+		framed := xavFlagPm(alAt(st, 2), 1)
+		fpm := alAt(st, 10)
+		base := ((nfx0 & 65535) | (old & ((65535 | alWrap(alShl((wmask & 65535), 16))) ^ -1)))
+		__xar_case_k := op
+		switch __xar_case_k {
+		case 4:
+			if alEqual(xavI2(ins), 7) {
+				return xavNilmPut(base, xavI1(ins), true)
+			} else {
+				return base
+			}
+		case 1:
+			return xavNilmPut(base, xavI1(ins), xavNilmP(old, xavI2(ins)))
+		case 2:
+			be := xavFpBaseEa(xavI2(ins), rsp, framed, fpm)
+			if (alTruthy(framed) && numberp(be)) {
+				return xavNilmPut(base, xavI1(ins), xavNilsmP(old, alWrap((alWrap((be + xavI3(ins))) + 8))))
+			} else {
+				return base
+			}
+		case 3, 142:
+			be := xavFpBaseEa(xavI1(ins), rsp, framed, fpm)
+			if (alEq(be, alSym("raw")) || ((!alTruthy(framed)) && (!(be == nil)))) {
+				return (base & 4294967295)
+			} else if (alTruthy(framed) && numberp(be)) {
+				roff := alWrap((alWrap((be + xavI2(ins))) + 8))
+				if (!(xavNilsmBit(roff) == 0)) {
+					return xavNilsmPut(
+						base,
+						roff,
+						func() any { if (op == 142) { return alEqual(xavI3(ins), 7) }; return xavNilmP(old, xavI3(ins)) }(),
+					)
+				} else {
+					return xavNilsmClrRange(base, roff, alWrap((roff + 8)))
+				}
+			} else {
+				return base
+			}
+		case 76:
+			return xavNilmPut(
+				base,
+				xavI2(ins),
+				alAnd(xavNilmP(old, xavI2(ins)), func() any { return xavNilmP(old, xavI3(ins)) }),
+			)
+		case 11, 12, 32, 33:
+			if alEqual(xavI2(ins), 0) {
+				return xavNilmPut(base, xavI1(ins), xavNilmP(old, xavI1(ins)))
+			} else {
+				return base
+			}
+		case 34, 35, 36:
+			if (func() any { if (op == 34) { return (xavI2(ins) & 63) }; return xavI2(ins) }() == 0) {
+				return xavNilmPut(base, xavI1(ins), xavNilmP(old, xavI1(ins)))
+			} else {
+				return base
+			}
+		case 14:
+			if alEqual(xavI3(ins), 0) {
+				return xavNilmPut(base, xavI1(ins), xavNilmP(old, xavI2(ins)))
+			} else {
+				return base
+			}
+		case 63, 64:
+			return (base & 4294967295)
+		default:
+			mkind, mb, md, mw := xavAmirMemInfo(ins)
+			if (mkind == 7) {
+				return (base & 4294967295)
+			} else if ((mkind == 4) || (mkind == 5)) {
+				be := xavFpBaseEa(mb, rsp, framed, fpm)
+				if (alEq(be, alSym("raw")) || ((!alTruthy(framed)) && (!(be == nil)))) {
+					return (base & 4294967295)
+				} else if (alTruthy(framed) && numberp(be)) {
+					roff := alWrap((alWrap((be + md)) + 8))
+					return xavNilsmClrRange(base, roff, alWrap((roff + mw)))
+				} else {
+					return base
+				}
+			} else {
+				return base
+			}
+		}
+	}
 }
 
 // Bitmask of always-address registers: rsp(16) + rbp(32) = 48, plus r12(4096) when not saved in a no-heap-regs frame
@@ -5274,6 +5488,200 @@ func xavAirNegativeTestsR75Low2() any {
 			[]any{19, 5},
 			[]any{21},
 		),
+	}
+}
+
+// Positive MIR fixtures for MUST-constant-7 (`nilm`/`nilsm`): unboxed `-O2` loops starting at raw i64 7 (decremented
+// by 1 via `sub r, 1` or `lea d, [r-1]`) must NOT taint the counter as an untagged heap pointer (`aux.untag`).
+func xavAirMirPosNilm() []any {
+	return []any{
+		alCons("air-mir-pos-nilm-loop7-spill-sar-string-ref", []any{
+			alSym("xa-air-mir-dump"),
+			"pos",
+			nil,
+			nil,
+			[]any{
+				[]any{
+					"xfn_nilm_pos_1",
+					1,
+					96,
+					true,
+					[]any{
+						[]any{0, "xfn_nilm_pos_1"},
+						[]any{18, 5},
+						[]any{1, 5, 4},
+						[]any{20, 1},
+						[]any{18, 3},
+						[]any{12, 4, 16},
+						[]any{1, 3, 2},
+						[]any{36, 7, 3},
+						[]any{3, 5, -24, 7},
+						[]any{142, 5, -32, 7},
+						[]any{4, 11, 7},
+						[]any{28, 11, 11},
+						[]any{5, "s", 75},
+						[]any{0, 76},
+						[]any{15, 7, "xstr_1"},
+						[]any{11, 7, 2},
+						[]any{1, 1, 11},
+						[]any{34, 1, 2},
+						[]any{2, 0, 5, -24},
+						[]any{67, 0},
+						[]any{34, 0, 3},
+						[]any{31, 0, 120},
+						[]any{1, 6, 0},
+						[]any{9, "rt_b_string_ref"},
+						[]any{1, 7, 3},
+						[]any{1, 6, 0},
+						[]any{9, "rt_str_append2"},
+						[]any{2, 1, 5, -32},
+						[]any{12, 1, 1},
+						[]any{3, 5, -32, 1},
+						[]any{1, 3, 0},
+						[]any{1, 11, 1},
+						[]any{28, 1, 1},
+						[]any{5, "ns", 76},
+						[]any{0, 75},
+						[]any{1, 0, 3},
+						[]any{150, 224, 0},
+						[]any{2, 3, 5, -16},
+						[]any{1, 4, 5},
+						[]any{19, 5},
+						[]any{21},
+					},
+				},
+			},
+		}),
+		alCons("air-mir-pos-nilm-loop7-reg-lea-sar-string-ref", []any{
+			alSym("xa-air-mir-dump"),
+			"pos",
+			nil,
+			nil,
+			[]any{
+				[]any{
+					"xfn_nilm_pos_2",
+					0,
+					0,
+					true,
+					[]any{
+						[]any{0, "xfn_nilm_pos_2"},
+						[]any{1, 0, 2},
+						[]any{36, 7, 3},
+						[]any{4, 6, 7},
+						[]any{7, 75},
+						[]any{0, 76},
+						[]any{14, 2, 6, -1},
+						[]any{1, 1, 6},
+						[]any{34, 1, 2},
+						[]any{1, 11, 7},
+						[]any{67, 11},
+						[]any{1, 1, 11},
+						[]any{34, 1, 3},
+						[]any{31, 1, 120},
+						[]any{1, 0, 1},
+						[]any{1, 6, 2},
+						[]any{0, 75},
+						[]any{28, 6, 6},
+						[]any{5, "ns", 76},
+						[]any{15, 7, "xstr_1"},
+						[]any{11, 7, 2},
+						[]any{1, 6, 0},
+						[]any{9, "rt_b_string_ref"},
+						[]any{21},
+					},
+				},
+			},
+		}),
+	}
+}
+
+// Negative MIR fixtures pinning MUST (`fxand`) join soundness for `nilm`/`nilsm` and rejecting constant-7 header loads.
+func xavAirNegNilmCases() []any {
+	return []any{
+		xavAmirNeg(
+			"air-mir-neg-nilm-merge-param-and-7",
+			"xfn_nilm_neg_1",
+			2,
+			true,
+			[]any{0, "xfn_nilm_neg_1"},
+			[]any{18, 5},
+			[]any{1, 5, 4},
+			[]any{20, 2},
+			[]any{18, 3},
+			[]any{20, 7},
+			[]any{12, 4, 64},
+			[]any{28, 6, 6},
+			[]any{5, "e", 77},
+			[]any{4, 7, 7},
+			[]any{0, 77},
+			[]any{14, 1, 7, -1},
+			[]any{34, 1, 3},
+			[]any{3, 5, -24, 1},
+			[]any{9, "rt_b_cons"},
+			[]any{2, 3, 5, -16},
+			[]any{1, 4, 5},
+			[]any{19, 5},
+			[]any{21},
+		),
+		xavAmirNeg(
+			"air-mir-neg-nilm-slot-merge-param-and-7",
+			"xfn_nilm_neg_2",
+			2,
+			true,
+			[]any{0, "xfn_nilm_neg_2"},
+			[]any{18, 5},
+			[]any{1, 5, 4},
+			[]any{20, 2},
+			[]any{18, 3},
+			[]any{20, 7},
+			[]any{12, 4, 64},
+			[]any{3, 5, -32, 7},
+			[]any{28, 6, 6},
+			[]any{5, "e", 78},
+			[]any{142, 5, -32, 7},
+			[]any{0, 78},
+			[]any{2, 0, 5, -32},
+			[]any{12, 0, 1},
+			[]any{34, 0, 3},
+			[]any{3, 5, -24, 0},
+			[]any{9, "rt_b_cons"},
+			[]any{2, 3, 5, -16},
+			[]any{1, 4, 5},
+			[]any{19, 5},
+			[]any{21},
+		),
+		xavAmirNeg(
+			"air-mir-neg-nilm-const7-hdr-launder",
+			"xfn_nilm_neg_3",
+			2,
+			true,
+			[]any{0, "xfn_nilm_neg_3"},
+			[]any{18, 5},
+			[]any{1, 5, 4},
+			[]any{20, 2},
+			[]any{18, 3},
+			[]any{20, 7},
+			[]any{12, 4, 64},
+			[]any{4, 0, 7},
+			[]any{2, 1, 0, -1},
+			[]any{35, 1, 8},
+			[]any{12, 1, 8},
+			[]any{3, 5, -24, 1},
+			[]any{9, "rt_b_cons"},
+			[]any{2, 3, 5, -16},
+			[]any{1, 4, 5},
+			[]any{19, 5},
+			[]any{21},
+		),
+	}
+}
+
+// Expected rejection reasons for `xav-air-neg-nilm-cases`.
+func xavAirNegNilmExpected() XaiStrPairList {
+	return []any{
+		alCons("air-mir-neg-nilm-merge-param-and-7", "xfn_nilm_neg_1@14: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+		alCons("air-mir-neg-nilm-slot-merge-param-and-7", "xfn_nilm_neg_2@16: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+		alCons("air-mir-neg-nilm-const7-hdr-launder", "xfn_nilm_neg_3@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
 	}
 }
 

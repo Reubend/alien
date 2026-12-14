@@ -128,7 +128,7 @@ fun xavAmirMkStf(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, sw: Long, l2b: X
         val keep = (m xor 65535L) and 65535L
         val vk1 = if (m == 0L) vk else xavVkClobberMaskLoop(vk, m, 0L)
         val aux1 = if (m == 0L) aux else xavAmirPackAux(aux and keep, (aux shr 16L) and keep, (aux shr 32L) and keep)
-        val nfx1 = if (m == 0L) nfx else nfx and keep
+        val nfx1 = if (m == 0L) nfx else xavNfxClrMask(nfx, m)
         val cd1 = if (m == 0L) cd_2 else xavCdClrPtr60(cd_2, m)
         val (ub1, um1) = if ((sw and 4294967296L) == 0L) Pair(ubnds, um) else xavUbndStepInst(ins, ubnds, um)
         val (a, b, cm, ce) = if ((sw and 8589934592L) == 0L) listOf(st[14], st[15], st[16], st[17]) else xavAmirCfiWords(ins, prevIns, st, sw, (aux1 shr 16L) and 65535L, vk1, l2b, codeLbls)
@@ -1686,8 +1686,26 @@ private fun xavAmirStepPushPop(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fn
                         }
                     }
                     return Triple(true, xavAmirMkStf(
-                        ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, nfl, am1, b1, vk,
-                        nrslots, soffs2, aux1, nfx, fpm1, ubnds, um, cd1
+                        ins,
+                        prevIns,
+                        st,
+                        sw,
+                        l2b,
+                        codeLbls,
+                        nrsp,
+                        nslots,
+                        nfl,
+                        am1,
+                        b1,
+                        vk,
+                        nrslots,
+                        soffs2,
+                        aux1,
+                        if (framed != null && poff <= -16L) xavNilsmPut(nfx, poff, (!(isProSave != null) && (xavNilmP(nfx, r)) != null)) else nfx,
+                        fpm1,
+                        ubnds,
+                        um,
+                        cd1
                     ), null)
                 }
             }
@@ -1729,8 +1747,26 @@ private fun xavAmirStepPushPop(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fn
                         }
                     }
                     return Triple(true, xavAmirMkStf(
-                        ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, nfl, am1, b1, vk,
-                        nrslots, soffs1, aux1, nfx, fpm1, ubnds, um, cd1
+                        ins,
+                        prevIns,
+                        st,
+                        sw,
+                        l2b,
+                        codeLbls,
+                        nrsp,
+                        nslots,
+                        nfl,
+                        am1,
+                        b1,
+                        vk,
+                        nrslots,
+                        soffs1,
+                        aux1,
+                        if (framed != null && poff <= -16L) xavNilsmPut(nfx, poff, null) else nfx,
+                        fpm1,
+                        ubnds,
+                        um,
+                        cd1
                     ), null)
                 }
             }
@@ -1828,11 +1864,7 @@ private fun xavAmirStepPushPop(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fn
                             }
                         }
                     }
-                    val nnfx = xavNfxPut(
-                        nfx,
-                        r,
-                        (framed != null && !(r == 5L) && poff <= -16L && (rtag == "nfx" || rtag == "nfx-nil"))
-                    )
+                    val nnfx = xavNilmStepPop(nfx, r, framed, poff, rtag)
                     return Triple(true, xavAmirMkStf(
                         ins,
                         prevIns,
@@ -1925,7 +1957,7 @@ private fun xavAmirStepRsp(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnName
                     0L,
                     null,
                     aux1,
-                    nfx,
+                    nfx and 4294967295L,
                     xavAmirNhrTeardownFpm(fpm1),
                     ubnds,
                     um,
@@ -1962,7 +1994,7 @@ private fun xavAmirStepRsp(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnName
                         nrslots,
                         soffs1,
                         aux1,
-                        nfx,
+                        if (framed != null) xavNilsmClrRange(nfx, nrsp + 8L, rsp + 8L) else nfx,
                         fpm1,
                         ubnds,
                         um,
@@ -2007,7 +2039,7 @@ private fun xavAmirStepRsp(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnName
                     rslots,
                     soffs1,
                     aux1,
-                    nfx,
+                    if (framed != null) xavNilsmClrRange(nfx, rsp + 8L, nrsp + 8L) else nfx,
                     fpm1,
                     ubnds,
                     um,
@@ -2131,7 +2163,7 @@ private fun xavAmirCallPostSt(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnN
         }
     }
     val naux = xavAmirPackAux(0L, nauxFx, 0L)
-    val nnfx0 = nfx and keep
+    val nnfx0 = xavNfxClrMask(nfx, wcall or (if (writesRax != null) 1L else 0L))
     val nnfx = if (writesRax != null) xavNfxPut(nnfx0, 0L, xavRtNonfxRetP(tgt)) else nnfx0
     val nfpm0 = run {
         if (xavFpmBareP(fpm) != null) {
@@ -2681,7 +2713,11 @@ private fun xavAmirStepCtl(ins: List<Any?>, prevIns: Any?, prevVk: Long, prevAux
                     val d = xavI2(ins)
                     val s = xavI3(ins)
                     val nvk = xavVkSet(vk, d, 1L)
-                    val nnfx = xavNfxPut(nfx, d, ((xavNfxP(nfx, d)) != null || (xavNfxP(nfx, s)) != null))
+                    val nnfx = xavNilmPut(
+                        xavNfxPut(nfx, d, ((xavNfxP(nfx, d)) != null || (xavNfxP(nfx, s)) != null)),
+                        d,
+                        ((xavNilmP(nfx, d)) != null && (xavNilmP(nfx, s)) != null)
+                    )
                     val cf0 = xavFpmDelReg(fpm1, d)
                     val cf1 = if (fpm.size > 0L && fpm.containsKey(s)) (cf0 + (d to "raw")) else cf0
                     val cf2 = if (fpm.size > 0L && fpm.containsKey(s + 16L)) (cf1 + (d + 16L to "raw")) else cf1
@@ -2738,7 +2774,8 @@ private fun xavAmirStepCtl(ins: List<Any?>, prevIns: Any?, prevVk: Long, prevAux
                         (xavAmirRawLoadP(ins, st, xavFlagPm(f4, 1024L), aux1)) != null)
                     val ldst = if (rawLd != null) xavAmirLoadDst(ins) else -1L
                     val nvk = if (rawLd != null) xavVkSet(nvk0, ldst, 2L) else nvk0
-                    val nnfx = if (rawLd != null) xavNfxClr(nnfx0, ldst) else nnfx0
+                    val nnfx1 = xavAmirStepNilm(ins, st, wmask, nnfx0)
+                    val nnfx = if (rawLd != null) xavNilmPut(xavNfxClr(nnfx1, ldst), ldst, null) else nnfx1
                     val ncd = if (rawLd != null) xavCdClrPtr60(cd1, xavBitm(ldst)) else cd1
                     return Triple(true, xavAmirMkStf(
                         ins,
@@ -3733,7 +3770,8 @@ fun xavAmirMakeEdgesFx(succs: XaiIntList, st: XaiAmirSt, fallBlk: Long, fxBlk: L
                         aux
                     }
                 }
-                val nnfx = if (doFx != null) st[9] and nfxm else st[9]
+                val nnfx0 = if (doFx != null) xavNfxClrMask(st[9], fvm) else st[9]
+                val nnfx = if (doFx1 != null && !(fvm == 0L) && fxSlot != null && (xavFlagPm(fl0, 1L)) != null) xavNilsmClrSlots(if (pairp(fxSlot)) fxSlot else listOf(fxSlot), nnfx0) else nnfx0
                 val nvk = if (doFx != null) xavVkFxMaskLoop(st[5], fvm, 0L) else st[5]
                 val nrs = if (doFx1 != null && !(fvm == 0L) && fxSlot != null && (xavFlagPm(fl0, 1L)) != null) xavAmirRefineFxSlots(if (pairp(fxSlot)) fxSlot else listOf(fxSlot), st[6]) else st[6]
                 val ncd0 = run {
@@ -3814,7 +3852,7 @@ private fun xavAmirClearNonnilEdges(edges: XaiEdgeList, nnBlk: Long, r: Long, ac
                     st[6],
                     st[7],
                     st[8],
-                    xavNfxClr(nfx, r),
+                    xavNilmPut(xavNfxClr(nfx, r), r, null),
                     st[10],
                     st[11],
                     st[12],

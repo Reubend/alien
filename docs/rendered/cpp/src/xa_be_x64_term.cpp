@@ -6306,15 +6306,21 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Filter `kslot-m` across a direct call, keeping only `[rbp-8]` frame counts and nil (`7`) GC-slot constants.
+/// Filter `kslot-m` across a direct call, keeping `[rbp-8]` frame counts and only nil (`7`) GC-slot constants
+/// inside the active GC window `[rbp - 8*(c+1) .. rbp - 16]` (slots below `c` are unscanned across GC calls and
+/// must retain post-call nil-fills before a later `(142 5 -8 c')` raises `[rbp-8]`).
 // local
-[[nodiscard]] AlVal xa_be_x64_up_keep_call_ks(auto ks, auto acc) {
+[[nodiscard]] AlVal xa_be_x64_up_keep_call_ks(auto ks, auto gc_lo, auto acc) {
   if (al_is_null(ks)) {
     return acc;
-  } else if ((al_head(al_head(ks)) == int64_t{-8}) || al_equal(al_tail(al_head(ks)), int64_t{7})) {
-    return xa_be_x64_up_keep_call_ks(al_tail(ks), al_cons(al_head(ks), acc));
+  } else if (al_truthy([&]() -> AlVal {
+    const auto off = al_head(al_head(ks));
+    return ((off == int64_t{-8}) ||
+      ((gc_lo < int64_t{0}) && (off >= gc_lo) && al_equal(al_tail(al_head(ks)), int64_t{7})));
+  }())) {
+    return xa_be_x64_up_keep_call_ks(al_tail(ks), gc_lo, al_cons(al_head(ks), acc));
   } else {
-    return xa_be_x64_up_keep_call_ks(al_tail(ks), acc);
+    return xa_be_x64_up_keep_call_ks(al_tail(ks), gc_lo, acc);
   }
 }
 
@@ -6471,7 +6477,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (al_is_null(ks)) {
       return nullptr;
     } else {
-      return xa_be_x64_up_keep_call_ks(ks, nullptr);
+      const auto c = xa_air_ra_alist_get_int(int64_t{-8}, ks);
+      const auto gc_lo = al_if((al_is_int(c) && (c >= int64_t{0}) && (c <= int64_t{65535})), [&]() { return al_fx_mul(int64_t{-8}, al_fx_add(c, int64_t{1})); }, [&]() { return int64_t{0}; });
+      return xa_be_x64_up_keep_call_ks(ks, gc_lo, nullptr);
     }
   } else if ((op == int64_t{20}) &&
     al_is_pair(acc) &&

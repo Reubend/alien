@@ -6247,7 +6247,8 @@ fun xavAirNegativeTests(): Any? {
             xavAirNegU64Cases(),
             xavAirNegSoundnessCases(),
             xavAirNegVpackCases(),
-            xavAirNegLeafCases()
+            xavAirNegLeafCases(),
+            xavAirNegNilmCases()
         ),
         null
     )

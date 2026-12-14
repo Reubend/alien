@@ -1249,10 +1249,10 @@ function xavNfxSet(nfx, r) {
   return (nfx | xavBit(r));
 }
 
-/** Clear GPR `r`'s non-fixnum bit in the 16-bit `nfx` mask. */
+/** Clear GPR `r`'s non-fixnum bit in the low 16 bits of `nfx`, preserving packed MUST-nil bits 16..59. */
 /** @param {bigint} nfx @param {bigint} r @returns {bigint} */
 function xavNfxClr(nfx, r) {
-  return (nfx & ((xavBit(r) ^ 65535n) & 65535n));
+  return (nfx & (xavBit(r) ^ -1n));
 }
 
 /** Set or clear GPR `r`'s non-fixnum bit in `nfx` according to `flag`. */

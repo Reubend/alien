@@ -1199,10 +1199,10 @@ xav_nfx_p(Nfx, R) ->
 xav_nfx_set(Nfx, R) ->
     (Nfx bor xav_bit(R)).
 
-%% Clear GPR `r`'s non-fixnum bit in the 16-bit `nfx` mask.
+%% Clear GPR `r`'s non-fixnum bit in the low 16 bits of `nfx`, preserving packed MUST-nil bits 16..59.
 % -spec xav_nfx_clr(integer(), integer()) -> integer().
 xav_nfx_clr(Nfx, R) ->
-    (Nfx band ((xav_bit(R) bxor 65535) band 65535)).
+    (Nfx band (xav_bit(R) bxor -1)).
 
 %% Set or clear GPR `r`'s non-fixnum bit in `nfx` according to `flag`.
 % -spec xav_nfx_put(integer(), integer(), any()) -> integer().

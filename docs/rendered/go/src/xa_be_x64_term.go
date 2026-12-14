@@ -4810,15 +4810,20 @@ func xaBeX64UpDeadRbpStP(off any, xs any, fuel int64) any {
 	}
 }
 
-// Filter `kslot-m` across a direct call, keeping only `[rbp-8]` frame counts and nil (`7`) GC-slot constants.
+// Filter `kslot-m` across a direct call, keeping `[rbp-8]` frame counts and only nil (`7`) GC-slot constants
+// inside the active GC window `[rbp - 8*(c+1) .. rbp - 16]` (slots below `c` are unscanned across GC calls and
+// must retain post-call nil-fills before a later `(142 5 -8 c')` raises `[rbp-8]`).
 // local
-func xaBeX64UpKeepCallKs(ks any, acc any) any {
+func xaBeX64UpKeepCallKs(ks any, gcLo any, acc any) any {
 	if (ks == nil) {
 		return acc
-	} else if ((alHead(alHead(ks)) == -8) || alEqual(alTail(alHead(ks)), 7)) {
-		return xaBeX64UpKeepCallKs(alTail(ks), alCons(alHead(ks), acc))
+	} else if alTruthy(func() any {
+		off := alHead(alHead(ks))
+		return ((off == -8) || ((gcLo < 0) && (off >= gcLo) && alEqual(alTail(alHead(ks)), 7)))
+	}()) {
+		return xaBeX64UpKeepCallKs(alTail(ks), gcLo, alCons(alHead(ks), acc))
 	} else {
-		return xaBeX64UpKeepCallKs(alTail(ks), acc)
+		return xaBeX64UpKeepCallKs(alTail(ks), gcLo, acc)
 	}
 }
 
@@ -4897,7 +4902,9 @@ func xaBeX64UpNextKs(ins any, op any, smin any, ks any, acc any) any {
 		if (ks == nil) {
 			return nil
 		} else {
-			return xaBeX64UpKeepCallKs(ks, nil)
+			c := xaAirRaAlistGetInt(-8, ks)
+			gcLo := func() any { if (numberp(c) && (c >= 0) && (c <= 65535)) { return alWrap((-8 * alWrap((c + 1)))) }; return 0 }()
+			return xaBeX64UpKeepCallKs(ks, gcLo, nil)
 		}
 	} else if ((op == 20) && pairp(acc) && alEqual(alHead(acc), []any{1, 5, 4})) {
 		return []any{alCons(-8, nth(1, ins))}

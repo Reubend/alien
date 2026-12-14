@@ -109,7 +109,7 @@ func xavAmirMkStf(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ sw: Int64, _
         let keep = (m ^ 65535) & 65535
         let vk1 = (m == 0 ? vk : xavVkClobberMaskLoop(vk, m, 0))
         let aux1 = (m == 0 ? aux : xavAmirPackAux(aux & keep, (aux >> 16) & keep, (aux >> 32) & keep))
-        let nfx1 = (m == 0 ? nfx : nfx & keep)
+        let nfx1 = (m == 0 ? nfx : xavNfxClrMask(nfx, m))
         let cd1 = (m == 0 ? cd_2 : xavCdClrPtr60(cd_2, m))
         let (ub1, um1) = ((sw & 4294967296) == 0 ? (ubnds, um) : xavUbndStepInst(ins, ubnds, um))
         let (a, b, cm, ce) = ((sw & 8589934592) == 0 ? (st[14], st[15], st[16], st[17]) : xavAmirCfiWords(ins, prevIns, st, sw, (aux1 >> 16) & 65535, vk1, l2b, codeLbls))
@@ -1622,7 +1622,7 @@ private func xavAmirStepPushPop(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, 
                 nrslots,
                 soffs2,
                 aux1,
-                nfx,
+                ((framed != nil && poff <= -16) ? xavNilsmPut(nfx, poff, (!(isProSave != nil) && (xavNilmP(nfx, r)) != nil)) : nfx),
                 fpm1,
                 ubnds,
                 um,
@@ -1689,7 +1689,7 @@ private func xavAmirStepPushPop(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, 
                 nrslots,
                 soffs1,
                 aux1,
-                nfx,
+                ((framed != nil && poff <= -16) ? xavNilsmPut(nfx, poff, nil) : nfx),
                 fpm1,
                 ubnds,
                 um,
@@ -1767,11 +1767,7 @@ private func xavAmirStepPushPop(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, 
                     return 3
                 }
             }())
-            let nnfx = xavNfxPut(
-                nfx,
-                r,
-                (framed != nil && !(r == 5) && poff <= -16 && (rtag == "nfx" || rtag == "nfx-nil"))
-            )
+            let nnfx = xavNilmStepPop(nfx, r, framed, poff, rtag)
             return (true, xavAmirMkStf(
                 ins,
                 prevIns,
@@ -1859,7 +1855,7 @@ private func xavAmirStepRsp(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ fn
                 0,
                 nil,
                 aux1,
-                nfx,
+                nfx & 4294967295,
                 xavAmirNhrTeardownFpm(fpm1),
                 ubnds,
                 um,
@@ -1892,7 +1888,7 @@ private func xavAmirStepRsp(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ fn
                 nrslots,
                 soffs1,
                 aux1,
-                nfx,
+                (framed != nil ? xavNilsmClrRange(nfx, nrsp + 8, rsp + 8) : nfx),
                 fpm1,
                 ubnds,
                 um,
@@ -1935,7 +1931,7 @@ private func xavAmirStepRsp(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ fn
                 rslots,
                 soffs1,
                 aux1,
-                nfx,
+                (framed != nil ? xavNilsmClrRange(nfx, rsp + 8, nrsp + 8) : nfx),
                 fpm1,
                 ubnds,
                 um,
@@ -2040,7 +2036,7 @@ private func xavAmirCallPostSt(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _
         }
     }())
     let naux = xavAmirPackAux(0, nauxFx, 0)
-    let nnfx0 = nfx & keep
+    let nnfx0 = xavNfxClrMask(nfx, wcall | ((writesRax != nil ? 1 : 0)))
     let nnfx = (writesRax != nil ? xavNfxPut(nnfx0, 0, xavRtNonfxRetP(tgt)) : nnfx0)
     let nfpm0 = ({
         if xavFpmBareP(fpm) != nil {
@@ -2559,7 +2555,11 @@ private func xavAmirStepCtl(_ ins: [Any], _ prevIns: Any?, _ prevVk: Int64, _ pr
             let d = xavI2(ins)
             let s = xavI3(ins)
             let nvk = xavVkSet(vk, d, 1)
-            let nnfx = xavNfxPut(nfx, d, ((xavNfxP(nfx, d)) != nil || (xavNfxP(nfx, s)) != nil))
+            let nnfx = xavNilmPut(
+                xavNfxPut(nfx, d, ((xavNfxP(nfx, d)) != nil || (xavNfxP(nfx, s)) != nil)),
+                d,
+                ((xavNilmP(nfx, d)) != nil && (xavNilmP(nfx, s)) != nil)
+            )
             let cf0 = xavFpmDelReg(fpm1, d)
             let cf1 = ((Int64(fpm.count) > 0 && (fpm.index(forKey: s) != nil)) ? cf0.merging([d: "raw"]) { _, new in new } : cf0)
             let cf2 = ((Int64(fpm.count) > 0 && (fpm.index(forKey: s + 16) != nil)) ? cf1.merging([d + 16: "raw"]) { _, new in new } : cf1)
@@ -2615,7 +2615,8 @@ private func xavAmirStepCtl(_ ins: [Any], _ prevIns: Any?, _ prevVk: Int64, _ pr
                 (xavAmirRawLoadP(ins, st, xavFlagPm(f4, 1024), aux1)) != nil)
             let ldst = (rawLd != nil ? xavAmirLoadDst(ins) : -1)
             let nvk = (rawLd != nil ? xavVkSet(nvk0, ldst, 2) : nvk0)
-            let nnfx = (rawLd != nil ? xavNfxClr(nnfx0, ldst) : nnfx0)
+            let nnfx1 = xavAmirStepNilm(ins, st, wmask, nnfx0)
+            let nnfx = (rawLd != nil ? xavNilmPut(xavNfxClr(nnfx1, ldst), ldst, nil) : nnfx1)
             let ncd = (rawLd != nil ? xavCdClrPtr60(cd1, xavBitm(ldst)) : cd1)
             return (true, xavAmirMkStf(
                 ins,
@@ -3479,7 +3480,8 @@ func xavAmirMakeEdgesFx(_ succs: XaiIntList, _ st: XaiAmirSt, _ fallBlk: Int64, 
                 let fvm = (doFx != nil ? xavFxVkMask(em, st) : 0)
                 let nfxm = (fvm ^ 65535) & 65535
                 let naux = (doFx != nil ? xavAmirPackAux(aux & 65535, ((aux >> 16) & 65535) | fvm, ((aux >> 32) & 65535) & nfxm) : aux)
-                let nnfx = (doFx != nil ? st[9] & nfxm : st[9])
+                let nnfx0 = (doFx != nil ? xavNfxClrMask(st[9], fvm) : st[9])
+                let nnfx = ((doFx1 != nil && !(fvm == 0) && fxSlot != nil && (xavFlagPm(fl0, 1)) != nil) ? xavNilsmClrSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), nnfx0) : nnfx0)
                 let nvk = (doFx != nil ? xavVkFxMaskLoop(st[5], fvm, 0) : st[5])
                 let nrs = ((doFx1 != nil && !(fvm == 0) && fxSlot != nil && (xavFlagPm(fl0, 1)) != nil) ? xavAmirRefineFxSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), st[6]) : st[6])
                 let ncd0 = ({
@@ -3560,7 +3562,7 @@ private func xavAmirClearNonnilEdges(_ edges: XaiEdgeList, _ nnBlk: Int64, _ r: 
                     st[6],
                     st[7],
                     st[8],
-                    xavNfxClr(nfx, r),
+                    xavNilmPut(xavNfxClr(nfx, r), r, nil),
                     st[10],
                     st[11],
                     st[12],

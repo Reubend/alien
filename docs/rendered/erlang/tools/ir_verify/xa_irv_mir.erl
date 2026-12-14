@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 179 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_mir_dump_root_info/1, xav_mir_ev_elem_p/1, xav_mir_dump_strip_ev/1, xav_mir_dump_strip_ev_fns/1, xav_mir_dump_ev_err/2, xav_mir_dump_root_of/2, xav_mir_dump_len_ok_p/2, xav_mir_dump_form_ev_err/2, xav_amir_check_unpriv_d4a_fns/1, xav_amir_check_inst_bounds/8, xav_amir_check_bounds_loop/8, xav_amir_fpx_guard_err/3, xav_amir_rw_masks/1, xav_amir_mem_info/1, xav_amir_mk_st/14, xav_cd_pack/3, xav_cd_join/2, xav_amir_hdr_has_p/2, xav_amir_fx_has_p/2, xav_amir_untag_has_p/2, xav_amir_dec_has_p/2, xav_amir_fx_cand_p/3, xav_amir_dec_prod_p/5, xav_amir_step_dec/5, xav_amir_pack_aux/3, xav_amir_tag_ptr_base_p/4, xav_amir_step_aux/5, xav_amir_fx_slot_load/6, xav_amir_cs_saved_bit/1, xav_amir_cs_dirty_bit/1, xav_amir_nhr_exp_off/2, xav_amir_nhr_saved_p/2, xav_amir_nhr_dirty_p/1, xav_amir_nhr_reg_dirty_p/2, xav_amir_nhr_reg_partial_p/2, xav_amir_nhr_unsaved_decl_p/1, xav_amir_rt_nhr_safe_p/2, xav_amir_ipra_noreturn_p/1, xav_amir_nhr_fatal_trap_p/1, xav_amir_jtbl_meta_local_p/3, xav_amir_compute_nhr_set/3, xav_amir_dump_no_tc_p/1, xav_amir_nhr_teardown_fpm/1, xav_amir_is_gc_slot_p/4, xav_amir_taint_gc_range/4, xav_amir_taint_store_range/3, xav_amir_rslots_has_gc_loop/5, xav_amir_rslots_has_gc_p/4, xav_amir_soffs_get/2, xav_amir_soffs_put/3, xav_amir_soffs_del/2, xav_amir_soffs_count/1, xav_amir_soffs_overlap_p/3, xav_amir_soffs_r1213_overlap_p/3, xav_amir_soffs_popped_p/2, xav_amir_soffs_eq_p/2, xav_amir_st_eq_p/2, xav_amir_st_merge/4, xav_amir_uninit_below_window/5, xav_amir_uninit_gc_read_p/4, xav_amir_rslots_bad_loop/6, xav_amir_rslots_bad_p/5, xav_amir_count_store/4, xav_tc_value_off_p/1, xav_amir_raw_load_p/4, xav_rt_fx_ret_p/1, xav_amir_load_dst/1, xav_amir_update_vkind/17, xav_amir_escape_src/1, xav_amir_escape_allowed_p/4, xav_amir_escape_err/4, xav_amir_tc_escape_err/2, xav_tc_writable_p/3, xav_amir_tc_write_err/6, xav_amir_cslot_write_err/5, xav_amir_cslot_install_err/1, xav_amir_cslot_fill_step/5, xav_amir_cstack_step/3, xav_amir_hlbl_p/3, xav_amir_gs_store_err/1, xav_amir_implicit_mem_err/2, xav_amir_tcb_mv_write_p/4, xav_amir_pair_fpm/3, xav_fpm_call_clobber/3, xav_amir_deliver_ok_p/2, xav_amir_deliver_err/2, xav_amir_setcc_zext_p/2, xav_amir_bsx_cmove_p/2, xav_amir_handler_st/3, xav_amir_throw_edge/8, xav_amir_handler_dlv_cfi/4, xav_amir_root_word_store_err/4]).
+-export([xav_mir_dump_root_info/1, xav_mir_ev_elem_p/1, xav_mir_dump_strip_ev/1, xav_mir_dump_strip_ev_fns/1, xav_mir_dump_ev_err/2, xav_mir_dump_root_of/2, xav_mir_dump_len_ok_p/2, xav_mir_dump_form_ev_err/2, xav_amir_check_unpriv_d4a_fns/1, xav_amir_check_inst_bounds/8, xav_amir_check_bounds_loop/8, xav_amir_fpx_guard_err/3, xav_amir_rw_masks/1, xav_amir_mem_info/1, xav_amir_mk_st/14, xav_cd_pack/3, xav_cd_join/2, xav_amir_hdr_has_p/2, xav_amir_fx_has_p/2, xav_amir_untag_has_p/2, xav_amir_dec_has_p/2, xav_amir_fx_cand_p/3, xav_amir_dec_prod_p/5, xav_amir_step_dec/5, xav_amir_pack_aux/3, xav_amir_tag_ptr_base_p/5, xav_amir_step_aux/5, xav_amir_fx_slot_load/6, xav_amir_cs_saved_bit/1, xav_amir_cs_dirty_bit/1, xav_amir_nhr_exp_off/2, xav_amir_nhr_saved_p/2, xav_amir_nhr_dirty_p/1, xav_amir_nhr_reg_dirty_p/2, xav_amir_nhr_reg_partial_p/2, xav_amir_nhr_unsaved_decl_p/1, xav_amir_rt_nhr_safe_p/2, xav_amir_ipra_noreturn_p/1, xav_amir_nhr_fatal_trap_p/1, xav_amir_jtbl_meta_local_p/3, xav_amir_compute_nhr_set/3, xav_amir_dump_no_tc_p/1, xav_amir_nhr_teardown_fpm/1, xav_amir_is_gc_slot_p/4, xav_amir_taint_gc_range/4, xav_amir_taint_store_range/3, xav_amir_rslots_has_gc_loop/5, xav_amir_rslots_has_gc_p/4, xav_amir_soffs_get/2, xav_amir_soffs_put/3, xav_amir_soffs_del/2, xav_amir_soffs_count/1, xav_amir_soffs_overlap_p/3, xav_amir_soffs_r1213_overlap_p/3, xav_amir_soffs_popped_p/2, xav_amir_soffs_eq_p/2, xav_amir_st_eq_p/2, xav_amir_st_merge/4, xav_amir_uninit_below_window/5, xav_amir_uninit_gc_read_p/4, xav_amir_rslots_bad_loop/6, xav_amir_rslots_bad_p/5, xav_amir_count_store/4, xav_tc_value_off_p/1, xav_amir_raw_load_p/4, xav_rt_fx_ret_p/1, xav_amir_load_dst/1, xav_amir_update_vkind/17, xav_amir_escape_src/1, xav_amir_escape_allowed_p/4, xav_amir_escape_err/4, xav_amir_tc_escape_err/2, xav_tc_writable_p/3, xav_amir_tc_write_err/6, xav_amir_cslot_write_err/5, xav_amir_cslot_install_err/1, xav_amir_cslot_fill_step/5, xav_amir_cstack_step/3, xav_amir_hlbl_p/3, xav_amir_gs_store_err/1, xav_amir_implicit_mem_err/2, xav_amir_tcb_mv_write_p/4, xav_amir_pair_fpm/3, xav_fpm_call_clobber/3, xav_amir_deliver_ok_p/2, xav_amir_deliver_err/2, xav_amir_setcc_zext_p/2, xav_amir_bsx_cmove_p/2, xav_amir_handler_st/3, xav_amir_throw_edge/8, xav_amir_handler_dlv_cfi/4, xav_amir_root_word_store_err/4]).
 
 %% `(arch version)` of a MIR dump root: the `-v1` roots `xa-air-mir-dump` / `xa-air-a64-mir-dump` and their versioned
 %% `-v2` successors (whose entries carry a mandatory 7th evidence element), nil for any other head.
@@ -1839,7 +1839,8 @@ xav_amir_mem_info(Ins) ->
 %%   7: saved-offs    (nil when empty, or 5-element i64 vec [o3 o12 o13 o14 o15], 0 = absent)
 %%   8: aux           (60-bit packed provenance masks: bits 0..15 = hdr-mask, bits 16..31 = fx-mask, bits 32..47 = untag-mask,
 %%                     bits 48..59 = dec-mask of rax..r11, xav-amir-dec-has-p)
-%%   9: nfx           (16-bit mask of GPRs holding known non-fixnum tagged values: nil=7, pointers, symbols)
+%%   9: nfx           (60-bit packed word: bits 0..15 MAY non-fixnum GPR mask [fxor], bits 16..31 MUST constant-7 GPR
+%%                     mask `nilm` [fxand], bits 32..59 MUST constant-7 frame-slot mask `nilsm` [-16..-232] [fxand])
 %%  10: fp-map        (HAMT map of GPR -> entry_rsp-relative i64 offset or 'raw for rbp/rsp-derived pointer copies;
 %%                     keys 16..31 hold the catch-record provenance of GPR key-16, see xav-fpm-tc-kind; keys 32..34
 %%                     the catch-chain facts, xav-fpm-drop-catch-facts; key 35 the catch stack, xav-amir-cstack-step;
@@ -1991,9 +1992,9 @@ xav_amir_pack_aux(Hdr, Fx, Untag) ->
 
 %% Check whether register `r` is a valid tagged heap-object pointer base for header untagging: tagged (1) or any (3)
 %% kind (raw-classified non-heap words, see xav-amir-raw-load-p, never qualify) and not a stack, nursery or limit
-%% register, a fresh allocation, a proven fixnum, a loaded header word or an already-untagged header pointer (R2-03).
-% -spec xav_amir_tag_ptr_base_p(integer(), integer(), integer(), integer()) -> boolean().
-xav_amir_tag_ptr_base_p(R, Vk, Amask, Aux) ->
+%% register, a fresh allocation, a proven fixnum, a proven constant 7 (`nilm`), a loaded header word or an already-untagged header pointer (R2-03).
+% -spec xav_amir_tag_ptr_base_p(integer(), integer(), integer(), integer(), integer()) -> boolean().
+xav_amir_tag_ptr_base_p(R, Vk, Amask, Aux, Nfx) ->
     K = xav_vk_get(Vk, R),
     ((not (R =:= 4)) andalso
         (not (R =:= 5)) andalso
@@ -2003,7 +2004,8 @@ xav_amir_tag_ptr_base_p(R, Vk, Amask, Aux) ->
         ((K =:= 1) orelse (K =:= 3)) andalso
         (not al_truthy(xav_amir_hdr_has_p(Aux, R))) andalso
         (not al_truthy(xav_amir_untag_has_p(Aux, R))) andalso
-        (not al_truthy(xav_amir_fx_has_p(Aux, R)))).
+        (not al_truthy(xav_amir_fx_has_p(Aux, R))) andalso
+        (not al_truthy(xav_nilm_p(Nfx, R)))).
 
 %% Update packed header-word (`hdr`), proven-fixnum (`fx`), untagged header-pointer (`untag`), and decoded-fixnum (`dec`,
 %% xav-amir-step-dec) register provenance masks across one MIR instruction to soundly allow fixnum math while blocking tag laundering.
@@ -2022,7 +2024,7 @@ xav_amir_step_aux(Ins, PrevIns, PrevAux, St, Wmask) ->
     U0 = ((Aux bsr 32) band Notw),
     H1 = case ((Op =:= 2) andalso
         ((xav_i3(Ins) =:= -5) orelse (xav_i3(Ins) =:= -2) orelse (xav_i3(Ins) =:= -1)) andalso
-        al_truthy(xav_amir_tag_ptr_base_p(xav_i2(Ins), Vk, Amask, Aux))) of
+        al_truthy(xav_amir_tag_ptr_base_p(xav_i2(Ins), Vk, Amask, Aux, Nfx))) of
         true -> (H0 bor xav_bitm(xav_i1(Ins)));
         false -> case ((Op =:= 2) andalso
             (xav_i3(Ins) =:= 0) andalso
@@ -2036,15 +2038,15 @@ xav_amir_step_aux(Ins, PrevIns, PrevAux, St, Wmask) ->
     end,
     U1 = case ((Op =:= 11) andalso
         ((xav_i2(Ins) =:= -5) orelse (xav_i2(Ins) =:= -2) orelse (xav_i2(Ins) =:= -1)) andalso
-        al_truthy(xav_amir_tag_ptr_base_p(xav_i1(Ins), Vk, Amask, Aux))) of
+        al_truthy(xav_amir_tag_ptr_base_p(xav_i1(Ins), Vk, Amask, Aux, Nfx))) of
         true -> (U0 bor xav_bitm(xav_i1(Ins)));
         false -> case ((Op =:= 12) andalso
             ((xav_i2(Ins) =:= 5) orelse (xav_i2(Ins) =:= 2) orelse (xav_i2(Ins) =:= 1)) andalso
-            al_truthy(xav_amir_tag_ptr_base_p(xav_i1(Ins), Vk, Amask, Aux))) of
+            al_truthy(xav_amir_tag_ptr_base_p(xav_i1(Ins), Vk, Amask, Aux, Nfx))) of
             true -> (U0 bor xav_bitm(xav_i1(Ins)));
             false -> case ((Op =:= 14) andalso
                 ((xav_i3(Ins) =:= -5) orelse (xav_i3(Ins) =:= -2) orelse (xav_i3(Ins) =:= -1)) andalso
-                al_truthy(xav_amir_tag_ptr_base_p(xav_i2(Ins), Vk, Amask, Aux))) of
+                al_truthy(xav_amir_tag_ptr_base_p(xav_i2(Ins), Vk, Amask, Aux, Nfx))) of
                 true -> (U0 bor xav_bitm(xav_i1(Ins)));
                 false -> case ((Op =:= 1) andalso al_truthy(xav_amir_untag_has_p(Aux, xav_i2(Ins)))) of
                     true -> (U0 bor xav_bitm(xav_i1(Ins)));
@@ -3405,7 +3407,7 @@ end bsl 16))),
                                 Mvk = xav_vk_join(al_at(Old, 5), al_at(New, 5)),
                                 Mrs = xav_rslots_merge(al_at(Old, 6), al_at(New, 6)),
                                 Maux = (al_at(Old, 8) band al_at(New, 8)),
-                                Mnfx = (al_at(Old, 9) bor al_at(New, 9)),
+                                Mnfx = xav_nfx_merge(al_at(Old, 9), al_at(New, 9)),
                                 Mfpm = xav_fpm_merge(Fpm1, Fpm2),
                                 Mcd = xav_cd_join(al_at(Old, 13), al_at(New, 13)),
                                 {values, Mub, Mum} = xav_ubnd_merge(al_at(Old, 11), al_at(Old, 12), al_at(New, 11), al_at(New, 12)),

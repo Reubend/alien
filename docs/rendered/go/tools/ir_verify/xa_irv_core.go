@@ -1332,9 +1332,9 @@ func xavNfxSet(nfx int64, r int64) int64 {
 	return (nfx | xavBit(r))
 }
 
-// Clear GPR `r`'s non-fixnum bit in the 16-bit `nfx` mask.
+// Clear GPR `r`'s non-fixnum bit in the low 16 bits of `nfx`, preserving packed MUST-nil bits 16..59.
 func xavNfxClr(nfx int64, r int64) int64 {
-	return (nfx & ((xavBit(r) ^ 65535) & 65535))
+	return (nfx & (xavBit(r) ^ -1))
 }
 
 // Set or clear GPR `r`'s non-fixnum bit in `nfx` according to `flag`.

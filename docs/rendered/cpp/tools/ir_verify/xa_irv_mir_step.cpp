@@ -699,7 +699,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         );
       }
     }();
-    const auto nfx1 = al_if((m == int64_t{0}), [&]() { return nfx; }, [&]() { return (nfx & keep); });
+    const auto nfx1 = al_if((m == int64_t{0}), [&]() { return nfx; }, [&]() { return xav_nfx_clr_mask(nfx, m); });
     const auto cd1 = al_if((m == int64_t{0}), [&]() { return cd_2; }, [&]() { return xav_cd_clr_ptr60(cd_2, m); });
     const auto [ub1, um1] = [&]() -> std::tuple<AlVal, AlVal> {
       if ((sw & int64_t{4294967296LL}) == int64_t{0}) {
@@ -2542,7 +2542,17 @@ inline std::string al_read_file(const std::string&) { return {}; }
         nrslots,
         soffs2,
         aux1,
-        nfx,
+        [&]() -> AlVal {
+          if (al_truthy(framed) && (poff <= int64_t{-16})) {
+            return xav_nilsm_put(
+              nfx,
+              poff,
+              al_and((!al_truthy(is_pro_save)), [&]() -> AlVal { return xav_nilm_p(nfx, r); })
+            );
+          } else {
+            return nfx;
+          }
+        }(),
         fpm1,
         ubnds,
         um,
@@ -2616,7 +2626,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         nrslots,
         soffs1,
         aux1,
-        nfx,
+        al_if((al_truthy(framed) && (poff <= int64_t{-16})), [&]() { return xav_nilsm_put(nfx, poff, nullptr); }, [&]() { return nfx; }),
         fpm1,
         ubnds,
         um,
@@ -2709,18 +2719,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
           return int64_t{3};
         }
       }();
-      const auto nnfx = xav_nfx_put(
-        nfx,
-        r,
-        al_and(
-          framed,
-          [&]() -> AlVal {
-            return ((!(r == int64_t{5})) &&
-              (poff <= int64_t{-16}) &&
-              (al_eq(rtag, al_sym("nfx")) || al_eq(rtag, al_sym("nfx-nil"))));
-          }
-        )
-      );
+      const auto nnfx = xav_nilm_step_pop(nfx, r, framed, poff, rtag);
       return std::make_tuple(true, xav_amir_mk_stf(
         ins,
         prev_ins,
@@ -2809,7 +2808,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         int64_t{0},
         nullptr,
         aux1,
-        nfx,
+        (nfx & int64_t{4294967295LL}),
         xav_amir_nhr_teardown_fpm(fpm1),
         ubnds,
         um,
@@ -2865,7 +2864,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         nrslots,
         soffs1,
         aux1,
-        nfx,
+        al_if(al_truthy(framed), [&]() { return xav_nilsm_clr_range(nfx, al_fx_add(nrsp, int64_t{8}), al_fx_add(rsp, int64_t{8})); }, [&]() { return nfx; }),
         fpm1,
         ubnds,
         um,
@@ -2918,7 +2917,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         rslots,
         soffs1,
         aux1,
-        nfx,
+        al_if(al_truthy(framed), [&]() { return xav_nilsm_clr_range(nfx, al_fx_add(rsp, int64_t{8}), al_fx_add(nrsp, int64_t{8})); }, [&]() { return nfx; }),
         fpm1,
         ubnds,
         um,
@@ -3062,7 +3061,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
     }
   }();
   const auto naux = xav_amir_pack_aux(int64_t{0}, naux_fx, int64_t{0});
-  const auto nnfx0 = (nfx & keep);
+  const auto nnfx0 = xav_nfx_clr_mask(nfx, (wcall | (al_truthy(writes_rax) ? int64_t{1} : int64_t{0})));
   const auto nnfx = al_if(al_truthy(writes_rax), [&]() { return xav_nfx_put(nnfx0, int64_t{0}, xav_rt_nonfx_ret_p(tgt)); }, [&]() { return nnfx0; });
   const auto nfpm0 = [&]() -> AlVal {
     if (al_truthy(xav_fpm_bare_p(fpm))) {
@@ -3665,10 +3664,14 @@ inline std::string al_read_file(const std::string&) { return {}; }
       const auto d = xav_i2(ins);
       const auto s = xav_i3(ins);
       const auto nvk = xav_vk_set(vk, d, int64_t{1});
-      const auto nnfx = xav_nfx_put(
-        nfx,
+      const auto nnfx = xav_nilm_put(
+        xav_nfx_put(
+          nfx,
+          d,
+          al_or(xav_nfx_p(nfx, d), [&]() -> AlVal { return xav_nfx_p(nfx, s); })
+        ),
         d,
-        al_or(xav_nfx_p(nfx, d), [&]() -> AlVal { return xav_nfx_p(nfx, s); })
+        al_and(xav_nilm_p(nfx, d), [&]() -> AlVal { return xav_nilm_p(nfx, s); })
       );
       const auto cf0 = xav_fpm_del_reg(fpm1, d);
       const auto cf1 = al_if(((al_len(fpm) > int64_t{0}) && al_has(fpm, s)), [&]() { return al_put(cf0, d, al_sym("raw")); }, [&]() { return cf0; });
@@ -3735,7 +3738,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
       );
       const auto ldst = al_if(al_truthy(raw_ld), [&]() { return xav_amir_load_dst(ins); }, [&]() { return int64_t{-1}; });
       const auto nvk = al_if(al_truthy(raw_ld), [&]() { return xav_vk_set(nvk0, ldst, int64_t{2}); }, [&]() { return nvk0; });
-      const auto nnfx = al_if(al_truthy(raw_ld), [&]() { return xav_nfx_clr(nnfx0, ldst); }, [&]() { return nnfx0; });
+      const auto nnfx1 = xav_amir_step_nilm(ins, st, wmask, nnfx0);
+      const auto nnfx = al_if(al_truthy(raw_ld), [&]() { return xav_nilm_put(xav_nfx_clr(nnfx1, ldst), ldst, nullptr); }, [&]() { return nnfx1; });
       const auto ncd = al_if(al_truthy(raw_ld), [&]() { return xav_cd_clr_ptr60(cd1, xav_bitm(ldst)); }, [&]() { return cd1; });
       return std::make_tuple(true, xav_amir_mk_stf(
         ins,
@@ -4781,7 +4785,20 @@ inline std::string al_read_file(const std::string&) { return {}; }
             return aux;
           }
         }();
-        const auto nnfx = al_if(al_truthy(do_fx), [&]() { return (al_at_c<9>(st) & nfxm); }, [&]() { return al_at_c<9>(st); });
+        const auto nnfx0 = al_if(al_truthy(do_fx), [&]() { return xav_nfx_clr_mask(al_at_c<9>(st), fvm); }, [&]() { return al_at_c<9>(st); });
+        const auto nnfx = [&]() -> AlVal {
+          if (al_truthy(do_fx1) &&
+            (!(fvm == int64_t{0})) &&
+            (!al_is_null(fx_slot)) &&
+            al_truthy(xav_flag_pm(fl0, int64_t{1}))) {
+            return xav_nilsm_clr_slots(
+              al_if(al_is_pair(fx_slot), [&]() { return fx_slot; }, [&]() { return al_list(fx_slot); }),
+              nnfx0
+            );
+          } else {
+            return nnfx0;
+          }
+        }();
         const auto nvk = al_if(al_truthy(do_fx), [&]() { return xav_vk_fx_mask_loop(al_at_c<5>(st), fvm, int64_t{0}); }, [&]() { return al_at_c<5>(st); });
         const auto nrs = [&]() -> AlVal {
           if (al_truthy(do_fx1) &&
@@ -4875,7 +4892,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
           al_at_c<6>(st),
           al_at_c<7>(st),
           al_at_c<8>(st),
-          xav_nfx_clr(nfx, r),
+          xav_nilm_put(xav_nfx_clr(nfx, r), r, nullptr),
           al_at_c<10>(st),
           al_at_c<11>(st),
           al_at_c<12>(st),

@@ -3673,7 +3673,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           ),
           int64_t{3},
           int64_t{2}
-        ), rslots, (nfx & int64_t{65520}));
+        ), rslots, (nfx & (int64_t{15} ^ int64_t{-1})));
       }
       default: break;
     }

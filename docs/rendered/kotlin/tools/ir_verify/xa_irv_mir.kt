@@ -1777,7 +1777,8 @@ fun xavAmirMemInfo(ins: Any?): Any? {
 //   7: saved-offs    (nil when empty, or 5-element i64 vec [o3 o12 o13 o14 o15], 0 = absent)
 //   8: aux           (60-bit packed provenance masks: bits 0..15 = hdr-mask, bits 16..31 = fx-mask, bits 32..47 = untag-mask,
 //                     bits 48..59 = dec-mask of rax..r11, xav-amir-dec-has-p)
-//   9: nfx           (16-bit mask of GPRs holding known non-fixnum tagged values: nil=7, pointers, symbols)
+//   9: nfx           (60-bit packed word: bits 0..15 MAY non-fixnum GPR mask [fxor], bits 16..31 MUST constant-7 GPR
+//                     mask `nilm` [fxand], bits 32..59 MUST constant-7 frame-slot mask `nilsm` [-16..-232] [fxand])
 //  10: fp-map        (HAMT map of GPR -> entry_rsp-relative i64 offset or 'raw for rbp/rsp-derived pointer copies;
 //                     keys 16..31 hold the catch-record provenance of GPR key-16, see xav-fpm-tc-kind; keys 32..34
 //                     the catch-chain facts, xav-fpm-drop-catch-facts; key 35 the catch stack, xav-amir-cstack-step;
@@ -1903,8 +1904,8 @@ fun xavAmirPackAux(hdr: Long, fx_2: Long, untag: Long): Long {
 
 // Check whether register `r` is a valid tagged heap-object pointer base for header untagging: tagged (1) or any (3)
 // kind (raw-classified non-heap words, see xav-amir-raw-load-p, never qualify) and not a stack, nursery or limit
-// register, a fresh allocation, a proven fixnum, a loaded header word or an already-untagged header pointer (R2-03).
-fun xavAmirTagPtrBaseP(r: Long, vk: Long, amask: Long, aux: Long): Boolean {
+// register, a fresh allocation, a proven fixnum, a proven constant 7 (`nilm`), a loaded header word or an already-untagged header pointer (R2-03).
+fun xavAmirTagPtrBaseP(r: Long, vk: Long, amask: Long, aux: Long, nfx: Long): Boolean {
     val k = xavVkGet(vk, r)
     return (!(r == 4L) &&
         !(r == 5L) &&
@@ -1914,7 +1915,8 @@ fun xavAmirTagPtrBaseP(r: Long, vk: Long, amask: Long, aux: Long): Boolean {
         (k == 1L || k == 3L) &&
         !(xavAmirHdrHasP(aux, r)) &&
         !(xavAmirUntagHasP(aux, r)) &&
-        !(xavAmirFxHasP(aux, r)))
+        !(xavAmirFxHasP(aux, r)) &&
+        !((xavNilmP(nfx, r)) != null))
 }
 
 // Update packed header-word (`hdr`), proven-fixnum (`fx`), untagged header-pointer (`untag`), and decoded-fixnum (`dec`,
@@ -1935,7 +1937,7 @@ fun xavAmirStepAux(ins: List<Any?>, prevIns: Any?, prevAux: Long, st: XaiAmirSt,
         when {
             (op == 2L &&
                 (xavI3(ins) == -5L || xavI3(ins) == -2L || xavI3(ins) == -1L) &&
-                xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux)) -> {
+                xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux, nfx)) -> {
                 h0 or xavBitm(xavI1(ins))
             }
             (op == 2L && xavI3(ins) == 0L && xavAmirUntagHasP(aux, xavI2(ins))) -> {
@@ -1953,17 +1955,17 @@ fun xavAmirStepAux(ins: List<Any?>, prevIns: Any?, prevAux: Long, st: XaiAmirSt,
         when {
             (op == 11L &&
                 (xavI2(ins) == -5L || xavI2(ins) == -2L || xavI2(ins) == -1L) &&
-                xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux)) -> {
+                xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux, nfx)) -> {
                 u0 or xavBitm(xavI1(ins))
             }
             (op == 12L &&
                 (xavI2(ins) == 5L || xavI2(ins) == 2L || xavI2(ins) == 1L) &&
-                xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux)) -> {
+                xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux, nfx)) -> {
                 u0 or xavBitm(xavI1(ins))
             }
             (op == 14L &&
                 (xavI3(ins) == -5L || xavI3(ins) == -2L || xavI3(ins) == -1L) &&
-                xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux)) -> {
+                xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux, nfx)) -> {
                 u0 or xavBitm(xavI1(ins))
             }
             (op == 1L && xavAmirUntagHasP(aux, xavI2(ins))) -> {
@@ -3136,7 +3138,7 @@ fun xavAmirStMerge(old: XaiAmirSt, new: XaiAmirSt, fnName: String, blk: Long): P
             val mvk = xavVkJoin(old[5], new[5])
             val mrs = xavRslotsMerge(old[6], new[6])
             val maux = old[8] and new[8]
-            val mnfx = old[9] or new[9]
+            val mnfx = xavNfxMerge(old[9], new[9])
             val mfpm = xavFpmMerge(fpm1, fpm2)
             val mcd = xavCdJoin(old[13], new[13])
             val (mub, mum) = xavUbndMerge(old[11], old[12], new[11], new[12])

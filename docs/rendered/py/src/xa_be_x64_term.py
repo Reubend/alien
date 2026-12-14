@@ -4157,15 +4157,23 @@ def xa_be_x64_up_dead_rbp_st_p(off, xs, fuel: int):
         else:
             return None
 
-# Filter `kslot-m` across a direct call, keeping only `[rbp-8]` frame counts and nil (`7`) GC-slot constants.
+# Filter `kslot-m` across a direct call, keeping `[rbp-8]` frame counts and only nil (`7`) GC-slot constants
+# inside the active GC window `[rbp - 8*(c+1) .. rbp - 16]` (slots below `c` are unscanned across GC calls and
+# must retain post-call nil-fills before a later `(142 5 -8 c')` raises `[rbp-8]`).
 # local
-def xa_be_x64_up_keep_call_ks(ks, acc):
+def xa_be_x64_up_keep_call_ks(ks, gc_lo, acc):
     if (ks is None):
         return acc
-    elif (al_num_eq(head(head(ks)), -8) or al_equal(tail(head(ks)), 7)):
-        return xa_be_x64_up_keep_call_ks(tail(ks), cons(head(ks), acc))
+    elif al_truthy((
+        lambda off:
+            (
+                al_bool(al_num_eq(off, -8)) or
+                (al_bool((gc_lo < 0)) and (al_bool((off >= gc_lo)) and al_equal(tail(head(ks)), 7)))
+            )
+    )(head(head(ks)))):
+        return xa_be_x64_up_keep_call_ks(tail(ks), gc_lo, cons(head(ks), acc))
     else:
-        return xa_be_x64_up_keep_call_ks(tail(ks), acc)
+        return xa_be_x64_up_keep_call_ks(tail(ks), gc_lo, acc)
 
 # True when flag-preserving `ins1` (`mov-rr`/`mov-ri`/`lea-rm`) is independent of `cmp`/`test` `ins` inputs.
 # local
@@ -4250,7 +4258,9 @@ def xa_be_x64_up_next_ks(ins, op, smin, ks, acc):
         if (ks is None):
             return None
         else:
-            return xa_be_x64_up_keep_call_ks(ks, None)
+            c = xa_air_ra_alist_get_int(-8, ks)
+            gc_lo = (al_wrap((-8 * al_wrap((c + 1)))) if (numberp(c) and (c >= 0) and (c <= 65535)) else 0)
+            return xa_be_x64_up_keep_call_ks(ks, gc_lo, None)
     elif (al_num_eq(op, 20) and pairp(acc) and al_equal(head(acc), [1, 5, 4])):
         return [cons(-8, nth(1, ins))]
     elif (al_num_eq(op, 3) and al_num_eq(nth(1, ins), 5)):

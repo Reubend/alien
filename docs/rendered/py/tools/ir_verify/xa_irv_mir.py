@@ -1722,7 +1722,8 @@ def xav_amir_mem_info(ins):
 #   7: saved-offs    (nil when empty, or 5-element i64 vec [o3 o12 o13 o14 o15], 0 = absent)
 #   8: aux           (60-bit packed provenance masks: bits 0..15 = hdr-mask, bits 16..31 = fx-mask, bits 32..47 = untag-mask,
 #                     bits 48..59 = dec-mask of rax..r11, xav-amir-dec-has-p)
-#   9: nfx           (16-bit mask of GPRs holding known non-fixnum tagged values: nil=7, pointers, symbols)
+#   9: nfx           (60-bit packed word: bits 0..15 MAY non-fixnum GPR mask [fxor], bits 16..31 MUST constant-7 GPR
+#                     mask `nilm` [fxand], bits 32..59 MUST constant-7 frame-slot mask `nilsm` [-16..-232] [fxand])
 #  10: fp-map        (HAMT map of GPR -> entry_rsp-relative i64 offset or 'raw for rbp/rsp-derived pointer copies;
 #                     keys 16..31 hold the catch-record provenance of GPR key-16, see xav-fpm-tc-kind; keys 32..34
 #                     the catch-chain facts, xav-fpm-drop-catch-facts; key 35 the catch stack, xav-amir-cstack-step;
@@ -1848,8 +1849,8 @@ def xav_amir_pack_aux(hdr: int, fx: int, untag: int) -> int:
 
 # Check whether register `r` is a valid tagged heap-object pointer base for header untagging: tagged (1) or any (3)
 # kind (raw-classified non-heap words, see xav-amir-raw-load-p, never qualify) and not a stack, nursery or limit
-# register, a fresh allocation, a proven fixnum, a loaded header word or an already-untagged header pointer (R2-03).
-def xav_amir_tag_ptr_base_p(r: int, vk: int, amask: int, aux: int) -> bool:
+# register, a fresh allocation, a proven fixnum, a proven constant 7 (`nilm`), a loaded header word or an already-untagged header pointer (R2-03).
+def xav_amir_tag_ptr_base_p(r: int, vk: int, amask: int, aux: int, nfx: int) -> bool:
     k = xav_vk_get(vk, r)
     return (
         al_bool((not al_num_eq(r, 4))) and
@@ -1867,7 +1868,10 @@ def xav_amir_tag_ptr_base_p(r: int, vk: int, amask: int, aux: int) -> bool:
                                 al_bool((not al_truthy(xav_amir_hdr_has_p(aux, r)))) and
                                 (
                                     al_bool((not al_truthy(xav_amir_untag_has_p(aux, r)))) and
-                                    al_bool((not al_truthy(xav_amir_fx_has_p(aux, r))))
+                                    (
+                                        al_bool((not al_truthy(xav_amir_fx_has_p(aux, r)))) and
+                                        al_bool((not al_truthy(xav_nilm_p(nfx, r))))
+                                    )
                                 )
                             )
                         )
@@ -1893,16 +1897,16 @@ def xav_amir_step_aux(ins: list[Any], prev_ins, prev_aux: int, st: XaiAmirSt, wm
     u0 = ((aux >> 32) & notw)
     h1 = ((h0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 2) and
         (al_num_eq(xav_i3(ins), -5) or al_num_eq(xav_i3(ins), -2) or al_num_eq(xav_i3(ins), -1)) and
-        al_truthy(xav_amir_tag_ptr_base_p(xav_i2(ins), vk, amask, aux))) else ((h0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 2) and
+        al_truthy(xav_amir_tag_ptr_base_p(xav_i2(ins), vk, amask, aux, nfx))) else ((h0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 2) and
         al_num_eq(xav_i3(ins), 0) and
         al_truthy(xav_amir_untag_has_p(aux, xav_i2(ins)))) else ((h0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 1) and al_truthy(xav_amir_hdr_has_p(aux, xav_i2(ins)))) else h0)))
     u1 = ((u0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 11) and
         (al_num_eq(xav_i2(ins), -5) or al_num_eq(xav_i2(ins), -2) or al_num_eq(xav_i2(ins), -1)) and
-        al_truthy(xav_amir_tag_ptr_base_p(xav_i1(ins), vk, amask, aux))) else ((u0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 12) and
+        al_truthy(xav_amir_tag_ptr_base_p(xav_i1(ins), vk, amask, aux, nfx))) else ((u0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 12) and
         (al_num_eq(xav_i2(ins), 5) or al_num_eq(xav_i2(ins), 2) or al_num_eq(xav_i2(ins), 1)) and
-        al_truthy(xav_amir_tag_ptr_base_p(xav_i1(ins), vk, amask, aux))) else ((u0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 14) and
+        al_truthy(xav_amir_tag_ptr_base_p(xav_i1(ins), vk, amask, aux, nfx))) else ((u0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 14) and
         (al_num_eq(xav_i3(ins), -5) or al_num_eq(xav_i3(ins), -2) or al_num_eq(xav_i3(ins), -1)) and
-        al_truthy(xav_amir_tag_ptr_base_p(xav_i2(ins), vk, amask, aux))) else ((u0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 1) and al_truthy(xav_amir_untag_has_p(aux, xav_i2(ins)))) else u0))))
+        al_truthy(xav_amir_tag_ptr_base_p(xav_i2(ins), vk, amask, aux, nfx))) else ((u0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 1) and al_truthy(xav_amir_untag_has_p(aux, xav_i2(ins)))) else u0))))
     fx1 = ((fx0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 34) and
         (((xav_i2(ins) & 63) >= 3) or al_truthy(xav_amir_fx_has_p(aux, xav_i1(ins)))) and
         (not al_truthy(xav_amir_adr_reg_p(xav_i1(ins), amask, aux, fpm, cd)))) else ((fx0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 4) and al_equal((xav_i2(ins) % 8), 0)) else ((fx0 | xav_bitm(xav_i1(ins))) if (al_num_eq(op, 31) and
@@ -3041,7 +3045,7 @@ def xav_amir_st_merge(old: XaiAmirSt, new: XaiAmirSt, fn_name: str, blk: int) ->
         mvk = xav_vk_join(al_at(old, 5), al_at(new, 5))
         mrs = xav_rslots_merge(al_at(old, 6), al_at(new, 6))
         maux = (al_at(old, 8) & al_at(new, 8))
-        mnfx = (al_at(old, 9) | al_at(new, 9))
+        mnfx = xav_nfx_merge(al_at(old, 9), al_at(new, 9))
         mfpm = xav_fpm_merge(fpm1, fpm2)
         mcd = xav_cd_join(al_at(old, 13), al_at(new, 13))
         mub, mum = xav_ubnd_merge(al_at(old, 11), al_at(old, 12), al_at(new, 11), al_at(new, 12))

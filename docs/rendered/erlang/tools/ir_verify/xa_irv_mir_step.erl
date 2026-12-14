@@ -88,7 +88,7 @@ xav_amir_mk_stf(Ins, PrevIns, St, Sw, L2b, CodeLbls, Rsp, Nslots, Flags, Amask, 
             end,
             Nfx1 = case (M =:= 0) of
                 true -> Nfx;
-                false -> (Nfx band Keep)
+                false -> xav_nfx_clr_mask(Nfx, M)
             end,
             Cd1 = case (M =:= 0) of
                 true -> Cd_1;
@@ -2024,7 +2024,15 @@ xav_amir_step_push_pop(Ins, PrevIns, St, FnName, Idx, MetaNgc, L2b, CodeLbls, Sw
     Nrslots,
     Soffs2,
     Aux1,
-    Nfx,
+    case (al_truthy(Framed) andalso (Poff =< -16)) of
+        true ->
+            xav_nilsm_put(
+                Nfx,
+                Poff,
+                case (not al_truthy(IsProSave)) of true -> xav_nilm_p(Nfx, R); false -> nil end
+            );
+        false -> Nfx
+    end,
     Fpm1,
     Ubnds,
     Um,
@@ -2102,7 +2110,10 @@ xav_amir_step_push_pop(Ins, PrevIns, St, FnName, Idx, MetaNgc, L2b, CodeLbls, Sw
     Nrslots_1,
     Soffs1,
     Aux1,
-    Nfx,
+    case (al_truthy(Framed) andalso (Poff_1 =< -16)) of
+        true -> xav_nilsm_put(Nfx, Poff_1, nil);
+        false -> Nfx
+    end,
     Fpm1,
     Ubnds,
     Um,
@@ -2186,15 +2197,7 @@ xav_amir_step_push_pop(Ins, PrevIns, St, FnName, Idx, MetaNgc, L2b, CodeLbls, Sw
                                                 end
                                             end
                                         end,
-                                        Nnfx = xav_nfx_put(
-                                            Nfx,
-                                            R_1,
-                                            case al_truthy(Framed) of
-                                                true ->
-                                                    ((not (R_1 =:= 5)) andalso (Poff_2 =< -16) andalso ((Rtag =:= nfx) orelse (Rtag =:= 'nfx-nil')));
-                                                false -> nil
-                                            end
-                                        ),
+                                        Nnfx = xav_nilm_step_pop(Nfx, R_1, Framed, Poff_2, Rtag),
                                         {values, true, xav_amir_mk_stf(
     Ins,
     PrevIns,
@@ -2295,7 +2298,7 @@ xav_amir_step_rsp(Ins, PrevIns, St, FnName, Idx, L2b, CodeLbls, Sw, F4, Soffs1, 
     0,
     nil,
     Aux1,
-    Nfx,
+    (Nfx band 4294967295),
     xav_amir_nhr_teardown_fpm(Fpm1),
     Ubnds,
     Um,
@@ -2333,7 +2336,10 @@ xav_amir_step_rsp(Ins, PrevIns, St, FnName, Idx, L2b, CodeLbls, Sw, F4, Soffs1, 
     Nrslots,
     Soffs1,
     Aux1,
-    Nfx,
+    case al_truthy(Framed) of
+        true -> xav_nilsm_clr_range(Nfx, al_wrap((Nrsp + 8)), al_wrap((Rsp + 8)));
+        false -> Nfx
+    end,
     Fpm1,
     Ubnds,
     Um,
@@ -2383,7 +2389,10 @@ xav_amir_step_rsp(Ins, PrevIns, St, FnName, Idx, L2b, CodeLbls, Sw, F4, Soffs1, 
     Rslots,
     Soffs1,
     Aux1,
-    Nfx,
+    case al_truthy(Framed) of
+        true -> xav_nilsm_clr_range(Nfx, al_wrap((Rsp + 8)), al_wrap((Nrsp_1 + 8)));
+        false -> Nfx
+    end,
     Fpm1,
     Ubnds,
     Um,
@@ -2516,7 +2525,13 @@ end, 0, 0};
         end
     end,
     Naux = xav_amir_pack_aux(0, NauxFx, 0),
-    Nnfx0 = (Nfx band Keep),
+    Nnfx0 = xav_nfx_clr_mask(
+        Nfx,
+        (Wcall bor case al_truthy(WritesRax) of
+            true -> 1;
+            false -> 0
+        end)
+    ),
     Nnfx = case al_truthy(WritesRax) of
         true -> xav_nfx_put(Nnfx0, 0, xav_rt_nonfx_ret_p(Tgt));
         false -> Nnfx0
@@ -3167,14 +3182,18 @@ end)};
                                     true -> D = xav_i2(Ins),
                                     S = xav_i3(Ins),
                                     Nvk = xav_vk_set(Vk, D, 1),
-                                    Nnfx = xav_nfx_put(
-                                        Nfx,
+                                    Nnfx = xav_nilm_put(
+                                        xav_nfx_put(
+                                            Nfx,
+                                            D,
+                                            case xav_nfx_p(Nfx, D) of
+                                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                                _ ->
+                                                    xav_nfx_p(Nfx, S)
+                                            end
+                                        ),
                                         D,
-                                        case xav_nfx_p(Nfx, D) of
-                                            AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                                            _ ->
-                                                xav_nfx_p(Nfx, S)
-                                        end
+                                        case al_truthy(xav_nilm_p(Nfx, D)) of true -> xav_nilm_p(Nfx, S); false -> nil end
                                     ),
                                     Cf0 = xav_fpm_del_reg(Fpm1, D),
                                     Cf1 = case ((al_len(Fpm) > 0) andalso maps:is_key(S, Fpm)) of
@@ -3260,9 +3279,10 @@ end)};
                                         true -> xav_vk_set(Nvk0, Ldst, 2);
                                         false -> Nvk0
                                     end,
+                                    Nnfx1 = xav_amir_step_nilm(Ins, St, Wmask, Nnfx0),
                                     Nnfx_1 = case al_truthy(RawLd) of
-                                        true -> xav_nfx_clr(Nnfx0, Ldst);
-                                        false -> Nnfx0
+                                        true -> xav_nilm_put(xav_nfx_clr(Nnfx1, Ldst), Ldst, nil);
+                                        false -> Nnfx1
                                     end,
                                     Ncd_1 = case al_truthy(RawLd) of
                                         true -> xav_cd_clr_ptr60(Cd1, xav_bitm(Ldst));
@@ -4303,9 +4323,23 @@ end),
                             );
                         false -> Aux
                     end,
-                    Nnfx = case al_truthy(DoFx) of
-                        true -> (al_at(St, 9) band Nfxm);
+                    Nnfx0 = case al_truthy(DoFx) of
+                        true -> xav_nfx_clr_mask(al_at(St, 9), Fvm);
                         false -> al_at(St, 9)
+                    end,
+                    Nnfx = case (al_truthy(DoFx1) andalso
+                        (not (Fvm =:= 0)) andalso
+                        (not (FxSlot =:= nil orelse FxSlot =:= [])) andalso
+                        al_truthy(xav_flag_pm(Fl0, 1))) of
+                        true ->
+                            xav_nilsm_clr_slots(
+                                case (is_list(FxSlot) andalso FxSlot =/= []) of
+                                    true -> FxSlot;
+                                    false -> [FxSlot]
+                                end,
+                                Nnfx0
+                            );
+                        false -> Nnfx0
                     end,
                     Nvk = case al_truthy(DoFx) of
                         true -> xav_vk_fx_mask_loop(al_at(St, 5), Fvm, 0);
@@ -4405,7 +4439,7 @@ xav_amir_clear_nonnil_edges(Edges, NnBlk, R, Acc) ->
                             al_at(St, 6),
                             al_at(St, 7),
                             al_at(St, 8),
-                            xav_nfx_clr(Nfx, R),
+                            xav_nilm_put(xav_nfx_clr(Nfx, R), R, nil),
                             al_at(St, 10),
                             al_at(St, 11),
                             al_at(St, 12),

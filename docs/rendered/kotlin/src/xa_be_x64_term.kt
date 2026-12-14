@@ -4663,17 +4663,22 @@ private fun xaBeX64UpDeadRbpStP(off: Any?, xs: Any?, fuel: Long): Any? {
     }
 }
 
-// Filter `kslot-m` across a direct call, keeping only `[rbp-8]` frame counts and nil (`7`) GC-slot constants.
-private fun xaBeX64UpKeepCallKs(ks: Any?, acc: Any?): Any? {
+// Filter `kslot-m` across a direct call, keeping `[rbp-8]` frame counts and only nil (`7`) GC-slot constants
+// inside the active GC window `[rbp - 8*(c+1) .. rbp - 16]` (slots below `c` are unscanned across GC calls and
+// must retain post-call nil-fills before a later `(142 5 -8 c')` raises `[rbp-8]`).
+private fun xaBeX64UpKeepCallKs(ks: Any?, gcLo: Any?, acc: Any?): Any? {
     when {
         ks == null -> {
             return acc
         }
-        (ks.first.first == -8L || ks.first.second == 7L) -> {
-            return xaBeX64UpKeepCallKs(ks.second, Pair(ks.first, acc))
+        run {
+            val off = ks.first.first
+            (off == -8L || (gcLo < 0L && off >= gcLo && ks.first.second == 7L))
+        } -> {
+            return xaBeX64UpKeepCallKs(ks.second, gcLo, Pair(ks.first, acc))
         }
         else -> {
-            return xaBeX64UpKeepCallKs(ks.second, acc)
+            return xaBeX64UpKeepCallKs(ks.second, gcLo, acc)
         }
     }
 }
@@ -4750,7 +4755,9 @@ private fun xaBeX64UpNextKs(ins: Any?, op: Any?, smin: Any?, ks: Any?, acc: Any?
             if (ks == null) {
                 return null
             } else {
-                return xaBeX64UpKeepCallKs(ks, null)
+                val c = xaAirRaAlistGetInt(-8L, ks)
+                val gcLo = if (numberp(c) && c >= 0L && c <= 65535L) -8L * (c + 1L) else 0L
+                return xaBeX64UpKeepCallKs(ks, gcLo, null)
             }
         }
         (op == 20L && pairp(acc) && acc.first == listOf(1L, 5L, 4L)) -> {

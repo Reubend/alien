@@ -700,9 +700,9 @@
 (def xav-nfx-set ((nfx i64) (r i64)) -> i64
   (fxor nfx (xav-bit r)))
 
-;; Clear GPR `r`'s non-fixnum bit in the 16-bit `nfx` mask.
+;; Clear GPR `r`'s non-fixnum bit in the low 16 bits of `nfx`, preserving packed MUST-nil bits 16..59.
 (def xav-nfx-clr ((nfx i64) (r i64)) -> i64
-  (fxand nfx (fxand (fxxor (xav-bit r) 65535) 65535)))
+  (fxand nfx (fxxor (xav-bit r) -1)))
 
 ;; Set or clear GPR `r`'s non-fixnum bit in `nfx` according to `flag`.
 (def xav-nfx-put ((nfx i64) (r i64) flag) -> i64

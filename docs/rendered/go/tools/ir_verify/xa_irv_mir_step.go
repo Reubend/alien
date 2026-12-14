@@ -281,7 +281,7 @@ func xavAmirMkStf(ins []any, prevIns any, st XaiAmirSt, sw int64, l2b XaiStrIntM
 		keep := ((m ^ 65535) & 65535)
 		vk1 := func() any { if (m == 0) { return vk }; return xavVkClobberMaskLoop(vk, m, 0) }()
 		aux1 := func() any { if (m == 0) { return aux }; return xavAmirPackAux((aux & keep), (alShr(aux, 16) & keep), (alShr(aux, 32) & keep)) }()
-		nfx1 := func() any { if (m == 0) { return nfx }; return (nfx & keep) }()
+		nfx1 := func() any { if (m == 0) { return nfx }; return xavNfxClrMask(nfx, m) }()
 		cd1 := func() any { if (m == 0) { return cd_2 }; return xavCdClrPtr60(cd_2, m) }()
 		ub1, um1 := func() any { if ((sw & 4294967296) == 0) { return alValues(ubnds, um) }; return xavUbndStepInst(ins, ubnds, um) }()
 		a, b, cm, ce := func() any { if ((sw & 8589934592) == 0) { return alValues(alAt(st, 14), alAt(st, 15), alAt(st, 16), alAt(st, 17)) }; return xavAmirCfiWords(ins, prevIns, st, sw, (alShr(aux1, 16) & 65535), vk1, l2b, codeLbls) }()
@@ -1992,7 +1992,7 @@ func xavAmirStepPushPop(ins []any, prevIns any, st XaiAmirSt, fnName string, idx
 				nrslots,
 				soffs2,
 				aux1,
-				nfx,
+				func() any { if (alTruthy(framed) && (poff <= -16)) { return xavNilsmPut(nfx, poff, alAnd((!alTruthy(isProSave)), func() any { return xavNilmP(nfx, r) })) }; return nfx }(),
 				fpm1,
 				ubnds,
 				um,
@@ -2065,7 +2065,7 @@ func xavAmirStepPushPop(ins []any, prevIns any, st XaiAmirSt, fnName string, idx
 				nrslots,
 				soffs1,
 				aux1,
-				nfx,
+				func() any { if (alTruthy(framed) && (poff <= -16)) { return xavNilsmPut(nfx, poff, nil) }; return nfx }(),
 				fpm1,
 				ubnds,
 				um,
@@ -2151,16 +2151,7 @@ func xavAmirStepPushPop(ins []any, prevIns any, st XaiAmirSt, fnName string, idx
 					return 3
 				}
 			}()
-			nnfx := xavNfxPut(
-				nfx,
-				r,
-				alAnd(
-					framed,
-					func() any {
-						return ((!(r == 5)) && (poff <= -16) && (alEq(rtag, alSym("nfx")) || alEq(rtag, alSym("nfx-nil"))))
-					},
-				),
-			)
+			nnfx := xavNilmStepPop(nfx, r, framed, poff, rtag)
 			return alValues(true, xavAmirMkStf(
 				ins,
 				prevIns,
@@ -2249,7 +2240,7 @@ func xavAmirStepRsp(ins []any, prevIns any, st XaiAmirSt, fnName string, idx int
 				0,
 				nil,
 				aux1,
-				nfx,
+				(nfx & 4294967295),
 				xavAmirNhrTeardownFpm(fpm1),
 				ubnds,
 				um,
@@ -2282,7 +2273,7 @@ func xavAmirStepRsp(ins []any, prevIns any, st XaiAmirSt, fnName string, idx int
 				nrslots,
 				soffs1,
 				aux1,
-				nfx,
+				func() any { if alTruthy(framed) { return xavNilsmClrRange(nfx, alWrap((nrsp + 8)), alWrap((rsp + 8))) }; return nfx }(),
 				fpm1,
 				ubnds,
 				um,
@@ -2333,7 +2324,7 @@ func xavAmirStepRsp(ins []any, prevIns any, st XaiAmirSt, fnName string, idx int
 				rslots,
 				soffs1,
 				aux1,
-				nfx,
+				func() any { if alTruthy(framed) { return xavNilsmClrRange(nfx, alWrap((rsp + 8)), alWrap((nrsp + 8))) }; return nfx }(),
 				fpm1,
 				ubnds,
 				um,
@@ -2459,7 +2450,7 @@ func xavAmirCallPostSt(ins []any, prevIns any, st XaiAmirSt, fnName string, tgt 
 		}
 	}()
 	naux := xavAmirPackAux(0, nauxFx, 0)
-	nnfx0 := (nfx & keep)
+	nnfx0 := xavNfxClrMask(nfx, (wcall | func() any { if alTruthy(writesRax) { return 1 }; return 0 }()))
 	nnfx := func() any { if alTruthy(writesRax) { return xavNfxPut(nnfx0, 0, xavRtNonfxRetP(tgt)) }; return nnfx0 }()
 	nfpm0 := func() any {
 		if alTruthy(xavFpmBareP(fpm)) {
@@ -3001,7 +2992,11 @@ func xavAmirStepCtl(ins []any, prevIns any, prevVk int64, prevAux int64, prevNfx
 			d := xavI2(ins)
 			s := xavI3(ins)
 			nvk := xavVkSet(vk, d, 1)
-			nnfx := xavNfxPut(nfx, d, alOr(xavNfxP(nfx, d), func() any { return xavNfxP(nfx, s) }))
+			nnfx := xavNilmPut(
+				xavNfxPut(nfx, d, alOr(xavNfxP(nfx, d), func() any { return xavNfxP(nfx, s) })),
+				d,
+				alAnd(xavNilmP(nfx, d), func() any { return xavNilmP(nfx, s) }),
+			)
 			cf0 := xavFpmDelReg(fpm1, d)
 			cf1 := func() any { if ((alLen(fpm) > 0) && alHas(fpm, s)) { return alPut(cf0, d, alSym("raw")) }; return cf0 }()
 			cf2 := func() any { if ((alLen(fpm) > 0) && alHas(fpm, alWrap((s + 16)))) { return alPut(cf1, alWrap((d + 16)), alSym("raw")) }; return cf1 }()
@@ -3061,7 +3056,8 @@ func xavAmirStepCtl(ins []any, prevIns any, prevVk int64, prevAux int64, prevNfx
 			)
 			ldst := func() any { if alTruthy(rawLd) { return xavAmirLoadDst(ins) }; return -1 }()
 			nvk := func() any { if alTruthy(rawLd) { return xavVkSet(nvk0, ldst, 2) }; return nvk0 }()
-			nnfx := func() any { if alTruthy(rawLd) { return xavNfxClr(nnfx0, ldst) }; return nnfx0 }()
+			nnfx1 := xavAmirStepNilm(ins, st, wmask, nnfx0)
+			nnfx := func() any { if alTruthy(rawLd) { return xavNilmPut(xavNfxClr(nnfx1, ldst), ldst, nil) }; return nnfx1 }()
 			ncd := func() any { if alTruthy(rawLd) { return xavCdClrPtr60(cd1, xavBitm(ldst)) }; return cd1 }()
 			return alValues(true, xavAmirMkStf(
 				ins,
@@ -4010,7 +4006,17 @@ func xavAmirMakeEdgesFx(succs XaiIntList, st XaiAmirSt, fallBlk int64, fxBlk int
 						return aux
 					}
 				}()
-				nnfx := func() any { if alTruthy(doFx) { return (alAt(st, 9) & nfxm) }; return alAt(st, 9) }()
+				nnfx0 := func() any { if alTruthy(doFx) { return xavNfxClrMask(alAt(st, 9), fvm) }; return alAt(st, 9) }()
+				nnfx := func() any {
+					if (alTruthy(doFx1) && (!(fvm == 0)) && (!(fxSlot == nil)) && alTruthy(xavFlagPm(fl0, 1))) {
+						return xavNilsmClrSlots(
+							func() any { if pairp(fxSlot) { return fxSlot }; return []any{fxSlot} }(),
+							nnfx0,
+						)
+					} else {
+						return nnfx0
+					}
+				}()
 				nvk := func() any { if alTruthy(doFx) { return xavVkFxMaskLoop(alAt(st, 5), fvm, 0) }; return alAt(st, 5) }()
 				nrs := func() any {
 					if (alTruthy(doFx1) && (!(fvm == 0)) && (!(fxSlot == nil)) && alTruthy(xavFlagPm(fl0, 1))) {
@@ -4101,7 +4107,7 @@ func xavAmirClearNonnilEdges(edges XaiEdgeList, nnBlk int64, r int64, acc XaiEdg
 					alAt(st, 6),
 					alAt(st, 7),
 					alAt(st, 8),
-					xavNfxClr(nfx, r),
+					xavNilmPut(xavNfxClr(nfx, r), r, nil),
 					alAt(st, 10),
 					alAt(st, 11),
 					alAt(st, 12),

@@ -128,7 +128,7 @@ export function xavAmirMkStf(ins: readonly unknown[], prevIns: unknown, st: XaiA
     const keep = ((m ^ 65535n) & 65535n);
     const vk1 = ((m === 0n) ? vk : xavVkClobberMaskLoop(vk, m, 0n));
     const aux1 = ((m === 0n) ? aux : xavAmirPackAux((aux & keep), ((aux >> 16n) & keep), ((aux >> 32n) & keep)));
-    const nfx1 = ((m === 0n) ? nfx : (nfx & keep));
+    const nfx1 = ((m === 0n) ? nfx : xavNfxClrMask(nfx, m));
     const cd1 = ((m === 0n) ? cd_2 : xavCdClrPtr60(cd_2, m));
     const [ub1, um1] = (((sw & 4294967296n) === 0n) ? [ubnds, um] : xavUbndStepInst(ins, ubnds, um));
     const [a, b, cm, ce] = (
@@ -1524,7 +1524,11 @@ function xavAmirStepPushPop(ins: readonly unknown[], prevIns: unknown, st: XaiAm
           })()
           : rslots
       );
-      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, nfl, am1, b1, vk, nrslots, soffs2, aux1, nfx, fpm1, ubnds, um, cd1), null];
+      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, nfl, am1, b1, vk, nrslots, soffs2, aux1, (
+        (al_truthy(framed) && (poff <= -16n))
+          ? xavNilsmPut(nfx, poff, ((!al_truthy(isProSave)) ? xavNilmP(nfx, r) : null))
+          : nfx
+      ), fpm1, ubnds, um, cd1), null];
     }
   } else if ((op === 20n)) {
     const imm = xavI1(ins);
@@ -1546,7 +1550,7 @@ function xavAmirStepPushPop(ins: readonly unknown[], prevIns: unknown, st: XaiAm
           ? (al_equal(imm, 7n) ? xavRsPut(rslots, poff, (al_truthy(xavCdNp60P(al_at(st, 13n))) ? sym("nfx-nil") : sym("nfx"))) : (al_equal(al_mod(imm, 8n), 0n) ? xavRsDel(rslots, poff) : xavRsPut(rslots, poff, true)))
           : rslots
       );
-      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, nfl, am1, b1, vk, nrslots, soffs1, aux1, nfx, fpm1, ubnds, um, cd1), null];
+      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, nfl, am1, b1, vk, nrslots, soffs1, aux1, ((al_truthy(framed) && (poff <= -16n)) ? xavNilsmPut(nfx, poff, null) : nfx), fpm1, ubnds, um, cd1), null];
     }
   } else if ((op === 19n)) {
     const r = xavI1(ins);
@@ -1593,18 +1597,7 @@ function xavAmirStepPushPop(ins: readonly unknown[], prevIns: unknown, st: XaiAm
           ? 2n
           : 3n
       ) : ((!(rtag === null)) ? 2n : 3n)))));
-      const nnfx = xavNfxPut(
-        nfx,
-        r,
-        (
-          al_truthy(framed)
-            ? (
-              al_bool((!(r === 5n))) &&
-              (al_bool((poff <= -16n)) && (al_eq(rtag, sym("nfx")) || al_eq(rtag, sym("nfx-nil"))))
-            )
-            : null
-        )
-      );
+      const nnfx = xavNilmStepPop(nfx, r, framed, poff, rtag);
       return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, nfl, am1, b1, xavVkSet(vk, r, popVk), nrslots, nsoffs, aux1, nnfx, ((r === 5n) ? xavAmirNhrTeardownFpm(fpm1) : fpm1), ubnds, um, cd1), null];
     }
   } else {
@@ -1635,7 +1628,7 @@ function xavAmirStepRsp(ins: readonly unknown[], prevIns: unknown, st: XaiAmirSt
     if ((!(al_truthy(framed) && al_truthy(rbpSaved)))) {
       return [null, st, (fnName + "@" + al_str(idx) + ": illegal mov rsp, rbp")];
     } else {
-      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, -8n, nslots, xavFlagSet(xavFlagClr(f4, 2619n), 32768n), am1, b1, vk, 0n, null, aux1, nfx, xavAmirNhrTeardownFpm(fpm1), ubnds, um, cd1), null];
+      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, -8n, nslots, xavFlagSet(xavFlagClr(f4, 2619n), 32768n), am1, b1, vk, 0n, null, aux1, (nfx & 4294967295n), xavAmirNhrTeardownFpm(fpm1), ubnds, um, cd1), null];
     }
   } else if (((op === 12n) && (xavI1(ins) === 4n))) {
     const k = xavI2(ins);
@@ -1655,7 +1648,7 @@ function xavAmirStepRsp(ins: readonly unknown[], prevIns: unknown, st: XaiAmirSt
           ? xavAmirUninitBelowWindow(al_wrap((nrsp + 8n)), al_wrap((rsp + 8n)), nslots, nrslots0, null)
           : nrslots0
       );
-      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, xavFlagClr(f4, 512n), am1, b1, vk, nrslots, soffs1, aux1, nfx, fpm1, ubnds, um, cd1), null];
+      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, xavFlagClr(f4, 512n), am1, b1, vk, nrslots, soffs1, aux1, (al_truthy(framed) ? xavNilsmClrRange(nfx, al_wrap((nrsp + 8n)), al_wrap((rsp + 8n))) : nfx), fpm1, ubnds, um, cd1), null];
     }
   } else if (((op === 11n) && (xavI1(ins) === 4n))) {
     const k = xavI2(ins);
@@ -1681,7 +1674,7 @@ function xavAmirStepRsp(ins: readonly unknown[], prevIns: unknown, st: XaiAmirSt
         ))))) {
       return [null, st, (fnName + "@" + al_str(idx) + ": invalid add rsp, " + al_str(k))];
     } else {
-      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, xavFlagClr(f4, 512n), am1, b1, vk, rslots, soffs1, aux1, nfx, fpm1, ubnds, um, cd1), null];
+      return [true, xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, nrsp, nslots, xavFlagClr(f4, 512n), am1, b1, vk, rslots, soffs1, aux1, (al_truthy(framed) ? xavNilsmClrRange(nfx, al_wrap((rsp + 8n)), al_wrap((nrsp + 8n))) : nfx), fpm1, ubnds, um, cd1), null];
     }
   } else {
     return null;
@@ -1769,7 +1762,7 @@ function xavAmirCallPostSt(ins: readonly unknown[], prevIns: unknown, st: XaiAmi
     }
   })();
   const naux = xavAmirPackAux(0n, nauxFx, 0n);
-  const nnfx0 = (nfx & keep);
+  const nnfx0 = xavNfxClrMask(nfx, (wcall | (al_truthy(writesRax) ? 1n : 0n)));
   const nnfx = (al_truthy(writesRax) ? xavNfxPut(nnfx0, 0n, xavRtNonfxRetP(tgt)) : nnfx0);
   const nfpm0 = (
     al_truthy(xavFpmBareP(fpm))
@@ -2141,7 +2134,11 @@ function xavAmirStepCtl(ins: readonly unknown[], prevIns: unknown, prevVk: bigin
       const d = xavI2(ins);
       const s = xavI3(ins);
       const nvk = xavVkSet(vk, d, 1n);
-      const nnfx = xavNfxPut(nfx, d, al_or(xavNfxP(nfx, d), () => xavNfxP(nfx, s)));
+      const nnfx = xavNilmPut(
+        xavNfxPut(nfx, d, al_or(xavNfxP(nfx, d), () => xavNfxP(nfx, s))),
+        d,
+        (al_truthy(xavNilmP(nfx, d)) ? xavNilmP(nfx, s) : null)
+      );
       const cf0 = xavFpmDelReg(fpm1, d);
       const cf1 = (((al_len(fpm) > 0n) && fpm.has(s)) ? mapPut(cf0, d, sym("raw")) : cf0);
       const cf2 = (
@@ -2193,7 +2190,8 @@ function xavAmirStepCtl(ins: readonly unknown[], prevIns: unknown, prevVk: bigin
       );
       const ldst = (al_truthy(rawLd) ? xavAmirLoadDst(ins) : -1n);
       const nvk = (al_truthy(rawLd) ? xavVkSet(nvk0, ldst, 2n) : nvk0);
-      const nnfx = (al_truthy(rawLd) ? xavNfxClr(nnfx0, ldst) : nnfx0);
+      const nnfx1 = xavAmirStepNilm(ins, st, wmask, nnfx0);
+      const nnfx = (al_truthy(rawLd) ? xavNilmPut(xavNfxClr(nnfx1, ldst), ldst, null) : nnfx1);
       const ncd = (al_truthy(rawLd) ? xavCdClrPtr60(cd1, xavBitm(ldst)) : cd1);
       return [true, xavAmirMkStf(ins, prevIns, st, (sw & -17179869185n), l2b, codeLbls, rsp, nslots, nfl, am1, b1, nvk, nrslots, soffs1, aux1, nnfx, fpm1, ubnds, um, ncd), null];
     }
@@ -3177,7 +3175,12 @@ export function xavAmirMakeEdgesFx(succs: XaiIntList, st: XaiAmirSt, fallBlk: bi
               ? xavAmirPackAux((aux & 65535n), (((aux >> 16n) & 65535n) | fvm), (((aux >> 32n) & 65535n) & nfxm))
               : aux
           );
-          const nnfx = (al_truthy(doFx) ? (al_at(st, 9n) & nfxm) : al_at(st, 9n));
+          const nnfx0 = (al_truthy(doFx) ? xavNfxClrMask(al_at(st, 9n), fvm) : al_at(st, 9n));
+          const nnfx = (
+            (al_truthy(doFx1) && (!(fvm === 0n)) && (!(fxSlot === null)) && al_truthy(xavFlagPm(fl0, 1n)))
+              ? xavNilsmClrSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), nnfx0)
+              : nnfx0
+          );
           const nvk = (al_truthy(doFx) ? xavVkFxMaskLoop(al_at(st, 5n), fvm, 0n) : al_at(st, 5n));
           const nrs = (
             (al_truthy(doFx1) && (!(fvm === 0n)) && (!(fxSlot === null)) && al_truthy(xavFlagPm(fl0, 1n)))
@@ -3252,7 +3255,7 @@ function xavAmirClearNonnilEdges(edges: XaiEdgeList, nnBlk: bigint, r: bigint, a
           al_at(st, 6n),
           al_at(st, 7n),
           al_at(st, 8n),
-          xavNfxClr(nfx, r),
+          xavNilmPut(xavNfxClr(nfx, r), r, null),
           al_at(st, 10n),
           al_at(st, 11n),
           al_at(st, 12n),

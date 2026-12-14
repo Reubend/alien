@@ -1876,7 +1876,8 @@ func xavAmirMemInfo(ins any) any {
 //   7: saved-offs    (nil when empty, or 5-element i64 vec [o3 o12 o13 o14 o15], 0 = absent)
 //   8: aux           (60-bit packed provenance masks: bits 0..15 = hdr-mask, bits 16..31 = fx-mask, bits 32..47 = untag-mask,
 //                     bits 48..59 = dec-mask of rax..r11, xav-amir-dec-has-p)
-//   9: nfx           (16-bit mask of GPRs holding known non-fixnum tagged values: nil=7, pointers, symbols)
+//   9: nfx           (60-bit packed word: bits 0..15 MAY non-fixnum GPR mask [fxor], bits 16..31 MUST constant-7 GPR
+//                     mask `nilm` [fxand], bits 32..59 MUST constant-7 frame-slot mask `nilsm` [-16..-232] [fxand])
 //  10: fp-map        (HAMT map of GPR -> entry_rsp-relative i64 offset or 'raw for rbp/rsp-derived pointer copies;
 //                     keys 16..31 hold the catch-record provenance of GPR key-16, see xav-fpm-tc-kind; keys 32..34
 //                     the catch-chain facts, xav-fpm-drop-catch-facts; key 35 the catch stack, xav-amir-cstack-step;
@@ -2013,8 +2014,8 @@ func xavAmirPackAux(hdr int64, fx_2 int64, untag int64) int64 {
 
 // Check whether register `r` is a valid tagged heap-object pointer base for header untagging: tagged (1) or any (3)
 // kind (raw-classified non-heap words, see xav-amir-raw-load-p, never qualify) and not a stack, nursery or limit
-// register, a fresh allocation, a proven fixnum, a loaded header word or an already-untagged header pointer (R2-03).
-func xavAmirTagPtrBaseP(r int64, vk int64, amask int64, aux int64) bool {
+// register, a fresh allocation, a proven fixnum, a proven constant 7 (`nilm`), a loaded header word or an already-untagged header pointer (R2-03).
+func xavAmirTagPtrBaseP(r int64, vk int64, amask int64, aux int64, nfx int64) bool {
 	k := xavVkGet(vk, r)
 	return ((!(r == 4)) &&
 		(!(r == 5)) &&
@@ -2024,7 +2025,8 @@ func xavAmirTagPtrBaseP(r int64, vk int64, amask int64, aux int64) bool {
 		((k == 1) || (k == 3)) &&
 		(!(alTruthy(xavAmirHdrHasP(aux, r)))) &&
 		(!(alTruthy(xavAmirUntagHasP(aux, r)))) &&
-		(!(alTruthy(xavAmirFxHasP(aux, r)))))
+		(!(alTruthy(xavAmirFxHasP(aux, r)))) &&
+		(!(alTruthy(xavNilmP(nfx, r)))))
 }
 
 // Update packed header-word (`hdr`), proven-fixnum (`fx`), untagged header-pointer (`untag`), and decoded-fixnum (`dec`,
@@ -2044,7 +2046,7 @@ func xavAmirStepAux(ins []any, prevIns any, prevAux int64, st XaiAmirSt, wmask i
 	h1 := func() any {
 		if ((op == 2) &&
 			((xavI3(ins) == -5) || (xavI3(ins) == -2) || (xavI3(ins) == -1)) &&
-			alTruthy(xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux))) {
+			alTruthy(xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux, nfx))) {
 			return (h0 | xavBitm(xavI1(ins)))
 		} else if ((op == 2) && (xavI3(ins) == 0) && alTruthy(xavAmirUntagHasP(aux, xavI2(ins)))) {
 			return (h0 | xavBitm(xavI1(ins)))
@@ -2057,15 +2059,15 @@ func xavAmirStepAux(ins []any, prevIns any, prevAux int64, st XaiAmirSt, wmask i
 	u1 := func() any {
 		if ((op == 11) &&
 			((xavI2(ins) == -5) || (xavI2(ins) == -2) || (xavI2(ins) == -1)) &&
-			alTruthy(xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux))) {
+			alTruthy(xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux, nfx))) {
 			return (u0 | xavBitm(xavI1(ins)))
 		} else if ((op == 12) &&
 			((xavI2(ins) == 5) || (xavI2(ins) == 2) || (xavI2(ins) == 1)) &&
-			alTruthy(xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux))) {
+			alTruthy(xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux, nfx))) {
 			return (u0 | xavBitm(xavI1(ins)))
 		} else if ((op == 14) &&
 			((xavI3(ins) == -5) || (xavI3(ins) == -2) || (xavI3(ins) == -1)) &&
-			alTruthy(xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux))) {
+			alTruthy(xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux, nfx))) {
 			return (u0 | xavBitm(xavI1(ins)))
 		} else if ((op == 1) && alTruthy(xavAmirUntagHasP(aux, xavI2(ins)))) {
 			return (u0 | xavBitm(xavI1(ins)))
@@ -3177,7 +3179,7 @@ func xavAmirStMerge(old XaiAmirSt, new_2 XaiAmirSt, fnName string, blk int64) (b
 		mvk := xavVkJoin(alAt(old, 5), alAt(new_2, 5))
 		mrs := xavRslotsMerge(alAt(old, 6), alAt(new_2, 6))
 		maux := (alAt(old, 8) & alAt(new_2, 8))
-		mnfx := (alAt(old, 9) | alAt(new_2, 9))
+		mnfx := xavNfxMerge(alAt(old, 9), alAt(new_2, 9))
 		mfpm := xavFpmMerge(fpm1, fpm2)
 		mcd := xavCdJoin(alAt(old, 13), alAt(new_2, 13))
 		mub, mum := xavUbndMerge(alAt(old, 11), alAt(old, 12), alAt(new_2, 11), alAt(new_2, 12))

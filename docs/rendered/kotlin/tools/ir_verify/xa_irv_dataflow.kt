@@ -2787,7 +2787,7 @@ private fun xavUpdateVkindAlu(ins: List<Any?>, prevIns: Any?, prevVk: Long, prev
             return Triple(xavVkSet(xavVkSet(vk, 0L, 2L), 2L, 2L), rslots, xavNfxClr(xavNfxClr(nfx, 0L), 2L))
         }
         103L -> {
-            return Triple(xavVkSet(xavVkSet(xavVkSet(xavVkSet(vk, 0L, 2L), 1L, 2L), 2L, 2L), 3L, 2L), rslots, nfx and 65520L)
+            return Triple(xavVkSet(xavVkSet(xavVkSet(xavVkSet(vk, 0L, 2L), 1L, 2L), 2L, 2L), 3L, 2L), rslots, nfx and (15L xor -1L))
         }
         else -> {
             return Triple(vk, rslots, nfx)

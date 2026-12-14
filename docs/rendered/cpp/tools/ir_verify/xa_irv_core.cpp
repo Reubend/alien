@@ -1829,9 +1829,9 @@ template <typename K = AlVal>
   return (nfx | xav_bit(r));
 }
 
-/// Clear GPR `r`'s non-fixnum bit in the 16-bit `nfx` mask.
+/// Clear GPR `r`'s non-fixnum bit in the low 16 bits of `nfx`, preserving packed MUST-nil bits 16..59.
 [[nodiscard]] int64_t xav_nfx_clr(int64_t nfx, int64_t r) {
-  return (nfx & ((xav_bit(r) ^ int64_t{65535}) & int64_t{65535}));
+  return (nfx & (xav_bit(r) ^ int64_t{-1}));
 }
 
 /// Set or clear GPR `r`'s non-fixnum bit in `nfx` according to `flag`.

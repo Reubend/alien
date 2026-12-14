@@ -4818,15 +4818,25 @@ function xaBeX64UpDeadRbpStP(off, xs, fuel) {
   }
 }
 
-/** Filter `kslot-m` across a direct call, keeping only `[rbp-8]` frame counts and nil (`7`) GC-slot constants. */
+/**
+ * Filter `kslot-m` across a direct call, keeping `[rbp-8]` frame counts and only nil (`7`) GC-slot constants
+ * inside the active GC window `[rbp - 8*(c+1) .. rbp - 16]` (slots below `c` are unscanned across GC calls and
+ * must retain post-call nil-fills before a later `(142 5 -8 c')` raises `[rbp-8]`).
+ */
 // local
-function xaBeX64UpKeepCallKs(ks, acc) {
+function xaBeX64UpKeepCallKs(ks, gcLo, acc) {
   if ((ks === null)) {
     return acc;
-  } else if (((head(head(ks)) === -8n) || al_equal(tail(head(ks)), 7n))) {
-    return xaBeX64UpKeepCallKs(tail(ks), cons(head(ks), acc));
+  } else if (al_truthy((() => {
+    const off = head(head(ks));
+    return (
+      al_bool((off === -8n)) ||
+      (al_bool((gcLo < 0n)) && (al_bool((off >= gcLo)) && al_equal(tail(head(ks)), 7n)))
+    );
+  })())) {
+    return xaBeX64UpKeepCallKs(tail(ks), gcLo, cons(head(ks), acc));
   } else {
-    return xaBeX64UpKeepCallKs(tail(ks), acc);
+    return xaBeX64UpKeepCallKs(tail(ks), gcLo, acc);
   }
 }
 
@@ -4975,7 +4985,9 @@ function xaBeX64UpNextKs(ins, op, smin, ks, acc) {
     if ((ks === null)) {
       return null;
     } else {
-      return xaBeX64UpKeepCallKs(ks, null);
+      const c = xaAirRaAlistGetInt(-8n, ks);
+      const gcLo = ((numberp(c) && (c >= 0n) && (c <= 65535n)) ? al_wrap((-8n * al_wrap((c + 1n)))) : 0n);
+      return xaBeX64UpKeepCallKs(ks, gcLo, null);
     }
   } else if (((op === 20n) && pairp(acc) && al_equal(head(acc), [1n, 5n, 4n]))) {
     return [cons(-8n, nth(1n, ins))];

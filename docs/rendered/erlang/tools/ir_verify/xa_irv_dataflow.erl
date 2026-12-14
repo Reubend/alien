@@ -2437,7 +2437,7 @@ xav_update_vkind_alu(Ins, PrevIns, PrevVk, PrevNfx, Rsp, Framed, Nslots, Vk, Rsl
         end,
         {values, xav_vk_set(xav_vk_set(Vk, 0, K_1), 2, 2), Rslots, xav_nfx_clr(xav_nfx_clr(Nfx, 0), 2)};
         104 -> {values, xav_vk_set(xav_vk_set(Vk, 0, 2), 2, 2), Rslots, xav_nfx_clr(xav_nfx_clr(Nfx, 0), 2)};
-        103 -> {values, xav_vk_set(xav_vk_set(xav_vk_set(xav_vk_set(Vk, 0, 2), 1, 2), 2, 2), 3, 2), Rslots, (Nfx band 65520)};
+        103 -> {values, xav_vk_set(xav_vk_set(xav_vk_set(xav_vk_set(Vk, 0, 2), 1, 2), 2, 2), 3, 2), Rslots, (Nfx band (15 bxor -1))};
         _ -> {values, Vk, Rslots, Nfx}
     end.
 

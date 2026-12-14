@@ -6252,7 +6252,8 @@ def xav_air_negative_tests():
             xav_air_neg_u64_cases(),
             xav_air_neg_soundness_cases(),
             xav_air_neg_vpack_cases(),
-            xav_air_neg_leaf_cases()
+            xav_air_neg_leaf_cases(),
+            xav_air_neg_nilm_cases()
         ],
         None
     )

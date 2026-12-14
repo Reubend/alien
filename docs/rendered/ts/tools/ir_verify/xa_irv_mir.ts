@@ -2451,7 +2451,8 @@ export function xavAmirMemInfo(ins: unknown): unknown {
  *   7: saved-offs    (nil when empty, or 5-element i64 vec [o3 o12 o13 o14 o15], 0 = absent)
  *   8: aux           (60-bit packed provenance masks: bits 0..15 = hdr-mask, bits 16..31 = fx-mask, bits 32..47 = untag-mask,
  *                     bits 48..59 = dec-mask of rax..r11, xav-amir-dec-has-p)
- *   9: nfx           (16-bit mask of GPRs holding known non-fixnum tagged values: nil=7, pointers, symbols)
+ *   9: nfx           (60-bit packed word: bits 0..15 MAY non-fixnum GPR mask [fxor], bits 16..31 MUST constant-7 GPR
+ *                     mask `nilm` [fxand], bits 32..59 MUST constant-7 frame-slot mask `nilsm` [-16..-232] [fxand])
  *  10: fp-map        (HAMT map of GPR -> entry_rsp-relative i64 offset or 'raw for rbp/rsp-derived pointer copies;
  *                     keys 16..31 hold the catch-record provenance of GPR key-16, see xav-fpm-tc-kind; keys 32..34
  *                     the catch-chain facts, xav-fpm-drop-catch-facts; key 35 the catch stack, xav-amir-cstack-step;
@@ -2602,9 +2603,9 @@ export function xavAmirPackAux(hdr: bigint, fx_2: bigint, untag: bigint): bigint
 /**
  * Check whether register `r` is a valid tagged heap-object pointer base for header untagging: tagged (1) or any (3)
  * kind (raw-classified non-heap words, see xav-amir-raw-load-p, never qualify) and not a stack, nursery or limit
- * register, a fresh allocation, a proven fixnum, a loaded header word or an already-untagged header pointer (R2-03).
+ * register, a fresh allocation, a proven fixnum, a proven constant 7 (`nilm`), a loaded header word or an already-untagged header pointer (R2-03).
  */
-export function xavAmirTagPtrBaseP(r: bigint, vk: bigint, amask: bigint, aux: bigint): boolean {
+export function xavAmirTagPtrBaseP(r: bigint, vk: bigint, amask: bigint, aux: bigint, nfx: bigint): boolean {
   const k = xavVkGet(vk, r);
   return (
     al_bool((!(r === 4n))) &&
@@ -2622,7 +2623,7 @@ export function xavAmirTagPtrBaseP(r: bigint, vk: bigint, amask: bigint, aux: bi
                 al_bool((!(al_truthy(xavAmirHdrHasP(aux, r))))) &&
                 (
                   al_bool((!(al_truthy(xavAmirUntagHasP(aux, r))))) &&
-                  al_bool((!(al_truthy(xavAmirFxHasP(aux, r)))))
+                  (al_bool((!(al_truthy(xavAmirFxHasP(aux, r))))) && al_bool((!(al_truthy(xavNilmP(nfx, r))))))
                 )
               )
             )
@@ -2651,14 +2652,14 @@ export function xavAmirStepAux(ins: readonly unknown[], prevIns: unknown, prevAu
   const u0 = ((aux >> 32n) & notw);
   const h1 = (((op === 2n) &&
     ((xavI3(ins) === -5n) || (xavI3(ins) === -2n) || (xavI3(ins) === -1n)) &&
-    al_truthy(xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux))) ? (h0 | xavBitm(xavI1(ins))) : (((op === 2n) && (xavI3(ins) === 0n) && al_truthy(xavAmirUntagHasP(aux, xavI2(ins)))) ? (h0 | xavBitm(xavI1(ins))) : (((op === 1n) && al_truthy(xavAmirHdrHasP(aux, xavI2(ins)))) ? (h0 | xavBitm(xavI1(ins))) : h0)));
+    al_truthy(xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux, nfx))) ? (h0 | xavBitm(xavI1(ins))) : (((op === 2n) && (xavI3(ins) === 0n) && al_truthy(xavAmirUntagHasP(aux, xavI2(ins)))) ? (h0 | xavBitm(xavI1(ins))) : (((op === 1n) && al_truthy(xavAmirHdrHasP(aux, xavI2(ins)))) ? (h0 | xavBitm(xavI1(ins))) : h0)));
   const u1 = (((op === 11n) &&
     ((xavI2(ins) === -5n) || (xavI2(ins) === -2n) || (xavI2(ins) === -1n)) &&
-    al_truthy(xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux))) ? (u0 | xavBitm(xavI1(ins))) : (((op === 12n) &&
+    al_truthy(xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux, nfx))) ? (u0 | xavBitm(xavI1(ins))) : (((op === 12n) &&
     ((xavI2(ins) === 5n) || (xavI2(ins) === 2n) || (xavI2(ins) === 1n)) &&
-    al_truthy(xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux))) ? (u0 | xavBitm(xavI1(ins))) : (((op === 14n) &&
+    al_truthy(xavAmirTagPtrBaseP(xavI1(ins), vk, amask, aux, nfx))) ? (u0 | xavBitm(xavI1(ins))) : (((op === 14n) &&
     ((xavI3(ins) === -5n) || (xavI3(ins) === -2n) || (xavI3(ins) === -1n)) &&
-    al_truthy(xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux))) ? (u0 | xavBitm(xavI1(ins))) : (((op === 1n) && al_truthy(xavAmirUntagHasP(aux, xavI2(ins)))) ? (u0 | xavBitm(xavI1(ins))) : u0))));
+    al_truthy(xavAmirTagPtrBaseP(xavI2(ins), vk, amask, aux, nfx))) ? (u0 | xavBitm(xavI1(ins))) : (((op === 1n) && al_truthy(xavAmirUntagHasP(aux, xavI2(ins)))) ? (u0 | xavBitm(xavI1(ins))) : u0))));
   const fx1 = (((op === 34n) &&
     (((xavI2(ins) & 63n) >= 3n) || al_truthy(xavAmirFxHasP(aux, xavI1(ins)))) &&
     (!(al_truthy(xavAmirAdrRegP(xavI1(ins), amask, aux, fpm, cd))))) ? (fx0 | xavBitm(xavI1(ins))) : (((op === 4n) && al_equal(al_mod(xavI2(ins), 8n), 0n)) ? (fx0 | xavBitm(xavI1(ins))) : (((op === 31n) &&
@@ -3973,7 +3974,7 @@ export function xavAmirStMerge(old: XaiAmirSt, new_: XaiAmirSt, fnName: string, 
     const mvk = xavVkJoin(al_at(old, 5n), al_at(new_, 5n));
     const mrs = xavRslotsMerge(al_at(old, 6n), al_at(new_, 6n));
     const maux = (al_at(old, 8n) & al_at(new_, 8n));
-    const mnfx = (al_at(old, 9n) | al_at(new_, 9n));
+    const mnfx = xavNfxMerge(al_at(old, 9n), al_at(new_, 9n));
     const mfpm = xavFpmMerge(fpm1, fpm2);
     const mcd = xavCdJoin(al_at(old, 13n), al_at(new_, 13n));
     const [mub, mum] = xavUbndMerge(al_at(old, 11n), al_at(old, 12n), al_at(new_, 11n), al_at(new_, 12n));

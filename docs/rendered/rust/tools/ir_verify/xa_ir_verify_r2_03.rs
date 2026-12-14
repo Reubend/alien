@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 33 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 47 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -69,6 +69,211 @@ pub fn xav_cd_clr_adr(cd: Val, mask: Val) -> Val {
 // macro
 pub fn xav_cd_clr_ptr60(cd: Val, mask: Val) -> Val {
     vec![sym("fxand"), cd, vec![sym("fxxor"), vec![sym("fxshl"), mask, 37], -1]]
+}
+
+/// True when GPR `r` is proven on every path to hold the exact 64-bit constant 7 (`nil` / raw integer 7, never a heap
+/// pointer), stored in bits 16..31 of slot-9 `nfx` (joined by `fxand` at CFG merges).
+// macro
+pub fn xav_nilm_p(nfx: Val, r: Val) -> Val {
+    vec![sym("not"), vec![sym("fx="), vec![sym("fxand"), vec![sym("fxshr"), nfx, 16], vec![sym("xav-bitm"), r]], 0]]
+}
+
+/// Packed slot-9 (`nfx`) bit for aligned frame slot `roff` in `[-232..-16]` (slots 0..27 in bits 32..59), else 0.
+// local
+fn xav_nilsm_bit(roff: i64) -> i64 {
+    if (((roff & 7) == 0) && (roff <= -16) && (roff >= -232)) {
+        al_wrap((1 << (al_wrap((32 + (al_wrap((-16 - roff)) >> 3))) & 63)))
+    } else {
+        0
+    }
+}
+
+/// True when aligned frame slot `[rbp + roff]` is proven on every path to hold exact constant 7 (`nilsm` bits 32..59).
+pub fn xav_nilsm_p(nfx: i64, roff: i64) -> bool {
+    let b = xav_nilsm_bit(roff);
+    ((!(b == 0)) && (!((nfx & b) == 0)))
+}
+
+/// Set or clear GPR `r`'s MUST-constant-7 bit (bits 16..31) in `nfx`, never marking rsp (4) or rbp (5).
+pub fn xav_nilm_put(nfx: i64, r: i64, flag: bool) -> i64 {
+    let b = al_wrap((xav_bitm(r) << 16));
+    if (al_truthy(&(flag)) && (!(r == 4)) && (!(r == 5))) {
+        (nfx | b)
+    } else {
+        (nfx & (b ^ -1))
+    }
+}
+
+/// Set or clear aligned frame slot `roff`'s MUST-constant-7 bit (bits 32..59) in `nfx`.
+pub fn xav_nilsm_put(nfx: i64, roff: i64, flag: bool) -> i64 {
+    let b = xav_nilsm_bit(roff);
+    if (b == 0) {
+        nfx
+    } else if al_truthy(&(flag)) {
+        (nfx | b)
+    } else {
+        (nfx & (b ^ -1))
+    }
+}
+
+/// Tail-recursive loop clearing `nilsm` bits for aligned frame slots `o` in `[o, hi)` up to `-16`.
+// local
+fn xav_nilsm_clr_range_loop(nfx: i64, o: i64, hi: i64) -> i64 {
+    if ((o >= hi) || (o > -16)) {
+        nfx
+    } else {
+        xav_nilsm_clr_range_loop((nfx & (xav_nilsm_bit(o) ^ -1)), al_wrap((o + 8)), hi)
+    }
+}
+
+/// Clear every `nilsm` bit whose 8-byte frame slot `[off, off+8)` overlaps `[lo, hi)`.
+pub fn xav_nilsm_clr_range(nfx: i64, lo: i64, hi: i64) -> i64 {
+    if (((nfx >> 32) == 0) || (lo >= hi) || (lo >= -8) || (hi <= -232)) {
+        nfx
+    } else {
+        let o0 = xav_align_down_8(lo);
+        xav_nilsm_clr_range_loop(nfx, (if (o0 < -232) { -232 } else { o0 }), hi)
+    }
+}
+
+/// Clear `nilsm` bits for each rbp-relative offset in `slots` (used when a fixnum-guard refines a frame slot to `'fx`).
+pub fn xav_nilsm_clr_slots(slots: XaiIntList, nfx: i64) -> i64 {
+    if (slots.is_none() || ((nfx >> 32) == 0)) {
+        nfx
+    } else {
+        xav_nilsm_clr_slots(tail(slots), xav_nilsm_put(nfx, head(slots), None))
+    }
+}
+
+/// Clear both MAY-`nfx` (bits 0..15) and MUST-`nilm` (bits 16..31) for GPR mask `m`, preserving frame `nilsm` (bits 32..59).
+pub fn xav_nfx_clr_mask(nfx: i64, m: i64) -> i64 {
+    let m16 = (m & 65535);
+    (nfx & ((m16 | al_wrap((m16 << 16))) ^ -1))
+}
+
+/// Join two packed slot-9 `nfx` words at a CFG merge: MAY `nfx` (0..15) unites (`fxor`), MUST `nilm`/`nilsm` (16..59) intersects (`fxand`).
+pub fn xav_nfx_merge(a: i64, b: i64) -> i64 {
+    (((a & 65535) | (b & 65535)) | ((a & b) & -65536))
+}
+
+/// Update packed slot-9 `nfx` across `pop r` (19): copies `nilsm[poff]` into `nilm[r]` and clears `nilsm[poff]` (or all `nilsm` on `pop rbp`).
+pub fn xav_nilm_step_pop(nfx: i64, r: i64, framed: bool, poff: i64, rtag: Val) -> i64 {
+    let n0 = xav_nfx_put(
+        nfx,
+        r,
+        if al_truthy(&(framed)) {
+            ((!(r == 5)) && ((poff <= -16) && (al_eq(rtag, sym("nfx")) || al_eq(rtag, sym("nfx-nil")))))
+        } else {
+            None
+        }
+    );
+    if (r == 5) {
+        (n0 & 4294967295)
+    } else {
+        xav_nilsm_put(xav_nilm_put(n0, r, if al_truthy(&(framed)) {
+            (if (poff <= -16) { xav_nilsm_p(nfx, poff) } else { None })
+        } else {
+            None
+        }), poff, None)
+    }
+}
+
+/// Update MUST-constant-7 (`nilm` 16..31, `nilsm` 32..59) in slot-9 `nfx` across one non-call MIR instruction.
+/// Fails closed: every GPR write in `wmask` clears `nilm`, every unmodeled/raw-base/SIB/rep store clears `nilsm`, and
+/// only exact immediate-7 writes (`mov r, 7`, `mov qword [rbp+off], 7`) seed new bits.
+pub fn xav_amir_step_nilm(ins: Vec<Val>, st: XaiAmirSt, wmask: i64, nfx0: i64) -> i64 {
+    let op = head(ins);
+    let old = al_at(st, 9);
+    if (((old >> 16) == 0) &&
+        (!((op == 4) && (xav_i2(ins) == 7))) &&
+        (!((op == 142) && (xav_i3(ins) == 7)))) {
+        (nfx0 & 65535)
+    } else {
+        let rsp = al_at(st, 0);
+        let framed = xav_flag_pm(al_at(st, 2), 1);
+        let fpm = al_at(st, 10);
+        let base = ((nfx0 & 65535) | (old & ((65535 | al_wrap(((wmask & 65535) << 16))) ^ -1)));
+        match op {
+            4 => {
+                if (xav_i2(ins) == 7) {
+                    xav_nilm_put(base, xav_i1(ins), true)
+                } else {
+                    base
+                }
+            }
+            1 => {
+                xav_nilm_put(base, xav_i1(ins), xav_nilm_p(old, xav_i2(ins)))
+            }
+            2 => {
+                let be = xav_fp_base_ea(xav_i2(ins), rsp, framed, fpm);
+                if (al_truthy(&(framed)) && numberp(be)) {
+                    xav_nilm_put(base, xav_i1(ins), xav_nilsm_p(old, al_wrap((al_wrap((be + xav_i3(ins))) + 8))))
+                } else {
+                    base
+                }
+            }
+            3 | 142 => {
+                let be = xav_fp_base_ea(xav_i1(ins), rsp, framed, fpm);
+                if (al_eq(be, sym("raw")) || ((!al_truthy(&(framed))) && (!be.is_none()))) {
+                    (base & 4294967295)
+                } else if (al_truthy(&(framed)) && numberp(be)) {
+                    let roff = al_wrap((al_wrap((be + xav_i2(ins))) + 8));
+                    if (!(xav_nilsm_bit(roff) == 0)) {
+                        xav_nilsm_put(base, roff, (if (op == 142) { (xav_i3(ins) == 7) } else { xav_nilm_p(old, xav_i3(ins)) }))
+                    } else {
+                        xav_nilsm_clr_range(base, roff, al_wrap((roff + 8)))
+                    }
+                } else {
+                    base
+                }
+            }
+            76 => {
+                xav_nilm_put(base, xav_i2(ins), (if al_truthy(&(xav_nilm_p(old, xav_i2(ins)))) { xav_nilm_p(old, xav_i3(ins)) } else { None }))
+            }
+            11 | 12 | 32 | 33 => {
+                if (xav_i2(ins) == 0) {
+                    xav_nilm_put(base, xav_i1(ins), xav_nilm_p(old, xav_i1(ins)))
+                } else {
+                    base
+                }
+            }
+            34 | 35 | 36 => {
+                if ((if (op == 34) { (xav_i2(ins) & 63) } else { xav_i2(ins) }) == 0) {
+                    xav_nilm_put(base, xav_i1(ins), xav_nilm_p(old, xav_i1(ins)))
+                } else {
+                    base
+                }
+            }
+            14 => {
+                if (xav_i3(ins) == 0) {
+                    xav_nilm_put(base, xav_i1(ins), xav_nilm_p(old, xav_i2(ins)))
+                } else {
+                    base
+                }
+            }
+            63 | 64 => {
+                (base & 4294967295)
+            }
+            _ => {
+                let (mkind, mb, md, mw) = xav_amir_mem_info(ins);
+                if (mkind == 7) {
+                    (base & 4294967295)
+                } else if ((mkind == 4) || (mkind == 5)) {
+                    let be = xav_fp_base_ea(mb, rsp, framed, fpm);
+                    if (al_eq(be, sym("raw")) || ((!al_truthy(&(framed))) && (!be.is_none()))) {
+                        (base & 4294967295)
+                    } else if (al_truthy(&(framed)) && numberp(be)) {
+                        let roff = al_wrap((al_wrap((be + md)) + 8));
+                        xav_nilsm_clr_range(base, roff, al_wrap((roff + mw)))
+                    } else {
+                        base
+                    }
+                } else {
+                    base
+                }
+            }
+        }
+    }
 }
 
 /// Bitmask of always-address registers: rsp(16) + rbp(32) = 48, plus r12(4096) when not saved in a no-heap-regs frame
@@ -1370,6 +1575,143 @@ fn xav_air_negative_tests_r75_low2() -> Val {
         xav_amir_neg("air-mir-neg-r75-p3-bsr-retaddr-root", "xfn_n3r75_825", 2, true, vec![0, "xfn_n3r75_825"], vec![18, 5], vec![1, 5, 4], vec![20, 2], vec![18, 3], vec![20, 7], vec![12, 4, 64], vec![2, 1, 5, 8], vec![189, 2, 1], vec![13, 2, 7], vec![5, "ne", 9], vec![1, 3, 2], vec![9, "rt_b_cons"], vec![0, 9], vec![2, 3, 5, -16], vec![1, 4, 5], vec![19, 5], vec![21]),
         xav_amir_neg("air-mir-neg-r75-p3b-bsf-retaddr-root", "xfn_n3r75_826", 2, true, vec![0, "xfn_n3r75_826"], vec![18, 5], vec![1, 5, 4], vec![20, 2], vec![18, 3], vec![20, 7], vec![12, 4, 64], vec![2, 1, 5, 8], vec![78, 2, 1], vec![13, 2, 7], vec![5, "ne", 9], vec![1, 3, 2], vec![9, "rt_b_cons"], vec![0, 9], vec![2, 3, 5, -16], vec![1, 4, 5], vec![19, 5], vec![21]),
         xav_amir_neg("air-mir-neg-r75-p3c-popcnt-retaddr-root", "xfn_n3r75_827", 2, true, vec![0, "xfn_n3r75_827"], vec![18, 5], vec![1, 5, 4], vec![20, 2], vec![18, 3], vec![20, 7], vec![12, 4, 64], vec![2, 1, 5, 8], vec![139, 2, 1], vec![13, 2, 7], vec![5, "ne", 9], vec![1, 3, 2], vec![9, "rt_b_cons"], vec![0, 9], vec![2, 3, 5, -16], vec![1, 4, 5], vec![19, 5], vec![21])
+    ]
+}
+
+/// Positive MIR fixtures for MUST-constant-7 (`nilm`/`nilsm`): unboxed `-O2` loops starting at raw i64 7 (decremented
+/// by 1 via `sub r, 1` or `lea d, [r-1]`) must NOT taint the counter as an untagged heap pointer (`aux.untag`).
+pub fn xav_air_mir_pos_nilm() -> Vec<Val> {
+    vec![
+        cons(
+            "air-mir-pos-nilm-loop7-spill-sar-string-ref",
+            vec![
+                sym("xa-air-mir-dump"),
+                "pos",
+                None,
+                None,
+                vec![
+                    vec![
+                        "xfn_nilm_pos_1",
+                        1,
+                        96,
+                        true,
+                        vec![
+                            vec![0, "xfn_nilm_pos_1"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![18, 3],
+                            vec![12, 4, 16],
+                            vec![1, 3, 2],
+                            vec![36, 7, 3],
+                            vec![3, 5, -24, 7],
+                            vec![142, 5, -32, 7],
+                            vec![4, 11, 7],
+                            vec![28, 11, 11],
+                            vec![5, "s", 75],
+                            vec![0, 76],
+                            vec![15, 7, "xstr_1"],
+                            vec![11, 7, 2],
+                            vec![1, 1, 11],
+                            vec![34, 1, 2],
+                            vec![2, 0, 5, -24],
+                            vec![67, 0],
+                            vec![34, 0, 3],
+                            vec![31, 0, 120],
+                            vec![1, 6, 0],
+                            vec![9, "rt_b_string_ref"],
+                            vec![1, 7, 3],
+                            vec![1, 6, 0],
+                            vec![9, "rt_str_append2"],
+                            vec![2, 1, 5, -32],
+                            vec![12, 1, 1],
+                            vec![3, 5, -32, 1],
+                            vec![1, 3, 0],
+                            vec![1, 11, 1],
+                            vec![28, 1, 1],
+                            vec![5, "ns", 76],
+                            vec![0, 75],
+                            vec![1, 0, 3],
+                            vec![150, 224, 0],
+                            vec![2, 3, 5, -16],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            ]
+        ),
+        cons(
+            "air-mir-pos-nilm-loop7-reg-lea-sar-string-ref",
+            vec![
+                sym("xa-air-mir-dump"),
+                "pos",
+                None,
+                None,
+                vec![
+                    vec![
+                        "xfn_nilm_pos_2",
+                        0,
+                        0,
+                        true,
+                        vec![
+                            vec![0, "xfn_nilm_pos_2"],
+                            vec![1, 0, 2],
+                            vec![36, 7, 3],
+                            vec![4, 6, 7],
+                            vec![7, 75],
+                            vec![0, 76],
+                            vec![14, 2, 6, -1],
+                            vec![1, 1, 6],
+                            vec![34, 1, 2],
+                            vec![1, 11, 7],
+                            vec![67, 11],
+                            vec![1, 1, 11],
+                            vec![34, 1, 3],
+                            vec![31, 1, 120],
+                            vec![1, 0, 1],
+                            vec![1, 6, 2],
+                            vec![0, 75],
+                            vec![28, 6, 6],
+                            vec![5, "ns", 76],
+                            vec![15, 7, "xstr_1"],
+                            vec![11, 7, 2],
+                            vec![1, 6, 0],
+                            vec![9, "rt_b_string_ref"],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            ]
+        )
+    ]
+}
+
+/// Negative MIR fixtures pinning MUST (`fxand`) join soundness for `nilm`/`nilsm` and rejecting constant-7 header loads.
+pub fn xav_air_neg_nilm_cases() -> Vec<Val> {
+    vec![
+        xav_amir_neg("air-mir-neg-nilm-merge-param-and-7", "xfn_nilm_neg_1", 2, true, vec![0, "xfn_nilm_neg_1"], vec![18, 5], vec![1, 5, 4], vec![20, 2], vec![18, 3], vec![20, 7], vec![12, 4, 64], vec![28, 6, 6], vec![5, "e", 77], vec![4, 7, 7], vec![0, 77], vec![14, 1, 7, -1], vec![34, 1, 3], vec![3, 5, -24, 1], vec![9, "rt_b_cons"], vec![2, 3, 5, -16], vec![1, 4, 5], vec![19, 5], vec![21]),
+        xav_amir_neg("air-mir-neg-nilm-slot-merge-param-and-7", "xfn_nilm_neg_2", 2, true, vec![0, "xfn_nilm_neg_2"], vec![18, 5], vec![1, 5, 4], vec![20, 2], vec![18, 3], vec![20, 7], vec![12, 4, 64], vec![3, 5, -32, 7], vec![28, 6, 6], vec![5, "e", 78], vec![142, 5, -32, 7], vec![0, 78], vec![2, 0, 5, -32], vec![12, 0, 1], vec![34, 0, 3], vec![3, 5, -24, 0], vec![9, "rt_b_cons"], vec![2, 3, 5, -16], vec![1, 4, 5], vec![19, 5], vec![21]),
+        xav_amir_neg("air-mir-neg-nilm-const7-hdr-launder", "xfn_nilm_neg_3", 2, true, vec![0, "xfn_nilm_neg_3"], vec![18, 5], vec![1, 5, 4], vec![20, 2], vec![18, 3], vec![20, 7], vec![12, 4, 64], vec![4, 0, 7], vec![2, 1, 0, -1], vec![35, 1, 8], vec![12, 1, 8], vec![3, 5, -24, 1], vec![9, "rt_b_cons"], vec![2, 3, 5, -16], vec![1, 4, 5], vec![19, 5], vec![21])
+    ]
+}
+
+/// Expected rejection reasons for `xav-air-neg-nilm-cases`.
+pub fn xav_air_neg_nilm_expected() -> XaiStrPairList {
+    vec![
+        cons(
+            "air-mir-neg-nilm-merge-param-and-7",
+            "xfn_nilm_neg_1@14: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+        ),
+        cons(
+            "air-mir-neg-nilm-slot-merge-param-and-7",
+            "xfn_nilm_neg_2@16: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+        ),
+        cons(
+            "air-mir-neg-nilm-const7-hdr-launder",
+            "xfn_nilm_neg_3@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+        )
     ]
 }
 

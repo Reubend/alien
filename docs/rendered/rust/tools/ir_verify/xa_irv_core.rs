@@ -1136,9 +1136,9 @@ pub fn xav_nfx_set(nfx: i64, r: i64) -> i64 {
     (nfx | xav_bit(r))
 }
 
-/// Clear GPR `r`'s non-fixnum bit in the 16-bit `nfx` mask.
+/// Clear GPR `r`'s non-fixnum bit in the low 16 bits of `nfx`, preserving packed MUST-nil bits 16..59.
 pub fn xav_nfx_clr(nfx: i64, r: i64) -> i64 {
-    (nfx & ((xav_bit(r) ^ 65535) & 65535))
+    (nfx & (xav_bit(r) ^ -1))
 }
 
 /// Set or clear GPR `r`'s non-fixnum bit in `nfx` according to `flag`.

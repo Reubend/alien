@@ -142160,7 +142160,7 @@ bY U12 ^gYiYVYjY !bY0 VhUilrGAINI7IhUi1BPSJWF6IlYTgzUiFhNTJ2E0lx0icUCACAAAMlYXIX
 oY U8 ^XYHEVD !oY0 #DA @hA #kB BdlaHo2BIl4+Jlo9IlYVYjUiNBdTJe8vEAAAAgO @VD #TE @XY #ZB #RC oD @HE #NA
 pY U7 ^bDdYHEVD !pY0 #DA @hA #KA BdlaHg0gsjASJufSJafSJeNSJ2E2/KAAAAA6 @VD #UE @dY #ZB oD @bD #NA oD @HE #NA
 *xF U8 $2:xV3b0VG $3:xVXYzlWc19GdlB $4:15Wc19GdlB $5:15Wc19Gdl1ycwxWajlmbnB $6:uA $7:f9Feh9ldlN2XslGd !xF0 #DA @hA #VA BdFSDyOIIlYfIjUj9A @eB #3A @zF #lB @5F #3A @zF JloxI1YP @6F #3A @zF Jl4xI1YP @7F #3A @zF #mB @8F IN4xCg0xFhPBAAAAoD @zF #nB @9F IN4xCg0xFhfBAAAAoD @zF #oB
-*oG A5 !oG0 #DA @hA #kB BdFSDyOIIdcRQfAAAAASJWHyIlYVYjUiLjO @TB Jl4xp3HAAAgZu8wHECAAAAAAP8BRAAATJ+P6 @EB #tB @QB #uB @QB #vB @QB x8PSJaM6 @QB #wB @QB ItYfQjUiGjO @QB #rB @GB #sB #xB
+*oG A5 !oG0 #DA @hA #kB BdFSDyOIIdcRQfAAAAASJWHyIlYVYjUiLjO @TB #sB HAAAAkedAAAAP8BgAAAAAwUi/jO @EB #tB @QB #uB @QB #vB @QB x8PSJaM6 @QB #wB @QB ItYfQjUiGjO @QB #rB @GB #sB #xB
 *oK U107 !oK0 #DA @hA #uC BdFSByOMBAAAIl4+Jlo1Jl4zMlYRYzUiNBdZMtIHlAgAAAATJ2Fylx0icUCCCAAAMlYXAXGTLyRJQIAAAwUidhbZIdMBlgMAAAAAAAAAIlYfwiUiVhKSJ2EoMlYRYyUiNBJSLWEyItYTAjUjXtv9CfwDFylBAAASLe1+IFo44DAAAgUg6jPAAAwDFSkBAAQSNa1+2L8BPU4HGAAAJtoV7jUgijPAAAASBqP+AAAAPU4BGAAAJ14V7bvwH8QhiXAAAk0iXtPSBKO+AAAAIFo+4DAAA8QhKXAAAkUjQtv9CfwDFWaBAAA #vC #wC #xC #yC #zC #0C @nK IVIwPgYcDAAA #1C #2C @hJ #3C @JK #4C @aJ #5C @pK #6C @pK #7C @mK #cC #cC #8C @rJ #gC @rJ #9C @rJ #+C @rJ #NB @rJ #NB @XB #NB @XB #NB @XB #NB @XB #NB @NK #NB @NK #/C #AD @wJ #BD p7T///P
 *sK U78 !sK0 #DA @hA #uC BdFSDyOYIl4+Jlo1IlYTY3UiHzUiNBdZMtIHlAgAAAATJ2Fylx0icUCCCAAAMlYXAXGTLyRJQIAAAwUidhbZIdMBlgMAAAAAAAAAIlI+Il41MtYVIj0iVBMSNi0+2H8BPUYSEAAA #CD #DD #ED #FD #GD #HD #ID @rK #JD @hJ #KD @hJ #LD @KK #MD #ND @qK #cC #cC #NB @rJ #NB @XB #NB @XB #NB @XB #NB @XB #NB @NK #NB @NK #OD @wJ #PD @aJ #QD @tK pjr///P6 @dC #RD @dC zDJ6 @dC zDJ
 *wK U107 !wK0 #DA @hA #lC BdFSByOIBAAAIl4+Jlo1IlYTY3UiHzUiNBdZMtIFlAgAAAATJWFylh0iEUCCCAAAlx0icUCECAAAMlYXAXGSHTQJIDAAAAAAAAASN+0+2H8BPU4kGAAAIt4T7jUghjPAAAASBmP+AAAAPU4eGAAAI1oS7bfwH8QhWcAAAg0iKtPSBGO+AAAAIFY+4CAAA8Qh+bAAAkUjItv9BfwDFytBAAQSLi0+IFY44DAAAgUg5jIAAAwDFSsBAAQSNm0+2H8BPU4tGAAAJtYS7jUghjPAAAASBmPiAAAAPU4nGAAAJ1oS7bfwH8QhSaAAAk0iKtPSBGO+AAAAIFY+ICAAA8Qh6ZAAAgUjItv9BfwDF2mBAAA #SD #TD #UD #VD #WD #XD #YD #ZD @vK #aD #bD @hJ #KD @hJ #cD @JK #dD @aJ #eD #fD @xK #gD @uK #hD #cC #NB @rJ #NB @XB #NB @XB #NB @XB #NB @XB #NB @XB #NB @XB #NB @NK #NB @NK #iD @wJ #jD @dC zDJ6 @dC zDJ6 @dC zDJ6 @dC zDZ6U6///D
@@ -214301,11 +214301,15 @@ pH U2 ^ !pH0 xA8w
          (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))
         (t nil)))))
 
-;; Filter `kslot-m` across a direct call, keeping only `[rbp-8]` frame counts and nil (`7`) GC-slot constants.
-(def- xa-be-x64-up-keep-call-ks (ks acc)
+;; Filter `kslot-m` across a direct call, keeping `[rbp-8]` frame counts and only nil (`7`) GC-slot constants
+;; inside the active GC window `[rbp - 8*(c+1) .. rbp - 16]` (slots below `c` are unscanned across GC calls and
+;; must retain post-call nil-fills before a later `(142 5 -8 c')` raises `[rbp-8]`).
+(def- xa-be-x64-up-keep-call-ks (ks gc-lo acc)
   (cond ((null ks) acc)
-        ((or (fx= (car (car ks)) -8) (equal (cdr (car ks)) 7)) (xa-be-x64-up-keep-call-ks (cdr ks) (cons (car ks) acc)))
-        (t (xa-be-x64-up-keep-call-ks (cdr ks) acc))))
+        ((let ((off (car (car ks))))
+           (or (fx= off -8) (and (fx< gc-lo 0) (fx>= off gc-lo) (equal (cdr (car ks)) 7))))
+         (xa-be-x64-up-keep-call-ks (cdr ks) gc-lo (cons (car ks) acc)))
+        (t (xa-be-x64-up-keep-call-ks (cdr ks) gc-lo acc))))
 
 ;; True when flag-preserving `ins1` (`mov-rr`/`mov-ri`/`lea-rm`) is independent of `cmp`/`test` `ins` inputs.
 (def- xa-be-x64-up-cmp-indep-p (ins ins1)
@@ -214332,7 +214336,11 @@ pH U2 ^ !pH0 xA8w
   (cond
     ((fx= smin 0) nil)
     ((or (fx= op 0) (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 59) (fx= op 60)) nil)
-    ((fx= op 9) (if (null ks) nil (xa-be-x64-up-keep-call-ks ks nil)))
+    ((fx= op 9)
+     (if (null ks) nil
+       (let* ((c (xa-air-ra-alist-get-int -8 ks))
+              (gc-lo (if (and (numberp c) (fx>= c 0) (fx<= c 65535)) (fx* -8 (fx+ c 1)) 0)))
+         (xa-be-x64-up-keep-call-ks ks gc-lo nil))))
     ((and (fx= op 20) (pairp acc) (equal (car acc) '(1 5 4))) (list (cons -8 (nth 1 ins))))
     ((and (fx= op 3) (fx= (nth 1 ins) 5)) (if (null ks) nil (xa-be-x64-peep-al-del-slot-overlap (nth 2 ins) 8 ks nil)))
     ((and (fx= op 142) (fx= (nth 1 ins) 5))

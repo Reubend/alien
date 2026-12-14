@@ -1344,9 +1344,9 @@ fun xavNfxSet(nfx: Long, r: Long): Long {
     return nfx or xavBit(r)
 }
 
-// Clear GPR `r`'s non-fixnum bit in the 16-bit `nfx` mask.
+// Clear GPR `r`'s non-fixnum bit in the low 16 bits of `nfx`, preserving packed MUST-nil bits 16..59.
 fun xavNfxClr(nfx: Long, r: Long): Long {
-    return nfx and ((xavBit(r) xor 65535L) and 65535L)
+    return nfx and (xavBit(r) xor -1L)
 }
 
 // Set or clear GPR `r`'s non-fixnum bit in `nfx` according to `flag`.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 33 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 47 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -222,6 +222,12 @@ template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) 
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) + AlVal(b); }
+}
+template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) - static_cast<uint64_t>(static_cast<int64_t>(b)));
+  } else { return AlVal(a) - AlVal(b); }
 }
 template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
@@ -484,6 +490,266 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
     al_unquote(cd),
     sexp(al_sym("fxxor"), sexp(al_sym("fxshl"), al_unquote(mask), int64_t{37}), int64_t{-1})
   ));
+}
+
+/// True when GPR `r` is proven on every path to hold the exact 64-bit constant 7 (`nil` / raw integer 7, never a heap
+/// pointer), stored in bits 16..31 of slot-9 `nfx` (joined by `fxand` at CFG merges).
+// macro
+[[nodiscard]] AlVal xav_nilm_p(auto nfx, auto r) {
+  return al_quasiquote(sexp(
+    al_sym("not"),
+    sexp(
+      al_sym("fx="),
+      sexp(
+        al_sym("fxand"),
+        sexp(al_sym("fxshr"), al_unquote(nfx), int64_t{16}),
+        sexp(al_sym("xav-bitm"), al_unquote(r))
+      ),
+      int64_t{0}
+    )
+  ));
+}
+
+/// Packed slot-9 (`nfx`) bit for aligned frame slot `roff` in `[-232..-16]` (slots 0..27 in bits 32..59), else 0.
+// local
+[[nodiscard]] int64_t xav_nilsm_bit(int64_t roff) {
+  if (((roff & int64_t{7}) == int64_t{0}) && (roff <= int64_t{-16}) && (roff >= int64_t{-232})) {
+    return al_shl(int64_t{1}, al_fx_add(int64_t{32}, al_shr(al_fx_sub(int64_t{-16}, roff), int64_t{3})));
+  } else {
+    return int64_t{0};
+  }
+}
+
+/// True when aligned frame slot `[rbp + roff]` is proven on every path to hold exact constant 7 (`nilsm` bits 32..59).
+[[nodiscard]] bool xav_nilsm_p(int64_t nfx, int64_t roff) {
+  const auto b = xav_nilsm_bit(roff);
+  return ((!(b == int64_t{0})) && (!((nfx & b) == int64_t{0})));
+}
+
+/// Set or clear GPR `r`'s MUST-constant-7 bit (bits 16..31) in `nfx`, never marking rsp (4) or rbp (5).
+[[nodiscard]] int64_t xav_nilm_put(int64_t nfx, int64_t r, bool flag) {
+  const auto b = al_shl(xav_bitm(r), int64_t{16});
+  if (flag && (!(r == int64_t{4})) && (!(r == int64_t{5}))) {
+    return (nfx | b);
+  } else {
+    return (nfx & (b ^ int64_t{-1}));
+  }
+}
+
+/// Set or clear aligned frame slot `roff`'s MUST-constant-7 bit (bits 32..59) in `nfx`.
+[[nodiscard]] int64_t xav_nilsm_put(int64_t nfx, int64_t roff, bool flag) {
+  const auto b = xav_nilsm_bit(roff);
+  if (b == int64_t{0}) {
+    return nfx;
+  } else if (flag) {
+    return (nfx | b);
+  } else {
+    return (nfx & (b ^ int64_t{-1}));
+  }
+}
+
+/// Tail-recursive loop clearing `nilsm` bits for aligned frame slots `o` in `[o, hi)` up to `-16`.
+// local
+[[nodiscard]] int64_t xav_nilsm_clr_range_loop(int64_t nfx, int64_t o, int64_t hi) {
+  if ((o >= hi) || (o > int64_t{-16})) {
+    return nfx;
+  } else {
+    return xav_nilsm_clr_range_loop(
+      (nfx & (xav_nilsm_bit(o) ^ int64_t{-1})),
+      al_fx_add(o, int64_t{8}),
+      hi
+    );
+  }
+}
+
+/// Clear every `nilsm` bit whose 8-byte frame slot `[off, off+8)` overlaps `[lo, hi)`.
+[[nodiscard]] int64_t xav_nilsm_clr_range(int64_t nfx, int64_t lo, int64_t hi) {
+  if ((al_shr(nfx, int64_t{32}) == int64_t{0}) ||
+    (lo >= hi) ||
+    (lo >= int64_t{-8}) ||
+    (hi <= int64_t{-232})) {
+    return nfx;
+  } else {
+    const auto o0 = xav_align_down_8(lo);
+    return xav_nilsm_clr_range_loop(
+      nfx,
+      al_if((o0 < int64_t{-232}), [&]() { return int64_t{-232}; }, [&]() { return o0; }),
+      hi
+    );
+  }
+}
+
+/// Clear `nilsm` bits for each rbp-relative offset in `slots` (used when a fixnum-guard refines a frame slot to `'fx`).
+[[nodiscard]] int64_t xav_nilsm_clr_slots(XaiIntList slots, int64_t nfx) {
+  if (al_is_null(slots) || (al_shr(nfx, int64_t{32}) == int64_t{0})) {
+    return nfx;
+  } else {
+    return xav_nilsm_clr_slots(al_tail(slots), xav_nilsm_put(nfx, al_head(slots), false));
+  }
+}
+
+/// Clear both MAY-`nfx` (bits 0..15) and MUST-`nilm` (bits 16..31) for GPR mask `m`, preserving frame `nilsm` (bits 32..59).
+[[nodiscard]] int64_t xav_nfx_clr_mask(int64_t nfx, int64_t m) {
+  const auto m16 = (m & int64_t{65535});
+  return (nfx & ((m16 | al_shl(m16, int64_t{16})) ^ int64_t{-1}));
+}
+
+/// Join two packed slot-9 `nfx` words at a CFG merge: MAY `nfx` (0..15) unites (`fxor`), MUST `nilm`/`nilsm` (16..59) intersects (`fxand`).
+[[nodiscard]] int64_t xav_nfx_merge(int64_t a, int64_t b) {
+  return (((a & int64_t{65535}) | (b & int64_t{65535})) | ((a & b) & int64_t{-65536}));
+}
+
+/// Update packed slot-9 `nfx` across `pop r` (19): copies `nilsm[poff]` into `nilm[r]` and clears `nilsm[poff]` (or all `nilsm` on `pop rbp`).
+[[nodiscard]] int64_t xav_nilm_step_pop(int64_t nfx, int64_t r, bool framed, int64_t poff, auto rtag) {
+  const auto n0 = xav_nfx_put(
+    nfx,
+    r,
+    al_and(
+      framed,
+      [&]() -> AlVal {
+        return ((!(r == int64_t{5})) &&
+          (poff <= int64_t{-16}) &&
+          (al_eq(rtag, al_sym("nfx")) || al_eq(rtag, al_sym("nfx-nil"))));
+      }
+    )
+  );
+  if (r == int64_t{5}) {
+    return (n0 & int64_t{4294967295LL});
+  } else {
+    return xav_nilsm_put(
+      xav_nilm_put(n0, r, (framed && (poff <= int64_t{-16}) && xav_nilsm_p(nfx, poff))),
+      poff,
+      false
+    );
+  }
+}
+
+/// Update MUST-constant-7 (`nilm` 16..31, `nilsm` 32..59) in slot-9 `nfx` across one non-call MIR instruction.
+/// Fails closed: every GPR write in `wmask` clears `nilm`, every unmodeled/raw-base/SIB/rep store clears `nilsm`, and
+/// only exact immediate-7 writes (`mov r, 7`, `mov qword [rbp+off], 7`) seed new bits.
+[[nodiscard]] int64_t xav_amir_step_nilm(std::vector<AlVal> ins, XaiAmirSt st, int64_t wmask, int64_t nfx0) {
+  const auto op = al_head(ins);
+  const auto old = al_at_c<9>(st);
+  if ((al_shr(old, int64_t{16}) == int64_t{0}) &&
+    (!((op == int64_t{4}) && al_equal(xav_i2(ins), int64_t{7}))) &&
+    (!((op == int64_t{142}) && al_equal(xav_i3(ins), int64_t{7})))) {
+    return (nfx0 & int64_t{65535});
+  } else {
+    const auto rsp = al_at_c<0>(st);
+    const auto framed = xav_flag_pm(al_at_c<2>(st), int64_t{1});
+    const auto fpm = al_at_c<10>(st);
+    const auto base = ((nfx0 & int64_t{65535}) | (old & ((int64_t{65535} | al_shl((wmask & int64_t{65535}), int64_t{16})) ^ int64_t{-1})));
+    const auto xar_case_k = op;
+    if (al_is_int(xar_case_k)) {
+      switch (al_int(xar_case_k)) {
+        case int64_t{4}:
+        {
+          if (al_equal(xav_i2(ins), int64_t{7})) {
+            return xav_nilm_put(base, xav_i1(ins), true);
+          } else {
+            return base;
+          }
+        }
+        case int64_t{1}:
+        {
+          return xav_nilm_put(base, xav_i1(ins), al_truthy(xav_nilm_p(old, xav_i2(ins))));
+        }
+        case int64_t{2}:
+        {
+          const auto be = xav_fp_base_ea(xav_i2(ins), rsp, framed, fpm);
+          if (al_truthy(framed) && al_is_int(be)) {
+            return xav_nilm_put(
+              base,
+              xav_i1(ins),
+              xav_nilsm_p(old, al_fx_add(al_fx_add(be, xav_i3(ins)), int64_t{8}))
+            );
+          } else {
+            return base;
+          }
+        }
+        case int64_t{3}:
+        case int64_t{142}:
+        {
+          const auto be = xav_fp_base_ea(xav_i1(ins), rsp, framed, fpm);
+          if (al_eq(be, al_sym("raw")) || ((!al_truthy(framed)) && (!al_is_null(be)))) {
+            return (base & int64_t{4294967295LL});
+          } else if (al_truthy(framed) && al_is_int(be)) {
+            const auto roff = al_fx_add(al_fx_add(be, xav_i2(ins)), int64_t{8});
+            if (!(xav_nilsm_bit(roff) == int64_t{0})) {
+              return xav_nilsm_put(
+                base,
+                roff,
+                al_if((op == int64_t{142}), [&]() { return al_equal(xav_i3(ins), int64_t{7}); }, [&]() { return xav_nilm_p(old, xav_i3(ins)); })
+              );
+            } else {
+              return xav_nilsm_clr_range(base, roff, al_fx_add(roff, int64_t{8}));
+            }
+          } else {
+            return base;
+          }
+        }
+        case int64_t{76}:
+        {
+          return xav_nilm_put(
+            base,
+            xav_i2(ins),
+            (al_truthy(xav_nilm_p(old, xav_i2(ins))) && al_truthy(xav_nilm_p(old, xav_i3(ins))))
+          );
+        }
+        case int64_t{11}:
+        case int64_t{12}:
+        case int64_t{32}:
+        case int64_t{33}:
+        {
+          if (al_equal(xav_i2(ins), int64_t{0})) {
+            return xav_nilm_put(base, xav_i1(ins), al_truthy(xav_nilm_p(old, xav_i1(ins))));
+          } else {
+            return base;
+          }
+        }
+        case int64_t{34}:
+        case int64_t{35}:
+        case int64_t{36}:
+        {
+          if (al_if((op == int64_t{34}), [&]() { return (xav_i2(ins) & int64_t{63}); }, [&]() { return xav_i2(ins); }) == int64_t{0}) {
+            return xav_nilm_put(base, xav_i1(ins), al_truthy(xav_nilm_p(old, xav_i1(ins))));
+          } else {
+            return base;
+          }
+        }
+        case int64_t{14}:
+        {
+          if (al_equal(xav_i3(ins), int64_t{0})) {
+            return xav_nilm_put(base, xav_i1(ins), al_truthy(xav_nilm_p(old, xav_i2(ins))));
+          } else {
+            return base;
+          }
+        }
+        case int64_t{63}:
+        case int64_t{64}:
+        {
+          return (base & int64_t{4294967295LL});
+        }
+        default: break;
+      }
+    }
+    const auto [mkind, mb, md, mw] = xav_amir_mem_info(ins);
+    if (mkind == int64_t{7}) {
+      return (base & int64_t{4294967295LL});
+    } else if ((mkind == int64_t{4}) || (mkind == int64_t{5})) {
+      const auto be = xav_fp_base_ea(mb, rsp, framed, fpm);
+      if (al_eq(be, al_sym("raw")) || ((!al_truthy(framed)) && (!al_is_null(be)))) {
+        return (base & int64_t{4294967295LL});
+      } else if (al_truthy(framed) && al_is_int(be)) {
+        const auto roff = al_fx_add(al_fx_add(be, md), int64_t{8});
+        return xav_nilsm_clr_range(base, roff, al_fx_add(roff, mw));
+      } else {
+        return base;
+      }
+    } else {
+      return base;
+    }
+  }
 }
 
 /// Bitmask of always-address registers: rsp(16) + rbp(32) = 48, plus r12(4096) when not saved in a no-heap-regs frame
@@ -6064,6 +6330,200 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
       al_list(int64_t{19}, int64_t{5}),
       al_list(int64_t{21})
     )
+  );
+}
+
+/// Positive MIR fixtures for MUST-constant-7 (`nilm`/`nilsm`): unboxed `-O2` loops starting at raw i64 7 (decremented
+/// by 1 via `sub r, 1` or `lea d, [r-1]`) must NOT taint the counter as an untagged heap pointer (`aux.untag`).
+[[nodiscard]] std::vector<AlVal> xav_air_mir_pos_nilm() {
+  return std::vector<AlVal>{
+    al_cons("air-mir-pos-nilm-loop7-spill-sar-string-ref", al_list(
+      al_sym("xa-air-mir-dump"),
+      "pos",
+      nullptr,
+      nullptr,
+      al_list(
+        al_list(
+          "xfn_nilm_pos_1",
+          int64_t{1},
+          int64_t{96},
+          true,
+          al_list(
+            al_list(int64_t{0}, "xfn_nilm_pos_1"),
+            al_list(int64_t{18}, int64_t{5}),
+            al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+            al_list(int64_t{20}, int64_t{1}),
+            al_list(int64_t{18}, int64_t{3}),
+            al_list(int64_t{12}, int64_t{4}, int64_t{16}),
+            al_list(int64_t{1}, int64_t{3}, int64_t{2}),
+            al_list(int64_t{36}, int64_t{7}, int64_t{3}),
+            al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{7}),
+            al_list(int64_t{142}, int64_t{5}, int64_t{-32}, int64_t{7}),
+            al_list(int64_t{4}, int64_t{11}, int64_t{7}),
+            al_list(int64_t{28}, int64_t{11}, int64_t{11}),
+            al_list(int64_t{5}, "s", int64_t{75}),
+            al_list(int64_t{0}, int64_t{76}),
+            al_list(int64_t{15}, int64_t{7}, "xstr_1"),
+            al_list(int64_t{11}, int64_t{7}, int64_t{2}),
+            al_list(int64_t{1}, int64_t{1}, int64_t{11}),
+            al_list(int64_t{34}, int64_t{1}, int64_t{2}),
+            al_list(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-24}),
+            al_list(int64_t{67}, int64_t{0}),
+            al_list(int64_t{34}, int64_t{0}, int64_t{3}),
+            al_list(int64_t{31}, int64_t{0}, int64_t{120}),
+            al_list(int64_t{1}, int64_t{6}, int64_t{0}),
+            al_list(int64_t{9}, "rt_b_string_ref"),
+            al_list(int64_t{1}, int64_t{7}, int64_t{3}),
+            al_list(int64_t{1}, int64_t{6}, int64_t{0}),
+            al_list(int64_t{9}, "rt_str_append2"),
+            al_list(int64_t{2}, int64_t{1}, int64_t{5}, int64_t{-32}),
+            al_list(int64_t{12}, int64_t{1}, int64_t{1}),
+            al_list(int64_t{3}, int64_t{5}, int64_t{-32}, int64_t{1}),
+            al_list(int64_t{1}, int64_t{3}, int64_t{0}),
+            al_list(int64_t{1}, int64_t{11}, int64_t{1}),
+            al_list(int64_t{28}, int64_t{1}, int64_t{1}),
+            al_list(int64_t{5}, "ns", int64_t{76}),
+            al_list(int64_t{0}, int64_t{75}),
+            al_list(int64_t{1}, int64_t{0}, int64_t{3}),
+            al_list(int64_t{150}, int64_t{224}, int64_t{0}),
+            al_list(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+            al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+            al_list(int64_t{19}, int64_t{5}),
+            al_list(int64_t{21})
+          )
+        )
+      )
+    )),
+    al_cons("air-mir-pos-nilm-loop7-reg-lea-sar-string-ref", al_list(
+      al_sym("xa-air-mir-dump"),
+      "pos",
+      nullptr,
+      nullptr,
+      al_list(
+        al_list(
+          "xfn_nilm_pos_2",
+          int64_t{0},
+          int64_t{0},
+          true,
+          al_list(
+            al_list(int64_t{0}, "xfn_nilm_pos_2"),
+            al_list(int64_t{1}, int64_t{0}, int64_t{2}),
+            al_list(int64_t{36}, int64_t{7}, int64_t{3}),
+            al_list(int64_t{4}, int64_t{6}, int64_t{7}),
+            al_list(int64_t{7}, int64_t{75}),
+            al_list(int64_t{0}, int64_t{76}),
+            al_list(int64_t{14}, int64_t{2}, int64_t{6}, int64_t{-1}),
+            al_list(int64_t{1}, int64_t{1}, int64_t{6}),
+            al_list(int64_t{34}, int64_t{1}, int64_t{2}),
+            al_list(int64_t{1}, int64_t{11}, int64_t{7}),
+            al_list(int64_t{67}, int64_t{11}),
+            al_list(int64_t{1}, int64_t{1}, int64_t{11}),
+            al_list(int64_t{34}, int64_t{1}, int64_t{3}),
+            al_list(int64_t{31}, int64_t{1}, int64_t{120}),
+            al_list(int64_t{1}, int64_t{0}, int64_t{1}),
+            al_list(int64_t{1}, int64_t{6}, int64_t{2}),
+            al_list(int64_t{0}, int64_t{75}),
+            al_list(int64_t{28}, int64_t{6}, int64_t{6}),
+            al_list(int64_t{5}, "ns", int64_t{76}),
+            al_list(int64_t{15}, int64_t{7}, "xstr_1"),
+            al_list(int64_t{11}, int64_t{7}, int64_t{2}),
+            al_list(int64_t{1}, int64_t{6}, int64_t{0}),
+            al_list(int64_t{9}, "rt_b_string_ref"),
+            al_list(int64_t{21})
+          )
+        )
+      )
+    )),
+  };
+}
+
+/// Negative MIR fixtures pinning MUST (`fxand`) join soundness for `nilm`/`nilsm` and rejecting constant-7 header loads.
+[[nodiscard]] std::vector<AlVal> xav_air_neg_nilm_cases() {
+  return std::vector<AlVal>{
+    xav_amir_neg(
+      "air-mir-neg-nilm-merge-param-and-7",
+      "xfn_nilm_neg_1",
+      int64_t{2},
+      true,
+      al_list(int64_t{0}, "xfn_nilm_neg_1"),
+      al_list(int64_t{18}, int64_t{5}),
+      al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+      al_list(int64_t{20}, int64_t{2}),
+      al_list(int64_t{18}, int64_t{3}),
+      al_list(int64_t{20}, int64_t{7}),
+      al_list(int64_t{12}, int64_t{4}, int64_t{64}),
+      al_list(int64_t{28}, int64_t{6}, int64_t{6}),
+      al_list(int64_t{5}, "e", int64_t{77}),
+      al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+      al_list(int64_t{0}, int64_t{77}),
+      al_list(int64_t{14}, int64_t{1}, int64_t{7}, int64_t{-1}),
+      al_list(int64_t{34}, int64_t{1}, int64_t{3}),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{1}),
+      al_list(int64_t{9}, "rt_b_cons"),
+      al_list(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+      al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+      al_list(int64_t{19}, int64_t{5}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-nilm-slot-merge-param-and-7",
+      "xfn_nilm_neg_2",
+      int64_t{2},
+      true,
+      al_list(int64_t{0}, "xfn_nilm_neg_2"),
+      al_list(int64_t{18}, int64_t{5}),
+      al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+      al_list(int64_t{20}, int64_t{2}),
+      al_list(int64_t{18}, int64_t{3}),
+      al_list(int64_t{20}, int64_t{7}),
+      al_list(int64_t{12}, int64_t{4}, int64_t{64}),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-32}, int64_t{7}),
+      al_list(int64_t{28}, int64_t{6}, int64_t{6}),
+      al_list(int64_t{5}, "e", int64_t{78}),
+      al_list(int64_t{142}, int64_t{5}, int64_t{-32}, int64_t{7}),
+      al_list(int64_t{0}, int64_t{78}),
+      al_list(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-32}),
+      al_list(int64_t{12}, int64_t{0}, int64_t{1}),
+      al_list(int64_t{34}, int64_t{0}, int64_t{3}),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{0}),
+      al_list(int64_t{9}, "rt_b_cons"),
+      al_list(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+      al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+      al_list(int64_t{19}, int64_t{5}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-nilm-const7-hdr-launder",
+      "xfn_nilm_neg_3",
+      int64_t{2},
+      true,
+      al_list(int64_t{0}, "xfn_nilm_neg_3"),
+      al_list(int64_t{18}, int64_t{5}),
+      al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+      al_list(int64_t{20}, int64_t{2}),
+      al_list(int64_t{18}, int64_t{3}),
+      al_list(int64_t{20}, int64_t{7}),
+      al_list(int64_t{12}, int64_t{4}, int64_t{64}),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{2}, int64_t{1}, int64_t{0}, int64_t{-1}),
+      al_list(int64_t{35}, int64_t{1}, int64_t{8}),
+      al_list(int64_t{12}, int64_t{1}, int64_t{8}),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{1}),
+      al_list(int64_t{9}, "rt_b_cons"),
+      al_list(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+      al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+      al_list(int64_t{19}, int64_t{5}),
+      al_list(int64_t{21})
+    ),
+  };
+}
+
+/// Expected rejection reasons for `xav-air-neg-nilm-cases`.
+[[nodiscard]] XaiStrPairList xav_air_neg_nilm_expected() {
+  return al_list(
+    al_cons("air-mir-neg-nilm-merge-param-and-7", "xfn_nilm_neg_1@14: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+    al_cons("air-mir-neg-nilm-slot-merge-param-and-7", "xfn_nilm_neg_2@16: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+    al_cons("air-mir-neg-nilm-const7-hdr-launder", "xfn_nilm_neg_3@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons")
   );
 }
 

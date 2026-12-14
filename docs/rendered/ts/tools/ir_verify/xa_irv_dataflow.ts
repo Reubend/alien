@@ -2985,7 +2985,7 @@ function xavUpdateVkindAlu(ins: readonly unknown[], prevIns: unknown, prevVk: bi
     }
     case 103n:
     {
-      return [xavVkSet(xavVkSet(xavVkSet(xavVkSet(vk, 0n, 2n), 1n, 2n), 2n, 2n), 3n, 2n), rslots, (nfx & 65520n)];
+      return [xavVkSet(xavVkSet(xavVkSet(xavVkSet(vk, 0n, 2n), 1n, 2n), 2n, 2n), 3n, 2n), rslots, (nfx & (15n ^ -1n))];
     }
     default:
     {

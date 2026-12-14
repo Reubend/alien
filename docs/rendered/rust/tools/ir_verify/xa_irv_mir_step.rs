@@ -189,7 +189,7 @@ pub fn xav_amir_mk_stf(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, sw: i64, l2b
         } else {
             xav_amir_pack_aux((aux & keep), ((aux >> 16) & keep), ((aux >> 32) & keep))
         };
-        let nfx1 = (if (m == 0) { nfx } else { (nfx & keep) });
+        let nfx1 = (if (m == 0) { nfx } else { xav_nfx_clr_mask(nfx, m) });
         let cd1 = (if (m == 0) { cd_2 } else { xav_cd_clr_ptr60(cd_2, m) });
         let (ub1, um1) = (if ((sw & 4294967296) == 0) { (ubnds, um) } else { xav_ubnd_step_inst(ins, ubnds, um) });
         let (a, b, cm, ce) = if ((sw & 8589934592) == 0) {
@@ -1611,7 +1611,11 @@ fn xav_amir_step_push_pop(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: 
             } else {
                 rslots
             };
-            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, nrsp, nslots, nfl, am1, b1, vk, nrslots, soffs2, aux1, nfx, fpm1, ubnds, um, cd1), None)
+            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, nrsp, nslots, nfl, am1, b1, vk, nrslots, soffs2, aux1, if (al_truthy(&(framed)) && (poff <= -16)) {
+                xav_nilsm_put(nfx, poff, (if (!al_truthy(&(is_pro_save))) { xav_nilm_p(nfx, r) } else { None }))
+            } else {
+                nfx
+            }, fpm1, ubnds, um, cd1), None)
         }
     } else if (op == 20) {
         let imm = xav_i1(ins);
@@ -1637,7 +1641,7 @@ fn xav_amir_step_push_pop(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: 
             } else {
                 rslots
             };
-            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, nrsp, nslots, nfl, am1, b1, vk, nrslots, soffs1, aux1, nfx, fpm1, ubnds, um, cd1), None)
+            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, nrsp, nslots, nfl, am1, b1, vk, nrslots, soffs1, aux1, (if (al_truthy(&(framed)) && (poff <= -16)) { xav_nilsm_put(nfx, poff, None) } else { nfx }), fpm1, ubnds, um, cd1), None)
         }
     } else if (op == 19) {
         let r = xav_i1(ins);
@@ -1688,15 +1692,7 @@ fn xav_amir_step_push_pop(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: 
             } else {
                 3
             } } else { (if (!rtag.is_none()) { 2 } else { 3 }) }) }) }) });
-            let nnfx = xav_nfx_put(
-                nfx,
-                r,
-                if al_truthy(&(framed)) {
-                    ((!(r == 5)) && ((poff <= -16) && (al_eq(rtag, sym("nfx")) || al_eq(rtag, sym("nfx-nil")))))
-                } else {
-                    None
-                }
-            );
+            let nnfx = xav_nilm_step_pop(nfx, r, framed, poff, rtag);
             (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, nrsp, nslots, nfl, am1, b1, xav_vk_set(vk, r, pop_vk), nrslots, nsoffs, aux1, nnfx, (if (r == 5) { xav_amir_nhr_teardown_fpm(fpm1) } else { fpm1 }), ubnds, um, cd1), None)
         }
     } else {
@@ -1727,7 +1723,7 @@ fn xav_amir_step_rsp(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: Strin
         if (!(al_truthy(&(framed)) && al_truthy(&(rbp_saved)))) {
             (None, st, concat(fn_name, "@", idx.to_string(), ": illegal mov rsp, rbp"))
         } else {
-            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, -8, nslots, xav_flag_set(xav_flag_clr(f4, 2619), 32768), am1, b1, vk, 0, None, aux1, nfx, xav_amir_nhr_teardown_fpm(fpm1), ubnds, um, cd1), None)
+            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, -8, nslots, xav_flag_set(xav_flag_clr(f4, 2619), 32768), am1, b1, vk, 0, None, aux1, (nfx & 4294967295), xav_amir_nhr_teardown_fpm(fpm1), ubnds, um, cd1), None)
         }
     } else if ((op == 12) && (xav_i1(ins) == 4)) {
         let k = xav_i2(ins);
@@ -1747,7 +1743,11 @@ fn xav_amir_step_rsp(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: Strin
             } else {
                 nrslots0
             };
-            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, nrsp, nslots, xav_flag_clr(f4, 512), am1, b1, vk, nrslots, soffs1, aux1, nfx, fpm1, ubnds, um, cd1), None)
+            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, nrsp, nslots, xav_flag_clr(f4, 512), am1, b1, vk, nrslots, soffs1, aux1, if al_truthy(&(framed)) {
+                xav_nilsm_clr_range(nfx, al_wrap((nrsp + 8)), al_wrap((rsp + 8)))
+            } else {
+                nfx
+            }, fpm1, ubnds, um, cd1), None)
         }
     } else if ((op == 11) && (xav_i1(ins) == 4)) {
         let k = xav_i2(ins);
@@ -1775,7 +1775,11 @@ fn xav_amir_step_rsp(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: Strin
                 })))) {
             (None, st, concat(fn_name, "@", idx.to_string(), ": invalid add rsp, ", k.to_string()))
         } else {
-            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, nrsp, nslots, xav_flag_clr(f4, 512), am1, b1, vk, rslots, soffs1, aux1, nfx, fpm1, ubnds, um, cd1), None)
+            (true, xav_amir_mk_stf(ins, prev_ins, st, sw, l2b, code_lbls, nrsp, nslots, xav_flag_clr(f4, 512), am1, b1, vk, rslots, soffs1, aux1, if al_truthy(&(framed)) {
+                xav_nilsm_clr_range(nfx, al_wrap((rsp + 8)), al_wrap((nrsp + 8)))
+            } else {
+                nfx
+            }, fpm1, ubnds, um, cd1), None)
         }
     } else {
         None
@@ -1867,7 +1871,7 @@ fn xav_amir_call_post_st(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: S
         }
     };
     let naux = xav_amir_pack_aux(0, naux_fx, 0);
-    let nnfx0 = (nfx & keep);
+    let nnfx0 = xav_nfx_clr_mask(nfx, (wcall | (if al_truthy(&(writes_rax)) { 1 } else { 0 })));
     let nnfx = (if al_truthy(&(writes_rax)) { xav_nfx_put(nnfx0, 0, xav_rt_nonfx_ret_p(tgt)) } else { nnfx0 });
     let nfpm0 = if al_truthy(&(xav_fpm_bare_p(fpm))) {
         fpm
@@ -2239,7 +2243,11 @@ fn xav_amir_step_ctl(ins: Vec<Val>, prev_ins: Val, prev_vk: i64, prev_aux: i64, 
             let d = xav_i2(ins);
             let s = xav_i3(ins);
             let nvk = xav_vk_set(vk, d, 1);
-            let nnfx = xav_nfx_put(nfx, d, al_or(xav_nfx_p(nfx, d), || xav_nfx_p(nfx, s)));
+            let nnfx = xav_nilm_put(
+                xav_nfx_put(nfx, d, al_or(xav_nfx_p(nfx, d), || xav_nfx_p(nfx, s))),
+                d,
+                (if al_truthy(&(xav_nilm_p(nfx, d))) { xav_nilm_p(nfx, s) } else { None })
+            );
             let cf0 = xav_fpm_del_reg(fpm1, d);
             let cf1 = (if ((fpm.len() > 0) && fpm.contains_key(s)) { map_put(cf0, d, sym("raw")) } else { cf0 });
             let cf2 = if ((fpm.len() > 0) && fpm.contains_key(al_wrap((s + 16)))) {
@@ -2285,7 +2293,8 @@ fn xav_amir_step_ctl(ins: Vec<Val>, prev_ins: Val, prev_vk: i64, prev_aux: i64, 
             };
             let ldst = (if al_truthy(&(raw_ld)) { xav_amir_load_dst(ins) } else { -1 });
             let nvk = (if al_truthy(&(raw_ld)) { xav_vk_set(nvk0, ldst, 2) } else { nvk0 });
-            let nnfx = (if al_truthy(&(raw_ld)) { xav_nfx_clr(nnfx0, ldst) } else { nnfx0 });
+            let nnfx1 = xav_amir_step_nilm(ins, st, wmask, nnfx0);
+            let nnfx = (if al_truthy(&(raw_ld)) { xav_nilm_put(xav_nfx_clr(nnfx1, ldst), ldst, None) } else { nnfx1 });
             let ncd = (if al_truthy(&(raw_ld)) { xav_cd_clr_ptr60(cd1, xav_bitm(ldst)) } else { cd1 });
             (true, xav_amir_mk_stf(ins, prev_ins, st, (sw & -17179869185), l2b, code_lbls, rsp, nslots, nfl, am1, b1, nvk, nrslots, soffs1, aux1, nnfx, fpm1, ubnds, um, ncd), None)
         }
@@ -3226,7 +3235,15 @@ pub fn xav_amir_make_edges_fx(succs: XaiIntList, st: XaiAmirSt, fall_blk: i64, f
                 } else {
                     aux
                 };
-                let nnfx = (if al_truthy(&(do_fx)) { (al_at(st, 9) & nfxm) } else { al_at(st, 9) });
+                let nnfx0 = (if al_truthy(&(do_fx)) { xav_nfx_clr_mask(al_at(st, 9), fvm) } else { al_at(st, 9) });
+                let nnfx = if (al_truthy(&(do_fx1)) &&
+                        (!(fvm == 0)) &&
+                        (!fx_slot.is_none()) &&
+                        al_truthy(&(xav_flag_pm(fl0, 1)))) {
+                    xav_nilsm_clr_slots((if pairp(fx_slot) { fx_slot } else { vec![fx_slot] }), nnfx0)
+                } else {
+                    nnfx0
+                };
                 let nvk = (if al_truthy(&(do_fx)) { xav_vk_fx_mask_loop(al_at(st, 5), fvm, 0) } else { al_at(st, 5) });
                 let nrs = if (al_truthy(&(do_fx1)) &&
                         (!(fvm == 0)) &&
@@ -3303,7 +3320,7 @@ fn xav_amir_clear_nonnil_edges(edges: XaiEdgeList, nn_blk: i64, r: i64, acc: Xai
                     al_at(st, 6),
                     al_at(st, 7),
                     al_at(st, 8),
-                    xav_nfx_clr(nfx, r),
+                    xav_nilm_put(xav_nfx_clr(nfx, r), r, None),
                     al_at(st, 10),
                     al_at(st, 11),
                     al_at(st, 12),

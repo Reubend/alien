@@ -4445,15 +4445,20 @@ fn xa_be_x64_up_dead_rbp_st_p(off: Val, xs: Val, fuel: i64) -> Val {
     }
 }
 
-/// Filter `kslot-m` across a direct call, keeping only `[rbp-8]` frame counts and nil (`7`) GC-slot constants.
+/// Filter `kslot-m` across a direct call, keeping `[rbp-8]` frame counts and only nil (`7`) GC-slot constants
+/// inside the active GC window `[rbp - 8*(c+1) .. rbp - 16]` (slots below `c` are unscanned across GC calls and
+/// must retain post-call nil-fills before a later `(142 5 -8 c')` raises `[rbp-8]`).
 // local
-fn xa_be_x64_up_keep_call_ks(ks: Val, acc: Val) -> Val {
+fn xa_be_x64_up_keep_call_ks(ks: Val, gc_lo: Val, acc: Val) -> Val {
     if ks.is_none() {
         acc
-    } else if ((head(head(ks)) == -8) || (tail(head(ks)) == 7)) {
-        xa_be_x64_up_keep_call_ks(tail(ks), cons(head(ks), acc))
+    } else if al_truthy(&({
+        let off = head(head(ks));
+        ((off == -8) || ((gc_lo < 0) && ((off >= gc_lo) && (tail(head(ks)) == 7))))
+    })) {
+        xa_be_x64_up_keep_call_ks(tail(ks), gc_lo, cons(head(ks), acc))
     } else {
-        xa_be_x64_up_keep_call_ks(tail(ks), acc)
+        xa_be_x64_up_keep_call_ks(tail(ks), gc_lo, acc)
     }
 }
 
@@ -4538,7 +4543,9 @@ fn xa_be_x64_up_next_ks(ins: Val, op: Val, smin: Val, ks: Val, acc: Val) -> Val 
         if ks.is_none() {
             None
         } else {
-            xa_be_x64_up_keep_call_ks(ks, None)
+            let c = xa_air_ra_alist_get_int(-8, ks);
+            let gc_lo = (if (numberp(c) && (c >= 0) && (c <= 65535)) { al_wrap((-8 * al_wrap((c + 1)))) } else { 0 });
+            xa_be_x64_up_keep_call_ks(ks, gc_lo, None)
         }
     } else if ((op == 20) && pairp(acc) && (head(acc) == vec![1, 5, 4])) {
         vec![cons(-8, nth(1, ins))]

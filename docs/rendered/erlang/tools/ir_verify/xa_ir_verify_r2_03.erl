@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 33 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 47 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_amir_fixed_adr_mask/1, xav_amir_nfx_ptr_p/3, xav_amir_adr_store_range/3, xav_amir_adr_store_range_all/3, xav_amir_vk_partial_mr/11, xav_amir_rmw_rslots/9, xav_amir_vk_lea_borrowed_r12/7]).
+-export([xav_nilsm_p/2, xav_nilm_put/3, xav_nilsm_put/3, xav_nilsm_clr_range/3, xav_nilsm_clr_slots/2, xav_nfx_clr_mask/2, xav_nfx_merge/2, xav_nilm_step_pop/5, xav_amir_step_nilm/4, xav_amir_fixed_adr_mask/1, xav_amir_nfx_ptr_p/3, xav_amir_adr_store_range/3, xav_amir_adr_store_range_all/3, xav_amir_vk_partial_mr/11, xav_amir_rmw_rslots/9, xav_amir_vk_lea_borrowed_r12/7, xav_air_mir_pos_nilm/0, xav_air_neg_nilm_cases/0, xav_air_neg_nilm_expected/0]).
 
 %% Helper for AIR negative MIR cases: wraps insts in (xa-air-mir-dump "neg" nil nil ((fn-lbl meta-ngc 80 t insts)))
 % @macro
@@ -47,6 +47,216 @@ xav_cd_clr_adr(Cd, Mask) ->
 % @macro
 xav_cd_clr_ptr60(Cd, Mask) ->
     [fxand, Cd, [fxxor, [fxshl, Mask, 37], -1]].
+
+%% True when GPR `r` is proven on every path to hold the exact 64-bit constant 7 (`nil` / raw integer 7, never a heap
+%% pointer), stored in bits 16..31 of slot-9 `nfx` (joined by `fxand` at CFG merges).
+% @macro
+xav_nilm_p(Nfx, R) ->
+    ['not', ['fx=', [fxand, [fxshr, Nfx, 16], ['xav-bitm', R]], 0]].
+
+%% Packed slot-9 (`nfx`) bit for aligned frame slot `roff` in `[-232..-16]` (slots 0..27 in bits 32..59), else 0.
+% local
+% -spec xav_nilsm_bit(integer()) -> integer().
+xav_nilsm_bit(Roff) ->
+    case (((Roff band 7) =:= 0) andalso (Roff =< -16) andalso (Roff >= -232)) of
+        true -> al_wrap((1 bsl (al_wrap((32 + (al_wrap((-16 - Roff)) bsr 3))) band 63)));
+        false -> 0
+    end.
+
+%% True when aligned frame slot `[rbp + roff]` is proven on every path to hold exact constant 7 (`nilsm` bits 32..59).
+% -spec xav_nilsm_p(integer(), integer()) -> boolean().
+xav_nilsm_p(Nfx, Roff) ->
+    B = xav_nilsm_bit(Roff),
+    ((not (B =:= 0)) andalso (not ((Nfx band B) =:= 0))).
+
+%% Set or clear GPR `r`'s MUST-constant-7 bit (bits 16..31) in `nfx`, never marking rsp (4) or rbp (5).
+% -spec xav_nilm_put(integer(), integer(), boolean()) -> integer().
+xav_nilm_put(Nfx, R, Flag) ->
+    B = al_wrap((xav_bitm(R) bsl 16)),
+    case (al_truthy(Flag) andalso (not (R =:= 4)) andalso (not (R =:= 5))) of
+        true -> (Nfx bor B);
+        false -> (Nfx band (B bxor -1))
+    end.
+
+%% Set or clear aligned frame slot `roff`'s MUST-constant-7 bit (bits 32..59) in `nfx`.
+% -spec xav_nilsm_put(integer(), integer(), boolean()) -> integer().
+xav_nilsm_put(Nfx, Roff, Flag) ->
+    B = xav_nilsm_bit(Roff),
+    case (B =:= 0) of
+        true -> Nfx;
+        false -> case al_truthy(Flag) of
+            true -> (Nfx bor B);
+            false -> (Nfx band (B bxor -1))
+        end
+    end.
+
+%% Tail-recursive loop clearing `nilsm` bits for aligned frame slots `o` in `[o, hi)` up to `-16`.
+% local
+% -spec xav_nilsm_clr_range_loop(integer(), integer(), integer()) -> integer().
+xav_nilsm_clr_range_loop(Nfx, O, Hi) ->
+    case ((O >= Hi) orelse (O > -16)) of
+        true -> Nfx;
+        false -> xav_nilsm_clr_range_loop((Nfx band (xav_nilsm_bit(O) bxor -1)), al_wrap((O + 8)), Hi)
+    end.
+
+%% Clear every `nilsm` bit whose 8-byte frame slot `[off, off+8)` overlaps `[lo, hi)`.
+% -spec xav_nilsm_clr_range(integer(), integer(), integer()) -> integer().
+xav_nilsm_clr_range(Nfx, Lo, Hi) ->
+    case (((Nfx bsr 32) =:= 0) orelse (Lo >= Hi) orelse (Lo >= -8) orelse (Hi =< -232)) of
+        true -> Nfx;
+        false ->
+            O0 = xav_align_down_8(Lo),
+            xav_nilsm_clr_range_loop(
+                Nfx,
+                case (O0 < -232) of
+                    true -> -232;
+                    false -> O0
+                end,
+                Hi
+            )
+    end.
+
+%% Clear `nilsm` bits for each rbp-relative offset in `slots` (used when a fixnum-guard refines a frame slot to `'fx`).
+% -spec xav_nilsm_clr_slots(xai_int_list(), integer()) -> integer().
+xav_nilsm_clr_slots(Slots, Nfx) ->
+    case ((Slots =:= nil orelse Slots =:= []) orelse ((Nfx bsr 32) =:= 0)) of
+        true -> Nfx;
+        false -> xav_nilsm_clr_slots(al_cdr(Slots), xav_nilsm_put(Nfx, al_car(Slots), nil))
+    end.
+
+%% Clear both MAY-`nfx` (bits 0..15) and MUST-`nilm` (bits 16..31) for GPR mask `m`, preserving frame `nilsm` (bits 32..59).
+% -spec xav_nfx_clr_mask(integer(), integer()) -> integer().
+xav_nfx_clr_mask(Nfx, M) ->
+    M16 = (M band 65535),
+    (Nfx band ((M16 bor al_wrap((M16 bsl 16))) bxor -1)).
+
+%% Join two packed slot-9 `nfx` words at a CFG merge: MAY `nfx` (0..15) unites (`fxor`), MUST `nilm`/`nilsm` (16..59) intersects (`fxand`).
+% -spec xav_nfx_merge(integer(), integer()) -> integer().
+xav_nfx_merge(A, B) ->
+    (((A band 65535) bor (B band 65535)) bor ((A band B) band -65536)).
+
+%% Update packed slot-9 `nfx` across `pop r` (19): copies `nilsm[poff]` into `nilm[r]` and clears `nilsm[poff]` (or all `nilsm` on `pop rbp`).
+% -spec xav_nilm_step_pop(integer(), integer(), boolean(), integer(), any()) -> integer().
+xav_nilm_step_pop(Nfx, R, Framed, Poff, Rtag) ->
+    N0 = xav_nfx_put(
+        Nfx,
+        R,
+        case al_truthy(Framed) of
+            true ->
+                ((not (R =:= 5)) andalso (Poff =< -16) andalso ((Rtag =:= nfx) orelse (Rtag =:= 'nfx-nil')));
+            false -> nil
+        end
+    ),
+    case (R =:= 5) of
+        true -> (N0 band 4294967295);
+        false ->
+            xav_nilsm_put(
+                xav_nilm_put(
+                    N0,
+                    R,
+                    case al_truthy(Framed) of
+                        true ->
+                            case (Poff =< -16) of true -> xav_nilsm_p(Nfx, Poff); false -> nil end;
+                        false -> nil
+                    end
+                ),
+                Poff,
+                nil
+            )
+    end.
+
+%% Update MUST-constant-7 (`nilm` 16..31, `nilsm` 32..59) in slot-9 `nfx` across one non-call MIR instruction.
+%% Fails closed: every GPR write in `wmask` clears `nilm`, every unmodeled/raw-base/SIB/rep store clears `nilsm`, and
+%% only exact immediate-7 writes (`mov r, 7`, `mov qword [rbp+off], 7`) seed new bits.
+% -spec xav_amir_step_nilm(list(), xai_amir_st(), integer(), integer()) -> integer().
+xav_amir_step_nilm(Ins, St, Wmask, Nfx0) ->
+    Op = al_car(Ins),
+    Old = al_at(St, 9),
+    case (((Old bsr 16) =:= 0) andalso
+        (not ((Op =:= 4) andalso (xav_i2(Ins) =:= 7))) andalso
+        (not ((Op =:= 142) andalso (xav_i3(Ins) =:= 7)))) of
+        true -> (Nfx0 band 65535);
+        false ->
+            Rsp = al_at(St, 0),
+            Framed = xav_flag_pm(al_at(St, 2), 1),
+            Fpm = al_at(St, 10),
+            Base = ((Nfx0 band 65535) bor (Old band ((65535 bor al_wrap(((Wmask band 65535) bsl 16))) bxor -1))),
+            case Op of
+                4 -> case (xav_i2(Ins) =:= 7) of
+                    true -> xav_nilm_put(Base, xav_i1(Ins), true);
+                    false -> Base
+                end;
+                1 -> xav_nilm_put(Base, xav_i1(Ins), xav_nilm_p(Old, xav_i2(Ins)));
+                2 -> Be = xav_fp_base_ea(xav_i2(Ins), Rsp, Framed, Fpm),
+                case (al_truthy(Framed) andalso is_number(Be)) of
+                    true -> xav_nilm_put(Base, xav_i1(Ins), xav_nilsm_p(Old, al_wrap((al_wrap((Be + xav_i3(Ins))) + 8))));
+                    false -> Base
+                end;
+                AlCase_1 when AlCase_1 =:= 3; AlCase_1 =:= 142 -> Be_1 = xav_fp_base_ea(xav_i1(Ins), Rsp, Framed, Fpm),
+                case ((Be_1 =:= raw) orelse
+                    ((not al_truthy(Framed)) andalso (not (Be_1 =:= nil orelse Be_1 =:= [])))) of
+                    true -> (Base band 4294967295);
+                    false -> case (al_truthy(Framed) andalso is_number(Be_1)) of
+                        true -> Roff = al_wrap((al_wrap((Be_1 + xav_i2(Ins))) + 8)),
+                        case (not (xav_nilsm_bit(Roff) =:= 0)) of
+                            true ->
+                                xav_nilsm_put(
+                                    Base,
+                                    Roff,
+                                    case (Op =:= 142) of
+                                        true -> (xav_i3(Ins) =:= 7);
+                                        false -> xav_nilm_p(Old, xav_i3(Ins))
+                                    end
+                                );
+                            false -> xav_nilsm_clr_range(Base, Roff, al_wrap((Roff + 8)))
+                        end;
+                        false -> Base
+                    end
+                end;
+                76 -> xav_nilm_put(
+                    Base,
+                    xav_i2(Ins),
+                    case al_truthy(xav_nilm_p(Old, xav_i2(Ins))) of
+                        true ->
+                            xav_nilm_p(Old, xav_i3(Ins));
+                        false -> nil
+                    end
+                );
+                AlCase_2 when AlCase_2 =:= 11; AlCase_2 =:= 12; AlCase_2 =:= 32; AlCase_2 =:= 33 -> case (xav_i2(Ins) =:= 0) of
+                    true -> xav_nilm_put(Base, xav_i1(Ins), xav_nilm_p(Old, xav_i1(Ins)));
+                    false -> Base
+                end;
+                AlCase_3 when AlCase_3 =:= 34; AlCase_3 =:= 35; AlCase_3 =:= 36 -> case (case (Op =:= 34) of
+                    true -> (xav_i2(Ins) band 63);
+                    false -> xav_i2(Ins)
+                end =:= 0) of
+                    true -> xav_nilm_put(Base, xav_i1(Ins), xav_nilm_p(Old, xav_i1(Ins)));
+                    false -> Base
+                end;
+                14 -> case (xav_i3(Ins) =:= 0) of
+                    true -> xav_nilm_put(Base, xav_i1(Ins), xav_nilm_p(Old, xav_i2(Ins)));
+                    false -> Base
+                end;
+                AlCase_4 when AlCase_4 =:= 63; AlCase_4 =:= 64 -> (Base band 4294967295);
+                _ -> {values, Mkind, Mb, Md, Mw} = xav_amir_mem_info(Ins),
+                case (Mkind =:= 7) of
+                    true -> (Base band 4294967295);
+                    false -> case ((Mkind =:= 4) orelse (Mkind =:= 5)) of
+                        true -> Be_2 = xav_fp_base_ea(Mb, Rsp, Framed, Fpm),
+                        case ((Be_2 =:= raw) orelse
+                            ((not al_truthy(Framed)) andalso (not (Be_2 =:= nil orelse Be_2 =:= [])))) of
+                            true -> (Base band 4294967295);
+                            false -> case (al_truthy(Framed) andalso is_number(Be_2)) of
+                                true -> Roff_1 = al_wrap((al_wrap((Be_2 + Md)) + 8)),
+                                xav_nilsm_clr_range(Base, Roff_1, al_wrap((Roff_1 + Mw)));
+                                false -> Base
+                            end
+                        end;
+                        false -> Base
+                    end
+                end
+            end
+    end.
 
 %% Bitmask of always-address registers: rsp(16) + rbp(32) = 48, plus r12(4096) when not saved in a no-heap-regs frame
 %% (`fpm` key 39 bit 0) and r13(8192) when not saved (`fpm` key 39 bit 1). Saving r12/r13 seeds their bit into `cd.adr`
@@ -2317,6 +2527,146 @@ xav_air_negative_tests_r75_low2() ->
         )
     ].
 
+%% Positive MIR fixtures for MUST-constant-7 (`nilm`/`nilsm`): unboxed `-O2` loops starting at raw i64 7 (decremented
+%% by 1 via `sub r, 1` or `lea d, [r-1]`) must NOT taint the counter as an untagged heap pointer (`aux.untag`).
+% -spec xav_air_mir_pos_nilm() -> list().
+xav_air_mir_pos_nilm() ->
+    [
+        ["air-mir-pos-nilm-loop7-spill-sar-string-ref" | [
+            'xa-air-mir-dump',
+            "pos",
+            nil,
+            nil,
+            [
+                [
+                    "xfn_nilm_pos_1",
+                    1,
+                    96,
+                    true,
+                    [
+                        [0, "xfn_nilm_pos_1"],
+                        [18, 5],
+                        [1, 5, 4],
+                        [20, 1],
+                        [18, 3],
+                        [12, 4, 16],
+                        [1, 3, 2],
+                        [36, 7, 3],
+                        [3, 5, -24, 7],
+                        [142, 5, -32, 7],
+                        [4, 11, 7],
+                        [28, 11, 11],
+                        [5, "s", 75],
+                        [0, 76],
+                        [15, 7, "xstr_1"],
+                        [11, 7, 2],
+                        [1, 1, 11],
+                        [34, 1, 2],
+                        [2, 0, 5, -24],
+                        [67, 0],
+                        [34, 0, 3],
+                        [31, 0, 120],
+                        [1, 6, 0],
+                        [9, "rt_b_string_ref"],
+                        [1, 7, 3],
+                        [1, 6, 0],
+                        [9, "rt_str_append2"],
+                        [2, 1, 5, -32],
+                        [12, 1, 1],
+                        [3, 5, -32, 1],
+                        [1, 3, 0],
+                        [1, 11, 1],
+                        [28, 1, 1],
+                        [5, "ns", 76],
+                        [0, 75],
+                        [1, 0, 3],
+                        [150, 224, 0],
+                        [2, 3, 5, -16],
+                        [1, 4, 5],
+                        [19, 5],
+                        [21]
+                    ]
+                ]
+            ]
+        ]],
+        ["air-mir-pos-nilm-loop7-reg-lea-sar-string-ref" | [
+            'xa-air-mir-dump',
+            "pos",
+            nil,
+            nil,
+            [
+                [
+                    "xfn_nilm_pos_2",
+                    0,
+                    0,
+                    true,
+                    [
+                        [0, "xfn_nilm_pos_2"],
+                        [1, 0, 2],
+                        [36, 7, 3],
+                        [4, 6, 7],
+                        [7, 75],
+                        [0, 76],
+                        [14, 2, 6, -1],
+                        [1, 1, 6],
+                        [34, 1, 2],
+                        [1, 11, 7],
+                        [67, 11],
+                        [1, 1, 11],
+                        [34, 1, 3],
+                        [31, 1, 120],
+                        [1, 0, 1],
+                        [1, 6, 2],
+                        [0, 75],
+                        [28, 6, 6],
+                        [5, "ns", 76],
+                        [15, 7, "xstr_1"],
+                        [11, 7, 2],
+                        [1, 6, 0],
+                        [9, "rt_b_string_ref"],
+                        [21]
+                    ]
+                ]
+            ]
+        ]]
+    ].
+
+%% Negative MIR fixtures pinning MUST (`fxand`) join soundness for `nilm`/`nilsm` and rejecting constant-7 header loads.
+% -spec xav_air_neg_nilm_cases() -> list().
+xav_air_neg_nilm_cases() ->
+    [
+        xav_amir_neg(
+            "air-mir-neg-nilm-merge-param-and-7",
+            "xfn_nilm_neg_1",
+            2,
+            true,
+            [[0, "xfn_nilm_neg_1"], [18, 5], [1, 5, 4], [20, 2], [18, 3], [20, 7], [12, 4, 64], [28, 6, 6], [5, "e", 77], [4, 7, 7], [0, 77], [14, 1, 7, -1], [34, 1, 3], [3, 5, -24, 1], [9, "rt_b_cons"], [2, 3, 5, -16], [1, 4, 5], [19, 5], [21]]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-nilm-slot-merge-param-and-7",
+            "xfn_nilm_neg_2",
+            2,
+            true,
+            [[0, "xfn_nilm_neg_2"], [18, 5], [1, 5, 4], [20, 2], [18, 3], [20, 7], [12, 4, 64], [3, 5, -32, 7], [28, 6, 6], [5, "e", 78], [142, 5, -32, 7], [0, 78], [2, 0, 5, -32], [12, 0, 1], [34, 0, 3], [3, 5, -24, 0], [9, "rt_b_cons"], [2, 3, 5, -16], [1, 4, 5], [19, 5], [21]]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-nilm-const7-hdr-launder",
+            "xfn_nilm_neg_3",
+            2,
+            true,
+            [[0, "xfn_nilm_neg_3"], [18, 5], [1, 5, 4], [20, 2], [18, 3], [20, 7], [12, 4, 64], [4, 0, 7], [2, 1, 0, -1], [35, 1, 8], [12, 1, 8], [3, 5, -24, 1], [9, "rt_b_cons"], [2, 3, 5, -16], [1, 4, 5], [19, 5], [21]]
+        )
+    ].
+
+%% Expected rejection reasons for `xav-air-neg-nilm-cases`.
+% -spec xav_air_neg_nilm_expected() -> xai_str_pair_list().
+xav_air_neg_nilm_expected() ->
+    [
+        al_cons("air-mir-neg-nilm-merge-param-and-7", "xfn_nilm_neg_1@14: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+        al_cons("air-mir-neg-nilm-slot-merge-param-and-7", "xfn_nilm_neg_2@16: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+        al_cons("air-mir-neg-nilm-const7-hdr-launder", "xfn_nilm_neg_3@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons")
+    ].
+
 %% Alien semantics helpers
 
 al_truthy(nil) -> false;
@@ -2342,6 +2692,9 @@ al_map_get_or(M, K, D) when is_map(M) ->
         error -> D
     end;
 al_map_get_or(_, _, _) -> erlang:error(badarg).
+
+al_cons(H, nil) -> [H];
+al_cons(H, T) -> [H | T].
 
 al_car([H | _]) -> H;
 al_car(_) -> nil.

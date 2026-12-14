@@ -2297,7 +2297,7 @@ private func xavUpdateVkindAlu(_ ins: [Any], _ prevIns: Any?, _ prevVk: Int64, _
     case 104:
         return (xavVkSet(xavVkSet(vk, 0, 2), 2, 2), rslots, xavNfxClr(xavNfxClr(nfx, 0), 2))
     case 103:
-        return (xavVkSet(xavVkSet(xavVkSet(xavVkSet(vk, 0, 2), 1, 2), 2, 2), 3, 2), rslots, nfx & 65520)
+        return (xavVkSet(xavVkSet(xavVkSet(xavVkSet(vk, 0, 2), 1, 2), 2, 2), 3, 2), rslots, nfx & (15 ^ -1))
     default:
         return (vk, rslots, nfx)
     }

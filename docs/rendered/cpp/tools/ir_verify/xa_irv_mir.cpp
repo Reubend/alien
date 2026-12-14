@@ -2805,7 +2805,8 @@ template <typename V = AlVal>
 ///   7: saved-offs    (nil when empty, or 5-element i64 vec [o3 o12 o13 o14 o15], 0 = absent)
 ///   8: aux           (60-bit packed provenance masks: bits 0..15 = hdr-mask, bits 16..31 = fx-mask, bits 32..47 = untag-mask,
 ///                     bits 48..59 = dec-mask of rax..r11, xav-amir-dec-has-p)
-///   9: nfx           (16-bit mask of GPRs holding known non-fixnum tagged values: nil=7, pointers, symbols)
+///   9: nfx           (60-bit packed word: bits 0..15 MAY non-fixnum GPR mask [fxor], bits 16..31 MUST constant-7 GPR
+///                     mask `nilm` [fxand], bits 32..59 MUST constant-7 frame-slot mask `nilsm` [-16..-232] [fxand])
 ///  10: fp-map        (HAMT map of GPR -> entry_rsp-relative i64 offset or 'raw for rbp/rsp-derived pointer copies;
 ///                     keys 16..31 hold the catch-record provenance of GPR key-16, see xav-fpm-tc-kind; keys 32..34
 ///                     the catch-chain facts, xav-fpm-drop-catch-facts; key 35 the catch stack, xav-amir-cstack-step;
@@ -2942,8 +2943,8 @@ template <typename V = AlVal>
 
 /// Check whether register `r` is a valid tagged heap-object pointer base for header untagging: tagged (1) or any (3)
 /// kind (raw-classified non-heap words, see xav-amir-raw-load-p, never qualify) and not a stack, nursery or limit
-/// register, a fresh allocation, a proven fixnum, a loaded header word or an already-untagged header pointer (R2-03).
-[[nodiscard]] bool xav_amir_tag_ptr_base_p(int64_t r, int64_t vk, int64_t amask, int64_t aux) {
+/// register, a fresh allocation, a proven fixnum, a proven constant 7 (`nilm`), a loaded header word or an already-untagged header pointer (R2-03).
+[[nodiscard]] bool xav_amir_tag_ptr_base_p(int64_t r, int64_t vk, int64_t amask, int64_t aux, int64_t nfx) {
   const auto k = xav_vk_get(vk, r);
   return ((!(r == int64_t{4})) &&
     (!(r == int64_t{5})) &&
@@ -2953,7 +2954,8 @@ template <typename V = AlVal>
     ((k == int64_t{1}) || (k == int64_t{3})) &&
     (!(xav_amir_hdr_has_p(aux, r))) &&
     (!(xav_amir_untag_has_p(aux, r))) &&
-    (!(xav_amir_fx_has_p(aux, r))));
+    (!(xav_amir_fx_has_p(aux, r))) &&
+    (!(al_truthy(xav_nilm_p(nfx, r)))));
 }
 
 /// Update packed header-word (`hdr`), proven-fixnum (`fx`), untagged header-pointer (`untag`), and decoded-fixnum (`dec`,
@@ -2975,7 +2977,7 @@ template <typename V = AlVal>
       ((xav_i3(ins) == int64_t{-5}) ||
         (xav_i3(ins) == int64_t{-2}) ||
         (xav_i3(ins) == int64_t{-1})) &&
-      xav_amir_tag_ptr_base_p(xav_i2(ins), vk, amask, aux)) {
+      xav_amir_tag_ptr_base_p(xav_i2(ins), vk, amask, aux, nfx)) {
       return (h0 | xav_bitm(xav_i1(ins)));
     } else if ((op == int64_t{2}) &&
       (xav_i3(ins) == int64_t{0}) &&
@@ -2992,17 +2994,17 @@ template <typename V = AlVal>
       ((xav_i2(ins) == int64_t{-5}) ||
         (xav_i2(ins) == int64_t{-2}) ||
         (xav_i2(ins) == int64_t{-1})) &&
-      xav_amir_tag_ptr_base_p(xav_i1(ins), vk, amask, aux)) {
+      xav_amir_tag_ptr_base_p(xav_i1(ins), vk, amask, aux, nfx)) {
       return (u0 | xav_bitm(xav_i1(ins)));
     } else if ((op == int64_t{12}) &&
       ((xav_i2(ins) == int64_t{5}) || (xav_i2(ins) == int64_t{2}) || (xav_i2(ins) == int64_t{1})) &&
-      xav_amir_tag_ptr_base_p(xav_i1(ins), vk, amask, aux)) {
+      xav_amir_tag_ptr_base_p(xav_i1(ins), vk, amask, aux, nfx)) {
       return (u0 | xav_bitm(xav_i1(ins)));
     } else if ((op == int64_t{14}) &&
       ((xav_i3(ins) == int64_t{-5}) ||
         (xav_i3(ins) == int64_t{-2}) ||
         (xav_i3(ins) == int64_t{-1})) &&
-      xav_amir_tag_ptr_base_p(xav_i2(ins), vk, amask, aux)) {
+      xav_amir_tag_ptr_base_p(xav_i2(ins), vk, amask, aux, nfx)) {
       return (u0 | xav_bitm(xav_i1(ins)));
     } else if ((op == int64_t{1}) && xav_amir_untag_has_p(aux, xav_i2(ins))) {
       return (u0 | xav_bitm(xav_i1(ins)));
@@ -4211,7 +4213,7 @@ template <typename V = AlVal>
     const auto mvk = xav_vk_join(al_at_c<5>(old), al_at_c<5>(new_));
     const auto mrs = xav_rslots_merge(al_at_c<6>(old), al_at_c<6>(new_));
     const auto maux = (al_at_c<8>(old) & al_at_c<8>(new_));
-    const auto mnfx = (al_at_c<9>(old) | al_at_c<9>(new_));
+    const auto mnfx = xav_nfx_merge(al_at_c<9>(old), al_at_c<9>(new_));
     const auto mfpm = xav_fpm_merge(fpm1, fpm2);
     const auto mcd = xav_cd_join(al_at_c<13>(old), al_at_c<13>(new_));
     const auto [mub, mum] = xav_ubnd_merge(al_at_c<11>(old), al_at_c<12>(old), al_at_c<11>(new_), al_at_c<12>(new_));

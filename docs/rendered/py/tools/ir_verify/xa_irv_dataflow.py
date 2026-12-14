@@ -2021,7 +2021,7 @@ def xav_update_vkind_alu(ins: list[Any], prev_ins, prev_vk: int, prev_nfx: int, 
     elif al_equal(__xar_case_k, 104):
         return (xav_vk_set(xav_vk_set(vk, 0, 2), 2, 2), rslots, xav_nfx_clr(xav_nfx_clr(nfx, 0), 2))
     elif al_equal(__xar_case_k, 103):
-        return (xav_vk_set(xav_vk_set(xav_vk_set(xav_vk_set(vk, 0, 2), 1, 2), 2, 2), 3, 2), rslots, (nfx & 65520))
+        return (xav_vk_set(xav_vk_set(xav_vk_set(xav_vk_set(vk, 0, 2), 1, 2), 2, 2), 3, 2), rslots, (nfx & (15 ^ -1)))
     else:
         return (vk, rslots, nfx)
 

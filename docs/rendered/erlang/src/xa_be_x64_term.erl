@@ -5075,14 +5075,19 @@ xa_be_x64_up_dead_rbp_st_p(Off, Xs, Fuel) ->
             end
     end.
 
-%% Filter `kslot-m` across a direct call, keeping only `[rbp-8]` frame counts and nil (`7`) GC-slot constants.
+%% Filter `kslot-m` across a direct call, keeping `[rbp-8]` frame counts and only nil (`7`) GC-slot constants
+%% inside the active GC window `[rbp - 8*(c+1) .. rbp - 16]` (slots below `c` are unscanned across GC calls and
+%% must retain post-call nil-fills before a later `(142 5 -8 c')` raises `[rbp-8]`).
 % local
-xa_be_x64_up_keep_call_ks(Ks, Acc) ->
+xa_be_x64_up_keep_call_ks(Ks, GcLo, Acc) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> Acc;
-        false -> case ((al_car(al_car(Ks)) =:= -8) orelse (al_cdr(al_car(Ks)) =:= 7)) of
-            true -> xa_be_x64_up_keep_call_ks(al_cdr(Ks), al_cons(al_car(Ks), Acc));
-            false -> xa_be_x64_up_keep_call_ks(al_cdr(Ks), Acc)
+        false -> case al_truthy(begin
+            Off = al_car(al_car(Ks)),
+            ((Off =:= -8) orelse ((GcLo < 0) andalso (Off >= GcLo) andalso (al_cdr(al_car(Ks)) =:= 7)))
+        end) of
+            true -> xa_be_x64_up_keep_call_ks(al_cdr(Ks), GcLo, al_cons(al_car(Ks), Acc));
+            false -> xa_be_x64_up_keep_call_ks(al_cdr(Ks), GcLo, Acc)
         end
     end.
 
@@ -5150,7 +5155,13 @@ xa_be_x64_up_next_ks(Ins, Op, Smin, Ks, Acc) ->
             false -> case (Op =:= 9) of
                 true -> case (Ks =:= nil orelse Ks =:= []) of
                     true -> nil;
-                    false -> xa_be_x64_up_keep_call_ks(Ks, nil)
+                    false ->
+                        C = xa_air_ra_alist_get_int(-8, Ks),
+                        GcLo = case (is_number(C) andalso (C >= 0) andalso (C =< 65535)) of
+                            true -> al_wrap((-8 * al_wrap((C + 1))));
+                            false -> 0
+                        end,
+                        xa_be_x64_up_keep_call_ks(Ks, GcLo, nil)
                 end;
                 false -> case ((Op =:= 20) andalso (is_list(Acc) andalso Acc =/= []) andalso (al_car(Acc) =:= [1, 5, 4])) of
                     true -> [al_cons(-8, al_nth(1, Ins))];
