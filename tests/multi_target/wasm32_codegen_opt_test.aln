@@ -312,6 +312,50 @@
                        (cat "bytecode audit embedded (0 SIMD): " jemb) jemb)))
       (fx+ f1 f2))))
 
+;; Verify module-defined pure functions shadowing effectful builtin names (`self`, `read-file`, `fd-read-bytes`)
+;; compile and run under `--caps none` and on `wasm32-wasi`, while unshadowed effectful builtins still fail closed.
+(def- run-cap-shadow-suite ((alien str) (js str) (tdir str) (node (? str))) -> i64 (!io !fs !exec !try)
+  (let* ((psrc (sh/path-join tdir "cap_shadow_ok.aln"))
+         (nsrc1 (sh/path-join tdir "cap_shadow_neg_io.aln"))
+         (nsrc2 (sh/path-join tdir "cap_shadow_neg_act.aln"))
+         (xbin (sh/path-join tdir "cap_shadow_x64"))
+         (w1 (sh/path-join tdir "cap_shadow_wasi.wasm"))
+         (w2 (sh/path-join tdir "cap_shadow_wasi_none.wasm"))
+         (_w1 (write-file psrc
+                (cat "(def- self ((n i64)) -> i64 (if (fx<= n 0) 42 (self (fx- n 1))))\n"
+                     "(def- read-file ((x i64)) -> i64 (fx+ x 10))\n"
+                     "(def- fd-read-bytes ((fd i64) (n i64)) -> i64 (fx+ fd n))\n"
+                     "(def- run-all () -> i64 (fx+ (self 5) (fx+ (read-file 7) (fd-read-bytes 0 3))))\n"
+                     "(def main () -> i64 (run-all))\n")))
+         (_w2 (write-file nsrc1
+                (cat "(def- self ((n i64)) -> i64 n)\n"
+                     "(def main () -> i64 !io (print (str (self 1))) 0)\n")))
+         (_w3 (write-file nsrc2
+                (cat "(def- read-file ((x i64)) -> i64 x)\n"
+                     "(def main () !actors (spawn (lambda () (read-file 1))))\n")))
+         (cx (sh/exec-cmd (list alien "-O2" "--caps" "none" "--verify-ir" "--file" psrc "--bin" xbin) ""))
+         (rx (if (fx= (vec-ref cx 0) 0) (sh/exec-cmd (list xbin "--call" "main") "") (vec 1 "" (vec-ref cx 2))))
+         (f0 (report (and (fx= (vec-ref rx 0) 0) (equal (s/trim (vec-ref rx 1)) "62"))
+                     "cap shadow x86-64 --caps none (self/read-file/fd-read-bytes)"
+                     (cat (vec-ref cx 2) (vec-ref rx 1) (vec-ref rx 2))))
+         (cw1 (sh/exec-cmd (list alien "--target" "wasm32-wasi" "-O2" "--wasm-compact" "--wasm-no-tail-call" "--verify-ir" "--file" psrc "--out-obj" w1) ""))
+         (cw2 (sh/exec-cmd (list alien "--target" "wasm32-wasi" "-O2" "--caps" "none" "--verify-ir" "--file" psrc "--out-obj" w2) ""))
+         (f1 (report (and (fx= (vec-ref cw1 0) 0) (fx= (vec-ref cw2 0) 0))
+                     "cap shadow wasm32-wasi (compact+no-tail-call & --caps none)"
+                     (cat (vec-ref cw1 2) (vec-ref cw2 2))))
+         (f2 (if (null node) 0
+               (let ((ow (sh/exec-cmd (list node js "wasi" w1) "")))
+                 (report (fx= (vec-ref ow 0) 62) "cap shadow node wasm32-wasi exit=62"
+                         (cat "rc=" (str (vec-ref ow 0)) " err=" (vec-ref ow 2))))))
+         (rn1 (sh/exec-cmd (list alien "-O2" "--caps" "none" "--file" nsrc1 "--bin" (sh/path-join tdir "neg1")) ""))
+         (rn2 (sh/exec-cmd (list alien "--target" "wasm32-wasi" "-O2" "--file" nsrc2 "--out-obj" (sh/path-join tdir "neg2.wasm")) ""))
+         (f3 (report (and (not (fx= (vec-ref rn1 0) 0)) (s/contains (vec-ref rn1 2) "Capability error")
+                          (not (fx= (vec-ref rn2 0) 0)) (or (s/contains (vec-ref rn2 2) "Capability error")
+                                                            (s/contains (vec-ref rn2 2) "not supported on target")))
+                     "cap shadow negative: unshadowed print/spawn still fail closed"
+                     (cat (vec-ref rn1 2) "|" (vec-ref rn2 2)))))
+    (fx+ f0 (fx+ f1 (fx+ f2 f3)))))
+
 ;; Entry point: compile native x86-64 baseline and all Wasm32 flag variants, verify parity and bytecode properties.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let* ((alien "build/alien")
@@ -339,7 +383,8 @@
          (f7 (run-wasi-variant alien src js tdir "wasi_gc64k" (list "-O2" "--gc-size" "65536") expect node bun))
          (f8 (run-weblib-suite alien wsrc js tdir node bun))
          (f9 (run-bytecode-audit js tdir node))
-         (fails (fx+ f0 (fx+ f1 (fx+ f2 (fx+ f3 (fx+ f4 (fx+ f5 (fx+ f6 (fx+ f7 (fx+ f8 f9))))))))))
+         (f10 (run-cap-shadow-suite alien js tdir node))
+         (fails (fx+ f0 (fx+ f1 (fx+ f2 (fx+ f3 (fx+ f4 (fx+ f5 (fx+ f6 (fx+ f7 (fx+ f8 (fx+ f9 f10)))))))))))
          (_rm (sh/rm-rf tdir)))
     (print (cat "=== wasm32_codegen_opt_test: " (if (fx= fails 0) "ALL PASS" (cat "FAIL=" (str fails))) " ==="))
     (if (fx= fails 0) 0 1)))

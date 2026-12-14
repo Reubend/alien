@@ -1430,7 +1430,7 @@
   (map-fold
     (lambda ((m map) (j i64) ws) -> map
       (let* ((op (car (at v j)))
-             (st (if (member op '(mov-rr fmov-dd fmov-xd fmov-dx ldur-x ldr-x ldur-d ldr-d)) (xav-a64-csp-state-at v cfg ins cx ax bstart j) nil))
+             (st (if (member op '(mov-rr fmov-dd v-mov fmov-xd fmov-dx ldur-x ldr-x ldur-d ldr-d)) (xav-a64-csp-state-at v cfg ins cx ax bstart j) nil))
              (t0 (if (null st) nil (xav-a64-csp-copy-src st (at v j) (if (pairp ws) (car (cdr (car ws))) -1)))))
         (if (and (pairp t0) (eq (car t0) 'i) (pairp ws))
           (let ((jj (fxshr (cdr t0) 6)))
