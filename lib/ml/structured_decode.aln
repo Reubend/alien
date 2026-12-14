@@ -1251,11 +1251,11 @@
       (let ((c (byte txt i)))
         (if (or (fx= c 32) (fx= c 10) (fx= c 13) (fx= c 9)) (jskip txt (fx+ i 1) n) i))))
 
-  ;; Parses an unsigned token ID in tokenizer.json starting at i, returning -1 on missing digits or overflow (> 16777215).
+  ;; Parses an unsigned token ID in tokenizer.json starting at i, returning -1 on missing digits or overflow (> 262143).
   (def- jint ((txt str) (i i64) (n i64) (acc i64) (any-d bool)) -> (list i64)
     (if (and (fx< i n) (fx>= (byte txt i) 48) (fx<= (byte txt i) 57))
-      (let* ((v (if (or (fx< acc 0) (fx> acc 1677721)) -1 (fx+ (fx* acc 10) (fx- (byte txt i) 48))))
-             (nxt (if (fx> v 16777215) -1 v)))
+      (let* ((v (if (or (fx< acc 0) (fx> acc 26214)) -1 (fx+ (fx* acc 10) (fx- (byte txt i) 48))))
+             (nxt (if (fx> v 262143) -1 v)))
         (jint txt (fx+ i 1) n nxt t))
       (list (if any-d acc -1) i)))
 
@@ -1386,8 +1386,8 @@
                 (let* ((aslice (extract-added-slice txt n))
                        (ar (if (fx> (len aslice) 0) (scan-added-tokens aslice 0 mx0 nil) (list mx0 nil)))
                        (mx1 (nth 0 ar)))
-                  (if (fx< mx1 0)
-                    (cons 'err "sd-load-vocab-hf: invalid or out-of-range added token id")
+                  (if (or (fx< mx1 0) (fx> (imax mx0 mx1) (fx+ (fx* (map-len rmap) 2) 4096)))
+                    (cons 'err "sd-load-vocab-hf: invalid, sparse, or out-of-range token id")
                     (cons 'ok (finalize-vocab (fx+ (imax mx0 mx1) 1) rmap
                                               (if (null (nth 1 ar)) (list 128009 128001) (nth 1 ar)))))))))))))
 
@@ -1583,17 +1583,14 @@
 
   ;; Pre-indexes a minimized DFA against vocab: builds per-state GPU bitmasks, next_state table, and Jump-Forward map.
   (def sd-index-dfa ((dfa any) (vocab any)) -> any
-    (let* ((m (get dfa 'num-states))
-           (total (fx+ m 1))
-           (v (get vocab 'v))
-           (words (get vocab 'words))
-           ((bm0 !i64-vec) (i64-vec-make (fx* total words) 0))
-           (bm (index-states-bm dfa vocab 0 m bm0))
-           ((ns0 !i32-vec) (i32-vec-make (fx* total v) -1))
-           (ns (index-states-ns dfa vocab 0 m ns0))
-           (jumps (build-jumps dfa (get vocab 'tok-map) 0 m (map))))
-      (map 'num-states total 'dfa-states m 'done-state m 'start 0 'v v 'words words
-           'bitmask bm 'next ns 'jumps jumps 'offsets (list 0))))
+    (let* ((m (get dfa 'num-states)) (total (fx+ m 1)) (v (get vocab 'v)) (words (get vocab 'words)))
+      (if (or (fx<= total 0) (fx<= v 0) (fx<= words 0) (> (* total words) 33554432) (> (* total v) 134217724))
+        (error "sd-index-dfa: state * vocab table exceeds packed vector limit")
+        (let* (((bm0 !i64-vec) (i64-vec-make (fx* total words) 0)) (bm (index-states-bm dfa vocab 0 m bm0))
+               ((ns0 !i32-vec) (i32-vec-make (fx* total v) -1)) (ns (index-states-ns dfa vocab 0 m ns0))
+               (jumps (build-jumps dfa (get vocab 'tok-map) 0 m (map))))
+          (map 'num-states total 'dfa-states m 'done-state m 'start 0 'v v 'words words
+               'bitmask bm 'next ns 'jumps jumps 'offsets (list 0))))))
 
   ;; Returns (forced-toks . target-state) if state has a Jump-Forward prefix, else nil.
   (def sd-jump-at ((idx any) (state i64)) -> any
@@ -1607,18 +1604,20 @@
     (if (null indices)
       (error "sd-pack-indices: expected at least one index")
       (let* ((first (car indices)) (v (get first 'v)) (words (get first 'words))
-             (info (pack-offsets indices v words 0 nil)) (tot (nth 0 info)) (offs (nth 1 info))
-             ((bm0 !i64-vec) (i64-vec-make (fx* tot words) 0)) (bm (pack-copy-bm indices offs words bm0))
-             ((ns0 !i32-vec) (i32-vec-make (fx* tot v) -1)) (ns (pack-copy-ns indices offs v ns0)))
-        (map 'num-states tot 'v v 'words words 'bitmask bm 'next ns 'jumps (pack-copy-jumps indices offs (map))
-             'offsets offs 'done-states (pack-done-states indices offs nil)))))
+             (info (pack-offsets indices v words 0 nil)) (tot (nth 0 info)) (offs (nth 1 info)))
+        (if (or (fx<= v 0) (fx<= words 0) (> (* tot words) 33554432) (> (* tot v) 134217724))
+          (error "sd-pack-indices: packed state * vocab table exceeds limit")
+          (let* (((bm0 !i64-vec) (i64-vec-make (fx* tot words) 0)) (bm (pack-copy-bm indices offs words bm0))
+                 ((ns0 !i32-vec) (i32-vec-make (fx* tot v) -1)) (ns (pack-copy-ns indices offs v ns0)))
+            (map 'num-states tot 'v v 'words words 'bitmask bm 'next ns 'jumps (pack-copy-jumps indices offs (map))
+                 'offsets offs 'done-states (pack-done-states indices offs nil)))))))
 
   ;; Validates shared vocab geometry (v, words) and computes total state count and per-schema base state offsets.
   (def- pack-offsets ((idxs (list any)) (v i64) (words i64) (cur i64) (acc (list i64))) -> (list any)
     (if (null idxs) (list cur (reverse acc))
       (let* ((idx (car idxs)) (ms (get idx 'num-states)))
         (if (or (not (fx= (get idx 'v) v)) (not (fx= (get idx 'words) words)) (fx< ms 0)
-                (fx< (i64-vec-len (get idx 'bitmask)) (fx* ms words)) (fx< (i32-vec-len (get idx 'next)) (fx* ms v)))
+                (< (i64-vec-len (get idx 'bitmask)) (* ms words)) (< (i32-vec-len (get idx 'next)) (* ms v)))
           (error "sd-pack-indices: mismatched vocab geometry across indices")
           (pack-offsets (cdr idxs) v words (fx+ cur ms) (cons cur acc))))))
 

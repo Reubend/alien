@@ -1073,6 +1073,10 @@
                     (assert-true "jagged-flash-hstu-grid ceil-div near 2^60-1"
                                  (equal (fh/jagged-flash-hstu-grid 1 1 1152921504606846975 64)
                                         '(18014398509481984 1 1)))
+                    (assert-true "kernel-jagged-flash-hstu-f32-cfg rejects 61-bit/i32 SMEM wraparound"
+                                 (eq (at (xa-try (lambda () (fh/kernel-jagged-flash-hstu-f32-cfg 1073741824 64 1073741824))) 0) 'err))
+                    (assert-true "make-uniform-offsets rejects 61-bit batch*seq-len wraparound"
+                                 (eq (at (xa-try (lambda () (fh/make-uniform-offsets 4 576460752303423488))) 0) 'err))
                     (test-gpu-ptx-kernel! tmpdir)
                     t)))))
     (sh/rm-rf tmpdir)

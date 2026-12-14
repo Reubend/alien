@@ -863,7 +863,7 @@
                            (id-to-key (pvec i64)) (key-to-id (map i64 i64))
                            (rev-adj (map i64 (list i64))) (cur-trans (list (pair i64 i64))))
     -> (tuple (pvec i64) (map i64 i64) (map i64 (list i64)) (list (pair i64 i64)))
-    (if (null todo)
+    (if (or (null todo) (fx> (pvec-len id-to-key) 65536))
       (vec id-to-key key-to-id rev-adj cur-trans)
       (let* ((work (car todo))
              (node (pvec-ref trie (car work)))
@@ -889,34 +889,38 @@
                           (rev-adj (map i64 (list i64)))
                           (accept-id i64) (done-id i64))
     -> (tuple (pvec i64) (pvec (list (pair i64 i64))) (map i64 (list i64)) i64 i64)
-    (if (fx>= sid (pvec-len id-to-key))
-      (vec id-to-key trans rev-adj accept-id done-id)
-      (let* ((skey (pvec-ref id-to-key sid))
-             (mode (pda-mode skey)))
-        (cond
-          ((fx= mode 31)
-           (forward-bfs-loop (fx+ sid 1) eos-id trie scan
-                             max-depth max-fields max-str max-num
-                             id-to-key key-to-id
-                             (pvec-push trans nil) rev-adj accept-id sid))
-          ((fx= mode 30)
-           (let* ((done-key (pda-pack 31 0 0 0 0))
-                  (ir (intern-pda-state done-key id-to-key key-to-id))
-                  (did (at ir 0)))
-             (forward-bfs-loop (fx+ sid 1) eos-id trie scan
-                               max-depth max-fields max-str max-num
-                               (at ir 1) (at ir 2)
-                               (pvec-push trans (list (cons eos-id did)))
-                               (put rev-adj did (list sid)) sid did)))
-          (t
-           (let ((r (expand-state-trie (list (cons 0 skey)) trie sid skey scan
-                                       max-depth max-fields max-str max-num
-                                       id-to-key key-to-id rev-adj nil)))
-             (forward-bfs-loop (fx+ sid 1) eos-id trie scan
-                               max-depth max-fields max-str max-num
-                               (at r 0) (at r 1)
-                               (pvec-push trans (at r 3))
-                               (at r 2) accept-id done-id)))))))
+    (cond
+      ((fx> (pvec-len id-to-key) 65536)
+       (vec id-to-key trans rev-adj -2 -2))
+      ((fx>= sid (pvec-len id-to-key))
+       (vec id-to-key trans rev-adj accept-id done-id))
+      (t
+       (let* ((skey (pvec-ref id-to-key sid))
+              (mode (pda-mode skey)))
+         (cond
+           ((fx= mode 31)
+            (forward-bfs-loop (fx+ sid 1) eos-id trie scan
+                              max-depth max-fields max-str max-num
+                              id-to-key key-to-id
+                              (pvec-push trans nil) rev-adj accept-id sid))
+           ((fx= mode 30)
+            (let* ((done-key (pda-pack 31 0 0 0 0))
+                   (ir (intern-pda-state done-key id-to-key key-to-id))
+                   (did (at ir 0)))
+              (forward-bfs-loop (fx+ sid 1) eos-id trie scan
+                                max-depth max-fields max-str max-num
+                                (at ir 1) (at ir 2)
+                                (pvec-push trans (list (cons eos-id did)))
+                                (put rev-adj did (list sid)) sid did)))
+           (t
+            (let ((r (expand-state-trie (list (cons 0 skey)) trie sid skey scan
+                                        max-depth max-fields max-str max-num
+                                        id-to-key key-to-id rev-adj nil)))
+              (forward-bfs-loop (fx+ sid 1) eos-id trie scan
+                                max-depth max-fields max-str max-num
+                                (at r 0) (at r 1)
+                                (pvec-push trans (at r 3))
+                                (at r 2) accept-id done-id))))))))
 
   ;; Reverse BFS from DONE computing exact shortest-path token distance min_tokens_to_accept(s).
   (def- rev-bfs-loop ((q-idx i64) (q (pvec i64)) (rev-adj (map i64 (list i64)))
@@ -996,25 +1000,29 @@
                 (rev-adj (at fwd 2))
                 (accept-id (at fwd 3))
                 (done-id (at fwd 4)))
-           (if (or (fx< accept-id 0) (fx< done-id 0))
-             (cons 'err "grammar unreachable for supplied vocab")
-             (let* ((num-states (pvec-len id-to-key))
-                    ((dist0 !i64-vec) (i64-vec-make num-states -1))
-                    ((dist1 !i64-vec) (put dist0 done-id 0))
-                    (dist (rev-bfs-loop 0 (pvec-push (pvec-empty) done-id) rev-adj nil 0 dist1)))
-               (if (fx< (at dist 0) 0)
-                 (cons 'err "grammar unreachable for supplied vocab")
-                 (let* (((mcap0 !i64-vec) (i64-vec-make (fx+ num-states 1) (at scan 2)))
-                        (pruned (prune-all-trans 0 num-states raw-trans dist (pvec-empty) mcap0))
-                        (gs (make-grammarstate
-                              'json vsize eos-id 0 accept-id done-id
-                              vocab-vec (u8-vec-make 0 0)
-                              (car pruned) dist (cdr pruned) (map)
-                              id-to-key max-depth max-fields max-str-len max-num-len
-                              nil nil)))
-                   (if (fx< (grammar-min-close gs) 0)
-                     (cons 'err "grammar unreachable for supplied vocab")
-                     (cons 'ok gs)))))))))))
+           (cond
+             ((fx= accept-id -2)
+              (cons 'err "grammar-json: state budget exceeded (max 65536 states)"))
+             ((or (fx< accept-id 0) (fx< done-id 0))
+              (cons 'err "grammar unreachable for supplied vocab"))
+             (t
+              (let* ((num-states (pvec-len id-to-key))
+                     ((dist0 !i64-vec) (i64-vec-make num-states -1))
+                     ((dist1 !i64-vec) (put dist0 done-id 0))
+                     (dist (rev-bfs-loop 0 (pvec-push (pvec-empty) done-id) rev-adj nil 0 dist1)))
+                (if (fx< (at dist 0) 0)
+                  (cons 'err "grammar unreachable for supplied vocab")
+                  (let* (((mcap0 !i64-vec) (i64-vec-make (fx+ num-states 1) (at scan 2)))
+                         (pruned (prune-all-trans 0 num-states raw-trans dist (pvec-empty) mcap0))
+                         (gs (make-grammarstate
+                               'json vsize eos-id 0 accept-id done-id
+                               vocab-vec (u8-vec-make 0 0)
+                               (car pruned) dist (cdr pruned) (map)
+                               id-to-key max-depth max-fields max-str-len max-num-len
+                               nil nil)))
+                    (if (fx< (grammar-min-close gs) 0)
+                      (cons 'err "grammar unreachable for supplied vocab")
+                      (cons 'ok gs))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Dynamic JSON semantics: decoded object-key uniqueness and finite f64 numbers

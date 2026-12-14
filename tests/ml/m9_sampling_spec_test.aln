@@ -763,7 +763,10 @@
          (g (assert-ok "float limit init" (samp/grammar-json-init v 0 1 1 1 6))))
     (assert-true "10^308 remains finite" (list-nth (cdr (samp/grammar-valid-mask g 2)) 2))
     (assert-err "positive float overflow" (samp/grammar-advance g 3))
-    (assert-err "negative float overflow" (samp/grammar-advance g 4))))
+    (assert-err "negative float overflow" (samp/grammar-advance g 4)))
+  ;; Unbounded PDA state explosion must fail closed with state budget error instead of OOM.
+  (assert-err "depth-12 general JSON vocab hits state budget cleanly"
+    (samp/grammar-json-init (list "{" "}" "[" "]" ":" "," "\"" "a" "1" " ") 9 12 16 16 16)))
 
 ;; Run 10 prompts across aligned, partial-reject (every index i=1..4), adversarial, mid-EOS, and JSON rollback.
 (def test-spec-greedy-and-kv () -> bool

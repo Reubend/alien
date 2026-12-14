@@ -107,7 +107,11 @@
          (ratio-f16 (f64/ (f64 bf16-b) (f64 q-f16-b)))
          (ratio-f32 (f64/ (f64 bf16-b) (f64 q-f32-b))))
     (check! (cat "128K pool compression f16-scales=" (str ratio-f16) "x f32-scales=" (str ratio-f32) "x")
-            (and (f64> ratio-f16 1.96) (f64> ratio-f32 1.93))))
+            (and (f64> ratio-f16 1.96) (f64> ratio-f32 1.93)))
+    (check! "kvq-pool-bytes and kvq-bf16-pool-bytes reject 61-bit wraparound and negative dims"
+            (and (eq (at (xa-try (lambda () (kvq/kvq-pool-bytes 1073741824 64 16 1073741824 "f16"))) 0) 'err)
+                 (eq (at (xa-try (lambda () (kvq/kvq-bf16-pool-bytes 1073741824 64 16 1073741824))) 0) 'err)
+                 (eq (at (xa-try (lambda () (kvq/kvq-pool-bytes -1 8 16 64 "f16"))) 0) 'err))))
   (let ((p1 (must "plan int8 bf16" (kvq/kvq-plan! sess "int8" "bf16" 1 32 8 128 2048 0)))
         (p2 (must "plan fp8 f32" (kvq/kvq-plan! sess "fp8" "f32" 16 32 4 64 512 0)))
         (p3 (must "plan fp8 bf16 b64" (kvq/kvq-plan! sess "fp8" "bf16" 64 32 8 128 512 0)))

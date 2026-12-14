@@ -533,12 +533,37 @@
       (let (((o1 !f32-vec) (jd-seq! jagged dense bias has-bias b (at offsets b) (at offsets (fx+ b 1)) k-dim n-dim out)))
         (jd-batches! jagged dense bias has-bias offsets (fx+ b 1) b-cnt k-dim n-dim o1))))
 
+  ;; Verifies CSR offsets are non-empty, start at >= 0, and are non-decreasing; returns total-l.
+  (def- check-csr-offsets ((who str) (offsets i64-vec) (i i64) (prev i64) (n i64)) -> i64
+    (if (fx>= i n)
+      prev
+      (let ((cur (at offsets i)))
+        (if (fx< cur prev)
+          (error (cat who ": non-monotonic CSR offsets"))
+          (check-csr-offsets who offsets (fx+ i 1) cur n)))))
+
   ;; Pure FP64 reference for jagged_dense_bmm_broadcast_add -> f32-vec [total_L * N].
   (def jagged-dense-bmm-ref ((jagged f32-vec) (dense f32-vec) (bias f32-vec) (has-bias bool)
                              (offsets i64-vec) (k-dim i64) (n-dim i64)) -> f32-vec
-    (let* ((b-cnt (fx- (len offsets) 1))
-           (total-l (at offsets b-cnt)))
-      (jd-batches! jagged dense bias has-bias offsets 0 b-cnt k-dim n-dim (f32-vec-make (fx* total-l n-dim) 0.0))))
+    (let ((noffs (len offsets)))
+      (cond
+        ((or (fx< noffs 1) (fx< k-dim 0) (fx< n-dim 0))
+         (error "jagged-dense-bmm-ref: invalid offsets or negative dims"))
+        (t
+         (let* ((b-cnt (fx- noffs 1))
+                (total-l (check-csr-offsets "jagged-dense-bmm-ref" offsets 0 0 noffs))
+                (out-n (* total-l n-dim)))
+           (cond
+             ((> out-n 134217724)
+              (error "jagged-dense-bmm-ref: output size total_L * N exceeds f32-vec limit"))
+             ((< (len jagged) (* total-l k-dim))
+              (error "jagged-dense-bmm-ref: jagged length < total_L * K"))
+             ((< (len dense) (* b-cnt (* k-dim n-dim)))
+              (error "jagged-dense-bmm-ref: dense length < B * K * N"))
+             ((and has-bias (< (len bias) (* b-cnt n-dim)))
+              (error "jagged-dense-bmm-ref: bias length < B * N"))
+             (t (jd-batches! jagged dense bias has-bias offsets 0 b-cnt k-dim n-dim
+                             (f32-vec-make (fx* total-l n-dim) 0.0)))))))))
 
   ;; Inner FP64 reduction over t in [tt, seq-end) for jagged-jagged-bmm-ref at (b, d1, d2).
   (def- jj-dot ((a f32-vec) (b-in f32-vec) (tt i64) (seq-end i64) (d1-dim i64) (d2-dim i64)
@@ -570,5 +595,20 @@
 
   ;; Pure FP64 reference for jagged_jagged_bmm_reduce_sum -> f32-vec [B * D1 * D2].
   (def jagged-jagged-bmm-ref ((a f32-vec) (b-in f32-vec) (offsets i64-vec) (d1-dim i64) (d2-dim i64)) -> f32-vec
-    (let ((b-cnt (fx- (len offsets) 1)))
-      (jj-batches! a b-in offsets 0 b-cnt d1-dim d2-dim (f32-vec-make (fx* (fx* b-cnt d1-dim) d2-dim) 0.0)))))
+    (let ((noffs (len offsets)))
+      (cond
+        ((or (fx< noffs 1) (fx< d1-dim 0) (fx< d2-dim 0))
+         (error "jagged-jagged-bmm-ref: invalid offsets or negative dims"))
+        (t
+         (let* ((b-cnt (fx- noffs 1))
+                (total-l (check-csr-offsets "jagged-jagged-bmm-ref" offsets 0 0 noffs))
+                (out-n (* b-cnt (* d1-dim d2-dim))))
+           (cond
+             ((> out-n 134217724)
+              (error "jagged-jagged-bmm-ref: output size B * D1 * D2 exceeds f32-vec limit"))
+             ((< (len a) (* total-l d1-dim))
+              (error "jagged-jagged-bmm-ref: A length < total_L * D1"))
+             ((< (len b-in) (* total-l d2-dim))
+              (error "jagged-jagged-bmm-ref: B length < total_L * D2"))
+             (t (jj-batches! a b-in offsets 0 b-cnt d1-dim d2-dim
+                             (f32-vec-make (fx* (fx* b-cnt d1-dim) d2-dim) 0.0))))))))))
