@@ -755,6 +755,58 @@
 (def- anti-obs-batch ((_pts f64-vec) (rows i64) (_d i64)) -> f64-vec
   (anti-obs-loop rows 1 (f64-vec-make (fx* rows 2) 0.0)))
 
+;; Tiny signed 2D observation (+-1e-260 on non-zero lanes) for whitened cross-covariance underflow regression.
+(def- tiny-sgn-obs-loop ((pts f64-vec) (rows i64) (d i64) (r i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= r rows)
+    out
+    (let* ((o (fx* r d))
+           (o2 (fx* r 2))
+           (x0 (at pts o))
+           (x1 (at pts (fx+ o 1)))
+           (y0
+             (cond
+               ((f64> x0 0.0) 1.0e-260)
+               ((f64< x0 0.0) -1.0e-260)
+               (t 0.0)))
+           (y1
+             (cond
+               ((f64> x1 0.0) 1.0e-260)
+               ((f64< x1 0.0) -1.0e-260)
+               (t 0.0))))
+      (tiny-sgn-obs-loop pts rows d (fx+ r 1) (f64-vec-set (f64-vec-set out o2 y0) (fx+ o2 1) y1)))))
+
+;; Batch wrapper for the tiny signed 2D observation.
+(def- tiny-sgn-obs-batch ((pts f64-vec) (rows i64) (d i64)) -> f64-vec
+  (tiny-sgn-obs-loop pts rows d 0 (f64-vec-make (fx* rows 2) 0.0)))
+
+;; Linearly scaled 2D observation (1e-300 * x[0..1]) for slow-path whitened cross-covariance underflow regression.
+(def- tiny-lin-obs-loop ((pts f64-vec) (rows i64) (d i64) (r i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= r rows) out
+    (let ((o (fx* r d)) (o2 (fx* r 2)))
+      (tiny-lin-obs-loop pts rows d (fx+ r 1)
+        (f64-vec-set (f64-vec-set out o2 (f64* 1.0e-300 (at pts o))) (fx+ o2 1) (f64* 1.0e-300 (at pts (fx+ o 1))))))))
+
+;; Batch wrapper for the linearly scaled tiny 2D observation.
+(def- tiny-lin-obs-batch ((pts f64-vec) (rows i64) (d i64)) -> f64-vec
+  (tiny-lin-obs-loop pts rows d 0 (f64-vec-make (fx* rows 2) 0.0)))
+
+;; Guards U = (L1 * W) * L_S^-T associativity against spurious W * inv0 underflow on fast and slow 6x2 UKF paths.
+(def- ukf-cx-underflow-regression ((o s/SlamLimits)) -> bool
+  (let* ((mp (s/make-merweparams 0.5 2.0 0.0)) (x0 (f64-vec-make 6 0.0))
+         (u-fast (s/make-ukfstate x0 (diag6-pair 1.0e280 0 0 0.0)))
+         (q-fast (diag6-pair 1.0e280 0 0 0.0))
+         (r-fast (f64-vec-from-list (list 1.0e138 0.0 0.0 1.0e138)))
+         (z-fast (f64-vec-from-list (list 1.0e219 0.0)))
+         (ok-fast (fast-vs-general? o u-fast mp ukf-id-batch q-fast tiny-sgn-obs-batch z-fast r-fast 0 1.0e-12))
+         (u-slow (s/make-ukfstate x0 (diag6-pair 1.0e200 0 0 0.0)))
+         (q-slow (diag6-pair 1.0e200 0 0 0.0))
+         (r-slow (f64-vec-from-list (list 1.0e260 0.0 0.0 1.0e260)))
+         (z-slow (f64-vec-from-list (list 1.0e280 0.0)))
+         (ok-slow (match (s/ukf-step-batch o u-slow mp ukf-id-batch q-slow tiny-lin-obs-batch z-slow r-slow -1 -1)
+                    ((r/Err _) nil)
+                    ((r/Ok up) (rel-close? (at (s/ukfstate-mean (s/ukfupdate-state up)) 0) 2.0e-80 1.0e-12)))))
+    (and ok-fast ok-slow)))
+
 ;; 6x2 fast-path consistency: singular P0, -0.0 mean lanes, ill-conditioned S, singular/indefinite S, and +Inf c0.
 (def- ukf-6x2-consistency-regressions ((o s/SlamLimits)) -> bool
   (let* ((mp (s/make-merweparams 0.7 2.0 0.0)) (x0 (f64-vec-make 6 0.0))
@@ -782,7 +834,7 @@
          (ok-c0inf (match (s/ukf-step-batch o u-asym mp-inf ukf-id-batch q1 ukf6-proj2-batch z rn -1 -1)
                      ((r/Err e) (equal e "slam: invalid UKF state or spread"))
                      ((r/Ok _) nil))))
-    (and ok-sing ok-negz ok-sinv ok-ssing ok-c0inf)))
+    (and ok-sing ok-negz ok-sinv ok-ssing ok-c0inf (ukf-cx-underflow-regression o))))
 
 ;; Verifies bit-exact 4-wide LCG uniformity against scalar next-seed for arbitrary particle counts n.
 (def- pf-prng-match? ((us f64-vec) (seed i64) (i i64) (n i64)) -> bool
