@@ -1190,7 +1190,7 @@ Paint, hit-testing, scroll-container routing, and §10.2 two-phase candidate-rel
    - **Targets:** `legacy_html5_css4 < 270 us` (`>= 1.65x`), `aml_fresh_tiles < 140 us` (`>= 1.60x`), `cold_first_frame_us` Legacy `< 400 us`. Diet Wave 6 Wasm compile/instantiate gains are reported separately from Perf Wave 10 native/Wasm parse+paint gains.
 4. **Pre-Registered Side-by-Side Safari Time-To-First-Render (TTFR) Benchmark:**
    - **Separated Arms & Explicit Environment Pinning:**
-     - **Arm A (Apple Silicon macOS Native vs Native):** **AlienBrowser Native ARM64 (`-O2` Cocoa/AppKit window)** vs **macOS `WKWebView` (WebKit)** on the exact same Apple Silicon macOS Enkaku RE worker (pinned macOS version, WebKit build, and DPR recorded in `bench/browser/results.json`).
+     - **Arm A (Apple Silicon macOS Native vs Native):** **AlienBrowser Native ARM64 (`-O2` Cocoa/AppKit window)** vs **macOS `WKWebView` (WebKit)** on the exact same Apple Silicon macOS runner (pinned macOS version, WebKit build, and DPR recorded in `bench/browser/results.json`).
      - **Arm B (iOS Simulator Mobile Safari `?v=16.0` Wasm32 vs Raw HTML in Mobile Safari -- Explicitly Labeled Simulator / Non-Device-Representative):** Excluded from any "beats Safari on iOS hardware" claim; measured strictly as Simulator telemetry for V15 vs V16 boot engineering.
    - **Unified `mach_absolute_time()` Clock Domain, Stale-Frame Immunity & Honest Observer Labeling:**
      - **Single Shared Clock Domain:** Both `t0` AND `t1` are recorded in **`mach_absolute_time()` ticks** converted to milliseconds via `mach_timebase_info()` (zero clock-domain mismatch!).
@@ -1209,7 +1209,7 @@ Paint, hit-testing, scroll-container routing, and §10.2 two-phase candidate-rel
 1. **Live Web Audio Playback (`?v=16.0` Shell -- Non-Core Host Integration, Closed by Stated Invariant + `test_browser_demo_race.mjs`):**
    - Requires `isTrusted` user click on shell Play button (rejects script-initiated `audio.play()`); caps concurrent active sources to `1`; lazily loads `alien_browser_media.wasm` (`0 B` cold fetch); decodes validated `i16` PCM via `browser_media_decode_audio_{json,pcm}` (`frames <= 3,840,000`, `rate in [8000, 96000]`, `channels in {1, 2}`); scales `clamp(sample / 32768.0, -1.0, 1.0)` (peak decoded `f32 <= 30.72 MB`).
    - Revalidates `(navSeq, playGen)` after EVERY async step (`mediaWasm` load, fetch, decode, `ctx.resume()`) and immediately before `source.start()`. Navigation stops any active source, disconnects nodes, and calls `ctx.close()`. Verified by a navigate-away-before-source-exists test in `test_browser_demo_race.mjs`.
-2. **Native Zero-WebView Mobile V16 (`examples/alien_browser/mobile/` -- Non-Core Platform Integration, Closed by Enkaku iOS Simulator + Android 15 Smoke):**
+2. **Native Zero-WebView Mobile V16 (`examples/alien_browser/mobile/` -- Non-Core Platform Integration, Closed by iOS Simulator + Android 15 Smoke):**
    - Upgrade `examples/alien_browser/mobile/alien_browser_mobile.aln` + add `smoke_v16.c` (`build/alien-touch --release --aot-only --a11y-strict`, zero ambient caps, zero network requests). Size ratchets on direct AOT outputs: iOS `arm64` Mach-O `< 40,960 B` (`<= 15,360 B` gz9), Android `AArch64` ELF64 `< 46,080 B` (`<= 16,384 B` gz9), `lint-a11y = 0`.
 3. **Formal Verification Plan (`683` Public / `704` Total Lean 4.36.0 `0 sorry` Proofs):**
    - **Layer A -- 8 New Extracted Scalar Contracts (`lib/browser/verify_sec.aln`, `#66..#73`, total `73` extracted, zero vacuous pass-through flags):**
