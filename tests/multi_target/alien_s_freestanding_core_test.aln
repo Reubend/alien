@@ -685,6 +685,70 @@
           (fs-check "R1 hoist/irv C99 -O1 == -O2 live parity"
             (and (fx= (at p1 0) 0) (fx= (at p2 0) 0) (equal (at p1 1) (at p2 1)))))))))
 
+;; Regression for x86-64 freestanding MIR audit permitting op 263 (`bt-rr`) with live C99 bit-index parity.
+(def- fs-test-r17-bt-rr ((comp str) (irv str) (dir str)) -> bool (!io !fs !exec)
+  (let* ((d (cat dir "/r17_bt"))
+         (src-f (cat d "/fs_bt.aln"))
+         (o1-o (cat d "/o1.o"))
+         (o2-o (cat d "/o2.o"))
+         (o2-h (cat d "/fs_bt.h"))
+         (o2-m (cat d "/o2.mir"))
+         (gcc (sh/which "gcc")))
+    (sh/mkdir-p d)
+    (write-file src-f
+      (cat
+        "(def fs_bt_loop ((s i64) (n i64) (acc i64)) -> i64\n"
+        "  (while (> n 0)\n"
+        "    (let ((m i64 (bit-xor (bit-and s 7) 1)))\n"
+        "      (if (u< m 3)\n"
+        "        (progn\n"
+        "          (set! acc (+ acc (* s 3)))\n"
+        "          (set! acc (bit-xor acc (shl s 1)))\n"
+        "          (set! acc (+ acc (shr s 2)))\n"
+        "          (set! acc (- acc (* n 7)))\n"
+        "          (set! s (+ s 1)))\n"
+        "        (progn\n"
+        "          (set! acc (- acc (* s 5)))\n"
+        "          (set! acc (bit-xor acc (shl s 2)))\n"
+        "          (set! acc (+ acc (shr s 1)))\n"
+        "          (set! acc (+ acc (* n 11)))\n"
+        "          (set! s (+ s 3)))))\n"
+        "    (set! n (- n 1)))\n"
+        "  (return acc))\n"))
+    (fs-expect-ok comp "R17 bt-rr: x86-64-none -O1"
+      (list "--target" "x86-64-none" "-O1" "--file" src-f "--out-obj" o1-o "--emit-header" o2-h))
+    (fs-expect-ok comp "R17 bt-rr: x86-64-none -O2"
+      (list "--target" "x86-64-none" "-O2" "--file" src-f "--out-obj" o2-o "--emit-mir" o2-m))
+    (fs-verify-mir irv "x86-64" o2-m "R17 bt-rr: x86-64-none -O2 MIR")
+    (fs-check "R17 bt-rr: x86-64-none emits op 263" (fx>= (string-find (read-file o2-m) "(263 " 0) 0))
+    (if (not (stringp gcc))
+      (progn (print "[SKIP] R17 bt-rr live C99 check: gcc not found") t)
+      (let ((csrc (cat d "/chk.c"))
+            (e1 (cat d "/e1"))
+            (e2 (cat d "/e2")))
+        (write-file csrc
+          (cat "#include <stdint.h>\n#include <stdio.h>\n#include \"fs_bt.h\"\n"
+               "static int64_t ref_bt(int64_t s, int64_t n, int64_t acc) {\n"
+               "  while (n > 0) {\n"
+               "    uint64_t m = (uint64_t)((s & 7) ^ 1);\n"
+               "    if (m < 3) { acc += s * 3; acc ^= (s << 1); acc += (int64_t)((uint64_t)s >> 2); acc -= n * 7; s += 1; }\n"
+               "    else { acc -= s * 5; acc ^= (s << 2); acc += (int64_t)((uint64_t)s >> 1); acc += n * 11; s += 3; }\n"
+               "    n -= 1;\n"
+               "  }\n  return acc;\n}\n"
+               "int main(void) {\n"
+               "  int64_t seeds[] = {0, 1, -1, 63, 64, 65, -64, -65, 2147483647LL, -2147483648LL};\n"
+               "  for (int i = 0; i < 10; i++) {\n"
+               "    int64_t got = fs_bt_loop(seeds[i], 32, i * 17);\n"
+               "    int64_t exp = ref_bt(seeds[i], 32, i * 17);\n"
+               "    if (got != exp) { fprintf(stderr, \"mismatch %d: %lld != %lld\\n\", i, (long long)got, (long long)exp); return 1; }\n"
+               "  }\n  printf(\"OK\\n\");\n  return 0;\n}\n"))
+        (fs-check "R17 bt-rr C99 -O1 link" (fx= (at (sys-exec (list gcc "-std=c99" "-Wall" "-Wextra" "-Werror" csrc o1-o "-o" e1) "") 0) 0))
+        (fs-check "R17 bt-rr C99 -O2 link" (fx= (at (sys-exec (list gcc "-std=c99" "-Wall" "-Wextra" "-Werror" csrc o2-o "-o" e2) "") 0) 0))
+        (let ((p1 (sys-exec (list e1) ""))
+              (p2 (sys-exec (list e2) "")))
+          (fs-check "R17 bt-rr C99 -O1 == -O2 == ref parity"
+            (and (fx= (at p1 0) 0) (fx= (at p2 0) 0) (equal (at p1 1) (at p2 1)))))))))
+
 ;; Main test entrypoint invoked by `alien-run` or `alien-runner`.
 (def xa-cli-main () (!io !fs !exec !try)
   (let* ((comp (fs-bin "COMPILER" "build/alien-compiler"))
@@ -700,6 +764,7 @@
     (fs-test-r1-o2-soundness comp irv dir)
     (fs-test-r1-adversarial-regs comp irv dir)
     (fs-test-r1-hoist-and-irv-regs comp irv dir)
+    (fs-test-r17-bt-rr comp irv dir)
     (sh/rm-rf dir)
     (print "[OK] Wave 1 freestanding core test suite passed!")
     0))

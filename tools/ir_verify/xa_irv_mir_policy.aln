@@ -1394,7 +1394,7 @@
              (sp1 (if (or spill (and (not (fx= c0 0)) (xav-amir-clob-spill-p ins c0 rsp framed fpm))) 1048576 0)))
         (if (and (fx= c1 c0) (fx= mv1 mv0) (fx= sp1 (fxand cd 1048576)))
           cd
-          (xav-cd-pack c1 mv1 (fxor sp1 (fxand cd 144115188073758720))))))))
+          (xav-cd-pack c1 mv1 (fxor sp1 (fxand cd 288230376149614592))))))))
 
 ;; True when some 8-byte frame slot from `slot` (8-aligned) below the rbp-relative end `hi` is a `'clob` spill.
 (def- xav-amir-clob-slots-p ((rslots xai-rslots-map) (slot i64) (hi i64)) -> bool
