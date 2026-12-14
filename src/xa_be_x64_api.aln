@@ -1993,7 +1993,7 @@
 
 ;; General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
 ;; Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
-;; branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+;; branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
 ;; so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
 (def- xa-be-x64-pp-abl-scan (xs (idx i64) pos-m back-m)
   (if (null xs) back-m
@@ -2009,7 +2009,7 @@
   (if (null xs) (reverse acc)
     (let* ((ins (car xs)) (op (car ins)))
       (if (and (fx= op 0) (has back-m (nth 1 ins))
-               (or (fx= prev-op 7) (fx= prev-op 21) (fx= prev-op 75) (fx= prev-op 59) (fx= prev-op 60)))
+               (or (fx= prev-op 7) (fx= prev-op 8) (fx= prev-op 21) (fx= prev-op 60)))
         (xa-be-x64-pp-abl-rw (cdr xs) back-m 0 (cons ins (cons '(51) acc)))
         (xa-be-x64-pp-abl-rw (cdr xs) back-m op (cons ins acc))))))
 
