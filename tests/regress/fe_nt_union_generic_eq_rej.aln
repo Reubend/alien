@@ -1,0 +1,12 @@
+;; regress: modes=o1,o2,gc64k
+;; Generic closed-union newtype equality must enforce Message 13 (`xa-nt-gcode` decodes `(nth 1 d)`, not `(cdr d)`).
+(newtype UserId i64)
+(newtype OrderId i64)
+
+;; Wraps a generic value into a closed union with str so the generic checker sees `("or" (UserId str))`.
+(def (wrap a) ((x a)) -> (or a str) x)
+
+;; Comparing `(or UserId str)` from generic `wrap` against `OrderId` must fail statically.
+(def main () -> i64
+  (let ((u (wrap (make-UserId 7))))
+    (if (equal u (make-OrderId 7)) 1 0)))

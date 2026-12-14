@@ -1,0 +1,1 @@
+COMPILE-ERROR: Capability error: worker function must be pure

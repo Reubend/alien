@@ -1,0 +1,8 @@
+;; regress: modes=o1,o2,gc64k
+;; Malformed `(quote)` / `(quote a b)` patterns in `match` must be rejected by the frontend, not lowered silently or leaked as an AIR error.
+
+;; Zero-argument `(quote)` in a `match` pattern must raise a clean Match error.
+(def main () -> i64
+  (match nil
+    ((quote) 2)
+    (_ 3)))

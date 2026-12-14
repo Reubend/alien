@@ -143,7 +143,9 @@
          (let ((hn (string-downcase (str hd))))
            (cond
              ((equal hn "quote")
-              (xa-mac-pt-cont (xa-mac-pt-quote pat (car args) vexpr) allow-adt kstk stbl gid))
+              (if (and (pairp args) (null (cdr args)))
+                (xa-mac-pt-cont (xa-mac-pt-quote pat (car args) vexpr) allow-adt kstk stbl gid)
+                (error "Match error: quote pattern expects 1 argument")))
              ((equal hn "__xa_vec_lit")
               (xa-mac-pt-cont (list '__xa_b_equal vexpr pat) allow-adt kstk stbl gid))
              ((equal hn "list")
@@ -1534,7 +1536,11 @@
                    (cond
                      ((null (xa-proper-list-p (cdr p)))
                       (error (if (equal hn "or") "match: invalid or pattern" "match: invalid pattern list")))
-                     ((or (equal hn "quote") (equal hn "__xa_vec_lit"))
+                     ((equal hn "quote")
+                      (if (and (pairp (cdr p)) (null (cdr (cdr p))))
+                        (xa-mac-pat-dup-loop rem seen alts allow-adt stbl brcnt orsteps nsteps)
+                        (error "Match error: quote pattern expects 1 argument")))
+                     ((equal hn "__xa_vec_lit")
                       (xa-mac-pat-dup-loop rem seen alts allow-adt stbl brcnt orsteps nsteps))
                      ((equal hn "or")
                       (let ((nos (+ orsteps 1)))

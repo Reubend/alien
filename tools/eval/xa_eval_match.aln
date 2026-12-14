@@ -218,7 +218,11 @@
            (cond
              ((not (xae-proper-list-p (cdr p)))
               (xae-raise (if (equal hn "or") "match: invalid or pattern" "match: invalid pattern list")))
-             ((or (equal hn "quote") (equal hn "__xa_vec_lit"))
+             ((equal hn "quote")
+              (if (and (pairp (cdr p)) (null (cddr p)))
+                (xae-smv-dup-loop rem seen alts allow-adt tbl brcnt orsteps nsteps)
+                (xae-raise "Match error: quote pattern expects 1 argument")))
+             ((equal hn "__xa_vec_lit")
               (xae-smv-dup-loop rem seen alts allow-adt tbl brcnt orsteps nsteps))
              ((equal hn ":")
               (let ((sub (if (pairp (cdr p)) (cons (cadr p) rem) rem)))

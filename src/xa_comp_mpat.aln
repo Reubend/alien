@@ -1869,15 +1869,16 @@
 (def xa-mpat-ref-mark (forms rtab)
   (if (null rtab) forms (xa-mpat-ref-mark-eval forms (xa-mpat-ref-closure (xa-mpat-alias-defs forms nil 0) rtab 0) nil)))
 
-;; `(name . target)` of every plain `(type Name Target)` alias at top level or in a module body.
+;; `(name . target)` of every plain or generic `(type Name Target)` / `(type (Name a ...) Target)` alias at top level
+;; or in a module body.
 (def xa-mpat-alias-defs (stk acc n)
   (if (or (null stk) (> n 1000000))
     acc
     (let ((f (car stk)))
       (cond
-        ((and (pairp f) (equal (xa-mpat-hn f) "type") (pairp (cdr f)) (symbolp (nth 1 f)) (not (null (nth 1 f)))
-              (pairp (cdr (cdr f))))
-         (xa-mpat-alias-defs (cdr stk) (cons (cons (string-downcase (str (nth 1 f))) (nth 2 f)) acc) (+ n 1)))
+        ((and (pairp f) (equal (xa-mpat-hn f) "type") (pairp (cdr f)) (pairp (cdr (cdr f)))
+              (let ((nm (xa-def-hdr-name (nth 1 f)))) (and (symbolp nm) (not (null nm)))))
+         (xa-mpat-alias-defs (cdr stk) (cons (cons (string-downcase (str (xa-def-hdr-name (nth 1 f)))) (nth 2 f)) acc) (+ n 1)))
         ((and (pairp f) (equal (xa-mpat-hn f) "module") (xa-proper-list-p f))
          (xa-mpat-alias-defs (xa-append-fast (cdr f) (cdr stk)) acc (+ n 1)))
         (t (xa-mpat-alias-defs (cdr stk) acc (+ n 1)))))))

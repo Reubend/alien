@@ -2657,7 +2657,12 @@
 ;; error rather than a charge on the enclosing function. An unknown effect is left to the capability pass.
 (def xa-gtyp-chk-worker-pure (hn wt state dyn)
   (let ((ft (xa-gtyp-deref wt (car dyn))))
-    (xa-gtyp-chk-worker-eff hn (if (and (pairp ft) (equal (car ft) "fn")) (xa-gtyp-fn-eff ft) nil) state)))
+    (cond
+      ((and (pairp ft) (equal (car ft) "fn"))
+       (xa-gtyp-chk-worker-eff hn (xa-gtyp-fn-eff ft) state))
+      ((xa-gtyp-or-p ft)
+       (xa-gtyp-chk-workers-pure hn (nth 1 ft) state dyn))
+      (t t))))
 
 ;; `xa-gtyp-chk-worker-pure` for a worker whose static effect `ef` is already known (`nil` when unknown).
 (def xa-gtyp-chk-worker-eff (hn ef state)

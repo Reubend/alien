@@ -844,11 +844,18 @@
     ((or (equal (car ms) "nil") (xa-nt-known-p (car ms))) (xa-nt-all-known-p (cdr ms)))
     (t nil)))
 
+;; True when member code `a` matches any code in `m2` (treating `sym` and singleton `"sym:<name>"` as overlapping).
+(def xa-nt-member-in-p (a m2)
+  (cond
+    ((null m2) nil)
+    ((or (equal a (car m2)) (xa-sym-mono-compat-p a (car m2))) t)
+    (t (xa-nt-member-in-p a (cdr m2)))))
+
 ;; True when the member lists share a member.
 (def xa-nt-common-p (m1 m2)
   (cond
     ((null m1) nil)
-    ((member (car m1) m2) t)
+    ((xa-nt-member-in-p (car m1) m2) t)
     (t (xa-nt-common-p (cdr m1) m2))))
 
 ;; Display name of a mono code for messages 13 and 19: nominal codes print as their newtype name.
@@ -1254,7 +1261,7 @@
   (let ((d (xa-gtyp-deref t0 (car dyn))))
     (cond
       ((and (pairp d) (equal (car d) "?")) (cons 'or (cons "nil" (xa-nt-gcode-list (list (nth 1 d)) dyn st nil))))
-      ((and (pairp d) (equal (car d) "or")) (cons 'or (xa-nt-gcode-list (cdr d) dyn st nil)))
+      ((and (pairp d) (equal (car d) "or") (pairp (cdr d))) (cons 'or (xa-nt-gcode-list (nth 1 d) dyn st nil)))
       (t (xa-nt-gmember-code d st)))))
 
 ;; Member codes of a list of generic terms, flattening nested unions.
