@@ -767,7 +767,7 @@
             (if (and (fx< (string-find es "\n" 0) 0) (fx<= (fx+ (len hdr) (len es)) 84))
               (if (fx= (len hdr) 0) (cat "{ " es " }") (cat "{ " hdr " " es " }"))
               (cat "{" (if (fx= (len hdr) 0) "" (cat " " hdr)) "\n"
-                   (xar-kt-render-stmts b1 "expr" 1 env2 stbl2 nil) "}")))
+                   "    " (xar-indent-cont es "    ") "\n}")))
           (cat "{" (if (fx= (len hdr) 0) "" (cat " " hdr)) "\n"
                (xar-kt-render-stmts b1 "expr" 1 env2 stbl2 nil) "}"))))))
 

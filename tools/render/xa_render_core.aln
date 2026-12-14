@@ -231,29 +231,31 @@
     ((fx>= n 8) (xar-spaces-loop (fx- n 8) (cons "        " acc)))
     (t (xar-spaces-loop (fx- n 1) (cons " " acc)))))
 
-;; Return 4-space indentation for Python and Rust output, fast-pathing nesting depths 0..6.
+;; Return 4-space indentation for Python and Rust output, fast-pathing depths 0..6 and capping at 256 levels.
 (def xar-indent ((lvl i64)) -> str
-  (case lvl
-    (0 "")
-    (1 "    ")
-    (2 "        ")
-    (3 "            ")
-    (4 "                ")
-    (5 "                    ")
-    (6 "                        ")
-    (else (xar-spaces-loop (fx* lvl 4) nil))))
+  (let ((clvl (if (fx> lvl 256) 256 lvl)))
+    (case clvl
+      (0 "")
+      (1 "    ")
+      (2 "        ")
+      (3 "            ")
+      (4 "                ")
+      (5 "                    ")
+      (6 "                        ")
+      (else (xar-spaces-loop (fx* clvl 4) nil)))))
 
-;; Return 2-space indentation for JS/TS output, fast-pathing nesting depths 0..6.
+;; Return 2-space indentation for JS/TS output, fast-pathing depths 0..6 and capping at 256 levels.
 (def xar-indent2 ((lvl i64)) -> str
-  (case lvl
-    (0 "")
-    (1 "  ")
-    (2 "    ")
-    (3 "      ")
-    (4 "        ")
-    (5 "          ")
-    (6 "            ")
-    (else (xar-spaces-loop (fx* lvl 2) nil))))
+  (let ((clvl (if (fx> lvl 256) 256 lvl)))
+    (case clvl
+      (0 "")
+      (1 "  ")
+      (2 "    ")
+      (3 "      ")
+      (4 "        ")
+      (5 "          ")
+      (6 "            ")
+      (else (xar-spaces-loop (fx* clvl 2) nil)))))
 
 ;; Select 2-space indentation for JS/TS and 4-space indentation for Python/Rust.
 (def xar-lang-indent ((lang str) (lvl i64)) -> str
@@ -283,6 +285,125 @@
   (if (or (fx= (len pad) 0) (fx< (string-find s "\n" 0) 0))
     s
     (xar-indent-cont-loop s 0 (len s) pad 0 nil)))
+
+;; Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+(def xar-chain-rev-append ((revs xar-StrList) (tail xar-StrList)) -> xar-StrList
+  (if (null revs)
+    tail
+    (xar-chain-rev-append (cdr revs) (cons (car revs) tail))))
+
+;; Return DEPTH copies of LANG's indent unit, capped at CAP units to prevent O(N^2) space DoS.
+(def xar-chain-pad ((lang str) (depth i64) (cap i64)) -> str
+  (let ((d (if (fx> depth cap) cap depth)))
+    (cond
+      ((fx<= d 0) "")
+      ((xar-str-eq2 lang "js" "ts") (xar-spaces-loop (fx* d 2) nil))
+      ((equal lang "cpp") (xar-spaces-loop (fx* d 2) nil))
+      (t (xar-spaces-loop (fx* d 4) nil)))))
+
+;; Format one inline candidate for a chained `and`/`or`/conditional frame around ACC.
+(def- xar-andor-frame-inline (kind (a str) (b str) (acc str) (lang str)) -> str
+  (cond
+    ((eq kind 'bool) (cat "(" a " " b " " acc ")"))
+    ((eq kind 'or-fn) (cat "al_or(" a ", " b acc ")"))
+    ((eq kind 'and)
+     (xar-lang-case lang
+       (cat "(" acc " if " a " else " b ")")
+       (cat "(" a " ? " acc " : " b ")")
+       (cat "(if " a " { " acc " } else { " b " })")))
+    (t
+     (xar-lang-case lang
+       (cat "(" b " if " a " else " acc ")")
+       (cat "(" a " ? " b " : " acc ")")
+       (cat "(if " a " { " b " } else { " acc " })")))))
+
+;; Build multiline prefix, suffix, and next indent depth for one outer `and`/`or`/conditional frame.
+(def- xar-andor-frame-ml (kind (a str) (b str) (lang str) (depth i64))
+  (let* ((is-js (xar-str-eq2 lang "js" "ts"))
+         (p0 (xar-chain-pad lang depth 200))
+         (p1 (xar-chain-pad lang (fx+ depth 1) 200))
+         (p2 (xar-chain-pad lang (fx+ depth 2) 200)))
+    (cond
+      ((eq kind 'bool)
+       (values (cat "(\n" p1 (xar-indent-cont a p1) " " b "\n" p1)
+               (cat "\n" p0 ")")
+               (fx+ depth 1)))
+      ((eq kind 'or-fn)
+       (values (cat "al_or(\n" p1 (xar-indent-cont a p1) ",\n" p1 b)
+               (cat "\n" p0 ")")
+               (fx+ depth 1)))
+      ((eq kind 'and)
+       (xar-lang-case lang
+         (values (cat "(\n" p1)
+                 (cat "\n" p1 "if " (xar-indent-cont a p1) "\n" p1 "else " (xar-indent-cont b p1) "\n" p0 ")")
+                 (fx+ depth 1))
+         (values (cat "(\n" p1 (xar-indent-cont a p1) "\n" p2 "? ")
+                 (cat "\n" p2 ": " (xar-indent-cont b p2) "\n" p0 ")")
+                 (fx+ depth 2))
+         (values (cat "if " (xar-indent-cont a p1) " {\n" p1)
+                 (cat "\n" p0 "} else {\n" p1 (xar-indent-cont b p1) "\n" p0 "}")
+                 (fx+ depth 1))))
+      (t
+       (xar-lang-case lang
+         (values (cat "(\n" p1 (xar-indent-cont b p1) "\n" p1 "if " (xar-indent-cont a p1) "\n" p1 "else ")
+                 (cat "\n" p0 ")")
+                 (fx+ depth 1))
+         (values (cat "(\n" p1 (xar-indent-cont a p1) "\n" p2 "? " (xar-indent-cont b p2) "\n" p2 ": ")
+                 (cat "\n" p0 ")")
+                 (fx+ depth 2))
+         (values (cat "if " (xar-indent-cont a p1) " {\n" p1 (xar-indent-cont b p1) "\n" p0 "} else {\n" p1)
+                 (cat "\n" p0 "}")
+                 (if is-js (fx+ depth 2) (fx+ depth 1))))))))
+
+;; Assemble outer multiline `and`/`or`/conditional frames in O(N) with a single `bytes-concat`.
+(def- xar-andor-chain-ml (frames (acc str) (lang str) (depth i64) (rev-pfxs xar-StrList) (sfxs xar-StrList)) -> str
+  (if (null frames)
+    (let ((mid (xar-indent-cont acc (xar-chain-pad lang depth 200))))
+      (bytes-concat (xar-chain-rev-append rev-pfxs (cons mid sfxs))))
+    (let ((fr (car frames)))
+      (bind (pfx sfx nxt-d) (xar-andor-frame-ml (vec-ref fr 0) (vec-ref fr 1) (vec-ref fr 2) lang depth)
+        (xar-andor-chain-ml (cdr frames) acc lang nxt-d (cons pfx rev-pfxs) (cons sfx sfxs))))))
+
+;; Fold inner `and`/`or`/conditional frames inline while <= 96 chars with no newline, then assemble outer frames in O(N).
+(def xar-andor-chain (frames (acc str) (lang str)) -> str
+  (if (null frames)
+    acc
+    (let* ((fr (car frames))
+           (can-in (and (fx<= (len acc) 96) (fx< (string-find acc "\n" 0) 0)))
+           (inline (if can-in
+                     (xar-andor-frame-inline (vec-ref fr 0) (vec-ref fr 1) (vec-ref fr 2) acc lang)
+                     "")))
+      (if (and can-in (fx<= (len inline) 96) (fx< (string-find inline "\n" 0) 0))
+        (xar-andor-chain (cdr frames) inline lang)
+        (xar-andor-chain-ml (reverse frames) acc lang 0 nil nil)))))
+
+;; Assemble outer multiline Python IIFE lambda frames in O(N) with a single `bytes-concat`, capping at 512 4-space units.
+(def- xar-py-iife-chain-ml (frames (acc str) (depth i64) (rev-pfxs xar-StrList) (sfxs xar-StrList)) -> str
+  (if (null frames)
+    (let ((mid (xar-indent-cont acc (xar-chain-pad "py" depth 512))))
+      (bytes-concat (xar-chain-rev-append rev-pfxs (cons mid sfxs))))
+    (let* ((fr (car frames))
+           (ps-s (vec-ref fr 0))
+           (arg-s (vec-ref fr 1))
+           (p0 (xar-chain-pad "py" depth 512))
+           (p1 (xar-chain-pad "py" (fx+ depth 1) 512))
+           (p2 (xar-chain-pad "py" (fx+ depth 2) 512))
+           (pfx (cat "(\n" p1 "lambda " ps-s ":\n" p2))
+           (sfx (cat "\n" p0 ")(" (xar-indent-cont arg-s p1) ")")))
+      (xar-py-iife-chain-ml (cdr frames) acc (fx+ depth 2) (cons pfx rev-pfxs) (cons sfx sfxs)))))
+
+;; Fold Python expression-mode IIFE lambda frames inline while <= 96 chars with no newline, then assemble in O(N).
+(def xar-py-iife-chain (frames (acc str)) -> str
+  (if (null frames)
+    acc
+    (let* ((fr (car frames))
+           (ps-s (vec-ref fr 0))
+           (arg-s (vec-ref fr 1))
+           (can-in (and (fx<= (len acc) 96) (fx< (string-find acc "\n" 0) 0)))
+           (inline (if can-in (cat "(lambda " ps-s ": " acc ")(" arg-s ")") "")))
+      (if (and can-in (fx<= (len inline) 96) (fx< (string-find inline "\n" 0) 0))
+        (xar-py-iife-chain (cdr frames) inline)
+        (xar-py-iife-chain-ml (reverse frames) acc 0 nil nil)))))
 
 ;; Check whether a sequence of rendered items contains any newline or exceeds LIMIT columns on one line.
 (def xar-list-needs-wrap-p ((items xar-StrList) (total i64) (limit i64)) -> bool

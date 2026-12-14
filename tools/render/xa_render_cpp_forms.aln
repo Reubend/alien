@@ -1275,11 +1275,12 @@
                            (not (null used-syms))
                            (not (has used-syms raw))))
            (mu (if is-unused "[[maybe_unused]] " ""))
+           (elide-wild (and (equal nm "_") (or (null used-syms) (not (has used-syms raw)))))
            (entry
              (cond
                ((and has-rest is-last)
-                (cat (if (equal nm "_") "" mu) "const std::vector<" rest-ty ">&" (if (equal nm "_") "" (cat " " nm))))
-               ((equal nm "_") ty)
+                (cat (if elide-wild "" mu) "const std::vector<" rest-ty ">&" (if elide-wild "" (cat " " nm))))
+               (elide-wild ty)
                (t (cat mu ty " " nm)))))
       (xar-cpp-fmt-params-def-loop (cdr pnames) (cdr ptypes) rem-r has-rest used-syms (cons entry acc)))))
 

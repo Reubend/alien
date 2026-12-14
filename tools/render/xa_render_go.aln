@@ -79,17 +79,18 @@
     ((fx>= n 4) (xar-go-tabs-loop (fx- n 4) (cons "\t\t\t\t" acc)))
     (t (xar-go-tabs-loop (fx- n 1) (cons "\t" acc)))))
 
-;; Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6.
+;; Return gofmt-style tab indentation for a Go nesting level, fast-pathing depths 0..6 and capping at 256 tabs.
 (def xar-go-indent (lvl)
-  (case lvl
-    (0 "")
-    (1 "\t")
-    (2 "\t\t")
-    (3 "\t\t\t")
-    (4 "\t\t\t\t")
-    (5 "\t\t\t\t\t")
-    (6 "\t\t\t\t\t\t")
-    (else (xar-go-tabs-loop lvl nil))))
+  (let ((clvl (if (fx> lvl 256) 256 lvl)))
+    (case clvl
+      (0 "")
+      (1 "\t")
+      (2 "\t\t")
+      (3 "\t\t\t")
+      (4 "\t\t\t\t")
+      (5 "\t\t\t\t\t")
+      (6 "\t\t\t\t\t\t")
+      (else (xar-go-tabs-loop clvl nil)))))
 
 ;; Format a byte as a two-digit Go `\xNN` escape for ASCII control bytes or invalid UTF-8 sequences.
 (def xar-go-hex-byte (cc)
@@ -945,24 +946,55 @@
        (let ((s (xar-go-render-expr expr env stbl)))
          (if (xar-static-bool-p expr env) s (cat "alTruthy(" s ")")))))))
 
+;; Return capped Go tab indentation (<= 200 tabs) for chained `alAnd`/`alOr` assembly.
+(def- xar-go-andor-pad ((depth i64)) -> str
+  (xar-go-indent (if (fx> depth 200) 200 depth)))
+
+;; Assemble outer multiline Go `alAnd`/`alOr` frames in O(N) with a single `bytes-concat`.
+(def- xar-go-andor-ml ((fn str) frames (acc str) (depth i64) (rev-pfxs xar-StrList) (sfxs xar-StrList)) -> str
+  (if (null frames)
+    (let ((mid (xar-indent-cont acc (xar-go-andor-pad depth))))
+      (bytes-concat (xar-chain-rev-append rev-pfxs (cons mid sfxs))))
+    (let* ((first-s (car frames))
+           (p0 (xar-go-andor-pad depth))
+           (p1 (xar-go-andor-pad (fx+ depth 1)))
+           (p2 (xar-go-andor-pad (fx+ depth 2)))
+           (pfx (cat fn "(\n" p1 (xar-indent-cont first-s p1) ",\n" p1 "func() any {\n" p2 "return "))
+           (sfx (cat "\n" p1 "},\n" p0 ")")))
+      (xar-go-andor-ml fn (cdr frames) acc (fx+ depth 2) (cons pfx rev-pfxs) (cons sfx sfxs)))))
+
+;; Fold inner Go `alAnd`/`alOr` frames inline while <= 96 chars with no newline, then assemble in O(N).
+(def- xar-go-andor-fold ((fn str) frames (acc str)) -> str
+  (if (null frames)
+    acc
+    (let* ((first-s (car frames))
+           (can-in (and (fx<= (len acc) 96) (fx< (string-find acc "\n" 0) 0)))
+           (inline (if can-in (cat fn "(" first-s ", func() any { return " acc " })") "")))
+      (if (and can-in (fx<= (len inline) 96) (fx< (string-find inline "\n" 0) 0))
+        (xar-go-andor-fold fn (cdr frames) inline)
+        (xar-go-andor-ml fn (reverse frames) acc 0 nil nil)))))
+
+;; Tail-recursively collect Go `alAnd`/`alOr` operand frames left-to-right up to any static-bool suffix.
+(def- xar-go-andor-collect (hn (fn str) args env stbl (idx i64) (bt-start i64) frames) -> str
+  (cond
+    ((not (pairp (cdr args)))
+     (xar-go-andor-fold fn frames (xar-go-render-expr (car args) env stbl)))
+    ((fx>= idx bt-start)
+     (let* ((vals (xar-go-render-expr-list args env stbl nil))
+            (tail-s (xar-fmt-bin-chain vals (if (equal hn "and") "&&" "||") "\t" 96)))
+       (xar-go-andor-fold fn frames tail-s)))
+    (t
+     (let ((first-s (xar-go-render-expr (car args) env stbl)))
+       (xar-go-andor-collect hn fn (cdr args) env stbl (fx+ idx 1) bt-start (cons first-s frames))))))
+
 ;; Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 (def xar-go-render-andor (hn args env stbl)
-  (let ((n (xar-proper-list-len args)))
-    (cond
-      ((not (pairp args)) (if (equal hn "and") "true" "nil"))
-      ((or (fx= n 1) (not (pairp (cdr args)))) (xar-go-render-expr (car args) env stbl))
-      ((and (fx>= n 2) (xar-all-static-bool-p args env))
-       (let ((vals (xar-go-render-expr-list args env stbl nil)))
-         (xar-fmt-bin-chain vals (if (equal hn "and") "&&" "||") "\t" 96)))
-      (t
-       (let* ((first-s (xar-go-render-expr (car args) env stbl))
-              (rest-s (xar-go-render-andor hn (cdr args) env stbl))
-              (fn (if (equal hn "and") "alAnd" "alOr"))
-              (inline (cat fn "(" first-s ", func() any { return " rest-s " })")))
-         (if (and (fx<= (len inline) 96) (fx< (string-find inline "\n" 0) 0))
-           inline
-           (cat fn "(\n\t" (xar-indent-cont first-s "\t") ",\n\tfunc() any {\n\t\treturn "
-                (xar-indent-cont rest-s "\t\t") "\n\t},\n)")))))))
+  (cond
+    ((not (pairp args)) (if (equal hn "and") "true" "nil"))
+    ((not (pairp (cdr args))) (xar-go-render-expr (car args) env stbl))
+    (t
+     (xar-go-andor-collect hn (if (equal hn "and") "alAnd" "alOr") args env stbl 0
+       (xar-andor-bool-tail-start args env 0 -1) nil))))
 
 ;; Map Alien arithmetic, bitwise, and comparison primitives to their corresponding Go infix operator tokens.
 (def xar-go-infix-op (hn)

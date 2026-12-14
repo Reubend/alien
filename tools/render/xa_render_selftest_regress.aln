@@ -2106,6 +2106,72 @@
          (eq (at ra 0) 'ok) (xar-str-contains-p (at ra 1) "wa(X) ->")
          (eq (at ro 0) 'ok) (xar-str-contains-p (at ro 1) "wo(X) ->"))))
 
+;; Build an N-deep nested `(lambda (a) ...)` fixture tail-recursively.
+(def- xar-st-nest-lam ((n i64) (acc str)) -> str
+  (if (fx<= n 0)
+    (cat "(def nl (x) " acc ")\n")
+    (xar-st-nest-lam (fx- n 1) (cat "(lambda (a) " acc ")"))))
+
+;; Build an N-deep expression-position `if`-`else` chain fixture tail-recursively.
+(def- xar-st-nest-if ((n i64) (acc str)) -> str
+  (if (fx<= n 0)
+    (cat "(def ni (x) (+ 1 " acc "))\n")
+    (xar-st-nest-if (fx- n 1) (cat "(if (= x 1) 1 " acc ")"))))
+
+;; Build a wide N-arm expression-position `match` fixture tail-recursively.
+(def- xar-st-wide-match-arms ((i i64) (n i64) (acc xar-StrList)) -> str
+  (if (fx>= i n)
+    (bytes-concat (reverse acc))
+    (xar-st-wide-match-arms (fx+ i 1) n (cons (cat "(" (str i) " " (str i) ") ") acc))))
+
+;; Check that wide `and` and `or` sources render cleanly for every language in LANGS.
+(def- xar-st-wide-ao-ok ((langs xar-StrList) (as str) af (os str) of) -> bool !try
+  (if (null langs)
+    t
+    (let* ((l (car langs))
+           (ra (xa-try (lambda () (xar-st-m-rs as af l nil))))
+           (ro (xa-try (lambda () (xar-st-m-rs os of l nil)))))
+      (if (and (eq (at ra 0) 'ok) (eq (at ro 0) 'ok))
+        (xar-st-wide-ao-ok (cdr langs) as af os of)
+        nil))))
+
+;; Check that deep expression-mode `if` chains render cleanly for every language in LANGS.
+(def- xar-st-wide-if-ok ((langs xar-StrList) (is str) ifm) -> bool !try
+  (if (null langs)
+    t
+    (let ((r (xa-try (lambda () (xar-st-m-rs is ifm (car langs) nil)))))
+      (if (eq (at r 0) 'ok)
+        (xar-st-wide-if-ok (cdr langs) is ifm)
+        nil))))
+
+;; Verify non-Erlang renderers handle deep lambdas (Swift/Kotlin O(N) vs O(2^N)), wide and/or/let*/match,
+;; deep expr-mode if-chains in O(1) stack / O(N) time, and C++20 used `_` parameter naming.
+(def- xar-st-wide-deep-ok () -> bool !try
+  (let* ((ls (xar-st-nest-lam 100 "x"))
+         (lf (cdr (xar-parse-lisp ls)))
+         (rsw (xa-try (lambda () (xar-st-m-rs ls lf "swift" nil))))
+         (rkt (xa-try (lambda () (xar-st-m-rs ls lf "kotlin" nil))))
+         (as (cat "(def wa (x) (and " (xar-st-rep-str "x " 2000 nil) "))\n"))
+         (af (cdr (xar-parse-lisp as)))
+         (os (cat "(def wo (x) (or " (xar-st-rep-str "x " 2000 nil) "))\n"))
+         (of (cdr (xar-parse-lisp os)))
+         (is (xar-st-nest-if 800 "0"))
+         (ifm (cdr (xar-parse-lisp is)))
+         (lts (cat "(def wl (x) (+ 1 (let* (" (xar-st-rep-str "(v x) " 2000 nil) ") v)))\n"))
+         (ms (cat "(def wm (x) (+ 1 (match x " (xar-st-wide-match-arms 0 2000 nil) "(_ 0))))\n"))
+         (us "(def f (_) (+ _ 1))\n")
+         (ru (xa-try (lambda () (xar-st-m-rs us (cdr (xar-parse-lisp us)) "cpp" nil))))
+         (rlt (xa-try (lambda () (xar-st-m-rs lts (cdr (xar-parse-lisp lts)) "py" nil))))
+         (rm (xa-try (lambda () (xar-st-m-rs ms (cdr (xar-parse-lisp ms)) "py" nil))))
+         (ao-ok (xar-st-wide-ao-ok (list "py" "js" "ts" "rust" "go" "cpp") as af os of))
+         (if-ok (xar-st-wide-if-ok (list "py" "js" "ts" "rust") is ifm)))
+    (and (eq (at rsw 0) 'ok) (xar-str-contains-p (at rsw 1) "func nl(")
+         (eq (at rkt 0) 'ok) (xar-str-contains-p (at rkt 1) "fun nl(")
+         ao-ok if-ok
+         (eq (at rlt 0) 'ok) (xar-str-contains-p (at rlt 1) "def wl(")
+         (eq (at rm 0) 'ok) (xar-str-contains-p (at rm 1) "def wm(")
+         (eq (at ru 0) 'ok) (xar-str-contains-p (at ru 1) "f(auto _)"))))
+
 (def xar-st-render-malformed () (!io !try)
   (let* ((langs (list "py" "js" "ts" "rust" "go" "erl" "cpp" "swift" "kotlin" "compact"))
          (cases (list
@@ -2192,9 +2258,10 @@
          (rec-fld-ok (xar-st-clean-err-all "(def f (x) (match x ((record (:a . 1)) 3)))\n"
                        (list "py" "js" "ts" "rust" "go" "erl" "cpp" "swift" "kotlin") "Match error:"))
          (erl-wide-ok (xar-st-erl-wide-ok))
+         (wd-ok (xar-st-wide-deep-ok))
          (cmp-ok (and (eq (at cr1 0) 'ok) (equal (car (at cr1 1)) cf1)
                       (eq (at cr2 0) 'ok) (equal (car (at cr2 1)) cf2)
-                      dp-ok sh-ok ann-ok vc-ok bd-ok sw-u-ok rec-dot-ok rec-fld-ok erl-wide-ok))
+                      dp-ok sh-ok ann-ok vc-ok bd-ok sw-u-ok rec-dot-ok rec-fld-ok erl-wide-ok wd-ok))
          (ok (and (fx= (len fail) 0) cmp-ok)))
     (xar-st-report "render-malformed"
       ok

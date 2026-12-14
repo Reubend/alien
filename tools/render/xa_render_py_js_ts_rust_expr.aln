@@ -257,65 +257,46 @@
         (cat "(\n" u (xar-indent-cont fc u) "\n" u u "? " (xar-indent-cont thn (cat u u)) "\n" u u ": " (xar-indent-cont els (cat u u)) "\n)")
         (cat "if " (xar-indent-cont fc u) " {\n" u (xar-indent-cont thn u) "\n} else {\n" u (xar-indent-cont els u) "\n}")))))
 
-;; Lower value-position `and`/`or` into short-circuit ternaries or `al_or` thunks so the deciding
-;; operand is returned without re-evaluation.
-(def xar-andor-value-str (hn first rest-s first-s first-bool all-bool env stbl lang)
-  (cond
-    (all-bool
-     (let* ((op (xar-cond-op hn lang))
-            (u (xar-lang-unit lang))
-            (inline (cat "(" first-s " " op " " rest-s ")")))
-       (if (and (fx<= (len inline) 96) (fx< (string-find inline "\n" 0) 0))
-         inline
-         (cat "(\n" u (xar-indent-cont first-s u) " " op "\n" u (xar-indent-cont rest-s u) "\n)"))))
-    ((and first-bool (equal hn "and"))
-     (let ((fc (xar-render-cond first env stbl lang)))
-       (xar-fmt-cond-expr fc rest-s (xar-lit-nil lang) lang)))
-    ((and first-bool (equal hn "or"))
-     (let ((fc (xar-render-cond first env stbl lang)))
-       (xar-fmt-cond-expr fc (xar-lit-true lang) rest-s lang)))
-    ((equal hn "and")
-     (let ((c (xar-truthy-call first-s lang)))
-       (xar-fmt-cond-expr c rest-s (xar-lit-nil lang) lang)))
-    ((xar-atom-expr-p first)
-     (let ((c (xar-truthy-call first-s lang)))
-       (xar-fmt-cond-expr c first-s rest-s lang)))
-    (t
-     (let* ((u (xar-lang-unit lang))
-            (inline
-              (xar-lang-case lang
-                (cat "al_or(" first-s ", lambda: " rest-s ")")
-                (cat "al_or(" first-s ", () => " rest-s ")")
-                (cat "al_or(" first-s ", || " rest-s ")"))))
-       (if (and (fx<= (len inline) 96) (fx< (string-find inline "\n" 0) 0))
-         inline
-         (xar-lang-case lang
-           (cat "al_or(\n" u (xar-indent-cont first-s u) ",\n" u "lambda: " (xar-indent-cont rest-s u) "\n)")
-           (cat "al_or(\n" u (xar-indent-cont first-s u) ",\n" u "() => " (xar-indent-cont rest-s u) "\n)")
-           (cat "al_or(\n" u (xar-indent-cont first-s u) ",\n" u "|| " (xar-indent-cont rest-s u) "\n)")))))))
+;; Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+(def- xar-andor-bool-tail-start (xs env (idx i64) (last-nb i64)) -> i64
+  (if (not (pairp xs))
+    (fx+ last-nb 1)
+    (let ((nxt (if (xar-static-bool-p (car xs) env) last-nb idx)))
+      (xar-andor-bool-tail-start (cdr xs) env (fx+ idx 1) nxt))))
 
-;; `and` / `or` in value position: Alien returns the deciding operand, nil is the only false.
-(def xar-render-andor-tail (hn args env stbl lang)
+;; Tail-recursively collect `and`/`or` wrapper frames left-to-right and assemble them in O(N).
+(def- xar-render-andor-collect (hn args env stbl lang (idx i64) (bt-start i64) frames) -> str
   (let* ((first (car args))
          (rest (cdr args)))
     (if (not (pairp rest))
-      (values (xar-render-expr first env stbl lang) (xar-static-bool-p first env))
-      (let ((first-s (xar-render-expr first env stbl lang))
-            (first-bool (xar-static-bool-p first env)))
-        (bind (rest-s rest-bool) (xar-render-andor-tail hn rest env stbl lang)
-          (let ((all-bool (and first-bool rest-bool)))
-            (values (xar-andor-value-str hn first rest-s first-s first-bool all-bool env stbl lang)
-                    all-bool)))))))
+      (xar-andor-chain frames (xar-render-expr first env stbl lang) lang)
+      (let* ((first-bool (xar-static-bool-p first env))
+             (fr
+               (cond
+                 ((fx>= idx bt-start)
+                  (vec 'bool (xar-render-expr first env stbl lang) (xar-cond-op hn lang)))
+                 ((and first-bool (equal hn "and"))
+                  (vec 'and (xar-render-cond first env stbl lang) (xar-lit-nil lang)))
+                 ((and first-bool (equal hn "or"))
+                  (vec 'or-cond (xar-render-cond first env stbl lang) (xar-lit-true lang)))
+                 ((equal hn "and")
+                  (vec 'and (xar-truthy-call (xar-render-expr first env stbl lang) lang) (xar-lit-nil lang)))
+                 ((xar-atom-expr-p first)
+                  (let ((fs (xar-render-expr first env stbl lang)))
+                    (vec 'or-cond (xar-truthy-call fs lang) fs)))
+                 (t
+                  (vec 'or-fn (xar-render-expr first env stbl lang)
+                    (xar-lang-case lang "lambda: " "() => " "|| "))))))
+        (xar-render-andor-collect hn rest env stbl lang (fx+ idx 1) bt-start (cons fr frames))))))
 
 ;; Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 (def xar-render-andor (hn args env stbl lang)
-  (let ((n (xar-proper-list-len args)))
-    (cond
-      ((not (pairp args)) (if (equal hn "and") (xar-lit-true lang) (xar-lit-nil lang)))
-      ((or (fx= n 1) (not (pairp (cdr args)))) (xar-render-expr (car args) env stbl lang))
-      (t
-       (bind (s _b) (xar-render-andor-tail hn args env stbl lang)
-         s)))))
+  (cond
+    ((not (pairp args)) (if (equal hn "and") (xar-lit-true lang) (xar-lit-nil lang)))
+    ((not (pairp (cdr args))) (xar-render-expr (car args) env stbl lang))
+    (t
+     (xar-render-andor-collect hn args env stbl lang 0
+       (xar-andor-bool-tail-start args env 0 -1) nil))))
 
 ;; Wrap a rendered integer expression to the 61-bit fixnum range.
 (def xar-fx-wrap (s) (cat "al_wrap(" s ")"))
@@ -834,14 +815,14 @@
       (t
        (cat "(" (string-join (xar-render-expr-list args env stbl lang nil) (cat " " op " ")) ")")))))
 
-;; Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
-(def xar-render-cond-expr-loop (clauses env stbl lang)
+;; Tail-recursively lower a value-position `(cond ...)` into O(N)-assembled host ternary/if-expressions.
+(def- xar-render-cond-expr-tail (clauses env stbl lang (rev-pfxs xar-StrList) (sfxs xar-StrList)) -> str
   (if (not (pairp clauses))
-    (xar-lit-nil lang)
+    (bytes-concat (xar-chain-rev-append rev-pfxs (cons (xar-lit-nil lang) sfxs)))
     (let ((cl (car clauses))
           (rem (cdr clauses)))
       (if (not (pairp cl))
-        (xar-render-cond-expr-loop rem env stbl lang)
+        (xar-render-cond-expr-tail rem env stbl lang rev-pfxs sfxs)
         (let* ((test (car cl))
                (body (cdr cl))
                (bexpr (cond
@@ -850,13 +831,18 @@
                         (t (xar-render-progn-expr body env stbl lang)))))
           (if (or (and (eq test t) (null (get (xar-env-rmap env) "t")))
                   (and (pairp test) (eq (car test) 'quote) (eq (cadr test) t)))
-            bexpr
-            (let ((tc (xar-render-cond test env stbl lang))
-                  (rest-e (xar-render-cond-expr-loop rem env stbl lang)))
-              (xar-lang-case lang
-                (cat "(" bexpr " if " tc " else " rest-e ")")
-                (cat "(" tc " ? " bexpr " : " rest-e ")")
-                (cat "(if " tc " { " bexpr " } else { " rest-e " })")))))))))
+            (bytes-concat (xar-chain-rev-append rev-pfxs (cons bexpr sfxs)))
+            (let* ((tc (xar-render-cond test env stbl lang))
+                   (pfx (xar-lang-case lang
+                          (cat "(" bexpr " if " tc " else ")
+                          (cat "(" tc " ? " bexpr " : ")
+                          (cat "(if " tc " { " bexpr " } else { ")))
+                   (sfx (xar-lang-case lang ")" ")" " })")))
+              (xar-render-cond-expr-tail rem env stbl lang (cons pfx rev-pfxs) (cons sfx sfxs)))))))))
+
+;; Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
+(def xar-render-cond-expr-loop (clauses env stbl lang)
+  (xar-render-cond-expr-tail clauses env stbl lang nil nil))
 
 ;; Lower a value-position `(progn ...)` into a Python tuple-slice `(...)[-1]`, JS IIFE, or Rust block
 ;; expression.
@@ -903,31 +889,51 @@
       (cat "(\n    lambda " ps-s ":\n        " (xar-indent-cont body-s "        ")
            "\n)(" (xar-indent-cont arg-s "    ") ")"))))
 
+;; Tail-recursively peel nested single-form Python expression `(let ...)`/`(let* ...)` chains into O(N) IIFE frames.
+(def- xar-py-let-chain-body (body env stbl frames) -> str
+  (if (and (pairp body) (null (cdr body)) (pairp (car body)) (symbolp (caar body))
+           (pairp (cdar body)) (null (get (xar-env-rmap env) (str (caar body)))))
+    (let* ((e (car body))
+           (hn (str (car e)))
+           (args (cdr e))
+           (bnds (car args))
+           (ebody (if (null (cdr args)) (list nil) (cdr args))))
+      (cond
+        ((equal hn "let") (xar-py-let-expr-tail bnds ebody env stbl frames))
+        ((equal hn "let*") (xar-py-letstar-expr-tail bnds ebody env stbl frames))
+        (t (xar-py-iife-chain frames (xar-render-progn-expr body env stbl "py")))))
+    (xar-py-iife-chain frames (xar-render-progn-expr body env stbl "py"))))
+
+;; Tail-recursively lower Python expression `(let ...)` onto accumulated IIFE frames.
+(def- xar-py-let-expr-tail (bnds body env stbl frames) -> str
+  (if (or (not (xar-proper-list-p bnds)) (null bnds))
+    (xar-py-let-chain-body body env stbl frames)
+    (bind (ps as env2) (xar-py-let-expr-prep bnds env env stbl nil nil)
+      (xar-py-let-chain-body body env2 stbl
+        (cons (vec (string-join ps ", ") (string-join as ", ")) frames)))))
+
 ;; Lower expression-position `(let ...)` in Python to an immediately invoked lambda preserving
 ;; parallel binding semantics.
 (def xar-py-let-expr (bnds body env stbl)
-  (cond
-    ((not (xar-proper-list-p bnds))
-     (xar-render-progn-expr body env stbl "py"))
-    ((null bnds) (xar-render-progn-expr body env stbl "py"))
-    (t
-     (bind (ps as env2) (xar-py-let-expr-prep bnds env env stbl nil nil)
-       (let ((bstr (xar-render-progn-expr body env2 stbl "py")))
-         (xar-py-fmt-iife-lambda (string-join ps ", ") bstr (string-join as ", ")))))))
+  (xar-py-let-expr-tail bnds body env stbl nil))
 
-;; Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
-;; sequential scoping.
-(def xar-py-letstar-expr (bnds body env stbl)
+;; Tail-recursively lower Python expression `(let* ...)` bindings onto accumulated IIFE frames.
+(def- xar-py-letstar-expr-tail (bnds body env stbl frames) -> str
   (if (or (null bnds) (not (pairp bnds)))
-    (xar-render-progn-expr body env stbl "py")
+    (xar-py-let-chain-body body env stbl frames)
     (let* ((b (car bnds))
            (lhs (if (pairp b) (car b) b))
            (rhs (if (and (pairp b) (pairp (cdr b))) (cadr b) nil))
            (rstr (xar-render-expr rhs env stbl "py")))
       (bind (sym _ht _ty) (xar-split-let-lhs lhs)
         (bind (nm env2) (xar-env-alloc-wild sym env "py" t)
-          (let ((inner (xar-py-letstar-expr (cdr bnds) body env2 stbl)))
-            (xar-py-fmt-iife-lambda nm inner rstr)))))))
+          (xar-py-letstar-expr-tail (cdr bnds) body env2 stbl
+            (cons (vec nm rstr) frames)))))))
+
+;; Lower expression-position `(let* ...)` in Python to nested immediately invoked lambdas preserving
+;; sequential scoping.
+(def xar-py-letstar-expr (bnds body env stbl)
+  (xar-py-letstar-expr-tail bnds body env stbl nil))
 
 ;; Lower expression-position `(mv-let ...)`/`(bind ...)` in Python via direct call for 1-var or starred tuple unpacking for multi-var.
 (def xar-py-mvlet-expr (vars prod body env stbl)
@@ -971,24 +977,29 @@
       (xar-py-case-key-checks kvar (cdr keys) env
         (cons (cat "al_equal(" kvar ", " kstr ")") acc)))))
 
-;; Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
-;; `else`/`t` defaults.
-(def xar-py-case-expr-loop (kvar clauses env stbl)
+;; Tail-recursively lower expression-position `(case ...)` in Python into O(N)-assembled ternary chains.
+(def- xar-py-case-expr-tail (kvar clauses env stbl (rev-pfxs xar-StrList) (sfxs xar-StrList)) -> str
   (if (not (pairp clauses))
-    "None"
+    (bytes-concat (xar-chain-rev-append rev-pfxs (cons "None" sfxs)))
     (let ((cl (car clauses))
           (rem (cdr clauses)))
       (if (not (pairp cl))
-        (xar-py-case-expr-loop kvar rem env stbl)
+        (xar-py-case-expr-tail kvar rem env stbl rev-pfxs sfxs)
         (let* ((kpat (car cl))
                (body (cdr cl))
                (bstr (xar-render-progn-expr body env stbl "py")))
           (if (xar-case-default-p kpat)
-            bstr
+            (bytes-concat (xar-chain-rev-append rev-pfxs (cons bstr sfxs)))
             (let* ((keys (xar-case-keys kpat))
-                   (cond-s (xar-py-case-key-cond kvar keys env))
-                   (rest-s (xar-py-case-expr-loop kvar rem env stbl)))
-              (cat "(" bstr " if " cond-s " else " rest-s ")"))))))))
+                   (cond-s (xar-py-case-key-cond kvar keys env)))
+              (xar-py-case-expr-tail kvar rem env stbl
+                (cons (cat "(" bstr " if " cond-s " else ") rev-pfxs)
+                (cons ")" sfxs)))))))))
+
+;; Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
+;; `else`/`t` defaults.
+(def xar-py-case-expr-loop (kvar clauses env stbl)
+  (xar-py-case-expr-tail kvar clauses env stbl nil nil))
 
 ;; Format untyped lambda parameters with target-native variadic prefixes (`*xs` in Py, `...xs` in JS/TS).
 (def xar-fmt-untyped-params (ps has-rest lang acc)
@@ -1540,12 +1551,23 @@
       ((xar-infix-op hn lang)
        (xar-render-infix hn args env stbl lang))
       ((and (equal hn "if") (fx>= n 2))
-       (xar-fmt-cond-expr
-         (xar-render-cond (car args) env stbl lang)
-         (xar-render-expr (cadr args) env stbl lang)
-         (if (fx>= n 3) (xar-render-expr (car (cddr args)) env stbl lang) (xar-lit-nil lang))
-         lang))
+       (xar-render-if-expr-chain args env stbl lang nil))
       (t (xar-render-primitive-call expr hd hn args n env stbl lang)))))
+
+;; Tail-recursively peel an expression-position `if`-`else` chain into O(N)-assembled conditional frames.
+(def- xar-render-if-expr-chain (args env stbl lang frames) -> str
+  (let* ((fc (xar-render-cond (car args) env stbl lang))
+         (thn (xar-render-expr (cadr args) env stbl lang))
+         (has-els (pairp (cddr args)))
+         (els-e (if has-els (car (cddr args)) nil))
+         (frames1 (cons (vec 'or-cond fc thn) frames)))
+    (if (and has-els (pairp els-e) (symbolp (car els-e)) (equal (str (car els-e)) "if")
+             (null (get (xar-env-rmap env) "if"))
+             (fx>= (xar-proper-list-len (cdr els-e)) 2))
+      (xar-render-if-expr-chain (cdr els-e) env stbl lang frames1)
+      (xar-andor-chain frames1
+        (if has-els (xar-render-expr els-e env stbl lang) (xar-lit-nil lang))
+        lang))))
 
 ;; Resolve a call head to the fixed leading parameter count of a variadic `&rest` function in scope
 ;; (qualified, module-local, unqualified import, or top level), or -1 when the callee is not variadic.
@@ -2156,22 +2178,22 @@
         (xar-py-match-expr-or-alts mv (cdr alts) guard body rem env stbl is-adt
           (cons cond-s prev-conds)) ")"))))
 
-;; Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
-;; `:when` guards and pattern bindings.
-(def xar-py-match-expr-loop (mv clauses env stbl is-adt)
+;; Tail-recursively lower expression-position `(match ...)` in Python into O(N)-assembled conditional frames.
+(def- xar-py-match-expr-tail (mv clauses env stbl is-adt frames) -> str
   (if (not (pairp clauses))
-    "None"
+    (xar-andor-chain frames "None" "py")
     (let ((cl (car clauses))
           (rem (cdr clauses)))
       (if (not (pairp cl))
-        (xar-py-match-expr-loop mv rem env stbl is-adt)
+        (xar-py-match-expr-tail mv rem env stbl is-adt frames)
         (bind (pat has-g guard raw-body) (xar-split-match-clause cl)
           (let ((body (if (null raw-body) (list nil) raw-body)))
             (if (xar-pat-has-or-binds-in-p pat env stbl)
               (let ((alts (xar-pat-expand-ors-in pat env stbl)))
                 (if has-g
-                  (xar-py-match-expr-or-alts mv alts guard body rem env stbl is-adt nil)
-                  (xar-py-match-expr-loop mv (xar-or-plain-clauses alts body rem) env stbl is-adt)))
+                  (xar-andor-chain frames
+                    (xar-py-match-expr-or-alts mv alts guard body rem env stbl is-adt nil) "py")
+                  (xar-py-match-expr-tail mv (xar-or-plain-clauses alts body rem) env stbl is-adt frames)))
               (let* ((is-wild (or (eq pat '_) (and is-adt (eq pat t))))
                      (cond-s (if is-wild "True" (xar-pat-expr-cond-in pat mv env stbl)))
                      (bnds (if is-wild nil (reverse (xar-pat-collect-binds-in pat mv env stbl "py" nil))))
@@ -2183,9 +2205,14 @@
                          ((equal cond-s "True") g-expr)
                          (t (cat "(" cond-s " and " g-expr ")")))))
                 (if (and (not has-g) (equal cond-s "True"))
-                  b-expr
-                  (xar-fmt-cond-expr full-cond b-expr
-                    (xar-py-match-expr-loop mv rem env stbl is-adt) "py"))))))))))
+                  (xar-andor-chain frames b-expr "py")
+                  (xar-py-match-expr-tail mv rem env stbl is-adt
+                    (cons (vec 'or-cond full-cond b-expr) frames)))))))))))
+
+;; Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
+;; `:when` guards and pattern bindings.
+(def xar-py-match-expr-loop (mv clauses env stbl is-adt)
+  (xar-py-match-expr-tail mv clauses env stbl is-adt nil))
 
 ;; Lower expression-position `(recv-match ...)` in Python using `recv()` or `recv_timeout(...)` with
 ;; an `:after` timeout branch.
