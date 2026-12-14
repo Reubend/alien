@@ -13,32 +13,54 @@
 (import game.agmp_remote :as grem)
 (import game.schema_hash :as gsh)
 
+;; Return t when g is one of the 7 supported AlienGames IDs.
 (def- allowed-game? ((g str)) -> bool
   (or (equal g "plasma_rift") (equal g "hyperion_3d")
       (equal g "saucer_breaker") (equal g "nebula_drop")
       (equal g "swarm_gliese") (equal g "kepler_dash") (equal g "titan_defense")))
 
-(def- parse-pos-loop ((s str) (i i64) (n i64) (acc i64) (defv i64)) -> i64
-  (if (fx>= i n) (if (fx> acc 0) acc defv)
+;; Parse decimal ASCII digits in s[i..n) into a positive fixnum, returning -1 on any non-digit or zero.
+(def- parse-pos-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
+  (if (fx>= i n) (if (fx> acc 0) acc -1)
     (let ((b (byte s i)))
-      (if (or (fx< b 48) (fx> b 57)) defv
-        (parse-pos-loop s (fx+ i 1) n (fx+ (fx* acc 10) (fx- b 48)) defv)))))
+      (if (or (fx< b 48) (fx> b 57)) -1
+        (parse-pos-loop s (fx+ i 1) n (fx+ (fx* acc 10) (fx- b 48)))))))
 
-(def- parse-pos-int ((s str) (defv i64)) -> i64
+;; Parse a strictly positive decimal integer (1..18 digits, fitting in signed 61-bit fixnum), or -1 on error.
+(def- parse-pos-strict ((s str)) -> i64
   (let ((n (len s)))
-    (if (or (fx= n 0) (fx> n 18)) defv
-      (parse-pos-loop s 0 n 0 defv))))
+    (if (or (fx= n 0) (fx> n 18)) -1
+      (parse-pos-loop s 0 n 0))))
 
-(def- has-arg? ((xs (list str)) (tok str)) -> bool
-  (cond ((null xs) nil)
-        ((equal (car xs) tok) t)
-        (t (has-arg? (cdr xs) tok))))
+;; Format usage help text for alien-games-mutator-srv.aln.
+(def- mutator-usage () -> str
+  (cat "Usage: alien-games-mutator-srv.aln [--] [<game_id> [<session_id> [<seq>]]] "
+       "[--stream <N>] [--sse] [--dev-fixture] [--help]"))
 
-(def- arg-after ((xs (list str)) (tok str) (defv str)) -> str
-  (cond ((null xs) defv)
-        ((and (equal (car xs) tok) (not (null (cdr xs)))) (car (cdr xs)))
-        (t (arg-after (cdr xs) tok defv))))
+;; Strictly parse CLI flags and up to 3 positional arguments into #(status detail pos-rev stream sse dev).
+(def- parse-mutator-args ((xs (list str)) (pos (list str)) (stream i64) (sse bool) (dev bool))
+  -> (tuple sym str (list str) i64 bool bool)
+  (if (null xs)
+    (vec 'ok "" (reverse pos) stream sse dev)
+    (let ((a (car xs)) (rest (cdr xs)))
+      (cond
+        ((or (equal a "--help") (equal a "-h")) (vec 'help "" nil 1 nil nil))
+        ((equal a "--sse") (parse-mutator-args rest pos stream t dev))
+        ((equal a "--dev-fixture") (parse-mutator-args rest pos stream sse t))
+        ((equal a "--stream")
+         (if (null rest)
+           (vec 'err "missing value for --stream" nil 1 nil nil)
+           (let ((v (parse-pos-strict (car rest))))
+             (if (fx< v 0)
+               (vec 'err (cat "invalid --stream count (must be positive integer): " (car rest)) nil 1 nil nil)
+               (parse-mutator-args (cdr rest) pos (if (fx> v 32) 32 v) sse dev)))))
+        ((and (fx> (len a) 0) (fx= (byte a 0) 45))
+         (vec 'err (cat "unknown option: " a) nil 1 nil nil))
+        ((fx>= (len pos) 3)
+         (vec 'err (cat "unexpected extra argument: " a) nil 1 nil nil))
+        (t (parse-mutator-args rest (cons a pos) stream sse dev))))))
 
+;; Synthesize deterministic AGMP1 rule source for game-id at sequence number seq.
 (def- synthesize-rule ((game-id str) (seq i64)) -> str
   (let ((phase (fxmod seq 3)))
     (cond
@@ -69,6 +91,7 @@
       (t
        "(progn (set-param 0 420.0) (set-param 1 135.0) (set-param 4 (* 110.0 (sin (* (tel 0) 0.08)))) (set-param 6 3.0))"))))
 
+;; Emit rem consecutive signed AGMP1 frames to stdout as JSON lines or SSE events.
 (def- emit-stream ((seed str) (pub str) (game-id str) (sid i64) (seq i64) (rem i64) (sse bool)) -> i64 !io
   (if (fx<= rem 0) 0
     (let* ((src (synthesize-rule game-id seq))
@@ -89,17 +112,13 @@
                (print line))
              (emit-stream seed pub game-id sid (fx+ seq 1) (fx- rem 1) sse))))))))
 
-(def xa-cli-main () -> i64 (!io !exec)
-  (let* ((args (cli-args))
-         (game-id (if (and (not (null args)) (fx> (len (car args)) 0)) (car args) "titan_defense"))
-         (rest1 (if (not (null args)) (cdr args) nil))
-         (sid (if (not (null rest1)) (parse-pos-int (car rest1) 4242424242) 4242424242))
-         (rest2 (if (not (null rest1)) (cdr rest1) nil))
-         (seq (if (not (null rest2)) (parse-pos-int (car rest2) 1) 1))
-         (count-raw (parse-pos-int (arg-after args "--stream" "1") 1))
-         (count (if (fx> count-raw 32) 32 count-raw))
-         (sse (has-arg? args "--sse"))
-         (dev-ok (has-arg? args "--dev-fixture"))
+;; Validate parsed positional arguments, resolve Ed25519 seed/pubkey, and emit the signed AGMP1 stream.
+(def- run-mutator ((pos (list str)) (count i64) (sse bool) (dev-ok bool)) -> i64 (!io !exec)
+  (let* ((game-id (if (null pos) "titan_defense" (car pos)))
+         (rest1 (if (null pos) nil (cdr pos)))
+         (sid (if (null rest1) 4242424242 (parse-pos-strict (car rest1))))
+         (rest2 (if (null rest1) nil (cdr rest1)))
+         (seq (if (null rest2) 1 (parse-pos-strict (car rest2))))
          (env-seed (sh/getenv-or "ALIEN_GAMES_ED25519_SEED" ""))
          (seed
            (cond
@@ -108,9 +127,26 @@
              (t ""))))
     (cond
       ((not (allowed-game? game-id))
-       (progn (print (cat "[FAIL] unsupported game_id: " game-id)) 1))
+       (progn (print-err (cat "[FAIL] unsupported game_id: " game-id)) 2))
+      ((fx< sid 0)
+       (progn (print-err (cat "[FAIL] invalid session_id (must be positive integer <= 18 digits): " (car rest1))) 2))
+      ((fx< seq 0)
+       (progn (print-err (cat "[FAIL] invalid seq (must be positive integer <= 18 digits): " (car rest2))) 2))
       ((not (fx= (len seed) 32))
-       (progn (print "[FAIL] set 32-byte ALIEN_GAMES_ED25519_SEED or pass --dev-fixture for test loopback") 1))
+       (progn (print-err "[FAIL] set 32-byte ALIEN_GAMES_ED25519_SEED or pass --dev-fixture for test loopback") 1))
       (t
-       (let ((pub (match (cr/ed25519-public-key seed) ((r/Ok k) k) ((r/Err _) ""))))
-         (emit-stream seed pub game-id sid seq count sse))))))
+       (match (cr/ed25519-public-key seed)
+         ((r/Err e) (progn (print-err (cat "[FAIL] ed25519-public-key failed: " (str e))) 1))
+         ((r/Ok pub) (emit-stream seed pub game-id sid seq count sse)))))))
+
+;; Standalone CLI entrypoint for alien-games-mutator-srv.aln (accepts args with or without `--`).
+(def xa-cli-main () -> i64 (!io !exec)
+  (let* ((cargs (cli-args))
+         (args (if (not (null cargs)) cargs (cdr (sys-argv))))
+         (parsed (parse-mutator-args args nil 1 nil nil))
+         (st (at parsed 0)))
+    (cond
+      ((eq st 'help) (progn (print (mutator-usage)) 0))
+      ((eq st 'err)
+       (progn (print-err (cat "[FAIL] " (at parsed 1))) (print-err (mutator-usage)) 2))
+      (t (run-mutator (at parsed 2) (at parsed 3) (at parsed 4) (at parsed 5))))))

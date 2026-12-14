@@ -12,15 +12,27 @@
 (import sh :as sh)
 (import cli :as cli)
 
-;; Locate the Alien repository root from --root, ALIEN_ROOT, ALIEN_SCRIPT_PATH, or cwd.
+;; Guarded sh/file-p returning nil on ELOOP/EACCES instead of trapping.
+(def- gw7v-try-file-p ((p str)) -> bool (!fs-ro !try)
+  (let ((r (xa-try (lambda () -> bool (sh/file-p p)))))
+    (and (eq (at r 0) 'ok) (eq (at r 1) t))))
+
+;; Guarded sh/exec-p returning nil on ELOOP/EACCES instead of trapping.
+(def- gw7v-try-exec-p ((p str)) -> bool (!fs-ro !try)
+  (let ((r (xa-try (lambda () -> bool (sh/exec-p p)))))
+    (and (eq (at r 0) 'ok) (eq (at r 1) t))))
+
+;; Locate the Alien repository root: strictly validate --root when given, else probe ALIEN_ROOT, ALIEN_SCRIPT_PATH, or cwd.
 (def- gw7v-detect-root ((root-opt (? str))) -> (? str) (!fs-ro !exec !try)
-  (let* ((env (sh/getenv-many (list "ALIEN_ROOT" "ALIEN_SCRIPT_PATH")))
-         (script-p (get-or env "ALIEN_SCRIPT_PATH" nil))
-         (script-root (if (and (stringp script-p) (fx> (len script-p) 0))
-                        (sh/dirname (sh/dirname (sh/dirname script-p)))
-                        nil))
-         (cands (list root-opt (get-or env "ALIEN_ROOT" nil) script-root ".")))
-    (gw7v-first-valid-root cands)))
+  (if (not (null root-opt))
+    (gw7v-first-valid-root (list root-opt))
+    (let* ((env (sh/getenv-many (list "ALIEN_ROOT" "ALIEN_SCRIPT_PATH")))
+           (script-p (get-or env "ALIEN_SCRIPT_PATH" nil))
+           (script-root (if (and (stringp script-p) (fx> (len script-p) 0))
+                          (sh/dirname (sh/dirname (sh/dirname script-p)))
+                          nil))
+           (cands (list (get-or env "ALIEN_ROOT" nil) script-root ".")))
+      (gw7v-first-valid-root cands))))
 
 ;; Return the first candidate directory containing bench/verify/run_verify.aln and tests/web/w7_vectors.sexp.
 (def- gw7v-first-valid-root ((cands (list (? str)))) -> (? str) (!fs-ro !try)
@@ -28,15 +40,15 @@
     nil
     (let ((c (car cands)))
       (if (and (stringp c) (fx> (len c) 0)
-               (sh/file-p (sh/path-join c "bench/verify/run_verify.aln"))
-               (sh/file-p (sh/path-join c "tests/web/w7_vectors.sexp")))
+               (gw7v-try-file-p (sh/path-join c "bench/verify/run_verify.aln"))
+               (gw7v-try-file-p (sh/path-join c "tests/web/w7_vectors.sexp")))
         c
         (gw7v-first-valid-root (cdr cands))))))
 
-;; Resolve build/alien-run inside root or fall back to PATH lookup.
+;; Resolve executable build/alien-run inside root or fall back to PATH lookup.
 (def- gw7v-find-runner ((root str)) -> (? str) (!fs-ro !exec !try)
   (let ((local (sh/path-join root "build/alien-run")))
-    (if (sh/file-p local) local (sh/which "alien-run"))))
+    (if (and (gw7v-try-file-p local) (gw7v-try-exec-p local)) local (sh/which "alien-run"))))
 
 ;; Standalone CLI entrypoint for gen-w7-vectors.aln.
 (def xa-cli-main () -> i64 (!io !fs-ro !exec !try)

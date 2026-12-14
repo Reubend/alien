@@ -276,11 +276,16 @@
           (let ((report (put (verification-report (cdr r)) "active_handles_after_free" 0)))
             (cons 'ok (if dual (put report "fp32_parity" (get (verification-report fp) "parity")) report))))))))
 
+;; Guarded executable regular-file probe returning nil on ELOOP/EACCES instead of trapping.
+(def- try-exec-p ((p str)) -> bool (!fs-ro !try)
+  (let ((r (xa-try (lambda () -> bool (and (sh/file-p p) (sh/exec-p p))))))
+    (and (eq (at r 0) 'ok) (eq (at r 1) t))))
+
 ;; Runs the verifier in a private daemon session and always stops it, even on an exception.
 (def- verify! ((out str) (quant str) (gold (list any)) (bench bool)) -> (pair sym any)
   (!io !fs !fs-ro !net !exec !try !dyn)
   (let* ((bin (sh/getenv-or "ALIEN_ML_RT_BIN" (sh/path-join (sh/cwd) "build/alien-ml-rt")))
-         (exe (if (sx/starts-with bin "/") (if (sh/exec-p bin) bin nil) (sh/which bin))))
+         (exe (if (fx>= (string-find bin "/" 0) 0) (if (try-exec-p bin) bin nil) (sh/which bin))))
     (if (null exe) (cons 'err "alien-ml-rt not executable; set ALIEN_ML_RT_BIN")
       (let ((r (rt/rt-start exe "cpu")))
         (if (eq (car r) 'err) r
@@ -343,7 +348,10 @@
       (let ((o (options args (map))))
         (if (eq (car o) 'err)
           (progn (print-err (cat "alien-recsys-import: " (str (cdr o)))) 2)
-          (let ((r (run! (cdr o))))
-            (if (eq (car r) 'err)
-              (progn (print-err (cat "alien-recsys-import: " (str (cdr r)))) 1)
-              0)))))))
+          (let ((tr (xa-try (lambda () -> (pair sym any) (run! (cdr o))))))
+            (cond
+              ((not (eq (at tr 0) 'ok))
+               (progn (print-err (cat "alien-recsys-import: " (str (at tr 1)))) 1))
+              ((eq (car (at tr 1)) 'err)
+               (progn (print-err (cat "alien-recsys-import: " (str (cdr (at tr 1))))) 1))
+              (t 0))))))))

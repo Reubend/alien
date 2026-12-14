@@ -1019,7 +1019,7 @@ All 16 native tools are written in pure-by-default Alien, compile to zero-libc s
   - **Purpose & Key Flags:** Portable AIR-H / AIR-L reference interpreter & fact checker: `--file <path>`, `--eval '<air-mod>'`, `--call <fn>` (default `xa_main`/`main`), `--args '(<arg> ...)'`, `--check-facts`, `--fuel <N>` (default `10000000`), `--expect-trap <KIND>`, `--self-test` (122 checks).
 - **`alien-fuzz`:**
   - **Source:** [`tools/xa_fuzz.aln`](../tools/xa_fuzz.aln)
-  - **Core Flags:** Pure differential fuzzer + IR verifier + AIR-eval + batch JIT + Lean 4 oracle: `--seed <N>` (default `1337`), `--count <K>` (default `25`, self-test `15`), `--jit-batch <N>` (default `60`, self-test `40`, `0` disables), `--jobs <1..16>` (default `6`), `--compiler`, `--eval`, `--air-eval <path>`, `--opt`, `--ir-verifier`, `--ir-verify`/`--no-ir-verify`, `--lean`, `--lean-bin`, `--lean-oracle`, `--self-test`.
+  - **Core Flags:** Pure differential fuzzer + IR verifier + AIR-eval + batch JIT + Lean 4 oracle: `--seed <N>` (default `1337`), `--count <K>` (default `25`, self-test `15`), `--jit-batch <N>` (default `60`, self-test `40`, `0` disables), `--jobs <1..16>` (default `6`), `--compiler`, `--eval`, `--air-eval <path>`, `--opt`, `--ir-verifier`, `--ir-verify`/`--no-ir-verify`, `--lean`, `--lean-bin`, `--lean-oracle`, `--keep-workspace` (also `ALIEN_FUZZ_KEEP_WORK=1`), `--self-test`.
   - **Opt-in Families:** `--family t18a` (random closed/open records, record/type patterns, typed matches across `-O1`/`-O2`/GC64K/AArch64/`alien-eval`; `--parse-only` skips compilation) and `--family t21c` (linear length equations across all 6 vector families with literal length oracles).
 - **`alien-test`:**
   - **Source:** [`tools/xa_self_test.aln`](../tools/xa_self_test.aln)
@@ -1032,7 +1032,7 @@ All 16 native tools are written in pure-by-default Alien, compile to zero-libc s
   - **Purpose & Key Flags:** Native parallel test, web, examples, fuzz, and verify orchestrator: `[-j N\|--jobs N] [--gc-size <N>] [--gc-thresh <N>] [--fast\|--full] [deps\|test\|web\|examples\|verify\|all\|fuzz\|summary-selftest]` (`--fast`/`--full` apply to `web`). Also runnable as [`./tools/xa_run_tests.aln`](../tools/xa_run_tests.aln) via `alien-run`.
 - **`alien-mvc`:**
   - **Source:** [`tools/mvc/alien_mvc.aln`](../tools/mvc/alien_mvc.aln)
-  - **Purpose & Key Flags:** Native AlienMVC project, scaffold, route, and migration CLI: `new <app> [--template mvc\|web-api] [--prod] [--dir <parent>]`, `gen scaffold\|model\|migration\|touch-schema ...`, `gen openapi --file <meta.aln>`, `gen client --lang ts\|aln --file <meta.aln>` (both accept `--routes-from <app.aln>`, `--fn <name>`, and `--check <path>`), `routes --file <app.aln>`, `db:status --file <app.aln>`, `db:migrate --file <app.aln>`, `dev --file <app.aln> [--port 8080]`.
+  - **Purpose & Key Flags:** Native AlienMVC project, scaffold, route, and migration CLI: `new <app> [--template mvc\|web-api] [--prod] [--dir <parent>]`, `gen scaffold\|model\|touch-schema <Model> field:type ... [--table-id <N>]`, `gen migration <name> [--version <N>]`, `gen openapi --file <meta.aln>`, `gen client --lang ts\|aln --file <meta.aln>` (both accept `--routes-from <app.aln>`, `--fn <name>`, and `--check <path>`), `routes --file <app.aln>`, `db:status --file <app.aln>`, `db:migrate --file <app.aln>`, `dev --file <app.aln> [--port 8080]`.
 
 ### Packed ELF-to-MIR binding
 
