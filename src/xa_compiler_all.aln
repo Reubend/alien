@@ -468016,10 +468016,14 @@ pH U2 ^ !pH0 xA8w
 ;; Merge two ascending integer lists onto a reversed accumulator, returning the merged ascending list.
 (def xa-dwc-merge-asc (a b acc)
   (cond
-    ((null a) (xa-obj-wasm-bs acc b))
-    ((null b) (xa-obj-wasm-bs acc a))
+    ((null a) (xa-dwc-rev-onto acc b))
+    ((null b) (xa-dwc-rev-onto acc a))
     ((fx< (car b) (car a)) (xa-dwc-merge-asc a (cdr b) (cons (car b) acc)))
     (t (xa-dwc-merge-asc (cdr a) b (cons (car a) acc)))))
+
+;; Prepend the reverse of `rev` onto `tail`.
+(def xa-dwc-rev-onto (rev tail)
+  (if (null rev) tail (xa-dwc-rev-onto (cdr rev) (cons (car rev) tail))))
 
 ;; One pairwise merge pass over a list of ascending runs.
 (def xa-dwc-merge-pass (runs acc)
@@ -468514,7 +468518,7 @@ pH U2 ^ !pH0 xA8w
 ;; Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push).
 (def xa-dwc-cs-mark-rsp (evs ps acc)
   (cond
-    ((or (null evs) (null ps)) (xa-obj-wasm-bs acc evs))
+    ((or (null evs) (null ps)) (xa-dwc-rev-onto acc evs))
     ((fx= (car (car evs)) (car ps))
      (let ((pk (cdr (car evs))))
        (xa-dwc-cs-mark-rsp (cdr evs) (cdr ps)
@@ -468529,7 +468533,7 @@ pH U2 ^ !pH0 xA8w
     ((fx= (car (car evs)) p)
      (let* ((pk (cdr (car evs)))
             (k2 (if (fx= (xa-dwc-pk-kind pk) 23) 25 21)))
-       (xa-obj-wasm-bs (cons (cons p (xa-dwc-pk (xa-dwc-pk-len pk) k2 (xa-dwc-pk-arg pk))) acc) (cdr evs))))
+       (xa-dwc-rev-onto (cons (cons p (xa-dwc-pk (xa-dwc-pk-len pk) k2 (xa-dwc-pk-arg pk))) acc) (cdr evs))))
     (t (xa-dwc-cs-mark (cdr evs) p (cons (car evs) acc)))))
 
 ;; ---------------------------------------------------------------------------
@@ -468541,6 +468545,10 @@ pH U2 ^ !pH0 xA8w
   (let ((lo (fxand v 127))
         (hi (fxshr v 7)))
     (if (fx= hi 0) (cons lo acc) (xa-dwc-uleb hi (cons (fxor lo 128) acc)))))
+
+;; Push a little-endian unsigned integer of `n` bytes onto a reversed byte list.
+(def xa-dwc-uint (v n acc)
+  (if (fx<= n 0) acc (xa-dwc-uint (fxshr v 8) (fx- n 1) (cons (fxand v 255) acc))))
 
 ;; Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | csm << 44`,
 ;; where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and `csm` is
@@ -468649,8 +468657,8 @@ pH U2 ^ !pH0 xA8w
     ((fx<= d 0) acc)
     ((fx< d 64) (cons (fxor 64 d) acc))
     ((fx< d 256) (cons d (cons 2 acc)))
-    ((fx< d 65536) (xa-obj-unpack-pk d 2 (cons 3 acc)))
-    (t (xa-obj-unpack-pk d 4 (cons 4 acc)))))
+    ((fx< d 65536) (xa-dwc-uint d 2 (cons 3 acc)))
+    (t (xa-dwc-uint d 4 (cons 4 acc)))))
 
 ;; Reversed call-frame instructions of one function at offset `off` of `s`, or nil when it cannot be described.
 ;; Seed kinds: 0 ordinary entry, 1 continuation label inside an established frame, 2 outermost (the process entry:
@@ -468683,13 +468691,13 @@ pH U2 ^ !pH0 xA8w
          (n (fx+ 4 (length body)))
          (padded (xa-dwc-pad8 n body))
          (total (fx+ n (fx- (length padded) (length body)))))
-    (xa-dwc-bytes (append padded (xa-obj-unpack-pk (fx- total 4) 4 nil)))))
+    (xa-dwc-bytes (append padded (xa-dwc-uint (fx- total 4) 4 nil)))))
 
 ;; One FDE (CIE pointer 0) covering `flen` bytes at address `addr` with reversed instructions `ops`.
 (def xa-dwc-fde (addr flen ops)
   (let* ((n (fx+ 24 (length ops)))
          (pad (fxand (fx- 8 (fxand n 7)) 7))
-         (hdr (xa-obj-unpack-pk flen 8 (xa-obj-unpack-pk addr 8 (xa-obj-unpack-pk 0 4 (xa-obj-unpack-pk (fx- (fx+ n pad) 4) 4 nil))))))
+         (hdr (xa-dwc-uint flen 8 (xa-dwc-uint addr 8 (xa-dwc-uint 0 4 (xa-dwc-uint (fx- (fx+ n pad) 4) 4 nil))))))
     (xa-dwc-bytes (xa-dwc-pad8 n (append ops hdr)))))
 
 ;; Build the FDEs of `funcs` (each `(off len seed-kind)`, `off` into `s`, address `base + off`); returns

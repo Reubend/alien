@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 140 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 142 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -985,13 +985,20 @@ def xa_dwc_ev_points(evs, fnlen, acc):
 # Merge two ascending integer lists onto a reversed accumulator, returning the merged ascending list.
 def xa_dwc_merge_asc(a, b, acc):
     if (a is None):
-        return xa_obj_wasm_bs(acc, b)
+        return xa_dwc_rev_onto(acc, b)
     elif (b is None):
-        return xa_obj_wasm_bs(acc, a)
+        return xa_dwc_rev_onto(acc, a)
     elif (head(b) < head(a)):
         return xa_dwc_merge_asc(a, tail(b), cons(head(b), acc))
     else:
         return xa_dwc_merge_asc(tail(a), b, cons(head(a), acc))
+
+# Prepend the reverse of `rev` onto `tail`.
+def xa_dwc_rev_onto(rev, tail_2):
+    if (rev is None):
+        return tail_2
+    else:
+        return xa_dwc_rev_onto(tail(rev), cons(head(rev), tail_2))
 
 # One pairwise merge pass over a list of ascending runs.
 def xa_dwc_merge_pass(runs, acc):
@@ -1729,7 +1736,7 @@ def xa_dwc_cs_saves(acc, out):
 # Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push).
 def xa_dwc_cs_mark_rsp(evs, ps, acc):
     if ((evs is None) or (ps is None)):
-        return xa_obj_wasm_bs(acc, evs)
+        return xa_dwc_rev_onto(acc, evs)
     elif al_num_eq(head(head(evs)), head(ps)):
         pk = tail(head(evs))
         return xa_dwc_cs_mark_rsp(tail(evs), tail(ps), cons(cons(head(ps), xa_dwc_pk(xa_dwc_pk_len(pk), 26, xa_dwc_pk_arg(pk))), acc))
@@ -1745,7 +1752,7 @@ def xa_dwc_cs_mark(evs, p, acc):
     elif al_num_eq(head(head(evs)), p):
         pk = tail(head(evs))
         k2 = (25 if al_num_eq(xa_dwc_pk_kind(pk), 23) else 21)
-        return xa_obj_wasm_bs(cons(cons(p, xa_dwc_pk(xa_dwc_pk_len(pk), k2, xa_dwc_pk_arg(pk))), acc), tail(evs))
+        return xa_dwc_rev_onto(cons(cons(p, xa_dwc_pk(xa_dwc_pk_len(pk), k2, xa_dwc_pk_arg(pk))), acc), tail(evs))
     else:
         return xa_dwc_cs_mark(tail(evs), p, cons(head(evs), acc))
 
@@ -1757,6 +1764,13 @@ def xa_dwc_uleb(v, acc):
         return cons(lo, acc)
     else:
         return xa_dwc_uleb(hi, cons((lo | 128), acc))
+
+# Push a little-endian unsigned integer of `n` bytes onto a reversed byte list.
+def xa_dwc_uint(v, n, acc):
+    if (n <= 0):
+        return acc
+    else:
+        return xa_dwc_uint((v >> 8), al_wrap((n - 1)), cons((v & 255), acc))
 
 # Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | csm << 44`,
 # where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and `csm` is
@@ -1889,9 +1903,9 @@ def xa_dwc_emit_advance(d, acc):
     elif (d < 256):
         return cons(d, cons(2, acc))
     elif (d < 65536):
-        return xa_obj_unpack_pk(d, 2, cons(3, acc))
+        return xa_dwc_uint(d, 2, cons(3, acc))
     else:
-        return xa_obj_unpack_pk(d, 4, cons(4, acc))
+        return xa_dwc_uint(d, 4, cons(4, acc))
 
 # Reversed call-frame instructions of one function at offset `off` of `s`, or nil when it cannot be described.
 # Seed kinds: 0 ordinary entry, 1 continuation label inside an established frame, 2 outermost (the process entry:
@@ -1939,21 +1953,13 @@ def xa_dwc_cie(a64):
     n = al_wrap((4 + al_len(body)))
     padded = xa_dwc_pad8(n, body)
     total = al_wrap((n + al_wrap((al_len(padded) - al_len(body)))))
-    return xa_dwc_bytes(append(padded, xa_obj_unpack_pk(al_wrap((total - 4)), 4, None)))
+    return xa_dwc_bytes(append(padded, xa_dwc_uint(al_wrap((total - 4)), 4, None)))
 
 # One FDE (CIE pointer 0) covering `flen` bytes at address `addr` with reversed instructions `ops`.
 def xa_dwc_fde(addr, flen, ops):
     n = al_wrap((24 + al_len(ops)))
     pad = (al_wrap((8 - (n & 7))) & 7)
-    hdr = xa_obj_unpack_pk(
-        flen,
-        8,
-        xa_obj_unpack_pk(
-            addr,
-            8,
-            xa_obj_unpack_pk(0, 4, xa_obj_unpack_pk(al_wrap((al_wrap((n + pad)) - 4)), 4, None))
-        )
-    )
+    hdr = xa_dwc_uint(flen, 8, xa_dwc_uint(addr, 8, xa_dwc_uint(0, 4, xa_dwc_uint(al_wrap((al_wrap((n + pad)) - 4)), 4, None))))
     return xa_dwc_bytes(xa_dwc_pad8(n, append(ops, hdr)))
 
 # Build the FDEs of `funcs` (each `(off len seed-kind)`, `off` into `s`, address `base + off`); returns

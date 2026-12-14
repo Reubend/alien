@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 142 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -420,6 +420,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_dwc_mem_rbp_p(auto s, auto j, auto rex);
 [[nodiscard]] AlVal xa_dwc_step_strong(auto st, auto pk, auto a64);
 [[nodiscard]] AlVal xa_dwc_step_frame(auto st, auto pk, auto a64);
+[[nodiscard]] AlVal xa_dwc_rev_onto(auto rev, auto tail);
 [[nodiscard]] AlVal xa_dwc_sp_walk(auto work, auto all, auto fnlen, auto fuel, auto res);
 [[nodiscard]] AlVal xa_dwc_sp_merge(auto res, auto v);
 [[nodiscard]] AlVal xa_dwc_evs_from(auto all, auto t2);
@@ -1745,13 +1746,22 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Merge two ascending integer lists onto a reversed accumulator, returning the merged ascending list.
 [[nodiscard]] AlVal xa_dwc_merge_asc(auto a, auto b, auto acc) {
   if (al_is_null(a)) {
-    return xa_obj_wasm_bs(acc, b);
+    return xa_dwc_rev_onto(acc, b);
   } else if (al_is_null(b)) {
-    return xa_obj_wasm_bs(acc, a);
+    return xa_dwc_rev_onto(acc, a);
   } else if (al_head(b) < al_head(a)) {
     return xa_dwc_merge_asc(a, al_tail(b), al_cons(al_head(b), acc));
   } else {
     return xa_dwc_merge_asc(al_tail(a), b, al_cons(al_head(a), acc));
+  }
+}
+
+/// Prepend the reverse of `rev` onto `tail`.
+[[nodiscard]] AlVal xa_dwc_rev_onto(auto rev, auto tail) {
+  if (al_is_null(rev)) {
+    return tail;
+  } else {
+    return xa_dwc_rev_onto(al_tail(rev), al_cons(al_head(rev), tail));
   }
 }
 
@@ -2894,7 +2904,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push).
 [[nodiscard]] AlVal xa_dwc_cs_mark_rsp(auto evs, auto ps, auto acc) {
   if (al_is_null(evs) || al_is_null(ps)) {
-    return xa_obj_wasm_bs(acc, evs);
+    return xa_dwc_rev_onto(acc, evs);
   } else if (al_head(al_head(evs)) == al_head(ps)) {
     const auto pk = al_tail(al_head(evs));
     return xa_dwc_cs_mark_rsp(
@@ -2916,7 +2926,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   } else if (al_head(al_head(evs)) == p) {
     const auto pk = al_tail(al_head(evs));
     const auto k2 = ((xa_dwc_pk_kind(pk) == int64_t{23}) ? int64_t{25} : int64_t{21});
-    return xa_obj_wasm_bs(
+    return xa_dwc_rev_onto(
       al_cons(al_cons(p, xa_dwc_pk(xa_dwc_pk_len(pk), k2, xa_dwc_pk_arg(pk))), acc),
       al_tail(evs)
     );
@@ -2933,6 +2943,19 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return al_cons(lo, acc);
   } else {
     return xa_dwc_uleb(hi, al_cons((lo | int64_t{128}), acc));
+  }
+}
+
+/// Push a little-endian unsigned integer of `n` bytes onto a reversed byte list.
+[[nodiscard]] AlVal xa_dwc_uint(auto v, auto n, auto acc) {
+  if (n <= int64_t{0}) {
+    return acc;
+  } else {
+    return xa_dwc_uint(
+      al_shr(v, int64_t{8}),
+      al_fx_sub(n, int64_t{1}),
+      al_cons((v & int64_t{255}), acc)
+    );
   }
 }
 
@@ -3144,9 +3167,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   } else if (d < int64_t{256}) {
     return al_cons(d, al_cons(int64_t{2}, acc));
   } else if (d < int64_t{65536}) {
-    return xa_obj_unpack_pk(d, int64_t{2}, al_cons(int64_t{3}, acc));
+    return xa_dwc_uint(d, int64_t{2}, al_cons(int64_t{3}, acc));
   } else {
-    return xa_obj_unpack_pk(d, int64_t{4}, al_cons(int64_t{4}, acc));
+    return xa_dwc_uint(d, int64_t{4}, al_cons(int64_t{4}, acc));
   }
 }
 
@@ -3240,23 +3263,23 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto n = al_fx_add(int64_t{4}, al_len(body));
   const auto padded = xa_dwc_pad8(n, body);
   const auto total = al_fx_add(n, al_fx_sub(al_len(padded), al_len(body)));
-  return xa_dwc_bytes(al_append(padded, xa_obj_unpack_pk(al_fx_sub(total, int64_t{4}), int64_t{4}, nullptr)));
+  return xa_dwc_bytes(al_append(padded, xa_dwc_uint(al_fx_sub(total, int64_t{4}), int64_t{4}, nullptr)));
 }
 
 /// One FDE (CIE pointer 0) covering `flen` bytes at address `addr` with reversed instructions `ops`.
 [[nodiscard]] AlVal xa_dwc_fde(auto addr, auto flen, auto ops) {
   const auto n = al_fx_add(int64_t{24}, al_len(ops));
   const auto pad = (al_fx_sub(int64_t{8}, (n & int64_t{7})) & int64_t{7});
-  const auto hdr = xa_obj_unpack_pk(
+  const auto hdr = xa_dwc_uint(
     flen,
     int64_t{8},
-    xa_obj_unpack_pk(
+    xa_dwc_uint(
       addr,
       int64_t{8},
-      xa_obj_unpack_pk(
+      xa_dwc_uint(
         int64_t{0},
         int64_t{4},
-        xa_obj_unpack_pk(al_fx_sub(al_fx_add(n, pad), int64_t{4}), int64_t{4}, nullptr)
+        xa_dwc_uint(al_fx_sub(al_fx_add(n, pad), int64_t{4}), int64_t{4}, nullptr)
       )
     )
   );

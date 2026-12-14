@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 142 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1101,13 +1101,22 @@ pub fn xa_dwc_ev_points(evs: Val, fnlen: Val, acc: Val) -> Val {
 /// Merge two ascending integer lists onto a reversed accumulator, returning the merged ascending list.
 pub fn xa_dwc_merge_asc(a: Val, b: Val, acc: Val) -> Val {
     if a.is_none() {
-        xa_obj_wasm_bs(acc, b)
+        xa_dwc_rev_onto(acc, b)
     } else if b.is_none() {
-        xa_obj_wasm_bs(acc, a)
+        xa_dwc_rev_onto(acc, a)
     } else if (head(b) < head(a)) {
         xa_dwc_merge_asc(a, tail(b), cons(head(b), acc))
     } else {
         xa_dwc_merge_asc(tail(a), b, cons(head(a), acc))
+    }
+}
+
+/// Prepend the reverse of `rev` onto `tail`.
+pub fn xa_dwc_rev_onto(rev: Val, tail_2: Val) -> Val {
+    if rev.is_none() {
+        tail_2
+    } else {
+        xa_dwc_rev_onto(tail(rev), cons(head(rev), tail_2))
     }
 }
 
@@ -1955,7 +1964,7 @@ pub fn xa_dwc_cs_saves(acc: Val, out: Val) -> Val {
 /// Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push).
 pub fn xa_dwc_cs_mark_rsp(evs: Val, ps: Val, acc: Val) -> Val {
     if (evs.is_none() || ps.is_none()) {
-        xa_obj_wasm_bs(acc, evs)
+        xa_dwc_rev_onto(acc, evs)
     } else if (head(head(evs)) == head(ps)) {
         let pk = tail(head(evs));
         xa_dwc_cs_mark_rsp(tail(evs), tail(ps), cons(cons(head(ps), xa_dwc_pk(xa_dwc_pk_len(pk), 26, xa_dwc_pk_arg(pk))), acc))
@@ -1973,7 +1982,7 @@ pub fn xa_dwc_cs_mark(evs: Val, p: Val, acc: Val) -> Val {
     } else if (head(head(evs)) == p) {
         let pk = tail(head(evs));
         let k2 = (if (xa_dwc_pk_kind(pk) == 23) { 25 } else { 21 });
-        xa_obj_wasm_bs(cons(cons(p, xa_dwc_pk(xa_dwc_pk_len(pk), k2, xa_dwc_pk_arg(pk))), acc), tail(evs))
+        xa_dwc_rev_onto(cons(cons(p, xa_dwc_pk(xa_dwc_pk_len(pk), k2, xa_dwc_pk_arg(pk))), acc), tail(evs))
     } else {
         xa_dwc_cs_mark(tail(evs), p, cons(head(evs), acc))
     }
@@ -1987,6 +1996,15 @@ pub fn xa_dwc_uleb(v: Val, acc: Val) -> Val {
         cons(lo, acc)
     } else {
         xa_dwc_uleb(hi, cons((lo | 128), acc))
+    }
+}
+
+/// Push a little-endian unsigned integer of `n` bytes onto a reversed byte list.
+pub fn xa_dwc_uint(v: Val, n: Val, acc: Val) -> Val {
+    if (n <= 0) {
+        acc
+    } else {
+        xa_dwc_uint((v >> 8), al_wrap((n - 1)), cons((v & 255), acc))
     }
 }
 
@@ -2143,9 +2161,9 @@ pub fn xa_dwc_emit_advance(d: Val, acc: Val) -> Val {
     } else if (d < 256) {
         cons(d, cons(2, acc))
     } else if (d < 65536) {
-        xa_obj_unpack_pk(d, 2, cons(3, acc))
+        xa_dwc_uint(d, 2, cons(3, acc))
     } else {
-        xa_obj_unpack_pk(d, 4, cons(4, acc))
+        xa_dwc_uint(d, 4, cons(4, acc))
     }
 }
 
@@ -2203,22 +2221,14 @@ pub fn xa_dwc_cie(a64: Val) -> Val {
     let n = al_wrap((4 + body.len()));
     let padded = xa_dwc_pad8(n, body);
     let total = al_wrap((n + al_wrap((padded.len() - body.len()))));
-    xa_dwc_bytes(append(padded, xa_obj_unpack_pk(al_wrap((total - 4)), 4, None)))
+    xa_dwc_bytes(append(padded, xa_dwc_uint(al_wrap((total - 4)), 4, None)))
 }
 
 /// One FDE (CIE pointer 0) covering `flen` bytes at address `addr` with reversed instructions `ops`.
 pub fn xa_dwc_fde(addr: Val, flen: Val, ops: Val) -> Val {
     let n = al_wrap((24 + ops.len()));
     let pad = (al_wrap((8 - (n & 7))) & 7);
-    let hdr = xa_obj_unpack_pk(
-        flen,
-        8,
-        xa_obj_unpack_pk(
-            addr,
-            8,
-            xa_obj_unpack_pk(0, 4, xa_obj_unpack_pk(al_wrap((al_wrap((n + pad)) - 4)), 4, None))
-        )
-    );
+    let hdr = xa_dwc_uint(flen, 8, xa_dwc_uint(addr, 8, xa_dwc_uint(0, 4, xa_dwc_uint(al_wrap((al_wrap((n + pad)) - 4)), 4, None))));
     xa_dwc_bytes(xa_dwc_pad8(n, append(ops, hdr)))
 }
 
