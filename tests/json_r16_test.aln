@@ -254,7 +254,14 @@
       (assert-equal "sjson depth-128 object decode ok" 'ok (car so))
       (assert-equal "sjson depth-128 object encode roundtrip" o128 (sjson/encode (cdr so)))
       (assert-equal "sjson depth-128 object encode-pretty decodes" 'ok (car (sjson/decode (sjson/encode-pretty (cdr so)))))
-      (assert-equal "sjson depth-129 object decode rejected" 'err (car (sjson/decode o129))))))
+      (assert-equal "sjson depth-129 object decode rejected" 'err (car (sjson/decode o129))))
+    ;; Forged shape vectors passed to try-stringify-line-into must fall back cleanly instead of crashing OOB.
+    (let* ((o1 (strbuf-to-str (json/try-stringify-line-into (map "a" 1) (vec) (strbuf-new 16))))
+           (o2 (strbuf-to-str (json/try-stringify-line-into (map "a" 1) (vec 0 0 1 (vec) (vec) (vec)) (strbuf-new 16))))
+           (o3 (strbuf-to-str (json/try-stringify-line-into (vec 1 2) (vec 1) (strbuf-new 16)))))
+      (assert-equal "forged empty shape falls back cleanly" "{\"a\":1}\n" o1)
+      (assert-equal "forged mismatched object shape falls back cleanly" "{\"a\":1}\n" o2)
+      (assert-equal "forged truncated array shape falls back cleanly" "[1,2]\n" o3))))
 
 ;; Runs every regression and returns the success marker.
 (def main () (!io !try)

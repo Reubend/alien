@@ -739,7 +739,21 @@
           (and (fx= (len (ids (css/css-query-all d "article.a > section.abcdefg#sec1 div.post-title span.tag.primary#sp1 a em"))) 1)
                (fx= (len (ids (css/css-query-all d "section#sec1 > p.post.featured#p1"))) 1)
                (fx= (len (ids (css/css-query-all d "table tbody tr td"))) 1)
-               (equal (h/html-text-content d (car (ids (css/css-query-all d "section > div > p")))) "bailtail")))))))
+               (equal (h/html-text-content d (car (ids (css/css-query-all d "section > div > p")))) "bailtail")))))
+    (probe "forged CssComplex with empty parts or mismatched combs fails closed without crashing"
+      (lambda () -> bool
+        (let* ((d (doc-of (h/html-parse "<!DOCTYPE html><body><div><span>hi</span></div></body>")))
+               (s-empty (cp/make-cssselector "x" (list (cp/make-csscomplex nil nil 0)) nil nil))
+               (s-mismatch (cp/make-cssselector "y" (list (cp/make-csscomplex (list (list (cp/SType "div" -2)) (list (cp/SType "span" -2))) nil 0)) nil nil))
+               (r1 (css/css-select d s-empty))
+               (r2 (css/css-select d s-mismatch))
+               (r3 (css/css-select-first d s-empty))
+               (root (h/html-root-element d)))
+          (and (match r1 ((res/Ok xs) (null xs)) (_ nil))
+               (match r2 ((res/Ok xs) (null xs)) (_ nil))
+               (match r3 ((res/Ok id) (fx= id -1)) (_ nil))
+               (not (css/css-matches-compiled? d root s-empty))
+               (not (css/css-matches-compiled? d root s-mismatch))))))))
 
 ;; Runs every finding's checks and reports the failures by id.
 (def main () -> str !try

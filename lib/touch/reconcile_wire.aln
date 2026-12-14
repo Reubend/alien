@@ -157,7 +157,7 @@
   (def plan-moves-bit ((rev-ids (list i64)) (rev-pos (list i64)) (in-lis i64-vec)
                        (bit !i64-vec) (k i64) (active-r i64) (end-cnt i64)
                        (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
-    (if (or (null rev-ids) (null rev-pos) (< k 0) (> (fx+ k 1) (i64-vec-len bit)))
+    (if (or (null rev-ids) (null rev-pos) (< k 0) (fx>= k (i64-vec-len bit)))
       (reverse acc)
       (let ((u (car rev-ids))
             (p (car rev-pos)))
@@ -182,7 +182,7 @@
   (def plan-moves-bit-vec ((mb i64-vec) (id-base i64) (in-lis i64-vec)
                            (bit !i64-vec) (idx i64) (k i64) (active-r i64) (end-cnt i64)
                            (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
-    (if (or (< idx 0) (< k 0) (> (fx+ k 1) (i64-vec-len bit))
+    (if (or (< idx 0) (< k 0) (fx>= k (i64-vec-len bit))
             (>= idx (i64-vec-len mb)) (< (fx+ id-base idx) 0) (>= (fx+ id-base idx) (i64-vec-len mb)))
       (reverse acc)
       (let ((u (i64-vec-ref mb (fx+ id-base idx)))
@@ -243,7 +243,7 @@
   ;; Insert (key -> val > 0) into a 0-empty open-addressed i64-vec table; sets status-slot=1 on dup.
   (def ht-nz-put ((ht !i64-vec) (mask i64) (status-slot i64) (key i64) (val i64)) -> !i64-vec
     (let ((hlen (i64-vec-len ht)))
-      (if (or (< mask 0) (> (fxshl (fx+ mask 1) 1) hlen) (< status-slot 0) (>= status-slot hlen))
+      (if (or (< mask 0) (fx> mask (fx- (fxshr hlen 1) 1)) (< status-slot 0) (>= status-slot hlen))
         ht
         (ht-nz-put-probe ht mask status-slot key val (fxand (fx* key 2654435761) mask) (fx+ mask 1)))))
 
@@ -260,7 +260,7 @@
 
   ;; Lookup key in a 0-empty open-addressed i64-vec table, returning stored val > 0 or 0 if absent.
   (def ht-nz-get ((ht i64-vec) (mask i64) (key i64)) -> i64
-    (if (or (< mask 0) (> (fxshl (fx+ mask 1) 1) (i64-vec-len ht)))
+    (if (or (< mask 0) (fx> mask (fx- (fxshr (i64-vec-len ht) 1) 1)))
       0
       (ht-nz-get-probe ht mask key (fxand (fx* key 2654435761) mask) (fx+ mask 1))))
 
@@ -282,7 +282,7 @@
   ;; Insert key into reusable generation-stamped open-addressed i64-vec set; sets status-slot=gen on dup.
   (def ht-gen-put ((ht !i64-vec) (mask i64) (status-slot i64) (gen i64) (key i64)) -> !i64-vec
     (let ((hlen (i64-vec-len ht)))
-      (if (or (< mask 0) (> (fxshl (fx+ mask 1) 1) hlen) (< status-slot 0) (>= status-slot hlen))
+      (if (or (< mask 0) (fx> mask (fx- (fxshr hlen 1) 1)) (< status-slot 0) (>= status-slot hlen))
         ht
         (ht-gen-put-probe ht mask status-slot gen key (fxand (fx* key 2654435761) mask) (fx+ mask 1)))))
 

@@ -138,10 +138,10 @@
       (make-varlist hv bv n)))
 
   (def- vl-bit-add ((bvec !i64-vec) (i i64) (n i64) (delta i64)) -> !i64-vec
-    (if (> i n)
+    (if (fx> i n)
       bvec
-      (let ((nv (+ (i64-vec-ref bvec i) delta)))
-        (vl-bit-add (i64-vec-set bvec i nv) (+ i (lowbit i)) n delta))))
+      (let ((nv (fx+ (i64-vec-ref bvec i) delta)))
+        (vl-bit-add (i64-vec-set bvec i nv) (fx+ i (lowbit i)) n delta))))
 
   (def- copy-i64-vec ((src i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec
     (if (>= i n)
@@ -163,7 +163,7 @@
         vl
         (let* ((clamped (varlist-clamp-height new-h-q4))
                (old-h (i64-vec-ref (varlist-heights vl) idx))
-               (delta (- clamped old-h)))
+               (delta (fx- clamped old-h)))
           (if (= delta 0)
             vl
             (let* (((hv !i64-vec) (copy-i64-vec (varlist-heights vl) (i64-vec-make n 0) 0 n))
@@ -173,9 +173,9 @@
               (make-varlist hv1 bv1 n)))))))
 
   (def- vl-prefix-loop ((bit i64-vec) (i i64) (acc i64)) -> i64
-    (if (<= i 0)
+    (if (fx<= i 0)
       acc
-      (vl-prefix-loop bit (- i (lowbit i)) (+ acc (i64-vec-ref bit i)))))
+      (vl-prefix-loop bit (fx- i (lowbit i)) (fx+ acc (i64-vec-ref bit i)))))
 
   (def varlist-prefix ((vl VarList) (k i64)) -> i64
     (let ((n (vl-safe-count vl)))
@@ -190,12 +190,12 @@
     (if (fx<= step (fxshr n 1)) (highest-pow2 (fxshl step 1) n) step))
 
   (def- vl-find-loop ((bit i64-vec) (n i64) (y-q4 i64) (step i64) (pos i64) (acc i64)) -> i64
-    (if (<= step 0)
+    (if (fx<= step 0)
       pos
-      (let ((nxt (+ pos step)))
-        (if (and (<= nxt n) (<= (+ acc (i64-vec-ref bit nxt)) y-q4))
-          (vl-find-loop bit n y-q4 (/ step 2) nxt (+ acc (i64-vec-ref bit nxt)))
-          (vl-find-loop bit n y-q4 (/ step 2) pos acc)))))
+      (let ((nxt (fx+ pos step)))
+        (if (and (fx<= nxt n) (fx<= (fx+ acc (i64-vec-ref bit nxt)) y-q4))
+          (vl-find-loop bit n y-q4 (fxshr step 1) nxt (fx+ acc (i64-vec-ref bit nxt)))
+          (vl-find-loop bit n y-q4 (fxshr step 1) pos acc)))))
 
   (def varlist-find-offset ((vl VarList) (y-q4 i64)) -> i64
     (let ((n (vl-safe-count vl)))
@@ -209,14 +209,14 @@
     (let* ((ov (p/am-clamp-i64 overscan 0 (p/AM-LAZY-OVERSCAN-MAX)))
            (vp (max2 0 viewport-h-q4))
            (n (vl-safe-count vl))
-           (total (varlist-total-height vl))
-           (max-scroll (max2 0 (- total vp)))
+           (total (max2 0 (varlist-total-height vl)))
+           (max-scroll (if (fx> total vp) (fx- total vp) 0))
            (clamped-scroll (p/am-clamp-i64 scroll-y-q4 0 max-scroll)))
       (if (or (<= n 0) (= vp 0))
         (make-varlistwindow 0 0 0 total max-scroll clamped-scroll (p/AM-OK))
         (let* ((vf0 (varlist-find-offset vl clamped-scroll))
                (vis-first (if (>= vf0 n) (- n 1) vf0))
-               (bottom-y (+ clamped-scroll vp))
+               (bottom-y (if (fx> vp (fx- 1152921504606846975 clamped-scroll)) 1152921504606846975 (fx+ clamped-scroll vp)))
                (vis-last (varlist-find-offset vl bottom-y))
                (ve0 (if (and (< vis-last n) (< (varlist-prefix vl vis-last) bottom-y))
                       (+ vis-last 1)

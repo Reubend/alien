@@ -67,9 +67,9 @@
     (r/rgba (fxand (fxshr c 24) 255) (fxand (fxshr c 16) 255) (fxand (fxshr c 8) 255) (fxand c 255)))
 
   ;; Build an exact (rw * 4)-byte RGBA row string for native memcpy blits in ONE exact-size allocation
-  ;; (4 seed bytes + a distance-4 overlapping back-reference copy, no doubling intermediates).
+  ;; (4 seed bytes + a distance-4 overlapping back-reference copy, no doubling intermediates; bounded <= 65536 px).
   (def make-rgba-span ((rw i64) (rr i64) (gg i64) (bb i64) (aa i64)) -> str
-    (if (fx<= rw 0)
+    (if (or (fx<= rw 0) (fx> rw 65536))
       ""
       (let* (((s0 !strbuf) (strbuf-new (fxshl rw 2)))
              ((s1 !strbuf) (strbuf-push-byte! s0 rr))
@@ -78,14 +78,16 @@
              ((s4 !strbuf) (strbuf-push-byte! s3 aa)))
         (strbuf-to-str (strbuf-push-backref! s4 4 (fx- (fxshl rw 2) 4))))))
 
-  ;; Bulk-fill contiguous byte range [off, off + rem) in 1 `u8-vec-copy-str-2d` call + tail slice.
+  ;; Bulk-fill contiguous byte range [off, off + rem) in 1 `u8-vec-copy-str-2d` call + tail slice (bounds-checked at entry).
   (def bulk-copy-chunks! ((buf !u8-vec) (off i64) (rem i64) (chunk str) (clen i64)) -> !u8-vec
-    (if (or (fx<= rem 0) (fx<= clen 0))
-      buf
-      (let* ((q (fx/ rem clen))
-             (tail (fx- rem (fx* q clen)))
-             ((b1 !u8-vec) (if (fx> q 0) (u8-vec-copy-str-2d buf off clen q chunk) buf)))
-        (if (fx> tail 0) (u8-vec-copy-str b1 (fx+ off (fx* q clen)) (sub chunk 0 tail)) b1))))
+    (let ((blen (u8-vec-len buf)))
+      (if (or (fx< off 0) (fx<= rem 0) (fx<= clen 0) (fx> clen (len chunk))
+              (fx> off blen) (fx> rem (fx- blen off)))
+        buf
+        (let* ((q (fx/ rem clen))
+               (tail (fx- rem (fx* q clen)))
+               ((b1 !u8-vec) (if (fx> q 0) (u8-vec-copy-str-2d buf off clen q chunk) buf)))
+          (if (fx> tail 0) (u8-vec-copy-str b1 (fx+ off (fx* q clen)) (sub chunk 0 tail)) b1)))))
 
   ;; True when dimensions (w, h) are positive and buf holds at least w * h * 4 RGBA bytes.
   (defmacro buf-bad? (buf w h)
@@ -121,11 +123,15 @@
       buf
       (fill-span-u8! buf 0 (fxshl (fx* w h) 2) (fxor (fxand rgba (fx- -1 255)) 255))))
 
-  ;; Single-call opaque 2D rectangle row fill via `u8-vec-copy-str-2d`.
+  ;; Single-call opaque 2D rectangle row fill via `u8-vec-copy-str-2d` (bounds-checked once at entry).
   (def fill-rect-rows-copy! ((buf !u8-vec) (w i64) (y i64) (y1 i64) (x0 i64) (span str)) -> !u8-vec
-    (if (or (fx>= y y1) (fx<= (len span) 0))
-      buf
-      (u8-vec-copy-str-2d buf (fxshl (fx+ (fx* y w) x0) 2) (fxshl w 2) (fx- y1 y) span)))
+    (let ((slen (len span)) (blen (u8-vec-len buf)))
+      (if (or (fx>= y y1) (fx<= slen 0) (fx<= w 0) (fx> w 16384)
+              (fx< x0 0) (fx< y 0) (fx> x0 w)
+              (fx> slen (fxshl (fx- w x0) 2))
+              (fx> y1 (fx/ (fxshr blen 2) w)))
+        buf
+        (u8-vec-copy-str-2d buf (fxshl (fx+ (fx* y w) x0) 2) (fxshl w 2) (fx- y1 y) span))))
 
   ;; Pack span cache key (rgba << 16) | (rw & 0xFFFF) into a positive fixnum.
   (def span-key ((rgba i64) (rw i64)) -> i64

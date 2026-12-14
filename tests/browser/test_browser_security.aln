@@ -99,6 +99,8 @@
 (import touch.ui :as tui)
 (import touch.proto_ids :as tp)
 (import json :as json)
+(import browser.bitmap_types :as bt)
+(import browser.web_imgdec_core :as imgdec)
 
 ;; Fail-fast assertion helper printing exact case name on failure.
 (def check ((ok bool) (name str) (passed i64)) -> i64 !io
@@ -7072,12 +7074,37 @@ endstream endobj
          (p2 (check (is-err? (patch/aml-patch-encode pt65)) "audit-patch-depth65-rejected" p1)))
     p2))
 
+;; Verify paint_band, paint_fx, glyph_atlas, and web_imgdec_core fail closed on OOM-bomb dims and forged OOBs.
+(def- test-paint-glyph-imgdec-oom-oob ((p0 i64)) -> i64 !io
+  (let* ((p1 (check (fx= (len (pb/make-solid-span 100000000 255)) 0) "pb-solid-span-100m-capped" p0))
+         (p2 (check (fx= (len (pb/make-solid-span 576460752303423488 255)) 0) "pb-solid-span-shift-wrap-capped" p1))
+         (p3 (check (fx= (len (pb/bandtemplate-body1 (pb/build-band-template 20000000 0 20000000 4 0 0 t 0 nil))) 0)
+               "pb-band-template-20m-capped" p2))
+         (b-cr (pb/copy-contig-rows! (u8-vec-make 4 7) 0 10 4 "0123456789abcdef" "0123"))
+         (p4 (check (fx= (u8-vec-ref b-cr 0) 7) "pb-copy-contig-rows-oob-safe" p3))
+         (b-sr (pb/copy-strided-rows! (u8-vec-make 4 9) 0 16 10 "0123"))
+         (p5 (check (fx= (u8-vec-ref b-sr 0) 9) "pb-copy-strided-rows-oob-safe" p4))
+         (p6 (check (fx= (len (pfx/make-rgba-span 100000000 255 0 0 255)) 0) "pfx-rgba-span-100m-capped" p5))
+         (p7 (check (fx= (len (pfx/make-rgba-span 576460752303423488 255 0 0 255)) 0) "pfx-rgba-span-shift-wrap-capped" p6))
+         (b-bc (pfx/bulk-copy-chunks! (u8-vec-make 4 5) 0 100 "abcd" 4))
+         (p8 (check (fx= (u8-vec-ref b-bc 0) 5) "pfx-bulk-copy-oob-safe" p7))
+         (b-fr (pfx/fill-rect-rows-copy! (u8-vec-make 4 6) 10 0 5 0 "abcd"))
+         (p9 (check (fx= (u8-vec-ref b-fr 0) 6) "pfx-fill-rect-rows-oob-safe" p8))
+         (b-p64 (ga/draw-text-pat64-sc2! (u8-vec-make 4 3) 10 (i64-vec-make 0 0) (vec) "hi" 0 0))
+         (p10 (check (fx= (u8-vec-ref b-p64 0) 3) "ga-pat64-oob-safe" p9))
+         (b-p8 (ga/draw-text-pat8-sc2! (u8-vec-make 4 4) 10 (i64-vec-make 0 0) (vec) "hi" 0 0))
+         (p11 (check (fx= (u8-vec-ref b-p8 0) 4) "ga-pat8-oob-safe" p10))
+         (bad-bm (bt/make-bitmapasset 0 "web" 0 1000 1000 (u8-vec-make 0 0)))
+         (p12 (check (fx= (len (imgdec/web-pack-bitmap-rgba bad-bm)) 0) "imgdec-forged-bitmap-pack-safe" p11)))
+    p12))
+
 (def- run-v17-security-tests ((p0 i64)) -> i64 !io
-  (test-aml-patch-depth64-o1-stack
-    (test-browser-deep-audit-regressions
-      (test-v17-live-engine-and-regressions
-        (test-v17-chrome-forms-find-live
-          (test-v17-contracts-css-layout p0))))))
+  (test-paint-glyph-imgdec-oom-oob
+    (test-aml-patch-depth64-o1-stack
+      (test-browser-deep-audit-regressions
+        (test-v17-live-engine-and-regressions
+          (test-v17-chrome-forms-find-live
+            (test-v17-contracts-css-layout p0)))))))
 
 (def main () -> i64 (!io !fs-ro !try)
   (let* ((p0 0)

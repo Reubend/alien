@@ -847,7 +847,12 @@
          (sh-oob (xa-try (lambda () (p18/v18-shift-rows-down! (u8-vec-make 16 7) 8 10 20 5))))
          (p (check (and (eq (at sh-oob 0) 'ok) (fx= (u8-vec-ref (at sh-oob 1) 0) 7)) "paint-shift-rows-oob-fail-closed" p))
          (sh-neg (xa-try (lambda () (p18/v18-shift-rows-down! (u8-vec-make 16 9) -4 0 1 1))))
-         (p (check (and (eq (at sh-neg 0) 'ok) (fx= (u8-vec-ref (at sh-neg 1) 0) 9)) "paint-shift-rows-neg-stride-fail-closed" p)))
+         (p (check (and (eq (at sh-neg 0) 'ok) (fx= (u8-vec-ref (at sh-neg 1) 0) 9)) "paint-shift-rows-neg-stride-fail-closed" p))
+         (bad-bs (bd18/make-bidistack nil -1 0 0))
+         (pdf-empty (xa-try (lambda () (bd18/v18-bidi-pop-pdf bad-bs))))
+         (p (check (and (eq (at pdf-empty 0) 'ok) (null (bd18/bidistack-entries (at pdf-empty 1)))) "bidi-pop-pdf-forged-empty-stack-safe" p))
+         (pdi-empty (xa-try (lambda () (bd18/v18-bidi-pop-pdi bad-bs))))
+         (p (check (and (eq (at pdi-empty 0) 'ok) (null (bd18/bidistack-entries (at pdi-empty 1)))) "bidi-pop-pdi-forged-empty-stack-safe" p)))
     p))
 
 (def main () -> i64 (!io !fs-ro !try)
