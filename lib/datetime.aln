@@ -1367,16 +1367,53 @@
   (def- cron-days ((cron CronExpr) (y i64) (m i64)) -> i64
     (month-day-mask y m (cronexpr-dom cron) (cronexpr-week-pattern cron) (cronexpr-or-days cron)))
 
+  ;; Zero-allocation view of a runtime-checked value.
+  (def- (dt-cast a b) ((x a)) -> b (let ((y (if (eq 0 1) 0 x))) y))
+
+  ;; True when every lane of an 8-element year-pattern vector is a valid 50-bit fixnum mask.
+  (def- (cron-pat-ok? a) ((v (vec a)) (i i64)) -> bool
+    (if (fx>= i 8)
+      t
+      (let ((x (at v i)))
+        (and (fixnump x)
+             (let (((m i64) (dt-cast x))) (and (fx>= m 0) (fx<= m 1125899906842623)))
+             (cron-pat-ok? v (fx+ i 1))))))
+
+  ;; Checks the length and elements of a possibly forged year-pattern vector.
+  (def- (cron-yp-ok? a) ((ypv (vec a))) -> bool
+    (or (fx= (len ypv) 0) (and (fx= (len ypv) 8) (cron-pat-ok? ypv 0))))
+
+  ;; Checks all 9 raw slots of a possibly forged CronExpr vector.
+  (def- (cron-vec-ok? a) ((v (vec a))) -> bool
+    (and (fx= (len v) 9)
+         (let ((mi (at v 1)) (hr (at v 2)) (mo (at v 3)) (dm (at v 4))
+               (wp (at v 5)) (od (at v 6)) (lo (at v 7)) (yp (at v 8)))
+           (and (fixnump mi) (fixnump hr) (fixnump mo) (fixnump dm) (fixnump wp)
+                (or (eq od t) (eq od nil)) (or (eq lo t) (eq lo nil)) (vecp yp)
+                (let (((mii i64) (dt-cast mi)) ((hri i64) (dt-cast hr)) ((moi i64) (dt-cast mo))
+                      ((dmi i64) (dt-cast dm)) ((wpi i64) (dt-cast wp)))
+                  (and (fx> mii 0) (fx> hri 0) (fx<= hri 16777215)
+                       (fx>= moi 0) (fx<= moi 8190) (fx= (fxand moi 1) 0)
+                       (fx> dmi 0) (fx<= dmi 4294967294) (fx= (fxand dmi 1) 0)
+                       (fx> wpi 0) (fx<= wpi 4398046511103)
+                       (cron-yp-ok? (dt-cast yp))))))))
+
+  ;; Validates every field and bit range of a possibly forged CronExpr before matching or searching.
+  (def- (cron-valid? a) ((x a)) -> bool
+    (and (cronexpr-p x) (cron-vec-ok? (dt-cast x))))
+
   ;; Checks membership at an exact local minute boundary without rounding the instant.
   (def (cron-matches? a b c) ((cron CronExpr) (v (DateTime a b c))) -> (res/Result bool str)
-    (if (datetime-valid? v)
-      (let* ((d (datetime-date v)) (clock (datetime-time v)) (m (int (civildate-month d))))
-        (res/Ok (and (fx= (int (civiltime-second clock)) 0) (fx= (int (civiltime-nanos clock)) 0)
-                     (has-bit? (cronexpr-months cron) m)
-                     (has-bit? (cronexpr-hours cron) (int (civiltime-hour clock)))
-                     (has-bit? (cronexpr-minutes cron) (int (civiltime-minute clock)))
-                     (has-bit? (cron-days cron (int (civildate-year d)) m) (int (civildate-day d))))))
-      (res/Err "datetime: invalid cron timestamp or offset")))
+    (cond
+      ((not (cron-valid? cron)) (res/Err "datetime: invalid cron expression"))
+      ((datetime-valid? v)
+       (let* ((d (datetime-date v)) (clock (datetime-time v)) (m (int (civildate-month d))))
+         (res/Ok (and (fx= (int (civiltime-second clock)) 0) (fx= (int (civiltime-nanos clock)) 0)
+                      (has-bit? (cronexpr-months cron) m)
+                      (has-bit? (cronexpr-hours cron) (int (civiltime-hour clock)))
+                      (has-bit? (cronexpr-minutes cron) (int (civiltime-minute clock)))
+                      (has-bit? (cron-days cron (int (civildate-year d)) m) (int (civildate-day d)))))))
+      (t (res/Err "datetime: invalid cron timestamp or offset"))))
 
   ;; Locates the least or greatest set bit in six bisections, never scanning unset slots.
   (def- bit-end ((mask i64) (dir i64) (half i64) (base i64)) -> i64
@@ -1482,6 +1519,7 @@
   ;; Keeps the input's fixed offset and makes strict-before/after comparisons at nanosecond precision.
   (def- (cron-fire a b c) ((cron CronExpr) (v (DateTime a b c)) (dir i64)) -> (res/Result (DateTime i64 i64 i64) str)
     (cond
+      ((not (cron-valid? cron)) (res/Err "datetime: invalid cron expression"))
       ((not (datetime-valid? v)) (res/Err "datetime: invalid cron timestamp or offset"))
       ((fx= (cronexpr-months cron) 0) (res/Err "datetime: impossible cron calendar"))
       (t
@@ -1512,6 +1550,7 @@
   ;; Bounds materialization to 100,000 fires; use repeated cron-next calls for longer streams.
   (def (cron-next-n a b c d) ((cron CronExpr) (v (DateTime a b c)) (n d)) -> (res/Result (list (DateTime i64 i64 i64)) str)
     (cond
+      ((not (cron-valid? cron)) (res/Err "datetime: invalid cron expression"))
       ((not (in-range? n 0 100000)) (res/Err "datetime: cron count out of range"))
       ((not (datetime-valid? v)) (res/Err "datetime: invalid cron timestamp or offset"))
       (t (cron-take cron v (int n) nil)))))

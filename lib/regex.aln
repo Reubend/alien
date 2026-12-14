@@ -1138,33 +1138,51 @@
         ((fx>= (regex-pf-kind re) 2) (fx>= (prefilter-pos re s 0 n) 0))
         (t t))))
 
+  ;; O(1) structural guard against forged Regex structs before running Pike VM / DFA engines.
+  (def- regex-ok? ((re Regex)) -> bool
+    (let ((m (regex-nstates re))
+          (ng (regex-group-count re))
+          (elit (regex-exact-lit re))
+          (pf (regex-pf re))
+          (pf1 (regex-pf1 re))
+          (cp (regex-cls-plus re))
+          (ctab (regex-ctab re)))
+      (and (fx>= m 1) (fx<= m (fx+ (max-states) 1))
+           (fx>= ng 0) (fx<= ng (max-groups))
+           (or (fx= (len pf) 0) (fx= (len pf) 256))
+           (fx>= pf1 -1) (fx<= pf1 255)
+           (or (fx= cp -1) (fx= cp -2) (and (fx>= cp 0) (fx<= (fx+ cp 256) (len ctab))))
+           (or (fx> (len elit) 0) (fx>= (len (regex-prog re)) (fx* 3 m))))))
+
   ;; Yes/no search of re over s: exact-literal, pure-alternation, and single-class-plus shortcuts, zero-alloc
   ;; generalized SIMD prefilter rejection, lazy DFA for long subjects, else compact zero-slot Pike VM.
   (def- yes-no ((re Regex) (s str) (full bool)) -> bool
-    (let ((elit (regex-exact-lit re))
-          (alts (regex-alt-lits re))
-          (cp (regex-cls-plus re))
-          (n (len s)))
-      (cond
-        ((fx> (len elit) 0) (if full (equal s elit) (fx>= (lit-find s elit 0) 0)))
-        ((fx> (len alts) 0)
-         (if full (alt-full-match-p s alts 0 (len alts)) (alt-match-p s alts 0 (len alts))))
-        ((not (fx= cp -1))
-         (if full
-           (and (fx> n 0)
-                (fx= (if (fx= cp -2) (word-skip-in s 0 n) (cls-skip-in (regex-ctab re) cp s 0 n)) n))
-           (fx< (cls-next-start (regex-ctab re) cp s 0 n) n)))
-        (full
-         (cond
-           ((not (full-match-possible-p re s n)) nil)
-           ((fx>= n (dfa-min-input)) (dfa/dfa-yes-no (regex-dfa re) s t))
-           (t (pike-yes-no re s n 0 t))))
-        (t
-         (let ((q (prefilter-pos re s 0 n)))
+    (if (not (regex-ok? re))
+      nil
+      (let ((elit (regex-exact-lit re))
+            (alts (regex-alt-lits re))
+            (cp (regex-cls-plus re))
+            (n (len s)))
+        (cond
+          ((fx> (len elit) 0) (if full (equal s elit) (fx>= (lit-find s elit 0) 0)))
+          ((fx> (len alts) 0)
+           (if full (alt-full-match-p s alts 0 (len alts)) (alt-match-p s alts 0 (len alts))))
+          ((not (fx= cp -1))
+           (if full
+             (and (fx> n 0)
+                  (fx= (if (fx= cp -2) (word-skip-in s 0 n) (cls-skip-in (regex-ctab re) cp s 0 n)) n))
+             (fx< (cls-next-start (regex-ctab re) cp s 0 n) n)))
+          (full
            (cond
-             ((fx< q 0) nil)
-             ((fx>= n (dfa-min-input)) (dfa/dfa-yes-no (regex-dfa re) s nil))
-             (t (pike-yes-no re s n q nil))))))))
+             ((not (full-match-possible-p re s n)) nil)
+             ((fx>= n (dfa-min-input)) (dfa/dfa-yes-no (regex-dfa re) s t))
+             (t (pike-yes-no re s n 0 t))))
+          (t
+           (let ((q (prefilter-pos re s 0 n)))
+             (cond
+               ((fx< q 0) nil)
+               ((fx>= n (dfa-min-input)) (dfa/dfa-yes-no (regex-dfa re) s nil))
+               (t (pike-yes-no re s n q nil)))))))))
 
   ;; True when re matches somewhere in s.
   (def regex-match-p ((re Regex) (s str)) -> bool
@@ -1181,7 +1199,7 @@
   ;; First match of re in s at or after offset start (lookbehind context such as ^ and \b still sees s[0..start)).
   (def regex-find-at ((re Regex) (s str) (start i64)) -> (? RegexMatch)
     (let ((n (len s)))
-      (if (or (fx< start 0) (fx> start n))
+      (if (or (not (regex-ok? re)) (fx< start 0) (fx> start n))
         nil
         (let ((elit (regex-exact-lit re))
               (alts (regex-alt-lits re))
@@ -1215,27 +1233,29 @@
 
   ;; Every non-overlapping match of re in s, left to right (Python 3.7+ re.finditer rules for empty matches).
   (def regex-find-all ((re Regex) (s str)) -> (list RegexMatch)
-    (let ((elit (regex-exact-lit re))
-          (alts (regex-alt-lits re))
-          (cp (regex-cls-plus re))
-          (n (len s))
-          (empty-g (i64-vec-make 0 0)))
-      (cond
-        ((fx> (len elit) 0) (lit-find-all s elit (len elit) 0 empty-g nil))
-        ((fx> (len alts) 0)
-         (let ((k (len alts)))
-           (alt-find-all-loop s alts k (alt-init-posv s alts 0 0 k (i64-vec-make (fx+ k 2) -1)) 0 empty-g nil)))
-        ((fx= cp -2) (word-find-all s 0 n (word-lut) empty-g nil))
-        ((fx>= cp 0) (cls-find-all (regex-ctab re) cp s 0 n empty-g nil))
-        (t
-         (let ((q (prefilter-pos re s 0 n)))
-           (if (fx< q 0)
-             nil
-             (let* ((k (slot-count re))
-                    (sr (srch-for re s k)))
-               (if (and (srch-use-dfa sr) (fx<= k 2))
-                 (find-all-dfa-k2 (srch-d sr) (srch-x sr) s n (srch-fixed-len sr) (srch-mem sr) empty-g q -1 nil)
-                 (find-all-loop sr (srch-mem sr) s n (srch-best-off sr) k empty-g q -1 nil)))))))))
+    (if (not (regex-ok? re))
+      nil
+      (let ((elit (regex-exact-lit re))
+            (alts (regex-alt-lits re))
+            (cp (regex-cls-plus re))
+            (n (len s))
+            (empty-g (i64-vec-make 0 0)))
+        (cond
+          ((fx> (len elit) 0) (lit-find-all s elit (len elit) 0 empty-g nil))
+          ((fx> (len alts) 0)
+           (let ((k (len alts)))
+             (alt-find-all-loop s alts k (alt-init-posv s alts 0 0 k (i64-vec-make (fx+ k 2) -1)) 0 empty-g nil)))
+          ((fx= cp -2) (word-find-all s 0 n (word-lut) empty-g nil))
+          ((fx>= cp 0) (cls-find-all (regex-ctab re) cp s 0 n empty-g nil))
+          (t
+           (let ((q (prefilter-pos re s 0 n)))
+             (if (fx< q 0)
+               nil
+               (let* ((k (slot-count re))
+                      (sr (srch-for re s k)))
+                 (if (and (srch-use-dfa sr) (fx<= k 2))
+                   (find-all-dfa-k2 (srch-d sr) (srch-x sr) s n (srch-fixed-len sr) (srch-mem sr) empty-g q -1 nil)
+                   (find-all-loop sr (srch-mem sr) s n (srch-best-off sr) k empty-g q -1 nil))))))))))
 
   ;; Start offset of group i of m (0 is the whole match), or -1 when unset or out of range (any i64, no overflow).
   (def regex-group-start ((m RegexMatch) (i i64)) -> i64
@@ -1505,7 +1525,7 @@
 
   ;; Replaces up to limit matches (limit < 0: all) of re in s by the expanded template; s itself when nothing matches.
   (def- replace-n ((re Regex) (s str) (template str) (limit i64)) -> str
-    (if (fx= limit 0)
+    (if (or (fx= limit 0) (not (regex-ok? re)))
       s
       (let ((elit (regex-exact-lit re))
             (alts (regex-alt-lits re))
@@ -1603,23 +1623,25 @@
 
   ;; s split around at most n matches of re (n <= 0: every match), like Python re.split without group capture.
   (def regex-split-n ((re Regex) (s str) (n i64)) -> (list str)
-    (let ((elit (regex-exact-lit re))
-          (alts (regex-alt-lits re))
-          (cp (regex-cls-plus re))
-          (sn (len s))
-          (lim (if (fx> n 0) n -1)))
-      (cond
-        ((fx> (len elit) 0) (lit-split s elit (len elit) 0 lim nil))
-        ((fx> (len alts) 0)
-         (let ((k (len alts)))
-           (alt-split-loop s alts k (alt-init-posv s alts 0 0 k (i64-vec-make (fx+ k 2) -1)) 0 lim nil)))
-        ((not (fx= cp -1)) (cls-split-loop (regex-ctab re) cp s 0 sn lim 0 nil))
-        (t
-         (let ((q0 (prefilter-pos re s 0 sn)))
-           (if (fx< q0 0)
-             (list s)
-             (let ((sr (srch-for re s 2)))
-               (split-loop sr (srch-mem sr) s sn (srch-best-off sr) q0 -1 lim 0 nil))))))))
+    (if (not (regex-ok? re))
+      (list s)
+      (let ((elit (regex-exact-lit re))
+            (alts (regex-alt-lits re))
+            (cp (regex-cls-plus re))
+            (sn (len s))
+            (lim (if (fx> n 0) n -1)))
+        (cond
+          ((fx> (len elit) 0) (lit-split s elit (len elit) 0 lim nil))
+          ((fx> (len alts) 0)
+           (let ((k (len alts)))
+             (alt-split-loop s alts k (alt-init-posv s alts 0 0 k (i64-vec-make (fx+ k 2) -1)) 0 lim nil)))
+          ((not (fx= cp -1)) (cls-split-loop (regex-ctab re) cp s 0 sn lim 0 nil))
+          (t
+           (let ((q0 (prefilter-pos re s 0 sn)))
+             (if (fx< q0 0)
+               (list s)
+               (let ((sr (srch-for re s 2)))
+                 (split-loop sr (srch-mem sr) s sn (srch-best-off sr) q0 -1 lim 0 nil)))))))))
 
   ;; s split around every match of re.
   (def regex-split ((re Regex) (s str)) -> (list str)

@@ -371,9 +371,9 @@
          (ls-any s k n (cons k acc))))
       (t (ls-any s (fx+ i 1) n acc))))
 
-  ;; Index of the line containing byte offset off.
+  ;; Index of the line containing byte offset off (0 when ls is empty).
   (def line-of ((ls (vec i64)) (off i64)) -> i64
-    (line-bs ls off 0 (fx- (len ls) 1)))
+    (if (fx<= (len ls) 0) 0 (line-bs ls off 0 (fx- (len ls) 1))))
 
   ;; Binary search for the last line start <= off.
   (def- line-bs ((ls (vec i64)) (off i64) (lo i64) (hi i64)) -> i64
@@ -382,14 +382,17 @@
       (let ((mid (fxshr (fx+ (fx+ lo hi) 1) 1)))
         (if (fx<= (at ls mid) off) (line-bs ls off mid hi) (line-bs ls off lo (fx- mid 1))))))
 
-  ;; End of line ln's content, before its terminator.
+  ;; End of line ln's content, before its terminator (clamped to [0, len s] for malformed line-start tables).
   (def line-content-end ((s str) (ls (vec i64)) (ln i64)) -> i64
-    (if (fx>= (fx+ ln 1) (len ls))
-      (len s)
-      (let ((nx (at ls (fx+ ln 1))))
-        (if (and (fx>= (fx- nx 2) (at ls ln)) (fx= (byte s (fx- nx 1)) 10) (fx= (byte s (fx- nx 2)) 13))
-          (fx- nx 2)
-          (fx- nx 1)))))
+    (let ((sn (len s)) (n (len ls)))
+      (if (or (fx<= n 0) (fx< ln 0) (fx>= (fx+ ln 1) n))
+        sn
+        (let ((lo (clamp (at ls ln) 0 sn))
+              (nx (clamp (at ls (fx+ ln 1)) 0 sn)))
+          (cond
+            ((fx<= nx lo) lo)
+            ((and (fx>= (fx- nx 2) lo) (fx= (byte s (fx- nx 1)) 10) (fx= (byte s (fx- nx 2)) 13)) (fx- nx 2))
+            (t (fx- nx 1)))))))
 
   ;; Code units of encoding enc in s[i..e); an invalid byte counts as one U+FFFD unit, a truncated sequence as none.
   (def units ((s str) (i i64) (e i64) (enc i64) (acc i64)) -> i64
@@ -408,12 +411,15 @@
   ;; on st's line at or after it (no line search), else from the line start: offset-to-pos in time linear in a long
   ;; line across ascending offsets that never split a code point (token and form bounds never do).
   (def span-pos-step ((s str) (ls (vec i64)) (off0 i64) (enc i64) (st (pair i64 (pair i64 i64)))) -> (pair i64 (pair i64 i64))
-    (let* ((off (clamp off0 0 (len s)))
-           (p (car st))
-           (ln (car (cdr st))))
-      (if (and (fx>= off p) (or (fx>= (fx+ ln 1) (len ls)) (fx< off (at ls (fx+ ln 1)))))
-        (cons off (cons ln (units s p off enc (cdr (cdr st)))))
-        (let ((k (line-of ls off))) (cons off (cons k (units s (at ls k) off enc 0)))))))
+    (if (fx<= (len ls) 0)
+      (cons 0 (cons 0 0))
+      (let* ((sn (len s))
+             (off (clamp off0 0 sn))
+             (p (clamp (car st) 0 sn))
+             (ln (car (cdr st))))
+        (if (and (fx>= off p) (or (fx>= (fx+ ln 1) (len ls)) (fx< off (clamp (at ls (fx+ ln 1)) 0 sn))))
+          (cons off (cons ln (units s p off enc (cdr (cdr st)))))
+          (let ((k (line-of ls off))) (cons off (cons k (units s (clamp (at ls k) 0 off) off enc 0))))))))
 
   ;; (start . end) LSP positions of the [start, end) spans of xs (ascending, never splitting a code point), by one
   ;; cursor walk (span-pos-step): many spans on one long line cost time linear in the line.
@@ -554,21 +560,27 @@
     (let ((k (bytes-find-byte s i 10)))
       (if (fx< k 0) n k)))
 
-  ;; Text of the ;; comment lines directly above byte off (no blank line between), never above bound.
+  ;; Text of the ;; comment lines directly above byte off (no blank line between), never above bound, capped at 8 KiB.
   (def docblock ((s str) (ls (vec i64)) (off i64) (bound i64)) -> str
-    (let* ((ln (line-of ls off))
-           (st (at ls ln)))
-      (if (fx< (skip-blanks s st off) off) "" (doc-lines s ls (fx- ln 1) bound nil))))
+    (if (fx<= (len ls) 0)
+      ""
+      (let* ((sn (len s))
+             (c-off (clamp off 0 sn))
+             (ln (line-of ls c-off))
+             (st (clamp (at ls ln) 0 c-off)))
+        (if (fx< (skip-blanks s st c-off) c-off) "" (clip (doc-lines s ls (fx- ln 1) bound nil 0) 8192)))))
 
-  ;; Collects comment lines upward from line k.
-  (def- doc-lines ((s str) (ls (vec i64)) (k i64) (bound i64) (acc (list str))) -> str
-    (if (or (fx< k 0) (fx< (at ls k) bound))
+  ;; Collects comment lines upward from line k, stopping once accumulated bytes reach 8 KiB.
+  (def- doc-lines ((s str) (ls (vec i64)) (k i64) (bound i64) (acc (list str)) (bytes i64)) -> str
+    (if (or (fx< k 0) (fx< (at ls k) bound) (fx>= bytes 8192))
       (string-join acc "\n")
-      (let* ((st (at ls k))
-             (en (line-content-end s ls k))
+      (let* ((sn (len s))
+             (st (clamp (at ls k) 0 sn))
+             (en (clamp (line-content-end s ls k) st sn))
              (j (skip-blanks s st en)))
         (if (and (fx< j en) (fx= (byte s j) 59))
-          (doc-lines s ls (fx- k 1) bound (cons (comment-text s j en) acc))
+          (let ((txt (comment-text s j en)))
+            (doc-lines s ls (fx- k 1) bound (cons txt acc) (fx+ bytes (fx+ (len txt) 1))))
           (string-join acc "\n")))))
 
   ;; Comment text without its leading semicolons, one following space and trailing whitespace.
@@ -984,18 +996,25 @@
                    (p2 (er-split (cdr p1) (fx- hi lo))))
               (er-join (er-join (car p1) (er-from-str nt)) (cdr p2))))))))
 
-  ;; LSP (line . character) of byte offset off0 under encoding enc.
+  ;; LSP (line . character) of byte offset off0 under encoding enc (safe on empty or out-of-range line-starts).
   (def offset-to-pos-u ((s str) (ls (vec i64)) (off0 i64) (enc i64)) -> (pair i64 i64)
-    (let* ((off (clamp off0 0 (len s)))
-           (ln (line-of ls off)))
-      (cons ln (units s (at ls ln) off enc 0))))
+    (if (fx<= (len ls) 0)
+      (cons 0 0)
+      (let* ((sn (len s))
+             (off (clamp off0 0 sn))
+             (ln (line-of ls off))
+             (lo (clamp (at ls ln) 0 off)))
+        (cons ln (units s lo off enc 0)))))
 
-  ;; Byte offset of LSP position (ln, ch); out-of-range lines clamp to document bounds.
+  ;; Byte offset of LSP position (ln, ch); out-of-range lines and malformed line-starts clamp to document bounds.
   (def pos-to-offset-u ((s str) (ls (vec i64)) (ln i64) (ch i64) (enc i64)) -> i64
-    (cond
-      ((fx< ln 0) 0)
-      ((fx>= ln (len ls)) (len s))
-      (t (walk-units s (at ls ln) (line-content-end s ls ln) enc (max-i ch 0)))))
+    (let ((sn (len s)))
+      (cond
+        ((or (fx< ln 0) (fx<= (len ls) 0)) 0)
+        ((fx>= ln (len ls)) sn)
+        (t (let* ((lo (clamp (at ls ln) 0 sn))
+                  (hi (clamp (line-content-end s ls ln) lo sn)))
+             (walk-units s lo hi enc (max-i ch 0)))))))
 
   ;; Relative file of a module name ("json" -> "json.aln"), or nil for a name the compiler would refuse.
   (def module-rel-path-u ((name str)) -> (? str)

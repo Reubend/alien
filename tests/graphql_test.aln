@@ -646,6 +646,29 @@
          (and (fx= (count-errs-with errs "[UniqueFragmentNames]" 0) 1999)
               (fx= (count-errs-with errs "[NoFragmentCycles]" 0) 1)))))))
 
+;; Erases a static type for forged-struct copy regressions without allocating.
+(def- (gql-as-any a b) ((x a)) -> b (let ((y (if (eq 0 1) 0 x))) y))
+
+;; Copies struct vector v with slot i replaced by x for forged GqlOpts regressions.
+(def- (gql-vput a b) ((v a) (i i64) (x b)) -> a
+  (let (((w (vec b)) (gql-as-any v))) (gql-as-any (put w i x))))
+
+;; Repeats s n times for deep query regression tests.
+(def- rep-gql ((s str) (n i64) (acc (list str))) -> str
+  (if (fx<= n 0) (string-join acc "") (rep-gql s (fx- n 1) (cons s acc))))
+
+;; Forged GqlOpts must re-clamp non-integer fields to 0 and oversized fields to hard ceilings without raising.
+(def- forged-opts-tests () -> bool
+  (let* ((base (g/gql-default-opts))
+         (bad-o (gql-vput base 1 "bad"))
+         (huge-o (gql-vput (gql-vput (gql-vput (gql-vput (gql-vput (gql-vput (gql-vput base 1 999999999)
+                   2 999999999) 3 50000) 4 999999999) 5 999999999) 6 999999999) 7 999999999))
+         (deep (cat (rep-gql "{a" 600 nil) (rep-gql "}" 600 nil))))
+    (and (fx= (g/gqlopts-max-bytes bad-o) 0)
+         (fx= (g/gqlopts-max-depth huge-o) 512)
+         (match (g/gql-parse-opts "{a}" bad-o) ((res/Err e) (fx>= (string-find e "max-bytes (0)" 0) 0)) (_ nil))
+         (match (g/gql-parse-opts deep huge-o) ((res/Err e) (fx>= (string-find e "max-depth (512)" 0) 0)) (_ nil)))))
+
 ;; Runs every group and names the first failing one.
 (def main () -> str
   (cond
@@ -663,4 +686,5 @@
     ((not (ceiling-tests)) "FAIL: nesting ceiling and wide documents")
     ((not (deep-input-obj-tests)) "FAIL: deep input object O(1)-stack print/equal/validate")
     ((not (dup-frag-cycle-tests)) "FAIL: duplicate fragment cycle-info-union linear regression")
+    ((not (forged-opts-tests)) "FAIL: forged GqlOpts sanitization and hard-ceiling enforcement")
     (t "ALL_TESTS_PASSED")))

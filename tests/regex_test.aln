@@ -692,6 +692,28 @@
       (ck "dfa-find-kind3 short pre returns -1" "-1" (str k3))
       (ck "dfa-find-kind3 OOB bounds returns -1" "-1" (str k3-oob)))))
 
+;; Erases a static type for forged-struct copy regressions without allocating.
+(def- (re-as-any a b) ((x a)) -> b (let ((y (if (eq 0 1) 0 x))) y))
+
+;; Copies struct vector v with slot i replaced by x for forged Regex regressions.
+(def- (re-vput a b) ((v a) (i i64) (x b)) -> a
+  (let (((w (vec b)) (re-as-any v))) (re-as-any (put w i x))))
+
+;; Forged Regex structs with empty/short bytecode tables must return safe fallbacks without OOB traps.
+(def- t-forged-regex ((tl Tally)) -> Tally
+  (match (rx/regex-compile "a+")
+    ((r/Err _) (ck "forged-regex seed compiled" "ok" "err" tl))
+    ((r/Ok r0)
+     (let ((frx (re-vput (re-vput r0 2 (i64-vec-make 0 0)) 4 10)))
+       (->> tl
+         (ck "forged regex match-p safe" "nil" (str (rx/regex-match-p frx "aaa")))
+         (ck "forged regex full-match-p safe" "nil" (str (rx/regex-full-match-p frx "aaa")))
+         (ck "forged regex find safe" "nil" (str (rx/regex-find frx "aaa")))
+         (ck "forged regex find-at safe" "nil" (str (rx/regex-find-at frx "aaa" 0)))
+         (ck "forged regex find-all safe" "0" (str (length (rx/regex-find-all frx "aaa"))))
+         (ck "forged regex replace safe" "aaa" (rx/regex-replace frx "aaa" "b"))
+         (ck "forged regex split safe" "1" (str (length (rx/regex-split frx "aaa")))))))))
+
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
               (t-literals)
@@ -714,7 +736,8 @@
               (t-wasm-stack)
               (t-speed-regress)
               (t-review-fallbacks)
-              (t-dfa-hostile))))
+              (t-dfa-hostile)
+              (t-forged-regex))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-n tl)) " checks")
       (cat "FAIL: " (string-join (reverse (tally-fails tl)) "; ")))))

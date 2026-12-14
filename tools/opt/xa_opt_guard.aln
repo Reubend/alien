@@ -471,28 +471,63 @@
            m))
         (t (xao-mg-scan-toplevel (cdr forms) t (xao-mg-add-atoms (list f) m)))))))
 
+;; Iterative O(1)-stack check whether `(module ...)` nesting exceeds max-depth (fail-closed guard against O(D^3) nested-module DoS).
+(def- xao-mod-depth-work ((stk (list (pair (list any) i64))) (max-d i64)) -> bool
+  (if (null stk)
+    nil
+    (let* ((it (car stk))
+           (forms (car it))
+           (d (cdr it))
+           (rest (cdr stk)))
+      (if (not (pairp forms))
+        (xao-mod-depth-work rest max-d)
+        (let ((f (car forms))
+              (tail (cdr forms)))
+          (if (and (pairp f) (eq (car f) 'module) (pairp (cdr f)) (xao-proper-list-p f))
+            (if (fx>= d max-d)
+              t
+              (xao-mod-depth-work (cons (cons (cddr f) (fx+ d 1)) (if (pairp tail) (cons (cons tail d) rest) rest)) max-d))
+            (xao-mod-depth-work (if (pairp tail) (cons (cons tail d) rest) rest) max-d)))))))
+
+;; True when any `(module ...)` chain in `forms` nests deeper than 16 levels.
+(def xao-mod-depth-exceeded-p ((forms (list any))) -> bool
+  (xao-mod-depth-work (list (cons forms 0)) 16))
+
+;; Iterative O(1)-stack defun counter across top-level, module, and impl forms (avoids stack overflow on deep nesting).
+(def- xao-count-defuns-work ((stk (list (list any))) (acc i64)) -> i64
+  (if (null stk)
+    acc
+    (let ((forms (car stk))
+          (rest (cdr stk)))
+      (if (not (pairp forms))
+        (xao-count-defuns-work rest acc)
+        (let* ((f (car forms))
+               (tail (cdr forms))
+               (r1 (if (pairp tail) (cons tail rest) rest)))
+          (cond
+            ((and (pairp f) (eq (car f) 'module) (fx>= (xao-proper-list-len f) 2) (symbolp (cadr f)))
+             (xao-count-defuns-work (cons (cddr f) r1) acc))
+            ((xao-opt-impl-form-p f)
+             (xao-count-defuns-work (cons (cddr f) r1) acc))
+            ((xao-opt-param-impl-form-p f)
+             (xao-count-defuns-work (cons (cdr (cddr f)) r1) acc))
+            ((xao-opt-defun-form-p f)
+             (xao-count-defuns-work r1 (fx+ acc 1)))
+            (t (xao-count-defuns-work r1 acc))))))))
+
 ;; Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
 ;; stats when imports are unresolved).
 (def xao-count-defuns ((forms (list any)) (acc i64)) -> i64
-  (if (null forms)
-    acc
-    (let ((f (car forms)))
-      (cond
-        ((and (pairp f) (eq (car f) 'module) (fx>= (xao-proper-list-len f) 2) (symbolp (cadr f)))
-         (xao-count-defuns (cdr forms) (xao-count-defuns (cddr f) acc)))
-        ((xao-opt-impl-form-p f)
-         (xao-count-defuns (cdr forms) (xao-count-defuns (cddr f) acc)))
-        ((xao-opt-param-impl-form-p f)
-         (xao-count-defuns (cdr forms) (xao-count-defuns (cdr (cddr f)) acc)))
-        ((xao-opt-defun-form-p f)
-         (xao-count-defuns (cdr forms) (fx+ acc 1)))
-        (t (xao-count-defuns (cdr forms) acc))))))
+  (xao-count-defuns-work (list forms) acc))
 
 ;; Resolve imports across dir and repeatable lib-dirs once for the guard and the ->> check:
 ;; #(macros unresolved-p mod-exports ext-top-shadow ext-strict-p mod-tdecls).
+;; Fails closed in O(N) time and O(1) stack if `(module ...)` nesting exceeds 16 levels.
 (def xao-mg-resolve ((forms (list any)) (dir str) (lib-dirs xao-str-list)) -> vec (!fs-ro !try)
-  (let ((m0 (xao-mg-collect forms nil nil (map)))
-        (me0 (xao-collect-mod-exports-with-imps forms (xao-collect-mod-exports forms (map)))))
-    (bind (m1 unres mod-exps ext-top ext-strict _vis mod-tdecls _pc)
-      (xao-mg-import-loop-t (xao-mg-imports forms nil) forms (cons dir lib-dirs) m0 nil me0 (map) nil (map) (map) (map))
-      (vec m1 unres mod-exps ext-top ext-strict mod-tdecls))))
+  (if (xao-mod-depth-exceeded-p forms)
+    (vec (map) t (map) (map) t (map))
+    (let ((m0 (xao-mg-collect forms nil nil (map)))
+          (me0 (xao-collect-mod-exports-with-imps forms (xao-collect-mod-exports forms (map)))))
+      (bind (m1 unres mod-exps ext-top ext-strict _vis mod-tdecls _pc)
+        (xao-mg-import-loop-t (xao-mg-imports forms nil) forms (cons dir lib-dirs) m0 nil me0 (map) nil (map) (map) (map))
+        (vec m1 unres mod-exps ext-top ext-strict mod-tdecls)))))

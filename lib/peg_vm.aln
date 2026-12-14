@@ -1661,6 +1661,31 @@
                    (cons (r/Err (syn/make-pegerror epos (car lc) (cdr lc) (list msg))) used)))
                 ((r/Ok ft) (cons (r/Ok (vec-ref ft 0)) used))))))))))
 
+  ;; O(1) structural guard against forged PegGrammar structs before entering the bytecode VM.
+  (def- grammar-ok? ((g PegGrammar) (sidx i64)) -> bool
+    (let* ((code (peggrammar-code g))
+           (clen (i32-vec-len code))
+           (rnames (peggrammar-rule-names g))
+           (rpcs (peggrammar-rule-pcs g))
+           (rlr (peggrammar-rule-lr g))
+           (nr (vec-len rnames))
+           (sr (peggrammar-start-rule g))
+           (sets (peggrammar-sets g))
+           (bsets (peggrammar-bsets g))
+           (fp (peggrammar-fast g)))
+      (and (fx>= clen 6) (fx= (fxmod clen 3) 0) (fx<= clen 1572864)
+           (fx> nr 0) (fx= (i32-vec-len rpcs) nr) (fx= (i32-vec-len rlr) nr)
+           (fx>= sr 0) (fx< sr nr) (fx>= sidx 0) (fx< sidx nr)
+           (let ((spc (i32-vec-ref rpcs sidx))) (and (fx>= spc 0) (fx< spc clen) (fx= (fxmod spc 3) 0)))
+           (fx= (fxand (i32-vec-len sets) 7) 0)
+           (fx= (u8-vec-len bsets) (fxshl (fxshr (i32-vec-len sets) 3) 8))
+           (or (null fp)
+               (and (opt/fastplan-p fp)
+                    (let* ((fc (opt/fastplan-code fp)) (fl (i32-vec-len fc))
+                           (frp (opt/fastplan-rule-pcs fp)))
+                      (and (fx>= fl 4) (fx= (fxand fl 3) 0) (fx< sidx (i32-vec-len frp))
+                           (let ((fpc (i32-vec-ref frp sidx))) (and (fx>= fpc 0) (fx< fpc fl) (fx= (fxand fpc 3) 0))))))))))
+
   ;; Runs a full or prefix parse returning (result . steps-used).
   (def vm-parse-stepped ((g PegGrammar) (inp str) (start-pos i64)
                          (opts syn/PegParseOpts)) -> (pair (r/Result syn/PegNode syn/PegError) i64)
@@ -1670,6 +1695,8 @@
       (cond
         ((fx< sidx 0)
          (cons (r/Err (syn/make-pegerror 0 1 1 (list (cat "unknown start rule '" (syn/clip-quote (syn/pegparseopts-start-rule opts)) "'")))) 1))
+        ((not (grammar-ok? g sidx))
+         (cons (r/Err (syn/make-pegerror 0 1 1 (list "invalid or corrupted grammar"))) 1))
         ((fx> n (syn/peglimits-max-input-bytes lim))
          (cons (r/Err (syn/make-pegerror 0 1 1 (list "limit: input exceeds max-input-bytes"))) 1))
         ((or (fx< start-pos 0) (fx> start-pos n))
@@ -1726,6 +1753,8 @@
       (cond
         ((fx< sidx 0)
          (r/Err (syn/make-pegerror 0 1 1 (list (cat "unknown start rule '" (syn/clip-quote (syn/pegparseopts-start-rule opts)) "'")))))
+        ((not (grammar-ok? g sidx))
+         (r/Err (syn/make-pegerror 0 1 1 (list "invalid or corrupted grammar"))))
         ((fx> n (syn/peglimits-max-input-bytes lim))
          (r/Err (syn/make-pegerror 0 1 1 (list "limit: input exceeds max-input-bytes"))))
         (t
@@ -1768,7 +1797,7 @@
     (let* ((lim (syn/sanitize-peg-limits (syn/pegparseopts-limits opts)))
            (n (len inp))
            (sidx (resolve-start-idx g opts)))
-      (if (or (fx< sidx 0) (fx> n (syn/peglimits-max-input-bytes lim)) (fx< start-pos 0) (fx> start-pos n))
+      (if (or (fx< sidx 0) (not (grammar-ok? g sidx)) (fx> n (syn/peglimits-max-input-bytes lim)) (fx< start-pos 0) (fx> start-pos n))
         -1
         (let* ((fp (peggrammar-fast g))
                (epos (if (not (null fp))

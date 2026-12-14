@@ -1450,12 +1450,7 @@
   (def- trim-fn ((x SqlValue) (cs (list SqlValue)) (mode i64)) -> SqlValue
     (if (or (null-p x) (and (pairp cs) (null-p (car cs))))
       (SqlNull)
-      (let* ((s (to-text x))
-             (n (len s))
-             (set (if (pairp cs) (char-list (to-text (car cs)) 0 (len (to-text (car cs))) nil) (list " ")))
-             (st (if (fx= mode 3) 0 (trim-left s 0 n set)))
-             (en (if (fx= mode 2) n (trim-right s st n set))))
-        (SqlText (sub s st en)))))
+      (SqlText (trim-span (to-text x) (if (pairp cs) (to-text (car cs)) " ") mode))))
 
   ;; instr(x, y): 1-based character position of y in x (counting NUL bytes as characters, like SQLite), 0 when absent.
   (def- instr-fn ((x SqlValue) (y SqlValue)) -> SqlValue

@@ -1191,12 +1191,62 @@
          (check "lsp_util split-on empty sep returns single piece without hanging"
            (equal (lu/split-on "abc" "" 0 nil) (list "abc"))))))
 
+;; Builds a string repeating s 2^k times for bounded hostile LSP stress tests.
+(def- rep-pow2 ((s str) (k i64)) -> str
+  (if (fx<= k 0) s (rep-pow2 (cat s s) (fx- k 1))))
+
+;; Builds n struct field specs `(f1 i64) ... (fn i64)` in linear time.
+(def- mk-struct-fields ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx> i n)
+    (strbuf-to-str sb)
+    (mk-struct-fields (fx+ i 1) n
+      (strbuf-push-str! (strbuf-push-i64! (strbuf-push-str! sb " (f") i) " i64)"))))
+
+;; Erases a static type for forged-struct copy regressions without allocating.
+(def- (lsp-as-any a b) ((x a)) -> b (let ((y (if (eq 0 1) 0 x))) y))
+
+;; Copies struct vector v with slot i replaced by x for forged Framer regressions.
+(def- (lsp-vput a b) ((v a) (i i64) (x b)) -> a
+  (let (((w (vec b)) (lsp-as-any v))) (lsp-as-any (put w i x))))
+
+;; Verifies OOB/empty line-start clamping, forged Framer bounds, and bounded completion output on huge docblocks.
+(def- test-hostile-pos-framer-and-doccap () -> bool
+  (let* ((p-empty (lsp/offset-to-pos "abc" (vec) 1 16))
+         (p-neg (lsp/offset-to-pos "abc" (vec -5) 1 16))
+         (o-empty (lsp/pos-to-offset "abc" (vec) 0 1 16))
+         (o-big (lsp/pos-to-offset "abc" (vec 999) 0 1 16))
+         (f0 (lsp/framer-feed (lsp/framer-new) "abc"))
+         (ff-neg (lsp-vput f0 2 -10))
+         (ff-big (lsp-vput f0 2 999))
+         (fd1 (lsp/framer-feed ff-neg "xyz"))
+         (fd2 (lsp/framer-feed ff-big "xyz"))
+         (fn1 (lsp/framer-next ff-neg))
+         (bigdoc (cat ";; " (rep-pow2 "abcdefghij" 15) "\n"))
+         (src (cat bigdoc "(struct BigS" (mk-struct-fields 1 200 (strbuf-new 2048)) ")\n(def main () bigs-)"))
+         (sess (cat (req 1 "initialize" "{\"capabilities\":{}}")
+                    (note "textDocument/didOpen"
+                      (cat "{\"textDocument\":{\"uri\":\"file:///tmp/bigdoc.aln\",\"languageId\":\"alien\",\"version\":1,\"text\":" (lsp/json-quote src) "}}"))
+                    (req 2 "textDocument/completion"
+                      "{\"textDocument\":{\"uri\":\"file:///tmp/bigdoc.aln\"},\"position\":{\"line\":2,\"character\":18}}")))
+         (out (lsp/session-run (lsp/server-new) sess))
+         (joined (string-join (lsp/out-msgs out) "")))
+    (and (check "offset-to-pos handles empty line-starts" (equal p-empty (cons 0 0)))
+         (check "offset-to-pos clamps negative line-start" (equal p-neg (cons 0 1)))
+         (check-int "pos-to-offset handles empty line-starts" 0 o-empty)
+         (check-int "pos-to-offset clamps OOB line-start to len s" 3 o-big)
+         (check-int "forged Framer negative pos clamps on feed" 6 (lsp/framer-pending fd1))
+         (check-int "forged Framer OOB pos clamps on feed" 3 (lsp/framer-pending fd2))
+         (check "forged Framer negative pos steps safely" (match fn1 ((lsp/FNeed _) t) (_ nil)))
+         (check "huge docblock completion stays bounded under 2 MiB"
+           (and (fx> (len joined) 100) (fx< (len joined) 2097152))))))
+
 (def main () -> str
   (if (and (test-json) (test-framing) (test-positions) (test-uris) (test-reader) (test-index) (test-protocol) (test-features)
            (test-diagnostics) (test-formatting) (test-api-docs) (test-review) (test-audit-r33) (test-audit-r39) (test-audit-r39-scope)
            (test-audit-rev4-r39) (test-audit-sol2-r65) (test-audit-opus-r169) (test-audit-opus-r169-syms) (test-audit-opus-r169b-qual)
            (test-audit-framing-edge) (test-audit-r357-hardening) (test-wasm-stack-and-utf8-overflow)
            (test-o1-stack-and-wrap-guards) (test-linear-struct-and-ws-syms) (test-linear-rope-and-framer)
+           (test-hostile-pos-framer-and-doccap)
            (check-eq "check argv"
                      "alien --json --lib-dir /l --strict-types --caps none --file /f.aln --emit-air --out /dev/null"
                      (string-join (lsp/check-argv "alien" "/l" "/f.aln" t "none") " ")))
