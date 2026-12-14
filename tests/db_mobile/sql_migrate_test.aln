@@ -437,8 +437,17 @@
          (grs (sm/group-rows-multi (mk-agg-rows 200 nil) (list 0) (mk-count-aggs 100 nil)))
          (agg-ok (and (fx= (len grs) 1)
                       (equal (vec-ref (sm/sqlgrouprow-aggs (car grs)) 0) (dbt/DbInt 200))
-                      (equal (vec-ref (sm/sqlgrouprow-aggs (car grs)) 99) (dbt/DbInt 200)))))
-    (and rej-proj rej-gb rej-whr rej-big rej-inf agg-ok)))
+                      (equal (vec-ref (sm/sqlgrouprow-aggs (car grs)) 99) (dbt/DbInt 200))))
+         (oob-grs (sm/group-rows-multi (list (vec (dbt/DbInt 1))) (list 99 -1)
+                                       (list (sm/SqlAggCount 99) (sm/SqlAggSum 99) (sm/SqlAggMin -1) (sm/SqlAggMax 99))))
+         (oob-ok (and (fx= (len oob-grs) 1)
+                      (equal (vec-ref (sm/sqlgrouprow-keys (car oob-grs)) 0) (dbt/DbNull))
+                      (equal (vec-ref (sm/sqlgrouprow-keys (car oob-grs)) 1) (dbt/DbNull))
+                      (equal (vec-ref (sm/sqlgrouprow-aggs (car oob-grs)) 0) (dbt/DbInt 0))
+                      (equal (vec-ref (sm/sqlgrouprow-aggs (car oob-grs)) 1) (dbt/DbNull))
+                      (equal (vec-ref (sm/sqlgrouprow-aggs (car oob-grs)) 2) (dbt/DbNull))
+                      (equal (vec-ref (sm/sqlgrouprow-aggs (car oob-grs)) 3) (dbt/DbNull)))))
+    (and rej-proj rej-gb rej-whr rej-big rej-inf agg-ok oob-ok)))
 
 ;; Run all test groups; return 0 on pass else 1-based failing group index.
 (def main () -> i64

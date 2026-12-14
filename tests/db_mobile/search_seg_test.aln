@@ -1174,7 +1174,24 @@
               ((res/Err _) 1304)
               ((res/Ok v) (if (fx>= (sseg/search-seg-view-block-count v) 312) 0 1305))))))))))
 
-;; Run all 13 verification groups; return 0 on full pass or non-zero group failure code.
+;; Group 14: Forged SearchDelRec and SearchSegView bounds safety (zero OOB, zero pre-alloc OOM).
+(def- g14-forged-struct-bounds () -> i64
+  (let* ((fdel (sa/make-searchdelrec 1 1 1 100 1 "" (map)))
+         (fsv (sa/make-searchsegview (ext-bytes-from-str "") 0 1 1 1 1 nil nil 10000000 1 1 1 0 0 0 0 0 0 nil)))
+    (cond
+      ((sa/search-del-is-deleted-p fdel 0) 1401)
+      ((sa/search-seg-view-bounds-ok-p fsv) 1402)
+      ((not (null (sa/search-seg-view-doc-raw fsv 0))) 1403)
+      ((not (fx= (sa/search-seg-view-doc-pk fsv 0) 0)) 1404)
+      ((not (fx= (sa/search-seg-view-find-pk fsv 1) -1)) 1405)
+      ((not (null (sa/search-seg-view-term-at fsv 0))) 1406)
+      ((not (null (sa/search-seg-view-find-term fsv "a"))) 1407)
+      ((not (null (sa/search-seg-view-pref12-postings fsv "a"))) 1408)
+      ((not (null (sa/search-seg-view-pref12-top200 fsv "a"))) 1409)
+      ((res/ok-p (sseg/search-seg-materialize fsv 1 nil)) 1410)
+      (t 0))))
+
+;; Run all 14 verification groups; return 0 on pass or non-zero group failure code.
 (def main () -> i64
   (let ((r1 (g1-admf-roundtrip-and-adms)))
     (if (not (fx= r1 0))
@@ -1213,4 +1230,7 @@
                                                 (if (not (fx= r11 0))
                                                   r11
                                                   (let ((r12 (g12-m5-fast-reopen-and-prefix)))
-                                                    (if (not (fx= r12 0)) r12 (g13-wasm-stack-safety))))))))))))))))))))))))))))
+                                                    (if (not (fx= r12 0))
+                                                      r12
+                                                      (let ((r13 (g13-wasm-stack-safety)))
+                                                        (if (not (fx= r13 0)) r13 (g14-forged-struct-bounds))))))))))))))))))))))))))))))

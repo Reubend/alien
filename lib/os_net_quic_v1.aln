@@ -330,7 +330,7 @@
   ;; Encode a single QuicFrame into its RFC 9000 wire byte representation.
   (def os-net-quic-encode-frame ((frm QuicFrame)) -> (res/Result str str)
     (match frm
-      ((QFrmPadding cnt) (if (fx<= cnt 0) (res/Err "ERR_ARG") (res/Ok (reasm/os-net-quic-make-zeros cnt))))
+      ((QFrmPadding cnt) (if (or (fx<= cnt 0) (fx> cnt 65535)) (res/Err "ERR_ARG") (res/Ok (reasm/os-net-quic-make-zeros cnt))))
       ((QFrmPing) (enc-vlq (QUIC-FRM-PING)))
       ((QFrmAck largest delay first-range ecn)
        (if ecn

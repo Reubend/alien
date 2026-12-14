@@ -1187,8 +1187,8 @@
         ((or (not (fx= (bufrecord-state rec) (BUF-STATE-POSTED)))
              (not (fx= comp-gen (bufrecord-gen rec))))
          (RxNormRingViolation "rx_buf_state_or_gen"))
-        ((or (fx< comp-len prefix) (fx> comp-len span) (fx> comp-len (len raw-buf))
-             (fx> (fx- comp-len prefix) (ETH-MAX-FRAME-LEN)))
+        ((or (fx< prefix 0) (fx< span prefix) (fx< comp-len prefix) (fx> comp-len span)
+             (fx> comp-len (len raw-buf)) (fx> (fx- comp-len prefix) (ETH-MAX-FRAME-LEN)))
          (RxNormRingViolation "rx_len_bounds"))
         (t
           (let* ((frame-len (fx- comp-len prefix))

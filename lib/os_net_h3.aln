@@ -800,16 +800,22 @@
       ((fx= ft (H3-FRAME-CANCEL-PUSH)) (H3-MAX-GOAWAY-BYTES))
       (t -1)))
 
+  ;; Sum exact byte lengths of a chunk list so forged pend-bytes can never trigger OOM pre-allocation.
+  (def- h3-sum-chunks-len ((ps (list str)) (acc i64)) -> i64
+    (if (null ps) acc (h3-sum-chunks-len (cdr ps) (fx+ acc (len (car ps))))))
+
   ;; Append ordered list of strings into !strbuf in one linear pass.
   (def- h3-push-chunks ((ps (list str)) (sb !strbuf)) -> !strbuf
     (if (null ps) sb (h3-push-chunks (cdr ps) (strbuf-push-str! sb (car ps)))))
 
-  ;; Join reversed non-empty chunk list into one linear string via a single !strbuf allocation.
-  (def- h3-join-chunks-rev ((ps (list str)) (tot i64)) -> str
+  ;; Join reversed non-empty chunk list into one linear string via a single exact-sized !strbuf allocation.
+  (def- h3-join-chunks-rev ((ps (list str))) -> str
     (cond
       ((null ps) "")
       ((null (cdr ps)) (car ps))
-      (t (strbuf-to-str (h3-push-chunks (reverse ps) (strbuf-new tot))))))
+      (t
+       (let ((actual (h3-sum-chunks-len ps 0)))
+         (if (fx<= actual 0) "" (strbuf-to-str (h3-push-chunks (reverse ps) (strbuf-new actual))))))))
 
   ;; Slice unconsumed suffix buf[off..blen) at most once when skipper-loop finishes,
   ;; recording optional expected total frame bytes pend-need so cross-feed fragments accumulate in O(1).
@@ -902,21 +908,22 @@
           (pneed (h3frameskipper-pend-need sk))
           (blen (len bytes)))
       (cond
+        ((or (fx< srem 0) (fx< drem 0) (fx< pbytes 0) (fx< pneed 0))
+         (res/Err (abi/net-err-proto)))
         ((fx= blen 0) (res/Ok (cons sk nil)))
-        ((and (fx> srem 0) (fx= pbytes 0))
+        ((and (fx> srem 0) (fx= pbytes 0) (null pchunks))
          (if (fx<= blen srem)
            (res/Ok (cons (make-h3frameskipper (fx- srem blen) 0 "" nil 0 0) nil))
            (skipper-loop 0 0 bytes srem blen nil)))
-        ((and (fx> drem 0) (fx= pbytes 0)
+        ((and (fx> drem 0) (fx= pbytes 0) (null pchunks)
               (fx> blen 0) (fx<= blen drem) (fx<= blen (H3-MAX-DATA-CHUNK-BYTES)))
          (res/Ok (cons (make-h3frameskipper 0 (fx- drem blen) "" nil 0 0) (list (H3FrmData bytes)))))
         ((and (fx> pneed 0) (fx< (fx+ pbytes blen) pneed))
          (let ((ncs (cons bytes pchunks)))
            (res/Ok (cons (make-h3frameskipper srem drem (h3frameskipper-buf sk) ncs (fx+ pbytes blen) pneed) nil))))
         (t
-         (let* ((tot (fx+ pbytes blen))
-                (nb (if (fx= pbytes 0) bytes (h3-join-chunks-rev (cons bytes pchunks) tot))))
-           (skipper-loop srem drem nb 0 tot nil))))))
+         (let ((nb (if (and (fx= pbytes 0) (null pchunks)) bytes (h3-join-chunks-rev (cons bytes pchunks)))))
+           (skipper-loop srem drem nb 0 (len nb) nil))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 5. Connection, Critical Uni-Stream, GOAWAY & Request-Stream State Machine

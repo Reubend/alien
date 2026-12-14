@@ -278,13 +278,17 @@
                       (hm (rev-hash-buckets (map-keys hm0) hm0)))
                  (probe-left-join lrows left-col hm max-rows 0 nil))))))))))
 
+  ;; Bounds-checked row column lookup returning DbNull when c is outside [0, vec-len(rv)).
+  (def- row-col-or-null ((rv (vec dbt/DbVal)) (c i64)) -> dbt/DbVal
+    (if (or (fx< c 0) (fx>= c (vec-len rv))) (dbt/DbNull) (vec-ref rv c)))
+
   ;; Build composite string key + key vector for multi-column GROUP BY columns `gcols` on row `rv` (tail-rec).
   ;; Length-prefixes each component so embedded control bytes (e.g. 0x1F) never collide across columns.
   (def- build-group-key ((rv (vec dbt/DbVal)) (gcols (list i64)) (i i64) (ks (!vec dbt/DbVal))
                          (sb !strbuf)) -> (pair str (vec dbt/DbVal))
     (if (null gcols)
       (cons (strbuf-to-str sb) ks)
-      (let* ((v (vec-ref rv (car gcols)))
+      (let* ((v (row-col-or-null rv (car gcols)))
              (vk (dbval-key v))
              ((sb1 !strbuf) (strbuf-push-str! (strbuf-push-u32! sb (len vk)) vk)))
         (build-group-key rv (cdr gcols) (fx+ i 1) (vec-set ks i v) sb1))))
@@ -307,10 +311,10 @@
   (def- fold-agg-one ((agg SqlAggKind) (acc dbt/DbVal) (rv (vec dbt/DbVal))) -> dbt/DbVal
     (match agg
       ((SqlAggCount c)
-       (let ((inc (if (fx< c 0) 1 (match (vec-ref rv c) ((dbt/DbNull) 0) (_ 1)))))
+       (let ((inc (if (fx< c 0) 1 (match (row-col-or-null rv c) ((dbt/DbNull) 0) (_ 1)))))
          (match acc ((dbt/DbInt n) (dbt/DbInt (fx+ n inc))) (_ (dbt/DbInt inc)))))
       ((SqlAggSum c)
-       (match (vec-ref rv c)
+       (match (row-col-or-null rv c)
          ((dbt/DbInt x)
           (match acc
             ((dbt/DbInt n) (add-i61-or-real n x))
@@ -325,12 +329,12 @@
               (_ (dbt/DbReal (canon-real x))))))
          (_ acc)))
       ((SqlAggMin c)
-       (let ((v (vec-ref rv c)))
+       (let ((v (row-col-or-null rv c)))
          (if (unknown-val-p v)
            acc
            (match acc ((dbt/DbNull) v) (_ (if (fx< (cmp-dbval v acc) 0) v acc))))))
       ((SqlAggMax c)
-       (let ((v (vec-ref rv c)))
+       (let ((v (row-col-or-null rv c)))
          (if (unknown-val-p v)
            acc
            (match acc ((dbt/DbNull) v) (_ (if (fx> (cmp-dbval v acc) 0) v acc))))))))

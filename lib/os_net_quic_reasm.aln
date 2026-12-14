@@ -410,17 +410,24 @@
            (put acc sid (cons (fx+ (car e) n) (cons chunk (cdr e))))))
         (t (put acc sid (cons n (list chunk)))))))
 
+  ;; Sum exact byte lengths of a chunk list so forged tot can never trigger OOM pre-allocation.
+  (def- sum-rx-chunks-len ((xs (list str)) (acc i64)) -> i64
+    (if (null xs) acc (sum-rx-chunks-len (cdr xs) (fx+ acc (len (car xs))))))
+
   ;; Push ordered stream chunks into !strbuf in one linear pass.
   (def- push-rx-chunks ((xs (list str)) (sb !strbuf)) -> str
     (if (null xs) (strbuf-to-str sb) (push-rx-chunks (cdr xs) (strbuf-push-str! sb (car xs)))))
 
-  ;; Join existing rx-buf prefix old with reversed chunk list rcs of total length tot in O(N).
+  ;; Join existing rx-buf prefix old with reversed chunk list rcs in O(N) using exact summed capacity.
   (def os-net-quic-rx-acc-join ((old str) (tot i64) (rcs (list str))) -> str
     (let ((olen (len old)))
       (cond
         ((or (fx<= tot 0) (null rcs)) old)
         ((and (fx= olen 0) (null (cdr rcs))) (car rcs))
         (t
-         (let* (((sb !strbuf) (strbuf-new (fx+ olen tot)))
-                ((sb !strbuf) (if (fx= olen 0) sb (strbuf-push-str! sb old))))
-           (push-rx-chunks (reverse rcs) sb)))))))
+         (let ((actual (sum-rx-chunks-len rcs 0)))
+           (if (fx<= actual 0)
+             old
+             (let* (((sb !strbuf) (strbuf-new (fx+ olen actual)))
+                    ((sb !strbuf) (if (fx= olen 0) sb (strbuf-push-str! sb old))))
+               (push-rx-chunks (reverse rcs) sb)))))))))

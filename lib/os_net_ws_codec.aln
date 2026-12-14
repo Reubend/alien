@@ -384,18 +384,24 @@
   ;; 5. Incremental RFC 6455 Client Frame & Fragmentation Decoder
   ;; ---------------------------------------------------------------------------
 
+  ;; Sum exact byte lengths of a chunk list so forged cached lengths can never trigger OOM pre-allocation.
+  (def- sum-chunks-len ((xs (list str)) (acc i64)) -> i64
+    (if (null xs) acc (sum-chunks-len (cdr xs) (fx+ acc (len (car xs))))))
+
   ;; Push a list of ordered strings into an affine strbuf.
   (def- push-chunks-loop ((sb !strbuf) (xs (list str))) -> str
     (if (null xs)
       (strbuf-to-str sb)
       (push-chunks-loop (strbuf-push-str! sb (car xs)) (cdr xs))))
 
-  ;; Flatten a reversed list of chunks of known total byte length in one O(N) allocation.
-  (def- flatten-rev-chunks ((rev-chunks (list str)) (total-len i64)) -> str
+  ;; Flatten a reversed list of chunks in one exact-sized O(N) allocation (zero-copy on 0/1 chunk).
+  (def- flatten-rev-chunks ((rev-chunks (list str)) (_total-len i64)) -> str
     (cond
-      ((fx<= total-len 0) "")
-      ((and (not (null rev-chunks)) (null (cdr rev-chunks))) (car rev-chunks))
-      (t (push-chunks-loop (strbuf-new total-len) (reverse rev-chunks)))))
+      ((null rev-chunks) "")
+      ((null (cdr rev-chunks)) (car rev-chunks))
+      (t
+       (let ((actual (sum-chunks-len rev-chunks 0)))
+         (if (fx<= actual 0) "" (push-chunks-loop (strbuf-new actual) (reverse rev-chunks)))))))
 
   ;; Create a fresh incremental WebSocket client decoder with max-resp-bytes quota.
   (def os-net-ws-decoder-new ((max-resp-bytes i64)) -> WsDecoder
@@ -606,10 +612,10 @@
           (need (wsdecoder-need-bytes dec)))
       (cond
         ((and (wsdecoder-closed dec) (fx> blen 0)) (res/Err (abi/net-err-proto)))
-        ((fx< blen need) (res/Ok (make-wsdecodestep dec (reverse evs-rev))))
+        ((and (fx>= blen 0) (fx< blen need)) (res/Ok (make-wsdecodestep dec (reverse evs-rev))))
         (t
          (let ((buf (flatten-rev-chunks (wsdecoder-buf-chunks dec) blen)))
-           (decode-buf-loop (dec-with-buf dec nil 0 2) buf 0 blen evs-rev))))))
+           (decode-buf-loop (dec-with-buf dec nil 0 2) buf 0 (len buf) evs-rev))))))
 
   ;; Feed newly decrypted server bytes (or HTTP 101 plaintext spill) into WsDecoder incrementally.
   (def os-net-ws-decoder-feed ((dec WsDecoder) (bytes str)) -> (res/Result WsDecodeStep str)

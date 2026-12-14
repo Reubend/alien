@@ -46,38 +46,59 @@
            (put acc sid (cons (fx+ (car e) n) (cons chunk (cdr e))))))
         (t (put acc sid (cons n (list chunk)))))))
 
+  ;; Sum exact byte lengths of a chunk list so forged tot can never trigger OOM pre-allocation.
+  (def- sum-acc-chunks-len ((xs (list str)) (acc i64)) -> i64
+    (if (null xs) acc (sum-acc-chunks-len (cdr xs) (fx+ acc (len (car xs))))))
+
   ;; Push ordered chunks into !strbuf in one linear pass.
   (def- push-acc-chunks ((xs (list str)) (sb !strbuf)) -> str
     (if (null xs) (strbuf-to-str sb) (push-acc-chunks (cdr xs) (strbuf-push-str! sb (car xs)))))
 
-  ;; Join existing body prefix old with reversed chunk list rcs of total length tot in O(N) (zero extra alloc for 1 chunk).
+  ;; Join existing body prefix old with reversed chunk list rcs in O(N) using exact summed capacity.
   (def h2-chunk-acc-join ((old str) (tot i64) (rcs (list str))) -> str
     (let ((olen (len old)))
       (cond
         ((or (fx<= tot 0) (null rcs)) old)
         ((and (fx= olen 0) (null (cdr rcs))) (car rcs))
         (t
-         (let* (((sb !strbuf) (strbuf-new (fx+ olen tot)))
-                ((sb !strbuf) (if (fx= olen 0) sb (strbuf-push-str! sb old))))
-           (push-acc-chunks (reverse rcs) sb))))))
+         (let ((actual (sum-acc-chunks-len rcs 0)))
+           (if (fx<= actual 0)
+             old
+             (let* (((sb !strbuf) (strbuf-new (fx+ olen actual)))
+                    ((sb !strbuf) (if (fx= olen 0) sb (strbuf-push-str! sb old))))
+               (push-acc-chunks (reverse rcs) sb))))))))
 
-  ;; True iff s[i..n) contains any RFC 9110/9113 forbidden control byte (0x00..0x08, 0x0A..0x1F, or DEL 0x7F).
-  (def has-ctl-smuggle-loop ((s str) (i i64) (n i64)) -> bool
+  ;; Inner loop over validated [i, n) checking for forbidden RFC 9110/9113 control bytes.
+  (def- has-ctl-smuggle-inner ((s str) (i i64) (n i64)) -> bool
     (if (fx>= i n)
       nil
       (let ((b (byte s i)))
         (if (or (and (fx< b 32) (not (fx= b 9))) (fx= b 127))
           t
-          (has-ctl-smuggle-loop s (fx+ i 1) n)))))
+          (has-ctl-smuggle-inner s (fx+ i 1) n)))))
 
-  ;; True iff request pseudo-header (:authority or :path) contains SP/HTAB, CTL, DEL/non-ASCII, or '@' when forbid-at.
-  (def pseudo-bad-p ((s str) (i i64) (n i64) (forbid-at bool)) -> bool
+  ;; True iff s[i..n) contains any RFC 9110/9113 forbidden control byte (0x00..0x08, 0x0A..0x1F, or DEL 0x7F).
+  (def has-ctl-smuggle-loop ((s str) (i i64) (n i64)) -> bool
+    (let* ((sl (len s))
+           (lo (if (fx< i 0) 0 i))
+           (hi (if (fx> n sl) sl n)))
+      (has-ctl-smuggle-inner s lo hi)))
+
+  ;; Inner loop over validated [i, n) checking for forbidden request pseudo-header bytes.
+  (def- pseudo-bad-inner ((s str) (i i64) (n i64) (forbid-at bool)) -> bool
     (if (fx>= i n)
       nil
       (let ((b (byte s i)))
         (if (or (fx<= b 32) (fx>= b 127) (and forbid-at (fx= b 64)))
           t
-          (pseudo-bad-p s (fx+ i 1) n forbid-at)))))
+          (pseudo-bad-inner s (fx+ i 1) n forbid-at)))))
+
+  ;; True iff request pseudo-header (:authority or :path) contains SP/HTAB, CTL, DEL/non-ASCII, or '@' when forbid-at.
+  (def pseudo-bad-p ((s str) (i i64) (n i64) (forbid-at bool)) -> bool
+    (let* ((sl (len s))
+           (lo (if (fx< i 0) 0 i))
+           (hi (if (fx> n sl) sl n)))
+      (pseudo-bad-inner s lo hi forbid-at)))
 
   ;; ---------------------------------------------------------------------------
   ;; 5. RFC 7541 Appendix B Canonical Huffman Decoder (Strict Padding & EOS)

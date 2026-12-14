@@ -1545,13 +1545,31 @@
                "depth-250 admitted frame 2 validate-dryrun-loop O(1)-stack")))))))
     0))
 
-;; Verify ht-pow2 terminates cleanly on non-positive cap and huge min-cap > 2^59 without 61-bit shift wrap.
+;; Verify ht-pow2 and exported reconcile_wire helpers fail closed on bad bounds and full hash tables.
 (def- test-ht-pow2-bounds () -> i64
-  (progn
-    (assert-eq (rw/ht-pow2 0 10) 16 "ht-pow2 cap=0 recovers to 16")
-    (assert-eq (rw/ht-pow2 -4 5) 8 "ht-pow2 cap<0 recovers to 8")
-    (assert-eq (rw/ht-pow2 4 1152921504606846975) 576460752303423488 "ht-pow2 clamps at 2^59 without infinite loop")
-    0))
+  (let* ((m1 (rw/compute-lis-mask (list 9999) 1))
+         (m2 (rw/compute-lis-mask (list -1) 1))
+         (m3 (rw/compute-lis-mask-vec (i64-vec-make 0 0) 5))
+         (b1 (rw/bit-init (i64-vec-make 1 0) 1 10))
+         (mv (rw/plan-moves-bit (list 1) (list 99) (i64-vec-make 1 0) (i64-vec-make 2 0) 1 -1 0 nil))
+         (g1 (rw/ht-nz-get (i64-vec-make 2 0) 15 1))
+         (g2 (rw/ht-nz-get (i64-vec-make 4 99) 1 1))
+         (p1 (rw/ht-nz-put (i64-vec-make 5 99) 1 4 123 1))
+         (p2 (rw/ht-gen-put (i64-vec-make 5 7) 1 4 7 123)))
+    (progn
+      (assert-eq (rw/ht-pow2 0 10) 16 "ht-pow2 cap=0 recovers to 16")
+      (assert-eq (rw/ht-pow2 -4 5) 8 "ht-pow2 cap<0 recovers to 8")
+      (assert-eq (rw/ht-pow2 4 1152921504606846975) 576460752303423488 "ht-pow2 clamps at 2^59 without infinite loop")
+      (assert-eq (i64-vec-len m1) 1 "compute-lis-mask skips OOB val >= k")
+      (assert-eq (i64-vec-len m2) 1 "compute-lis-mask skips negative val")
+      (assert-eq (i64-vec-len m3) 0 "compute-lis-mask-vec clamps k > len")
+      (assert-eq (i64-vec-len b1) 1 "bit-init clamps k > len(bit)-1")
+      (assert-eq (len mv) 0 "plan-moves-bit rejects OOB position")
+      (assert-eq g1 0 "ht-nz-get rejects OOB mask")
+      (assert-eq g2 0 "ht-nz-get terminates on full table")
+      (assert-eq (i64-vec-ref p1 4) 1 "ht-nz-put terminates on full table")
+      (assert-eq (i64-vec-ref p2 4) 7 "ht-gen-put terminates on full table")
+      0)))
 
 ;; Execute all Wave 1A Alien test suites.
 (def main () -> i64 !io

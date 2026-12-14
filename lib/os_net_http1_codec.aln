@@ -615,24 +615,27 @@
 
   ;; Advance fixed Content-Length body reading (or candidate discard-and-drain).
   (def- step-fixed ((p Http1CodecParser) (chunk str)) -> Http1CodecStep
-    (let* ((rem (http1codecparser-fixed-rem p)) (avail (len chunk))
-           (take (min-i64 rem avail)) (rem2 (fx- rem take))
-           (b2 (fx+ (http1codecparser-body-bytes p) take))
-           (cand (http1codecparser-is-candidate p))
-           (prev-parts (http1codecparser-body-parts p)) (hd (http1codecparser-head p)))
-      (if (fx= rem2 0)
-        (if (null hd)
-          (CodecError "ERR_NET_PROTO" (abi/NetErrReset))
-          (let ((body (cond
-                        (cand "")
-                        ((fx= take 0) (join-body-parts prev-parts))
-                        ((null prev-parts) (if (fx= take avail) chunk (sub chunk 0 take)))
-                        (t (join-body-parts (cons (if (fx= take avail) chunk (sub chunk 0 take)) prev-parts))))))
-            (CodecComplete hd body (http1codecparser-rx-framing p) cand (if cand b2 0) (fx> avail take))))
-        (let ((parts2 (if (or cand (fx= take 0))
-                        prev-parts
-                        (cons (if (fx= take avail) chunk (sub chunk 0 take)) prev-parts))))
-          (CodecNeedMore (parser-with-fixed p rem2 b2 parts2))))))
+    (let ((rem (http1codecparser-fixed-rem p)))
+      (if (or (fx< rem 0) (fx< (http1codecparser-body-bytes p) 0))
+        (CodecError "ERR_NET_PROTO" (abi/NetErrReset))
+        (let* ((avail (len chunk))
+               (take (min-i64 rem avail)) (rem2 (fx- rem take))
+               (b2 (fx+ (http1codecparser-body-bytes p) take))
+               (cand (http1codecparser-is-candidate p))
+               (prev-parts (http1codecparser-body-parts p)) (hd (http1codecparser-head p)))
+          (if (fx= rem2 0)
+            (if (null hd)
+              (CodecError "ERR_NET_PROTO" (abi/NetErrReset))
+              (let ((body (cond
+                            (cand "")
+                            ((fx= take 0) (join-body-parts prev-parts))
+                            ((null prev-parts) (if (fx= take avail) chunk (sub chunk 0 take)))
+                            (t (join-body-parts (cons (if (fx= take avail) chunk (sub chunk 0 take)) prev-parts))))))
+                (CodecComplete hd body (http1codecparser-rx-framing p) cand (if cand b2 0) (fx> avail take))))
+            (let ((parts2 (if (or cand (fx= take 0))
+                            prev-parts
+                            (cons (if (fx= take avail) chunk (sub chunk 0 take)) prev-parts))))
+              (CodecNeedMore (parser-with-fixed p rem2 b2 parts2))))))))
 
   ;; Advance close-delimited body reading (with 1-byte lookahead at 65,537 B for candidate redirects).
   (def- step-close ((p Http1CodecParser) (chunk str)) -> Http1CodecStep
@@ -983,18 +986,25 @@
     (make-http1codecparser is-head-req is-flow is-tls max-resp-bytes (PHASE-HEAD)
                            0 0 "" nil nil 0 0 nil nil "" 0 0 0 (HTTP1-OPTS-MAX-HEADER-BYTES) 0 0 0))
 
+  ;; Sum exact byte lengths of a chunk list so forged cached totals never trigger OOM pre-allocation.
+  (def- sum-parts-len ((ps (list str)) (acc i64)) -> i64
+    (if (null ps) acc (sum-parts-len (cdr ps) (fx+ acc (len (car ps))))))
+
   ;; Append ordered list of strings into !strbuf in one linear pass.
   (def- append-parts-to-sb ((ps (list str)) (sb !strbuf)) -> !strbuf
     (if (null ps) sb (append-parts-to-sb (cdr ps) (strbuf-push-str! sb (car ps)))))
 
-  ;; Join reversed non-empty chunk list into one linear string via a single !strbuf allocation.
-  (def- join-chunks-rev ((parts (list str)) (tot i64)) -> str
+  ;; Join reversed non-empty chunk list into one linear string via a single exact-sized !strbuf allocation.
+  (def- join-chunks-rev ((parts (list str)) (_tot i64)) -> str
     (cond
       ((null parts) "")
       ((null (cdr parts)) (car parts))
       (t
-       (let (((sb !strbuf) (strbuf-new tot)))
-         (strbuf-to-str (append-parts-to-sb (reverse parts) sb))))))
+       (let ((actual (sum-parts-len parts 0)))
+         (if (fx<= actual 0)
+           ""
+           (let (((sb !strbuf) (strbuf-new actual)))
+             (strbuf-to-str (append-parts-to-sb (reverse parts) sb))))))))
 
   ;; Return the last <= 3 bytes of s for O(chunk) cross-boundary CRLFCRLF detection.
   (def- last-up-to-3 ((s str)) -> str
