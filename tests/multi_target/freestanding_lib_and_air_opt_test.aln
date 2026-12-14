@@ -3525,6 +3525,71 @@
                         ") med=(" (str m-m2) "," (str p-m2) "," (s/trim (at xm2 1)) ")"))
         1))))
 
+;; Regression test for ALIEN_MAX_HEAP clamping in rt_w1s_nursery_soft0 and rt_w1s_nursery_unsoft:
+;; (1) ALIEN_MAX_HEAP in (1 MiB, nursery-size) keeps the 1 MiB soft nursery (matching unlimited MINOR) instead of
+;;     expanding to mcap, while ALIEN_MAX_HEAP=512 KiB clamps below 1 MiB (x86-64 -O1/-O2 and AArch64 parity);
+;; (2) Tier-1 xa-jit-sandbox entry (rt_w1s_nursery_unsoft) stays clamped by ALIEN_MAX_HEAP so a 19.6 MiB live
+;;     sandbox allocation OOMs under a 12 MiB cap while small sandbox calls still succeed.
+(def- run-soft-nursery-max-heap-regress-tests ((work string)) -> i64 (!io !fs !exec)
+  (let* ((f-ch (cat work "/nursery_mh_churn.aln"))
+         (b-c1 (cat work "/nursery_mh_churn_o1"))
+         (b-c2 (cat work "/nursery_mh_churn_o2"))
+         (b-ca (cat work "/nursery_mh_churn_a64"))
+         (f-sb (cat work "/nursery_mh_sb.aln"))
+         (ch-src (cat
+                   "(def- churn ((i i64) (n i64) (acc i64)) -> i64\n"
+                   "  (if (fx>= i n) acc\n"
+                   "    (let ((v (u8-vec-make 65536 (fxand i 255))))\n"
+                   "      (churn (fx+ i 1) n (fx+ acc (u8-vec-ref v 0))))))\n"
+                   "(def xa-cli-main () -> i64 !io\n"
+                   "  (progn (print (str (churn 0 400 0))) 0))\n"))
+         (sb-src (cat
+                   "(def main () !jit\n"
+                   "  (let* ((c1 \"(defun sq (x) (fx* x x))\")\n"
+                   "         (c2 \"(defun mk (i acc) (if (fx>= i 300) (length acc) (mk (fx+ i 1) (cons (u8-vec-make 65536 1) acc)))) (defun big () (mk 0 nil))\")\n"
+                   "         (r1 (xa-jit-sandbox (parse-lisp c1) \"sq\" (list 12) \"none\" 1048576 100000))\n"
+                   "         (r2 (xa-jit-sandbox (parse-lisp c2) \"big\" nil \"none\" 33554432 10000000)))\n"
+                   "    (list r1 r2)))\n"))
+         (_ (write-file f-ch ch-src)) (_ (write-file f-sb sb-src))
+         (c1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-ch "--out-elf" b-c1) ""))
+         (c2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-ch "--out-elf" b-c2) ""))
+         (ca (sh/exec-cmd (list "build/alien" "-O2" "--target" "aarch64-linux" "--file" f-ch "--out-elf" b-ca) ""))
+         (x-u (if (fx= (at c2 0) 0) (sh/exec-cmd (list "env" "ALIEN_GC_STATS=1" b-c2) "") c2))
+         (x-1 (if (fx= (at c1 0) 0) (sh/exec-cmd (list "env" "ALIEN_MAX_HEAP=16777216" "ALIEN_GC_STATS=1" b-c1) "") c1))
+         (x-16 (if (fx= (at c2 0) 0) (sh/exec-cmd (list "env" "ALIEN_MAX_HEAP=16777216" "ALIEN_GC_STATS=1" b-c2) "") c2))
+         (x-31 (if (fx= (at c2 0) 0) (sh/exec-cmd (list "env" "ALIEN_MAX_HEAP=33550336" "ALIEN_GC_STATS=1" b-c2) "") c2))
+         (x-512 (if (fx= (at c2 0) 0) (sh/exec-cmd (list "env" "ALIEN_MAX_HEAP=524288" "ALIEN_GC_STATS=1" b-c2) "") c2))
+         (qa64 (sh/which "qemu-aarch64")) (a64-ran (not (null qa64)))
+         (x-a16 (if (and a64-ran (fx= (at ca 0) 0))
+                  (sh/exec-cmd (list "env" "ALIEN_MAX_HEAP=2097152" "ALIEN_GC_STATS=1" qa64 b-ca) "")
+                  (list 0 "42936" "MINOR=26")))
+         (x-sb (sh/exec-cmd (list "env" "ALIEN_MAX_HEAP=12582912" "build/alien-compiler" "--jit-aln" f-sb "--call" "main") ""))
+         (m-u (parse-gc-stat (at x-u 2) "MINOR=")) (m-1 (parse-gc-stat (at x-1 2) "MINOR="))
+         (m-16 (parse-gc-stat (at x-16 2) "MINOR=")) (m-31 (parse-gc-stat (at x-31 2) "MINOR="))
+         (m-512 (parse-gc-stat (at x-512 2) "MINOR=")) (m-a16 (parse-gc-stat (at x-a16 2) "MINOR="))
+         (sb-out (s/trim (at x-sb 1)))
+         (sb-ok (and (fx= (at x-sb 0) 0)
+                     (fx>= (string-find sb-out "#(ok 144)" 0) 0)
+                     (fx>= (string-find sb-out "#(err \"Out of memory:" 0) 0)))
+         (ok (and (fx= (at c1 0) 0) (fx= (at c2 0) 0) (fx= (at ca 0) 0)
+                  (fx= (at x-u 0) 0) (fx= (at x-1 0) 0) (fx= (at x-16 0) 0) (fx= (at x-31 0) 0) (fx= (at x-512 0) 0)
+                  (fx= (at x-a16 0) 0)
+                  (equal (s/trim (at x-u 1)) "42936") (equal (s/trim (at x-1 1)) "42936")
+                  (equal (s/trim (at x-16 1)) "42936") (equal (s/trim (at x-31 1)) "42936")
+                  (equal (s/trim (at x-512 1)) "42936") (equal (s/trim (at x-a16 1)) "42936")
+                  (fx>= m-u 20) (fx= m-1 m-u) (fx= m-16 m-u) (fx= m-31 m-u) (fx>= m-512 45)
+                  (fx>= m-a16 20) sb-ok)))
+    (if ok
+      (progn
+        (print (cat "[PASS] soft-nursery ALIEN_MAX_HEAP clamp regression: unlim=" (str m-u) " 16M=" (str m-16)
+                    " 32M-4K=" (str m-31) " 512K=" (str m-512) " sb-unsoft-oom=ok"
+                    (if a64-ran (cat " a64-2M=" (str m-a16)) " (+a64-build-only)")))
+        0)
+      (progn
+        (print-err (cat "[FAIL] soft-nursery ALIEN_MAX_HEAP clamp regression: m=(" (str m-u) "," (str m-1) "," (str m-16)
+                        "," (str m-31) "," (str m-512) "," (str m-a16) ") sb=" sb-out))
+        1))))
+
 ;; Fail-closed AIR-L verifier helper for direct R19 AIR-L unit tests (runs full `xa-air-verify-mod`!).
 (def- r19-air-verify-ok ((res any)) -> bool (!exec)
   (if (not (fx= (at res 0) 0)) nil
@@ -4214,9 +4279,10 @@
          (raw26 (run-awfy-r16-redteam-tests work))
          (raw27 (run-awfy-r18-soundness-tests work))
          (rsng (run-soft-nursery-growth-regress-tests work))
+         (rsmh (run-soft-nursery-max-heap-regress-tests work))
          (raw28 (run-awfy-r19-soundness-tests work))
          (raw29 (run-awfy-r20-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ raw28 raw29)))))))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 raw29))))))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))
