@@ -24,6 +24,7 @@
 
 (import acr_net :as net)
 (import acr_http :as http)
+(import acr_http_parse :as hp)
 
 ;; Assert that cond-ok is truthy, aborting with a clear diagnostic otherwise.
 (def- assert-ok ((label str) cond-ok)
@@ -558,6 +559,44 @@
       (assert-ok (cat "recycle: idle reads sleep (worst " (str worst) " ticks)") (fx< worst 15))
       worst)))
 
+;; Build n concatenated copies of s in O(n).
+(def- repeat-chunk-str ((s str) (n i64) (acc (list str))) -> str
+  (if (fx<= n 0) (bytes-concat acc) (repeat-chunk-str s (fx- n 1) (cons s acc))))
+
+;; Phase 14: HTTP/1.1 chunked body decoders (plain and -dl) must run in O(wire) time with zero per-chunk
+;; tail copying (65,535 1-byte chunks previously allocated ~26 GiB and took >2,200 ms), while preserving
+;; pipeline tails, chunk-count caps, and strict CRLF / line-length rejection.
+(def- phase-chunked-linear () !io
+  (let* ((k 65535)
+         (wire (cat (repeat-chunk-str "1\r\na\r\n" k nil) "0\r\n\r\nTAIL"))
+         (t0 (net/acr-monotonic-ns))
+         (r1 (hp/http-read-chunked -1 wire 1048576 5000))
+         (t1 (net/acr-monotonic-ns))
+         (dl (fx+ t1 30000000000))
+         (r2 (hp/read-chunked-loop-dl (hp/DlFd -1) wire 1048576 dl 0 nil))
+         (t2 (net/acr-monotonic-ns))
+         (ms1 (fx/ (fx- t1 t0) 1000000))
+         (ms2 (fx/ (fx- t2 t1) 1000000))
+         (over (cat (repeat-chunk-str "1\r\na\r\n" 65537 nil) "0\r\n\r\n"))
+         (ro1 (hp/http-read-chunked -1 over 1048576 5000))
+         (ro2 (hp/read-chunked-loop-dl (hp/DlFd -1) over 1048576 dl 0 nil))
+         (bad-crlf (hp/http-read-chunked -1 "1\r\naXX0\r\n\r\n" 1048576 5000))
+         (long-line (cat "1;" (repeat-chunk-str "x" 1030 nil) "\r\na\r\n0\r\n\r\n"))
+         (rl1 (hp/http-read-chunked -1 long-line 1048576 5000))
+         (rl2 (hp/read-chunked-loop-dl (hp/DlFd -1) long-line 1048576 dl 0 nil)))
+    (assert-ok "chunked-linear: plain 65535 chunks ok" (and (eq (at r1 0) 'ok) (fx= (len (at r1 1)) k)))
+    (assert-ok "chunked-linear: plain preserves pipeline tail" (equal (at r1 2) "TAIL"))
+    (assert-ok (cat "chunked-linear: plain O(N) time < 500ms (got " (str ms1) "ms)") (fx< ms1 500))
+    (assert-ok "chunked-linear: dl 65535 chunks ok" (and (eq (hp/dlres-tag r2) 'ok) (fx= (len (hp/dlres-data r2)) k)))
+    (assert-ok "chunked-linear: dl preserves pipeline tail" (equal (hp/dlres-rest r2) "TAIL"))
+    (assert-ok (cat "chunked-linear: dl O(N) time < 500ms (got " (str ms2) "ms)") (fx< ms2 500))
+    (assert-ok "chunked-linear: plain rejects >65536 chunks" (eq (at ro1 0) 'err))
+    (assert-ok "chunked-linear: dl rejects >65536 chunks" (eq (hp/dlres-tag ro2) 'bad))
+    (assert-ok "chunked-linear: rejects missing chunk CRLF" (eq (at bad-crlf 0) 'err))
+    (assert-ok "chunked-linear: plain rejects >1024B chunk line" (eq (at rl1 0) 'err))
+    (assert-ok "chunked-linear: dl rejects >1024B chunk line" (eq (hp/dlres-tag rl2) 'bad))
+    t))
+
 ;; Run every hardening phase and print the PASS line.
 (def xa-cli-main () (!io !fs !exec !try !actors !dyn)
   (let* ((me (self))
@@ -569,6 +608,7 @@
     (phase-bodiless port)
     (phase-dups-and-client port)
     (http/acr-http-stop srv)
+    (phase-chunked-linear)
     (let ((v6 (phase-dns)))
       (phase-stale-proc)
       (phase-handle-aba)

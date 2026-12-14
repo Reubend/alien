@@ -26,7 +26,7 @@
     h2parsedheaders-err h2parsedheaders-method h2parsedheaders-path h2parsedheaders-scheme
     h2parsedheaders-authority h2parsedheaders-status h2parsedheaders-headers h2parsedheaders-clen
     ReadFrameRes make-readframeres readframeres-tag readframeres-frame readframeres-err-code
-    readframeres-err-detail readframeres-rest reader-refill parse-header-block map-to-header-pairs
+    readframeres-err-detail readframeres-rest readframeres-off reader-refill parse-header-block map-to-header-pairs
     drop-pending-stream adjust-stream-wins stream-wins-overflow-p writer-ack writer-ack-close reader-await-credit
     header-block-too-big active-set active-clear srv-idle-p srv-wake-reader srv-goaway srv-drop-stream
     srv-send-ctl srv-grant-credit srv-reset-stream srv-reset-stream-checked srv-check-writer-flood srv-apply-writer-ev srv-apply-writer-evs srv-await-slot srv-clear-cont
@@ -181,9 +181,9 @@
   (data H2AcceptMsg
     (H2AcceptStop))
 
-  ;; Result of reading exact byte count from a transport with leftover buffer.
+  ;; Result of reading exact byte count from a transport with leftover cursor (rest, off).
   (data H2ExactRes
-    (H2ExactOk (data str) (rest str))
+    (H2ExactOk (data str) (rest str) (off i64))
     (H2ExactEof))
 
   ;; Validated RFC 9113 header block: err is "" when well-formed, status is -1 when absent,
@@ -198,13 +198,14 @@
     (headers (map str str))
     (clen i64))
 
-  ;; Result of reading one full validated frame from a transport.
+  ;; Result of reading one full validated frame from a transport with leftover cursor (rest, off).
   (struct ReadFrameRes
     (tag sym)
     (frame (? H2Frame))
     (err-code i64)
     (err-detail str)
-    (rest str))
+    (rest str)
+    (off i64))
 
   ;; Frames a coordinator consumes before granting the reader another batch of credit.
   (def reader-refill () -> i64

@@ -20,6 +20,7 @@
     mq-pressure-bytes mq-max-queued-msgs grpc-max-conn-buf grpc-in-buffered grpc-buf-sub
     grpc-tls-link grpc-h2-tls-transport grpc-h2-start-tls grpc-h2-connect-tls grpc-h2-tls-rekey
     grpc-status-name-impl grpc-code-impl gs-decode-frame-impl gs-write-loop-impl tls-opts-ok-impl gs-hs-ms-impl
+    GsReadFrame GsRfOk GsRfErr GsRfEof gs-read-frame-step
     GrpcResponse make-grpcresponse grpcresponse-status grpcresponse-message grpcresponse-payload
     grpcresponse-headers grpcresponse-trailers
     GrpcClient make-grpcclient grpcclient-h2 grpcclient-transport grpcclient-ctl grpcclient-authority
@@ -38,6 +39,7 @@
     GsMgrReply GsMgrStopped gs-tcp-accept-loop gs-tls-accept-loop)
   (import acr_net :as net)
   (import acr_h2 :as h2)
+  (import acr_h2_hpack :as hp)
   (import acr_h2_conn :as h2c)
   (import acr_tls :as tls)
   (import acr_proto :as pb)
@@ -104,6 +106,51 @@
       (h2/H2FrameOk (h2/make-h2frame 8 (byte buf 4) (fxand (gc/rd-u32 buf 5) 2147483647) (sub buf 9 13))
         (sub buf 13 (len buf)))
       (h2/acr-h2-decode-frame buf 16384)))
+
+  ;; Result of one O(N) cursor-based HTTP/2 frame read on a gRPC transport (zero per-read or per-frame O(N^2) copy).
+  (data GsReadFrame
+    (GsRfOk (frame h2/H2Frame) (buf str) (off i64))
+    (GsRfErr (code i64) (detail str))
+    (GsRfEof))
+
+  ;; Gather transport chunks in O(N) until at least need bytes are collected, joining once; returns nil on EOF.
+  (def- gs-gather-at-least ((tr h2/H2Transport) (chunks (list str)) (got i64) (need i64)) -> (? str) (!io !actors !try)
+    (if (fx>= got need)
+      (if (null (cdr chunks)) (car chunks) (bytes-concat (reverse chunks)))
+      (let ((chunk (gt/tr-read tr 65536)))
+        (if (or (null chunk) (fx= (len chunk) 0))
+          nil
+          (gs-gather-at-least tr (cons chunk chunks) (fx+ got (len chunk)) need)))))
+
+  ;; Read and validate one HTTP/2 frame from tr + buf[off..) in strictly O(wire) time, advancing off in place and
+  ;; compacting only when more bytes must be read from tr (preserving zero WINDOW_UPDATE stream IDs for scoped checks).
+  (def gs-read-frame-step ((tr h2/H2Transport) (buf str) (off i64)) -> GsReadFrame (!io !actors !try)
+    (let* ((blen (len buf))
+           (avail (fx- blen off)))
+      (if (fx< avail 9)
+        (let ((nb (gs-gather-at-least tr (if (fx= avail 0) nil (list (if (fx= off 0) buf (sub buf off blen)))) avail 9)))
+          (if (null nb) (GsRfEof) (gs-read-frame-step tr nb 0)))
+        (let ((plen (hp/read-u24-be buf off))
+              (ftype (byte buf (fx+ off 3)))
+              (flags (byte buf (fx+ off 4)))
+              (sid (hp/read-u31-be buf (fx+ off 5))))
+          (if (fx> plen 16384)
+            (GsRfErr 6 "frame length exceeds SETTINGS_MAX_FRAME_SIZE")
+            (let ((need (fx+ 9 plen)))
+              (if (fx< avail need)
+                (let ((nb (gs-gather-at-least tr (list (if (fx= off 0) buf (sub buf off blen))) avail need)))
+                  (if (null nb) (GsRfEof) (gs-read-frame-step tr nb 0)))
+                (let* ((pstart (fx+ off 9))
+                       (next (fx+ off need))
+                       (payload (if (fx= plen 0) "" (sub buf pstart next)))
+                       (nbuf (if (fx= next blen) "" buf))
+                       (noff (if (fx= next blen) 0 next))
+                       (frame (h2/make-h2frame ftype flags sid payload)))
+                  (if (and (fx= ftype 8) (fx= plen 4) (fx= (hp/read-u31-be payload 0) 0))
+                    (GsRfOk frame nbuf noff)
+                    (if-some (verr (hp/validate-h2-frame frame))
+                      (GsRfErr (car verr) (cdr verr))
+                      (GsRfOk frame nbuf noff)))))))))))
 
   ;; Write data from off in 256 KiB chunks, each under its own ms budget.
   (def gs-write-loop-impl ((tr h2/H2Transport) (data str) (off i64) (ms i64)) -> bool (!io !actors !try)
@@ -1291,22 +1338,18 @@
         ((GcClose reply-to tok) (gt/grpc-send reply-to (GcBoolRes tok t)) 'closed)
         ((:after 5000) 'closed))))
 
-  ;; Frame reader actor for a streaming client connection.
-  (def- gc-reader-loop ((tr h2/H2Transport) (buf str) (coord (pid GcMsg))) -> sym (!io !actors !try)
-    (match (gs-decode-frame-impl buf)
-      ((h2/H2FrameOk frame rest)
+  ;; Frame reader actor for a streaming client connection (O(wire) cursor + chunk-gather framing).
+  (def- gc-reader-loop ((tr h2/H2Transport) (buf str) (off i64) (coord (pid GcMsg))) -> sym (!io !actors !try)
+    (match (gs-read-frame-step tr buf off)
+      ((GsRfOk frame nbuf noff)
        (if (not (gt/grpc-send coord (GcInFrame frame)))
          'coord-gone
          (recv-match
-           ((GcReadNext) (gc-reader-loop tr rest coord))
+           ((GcReadNext) (gc-reader-loop tr nbuf noff coord))
            ((list 'down p _) :when (equal p coord) 'coord-down)
            ((:after 20000) 'coord-timeout))))
-      ((h2/H2FrameErr code detail) (gt/grpc-send coord (GcInEnd code detail)) 'proto-err)
-      ((h2/H2FrameNeedMore)
-       (let ((chunk (gt/tr-read tr 65536)))
-         (if (or (null chunk) (fx= (len chunk) 0))
-           (progn (gt/grpc-send coord (GcInEnd 0 "eof")) 'eof)
-           (gc-reader-loop tr (cat buf chunk) coord))))))
+      ((GsRfErr code detail) (gt/grpc-send coord (GcInEnd code detail)) 'proto-err)
+      ((GsRfEof) (gt/grpc-send coord (GcInEnd 0 "eof")) 'eof)))
 
   ;; Handle one coordinator message, returning updated state or nil when connection closed.
   (def- gc-handle-msg ((st GcConn) (reader (pid GcReadAck)) (until i64)) -> (? GcConn) (!io !actors !try)
@@ -1370,7 +1413,7 @@
         (let ((coord (spawn (lambda ()
                        (let* (((me (pid GcMsg)) (self))
                               ((reader (pid GcReadAck))
-                               (spawn (lambda () (monitor me) (gt/tr-watch tr) (gc-reader-loop tr "" me)) nil))
+                               (spawn (lambda () (monitor me) (gt/tr-watch tr) (gc-reader-loop tr "" 0 me)) nil))
                               (st (make-gcconn tr scheme auth (h2/acr-h2-hpack-new 4096) (h2/acr-h2-hpack-new 4096)
                                     (map) 1 0 nil nil (gc-conn-win) 0 65535 65535 16384 100 nil nil 0 mr ms nil)))
                          (monitor reader)

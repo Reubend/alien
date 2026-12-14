@@ -1006,6 +1006,98 @@
         (check "grpc madeyoureset connect" nil)))
     t))
 
+;; Actor-backed scripted H2Transport delivering a fixed list of byte chunks (one chunk per read, then EOF).
+(data ScriptTrMsg
+  (ScriptRead (reply (pid (? str))))
+  (ScriptStop))
+
+;; Serve scripted chunks one per ScriptRead call until exhausted (returns "" on EOF).
+(def- script-tr-loop ((chunks (list str))) -> sym !actors
+  (recv-match
+    ((ScriptRead reply)
+     (if (null chunks)
+       (progn (send reply "") (script-tr-loop nil))
+       (progn (send reply (car chunks)) (script-tr-loop (cdr chunks)))))
+    ((ScriptStop) 'stopped)))
+
+;; Split s[pos..n) into a list of step-byte slices (newest-first accumulated then reversed) for trickle testing.
+(def- split-step-chunks ((s str) (pos i64) (n i64) (step i64) (acc (list str))) -> (list str)
+  (if (fx>= pos n)
+    (reverse acc)
+    (let ((end (if (fx< (fx+ pos step) n) (fx+ pos step) n)))
+      (split-step-chunks s end n step (cons (sub s pos end) acc)))))
+
+;; Build a scripted H2Transport delivering chunks in order.
+(def- make-script-tr ((chunks (list str))) -> (pair h2/H2Transport (pid ScriptTrMsg)) (!io !actors)
+  (let* (((p (pid ScriptTrMsg)) (spawn (lambda () (script-tr-loop chunks)) nil))
+         (tr (h2/acr-h2-make-transport
+               (lambda ((_want i64) (_tmo i64))
+                 (send p (ScriptRead (self)))
+                 (recv-match (c c) ((:after 5000) nil)))
+               (lambda ((data str) (_tmo i64)) (len data))
+               (lambda () (send p (ScriptStop)) t))))
+    (cons tr p)))
+
+;; Drain frames from tr via gs/gs-read-frame-step until EOF, returning (count . last-err-code).
+(def- drain-gs-frames ((tr h2/H2Transport) (buf str) (off i64) (cnt i64)) -> (pair i64 i64) (!io !actors !try)
+  (match (gs/gs-read-frame-step tr buf off)
+    ((gs/GsRfOk _f nbuf noff) (drain-gs-frames tr nbuf noff (fx+ cnt 1)))
+    ((gs/GsRfErr code _d) (cons cnt code))
+    ((gs/GsRfEof) (cons cnt 0))))
+
+;; Regression: gs-read-frame-step must handle both 1-byte/4-byte trickles of a 16 KiB frame and a 64 KiB
+;; burst of 7,000 9-byte frames in strictly O(wire) time, while preserving zero-WINDOW_UPDATE stream IDs
+;; and failing fast on >16384 frame headers without reading payload bytes.
+(def- test-grpc-frame-reader-linear () -> bool (!io !actors !try)
+  ;; A. 1-byte trickle of a 16,384-byte DATA frame (16,393 single-byte reads; O(N^2) copied 134 MiB).
+  (let* ((big-payload (make-string 16384 65))
+         (big-frame (h2/acr-h2-encode-frame 0 0 1 big-payload))
+         (trickle-chunks (split-step-chunks big-frame 0 (len big-frame) 1 nil))
+         (st1 (make-script-tr trickle-chunks))
+         (t0 (net/acr-monotonic-ns))
+         (r1 (gs/gs-read-frame-step (car st1) "" 0))
+         (t1 (net/acr-monotonic-ns))
+         (ms1 (fx/ (fx- t1 t0) 1000000)))
+    (send (cdr st1) (ScriptStop))
+    (check "grpc-reader-linear: 1-byte trickle 16KiB frame decoded intact"
+      (match r1
+        ((gs/GsRfOk f _b _o)
+         (and (fx= (h2/h2frame-ftype f) 0) (fx= (h2/h2frame-stream-id f) 1)
+              (fx= (len (h2/h2frame-payload f)) 16384)))
+        (_ nil)))
+    (check (cat "grpc-reader-linear: 1-byte trickle O(N) < 500ms (got " (str ms1) "ms)") (fx< ms1 500)))
+  ;; B. Single 63 KiB read holding 7,000 9-byte empty DATA frames (O(N^2) tail-slicing copied 220 MiB).
+  (let* ((empty-data (h2/acr-h2-encode-frame 0 0 1 ""))
+         (burst (repeat-str empty-data 7000 nil))
+         (st2 (make-script-tr (list burst)))
+         (t2 (net/acr-monotonic-ns))
+         (dr (drain-gs-frames (car st2) "" 0 0))
+         (t3 (net/acr-monotonic-ns))
+         (ms2 (fx/ (fx- t3 t2) 1000000)))
+    (send (cdr st2) (ScriptStop))
+    (check "grpc-reader-linear: 7000-frame 63KiB burst all decoded cleanly"
+      (and (fx= (car dr) 7000) (fx= (cdr dr) 0)))
+    (check (cat "grpc-reader-linear: 7000-frame burst O(N) < 500ms (got " (str ms2) "ms)") (fx< ms2 500)))
+  ;; C. Zero-increment WINDOW_UPDATE on stream 5 preserved as GsRfOk; >16384 header rejected fast with code 6.
+  (let* ((wu0 (cat (bytes-byte 0) (bytes-byte 0) (bytes-byte 4) (bytes-byte 8) (bytes-byte 0)
+                   (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 5)
+                   (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)))
+         (st3 (make-script-tr (list wu0)))
+         (r3 (gs/gs-read-frame-step (car st3) "" 0))
+         (oversize-hdr (cat (bytes-byte 0) (bytes-byte 64) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0)
+                            (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 1)))
+         (st4 (make-script-tr (list oversize-hdr)))
+         (r4 (gs/gs-read-frame-step (car st4) "" 0)))
+    (send (cdr st3) (ScriptStop))
+    (send (cdr st4) (ScriptStop))
+    (check "grpc-reader-linear: preserves zero WINDOW_UPDATE stream ID"
+      (match r3
+        ((gs/GsRfOk f _b _o) (and (fx= (h2/h2frame-ftype f) 8) (fx= (h2/h2frame-stream-id f) 5)))
+        (_ nil)))
+    (check "grpc-reader-linear: rejects >16384 frame header immediately with FRAME_SIZE_ERROR (6)"
+      (match r4 ((gs/GsRfErr code _d) (fx= code 6)) (_ nil))))
+  t)
+
 ;; Entry point: test h2c and TLS 1.3 ALPN h2 end-to-end.
 (def xa-cli-main () -> i64 (!io !fs-ro !actors !try)
   (let* ((h (health/grpc-health-new))
@@ -1068,5 +1160,6 @@
     (test-client-h2-protocol-hardening)
     (test-client-h2-c3m1-hardening)
     (test-grpc-header-and-stream-hardening)
+    (test-grpc-frame-reader-linear)
     (print "PASS t_w11e_grpc_bidi_health: h2c+tls13 bidi+client-stream+interceptors+deadline+rst+max-recv+health+crash-isolation+h6-2mib+h7-o1-queue")
     0))

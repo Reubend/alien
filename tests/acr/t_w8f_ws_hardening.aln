@@ -659,6 +659,96 @@
     (fx= (len (wire/encode-ws-frame 1 t t "ab" "hi")) 8))
   t)
 
+;; Write s to fd in step-byte slices to exercise incremental header gatherers.
+(def- write-stepped ((fd i64) (s str) (pos i64) (step i64)) -> bool !io
+  (if (fx>= pos (len s))
+    t
+    (let* ((end (if (fx< (fx+ pos step) (len s)) (fx+ pos step) (len s)))
+           (w (net/acr-tcp-write-opt fd (sub s pos end) 5000)))
+      (if (or (null w) (fx<= w 0)) nil (write-stepped fd s end step)))))
+
+;; Write s over TLS connection conn in step-byte records (prevents kernel coalescing, exercising O(N) TLS header gather).
+(def- tls-write-stepped ((conn tls/TLSConnection) (s str) (pos i64) (step i64)) -> (? tls/TLSConnection) !io
+  (if (fx>= pos (len s))
+    conn
+    (let* ((end (if (fx< (fx+ pos step) (len s)) (fx+ pos step) (len s)))
+           (c2 (tls/acr-tls-write conn (sub s pos end))))
+      (if (null c2) nil (tls-write-stepped c2 s end step)))))
+
+;; Test 12: O(N) WS & WSS Upgrade header gather (tiny TLS records + stepped TCP) and O(N) plain WS frame cursor.
+(def- test-ws-linear-hdr-and-frame-cursor () -> bool (!io !fs-ro !actors)
+  ;; A. Plain ws://: 14 KiB stepped Upgrade header + 4,000-fragment burst in one write.
+  (let* ((me (self))
+         (srv (ws/acr-ws-serve 0 (lambda ((c ws/WsConn))
+                                   (let ((m (ws/acr-ws-recv-timeout c 5000)))
+                                     (send me (if (null m) -1 (len (ws/wsmessage-data m))))
+                                     (ws/acr-ws-close c 1000 "")
+                                     t)))))
+    (check "ws-linear: server started" (not (null srv)))
+    (if (not (null srv))
+      (let* ((port (ws/acr-ws-port srv))
+             (fd (net/acr-tcp-connect-opt "127.0.0.1" port 5000))
+             (req (cat "GET /linear HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                       "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+                       "X-Pad: " (repeat-bytes "A" 14000) "\r\n\r\n")))
+        (check "ws-linear: connected" (not (null fd)))
+        (if (not (null fd))
+          (let* ((t0 (sys-time-ns))
+                 (_w (write-stepped fd req 0 64))
+                 (resp (net/acr-tcp-read-opt fd 4096 5000))
+                 (f0 (wire/encode-ws-frame 1 nil t "1234" "a"))
+                 (fc (wire/encode-ws-frame 0 nil t "1234" "a"))
+                 (fl (wire/encode-ws-frame 0 t t "1234" "a"))
+                 (burst (cat f0 (repeat-bytes fc (fx* 3998 (len fc))) fl))
+                 (tb0 (sys-time-ns))
+                 (_wb (net/acr-tcp-write-opt fd burst 5000))
+                 (got (recv-match (n n) ((:after 5000) -2)))
+                 (tb1 (sys-time-ns))
+                 (bms (fx/ (fx- tb1 tb0) 1000000)))
+            (net/acr-tcp-close fd)
+            (check "ws-linear: 14KiB stepped Upgrade succeeded with 101"
+              (and (not (null resp)) (fx>= (string-find resp "101" 0) 0)))
+            (check "ws-linear: 4000-fragment burst reassembled 4000 bytes" (fx= got 4000))
+            (check (cat "ws-linear: 4000-fragment cursor O(N) < 500ms (got " (str bms) "ms)") (fx< bms 500)))
+          nil)
+        (ws/acr-ws-stop srv))
+      nil))
+  ;; B. WSS TLS 1.3: 14 KiB Upgrade header split into 1,750 x 8-byte TLS records (each record is decrypted
+  ;; separately by wss-tls-hdr-gather; O(N^2) cat copied >12 MiB per handshake).
+  (let* ((pair (tls/acr-tls-self-signed-cert))
+         (cert (car pair))
+         (key (cdr pair))
+         (pub (tls/acr-tls-cert-pubkey cert))
+         (srv (ws/acr-wss-serve 0 cert key
+                (lambda ((c ws/WsConn))
+                  (ws/acr-ws-close c 1000 "")
+                  t))))
+    (check "wss-linear: server started" (and (not (null srv)) (not (null pub))))
+    (if (and (not (null srv)) (not (null pub)))
+      (let* ((port (ws/acr-ws-port srv))
+             (tc (tls/acr-tls-connect-pinned "127.0.0.1" port pub 5000))
+             (req (cat "GET /wss-lin HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                       "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+                       "X-Pad: " (repeat-bytes "B" 14000) "\r\n\r\n")))
+        (check "wss-linear: TLS connected" (not (null tc)))
+        (if (not (null tc))
+          (let* ((t0 (sys-time-ns))
+                 (tc1 (tls-write-stepped tc req 0 8))
+                 (rd (if (null tc1) nil (tls/acr-tls-read tc1 5000)))
+                 (t1 (sys-time-ns))
+                 (ms (fx/ (fx- t1 t0) 1000000)))
+            (cond
+              ((not (null rd)) (tls/acr-tls-close (car rd)))
+              ((not (null tc1)) (tls/acr-tls-close tc1))
+              (t nil))
+            (check "wss-linear: 1750x8B TLS-record Upgrade succeeded with 101"
+              (and (not (null rd)) (stringp (cdr rd)) (fx>= (string-find (cdr rd) "101" 0) 0)))
+            (check (cat "wss-linear: TLS header gather O(N) < 1000ms (got " (str ms) "ms)") (fx< ms 1000)))
+          nil)
+        (ws/acr-ws-stop srv))
+      nil))
+  t)
+
 (test-ws-ping-timeout-deadline)
 (test-ws-slowloris-frame-deadline)
 (test-wss-64bit-len-overflow)
@@ -670,4 +760,5 @@
 (test-ws-ping-flood-peer-never-reads)
 (test-ws-handshake-host-and-101-ctl)
 (test-ws-dead-actor-and-wss-poll0)
+(test-ws-linear-hdr-and-frame-cursor)
 (print "PASS t_w8f_ws_hardening")
