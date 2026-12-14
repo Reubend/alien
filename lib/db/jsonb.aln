@@ -1122,15 +1122,40 @@
         ((CKAnyList _ _ _) (car ks))
         (_ (cont-unwind-fail (cdr ks))))))
 
-  ;; Canonical equality key for a validated AJNB scalar node (integral f64 canonicalized to Tag 3 i64, matching scalar-contains?).
+  ;; Canonical equality key for an AJNB scalar node ("" for IEEE NaN so NaN never matches itself, matching scalar-contains?).
   (def- arr-scalar-key ((s str) (off i64) (tag i64)) -> str
     (cond
       ((fx< tag 3) (bytes-byte tag))
       ((fx= tag 3) (sub s off (fx+ off 9)))
       ((fx= tag 4)
        (let ((f (bytes-f64-at s (fx+ off 1))))
-         (if (f64-i64-integral? f) (cat (bytes-byte 3) (int-f64-bytes f)) (sub s off (fx+ off 9)))))
+         (cond
+           ((not (f64= f f)) "")
+           ((f64-i64-integral? f) (cat (bytes-byte 3) (int-f64-bytes f)))
+           (t (sub s off (fx+ off 9))))))
       (t (sub s off (fx+ (fx+ off 5) (bytes-u32-at s (fx+ off 1)))))))
+
+  ;; Push child value offsets of an AJNB array (stride 4, base +9) or object (stride 8, base +13) onto work (O(1) stack).
+  (def- push-child-offs ((s str) (off i64) (i i64) (cnt i64) (base i64) (sh i64) (work (list i64))) -> (list i64)
+    (if (fx>= i cnt)
+      work
+      (let ((child (fx+ off (bytes-u32-at s (fx+ (fx+ off base) (fxshl i sh))))))
+        (push-child-offs s off (fx+ i 1) cnt base sh (cons child work)))))
+
+  ;; True when any Tag-4 IEEE NaN occurs inside the AJNB subtree rooted at work (O(1) stack).
+  (def- node-has-nan-lp ((s str) (work (list i64))) -> bool
+    (if (null work)
+      nil
+      (let* ((off (car work)) (rest (cdr work)) (tag (byte s off)))
+        (cond
+          ((fx= tag 4)
+           (let ((f (bytes-f64-at s (fx+ off 1))))
+             (if (not (f64= f f)) t (node-has-nan-lp s rest))))
+          ((fx= tag 6)
+           (node-has-nan-lp s (push-child-offs s off 0 (bytes-u32-at s (fx+ off 5)) 9 2 rest)))
+          ((fx= tag 7)
+           (node-has-nan-lp s (push-child-offs s off 0 (bytes-u32-at s (fx+ off 5)) 13 3 rest)))
+          (t (node-has-nan-lp s rest))))))
 
   ;; Build O(1) scalar and exact-container hash sets plus container-offset list for a haystack array (O(hcnt), O(1) stack).
   (def- arr-build-index ((hs str) (hoff i64) (i i64) (hcnt i64) (sset (!map str bool)) (eset (!map str bool))
@@ -1140,9 +1165,13 @@
       (let* ((heoff (fx+ hoff (bytes-u32-at hs (fx+ (fx+ hoff 9) (fxshl i 2)))))
              (tag (byte hs heoff)))
         (if (fx< tag 6)
-          (arr-build-index hs hoff (fx+ i 1) hcnt (put sset (arr-scalar-key hs heoff tag) t) eset coffs)
-          (let ((raw (sub hs heoff (fx+ heoff (node-byte-len hs heoff)))))
-            (arr-build-index hs hoff (fx+ i 1) hcnt sset (put eset raw t) (cons heoff coffs)))))))
+          (let ((k (arr-scalar-key hs heoff tag)))
+            (arr-build-index hs hoff (fx+ i 1) hcnt (if (fx= (len k) 0) sset (put sset k t)) eset coffs))
+          (let (((eset1 (!map str bool))
+                 (if (node-has-nan-lp hs (list heoff))
+                   eset
+                   (put eset (sub hs heoff (fx+ heoff (node-byte-len hs heoff))) t))))
+            (arr-build-index hs hoff (fx+ i 1) hcnt sset eset1 (cons heoff coffs)))))))
 
   ;; Leaf scalar equality check for AJNB containment (@>).
   (def- scalar-contains? ((hs str) (hoff i64) (ht i64) (ns str) (noff i64) (nt i64)) -> bool
@@ -1236,9 +1265,10 @@
                        (ntag (byte ns neoff))
                        (next-f (CKArrIdx sset eset coffs an (fx+ ni 1) ncnt)))
                   (if (fx< ntag 6)
-                    (if (has sset (arr-scalar-key ns neoff ntag))
-                      (contains-loop hs ns 1 0 0 (cons next-f rest))
-                      (contains-loop hs ns 2 0 0 rest))
+                    (let ((nk (arr-scalar-key ns neoff ntag)))
+                      (if (and (fx> (len nk) 0) (has sset nk))
+                        (contains-loop hs ns 1 0 0 (cons next-f rest))
+                        (contains-loop hs ns 2 0 0 rest)))
                     (let ((nraw (sub ns neoff (fx+ neoff (node-byte-len ns neoff)))))
                       (cond
                         ((has eset nraw) (contains-loop hs ns 1 0 0 (cons next-f rest)))

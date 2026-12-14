@@ -662,31 +662,42 @@
   ;; True when xs contains x.
   (def- has-int ((xs (list i64)) (x i64)) -> bool (and (not (null xs)) (or (fx= (car xs) x) (has-int (cdr xs) x))))
 
-  ;; Ascending distinct copy of xs.
-  (def- sort-uniq ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (sort-uniq (cdr xs) (if (has-int acc (car xs)) acc (ins-int (car xs) acc)))))
+  ;; Prepend reversed prefix rev onto tail (O(1) stack).
+  (def- rev-onto-i64 ((rev (list i64)) (tail (list i64))) -> (list i64)
+    (if (null rev) tail (rev-onto-i64 (cdr rev) (cons (car rev) tail))))
 
-  ;; Insert x into ascending xs.
-  (def- ins-int ((x i64) (xs (list i64))) -> (list i64)
-    (cond ((null xs) (list x)) ((fx< x (car xs)) (cons x xs)) (t (cons (car xs) (ins-int x (cdr xs))))))
+  ;; Insert x into ascending xs (strictly tail-recursive, O(1) stack).
+  (def- ins-int-acc ((x i64) (xs (list i64)) (pre (list i64))) -> (list i64)
+    (cond ((null xs) (rev-onto-i64 pre (list x)))
+          ((fx< x (car xs)) (rev-onto-i64 pre (cons x xs)))
+          (t (ins-int-acc x (cdr xs) (cons (car xs) pre)))))
+
+  ;; Ascending distinct copy of xs (O(1) stack).
+  (def- sort-uniq ((xs (list i64)) (acc (list i64))) -> (list i64)
+    (if (null xs) acc (sort-uniq (cdr xs) (if (has-int acc (car xs)) acc (ins-int-acc (car xs) acc nil)))))
+
+  ;; True when every port in xs lies in [1, 65535].
+  (def- ports-ok-p ((xs (list i64))) -> bool
+    (or (null xs) (and (fx>= (car xs) 1) (fx<= (car xs) 65535) (ports-ok-p (cdr xs)))))
 
   ;; xs without x.
   (def- rm-int ((xs (list i64)) (x i64) (acc (list i64))) -> (list i64)
     (cond ((null xs) (reverse acc)) ((fx= (car xs) x) (rm-int (cdr xs) x acc)) (t (rm-int (cdr xs) x (cons (car xs) acc)))))
 
-  ;; ADD_REPLICA (add) / REMOVE_REPLICA: body i61 expected epoch, u32 target port, then the resulting replica ports.
-  ;; The change applies only at the current epoch and only when the result is exactly the current set plus (or
-  ;; minus) the target; a legacy group's first change adopts the supplied set. A repeat of an applied change answers
-  ;; 0 without a new epoch, a stale epoch answers 3 (fenced). Replies the resulting epoch.
+  ;; ADD_REPLICA (add) / REMOVE_REPLICA: body i61 expected epoch, u32 target port, then the resulting replica ports
+  ;; (at most 64 valid TCP ports, zero trailing bytes). Replies the resulting epoch.
   (def- plan-member ((snap st/DbSnap) (add bool) (b str)) -> Plan
-    (let* ((ep (dan-rd-i61 b 0)) (port (rd-u32 b 8)) (want (sort-uniq (cdr (dan-dec-i61s b 12)) nil)) (cur (members-of snap))
-           (now (if (null cur) 0 (member-epoch cur))) (inside (has-int want port)))
-      (cond ((or (null want) (fx< port 1) (fx> port 65535) (if add (not inside) inside)) (PlanReply 2 ""))
-            ((and (not (null cur)) (equal (member-ports cur) want)) (PlanReply 0 (dan-i61 now)))
-            ((not (fx= ep now)) (PlanReply 3 (dan-i61 now)))
-            ((and (not (null cur)) (not (equal want (sort-uniq (if add (cons port (member-ports cur)) (rm-int (member-ports cur) port nil)) nil))))
-             (PlanReply 2 ""))
-            (t (PlanTxn (list (MPut 6 (member-row (make-member (fx+ now 1) (len want) want)))) nil (dan-i61 (fx+ now 1)) nil)))))
+    (let* ((ep (dan-rd-i61 b 0)) (port (rd-u32 b 8)) (nwant (rd-u32 b 12)))
+      (if (or (fx= nwant 0) (fx> nwant 64)) (PlanReply 2 "")
+        (let* ((dec (dan-dec-i61s b 12)) (want (sort-uniq (cdr dec) nil)) (cur (members-of snap))
+               (now (if (null cur) 0 (member-epoch cur))) (inside (has-int want port)))
+          (cond ((or (not (fx= (car dec) (len b))) (null want) (not (ports-ok-p want))
+                     (fx< port 1) (fx> port 65535) (if add (not inside) inside)) (PlanReply 2 ""))
+                ((and (not (null cur)) (equal (member-ports cur) want)) (PlanReply 0 (dan-i61 now)))
+                ((not (fx= ep now)) (PlanReply 3 (dan-i61 now)))
+                ((and (not (null cur)) (not (equal want (sort-uniq (if add (cons port (member-ports cur)) (rm-int (member-ports cur) port nil)) nil))))
+                 (PlanReply 2 ""))
+                (t (PlanTxn (list (MPut 6 (member-row (make-member (fx+ now 1) (len want) want)))) nil (dan-i61 (fx+ now 1)) nil)))))))
 
   ;; INSTALL (follower-local only): phase 0 requires 9-byte (phase + epoch) and wipes to seq 0, phase 1 stores
   ;; snapshot rows, phase 2 adopts ownership row, seq and epoch; stale epochs (< own-epoch) fail with status 4.
@@ -1809,23 +1820,28 @@
            (if (fx> end (len buf)) (cons (reverse acc) (sub buf off (len buf)))
              (split-frames buf end (cons (vec (byte buf (fx+ off 8)) (bytes-u32-at buf (fx+ off 9)) (sub buf (fx+ off 13) end)) acc)))))))
 
-  ;; Bytes to ask the kernel for: the rest of a partially received large frame, else a small 16 KiB read (a large
-  ;; read buffer per request would cost an allocation and page faults on every round trip).
-  (def- read-size ((buf str)) -> i64
-    (if (fx< (len buf) 13) 16384
-      (let ((need (fx- (fx+ 13 (bytes-u32-at buf 4)) (len buf)))) (if (fx> need 16384) need 16384))))
+  ;; Read until sb holds at least one complete frame in O(N) amortized bytes (waiting indefinitely while idle).
+  (def- next-frames-sb ((fd i64) (sb !strbuf) (end i64) (need i64)) -> (? (pair (list (tuple i64 i64 str)) str)) !io
+    (let ((blen (strbuf-len sb)))
+      (if (and (fx> blen 0) (fx>= blen need))
+        (let* ((buf (strbuf-to-str sb)) (sp (split-frames buf 0 nil)))
+          (cond ((null sp) nil)
+                ((not (null (car sp))) sp)
+                (t (let ((nxt (if (fx< blen 13) 13 (fx+ 13 (bytes-u32-at buf 4)))))
+                     (next-frames-sb fd (strbuf-push-str! (strbuf-new (if (fx> nxt 16384) nxt 16384)) buf) end nxt)))))
+        (let* ((idle (fx= blen 0)) (ms (if idle -1 (fx/ (fx- end (net/acr-monotonic-ns)) 1000000)))
+               (want (let ((d (fx- need blen))) (if (fx> d 16384) d 16384)))
+               (b (if (and (not idle) (fx<= ms 0)) nil (net/acr-tcp-read-opt fd want ms))))
+          (if (or (null b) (fx= (len b) 0)) nil
+            (next-frames-sb fd (strbuf-push-str! sb b) (if idle (fx+ (net/acr-monotonic-ns) 30000000000) end) need))))))
 
-  ;; Read until buf holds at least one complete frame (waiting indefinitely while no request is pending, otherwise
-  ;; finishing it before the deadline); returns every complete frame read so far and the remainder.
+  ;; Read until buf holds at least one complete frame; returns every complete frame read so far and the remainder.
   (def- next-frames ((fd i64) (buf str) (end i64)) -> (? (pair (list (tuple i64 i64 str)) str)) !io
     (let ((sp (split-frames buf 0 nil)))
-      (cond
-        ((null sp) nil)
-        ((not (null (car sp))) sp)
-        (t (let* ((idle (fx= (len buf) 0)) (ms (if idle -1 (fx/ (fx- end (net/acr-monotonic-ns)) 1000000)))
-                  (b (if (and (not idle) (fx<= ms 0)) nil (net/acr-tcp-read-opt fd (read-size buf) ms))))
-             (if (or (null b) (fx= (len b) 0)) nil
-               (next-frames fd (cat buf b) (if idle (fx+ (net/acr-monotonic-ns) 30000000000) end))))))))
+      (cond ((null sp) nil)
+            ((not (null (car sp))) sp)
+            (t (let ((need (if (fx< (len buf) 13) 13 (fx+ 13 (bytes-u32-at buf 4)))))
+                 (next-frames-sb fd (strbuf-push-str! (strbuf-new (if (fx> need 16384) need 16384)) buf) end need))))))
 
   ;; (op . body) requests of network frames; follower-local INSTALL (61) is refused over TCP (mapped to -61 -> status 4).
   (def- frame-reqs ((fs (list (tuple i64 i64 str))) (acc (list (pair i64 str)))) -> (list (pair i64 str))

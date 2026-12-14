@@ -374,66 +374,60 @@
   (def- reqs-in-p ((all (list bc/ServiceSpec)) (rs (list i64)) (self i64)) -> bool
     (or (null rs) (and (not (fx= (car rs) self)) (not (null (svc-of all (car rs)))) (reqs-in-p all (cdr rs) self))))
 
-  ;; Explicit DFS frame for O(1)-stack longest ready_deadline_ms traversal: (dom . (remaining-reqs . best-so-far)).
-  ;; True when dom d appears as an active frame on frames (cycle detection).
-  (def- lp-on-stack-p ((d i64) (frames (list (pair i64 (pair (list i64) i64))))) -> bool
-    (and (not (null frames)) (or (fx= (car (car frames)) d) (lp-on-stack-p d (cdr frames)))))
+  ;; Index services by dom_id into a map for O(1) lookup (keeps first occurrence on duplicates).
+  (def- index-svcs ((vs (list bc/ServiceSpec)) (m (!map i64 bc/ServiceSpec))) -> (map i64 bc/ServiceSpec)
+    (if (null vs) m
+      (let* ((v (car vs)) (d (bc/servicespec-dom-id v)))
+        (index-svcs (cdr vs) (if (has m d) m (put m d v))))))
 
-  ;; Strictly self-tail-recursive explicit-stack DFS behind lp (O(1) stack, exact cycle & memo parity).
-  (def- lp-iter ((all (list bc/ServiceSpec)) (frames (list (pair i64 (pair (list i64) i64))))
-                 (memo (list (pair i64 i64)))) -> (pair i64 (list (pair i64 i64)))
+  ;; Strictly self-tail-recursive O(V+E) explicit-stack DFS behind lp (O(1) stack, exact cycle & memo parity).
+  (def- lp-iter ((smap (map i64 bc/ServiceSpec)) (frames (list (pair i64 (pair (list i64) i64))))
+                 (onstk (map i64 bool)) (memo (map i64 i64))) -> (pair i64 (map i64 i64))
     (let* ((f (car frames)) (d (car f)) (rs (car (cdr f))) (best (cdr (cdr f))) (rest (cdr frames)))
       (if (null rs)
-        (let ((v (svc-of all d)))
-          (if (null v) (cons -1 memo)
-            (let* ((val (fx+ best (bc/servicespec-ready-deadline-ms v)))
-                   (m2 (cons (cons d val) memo)))
-              (if (null rest)
-                (cons val m2)
-                (let* ((pf (car rest)) (pb (cdr (cdr pf)))
-                       (nb (if (fx> val pb) val pb)))
-                  (lp-iter all (cons (cons (car pf) (cons (car (cdr pf)) nb)) (cdr rest)) m2))))))
-        (let* ((c (car rs)) (hit (memo-get memo c)))
+        (if (not (has smap d)) (cons -1 memo)
+          (let* ((v (get smap d))
+                 (val (fx+ best (bc/servicespec-ready-deadline-ms v)))
+                 (m2 (put memo d val))
+                 (st2 (del onstk d)))
+            (if (null rest)
+              (cons val m2)
+              (let* ((pf (car rest)) (pb (cdr (cdr pf)))
+                     (nb (if (fx> val pb) val pb)))
+                (lp-iter smap (cons (cons (car pf) (cons (car (cdr pf)) nb)) (cdr rest)) st2 m2)))))
+        (let ((c (car rs)))
           (cond
-            ((fx>= hit 0)
-             (let ((nb (if (fx> hit best) hit best)))
-               (lp-iter all (cons (cons d (cons (cdr rs) nb)) rest) memo)))
-            ((lp-on-stack-p c frames) (cons -1 memo))
-            (t (let ((cv (svc-of all c)))
-                 (if (null cv) (cons -1 memo)
-                   (lp-iter all
-                            (cons (cons c (cons (bc/servicespec-requires cv) 0))
-                                  (cons (cons d (cons (cdr rs) best)) rest))
-                            memo)))))))))
+            ((has memo c)
+             (let* ((hit (get memo c)) (nb (if (fx> hit best) hit best)))
+               (lp-iter smap (cons (cons d (cons (cdr rs) nb)) rest) onstk memo)))
+            ((has onstk c) (cons -1 memo))
+            ((not (has smap c)) (cons -1 memo))
+            (t (lp-iter smap
+                        (cons (cons c (cons (bc/servicespec-requires (get smap c)) 0))
+                              (cons (cons d (cons (cdr rs) best)) rest))
+                        (put onstk c t) memo)))))))
 
-  ;; Memoized longest ready_deadline_ms sum along a requires chain from dom d (-1 on cycle/missing) in O(1) stack.
-  (def- lp ((all (list bc/ServiceSpec)) (d i64) (stack (list i64)) (memo (list (pair i64 i64))))
-    -> (pair i64 (list (pair i64 i64)))
-    (let ((hit (memo-get memo d)))
-      (cond
-        ((fx>= hit 0) (cons hit memo))
-        ((mem-int-p d stack) (cons -1 memo))
-        (t (let ((v (svc-of all d)))
-             (if (null v) (cons -1 memo)
-               (lp-iter all (list (cons d (cons (bc/servicespec-requires v) 0))) memo)))))))
+  ;; Memoized longest ready_deadline_ms sum along a requires chain from dom d (-1 on cycle/missing) in O(V+E), O(1) stack.
+  (def- lp ((smap (map i64 bc/ServiceSpec)) (d i64) (memo (map i64 i64))) -> (pair i64 (map i64 i64))
+    (cond
+      ((has memo d) (cons (get memo d) memo))
+      ((not (has smap d)) (cons -1 memo))
+      (t (lp-iter smap (list (cons d (cons (bc/servicespec-requires (get smap d)) 0))) (put (map) d t) memo))))
 
-  ;; Memoized lookup of d, or -1.
-  (def- memo-get ((memo (list (pair i64 i64))) (d i64)) -> i64
-    (cond ((null memo) -1) ((fx= (car (car memo)) d) (cdr (car memo))) (t (memo-get (cdr memo) d))))
-
-  ;; Scan all services for cycles and largest critical ready chain.
-  (def- graph-scan ((all (list bc/ServiceSpec)) (vs (list bc/ServiceSpec)) (memo (list (pair i64 i64))) (best i64))
+  ;; Scan all services for cycles and largest critical ready chain in O(V + E).
+  (def- graph-scan ((smap (map i64 bc/ServiceSpec)) (vs (list bc/ServiceSpec)) (memo (map i64 i64)) (best i64))
     -> (pair i64 bool)
     (if (null vs) (cons best t)
-      (let ((r (lp all (bc/servicespec-dom-id (car vs)) nil memo)))
+      (let ((r (lp smap (bc/servicespec-dom-id (car vs)) memo)))
         (cond
           ((fx< (car r) 0) (cons -1 nil))
-          ((and (fx= (bc/servicespec-crit (car vs)) 1) (fx> (car r) best)) (graph-scan all (cdr vs) (cdr r) (car r)))
-          (t (graph-scan all (cdr vs) (cdr r) best))))))
+          ((and (fx= (bc/servicespec-crit (car vs)) 1) (fx> (car r) best)) (graph-scan smap (cdr vs) (cdr r) (car r)))
+          (t (graph-scan smap (cdr vs) (cdr r) best))))))
 
   ;; Largest ready_deadline_ms sum along any critical requires chain (-1 on cycle).
   (def bpk-policy-critical-chain-ms ((p bc/InitPolicy)) -> i64
-    (let ((r (graph-scan (bc/initpolicy-services p) (bc/initpolicy-services p) nil 0)))
+    (let* ((vs (bc/initpolicy-services p))
+           (r (graph-scan (index-svcs vs (map)) vs (map) 0)))
       (if (cdr r) (car r) -1)))
 
   ;; True when some service is critical.

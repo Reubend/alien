@@ -475,21 +475,29 @@
                                  (make-inputdres (car p2) t "" (append pre (list (cdr p1) (cdr p2)))))
                                (make-inputdres (car p1) t "" (append pre (list (cdr p1))))))))))))))))
 
-  ;; Flush deferred overflow REC-LOSS markers (stamped with captured loss-pend-req-gen) before later records.
-  (def- flush-pending-losses ((st InputdState) (ids (list i64)) (acc (list InputRecord))) -> InputdRes
-    (if (null ids) (make-inputdres st t "" acc)
+  ;; Reverse-prepend xs onto acc in O(len xs), O(1) stack.
+  (def- rev-onto-recs ((xs (list InputRecord)) (acc (list InputRecord))) -> (list InputRecord)
+    (if (null xs) acc (rev-onto-recs (cdr xs) (cons (car xs) acc))))
+
+  ;; Flush deferred overflow REC-LOSS markers (stamped with captured loss-pend-req-gen) before later records (O(N)).
+  (def- flush-pending-losses-rev ((st InputdState) (ids (list i64)) (rev-acc (list InputRecord))) -> InputdRes
+    (if (null ids) (make-inputdres st t "" (reverse rev-acc))
       (let ((att (get-att st (car ids))))
         (cond
           ((not (and (fx= (inputattach-id att) (car ids)) (inputattach-loss-pending att)))
-           (flush-pending-losses st (cdr ids) acc))
-          ((not (retain-can-fit-p st 1)) (make-inputdres st nil "ERR_FULL" acc))
+           (flush-pending-losses-rev st (cdr ids) rev-acc))
+          ((not (retain-can-fit-p st 1)) (make-inputdres st nil "ERR_FULL" (reverse rev-acc)))
           (t (let* ((att1 (inputattach-with-loss-pending att nil)) (st1 (put-att st att1))
                     (rec (inputrecord-with-req-gen (inputrecord-with-reason
                            (base-rec st1 (REC-LOSS) (inputattach-id att1) (inputattach-attach-epoch att1)
                                      (inputattach-loss-pend-t-lo att1) (inputattach-loss-pend-t-hi att1)) 3)
                            (inputattach-loss-pend-req-gen att1)))
                     (p1 (emit-rec st1 rec)))
-               (flush-pending-losses (car p1) (cdr ids) (append acc (list (cdr p1))))))))))
+               (flush-pending-losses-rev (car p1) (cdr ids) (cons (cdr p1) rev-acc))))))))
+
+  ;; Flush deferred overflow REC-LOSS markers preserving order of prior records acc in O(N).
+  (def- flush-pending-losses ((st InputdState) (ids (list i64)) (acc (list InputRecord))) -> InputdRes
+    (flush-pending-losses-rev st ids (reverse acc)))
 
   ;; Flush deferred overflow REC-LOSS markers across all attachments, then verify retention fits need records.
   (def- flush-and-fit ((st InputdState) (need i64)) -> InputdRes
@@ -537,21 +545,20 @@
         (inputattach-with-loss-pending (inputattach-with-baseline-valid
           (inputattach-with-req-gen (inputattach-with-loss-outstanding att t) rg) nil) t) lo) hi) prg)))
 
-  ;; Merge validated live qmap entries into st's bounded pending-q (filtering stale/wrong-epoch reports
-  ;; before accounting); on overflow, advances cut-us, purges pre-cut reports, and emits or defers REC-LOSS.
+  ;; Merge validated live qmap entries into st's bounded pending-q (O(N) record accumulation via rev-acc).
   (def- merge-qmap-loop ((st InputdState) (qmap (map i64 (list InputReport)))
-                         (ids (list i64)) (acc (list InputRecord))) -> InputdRes
-    (if (null ids) (make-inputdres st t "" acc)
+                         (ids (list i64)) (rev-acc (list InputRecord))) -> InputdRes
+    (if (null ids) (make-inputdres st t "" (reverse rev-acc))
       (let* ((aid (car ids)) (att (get-att st aid)) (pq (inputdstate-pending-q st))
              (live (and (fx= (inputattach-id att) aid) (inputattach-alive att)))
              (add (if live (filter-live-reps att (get-or qmap aid nil) nil) nil)))
         (if (null add)
-          (merge-qmap-loop st qmap (cdr ids) acc)
+          (merge-qmap-loop st qmap (cdr ids) rev-acc)
           (let* ((combined (append (get-or pq aid nil) add))
                  (overflow (drop-reports combined (INPUTD-MAX-Q-DEPTH)))
                  (kept (take-reports combined (INPUTD-MAX-Q-DEPTH) nil)))
             (if (null overflow)
-              (merge-qmap-loop (inputdstate-with-pending-q st (put pq aid kept)) qmap (cdr ids) acc)
+              (merge-qmap-loop (inputdstate-with-pending-q st (put pq aid kept)) qmap (cdr ids) rev-acc)
               (let* ((ov (car overflow))
                      (drop-t (max-rep-t-hi (cdr overflow) (inputreport-t-hi-us ov)))
                      (new-cut (max2 (inputattach-cut-us att) drop-t))
@@ -561,39 +568,39 @@
                      (st-q (inputdstate-with-pending-q (put-att st att1) (put pq aid kept1))))
                 (cond
                   ((inputattach-loss-pending att1)
-                   (merge-qmap-loop (put-att st-q (defer-overflow-loss att1 drop-lo drop-t)) qmap (cdr ids) acc))
+                   (merge-qmap-loop (put-att st-q (defer-overflow-loss att1 drop-lo drop-t)) qmap (cdr ids) rev-acc))
                   ((inputattach-loss-outstanding att1)
-                   (merge-qmap-loop st-q qmap (cdr ids) acc))
+                   (merge-qmap-loop st-q qmap (cdr ids) rev-acc))
                   ((retain-can-fit-p st-q 1)
                    (let ((lr (record-loss st-q att1 3 drop-lo drop-t)))
-                     (merge-qmap-loop (inputdres-state lr) qmap (cdr ids) (append acc (inputdres-records lr)))))
+                     (merge-qmap-loop (inputdres-state lr) qmap (cdr ids) (rev-onto-recs (inputdres-records lr) rev-acc))))
                   (t (merge-qmap-loop (put-att st-q (defer-overflow-loss att1 drop-lo drop-t))
-                                      qmap (cdr ids) acc))))))))))
+                                      qmap (cdr ids) rev-acc))))))))))
 
   ;; Flush any older deferred REC-LOSS first, then enqueue incoming per-attachment reports into st's
   ;; persistent bounded pending-q, emitting or deferring REC-LOSS on queue overflow and preserving ERR_FULL.
   (def inputd-enqueue-reports ((st InputdState) (qmap (map i64 (list InputReport)))) -> InputdRes
     (let* ((fl (flush-pending-losses st (inputdstate-rr-order st) nil))
-           (mg (merge-qmap-loop (inputdres-state fl) qmap (inputdstate-rr-order (inputdres-state fl)) (inputdres-records fl))))
+           (mg (merge-qmap-loop (inputdres-state fl) qmap (inputdstate-rr-order (inputdres-state fl)) (reverse (inputdres-records fl)))))
       (if (inputdres-ok fl) mg (make-inputdres (inputdres-state mg) nil (inputdres-code fl) (inputdres-records mg)))))
 
   ;; Round-robin one step over st's persistent pending-q, skipping empty queues (at most n skips) without
-  ;; burning budget, advancing rr-cursor and preserving unprocessed tails.
+  ;; burning budget, advancing rr-cursor and preserving unprocessed tails (O(N) record accumulation).
   (def- rr-loop ((st InputdState) (cap-active i64) (cap-owner i64) (cap-gen i64) (target-gen i64)
-                 (cap-boot i64) (remaining i64) (skips i64) (acc (list InputRecord))) -> InputdRes
+                 (cap-boot i64) (remaining i64) (skips i64) (rev-acc (list InputRecord))) -> InputdRes
     (let ((n (length (inputdstate-rr-order st))))
-      (cond ((or (fx<= remaining 0) (fx= n 0) (fx>= skips n)) (make-inputdres st t "" acc))
-            ((not (retain-can-fit-p st 2)) (make-inputdres st nil "ERR_FULL" acc))
+      (cond ((or (fx<= remaining 0) (fx= n 0) (fx>= skips n)) (make-inputdres st t "" (reverse rev-acc)))
+            ((not (retain-can-fit-p st 2)) (make-inputdres st nil "ERR_FULL" (reverse rev-acc)))
             (t (let* ((cur-idx (fxmod (inputdstate-rr-cursor st) n))
                       (aid (nth-i64 (inputdstate-rr-order st) cur-idx))
                       (pq (inputdstate-pending-q st)) (q (get-or pq aid nil))
                       (st-next (inputdstate-with-rr-cursor st (fxmod (fx+ cur-idx 1) n))))
                  (if (null q)
-                   (rr-loop st-next cap-active cap-owner cap-gen target-gen cap-boot remaining (fx+ skips 1) acc)
+                   (rr-loop st-next cap-active cap-owner cap-gen target-gen cap-boot remaining (fx+ skips 1) rev-acc)
                    (let* ((st-pop (inputdstate-with-pending-q st-next (put pq aid (cdr q))))
                           (r (inputd-submit-report st-pop (car q) cap-active cap-owner cap-gen target-gen cap-boot)))
                      (rr-loop (inputdres-state r) cap-active cap-owner cap-gen target-gen cap-boot
-                              (fx- remaining 1) 0 (append acc (inputdres-records r))))))))))
+                              (fx- remaining 1) 0 (rev-onto-recs (inputdres-records r) rev-acc)))))))))
 
   ;; Merge qmap into persistent pending-q, flush any pending overflow REC-LOSS markers first (failing
   ;; closed with ERR_FULL if retention is full), and process up to budget reports in round-robin order.
@@ -605,7 +612,7 @@
                                      (inputdres-records enq))))
       (if (not (inputdres-ok fl)) fl
         (rr-loop (inputdres-state fl) cap-active cap-owner cap-gen target-gen cap-boot budget 0
-                 (inputdres-records fl)))))
+                 (reverse (inputdres-records fl))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 5. InputSnapshot resync, kernel seq_epoch reset & completeness watermark
@@ -652,19 +659,20 @@
     (and (fx= (inputrecord-kind snap) (REC-SNAPSHOT))
          (fx>= (inputrecord-req-gen snap) seen-loss-req-gen)))
 
-  ;; Build the complete attachment inventory list at the current cut for alive attachments.
-  (def- build-inv-loop ((st InputdState) (ids (list i64)) (acc (list InvEntry))) -> (list InvEntry)
-    (if (null ids) acc
+  ;; Build the complete attachment inventory list at the current cut for alive attachments in O(N).
+  (def- build-inv-loop ((st InputdState) (ids (list i64)) (rev-acc (list InvEntry))) -> (list InvEntry)
+    (if (null ids) (reverse rev-acc)
       (let ((a (get-att st (car ids))))
         (if (inputattach-alive a)
           (let ((ok (inputattach-baseline-valid a)))
             (build-inv-loop st (cdr ids)
-                            (append acc (list (make-inventry (inputattach-id a) (inputattach-attach-epoch a)
-                                                             (inputattach-cls a) ok
-                                                             (if ok (inputattach-baseline-mods a) 0)
-                                                             (if ok (inputattach-baseline-keys a) nil)
-                                                             (if ok (inputattach-baseline-btns a) 0))))))
-          (build-inv-loop st (cdr ids) acc)))))
+                            (cons (make-inventry (inputattach-id a) (inputattach-attach-epoch a)
+                                                 (inputattach-cls a) ok
+                                                 (if ok (inputattach-baseline-mods a) 0)
+                                                 (if ok (inputattach-baseline-keys a) nil)
+                                                 (if ok (inputattach-baseline-btns a) 0))
+                                  rev-acc)))
+          (build-inv-loop st (cdr ids) rev-acc)))))
 
   ;; Return the complete inventory of live attachments at the current cut.
   (def inputd-build-inventory ((st InputdState)) -> (list InvEntry)

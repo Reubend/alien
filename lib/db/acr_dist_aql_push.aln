@@ -353,21 +353,22 @@
           (t (fold-chunk (cdr rows) owned p f acc))))
 
   ;; The first limit matching owned rows from pk from (newest first), with the pk of the next match or nil.
-  (def- scan-rows ((snap st/DbSnap) (owned (fn (i64) bool)) (p aq/AqlPred) (from i64) (hi i64) (limit i64) (acc (list dbt/DbRow)))
+  (def- scan-rows ((snap st/DbSnap) (owned (fn (i64) bool)) (p aq/AqlPred) (from i64) (hi i64) (limit i64) (cnt i64) (acc (list dbt/DbRow)))
       -> (pair (? i64) (list dbt/DbRow))
     (if (fx> from hi) (cons nil acc)
-      (let* ((chunk (st/db-pk-range snap 1 from hi 512)) (r (take-rows chunk owned p limit acc)))
-        (cond ((not (null (car r))) r)
-              ((fx< (len chunk) 512) (cons nil (cdr r)))
+      (let* ((chunk (st/db-pk-range snap 1 from hi 512)) (r (take-rows chunk owned p limit cnt acc)))
+        (cond ((not (null (car r))) (cons (car r) (cdr (cdr r))))
+              ((fx< (len chunk) 512) (cons nil (cdr (cdr r))))
               (t (let ((last-pk (dbt/dbrow-pk (last-row chunk))))
-                   (if (fx>= last-pk hi) (cons nil (cdr r)) (scan-rows snap owned p (fx+ 1 last-pk) hi limit (cdr r)))))))))
+                   (if (fx>= last-pk hi) (cons nil (cdr (cdr r))) (scan-rows snap owned p (fx+ 1 last-pk) hi limit (car (cdr r)) (cdr (cdr r))))))))))
 
-  ;; Take matching rows of a chunk until limit rows are held; (pk of the first matching row left out or nil . rows).
-  (def- take-rows ((rows (list dbt/DbRow)) (owned (fn (i64) bool)) (p aq/AqlPred) (limit i64) (acc (list dbt/DbRow))) -> (pair (? i64) (list dbt/DbRow))
-    (cond ((null rows) (cons nil acc))
-          ((not (hit-p (car rows) owned p)) (take-rows (cdr rows) owned p limit acc))
-          ((fx>= (len acc) limit) (cons (dbt/dbrow-pk (car rows)) acc))
-          (t (take-rows (cdr rows) owned p limit (cons (car rows) acc)))))
+  ;; Take matching rows of a chunk until limit rows are held in O(1) per row; (next-pk . (count . rows)).
+  (def- take-rows ((rows (list dbt/DbRow)) (owned (fn (i64) bool)) (p aq/AqlPred) (limit i64) (cnt i64) (acc (list dbt/DbRow)))
+      -> (pair (? i64) (pair i64 (list dbt/DbRow)))
+    (cond ((null rows) (cons nil (cons cnt acc)))
+          ((not (hit-p (car rows) owned p)) (take-rows (cdr rows) owned p limit cnt acc))
+          ((fx>= cnt limit) (cons (dbt/dbrow-pk (car rows)) (cons cnt acc)))
+          (t (take-rows (cdr rows) owned p limit (fx+ cnt 1) (cons (car rows) acc)))))
 
   ;; Last row of a non-empty list.
   (def- last-row ((rows (list dbt/DbRow))) -> dbt/DbRow (if (null (cdr rows)) (car rows) (last-row (cdr rows))))
@@ -380,7 +381,7 @@
   (def- serve-scan ((snap st/DbSnap) (b str) (owned (fn (i64) bool))) -> str
     (let* ((bd (bounds b)) (limit (rd-u32 b 16)) (p (daq-dec-pred b 20 0)))
       (if (or (fx< limit 1) (fx> limit (daq-scan-limit)) (not (fx= (car p) (len b)))) (error "AQL pushdown: bad scan")
-        (let* ((r (scan-rows snap owned (cdr p) (car bd) (cdr bd) limit nil))
+        (let* ((r (scan-rows snap owned (cdr p) (car bd) (cdr bd) limit 0 nil))
                (cur (car r)))
           (rows-reply (not (null cur)) (if (null cur) 0 cur) (reverse (cdr r)))))))
 
@@ -718,7 +719,7 @@
         (t
          (let ((raw (bt/ord-range tr (dbt/DbInt vlo) (dbt/DbInt vhi) 65537)))
            (if (fx> (len raw) 65536)
-             (let* ((r (scan-rows snap owned (aq/AqlBetween 1 (dbt/DbInt vlo) (dbt/DbInt vhi)) (car bd) (cdr bd) limit nil))
+             (let* ((r (scan-rows snap owned (aq/AqlBetween 1 (dbt/DbInt vlo) (dbt/DbInt vhi)) (car bd) (cdr bd) limit 0 nil))
                     (cur (car r)))
                (rows-reply (not (null cur)) (if (null cur) 0 cur) (reverse (cdr r))))
              (let* ((ks (map-keys (pk-set raw owned (car bd) (cdr bd) (map)))) (pg (take-pks ks limit nil)))

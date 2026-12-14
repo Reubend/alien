@@ -8,6 +8,7 @@
 
 (import result :as res)
 (import sh :as sh)
+(import snappy :as sn)
 (import thrift_compact :as tc)
 (import parquet :as pq)
 (import parquet_meta :as pqm)
@@ -1002,6 +1003,67 @@
                 (match (apar/dw-par-eval-plan 2 cfg tabs p-topn) ((res/Err (s/DwErrInvalidArg _)) t) (_ nil))
                 (match (apar/dw-par-eval-plan 2 cfg tabs p-join) ((res/Err (s/DwErrInvalidArg _)) t) (_ nil))))))
 
+;; Repeat string s 2^k times (used for dictionary-RLE Parquet amplification regression).
+(def- dup-str-pow2 ((s str) (k i64)) -> str
+  (if (fx<= k 0) s (dup-str-pow2 (cat s s) (fx- k 1))))
+
+;; Encode an unsigned LEB128 varint for RLE_DICTIONARY run headers.
+(def- enc-rle-uvar ((v i64) (sb !strbuf)) -> str
+  (if (fx< v 128) (strbuf-to-str (strbuf-push-byte! sb v))
+    (enc-rle-uvar (fxshr v 7) (strbuf-push-byte! sb (fxor (fxand v 127) 128)))))
+
+;; Build a compact Snappy-compressed dictionary-RLE Parquet blob where nrows all reference one 32 KiB value.
+(def- mk-pq-dict-str-bomb ((nrows i64)) -> str
+  (let* ((raw-dict (cat (bytes-u32 32768) (dup-str-pow2 "A" 15)))
+         (c-dict (match (sn/compress raw-dict) ((res/Ok x) x) ((res/Err e) (error e))))
+         (dict-ph (match (tc/encode
+                           (tc/Fields (put (put (put (put (map) 1 (tc/Number 5 2)) 2 (tc/Number 5 (len raw-dict)))
+                                                3 (tc/Number 5 (len c-dict)))
+                                           7 (tc/Fields (put (put (map) 1 (tc/Number 5 1)) 2 (tc/Number 5 0))))))
+                    ((res/Ok x) x) ((res/Err e) (error e))))
+         (dict-page (cat dict-ph c-dict))
+         (raw-data (cat (bytes-byte 0) (enc-rle-uvar (fxshl nrows 1) (strbuf-new 8))))
+         (c-data (match (sn/compress raw-data) ((res/Ok x) x) ((res/Err e) (error e))))
+         (data-ph (match (tc/encode
+                           (tc/Fields (put (put (put (put (map) 1 (tc/Number 5 0)) 2 (tc/Number 5 (len raw-data)))
+                                                3 (tc/Number 5 (len c-data)))
+                                           5 (tc/Fields (put (put (put (put (map) 1 (tc/Number 5 nrows)) 2 (tc/Number 5 8))
+                                                                  3 (tc/Number 5 3)) 4 (tc/Number 5 3))))))
+                    ((res/Ok x) x) ((res/Err e) (error e))))
+         (data-page (cat data-ph c-data))
+         (dict-off 4) (data-off (fx+ dict-off (len dict-page)))
+         (tot-uncomp (fx+ (len dict-ph) (fx+ (len raw-dict) (fx+ (len data-ph) (len raw-data)))))
+         (tot-comp (fx+ (len dict-page) (len data-page)))
+         (sroot (tc/Fields (put (put (map) 4 (tc/Binary "schema")) 5 (tc/Number 5 1))))
+         (sleaf (tc/Fields (put (put (put (map) 1 (tc/Number 5 6)) 3 (tc/Number 5 0)) 4 (tc/Binary "b"))))
+         (cm (tc/Fields (put (put (put (put (put (put (put (put (put (map) 1 (tc/Number 5 6))
+                                                                2 (tc/Seq 9 5 (list (tc/Number 5 8) (tc/Number 5 0))))
+                                                           3 (tc/Seq 9 8 (list (tc/Binary "b"))))
+                                                      4 (tc/Number 5 1))
+                                                 5 (tc/Number 6 nrows))
+                                            6 (tc/Number 6 tot-uncomp))
+                                       7 (tc/Number 6 tot-comp))
+                                  9 (tc/Number 6 data-off))
+                             11 (tc/Number 6 dict-off))))
+         (cc (tc/Fields (put (put (map) 2 (tc/Number 6 dict-off)) 3 cm)))
+         (rg (tc/Fields (put (put (put (map) 1 (tc/Seq 9 12 (list cc))) 2 (tc/Number 6 tot-uncomp)) 3 (tc/Number 6 nrows))))
+         (fmd (match (tc/encode
+                       (tc/Fields (put (put (put (put (map) 1 (tc/Number 5 1)) 2 (tc/Seq 9 12 (list sroot sleaf)))
+                                            3 (tc/Number 6 nrows)) 4 (tc/Seq 9 12 (list rg)))))
+                ((res/Ok x) x) ((res/Err e) (error e)))))
+    (bytes-concat (list "PAR1" dict-page data-page fmd (bytes-u32 (len fmd)) "PAR1"))))
+
+;; Regression: compact Snappy dictionary-RLE Parquet string bombs fail closed with DwErrMemLimit (zero 64 MiB crash).
+(def- test-parquet-dict-str-bomb () -> bool !io
+  (let* ((b1 (mk-pq-dict-str-bomb 1900))
+         (b2 (mk-pq-dict-str-bomb 2048))
+         (r1 (cpq/dw-parquet->table (s/dw-sbbf-make-table) "bomb1" b1))
+         (r2 (cpq/dw-parquet->table (s/dw-sbbf-make-table) "bomb2" b2)))
+    (check "PQ-BOMB-1: <2 KiB Snappy dict-RLE string amplification (62/67 MiB) rejected with DwErrMemLimit"
+           (and (fx< (len b1) 2048) (fx< (len b2) 2048)
+                (match r1 ((res/Err (s/DwErrMemLimit _)) t) (_ nil))
+                (match r2 ((res/Err (s/DwErrMemLimit _)) t) (_ nil))))))
+
 ;; Run every footer-trust regression in a private temporary directory.
 (def main () -> i64 (!io !fs !fs-ro !actors !try !exec)
   (sh/with-temp-dir "alien_dw_w8b_footer"
@@ -1013,6 +1075,7 @@
                         (test-q6-repeated-float-bounds dir) (test-footer-num-rows-mismatch dir)
                         (test-r487-zone-and-dict dir) (test-multipage-plain-and-hostile)
                         (test-parquet-q6-worker-parity dir) (test-q1-q6-streaming-guards)
-                        (test-footer-opt-pad-and-bounds dir) (test-par-oob-guards)))
+                        (test-footer-opt-pad-and-bounds dir) (test-par-oob-guards)
+                        (test-parquet-dict-str-bomb)))
         (progn (print "DW_W8B_FOOTER_OK ALL_TESTS_PASSED") 0)
         (progn (print "DW_W8B_FOOTER FAILED") 1)))))

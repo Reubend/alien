@@ -303,23 +303,35 @@
              (v (if (aipc/valid? arr k) (aipc/uint-at arr k) 0)))
         (arrow-uints-slice arr off (fx+ i 1) n (i64-vec-set dst i (if (fixnump v) v 0))))))
 
-  ;; Pack Arrow UTF-8/Binary array slice [base..base+n) into AlienDW (offsets, bytes, prefix7).
-  (def- arrow-strs-slice ((arr am/Array) (base i64) (i i64) (n i64) (boff i64) (offs !i64-vec)
-                          (p7 !i64-vec) (want-p7 bool) (parts (list str))) -> (tuple i64-vec str i64-vec)
+  ;; Pack Arrow UTF-8/Binary array slice [base..base+n) into AlienDW (offsets, bytes, prefix7), enforcing cell and byte caps.
+  (def- arrow-strs-slice ((arr am/Array) (base i64) (i i64) (n i64) (boff i64) (cap i64) (offs !i64-vec)
+                          (p7 !i64-vec) (want-p7 bool) (parts (list str))) -> (res/Result (tuple i64-vec str i64-vec) s/DwErr)
     (if (fx>= i n)
-      (vec (i64-vec-set offs n boff) (bytes-concat (reverse parts)) p7)
+      (res/Ok (vec (i64-vec-set offs n boff) (bytes-concat (reverse parts)) p7))
       (let* ((k (fx+ base i))
              (st (if (aipc/valid? arr k) (aipc/bytes-at arr k) ""))
              (sl (len st)))
-        (arrow-strs-slice arr base (fx+ i 1) n (fx+ boff sl) (i64-vec-set offs i boff)
-                          (if want-p7 (i64-vec-set p7 i (s/dw-str-prefix7 st)) p7) want-p7 (cons st parts)))))
+        (cond
+          ((fx> sl (s/DW-MAX-CELL-BYTES))
+           (res/Err (s/DwErrValueTooLarge "arrow string/bytes cell exceeds 4 MiB limit")))
+          ((fx> sl (fx- cap boff))
+           (res/Err (s/DwErrMemLimit "arrow materialized string/bytes column exceeds memory cap")))
+          (t
+           (arrow-strs-slice arr base (fx+ i 1) n (fx+ boff sl) cap (i64-vec-set offs i boff)
+                             (if want-p7 (i64-vec-set p7 i (s/dw-str-prefix7 st)) p7) want-p7 (cons st parts)))))))
 
-  ;; Convert Arrow Array slice [off..off+n) into validated DwColChunk (bounds-checked bulk memcpy!).
-  (def- arrow-array-slice->colchunk ((ty s/DwType) (arr am/Array) (off i64) (n i64)) -> (res/Result c/DwColChunk s/DwErr)
+  ;; Materialized payload byte count of a string/bytes column chunk (0 for fixed-width columns).
+  (def- arrow-col-var-bytes ((cc c/DwColChunk)) -> i64
+    (match cc ((c/ChunkStrView _ bs _ _) (len bs)) ((c/ChunkBytes _ bs _) (len bs)) (_ 0)))
+
+  ;; Convert Arrow Array slice [off..off+n) into validated DwColChunk (bounds-checked bulk memcpy & string byte cap).
+  (def- arrow-array-slice->colchunk ((ty s/DwType) (arr am/Array) (off i64) (n i64) (str-cap i64))
+                                    -> (res/Result c/DwColChunk s/DwErr)
     (if (or (fx< off 0) (fx< n 0) (fx> off (am/array-length arr)) (fx> n (fx- (am/array-length arr) off)))
       (res/Err (s/DwErrCorrupt "arrow array slice exceeds array length"))
       (let ((bm (arrow-valid-bm-slice arr off n))
-            (b1 (am/array-b1 arr)))
+            (b1 (am/array-b1 arr))
+            (cap (if (fx< str-cap (s/DW-MAX-COL-UNCOMP)) str-cap (s/DW-MAX-COL-UNCOMP))))
         (match ty
           (s/DwI64
            (match (am/array-type arr)
@@ -355,32 +367,35 @@
              (res/Ok (c/ChunkF32 (bytes-to-f32-vec (am/buf-src b1) (fx+ (am/buf-off b1) (fxshl off 2)) n) bm))))
           (s/DwBool (res/Ok (c/ChunkBool (arrow-bools-slice arr off 0 n (u8-vec-make n 0)) bm)))
           (s/DwStrView
-           (let ((t3 (arrow-strs-slice arr off 0 n 0 (i64-vec-make (fx+ n 1) 0) (i64-vec-make n 0) t nil)))
-             (res/Ok (c/ChunkStrView (vec-ref t3 0) (vec-ref t3 1) (vec-ref t3 2) bm))))
+           (match (arrow-strs-slice arr off 0 n 0 cap (i64-vec-make (fx+ n 1) 0) (i64-vec-make n 0) t nil)
+             ((res/Err e) (res/Err e))
+             ((res/Ok t3) (res/Ok (c/ChunkStrView (vec-ref t3 0) (vec-ref t3 1) (vec-ref t3 2) bm)))))
           (s/DwBytes
-           (let ((t3 (arrow-strs-slice arr off 0 n 0 (i64-vec-make (fx+ n 1) 0) (i64-vec-make 0 0) nil nil)))
-             (res/Ok (c/ChunkBytes (vec-ref t3 0) (vec-ref t3 1) bm))))
+           (match (arrow-strs-slice arr off 0 n 0 cap (i64-vec-make (fx+ n 1) 0) (i64-vec-make 0 0) nil nil)
+             ((res/Err e) (res/Err e))
+             ((res/Ok t3) (res/Ok (c/ChunkBytes (vec-ref t3 0) (vec-ref t3 1) bm)))))
           (_ (res/Err (s/DwErrUnsupported "unsupported DwType in Arrow import")))))))
 
-  ;; Build one canonical <= 2,048-row DwChunk from Arrow batch columns slice [off..off+k).
+  ;; Build one canonical <= 2,048-row DwChunk from Arrow batch columns slice [off..off+k), tracking remaining stripe bytes.
   (def- arrow-slice->chunk ((sc s/DwSchema) (cols (vec am/Array)) (off i64) (k i64) (ci i64) (nc i64)
-                            (acc (pvec c/DwColChunk))) -> (res/Result c/DwChunk s/DwErr)
+                            (rem-bytes i64) (acc (pvec c/DwColChunk))) -> (res/Result (pair c/DwChunk i64) s/DwErr)
     (if (fx>= ci nc)
-      (res/Ok (c/make-dwchunk k acc))
+      (res/Ok (cons (c/make-dwchunk k acc) rem-bytes))
       (let ((ty (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci))))
-        (match (arrow-array-slice->colchunk ty (at cols ci) off k)
+        (match (arrow-array-slice->colchunk ty (at cols ci) off k rem-bytes)
           ((res/Err e) (res/Err e))
-          ((res/Ok cc) (arrow-slice->chunk sc cols off k (fx+ ci 1) nc (pvec-push acc cc)))))))
+          ((res/Ok cc)
+           (arrow-slice->chunk sc cols off k (fx+ ci 1) nc (fx- rem-bytes (arrow-col-var-bytes cc)) (pvec-push acc cc)))))))
 
-  ;; Slice a <= 65,536-row stripe range [off..end) into canonical <= 2,048-row DwChunks.
+  ;; Slice a <= 65,536-row stripe range [off..end) into canonical <= 2,048-row DwChunks within the 32 MiB stripe cap.
   (def- arrow-range->chunks ((sc s/DwSchema) (cols (vec am/Array)) (off i64) (end i64) (nc i64)
-                             (acc (pvec c/DwChunk))) -> (res/Result (pvec c/DwChunk) s/DwErr)
+                             (rem-bytes i64) (acc (pvec c/DwChunk))) -> (res/Result (pvec c/DwChunk) s/DwErr)
     (if (fx>= off end)
       (res/Ok acc)
       (let ((k (if (fx< (fx+ off 2048) end) 2048 (fx- end off))))
-        (match (arrow-slice->chunk sc cols off k 0 nc (pvec-empty))
+        (match (arrow-slice->chunk sc cols off k 0 nc rem-bytes (pvec-empty))
           ((res/Err e) (res/Err e))
-          ((res/Ok ch) (arrow-range->chunks sc cols (fx+ off k) end nc (pvec-push acc ch)))))))
+          ((res/Ok pr) (arrow-range->chunks sc cols (fx+ off k) end nc (cdr pr) (pvec-push acc (car pr))))))))
 
   ;; Slice an arbitrary-size Arrow batch [off..tot) into canonical <= 65,536-row DwStripes of <= 2,048-row chunks!
   (def- arrow-batch->stripes-loop ((sbbf-t i64-vec) (sc s/DwSchema) (cols (vec am/Array))
@@ -389,7 +404,7 @@
     (if (fx>= off tot)
       (res/Ok acc)
       (let ((end (if (fx< (fx+ off 65536) tot) (fx+ off 65536) tot)))
-        (match (arrow-range->chunks sc cols off end nc (pvec-empty))
+        (match (arrow-range->chunks sc cols off end nc (s/DW-MAX-STRIPE-UNCOMP) (pvec-empty))
           ((res/Err e) (res/Err e))
           ((res/Ok chs)
            (let ((st (c/dw-stripe-from-chunks sbbf-t sc chs 0)))

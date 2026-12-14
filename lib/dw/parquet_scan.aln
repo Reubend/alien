@@ -1225,11 +1225,27 @@
     (fc2 i64) (qlo i64) (qhi i64)
     (c-ep i64) (c-disc i64))
 
-  ;; Flatten nested PredAnd into a list of conjunct predicates.
-  (def- flatten-and ((pr p/DwPred) (acc (list p/DwPred))) -> (list p/DwPred)
-    (match pr
-      ((p/PredAnd l r) (flatten-and l (flatten-and r acc)))
-      (_ (cons pr acc))))
+  ;; Strictly self-tail-recursive worklist loop flattening nested PredAnd into a list of conjuncts (O(1) stack).
+  (def- flatten-and-lp ((work (list p/DwPred)) (acc (list p/DwPred))) -> (list p/DwPred)
+    (if (null work)
+      (reverse acc)
+      (match (car work)
+        ((p/PredAnd l r) (flatten-and-lp (cons l (cons r (cdr work))) acc))
+        (cur (flatten-and-lp (cdr work) (cons cur acc))))))
+
+  ;; Flatten nested PredAnd into a list of conjunct predicates in O(1) stack.
+  (def- flatten-and ((pr p/DwPred) (_acc (list p/DwPred))) -> (list p/DwPred)
+    (flatten-and-lp (list pr) nil))
+
+  ;; True when column index c is in bounds of sc and satisfies type predicate ty-ok.
+  (def- col-i32-ok-p ((sc s/DwSchema) (c i64)) -> bool
+    (and (fx>= c 0) (fx< c (s/dw-schema-col-count sc))
+         (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))))
+
+  ;; True when column index c is in bounds of sc and has DwF64 type.
+  (def- col-f64-ok-p ((sc s/DwSchema) (c i64)) -> bool
+    (and (fx>= c 0) (fx< c (s/dw-schema-col-count sc))
+         (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))))
 
   ;; Extract f64 constant from DwValF64 or DwValI64/DwValI32.
   (def- val->f64 ((v s/DwVal)) -> (? f64)
@@ -1250,7 +1266,7 @@
              ((not (null fv))
               (if (not (f64= fv fv)) nil
                 (match-q6-preds sc (cdr ps) ce cd fc0 lo0 hi0 (if (and has-dlo (f64> dlo fv)) dlo fv) dhi t has-dhi fc2 qhi)))
-             ((and (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))
+             ((and (col-i32-ok-p sc c)
                    (match v ((s/DwValI32 _) t) ((s/DwValI64 _) t) (_ nil)))
               (let ((x (match v ((s/DwValI32 z) z) ((s/DwValI64 z) z) (_ 0))))
                 (if (or (fx< fc0 0) (fx= fc0 c))
@@ -1263,7 +1279,7 @@
              ((not (null fv))
               (if (not (f64= fv fv)) nil
                 (match-q6-preds sc (cdr ps) ce cd fc0 lo0 hi0 dlo (if (and has-dhi (f64< dhi fv)) dhi fv) has-dlo t fc2 qhi)))
-             ((and (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))
+             ((and (col-i32-ok-p sc c)
                    (match v ((s/DwValI32 _) t) ((s/DwValI64 _) t) (_ nil)))
               (let ((x (match v ((s/DwValI32 z) z) ((s/DwValI64 z) z) (_ 0))))
                 (if (or (fx< fc0 0) (fx= fc0 c))
@@ -1271,7 +1287,7 @@
                   nil)))
              (t nil))))
         ((p/PredCmp p/CmpLt (p/ExprCol c) (p/ExprLit v))
-         (if (and (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))
+         (if (and (col-i32-ok-p sc c)
                   (match v ((s/DwValI32 _) t) ((s/DwValI64 _) t) (_ nil)))
            (let ((raw-x (match v ((s/DwValI32 z) z) ((s/DwValI64 z) z) (_ 0))))
              (if (fx<= raw-x (s/DW-I61-MIN)) nil
@@ -1295,27 +1311,24 @@
              (p/AggSum
               (match (p/dwaggspec-expr sp)
                 ((p/ExprBin p/BinMul (p/ExprCol a) (p/ExprCol b))
-                 (if (and (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) a)))
-                          (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) b))))
+                 (if (and (col-f64-ok-p sc a) (col-f64-ok-p sc b))
                    (match-q6-preds sc (flatten-and pp nil) a b -1 (s/DW-I61-MIN) (s/DW-I61-MAX) 0.0 0.0 nil nil -1 (s/DW-I61-MAX))
                    nil))
                 (_ nil)))
              (_ nil))))
         ((and (fx= na 2) (not (null pp)))
          (let ((s0 (pvec-ref aggs 0)) (s1 (pvec-ref aggs 1)) (fr (match-i32-rng pp)))
-           (if (or (null fr) (fx< (vec-ref fr 0) 0)
-                   (not (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) (vec-ref fr 0)))))
+           (if (or (null fr) (not (col-i32-ok-p sc (vec-ref fr 0)))
                    (not (match (p/dwaggspec-op s0) (p/AggCountStar t) (_ nil)))
                    (not (match (p/dwaggspec-op s1) (p/AggSum t) (_ nil))))
              nil
              (let ((ex1 (p/dwaggspec-expr s1)) (c1 (p/dwaggspec-col s1)))
                (cond
-                 ((and (null ex1) (fx>= c1 0) (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c1))))
+                 ((and (null ex1) (col-f64-ok-p sc c1))
                   (make-directglobplan 1 (vec-ref fr 0) (vec-ref fr 1) (vec-ref fr 2) -1 0.0 0.0 -1 0 0 c1 -1))
                  ((not (null ex1))
                   (let ((dp (match-dp-cols ex1)))
-                    (if (and (not (null dp)) (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) (car dp))))
-                             (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) (cdr dp)))))
+                    (if (and (not (null dp)) (col-f64-ok-p sc (car dp)) (col-f64-ok-p sc (cdr dp)))
                       (make-directglobplan 1 (vec-ref fr 0) (vec-ref fr 1) (vec-ref fr 2) -1 0.0 0.0 -1 0 0 (car dp) (cdr dp)) nil)))
                  (t nil))))))
         (t nil))))
@@ -1641,23 +1654,47 @@
   (def- identity-cols ((k i64) (acc (list i64))) -> (pvec i64)
     (if (fx<= k 0) (list->pvec-i64 acc (pvec-empty)) (identity-cols (fx- k 1) (cons (fx- k 1) acc))))
 
-  ;; A hashagg-scan-refs plan with its scan and aggregate columns renumbered to the narrow table of k columns (an
-  ;; identity scan projection becomes the narrow identity); the wrappers above the PlanHashAgg read its output columns
-  ;; and stay as they are.
-  (def- narrow-plan ((pm i64-vec) (k i64) (pl p/DwPlan)) -> p/DwPlan
+  ;; Wrapper frame for O(1)-stack iterative narrow-plan renumbering.
+  (data NarrowK
+    (NKSort (keys (pvec p/DwSortKey)))
+    (NKTopN (keys (pvec p/DwSortKey)) (lim i64) (off i64))
+    (NKLimit (lim i64) (off i64))
+    (NKFilter (pr p/DwPred))
+    (NKProject (es (pvec p/DwExpr)) (nms (pvec str))))
+
+  ;; Re-apply saved wrapper frames around an already-narrowed inner plan in O(1) stack.
+  (def- narrow-plan-rebuild ((pl p/DwPlan) (ks (list NarrowK))) -> p/DwPlan
+    (if (null ks)
+      pl
+      (match (car ks)
+        ((NKSort keys) (narrow-plan-rebuild (p/PlanSort pl keys) (cdr ks)))
+        ((NKTopN keys lim off) (narrow-plan-rebuild (p/PlanTopN pl keys lim off) (cdr ks)))
+        ((NKLimit lim off) (narrow-plan-rebuild (p/PlanLimit pl lim off) (cdr ks)))
+        ((NKFilter pr) (narrow-plan-rebuild (p/PlanFilter pl pr) (cdr ks)))
+        ((NKProject es nms) (narrow-plan-rebuild (p/PlanProject pl es nms) (cdr ks))))))
+
+  ;; Strictly self-tail-recursive loop behind narrow-plan (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- narrow-plan-lp ((pm i64-vec) (k i64) (pl p/DwPlan) (ks (list NarrowK))) -> p/DwPlan
     (match pl
       ((p/PlanHashAgg (p/PlanScan tn proj pp) gcs aggs)
-       (p/PlanHashAgg (p/PlanScan tn (if (sv/dw-vec-identity-proj-p proj (i64-vec-len pm))
-                                        (identity-cols k nil)
-                                        (narrow-i64s pm proj 0 (pvec-len proj) (pvec-empty)))
-                                  (if (null pp) nil (narrow-pred pm pp)))
-                      (narrow-i64s pm gcs 0 (pvec-len gcs) (pvec-empty)) (narrow-aggs pm aggs 0 (pvec-len aggs) (pvec-empty))))
-      ((p/PlanSort inp keys) (p/PlanSort (narrow-plan pm k inp) keys))
-      ((p/PlanTopN inp keys lim off) (p/PlanTopN (narrow-plan pm k inp) keys lim off))
-      ((p/PlanLimit inp lim off) (p/PlanLimit (narrow-plan pm k inp) lim off))
-      ((p/PlanFilter inp pr) (p/PlanFilter (narrow-plan pm k inp) pr))
-      ((p/PlanProject inp es nms) (p/PlanProject (narrow-plan pm k inp) es nms))
-      (_ pl)))
+       (narrow-plan-rebuild
+         (p/PlanHashAgg (p/PlanScan tn (if (sv/dw-vec-identity-proj-p proj (i64-vec-len pm))
+                                          (identity-cols k nil)
+                                          (narrow-i64s pm proj 0 (pvec-len proj) (pvec-empty)))
+                                    (if (null pp) nil (narrow-pred pm pp)))
+                        (narrow-i64s pm gcs 0 (pvec-len gcs) (pvec-empty))
+                        (narrow-aggs pm aggs 0 (pvec-len aggs) (pvec-empty)))
+         ks))
+      ((p/PlanSort inp keys) (narrow-plan-lp pm k inp (cons (NKSort keys) ks)))
+      ((p/PlanTopN inp keys lim off) (narrow-plan-lp pm k inp (cons (NKTopN keys lim off) ks)))
+      ((p/PlanLimit inp lim off) (narrow-plan-lp pm k inp (cons (NKLimit lim off) ks)))
+      ((p/PlanFilter inp pr) (narrow-plan-lp pm k inp (cons (NKFilter pr) ks)))
+      ((p/PlanProject inp es nms) (narrow-plan-lp pm k inp (cons (NKProject es nms) ks)))
+      (_ (narrow-plan-rebuild pl ks))))
+
+  ;; A hashagg-scan-refs plan with its scan and aggregate columns renumbered to the narrow table of k columns (O(1) stack).
+  (def- narrow-plan ((pm i64-vec) (k i64) (pl p/DwPlan)) -> p/DwPlan
+    (narrow-plan-lp pm k pl nil))
 
   ;; Column definitions of sc for the decoded columns cols, in order.
   (def- narrow-coldefs ((sc s/DwSchema) (cols (list i64)) (acc (pvec s/DwColDef))) -> (pvec s/DwColDef)
