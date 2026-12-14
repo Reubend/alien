@@ -369,18 +369,87 @@
     (reverse acc)
     (xal-wrap-ctor-arg-lists hd (cdr arg-lists) (cons (cons hd (car arg-lists)) acc))))
 
-;; Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
-(def xal-emit-match-clauses (clauses nf int-vars tenv bvars is-adt)
+;; Computes an O(arm)-time Merkle-chained arm digest committing to `cstr`, `bstr`, `rem-len`, and the
+;; 128-bit running digest `rh` of the entire remaining fallthrough chain.
+(def- xal-arm-digest-merkle ((cstr str) (bstr str) (rem-len i64) rh) -> str
+  (let* ((rsig (cat (str rem-len) "-" (str (at rh 0)) "-" (str (at rh 1)) "-" (str (at rh 2)) "-" (str (at rh 3))))
+         (h0 (xal-digest-bytes cstr 0 (len cstr) 2166136261 2166136287 2166136243 2166136301))
+         (h1 (xal-digest-bytes bstr 0 (len bstr) (at h0 0) (at h0 1) (at h0 2) (at h0 3)))
+         (h2 (xal-digest-bytes rsig 0 (len rsig) (at h1 0) (at h1 1) (at h1 2) (at h1 3))))
+    (cat (str (len cstr)) "-" (str (len bstr)) "-" (str rem-len) "-"
+         (str (at h2 0)) "-" (str (at h2 1)) "-" (str (at h2 2)) "-" (str (at h2 3)))))
+
+;; Tail-recursively folds <= 64 collected match frames with exact full-fallthrough FNV-1a arm digests.
+(def- xal-emit-match-fold-exact (frames (acc str)) -> str
+  (if (null frames)
+    acc
+    (let* ((fr (car frames))
+           (kind (at fr 0))
+           (a (at fr 1))
+           (b (at fr 2))
+           (nxt
+             (cond
+               ((eq kind 'plain) (xal-match-pat-test a b acc))
+               ((eq kind 'or-guard) (cat "(let __xal_ofall := fun (_ : Unit) => " acc "; " a ")"))
+               ((null a) (cat "(let __xal_fall := fun (_ : Unit) => " acc "; " b ")"))
+               (t (cat "(let __xal_fall := fun (_ : Unit) => " acc "; "
+                       (xal-match-pat-test-as a b acc "__xal_fall ()") ")")))))
+      (xal-emit-match-fold-exact (cdr frames) nxt))))
+
+;; Tail-recursively folds > 64 collected match frames in O(N) time using Merkle-chained digests and one `bytes-concat`.
+(def- xal-emit-match-fold-fast (frames (base str) (rem-len i64) rh pfxs rev-sfxs) -> str
+  (if (null frames)
+    (bytes-concat (xal-rev-append (reverse pfxs) (cons base (reverse rev-sfxs))))
+    (let* ((fr (car frames))
+           (kind (at fr 0))
+           (a (at fr 1))
+           (b (at fr 2))
+           (ps
+             (cond
+               ((eq kind 'plain)
+                (let ((tag (xal-arm-digest-merkle a b rem-len rh)))
+                  (cons (cat "(if aTruth (aPatTake " a " (aUnmodelled \"match:" tag "\" __xal_m)) then " b " else ")
+                        ")")))
+               ((eq kind 'or-guard)
+                (cons "(let __xal_ofall := fun (_ : Unit) => " (cat "; " a ")")))
+               ((null a)
+                (cons "(let __xal_fall := fun (_ : Unit) => " (cat "; " b ")")))
+               (t
+                (let ((tag (xal-arm-digest-merkle a b rem-len rh)))
+                  (cons "(let __xal_fall := fun (_ : Unit) => "
+                        (cat "; (if aTruth (aPatTake " a " (aUnmodelled \"match:" tag
+                             "\" __xal_m)) then " b " else __xal_fall ()))"))))))
+           (pfx (car ps))
+           (sfx (cdr ps))
+           (nlen (fx+ rem-len (fx+ (len pfx) (len sfx))))
+           (h1 (xal-digest-bytes pfx 0 (len pfx) (at rh 0) (at rh 1) (at rh 2) (at rh 3)))
+           (h2 (xal-digest-bytes sfx 0 (len sfx) (at h1 0) (at h1 1) (at h1 2) (at h1 3))))
+      (xal-emit-match-fold-fast (cdr frames) base nlen h2 (cons pfx pfxs) (cons sfx rev-sfxs)))))
+
+;; Selects exact FNV-1a folding for <= 64 arms and O(N) Merkle-chained folding for wide matches.
+(def- xal-emit-match-finish (frames (n-fr i64) (base str)) -> str
+  (if (fx<= n-fr 64)
+    (xal-emit-match-fold-exact frames base)
+    (let ((bh (xal-digest-bytes base 0 (len base) 2166136261 2166136287 2166136243 2166136301)))
+      (xal-emit-match-fold-fast frames base (len base) bh nil nil))))
+
+;; Tail-recursively collects compiled match arm frames in O(1) stack before folding onto the fallthrough base.
+(def- xal-emit-match-collect (clauses nf int-vars tenv bvars is-adt (n-fr i64) frames) -> str
   (if (null clauses)
-    "AVal.nil"
+    (xal-emit-match-finish frames n-fr "AVal.nil")
     (let* ((item (car clauses))
            (cl (if (vecp item) (at item 0) item))
            (from-or (if (vecp item) (at item 1) nil))
            (sr (xal-split-match-clause cl)))
       (cond
         ((null (at sr 0))
-         (xal-emit-match-clauses (cdr clauses) nf int-vars tenv bvars is-adt))
-        ((xal-t18a-clause-p sr) (xal-t18a-emit-clause sr (cdr clauses) nf int-vars tenv bvars is-adt))
+         (xal-emit-match-collect (cdr clauses) nf int-vars tenv bvars is-adt n-fr frames))
+        ((xal-t18a-clause-p sr)
+         (if (eq (at sr 1) '__xt18a_end)
+           (xal-emit-match-finish frames n-fr "(AVal.err \"Match failure\")")
+           (let ((pr (xal-t18a-prep-clause sr nf int-vars tenv bvars)))
+             (xal-emit-match-collect (cdr clauses) nf int-vars tenv bvars is-adt (fx+ n-fr 1)
+               (cons (vec 'guard (car pr) (cdr pr)) frames)))))
         (t
           (let* ((pat (at sr 1))
                  (hasg (at sr 2))
@@ -393,16 +462,15 @@
               (let ((alts (if top-or (cdr pat) (xal-dist-pat-or pat 64))))
                 (cond
                   ((null alts)
-                   (xal-emit-match-clauses (cdr clauses) nf int-vars tenv bvars is-adt))
+                   (xal-emit-match-collect (cdr clauses) nf int-vars tenv bvars is-adt n-fr frames))
                   (hasg
-                   (cat "(let __xal_ofall := fun (_ : Unit) => "
-                        (xal-emit-match-clauses (cdr clauses) nf int-vars tenv bvars is-adt) "; "
-                        (xal-emit-or-guard-alts (xal-or-pat-flat-alts alts nil) guard body nf int-vars tenv bvars)
-                        ")"))
+                   (let ((ob (xal-emit-or-guard-alts (xal-or-pat-flat-alts alts nil) guard body nf int-vars tenv bvars)))
+                     (xal-emit-match-collect (cdr clauses) nf int-vars tenv bvars is-adt (fx+ n-fr 1)
+                       (cons (vec 'or-guard ob "") frames))))
                   (t
-                   (xal-emit-match-clauses
+                   (xal-emit-match-collect
                      (xal-match-expand-or-tagged-rev (reverse alts) (cdr cl) (cdr clauses))
-                     nf int-vars tenv bvars is-adt))))
+                     nf int-vars tenv bvars is-adt n-fr frames))))
               (let* ((vmap (xal-tenv-vmap tenv))
                      (smap (xal-tenv-smap tenv))
                      (is-wild (or (eq pat '_) (and (not from-or) (eq pat t) is-adt)))
@@ -414,23 +482,20 @@
                      (raw-bstr (xal-emit-progn body nf iv2 tenv new-bvs)))
                 (if hasg
                   (let* ((gstr (xal-emit-expr guard nf iv2 tenv new-bvs))
-                         (next-str (xal-emit-match-clauses (cdr clauses) nf int-vars tenv bvars is-adt))
                          (gbody (xal-aval-wrap-binds-rev rbnds
-                                  (cat "(if aTruth " gstr " then " raw-bstr " else __xal_fall ())"))))
-                    ;; Hoist the fallback continuation outside all pattern binders (even for irrefutable patterns like bare
-                    ;; variable binders) so a failed guard never sees shadowed bindings from this arm.
-                    (cat "(let __xal_fall := fun (_ : Unit) => " next-str "; "
-                         (if (null conds)
-                           gbody
-                           (let ((cstr (xal-aval-join-pat-conds conds)))
-                             (xal-match-pat-test-as cstr gbody next-str "__xal_fall ()")))
-                         ")"))
+                                  (cat "(if aTruth " gstr " then " raw-bstr " else __xal_fall ())")))
+                         (cstr (if (null conds) nil (xal-aval-join-pat-conds conds))))
+                    (xal-emit-match-collect (cdr clauses) nf int-vars tenv bvars is-adt (fx+ n-fr 1)
+                      (cons (vec 'guard cstr gbody) frames)))
                   (let ((bstr (xal-aval-wrap-binds-rev rbnds raw-bstr)))
                     (if (null conds)
-                      bstr
-                      (let* ((cstr (xal-aval-join-pat-conds conds))
-                             (rstr (xal-emit-match-clauses (cdr clauses) nf int-vars tenv bvars is-adt)))
-                        (xal-match-pat-test cstr bstr rstr)))))))))))))
+                      (xal-emit-match-finish frames n-fr bstr)
+                      (xal-emit-match-collect (cdr clauses) nf int-vars tenv bvars is-adt (fx+ n-fr 1)
+                        (cons (vec 'plain (xal-aval-join-pat-conds conds) bstr) frames)))))))))))))
+
+;; Compiles `match` clauses (including `:when` guards and `or` patterns) into Lean conditionals with fallthrough thunks.
+(def xal-emit-match-clauses (clauses nf int-vars tenv bvars is-adt)
+  (xal-emit-match-collect clauses nf int-vars tenv bvars is-adt 0 nil))
 
 ;; Translates a `match` form into Lean, propagating `AVal.err` scrutinees before testing pattern arms.
 (def xal-emit-match (scrut clauses nf int-vars tenv bvars)

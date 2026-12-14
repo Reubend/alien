@@ -16,19 +16,20 @@
     ((fx>= n 4) (xar-cpp-spaces-loop (fx- n 4) (cons "        " acc)))
     (t (xar-cpp-spaces-loop (fx- n 1) (cons "  " acc)))))
 
-;; Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8.
+;; Return 2-space indentation for a C++20 nesting level, fast-pathing depths 0..8 and capping at 256 levels.
 (def xar-cpp-indent (lvl)
-  (case lvl
-    (0 "")
-    (1 "  ")
-    (2 "    ")
-    (3 "      ")
-    (4 "        ")
-    (5 "          ")
-    (6 "            ")
-    (7 "              ")
-    (8 "                ")
-    (else (xar-cpp-spaces-loop lvl nil))))
+  (let ((clvl (if (fx> lvl 256) 256 lvl)))
+    (case clvl
+      (0 "")
+      (1 "  ")
+      (2 "    ")
+      (3 "      ")
+      (4 "        ")
+      (5 "          ")
+      (6 "            ")
+      (7 "              ")
+      (8 "                ")
+      (else (xar-cpp-spaces-loop clvl nil)))))
 
 ;; Format a byte as a 3-digit C++ octal escape `\NNN` (immune to greedy hex-escape continuation).
 (def xar-cpp-oct-byte (cc)
@@ -1329,26 +1330,71 @@
             (cat "(!al_list_empty(" s "))"))
            (t (cat "al_truthy(" s ")"))))))))
 
+;; Return capped C++20 2-space indentation (<= 200 levels) for chained `al_and`/`al_or` assembly.
+(def- xar-cpp-andor-pad ((depth i64)) -> str
+  (xar-cpp-indent (if (fx> depth 200) 200 depth)))
+
+;; Find the index right after the last non-static-bool operand for C++20 `and`/`or` (O(N), tail-recursive).
+(def- xar-cpp-andor-bt-start (xs env stbl (idx i64) (last-nb i64)) -> i64
+  (if (not (pairp xs))
+    (fx+ last-nb 1)
+    (let ((nxt (if (xar-cpp-static-bool-p (car xs) env stbl) last-nb idx)))
+      (xar-cpp-andor-bt-start (cdr xs) env stbl (fx+ idx 1) nxt))))
+
+;; Assemble outer multiline C++20 `al_and`/`al_or` frames in O(N) with a single `bytes-concat`.
+(def- xar-cpp-andor-ml ((fn str) frames (acc str) (depth i64) (rev-pfxs xar-StrList) (sfxs xar-StrList)) -> str
+  (if (null frames)
+    (let ((mid (xar-indent-cont acc (xar-cpp-andor-pad depth))))
+      (bytes-concat (xar-chain-rev-append rev-pfxs (cons mid sfxs))))
+    (let* ((fr (car frames))
+           (first-s (vec-ref fr 0))
+           (cap (vec-ref fr 1))
+           (p0 (xar-cpp-andor-pad depth))
+           (p1 (xar-cpp-andor-pad (fx+ depth 1)))
+           (p2 (xar-cpp-andor-pad (fx+ depth 2)))
+           (pfx (cat fn "(\n" p1 (xar-indent-cont first-s p1) ",\n" p1 cap "() -> AlVal {\n" p2 "return "))
+           (sfx (cat ";\n" p1 "}\n" p0 ")")))
+      (xar-cpp-andor-ml fn (cdr frames) acc (fx+ depth 2) (cons pfx rev-pfxs) (cons sfx sfxs)))))
+
+;; Fold inner C++20 `al_and`/`al_or` frames inline while <= 92 chars with no newline, then assemble in O(N).
+(def- xar-cpp-andor-fold ((fn str) frames (acc str)) -> str
+  (if (null frames)
+    acc
+    (let* ((fr (car frames))
+           (first-s (vec-ref fr 0))
+           (cap (vec-ref fr 1))
+           (can-in (and (fx<= (len acc) 92) (fx< (string-find acc "\n" 0) 0)))
+           (inline (if can-in (cat fn "(" first-s ", " cap "() -> AlVal { return " acc "; })") "")))
+      (if (and can-in (fx<= (len inline) 92) (fx< (string-find inline "\n" 0) 0))
+        (xar-cpp-andor-fold fn (cdr frames) inline)
+        (xar-cpp-andor-ml fn (reverse frames) acc 0 nil nil)))))
+
+;; Tail-recursively collect C++20 `al_and`/`al_or` operand frames left-to-right up to any static-bool suffix.
+(def- xar-cpp-andor-collect (hn (fn str) args env stbl (idx i64) (bt-start i64) frames) -> str
+  (cond
+    ((not (pairp (cdr args)))
+     (xar-cpp-andor-fold fn frames (xar-cpp-render-expr (car args) env stbl)))
+    ((fx>= idx bt-start)
+     (let* ((vals (xar-cpp-render-expr-list args env stbl nil))
+            (tail-s (xar-fmt-bin-chain vals (if (equal hn "and") "&&" "||") "  " 92)))
+       (xar-cpp-andor-fold fn frames tail-s)))
+    (t
+     (let* ((cap (xar-cpp-cap-ref stbl))
+            (stbl-in (xar-cpp-stbl-in-fn stbl))
+            (first-s (xar-cpp-render-expr (car args) env stbl)))
+       (xar-cpp-andor-collect hn fn (cdr args) env stbl-in (fx+ idx 1) bt-start
+         (cons (vec first-s cap) frames))))))
+
 ;; Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 (def xar-cpp-render-andor (hn args env stbl)
-  (let ((n (xar-proper-list-len args)))
-    (cond
-      ((not (pairp args)) (if (equal hn "and") "true" "nullptr"))
-      ((or (fx= n 1) (not (pairp (cdr args)))) (xar-cpp-render-expr (car args) env stbl))
-      ((and (fx>= n 2) (xar-cpp-all-static-bool-p args env stbl))
-       (let ((vals (xar-cpp-render-expr-list args env stbl nil)))
-         (xar-fmt-bin-chain vals (if (equal hn "and") "&&" "||") "  " 92)))
-      (t
-       (let* ((cap (xar-cpp-cap-ref stbl))
-              (stbl-in (xar-cpp-stbl-in-fn stbl))
-              (first-s (xar-cpp-render-expr (car args) env stbl))
-              (rest-s (xar-cpp-render-andor hn (cdr args) env stbl-in))
-              (fn (if (equal hn "and") "al_and" "al_or"))
-              (inline (cat fn "(" first-s ", " cap "() -> AlVal { return " rest-s "; })")))
-         (if (and (fx<= (len inline) 92) (fx< (string-find inline "\n" 0) 0))
-           inline
-           (cat fn "(\n  " (xar-indent-cont first-s "  ") ",\n  " cap "() -> AlVal {\n    return "
-                (xar-indent-cont rest-s "    ") ";\n  }\n)")))))))
+  (cond
+    ((not (pairp args)) (if (equal hn "and") "true" "nullptr"))
+    ((not (pairp (cdr args))) (xar-cpp-render-expr (car args) env stbl))
+    (t
+     (let* ((stbl-in (xar-cpp-stbl-in-fn stbl))
+            (bt-in (xar-cpp-andor-bt-start (cdr args) env stbl-in 1 0))
+            (bt-start (if (and (fx= bt-in 1) (xar-cpp-static-bool-p (car args) env stbl)) 0 bt-in)))
+       (xar-cpp-andor-collect hn (if (equal hn "and") "al_and" "al_or") args env stbl 0 bt-start nil)))))
 
 ;; Map Alien arithmetic, bitwise, and comparison primitives to their corresponding C++20 infix operator tokens.
 (def xar-cpp-infix-op (hn)

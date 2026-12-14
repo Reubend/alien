@@ -2482,6 +2482,6 @@
              (k35 (xal-st-finish-t21 lean-bin tmp-dir p35 res-map t))
              (k36 (xal-st-finish-t21c lean-bin tmp-dir p36 res-map t))
              (k37 (xal-st-finish-t21a lean-bin tmp-dir p37 res-map t)))
-        (cons (and (xal-st-callgraph-cycles) k1 k2 k3 k4 k5 k6 k7 k8 k9 k10 k11 k12 k13 k14 k15 k16 k17 k18 k19 k20 k21 k22 k23 k24 k25
+        (cons (and (xal-st-callgraph-cycles) (xal-st-wide-match) k1 k2 k3 k4 k5 k6 k7 k8 k9 k10 k11 k12 k13 k14 k15 k16 k17 k18 k19 k20 k21 k22 k23 k24 k25
                    k26 k27 k28 k29 k30 k31 k32 k33 k34 k35 k36 k37)
               (xal-st-count-skips ordered 0))))))

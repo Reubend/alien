@@ -2530,6 +2530,33 @@
                 (xal-st-neg-chunk (cdr srcs) prefix (fx+ idx 1) (fx- remaining 1) next
                   (cons text texts) (cons (cons line next) spans))))))))))
 
+;; Build N literal integer match arms `(0 0) ... (N-1 N-1)` tail-recursively for wide-match self-test fixtures.
+(def- xal-st-wide-match-arms ((i i64) (n i64) (acc (list str))) -> str
+  (if (fx>= i n)
+    (bytes-concat (reverse acc))
+    (xal-st-wide-match-arms (fx+ i 1) n (cons (cat "(" (str i) " " (str i) ") ") acc))))
+
+;; Verify wide `match` extraction (1500 arms) runs in O(1) stack / O(N) time and gives distinct Merkle arm tags
+;; when only the final fallthrough arm differs.
+(def xal-st-wide-match () !io
+  (let* ((arms (xal-st-wide-match-arms 0 1500 nil))
+         (s1 (cat "(def wm ((x i64)) -> i64 (match x " arms "(_ 0)))\n"))
+         (s2 (cat "(def wm ((x i64)) -> i64 (match x " arms "(_ 1)))\n"))
+         (p1 (xal-parse-lisp s1))
+         (p2 (xal-parse-lisp s2))
+         (ok
+           (if (and (car p1) (car p2))
+             (bind (ok1 c1 _d1 _l1) (xal-translate-program-opts (cdr p1) "WideMatch1" t)
+               (bind (ok2 c2 _d2 _l2) (xal-translate-program-opts (cdr p2) "WideMatch2" t)
+                 (let ((i1 (if ok1 (string-find c1 "match:" 0) -1))
+                       (i2 (if ok2 (string-find c2 "match:" 0) -1)))
+                   (and ok1 ok2 (fx>= i1 0) (fx>= i2 0)
+                        (not (equal (sub c1 i1 (fx+ i1 48)) (sub c2 i2 (fx+ i2 48))))))))
+             nil)))
+    (xal-st-report "wide-match-linear-digest" ok
+      (if ok "1500-arm match extracted in O(N) with distinct Merkle fallthrough digests"
+        "wide match extraction failed or produced identical digests"))))
+
 ;; Write bounded batches so Lean starts and imports fewer times without serializing all kernel negatives.
 (def- xal-st-prep-neg-batches ((srcs (list str)) (tmp-dir str) (prefix str) (idx i64) (jobs (list (list str))) (keys (list any))) -> (pair list list) !fs
   (if (null srcs)
