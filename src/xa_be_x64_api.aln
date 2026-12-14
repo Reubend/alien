@@ -1431,7 +1431,7 @@
 ;; True when `lbl` is a machine-checked fatal runtime trap emitted by `xa-be-x64-emit-trap-call*` or fuel tick
 ;; that never returns to the instruction after `call` (so the trailing `pause` is an unreachable exit for `xa-gcd-run`).
 (def xa-be-x64-gcd-noreturn-lbl-p (lbl)
-  (and (stringp lbl)
+  (and (stringp lbl) (not (equal lbl "rt_err_i64_msg"))
        (or (and (fx> (len lbl) 7) (equal (sub lbl 0 7) "rt_err_"))
            (equal lbl "rt_prim_oob") (equal lbl "rt_prim_oob_val") (equal lbl "rt_div_zero")
            (equal lbl "rt_sb_cap_err") (equal lbl "rt_sb_stack_err") (equal lbl "rt_sandbox_fuel_err")

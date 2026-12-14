@@ -4169,6 +4169,26 @@
       (progn (print-err (cat "[FAIL] AWFY R20 soundness: want=" want " x2=" (at x2 1) " w32=" (str w32-ok) " a64=" (str a64-ok)
                              " airv=" (str air-v-ok) " udup1=" (r20-air-norm udup1) " udm8=" (at udm8 1))) 1))))
 
+;; Deterministic regression probes for R21 liveness soundness: returning `rt_err_i64_msg` must never be treated as
+;; noreturn by `i32-inc-try` or `cp-rw-win`, labels must stop `cp-rw-win`, and `pop` must keep `rsp` (reg 4) live.
+(def- run-awfy-r21-mir-regress-tests () -> bool (!exec)
+  (let* ((inc-ret-in "((0 \"xfn_iret\") (135 12 2 11) (145 32 12 12) (11 12 1) (10 12 2147483647) (5 \"g\" \".Ltrp\") (136 2 11 12) (4 0 1) (2 12 5 -8) (21) (0 \".Ltrp\") (9 \"rt_err_i64_msg\") (1 0 12) (2 12 5 -8) (21))")
+         (cp-ret-in  "((0 \"xfn_cret\") (1 12 7) (10 12 9) (5 \"e\" \".L1\") (9 \"rt_err_i64_msg\") (1 0 12) (2 12 5 -8) (21) (0 \".L1\") (4 0 2) (2 12 5 -8) (21))")
+         (cp-ret-exp "((0 \"xfn_cret\") (1 12 7) (10 7 9) (5 \"e\" \".L1\") (9 \"rt_err_i64_msg\") (1 0 12) (2 12 5 -8) (21) (0 \".L1\") (4 0 2) (2 12 5 -8) (21))")
+         (cp-lbl-in  "((0 \"xfn_clbl\") (1 8 7) (0 \".Lmid\") (10 8 9) (5 \"e\" \".L1\") (4 0 1) (21) (0 \".L1\") (4 0 2) (21))")
+         (uir  (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" inc-ret-in " t)")) ""))
+         (ucr  (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" cp-ret-in " t)")) ""))
+         (ucl  (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" cp-lbl-in " t)")) ""))
+         (ursp (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-dead-sr-p" "--args" "(4 ((19 5) (4 4 0) (21)) () t 16)") ""))
+         (unr1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-noreturn-rt-p" "--args" "(\"rt_err_i64_msg\")") ""))
+         (unr2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-gcd-noreturn-lbl-p" "--args" "(\"rt_err_i64_msg\")") "")))
+    (and (fx= (at uir 0) 0)  (equal (s/trim (at uir 1)) inc-ret-in)
+         (fx= (at ucr 0) 0)  (equal (s/trim (at ucr 1)) cp-ret-exp)
+         (fx= (at ucl 0) 0)  (equal (s/trim (at ucl 1)) cp-lbl-in)
+         (fx= (at ursp 0) 0) (equal (s/trim (at ursp 1)) "nil")
+         (fx= (at unr1 0) 0) (equal (s/trim (at unr1 1)) "nil")
+         (fx= (at unr2 0) 0) (equal (s/trim (at unr2 1)) "nil"))))
+
 ;; AWFY R21 soundness tests:
 ;;   (1) R21-1 `xa-be-x64-pp-i32-inc-try`: exact-equality positive (`mov + movslq + add 1 + cmp INT32_MAX + jg + mov`
 ;;       -> `mov + cmp INT32_MAX + je + add 1 + mov`) + 5 exact-equality negatives (`d` live at trap, `d` live after store,
@@ -4284,7 +4304,8 @@
                   (fx= (at ucp1 0) 0) (equal (s/trim (at ucp1 1)) cp-p1-want)
                   (fx= (at ucp2 0) 0) (equal (s/trim (at ucp2 1)) cp-p2-want)
                   (fx= (at ucn1 0) 0) (equal (s/trim (at ucn1 1)) cp-n1-in)
-                  (fx= (at ucn2 0) 0) (equal (s/trim (at ucn2 1)) cp-n2-in)))
+                  (fx= (at ucn2 0) 0) (equal (s/trim (at ucn2 1)) cp-n2-in)
+                  (run-awfy-r21-mir-regress-tests)))
          (tgt-tag (cat "+x64" (if w32-ran "+w32-exec" "+w32-build-only") (if a64-ran "+a64-exec" "+a64-build-only"))))
     (if ok
       (progn (print (cat "[PASS] AWFY R21 soundness: i32-inc-chk(exact+5x-neg+xa-try-trap)+cp-win(2x-pos+2x-neg)+golden-e2e" tgt-tag)) 0)

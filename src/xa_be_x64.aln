@@ -2446,10 +2446,10 @@
       (xa-air-ra-mk-minst (vec-ref mi 0) (vec-ref mi 1) (vec-ref mi 2) nil (fxor fl 256))
       mi)))
 
-;; Runtime error routines (rt_err_* and fatal/OOB diagnostics) that mark a calling block as an error path; only a
-;; layout/spill-weight hint, so a wrong or missing name costs speed, never correctness.
+;; True for verified noreturn runtime error routines (`rt_err_*` except returning `rt_err_i64_msg`, plus fatal/OOB traps);
+;; used by both cold-block layout and post-RA deadness/peephole passes, so returning helpers must never match.
 (def xa-be-x64-noreturn-rt-p (nm)
-  (and (stringp nm)
+  (and (stringp nm) (not (equal nm "rt_err_i64_msg"))
        (or (and (fx> (len nm) 7) (string-eq-at nm 0 "rt_err_"))
            (equal nm "rt_prim_oob") (equal nm "rt_prim_oob_val") (equal nm "rt_div_zero")
            (equal nm "rt_fatal_str") (equal nm "rt_gc_oom") (equal nm "rt_sb_stack_err")
