@@ -1160,10 +1160,10 @@
      (bind (ns m1 t1) (xae-t18-mac-exp-pat-list (cdr pat) mmap lex mid tot menv nil)
        (values (cons (car pat) ns) m1 t1)))))
 
-;; Helper macro-expanding record field sub-patterns and default expressions.
+;; Helper macro-expanding record field sub-patterns and default expressions while preserving any improper tail.
 (def- xae-t18-mac-exp-rec-args (args mmap lex mid tot menv acc) (!io !fs !net !exec !actors !jit !try)
   (if (not (pairp args))
-    (values (reverse acc) mid tot)
+    (values (xae-rev-append-tail acc args) mid tot)
     (let ((el (car args)))
       (if (and (pairp el) (xae-case-proper-p el))
         (let ((n (xae-proper-list-len-loop el 0)))
@@ -1180,10 +1180,10 @@
             (t (xae-t18-mac-exp-rec-args (cdr args) mmap lex mid tot menv (cons el acc)))))
         (xae-t18-mac-exp-rec-args (cdr args) mmap lex mid tot menv (cons el acc))))))
 
-;; Helper macro-expanding a list of sub-patterns.
+;; Helper macro-expanding a list of sub-patterns while preserving any improper tail.
 (def- xae-t18-mac-exp-pat-list (ps mmap lex mid tot menv acc) (!io !fs !net !exec !actors !jit !try)
   (if (not (pairp ps))
-    (values (reverse acc) mid tot)
+    (values (xae-rev-append-tail acc ps) mid tot)
     (bind (np m1 t1) (xae-t18-mac-exp-pat (car ps) mmap lex mid tot menv)
       (xae-t18-mac-exp-pat-list (cdr ps) mmap lex m1 t1 menv (cons np acc)))))
 
@@ -1201,20 +1201,16 @@
                (nb (list (car bnds) ne)))
            (if is-if
              (bind (nt m2 t2) (xae-mac-exp-expr (cadr args) mmap nlex 0 m1 t1 menv)
-               (if (pairp (cddr args))
-                 (bind (nel m3 t3) (xae-mac-exp-expr (nth 2 args) mmap lex 0 m2 t2 menv)
-                   (values (list hd nb nt nel) m3 t3))
-                 (values (list hd nb nt) m2 t2)))
+               (bind (nel m3 t3) (xae-mac-exp-list (cddr args) mmap lex m2 t2 menv nil)
+                 (values (cons hd (cons nb (cons nt nel))) m3 t3)))
              (bind (nbody m2 t2) (xae-mac-exp-list (cdr args) mmap nlex m1 t1 menv nil)
                (values (cons hd (cons nb nbody)) m2 t2))))))
       (t
        (bind (nb blex m1 t1) (xae-mac-exp-let-bnds bnds mmap lex lex t mid tot menv nil)
          (if is-if
            (bind (nt m2 t2) (xae-mac-exp-expr (cadr args) mmap blex 0 m1 t1 menv)
-             (if (pairp (cddr args))
-               (bind (nel m3 t3) (xae-mac-exp-expr (nth 2 args) mmap lex 0 m2 t2 menv)
-                 (values (list hd nb nt nel) m3 t3))
-               (values (list hd nb nt) m2 t2)))
+             (bind (nel m3 t3) (xae-mac-exp-list (cddr args) mmap lex m2 t2 menv nil)
+               (values (cons hd (cons nb (cons nt nel))) m3 t3)))
            (bind (nbody m2 t2) (xae-mac-exp-list (cdr args) mmap blex m1 t1 menv nil)
              (values (cons hd (cons nb nbody)) m2 t2))))))))
 
@@ -1226,10 +1222,8 @@
         (let ((nlex (xae-mac-clause-pat-lex npat lex)))
           (if is-if
             (bind (nt m2 t2) (xae-mac-exp-expr (nth 2 args) mmap nlex 0 m1 t1 menv)
-              (if (pairp (cdr (cddr args)))
-                (bind (nel m3 t3) (xae-mac-exp-expr (nth 3 args) mmap lex 0 m2 t2 menv)
-                  (values (list hd npat ne nt nel) m3 t3))
-                (values (list hd npat ne nt) m2 t2)))
+              (bind (nel m3 t3) (xae-mac-exp-list (cdr (cddr args)) mmap lex m2 t2 menv nil)
+                (values (cons hd (cons npat (cons ne (cons nt nel)))) m3 t3)))
             (bind (nbody m2 t2) (xae-mac-exp-list (cddr args) mmap nlex m1 t1 menv nil)
               (values (cons hd (cons npat (cons ne nbody))) m2 t2))))))))
 
