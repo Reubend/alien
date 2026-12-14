@@ -1,0 +1,126 @@
+#!/usr/bin/env alien-run
+;;; bench/perf_guard/hot.aln -- Fixed stdlib hot-path workloads for the perf guard (tools/scripts/check_perf_guard.aln).
+;;; Usage: hot <json|hpack|sha256> [outer] [inner]
+;;; Each workload runs 2 warmup rounds plus `outer` measured rounds of `inner` iterations, verifies its result on every
+;;; round, and prints `RESULT <name> median_us=<us> min_us=<us> check=<n> verify=OK|FAIL`. The workloads are frozen:
+;;; changing one changes its instruction budget, so edit them only together with bench/perf_guard/budgets.json.
+
+(import json :as j)
+(import hpack :as hp)
+(import result :as r)
+(import str :as s)
+
+;; A representative JSON document: long ASCII and escaped strings, integers, a float, nested arrays and objects.
+(def- json-doc () -> str
+  (cat "{\"id\":4711,\"name\":\"perf guard \\\"hot\\\" path\\n\",\"ok\":true,\"none\":null,\"ratio\":0.875,"
+       "\"tags\":[\"alpha\",\"beta\",\"gamma\",\"delta\",\"epsilon\"],"
+       "\"items\":[{\"k\":1,\"v\":\"one\"},{\"k\":2,\"v\":\"two\"},{\"k\":3,\"v\":\"three\"},{\"k\":-1048576,\"v\":\"neg\"}],"
+       "\"text\":\"The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.\"}"))
+
+;; One JSON iteration: parse the document, stringify it, parse the result again; returns the output length or -1.
+(def- json-once ((src str)) -> i64
+  (let ((p1 (j/parse src)))
+    (if (not (car p1))
+      -1
+      (let* ((out (j/stringify (cdr p1)))
+             (p2 (j/parse out)))
+        (if (car p2) (len out) -1)))))
+
+;; Runs n JSON iterations, summing output lengths; a failed iteration poisons the sum with a large negative value.
+(def- json-loop ((src str) (n i64) (acc i64)) -> i64
+  (if (fx<= n 0)
+    acc
+    (let ((k (json-once src)))
+      (json-loop src (fx- n 1) (if (fx< k 0) -1000000000 (fx+ acc k))))))
+
+;; The header list of request i: static fields plus per-request path, request id and cookie values.
+(def- hp-request ((i i64)) -> (list hp/HpackField)
+  (list (hp/hpack-field ":method" (if (fx= (fxand i 3) 0) "POST" "GET"))
+        (hp/hpack-field ":scheme" "https")
+        (hp/hpack-field ":authority" "api.example.com")
+        (hp/hpack-field ":path" (cat "/v1/users/" (str (fxmod i 1000)) "/orders?page=" (str (fxmod i 7))))
+        (hp/hpack-field "user-agent" "example-client/2.4.1 (linux; x86_64)")
+        (hp/hpack-field "accept" "application/json")
+        (hp/hpack-field "accept-encoding" "gzip, deflate, br")
+        (hp/hpack-field "x-request-id" (cat "req-" (str (fx* i 2654435761))))
+        (hp/hpack-field "cookie" (cat "session=" (str (fxmod (fx* i 40503) 1000003)) "; theme=dark"))))
+
+;; Encodes and decodes requests i..n-1 through one encoder/decoder pair, summing decoded field counts (-1 on error).
+(def- hp-loop ((i i64) (n i64) (e hp/HpackEncoder) (d hp/HpackDecoder) (acc i64)) -> i64
+  (if (fx>= i n)
+    acc
+    (bind ((e2 hp/HpackEncoder) (blk str)) (hp/hpack-encode e (hp-request i))
+      (match (hp/hpack-decode d blk)
+        ((r/Err _x) -1)
+        ((r/Ok res) (hp-loop (fx+ i 1) n e2 (car res) (fx+ acc (len (cdr res)))))))))
+
+;; Chains n SHA-256 digests over a 64 KiB body (each digest prefixes the next input); returns the final digest's
+;; first byte plus 1000 when the FIPS 180-4 "abc" known answer matches, else -1.
+(def- sha-loop ((body str) (d str) (n i64)) -> i64
+  (if (fx<= n 0)
+    (if (equal (sha256 "abc") (sha-abc)) (fx+ 1000 (at d 0)) -1)
+    (sha-loop body (sha256 (cat d body)) (fx- n 1))))
+
+;; The FIPS 180-4 SHA-256 digest of "abc" as raw bytes.
+(def- sha-abc () -> str
+  (let ((h "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+    (hex-bytes h 0 (strbuf-new 32))))
+
+;; Decodes a lowercase hex string into raw bytes.
+(def- hex-bytes ((h str) (i i64) (out !strbuf)) -> str
+  (if (fx>= i (len h))
+    (strbuf-to-str out)
+    (hex-bytes h (fx+ i 2) (strbuf-push-byte! out (fx+ (fx* 16 (hex-nib (at h i))) (hex-nib (at h (fx+ i 1))))))))
+
+;; Value of one lowercase hex digit byte.
+(def- hex-nib ((c i64)) -> i64
+  (if (fx<= c 57) (fx- c 48) (fx- c 87)))
+
+;; Runs one round of workload wk with inner iterations; returns its check value (negative on failure).
+(def- run-round ((wk str) (inner i64)) -> i64
+  (cond
+    ((equal wk "json") (json-loop (json-doc) inner 0))
+    ((equal wk "hpack") (hp-loop 0 inner (hp/hpack-encoder-new) (hp/hpack-decoder-new) 0))
+    ((equal wk "sha256") (sha-loop (s/repeat "a" 65536) (s/repeat "0" 32) inner))
+    (t -1)))
+
+;; Default inner iteration count per workload (each round takes a few milliseconds).
+(def- default-inner ((wk str)) -> i64
+  (cond ((equal wk "json") 2000) ((equal wk "hpack") 3000) (t 200)))
+
+;; Times `outer` rounds, storing microseconds per round; returns the timings and whether every check agreed.
+(def- measure ((wk str) (i i64) (outer i64) (inner i64) (ts i64-vec) (want i64) (ok bool)) -> (values i64-vec bool) !io
+  (if (fx>= i outer)
+    (values ts ok)
+    (let* ((t0 (sys-time-ns))
+           (c (run-round wk inner))
+           (t1 (sys-time-ns)))
+      (measure wk (fx+ i 1) outer inner (i64-vec-set ts i (fx/ (fx- t1 t0) 1000)) want (and ok (fx= c want))))))
+
+;; Insertion sort of an i64-vec prefix, used for the median.
+(def- sort-vec ((v i64-vec) (i i64) (n i64)) -> i64-vec
+  (if (fx>= i n)
+    v
+    (sort-vec (insert-at v (fx- i 1) (i64-vec-ref v i)) (fx+ i 1) n)))
+
+;; Shifts larger elements right and places key, one insertion step.
+(def- insert-at ((v i64-vec) (j i64) (key i64)) -> i64-vec
+  (if (and (fx>= j 0) (fx> (i64-vec-ref v j) key))
+    (insert-at (i64-vec-set v (fx+ j 1) (i64-vec-ref v j)) (fx- j 1) key)
+    (i64-vec-set v (fx+ j 1) key)))
+
+;; Entry point: runs the selected workload and prints one RESULT line; exit status 0 only when verified.
+(def xa-cli-main () -> i64 !io
+  (let* ((args (sys-argv))
+         (wk (if (fx> (len args) 1) (at args 1) "json"))
+         (outer (if (fx> (len args) 2) (int (at args 2)) 5))
+         (inner (if (fx> (len args) 3) (int (at args 3)) (default-inner wk)))
+         (w1 (run-round wk inner))
+         (w2 (run-round wk inner)))
+    (bind (ts ok) (measure wk 0 outer inner (i64-vec-make outer 0) w1 (and (fx>= w1 0) (fx= w1 w2)))
+      (let* ((sv (sort-vec ts 1 outer))
+             (med (i64-vec-ref sv (fx/ outer 2)))
+             (mn (i64-vec-ref sv 0)))
+        (print (cat "RESULT " wk " median_us=" (str med) " min_us=" (str mn) " check=" (str w1)
+                    " verify=" (if ok "OK" "FAIL")))
+        (if ok 0 1)))))

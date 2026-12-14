@@ -1,0 +1,86 @@
+{
+  "schema": "alien-perf-guard/v1",
+  "notes": ["Budgets for tools/scripts/check_perf_guard.aln (make check-perf-guard). Instruction and wall budgets live in per-host profiles (CPU model and ISA features); sizes are host independent.", "Tighten only with --ratchet (RATCHET=1). Raising a budget is a reviewed hand edit whose commit message states the reason and the measured cost.", "goals hold the pre-regression reference points: compile.richards_o2_x64.wall_us (23 ms) and size.compiler.bytes (17 MiB)."],
+  "tolerance_bp": {
+    "compile_insns": 500,
+    "runtime_insns": 300,
+    "size": 200,
+    "wall": 1000
+  },
+  "ratchet_floor_bp": {
+    "compile_insns": 100,
+    "runtime_insns": 100,
+    "size": 0,
+    "wall": 1000
+  },
+  "goals": {
+    "compile.richards_o2_x64.wall_us": 23000,
+    "size.compiler.bytes": 17825792
+  },
+  "sizes": {
+    "size.compiler.bytes": 42036192,
+    "size.deltablue_o2_wasm32.bytes": 190544,
+    "size.hello_o1_wasm32.bytes": 4091,
+    "size.hello_o1_x64.bytes": 199224,
+    "size.mini_o1_x64.bytes": 325072,
+    "size.queens_o1_wasm32.bytes": 62835,
+    "size.src.loc": 541571
+  },
+  "profiles": [
+    {
+      "host": "x86_64 | AMD EPYC-Genoa Processor | avx2,avx512f,avx512vl,bmi2,sha_ni,vaes",
+      "metrics": {
+        "compile.deltablue_o2_a64.insns": 37578712888,
+        "compile.deltablue_o2_a64.wall_us": 8433690,
+        "compile.deltablue_o2_wasm32.insns": 36883737221,
+        "compile.deltablue_o2_wasm32.wall_us": 8164962,
+        "compile.deltablue_o2_x64.insns": 45183897505,
+        "compile.deltablue_o2_x64.wall_us": 11301168,
+        "compile.hello_o1_wasm32.insns": 260449857,
+        "compile.hello_o1_wasm32.wall_us": 109131,
+        "compile.hello_o1_x64.insns": 309689021,
+        "compile.hello_o1_x64.wall_us": 162571,
+        "compile.mini_o1_a64.insns": 3639908671,
+        "compile.mini_o1_a64.wall_us": 934878,
+        "compile.mini_o1_x64.insns": 1033110015,
+        "compile.mini_o1_x64.wall_us": 349772,
+        "compile.mini_o2_a64.insns": 8045933448,
+        "compile.mini_o2_a64.wall_us": 1964767,
+        "compile.mini_o2_x64.insns": 2598853666,
+        "compile.mini_o2_x64.wall_us": 758190,
+        "compile.pc_lib_o1.insns": 730430845,
+        "compile.pc_lib_o1.wall_us": 225021,
+        "compile.pc_lib_o2.insns": 940155471,
+        "compile.pc_lib_o2.wall_us": 232330,
+        "compile.pc_lib_os.insns": 921459876,
+        "compile.pc_lib_os.wall_us": 239757,
+        "compile.queens_o1_wasm32.insns": 620347755,
+        "compile.queens_o1_wasm32.wall_us": 201270,
+        "compile.richards_o2_x64.insns": 70115555079,
+        "compile.richards_o2_x64.wall_us": 19396383,
+        "compile.stage2_self.insns": 360760103892,
+        "compile.stage2_self.wall_us": 115218464,
+        "runtime.awfy_deltablue.insns": 784516426,
+        "runtime.awfy_deltablue.median_us": 7705,
+        "runtime.awfy_nbody.insns": 986041925,
+        "runtime.awfy_nbody.median_us": 12153,
+        "runtime.awfy_permute.insns": 1325640605,
+        "runtime.awfy_permute.median_us": 15272,
+        "runtime.awfy_queens.insns": 622344229,
+        "runtime.awfy_queens.median_us": 7135,
+        "runtime.awfy_richards.insns": 285674945,
+        "runtime.awfy_richards.median_us": 4379,
+        "runtime.awfy_sieve.insns": 1586701516,
+        "runtime.awfy_sieve.median_us": 18954,
+        "runtime.hot_hpack.insns": 330600121,
+        "runtime.hot_hpack.median_us": 4366,
+        "runtime.hot_json.insns": 540970093,
+        "runtime.hot_json.median_us": 6515,
+        "runtime.hot_sha256.insns": 223355874,
+        "runtime.hot_sha256.median_us": 10118,
+        "runtime.leaf_cabi.insns": 540000506,
+        "runtime.leaf_cabi.ps_per_call": 3250
+      }
+    }
+  ]
+}

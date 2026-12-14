@@ -1,0 +1,10 @@
+;;; bench/perf_guard/leaf_call.aln -- Leaf C-ABI exports timed by bench/perf_guard/leaf_call.c for the perf guard.
+;;; Built with the leaf C-ABI flags: -O2 --lib --strict-c-abi --strict-types --caps ffi (docs/ALIEN-LEAF-CABI-DESIGN.md).
+
+;; Pure integer leaf: the smallest exported call, measuring the export entry and return sequence alone.
+(def pg-add1 ((x int)) -> int (+ x 1))
+(export-c "pg_add1" pg-add1 ((x i64)) -> i64)
+
+;; Pure u64 mixing leaf: two arguments and wrapping arithmetic on the unboxed u64 path.
+(def pg-mix ((a int) (b int)) -> int (u64* (u64-rotl (u64+ a b) 13) 11400714819323198485))
+(export-c "pg_mix" pg-mix ((a u64) (b u64)) -> u64)
