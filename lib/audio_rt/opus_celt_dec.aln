@@ -54,7 +54,7 @@
 
   ;; Reset CELT decoder state while preserving output channel count and cached tables.
   (def celt-dec-reset ((st CeltDecState)) -> CeltDecState
-    (let ((cc (celtdecstate-channels st)))
+    (let ((cc (if (fx= (celtdecstate-channels st) 2) 2 1)))
       (make-celtdecstate cc
                          (f64-vec-make (fx* cc (DEC-STRIDE)) 0.0)
                          (f64-vec-make 42 0.0)
@@ -64,6 +64,17 @@
                          (f64-vec-make 2 0.0)
                          0 0 0.0 0.0 0 0 0 0
                          (celtdecstate-tbl st))))
+
+  ;; True when a CeltDecState (including forged make-celtdecstate) holds valid channel count and buffer lengths.
+  (def- valid-celt-dec-state? ((st CeltDecState)) -> bool
+    (let ((cc (celtdecstate-channels st)))
+      (and (or (fx= cc 1) (fx= cc 2))
+           (fx>= (f64-vec-len (celtdecstate-decode-mem st)) (fx* cc (DEC-STRIDE)))
+           (fx>= (f64-vec-len (celtdecstate-old-band-e st)) 42)
+           (fx>= (f64-vec-len (celtdecstate-old-log-e st)) 42)
+           (fx>= (f64-vec-len (celtdecstate-old-log-e2 st)) 42)
+           (fx>= (f64-vec-len (celtdecstate-bg-log-e st)) 42)
+           (fx>= (f64-vec-len (celtdecstate-preemph-mem st)) 2))))
 
   ;; Small integer/float utility helpers.
   (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
@@ -1336,7 +1347,8 @@
                           (start i64) (end i64) (stream-ch i64) (is-plc bool))
     -> (values f64-vec CeltDecState rc/EcDec)
     (cond
-      ((or (fx< lm 0) (fx> lm 3) (fx< start 0) (fx> end 21) (fx>= start end)
+      ((or (not (valid-celt-dec-state? st)) (fx> len-bytes 65536)
+           (fx< lm 0) (fx> lm 3) (fx< start 0) (fx> end 21) (fx>= start end)
            (not (or (fx= stream-ch 1) (fx= stream-ch 2))))
        (values (f64-vec-make 0 0.0) st dec))
       ((or is-plc (fx<= len-bytes 1))

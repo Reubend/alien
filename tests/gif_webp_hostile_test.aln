@@ -870,6 +870,36 @@
          (fx= (u8-vec-len (vy/vp8-yuv-to-rgba e e e e 16 16 16 8)) 0)
          (fx= (u8-vec-len (vy/vp8-yuv-to-rgba-nearest e e e e 16 16 16 8)) 0))))
 
+;; Repeats 34B/35B 4096x2048 GIF animation bombs k times (must reject in precheck-stream before allocating 32 MiB).
+(def- repeat-gif-anim-bomb ((s str) (lim c/CodecLimits) (want str) (k i64)) -> bool
+  (cond
+    ((fx<= k 0) t)
+    ((and (match (gif/gif-decode-frames-opts s lim) ((res/Err e) (equal e want)) (_ nil))
+          (match (gif/gif-decode-fold s lim 0 (lambda ((a i64) (_ gif/GifFrame)) a))
+            ((res/Err e) (equal e want)) (_ nil)))
+     (repeat-gif-anim-bomb s lim want (fx- k 1)))
+    (t nil)))
+
+;; Regression: 34B/35B 4096x2048 GIF animations (missing trailer, truncated frame 1, or over-budget frame 1) must
+;; reject before allocating 32 MiB canvases, and uncompressed partial-palette BMPs with OOB indices must reject before 4*w*h alloc.
+(def- crafted-gif-anim-and-bmp-raw-prealloc-bombs () -> bool
+  (let* ((dlim (c/codec-default-limits))
+         (hdr (cat "GIF89a" (u16 4096) (u16 2048) (bytes-byte 128) (bytes-byte 0) (bytes-byte 0)
+                   (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)
+                   (bytes-byte 255) (bytes-byte 255) (bytes-byte 255)))
+         (f0 (cat (bytes-byte 44) (u16 0) (u16 0) (u16 1) (u16 1) (bytes-byte 0)
+                  (bytes-byte 2) (bytes-byte 2) (bytes-byte 68) (bytes-byte 1) (bytes-byte 0)))
+         (gif-no-trail (cat hdr f0))
+         (gif-trunc-f1 (cat hdr f0 (bytes-byte 44)))
+         (gif-2f-over (cat hdr f0 f0 (bytes-byte 59)))
+         (bmp1-bad (make-bmp 4096 2048 1 0 1 (bytes-u32 0)
+                             (bytes-from-tvec (u8-vec-set (u8-vec-make 1048576 0) 0 128) 0 1048576))))
+    (and (repeat-gif-anim-bomb gif-no-trail dlim "gif: missing trailer" 8)
+         (repeat-gif-anim-bomb gif-trunc-f1 dlim "gif: truncated image or frame budget exhausted" 8)
+         (match (gif/gif-decode-frames-opts gif-2f-over dlim)
+           ((res/Err e) (equal e "gif: truncated image or frame budget exhausted")) (_ nil))
+         (repeat-bmp-pal-bomb bmp1-bad 4))))
+
 ;; Runs 15,000 inputs per format (60,000 total) after checking all explicit malformed cases.
 (def main () -> str
   (let* ((im (seed-image)) (lim (limits))
@@ -895,6 +925,7 @@
       ((not (crafted-bmp-rle-wrap)) "FAIL: crafted BMP RLE 61-bit wraparound case")
       ((not (crafted-media-alloc-bombs)) "FAIL: crafted media pre-alloc bomb cases")
       ((not (crafted-anim-corrupt-f1-and-vp8yuv)) "FAIL: crafted anim corrupt f1 / forged vp8yuv cases")
+      ((not (crafted-gif-anim-and-bmp-raw-prealloc-bombs)) "FAIL: crafted GIF anim / raw BMP pre-alloc bomb cases")
       ((not (crafted-bmp-rle-prealloc-bomb)) "FAIL: crafted BMP RLE pre-allocation bomb case")
       ((not (crafted-vp8l-vp8-prealloc-bombs)) "FAIL: crafted VP8L/VP8 pre-allocation bomb cases")
       ((not (crafted-vp8l-op-packed-bounds)) "FAIL: crafted VP8L op-packed bounds/wrap case")
