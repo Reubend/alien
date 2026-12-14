@@ -1574,7 +1574,12 @@
                  (null (rv/ref-resize 7 4 "abc" 2 2 6))
                  (fx= (car (rv/ref-patch-embed (list 0.0) 4 0 1 nil nil)) 1)
                  (fx= (car (rv/ref-patch-embed (list 0.0) 2 4 1 nil nil)) 1)
-                 (fx= (car (rv/ref-patch-embed (list 0.0) 4 4 1 (list (list 0.0)) nil)) 1))))
+                 (fx= (car (rv/ref-patch-embed (list 0.0) 4 4 1 (list (list 0.0)) nil)) 1)
+                 (fx= (car (rv/ref-layernorm nil nil nil 1e-5)) 1)
+                 (fx= (car (rv/ref-layernorm (list 1.0 2.0) (list 1.0) nil 1e-5)) 1)
+                 (fx= (car (rv/ref-layernorm (list 1.0 2.0) (list 1.0 1.0) (list 0.0) 1e-5)) 1)
+                 (fx= (car (rv/ref-layernorm (list 1.0 2.0) (list 1.0 1.0) nil -1.0)) 1)
+                 (fx= (car (rv/ref-layernorm (list 1.0 2.0) (list 1.0 1.0) nil 0.0)) 1))))
     (if ok 0 (progn (print-err "[FAIL] vision hostile pure ref_vision guards") 1))))
 
 ;; Run every pure check: failures.

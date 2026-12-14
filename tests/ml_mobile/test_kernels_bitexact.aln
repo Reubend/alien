@@ -1431,9 +1431,39 @@
         (print (cat "[INFO] wrote " (cat (str (len lines)) (cat " canonical DQ8 vector records to " out-path))))
         0))))
 
+;; Build n constant f64 values tail-recursively for O(N) quant-a8 stress checks.
+(def- fill-f64s ((n i64) (v f64) (acc (list f64))) -> (list f64)
+  (if (fx<= n 0) acc (fill-f64s (fx- n 1) v (cons v acc))))
+
+;; Hostile-input and O(N) regression checks for ref_numerics and ref_layout.
+(def- check-ref-hostile () -> i64 (!io !try)
+  (let* ((q32 (rn/quant-a8-32 (fill-f64s 32768 1.0 nil)))
+         (q256 (rn/quant-a8-256 (fill-f64s 32768 1.0 nil)))
+         (e1 (xa-try (lambda () (rn/dot-q8-0-a8-32 nil nil 1))))
+         (e2 (xa-try (lambda () (rn/dot-q4-0-a8-32 nil nil -1))))
+         (e3 (xa-try (lambda () (rn/dot-q4-k-a8-256 nil nil 1))))
+         (e4 (xa-try (lambda () (rn/dot-q6-k-a8-256 nil nil 1))))
+         (e5 (xa-try (lambda () (rl/pack-layout1-q4-0 "" 4 1))))
+         (e6 (xa-try (lambda () (rl/pack-layout1-q4-0 "" -4 1))))
+         (e7 (xa-try (lambda () (rl/pack-layout3-q4-k "" 1000000000 1000000000))))
+         (e8 (xa-try (lambda () (rl/unpack-layout1-q8-0 "" "" 4 1))))
+         (ok (and (fx= (car q32) 0) (fx= (len (cdr q32)) 36864)
+                  (fx= (car q256) 0) (fx= (len (cdr q256)) 35328)
+                  (eq (at e1 0) 'err) (s/contains (str (at e1 1)) "truncated")
+                  (eq (at e2 0) 'err) (s/contains (str (at e2 1)) "truncated")
+                  (eq (at e3 0) 'err) (s/contains (str (at e3 1)) "truncated")
+                  (eq (at e4 0) 'err) (s/contains (str (at e4 1)) "truncated")
+                  (eq (at e5 0) 'err) (s/contains (str (at e5 1)) "ref_layout")
+                  (eq (at e6 0) 'err) (s/contains (str (at e6 1)) "ref_layout")
+                  (eq (at e7 0) 'err) (s/contains (str (at e7 1)) "ref_layout")
+                  (eq (at e8 0) 'err) (s/contains (str (at e8 1)) "ref_layout"))))
+    (if ok
+      (progn (print "[PASS] ref_numerics & ref_layout hostile guards: O(N) quant-a8, truncated dot & layout OOB/wrap rejected") 0)
+      (progn (print-err "[FAIL] ref_numerics & ref_layout hostile guards") 1))))
+
 ;; Write the vectors, check the reference's independent expectations, then run every build.
 ;; With `--emit-dq8 PATH`, writes only the canonical DQ8 subset and exits (shared with Wave 7).
-(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro)
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
   (let ((args (cdr (sys-argv))))
     (if (and (pairp args) (equal (car args) "--emit-dq8") (pairp (cdr args)))
       (emit-dq8-file (car (cdr args)))
@@ -1447,7 +1477,7 @@
              (edges (all-edges))
              (ref-fails (fx+ (fx+ (fx+ (check-edges edges 0) (check-hand-dq (hand-dq)))
                                   (fx+ (check-hand-dqk (hand-dqk)) (check-layout-roundtrips)))
-                             (fx+ (check-zero-rules) (check-plus-zero-start))))
+                             (fx+ (check-ref-hostile) (fx+ (check-zero-rules) (check-plus-zero-start)))))
              (lines (all-lines))
              (_ (write-file vfile (cat "COUNT " (cat (str (len lines)) (cat "\n" (cat (string-join lines "\n") "\n"))))))
              (_ (print (cat "[INFO] wrote " (cat (str (len lines)) (cat " vector records to " vfile)))))

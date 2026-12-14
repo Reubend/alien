@@ -466,9 +466,14 @@
                          (not (meta-refused (fx/text-fields t) 4096))))
          (golden (af/layout-file-size (list (cons 544 6) (cons 40 6) (cons 304 6) (cons 448 6) (cons 248 6) (cons 200 8) (cons 65536 16) (cons 300 12))))
          (huge (af/layout-file-size (list (cons 512 6) (cons 240 6) (cons 128 6) (cons 80 6) (cons 1099511627776 16))))
+         (wrap-sz (af/layout-file-size (list (cons 100 0) (cons 100 62))))
+         (ts-nil (af/tensor-sizes 0 0 nil))
+         (ts-wrap (af/tensor-sizes 0 0 (list 32 1000000000 1000000000)))
          (many-pkg (fx/package (fx/text-fields nil) (mk-many-span-tensors 0 512 nil) "" nil)))
-    (if (and (all-true bad-meta) (fx= golden 131372) (fx> huge 1099511627776) (fx> (len many-pkg) 65536))
-      (progn (print "[PASS] format packer layout rules: invalid META writes refused, file size from lengths, 512-tensor multi-span O(N log N) pack") 0)
+    (if (and (all-true bad-meta) (fx= golden 131372) (fx> huge 1099511627776)
+             (fx= wrap-sz 281474976710656) (equal ts-nil (cons -1 -1)) (equal ts-wrap (cons -1 -1))
+             (fx> (len many-pkg) 65536))
+      (progn (print "[PASS] format packer layout rules: invalid META writes refused, file size from lengths, overflow guards, 512-tensor multi-span O(N log N) pack") 0)
       (progn (print-err (cat "[FAIL] format packer layout rules: golden size " (cat (str golden) (cat ", huge " (str huge))))) 1))))
 
 ;; Whether meta-error refuses the fields and region.

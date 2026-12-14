@@ -348,6 +348,10 @@
     (and ok-at (eq (car over) 'err) (s/contains (str (cdr over)) "needs 67108865 bytes")
          (eq (car sz-over) 'ok) (= (cdr sz-over) 67108865))))
 
+;; Builds a list of n ones tail-recursively for deep O(1)-stack st-shape-spec testing.
+(def- ones-list ((n i64) (acc (list i64))) -> (list i64)
+  (if (fx<= n 0) acc (ones-list (fx- n 1) (cons 1 acc))))
+
 ;; Pure checks of the Alien writer: dtype sizes, shape specs, token encoding, framing and alignment.
 (def- pure-checks () -> i64 !io
   (let* ((enc (st/st-encode-raw (valid-entries)))
@@ -358,8 +362,9 @@
                                (fx= (st/st-dtype-size "F8_E4M3") 1) (fx= (st/st-dtype-size "I64") 8)
                                (fx= (st/st-dtype-size "F31") 0))
                           "st-dtype-size table")
-                 (verdict (and (equal (st/st-shape-spec (list 2 3)) "2x3") (equal (st/st-shape-spec nil) "s"))
-                          "st-shape-spec")
+                 (verdict (and (equal (st/st-shape-spec (list 2 3)) "2x3") (equal (st/st-shape-spec nil) "s")
+                               (fx= (len (st/st-shape-spec (ones-list 10000 nil))) 19999))
+                          "st-shape-spec (incl. 10,000-dim O(1)-stack)")
                  (verdict (equal (st/st-pct-encode "a b/%:") "a%20b/%25%3A") "st-pct-encode escapes non-token bytes")
                  (verdict (eq (car bad) 'err) "st-encode-raw rejects a payload that does not match dtype x shape")
                  (verdict (all-err (bad-encodes))
