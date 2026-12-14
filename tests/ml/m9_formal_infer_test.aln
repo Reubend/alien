@@ -1153,6 +1153,29 @@
                 (str (at tot 1)) " OOM/cap rejections, " (str (at tot 2))
                 " reused prefix tokens), every live sequence reads back its exact tokens"))))
 
+;; Generates the integer sequence [i..n) in O(1) stack.
+(def- mk-seq-ints ((i i64) (n i64) (acc (list i64))) -> (list i64)
+  (if (fx>= i n) (reverse acc) (mk-seq-ints (fx+ i 1) n (cons i acc))))
+
+;; Verifies O(N) namespace invalidation on a 1200-block deep Radix chain preserves all pager invariants.
+(def test-deep-chain-invalidation! () -> any !io
+  (let* ((nblks 1200)
+         (st0 (kp/pager-init (fx+ nblks 4) 2 (fx+ nblks 4)))
+         (ns (kp/make-cachenamespace 1 "a1" 0 'fp16))
+         (toks (mk-seq-ints 0 (fx* nblks 2) nil))
+         (st1 (cdr (kp/pager-alloc-seq st0 1 ns toks)))
+         (st2 (car (cdr (kp/pager-prepare-writes st1 (list (cons 1 (fx* nblks 2)))))))
+         (st3 (cdr (kp/pager-commit-writes st2 (list (cons 1 toks)))))
+         (st4 (kp/pager-free-seq st3 1))
+         (t0 (sys-time-ns))
+         (st5 (kp/pager-invalidate-namespace st4 (lambda ((x kp/CacheNamespace)) -> bool t)))
+         (dt-ms (fx/ (fx- (sys-time-ns) t0) 1000000))
+         (inv (kp/pager-check-invariants st5)))
+    (assert-true "deep-chain invalidation is O(N)" (fx< dt-ms 1000))
+    (assert-eq "deep-chain frees all blocks" (fx+ nblks 4) (length (kp/kvpagerstate-free-list st5)))
+    (assert-eq "deep-chain invariants hold" 'ok (car inv))
+    (print "  [PASS] Deep 1200-block Radix chain O(N) namespace invalidation")))
+
 ;; Entrypoint executing all runtime pager checks without invoking host-side Lean tools.
 (def test-runtime! () -> i64 (!io !try)
   (test-basic-and-exact-multiple!)
@@ -1170,6 +1193,7 @@
   (test-ancestry-invariant-forgery!)
   (test-exhaustive-fuzz!)
   (test-kv-content-oracle!)
+  (test-deep-chain-invalidation!)
   0)
 
 ;; Run both the kernel audit and the pager verification suite.

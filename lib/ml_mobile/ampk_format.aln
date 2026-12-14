@@ -227,12 +227,21 @@
   ;; spans in index order on 16 KiB boundaries, arrays on 64-byte boundaries inside their span.
   (def- layout-spans ((ts (list AmpkTensor)) (span i64) (nspans i64) (base i64) (spans (list (pair i64 i64)))
                       (offs (list (pair i64 i64)))) -> (pair (list (pair i64 i64)) (list (pair i64 i64)))
+    (let* ((nt (len ts))
+           ((ov !i64-vec) (i64-vec-make (fx* nt 2) 0)))
+      (layout-spans-vec ts span nspans base spans ov nt)))
+
+  ;; Tail-recursive span layout writing per-tensor (qoff, soff) into an affine i64-vec (O(N), O(1) stack).
+  (def- layout-spans-vec ((ts (list AmpkTensor)) (span i64) (nspans i64) (base i64)
+                          (spans (list (pair i64 i64))) (ov !i64-vec) (nt i64))
+    -> (pair (list (pair i64 i64)) (list (pair i64 i64)))
     (if (fx>= span nspans)
-      (cons (reverse spans) offs)
+      (cons (reverse spans) (offs-vec->list ov (fx- nt 1) nil))
       (let* ((r (place-loop ts span base 0 nil))
              (end (car r))
              (size (align-up (fx- end base) 16384)))
-        (layout-spans ts (fx+ span 1) nspans (fx+ base size) (cons (cons base size) spans) (merge-offs offs (cdr r))))))
+        (layout-spans-vec ts (fx+ span 1) nspans (fx+ base size)
+                          (cons (cons base size) spans) (scatter-offs ov (cdr r)) nt))))
 
   ;; Place the tensors of one span from cursor, walking every tensor; returns (end . ((index . (qoff . soff)) ...)).
   (def- place-loop ((ts (list AmpkTensor)) (span i64) (cursor i64) (i i64) (acc (list (pair i64 (pair i64 i64)))))
@@ -247,16 +256,22 @@
                 (end (if (fx= sc 0) qend (fx+ sc (len (ampktensor-scale t0))))))
            (place-loop (cdr ts) span end (fx+ i 1) (cons (cons i (cons q sc)) acc))))))
 
-  ;; Add one span's placements to the index-ordered list of (qoff . soff).
-  (def- merge-offs ((offs (list (pair i64 i64))) (placed (list (pair i64 (pair i64 i64))))) -> (list (pair i64 i64))
-    (if (null placed) offs (merge-offs (set-nth offs (car (car placed)) (cdr (car placed))) (cdr placed))))
+  ;; Scatters one span's (index . (qoff . soff)) placements into interleaved i64-vec ov in O(|placed|).
+  (def- scatter-offs ((ov !i64-vec) (placed (list (pair i64 (pair i64 i64))))) -> !i64-vec
+    (if (null placed)
+      ov
+      (let* ((e (car placed))
+             (base (fxshl (car e) 1))
+             (p (cdr e))
+             ((ov1 !i64-vec) (i64-vec-set ov base (car p))))
+        (scatter-offs (i64-vec-set ov1 (fx+ base 1) (cdr p)) (cdr placed)))))
 
-  ;; The list with element i replaced (extending it with (0 . 0) as needed).
-  (def- set-nth ((xs (list (pair i64 i64))) (i i64) (v (pair i64 i64))) -> (list (pair i64 i64))
-    (cond
-      ((fx= i 0) (cons v (if (null xs) nil (cdr xs))))
-      ((null xs) (cons (cons 0 0) (set-nth nil (fx- i 1) v)))
-      (t (cons (car xs) (set-nth (cdr xs) (fx- i 1) v)))))
+  ;; Materializes interleaved (qoff, soff) i64-vec into index-ordered (qoff . soff) pairs in O(N), O(1) stack.
+  (def- offs-vec->list ((ov i64-vec) (i i64) (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
+    (if (fx< i 0)
+      acc
+      (let ((base (fxshl i 1)))
+        (offs-vec->list ov (fx- i 1) (cons (cons (i64-vec-ref ov base) (i64-vec-ref ov (fx+ base 1))) acc)))))
 
   ;; The number of spans: one more than the largest span index.
   (def- span-count ((ts (list AmpkTensor)) (acc i64)) -> i64
@@ -272,13 +287,35 @@
              (p2 (if (fx= (cdr o) 0) p1 (cons (cons (cdr o) (ampktensor-scale t0)) p1))))
         (weights-bytes (cdr ts) (cdr offs) p2 total))))
 
-  ;; Pieces sorted by offset (insertion sort; tests place few tensors).
+  ;; Sorts pieces by offset in O(N log N) time and O(1) Wasm32 stack via bottom-up iterative merge sort.
   (def- sort-pieces ((ps (list (pair i64 str)))) -> (list (pair i64 str))
-    (if (null ps) nil (insert-piece (car ps) (sort-pieces (cdr ps)))))
+    (if (null ps) nil (merge-piece-runs (wrap-piece-runs ps nil))))
 
-  ;; Insert one piece in offset order.
-  (def- insert-piece ((p (pair i64 str)) (ps (list (pair i64 str)))) -> (list (pair i64 str))
-    (cond ((null ps) (list p)) ((fx<= (car p) (car (car ps))) (cons p ps)) (t (cons (car ps) (insert-piece p (cdr ps))))))
+  ;; Wraps each piece into a singleton sorted run in O(N), O(1) stack.
+  (def- wrap-piece-runs ((ps (list (pair i64 str))) (acc (list (list (pair i64 str)))))
+    -> (list (list (pair i64 str)))
+    (if (null ps) (reverse acc) (wrap-piece-runs (cdr ps) (cons (list (car ps)) acc))))
+
+  ;; Merges two offset-sorted piece lists into one sorted list in O(|a|+|b|), O(1) stack.
+  (def- merge-two-pieces ((a (list (pair i64 str))) (b (list (pair i64 str)))
+                          (acc (list (pair i64 str)))) -> (list (pair i64 str))
+    (cond
+      ((null a) (append (reverse acc) b))
+      ((null b) (append (reverse acc) a))
+      ((fx<= (car (car a)) (car (car b))) (merge-two-pieces (cdr a) b (cons (car a) acc)))
+      (t (merge-two-pieces a (cdr b) (cons (car b) acc)))))
+
+  ;; Merges adjacent pairs of sorted runs in one tail-recursive pass.
+  (def- merge-piece-pass ((runs (list (list (pair i64 str)))) (acc (list (list (pair i64 str)))))
+    -> (list (list (pair i64 str)))
+    (cond
+      ((null runs) (reverse acc))
+      ((null (cdr runs)) (reverse (cons (car runs) acc)))
+      (t (merge-piece-pass (cdr (cdr runs)) (cons (merge-two-pieces (car runs) (car (cdr runs)) nil) acc)))))
+
+  ;; Repeatedly halves the run list until one fully sorted piece list remains.
+  (def- merge-piece-runs ((runs (list (list (pair i64 str))))) -> (list (pair i64 str))
+    (if (null (cdr runs)) (car runs) (merge-piece-runs (merge-piece-pass runs nil))))
 
   ;; Concatenate the pieces with zero gaps, padded to total bytes.
   (def- fill-pieces ((ps (list (pair i64 str))) (at i64) (total i64) (acc (list str))) -> str

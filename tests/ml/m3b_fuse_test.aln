@@ -804,6 +804,34 @@
 ;; Entry point
 ;; ---------------------------------------------------------------------------
 
+;; Builds a depth-n doubling concat DAG where c_i = concat([c_{i-1}, c_{i-1}], 0).
+(def build-doubling-concat-nodes ((i i64) (n i64) (acc (list gr/MlNode))) -> (list gr/MlNode)
+  (if (fx> i n)
+    (reverse acc)
+    (let* ((sh (list (fxshl 1 i)))
+           (nd (gr/make-mlnode i i 0 'op 'concat 'f32 sh (list 1) 0 (list (fx- i 1) (fx- i 1)) (list 0) nil)))
+      (build-doubling-concat-nodes (fx+ i 1) n (cons nd acc)))))
+
+;; Verifies fuse-graph caps nested concat flattening (no O(2^N) blowup) and rejects 61-bit shape-multiply wraps.
+(def test-hostile-concat-and-wrap! () -> bool !io
+  (let* ((p0 (gr/make-mlnode 0 0 0 'input 'input 'f32 (list 1) (list 1) 0 nil nil nil))
+         (cg (gr/make-mlgraph "doubling_concat" 1 nil (cons p0 (build-doubling-concat-nodes 1 24 nil)) (list 24) nil "dc"))
+         (t0 (sys-time-ns))
+         (cplan (assert-ok "doubling-concat fuse-graph" (fu/fuse-graph cg)))
+         (cplan-cu (assert-ok "doubling-concat fuse-graph-cuda" (fu/fuse-graph-cuda cg nil)))
+         (elapsed-ms (fx/ (fx- (sys-time-ns) t0) 1000000))
+         (w0 (gr/make-mlnode 0 1 0 'input 'input 'f32 (list 2147483649 1073741824) (list 1073741824 1) 0 nil nil nil))
+         (w1 (gr/make-mlnode 1 2 0 'op 'relu 'f32 (list 2147483649 1073741824) (list 1073741824 1) 0 (list 0) nil nil))
+         (w2 (gr/make-mlnode 2 3 0 'op 'neg 'f32 (list 2147483649 1073741824) (list 1073741824 1) 0 (list 1) nil nil))
+         (wg (gr/make-mlgraph "wrap61" 1 nil (list w0 w1 w2) (list 2) nil "w61"))
+         (wplan (assert-ok "wrap61 fuse-graph" (fu/fuse-graph wg))))
+    (assert-true "doubling-concat bounded flatten" (fx> (length (fu/fusedplan-steps cplan)) 0))
+    (assert-true "doubling-concat-cuda bounded flatten" (fx> (length (fu/fusedplan-steps cplan-cu)) 0))
+    (assert-true "doubling-concat finishes fast" (fx< elapsed-ms 2000))
+    (assert-eq "61-bit wrapped shape produces 0 fused kernels" 0 (length (fu/fusedplan-fused-kernels wplan)))
+    (print "  [OK] Bounded concat flattening (24-level doubling DAG) & 61-bit shape-multiply guard")
+    t))
+
 ;; Runs the complete M3b hard-gate test suite and returns 0 on success.
 (def main () -> i64 (!io !fs !fs-ro !net !exec !try !dyn)
   (let* ((ptxas-bin (find-ptxas))
@@ -813,6 +841,7 @@
          (tr (xa-try (lambda ()
                        (test-gate1-capture-and-opt! sess)
                        (test-deep-topo-sort!)
+                       (test-hostile-concat-and-wrap!)
                        (test-gate2-fused-kernels! sess ptxas-bin tmpdir)
                        (test-gate3-speedup! sess)
                        (let ((active (get-active-handles! sess)))

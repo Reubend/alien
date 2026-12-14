@@ -289,6 +289,15 @@
                (bpe-encode-all late-tok texts nil))
     (assert-eq "duplicate-rank map matches reference" (ref-encode-all dup-tok texts nil)
                (bpe-encode-all dup-tok texts nil))
+    ;; Exponential doubling merge pairs must be rejected cleanly by the 4096-byte token cap before OOM.
+    (let* ((mk-dbl (lambda ((self any) (i i64) (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
+                     (if (fx>= i 20)
+                       (reverse acc)
+                       (let ((id (if (fx= i 0) 65 (fx+ 255 i))))
+                         (funcall self self (fx+ i 1) (cons (cons id id) acc))))))
+           (dbl-ms (funcall mk-dbl mk-dbl 0 nil)))
+      (assert-throws "doubling merges rejected by byte cap" "exceeds maximum byte length"
+                     (xa-try (lambda () (bpe/bpe-make-byte-tokenizer-with-specials dbl-ms nil)))))
     ;; Hand-built maps with ranks overflowing 61-bit token IDs must error cleanly on both bucket and fallback paths.
     (let* ((ovf (put (map) (cons 65 66) 1152921504606846975))
            (ovf-tok (bpe/make-bpetokenizer (bpe/bpetokenizer-vocab base) (bpe/bpetokenizer-inv-vocab base) ovf 256 256))

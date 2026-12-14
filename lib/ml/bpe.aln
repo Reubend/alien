@@ -34,9 +34,10 @@
       (let ((bs (bytes-byte b)))
         (init-byte-vocab-loop (fx+ b 1) (put vocab bs b) (put inv b bs)))))
 
-  ;; Applies ordered merge pairs (a . b) assigning token ID 256 + rank and recording rank.
+  ;; Applies ordered merge pairs (a . b) assigning token ID 256 + rank and enforcing token/vocab byte caps.
   (def- apply-merges-init-loop ((pairs (list (pair i64 i64)))
                                 (rank i64)
+                                (total-bytes i64)
                                 (vocab (map str i64))
                                 (inv (map i64 str))
                                 (merges-map (map (pair i64 i64) i64)))
@@ -54,11 +55,16 @@
                        (str a) " . " (str b) ")")))
           ((has merges-map p)
            (error (cat "bpe: duplicate merge pair (" (str a) " . " (str b) ")")))
+          ((fx> (fx+ (len sa) (len sb)) 4096)
+           (error "bpe: merged token exceeds maximum byte length (4096)"))
+          ((fx> (fx+ total-bytes (fx+ (len sa) (len sb))) 33554432)
+           (error "bpe: vocabulary exceeds maximum total byte budget (33554432)"))
           (t
            (let* ((new-id (fx+ 256 rank))
                   (merged-bytes (cat sa sb)))
              (apply-merges-init-loop (cdr pairs)
                                      (fx+ rank 1)
+                                     (fx+ total-bytes (len merged-bytes))
                                      (put vocab merged-bytes new-id)
                                      (put inv new-id merged-bytes)
                                      (put merges-map p rank))))))))
@@ -522,7 +528,7 @@
   (def bpe-make-byte-tokenizer-with-specials ((merges (list (pair i64 i64)))
                                               (specials (list str))) -> BpeTokenizer
     (let* ((base (init-byte-vocab-loop 0 (map) (map)))
-           (after-merges (apply-merges-init-loop merges 0 (car base) (cdr base) (map)))
+           (after-merges (apply-merges-init-loop merges 0 256 (car base) (cdr base) (map)))
            (v1 (car after-merges))
            (inv1 (car (cdr after-merges)))
            (mmap (car (cdr (cdr after-merges))))

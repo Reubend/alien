@@ -128,11 +128,13 @@
       (car xs)
       (last-i64 (cdr xs))))
 
-  ;; Tail-recursive product of all elements in an i64 list.
+  ;; Tail-recursive overflow-safe product of non-negative i64 dims (-1 on negative or > 61-bit fixnum).
   (def- prod-i64-loop ((xs (list i64)) (acc i64)) -> i64
     (if (null xs)
       acc
-      (prod-i64-loop (cdr xs) (fx* acc (car xs)))))
+      (let ((d (car xs)))
+        (if (or (fx< d 0) (and (fx> d 0) (fx> acc (fx/ 1152921504606846975 d))))
+          -1 (prod-i64-loop (cdr xs) (fx* acc d))))))
 
   ;; Returns the product of all elements in an i64 list.
   (def- prod-i64 ((xs (list i64))) -> i64
@@ -1795,21 +1797,22 @@
   (def- rev-push-idxs ((xs (list i64)) (acc (list i64))) -> (list i64)
     (if (null xs) acc (rev-push-idxs (cdr xs) (cons (car xs) acc))))
 
-  ;; Flattens nested same-axis, same-dtype concat inputs and drops zero-numel operands.
+  ;; Flattens nested same-axis, same-dtype concat inputs up to cap operands, returning nil on overflow.
   (def- flatten-concat-ins ((idxs (list i64)) (nv vec) (rmap any) (dt sym) (ax i64)
-                            (acc (list i64))) -> (list i64)
-    (if (null idxs)
-      (rev-any acc nil)
-      (let* ((k (car idxs))
-             (src (get-or rmap k (n-get nv k))))
-        (cond
-          ((and (eq (gr/mlnode-kind src) 'op) (eq (gr/mlnode-op src) 'concat)
-                (eq (gr/mlnode-dtype src) dt) (fx= (concat-norm-axis src) ax))
-           (flatten-concat-ins (cdr idxs) nv rmap dt ax
-                               (rev-push-idxs (gr/mlnode-input-idxs src) acc)))
-          ((fx> (sh/shape-numel (gr/mlnode-shape src)) 0)
-           (flatten-concat-ins (cdr idxs) nv rmap dt ax (cons k acc)))
-          (t (flatten-concat-ins (cdr idxs) nv rmap dt ax acc))))))
+                            (cap i64) (cnt i64) (acc (list i64))) -> (list i64)
+    (cond
+      ((fx> cnt cap) nil)
+      ((null idxs) (rev-any acc nil))
+      (t (let* ((k (car idxs)) (src (get-or rmap k (n-get nv k))))
+           (cond
+             ((and (eq (gr/mlnode-kind src) 'op) (eq (gr/mlnode-op src) 'concat)
+                   (eq (gr/mlnode-dtype src) dt) (fx= (concat-norm-axis src) ax))
+              (let* ((sins (gr/mlnode-input-idxs src)) (ncnt (fx+ cnt (length sins))))
+                (if (fx> ncnt cap) nil
+                  (flatten-concat-ins (cdr idxs) nv rmap dt ax cap ncnt (rev-push-idxs sins acc)))))
+             ((fx> (prod-i64 (gr/mlnode-shape src)) 0)
+              (flatten-concat-ins (cdr idxs) nv rmap dt ax cap (fx+ cnt 1) (cons k acc)))
+             (t (flatten-concat-ins (cdr idxs) nv rmap dt ax cap cnt acc)))))))
 
   ;; Returns the aliased source idx when n is a shape/dtype-preserving identity copy or concat, else -1.
   (def- identity-copy-src ((n gr/MlNode) (ins (list i64)) (nv vec) (rmap any)) -> i64
@@ -1846,9 +1849,11 @@
              (idx (gr/mlnode-idx n))
              (ins0 (remap-alias-idxs (gr/mlnode-input-idxs n) amap nil))
              (ins1 (if (and (eq (gr/mlnode-kind n) 'op) (eq (gr/mlnode-op n) 'concat))
-                     (let ((flat (flatten-concat-ins ins0 nv rmap (gr/mlnode-dtype n) (concat-norm-axis n) nil)))
-                       (if (or (null flat) (and cuda-p (fx> (length flat) 8) (fx<= (length ins0) 8)))
-                         ins0 flat))
+                     (let* ((n0 (length ins0))
+                            (base-cap (if (fx> n0 256) n0 256))
+                            (cap (if (and cuda-p (fx<= n0 8)) 8 base-cap))
+                            (flat (flatten-concat-ins ins0 nv rmap (gr/mlnode-dtype n) (concat-norm-axis n) cap 0 nil)))
+                       (if (null flat) ins0 flat))
                      ins0))
              (id-src (identity-copy-src n ins1 nv rmap))
              (n2 (gr/make-mlnode idx (gr/mlnode-id-lo n) (gr/mlnode-id-hi n) (gr/mlnode-kind n)

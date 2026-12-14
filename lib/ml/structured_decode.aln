@@ -750,7 +750,7 @@
 
   ;; Byte walk loop for sd-dfa-step-bytes.
   (def- dfa-step-go ((trans i64-vec) (s i64) (raw str) (i i64) (n i64)) -> i64
-    (cond ((fx< s 0) -1)
+    (cond ((or (fx< s 0) (fx>= s (fxshr (i64-vec-len trans) 8))) -1)
           ((fx>= i n) s)
           (t (dfa-step-go trans (i64-vec-ref trans (fx+ (fx* s 256) (byte raw i))) raw (fx+ i 1) n))))
 
@@ -1278,16 +1278,16 @@
   (def- scan-added-tokens ((txt str) (i i64) (mx i64) (eos (list i64))) -> (list any)
     (let ((p (string-find txt "\"id\":" i)))
       (if (fx< p 0) (list mx (reverse eos))
-        (let* ((ir (jint txt (jskip txt (fx+ p 5) (len txt)) (len txt) 0 nil)) (id (nth 0 ir)))
+        (let* ((ir (jint txt (jskip txt (fx+ p 5) (len txt)) (len txt) 0 nil)) (id (nth 0 ir)) (base (nth 1 ir)))
           (if (fx< id 0) (list -1 nil)
-            (let* ((cp (string-find txt "\"content\":" (nth 1 ir)))
-                   (is-eos (and (fx>= cp 0) (fx< cp (fx+ (nth 1 ir) 80))
-                                (let ((c0 (jskip txt (fx+ cp 10) (len txt))))
+            (let* ((cp-rel (string-find (sub txt base (imin (len txt) (fx+ base 90))) "\"content\":" 0))
+                   (is-eos (and (fx>= cp-rel 0) (fx< cp-rel 80)
+                                (let ((c0 (jskip txt (fx+ base (fx+ cp-rel 10)) (len txt))))
                                   (if (and (fx< c0 (len txt)) (fx= (byte txt c0) 34))
                                     (let ((cs (nth 0 (scan-jstr txt (fx+ c0 1) (len txt) nil))))
                                       (or (equal cs "<|eot_id|>") (equal cs "<|end_of_text|>")))
                                     nil)))))
-              (scan-added-tokens txt (nth 1 ir) (imax mx id) (if is-eos (cons id eos) eos))))))))
+              (scan-added-tokens txt base (imax mx id) (if is-eos (cons id eos) eos))))))))
 
   ;; Returns t iff every byte of raw is printable ASCII excluding '"' (34) and '\' (92).
   (def- pure-json-str-p ((raw str)) -> bool

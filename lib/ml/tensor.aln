@@ -1433,17 +1433,17 @@
       (let* ((dst2 (concat-inputs-loop pvs lens o inner dst)))
         (concat-outer-loop pvs lens (fx+ o 1) outer inner dst2))))
 
-  ;; Extracts contiguous pvecs for a list of realized pure Tensors.
-  (def- collect-pvecs ((ts (list Tensor))) -> (list any)
+  ;; Tail-recursively extracts contiguous pvecs for a list of realized pure Tensors (O(1) Wasm32 stack).
+  (def- collect-pvecs-loop ((ts (list Tensor)) (acc (list any))) -> (list any)
     (if (null ts)
-      '()
-      (cons (ensure-pure-contiguous-vec (car ts)) (collect-pvecs (cdr ts)))))
+      (reverse acc)
+      (collect-pvecs-loop (cdr ts) (cons (ensure-pure-contiguous-vec (car ts)) acc))))
 
-  ;; Extracts the size of dimension ax for each Tensor in a list.
-  (def- collect-axis-lens ((ts (list Tensor)) (ax i64)) -> (list i64)
+  ;; Tail-recursively extracts the size of dimension ax for each Tensor in a list (O(1) Wasm32 stack).
+  (def- collect-axis-lens-loop ((ts (list Tensor)) (ax i64) (acc (list i64))) -> (list i64)
     (if (null ts)
-      '()
-      (cons (list-nth-i64 (tensor-shape (car ts)) ax) (collect-axis-lens (cdr ts) ax))))
+      (reverse acc)
+      (collect-axis-lens-loop (cdr ts) ax (cons (list-nth-i64 (tensor-shape (car ts)) ax) acc))))
 
   ;; Evaluates concat along axis for a non-empty list of realized pure Tensors.
   (def- eval-concat ((inputs (list Tensor)) (axis i64)) -> any
@@ -1453,8 +1453,8 @@
            (info (unwrap-shape-res "eval-concat" (sh/shape-reduce first-sh ax nil)))
            (outer (car (cdr (cdr info))))
            (inner (car (cdr (cdr (cdr (cdr info))))))
-           (pvs (collect-pvecs inputs))
-           (lens (collect-axis-lens inputs ax)))
+           (pvs (collect-pvecs-loop inputs nil))
+           (lens (collect-axis-lens-loop inputs ax nil)))
       (concat-outer-loop pvs lens 0 outer inner (pvec-empty))))
 
   ;; Builds an (s, s) causal tril-mask pvec with -inf above diagonal and 0.0 on/below.
