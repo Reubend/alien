@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 173 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1233,7 +1233,7 @@ fn xa_air_r19sb_pidx_l(ps: Val, tgt: String, vb_p: Val, j: i64) -> Val {
 }
 
 /// Extract `i64` var compared against `S` corresponding to edge argument `a-op` (either `a-op` itself if `i64`,
-/// or `w` if `a-op = (l.fix.word w)` when `vb-p`!).
+/// or `w` if `a-op = (l.fix.word w)` with explicit `(attr tag0 t)` when `vb-p`!).
 // local
 fn xa_air_r19sb_edge_vnm(a_op: Val, vb_p: Val, def_m: Val) -> Val {
     if (!(al_eq(xa_air_v_op_tag(a_op), sym("var")))) {
@@ -1245,7 +1245,7 @@ fn xa_air_r19sb_edge_vnm(a_op: Val, vb_p: Val, def_m: Val) -> Val {
         } else {
             let ins = def_m.get(vn);
             if ((!ins.is_none()) &&
-                (xa_air_inst_op(ins).to_string() == "l.fix.word") &&
+                al_truthy(&(xa_air_opt_r16_fixword_tag0_p(ins))) &&
                 pairp(xa_air_inst_args(ins)) &&
                 al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins))), sym("var"))) {
                 xa_air_v_op_arg1(head(xa_air_inst_args(ins)))
@@ -1404,6 +1404,34 @@ fn xa_air_r19sb_no_gdom_p(gs: Val, b: i64, ebid: i64, idom: Val, nb: i64) -> boo
     }
 }
 
+/// True when `H`'s parameter facts remain sound once sentinel `v == S` enters `H` (forbids facts on `ps[pidx]`
+/// other than `fix` for `vb-p`, and forbids `(range ...)` facts on any other parameter of `H`).
+// local
+fn xa_air_r19sb_ps_safe_p(ps: Val, j: i64, pidx: i64, vb_p: Val) -> bool {
+    if ps.is_none() {
+        true
+    } else {
+        let fs = xa_air_v_param_facts(head(ps));
+        if al_truthy(&(if (j == pidx) {
+            if fs.is_none() {
+                true
+            } else {
+                if al_truthy(&(vb_p)) {
+                    (tail(fs).is_none() && (head(fs).to_string() == "fix"))
+                } else {
+                    None
+                }
+            }
+        } else {
+            (!(al_truthy(&(xa_air_v_has_fact_p(fs, "range")))))
+        })) {
+            xa_air_r19sb_ps_safe_p(tail(ps), al_wrap((j + 1)), pidx, vb_p)
+        } else {
+            None
+        }
+    }
+}
+
 /// Try sentinel-fused BCE on non-entry multi-pred block `b > 0` (`block 0` receives external caller args!).
 // local
 fn xa_air_r19sb_try_hdr(b: i64, blks: Vec<Val>, nb: i64, preds_m: Val, vt: Val, bi: Val, def_m: Val, nn_m: Val, idom: Val, it: Val, seq: i64) -> Val {
@@ -1467,6 +1495,7 @@ fn xa_air_r19sb_try_hdr(b: i64, blks: Vec<Val>, nb: i64, preds_m: Val, vt: Val, 
                 };
                 if (ar.is_none() ||
                     ebid.is_none() ||
+                    (!(al_truthy(&(xa_air_r19sb_ps_safe_p(ps, 0, pidx, vb_p))))) ||
                     (!(al_truthy(&(xa_air_r19sb_no_gdom_p(nth(2, ar), b, ebid, idom, nb))))) ||
                     (!(al_truthy(&(xa_air_r19sb_maybes_ok_p(nth(3, ar), nth(0, ar), nn_m, idom, nb))))) ||
                     (!(al_truthy(&(xa_air_r19sb_ops_sdom_p(xa_air_v_op_arg2(nth(1, ar)), b, vt, idom, nb)))))) {
@@ -1589,6 +1618,21 @@ fn xa_air_r19ll_rets_loop(cblks: Vec<Val>, b: i64, nb: i64, cvaltbl: Val, p0nm: 
     }
 }
 
+/// True when every incoming edge to callee block 0 passes param 0 (`p0nm`) unchanged.
+// local
+fn xa_air_r19ll_p0_edges_self_p(eds: Val, p0nm: String) -> bool {
+    if eds.is_none() {
+        true
+    } else {
+        let op = tail(head(eds));
+        if (al_eq(xa_air_v_op_tag(op), sym("var")) && (xa_air_v_op_arg1(op) == p0nm)) {
+            xa_air_r19ll_p0_edges_self_p(tail(eds), p0nm)
+        } else {
+            None
+        }
+    }
+}
+
 pub fn xa_air_r19ll_rets_cover_p(cfn: Val, cblks: Vec<Val>, cargs: Val, caller_vt: Val, caller_blks: Val, need_facts: Val) -> bool {
     if need_facts.is_none() {
         true
@@ -1598,6 +1642,7 @@ pub fn xa_air_r19ll_rets_cover_p(cfn: Val, cblks: Vec<Val>, cargs: Val, caller_v
         let p0nm = (if pairp(cps) { xa_air_v_param_name(head(cps)) } else { "" });
         let a0_lk = if (pairp(cargs) &&
                 (p0nm.len() > 0) &&
+                al_truthy(&(xa_air_r19ll_p0_edges_self_p(xa_air_uiv_in_edges(cblks, 0, cnb, xa_air_blk_name(cblks[0]).to_string(), 0, None), p0nm))) &&
                 al_truthy(&(xa_air_r18lp_hdr_safe_p_ex(cfn, cblks, cnb, HashMap::new(), true)))) {
             xa_air_r19ll_lk_facts(xa_air_opt_ll_arg_facts(head(cargs), caller_vt, caller_blks), None)
         } else {
@@ -2318,6 +2363,8 @@ fn xa_air_r19ve_ops_no_forb_p(ops: Val, forb_vars: Val) -> bool {
             }
         } else if al_eq(tg, sym("blk-ref")) {
             xa_air_r19ve_ops_no_forb_p(xa_append_fast(xa_air_v_op_arg2(a), tail(ops)), forb_vars)
+        } else if al_eq(tg, sym("sw-arm")) {
+            xa_air_r19ve_ops_no_forb_p(cons(nth(2, a), tail(ops)), forb_vars)
         } else {
             xa_air_r19ve_ops_no_forb_p(tail(ops), forb_vars)
         }
@@ -3241,7 +3288,7 @@ fn xa_air_r19ve_emit(fn_: Val, blks: Vec<Val>, nb: i64, m: Val) -> Val {
                     vec![vec![sym("var"), "_r19v_x3"]],
                     None,
                     None,
-                    vec![cons("tag0", true)]
+                    vec![vec!["tag0", true]]
                 ),
                 cons(
                     xa_air_mk_inst(
@@ -3250,7 +3297,7 @@ fn xa_air_r19ve_emit(fn_: Val, blks: Vec<Val>, nb: i64, m: Val) -> Val {
                         vec![vec![sym("var"), "_r19v_x2"]],
                         None,
                         None,
-                        vec![cons("tag0", true)]
+                        vec![vec!["tag0", true]]
                     ),
                     cons(
                         xa_air_mk_inst(
@@ -3259,7 +3306,7 @@ fn xa_air_r19ve_emit(fn_: Val, blks: Vec<Val>, nb: i64, m: Val) -> Val {
                             vec![vec![sym("var"), "_r19v_x1"]],
                             None,
                             None,
-                            vec![cons("tag0", true)]
+                            vec![vec!["tag0", true]]
                         ),
                         a1
                     )

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 173 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1551,7 +1551,7 @@ func xaAirR19sbPidxL(ps any, tgt string, vbP any, j int64) any {
 }
 
 // Extract `i64` var compared against `S` corresponding to edge argument `a-op` (either `a-op` itself if `i64`,
-// or `w` if `a-op = (l.fix.word w)` when `vb-p`!).
+// or `w` if `a-op = (l.fix.word w)` with explicit `(attr tag0 t)` when `vb-p`!).
 // local
 func xaAirR19sbEdgeVnm(aOp any, vbP any, defM any) any {
 	if (!(alEq(xaAirVOpTag(aOp), alSym("var")))) {
@@ -1563,7 +1563,7 @@ func xaAirR19sbEdgeVnm(aOp any, vbP any, defM any) any {
 		} else {
 			ins := alGet(defM, vn)
 			if ((!(ins == nil)) &&
-				alEqual(alStr(xaAirInstOp(ins)), "l.fix.word") &&
+				alTruthy(xaAirOptR16FixwordTag0P(ins)) &&
 				pairp(xaAirInstArgs(ins)) &&
 				alEq(xaAirVOpTag(alHead(xaAirInstArgs(ins))), alSym("var"))) {
 				return xaAirVOpArg1(alHead(xaAirInstArgs(ins)))
@@ -1725,6 +1725,33 @@ func xaAirR19sbNoGdomP(gs any, b int64, ebid int64, idom any, nb int64) bool {
 	}
 }
 
+// True when `H`'s parameter facts remain sound once sentinel `v == S` enters `H` (forbids facts on `ps[pidx]`
+// other than `fix` for `vb-p`, and forbids `(range ...)` facts on any other parameter of `H`).
+// local
+func xaAirR19sbPsSafeP(ps any, j int64, pidx int64, vbP any) bool {
+	if (ps == nil) {
+		return true
+	} else {
+		fs := xaAirVParamFacts(alHead(ps))
+		if alTruthy(func() any {
+			if (j == pidx) {
+				return alOr(
+					(fs == nil),
+					func() any {
+						return alAnd(vbP, func() any { return ((alTail(fs) == nil) && alEqual(alStr(alHead(fs)), "fix")) })
+					},
+				)
+			} else {
+				return (!(alTruthy(xaAirVHasFactP(fs, "range"))))
+			}
+		}()) {
+			return xaAirR19sbPsSafeP(alTail(ps), alWrap((j + 1)), pidx, vbP)
+		} else {
+			panic("non-exhaustive")
+		}
+	}
+}
+
 // Try sentinel-fused BCE on non-entry multi-pred block `b > 0` (`block 0` receives external caller args!).
 // local
 func xaAirR19sbTryHdr(b int64, blks []any, nb int64, predsM any, vt any, bi any, defM any, nnM any, idom any, it any, seq int64) any {
@@ -1784,6 +1811,7 @@ func xaAirR19sbTryHdr(b int64, blks []any, nb int64, predsM any, vt any, bi any,
 				ebid := func() any { if ((!(ar == nil)) && alEq(xaAirVOpTag(nth(1, ar)), alSym("blk-ref"))) { return alGet(bi, alStr(xaAirVOpArg1(nth(1, ar)))) }; return nil }()
 				if ((ar == nil) ||
 					(ebid == nil) ||
+					(!(alTruthy(xaAirR19sbPsSafeP(ps, 0, pidx, vbP)))) ||
 					(!(alTruthy(xaAirR19sbNoGdomP(nth(2, ar), b, ebid, idom, nb)))) ||
 					(!(alTruthy(xaAirR19sbMaybesOkP(nth(3, ar), nth(0, ar), nnM, idom, nb)))) ||
 					(!(alTruthy(xaAirR19sbOpsSdomP(xaAirVOpArg2(nth(1, ar)), b, vt, idom, nb))))) {
@@ -1896,6 +1924,21 @@ func xaAirR19llRetsLoop(cblks []any, b int64, nb int64, cvaltbl any, p0nm string
 	}
 }
 
+// True when every incoming edge to callee block 0 passes param 0 (`p0nm`) unchanged.
+// local
+func xaAirR19llP0EdgesSelfP(eds any, p0nm string) bool {
+	if (eds == nil) {
+		return true
+	} else {
+		op := alTail(alHead(eds))
+		if (alEq(xaAirVOpTag(op), alSym("var")) && alEqual(xaAirVOpArg1(op), p0nm)) {
+			return xaAirR19llP0EdgesSelfP(alTail(eds), p0nm)
+		} else {
+			panic("non-exhaustive")
+		}
+	}
+}
+
 func xaAirR19llRetsCoverP(cfn any, cblks []any, cargs any, callerVt any, callerBlks any, needFacts any) bool {
 	if (needFacts == nil) {
 		return true
@@ -1906,6 +1949,10 @@ func xaAirR19llRetsCoverP(cfn any, cblks []any, cargs any, callerVt any, callerB
 		a0Lk := func() any {
 			if (pairp(cargs) &&
 				(alLen(p0nm) > 0) &&
+				alTruthy(xaAirR19llP0EdgesSelfP(
+					xaAirUivInEdges(cblks, 0, cnb, alStr(xaAirBlkName(alVecRef(cblks, 0))), 0, nil),
+					p0nm,
+				)) &&
 				alTruthy(xaAirR18lpHdrSafePEx(cfn, cblks, cnb, map[any]any{}, true))) {
 				return xaAirR19llLkFacts(xaAirOptLlArgFacts(alHead(cargs), callerVt, callerBlks), nil)
 			} else {
@@ -2595,6 +2642,8 @@ func xaAirR19veOpsNoForbP(ops any, forbVars any) bool {
 			}
 		} else if alEq(tg, alSym("blk-ref")) {
 			return xaAirR19veOpsNoForbP(xaAppendFast(xaAirVOpArg2(a), alTail(ops)), forbVars)
+		} else if alEq(tg, alSym("sw-arm")) {
+			return xaAirR19veOpsNoForbP(alCons(nth(2, a), alTail(ops)), forbVars)
 		} else {
 			return xaAirR19veOpsNoForbP(alTail(ops), forbVars)
 		}
@@ -3705,21 +3754,21 @@ func xaAirR19veEmit(fn any, blks []any, nb int64, m any) any {
 				[]any{[]any{alSym("var"), "_r19v_x3"}},
 				nil,
 				nil,
-				[]any{alCons("tag0", true)},
+				[]any{[]any{"tag0", true}},
 			), alCons(xaAirMkInst(
 				[]any{[]any{"_r19v_x2v", "val"}},
 				"l.fix.word",
 				[]any{[]any{alSym("var"), "_r19v_x2"}},
 				nil,
 				nil,
-				[]any{alCons("tag0", true)},
+				[]any{[]any{"tag0", true}},
 			), alCons(xaAirMkInst(
 				[]any{[]any{"_r19v_x1v", "val"}},
 				"l.fix.word",
 				[]any{[]any{alSym("var"), "_r19v_x1"}},
 				nil,
 				nil,
-				[]any{alCons("tag0", true)},
+				[]any{[]any{"tag0", true}},
 			), a1)))
 		} else {
 			return a1

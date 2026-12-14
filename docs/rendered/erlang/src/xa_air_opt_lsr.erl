@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 171 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 173 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1, xa_air_opt_no_sb2_fn/1, xa_air_opt_no_sb2_fns/2, xa_air_opt_no_sb2_mod/1, xa_air_r5_has_lh_p/3, xa_air_r5ub_ops_has_var/2, xa_air_r5_has_lenload_p/3, xa_air_r5_scan_flags/4, xa_air_r19_nn_bparams/8, xa_air_opt_r3_drop_dup_bce_fn/1, xa_air_r19ll_rets_cover_p/6, xa_air_opt_r19_sentinel_bce_fn/1, xa_air_opt_r19_simd_early_exit_fn/1, xa_air_r20_add_nn_map/2, xa_air_r20_add_nn_inbounds_p/8, xa_air_opt_r20_dup_disp_fn/1, xa_air_r20_rf_edge_rm/8, xa_air_r19_inl_pwf_text/1, xa_air_r19_verify_text/1, xa_air_opt_kd_drw/6, xa_air_opt_kd_rem_st/6, xa_air_opt_kd_umagic/4, xa_air_opt_kd_div_rw/3, xa_air_opt_kd_rem_selftest/0]).
 
@@ -1463,7 +1463,7 @@ xa_air_r19sb_pidx_l(Ps, Tgt, VbP, J) ->
     end.
 
 %% Extract `i64` var compared against `S` corresponding to edge argument `a-op` (either `a-op` itself if `i64`,
-%% or `w` if `a-op = (l.fix.word w)` when `vb-p`!).
+%% or `w` if `a-op = (l.fix.word w)` with explicit `(attr tag0 t)` when `vb-p`!).
 % local
 xa_air_r19sb_edge_vnm(AOp, VbP, DefM) ->
     case (not (xa_air_v_op_tag(AOp) =:= var)) of
@@ -1475,7 +1475,7 @@ xa_air_r19sb_edge_vnm(AOp, VbP, DefM) ->
                 false ->
                     Ins = maps:get(Vn, DefM, nil),
                     case ((not (Ins =:= nil orelse Ins =:= [])) andalso
-                        (al_str(xa_air_inst_op(Ins)) =:= "l.fix.word") andalso
+                        al_truthy(xa_air_opt_r16_fixword_tag0_p(Ins)) andalso
                         al_pairp(xa_air_inst_args(Ins)) andalso
                         (xa_air_v_op_tag(al_car(xa_air_inst_args(Ins))) =:= var)) of
                         true -> xa_air_v_op_arg1(al_car(xa_air_inst_args(Ins)));
@@ -1659,6 +1659,33 @@ xa_air_r19sb_no_gdom_p(Gs, B, Ebid, Idom, Nb) ->
             end
     end.
 
+%% True when `H`'s parameter facts remain sound once sentinel `v == S` enters `H` (forbids facts on `ps[pidx]`
+%% other than `fix` for `vb-p`, and forbids `(range ...)` facts on any other parameter of `H`).
+% local
+% -spec xa_air_r19sb_ps_safe_p(any(), integer(), integer(), any()) -> boolean().
+xa_air_r19sb_ps_safe_p(Ps, J, Pidx, VbP) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> true;
+        false ->
+            Fs = xa_air_v_param_facts(al_car(Ps)),
+            case al_truthy(case (J =:= Pidx) of
+                true ->
+                    case (Fs =:= nil orelse Fs =:= []) of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            case al_truthy(VbP) of
+                                true ->
+                                    (al_null(al_cdr(Fs)) andalso (al_str(al_car(Fs)) =:= "fix"));
+                                false -> nil
+                            end
+                    end;
+                false -> (not al_truthy(xa_air_v_has_fact_p(Fs, "range")))
+            end) of
+                true -> xa_air_r19sb_ps_safe_p(al_cdr(Ps), al_wrap((J + 1)), Pidx, VbP);
+                false -> nil
+            end
+    end.
+
 %% Try sentinel-fused BCE on non-entry multi-pred block `b > 0` (`block 0` receives external caller args!).
 % local
 % -spec xa_air_r19sb_try_hdr(integer(), list(), integer(), any(), any(), any(), any(), any(), any(), any(), integer()) -> any().
@@ -1722,6 +1749,7 @@ xa_air_r19sb_try_hdr(B, Blks, Nb, PredsM, Vt, Bi, DefM, NnM, Idom, It, Seq) ->
                             end,
                             case ((Ar =:= nil orelse Ar =:= []) orelse
                                 (Ebid =:= nil orelse Ebid =:= []) orelse
+                                (not al_truthy(xa_air_r19sb_ps_safe_p(Ps, 0, Pidx, VbP))) orelse
                                 (not al_truthy(xa_air_r19sb_no_gdom_p(al_nth(2, Ar), B, Ebid, Idom, Nb))) orelse
                                 (not al_truthy(xa_air_r19sb_maybes_ok_p(al_nth(3, Ar), al_nth(0, Ar), NnM, Idom, Nb))) orelse
                                 (not al_truthy(xa_air_r19sb_ops_sdom_p(xa_air_v_op_arg2(al_nth(1, Ar)), B, Vt, Idom, Nb)))) of
@@ -1831,6 +1859,20 @@ xa_air_r19ll_rets_loop(Cblks, B, Nb, Cvaltbl, P0nm, A0Lk, NeedFacts) ->
             end
     end.
 
+%% True when every incoming edge to callee block 0 passes param 0 (`p0nm`) unchanged.
+% local
+% -spec xa_air_r19ll_p0_edges_self_p(any(), string()) -> boolean().
+xa_air_r19ll_p0_edges_self_p(Eds, P0nm) ->
+    case (Eds =:= nil orelse Eds =:= []) of
+        true -> true;
+        false ->
+            Op = al_cdr(al_car(Eds)),
+            case ((xa_air_v_op_tag(Op) =:= var) andalso (xa_air_v_op_arg1(Op) =:= P0nm)) of
+                true -> xa_air_r19ll_p0_edges_self_p(al_cdr(Eds), P0nm);
+                false -> nil
+            end
+    end.
+
 % -spec xa_air_r19ll_rets_cover_p(any(), list(), any(), any(), any(), any()) -> boolean().
 xa_air_r19ll_rets_cover_p(Cfn, Cblks, Cargs, CallerVt, CallerBlks, NeedFacts) ->
     case (NeedFacts =:= nil orelse NeedFacts =:= []) of
@@ -1844,6 +1886,10 @@ xa_air_r19ll_rets_cover_p(Cfn, Cblks, Cargs, CallerVt, CallerBlks, NeedFacts) ->
             end,
             A0Lk = case ((is_list(Cargs) andalso Cargs =/= []) andalso
                 (al_len(P0nm) > 0) andalso
+                al_truthy(xa_air_r19ll_p0_edges_self_p(
+                    xa_air_uiv_in_edges(Cblks, 0, Cnb, al_str(xa_air_blk_name(al_at(Cblks, 0))), 0, nil),
+                    P0nm
+                )) andalso
                 al_truthy(xa_air_r18lp_hdr_safe_p_ex(Cfn, Cblks, Cnb, #{}, true))) of
                 true -> xa_air_r19ll_lk_facts(xa_air_opt_ll_arg_facts(al_car(Cargs), CallerVt, CallerBlks), nil);
                 false -> nil
@@ -2580,7 +2626,10 @@ xa_air_r19ve_ops_no_forb_p(Ops, ForbVars) ->
                 end;
                 false -> case (Tg =:= 'blk-ref') of
                     true -> xa_air_r19ve_ops_no_forb_p(xa_append_fast(xa_air_v_op_arg2(A), al_cdr(Ops)), ForbVars);
-                    false -> xa_air_r19ve_ops_no_forb_p(al_cdr(Ops), ForbVars)
+                    false -> case (Tg =:= 'sw-arm') of
+                        true -> xa_air_r19ve_ops_no_forb_p(al_cons(al_nth(2, A), al_cdr(Ops)), ForbVars);
+                        false -> xa_air_r19ve_ops_no_forb_p(al_cdr(Ops), ForbVars)
+                    end
                 end
             end
     end.
@@ -3514,21 +3563,21 @@ xa_air_r19ve_emit(Fn, Blks, Nb, M) ->
     [[var, "_r19v_x3"]],
     nil,
     nil,
-    [al_cons("tag0", true)]
+    [["tag0", true]]
 ) | [xa_air_mk_inst(
     [["_r19v_x2v", "val"]],
     "l.fix.word",
     [[var, "_r19v_x2"]],
     nil,
     nil,
-    [al_cons("tag0", true)]
+    [["tag0", true]]
 ) | al_cons(xa_air_mk_inst(
     [["_r19v_x1v", "val"]],
     "l.fix.word",
     [[var, "_r19v_x1"]],
     nil,
     nil,
-    [al_cons("tag0", true)]
+    [["tag0", true]]
 ), A1)]];
             false -> A1
         end

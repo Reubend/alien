@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 173 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1275,7 +1275,7 @@ function xaAirR19sbPidxL(ps: unknown, tgt: string, vbP: unknown, j: bigint): unk
 
 /**
  * Extract `i64` var compared against `S` corresponding to edge argument `a-op` (either `a-op` itself if `i64`,
- * or `w` if `a-op = (l.fix.word w)` when `vb-p`!).
+ * or `w` if `a-op = (l.fix.word w)` with explicit `(attr tag0 t)` when `vb-p`!).
  */
 // local
 function xaAirR19sbEdgeVnm(aOp: unknown, vbP: unknown, defM: unknown): unknown {
@@ -1288,7 +1288,7 @@ function xaAirR19sbEdgeVnm(aOp: unknown, vbP: unknown, defM: unknown): unknown {
     } else {
       const ins = (defM.get(vn) ?? null);
       if (((!(ins === null)) &&
-        al_equal(al_str(xaAirInstOp(ins)), "l.fix.word") &&
+        al_truthy(xaAirOptR16FixwordTag0P(ins)) &&
         pairp(xaAirInstArgs(ins)) &&
         al_eq(xaAirVOpTag(head(xaAirInstArgs(ins))), sym("var")))) {
         return xaAirVOpArg1(head(xaAirInstArgs(ins)));
@@ -1450,6 +1450,32 @@ function xaAirR19sbNoGdomP(gs: unknown, b: bigint, ebid: bigint, idom: unknown, 
   }
 }
 
+/**
+ * True when `H`'s parameter facts remain sound once sentinel `v == S` enters `H` (forbids facts on `ps[pidx]`
+ * other than `fix` for `vb-p`, and forbids `(range ...)` facts on any other parameter of `H`).
+ */
+// local
+function xaAirR19sbPsSafeP(ps: unknown, j: bigint, pidx: bigint, vbP: unknown): boolean {
+  if ((ps === null)) {
+    return true;
+  } else {
+    const fs = xaAirVParamFacts(head(ps));
+    if (al_truthy((
+      (j === pidx)
+        ? (
+          (fs === null)
+            ? true
+            : (al_truthy(vbP) ? (al_bool((tail(fs) === null)) && al_equal(al_str(head(fs)), "fix")) : null)
+        )
+        : al_bool((!(al_truthy(xaAirVHasFactP(fs, "range")))))
+    ))) {
+      return xaAirR19sbPsSafeP(tail(ps), al_wrap((j + 1n)), pidx, vbP);
+    } else {
+      return null;
+    }
+  }
+}
+
 /** Try sentinel-fused BCE on non-entry multi-pred block `b > 0` (`block 0` receives external caller args!). */
 // local
 function xaAirR19sbTryHdr(b: bigint, blks: readonly unknown[], nb: bigint, predsM: unknown, vt: unknown, bi: unknown, defM: unknown, nnM: unknown, idom: unknown, it: unknown, seq: bigint): unknown {
@@ -1513,6 +1539,7 @@ function xaAirR19sbTryHdr(b: bigint, blks: readonly unknown[], nb: bigint, preds
         );
         if (((ar === null) ||
           (ebid === null) ||
+          (!(al_truthy(xaAirR19sbPsSafeP(ps, 0n, pidx, vbP)))) ||
           (!(al_truthy(xaAirR19sbNoGdomP(nth(2n, ar), b, ebid, idom, nb)))) ||
           (!(al_truthy(xaAirR19sbMaybesOkP(nth(3n, ar), nth(0n, ar), nnM, idom, nb)))) ||
           (!(al_truthy(xaAirR19sbOpsSdomP(xaAirVOpArg2(nth(1n, ar)), b, vt, idom, nb)))))) {
@@ -1632,6 +1659,21 @@ function xaAirR19llRetsLoop(cblks: readonly unknown[], b: bigint, nb: bigint, cv
   }
 }
 
+/** True when every incoming edge to callee block 0 passes param 0 (`p0nm`) unchanged. */
+// local
+function xaAirR19llP0EdgesSelfP(eds: unknown, p0nm: string): boolean {
+  if ((eds === null)) {
+    return true;
+  } else {
+    const op = tail(head(eds));
+    if ((al_eq(xaAirVOpTag(op), sym("var")) && al_equal(xaAirVOpArg1(op), p0nm))) {
+      return xaAirR19llP0EdgesSelfP(tail(eds), p0nm);
+    } else {
+      return null;
+    }
+  }
+}
+
 export function xaAirR19llRetsCoverP(cfn: unknown, cblks: readonly unknown[], cargs: unknown, callerVt: unknown, callerBlks: unknown, needFacts: unknown): boolean {
   if ((needFacts === null)) {
     return true;
@@ -1642,6 +1684,7 @@ export function xaAirR19llRetsCoverP(cfn: unknown, cblks: readonly unknown[], ca
     const a0Lk = (
       (pairp(cargs) &&
         (al_len(p0nm) > 0n) &&
+        al_truthy(xaAirR19llP0EdgesSelfP(xaAirUivInEdges(cblks, 0n, cnb, al_str(xaAirBlkName(al_vec_ref(cblks, 0n))), 0n, null), p0nm)) &&
         al_truthy(xaAirR18lpHdrSafePEx(cfn, cblks, cnb, new Map(), true)))
         ? xaAirR19llLkFacts(xaAirOptLlArgFacts(head(cargs), callerVt, callerBlks), null)
         : null
@@ -2334,6 +2377,8 @@ function xaAirR19veOpsNoForbP(ops: unknown, forbVars: unknown): boolean {
       }
     } else if (al_eq(tg, sym("blk-ref"))) {
       return xaAirR19veOpsNoForbP(xaAppendFast(xaAirVOpArg2(a), tail(ops)), forbVars);
+    } else if (al_eq(tg, sym("sw-arm"))) {
+      return xaAirR19veOpsNoForbP(cons(nth(2n, a), tail(ops)), forbVars);
     } else {
       return xaAirR19veOpsNoForbP(tail(ops), forbVars);
     }
@@ -3165,7 +3210,7 @@ function xaAirR19veEmit(fn: unknown, blks: readonly unknown[], nb: bigint, m: un
           [[sym("var"), "_r19v_x3"]],
           null,
           null,
-          [cons("tag0", true)]
+          [["tag0", true]]
         ),
         cons(
           xaAirMkInst(
@@ -3174,7 +3219,7 @@ function xaAirR19veEmit(fn: unknown, blks: readonly unknown[], nb: bigint, m: un
             [[sym("var"), "_r19v_x2"]],
             null,
             null,
-            [cons("tag0", true)]
+            [["tag0", true]]
           ),
           cons(
             xaAirMkInst(
@@ -3183,7 +3228,7 @@ function xaAirR19veEmit(fn: unknown, blks: readonly unknown[], nb: bigint, m: un
               [[sym("var"), "_r19v_x1"]],
               null,
               null,
-              [cons("tag0", true)]
+              [["tag0", true]]
             ),
             a1
           )

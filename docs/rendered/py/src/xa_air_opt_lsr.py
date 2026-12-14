@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1127,7 +1127,7 @@ def xa_air_r19sb_pidx_l(ps, tgt: str, vb_p, j: int):
             return xa_air_r19sb_pidx_l(tail(ps), tgt, vb_p, al_wrap((j + 1)))
 
 # Extract `i64` var compared against `S` corresponding to edge argument `a-op` (either `a-op` itself if `i64`,
-# or `w` if `a-op = (l.fix.word w)` when `vb-p`!).
+# or `w` if `a-op = (l.fix.word w)` with explicit `(attr tag0 t)` when `vb-p`!).
 # local
 def xa_air_r19sb_edge_vnm(a_op, vb_p, def_m):
     if (not al_eq(xa_air_v_op_tag(a_op), sym("var"))):
@@ -1139,7 +1139,7 @@ def xa_air_r19sb_edge_vnm(a_op, vb_p, def_m):
         else:
             ins = def_m.get(vn)
             if ((not (ins is None)) and
-                al_equal(str(xa_air_inst_op(ins)), "l.fix.word") and
+                al_truthy(xa_air_opt_r16_fixword_tag0_p(ins)) and
                 pairp(xa_air_inst_args(ins)) and
                 al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins))), sym("var"))):
                 return xa_air_v_op_arg1(head(xa_air_inst_args(ins)))
@@ -1275,6 +1275,27 @@ def xa_air_r19sb_no_gdom_p(gs, b: int, ebid: int, idom, nb: int) -> bool:
         else:
             return xa_air_r19sb_no_gdom_p(tail(gs), b, ebid, idom, nb)
 
+# True when `H`'s parameter facts remain sound once sentinel `v == S` enters `H` (forbids facts on `ps[pidx]`
+# other than `fix` for `vb-p`, and forbids `(range ...)` facts on any other parameter of `H`).
+# local
+def xa_air_r19sb_ps_safe_p(ps, j: int, pidx: int, vb_p) -> bool:
+    if (ps is None):
+        return True
+    else:
+        fs = xa_air_v_param_facts(head(ps))
+        if al_truthy((
+            (
+                True
+                if (fs is None)
+                else ((al_bool((tail(fs) is None)) and al_equal(str(head(fs)), "fix")) if al_truthy(vb_p) else None)
+            )
+            if al_num_eq(j, pidx)
+            else al_bool((not al_truthy(xa_air_v_has_fact_p(fs, "range"))))
+        )):
+            return xa_air_r19sb_ps_safe_p(tail(ps), al_wrap((j + 1)), pidx, vb_p)
+        else:
+            return None
+
 # Try sentinel-fused BCE on non-entry multi-pred block `b > 0` (`block 0` receives external caller args!).
 # local
 def xa_air_r19sb_try_hdr(b: int, blks: list[Any], nb: int, preds_m, vt, bi, def_m, nn_m, idom, it, seq: int):
@@ -1338,6 +1359,7 @@ def xa_air_r19sb_try_hdr(b: int, blks: list[Any], nb: int, preds_m, vt, bi, def_
                 )
                 if ((ar is None) or
                     (ebid is None) or
+                    (not al_truthy(xa_air_r19sb_ps_safe_p(ps, 0, pidx, vb_p))) or
                     (not al_truthy(xa_air_r19sb_no_gdom_p(nth(2, ar), b, ebid, idom, nb))) or
                     (not al_truthy(xa_air_r19sb_maybes_ok_p(nth(3, ar), nth(0, ar), nn_m, idom, nb))) or
                     (not al_truthy(xa_air_r19sb_ops_sdom_p(xa_air_v_op_arg2(nth(1, ar)), b, vt, idom, nb)))):
@@ -1442,6 +1464,18 @@ def xa_air_r19ll_rets_loop(cblks: list[Any], b: int, nb: int, cvaltbl, p0nm: str
         else:
             return xa_air_r19ll_rets_loop(cblks, al_wrap((b + 1)), nb, cvaltbl, p0nm, a0_lk, need_facts)
 
+# True when every incoming edge to callee block 0 passes param 0 (`p0nm`) unchanged.
+# local
+def xa_air_r19ll_p0_edges_self_p(eds, p0nm: str) -> bool:
+    if (eds is None):
+        return True
+    else:
+        op = tail(head(eds))
+        if (al_eq(xa_air_v_op_tag(op), sym("var")) and al_equal(xa_air_v_op_arg1(op), p0nm)):
+            return xa_air_r19ll_p0_edges_self_p(tail(eds), p0nm)
+        else:
+            return None
+
 def xa_air_r19ll_rets_cover_p(cfn, cblks: list[Any], cargs, caller_vt, caller_blks, need_facts) -> bool:
     if (need_facts is None):
         return True
@@ -1453,6 +1487,7 @@ def xa_air_r19ll_rets_cover_p(cfn, cblks: list[Any], cargs, caller_vt, caller_bl
             xa_air_r19ll_lk_facts(xa_air_opt_ll_arg_facts(head(cargs), caller_vt, caller_blks), None)
             if (pairp(cargs) and
                 (al_len(p0nm) > 0) and
+                al_truthy(xa_air_r19ll_p0_edges_self_p(xa_air_uiv_in_edges(cblks, 0, cnb, str(xa_air_blk_name(cblks[0])), 0, None), p0nm)) and
                 al_truthy(xa_air_r18lp_hdr_safe_p_ex(cfn, cblks, cnb, {}, True)))
             else None
         )
@@ -2093,6 +2128,8 @@ def xa_air_r19ve_ops_no_forb_p(ops, forb_vars) -> bool:
                 return xa_air_r19ve_ops_no_forb_p(tail(ops), forb_vars)
         elif al_eq(tg, sym("blk-ref")):
             return xa_air_r19ve_ops_no_forb_p(xa_append_fast(xa_air_v_op_arg2(a), tail(ops)), forb_vars)
+        elif al_eq(tg, sym("sw-arm")):
+            return xa_air_r19ve_ops_no_forb_p(cons(nth(2, a), tail(ops)), forb_vars)
         else:
             return xa_air_r19ve_ops_no_forb_p(tail(ops), forb_vars)
 
@@ -2864,7 +2901,7 @@ def xa_air_r19ve_emit(fn, blks: list[Any], nb: int, m):
                                 [[sym("var"), "_r19v_x3"]],
                                 None,
                                 None,
-                                [cons("tag0", True)]
+                                [["tag0", True]]
                             ),
                             cons(
                                 xa_air_mk_inst(
@@ -2873,7 +2910,7 @@ def xa_air_r19ve_emit(fn, blks: list[Any], nb: int, m):
                                     [[sym("var"), "_r19v_x2"]],
                                     None,
                                     None,
-                                    [cons("tag0", True)]
+                                    [["tag0", True]]
                                 ),
                                 cons(
                                     xa_air_mk_inst(
@@ -2882,7 +2919,7 @@ def xa_air_r19ve_emit(fn, blks: list[Any], nb: int, m):
                                         [[sym("var"), "_r19v_x1"]],
                                         None,
                                         None,
-                                        [cons("tag0", True)]
+                                        [["tag0", True]]
                                     ),
                                     a1
                                 )

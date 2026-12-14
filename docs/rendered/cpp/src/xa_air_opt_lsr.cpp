@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 173 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2103,7 +2103,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Extract `i64` var compared against `S` corresponding to edge argument `a-op` (either `a-op` itself if `i64`,
-/// or `w` if `a-op = (l.fix.word w)` when `vb-p`!).
+/// or `w` if `a-op = (l.fix.word w)` with explicit `(attr tag0 t)` when `vb-p`!).
 // local
 [[nodiscard]] AlVal xa_air_r19sb_edge_vnm(auto a_op, auto vb_p, auto def_m) {
   if (!(al_eq(xa_air_v_op_tag(a_op), al_sym("var")))) {
@@ -2115,7 +2115,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else {
       const auto ins = al_get(def_m, vn);
       if ((!al_is_null(ins)) &&
-        al_equal(al_str(xa_air_inst_op(ins)), "l.fix.word") &&
+        al_truthy(xa_air_opt_r16_fixword_tag0_p(ins)) &&
         al_is_pair(xa_air_inst_args(ins)) &&
         al_eq(xa_air_v_op_tag(al_head(xa_air_inst_args(ins))), al_sym("var"))) {
         return xa_air_v_op_arg1(al_head(xa_air_inst_args(ins)));
@@ -2302,6 +2302,38 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// True when `H`'s parameter facts remain sound once sentinel `v == S` enters `H` (forbids facts on `ps[pidx]`
+/// other than `fix` for `vb-p`, and forbids `(range ...)` facts on any other parameter of `H`).
+// local
+[[nodiscard]] bool xa_air_r19sb_ps_safe_p(auto ps, int64_t j, int64_t pidx, auto vb_p) {
+  if (al_is_null(ps)) {
+    return true;
+  } else {
+    const auto fs = xa_air_v_param_facts(al_head(ps));
+    if (al_truthy([&]() -> AlVal {
+      if (j == pidx) {
+        return al_or(
+          al_is_null(fs),
+          [&]() -> AlVal {
+            return al_and(
+              vb_p,
+              [&]() -> AlVal {
+                return (al_is_null(al_tail(fs)) && al_equal(al_str(al_head(fs)), "fix"));
+              }
+            );
+          }
+        );
+      } else {
+        return (!(al_truthy(xa_air_v_has_fact_p(fs, "range"))));
+      }
+    }())) {
+      return xa_air_r19sb_ps_safe_p(al_tail(ps), al_fx_add(j, int64_t{1}), pidx, vb_p);
+    } else {
+      return false;
+    }
+  }
+}
+
 /// Try sentinel-fused BCE on non-entry multi-pred block `b > 0` (`block 0` receives external caller args!).
 // local
 [[nodiscard]] AlVal xa_air_r19sb_try_hdr(int64_t b, std::vector<AlVal> blks, int64_t nb, auto preds_m, auto vt, auto bi, auto def_m, auto nn_m, auto idom, auto it, int64_t seq) {
@@ -2373,6 +2405,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         const auto ebid = al_if(((!al_is_null(ar)) && al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, ar)), al_sym("blk-ref"))), [&]() { return al_get(bi, al_str(xa_air_v_op_arg1(al_nth(int64_t{1}, ar)))); }, [&]() { return nullptr; });
         if (al_is_null(ar) ||
           al_is_null(ebid) ||
+          (!(xa_air_r19sb_ps_safe_p(ps, int64_t{0}, pidx, vb_p))) ||
           (!(xa_air_r19sb_no_gdom_p(al_nth(int64_t{2}, ar), b, ebid, idom, nb))) ||
           (!(xa_air_r19sb_maybes_ok_p(al_nth(int64_t{3}, ar), al_nth(int64_t{0}, ar), nn_m, idom, nb))) ||
           (!(xa_air_r19sb_ops_sdom_p(xa_air_v_op_arg2(al_nth(int64_t{1}, ar)), b, vt, idom, nb)))) {
@@ -2526,6 +2559,21 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// True when every incoming edge to callee block 0 passes param 0 (`p0nm`) unchanged.
+// local
+[[nodiscard]] bool xa_air_r19ll_p0_edges_self_p(auto eds, std::string p0nm) {
+  if (al_is_null(eds)) {
+    return true;
+  } else {
+    const auto op = al_tail(al_head(eds));
+    if (al_eq(xa_air_v_op_tag(op), al_sym("var")) && al_equal(xa_air_v_op_arg1(op), p0nm)) {
+      return xa_air_r19ll_p0_edges_self_p(al_tail(eds), p0nm);
+    } else {
+      return false;
+    }
+  }
+}
+
 [[nodiscard]] bool xa_air_r19ll_rets_cover_p(auto cfn, std::vector<AlVal> cblks, auto cargs, auto caller_vt, auto caller_blks, auto need_facts) {
   if (al_is_null(need_facts)) {
     return true;
@@ -2536,6 +2584,17 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto a0_lk = [&]() -> AlVal {
       if (al_is_pair(cargs) &&
         (al_len(p0nm) > int64_t{0}) &&
+        xa_air_r19ll_p0_edges_self_p(
+          xa_air_uiv_in_edges(
+            cblks,
+            int64_t{0},
+            cnb,
+            al_str(xa_air_blk_name(al_at_c<0>(cblks))),
+            int64_t{0},
+            nullptr
+          ),
+          p0nm
+        ) &&
         al_truthy(xa_air_r18lp_hdr_safe_p_ex(cfn, cblks, cnb, AlMap{}, true))) {
         return xa_air_r19ll_lk_facts(
           xa_air_opt_ll_arg_facts(al_head(cargs), caller_vt, caller_blks),
@@ -3280,6 +3339,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     } else if (al_eq(tg, al_sym("blk-ref"))) {
       return xa_air_r19ve_ops_no_forb_p(xa_append_fast(xa_air_v_op_arg2(a), al_tail(ops)), forb_vars);
+    } else if (al_eq(tg, al_sym("sw-arm"))) {
+      return xa_air_r19ve_ops_no_forb_p(al_cons(al_nth(int64_t{2}, a), al_tail(ops)), forb_vars);
     } else {
       return xa_air_r19ve_ops_no_forb_p(al_tail(ops), forb_vars);
     }
@@ -4490,21 +4551,21 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_list(sexp(al_sym("var"), "_r19v_x3")),
         nullptr,
         nullptr,
-        al_list(al_cons("tag0", true))
+        al_list(al_list("tag0", true))
       ), al_cons(xa_air_mk_inst(
         al_list(al_list("_r19v_x2v", "val")),
         "l.fix.word",
         al_list(sexp(al_sym("var"), "_r19v_x2")),
         nullptr,
         nullptr,
-        al_list(al_cons("tag0", true))
+        al_list(al_list("tag0", true))
       ), al_cons(xa_air_mk_inst(
         al_list(al_list("_r19v_x1v", "val")),
         "l.fix.word",
         al_list(sexp(al_sym("var"), "_r19v_x1")),
         nullptr,
         nullptr,
-        al_list(al_cons("tag0", true))
+        al_list(al_list("tag0", true))
       ), a1)));
     } else {
       return a1;
