@@ -19,7 +19,7 @@
           csr-identity csr-poisson-2d csr-get csr-diagonal
           csr-transpose csr-to-csc csc-to-csr
           csr-spmv csr-spmv-par csr-spmv-into csr-spmv-par-into csr-spmm csr-add csr-axpby csr-scale csr-norm
-          spmv-into spmv-raw
+          spmv-into spmv-raw csr-sealed-p
           SpOp spop-a build-spop spop-apply-into spop-apply-fresh fast-spmv-inner)
 
   (import result :as res)
@@ -1063,6 +1063,10 @@
                      proof
                      nil))))
       (make-csrrec n nc p ind dat seal)))
+
+  ;; True iff a carries a valid closure seal, i.e. csr-spmv takes the sealed fast path, which sums rows of more than
+  ;; 5 entries with the 2-accumulator tree (raw matrices sum every row left to right); facade kernels use it for parity.
+  (def csr-sealed-p ((a CsrMatrix)) -> bool (not (null (valid-strips-of a))))
 
   ;; Builds the one-time SpMV plan of a validated canonical CSR matrix for iterative solvers.
   (def build-spop ((a CsrMatrix)) -> SpOp

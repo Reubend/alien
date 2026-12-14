@@ -2,7 +2,7 @@
 ;;;
 ;;; Pure (`--strict-types --caps none`). One check per review finding (C1-C3, H1-H7, M1-M6); each reproduces the
 ;;; reported input and asserts the corrected outcome, and each one fails (or raises) on the reviewed revision.
-;;; `main` returns "SCICOMP_REGRESS_OK checks=23 ALL_TESTS_PASSED" or the names of the failing checks; every check
+;;; `main` returns "SCICOMP_REGRESS_OK checks=46 ALL_TESTS_PASSED" or the names of the failing checks; every check
 ;;; is also callable on its own with `--call`.
 
 (import result :as res)
@@ -734,6 +734,239 @@
          (fx= (ode-status rk) 0) (ode-finite rk)
          (fx= (ode-status rs) 0) (ode-finite rs))))
 
+;; Sign-changing and non-autonomous specialized definitions for regression coverage.
+(ip/define-quad-avx reg-q-cos reg-q-cos-into! reg-qc-lo reg-qc-hi reg-qc-adapt c x
+  (if (f64< c 0.0) (f64/ 0.0 0.0) (f64- (f64* c x) 1.5)))
+
+(ode/define-rk45-3d reg-nonauto-3d (tt a b c)
+  ((f64+ 1.0 tt) (f64- 0.0 a) tt))
+
+;; Helper building an i32-vec copy with one mutated lane (pure, trap-free).
+(def- i32-copy-with ((src i32-vec) (dst !i32-vec) (i i64) (n i64) (idx i64) (val i64)) -> i32-vec
+  (if (fx>= i n) dst
+    (i32-copy-with src (i32-vec-set dst i (if (fx= i idx) val (i32-vec-ref src i))) (fx+ i 1) n idx val)))
+
+;; Helper building an i32-vec copy with two mutated lanes for non-monotone indptr testing.
+(def- i32-copy-with2 ((src i32-vec) (dst !i32-vec) (i i64) (n i64) (i1 i64) (v1 i64) (i2 i64) (v2 i64)) -> i32-vec
+  (if (fx>= i n) dst
+    (let ((v (cond ((fx= i i1) v1) ((fx= i i2) v2) (t (i32-vec-ref src i)))))
+      (i32-copy-with2 src (i32-vec-set dst i v) (fx+ i 1) n i1 v1 i2 v2))))
+
+;; Verifies large (>32768 nnz) fast-spmv-into / fast-spmv-par-into parity and trap-free rejection of
+;; forged seals, out-of-range/negative columns, and non-monotone indptr escaping strip bounds.
+(def reg-spmv-large-corrupt () -> bool
+  (match (sp/csr-poisson-2d 100 100)
+    ((res/Err _e) nil)
+    ((res/Ok p)
+     (let* ((n (sp/csrmatrix-nrows p)) (ap (sp/csrmatrix-indptr p))
+            (ai (sp/csrmatrix-indices p)) (ad (sp/csrmatrix-data p)) (nnz (i32-vec-len ai))
+            (x (f64-vec-make n 1.25))
+            (raw (sp/make-csrmatrix n n ap ai ad))
+            (y-seq (match (sp/csr-spmv p x) ((res/Ok v) v) ((res/Err _) (f64-vec-make 0 0.0))))
+            (y-raw (match (sp/csr-spmv raw x) ((res/Ok v) v) ((res/Err _) (f64-vec-make 0 0.0))))
+            (y-par (match (sp/csr-spmv-par p x) ((res/Ok v) v) ((res/Err _) (f64-vec-make 0 0.0))))
+            (y-in1 (sp/csr-spmv-into p x (f64-vec-make n 0.0)))
+            (y-in8 (sp/csr-spmv-par-into p x (f64-vec-make n 0.0)))
+            (stolen (raw-slot p 6))
+            (ai-hi (i32-copy-with ai (i32-vec-make nnz 0) 0 nnz (fx- nnz 1) n))
+            (ai-neg (i32-copy-with ai (i32-vec-make nnz 0) 0 nnz 0 -1))
+            (ai-bad30k (i32-copy-with ai (i32-vec-make nnz 0) 0 nnz 30000 999999))
+            (ap-nm (i32-copy-with2 ap (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1) 10 30000 11 30005))
+            (f-hi (if (eq 0 1) p (vec '__struct_sparse_core/csrrec n n ap ai-hi ad stolen)))
+            (f-neg (if (eq 0 1) p (vec '__struct_sparse_core/csrrec n n ap ai-neg ad stolen)))
+            (f-nm (if (eq 0 1) p (vec '__struct_sparse_core/csrrec n n ap-nm ai-bad30k ad stolen))))
+       (and (fx> nnz 32768)
+            (equal y-seq y-raw) (equal y-seq y-par) (equal y-seq y-in1) (equal y-seq y-in8)
+            (res/err-p (sp/csr-spmv f-hi x)) (res/err-p (sp/csr-spmv-par f-hi x))
+            (not (fx= (f64-vec-len (sp/csr-spmv-into f-hi x (f64-vec-make n 0.0))) n))
+            (not (fx= (f64-vec-len (sp/csr-spmv-par-into f-hi x (f64-vec-make n 0.0))) n))
+            (res/err-p (sp/csr-spmv f-neg x)) (res/err-p (sp/csr-spmv-par f-neg x))
+            (not (fx= (f64-vec-len (sp/csr-spmv-into f-nm x (f64-vec-make n 0.0))) n))
+            (not (fx= (f64-vec-len (sp/csr-spmv-par-into f-nm x (f64-vec-make n 0.0))) n)))))))
+
+;; Helper checking bit-exact parity (including NaN) between batch spline output and scalar spline-eval.
+(def- spline-match-scalar ((sp ip/Spline1D) (qs f64-vec) (out f64-vec) (i i64) (n i64)) -> bool
+  (if (fx>= i n) t
+    (let ((a (f64-vec-ref out i)) (b (ip/spline-eval sp (f64-vec-ref qs i))))
+      (if (or (f64= a b) (and (not (f64= a a)) (not (f64= b b))))
+        (spline-match-scalar sp qs out (fx+ i 1) n)
+        nil))))
+
+;; Helper building knots x[i] = i + 0.1*(i mod 3) and y[i] = (i mod 7) - 3.0 for 1-latch spline coverage.
+(def- reg-spl-xy ((x !f64-vec) (y !f64-vec) (i i64) (n i64)) -> (pair f64-vec f64-vec)
+  (if (fx>= i n) (cons x y)
+    (reg-spl-xy (f64-vec-set x i (f64+ (f64 i) (f64* 0.1 (f64 (fxmod i 3)))))
+                (f64-vec-set y i (f64- (f64 (fxmod i 7)) 3.0)) (fx+ i 1) n)))
+
+;; Helper building a 96-query vector exercising sorted, same-interval, skipped, unsorted, extrap, and NaN paths.
+(def- reg-spl-qs ((q !f64-vec) (i i64)) -> f64-vec
+  (if (fx>= i 96) q
+    (let ((v (cond ((fx< i 40) (f64* 0.65 (f64 i)))
+                   ((fx= i 40) 40.5)
+                   ((fx= i 41) 12.25)
+                   ((fx= i 42) -2.5)
+                   ((fx= i 43) 70.0)
+                   ((fx= i 44) (f64/ 0.0 0.0))
+                   (t (f64* 0.5 (f64 i))))))
+      (reg-spl-qs (f64-vec-set q i v) (fx+ i 1)))))
+
+;; Verifies eval-cubic-1latch! matches scalar spline-eval across all fallback transitions and subnormal spacings.
+(def reg-spline-1latch-edge () -> bool
+  (let* ((xy (reg-spl-xy (f64-vec-make 64 0.0) (f64-vec-make 64 0.0) 0 64))
+         (qs (reg-spl-qs (f64-vec-make 96 0.0) 0))
+         (sub-x (f64-vec-from-list '(0.0 1.0e-305 2.0e-305 3.0e-305 4.0e-305)))
+         (sub-y (f64-vec-from-list '(0.0 1.0e-305 4.0e-305 9.0e-305 16.0e-305))))
+    (and (match (ip/cubic-spline (car xy) (cdr xy) 'not-a-knot)
+           ((res/Err _e) nil)
+           ((res/Ok sp)
+            (let ((out (ip/spline-eval-vec-into sp qs (f64-vec-make 96 0.0))))
+              (and (fx= (f64-vec-len out) 96) (spline-match-scalar sp qs out 0 96)))))
+         (match (ip/cubic-spline sub-x sub-y 'natural)
+           ((res/Err _e) nil)
+           ((res/Ok sp) (f64= (ip/spline-eval sp 2.0e-305) 4.0e-305))))))
+
+;; Verifies define-quad-avx on sign-changing integrands (gk15-abs15), NaN (status 3), and subnormal dh (gk15-err-sub).
+;; For f(x) = c*x - 1.5: int_0^3 (x - 1.5) dx = 0, int_2^0 (2*x - 1.5) dx = -(4 - 3) = -1, int_0^1e-260 (x - 1.5) dx = -1.5e-260.
+(def reg-quad-avx-sign-sub () -> bool
+  (let* ((q-sign (reg-q-cos 1.0 0.0 3.0 1.0e-12 1.0e-12 200))
+         (q-rev (reg-q-cos 2.0 2.0 0.0 1.0e-12 1.0e-12 200))
+         (q-nan (reg-q-cos -1.0 0.0 1.0 1.0e-10 1.0e-10 50))
+         (q-sub (reg-q-cos 1.0 0.0 1.0e-260 1.0e-300 1.0e-10 50)))
+    (and (match q-sign ((res/Ok r) (and (fx= (ip/quadresult-status r) 0) (near (ip/quadresult-value r) 0.0 1.0e-12))) ((res/Err _) nil))
+         (match q-rev ((res/Ok r) (and (fx= (ip/quadresult-status r) 0) (near (ip/quadresult-value r) -1.0 1.0e-12))) ((res/Err _) nil))
+         (match q-nan ((res/Ok r) (fx= (ip/quadresult-status r) 3)) ((res/Err _) nil))
+         (match q-sub ((res/Ok r) (and (fx= (ip/quadresult-status r) 0) (near (ip/quadresult-value r) -1.5e-260 1.0e-270))) ((res/Err _) nil)))))
+
+;; Verifies define-rk45-3d on a non-autonomous 3D ODE and exact arrival at t1 = 1.0 + 1e-15 without 1-ULP underflow.
+;; Exact solution for dy0/dt = 1+t, dy1/dt = -y0, dy2/dt = t with y(0)=0 is (t + t^2/2, -t^2/2 - t^3/6, t^2/2).
+(def reg-ode-3d-nonauto () -> bool
+  (let* ((y0 (f64-vec-from-list '(0.0 0.0 0.0)))
+         (opts (ode/ode-opts-full 1.0e-10 1.0e-12 100000 (f64/ 1.0 0.0) 0.0 0.0))
+         (t1b (f64+ 1.0 1.0e-15))
+         (r1 (reg-nonauto-3d 0.0 2.0 y0 (f64-vec-from-list '(2.0)) opts))
+         (r2 (reg-nonauto-3d 0.0 t1b y0 (f64-vec-from-list (list t1b)) opts)))
+    (and (match r1
+           ((res/Err _) nil)
+           ((res/Ok r)
+            (let ((y (ode/oderesult-y r)))
+              (and (fx= (ode/oderesult-status r) 0)
+                   (near (f64-vec-ref y 0) 4.0 1.0e-9)
+                   (near (f64-vec-ref y 1) (f64- 0.0 (f64/ 10.0 3.0)) 1.0e-9)
+                   (near (f64-vec-ref y 2) 2.0 1.0e-9)))))
+         (match r2
+           ((res/Err _) nil)
+           ((res/Ok r)
+            (and (fx= (ode/oderesult-status r) 0)
+                 (near (f64-vec-ref (ode/oderesult-y r) 0) (f64+ t1b (f64* 0.5 (f64* t1b t1b))) 1.0e-9)))))))
+
+;; Additional specialized definitions covering adversarial review counterexamples for QUADPACK and RK45-3D.
+(ip/define-quad-avx reg-q-scale reg-q-scale-into! reg-qs-lo reg-qs-hi reg-qs-adapt c x
+  (f64* c (f64- x 1.5)))
+
+(ip/define-quad-avx reg-q-const reg-q-const-into! reg-qk-lo reg-qk-hi reg-qk-adapt c x
+  (f64+ c (f64* 0.0 x)))
+
+(ip/define-quad-avx reg-q-nan1 reg-q-nan1-into! reg-qn-lo reg-qn-hi reg-qn-adapt c x
+  (if (f64= x 1.0) (f64/ 0.0 0.0) 1.0))
+
+(ode/define-rk45-3d reg-ramp-3d (tt a b c)
+  ((if (f64> tt 0.0) (f64* 1.6225927682921336e32 tt) 0.0) 0.0 0.0))
+
+(ode/define-rk45-3d reg-const1e300-3d (tt a b c)
+  (1.0e300 0.0 0.0))
+
+(ode/define-rk45-3d reg-zero-diff-3d (tt a b c)
+  ((f64- a a) 0.0 0.0))
+
+(ode/define-rk45-3d reg-rossler-3d (tt a b c)
+  ((f64- 0.0 (f64+ b c)) (f64+ a (f64* 0.2 b)) (f64+ 0.2 (f64* c (f64- a 5.7)))))
+
+;; Builds a 64-row indptr where row 0 has nnz0 entries and remaining rows are empty.
+(def- mk-ap-row0 ((ap !i32-vec) (i i64) (nnz0 i64)) -> i32-vec
+  (if (fx> i 64) ap (mk-ap-row0 (i32-vec-set ap i (if (fx= i 0) 0 nnz0)) (fx+ i 1) nnz0)))
+
+;; Verifies SpMV review fixes: no OOM on huge nrows with empty indptr, raw left-to-right order (including
+;; non-associative cancellation and intermediate overflow avoidance), and +0.0 signed-zero parity on d=4 and d=5.
+(def reg-rev-spmv () -> bool
+  (let* ((huge-bad (sp/make-csrmatrix 33554431 1 (i32-vec-make 0 0) (i32-vec-make 0 0) (f64-vec-make 0 0.0)))
+         (ap6 (mk-ap-row0 (i32-vec-make 65 0) 0 6))
+         (ai6 (i32-vec-from-list '(0 1 2 3 4 5)))
+         (m-can (sp/make-csrmatrix 64 6 ap6 ai6 (f64-vec-from-list '(1.0e16 1.0 -1.0e16 1.0 0.0 0.0))))
+         (m-ovf (sp/make-csrmatrix 64 6 ap6 ai6 (f64-vec-from-list '(1.0e308 0.0 -1.0e308 -1.0e308 1.0e308 0.0))))
+         (x6 (f64-vec-make 6 1.0))
+         (ap5 (mk-ap-row0 (i32-vec-make 65 0) 0 5))
+         (ai5 (i32-vec-from-list '(0 1 2 3 4)))
+         (m-d5 (sp/make-csrmatrix 64 64 ap5 ai5 (f64-vec-make 5 2.0)))
+         (ap4 (mk-ap-row0 (i32-vec-make 65 0) 0 4))
+         (ai4 (i32-vec-from-list '(0 1 2 3)))
+         (m-d4 (sp/make-csrmatrix 64 64 ap4 ai4 (f64-vec-make 4 2.0)))
+         (xnz (f64-vec-make 64 -0.0))
+         (y5-seq (match (sp/csr-spmv m-d5 xnz) ((res/Ok v) (f64-vec-ref v 0)) ((res/Err _) -1.0)))
+         (y5-in1 (f64-vec-ref (sp/csr-spmv-into m-d5 xnz (f64-vec-make 64 0.0)) 0))
+         (y4-seq (match (sp/csr-spmv m-d4 xnz) ((res/Ok v) (f64-vec-ref v 0)) ((res/Err _) -1.0)))
+         (y4-in1 (f64-vec-ref (sp/csr-spmv-into m-d4 xnz (f64-vec-make 64 0.0)) 0)))
+    (and (res/err-p (sp/csr-spmv huge-bad (f64-vec-make 1 1.0)))
+         (res/err-p (sp/csr-spmv-par huge-bad (f64-vec-make 1 1.0)))
+         (match (sp/csr-spmv m-can x6) ((res/Ok v) (f64= (f64-vec-ref v 0) 1.0)) ((res/Err _) nil))
+         (f64= (f64-vec-ref (sp/csr-spmv-into m-can x6 (f64-vec-make 64 0.0)) 0) 1.0)
+         (match (sp/csr-spmv m-ovf x6) ((res/Ok v) (f64= (f64-vec-ref v 0) 0.0)) ((res/Err _) nil))
+         (f64= (f64-vec-ref (sp/csr-spmv-into m-ovf x6 (f64-vec-make 64 0.0)) 0) 0.0)
+         (f64> (f64/ 1.0 y5-seq) 0.0) (f64> (f64/ 1.0 y5-in1) 0.0)
+         (f64> (f64/ 1.0 y4-seq) 0.0) (f64> (f64/ 1.0 y4-in1) 0.0))))
+
+;; Verifies spline review fixes: natural constant spline with d0 = 2*h0 overflow returns Ok(0.0) and unframed
+;; h = 1e-301 knots exercise cubic-bwd-coefs! handoff cleanly.
+(def reg-rev-spline () -> bool
+  (let* ((x1 (f64-vec-from-list '(-1.0e308 0.0 4.9406564584124654e-324 1.0 2.0)))
+         (y1 (f64-vec-from-list '(0.0 0.0 0.0 0.0 0.0)))
+         (x2 (f64-vec-from-list '(-1.0 0.0 1.0e-301 2.0e-301 1.0 2.0)))
+         (y2 (f64-vec-from-list '(-1.0 0.0 1.0e-301 2.0e-301 1.0 2.0))))
+    (and (match (ip/cubic-spline x1 y1 'natural)
+           ((res/Err _) nil)
+           ((res/Ok sp) (f64= (ip/spline-eval sp 0.5) 0.0)))
+         (match (ip/cubic-spline x2 y2 'natural)
+           ((res/Err _) nil)
+           ((res/Ok sp) (near (ip/spline-eval sp 0.5) 0.5 1.0e-14))))))
+
+;; Verifies QUADPACK review fixes: subnormal resabs <= 2.004e-294 floor guard, huge-interval floor scaling,
+;; and immunity to custom tab[15] evaluating to NaN.
+(def reg-rev-quad () -> bool
+  (let* ((q1 (reg-q-scale 1.0e-300 0.0 3.0 0.0 1.0e-10 50))
+         (q2 (reg-q-const 8.094771535069966e-320 -1.1235582092889474e307 1.1235582092889474e307 1.0e-27 0.0 1))
+         (bad-tab (f64-vec-set (f64-vec-scale (ip/gk15-nodes16) 1.0) 15 1.0))
+         (h3 (reg-q-nan1-into! 1.0 bad-tab 0.0 1.0 1.0e-10 1.0e-10 50 (f64-vec-make 136 0.0))))
+    (and (match q1 ((res/Ok r) (and (fx= (ip/quadresult-status r) 0) (fx<= (ip/quadresult-nsub r) 4) (f64= (ip/quadresult-abserr r) 0.0))) ((res/Err _) nil))
+         (match q2 ((res/Ok r) (fx= (ip/quadresult-status r) 1)) ((res/Err _) nil))
+         (f64= (f64-vec-ref h3 7) 0.0) (near (f64-vec-ref h3 4) 1.0 1.0e-13))))
+
+;; Verifies RK45-3D review fixes: exact clipped tn arrival when t1-t0 rounds to h, extreme h=2^-1074 & h=1e308
+;; unhoisted fallback, and exact naccept/nreject/nfev parity with generic ode-rk45 on Rossler (rtol=4.786e-8).
+(def reg-rev-ode () -> bool
+  (let* ((y0 (f64-vec-from-list '(0.0 0.0 0.0)))
+         (t1-ramp 5.551115123125783e-17)
+         (o-ramp (ode/ode-opts-full 1.0e-8 1.0e-10 1000 (f64/ 1.0 0.0) 1.0 0.0))
+         (r-ramp (reg-ramp-3d -1.0 t1-ramp y0 (f64-vec-from-list (list t1-ramp)) o-ramp))
+         (t1-sub 4.9406564584124654e-324)
+         (o-sub (ode/ode-opts-full 1.0e-8 1.0e-30 100 (f64/ 1.0 0.0) t1-sub 0.0))
+         (r-sub (reg-const1e300-3d 0.0 t1-sub y0 (f64-vec-from-list (list t1-sub)) o-sub))
+         (o-big (ode/ode-opts-full 1.0e-6 1.0e-9 1 (f64/ 1.0 0.0) 1.0e308 0.0))
+         (r-big (reg-zero-diff-3d 0.0 1.0e308 y0 (f64-vec-from-list '(1.0e308)) o-big))
+         (f-ros (lambda ((tt f64) (y f64-vec)) -> f64-vec
+                  (let ((a (f64-vec-ref y 0)) (b (f64-vec-ref y 1)) (c (f64-vec-ref y 2)))
+                    (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 (f64- 0.0 (f64+ b c)))
+                                              1 (f64+ a (f64* 0.2 b)))
+                                 2 (f64+ 0.2 (f64* c (f64- a 5.7)))))))
+         (y-ros (f64-vec-from-list '(1.0 1.0 1.0)))
+         (o-ros (ode/ode-opts-full 4.786e-8 1.0e-12 100000 (f64/ 1.0 0.0) 0.0 0.0))
+         (ra (match (ode/ode-rk45 f-ros 0.0 20.0 y-ros (f64-vec-from-list '(20.0)) o-ros) ((res/Ok r) r) ((res/Err _) (error "ros-a"))))
+         (rb (match (reg-rossler-3d 0.0 20.0 y-ros (f64-vec-from-list '(20.0)) o-ros) ((res/Ok r) r) ((res/Err _) (error "ros-b")))))
+    (and (match r-ramp ((res/Ok r) (and (fx= (ode/oderesult-status r) 0) (near (f64-vec-ref (ode/oderesult-y r) 0) 0.25 1.0e-6))) ((res/Err _) nil))
+         (match r-sub ((res/Ok r) (and (fx= (ode/oderesult-status r) 0) (near (f64-vec-ref (ode/oderesult-y r) 0) 4.9406564584124654e-24 1.0e-34))) ((res/Err _) nil))
+         (match r-big ((res/Ok r) (and (fx= (ode/oderesult-status r) 0) (f64= (f64-vec-ref (ode/oderesult-y r) 0) 0.0))) ((res/Err _) nil))
+         (fx= (ode/oderesult-naccept rb) (ode/oderesult-naccept ra))
+         (fx= (ode/oderesult-nreject rb) (ode/oderesult-nreject ra))
+         (fx= (ode/oderesult-nfev rb) (ode/oderesult-nfev ra)))))
+
 (def- tally ((name str) (ok bool) (acc (list str))) -> (list str)
   (if ok acc (cons name acc)))
 
@@ -778,5 +1011,13 @@
                     (tally "ode-rodas-dblmax" (reg-ode-rodas-dblmax))
                     (tally "pchip-tiny-slopes" (reg-pchip-tiny-slopes))
                     (tally "ode-rodas-subnormal-h" (reg-ode-rodas-subnormal-h))
-                    (tally "ode-tiny-rms-err-norm" (reg-ode-tiny-rms-err-norm)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=39 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "ode-tiny-rms-err-norm" (reg-ode-tiny-rms-err-norm))
+                    (tally "spmv-large-corrupt" (reg-spmv-large-corrupt))
+                    (tally "spline-1latch-edge" (reg-spline-1latch-edge))
+                    (tally "quad-avx-sign-sub" (reg-quad-avx-sign-sub))
+                    (tally "ode-3d-nonauto" (reg-ode-3d-nonauto))
+                    (tally "rev-spmv" (reg-rev-spmv))
+                    (tally "rev-spline" (reg-rev-spline))
+                    (tally "rev-quad" (reg-rev-quad))
+                    (tally "rev-ode" (reg-rev-ode)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=47 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))

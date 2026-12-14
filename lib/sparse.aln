@@ -118,17 +118,340 @@
   ;; CSC to CSR conversion, O(nnz + nrows).
   (def csc-to-csr ((c sc/CscMatrix)) -> (res/Result sc/CsrMatrix str) (sc/csc-to-csr c))
 
-  ;; y = A x, summed in scipy csr_matvec order (bit-exact).
-  (def csr-spmv ((a sc/CsrMatrix) (x f64-vec)) -> (res/Result f64-vec str) (sc/csr-spmv a x))
+  ;; Returns a vector whose length differs from nr so callers detect error via (fx= (f64-vec-len out) nrows).
+  (def- spmv-err-vec ((nr i64)) -> !f64-vec
+    (f64-vec-make (if (fx= nr 0) 1 0) 0.0))
+
+  ;; Left-to-right 5-entry CSR row dot product seeded from 0.0 (bit-exact with scipy csr_matvec including signed zero).
+  (defmacro d5-row (ad ai x k)
+    `(let* ((k# ,k)
+            (p0# (f64* (f64-vec-ref ,ad k#) (f64-vec-ref ,x (i32-vec-ref ,ai k#))))
+            (p1# (f64* (f64-vec-ref ,ad (fx+ k# 1)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 1)))))
+            (p2# (f64* (f64-vec-ref ,ad (fx+ k# 2)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 2)))))
+            (p3# (f64* (f64-vec-ref ,ad (fx+ k# 3)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 3)))))
+            (p4# (f64* (f64-vec-ref ,ad (fx+ k# 4)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 4))))))
+       (f64+ (f64+ (f64+ (f64+ (f64+ 0.0 p0#) p1#) p2#) p3#) p4#)))
+
+  ;; Left-to-right 4-entry CSR row dot product seeded from 0.0 (bit-exact with scipy csr_matvec including signed zero).
+  (defmacro d4-row (ad ai x k)
+    `(let* ((k# ,k)
+            (p0# (f64* (f64-vec-ref ,ad k#) (f64-vec-ref ,x (i32-vec-ref ,ai k#))))
+            (p1# (f64* (f64-vec-ref ,ad (fx+ k# 1)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 1)))))
+            (p2# (f64* (f64-vec-ref ,ad (fx+ k# 2)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 2)))))
+            (p3# (f64* (f64-vec-ref ,ad (fx+ k# 3)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 3))))))
+       (f64+ (f64+ (f64+ (f64+ 0.0 p0#) p1#) p2#) p3#)))
+
+  ;; 8-byte unrolled check that mask[i..n8) are all 0xFF.
+  (def- mask-all-ff8 ((m &u8-vec) (i i64) (n8 i64)) -> bool
+    (cond
+      ((fx>= i n8) t)
+      ((fx= (fxand (fxand (fxand (u8-vec-ref m i) (u8-vec-ref m (fx+ i 1)))
+                          (fxand (u8-vec-ref m (fx+ i 2)) (u8-vec-ref m (fx+ i 3))))
+                   (fxand (fxand (u8-vec-ref m (fx+ i 4)) (u8-vec-ref m (fx+ i 5)))
+                          (fxand (u8-vec-ref m (fx+ i 6)) (u8-vec-ref m (fx+ i 7)))))
+            255)
+       (mask-all-ff8 m (fx+ i 8) n8))
+      (t nil)))
+
+  ;; Scalar tail check that mask[i..nb) are all 0xFF.
+  (def- mask-all-ff1 ((m &u8-vec) (i i64) (nb i64)) -> bool
+    (cond
+      ((fx>= i nb) t)
+      ((fx= (u8-vec-ref m i) 255) (mask-all-ff1 m (fx+ i 1) nb))
+      (t nil)))
+
+  ;; Verifies every column index in ai[lo..hi) lies in [0, nc) via one AVX2 i32-vec-mask-range pass (trap-free on corrupt CSR).
+  (def- cols-in-range? ((ai i32-vec) (lo i64) (hi i64) (nc i64)) -> bool
+    (let ((cnt (fx- hi lo)))
+      (cond
+        ((fx<= cnt 0) t)
+        ((fx<= nc 0) nil)
+        (t (let* ((m (i32-vec-mask-range ai lo hi 0 (fx- nc 1)))
+                  (nb (fxshr cnt 3)) (n8 (fxand nb -8)) (rem (fxand cnt 7)))
+             (and (mask-all-ff8 m 0 n8)
+                  (mask-all-ff1 m n8 nb)
+                  (or (fx= rem 0) (fx= (u8-vec-ref m nb) (fx- (fxshl 1 rem) 1)))))))))
+
+  ;; Versioned 18-row run scanner proving ap[i+1..i+18] advance by +5 per row (multiple of 3 for leaf-run5-u3).
+  (def- scan-d5-18 ((ap &i32-vec) (i i64) (nr18 i64) (k i64)) -> i64
+    (cond
+      ((fx>= i nr18) i)
+      ((and (fx= (i32-vec-ref ap (fx+ i 18)) (fx+ k 90))
+            (fx= (i32-vec-ref ap (fx+ i 1)) (fx+ k 5)) (fx= (i32-vec-ref ap (fx+ i 2)) (fx+ k 10))
+            (fx= (i32-vec-ref ap (fx+ i 3)) (fx+ k 15)) (fx= (i32-vec-ref ap (fx+ i 4)) (fx+ k 20))
+            (fx= (i32-vec-ref ap (fx+ i 5)) (fx+ k 25)) (fx= (i32-vec-ref ap (fx+ i 6)) (fx+ k 30))
+            (fx= (i32-vec-ref ap (fx+ i 7)) (fx+ k 35)) (fx= (i32-vec-ref ap (fx+ i 8)) (fx+ k 40))
+            (fx= (i32-vec-ref ap (fx+ i 9)) (fx+ k 45)) (fx= (i32-vec-ref ap (fx+ i 10)) (fx+ k 50))
+            (fx= (i32-vec-ref ap (fx+ i 11)) (fx+ k 55)) (fx= (i32-vec-ref ap (fx+ i 12)) (fx+ k 60))
+            (fx= (i32-vec-ref ap (fx+ i 13)) (fx+ k 65)) (fx= (i32-vec-ref ap (fx+ i 14)) (fx+ k 70))
+            (fx= (i32-vec-ref ap (fx+ i 15)) (fx+ k 75)) (fx= (i32-vec-ref ap (fx+ i 16)) (fx+ k 80))
+            (fx= (i32-vec-ref ap (fx+ i 17)) (fx+ k 85)))
+       (scan-d5-18 ap (fx+ i 18) nr18 (fx+ k 90)))
+      (t i)))
+
+  ;; Versioned 3-row tail scanner extending a degree-5 run by multiples of 3.
+  (def- scan-d5-3 ((ap &i32-vec) (i i64) (nr3 i64) (k i64)) -> i64
+    (if (and (fx< i nr3)
+             (fx= (i32-vec-ref ap (fx+ i 3)) (fx+ k 15))
+             (fx= (i32-vec-ref ap (fx+ i 1)) (fx+ k 5))
+             (fx= (i32-vec-ref ap (fx+ i 2)) (fx+ k 10)))
+      (scan-d5-3 ap (fx+ i 3) nr3 (fx+ k 15))
+      i))
+
+  ;; Versioned 8-row run scanner proving ap[i+1..i+8] advance by +4 per row.
+  (def- scan-d4-8 ((ap &i32-vec) (i i64) (nr8 i64) (k i64)) -> i64
+    (cond
+      ((fx>= i nr8) i)
+      ((and (fx= (i32-vec-ref ap (fx+ i 8)) (fx+ k 32))
+            (fx= (i32-vec-ref ap (fx+ i 1)) (fx+ k 4)) (fx= (i32-vec-ref ap (fx+ i 2)) (fx+ k 8))
+            (fx= (i32-vec-ref ap (fx+ i 3)) (fx+ k 12)) (fx= (i32-vec-ref ap (fx+ i 4)) (fx+ k 16))
+            (fx= (i32-vec-ref ap (fx+ i 5)) (fx+ k 20)) (fx= (i32-vec-ref ap (fx+ i 6)) (fx+ k 24))
+            (fx= (i32-vec-ref ap (fx+ i 7)) (fx+ k 28)))
+       (scan-d4-8 ap (fx+ i 8) nr8 (fx+ k 32)))
+      (t i)))
+
+  ;; 3-row unrolled single-latch counted-BCE + hoisted-PWF leaf for verified degree-5 runs [i, end3).
+  (def- leaf-run5-u3 ((ai i32-vec) (ad f64-vec) (x &f64-vec) (y !f64-vec) (i i64) (end3 i64) (kadj i64)) -> !f64-vec
+    (if (fx>= i end3) y
+      (let* ((k (fx+ kadj (fx* 5 i)))
+             (s0 (d5-row ad ai x k))
+             (s1 (d5-row ad ai x (fx+ k 5)))
+             (s2 (d5-row ad ai x (fx+ k 10))))
+        (leaf-run5-u3 ai ad x (f64-vec-set (f64-vec-set (f64-vec-set y i s0) (fx+ i 1) s1) (fx+ i 2) s2)
+                      (fx+ i 3) end3 kadj))))
+
+  ;; 2-row unrolled single-latch counted-BCE + hoisted-PWF leaf for verified degree-4 runs [i, end2).
+  (def- leaf-run4-u2 ((ai i32-vec) (ad f64-vec) (x &f64-vec) (y !f64-vec) (i i64) (end2 i64) (kadj i64)) -> !f64-vec
+    (if (fx>= i end2) y
+      (let* ((k (fx+ kadj (fx* 4 i)))
+             (s0 (d4-row ad ai x k))
+             (s1 (d4-row ad ai x (fx+ k 4))))
+        (leaf-run4-u2 ai ad x (f64-vec-set (f64-vec-set y i s0) (fx+ i 1) s1) (fx+ i 2) end2 kadj))))
+
+  ;; Entry-order left-to-right CSR row dot product for degree > 5 rows (bit-exact with scipy csr_matvec and raw sparse_core).
+  (def- row-dot-gen ((ai i32-vec) (ad f64-vec) (x &f64-vec) (k i64) (end i64) (acc f64)) -> f64
+    (if (fx>= k end)
+      acc
+      (row-dot-gen ai ad x (fx+ k 1) end (f64+ acc (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k)))))))
+
+  ;; 2-accumulator balanced-tree row dot product, an exact copy of sparse_core fast-row-dot2 (the sealed-matrix order
+  ;; for rows of more than 5 entries), so validated matrices keep their sparse_core summation bit for bit.
+  (def- row-dot-tree ((ai i32-vec) (ad f64-vec) (x &f64-vec) (k i64) (end i64) (a0 f64) (a1 f64)) -> f64
+    (cond
+      ((fx<= (fx+ k 16) end)
+       (let ((s0 (f64+ (f64+ (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k)))
+                             (f64* (f64-vec-ref ad (fx+ k 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 1)))))
+                       (f64+ (f64* (f64-vec-ref ad (fx+ k 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 2))))
+                             (f64* (f64-vec-ref ad (fx+ k 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 3)))))))
+             (s1 (f64+ (f64+ (f64* (f64-vec-ref ad (fx+ k 4)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 4))))
+                             (f64* (f64-vec-ref ad (fx+ k 5)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 5)))))
+                       (f64+ (f64* (f64-vec-ref ad (fx+ k 6)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 6))))
+                             (f64* (f64-vec-ref ad (fx+ k 7)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 7)))))))
+             (s2 (f64+ (f64+ (f64* (f64-vec-ref ad (fx+ k 8)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 8))))
+                             (f64* (f64-vec-ref ad (fx+ k 9)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 9)))))
+                       (f64+ (f64* (f64-vec-ref ad (fx+ k 10)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 10))))
+                             (f64* (f64-vec-ref ad (fx+ k 11)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 11)))))))
+             (s3 (f64+ (f64+ (f64* (f64-vec-ref ad (fx+ k 12)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 12))))
+                             (f64* (f64-vec-ref ad (fx+ k 13)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 13)))))
+                       (f64+ (f64* (f64-vec-ref ad (fx+ k 14)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 14))))
+                             (f64* (f64-vec-ref ad (fx+ k 15)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 15))))))))
+         (row-dot-tree ai ad x (fx+ k 16) end (f64+ a0 (f64+ s0 s2)) (f64+ a1 (f64+ s1 s3)))))
+      ((fx<= (fx+ k 8) end)
+       (let ((p0 (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k))))
+             (p1 (f64* (f64-vec-ref ad (fx+ k 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 1)))))
+             (p2 (f64* (f64-vec-ref ad (fx+ k 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 2)))))
+             (p3 (f64* (f64-vec-ref ad (fx+ k 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 3)))))
+             (p4 (f64* (f64-vec-ref ad (fx+ k 4)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 4)))))
+             (p5 (f64* (f64-vec-ref ad (fx+ k 5)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 5)))))
+             (p6 (f64* (f64-vec-ref ad (fx+ k 6)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 6)))))
+             (p7 (f64* (f64-vec-ref ad (fx+ k 7)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 7))))))
+         (row-dot-tree ai ad x (fx+ k 8) end (f64+ a0 (f64+ (f64+ p0 p1) (f64+ p2 p3))) (f64+ a1 (f64+ (f64+ p4 p5) (f64+ p6 p7))))))
+      ((fx<= (fx+ k 4) end)
+       (let ((p0 (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k))))
+             (p1 (f64* (f64-vec-ref ad (fx+ k 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 1)))))
+             (p2 (f64* (f64-vec-ref ad (fx+ k 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 2)))))
+             (p3 (f64* (f64-vec-ref ad (fx+ k 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 3))))))
+         (row-dot-tree ai ad x (fx+ k 4) end (f64+ a0 (f64+ (f64+ p0 p1) (f64+ p2 p3))) a1)))
+      ((fx< k end)
+       (row-dot-tree ai ad x (fx+ k 1) end (f64+ a0 (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k)))) a1))
+      (t (f64+ a0 a1))))
+
+  ;; Row of other than 4 or 5 entries: inline left-to-right sums for 0..3 entries (the order of both sparse_core
+  ;; paths); longer rows use the sealed tree when tr, else the raw left-to-right order.
+  (defmacro row-other (ai ad x k0 k1 d tr)
+    `(let ((k# ,k0) (d# ,d))
+       (cond
+         ((fx= d# 3)
+          (f64+ (f64+ (f64+ 0.0 (f64* (f64-vec-ref ,ad k#) (f64-vec-ref ,x (i32-vec-ref ,ai k#))))
+                      (f64* (f64-vec-ref ,ad (fx+ k# 1)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 1)))))
+                (f64* (f64-vec-ref ,ad (fx+ k# 2)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 2))))))
+         ((fx= d# 2)
+          (f64+ (f64+ 0.0 (f64* (f64-vec-ref ,ad k#) (f64-vec-ref ,x (i32-vec-ref ,ai k#))))
+                (f64* (f64-vec-ref ,ad (fx+ k# 1)) (f64-vec-ref ,x (i32-vec-ref ,ai (fx+ k# 1))))))
+         ((fx= d# 1) (f64+ 0.0 (f64* (f64-vec-ref ,ad k#) (f64-vec-ref ,x (i32-vec-ref ,ai k#)))))
+         ((fx= d# 0) 0.0)
+         (,tr (row-dot-tree ,ai ,ad ,x k# ,k1 0.0 0.0))
+         (t (row-dot-gen ,ai ,ad ,x k# ,k1 0.0)))))
+
+  ;; End of the verified degree-5 run starting at row i (a multiple of 3 rows past i; i when none), from the 18-row
+  ;; and 3-row versioned scanners; out of line so the per-row drivers stay compact.
+  (def- run5-end ((ap &i32-vec) (i i64) (nr i64) (k0 i64)) -> i64
+    (let* ((e0 (if (fx<= (fx+ i 18) nr) (scan-d5-18 ap i (fx- nr 17) k0) i))
+           (ke0 (fx+ k0 (fx* 5 (fx- e0 i)))))
+      (if (and (fx<= (fx+ e0 3) nr) (fx= (i32-vec-ref ap (fx+ e0 1)) (fx+ ke0 5)))
+        (scan-d5-3 ap e0 (fx- nr 2) ke0)
+        e0)))
+
+  ;; End of the verified degree-4 run starting at row i (a multiple of 8 rows past i; i when none).
+  (def- run4-end ((ap &i32-vec) (i i64) (nr i64) (k0 i64)) -> i64
+    (if (and (fx<= (fx+ i 8) nr) (fx= (i32-vec-ref ap (fx+ i 3)) (fx+ k0 12)) (fx= (i32-vec-ref ap (fx+ i 2)) (fx+ k0 8)))
+      (scan-d4-8 ap i (fx- nr 7) k0)
+      i))
+
+  ;; Compact unchecked CSR row driver over rows [i, nr) writing y[i - off] (structure and columns validated by the
+  ;; caller or the sparse_core seal); degree-5/4 runs go to the unrolled leaves, other rows use the sparse_core order.
+  (def- drv ((ap i32-vec) (ai i32-vec) (ad f64-vec) (x &f64-vec) (y !f64-vec) (i i64) (nr i64) (k0 i64) (off i64) (tr bool))
+      -> !f64-vec
+    (if (fx>= i nr)
+      y
+      (let* ((k1 (i32-vec-ref ap (fx+ i 1))) (d (fx- k1 k0)))
+        (cond
+          ((fx= d 5)
+           (let ((e (run5-end ap i nr k0)))
+             (if (fx> e i)
+               (drv ap ai ad x (leaf-run5-u3 ai ad x y (fx- i off) (fx- e off) (fx- k0 (fx* 5 (fx- i off))))
+                    e nr (fx+ k0 (fx* 5 (fx- e i))) off tr)
+               (drv ap ai ad x (f64-vec-set y (fx- i off) (d5-row ad ai x k0)) (fx+ i 1) nr k1 off tr))))
+          ((fx= d 4)
+           (let ((e (run4-end ap i nr k0)))
+             (if (fx> e i)
+               (drv ap ai ad x (leaf-run4-u2 ai ad x y (fx- i off) (fx- e off) (fx- k0 (fx* 4 (fx- i off))))
+                    e nr (fx+ k0 (fx* 4 (fx- e i))) off tr)
+               (drv ap ai ad x (f64-vec-set y (fx- i off) (d4-row ad ai x k0)) (fx+ i 1) nr k1 off tr))))
+          (t (drv ap ai ad x (f64-vec-set y (fx- i off) (row-other ai ad x k0 k1 d tr)) (fx+ i 1) nr k1 off tr))))))
+
+  ;; Binary search for the first row r in [lo, hi] with ap[r] >= target (nnz-balanced strip boundary).
+  (def- ap-lb ((ap i32-vec) (lo i64) (hi i64) (target i64)) -> i64
+    (if (fx>= lo hi) lo
+      (let ((mid (fx+ lo (fxshr (fx- hi lo) 1))))
+        (if (fx< (i32-vec-ref ap mid) target)
+          (ap-lb ap (fx+ mid 1) hi target)
+          (ap-lb ap lo mid target)))))
+
+  ;; Builds 8 nnz-balanced [r0 r1] strip row bounds (16 i32s) in O(log nrows).
+  (def- plan-8-strips ((ap i32-vec) (nr i64) (nnz i64) (t-idx i64) (prev i64) (st !i32-vec)) -> i32-vec
+    (if (fx>= t-idx 8) st
+      (let* ((target (fxshr (fx* (fx+ t-idx 1) nnz) 3))
+             (r10 (if (fx= t-idx 7) nr (ap-lb ap prev nr target)))
+             (r1 (if (fx< r10 prev) prev r10))
+             (b (fxshl t-idx 1)))
+        (plan-8-strips ap nr nnz (fx+ t-idx 1) r1 (i32-vec-set (i32-vec-set st b prev) (fx+ b 1) r1)))))
+
+  ;; Copies src[0..cnt) into dst[off..off+cnt) in an affine loop that auto-vectorizes to AVX2.
+  (def- copy-strip! ((src &f64-vec) (dst !f64-vec) (off i64) (k i64) (cnt i64)) -> !f64-vec
+    (if (fx>= k cnt) dst (copy-strip! src (f64-vec-set dst (fx+ off k) (f64-vec-ref src k)) off (fx+ k 1) cnt)))
+
+  ;; Checks all 8 strip results matched their expected row counts.
+  (def- strips-ok? ((parts (vec f64-vec)) (st i32-vec) (idx i64)) -> bool
+    (if (fx>= idx 8) t
+      (let* ((b (fxshl idx 1)) (cnt (fx- (i32-vec-ref st (fx+ b 1)) (i32-vec-ref st b))))
+        (if (fx= (f64-vec-len (vec-ref parts idx)) cnt) (strips-ok? parts st (fx+ idx 1)) nil))))
+
+  ;; Merges 8 strip vectors into reusable unique y in place.
+  (def- merge-8-strips! ((parts (vec f64-vec)) (st i32-vec) (idx i64) (y !f64-vec)) -> !f64-vec
+    (if (fx>= idx 8) y
+      (let* ((b (fxshl idx 1)) (r0 (i32-vec-ref st b)) (r1 (i32-vec-ref st (fx+ b 1))))
+        (merge-8-strips! parts st (fx+ idx 1) (copy-strip! (vec-ref parts idx) y r0 0 (fx- r1 r0))))))
+
+  ;; Fast generic CSR SpMV for nr >= 64 into reusable unique y: always validates structure + AVX2 column range before drv (relay seals never skip bounds);
+  ;; csr-sealed-p selects >5-entry row-dot-tree summation parity only. Checks and the AVX2 column-range certificate before the unchecked driver.
+  (def- fast-spmv-into ((a sc/CsrMatrix) (x &f64-vec) (y !f64-vec)) -> !f64-vec
+    (let* ((nr (sc/csrmatrix-nrows a))
+           (nc (sc/csrmatrix-ncols a))
+           (ap (sc/csrmatrix-indptr a))
+           (ai (sc/csrmatrix-indices a))
+           (ad (sc/csrmatrix-data a))
+           (nnz (f64-vec-len ad))
+           (tr (sc/csr-sealed-p a)))
+      (if (and (fx>= nr 64)
+            (fx= (f64-vec-len x) nc)
+            (fx= (f64-vec-len y) nr)
+            (res/ok-p (sc/csr-check a))
+            (cols-in-range? ai 0 nnz nc))
+        (let (((y1 !f64-vec) (drv ap ai ad x y 0 nr 0 0 tr)))
+          (if (sc/vec-finite-p y1) y1 (spmv-err-vec nr)))
+        (sc/csr-spmv-into a x y))))
+
+  ;; 8-strip parallel generic CSR SpMV into reusable unique y, bit-identical to fast-spmv-into (same validation).
+  (def- fast-spmv-par-into ((a sc/CsrMatrix) (x f64-vec) (y !f64-vec)) -> !f64-vec
+    (let* ((nr (sc/csrmatrix-nrows a))
+           (nc (sc/csrmatrix-ncols a))
+           (ap (sc/csrmatrix-indptr a))
+           (ai (sc/csrmatrix-indices a))
+           (ad (sc/csrmatrix-data a))
+           (nnz (f64-vec-len ad)))
+      (cond
+        ((or (fx< nr 64) (fx< nnz 32768)) (csr-spmv-into a x y))
+        ((and (fx= (f64-vec-len x) nc)
+           (fx= (f64-vec-len y) nr)
+           (res/ok-p (sc/csr-check a))
+           (cols-in-range? ai 0 nnz nc))
+         (let* ((tr (sc/csr-sealed-p a))
+                (st (plan-8-strips ap nr nnz 0 0 (i32-vec-make 16 0)))
+                (parts (pmap-vec (lambda ((t-idx i64)) -> f64-vec
+                                   (let* ((b (fxshl t-idx 1)) (r0 (i32-vec-ref st b)) (r1 (i32-vec-ref st (fx+ b 1)))
+                                          (cnt (fx- r1 r0)))
+                                     (if (fx<= cnt 0)
+                                       (f64-vec-make 0 0.0)
+                                       (let ((part (drv ap ai ad x (f64-vec-make cnt 0.0) r0 r1 (i32-vec-ref ap r0) r0 tr)))
+                                         (if (sc/vec-finite-p part) part (f64-vec-make 0 0.0))))))
+                                 (vec 0 1 2 3 4 5 6 7))))
+           (if (strips-ok? parts st 0)
+             (merge-8-strips! parts st 0 y)
+             (spmv-err-vec nr))))
+        (t (sc/csr-spmv-par-into a x y)))))
+
+  ;; Validates header dimensions before allocating an output vector so malformed nrows cannot trigger OOM.
+  (def- spmv-hdr-ok? ((a sc/CsrMatrix) (x &f64-vec)) -> bool
+    (let ((nr (sc/csrmatrix-nrows a)) (nc (sc/csrmatrix-ncols a))
+          (ap (sc/csrmatrix-indptr a)) (ai (sc/csrmatrix-indices a)) (ad (sc/csrmatrix-data a)))
+      (and (fx>= nr 64) (fx>= nc 0) (fx<= nr (sc/sparse-max-dim)) (fx<= nc (sc/sparse-max-dim))
+           (fx<= (f64-vec-len ad) (sc/sparse-max-nnz))
+           (fx= (i32-vec-len ap) (fx+ nr 1)) (fx= (i32-vec-len ai) (f64-vec-len ad))
+           (fx= (f64-vec-len x) nc)
+           (fx= (i32-vec-ref ap 0) 0) (fx= (i32-vec-ref ap nr) (f64-vec-len ad)))))
+
+  ;; y = A x, summed in scipy csr_matvec storage order (bit-exact).
+  (def csr-spmv ((a sc/CsrMatrix) (x f64-vec)) -> (res/Result f64-vec str)
+    (if (spmv-hdr-ok? a x)
+      (let* ((nr (sc/csrmatrix-nrows a))
+             (y (fast-spmv-into a x (f64-vec-make nr 0.0))))
+        (if (fx= (f64-vec-len y) nr)
+          (res/Ok y)
+          (match (sc/csr-spmv a x)
+            ((res/Err e) (res/Err e))
+            ((res/Ok _) (res/Err "sparse: spmv result is non-finite")))))
+      (sc/csr-spmv a x)))
 
   ;; y = A x over pmap-vec row strips, bit-identical to csr-spmv.
-  (def csr-spmv-par ((a sc/CsrMatrix) (x f64-vec)) -> (res/Result f64-vec str) (sc/csr-spmv-par a x))
+  (def csr-spmv-par ((a sc/CsrMatrix) (x f64-vec)) -> (res/Result f64-vec str)
+    (if (spmv-hdr-ok? a x)
+      (let* ((nr (sc/csrmatrix-nrows a))
+             (y (fast-spmv-par-into a x (f64-vec-make nr 0.0))))
+        (if (fx= (f64-vec-len y) nr)
+          (res/Ok y)
+          (match (sc/csr-spmv-par a x)
+            ((res/Err e) (res/Err e))
+            ((res/Ok _) (res/Err "sparse: spmv result is non-finite")))))
+      (sc/csr-spmv-par a x)))
 
   ;; y = A x in place into reusable unique buffer y (length nrows); mismatched length signals error.
-  (def csr-spmv-into ((a sc/CsrMatrix) (x &f64-vec) (y !f64-vec)) -> !f64-vec (sc/csr-spmv-into a x y))
+  (def csr-spmv-into ((a sc/CsrMatrix) (x &f64-vec) (y !f64-vec)) -> !f64-vec
+    (fast-spmv-into a x y))
 
   ;; y = A x over 8 pmap-vec row strips in place into reusable unique y (length nrows); mismatched length signals error.
-  (def csr-spmv-par-into ((a sc/CsrMatrix) (x f64-vec) (y !f64-vec)) -> !f64-vec (sc/csr-spmv-par-into a x y))
+  (def csr-spmv-par-into ((a sc/CsrMatrix) (x f64-vec) (y !f64-vec)) -> !f64-vec
+    (fast-spmv-par-into a x y))
 
   ;; C = A B by Gustavson's algorithm (canonical output).
   (def csr-spmm ((a sc/CsrMatrix) (b sc/CsrMatrix)) -> (res/Result sc/CsrMatrix str) (sc/csr-spmm a b))

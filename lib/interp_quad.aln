@@ -13,7 +13,7 @@
 (module interp_quad
   (export QuadResult quadresult-p quadresult-value quadresult-abserr quadresult-neval quadresult-nsub quadresult-status
           QuadFn QuadVecFn quad quad-vec gk15 gk15-vec quad-status-name
-          gk15-nodes16 gk15-val-at gk15-err-at
+          gk15-nodes16 gk15-weights16 gk15-val-at gk15-err-at gk15-abs15
           quad-hdr-sift-down quad-hdr-sift-up quad-hdr-resum-val quad-hdr-resum-err
           quad-hdr-ensure-cap quad-hdr-result quad-validate-args define-quad-avx)
 
@@ -569,65 +569,93 @@
     (let ((n (f64->int (f64-vec-ref h 6))) (st (f64->int (f64-vec-ref h 7))))
       (make-quadresult (f64-vec-ref h 4) (f64-vec-ref h 5) (if (fx= n 0) 0 (fx* 15 (fx- (fxshl n 1) 1))) n st)))
 
+  ;; 16-lane GK15 Kronrod weights paired with gk15-nodes16 (lane 15 = 0.0 for 4-wide AVX2 f64-vec-dot).
+  (def gk15-weights16 () -> (f64-vec 16)
+    (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+      (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+        (f64-vec-set (f64-vec-make 16 0.0)
+          0 0.209482141084727828012999174891714)
+          1 0.022935322010529224963732008058970) 2 0.022935322010529224963732008058970)
+          3 0.063092092629978553290700663189204) 4 0.063092092629978553290700663189204)
+          5 0.104790010322250183839876322541518) 6 0.104790010322250183839876322541518)
+          7 0.140653259715525918745189590510238) 8 0.140653259715525918745189590510238)
+          9 0.169004726639267902826583426598550) 10 0.169004726639267902826583426598550)
+          11 0.190350578064785409913256402421014) 12 0.190350578064785409913256402421014)
+          13 0.204432940075298892414161999234649) 14 0.204432940075298892414161999234649))
+
+  ;; Weighted absolute sum over 15 GK15 lanes for sign-changing integrands when the non-negative fast path does not hold.
+  (def gk15-abs15 ((ys &f64-vec) (w (f64-vec 16)) (i i64) (acc f64)) -> f64
+    (if (fx>= i 15) acc
+      (let* ((v (f64-vec-ref ys i)) (nv (f64- 0.0 v)))
+        (gk15-abs15 ys w (fx+ i 1) (f64+ acc (f64* (f64-vec-ref w i) (if (f64> v nv) v nv)))))))
+
+  ;; Weighted |y[i] - m| + |y[i+1] - m| pair contribution to QUADPACK resasc (inlined into define-quad-avx).
+  (defmacro gk15-dpair (ys w i m)
+    `(let* ((__qd_d0 (f64- (f64-vec-ref ,ys ,i) ,m)) (__qd_n0 (f64- 0.0 __qd_d0))
+            (__qd_a0 (if (f64> __qd_d0 __qd_n0) __qd_d0 __qd_n0))
+            (__qd_d1 (f64- (f64-vec-ref ,ys ,(fx+ i 1)) ,m)) (__qd_n1 (f64- 0.0 __qd_d1))
+            (__qd_a1 (if (f64> __qd_d1 __qd_n1) __qd_d1 __qd_n1)))
+       (f64* (f64-vec-ref ,w ,i) (f64+ __qd_a0 __qd_a1))))
+
   ;; Compile-time specialized adaptive GK15 generator (Alien equivalent of Rust's generic `quad<F: Fn(f64)->f64>`).
   ;; Defines `(name ctx a b epsabs epsrel limit) -> (res/Result QuadResult str)` and reusable-workspace
-  ;; `(into-name ctx tab a b epsabs epsrel limit h) -> !f64-vec` using 256-bit AVX2 integrand evaluation,
-  ;; local unboxed GK15 helpers, hoisted heap writes, and exact GK15/QUADPACK error, subinterval and status
-  ;; semantics (tree-summed SIMD lane grouping may differ by 1-2 ULPs from scalar `quad`). On invalid args or
-  ;; workspace length < 12, `into-name` returns an 8-lane sentinel with slot 7 = -3.0 instead of raising.
+  ;; `(into-name ctx tab a b epsabs epsrel limit h) -> !f64-vec` using 256-bit AVX2 integrand evaluation and
+  ;; `f64-vec-dot`, disjoint 16-lane ping-pong panel buffers, and QUADPACK error, subinterval and status semantics
+  ;; (tree-summed SIMD lane grouping may differ by 1-2 ULPs from scalar `quad`). On invalid args or workspace
+  ;; length < 12, `into-name` returns an 8-lane sentinel with slot 7 = -3.0 instead of raising.
   (defmacro define-quad-avx (name into-name eval-lo eval-hi adapt-fn ctx-var x-var expr)
-    (let ((gv (sym (cat (str name) "-gk-val")))
-          (ge (sym (cat (str name) "-gk-err")))
+    (let ((ge (sym (cat (str name) "-gk-err"))) (gv (sym (cat (str name) "-gk-val"))) (ga (sym (cat (str name) "-gk-abs")))
+          (mn (sym (cat (str name) "-min16")))
           (re (sym (cat (str name) "-resum-err")))
           (rv (sym (cat (str name) "-resum-val")))
           (grow-fn (sym (cat (str name) "-grow"))))
       `(progn
-         (def- ,gv ((__qa_ys &f64-vec) (__qa_off i64)) -> f64
-           (let* ((__qa_fc (f64-vec-ref __qa_ys __qa_off))
-                  (__qa_s1 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 3)) (f64-vec-ref __qa_ys (fx+ __qa_off 4))))
-                  (__qa_s3 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 7)) (f64-vec-ref __qa_ys (fx+ __qa_off 8))))
-                  (__qa_s5 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 11)) (f64-vec-ref __qa_ys (fx+ __qa_off 12)))))
-             (f64+ (f64+ (f64+ (f64* __qa_fc 0.209482141084727828012999174891714)
-                               (f64* 0.022935322010529224963732008058970 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 1)) (f64-vec-ref __qa_ys (fx+ __qa_off 2)))))
-                         (f64+ (f64* 0.063092092629978553290700663189204 __qa_s1)
-                               (f64* 0.104790010322250183839876322541518 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 5)) (f64-vec-ref __qa_ys (fx+ __qa_off 6))))))
-                   (f64+ (f64+ (f64* 0.140653259715525918745189590510238 __qa_s3)
-                               (f64* 0.169004726639267902826583426598550 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 9)) (f64-vec-ref __qa_ys (fx+ __qa_off 10)))))
-                         (f64+ (f64* 0.190350578064785409913256402421014 __qa_s5)
-                               (f64* 0.204432940075298892414161999234649 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 13)) (f64-vec-ref __qa_ys (fx+ __qa_off 14)))))))))
-         (def- ,ge ((__qa_ys &f64-vec) (__qa_off i64) (__qa_resk f64) (__qa_dh f64)) -> f64
-           (let* ((__qa_fc (f64-vec-ref __qa_ys __qa_off))
+         (def- ,gv ((__qa_ys &f64-vec)) -> f64
+           (f64+ (f64+ (f64+ (f64* (f64-vec-ref __qa_ys 0) 0.209482141084727828012999174891714) (f64* 0.022935322010529224963732008058970 (f64+ (f64-vec-ref __qa_ys 1) (f64-vec-ref __qa_ys 2)))) (f64+ (f64* 0.063092092629978553290700663189204 (f64+ (f64-vec-ref __qa_ys 3) (f64-vec-ref __qa_ys 4))) (f64* 0.104790010322250183839876322541518 (f64+ (f64-vec-ref __qa_ys 5) (f64-vec-ref __qa_ys 6)))))
+                 (f64+ (f64+ (f64* 0.140653259715525918745189590510238 (f64+ (f64-vec-ref __qa_ys 7) (f64-vec-ref __qa_ys 8))) (f64* 0.169004726639267902826583426598550 (f64+ (f64-vec-ref __qa_ys 9) (f64-vec-ref __qa_ys 10)))) (f64+ (f64* 0.190350578064785409913256402421014 (f64+ (f64-vec-ref __qa_ys 11) (f64-vec-ref __qa_ys 12))) (f64* 0.204432940075298892414161999234649 (f64+ (f64-vec-ref __qa_ys 13) (f64-vec-ref __qa_ys 14)))))))
+         (def- ,ga ((__qa_ys &f64-vec)) -> f64
+           (f64+ (f64+ (f64+ (absf-m (f64* (f64-vec-ref __qa_ys 0) 0.209482141084727828012999174891714)) (f64* 0.022935322010529224963732008058970 (f64+ (absf-m (f64-vec-ref __qa_ys 1)) (absf-m (f64-vec-ref __qa_ys 2))))) (f64+ (f64* 0.063092092629978553290700663189204 (f64+ (absf-m (f64-vec-ref __qa_ys 3)) (absf-m (f64-vec-ref __qa_ys 4)))) (f64* 0.104790010322250183839876322541518 (f64+ (absf-m (f64-vec-ref __qa_ys 5)) (absf-m (f64-vec-ref __qa_ys 6))))))
+                 (f64+ (f64+ (f64* 0.140653259715525918745189590510238 (f64+ (absf-m (f64-vec-ref __qa_ys 7)) (absf-m (f64-vec-ref __qa_ys 8)))) (f64* 0.169004726639267902826583426598550 (f64+ (absf-m (f64-vec-ref __qa_ys 9)) (absf-m (f64-vec-ref __qa_ys 10))))) (f64+ (f64* 0.190350578064785409913256402421014 (f64+ (absf-m (f64-vec-ref __qa_ys 11)) (absf-m (f64-vec-ref __qa_ys 12)))) (f64* 0.204432940075298892414161999234649 (f64+ (absf-m (f64-vec-ref __qa_ys 13)) (absf-m (f64-vec-ref __qa_ys 14))))))))
+         (def- ,mn ((__qa_ys &f64-vec) (__qa_i i64) (__qa_acc f64)) -> f64
+           (if (fx>= __qa_i 16) __qa_acc
+             (let* ((__qa_v0 (f64-vec-ref __qa_ys __qa_i)) (__qa_v1 (f64-vec-ref __qa_ys (fx+ __qa_i 1)))
+                    (__qa_v2 (f64-vec-ref __qa_ys (fx+ __qa_i 2))) (__qa_v3 (f64-vec-ref __qa_ys (fx+ __qa_i 3)))
+                    (__qa_m01 (if (f64< __qa_v0 __qa_v1) __qa_v0 __qa_v1)) (__qa_m23 (if (f64< __qa_v2 __qa_v3) __qa_v2 __qa_v3))
+                    (__qa_m4 (if (f64< __qa_m01 __qa_m23) __qa_m01 __qa_m23)))
+               (,mn __qa_ys (fx+ __qa_i 4) (if (f64< __qa_m4 __qa_acc) __qa_m4 __qa_acc)))))
+         (def- ,ge ((__qa_ys &f64-vec) (__qa_w (f64-vec 16)) (__qa_resk f64) (__qa_dh f64)) -> f64
+           (let* ((__qa_dom (f64-vec-ref __qa_ys 14)) (__qa_fc (f64-vec-ref __qa_ys 0))
                   (__qa_resg (f64+ (f64+ (f64* __qa_fc 0.417959183673469387755102040816327)
-                                         (f64* 0.129484966168869693270611432679082 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 3)) (f64-vec-ref __qa_ys (fx+ __qa_off 4)))))
-                                   (f64+ (f64* 0.279705391489276667901467771423780 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 7)) (f64-vec-ref __qa_ys (fx+ __qa_off 8))))
-                                         (f64* 0.381830050505118944950369775488975 (f64+ (f64-vec-ref __qa_ys (fx+ __qa_off 11)) (f64-vec-ref __qa_ys (fx+ __qa_off 12)))))))
-                  (__qa_mean (f64* __qa_resk 0.5))
-                  (__qa_asc (f64+ (f64+ (f64+ (f64* 0.209482141084727828012999174891714 (let* ((__qa_d (f64- __qa_fc __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)))
-                                              (f64* 0.022935322010529224963732008058970 (f64+ (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 1)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)) (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 2)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)))))
-                                        (f64+ (f64* 0.063092092629978553290700663189204 (f64+ (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 3)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)) (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 4)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd))))
-                                              (f64* 0.104790010322250183839876322541518 (f64+ (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 5)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)) (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 6)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd))))))
-                                  (f64+ (f64+ (f64* 0.140653259715525918745189590510238 (f64+ (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 7)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)) (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 8)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd))))
-                                              (f64* 0.169004726639267902826583426598550 (f64+ (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 9)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)) (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 10)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)))))
-                                        (f64+ (f64* 0.190350578064785409913256402421014 (f64+ (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 11)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)) (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 12)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd))))
-                                              (f64* 0.204432940075298892414161999234649 (f64+ (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 13)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)) (let* ((__qa_d (f64- (f64-vec-ref __qa_ys (fx+ __qa_off 14)) __qa_mean)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd))))))))
-                  (__qa_e0 (let* ((__qa_d (f64- __qa_resk __qa_resg)) (__qa_nd (f64- 0.0 __qa_d))) (if (f64> __qa_d __qa_nd) __qa_d __qa_nd)))
-                  (__qa_e1r (if (and (not (f64= __qa_asc 0.0)) (not (f64= __qa_e0 0.0)))
-                              (let ((__qa_e200 (f64* 200.0 __qa_e0)))
-                                (if (f64< __qa_e200 __qa_asc) (let ((__qa_q (f64/ __qa_e200 __qa_asc))) (f64* __qa_e200 (f64sqrt __qa_q))) __qa_asc))
-                              __qa_e0))
+                                         (f64* 0.129484966168869693270611432679082 (f64+ (f64-vec-ref __qa_ys 3) (f64-vec-ref __qa_ys 4))))
+                                   (f64+ (f64* 0.279705391489276667901467771423780 (f64+ (f64-vec-ref __qa_ys 7) (f64-vec-ref __qa_ys 8)))
+                                         (f64* 0.381830050505118944950369775488975 (f64+ (f64-vec-ref __qa_ys 11) (f64-vec-ref __qa_ys 12))))))
+                  (__qa_m (f64* __qa_resk 0.5))
+                  (__qa_ae0 (f64* (f64-vec-ref __qa_w 0) (absf-m (f64- __qa_fc __qa_m))))
+                  (__qa_ao0 (gk15-dpair __qa_ys __qa_w 1 __qa_m))
+                  (__qa_ae1 (f64+ __qa_ae0 (gk15-dpair __qa_ys __qa_w 3 __qa_m))) (__qa_ao1 (f64+ __qa_ao0 (gk15-dpair __qa_ys __qa_w 5 __qa_m)))
+                  (__qa_ae2 (f64+ __qa_ae1 (gk15-dpair __qa_ys __qa_w 7 __qa_m))) (__qa_ao2 (f64+ __qa_ao1 (gk15-dpair __qa_ys __qa_w 9 __qa_m)))
+                  (__qa_ae3 (f64+ __qa_ae2 (gk15-dpair __qa_ys __qa_w 11 __qa_m))) (__qa_ao3 (f64+ __qa_ao2 (gk15-dpair __qa_ys __qa_w 13 __qa_m)))
+                  (__qa_asc (f64+ __qa_ae3 __qa_ao3))
+                  (__qa_e0 (absf-m (f64- __qa_resk __qa_resg))) (__qa_ark (absf-m __qa_resk))
+                  (__qa_fl0 (f64* 1.1102230246251565e-14 __qa_ark)) (__qa_e200 (f64* 200.0 __qa_e0))
+                  (__qa_e1r (cond
+                              ((f64= __qa_e0 0.0) 0.0)
+                              ((f64< __qa_e200 __qa_asc)
+                               (if (and (f64> (f64* __qa_dh __qa_ark) 2.004168360008973e-294)
+                                        (f64> __qa_fl0 1.0e-50) (f64< (f64+ __qa_asc __qa_fl0) 1.0e90)
+                                        (not (f64> (f64* __qa_e200 (f64* __qa_e200 __qa_e200)) (f64* __qa_asc (f64* __qa_fl0 __qa_fl0)))))
+                                 0.0
+                                 (f64* __qa_e200 (f64sqrt (f64/ __qa_e200 __qa_asc)))))
+                              ((f64= __qa_asc 0.0) __qa_e0)
+                              (t __qa_asc)))
                   (__qa_e1 (f64* __qa_dh __qa_e1r))
-                  (__qa_ark (let ((__qa_n (f64- 0.0 __qa_resk))) (if (f64> __qa_resk __qa_n) __qa_resk __qa_n)))
                   (__qa_ub (f64* 1.01 (f64* __qa_dh (f64+ __qa_asc __qa_ark)))))
              (if (and (f64= (f64- __qa_ub __qa_ub) 0.0) (not (f64> (f64* 1.1102230246251565e-14 __qa_ub) __qa_e1)))
                __qa_e1
-               (let* ((__qa_ra (f64+ (f64+ (f64+ (let* ((__qa_v (f64* __qa_fc 0.209482141084727828012999174891714)) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv))
-                                                 (f64* 0.022935322010529224963732008058970 (f64+ (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 1))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv)) (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 2))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv)))))
-                                           (f64+ (f64* 0.063092092629978553290700663189204 (f64+ (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 3))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv)) (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 4))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv))))
-                                                 (f64* 0.104790010322250183839876322541518 (f64+ (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 5))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv)) (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 6))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv))))))
-                                     (f64+ (f64+ (f64* 0.140653259715525918745189590510238 (f64+ (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 7))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv)) (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 8))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv))))
-                                                 (f64* 0.169004726639267902826583426598550 (f64+ (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 9))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv)) (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 10))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv)))))
-                                           (f64+ (f64* 0.190350578064785409913256402421014 (f64+ (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 11))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv)) (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 12))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv))))
-                                                 (f64* 0.204432940075298892414161999234649 (f64+ (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 13))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv)) (let* ((__qa_v (f64-vec-ref __qa_ys (fx+ __qa_off 14))) (__qa_nv (f64- 0.0 __qa_v))) (if (f64> __qa_v __qa_nv) __qa_v __qa_nv))))))))
+               (let* ((__qa_ra (if (and (f64= (f64- __qa_resk __qa_resk) 0.0) (not (f64< __qa_resk 0.0))
+                                        (or (and (f64> __qa_resk 1.0e-300) (not (f64> __qa_asc (f64* 0.01146766 __qa_resk))))
+                                            (not (f64< (,mn __qa_ys 0 __qa_fc) 0.0))))
+                                 __qa_resk (,ga __qa_ys)))
                       (__qa_resabs (f64* __qa_dh __qa_ra))
                       (__qa_fl (f64* 1.1102230246251565e-14 __qa_resabs)))
                  (if (and (f64> __qa_resabs 2.004168360008973e-294) (f64> __qa_fl __qa_e1)) __qa_fl __qa_e1)))))
@@ -638,57 +666,56 @@
          (def- ,eval-lo ((,ctx-var f64) (__qa_tab (f64-vec 16)) (__qa_c f64) (__qa_hw f64) (__qa_ys !f64-vec) (__qa_i i64)) -> !f64-vec
            (if (fx>= __qa_i 16) __qa_ys (let ((,x-var (f64+ __qa_c (f64* __qa_hw (f64-vec-ref __qa_tab __qa_i))))) (,eval-lo ,ctx-var __qa_tab __qa_c __qa_hw (f64-vec-set __qa_ys __qa_i ,expr) (fx+ __qa_i 1)))))
          (def- ,eval-hi ((,ctx-var f64) (__qa_tab (f64-vec 16)) (__qa_c f64) (__qa_hw f64) (__qa_ys !f64-vec) (__qa_i i64)) -> !f64-vec
-           (if (fx>= __qa_i 16) __qa_ys (let ((,x-var (f64+ __qa_c (f64* __qa_hw (f64-vec-ref __qa_tab __qa_i))))) (,eval-hi ,ctx-var __qa_tab __qa_c __qa_hw (f64-vec-set __qa_ys (fx+ __qa_i 16) ,expr) (fx+ __qa_i 1)))))
-         (def- ,adapt-fn ((__qa_tab (f64-vec 16)) (__qa_ys !f64-vec) (__qa_h !f64-vec) (__qa_n i64) (__qa_val f64) (__qa_err f64)) -> !f64-vec
-           (let* ((__qa_ea (f64-vec-ref __qa_h 1)) (__qa_er (f64-vec-ref __qa_h 2)) (__qa_lim (f64->int (f64-vec-ref __qa_h 3)))
-                  (__qa_av (let ((__qa_nv (f64- 0.0 __qa_val))) (if (f64> __qa_val __qa_nv) __qa_val __qa_nv)))
-                  (__qa_rt (f64* __qa_er __qa_av)) (__qa_tol (if (f64> __qa_rt __qa_ea) __qa_rt __qa_ea))
+           (,eval-lo ,ctx-var __qa_tab __qa_c __qa_hw __qa_ys __qa_i))
+         (def- ,adapt-fn ((__qa_tab (f64-vec 16)) (__qa_w (f64-vec 16)) (__qa_yl !f64-vec) (__qa_yr !f64-vec) (__qa_h !f64-vec) (__qa_n i64) (__qa_val f64) (__qa_err f64)) -> !f64-vec
+           (let* ((__qa_we (f64-vec-ref __qa_h 11)) (__qa_ea (f64-vec-ref __qa_h 1)) (__qa_er (f64-vec-ref __qa_h 2))
+                  (__qa_av (absf-m __qa_val)) (__qa_rt (f64* __qa_er __qa_av)) (__qa_tol (if (f64> __qa_rt __qa_ea) __qa_rt __qa_ea))
                   (__qa_done (or (not (and (f64= (f64- __qa_val __qa_val) 0.0) (f64= (f64- __qa_err __qa_err) 0.0)))
-                                 (not (f64> __qa_err __qa_tol)) (fx>= __qa_n __qa_lim))))
+                                 (not (f64> __qa_err __qa_tol)) (not (f64< (f64 __qa_n) (f64-vec-ref __qa_h 3))))))
              (if __qa_done
                (let* ((__qa_v0 (,rv __qa_h 0 __qa_n 0.0)) (__qa_e0 (,re __qa_h 0 __qa_n 0.0))
-                      (__qa_av0 (let ((__qa_nv (f64- 0.0 __qa_v0))) (if (f64> __qa_v0 __qa_nv) __qa_v0 __qa_nv)))
-                      (__qa_rt0 (f64* __qa_er __qa_av0)) (__qa_tol0 (if (f64> __qa_rt0 __qa_ea) __qa_rt0 __qa_ea))
+                      (__qa_av0 (absf-m __qa_v0)) (__qa_rt0 (f64* __qa_er __qa_av0)) (__qa_tol0 (if (f64> __qa_rt0 __qa_ea) __qa_rt0 __qa_ea))
                       (__qa_st (cond ((not (and (f64= (f64- __qa_v0 __qa_v0) 0.0) (f64= (f64- __qa_e0 __qa_e0) 0.0))) 3)
-                                     ((not (f64> __qa_e0 __qa_tol0)) 0) ((fx>= __qa_n __qa_lim) 1) (t -1))))
+                                     ((not (f64> __qa_e0 __qa_tol0)) 0) ((not (f64< (f64 __qa_n) (f64-vec-ref __qa_h 3))) 1) (t -1))))
                  (if (fx>= __qa_st 0)
                    (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h 4 __qa_v0) 5 __qa_e0) 6 (f64 __qa_n)) 7 (f64 __qa_st))
-                   (,adapt-fn __qa_tab __qa_ys __qa_h __qa_n __qa_v0 __qa_e0)))
-               (let* ((__qa_a (f64-vec-ref __qa_h 8)) (__qa_b (f64-vec-ref __qa_h 9))
-                      (__qa_wv (f64-vec-ref __qa_h 10)) (__qa_we (f64-vec-ref __qa_h 11))
-                      (__qa_mid (f64+ (f64* 0.5 __qa_a) (f64* 0.5 __qa_b))))
+                   (,adapt-fn __qa_tab __qa_w __qa_yl __qa_yr __qa_h __qa_n __qa_v0 __qa_e0)))
+               (let* ((__qa_a (f64-vec-ref __qa_h 8)) (__qa_b (f64-vec-ref __qa_h 9)) (__qa_wv (f64-vec-ref __qa_h 10))
+                      (__qa_ha (f64* 0.5 __qa_a)) (__qa_hb (f64* 0.5 __qa_b)) (__qa_mid (f64+ __qa_ha __qa_hb)))
                  (if (or (not (f64> __qa_mid __qa_a)) (not (f64< __qa_mid __qa_b)) (f64= __qa_we 0.0))
                    (let ((__qa_v0 (,rv __qa_h 0 __qa_n 0.0)) (__qa_e0 (,re __qa_h 0 __qa_n 0.0)))
                      (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h 4 __qa_v0) 5 __qa_e0) 6 (f64 __qa_n)) 7 2.0))
-                   (let* ((__qa_ctx (f64-vec-ref __qa_h 0))
-                          (__qa_cl (f64+ (f64* 0.5 __qa_a) (f64* 0.5 __qa_mid))) (__qa_hw (f64- (f64* 0.5 __qa_mid) (f64* 0.5 __qa_a)))
-                          (__qa_dh (let ((__qa_nh (f64- 0.0 __qa_hw))) (if (f64> __qa_hw __qa_nh) __qa_hw __qa_nh)))
-                          (__qa_cr (f64+ (f64* 0.5 __qa_mid) (f64* 0.5 __qa_b)))
-                          ((__qa_ys1 !f64-vec) (,eval-lo __qa_ctx __qa_tab __qa_cl __qa_hw __qa_ys 0))
-                          ((__qa_ys2 !f64-vec) (,eval-hi __qa_ctx __qa_tab __qa_cr __qa_hw __qa_ys1 0))
-                          (__qa_rkl (,gv __qa_ys2 0)) (__qa_lv (f64* __qa_rkl __qa_hw)) (__qa_le (,ge __qa_ys2 0 __qa_rkl __qa_dh))
-                          (__qa_rkr (,gv __qa_ys2 16)) (__qa_rv (f64* __qa_rkr __qa_hw)) (__qa_re (,ge __qa_ys2 16 __qa_rkr __qa_dh))
-                          (__qa_kn (fx+ 8 (fxshl __qa_n 2))) (__qa_n1 (fx+ __qa_n 1))
-                          (__qa_v1 (f64+ (f64- __qa_val __qa_wv) (f64+ __qa_lv __qa_rv))))
-                     (if (fx>= __qa_n (fxshr (fx- (f64-vec-len __qa_h) 8) 2))
-                       (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h 4 __qa_val) 5 __qa_err) 6 (f64 __qa_n)) 7 -2.0)
-                       (let* (((__qa_h1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h
-                                                    9 __qa_mid) 10 __qa_lv) 11 __qa_le) __qa_kn __qa_mid) (fx+ __qa_kn 1) __qa_b) (fx+ __qa_kn 2) __qa_rv) (fx+ __qa_kn 3) __qa_re))
-                              (__qa_nsd (and (fx> __qa_n 1) (or (f64> (f64-vec-ref __qa_h1 15) __qa_le) (and (fx> __qa_n 2) (f64> (f64-vec-ref __qa_h1 19) __qa_le)))))
-                              (__qa_nsu (f64> __qa_re (f64-vec-ref __qa_h1 (fx+ 11 (fxshl (fxshr (fx- __qa_n 1) 1) 2))))))
-                         (if (or __qa_nsd __qa_nsu)
-                           (let* (((__qa_h2 !f64-vec) (if __qa_nsd (quad-hdr-sift-down __qa_h1 0 __qa_n) __qa_h1))
-                                  ((__qa_h3 !f64-vec) (if (f64> __qa_re (f64-vec-ref __qa_h2 (fx+ 11 (fxshl (fxshr (fx- __qa_n 1) 1) 2)))) (quad-hdr-sift-up __qa_h2 __qa_n) __qa_h2))
-                                  (__qa_e1 (if (f64> __qa_we (f64* 0.25 __qa_err)) (,re __qa_h3 0 __qa_n1 0.0) (f64+ (f64- __qa_err __qa_we) (f64+ __qa_le __qa_re)))))
-                             (,adapt-fn __qa_tab __qa_ys2 __qa_h3 __qa_n1 __qa_v1 __qa_e1))
-                           (let ((__qa_e1 (if (f64> __qa_we (f64* 0.25 __qa_err)) (,re __qa_h1 0 __qa_n1 0.0) (f64+ (f64- __qa_err __qa_we) (f64+ __qa_le __qa_re)))))
-                             (,adapt-fn __qa_tab __qa_ys2 __qa_h1 __qa_n1 __qa_v1 __qa_e1)))))))))))
-         (def- ,grow-fn ((__qa_tab (f64-vec 16)) (__qa_h !f64-vec) (__qa_lim i64)) -> !f64-vec
+                   (if (fx>= __qa_n (fxshr (fx- (f64-vec-len __qa_h) 8) 2))
+                     (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h 4 __qa_val) 5 __qa_err) 6 (f64 __qa_n)) 7 -2.0)
+                     (let* ((__qa_ctx (f64-vec-ref __qa_h 0))
+                            (__qa_hm (f64* 0.5 __qa_mid)) (__qa_cl (f64+ __qa_ha __qa_hm))
+                            (__qa_hw (f64- __qa_hm __qa_ha)) (__qa_cr (f64+ __qa_hm __qa_hb))
+                            ((__qa_yl1 !f64-vec) (f64-vec-set (,eval-lo __qa_ctx __qa_tab __qa_cl __qa_hw __qa_yl 0) 15 0.0))
+                            ((__qa_yr1 !f64-vec) (f64-vec-set (,eval-lo __qa_ctx __qa_tab __qa_cr __qa_hw __qa_yr 0) 15 0.0))
+                            (__qa_rkl (,gv __qa_yl1)) (__qa_rkr (,gv __qa_yr1))
+                            (__qa_lv (f64* __qa_rkl __qa_hw)) (__qa_rv (f64* __qa_rkr __qa_hw))
+                            (__qa_le (,ge __qa_yl1 __qa_w __qa_rkl __qa_hw)) (__qa_re (,ge __qa_yr1 __qa_w __qa_rkr __qa_hw))
+                            (__qa_kn (fx+ 8 (fxshl __qa_n 2))) (__qa_n1 (fx+ __qa_n 1))
+                            (__qa_v1 (f64+ (f64- __qa_val __qa_wv) (f64+ __qa_lv __qa_rv)))
+                            (__qa_ee (f64+ (f64- __qa_err __qa_we) (f64+ __qa_le __qa_re)))
+                            (__qa_nre (f64> __qa_we (f64* 0.25 __qa_err)))
+                            ((__qa_h1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h
+                                                  (fx+ __qa_kn 3) __qa_re) (fx+ __qa_kn 2) __qa_rv) (fx+ __qa_kn 1) __qa_b) __qa_kn __qa_mid) 11 __qa_le) 10 __qa_lv) 9 __qa_mid))
+                            (__qa_nsd (and (fx> __qa_n 1) (or (f64> (f64-vec-ref __qa_h1 15) __qa_le) (and (fx> __qa_n 2) (f64> (f64-vec-ref __qa_h1 19) __qa_le)))))
+                            (__qa_nsu (f64> __qa_re (f64-vec-ref __qa_h1 (fx+ 11 (fxshl (fxshr (fx- __qa_n 1) 1) 2))))))
+                       (if (or __qa_nsd __qa_nsu)
+                         (let* (((__qa_h2 !f64-vec) (if __qa_nsd (quad-hdr-sift-down __qa_h1 0 __qa_n) __qa_h1))
+                                ((__qa_h3 !f64-vec) (if (f64> __qa_re (f64-vec-ref __qa_h2 (fx+ 11 (fxshl (fxshr (fx- __qa_n 1) 1) 2)))) (quad-hdr-sift-up __qa_h2 __qa_n) __qa_h2))
+                                (__qa_e1 (if __qa_nre (,re __qa_h3 0 __qa_n1 0.0) __qa_ee)))
+                           (,adapt-fn __qa_tab __qa_w __qa_yr1 __qa_yl1 __qa_h3 __qa_n1 __qa_v1 __qa_e1))
+                         (let ((__qa_e1 (if __qa_nre (,re __qa_h1 0 __qa_n1 0.0) __qa_ee)))
+                           (,adapt-fn __qa_tab __qa_w __qa_yr1 __qa_yl1 __qa_h1 __qa_n1 __qa_v1 __qa_e1))))))))))
+         (def- ,grow-fn ((__qa_tab (f64-vec 16)) (__qa_w (f64-vec 16)) (__qa_h !f64-vec) (__qa_lim i64)) -> !f64-vec
            (if (f64= (f64-vec-ref __qa_h 7) -2.0)
              (let* ((__qa_n (f64->int (f64-vec-ref __qa_h 6))) (__qa_v (f64-vec-ref __qa_h 4)) (__qa_e (f64-vec-ref __qa_h 5))
                     ((__qa_hg !f64-vec) (quad-hdr-ensure-cap __qa_h __qa_n __qa_lim))
-                    ((__qa_h1 !f64-vec) (,adapt-fn __qa_tab (f64-vec-make 32 0.0) __qa_hg __qa_n __qa_v __qa_e)))
-               (,grow-fn __qa_tab __qa_h1 __qa_lim))
+                    ((__qa_h1 !f64-vec) (,adapt-fn __qa_tab __qa_w (f64-vec-make 16 0.0) (f64-vec-make 16 0.0) __qa_hg __qa_n __qa_v __qa_e)))
+               (,grow-fn __qa_tab __qa_w __qa_h1 __qa_lim))
              __qa_h))
          (def- ,into-name ((__qa_ctx f64) (__qa_tab (f64-vec 16)) (__qa_a f64) (__qa_b f64) (__qa_ea f64) (__qa_er f64) (__qa_lim i64) (__qa_h !f64-vec)) -> !f64-vec
            (cond
@@ -698,12 +725,13 @@
               (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h 4 0.0) 5 0.0) 6 0.0) 7 0.0))
              (t
               (let* ((__qa_flip (f64< __qa_b __qa_a)) (__qa_lo (if __qa_flip __qa_b __qa_a)) (__qa_hi (if __qa_flip __qa_a __qa_b))
+                     (__qa_w (gk15-weights16))
                      (__qa_c0 (f64+ (f64* 0.5 __qa_lo) (f64* 0.5 __qa_hi))) (__qa_hw0 (f64- (f64* 0.5 __qa_hi) (f64* 0.5 __qa_lo)))
-                     (__qa_dh0 (let ((__qa_nh (f64- 0.0 __qa_hw0))) (if (f64> __qa_hw0 __qa_nh) __qa_hw0 __qa_nh)))
-                     ((__qa_ys0 !f64-vec) (,eval-lo __qa_ctx __qa_tab __qa_c0 __qa_hw0 (f64-vec-make 32 0.0) 0))
-                     (__qa_rk0 (,gv __qa_ys0 0)) (__qa_v0 (f64* __qa_rk0 __qa_hw0)) (__qa_e0 (,ge __qa_ys0 0 __qa_rk0 __qa_dh0))
-                     (__qa_av0 (let ((__qa_nv (f64- 0.0 __qa_v0))) (if (f64> __qa_v0 __qa_nv) __qa_v0 __qa_nv)))
-                     (__qa_rt0 (f64* __qa_er __qa_av0)) (__qa_tol0 (if (f64> __qa_rt0 __qa_ea) __qa_rt0 __qa_ea))
+                     (__qa_dh0 (absf-m __qa_hw0))
+                     ((__qa_yl0 !f64-vec) (f64-vec-set (,eval-lo __qa_ctx __qa_tab __qa_c0 __qa_hw0 (f64-vec-make 16 0.0) 0) 15 0.0))
+                     (__qa_rk0 (,gv __qa_yl0)) (__qa_v0 (f64* __qa_rk0 __qa_hw0))
+                     (__qa_e0 (,ge __qa_yl0 __qa_w __qa_rk0 __qa_dh0))
+                     (__qa_av0 (absf-m __qa_v0)) (__qa_rt0 (f64* __qa_er __qa_av0)) (__qa_tol0 (if (f64> __qa_rt0 __qa_ea) __qa_rt0 __qa_ea))
                      ((__qa_h0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
                                            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h
                                              0 __qa_ctx) 1 __qa_ea) 2 __qa_er) 3 (f64 __qa_lim)) 8 __qa_lo) 9 __qa_hi) 10 __qa_v0) 11 __qa_e0))
@@ -714,7 +742,7 @@
                                             (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h0 4 __qa_v0) 5 __qa_e0) 6 1.0) 7 0.0))
                                            ((fx<= __qa_lim 1)
                                             (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set __qa_h0 4 __qa_v0) 5 __qa_e0) 6 1.0) 7 1.0))
-                                           (t (,grow-fn __qa_tab (,adapt-fn __qa_tab __qa_ys0 __qa_h0 1 __qa_v0 __qa_e0) __qa_lim)))))
+                                           (t (,grow-fn __qa_tab __qa_w (,adapt-fn __qa_tab __qa_w __qa_yl0 (f64-vec-make 16 0.0) __qa_h0 1 __qa_v0 __qa_e0) __qa_lim)))))
                 (if __qa_flip (f64-vec-set __qa_h1 4 (f64- 0.0 (f64-vec-ref __qa_h1 4))) __qa_h1)))))
          (def- ,name ((__qa_ctx f64) (__qa_a f64) (__qa_b f64) (__qa_ea f64) (__qa_er f64) (__qa_lim i64)) -> (res/Result QuadResult str)
            (let ((__qa_err (quad-validate-args __qa_a __qa_b __qa_ea __qa_er __qa_lim)))
