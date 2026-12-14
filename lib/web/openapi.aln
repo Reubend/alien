@@ -251,7 +251,9 @@
 
   ;; Canonical code identifier [A-Za-z_][A-Za-z0-9_]{0,63} (fallback when empty; leading digit gets "_").
   (def openapi-ident ((s str) (fallback str)) -> str
-    (let ((x (ident-loop s 0 (len s) nil 0 (strbuf-new (len s)))))
+    (let* ((n (len s))
+           (cap (if (fx> n 64) 64 n))
+           (x (ident-loop s 0 n nil 0 (strbuf-new cap))))
       (cond
         ((or (fx= (len x) 0) (equal x "_")) fallback)
         ((digit-p (byte x 0)) (cat "_" x))

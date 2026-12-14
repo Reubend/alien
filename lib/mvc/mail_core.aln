@@ -220,7 +220,7 @@
 
   ;; Pick a UTF-8 codepoint boundary for an encoded-word (the input has already been validated).
   (def- utf8-cut ((s str) (i i64)) -> i64
-    (if (and (fx< i (len s)) (fx= (fxand (byte s i) 192) 128)) (utf8-cut s (fx- i 1)) i))
+    (if (and (fx> i 0) (fx< i (len s)) (fx= (fxand (byte s i) 192) 128)) (utf8-cut s (fx- i 1)) i))
 
   ;; Build encoded-words of at most 68 bytes, keeping UTF-8 codepoints intact.
   (def- subject-words ((s str) (i i64) (acc (list str))) -> str

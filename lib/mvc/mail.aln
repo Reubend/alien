@@ -74,17 +74,24 @@
         (if (and (fx>= a 50) (fx<= a 53) (fx>= b 48) (fx<= b 57) (fx>= c 48) (fx<= c 57))
           (fx+ (fx* 100 (fx- a 48)) (fx+ (fx* 10 (fx- b 48)) (fx- c 48))) -1))))
 
-  ;; Use one deadline for the entire exchange; bound lines, line count and total bytes independently.
-  (def- smtp-read ((c wire/ServiceConn) (buf str) (dl i64) (expected i64) (lines i64) (size i64)) -> (? SmtpReply) !io
-    (let ((p (string-find buf "\r\n" 0)))
+  ;; Accumulate one SMTP reply line in O(N) with a 1-byte overlap tail, concatenating once at "\r\n".
+  (def- smtp-read-go ((c wire/ServiceConn) (xs (list str)) (probe str) (tot i64) (dl i64)
+                      (expected i64) (lines i64) (size i64)) -> (? SmtpReply) !io
+    (let* ((phit (if (fx> (len probe) 0) (string-find probe "\r\n" 0) -1))
+           (p (if (fx< phit 0) -1 (fx+ (fx- tot (len probe)) phit))))
       (cond
-        ((or (fx>= lines 64) (fx> (fx+ size (len buf)) 16384)
-             (fx> (if (fx< p 0) (len buf) p) 2048)) (wire/service-close c) nil)
+        ((or (fx>= lines 64) (fx> (fx+ size tot) 16384)
+             (fx> (if (fx< p 0) tot p) 2048)) (wire/service-close c) nil)
         ((fx< p 0)
          (let ((r (wire/service-read c 2048 dl)))
-           (if (null r) nil (smtp-read (car r) (cat buf (cdr r)) dl expected lines size))))
+           (if (null r) nil
+             (let* ((chunk (cdr r)) (pn (len probe))
+                    (tail (if (fx> pn 0) (sub probe (fx- pn 1) pn) "")))
+               (smtp-read-go (car r) (cons chunk xs) (if (equal tail "") chunk (cat tail chunk))
+                 (fx+ tot (len chunk)) dl expected lines size)))))
         (t
-         (let* ((code (reply-code buf p)) (sep (if (fx<= p 3) 32 (byte buf 3)))
+         (let* ((buf (if (null (cdr xs)) (car xs) (bytes-concat (reverse xs))))
+                (code (reply-code buf p)) (sep (if (fx<= p 3) 32 (byte buf 3)))
                 (end (fx+ p 2)) (remaining (sub buf end (len buf))))
            (cond
              ((or (fx< code 0) (and (fx>= expected 0) (not (fx= code expected)))
@@ -93,6 +100,10 @@
              ((fx= sep 45) (smtp-read c remaining dl code (fx+ lines 1) (fx+ size end)))
              ((not (equal remaining "")) (wire/service-close c) nil)
              (t (make-smtpreply c code))))))))
+
+  ;; Use one deadline for the entire exchange; bound lines, line count and total bytes independently.
+  (def- smtp-read ((c wire/ServiceConn) (buf str) (dl i64) (expected i64) (lines i64) (size i64)) -> (? SmtpReply) !io
+    (smtp-read-go c (if (equal buf "") nil (list buf)) buf (len buf) dl expected lines size))
 
   ;; Send a command with CRLF and read its complete reply. I/O failure consumes the connection.
   (def- command ((c wire/ServiceConn) (s str) (dl i64)) -> (? SmtpReply) !io
@@ -241,7 +252,7 @@
 
   ;; Truncate at a UTF-8 boundary before escaping for the preview page.
   (def- preview-cut ((s str) (i i64)) -> i64
-    (if (fx= (fxand (byte s i) 192) 128) (preview-cut s (fx- i 1)) i))
+    (if (and (fx> i 0) (fx< i (len s)) (fx= (fxand (byte s i) 192) 128)) (preview-cut s (fx- i 1)) i))
 
   ;; A data-only preview actor stores rendered source (never Bcc envelope fields).
   (def- preview-loop ((cap i64) (rows (list str))) -> bool !actors

@@ -316,17 +316,17 @@
   ;; auth_counter column: row-ver.
   (def CT-VER () -> i64 2)
 
-  ;; Integer column i of a row (0 when absent or not an integer).
+  ;; Integer column i of a row (0 when out of bounds or not an integer).
   (def dv-int ((r dbt/DbRow) (i i64)) -> i64
-    (let ((vs (dbt/dbrow-vals r))) (if (fx>= i (len vs)) 0 (match (at vs i) ((dbt/DbInt n) n) (_ 0)))))
+    (let ((vs (dbt/dbrow-vals r))) (if (or (fx< i 0) (fx>= i (len vs))) 0 (match (at vs i) ((dbt/DbInt n) n) (_ 0)))))
 
-  ;; Text column i of a row ("" when absent or not text).
+  ;; Text column i of a row ("" when out of bounds or not text).
   (def dv-str ((r dbt/DbRow) (i i64)) -> str
-    (let ((vs (dbt/dbrow-vals r))) (if (fx>= i (len vs)) "" (match (at vs i) ((dbt/DbText s) s) (_ "")))))
+    (let ((vs (dbt/dbrow-vals r))) (if (or (fx< i 0) (fx>= i (len vs))) "" (match (at vs i) ((dbt/DbText s) s) (_ "")))))
 
-  ;; Boolean column i of a row (nil when absent or not a boolean).
+  ;; Boolean column i of a row (nil when out of bounds or not a boolean).
   (def dv-bool ((r dbt/DbRow) (i i64)) -> bool
-    (let ((vs (dbt/dbrow-vals r))) (if (fx>= i (len vs)) nil (match (at vs i) ((dbt/DbBool b) b) (_ nil)))))
+    (let ((vs (dbt/dbrow-vals r))) (if (or (fx< i 0) (fx>= i (len vs))) nil (match (at vs i) ((dbt/DbBool b) b) (_ nil)))))
 
   ;; The auth_user row of one account (ver 0 when absent).
   (struct UserRow (uid i64) (handle str) (totp str) (tgen i64) (tlast i64) (ton bool) (fail i64) (fgen i64) (fcount i64)

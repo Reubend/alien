@@ -51,12 +51,14 @@
          (bytes-byte (fxand (fxshr v 16) 255))
          (bytes-byte (fxand (fxshr v 24) 255))))
 
-  ;; Decode an unsigned 32-bit little-endian integer from s at byte offset off.
+  ;; Decode an unsigned 32-bit little-endian integer from s at byte offset off (0 when out of bounds).
   (def dev-reload-decode-u32-le ((s str) (off i64)) -> i64
-    (fxor (byte s off)
-          (fxor (fxshl (byte s (fx+ off 1)) 8)
-                (fxor (fxshl (byte s (fx+ off 2)) 16)
-                      (fxshl (byte s (fx+ off 3)) 24)))))
+    (if (or (fx< off 0) (fx> off (fx- (len s) 4)))
+      0
+      (fxor (byte s off)
+            (fxor (fxshl (byte s (fx+ off 1)) 8)
+                  (fxor (fxshl (byte s (fx+ off 2)) 16)
+                        (fxshl (byte s (fx+ off 3)) 24))))))
 
   ;; Pack a monotonic revision and AMBC payload into [rev:u32 LE][ambc] wire bytes.
   (def dev-reload-encode-payload ((rev i64) (ambc str)) -> str
@@ -124,22 +126,32 @@
   (def dev-reload-has-subproto-p ((req wt/WebReq)) -> bool
     (subproto-list-p (wt/req-headers-all req "sec-websocket-protocol") (DEV-RELOAD-SUBPROTO)))
 
-  ;; Validate a dev hot-reload WebSocket upgrade request (path, Host, Origin, RFC 6455, alien-dev-v1).
-  (def dev-reload-upgrade-validate ((req wt/WebReq) (port i64)) -> (res/Result str wt/WebErr)
-    (let* ((h0 (wt/req-header-get req "host"))
-           (host (if (null h0) (wt/webreq-authority req) h0)))
+  ;; Validate at most one loopback Host header agreeing with any non-empty authority (blocks duplicate Host / DNS rebinding).
+  (def- req-host-allowed-p ((req wt/WebReq) (port i64)) -> bool
+    (let* ((hs (wt/req-headers-all req "host"))
+           (au (wt/trim-ows (wt/webreq-authority req))))
       (cond
-        ((not (equal (wt/webreq-path req) (DEV-RELOAD-WS-PATH)))
-         (res/Err (wt/WebErrNotFound "unknown dev-reload endpoint")))
-        ((not (dev-reload-host-allowed-p host port))
-         (res/Err (wt/WebErrForbidden "Host not permitted by dev-reload loopback allowlist")))
+        ((null hs) (dev-reload-host-allowed-p au port))
+        ((not (null (cdr hs))) nil)
         (t
-         (match (ws/ws-upgrade-validate req (dev-reload-allowed-origins port))
-           ((res/Err e) (res/Err e))
-           ((res/Ok accept-key)
-            (if (not (dev-reload-has-subproto-p req))
-              (res/Err (wt/WebErrBadRequest "missing or unsupported Sec-WebSocket-Protocol (expected alien-dev-v1)"))
-              (res/Ok accept-key))))))))
+         (let ((h (wt/trim-ows (car hs))))
+           (and (dev-reload-host-allowed-p h port)
+                (or (fx= (len au) 0) (equal (wt/ascii-lower h) (wt/ascii-lower au)))))))))
+
+  ;; Validate a dev hot-reload WebSocket upgrade request (path, single Host/authority, Origin, RFC 6455, alien-dev-v1).
+  (def dev-reload-upgrade-validate ((req wt/WebReq) (port i64)) -> (res/Result str wt/WebErr)
+    (cond
+      ((not (equal (wt/webreq-path req) (DEV-RELOAD-WS-PATH)))
+       (res/Err (wt/WebErrNotFound "unknown dev-reload endpoint")))
+      ((not (req-host-allowed-p req port))
+       (res/Err (wt/WebErrForbidden "Host not permitted by dev-reload loopback allowlist")))
+      (t
+       (match (ws/ws-upgrade-validate req (dev-reload-allowed-origins port))
+         ((res/Err e) (res/Err e))
+         ((res/Ok accept-key)
+          (if (not (dev-reload-has-subproto-p req))
+            (res/Err (wt/WebErrBadRequest "missing or unsupported Sec-WebSocket-Protocol (expected alien-dev-v1)"))
+            (res/Ok accept-key)))))))
 
   ;; Serialize HTTP/1.1 101 Switching Protocols response echoing Sec-WebSocket-Protocol: alien-dev-v1.
   (def dev-reload-upgrade-response-bytes ((accept-key str)) -> str
@@ -294,12 +306,17 @@
     (let ((cf (ws/ws-encode-frame t (ws/WS-OP-CLOSE) (ws/ws-encode-close-payload code reason))))
       (write-all-tcp fd cf 0 (len cf) 500)))
 
-  ;; Read HTTP/1.1 request headers until "\r\n\r\n" up to max-bytes within dl-ns.
-  (def- read-h1-head ((fd i64) (buf str) (max-bytes i64) (dl-ns i64)) -> (res/Result (pair str i64) i64) !io
-    (let ((hit (if (fx> (len buf) 0) (string-find buf "\r\n\r\n" 0) -1)))
+  ;; Read HTTP/1.1 request headers until "\r\n\r\n" in O(N) using chunk accumulation and a 3-byte overlap tail.
+  (def- read-h1-head-go ((fd i64) (chunks (list str)) (probe str) (tot i64) (max-bytes i64) (dl-ns i64))
+      -> (res/Result (pair str i64) i64) !io
+    (let ((phit (if (fx> (len probe) 0) (string-find probe "\r\n\r\n" 0) -1)))
       (cond
-        ((fx>= hit 0) (if (fx> hit max-bytes) (res/Err 431) (res/Ok (cons buf hit))))
-        ((fx>= (len buf) max-bytes) (res/Err 431))
+        ((fx>= phit 0)
+         (let ((hit (fx+ (fx- tot (len probe)) phit)))
+           (if (fx> hit max-bytes)
+             (res/Err 431)
+             (res/Ok (cons (if (null (cdr chunks)) (car chunks) (bytes-concat (reverse chunks))) hit)))))
+        ((fx>= tot max-bytes) (res/Err 431))
         (t
          (let ((rem-ms (fx/ (fx- dl-ns (net/acr-monotonic-ns)) 1000000)))
            (if (fx<= rem-ms 0)
@@ -307,7 +324,14 @@
              (let ((chunk (net/acr-tcp-read-opt fd 4096 rem-ms)))
                (if (or (null chunk) (fx= (len chunk) 0))
                  (res/Err 0)
-                 (read-h1-head fd (cat buf chunk) max-bytes dl-ns)))))))))
+                 (let* ((pn (len probe))
+                        (tail (if (fx> pn 3) (sub probe (fx- pn 3) pn) probe))
+                        (next-probe (if (fx= (len tail) 0) chunk (cat tail chunk))))
+                   (read-h1-head-go fd (cons chunk chunks) next-probe (fx+ tot (len chunk)) max-bytes dl-ns))))))))))
+
+  ;; Read HTTP/1.1 request headers until "\r\n\r\n" up to max-bytes within dl-ns.
+  (def- read-h1-head ((fd i64) (buf str) (max-bytes i64) (dl-ns i64)) -> (res/Result (pair str i64) i64) !io
+    (read-h1-head-go fd (if (fx= (len buf) 0) nil (list buf)) buf (len buf) max-bytes dl-ns))
 
   ;; Drain pending hub pushes from mailbox and write RFC 6455 binary/text/close frames.
   (def- drain-client-pushes ((fd i64)) -> bool (!io !actors)

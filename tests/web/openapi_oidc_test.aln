@@ -1232,6 +1232,17 @@
       (chk "openapi-sort-4000-ascending" (and (fx>= p400 0) (fx> p500 p400) (fx> p2899 p500)))
       (chk "openapi-sort-4000-deduped" (fx< p400-dup 0)))))
 
+;; Build a repeated string of n copies of s using !strbuf for large-input regression tests.
+(def- mk-rep-str ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (mk-rep-str s (fx- n 1) (strbuf-push-str! sb s))))
+
+;; Verify openapi-ident bounds its output and initial buffer on large inputs.
+(def- test-openapi-ident-bounded () -> bool
+  (let* ((big (mk-rep-str "a" 131072 (strbuf-new 131072)))
+         (id (oa/openapi-ident big "fb")))
+    (and (chk "openapi-ident-128k-cap-64" (fx= (len id) 64))
+         (chk "openapi-ident-128k-prefix" (equal (sub id 0 4) "aaaa")))))
+
 ;; Run every group; any failure raises with its label.
 (def main () -> i64
   (if (and (test-discovery) (test-discovery-loopback) (test-client-cfg) (test-auth-url) (test-auth-url-query)
@@ -1239,6 +1250,7 @@
            (test-id-token-hook) (test-jwks-positive) (test-jwks-keys-algs) (test-jwks-malformed) (test-jwks-claims)
            (test-openapi-json) (test-openapi-escape) (test-openapi-ts) (test-openapi-aln)
            (test-openapi-html) (test-openapi-validate) (test-review-oidc) (test-review-openapi-paths)
-           (test-review-openapi-utf8) (test-review-openapi-names) (test-openapi-error-sort-stack))
+           (test-review-openapi-utf8) (test-review-openapi-names) (test-openapi-error-sort-stack)
+           (test-openapi-ident-bounded))
     0
     1))

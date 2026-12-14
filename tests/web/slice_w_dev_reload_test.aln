@@ -396,10 +396,33 @@
               (chk "dr-stop-close-1000-c2" stop-c2-ok)
               (chk "dr-immediate-rebind-fresh-sid" rebind-ok)))))))
 
+;; Verify duplicate Host headers, mismatched authority, and OOB u32-le offsets fail closed.
+(def- test-dev-reload-host-and-bounds () -> bool
+  (let* ((base-hdrs (list (cons "origin" "http://localhost:8080") (cons "upgrade" "websocket")
+                          (cons "connection" "Upgrade") (cons "sec-websocket-version" "13")
+                          (cons "sec-websocket-key" "dGhlIHNhbXBsZSBub25jZQ==")
+                          (cons "sec-websocket-protocol" "alien-dev-v1")))
+         (req-dup (wt/make-webreq (wt/ProtoH1) "GET" "/__alien_dev/ws" "" "localhost:8080"
+                    (cons (cons "host" "localhost:8080") (cons (cons "host" "evil.example") base-hdrs))
+                    (vec) (wt/ReqEmpty) "127.0.0.1" "" 0 ""))
+         (req-auth (wt/make-webreq (wt/ProtoH1) "GET" "/__alien_dev/ws" "" "evil.example"
+                     (cons (cons "host" "localhost:8080") base-hdrs)
+                     (vec) (wt/ReqEmpty) "127.0.0.1" "" 0 ""))
+         (req-ok (wt/make-webreq (wt/ProtoH1) "GET" "/__alien_dev/ws" "" "localhost:8080"
+                   (cons (cons "host" "localhost:8080") base-hdrs)
+                   (vec) (wt/ReqEmpty) "127.0.0.1" "" 0 "")))
+    (and (chk "dr-reject-dup-host" (match (dr/dev-reload-upgrade-validate req-dup 8080) ((res/Err _) t) (_ nil)))
+         (chk "dr-reject-auth-mismatch" (match (dr/dev-reload-upgrade-validate req-auth 8080) ((res/Err _) t) (_ nil)))
+         (chk "dr-accept-matching-host-auth" (match (dr/dev-reload-upgrade-validate req-ok 8080) ((res/Ok _) t) (_ nil)))
+         (chk "dr-u32-le-neg-off" (fx= (dr/dev-reload-decode-u32-le "abcd" -1) 0))
+         (chk "dr-u32-le-short-buf" (fx= (dr/dev-reload-decode-u32-le "ab" 0) 0))
+         (chk "dr-u32-le-past-end" (fx= (dr/dev-reload-decode-u32-le "abcd" 1) 0)))))
+
 ;; Run all Slice W Part 3 unit and live TCP integration tests.
 (def main () -> i64 (!io !fs-ro !actors)
   (and (test-profile-a-csp)
        (test-static-bundle)
+       (test-dev-reload-host-and-bounds)
        (test-dev-reload-live))
   (print "slice_w_dev_reload_test: ALL PASS")
   0)

@@ -589,26 +589,35 @@
        (strbuf-push-u16! sb (bytes-u16-at "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899" (fxshl v 1))))
       (t (strbuf-push-i64! sb v))))
 
-  (def push-json-script-loop ((s str) (i i64) (n i64) (run-start i64) (sb !strbuf)) -> !strbuf
+  ;; Inner validated loop escaping <, >, &, U+2028, and U+2029 for JSON script tags into !strbuf.
+  (def- push-json-script-go ((s str) (i i64) (n i64) (run-start i64) (sb !strbuf)) -> !strbuf
     (if (fx>= i n)
       (if (fx< run-start n) (strbuf-push-slice! sb s run-start n) sb)
       (let ((b (byte s i)))
         (cond
           ((fx= b 60)
-           (push-json-script-loop s (fx+ i 1) n (fx+ i 1)
+           (push-json-script-go s (fx+ i 1) n (fx+ i 1)
              (strbuf-push-str! (if (fx< run-start i) (strbuf-push-slice! sb s run-start i) sb) "\\u003c")))
           ((fx= b 62)
-           (push-json-script-loop s (fx+ i 1) n (fx+ i 1)
+           (push-json-script-go s (fx+ i 1) n (fx+ i 1)
              (strbuf-push-str! (if (fx< run-start i) (strbuf-push-slice! sb s run-start i) sb) "\\u003e")))
           ((fx= b 38)
-           (push-json-script-loop s (fx+ i 1) n (fx+ i 1)
+           (push-json-script-go s (fx+ i 1) n (fx+ i 1)
              (strbuf-push-str! (if (fx< run-start i) (strbuf-push-slice! sb s run-start i) sb) "\\u0026")))
           ((and (fx= b 226) (fx< (fx+ i 2) n) (fx= (byte s (fx+ i 1)) 128)
                 (or (fx= (byte s (fx+ i 2)) 168) (fx= (byte s (fx+ i 2)) 169)))
            (let ((esc (if (fx= (byte s (fx+ i 2)) 168) "\\u2028" "\\u2029")))
-             (push-json-script-loop s (fx+ i 3) n (fx+ i 3)
+             (push-json-script-go s (fx+ i 3) n (fx+ i 3)
                (strbuf-push-str! (if (fx< run-start i) (strbuf-push-slice! sb s run-start i) sb) esc))))
-          (t (push-json-script-loop s (fx+ i 1) n run-start sb))))))
+          (t (push-json-script-go s (fx+ i 1) n run-start sb))))))
+
+  ;; Escape <, >, &, U+2028, and U+2029 across s[i..n) into !strbuf, clamping out-of-range caller bounds safely.
+  (def push-json-script-loop ((s str) (i i64) (n i64) (run-start i64) (sb !strbuf)) -> !strbuf
+    (let* ((slen (len s))
+           (hi (cond ((fx< n 0) 0) ((fx> n slen) slen) (t n)))
+           (lo (cond ((fx< i 0) 0) ((fx> i hi) hi) (t i)))
+           (rs (cond ((fx< run-start 0) 0) ((fx> run-start lo) lo) (t run-start))))
+      (push-json-script-go s lo hi rs sb)))
 
   ;; True iff prefix pfx is a safe URL prefix to which appending decimal digits [-0-9]+ yields a valid safe URL.
   (def safe-url-int-prefix-p ((pfx str)) -> bool

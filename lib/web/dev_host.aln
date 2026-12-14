@@ -319,12 +319,17 @@
         (send-sse-loop fd events timeout-ms)
         nil)))
 
-  ;; Read HTTP/1.1 request headers until "\r\n\r\n" up to max-bytes within dl-ns.
-  (def- read-h1-head ((fd i64) (buf str) (max-bytes i64) (dl-ns i64)) -> (res/Result (pair str i64) i64) !io
-    (let ((hit (if (fx> (len buf) 0) (string-find buf "\r\n\r\n" 0) -1)))
+  ;; Read HTTP/1.1 request headers until "\r\n\r\n" in O(N) using chunk accumulation and a 3-byte overlap tail.
+  (def- read-h1-head-go ((fd i64) (chunks (list str)) (probe str) (tot i64) (max-bytes i64) (dl-ns i64))
+      -> (res/Result (pair str i64) i64) !io
+    (let ((phit (if (fx> (len probe) 0) (string-find probe "\r\n\r\n" 0) -1)))
       (cond
-        ((fx>= hit 0) (if (fx> hit max-bytes) (res/Err 431) (res/Ok (cons buf hit))))
-        ((fx>= (len buf) max-bytes) (res/Err 431))
+        ((fx>= phit 0)
+         (let ((hit (fx+ (fx- tot (len probe)) phit)))
+           (if (fx> hit max-bytes)
+             (res/Err 431)
+             (res/Ok (cons (if (null (cdr chunks)) (car chunks) (bytes-concat (reverse chunks))) hit)))))
+        ((fx>= tot max-bytes) (res/Err 431))
         (t
          (let ((rem-ms (fx/ (fx- dl-ns (net/acr-monotonic-ns)) 1000000)))
            (if (fx<= rem-ms 0)
@@ -332,7 +337,29 @@
              (let ((chunk (net/acr-tcp-read-opt fd 4096 rem-ms)))
                (if (or (null chunk) (fx= (len chunk) 0))
                  (res/Err 0)
-                 (read-h1-head fd (cat buf chunk) max-bytes dl-ns)))))))))
+                 (let* ((pn (len probe))
+                        (tail (if (fx> pn 3) (sub probe (fx- pn 3) pn) probe))
+                        (next-probe (if (fx= (len tail) 0) chunk (cat tail chunk))))
+                   (read-h1-head-go fd (cons chunk chunks) next-probe (fx+ tot (len chunk)) max-bytes dl-ns))))))))))
+
+  ;; Read HTTP/1.1 request headers until "\r\n\r\n" up to max-bytes within dl-ns.
+  (def- read-h1-head ((fd i64) (buf str) (max-bytes i64) (dl-ns i64)) -> (res/Result (pair str i64) i64) !io
+    (read-h1-head-go fd (if (fx= (len buf) 0) nil (list buf)) buf (len buf) max-bytes dl-ns))
+
+  ;; Accumulate incoming WebSocket chunks in O(N) until at least need bytes arrive, draining hub pushes and idle deadline.
+  (def- ws-read-until ((fd i64) (chunks (list str)) (tot i64) (need i64) (idle-ns i64)) -> (? str) (!io !actors)
+    (cond
+      ((fx>= tot need) (if (null (cdr chunks)) (car chunks) (bytes-concat (reverse chunks))))
+      ((not (drain-ws-pushes fd idle-ns)) nil)
+      ((fx>= (net/acr-monotonic-ns) idle-ns)
+       (ws-send-control fd (ws/WS-OP-CLOSE) (ws/ws-encode-close-payload 1001 "idle timeout"))
+       nil)
+      (t
+       (let ((chunk (net/acr-tcp-read-opt fd 4096 25)))
+         (cond
+           ((null chunk) (ws-read-until fd chunks tot need idle-ns))
+           ((fx= (len chunk) 0) "")
+           (t (ws-read-until fd (cons chunk chunks) (fx+ tot (len chunk)) need idle-ns)))))))
 
   ;; Recheck the idle deadline between pushes so a busy hub cannot extend an idle connection.
   (def- drain-ws-pushes ((fd i64) (idle-ns i64)) -> bool (!io !actors)
@@ -365,12 +392,12 @@
        (ws-send-control fd (ws/WS-OP-CLOSE) (ws/ws-encode-close-payload 1001 "idle timeout")))
       (t
        (match (ws/ws-decode-message-frame buf t 65536 frag)
-         ((ws/WsNeedMore _)
-          (let ((chunk (net/acr-tcp-read-opt fd 4096 25)))
+         ((ws/WsNeedMore need)
+          (let ((filled (ws-read-until fd (if (fx= (len buf) 0) nil (list buf)) (len buf) need idle-ns)))
             (cond
-              ((null chunk) (ws-conn-loop fd buf frag idle-ns))
-              ((fx= (len chunk) 0) t)
-              (t (ws-conn-loop fd (cat buf chunk) frag idle-ns)))))
+              ((null filled) nil)
+              ((fx= (len filled) 0) t)
+              (t (ws-conn-loop fd filled frag idle-ns)))))
          ((ws/WsErr code msg)
           (ws-send-control fd (ws/WS-OP-CLOSE) (ws/ws-encode-close-payload code msg)))
          ((ws/WsFrame f consumed)
