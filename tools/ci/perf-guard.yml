@@ -7,8 +7,10 @@
 # Hosted runners usually expose no hardware counters to the guest, so `perf stat -e instructions:u` is unavailable
 # there and the runner CPU has no budget profile: the job then enforces every host-independent size budget (compiler
 # binary, hand-written src/ lines, fixed compiler outputs), fails on any compile or program error, and reports the
-# instruction and wall metrics as NEW without failing on shared-runner noise. A self-hosted runner with a budget
-# profile in bench/perf_guard/budgets.json enforces every budget. The JSON report is uploaded for the commit watchdog.
+# instruction and wall metrics as NEW without failing on shared-runner noise. A self-hosted runner with working perf
+# counters and a budget profile in bench/perf_guard/budgets.json enforces every budget when run with
+# PERF_GUARD_ARGS="--require-profile" (which also fails on a missing profile, a skipped measurement or lost counters).
+# The JSON report is uploaded as a build artifact.
 
 name: Perf Guard
 
@@ -34,6 +36,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Install host tools (C compiler for bootstrap and the leaf C-ABI driver, perf when the kernel allows it)
         run: |
