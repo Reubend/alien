@@ -40,10 +40,9 @@
   ;; Private unboxed Veltkamp high split (at most 26 significant bits).
   (def- veltkamp-hi-u ((x f64)) -> f64 (let ((c (f64* 134217729.0 x))) (f64- c (f64- c x))))
 
-  ;; Integer k from s = 1.5 * 2^52 + k read through the 60-bit fixnum window.
-  (defmacro shifted-k (s)
-    `(let ((b# (f64->bits (f64* ,s 9.332636185032189e-302))))
-       (if (fixnump b#) (fx- (fxand b# 4503599627370495) 2251799813685248) 0)))
+  ;; Narrows a small u64 byte offset (< 2^60) to i64; tag0 eliminates the fixnump branch completely.
+  (defmacro u64->fx (v)
+    `(let ((x# ,v)) (if (fixnump x#) x# 0)))
 
   ;; 2^(j/128) table (tail, value * 2^895) matching ml.math_pure bit-for-bit.
   (defmacro exp-tab ()
@@ -202,18 +201,22 @@
               13636023881179194348 0)
             nil)))
 
-  ;; Inline O(1) exp(x) macro for known-bounded |x| < 88 (eliminates call frame in lower-quantile-u!).
+  ;; Inline O(1) u64 exp(x) macro for known-bounded |x| < 88 (eliminates call frame & boxing in lower-quantile-u!).
   (defmacro exp-fast-m (x)
     `(let* ((x# ,x)
             (ks# (f64+ (f64* x# 184.6649652337873) 6755399441055744.0))
-            (kd# (f64- ks# 6755399441055744.0)) (k# (shifted-k ks#))
+            (kd# (f64- ks# 6755399441055744.0))
+            (k# (u64- (f64->bits ks#) 4843621399236968448))
             (r# (f64- (f64- x# (f64* kd# 0.005415212348111709)) (f64* kd# 1.2864023111638346e-14)))
-            (j# (fxshl (fxand k# 127) 4)) (tab# (exp-tab)) (top# (fxshr k# 7))
-            (sc# (bytes-f64-at tab# (fx+ j# 8))) (r2# (f64* r# r#))
+            (j# (fxshl (u64->fx (u64-and k# 127)) 4))
+            (tadj# (u64-shl (u64- (u64-shr (u64+ k# 16384) 7) 1023) 52))
+            (tab# (exp-tab))
+            (sc# (bits->f64 (u64+ (bytes-u64-at tab# (fx+ j# 8)) tadj#)))
+            (r2# (f64* r# r#))
             (tmp# (f64+ (f64+ (f64+ (bytes-f64-at tab# j#) r#)
                               (f64* r2# (f64+ 0.4999999999999665 (f64* r# 0.16666666666665855))))
                         (f64* (f64* r2# r2#) (f64+ 0.04166668112763277 (f64* r# 0.008333335903143963))))))
-       (f64* (f64+ sc# (f64* sc# tmp#)) (bits->f64 (fxshl (fx+ top# 128) 52)))))
+       (f64+ sc# (f64* sc# tmp#))))
 
   ;; Private O(1) unboxed exp(x) (0 B alloc, raw f64 CC via direct f64+ return; delegates |x| >= 88 to q/exp).
   (def- exp-u ((x f64)) -> f64
@@ -221,29 +224,29 @@
       (exp-fast-m x)
       (f64+ 0.0 (q/exp (f64* 1.0 x)))))
 
-  ;; Private O(1) unboxed ln(x) (0 B alloc, raw f64 CC via direct f64+ return; delegates extremes to m/log).
+  ;; Private O(1) unboxed u64 ln(x) (0 B alloc, 0 boxing, raw f64 CC; delegates subnormals/extremes to m/log).
   (def- log-u ((x f64)) -> f64
     (if (and (f64< x 3.402823669209385e+38) (not (f64< x 5.877471754111438e-39)))
-      (let ((b (f64->bits (f64* x 3.785766995733679e-270))))
-        (if (not (fixnump b))
-          (f64/ 0.0 0.0)
-          (let* ((tmp (fx- b 573646002536316928)) (k (fxshr tmp 52))
-                 (o (fxshl (fxand (fxshr tmp 45) 127) 5))
-                 (z (f64* (bits->f64 (fx- b (fxshl k 52))) 2.6414726556783262e+269))
-                 (tab (log-tab)) (invc (bytes-f64-at tab o)) (kd (f64 k))
-                 (zc (f64* z 4294967297.0)) (zhi (f64- zc (f64- zc z)))
-                 (rhi (f64- (f64* zhi invc) 1.0)) (rlo (f64* (f64- z zhi) invc)) (r (f64+ rhi rlo))
-                 (t1 (f64+ (f64* kd 0.6931471805598903) (bytes-f64-at tab (fx+ o 8))))
-                 (t2 (f64+ t1 r)) (lo1 (f64+ (f64* kd 5.497923018708371e-14) (bytes-f64-at tab (fx+ o 16))))
-                 (lo2 (f64+ (f64- t1 t2) r)) (arhi2 (f64* rhi (f64* -0.5 rhi))) (hi0 (f64+ t2 arhi2))
-                 (lo3 (f64* rlo (f64* -0.5 (f64+ r rhi)))) (lo4 (f64+ (f64- t2 hi0) arhi2)) (r2 (f64* r r))
-                 (p (f64* (f64* r2 r)
-                          (f64+ (f64+ 0.3333333333333333 (f64* r -0.2500000000000004))
-                                (f64+ (f64* r2 (f64+ 0.19999999999951887 (f64* r -0.16666666658179508)))
-                                      (f64* (f64* r2 r2)
-                                            (f64+ (f64+ 0.14285718142223283 (f64* r -0.12500526929740027))
-                                                  (f64* r2 0.11034287539688199))))))))
-            (f64+ hi0 (f64+ (f64+ (f64+ (f64+ lo1 lo2) lo3) lo4) p)))))
+      (let* ((b (f64->bits x))
+             (u (u64+ b 2814749767106560))
+             (e (u64-shr u 52))
+             (o (fxshl (u64->fx (u64-and (u64-shr u 45) 127)) 5))
+             (z (bits->f64 (u64- b (u64-shl (u64- e 1023) 52))))
+             (kd (f64- (bits->f64 (u64-or e 4841369599423283200)) 4503599627371519.0))
+             (tab (log-tab)) (invc (bytes-f64-at tab o))
+             (zc (f64* z 4294967297.0)) (zhi (f64- zc (f64- zc z)))
+             (rhi (f64- (f64* zhi invc) 1.0)) (rlo (f64* (f64- z zhi) invc)) (r (f64+ rhi rlo))
+             (t1 (f64+ (f64* kd 0.6931471805598903) (bytes-f64-at tab (fx+ o 8))))
+             (t2 (f64+ t1 r)) (lo1 (f64+ (f64* kd 5.497923018708371e-14) (bytes-f64-at tab (fx+ o 16))))
+             (lo2 (f64+ (f64- t1 t2) r)) (arhi2 (f64* rhi (f64* -0.5 rhi))) (hi0 (f64+ t2 arhi2))
+             (lo3 (f64* rlo (f64* -0.5 (f64+ r rhi)))) (lo4 (f64+ (f64- t2 hi0) arhi2)) (r2 (f64* r r))
+             (p (f64* (f64* r2 r)
+                      (f64+ (f64+ 0.3333333333333333 (f64* r -0.2500000000000004))
+                            (f64+ (f64* r2 (f64+ 0.19999999999951887 (f64* r -0.16666666658179508)))
+                                  (f64* (f64* r2 r2)
+                                        (f64+ (f64+ 0.14285718142223283 (f64* r -0.12500526929740027))
+                                              (f64* r2 0.11034287539688199))))))))
+        (f64+ hi0 (f64+ (f64+ (f64+ (f64+ lo1 lo2) lo3) lo4) p)))
       (f64+ 0.0 (m/log (f64* 1.0 x)))))
 
   ;; Inline degree-15 odd minimax sin(r + dr) matching ml.math_pure/sin-kern bit-for-bit on |r| <= pi/4.

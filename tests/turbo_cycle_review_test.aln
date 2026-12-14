@@ -223,15 +223,130 @@
                      ((r/Err _) nil)
                      ((r/Ok st) (close? (f64-vec-ref o1 18) (s/turbostack-pressure-ratio st) 1.0e-12))))))))))
 
+;; Checks that one output lane matches its reference within 1e-12 relative tolerance.
+(def- lane-ok? ((out &f64-vec) (o i64) (idx i64) (ref f64)) -> bool
+  (let* ((v (f64-vec-ref out (fx+ o idx)))
+         (ar (if (f64< ref 0.0) (f64- 0.0 ref) ref))
+         (sc (if (f64> ar 1.0) ar 1.0))
+         (d (f64- v ref))
+         (ad (if (f64< d 0.0) (f64- 0.0 d) d)))
+    (f64< ad (f64* 1.0e-12 sc))))
+
+;; Checks all 26 lanes of batch output at index k against scalar turbo-turbofan-cycle within 1e-12 relative tolerance.
+(def- lane26-match? ((out &f64-vec) (k i64) (ta f64) (pa f64) (m f64) (opr f64) (fpr f64) (bpr f64) (t4 f64)
+                     (g f64) (rgas f64) (lhv f64) (ec f64) (ef f64) (et f64) (pid f64) (pib f64)) -> bool
+  (match (c/turbo-turbofan-cycle ta pa m opr fpr bpr t4 g rgas lhv ec ef et pid pib 'polytropic)
+    ((r/Err _) nil)
+    ((r/Ok fan)
+     (let* ((o (fx* 26 k)) (in0 (c/turbofan-inlet fan)) (d (c/turbofan-diffuser fan))
+            (cmp (c/turbofan-compressor fan)) (b (c/turbofan-combustor fan)) (t5s (c/turbofan-turbine fan))
+            (j (c/turbofan-core-exit fan)) (f13 (c/turbofan-fan fan)) (vv (c/turbofan-bypass-exit fan))
+            (p (c/turbofan-performance fan)))
+       (and (lane-ok? out o 0 (c/turboflow-temperature in0)) (lane-ok? out o 1 (c/turboflow-pressure in0))
+            (lane-ok? out o 2 (c/turboflow-velocity in0)) (lane-ok? out o 3 (c/turboflow-temperature d))
+            (lane-ok? out o 4 (c/turboflow-pressure d)) (lane-ok? out o 5 (c/turboflow-temperature cmp))
+            (lane-ok? out o 6 (c/turboflow-pressure cmp)) (lane-ok? out o 7 (c/turboflow-temperature b))
+            (lane-ok? out o 8 (c/turboflow-pressure b)) (lane-ok? out o 9 (c/turboflow-temperature t5s))
+            (lane-ok? out o 10 (c/turboflow-pressure t5s)) (lane-ok? out o 11 (c/turboflow-temperature j))
+            (lane-ok? out o 12 (c/turboflow-velocity j)) (lane-ok? out o 13 (c/turboflow-temperature f13))
+            (lane-ok? out o 14 (c/turboflow-pressure f13)) (lane-ok? out o 15 (c/turboflow-temperature vv))
+            (lane-ok? out o 16 (c/turboflow-velocity vv)) (lane-ok? out o 17 (c/turboperformance-thrust p))
+            (lane-ok? out o 18 (c/turboperformance-tsfc p)) (lane-ok? out o 19 (c/turboperformance-fuel-air p))
+            (lane-ok? out o 20 (c/turboperformance-compressor-work p)) (lane-ok? out o 21 (c/turboperformance-fan-work p))
+            (lane-ok? out o 22 (c/turboperformance-turbine-work p)) (lane-ok? out o 23 (c/turboperformance-thermal p))
+            (lane-ok? out o 24 (c/turboperformance-propulsive p)) (lane-ok? out o 25 (c/turboperformance-overall p)))))))
+
+;; Fills n operating points [mach, opr, bpr, t4] for multi-gamma and wide-range batch parity sweeps.
+(def- fill-sweep-pts ((k i64) (n i64) (m0 f64) (dm f64) (o0 f64) (do0 f64) (b0 f64) (db f64)
+                      (t0 f64) (dt f64) (pts !f64-vec)) -> !f64-vec
+  (if (fx>= k n) pts
+    (let* ((p (fx* 4 k)) (u (f64/ (f64 (fxmod (fx* k 37) 97)) 97.0))
+           (v (f64/ (f64 (fxmod (fx* k 53) 89)) 89.0)))
+      (fill-sweep-pts (fx+ k 1) n m0 dm o0 do0 b0 db t0 dt
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set pts p (f64+ m0 (f64* dm u)))
+          (fx+ p 1) (f64+ o0 (f64* do0 v))) (fx+ p 2) (f64+ b0 (f64* db u)))
+          (fx+ p 3) (f64+ t0 (f64* dt v)))))))
+
+;; Verifies all n points of out match scalar turbo-turbofan-cycle across all 26 lanes within 1e-12.
+(def- check-batch-lanes ((k i64) (n i64) (pts &f64-vec) (out &f64-vec) (g f64)) -> bool
+  (if (fx>= k n) t
+    (let ((p (fx* 4 k)))
+      (if (lane26-match? out k 240.0 37000.0 (f64-vec-ref pts p) (f64-vec-ref pts (fx+ p 1)) 1.52
+            (f64-vec-ref pts (fx+ p 2)) (f64-vec-ref pts (fx+ p 3)) g 287.05 43000000.0 0.90 0.91 0.92 0.99 0.95)
+        (check-batch-lanes (fx+ k 1) n pts out g)
+        nil))))
+
+;; Runs one n-point polytropic batch sweep for arbitrary gamma and checks all 26 lanes of every point within 1e-12.
+(def- run-batch-g ((eff c/TurboEff) (g f64) (n i64) (m0 f64) (dm f64) (o0 f64) (do0 f64)
+                   (b0 f64) (db f64) (t0 f64) (dt f64)) -> bool
+  (match (c/turbo-gas 240.0 37000.0 1.52 g 287.05 43000000.0)
+    ((r/Err _) nil)
+    ((r/Ok gas)
+     (let* ((pts (fill-sweep-pts 0 n m0 dm o0 do0 b0 db t0 dt (f64-vec-make (fx* 4 n) 0.0)))
+            (out (c/turbo-turbofan-sweep-into gas eff 'polytropic n pts (f64-vec-make (fx+ (fx* 26 n) 1) 0.0))))
+       (and (f64= (f64-vec-ref out (fx* 26 n)) 1.0)
+            (check-batch-lanes 0 n pts out g))))))
+
+;; Exercises AVX2 SoA turbofan batch parity across gamma={1.4, 1.33, 1.66, 1.001}, wide spans, bpr=0 fallback,
+;; hostile mid-batch and later-tile rejection, and 4,096-point multi-tile O(1)-stack loop depth.
+(def- sweep-batch-parity? () -> bool
+  (match (c/turbo-eff 0.90 0.91 0.92 0.99 0.95)
+    ((r/Err _) nil)
+    ((r/Ok eff)
+     (and (run-batch-g eff 1.4 256 0.55 0.30 24.0 12.0 5.0 6.0 1550.0 250.0)
+          (run-batch-g eff 1.33 17 0.50 0.45 18.0 16.0 4.0 4.0 1500.0 300.0)
+          (run-batch-g eff 1.66 24 0.30 0.55 12.0 10.0 2.0 3.0 1600.0 250.0)
+          (run-batch-g eff 1.4 12 0.65 0.15 20.0 6.0 0.0 0.0 1550.0 150.0)
+          (match (c/turbo-gas 240.0 37000.0 1.52 1.001 287.05 1.0e12)
+            ((r/Err _) nil)
+            ((r/Ok gas-g1)
+             (let* ((pts-g1 (fill-sweep-pts 0 16 20.0 0.0 24.0 0.0 5.0 0.0 1550.0 0.0 (f64-vec-make 64 0.0)))
+                    (out-g1 (c/turbo-turbofan-sweep-into gas-g1 eff 'polytropic 16 pts-g1 (f64-vec-make 417 0.0))))
+               (and (f64= (f64-vec-ref out-g1 416) 1.0)
+                    (lane26-match? out-g1 0 240.0 37000.0 20.0 24.0 1.52 5.0 1550.0 1.001 287.05 1.0e12 0.90 0.91 0.92 0.99 0.95)))))
+          (match (c/turbo-gas 240.0 37000.0 1.52 1.4 287.05 43000000.0)
+            ((r/Err _) nil)
+            ((r/Ok gas)
+             (let* ((pts-bad (f64-vec-set (fill-sweep-pts 0 16 0.6 0.2 26.0 6.0 6.0 2.0 1600.0 100.0 (f64-vec-make 64 0.0)) 39 -5.0))
+                    (out-bad (c/turbo-turbofan-sweep-into gas eff 'polytropic 16 pts-bad (f64-vec-make 417 9.0)))
+                    (pts-t2 (f64-vec-set (fill-sweep-pts 0 600 0.55 0.30 24.0 12.0 5.0 6.0 1550.0 250.0 (f64-vec-make 2400 0.0)) 2083 -1.0))
+                    (out-t2 (c/turbo-turbofan-sweep-into gas eff 'polytropic 600 pts-t2 (f64-vec-make 15601 7.0)))
+                    (pts-big (fill-sweep-pts 0 4096 0.55 0.30 24.0 12.0 5.0 6.0 1550.0 250.0 (f64-vec-make 16384 0.0)))
+                    (out-big (c/turbo-turbofan-sweep-into gas eff 'polytropic 4096 pts-big (f64-vec-make 106497 0.0))))
+               (and (f64= (f64-vec-ref out-bad 416) 0.0)
+                    (f64= (f64-vec-ref out-bad (fx* 26 9)) 9.0)
+                    (f64= (f64-vec-ref out-t2 15600) 0.0)
+                    (f64= (f64-vec-ref out-t2 (fx* 26 520)) 7.0)
+                    (f64= (f64-vec-ref out-big 106496) 1.0)
+                    (lane26-match? out-big 4095 240.0 37000.0 (f64-vec-ref pts-big 16380) (f64-vec-ref pts-big 16381) 1.52
+                      (f64-vec-ref pts-big 16382) (f64-vec-ref pts-big 16383) 1.4 287.05 43000000.0 0.90 0.91 0.92 0.99 0.95)))))))))
+
+;; Pins the tile overflow screen near gamma = 1 (no Ok status with +Inf pa3/pa4) and off-envelope tile parity.
+(def- sweep-tile-edges? () -> bool
+  (match (c/turbo-eff 0.9 0.9 0.9 0.98 0.95)
+    ((r/Err _) nil)
+    ((r/Ok eff)
+     (and (match (c/turbo-gas 288.0 100000.0 1.5 1.00001 287.0 129151291499.15392)
+            ((r/Err _) nil)
+            ((r/Ok gas)
+             (let* ((pts (fill-sweep-pts 0 8 37.34517233580404 0.0 29.142588565750376 0.0 5.0 0.0 1500.0 0.0
+                           (f64-vec-make 32 0.0)))
+                    (out (c/turbo-turbofan-sweep-into gas eff 'polytropic 8 pts (f64-vec-make 209 0.0))))
+               (or (f64= (f64-vec-ref out 208) 0.0)
+                   (and (f64< (f64-vec-ref out 6) (f64/ 1.0 0.0)) (f64< (f64-vec-ref out 8) (f64/ 1.0 0.0)))))))
+          (match (c/turbo-eff 0.90 0.91 0.92 0.99 0.95)
+            ((r/Err _) nil)
+            ((r/Ok eff2) (run-batch-g eff2 1.4 300 0.55 0.30 10.0 40.0 5.0 6.0 1550.0 250.0)))))))
+
 ;; Evaluate all groups independently so a baseline failure cannot hide a later regression.
 (def main () -> str
   (let* ((mach (mach-bracket?)) (fan (fan-frame?)) (rankine (rankine-exchangers?))
          (brayton (brayton-limit?)) (stage (stage-pressure?))
          (stx (stage-extremes?)) (near1 (near-unity-cycles?)) (shk (shock-extremes?))
-         (swp (sweep-apis?))
+         (swp (sweep-apis?)) (batch (sweep-batch-parity?)) (edges (sweep-tile-edges?))
          (status (cat " mach=" (str mach) " fan=" (str fan) " rankine=" (str rankine)
                       " brayton=" (str brayton) " stage=" (str stage)
                       " stage-ext=" (str stx) " near1=" (str near1) " shock-ext=" (str shk)
-                      " sweep=" (str swp))))
-    (if (and mach fan rankine brayton stage stx near1 shk swp) (cat "TURBO_REVIEW_OK ALL_TESTS_PASSED" status)
+                      " sweep=" (str swp) " batch=" (str batch) " edges=" (str edges))))
+    (if (and mach fan rankine brayton stage stx near1 shk swp batch edges) (cat "TURBO_REVIEW_OK ALL_TESTS_PASSED" status)
       (error (cat "TURBO_REVIEW_FAILED" status)))))

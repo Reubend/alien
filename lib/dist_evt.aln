@@ -34,10 +34,9 @@
   ;; Private unboxed max matching quant_math/max-f (f64+ 0.0 keeps params unboxed).
   (def- mx ((x f64) (y f64)) -> f64 (if (f64> x y) (f64+ x 0.0) (f64+ y 0.0)))
 
-  ;; Integer k from s = 1.5 * 2^52 + k read through the 60-bit fixnum window.
-  (defmacro shifted-k (s)
-    `(let ((b# (f64->bits (f64* ,s 9.332636185032189e-302))))
-       (if (fixnump b#) (fx- (fxand b# 4503599627370495) 2251799813685248) 0)))
+  ;; Narrows a small u64 byte offset (< 2^60) to i64; tag0 eliminates the fixnump branch completely.
+  (defmacro u64->fx (v)
+    `(let ((x# ,v)) (if (fixnump x#) x# 0)))
 
   ;; 2^(j/128) table (tail, value * 2^895) matching ml.math_pure bit-for-bit.
   (defmacro exp-tab ()
@@ -196,18 +195,22 @@
               13636023881179194348 0)
             nil)))
 
-  ;; Inline O(1) exp(x) macro for known-bounded |x| < 88 matching ml.math_pure/exp bit-for-bit.
+  ;; Inline O(1) u64 exp(x) macro for known-bounded |x| < 88 matching ml.math_pure/exp bit-for-bit (0 boxing, 0 calls).
   (defmacro exp-fast-m (x)
     `(let* ((x# ,x)
             (ks# (f64+ (f64* x# 184.6649652337873) 6755399441055744.0))
-            (kd# (f64- ks# 6755399441055744.0)) (k# (shifted-k ks#))
+            (kd# (f64- ks# 6755399441055744.0))
+            (k# (u64- (f64->bits ks#) 4843621399236968448))
             (r# (f64- (f64- x# (f64* kd# 0.005415212348111709)) (f64* kd# 1.2864023111638346e-14)))
-            (j# (fxshl (fxand k# 127) 4)) (tab# (exp-tab)) (top# (fxshr k# 7))
-            (sc# (bytes-f64-at tab# (fx+ j# 8))) (r2# (f64* r# r#))
+            (j# (fxshl (u64->fx (u64-and k# 127)) 4))
+            (tadj# (u64-shl (u64- (u64-shr (u64+ k# 16384) 7) 1023) 52))
+            (tab# (exp-tab))
+            (sc# (bits->f64 (u64+ (bytes-u64-at tab# (fx+ j# 8)) tadj#)))
+            (r2# (f64* r# r#))
             (tmp# (f64+ (f64+ (f64+ (bytes-f64-at tab# j#) r#)
                               (f64* r2# (f64+ 0.4999999999999665 (f64* r# 0.16666666666665855))))
                         (f64* (f64* r2# r2#) (f64+ 0.04166668112763277 (f64* r# 0.008333335903143963))))))
-       (f64* (f64+ sc# (f64* sc# tmp#)) (bits->f64 (fxshl (fx+ top# 128) 52)))))
+       (f64+ sc# (f64* sc# tmp#))))
 
   ;; Private O(1) unboxed exp(x) matching ml.math_pure/exp bit-for-bit (0 B alloc on |x| < 88).
   (def- exp-u ((x f64)) -> f64
@@ -215,28 +218,56 @@
       (exp-fast-m x)
       (f64+ 0.0 (m/exp (f64* 1.0 x)))))
 
-  ;; Inline O(1) ln(x) macro for known-in-range x in [2^-127, 2^128) matching ml.math_pure/log bit-for-bit.
+  ;; Inline O(1) u64 ln(x) macro for normal positive x matching ml.math_pure/log bit-for-bit (0 boxing, 0 calls).
   (defmacro log-fast-m (x)
-    `(let ((b# (f64->bits (f64* ,x 3.785766995733679e-270))))
-       (if (not (fixnump b#))
-         (f64/ 0.0 0.0)
-         (let* ((tmp# (fx- b# 573646002536316928)) (k# (fxshr tmp# 52))
-                (o# (fxshl (fxand (fxshr tmp# 45) 127) 5))
-                (z# (f64* (bits->f64 (fx- b# (fxshl k# 52))) 2.6414726556783262e+269))
-                (tab# (log-tab)) (invc# (bytes-f64-at tab# o#)) (kd# (f64 k#))
-                (zc# (f64* z# 4294967297.0)) (zhi# (f64- zc# (f64- zc# z#)))
-                (rhi# (f64- (f64* zhi# invc#) 1.0)) (rlo# (f64* (f64- z# zhi#) invc#)) (r# (f64+ rhi# rlo#))
-                (t1# (f64+ (f64* kd# 0.6931471805598903) (bytes-f64-at tab# (fx+ o# 8))))
-                (t2# (f64+ t1# r#)) (lo1# (f64+ (f64* kd# 5.497923018708371e-14) (bytes-f64-at tab# (fx+ o# 16))))
-                (lo2# (f64+ (f64- t1# t2#) r#)) (arhi2# (f64* rhi# (f64* -0.5 rhi#))) (hi0# (f64+ t2# arhi2#))
-                (lo3# (f64* rlo# (f64* -0.5 (f64+ r# rhi#)))) (lo4# (f64+ (f64- t2# hi0#) arhi2#)) (r2# (f64* r# r#))
-                (p# (f64* (f64* r2# r#)
-                          (f64+ (f64+ 0.3333333333333333 (f64* r# -0.2500000000000004))
-                                (f64+ (f64* r2# (f64+ 0.19999999999951887 (f64* r# -0.16666666658179508)))
-                                      (f64* (f64* r2# r2#)
-                                            (f64+ (f64+ 0.14285718142223283 (f64* r# -0.12500526929740027))
-                                                  (f64* r2# 0.11034287539688199))))))))
-           (f64+ hi0# (f64+ (f64+ (f64+ (f64+ lo1# lo2#) lo3#) lo4#) p#))))))
+    `(let* ((b# (f64->bits ,x))
+            (u# (u64+ b# 2814749767106560))
+            (e# (u64-shr u# 52))
+            (o# (fxshl (u64->fx (u64-and (u64-shr u# 45) 127)) 5))
+            (z# (bits->f64 (u64- b# (u64-shl (u64- e# 1023) 52))))
+            (kd# (f64- (bits->f64 (u64-or e# 4841369599423283200)) 4503599627371519.0))
+            (tab# (log-tab)) (invc# (bytes-f64-at tab# o#))
+            (zc# (f64* z# 4294967297.0)) (zhi# (f64- zc# (f64- zc# z#)))
+            (rhi# (f64- (f64* zhi# invc#) 1.0)) (rlo# (f64* (f64- z# zhi#) invc#)) (r# (f64+ rhi# rlo#))
+            (t1# (f64+ (f64* kd# 0.6931471805598903) (bytes-f64-at tab# (fx+ o# 8))))
+            (t2# (f64+ t1# r#)) (lo1# (f64+ (f64* kd# 5.497923018708371e-14) (bytes-f64-at tab# (fx+ o# 16))))
+            (lo2# (f64+ (f64- t1# t2#) r#)) (arhi2# (f64* rhi# (f64* -0.5 rhi#))) (hi0# (f64+ t2# arhi2#))
+            (lo3# (f64* rlo# (f64* -0.5 (f64+ r# rhi#)))) (lo4# (f64+ (f64- t2# hi0#) arhi2#)) (r2# (f64* r# r#))
+            (p# (f64* (f64* r2# r#)
+                      (f64+ (f64+ 0.3333333333333333 (f64* r# -0.2500000000000004))
+                            (f64+ (f64* r2# (f64+ 0.19999999999951887 (f64* r# -0.16666666658179508)))
+                                  (f64* (f64* r2# r2#)
+                                        (f64+ (f64+ 0.14285718142223283 (f64* r# -0.12500526929740027))
+                                              (f64* r2# 0.11034287539688199))))))))
+       (f64+ hi0# (f64+ (f64+ (f64+ (f64+ lo1# lo2#) lo3#) lo4#) p#))))
+
+  ;; Inline O(1) zero-divsd u64 log1p(h) via Knuth TwoSum + 128-entry log-tab for normal w = 1 + h (<= 0.85 ULP).
+  (defmacro log1p-fast-m (h w)
+    `(let* ((b# (f64->bits ,w))
+            (u# (u64+ b# 2814749767106560))
+            (e# (u64-shr u# 52))
+            (o# (fxshl (u64->fx (u64-and (u64-shr u# 45) 127)) 5))
+            (z# (bits->f64 (u64- b# (u64-shl (u64- e# 1023) 52))))
+            (kd# (f64- (bits->f64 (u64-or e# 4841369599423283200)) 4503599627371519.0))
+            (v# (f64- ,w 1.0))
+            (err# (f64+ (f64- 1.0 (f64- ,w v#)) (f64- ,h v#)))
+            (p2nk# (bits->f64 (u64-shl (u64- 2046 e#) 52)))
+            (tab# (log-tab)) (invc# (bytes-f64-at tab# o#))
+            (zc# (f64* z# 4294967297.0)) (zhi# (f64- zc# (f64- zc# z#)))
+            (rhi# (f64- (f64* zhi# invc#) 1.0))
+            (rlo# (f64* (f64+ (f64- z# zhi#) (f64* err# p2nk#)) invc#))
+            (r# (f64+ rhi# rlo#))
+            (t1# (f64+ (f64* kd# 0.6931471805598903) (bytes-f64-at tab# (fx+ o# 8))))
+            (t2# (f64+ t1# r#)) (lo1# (f64+ (f64* kd# 5.497923018708371e-14) (bytes-f64-at tab# (fx+ o# 16))))
+            (lo2# (f64+ (f64- t1# t2#) r#)) (arhi2# (f64* rhi# (f64* -0.5 rhi#))) (hi0# (f64+ t2# arhi2#))
+            (lo3# (f64* rlo# (f64* -0.5 (f64+ r# rhi#)))) (lo4# (f64+ (f64- t2# hi0#) arhi2#)) (r2# (f64* r# r#))
+            (p# (f64* (f64* r2# r#)
+                      (f64+ (f64+ 0.3333333333333333 (f64* r# -0.2500000000000004))
+                            (f64+ (f64* r2# (f64+ 0.19999999999951887 (f64* r# -0.16666666658179508)))
+                                  (f64* (f64* r2# r2#)
+                                        (f64+ (f64+ 0.14285718142223283 (f64* r# -0.12500526929740027))
+                                              (f64* r2# 0.11034287539688199))))))))
+       (f64+ hi0# (f64+ (f64+ (f64+ (f64+ lo1# lo2#) lo3#) lo4#) p#))))
 
   ;; Private O(1) unboxed ln(x) matching ml.math_pure/log bit-for-bit (0 B alloc on [2^-127, 2^128)).
   (def- log-u ((x f64)) -> f64
@@ -418,39 +449,55 @@
     (if (fx>= j n) (values (f64/ s (f64 n)) (f64/ ss (f64 n)))
       (let ((v (at x j))) (moments x (fx+ j 1) n (f64+ s v) (f64+ ss (f64* v v))))))
 
-  ;; Zero-alloc GEV negative log-likelihood (#505 BCE, 100% XMM raw f64 CC, inline log-fast-m & exp-fast-m!).
-  (def- likelihood-gev ((x f64-vec) (mu f64) (inv f64) (ls f64) (xi f64) (j i64) (n i64) (sum f64)) -> f64
-    (if (fx>= j n) (f64/ sum (f64 n))
-      (let* ((z (f64* (f64- (at x j) mu) inv)) (h (f64* xi z)) (w (f64+ 1.0 h)))
-        (if (not (and (fin? h) (f64> w 0.0))) 1e100
-          (let* ((lw (if (and (f64< w 3.402823669209385e+38) (not (f64< w 5.877471754111438e-39)))
-                       (log-fast-m w) (log-u w)))
-                 (lp (if (f64= w 1.0) h (f64* lw (f64/ h (f64- w 1.0)))))
+  ;; Zero-alloc GEV negative log-likelihood (0-divsd u64 log1p-fast-m + u64 exp-fast-m + hoisted inv-xi).
+  (def- likelihood-gev ((x f64-vec) (mu f64) (inv f64) (ls f64) (xi f64) (inv-xi f64) (j i64) (n i64) (sum f64)) -> f64
+    (if (fx>= j n)
+      (f64/ sum (f64 n))
+      (let* ((z (f64* (f64- (at x j) mu) inv))
+             (h (f64* xi z))
+             (w (f64+ 1.0 h)))
+        (if (not (and (fin? h) (f64> w 0.0)))
+          1e100
+          (let* ((lp
+                   (if (and (f64< w 3.402823669209385e+38) (not (f64< w 5.877471754111438e-39)))
+                     (log1p-fast-m h w)
+                     (f64* (log-u w) (f64/ h (f64- w 1.0)))))
                  (ah (if (f64< h 0.0) (f64- 0.0 h) h))
-                 (v (if (f64< ah 1e-4)
+                 (v
+                   (cond
+                     ((f64< ah 1e-4)
                       (f64* z (f64+ 1.0 (f64* h (f64+ -0.5 (f64* h (f64+ 0.33333333333333333333
-                                       (f64* h (f64+ -0.25 (f64* h 0.2)))))))))
-                      (f64* z (f64/ lp h))))
+                                       (f64* h (f64+ -0.25 (f64* h 0.2))))))))))
+                     ((fin? inv-xi) (f64* lp inv-xi))
+                     (t (f64* z (f64/ lp h)))))
                  (nv (f64- 0.0 v))
                  (e (if (and (f64< nv 88.0) (f64> nv -88.0)) (exp-fast-m nv) (exp-u nv)))
                  (s (f64+ sum (f64+ (f64+ ls lp) (f64+ v e)))))
-            (if (fin? s) (likelihood-gev x mu inv ls xi (fx+ j 1) n s) 1e100))))))
+            (if (fin? s) (likelihood-gev x mu inv ls xi inv-xi (fx+ j 1) n s) 1e100))))))
 
-  ;; Zero-alloc GPD negative log-likelihood (#505 BCE, 100% XMM raw f64 CC, inline log-fast-m, zero exp-u!).
-  (def- likelihood-gpd ((x f64-vec) (mu f64) (inv f64) (ls f64) (xi f64) (j i64) (n i64) (sum f64)) -> f64
-    (if (fx>= j n) (f64/ sum (f64 n))
-      (let* ((z (f64* (f64- (at x j) mu) inv)) (h (f64* xi z)) (w (f64+ 1.0 h)))
-        (if (not (and (fin? h) (f64> w 0.0))) 1e100
-          (let* ((lw (if (and (f64< w 3.402823669209385e+38) (not (f64< w 5.877471754111438e-39)))
-                       (log-fast-m w) (log-u w)))
-                 (lp (if (f64= w 1.0) h (f64* lw (f64/ h (f64- w 1.0)))))
+  ;; Zero-alloc GPD negative log-likelihood (0-divsd u64 log1p-fast-m + hoisted inv-xi, zero exp-u!).
+  (def- likelihood-gpd ((x f64-vec) (mu f64) (inv f64) (ls f64) (xi f64) (inv-xi f64) (j i64) (n i64) (sum f64)) -> f64
+    (if (fx>= j n)
+      (f64/ sum (f64 n))
+      (let* ((z (f64* (f64- (at x j) mu) inv))
+             (h (f64* xi z))
+             (w (f64+ 1.0 h)))
+        (if (not (and (fin? h) (f64> w 0.0)))
+          1e100
+          (let* ((lp
+                   (if (and (f64< w 3.402823669209385e+38) (not (f64< w 5.877471754111438e-39)))
+                     (log1p-fast-m h w)
+                     (f64* (log-u w) (f64/ h (f64- w 1.0)))))
                  (ah (if (f64< h 0.0) (f64- 0.0 h) h))
-                 (v (if (f64< ah 1e-4)
+                 (v
+                   (cond
+                     ((f64< ah 1e-4)
                       (f64* z (f64+ 1.0 (f64* h (f64+ -0.5 (f64* h (f64+ 0.33333333333333333333
-                                       (f64* h (f64+ -0.25 (f64* h 0.2)))))))))
-                      (f64* z (f64/ lp h))))
+                                       (f64* h (f64+ -0.25 (f64* h 0.2))))))))))
+                     ((fin? inv-xi) (f64* lp inv-xi))
+                     (t (f64* z (f64/ lp h)))))
                  (s (f64+ sum (f64+ (f64+ ls lp) (f64+ v 0.0)))))
-            (if (fin? s) (likelihood-gpd x mu inv ls xi (fx+ j 1) n s) 1e100))))))
+            (if (fin? s) (likelihood-gpd x mu inv ls xi inv-xi (fx+ j 1) n s) 1e100))))))
 
   ;; Restricts fits to the regular MLE region with O(1) endpoint feasibility rejection (unboxes args for raw f64 CC!).
   (def- objective-raw ((obs f64-vec) (olo0 f64) (ohi0 f64) (mu0 f64) (ls0 f64) (xi0 f64) (gev bool)) -> f64
@@ -458,11 +505,12 @@
            (mu (f64+ 0.0 mu0)) (ls (f64+ 0.0 ls0)) (xi (f64+ 0.0 xi0))
            (inv (exp-u (f64- 0.0 ls))))
       (if (and (f64> xi -0.5) (fin? xi) (f64> inv 0.0) (fin? inv))
-        (let ((h0 (f64* xi (f64* (f64- olo mu) inv))) (h1 (f64* xi (f64* (f64- ohi mu) inv))))
+        (let ((h0 (f64* xi (f64* (f64- olo mu) inv))) (h1 (f64* xi (f64* (f64- ohi mu) inv)))
+              (inv-xi (if (f64= xi 0.0) 0.0 (f64/ 1.0 xi))))
           (if (and (fin? h0) (fin? h1) (f64> (f64+ 1.0 h0) 0.0) (f64> (f64+ 1.0 h1) 0.0))
             (if gev
-              (f64+ 0.0 (likelihood-gev obs mu inv ls xi 0 (len obs) 0.0))
-              (f64+ 0.0 (likelihood-gpd obs mu inv ls xi 0 (len obs) 0.0)))
+              (f64+ 0.0 (likelihood-gev obs mu inv ls xi inv-xi 0 (len obs) 0.0))
+              (f64+ 0.0 (likelihood-gpd obs mu inv ls xi inv-xi 0 (len obs) 0.0)))
             1e100))
         1e100)))
 
@@ -471,9 +519,10 @@
     (let* ((mu (f64+ 0.0 (at p 0))) (ls (f64+ 0.0 (at p 1))) (xi (f64+ 0.0 (at p 2)))
            (inv (exp-u (f64- 0.0 ls))))
       (if (and (f64> xi -0.5) (fin? xi) (f64> inv 0.0) (fin? inv))
-        (if gev
-          (f64+ 0.0 (likelihood-gev obs mu inv ls xi 0 (len obs) 0.0))
-          (f64+ 0.0 (likelihood-gpd obs mu inv ls xi 0 (len obs) 0.0)))
+        (let ((inv-xi (if (f64= xi 0.0) 0.0 (f64/ 1.0 xi))))
+          (if gev
+            (f64+ 0.0 (likelihood-gev obs mu inv ls xi inv-xi 0 (len obs) 0.0))
+            (f64+ 0.0 (likelihood-gpd obs mu inv ls xi inv-xi 0 (len obs) 0.0))))
         1e100)))
 
   ;; Derivative of log1p(h)/h with respect to h, via a local series near zero.
