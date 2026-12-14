@@ -5074,11 +5074,11 @@ xct_do_call(C, Op, Args, Dst) ->
         true -> {values, C, nil};
         false -> case (Name =:= nil orelse Name =:= []) of
             true -> {values, xct_viol(C, (Where ++ ": indirect call (unaudited control transfer)")), xct_top()};
-            false -> case (Name =:= "rt_x64_wr_slow") of
-                true -> {values, xct_viol(C, (Where ++ ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")), xct_top()};
-                false -> case (((Op =:= "call") orelse (Op =:= "tailcall")) andalso
-                    maps:is_key(Name, maps:get("fns", C, nil))) of
-                    true -> xct_call_fn(C, Name, Avs);
+            false -> case (((Op =:= "call") orelse (Op =:= "tailcall")) andalso
+                maps:is_key(Name, maps:get("fns", C, nil))) of
+                true -> xct_call_fn(C, Name, Avs);
+                false -> case (Name =:= "rt_x64_wr_slow") of
+                    true -> {values, xct_viol(C, (Where ++ ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")), xct_top()};
                     false -> {values, C2, R, Handled} = xct_rt_apply(C, Name, Avs, (maps:get("fn", C, nil) ++ "@" ++ Dst), Where),
                     case al_truthy(Handled) of
                         true -> {values, C2, R};

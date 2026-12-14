@@ -131,10 +131,21 @@
      (keep-digests (cdr xs) (cons (car xs) acc)))
     (t (keep-digests (cdr xs) acc))))
 
-;; Leading decimal length prefix of a digest line ("<n> <hex256> <hex128>"), or -1 if malformed.
+;; Parse a bounded canonical non-negative ASCII decimal slice `ln[i..end)` (caller caps length <= 9 digits), or -1.
+(def- parse-dec ((ln str) (i i64) (end i64) (acc i64)) -> i64
+  (if (fx>= i end)
+    acc
+    (let ((b (byte ln i)))
+      (if (or (fx< b 48) (fx> b 57))
+        -1
+        (parse-dec ln (fx+ i 1) end (fx+ (fx* acc 10) (fx- b 48)))))))
+
+;; Leading bounded decimal length prefix of a digest line ("<n> <hex256> <hex128>"), or -1 if malformed or overflowing.
 (def- digest-len ((ln str)) -> i64
   (let ((sp (string-find ln " " 0)))
-    (if (fx<= sp 0) -1 (or (int (sub ln 0 sp)) -1))))
+    (if (or (fx<= sp 0) (fx> sp 9) (and (fx> sp 1) (fx= (byte ln 0) 48)))
+      -1
+      (parse-dec ln 0 sp 0))))
 
 ;; Index digest lines by their leading length; returns nil on any malformed or duplicate length.
 (def- index-digests ((xs StrList) (m (map i64 str))) -> (? (map i64 str))
@@ -172,11 +183,23 @@
 (def- take-lines ((xs StrList) (n i64) (acc StrList)) -> StrList
   (if (or (fx<= n 0) (null xs)) (reverse acc) (take-lines (cdr xs) (fx- n 1) (cons (car xs) acc))))
 
-;; Self-check that `digests-exact-p` accepts exact coverage and rejects repeated lines and wrong quick lengths.
+;; Self-check that `digest-len` and `digests-exact-p` accept exact coverage and reject malformed, overflowing,
+;; repeated, and wrong-length digest sets without raising.
 (def- digest-matcher-ok-p ((lines StrList) (full-lens (list i64)) (wm (map i64 str))) -> bool
-  (let ((qlens (sweep-loop t 16384 nil)))
+  (let* ((qlens (sweep-loop t 16384 nil))
+         (h64 "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+         (ovf-ln (cat "9223372036854775808 " h64 " " h64))
+         (bad-lines (if (null lines) nil (cons ovf-ln (cdr lines)))))
     (and (not (null lines))
+         (fx= (digest-len (car lines)) 0)
+         (fx= (digest-len ovf-ln) -1)
+         (fx= (digest-len (cat "1000000000 " h64 " " h64)) -1)
+         (fx= (digest-len (cat "12x " h64 " " h64)) -1)
+         (fx= (digest-len (cat "-1 " h64 " " h64)) -1)
+         (fx= (digest-len (cat "01 " h64 " " h64)) -1)
+         (fx= (digest-len "") -1)
          (digests-exact-p lines full-lens wm)
+         (not (digests-exact-p (keep-digests bad-lines nil) full-lens wm))
          (not (digests-exact-p (rep-line (car lines) (len full-lens) nil) full-lens wm))
          (not (digests-exact-p (rep-line (car lines) (len qlens) nil) qlens wm))
          (not (digests-exact-p (take-lines lines (len qlens) nil) qlens wm)))))

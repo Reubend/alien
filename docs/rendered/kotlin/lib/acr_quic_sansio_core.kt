@@ -1170,7 +1170,8 @@ object AcrQuicSansioCore {
         }
     }
 
-    // Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
+    // Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes) for IDs < 2^60, or nil on truncation or duplicates.
+    // Unknown IDs >= 2^60 (up to 2^62 - 1) are duplicate-checked and length-checked, then skipped rather than inserted into the map.
     fun qsoDecodeTransportParams(s: String): Map<Long, String>? {
         return decodeTp(s, 0L, s.length, emptyMap(), emptyMap())
     }

@@ -1343,7 +1343,8 @@ def acr_quic_sansio_core__decode_tp(s: str, off: int, end: int, acc: dict[int, s
                     else:
                         return acr_quic_sansio_core__decode_tp(s, al_wrap((p + n)), end, map_put(acc, head(id_r), al_sub(s, p, al_wrap((p + n)))), seen_hi)
 
-# Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
+# Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes) for IDs < 2^60, or nil on truncation or duplicates.
+# Unknown IDs >= 2^60 (up to 2^62 - 1) are duplicate-checked and length-checked, then skipped rather than inserted into the map.
 def acr_quic_sansio_core__qso_decode_transport_params(s: str) -> dict[int, str] | None:
     return acr_quic_sansio_core__decode_tp(s, 0, al_len(s), {}, {})
 

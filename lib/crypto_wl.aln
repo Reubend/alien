@@ -351,7 +351,7 @@
       (t (fx< msg-len (fxshl 1 (fx* l-val 8))))))
 
   ;; Return true when a CCM* payload of pt-len bytes with valid tag-len and length-field width l-val (2..8)
-  ;; fits both RFC 3610 (< 2^(8*L)) and the max-ct ciphertext byte limit (pt-len + tag-len <= max-ct).
+  ;; fits RFC 3610 (< 2^(8*L)), the 32-bit CTR bound for L > 4 (< 68719476704 = 16*(2^32-2)), and pt-len + tag-len <= max-ct.
   (def ccm-star-len-fits ((pt-len i64) (tag-len i64) (l-val i64) (max-ct i64)) -> bool
     (and (fx>= pt-len 0)
          (ccm-valid-tag-len tag-len)
