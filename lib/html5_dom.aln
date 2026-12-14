@@ -1123,15 +1123,16 @@
   (def fp-fill-neg1 ((m !i64-vec) (i i64) (e i64)) -> !i64-vec
     (if (fx>= i e) m (fp-fill-neg1 (put m i -1) (fx+ i 1) e)))
 
-  ;; Flushes deferred `last` pointers (fo offset 9) on open stack ancestors before EOF return or bailout.
+  ;; Flushes deferred `last` pointers (fo offset 9) on open stack ancestors before EOF return or bailout (unmasks packed tag bits).
   (def- fp-flush-anc ((m !i64-vec) (sbase i64) (i i64) (lim i64)) -> !i64-vec
     (if (fx>= i lim) m
-      (fp-flush-anc (put m (fx+ (at m (fx+ sbase i)) 9) (at m (fx+ sbase (fx+ i 1)))) sbase (fx+ i 1) lim)))
+      (let ((a (fxand (at m (fx+ sbase i)) 33554431)) (b (fxand (at m (fx+ sbase (fx+ i 1))) 33554431)))
+        (fp-flush-anc (put m (fx+ a 9) b) sbase (fx+ i 1) lim))))
 
   ;; Flushes deferred `last` pointers (fo offset 9) on docid, open stack ancestors, and cur.
   (def fp-flush-lasts ((m !i64-vec) (sbase i64) (docid i64) (sp i64) (cur i64) (clast i64)) -> !i64-vec
     (let* (((m0 !i64-vec) (if (fx>= clast 0) (put m (fx+ cur 9) clast) m))
-           ((m1 !i64-vec) (if (fx> sp 0) (put m0 (fx+ docid 9) (at m0 sbase)) m0)))
+           ((m1 !i64-vec) (if (fx> sp 0) (put m0 (fx+ docid 9) (fxand (at m0 sbase) 33554431)) m0)))
       (if (fx> sp 1) (fp-flush-anc m1 sbase 0 (fx- sp 1)) m1)))
 
   ;; Writes one 3-word pre-order element entry into the selector order vector (kept out of fp-loop for L1i residency).

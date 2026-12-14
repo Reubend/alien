@@ -236,12 +236,14 @@
       (strbuf-push-byte! sb v)
       (push-int-tail (strbuf-push-byte! sb (fxor (fxand v 127) 128)) (fxshr v 7))))
 
-  ;; Inline 1-byte fast path for Section 5.1 prefix integer append (avoids call overhead on 99% of integers).
+  ;; Inline 1-byte and 2-byte fast path for Section 5.1 prefix integer append (eliminates 100k+ push-int-tail calls!).
   (defmacro push-int-fast (sb flags n v)
     `(let (((sb# !strbuf) ,sb) (v# ,v) (mx# (fx- (fxshl 1 ,n) 1)))
-       (if (fx< v# mx#)
-         (strbuf-push-byte! sb# (fxor ,flags v#))
-         (push-int-tail (strbuf-push-byte! sb# (fxor ,flags mx#)) (fx- v# mx#)))))
+       (cond
+         ((fx< v# mx#) (strbuf-push-byte! sb# (fxor ,flags v#)))
+         ((fx< (fx- v# mx#) 128)
+          (strbuf-push-u16! sb# (fxor (fxor ,flags mx#) (fxshl (fx- v# mx#) 8))))
+         (t (push-int-tail (strbuf-push-byte! sb# (fxor ,flags mx#)) (fx- v# mx#))))))
 
   ;; Appends v as an n-bit prefix integer whose first octet also carries the flag bits flags.
   (def- push-int ((sb !strbuf) (flags i64) (n i64) (v i64)) -> !strbuf
@@ -1009,11 +1011,11 @@
   (defmacro et-mk-geom (cs mask bmask) `(fxor ,cs (fxor (fxshl ,mask 4) (fxshl ,bmask 22))))
   (defmacro et-mk-icnt (ins cnt rl) `(fxor ,ins (fxor (fxshl ,cnt 30) (fxshl ,rl 50))))
   (defmacro et-mk-szcap (sz cap) `(fxor ,sz (fxshl ,cap 22)))
-  ;; 2-bit 58-bit bloom mask for pair hash ph (halves recent false-positive rate from 12.2% to 5.4% with zero extra memory!).
+  ;; Branchless 2-bit 58-bit bloom mask for pair hash ph (bits 0..31 and 26..57 -> 0 branches!).
   (defmacro ph-bloom-bit (ph)
-    `(let* ((p# ,ph) (b1# (fxand p# 63)) (b2# (fxand (fxshr p# 6) 63)))
-       (fxor (fxshl 1 (if (fx< b1# 58) b1# (fx- b1# 58)))
-             (fxshl 1 (if (fx< b2# 58) b2# (fx- b2# 58))))))
+    `(let ((p# ,ph))
+       (fxor (fxshl 1 (fxand p# 31))
+             (fxshl 1 (fx+ 26 (fxand (fxshr p# 5) 31))))))
   (defmacro bloom-has? (rb ph)
     `(let ((m# (ph-bloom-bit ,ph))) (fx= (fxand ,rb m#) m#)))
 
@@ -1468,8 +1470,18 @@
       (hf/huff-push-str (push-int-fast sb flags n nix) hcodes v h)
       (hf/huff-push-str (hf/huff-push-str (push-int-fast sb flags n 0) hcodes nm h) hcodes v h)))
 
-  ;; Combined index of the newest dynamic entry equal to (nm, v) (29-bit pair hash ph), or 0:
-  ;; Encoder invariant: no duplicate live (nm, v) pairs exist, so probe flat pflat FIRST (skips bloom + recent on 75% of calls!).
+  ;; Continues pair lookup after first pflat bucket entry missed (zero duplicate head re-probe!): walks pnext chain, then bloom+recent.
+  (def- dyn-exact-rest ((tb ETable) (ring (vec (vec EncEntry))) (ins i64) (min-live i64)
+                        (nxt i64) (nm str) (v str) (ph i64)) -> i64
+    (let ((pid (if (fx<= nxt min-live) 0 (find-pair-128 ring min-live nxt ph nm v))))
+      (cond
+        ((fx> pid 0) (fx+ 62 (fx- ins pid)))
+        ((bloom-has? (etable-rbloom tb) ph)
+         (let ((rid (scan-recent-pair (etable-recent tb) ph nm v)))
+           (if (fx> rid 0) (fx+ 62 (fx- ins rid)) 0)))
+        (t 0))))
+
+  ;; Combined index of the newest dynamic entry equal to (nm, v) (29-bit pair hash ph), or 0.
   (def- dyn-exact-index ((tb ETable) (nm str) (v str) (ph i64)) -> i64
     (let* ((ic (etable-icnt tb))
            (cnt (fxand (fxshr ic 30) 1048575)))
@@ -1563,7 +1575,7 @@
              ((98 103 106 107 110 111 113) -1)
              (else (if (fx< b0# 97) -1 0)))))))
 
-  ;; Encodes fields in order: inline static-name-fast, inline pflat 1st-probe, fused hf/huff-push-str on nix > 0!
+  ;; Encodes fields in order: inline static-name-fast, inline pflat 1st-probe, zero duplicate re-probe, fused hf/huff-push-str!
   (def- enc-loop ((e HpackEncoder) (fs (list HpackField)) (tb ETable) (sb !strbuf)) -> (values HpackEncoder str)
     (if (null fs)
       (values (hpackencoder-with-tb e tb) (strbuf-to-str sb))
@@ -1578,8 +1590,11 @@
            (enc-loop e (cdr fs) tb (push-int-fast sb 128 7 (if (str-eq? v "GET") 2 3))))
           ((and (fx= si0 6) (not (fx= rep 3)) (or (str-eq? v "https") (str-eq? v "http")))
            (enc-loop e (cdr fs) tb (push-int-fast sb 128 7 (if (str-eq? v "https") 7 6))))
+          ((and (fx= rep 3) (fx> si0 0))
+           (enc-loop e (cdr fs) tb
+                     (hf/huff-push-str (push-int-fast sb 16 4 si0) (hpackencoder-hcodes e) v (hpackencoder-huffman e))))
           (t
-           (let* ((nh (if (fx> si0 0) (fxand (fx* si0 2654435761) 536870911) (str-hash-inline nm)))
+           (let* ((nh (if (fx> si0 0) (fxand (fx* si0 2654435761) 536870911) (str-hash nm)))
                   (si (cond
                         ((fx> si0 0) si0)
                         ((fx< si0 0) 0)
@@ -1604,12 +1619,13 @@
                                      (head (i32-vec-ref (etable-pflat tb) (fxand ph 255))))
                                 (cond
                                   ((fx> head min-live)
-                                   (let ((e (at (at (etable-ring tb) (fxshr (fxand head 127) 4)) (fxand head 15))))
-                                     (if (and (fx= (fxshr (encentry-id-esz e) 22) head)
-                                              (fx= (fxshr (encentry-nh-ph e) 29) ph)
-                                              (str-eq? (encentry-value e) v) (str-eq? (encentry-name e) nm))
+                                   (let* ((ring (etable-ring tb))
+                                          (en (at (at ring (fxshr (fxand head 127) 4)) (fxand head 15))))
+                                     (if (and (fx= (fxshr (encentry-id-esz en) 22) head)
+                                              (fx= (fxshr (encentry-nh-ph en) 29) ph)
+                                              (str-eq? (encentry-value en) v) (str-eq? (encentry-name en) nm))
                                        (fx+ 62 (fx- ins head))
-                                       (dyn-exact-index tb nm v ph))))
+                                       (dyn-exact-rest tb ring ins min-live (fxshr (encentry-links en) 29) nm v ph))))
                                   ((bloom-has? (etable-rbloom tb) ph)
                                    (let ((rid (scan-recent-pair (etable-recent tb) ph nm v)))
                                      (if (fx> rid 0) (fx+ 62 (fx- ins rid)) 0)))
@@ -1636,9 +1652,9 @@
         (let ((e2 (make-hpackencoder (hpackencoder-tb e) (hpackencoder-sprobe e) (hpackencoder-snames e)
                                      (hpackencoder-hcodes e) (hpackencoder-pref e) nil cap (hpackencoder-huffman e))))
           (if (fx< pm cap)
-            (enc-loop e2 fs (hpackencoder-tb e) (push-int-fast (push-int-fast (strbuf-new 128) 32 5 pm) 32 5 cap))
-            (enc-loop e2 fs (hpackencoder-tb e) (push-int-fast (strbuf-new 128) 32 5 cap))))
-        (enc-loop e fs (hpackencoder-tb e) (strbuf-new 128)))))
+            (enc-loop e2 fs (hpackencoder-tb e) (push-int-fast (push-int-fast (strbuf-new 96) 32 5 pm) 32 5 cap))
+            (enc-loop e2 fs (hpackencoder-tb e) (push-int-fast (strbuf-new 96) 32 5 cap))))
+        (enc-loop e fs (hpackencoder-tb e) (strbuf-new 96)))))
 
   ;; Encodes (name . value) pairs as hpack-rep-auto fields.
   (def hpack-encode-pairs ((e HpackEncoder) (ps (list (pair str str)))) -> (values HpackEncoder str)

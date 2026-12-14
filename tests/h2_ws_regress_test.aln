@@ -1089,6 +1089,10 @@
          (res/err-p (hp/hpack-decode d-f1 w))
          (res/err-p (hp/hpack-decode d-mid w-mid)))))
 
+;; Builds k distinct indexed dynamic fields ("x-k", "val-1".."val-k") to exercise 2B/3B push-int-fast and collision chains.
+(def- mk-collision-fields ((k i64) (acc (list hp/HpackField))) -> (list hp/HpackField)
+  (if (fx<= k 0) acc (mk-collision-fields (fx- k 1) (cons (hp/make-hpackfield "x-k" (cat "val-" (str k)) 1) acc))))
+
 ;; Regressions for 2-byte parallel huff-encode-full, single-pass huff-push-str, left-aligned 12-bit dec32-fast,
 ;; huff-decode-fast32 bounds guards, SWAR dec-fields-fast bounds, and packed 29-bit ETable / HTable / full-byte hash.
 (def- t-hpack-fastpath-edge ((tl Tally)) -> Tally
@@ -1108,9 +1112,53 @@
       (ck "huff-encode-full + left-aligned huff-decode-fast32 round-trip all odd/even prefix lengths 0..65"
           (and (huff-prefix-loop tbl lut all256 0 65)
                (huff-prefix-loop tbl lut "https://example.com/api/v2/items?token=0123456789abcdef&ok=true!#" 0 65)))
-      (ck "single-pass huff-push-str matches huff-encode across boundary lengths 0..38 and >14-bit rare bytes"
-          (and (huff-push-str-edge-ok tbl lut "/v1/users/999/orders?page=6&session=0123456789" 0 38)
+      (ck "single-pass huff-push-str matches huff-encode across boundary lengths 0..42 (incl. 7/14/21/22B Huff boundaries) and >14-bit rare bytes"
+          (and (huff-push-str-edge-ok tbl lut "/v1/users/999/orders?page=6&session=0123456789" 0 42)
+               (huff-push-str-edge-ok tbl lut "000000000000000000000000000000000000000000" 0 42)
+               (huff-push-str-edge-ok tbl lut "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" 0 42)
                (huff-push-str-edge-ok tbl lut rare-s 0 (len rare-s))))
+      (ck "push-int-fast 1B/2B/3B prefix boundaries, dyn-exact-rest collision chains, and rep=3 static never-index round-trip"
+          (let* ((enc0 (hp/hpack-encoder-set-max-table-size (hp/hpack-encoder-new-opts 16384 4096 2) 16384))
+                 (dec0 (hp/hpack-decoder-new-limits (hp/hpack-limits 16384 65536 512 4096)))
+                 (seed (mk-collision-fields 265 nil))
+                 (probe-fs (list (hp/make-hpackfield "authorization" "Bearer tok-0123456789abcdef" 3)
+                                 (hp/make-hpackfield "x-k" "val-1" 1)
+                                 (hp/make-hpackfield "x-k" "val-128" 1)
+                                 (hp/make-hpackfield "x-k" "val-255" 1)
+                                 (hp/make-hpackfield "x-k" "val-265" 1)))
+                 (seed4k (mk-collision-fields 90 nil))
+                 (probe4k (list (hp/make-hpackfield "authorization" "Bearer tok-4k" 3)
+                                (hp/make-hpackfield "x-k" "val-1" 1)
+                                (hp/make-hpackfield "x-k" "val-45" 1)
+                                (hp/make-hpackfield "x-k" "val-90" 1))))
+            (and
+              (bind ((enc1 hp/HpackEncoder) (w1 str)) (hp/hpack-encode enc0 seed)
+                (match (hp/hpack-decode dec0 w1)
+                  ((res/Err _e1) nil)
+                  ((res/Ok p1)
+                   (bind ((_enc2 hp/HpackEncoder) (w2 str)) (hp/hpack-encode enc1 probe-fs)
+                     (match (hp/hpack-decode (car p1) w2)
+                       ((res/Err _e2) nil)
+                       ((res/Ok p2)
+                        (let ((o1 (cdr p1)) (o2 (cdr p2)))
+                          (and (fx= (len o1) 265) (fx= (len o2) 5)
+                               (fx= (hp/hpackfield-rep (car o2)) 3)
+                               (equal (hp/hpackfield-value (car o2)) "Bearer tok-0123456789abcdef")
+                               (equal (hp/hpackfield-value (car (cdr o2))) "val-1")
+                               (equal (hp/hpackfield-value (car (cdr (cdr (cdr (cdr o2)))))) "val-265")))))))))
+              (bind ((enc4 hp/HpackEncoder) (w4a str)) (hp/hpack-encode (hp/hpack-encoder-new) seed4k)
+                (match (hp/hpack-decode (hp/hpack-decoder-new) w4a)
+                  ((res/Err _e3) nil)
+                  ((res/Ok p3)
+                   (bind ((_enc5 hp/HpackEncoder) (w4b str)) (hp/hpack-encode enc4 probe4k)
+                     (match (hp/hpack-decode (car p3) w4b)
+                       ((res/Err _e4) nil)
+                       ((res/Ok p4)
+                        (let ((o4 (cdr p4)))
+                          (and (fx= (len (cdr p3)) 90) (fx= (len o4) 4)
+                               (fx= (hp/hpackfield-rep (car o4)) 3)
+                               (equal (hp/hpackfield-value (car (cdr o4))) "val-1")
+                               (equal (hp/hpackfield-value (car (cdr (cdr (cdr o4))))) "val-90"))))))))))))
       (ck "SWAR dec-fields-fast enforces exact max-list-bytes/max-fields limits and rejects mid-block size updates"
           (dec-swar-bounds-ok))
       (ck "huff-decode-fast32 and huff-decode-limit32 reject EOS, invalid padding, and negative/OOB/inverted/28b-span indices fail-closed"

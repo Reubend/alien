@@ -694,11 +694,59 @@
                (equal (h/html-text-content d1 r1) "helloworld")
                (equal (h/html-text-content d2 r2) "ahelloworldb")))))))
 
+;; Verifies 3-byte UTF-8 ASCII skip + invalid sequence handling, decode-at-amp boundaries, packed open-stack bailout,
+;; fp-cmask-tbl 1..7B close tags, and fp-class-probe-fast!/w2 0..14B class+id CSS selector matching.
+(def- fastpath-ent-utf8-stack-regress ((fails (list str))) -> (list str) !try
+  (->> fails
+    (probe "3-byte UTF-8 ASCII skip preserves valid punctuation/CJK/Cyrillic and replaces invalid bytes"
+      (lambda () -> bool
+        (let* ((em (cat (bytes-byte 226) (bytes-byte 128) (bytes-byte 148)))
+               (ell (cat (bytes-byte 226) (bytes-byte 128) (bytes-byte 166)))
+               (cjk (cat (bytes-byte 228) (bytes-byte 184) (bytes-byte 173) (bytes-byte 230) (bytes-byte 150) (bytes-byte 135)))
+               (cyr (cat (bytes-byte 208) (bytes-byte 159) (bytes-byte 209) (bytes-byte 128) (bytes-byte 208) (bytes-byte 184)))
+               (fffd (cat (bytes-byte 239) (bytes-byte 191) (bytes-byte 189)))
+               (want1 (cat em "0123456789abcdef" ell "hi" cjk "0123456789abcd" cyr))
+               (ok (cat "<!DOCTYPE html><html><body><p>" want1 "</p></body></html>"))
+               (bad (cat "<!DOCTYPE html><html><body><p>" em "0123456789ab" (bytes-byte 226) (bytes-byte 128) "z</p></body></html>"))
+               (d1 (doc-of (h/html-parse ok)))
+               (d2 (doc-of (h/html-parse bad)))
+               (p1 (car (ids (css/css-query-all d1 "p"))))
+               (p2 (car (ids (css/css-query-all d2 "p")))))
+          (and (equal (h/html-text-content d1 p1) want1)
+               (equal (h/html-text-content d2 p2) (cat em "0123456789ab" fffd "z"))))))
+    (probe "decode-at-amp handles adjacent, short-gap, numeric, pair, and trailing lone ampersand"
+      (lambda () -> bool
+        (let* ((src (cat "<!DOCTYPE html><html><body><p title=\"a&amp;b&quot;c&foo=1\">&amp;&lt;&gt;&quot;&mdash;&nbsp;&hellip;&copy;"
+                         "x&#8217;y&#x1F600;z&NotEqualTilde;&</p></body></html>"))
+               (want (cat "&<>\"" (bytes-byte 226) (bytes-byte 128) (bytes-byte 148)
+                          (bytes-byte 194) (bytes-byte 160) (bytes-byte 226) (bytes-byte 128) (bytes-byte 166)
+                          (bytes-byte 194) (bytes-byte 169) "x" (bytes-byte 226) (bytes-byte 128) (bytes-byte 153)
+                          "y" (bytes-byte 240) (bytes-byte 159) (bytes-byte 152) (bytes-byte 128)
+                          "z" (bytes-byte 226) (bytes-byte 137) (bytes-byte 130) (bytes-byte 204) (bytes-byte 184) "&"))
+               (d (doc-of (h/html-parse src)))
+               (p (car (ids (css/css-query-all d "p")))))
+          (and (equal (h/html-attr d p "title") (res/Some "a&b\"c&foo=1"))
+               (equal (h/html-text-content d p) want)
+               (equal (strbuf-to-str (ent/html-decode-into-buf (strbuf-new 8) "abcxdef&amp;g" 0 13 3 nil)) "abcxdef&g")))))
+    (probe "Packed open-stack bailout, 1..7B close tags, and 0..14B class+id probes preserve DOM and CSS queries"
+      (lambda () -> bool
+        (let* ((src (cat "<!DOCTYPE html><html><body><article class=\"a\"><section class=\"abcdefg\" id=\"sec1\">"
+                         "<div class=\"post-title\" data-x=\"1\"><span class=\"tag primary\" id=\"sp1\">"
+                         "<a class=\"\" href=\"/u\"><em>ok</em></a></span></div>"
+                         "<p class=\"post featured\" id=\"p1\">one</p><table><tbody><tr><td>c</td></tr></tbody></table>"
+                         "<div><p>bail</z>tail</p></div></section></article></body></html>"))
+               (d (doc-of (h/html-parse src))))
+          (and (fx= (len (ids (css/css-query-all d "article.a > section.abcdefg#sec1 div.post-title span.tag.primary#sp1 a em"))) 1)
+               (fx= (len (ids (css/css-query-all d "section#sec1 > p.post.featured#p1"))) 1)
+               (fx= (len (ids (css/css-query-all d "table tbody tr td"))) 1)
+               (equal (h/html-text-content d (car (ids (css/css-query-all d "section > div > p")))) "bailtail")))))))
+
 ;; Runs every finding's checks and reports the failures by id.
 (def main () -> str !try
   (let ((fails (reverse (->> nil (h1) (h2) (h3) (h4) (m1) (m2) (m3) (m4) (r361) (m5) (stack-safety)
                              (custom-tag-scans) (fastpath-regress) (long-run-regress)
                              (fp-parser-regress) (ent-utf8-regress) (stream-san-regress) (swing113-review-regress)
-                             (mxss-swar-boundary-regress) (swing144-review-regress)))))
+                             (mxss-swar-boundary-regress) (swing144-review-regress)
+                             (fastpath-ent-utf8-stack-regress)))))
     (if (null fails) "REGRESS_OK H1-H4 M1-M4 ALL_TESTS_PASSED"
       (error (cat "REGRESSIONS FAILED (" (str (length fails)) "): " (string-join fails "; "))))))
