@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 76 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 79 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -168,6 +168,7 @@ func alPut(m any, k, v any) any {
 	return m
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
+func alBigInt(s string) any { panic("Alien integer literal " + s + " exceeds the Go view's 64-bit range") }
 
 // `-O2` AIR-L of the spilling four-argument `f64` kernel `f64-wide` (bench/leaf_cabi/frames.aln).
 func xaBeLeafFxF64wide() any {
@@ -5645,6 +5646,427 @@ func xaBeLeafStcW4dSelRpCases() any {
 	}
 }
 
+// Wave 4E IV unit and adversarial tests: 4-corner `l.mul`, strength-reduced `3*x`, exact 64-bit `l.and`, rule (g)
+// loop-invariant `val` step and bounded loop-body accumulator, and 0-threshold widening.
+func xaBeLeafStcW4eIvCases() any {
+	a1 := xaBeLeafIvNorm(-10, 20, 0, alBigInt("18446744073709551615"), nil)
+	b1 := xaBeLeafIvNorm(3, 5, 3, 5, nil)
+	m1 := xaBeLeafIvMul(a1, b1, []any{alSym("var"), "a"}, []any{alSym("var"), "b"})
+	abig := xaBeLeafIvNorm(0, 4294967296, 0, 4294967296, nil)
+	mbig := xaBeLeafIvMul(abig, abig, []any{alSym("var"), "a"}, []any{alSym("var"), "b"})
+	u1 := xaBeLeafIvUand(10344, 248)
+	u2 := xaBeLeafIvUand(alBigInt("18446744073709551615"), 248)
+	srSrc := alCat("(air-module m (func f ((w val)) -> (val)", " (block entry ((w val)) (= (wb i64) (l.val.bits w)) (= (c0 b1) (l.gt wb (i 0))) (br c0 b1 bad))", " (block b1 () (= (c1 b1) (l.le wb (i 8000))) (br c1 b2 bad))", " (block b2 () (= (s1 i64) (l.shl wb (i 1))) (= (s3 i64) (l.add s1 wb)) (= (fw val) (l.fix.word s3)) (ret fw))", " (block bad () (ret w))))")
+	srAn := xaBeLeafIvAnalyze(
+		xaBeLeafStFn(srSrc, ""),
+		alPut(map[any]any{}, "w", xaBeLeafIvSeed("tagged-61-signed")),
+	)
+	srAv := xaBeLeafRwAv(srAn, "b2", []any{alSym("var"), "s3"})
+	gSrc := alCat("(air-module m (func f ((w val) (d val)) -> (val)", " (block entry ((w val) (d val)) (= (ww i64) (l.val.bits w)) (= (dw i64) (l.val.bits d))", "  (= (c0 b1) (l.ge ww (i 8))) (br c0 b1 bad))", " (block b1 () (= (c1 b1) (l.le ww (i 8000))) (br c1 b2 bad))", " (block b2 () (= (c2 b1) (l.ge dw (i 8))) (br c2 b3 bad))", " (block b3 () (= (c3 b1) (l.le dw (i 64))) (br c3 b4 bad))", " (block b4 () (= (z0 val) (l.fix.word (i 0))) (jump lh z0 z0))", " (block lh ((i val) (rb val)) (= (iw i64) (l.val.bits i)) (= (cl b1) (l.lt iw dw)) (br cl body done))", " (block body () (= (rw i64) (l.val.bits rb)) (= (rn i64) (l.add rw ww)) (= (rb1 val) (l.fix.word rn))", "  (= (in i64) (l.add iw (i 8))) (= (i1 val) (l.fix.word in)) (jump lh i1 rb1))", " (block done () (ret rb)) (block bad () (ret w))))")
+	gAn := xaBeLeafIvAnalyze(
+		xaBeLeafStFn(gSrc, ""),
+		alPut(alPut(map[any]any{}, "w", xaBeLeafIvSeed("tagged-61-signed")), "d", xaBeLeafIvSeed("tagged-61-signed")),
+	)
+	gAv := xaBeLeafRwAv(gAn, "body", []any{alSym("var"), "rb"})
+	return []any{
+		[]any{"w4e-iv-mul-4corner-lo", xaBeLeafIvLo(m1), -50},
+		[]any{"w4e-iv-mul-4corner-hi", xaBeLeafIvHi(m1), 100},
+		[]any{"w4e-iv-mul-overflow-top", xaBeLeafIvHi(mbig), xaBeLeafIvSmax()},
+		[]any{"w4e-iv-uand-struct-hdr", u1, 104},
+		[]any{"w4e-iv-uand-u64max", u2, 248},
+		[]any{"w4e-iv-sr-lin-3x-lo", xaBeLeafIvLo(srAv), 24},
+		[]any{"w4e-iv-sr-lin-3x-hi", xaBeLeafIvHi(srAv), 24000},
+		[]any{"w4e-iv-rule-g-inv-val-lo", xaBeLeafIvLo(gAv), 0},
+		[]any{"w4e-iv-rule-g-inv-val-hi", (xaBeLeafIvHi(gAv) <= 64000), true},
+	}
+}
+
+// Wave 4E AIR rewrite unit and adversarial tests: R3-eq ret-select, R7b nested select, R5s struct/pair SRA, R8nc
+// profitability, and R9g guarded division W2 injection.
+func xaBeLeafStcW4eRwCases() any {
+	r5sOk := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val))", "  (= (s val) (h.const (sym __struct_demo/pair2)))", "  (= (p ptr) (l.alloc (i 40) (i 10344)))", "  (l.store (type i64) p (i 8) (i 3))", "  (l.store (type val) p (i 16) s)", "  (l.store (type val) p (i 24) x)", "  (l.store (type val) p (i 32) x)", "  (= (b val) (l.tag p (i 5)))", "  (= (h i64) (l.load (type i64) b (i -5)))", "  (= (hm i64) (l.and h (i 248)))", "  (= (hc b1) (l.eq hm (i 104)))", "  (br hc ok err))", " (block ok () (= (v val) (l.load (type val) b (i 19))) (ret v))", " (block err () (trap (sym type)))))")
+	r5sEsc := alCat("(air-module m (func f ((x val) (dst val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val) (dst val))", "  (= (p ptr) (l.alloc (i 24) (i 6152)))", "  (l.store (type val) p (i 8) x)", "  (l.store (type val) p (i 16) dst)", "  (= (b val) (l.tag p (i 1)))", "  (= (r val) (call.rt (sym rt_b_cons) b dst))", "  (ret r))))")
+	r9gSrc := alCat("(air-module m (func f ((a val) (b val)) -> (val) (attrs (effects trap div noreturn))", " (block entry ((a val) (b val))", "  (= (aw i64) (l.val.bits a)) (= (bw i64) (l.val.bits b))", "  (= (au i64) (l.sar aw (i 3))) (= (bu i64) (l.sar bw (i 3)))", "  (= (q i64) (l.sdiv au bu))", "  (= (qs i64) (l.shl q (i 3))) (= (rv val) (l.fix.word qs)) (ret rv))))")
+	r8ncStub := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))", " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.lt w (i 0))) (br c e1 b1))", " (block e1 () (= (v1 val) (h.const (i -1))) (jump jn v1))", " (block b1 () (= (c2 b1) (l.gt w (i 80))) (br c2 e2 slow))", " (block e2 () (= (v2 val) (h.const (i -2))) (jump jn v2))", " (block slow () (= (s val) (call.rt (sym rt_ffi_read_str) x x) (cap ffi)) (ret s))", " (block jn ((rv val)) (ret rv))))")
+	r8ncGood := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))", " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.le w (i 80))) (br c fast slow))", " (block fast () (= (r val) (l.fix.word w)) (ret r))", " (block slow () (= (s val) (call.rt (sym rt_ffi_read_str) x x) (cap ffi)) (ret s))))")
+	r7bNest := alCat("(air-module m (func f ((a val) (b val)) -> (val)", " (block entry ((a val) (b val))", "  (= (aw i64) (l.val.bits a)) (= (bw i64) (l.val.bits b))", "  (= (c1 b1) (l.eq aw (i 8))) (= (c2 b1) (l.eq bw (i 8)))", "  (= (vt val) (h.const t)) (= (vn val) (h.const nil))", "  (= (s1 val) (l.select c1 vt vn)) (= (w1 i64) (l.val.bits s1))", "  (= (s2 i64) (l.select c2 w1 (i 7)))", "  (= (c3 b1) (l.ne s2 (i 7)))", "  (= (r i64) (l.select c3 (i 8) (i 0))) (= (rv val) (l.fix.word r)) (ret rv))))")
+	r7bSib := alCat("(air-module m (func f ((x val)) -> (val)", " (block entry ((x val)) (= (xw i64) (l.val.bits x))", "  (= (c b1) (l.eq xw (i 8))) (= (d b1) (l.eq xw (i 16)))", "  (= (vt val) (h.const t)) (= (vn val) (h.const nil))", "  (= (sel val) (l.select c vt vn)) (= (sw i64) (l.val.bits sel))", "  (= (sib i64) (l.select d (i 15) (i 7)))", "  (= (out i64) (l.select c sw sib)) (= (test b1) (l.ne out (i 7)))", "  (= (rv val) (l.select test vt vn)) (ret rv))))")
+	r7bSibRw := xaBeLeafRwR7b(xaBeLeafRwOfFnEx(xaBeLeafStFn(r7bSib, ""), []any{alCons("x", "i64")}, "bool", map[any]any{}))
+	r7bSibShr := alCat("(air-module m (func f ((x val)) -> (val)", " (block entry ((x val)) (= (xw i64) (l.val.bits x))", "  (= (c b1) (l.eq xw (i 8))) (= (d b1) (l.eq xw (i 16)))", "  (= (vt val) (h.const t)) (= (vn val) (h.const nil))", "  (= (sel val) (l.select c vt vn)) (= (sw i64) (l.val.bits sel))", "  (= (sib i64) (l.select d (i 15) (i 7)))", "  (= (ext b1) (l.eq sib (i 15)))", "  (= (out i64) (l.select c sw sib)) (= (test b1) (l.ne out (i 7)))", "  (= (rv val) (l.select test vt vn)) (ret rv))))")
+	r7bSibShrRef := xaBeLeafRwOfFnEx(xaBeLeafStFn(r7bSibShr, ""), []any{alCons("x", "i64")}, "bool", map[any]any{})
+	r5sBadHdr := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val)) (= (p ptr) (l.alloc (i 24) (i 6160)))", "  (l.store (type val) p (i 8) x) (l.store (type val) p (i 16) x)", "  (= (b val) (l.tag p (i 5))) (= (v val) (l.load (type val) b (i 3))) (ret v))))")
+	r5uRef := xaBeLeafRwOfFnEx(
+		xaBeLeafStFn(
+			alCat("(air-module m (func f ((a val) (b val)) -> (val)", " (block entry ((a val) (b val))", "  (= (neg val) (h.const -4611686018427387904))", "  (= (pos val) (h.const 18446744073709551615))", "  (jump jn neg))", " (block jn ((p val)) (ret p))))"),
+			"",
+		),
+		[]any{alCons("a", "i64"), alCons("b", "i64")},
+		"i64",
+		map[any]any{},
+	)
+	r5uCm := alPut(alPut(map[any]any{}, "a", alSym("s")), "b", alSym("u"))
+	ivMixF := xaBeLeafStFn(
+		alCat("(air-module m (func f ((side b1) (d i64)) -> (i64)", " (block entry ((side b1) (d i64)) (jump h (i 0) (i 0)))", " (block h ((i i64) (q i64)) (= (c b1) (l.lt i (i 4))) (br c body done))", " (block body () (br side a b))", " (block a () (= (i1 i64) (l.add i (i 1))) (= (q1 i64) (l.add q d)) (jump h i1 q1))", " (block b () (= (d2 i64) (l.and i (i 1))) (= (i2 i64) (l.add i (i 1))) (= (q2 i64) (l.add q d2)) (jump h i2 q2))", " (block done () (ret q))))"),
+		"",
+	)
+	ivMixCfg := xaBeLeafIvCfg(ivMixF)
+	ivMixRpo := xaBeLeafIvRpo(ivMixCfg)
+	ivMixIdom := xaBeLeafIvIdom(ivMixCfg, ivMixRpo, xaBeLeafIvRpoPos(ivMixRpo, 0, map[any]any{}))
+	ivMixLoops := xaBeLeafIvLoops(ivMixCfg, ivMixRpo, ivMixIdom, map[any]any{})
+	ivMixGs := alGet(alGet(ivMixLoops, alGet(alGet(ivMixCfg, "bidx"), "h")), "g")
+	ivMixPs := alTail(nth(2, alHead(ivMixGs)))
+	return []any{
+		[]any{
+			"w4e-r5s-struct-sra-ok",
+			pairp(xaBeLeafStUnify(r5sOk, []any{alCons("x", "i64")}, "i64")),
+			true,
+		},
+		[]any{
+			"w4e-r5s-escaping-alloc-declines",
+			xaBeLeafStUnify(r5sEsc, []any{alCons("x", "i64"), alCons("dst", "i64")}, "i64"),
+			nil,
+		},
+		[]any{
+			"w4e-r5s-bad-hdr-declines",
+			xaBeLeafRwR5s(
+				xaBeLeafRwOfFnEx(xaBeLeafStFn(r5sBadHdr, ""), []any{alCons("x", "i64")}, "i64", map[any]any{}),
+				"p",
+			),
+			alSym("fail"),
+		},
+		[]any{
+			"w4e-r9g-unwitnessed-sdiv-ok",
+			pairp(xaBeLeafStUnify(r9gSrc, []any{alCons("a", "i64"), alCons("b", "i64")}, "i64")),
+			true,
+		},
+		[]any{
+			"w4e-r8nc-neg-phi-stub-declines",
+			xaBeLeafStUnify(r8ncStub, []any{alCons("x", "i64")}, "i64"),
+			nil,
+		},
+		[]any{
+			"w4e-r8nc-good-fastpath-ok",
+			pairp(xaBeLeafStUnify(r8ncGood, []any{alCons("x", "i64")}, "i64")),
+			true,
+		},
+		[]any{
+			"w4e-r7b-nested-select-ok",
+			pairp(xaBeLeafStUnify(r7bNest, []any{alCons("a", "i64"), alCons("b", "i64")}, "i64")),
+			true,
+		},
+		[]any{
+			"w4e-r7b-sib-sel-rewrites-arms-to-01",
+			xaAirInstArgs(xaBeLeafRwDinst(r7bSibRw, "sib")),
+			[]any{[]any{alSym("var"), "d"}, []any{alSym("imm-i"), 1}, []any{alSym("imm-i"), 0}},
+		},
+		[]any{
+			"w4e-r7b-sib-multiuse-declines",
+			xaBeLeafRwBoolSelOpP(r7bSibShrRef, []any{"sel"}, []any{alSym("var"), "sib"}, "sw"),
+			nil,
+		},
+		[]any{
+			"w4e-r5u64a-jpreds-s-into-u-declines",
+			xaBeLeafRwR5u64aJpredsOkP(
+				r5uRef,
+				[]any{[]any{"entry", alSym("jump"), []any{[]any{alSym("var"), "a"}}}},
+				map[any]any{},
+				r5uCm,
+				alSym("u"),
+			),
+			nil,
+		},
+		[]any{
+			"w4e-r5u64a-jpreds-u-into-s-declines",
+			xaBeLeafRwR5u64aJpredsOkP(
+				r5uRef,
+				[]any{[]any{"entry", alSym("jump"), []any{[]any{alSym("var"), "b"}}}},
+				map[any]any{},
+				r5uCm,
+				alSym("s"),
+			),
+			nil,
+		},
+		[]any{
+			"w4e-r5u64a-jpreds-neg-bigint-into-u-declines",
+			xaBeLeafRwR5u64aJpredsOkP(
+				r5uRef,
+				[]any{[]any{"entry", alSym("jump"), []any{[]any{alSym("var"), "neg"}}}},
+				map[any]any{},
+				r5uCm,
+				alSym("u"),
+			),
+			nil,
+		},
+		[]any{
+			"w4e-r5u64a-jpreds-uconst-into-s-declines",
+			xaBeLeafRwR5u64aJpredsOkP(
+				r5uRef,
+				[]any{[]any{"entry", alSym("jump"), []any{[]any{alSym("var"), "pos"}}}},
+				map[any]any{},
+				r5uCm,
+				alSym("s"),
+			),
+			nil,
+		},
+		[]any{
+			"w4e-r5u64a-jpreds-same-sort-ok",
+			xaBeLeafRwR5u64aJpredsOkP(
+				r5uRef,
+				[]any{[]any{"entry", alSym("jump"), []any{[]any{alSym("var"), "b"}}}},
+				map[any]any{},
+				r5uCm,
+				alSym("u"),
+			),
+			true,
+		},
+		[]any{
+			"w4e-iv-ruleg-mixed-latch-distinct-ids",
+			(!(alHead(nth(0, ivMixPs)) == alHead(nth(1, ivMixPs)))),
+			true,
+		},
+	}
+}
+
+// Wave 4E MIR verifier unit and adversarial tests: coinductive loop-invariant wwalk/zwalk, private spill-slot wwalk,
+// rax dividend-load exemption in b1, peephole-inverted `je` fallthrough in sdiv-ex, op 142 private immediate spill,
+// and 16B leaf fast-entry alignment.
+func xaBeLeafStcW4eMirCases() any {
+	wits := []any{[]any{"d1", alSym("w2")}}
+	witsS := []any{alCons("d1", alCons(alSym("w2"), true))}
+	loopOk := []any{
+		[]any{0, ".L0"},
+		[]any{28, 12, 12},
+		[]any{5, "e", ".Lb"},
+		[]any{0, ".Lh"},
+		[]any{1, 11, 12},
+		[]any{4, 0, -1},
+		[]any{163, 2, 2},
+		[]any{
+			65,
+			11,
+			[]any{
+				alSym("xa-div"),
+				"d1",
+				alCons(alSym("imm"), alBigInt("18446744073709551615")),
+				alCons(alSym("gpr"), 12),
+			},
+		},
+		[]any{5, "ne", ".Lh"},
+		[]any{21},
+		[]any{0, ".Lb"},
+		[]any{21},
+	}
+	loopBad := []any{
+		[]any{0, ".L0"},
+		[]any{28, 12, 12},
+		[]any{5, "e", ".Lb"},
+		[]any{0, ".Lh"},
+		[]any{1, 11, 12},
+		[]any{4, 0, -1},
+		[]any{163, 2, 2},
+		[]any{
+			65,
+			11,
+			[]any{
+				alSym("xa-div"),
+				"d1",
+				alCons(alSym("imm"), alBigInt("18446744073709551615")),
+				alCons(alSym("gpr"), 12),
+			},
+		},
+		[]any{12, 12, 1},
+		[]any{28, 8, 8},
+		[]any{5, "ne", ".Lh"},
+		[]any{21},
+		[]any{0, ".Lb"},
+		[]any{21},
+	}
+	raxOk := []any{
+		[]any{0, ".L0"},
+		[]any{28, 0, 0},
+		[]any{5, "e", ".Lb"},
+		[]any{1, 11, 0},
+		[]any{4, 0, -1},
+		[]any{163, 2, 2},
+		[]any{
+			65,
+			11,
+			[]any{
+				alSym("xa-div"),
+				"d1",
+				alCons(alSym("imm"), alBigInt("18446744073709551615")),
+				alCons(alSym("gpr"), 0),
+			},
+		},
+		[]any{21},
+		[]any{0, ".Lb"},
+		[]any{21},
+	}
+	jeOk := []any{
+		[]any{0, ".L0"},
+		[]any{28, 8, 8},
+		[]any{5, "e", ".Lb"},
+		[]any{1, 0, 7},
+		[]any{1, 2, 8},
+		[]any{1, 11, 2},
+		[]any{10, 2, -1},
+		[]any{5, "ne", ".Lok"},
+		[]any{4, 2, -9223372036854775808},
+		[]any{22, 0, 2},
+		[]any{5, "e", ".Lovf"},
+		[]any{0, ".Lok"},
+		[]any{52},
+		[]any{66, 11, []any{alSym("xa-div"), "d1", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 2)}},
+		[]any{21},
+		[]any{0, ".Lovf"},
+		[]any{21},
+		[]any{0, ".Lb"},
+		[]any{21},
+	}
+	jeBad := []any{
+		[]any{0, ".L0"},
+		[]any{28, 8, 8},
+		[]any{5, "e", ".Lb"},
+		[]any{1, 0, 7},
+		[]any{1, 2, 8},
+		[]any{1, 11, 2},
+		[]any{10, 2, -1},
+		[]any{5, "ne", ".Lok"},
+		[]any{4, 2, 0},
+		[]any{22, 0, 2},
+		[]any{5, "e", ".Lovf"},
+		[]any{0, ".Lok"},
+		[]any{52},
+		[]any{66, 11, []any{alSym("xa-div"), "d1", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 2)}},
+		[]any{21},
+		[]any{0, ".Lovf"},
+		[]any{21},
+		[]any{0, ".Lb"},
+		[]any{21},
+	}
+	spOk := []any{
+		[]any{0, ".L0"},
+		[]any{28, 7, 7},
+		[]any{5, "e", ".Lb"},
+		[]any{3, 5, -16, 7},
+		[]any{2, 11, 5, -16},
+		[]any{4, 0, 10},
+		[]any{163, 2, 2},
+		[]any{65, 11, []any{alSym("xa-div"), "d1", alCons(alSym("imm"), 10), alCons(alSym("mem"), -16)}},
+		[]any{21},
+		[]any{0, ".Lb"},
+		[]any{21},
+	}
+	spBad := []any{
+		[]any{0, ".L0"},
+		[]any{28, 7, 7},
+		[]any{5, "e", ".Lb"},
+		[]any{3, 5, -16, 7},
+		[]any{142, 5, -16, 0},
+		[]any{2, 11, 5, -16},
+		[]any{4, 0, 10},
+		[]any{163, 2, 2},
+		[]any{65, 11, []any{alSym("xa-div"), "d1", alCons(alSym("imm"), 10), alCons(alSym("mem"), -16)}},
+		[]any{21},
+		[]any{0, ".Lb"},
+		[]any{21},
+	}
+	mo := []any{nil, -48, -8, nil}
+	return []any{
+		[]any{"w4e-mir-loop-inv-wwalk-ok", xaBeX64LeafDivOkP(loopOk, wits, nil), true},
+		[]any{"w4e-mir-loop-mutated-wwalk-rejects", xaBeX64LeafDivOkP(loopBad, wits, nil), nil},
+		[]any{"w4e-mir-rax-divisor-b1-ok", xaBeX64LeafDivOkP(raxOk, wits, nil), true},
+		[]any{"w4e-mir-sdiv-je-fallthrough-ok", xaBeX64LeafDivOkP(jeOk, wits, nil), true},
+		[]any{"w4e-mir-sdiv-je-wrong-imm-rejects", xaBeX64LeafDivOkP(jeBad, wits, nil), nil},
+		[]any{"w4e-mir-spill-slot-wwalk-ok", xaBeX64LeafDivOkP(spOk, wits, nil), true},
+		[]any{"w4e-mir-spill-slot-clobbered-rejects", xaBeX64LeafDivOkP(spBad, wits, nil), nil},
+		[]any{"w4e-mir-op142-priv-spill-ok", xaBeX64LeafSpillP([]any{142, 5, -40, 800}, mo), true},
+		[]any{"w4e-mir-op142-pos-slot-rejects", xaBeX64LeafSpillP([]any{142, 5, 16, 800}, mo), nil},
+		[]any{"w4e-mir-op142-pre-ok", xaBeX64LeafPreInsExP([]any{142, 5, -40, 800}, -48, -8), true},
+		[]any{
+			"w4e-mir-op142-remap-ok",
+			xaBeX64LeafRemapSpills([]any{[]any{142, 5, -40, 800}}, -16, nil),
+			[]any{[]any{142, 5, -56, 800}},
+		},
+		[]any{
+			"w4e-mir-zwalk-sar-loop-ok",
+			xaBeX64LeafDivOkP(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{28, 7, 7},
+					[]any{5, "e", ".Lb"},
+					[]any{0, ".Lh"},
+					[]any{1, 11, 7},
+					[]any{36, 11, 3},
+					[]any{4, 0, -1},
+					[]any{163, 2, 2},
+					[]any{
+						65,
+						11,
+						[]any{
+							alSym("xa-div"),
+							"d1",
+							alCons(alSym("imm"), alBigInt("18446744073709551615")),
+							alCons(alSym("gpr"), 11),
+						},
+					},
+					[]any{11, 7, 16},
+					[]any{5, "ne", ".Lh"},
+					[]any{21},
+					[]any{0, ".Lb"},
+					[]any{21},
+				},
+				witsS,
+				[]any{7},
+			),
+			true,
+		},
+		[]any{
+			"w4e-mir-zwalk-sar-loop-unaligned-rejects",
+			xaBeX64LeafDivOkP(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{28, 7, 7},
+					[]any{5, "e", ".Lb"},
+					[]any{0, ".Lh"},
+					[]any{1, 11, 7},
+					[]any{36, 11, 3},
+					[]any{4, 0, -1},
+					[]any{163, 2, 2},
+					[]any{
+						65,
+						11,
+						[]any{
+							alSym("xa-div"),
+							"d1",
+							alCons(alSym("imm"), alBigInt("18446744073709551615")),
+							alCons(alSym("gpr"), 11),
+						},
+					},
+					[]any{11, 7, 1},
+					[]any{5, "ne", ".Lh"},
+					[]any{21},
+					[]any{0, ".Lb"},
+					[]any{21},
+				},
+				witsS,
+				[]any{7},
+			),
+			nil,
+		},
+		[]any{
+			"w4e-a64-slot-partial-overlap-detected",
+			xaBeA64LeafSlotWrittenP([]any{alSym("stur-x"), 0, 29, -20}, -16),
+			true,
+		},
+		[]any{
+			"w4e-a64-slot-disjoint-not-written",
+			xaBeA64LeafSlotWrittenP([]any{alSym("stur-x"), 0, 29, -24}, -16),
+			nil,
+		},
+	}
+}
+
 // Part C self-test entry: "OK <n>" or raises.
 func xaBeLeafPartcSelftest() any {
 	return alCat("OK ", alStr(xaBeLeafStLoop(
@@ -5689,7 +6111,16 @@ func xaBeLeafPartcSelftest() any {
 																					xaBeLeafStcW4dIvCases(),
 																					xaAppendFast(
 																						xaBeLeafStcW4dR2IvCases(),
-																						xaAppendFast(xaBeLeafStcW4dR2RwCases(), xaBeLeafStcW4dSelRpCases()),
+																						xaAppendFast(
+																							xaBeLeafStcW4dR2RwCases(),
+																							xaAppendFast(
+																								xaBeLeafStcW4dSelRpCases(),
+																								xaAppendFast(
+																									xaBeLeafStcW4eIvCases(),
+																									xaAppendFast(xaBeLeafStcW4eRwCases(), xaBeLeafStcW4eMirCases()),
+																								),
+																							),
+																						),
 																					),
 																				),
 																			),

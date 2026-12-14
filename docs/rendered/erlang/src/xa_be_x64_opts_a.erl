@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 169 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 170 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_lv_arity_use_mask/1, xa_be_x64_lv_call_use_mask/2, xa_be_x64_lv_get/2, xa_be_x64_lv_step/6, xa_be_x64_lv_body_ud/4, xa_be_x64_lv_split/10, xa_be_x64_lv_prep_blks/5, xa_be_x64_lv_solve/2, xa_be_x64_lv_dead_def_p/2, xa_be_x64_lv_retarget_prod/4, xa_be_x64_lv_retarget_rmw/3, xa_be_x64_lv_prod_use_mask/1, xa_be_x64_lv_fold_lea_mem/4, xa_be_x64_lv_lea_dies_p/3, xa_be_x64_lv_transp_touches_p/2, xa_be_x64_lv_cmov_transp_p/1, xa_be_x64_lv_find_cmov_post/4, xa_be_x64_lv_find_cmov_pre/5, xa_be_x64_lv_prepend_rewritten/8, xa_be_x64_lv_sc_rw_mask/2, xa_be_x64_lv_pick_free_sc/3, xa_be_x64_lv_sc_find/6, xa_be_x64_lv_try_mov_next/11, xa_be_x64_lv_try_mov_next2/12, xa_be_x64_lv_straight_rw_mask/1, xa_be_x64_lv_tgt_in/3, xa_be_x64_lv_tgt_fl_dead_p/3, xa_be_x64_lv_rewrite_blk/11, xa_be_x64_lv_rw_setcc/9, xa_be_x64_lv_rw_mov/11, xa_be_x64_lv_rw_mov_subst/5, xa_be_x64_liveness_opt_r3/6, xa_be_x64_liveness_opt_r2/5, xa_be_x64_liveness_opt_ex/4, xa_be_x64_liveness_opt/1, xa_be_x64_stub_scan/5, xa_be_x64_post_peep_raw_opts/3, xa_be_x64_post_peep_raw/1, xa_be_x64_compact_raw_frame/5, xa_be_x64_xs_class/1, xa_be_x64_xs_scalar_ir_p/2, xa_be_x64_xs_ud/1, xa_be_x64_xs_live_before/2, xa_be_x64_xs_dst/1, xa_be_x64_xs_pure_def_p/1, xa_be_x64_xs_retarget/2, xa_be_x64_xs_pair_rw/3, xa_be_x64_xs_bwd_pair/5, xa_be_x64_xs_bwd/4, xa_be_x64_xs_kill_reg/3, xa_be_x64_xs_kill_eq/3, xa_be_x64_xs_kill_slot/4, xa_be_x64_xs_slot_get/2, xa_be_x64_xs_eq_p/3, xa_be_x64_lv_fold_const_swap/10, xa_be_x64_lv_rw_lea/11, xa_be_x64_xs_frame_write/1, xa_be_x64_xs_fwd_step/4, xa_be_x64_xs_fwd/5, xa_be_x64_xs_peep/4, xa_be_x64_avx_free_list/2, xa_be_x64_avx_emit_consts/6, xa_be_x64_avx_emit_v256_masks/2, xa_be_x64_avx_emit_v256_loop/12, xa_be_x64_avx_interleave/4, xa_be_x64_avx_retarget_sc/2, xa_be_x64_avx_alloc_lbls/3, xa_be_x64_avx_exit_live/7, xa_be_x64_avx_retarget_y/3, xa_be_x64_avx2_vec_wrap/3]).
 
@@ -1223,6 +1223,32 @@ xa_be_x64_lv_stk_i32_p(Ins, Rem) ->
         is_number(al_nth(3, al_car(Rem))) andalso
         (al_nth(3, al_car(Rem)) >= 16)).
 
+%% True when any leaf-clone tagged `div`/`idiv` (`(65|66 rd (xa-div nm aloc bloc))`) within `steps` instructions of `xs`
+%% names `(gpr . r)` as its AIR operand location, so copy-retargeting must not eliminate the write to `r`.
+% local
+xa_be_x64_lv_div_tag_uses_p(Xs, R, Steps) ->
+    case ((Xs =:= nil orelse Xs =:= []) orelse (Steps =< 0)) of
+        true -> nil;
+        false -> X = al_car(Xs),
+        Op = al_car(X),
+        case (Op =:= 50) of
+            true -> xa_be_x64_lv_div_tag_uses_p(al_cdr(Xs), R, Steps);
+            false -> case ((Op =:= 0) orelse (Op =:= 7) orelse (Op =:= 8)) of
+                true -> nil;
+                false -> case (((Op =:= 65) orelse (Op =:= 66)) andalso al_pairp(al_cdr(al_cdr(X)))) of
+                    true -> Tag = al_nth(2, X),
+                    case ((is_list(Tag) andalso Tag =/= []) andalso
+                        (al_car(Tag) =:= 'xa-div') andalso
+                        ((al_nth(2, Tag) =:= al_cons(gpr, R)) orelse (al_nth(3, Tag) =:= al_cons(gpr, R)))) of
+                        true -> true;
+                        false -> xa_be_x64_lv_div_tag_uses_p(al_cdr(Xs), R, al_wrap((Steps - 1)))
+                    end;
+                    false -> xa_be_x64_lv_div_tag_uses_p(al_cdr(Xs), R, al_wrap((Steps - 1)))
+                end
+            end
+        end
+    end.
+
 %% returning `(list next-rem nlive new-out new-lives)` or nil.
 xa_be_x64_lv_try_mov_next(Ins, Op, Rem, O0, L0, Out, OutLives, LblToBid, LiveInM, CallArityM, RetMask) ->
     Dst = al_nth(1, O0),
@@ -1232,7 +1258,8 @@ xa_be_x64_lv_try_mov_next(Ins, Op, Rem, O0, L0, Out, OutLives, LblToBid, LiveInM
         (Dst =:= 5) orelse
         (R =:= 4) orelse
         (R =:= 5) orelse
-        (not ((L0 band al_wrap((1 bsl (R band 63)))) =:= 0))) of
+        (not ((L0 band al_wrap((1 bsl (R band 63)))) =:= 0)) orelse
+        al_truthy(xa_be_x64_lv_div_tag_uses_p(al_cdr(Out), R, 12))) of
         true -> nil;
         false ->
             Rw1 = case al_truthy(xa_be_x64_lv_stk_i32_p(Ins, Rem)) of

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 170 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -2092,6 +2092,36 @@ function xaBeX64LvStkI32P(ins: unknown, rem: unknown): unknown {
   );
 }
 
+/**
+ * True when any leaf-clone tagged `div`/`idiv` (`(65|66 rd (xa-div nm aloc bloc))`) within `steps` instructions of `xs`
+ * names `(gpr . r)` as its AIR operand location, so copy-retargeting must not eliminate the write to `r`.
+ */
+// local
+function xaBeX64LvDivTagUsesP(xs: unknown, r: unknown, steps: unknown): unknown {
+  if (((xs === null) || (steps <= 0n))) {
+    return null;
+  } else {
+    const x = head(xs);
+    const op = head(x);
+    if ((op === 50n)) {
+      return xaBeX64LvDivTagUsesP(tail(xs), r, steps);
+    } else if (((op === 0n) || (op === 7n) || (op === 8n))) {
+      return null;
+    } else if ((((op === 65n) || (op === 66n)) && pairp(tail(tail(x))))) {
+      const tag = nth(2n, x);
+      if ((pairp(tag) &&
+        al_eq(head(tag), sym("xa-div")) &&
+        (al_equal(nth(2n, tag), cons(sym("gpr"), r)) || al_equal(nth(3n, tag), cons(sym("gpr"), r))))) {
+        return true;
+      } else {
+        return xaBeX64LvDivTagUsesP(tail(xs), r, al_wrap((steps - 1n)));
+      }
+    } else {
+      return xaBeX64LvDivTagUsesP(tail(xs), r, al_wrap((steps - 1n)));
+    }
+  }
+}
+
 /** returning `(list next-rem nlive new-out new-lives)` or nil. */
 export function xaBeX64LvTryMovNext(ins: unknown, op: unknown, rem: unknown, o0: unknown, l0: unknown, out: unknown, outLives: unknown, lblToBid: unknown, liveInM: unknown, callArityM: unknown, retMask: unknown): unknown {
   const dst = nth(1n, o0);
@@ -2101,7 +2131,8 @@ export function xaBeX64LvTryMovNext(ins: unknown, op: unknown, rem: unknown, o0:
     (dst === 5n) ||
     (r === 4n) ||
     (r === 5n) ||
-    (!((l0 & al_wrap((1n << (r & 63n)))) === 0n)))) {
+    (!((l0 & al_wrap((1n << (r & 63n)))) === 0n)) ||
+    al_truthy(xaBeX64LvDivTagUsesP(tail(out), r, 12n)))) {
     return null;
   } else {
     const rw1 = (al_truthy(xaBeX64LvStkI32P(ins, rem)) ? null : xaBeX64LvRetargetProd(ins, r, dst, null));

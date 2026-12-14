@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 90 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2666,6 +2666,38 @@ inline std::string al_string_downcase(std::string s) {
 /// `movz`/`movn` + `movk` chain or an `orr` bitmask with xzr; copy links only), never a zero test. W2: every path must
 /// reach a zero or ordered nonzero test whose nonzero edge leads to the division (`cbz`/`cbnz`, `tbz`/`tbnz` bit 63,
 /// or reaching `cmp-i`/`cmn-i`/`cmp-r xzr`/`ccmp-i` chain + `bcond`, with straight-line copy alias), never a constant.
+/// True when AArch64 instruction ins writes private frame slot `[x29 + off]` (or an unknown x29/sp store).
+[[nodiscard]] AlVal xa_be_a64_leaf_slot_written_p(auto ins, auto off) {
+  const auto op = al_head(ins);
+  return al_and(
+    xa_be_x64_leaf_in_p(
+      op,
+      sexp(
+        al_sym("stur-x"),
+        al_sym("stur-w"),
+        al_sym("stur-h"),
+        al_sym("stur-b"),
+        al_sym("stur-d"),
+        al_sym("stur-s"),
+        al_sym("str-x"),
+        al_sym("str-w"),
+        al_sym("str-h"),
+        al_sym("str-b"),
+        al_sym("str-d"),
+        al_sym("str-s"),
+        al_sym("stp-off")
+      )
+    ),
+    [&]() -> AlVal {
+      return ((al_equal(al_nth(int64_t{2}, ins), int64_t{29}) &&
+          al_is_int(al_nth(int64_t{3}, ins)) &&
+          (al_nth(int64_t{3}, ins) < al_fx_add(off, int64_t{8})) &&
+          (off < al_fx_add(al_nth(int64_t{3}, ins), int64_t{8}))) ||
+        (!(al_truthy(xa_be_x64_leaf_in_p(op, sexp(al_sym("stur-x"), al_sym("stur-d")))))));
+    }
+  );
+}
+
 [[nodiscard]] AlVal xa_be_a64_leaf_wwalk(auto code, auto preds, auto p, auto cur, auto sar_p, auto w, auto zin, auto seen, auto fuel) {
   if ((p < int64_t{0}) || (fuel <= int64_t{0})) {
     return nullptr;
@@ -2674,8 +2706,11 @@ inline std::string al_string_downcase(std::string s) {
     const auto op = al_head(ins);
     if (al_eq(op, al_sym("lbl"))) {
       const auto l = al_nth(int64_t{1}, ins);
-      if (al_has(seen, l) ||
-        (p == int64_t{0}) ||
+      const auto prev = al_if(al_has(seen, l), [&]() { return al_get(seen, l); }, [&]() { return nullptr; });
+      const auto st = al_cons(cur, sar_p);
+      if (al_truthy(al_member(st, prev))) {
+        return true;
+      } else if ((p == int64_t{0}) ||
         ((!(al_has(preds, l))) && (xa_be_leaf_mir_fall_pred(code, p, "aarch64") < int64_t{0}))) {
         return nullptr;
       } else {
@@ -2688,7 +2723,38 @@ inline std::string al_string_downcase(std::string s) {
           sar_p,
           w,
           zin,
-          al_put(seen, l, true),
+          al_put(seen, l, al_cons(st, prev)),
+          al_fx_sub(fuel, int64_t{1})
+        );
+      }
+    } else if (cur < int64_t{0}) {
+      if (al_eq(op, al_sym("stur-x")) &&
+        al_equal(al_nth(int64_t{2}, ins), int64_t{29}) &&
+        al_equal(al_nth(int64_t{3}, ins), cur) &&
+        al_truthy(xa_be_a64_leaf_gpr_p(al_nth(int64_t{1}, ins)))) {
+        return xa_be_a64_leaf_wwalk(
+          code,
+          preds,
+          al_fx_sub(p, int64_t{1}),
+          al_nth(int64_t{1}, ins),
+          sar_p,
+          w,
+          zin,
+          seen,
+          al_fx_sub(fuel, int64_t{1})
+        );
+      } else if (al_truthy(xa_be_a64_leaf_slot_written_p(ins, cur))) {
+        return nullptr;
+      } else {
+        return xa_be_a64_leaf_wwalk(
+          code,
+          preds,
+          al_fx_sub(p, int64_t{1}),
+          cur,
+          sar_p,
+          w,
+          zin,
+          seen,
           al_fx_sub(fuel, int64_t{1})
         );
       }
@@ -2725,6 +2791,21 @@ inline std::string al_string_downcase(std::string s) {
         preds,
         al_fx_sub(p, int64_t{1}),
         al_nth(int64_t{2}, ins),
+        sar_p,
+        w,
+        zin,
+        seen,
+        al_fx_sub(fuel, int64_t{1})
+      );
+    } else if (al_eq(op, al_sym("ldur-x")) &&
+      al_equal(al_nth(int64_t{2}, ins), int64_t{29}) &&
+      al_is_int(al_nth(int64_t{3}, ins)) &&
+      (al_nth(int64_t{3}, ins) < int64_t{0})) {
+      return xa_be_a64_leaf_wwalk(
+        code,
+        preds,
+        al_fx_sub(p, int64_t{1}),
+        al_nth(int64_t{3}, ins),
         sar_p,
         w,
         zin,
@@ -2789,26 +2870,32 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto j = al_head(js);
     const auto b = al_vec_ref(code, j);
-    const auto rf = al_if(al_eq(al_head(b), al_sym("bcond")), [&]() { return xa_be_a64_leaf_reach_nzcv_any(code, j); }, [&]() { return nullptr; });
+    const auto rf = al_if(((cur >= int64_t{0}) && al_eq(al_head(b), al_sym("bcond"))), [&]() { return xa_be_a64_leaf_reach_nzcv_any(code, j); }, [&]() { return nullptr; });
     const auto ti = al_if(al_truthy(rf), [&]() { return al_tail(rf); }, [&]() { return nullptr; });
     return al_and(
       [&]() -> AlVal {
-        if (al_truthy(xa_be_leaf_w2_p(w)) &&
+        if ((cur >= int64_t{0}) &&
+          al_truthy(xa_be_leaf_w2_p(w)) &&
           al_eq(al_head(b), al_sym("cbnz")) &&
           al_truthy(xa_be_a64_leaf_same_val_p(code, al_fx_sub(j, int64_t{1}), al_nth(int64_t{1}, b), cur))) {
           return true;
-        } else if (al_truthy(xa_be_leaf_w2_p(w)) &&
+        } else if ((cur >= int64_t{0}) &&
+          al_truthy(xa_be_leaf_w2_p(w)) &&
           al_eq(al_head(b), al_sym("tbnz")) &&
           al_equal(al_nth(int64_t{2}, b), int64_t{63}) &&
           al_truthy(xa_be_a64_leaf_same_val_p(code, al_fx_sub(j, int64_t{1}), al_nth(int64_t{1}, b), cur))) {
           return true;
-        } else if (al_truthy(xa_be_leaf_w2_p(w)) &&
+        } else if ((cur >= int64_t{0}) &&
+          al_truthy(xa_be_leaf_w2_p(w)) &&
           al_eq(al_head(b), al_sym("bcond")) &&
           al_truthy(xa_be_a64_leaf_nz_at_p(code, j, al_nth(int64_t{1}, b), true, cur, int64_t{8}))) {
           return true;
-        } else if (al_eq(al_head(b), al_sym("cbz")) && al_equal(al_nth(int64_t{1}, b), cur)) {
+        } else if ((cur >= int64_t{0}) &&
+          al_eq(al_head(b), al_sym("cbz")) &&
+          al_equal(al_nth(int64_t{1}, b), cur)) {
           return nullptr;
-        } else if (al_eq(al_head(b), al_sym("bcond")) &&
+        } else if ((cur >= int64_t{0}) &&
+          al_eq(al_head(b), al_sym("bcond")) &&
           al_equal(al_nth(int64_t{1}, b), "eq") &&
           (al_is_null(ti) ||
             al_eq(al_head(ti), al_sym("ccmp-i")) ||
@@ -2851,9 +2938,10 @@ inline std::string al_string_downcase(std::string s) {
     const auto op = al_head(ins);
     if (al_eq(op, al_sym("lbl"))) {
       const auto l = al_nth(int64_t{1}, ins);
+      const auto prev = al_if(al_has(seen, l), [&]() { return al_get(seen, l); }, [&]() { return nullptr; });
       const auto fp = xa_be_leaf_mir_fall_pred(code, p, "aarch64");
-      if (al_has(seen, l)) {
-        return nullptr;
+      if (al_truthy(al_member(r, prev))) {
+        return true;
       } else if (p == int64_t{0}) {
         return al_and((!(al_has(preds, l))), [&]() -> AlVal { return xa_be_x64_leaf_in_p(r, zin); });
       } else if ((!(al_has(preds, l))) && (fp < int64_t{0})) {
@@ -2866,7 +2954,7 @@ inline std::string al_string_downcase(std::string s) {
           fp,
           r,
           zin,
-          al_put(seen, l, true),
+          al_put(seen, l, al_cons(r, prev)),
           al_fx_sub(fuel, int64_t{1})
         );
       }

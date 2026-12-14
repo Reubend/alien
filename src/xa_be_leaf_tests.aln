@@ -684,7 +684,7 @@
 
 (def xa-be-leaf-st-size-cases ()
   (let* ((c96 (xa-be-leaf-st-chain 96 0)) (f193 (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 193 0) ""))
-         (f513 (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 513 0) ""))
+         (f769 (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 769 0) ""))
          (md-str-mod (cdr (xa-air-parse-str "(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))")))
          (md-str-fn (car (xa-air-mod-funcs md-str-mod)))
          (md-str-md (xa-be-leaf-mod-data-pack (xa-air-mod-data md-str-mod)))
@@ -697,9 +697,10 @@
       (list "r2-cap-96-blocks-accepted" (pairp c96) t)
       (list "w4c-cap-pre-512-blocks-collapses-accepted" (pairp c512) t)
       (list "w4c-cap-pre-512-idx-clean" (and (mapp mref) (fx= (xa-list-len (get mref "order")) 1) (fx= (map-len (get mref "pc")) 0)) t)
-      (list "w4c-cap-pre-513-blocks-declines" (xa-be-leaf-st-chain 513 0) nil)
-      (list "w4c-cap-pre-2560-insts-dce-accepted" (pairp (xa-be-leaf-st-chain 2 2559)) t)
-      (list "w4c-cap-pre-2561-insts-declines" (xa-be-leaf-st-chain 2 2560) nil)
+      (list "w4e-cap-pre-768-blocks-collapses-accepted" (pairp (xa-be-leaf-st-chain 768 0)) t)
+      (list "w4e-cap-pre-769-blocks-declines" (xa-be-leaf-st-chain 769 0) nil)
+      (list "w4e-cap-pre-4096-insts-dce-accepted" (pairp (xa-be-leaf-st-chain 2 4095)) t)
+      (list "w4e-cap-pre-4097-insts-declines" (xa-be-leaf-st-chain 2 4096) nil)
       (list "w4d-cap-post-191-live-blocks-accepted" (pairp (xa-be-leaf-st-unify (xa-be-leaf-st-brchain-src 95) '(("x" . "i64")) "i64")) t)
       (list "w4d-cap-post-193-live-blocks-declines" (xa-be-leaf-st-unify (xa-be-leaf-st-brchain-src 96) '(("x" . "i64")) "i64") nil)
       (list "w4d-cap-post-1500-live-insts-accepted" (pairp (xa-be-leaf-st-unify (xa-be-leaf-st-liveinst-src 1500) '(("x" . "i64")) "i64")) t)
@@ -707,9 +708,9 @@
       (list "w4c-r3-dead-nonbigint-data-accepted" (pairp (xa-be-leaf-unify-data md-str-fn '(("x" . "i64")) "i64" md-str-md)) t)
       (list "w4c-r3-live-nonbigint-data-declines" (xa-be-leaf-unify-data md-live-fn '(("x" . "i64")) "i64" md-live-md) nil)
       (list "r2-cap-size-ok-193-blocks" (xa-be-leaf-ub-size-ok-p f193) nil)
-      (list "w4c-cap-pre-size-ok-513-blocks" (xa-be-leaf-ub-pre-size-ok-p f513) nil)
+      (list "w4e-cap-pre-size-ok-769-blocks" (xa-be-leaf-ub-pre-size-ok-p f769) nil)
       (list "r2-cap-validator-rejects-oversize-fn-pre"
-        (if (pairp c96) (xa-be-leaf-ub-verify-fn f513 (nth 1 c96) '(("x" . "i64")) "i64" (nth 2 c96)) 'no-clone) nil)
+        (if (pairp c96) (xa-be-leaf-ub-verify-fn f769 (nth 1 c96) '(("x" . "i64")) "i64" (nth 2 c96)) 'no-clone) nil)
       (list "w4c-cap-validator-rejects-oversize-lfn"
         (if (pairp c96) (xa-be-leaf-ub-verify-fn (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 96 0) "") f193 '(("x" . "i64")) "i64" (nth 2 c96)) 'no-clone) nil)
       (list "r2-cap-validator-accepts-96"

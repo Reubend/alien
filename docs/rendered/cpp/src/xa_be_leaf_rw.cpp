@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 160 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -501,6 +501,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_sb_load_p(auto ti);
 [[nodiscard]] AlVal xa_be_leaf_rw_pure_p(auto ins);
 [[nodiscard]] AlVal xa_be_leaf_rw_all_dead_p(auto ref, auto ns);
+[[nodiscard]] AlVal xa_be_leaf_rw_r10s_subst(auto ref, auto ps, auto as);
+[[nodiscard]] AlVal xa_be_leaf_rw_r10s_drop(auto ref, auto pbn, auto bn, auto j);
 [[nodiscard]] AlVal xa_be_leaf_rw_drop_nth(auto xs, auto j);
 [[nodiscard]] AlVal xa_be_leaf_rw_drop_nth_acc(auto xs, auto j, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_drop_arg_refs(auto ref, auto names, auto bn, auto j);
@@ -512,6 +514,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_names_any_p(auto os, auto ns);
 [[nodiscard]] AlVal xa_be_leaf_rw_r8_private_p(auto ref, auto bn, auto ns);
 [[nodiscard]] AlVal xa_be_leaf_rw_r8_sites_in_p(auto ss, auto bn);
+[[nodiscard]] AlVal xa_be_leaf_rw_has_ret_ns(auto ref, auto ns);
+[[nodiscard]] AlVal xa_be_leaf_rw_any_irred_is(auto ref, auto is);
 
 /// Block record of the replay state: `(name params insts term attrs)` with insts a list.
 [[nodiscard]] AlVal xa_be_leaf_rb_mk(auto name, auto params, auto insts, auto term, auto attrs) {
@@ -2786,6 +2790,66 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// reference, touching only predecessor blocks in `preds[bn]` (work scales with target parameter width plus the total
 /// inspected predecessor terminator and operand size, including multi-arm switches, not the whole CFG). Preserves
 /// live values, CFG edges, dominance, and conservative `an`/`tch`.
+/// (R10s) Substitute and remove all block parameters of non-entry block `bn` when it has exactly one incoming edge
+/// `(pbn slot args)` with `pbn != bn` (so `pbn` strictly dominates `bn` and every `args[j]` dominates all uses of `ps[j]`).
+[[nodiscard]] AlVal xa_be_leaf_rw_r10s(auto ref, auto bn) {
+  const auto b = xa_be_leaf_rw_blk(ref, bn);
+  const auto ps = al_if(al_truthy(b), [&]() { return xa_be_leaf_rb_params(b); }, [&]() { return nullptr; });
+  const auto rs = al_if((al_truthy(ps) && (!(al_equal(bn, al_head(al_get(ref, "order")))))), [&]() { return xa_be_leaf_rw_refs_to(ref, bn); }, [&]() { return nullptr; });
+  if (!(al_is_pair(rs) &&
+    al_is_null(al_tail(rs)) &&
+    (!(al_equal(al_nth(int64_t{0}, al_head(rs)), bn))) &&
+    (xa_list_len(al_nth(int64_t{2}, al_head(rs))) == xa_list_len(ps)))) {
+    return al_sym("fail");
+  } else {
+    const auto pbn = al_nth(int64_t{0}, al_head(rs));
+    const auto as = al_nth(int64_t{2}, al_head(rs));
+    const auto r1 = xa_be_leaf_rw_r10s_subst(ref, ps, as);
+    const auto r2 = xa_be_leaf_rw_r10s_drop(r1, pbn, bn, al_fx_sub(xa_list_len(ps), int64_t{1}));
+    return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r2, al_list(al_sym("r10s"), bn)));
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_r10s_subst(auto ref, auto ps, auto as) {
+  if (al_is_null(ps) || al_is_null(as)) {
+    return ref;
+  } else {
+    return xa_be_leaf_rw_r10s_subst(
+      xa_be_leaf_rw_subst(ref, xa_air_v_param_name(al_head(ps)), al_head(as)),
+      al_tail(ps),
+      al_tail(as)
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_r10s_drop(auto ref, auto pbn, auto bn, auto j) {
+  if (j < int64_t{0}) {
+    return ref;
+  } else {
+    const auto b = xa_be_leaf_rw_blk(ref, bn);
+    return xa_be_leaf_rw_r10s_drop(
+      xa_be_leaf_rw_drop_arg_refs(
+        xa_be_leaf_rw_put_blk(
+          ref,
+          xa_be_leaf_rb_mk(
+            bn,
+            xa_be_leaf_rw_drop_nth(xa_be_leaf_rb_params(b), j),
+            xa_be_leaf_rb_insts(b),
+            xa_be_leaf_rb_term(b),
+            xa_be_leaf_rb_attrs(b)
+          )
+        ),
+        al_list(pbn),
+        bn,
+        j
+      ),
+      pbn,
+      bn,
+      al_fx_sub(j, int64_t{1})
+    );
+  }
+}
+
 [[nodiscard]] AlVal xa_be_leaf_rw_r10p(auto ref, auto bn, auto j) {
   const auto b = xa_be_leaf_rw_blk(ref, bn);
   const auto ps = al_if(al_truthy(b), [&]() { return xa_be_leaf_rb_params(b); }, [&]() { return nullptr; });
@@ -3146,6 +3210,91 @@ template <typename C> inline auto al_reverse(const C& xs) {
         )
       );
       if (al_truthy(had_out)) {
+        return al_put(r2, "tch-stale", true);
+      } else {
+        return r2;
+      }
+    }
+  }
+}
+
+/// True when ref has at least one reachable block ending in `ret`.
+[[nodiscard]] AlVal xa_be_leaf_rw_has_ret_p(auto ref) {
+  return xa_be_leaf_rw_has_ret_ns(ref, al_get(ref, "order"));
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_has_ret_ns(auto ref, auto ns) {
+  if (al_is_null(ns)) {
+    return nullptr;
+  } else if (al_equal(xa_be_leaf_rw_top(xa_be_leaf_rw_blk(ref, al_head(ns))), "ret")) {
+    return true;
+  } else {
+    return xa_be_leaf_rw_has_ret_ns(ref, al_tail(ns));
+  }
+}
+
+/// True when block b contains at least one instruction not admitted by `xa-be-leaf-ub-inst-ok-p` or ends in a non-bail trap.
+[[nodiscard]] AlVal xa_be_leaf_rw_has_irred_p(auto ref, auto b) {
+  return al_or(
+    (al_equal(xa_be_leaf_rw_top(b), "trap") &&
+      (!al_truthy(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(b))))),
+    [&]() -> AlVal {
+      return xa_be_leaf_rw_any_irred_is(ref, xa_be_leaf_rb_insts(b));
+    }
+  );
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_any_irred_is(auto ref, auto is) {
+  if (al_is_null(is)) {
+    return nullptr;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto i = al_head(is);
+    const auto a0 = al_if(al_equal(xa_be_leaf_rw_op(i), "h.const"), [&]() { return xa_be_leaf_rw_arg(i, int64_t{0}); }, [&]() { return nullptr; });
+    return ((!(al_truthy(xa_be_leaf_ub_inst_ok_p(ref, i)))) &&
+      (!(al_is_pair(a0) &&
+        (al_eq(al_head(a0), al_sym("imm-nil")) || al_eq(al_head(a0), al_sym("imm-t"))))));
+  }())) {
+    return true;
+  } else {
+    return xa_be_leaf_rw_any_irred_is(ref, al_tail(is));
+  }
+}
+
+/// (R8nc) Late Theorem-2 bailout of a non-entry (possibly non-cold) block bn strictly inside PRE (`touched-effect[bn] == false`):
+/// replaces the whole block from its entry by `(trap "leaf_bail")` (zero instructions of bn execute before bailout), prunes
+/// unreachable blocks, and requires at least one `ret` block to remain reachable so no degenerate all-bailout leaf is ever emitted.
+[[nodiscard]] AlVal xa_be_leaf_rw_r8nc(auto ref, auto bn) {
+  const auto ord = al_get(ref, "order");
+  const auto b = al_if((al_is_pair(ord) && (!(al_equal(bn, al_head(ord))))), [&]() { return xa_be_leaf_rw_blk(ref, bn); }, [&]() { return nullptr; });
+  if (al_is_null(b) || al_truthy(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(b)))) {
+    return al_sym("fail");
+  } else {
+    const auto rt0 = xa_be_leaf_rw_touched_res(ref);
+    const auto rt = al_if((al_has(al_tail(rt0), bn) && al_truthy(al_get(al_head(rt0), "tch-stale"))), [&]() { return xa_be_leaf_rw_touched_res(al_put(al_put(al_head(rt0), "tch", nullptr), "tch-stale", nullptr)); }, [&]() { return rt0; });
+    const auto ref1 = al_head(rt);
+    const auto tch = al_tail(rt);
+    if (al_has(tch, bn)) {
+      return al_sym("fail");
+    } else {
+      const auto had_out = al_is_pair(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)));
+      const auto r2 = xa_be_leaf_rw_prune(
+        xa_be_leaf_rw_log(
+          xa_be_leaf_rw_put_blk(
+            ref1,
+            xa_be_leaf_rb_mk(
+              bn,
+              xa_be_leaf_rb_params(b),
+              nullptr,
+              xa_be_leaf_rw_bail_term(),
+              xa_be_leaf_rb_attrs(b)
+            )
+          ),
+          al_list(al_sym("r8"), bn)
+        )
+      );
+      if (!al_truthy(xa_be_leaf_rw_has_ret_p(r2))) {
+        return al_sym("fail");
+      } else if (al_truthy(had_out)) {
         return al_put(r2, "tch-stale", true);
       } else {
         return r2;

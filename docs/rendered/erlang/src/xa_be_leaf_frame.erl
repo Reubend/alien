@@ -702,16 +702,22 @@ xa_be_x64_leaf_mir_regs(Ins, Lm, Rmask, Win64P, Mo) ->
                     Rmask,
                     0
                 );
-                false -> case al_truthy(xa_be_x64_leaf_xmms_ok_p(
-                    Ins,
-                    case (Op =:= 95) of
-                        true -> [1];
-                        false -> [3]
-                    end,
-                    Win64P
-                )) of
-                    true -> 0;
-                    false -> -1
+                false -> case (Op =:= 142) of
+                    true -> case is_number(al_nth(3, Ins)) of
+                        true -> 0;
+                        false -> -1
+                    end;
+                    false -> case al_truthy(xa_be_x64_leaf_xmms_ok_p(
+                        Ins,
+                        case (Op =:= 95) of
+                            true -> [1];
+                            false -> [3]
+                        end,
+                        Win64P
+                    )) of
+                        true -> 0;
+                        false -> -1
+                    end
                 end
             end;
             false -> case al_truthy(xa_be_x64_leaf_stk_p(Ins, Mo, Win64P)) of
@@ -837,8 +843,8 @@ xa_be_x64_leaf_mir_regs(Ins, Lm, Rmask, Win64P, Mo) ->
     end.
 
 %% True when ins is a private RA spill or reload in the clone's own frame: `mov r, [rbp+off]` (2), `mov [rbp+off], r`
-%% (3), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned negative slot of the RA spill
-%% range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
+%% (3), `mov qword [rbp+off], imm32` (142), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned
+%% negative slot of the RA spill range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
 xa_be_x64_leaf_spill_p(Ins, Mo) ->
     case (is_tuple(Mo) andalso element(1, Mo) =:= al_vec) of
         true ->
@@ -848,14 +854,14 @@ xa_be_x64_leaf_spill_p(Ins, Mo) ->
                         Op = al_car(Ins),
                         Base = case al_truthy(xa_be_x64_leaf_in_p(Op, [2, 95])) of
                             true -> al_nth(2, Ins);
-                            false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96])) of
+                            false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96, 142])) of
                                 true -> al_nth(1, Ins);
                                 false -> -1
                             end
                         end,
                         Off = case al_truthy(xa_be_x64_leaf_in_p(Op, [2, 95])) of
                             true -> al_nth(3, Ins);
-                            false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96])) of
+                            false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96, 142])) of
                                 true -> al_nth(2, Ins);
                                 false -> nil
                             end
@@ -1260,7 +1266,7 @@ xa_be_x64_leaf_remap_spills(Xs, Delta, Acc) ->
                     is_number(al_nth(3, Ins)) andalso
                     (al_nth(3, Ins) < 0)) of
                     true -> [Op, al_nth(1, Ins), 5, al_wrap((al_nth(3, Ins) + Delta))];
-                    false -> case (al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96])) andalso
+                    false -> case (al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96, 142])) andalso
                         (al_nth(1, Ins) =:= 5) andalso
                         is_number(al_nth(2, Ins)) andalso
                         (al_nth(2, Ins) < 0)) of
@@ -1286,7 +1292,7 @@ xa_be_x64_leaf_min_neg_rbp(Xs, Mn) ->
                 is_number(al_nth(3, Ins)) andalso
                 (al_nth(3, Ins) < 0)) of
                 true -> al_nth(3, Ins);
-                false -> case (al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96])) andalso
+                false -> case (al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96, 142])) andalso
                     (al_nth(1, Ins) =:= 5) andalso
                     is_number(al_nth(2, Ins)) andalso
                     (al_nth(2, Ins) < 0)) of
@@ -1320,7 +1326,7 @@ xa_be_x64_leaf_uses_rbp_off_p(Xs, Off) ->
             end of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                 _ ->
-                    case al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96])) of
+                    case al_truthy(xa_be_x64_leaf_in_p(Op, [3, 96, 142])) of
                         true ->
                             ((al_nth(1, Ins) =:= 5) andalso (al_nth(2, Ins) =:= Off));
                         false -> nil
@@ -3325,7 +3331,7 @@ xa_be_x64_leaf_emit_tramp3(CSym, AlienFn, Params, RetTy, OnErr, Cl, Td, Tags) ->
         false -> xa_be_x64_emit_export_c_tramp_sysv_v2_err(CSym, AlienFn, Params, RetTy, TcR15P, OnErr)
     end,
     G0 = begin
-        _Th1 = [[0, CSym]],
+        _Th1 = [[0, CSym], [51]],
         al_cons([16, 11, "rt_lib_init_state"], _Th1)
     end,
     Ga = case (not (StkCls =:= nil orelse StkCls =:= [])) of
@@ -3350,7 +3356,11 @@ xa_be_x64_leaf_emit_tramp3(CSym, AlienFn, Params, RetTy, OnErr, Cl, Td, Tags) ->
         end
     end,
     case (al_car(Slow0) =:= [0, CSym]) of
-        true -> xa_rev_prepend(G2, xa_append_fast(al_at(Cl, 1), [[51] | al_cons([0, LSlow], al_cdr(Slow0))]));
+        true ->
+            xa_rev_prepend(
+                G2,
+                al_cons([51], xa_append_fast(al_at(Cl, 1), [[51] | al_cons([0, LSlow], al_cdr(Slow0))]))
+            );
         false -> error(("xa-be-x64-leaf-emit-tramp3: general trampoline must start at its C symbol: " ++ CSym))
     end.
 

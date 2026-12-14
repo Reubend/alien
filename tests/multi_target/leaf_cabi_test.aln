@@ -48,6 +48,7 @@
 (import leaf_cabi_w4b :as w4b)
 (import leaf_cabi_w4c :as w4c)
 (import leaf_cabi_w4d :as w4d)
+(import leaf_cabi_w4e :as w4e)
 
 ;; Record one check into (pass fail mand-skip opt-skip) counters and print PASS or FAIL.
 (def- lc-chk ((st (list i64)) (name str) (ok bool)) -> (list i64) !io
@@ -1133,7 +1134,9 @@
          (_h6 (print "=== Wave 4C: Post-Unbox Block-Budget Admission, Tier-2 Arith Bailout, & Ordered W2 / R1b / Loop-Offset Unlocks ==="))
          (s3e (w4c/w4c-run s3d comp alien dir))
          (_h7 (print "=== Wave 4D: Zero-Alloc u64/i64 Conversion & Helper-Loop Leaf Unlocks ==="))
-         (s3 (w4d/w4d-run s3e comp alien dir)))
+         (s3f (w4d/w4d-run s3e comp alien dir))
+         (_h8 (print "=== Wave 4E: Residual Zero-Alloc Unlocks, 64-Bit u64 Div/Rem Fast-Path, & 16B Leaf Alignment ==="))
+         (s3 (w4e/w4e-run s3f comp alien dir)))
     (sh/rm-rf dir)
     (print (cat "=== leaf_cabi_test: PASS=" (str (nth 0 s3)) " FAIL=" (str (nth 1 s3))
                 " SKIP=" (str (fx+ (nth 2 s3) (nth 3 s3))) " ==="))

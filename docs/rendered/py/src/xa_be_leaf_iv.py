@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 246 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 254 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -342,7 +342,7 @@ def xa_be_leaf_iv_singw(v):
     else:
         return None
 
-# `l.mul` (d): constant or singleton factor (either operand order) gives both views; otherwise top. Z when either.
+# `l.mul` (d): constant/singleton factor (either operand order) or general 4-corner exact interval multiply; Z when either.
 def xa_be_leaf_iv_mul(a, b, oa, ob):
     wb = (lambda iw: (iw if al_truthy(iw) else xa_be_leaf_iv_singw(b)))(xa_be_leaf_iv_immw(ob))
     wa = (lambda iw: (iw if al_truthy(iw) else xa_be_leaf_iv_singw(a)))(xa_be_leaf_iv_immw(oa))
@@ -350,7 +350,16 @@ def xa_be_leaf_iv_mul(a, b, oa, ob):
     w = (wa if (wb is None) else wb)
     z = al_or(xa_be_leaf_iv_z(a), lambda: xa_be_leaf_iv_z(b))
     if (w is None):
-        return xa_be_leaf_iv_sv(None, 0, 0, z)
+        la = xa_be_leaf_iv_lo(a)
+        ha = xa_be_leaf_iv_hi(a)
+        lb = xa_be_leaf_iv_lo(b)
+        hb = xa_be_leaf_iv_hi(b)
+        p1 = (la * lb)
+        p2 = (la * hb)
+        p3 = (ha * lb)
+        p4 = (ha * hb)
+        sv = xa_be_leaf_iv_sv(True, xa_be_leaf_iv_min(xa_be_leaf_iv_min(p1, p2), xa_be_leaf_iv_min(p3, p4)), xa_be_leaf_iv_max(xa_be_leaf_iv_max(p1, p2), xa_be_leaf_iv_max(p3, p4)), z)
+        return xa_be_leaf_iv_su(sv, True, (xa_be_leaf_iv_ulo(a) * xa_be_leaf_iv_ulo(b)), (xa_be_leaf_iv_uhi(a) * xa_be_leaf_iv_uhi(b)), z)
     else:
         c = head(w)
         p1 = (xa_be_leaf_iv_lo(x) * c)
@@ -359,12 +368,24 @@ def xa_be_leaf_iv_mul(a, b, oa, ob):
         return xa_be_leaf_iv_su(sv, al_bool((c >= 0)), (xa_be_leaf_iv_ulo(x) * c), (xa_be_leaf_iv_uhi(x) * c), z)
 
 # `l.and` with a constant/singleton mask (either order) or general intervals; Z(x) with mask in [0, 7] is 0.
+# Exact 64-bit unsigned bitwise AND of non-negative integers `u1`, `u2` (Stage-0 BigInt-safe, zero 61-bit fixnum truncation).
+def xa_be_leaf_iv_uand(u1, u2):
+    return xa_be_leaf_iv_uand_acc(u1, u2, 1, 0)
+
+def xa_be_leaf_iv_uand_acc(u1, u2, bit, acc):
+    if (al_num_eq(u1, 0) or al_num_eq(u2, 0)):
+        return acc
+    else:
+        return xa_be_leaf_iv_uand_acc(al_div(u1, 2), al_div(u2, 2), (bit * 2), ((acc + bit) if (al_num_eq((u1 % 2), 1) and al_num_eq((u2 % 2), 1)) else acc))
+
 def xa_be_leaf_iv_and(a, b, oa, ob):
     wb = (lambda iw: (iw if al_truthy(iw) else xa_be_leaf_iv_singw(b)))(xa_be_leaf_iv_immw(ob))
     wa = (lambda iw: (iw if al_truthy(iw) else xa_be_leaf_iv_singw(a)))(xa_be_leaf_iv_immw(oa))
     x = (b if (wb is None) else a)
     w = (wa if (wb is None) else wb)
-    if (w is None):
+    if (al_truthy(wa) and al_truthy(wb)):
+        return xa_be_leaf_iv_const(head(xa_be_leaf_iv_word(xa_be_leaf_iv_uand(tail(wa), tail(wb)))))
+    elif (w is None):
         z = al_or(xa_be_leaf_iv_z(a), lambda: xa_be_leaf_iv_z(b))
         nn = (al_bool((xa_be_leaf_iv_lo(a) >= 0)) and al_bool((xa_be_leaf_iv_lo(b) >= 0)))
         sv = xa_be_leaf_iv_sv(nn, 0, xa_be_leaf_iv_min(xa_be_leaf_iv_hi(a), xa_be_leaf_iv_hi(b)), z)
@@ -934,7 +955,23 @@ def xa_be_leaf_iv_xuses_mid(cfg, om, b, um):
         else:
             return um
 
-# Scan instructions i..n-1 of block b for `l.select` and `mid` indirect SSA reads.
+# Add the indirect base operand `x` of a strength-reduced `(l.shl x (imm-i k))` operand to block b's reader map.
+def xa_be_leaf_iv_xuses_sr(cfg, om, b, um):
+    if (not (pairp(om) and al_eq(head(om), sym("var")))):
+        return um
+    else:
+        si = xa_be_leaf_iv_def(cfg, nth(1, om))
+        sas = (
+            xa_air_inst_args(si)
+            if (al_truthy(si) and al_equal(str(xa_air_inst_op(si)), "l.shl"))
+            else None
+        )
+        if (pairp(sas) and pairp(tail(sas))):
+            return xa_be_leaf_iv_xuses_op(head(sas), b, um)
+        else:
+            return um
+
+# Scan instructions i..n-1 of block b for `l.select`, `mid`, and strength-reduced linear-combination indirect SSA reads.
 def xa_be_leaf_iv_xuses_insts(cfg, insts, i, n, b, um):
     if (i >= n):
         return um
@@ -945,7 +982,10 @@ def xa_be_leaf_iv_xuses_insts(cfg, insts, i, n, b, um):
         u1 = ((
             lambda u0:
                 xa_be_leaf_iv_xuses_sel(cfg, [cons(nth(1, as_), 3), cons(nth(2, as_), 3)], b, u0)
-        )(xa_be_leaf_iv_xuses_cmp(cfg, head(as_), b, um)) if (al_equal(op, "l.select") and pairp(as_) and pairp(tail(as_)) and pairp(tail(tail(as_)))) else (xa_be_leaf_iv_xuses_mid(cfg, head(as_), b, xa_be_leaf_iv_xuses_mid(cfg, nth(1, as_), b, um)) if (al_equal(op, "l.add") and pairp(as_) and pairp(tail(as_))) else um))
+        )(xa_be_leaf_iv_xuses_cmp(cfg, head(as_), b, um)) if (al_equal(op, "l.select") and pairp(as_) and pairp(tail(as_)) and pairp(tail(tail(as_)))) else ((
+            lambda u0:
+                xa_be_leaf_iv_xuses_sr(cfg, head(as_), b, xa_be_leaf_iv_xuses_sr(cfg, nth(1, as_), b, u0))
+        )(xa_be_leaf_iv_xuses_mid(cfg, head(as_), b, xa_be_leaf_iv_xuses_mid(cfg, nth(1, as_), b, um))) if (al_equal(op, "l.add") and pairp(as_) and pairp(tail(as_))) else (xa_be_leaf_iv_xuses_sr(cfg, head(as_), b, xa_be_leaf_iv_xuses_sr(cfg, nth(1, as_), b, um)) if (al_equal(op, "l.sub") and pairp(as_) and pairp(tail(as_))) else um)))
         return xa_be_leaf_iv_xuses_insts(cfg, insts, al_wrap((i + 1)), n, b, u1)
 
 # Successor refs / predecessor refs of block b.
@@ -1290,11 +1330,58 @@ def xa_be_leaf_iv_inst_eval(st, env, ins):
         gm = (xa_be_leaf_iv_gm_rem(cfg, oa, ob, va) if al_equal(op, "l.sub") else None)
         mr = (xa_be_leaf_iv_mask_rem(cfg, oa, ob, va) if al_equal(op, "l.sub") else None)
         md = (xa_be_leaf_iv_mid(st, env, cfg, oa, ob) if al_equal(op, "l.add") else None)
+        sr = (
+            xa_be_leaf_iv_sr_lin(st, env, cfg, al_equal(op, "l.sub"), oa, ob)
+            if (al_equal(op, "l.add") or al_equal(op, "l.sub"))
+            else None
+        )
         r1 = (xa_be_leaf_iv_meet(r0, gm) if al_truthy(gm) else r0)
         r2 = (xa_be_leaf_iv_meet(r1, mr) if al_truthy(mr) else r1)
-        return [[sym("av"), d0, (xa_be_leaf_iv_meet(r2, md) if al_truthy(md) else r2)]]
+        r3 = (xa_be_leaf_iv_meet(r2, md) if al_truthy(md) else r2)
+        return [[sym("av"), d0, (xa_be_leaf_iv_meet(r3, sr) if al_truthy(sr) else r3)]]
     else:
         return [[sym("av"), d0, xa_be_leaf_iv_top()]]
+
+# Decompose operand o as `(base-var-op . scale)` for strength-reduced `(l.shl x (imm-i k))` (`1 <= k <= 62`) or `x` (`scale = 1`).
+def xa_be_leaf_iv_shl_factor(cfg, o):
+    if (not (pairp(o) and al_eq(head(o), sym("var")))):
+        return None
+    else:
+        si = xa_be_leaf_iv_def(cfg, nth(1, o))
+        sas = (
+            xa_air_inst_args(si)
+            if (al_truthy(si) and al_equal(str(xa_air_inst_op(si)), "l.shl"))
+            else None
+        )
+        k = (
+            xa_be_leaf_iv_shcnt(nth(1, sas))
+            if (pairp(sas) and pairp(tail(sas)) and pairp(head(sas)) and al_eq(head(head(sas)), sym("var")))
+            else None
+        )
+        if ((not (k is None)) and (k >= 1) and (k <= 62)):
+            return cons(head(sas), xa_be_leaf_iv_pow2(k))
+        else:
+            return cons(o, 1)
+
+# Strength-reduced linear combination `(l.sub|l.add (l.shl x k1) (l.shl x k2))` / `(l.sub|l.add (l.shl x k) x)` / `(l.sub x x)`
+# on the same canonical `vb-m` base key `x`: in Z / 2^64 Z, `(ca * x mod 2^64) +/- (cb * x mod 2^64) == ((ca +/- cb) * x) mod 2^64`,
+# yielding exact signed and unsigned bounds whenever the combined product `c * x` does not wrap 64-bit bounds.
+def xa_be_leaf_iv_sr_lin(st, env, cfg, sub_p, oa, ob):
+    fa = xa_be_leaf_iv_shl_factor(cfg, oa)
+    fb = xa_be_leaf_iv_shl_factor(cfg, ob)
+    if (not (al_truthy(fa) and
+        al_truthy(fb) and
+        al_equal(xa_be_leaf_iv_ckey(cfg, nth(1, head(fa))), xa_be_leaf_iv_ckey(cfg, nth(1, head(fb)))))):
+        return None
+    else:
+        c = ((tail(fa) - tail(fb)) if al_truthy(sub_p) else (tail(fa) + tail(fb)))
+        if (c <= 0):
+            return None
+        else:
+            vx = xa_be_leaf_iv_opv_env(st, env, head(fa))
+            z = al_or(xa_be_leaf_iv_z(vx), lambda: al_bool(al_num_eq((c % 8), 0)))
+            sv = xa_be_leaf_iv_sv(True, (xa_be_leaf_iv_lo(vx) * c), (xa_be_leaf_iv_hi(vx) * c), z)
+            return xa_be_leaf_iv_su(sv, True, (xa_be_leaf_iv_ulo(vx) * c), (xa_be_leaf_iv_uhi(vx) * c), z)
 
 # Path-sensitive `l.select c x y`: when `c` is defined by an `i64` compare `(op a b)`, refine `env` for the true and
 # false arms and re-evaluate `x` under `et` and `y` under `ef` (including up to 3 hops of pure local `l.sar`/`l.sub`/
@@ -2571,25 +2658,73 @@ def xa_be_leaf_iv_steps(cfg, backs, j, xk, val_p, acc, shl3):
         else:
             return xa_be_leaf_iv_steps(cfg, tail(backs), j, xk, val_p, cons(head(sr), acc), (shl3 if al_truthy(shl3) else tail(sr)))
 
-# Lockstep step `c >= 0` of an `i64` header parameter q every backedge passes as `(l.add q (imm-i c))` (either order), or nil.
-def xa_be_leaf_iv_qstep(cfg, backs, j, qn, c):
-    if (backs is None):
-        return c
-    else:
-        a = nth(j, nth(2, head(backs)))
-        yi = (xa_be_leaf_iv_def(cfg, nth(1, a)) if (pairp(a) and al_eq(head(a), sym("var"))) else None)
-        as_ = (xa_air_inst_args(yi) if al_truthy(yi) else None)
-        w = (None if (not (al_truthy(yi) and
-            al_equal(str(xa_air_inst_op(yi)), "l.add") and
-            al_equal(xa_be_leaf_iv_ty(cfg, nth(1, a)), "i64") and
-            pairp(as_) and
-            pairp(tail(as_)))) else (xa_be_leaf_iv_immw(nth(1, as_)) if (pairp(head(as_)) and al_eq(head(head(as_)), sym("var")) and al_equal(nth(1, head(as_)), qn)) else (xa_be_leaf_iv_immw(head(as_)) if (pairp(nth(1, as_)) and
-            al_eq(head(nth(1, as_)), sym("var")) and
-            al_equal(nth(1, nth(1, as_)), qn)) else None)))
-        if (al_truthy(w) and (head(w) >= 0) and ((c is None) or al_num_eq(c, head(w)))):
-            return xa_be_leaf_iv_qstep(cfg, tail(backs), j, qn, head(w))
+# Canonical step operand of one rule (g) backedge argument `a` from latch block `lb` for parameter `qn` (`valp` when `val`):
+# returns `('imm . c)` for immediate `c >= 0` (`c mod 8 == 0` for `val`), `('var . k)` for a loop-invariant `i64` operand
+# whose `ckey` is `k`, or `('latch lb . sv)` for a loop-body `i64` operand `sv` (bounded at latch `lb`), else nil.
+def xa_be_leaf_iv_qstep_one(cfg, idom, h, pass_, lb, a, qk, valp):
+    y = (nth(1, a) if (pairp(a) and al_eq(head(a), sym("var"))) else None)
+    yi = (xa_be_leaf_iv_def(cfg, y) if al_truthy(y) else None)
+    z = (None if (yi is None) else (y if (not al_truthy(valp)) else (xa_be_leaf_iv_a0var(yi) if al_equal(str(xa_air_inst_op(yi)), "l.fix.word") else None)))
+    zi = (xa_be_leaf_iv_def(cfg, z) if al_truthy(z) else None)
+    as_ = (
+        xa_air_inst_args(zi)
+        if (al_truthy(zi) and
+            al_equal(str(xa_air_inst_op(zi)), "l.add") and
+            al_equal(xa_be_leaf_iv_ty(cfg, z), "i64"))
+        else None
+    )
+    other = (None if (not (pairp(as_) and pairp(tail(as_)))) else (nth(1, as_) if (pairp(head(as_)) and
+        al_eq(head(head(as_)), sym("var")) and
+        al_equal(xa_be_leaf_iv_ckey(cfg, nth(1, head(as_))), qk)) else (head(as_) if (pairp(nth(1, as_)) and
+        al_eq(head(nth(1, as_)), sym("var")) and
+        al_equal(xa_be_leaf_iv_ckey(cfg, nth(1, nth(1, as_))), qk)) else None)))
+    if (other is None):
+        return None
+    elif al_truthy(xa_be_leaf_iv_immw(other)):
+        c = head(xa_be_leaf_iv_immw(other))
+        if ((c >= 0) and ((not al_truthy(valp)) or al_num_eq((c % 8), 0))):
+            return cons(sym("imm"), c)
         else:
             return None
+    elif (pairp(other) and
+        al_eq(head(other), sym("var")) and
+        al_equal(xa_be_leaf_iv_oty(cfg, other), "i64")):
+        k = xa_be_leaf_iv_ckey(cfg, nth(1, other))
+        if al_truthy(xa_be_leaf_iv_invariant_p(cfg, idom, h, other, pass_)):
+            return cons(sym("var"), k)
+        elif al_equal(k, qk):
+            return None
+        else:
+            return cons(sym("latch"), cons(lb, nth(1, other)))
+    else:
+        return None
+
+# Lockstep step of header parameter q across all backedges: returns `('imm . c)`, `('var . k)`, or `('latches . pairs)`, or nil.
+def xa_be_leaf_iv_qstep_expand(lbs, sp, acc):
+    if (lbs is None):
+        return acc
+    else:
+        return xa_be_leaf_iv_qstep_expand(tail(lbs), sp, cons(cons(head(lbs), sp), acc))
+
+def xa_be_leaf_iv_qstep(cfg, idom, h, pass_, backs, j, qk, valp, prev, prev_lbs):
+    if (backs is None):
+        return prev
+    else:
+        bk = head(backs)
+        lb = head(bk)
+        st = xa_be_leaf_iv_qstep_one(cfg, idom, h, pass_, lb, nth(j, nth(2, bk)), qk, valp)
+        if (st is None):
+            return None
+        elif (prev is None):
+            return xa_be_leaf_iv_qstep(cfg, idom, h, pass_, tail(backs), j, qk, valp, (cons(sym("latches"), [tail(st)]) if al_eq(head(st), sym("latch")) else st), [lb])
+        elif ((not al_eq(head(prev), sym("latches"))) and al_equal(prev, st)):
+            return xa_be_leaf_iv_qstep(cfg, idom, h, pass_, tail(backs), j, qk, valp, prev, cons(lb, prev_lbs))
+        elif al_eq(head(prev), sym("latches")):
+            p1 = (tail(st) if al_eq(head(st), sym("latch")) else cons(lb, st))
+            return xa_be_leaf_iv_qstep(cfg, idom, h, pass_, tail(backs), j, qk, valp, cons(sym("latches"), cons(p1, tail(prev))), None)
+        else:
+            p0 = (tail(st) if al_eq(head(st), sym("latch")) else cons(lb, st))
+            return xa_be_leaf_iv_qstep(cfg, idom, h, pass_, tail(backs), j, qk, valp, cons(sym("latches"), cons(p0, xa_be_leaf_iv_qstep_expand(prev_lbs, prev, None))), None)
 
 # Index of the header parameter whose congruence key is xk, or nil.
 def xa_be_leaf_iv_phi_idx(cfg, ps, xk, i):
@@ -2651,15 +2786,30 @@ def xa_be_leaf_iv_pass_names(ps, backs, j, acc):
     else:
         return xa_be_leaf_iv_pass_names(tail(ps), backs, al_wrap((j + 1)), acc)
 
-# Collect rule (g) parameters `(j qname c)` of header params ps (all `i64`, not the loop word itself).
-def xa_be_leaf_iv_gparams(cfg, ps, backs, j, phi_j, acc):
+# Collect rule (g) parameters `(j qname step-spec valp)` of header params ps (`i64` or `val`, not the loop word itself).
+def xa_be_leaf_iv_gparams(cfg, idom, h, pass_, ps, backs, j, phi_j, acc):
     if (ps is None):
         return reverse(acc)
-    elif ((not al_num_eq(j, phi_j)) and al_equal(str(xa_air_v_param_type(head(ps))), "i64")):
-        c = xa_be_leaf_iv_qstep(cfg, backs, j, xa_air_v_param_name(head(ps)), None)
-        return xa_be_leaf_iv_gparams(cfg, tail(ps), backs, al_wrap((j + 1)), phi_j, (acc if (c is None) else cons([j, xa_air_v_param_name(head(ps)), c], acc)))
     else:
-        return xa_be_leaf_iv_gparams(cfg, tail(ps), backs, al_wrap((j + 1)), phi_j, acc)
+        p = head(ps)
+        pn = xa_air_v_param_name(p)
+        pty = str(xa_air_v_param_type(p))
+        valp = al_equal(pty, "val")
+        ok = (
+            (
+                (valp if al_truthy(valp) else al_equal(pty, "i64"))
+                if (not al_truthy(xa_be_x64_leaf_in_p(pn, pass_)))
+                else None
+            )
+            if (not al_num_eq(j, phi_j))
+            else None
+        )
+        sp = (
+            xa_be_leaf_iv_qstep(cfg, idom, h, pass_, backs, j, xa_be_leaf_iv_ckey(cfg, pn), valp, None, None)
+            if al_truthy(ok)
+            else None
+        )
+        return xa_be_leaf_iv_gparams(cfg, idom, h, pass_, tail(ps), backs, al_wrap((j + 1)), phi_j, (acc if (sp is None) else cons([j, pn, sp, valp], acc)))
 
 # Swap an ordered compare opcode when flipping operand order (`B op X` -> `X op' B`).
 def xa_be_leaf_iv_flip_cmp(op):
@@ -2831,7 +2981,7 @@ def xa_be_leaf_iv_match_loop(cfg, idom, h, backs, ents):
             c,
             "g",
             (
-                xa_be_leaf_iv_gparams(cfg, ps, backs, 0, j, None)
+                xa_be_leaf_iv_gparams(cfg, idom, h, pass_, ps, backs, 0, j, None)
                 if (al_truthy(inc) and al_truthy(xa_be_leaf_iv_all_eq_p(steps, head(steps))))
                 else None
             )
@@ -3010,17 +3160,23 @@ def xa_be_leaf_iv_list_min(xs):
 
 # Rule (g) closed form of a lockstep `i64` parameter with entry hull qh, step c, loop step s, and rule (f) result fr:
 # `(hdr . cont)`, or nil when `qhi + c*(T + 1)` leaves the signed word (q then widens).
-def xa_be_leaf_iv_closed_g(qh, c, s, fr):
-    zq = (al_bool(al_num_eq((c % 8), 0)) if al_truthy(xa_be_leaf_iv_z(qh)) else None)
+# Rule (g) closed form for lockstep parameter with entry hull `qh`, non-negative step AV `cav` (`valp` requires Z),
+# loop step `s > 0`, and matched rule (f) result `fr`: `(hdr . cont)` or nil.
+def xa_be_leaf_iv_closed_g(qh, cav, valp, s, fr):
+    clo = xa_be_leaf_iv_lo(cav)
+    chi = xa_be_leaf_iv_hi(cav)
+    zq = (xa_be_leaf_iv_z(cav) if al_truthy(xa_be_leaf_iv_z(qh)) else None)
     qlo = xa_be_leaf_iv_lo(qh)
     qhi = xa_be_leaf_iv_hi(qh)
-    if al_truthy(nth(2, fr)):
+    if ((clo < 0) or (al_truthy(valp) and (not al_truthy(zq)))):
+        return None
+    elif al_truthy(nth(2, fr)):
         return cons(xa_be_leaf_iv_sv(True, qlo, qhi, zq), sym("bot"))
     else:
         tt = xa_be_leaf_iv_fdiv((nth(3, fr) - nth(4, fr)), s)
-        top1 = (qhi + (c * (tt + 1)))
+        top1 = (qhi + (chi * (tt + 1)))
         if (top1 <= xa_be_leaf_iv_smax()):
-            return cons(xa_be_leaf_iv_sv(True, qlo, top1, zq), xa_be_leaf_iv_sv(True, qlo, (qhi + (c * tt)), zq))
+            return cons(xa_be_leaf_iv_sv(True, qlo, top1, zq), xa_be_leaf_iv_sv(True, qlo, (qhi + (chi * tt)), zq))
         else:
             return None
 
@@ -3067,7 +3223,11 @@ def xa_be_leaf_iv_params_eval(st, b, frs, env):
         if (al_truthy(fp) and (not al_eq(eh, sym("bot"))))
         else None
     )
-    gs = (xa_be_leaf_iv_gvals(st, b, ents, ps, lp, fr, lp.get("g"), None) if al_truthy(fr) else None)
+    gs = (
+        xa_be_leaf_iv_gvals(st, b, ents, env, ps, lp, fr, lp.get("g"), None)
+        if al_truthy(fr)
+        else None
+    )
     return [
         xa_be_leaf_iv_plist(st, b, frs, ents, ps, ps, 0, lp, fr, gs, None),
         (
@@ -3094,19 +3254,38 @@ def xa_be_leaf_iv_pcontribs(st, b, rs, j, ps):
     else:
         return cs
 
+# Hull of step AVs across all latch entries `ps` (`(lb . sv-or-spec)`), or nil when any latch is unreachable yet.
+def xa_be_leaf_iv_gstep_latches(st, env, ps, acc):
+    if (ps is None):
+        if al_eq(acc, sym("bot")):
+            return None
+        else:
+            return acc
+    else:
+        it = head(ps)
+        lb = head(it)
+        sv = tail(it)
+        if (not (lb in st.get("reach"))):
+            return None
+        else:
+            av = (xa_be_leaf_iv_opv_env(st, xa_be_leaf_iv_env(st, lb), [sym("var"), sv]) if stringp(sv) else (xa_be_leaf_iv_const(tail(sv)) if (pairp(sv) and al_eq(head(sv), sym("imm"))) else (xa_be_leaf_iv_opv_env(st, env, [sym("var"), tail(sv)]) if (pairp(sv) and al_eq(head(sv), sym("var"))) else xa_be_leaf_iv_top())))
+            return xa_be_leaf_iv_gstep_latches(st, env, tail(ps), xa_be_leaf_iv_join(acc, av))
+
 # Rule (g) values `(j qname hdr cont)` of the lockstep parameters gl whose closed form exists.
-def xa_be_leaf_iv_gvals(st, b, ents, ps, lp, fr, gl, acc):
+def xa_be_leaf_iv_gvals(st, b, ents, env, ps, lp, fr, gl, acc):
     if (gl is None):
         return reverse(acc)
     else:
         g = head(gl)
+        sp = nth(2, g)
+        cav = (xa_be_leaf_iv_const(tail(sp)) if al_eq(head(sp), sym("imm")) else (xa_be_leaf_iv_opv_env(st, env, [sym("var"), tail(sp)]) if al_eq(head(sp), sym("var")) else (xa_be_leaf_iv_gstep_latches(st, env, tail(sp), sym("bot")) if al_eq(head(sp), sym("latches")) else None)))
         qh = xa_be_leaf_iv_hull(xa_be_leaf_iv_pcontribs(st, b, ents, nth(0, g), ps), sym("bot"))
         cg = (
             None
-            if al_eq(qh, sym("bot"))
-            else xa_be_leaf_iv_closed_g(qh, nth(2, g), head(lp.get("steps")), fr)
+            if ((cav is None) or al_eq(qh, sym("bot")))
+            else xa_be_leaf_iv_closed_g(qh, cav, nth(3, g), head(lp.get("steps")), fr)
         )
-        return xa_be_leaf_iv_gvals(st, b, ents, ps, lp, fr, tail(gl), (acc if (cg is None) else cons([nth(0, g), nth(1, g), head(cg), tail(cg)], acc)))
+        return xa_be_leaf_iv_gvals(st, b, ents, env, ps, lp, fr, tail(gl), (acc if (cg is None) else cons([nth(0, g), nth(1, g), head(cg), tail(cg)], acc)))
 
 # Add each rule (g) continuation fact to refinement map m.
 def xa_be_leaf_iv_gfacts(cfg, gs, m):

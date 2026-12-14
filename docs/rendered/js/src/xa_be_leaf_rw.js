@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 160 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1831,7 +1831,48 @@ function xaBeLeafRwAllDeadP(ref, ns) {
  * reference, touching only predecessor blocks in `preds[bn]` (work scales with target parameter width plus the total
  * inspected predecessor terminator and operand size, including multi-arm switches, not the whole CFG). Preserves
  * live values, CFG edges, dominance, and conservative `an`/`tch`.
+ * (R10s) Substitute and remove all block parameters of non-entry block `bn` when it has exactly one incoming edge
+ * `(pbn slot args)` with `pbn != bn` (so `pbn` strictly dominates `bn` and every `args[j]` dominates all uses of `ps[j]`).
  */
+function xaBeLeafRwR10s(ref, bn) {
+  const b = xaBeLeafRwBlk(ref, bn);
+  const ps = (al_truthy(b) ? xaBeLeafRbParams(b) : null);
+  const rs = (
+    (al_truthy(ps) && (!(al_equal(bn, head((ref.get("order") ?? null))))))
+      ? xaBeLeafRwRefsTo(ref, bn)
+      : null
+  );
+  if ((!(pairp(rs) &&
+    (tail(rs) === null) &&
+    (!(al_equal(nth(0n, head(rs)), bn))) &&
+    (xaListLen(nth(2n, head(rs))) === xaListLen(ps))))) {
+    return sym("fail");
+  } else {
+    const pbn = nth(0n, head(rs));
+    const as = nth(2n, head(rs));
+    const r1 = xaBeLeafRwR10sSubst(ref, ps, as);
+    const r2 = xaBeLeafRwR10sDrop(r1, pbn, bn, al_wrap((xaListLen(ps) - 1n)));
+    return xaBeLeafRwDirty(xaBeLeafRwLog(r2, [sym("r10s"), bn]));
+  }
+}
+
+function xaBeLeafRwR10sSubst(ref, ps, as) {
+  if (((ps === null) || (as === null))) {
+    return ref;
+  } else {
+    return xaBeLeafRwR10sSubst(xaBeLeafRwSubst(ref, xaAirVParamName(head(ps)), head(as)), tail(ps), tail(as));
+  }
+}
+
+function xaBeLeafRwR10sDrop(ref, pbn, bn, j) {
+  if ((j < 0n)) {
+    return ref;
+  } else {
+    const b = xaBeLeafRwBlk(ref, bn);
+    return xaBeLeafRwR10sDrop(xaBeLeafRwDropArgRefs(xaBeLeafRwPutBlk(ref, xaBeLeafRbMk(bn, xaBeLeafRwDropNth(xaBeLeafRbParams(b), j), xaBeLeafRbInsts(b), xaBeLeafRbTerm(b), xaBeLeafRbAttrs(b))), [pbn], bn, j), pbn, bn, al_wrap((j - 1n)));
+  }
+}
+
 function xaBeLeafRwR10p(ref, bn, j) {
   const b = xaBeLeafRwBlk(ref, bn);
   const ps = (al_truthy(b) ? xaBeLeafRbParams(b) : null);
@@ -2119,6 +2160,82 @@ function xaBeLeafRwR8(ref, bn) {
       const hadOut = pairp(xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)));
       const r2 = xaBeLeafRwPrune(xaBeLeafRwLog(xaBeLeafRwPutBlk(ref1, xaBeLeafRbMk(bn, xaBeLeafRbParams(b), null, xaBeLeafRwBailTerm(), xaBeLeafRbAttrs(b))), [sym("r8"), bn]));
       if (al_truthy(hadOut)) {
+        return mapPut(r2, "tch-stale", true);
+      } else {
+        return r2;
+      }
+    }
+  }
+}
+
+/** True when ref has at least one reachable block ending in `ret`. */
+function xaBeLeafRwHasRetP(ref) {
+  return xaBeLeafRwHasRetNs(ref, (ref.get("order") ?? null));
+}
+
+function xaBeLeafRwHasRetNs(ref, ns) {
+  if ((ns === null)) {
+    return null;
+  } else if (al_equal(xaBeLeafRwTop(xaBeLeafRwBlk(ref, head(ns))), "ret")) {
+    return true;
+  } else {
+    return xaBeLeafRwHasRetNs(ref, tail(ns));
+  }
+}
+
+/** True when block b contains at least one instruction not admitted by `xa-be-leaf-ub-inst-ok-p` or ends in a non-bail trap. */
+function xaBeLeafRwHasIrredP(ref, b) {
+  return (
+    (al_equal(xaBeLeafRwTop(b), "trap") && (!al_truthy(xaBeLeafRwBailTermP(xaBeLeafRbTerm(b)))))
+      ? true
+      : xaBeLeafRwAnyIrredIs(ref, xaBeLeafRbInsts(b))
+  );
+}
+
+function xaBeLeafRwAnyIrredIs(ref, is) {
+  if ((is === null)) {
+    return null;
+  } else if (al_truthy((() => {
+    const i = head(is);
+    const a0 = (al_equal(xaBeLeafRwOp(i), "h.const") ? xaBeLeafRwArg(i, 0n) : null);
+    return (
+      al_bool((!(al_truthy(xaBeLeafUbInstOkP(ref, i))))) &&
+      al_bool((!(pairp(a0) && (al_eq(head(a0), sym("imm-nil")) || al_eq(head(a0), sym("imm-t"))))))
+    );
+  })())) {
+    return true;
+  } else {
+    return xaBeLeafRwAnyIrredIs(ref, tail(is));
+  }
+}
+
+/**
+ * (R8nc) Late Theorem-2 bailout of a non-entry (possibly non-cold) block bn strictly inside PRE (`touched-effect[bn] == false`):
+ * replaces the whole block from its entry by `(trap "leaf_bail")` (zero instructions of bn execute before bailout), prunes
+ * unreachable blocks, and requires at least one `ret` block to remain reachable so no degenerate all-bailout leaf is ever emitted.
+ */
+function xaBeLeafRwR8nc(ref, bn) {
+  const ord = (ref.get("order") ?? null);
+  const b = ((pairp(ord) && (!(al_equal(bn, head(ord))))) ? xaBeLeafRwBlk(ref, bn) : null);
+  if (((b === null) || al_truthy(xaBeLeafRwBailTermP(xaBeLeafRbTerm(b))))) {
+    return sym("fail");
+  } else {
+    const rt0 = xaBeLeafRwTouchedRes(ref);
+    const rt = (
+      (tail(rt0).has(bn) && al_truthy((head(rt0).get("tch-stale") ?? null)))
+        ? xaBeLeafRwTouchedRes(mapPut(mapPut(head(rt0), "tch", null), "tch-stale", null))
+        : rt0
+    );
+    const ref1 = head(rt);
+    const tch = tail(rt);
+    if (tch.has(bn)) {
+      return sym("fail");
+    } else {
+      const hadOut = pairp(xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)));
+      const r2 = xaBeLeafRwPrune(xaBeLeafRwLog(xaBeLeafRwPutBlk(ref1, xaBeLeafRbMk(bn, xaBeLeafRbParams(b), null, xaBeLeafRwBailTerm(), xaBeLeafRbAttrs(b))), [sym("r8"), bn]));
+      if ((!al_truthy(xaBeLeafRwHasRetP(r2)))) {
+        return sym("fail");
+      } else if (al_truthy(hadOut)) {
         return mapPut(r2, "tch-stale", true);
       } else {
         return r2;

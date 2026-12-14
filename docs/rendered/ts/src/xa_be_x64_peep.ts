@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 155 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1836,7 +1836,50 @@ function xaBeX64PeepFeedsFxGuardP(d: bigint, xs: unknown, fuel: bigint): unknown
  * Forward streaming x86-64 peephole with constant-reg propagation (`const-m`), copy propagation (including
  * exact intersection across forward-only local CFG edges via `back-m`/`edge-cm`), redundant cmp/test/mov/reload/store
  * elimination, 3-op mov+add/lea+add -> lea/lea-sib, lea-sib+load -> SIB load, lea-rip+mov-rm -> mov-rrip, and branch cleanup.
+ * True when `r11` was just loaded from a positive caller-stack slot `[rbp + >=16]` within the last `steps` emitted ops
+ * AND the private spill slot `[rbp + off]` has >= 2 loads in `rem` (so the store stays alive and `r11` must stay dead
+ * after the store for Wave 4A-3 spilled-home verification, while single-use slots still promote cleanly to `r11`).
  */
+// local
+function xaBeX64PeepSlotMultiLoadP(xs: unknown, off: unknown, cnt: unknown): unknown {
+  if ((cnt >= 2n)) {
+    return true;
+  } else if ((xs === null)) {
+    return null;
+  } else {
+    const x = head(xs);
+    const op = head(x);
+    if (((op === 2n) && al_equal(nth(2n, x), 5n) && al_equal(nth(3n, x), off))) {
+      return xaBeX64PeepSlotMultiLoadP(tail(xs), off, al_wrap((cnt + 1n)));
+    } else {
+      return xaBeX64PeepSlotMultiLoadP(tail(xs), off, cnt);
+    }
+  }
+}
+
+// local
+function xaBeX64PeepStkR11P(xs: unknown, steps: unknown, rem: unknown, off: unknown): unknown {
+  if (((xs === null) || (steps <= 0n))) {
+    return null;
+  } else {
+    const x = head(xs);
+    const op = head(x);
+    if ((op === 50n)) {
+      return xaBeX64PeepStkR11P(tail(xs), steps, rem, off);
+    } else if ((((op === 2n) || (op === 38n) || (op === 135n)) &&
+      al_equal(nth(1n, x), 11n) &&
+      al_equal(nth(2n, x), 5n) &&
+      numberp(nth(3n, x)) &&
+      (nth(3n, x) >= 16n))) {
+      return xaBeX64PeepSlotMultiLoadP(rem, off, 0n);
+    } else if (((op === 0n) || (op === 5n) || (op === 6n) || (op === 7n) || (op === 8n))) {
+      return null;
+    } else {
+      return xaBeX64PeepStkR11P(tail(xs), al_wrap((steps - 1n)), rem, off);
+    }
+  }
+}
+
 export function xaBeX64PeepRunEx(xs: unknown, refM: unknown, safeSlotMin: unknown, hasJtblP: unknown, copyM: unknown, andM: unknown, slotM: unknown, constM: unknown, lastFlags: unknown, backM: unknown, edgeCm: unknown, acc: unknown): unknown {
   if ((xs === null)) {
     return reverse(acc);
@@ -1893,7 +1936,11 @@ export function xaBeX64PeepRunExTail(ins: unknown, op: unknown, r1: unknown, ref
           return xaBeX64PeepRunEx(r1, refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, lastFlags, backM, edgeCm, acc);
         } else {
           const sm0 = ((slotM === null) ? null : xaBeX64PeepAlDelSlotOverlap(off, 8n, slotM, null));
-          const sm1 = ((r === 5n) ? sm0 : cons(cons(off, r), sm0));
+          const sm1 = (
+            ((r === 5n) || ((r === 11n) && al_truthy(xaBeX64PeepStkR11P(acc, 6n, r1, off))))
+              ? sm0
+              : cons(cons(off, r), sm0)
+          );
           return xaBeX64PeepRunEx(r1, refM, safeSlotMin, hasJtblP, copyM, andM, sm1, constM, lastFlags, backM, edgeCm, cons(ins, acc));
         }
       } else {

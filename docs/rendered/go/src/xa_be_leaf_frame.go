@@ -854,6 +854,12 @@ func xaBeX64LeafMirRegs(ins any, lm any, rmask any, win64P any, mo any) any {
 				rmask,
 				0,
 			)
+		} else if (op == 142) {
+			if numberp(nth(3, ins)) {
+				return 0
+			} else {
+				return -1
+			}
 		} else if alTruthy(xaBeX64LeafXmmsOkP(
 			ins,
 			func() any { if (op == 95) { return []any{1} }; return []any{3} }(),
@@ -976,8 +982,8 @@ func xaBeX64LeafMirRegs(ins any, lm any, rmask any, win64P any, mo any) any {
 }
 
 // True when ins is a private RA spill or reload in the clone's own frame: `mov r, [rbp+off]` (2), `mov [rbp+off], r`
-// (3), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned negative slot of the RA spill
-// range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
+// (3), `mov qword [rbp+off], imm32` (142), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned
+// negative slot of the RA spill range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
 func xaBeX64LeafSpillP(ins any, mo any) any {
 	return alAnd(
 		vecp(mo),
@@ -990,7 +996,7 @@ func xaBeX64LeafSpillP(ins any, mo any) any {
 						base := func() any {
 							if alTruthy(xaBeX64LeafInP(op, []any{2, 95})) {
 								return nth(2, ins)
-							} else if alTruthy(xaBeX64LeafInP(op, []any{3, 96})) {
+							} else if alTruthy(xaBeX64LeafInP(op, []any{3, 96, 142})) {
 								return nth(1, ins)
 							} else {
 								return -1
@@ -999,7 +1005,7 @@ func xaBeX64LeafSpillP(ins any, mo any) any {
 						off := func() any {
 							if alTruthy(xaBeX64LeafInP(op, []any{2, 95})) {
 								return nth(3, ins)
-							} else if alTruthy(xaBeX64LeafInP(op, []any{3, 96})) {
+							} else if alTruthy(xaBeX64LeafInP(op, []any{3, 96, 142})) {
 								return nth(2, ins)
 							} else {
 								return nil
@@ -1367,7 +1373,7 @@ func xaBeX64LeafRemapSpills(xs any, delta any, acc any) any {
 					numberp(nth(3, ins)) &&
 					(nth(3, ins) < 0)) {
 					return []any{op, nth(1, ins), 5, alWrap((nth(3, ins) + delta))}
-				} else if (alTruthy(xaBeX64LeafInP(op, []any{3, 96})) &&
+				} else if (alTruthy(xaBeX64LeafInP(op, []any{3, 96, 142})) &&
 					alEqual(nth(1, ins), 5) &&
 					numberp(nth(2, ins)) &&
 					(nth(2, ins) < 0)) {
@@ -1393,7 +1399,7 @@ func xaBeX64LeafMinNegRbp(xs any, mn any) any {
 				numberp(nth(3, ins)) &&
 				(nth(3, ins) < 0)) {
 				return nth(3, ins)
-			} else if (alTruthy(xaBeX64LeafInP(op, []any{3, 96})) &&
+			} else if (alTruthy(xaBeX64LeafInP(op, []any{3, 96, 142})) &&
 				alEqual(nth(1, ins), 5) &&
 				numberp(nth(2, ins)) &&
 				(nth(2, ins) < 0)) {
@@ -1422,7 +1428,7 @@ func xaBeX64LeafUsesRbpOffP(xs any, off any) any {
 			),
 			func() any {
 				return alAnd(
-					xaBeX64LeafInP(op, []any{3, 96}),
+					xaBeX64LeafInP(op, []any{3, 96, 142}),
 					func() any {
 						return (alEqual(nth(1, ins), 5) && alEqual(nth(2, ins), off))
 					},
@@ -3326,7 +3332,7 @@ func xaBeX64LeafEmitTramp3(cSym any, alienFn any, params any, retTy any, onErr a
 	stkCls := func() any { if (alLen(cl) > 5) { return alVecRef(cl, 5) }; return nil }()
 	slow0 := func() any { if alTruthy(win64P) { return xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) }; return xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr) }()
 	g0 := func() any {
-		__th_1 := []any{[]any{0, cSym}}
+		__th_1 := []any{[]any{0, cSym}, []any{51}}
 		return alCons([]any{16, 11, "rt_lib_init_state"}, __th_1)
 	}()
 	ga := func() any { if (!(stkCls == nil)) { return xaBeX64LeafChkCls(stkCls, tags, win64P, lSlow, g0) }; return xaAppendFast(xaBeX64LeafGEarly(xaBeX64LeafChkArgsTd(eps, win64P, nil), lSlow, nil), g0) }()
@@ -3352,7 +3358,7 @@ func xaBeX64LeafEmitTramp3(cSym any, alienFn any, params any, retTy any, onErr a
 	if alEqual(alHead(slow0), []any{0, cSym}) {
 		return xaRevPrepend(
 			g2,
-			xaAppendFast(alVecRef(cl, 1), alCons([]any{51}, alCons([]any{0, lSlow}, alTail(slow0)))),
+			alCons([]any{51}, xaAppendFast(alVecRef(cl, 1), alCons([]any{51}, alCons([]any{0, lSlow}, alTail(slow0))))),
 		)
 	} else {
 		panic(alCat("xa-be-x64-leaf-emit-tramp3: general trampoline must start at its C symbol: ", cSym))

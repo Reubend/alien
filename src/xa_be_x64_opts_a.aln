@@ -724,12 +724,30 @@
        (pairp rem) (pairp (car rem)) (fx= (car (car rem)) 135) (fx= (nth 1 (car rem)) 11)
        (fx= (nth 2 (car rem)) 5) (numberp (nth 3 (car rem))) (fx>= (nth 3 (car rem)) 16)))
 
+;; True when any leaf-clone tagged `div`/`idiv` (`(65|66 rd (xa-div nm aloc bloc))`) within `steps` instructions of `xs`
+;; names `(gpr . r)` as its AIR operand location, so copy-retargeting must not eliminate the write to `r`.
+(def- xa-be-x64-lv-div-tag-uses-p (xs r steps)
+  (cond
+    ((or (null xs) (fx<= steps 0)) nil)
+    (t (let* ((x (car xs)) (op (car x)))
+         (cond
+           ((fx= op 50) (xa-be-x64-lv-div-tag-uses-p (cdr xs) r steps))
+           ((or (fx= op 0) (fx= op 7) (fx= op 8)) nil)
+           ((and (or (fx= op 65) (fx= op 66)) (pairp (cdr (cdr x))))
+            (let ((tag (nth 2 x)))
+              (if (and (pairp tag) (eq (car tag) 'xa-div)
+                       (or (equal (nth 2 tag) (cons 'gpr r)) (equal (nth 3 tag) (cons 'gpr r))))
+                t
+                (xa-be-x64-lv-div-tag-uses-p (cdr xs) r (fx- steps 1)))))
+           (t (xa-be-x64-lv-div-tag-uses-p (cdr xs) r (fx- steps 1))))))))
+
 ;; returning `(list next-rem nlive new-out new-lives)` or nil.
 (def xa-be-x64-lv-try-mov-next (ins op rem o0 l0 out out-lives lbl-to-bid live-in-m call-arity-m ret-mask)
   (let ((dst (nth 1 o0))
         (r (nth 2 o0)))
     (if (or (fx= dst r) (fx= dst 4) (fx= dst 5) (fx= r 4) (fx= r 5)
-            (not (fx= (fxand l0 (fxshl 1 r)) 0)))
+            (not (fx= (fxand l0 (fxshl 1 r)) 0))
+            (xa-be-x64-lv-div-tag-uses-p (cdr out) r 12))
       nil
       (let ((rw1 (if (xa-be-x64-lv-stk-i32-p ins rem) nil (xa-be-x64-lv-retarget-prod ins r dst nil))))
         (cond

@@ -581,6 +581,11 @@ def xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mo):
     elif al_truthy(xa_be_x64_leaf_spill_p(ins, mo)):
         if al_truthy(xa_be_x64_leaf_in_p(op, [2, 3])):
             return xa_be_x64_leaf_rbits(ins, ([1] if al_num_eq(op, 2) else [3]), rmask, 0)
+        elif al_num_eq(op, 142):
+            if numberp(nth(3, ins)):
+                return 0
+            else:
+                return -1
         elif al_truthy(xa_be_x64_leaf_xmms_ok_p(ins, ([1] if al_num_eq(op, 95) else [3]), win64_p)):
             return 0
         else:
@@ -682,8 +687,8 @@ def xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mo):
         return xa_be_x64_leaf_mir_mem_regs(ins, op, rmask, win64_p)
 
 # True when ins is a private RA spill or reload in the clone's own frame: `mov r, [rbp+off]` (2), `mov [rbp+off], r`
-# (3), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned negative slot of the RA spill
-# range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
+# (3), `mov qword [rbp+off], imm32` (142), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned
+# negative slot of the RA spill range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
 def xa_be_x64_leaf_spill_p(ins, mo):
     return (
         (
@@ -706,8 +711,8 @@ def xa_be_x64_leaf_spill_p(ins, mo):
                                             )
                                         )
                                     )
-                            )((nth(3, ins) if al_truthy(xa_be_x64_leaf_in_p(op, [2, 95])) else (nth(2, ins) if al_truthy(xa_be_x64_leaf_in_p(op, [3, 96])) else None)))
-                    )((nth(2, ins) if al_truthy(xa_be_x64_leaf_in_p(op, [2, 95])) else (nth(1, ins) if al_truthy(xa_be_x64_leaf_in_p(op, [3, 96])) else -1)))
+                            )((nth(3, ins) if al_truthy(xa_be_x64_leaf_in_p(op, [2, 95])) else (nth(2, ins) if al_truthy(xa_be_x64_leaf_in_p(op, [3, 96, 142])) else None)))
+                    )((nth(2, ins) if al_truthy(xa_be_x64_leaf_in_p(op, [2, 95])) else (nth(1, ins) if al_truthy(xa_be_x64_leaf_in_p(op, [3, 96, 142])) else -1)))
             )(head(ins))
             if pairp(ins)
             else None
@@ -972,7 +977,7 @@ def xa_be_x64_leaf_remap_spills(xs, delta, acc):
             ([op, nth(1, ins), 5, al_wrap((nth(3, ins) + delta))] if (al_truthy(xa_be_x64_leaf_in_p(op, [2, 95])) and
                 al_equal(nth(2, ins), 5) and
                 numberp(nth(3, ins)) and
-                (nth(3, ins) < 0)) else ([op, 5, al_wrap((nth(2, ins) + delta)), nth(3, ins)] if (al_truthy(xa_be_x64_leaf_in_p(op, [3, 96])) and
+                (nth(3, ins) < 0)) else ([op, 5, al_wrap((nth(2, ins) + delta)), nth(3, ins)] if (al_truthy(xa_be_x64_leaf_in_p(op, [3, 96, 142])) and
                 al_equal(nth(1, ins), 5) and
                 numberp(nth(2, ins)) and
                 (nth(2, ins) < 0)) else ins)),
@@ -989,7 +994,7 @@ def xa_be_x64_leaf_min_neg_rbp(xs, mn):
         off = (nth(3, ins) if (al_truthy(xa_be_x64_leaf_in_p(op, [2, 95])) and
             al_equal(nth(2, ins), 5) and
             numberp(nth(3, ins)) and
-            (nth(3, ins) < 0)) else (nth(2, ins) if (al_truthy(xa_be_x64_leaf_in_p(op, [3, 96])) and
+            (nth(3, ins) < 0)) else (nth(2, ins) if (al_truthy(xa_be_x64_leaf_in_p(op, [3, 96, 142])) and
             al_equal(nth(1, ins), 5) and
             numberp(nth(2, ins)) and
             (nth(2, ins) < 0)) else 0))
@@ -1011,7 +1016,7 @@ def xa_be_x64_leaf_uses_rbp_off_p(xs, off):
                         ),
                         lambda: (
                             (al_equal(nth(1, ins), 5) and al_equal(nth(2, ins), off))
-                            if al_truthy(xa_be_x64_leaf_in_p(op, [3, 96]))
+                            if al_truthy(xa_be_x64_leaf_in_p(op, [3, 96, 142]))
                             else None
                         )
                     )
@@ -2478,7 +2483,7 @@ def xa_be_x64_leaf_emit_tramp3(c_sym, alien_fn, params, ret_ty, on_err, cl, td, 
         if al_truthy(win64_p)
         else xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err)
     )
-    g0 = (lambda __th_1: cons([16, 11, "rt_lib_init_state"], __th_1))([[0, c_sym]])
+    g0 = (lambda __th_1: cons([16, 11, "rt_lib_init_state"], __th_1))([[0, c_sym], [51]])
     ga = (
         xa_be_x64_leaf_chk_cls(stk_cls, tags, win64_p, l_slow, g0)
         if (not (stk_cls is None))
@@ -2508,7 +2513,7 @@ def xa_be_x64_leaf_emit_tramp3(c_sym, alien_fn, params, ret_ty, on_err, cl, td, 
     )(ga)
     g2 = (g1 if al_truthy(raw_p) else (xa_be_x64_leaf_tag_cls(stk_cls, tags, win64_p, g1) if (not (stk_cls is None)) else xa_be_x64_leaf_tag_args_td(eps, 0, 0, 0, win64_p, g1)))
     if al_equal(head(slow0), [0, c_sym]):
-        return xa_rev_prepend(g2, xa_append_fast(cl[1], cons([51], cons([0, l_slow], tail(slow0)))))
+        return xa_rev_prepend(g2, cons([51], xa_append_fast(cl[1], cons([51], cons([0, l_slow], tail(slow0))))))
     else:
         raise RuntimeError(("xa-be-x64-leaf-emit-tramp3: general trampoline must start at its C symbol: " + c_sym))
 

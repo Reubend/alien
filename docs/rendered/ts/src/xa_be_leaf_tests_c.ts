@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 76 fns, 0 structs | 6 effectful]
+// [Alien pure view (ts) | 79 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4286,6 +4286,376 @@ export function xaBeLeafStcW4dSelRpCases(): unknown {
   ];
 }
 
+/**
+ * Wave 4E IV unit and adversarial tests: 4-corner `l.mul`, strength-reduced `3*x`, exact 64-bit `l.and`, rule (g)
+ * loop-invariant `val` step and bounded loop-body accumulator, and 0-threshold widening.
+ */
+export function xaBeLeafStcW4eIvCases(): unknown {
+  const a1 = xaBeLeafIvNorm(-10n, 20n, 0n, 18446744073709551615n, null);
+  const b1 = xaBeLeafIvNorm(3n, 5n, 3n, 5n, null);
+  const m1 = xaBeLeafIvMul(a1, b1, [sym("var"), "a"], [sym("var"), "b"]);
+  const abig = xaBeLeafIvNorm(0n, 4294967296n, 0n, 4294967296n, null);
+  const mbig = xaBeLeafIvMul(abig, abig, [sym("var"), "a"], [sym("var"), "b"]);
+  const u1 = xaBeLeafIvUand(10344n, 248n);
+  const u2 = xaBeLeafIvUand(18446744073709551615n, 248n);
+  const srSrc = ("(air-module m (func f ((w val)) -> (val)" + " (block entry ((w val)) (= (wb i64) (l.val.bits w)) (= (c0 b1) (l.gt wb (i 0))) (br c0 b1 bad))" + " (block b1 () (= (c1 b1) (l.le wb (i 8000))) (br c1 b2 bad))" + " (block b2 () (= (s1 i64) (l.shl wb (i 1))) (= (s3 i64) (l.add s1 wb)) (= (fw val) (l.fix.word s3)) (ret fw))" + " (block bad () (ret w))))");
+  const srAn = xaBeLeafIvAnalyze(
+    xaBeLeafStFn(srSrc, ""),
+    mapPut(new Map(), "w", xaBeLeafIvSeed("tagged-61-signed"))
+  );
+  const srAv = xaBeLeafRwAv(srAn, "b2", [sym("var"), "s3"]);
+  const gSrc = ("(air-module m (func f ((w val) (d val)) -> (val)" + " (block entry ((w val) (d val)) (= (ww i64) (l.val.bits w)) (= (dw i64) (l.val.bits d))" + "  (= (c0 b1) (l.ge ww (i 8))) (br c0 b1 bad))" + " (block b1 () (= (c1 b1) (l.le ww (i 8000))) (br c1 b2 bad))" + " (block b2 () (= (c2 b1) (l.ge dw (i 8))) (br c2 b3 bad))" + " (block b3 () (= (c3 b1) (l.le dw (i 64))) (br c3 b4 bad))" + " (block b4 () (= (z0 val) (l.fix.word (i 0))) (jump lh z0 z0))" + " (block lh ((i val) (rb val)) (= (iw i64) (l.val.bits i)) (= (cl b1) (l.lt iw dw)) (br cl body done))" + " (block body () (= (rw i64) (l.val.bits rb)) (= (rn i64) (l.add rw ww)) (= (rb1 val) (l.fix.word rn))" + "  (= (in i64) (l.add iw (i 8))) (= (i1 val) (l.fix.word in)) (jump lh i1 rb1))" + " (block done () (ret rb)) (block bad () (ret w))))");
+  const gAn = xaBeLeafIvAnalyze(
+    xaBeLeafStFn(gSrc, ""),
+    mapPut(mapPut(new Map(), "w", xaBeLeafIvSeed("tagged-61-signed")), "d", xaBeLeafIvSeed("tagged-61-signed"))
+  );
+  const gAv = xaBeLeafRwAv(gAn, "body", [sym("var"), "rb"]);
+  return [
+    ["w4e-iv-mul-4corner-lo", xaBeLeafIvLo(m1), -50n],
+    ["w4e-iv-mul-4corner-hi", xaBeLeafIvHi(m1), 100n],
+    ["w4e-iv-mul-overflow-top", xaBeLeafIvHi(mbig), xaBeLeafIvSmax()],
+    ["w4e-iv-uand-struct-hdr", u1, 104n],
+    ["w4e-iv-uand-u64max", u2, 248n],
+    ["w4e-iv-sr-lin-3x-lo", xaBeLeafIvLo(srAv), 24n],
+    ["w4e-iv-sr-lin-3x-hi", xaBeLeafIvHi(srAv), 24000n],
+    ["w4e-iv-rule-g-inv-val-lo", xaBeLeafIvLo(gAv), 0n],
+    ["w4e-iv-rule-g-inv-val-hi", al_bool((xaBeLeafIvHi(gAv) <= 64000n)), true]
+  ];
+}
+
+/**
+ * Wave 4E AIR rewrite unit and adversarial tests: R3-eq ret-select, R7b nested select, R5s struct/pair SRA, R8nc
+ * profitability, and R9g guarded division W2 injection.
+ */
+export function xaBeLeafStcW4eRwCases(): unknown {
+  const r5sOk = ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" + " (block entry ((x val))" + "  (= (s val) (h.const (sym __struct_demo/pair2)))" + "  (= (p ptr) (l.alloc (i 40) (i 10344)))" + "  (l.store (type i64) p (i 8) (i 3))" + "  (l.store (type val) p (i 16) s)" + "  (l.store (type val) p (i 24) x)" + "  (l.store (type val) p (i 32) x)" + "  (= (b val) (l.tag p (i 5)))" + "  (= (h i64) (l.load (type i64) b (i -5)))" + "  (= (hm i64) (l.and h (i 248)))" + "  (= (hc b1) (l.eq hm (i 104)))" + "  (br hc ok err))" + " (block ok () (= (v val) (l.load (type val) b (i 19))) (ret v))" + " (block err () (trap (sym type)))))");
+  const r5sEsc = ("(air-module m (func f ((x val) (dst val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" + " (block entry ((x val) (dst val))" + "  (= (p ptr) (l.alloc (i 24) (i 6152)))" + "  (l.store (type val) p (i 8) x)" + "  (l.store (type val) p (i 16) dst)" + "  (= (b val) (l.tag p (i 1)))" + "  (= (r val) (call.rt (sym rt_b_cons) b dst))" + "  (ret r))))");
+  const r9gSrc = ("(air-module m (func f ((a val) (b val)) -> (val) (attrs (effects trap div noreturn))" + " (block entry ((a val) (b val))" + "  (= (aw i64) (l.val.bits a)) (= (bw i64) (l.val.bits b))" + "  (= (au i64) (l.sar aw (i 3))) (= (bu i64) (l.sar bw (i 3)))" + "  (= (q i64) (l.sdiv au bu))" + "  (= (qs i64) (l.shl q (i 3))) (= (rv val) (l.fix.word qs)) (ret rv))))");
+  const r8ncStub = ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))" + " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.lt w (i 0))) (br c e1 b1))" + " (block e1 () (= (v1 val) (h.const (i -1))) (jump jn v1))" + " (block b1 () (= (c2 b1) (l.gt w (i 80))) (br c2 e2 slow))" + " (block e2 () (= (v2 val) (h.const (i -2))) (jump jn v2))" + " (block slow () (= (s val) (call.rt (sym rt_ffi_read_str) x x) (cap ffi)) (ret s))" + " (block jn ((rv val)) (ret rv))))");
+  const r8ncGood = ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))" + " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.le w (i 80))) (br c fast slow))" + " (block fast () (= (r val) (l.fix.word w)) (ret r))" + " (block slow () (= (s val) (call.rt (sym rt_ffi_read_str) x x) (cap ffi)) (ret s))))");
+  const r7bNest = ("(air-module m (func f ((a val) (b val)) -> (val)" + " (block entry ((a val) (b val))" + "  (= (aw i64) (l.val.bits a)) (= (bw i64) (l.val.bits b))" + "  (= (c1 b1) (l.eq aw (i 8))) (= (c2 b1) (l.eq bw (i 8)))" + "  (= (vt val) (h.const t)) (= (vn val) (h.const nil))" + "  (= (s1 val) (l.select c1 vt vn)) (= (w1 i64) (l.val.bits s1))" + "  (= (s2 i64) (l.select c2 w1 (i 7)))" + "  (= (c3 b1) (l.ne s2 (i 7)))" + "  (= (r i64) (l.select c3 (i 8) (i 0))) (= (rv val) (l.fix.word r)) (ret rv))))");
+  const r7bSib = ("(air-module m (func f ((x val)) -> (val)" + " (block entry ((x val)) (= (xw i64) (l.val.bits x))" + "  (= (c b1) (l.eq xw (i 8))) (= (d b1) (l.eq xw (i 16)))" + "  (= (vt val) (h.const t)) (= (vn val) (h.const nil))" + "  (= (sel val) (l.select c vt vn)) (= (sw i64) (l.val.bits sel))" + "  (= (sib i64) (l.select d (i 15) (i 7)))" + "  (= (out i64) (l.select c sw sib)) (= (test b1) (l.ne out (i 7)))" + "  (= (rv val) (l.select test vt vn)) (ret rv))))");
+  const r7bSibRw = xaBeLeafRwR7b(xaBeLeafRwOfFnEx(xaBeLeafStFn(r7bSib, ""), [cons("x", "i64")], "bool", new Map()));
+  const r7bSibShr = ("(air-module m (func f ((x val)) -> (val)" + " (block entry ((x val)) (= (xw i64) (l.val.bits x))" + "  (= (c b1) (l.eq xw (i 8))) (= (d b1) (l.eq xw (i 16)))" + "  (= (vt val) (h.const t)) (= (vn val) (h.const nil))" + "  (= (sel val) (l.select c vt vn)) (= (sw i64) (l.val.bits sel))" + "  (= (sib i64) (l.select d (i 15) (i 7)))" + "  (= (ext b1) (l.eq sib (i 15)))" + "  (= (out i64) (l.select c sw sib)) (= (test b1) (l.ne out (i 7)))" + "  (= (rv val) (l.select test vt vn)) (ret rv))))");
+  const r7bSibShrRef = xaBeLeafRwOfFnEx(xaBeLeafStFn(r7bSibShr, ""), [cons("x", "i64")], "bool", new Map());
+  const r5sBadHdr = ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" + " (block entry ((x val)) (= (p ptr) (l.alloc (i 24) (i 6160)))" + "  (l.store (type val) p (i 8) x) (l.store (type val) p (i 16) x)" + "  (= (b val) (l.tag p (i 5))) (= (v val) (l.load (type val) b (i 3))) (ret v))))");
+  const r5uRef = xaBeLeafRwOfFnEx(
+    xaBeLeafStFn(
+      ("(air-module m (func f ((a val) (b val)) -> (val)" + " (block entry ((a val) (b val))" + "  (= (neg val) (h.const -4611686018427387904))" + "  (= (pos val) (h.const 18446744073709551615))" + "  (jump jn neg))" + " (block jn ((p val)) (ret p))))"),
+      ""
+    ),
+    [cons("a", "i64"), cons("b", "i64")],
+    "i64",
+    new Map()
+  );
+  const r5uCm = mapPut(mapPut(new Map(), "a", sym("s")), "b", sym("u"));
+  const ivMixF = xaBeLeafStFn(
+    ("(air-module m (func f ((side b1) (d i64)) -> (i64)" + " (block entry ((side b1) (d i64)) (jump h (i 0) (i 0)))" + " (block h ((i i64) (q i64)) (= (c b1) (l.lt i (i 4))) (br c body done))" + " (block body () (br side a b))" + " (block a () (= (i1 i64) (l.add i (i 1))) (= (q1 i64) (l.add q d)) (jump h i1 q1))" + " (block b () (= (d2 i64) (l.and i (i 1))) (= (i2 i64) (l.add i (i 1))) (= (q2 i64) (l.add q d2)) (jump h i2 q2))" + " (block done () (ret q))))"),
+    ""
+  );
+  const ivMixCfg = xaBeLeafIvCfg(ivMixF);
+  const ivMixRpo = xaBeLeafIvRpo(ivMixCfg);
+  const ivMixIdom = xaBeLeafIvIdom(ivMixCfg, ivMixRpo, xaBeLeafIvRpoPos(ivMixRpo, 0n, new Map()));
+  const ivMixLoops = xaBeLeafIvLoops(ivMixCfg, ivMixRpo, ivMixIdom, new Map());
+  const ivMixGs = ((ivMixLoops.get(((ivMixCfg.get("bidx") ?? null).get("h") ?? null)) ?? null).get("g") ?? null);
+  const ivMixPs = tail(nth(2n, head(ivMixGs)));
+  return [
+    ["w4e-r5s-struct-sra-ok", pairp(xaBeLeafStUnify(r5sOk, [cons("x", "i64")], "i64")), true],
+    [
+      "w4e-r5s-escaping-alloc-declines",
+      xaBeLeafStUnify(r5sEsc, [cons("x", "i64"), cons("dst", "i64")], "i64"),
+      null
+    ],
+    [
+      "w4e-r5s-bad-hdr-declines",
+      xaBeLeafRwR5s(
+        xaBeLeafRwOfFnEx(xaBeLeafStFn(r5sBadHdr, ""), [cons("x", "i64")], "i64", new Map()),
+        "p"
+      ),
+      sym("fail")
+    ],
+    [
+      "w4e-r9g-unwitnessed-sdiv-ok",
+      pairp(xaBeLeafStUnify(r9gSrc, [cons("a", "i64"), cons("b", "i64")], "i64")),
+      true
+    ],
+    ["w4e-r8nc-neg-phi-stub-declines", xaBeLeafStUnify(r8ncStub, [cons("x", "i64")], "i64"), null],
+    ["w4e-r8nc-good-fastpath-ok", pairp(xaBeLeafStUnify(r8ncGood, [cons("x", "i64")], "i64")), true],
+    [
+      "w4e-r7b-nested-select-ok",
+      pairp(xaBeLeafStUnify(r7bNest, [cons("a", "i64"), cons("b", "i64")], "i64")),
+      true
+    ],
+    [
+      "w4e-r7b-sib-sel-rewrites-arms-to-01",
+      xaAirInstArgs(xaBeLeafRwDinst(r7bSibRw, "sib")),
+      [[sym("var"), "d"], [sym("imm-i"), 1n], [sym("imm-i"), 0n]]
+    ],
+    [
+      "w4e-r7b-sib-multiuse-declines",
+      xaBeLeafRwBoolSelOpP(r7bSibShrRef, ["sel"], [sym("var"), "sib"], "sw"),
+      null
+    ],
+    [
+      "w4e-r5u64a-jpreds-s-into-u-declines",
+      xaBeLeafRwR5u64aJpredsOkP(
+        r5uRef,
+        [["entry", sym("jump"), [[sym("var"), "a"]]]],
+        new Map(),
+        r5uCm,
+        sym("u")
+      ),
+      null
+    ],
+    [
+      "w4e-r5u64a-jpreds-u-into-s-declines",
+      xaBeLeafRwR5u64aJpredsOkP(
+        r5uRef,
+        [["entry", sym("jump"), [[sym("var"), "b"]]]],
+        new Map(),
+        r5uCm,
+        sym("s")
+      ),
+      null
+    ],
+    [
+      "w4e-r5u64a-jpreds-neg-bigint-into-u-declines",
+      xaBeLeafRwR5u64aJpredsOkP(
+        r5uRef,
+        [["entry", sym("jump"), [[sym("var"), "neg"]]]],
+        new Map(),
+        r5uCm,
+        sym("u")
+      ),
+      null
+    ],
+    [
+      "w4e-r5u64a-jpreds-uconst-into-s-declines",
+      xaBeLeafRwR5u64aJpredsOkP(
+        r5uRef,
+        [["entry", sym("jump"), [[sym("var"), "pos"]]]],
+        new Map(),
+        r5uCm,
+        sym("s")
+      ),
+      null
+    ],
+    [
+      "w4e-r5u64a-jpreds-same-sort-ok",
+      xaBeLeafRwR5u64aJpredsOkP(
+        r5uRef,
+        [["entry", sym("jump"), [[sym("var"), "b"]]]],
+        new Map(),
+        r5uCm,
+        sym("u")
+      ),
+      true
+    ],
+    [
+      "w4e-iv-ruleg-mixed-latch-distinct-ids",
+      al_bool((!(head(nth(0n, ivMixPs)) === head(nth(1n, ivMixPs))))),
+      true
+    ]
+  ];
+}
+
+/**
+ * Wave 4E MIR verifier unit and adversarial tests: coinductive loop-invariant wwalk/zwalk, private spill-slot wwalk,
+ * rax dividend-load exemption in b1, peephole-inverted `je` fallthrough in sdiv-ex, op 142 private immediate spill,
+ * and 16B leaf fast-entry alignment.
+ */
+export function xaBeLeafStcW4eMirCases(): unknown {
+  const wits = [["d1", sym("w2")]];
+  const witsS = [cons("d1", cons(sym("w2"), true))];
+  const loopOk = [
+    [0n, ".L0"],
+    [28n, 12n, 12n],
+    [5n, "e", ".Lb"],
+    [0n, ".Lh"],
+    [1n, 11n, 12n],
+    [4n, 0n, -1n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615n), cons(sym("gpr"), 12n)]],
+    [5n, "ne", ".Lh"],
+    [21n],
+    [0n, ".Lb"],
+    [21n]
+  ];
+  const loopBad = [
+    [0n, ".L0"],
+    [28n, 12n, 12n],
+    [5n, "e", ".Lb"],
+    [0n, ".Lh"],
+    [1n, 11n, 12n],
+    [4n, 0n, -1n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615n), cons(sym("gpr"), 12n)]],
+    [12n, 12n, 1n],
+    [28n, 8n, 8n],
+    [5n, "ne", ".Lh"],
+    [21n],
+    [0n, ".Lb"],
+    [21n]
+  ];
+  const raxOk = [
+    [0n, ".L0"],
+    [28n, 0n, 0n],
+    [5n, "e", ".Lb"],
+    [1n, 11n, 0n],
+    [4n, 0n, -1n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615n), cons(sym("gpr"), 0n)]],
+    [21n],
+    [0n, ".Lb"],
+    [21n]
+  ];
+  const jeOk = [
+    [0n, ".L0"],
+    [28n, 8n, 8n],
+    [5n, "e", ".Lb"],
+    [1n, 0n, 7n],
+    [1n, 2n, 8n],
+    [1n, 11n, 2n],
+    [10n, 2n, -1n],
+    [5n, "ne", ".Lok"],
+    [4n, 2n, -9223372036854775808n],
+    [22n, 0n, 2n],
+    [5n, "e", ".Lovf"],
+    [0n, ".Lok"],
+    [52n],
+    [66n, 11n, [sym("xa-div"), "d1", cons(sym("gpr"), 0n), cons(sym("gpr"), 2n)]],
+    [21n],
+    [0n, ".Lovf"],
+    [21n],
+    [0n, ".Lb"],
+    [21n]
+  ];
+  const jeBad = [
+    [0n, ".L0"],
+    [28n, 8n, 8n],
+    [5n, "e", ".Lb"],
+    [1n, 0n, 7n],
+    [1n, 2n, 8n],
+    [1n, 11n, 2n],
+    [10n, 2n, -1n],
+    [5n, "ne", ".Lok"],
+    [4n, 2n, 0n],
+    [22n, 0n, 2n],
+    [5n, "e", ".Lovf"],
+    [0n, ".Lok"],
+    [52n],
+    [66n, 11n, [sym("xa-div"), "d1", cons(sym("gpr"), 0n), cons(sym("gpr"), 2n)]],
+    [21n],
+    [0n, ".Lovf"],
+    [21n],
+    [0n, ".Lb"],
+    [21n]
+  ];
+  const spOk = [
+    [0n, ".L0"],
+    [28n, 7n, 7n],
+    [5n, "e", ".Lb"],
+    [3n, 5n, -16n, 7n],
+    [2n, 11n, 5n, -16n],
+    [4n, 0n, 10n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "d1", cons(sym("imm"), 10n), cons(sym("mem"), -16n)]],
+    [21n],
+    [0n, ".Lb"],
+    [21n]
+  ];
+  const spBad = [
+    [0n, ".L0"],
+    [28n, 7n, 7n],
+    [5n, "e", ".Lb"],
+    [3n, 5n, -16n, 7n],
+    [142n, 5n, -16n, 0n],
+    [2n, 11n, 5n, -16n],
+    [4n, 0n, 10n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "d1", cons(sym("imm"), 10n), cons(sym("mem"), -16n)]],
+    [21n],
+    [0n, ".Lb"],
+    [21n]
+  ];
+  const mo = [null, -48n, -8n, null];
+  return [
+    ["w4e-mir-loop-inv-wwalk-ok", xaBeX64LeafDivOkP(loopOk, wits, null), true],
+    ["w4e-mir-loop-mutated-wwalk-rejects", xaBeX64LeafDivOkP(loopBad, wits, null), null],
+    ["w4e-mir-rax-divisor-b1-ok", xaBeX64LeafDivOkP(raxOk, wits, null), true],
+    ["w4e-mir-sdiv-je-fallthrough-ok", xaBeX64LeafDivOkP(jeOk, wits, null), true],
+    ["w4e-mir-sdiv-je-wrong-imm-rejects", xaBeX64LeafDivOkP(jeBad, wits, null), null],
+    ["w4e-mir-spill-slot-wwalk-ok", xaBeX64LeafDivOkP(spOk, wits, null), true],
+    ["w4e-mir-spill-slot-clobbered-rejects", xaBeX64LeafDivOkP(spBad, wits, null), null],
+    ["w4e-mir-op142-priv-spill-ok", xaBeX64LeafSpillP([142n, 5n, -40n, 800n], mo), true],
+    ["w4e-mir-op142-pos-slot-rejects", xaBeX64LeafSpillP([142n, 5n, 16n, 800n], mo), null],
+    ["w4e-mir-op142-pre-ok", xaBeX64LeafPreInsExP([142n, 5n, -40n, 800n], -48n, -8n), true],
+    [
+      "w4e-mir-op142-remap-ok",
+      xaBeX64LeafRemapSpills([[142n, 5n, -40n, 800n]], -16n, null),
+      [[142n, 5n, -56n, 800n]]
+    ],
+    [
+      "w4e-mir-zwalk-sar-loop-ok",
+      xaBeX64LeafDivOkP(
+        [
+          [0n, ".L0"],
+          [28n, 7n, 7n],
+          [5n, "e", ".Lb"],
+          [0n, ".Lh"],
+          [1n, 11n, 7n],
+          [36n, 11n, 3n],
+          [4n, 0n, -1n],
+          [163n, 2n, 2n],
+          [65n, 11n, [sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615n), cons(sym("gpr"), 11n)]],
+          [11n, 7n, 16n],
+          [5n, "ne", ".Lh"],
+          [21n],
+          [0n, ".Lb"],
+          [21n]
+        ],
+        witsS,
+        [7n]
+      ),
+      true
+    ],
+    [
+      "w4e-mir-zwalk-sar-loop-unaligned-rejects",
+      xaBeX64LeafDivOkP(
+        [
+          [0n, ".L0"],
+          [28n, 7n, 7n],
+          [5n, "e", ".Lb"],
+          [0n, ".Lh"],
+          [1n, 11n, 7n],
+          [36n, 11n, 3n],
+          [4n, 0n, -1n],
+          [163n, 2n, 2n],
+          [65n, 11n, [sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615n), cons(sym("gpr"), 11n)]],
+          [11n, 7n, 1n],
+          [5n, "ne", ".Lh"],
+          [21n],
+          [0n, ".Lb"],
+          [21n]
+        ],
+        witsS,
+        [7n]
+      ),
+      null
+    ],
+    [
+      "w4e-a64-slot-partial-overlap-detected",
+      xaBeA64LeafSlotWrittenP([sym("stur-x"), 0n, 29n, -20n], -16n),
+      true
+    ],
+    [
+      "w4e-a64-slot-disjoint-not-written",
+      xaBeA64LeafSlotWrittenP([sym("stur-x"), 0n, 29n, -24n], -16n),
+      null
+    ]
+  ];
+}
+
 /** Part C self-test entry: "OK <n>" or raises. */
 export function xaBeLeafPartcSelftest(): unknown {
   return ("OK " + al_str(xaBeLeafStLoop(
@@ -4330,7 +4700,16 @@ export function xaBeLeafPartcSelftest(): unknown {
                                           xaBeLeafStcW4dIvCases(),
                                           xaAppendFast(
                                             xaBeLeafStcW4dR2IvCases(),
-                                            xaAppendFast(xaBeLeafStcW4dR2RwCases(), xaBeLeafStcW4dSelRpCases())
+                                            xaAppendFast(
+                                              xaBeLeafStcW4dR2RwCases(),
+                                              xaAppendFast(
+                                                xaBeLeafStcW4dSelRpCases(),
+                                                xaAppendFast(
+                                                  xaBeLeafStcW4eIvCases(),
+                                                  xaAppendFast(xaBeLeafStcW4eRwCases(), xaBeLeafStcW4eMirCases())
+                                                )
+                                              )
+                                            )
                                           )
                                         )
                                       )

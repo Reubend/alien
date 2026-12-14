@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 90 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1660,7 +1660,43 @@ function xaBeA64LeafNzBcondP(testIns, cc, takenP, cur) {
  * `movz`/`movn` + `movk` chain or an `orr` bitmask with xzr; copy links only), never a zero test. W2: every path must
  * reach a zero or ordered nonzero test whose nonzero edge leads to the division (`cbz`/`cbnz`, `tbz`/`tbnz` bit 63,
  * or reaching `cmp-i`/`cmn-i`/`cmp-r xzr`/`ccmp-i` chain + `bcond`, with straight-line copy alias), never a constant.
+ * True when AArch64 instruction ins writes private frame slot `[x29 + off]` (or an unknown x29/sp store).
  */
+function xaBeA64LeafSlotWrittenP(ins, off) {
+  const op = head(ins);
+  return (
+    al_truthy(xaBeX64LeafInP(
+      op,
+      [
+        sym("stur-x"),
+        sym("stur-w"),
+        sym("stur-h"),
+        sym("stur-b"),
+        sym("stur-d"),
+        sym("stur-s"),
+        sym("str-x"),
+        sym("str-w"),
+        sym("str-h"),
+        sym("str-b"),
+        sym("str-d"),
+        sym("str-s"),
+        sym("stp-off")
+      ]
+    ))
+      ? (
+        (
+          al_equal(nth(2n, ins), 29n) &&
+          (
+            numberp(nth(3n, ins)) &&
+            (al_bool((nth(3n, ins) < al_wrap((off + 8n)))) && al_bool((off < al_wrap((nth(3n, ins) + 8n)))))
+          )
+        ) ||
+        al_bool((!(al_truthy(xaBeX64LeafInP(op, [sym("stur-x"), sym("stur-d")])))))
+      )
+      : null
+  );
+}
+
 function xaBeA64LeafWwalk(code, preds, p, cur, sarP, w, zin, seen, fuel) {
   if (((p < 0n) || (fuel <= 0n))) {
     return null;
@@ -1669,12 +1705,25 @@ function xaBeA64LeafWwalk(code, preds, p, cur, sarP, w, zin, seen, fuel) {
     const op = head(ins);
     if (al_eq(op, sym("lbl"))) {
       const l = nth(1n, ins);
-      if ((seen.has(l) ||
-        (p === 0n) ||
-        ((!preds.has(l)) && (xaBeLeafMirFallPred(code, p, "aarch64") < 0n)))) {
+      const prev = (seen.has(l) ? (seen.get(l) ?? null) : null);
+      const st = cons(cur, sarP);
+      if (al_truthy(member(st, prev))) {
+        return true;
+      } else if (((p === 0n) || ((!preds.has(l)) && (xaBeLeafMirFallPred(code, p, "aarch64") < 0n)))) {
         return null;
       } else {
-        return xaBeA64LeafWpreds(code, preds, (preds.has(l) ? (preds.get(l) ?? null) : null), xaBeLeafMirFallPred(code, p, "aarch64"), cur, sarP, w, zin, mapPut(seen, l, true), al_wrap((fuel - 1n)));
+        return xaBeA64LeafWpreds(code, preds, (preds.has(l) ? (preds.get(l) ?? null) : null), xaBeLeafMirFallPred(code, p, "aarch64"), cur, sarP, w, zin, mapPut(seen, l, cons(st, prev)), al_wrap((fuel - 1n)));
+      }
+    } else if ((cur < 0n)) {
+      if ((al_eq(op, sym("stur-x")) &&
+        al_equal(nth(2n, ins), 29n) &&
+        al_equal(nth(3n, ins), cur) &&
+        al_truthy(xaBeA64LeafGprP(nth(1n, ins))))) {
+        return xaBeA64LeafWwalk(code, preds, al_wrap((p - 1n)), nth(1n, ins), sarP, w, zin, seen, al_wrap((fuel - 1n)));
+      } else if (al_truthy(xaBeA64LeafSlotWrittenP(ins, cur))) {
+        return null;
+      } else {
+        return xaBeA64LeafWwalk(code, preds, al_wrap((p - 1n)), cur, sarP, w, zin, seen, al_wrap((fuel - 1n)));
       }
     } else if ((al_truthy(xaBeLeafW2P(w)) &&
       al_eq(op, sym("cbz")) &&
@@ -1695,6 +1744,11 @@ function xaBeA64LeafWwalk(code, preds, p, cur, sarP, w, zin, seen, fuel) {
       return xaBeA64LeafWwalk(code, preds, al_wrap((p - 1n)), cur, sarP, w, zin, seen, al_wrap((fuel - 1n)));
     } else if ((al_eq(op, sym("mov-rr")) && al_truthy(xaBeA64LeafGprP(nth(2n, ins))))) {
       return xaBeA64LeafWwalk(code, preds, al_wrap((p - 1n)), nth(2n, ins), sarP, w, zin, seen, al_wrap((fuel - 1n)));
+    } else if ((al_eq(op, sym("ldur-x")) &&
+      al_equal(nth(2n, ins), 29n) &&
+      numberp(nth(3n, ins)) &&
+      (nth(3n, ins) < 0n))) {
+      return xaBeA64LeafWwalk(code, preds, al_wrap((p - 1n)), nth(3n, ins), sarP, w, zin, seen, al_wrap((fuel - 1n)));
     } else if ((al_eq(op, sym("sbfm")) &&
       al_equal(nth(3n, ins), 3n) &&
       al_equal(nth(4n, ins), 63n) &&
@@ -1728,17 +1782,21 @@ function xaBeA64LeafWpreds(code, preds, js, fp, cur, sarP, w, zin, seen, fuel) {
   } else {
     const j = head(js);
     const b = al_vec_ref(code, j);
-    const rf = (al_eq(head(b), sym("bcond")) ? xaBeA64LeafReachNzcvAny(code, j) : null);
+    const rf = (((cur >= 0n) && al_eq(head(b), sym("bcond"))) ? xaBeA64LeafReachNzcvAny(code, j) : null);
     const ti = (al_truthy(rf) ? tail(rf) : null);
     return (
-      al_truthy(((al_truthy(xaBeLeafW2P(w)) &&
+      al_truthy((((cur >= 0n) &&
+        al_truthy(xaBeLeafW2P(w)) &&
         al_eq(head(b), sym("cbnz")) &&
-        al_truthy(xaBeA64LeafSameValP(code, al_wrap((j - 1n)), nth(1n, b), cur))) ? true : ((al_truthy(xaBeLeafW2P(w)) &&
+        al_truthy(xaBeA64LeafSameValP(code, al_wrap((j - 1n)), nth(1n, b), cur))) ? true : (((cur >= 0n) &&
+        al_truthy(xaBeLeafW2P(w)) &&
         al_eq(head(b), sym("tbnz")) &&
         al_equal(nth(2n, b), 63n) &&
-        al_truthy(xaBeA64LeafSameValP(code, al_wrap((j - 1n)), nth(1n, b), cur))) ? true : ((al_truthy(xaBeLeafW2P(w)) &&
+        al_truthy(xaBeA64LeafSameValP(code, al_wrap((j - 1n)), nth(1n, b), cur))) ? true : (((cur >= 0n) &&
+        al_truthy(xaBeLeafW2P(w)) &&
         al_eq(head(b), sym("bcond")) &&
-        al_truthy(xaBeA64LeafNzAtP(code, j, nth(1n, b), true, cur, 8n))) ? true : ((al_eq(head(b), sym("cbz")) && al_equal(nth(1n, b), cur)) ? null : ((al_eq(head(b), sym("bcond")) &&
+        al_truthy(xaBeA64LeafNzAtP(code, j, nth(1n, b), true, cur, 8n))) ? true : (((cur >= 0n) && al_eq(head(b), sym("cbz")) && al_equal(nth(1n, b), cur)) ? null : (((cur >= 0n) &&
+        al_eq(head(b), sym("bcond")) &&
         al_equal(nth(1n, b), "eq") &&
         ((ti === null) ||
           al_eq(head(ti), sym("ccmp-i")) ||
@@ -1767,15 +1825,16 @@ function xaBeA64LeafZwalk(code, preds, p, r, zin, seen, fuel) {
     const op = head(ins);
     if (al_eq(op, sym("lbl"))) {
       const l = nth(1n, ins);
+      const prev = (seen.has(l) ? (seen.get(l) ?? null) : null);
       const fp = xaBeLeafMirFallPred(code, p, "aarch64");
-      if (seen.has(l)) {
-        return null;
+      if (al_truthy(member(r, prev))) {
+        return true;
       } else if ((p === 0n)) {
         return ((!preds.has(l)) ? xaBeX64LeafInP(r, zin) : null);
       } else if (((!preds.has(l)) && (fp < 0n))) {
         return null;
       } else {
-        return xaBeA64LeafZpreds(code, preds, (preds.has(l) ? (preds.get(l) ?? null) : null), fp, r, zin, mapPut(seen, l, true), al_wrap((fuel - 1n)));
+        return xaBeA64LeafZpreds(code, preds, (preds.has(l) ? (preds.get(l) ?? null) : null), fp, r, zin, mapPut(seen, l, cons(r, prev)), al_wrap((fuel - 1n)));
       }
     } else if ((!(al_truthy(xaBeA64LeafWritesP(ins, r))))) {
       return xaBeA64LeafZwalk(code, preds, al_wrap((p - 1n)), r, zin, seen, al_wrap((fuel - 1n)));

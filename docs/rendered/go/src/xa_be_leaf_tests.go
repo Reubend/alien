@@ -1814,7 +1814,7 @@ func xaBeLeafStLiveAdds(i any, n any, acc any) any {
 func xaBeLeafStSizeCases() any {
 	c96 := xaBeLeafStChain(96, 0)
 	f193 := xaBeLeafStFn(xaBeLeafStChainSrc(193, 0), "")
-	f513 := xaBeLeafStFn(xaBeLeafStChainSrc(513, 0), "")
+	f769 := xaBeLeafStFn(xaBeLeafStChainSrc(769, 0), "")
 	mdStrMod := alTail(xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"))
 	mdStrFn := alHead(xaAirModFuncs(mdStrMod))
 	mdStrMd := xaBeLeafModDataPack(xaAirModData(mdStrMod))
@@ -1840,9 +1840,10 @@ func xaBeLeafStSizeCases() any {
 			(mapp(mref) && (xaListLen(alGet(mref, "order")) == 1) && (alLen(alGet(mref, "pc")) == 0)),
 			true,
 		},
-		[]any{"w4c-cap-pre-513-blocks-declines", xaBeLeafStChain(513, 0), nil},
-		[]any{"w4c-cap-pre-2560-insts-dce-accepted", pairp(xaBeLeafStChain(2, 2559)), true},
-		[]any{"w4c-cap-pre-2561-insts-declines", xaBeLeafStChain(2, 2560), nil},
+		[]any{"w4e-cap-pre-768-blocks-collapses-accepted", pairp(xaBeLeafStChain(768, 0)), true},
+		[]any{"w4e-cap-pre-769-blocks-declines", xaBeLeafStChain(769, 0), nil},
+		[]any{"w4e-cap-pre-4096-insts-dce-accepted", pairp(xaBeLeafStChain(2, 4095)), true},
+		[]any{"w4e-cap-pre-4097-insts-declines", xaBeLeafStChain(2, 4096), nil},
 		[]any{
 			"w4d-cap-post-191-live-blocks-accepted",
 			pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(95), []any{alCons("x", "i64")}, "i64")),
@@ -1874,10 +1875,10 @@ func xaBeLeafStSizeCases() any {
 			nil,
 		},
 		[]any{"r2-cap-size-ok-193-blocks", xaBeLeafUbSizeOkP(f193), nil},
-		[]any{"w4c-cap-pre-size-ok-513-blocks", xaBeLeafUbPreSizeOkP(f513), nil},
+		[]any{"w4e-cap-pre-size-ok-769-blocks", xaBeLeafUbPreSizeOkP(f769), nil},
 		[]any{
 			"r2-cap-validator-rejects-oversize-fn-pre",
-			func() any { if pairp(c96) { return xaBeLeafUbVerifyFn(f513, nth(1, c96), []any{alCons("x", "i64")}, "i64", nth(2, c96)) }; return alSym("no-clone") }(),
+			func() any { if pairp(c96) { return xaBeLeafUbVerifyFn(f769, nth(1, c96), []any{alCons("x", "i64")}, "i64", nth(2, c96)) }; return alSym("no-clone") }(),
 			nil,
 		},
 		[]any{

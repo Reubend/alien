@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 153 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 155 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_peep_al_get/2, xa_be_x64_peep_al_has_copy_p/2, xa_be_x64_peep_al_del_copy_loop/4, xa_be_x64_peep_al_del_copy/3, xa_be_x64_peep_al_has_and_p/2, xa_be_x64_peep_al_del_and_loop/3, xa_be_x64_peep_al_del_and/3, xa_be_x64_peep_al_has_slot_reg_p/2, xa_be_x64_peep_al_del_slot_reg_loop/3, xa_be_x64_peep_al_del_slot_reg/3, xa_be_x64_peep_al_has_slot_off_p/2, xa_be_x64_peep_al_del_slot_off_loop/3, xa_be_x64_peep_al_del_slot_off/3, xa_be_x64_peep_al_del_slot_overlap/4, xa_be_x64_peep_skip_unref_lbls/2, xa_be_x64_peep_local_lbl_p/1, xa_be_x64_peep_label_info_r2/7, xa_be_x64_peep_def_lbl_span/4, xa_be_x64_peep_label_info_ex/5, xa_be_x64_peep_label_info/3, xa_be_x64_peep_copy_root/3, xa_be_x64_peep_subst_ins/2, xa_be_x64_peep_base_flags_on_def/2, xa_be_x64_peep_flags_on_def/2, xa_be_x64_peep_const_set/3, xa_be_x64_peep_static_jcc/3, xa_be_x64_peep_branch_consts/3, xa_be_x64_peep_trim_dead_cmp/3, xa_be_x64_peep_skip_dead_to_lbl/1, xa_be_x64_peep_flag_sink_p/1, xa_be_x64_peep_flag_transp_p/1, xa_be_x64_peep_flags_dead_next_p/3, xa_be_x64_peep_leading_lbl_p/2, xa_be_x64_peep_overwrites_gpr_p/2, xa_be_x64_peep_trim_acc_lbl/2, xa_be_x64_peep_single_gpr_def_p/1, xa_be_x64_peep_logic_op_p/1, xa_be_x64_peep_addsub_op_p/1, xa_be_x64_peep_fold_lea_load/2, xa_be_x64_peep_fold_lea_copy/2, xa_be_x64_peep_al_isect/3, xa_be_x64_peep_copy_isect/3, xa_be_x64_peep_cfg_bm/1, xa_be_x64_peep_record_edge_ex/6, xa_be_x64_peep_record_edge/4, xa_be_x64_peep_al_has_const_p/2, xa_be_x64_peep_al_del_const_loop/3, xa_be_x64_peep_al_del_const/3, xa_be_x64_peep_rt_sv_p/1, xa_be_x64_peep_fold_leasib_load/2, xa_be_x64_peep_run_ex/12, xa_be_x64_peep_run_ex_tail/14, xa_be_x64_fold_trunc_imm/2, xa_be_x64_peep_arm_145/13, xa_be_x64_peep_arm_189/13, xa_be_x64_peep_run_ex_tail_b/14, xa_be_x64_peep_arm_0/13, xa_be_x64_peep_arm_1/13, xa_be_x64_peep_arm_2/13, xa_be_x64_peep_arm_5/13, xa_be_x64_peep_arm_14/13, xa_be_x64_sw_parse_leaf_cfg/4, xa_be_x64_sw_parse_leaf_cfg_ir/4, xa_be_x64_sw_emit_leaf_cfg/4, xa_be_x64_pp_try_r2_ex3/8, xa_be_x64_pp_try_r2_ex2/6, xa_be_x64_pp_try_r2_ex/5, xa_be_x64_pp_try_r2/4, xa_be_x64_pp_r2_flags_dead_lt_p/3, xa_be_x64_pp_r2_dead_sr_p/5, xa_be_x64_pp_r2_loop_ex3/9, xa_be_x64_pp_r2_loop_ex2/7, xa_be_x64_pp_r2_loop_ex/6, xa_be_x64_pp_r2_loop/4, xa_be_x64_lv_fold_cmov_bool/8, xa_be_x64_lv_fold_bt_mask/8, xa_be_x64_pp_r2_pass_ex4/4, xa_be_x64_pp_r2_pass_ex3/3, xa_be_x64_pp_r2_pass_ex/2, xa_be_x64_pp_r2_pass/1]).
 
@@ -1493,6 +1493,46 @@ xa_be_x64_peep_feeds_fx_guard_p(D, Xs, Fuel) ->
 %% Forward streaming x86-64 peephole with constant-reg propagation (`const-m`), copy propagation (including
 %% exact intersection across forward-only local CFG edges via `back-m`/`edge-cm`), redundant cmp/test/mov/reload/store
 %% elimination, 3-op mov+add/lea+add -> lea/lea-sib, lea-sib+load -> SIB load, lea-rip+mov-rm -> mov-rrip, and branch cleanup.
+%% True when `r11` was just loaded from a positive caller-stack slot `[rbp + >=16]` within the last `steps` emitted ops
+%% AND the private spill slot `[rbp + off]` has >= 2 loads in `rem` (so the store stays alive and `r11` must stay dead
+%% after the store for Wave 4A-3 spilled-home verification, while single-use slots still promote cleanly to `r11`).
+% local
+xa_be_x64_peep_slot_multi_load_p(Xs, Off, Cnt) ->
+    case (Cnt >= 2) of
+        true -> true;
+        false -> case (Xs =:= nil orelse Xs =:= []) of
+            true -> nil;
+            false -> X = al_car(Xs),
+            Op = al_car(X),
+            case ((Op =:= 2) andalso (al_nth(2, X) =:= 5) andalso (al_nth(3, X) =:= Off)) of
+                true -> xa_be_x64_peep_slot_multi_load_p(al_cdr(Xs), Off, al_wrap((Cnt + 1)));
+                false -> xa_be_x64_peep_slot_multi_load_p(al_cdr(Xs), Off, Cnt)
+            end
+        end
+    end.
+
+% local
+xa_be_x64_peep_stk_r11_p(Xs, Steps, Rem, Off) ->
+    case ((Xs =:= nil orelse Xs =:= []) orelse (Steps =< 0)) of
+        true -> nil;
+        false -> X = al_car(Xs),
+        Op = al_car(X),
+        case (Op =:= 50) of
+            true -> xa_be_x64_peep_stk_r11_p(al_cdr(Xs), Steps, Rem, Off);
+            false -> case (((Op =:= 2) orelse (Op =:= 38) orelse (Op =:= 135)) andalso
+                (al_nth(1, X) =:= 11) andalso
+                (al_nth(2, X) =:= 5) andalso
+                is_number(al_nth(3, X)) andalso
+                (al_nth(3, X) >= 16)) of
+                true -> xa_be_x64_peep_slot_multi_load_p(Rem, Off, 0);
+                false -> case ((Op =:= 0) orelse (Op =:= 5) orelse (Op =:= 6) orelse (Op =:= 7) orelse (Op =:= 8)) of
+                    true -> nil;
+                    false -> xa_be_x64_peep_stk_r11_p(al_cdr(Xs), al_wrap((Steps - 1)), Rem, Off)
+                end
+            end
+        end
+    end.
+
 xa_be_x64_peep_run_ex(Xs, RefM, SafeSlotMin, HasJtblP, CopyM, AndM, SlotM, ConstM, LastFlags, BackM, EdgeCm, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> lists:reverse(Acc);
@@ -1653,7 +1693,7 @@ xa_be_x64_peep_run_ex_tail(Ins, Op, R1, RefM, SafeSlotMin, HasJtblP, CopyM, AndM
                             true -> nil;
                             false -> xa_be_x64_peep_al_del_slot_overlap(Off, 8, SlotM, nil)
                         end,
-                        Sm1 = case (R =:= 5) of
+                        Sm1 = case ((R =:= 5) orelse ((R =:= 11) andalso al_truthy(xa_be_x64_peep_stk_r11_p(Acc, 6, R1, Off)))) of
                             true -> Sm0;
                             false -> al_cons(al_cons(Off, R), Sm0)
                         end,

@@ -2482,7 +2482,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_be_leaf_st_size_cases() {
   const auto c96 = xa_be_leaf_st_chain(int64_t{96}, int64_t{0});
   const auto f193 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{193}, int64_t{0}), "");
-  const auto f513 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{513}, int64_t{0}), "");
+  const auto f769 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{769}, int64_t{0}), "");
   const auto md_str_mod = al_tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"));
   const auto md_str_fn = al_head(xa_air_mod_funcs(md_str_mod));
   const auto md_str_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(md_str_mod));
@@ -2515,18 +2515,23 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       true
     ),
     al_list(
-      "w4c-cap-pre-513-blocks-declines",
-      xa_be_leaf_st_chain(int64_t{513}, int64_t{0}),
-      nullptr
-    ),
-    al_list(
-      "w4c-cap-pre-2560-insts-dce-accepted",
-      al_is_pair(xa_be_leaf_st_chain(int64_t{2}, int64_t{2559})),
+      "w4e-cap-pre-768-blocks-collapses-accepted",
+      al_is_pair(xa_be_leaf_st_chain(int64_t{768}, int64_t{0})),
       true
     ),
     al_list(
-      "w4c-cap-pre-2561-insts-declines",
-      xa_be_leaf_st_chain(int64_t{2}, int64_t{2560}),
+      "w4e-cap-pre-769-blocks-declines",
+      xa_be_leaf_st_chain(int64_t{769}, int64_t{0}),
+      nullptr
+    ),
+    al_list(
+      "w4e-cap-pre-4096-insts-dce-accepted",
+      al_is_pair(xa_be_leaf_st_chain(int64_t{2}, int64_t{4095})),
+      true
+    ),
+    al_list(
+      "w4e-cap-pre-4097-insts-declines",
+      xa_be_leaf_st_chain(int64_t{2}, int64_t{4096}),
       nullptr
     ),
     al_list(
@@ -2576,13 +2581,13 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       nullptr
     ),
     al_list("r2-cap-size-ok-193-blocks", xa_be_leaf_ub_size_ok_p(f193), nullptr),
-    al_list("w4c-cap-pre-size-ok-513-blocks", xa_be_leaf_ub_pre_size_ok_p(f513), nullptr),
+    al_list("w4e-cap-pre-size-ok-769-blocks", xa_be_leaf_ub_pre_size_ok_p(f769), nullptr),
     al_list(
       "r2-cap-validator-rejects-oversize-fn-pre",
       [&]() -> AlVal {
         if (al_is_pair(c96)) {
           return xa_be_leaf_ub_verify_fn(
-            f513,
+            f769,
             al_nth(int64_t{1}, c96),
             sexp(al_cons("x", "i64")),
             "i64",

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 155 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1651,6 +1651,49 @@ func xaBeX64PeepFeedsFxGuardP(d int64, xs any, fuel int64) any {
 // Forward streaming x86-64 peephole with constant-reg propagation (`const-m`), copy propagation (including
 // exact intersection across forward-only local CFG edges via `back-m`/`edge-cm`), redundant cmp/test/mov/reload/store
 // elimination, 3-op mov+add/lea+add -> lea/lea-sib, lea-sib+load -> SIB load, lea-rip+mov-rm -> mov-rrip, and branch cleanup.
+// True when `r11` was just loaded from a positive caller-stack slot `[rbp + >=16]` within the last `steps` emitted ops
+// AND the private spill slot `[rbp + off]` has >= 2 loads in `rem` (so the store stays alive and `r11` must stay dead
+// after the store for Wave 4A-3 spilled-home verification, while single-use slots still promote cleanly to `r11`).
+// local
+func xaBeX64PeepSlotMultiLoadP(xs any, off any, cnt any) any {
+	if (cnt >= 2) {
+		return true
+	} else if (xs == nil) {
+		return nil
+	} else {
+		x := alHead(xs)
+		op := alHead(x)
+		if ((op == 2) && alEqual(nth(2, x), 5) && alEqual(nth(3, x), off)) {
+			return xaBeX64PeepSlotMultiLoadP(alTail(xs), off, alWrap((cnt + 1)))
+		} else {
+			return xaBeX64PeepSlotMultiLoadP(alTail(xs), off, cnt)
+		}
+	}
+}
+
+// local
+func xaBeX64PeepStkR11P(xs any, steps any, rem any, off any) any {
+	if ((xs == nil) || (steps <= 0)) {
+		return nil
+	} else {
+		x := alHead(xs)
+		op := alHead(x)
+		if (op == 50) {
+			return xaBeX64PeepStkR11P(alTail(xs), steps, rem, off)
+		} else if (((op == 2) || (op == 38) || (op == 135)) &&
+			alEqual(nth(1, x), 11) &&
+			alEqual(nth(2, x), 5) &&
+			numberp(nth(3, x)) &&
+			(nth(3, x) >= 16)) {
+			return xaBeX64PeepSlotMultiLoadP(rem, off, 0)
+		} else if ((op == 0) || (op == 5) || (op == 6) || (op == 7) || (op == 8)) {
+			return nil
+		} else {
+			return xaBeX64PeepStkR11P(alTail(xs), alWrap((steps - 1)), rem, off)
+		}
+	}
+}
+
 func xaBeX64PeepRunEx(xs any, refM any, safeSlotMin any, hasJtblP any, copyM any, andM any, slotM any, constM any, lastFlags any, backM any, edgeCm any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
@@ -1806,7 +1849,7 @@ func xaBeX64PeepRunExTail(ins any, op any, r1 any, refM any, safeSlotMin any, ha
 				)
 			} else {
 				sm0 := func() any { if (slotM == nil) { return nil }; return xaBeX64PeepAlDelSlotOverlap(off, 8, slotM, nil) }()
-				sm1 := func() any { if (r == 5) { return sm0 }; return alCons(alCons(off, r), sm0) }()
+				sm1 := func() any { if ((r == 5) || ((r == 11) && alTruthy(xaBeX64PeepStkR11P(acc, 6, r1, off)))) { return sm0 }; return alCons(alCons(off, r), sm0) }()
 				return xaBeX64PeepRunEx(
 					r1,
 					refM,

@@ -646,6 +646,12 @@ pub fn xa_be_x64_leaf_mir_regs(ins: Val, lm: Val, rmask: Val, win64_p: Val, mo: 
     } else if al_truthy(&(xa_be_x64_leaf_spill_p(ins, mo))) {
         if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 3]))) {
             xa_be_x64_leaf_rbits(ins, (if (op == 2) { vec![1] } else { vec![3] }), rmask, 0)
+        } else if (op == 142) {
+            if numberp(nth(3, ins)) {
+                0
+            } else {
+                -1
+            }
         } else if al_truthy(&(xa_be_x64_leaf_xmms_ok_p(ins, (if (op == 95) { vec![1] } else { vec![3] }), win64_p))) {
             0
         } else {
@@ -759,15 +765,15 @@ pub fn xa_be_x64_leaf_mir_regs(ins: Val, lm: Val, rmask: Val, win64_p: Val, mo: 
 }
 
 /// True when ins is a private RA spill or reload in the clone's own frame: `mov r, [rbp+off]` (2), `mov [rbp+off], r`
-/// (3), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned negative slot of the RA spill
-/// range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
+/// (3), `mov qword [rbp+off], imm32` (142), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned
+/// negative slot of the RA spill range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
 pub fn xa_be_x64_leaf_spill_p(ins: Val, mo: Val) -> Val {
     if vecp(mo) {
         if pairp(ins) {
             {
                 let op = head(ins);
-                let base = (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 95]))) { nth(2, ins) } else { (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96]))) { nth(1, ins) } else { -1 }) });
-                let off = (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 95]))) { nth(3, ins) } else { (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96]))) { nth(2, ins) } else { None }) });
+                let base = (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 95]))) { nth(2, ins) } else { (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96, 142]))) { nth(1, ins) } else { -1 }) });
+                let off = (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 95]))) { nth(3, ins) } else { (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96, 142]))) { nth(2, ins) } else { None }) });
                 (
                     (base == 5) &&
                     (
@@ -1082,7 +1088,7 @@ pub fn xa_be_x64_leaf_remap_spills(xs: Val, delta: Val, acc: Val) -> Val {
             (if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 95]))) &&
                 (nth(2, ins) == 5) &&
                 numberp(nth(3, ins)) &&
-                (nth(3, ins) < 0)) { vec![op, nth(1, ins), 5, al_wrap((nth(3, ins) + delta))] } else { (if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96]))) &&
+                (nth(3, ins) < 0)) { vec![op, nth(1, ins), 5, al_wrap((nth(3, ins) + delta))] } else { (if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96, 142]))) &&
                 (nth(1, ins) == 5) &&
                 numberp(nth(2, ins)) &&
                 (nth(2, ins) < 0)) { vec![op, 5, al_wrap((nth(2, ins) + delta)), nth(3, ins)] } else { ins }) }),
@@ -1101,7 +1107,7 @@ pub fn xa_be_x64_leaf_min_neg_rbp(xs: Val, mn: Val) -> Val {
         let off = (if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 95]))) &&
             (nth(2, ins) == 5) &&
             numberp(nth(3, ins)) &&
-            (nth(3, ins) < 0)) { nth(3, ins) } else { (if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96]))) &&
+            (nth(3, ins) < 0)) { nth(3, ins) } else { (if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96, 142]))) &&
             (nth(1, ins) == 5) &&
             numberp(nth(2, ins)) &&
             (nth(2, ins) < 0)) { nth(2, ins) } else { 0 }) });
@@ -1122,7 +1128,7 @@ pub fn xa_be_x64_leaf_uses_rbp_off_p(xs: Val, off: Val) -> Val {
             } else {
                 None
             },
-            || if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96]))) {
+            || if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96, 142]))) {
                 ((nth(1, ins) == 5) && (nth(2, ins) == off))
             } else {
                 None
@@ -2732,7 +2738,7 @@ pub fn xa_be_x64_leaf_emit_tramp3(c_sym: Val, alien_fn: Val, params: Val, ret_ty
         xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err)
     };
     let g0 = {
-        let __th_1 = vec![vec![0, c_sym]];
+        let __th_1 = vec![vec![0, c_sym], vec![51]];
         cons(vec![16, 11, "rt_lib_init_state"], __th_1)
     };
     let ga = if (!stk_cls.is_none()) {
@@ -2755,7 +2761,10 @@ pub fn xa_be_x64_leaf_emit_tramp3(c_sym: Val, alien_fn: Val, params: Val, ret_ty
     };
     let g2 = (if al_truthy(&(raw_p)) { g1 } else { (if (!stk_cls.is_none()) { xa_be_x64_leaf_tag_cls(stk_cls, tags, win64_p, g1) } else { xa_be_x64_leaf_tag_args_td(eps, 0, 0, 0, win64_p, g1) }) });
     if (head(slow0) == vec![0, c_sym]) {
-        xa_rev_prepend(g2, xa_append_fast(cl[1], cons(vec![51], cons(vec![0, l_slow], tail(slow0)))))
+        xa_rev_prepend(
+            g2,
+            cons(vec![51], xa_append_fast(cl[1], cons(vec![51], cons(vec![0, l_slow], tail(slow0)))))
+        )
     } else {
         panic!("{}", concat("xa-be-x64-leaf-emit-tramp3: general trampoline must start at its C symbol: ", c_sym));
     }

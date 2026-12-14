@@ -619,6 +619,14 @@
 ;; `movz`/`movn` + `movk` chain or an `orr` bitmask with xzr; copy links only), never a zero test. W2: every path must
 ;; reach a zero or ordered nonzero test whose nonzero edge leads to the division (`cbz`/`cbnz`, `tbz`/`tbnz` bit 63,
 ;; or reaching `cmp-i`/`cmn-i`/`cmp-r xzr`/`ccmp-i` chain + `bcond`, with straight-line copy alias), never a constant.
+;; True when AArch64 instruction ins writes private frame slot `[x29 + off]` (or an unknown x29/sp store).
+(def xa-be-a64-leaf-slot-written-p (ins off)
+  (let ((op (car ins)))
+    (and (xa-be-x64-leaf-in-p op '(stur-x stur-w stur-h stur-b stur-d stur-s str-x str-w str-h str-b str-d str-s stp-off))
+         (or (and (equal (nth 2 ins) 29) (numberp (nth 3 ins))
+                  (fx< (nth 3 ins) (fx+ off 8)) (fx< off (fx+ (nth 3 ins) 8)))
+             (not (xa-be-x64-leaf-in-p op '(stur-x stur-d)))))))
+
 (def xa-be-a64-leaf-wwalk (code preds p cur sar-p w zin seen fuel)
   (cond
     ((or (fx< p 0) (fx<= fuel 0)) nil)
@@ -626,10 +634,18 @@
      (let* ((ins (vec-ref code p)) (op (car ins)))
        (cond
          ((eq op 'lbl)
-          (let ((l (nth 1 ins)))
-            (if (or (has seen l) (fx= p 0) (and (not (has preds l)) (fx< (xa-be-leaf-mir-fall-pred code p "aarch64") 0))) nil
-              (xa-be-a64-leaf-wpreds code preds (if (has preds l) (get preds l) nil) (xa-be-leaf-mir-fall-pred code p "aarch64")
-                cur sar-p w zin (put seen l t) (fx- fuel 1)))))
+          (let* ((l (nth 1 ins)) (prev (if (has seen l) (get seen l) nil)) (st (cons cur sar-p)))
+            (cond
+              ((member st prev) t)
+              ((or (fx= p 0) (and (not (has preds l)) (fx< (xa-be-leaf-mir-fall-pred code p "aarch64") 0))) nil)
+              (t (xa-be-a64-leaf-wpreds code preds (if (has preds l) (get preds l) nil) (xa-be-leaf-mir-fall-pred code p "aarch64")
+                   cur sar-p w zin (put seen l (cons st prev)) (fx- fuel 1))))))
+         ((fx< cur 0)
+          (cond
+            ((and (eq op 'stur-x) (equal (nth 2 ins) 29) (equal (nth 3 ins) cur) (xa-be-a64-leaf-gpr-p (nth 1 ins)))
+             (xa-be-a64-leaf-wwalk code preds (fx- p 1) (nth 1 ins) sar-p w zin seen (fx- fuel 1)))
+            ((xa-be-a64-leaf-slot-written-p ins cur) nil)
+            (t (xa-be-a64-leaf-wwalk code preds (fx- p 1) cur sar-p w zin seen (fx- fuel 1)))))
          ((and (xa-be-leaf-w2-p w) (eq op 'cbz) (xa-be-a64-leaf-same-val-p code (fx- p 1) (nth 1 ins) cur)) t)
          ((and (xa-be-leaf-w2-p w) (eq op 'tbz) (equal (nth 2 ins) 63) (xa-be-a64-leaf-same-val-p code (fx- p 1) (nth 1 ins) cur)) t)
          ((and (xa-be-leaf-w2-p w) (eq op 'bcond) (xa-be-a64-leaf-nz-at-p code p (nth 1 ins) nil cur 8)) t)
@@ -637,6 +653,8 @@
          ((not (xa-be-a64-leaf-writes-p ins cur)) (xa-be-a64-leaf-wwalk code preds (fx- p 1) cur sar-p w zin seen (fx- fuel 1)))
          ((and (eq op 'mov-rr) (xa-be-a64-leaf-gpr-p (nth 2 ins)))
           (xa-be-a64-leaf-wwalk code preds (fx- p 1) (nth 2 ins) sar-p w zin seen (fx- fuel 1)))
+         ((and (eq op 'ldur-x) (equal (nth 2 ins) 29) (numberp (nth 3 ins)) (fx< (nth 3 ins) 0))
+          (xa-be-a64-leaf-wwalk code preds (fx- p 1) (nth 3 ins) sar-p w zin seen (fx- fuel 1)))
          ((and (eq op 'sbfm) (equal (nth 3 ins) 3) (equal (nth 4 ins) 63) (not sar-p) (xa-be-leaf-sar-ok-p w) (xa-be-a64-leaf-gpr-p (nth 2 ins))
                (xa-be-a64-leaf-zwalk code preds (fx- p 1) (nth 2 ins) zin (map) 256))
           (xa-be-a64-leaf-wwalk code preds (fx- p 1) (nth 2 ins) t w zin seen (fx- fuel 1)))
@@ -652,14 +670,14 @@
     ((null js) (if (fx>= fp 0) (xa-be-a64-leaf-wwalk code preds fp cur sar-p w zin seen fuel) t))
     (t
      (let* ((j (car js)) (b (vec-ref code j))
-            (rf (if (eq (car b) 'bcond) (xa-be-a64-leaf-reach-nzcv-any code j) nil))
+            (rf (if (and (fx>= cur 0) (eq (car b) 'bcond)) (xa-be-a64-leaf-reach-nzcv-any code j) nil))
             (ti (if rf (cdr rf) nil)))
        (and (cond
-              ((and (xa-be-leaf-w2-p w) (eq (car b) 'cbnz) (xa-be-a64-leaf-same-val-p code (fx- j 1) (nth 1 b) cur)) t)
-              ((and (xa-be-leaf-w2-p w) (eq (car b) 'tbnz) (equal (nth 2 b) 63) (xa-be-a64-leaf-same-val-p code (fx- j 1) (nth 1 b) cur)) t)
-              ((and (xa-be-leaf-w2-p w) (eq (car b) 'bcond) (xa-be-a64-leaf-nz-at-p code j (nth 1 b) t cur 8)) t)
-              ((and (eq (car b) 'cbz) (equal (nth 1 b) cur)) nil)
-              ((and (eq (car b) 'bcond) (equal (nth 1 b) "eq")
+              ((and (fx>= cur 0) (xa-be-leaf-w2-p w) (eq (car b) 'cbnz) (xa-be-a64-leaf-same-val-p code (fx- j 1) (nth 1 b) cur)) t)
+              ((and (fx>= cur 0) (xa-be-leaf-w2-p w) (eq (car b) 'tbnz) (equal (nth 2 b) 63) (xa-be-a64-leaf-same-val-p code (fx- j 1) (nth 1 b) cur)) t)
+              ((and (fx>= cur 0) (xa-be-leaf-w2-p w) (eq (car b) 'bcond) (xa-be-a64-leaf-nz-at-p code j (nth 1 b) t cur 8)) t)
+              ((and (fx>= cur 0) (eq (car b) 'cbz) (equal (nth 1 b) cur)) nil)
+              ((and (fx>= cur 0) (eq (car b) 'bcond) (equal (nth 1 b) "eq")
                     (or (null ti) (eq (car ti) 'ccmp-i) (equal ti (list 'cmp-i cur 0)) (equal ti (list 'cmp-r cur 31)) (equal ti (list 'cmp-r 31 cur)))) nil)
               (t (xa-be-a64-leaf-wwalk code preds (fx- j 1) cur sar-p w zin seen fuel)))
             (xa-be-a64-leaf-wpreds code preds (cdr js) fp cur sar-p w zin seen fuel))))))
@@ -677,12 +695,12 @@
      (let* ((ins (vec-ref code p)) (op (car ins)))
        (cond
          ((eq op 'lbl)
-          (let ((l (nth 1 ins)) (fp (xa-be-leaf-mir-fall-pred code p "aarch64")))
+          (let* ((l (nth 1 ins)) (prev (if (has seen l) (get seen l) nil)) (fp (xa-be-leaf-mir-fall-pred code p "aarch64")))
             (cond
-              ((has seen l) nil)
+              ((member r prev) t)
               ((fx= p 0) (and (not (has preds l)) (xa-be-x64-leaf-in-p r zin)))
               ((and (not (has preds l)) (fx< fp 0)) nil)
-              (t (xa-be-a64-leaf-zpreds code preds (if (has preds l) (get preds l) nil) fp r zin (put seen l t) (fx- fuel 1))))))
+              (t (xa-be-a64-leaf-zpreds code preds (if (has preds l) (get preds l) nil) fp r zin (put seen l (cons r prev)) (fx- fuel 1))))))
          ((not (xa-be-a64-leaf-writes-p ins r)) (xa-be-a64-leaf-zwalk code preds (fx- p 1) r zin seen (fx- fuel 1)))
          ((not (equal (nth 1 ins) r)) nil)
          (t (xa-be-a64-leaf-zdef code preds p ins op r zin seen (fx- fuel 1) (fxshr fuel 1))))))))

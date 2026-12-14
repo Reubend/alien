@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 95 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 97 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -488,7 +488,7 @@ func xaBeX64LeafPreInsExP(ins any, frameLo any, frameHi any) any {
 						),
 						func() any {
 							return alAnd(
-								alEqual(alHead(ins), 3),
+								xaBeX64LeafInP(alHead(ins), []any{3, 142}),
 								func() any {
 									return alAnd(
 										alEqual(nth(1, ins), 5),
@@ -1921,7 +1921,8 @@ func xaBeLeafX64StkAt(code any, i any, stkDesc any, flo any, fhi any, win64P any
 			(((op == 2) && (!(alTruthy(xaBeLeafX64FpSpP(nth(1, ins)))))) ||
 				((op == 3) && (!(alTruthy(xaBeLeafX64FpSpP(nth(3, ins)))))) ||
 				(op == 95) ||
-				(op == 96))) {
+				(op == 96) ||
+				(op == 142))) {
 			return 0
 		} else {
 			return alSym("bad")
@@ -2677,9 +2678,11 @@ func xaBeX64LeafWwalk(code any, lbls any, preds any, p any, cur any, sarP any, w
 		op := func() any { if pairp(ins) { return alHead(ins) }; return nil }()
 		if alEqual(op, 0) {
 			l := nth(1, ins)
-			if (alHas(seen, l) ||
-				(p == 0) ||
-				((!(alHas(preds, l))) && (xaBeLeafMirFallPred(code, p, "x86-64") < 0))) {
+			prev := func() any { if alHas(seen, l) { return alGet(seen, l) }; return nil }()
+			st := alCons(cur, sarP)
+			if alTruthy(member(st, prev)) {
+				return true
+			} else if ((p == 0) || ((!(alHas(preds, l))) && (xaBeLeafMirFallPred(code, p, "x86-64") < 0))) {
 				return nil
 			} else {
 				return xaBeX64LeafWpreds(
@@ -2692,7 +2695,41 @@ func xaBeX64LeafWwalk(code any, lbls any, preds any, p any, cur any, sarP any, w
 					sarP,
 					w,
 					zin,
-					alPut(seen, l, true),
+					alPut(seen, l, alCons(st, prev)),
+					alWrap((fuel - 1)),
+				)
+			}
+		} else if (cur < 0) {
+			if (alEqual(op, 3) &&
+				alEqual(nth(1, ins), 5) &&
+				alEqual(nth(2, ins), cur) &&
+				numberp(nth(3, ins)) &&
+				(nth(3, ins) >= 0)) {
+				return xaBeX64LeafWwalk(
+					code,
+					lbls,
+					preds,
+					alWrap((p - 1)),
+					nth(3, ins),
+					sarP,
+					w,
+					zin,
+					seen,
+					alWrap((fuel - 1)),
+				)
+			} else if alTruthy(xaBeX64LeafSlotWrittenP(ins, cur)) {
+				return nil
+			} else {
+				return xaBeX64LeafWwalk(
+					code,
+					lbls,
+					preds,
+					alWrap((p - 1)),
+					cur,
+					sarP,
+					w,
+					zin,
+					seen,
 					alWrap((fuel - 1)),
 				)
 			}
@@ -2733,6 +2770,19 @@ func xaBeX64LeafWwalk(code any, lbls any, preds any, p any, cur any, sarP any, w
 				preds,
 				alWrap((p - 1)),
 				nth(2, ins),
+				sarP,
+				w,
+				zin,
+				seen,
+				alWrap((fuel - 1)),
+			)
+		} else if (alEqual(op, 2) && alEqual(nth(2, ins), 5) && numberp(nth(3, ins)) && (nth(3, ins) < 0)) {
+			return xaBeX64LeafWwalk(
+				code,
+				lbls,
+				preds,
+				alWrap((p - 1)),
+				nth(3, ins),
 				sarP,
 				w,
 				zin,
@@ -2782,17 +2832,19 @@ func xaBeX64LeafWpreds(code any, lbls any, preds any, js any, fp any, cur any, s
 	} else {
 		j := alHead(js)
 		b := alVecRef(code, j)
-		rf := func() any { if alTruthy(xaBeX64LeafInP(alHead(b), []any{5, 6})) { return xaBeX64LeafReachFlagAny(code, j) }; return nil }()
+		rf := func() any { if ((cur >= 0) && alTruthy(xaBeX64LeafInP(alHead(b), []any{5, 6}))) { return xaBeX64LeafReachFlagAny(code, j) }; return nil }()
 		ti := func() any { if alTruthy(rf) { return alTail(rf) }; return nil }()
 		return alAnd(
 			func() any {
-				if (alTruthy(xaBeLeafW2P(w)) &&
+				if ((cur >= 0) &&
+					alTruthy(xaBeLeafW2P(w)) &&
 					alTruthy(xaBeX64LeafInP(alHead(b), []any{5, 6})) &&
 					alTruthy(xaBeX64LeafNzAtP(code, j, nth(1, b), true, cur))) {
 					return true
 				} else {
 					return alAnd(
-						(!(alTruthy(xaBeX64LeafInP(alHead(b), []any{5, 6})) &&
+						(!((cur >= 0) &&
+							alTruthy(xaBeX64LeafInP(alHead(b), []any{5, 6})) &&
 							alEqual(nth(1, b), "e") &&
 							((ti == nil) || alTruthy(xaBeX64LeafZeroTestP(ti, cur))))),
 						func() any {
@@ -2823,9 +2875,10 @@ func xaBeX64LeafZwalk(code any, preds any, p any, r any, zin any, seen any, fuel
 		op := func() any { if pairp(ins) { return alHead(ins) }; return nil }()
 		if alEqual(op, 0) {
 			l := nth(1, ins)
+			prev := func() any { if alHas(seen, l) { return alGet(seen, l) }; return nil }()
 			fp := xaBeLeafMirFallPred(code, p, "x86-64")
-			if alHas(seen, l) {
-				return nil
+			if alTruthy(member(r, prev)) {
+				return true
 			} else if (p == 0) {
 				return alAnd((!(alHas(preds, l))), func() any { return xaBeX64LeafInP(r, zin) })
 			} else if ((!(alHas(preds, l))) && (fp < 0)) {
@@ -2838,9 +2891,19 @@ func xaBeX64LeafZwalk(code any, preds any, p any, r any, zin any, seen any, fuel
 					fp,
 					r,
 					zin,
-					alPut(seen, l, true),
+					alPut(seen, l, alCons(r, prev)),
 					alWrap((fuel - 1)),
 				)
+			}
+		} else if (r < 0) {
+			if (alEqual(op, 3) && alEqual(nth(1, ins), 5) && alEqual(nth(2, ins), r) && numberp(nth(3, ins))) {
+				return xaBeX64LeafZwalk(code, preds, alWrap((p - 1)), nth(3, ins), zin, seen, alWrap((fuel - 1)))
+			} else if (alEqual(op, 142) && alEqual(nth(1, ins), 5) && alEqual(nth(2, ins), r) && numberp(nth(3, ins))) {
+				return (alMod(alTail(xaBeLeafIvWord(nth(3, ins))), 8) == 0)
+			} else if alTruthy(xaBeX64LeafSlotWrittenP(ins, r)) {
+				return nil
+			} else {
+				return xaBeX64LeafZwalk(code, preds, alWrap((p - 1)), r, zin, seen, alWrap((fuel - 1)))
 			}
 		} else if (!(alTruthy(xaBeX64LeafWritesP(ins, r)))) {
 			return xaBeX64LeafZwalk(code, preds, alWrap((p - 1)), r, zin, seen, alWrap((fuel - 1)))
@@ -2896,6 +2959,8 @@ func xaBeX64LeafZdef(code any, preds any, q any, ins any, op any, r any, zin any
 	a := nth(2, ins)
 	if (op == 1) {
 		return xaBeX64LeafZwalk(code, preds, q, a, zin, seen, f1)
+	} else if ((op == 2) && alEqual(a, 5) && numberp(nth(3, ins)) && (nth(3, ins) < 0)) {
+		return xaBeX64LeafZwalk(code, preds, q, nth(3, ins), zin, seen, f1)
 	} else if (op == 4) {
 		return (numberp(a) && (alMod(alTail(xaBeLeafIvWord(a)), 8) == 0))
 	} else if (alTruthy(xaBeX64LeafInP(op, []any{27, 163})) && alEqual(a, r)) {
@@ -3184,36 +3249,86 @@ func xaBeX64LeafLocWrittenP(ins any, loc any) any {
 	}
 }
 
-// True when loc is rdx and index p is one of THIS division's own rdx clobbers ex (`(s . e)` records): a write with the
-// same shape at any other index (another division's, or an unrelated `mov rdx, INT64_MIN`) is never exempt.
+// True when loc is rdx (or rax for a `'rax` entry) and index p is one of THIS division's own clobbers ex:
+// `(s . e)` exempts rdx; `('rax s . e)` exempts ONLY this division's straight-line rax dividend load during divisor binding.
 func xaBeX64LeafDivClobberP(p any, loc any, ex any) any {
-	return alAnd(alEqual(loc, alCons(alSym("gpr"), 2)), func() any { return xaBeX64LeafExAtP(ex, p) })
-}
-
-func xaBeX64LeafExAtP(ex any, p any) any {
-	if (ex == nil) {
-		return nil
-	} else if (alHead(alHead(ex)) == p) {
-		return true
+	if alEqual(loc, alCons(alSym("gpr"), 2)) {
+		return xaBeX64LeafExAtP(ex, p, nil)
+	} else if alEqual(loc, alCons(alSym("gpr"), 0)) {
+		return xaBeX64LeafExAtP(ex, p, true)
 	} else {
-		return xaBeX64LeafExAtP(alTail(ex), p)
+		return nil
 	}
 }
 
-// True when loc is rdx and the point just after index p lies in the shadow of one of the division's own rdx clobbers ex
-// (the range [s, e], or the index map e), where rdx may hold the clobber's output rather than the AIR operand.
-func xaBeX64LeafRdxShadowP(p any, loc any, ex any) any {
-	return alAnd(alEqual(loc, alCons(alSym("gpr"), 2)), func() any { return xaBeX64LeafInShadowP(ex, p) })
-}
-
-func xaBeX64LeafInShadowP(ex any, p any) any {
-	e := func() any { if (ex == nil) { return nil }; return alTail(alHead(ex)) }()
+func xaBeX64LeafExAtP(ex any, p any, raxP any) any {
 	if (ex == nil) {
 		return nil
-	} else if alTruthy(func() any { if numberp(e) { return ((p >= alHead(alHead(ex))) && (p <= e)) }; return alHas(e, p) }()) {
-		return true
 	} else {
-		return xaBeX64LeafInShadowP(alTail(ex), p)
+		it := alHead(ex)
+		if alTruthy(func() any { if alTruthy(raxP) { return (alEq(alHead(it), alSym("rax")) && (alHead(alTail(it)) == p)) }; return (numberp(alHead(it)) && (alHead(it) == p)) }()) {
+			return true
+		} else {
+			return xaBeX64LeafExAtP(alTail(ex), p, raxP)
+		}
+	}
+}
+
+// True when loc is rdx (or rax for a `'rax` entry) and the point just after index p lies in the shadow of one of the
+// division's own clobbers ex, where that register may hold the clobber's output rather than the AIR operand.
+func xaBeX64LeafRdxShadowP(p any, loc any, ex any) any {
+	if alEqual(loc, alCons(alSym("gpr"), 2)) {
+		return xaBeX64LeafInShadowP(ex, p, nil)
+	} else if alEqual(loc, alCons(alSym("gpr"), 0)) {
+		return xaBeX64LeafInShadowP(ex, p, true)
+	} else {
+		return nil
+	}
+}
+
+func xaBeX64LeafInShadowP(ex any, p any, raxP any) any {
+	if (ex == nil) {
+		return nil
+	} else {
+		it := alHead(ex)
+		hit := func() any {
+			if alTruthy(raxP) {
+				return (alEq(alHead(it), alSym("rax")) && (p >= alHead(alTail(it))) && (p <= alTail(alTail(it))))
+			} else if (!numberp(alHead(it))) {
+				return nil
+			} else if numberp(alTail(it)) {
+				return ((p >= alHead(it)) && (p <= alTail(it)))
+			} else {
+				return alHas(alTail(it), p)
+			}
+		}()
+		if alTruthy(hit) {
+			return true
+		} else {
+			return xaBeX64LeafInShadowP(alTail(ex), p, raxP)
+		}
+	}
+}
+
+// Index of the nearest straight-line instruction before p loading rax (dividend setup immediately before `div`/`idiv`)
+// with zero intervening labels, branches, or other writes to rax, or -1.
+func xaBeX64LeafRaxLoad(code any, p any) any {
+	if (p < 0) {
+		return -1
+	} else if alTruthy(xaBeX64LeafInP(alHead(alVecRef(code, p)), []any{0, 5, 6, 7, 8})) {
+		return -1
+	} else if alTruthy(xaBeX64LeafWritesP(alVecRef(code, p), 0)) {
+		ins := alVecRef(code, p)
+		if (alEqual(alHead(ins), 4) ||
+			alEqual(alHead(ins), 1) ||
+			alEqual(alHead(ins), 2) ||
+			alTruthy(member(ins, []any{[]any{163, 0, 0}, []any{27, 0, 0}}))) {
+			return p
+		} else {
+			return -1
+		}
+	} else {
+		return xaBeX64LeafRaxLoad(code, alWrap((p - 1)))
 	}
 }
 
@@ -3292,7 +3407,18 @@ func xaBeX64LeafSdivEx(code any, lbls any, preds any, i any, rd any) any {
 	cq := alCons(alWrap((i - 1)), alWrap((i - 1)))
 	if (pairp(lab) && alEqual(alHead(lab), 0)) {
 		js := func() any { if alHas(preds, nth(1, lab)) { return alGet(preds, nth(1, lab)) }; return nil }()
-		g := func() any { if ((xaListLen(js) == 2) && (xaBeLeafMirFallPred(code, k, "x86-64") < 0)) { return xaBeX64LeafGuardPair(code, alHead(js), nth(1, js), rd) }; return nil }()
+		fp := xaBeLeafMirFallPred(code, k, "x86-64")
+		g := func() any {
+			if ((xaListLen(js) == 2) && (fp < 0)) {
+				return xaBeX64LeafGuardPair(code, alHead(js), nth(1, js), rd)
+			} else if ((xaListLen(js) == 1) &&
+				(fp == alWrap((k - 1))) &&
+				alTruthy(xaBeX64LeafGuardDivP(code, alHead(js), rd))) {
+				return xaBeX64LeafGuardMinCc(code, fp, "e")
+			} else {
+				return nil
+			}
+		}()
 		if (g == nil) {
 			return nil
 		} else if numberp(g) {
@@ -3364,14 +3490,18 @@ func xaBeX64LeafGuardDivP(code any, j any, rd any) any {
 	)
 }
 
-// The adjacent pair `cmp r_num, r_min; jne ok` at j - 1, j where r_num holds rax and r_min's reaching definition
-// is `mov r_min, INT64_MIN` at d with zero intervening writes (and so no label): d when r_min is rdx and no branch lies
-// between d and the `cmp`, t for another r_min, nil otherwise.
+// The adjacent pair `cmp r_num, r_min; jcc` at j - 1, j (`cc` = `"ne"` for taken edge into `ok`, `"e"` for fallthrough
+// into `ok`) where r_num holds rax and r_min's reaching definition is `mov r_min, INT64_MIN` at d with zero intervening
+// writes (and so no label): d when r_min is rdx and no branch lies between d and the `cmp`, t for another r_min, nil else.
 func xaBeX64LeafGuardMin(code any, j any) any {
+	return xaBeX64LeafGuardMinCc(code, j, "ne")
+}
+
+func xaBeX64LeafGuardMinCc(code any, j any, cc any) any {
 	b := alVecRef(code, j)
 	c := func() any { if (j > 0) { return alVecRef(code, alWrap((j - 1))) }; return nil }()
 	if (alEqual(alHead(b), 5) &&
-		alEqual(nth(1, b), "ne") &&
+		alEqual(nth(1, b), cc) &&
 		pairp(c) &&
 		alEqual(alHead(c), 22) &&
 		alTruthy(xaBeX64LeafSameValP(code, alWrap((j - 2)), nth(1, c), 0))) {
@@ -3518,6 +3648,8 @@ func xaBeX64LeafDivScan(code any, lbls any, preds any, i any, wits any, zin any,
 					return nil
 				}
 			}()
+			rk := func() any { if (pairp(ex) && alEqual(nth(3, tag), alCons(alSym("gpr"), 0))) { return xaBeX64LeafRaxLoad(code, alWrap((i - 1))) }; return -1 }()
+			ex1 := func() any { if (rk >= 0) { return alCons(alCons(alSym("rax"), alCons(rk, alWrap((i - 1)))), ex) }; return ex }()
 			return alAnd(
 				pairp(ex),
 				func() any {
@@ -3525,7 +3657,7 @@ func xaBeX64LeafDivScan(code any, lbls any, preds any, i any, wits any, zin any,
 						xaBeX64LeafBindP(code, preds, alWrap((i - 1)), 0, nth(2, tag), ex),
 						func() any {
 							return alAnd(
-								xaBeX64LeafBindP(code, preds, alWrap((i - 1)), rd, nth(3, tag), ex),
+								xaBeX64LeafBindP(code, preds, alWrap((i - 1)), rd, nth(3, tag), ex1),
 								func() any {
 									return alAnd(
 										xaBeX64LeafWwalk(code, lbls, preds, alWrap((i - 1)), rd, nil, w, zin, map[any]any{}, 512),

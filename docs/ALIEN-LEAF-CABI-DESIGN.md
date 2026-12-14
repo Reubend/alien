@@ -1971,6 +1971,48 @@ git diff --stat origin/main...HEAD
     fresh-process first-call `st2(buf, NULL, 3) == -77` NULL-pointer safety) across Linux x86-64 `gs:`, Linux x86-64 `--lib-tc=r15`, Android x86-64 `tc-r15`, freestanding AArch64
     under `qemu-aarch64`, and Win64 COFF `ms_abi` (`host_w4d_win64.c`).
 
+### 7.5 Wave 4E: Residual Zero-Alloc Unlocks, 64-Bit `u64` Div/Rem Fast-Path, & Leaf Fast-Entry Alignment (Landed)
+
+- **Interval-domain precision & generalized rule `(g)` (`src/xa_be_leaf_iv.aln`):**
+  - **Exact 4-corner `l.mul` (`xa-be-leaf-iv-mul`):** computes all four signed corner products (`lo*lo`, `lo*hi`, `hi*lo`, `hi*hi`) with exact BigInt arithmetic and checks signed
+    64-bit wrap freedom before collapsing to `[min, max]`, preserving tight bounds on variable-by-variable products such as `width * depth`.
+  - **Strength-reduced linear combinations (`xa-be-leaf-iv-sr-lin`):** recognizes `(l.add (l.shl x k) x)` and its commuted form on a common base `x` as exact `(2^k + 1) * x`
+    (for example `3 * width` and `5 * width`) without over-widening the sum of correlated operands.
+  - **Exact 64-bit bitwise AND folding (`xa-be-leaf-iv-uand`):** folds singleton 64-bit unsigned constants `(l.and c1 c2)` bit-exact in `[0, 2^64 - 1]`, enabling constant-folded
+    struct-header tag checks (`(10344 & 248) == 104`) after scalar replacement.
+  - **Generalized lockstep rule `(g)` (`xa-be-leaf-iv-gparams`, `xa-be-leaf-iv-closed-g`):** extends rule `(g)` to both `i64` and `val` lockstep parameters carrying either
+    loop-invariant `('var . k)` steps (such as `row_base += width`) or bounded non-negative latch-body `('latches . pairs)` increments (`acc += elem`), preserving checked
+    post-fixpoint containment across nested and single-level scan loops.
+- **Zero-alloc AIR-L rewrite unlocks (`src/xa_be_leaf_rw.aln`, `src/xa_be_leaf_rw2.aln`, `src/xa_be_leaf_rw3.aln`, `src/xa_be_leaf_unify.aln`, `+0` AIR opcodes):**
+  - **Fresh non-escaping immutable pair & struct SRA (`R5s`):** eliminates fresh non-escaping `l.alloc` of tag-1 cons pairs (`hdr = 6152`) and tag-5 immutable structs/ADTs
+    (`hdr & 248 == 104`) when every load is dominated by the initializing stores, forwarding field values, header word, interned symbol `l.eq`, and `nil` (`(l.eq w 7)`) checks
+    directly and deleting the dead `l.tag`/`l.store`/`l.alloc` chain once `xa-be-leaf-rw-closure-empty-p` holds.
+  - **Closed-network 64-bit unsigned `u64` & signed-bias `i64` arithmetic (`R5u64a`):** generalizes static BigInt lowering to closed networks of unsigned `U` (`[0, 2^64 - 1]`)
+    and signed-bias `S` (`[-2^63, 2^63 - 1]`) values flowing through `rt_div2`, `rt_sub2`, `rt_mul2`, `rt_add2`, and `rt_b_{lt,le,gt,ge,num_eq}` diamonds plus post-`R1bt`
+    straight-line calls. Lowers to native `l.udiv` (guarded by W2 `l.ne`/`l.gt 0`), `l.sub`, `l.umulh` + `l.mul` (guarded by `umulh == 0` and `>= 0` bailout), `l.add`,
+    `l.sub.ovf` (`-1` with overflow bailout), `l.u*`/`l.*` compares, and bounded `< fx` fixnum reboxing, verified by fresh replay (`xa-be-leaf-ub-eff-replay`).
+  - **Fixnum-constant equality `R3`-eq & multi-level `R7b` boolean select:** extends `R3` to fold fixnum-constant equality diamonds returning `(l.fix.word (l.shl (l.select ...) 3))`
+    in both `"jump"` and `"ret"` arms, and extends `R7b` to canonicalize multi-level nested `i64` `l.select` chains over `val-bool` words (`7`/`15`).
+  - **Single-predecessor phi elimination (`R10s`), guarded division W2 injection (`R9g`), & profitable late non-cold bailout (`R8nc`):** adds `R10s` (gated on `bigs`/`l.alloc`
+    presence) to collapse dead single-predecessor joins exposed by branch pruning, `R9g` to inject explicit W2 `(l.ne d 0)` bail guards before un-witnessed divisions at
+    `touched == false`, and `R8nc` to bail non-entry `touched == false` irreducible slow/error blocks (strictly preserving Theorem 2 `NON_PRE` on `l.load` and deferring fast
+    `l.alloc`/`R5u64a` blocks ahead of non-deferred slow arms), gated by `xa-be-leaf-ub-r8nc-profitable-p` (`hi(av) >= 0` on `ret (var v)`) so error-only negative-return stubs
+    never emit fake Tier-2 leaves. Pre-unbox admission caps rise to `768` blocks / `4096` insts (`R10m` owner-walk cap `1024`) while post-unbox clone caps remain `192` / `1536`.
+- **MIR division verifier upgrades, private spill admission, & 16-byte x86-64 leaf alignment (`src/xa_be_leaf_mir.aln`, `src/xa_be_leaf_a64.aln`, `src/xa_be_leaf_frame.aln`, `src/xa_be_x64_opts_a.aln`, `src/xa_be_x64_peep.aln`):**
+  - Extends `xa-be-x64-leaf-wwalk`/`zwalk` and `xa-be-a64-leaf-wwalk`/`zwalk` with private spill-slot `(cur < 0)` tracking and coinductive loop-invariant backedge closure, fixes
+    `xa-be-x64-leaf-div-scan` when the divisor RA home is `rax` (`(gpr . 0)`) via straight-line `'rax` shadow tracking on `b1`, and admits peephole-inverted `je ovf` fallthrough
+    in `xa-be-x64-leaf-sdiv-ex`.
+  - Guards `xa-be-x64-lv-try-mov-next` against copy-retargeting across leaf `(xa-div ...)` tags, skips `slot-m` caching of `r11` right after a positive caller-stack load
+    (`[rbp + >=16]`) so Wave 4A-3 spilled-home `r11`-dead invariants stay strict, and admits private immediate spill opcode `142` (`mov qword [rbp-off], imm32`, `off < 0`).
+  - Emits 16-byte alignment (`(list 51)`) before both `c-sym` and `xa_lf_fast_<c-sym>` in `xa-be-x64-leaf-emit-tramp3`, eliminating misaligned fast-entry op-cache/BTB aliasing on
+    hot x86-64 leaf kernels.
+- **Wave 4E verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4e.aln`, `tests/multi_target/leaf_cabi_w4e.aln`, `bench/leaf_cabi/qualify.aln`, `src/xa_be_leaf_tests*.aln`):**
+  - Adds 28 positive and adversarial negative unit self-tests in `xa-be-leaf-selftest-all` (`xa-be-leaf-stc-w4e-{iv,rw,mir}-cases` plus updated `768`/`769`-block and
+    `4096`/`4097`-inst pre-cap checks), full 8-target Section 6.3 qualification in `bench/leaf_cabi/qualify.aln` (`q-w4e-matrix`, including `w4e_neg_err_stub` at Tier 0), and
+    live parity hosts (`host_w4e.c`, `host_w4e_win64.c`) across Linux x86-64 `gs:`, Linux x86-64 `--lib-tc=r15`, Android x86-64 `tc-r15`, freestanding AArch64 under
+    `qemu-aarch64` (verifying zero TC lookups on `w4e_u64_range_partition`, `w4e_struct_encode`, `w4e_sketch_query`, `w4e_guarded_div`, and `w4e_r8nc_fast_write` fast paths plus
+    real Tier-2 bailouts), and Win64 COFF `ms_abi` (zero `TlsGetValue`, `LastError` preserved, 16-byte entry alignment).
+
 ## 8. Review Closure Index
 
 ### 8.0a Wave 4A-2 + Wave 4A-1b (B0) Addendum & Round 1/2 Audit Closure (Neon Decision)

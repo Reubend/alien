@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 155 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2370,6 +2370,55 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Forward streaming x86-64 peephole with constant-reg propagation (`const-m`), copy propagation (including
 /// exact intersection across forward-only local CFG edges via `back-m`/`edge-cm`), redundant cmp/test/mov/reload/store
 /// elimination, 3-op mov+add/lea+add -> lea/lea-sib, lea-sib+load -> SIB load, lea-rip+mov-rm -> mov-rrip, and branch cleanup.
+/// True when `r11` was just loaded from a positive caller-stack slot `[rbp + >=16]` within the last `steps` emitted ops
+/// AND the private spill slot `[rbp + off]` has >= 2 loads in `rem` (so the store stays alive and `r11` must stay dead
+/// after the store for Wave 4A-3 spilled-home verification, while single-use slots still promote cleanly to `r11`).
+// local
+[[nodiscard]] AlVal xa_be_x64_peep_slot_multi_load_p(auto xs, auto off, auto cnt) {
+  if (cnt >= int64_t{2}) {
+    return true;
+  } else if (al_is_null(xs)) {
+    return nullptr;
+  } else {
+    const auto x = al_head(xs);
+    const auto op = al_head(x);
+    if ((op == int64_t{2}) &&
+      al_equal(al_nth(int64_t{2}, x), int64_t{5}) &&
+      al_equal(al_nth(int64_t{3}, x), off)) {
+      return xa_be_x64_peep_slot_multi_load_p(al_tail(xs), off, al_fx_add(cnt, int64_t{1}));
+    } else {
+      return xa_be_x64_peep_slot_multi_load_p(al_tail(xs), off, cnt);
+    }
+  }
+}
+
+// local
+[[nodiscard]] AlVal xa_be_x64_peep_stk_r11_p(auto xs, auto steps, auto rem, auto off) {
+  if (al_is_null(xs) || (steps <= int64_t{0})) {
+    return nullptr;
+  } else {
+    const auto x = al_head(xs);
+    const auto op = al_head(x);
+    if (op == int64_t{50}) {
+      return xa_be_x64_peep_stk_r11_p(al_tail(xs), steps, rem, off);
+    } else if (((op == int64_t{2}) || (op == int64_t{38}) || (op == int64_t{135})) &&
+      al_equal(al_nth(int64_t{1}, x), int64_t{11}) &&
+      al_equal(al_nth(int64_t{2}, x), int64_t{5}) &&
+      al_is_int(al_nth(int64_t{3}, x)) &&
+      (al_nth(int64_t{3}, x) >= int64_t{16})) {
+      return xa_be_x64_peep_slot_multi_load_p(rem, off, int64_t{0});
+    } else if ((op == int64_t{0}) ||
+      (op == int64_t{5}) ||
+      (op == int64_t{6}) ||
+      (op == int64_t{7}) ||
+      (op == int64_t{8})) {
+      return nullptr;
+    } else {
+      return xa_be_x64_peep_stk_r11_p(al_tail(xs), al_fx_sub(steps, int64_t{1}), rem, off);
+    }
+  }
+}
+
 [[nodiscard]] AlVal xa_be_x64_peep_run_ex(auto xs, auto ref_m, auto safe_slot_min, auto has_jtbl_p, auto copy_m, auto and_m, auto slot_m, auto const_m, auto last_flags, auto back_m, auto edge_cm, auto acc) {
   if (al_is_null(xs)) {
     return al_reverse(acc);
@@ -2538,7 +2587,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
             );
           } else {
             const auto sm0 = al_if(al_is_null(slot_m), [&]() { return nullptr; }, [&]() { return xa_be_x64_peep_al_del_slot_overlap(off, int64_t{8}, slot_m, nullptr); });
-            const auto sm1 = al_if((r == int64_t{5}), [&]() { return sm0; }, [&]() { return al_cons(al_cons(off, r), sm0); });
+            const auto sm1 = [&]() -> AlVal {
+              if ((r == int64_t{5}) ||
+                ((r == int64_t{11}) && al_truthy(xa_be_x64_peep_stk_r11_p(acc, int64_t{6}, r1, off)))) {
+                return sm0;
+              } else {
+                return al_cons(al_cons(off, r), sm0);
+              }
+            }();
             return xa_be_x64_peep_run_ex(
               r1,
               ref_m,

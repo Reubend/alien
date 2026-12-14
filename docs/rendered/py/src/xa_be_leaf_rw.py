@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 152 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 160 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1605,6 +1605,41 @@ def xa_be_leaf_rw_all_dead_p(ref, ns):
 # reference, touching only predecessor blocks in `preds[bn]` (work scales with target parameter width plus the total
 # inspected predecessor terminator and operand size, including multi-arm switches, not the whole CFG). Preserves
 # live values, CFG edges, dominance, and conservative `an`/`tch`.
+# (R10s) Substitute and remove all block parameters of non-entry block `bn` when it has exactly one incoming edge
+# `(pbn slot args)` with `pbn != bn` (so `pbn` strictly dominates `bn` and every `args[j]` dominates all uses of `ps[j]`).
+def xa_be_leaf_rw_r10s(ref, bn):
+    b = xa_be_leaf_rw_blk(ref, bn)
+    ps = (xa_be_leaf_rb_params(b) if al_truthy(b) else None)
+    rs = (
+        xa_be_leaf_rw_refs_to(ref, bn)
+        if (al_truthy(ps) and (not al_equal(bn, head(ref.get("order")))))
+        else None
+    )
+    if (not (pairp(rs) and
+        (tail(rs) is None) and
+        (not al_equal(nth(0, head(rs)), bn)) and
+        al_num_eq(xa_list_len(nth(2, head(rs))), xa_list_len(ps)))):
+        return sym("fail")
+    else:
+        pbn = nth(0, head(rs))
+        as_ = nth(2, head(rs))
+        r1 = xa_be_leaf_rw_r10s_subst(ref, ps, as_)
+        r2 = xa_be_leaf_rw_r10s_drop(r1, pbn, bn, al_wrap((xa_list_len(ps) - 1)))
+        return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r2, [sym("r10s"), bn]))
+
+def xa_be_leaf_rw_r10s_subst(ref, ps, as_):
+    if ((ps is None) or (as_ is None)):
+        return ref
+    else:
+        return xa_be_leaf_rw_r10s_subst(xa_be_leaf_rw_subst(ref, xa_air_v_param_name(head(ps)), head(as_)), tail(ps), tail(as_))
+
+def xa_be_leaf_rw_r10s_drop(ref, pbn, bn, j):
+    if (j < 0):
+        return ref
+    else:
+        b = xa_be_leaf_rw_blk(ref, bn)
+        return xa_be_leaf_rw_r10s_drop(xa_be_leaf_rw_drop_arg_refs(xa_be_leaf_rw_put_blk(ref, xa_be_leaf_rb_mk(bn, xa_be_leaf_rw_drop_nth(xa_be_leaf_rb_params(b), j), xa_be_leaf_rb_insts(b), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b))), [pbn], bn, j), pbn, bn, al_wrap((j - 1)))
+
 def xa_be_leaf_rw_r10p(ref, bn, j):
     b = xa_be_leaf_rw_blk(ref, bn)
     ps = (xa_be_leaf_rb_params(b) if al_truthy(b) else None)
@@ -1861,6 +1896,73 @@ def xa_be_leaf_rw_r8(ref, bn):
             had_out = pairp(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)))
             r2 = xa_be_leaf_rw_prune(xa_be_leaf_rw_log(xa_be_leaf_rw_put_blk(ref1, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), None, xa_be_leaf_rw_bail_term(), xa_be_leaf_rb_attrs(b))), [sym("r8"), bn]))
             if al_truthy(had_out):
+                return map_put(r2, "tch-stale", True)
+            else:
+                return r2
+
+# True when ref has at least one reachable block ending in `ret`.
+def xa_be_leaf_rw_has_ret_p(ref):
+    return xa_be_leaf_rw_has_ret_ns(ref, ref.get("order"))
+
+def xa_be_leaf_rw_has_ret_ns(ref, ns):
+    if (ns is None):
+        return None
+    elif al_equal(xa_be_leaf_rw_top(xa_be_leaf_rw_blk(ref, head(ns))), "ret"):
+        return True
+    else:
+        return xa_be_leaf_rw_has_ret_ns(ref, tail(ns))
+
+# True when block b contains at least one instruction not admitted by `xa-be-leaf-ub-inst-ok-p` or ends in a non-bail trap.
+def xa_be_leaf_rw_has_irred_p(ref, b):
+    return (
+        True
+        if (al_equal(xa_be_leaf_rw_top(b), "trap") and
+            (not al_truthy(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(b)))))
+        else xa_be_leaf_rw_any_irred_is(ref, xa_be_leaf_rb_insts(b))
+    )
+
+def xa_be_leaf_rw_any_irred_is(ref, is_):
+    if (is_ is None):
+        return None
+    elif al_truthy((
+        lambda i:
+            (
+                lambda a0:
+                    (
+                        al_bool((not al_truthy(xa_be_leaf_ub_inst_ok_p(ref, i)))) and
+                        al_bool((not (pairp(a0) and (al_eq(head(a0), sym("imm-nil")) or al_eq(head(a0), sym("imm-t"))))))
+                    )
+            )((xa_be_leaf_rw_arg(i, 0) if al_equal(xa_be_leaf_rw_op(i), "h.const") else None))
+    )(head(is_))):
+        return True
+    else:
+        return xa_be_leaf_rw_any_irred_is(ref, tail(is_))
+
+# (R8nc) Late Theorem-2 bailout of a non-entry (possibly non-cold) block bn strictly inside PRE (`touched-effect[bn] == false`):
+# replaces the whole block from its entry by `(trap "leaf_bail")` (zero instructions of bn execute before bailout), prunes
+# unreachable blocks, and requires at least one `ret` block to remain reachable so no degenerate all-bailout leaf is ever emitted.
+def xa_be_leaf_rw_r8nc(ref, bn):
+    ord = ref.get("order")
+    b = (xa_be_leaf_rw_blk(ref, bn) if (pairp(ord) and (not al_equal(bn, head(ord)))) else None)
+    if ((b is None) or al_truthy(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(b)))):
+        return sym("fail")
+    else:
+        rt0 = xa_be_leaf_rw_touched_res(ref)
+        rt = (
+            xa_be_leaf_rw_touched_res(map_put(map_put(head(rt0), "tch", None), "tch-stale", None))
+            if ((bn in tail(rt0)) and al_truthy(head(rt0).get("tch-stale")))
+            else rt0
+        )
+        ref1 = head(rt)
+        tch = tail(rt)
+        if (bn in tch):
+            return sym("fail")
+        else:
+            had_out = pairp(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)))
+            r2 = xa_be_leaf_rw_prune(xa_be_leaf_rw_log(xa_be_leaf_rw_put_blk(ref1, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), None, xa_be_leaf_rw_bail_term(), xa_be_leaf_rb_attrs(b))), [sym("r8"), bn]))
+            if (not al_truthy(xa_be_leaf_rw_has_ret_p(r2))):
+                return sym("fail")
+            elif al_truthy(had_out):
                 return map_put(r2, "tch-stale", True)
             else:
                 return r2

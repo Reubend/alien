@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 160 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2247,6 +2247,66 @@ func xaBeLeafRwAllDeadP(ref any, ns any) any {
 // reference, touching only predecessor blocks in `preds[bn]` (work scales with target parameter width plus the total
 // inspected predecessor terminator and operand size, including multi-arm switches, not the whole CFG). Preserves
 // live values, CFG edges, dominance, and conservative `an`/`tch`.
+// (R10s) Substitute and remove all block parameters of non-entry block `bn` when it has exactly one incoming edge
+// `(pbn slot args)` with `pbn != bn` (so `pbn` strictly dominates `bn` and every `args[j]` dominates all uses of `ps[j]`).
+func xaBeLeafRwR10s(ref any, bn any) any {
+	b := xaBeLeafRwBlk(ref, bn)
+	ps := func() any { if alTruthy(b) { return xaBeLeafRbParams(b) }; return nil }()
+	rs := func() any { if (alTruthy(ps) && (!(alEqual(bn, alHead(alGet(ref, "order")))))) { return xaBeLeafRwRefsTo(ref, bn) }; return nil }()
+	if (!(pairp(rs) &&
+		(alTail(rs) == nil) &&
+		(!(alEqual(nth(0, alHead(rs)), bn))) &&
+		(xaListLen(nth(2, alHead(rs))) == xaListLen(ps)))) {
+		return alSym("fail")
+	} else {
+		pbn := nth(0, alHead(rs))
+		as := nth(2, alHead(rs))
+		r1 := xaBeLeafRwR10sSubst(ref, ps, as)
+		r2 := xaBeLeafRwR10sDrop(r1, pbn, bn, alWrap((xaListLen(ps) - 1)))
+		return xaBeLeafRwDirty(xaBeLeafRwLog(r2, []any{alSym("r10s"), bn}))
+	}
+}
+
+func xaBeLeafRwR10sSubst(ref any, ps any, as any) any {
+	if ((ps == nil) || (as == nil)) {
+		return ref
+	} else {
+		return xaBeLeafRwR10sSubst(
+			xaBeLeafRwSubst(ref, xaAirVParamName(alHead(ps)), alHead(as)),
+			alTail(ps),
+			alTail(as),
+		)
+	}
+}
+
+func xaBeLeafRwR10sDrop(ref any, pbn any, bn any, j any) any {
+	if (j < 0) {
+		return ref
+	} else {
+		b := xaBeLeafRwBlk(ref, bn)
+		return xaBeLeafRwR10sDrop(
+			xaBeLeafRwDropArgRefs(
+				xaBeLeafRwPutBlk(
+					ref,
+					xaBeLeafRbMk(
+						bn,
+						xaBeLeafRwDropNth(xaBeLeafRbParams(b), j),
+						xaBeLeafRbInsts(b),
+						xaBeLeafRbTerm(b),
+						xaBeLeafRbAttrs(b),
+					),
+				),
+				[]any{pbn},
+				bn,
+				j,
+			),
+			pbn,
+			bn,
+			alWrap((j - 1)),
+		)
+	}
+}
+
 func xaBeLeafRwR10p(ref any, bn any, j any) any {
 	b := xaBeLeafRwBlk(ref, bn)
 	ps := func() any { if alTruthy(b) { return xaBeLeafRbParams(b) }; return nil }()
@@ -2555,6 +2615,83 @@ func xaBeLeafRwR8(ref any, bn any) any {
 				),
 			)
 			if alTruthy(hadOut) {
+				return alPut(r2, "tch-stale", true)
+			} else {
+				return r2
+			}
+		}
+	}
+}
+
+// True when ref has at least one reachable block ending in `ret`.
+func xaBeLeafRwHasRetP(ref any) any {
+	return xaBeLeafRwHasRetNs(ref, alGet(ref, "order"))
+}
+
+func xaBeLeafRwHasRetNs(ref any, ns any) any {
+	if (ns == nil) {
+		return nil
+	} else if alEqual(xaBeLeafRwTop(xaBeLeafRwBlk(ref, alHead(ns))), "ret") {
+		return true
+	} else {
+		return xaBeLeafRwHasRetNs(ref, alTail(ns))
+	}
+}
+
+// True when block b contains at least one instruction not admitted by `xa-be-leaf-ub-inst-ok-p` or ends in a non-bail trap.
+func xaBeLeafRwHasIrredP(ref any, b any) any {
+	return alOr(
+		(alEqual(xaBeLeafRwTop(b), "trap") && (!alTruthy(xaBeLeafRwBailTermP(xaBeLeafRbTerm(b))))),
+		func() any {
+			return xaBeLeafRwAnyIrredIs(ref, xaBeLeafRbInsts(b))
+		},
+	)
+}
+
+func xaBeLeafRwAnyIrredIs(ref any, is any) any {
+	if (is == nil) {
+		return nil
+	} else if alTruthy(func() any {
+		i := alHead(is)
+		a0 := func() any { if alEqual(xaBeLeafRwOp(i), "h.const") { return xaBeLeafRwArg(i, 0) }; return nil }()
+		return ((!(alTruthy(xaBeLeafUbInstOkP(ref, i)))) &&
+			(!(pairp(a0) && (alEq(alHead(a0), alSym("imm-nil")) || alEq(alHead(a0), alSym("imm-t"))))))
+	}()) {
+		return true
+	} else {
+		return xaBeLeafRwAnyIrredIs(ref, alTail(is))
+	}
+}
+
+// (R8nc) Late Theorem-2 bailout of a non-entry (possibly non-cold) block bn strictly inside PRE (`touched-effect[bn] == false`):
+// replaces the whole block from its entry by `(trap "leaf_bail")` (zero instructions of bn execute before bailout), prunes
+// unreachable blocks, and requires at least one `ret` block to remain reachable so no degenerate all-bailout leaf is ever emitted.
+func xaBeLeafRwR8nc(ref any, bn any) any {
+	ord := alGet(ref, "order")
+	b := func() any { if (pairp(ord) && (!(alEqual(bn, alHead(ord))))) { return xaBeLeafRwBlk(ref, bn) }; return nil }()
+	if ((b == nil) || alTruthy(xaBeLeafRwBailTermP(xaBeLeafRbTerm(b)))) {
+		return alSym("fail")
+	} else {
+		rt0 := xaBeLeafRwTouchedRes(ref)
+		rt := func() any { if (alHas(alTail(rt0), bn) && alTruthy(alGet(alHead(rt0), "tch-stale"))) { return xaBeLeafRwTouchedRes(alPut(alPut(alHead(rt0), "tch", nil), "tch-stale", nil)) }; return rt0 }()
+		ref1 := alHead(rt)
+		tch := alTail(rt)
+		if alHas(tch, bn) {
+			return alSym("fail")
+		} else {
+			hadOut := pairp(xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)))
+			r2 := xaBeLeafRwPrune(
+				xaBeLeafRwLog(
+					xaBeLeafRwPutBlk(
+						ref1,
+						xaBeLeafRbMk(bn, xaBeLeafRbParams(b), nil, xaBeLeafRwBailTerm(), xaBeLeafRbAttrs(b)),
+					),
+					[]any{alSym("r8"), bn},
+				),
+			)
+			if (!alTruthy(xaBeLeafRwHasRetP(r2))) {
+				return alSym("fail")
+			} else if alTruthy(hadOut) {
 				return alPut(r2, "tch-stale", true)
 			} else {
 				return r2

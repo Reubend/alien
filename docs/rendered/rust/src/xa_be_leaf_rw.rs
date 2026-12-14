@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 160 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1840,6 +1840,47 @@ pub fn xa_be_leaf_rw_all_dead_p(ref_: Val, ns: Val) -> Val {
 /// reference, touching only predecessor blocks in `preds[bn]` (work scales with target parameter width plus the total
 /// inspected predecessor terminator and operand size, including multi-arm switches, not the whole CFG). Preserves
 /// live values, CFG edges, dominance, and conservative `an`/`tch`.
+/// (R10s) Substitute and remove all block parameters of non-entry block `bn` when it has exactly one incoming edge
+/// `(pbn slot args)` with `pbn != bn` (so `pbn` strictly dominates `bn` and every `args[j]` dominates all uses of `ps[j]`).
+pub fn xa_be_leaf_rw_r10s(ref_: Val, bn: Val) -> Val {
+    let b = xa_be_leaf_rw_blk(ref_, bn);
+    let ps = (if al_truthy(&(b)) { xa_be_leaf_rb_params(b) } else { None });
+    let rs = if (al_truthy(&(ps)) && (!(bn == head(ref_.get("order"))))) {
+        xa_be_leaf_rw_refs_to(ref_, bn)
+    } else {
+        None
+    };
+    if (!(pairp(rs) &&
+        tail(rs).is_none() &&
+        (!(nth(0, head(rs)) == bn)) &&
+        (xa_list_len(nth(2, head(rs))) == xa_list_len(ps)))) {
+        sym("fail")
+    } else {
+        let pbn = nth(0, head(rs));
+        let as_ = nth(2, head(rs));
+        let r1 = xa_be_leaf_rw_r10s_subst(ref_, ps, as_);
+        let r2 = xa_be_leaf_rw_r10s_drop(r1, pbn, bn, al_wrap((xa_list_len(ps) - 1)));
+        xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r2, vec![sym("r10s"), bn]))
+    }
+}
+
+pub fn xa_be_leaf_rw_r10s_subst(ref_: Val, ps: Val, as_: Val) -> Val {
+    if (ps.is_none() || as_.is_none()) {
+        ref_
+    } else {
+        xa_be_leaf_rw_r10s_subst(xa_be_leaf_rw_subst(ref_, xa_air_v_param_name(head(ps)), head(as_)), tail(ps), tail(as_))
+    }
+}
+
+pub fn xa_be_leaf_rw_r10s_drop(ref_: Val, pbn: Val, bn: Val, j: Val) -> Val {
+    if (j < 0) {
+        ref_
+    } else {
+        let b = xa_be_leaf_rw_blk(ref_, bn);
+        xa_be_leaf_rw_r10s_drop(xa_be_leaf_rw_drop_arg_refs(xa_be_leaf_rw_put_blk(ref_, xa_be_leaf_rb_mk(bn, xa_be_leaf_rw_drop_nth(xa_be_leaf_rb_params(b), j), xa_be_leaf_rb_insts(b), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b))), vec![pbn], bn, j), pbn, bn, al_wrap((j - 1)))
+    }
+}
+
 pub fn xa_be_leaf_rw_r10p(ref_: Val, bn: Val, j: Val) -> Val {
     let b = xa_be_leaf_rw_blk(ref_, bn);
     let ps = (if al_truthy(&(b)) { xa_be_leaf_rb_params(b) } else { None });
@@ -2127,6 +2168,81 @@ pub fn xa_be_leaf_rw_r8(ref_: Val, bn: Val) -> Val {
             let had_out = pairp(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)));
             let r2 = xa_be_leaf_rw_prune(xa_be_leaf_rw_log(xa_be_leaf_rw_put_blk(ref1, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), None, xa_be_leaf_rw_bail_term(), xa_be_leaf_rb_attrs(b))), vec![sym("r8"), bn]));
             if al_truthy(&(had_out)) {
+                map_put(r2, "tch-stale", true)
+            } else {
+                r2
+            }
+        }
+    }
+}
+
+/// True when ref has at least one reachable block ending in `ret`.
+pub fn xa_be_leaf_rw_has_ret_p(ref_: Val) -> Val {
+    xa_be_leaf_rw_has_ret_ns(ref_, ref_.get("order"))
+}
+
+pub fn xa_be_leaf_rw_has_ret_ns(ref_: Val, ns: Val) -> Val {
+    if ns.is_none() {
+        None
+    } else if (xa_be_leaf_rw_top(xa_be_leaf_rw_blk(ref_, head(ns))) == "ret") {
+        true
+    } else {
+        xa_be_leaf_rw_has_ret_ns(ref_, tail(ns))
+    }
+}
+
+/// True when block b contains at least one instruction not admitted by `xa-be-leaf-ub-inst-ok-p` or ends in a non-bail trap.
+pub fn xa_be_leaf_rw_has_irred_p(ref_: Val, b: Val) -> Val {
+    if ((xa_be_leaf_rw_top(b) == "trap") &&
+            (!al_truthy(&(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(b)))))) {
+        true
+    } else {
+        xa_be_leaf_rw_any_irred_is(ref_, xa_be_leaf_rb_insts(b))
+    }
+}
+
+pub fn xa_be_leaf_rw_any_irred_is(ref_: Val, is: Val) -> Val {
+    if is.is_none() {
+        None
+    } else if al_truthy(&({
+        let i = head(is);
+        let a0 = (if (xa_be_leaf_rw_op(i) == "h.const") { xa_be_leaf_rw_arg(i, 0) } else { None });
+        (
+            (!(al_truthy(&(xa_be_leaf_ub_inst_ok_p(ref_, i))))) &&
+            (!(pairp(a0) && (al_eq(head(a0), sym("imm-nil")) || al_eq(head(a0), sym("imm-t")))))
+        )
+    })) {
+        true
+    } else {
+        xa_be_leaf_rw_any_irred_is(ref_, tail(is))
+    }
+}
+
+/// (R8nc) Late Theorem-2 bailout of a non-entry (possibly non-cold) block bn strictly inside PRE (`touched-effect[bn] == false`):
+/// replaces the whole block from its entry by `(trap "leaf_bail")` (zero instructions of bn execute before bailout), prunes
+/// unreachable blocks, and requires at least one `ret` block to remain reachable so no degenerate all-bailout leaf is ever emitted.
+pub fn xa_be_leaf_rw_r8nc(ref_: Val, bn: Val) -> Val {
+    let ord = ref_.get("order");
+    let b = (if (pairp(ord) && (!(bn == head(ord)))) { xa_be_leaf_rw_blk(ref_, bn) } else { None });
+    if (b.is_none() || al_truthy(&(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(b))))) {
+        sym("fail")
+    } else {
+        let rt0 = xa_be_leaf_rw_touched_res(ref_);
+        let rt = if (tail(rt0).contains_key(bn) && al_truthy(&(head(rt0).get("tch-stale")))) {
+            xa_be_leaf_rw_touched_res(map_put(map_put(head(rt0), "tch", None), "tch-stale", None))
+        } else {
+            rt0
+        };
+        let ref1 = head(rt);
+        let tch = tail(rt);
+        if tch.contains_key(bn) {
+            sym("fail")
+        } else {
+            let had_out = pairp(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)));
+            let r2 = xa_be_leaf_rw_prune(xa_be_leaf_rw_log(xa_be_leaf_rw_put_blk(ref1, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), None, xa_be_leaf_rw_bail_term(), xa_be_leaf_rb_attrs(b))), vec![sym("r8"), bn]));
+            if (!al_truthy(&(xa_be_leaf_rw_has_ret_p(r2)))) {
+                sym("fail")
+            } else if al_truthy(&(had_out)) {
                 map_put(r2, "tch-stale", true)
             } else {
                 r2

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 169 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1070,6 +1070,30 @@ def xa_be_x64_lv_stk_i32_p(ins, rem):
         )
     )
 
+# True when any leaf-clone tagged `div`/`idiv` (`(65|66 rd (xa-div nm aloc bloc))`) within `steps` instructions of `xs`
+# names `(gpr . r)` as its AIR operand location, so copy-retargeting must not eliminate the write to `r`.
+# local
+def xa_be_x64_lv_div_tag_uses_p(xs, r, steps):
+    if ((xs is None) or (steps <= 0)):
+        return None
+    else:
+        x = head(xs)
+        op = head(x)
+        if al_num_eq(op, 50):
+            return xa_be_x64_lv_div_tag_uses_p(tail(xs), r, steps)
+        elif (al_num_eq(op, 0) or al_num_eq(op, 7) or al_num_eq(op, 8)):
+            return None
+        elif ((al_num_eq(op, 65) or al_num_eq(op, 66)) and pairp(tail(tail(x)))):
+            tag = nth(2, x)
+            if (pairp(tag) and
+                al_eq(head(tag), sym("xa-div")) and
+                (al_equal(nth(2, tag), cons(sym("gpr"), r)) or al_equal(nth(3, tag), cons(sym("gpr"), r)))):
+                return True
+            else:
+                return xa_be_x64_lv_div_tag_uses_p(tail(xs), r, al_wrap((steps - 1)))
+        else:
+            return xa_be_x64_lv_div_tag_uses_p(tail(xs), r, al_wrap((steps - 1)))
+
 # returning `(list next-rem nlive new-out new-lives)` or nil.
 def xa_be_x64_lv_try_mov_next(ins, op, rem, o0, l0, out, out_lives, lbl_to_bid, live_in_m, call_arity_m, ret_mask):
     dst = nth(1, o0)
@@ -1079,7 +1103,8 @@ def xa_be_x64_lv_try_mov_next(ins, op, rem, o0, l0, out, out_lives, lbl_to_bid, 
         al_num_eq(dst, 5) or
         al_num_eq(r, 4) or
         al_num_eq(r, 5) or
-        (not al_num_eq((l0 & al_wrap((1 << (r & 63)))), 0))):
+        (not al_num_eq((l0 & al_wrap((1 << (r & 63)))), 0)) or
+        al_truthy(xa_be_x64_lv_div_tag_uses_p(tail(out), r, 12))):
         return None
     else:
         rw1 = (

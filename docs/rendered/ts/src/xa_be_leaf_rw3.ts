@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 179 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -411,42 +411,486 @@ export function xaBeLeafRwSumGuardIs(ref: unknown, an: unknown, lbn: unknown, wp
   }
 }
 
-/**
- * Classify the reads of the join parameter r: `ret`, edge arguments into pass-through parameters, the exact
- * `-> int` return-guard exemption, an R4 diamond head, or the cold `rt_w1d_val_to_low_u64` arm of an R4 diamond (each
- * head is then re-matched exactly by the collapse, and the empty-closure check rejects any arm left uncollapsed).
- * Returns `(guards words tags)` (the R4 heads' tags, swept with their compares after the collapse) or 'fail.
- */
-export function xaBeLeafRwR3Closure(ref: unknown, pset: unknown, r: unknown, ss: unknown, gs: unknown, ws: unknown): unknown {
-  return xaBeLeafRwR3ClosureT(ref, pset, r, ss, gs, ws, null);
+/** Collect EVERY `int` type guard on word w across ref's blocks (unlike `int-guard` which stops at the first). */
+export function xaBeLeafRwIntGuardsAll(ref: unknown, w: unknown): unknown {
+  return xaBeLeafRwIgaNs(ref, (ref.get("order") ?? null), w, null);
 }
 
-export function xaBeLeafRwR3ClosureT(ref: unknown, pset: unknown, r: unknown, ss: unknown, gs: unknown, ws: unknown, ts: unknown): unknown {
+export function xaBeLeafRwIgaNs(ref: unknown, ns: unknown, w: unknown, acc: unknown): unknown {
+  if ((ns === null)) {
+    return reverse(acc);
+  } else {
+    const m = xaBeLeafRwIntGuardAt(ref, head(ns), w);
+    return xaBeLeafRwIgaNs(ref, tail(ns), w, (al_truthy(m) ? cons(m, acc) : acc));
+  }
+}
+
+/**
+ * Exact constant operand key for R3-eq false-arm equivalence: `('imm . k)` for `(imm-i k)` or `(h.const (imm-i k))`,
+ * `'nil` for `(h.const (imm-nil))`, else nil.
+ */
+export function xaBeLeafRwR3eqConst(ref: unknown, o: unknown): unknown {
+  if ((pairp(o) && al_eq(head(o), sym("imm-i")) && numberp(nth(1n, o)))) {
+    return cons(sym("imm"), nth(1n, o));
+  } else if (al_truthy(xaBeLeafRwVname(o))) {
+    const hi = xaBeLeafRwDop(ref, xaBeLeafRwVname(o), "h.const");
+    const a0 = (al_truthy(hi) ? xaBeLeafRwArg(hi, 0n) : null);
+    if ((pairp(a0) &&
+      al_eq(head(a0), sym("imm-i")) &&
+      numberp(nth(1n, a0)) &&
+      al_truthy(xaBeLeafIvFixP(nth(1n, a0))))) {
+      return cons(sym("imm"), nth(1n, a0));
+    } else if ((pairp(a0) && al_eq(head(a0), sym("imm-nil")))) {
+      return null;
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+/** Match the `rt_b_num_eq` cold arm `cb` of an R3-eq diamond on carrier `r`: returns `(k ne-nm)` or nil. */
+export function xaBeLeafRwR3eqCold(ref: unknown, cb: unknown, r: unknown, signedP: unknown): unknown {
+  const hit = xaBeLeafRwR3eqColdScan(ref, xaBeLeafRbInsts(cb), r, null, null, null);
+  if (((hit === null) || al_eq(hit, sym("fail")))) {
+    return null;
+  } else {
+    const k = nth(0n, hit);
+    const ne = nth(1n, hit);
+    if ((numberp(k) &&
+      al_truthy(xaBeLeafIvFixP(k)) &&
+      (al_truthy(signedP) || (k >= 0n)) &&
+      al_truthy(ne))) {
+      return [k, ne];
+    } else {
+      return null;
+    }
+  }
+}
+
+export function xaBeLeafRwR3eqColdScan(ref: unknown, is: unknown, r: unknown, call: unknown, rb: unknown, ne: unknown): unknown {
+  if ((is === null)) {
+    if ((al_truthy(call) && al_truthy(rb) && al_truthy(ne))) {
+      return [head(call), ne];
+    } else {
+      return null;
+    }
+  } else {
+    const i = head(is);
+    const op = xaBeLeafRwOp(i);
+    const rs = xaBeLeafRwRtSym(i);
+    if (((call === null) && al_equal(rs, "rt_b_num_eq") && (xaListLen(xaAirInstArgs(i)) === 3n))) {
+      const a1 = xaBeLeafRwArg(i, 1n);
+      const a2 = xaBeLeafRwArg(i, 2n);
+      const ko = (al_truthy(xaBeLeafRwVarP(a1, r)) ? a2 : (al_truthy(xaBeLeafRwVarP(a2, r)) ? a1 : null));
+      const kc = (al_truthy(ko) ? xaBeLeafRwR3eqConst(ref, ko) : null);
+      if ((pairp(kc) && al_eq(head(kc), sym("imm")))) {
+        return xaBeLeafRwR3eqColdScan(ref, tail(is), r, cons(tail(kc), xaBeLeafRwD0(i)), rb, ne);
+      } else {
+        return sym("fail");
+      }
+    } else if ((!al_truthy(xaBeLeafRwPureP(i)))) {
+      return sym("fail");
+    } else if ((al_truthy(call) &&
+      (rb === null) &&
+      al_equal(op, "l.val.bits") &&
+      al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(i, 0n), tail(call))))) {
+      return xaBeLeafRwR3eqColdScan(ref, tail(is), r, call, xaBeLeafRwD0(i), ne);
+    } else if ((al_truthy(rb) &&
+      (ne === null) &&
+      al_equal(op, "l.ne") &&
+      ((al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(i, 0n), rb)) &&
+          al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(i, 1n), 7n))) ||
+        (al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(i, 1n), rb)) &&
+          al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(i, 0n), 7n)))))) {
+      return xaBeLeafRwR3eqColdScan(ref, tail(is), r, call, rb, xaBeLeafRwD0(i));
+    } else {
+      return xaBeLeafRwR3eqColdScan(ref, tail(is), r, call, rb, ne);
+    }
+  }
+}
+
+/** Match `cmp = (l.eq w (imm-i 8*k))` (either order) in fast arm `fb` with NO other reads of `w` or `r`: returns `cmp-ins` or nil. */
+export function xaBeLeafRwR3eqFastCmp(ref: unknown, fb: unknown, r: unknown, w: unknown, k: unknown): unknown {
+  const hit = xaBeLeafRwR3eqFcScan(xaBeLeafRbInsts(fb), r, w, (8n * k), null);
+  if ((al_truthy(hit) &&
+    (!(al_eq(hit, sym("fail")))) &&
+    (xaBeLeafRwCountOps(xaAirTermArgs(xaBeLeafRbTerm(fb)), r, 0n) === 0n) &&
+    (xaBeLeafRwCountOps(xaAirTermArgs(xaBeLeafRbTerm(fb)), w, 0n) === 0n))) {
+    return hit;
+  } else {
+    return null;
+  }
+}
+
+export function xaBeLeafRwR3eqFcScan(is: unknown, r: unknown, w: unknown, k8: unknown, found: unknown): unknown {
+  if ((is === null)) {
+    return found;
+  } else {
+    const i = head(is);
+    const op = xaBeLeafRwOp(i);
+    const as = xaAirInstArgs(i);
+    if ((!al_truthy(xaBeLeafRwPureP(i)))) {
+      return sym("fail");
+    } else if (((found === null) &&
+      al_equal(op, "l.eq") &&
+      (xaListLen(as) === 2n) &&
+      ((al_truthy(xaBeLeafRwVarP(head(as), w)) && al_truthy(xaBeLeafRwImmP(nth(1n, as), k8))) ||
+        (al_truthy(xaBeLeafRwVarP(nth(1n, as), w)) && al_truthy(xaBeLeafRwImmP(head(as), k8)))))) {
+      return xaBeLeafRwR3eqFcScan(tail(is), r, w, k8, i);
+    } else if (((xaBeLeafRwCountOps(as, r, 0n) > 0n) || (xaBeLeafRwCountOps(as, w, 0n) > 0n))) {
+      return sym("fail");
+    } else {
+      return xaBeLeafRwR3eqFcScan(tail(is), r, w, k8, found);
+    }
+  }
+}
+
+/** Unwrap optional `(l.fix.word (l.shl sel 3))` around a `l.select` return value for R3-eq `"ret"` arm matching. */
+export function xaBeLeafRwR3eqRetSel(ref: unknown, o: unknown): unknown {
+  const vn = xaBeLeafRwVname(o);
+  const i0 = (al_truthy(vn) ? xaBeLeafRwDinst(ref, vn) : null);
+  if ((i0 === null)) {
+    return null;
+  } else if (al_equal(xaBeLeafRwOp(i0), "l.select")) {
+    return i0;
+  } else if (al_equal(xaBeLeafRwOp(i0), "l.fix.word")) {
+    const s1 = xaBeLeafRwDop(ref, xaBeLeafRwVname(xaBeLeafRwArg(i0, 0n)), "l.shl");
+    const v2 = (
+      (al_truthy(s1) && al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(s1, 1n), 3n)))
+        ? xaBeLeafRwVname(xaBeLeafRwArg(s1, 0n))
+        : null
+    );
+    if (al_truthy(v2)) {
+      return xaBeLeafRwDop(ref, v2, "l.select");
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+/** Verify false-case equivalence between fast arm `fb` (condition `fc`) and cold arm `cb` (condition `cc`). */
+export function xaBeLeafRwR3eqFalseEqP(ref: unknown, fb: unknown, fc: unknown, cb: unknown, cc: unknown): unknown {
+  const ft = xaBeLeafRwTop(fb);
+  const ct = xaBeLeafRwTop(cb);
+  const fta = xaAirTermArgs(xaBeLeafRbTerm(fb));
+  const cta = xaAirTermArgs(xaBeLeafRbTerm(cb));
+  if ((al_equal(ft, "br") &&
+    al_equal(ct, "br") &&
+    al_truthy(xaBeLeafRwVarP(head(fta), fc)) &&
+    al_truthy(xaBeLeafRwVarP(head(cta), cc)) &&
+    al_equal(nth(2n, fta), nth(2n, cta)))) {
+    return true;
+  } else if ((al_equal(ft, "jump") &&
+    al_equal(ct, "jump") &&
+    pairp(fta) &&
+    pairp(cta) &&
+    al_equal(nth(1n, head(fta)), nth(1n, head(cta))) &&
+    (xaListLen(nth(2n, head(fta))) === 1n) &&
+    (xaListLen(nth(2n, head(cta))) === 1n))) {
+    const sf = xaBeLeafRwR3eqRetSel(ref, head(nth(2n, head(fta))));
+    const sc = xaBeLeafRwR3eqRetSel(ref, head(nth(2n, head(cta))));
+    const fv = (
+      (al_truthy(sf) && al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(sf, 0n), fc)))
+        ? xaBeLeafRwR3eqConst(ref, xaBeLeafRwArg(sf, 2n))
+        : null
+    );
+    const cv = (
+      (al_truthy(sc) && al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(sc, 0n), cc)))
+        ? xaBeLeafRwR3eqConst(ref, xaBeLeafRwArg(sc, 2n))
+        : null
+    );
+    return (al_bool((!(fv === null))) && al_equal(fv, cv));
+  } else if ((al_equal(ft, "ret") &&
+    al_equal(ct, "ret") &&
+    pairp(fta) &&
+    pairp(cta) &&
+    (tail(fta) === null) &&
+    (tail(cta) === null))) {
+    const sf = xaBeLeafRwR3eqRetSel(ref, head(fta));
+    const sc = xaBeLeafRwR3eqRetSel(ref, head(cta));
+    const fv = (
+      (al_truthy(sf) && al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(sf, 0n), fc)))
+        ? xaBeLeafRwR3eqConst(ref, xaBeLeafRwArg(sf, 2n))
+        : null
+    );
+    const cv = (
+      (al_truthy(sc) && al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(sc, 0n), cc)))
+        ? xaBeLeafRwR3eqConst(ref, xaBeLeafRwArg(sc, 2n))
+        : null
+    );
+    return (al_bool((!(fv === null))) && al_equal(fv, cv));
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Match a tag-guarded fixnum-constant equality diamond headed by `hn` on wide-read carrier `r` (word `w`):
+ * returns `(hn fn cn n1 tr cmp-ins k tn c0 g1)` or nil.
+ */
+export function xaBeLeafRwR3eqAt(ref: unknown, hn: unknown, r: unknown, w: unknown, signedP: unknown): unknown {
+  const h = xaBeLeafRwBlk(ref, hn);
+  const ta = ((al_truthy(h) && al_equal(xaBeLeafRwTop(h), "br")) ? xaAirTermArgs(xaBeLeafRbTerm(h)) : null);
+  const c0 = (al_truthy(ta) ? xaBeLeafRwVname(head(ta)) : null);
+  const ci = xaBeLeafRwDop(ref, c0, "l.eq");
+  const tn = (
+    (al_truthy(ci) && al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(ci, 1n), 0n)))
+      ? xaBeLeafRwVname(xaBeLeafRwArg(ci, 0n))
+      : null
+  );
+  const ti = xaBeLeafRwDop(ref, tn, "l.and");
+  const fn = (
+    (al_truthy(ti) &&
+      al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(ti, 1n), 7n)) &&
+      al_truthy(xaBeLeafRwWordEqP(ref, xaBeLeafRwVname(xaBeLeafRwArg(ti, 0n)), w)))
+      ? nth(1n, nth(1n, ta))
+      : null
+  );
+  const n1c = (al_truthy(fn) ? nth(1n, nth(2n, ta)) : null);
+  const fb = (al_truthy(fn) ? xaBeLeafRwBlk(ref, fn) : null);
+  const nb = (al_truthy(n1c) ? xaBeLeafRwBlk(ref, n1c) : null);
+  if ((!(al_truthy(fb) &&
+    al_truthy(nb) &&
+    (!(al_equal(fn, n1c))) &&
+    (nth(2n, nth(1n, ta)) === null) &&
+    (nth(2n, nth(2n, ta)) === null) &&
+    al_truthy(xaBeLeafRwSingleEntryP(ref, fn, hn, 1n)) &&
+    al_truthy(xaBeLeafRwSingleEntryP(ref, n1c, hn, 2n))))) {
+    return null;
+  } else {
+    const directCold = xaBeLeafRwColdP(nb);
+    const nta = (
+      ((!al_truthy(directCold)) && al_equal(xaBeLeafRwTop(nb), "br"))
+        ? xaAirTermArgs(xaBeLeafRbTerm(nb))
+        : null
+    );
+    const g1 = (al_truthy(nta) ? xaBeLeafRwVname(head(nta)) : null);
+    const g1i = xaBeLeafRwDop(ref, g1, "l.eq");
+    const n1Ok = (
+      (!al_truthy(directCold))
+        ? (
+          al_truthy(g1i)
+            ? (
+              al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(g1i, 0n), tn))
+                ? (
+                  al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(g1i, 1n), 6n))
+                    ? (
+                      al_equal(xaBeLeafRbInsts(nb), [g1i]) &&
+                      (
+                        al_bool((xaBeLeafRwNuses(ref, g1) === 1n)) &&
+                        (al_bool((nth(2n, nth(1n, nta)) === null)) && al_bool((nth(2n, nth(2n, nta)) === null)))
+                      )
+                    )
+                    : null
+                )
+                : null
+            )
+            : null
+        )
+        : null
+    );
+    const cn = (al_truthy(directCold) ? n1c : (al_truthy(n1Ok) ? nth(1n, nth(1n, nta)) : null));
+    const tr = (al_truthy(n1Ok) ? nth(1n, nth(2n, nta)) : null);
+    const cb = (al_truthy(cn) ? xaBeLeafRwBlk(ref, cn) : null);
+    const trb = (al_truthy(tr) ? xaBeLeafRwBlk(ref, tr) : null);
+    const trOk = (
+      al_truthy(directCold)
+        ? directCold
+        : (
+          al_truthy(trb)
+            ? (
+              al_truthy(xaBeLeafRwColdP(trb))
+                ? (
+                  (xaBeLeafRbInsts(trb) === null)
+                    ? (
+                      al_truthy(xaBeLeafRwTypeTrapP(xaBeLeafRbTerm(trb)))
+                        ? (
+                          al_truthy(xaBeLeafRwSingleEntryP(ref, tr, n1c, 2n))
+                            ? xaBeLeafRwSingleEntryP(ref, cn, n1c, 1n)
+                            : null
+                        )
+                        : null
+                    )
+                    : null
+                )
+                : null
+            )
+            : null
+        )
+    );
+    const cm = (
+      (al_truthy(cb) &&
+        al_truthy(trOk) &&
+        al_truthy(xaBeLeafRwColdP(cb)) &&
+        al_truthy(xaBeLeafRwLocalDefsP(ref, cb)))
+        ? xaBeLeafRwR3eqCold(ref, cb, r, signedP)
+        : null
+    );
+    const cmp = (al_truthy(cm) ? xaBeLeafRwR3eqFastCmp(ref, fb, r, w, nth(0n, cm)) : null);
+    if ((al_truthy(cmp) &&
+      al_truthy(xaBeLeafRwR3eqFalseEqP(ref, fb, xaBeLeafRwD0(cmp), cb, nth(1n, cm))))) {
+      return [hn, fn, cn, (al_truthy(directCold) ? null : n1c), tr, cmp, nth(0n, cm), tn, c0, g1];
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Collect all matched R3-eq diamonds on `(r, w)` across ref's blocks. */
+export function xaBeLeafRwR3eqAll(ref: unknown, r: unknown, w: unknown, signedP: unknown): unknown {
+  return xaBeLeafRwR3eqAllNs(ref, (ref.get("order") ?? null), r, w, signedP, null);
+}
+
+export function xaBeLeafRwR3eqAllNs(ref: unknown, ns: unknown, r: unknown, w: unknown, signedP: unknown, acc: unknown): unknown {
+  if ((ns === null)) {
+    return reverse(acc);
+  } else {
+    const m = xaBeLeafRwR3eqAt(ref, head(ns), r, w, signedP);
+    return xaBeLeafRwR3eqAllNs(ref, tail(ns), r, w, signedP, (al_truthy(m) ? cons(m, acc) : acc));
+  }
+}
+
+/** True when cold block `cbn` is the cold arm of a matched R3-eq diamond on `r`. */
+export function xaBeLeafRwR3eqColdP(ref: unknown, cbn: unknown, r: unknown, signedP: unknown): unknown {
+  const prs = xaBeLeafRwRefsTo(ref, cbn);
+  return (
+    pairp(prs)
+      ? (
+        (tail(prs) === null)
+          ? (() => {
+            const p0 = nth(0n, head(prs));
+            const prs2 = xaBeLeafRwRefsTo(ref, p0);
+            return al_or(
+              xaBeLeafRwR3eqAtAnywP(ref, p0, r, cbn, signedP),
+              () => (
+                pairp(prs2)
+                  ? (
+                    (tail(prs2) === null)
+                      ? xaBeLeafRwR3eqAtAnywP(ref, nth(0n, head(prs2)), r, cbn, signedP)
+                      : null
+                  )
+                  : null
+              )
+            );
+          })()
+          : null
+      )
+      : null
+  );
+}
+
+export function xaBeLeafRwR3eqAtAnywP(ref: unknown, hn: unknown, r: unknown, cbn: unknown, signedP: unknown): unknown {
+  const h = xaBeLeafRwBlk(ref, hn);
+  const ta = ((al_truthy(h) && al_equal(xaBeLeafRwTop(h), "br")) ? xaAirTermArgs(xaBeLeafRbTerm(h)) : null);
+  const c0 = (al_truthy(ta) ? xaBeLeafRwVname(head(ta)) : null);
+  const ci = xaBeLeafRwDop(ref, c0, "l.eq");
+  const tn = (
+    (al_truthy(ci) && al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(ci, 1n), 0n)))
+      ? xaBeLeafRwVname(xaBeLeafRwArg(ci, 0n))
+      : null
+  );
+  const ti = xaBeLeafRwDop(ref, tn, "l.and");
+  const w = (
+    (al_truthy(ti) && al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(ti, 1n), 7n)))
+      ? xaBeLeafRwVname(xaBeLeafRwArg(ti, 0n))
+      : null
+  );
+  const m = (
+    (al_truthy(w) && al_truthy(xaBeLeafRwWordOfP(ref, w, r)))
+      ? xaBeLeafRwR3eqAt(ref, hn, r, w, signedP)
+      : null
+  );
+  return (al_truthy(m) ? al_equal(nth(2n, m), cbn) : null);
+}
+
+/** Apply all matched R3-eq diamonds `(hn fn cn n1 tr cmp k tn c0 g1)` using raw loaded word `raw-w`. */
+export function xaBeLeafRwR3eqApplyAll(ref: unknown, eqs: unknown, rawW: unknown): unknown {
+  if ((eqs === null)) {
+    return ref;
+  } else {
+    const e = head(eqs);
+    const hn = nth(0n, e);
+    const fn = nth(1n, e);
+    const cn = nth(2n, e);
+    const n1 = nth(3n, e);
+    const tr = nth(4n, e);
+    const cmp = nth(5n, e);
+    const k = nth(6n, e);
+    const dead = xaAppendFast([cn], (al_truthy(n1) ? [n1, tr] : null));
+    const r1 = (
+      al_truthy(xaBeLeafRwBlk(ref, hn))
+        ? (() => {
+          const ni = xaAirMkInst(
+            xaAirInstDsts(cmp),
+            "l.eq",
+            [[sym("var"), rawW], [sym("imm-i"), k]],
+            xaAirInstFacts(cmp),
+            xaAirInstSrc(cmp),
+            xaAirInstAttrs(cmp)
+          );
+          const ra = xaBeLeafRwReplInst(ref, fn, cmp, ni);
+          const rb = xaBeLeafRwSetTerm(ra, hn, xaAirMkTerm("jump", [[sym("blk-ref"), fn, null]], null, null));
+          return xaBeLeafRwPrune(xaBeLeafRwRmBlks(rb, dead));
+        })()
+        : ref
+    );
+    return xaBeLeafRwR3eqApplyAll(r1, tail(eqs), rawW);
+  }
+}
+
+/**
+ * Classify the reads of the join parameter r: `ret`, edge arguments into pass-through parameters, the exact
+ * `-> int` return-guard exemption, R3-eq fixnum-constant equality diamonds, an R4 diamond head, or the cold
+ * `rt_w1d_val_to_low_u64` arm of an R4 diamond. Returns `(guards words tags eqs)` or 'fail.
+ */
+export function xaBeLeafRwR3Closure(ref: unknown, pset: unknown, r: unknown, ss: unknown, gs: unknown, ws: unknown): unknown {
+  return xaBeLeafRwR3ClosureT(ref, pset, r, ss, gs, ws, null, null, true);
+}
+
+export function xaBeLeafRwR3ClosureT(ref: unknown, pset: unknown, r: unknown, ss: unknown, gs: unknown, ws: unknown, ts: unknown, eqs: unknown, signedP: unknown): unknown {
   if ((ss === null)) {
-    return [gs, ws, ts];
+    return [gs, ws, ts, eqs];
   } else {
     const s = head(ss);
     const i = nth(2n, s);
     if (al_truthy(xaBeLeafRwEdgeSiteP(ref, s, r, pset))) {
-      return xaBeLeafRwR3ClosureT(ref, pset, r, tail(ss), gs, ws, ts);
+      return xaBeLeafRwR3ClosureT(ref, pset, r, tail(ss), gs, ws, ts, eqs, signedP);
     } else if ((al_eq(nth(1n, s), sym("term")) && al_equal(al_str(xaAirTermOp(i)), "ret"))) {
-      return xaBeLeafRwR3ClosureT(ref, pset, r, tail(ss), gs, ws, ts);
+      return xaBeLeafRwR3ClosureT(ref, pset, r, tail(ss), gs, ws, ts, eqs, signedP);
     } else if ((al_eq(nth(1n, s), sym("inst")) &&
       al_equal(xaBeLeafRwOp(i), "call.rt") &&
       al_equal(xaBeLeafRwRtSym(i), "rt_w1d_val_to_low_u64"))) {
-      return xaBeLeafRwR3ClosureT(ref, pset, r, tail(ss), gs, ws, ts);
+      return xaBeLeafRwR3ClosureT(ref, pset, r, tail(ss), gs, ws, ts, eqs, signedP);
+    } else if ((al_eq(nth(1n, s), sym("inst")) &&
+      al_equal(xaBeLeafRwOp(i), "call.rt") &&
+      al_equal(xaBeLeafRwRtSym(i), "rt_b_num_eq") &&
+      al_truthy(xaBeLeafRwR3eqColdP(ref, nth(0n, s), r, signedP)))) {
+      return xaBeLeafRwR3ClosureT(ref, pset, r, tail(ss), gs, ws, ts, eqs, signedP);
     } else if ((al_eq(nth(1n, s), sym("inst")) && al_equal(xaBeLeafRwOp(i), "l.val.bits"))) {
       const w = xaBeLeafRwD0(i);
-      const g = xaBeLeafRwIntGuard(ref, w);
+      const gs1 = xaBeLeafRwIntGuardsAll(ref, w);
+      const eqs1 = xaBeLeafRwR3eqAll(ref, r, w, signedP);
       const wt = xaBeLeafRwU64W(ref, w, xaBeLeafRwSites(ref, w), null);
-      if (((g === null) && al_eq(wt, sym("fail")))) {
+      if (((gs1 === null) && (eqs1 === null) && al_eq(wt, sym("fail")))) {
         return sym("fail");
       } else {
-        return xaBeLeafRwR3ClosureT(ref, pset, r, tail(ss), (al_truthy(g) ? cons(g, gs) : gs), cons(w, ws), (al_eq(wt, sym("fail")) ? ts : xaAppendFast(wt, ts)));
+        return xaBeLeafRwR3ClosureT(ref, pset, r, tail(ss), xaAppendFast(gs1, gs), cons(w, ws), xaAppendFast((al_eq(wt, sym("fail")) ? null : wt), xaAppendFast(xaBeLeafRwR3eqTags(eqs1, null), ts)), xaAppendFast(eqs1, eqs), signedP);
       }
     } else {
       return sym("fail");
     }
+  }
+}
+
+export function xaBeLeafRwR3eqTags(eqs: unknown, acc: unknown): unknown {
+  if ((eqs === null)) {
+    return acc;
+  } else {
+    return xaBeLeafRwR3eqTags(tail(eqs), cons(nth(7n, head(eqs)), acc));
   }
 }
 
@@ -465,17 +909,19 @@ export function xaBeLeafRwR3(ref: unknown, jn: unknown): unknown {
     const ref1 = head(ra);
     const an = tail(ra);
     const r = (al_eq(an, sym("fail")) ? null : head(head(xaBeLeafRbParams(xaBeLeafRwBlk(ref1, jn)))));
+    const signedP = al_equal(nth(3n, m), "rt_ffi_read_i64");
     const pset = (al_truthy(r) ? xaBeLeafRwPassClosure(ref1, [r]) : null);
     const cl = (
       (al_truthy(r) && al_truthy(xaBeLeafRwR3SafeP(ref1, an, m)))
-        ? xaBeLeafRwR3Closure(ref1, pset, r, xaBeLeafRwSites(ref1, r), null, null)
+        ? xaBeLeafRwR3ClosureT(ref1, pset, r, xaBeLeafRwSites(ref1, r), null, null, null, null, signedP)
         : sym("fail")
     );
     if (al_eq(cl, sym("fail"))) {
       return sym("fail");
     } else {
       const w = nth(4n, m);
-      const r1 = xaBeLeafRwFoldGuards(ref1, nth(0n, cl));
+      const r0 = xaBeLeafRwR3eqApplyAll(ref1, nth(3n, cl), w);
+      const r1 = xaBeLeafRwFoldGuards(r0, nth(0n, cl));
       const r2 = xaBeLeafRwCollapseQ(r1, r, xaBeLeafRwDiamondHeads(r1, r, (r1.get("order") ?? null), null, null));
       const sw = xaAppendFast(xaBeLeafRwTagEqs(ref1, nth(2n, cl), null), xaAppendFast(nth(2n, cl), nth(1n, cl)));
       const r3 = (al_eq(r2, sym("fail")) ? sym("fail") : xaBeLeafRwSweep(xaBeLeafRwR3Apply(r2, jn, m, r, w), sw));
@@ -485,7 +931,7 @@ export function xaBeLeafRwR3(ref: unknown, jn: unknown): unknown {
       } else {
         return xaBeLeafRwDirty(
           xaBeLeafRwLog(
-            mapPut(xaBeLeafRwRetypeAll(r3, xaBeLeafRwListRm(pset, r), "i64"), "rp", xaBeLeafRwRpAll((r3.get("rp") ?? null), cons(w, xaBeLeafRwListRm(pset, r)), (al_equal(nth(3n, m), "rt_ffi_read_i64") ? sym("signed") : sym("unsigned")))),
+            mapPut(xaBeLeafRwRetypeAll(r3, xaBeLeafRwListRm(pset, r), "i64"), "rp", xaBeLeafRwRpAll((r3.get("rp") ?? null), cons(w, xaBeLeafRwListRm(pset, r)), (al_truthy(signedP) ? sym("signed") : sym("unsigned")))),
             [sym("r3"), jn, nth(3n, m)]
           )
         );
@@ -506,7 +952,12 @@ export function xaBeLeafRwFoldGuards(ref: unknown, gs: unknown): unknown {
   if ((gs === null)) {
     return ref;
   } else {
-    return xaBeLeafRwFoldGuards(xaBeLeafRwGuardFoldKeep(ref, head(gs)), tail(gs));
+    const g = head(gs);
+    return xaBeLeafRwFoldGuards((
+      (al_truthy(xaBeLeafRwBlk(ref, nth(0n, g))) && al_truthy(xaBeLeafRwBlk(ref, nth(1n, g))))
+        ? xaBeLeafRwGuardFoldKeep(ref, g)
+        : ref
+    ), tail(gs));
   }
 }
 
@@ -3907,6 +4358,149 @@ export function xaBeLeafRwR9(ref: unknown, dn: unknown): unknown {
       mapPut(xaBeLeafRwReplInst(ref1, head(d), i, ni), "nz", mapPut((((ref1.get("nz") ?? null) === null) ? new Map() : (ref1.get("nz") ?? null)), dn, (al_truthy(wit) ? wit : sym("none")))),
       [sym("r9"), dn, (al_truthy(wit) ? head(wit) : sym("none"))]
     );
+  }
+}
+
+/** Split instruction list `is` at target instruction `ins`: returns `(pre . post)` with `(car post) == ins`, or nil. */
+export function xaBeLeafRwR9gSplit(is: unknown, ins: unknown, pre: unknown): unknown {
+  if ((is === null)) {
+    return null;
+  } else if (al_eq(head(is), ins)) {
+    return cons(reverse(pre), is);
+  } else {
+    return xaBeLeafRwR9gSplit(tail(is), ins, cons(head(is), pre));
+  }
+}
+
+/** True when every instruction in `pre` is replayable in PRE under `ref` and `an` (PRE_OPS, `bigs`, or witnessed division). */
+export function xaBeLeafRwR9gPreOkP(ref: unknown, an: unknown, dbn: unknown, pre: unknown): unknown {
+  if ((pre === null)) {
+    return true;
+  } else if ((al_truthy(xaBeLeafRwPreInstP(head(pre))) ||
+    al_truthy(xaBeLeafRwPreBigP(ref, head(pre))) ||
+    ((!(al_eq(an, sym("fail")))) && (!(xaBeLeafRwDivWit(ref, an, dbn, head(pre)) === null))))) {
+    return xaBeLeafRwR9gPreOkP(ref, an, dbn, tail(pre));
+  } else {
+    return null;
+  }
+}
+
+/**
+ * True when a `('w2 . t)` witness on `dv = (l.sar w 3)` either comes from a loop-header parameter (where MIR `zwalk`
+ * fails closed on revisited loop labels) OR its `l.sar` is defined in a block NOT dominated by the W2 branch (so the
+ * `sar` is hoisted above the zero-test and MIR `wwalk` walks past the test on the shifted register).
+ */
+export function xaBeLeafRwR9gSarLoopP(ref: unknown, an: unknown, dbn: unknown, dv: unknown): unknown {
+  const dv0 = xaBeLeafRwAliasSrc(ref, dv, 8n);
+  const sd = xaBeLeafRwDef(ref, dv0);
+  const si = ((al_truthy(sd) && (!(al_eq(tail(sd), sym("param"))))) ? tail(sd) : null);
+  const w = (
+    (al_truthy(si) &&
+      al_equal(xaBeLeafRwOp(si), "l.sar") &&
+      al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(si, 1n), 3n)))
+      ? xaBeLeafRwVname(xaBeLeafRwArg(si, 0n))
+      : null
+  );
+  const cfg = ((al_truthy(w) && (!(al_eq(an, sym("fail"))))) ? (an.get("cfg") ?? null) : null);
+  const k = (al_truthy(cfg) ? xaBeLeafIvCkey(cfg, w) : null);
+  const d = (al_truthy(k) ? xaBeLeafRwDef(ref, k) : null);
+  const bi = ((al_truthy(d) && al_eq(tail(d), sym("param"))) ? xaBeLeafIvBidx(an, head(d)) : null);
+  const sbi = ((al_truthy(cfg) && al_truthy(sd)) ? xaBeLeafIvBidx(an, head(sd)) : null);
+  const w2Ok = (al_truthy(sbi) ? xaBeLeafRwR9gW2DomsSarP(ref, an, sbi, dbn, dv0) : null);
+  return al_or(
+    (al_truthy(bi) ? al_bool((an.get("loops") ?? null).has(bi)) : null),
+    () => al_bool((!al_truthy(w2Ok)))
+  );
+}
+
+export function xaBeLeafRwR9gW2DomsSarP(ref: unknown, an: unknown, sbi: unknown, dbn: unknown, dv0: unknown): unknown {
+  return xaBeLeafRwR9gW2dsNs(ref, an, sbi, dbn, dv0, (ref.get("order") ?? null));
+}
+
+export function xaBeLeafRwR9gW2dsNs(ref: unknown, an: unknown, sbi: unknown, dbn: unknown, dv0: unknown, ns: unknown): unknown {
+  if ((ns === null)) {
+    return null;
+  } else {
+    const tn = head(ns);
+    const m = xaBeLeafRwW2At(ref, an, dbn, dv0, tn);
+    const tbi = (al_truthy(m) ? xaBeLeafIvBidx(an, tn) : null);
+    if ((al_truthy(m) &&
+      al_truthy(tbi) &&
+      al_truthy(xaBeLeafIvDomP((an.get("idom") ?? null), tbi, sbi)))) {
+      return true;
+    } else {
+      return xaBeLeafRwR9gW2dsNs(ref, an, sbi, dbn, dv0, tail(ns));
+    }
+  }
+}
+
+/**
+ * (R9g) Guarded division W2 injection at `touched-effect == false` for 64-bit `l.sdiv`/`l.srem`/`l.udiv`/`l.urem` `dn`
+ * whose variable divisor `dv` has no W1/W2 witness (or a loop-header / hoisted-sar `('w2 . t)` witness whose MIR
+ * `wwalk`/`zwalk` fails closed): splits block `dbn` right before `dn` into `(br (l.ne dv 0) ok bail)` where `bail` is
+ * cold `(trap "leaf_bail")` and `ok` holds `dn` and the block's tail, giving both AIR `R9` and the independent
+ * x86-64/AArch64 MIR verifiers a textbook dominating `('w2 . nil)` nonzero witness with zero `#DE` risk.
+ */
+export function xaBeLeafRwR9g(ref: unknown, dn: unknown): unknown {
+  const ra = xaBeLeafRwAn(ref);
+  const ref1 = head(ra);
+  const an = tail(ra);
+  const d = xaBeLeafRwDef(ref1, dn);
+  const dbn = ((al_truthy(d) && (!(al_eq(tail(d), sym("param"))))) ? head(d) : null);
+  const ins = (al_truthy(dbn) ? tail(d) : null);
+  const op = (al_truthy(ins) ? xaBeLeafRwOp(ins) : "");
+  const dv = (
+    (al_truthy(ins) &&
+      al_truthy(xaBeX64LeafInP(op, ["l.sdiv", "l.srem", "l.udiv", "l.urem"])) &&
+      al_equal(xaBeLeafRwDty(ins), "i64"))
+      ? xaBeLeafRwVname(xaBeLeafRwArg(ins, 1n))
+      : null
+  );
+  const wit = (al_truthy(dv) ? xaBeLeafRwDivWit(ref1, an, dbn, ins) : null);
+  const need = (
+    al_truthy(dv)
+      ? (
+        (wit === null)
+          ? true
+          : (
+            al_eq(head(wit), sym("w2"))
+              ? (al_truthy(tail(wit)) ? xaBeLeafRwR9gSarLoopP(ref1, an, dbn, dv) : null)
+              : null
+          )
+      )
+      : null
+  );
+  const b = (al_truthy(need) ? xaBeLeafRwBlk(ref1, dbn) : null);
+  const sp = (al_truthy(b) ? xaBeLeafRwR9gSplit(xaBeLeafRbInsts(b), ins, null) : null);
+  if (((sp === null) ||
+    xaBeLeafRwTouched(ref1).has(dbn) ||
+    (!(al_truthy(xaBeLeafRwR9gPreOkP(ref1, an, dbn, head(sp))))))) {
+    return sym("fail");
+  } else {
+    const fr = xaBeLeafRwFreshes(ref1, [(dn + "_r9gc"), (dn + "_r9go"), (dn + "_r9gb")], null);
+    const cn = nth(0n, head(fr));
+    const okn = nth(1n, head(fr));
+    const bln = nth(2n, head(fr));
+    const ci = xaBeLeafRwMk(cn, "b1", "l.ne", [[sym("var"), dv], [sym("imm-i"), 0n]]);
+    const r1 = xaBeLeafRwPutBlk(
+      tail(fr),
+      xaBeLeafRbMk(
+        dbn,
+        xaBeLeafRbParams(b),
+        xaAppendFast(head(sp), [ci]),
+        xaAirMkTerm(
+          "br",
+          [[sym("var"), cn], [sym("blk-ref"), okn, null], [sym("blk-ref"), bln, null]],
+          null,
+          null
+        ),
+        xaBeLeafRbAttrs(b)
+      )
+    );
+    const r2 = xaBeLeafRwPutBlk(r1, xaBeLeafRbMk(okn, null, tail(sp), xaBeLeafRbTerm(b), null));
+    const r3 = xaBeLeafRwPutBlk(r2, xaBeLeafRbMk(bln, null, null, xaBeLeafRwBailTerm(), ["cold"]));
+    const r4 = mapPut(r3, "order", xaBeLeafRwSplice((r3.get("order") ?? null), dbn, [dbn, okn, bln]));
+    return xaBeLeafRwDirty(xaBeLeafRwLog(r4, [sym("r9g"), dbn, okn, bln, dn]));
   }
 }
 

@@ -1463,7 +1463,7 @@ func xaBeLeafStLiveAdds(_ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
 func xaBeLeafStSizeCases() -> Any? {
     let c96 = xaBeLeafStChain(96, 0)
     let f193 = xaBeLeafStFn(xaBeLeafStChainSrc(193, 0), "")
-    let f513 = xaBeLeafStFn(xaBeLeafStChainSrc(513, 0), "")
+    let f769 = xaBeLeafStFn(xaBeLeafStChainSrc(769, 0), "")
     let mdStrMod = (xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))")).1
     let mdStrFn = xaAirModFuncs(mdStrMod).0
     let mdStrMd = xaBeLeafModDataPack(xaAirModData(mdStrMod))
@@ -1489,9 +1489,10 @@ func xaBeLeafStSizeCases() -> Any? {
             (mapp(mref) && xaListLen(mref["order"]) == 1 && Int64(mref["pc"].count) == 0),
             true
         ],
-        ["w4c-cap-pre-513-blocks-declines", xaBeLeafStChain(513, 0), nil],
-        ["w4c-cap-pre-2560-insts-dce-accepted", pairp(xaBeLeafStChain(2, 2559)), true],
-        ["w4c-cap-pre-2561-insts-declines", xaBeLeafStChain(2, 2560), nil],
+        ["w4e-cap-pre-768-blocks-collapses-accepted", pairp(xaBeLeafStChain(768, 0)), true],
+        ["w4e-cap-pre-769-blocks-declines", xaBeLeafStChain(769, 0), nil],
+        ["w4e-cap-pre-4096-insts-dce-accepted", pairp(xaBeLeafStChain(2, 4095)), true],
+        ["w4e-cap-pre-4097-insts-declines", xaBeLeafStChain(2, 4096), nil],
         [
             "w4d-cap-post-191-live-blocks-accepted",
             pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(95), [("x", "i64")], "i64")),
@@ -1523,10 +1524,10 @@ func xaBeLeafStSizeCases() -> Any? {
             nil
         ],
         ["r2-cap-size-ok-193-blocks", xaBeLeafUbSizeOkP(f193), nil],
-        ["w4c-cap-pre-size-ok-513-blocks", xaBeLeafUbPreSizeOkP(f513), nil],
+        ["w4e-cap-pre-size-ok-769-blocks", xaBeLeafUbPreSizeOkP(f769), nil],
         [
             "r2-cap-validator-rejects-oversize-fn-pre",
-            (pairp(c96) ? xaBeLeafUbVerifyFn(f513, nth(1, c96), [("x", "i64")], "i64", nth(2, c96)) : "no-clone"),
+            (pairp(c96) ? xaBeLeafUbVerifyFn(f769, nth(1, c96), [("x", "i64")], "i64", nth(2, c96)) : "no-clone"),
             nil
         ],
         [

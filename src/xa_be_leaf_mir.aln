@@ -111,7 +111,7 @@
              '(0 1 4 5 6 7 8 10 11 12 13 14 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 51 52 56 57 58 61 62 63 64 67 76
                77 78 137 138 139 140 141 145 148 163 183 191 207 263))
            (and (equal (car ins) 2) (equal (nth 2 ins) 5) (xa-be-leaf-priv-slot-p (nth 3 ins) frame-lo frame-hi))
-           (and (equal (car ins) 3) (equal (nth 1 ins) 5) (xa-be-leaf-priv-slot-p (nth 2 ins) frame-lo frame-hi)))))
+           (and (xa-be-x64-leaf-in-p (car ins) '(3 142)) (equal (nth 1 ins) 5) (xa-be-leaf-priv-slot-p (nth 2 ins) frame-lo frame-hi)))))
 
 ;; Legacy 1-arg wrapper for synthetic tests without explicit frame bounds.
 (def xa-be-x64-leaf-pre-ins-p (ins) (xa-be-x64-leaf-pre-ins-ex-p ins -4096 0))
@@ -479,7 +479,7 @@
          (if (and (numberp (cdr rm)) (xa-be-leaf-priv-slot-p (cdr rm) flo fhi)
                   (or (and (fx= op 2) (not (xa-be-leaf-x64-fp-sp-p (nth 1 ins))))
                       (and (fx= op 3) (not (xa-be-leaf-x64-fp-sp-p (nth 3 ins))))
-                      (fx= op 95) (fx= op 96)))
+                      (fx= op 95) (fx= op 96) (fx= op 142)))
            0 'bad)))
       ((eq (car rm) 'store) 'bad)
       (t
@@ -828,16 +828,26 @@
      (let* ((ins (vec-ref code p)) (op (if (pairp ins) (car ins) nil)))
        (cond
          ((equal op 0)
-          (let ((l (nth 1 ins)))
-            (if (or (has seen l) (fx= p 0) (and (not (has preds l)) (fx< (xa-be-leaf-mir-fall-pred code p "x86-64") 0))) nil
-              (xa-be-x64-leaf-wpreds code lbls preds (if (has preds l) (get preds l) nil) (xa-be-leaf-mir-fall-pred code p "x86-64")
-                cur sar-p w zin (put seen l t) (fx- fuel 1)))))
+          (let* ((l (nth 1 ins)) (prev (if (has seen l) (get seen l) nil)) (st (cons cur sar-p)))
+            (cond
+              ((member st prev) t)
+              ((or (fx= p 0) (and (not (has preds l)) (fx< (xa-be-leaf-mir-fall-pred code p "x86-64") 0))) nil)
+              (t (xa-be-x64-leaf-wpreds code lbls preds (if (has preds l) (get preds l) nil) (xa-be-leaf-mir-fall-pred code p "x86-64")
+                   cur sar-p w zin (put seen l (cons st prev)) (fx- fuel 1))))))
+         ((fx< cur 0)
+          (cond
+            ((and (equal op 3) (equal (nth 1 ins) 5) (equal (nth 2 ins) cur) (numberp (nth 3 ins)) (fx>= (nth 3 ins) 0))
+             (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) (nth 3 ins) sar-p w zin seen (fx- fuel 1)))
+            ((xa-be-x64-leaf-slot-written-p ins cur) nil)
+            (t (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) cur sar-p w zin seen (fx- fuel 1)))))
          ((xa-be-x64-leaf-in-p op '(5 6))
           (if (and (xa-be-leaf-w2-p w) (xa-be-x64-leaf-nz-at-p code p (nth 1 ins) nil cur))
             t
             (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) cur sar-p w zin seen (fx- fuel 1))))
          ((not (xa-be-x64-leaf-writes-p ins cur)) (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) cur sar-p w zin seen (fx- fuel 1)))
          ((and (equal op 1) (numberp (nth 2 ins))) (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) (nth 2 ins) sar-p w zin seen (fx- fuel 1)))
+         ((and (equal op 2) (equal (nth 2 ins) 5) (numberp (nth 3 ins)) (fx< (nth 3 ins) 0))
+          (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) (nth 3 ins) sar-p w zin seen (fx- fuel 1)))
          ((and (equal op 36) (equal (nth 2 ins) 3) (not sar-p) (xa-be-leaf-sar-ok-p w) (xa-be-x64-leaf-zwalk code preds (fx- p 1) cur zin (map) 256))
           (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) cur t w zin seen (fx- fuel 1)))
          ((and (equal op 4) (not sar-p))
@@ -853,12 +863,12 @@
      (if (fx>= fp 0) (xa-be-x64-leaf-wwalk code lbls preds fp cur sar-p w zin seen fuel) t))
     (t
      (let* ((j (car js)) (b (vec-ref code j))
-            (rf (if (xa-be-x64-leaf-in-p (car b) '(5 6)) (xa-be-x64-leaf-reach-flag-any code j) nil))
+            (rf (if (and (fx>= cur 0) (xa-be-x64-leaf-in-p (car b) '(5 6))) (xa-be-x64-leaf-reach-flag-any code j) nil))
             (ti (if rf (cdr rf) nil)))
-       (and (if (and (xa-be-leaf-w2-p w) (xa-be-x64-leaf-in-p (car b) '(5 6))
+       (and (if (and (fx>= cur 0) (xa-be-leaf-w2-p w) (xa-be-x64-leaf-in-p (car b) '(5 6))
                      (xa-be-x64-leaf-nz-at-p code j (nth 1 b) t cur))
               t
-              (and (not (and (xa-be-x64-leaf-in-p (car b) '(5 6)) (equal (nth 1 b) "e")
+              (and (not (and (fx>= cur 0) (xa-be-x64-leaf-in-p (car b) '(5 6)) (equal (nth 1 b) "e")
                              (or (null ti) (xa-be-x64-leaf-zero-test-p ti cur))))
                    (xa-be-x64-leaf-wwalk code lbls preds (fx- j 1) cur sar-p w zin seen fuel)))
             (xa-be-x64-leaf-wpreds code lbls preds (cdr js) fp cur sar-p w zin seen fuel))))))
@@ -877,12 +887,20 @@
      (let* ((ins (vec-ref code p)) (op (if (pairp ins) (car ins) nil)))
        (cond
          ((equal op 0)
-          (let ((l (nth 1 ins)) (fp (xa-be-leaf-mir-fall-pred code p "x86-64")))
+          (let* ((l (nth 1 ins)) (prev (if (has seen l) (get seen l) nil)) (fp (xa-be-leaf-mir-fall-pred code p "x86-64")))
             (cond
-              ((has seen l) nil)
+              ((member r prev) t)
               ((fx= p 0) (and (not (has preds l)) (xa-be-x64-leaf-in-p r zin)))
               ((and (not (has preds l)) (fx< fp 0)) nil)
-              (t (xa-be-x64-leaf-zpreds code preds (if (has preds l) (get preds l) nil) fp r zin (put seen l t) (fx- fuel 1))))))
+              (t (xa-be-x64-leaf-zpreds code preds (if (has preds l) (get preds l) nil) fp r zin (put seen l (cons r prev)) (fx- fuel 1))))))
+         ((fx< r 0)
+          (cond
+            ((and (equal op 3) (equal (nth 1 ins) 5) (equal (nth 2 ins) r) (numberp (nth 3 ins)))
+             (xa-be-x64-leaf-zwalk code preds (fx- p 1) (nth 3 ins) zin seen (fx- fuel 1)))
+            ((and (equal op 142) (equal (nth 1 ins) 5) (equal (nth 2 ins) r) (numberp (nth 3 ins)))
+             (= (mod (cdr (xa-be-leaf-iv-word (nth 3 ins))) 8) 0))
+            ((xa-be-x64-leaf-slot-written-p ins r) nil)
+            (t (xa-be-x64-leaf-zwalk code preds (fx- p 1) r zin seen (fx- fuel 1)))))
          ((not (xa-be-x64-leaf-writes-p ins r)) (xa-be-x64-leaf-zwalk code preds (fx- p 1) r zin seen (fx- fuel 1)))
          ((and (fx= op 76) (equal (nth 2 ins) r)) (xa-be-x64-leaf-zdef code preds (fx- p 1) ins op r zin seen (fx- fuel 1) (fxshr fuel 1)))
          ((not (equal (nth 1 ins) r)) nil)
@@ -900,6 +918,8 @@
   (let ((a (nth 2 ins)))
     (cond
       ((fx= op 1) (xa-be-x64-leaf-zwalk code preds q a zin seen f1))
+      ((and (fx= op 2) (equal a 5) (numberp (nth 3 ins)) (fx< (nth 3 ins) 0))
+       (xa-be-x64-leaf-zwalk code preds q (nth 3 ins) zin seen f1))
       ((fx= op 4) (and (numberp a) (= (mod (cdr (xa-be-leaf-iv-word a)) 8) 0)))
       ((and (xa-be-x64-leaf-in-p op '(27 163)) (equal a r)) t)
       ((fx= op 34) (and (numberp a) (or (fx>= (fxand a 63) 3) (xa-be-x64-leaf-zwalk code preds q r zin seen f1))))
@@ -996,20 +1016,51 @@
 (def xa-be-x64-leaf-loc-written-p (ins loc)
   (if (eq (car loc) 'gpr) (xa-be-x64-leaf-writes-p ins (cdr loc)) (xa-be-x64-leaf-slot-written-p ins (cdr loc))))
 
-;; True when loc is rdx and index p is one of THIS division's own rdx clobbers ex (`(s . e)` records): a write with the
-;; same shape at any other index (another division's, or an unrelated `mov rdx, INT64_MIN`) is never exempt.
-(def xa-be-x64-leaf-div-clobber-p (p loc ex) (and (equal loc (cons 'gpr 2)) (xa-be-x64-leaf-ex-at-p ex p)))
-(def xa-be-x64-leaf-ex-at-p (ex p) (cond ((null ex) nil) ((fx= (car (car ex)) p) t) (t (xa-be-x64-leaf-ex-at-p (cdr ex) p))))
+;; True when loc is rdx (or rax for a `'rax` entry) and index p is one of THIS division's own clobbers ex:
+;; `(s . e)` exempts rdx; `('rax s . e)` exempts ONLY this division's straight-line rax dividend load during divisor binding.
+(def xa-be-x64-leaf-div-clobber-p (p loc ex)
+  (cond
+    ((equal loc (cons 'gpr 2)) (xa-be-x64-leaf-ex-at-p ex p nil))
+    ((equal loc (cons 'gpr 0)) (xa-be-x64-leaf-ex-at-p ex p t))
+    (t nil)))
+(def xa-be-x64-leaf-ex-at-p (ex p rax-p)
+  (if (null ex)
+    nil
+    (let ((it (car ex)))
+      (if (if rax-p (and (eq (car it) 'rax) (fx= (car (cdr it)) p)) (and (numberp (car it)) (fx= (car it) p)))
+        t
+        (xa-be-x64-leaf-ex-at-p (cdr ex) p rax-p)))))
 
-;; True when loc is rdx and the point just after index p lies in the shadow of one of the division's own rdx clobbers ex
-;; (the range [s, e], or the index map e), where rdx may hold the clobber's output rather than the AIR operand.
-(def xa-be-x64-leaf-rdx-shadow-p (p loc ex) (and (equal loc (cons 'gpr 2)) (xa-be-x64-leaf-in-shadow-p ex p)))
-(def xa-be-x64-leaf-in-shadow-p (ex p)
-  (let ((e (if (null ex) nil (cdr (car ex)))))
-    (cond
-      ((null ex) nil)
-      ((if (numberp e) (and (fx>= p (car (car ex))) (fx<= p e)) (has e p)) t)
-      (t (xa-be-x64-leaf-in-shadow-p (cdr ex) p)))))
+;; True when loc is rdx (or rax for a `'rax` entry) and the point just after index p lies in the shadow of one of the
+;; division's own clobbers ex, where that register may hold the clobber's output rather than the AIR operand.
+(def xa-be-x64-leaf-rdx-shadow-p (p loc ex)
+  (cond
+    ((equal loc (cons 'gpr 2)) (xa-be-x64-leaf-in-shadow-p ex p nil))
+    ((equal loc (cons 'gpr 0)) (xa-be-x64-leaf-in-shadow-p ex p t))
+    (t nil)))
+(def xa-be-x64-leaf-in-shadow-p (ex p rax-p)
+  (if (null ex)
+    nil
+    (let* ((it (car ex))
+           (hit (cond
+                  (rax-p (and (eq (car it) 'rax) (fx>= p (car (cdr it))) (fx<= p (cdr (cdr it)))))
+                  ((not (numberp (car it))) nil)
+                  ((numberp (cdr it)) (and (fx>= p (car it)) (fx<= p (cdr it))))
+                  (t (has (cdr it) p)))))
+      (if hit t (xa-be-x64-leaf-in-shadow-p (cdr ex) p rax-p)))))
+
+;; Index of the nearest straight-line instruction before p loading rax (dividend setup immediately before `div`/`idiv`)
+;; with zero intervening labels, branches, or other writes to rax, or -1.
+(def xa-be-x64-leaf-rax-load (code p)
+  (cond
+    ((fx< p 0) -1)
+    ((xa-be-x64-leaf-in-p (car (vec-ref code p)) '(0 5 6 7 8)) -1)
+    ((xa-be-x64-leaf-writes-p (vec-ref code p) 0)
+     (let ((ins (vec-ref code p)))
+       (if (or (equal (car ins) 4) (equal (car ins) 1) (equal (car ins) 2)
+               (member ins (list (list 163 0 0) (list 27 0 0))))
+         p -1)))
+    (t (xa-be-x64-leaf-rax-load code (fx- p 1)))))
 
 ;; True when no branch lies in the index range [lo, hi).
 (def xa-be-x64-leaf-no-branch-in (code lo hi)
@@ -1062,9 +1113,13 @@
   (let* ((k (fx- i 2)) (lab (if (fx>= k 0) (vec-ref code k) nil)) (cq (cons (fx- i 1) (fx- i 1))))
     (if (and (pairp lab) (equal (car lab) 0))
       (let* ((js (if (has preds (nth 1 lab)) (get preds (nth 1 lab)) nil))
-             (g (if (and (fx= (xa-list-len js) 2) (fx< (xa-be-leaf-mir-fall-pred code k "x86-64") 0))
-                  (xa-be-x64-leaf-guard-pair code (car js) (nth 1 js) rd)
-                  nil)))
+             (fp (xa-be-leaf-mir-fall-pred code k "x86-64"))
+             (g (cond
+                  ((and (fx= (xa-list-len js) 2) (fx< fp 0))
+                   (xa-be-x64-leaf-guard-pair code (car js) (nth 1 js) rd))
+                  ((and (fx= (xa-list-len js) 1) (fx= fp (fx- k 1)) (xa-be-x64-leaf-guard-div-p code (car js) rd))
+                   (xa-be-x64-leaf-guard-min-cc code fp "e"))
+                  (t nil))))
         (cond ((null g) nil) ((numberp g) (list cq (cons g (xa-be-x64-leaf-min-reach code lbls g i)))) (t (list cq))))
       (let ((d (xa-be-x64-leaf-reach-def code (fx- i 2) 0)))
         (if (and (fx>= d 0)
@@ -1090,12 +1145,13 @@
     (and (equal (car b) 5) (equal (nth 1 b) "ne") (pairp c) (equal (car c) 10) (equal (nth 2 c) -1)
          (xa-be-x64-leaf-same-val-p code (fx- j 2) (nth 1 c) rd))))
 
-;; The adjacent pair `cmp r_num, r_min; jne ok` at j - 1, j where r_num holds rax and r_min's reaching definition
-;; is `mov r_min, INT64_MIN` at d with zero intervening writes (and so no label): d when r_min is rdx and no branch lies
-;; between d and the `cmp`, t for another r_min, nil otherwise.
-(def xa-be-x64-leaf-guard-min (code j)
+;; The adjacent pair `cmp r_num, r_min; jcc` at j - 1, j (`cc` = `"ne"` for taken edge into `ok`, `"e"` for fallthrough
+;; into `ok`) where r_num holds rax and r_min's reaching definition is `mov r_min, INT64_MIN` at d with zero intervening
+;; writes (and so no label): d when r_min is rdx and no branch lies between d and the `cmp`, t for another r_min, nil else.
+(def xa-be-x64-leaf-guard-min (code j) (xa-be-x64-leaf-guard-min-cc code j "ne"))
+(def xa-be-x64-leaf-guard-min-cc (code j cc)
   (let ((b (vec-ref code j)) (c (if (fx> j 0) (vec-ref code (fx- j 1)) nil)))
-    (if (and (equal (car b) 5) (equal (nth 1 b) "ne") (pairp c) (equal (car c) 22)
+    (if (and (equal (car b) 5) (equal (nth 1 b) cc) (pairp c) (equal (car c) 22)
              (xa-be-x64-leaf-same-val-p code (fx- j 2) (nth 1 c) 0))
       (let ((d (xa-be-x64-leaf-reach-def code (fx- j 2) (nth 2 c))))
         (cond
@@ -1161,7 +1217,8 @@
 (def xa-be-x64-leaf-div-scan (code lbls preds i wits zin done)
   (if (fx>= i (vec-len code))
     t
-    (let* ((ins (vec-ref code i)) (op (if (pairp ins) (car ins) nil)))
+    (let* ((ins (vec-ref code i))
+           (op (if (pairp ins) (car ins) nil)))
       (cond
         ((equal op 238) nil)
         ((not (xa-be-x64-leaf-in-p op '(65 66))) (xa-be-x64-leaf-div-scan code lbls preds (fx+ i 1) wits zin done))
@@ -1174,9 +1231,11 @@
                       ((or (null w) (not (numberp rd)) (fx= rd 0) (fx= rd 2)) nil)
                       ((equal op 65) (let ((z (xa-be-x64-leaf-rdx-zero code (fx- i 1)))) (if (fx>= z 0) (list (cons z (fx- i 1))) nil)))
                       ((and (fx> i 0) (equal (vec-ref code (fx- i 1)) (list 52))) (xa-be-x64-leaf-sdiv-ex code lbls preds i rd))
-                      (t nil))))
+                      (t nil)))
+                (rk (if (and (pairp ex) (equal (nth 3 tag) (cons 'gpr 0))) (xa-be-x64-leaf-rax-load code (fx- i 1)) -1))
+                (ex1 (if (fx>= rk 0) (cons (cons 'rax (cons rk (fx- i 1))) ex) ex)))
            (and (pairp ex)
                 (xa-be-x64-leaf-bind-p code preds (fx- i 1) 0 (nth 2 tag) ex)
-                (xa-be-x64-leaf-bind-p code preds (fx- i 1) rd (nth 3 tag) ex)
+                (xa-be-x64-leaf-bind-p code preds (fx- i 1) rd (nth 3 tag) ex1)
                 (xa-be-x64-leaf-wwalk code lbls preds (fx- i 1) rd nil w zin (map) 512)
                 (xa-be-x64-leaf-div-scan code lbls preds (fx+ i 1) wits zin (put done nm t)))))))))

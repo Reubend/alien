@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1497,6 +1497,34 @@ func xaBeX64LvStkI32P(ins any, rem any) any {
 		(nth(3, alHead(rem)) >= 16))
 }
 
+// True when any leaf-clone tagged `div`/`idiv` (`(65|66 rd (xa-div nm aloc bloc))`) within `steps` instructions of `xs`
+// names `(gpr . r)` as its AIR operand location, so copy-retargeting must not eliminate the write to `r`.
+// local
+func xaBeX64LvDivTagUsesP(xs any, r any, steps any) any {
+	if ((xs == nil) || (steps <= 0)) {
+		return nil
+	} else {
+		x := alHead(xs)
+		op := alHead(x)
+		if (op == 50) {
+			return xaBeX64LvDivTagUsesP(alTail(xs), r, steps)
+		} else if ((op == 0) || (op == 7) || (op == 8)) {
+			return nil
+		} else if (((op == 65) || (op == 66)) && pairp(alTail(alTail(x)))) {
+			tag := nth(2, x)
+			if (pairp(tag) &&
+				alEq(alHead(tag), alSym("xa-div")) &&
+				(alEqual(nth(2, tag), alCons(alSym("gpr"), r)) || alEqual(nth(3, tag), alCons(alSym("gpr"), r)))) {
+				return true
+			} else {
+				return xaBeX64LvDivTagUsesP(alTail(xs), r, alWrap((steps - 1)))
+			}
+		} else {
+			return xaBeX64LvDivTagUsesP(alTail(xs), r, alWrap((steps - 1)))
+		}
+	}
+}
+
 // returning `(list next-rem nlive new-out new-lives)` or nil.
 func xaBeX64LvTryMovNext(ins any, op any, rem any, o0 any, l0 any, out any, outLives any, lblToBid any, liveInM any, callArityM any, retMask any) any {
 	dst := nth(1, o0)
@@ -1506,7 +1534,8 @@ func xaBeX64LvTryMovNext(ins any, op any, rem any, o0 any, l0 any, out any, outL
 		(dst == 5) ||
 		(r == 4) ||
 		(r == 5) ||
-		(!((l0 & alWrap(alShl(1, r))) == 0))) {
+		(!((l0 & alWrap(alShl(1, r))) == 0)) ||
+		alTruthy(xaBeX64LvDivTagUsesP(alTail(out), r, 12))) {
 		return nil
 	} else {
 		rw1 := func() any { if alTruthy(xaBeX64LvStkI32P(ins, rem)) { return nil }; return xaBeX64LvRetargetProd(ins, r, dst, nil) }()

@@ -604,6 +604,12 @@ func xaBeX64LeafMirRegs(_ ins: Any?, _ lm: Any?, _ rmask: Any?, _ win64P: Any?, 
     } else if (xaBeX64LeafSpillP(ins, mo)) != nil {
         if (xaBeX64LeafInP(op, [2, 3])) != nil {
             return xaBeX64LeafRbits(ins, (op == 2 ? [1] : [3]), rmask, 0)
+        } else if op == 142 {
+            if numberp(nth(3, ins)) {
+                return 0
+            } else {
+                return -1
+            }
         } else if (xaBeX64LeafXmmsOkP(ins, (op == 95 ? [1] : [3]), win64P)) != nil {
             return 0
         } else {
@@ -722,8 +728,8 @@ func xaBeX64LeafMirRegs(_ ins: Any?, _ lm: Any?, _ rmask: Any?, _ win64P: Any?, 
 }
 
 /// True when ins is a private RA spill or reload in the clone's own frame: `mov r, [rbp+off]` (2), `mov [rbp+off], r`
-/// (3), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned negative slot of the RA spill
-/// range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
+/// (3), `mov qword [rbp+off], imm32` (142), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned
+/// negative slot of the RA spill range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
 func xaBeX64LeafSpillP(_ ins: Any?, _ mo: Any?) -> Any? {
     return (vecp(mo) &&
         pairp(ins) &&
@@ -732,7 +738,7 @@ func xaBeX64LeafSpillP(_ ins: Any?, _ mo: Any?) -> Any? {
             let base = ({
                 if (xaBeX64LeafInP(op, [2, 95])) != nil {
                     return nth(2, ins)
-                } else if (xaBeX64LeafInP(op, [3, 96])) != nil {
+                } else if (xaBeX64LeafInP(op, [3, 96, 142])) != nil {
                     return nth(1, ins)
                 } else {
                     return -1
@@ -741,7 +747,7 @@ func xaBeX64LeafSpillP(_ ins: Any?, _ mo: Any?) -> Any? {
             let off = ({
                 if (xaBeX64LeafInP(op, [2, 95])) != nil {
                     return nth(3, ins)
-                } else if (xaBeX64LeafInP(op, [3, 96])) != nil {
+                } else if (xaBeX64LeafInP(op, [3, 96, 142])) != nil {
                     return nth(2, ins)
                 } else {
                     return nil
@@ -1045,7 +1051,7 @@ func xaBeX64LeafRemapSpills(_ xs: Any?, _ delta: Any?, _ acc: Any?) -> Any? {
                     numberp(nth(3, ins)) &&
                     nth(3, ins) < 0) {
                     return [op, nth(1, ins), 5, nth(3, ins) + delta]
-                } else if ((xaBeX64LeafInP(op, [3, 96])) != nil &&
+                } else if ((xaBeX64LeafInP(op, [3, 96, 142])) != nil &&
                     nth(1, ins) == 5 &&
                     numberp(nth(2, ins)) &&
                     nth(2, ins) < 0) {
@@ -1071,7 +1077,7 @@ func xaBeX64LeafMinNegRbp(_ xs: Any?, _ mn: Any?) -> Any? {
                 numberp(nth(3, ins)) &&
                 nth(3, ins) < 0) {
                 return nth(3, ins)
-            } else if ((xaBeX64LeafInP(op, [3, 96])) != nil &&
+            } else if ((xaBeX64LeafInP(op, [3, 96, 142])) != nil &&
                 nth(1, ins) == 5 &&
                 numberp(nth(2, ins)) &&
                 nth(2, ins) < 0) {
@@ -1092,7 +1098,7 @@ func xaBeX64LeafUsesRbpOffP(_ xs: Any?, _ off: Any?) -> Any? {
         let ins = xs.0
         let op = (pairp(ins) ? ins.0 : nil)
         return (((xaBeX64LeafInP(op, [2, 95])) != nil && nth(2, ins) == 5 && nth(3, ins) == off) ||
-            ((xaBeX64LeafInP(op, [3, 96])) != nil && nth(1, ins) == 5 && nth(2, ins) == off))
+            ((xaBeX64LeafInP(op, [3, 96, 142])) != nil && nth(1, ins) == 5 && nth(2, ins) == off))
     }()) != nil {
         return true
     } else {
@@ -2701,7 +2707,7 @@ func xaBeX64LeafEmitTramp3(_ cSym: Any?, _ alienFn: Any?, _ params: Any?, _ retT
     let stkCls = (Int64(cl.count) > 5 ? cl[5] : nil)
     let slow0 = (win64P != nil ? xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) : xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr))
     let g0 = ({
-        let __th_1 = [[0, cSym]]
+        let __th_1 = [[0, cSym], [51]]
         return ([16, 11, "rt_lib_init_state"], __th_1)
     }())
     let ga = (stkCls != nil ? xaBeX64LeafChkCls(stkCls, tags, win64P, lSlow, g0) : xaAppendFast(xaBeX64LeafGEarly(xaBeX64LeafChkArgsTd(eps, win64P, nil), lSlow, nil), g0))
@@ -2725,7 +2731,7 @@ func xaBeX64LeafEmitTramp3(_ cSym: Any?, _ alienFn: Any?, _ params: Any?, _ retT
         }
     }())
     if slow0.0 == [0, cSym] {
-        return xaRevPrepend(g2, xaAppendFast(cl[1], ([51], ([0, lSlow], slow0.1))))
+        return xaRevPrepend(g2, ([51], xaAppendFast(cl[1], ([51], ([0, lSlow], slow0.1)))))
     } else {
         fatalError("xa-be-x64-leaf-emit-tramp3: general trampoline must start at its C symbol: " + cSym)
     }

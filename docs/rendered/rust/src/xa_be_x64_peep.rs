@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 155 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1472,6 +1472,49 @@ fn xa_be_x64_peep_feeds_fx_guard_p(d: i64, xs: Val, fuel: i64) -> Val {
 /// Forward streaming x86-64 peephole with constant-reg propagation (`const-m`), copy propagation (including
 /// exact intersection across forward-only local CFG edges via `back-m`/`edge-cm`), redundant cmp/test/mov/reload/store
 /// elimination, 3-op mov+add/lea+add -> lea/lea-sib, lea-sib+load -> SIB load, lea-rip+mov-rm -> mov-rrip, and branch cleanup.
+/// True when `r11` was just loaded from a positive caller-stack slot `[rbp + >=16]` within the last `steps` emitted ops
+/// AND the private spill slot `[rbp + off]` has >= 2 loads in `rem` (so the store stays alive and `r11` must stay dead
+/// after the store for Wave 4A-3 spilled-home verification, while single-use slots still promote cleanly to `r11`).
+// local
+fn xa_be_x64_peep_slot_multi_load_p(xs: Val, off: Val, cnt: Val) -> Val {
+    if (cnt >= 2) {
+        true
+    } else if xs.is_none() {
+        None
+    } else {
+        let x = head(xs);
+        let op = head(x);
+        if ((op == 2) && (nth(2, x) == 5) && (nth(3, x) == off)) {
+            xa_be_x64_peep_slot_multi_load_p(tail(xs), off, al_wrap((cnt + 1)))
+        } else {
+            xa_be_x64_peep_slot_multi_load_p(tail(xs), off, cnt)
+        }
+    }
+}
+
+// local
+fn xa_be_x64_peep_stk_r11_p(xs: Val, steps: Val, rem: Val, off: Val) -> Val {
+    if (xs.is_none() || (steps <= 0)) {
+        None
+    } else {
+        let x = head(xs);
+        let op = head(x);
+        if (op == 50) {
+            xa_be_x64_peep_stk_r11_p(tail(xs), steps, rem, off)
+        } else if (((op == 2) || (op == 38) || (op == 135)) &&
+            (nth(1, x) == 11) &&
+            (nth(2, x) == 5) &&
+            numberp(nth(3, x)) &&
+            (nth(3, x) >= 16)) {
+            xa_be_x64_peep_slot_multi_load_p(rem, off, 0)
+        } else if ((op == 0) || (op == 5) || (op == 6) || (op == 7) || (op == 8)) {
+            None
+        } else {
+            xa_be_x64_peep_stk_r11_p(tail(xs), al_wrap((steps - 1)), rem, off)
+        }
+    }
+}
+
 pub fn xa_be_x64_peep_run_ex(xs: Val, ref_m: Val, safe_slot_min: Val, has_jtbl_p: Val, copy_m: Val, and_m: Val, slot_m: Val, const_m: Val, last_flags: Val, back_m: Val, edge_cm: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
@@ -1521,7 +1564,11 @@ pub fn xa_be_x64_peep_run_ex_tail(ins: Val, op: Val, r1: Val, ref_m: Val, safe_s
                     xa_be_x64_peep_run_ex(r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, slot_m, const_m, last_flags, back_m, edge_cm, acc)
                 } else {
                     let sm0 = (if slot_m.is_none() { None } else { xa_be_x64_peep_al_del_slot_overlap(off, 8, slot_m, None) });
-                    let sm1 = (if (r == 5) { sm0 } else { cons(cons(off, r), sm0) });
+                    let sm1 = if ((r == 5) || ((r == 11) && al_truthy(&(xa_be_x64_peep_stk_r11_p(acc, 6, r1, off))))) {
+                        sm0
+                    } else {
+                        cons(cons(off, r), sm0)
+                    };
                     xa_be_x64_peep_run_ex(r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, sm1, const_m, last_flags, back_m, edge_cm, cons(ins, acc))
                 }
             } else {

@@ -1431,7 +1431,7 @@ def xa_be_leaf_st_live_adds(i, n, acc):
 def xa_be_leaf_st_size_cases():
     c96 = xa_be_leaf_st_chain(96, 0)
     f193 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(193, 0), "")
-    f513 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(513, 0), "")
+    f769 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(769, 0), "")
     md_str_mod = tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"))
     md_str_fn = head(xa_air_mod_funcs(md_str_mod))
     md_str_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(md_str_mod))
@@ -1465,9 +1465,10 @@ def xa_be_leaf_st_size_cases():
             ),
             True
         ],
-        ["w4c-cap-pre-513-blocks-declines", xa_be_leaf_st_chain(513, 0), None],
-        ["w4c-cap-pre-2560-insts-dce-accepted", pairp(xa_be_leaf_st_chain(2, 2559)), True],
-        ["w4c-cap-pre-2561-insts-declines", xa_be_leaf_st_chain(2, 2560), None],
+        ["w4e-cap-pre-768-blocks-collapses-accepted", pairp(xa_be_leaf_st_chain(768, 0)), True],
+        ["w4e-cap-pre-769-blocks-declines", xa_be_leaf_st_chain(769, 0), None],
+        ["w4e-cap-pre-4096-insts-dce-accepted", pairp(xa_be_leaf_st_chain(2, 4095)), True],
+        ["w4e-cap-pre-4097-insts-declines", xa_be_leaf_st_chain(2, 4096), None],
         [
             "w4d-cap-post-191-live-blocks-accepted",
             pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(95), [cons("x", "i64")], "i64")),
@@ -1499,11 +1500,11 @@ def xa_be_leaf_st_size_cases():
             None
         ],
         ["r2-cap-size-ok-193-blocks", xa_be_leaf_ub_size_ok_p(f193), None],
-        ["w4c-cap-pre-size-ok-513-blocks", xa_be_leaf_ub_pre_size_ok_p(f513), None],
+        ["w4e-cap-pre-size-ok-769-blocks", xa_be_leaf_ub_pre_size_ok_p(f769), None],
         [
             "r2-cap-validator-rejects-oversize-fn-pre",
             (
-                xa_be_leaf_ub_verify_fn(f513, nth(1, c96), [cons("x", "i64")], "i64", nth(2, c96))
+                xa_be_leaf_ub_verify_fn(f769, nth(1, c96), [cons("x", "i64")], "i64", nth(2, c96))
                 if pairp(c96)
                 else sym("no-clone")
             ),

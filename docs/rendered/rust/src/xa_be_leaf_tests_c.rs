@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 76 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 79 fns, 0 structs | 6 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4484,6 +4484,419 @@ pub fn xa_be_leaf_stc_w4d_sel_rp_cases() -> Val {
     ]
 }
 
+/// Wave 4E IV unit and adversarial tests: 4-corner `l.mul`, strength-reduced `3*x`, exact 64-bit `l.and`, rule (g)
+/// loop-invariant `val` step and bounded loop-body accumulator, and 0-threshold widening.
+pub fn xa_be_leaf_stc_w4e_iv_cases() -> Val {
+    let a1 = xa_be_leaf_iv_norm(-10, 20, 0, 18446744073709551615i128, None);
+    let b1 = xa_be_leaf_iv_norm(3, 5, 3, 5, None);
+    let m1 = xa_be_leaf_iv_mul(a1, b1, vec![sym("var"), "a"], vec![sym("var"), "b"]);
+    let abig = xa_be_leaf_iv_norm(0, 4294967296, 0, 4294967296, None);
+    let mbig = xa_be_leaf_iv_mul(abig, abig, vec![sym("var"), "a"], vec![sym("var"), "b"]);
+    let u1 = xa_be_leaf_iv_uand(10344, 248);
+    let u2 = xa_be_leaf_iv_uand(18446744073709551615i128, 248);
+    let sr_src = concat("(air-module m (func f ((w val)) -> (val)", " (block entry ((w val)) (= (wb i64) (l.val.bits w)) (= (c0 b1) (l.gt wb (i 0))) (br c0 b1 bad))", " (block b1 () (= (c1 b1) (l.le wb (i 8000))) (br c1 b2 bad))", " (block b2 () (= (s1 i64) (l.shl wb (i 1))) (= (s3 i64) (l.add s1 wb)) (= (fw val) (l.fix.word s3)) (ret fw))", " (block bad () (ret w))))");
+    let sr_an = xa_be_leaf_iv_analyze(
+        xa_be_leaf_st_fn(sr_src, ""),
+        map_put(HashMap::new(), "w", xa_be_leaf_iv_seed("tagged-61-signed"))
+    );
+    let sr_av = xa_be_leaf_rw_av(sr_an, "b2", vec![sym("var"), "s3"]);
+    let g_src = concat("(air-module m (func f ((w val) (d val)) -> (val)", " (block entry ((w val) (d val)) (= (ww i64) (l.val.bits w)) (= (dw i64) (l.val.bits d))", "  (= (c0 b1) (l.ge ww (i 8))) (br c0 b1 bad))", " (block b1 () (= (c1 b1) (l.le ww (i 8000))) (br c1 b2 bad))", " (block b2 () (= (c2 b1) (l.ge dw (i 8))) (br c2 b3 bad))", " (block b3 () (= (c3 b1) (l.le dw (i 64))) (br c3 b4 bad))", " (block b4 () (= (z0 val) (l.fix.word (i 0))) (jump lh z0 z0))", " (block lh ((i val) (rb val)) (= (iw i64) (l.val.bits i)) (= (cl b1) (l.lt iw dw)) (br cl body done))", " (block body () (= (rw i64) (l.val.bits rb)) (= (rn i64) (l.add rw ww)) (= (rb1 val) (l.fix.word rn))", "  (= (in i64) (l.add iw (i 8))) (= (i1 val) (l.fix.word in)) (jump lh i1 rb1))", " (block done () (ret rb)) (block bad () (ret w))))");
+    let g_an = xa_be_leaf_iv_analyze(
+        xa_be_leaf_st_fn(g_src, ""),
+        map_put(map_put(HashMap::new(), "w", xa_be_leaf_iv_seed("tagged-61-signed")), "d", xa_be_leaf_iv_seed("tagged-61-signed"))
+    );
+    let g_av = xa_be_leaf_rw_av(g_an, "body", vec![sym("var"), "rb"]);
+    vec![
+        vec!["w4e-iv-mul-4corner-lo", xa_be_leaf_iv_lo(m1), -50],
+        vec!["w4e-iv-mul-4corner-hi", xa_be_leaf_iv_hi(m1), 100],
+        vec!["w4e-iv-mul-overflow-top", xa_be_leaf_iv_hi(mbig), xa_be_leaf_iv_smax()],
+        vec!["w4e-iv-uand-struct-hdr", u1, 104],
+        vec!["w4e-iv-uand-u64max", u2, 248],
+        vec!["w4e-iv-sr-lin-3x-lo", xa_be_leaf_iv_lo(sr_av), 24],
+        vec!["w4e-iv-sr-lin-3x-hi", xa_be_leaf_iv_hi(sr_av), 24000],
+        vec!["w4e-iv-rule-g-inv-val-lo", xa_be_leaf_iv_lo(g_av), 0],
+        vec!["w4e-iv-rule-g-inv-val-hi", (xa_be_leaf_iv_hi(g_av) <= 64000), true]
+    ]
+}
+
+/// Wave 4E AIR rewrite unit and adversarial tests: R3-eq ret-select, R7b nested select, R5s struct/pair SRA, R8nc
+/// profitability, and R9g guarded division W2 injection.
+pub fn xa_be_leaf_stc_w4e_rw_cases() -> Val {
+    let r5s_ok = concat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val))", "  (= (s val) (h.const (sym __struct_demo/pair2)))", "  (= (p ptr) (l.alloc (i 40) (i 10344)))", "  (l.store (type i64) p (i 8) (i 3))", "  (l.store (type val) p (i 16) s)", "  (l.store (type val) p (i 24) x)", "  (l.store (type val) p (i 32) x)", "  (= (b val) (l.tag p (i 5)))", "  (= (h i64) (l.load (type i64) b (i -5)))", "  (= (hm i64) (l.and h (i 248)))", "  (= (hc b1) (l.eq hm (i 104)))", "  (br hc ok err))", " (block ok () (= (v val) (l.load (type val) b (i 19))) (ret v))", " (block err () (trap (sym type)))))");
+    let r5s_esc = concat("(air-module m (func f ((x val) (dst val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val) (dst val))", "  (= (p ptr) (l.alloc (i 24) (i 6152)))", "  (l.store (type val) p (i 8) x)", "  (l.store (type val) p (i 16) dst)", "  (= (b val) (l.tag p (i 1)))", "  (= (r val) (call.rt (sym rt_b_cons) b dst))", "  (ret r))))");
+    let r9g_src = concat("(air-module m (func f ((a val) (b val)) -> (val) (attrs (effects trap div noreturn))", " (block entry ((a val) (b val))", "  (= (aw i64) (l.val.bits a)) (= (bw i64) (l.val.bits b))", "  (= (au i64) (l.sar aw (i 3))) (= (bu i64) (l.sar bw (i 3)))", "  (= (q i64) (l.sdiv au bu))", "  (= (qs i64) (l.shl q (i 3))) (= (rv val) (l.fix.word qs)) (ret rv))))");
+    let r8nc_stub = concat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))", " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.lt w (i 0))) (br c e1 b1))", " (block e1 () (= (v1 val) (h.const (i -1))) (jump jn v1))", " (block b1 () (= (c2 b1) (l.gt w (i 80))) (br c2 e2 slow))", " (block e2 () (= (v2 val) (h.const (i -2))) (jump jn v2))", " (block slow () (= (s val) (call.rt (sym rt_ffi_read_str) x x) (cap ffi)) (ret s))", " (block jn ((rv val)) (ret rv))))");
+    let r8nc_good = concat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))", " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.le w (i 80))) (br c fast slow))", " (block fast () (= (r val) (l.fix.word w)) (ret r))", " (block slow () (= (s val) (call.rt (sym rt_ffi_read_str) x x) (cap ffi)) (ret s))))");
+    let r7b_nest = concat("(air-module m (func f ((a val) (b val)) -> (val)", " (block entry ((a val) (b val))", "  (= (aw i64) (l.val.bits a)) (= (bw i64) (l.val.bits b))", "  (= (c1 b1) (l.eq aw (i 8))) (= (c2 b1) (l.eq bw (i 8)))", "  (= (vt val) (h.const t)) (= (vn val) (h.const nil))", "  (= (s1 val) (l.select c1 vt vn)) (= (w1 i64) (l.val.bits s1))", "  (= (s2 i64) (l.select c2 w1 (i 7)))", "  (= (c3 b1) (l.ne s2 (i 7)))", "  (= (r i64) (l.select c3 (i 8) (i 0))) (= (rv val) (l.fix.word r)) (ret rv))))");
+    let r7b_sib = concat("(air-module m (func f ((x val)) -> (val)", " (block entry ((x val)) (= (xw i64) (l.val.bits x))", "  (= (c b1) (l.eq xw (i 8))) (= (d b1) (l.eq xw (i 16)))", "  (= (vt val) (h.const t)) (= (vn val) (h.const nil))", "  (= (sel val) (l.select c vt vn)) (= (sw i64) (l.val.bits sel))", "  (= (sib i64) (l.select d (i 15) (i 7)))", "  (= (out i64) (l.select c sw sib)) (= (test b1) (l.ne out (i 7)))", "  (= (rv val) (l.select test vt vn)) (ret rv))))");
+    let r7b_sib_rw = xa_be_leaf_rw_r7b(
+        xa_be_leaf_rw_of_fn_ex(
+            xa_be_leaf_st_fn(r7b_sib, ""),
+            vec![cons("x", "i64")],
+            "bool",
+            HashMap::new()
+        )
+    );
+    let r7b_sib_shr = concat("(air-module m (func f ((x val)) -> (val)", " (block entry ((x val)) (= (xw i64) (l.val.bits x))", "  (= (c b1) (l.eq xw (i 8))) (= (d b1) (l.eq xw (i 16)))", "  (= (vt val) (h.const t)) (= (vn val) (h.const nil))", "  (= (sel val) (l.select c vt vn)) (= (sw i64) (l.val.bits sel))", "  (= (sib i64) (l.select d (i 15) (i 7)))", "  (= (ext b1) (l.eq sib (i 15)))", "  (= (out i64) (l.select c sw sib)) (= (test b1) (l.ne out (i 7)))", "  (= (rv val) (l.select test vt vn)) (ret rv))))");
+    let r7b_sib_shr_ref = xa_be_leaf_rw_of_fn_ex(
+        xa_be_leaf_st_fn(r7b_sib_shr, ""),
+        vec![cons("x", "i64")],
+        "bool",
+        HashMap::new()
+    );
+    let r5s_bad_hdr = concat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val)) (= (p ptr) (l.alloc (i 24) (i 6160)))", "  (l.store (type val) p (i 8) x) (l.store (type val) p (i 16) x)", "  (= (b val) (l.tag p (i 5))) (= (v val) (l.load (type val) b (i 3))) (ret v))))");
+    let r5u_ref = xa_be_leaf_rw_of_fn_ex(
+        xa_be_leaf_st_fn(
+            concat("(air-module m (func f ((a val) (b val)) -> (val)", " (block entry ((a val) (b val))", "  (= (neg val) (h.const -4611686018427387904))", "  (= (pos val) (h.const 18446744073709551615))", "  (jump jn neg))", " (block jn ((p val)) (ret p))))"),
+            ""
+        ),
+        vec![cons("a", "i64"), cons("b", "i64")],
+        "i64",
+        HashMap::new()
+    );
+    let r5u_cm = map_put(map_put(HashMap::new(), "a", sym("s")), "b", sym("u"));
+    let iv_mix_f = xa_be_leaf_st_fn(
+        concat("(air-module m (func f ((side b1) (d i64)) -> (i64)", " (block entry ((side b1) (d i64)) (jump h (i 0) (i 0)))", " (block h ((i i64) (q i64)) (= (c b1) (l.lt i (i 4))) (br c body done))", " (block body () (br side a b))", " (block a () (= (i1 i64) (l.add i (i 1))) (= (q1 i64) (l.add q d)) (jump h i1 q1))", " (block b () (= (d2 i64) (l.and i (i 1))) (= (i2 i64) (l.add i (i 1))) (= (q2 i64) (l.add q d2)) (jump h i2 q2))", " (block done () (ret q))))"),
+        ""
+    );
+    let iv_mix_cfg = xa_be_leaf_iv_cfg(iv_mix_f);
+    let iv_mix_rpo = xa_be_leaf_iv_rpo(iv_mix_cfg);
+    let iv_mix_idom = xa_be_leaf_iv_idom(iv_mix_cfg, iv_mix_rpo, xa_be_leaf_iv_rpo_pos(iv_mix_rpo, 0, HashMap::new()));
+    let iv_mix_loops = xa_be_leaf_iv_loops(iv_mix_cfg, iv_mix_rpo, iv_mix_idom, HashMap::new());
+    let iv_mix_gs = iv_mix_loops.get(iv_mix_cfg.get("bidx").get("h")).get("g");
+    let iv_mix_ps = tail(nth(2, head(iv_mix_gs)));
+    vec![
+        vec![
+            "w4e-r5s-struct-sra-ok",
+            pairp(xa_be_leaf_st_unify(r5s_ok, vec![cons("x", "i64")], "i64")),
+            true
+        ],
+        vec![
+            "w4e-r5s-escaping-alloc-declines",
+            xa_be_leaf_st_unify(r5s_esc, vec![cons("x", "i64"), cons("dst", "i64")], "i64"),
+            None
+        ],
+        vec![
+            "w4e-r5s-bad-hdr-declines",
+            xa_be_leaf_rw_r5s(
+                xa_be_leaf_rw_of_fn_ex(
+                    xa_be_leaf_st_fn(r5s_bad_hdr, ""),
+                    vec![cons("x", "i64")],
+                    "i64",
+                    HashMap::new()
+                ),
+                "p"
+            ),
+            sym("fail")
+        ],
+        vec![
+            "w4e-r9g-unwitnessed-sdiv-ok",
+            pairp(xa_be_leaf_st_unify(r9g_src, vec![cons("a", "i64"), cons("b", "i64")], "i64")),
+            true
+        ],
+        vec![
+            "w4e-r8nc-neg-phi-stub-declines",
+            xa_be_leaf_st_unify(r8nc_stub, vec![cons("x", "i64")], "i64"),
+            None
+        ],
+        vec![
+            "w4e-r8nc-good-fastpath-ok",
+            pairp(xa_be_leaf_st_unify(r8nc_good, vec![cons("x", "i64")], "i64")),
+            true
+        ],
+        vec![
+            "w4e-r7b-nested-select-ok",
+            pairp(xa_be_leaf_st_unify(r7b_nest, vec![cons("a", "i64"), cons("b", "i64")], "i64")),
+            true
+        ],
+        vec![
+            "w4e-r7b-sib-sel-rewrites-arms-to-01",
+            xa_air_inst_args(xa_be_leaf_rw_dinst(r7b_sib_rw, "sib")),
+            vec![vec![sym("var"), "d"], vec![sym("imm-i"), 1], vec![sym("imm-i"), 0]]
+        ],
+        vec![
+            "w4e-r7b-sib-multiuse-declines",
+            xa_be_leaf_rw_bool_sel_op_p(r7b_sib_shr_ref, vec!["sel"], vec![sym("var"), "sib"], "sw"),
+            None
+        ],
+        vec![
+            "w4e-r5u64a-jpreds-s-into-u-declines",
+            xa_be_leaf_rw_r5u64a_jpreds_ok_p(
+                r5u_ref,
+                vec![vec!["entry", sym("jump"), vec![vec![sym("var"), "a"]]]],
+                HashMap::new(),
+                r5u_cm,
+                sym("u")
+            ),
+            None
+        ],
+        vec![
+            "w4e-r5u64a-jpreds-u-into-s-declines",
+            xa_be_leaf_rw_r5u64a_jpreds_ok_p(
+                r5u_ref,
+                vec![vec!["entry", sym("jump"), vec![vec![sym("var"), "b"]]]],
+                HashMap::new(),
+                r5u_cm,
+                sym("s")
+            ),
+            None
+        ],
+        vec![
+            "w4e-r5u64a-jpreds-neg-bigint-into-u-declines",
+            xa_be_leaf_rw_r5u64a_jpreds_ok_p(
+                r5u_ref,
+                vec![vec!["entry", sym("jump"), vec![vec![sym("var"), "neg"]]]],
+                HashMap::new(),
+                r5u_cm,
+                sym("u")
+            ),
+            None
+        ],
+        vec![
+            "w4e-r5u64a-jpreds-uconst-into-s-declines",
+            xa_be_leaf_rw_r5u64a_jpreds_ok_p(
+                r5u_ref,
+                vec![vec!["entry", sym("jump"), vec![vec![sym("var"), "pos"]]]],
+                HashMap::new(),
+                r5u_cm,
+                sym("s")
+            ),
+            None
+        ],
+        vec![
+            "w4e-r5u64a-jpreds-same-sort-ok",
+            xa_be_leaf_rw_r5u64a_jpreds_ok_p(
+                r5u_ref,
+                vec![vec!["entry", sym("jump"), vec![vec![sym("var"), "b"]]]],
+                HashMap::new(),
+                r5u_cm,
+                sym("u")
+            ),
+            true
+        ],
+        vec![
+            "w4e-iv-ruleg-mixed-latch-distinct-ids",
+            (!(head(nth(0, iv_mix_ps)) == head(nth(1, iv_mix_ps)))),
+            true
+        ]
+    ]
+}
+
+/// Wave 4E MIR verifier unit and adversarial tests: coinductive loop-invariant wwalk/zwalk, private spill-slot wwalk,
+/// rax dividend-load exemption in b1, peephole-inverted `je` fallthrough in sdiv-ex, op 142 private immediate spill,
+/// and 16B leaf fast-entry alignment.
+pub fn xa_be_leaf_stc_w4e_mir_cases() -> Val {
+    let wits = vec![vec!["d1", sym("w2")]];
+    let wits_s = vec![cons("d1", cons(sym("w2"), true))];
+    let loop_ok = vec![
+        vec![0, ".L0"],
+        vec![28, 12, 12],
+        vec![5, "e", ".Lb"],
+        vec![0, ".Lh"],
+        vec![1, 11, 12],
+        vec![4, 0, -1],
+        vec![163, 2, 2],
+        vec![
+            65,
+            11,
+            vec![sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615i128), cons(sym("gpr"), 12)]
+        ],
+        vec![5, "ne", ".Lh"],
+        vec![21],
+        vec![0, ".Lb"],
+        vec![21]
+    ];
+    let loop_bad = vec![
+        vec![0, ".L0"],
+        vec![28, 12, 12],
+        vec![5, "e", ".Lb"],
+        vec![0, ".Lh"],
+        vec![1, 11, 12],
+        vec![4, 0, -1],
+        vec![163, 2, 2],
+        vec![
+            65,
+            11,
+            vec![sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615i128), cons(sym("gpr"), 12)]
+        ],
+        vec![12, 12, 1],
+        vec![28, 8, 8],
+        vec![5, "ne", ".Lh"],
+        vec![21],
+        vec![0, ".Lb"],
+        vec![21]
+    ];
+    let rax_ok = vec![
+        vec![0, ".L0"],
+        vec![28, 0, 0],
+        vec![5, "e", ".Lb"],
+        vec![1, 11, 0],
+        vec![4, 0, -1],
+        vec![163, 2, 2],
+        vec![
+            65,
+            11,
+            vec![sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615i128), cons(sym("gpr"), 0)]
+        ],
+        vec![21],
+        vec![0, ".Lb"],
+        vec![21]
+    ];
+    let je_ok = vec![
+        vec![0, ".L0"],
+        vec![28, 8, 8],
+        vec![5, "e", ".Lb"],
+        vec![1, 0, 7],
+        vec![1, 2, 8],
+        vec![1, 11, 2],
+        vec![10, 2, -1],
+        vec![5, "ne", ".Lok"],
+        vec![4, 2, -9223372036854775808],
+        vec![22, 0, 2],
+        vec![5, "e", ".Lovf"],
+        vec![0, ".Lok"],
+        vec![52],
+        vec![66, 11, vec![sym("xa-div"), "d1", cons(sym("gpr"), 0), cons(sym("gpr"), 2)]],
+        vec![21],
+        vec![0, ".Lovf"],
+        vec![21],
+        vec![0, ".Lb"],
+        vec![21]
+    ];
+    let je_bad = vec![
+        vec![0, ".L0"],
+        vec![28, 8, 8],
+        vec![5, "e", ".Lb"],
+        vec![1, 0, 7],
+        vec![1, 2, 8],
+        vec![1, 11, 2],
+        vec![10, 2, -1],
+        vec![5, "ne", ".Lok"],
+        vec![4, 2, 0],
+        vec![22, 0, 2],
+        vec![5, "e", ".Lovf"],
+        vec![0, ".Lok"],
+        vec![52],
+        vec![66, 11, vec![sym("xa-div"), "d1", cons(sym("gpr"), 0), cons(sym("gpr"), 2)]],
+        vec![21],
+        vec![0, ".Lovf"],
+        vec![21],
+        vec![0, ".Lb"],
+        vec![21]
+    ];
+    let sp_ok = vec![
+        vec![0, ".L0"],
+        vec![28, 7, 7],
+        vec![5, "e", ".Lb"],
+        vec![3, 5, -16, 7],
+        vec![2, 11, 5, -16],
+        vec![4, 0, 10],
+        vec![163, 2, 2],
+        vec![65, 11, vec![sym("xa-div"), "d1", cons(sym("imm"), 10), cons(sym("mem"), -16)]],
+        vec![21],
+        vec![0, ".Lb"],
+        vec![21]
+    ];
+    let sp_bad = vec![
+        vec![0, ".L0"],
+        vec![28, 7, 7],
+        vec![5, "e", ".Lb"],
+        vec![3, 5, -16, 7],
+        vec![142, 5, -16, 0],
+        vec![2, 11, 5, -16],
+        vec![4, 0, 10],
+        vec![163, 2, 2],
+        vec![65, 11, vec![sym("xa-div"), "d1", cons(sym("imm"), 10), cons(sym("mem"), -16)]],
+        vec![21],
+        vec![0, ".Lb"],
+        vec![21]
+    ];
+    let mo = vec![None, -48, -8, None];
+    vec![
+        vec!["w4e-mir-loop-inv-wwalk-ok", xa_be_x64_leaf_div_ok_p(loop_ok, wits, None), true],
+        vec!["w4e-mir-loop-mutated-wwalk-rejects", xa_be_x64_leaf_div_ok_p(loop_bad, wits, None), None],
+        vec!["w4e-mir-rax-divisor-b1-ok", xa_be_x64_leaf_div_ok_p(rax_ok, wits, None), true],
+        vec!["w4e-mir-sdiv-je-fallthrough-ok", xa_be_x64_leaf_div_ok_p(je_ok, wits, None), true],
+        vec!["w4e-mir-sdiv-je-wrong-imm-rejects", xa_be_x64_leaf_div_ok_p(je_bad, wits, None), None],
+        vec!["w4e-mir-spill-slot-wwalk-ok", xa_be_x64_leaf_div_ok_p(sp_ok, wits, None), true],
+        vec!["w4e-mir-spill-slot-clobbered-rejects", xa_be_x64_leaf_div_ok_p(sp_bad, wits, None), None],
+        vec!["w4e-mir-op142-priv-spill-ok", xa_be_x64_leaf_spill_p(vec![142, 5, -40, 800], mo), true],
+        vec!["w4e-mir-op142-pos-slot-rejects", xa_be_x64_leaf_spill_p(vec![142, 5, 16, 800], mo), None],
+        vec!["w4e-mir-op142-pre-ok", xa_be_x64_leaf_pre_ins_ex_p(vec![142, 5, -40, 800], -48, -8), true],
+        vec![
+            "w4e-mir-op142-remap-ok",
+            xa_be_x64_leaf_remap_spills(vec![vec![142, 5, -40, 800]], -16, None),
+            vec![vec![142, 5, -56, 800]]
+        ],
+        vec![
+            "w4e-mir-zwalk-sar-loop-ok",
+            xa_be_x64_leaf_div_ok_p(
+                vec![
+                    vec![0, ".L0"],
+                    vec![28, 7, 7],
+                    vec![5, "e", ".Lb"],
+                    vec![0, ".Lh"],
+                    vec![1, 11, 7],
+                    vec![36, 11, 3],
+                    vec![4, 0, -1],
+                    vec![163, 2, 2],
+                    vec![
+                        65,
+                        11,
+                        vec![sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615i128), cons(sym("gpr"), 11)]
+                    ],
+                    vec![11, 7, 16],
+                    vec![5, "ne", ".Lh"],
+                    vec![21],
+                    vec![0, ".Lb"],
+                    vec![21]
+                ],
+                wits_s,
+                vec![7]
+            ),
+            true
+        ],
+        vec![
+            "w4e-mir-zwalk-sar-loop-unaligned-rejects",
+            xa_be_x64_leaf_div_ok_p(
+                vec![
+                    vec![0, ".L0"],
+                    vec![28, 7, 7],
+                    vec![5, "e", ".Lb"],
+                    vec![0, ".Lh"],
+                    vec![1, 11, 7],
+                    vec![36, 11, 3],
+                    vec![4, 0, -1],
+                    vec![163, 2, 2],
+                    vec![
+                        65,
+                        11,
+                        vec![sym("xa-div"), "d1", cons(sym("imm"), 18446744073709551615i128), cons(sym("gpr"), 11)]
+                    ],
+                    vec![11, 7, 1],
+                    vec![5, "ne", ".Lh"],
+                    vec![21],
+                    vec![0, ".Lb"],
+                    vec![21]
+                ],
+                wits_s,
+                vec![7]
+            ),
+            None
+        ],
+        vec![
+            "w4e-a64-slot-partial-overlap-detected",
+            xa_be_a64_leaf_slot_written_p(vec![sym("stur-x"), 0, 29, -20], -16),
+            true
+        ],
+        vec![
+            "w4e-a64-slot-disjoint-not-written",
+            xa_be_a64_leaf_slot_written_p(vec![sym("stur-x"), 0, 29, -24], -16),
+            None
+        ]
+    ]
+}
+
 /// Part C self-test entry: "OK <n>" or raises.
 pub fn xa_be_leaf_partc_selftest() -> Val {
     concat("OK ", (xa_be_leaf_st_loop(
@@ -4528,7 +4941,16 @@ pub fn xa_be_leaf_partc_selftest() -> Val {
                                                                                     xa_be_leaf_stc_w4d_iv_cases(),
                                                                                     xa_append_fast(
                                                                                         xa_be_leaf_stc_w4d_r2_iv_cases(),
-                                                                                        xa_append_fast(xa_be_leaf_stc_w4d_r2_rw_cases(), xa_be_leaf_stc_w4d_sel_rp_cases())
+                                                                                        xa_append_fast(
+                                                                                            xa_be_leaf_stc_w4d_r2_rw_cases(),
+                                                                                            xa_append_fast(
+                                                                                                xa_be_leaf_stc_w4d_sel_rp_cases(),
+                                                                                                xa_append_fast(
+                                                                                                    xa_be_leaf_stc_w4e_iv_cases(),
+                                                                                                    xa_append_fast(xa_be_leaf_stc_w4e_rw_cases(), xa_be_leaf_stc_w4e_mir_cases())
+                                                                                                )
+                                                                                            )
+                                                                                        )
                                                                                     )
                                                                                 )
                                                                             )

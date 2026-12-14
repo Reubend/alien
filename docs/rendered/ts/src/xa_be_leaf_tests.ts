@@ -1470,7 +1470,7 @@ export function xaBeLeafStLiveAdds(i: unknown, n: unknown, acc: unknown): unknow
 export function xaBeLeafStSizeCases(): unknown {
   const c96 = xaBeLeafStChain(96n, 0n);
   const f193 = xaBeLeafStFn(xaBeLeafStChainSrc(193n, 0n), "");
-  const f513 = xaBeLeafStFn(xaBeLeafStChainSrc(513n, 0n), "");
+  const f769 = xaBeLeafStFn(xaBeLeafStChainSrc(769n, 0n), "");
   const mdStrMod = tail(xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"));
   const mdStrFn = head(xaAirModFuncs(mdStrMod));
   const mdStrMd = xaBeLeafModDataPack(xaAirModData(mdStrMod));
@@ -1500,9 +1500,10 @@ export function xaBeLeafStSizeCases(): unknown {
       ),
       true
     ],
-    ["w4c-cap-pre-513-blocks-declines", xaBeLeafStChain(513n, 0n), null],
-    ["w4c-cap-pre-2560-insts-dce-accepted", pairp(xaBeLeafStChain(2n, 2559n)), true],
-    ["w4c-cap-pre-2561-insts-declines", xaBeLeafStChain(2n, 2560n), null],
+    ["w4e-cap-pre-768-blocks-collapses-accepted", pairp(xaBeLeafStChain(768n, 0n)), true],
+    ["w4e-cap-pre-769-blocks-declines", xaBeLeafStChain(769n, 0n), null],
+    ["w4e-cap-pre-4096-insts-dce-accepted", pairp(xaBeLeafStChain(2n, 4095n)), true],
+    ["w4e-cap-pre-4097-insts-declines", xaBeLeafStChain(2n, 4096n), null],
     [
       "w4d-cap-post-191-live-blocks-accepted",
       pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(95n), [cons("x", "i64")], "i64")),
@@ -1534,12 +1535,12 @@ export function xaBeLeafStSizeCases(): unknown {
       null
     ],
     ["r2-cap-size-ok-193-blocks", xaBeLeafUbSizeOkP(f193), null],
-    ["w4c-cap-pre-size-ok-513-blocks", xaBeLeafUbPreSizeOkP(f513), null],
+    ["w4e-cap-pre-size-ok-769-blocks", xaBeLeafUbPreSizeOkP(f769), null],
     [
       "r2-cap-validator-rejects-oversize-fn-pre",
       (
         pairp(c96)
-          ? xaBeLeafUbVerifyFn(f513, nth(1n, c96), [cons("x", "i64")], "i64", nth(2n, c96))
+          ? xaBeLeafUbVerifyFn(f769, nth(1n, c96), [cons("x", "i64")], "i64", nth(2n, c96))
           : sym("no-clone")
       ),
       null

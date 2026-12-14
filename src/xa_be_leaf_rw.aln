@@ -927,6 +927,35 @@
 ;; reference, touching only predecessor blocks in `preds[bn]` (work scales with target parameter width plus the total
 ;; inspected predecessor terminator and operand size, including multi-arm switches, not the whole CFG). Preserves
 ;; live values, CFG edges, dominance, and conservative `an`/`tch`.
+;; (R10s) Substitute and remove all block parameters of non-entry block `bn` when it has exactly one incoming edge
+;; `(pbn slot args)` with `pbn != bn` (so `pbn` strictly dominates `bn` and every `args[j]` dominates all uses of `ps[j]`).
+(def xa-be-leaf-rw-r10s (ref bn)
+  (let* ((b (xa-be-leaf-rw-blk ref bn))
+         (ps (if b (xa-be-leaf-rb-params b) nil))
+         (rs (if (and ps (not (equal bn (car (get ref "order"))))) (xa-be-leaf-rw-refs-to ref bn) nil)))
+    (if (not (and (pairp rs) (null (cdr rs)) (not (equal (nth 0 (car rs)) bn))
+                  (fx= (xa-list-len (nth 2 (car rs))) (xa-list-len ps))))
+      'fail
+      (let* ((pbn (nth 0 (car rs)))
+             (as (nth 2 (car rs)))
+             (r1 (xa-be-leaf-rw-r10s-subst ref ps as))
+             (r2 (xa-be-leaf-rw-r10s-drop r1 pbn bn (fx- (xa-list-len ps) 1))))
+        (xa-be-leaf-rw-dirty (xa-be-leaf-rw-log r2 (list 'R10s bn)))))))
+(def xa-be-leaf-rw-r10s-subst (ref ps as)
+  (if (or (null ps) (null as))
+    ref
+    (xa-be-leaf-rw-r10s-subst (xa-be-leaf-rw-subst ref (xa-air-v-param-name (car ps)) (car as)) (cdr ps) (cdr as))))
+(def xa-be-leaf-rw-r10s-drop (ref pbn bn j)
+  (if (fx< j 0)
+    ref
+    (let ((b (xa-be-leaf-rw-blk ref bn)))
+      (xa-be-leaf-rw-r10s-drop
+        (xa-be-leaf-rw-drop-arg-refs
+          (xa-be-leaf-rw-put-blk ref (xa-be-leaf-rb-mk bn (xa-be-leaf-rw-drop-nth (xa-be-leaf-rb-params b) j)
+                                       (xa-be-leaf-rb-insts b) (xa-be-leaf-rb-term b) (xa-be-leaf-rb-attrs b)))
+          (list pbn) bn j)
+        pbn bn (fx- j 1)))))
+
 (def xa-be-leaf-rw-r10p (ref bn j)
   (let* ((b (xa-be-leaf-rw-blk ref bn))
          (ps (if b (xa-be-leaf-rb-params b) nil))
@@ -1086,3 +1115,48 @@
                          (xa-be-leaf-rw-put-blk ref1 (xa-be-leaf-rb-mk bn (xa-be-leaf-rb-params b) nil (xa-be-leaf-rw-bail-term) (xa-be-leaf-rb-attrs b)))
                          (list 'R8 bn)))))
             (if had-out (put r2 "tch-stale" t) r2)))))))
+
+;; True when ref has at least one reachable block ending in `ret`.
+(def xa-be-leaf-rw-has-ret-p (ref) (xa-be-leaf-rw-has-ret-ns ref (get ref "order")))
+(def xa-be-leaf-rw-has-ret-ns (ref ns)
+  (cond ((null ns) nil)
+        ((equal (xa-be-leaf-rw-top (xa-be-leaf-rw-blk ref (car ns))) "ret") t)
+        (t (xa-be-leaf-rw-has-ret-ns ref (cdr ns)))))
+
+;; True when block b contains at least one instruction not admitted by `xa-be-leaf-ub-inst-ok-p` or ends in a non-bail trap.
+(def xa-be-leaf-rw-has-irred-p (ref b)
+  (or (and (equal (xa-be-leaf-rw-top b) "trap") (not (xa-be-leaf-rw-bail-term-p (xa-be-leaf-rb-term b))))
+      (xa-be-leaf-rw-any-irred-is ref (xa-be-leaf-rb-insts b))))
+(def xa-be-leaf-rw-any-irred-is (ref is)
+  (cond ((null is) nil)
+        ((let* ((i (car is)) (a0 (if (equal (xa-be-leaf-rw-op i) "h.const") (xa-be-leaf-rw-arg i 0) nil)))
+           (and (not (xa-be-leaf-ub-inst-ok-p ref i))
+                (not (and (pairp a0) (or (eq (car a0) 'imm-nil) (eq (car a0) 'imm-t))))))
+         t)
+        (t (xa-be-leaf-rw-any-irred-is ref (cdr is)))))
+
+;; (R8nc) Late Theorem-2 bailout of a non-entry (possibly non-cold) block bn strictly inside PRE (`touched-effect[bn] == false`):
+;; replaces the whole block from its entry by `(trap "leaf_bail")` (zero instructions of bn execute before bailout), prunes
+;; unreachable blocks, and requires at least one `ret` block to remain reachable so no degenerate all-bailout leaf is ever emitted.
+(def xa-be-leaf-rw-r8nc (ref bn)
+  (let* ((ord (get ref "order"))
+         (b (if (and (pairp ord) (not (equal bn (car ord)))) (xa-be-leaf-rw-blk ref bn) nil)))
+    (if (or (null b) (xa-be-leaf-rw-bail-term-p (xa-be-leaf-rb-term b)))
+      'fail
+      (let* ((rt0 (xa-be-leaf-rw-touched-res ref))
+             (rt (if (and (has (cdr rt0) bn) (get (car rt0) "tch-stale"))
+                   (xa-be-leaf-rw-touched-res (put (put (car rt0) "tch" nil) "tch-stale" nil))
+                   rt0))
+             (ref1 (car rt))
+             (tch (cdr rt)))
+        (if (has tch bn)
+          'fail
+          (let* ((had-out (pairp (xa-be-leaf-iv-term-refs (xa-be-leaf-rb-term b))))
+                 (r2 (xa-be-leaf-rw-prune
+                       (xa-be-leaf-rw-log
+                         (xa-be-leaf-rw-put-blk ref1 (xa-be-leaf-rb-mk bn (xa-be-leaf-rb-params b) nil (xa-be-leaf-rw-bail-term) (xa-be-leaf-rb-attrs b)))
+                         (list 'R8 bn)))))
+            (cond
+              ((not (xa-be-leaf-rw-has-ret-p r2)) 'fail)
+              (had-out (put r2 "tch-stale" t))
+              (t r2))))))))

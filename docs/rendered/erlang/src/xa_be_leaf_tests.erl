@@ -1488,7 +1488,7 @@ xa_be_leaf_st_live_adds(I, N, Acc) ->
 xa_be_leaf_st_size_cases() ->
     C96 = xa_be_leaf_st_chain(96, 0),
     F193 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(193, 0), ""),
-    F513 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(513, 0), ""),
+    F769 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(769, 0), ""),
     MdStrMod = al_cdr(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))")),
     MdStrFn = al_car(xa_air_mod_funcs(MdStrMod)),
     MdStrMd = xa_be_leaf_mod_data_pack(xa_air_mod_data(MdStrMod)),
@@ -1514,9 +1514,10 @@ xa_be_leaf_st_size_cases() ->
                 (al_len(maps:get("pc", Mref, nil)) =:= 0)),
             true
         ],
-        ["w4c-cap-pre-513-blocks-declines", xa_be_leaf_st_chain(513, 0), nil],
-        ["w4c-cap-pre-2560-insts-dce-accepted", al_pairp(xa_be_leaf_st_chain(2, 2559)), true],
-        ["w4c-cap-pre-2561-insts-declines", xa_be_leaf_st_chain(2, 2560), nil],
+        ["w4e-cap-pre-768-blocks-collapses-accepted", al_pairp(xa_be_leaf_st_chain(768, 0)), true],
+        ["w4e-cap-pre-769-blocks-declines", xa_be_leaf_st_chain(769, 0), nil],
+        ["w4e-cap-pre-4096-insts-dce-accepted", al_pairp(xa_be_leaf_st_chain(2, 4095)), true],
+        ["w4e-cap-pre-4097-insts-declines", xa_be_leaf_st_chain(2, 4096), nil],
         [
             "w4d-cap-post-191-live-blocks-accepted",
             al_pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(95), [["x" | "i64"]], "i64")),
@@ -1548,11 +1549,11 @@ xa_be_leaf_st_size_cases() ->
             nil
         ],
         ["r2-cap-size-ok-193-blocks", xa_be_leaf_ub_size_ok_p(F193), nil],
-        ["w4c-cap-pre-size-ok-513-blocks", xa_be_leaf_ub_pre_size_ok_p(F513), nil],
+        ["w4e-cap-pre-size-ok-769-blocks", xa_be_leaf_ub_pre_size_ok_p(F769), nil],
         [
             "r2-cap-validator-rejects-oversize-fn-pre",
             case (is_list(C96) andalso C96 =/= []) of
-                true -> xa_be_leaf_ub_verify_fn(F513, al_nth(1, C96), [["x" | "i64"]], "i64", al_nth(2, C96));
+                true -> xa_be_leaf_ub_verify_fn(F769, al_nth(1, C96), [["x" | "i64"]], "i64", al_nth(2, C96));
                 false -> 'no-clone'
             end,
             nil

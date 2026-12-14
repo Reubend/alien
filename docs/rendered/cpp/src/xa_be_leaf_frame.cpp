@@ -1262,6 +1262,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         rmask,
         int64_t{0}
       );
+    } else if (op == int64_t{142}) {
+      if (al_is_int(al_nth(int64_t{3}, ins))) {
+        return int64_t{0};
+      } else {
+        return int64_t{-1};
+      }
     } else if (al_truthy(xa_be_x64_leaf_xmms_ok_p(
       ins,
       al_if((op == int64_t{95}), [&]() { return sexp(int64_t{1}); }, [&]() { return sexp(int64_t{3}); }),
@@ -1443,8 +1449,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// True when ins is a private RA spill or reload in the clone's own frame: `mov r, [rbp+off]` (2), `mov [rbp+off], r`
-/// (3), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned negative slot of the RA spill
-/// range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
+/// (3), `mov qword [rbp+off], imm32` (142), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned
+/// negative slot of the RA spill range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
 [[nodiscard]] AlVal xa_be_x64_leaf_spill_p(auto ins, auto mo) {
   return al_and(
     al_is_vec(mo),
@@ -1457,7 +1463,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             const auto base = [&]() -> AlVal {
               if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{2}, int64_t{95})))) {
                 return al_nth(int64_t{2}, ins);
-              } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96})))) {
+              } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96}, int64_t{142})))) {
                 return al_nth(int64_t{1}, ins);
               } else {
                 return int64_t{-1};
@@ -1466,7 +1472,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             const auto off = [&]() -> AlVal {
               if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{2}, int64_t{95})))) {
                 return al_nth(int64_t{3}, ins);
-              } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96})))) {
+              } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96}, int64_t{142})))) {
                 return al_nth(int64_t{2}, ins);
               } else {
                 return nullptr;
@@ -1902,7 +1908,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             int64_t{5},
             al_fx_add(al_nth(int64_t{3}, ins), delta)
           );
-        } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96}))) &&
+        } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96}, int64_t{142}))) &&
           al_equal(al_nth(int64_t{1}, ins), int64_t{5}) &&
           al_is_int(al_nth(int64_t{2}, ins)) &&
           (al_nth(int64_t{2}, ins) < int64_t{0})) {
@@ -1933,7 +1939,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_is_int(al_nth(int64_t{3}, ins)) &&
         (al_nth(int64_t{3}, ins) < int64_t{0})) {
         return al_nth(int64_t{3}, ins);
-      } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96}))) &&
+      } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96}, int64_t{142}))) &&
         al_equal(al_nth(int64_t{1}, ins), int64_t{5}) &&
         al_is_int(al_nth(int64_t{2}, ins)) &&
         (al_nth(int64_t{2}, ins) < int64_t{0})) {
@@ -1965,7 +1971,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       ),
       [&]() -> AlVal {
         return al_and(
-          xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96})),
+          xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{96}, int64_t{142})),
           [&]() -> AlVal {
             return (al_equal(al_nth(int64_t{1}, ins), int64_t{5}) && al_equal(al_nth(int64_t{2}, ins), off));
           }
@@ -4045,7 +4051,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   const auto g0 = [&]() -> AlVal {
-    [[maybe_unused]] const auto _x_th_1 = al_list(al_list(int64_t{0}, c_sym));
+    [[maybe_unused]] const auto _x_th_1 = al_list(al_list(int64_t{0}, c_sym), al_list(int64_t{51}));
     return al_cons(al_list(int64_t{16}, int64_t{11}, "rt_lib_init_state"), _x_th_1);
   }();
   const auto ga = [&]() -> AlVal {
@@ -4084,10 +4090,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (al_equal(al_head(slow0), al_list(int64_t{0}, c_sym))) {
     return xa_rev_prepend(
       g2,
-      xa_append_fast(
+      al_cons(al_list(int64_t{51}), xa_append_fast(
         al_at_c<1>(cl),
         al_cons(al_list(int64_t{51}), al_cons(al_list(int64_t{0}, l_slow), al_tail(slow0)))
-      )
+      ))
     );
   } else {
     throw std::runtime_error(al_str(al_cat("xa-be-x64-leaf-emit-tramp3: general trampoline must start at its C symbol: ", c_sym)));

@@ -1655,7 +1655,7 @@ fun xaBeLeafStLiveAdds(i: Any?, n: Any?, acc: Any?): Any? {
 fun xaBeLeafStSizeCases(): Any? {
     val c96 = xaBeLeafStChain(96L, 0L)
     val f193 = xaBeLeafStFn(xaBeLeafStChainSrc(193L, 0L), "")
-    val f513 = xaBeLeafStFn(xaBeLeafStChainSrc(513L, 0L), "")
+    val f769 = xaBeLeafStFn(xaBeLeafStChainSrc(769L, 0L), "")
     val mdStrMod = (xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))")).second
     val mdStrFn = xaAirModFuncs(mdStrMod).first
     val mdStrMd = xaBeLeafModDataPack(xaAirModData(mdStrMod))
@@ -1681,9 +1681,10 @@ fun xaBeLeafStSizeCases(): Any? {
             (mapp(mref) && xaListLen(mref["order"]) == 1L && mref["pc"].size == 0L),
             true
         ),
-        listOf("w4c-cap-pre-513-blocks-declines", xaBeLeafStChain(513L, 0L), null),
-        listOf("w4c-cap-pre-2560-insts-dce-accepted", pairp(xaBeLeafStChain(2L, 2559L)), true),
-        listOf("w4c-cap-pre-2561-insts-declines", xaBeLeafStChain(2L, 2560L), null),
+        listOf("w4e-cap-pre-768-blocks-collapses-accepted", pairp(xaBeLeafStChain(768L, 0L)), true),
+        listOf("w4e-cap-pre-769-blocks-declines", xaBeLeafStChain(769L, 0L), null),
+        listOf("w4e-cap-pre-4096-insts-dce-accepted", pairp(xaBeLeafStChain(2L, 4095L)), true),
+        listOf("w4e-cap-pre-4097-insts-declines", xaBeLeafStChain(2L, 4096L), null),
         listOf(
             "w4d-cap-post-191-live-blocks-accepted",
             pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(95L), listOf(Pair("x", "i64")), "i64")),
@@ -1715,10 +1716,10 @@ fun xaBeLeafStSizeCases(): Any? {
             null
         ),
         listOf("r2-cap-size-ok-193-blocks", xaBeLeafUbSizeOkP(f193), null),
-        listOf("w4c-cap-pre-size-ok-513-blocks", xaBeLeafUbPreSizeOkP(f513), null),
+        listOf("w4e-cap-pre-size-ok-769-blocks", xaBeLeafUbPreSizeOkP(f769), null),
         listOf(
             "r2-cap-validator-rejects-oversize-fn-pre",
-            if (pairp(c96)) xaBeLeafUbVerifyFn(f513, nth(1L, c96), listOf(Pair("x", "i64")), "i64", nth(2L, c96)) else "no-clone",
+            if (pairp(c96)) xaBeLeafUbVerifyFn(f769, nth(1L, c96), listOf(Pair("x", "i64")), "i64", nth(2L, c96)) else "no-clone",
             null
         ),
         listOf(

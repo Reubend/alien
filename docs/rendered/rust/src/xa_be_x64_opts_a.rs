@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 170 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1290,6 +1290,34 @@ fn xa_be_x64_lv_stk_i32_p(ins: Val, rem: Val) -> Val {
     )
 }
 
+/// True when any leaf-clone tagged `div`/`idiv` (`(65|66 rd (xa-div nm aloc bloc))`) within `steps` instructions of `xs`
+/// names `(gpr . r)` as its AIR operand location, so copy-retargeting must not eliminate the write to `r`.
+// local
+fn xa_be_x64_lv_div_tag_uses_p(xs: Val, r: Val, steps: Val) -> Val {
+    if (xs.is_none() || (steps <= 0)) {
+        None
+    } else {
+        let x = head(xs);
+        let op = head(x);
+        if (op == 50) {
+            xa_be_x64_lv_div_tag_uses_p(tail(xs), r, steps)
+        } else if ((op == 0) || (op == 7) || (op == 8)) {
+            None
+        } else if (((op == 65) || (op == 66)) && pairp(tail(tail(x)))) {
+            let tag = nth(2, x);
+            if (pairp(tag) &&
+                al_eq(head(tag), sym("xa-div")) &&
+                ((nth(2, tag) == cons(sym("gpr"), r)) || (nth(3, tag) == cons(sym("gpr"), r)))) {
+                true
+            } else {
+                xa_be_x64_lv_div_tag_uses_p(tail(xs), r, al_wrap((steps - 1)))
+            }
+        } else {
+            xa_be_x64_lv_div_tag_uses_p(tail(xs), r, al_wrap((steps - 1)))
+        }
+    }
+}
+
 /// returning `(list next-rem nlive new-out new-lives)` or nil.
 pub fn xa_be_x64_lv_try_mov_next(ins: Val, op: Val, rem: Val, o0: Val, l0: Val, out: Val, out_lives: Val, lbl_to_bid: Val, live_in_m: Val, call_arity_m: Val, ret_mask: Val) -> Val {
     let dst = nth(1, o0);
@@ -1299,7 +1327,8 @@ pub fn xa_be_x64_lv_try_mov_next(ins: Val, op: Val, rem: Val, o0: Val, l0: Val, 
         (dst == 5) ||
         (r == 4) ||
         (r == 5) ||
-        (!((l0 & al_wrap((1 << (r & 63)))) == 0))) {
+        (!((l0 & al_wrap((1 << (r & 63)))) == 0)) ||
+        al_truthy(&(xa_be_x64_lv_div_tag_uses_p(tail(out), r, 12)))) {
         None
     } else {
         let rw1 = if al_truthy(&(xa_be_x64_lv_stk_i32_p(ins, rem))) {

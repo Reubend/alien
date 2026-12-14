@@ -773,6 +773,29 @@
 ;; Forward streaming x86-64 peephole with constant-reg propagation (`const-m`), copy propagation (including
 ;; exact intersection across forward-only local CFG edges via `back-m`/`edge-cm`), redundant cmp/test/mov/reload/store
 ;; elimination, 3-op mov+add/lea+add -> lea/lea-sib, lea-sib+load -> SIB load, lea-rip+mov-rm -> mov-rrip, and branch cleanup.
+;; True when `r11` was just loaded from a positive caller-stack slot `[rbp + >=16]` within the last `steps` emitted ops
+;; AND the private spill slot `[rbp + off]` has >= 2 loads in `rem` (so the store stays alive and `r11` must stay dead
+;; after the store for Wave 4A-3 spilled-home verification, while single-use slots still promote cleanly to `r11`).
+(def- xa-be-x64-peep-slot-multi-load-p (xs off cnt)
+  (cond
+    ((fx>= cnt 2) t)
+    ((null xs) nil)
+    (t (let* ((x (car xs)) (op (car x)))
+         (if (and (fx= op 2) (equal (nth 2 x) 5) (equal (nth 3 x) off))
+           (xa-be-x64-peep-slot-multi-load-p (cdr xs) off (fx+ cnt 1))
+           (xa-be-x64-peep-slot-multi-load-p (cdr xs) off cnt))))))
+(def- xa-be-x64-peep-stk-r11-p (xs steps rem off)
+  (cond
+    ((or (null xs) (fx<= steps 0)) nil)
+    (t (let* ((x (car xs)) (op (car x)))
+         (cond
+           ((fx= op 50) (xa-be-x64-peep-stk-r11-p (cdr xs) steps rem off))
+           ((and (or (fx= op 2) (fx= op 38) (fx= op 135))
+                 (equal (nth 1 x) 11) (equal (nth 2 x) 5) (numberp (nth 3 x)) (fx>= (nth 3 x) 16))
+            (xa-be-x64-peep-slot-multi-load-p rem off 0))
+           ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8)) nil)
+           (t (xa-be-x64-peep-stk-r11-p (cdr xs) (fx- steps 1) rem off)))))))
+
 (def xa-be-x64-peep-run-ex (xs ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm acc)
   (if (null xs)
     (reverse acc)
@@ -808,7 +831,7 @@
             (if (and (not (null cached)) (fx= cached r))
               (xa-be-x64-peep-run-ex r1 ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm acc)
               (let* ((sm0 (if (null slot-m) nil (xa-be-x64-peep-al-del-slot-overlap off 8 slot-m nil)))
-                     (sm1 (if (fx= r 5) sm0 (cons (cons off r) sm0))))
+                     (sm1 (if (or (fx= r 5) (and (fx= r 11) (xa-be-x64-peep-stk-r11-p acc 6 r1 off))) sm0 (cons (cons off r) sm0))))
                 (xa-be-x64-peep-run-ex r1 ref-m safe-slot-min has-jtbl-p copy-m and-m sm1 const-m last-flags back-m edge-cm (cons ins acc))))))
          (t (xa-be-x64-peep-run-ex r1 ref-m safe-slot-min has-jtbl-p copy-m and-m nil const-m last-flags back-m edge-cm (cons ins acc))))))
     (4

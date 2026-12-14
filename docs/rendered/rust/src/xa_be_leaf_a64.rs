@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 90 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1342,6 +1342,42 @@ pub fn xa_be_a64_leaf_nz_bcond_p(test_ins: Val, cc: Val, taken_p: Val, cur: Val)
 /// `movz`/`movn` + `movk` chain or an `orr` bitmask with xzr; copy links only), never a zero test. W2: every path must
 /// reach a zero or ordered nonzero test whose nonzero edge leads to the division (`cbz`/`cbnz`, `tbz`/`tbnz` bit 63,
 /// or reaching `cmp-i`/`cmn-i`/`cmp-r xzr`/`ccmp-i` chain + `bcond`, with straight-line copy alias), never a constant.
+/// True when AArch64 instruction ins writes private frame slot `[x29 + off]` (or an unknown x29/sp store).
+pub fn xa_be_a64_leaf_slot_written_p(ins: Val, off: Val) -> Val {
+    let op = head(ins);
+    if al_truthy(&(xa_be_x64_leaf_in_p(
+            op,
+            vec![
+                sym("stur-x"),
+                sym("stur-w"),
+                sym("stur-h"),
+                sym("stur-b"),
+                sym("stur-d"),
+                sym("stur-s"),
+                sym("str-x"),
+                sym("str-w"),
+                sym("str-h"),
+                sym("str-b"),
+                sym("str-d"),
+                sym("str-s"),
+                sym("stp-off")
+            ]
+        ))) {
+        (
+            (
+                (nth(2, ins) == 29) &&
+                (
+                    numberp(nth(3, ins)) &&
+                    ((nth(3, ins) < al_wrap((off + 8))) && (off < al_wrap((nth(3, ins) + 8))))
+                )
+            ) ||
+            (!(al_truthy(&(xa_be_x64_leaf_in_p(op, vec![sym("stur-x"), sym("stur-d")])))))
+        )
+    } else {
+        None
+    }
+}
+
 pub fn xa_be_a64_leaf_wwalk(code: Val, preds: Val, p: Val, cur: Val, sar_p: Val, w: Val, zin: Val, seen: Val, fuel: Val) -> Val {
     if ((p < 0) || (fuel <= 0)) {
         None
@@ -1350,12 +1386,25 @@ pub fn xa_be_a64_leaf_wwalk(code: Val, preds: Val, p: Val, cur: Val, sar_p: Val,
         let op = head(ins);
         if al_eq(op, sym("lbl")) {
             let l = nth(1, ins);
-            if (seen.contains_key(l) ||
-                (p == 0) ||
-                ((!preds.contains_key(l)) && (xa_be_leaf_mir_fall_pred(code, p, "aarch64") < 0))) {
+            let prev = (if seen.contains_key(l) { seen.get(l) } else { None });
+            let st = cons(cur, sar_p);
+            if al_truthy(&(member(st, prev))) {
+                true
+            } else if ((p == 0) || ((!preds.contains_key(l)) && (xa_be_leaf_mir_fall_pred(code, p, "aarch64") < 0))) {
                 None
             } else {
-                xa_be_a64_leaf_wpreds(code, preds, (if preds.contains_key(l) { preds.get(l) } else { None }), xa_be_leaf_mir_fall_pred(code, p, "aarch64"), cur, sar_p, w, zin, map_put(seen, l, true), al_wrap((fuel - 1)))
+                xa_be_a64_leaf_wpreds(code, preds, (if preds.contains_key(l) { preds.get(l) } else { None }), xa_be_leaf_mir_fall_pred(code, p, "aarch64"), cur, sar_p, w, zin, map_put(seen, l, cons(st, prev)), al_wrap((fuel - 1)))
+            }
+        } else if (cur < 0) {
+            if (al_eq(op, sym("stur-x")) &&
+                (nth(2, ins) == 29) &&
+                (nth(3, ins) == cur) &&
+                al_truthy(&(xa_be_a64_leaf_gpr_p(nth(1, ins))))) {
+                xa_be_a64_leaf_wwalk(code, preds, al_wrap((p - 1)), nth(1, ins), sar_p, w, zin, seen, al_wrap((fuel - 1)))
+            } else if al_truthy(&(xa_be_a64_leaf_slot_written_p(ins, cur))) {
+                None
+            } else {
+                xa_be_a64_leaf_wwalk(code, preds, al_wrap((p - 1)), cur, sar_p, w, zin, seen, al_wrap((fuel - 1)))
             }
         } else if (al_truthy(&(xa_be_leaf_w2_p(w))) &&
             al_eq(op, sym("cbz")) &&
@@ -1376,6 +1425,8 @@ pub fn xa_be_a64_leaf_wwalk(code: Val, preds: Val, p: Val, cur: Val, sar_p: Val,
             xa_be_a64_leaf_wwalk(code, preds, al_wrap((p - 1)), cur, sar_p, w, zin, seen, al_wrap((fuel - 1)))
         } else if (al_eq(op, sym("mov-rr")) && al_truthy(&(xa_be_a64_leaf_gpr_p(nth(2, ins))))) {
             xa_be_a64_leaf_wwalk(code, preds, al_wrap((p - 1)), nth(2, ins), sar_p, w, zin, seen, al_wrap((fuel - 1)))
+        } else if (al_eq(op, sym("ldur-x")) && (nth(2, ins) == 29) && numberp(nth(3, ins)) && (nth(3, ins) < 0)) {
+            xa_be_a64_leaf_wwalk(code, preds, al_wrap((p - 1)), nth(3, ins), sar_p, w, zin, seen, al_wrap((fuel - 1)))
         } else if (al_eq(op, sym("sbfm")) &&
             (nth(3, ins) == 3) &&
             (nth(4, ins) == 63) &&
@@ -1407,16 +1458,24 @@ pub fn xa_be_a64_leaf_wpreds(code: Val, preds: Val, js: Val, fp: Val, cur: Val, 
     } else {
         let j = head(js);
         let b = al_vec_ref(code, j);
-        let rf = (if al_eq(head(b), sym("bcond")) { xa_be_a64_leaf_reach_nzcv_any(code, j) } else { None });
+        let rf = if ((cur >= 0) && al_eq(head(b), sym("bcond"))) {
+            xa_be_a64_leaf_reach_nzcv_any(code, j)
+        } else {
+            None
+        };
         let ti = (if al_truthy(&(rf)) { tail(rf) } else { None });
-        if al_truthy(&((if (al_truthy(&(xa_be_leaf_w2_p(w))) &&
+        if al_truthy(&((if ((cur >= 0) &&
+                al_truthy(&(xa_be_leaf_w2_p(w))) &&
                 al_eq(head(b), sym("cbnz")) &&
-                al_truthy(&(xa_be_a64_leaf_same_val_p(code, al_wrap((j - 1)), nth(1, b), cur)))) { true } else { (if (al_truthy(&(xa_be_leaf_w2_p(w))) &&
+                al_truthy(&(xa_be_a64_leaf_same_val_p(code, al_wrap((j - 1)), nth(1, b), cur)))) { true } else { (if ((cur >= 0) &&
+                al_truthy(&(xa_be_leaf_w2_p(w))) &&
                 al_eq(head(b), sym("tbnz")) &&
                 (nth(2, b) == 63) &&
-                al_truthy(&(xa_be_a64_leaf_same_val_p(code, al_wrap((j - 1)), nth(1, b), cur)))) { true } else { (if (al_truthy(&(xa_be_leaf_w2_p(w))) &&
+                al_truthy(&(xa_be_a64_leaf_same_val_p(code, al_wrap((j - 1)), nth(1, b), cur)))) { true } else { (if ((cur >= 0) &&
+                al_truthy(&(xa_be_leaf_w2_p(w))) &&
                 al_eq(head(b), sym("bcond")) &&
-                al_truthy(&(xa_be_a64_leaf_nz_at_p(code, j, nth(1, b), true, cur, 8)))) { true } else { (if (al_eq(head(b), sym("cbz")) && (nth(1, b) == cur)) { None } else { (if (al_eq(head(b), sym("bcond")) &&
+                al_truthy(&(xa_be_a64_leaf_nz_at_p(code, j, nth(1, b), true, cur, 8)))) { true } else { (if ((cur >= 0) && al_eq(head(b), sym("cbz")) && (nth(1, b) == cur)) { None } else { (if ((cur >= 0) &&
+                al_eq(head(b), sym("bcond")) &&
                 (nth(1, b) == "eq") &&
                 (ti.is_none() ||
                     al_eq(head(ti), sym("ccmp-i")) ||
@@ -1444,15 +1503,16 @@ pub fn xa_be_a64_leaf_zwalk(code: Val, preds: Val, p: Val, r: Val, zin: Val, see
         let op = head(ins);
         if al_eq(op, sym("lbl")) {
             let l = nth(1, ins);
+            let prev = (if seen.contains_key(l) { seen.get(l) } else { None });
             let fp = xa_be_leaf_mir_fall_pred(code, p, "aarch64");
-            if seen.contains_key(l) {
-                None
+            if al_truthy(&(member(r, prev))) {
+                true
             } else if (p == 0) {
                 (if (!preds.contains_key(l)) { xa_be_x64_leaf_in_p(r, zin) } else { None })
             } else if ((!preds.contains_key(l)) && (fp < 0)) {
                 None
             } else {
-                xa_be_a64_leaf_zpreds(code, preds, (if preds.contains_key(l) { preds.get(l) } else { None }), fp, r, zin, map_put(seen, l, true), al_wrap((fuel - 1)))
+                xa_be_a64_leaf_zpreds(code, preds, (if preds.contains_key(l) { preds.get(l) } else { None }), fp, r, zin, map_put(seen, l, cons(r, prev)), al_wrap((fuel - 1)))
             }
         } else if (!(al_truthy(&(xa_be_a64_leaf_writes_p(ins, r))))) {
             xa_be_a64_leaf_zwalk(code, preds, al_wrap((p - 1)), r, zin, seen, al_wrap((fuel - 1)))

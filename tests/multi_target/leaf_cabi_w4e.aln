@@ -1,0 +1,132 @@
+;;; tests/multi_target/leaf_cabi_w4e.aln -- Wave 4E live multi-target Leaf C-ABI parity & qualification suite.
+;;; Verifies:
+;;;   1. --verify-ir object builds of pc_w4e.aln across x86-64-linux, x86-64-linux-android, x86-64-linux --lib-tc=r15,
+;;;      aarch64-linux, and x86-64-pc-windows-msvc.
+;;;   2. Live fast-vs-slow parity execution on x86-64-linux (gs:), x86-64-linux --lib-tc=r15, x86-64-linux-android,
+;;;      and freestanding aarch64-linux under qemu-aarch64 (proving zero TC lookups on R5u64a/R5s/R3-eq/R7b/R9g/R8nc
+;;;      fast paths, real slow-path bailouts on Tier-2 fallbacks, 16-byte leaf entry alignment, and exact parity on
+;;;      all 9 exports).
+;;;   3. Live Win64 COFF ms_abi execution (proving zero TlsGetValue calls and LastError preservation on all 3 Win64
+;;;      Tier-1 leaves plus exact parity on Tier-2-declined-to-Tier-0 exports and the Tier-0 negative control).
+
+(module leaf_cabi_w4e
+  (import sh :as sh)
+  (import str :as s)
+  (export w4e-run)
+
+  ;; Record one pass or fail check and update `(pass fail mand-skip opt-skip)` state.
+  (def w4e-chk (st name ok) !io
+    (if ok
+      (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st) (nth 3 st)))
+      (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st) (nth 3 st)))))
+
+  ;; Record a mandatory-tool skip (exits 1).
+  (def w4e-skip (st name tool) !io
+    (progn (print (cat "  [SKIP] " name ": " tool " not found"))
+           (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1) (nth 3 st))))
+
+  ;; Record an optional-tool skip (non-fatal when FAIL == 0 and mandatory skips == 0).
+  (def w4e-opt-skip (st name tool) !io
+    (progn (print (cat "  [SKIP] " name ": " tool " not found"))
+           (list (nth 0 st) (nth 1 st) (nth 2 st) (fx+ (nth 3 st) 1))))
+
+  (def w4e-run-cmd (argv) (!fs-ro !exec) (sh/exec-timeout 180 nil argv ""))
+  (def w4e-ok-p (r) (fx= (at r 0) 0))
+  (def w4e-out (r) (cat (at r 1) (at r 2)))
+  (def w4e-fix () "tests/multi_target/fixtures/leaf_cabi")
+
+  ;; Discover an external tool via env override, PATH lookup, or known fallback paths.
+  (def w4e-tool (env names fbs) (!fs-ro !exec)
+    (let ((v (sh/getenv env))) (if (and (stringp v) (sh/file-p v)) v (w4e-tool-scan names fbs))))
+  (def w4e-tool-scan (names fbs) (!fs-ro !exec)
+    (cond
+      ((pairp names) (let ((p (sh/which (car names)))) (if (and (stringp p) (fx> (len p) 0)) p (w4e-tool-scan (cdr names) fbs))))
+      ((pairp fbs) (if (sh/file-p (car fbs)) (car fbs) (w4e-tool-scan nil (cdr fbs))))
+      (t nil)))
+
+  ;; Build one target object with `--verify-ir`.
+  (def w4e-build-res (alien src tgt flags out) (!fs-ro !exec)
+    (w4e-run-cmd (append (list alien "--target" tgt) (append flags (list "--out-obj" out "--file" src)))))
+
+  ;; objcopy flags that expose `xa_lf_slow_*` for direct fast-vs-slow live parity testing.
+  (def w4e-slow-flags ()
+    '("--globalize-symbol=xa_lf_slow_w4e_u64_range_partition"
+      "--globalize-symbol=xa_lf_slow_w4e_struct_encode"
+      "--globalize-symbol=xa_lf_slow_w4e_sketch_query"
+      "--globalize-symbol=xa_lf_slow_w4e_verify_codes"
+      "--globalize-symbol=xa_lf_slow_w4e_bool_decide"
+      "--globalize-symbol=xa_lf_slow_w4e_guarded_div"
+      "--globalize-symbol=xa_lf_slow_w4e_r8nc_fast_write"
+      "--globalize-symbol=xa_lf_slow_w4e_aligned_tier1"))
+
+  ;; Live x86-64 ELF parity arm (SysV gs:, Linux --lib-tc=r15, or Android tc-r15).
+  (def w4e-live-x64 (st alien oc gcc dir tag tgt extra) (!io !fs-ro !exec)
+    (let* ((src (cat (w4e-fix) "/pc_w4e.aln"))
+           (host (cat (w4e-fix) "/host_w4e.c"))
+           (obj (cat dir "/w4e_" tag ".o"))
+           (gobj (cat dir "/w4e_" tag "_g.o"))
+           (exe (cat dir "/w4e_" tag "_exe"))
+           (br (w4e-build-res alien src tgt
+                 (append '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir") extra) obj))
+           (gr (if (w4e-ok-p br) (w4e-run-cmd (append (cons oc (w4e-slow-flags)) (list obj gobj))) br))
+           (lr (if (w4e-ok-p gr) (w4e-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-o" exe host gobj "-lm" "-pthread")) gr))
+           (rx (if (w4e-ok-p lr) (w4e-run-cmd (list exe)) lr))
+           (ok (and (w4e-ok-p lr) (w4e-ok-p rx) (s/contains (at rx 1) "W4E_OK"))))
+      (if (not ok) (print (cat "    w4e-" tag ": rc=" (str (at rx 0)) " " (s/trim (w4e-out rx)))) nil)
+      (w4e-chk st (cat "W4E live " tag ": --verify-ir + R5u64a, R5s SRA, SR-lin+rule(g), R3-eq, R7b, R9g, R8nc, 16B align parity") ok)))
+
+  ;; Live freestanding AArch64 parity arm under qemu-aarch64.
+  (def w4e-live-a64 (st alien dir) (!io !fs-ro !exec)
+    (let* ((oc (w4e-tool "OBJCOPY" '("llvm-objcopy" "aarch64-linux-gnu-objcopy")
+                 '("/opt/llvm/bin/llvm-objcopy" "/usr/bin/llvm-objcopy" "/usr/bin/aarch64-linux-gnu-objcopy")))
+           (clang (w4e-tool "CLANG" '("clang") '("/opt/llvm/bin/clang" "/usr/bin/clang")))
+           (lld (w4e-tool "LLD" '("ld.lld") '("/opt/llvm/bin/ld.lld" "/usr/bin/ld.lld")))
+           (qemu (sh/find-qemu-aarch64)))
+      (if (or (null oc) (null clang) (null lld) (null qemu))
+        (w4e-opt-skip st "W4E live aarch64-linux (qemu-aarch64)" "llvm-objcopy/aarch64-linux-gnu-objcopy, clang, ld.lld or qemu-aarch64")
+        (let* ((src (cat (w4e-fix) "/pc_w4e.aln"))
+               (host (cat (w4e-fix) "/host_w4e.c"))
+               (obj (cat dir "/w4e_a64.o"))
+               (gobj (cat dir "/w4e_a64_g.o"))
+               (ho (cat dir "/w4e_a64_host.o"))
+               (exe (cat dir "/w4e_a64_exe"))
+               (br (w4e-build-res alien src "aarch64-linux"
+                     '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir") obj))
+               (gr (if (w4e-ok-p br) (w4e-run-cmd (append (cons oc (w4e-slow-flags)) (list obj gobj))) br))
+               (cr (if (w4e-ok-p gr)
+                     (w4e-run-cmd (list clang "--target=aarch64-linux-gnu" "-DFREESTANDING"
+                                    "-ffreestanding" "-fno-stack-protector" "-nostdlib"
+                                    "-O2" "-Wall" "-Wextra" "-c" host "-o" ho))
+                     gr))
+               (lr (if (w4e-ok-p cr) (w4e-run-cmd (list lld "-static" "-e" "_start" "-o" exe ho gobj)) cr))
+               (rx (if (w4e-ok-p lr) (w4e-run-cmd (list qemu exe)) lr))
+               (ok (and (w4e-ok-p lr) (w4e-ok-p rx) (s/contains (at rx 1) "W4E_OK"))))
+          (if (not ok) (print (cat "    w4e-a64: rc=" (str (at rx 0)) " " (s/trim (w4e-out rx)))) nil)
+          (w4e-chk st "W4E live aarch64-linux (qemu-aarch64): --verify-ir, zero TC reads on all fast paths, real Tier-2 bailouts" ok)))))
+
+  ;; Live Win64 COFF ms_abi parity arm.
+  (def w4e-live-win64 (st alien gcc dir) (!io !fs-ro !exec)
+    (let* ((src (cat (w4e-fix) "/pc_w4e.aln"))
+           (host (cat (w4e-fix) "/host_w4e_win64.c"))
+           (obj (cat dir "/w4e_win64.obj"))
+           (exe (cat dir "/w4e_win64_exe"))
+           (br (w4e-build-res alien src "x86-64-pc-windows-msvc"
+                 '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir") obj))
+           (cr (if (w4e-ok-p br) (w4e-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-o" exe host "-lm" "-pthread")) br))
+           (rx (if (w4e-ok-p cr) (w4e-run-cmd (list exe obj)) cr))
+           (ok (and (w4e-ok-p cr) (w4e-ok-p rx) (s/contains (at rx 1) "W4E_WIN64_OK"))))
+      (if (not ok) (print (cat "    w4e-win64: rc=" (str (at rx 0)) " " (s/trim (w4e-out rx)))) nil)
+      (w4e-chk st "W4E live Win64 COFF ms_abi: --verify-ir, 3 Tier-1 leaves zero-TlsGetValue + LastError, bit-exact parity" ok)))
+
+  ;; Entrypoint called by tests/multi_target/leaf_cabi_test.aln.
+  (def w4e-run (st comp alien dir) (!io !fs !fs-ro !exec)
+    (let ((_comp comp)
+          (oc (w4e-tool "OBJCOPY" '("objcopy" "llvm-objcopy") '("/usr/bin/objcopy" "/usr/bin/llvm-objcopy")))
+          (gcc (w4e-tool "CC" '("gcc" "cc" "clang") '("/usr/bin/gcc" "/usr/bin/cc" "/usr/bin/clang"))))
+      (if (or (null oc) (null gcc))
+        (w4e-skip st "W4E live parity suite" "objcopy or gcc")
+        (let* ((s1 (w4e-live-x64 st alien oc gcc dir "sysv" "x86-64-linux" nil))
+               (s2 (w4e-live-x64 s1 alien oc gcc dir "r15" "x86-64-linux" '("--lib-tc=r15")))
+               (s3 (w4e-live-x64 s2 alien oc gcc dir "android" "x86-64-linux-android" nil))
+               (s4 (w4e-live-a64 s3 alien dir)))
+          (w4e-live-win64 s4 alien gcc dir))))))

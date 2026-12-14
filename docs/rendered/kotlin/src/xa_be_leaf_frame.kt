@@ -661,6 +661,13 @@ fun xaBeX64LeafMirRegs(ins: Any?, lm: Any?, rmask: Any?, win64P: Any?, mo: Any?)
                 (xaBeX64LeafInP(op, listOf(2L, 3L))) != null -> {
                     return xaBeX64LeafRbits(ins, if (op == 2L) listOf(1L) else listOf(3L), rmask, 0L)
                 }
+                op == 142L -> {
+                    if (numberp(nth(3L, ins))) {
+                        return 0L
+                    } else {
+                        return -1L
+                    }
+                }
                 (xaBeX64LeafXmmsOkP(ins, if (op == 95L) listOf(1L) else listOf(3L), win64P)) != null -> {
                     return 0L
                 }
@@ -786,8 +793,8 @@ fun xaBeX64LeafMirRegs(ins: Any?, lm: Any?, rmask: Any?, win64P: Any?, mo: Any?)
 }
 
 // True when ins is a private RA spill or reload in the clone's own frame: `mov r, [rbp+off]` (2), `mov [rbp+off], r`
-// (3), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned negative slot of the RA spill
-// range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
+// (3), `mov qword [rbp+off], imm32` (142), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned
+// negative slot of the RA spill range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
 fun xaBeX64LeafSpillP(ins: Any?, mo: Any?): Any? {
     return (vecp(mo) &&
         pairp(ins) &&
@@ -798,7 +805,7 @@ fun xaBeX64LeafSpillP(ins: Any?, mo: Any?): Any? {
                     (xaBeX64LeafInP(op, listOf(2L, 95L))) != null -> {
                         nth(2L, ins)
                     }
-                    (xaBeX64LeafInP(op, listOf(3L, 96L))) != null -> {
+                    (xaBeX64LeafInP(op, listOf(3L, 96L, 142L))) != null -> {
                         nth(1L, ins)
                     }
                     else -> {
@@ -811,7 +818,7 @@ fun xaBeX64LeafSpillP(ins: Any?, mo: Any?): Any? {
                     (xaBeX64LeafInP(op, listOf(2L, 95L))) != null -> {
                         nth(3L, ins)
                     }
-                    (xaBeX64LeafInP(op, listOf(3L, 96L))) != null -> {
+                    (xaBeX64LeafInP(op, listOf(3L, 96L, 142L))) != null -> {
                         nth(2L, ins)
                     }
                     else -> {
@@ -1220,7 +1227,7 @@ fun xaBeX64LeafRemapSpills(xs: Any?, delta: Any?, acc: Any?): Any? {
                         nth(3L, ins) < 0L) -> {
                         listOf(op, nth(1L, ins), 5L, nth(3L, ins) + delta)
                     }
-                    ((xaBeX64LeafInP(op, listOf(3L, 96L))) != null &&
+                    ((xaBeX64LeafInP(op, listOf(3L, 96L, 142L))) != null &&
                         nth(1L, ins) == 5L &&
                         numberp(nth(2L, ins)) &&
                         nth(2L, ins) < 0L) -> {
@@ -1250,7 +1257,7 @@ fun xaBeX64LeafMinNegRbp(xs: Any?, mn: Any?): Any? {
                     nth(3L, ins) < 0L) -> {
                     nth(3L, ins)
                 }
-                ((xaBeX64LeafInP(op, listOf(3L, 96L))) != null &&
+                ((xaBeX64LeafInP(op, listOf(3L, 96L, 142L))) != null &&
                     nth(1L, ins) == 5L &&
                     numberp(nth(2L, ins)) &&
                     nth(2L, ins) < 0L) -> {
@@ -1275,7 +1282,9 @@ fun xaBeX64LeafUsesRbpOffP(xs: Any?, off: Any?): Any? {
             val ins = xs.first
             val op = if (pairp(ins)) ins.first else null
             (((xaBeX64LeafInP(op, listOf(2L, 95L))) != null && nth(2L, ins) == 5L && nth(3L, ins) == off) ||
-                ((xaBeX64LeafInP(op, listOf(3L, 96L))) != null && nth(1L, ins) == 5L && nth(2L, ins) == off))
+                ((xaBeX64LeafInP(op, listOf(3L, 96L, 142L))) != null &&
+                    nth(1L, ins) == 5L &&
+                    nth(2L, ins) == off))
         }) != null -> {
             return true
         }
@@ -2841,7 +2850,7 @@ fun xaBeX64LeafEmitTramp3(cSym: Any?, alienFn: Any?, params: Any?, retTy: Any?, 
     val stkCls = if (cl.size > 5L) cl[5] else null
     val slow0 = if (win64P != null) xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) else xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr)
     val g0 = run {
-        val __th_1 = listOf(listOf(0L, cSym))
+        val __th_1 = listOf(listOf(0L, cSym), listOf(51L))
         Pair(listOf(16L, 11L, "rt_lib_init_state"), __th_1)
     }
     val ga = if (stkCls != null) xaBeX64LeafChkCls(stkCls, tags, win64P, lSlow, g0) else xaAppendFast(xaBeX64LeafGEarly(xaBeX64LeafChkArgsTd(eps, win64P, null), lSlow, null), g0)
@@ -2869,7 +2878,10 @@ fun xaBeX64LeafEmitTramp3(cSym: Any?, alienFn: Any?, params: Any?, retTy: Any?, 
         }
     }
     if (slow0.first == listOf(0L, cSym)) {
-        return xaRevPrepend(g2, xaAppendFast(cl[1], Pair(listOf(51L), Pair(listOf(0L, lSlow), slow0.second))))
+        return xaRevPrepend(
+            g2,
+            Pair(listOf(51L), xaAppendFast(cl[1], Pair(listOf(51L), Pair(listOf(0L, lSlow), slow0.second))))
+        )
     } else {
         error("xa-be-x64-leaf-emit-tramp3: general trampoline must start at its C symbol: " + cSym)
     }

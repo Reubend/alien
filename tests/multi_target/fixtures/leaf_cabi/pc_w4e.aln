@@ -1,0 +1,188 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc_w4e.aln
+;;; Wave 4E general-purpose Leaf C-ABI qualification & live parity fixture (all 8 targets).
+;;; Exercises:
+;;;   1. R5u64a closed-network 64-bit unsigned/signed arithmetic + R5s fresh non-escaping pair SRA:
+;;;      - `w4e_u64_range_partition`: partitions [-2^63, 2^63-1] into n shards using (2^64-1)/n, key-(-2^63),
+;;;        diff/interval, gcd, and (cons lo hi) interval refinement (Tier 2 POSIX/A64, zero bailout on valid inputs)
+;;;   2. R5s fresh non-escaping immutable struct SRA + exact 64-bit l.and constant folding + R8nc slow-arm bailout:
+;;;      - `w4e_struct_encode`: constructs local 2-field struct on fast path, writes field 0 to C pointer, returns field 1
+;;;   3. Strength-reduced linear bounds (3*w) + rule (g) loop-invariant val step + coinductive loop-invariant wwalk
+;;;      + caller-stack spilled home (7 params):
+;;;      - `w4e_sketch_query`: 4-row unrolled (0, w, 2*w, 3*w) + generic loop (row-base += w) u32 table minimum query
+;;;   4. R3-eq fixnum-constant equality ret-select diamond:
+;;;      - `w4e_verify_codes`: verifies 1..3 status codes equal 1 via fixnum-constant equality diamonds
+;;;   5. R7b multi-level nested l.select of val-bool words + 8 framed args:
+;;;      - `w4e_bool_decide`: nested boolean decision network over 8 integer arguments
+;;;   6. R9g guarded division W2 injection at touched == false:
+;;;      - `w4e_guarded_div`: unwitnessed 64-bit division with Tier-2 zero-divisor bailout
+;;;   7. R8nc late non-cold PRE bailout + profitability gate (positive + negative control):
+;;;      - `w4e_r8nc_fast_write`: fast path stores to *out and returns 0; slow path reads C string
+;;;      - `w4e_neg_err_stub`: error-only negative-return stub with slow C string path (MUST decline to Tier 0!)
+;;;   8. 16-byte aligned Tier-1 leaf (all 8 targets including Win64):
+;;;      - `w4e_aligned_tier1`: pure 4-arg Tier-1 integer kernel verifying 16B alignment and Win64 zero-TlsGetValue
+
+(struct W4eEncPair (val i64) (nbytes i64))
+
+;; 1. R5u64a + R5s: 64-bit unsigned range partitioning over [-2^63, 2^63 - 1].
+(def- w4e-gcd ((a int) (b int)) -> int
+  (if (= b 0) a (w4e-gcd b (mod a b))))
+
+(def- w4e-unadj-lb ((ts int) (sid int)) -> int
+  (let ((iv (/ 18446744073709551615 ts)))
+    (+ -9223372036854775808 (* iv sid))))
+
+(def- w4e-adj-lb ((ts int) (sid int)) -> int
+  (let ((g (w4e-gcd ts sid)))
+    (w4e-unadj-lb (/ ts g) (/ sid g))))
+
+(def w4e-u64-range-partition ((total-shards int) (key int)) -> int
+  (cond
+    ((or (<= total-shards 0) (> total-shards 2147483647)) -1)
+    ((= total-shards 1) 0)
+    (t
+     (let* ((interval (/ 18446744073709551615 total-shards))
+            (diff (- key -9223372036854775808))
+            (s (/ diff interval))
+            (naive (if (>= s total-shards) (- total-shards 1) s))
+            (lo (if (> naive 0) (w4e-adj-lb total-shards naive) -9223372036854775808))
+            (hi (if (< (+ naive 1) total-shards) (- (w4e-adj-lb total-shards (+ naive 1)) 1) 9223372036854775807))
+            (iv (cons lo hi)))
+       (cond
+         ((< key (car iv)) (- naive 1))
+         ((> key (cdr iv)) (+ naive 1))
+         (t naive))))))
+(export-c "w4e_u64_range_partition" w4e-u64-range-partition ((total_shards int) (key int)) -> i64 :on-error -77)
+
+;; 2. R5s fresh non-escaping immutable struct SRA + R8nc slow-arm bailout.
+(def- w4e-encode-inner ((v int) (ref-v int)) -> W4eEncPair
+  (if (and (fixnump v) (fixnump ref-v) (fx>= v 0) (fx>= ref-v 0))
+    (let* ((d (if (fx>= v ref-v) (fx- v ref-v) (fx- ref-v v)))
+           (nb (cond ((fx< d 128) 1) ((fx< d 32768) 2) ((fx< d 8388608) 3) (t 4)))
+           (mask (fx- (fxshl 1 (fxshl nb 3)) 1)))
+      (make-w4eencpair (fxand v mask) nb))
+    (let* ((d (if (>= v ref-v) (- v ref-v) (- ref-v v)))
+           (nb (if (< d 128) 1 4)))
+      (make-w4eencpair (mod v 256) nb))))
+
+(def w4e-struct-encode ((v int) (ref-v int) (out-ptr int)) -> int (!ffi)
+  (if (= out-ptr 0)
+    -1
+    (let* ((p (w4e-encode-inner v ref-v))
+           (_w (ffi-write-i64 out-ptr 0 (w4eencpair-val p))))
+      (w4eencpair-nbytes p))))
+(export-c "w4e_struct_encode" w4e-struct-encode ((v int) (ref_v int) (out_ptr c-ptr)) -> i64 :on-error -77)
+
+;; 3. Strength-reduced 3*w + rule (g) loop-invariant val step + coinductive loop-invariant wwalk + 7 params.
+(def- w4e-sketch-loop ((tbl int) (w i64) (dk i64) (r i64) (row-base i64) (best i64)) -> i64 (!ffi)
+  (let ((d (fxand (fxshr dk 32) 31))
+        (key (fxand dk 4294967295)))
+    (if (fx>= r d)
+      best
+      (let* ((h (u64-and (u64* (u64-xor (u64+ key r) 1) 2654435761) 2147483647))
+             (col (if (< h 0) 0 (mod h w)))
+             (v (ffi-read-u32 tbl (fxshl (fx+ row-base col) 2)))
+             (nb (if (fx< v best) v best)))
+        (w4e-sketch-loop tbl w dk (fx+ r 1) (fx+ row-base w) nb)))))
+
+(def w4e-sketch-query ((tbl int) (tbl-bytes int) (width int) (depth int) (max-c int) (key int) (out-ptr int)) -> i64 (!ffi)
+  (if (and (not (= tbl 0)) (not (= out-ptr 0))
+           (fixnump tbl-bytes) (fixnump width) (fixnump depth) (fixnump max-c) (fixnump key)
+           (fx> width 0) (fx<= width 65536) (fx> depth 0) (fx<= depth 16)
+           (fx> max-c 0) (fx<= max-c 2147483647))
+    (let ((cells (fx* width depth)))
+      (if (fx< tbl-bytes (fxshl cells 2))
+        -2
+        (let* ((ans (if (and (fx= depth 4) (fx= (fxand (fx- width 1) width) 0))
+                      (let* ((c0 (fxand key (fx- width 1)))
+                             (c1 (fxand (fx+ key 7) (fx- width 1)))
+                             (c2 (fxand (fx+ key 13) (fx- width 1)))
+                             (c3 (fxand (fx+ key 29) (fx- width 1)))
+                             (v0 (ffi-read-u32 tbl (fxshl c0 2)))
+                             (v1 (ffi-read-u32 tbl (fxshl (fx+ width c1) 2)))
+                             (v2 (ffi-read-u32 tbl (fxshl (fx+ (fxshl width 1) c2) 2)))
+                             (v3 (ffi-read-u32 tbl (fxshl (fx+ (fx* width 3) c3) 2)))
+                             (m01 (if (fx< v0 v1) v0 v1))
+                             (m23 (if (fx< v2 v3) v2 v3)))
+                        (if (fx< m01 m23) m01 m23))
+                      (w4e-sketch-loop tbl width (fxor (fxshl depth 32) (fxand key 4294967295)) 0 0 max-c)))
+               (_w (ffi-write-i32 out-ptr 0 ans)))
+          0)))
+    -1))
+(export-c "w4e_sketch_query" w4e-sketch-query
+  ((tbl c-ptr) (tbl_bytes int) (width int) (depth int) (max_c int) (key int) (out_ptr c-ptr)) -> i64 :on-error -77)
+
+;; 4. R3-eq fixnum-constant equality ret-select diamond.
+(def w4e-verify-codes ((c0 int) (c1 int) (c2 int) (cnt int)) -> i64
+  (cond
+    ((or (< cnt 1) (> cnt 3)) -1)
+    ((= cnt 1) (if (= c0 1) 1 0))
+    ((= cnt 2) (if (and (= c0 1) (= c1 1)) 1 0))
+    (t (if (and (= c0 1) (= c1 1) (= c2 1)) 1 0))))
+(export-c "w4e_verify_codes" w4e-verify-codes ((c0 int) (c1 int) (c2 int) (cnt int)) -> i64 :on-error -77)
+
+;; 5. R7b nested l.select of val-bool words + 8 framed args.
+(def w4e-bool-decide ((a int) (b int) (c int) (d int) (e int) (f int) (g int) (h int)) -> i64
+  (let* ((p1 (and (> a 0) (<= b 100)))
+         (p2 (or (= c 1) (and (> d 0) (< e 50))))
+         (p3 (and p1 p2))
+         (p4 (or p3 (and (= f 7) (> g h)))))
+    (if p4 1 0)))
+(export-c "w4e_bool_decide" w4e-bool-decide
+  ((a int) (b int) (c int) (d int) (e int) (f int) (g int) (h int)) -> i64 :on-error -77)
+
+;; 6. R9g guarded division W2 injection at touched == false.
+(def w4e-guarded-div ((a int) (b int)) -> i64
+  (if (and (fixnump a) (fixnump b))
+    (fx/ a b)
+    -1))
+(export-c "w4e_guarded_div" w4e-guarded-div ((a i64) (b i64)) -> i64 :on-error -77)
+
+;; 7. R8nc positive (fast path writes *out and returns 0; slow path reads C string) + negative error-only stub.
+(def w4e-r8nc-fast-write ((p int) (n int) (out-ptr int)) -> i64 (!ffi)
+  (cond
+    ((or (< n 0) (> n 4096) (= out-ptr 0)) -1)
+    ((< n 16) (let ((_w (ffi-write-i64 out-ptr 0 (* n 2)))) 0))
+    ((= p 0) -2)
+    (t
+     (let* ((s (ffi-read-str p n))
+            (_w (ffi-write-i64 out-ptr 0 (string-length s))))
+       1))))
+(export-c "w4e_r8nc_fast_write" w4e-r8nc-fast-write ((p c-ptr) (n int) (out_ptr c-ptr)) -> i64 :on-error -77)
+
+(def w4e-neg-err-stub ((p int) (n int)) -> i64 (!ffi)
+  (cond
+    ((or (= p 0) (< n 0)) -1)
+    ((> n 4096) -2)
+    (t (string-length (ffi-read-str p n)))))
+(export-c "w4e_neg_err_stub" w4e-neg-err-stub ((p c-ptr) (n int)) -> i64 :on-error -77)
+
+;; 8. 16-byte aligned Tier-1 kernel (all 8 targets including Win64).
+(def w4e-aligned-tier1 ((a int) (b int) (c int) (d int)) -> i64
+  (if (and (fixnump a) (fixnump b) (fixnump c) (fixnump d)
+           (fx>= a -1000000) (fx<= a 1000000)
+           (fx>= b -1000000) (fx<= b 1000000)
+           (fx>= c -1000000) (fx<= c 1000000)
+           (fx>= d -1000000) (fx<= d 1000000))
+    (fx+ (fx* a 3) (fx- (fxshl b 1) (fxxor c d)))
+    0))
+(export-c "w4e_aligned_tier1" w4e-aligned-tier1 ((a i64) (b i64) (c i64) (d i64)) -> i64 :on-error -77)
+
+;; 9. Mixed-sort R5u64a join negative pin (signed negative BigInt joining unsigned usub): MUST decline to Tier 0.
+(def w4e-neg-mixed-sort ((total-shards int) (key int)) -> int
+  (cond
+    ((or (<= total-shards 0) (> total-shards 2147483647)) -1)
+    ((= total-shards 1) 0)
+    (t
+     (let* ((interval (/ 18446744073709551615 total-shards))
+            (diff (if (> key 0) (- key -9223372036854775808) -4611686018427387904))
+            (s (/ diff interval)))
+       (if (>= s total-shards) (- total-shards 1) s)))))
+(export-c "w4e_neg_mixed_sort" w4e-neg-mixed-sort ((total_shards int) (key int)) -> i64 :on-error -77)
+
+;; 10. R7b sibling select false-arm pin: independent (15/7) sibling must also rewrite to (1/0).
+(def w4e-r7b-sib-false ((x int)) -> i64
+  (let* ((a (= x 1))
+         (b (= x 2))
+         (res (if a a b)))
+    (if res 1 0)))
+(export-c "w4e_r7b_sib_false" w4e-r7b-sib-false ((x int)) -> i64 :on-error -77)

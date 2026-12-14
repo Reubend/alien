@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2922,6 +2922,35 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (al_nth(int64_t{3}, al_head(rem)) >= int64_t{16}));
 }
 
+/// True when any leaf-clone tagged `div`/`idiv` (`(65|66 rd (xa-div nm aloc bloc))`) within `steps` instructions of `xs`
+/// names `(gpr . r)` as its AIR operand location, so copy-retargeting must not eliminate the write to `r`.
+// local
+[[nodiscard]] AlVal xa_be_x64_lv_div_tag_uses_p(auto xs, auto r, auto steps) {
+  if (al_is_null(xs) || (steps <= int64_t{0})) {
+    return nullptr;
+  } else {
+    const auto x = al_head(xs);
+    const auto op = al_head(x);
+    if (op == int64_t{50}) {
+      return xa_be_x64_lv_div_tag_uses_p(al_tail(xs), r, steps);
+    } else if ((op == int64_t{0}) || (op == int64_t{7}) || (op == int64_t{8})) {
+      return nullptr;
+    } else if (((op == int64_t{65}) || (op == int64_t{66})) && al_is_pair(al_tail(al_tail(x)))) {
+      const auto tag = al_nth(int64_t{2}, x);
+      if (al_is_pair(tag) &&
+        al_eq(al_head(tag), al_sym("xa-div")) &&
+        (al_equal(al_nth(int64_t{2}, tag), al_cons(al_sym("gpr"), r)) ||
+          al_equal(al_nth(int64_t{3}, tag), al_cons(al_sym("gpr"), r)))) {
+        return true;
+      } else {
+        return xa_be_x64_lv_div_tag_uses_p(al_tail(xs), r, al_fx_sub(steps, int64_t{1}));
+      }
+    } else {
+      return xa_be_x64_lv_div_tag_uses_p(al_tail(xs), r, al_fx_sub(steps, int64_t{1}));
+    }
+  }
+}
+
 /// returning `(list next-rem nlive new-out new-lives)` or nil.
 [[nodiscard]] AlVal xa_be_x64_lv_try_mov_next(auto ins, auto op, auto rem, auto o0, auto l0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask) {
   const auto dst = al_nth(int64_t{1}, o0);
@@ -2931,7 +2960,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (dst == int64_t{5}) ||
     (r == int64_t{4}) ||
     (r == int64_t{5}) ||
-    (!((l0 & al_shl(int64_t{1}, r)) == int64_t{0}))) {
+    (!((l0 & al_shl(int64_t{1}, r)) == int64_t{0})) ||
+    al_truthy(xa_be_x64_lv_div_tag_uses_p(al_tail(out), r, int64_t{12}))) {
     return nullptr;
   } else {
     const auto rw1 = al_if(al_truthy(xa_be_x64_lv_stk_i32_p(ins, rem)), [&]() { return nullptr; }, [&]() { return xa_be_x64_lv_retarget_prod(ins, r, dst, nullptr); });

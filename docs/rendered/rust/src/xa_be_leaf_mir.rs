@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 95 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 97 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -360,7 +360,7 @@ pub fn xa_be_x64_leaf_pre_ins_ex_p(ins: Val, frame_lo: Val, frame_hi: Val) -> Va
                 } else {
                     None
                 },
-                || if (head(ins) == 3) {
+                || if al_truthy(&(xa_be_x64_leaf_in_p(head(ins), vec![3, 142]))) {
                     if (nth(1, ins) == 5) {
                         xa_be_leaf_priv_slot_p(nth(2, ins), frame_lo, frame_hi)
                     } else {
@@ -1707,7 +1707,8 @@ pub fn xa_be_leaf_x64_stk_at(code: Val, i: Val, stk_desc: Val, flo: Val, fhi: Va
             (((op == 2) && (!(al_truthy(&(xa_be_leaf_x64_fp_sp_p(nth(1, ins))))))) ||
                 ((op == 3) && (!(al_truthy(&(xa_be_leaf_x64_fp_sp_p(nth(3, ins))))))) ||
                 (op == 95) ||
-                (op == 96))) {
+                (op == 96) ||
+                (op == 142))) {
             0
         } else {
             sym("bad")
@@ -2411,12 +2412,26 @@ pub fn xa_be_x64_leaf_wwalk(code: Val, lbls: Val, preds: Val, p: Val, cur: Val, 
         let op = (if pairp(ins) { head(ins) } else { None });
         if (op == 0) {
             let l = nth(1, ins);
-            if (seen.contains_key(l) ||
-                (p == 0) ||
-                ((!preds.contains_key(l)) && (xa_be_leaf_mir_fall_pred(code, p, "x86-64") < 0))) {
+            let prev = (if seen.contains_key(l) { seen.get(l) } else { None });
+            let st = cons(cur, sar_p);
+            if al_truthy(&(member(st, prev))) {
+                true
+            } else if ((p == 0) || ((!preds.contains_key(l)) && (xa_be_leaf_mir_fall_pred(code, p, "x86-64") < 0))) {
                 None
             } else {
-                xa_be_x64_leaf_wpreds(code, lbls, preds, (if preds.contains_key(l) { preds.get(l) } else { None }), xa_be_leaf_mir_fall_pred(code, p, "x86-64"), cur, sar_p, w, zin, map_put(seen, l, true), al_wrap((fuel - 1)))
+                xa_be_x64_leaf_wpreds(code, lbls, preds, (if preds.contains_key(l) { preds.get(l) } else { None }), xa_be_leaf_mir_fall_pred(code, p, "x86-64"), cur, sar_p, w, zin, map_put(seen, l, cons(st, prev)), al_wrap((fuel - 1)))
+            }
+        } else if (cur < 0) {
+            if ((op == 3) &&
+                (nth(1, ins) == 5) &&
+                (nth(2, ins) == cur) &&
+                numberp(nth(3, ins)) &&
+                (nth(3, ins) >= 0)) {
+                xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), nth(3, ins), sar_p, w, zin, seen, al_wrap((fuel - 1)))
+            } else if al_truthy(&(xa_be_x64_leaf_slot_written_p(ins, cur))) {
+                None
+            } else {
+                xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), cur, sar_p, w, zin, seen, al_wrap((fuel - 1)))
             }
         } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![5, 6]))) {
             if (al_truthy(&(xa_be_leaf_w2_p(w))) &&
@@ -2429,6 +2444,8 @@ pub fn xa_be_x64_leaf_wwalk(code: Val, lbls: Val, preds: Val, p: Val, cur: Val, 
             xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), cur, sar_p, w, zin, seen, al_wrap((fuel - 1)))
         } else if ((op == 1) && numberp(nth(2, ins))) {
             xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), nth(2, ins), sar_p, w, zin, seen, al_wrap((fuel - 1)))
+        } else if ((op == 2) && (nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) < 0)) {
+            xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), nth(3, ins), sar_p, w, zin, seen, al_wrap((fuel - 1)))
         } else if ((op == 36) &&
             (nth(2, ins) == 3) &&
             (!al_truthy(&(sar_p))) &&
@@ -2460,18 +2477,20 @@ pub fn xa_be_x64_leaf_wpreds(code: Val, lbls: Val, preds: Val, js: Val, fp: Val,
     } else {
         let j = head(js);
         let b = al_vec_ref(code, j);
-        let rf = if al_truthy(&(xa_be_x64_leaf_in_p(head(b), vec![5, 6]))) {
+        let rf = if ((cur >= 0) && al_truthy(&(xa_be_x64_leaf_in_p(head(b), vec![5, 6])))) {
             xa_be_x64_leaf_reach_flag_any(code, j)
         } else {
             None
         };
         let ti = (if al_truthy(&(rf)) { tail(rf) } else { None });
-        if al_truthy(&(if (al_truthy(&(xa_be_leaf_w2_p(w))) &&
+        if al_truthy(&(if ((cur >= 0) &&
+                    al_truthy(&(xa_be_leaf_w2_p(w))) &&
                     al_truthy(&(xa_be_x64_leaf_in_p(head(b), vec![5, 6]))) &&
                     al_truthy(&(xa_be_x64_leaf_nz_at_p(code, j, nth(1, b), true, cur)))) {
                 true
             } else {
-                if (!(al_truthy(&(xa_be_x64_leaf_in_p(head(b), vec![5, 6]))) &&
+                if (!((cur >= 0) &&
+                        al_truthy(&(xa_be_x64_leaf_in_p(head(b), vec![5, 6]))) &&
                         (nth(1, b) == "e") &&
                         (ti.is_none() || al_truthy(&(xa_be_x64_leaf_zero_test_p(ti, cur)))))) {
                     xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((j - 1)), cur, sar_p, w, zin, seen, fuel)
@@ -2501,15 +2520,26 @@ pub fn xa_be_x64_leaf_zwalk(code: Val, preds: Val, p: Val, r: Val, zin: Val, see
         let op = (if pairp(ins) { head(ins) } else { None });
         if (op == 0) {
             let l = nth(1, ins);
+            let prev = (if seen.contains_key(l) { seen.get(l) } else { None });
             let fp = xa_be_leaf_mir_fall_pred(code, p, "x86-64");
-            if seen.contains_key(l) {
-                None
+            if al_truthy(&(member(r, prev))) {
+                true
             } else if (p == 0) {
                 (if (!preds.contains_key(l)) { xa_be_x64_leaf_in_p(r, zin) } else { None })
             } else if ((!preds.contains_key(l)) && (fp < 0)) {
                 None
             } else {
-                xa_be_x64_leaf_zpreds(code, preds, (if preds.contains_key(l) { preds.get(l) } else { None }), fp, r, zin, map_put(seen, l, true), al_wrap((fuel - 1)))
+                xa_be_x64_leaf_zpreds(code, preds, (if preds.contains_key(l) { preds.get(l) } else { None }), fp, r, zin, map_put(seen, l, cons(r, prev)), al_wrap((fuel - 1)))
+            }
+        } else if (r < 0) {
+            if ((op == 3) && (nth(1, ins) == 5) && (nth(2, ins) == r) && numberp(nth(3, ins))) {
+                xa_be_x64_leaf_zwalk(code, preds, al_wrap((p - 1)), nth(3, ins), zin, seen, al_wrap((fuel - 1)))
+            } else if ((op == 142) && (nth(1, ins) == 5) && (nth(2, ins) == r) && numberp(nth(3, ins))) {
+                (al_mod(tail(xa_be_leaf_iv_word(nth(3, ins))), 8) == 0)
+            } else if al_truthy(&(xa_be_x64_leaf_slot_written_p(ins, r))) {
+                None
+            } else {
+                xa_be_x64_leaf_zwalk(code, preds, al_wrap((p - 1)), r, zin, seen, al_wrap((fuel - 1)))
             }
         } else if (!(al_truthy(&(xa_be_x64_leaf_writes_p(ins, r))))) {
             xa_be_x64_leaf_zwalk(code, preds, al_wrap((p - 1)), r, zin, seen, al_wrap((fuel - 1)))
@@ -2542,6 +2572,8 @@ pub fn xa_be_x64_leaf_zdef(code: Val, preds: Val, q: Val, ins: Val, op: Val, r: 
     let a = nth(2, ins);
     if (op == 1) {
         xa_be_x64_leaf_zwalk(code, preds, q, a, zin, seen, f1)
+    } else if ((op == 2) && (a == 5) && numberp(nth(3, ins)) && (nth(3, ins) < 0)) {
+        xa_be_x64_leaf_zwalk(code, preds, q, nth(3, ins), zin, seen, f1)
     } else if (op == 4) {
         (numberp(a) && (al_mod(tail(xa_be_leaf_iv_word(a)), 8) == 0))
     } else if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![27, 163]))) && (a == r)) {
@@ -2782,36 +2814,80 @@ pub fn xa_be_x64_leaf_loc_written_p(ins: Val, loc: Val) -> Val {
     }
 }
 
-/// True when loc is rdx and index p is one of THIS division's own rdx clobbers ex (`(s . e)` records): a write with the
-/// same shape at any other index (another division's, or an unrelated `mov rdx, INT64_MIN`) is never exempt.
+/// True when loc is rdx (or rax for a `'rax` entry) and index p is one of THIS division's own clobbers ex:
+/// `(s . e)` exempts rdx; `('rax s . e)` exempts ONLY this division's straight-line rax dividend load during divisor binding.
 pub fn xa_be_x64_leaf_div_clobber_p(p: Val, loc: Val, ex: Val) -> Val {
-    (if (loc == cons(sym("gpr"), 2)) { xa_be_x64_leaf_ex_at_p(ex, p) } else { None })
-}
-
-pub fn xa_be_x64_leaf_ex_at_p(ex: Val, p: Val) -> Val {
-    if ex.is_none() {
-        None
-    } else if (head(head(ex)) == p) {
-        true
+    if (loc == cons(sym("gpr"), 2)) {
+        xa_be_x64_leaf_ex_at_p(ex, p, None)
+    } else if (loc == cons(sym("gpr"), 0)) {
+        xa_be_x64_leaf_ex_at_p(ex, p, true)
     } else {
-        xa_be_x64_leaf_ex_at_p(tail(ex), p)
+        None
     }
 }
 
-/// True when loc is rdx and the point just after index p lies in the shadow of one of the division's own rdx clobbers ex
-/// (the range [s, e], or the index map e), where rdx may hold the clobber's output rather than the AIR operand.
-pub fn xa_be_x64_leaf_rdx_shadow_p(p: Val, loc: Val, ex: Val) -> Val {
-    (if (loc == cons(sym("gpr"), 2)) { xa_be_x64_leaf_in_shadow_p(ex, p) } else { None })
-}
-
-pub fn xa_be_x64_leaf_in_shadow_p(ex: Val, p: Val) -> Val {
-    let e = (if ex.is_none() { None } else { tail(head(ex)) });
+pub fn xa_be_x64_leaf_ex_at_p(ex: Val, p: Val, rax_p: Val) -> Val {
     if ex.is_none() {
         None
-    } else if al_truthy(&((if numberp(e) { ((p >= head(head(ex))) && (p <= e)) } else { e.contains_key(p) }))) {
-        true
     } else {
-        xa_be_x64_leaf_in_shadow_p(tail(ex), p)
+        let it = head(ex);
+        if al_truthy(&(if al_truthy(&(rax_p)) {
+            (al_eq(head(it), sym("rax")) && (head(tail(it)) == p))
+        } else {
+            (numberp(head(it)) && (head(it) == p))
+        })) {
+            true
+        } else {
+            xa_be_x64_leaf_ex_at_p(tail(ex), p, rax_p)
+        }
+    }
+}
+
+/// True when loc is rdx (or rax for a `'rax` entry) and the point just after index p lies in the shadow of one of the
+/// division's own clobbers ex, where that register may hold the clobber's output rather than the AIR operand.
+pub fn xa_be_x64_leaf_rdx_shadow_p(p: Val, loc: Val, ex: Val) -> Val {
+    if (loc == cons(sym("gpr"), 2)) {
+        xa_be_x64_leaf_in_shadow_p(ex, p, None)
+    } else if (loc == cons(sym("gpr"), 0)) {
+        xa_be_x64_leaf_in_shadow_p(ex, p, true)
+    } else {
+        None
+    }
+}
+
+pub fn xa_be_x64_leaf_in_shadow_p(ex: Val, p: Val, rax_p: Val) -> Val {
+    if ex.is_none() {
+        None
+    } else {
+        let it = head(ex);
+        let hit = (if al_truthy(&(rax_p)) { (al_eq(head(it), sym("rax")) && ((p >= head(tail(it))) && (p <= tail(tail(it))))) } else { (if (!numberp(head(it))) { None } else { (if numberp(tail(it)) { ((p >= head(it)) && (p <= tail(it))) } else { tail(it).contains_key(p) }) }) });
+        if al_truthy(&(hit)) {
+            true
+        } else {
+            xa_be_x64_leaf_in_shadow_p(tail(ex), p, rax_p)
+        }
+    }
+}
+
+/// Index of the nearest straight-line instruction before p loading rax (dividend setup immediately before `div`/`idiv`)
+/// with zero intervening labels, branches, or other writes to rax, or -1.
+pub fn xa_be_x64_leaf_rax_load(code: Val, p: Val) -> Val {
+    if (p < 0) {
+        -1
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(head(al_vec_ref(code, p)), vec![0, 5, 6, 7, 8]))) {
+        -1
+    } else if al_truthy(&(xa_be_x64_leaf_writes_p(al_vec_ref(code, p), 0))) {
+        let ins = al_vec_ref(code, p);
+        if ((head(ins) == 4) ||
+            (head(ins) == 1) ||
+            (head(ins) == 2) ||
+            al_truthy(&(member(ins, vec![vec![163, 0, 0], vec![27, 0, 0]])))) {
+            p
+        } else {
+            -1
+        }
+    } else {
+        xa_be_x64_leaf_rax_load(code, al_wrap((p - 1)))
     }
 }
 
@@ -2890,11 +2966,10 @@ pub fn xa_be_x64_leaf_sdiv_ex(code: Val, lbls: Val, preds: Val, i: Val, rd: Val)
     let cq = cons(al_wrap((i - 1)), al_wrap((i - 1)));
     if (pairp(lab) && (head(lab) == 0)) {
         let js = (if preds.contains_key(nth(1, lab)) { preds.get(nth(1, lab)) } else { None });
-        let g = if ((xa_list_len(js) == 2) && (xa_be_leaf_mir_fall_pred(code, k, "x86-64") < 0)) {
-            xa_be_x64_leaf_guard_pair(code, head(js), nth(1, js), rd)
-        } else {
-            None
-        };
+        let fp = xa_be_leaf_mir_fall_pred(code, k, "x86-64");
+        let g = (if ((xa_list_len(js) == 2) && (fp < 0)) { xa_be_x64_leaf_guard_pair(code, head(js), nth(1, js), rd) } else { (if ((xa_list_len(js) == 1) &&
+            (fp == al_wrap((k - 1))) &&
+            al_truthy(&(xa_be_x64_leaf_guard_div_p(code, head(js), rd)))) { xa_be_x64_leaf_guard_min_cc(code, fp, "e") } else { None }) });
         if g.is_none() {
             None
         } else if numberp(g) {
@@ -2972,14 +3047,18 @@ pub fn xa_be_x64_leaf_guard_div_p(code: Val, j: Val, rd: Val) -> Val {
     }
 }
 
-/// The adjacent pair `cmp r_num, r_min; jne ok` at j - 1, j where r_num holds rax and r_min's reaching definition
-/// is `mov r_min, INT64_MIN` at d with zero intervening writes (and so no label): d when r_min is rdx and no branch lies
-/// between d and the `cmp`, t for another r_min, nil otherwise.
+/// The adjacent pair `cmp r_num, r_min; jcc` at j - 1, j (`cc` = `"ne"` for taken edge into `ok`, `"e"` for fallthrough
+/// into `ok`) where r_num holds rax and r_min's reaching definition is `mov r_min, INT64_MIN` at d with zero intervening
+/// writes (and so no label): d when r_min is rdx and no branch lies between d and the `cmp`, t for another r_min, nil else.
 pub fn xa_be_x64_leaf_guard_min(code: Val, j: Val) -> Val {
+    xa_be_x64_leaf_guard_min_cc(code, j, "ne")
+}
+
+pub fn xa_be_x64_leaf_guard_min_cc(code: Val, j: Val, cc: Val) -> Val {
     let b = al_vec_ref(code, j);
     let c = (if (j > 0) { al_vec_ref(code, al_wrap((j - 1))) } else { None });
     if ((head(b) == 5) &&
-        (nth(1, b) == "ne") &&
+        (nth(1, b) == cc) &&
         pairp(c) &&
         (head(c) == 22) &&
         al_truthy(&(xa_be_x64_leaf_same_val_p(code, al_wrap((j - 2)), nth(1, c), 0)))) {
@@ -3106,9 +3185,15 @@ pub fn xa_be_x64_leaf_div_scan(code: Val, lbls: Val, preds: Val, i: Val, wits: V
                     None
                 }
             } } else { (if ((i > 0) && (al_vec_ref(code, al_wrap((i - 1))) == vec![52])) { xa_be_x64_leaf_sdiv_ex(code, lbls, preds, i, rd) } else { None }) }) });
+            let rk = if (pairp(ex) && (nth(3, tag) == cons(sym("gpr"), 0))) {
+                xa_be_x64_leaf_rax_load(code, al_wrap((i - 1)))
+            } else {
+                -1
+            };
+            let ex1 = (if (rk >= 0) { cons(cons(sym("rax"), cons(rk, al_wrap((i - 1)))), ex) } else { ex });
             if pairp(ex) {
                 if al_truthy(&(xa_be_x64_leaf_bind_p(code, preds, al_wrap((i - 1)), 0, nth(2, tag), ex))) {
-                    if al_truthy(&(xa_be_x64_leaf_bind_p(code, preds, al_wrap((i - 1)), rd, nth(3, tag), ex))) {
+                    if al_truthy(&(xa_be_x64_leaf_bind_p(code, preds, al_wrap((i - 1)), rd, nth(3, tag), ex1))) {
                         if al_truthy(&(xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((i - 1)), rd, None, w, zin, HashMap::new(), 512))) {
                             xa_be_x64_leaf_div_scan(code, lbls, preds, al_wrap((i + 1)), wits, zin, map_put(done, nm, true))
                         } else {

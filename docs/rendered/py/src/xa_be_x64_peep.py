@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 153 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 155 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1265,6 +1265,47 @@ def xa_be_x64_peep_feeds_fx_guard_p(d: int, xs, fuel: int):
 # Forward streaming x86-64 peephole with constant-reg propagation (`const-m`), copy propagation (including
 # exact intersection across forward-only local CFG edges via `back-m`/`edge-cm`), redundant cmp/test/mov/reload/store
 # elimination, 3-op mov+add/lea+add -> lea/lea-sib, lea-sib+load -> SIB load, lea-rip+mov-rm -> mov-rrip, and branch cleanup.
+# True when `r11` was just loaded from a positive caller-stack slot `[rbp + >=16]` within the last `steps` emitted ops
+# AND the private spill slot `[rbp + off]` has >= 2 loads in `rem` (so the store stays alive and `r11` must stay dead
+# after the store for Wave 4A-3 spilled-home verification, while single-use slots still promote cleanly to `r11`).
+# local
+def xa_be_x64_peep_slot_multi_load_p(xs, off, cnt):
+    if (cnt >= 2):
+        return True
+    elif (xs is None):
+        return None
+    else:
+        x = head(xs)
+        op = head(x)
+        if (al_num_eq(op, 2) and al_equal(nth(2, x), 5) and al_equal(nth(3, x), off)):
+            return xa_be_x64_peep_slot_multi_load_p(tail(xs), off, al_wrap((cnt + 1)))
+        else:
+            return xa_be_x64_peep_slot_multi_load_p(tail(xs), off, cnt)
+
+# local
+def xa_be_x64_peep_stk_r11_p(xs, steps, rem, off):
+    if ((xs is None) or (steps <= 0)):
+        return None
+    else:
+        x = head(xs)
+        op = head(x)
+        if al_num_eq(op, 50):
+            return xa_be_x64_peep_stk_r11_p(tail(xs), steps, rem, off)
+        elif ((al_num_eq(op, 2) or al_num_eq(op, 38) or al_num_eq(op, 135)) and
+            al_equal(nth(1, x), 11) and
+            al_equal(nth(2, x), 5) and
+            numberp(nth(3, x)) and
+            (nth(3, x) >= 16)):
+            return xa_be_x64_peep_slot_multi_load_p(rem, off, 0)
+        elif (al_num_eq(op, 0) or
+            al_num_eq(op, 5) or
+            al_num_eq(op, 6) or
+            al_num_eq(op, 7) or
+            al_num_eq(op, 8)):
+            return None
+        else:
+            return xa_be_x64_peep_stk_r11_p(tail(xs), al_wrap((steps - 1)), rem, off)
+
 def xa_be_x64_peep_run_ex(xs, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, slot_m, const_m, last_flags, back_m, edge_cm, acc):
     if (xs is None):
         return reverse(acc)
@@ -1305,7 +1346,11 @@ def xa_be_x64_peep_run_ex_tail(ins, op, r1, ref_m, safe_slot_min, has_jtbl_p, co
                 return xa_be_x64_peep_run_ex(r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, slot_m, const_m, last_flags, back_m, edge_cm, acc)
             else:
                 sm0 = (None if (slot_m is None) else xa_be_x64_peep_al_del_slot_overlap(off, 8, slot_m, None))
-                sm1 = (sm0 if al_num_eq(r, 5) else cons(cons(off, r), sm0))
+                sm1 = (
+                    sm0
+                    if (al_num_eq(r, 5) or (al_num_eq(r, 11) and al_truthy(xa_be_x64_peep_stk_r11_p(acc, 6, r1, off))))
+                    else cons(cons(off, r), sm0)
+                )
                 return xa_be_x64_peep_run_ex(r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, sm1, const_m, last_flags, back_m, edge_cm, cons(ins, acc))
         else:
             return xa_be_x64_peep_run_ex(r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, None, const_m, last_flags, back_m, edge_cm, cons(ins, acc))

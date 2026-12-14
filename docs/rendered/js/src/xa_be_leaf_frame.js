@@ -683,6 +683,12 @@ function xaBeX64LeafMirRegs(ins, lm, rmask, win64P, mo) {
   } else if (al_truthy(xaBeX64LeafSpillP(ins, mo))) {
     if (al_truthy(xaBeX64LeafInP(op, [2n, 3n]))) {
       return xaBeX64LeafRbits(ins, ((op === 2n) ? [1n] : [3n]), rmask, 0n);
+    } else if ((op === 142n)) {
+      if (numberp(nth(3n, ins))) {
+        return 0n;
+      } else {
+        return -1n;
+      }
     } else if (al_truthy(xaBeX64LeafXmmsOkP(ins, ((op === 95n) ? [1n] : [3n]), win64P))) {
       return 0n;
     } else {
@@ -800,8 +806,8 @@ function xaBeX64LeafMirRegs(ins, lm, rmask, win64P, mo) {
 
 /**
  * True when ins is a private RA spill or reload in the clone's own frame: `mov r, [rbp+off]` (2), `mov [rbp+off], r`
- * (3), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned negative slot of the RA spill
- * range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
+ * (3), `mov qword [rbp+off], imm32` (142), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned
+ * negative slot of the RA spill range `[lo, hi)` carried by mode mo `#(mem-p lo hi [stk-desc])`.
  */
 function xaBeX64LeafSpillP(ins, mo) {
   return (
@@ -810,8 +816,8 @@ function xaBeX64LeafSpillP(ins, mo) {
         pairp(ins)
           ? (() => {
             const op = head(ins);
-            const base = (al_truthy(xaBeX64LeafInP(op, [2n, 95n])) ? nth(2n, ins) : (al_truthy(xaBeX64LeafInP(op, [3n, 96n])) ? nth(1n, ins) : -1n));
-            const off = (al_truthy(xaBeX64LeafInP(op, [2n, 95n])) ? nth(3n, ins) : (al_truthy(xaBeX64LeafInP(op, [3n, 96n])) ? nth(2n, ins) : null));
+            const base = (al_truthy(xaBeX64LeafInP(op, [2n, 95n])) ? nth(2n, ins) : (al_truthy(xaBeX64LeafInP(op, [3n, 96n, 142n])) ? nth(1n, ins) : -1n));
+            const off = (al_truthy(xaBeX64LeafInP(op, [2n, 95n])) ? nth(3n, ins) : (al_truthy(xaBeX64LeafInP(op, [3n, 96n, 142n])) ? nth(2n, ins) : null));
             return (
               al_equal(base, 5n) &&
               (
@@ -1139,7 +1145,7 @@ function xaBeX64LeafRemapSpills(xs, delta, acc) {
       ((al_truthy(xaBeX64LeafInP(op, [2n, 95n])) &&
         al_equal(nth(2n, ins), 5n) &&
         numberp(nth(3n, ins)) &&
-        (nth(3n, ins) < 0n)) ? [op, nth(1n, ins), 5n, al_wrap((nth(3n, ins) + delta))] : ((al_truthy(xaBeX64LeafInP(op, [3n, 96n])) &&
+        (nth(3n, ins) < 0n)) ? [op, nth(1n, ins), 5n, al_wrap((nth(3n, ins) + delta))] : ((al_truthy(xaBeX64LeafInP(op, [3n, 96n, 142n])) &&
         al_equal(nth(1n, ins), 5n) &&
         numberp(nth(2n, ins)) &&
         (nth(2n, ins) < 0n)) ? [op, 5n, al_wrap((nth(2n, ins) + delta)), nth(3n, ins)] : ins)),
@@ -1158,7 +1164,7 @@ function xaBeX64LeafMinNegRbp(xs, mn) {
     const off = ((al_truthy(xaBeX64LeafInP(op, [2n, 95n])) &&
       al_equal(nth(2n, ins), 5n) &&
       numberp(nth(3n, ins)) &&
-      (nth(3n, ins) < 0n)) ? nth(3n, ins) : ((al_truthy(xaBeX64LeafInP(op, [3n, 96n])) &&
+      (nth(3n, ins) < 0n)) ? nth(3n, ins) : ((al_truthy(xaBeX64LeafInP(op, [3n, 96n, 142n])) &&
       al_equal(nth(1n, ins), 5n) &&
       numberp(nth(2n, ins)) &&
       (nth(2n, ins) < 0n)) ? nth(2n, ins) : 0n));
@@ -1180,7 +1186,7 @@ function xaBeX64LeafUsesRbpOffP(xs, off) {
           : null
       ),
       () => (
-        al_truthy(xaBeX64LeafInP(op, [3n, 96n]))
+        al_truthy(xaBeX64LeafInP(op, [3n, 96n, 142n]))
           ? (al_equal(nth(1n, ins), 5n) && al_equal(nth(2n, ins), off))
           : null
       )
@@ -2814,7 +2820,7 @@ function xaBeX64LeafEmitTramp3(cSym, alienFn, params, retTy, onErr, cl, td, tags
       : xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr)
   );
   const g0 = (() => {
-    const __th_1 = [[0n, cSym]];
+    const __th_1 = [[0n, cSym], [51n]];
     return cons([16n, 11n, "rt_lib_init_state"], __th_1);
   })();
   const ga = (
@@ -2834,7 +2840,10 @@ function xaBeX64LeafEmitTramp3(cSym, alienFn, params, retTy, onErr, cl, td, tags
   })();
   const g2 = (al_truthy(rawP) ? g1 : ((!(stkCls === null)) ? xaBeX64LeafTagCls(stkCls, tags, win64P, g1) : xaBeX64LeafTagArgsTd(eps, 0n, 0n, 0n, win64P, g1)));
   if (al_equal(head(slow0), [0n, cSym])) {
-    return xaRevPrepend(g2, xaAppendFast(al_vec_ref(cl, 1n), cons([51n], cons([0n, lSlow], tail(slow0)))));
+    return xaRevPrepend(
+      g2,
+      cons([51n], xaAppendFast(al_vec_ref(cl, 1n), cons([51n], cons([0n, lSlow], tail(slow0)))))
+    );
   } else {
     throw new Error(("xa-be-x64-leaf-emit-tramp3: general trampoline must start at its C symbol: " + cSym));
   }

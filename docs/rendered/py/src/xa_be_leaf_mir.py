@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 95 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 97 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -360,7 +360,7 @@ def xa_be_x64_leaf_pre_ins_ex_p(ins, frame_lo, frame_hi):
                 ),
                 lambda: (
                     (xa_be_leaf_priv_slot_p(nth(2, ins), frame_lo, frame_hi) if al_equal(nth(1, ins), 5) else None)
-                    if al_equal(head(ins), 3)
+                    if al_truthy(xa_be_x64_leaf_in_p(head(ins), [3, 142]))
                     else None
                 )
             )
@@ -1612,7 +1612,8 @@ def xa_be_leaf_x64_stk_at(code, i, stk_desc, flo, fhi, win64_p, tails):
             ((al_num_eq(op, 2) and (not al_truthy(xa_be_leaf_x64_fp_sp_p(nth(1, ins))))) or
                 (al_num_eq(op, 3) and (not al_truthy(xa_be_leaf_x64_fp_sp_p(nth(3, ins))))) or
                 al_num_eq(op, 95) or
-                al_num_eq(op, 96))):
+                al_num_eq(op, 96) or
+                al_num_eq(op, 142))):
             return 0
         else:
             return sym("bad")
@@ -2244,12 +2245,25 @@ def xa_be_x64_leaf_wwalk(code, lbls, preds, p, cur, sar_p, w, zin, seen, fuel):
         op = (head(ins) if pairp(ins) else None)
         if al_equal(op, 0):
             l = nth(1, ins)
-            if ((l in seen) or
-                al_num_eq(p, 0) or
-                ((not (l in preds)) and (xa_be_leaf_mir_fall_pred(code, p, "x86-64") < 0))):
+            prev = (seen.get(l) if (l in seen) else None)
+            st = cons(cur, sar_p)
+            if al_truthy(member(st, prev)):
+                return True
+            elif (al_num_eq(p, 0) or ((not (l in preds)) and (xa_be_leaf_mir_fall_pred(code, p, "x86-64") < 0))):
                 return None
             else:
-                return xa_be_x64_leaf_wpreds(code, lbls, preds, (preds.get(l) if (l in preds) else None), xa_be_leaf_mir_fall_pred(code, p, "x86-64"), cur, sar_p, w, zin, map_put(seen, l, True), al_wrap((fuel - 1)))
+                return xa_be_x64_leaf_wpreds(code, lbls, preds, (preds.get(l) if (l in preds) else None), xa_be_leaf_mir_fall_pred(code, p, "x86-64"), cur, sar_p, w, zin, map_put(seen, l, cons(st, prev)), al_wrap((fuel - 1)))
+        elif (cur < 0):
+            if (al_equal(op, 3) and
+                al_equal(nth(1, ins), 5) and
+                al_equal(nth(2, ins), cur) and
+                numberp(nth(3, ins)) and
+                (nth(3, ins) >= 0)):
+                return xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), nth(3, ins), sar_p, w, zin, seen, al_wrap((fuel - 1)))
+            elif al_truthy(xa_be_x64_leaf_slot_written_p(ins, cur)):
+                return None
+            else:
+                return xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), cur, sar_p, w, zin, seen, al_wrap((fuel - 1)))
         elif al_truthy(xa_be_x64_leaf_in_p(op, [5, 6])):
             if (al_truthy(xa_be_leaf_w2_p(w)) and
                 al_truthy(xa_be_x64_leaf_nz_at_p(code, p, nth(1, ins), None, cur))):
@@ -2260,6 +2274,8 @@ def xa_be_x64_leaf_wwalk(code, lbls, preds, p, cur, sar_p, w, zin, seen, fuel):
             return xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), cur, sar_p, w, zin, seen, al_wrap((fuel - 1)))
         elif (al_equal(op, 1) and numberp(nth(2, ins))):
             return xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), nth(2, ins), sar_p, w, zin, seen, al_wrap((fuel - 1)))
+        elif (al_equal(op, 2) and al_equal(nth(2, ins), 5) and numberp(nth(3, ins)) and (nth(3, ins) < 0)):
+            return xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((p - 1)), nth(3, ins), sar_p, w, zin, seen, al_wrap((fuel - 1)))
         elif (al_equal(op, 36) and
             al_equal(nth(2, ins), 3) and
             (not al_truthy(sar_p)) and
@@ -2289,7 +2305,7 @@ def xa_be_x64_leaf_wpreds(code, lbls, preds, js, fp, cur, sar_p, w, zin, seen, f
         b = al_vec_ref(code, j)
         rf = (
             xa_be_x64_leaf_reach_flag_any(code, j)
-            if al_truthy(xa_be_x64_leaf_in_p(head(b), [5, 6]))
+            if ((cur >= 0) and al_truthy(xa_be_x64_leaf_in_p(head(b), [5, 6])))
             else None
         )
         ti = (tail(rf) if al_truthy(rf) else None)
@@ -2297,12 +2313,14 @@ def xa_be_x64_leaf_wpreds(code, lbls, preds, js, fp, cur, sar_p, w, zin, seen, f
             xa_be_x64_leaf_wpreds(code, lbls, preds, tail(js), fp, cur, sar_p, w, zin, seen, fuel)
             if al_truthy((
                 True
-                if (al_truthy(xa_be_leaf_w2_p(w)) and
+                if ((cur >= 0) and
+                    al_truthy(xa_be_leaf_w2_p(w)) and
                     al_truthy(xa_be_x64_leaf_in_p(head(b), [5, 6])) and
                     al_truthy(xa_be_x64_leaf_nz_at_p(code, j, nth(1, b), True, cur)))
                 else (
                     xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((j - 1)), cur, sar_p, w, zin, seen, fuel)
-                    if (not (al_truthy(xa_be_x64_leaf_in_p(head(b), [5, 6])) and
+                    if (not ((cur >= 0) and
+                        al_truthy(xa_be_x64_leaf_in_p(head(b), [5, 6])) and
                         al_equal(nth(1, b), "e") and
                         ((ti is None) or al_truthy(xa_be_x64_leaf_zero_test_p(ti, cur)))))
                     else None
@@ -2326,15 +2344,31 @@ def xa_be_x64_leaf_zwalk(code, preds, p, r, zin, seen, fuel):
         op = (head(ins) if pairp(ins) else None)
         if al_equal(op, 0):
             l = nth(1, ins)
+            prev = (seen.get(l) if (l in seen) else None)
             fp = xa_be_leaf_mir_fall_pred(code, p, "x86-64")
-            if (l in seen):
-                return None
+            if al_truthy(member(r, prev)):
+                return True
             elif al_num_eq(p, 0):
                 return (xa_be_x64_leaf_in_p(r, zin) if (not (l in preds)) else None)
             elif ((not (l in preds)) and (fp < 0)):
                 return None
             else:
-                return xa_be_x64_leaf_zpreds(code, preds, (preds.get(l) if (l in preds) else None), fp, r, zin, map_put(seen, l, True), al_wrap((fuel - 1)))
+                return xa_be_x64_leaf_zpreds(code, preds, (preds.get(l) if (l in preds) else None), fp, r, zin, map_put(seen, l, cons(r, prev)), al_wrap((fuel - 1)))
+        elif (r < 0):
+            if (al_equal(op, 3) and
+                al_equal(nth(1, ins), 5) and
+                al_equal(nth(2, ins), r) and
+                numberp(nth(3, ins))):
+                return xa_be_x64_leaf_zwalk(code, preds, al_wrap((p - 1)), nth(3, ins), zin, seen, al_wrap((fuel - 1)))
+            elif (al_equal(op, 142) and
+                al_equal(nth(1, ins), 5) and
+                al_equal(nth(2, ins), r) and
+                numberp(nth(3, ins))):
+                return al_bool(al_num_eq((tail(xa_be_leaf_iv_word(nth(3, ins))) % 8), 0))
+            elif al_truthy(xa_be_x64_leaf_slot_written_p(ins, r)):
+                return None
+            else:
+                return xa_be_x64_leaf_zwalk(code, preds, al_wrap((p - 1)), r, zin, seen, al_wrap((fuel - 1)))
         elif (not al_truthy(xa_be_x64_leaf_writes_p(ins, r))):
             return xa_be_x64_leaf_zwalk(code, preds, al_wrap((p - 1)), r, zin, seen, al_wrap((fuel - 1)))
         elif (al_num_eq(op, 76) and al_equal(nth(2, ins), r)):
@@ -2361,6 +2395,8 @@ def xa_be_x64_leaf_zdef(code, preds, q, ins, op, r, zin, seen, f1, h):
     a = nth(2, ins)
     if al_num_eq(op, 1):
         return xa_be_x64_leaf_zwalk(code, preds, q, a, zin, seen, f1)
+    elif (al_num_eq(op, 2) and al_equal(a, 5) and numberp(nth(3, ins)) and (nth(3, ins) < 0)):
+        return xa_be_x64_leaf_zwalk(code, preds, q, nth(3, ins), zin, seen, f1)
     elif al_num_eq(op, 4):
         return (numberp(a) and al_bool(al_num_eq((tail(xa_be_leaf_iv_word(a)) % 8), 0)))
     elif (al_truthy(xa_be_x64_leaf_in_p(op, [27, 163])) and al_equal(a, r)):
@@ -2573,32 +2609,72 @@ def xa_be_x64_leaf_loc_written_p(ins, loc):
     else:
         return xa_be_x64_leaf_slot_written_p(ins, tail(loc))
 
-# True when loc is rdx and index p is one of THIS division's own rdx clobbers ex (`(s . e)` records): a write with the
-# same shape at any other index (another division's, or an unrelated `mov rdx, INT64_MIN`) is never exempt.
+# True when loc is rdx (or rax for a `'rax` entry) and index p is one of THIS division's own clobbers ex:
+# `(s . e)` exempts rdx; `('rax s . e)` exempts ONLY this division's straight-line rax dividend load during divisor binding.
 def xa_be_x64_leaf_div_clobber_p(p, loc, ex):
-    return (xa_be_x64_leaf_ex_at_p(ex, p) if al_equal(loc, cons(sym("gpr"), 2)) else None)
+    if al_equal(loc, cons(sym("gpr"), 2)):
+        return xa_be_x64_leaf_ex_at_p(ex, p, None)
+    elif al_equal(loc, cons(sym("gpr"), 0)):
+        return xa_be_x64_leaf_ex_at_p(ex, p, True)
+    else:
+        return None
 
-def xa_be_x64_leaf_ex_at_p(ex, p):
+def xa_be_x64_leaf_ex_at_p(ex, p, rax_p):
     if (ex is None):
         return None
-    elif al_num_eq(head(head(ex)), p):
-        return True
     else:
-        return xa_be_x64_leaf_ex_at_p(tail(ex), p)
+        it = head(ex)
+        if al_truthy((
+            (al_eq(head(it), sym("rax")) and al_bool(al_num_eq(head(tail(it)), p)))
+            if al_truthy(rax_p)
+            else (numberp(head(it)) and al_bool(al_num_eq(head(it), p)))
+        )):
+            return True
+        else:
+            return xa_be_x64_leaf_ex_at_p(tail(ex), p, rax_p)
 
-# True when loc is rdx and the point just after index p lies in the shadow of one of the division's own rdx clobbers ex
-# (the range [s, e], or the index map e), where rdx may hold the clobber's output rather than the AIR operand.
+# True when loc is rdx (or rax for a `'rax` entry) and the point just after index p lies in the shadow of one of the
+# division's own clobbers ex, where that register may hold the clobber's output rather than the AIR operand.
 def xa_be_x64_leaf_rdx_shadow_p(p, loc, ex):
-    return (xa_be_x64_leaf_in_shadow_p(ex, p) if al_equal(loc, cons(sym("gpr"), 2)) else None)
+    if al_equal(loc, cons(sym("gpr"), 2)):
+        return xa_be_x64_leaf_in_shadow_p(ex, p, None)
+    elif al_equal(loc, cons(sym("gpr"), 0)):
+        return xa_be_x64_leaf_in_shadow_p(ex, p, True)
+    else:
+        return None
 
-def xa_be_x64_leaf_in_shadow_p(ex, p):
-    e = (None if (ex is None) else tail(head(ex)))
+def xa_be_x64_leaf_in_shadow_p(ex, p, rax_p):
     if (ex is None):
         return None
-    elif al_truthy(((al_bool((p >= head(head(ex)))) and al_bool((p <= e))) if numberp(e) else al_bool((p in e)))):
-        return True
     else:
-        return xa_be_x64_leaf_in_shadow_p(tail(ex), p)
+        it = head(ex)
+        hit = ((
+            al_eq(head(it), sym("rax")) and
+            (al_bool((p >= head(tail(it)))) and al_bool((p <= tail(tail(it)))))
+        ) if al_truthy(rax_p) else (None if (not numberp(head(it))) else ((al_bool((p >= head(it))) and al_bool((p <= tail(it)))) if numberp(tail(it)) else al_bool((p in tail(it))))))
+        if al_truthy(hit):
+            return True
+        else:
+            return xa_be_x64_leaf_in_shadow_p(tail(ex), p, rax_p)
+
+# Index of the nearest straight-line instruction before p loading rax (dividend setup immediately before `div`/`idiv`)
+# with zero intervening labels, branches, or other writes to rax, or -1.
+def xa_be_x64_leaf_rax_load(code, p):
+    if (p < 0):
+        return -1
+    elif al_truthy(xa_be_x64_leaf_in_p(head(al_vec_ref(code, p)), [0, 5, 6, 7, 8])):
+        return -1
+    elif al_truthy(xa_be_x64_leaf_writes_p(al_vec_ref(code, p), 0)):
+        ins = al_vec_ref(code, p)
+        if (al_equal(head(ins), 4) or
+            al_equal(head(ins), 1) or
+            al_equal(head(ins), 2) or
+            al_truthy(member(ins, [[163, 0, 0], [27, 0, 0]]))):
+            return p
+        else:
+            return -1
+    else:
+        return xa_be_x64_leaf_rax_load(code, al_wrap((p - 1)))
 
 # True when no branch lies in the index range [lo, hi).
 def xa_be_x64_leaf_no_branch_in(code, lo, hi):
@@ -2666,11 +2742,10 @@ def xa_be_x64_leaf_sdiv_ex(code, lbls, preds, i, rd):
     cq = cons(al_wrap((i - 1)), al_wrap((i - 1)))
     if (pairp(lab) and al_equal(head(lab), 0)):
         js = (preds.get(nth(1, lab)) if (nth(1, lab) in preds) else None)
-        g = (
-            xa_be_x64_leaf_guard_pair(code, head(js), nth(1, js), rd)
-            if (al_num_eq(xa_list_len(js), 2) and (xa_be_leaf_mir_fall_pred(code, k, "x86-64") < 0))
-            else None
-        )
+        fp = xa_be_leaf_mir_fall_pred(code, k, "x86-64")
+        g = (xa_be_x64_leaf_guard_pair(code, head(js), nth(1, js), rd) if (al_num_eq(xa_list_len(js), 2) and (fp < 0)) else (xa_be_x64_leaf_guard_min_cc(code, fp, "e") if (al_num_eq(xa_list_len(js), 1) and
+            al_num_eq(fp, al_wrap((k - 1))) and
+            al_truthy(xa_be_x64_leaf_guard_div_p(code, head(js), rd))) else None))
         if (g is None):
             return None
         elif numberp(g):
@@ -2744,14 +2819,17 @@ def xa_be_x64_leaf_guard_div_p(code, j, rd):
         else None
     )
 
-# The adjacent pair `cmp r_num, r_min; jne ok` at j - 1, j where r_num holds rax and r_min's reaching definition
-# is `mov r_min, INT64_MIN` at d with zero intervening writes (and so no label): d when r_min is rdx and no branch lies
-# between d and the `cmp`, t for another r_min, nil otherwise.
+# The adjacent pair `cmp r_num, r_min; jcc` at j - 1, j (`cc` = `"ne"` for taken edge into `ok`, `"e"` for fallthrough
+# into `ok`) where r_num holds rax and r_min's reaching definition is `mov r_min, INT64_MIN` at d with zero intervening
+# writes (and so no label): d when r_min is rdx and no branch lies between d and the `cmp`, t for another r_min, nil else.
 def xa_be_x64_leaf_guard_min(code, j):
+    return xa_be_x64_leaf_guard_min_cc(code, j, "ne")
+
+def xa_be_x64_leaf_guard_min_cc(code, j, cc):
     b = al_vec_ref(code, j)
     c = (al_vec_ref(code, al_wrap((j - 1))) if (j > 0) else None)
     if (al_equal(head(b), 5) and
-        al_equal(nth(1, b), "ne") and
+        al_equal(nth(1, b), cc) and
         pairp(c) and
         al_equal(head(c), 22) and
         al_truthy(xa_be_x64_leaf_same_val_p(code, al_wrap((j - 2)), nth(1, c), 0))):
@@ -2862,6 +2940,12 @@ def xa_be_x64_leaf_div_scan(code, lbls, preds, i, wits, zin, done):
                 lambda z:
                     ([cons(z, al_wrap((i - 1)))] if (z >= 0) else None)
             )(xa_be_x64_leaf_rdx_zero(code, al_wrap((i - 1)))) if al_equal(op, 65) else (xa_be_x64_leaf_sdiv_ex(code, lbls, preds, i, rd) if ((i > 0) and al_equal(al_vec_ref(code, al_wrap((i - 1))), [52])) else None)))
+            rk = (
+                xa_be_x64_leaf_rax_load(code, al_wrap((i - 1)))
+                if (pairp(ex) and al_equal(nth(3, tag), cons(sym("gpr"), 0)))
+                else -1
+            )
+            ex1 = (cons(cons(sym("rax"), cons(rk, al_wrap((i - 1)))), ex) if (rk >= 0) else ex)
             return (
                 (
                     (
@@ -2870,7 +2954,7 @@ def xa_be_x64_leaf_div_scan(code, lbls, preds, i, wits, zin, done):
                             if al_truthy(xa_be_x64_leaf_wwalk(code, lbls, preds, al_wrap((i - 1)), rd, None, w, zin, {}, 512))
                             else None
                         )
-                        if al_truthy(xa_be_x64_leaf_bind_p(code, preds, al_wrap((i - 1)), rd, nth(3, tag), ex))
+                        if al_truthy(xa_be_x64_leaf_bind_p(code, preds, al_wrap((i - 1)), rd, nth(3, tag), ex1))
                         else None
                     )
                     if al_truthy(xa_be_x64_leaf_bind_p(code, preds, al_wrap((i - 1)), 0, nth(2, tag), ex))
