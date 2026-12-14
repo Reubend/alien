@@ -351,12 +351,22 @@
        (repeat-loop (cat chunk chunk) (fxshr k 1) (cons chunk acc)))
       (t (repeat-loop (cat chunk chunk) (fxshr k 1) acc))))
 
-  ;; Repeats string s n times (returns "" when n <= 0 or s is empty; guards oversized counts).
+  ;; Maximum byte length of a runtime string (64 MiB), checked upfront to prevent oversized allocations.
+  (def- max-str-bytes () -> i64
+    67108864)
+
+  ;; True when x is an exact integer (fixnum or BigInt, not f64 or non-number).
+  (def- exact-int-p (x) -> bool
+    (and (numberp x) (not (f64p x))))
+
+  ;; Repeats string s n times (returns "" when n <= 0 or s is empty; rejects non-integers and >64 MiB results upfront).
   (def repeat ((s str) n) -> str
-    (cond
-      ((or (<= n 0) (fx= (len s) 0)) "")
-      ((> n 1073741824) (error "str/repeat: repeat count exceeds maximum"))
-      (t (repeat-loop s n nil))))
+    (let ((ns (len s)))
+      (cond
+        ((not (exact-int-p n)) (error "str/repeat: repeat count must be an integer"))
+        ((or (<= n 0) (fx= ns 0)) "")
+        ((> n (fx/ (max-str-bytes) ns)) (error "str/repeat: repeat count exceeds maximum"))
+        (t (repeat-loop s n nil)))))
 
   ;; Backs a cut offset i in s off UTF-8 continuation bytes (at most 3) so a slice never splits a code point.
   (def- utf8-cut ((s str) (i i64)) -> i64
@@ -376,29 +386,34 @@
            (nf (len f)))
       (if (fx= nf 1)
         (repeat f need)
-        (let* ((reps (fx+ (fx/ (fx- need 1) nf) 1))
-               (full (repeat f reps)))
-          (sub full 0 (utf8-cut full need))))))
+        (let* ((reps (fx/ need nf))
+               (rem (fx- need (fx* reps nf)))
+               (base (if (fx> reps 0) (repeat f reps) "")))
+          (if (fx= rem 0) base (cat base (sub f 0 (utf8-cut f rem))))))))
 
   ;; Pads s on the left toward width bytes using fill (BigInt-safe; never splits a multi-byte fill code point).
   (def pad-left ((s str) width (fill str)) -> str
-    (let ((ns (len s)))
-      (if (>= ns width)
-        s
-        (let ((need (- width ns)))
-          (if (> need 1073741824)
-            (error "str/pad-left: padding width exceeds maximum")
-            (cat (make-pad need fill) s))))))
+    (if (not (exact-int-p width))
+      (error "str/pad-left: padding width must be an integer")
+      (let ((ns (len s)))
+        (if (>= ns width)
+          s
+          (let ((need (- width ns)))
+            (if (> need (fx- (max-str-bytes) ns))
+              (error "str/pad-left: padding width exceeds maximum")
+              (cat (make-pad need fill) s)))))))
 
   ;; Pads s on the right toward width bytes using fill (BigInt-safe; never splits a multi-byte fill code point).
   (def pad-right ((s str) width (fill str)) -> str
-    (let ((ns (len s)))
-      (if (>= ns width)
-        s
-        (let ((need (- width ns)))
-          (if (> need 1073741824)
-            (error "str/pad-right: padding width exceeds maximum")
-            (cat s (make-pad need fill)))))))
+    (if (not (exact-int-p width))
+      (error "str/pad-right: padding width must be an integer")
+      (let ((ns (len s)))
+        (if (>= ns width)
+          s
+          (let ((need (- width ns)))
+            (if (> need (fx- (max-str-bytes) ns))
+              (error "str/pad-right: padding width exceeds maximum")
+              (cat s (make-pad need fill))))))))
 
   ;; Truncates s to at most max-len bytes, appending suffix when truncation occurs and suffix fits; the cut backs
   ;; off to a UTF-8 code point boundary so the result never ends in a partial character.

@@ -271,7 +271,12 @@
          (chk "ord-append-mono-rev dense+sparse every base 0..160 x runs 0..70"
               (mono-rev-bases-ok 0 1 (list 0 1 2 3 4 7 16 70)))
          (chk "ord-append-mono-rev rep dense+sparse bases x every run 0..70"
-              (mono-rev-rep-bases-ok rep-bases)))))
+              (mono-rev-rep-bases-ok rep-bases))
+         (chk "ord-append-mono-rev short list and ord-from-sorted/permuted-rows oversized n"
+              (and (fx= (bt/ord-size (bt/ord-append-mono-rev e (list (key 1 1)) 10)) 1)
+                   (fx= (bt/ord-size (bt/ord-append-mono-rev e (list (key 2 2) (key 1 1)) 3)) 2)
+                   (fx= (bt/ord-size (bt/ord-from-sorted-rows (vec) 0 5)) 0)
+                   (fx= (bt/ord-size (bt/ord-from-permuted-rows (vec) (i64-vec-make 0 0) 0 5)) 0))))))
 
 ;; Run every group and print one summary line.
 (def main () -> i64 !io

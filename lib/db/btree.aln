@@ -137,17 +137,27 @@
       ((fx= n 1) (cons (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty)) (cdr ks)))
       ((fx= n 2)
        (let ((t1 (cdr ks)))
-         (cons (OrdNode 2 2 (car ks) (OrdEmpty) (OrdNode 1 1 (car t1) (OrdEmpty) (OrdEmpty))) (cdr t1))))
+         (if (null t1)
+           (cons (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty)) nil)
+           (cons (OrdNode 2 2 (car ks) (OrdEmpty) (OrdNode 1 1 (car t1) (OrdEmpty) (OrdEmpty))) (cdr t1)))))
       ((fx= n 3)
-       (let* ((t1 (cdr ks)) (t2 (cdr t1)))
-         (cons (OrdNode 2 3 (car t1) (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty))
-                 (OrdNode 1 1 (car t2) (OrdEmpty) (OrdEmpty))) (cdr t2))))
+       (let ((t1 (cdr ks)))
+         (cond
+           ((null t1) (cons (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty)) nil))
+           ((null (cdr t1))
+            (cons (OrdNode 2 2 (car ks) (OrdEmpty) (OrdNode 1 1 (car t1) (OrdEmpty) (OrdEmpty))) nil))
+           (t
+            (let ((t2 (cdr t1)))
+              (cons (OrdNode 2 3 (car t1) (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty))
+                      (OrdNode 1 1 (car t2) (OrdEmpty) (OrdEmpty))) (cdr t2)))))))
       (t
        (let* ((nl (fxshr (fx- n 1) 1))
               (lp (build-asc ks nl))
-              (mid (cdr lp))
-              (rp (build-asc (cdr mid) (fx- (fx- n 1) nl))))
-         (cons (mk-node (car mid) (car lp) (car rp)) (cdr rp))))))
+              (mid (cdr lp)))
+         (if (null mid)
+           lp
+           (let ((rp (build-asc (cdr mid) (fx- (fx- n 1) nl))))
+             (cons (mk-node (car mid) (car lp) (car rp)) (cdr rp))))))))
 
   ;; Recursive bottom-up balanced OrdTree builder over ascending rows[lo..hi) reusing boxed column values.
   (def- build-sorted-rows-rec ((rows (vec dbt/DbRow)) (col i64) (lo i64) (hi i64) (empty OrdTree)) -> OrdTree
@@ -174,9 +184,10 @@
            (OrdNode (fx+ 1 (h-of l)) sz
              (make-ordkey (at (dbt/dbrow-vals row) col) (dbt/dbrow-pk row)) l r))))))
 
-  ;; Build a balanced OrdTree in O(N) from rows already sorted by (col, pk), avoiding cross-module key calls.
+  ;; Build a balanced OrdTree in O(N) from rows already sorted by (col, pk), clamping n to [0, len(rows)].
   (def ord-from-sorted-rows ((rows (vec dbt/DbRow)) (col i64) (n i64)) -> OrdTree
-    (build-sorted-rows-rec rows col 0 n (OrdEmpty)))
+    (let* ((lim (len rows)) (n2 (if (fx> n lim) lim n)))
+      (if (or (fx<= n2 0) (fx< col 0)) (OrdEmpty) (build-sorted-rows-rec rows col 0 n2 (OrdEmpty)))))
 
   ;; Recursive bottom-up balanced OrdTree builder over permuted row ordinals perm[lo..hi).
   (def- build-perm-rows-rec ((rows (vec dbt/DbRow)) (perm i64-vec) (col i64) (lo i64) (hi i64) (empty OrdTree)) -> OrdTree
@@ -204,9 +215,10 @@
            (OrdNode (fx+ 1 (h-of l)) sz
              (make-ordkey (at (dbt/dbrow-vals row) col) (dbt/dbrow-pk row)) l r))))))
 
-  ;; Build a balanced OrdTree in O(N) from row ordinals permuted in ascending (col, pk) order.
+  ;; Build a balanced OrdTree in O(N) from row ordinals permuted in ascending (col, pk) order, clamping n to perm len.
   (def ord-from-permuted-rows ((rows (vec dbt/DbRow)) (perm i64-vec) (col i64) (n i64)) -> OrdTree
-    (build-perm-rows-rec rows perm col 0 n (OrdEmpty)))
+    (let* ((lim (i64-vec-len perm)) (n2 (if (fx> n lim) lim n)))
+      (if (or (fx<= n2 0) (fx< col 0)) (OrdEmpty) (build-perm-rows-rec rows perm col 0 n2 (OrdEmpty)))))
 
   ;; Build the same height-balanced tree from the first n keys of descending ks-rev with zero list reversal.
   (def- build-rev ((ks (list OrdKey)) (n i64)) -> (pair OrdTree (list OrdKey))
@@ -215,17 +227,27 @@
       ((fx= n 1) (cons (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty)) (cdr ks)))
       ((fx= n 2)
        (let ((t1 (cdr ks)))
-         (cons (OrdNode 2 2 (car t1) (OrdEmpty) (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty))) (cdr t1))))
+         (if (null t1)
+           (cons (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty)) nil)
+           (cons (OrdNode 2 2 (car t1) (OrdEmpty) (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty))) (cdr t1)))))
       ((fx= n 3)
-       (let* ((t1 (cdr ks)) (t2 (cdr t1)))
-         (cons (OrdNode 2 3 (car t1) (OrdNode 1 1 (car t2) (OrdEmpty) (OrdEmpty))
-                 (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty))) (cdr t2))))
+       (let ((t1 (cdr ks)))
+         (cond
+           ((null t1) (cons (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty)) nil))
+           ((null (cdr t1))
+            (cons (OrdNode 2 2 (car t1) (OrdEmpty) (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty))) nil))
+           (t
+            (let ((t2 (cdr t1)))
+              (cons (OrdNode 2 3 (car t1) (OrdNode 1 1 (car t2) (OrdEmpty) (OrdEmpty))
+                      (OrdNode 1 1 (car ks) (OrdEmpty) (OrdEmpty))) (cdr t2)))))))
       (t
        (let* ((nl (fxshr (fx- n 1) 1))
               (rp (build-rev ks (fx- (fx- n 1) nl)))
-              (mid (cdr rp))
-              (lp (build-rev (cdr mid) nl)))
-         (cons (mk-node (car mid) (car lp) (car rp)) (cdr lp))))))
+              (mid (cdr rp)))
+         (if (null mid)
+           rp
+           (let ((lp (build-rev (cdr mid) nl)))
+             (cons (mk-node (car mid) (car lp) (car rp)) (cdr lp))))))))
 
   ;; Join l < k < r when l is taller than or equal to r, carrying invariant hr = (h-of r).
   (def- join-right-h ((l OrdTree) (k OrdKey) (r OrdTree) (hr i64)) -> OrdTree
@@ -680,55 +702,69 @@
                       pk-k pk-p
                       (IntOrdNode (cdr rpr) 17 r-sep (car rpr)))))))
 
+  ;; True when leaf metadata (sz, kv) satisfies the packed 1..32-pair B+Tree leaf invariant.
+  (def- valid-leaf? ((sz i64) (kv i64-vec)) -> bool
+    (and (fx>= sz 1) (fx<= sz 32) (fx<= (fxshl sz 1) (i64-vec-len kv))))
+
+  ;; True when internal node metadata (n, sep, kids) satisfies the 2..32-child B+Tree node invariant.
+  (def- valid-node? ((n i64) (sep i64-vec) (kids (vec IntOrdTree))) -> bool
+    (and (fx>= n 2) (fx<= n 32) (fx<= n (vec-len kids)) (fx<= (fxshl (fx- n 1) 1) (i64-vec-len sep))))
+
   ;; Recursive B+Tree insertion returning either an updated subtree or a split pair.
   (def- iord-ins-rec ((tr IntOrdTree) (k i64) (pk i64)) -> IOrdInsRes
     (match tr
       (IntOrdEmpty (IOInsOk (IntOrdLeaf 1 (kv-single k pk))))
       ((IntOrdLeaf sz kv)
-        (let* ((last2 (fxshl (fx- sz 1) 1))
-               (lk (i64-vec-ref kv last2))
-               (idx (if (or (fx> k lk) (and (fx= k lk) (fx> pk (i64-vec-ref kv (fx+ last2 1)))))
-                      sz
-                      (leaf-lower-bound kv k pk 0 sz))))
-          (cond
-            ((and (fx< idx sz)
-                  (fx= (i64-vec-ref kv (fxshl idx 1)) k)
-                  (fx= (i64-vec-ref kv (fx+ (fxshl idx 1) 1)) pk))
-             (IOInsOk tr))
-            ((fx< sz 32)
-             (IOInsOk (IntOrdLeaf (fx+ sz 1) (kv-insert kv sz idx k pk))))
-            (t (leaf-insert-split kv sz idx k pk)))))
+        (if (not (valid-leaf? sz kv))
+          (error "db.btree: invalid IntOrdLeaf node")
+          (let* ((last2 (fxshl (fx- sz 1) 1))
+                 (lk (i64-vec-ref kv last2))
+                 (idx (if (or (fx> k lk) (and (fx= k lk) (fx> pk (i64-vec-ref kv (fx+ last2 1)))))
+                        sz
+                        (leaf-lower-bound kv k pk 0 sz))))
+            (cond
+              ((and (fx< idx sz)
+                    (fx= (i64-vec-ref kv (fxshl idx 1)) k)
+                    (fx= (i64-vec-ref kv (fx+ (fxshl idx 1) 1)) pk))
+               (IOInsOk tr))
+              ((fx< sz 32)
+               (IOInsOk (IntOrdLeaf (fx+ sz 1) (kv-insert kv sz idx k pk))))
+              (t (leaf-insert-split kv sz idx k pk))))))
       ((IntOrdNode sz n sep kids)
-       (let* ((idx (sep-child-idx sep k pk 0 (fx- n 1)))
-              (old-ch (vec-ref kids idx)))
-         (match (iord-ins-rec old-ch k pk)
-           ((IOInsOk new-ch)
-            (if (fx= (iord-size new-ch) (iord-size old-ch))
-              (IOInsOk tr)
-              (IOInsOk (IntOrdNode (fx+ sz 1) n sep (vec-set kids idx new-ch)))))
-           ((IOInsSplit l sk sp r)
-            (node-insert-split sz n sep kids idx l sk sp r)))))))
+       (if (not (valid-node? n sep kids))
+         (error "db.btree: invalid IntOrdNode node")
+         (let* ((idx (sep-child-idx sep k pk 0 (fx- n 1)))
+                (old-ch (vec-ref kids idx)))
+           (match (iord-ins-rec old-ch k pk)
+             ((IOInsOk new-ch)
+              (if (fx= (iord-size new-ch) (iord-size old-ch))
+                (IOInsOk tr)
+                (IOInsOk (IntOrdNode (fx+ sz 1) n sep (vec-set kids idx new-ch)))))
+             ((IOInsSplit l sk sp r)
+              (node-insert-split sz n sep kids idx l sk sp r))))))))
 
   ;; Insert unboxed (key, pk) into IntOrdTree persistently, with O(1) append fast path for single leaves.
   (def iord-insert ((tr IntOrdTree) (k i64) (pk i64)) -> IntOrdTree
     (match tr
       (IntOrdEmpty (IntOrdLeaf 1 (kv-single k pk)))
       ((IntOrdLeaf sz kv)
-        (let* ((last2 (fxshl (fx- sz 1) 1))
-               (lk (i64-vec-ref kv last2))
-               (idx (if (or (fx> k lk) (and (fx= k lk) (fx> pk (i64-vec-ref kv (fx+ last2 1)))))
-                      sz
-                      (leaf-lower-bound kv k pk 0 sz))))
-          (cond
-            ((and (fx< idx sz)
-                  (fx= (i64-vec-ref kv (fxshl idx 1)) k)
-                  (fx= (i64-vec-ref kv (fx+ (fxshl idx 1) 1)) pk))
-             tr)
-            ((fx< sz 32) (IntOrdLeaf (fx+ sz 1) (kv-insert kv sz idx k pk)))
-            (t
-             (match (leaf-insert-split kv sz idx k pk)
-               ((IOInsSplit l sk sp r) (make-root-node l sk sp r))
-               ((IOInsOk t1) t1))))))
+        (if (not (valid-leaf? sz kv))
+          (error "db.btree: invalid IntOrdLeaf node")
+          (let* ((last2 (fxshl (fx- sz 1) 1))
+                 (lk (i64-vec-ref kv last2))
+                 (idx (if (or (fx> k lk) (and (fx= k lk) (fx> pk (i64-vec-ref kv (fx+ last2 1)))))
+                        sz
+                        (leaf-lower-bound kv k pk 0 sz))))
+            (cond
+              ((and (fx< idx sz)
+                    (fx= (i64-vec-ref kv (fxshl idx 1)) k)
+                    (fx= (i64-vec-ref kv (fx+ (fxshl idx 1) 1)) pk))
+               tr)
+              ((fx< sz 32) (IntOrdLeaf (fx+ sz 1) (kv-insert kv sz idx k pk)))
+              (t
+               (match (leaf-insert-split kv sz idx k pk)
+                 ((IOInsSplit l sk sp r) (make-root-node l sk sp r))
+                 ((IOInsOk t1) t1)))))))
       (_
        (match (iord-ins-rec tr k pk)
          ((IOInsOk t1) t1)
@@ -887,28 +923,32 @@
     (match tr
       (IntOrdEmpty (IntOrdEmpty))
       ((IntOrdLeaf sz kv)
-       (let ((idx (leaf-lower-bound kv k pk 0 sz)))
-         (if (and (fx< idx sz)
-                  (fx= (i64-vec-ref kv (fxshl idx 1)) k)
-                  (fx= (i64-vec-ref kv (fx+ (fxshl idx 1) 1)) pk))
-           (if (fx= sz 1)
-             (IntOrdEmpty)
-             (IntOrdLeaf (fx- sz 1) (kv-remove kv sz idx)))
-           tr)))
+       (if (not (valid-leaf? sz kv))
+         (error "db.btree: invalid IntOrdLeaf node")
+         (let ((idx (leaf-lower-bound kv k pk 0 sz)))
+           (if (and (fx< idx sz)
+                    (fx= (i64-vec-ref kv (fxshl idx 1)) k)
+                    (fx= (i64-vec-ref kv (fx+ (fxshl idx 1) 1)) pk))
+             (if (fx= sz 1)
+               (IntOrdEmpty)
+               (IntOrdLeaf (fx- sz 1) (kv-remove kv sz idx)))
+             tr))))
       ((IntOrdNode sz n sep kids)
-       (let* ((idx (sep-child-idx sep k pk 0 (fx- n 1)))
-              (old-ch (vec-ref kids idx))
-              (new-ch (iord-del-rec old-ch k pk)))
-         (if (fx= (iord-size new-ch) (iord-size old-ch))
-           tr
-           (let ((sz2 (fx- sz 1)))
-             (if (fx>= (iord-node-cnt new-ch) 16)
-               (IntOrdNode sz2 n sep (vec-set kids idx new-ch))
-               (match new-ch
-                 ((IntOrdLeaf csz ckv) (fix-leaf-underflow sz2 n sep kids idx csz ckv))
-                 ((IntOrdNode csz cn csep ckids)
-                  (fix-node-underflow sz2 n sep kids idx csz cn csep ckids))
-                 (IntOrdEmpty (IntOrdNode sz2 n sep (vec-set kids idx new-ch)))))))))))
+       (if (not (valid-node? n sep kids))
+         (error "db.btree: invalid IntOrdNode node")
+         (let* ((idx (sep-child-idx sep k pk 0 (fx- n 1)))
+                (old-ch (vec-ref kids idx))
+                (new-ch (iord-del-rec old-ch k pk)))
+           (if (fx= (iord-size new-ch) (iord-size old-ch))
+             tr
+             (let ((sz2 (fx- sz 1)))
+               (if (fx>= (iord-node-cnt new-ch) 16)
+                 (IntOrdNode sz2 n sep (vec-set kids idx new-ch))
+                 (match new-ch
+                   ((IntOrdLeaf csz ckv) (fix-leaf-underflow sz2 n sep kids idx csz ckv))
+                   ((IntOrdNode csz cn csep ckids)
+                    (fix-node-underflow sz2 n sep kids idx csz cn csep ckids))
+                   (IntOrdEmpty (IntOrdNode sz2 n sep (vec-set kids idx new-ch))))))))))))
 
   ;; Delete unboxed (key, pk) from IntOrdTree persistently, collapsing a 1-child root.
   (def iord-delete ((tr IntOrdTree) (k i64) (pk i64)) -> IntOrdTree
@@ -952,12 +992,16 @@
       (match tr
         (IntOrdEmpty acc)
         ((IntOrdLeaf sz kv)
-         (let ((start (if (fx> sz rem) (fx- sz rem) 0)))
-           (leaf-collect-asc kv (fx+ (fxshl start 1) 1) (fxshl sz 1) acc)))
-        ((IntOrdNode sz n _ kids)
-         (if (fx>= rem sz)
-           (kids-collect-all-asc kids 0 n acc)
-           (node-top-desc-find kids (fx- n 1) n rem acc))))))
+         (if (not (valid-leaf? sz kv))
+           (error "db.btree: invalid IntOrdLeaf node")
+           (let ((start (if (fx> sz rem) (fx- sz rem) 0)))
+             (leaf-collect-asc kv (fx+ (fxshl start 1) 1) (fxshl sz 1) acc))))
+        ((IntOrdNode sz n sep kids)
+          (cond
+            ((not (valid-node? n sep kids))
+             (error "db.btree: invalid IntOrdNode node"))
+            ((fx>= rem sz) (kids-collect-all-asc kids 0 n acc))
+            (t (node-top-desc-find kids (fx- n 1) n rem acc)))))))
 
   ;; Return up to limit PKs in descending (key, pk) order in O(log_32 N + limit) with zero reverse.
   (def iord-top-desc ((tr IntOrdTree) (limit i64)) -> (list i64)
@@ -966,12 +1010,16 @@
       (match tr
         (IntOrdEmpty nil)
         ((IntOrdLeaf sz kv)
-         (let ((start (if (fx> sz limit) (fx- sz limit) 0)))
-           (leaf-collect-asc kv (fx+ (fxshl start 1) 1) (fxshl sz 1) nil)))
-        ((IntOrdNode sz n _ kids)
-         (if (fx>= limit sz)
-           (kids-collect-all-asc kids 0 n nil)
-           (node-top-desc-find kids (fx- n 1) n limit nil))))))
+         (if (not (valid-leaf? sz kv))
+           (error "db.btree: invalid IntOrdLeaf node")
+           (let ((start (if (fx> sz limit) (fx- sz limit) 0)))
+             (leaf-collect-asc kv (fx+ (fxshl start 1) 1) (fxshl sz 1) nil))))
+        ((IntOrdNode sz n sep kids)
+          (cond
+            ((not (valid-node? n sep kids))
+             (error "db.btree: invalid IntOrdNode node"))
+            ((fx>= limit sz) (kids-collect-all-asc kids 0 n nil))
+            (t (node-top-desc-find kids (fx- n 1) n limit nil)))))))
 
   ;; Binary search kv[lo..hi-1] for the first pair index with key > target.
   (def- kv-upper-bound-key ((kv i64-vec) (target i64) (lo i64) (hi i64)) -> i64
@@ -1013,11 +1061,15 @@
       (match tr
         (IntOrdEmpty (cons rem acc))
         ((IntOrdLeaf sz kv)
-         (let ((ub (kv-upper-bound-key kv hi 0 sz)))
-           (leaf-range-desc kv lo (fx- ub 1) rem acc)))
+         (if (not (valid-leaf? sz kv))
+           (error "db.btree: invalid IntOrdLeaf node")
+           (let ((ub (kv-upper-bound-key kv hi 0 sz)))
+             (leaf-range-desc kv lo (fx- ub 1) rem acc))))
         ((IntOrdNode _ n sep kids)
-         (let ((start-j (kv-upper-bound-key sep hi 0 (fx- n 1))))
-           (node-range-desc sep kids n start-j lo hi rem acc))))))
+         (if (not (valid-node? n sep kids))
+           (error "db.btree: invalid IntOrdNode node")
+           (let ((start-j (kv-upper-bound-key sep hi 0 (fx- n 1))))
+             (node-range-desc sep kids n start-j lo hi rem acc)))))))
 
   ;; Return up to limit PKs with lo <= key <= hi in descending (key, pk) order.
   (def iord-range-desc ((tr IntOrdTree) (lo i64) (hi i64) (limit i64)) -> (list i64)

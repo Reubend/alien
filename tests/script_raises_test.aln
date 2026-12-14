@@ -127,6 +127,10 @@
                  (raises-with-p (lambda () (json/stringify (nest-vec-loop 120000 1))) "nesting depth"))
     (assert-true "LOW23 join-nonempty rejects non-strings" (raises-with-p (lambda () (s/join-nonempty (list "count:" 5) " ")) "strings or nil"))
     (assert-equal "LOW23 join-nonempty still skips nil and empty" "a,b" (s/join-nonempty (list "a" nil "" "b") ","))
+    (assert-true "str repeat rejects >64MiB upfront" (raises-with-p (lambda () (s/repeat "a" 67108865)) "exceeds maximum"))
+    (assert-true "str repeat rejects NaN" (raises-with-p (lambda () (s/repeat "a" (/ 0.0 0.0))) "integer"))
+    (assert-true "str pad-left rejects >64MiB upfront" (raises-with-p (lambda () (s/pad-left "x" 67108865 " ")) "exceeds maximum"))
+    (assert-true "str pad-right rejects NaN" (raises-with-p (lambda () (s/pad-right "x" (/ 0.0 0.0) " ")) "integer"))
     "ALL_TESTS_PASSED"))
 
 ;; Entry point for the raising-path regression suite.
