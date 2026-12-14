@@ -218,36 +218,40 @@
     iv
     (xao-intvars-del-mut-syms (xao-collect-setq-vars-list exprs nil) iv)))
 
-;; Optimize a sequence of expressions in order while invalidating type facts after any setq.
-(def xao-opt-expr-list (exprs laws max-iters node-cap impure-fns shadow int-vars has-setq epset acc certs all-ok any-chg)
+;; Depth-bounded sequence optimizer invalidating type facts after any setq.
+(def xao-opt-expr-list-d (exprs laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64) acc certs all-ok any-chg)
   (if (null exprs)
     (values (reverse acc) all-ok any-chg (reverse certs))
-    (bind (oe steps ok chg pcert) (xao-optimize-expr-rec (car exprs) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+    (bind (oe steps ok chg pcert) (xao-optimize-expr-rec-d (car exprs) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
       (let ((iv1 (xao-drop-setq-iv (car exprs) has-setq int-vars)))
-        (xao-opt-expr-list (cdr exprs) laws max-iters node-cap impure-fns shadow iv1 has-setq epset
-                           (cons oe acc) (cons pcert certs) (and all-ok ok) (or any-chg chg))))))
+        (xao-opt-expr-list-d (cdr exprs) laws max-iters node-cap impure-fns shadow iv1 has-setq epset depth
+                             (cons oe acc) (cons pcert certs) (and all-ok ok) (or any-chg chg))))))
+
+;; Optimize a sequence of expressions in order while invalidating type facts after any setq.
+(def xao-opt-expr-list (exprs laws max-iters node-cap impure-fns shadow int-vars has-setq epset acc certs all-ok any-chg)
+  (xao-opt-expr-list-d exprs laws max-iters node-cap impure-fns shadow int-vars has-setq epset 0 acc certs all-ok any-chg))
 
 ;; Optimize parallel let/par-let binding RHS expressions and collect per-binding proof certs.
-(def xao-opt-bindings (binds laws max-iters node-cap impure-fns shadow int-vars has-setq epset acc bcerts all-ok any-chg)
+(def xao-opt-bindings (binds laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64) acc bcerts all-ok any-chg)
   (if (null binds)
     (values (reverse acc) all-ok any-chg (reverse bcerts))
     (let ((b (car binds)))
       (if (and (pairp b) (xao-list-len-eq-fast b 2))
-        (bind (ov steps ok chg pcert) (xao-optimize-expr-rec (cadr b) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+        (bind (ov steps ok chg pcert) (xao-optimize-expr-rec-d (cadr b) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
           (let ((iv1 (xao-drop-setq-iv (cadr b) has-setq int-vars))
                 (bc (vec (xao-bind-var-sym b) (cadr b) ov pcert (car b))))
-            (xao-opt-bindings (cdr binds) laws max-iters node-cap impure-fns shadow iv1 has-setq epset
+            (xao-opt-bindings (cdr binds) laws max-iters node-cap impure-fns shadow iv1 has-setq epset depth
                               (cons (list (car b) ov) acc) (cons bc bcerts) (and all-ok ok) (or any-chg chg))))
-        (xao-opt-bindings (cdr binds) laws max-iters node-cap impure-fns shadow int-vars has-setq epset
+        (xao-opt-bindings (cdr binds) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth
                           (cons b acc) (cons nil bcerts) all-ok any-chg)))))
 
 ;; Optimize sequential let* binding RHSes while incrementally updating lexical shadow and type maps.
-(def xao-opt-letstar-bindings (binds laws max-iters node-cap impure-fns shadow int-vars has-setq epset muts acc bcerts all-ok any-chg)
+(def xao-opt-letstar-bindings (binds laws max-iters node-cap impure-fns shadow int-vars has-setq epset muts (depth i64) acc bcerts all-ok any-chg)
   (if (null binds)
     (values (reverse acc) shadow int-vars (vec all-ok any-chg (reverse bcerts)))
     (let ((b (car binds)))
       (if (and (pairp b) (xao-list-len-eq-fast b 2))
-        (bind (ov steps ok chg pcert) (xao-optimize-expr-rec (cadr b) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+        (bind (ov steps ok chg pcert) (xao-optimize-expr-rec-d (cadr b) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
           (let* ((nb (list (car b) ov))
                  (vs (xao-bind-var-sym nb))
                  (sh1 (if (null vs) shadow (put shadow vs t)))
@@ -256,9 +260,9 @@
                         (xao-bind-update-intvars-ctx nb shadow iv0 epset)
                         (xao-intvars-del-mut-syms muts (xao-bind-update-intvars-ctx nb shadow iv0 epset))))
                  (bc (vec vs (cadr b) ov pcert (car b))))
-            (xao-opt-letstar-bindings (cdr binds) laws max-iters node-cap impure-fns sh1 iv1 has-setq epset muts
+            (xao-opt-letstar-bindings (cdr binds) laws max-iters node-cap impure-fns sh1 iv1 has-setq epset muts depth
                                       (cons nb acc) (cons bc bcerts) (and all-ok ok) (or any-chg chg))))
-        (xao-opt-letstar-bindings (cdr binds) laws max-iters node-cap impure-fns shadow int-vars has-setq epset muts
+        (xao-opt-letstar-bindings (cdr binds) laws max-iters node-cap impure-fns shadow int-vars has-setq epset muts depth
                                   (cons b acc) (cons nil bcerts) all-ok any-chg)))))
 
 ;; Symbols the compiler reads as a cond catch-all test (t, else, otherwise when not bound): a rewritten test must
@@ -280,7 +284,7 @@
     obody))
 
 ;; Optimize cond clause tests and bodies while preserving else/t markers and tracking setq mutations.
-(def xao-opt-cond-clauses (clauses laws max-iters node-cap impure-fns shadow int-vars has-setq epset acc certs all-ok any-chg)
+(def xao-opt-cond-clauses (clauses laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64) acc certs all-ok any-chg)
   (if (null clauses)
     (values (reverse acc) all-ok any-chg (vec 'opaque certs))
     (let ((cl (car clauses)))
@@ -288,81 +292,81 @@
         (let ((iv1 (xao-drop-setq-iv-list cl has-setq int-vars)))
           (if (and (pairp (cdr cl)) (or (eq (car cl) 'else) (eq (car cl) t)))
             (bind (obody ok chg bcerts)
-              (xao-opt-expr-list (cdr cl) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
-              (xao-opt-cond-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow iv1 has-setq epset
+              (xao-opt-expr-list-d (cdr cl) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth nil nil t nil)
+              (xao-opt-cond-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow iv1 has-setq epset depth
                                     (cons (cons (car cl) obody) acc)
                                     (xao-append-fast bcerts certs) (and all-ok ok) (or any-chg chg)))
             (bind (ocl0 ok chg0 ccerts)
-              (xao-opt-expr-list cl laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
+              (xao-opt-expr-list-d cl laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth nil nil t nil)
               (let* ((ocl (if (and (not (equal (car ocl0) (car cl))) (xao-cond-marker-p (car ocl0)))
                             (cons (car cl) (cdr ocl0))
                             ocl0))
                      (chg (and chg0 (or (eq ocl ocl0) (not (equal ocl cl)))))
                      (ccerts1 (if (eq ocl ocl0) ccerts (cons nil (cdr ccerts)))))
-                (xao-opt-cond-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow iv1 has-setq epset
+                (xao-opt-cond-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow iv1 has-setq epset depth
                                       (cons ocl acc)
                                       (xao-append-fast ccerts1 certs) (and all-ok ok) (or any-chg chg))))))
-        (xao-opt-cond-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow int-vars has-setq epset
+        (xao-opt-cond-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth
                               (cons cl acc) certs all-ok any-chg)))))
 
 ;; Optimize case branch bodies while keeping literal dispatch keys untouched.
-(def xao-opt-case-clauses (clauses laws max-iters node-cap impure-fns shadow int-vars has-setq epset acc certs all-ok any-chg)
+(def xao-opt-case-clauses (clauses laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64) acc certs all-ok any-chg)
   (if (null clauses)
     (values (reverse acc) all-ok any-chg (vec 'opaque certs))
     (let ((cl (car clauses)))
       (if (and (pairp cl) (xao-proper-list-p cl) (pairp (cdr cl)))
         (bind (obody ok chg bcerts)
-          (xao-opt-expr-list (cdr cl) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
-          (xao-opt-case-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow int-vars has-setq epset
+          (xao-opt-expr-list-d (cdr cl) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth nil nil t nil)
+          (xao-opt-case-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth
                                 (cons (cons (car cl) obody) acc)
                                 (xao-append-fast bcerts certs) (and all-ok ok) (or any-chg chg)))
-        (xao-opt-case-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow int-vars has-setq epset
+        (xao-opt-case-clauses (cdr clauses) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth
                               (cons cl acc) certs all-ok any-chg)))))
 
 ;; Optimize a pattern clause without leaking pattern bindings or guard mutations into adjacent clauses; `scrut` and
 ;; `scrut-k` supply the scrutinee expression and kind used to taint pattern binders against declared ADT/struct fields.
-(def- xao-opt-pattern-clause (cl scrut laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset scrut-k)
+(def- xao-opt-pattern-clause (cl scrut laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset scrut-k (depth i64))
   (bind (pat has-g guard body wkw) (xao-split-match-clause cl)
     (bind (opat ok0 chg-p pcerts)
-      (xao-t18-opt-pat pat laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+      (xao-t18-opt-pat-d pat laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
       (let* ((iv-d (xao-drop-setq-iv-list (xao-t18-collect-pat-dflts pat nil) has-setq int-vars))
              (pvars (xao-collect-match-pat-vars pat nil))
              (csh (xao-shadow-add-syms pvars shadow))
              (civ (xao-match-clause-iv pat scrut scrut-k shadow iv-d epset)))
         (if has-g
           (bind (og _gs ok1 chg1 gpc)
-            (xao-optimize-expr-rec guard laws max-iters node-cap impure-fns csh civ has-setq epset)
+            (xao-optimize-expr-rec-d guard laws max-iters node-cap impure-fns csh civ has-setq epset depth)
             (let ((civ1 (xao-drop-setq-iv guard has-setq civ)))
               (bind (obody ok2 chg2 bcerts)
-                (xao-opt-expr-list body laws max-iters node-cap impure-fns csh civ1 has-setq epset nil nil t nil)
+                (xao-opt-expr-list-d body laws max-iters node-cap impure-fns csh civ1 has-setq epset depth nil nil t nil)
                 (values (cons opat (cons wkw (cons og obody)))
                   (and ok0 ok1 ok2)
                   (or chg-p chg1 chg2)
                   (xao-append-fast pcerts (cons gpc bcerts))))))
           (bind (obody0 ok chg0 bcerts)
-            (xao-opt-expr-list body laws max-iters node-cap impure-fns csh civ has-setq epset nil nil t nil)
+            (xao-opt-expr-list-d body laws max-iters node-cap impure-fns csh civ has-setq epset depth nil nil t nil)
             (let* ((obody (xao-guardless-body-fix body obody0))
                    (chg-b (and chg0 (or (eq obody obody0) (not (equal obody body)))))
                    (bcerts1 (if (eq obody obody0) bcerts (cons nil (cdr bcerts)))))
               (values (cons opat obody) (and ok0 ok) (or chg-p chg-b) (xao-append-fast pcerts bcerts1)))))))))
 
 ;; Optimize a receive timeout before its body so assignments in the timeout invalidate body type facts.
-(def- xao-opt-timeout-clause (cl laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset)
+(def- xao-opt-timeout-clause (cl laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset (depth i64))
   (let ((a0 (car cl)))
     (if (pairp (cdr a0))
       (bind (oto _ts ok1 chg1 tpc)
-        (xao-optimize-expr-rec (cadr a0) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+        (xao-optimize-expr-rec-d (cadr a0) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
         (let ((iv1 (xao-drop-setq-iv (cadr a0) has-setq int-vars)))
           (bind (obody ok2 chg2 bcerts)
-            (xao-opt-expr-list (cdr cl) laws max-iters node-cap impure-fns shadow iv1 has-setq epset nil nil t nil)
+            (xao-opt-expr-list-d (cdr cl) laws max-iters node-cap impure-fns shadow iv1 has-setq epset depth nil nil t nil)
             (values (cons (cons (car a0) (cons oto (cddr a0))) obody) (and ok1 ok2) (or chg1 chg2) (cons tpc bcerts)))))
       (bind (obody ok chg bcerts)
-        (xao-opt-expr-list (cdr cl) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
+        (xao-opt-expr-list-d (cdr cl) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth nil nil t nil)
         (values (cons a0 obody) ok chg bcerts)))))
 
 ;; Traverse match and receive clauses in source order, keeping opaque certificate order and malformed clauses intact.
 (def- xao-opt-pattern-clauses (clauses scrut laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars
-                               (has-setq bool) epset (recv bool) scrut-k acc certs (all-ok bool) (any-chg bool))
+                               (has-setq bool) epset (recv bool) scrut-k (depth i64) acc certs (all-ok bool) (any-chg bool))
   (if (null clauses)
     (values (reverse acc) all-ok any-chg (vec 'opaque certs))
     (let ((cl (car clauses)))
@@ -371,20 +375,20 @@
           ((not (and (pairp cl) (xao-proper-list-p cl))) (values cl t nil nil))
           ((and recv (pairp (car cl)) (symbolp (car (car cl)))
                 (equal (string-downcase (str (car (car cl)))) ":after"))
-           (xao-opt-timeout-clause cl laws max-iters node-cap impure-fns shadow int-vars has-setq epset))
+           (xao-opt-timeout-clause cl laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth))
           ((pairp (cdr cl))
-           (xao-opt-pattern-clause cl scrut laws max-iters node-cap impure-fns shadow int-vars has-setq epset scrut-k))
+           (xao-opt-pattern-clause cl scrut laws max-iters node-cap impure-fns shadow int-vars has-setq epset scrut-k depth))
           (t (values cl t nil nil)))
         (xao-opt-pattern-clauses (cdr clauses) scrut laws max-iters node-cap impure-fns shadow int-vars has-setq epset recv scrut-k
-          (cons out acc) (xao-append-fast local-certs certs) (and all-ok ok) (or any-chg chg))))))
+          depth (cons out acc) (xao-append-fast local-certs certs) (and all-ok ok) (or any-chg chg))))))
 
 ;; Match patterns inherit the caller's scrutinee expression and classification.
-(def xao-opt-match-clauses (clauses scrut laws max-iters node-cap impure-fns shadow int-vars has-setq epset scrut-k acc certs all-ok any-chg)
-  (xao-opt-pattern-clauses clauses scrut laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil scrut-k acc certs all-ok any-chg))
+(def xao-opt-match-clauses (clauses scrut laws max-iters node-cap impure-fns shadow int-vars has-setq epset scrut-k (depth i64) acc certs all-ok any-chg)
+  (xao-opt-pattern-clauses clauses scrut laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil scrut-k depth acc certs all-ok any-chg))
 
 ;; Actor messages may be any value including BigInts, and only receive allows an `:after` timeout clause.
-(def xao-opt-recv-clauses (clauses laws max-iters node-cap impure-fns shadow int-vars has-setq epset acc certs all-ok any-chg)
-  (xao-opt-pattern-clauses clauses nil laws max-iters node-cap impure-fns shadow int-vars has-setq epset t 'num acc certs all-ok any-chg))
+(def xao-opt-recv-clauses (clauses laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64) acc certs all-ok any-chg)
+  (xao-opt-pattern-clauses clauses nil laws max-iters node-cap impure-fns shadow int-vars has-setq epset t 'num depth acc certs all-ok any-chg))
 
 ;; Single-pass classification of a regular call's subexpressions:
 ;;   0 = no special/shadowed descendant AND no relevant law/const-fold op (skip completely!)
@@ -407,122 +411,131 @@
                                      (or has-rel (has rel-ops hd))))
             (t 2)))))))
 
+;; Depth-bounded bottom-up AST optimizer without root return-class exception.
+(def xao-optimize-expr-rec-d (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64))
+  (xao-optimize-expr-rec-k-d expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil depth))
+
 ;; Bottom-up AST optimizer preserving special forms, lexical shadowing, setq invalidation, effect scope, and proof certs.
 (def xao-optimize-expr-rec (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
-  (xao-optimize-expr-rec-k expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil))
+  (xao-optimize-expr-rec-k-d expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil 0))
 
 ;; xao-optimize-expr-rec where root-k (nil or a declared return class) applies the root exception to expr itself only;
-;; every nested call goes through xao-optimize-expr-rec, so no subexpression can narrow.
+;; every nested call goes through xao-optimize-expr-rec-d, so no subexpression can narrow.
 (def xao-optimize-expr-rec-k (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset root-k)
-  (if (or (not (pairp expr)) (not (xao-proper-list-p expr)))
+  (xao-optimize-expr-rec-k-d expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset root-k 0))
+
+;; Depth-bounded implementation of xao-optimize-expr-rec-k (leaves expressions past depth 256 verbatim without stack overflow).
+(def xao-optimize-expr-rec-k-d (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset root-k (depth i64))
+  (if (or (fx>= depth 256) (not (pairp expr)) (not (xao-proper-list-p expr)))
     (values expr nil t nil nil)
-    (let ((hd (car expr)))
+    (let ((hd (car expr))
+          (nd (fx+ depth 1)))
       (cond
         ((not (symbolp hd))
          ;; Dynamic call head: kept verbatim (an atom would be re-read as a function, special-form or macro name, and a
          ;; narrower expression can fail the compiler's static call checks); only the arguments are optimized.
          (let ((iv1 (xao-drop-setq-iv hd has-setq int-vars)))
-           (bind (oargs ok2 chg2 acerts) (xao-opt-expr-list (cdr expr) laws max-iters node-cap impure-fns shadow iv1 has-setq epset nil nil t nil)
+           (bind (oargs ok2 chg2 acerts) (xao-opt-expr-list-d (cdr expr) laws max-iters node-cap impure-fns shadow iv1 has-setq epset nd nil nil t nil)
              (values (if chg2 (cons hd oargs) expr) nil ok2 chg2
                      (if chg2 (vec 'opaque (cons nil acerts)) nil)))))
         ((or (eq hd 'quote) (eq hd 'quasiquote) (eq hd 'unquote) (eq hd 'unquote-splicing))
          (values expr nil t nil nil))
         ((and (or (eq hd 'let) (eq hd 'par-let)) (fx>= (xao-proper-list-len expr) 3))
-         (xao-opt-rec-let hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset))
-        ((eq hd 'pack-dyn) (xao-t18b-opt-pack expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset))
+         (xao-opt-rec-let hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd))
+        ((eq hd 'pack-dyn) (xao-t18b-opt-pack-d expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd))
         ((eq hd 'par-let)
          (values expr nil t nil nil))
         ((and (eq hd 'future) (xao-list-len-eq-fast expr 2))
          (bind (obody _fsteps ok chg fpc)
-           (xao-optimize-expr-rec (cadr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+           (xao-optimize-expr-rec-d (cadr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd)
            (values (if chg (list 'future obody) expr) nil ok chg (if chg (vec 'opaque (list fpc)) nil))))
         ((eq hd 'future)
          (values expr nil t nil nil))
         ((eq hd '->>)
          (values expr nil t nil nil))
         ((and (eq hd 'let*) (fx>= (xao-proper-list-len expr) 3))
-         (xao-opt-rec-letstar expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset))
+         (xao-opt-rec-letstar expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd))
         ((eq hd 'lambda)
-         (xao-opt-rec-lambda expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset))
+         (xao-opt-rec-lambda expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd))
         ((or (eq hd 'mv-let) (eq hd 'bind))
          (if (not (and (fx>= (xao-proper-list-len expr) 4)
                        (xao-proper-list-p (cadr expr))
                        (xao-valid-typed-binders-with-p (cadr expr) epset)))
            (values expr nil t nil nil)
            (bind (orhs rsteps ok1 chg1 rpc)
-             (xao-optimize-expr-rec (nth 2 expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+             (xao-optimize-expr-rec-d (nth 2 expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd)
              (let* ((bsh (xao-shadow-add-params (cadr expr) shadow))
                     (iv0 (xao-drop-setq-iv (nth 2 expr) has-setq int-vars))
                     (biv (xao-bind-update-mv-intvars (cadr expr) (nth 2 expr) shadow int-vars iv0 epset)))
                (bind (obody ok2 chg2 bcerts)
-                 (xao-opt-expr-list (cdr (cddr expr)) laws max-iters node-cap impure-fns bsh biv has-setq epset nil nil t nil)
+                 (xao-opt-expr-list-d (cdr (cddr expr)) laws max-iters node-cap impure-fns bsh biv has-setq epset nd nil nil t nil)
                  (let ((anyc (or chg1 chg2)))
                    (values (if anyc (cons hd (cons (cadr expr) (cons orhs obody))) expr)
                            nil (and ok1 ok2) anyc (if anyc (vec 'opaque (cons rpc bcerts)) nil))))))))
         ((eq hd 'cond)
          (bind (ocl ok chg cpc)
-           (xao-opt-cond-clauses (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
+           (xao-opt-cond-clauses (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd nil nil t nil)
            (values (if chg (cons 'cond ocl) expr) nil ok chg (if chg cpc nil))))
         ((and (eq hd 'case) (fx>= (xao-proper-list-len expr) 2))
          (bind (oscrut ssteps ok1 chg1 spc)
-           (xao-optimize-expr-rec (cadr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+           (xao-optimize-expr-rec-d (cadr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd)
            (let ((civ (xao-drop-setq-iv (cadr expr) has-setq int-vars)))
              (bind (ocl ok2 chg2 cpc)
-               (xao-opt-case-clauses (cddr expr) laws max-iters node-cap impure-fns shadow civ has-setq epset nil nil t nil)
+               (xao-opt-case-clauses (cddr expr) laws max-iters node-cap impure-fns shadow civ has-setq epset nd nil nil t nil)
                (let ((anyc (or chg1 chg2)))
                  (values (if anyc (cons 'case (cons oscrut ocl)) expr) nil (and ok1 ok2) anyc
                          (if anyc (vec 'opaque (list spc cpc)) nil)))))))
         ((and (eq hd 'match) (fx>= (xao-proper-list-len expr) 2))
          (bind (oscrut ssteps ok1 chg1 spc)
-           (xao-optimize-expr-rec (cadr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+           (xao-optimize-expr-rec-d (cadr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd)
            (let ((scrut-k (xao-scrutinee-pvar-kind-ctx (cadr expr)
                             (xao-expr-may-be-non-int-ctx-p (cadr expr) shadow int-vars epset) shadow int-vars epset))
                  (iv0 (xao-drop-setq-iv (cadr expr) has-setq int-vars)))
              (bind (ocl ok2 chg2 cpc)
-               (xao-opt-match-clauses (cddr expr) (cadr expr) laws max-iters node-cap impure-fns shadow iv0 has-setq epset scrut-k nil nil t nil)
+               (xao-opt-match-clauses (cddr expr) (cadr expr) laws max-iters node-cap impure-fns shadow iv0 has-setq epset scrut-k nd nil nil t nil)
                (let ((anyc (or chg1 chg2)))
                  (values (if anyc (cons 'match (cons oscrut ocl)) expr) nil (and ok1 ok2) anyc
                          (if anyc (vec 'opaque (list spc cpc)) nil)))))))
         ((and (eq hd 'recv-match) (fx>= (xao-proper-list-len expr) 1))
          (bind (ocl ok chg cpc)
-           (xao-opt-recv-clauses (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
+           (xao-opt-recv-clauses (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd nil nil t nil)
            (values (if chg (cons 'recv-match ocl) expr) nil ok chg (if chg cpc nil))))
         ((or (eq hd 'if-some) (eq hd 'when-some))
-         (xao-t18-opt-some hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset))
+         (xao-t18-opt-some hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd))
         ((or (eq hd 'if-match) (eq hd 'when-match))
-         (xao-t18-opt-ifmatch hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset))
+         (xao-t18-opt-ifmatch hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd))
         ((or (eq hd 'module) (eq hd 'import))
          (values expr nil t nil nil))
         ((eq hd 'while)
          (let ((iv-w (xao-drop-setq-iv-list (cdr expr) has-setq int-vars)))
            (bind (oargs ok chg certs)
-             (xao-opt-expr-list (cdr expr) laws max-iters node-cap impure-fns shadow iv-w has-setq epset nil nil t nil)
+             (xao-opt-expr-list-d (cdr expr) laws max-iters node-cap impure-fns shadow iv-w has-setq epset nd nil nil t nil)
              (values (if chg (cons 'while oargs) expr) nil ok chg (if chg (vec 'opaque certs) nil)))))
         ((or (eq hd 'progn) (eq hd 'with-arena) (eq hd 'catch-return) (eq hd 'return-val))
          (bind (oargs ok chg certs)
-           (xao-opt-expr-list (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
+           (xao-opt-expr-list-d (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd nil nil t nil)
            (values (if chg (cons hd oargs) expr) nil ok chg (if chg (vec 'opaque certs) nil))))
         ((and (eq hd 'setq) (xao-list-len-eq-fast expr 3))
          (bind (ov vsteps ok chg vpc)
-           (xao-optimize-expr-rec (nth 2 expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+           (xao-optimize-expr-rec-d (nth 2 expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd)
            (values (if chg (list 'setq (cadr expr) ov) expr) nil ok chg (if chg (vec 'opaque (list vpc)) nil))))
         ((eq hd 'defvar)
          (values expr nil t nil nil))
         ((has shadow hd)
          ;; Shadowed operator name: optimize args only, never rewrite as builtin!
          (bind (oargs0 ok chg0 certs0)
-           (xao-opt-expr-list (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
+           (xao-opt-expr-list-d (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nd nil nil t nil)
            (let* ((oargs (xao-keep-vec-tag hd (cdr expr) oargs0))
                   (chg (and chg0 (not (equal oargs (cdr expr)))))
                   (certs (if (eq oargs oargs0) certs0 (cons nil (cdr certs0)))))
              (values (if chg (cons hd oargs) expr) nil ok chg (if chg (vec 'opaque certs) nil)))))
         (t
          ;; Regular expression: single-pass classify special descendants + relevant law ops.
-         (xao-opt-rec-app hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset root-k))))))
+         (xao-opt-rec-app hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset root-k nd))))))
 
-;; xao-optimize-expr-rec-k arm for let/par-let: optimizes the bindings and then the body under the parallel
+;; xao-optimize-expr-rec-k-d arm for let/par-let: optimizes the bindings and then the body under the parallel
 ;; binding envs, returning (values expr steps ok changed cert) with a let cert when the shape allows it.
-(def xao-opt-rec-let (hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+(def xao-opt-rec-let (hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64))
   (if (not (and (xao-proper-list-p (cadr expr)) (xao-valid-let-binds-with-p (cadr expr) nil epset)))
     (values expr nil t nil nil)
     (let* ((muts (if has-setq
@@ -530,11 +543,11 @@
                    nil))
            (iv0 (if (null muts) int-vars (xao-intvars-del-mut-syms muts int-vars))))
       (bind (obinds ok1 chg1 bcerts)
-        (xao-opt-bindings (cadr expr) laws max-iters node-cap impure-fns shadow iv0 has-setq epset nil nil t nil)
+        (xao-opt-bindings (cadr expr) laws max-iters node-cap impure-fns shadow iv0 has-setq epset depth nil nil t nil)
         (bind (bsh biv0) (xao-let-update-envs-ctx obinds shadow iv0 shadow iv0 epset)
           (let ((biv (if (null muts) biv0 (xao-intvars-del-mut-syms muts biv0))))
             (bind (obody ok2 chg2 body-certs)
-              (xao-opt-expr-list (cddr expr) laws max-iters node-cap impure-fns bsh biv has-setq epset nil nil t nil)
+              (xao-opt-expr-list-d (cddr expr) laws max-iters node-cap impure-fns bsh biv has-setq epset depth nil nil t nil)
               (let* ((anyc (or chg1 chg2))
                      (pc
                        (cond
@@ -547,9 +560,9 @@
                           (vec 'opaque (xao-append-fast (xao-bcerts-pcerts bcerts nil) body-certs))))))
                 (values (if anyc (cons hd (cons obinds obody)) expr) nil (and ok1 ok2) anyc pc)))))))))
 
-;; xao-optimize-expr-rec-k arm for let*: optimizes the bindings sequentially and the body under the final
+;; xao-optimize-expr-rec-k-d arm for let*: optimizes the bindings sequentially and the body under the final
 ;; envs, returning (values expr steps ok changed cert) with a let* cert when the shape allows it.
-(def xao-opt-rec-letstar (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+(def xao-opt-rec-letstar (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64))
   (if (not (and (xao-proper-list-p (cadr expr)) (xao-valid-let-binds-with-p (cadr expr) nil epset)))
     (values expr nil t nil nil)
     (let* ((muts (if has-setq
@@ -557,12 +570,12 @@
                    nil))
            (iv0 (if (null muts) int-vars (xao-intvars-del-mut-syms muts int-vars))))
       (bind (obinds bsh biv binfo)
-        (xao-opt-letstar-bindings (cadr expr) laws max-iters node-cap impure-fns shadow iv0 has-setq epset muts nil nil t nil)
+        (xao-opt-letstar-bindings (cadr expr) laws max-iters node-cap impure-fns shadow iv0 has-setq epset muts depth nil nil t nil)
         (let ((ok1 (at binfo 0))
               (chg1 (at binfo 1))
               (bcerts (at binfo 2)))
           (bind (obody ok2 chg2 body-certs)
-            (xao-opt-expr-list (cddr expr) laws max-iters node-cap impure-fns bsh biv has-setq epset nil nil t nil)
+            (xao-opt-expr-list-d (cddr expr) laws max-iters node-cap impure-fns bsh biv has-setq epset depth nil nil t nil)
             (let* ((anyc (or chg1 chg2))
                    (pc
                      (cond
@@ -574,9 +587,9 @@
                         (vec 'opaque (xao-append-fast (xao-bcerts-pcerts bcerts nil) body-certs))))))
               (values (if anyc (cons 'let* (cons obinds obody)) expr) nil (and ok1 ok2) anyc pc))))))))
 
-;; xao-optimize-expr-rec-k arm for lambda: optimizes the body under the param-shadowed envs and never lets a
+;; xao-optimize-expr-rec-k-d arm for lambda: optimizes the body under the param-shadowed envs and never lets a
 ;; rewritten first body form be re-read as a -> return annotation.
-(def xao-opt-rec-lambda (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+(def xao-opt-rec-lambda (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64))
   (bind (lok params rpre body) (xao-split-lambda-parts-with expr epset)
     (if (null lok)
       (values expr nil t nil nil)
@@ -584,7 +597,7 @@
              (piv0 (xao-intvars-update-binder-params-al params int-vars (xao-tctx-caller-aliases epset)))
              (piv (xao-drop-setq-iv-list body has-setq piv0)))
         (bind (obody0 ok chg0 certs0)
-          (xao-opt-expr-list body laws max-iters node-cap impure-fns psh piv has-setq epset nil nil t nil)
+          (xao-opt-expr-list-d body laws max-iters node-cap impure-fns psh piv has-setq epset depth nil nil t nil)
           (let* ((hijack (and chg0 (null rpre) (pairp obody0)
                               (symbolp (car obody0))
                               (equal (string-downcase (str (car obody0))) "->")
@@ -596,9 +609,9 @@
             (values (if chg (cons 'lambda (cons params (xao-append-fast rpre obody))) expr)
                     nil ok chg (if chg (vec 'opaque certs) nil))))))))
 
-;; xao-optimize-expr-rec-k arm for a regular call: classifies special descendants and relevant law ops, then
+;; xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
 ;; optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
-(def xao-opt-rec-app (hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset root-k)
+(def xao-opt-rec-app (hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset root-k (depth i64))
   (let* ((law-idx (xao-ensure-law-index laws))
          (lit-rules (at law-idx 2))
          (rel-ops (at law-idx 3))
@@ -608,7 +621,7 @@
        (values expr nil t nil nil))
       ((fx= cls 2)
        (bind (oargs0 ok1 chg10 arg-certs0)
-         (xao-opt-expr-list (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
+         (xao-opt-expr-list-d (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth nil nil t nil)
          (let* ((oargs (xao-keep-vec-tag hd (cdr expr) oargs0))
                 (chg1 (and chg10 (not (equal oargs (cdr expr)))))
                 (arg-certs (if (eq oargs oargs0) arg-certs0 (cons nil (cdr arg-certs0))))

@@ -99,18 +99,26 @@
         ((and (pairp spec) (xao-t15-chead-p (car spec))) (xao-t18b-dyn-payload (cdr spec) nil nil))
         (t 'bad)))))
 
-;; Rewrite literal map accesses in the receiver without traversing the static trait specification.
-(def xao-t18b-litget-pack (e shadow int-vars impure-fns)
+;; Depth-bounded literal-get rewrite on the value operand of pack-dyn without traversing the static trait spec.
+(def xao-t18b-litget-pack-d (e shadow int-vars impure-fns (depth i64))
   (if (xao-list-len-eq e 3)
-    (let ((out (xao-t15-lg-expr (nth 2 e) shadow int-vars impure-fns)))
+    (let ((out (xao-t15-lg-expr-d (nth 2 e) shadow int-vars impure-fns depth)))
       (if (fx= (cdr out) 0) (cons e 0)
         (cons (list 'pack-dyn (cadr e) (car out)) (cdr out))))
     (cons e 0)))
 
-;; Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
-(def xao-t18b-opt-pack (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+;; Rewrite literal map accesses in the receiver without traversing the static trait specification.
+(def xao-t18b-litget-pack (e shadow int-vars impure-fns)
+  (xao-t18b-litget-pack-d e shadow int-vars impure-fns 0))
+
+;; Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node.
+(def xao-t18b-opt-pack-d (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64))
   (if (xao-list-len-eq expr 3)
     (bind (value _steps ok changed _cert)
-      (xao-optimize-expr-rec (nth 2 expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+      (xao-optimize-expr-rec-d (nth 2 expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
       (values (if changed (list 'pack-dyn (cadr expr) value) expr) nil ok changed nil))
     (values expr nil t nil nil)))
+
+;; Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
+(def xao-t18b-opt-pack (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+  (xao-t18b-opt-pack-d expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset 0))

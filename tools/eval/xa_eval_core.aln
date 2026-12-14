@@ -1131,68 +1131,101 @@
       (if (fx< nl n) (fx+ nl 1) n))
     0))
 
-;; Interns string and BigInt literals inside a parsed vector literal, sharing unchanged vectors.
-(def- xae-intern-vec-loop ((v vec) (i i64) (n i64) (m map) (acc (list any)) (chg bool))
-  (if (fx>= i n)
-    (values (if chg (apply vec (reverse acc)) v) m)
-    (let ((el (at v i)))
-      (bind (nel m1) (xae-intern-ast el m)
-        (xae-intern-vec-loop v (fx+ i 1) n m1 (cons nel acc) (or chg (not (eq nel el))))))))
+;; Pushes vector elements onto a worklist stack for the O(1)-stack interning scan.
+(def- xae-intern-push-vec-raw ((v vec) (i i64) stk)
+  (if (fx< i 0) stk (xae-intern-push-vec-raw v (fx- i 1) (cons (at v i) stk))))
 
-;; Copies the unchanged `n`-element prefix of `xs` into reversed accumulator `acc` only after an interned literal changes.
-(def- xae-intern-copy-pfx (xs (n i64) acc)
-  (if (fx<= n 0) acc (xae-intern-copy-pfx (cdr xs) (fx- n 1) (cons (car xs) acc))))
+;; O(1)-stack fast-path check: true iff `stk` contains any string or BigInt literal that may need eq-interning.
+(def- xae-intern-need-p (stk) -> bool
+  (if (null stk)
+    nil
+    (let ((x (car stk))
+          (rest (cdr stk)))
+      (cond
+        ((stringp x) t)
+        ((pairp x) (xae-intern-need-p (cons (car x) (cons (cdr x) rest))))
+        ((and (numberp x) (not (xae-fix61p x))) t)
+        ((vecp x) (xae-intern-need-p (xae-intern-push-vec-raw x (fx- (len x) 1) rest)))
+        (t (xae-intern-need-p rest))))))
 
-;; Finishes interning a list once an element has changed pointer identity, preserving dotted tails.
-(def- xae-intern-list-chg (xs (m map) acc)
+;; Counts cons cells along the spine of a possibly improper list (O(1) stack).
+(def- xae-intern-list-len (x (n i64)) -> i64
+  (if (pairp x) (xae-intern-list-len (cdr x) (fx+ n 1)) n))
+
+;; Returns the terminating tail (nil or dotted atom) of a pair chain (O(1) stack).
+(def- xae-intern-list-tail (x)
+  (if (pairp x) (xae-intern-list-tail (cdr x)) x))
+
+;; Collects the spine elements of a possibly improper list in reverse order (O(1) stack).
+(def- xae-intern-rev-spine (x acc)
+  (if (pairp x) (xae-intern-rev-spine (cdr x) (cons (car x) acc)) acc))
+
+;; Pushes reversed list items as `(0 . item)` visit frames onto `stk` so they run in source order.
+(def- xae-intern-push-rev (rxs stk)
+  (if (null rxs) stk (xae-intern-push-rev (cdr rxs) (cons (cons 0 (car rxs)) stk))))
+
+;; Pushes vector elements `0..i` as `(0 . item)` visit frames onto `stk` so they run in source order.
+(def- xae-intern-push-vec ((v vec) (i i64) stk)
+  (if (fx< i 0) stk (xae-intern-push-vec v (fx- i 1) (cons (cons 0 (at v i)) stk))))
+
+;; Pops `n` interned values from `vals` onto `acc` (nil or dotted tail), returning `(built . rest-vals)`.
+(def- xae-intern-pop-n ((n i64) vals acc)
+  (if (fx<= n 0) (cons acc vals) (xae-intern-pop-n (fx- n 1) (cdr vals) (cons (car vals) acc))))
+
+;; True when rebuilt spine `a` has every element and its terminal tail `eq` to `b` (O(1) stack copy-on-write).
+(def- xae-intern-same-p (a b) -> bool
   (cond
-    ((pairp xs)
-     (let ((a (car xs)))
-       (if (or (symbolp a) (null a) (eq a t) (f64p a) (and (numberp a) (xae-fix61p a)))
-         (xae-intern-list-chg (cdr xs) m (cons a acc))
-         (bind (na m1) (xae-intern-ast a m)
-           (xae-intern-list-chg (cdr xs) m1 (cons na acc))))))
-    ((null xs) (values (reverse acc) m))
-    (t
-     (bind (nt m1) (xae-intern-ast xs m)
-       (values (xae-intern-rev-append acc nt) m1)))))
+    ((eq a b) t)
+    ((and (pairp a) (pairp b) (eq (car a) (car b))) (xae-intern-same-p (cdr a) (cdr b)))
+    (t nil)))
 
-;; Scans a parsed list without allocating cons cells while elements keep pointer identity; switches to `xae-intern-list-chg` on first change.
-(def- xae-intern-list-scan (xs (m map) orig (n i64))
-  (cond
-    ((pairp xs)
-     (let ((a (car xs)))
-       (if (or (symbolp a) (null a) (eq a t) (f64p a) (and (numberp a) (xae-fix61p a)))
-         (xae-intern-list-scan (cdr xs) m orig (fx+ n 1))
-         (bind (na m1) (xae-intern-ast a m)
-           (if (eq na a)
-             (xae-intern-list-scan (cdr xs) m1 orig (fx+ n 1))
-             (xae-intern-list-chg (cdr xs) m1 (cons na (xae-intern-copy-pfx orig n nil))))))))
-    ((null xs) (values orig m))
-    (t
-     (bind (nt m1) (xae-intern-ast xs m)
-       (if (eq nt xs)
-         (values orig m1)
-         (values (xae-intern-rev-append (xae-intern-copy-pfx orig n nil) nt) m1))))))
+;; True when rebuilt element list `xs` matches vector `v` from index `i` elementwise by `eq` (O(1) stack).
+(def- xae-intern-vec-same-p (xs (v vec) (i i64)) -> bool
+  (if (null xs) t (and (eq (car xs) (at v i)) (xae-intern-vec-same-p (cdr xs) v (fx+ i 1)))))
 
-;; Prepends reversed list `rxs` onto tail `tl` to rebuild modified dotted lists.
-(def- xae-intern-rev-append (rxs tl)
-  (if (null rxs) tl (xae-intern-rev-append (cdr rxs) (cons (car rxs) tl))))
+;; O(1)-stack iterative worklist interning strings and BigInts in source order with copy-on-write sharing.
+(def- xae-intern-loop (stk vals (m map))
+  (if (null stk)
+    (values (car vals) m)
+    (let* ((fr (car stk))
+           (kind (car fr))
+           (x (cdr fr))
+           (rest (cdr stk)))
+      (cond
+        ((fx= kind 0)
+         (cond
+           ((or (stringp x) (and (numberp x) (not (xae-fix61p x))))
+            (let ((hit (get-or m x nil)))
+              (if (null hit)
+                (xae-intern-loop rest (cons x vals) (put m x x))
+                (xae-intern-loop rest (cons hit vals) m))))
+           ((pairp x)
+            (let* ((n (xae-intern-list-len x 0))
+                   (tl (xae-intern-list-tail x))
+                   (rxs (xae-intern-rev-spine x nil))
+                   (st1 (if (null tl)
+                          (cons (cons 1 (cons n x)) rest)
+                          (cons (cons 0 tl) (cons (cons 2 (cons n x)) rest)))))
+              (xae-intern-loop (xae-intern-push-rev rxs st1) vals m)))
+           ((vecp x)
+            (let ((n (len x)))
+              (xae-intern-loop (xae-intern-push-vec x (fx- n 1) (cons (cons 3 (cons n x)) rest)) vals m)))
+           (t (xae-intern-loop rest (cons x vals) m))))
+        ((fx= kind 1)
+         (let ((pr (xae-intern-pop-n (car x) vals nil)))
+           (xae-intern-loop rest (cons (if (xae-intern-same-p (car pr) (cdr x)) (cdr x) (car pr)) (cdr pr)) m)))
+        ((fx= kind 2)
+         (let ((pr (xae-intern-pop-n (car x) (cdr vals) (car vals))))
+           (xae-intern-loop rest (cons (if (xae-intern-same-p (car pr) (cdr x)) (cdr x) (car pr)) (cdr pr)) m)))
+        (t
+         (let ((pr (xae-intern-pop-n (car x) vals nil)))
+           (xae-intern-loop rest (cons (if (xae-intern-vec-same-p (car pr) (cdr x) 0) (cdr x) (apply vec (car pr))) (cdr pr)) m)))))))
 
-;; Interns string and BigInt literals across a parsed AST in source order for eq parity.
+;; Interns string and BigInt literals across a parsed AST in source order for eq parity in O(1) call stack.
 (def- xae-intern-ast (x (m map))
-  (cond
-    ((stringp x)
-     (let ((hit (get-or m x nil)))
-       (if (null hit) (values x (put m x x)) (values hit m))))
-    ((pairp x)
-     (xae-intern-list-scan x m x 0))
-    ((and (numberp x) (not (xae-fix61p x)))
-     (let ((hit (get-or m x nil)))
-       (if (null hit) (values x (put m x x)) (values hit m))))
-    ((vecp x)
-     (xae-intern-vec-loop x 0 (len x) m nil nil))
-    (t (values x m))))
+  (if (xae-intern-need-p (list x))
+    (xae-intern-loop (list (cons 0 x)) nil m)
+    (values x m)))
 
 ;; Parses Alien source via the native builtin `try-parse-lisp` and interns string/BigInt literals for eq parity.
 (def xae-parse-lisp ((src str)) -> (list any)

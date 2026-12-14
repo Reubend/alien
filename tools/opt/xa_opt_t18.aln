@@ -336,10 +336,10 @@
 ;;; T18.4 Pattern Default Rewriting & Binding-Form Optimization
 ;;; ============================================================================
 
-;; Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-;; `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-(def xao-t18-opt-pat (pat laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset)
+;; Depth-bounded pattern default optimizer (capped at depth 256 so hostile deep patterns stay untouched without stack overflow).
+(def xao-t18-opt-pat-d (pat laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset (depth i64))
   (cond
+    ((fx>= depth 256) (values pat t nil nil))
     ((not (and (pairp pat) (xao-proper-list-p pat) (xao-non-nil-sym-p (car pat))))
      (values pat t nil nil))
     ((or (eq (car pat) 'quote) (eq (car pat) '__xa_vec_lit))
@@ -347,21 +347,26 @@
     ((xao-t18-ty-pat-p pat)
      (if (and (pairp (cdr pat)) (pairp (cddr pat)))
        (bind (op ok chg certs)
-         (xao-t18-opt-pat (cadr pat) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+         (xao-t18-opt-pat-d (cadr pat) laws max-iters node-cap impure-fns shadow int-vars has-setq epset (fx+ depth 1))
          (values (if chg (cons (car pat) (cons op (cddr pat))) pat) ok chg certs))
        (values pat t nil nil)))
     ((xao-t18-rec-pat-p pat)
      (bind (oflds ok chg certs)
-       (xao-t18-opt-rec-fields (cdr pat) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
+       (xao-t18-opt-rec-fields (cdr pat) laws max-iters node-cap impure-fns shadow int-vars has-setq epset (fx+ depth 1) nil nil t nil)
        (values (if chg (cons (car pat) oflds) pat) ok chg certs)))
     (t
      (bind (osubs ok chg certs)
-       (xao-t18-opt-pat-list (cdr pat) laws max-iters node-cap impure-fns shadow int-vars has-setq epset nil nil t nil)
+       (xao-t18-opt-pat-list (cdr pat) laws max-iters node-cap impure-fns shadow int-vars has-setq epset (fx+ depth 1) nil nil t nil)
        (values (if chg (cons (car pat) osubs) pat) ok chg certs)))))
+
+;; Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
+;; `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
+(def xao-t18-opt-pat (pat laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset)
+  (xao-t18-opt-pat-d pat laws max-iters node-cap impure-fns shadow int-vars has-setq epset 0))
 
 ;; Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.
 (def- xao-t18-opt-rec-fields (xs laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset
-                               acc certs (all-ok bool) (any-chg bool))
+                               (depth i64) acc certs (all-ok bool) (any-chg bool))
   (if (null xs)
     (values (reverse acc) all-ok any-chg certs)
     (let ((el (car xs)))
@@ -371,33 +376,33 @@
             (cond
               ((and (fx= n 2) (not (xao-t18-opt-kw-p (cadr el))))
                (bind (op ok1 chg1 cs1)
-                 (xao-t18-opt-pat (cadr el) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+                 (xao-t18-opt-pat-d (cadr el) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
                  (values (if chg1 (list (car el) op) el) ok1 chg1 cs1)))
               ((and (fx= n 3) (xao-t18-opt-kw-p (cadr el)))
                (bind (op ok1 chg1 cs1)
-                 (xao-t18-opt-pat (nth 2 el) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+                 (xao-t18-opt-pat-d (nth 2 el) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
                  (values (if chg1 (list (car el) (cadr el) op) el) ok1 chg1 cs1)))
               ((and (fx= n 4) (xao-t18-opt-kw-p (cadr el)))
                (bind (od _ds ok1 chg1 pc1)
-                 (xao-optimize-expr-rec (nth 3 el) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+                 (xao-optimize-expr-rec-d (nth 3 el) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
                  (values (if chg1 (list (car el) (cadr el) (nth 2 el) od) el) ok1 chg1 (if chg1 (list pc1) nil))))
               (t (values el t nil nil))))
           (values el t nil nil))
         (xao-t18-opt-rec-fields (cdr xs) laws max-iters node-cap impure-fns shadow int-vars has-setq epset
-          (cons nel acc) (xao-append-fast lcerts certs) (and all-ok ok) (or any-chg chg))))))
+          depth (cons nel acc) (xao-append-fast lcerts certs) (and all-ok ok) (or any-chg chg))))))
 
-;; Helper mapping `xao-t18-opt-pat` across sub-patterns of a compound pattern.
+;; Helper mapping `xao-t18-opt-pat-d` across sub-patterns of a compound pattern.
 (def- xao-t18-opt-pat-list (xs laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset
-                             acc certs (all-ok bool) (any-chg bool))
+                             (depth i64) acc certs (all-ok bool) (any-chg bool))
   (if (null xs)
     (values (reverse acc) all-ok any-chg certs)
     (bind (op ok chg lcerts)
-      (xao-t18-opt-pat (car xs) laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+      (xao-t18-opt-pat-d (car xs) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
       (xao-t18-opt-pat-list (cdr xs) laws max-iters node-cap impure-fns shadow int-vars has-setq epset
-        (cons op acc) (xao-append-fast lcerts certs) (and all-ok ok) (or any-chg chg)))))
+        depth (cons op acc) (xao-append-fast lcerts certs) (and all-ok ok) (or any-chg chg)))))
 
 ;; Optimizes `(if-some bnds then [else])` or `(when-some bnds body ...)` with sequential binder scoping.
-(def xao-t18-opt-some (hd expr laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset)
+(def xao-t18-opt-some (hd expr laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset (depth i64))
   (let ((sp (xao-t18-parse-some expr epset)))
     (if (null sp)
       (values expr nil t nil nil)
@@ -410,16 +415,16 @@
              (muts (if has-setq (xao-collect-setq-vars-list all-es (xao-binds-rhs-setq-syms bnds nil)) nil))
              (iv0 (if (null muts) int-vars (xao-intvars-del-mut-syms muts int-vars))))
         (bind (obnds bsh biv binfo)
-          (xao-opt-letstar-bindings bnds laws max-iters node-cap impure-fns shadow iv0 has-setq epset muts nil nil t nil)
+          (xao-opt-letstar-bindings bnds laws max-iters node-cap impure-fns shadow iv0 has-setq epset muts depth nil nil t nil)
           (let ((ok1 (at binfo 0))
                 (chg1 (at binfo 1))
                 (bcerts (at binfo 2)))
             (bind (obody ok2 chg2 body-certs)
-              (xao-opt-expr-list body laws max-iters node-cap impure-fns bsh biv has-setq epset nil nil t nil)
+              (xao-opt-expr-list-d body laws max-iters node-cap impure-fns bsh biv has-setq epset depth nil nil t nil)
               (bind (oelse ok3 chg3 ecert)
                 (if has-else
                   (bind (oe _es okc chgc epc)
-                    (xao-optimize-expr-rec else-e laws max-iters node-cap impure-fns shadow iv0 has-setq epset)
+                    (xao-optimize-expr-rec-d else-e laws max-iters node-cap impure-fns shadow iv0 has-setq epset depth)
                     (values oe okc chgc (list epc)))
                   (values nil t nil nil))
                 (let* ((anyc (or chg1 chg2 chg3))
@@ -434,7 +439,7 @@
                     (if anyc (vec 'opaque certs) nil)))))))))))
 
 ;; Optimizes `(if-match pat e then [else])` or `(when-match pat e body ...)` with pattern scoping over then/body only.
-(def xao-t18-opt-ifmatch (hd expr laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset)
+(def xao-t18-opt-ifmatch (hd expr laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset (depth i64))
   (let ((sp (xao-t18-parse-ifmatch expr)))
     (if (null sp)
       (values expr nil t nil nil)
@@ -444,22 +449,22 @@
              (has-else (at sp 3))
              (else-e (at sp 4)))
         (bind (oscrut _ss ok0 chg0 spc)
-          (xao-optimize-expr-rec scrut laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
+          (xao-optimize-expr-rec-d scrut laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
           (let* ((scrut-k (xao-scrutinee-pvar-kind-ctx scrut
                             (xao-expr-may-be-non-int-ctx-p scrut shadow int-vars epset) shadow int-vars epset))
                  (iv0 (xao-drop-setq-iv scrut has-setq int-vars)))
             (bind (opat ok1 chg1 pcerts)
-              (xao-t18-opt-pat pat laws max-iters node-cap impure-fns shadow iv0 has-setq epset)
+              (xao-t18-opt-pat-d pat laws max-iters node-cap impure-fns shadow iv0 has-setq epset depth)
               (let* ((iv1 (xao-drop-setq-iv-list (xao-t18-collect-pat-dflts pat nil) has-setq iv0))
                      (pvars (xao-collect-match-pat-vars pat nil))
                      (csh (xao-shadow-add-syms pvars shadow))
                      (civ (xao-match-clause-iv pat scrut scrut-k shadow iv1 epset)))
                 (bind (obody ok2 chg2 bcerts)
-                  (xao-opt-expr-list body laws max-iters node-cap impure-fns csh civ has-setq epset nil nil t nil)
+                  (xao-opt-expr-list-d body laws max-iters node-cap impure-fns csh civ has-setq epset depth nil nil t nil)
                   (bind (oelse ok3 chg3 ecert)
                     (if has-else
                       (bind (oe _es okc chgc epc)
-                        (xao-optimize-expr-rec else-e laws max-iters node-cap impure-fns shadow iv0 has-setq epset)
+                        (xao-optimize-expr-rec-d else-e laws max-iters node-cap impure-fns shadow iv0 has-setq epset depth)
                         (values oe okc chgc (list epc)))
                       (values nil t nil nil))
                     (let* ((anyc (or chg0 chg1 chg2 chg3))
