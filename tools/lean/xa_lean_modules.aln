@@ -285,45 +285,11 @@
       ((eq tb 'intx) b)
       (t nil))))
 
-;; Joins the static types of a list of alternatives.
-(def xal-in-join-list (es env acc)
-  (if (not (pairp es))
+;; Joins a list of already-computed static types for an arithmetic operator result.
+(def- xal-in-join-tys (tys acc)
+  (if (not (pairp tys))
     acc
-    (xal-in-join-list (cdr es) env (xal-in-join-ty acc (xal-in-ty-of (car es) env)))))
-
-;; Static type of the last expression of a body, the value a `let`, `progn` or clause produces.
-(def xal-in-last-ty (es env)
-  (cond
-    ((not (pairp es)) nil)
-    ((not (pairp (cdr es))) (xal-in-ty-of (car es) env))
-    (t (xal-in-last-ty (cdr es) env))))
-
-;; Static types of the bodies of `cond`, `case` or `match` clauses, joined.
-(def xal-in-clauses-ty (cls env skip acc)
-  (if (not (pairp cls))
-    acc
-    (let ((cl (car cls)))
-      (xal-in-clauses-ty (cdr cls) env skip
-        (if (and (pairp cl) (xal-proper-list-p cl))
-          (xal-in-join-ty acc (xal-in-last-ty (if skip (cdr cl) cl) env))
-          acc)))))
-
-;; Extends the variable-type environment with one `let`/`let*` binding list.
-(def xal-in-bind-env (binds env cur seq-p)
-  (if (not (pairp binds))
-    cur
-    (let ((b (car binds)))
-      (if (not (and (pairp b) (fx= (xal-proper-list-len b) 2)))
-        (xal-in-bind-env (cdr binds) env cur seq-p)
-        (let ((lp (xal-let-lhs-parts (car b))))
-          (xal-in-bind-env (cdr binds) env
-            (if (null lp)
-              cur
-              (xal-in-env-put cur (at lp 0)
-                (if (at lp 1)
-                  (at lp 2)
-                  (xal-in-ty-of (cadr b) (if seq-p cur env)))))
-            seq-p))))))
+    (xal-in-join-tys (cdr tys) (xal-in-join-ty acc (car tys)))))
 
 ;; Records one variable's static type (nil clears a shadowed outer binding).
 (def xal-in-env-put (env nm ty)
@@ -381,114 +347,40 @@
     env
     (xal-in-bind-pat-list (cdr xs) (xal-in-bind-pat-fields (car xs) env vmap) vmap)))
 
-;; Static types of a `match`/`recv-match` arm body list, joined, with pattern binders bound.
-(def xal-in-match-ty (cls sty env acc)
-  (if (not (pairp cls))
-    acc
-    (let ((cl (car cls)))
-      (if (not (and (pairp cl) (xal-proper-list-p cl)))
-        (xal-in-match-ty (cdr cls) sty env acc)
-        (let ((sr (xal-split-match-clause cl)))
-          (if (null (at sr 0))
-            (xal-in-match-ty (cdr cls) sty env acc)
-            (xal-in-match-ty (cdr cls) sty env
-              (xal-in-join-ty acc
-                (xal-in-last-ty (at sr 4) (xal-in-bind-pat (at sr 1) sty env))))))))))
-
-;; Binds the targets of a `bind`/`mv-let` to the component types of a direct `(values ...)` producer.
-(def xal-in-bind-mv (vars prod env)
-  (let ((vs (xal-mv-binder-syms vars nil)))
-    (if (and (pairp prod) (xaln-tag-p prod 'values) (xal-proper-list-p prod))
-      (xal-in-bind-mv-loop vs (cdr prod) env)
-      (xal-in-env-clear env vs))))
-
-;; Binds each `bind` target to the static type of the matching `(values ...)` component.
-(def xal-in-bind-mv-loop (vs es env)
+;; Binds each `bind`/`mv-let` target to the corresponding precomputed component type.
+(def- xal-in-bind-mv-tys (vs tys env)
   (if (null vs)
     env
-    (xal-in-bind-mv-loop (cdr vs) (if (pairp es) (cdr es) nil)
-      (xal-in-env-put env (car vs) (if (pairp es) (xal-in-ty-of (car es) env) nil)))))
+    (xal-in-bind-mv-tys (cdr vs) (if (pairp tys) (cdr tys) nil)
+      (xal-in-env-put env (car vs) (if (pairp tys) (car tys) nil)))))
 
-;; Static type of an applied lambda `((lambda (p ...) body) arg ...)`, with its parameters bound to the
-;; argument types so a value passed into an untyped lambda keeps its type.
-(def xal-in-lambda-app-ty (hd args env)
-  (if (not (and (xal-proper-list-p hd) (fx>= (xal-proper-list-len hd) 3) (xal-proper-list-p (cadr hd))))
-    nil
-    (xal-in-last-ty (cddr hd) (xal-in-lambda-env (cadr hd) args env))))
-
-;; Binds an applied lambda's parameters to the static types of the arguments at the call.
-(def xal-in-lambda-env (ps args env)
+;; Binds an applied lambda's parameters to precomputed argument types.
+(def- xal-in-lambda-env-tys (ps atys env)
   (if (not (pairp ps))
     env
     (let* ((p (car ps))
            (nm (if (pairp p) (car p) p))
            (dty (if (and (pairp p) (fx>= (xal-proper-list-len p) 2)) (cadr p) nil))
-           (aty (if (pairp args) (xal-in-ty-of (car args) env) nil)))
-      (xal-in-lambda-env (cdr ps) (if (pairp args) (cdr args) nil)
+           (aty (if (pairp atys) (car atys) nil)))
+      (xal-in-lambda-env-tys (cdr ps) (if (pairp atys) (cdr atys) nil)
         (xal-in-env-put env nm (if (null dty) aty dty))))))
 
-;; Static type of an expression: tracked variables, callee results, struct and variant field reads, element
-;; reads, arithmetic joins and every control-flow merge.  nil means "not tracked", never "safe to wrap".
-(def xal-in-ty-of (e env)
-  (cond
-    ((numberp e) nil)
-    ((and (symbolp e) (not (null e)) (not (eq e t))) (get-or (at env 0) e nil))
-    ((not (and (pairp e) (xal-proper-list-p e))) nil)
-    ((and (pairp (car e)) (eq (car (car e)) 'lambda)) (xal-in-lambda-app-ty (car e) (cdr e) env))
-    ((not (and (symbolp (car e)) (not (null (car e))))) nil)
-    ((has (at env 0) (car e)) nil)
-    (t
-     (let ((hd (car e))
-           (args (cdr e))
-           (n (xal-proper-list-len (cdr e))))
-       (cond
-         ((or (eq hd 'quote) (eq hd 'quasiquote)) nil)
-         ((and (eq hd 'if) (fx>= n 3)) (xal-in-join-ty (xal-in-ty-of (nth 2 e) env)
-                                                       (xal-in-ty-of (nth 3 e) env)))
-         ((and (eq hd 'if) (fx= n 2)) (xal-in-ty-of (nth 2 e) env))
-         ((eq hd 'progn) (xal-in-last-ty args env))
-         ((and (or (eq hd 'let) (eq hd 'let*) (eq hd 'par-let)) (fx>= n 1) (xal-proper-list-p (car args)))
-          (xal-in-last-ty (cdr args) (xal-in-bind-env (car args) env env (not (eq hd 'let)))))
-         ((eq hd 'cond) (xal-in-clauses-ty args env t nil))
-         ((and (eq hd 'case) (fx>= n 1)) (xal-in-clauses-ty (cdr args) env t nil))
-         ((and (or (eq hd 'match) (eq hd 'recv-match)) (fx>= n 1))
-          (xal-in-match-ty (cdr args) (xal-in-ty-of (car args) env) env nil))
-         ((and (or (eq hd 'bind) (eq hd 'mv-let)) (fx>= n 2) (xal-proper-list-p (car args)))
-          (xal-in-last-ty (cddr args) (xal-in-bind-mv (car args) (nth 1 args) env)))
-         ((and (eq hd 'with-arena) (fx>= n 1)) (xal-in-last-ty args env))
-         ((and (eq hd 'catch-return) (fx>= n 1)) (xal-in-last-ty args env))
-         ((xal-in-arith-head-p hd) (xal-in-join-list args env nil))
-         ((and (xal-in-elem-read-p hd) (fx>= n 1))
-          (xal-in-elem-ty (xal-in-ty-of (if (eq hd 'nth) (nth 2 e) (car args)) env)))
-         ((has (at env 3) hd)
-          (let ((rec (get (at env 3) hd)))
-            (cond
-              ((eq (at rec 0) 'get) (at rec 3))
-              ((eq (at rec 0) 'make) (at rec 1))
-              (t nil))))
-         ((has (at env 1) hd) (get (at env 1) hd))
-         (t nil))))))
-
-;; The static tag of an expression: the only two tags this pass acts on.
-(def xal-in-tag (e env)
-  (xal-in-tag-of-type (xal-in-ty-of e env)))
-
-;; Reports the first argument carrying a rejected tag, or nil when every argument is acceptable.
-(def xal-in-bad-arg (args env want-num-only)
-  (if (not (pairp args))
+;; Reports the first argument carrying a rejected tag using precomputed argument types.
+(def- xal-in-bad-arg-tys (args atys want-num-only)
+  (if (or (not (pairp args)) (not (pairp atys)))
     nil
-    (let ((tg (xal-in-tag (car args) env)))
+    (let ((tg (xal-in-tag-of-type (car atys))))
       (if (or (eq tg 'num) (and (not want-num-only) (eq tg 'intx)))
         (cons tg (car args))
-        (xal-in-bad-arg (cdr args) env want-num-only)))))
+        (xal-in-bad-arg-tys (cdr args) (cdr atys) want-num-only)))))
 
 ;; Rejects an operator application whose operand is statically `int` (fx ops) or `num` (all arithmetic).
-(def xal-in-check-op (hd args env where)
+(def- xal-in-check-op-tys (hd args atys where)
   (let ((is-fx (xal-in-fx-op-p hd))
         (is-ar (xal-in-arith-op-p hd)))
     (if (not (or is-fx is-ar))
       (cons t nil)
-      (let ((bad (xal-in-bad-arg args env (not is-fx))))
+      (let ((bad (xal-in-bad-arg-tys args atys (not is-fx))))
         (cond
           ((null bad) (cons t nil))
           ((eq (car bad) 'intx)
@@ -500,43 +392,53 @@
                           (format-sexp (cdr bad)) " in " where
                           ": arithmetic over num is unmodelled float arithmetic"))))))))
 
-;; Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64`: narrowing is
-;; never free, so it fails closed instead of extracting an unchecked boundary.
-(def xal-in-check-narrow (ty e env where what)
-  (let ((tg (xal-in-tag e env)))
+;; Rejects an `int` or `num` value flowing into a position the runtime range-checks as `i64` or `f64`.
+(def- xal-in-check-narrow-ty (ty e ety where what)
+  (let ((tg (xal-in-tag-of-type ety)))
     (if (or (null tg) (not (or (xal-i64-type-p ty) (xal-f64-type-p ty))))
       (cons t nil)
       (cons nil (cat "Type error: " (if (eq tg 'intx) "exact integer " "num value ")
                      (format-sexp e) " flows into the " (xal-unbang-type-str ty) " " what
                      " in " where ": narrowing needs a proved 61-bit fixnum range")))))
 
-;; Checks every argument of a call against the callee's declared parameter types.
-(def xal-in-check-args (args ptypes env where callee)
+;; Checks every argument of a call against the callee's declared parameter types using precomputed types.
+(def- xal-in-check-args-tys (args atys ptypes where callee)
   (if (or (not (pairp args)) (not (pairp ptypes)))
     (cons t nil)
-    (xal-let-ok ((r (xal-in-check-narrow (car ptypes) (car args) env where
+    (xal-let-ok ((r (xal-in-check-narrow-ty (car ptypes) (car args) (list-head-or atys nil) where
                       (cat "parameter of " callee))))
-      (xal-in-check-args (cdr args) (cdr ptypes) env where callee))))
+      (xal-in-check-args-tys (cdr args) (if (pairp atys) (cdr atys) nil) (cdr ptypes) where callee))))
 
-;; Checks the element arguments of a packed-vector operation, whose values the runtime range-checks.
-(def xal-in-check-packed (args env where op)
+;; Checks the element arguments of a packed-vector operation using precomputed types.
+(def- xal-in-check-packed-tys (args atys where op)
   (if (not (pairp args))
     (cons t nil)
-    (let ((tg (xal-in-tag (car args) env)))
+    (let ((tg (xal-in-tag-of-type (list-head-or atys nil))))
       (if (null tg)
-        (xal-in-check-packed (cdr args) env where op)
+        (xal-in-check-packed-tys (cdr args) (if (pairp atys) (cdr atys) nil) where op)
         (cons nil (cat "Type error: " (if (eq tg 'intx) "exact integer " "num value ")
                        (format-sexp (car args)) " passed to " (str op) " in " where
                        ": a packed vector element needs a proved 61-bit fixnum range"))))))
 
+;; Checks a list of expressions once each and collects their static types in order.
+(def- xal-in-check-list-tys (es env where acc)
+  (if (not (pairp es))
+    (cons t (reverse acc))
+    (xal-let-ok ((ty (xal-in-check-expr (car es) env where)))
+      (xal-in-check-list-tys (cdr es) env where (cons ty acc)))))
+
+;; Checks a sequence of expressions once each and returns the static type of the last expression.
+(def- xal-in-check-list-last (es env where last-ty)
+  (if (not (pairp es))
+    (cons t last-ty)
+    (xal-let-ok ((ty (xal-in-check-expr (car es) env where)))
+      (xal-in-check-list-last (cdr es) env where ty))))
+
 ;; Threads the audit across a list of expressions, stopping at the first rejection.
 (def xal-in-check-list (es env where)
-  (if (not (pairp es))
-    (cons t nil)
-    (xal-let-ok ((r (xal-in-check-expr (car es) env where)))
-      (xal-in-check-list (cdr es) env where))))
+  (xal-in-check-list-last es env where nil))
 
-;; Checks one `let`/`let*` binding list and returns the extended environment.
+;; Checks one `let`/`let*` binding list in a single pass and returns the extended environment.
 (def xal-in-check-binds (binds env cur seq-p where)
   (if (not (pairp binds))
     (cons t cur)
@@ -545,41 +447,51 @@
         (xal-in-check-binds (cdr binds) env cur seq-p where)
         (let ((ev (if seq-p cur env))
               (lp (xal-let-lhs-parts (car b))))
-          (xal-let-ok ((r (xal-in-check-expr (cadr b) ev where))
+          (xal-let-ok ((rty (xal-in-check-expr (cadr b) ev where))
                        (_n (if (and (not (null lp)) (at lp 1))
-                             (xal-in-check-narrow (at lp 2) (cadr b) ev where "binder")
+                             (xal-in-check-narrow-ty (at lp 2) (cadr b) rty where "binder")
                              (cons t nil))))
             (xal-in-check-binds (cdr binds) env
               (if (null lp)
                 cur
-                (xal-in-env-put cur (at lp 0)
-                  (if (at lp 1) (at lp 2) (xal-in-ty-of (cadr b) ev))))
+                (xal-in-env-put cur (at lp 0) (if (at lp 1) (at lp 2) rty)))
               seq-p where)))))))
 
-;; Audits every arm of a `match`/`recv-match` with its pattern binders bound.
-(def xal-in-check-match (cls sty env where)
+;; Audits every arm of a `match`/`recv-match` once and returns the joined arm result type.
+(def xal-in-check-match (cls sty env where acc)
   (if (not (pairp cls))
-    (cons t nil)
+    (cons t acc)
     (let ((cl (car cls)))
       (if (not (and (pairp cl) (xal-proper-list-p cl)))
-        (xal-in-check-match (cdr cls) sty env where)
+        (xal-in-check-match (cdr cls) sty env where acc)
         (let ((sr (xal-split-match-clause cl)))
           (if (null (at sr 0))
-            (xal-in-check-match (cdr cls) sty env where)
+            (xal-in-check-match (cdr cls) sty env where acc)
             (let ((env2 (xal-in-bind-pat (at sr 1) sty env)))
               (xal-let-ok ((rg (if (at sr 2) (xal-in-check-expr (at sr 3) env2 where) (cons t nil)))
-                           (rb (xal-in-check-list (at sr 4) env2 where)))
-                (xal-in-check-match (cdr cls) sty env where)))))))))
+                           (bty (xal-in-check-list-last (at sr 4) env2 where nil)))
+                (xal-in-check-match (cdr cls) sty env where (xal-in-join-ty acc bty))))))))))
 
-;; Audits `case` clause bodies only: a clause head holds literal keys, never an applied operator.
-(def xal-in-check-case (cls env where)
+;; Audits `case` clause bodies once and returns the joined result type.
+(def xal-in-check-case (cls env where acc)
   (if (not (pairp cls))
-    (cons t nil)
+    (cons t acc)
     (let ((cl (car cls)))
       (if (not (and (pairp cl) (xal-proper-list-p cl)))
-        (xal-in-check-case (cdr cls) env where)
-        (xal-let-ok ((rb (xal-in-check-list (cdr cl) env where)))
-          (xal-in-check-case (cdr cls) env where))))))
+        (xal-in-check-case (cdr cls) env where acc)
+        (xal-let-ok ((bty (xal-in-check-list-last (cdr cl) env where nil)))
+          (xal-in-check-case (cdr cls) env where (xal-in-join-ty acc bty)))))))
+
+;; Audits `cond` clauses once and returns the joined clause body result type.
+(def- xal-in-check-cond (cls env where acc)
+  (if (not (pairp cls))
+    (cons t acc)
+    (let ((cl (car cls)))
+      (if (not (and (pairp cl) (xal-proper-list-p cl)))
+        (xal-in-check-cond (cdr cls) env where acc)
+        (xal-let-ok ((_t (xal-in-check-expr (car cl) env where))
+                     (bty (xal-in-check-list-last (cdr cl) env where nil)))
+          (xal-in-check-cond (cdr cls) env where (xal-in-join-ty acc bty)))))))
 
 ;; Collects the binder names of a parameter list so they shadow any outer binding.
 (def xal-in-param-syms (ps acc)
@@ -596,13 +508,29 @@
        (eq (car e) 'fixnump) (not (has (at env 0) 'fixnump))
        (symbolp (cadr e)) (not (null (cadr e))) (not (eq (cadr e) t))))
 
-;; Recursively audits one expression for every Wave-T11 fail-closed rule.
+;; Computes the static result type of a verified operator/call application from its precomputed argument types.
+(def- xal-in-call-res-ty (hd atys env)
+  (cond
+    ((xal-in-arith-head-p hd) (xal-in-join-tys atys nil))
+    ((and (xal-in-elem-read-p hd) (pairp atys))
+     (xal-in-elem-ty (if (eq hd 'nth) (list-head-or (cdr atys) nil) (car atys))))
+    ((has (at env 3) hd)
+     (let ((rec (get (at env 3) hd)))
+       (cond ((eq (at rec 0) 'get) (at rec 3)) ((eq (at rec 0) 'make) (at rec 1)) (t nil))))
+    ((has (at env 1) hd) (get (at env 1) hd))
+    (t nil)))
+
+;; Single-pass O(N) Wave-T11 audit over one expression, returning `(t . static-type)` or `(nil . err-msg)`.
 (def xal-in-check-expr (e env where)
   (cond
+    ((numberp e) (cons t nil))
+    ((and (symbolp e) (not (null e)) (not (eq e t))) (cons t (get-or (at env 0) e nil)))
     ((not (and (pairp e) (xal-proper-list-p e))) (cons t nil))
     ((and (pairp (car e)) (eq (car (car e)) 'lambda))
-     (xal-let-ok ((ra (xal-in-check-list (cdr e) env where)))
-       (xal-in-check-list (cddr (car e)) (xal-in-lambda-env (cadr (car e)) (cdr e) env) where)))
+     (xal-let-ok ((atys (xal-in-check-list-tys (cdr e) env where nil)))
+       (if (and (xal-proper-list-p (car e)) (fx>= (xal-proper-list-len (car e)) 3) (xal-proper-list-p (cadr (car e))))
+         (xal-in-check-list-last (cddr (car e)) (xal-in-lambda-env-tys (cadr (car e)) atys env) where nil)
+         (xal-in-check-list-last (cddr (car e)) env where nil))))
     (t
      (let ((hd (car e))
            (args (cdr e))
@@ -611,51 +539,66 @@
          ((or (eq hd 'quote) (eq hd 'quasiquote)) (cons t nil))
          ((and (or (eq hd 'let) (eq hd 'let*) (eq hd 'par-let)) (fx>= n 1) (xal-proper-list-p (car args)))
           (xal-let-ok ((env2 (xal-in-check-binds (car args) env env (not (eq hd 'let)) where)))
-            (xal-in-check-list (cdr args) env2 where)))
+            (xal-in-check-list-last (cdr args) env2 where nil)))
          ((and (eq hd 'lambda) (fx>= n 1) (xal-proper-list-p (car args)))
-          (xal-in-check-list (cdr args)
-            (xal-in-env-params (car args) (xal-in-env-clear env (xal-in-param-syms (car args) nil)))
-            where))
-         ((and (eq hd 'if) (fx>= n 2) (xal-in-fixnump-test-p (car args) env))
-          (xal-let-ok ((rc (xal-in-check-expr (car args) env where))
-                       (rt (xal-in-check-expr (nth 1 args)
-                             (xal-in-env-put env (cadr (car args)) 'i64) where)))
-            (xal-in-check-list (cddr args) env where)))
+          (xal-let-ok ((_b (xal-in-check-list (cdr args)
+                             (xal-in-env-params (car args) (xal-in-env-clear env (xal-in-param-syms (car args) nil)))
+                             where)))
+            (cons t nil)))
+         ((and (eq hd 'if) (fx>= n 2))
+          (let ((tenv (if (xal-in-fixnump-test-p (car args) env)
+                        (xal-in-env-put env (cadr (car args)) 'i64)
+                        env)))
+            (xal-let-ok ((_c (xal-in-check-expr (car args) env where))
+                         (tty (xal-in-check-expr (nth 1 args) tenv where))
+                         (ety (if (fx>= n 3) (xal-in-check-expr (nth 2 args) env where) (cons t nil))))
+              (cons t (if (fx>= n 3) (xal-in-join-ty tty ety) tty)))))
+         ((or (eq hd 'progn) (and (or (eq hd 'with-arena) (eq hd 'catch-return)) (fx>= n 1)))
+          (xal-in-check-list-last args env where nil))
+         ((eq hd 'cond)
+          (xal-in-check-cond args env where nil))
          ((and (or (eq hd 'match) (eq hd 'recv-match)) (fx>= n 1))
-          (xal-let-ok ((rs (xal-in-check-expr (car args) env where))
-                       (rn (if (xal-in-pats-all-var-p (cdr args))
-                             (cons t nil)
-                             (xal-in-check-no-num (car args) env where "match"))))
-            (xal-in-check-match (cdr args) (xal-in-ty-of (car args) env) env where)))
+          (xal-let-ok ((sty (xal-in-check-expr (car args) env where))
+                       (_rn (if (xal-in-pats-all-var-p (cdr args))
+                              (cons t nil)
+                              (xal-in-check-no-num-ty (car args) sty where "match"))))
+            (xal-in-check-match (cdr args) sty env where nil)))
          ((and (eq hd 'case) (fx>= n 1))
-          (xal-let-ok ((rs (xal-in-check-expr (car args) env where))
-                       (rn (xal-in-check-no-num (car args) env where "case")))
-            (xal-in-check-case (cdr args) env where)))
+          (xal-let-ok ((sty (xal-in-check-expr (car args) env where))
+                       (_rn (xal-in-check-no-num-ty (car args) sty where "case")))
+            (xal-in-check-case (cdr args) env where nil)))
          ((and (or (eq hd 'bind) (eq hd 'mv-let)) (fx>= n 2) (xal-proper-list-p (car args)))
-          (xal-let-ok ((rp (xal-in-check-expr (nth 1 args) env where)))
-            (xal-in-check-list (cddr args) (xal-in-bind-mv (car args) (nth 1 args) env) where)))
-         ((not (and (symbolp hd) (not (null hd)) (not (eq hd t)))) (xal-in-check-list e env where))
-         ((has (at env 0) hd) (xal-in-check-list args env where))
+          (let ((prod (nth 1 args))
+                (vs (xal-mv-binder-syms (car args) nil)))
+            (if (and (pairp prod) (xaln-tag-p prod 'values) (xal-proper-list-p prod))
+              (xal-let-ok ((vtys (xal-in-check-list-tys (cdr prod) env where nil)))
+                (xal-in-check-list-last (cddr args) (xal-in-bind-mv-tys vs vtys env) where nil))
+              (xal-let-ok ((_p (xal-in-check-expr prod env where)))
+                (xal-in-check-list-last (cddr args) (xal-in-env-clear env vs) where nil)))))
+         ((not (and (symbolp hd) (not (null hd)) (not (eq hd t))))
+          (xal-let-ok ((_a (xal-in-check-list e env where))) (cons t nil)))
+         ((has (at env 0) hd)
+          (xal-let-ok ((_a (xal-in-check-list args env where))) (cons t nil)))
          (t
-          (xal-let-ok ((ro (xal-in-check-op hd args env where))
-                       (rp (if (xal-in-packed-op-p hd)
-                             (xal-in-check-packed (cdr args) env where hd)
-                             (cons t nil)))
-                       (rc (if (has (at env 4) hd)
-                             (xal-in-check-args args (get (at env 4) hd) env where (str hd))
-                             (cons t nil)))
-                       (rs (if (has (at env 3) hd)
-                             (xal-in-check-sop (get (at env 3) hd) args env where hd)
-                             (cons t nil)))
-                       (rv (if (has (at env 2) hd)
-                             (xal-in-check-args args (at (get (at env 2) hd) 3) env where (str hd))
-                             (cons t nil))))
-            (xal-in-check-list args env where))))))))
+          (xal-let-ok ((atys (xal-in-check-list-tys args env where nil))
+                       (_ro (xal-in-check-op-tys hd args atys where))
+                       (_rp (if (xal-in-packed-op-p hd)
+                              (xal-in-check-packed-tys (cdr args) (if (pairp atys) (cdr atys) nil) where hd)
+                              (cons t nil)))
+                       (_rc (if (has (at env 4) hd)
+                              (xal-in-check-args-tys args atys (get (at env 4) hd) where (str hd))
+                              (cons t nil)))
+                       (_rs (if (has (at env 3) hd)
+                              (xal-in-check-sop-tys (get (at env 3) hd) args atys where hd)
+                              (cons t nil)))
+                       (_rv (if (has (at env 2) hd)
+                              (xal-in-check-args-tys args atys (at (get (at env 2) hd) 3) where (str hd))
+                              (cons t nil))))
+            (cons t (xal-in-call-res-ty hd atys env)))))))))
 
-;; Rejects dispatching on a `num` scrutinee: a literal key is compared with the runtime's `equal`, which
-;; parts company with the model on a float value.
-(def xal-in-check-no-num (e env where what)
-  (if (not (eq (xal-in-tag e env) 'num))
+;; Rejects dispatching on a `num` scrutinee using its precomputed static type.
+(def- xal-in-check-no-num-ty (e sty where what)
+  (if (not (eq (xal-in-tag-of-type sty) 'num))
     (cons t nil)
     (cons nil (cat "Type error: " what " dispatches on the num value " (format-sexp e)
                    " in " where ": a num key comparison is unmodelled float equality"))))
@@ -672,13 +615,14 @@
                   (and (symbolp pat) (not (null pat)))))
             (xal-in-pats-all-var-p (cdr cls)))))))
 
-;; Checks a struct constructor or `-with-` updater argument against the declared field type.
-(def xal-in-check-sop (rec args env where op)
+;; Checks a struct constructor or `-with-` updater argument against the declared field type using precomputed types.
+(def- xal-in-check-sop-tys (rec args atys where op)
   (cond
-    ((eq (at rec 0) 'make) (xal-in-check-args args (at rec 3) env where (str op)))
+    ((eq (at rec 0) 'make) (xal-in-check-args-tys args atys (at rec 3) where (str op)))
     ((eq (at rec 0) 'set)
      (if (and (pairp args) (pairp (cdr args)))
-       (xal-in-check-narrow (at rec 3) (nth 1 args) env where (cat "field of " (str op)))
+       (xal-in-check-narrow-ty (at rec 3) (nth 1 args) (list-head-or (if (pairp atys) (cdr atys) nil) nil)
+         where (cat "field of " (str op)))
        (cons t nil)))
     (t (cons t nil))))
 
@@ -709,10 +653,10 @@
            (ret (at d 4))
            (env1 (xal-in-env-params (xal-in-zip-params (at d 1) (at d 3) nil) env))
            (env2 (xal-in-env-put env1 'result ret)))
-      (xal-let-ok ((rb (xal-in-check-list (at d 2) env1 nm))
+      (xal-let-ok ((bty (xal-in-check-list-last (at d 2) env1 nm nil))
                    (rr (if (null ret)
                          (cons t nil)
-                         (xal-in-check-narrow ret (xal-in-body-expr (at d 2)) env1 nm "return")))
+                         (xal-in-check-narrow-ty ret (xal-in-body-expr (at d 2)) bty nm "return")))
                    (rq (xal-in-check-list (at d 6) env2 nm))
                    (re (xal-in-check-list (at d 7) env2 nm))
                    (rd (xal-in-check-list (at d 8) env2 nm)))

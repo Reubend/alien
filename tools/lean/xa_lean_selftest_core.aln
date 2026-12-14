@@ -2542,29 +2542,45 @@
     (bytes-concat (reverse acc))
     (xal-st-many-typed-defs (fx+ i 1) n (cons (cat "(def g" (str i) " ((x i64)) -> i64 (fx+ x " (str i) "))\n") acc))))
 
-;; Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags.
+;; Build a D-deep nested call string `open...open + leaf + close...close` in O(D) for regression tests.
+(def- xal-st-nest-str ((open str) (d i64) (leaf str) (close str) (pfxs (list str)) (sfxs (list str))) -> str
+  (if (fx<= d 0)
+    (bytes-concat (xal-rev-append pfxs (cons leaf sfxs)))
+    (xal-st-nest-str open (fx- d 1) leaf close (cons open pfxs) (cons close sfxs))))
+
+;; Verify wide `match` extraction (1500 arms), 600 typed defs, and 1500-deep arithmetic/fix61 trees run in O(N).
 (def xal-st-wide-match () !io
   (let* ((arms (xal-st-wide-match-arms 0 1500 nil))
          (s1 (cat "(def wm ((x i64)) -> i64 (match x " arms "(_ 0)))\n"))
          (s2 (cat "(def wm ((x i64)) -> i64 (match x " arms "(_ 1)))\n"))
          (s3 (xal-st-many-typed-defs 0 600 nil))
+         (s4 (cat "(def da (x) " (xal-st-nest-str "(+ 1 " 1500 "x" ")" nil nil) ")\n"
+                  "(def dfx ((x i64)) -> i64 " (xal-st-nest-str "(fx+ 1 " 1500 "x" ")" nil nil) ")\n"))
+         (s5 "(def bad ((x int)) -> i64 (fx+ (+ x 1) 2))\n")
          (p1 (xal-parse-lisp s1))
          (p2 (xal-parse-lisp s2))
          (p3 (xal-parse-lisp s3))
+         (p4 (xal-parse-lisp s4))
+         (p5 (xal-parse-lisp s5))
          (ok
-           (if (and (car p1) (car p2) (car p3))
+           (if (and (car p1) (car p2) (car p3) (car p4) (car p5))
              (bind (ok1 c1 _d1 _l1) (xal-translate-program-opts (cdr p1) "WideMatch1" t)
                (bind (ok2 c2 _d2 _l2) (xal-translate-program-opts (cdr p2) "WideMatch2" t)
                  (bind (ok3 c3 d3 _l3) (xal-translate-program-opts (cdr p3) "WideTyped" t)
-                   (let ((i1 (if ok1 (string-find c1 "match:" 0) -1))
-                         (i2 (if ok2 (string-find c2 "match:" 0) -1)))
-                     (and ok1 ok2 ok3 (fx= d3 600) (xal-str-contains-p c3 "def g599_typed")
-                          (fx>= i1 0) (fx>= i2 0)
-                          (not (equal (sub c1 i1 (fx+ i1 48)) (sub c2 i2 (fx+ i2 48)))))))))
+                   (bind (ok4 c4 _d4 _l4) (xal-translate-program-opts (cdr p4) "DeepArith" t)
+                     (bind (ok5 e5 _d5 _l5) (xal-translate-program-opts (cdr p5) "DeepArithNeg" t)
+                       (let ((i1 (if ok1 (string-find c1 "match:" 0) -1))
+                             (i2 (if ok2 (string-find c2 "match:" 0) -1)))
+                         (and ok1 ok2 ok3 ok4 (not ok5)
+                              (xal-str-contains-p e5 "fixnum-only operator fx+")
+                              (fx= d3 600) (xal-str-contains-p c3 "def g599_typed")
+                              (xal-str-contains-p c4 "def dfx_typed")
+                              (fx>= i1 0) (fx>= i2 0)
+                              (not (equal (sub c1 i1 (fx+ i1 48)) (sub c2 i2 (fx+ i2 48)))))))))))
              nil)))
     (xal-st-report "wide-match-linear-digest" ok
-      (if ok "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests"
-        "wide match or 600-def typed extraction failed"))))
+      (if ok "1500-arm match, 600 typed defs, and 1500-deep arith/fx trees extracted in O(N) with distinct Merkle digests"
+        "wide match, 600-def typed, or deep arith/fx extraction failed"))))
 
 ;; Write bounded batches so Lean starts and imports fewer times without serializing all kernel negatives.
 (def- xal-st-prep-neg-batches ((srcs (list str)) (tmp-dir str) (prefix str) (idx i64) (jobs (list (list str))) (keys (list any))) -> (pair list list) !fs

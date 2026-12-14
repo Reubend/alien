@@ -108,54 +108,78 @@
                (lhs (if (null (cdr nms)) (car nms) (cat "(" (string-join nms ", ") ")"))))
           (values env2 (cat pad kw lhs " = " rhs "\n")))))))
 
+;; Tail-recursively render arbitrarily deep nested Kotlin `if`/`when` statements in O(1) stack and O(N) time.
+(def- xar-kt-ifcond-loop (work (mode str) env stbl acc) -> str
+  (if (null work)
+    (bytes-concat (reverse acc))
+    (let* ((fr (car work))
+           (rem (cdr work))
+           (tag (at fr 0)))
+      (cond
+        ((eq tag 'raw) (xar-kt-ifcond-loop rem mode env stbl (cons (at fr 1) acc)))
+        ((eq tag 'stmts)
+         (xar-kt-ifcond-loop rem mode env stbl
+           (cons (xar-kt-render-stmts (at fr 1) mode (at fr 2) env stbl nil) acc)))
+        ((eq tag 'stmt)
+         (let* ((e (at fr 1)) (lvl (at fr 2)) (ip (xar-if-parts e)))
+           (cond
+             ((not (null ip))
+              (xar-kt-ifcond-loop (cons (vec 'if-chain (at ip 0) (at ip 1) (at ip 2) lvl t) rem) mode env stbl acc))
+             ((and (pairp e) (symbolp (car e)) (eq (car e) 'cond))
+              (let ((pad (xar-kt-indent lvl)))
+                (xar-kt-ifcond-loop
+                  (cons (vec 'cond-br (cdr e) (fx+ lvl 1) nil) (cons (vec 'raw (cat pad "}\n")) rem))
+                  mode env stbl (cons (cat pad "when {\n") acc))))
+             (t
+              (xar-kt-ifcond-loop rem mode env stbl
+                (cons (xar-kt-render-stmts (list e) mode lvl env stbl nil) acc))))))
+        ((eq tag 'if-chain)
+         (let* ((tst (at fr 1)) (thn (at fr 2)) (els (at fr 3)) (lvl (at fr 4)) (is-first (at fr 5))
+                (pad (xar-kt-indent lvl))
+                (cstr (xar-indent-cont (xar-kt-strip-outer-parens (xar-kt-render-cond tst env stbl)) pad))
+                (hdr (cat pad (if is-first "if (" "} else if (") cstr ") {\n"))
+                (eip (xar-if-parts els))
+                (after
+                  (cond
+                    ((not (null eip))
+                     (cons (vec 'if-chain (at eip 0) (at eip 1) (at eip 2) lvl nil) rem))
+                    ((and (null els) (equal mode "void")) (cons (vec 'raw (cat pad "}\n")) rem))
+                    (t
+                     (cons (vec 'raw (cat pad "} else {\n"))
+                       (cons (vec 'stmt els (fx+ lvl 1)) (cons (vec 'raw (cat pad "}\n")) rem)))))))
+           (xar-kt-ifcond-loop (cons (vec 'stmt thn (fx+ lvl 1)) after) mode env stbl (cons hdr acc))))
+        (t
+         (let ((clauses (at fr 1)) (lvl (at fr 2)) (has-def (at fr 3)))
+           (if (not (pairp clauses))
+             (let ((acc2 (if (or has-def (equal mode "void"))
+                           acc
+                           (let ((pad (xar-kt-indent lvl)))
+                             (cons (cat pad "else -> {\n" (xar-kt-emit-pass mode (fx+ lvl 1)) pad "}\n") acc)))))
+               (xar-kt-ifcond-loop rem mode env stbl acc2))
+             (let ((cl (car clauses)) (crem (cdr clauses)))
+               (if (not (pairp cl))
+                 (xar-kt-ifcond-loop (cons (vec 'cond-br crem lvl has-def) rem) mode env stbl acc)
+                 (let* ((tst (car cl))
+                        (body (if (null (cdr cl)) (list tst) (cdr cl)))
+                        (is-else (or (and (eq tst t) (null (get (xar-env-rmap env) "t")))
+                                     (and (pairp tst) (eq (car tst) 'quote) (eq (cadr tst) t))))
+                        (pad (xar-kt-indent lvl))
+                        (lhs (if is-else "else" (xar-indent-cont (xar-kt-render-cond tst env stbl) pad)))
+                        (next-br (vec 'cond-br (if is-else nil crem) lvl (or has-def is-else))))
+                   (xar-kt-ifcond-loop
+                     (xar-ifcond-push-body body (fx+ lvl 1) (cons (vec 'raw (cat pad "}\n")) (cons next-br rem)))
+                     mode env stbl (cons (cat pad lhs " -> {\n") acc))))))))))))
+
 ;; Render nested `(if ...)` trees as flat Kotlin `if (...) { ... } else if (...) { ... } else { ... }` chains.
 (def- xar-kt-render-if-chain (tst thn els (mode str) (lvl i64) env stbl (is-first bool) acc) -> str
-  (let* ((pad (xar-kt-indent lvl))
-         (cstr (xar-indent-cont (xar-kt-strip-outer-parens (xar-kt-render-cond tst env stbl)) pad))
-         (hdr (cat pad (if is-first "if (" "} else if (") cstr ") {\n"))
-         (thn-s (xar-kt-render-stmts (list thn) mode (fx+ lvl 1) env stbl nil))
-         (acc1 (cons thn-s (cons hdr acc))))
-    (cond
-      ((and (pairp els) (symbolp (car els)) (eq (car els) 'if) (fx>= (xar-proper-list-len (cdr els)) 2))
-       (let* ((ea (cdr els))
-              (et (car ea))
-              (eth (cadr ea))
-              (eel (if (pairp (cddr ea)) (car (cddr ea)) nil)))
-         (xar-kt-render-if-chain et eth eel mode lvl env stbl nil acc1)))
-      ((and (null els) (equal mode "void"))
-       (bytes-concat (reverse (cons (cat pad "}\n") acc1))))
-      (t
-       (let ((els-s (xar-kt-render-stmts (list els) mode (fx+ lvl 1) env stbl nil)))
-         (bytes-concat (reverse (cons (cat pad "}\n") (cons els-s (cons (cat pad "} else {\n") acc1))))))))))
+  (xar-kt-ifcond-loop (list (vec 'if-chain tst thn els lvl is-first)) mode env stbl acc))
 
-;; Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
-(def- xar-kt-render-cond-branches (clauses (mode str) (lvl i64) env stbl (has-def bool) acc) -> str
-  (if (not (pairp clauses))
-    (let* ((pad (xar-kt-indent lvl))
-           (acc2 (if (or has-def (equal mode "void"))
-                   acc
-                   (cons (cat pad "else -> {\n" (xar-kt-emit-pass mode (fx+ lvl 1)) pad "}\n") acc))))
-      (bytes-concat (reverse acc2)))
-    (let ((cl (car clauses))
-          (rem (cdr clauses)))
-      (if (not (pairp cl))
-        (xar-kt-render-cond-branches rem mode lvl env stbl has-def acc)
-        (let* ((tst (car cl))
-               (body (if (null (cdr cl)) (list tst) (cdr cl)))
-               (is-else (or (and (eq tst t) (null (get (xar-env-rmap env) "t")))
-                            (and (pairp tst) (eq (car tst) 'quote) (eq (cadr tst) t))))
-               (pad (xar-kt-indent lvl))
-               (lhs (if is-else "else" (xar-indent-cont (xar-kt-render-cond tst env stbl) pad)))
-               (bstr (xar-kt-render-stmts body mode (fx+ lvl 1) env stbl nil)))
-          (xar-kt-render-cond-branches (if is-else nil rem) mode lvl env stbl (or has-def is-else)
-            (cons (cat pad lhs " -> {\n" bstr pad "}\n") acc)))))))
-
-;; Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block.
+;; Render `(cond ...)` as an idiomatic Kotlin `when { ... }` block in O(1) stack and O(N) time.
 (def- xar-kt-render-cond-stmt (clauses (mode str) (lvl i64) env stbl) -> str
   (let ((pad (xar-kt-indent lvl)))
-    (cat pad "when {\n"
-      (xar-kt-render-cond-branches clauses mode (fx+ lvl 1) env stbl nil nil)
-      pad "}\n")))
+    (xar-kt-ifcond-loop
+      (list (vec 'cond-br clauses (fx+ lvl 1) nil) (vec 'raw (cat pad "}\n")))
+      mode env stbl (list (cat pad "when {\n")))))
 
 ;; Render a list of `(case ...)` datum keys as comma-separated Kotlin `when` branch keys.
 (def- xar-kt-case-keys-list (ks acc) -> str

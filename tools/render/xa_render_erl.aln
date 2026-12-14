@@ -1435,67 +1435,113 @@
     (cat cpad head " ->\n" (xar-erl-indent blvl) bstr)
     (cat cpad head " -> " bstr)))
 
-;; Render `(if ...)` as an Erlang `case <cond> of true -> ...; false -> ... end` so arbitrary expressions work in test position.
+;; True when `(cond . cls)` is guaranteed to emit a multi-line `case ... of\n...\nend` expression.
+(def- xar-erl-cond-multiline-p (cls env) -> bool
+  (cond
+    ((not (pairp cls)) nil)
+    ((not (pairp (car cls))) (xar-erl-cond-multiline-p (cdr cls) env))
+    (t
+     (let ((tst (car (car cls))))
+       (not (or (and (eq tst t) (null (get (xar-erl-env-rmap env) "t")))
+                (and (eq tst 'else) (null (get (xar-erl-env-rmap env) "else")))
+                (and (pairp tst) (eq (car tst) 'quote) (eq (cadr tst) t))))))))
+
+;; Push an Erlang `if` branch (`true`/`false`), unpacking nested `if`/multiline `cond` in O(1) stack.
+(def- xar-erl-push-if-branch ((cpad str) (head str) expr (blvl i64) env rest)
+  (let ((ip (xar-if-parts expr)))
+    (cond
+      ((not (null ip))
+       (cons (vec 'raw (cat cpad head " ->\n" (xar-erl-indent blvl)))
+         (cons (vec 'if-node (at ip 0) (at ip 1) (at ip 2) blvl) rest)))
+      ((and (pairp expr) (symbolp (car expr)) (eq (car expr) 'cond) (xar-erl-cond-multiline-p (cdr expr) env))
+       (cons (vec 'raw (cat cpad head " ->\n" (xar-erl-indent blvl)))
+         (cons (vec 'cond-node (cdr expr) blvl) rest)))
+      (t (cons (vec 'branch cpad head expr blvl) rest)))))
+
+;; Tail-recursively render arbitrarily deep nested Erlang `if`/`cond` expressions in O(1) stack and O(N) time.
+(def- xar-erl-ifcond-loop (work env stbl acc)
+  (if (null work)
+    (values (bytes-concat (reverse acc)) (xar-erl-env-used env))
+    (let* ((fr (car work))
+           (rem (cdr work))
+           (tag (at fr 0)))
+      (cond
+        ((eq tag 'raw) (xar-erl-ifcond-loop rem env stbl (cons (at fr 1) acc)))
+        ((eq tag 'branch)
+         (bind (bstr u1) (xar-erl-expr (at fr 3) env stbl t (at fr 4))
+           (xar-erl-ifcond-loop rem (xar-erl-env-with-used env u1) stbl
+             (cons (xar-erl-fmt-branch (at fr 1) (at fr 2) bstr (at fr 4)) acc))))
+        ((eq tag 'body)
+         (let ((es (at fr 1)) (lvl (at fr 2)))
+           (if (and (pairp es) (null (cdr es)))
+             (let* ((e (car es)) (ip (xar-if-parts e)))
+               (cond
+                 ((not (null ip))
+                  (xar-erl-ifcond-loop (cons (vec 'if-node (at ip 0) (at ip 1) (at ip 2) lvl) rem) env stbl acc))
+                 ((and (pairp e) (symbolp (car e)) (eq (car e) 'cond))
+                  (xar-erl-ifcond-loop (cons (vec 'cond-node (cdr e) lvl) rem) env stbl acc))
+                 (t
+                  (bind (bstr u1) (xar-erl-render-body es env stbl t lvl)
+                    (xar-erl-ifcond-loop rem (xar-erl-env-with-used env u1) stbl (cons bstr acc))))))
+             (bind (bstr u1) (xar-erl-render-body es env stbl t lvl)
+               (xar-erl-ifcond-loop rem (xar-erl-env-with-used env u1) stbl (cons bstr acc))))))
+        ((eq tag 'if-node)
+         (let ((tst (at fr 1)) (thn (at fr 2)) (els (at fr 3)) (lvl (at fr 4)))
+           (bind (cstr u1) (xar-erl-cond tst env stbl)
+             (let* ((env1 (xar-erl-env-with-used env u1))
+                    (blvl (fx+ lvl 2))
+                    (pad (xar-erl-indent lvl))
+                    (cpad (xar-erl-indent (fx+ lvl 1)))
+                    (w1 (xar-erl-push-if-branch cpad "false" els blvl env1 (cons (vec 'raw (cat "\n" pad "end")) rem)))
+                    (w2 (xar-erl-push-if-branch cpad "true" thn blvl env1 (cons (vec 'raw ";\n") w1))))
+               (xar-erl-ifcond-loop w2 env1 stbl (cons (cat "case " (xar-indent-cont cstr pad) " of\n") acc))))))
+        (t
+         (let ((clauses (at fr 1)) (lvl (at fr 2)))
+           (if (not (pairp clauses))
+             (xar-erl-ifcond-loop rem env stbl (cons "nil" acc))
+             (let ((cl (car clauses)) (crem (cdr clauses)))
+               (if (not (pairp cl))
+                 (xar-erl-ifcond-loop (cons (vec 'cond-node crem lvl) rem) env stbl acc)
+                 (let ((test (car cl)) (body (cdr cl)))
+                   (cond
+                     ((or (and (eq test t) (null (get (xar-erl-env-rmap env) "t")))
+                          (and (eq test 'else) (null (get (xar-erl-env-rmap env) "else")))
+                          (and (pairp test) (eq (car test) 'quote) (eq (cadr test) t)))
+                      (if (null body)
+                        (xar-erl-ifcond-loop rem env stbl (cons "true" acc))
+                        (xar-erl-ifcond-loop (cons (vec 'body body lvl) rem) env stbl acc)))
+                     ((null body)
+                      (bind (ts u1) (xar-erl-expr test env stbl nil 0)
+                        (bind (vnm env1) (xar-erl-fresh-tmp "AlCond" (xar-erl-env-with-used env u1))
+                          (let ((pad (xar-erl-indent lvl))
+                                (cpad (xar-erl-indent (fx+ lvl 1))))
+                            (xar-erl-ifcond-loop
+                              (cons (vec 'cond-node crem (fx+ lvl 1)) (cons (vec 'raw (cat "\n" pad "end")) rem))
+                              env1 stbl
+                              (cons (cat "case " ts " of\n"
+                                         cpad vnm " when " vnm " =/= nil, " vnm " =/= false -> " vnm ";\n"
+                                         cpad "_ -> ")
+                                    acc))))))
+                     (t
+                      (bind (cstr u1) (xar-erl-cond test env stbl)
+                        (let ((env1 (xar-erl-env-with-used env u1))
+                              (clvl (fx+ lvl 1))
+                              (pad (xar-erl-indent lvl))
+                              (cpad (xar-erl-indent (fx+ lvl 1))))
+                          (xar-erl-ifcond-loop
+                            (cons (vec 'body body clvl)
+                              (cons (vec 'raw (cat ";\n" cpad "false -> "))
+                                (cons (vec 'cond-node crem clvl) (cons (vec 'raw (cat "\n" pad "end")) rem))))
+                            env1 stbl
+                            (cons (cat "case " (xar-indent-cont cstr pad) " of\n" cpad "true -> ") acc))))))))))))))))
+
+;; Render `(if ...)` as an Erlang `case <cond> of true -> ...; false -> ... end` in O(1) stack and O(N) time.
 (def xar-erl-render-if (tst thn els env stbl lvl)
-  (bind (cstr u1) (xar-erl-cond tst env stbl)
-    (let ((env1 (xar-erl-env-with-used env u1))
-          (blvl (fx+ lvl 2))
-          (pad (xar-erl-indent lvl))
-          (cpad (xar-erl-indent (fx+ lvl 1))))
-      (bind (tstr u2) (xar-erl-expr thn env1 stbl t blvl)
-        (bind (estr u3) (xar-erl-expr els (xar-erl-env-with-used env1 u2) stbl t blvl)
-          (values (cat "case " (xar-indent-cont cstr pad) " of\n"
-                       (xar-erl-fmt-branch cpad "true" tstr blvl) ";\n"
-                       (xar-erl-fmt-branch cpad "false" estr blvl) "\n"
-                       pad "end")
-                  u3))))))
+  (xar-erl-ifcond-loop (list (vec 'if-node tst thn els lvl)) env stbl nil))
 
-;; Tail-recursively lower `(cond ...)` clauses into O(N)-assembled nested Erlang `case` expressions.
-(def- xar-erl-cond-tail (clauses env stbl (lvl i64) (pfxs xar-StrList) (sfxs xar-StrList))
-  (if (not (pairp clauses))
-    (values (bytes-concat (xar-erl-rev-append pfxs (cons "nil" sfxs))) (xar-erl-env-used env))
-    (let ((cl (car clauses))
-          (rem (cdr clauses)))
-      (if (not (pairp cl))
-        (xar-erl-cond-tail rem env stbl lvl pfxs sfxs)
-        (let* ((test (car cl))
-               (body (cdr cl)))
-          (cond
-            ((or (and (eq test t) (null (get (xar-erl-env-rmap env) "t")))
-                 (and (eq test 'else) (null (get (xar-erl-env-rmap env) "else")))
-                 (and (pairp test) (eq (car test) 'quote) (eq (cadr test) t)))
-             (if (null body)
-               (values (bytes-concat (xar-erl-rev-append pfxs (cons "true" sfxs))) (xar-erl-env-used env))
-               (bind (bstr u1) (xar-erl-render-body body env stbl t lvl)
-                 (values (bytes-concat (xar-erl-rev-append pfxs (cons bstr sfxs))) u1))))
-            ((null body)
-             (bind (ts u1) (xar-erl-expr test env stbl nil 0)
-               (bind (vnm env1) (xar-erl-fresh-tmp "AlCond" (xar-erl-env-with-used env u1))
-                 (let ((pad (xar-erl-indent lvl))
-                       (cpad (xar-erl-indent (fx+ lvl 1))))
-                   (xar-erl-cond-tail rem env1 stbl (fx+ lvl 1)
-                     (cons (cat "case " ts " of\n"
-                                cpad vnm " when " vnm " =/= nil, " vnm " =/= false -> " vnm ";\n"
-                                cpad "_ -> ")
-                           pfxs)
-                     (cons (cat "\n" pad "end") sfxs))))))
-            (t
-             (bind (cstr u1) (xar-erl-cond test env stbl)
-               (let ((env1 (xar-erl-env-with-used env u1))
-                     (clvl (fx+ lvl 1))
-                     (pad (xar-erl-indent lvl))
-                     (cpad (xar-erl-indent (fx+ lvl 1))))
-                 (bind (bstr u2) (xar-erl-render-body body env1 stbl t clvl)
-                   (xar-erl-cond-tail rem (xar-erl-env-with-used env1 u2) stbl clvl
-                     (cons (cat "case " (xar-indent-cont cstr pad) " of\n"
-                                cpad "true -> " bstr ";\n"
-                                cpad "false -> ")
-                           pfxs)
-                     (cons (cat "\n" pad "end") sfxs))))))))))))
-
-;; Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
+;; Render `(cond ...)` clauses as nested Erlang `case` expressions in O(1) stack and O(N) time.
 (def xar-erl-render-cond-loop (clauses env stbl lvl)
-  (xar-erl-cond-tail clauses env stbl lvl nil nil))
+  (xar-erl-ifcond-loop (list (vec 'cond-node clauses lvl)) env stbl nil))
 
 ;; Format an Erlang delimited list or argument list (never emitting a trailing comma) aligned to indent LVL.
 (def xar-erl-fmt-delim ((open str) (close str) (items xar-StrList) (lvl i64) (limit i64)) -> str

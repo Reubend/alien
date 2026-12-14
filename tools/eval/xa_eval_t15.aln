@@ -188,39 +188,38 @@
     (bind (closed fields rvar) (xae-t15-parse-rec-args (cdr texpr) (map) nil)
       (vec closed fields rvar isb))))
 
+;; Checks record nesting depth on an already-expanded type expression against the 16-level cap.
+(def- xae-t15-chk-rec-depth-exp (et smap tpset (depth i64)) -> bool
+  (cond
+    ((fx> depth 16) (xae-raise "Type error: record type nests deeper than 16 levels"))
+    ((xae-t15-record-form-p et)
+     (if (fx>= depth 16)
+       (xae-raise "Type error: record type nests deeper than 16 levels")
+       (xae-t15-chk-rec-fields-depth (at (xae-t15-parse-record et) 1) smap tpset (fx+ depth 1))))
+    ((xae-t12-refine-p et smap tpset) (xae-t15-chk-rec-depth-exp (car et) smap tpset depth))
+    ((xae-t12-quote-type-p et) t)
+    ((and (pairp et) (xae-case-proper-p et) (symbolp (car et)) (not (null (car et)))
+          (let ((hs (string-downcase (str (car et))))) (or (equal hs "fn") (equal hs "function"))))
+     (if (and (pairp (cdr et)) (pairp (cddr et)))
+       (progn
+         (if (and (pairp (cadr et)) (xae-case-proper-p (cadr et))) (xae-t15-chk-list-depth (cadr et) smap tpset depth) t)
+         (xae-t15-chk-rec-depth-exp (nth 2 et) smap tpset depth))
+       t))
+    ((and (pairp et) (xae-case-proper-p et)) (xae-t15-chk-list-depth (cdr et) smap tpset depth))
+    (t t)))
+
 ;; Checks record nesting depth (including through expanded aliases) against the 16-level cap.
 (def- xae-t15-chk-rec-depth (texpr smap tpset (depth i64)) -> bool
   (if (fx> depth 16)
     (xae-raise "Type error: record type nests deeper than 16 levels")
-    (let ((et (xae-expand-type texpr smap tpset (map) (map))))
-      (cond
-        ((xae-t15-record-form-p et)
-         (if (fx>= depth 16)
-           (xae-raise "Type error: record type nests deeper than 16 levels")
-           (let ((rec (xae-t15-parse-record et)))
-             (xae-t15-chk-rec-fields-depth (at rec 1) smap tpset (fx+ depth 1)))))
-        ((xae-t12-refine-p et smap tpset)
-         (xae-t15-chk-rec-depth (car et) smap tpset depth))
-        ((xae-t12-quote-type-p et) t)
-        ((and (pairp et) (xae-case-proper-p et) (symbolp (car et)) (not (null (car et)))
-              (let ((hs (string-downcase (str (car et))))) (or (equal hs "fn") (equal hs "function"))))
-         (if (and (pairp (cdr et)) (pairp (cddr et)))
-           (progn
-             (if (and (pairp (cadr et)) (xae-case-proper-p (cadr et)))
-               (xae-t15-chk-list-depth (cadr et) smap tpset depth)
-               t)
-             (xae-t15-chk-rec-depth (nth 2 et) smap tpset depth))
-           t))
-        ((and (pairp et) (xae-case-proper-p et))
-         (xae-t15-chk-list-depth (cdr et) smap tpset depth))
-        (t t)))))
+    (xae-t15-chk-rec-depth-exp (xae-expand-type texpr smap tpset (map) (map)) smap tpset depth)))
 
 ;; Checks nesting depth across all parsed field types of a record.
 (def- xae-t15-chk-rec-fields-depth (fields smap tpset (depth i64)) -> bool
   (if (null fields)
     t
     (progn
-      (xae-t15-chk-rec-depth (at (car fields) 2) smap tpset depth)
+      (xae-t15-chk-rec-depth-exp (at (car fields) 2) smap tpset depth)
       (xae-t15-chk-rec-fields-depth (cdr fields) smap tpset depth))))
 
 ;; Checks nesting depth across elements of a compound non-record type expression.
@@ -228,7 +227,7 @@
   (if (null xs)
     t
     (progn
-      (xae-t15-chk-rec-depth (car xs) smap tpset depth)
+      (xae-t15-chk-rec-depth-exp (car xs) smap tpset depth)
       (xae-t15-chk-list-depth (cdr xs) smap tpset depth))))
 
 ;; Validates every field type inside a parsed record field list.
@@ -1616,40 +1615,40 @@
         t)
       (xae-t15-rec-audit-impl-items (cdr items) ctx))))
 
-;; Converts a surface type expression into a lightweight static record/map/scalar descriptor.
-;; Records become `#(rec closed fields-map rowvar rigidp)`; maps become `#(map k v)`; unknown/any is `'any`.
+;; Converts an already-expanded type expression into a lightweight static record/map/scalar descriptor in O(N).
+(def- xae-t15-static-ty-exp (et smap tpset)
+  (cond
+    ((null et) 'any)
+    ((xae-t15-record-form-p et)
+     (let ((r (xae-t15-parse-record et)))
+       (vec 'rec (at r 0) (xae-t15-fields-to-map (at r 1) smap tpset (map)) (at r 2) t)))
+    ((and (pairp et) (symbolp (car et)) (not (null (car et))))
+     (let ((hs (xae-unbang-type-str (car et))))
+       (cond
+         ((xae-t12-refine-p et smap tpset) (xae-t15-static-ty-exp (car et) smap tpset))
+         ((and (equal hs "map") (fx= (xae-proper-list-len-loop (cdr et) 0) 2))
+          (vec 'map (xae-t15-static-ty-exp (cadr et) smap tpset) (xae-t15-static-ty-exp (nth 2 et) smap tpset)))
+         ((or (equal hs "list") (equal hs "vec") (equal hs "pvec"))
+          (vec 'cont hs (if (pairp (cdr et)) (xae-t15-static-ty-exp (cadr et) smap tpset) 'any)))
+         ((equal hs "?")
+          (vec 'opt (if (pairp (cdr et)) (xae-t15-static-ty-exp (cadr et) smap tpset) 'any)))
+         ((or (equal hs "fn") (equal hs "function"))
+          (vec 'fn (and (fx= (xae-proper-list-len-loop (cdr et) 0) 3) (not (null (nth 3 et))))))
+         (t 'any))))
+    ((symbolp et)
+     (let ((s (string-downcase (str et))))
+       (cond
+         ((equal s "map") 'bare-map)
+         ((equal s "any") 'any)
+         ((or (equal s "i64") (equal s "int") (equal s "f64") (equal s "num")
+              (equal s "str") (equal s "bool") (equal s "sym"))
+          s)
+         (t 'any))))
+    (t 'any)))
+
+;; Converts a surface type expression into a lightweight static record/map/scalar descriptor, expanding aliases once.
 (def- xae-t15-static-ty (texpr smap tpset)
-  (if (null texpr)
-    'any
-    (let ((et (xae-expand-type texpr smap tpset (map) (map))))
-      (cond
-        ((xae-t15-record-form-p et)
-         (let* ((r (xae-t15-parse-record et))
-                (fmap (xae-t15-fields-to-map (at r 1) smap tpset (map))))
-           (vec 'rec (at r 0) fmap (at r 2) t)))
-        ((and (pairp et) (symbolp (car et)) (not (null (car et))))
-         (let ((hs (xae-unbang-type-str (car et))))
-           (cond
-             ((xae-t12-refine-p et smap tpset) (xae-t15-static-ty (car et) smap tpset))
-             ((and (equal hs "map") (fx= (xae-proper-list-len-loop (cdr et) 0) 2))
-              (vec 'map (xae-t15-static-ty (cadr et) smap tpset) (xae-t15-static-ty (nth 2 et) smap tpset)))
-             ((or (equal hs "list") (equal hs "vec") (equal hs "pvec"))
-              (vec 'cont hs (if (pairp (cdr et)) (xae-t15-static-ty (cadr et) smap tpset) 'any)))
-             ((equal hs "?")
-              (vec 'opt (if (pairp (cdr et)) (xae-t15-static-ty (cadr et) smap tpset) 'any)))
-             ((or (equal hs "fn") (equal hs "function"))
-              (vec 'fn (and (fx= (xae-proper-list-len-loop (cdr et) 0) 3) (not (null (nth 3 et))))))
-             (t 'any))))
-        ((symbolp et)
-         (let ((s (string-downcase (str et))))
-           (cond
-             ((equal s "map") 'bare-map)
-             ((equal s "any") 'any)
-             ((or (equal s "i64") (equal s "int") (equal s "f64") (equal s "num")
-                  (equal s "str") (equal s "bool") (equal s "sym"))
-              s)
-             (t 'any))))
-        (t 'any)))))
+  (if (null texpr) 'any (xae-t15-static-ty-exp (xae-expand-type texpr smap tpset (map) (map)) smap tpset)))
 
 ;; Builds a key -> `#(optp fty)` map from parsed record field records.
 (def- xae-t15-fields-to-map (fields smap tpset acc)
@@ -1657,7 +1656,7 @@
     acc
     (let ((f (car fields)))
       (xae-t15-fields-to-map (cdr fields) smap tpset
-        (put acc (at f 0) (vec (at f 1) (xae-t15-static-ty (at f 2) smap tpset)))))))
+        (put acc (at f 0) (vec (at f 1) (xae-t15-static-ty-exp (at f 2) smap tpset)))))))
 
 ;; True when `st` is a static record type `#(rec ...)`.
 (def- xae-t15-rec-ty-p (st) -> bool

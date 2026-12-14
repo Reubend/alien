@@ -1553,7 +1553,7 @@
              (l-cr (fx- (at pv 12) (at pv 11)))
              (ute-raw (bytes-u32-at raw (fx- hdr 4)))
              (ute (if (fx= ute-raw 4294967295) nil ute-raw))
-             (nsyms (xal-count-syms-bin raw (at pv 12) (at pv 13) 0))
+             (nsyms (if (fx= (at pv last) n) (xal-count-syms-bin raw (at pv 12) (at pv 13) 0) -1))
              (sec-lens (vec l-tb l-gb l-mb l-cb)))
         (cond
           ((not (fx= (fxand flags -32) 0))
@@ -2274,23 +2274,28 @@
               (xal-u32-le bs (fx+ off 16)) (xal-u32-le bs (fx+ off 20))))
         (t (xal-macho-find-symtab bs (fx+ off csz) (fx- rem 1) n))))))
 
-;; Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab.
-(def- xal-macho-collect-ext-syms ((bs str) (symoff i64) (i i64) (nsyms i64) (stroff i64) (strlim i64) (n i64) (acc xal-StrList)) -> xal-StrList
-  (if (fx>= i nsyms)
+;; Extract all external defined (`N_SECT | N_EXT`, non-stab, non-private-ext) symbol names from a Mach-O 64-bit symtab,
+;; deduplicating `strx` offsets and bounding total extracted bytes to O(N) so hostile overlapping strtab bombs cannot OOM.
+(def- xal-macho-collect-ext-syms ((bs str) (symoff i64) (i i64) (nsyms i64) (stroff i64) (strlim i64) (n i64)
+                                  (seen (map i64 bool)) (rem i64) (acc xal-StrList)) -> xal-StrList
+  (if (or (fx>= i nsyms) (fx<= rem 0))
     acc
     (let ((eoff (fx+ symoff (fx* i 16))))
       (if (fx> (fx+ eoff 16) n)
         acc
         (let ((strx (xal-u32-le bs eoff))
               (ntype (at bs (fx+ eoff 4))))
-          (if (and (fx= ntype 15) (fx> strx 0) (fx< (fx+ stroff strx) strlim))
+          (if (and (fx= ntype 15) (fx> strx 0) (not (has seen strx)) (fx< (fx+ stroff strx) strlim))
             (let* ((s0 (fx+ stroff strx))
                    (nul (bytes-find-byte-in bs s0 strlim 0))
                    (s1 (if (fx>= nul s0) nul strlim))
-                   (nm (sub bs s0 s1)))
-              (xal-macho-collect-ext-syms bs symoff (fx+ i 1) nsyms stroff strlim n
-                (if (fx> (len nm) 0) (cons nm acc) acc)))
-            (xal-macho-collect-ext-syms bs symoff (fx+ i 1) nsyms stroff strlim n acc)))))))
+                   (slen (fx- s1 s0)))
+              (if (or (fx<= slen 0) (fx> slen rem))
+                (xal-macho-collect-ext-syms bs symoff (fx+ i 1) nsyms stroff strlim n (put seen strx t)
+                  (if (fx> slen rem) 0 rem) acc)
+                (xal-macho-collect-ext-syms bs symoff (fx+ i 1) nsyms stroff strlim n (put seen strx t)
+                  (fx- rem slen) (cons (sub bs s0 s1) acc))))
+            (xal-macho-collect-ext-syms bs symoff (fx+ i 1) nsyms stroff strlim n seen rem acc)))))))
 
 ;; Tail-recursively deduplicate adjacent repeats from an already-sorted string list.
 (def- xal-dedup-sorted-strs ((xs xal-StrList) (prev any) (acc xal-StrList)) -> xal-StrList
@@ -2313,7 +2318,8 @@
              (strlim (if (or (fx< stroff 0) (fx> stroff n)) n
                        (let ((e (fx+ stroff strsize))) (if (fx< e n) e n)))))
         (xal-dedup-sorted-strs
-          (xal-sort-str-list (xal-macho-collect-ext-syms bs (at st 0) 0 (at st 1) stroff strlim n nil))
+          (xal-sort-str-list
+            (xal-macho-collect-ext-syms bs (at st 0) 0 (at st 1) stroff strlim n (map) (fx+ (fx* n 2) 65536) nil))
           nil nil)))))
 
 ;; Right-pad ASCII string `s` with spaces to exact width `w` for deterministic BSD `ar` headers.

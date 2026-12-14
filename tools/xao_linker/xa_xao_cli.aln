@@ -1466,7 +1466,27 @@
          (csym-bad (bytes-concat (list (bytes-u32 0) (bytes-u32 2) (bytes-u32 0) (xal-bytes-of '(1 0 0 0 2 0)))))
          (csym-ok (bytes-concat (list (bytes-u32 0) (bytes-u32 4) (bytes-u32 0) (xal-bytes-of '(1 0 0 0 2 0)))))
          (cobj (bytes-concat (list (xal-bytes-of '(100 134 1 0)) (xal-zeros 4) (bytes-u32 20) (bytes-u32 2) (xal-zeros 4) csym-bad csym-ok cstr "JUNK")))
-         (csyms (xal-coff-ext-syms-loop cobj 20 2 56 72 0 nil)))
+         (csyms (xal-coff-ext-syms-loop cobj 20 2 56 72 0 nil))
+         ;; Crafted 92-byte XAO7 & 100-byte XAO8 headers with rel_syms length past EOF must return payload-mismatch, not OOB trap.
+         (bad-xao7-oob (bytes-concat (list "XAO7" (xal-zeros 4) (bytes-u32 1) (xal-zeros 44) (bytes-u32 16) (xal-zeros 28) (bytes-u32 4294967295))))
+         (bad-xao8-oob (bytes-concat (list "XAO8" (xal-zeros 4) (bytes-u32 1) (xal-zeros 44) (bytes-u32 16) (xal-zeros 36) (bytes-u32 4294967295))))
+         (x7-err (bind (_o e) (xal-decode-xao2-safe bad-xao7-oob) e))
+         (x8-err (bind (_o e) (xal-decode-xao2-safe bad-xao8-oob) e))
+         ;; Duplicate-offset Mach-O & COFF symtab bombs: 512 entries all referencing one 2 KiB NUL-free string must dedup in O(N).
+         (mb-rec (bytes-concat (list (bytes-u32 1) (bytes-byte 15) (bytes-byte 1) (xal-bytes-of '(0 0)) (xal-zeros 8))))
+         (mb-nlists (xal-repeat-chunk mb-rec 512 nil))
+         (mb-str (cat (bytes-byte 0) (xal-repeat-chunk "AAAAAAAA" 256 nil)))
+         (mb-lc (bytes-concat (list (bytes-u32 2) (bytes-u32 24) (bytes-u32 56) (bytes-u32 512) (bytes-u32 (fx+ 56 (len mb-nlists))) (bytes-u32 (len mb-str)))))
+         (mb-syms (xal-macho-ext-syms (bytes-concat (list mh mb-lc mb-nlists mb-str))))
+         (cb-rec (bytes-concat (list (bytes-u32 0) (bytes-u32 4) (bytes-u32 0) (xal-bytes-of '(1 0 0 0 2 0)))))
+         (cb-syms-bin (xal-repeat-chunk cb-rec 512 nil))
+         (cb-str (cat (bytes-u32 2052) (xal-repeat-chunk "BBBBBBBB" 256 nil)))
+         (cb-obj (bytes-concat (list (xal-bytes-of '(100 134 1 0)) (xal-zeros 4) (bytes-u32 20) (bytes-u32 512) (xal-zeros 4) cb-syms-bin cb-str)))
+         (cb-syms (xal-coff-ext-syms-loop cb-obj 20 512 (fx+ 20 (len cb-syms-bin)) (len cb-obj) 0 nil))
+         ;; Overlapping-suffix Mach-O symtab bomb: distinct strx 1..256 into one 2 KiB NUL-free string stays bounded O(N).
+         (mo-nlists (xal-st-make-macho-overlap-nlists 1 257 nil))
+         (mo-lc (bytes-concat (list (bytes-u32 2) (bytes-u32 24) (bytes-u32 56) (bytes-u32 256) (bytes-u32 (fx+ 56 (len mo-nlists))) (bytes-u32 (len mb-str)))))
+         (mo-syms (xal-macho-ext-syms (bytes-concat (list mh mo-lc mo-nlists mb-str)))))
     (cond
       ((null (bind (_o e) (xal-decode-xao2-safe bad-exp-trunc) e)) "Hostile truncated XAO7 exports accepted")
       ((null (bind (_o e) (xal-decode-xao2-safe bad-exp-clo) e)) "Hostile OOB XAO7 export closure accepted")
@@ -1474,11 +1494,28 @@
       ((null (bind (_o e) (xal-decode-xao2-safe bad-rel-loc) e)) "Hostile OOB XAO7 local reloc target accepted")
       ((null (bind (_o e) (xal-decode-xao2-safe bad-rel-ext) e)) "Hostile OOB XAO7 ext reloc index accepted")
       ((null (bind (_o e) (xal-decode-xao2-safe bad-crel-off) e)) "Hostile OOB XAO7 crel patch site accepted")
+      ((not (and (stringp x7-err) (fx>= (string-find x7-err "payload length mismatch" 0) 0)))
+       (cat "Hostile XAO7 OOB rel_syms gave wrong error: " (str x7-err)))
+      ((not (and (stringp x8-err) (fx>= (string-find x8-err "payload length mismatch" 0) 0)))
+       (cat "Hostile XAO8 OOB rel_syms gave wrong error: " (str x8-err)))
+      ((not (and (fx= (xal-list-len mb-syms) 1) (fx= (len (car mb-syms)) 2048)))
+       "Mach-O duplicate strx symtab bomb did not deduplicate to 1 symbol")
+      ((not (and (fx= (xal-list-len cb-syms) 1) (fx= (len (car cb-syms)) 2048)))
+       "COFF duplicate strtab-offset symtab bomb did not deduplicate to 1 symbol")
+      ((fx> (xal-list-len mo-syms) 48)
+       "Mach-O overlapping-suffix symtab bomb exceeded O(N) byte cap")
       ((not (fx= (xal-list-len msyms) 512)) "Mach-O ext sym sort/dedup count mismatch")
       ((not (equal (car msyms) "_s1")) "Mach-O ext sym sort order mismatch")
       ((not (equal csyms (list "_ok_long_sym")))
        "COFF ext-syms failed strtab boundary/header-offset check")
       (t nil))))
+
+;; Build Mach-O nlist_64 records with distinct strx offsets k..lim-1 for overlapping-suffix OOM-cap testing.
+(def- xal-st-make-macho-overlap-nlists ((k i64) (lim i64) (acc xal-StrList)) -> str
+  (if (fx>= k lim)
+    (bytes-concat (reverse acc))
+    (let ((rec (bytes-concat (list (bytes-u32 k) (bytes-byte 15) (bytes-byte 1) (xal-bytes-of '(0 0)) (xal-zeros 8)))))
+      (xal-st-make-macho-overlap-nlists (fx+ k 1) lim (cons rec acc)))))
 
 ;; Run all AArch64, init-freeze-top, and XAO7/BTBL linker self-test suites in sequence.
 (def xal-st-a64-tests () (!fs !exec !actors !try)

@@ -1520,9 +1520,11 @@
            (nul (bytes-find-byte-in bs pos lim 0)))
       (sub bs pos (if (fx>= nul pos) nul lim)))))
 
-;; Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
-(def- xal-coff-ext-syms-loop ((bs str) (sym-off i64) (nsyms i64) (strtab-off i64) (strtab-end i64) (idx i64) (acc xal-StrList)) -> xal-StrList
-  (if (fx>= idx nsyms)
+;; Collect defined external COFF symbol names (`SectionNumber > 0`, `StorageClass == 2`), deduplicating strtab offsets
+;; and symbol names and bounding total extracted bytes to O(N) against overlapping strtab OOM bombs.
+(def- xal-coff-ext-syms-go ((bs str) (sym-off i64) (nsyms i64) (strtab-off i64) (strtab-end i64) (idx i64)
+                            (seen-rel (map i64 bool)) (seen-nm xal-StrSet) (rem i64) (acc xal-StrList)) -> xal-StrList
+  (if (or (fx>= idx nsyms) (fx<= rem 0))
     (reverse acc)
     (let* ((pos (fx+ sym-off (fx* idx 18)))
            (sec (xal-elf-u16le bs (fx+ pos 12)))
@@ -1530,10 +1532,34 @@
            (naux (at bs (fx+ pos 17)))
            (next-idx (fx+ idx (fx+ 1 naux))))
       (if (and (fx> sec 0) (fx< sec 32768) (fx= sclass 2))
-        (let ((nm (xal-coff-sym-name bs pos strtab-off strtab-end)))
-          (xal-coff-ext-syms-loop bs sym-off nsyms strtab-off strtab-end next-idx
-            (if (fx> (len nm) 0) (cons nm acc) acc)))
-        (xal-coff-ext-syms-loop bs sym-off nsyms strtab-off strtab-end next-idx acc)))))
+        (if (fx= (xal-u32-le bs pos) 0)
+          (let* ((rel (xal-u32-le bs (fx+ pos 4)))
+                 (soff (fx+ strtab-off rel)))
+            (if (or (fx< rel 4) (fx>= soff strtab-end) (has seen-rel rel))
+              (xal-coff-ext-syms-go bs sym-off nsyms strtab-off strtab-end next-idx seen-rel seen-nm rem acc)
+              (let* ((nul (bytes-find-byte-in bs soff strtab-end 0))
+                     (s1 (if (fx>= nul soff) nul strtab-end))
+                     (slen (fx- s1 soff))
+                     (seen-rel1 (put seen-rel rel t)))
+                (if (or (fx<= slen 0) (fx> slen rem))
+                  (xal-coff-ext-syms-go bs sym-off nsyms strtab-off strtab-end next-idx seen-rel1 seen-nm
+                    (if (fx> slen rem) 0 rem) acc)
+                  (let ((nm (sub bs soff s1)))
+                    (if (has seen-nm nm)
+                      (xal-coff-ext-syms-go bs sym-off nsyms strtab-off strtab-end next-idx seen-rel1 seen-nm rem acc)
+                      (xal-coff-ext-syms-go bs sym-off nsyms strtab-off strtab-end next-idx seen-rel1 (put seen-nm nm t)
+                        (fx- rem slen) (cons nm acc))))))))
+          (let ((nm (xal-coff-sym-name bs pos strtab-off strtab-end)))
+            (if (or (fx<= (len nm) 0) (has seen-nm nm) (fx> (len nm) rem))
+              (xal-coff-ext-syms-go bs sym-off nsyms strtab-off strtab-end next-idx seen-rel seen-nm
+                (if (fx> (len nm) rem) 0 rem) acc)
+              (xal-coff-ext-syms-go bs sym-off nsyms strtab-off strtab-end next-idx seen-rel (put seen-nm nm t)
+                (fx- rem (len nm)) (cons nm acc)))))
+        (xal-coff-ext-syms-go bs sym-off nsyms strtab-off strtab-end next-idx seen-rel seen-nm rem acc)))))
+
+;; Collect all defined external symbol names (`SectionNumber > 0`, `StorageClass == 2`) from a COFF `.obj`.
+(def- xal-coff-ext-syms-loop ((bs str) (sym-off i64) (nsyms i64) (strtab-off i64) (strtab-end i64) (idx i64) (acc xal-StrList)) -> xal-StrList
+  (xal-coff-ext-syms-go bs sym-off nsyms strtab-off strtab-end idx (map) (map) (fx+ (fx* (len bs) 2) 65536) acc))
 
 ;; Right-pad `s` with ASCII spaces to exact width `w` (truncating if longer) for `ar` headers.
 (def- xal-coff-sp-pad ((s str) (w i64) (acc xal-StrList)) -> str

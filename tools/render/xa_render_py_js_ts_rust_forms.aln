@@ -431,97 +431,123 @@
                       (cat pad "let (" (string-join nms ", ") ") = " pstr ";\n"))))))
           (values env2 line))))))
 
+;; Return `(tst thn els)` when EXPR is a statement-position `(if ...)` with >= 2 args, else nil.
+(def xar-if-parts (expr)
+  (if (and (pairp expr) (symbolp (car expr)) (eq (car expr) 'if) (fx>= (xar-proper-list-len (cdr expr)) 2))
+    (let ((ea (cdr expr)))
+      (vec (car ea) (cadr ea) (if (pairp (cddr ea)) (car (cddr ea)) nil)))
+    nil))
+
+;; Push statement(s) onto the tail-recursive if/cond worklist, unpacking single nested `if`/`cond` forms.
+(def xar-ifcond-push-body (body (lvl i64) rest)
+  (if (and (pairp body) (null (cdr body)))
+    (cons (vec 'stmt (car body) lvl) rest)
+    (cons (vec 'stmts body lvl) rest)))
+
+;; Tail-recursively render arbitrarily deep nested `if`/`cond` statements in O(1) stack and O(N) time.
+(def- xar-render-ifcond-loop (work mode env stbl lang acc) -> str
+  (if (null work)
+    (bytes-concat (reverse acc))
+    (let* ((fr (car work))
+           (rem (cdr work))
+           (tag (at fr 0)))
+      (cond
+        ((eq tag 'raw)
+         (xar-render-ifcond-loop rem mode env stbl lang (cons (at fr 1) acc)))
+        ((eq tag 'stmts)
+         (xar-render-ifcond-loop rem mode env stbl lang
+           (cons (xar-render-stmts (at fr 1) mode (at fr 2) env stbl lang nil) acc)))
+        ((eq tag 'stmt)
+         (let* ((e (at fr 1))
+                (lvl (at fr 2))
+                (ip (xar-if-parts e)))
+           (cond
+             ((not (null ip))
+              (xar-render-ifcond-loop
+                (cons (vec 'if-chain (at ip 0) (at ip 1) (at ip 2) lvl t) rem)
+                mode env stbl lang acc))
+             ((and (pairp e) (symbolp (car e)) (eq (car e) 'cond))
+              (xar-render-ifcond-loop
+                (cons (vec 'cond-chain (cdr e) lvl t) rem)
+                mode env stbl lang acc))
+             (t
+              (xar-render-ifcond-loop rem mode env stbl lang
+                (cons (xar-render-stmts (list e) mode lvl env stbl lang nil) acc))))))
+        ((eq tag 'if-chain)
+         (let* ((tst (at fr 1))
+                (thn (at fr 2))
+                (els (at fr 3))
+                (lvl (at fr 4))
+                (is-first (at fr 5))
+                (pad (xar-lang-indent lang lvl))
+                (cstr (xar-render-cond tst env stbl lang))
+                (hdr (xar-fmt-if-hdr pad (cond (is-first "if") ((equal lang "py") "elif") (t "} else if")) cstr lang))
+                (eip (xar-if-parts els))
+                (after
+                  (cond
+                    ((not (null eip))
+                     (cons (vec 'if-chain (at eip 0) (at eip 1) (at eip 2) lvl nil) rem))
+                    ((and (null els) (equal mode "void"))
+                     (if (equal lang "py") rem (cons (vec 'raw (cat pad "}\n")) rem)))
+                    (t
+                     (let ((ehdr (if (equal lang "py") (cat pad "else:\n") (cat pad "} else {\n")))
+                           (r1 (if (equal lang "py") rem (cons (vec 'raw (cat pad "}\n")) rem))))
+                       (cons (vec 'raw ehdr) (cons (vec 'stmt els (fx+ lvl 1)) r1)))))))
+           (xar-render-ifcond-loop (cons (vec 'stmt thn (fx+ lvl 1)) after) mode env stbl lang (cons hdr acc))))
+        (t
+         (let ((clauses (at fr 1))
+               (lvl (at fr 2))
+               (is-first (at fr 3)))
+           (if (not (pairp clauses))
+             (let ((tail
+                     (cond
+                       ((not (equal mode "void"))
+                        (let* ((pad (xar-lang-indent lang lvl))
+                               (ret-s (xar-emit-ret-str (xar-lit-nil lang) mode (fx+ lvl 1) lang)))
+                          (cond
+                            ((equal lang "py")
+                             (if is-first (xar-emit-ret-str (xar-lit-nil lang) mode lvl lang) (cat pad "else:\n" ret-s)))
+                            (t
+                             (if is-first
+                               (xar-emit-ret-str (xar-lit-nil lang) mode lvl lang)
+                               (cat pad "} else {\n" ret-s pad "}\n"))))))
+                       ((or is-first (equal lang "py")) "")
+                       (t (cat (xar-lang-indent lang lvl) "}\n")))))
+               (xar-render-ifcond-loop rem mode env stbl lang (if (fx= (len tail) 0) acc (cons tail acc))))
+             (let ((cl (car clauses))
+                   (crem (cdr clauses)))
+               (if (not (pairp cl))
+                 (xar-render-ifcond-loop (cons (vec 'cond-chain crem lvl is-first) rem) mode env stbl lang acc)
+                 (let* ((tst (car cl))
+                        (body (if (null (cdr cl)) (list tst) (cdr cl)))
+                        (is-else (or (and (eq tst t) (null (get (xar-env-rmap env) "t")))
+                                     (and (pairp tst) (eq (car tst) 'quote) (eq (cadr tst) t))))
+                        (pad (xar-lang-indent lang lvl)))
+                   (if is-else
+                     (if is-first
+                       (xar-render-ifcond-loop (xar-ifcond-push-body body lvl rem) mode env stbl lang acc)
+                       (let ((hdr (if (equal lang "py") (cat pad "else:\n") (cat pad "} else {\n")))
+                             (r1 (if (equal lang "py") rem (cons (vec 'raw (cat pad "}\n")) rem))))
+                         (xar-render-ifcond-loop (xar-ifcond-push-body body (fx+ lvl 1) r1)
+                           mode env stbl lang (cons hdr acc))))
+                     (let* ((cstr (xar-render-cond tst env stbl lang))
+                            (hdr (xar-fmt-if-hdr pad
+                                   (cond (is-first "if") ((equal lang "py") "elif") (t "} else if"))
+                                   cstr lang)))
+                       (xar-render-ifcond-loop
+                         (xar-ifcond-push-body body (fx+ lvl 1) (cons (vec 'cond-chain crem lvl nil) rem))
+                         mode env stbl lang (cons hdr acc))))))))))))))
+
 ;; If / Cond statement renderer (with elif / else if flattening!)
 ;; Render nested `(if c a (if c2 b d))` statements as flat `if`/`elif`/`else` (or `if`/`else
-;; if`/`else`) chains.
+;; if`/`else`) chains in O(1) stack and O(N) time.
 (def xar-render-if-chain (tst thn els mode lvl env stbl lang is-first acc)
-  (let* ((pad (xar-lang-indent lang lvl))
-         (cstr (xar-render-cond tst env stbl lang))
-         (hdr
-           (xar-fmt-if-hdr pad
-             (cond
-               (is-first "if")
-               ((equal lang "py") "elif")
-               (t "} else if"))
-             cstr
-             lang))
-         (thn-s (xar-render-stmts (list thn) mode (fx+ lvl 1) env stbl lang nil))
-         (acc1 (cons thn-s (cons hdr acc))))
-    (cond
-      ((and (pairp els) (symbolp (car els)) (eq (car els) 'if) (fx>= (xar-proper-list-len (cdr els)) 2))
-       (let* ((ea (cdr els))
-              (et (car ea))
-              (eth (cadr ea))
-              (eel (if (pairp (cddr ea)) (car (cddr ea)) nil)))
-         (xar-render-if-chain et eth eel mode lvl env stbl lang nil acc1)))
-      ((and (null els) (equal mode "void"))
-       (if (equal lang "py")
-         (bytes-concat (reverse acc1))
-         (bytes-concat (reverse (cons (cat pad "}\n") acc1)))))
-      (t
-       (let* ((ehdr (if (equal lang "py")
-                      (cat pad "else:\n")
-                      (cat pad "} else {\n")))
-              (els-s (xar-render-stmts (list els) mode (fx+ lvl 1) env stbl lang nil))
-              (acc2 (cons els-s (cons ehdr acc1))))
-         (if (equal lang "py")
-           (bytes-concat (reverse acc2))
-           (bytes-concat (reverse (cons (cat pad "}\n") acc2)))))))))
+  (xar-render-ifcond-loop (list (vec 'if-chain tst thn els lvl is-first)) mode env stbl lang acc))
 
 ;; Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
-;; the final `else` branch.
+;; the final `else` branch in O(1) stack and O(N) time.
 (def xar-render-cond-chain (clauses mode lvl env stbl lang is-first acc)
-  (if (not (pairp clauses))
-    (cond
-      ((not (equal mode "void"))
-       (let* ((pad (xar-lang-indent lang lvl))
-              (ret-s (xar-emit-ret-str (xar-lit-nil lang) mode (fx+ lvl 1) lang))
-              (tail (cond
-                      ((equal lang "py")
-                       (if is-first
-                         (xar-emit-ret-str (xar-lit-nil lang) mode lvl lang)
-                         (cat pad "else:\n" ret-s)))
-                      (t
-                       (if is-first
-                         (xar-emit-ret-str (xar-lit-nil lang) mode lvl lang)
-                         (cat pad "} else {\n" ret-s pad "}\n"))))))
-         (bytes-concat (reverse (cons tail acc)))))
-      ((or is-first (equal lang "py")) (bytes-concat (reverse acc)))
-      (t
-       (bytes-concat (reverse (cons (cat (xar-lang-indent lang lvl) "}\n") acc)))))
-    (let ((cl (car clauses))
-          (rem (cdr clauses)))
-      (if (not (pairp cl))
-        (xar-render-cond-chain rem mode lvl env stbl lang is-first acc)
-        (let* ((tst (car cl))
-               (body (if (null (cdr cl)) (list tst) (cdr cl)))
-               (is-else (or (and (eq tst t) (null (get (xar-env-rmap env) "t")))
-                            (and (pairp tst) (eq (car tst) 'quote) (eq (cadr tst) t))))
-               (pad (xar-lang-indent lang lvl)))
-          (if is-else
-            (if is-first
-              (let ((b0 (xar-render-stmts body mode lvl env stbl lang nil)))
-                (bytes-concat (reverse (cons b0 acc))))
-              (let* ((hdr (if (equal lang "py")
-                            (cat pad "else:\n")
-                            (cat pad "} else {\n")))
-                     (bstr (xar-render-stmts body mode (fx+ lvl 1) env stbl lang nil))
-                     (acc2 (cons bstr (cons hdr acc))))
-                (if (equal lang "py")
-                  (bytes-concat (reverse acc2))
-                  (bytes-concat (reverse (cons (cat pad "}\n") acc2))))))
-            (let* ((cstr (xar-render-cond tst env stbl lang))
-                   (hdr
-                     (xar-fmt-if-hdr pad
-                       (cond
-                         (is-first "if")
-                         ((equal lang "py") "elif")
-                         (t "} else if"))
-                       cstr
-                       lang))
-                   (bstr (xar-render-stmts body mode (fx+ lvl 1) env stbl lang nil)))
-              (xar-render-cond-chain rem mode lvl env stbl lang nil
-                (cons bstr (cons hdr acc))))))))))
+  (xar-render-ifcond-loop (list (vec 'cond-chain clauses lvl is-first)) mode env stbl lang acc))
 
 ;; `case` statement helpers
 ;; Check whether a `case` key is a literal (`nil`, `t`, integer, finite f64, or string) directly

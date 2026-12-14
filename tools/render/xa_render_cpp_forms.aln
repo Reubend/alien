@@ -720,76 +720,102 @@
       (xar-cpp-strip-outer-parens (sub s 1 (fx- n 1)))
       s)))
 
+;; Tail-recursively render arbitrarily deep nested C++20 `if`/`cond` statements in O(1) stack and O(N) time.
+(def- xar-cpp-ifcond-loop (work mode stbl multi-ret acc) -> str
+  (if (null work)
+    (bytes-concat (reverse acc))
+    (let* ((fr (car work))
+           (rem (cdr work))
+           (tag (at fr 0)))
+      (cond
+        ((eq tag 'raw) (xar-cpp-ifcond-loop rem mode stbl multi-ret (cons (at fr 1) acc)))
+        ((eq tag 'stmts)
+         (xar-cpp-ifcond-loop rem mode stbl multi-ret
+           (cons (xar-cpp-render-stmts (at fr 1) mode (at fr 2) (at fr 3) stbl multi-ret nil) acc)))
+        ((eq tag 'stmt)
+         (let* ((e (at fr 1)) (lvl (at fr 2)) (env (at fr 3)) (ip (xar-if-parts e)))
+           (cond
+             ((not (null ip))
+              (xar-cpp-ifcond-loop (cons (vec 'if-chain (at ip 0) (at ip 1) (at ip 2) lvl t env) rem)
+                mode stbl multi-ret acc))
+             ((and (pairp e) (symbolp (car e)) (eq (car e) 'cond))
+              (xar-cpp-ifcond-loop (cons (vec 'cond-chain (cdr e) lvl t env) rem) mode stbl multi-ret acc))
+             (t
+              (xar-cpp-ifcond-loop rem mode stbl multi-ret
+                (cons (xar-cpp-render-stmts (list e) mode lvl env stbl multi-ret nil) acc))))))
+        ((eq tag 'if-chain)
+         (let* ((tst (at fr 1)) (thn (at fr 2)) (els (at fr 3)) (lvl (at fr 4)) (is-first (at fr 5)) (env (at fr 6))
+                (pad (xar-cpp-indent lvl))
+                (cstr (xar-indent-cont (xar-cpp-strip-outer-parens (xar-cpp-render-cond tst env stbl)) pad))
+                (hdr (cat pad (if is-first "if (" "} else if (") cstr ") {\n"))
+                (eip (xar-if-parts els))
+                (after
+                  (cond
+                    ((not (null eip))
+                     (cons (vec 'if-chain (at eip 0) (at eip 1) (at eip 2) lvl nil env) rem))
+                    ((and (null els) (equal mode "void")) (cons (vec 'raw (cat pad "}\n")) rem))
+                    ((and (null els) (equal mode "ret-typed"))
+                     (cons (vec 'raw (cat pad "} else {\n"
+                                          (xar-cpp-emit-nil-fallback mode (fx+ lvl 1) env stbl multi-ret)
+                                          pad "}\n")) rem))
+                    (t
+                     (cons (vec 'raw (cat pad "} else {\n"))
+                       (cons (vec 'stmt els (fx+ lvl 1) env) (cons (vec 'raw (cat pad "}\n")) rem)))))))
+           (xar-cpp-ifcond-loop (cons (vec 'stmt thn (fx+ lvl 1) env) after) mode stbl multi-ret (cons hdr acc))))
+        (t
+         (let ((clauses (at fr 1)) (lvl (at fr 2)) (is-first (at fr 3)) (env (at fr 4)))
+           (if (not (pairp clauses))
+             (let ((tail
+                     (cond
+                       ((not (equal mode "void"))
+                        (let ((pad (xar-cpp-indent lvl)))
+                          (if is-first
+                            (xar-cpp-emit-nil-fallback mode lvl env stbl multi-ret)
+                            (cat pad "} else {\n" (xar-cpp-emit-nil-fallback mode (fx+ lvl 1) env stbl multi-ret) pad "}\n"))))
+                       (is-first "")
+                       (t (cat (xar-cpp-indent lvl) "}\n")))))
+               (xar-cpp-ifcond-loop rem mode stbl multi-ret (if (fx= (len tail) 0) acc (cons tail acc))))
+             (let ((cl (car clauses)) (crem (cdr clauses)))
+               (if (not (pairp cl))
+                 (xar-cpp-ifcond-loop (cons (vec 'cond-chain crem lvl is-first env) rem) mode stbl multi-ret acc)
+                 (let* ((tst (car cl))
+                        (no-body (null (cdr cl)))
+                        (body (if no-body (list tst) (cdr cl)))
+                        (is-else (or (and (eq tst t) (null (get (xar-env-rmap env) "t")))
+                                     (and (pairp tst) (eq (car tst) 'quote) (eq (cadr tst) t))))
+                        (pad (xar-cpp-indent lvl))
+                        (bfr (if (and (pairp body) (null (cdr body)))
+                               (vec 'stmt (car body) (if (and is-else is-first) lvl (fx+ lvl 1)) env)
+                               (vec 'stmts body (if (and is-else is-first) lvl (fx+ lvl 1)) env))))
+                   (cond
+                     (is-else
+                      (if is-first
+                        (xar-cpp-ifcond-loop (cons bfr rem) mode stbl multi-ret acc)
+                        (xar-cpp-ifcond-loop (cons bfr (cons (vec 'raw (cat pad "}\n")) rem))
+                          mode stbl multi-ret (cons (cat pad "} else {\n") acc))))
+                     (no-body
+                      (bind (cv env2) (xar-cpp-env-alloc 'xar_cond env)
+                        (let* ((tstr (xar-indent-cont (xar-cpp-render-expr tst env stbl) pad))
+                               (tchk (if (xar-cpp-expr-is-list-p tst env stbl)
+                                       (cat "!al_list_empty(" cv ")")
+                                       (cat "al_truthy(" cv ")")))
+                               (hdr (cat pad (if is-first "if (" "} else if (") "const auto " cv " = " tstr "; " tchk ") {\n"))
+                               (bstr (xar-cpp-emit-ret-str cv mode (fx+ lvl 1) multi-ret)))
+                          (xar-cpp-ifcond-loop (cons (vec 'cond-chain crem lvl nil env2) rem)
+                            mode stbl multi-ret (cons bstr (cons hdr acc))))))
+                     (t
+                      (let* ((cstr (xar-indent-cont (xar-cpp-strip-outer-parens (xar-cpp-render-cond tst env stbl)) pad))
+                             (hdr (cat pad (if is-first "if (" "} else if (") cstr ") {\n")))
+                        (xar-cpp-ifcond-loop (cons bfr (cons (vec 'cond-chain crem lvl nil env) rem))
+                          mode stbl multi-ret (cons hdr acc)))))))))))))))
+
 ;; Render nested `(if ...)` trees as flat C++20 `if (...) { ... } else if (...) { ... } else { ... }` chains.
 (def xar-cpp-render-if-chain (tst thn els mode lvl env stbl is-first multi-ret acc)
-  (let* ((pad (xar-cpp-indent lvl))
-         (cstr (xar-indent-cont (xar-cpp-strip-outer-parens (xar-cpp-render-cond tst env stbl)) pad))
-         (hdr (cat pad (if is-first "if (" "} else if (") cstr ") {\n"))
-         (thn-s (xar-cpp-render-stmts (list thn) mode (fx+ lvl 1) env stbl multi-ret nil))
-         (acc1 (cons thn-s (cons hdr acc))))
-    (cond
-      ((and (pairp els) (symbolp (car els)) (eq (car els) 'if) (fx>= (xar-proper-list-len (cdr els)) 2))
-       (let* ((ea (cdr els))
-              (et (car ea))
-              (eth (cadr ea))
-              (eel (if (pairp (cddr ea)) (car (cddr ea)) nil)))
-         (xar-cpp-render-if-chain et eth eel mode lvl env stbl nil multi-ret acc1)))
-      ((and (null els) (equal mode "void"))
-       (bytes-concat (reverse (cons (cat pad "}\n") acc1))))
-      ((and (null els) (equal mode "ret-typed"))
-       (let ((ehdr (cat pad "} else {\n")))
-         (bytes-concat (reverse (cons (cat pad "}\n")
-                                  (cons (xar-cpp-emit-nil-fallback mode (fx+ lvl 1) env stbl multi-ret)
-                                    (cons ehdr acc1)))))))
-      (t
-       (let* ((ehdr (cat pad "} else {\n"))
-              (els-s (xar-cpp-render-stmts (list els) mode (fx+ lvl 1) env stbl multi-ret nil)))
-         (bytes-concat (reverse (cons (cat pad "}\n") (cons els-s (cons ehdr acc1))))))))))
+  (xar-cpp-ifcond-loop (list (vec 'if-chain tst thn els lvl is-first env)) mode stbl multi-ret acc))
 
 ;; Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 (def xar-cpp-render-cond-chain (clauses mode lvl env stbl is-first multi-ret acc)
-  (if (not (pairp clauses))
-    (cond
-      ((not (equal mode "void"))
-       (let* ((pad (xar-cpp-indent lvl))
-              (tail (if is-first
-                      (xar-cpp-emit-nil-fallback mode lvl env stbl multi-ret)
-                      (cat pad "} else {\n" (xar-cpp-emit-nil-fallback mode (fx+ lvl 1) env stbl multi-ret) pad "}\n"))))
-         (bytes-concat (reverse (cons tail acc)))))
-      (is-first (bytes-concat (reverse acc)))
-      (t (bytes-concat (reverse (cons (cat (xar-cpp-indent lvl) "}\n") acc)))))
-    (let ((cl (car clauses))
-          (rem (cdr clauses)))
-      (if (not (pairp cl))
-        (xar-cpp-render-cond-chain rem mode lvl env stbl is-first multi-ret acc)
-        (let* ((tst (car cl))
-               (no-body (null (cdr cl)))
-               (body (if no-body (list tst) (cdr cl)))
-               (is-else (or (and (eq tst t) (null (get (xar-env-rmap env) "t")))
-                            (and (pairp tst) (eq (car tst) 'quote) (eq (cadr tst) t))))
-               (pad (xar-cpp-indent lvl)))
-          (cond
-            (is-else
-             (if is-first
-               (bytes-concat (reverse (cons (xar-cpp-render-stmts body mode lvl env stbl multi-ret nil) acc)))
-               (let* ((hdr (cat pad "} else {\n"))
-                      (bstr (xar-cpp-render-stmts body mode (fx+ lvl 1) env stbl multi-ret nil)))
-                 (bytes-concat (reverse (cons (cat pad "}\n") (cons bstr (cons hdr acc))))))))
-            (no-body
-             (bind (cv env2) (xar-cpp-env-alloc 'xar_cond env)
-               (let* ((tstr (xar-indent-cont (xar-cpp-render-expr tst env stbl) pad))
-                      (tchk (if (xar-cpp-expr-is-list-p tst env stbl)
-                              (cat "!al_list_empty(" cv ")")
-                              (cat "al_truthy(" cv ")")))
-                      (hdr (cat pad (if is-first "if (" "} else if (") "const auto " cv " = " tstr "; " tchk ") {\n"))
-                      (bstr (xar-cpp-emit-ret-str cv mode (fx+ lvl 1) multi-ret)))
-                 (xar-cpp-render-cond-chain rem mode lvl env2 stbl nil multi-ret (cons bstr (cons hdr acc))))))
-            (t
-             (let* ((cstr (xar-indent-cont (xar-cpp-strip-outer-parens (xar-cpp-render-cond tst env stbl)) pad))
-                    (hdr (cat pad (if is-first "if (" "} else if (") cstr ") {\n"))
-                    (bstr (xar-cpp-render-stmts body mode (fx+ lvl 1) env stbl multi-ret nil)))
-               (xar-cpp-render-cond-chain rem mode lvl env stbl nil multi-ret
-                 (cons bstr (cons hdr acc)))))))))))
+  (xar-cpp-ifcond-loop (list (vec 'cond-chain clauses lvl is-first env)) mode stbl multi-ret acc))
 
 ;; Check whether every non-default key in a `(case ...)` clause list is a unique 64-bit integer safe for C++ `switch`.
 (def xar-cpp-case-keys-int-p (ks seen)

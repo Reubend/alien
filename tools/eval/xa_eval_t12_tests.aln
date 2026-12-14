@@ -1096,4 +1096,27 @@
       (not (xae-t12s-subset-p (list "a" "d") (list "c" "b" "a")))
       (equal (xae-t12-missing (list "a" "b" "c") (list "b") nil) (list "a" "c"))
       (equal (xae-pt-dedup (list "str" 1 "str" "bool" 1) nil) (list "str" 1 "bool"))
-      (equal (xae-xat-unsanitize-loop (xae-xat-sanitize "m/foo-bar_z") 0 (len (xae-xat-sanitize "m/foo-bar_z")) "") "m/foo-bar_z"))))
+      (equal (xae-xat-unsanitize-loop (xae-xat-sanitize "m/foo-bar_z") 0 (len (xae-xat-sanitize "m/foo-bar_z")) "") "m/foo-bar_z")
+      ;; Deep nested container types must check in O(D) without O(D^3) display reformatting or O(D^2) alias re-expansion.
+      (let* ((v600 (xae-t12-nest-ty "(vec " 600 "i64" ")"))
+             (l600 (xae-t12-nest-ty "(list " 600 "i64" ")"))
+             (p600 (xae-t12-nest-ty "(pvec " 600 "i64" ")"))
+             (pr600 (xae-t12-nest-ty "(pair i64 " 600 "i64" ")")))
+        (and
+          (xae-assert-run "t12-deep-vec-type-linear" (cat "(def f ((x " v600 ")) -> i64 0) (f (vec))") 0 (xae-make-env))
+          (xae-assert-run "t12-deep-list-type-linear" (cat "(def f ((x " l600 ")) -> i64 0) (f nil)") 0 (xae-make-env))
+          (xae-assert-run "t12-deep-pvec-type-linear" (cat "(def f ((x " p600 ")) -> i64 0) (f (pvec-empty))") 0 (xae-make-env))
+          (xae-assert-run "t12-deep-pair-type-linear" (cat "(def f ((x " pr600 ")) -> i64 0) (f (cons 1 2))") 0 (xae-make-env))
+          (xae-assert-err-msg "t12-lazy-vec-disp-err"
+            "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0"
+            "argument to g expected (vec (vec i64) 2), got (vec (vec i64))" (xae-make-env)))))))
+
+;; Build a D-deep nested type expression string `pfx...pfx + leaf + sfx...sfx` in O(D) for regression tests.
+(def- xae-t12-nest-ty ((pfx str) (d i64) (leaf str) (sfx str)) -> str
+  (xae-t12-nest-ty-loop pfx d leaf sfx nil nil))
+
+;; Tail-recursive chunk accumulator for `xae-t12-nest-ty`.
+(def- xae-t12-nest-ty-loop ((pfx str) (d i64) (leaf str) (sfx str) (pfxs (list str)) (sfxs (list str))) -> str
+  (if (fx<= d 0)
+    (bytes-concat (xae-rev-append pfxs (cons leaf sfxs)))
+    (xae-t12-nest-ty-loop pfx (fx- d 1) leaf sfx (cons pfx pfxs) (cons sfx sfxs))))
