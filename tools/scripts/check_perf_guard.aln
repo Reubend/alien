@@ -1562,9 +1562,7 @@
       ((and (not (equal (get o "cpus") "")) (or (not (cpu-syntax-p (s/trim (get o "cpus")) 0)) (null (parse-cpu-list (get o "cpus")))))
        (progn (print (cat "check_perf_guard: --cpus " (get o "cpus") " must be a CPU list such as 4,6,8-11")) 2))
       ((or (same-file-p (get o "json-out") (get o "budgets")) (same-file-p (get o "json-out") (cat (get o "budgets") ".lock"))
-           (s/ends-with (get o "json-out") ".lock") (s/contains (sh/basename (get o "json-out")) ".ratchet.")
-           (and (not (equal (get o "json-out") ""))
-                (s/starts-with (canon-path (get o "json-out")) (cat (canon-path (get o "budgets")) "."))))
+           (s/ends-with (get o "json-out") ".lock") (s/contains (sh/basename (get o "json-out")) ".ratchet."))
        (progn (print "check_perf_guard: --json-out must not be a budgets file, a .lock file or a ratchet temp file") 2))
       ((nothing-selected-p o) (progn (print (cat "check_perf_guard: --only " (get o "only") " matches no workload")) 2))
       (t

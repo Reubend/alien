@@ -2,7 +2,8 @@
 ;;; bench/perf_guard/hot.aln -- Fixed stdlib hot-path workloads for the perf guard (tools/scripts/check_perf_guard.aln).
 ;;; Usage: hot <json|hpack|sha256> [outer] [inner]
 ;;; Each workload runs 2 warmup rounds plus `outer` measured rounds of `inner` iterations, verifies its result on every
-;;; round, and prints `RESULT <name> median_us=<us> min_us=<us> check=<n> verify=OK|FAIL`. The workloads are frozen:
+;;; round (and, at the default inner count, against a known check value), and prints
+;;; `RESULT <name> median_us=<us> min_us=<us> check=<n> verify=OK|FAIL`. The workloads are frozen:
 ;;; changing one changes its instruction budget, so edit them only together with bench/perf_guard/budgets.json.
 
 (import json :as j)
@@ -90,6 +91,11 @@
 (def- default-inner ((wk str)) -> i64
   (cond ((equal wk "json") 2000) ((equal wk "hpack") 3000) (t 200)))
 
+;; Known check value of workload wk at its default inner count (-1 when unknown): a miscompile that is wrong but
+;; self-consistent across rounds still fails verification instead of reading as an improvement.
+(def- expected-check ((wk str)) -> i64
+  (cond ((equal wk "json") 692000) ((equal wk "hpack") 27000) ((equal wk "sha256") 1035) (t -1)))
+
 ;; Times `outer` rounds, storing microseconds per round; returns the timings and whether every check agreed.
 (def- measure ((wk str) (i i64) (outer i64) (inner i64) (ts i64-vec) (want i64) (ok bool)) -> (values i64-vec bool) !io
   (if (fx>= i outer)
@@ -119,7 +125,9 @@
          (inner (if (fx> (len args) 3) (int (at args 3)) (default-inner wk)))
          (w1 (run-round wk inner))
          (w2 (run-round wk inner)))
-    (bind (ts ok) (measure wk 0 outer inner (i64-vec-make outer 0) w1 (and (fx>= w1 0) (fx= w1 w2)))
+    (bind (ts ok) (measure wk 0 outer inner (i64-vec-make outer 0) w1
+                           (and (fx>= w1 0) (fx= w1 w2)
+                                (or (not (fx= inner (default-inner wk))) (fx= w1 (expected-check wk)))))
       (let* ((sv (sort-vec ts 1 outer))
              (med (i64-vec-ref sv (fx/ outer 2)))
              (mn (i64-vec-ref sv 0)))
