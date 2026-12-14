@@ -1567,7 +1567,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Projects the immutable bindings for the guard and accepted body while keeping both continuations in tail position.
 [[nodiscard]] AlVal xa_mac_or_selected_arm(auto ok, auto bnds, auto hasg, auto guard, auto body, auto fallback) {
-  const auto test = al_if(al_truthy(hasg), [&]() { return al_list(al_sym("if"), ok, al_list(al_sym("let"), bnds, guard), nullptr); }, [&]() { return ok; });
+  const auto test = al_if(al_truthy(hasg), [&]() { return al_list(al_sym("and"), ok, al_list(al_sym("let"), bnds, guard)); }, [&]() { return ok; });
   return al_list(al_sym("if"), test, al_list(al_sym("let"), bnds, body), fallback);
 }
 
@@ -1607,22 +1607,38 @@ inline std::string al_string_downcase(std::string s) {
     const auto gp = xa_mac_gensym(gid);
     const auto oksym = al_head(gp);
     const auto gid1 = al_tail(gp);
-    const auto defvals = al_cons(al_sym("values"), xa_mac_mk_nils((xa_list_len(vsyms) + int64_t{1}), nullptr));
+    const auto nv = xa_list_len(vsyms);
+    const auto defvals = al_cons(al_sym("values"), xa_mac_mk_nils((nv + int64_t{1}), nullptr));
     const auto succvals = al_cons(al_sym("values"), al_cons(al_list(al_sym("quote"), true), vsyms));
     const auto mr = al_if(al_truthy(isadt), [&]() { return xa_mac_adt_sub_or_vals(al_reverse(disjs), vsym, succvals, stbl, gid1, defvals); }, [&]() { return xa_mac_or_vals_loop(al_reverse(disjs), vsym, allow_adt, succvals, stbl, gid1, defvals); });
     const auto slots = xa_mac_or_mv_slots(vsyms, al_tail(mr), nullptr, nullptr);
     const auto arm = xa_mac_or_selected_arm(oksym, al_nth(int64_t{1}, slots), hasg, guard, body, next_acc);
-    return al_cons(al_list(al_sym("mv-let"), al_cons(oksym, al_head(slots)), al_head(mr), arm), al_nth(int64_t{2}, slots));
+    const auto prod = al_list(
+      al_sym("__xa_uniq"),
+      nullptr,
+      al_head(mr),
+      nullptr,
+      al_list(al_sym("quote"), al_list(al_sym("__xa_mor"), al_sym("mv"), nv))
+    );
+    return al_cons(al_list(al_sym("mv-let"), al_cons(oksym, al_head(slots)), prod, arm), al_nth(int64_t{2}, slots));
   } else {
     const auto gp = xa_mac_gensym(gid);
     const auto pkgsym = al_head(gp);
     const auto gid1 = al_tail(gp);
+    const auto nv = xa_list_len(vsyms);
     const auto succpkg = al_cons(al_sym("__xa_b_vec"), al_cons(al_list(al_sym("quote"), true), vsyms));
     const auto mr = al_if(al_truthy(isadt), [&]() { return xa_mac_adt_sub_or_vals(al_reverse(disjs), vsym, succpkg, stbl, gid1, nullptr); }, [&]() { return xa_mac_or_vals_loop(al_reverse(disjs), vsym, allow_adt, succpkg, stbl, gid1, nullptr); });
     const auto bnds = xa_mac_vec_pack_bnds(vsyms, pkgsym, int64_t{1}, nullptr);
+    const auto prod = al_list(
+      al_sym("__xa_uniq"),
+      nullptr,
+      al_head(mr),
+      nullptr,
+      al_list(al_sym("quote"), al_list(al_sym("__xa_mor"), al_sym("vec"), nv))
+    );
     return al_cons(al_list(
       al_sym("let"),
-      al_list(al_list(pkgsym, al_head(mr))),
+      al_list(al_list(pkgsym, prod)),
       xa_mac_or_selected_arm(pkgsym, bnds, hasg, guard, body, next_acc)
     ), al_tail(mr));
   }

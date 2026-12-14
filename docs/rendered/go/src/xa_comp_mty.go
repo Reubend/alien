@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 148 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 154 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -179,6 +179,7 @@ func xaMtySpecP(q any) any {
 								"__xa_mdflt",
 								"__xa_mfld",
 								"__xa_mchk",
+								"__xa_mor",
 							)
 						},
 					)
@@ -211,14 +212,14 @@ func xaMtyMarkerSpec(args any) any {
 	}
 }
 
-// True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain or a field
-// default); the other markers wrap compiler reads the legacy pass leaves unknown.
+// True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain, a field
+// default, or an or-pattern binder cascade); the other markers wrap compiler reads the legacy pass leaves unknown.
 func xaMtyLegacyInnerP(args any) any {
 	spec := xaMtyMarkerSpec(args)
 	return alAnd(
 		pairp(spec),
 		func() any {
-			return xaStrIn(alStr(alHead(spec)), "__xa_mexh", "__xa_mdflt")
+			return xaStrIn(alStr(alHead(spec)), "__xa_mexh", "__xa_mdflt", "__xa_mor")
 		},
 	)
 }
@@ -2781,6 +2782,126 @@ func xaMtyEvalDflt(spec any, e any, env any, state any, dyn any) any {
 	}
 }
 
+// Extracts the `nv` binder slot types from one `or`-pattern disjunct result (`'mv` or `'vec`), or `'skip` on bottom.
+func xaMtyMorSlots(atyp any, mode any, nv any, subst any) any {
+	d := xaGtypDerefRaw(atyp, subst)
+	if alEqual(d, "__err__") {
+		return alSym("skip")
+	} else if alEq(mode, alSym("mv")) {
+		if (pairp(d) &&
+			alEqual(alHead(d), "values") &&
+			pairp(nth(1, d)) &&
+			alEqual(xaListLen(alTail(nth(1, d))), nv)) {
+			return alTail(nth(1, d))
+		} else {
+			return xaMtyNils(nv, nil)
+		}
+	} else if (pairp(d) &&
+		alEqual(alHead(d), "h") &&
+		alEqual(nth(1, d), "vec") &&
+		pairp(nth(2, d)) &&
+		alEqual(xaListLen(alTail(nth(2, d))), nv)) {
+		return alTail(nth(2, d))
+	} else if (pairp(d) &&
+		alEqual(alHead(d), "g") &&
+		alEqual(nth(1, d), "vec") &&
+		pairp(alTail(alTail(alTail(d)))) &&
+		pairp(nth(3, d)) &&
+		alEqual(xaListLen(alTail(nth(3, d))), nv)) {
+		return alTail(nth(3, d))
+	} else {
+		return xaMtyNils(nv, nil)
+	}
+}
+
+// Prepends each reachable (non-`"__err__"`) binder slot type onto its per-binder candidate list.
+func xaMtyMorAddCols(slots any, cols any, acc any) any {
+	if alEq(slots, alSym("skip")) {
+		return cols
+	} else if (cols == nil) {
+		return reverse(acc)
+	} else {
+		s := alHead(slots)
+		c := alHead(cols)
+		return xaMtyMorAddCols(
+			alTail(slots),
+			alTail(cols),
+			alCons(func() any { if alEqual(s, "__err__") { return c }; return alCons(s, c) }(), acc),
+		)
+	}
+}
+
+// True when `cur` is the unmatched failure fallback emitted by `xa-mac-or-bind-once`.
+func xaMtyMorFailP(cur any, mode any) any {
+	if alEq(mode, alSym("vec")) {
+		return (cur == nil)
+	} else {
+		return (pairp(cur) &&
+			symbolp(alHead(cur)) &&
+			alEqual(alStr(alHead(cur)), "values") &&
+			pairp(alTail(cur)) &&
+			(nth(1, cur) == nil))
+	}
+}
+
+// Walks the `if`-cascade of an `or`-pattern binder producer, collecting per-binder types from each reachable disjunct.
+func xaMtyMorLoop(cur any, mode any, nv any, env any, state any, dyn any, cols any) any {
+	if (pairp(cur) &&
+		symbolp(alHead(cur)) &&
+		alEqual(alStr(alHead(cur)), "if") &&
+		pairp(alTail(cur)) &&
+		pairp(alTail(alTail(cur))) &&
+		pairp(alTail(alTail(alTail(cur))))) {
+		tst := nth(1, cur)
+		arm := nth(2, cur)
+		rest := nth(3, cur)
+		dyn1 := alTail(xaMtySync(tst, env, state, dyn))
+		yes := xaGtypF64TestEnv(tst, true, env, state, alHead(dyn1))
+		no := xaGtypF64TestEnv(tst, nil, env, state, alHead(dyn1))
+		tenv := func() any { if alTruthy(yes) { return xaGtypIfThenEnv(tst, alTail(yes), state, dyn1) }; return nil }()
+		eenv := func() any { if alTruthy(no) { return xaGtypIfElseEnv(tst, alTail(no), state, dyn1) }; return nil }()
+		ar := func() any { if alTruthy(yes) { return xaMtySync(arm, tenv, state, dyn1) }; return nil }()
+		dyn2 := func() any { if alTruthy(yes) { return alTail(ar) }; return dyn1 }()
+		cols1 := func() any { if alTruthy(yes) { return xaMtyMorAddCols(xaMtyMorSlots(alHead(ar), mode, nv, alHead(dyn2)), cols, nil) }; return cols }()
+		if alTruthy(no) {
+			return xaMtyMorLoop(rest, mode, nv, eenv, state, dyn2, cols1)
+		} else {
+			return alCons(cols1, dyn2)
+		}
+	} else if alTruthy(xaMtyMorFailP(cur, mode)) {
+		return alCons(cols, dyn)
+	} else {
+		ar := xaMtySync(cur, env, state, dyn)
+		cols1 := xaMtyMorAddCols(xaMtyMorSlots(alHead(ar), mode, nv, alHead(alTail(ar))), cols, nil)
+		return alCons(cols1, alTail(ar))
+	}
+}
+
+// Joins per-binder candidate lists with exact closed-union fallback (`xa-mty-join-all`) so incompatible alternatives never wash to `any`.
+func xaMtyMorJoinCols(cols any, dyn any, acc any) any {
+	if (cols == nil) {
+		return alCons(reverse(acc), dyn)
+	} else {
+		col := alHead(cols)
+		if (col == nil) {
+			return xaMtyMorJoinCols(alTail(cols), dyn, alCons("__err__", acc))
+		} else {
+			jr := xaMtyJoinAll(reverse(col), nil, dyn)
+			return xaMtyMorJoinCols(alTail(cols), alTail(jr), alCons(alHead(jr), acc))
+		}
+	}
+}
+
+// Types an `(__xa_mor mode nv)` `or`-pattern binder cascade without `nil`-fallback poisoning or `any` erasure.
+func xaMtyEvalMor(spec any, e any, env any, state any, dyn any) any {
+	mode := nth(1, spec)
+	nv := nth(2, spec)
+	cr := xaMtyMorLoop(e, mode, nv, env, state, dyn, xaMtyNils(nv, nil))
+	jr := xaMtyMorJoinCols(alHead(cr), alTail(cr), nil)
+	res := func() any { if alEq(mode, alSym("mv")) { return []any{"values", alCons("bool", alHead(jr))} }; return []any{"?", []any{"g", "tuple", alCons("bool", alHead(jr))}} }()
+	return alCons(res, alTail(jr))
+}
+
 // Evaluates a Wave-T18 marker for the generic checker (dispatched from `xa-gtyp-eval-uniq` before any ADT field
 // marker): binder types come from the spec, never from the wrapped probe read.
 func xaMtyEval(spec any, args any, env any, kstk any, state any, dyn any) any {
@@ -2807,6 +2928,9 @@ func xaMtyEval(spec any, args any, env any, kstk any, state any, dyn any) any {
 		return xaGtypCont(alHead(bt), env, kstk, state, alTail(bt))
 	} else if alEqual(hd, "__xa_msrc") {
 		r := xaMtyMsrc(alTail(spec), env, state, dyn, nil)
+		return xaGtypCont(alHead(r), env, kstk, state, alTail(r))
+	} else if alEqual(hd, "__xa_mor") {
+		r := xaMtyEvalMor(spec, e, env, state, dyn)
 		return xaGtypCont(alHead(r), env, kstk, state, alTail(r))
 	} else if alEqual(hd, "__xa_mfld") {
 		r := xaMtySync(nth(1, spec), env, state, dyn)

@@ -2503,7 +2503,7 @@ def xa_gtyp_quoted_sym_tag(q):
     else:
         return None
 
-# Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+# Extracts `(var-name . is-vecref)` from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
 def xa_gtyp_slot0_var(e, env, state):
     if (pairp(e) and
         symbolp(head(e)) and
@@ -2519,7 +2519,7 @@ def xa_gtyp_slot0_var(e, env, state):
         symbolp(nth(1, e)) and
         (not (nth(1, e) is None)) and
         al_equal(nth(2, e), 0)):
-        return str(nth(1, e))
+        return cons(str(nth(1, e)), al_equal(xa_bi_name(str(head(e))), "vec-ref"))
     else:
         return None
 
@@ -2543,7 +2543,8 @@ def xa_gtyp_narrow_tuple_tag_ms(ms, tag, subst, acc):
         return xa_gtyp_narrow_tuple_tag_ms(tail(ms), tag, subst, (cons(head(ms), acc) if al_truthy(xa_gtyp_tuple_tag_may_p(head(ms), tag, subst)) else acc))
 
 # Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
-# or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
+# or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`. Only `vec-ref` narrows structs because `at` also
+# indexes lists and pairs that can carry a struct tag symbol at index 0.
 def xa_gtyp_narrow_struct_tag_env(c, mset, env, state, dyn):
     if (pairp(c) and
         symbolp(head(c)) and
@@ -2556,9 +2557,11 @@ def xa_gtyp_narrow_struct_tag_env(c, mset, env, state, dyn):
         b = nth(2, c)
         va = xa_gtyp_slot0_var(a, env, state)
         vb = (xa_gtyp_slot0_var(b, env, state) if (va is None) else None)
-        vn = (va if (not (va is None)) else vb)
+        vpr = (va if (not (va is None)) else vb)
+        vn = (head(vpr) if pairp(vpr) else None)
+        is_vr = (tail(vpr) if pairp(vpr) else None)
         qexpr = (b if (not (va is None)) else a)
-        stag = (None if (vn is None) else xa_gtyp_quoted_struct_tag(qexpr))
+        stag = (xa_gtyp_quoted_struct_tag(qexpr) if ((not (vn is None)) and al_truthy(is_vr)) else None)
         qsym = (None if ((vn is None) or (not (stag is None))) else xa_gtyp_quoted_sym_tag(qexpr))
         if ((vn is None) or ((stag is None) and (qsym is None)) or al_truthy(xa_sb_has_p(vn, mset))):
             return env

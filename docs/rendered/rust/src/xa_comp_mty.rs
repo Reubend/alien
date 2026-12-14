@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 148 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 154 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -29,7 +29,8 @@ pub fn xa_mty_spec_p(q: Val) -> Val {
                     "__xa_nn",
                     "__xa_mdflt",
                     "__xa_mfld",
-                    "__xa_mchk"
+                    "__xa_mchk",
+                    "__xa_mor"
                 )
             } else {
                 None
@@ -65,11 +66,15 @@ pub fn xa_mty_marker_spec(args: Val) -> Val {
     }
 }
 
-/// True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain or a field
-/// default); the other markers wrap compiler reads the legacy pass leaves unknown.
+/// True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain, a field
+/// default, or an or-pattern binder cascade); the other markers wrap compiler reads the legacy pass leaves unknown.
 pub fn xa_mty_legacy_inner_p(args: Val) -> Val {
     let spec = xa_mty_marker_spec(args);
-    (if pairp(spec) { xa_str_in(head(spec).to_string(), "__xa_mexh", "__xa_mdflt") } else { None })
+    if pairp(spec) {
+        xa_str_in(head(spec).to_string(), "__xa_mexh", "__xa_mdflt", "__xa_mor")
+    } else {
+        None
+    }
 }
 
 /// Explicit-stack flattening of a type into its members: `or`, `?` and the two-sided fold union `("u" init ret)` (whose
@@ -2477,6 +2482,129 @@ pub fn xa_mty_eval_dflt(spec: Val, e: Val, env: Val, state: Val, dyn_: Val) -> V
     }
 }
 
+/// Extracts the `nv` binder slot types from one `or`-pattern disjunct result (`'mv` or `'vec`), or `'skip` on bottom.
+pub fn xa_mty_mor_slots(atyp: Val, mode: Val, nv: Val, subst: Val) -> Val {
+    let d = xa_gtyp_deref_raw(atyp, subst);
+    if (d == "__err__") {
+        sym("skip")
+    } else if al_eq(mode, sym("mv")) {
+        if (pairp(d) && (head(d) == "values") && pairp(nth(1, d)) && (xa_list_len(tail(nth(1, d))) == nv)) {
+            tail(nth(1, d))
+        } else {
+            xa_mty_nils(nv, None)
+        }
+    } else if (pairp(d) &&
+        (head(d) == "h") &&
+        (nth(1, d) == "vec") &&
+        pairp(nth(2, d)) &&
+        (xa_list_len(tail(nth(2, d))) == nv)) {
+        tail(nth(2, d))
+    } else if (pairp(d) &&
+        (head(d) == "g") &&
+        (nth(1, d) == "vec") &&
+        pairp(tail(tail(tail(d)))) &&
+        pairp(nth(3, d)) &&
+        (xa_list_len(tail(nth(3, d))) == nv)) {
+        tail(nth(3, d))
+    } else {
+        xa_mty_nils(nv, None)
+    }
+}
+
+/// Prepends each reachable (non-`"__err__"`) binder slot type onto its per-binder candidate list.
+pub fn xa_mty_mor_add_cols(slots: Val, cols: Val, acc: Val) -> Val {
+    if al_eq(slots, sym("skip")) {
+        cols
+    } else if cols.is_none() {
+        reverse(acc)
+    } else {
+        let s = head(slots);
+        let c = head(cols);
+        xa_mty_mor_add_cols(tail(slots), tail(cols), cons((if (s == "__err__") { c } else { cons(s, c) }), acc))
+    }
+}
+
+/// True when `cur` is the unmatched failure fallback emitted by `xa-mac-or-bind-once`.
+pub fn xa_mty_mor_fail_p(cur: Val, mode: Val) -> Val {
+    if al_eq(mode, sym("vec")) {
+        cur.is_none()
+    } else {
+        (
+            pairp(cur) &&
+            (
+                symbolp(head(cur)) &&
+                ((head(cur).to_string() == "values") && (pairp(tail(cur)) && (nth(1, cur)).is_none()))
+            )
+        )
+    }
+}
+
+/// Walks the `if`-cascade of an `or`-pattern binder producer, collecting per-binder types from each reachable disjunct.
+pub fn xa_mty_mor_loop(cur: Val, mode: Val, nv: Val, env: Val, state: Val, dyn_: Val, cols: Val) -> Val {
+    if (pairp(cur) &&
+        symbolp(head(cur)) &&
+        (head(cur).to_string() == "if") &&
+        pairp(tail(cur)) &&
+        pairp(tail(tail(cur))) &&
+        pairp(tail(tail(tail(cur))))) {
+        let tst = nth(1, cur);
+        let arm = nth(2, cur);
+        let rest = nth(3, cur);
+        let dyn1 = tail(xa_mty_sync(tst, env, state, dyn_));
+        let yes = xa_gtyp_f64_test_env(tst, true, env, state, head(dyn1));
+        let no = xa_gtyp_f64_test_env(tst, None, env, state, head(dyn1));
+        let tenv = (if al_truthy(&(yes)) { xa_gtyp_if_then_env(tst, tail(yes), state, dyn1) } else { None });
+        let eenv = (if al_truthy(&(no)) { xa_gtyp_if_else_env(tst, tail(no), state, dyn1) } else { None });
+        let ar = (if al_truthy(&(yes)) { xa_mty_sync(arm, tenv, state, dyn1) } else { None });
+        let dyn2 = (if al_truthy(&(yes)) { tail(ar) } else { dyn1 });
+        let cols1 = if al_truthy(&(yes)) {
+            xa_mty_mor_add_cols(xa_mty_mor_slots(head(ar), mode, nv, head(dyn2)), cols, None)
+        } else {
+            cols
+        };
+        if al_truthy(&(no)) {
+            xa_mty_mor_loop(rest, mode, nv, eenv, state, dyn2, cols1)
+        } else {
+            cons(cols1, dyn2)
+        }
+    } else if al_truthy(&(xa_mty_mor_fail_p(cur, mode))) {
+        cons(cols, dyn_)
+    } else {
+        let ar = xa_mty_sync(cur, env, state, dyn_);
+        let cols1 = xa_mty_mor_add_cols(xa_mty_mor_slots(head(ar), mode, nv, head(tail(ar))), cols, None);
+        cons(cols1, tail(ar))
+    }
+}
+
+/// Joins per-binder candidate lists with exact closed-union fallback (`xa-mty-join-all`) so incompatible alternatives never wash to `any`.
+pub fn xa_mty_mor_join_cols(cols: Val, dyn_: Val, acc: Val) -> Val {
+    if cols.is_none() {
+        cons(reverse(acc), dyn_)
+    } else {
+        let col = head(cols);
+        if col.is_none() {
+            xa_mty_mor_join_cols(tail(cols), dyn_, cons("__err__", acc))
+        } else {
+            let jr = xa_mty_join_all(reverse(col), None, dyn_);
+            xa_mty_mor_join_cols(tail(cols), tail(jr), cons(head(jr), acc))
+        }
+    }
+}
+
+/// Types an `(__xa_mor mode nv)` `or`-pattern binder cascade without `nil`-fallback poisoning or `any` erasure.
+pub fn xa_mty_eval_mor(spec: Val, e: Val, env: Val, state: Val, dyn_: Val) -> Val {
+    let mode = nth(1, spec);
+    let nv = nth(2, spec);
+    let cr = xa_mty_mor_loop(e, mode, nv, env, state, dyn_, xa_mty_nils(nv, None));
+    let jr = xa_mty_mor_join_cols(head(cr), tail(cr), None);
+    let res = if al_eq(mode, sym("mv")) {
+        vec!["values", cons("bool", head(jr))]
+    } else {
+        vec!["?", vec!["g", "tuple", cons("bool", head(jr))]]
+    };
+    cons(res, tail(jr))
+}
+
 /// Evaluates a Wave-T18 marker for the generic checker (dispatched from `xa-gtyp-eval-uniq` before any ADT field
 /// marker): binder types come from the spec, never from the wrapped probe read.
 pub fn xa_mty_eval(spec: Val, args: Val, env: Val, kstk: Val, state: Val, dyn_: Val) -> Val {
@@ -2495,6 +2623,9 @@ pub fn xa_mty_eval(spec: Val, args: Val, env: Val, kstk: Val, state: Val, dyn_: 
         xa_gtyp_cont(head(bt), env, kstk, state, tail(bt))
     } else if (hd == "__xa_msrc") {
         let r = xa_mty_msrc(tail(spec), env, state, dyn_, None);
+        xa_gtyp_cont(head(r), env, kstk, state, tail(r))
+    } else if (hd == "__xa_mor") {
+        let r = xa_mty_eval_mor(spec, e, env, state, dyn_);
         xa_gtyp_cont(head(r), env, kstk, state, tail(r))
     } else if (hd == "__xa_mfld") {
         let r = xa_mty_sync(nth(1, spec), env, state, dyn_);

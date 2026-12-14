@@ -1,0 +1,85 @@
+;; regress: modes=o1,o2,gc64k,noa64
+;; Live regressions for: (1) deeply nested quoted lists and vectors on x86-64 and AArch64 without compiler stack
+;; overflow, (2) `--strict-types` `or`-pattern binder typing (<= 7 and > 7 vars), and (3) `(eq (at v 0) '__struct_...)`
+;; list/pair soundness vs valid `(eq (vec-ref v 0) '__struct_...)` struct narrowing.
+
+;; Builds `n` copies of `s` concatenated together using a tail-recursive doubling loop.
+(def- rep-str ((s str) (n i64) (acc str)) -> str
+  (if (fx<= n 0)
+    acc
+    (rep-str (cat s s) (fxshr n 1) (if (fx= (fxand n 1) 1) (cat acc s) acc))))
+
+;; Writes `src` to a unique temp file, runs `./build/alien` with `args`, unlinks the temp file, and returns `(rc . out)`.
+(def- run-alien ((tag str) (src str) (extra (list str))) -> (pair i64 str) (!io !fs !exec)
+  (let* ((p (cat "/tmp/alien_fe_dqss_" tag "_" (str (sys-time-ns)) ".aln"))
+         (_w (write-file p src))
+         (cmd (append (list "./build/alien" "--compiler" "./build/alien-compiler" "--no-macro-cache")
+                (append extra (list "--file" p))))
+         (r (sys-exec cmd ""))
+         (_u (sys-unlink p)))
+    (cons (car r) (cat (cadr r) (nth 2 r)))))
+
+;; True when compiling `src` with `--strict-types --check-only` fails with `needle`.
+(def- strict-rej-p ((tag str) (src str) (needle str)) -> bool (!io !fs !exec)
+  (let ((r (run-alien tag src (list "--strict-types" "--check-only"))))
+    (and (not (fx= (car r) 0)) (fx>= (string-find (cdr r) needle 0) 0))))
+
+;; True when compiling and running `src` with `--strict-types` succeeds and prints `want`.
+(def- strict-ok-p ((tag str) (src str) (want str)) -> bool (!io !fs !exec)
+  (let ((r (run-alien tag src (list "--strict-types" "--run" "main"))))
+    (and (fx= (car r) 0) (fx>= (string-find (cdr r) want 0) 0))))
+
+;; Compiles a deeply nested quoted literal `src` to an ELF for `target` at `opt` and confirms exit 0 (removes output).
+(def- build-deep-ok-p ((tag str) (src str) (opt str) (target str)) -> bool (!io !fs !exec)
+  (let* ((outp (cat "/tmp/alien_fe_dqss_bin_" tag "_" (str (sys-time-ns))))
+         (extra (if (equal target "") (list opt "--bin" outp) (list opt "--target" target "--bin" outp)))
+         (r (run-alien tag src extra))
+         (_u (sys-unlink outp)))
+    (fx= (car r) 0)))
+
+;; Entry point running all deep-quote and strict-soundness checks.
+(def main () -> (list bool) (!io !fs !exec)
+  (let* ((qlist40k (cat "(def main () '" (cat (rep-str "(" 40000 "") (cat "1" (cat (rep-str ")" 40000 "") ")")))))
+         (qvec40k (cat "(def main () '" (cat (rep-str "#(" 40000 "") (cat "1" (cat (rep-str ")" 40000 "") ")")))))
+         (same-or
+           (cat "(data Same (SA (x i64)) (SB (y i64)))\n"
+             "(def- f ((s Same)) -> i64 (match s ((or (SA v) (SB v)) (fx+ v 1))))\n"
+             "(def main () -> i64 (f (SA 10)))\n"))
+         (typed-nil-or-bad
+           (cat "(data Mix (MA (x i64)) (MB (s str)))\n"
+             "(def- f ((m (? Mix))) -> i64 (match m (nil 0) ((or (MA v) (MB v)) (fx+ v 1))))\n"
+             "(def main () -> i64 (f (MB \"oops\")))\n"))
+         (gen-adt-or-bad
+           (cat "(data (Either a b) (Left (v a)) (Right (v b)))\n"
+             "(def- f ((e (Either i64 str))) -> i64 (match e ((or (Left x) (Right x)) (fx+ x 1))))\n"
+             "(def main () -> i64 (f (Right \"oops\")))\n"))
+         (pair-or-bad
+           (cat "(def- f ((p (pair i64 str))) -> i64 (match p ((or (cons x _) (cons _ x)) (fx+ x 1)) (_ 0)))\n"
+             "(def main () -> i64 (f (cons 1 \"oops\")))\n"))
+         (raw-at0-bad
+           (cat "(struct RawPt (x i64) (y i64))\n"
+             "(def- f ((v (or RawPt (list sym)))) -> i64 (if (eq (at v 0) '__struct_rawpt) (rawpt-x v) 0))\n"
+             "(def main () -> i64 (f (list '__struct_rawpt)))\n"))
+         (pair-at0-bad
+           (cat "(struct BoxS (a i64) (b str))\n"
+             "(def- f ((v (or BoxS (pair sym i64)))) -> i64 (if (eq (at v 0) '__struct_boxs) (boxs-a v) 0))\n"
+             "(def main () -> i64 (f (cons '__struct_boxs 1)))\n"))
+         (vecref-ok
+           (cat "(struct BoxA (a i64) (s str))\n"
+             "(struct BoxB (b i64) (t str))\n"
+             "(def- f ((v (or BoxA BoxB))) -> i64 (if (eq (vec-ref v 0) '__struct_boxa) (boxa-a v) 0))\n"
+             "(def main () -> i64 (f (make-boxa 42 \"ok\")))\n")))
+    (list
+      (build-deep-ok-p "ql_o1" qlist40k "-O1" "")
+      (build-deep-ok-p "ql_o2" qlist40k "-O2" "")
+      (build-deep-ok-p "ql_a64" qlist40k "-O2" "aarch64-linux")
+      (build-deep-ok-p "qv_o1" qvec40k "-O1" "")
+      (build-deep-ok-p "qv_o2" qvec40k "-O2" "")
+      (build-deep-ok-p "qv_a64" qvec40k "-O2" "aarch64-linux")
+      (strict-ok-p "same_or" same-or "11")
+      (strict-rej-p "typed_nil_or" typed-nil-or-bad "got (or i64 str)")
+      (strict-rej-p "gen_adt_or" gen-adt-or-bad "got (or i64 str)")
+      (strict-rej-p "pair_or" pair-or-bad "got (or i64 str)")
+      (strict-rej-p "raw_at0" raw-at0-bad "expected struct:rawpt")
+      (strict-rej-p "pair_at0" pair-at0-bad "expected struct:boxs")
+      (strict-ok-p "vecref_ok" vecref-ok "42"))))

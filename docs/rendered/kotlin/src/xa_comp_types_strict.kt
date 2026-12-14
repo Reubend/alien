@@ -3122,7 +3122,7 @@ fun xaGtypQuotedSymTag(q: Any?): Any? {
     }
 }
 
-// Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+// Extracts `(var-name . is-vecref)` from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
 fun xaGtypSlot0Var(e: Any?, env: Any?, state: Any?): Any? {
     if (pairp(e) &&
         symbolp(e.first) &&
@@ -3135,7 +3135,7 @@ fun xaGtypSlot0Var(e: Any?, env: Any?, state: Any?): Any? {
         symbolp(nth(1L, e)) &&
         (nth(1L, e)) != null &&
         nth(2L, e) == 0L) {
-        return (nth(1L, e)).toString()
+        return Pair((nth(1L, e)).toString(), xaBiName(e.first.toString()) == "vec-ref")
     } else {
         return null
     }
@@ -3171,7 +3171,8 @@ fun xaGtypNarrowTupleTagMs(ms: Any?, tag: Any?, subst: Any?, acc: Any?): Any? {
 }
 
 // Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
-// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
+// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`. Only `vec-ref` narrows structs because `at` also
+// indexes lists and pairs that can carry a struct tag symbol at index 0.
 fun xaGtypNarrowStructTagEnv(c: Any?, mset: Any?, env: Any?, state: Any?, dyn: Any?): Any? {
     if (pairp(c) &&
         symbolp(c.first) &&
@@ -3184,9 +3185,11 @@ fun xaGtypNarrowStructTagEnv(c: Any?, mset: Any?, env: Any?, state: Any?, dyn: A
         val b = nth(2L, c)
         val va = xaGtypSlot0Var(a, env, state)
         val vb = if (va == null) xaGtypSlot0Var(b, env, state) else null
-        val vn = if (va != null) va else vb
+        val vpr = if (va != null) va else vb
+        val vn = if (pairp(vpr)) vpr.first else null
+        val isVr = if (pairp(vpr)) vpr.second else null
         val qexpr = if (va != null) b else a
-        val stag = if (vn == null) null else xaGtypQuotedStructTag(qexpr)
+        val stag = if (vn != null && isVr != null) xaGtypQuotedStructTag(qexpr) else null
         val qsym = if (vn == null || stag != null) null else xaGtypQuotedSymTag(qexpr)
         if (vn == null || (stag == null && qsym == null) || (xaSbHasP(vn, mset)) != null) {
             return env

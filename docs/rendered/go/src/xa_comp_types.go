@@ -283,7 +283,8 @@ func xaTypScalarPredTarget(name any) any {
 	}
 }
 
-// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test path.
+// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test
+// path, plus `(local . non-nil)` facts when an immutable nil-typed (or unresolved uv) local is tested for truthiness.
 func xaTypF64TestVars(stk any, env any, funs any, mset any, acc any) any {
 	if (stk == nil) {
 		return acc
@@ -315,7 +316,8 @@ func xaTypF64TestVars(stk any, env any, funs any, mset any, acc any) any {
 				((c0 == 110) || (c0 == 102) || (c0 == 105) || (c0 == 95))) {
 				isAl := alAnd((c0 == 95), func() any { return xaBiAliasP(hn) })
 				name := func() any { if alTruthy(isAl) { return xaBiName(hn) }; return hn }()
-				isnot := alEqual(name, "not")
+				isnot := (alEqual(name, "not") ||
+					((truth == nil) && alEqual(name, "null") && symbolp(alHead(args)) && (!(alHead(args) == nil))))
 				tgt := func() any { if symbolp(alHead(args)) { return xaTypScalarPredFact(name, truth) }; return nil }()
 				if (!(alTruthy(isnot) || alTruthy(tgt))) {
 					return xaTypF64TestVars(rem, env, funs, mset, acc)
@@ -336,6 +338,25 @@ func xaTypF64TestVars(stk any, env any, funs any, mset any, acc any) any {
 			} else {
 				return xaTypF64TestVars(rem, env, funs, mset, acc)
 			}
+		} else if (alTruthy(truth) && symbolp(test) && (!(test == nil)) && (!(env == nil))) {
+			vn := alStr(test)
+			hit := xaAvlGet(vn, env)
+			tp := func() any { if (hit == nil) { return nil }; return alTail(hit) }()
+			return xaTypF64TestVars(
+				rem,
+				env,
+				funs,
+				mset,
+				func() any {
+					if ((!(hit == nil)) &&
+						(alEqual(tp, "nil") || (pairp(tp) && alEqual(alHead(tp), "uv"))) &&
+						(xaSbHasP(vn, mset) == nil)) {
+						return alCons(alCons(vn, alSym("non-nil")), acc)
+					} else {
+						return acc
+					}
+				}(),
+			)
 		} else {
 			return xaTypF64TestVars(rem, env, funs, mset, acc)
 		}
@@ -414,19 +435,27 @@ func xaTypPredRefineNt(c any, tgt any) any {
 	}
 }
 
-// Refines immutable locals through `(local . proved-type)` facts and returns nil when one of them makes the
-// path unreachable.
+// Refines immutable locals through `(local . proved-type)` and `'non-nil` facts and returns nil when one of them makes
+// the path unreachable.
 func xaTypF64Refine(vars any, env any) any {
 	if (vars == nil) {
 		return alCons(true, env)
 	} else {
 		vn := alHead(alHead(vars))
 		tgt := alTail(alHead(vars))
-		nt := xaTypPredRefineFact(xaSbGetVal(vn, env), tgt)
-		if alEq(nt, alSym("dead")) {
-			return nil
+		if alEq(tgt, alSym("non-nil")) {
+			if alEqual(xaSbGetVal(vn, env), "nil") {
+				return nil
+			} else {
+				return xaTypF64Refine(alTail(vars), env)
+			}
 		} else {
-			return xaTypF64Refine(alTail(vars), xaAvlPut(vn, nt, env))
+			nt := xaTypPredRefineFact(xaSbGetVal(vn, env), tgt)
+			if alEq(nt, alSym("dead")) {
+				return nil
+			} else {
+				return xaTypF64Refine(alTail(vars), xaAvlPut(vn, nt, env))
+			}
 		}
 	}
 }
@@ -548,14 +577,27 @@ func xaTypEnvBindParams(params any, ptypes any, env any) any {
 	}
 }
 
-// Refines dynamic locals through held-`f64p` facts as `xa-gtyp-f64p-kind` classifies them, returning nil only when
-// one makes the path unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
+// Refines dynamic locals through held-`f64p` and `'non-nil` facts, returning nil only when one makes the path
+// unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
 func xaGtypF64Refine(vars any, env any, subst any) any {
 	if (vars == nil) {
 		return alCons(true, env)
 	} else {
 		vn := alHead(alHead(vars))
-		k := func() any { if alEqual(alTail(alHead(vars)), "f64") { return xaGtypF64pKind(xaSbGetVal(vn, alHead(env)), subst) }; return alSym("keep") }()
+		tgt := alTail(alHead(vars))
+		k := func() any {
+			if alEq(tgt, alSym("non-nil")) {
+				if alEqual(xaGtypDerefRaw(xaSbGetVal(vn, alHead(env)), subst), "nil") {
+					return alSym("dead")
+				} else {
+					return alSym("keep")
+				}
+			} else if alEqual(tgt, "f64") {
+				return xaGtypF64pKind(xaSbGetVal(vn, alHead(env)), subst)
+			} else {
+				return alSym("keep")
+			}
+		}()
 		if alEq(k, alSym("dead")) {
 			return nil
 		} else if alEq(k, alSym("f64")) {

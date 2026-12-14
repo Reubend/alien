@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 148 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 154 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_mty_spec_p/1, xa_mty_marker_spec/1, xa_mty_legacy_inner_p/1, xa_mty_members_loop/3, xa_mty_members/2, xa_mty_nom/1, xa_mty_var_classes/2, xa_mty_nom_classes/2, xa_mty_base_classes/2, xa_mty_nt_classes/2, xa_mty_nt_cls_loop/3, xa_mty_nt_base_str/1, xa_mty_nt_may_p/4, xa_mty_nt_test_all_p/1, xa_mty_nt_rt_member/2, xa_mty_rt_nom_p/3, xa_mty_rt_nom_loop/2, xa_mty_nt_member_p/2, xa_mty_classes/2, xa_mty_atoms/4, xa_mty_has_any_p/1, xa_mty_pfx_p/2, xa_mty_ty_term/2, xa_mty_sub_p/3, xa_mty_holes_p/3, xa_mty_claim_p/2, xa_mty_exact_loop/2, xa_mty_field_types/2, xa_mty_exact_p/3, xa_mty_vecp_cls_p/1, xa_mty_vec_sym_p/3, xa_mty_hdr_mems_p/3, xa_mty_hdr_cls_p/2, xa_mty_hdr_kind/2, xa_mty_nom_may_p/4, xa_mty_str_may_p/4, xa_mty_recs_disjoint_p/3, xa_mty_lacks_req_p/2, xa_mty_sing_clash_p/3, xa_mty_tm_may_p/4, xa_mty_tm_covers_p/5, xa_mty_tms_may_p/4, xa_mty_tms_covers_p/5, xa_mty_ty_info/2, xa_mty_pat_rec_disjoint_p/4, xa_mty_omits_req_p/2, xa_mty_pat_key_clash_p/3, xa_mty_err/2, xa_mty_raw_disp/1, xa_mty_fmt/2, xa_mty_lit_may_p/2, xa_mty_sums_may_p/4, xa_mty_sum_may_p/4, xa_mty_sums_covers_p/4, xa_mty_sum_covers_p/4, xa_mty_sub_ok_p/3, xa_mty_ty_covers_all_p/3, xa_mty_covers_atoms_p/5, xa_mty_rec_fields_ok_p/3, xa_mty_all_listed_p/2, xa_mty_rec_covers_p/5, xa_mty_uncovered/5, xa_mty_any_may_p/4, xa_mty_atom_disp/3, xa_mty_chk_admissible/5, xa_mty_adm_loop/8, xa_mty_adm_bad_p/6, xa_mty_tms_forge_p/4, xa_mty_tm_forge_p/4, xa_mty_rec_fld_bad_p/3, xa_mty_rec_fld_loop/3, xa_mty_key_type/3, xa_mty_type_adm_bad_p/3, xa_mty_atoms_adm_bad_p/6, xa_mty_adm_hint/3, xa_mty_nt_tms_may_p/4, xa_mty_chk_nom_adm/6, xa_mty_nom_nt_hit/4, xa_mty_rec_nt_atom/4, xa_mty_nom_nt_atom/4, xa_mty_nom_forge_p/4, xa_mty_forge_p/5, xa_mty_payload_p/3, xa_mty_vars_payload_p/2, xa_mty_raw_struct_p/2, xa_mty_rigid_p/1, xa_mty_vec_forge_bad_p/4, xa_mty_vars_bad_p/6, xa_mty_flds_bad_p/4, xa_mty_vec_slots/3, xa_mty_rep_n/3, xa_mty_het_slots/4, xa_mty_slots_ok_p/3, xa_mty_slot_ok_p/3, xa_mty_rec_members/2, xa_mty_chk_rec_single/3, xa_mty_chk_rec_arm/7, xa_mty_chk_rec_opt_only/3, xa_mty_chk_reach/8, xa_mty_info_missing/2, xa_mty_gradual_any_p/2, xa_mty_chk_exhaust/6, xa_mty_arm_loop/8, xa_mty_analyze/4, xa_mty_nt_over_nom/3, xa_mty_nt_over_loop/3, xa_mty_chk_nom_member/3, xa_mty_tag_var_info/2, xa_mty_chk_legacy_unk_nom/6, xa_mty_chk_legacy_and/4, xa_mty_chk_legacy_case_arms/5, xa_mty_chk_legacy_case/5, xa_mty_cx/2, xa_mty_res_idx/5, xa_mty_join_all/3, xa_mty_join_raw/3, xa_mty_join_fold/3, xa_mty_join_lossy_p/3, xa_mty_all_same_p/3, xa_mty_loose_p/2, xa_mty_open_or_inf_p/3, xa_mty_clip/5, xa_mty_clip_unk_eval/3, xa_mty_clip_unk_cont/3, xa_mty_chk_widen/3, xa_mty_same_adt_p/3, xa_mty_residual/3, xa_mty_chk_adm_at/3, xa_mty_chk_var_at/3, xa_mty_binder_type/4, xa_mty_open_adt/2, xa_mty_no_eff_params_p/1, xa_mty_nils/2, xa_mty_member_field/4, xa_mty_open_field/3, xa_mty_may_map_p/2, xa_mty_cls_map_p/1, xa_mty_unk_field/2, xa_mty_tp_field/3, xa_mty_nt_field/2, xa_mty_field_cands/7, xa_mty_filter_rec/5, xa_mty_field_type/6, xa_mty_nonnil/2, xa_mty_sync/4, xa_mty_msrc/5, xa_mty_eval_dflt/5, xa_mty_eval/6]).
+-export([xa_mty_spec_p/1, xa_mty_marker_spec/1, xa_mty_legacy_inner_p/1, xa_mty_members_loop/3, xa_mty_members/2, xa_mty_nom/1, xa_mty_var_classes/2, xa_mty_nom_classes/2, xa_mty_base_classes/2, xa_mty_nt_classes/2, xa_mty_nt_cls_loop/3, xa_mty_nt_base_str/1, xa_mty_nt_may_p/4, xa_mty_nt_test_all_p/1, xa_mty_nt_rt_member/2, xa_mty_rt_nom_p/3, xa_mty_rt_nom_loop/2, xa_mty_nt_member_p/2, xa_mty_classes/2, xa_mty_atoms/4, xa_mty_has_any_p/1, xa_mty_pfx_p/2, xa_mty_ty_term/2, xa_mty_sub_p/3, xa_mty_holes_p/3, xa_mty_claim_p/2, xa_mty_exact_loop/2, xa_mty_field_types/2, xa_mty_exact_p/3, xa_mty_vecp_cls_p/1, xa_mty_vec_sym_p/3, xa_mty_hdr_mems_p/3, xa_mty_hdr_cls_p/2, xa_mty_hdr_kind/2, xa_mty_nom_may_p/4, xa_mty_str_may_p/4, xa_mty_recs_disjoint_p/3, xa_mty_lacks_req_p/2, xa_mty_sing_clash_p/3, xa_mty_tm_may_p/4, xa_mty_tm_covers_p/5, xa_mty_tms_may_p/4, xa_mty_tms_covers_p/5, xa_mty_ty_info/2, xa_mty_pat_rec_disjoint_p/4, xa_mty_omits_req_p/2, xa_mty_pat_key_clash_p/3, xa_mty_err/2, xa_mty_raw_disp/1, xa_mty_fmt/2, xa_mty_lit_may_p/2, xa_mty_sums_may_p/4, xa_mty_sum_may_p/4, xa_mty_sums_covers_p/4, xa_mty_sum_covers_p/4, xa_mty_sub_ok_p/3, xa_mty_ty_covers_all_p/3, xa_mty_covers_atoms_p/5, xa_mty_rec_fields_ok_p/3, xa_mty_all_listed_p/2, xa_mty_rec_covers_p/5, xa_mty_uncovered/5, xa_mty_any_may_p/4, xa_mty_atom_disp/3, xa_mty_chk_admissible/5, xa_mty_adm_loop/8, xa_mty_adm_bad_p/6, xa_mty_tms_forge_p/4, xa_mty_tm_forge_p/4, xa_mty_rec_fld_bad_p/3, xa_mty_rec_fld_loop/3, xa_mty_key_type/3, xa_mty_type_adm_bad_p/3, xa_mty_atoms_adm_bad_p/6, xa_mty_adm_hint/3, xa_mty_nt_tms_may_p/4, xa_mty_chk_nom_adm/6, xa_mty_nom_nt_hit/4, xa_mty_rec_nt_atom/4, xa_mty_nom_nt_atom/4, xa_mty_nom_forge_p/4, xa_mty_forge_p/5, xa_mty_payload_p/3, xa_mty_vars_payload_p/2, xa_mty_raw_struct_p/2, xa_mty_rigid_p/1, xa_mty_vec_forge_bad_p/4, xa_mty_vars_bad_p/6, xa_mty_flds_bad_p/4, xa_mty_vec_slots/3, xa_mty_rep_n/3, xa_mty_het_slots/4, xa_mty_slots_ok_p/3, xa_mty_slot_ok_p/3, xa_mty_rec_members/2, xa_mty_chk_rec_single/3, xa_mty_chk_rec_arm/7, xa_mty_chk_rec_opt_only/3, xa_mty_chk_reach/8, xa_mty_info_missing/2, xa_mty_gradual_any_p/2, xa_mty_chk_exhaust/6, xa_mty_arm_loop/8, xa_mty_analyze/4, xa_mty_nt_over_nom/3, xa_mty_nt_over_loop/3, xa_mty_chk_nom_member/3, xa_mty_tag_var_info/2, xa_mty_chk_legacy_unk_nom/6, xa_mty_chk_legacy_and/4, xa_mty_chk_legacy_case_arms/5, xa_mty_chk_legacy_case/5, xa_mty_cx/2, xa_mty_res_idx/5, xa_mty_join_all/3, xa_mty_join_raw/3, xa_mty_join_fold/3, xa_mty_join_lossy_p/3, xa_mty_all_same_p/3, xa_mty_loose_p/2, xa_mty_open_or_inf_p/3, xa_mty_clip/5, xa_mty_clip_unk_eval/3, xa_mty_clip_unk_cont/3, xa_mty_chk_widen/3, xa_mty_same_adt_p/3, xa_mty_residual/3, xa_mty_chk_adm_at/3, xa_mty_chk_var_at/3, xa_mty_binder_type/4, xa_mty_open_adt/2, xa_mty_no_eff_params_p/1, xa_mty_nils/2, xa_mty_member_field/4, xa_mty_open_field/3, xa_mty_may_map_p/2, xa_mty_cls_map_p/1, xa_mty_unk_field/2, xa_mty_tp_field/3, xa_mty_nt_field/2, xa_mty_field_cands/7, xa_mty_filter_rec/5, xa_mty_field_type/6, xa_mty_nonnil/2, xa_mty_sync/4, xa_mty_msrc/5, xa_mty_eval_dflt/5, xa_mty_mor_slots/4, xa_mty_mor_add_cols/3, xa_mty_mor_fail_p/2, xa_mty_mor_loop/7, xa_mty_mor_join_cols/3, xa_mty_eval_mor/5, xa_mty_eval/6]).
 
 %% Marker spec heads the checker types itself.
 xa_mty_spec_p(Q) ->
@@ -19,7 +19,8 @@ xa_mty_spec_p(Q) ->
                                 "__xa_nn",
                                 "__xa_mdflt",
                                 "__xa_mfld",
-                                "__xa_mchk"
+                                "__xa_mchk",
+                                "__xa_mor"
                             );
                         false -> nil
                     end;
@@ -49,13 +50,13 @@ xa_mty_marker_spec(Args) ->
         false -> nil
     end.
 
-%% True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain or a field
-%% default); the other markers wrap compiler reads the legacy pass leaves unknown.
+%% True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain, a field
+%% default, or an or-pattern binder cascade); the other markers wrap compiler reads the legacy pass leaves unknown.
 xa_mty_legacy_inner_p(Args) ->
     Spec = xa_mty_marker_spec(Args),
     case (is_list(Spec) andalso Spec =/= []) of
         true ->
-            xa_str_in(al_str(al_car(Spec)), "__xa_mexh", "__xa_mdflt");
+            xa_str_in(al_str(al_car(Spec)), "__xa_mexh", "__xa_mdflt", "__xa_mor");
         false -> nil
     end.
 
@@ -2713,6 +2714,141 @@ xa_mty_eval_dflt(Spec, E, Env, State, Dyn) ->
         end
     end.
 
+%% Extracts the `nv` binder slot types from one `or`-pattern disjunct result (`'mv` or `'vec`), or `'skip` on bottom.
+xa_mty_mor_slots(Atyp, Mode, Nv, Subst) ->
+    D = xa_gtyp_deref_raw(Atyp, Subst),
+    case (D =:= "__err__") of
+        true -> skip;
+        false -> case (Mode =:= mv) of
+            true -> case ((is_list(D) andalso D =/= []) andalso
+                (al_car(D) =:= "values") andalso
+                al_pairp(al_nth(1, D)) andalso
+                (xa_list_len(al_cdr(al_nth(1, D))) =:= Nv)) of
+                true -> al_cdr(al_nth(1, D));
+                false -> xa_mty_nils(Nv, nil)
+            end;
+            false -> case ((is_list(D) andalso D =/= []) andalso
+                (al_car(D) =:= "h") andalso
+                (al_nth(1, D) =:= "vec") andalso
+                al_pairp(al_nth(2, D)) andalso
+                (xa_list_len(al_cdr(al_nth(2, D))) =:= Nv)) of
+                true -> al_cdr(al_nth(2, D));
+                false -> case ((is_list(D) andalso D =/= []) andalso
+                    (al_car(D) =:= "g") andalso
+                    (al_nth(1, D) =:= "vec") andalso
+                    al_pairp(al_cdr(al_cdr(al_cdr(D)))) andalso
+                    al_pairp(al_nth(3, D)) andalso
+                    (xa_list_len(al_cdr(al_nth(3, D))) =:= Nv)) of
+                    true -> al_cdr(al_nth(3, D));
+                    false -> xa_mty_nils(Nv, nil)
+                end
+            end
+        end
+    end.
+
+%% Prepends each reachable (non-`"__err__"`) binder slot type onto its per-binder candidate list.
+xa_mty_mor_add_cols(Slots, Cols, Acc) ->
+    case (Slots =:= skip) of
+        true -> Cols;
+        false -> case (Cols =:= nil orelse Cols =:= []) of
+            true -> lists:reverse(Acc);
+            false -> S = al_car(Slots),
+            C = al_car(Cols),
+            xa_mty_mor_add_cols(
+                al_cdr(Slots),
+                al_cdr(Cols),
+                al_cons(case (S =:= "__err__") of
+                    true -> C;
+                    false -> al_cons(S, C)
+                end, Acc)
+            )
+        end
+    end.
+
+%% True when `cur` is the unmatched failure fallback emitted by `xa-mac-or-bind-once`.
+xa_mty_mor_fail_p(Cur, Mode) ->
+    case (Mode =:= vec) of
+        true -> (Cur =:= nil orelse Cur =:= []);
+        false ->
+            ((is_list(Cur) andalso Cur =/= []) andalso
+                is_atom(al_car(Cur)) andalso
+                (al_str(al_car(Cur)) =:= "values") andalso
+                al_pairp(al_cdr(Cur)) andalso
+                al_null(al_nth(1, Cur)))
+    end.
+
+%% Walks the `if`-cascade of an `or`-pattern binder producer, collecting per-binder types from each reachable disjunct.
+xa_mty_mor_loop(Cur, Mode, Nv, Env, State, Dyn, Cols) ->
+    case ((is_list(Cur) andalso Cur =/= []) andalso
+        is_atom(al_car(Cur)) andalso
+        (al_str(al_car(Cur)) =:= "if") andalso
+        al_pairp(al_cdr(Cur)) andalso
+        al_pairp(al_cdr(al_cdr(Cur))) andalso
+        al_pairp(al_cdr(al_cdr(al_cdr(Cur))))) of
+        true -> Tst = al_nth(1, Cur),
+        Arm = al_nth(2, Cur),
+        Rest = al_nth(3, Cur),
+        Dyn1 = al_cdr(xa_mty_sync(Tst, Env, State, Dyn)),
+        Yes = xa_gtyp_f64_test_env(Tst, true, Env, State, al_car(Dyn1)),
+        No = xa_gtyp_f64_test_env(Tst, nil, Env, State, al_car(Dyn1)),
+        Tenv = case al_truthy(Yes) of
+            true -> xa_gtyp_if_then_env(Tst, al_cdr(Yes), State, Dyn1);
+            false -> nil
+        end,
+        Eenv = case al_truthy(No) of
+            true -> xa_gtyp_if_else_env(Tst, al_cdr(No), State, Dyn1);
+            false -> nil
+        end,
+        Ar = case al_truthy(Yes) of
+            true -> xa_mty_sync(Arm, Tenv, State, Dyn1);
+            false -> nil
+        end,
+        Dyn2 = case al_truthy(Yes) of
+            true -> al_cdr(Ar);
+            false -> Dyn1
+        end,
+        Cols1 = case al_truthy(Yes) of
+            true -> xa_mty_mor_add_cols(xa_mty_mor_slots(al_car(Ar), Mode, Nv, al_car(Dyn2)), Cols, nil);
+            false -> Cols
+        end,
+        case al_truthy(No) of
+            true -> xa_mty_mor_loop(Rest, Mode, Nv, Eenv, State, Dyn2, Cols1);
+            false -> al_cons(Cols1, Dyn2)
+        end;
+        false -> case al_truthy(xa_mty_mor_fail_p(Cur, Mode)) of
+            true -> al_cons(Cols, Dyn);
+            false -> Ar_1 = xa_mty_sync(Cur, Env, State, Dyn),
+            Cols1_1 = xa_mty_mor_add_cols(xa_mty_mor_slots(al_car(Ar_1), Mode, Nv, al_car(al_cdr(Ar_1))), Cols, nil),
+            al_cons(Cols1_1, al_cdr(Ar_1))
+        end
+    end.
+
+%% Joins per-binder candidate lists with exact closed-union fallback (`xa-mty-join-all`) so incompatible alternatives never wash to `any`.
+xa_mty_mor_join_cols(Cols, Dyn, Acc) ->
+    case (Cols =:= nil orelse Cols =:= []) of
+        true -> al_cons(lists:reverse(Acc), Dyn);
+        false ->
+            Col = al_car(Cols),
+            case (Col =:= nil orelse Col =:= []) of
+                true -> xa_mty_mor_join_cols(al_cdr(Cols), Dyn, al_cons("__err__", Acc));
+                false ->
+                    Jr = xa_mty_join_all(lists:reverse(Col), nil, Dyn),
+                    xa_mty_mor_join_cols(al_cdr(Cols), al_cdr(Jr), al_cons(al_car(Jr), Acc))
+            end
+    end.
+
+%% Types an `(__xa_mor mode nv)` `or`-pattern binder cascade without `nil`-fallback poisoning or `any` erasure.
+xa_mty_eval_mor(Spec, E, Env, State, Dyn) ->
+    Mode = al_nth(1, Spec),
+    Nv = al_nth(2, Spec),
+    Cr = xa_mty_mor_loop(E, Mode, Nv, Env, State, Dyn, xa_mty_nils(Nv, nil)),
+    Jr = xa_mty_mor_join_cols(al_car(Cr), al_cdr(Cr), nil),
+    Res = case (Mode =:= mv) of
+        true -> ["values", al_cons("bool", al_car(Jr))];
+        false -> ["?", ["g", "tuple", al_cons("bool", al_car(Jr))]]
+    end,
+    al_cons(Res, al_cdr(Jr)).
+
 %% Evaluates a Wave-T18 marker for the generic checker (dispatched from `xa-gtyp-eval-uniq` before any ADT field
 %% marker): binder types come from the spec, never from the wrapped probe read.
 xa_mty_eval(Spec, Args, Env, Kstk, State, Dyn) ->
@@ -2738,26 +2874,30 @@ xa_mty_eval(Spec, Args, Env, Kstk, State, Dyn) ->
                 false -> case (Hd =:= "__xa_msrc") of
                     true -> R_2 = xa_mty_msrc(al_cdr(Spec), Env, State, Dyn, nil),
                     xa_gtyp_cont(al_car(R_2), Env, Kstk, State, al_cdr(R_2));
-                    false -> case (Hd =:= "__xa_mfld") of
-                        true -> R_3 = xa_mty_sync(al_nth(1, Spec), Env, State, Dyn),
-                        Ft = xa_mty_field_type(
-                            al_car(R_3),
-                            al_nth(2, Spec),
-                            al_nth(3, Spec),
-                            al_nth(4, Spec),
-                            xa_nth_safe(5, Spec),
-                            xa_mty_cx(State, al_cdr(R_3))
-                        ),
-                        xa_gtyp_cont(al_car(Ft), Env, Kstk, State, al_cdr(Ft));
-                        false -> case (Hd =:= "__xa_mdflt") of
-                            true -> R_4 = xa_mty_eval_dflt(Spec, E, Env, State, Dyn),
-                            xa_gtyp_cont(al_car(R_4), Env, Kstk, State, al_cdr(R_4));
-                            false -> case (Hd =:= "__xa_mchk") of
-                                true -> R_5 = xa_mty_sync(al_nth(1, Spec), Env, State, Dyn),
-                                xa_gtyp_cont("bool", Env, Kstk, State, al_cdr(R_5));
-                                false -> R_6 = xa_mty_sync(al_nth(1, Spec), Env, State, Dyn),
-                                _A = xa_mty_analyze(al_car(R_6), al_nth(2, Spec), al_nth(3, Spec), xa_mty_cx(State, al_cdr(R_6))),
-                                xa_gtyp_eval(E, Env, Kstk, State, al_cdr(R_6))
+                    false -> case (Hd =:= "__xa_mor") of
+                        true -> R_3 = xa_mty_eval_mor(Spec, E, Env, State, Dyn),
+                        xa_gtyp_cont(al_car(R_3), Env, Kstk, State, al_cdr(R_3));
+                        false -> case (Hd =:= "__xa_mfld") of
+                            true -> R_4 = xa_mty_sync(al_nth(1, Spec), Env, State, Dyn),
+                            Ft = xa_mty_field_type(
+                                al_car(R_4),
+                                al_nth(2, Spec),
+                                al_nth(3, Spec),
+                                al_nth(4, Spec),
+                                xa_nth_safe(5, Spec),
+                                xa_mty_cx(State, al_cdr(R_4))
+                            ),
+                            xa_gtyp_cont(al_car(Ft), Env, Kstk, State, al_cdr(Ft));
+                            false -> case (Hd =:= "__xa_mdflt") of
+                                true -> R_5 = xa_mty_eval_dflt(Spec, E, Env, State, Dyn),
+                                xa_gtyp_cont(al_car(R_5), Env, Kstk, State, al_cdr(R_5));
+                                false -> case (Hd =:= "__xa_mchk") of
+                                    true -> R_6 = xa_mty_sync(al_nth(1, Spec), Env, State, Dyn),
+                                    xa_gtyp_cont("bool", Env, Kstk, State, al_cdr(R_6));
+                                    false -> R_7 = xa_mty_sync(al_nth(1, Spec), Env, State, Dyn),
+                                    _A = xa_mty_analyze(al_car(R_7), al_nth(2, Spec), al_nth(3, Spec), xa_mty_cx(State, al_cdr(R_7))),
+                                    xa_gtyp_eval(E, Env, Kstk, State, al_cdr(R_7))
+                                end
                             end
                         end
                     end

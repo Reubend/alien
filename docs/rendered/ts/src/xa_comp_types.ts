@@ -173,7 +173,10 @@ export function xaTypScalarPredTarget(name: unknown): unknown {
   }
 }
 
-/** Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test path. */
+/**
+ * Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test
+ * path, plus `(local . non-nil)` facts when an immutable nil-typed (or unresolved uv) local is tested for truthiness.
+ */
 export function xaTypF64TestVars(stk: unknown, env: unknown, funs: unknown, mset: unknown, acc: unknown): unknown {
   if ((stk === null)) {
     return acc;
@@ -199,7 +202,13 @@ export function xaTypF64TestVars(stk: unknown, env: unknown, funs: unknown, mset
         ((c0 === 110n) || (c0 === 102n) || (c0 === 105n) || (c0 === 95n)))) {
         const isAl = ((c0 === 95n) ? xaBiAliasP(hn) : null);
         const name = (al_truthy(isAl) ? xaBiName(hn) : hn);
-        const isnot = al_equal(name, "not");
+        const isnot = (
+          al_equal(name, "not") ||
+          (
+            al_bool((truth === null)) &&
+            (al_equal(name, "null") && (symbolp(head(args)) && al_bool((!(head(args) === null)))))
+          )
+        );
         const tgt = (symbolp(head(args)) ? xaTypScalarPredFact(name, truth) : null);
         if ((!(al_truthy(isnot) || al_truthy(tgt)))) {
           return xaTypF64TestVars(rem, env, funs, mset, acc);
@@ -218,6 +227,17 @@ export function xaTypF64TestVars(stk: unknown, env: unknown, funs: unknown, mset
       } else {
         return xaTypF64TestVars(rem, env, funs, mset, acc);
       }
+    } else if ((al_truthy(truth) && symbolp(test) && (!(test === null)) && (!(env === null)))) {
+      const vn = al_str(test);
+      const hit = xaAvlGet(vn, env);
+      const tp = ((hit === null) ? null : tail(hit));
+      return xaTypF64TestVars(rem, env, funs, mset, (
+        ((!(hit === null)) &&
+          (al_equal(tp, "nil") || (pairp(tp) && al_equal(head(tp), "uv"))) &&
+          (xaSbHasP(vn, mset) === null))
+          ? cons(cons(vn, sym("non-nil")), acc)
+          : acc
+      ));
     } else {
       return xaTypF64TestVars(rem, env, funs, mset, acc);
     }
@@ -301,8 +321,8 @@ export function xaTypPredRefineNt(c: unknown, tgt: unknown): unknown {
 }
 
 /**
- * Refines immutable locals through `(local . proved-type)` facts and returns nil when one of them makes the
- * path unreachable.
+ * Refines immutable locals through `(local . proved-type)` and `'non-nil` facts and returns nil when one of them makes
+ * the path unreachable.
  */
 export function xaTypF64Refine(vars: unknown, env: unknown): unknown {
   if ((vars === null)) {
@@ -310,11 +330,19 @@ export function xaTypF64Refine(vars: unknown, env: unknown): unknown {
   } else {
     const vn = head(head(vars));
     const tgt = tail(head(vars));
-    const nt = xaTypPredRefineFact(xaSbGetVal(vn, env), tgt);
-    if (al_eq(nt, sym("dead"))) {
-      return null;
+    if (al_eq(tgt, sym("non-nil"))) {
+      if (al_equal(xaSbGetVal(vn, env), "nil")) {
+        return null;
+      } else {
+        return xaTypF64Refine(tail(vars), env);
+      }
     } else {
-      return xaTypF64Refine(tail(vars), xaAvlPut(vn, nt, env));
+      const nt = xaTypPredRefineFact(xaSbGetVal(vn, env), tgt);
+      if (al_eq(nt, sym("dead"))) {
+        return null;
+      } else {
+        return xaTypF64Refine(tail(vars), xaAvlPut(vn, nt, env));
+      }
     }
   }
 }
@@ -430,19 +458,16 @@ export function xaTypEnvBindParams(params: unknown, ptypes: unknown, env: unknow
 }
 
 /**
- * Refines dynamic locals through held-`f64p` facts as `xa-gtyp-f64p-kind` classifies them, returning nil only when
- * one makes the path unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
+ * Refines dynamic locals through held-`f64p` and `'non-nil` facts, returning nil only when one makes the path
+ * unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
  */
 export function xaGtypF64Refine(vars: unknown, env: unknown, subst: unknown): unknown {
   if ((vars === null)) {
     return cons(true, env);
   } else {
     const vn = head(head(vars));
-    const k = (
-      al_equal(tail(head(vars)), "f64")
-        ? xaGtypF64pKind(xaSbGetVal(vn, head(env)), subst)
-        : sym("keep")
-    );
+    const tgt = tail(head(vars));
+    const k = (al_eq(tgt, sym("non-nil")) ? (al_equal(xaGtypDerefRaw(xaSbGetVal(vn, head(env)), subst), "nil") ? sym("dead") : sym("keep")) : (al_equal(tgt, "f64") ? xaGtypF64pKind(xaSbGetVal(vn, head(env)), subst) : sym("keep")));
     if (al_eq(k, sym("dead"))) {
       return null;
     } else if (al_eq(k, sym("f64"))) {

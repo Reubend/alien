@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 148 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 154 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -50,7 +50,8 @@ def xa_mty_spec_p(q):
                     "__xa_nn",
                     "__xa_mdflt",
                     "__xa_mfld",
-                    "__xa_mchk"
+                    "__xa_mchk",
+                    "__xa_mor"
                 )
                 if (not (head(q) is None))
                 else None
@@ -82,11 +83,11 @@ def xa_mty_marker_spec(args):
     else:
         return None
 
-# True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain or a field
-# default); the other markers wrap compiler reads the legacy pass leaves unknown.
+# True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain, a field
+# default, or an or-pattern binder cascade); the other markers wrap compiler reads the legacy pass leaves unknown.
 def xa_mty_legacy_inner_p(args):
     spec = xa_mty_marker_spec(args)
-    return (xa_str_in(str(head(spec)), "__xa_mexh", "__xa_mdflt") if pairp(spec) else None)
+    return (xa_str_in(str(head(spec)), "__xa_mexh", "__xa_mdflt", "__xa_mor") if pairp(spec) else None)
 
 # Explicit-stack flattening of a type into its members: `or`, `?` and the two-sided fold union `("u" init ret)` (whose
 # value is either side) are spread, `?` adds `"nil"`; `any` is nil.
@@ -2151,6 +2152,118 @@ def xa_mty_eval_dflt(spec, e, env, state, dyn):
     else:
         return xa_mty_err(xa_mty_cx(state, tail(dr)), ("record pattern default for " + (str(nth(2, spec)) + (" expected " + (xa_mty_fmt(exp, xa_mty_cx(state, tail(dr))) + (", got " + xa_mty_fmt(head(dr), xa_mty_cx(state, tail(dr)))))))))
 
+# Extracts the `nv` binder slot types from one `or`-pattern disjunct result (`'mv` or `'vec`), or `'skip` on bottom.
+def xa_mty_mor_slots(atyp, mode, nv, subst):
+    d = xa_gtyp_deref_raw(atyp, subst)
+    if al_equal(d, "__err__"):
+        return sym("skip")
+    elif al_eq(mode, sym("mv")):
+        if (pairp(d) and
+            al_equal(head(d), "values") and
+            pairp(nth(1, d)) and
+            al_equal(xa_list_len(tail(nth(1, d))), nv)):
+            return tail(nth(1, d))
+        else:
+            return xa_mty_nils(nv, None)
+    elif (pairp(d) and
+        al_equal(head(d), "h") and
+        al_equal(nth(1, d), "vec") and
+        pairp(nth(2, d)) and
+        al_equal(xa_list_len(tail(nth(2, d))), nv)):
+        return tail(nth(2, d))
+    elif (pairp(d) and
+        al_equal(head(d), "g") and
+        al_equal(nth(1, d), "vec") and
+        pairp(tail(tail(tail(d)))) and
+        pairp(nth(3, d)) and
+        al_equal(xa_list_len(tail(nth(3, d))), nv)):
+        return tail(nth(3, d))
+    else:
+        return xa_mty_nils(nv, None)
+
+# Prepends each reachable (non-`"__err__"`) binder slot type onto its per-binder candidate list.
+def xa_mty_mor_add_cols(slots, cols, acc):
+    if al_eq(slots, sym("skip")):
+        return cols
+    elif (cols is None):
+        return reverse(acc)
+    else:
+        s = head(slots)
+        c = head(cols)
+        return xa_mty_mor_add_cols(tail(slots), tail(cols), cons((c if al_equal(s, "__err__") else cons(s, c)), acc))
+
+# True when `cur` is the unmatched failure fallback emitted by `xa-mac-or-bind-once`.
+def xa_mty_mor_fail_p(cur, mode):
+    if al_eq(mode, sym("vec")):
+        return al_bool((cur is None))
+    else:
+        return (
+            pairp(cur) and
+            (
+                symbolp(head(cur)) and
+                (al_equal(str(head(cur)), "values") and (pairp(tail(cur)) and al_bool((nth(1, cur) is None))))
+            )
+        )
+
+# Walks the `if`-cascade of an `or`-pattern binder producer, collecting per-binder types from each reachable disjunct.
+def xa_mty_mor_loop(cur, mode, nv, env, state, dyn, cols):
+    if (pairp(cur) and
+        symbolp(head(cur)) and
+        al_equal(str(head(cur)), "if") and
+        pairp(tail(cur)) and
+        pairp(tail(tail(cur))) and
+        pairp(tail(tail(tail(cur))))):
+        tst = nth(1, cur)
+        arm = nth(2, cur)
+        rest = nth(3, cur)
+        dyn1 = tail(xa_mty_sync(tst, env, state, dyn))
+        yes = xa_gtyp_f64_test_env(tst, True, env, state, head(dyn1))
+        no = xa_gtyp_f64_test_env(tst, None, env, state, head(dyn1))
+        tenv = (xa_gtyp_if_then_env(tst, tail(yes), state, dyn1) if al_truthy(yes) else None)
+        eenv = (xa_gtyp_if_else_env(tst, tail(no), state, dyn1) if al_truthy(no) else None)
+        ar = (xa_mty_sync(arm, tenv, state, dyn1) if al_truthy(yes) else None)
+        dyn2 = (tail(ar) if al_truthy(yes) else dyn1)
+        cols1 = (
+            xa_mty_mor_add_cols(xa_mty_mor_slots(head(ar), mode, nv, head(dyn2)), cols, None)
+            if al_truthy(yes)
+            else cols
+        )
+        if al_truthy(no):
+            return xa_mty_mor_loop(rest, mode, nv, eenv, state, dyn2, cols1)
+        else:
+            return cons(cols1, dyn2)
+    elif al_truthy(xa_mty_mor_fail_p(cur, mode)):
+        return cons(cols, dyn)
+    else:
+        ar = xa_mty_sync(cur, env, state, dyn)
+        cols1 = xa_mty_mor_add_cols(xa_mty_mor_slots(head(ar), mode, nv, head(tail(ar))), cols, None)
+        return cons(cols1, tail(ar))
+
+# Joins per-binder candidate lists with exact closed-union fallback (`xa-mty-join-all`) so incompatible alternatives never wash to `any`.
+def xa_mty_mor_join_cols(cols, dyn, acc):
+    if (cols is None):
+        return cons(reverse(acc), dyn)
+    else:
+        col = head(cols)
+        if (col is None):
+            return xa_mty_mor_join_cols(tail(cols), dyn, cons("__err__", acc))
+        else:
+            jr = xa_mty_join_all(reverse(col), None, dyn)
+            return xa_mty_mor_join_cols(tail(cols), tail(jr), cons(head(jr), acc))
+
+# Types an `(__xa_mor mode nv)` `or`-pattern binder cascade without `nil`-fallback poisoning or `any` erasure.
+def xa_mty_eval_mor(spec, e, env, state, dyn):
+    mode = nth(1, spec)
+    nv = nth(2, spec)
+    cr = xa_mty_mor_loop(e, mode, nv, env, state, dyn, xa_mty_nils(nv, None))
+    jr = xa_mty_mor_join_cols(head(cr), tail(cr), None)
+    res = (
+        ["values", cons("bool", head(jr))]
+        if al_eq(mode, sym("mv"))
+        else ["?", ["g", "tuple", cons("bool", head(jr))]]
+    )
+    return cons(res, tail(jr))
+
 # Evaluates a Wave-T18 marker for the generic checker (dispatched from `xa-gtyp-eval-uniq` before any ADT field
 # marker): binder types come from the spec, never from the wrapped probe read.
 def xa_mty_eval(spec, args, env, kstk, state, dyn):
@@ -2169,6 +2282,9 @@ def xa_mty_eval(spec, args, env, kstk, state, dyn):
         return xa_gtyp_cont(head(bt), env, kstk, state, tail(bt))
     elif al_equal(hd, "__xa_msrc"):
         r = xa_mty_msrc(tail(spec), env, state, dyn, None)
+        return xa_gtyp_cont(head(r), env, kstk, state, tail(r))
+    elif al_equal(hd, "__xa_mor"):
+        r = xa_mty_eval_mor(spec, e, env, state, dyn)
         return xa_gtyp_cont(head(r), env, kstk, state, tail(r))
     elif al_equal(hd, "__xa_mfld"):
         r = xa_mty_sync(nth(1, spec), env, state, dyn)

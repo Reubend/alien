@@ -3969,7 +3969,7 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+/// Extracts `(var-name . is-vecref)` from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
 [[nodiscard]] AlVal xa_gtyp_slot0_var(auto e, auto env, auto state) {
   if (al_is_pair(e) &&
     al_is_sym(al_head(e)) &&
@@ -3986,7 +3986,7 @@ inline std::string al_string_downcase(std::string s) {
     al_is_sym(al_nth(int64_t{1}, e)) &&
     (!(al_is_null(al_nth(int64_t{1}, e)))) &&
     al_equal(al_nth(int64_t{2}, e), int64_t{0})) {
-    return al_str(al_nth(int64_t{1}, e));
+    return al_cons(al_str(al_nth(int64_t{1}, e)), al_equal(xa_bi_name(al_str(al_head(e))), "vec-ref"));
   } else {
     return nullptr;
   }
@@ -4025,7 +4025,8 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
-/// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
+/// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`. Only `vec-ref` narrows structs because `at` also
+/// indexes lists and pairs that can carry a struct tag symbol at index 0.
 [[nodiscard]] AlVal xa_gtyp_narrow_struct_tag_env(auto c, auto mset, auto env, auto state, auto dyn) {
   if (al_is_pair(c) &&
     al_is_sym(al_head(c)) &&
@@ -4043,9 +4044,11 @@ inline std::string al_string_downcase(std::string s) {
     const auto b = al_nth(int64_t{2}, c);
     const auto va = xa_gtyp_slot0_var(a, env, state);
     const auto vb = al_if(al_is_null(va), [&]() { return xa_gtyp_slot0_var(b, env, state); }, [&]() { return nullptr; });
-    const auto vn = al_if((!al_is_null(va)), [&]() { return va; }, [&]() { return vb; });
+    const auto vpr = al_if((!al_is_null(va)), [&]() { return va; }, [&]() { return vb; });
+    const auto vn = al_if(al_is_pair(vpr), [&]() { return al_head(vpr); }, [&]() { return nullptr; });
+    const auto is_vr = al_if(al_is_pair(vpr), [&]() { return al_tail(vpr); }, [&]() { return nullptr; });
     const auto qexpr = al_if((!al_is_null(va)), [&]() { return b; }, [&]() { return a; });
-    const auto stag = al_if(al_is_null(vn), [&]() { return nullptr; }, [&]() { return xa_gtyp_quoted_struct_tag(qexpr); });
+    const auto stag = al_if(((!al_is_null(vn)) && al_truthy(is_vr)), [&]() { return xa_gtyp_quoted_struct_tag(qexpr); }, [&]() { return nullptr; });
     const auto qsym = al_if((al_is_null(vn) || (!al_is_null(stag))), [&]() { return nullptr; }, [&]() { return xa_gtyp_quoted_sym_tag(qexpr); });
     if (al_is_null(vn) ||
       (al_is_null(stag) && al_is_null(qsym)) ||

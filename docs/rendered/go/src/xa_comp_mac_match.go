@@ -1191,7 +1191,7 @@ func xaMacOrMvSlots(vars any, gid any, slots any, bnds any) any {
 
 // Projects the immutable bindings for the guard and accepted body while keeping both continuations in tail position.
 func xaMacOrSelectedArm(ok any, bnds any, hasg any, guard any, body any, fallback any) any {
-	test := func() any { if alTruthy(hasg) { return []any{alSym("if"), ok, []any{alSym("let"), bnds, guard}, nil} }; return ok }()
+	test := func() any { if alTruthy(hasg) { return []any{alSym("and"), ok, []any{alSym("let"), bnds, guard}} }; return ok }()
 	return []any{alSym("if"), test, []any{alSym("let"), bnds, body}, fallback}
 }
 
@@ -1221,22 +1221,38 @@ func xaMacOrBindOnce(disjs any, vsym any, allowAdt any, vnames any, hasg any, gu
 		gp := xaMacGensym(gid)
 		oksym := alHead(gp)
 		gid1 := alTail(gp)
-		defvals := alCons(alSym("values"), xaMacMkNils((xaListLen(vsyms) + 1), nil))
+		nv := xaListLen(vsyms)
+		defvals := alCons(alSym("values"), xaMacMkNils((nv + 1), nil))
 		succvals := alCons(alSym("values"), alCons([]any{alSym("quote"), true}, vsyms))
 		mr := func() any { if alTruthy(isadt) { return xaMacAdtSubOrVals(reverse(disjs), vsym, succvals, stbl, gid1, defvals) }; return xaMacOrValsLoop(reverse(disjs), vsym, allowAdt, succvals, stbl, gid1, defvals) }()
 		slots := xaMacOrMvSlots(vsyms, alTail(mr), nil, nil)
 		arm := xaMacOrSelectedArm(oksym, nth(1, slots), hasg, guard, body, nextAcc)
-		return alCons([]any{alSym("mv-let"), alCons(oksym, alHead(slots)), alHead(mr), arm}, nth(2, slots))
+		prod := []any{
+			alSym("__xa_uniq"),
+			nil,
+			alHead(mr),
+			nil,
+			[]any{alSym("quote"), []any{alSym("__xa_mor"), alSym("mv"), nv}},
+		}
+		return alCons([]any{alSym("mv-let"), alCons(oksym, alHead(slots)), prod, arm}, nth(2, slots))
 	} else {
 		gp := xaMacGensym(gid)
 		pkgsym := alHead(gp)
 		gid1 := alTail(gp)
+		nv := xaListLen(vsyms)
 		succpkg := alCons(alSym("__xa_b_vec"), alCons([]any{alSym("quote"), true}, vsyms))
 		mr := func() any { if alTruthy(isadt) { return xaMacAdtSubOrVals(reverse(disjs), vsym, succpkg, stbl, gid1, nil) }; return xaMacOrValsLoop(reverse(disjs), vsym, allowAdt, succpkg, stbl, gid1, nil) }()
 		bnds := xaMacVecPackBnds(vsyms, pkgsym, 1, nil)
+		prod := []any{
+			alSym("__xa_uniq"),
+			nil,
+			alHead(mr),
+			nil,
+			[]any{alSym("quote"), []any{alSym("__xa_mor"), alSym("vec"), nv}},
+		}
 		return alCons([]any{
 			alSym("let"),
-			[]any{[]any{pkgsym, alHead(mr)}},
+			[]any{[]any{pkgsym, prod}},
 			xaMacOrSelectedArm(pkgsym, bnds, hasg, guard, body, nextAcc),
 		}, alTail(mr))
 	}

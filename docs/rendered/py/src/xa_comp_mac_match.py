@@ -861,7 +861,7 @@ def xa_mac_or_mv_slots(vars, gid, slots, bnds):
 
 # Projects the immutable bindings for the guard and accepted body while keeping both continuations in tail position.
 def xa_mac_or_selected_arm(ok, bnds, hasg, guard, body, fallback):
-    test = ([sym("if"), ok, [sym("let"), bnds, guard], None] if al_truthy(hasg) else ok)
+    test = ([sym("and"), ok, [sym("let"), bnds, guard]] if al_truthy(hasg) else ok)
     return [sym("if"), test, [sym("let"), bnds, body], fallback]
 
 # Compiles a variable-bearing `or`-pattern without duplicating the arm body (`mv-let` for <= 7 vars, packed vec above).
@@ -881,7 +881,8 @@ def xa_mac_or_bind_once(disjs, vsym, allow_adt, vnames, hasg, guard, body, next_
         gp = xa_mac_gensym(gid)
         oksym = head(gp)
         gid1 = tail(gp)
-        defvals = cons(sym("values"), xa_mac_mk_nils((xa_list_len(vsyms) + 1), None))
+        nv = xa_list_len(vsyms)
+        defvals = cons(sym("values"), xa_mac_mk_nils((nv + 1), None))
         succvals = cons(sym("values"), cons([sym("quote"), True], vsyms))
         mr = (
             xa_mac_adt_sub_or_vals(reverse(disjs), vsym, succvals, stbl, gid1, defvals)
@@ -890,11 +891,13 @@ def xa_mac_or_bind_once(disjs, vsym, allow_adt, vnames, hasg, guard, body, next_
         )
         slots = xa_mac_or_mv_slots(vsyms, tail(mr), None, None)
         arm = xa_mac_or_selected_arm(oksym, nth(1, slots), hasg, guard, body, next_acc)
-        return cons([sym("mv-let"), cons(oksym, head(slots)), head(mr), arm], nth(2, slots))
+        prod = [sym("__xa_uniq"), None, head(mr), None, [sym("quote"), [sym("__xa_mor"), sym("mv"), nv]]]
+        return cons([sym("mv-let"), cons(oksym, head(slots)), prod, arm], nth(2, slots))
     else:
         gp = xa_mac_gensym(gid)
         pkgsym = head(gp)
         gid1 = tail(gp)
+        nv = xa_list_len(vsyms)
         succpkg = cons(sym("__xa_b_vec"), cons([sym("quote"), True], vsyms))
         mr = (
             xa_mac_adt_sub_or_vals(reverse(disjs), vsym, succpkg, stbl, gid1, None)
@@ -902,12 +905,9 @@ def xa_mac_or_bind_once(disjs, vsym, allow_adt, vnames, hasg, guard, body, next_
             else xa_mac_or_vals_loop(reverse(disjs), vsym, allow_adt, succpkg, stbl, gid1, None)
         )
         bnds = xa_mac_vec_pack_bnds(vsyms, pkgsym, 1, None)
+        prod = [sym("__xa_uniq"), None, head(mr), None, [sym("quote"), [sym("__xa_mor"), sym("vec"), nv]]]
         return cons(
-            [
-                sym("let"),
-                [[pkgsym, head(mr)]],
-                xa_mac_or_selected_arm(pkgsym, bnds, hasg, guard, body, next_acc)
-            ],
+            [sym("let"), [[pkgsym, prod]], xa_mac_or_selected_arm(pkgsym, bnds, hasg, guard, body, next_acc)],
             tail(mr)
         )
 

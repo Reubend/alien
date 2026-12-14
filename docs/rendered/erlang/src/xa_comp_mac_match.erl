@@ -1048,7 +1048,7 @@ xa_mac_or_mv_slots(Vars, Gid, Slots, Bnds) ->
 %% Projects the immutable bindings for the guard and accepted body while keeping both continuations in tail position.
 xa_mac_or_selected_arm(Ok, Bnds, Hasg, Guard, Body, Fallback) ->
     Test = case al_truthy(Hasg) of
-        true -> ['if', Ok, ['let', Bnds, Guard], nil];
+        true -> ['and', Ok, ['let', Bnds, Guard]];
         false -> Ok
     end,
     ['if', Test, ['let', Bnds, Body], Fallback].
@@ -1090,7 +1090,8 @@ end, Gid1);
             true -> Gp = xa_mac_gensym(Gid),
             Oksym = al_car(Gp),
             Gid1_1 = al_cdr(Gp),
-            Defvals = al_cons(values, xa_mac_mk_nils((xa_list_len(Vsyms) + 1), nil)),
+            Nv = xa_list_len(Vsyms),
+            Defvals = al_cons(values, xa_mac_mk_nils((Nv + 1), nil)),
             Succvals = [values | al_cons([quote, true], Vsyms)],
             Mr = case al_truthy(Isadt) of
                 true -> xa_mac_adt_sub_or_vals(lists:reverse(Disjs), Vsym, Succvals, Stbl, Gid1_1, Defvals);
@@ -1098,17 +1099,20 @@ end, Gid1);
             end,
             Slots = xa_mac_or_mv_slots(Vsyms, al_cdr(Mr), nil, nil),
             Arm = xa_mac_or_selected_arm(Oksym, al_nth(1, Slots), Hasg, Guard, Body, NextAcc),
-            al_cons(['mv-let', al_cons(Oksym, al_car(Slots)), al_car(Mr), Arm], al_nth(2, Slots));
+            Prod = ['__xa_uniq', nil, al_car(Mr), nil, [quote, ['__xa_mor', mv, Nv]]],
+            al_cons(['mv-let', al_cons(Oksym, al_car(Slots)), Prod, Arm], al_nth(2, Slots));
             false -> Gp_1 = xa_mac_gensym(Gid),
             Pkgsym = al_car(Gp_1),
             Gid1_2 = al_cdr(Gp_1),
+            Nv_1 = xa_list_len(Vsyms),
             Succpkg = ['__xa_b_vec' | al_cons([quote, true], Vsyms)],
             Mr_1 = case al_truthy(Isadt) of
                 true -> xa_mac_adt_sub_or_vals(lists:reverse(Disjs), Vsym, Succpkg, Stbl, Gid1_2, nil);
                 false -> xa_mac_or_vals_loop(lists:reverse(Disjs), Vsym, AllowAdt, Succpkg, Stbl, Gid1_2, nil)
             end,
             Bnds = xa_mac_vec_pack_bnds(Vsyms, Pkgsym, 1, nil),
-            al_cons(['let', [[Pkgsym, al_car(Mr_1)]], xa_mac_or_selected_arm(Pkgsym, Bnds, Hasg, Guard, Body, NextAcc)], al_cdr(Mr_1))
+            Prod_1 = ['__xa_uniq', nil, al_car(Mr_1), nil, [quote, ['__xa_mor', vec, Nv_1]]],
+            al_cons(['let', [[Pkgsym, Prod_1]], xa_mac_or_selected_arm(Pkgsym, Bnds, Hasg, Guard, Body, NextAcc)], al_cdr(Mr_1))
         end
     end.
 

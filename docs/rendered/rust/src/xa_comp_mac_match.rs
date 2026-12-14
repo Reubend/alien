@@ -1006,7 +1006,7 @@ pub fn xa_mac_or_mv_slots(vars: Val, gid: Val, slots: Val, bnds: Val) -> Val {
 
 /// Projects the immutable bindings for the guard and accepted body while keeping both continuations in tail position.
 pub fn xa_mac_or_selected_arm(ok: Val, bnds: Val, hasg: Val, guard: Val, body: Val, fallback: Val) -> Val {
-    let test = (if al_truthy(&(hasg)) { vec![sym("if"), ok, vec![sym("let"), bnds, guard], None] } else { ok });
+    let test = (if al_truthy(&(hasg)) { vec![sym("and"), ok, vec![sym("let"), bnds, guard]] } else { ok });
     vec![sym("if"), test, vec![sym("let"), bnds, body], fallback]
 }
 
@@ -1031,7 +1031,8 @@ pub fn xa_mac_or_bind_once(disjs: Val, vsym: Val, allow_adt: Val, vnames: Val, h
         let gp = xa_mac_gensym(gid);
         let oksym = head(gp);
         let gid1 = tail(gp);
-        let defvals = cons(sym("values"), xa_mac_mk_nils((xa_list_len(vsyms) + 1), None));
+        let nv = xa_list_len(vsyms);
+        let defvals = cons(sym("values"), xa_mac_mk_nils((nv + 1), None));
         let succvals = cons(sym("values"), cons(vec![sym("quote"), true], vsyms));
         let mr = if al_truthy(&(isadt)) {
             xa_mac_adt_sub_or_vals(reverse(disjs), vsym, succvals, stbl, gid1, defvals)
@@ -1040,11 +1041,19 @@ pub fn xa_mac_or_bind_once(disjs: Val, vsym: Val, allow_adt: Val, vnames: Val, h
         };
         let slots = xa_mac_or_mv_slots(vsyms, tail(mr), None, None);
         let arm = xa_mac_or_selected_arm(oksym, nth(1, slots), hasg, guard, body, next_acc);
-        cons(vec![sym("mv-let"), cons(oksym, head(slots)), head(mr), arm], nth(2, slots))
+        let prod = vec![
+            sym("__xa_uniq"),
+            None,
+            head(mr),
+            None,
+            vec![sym("quote"), vec![sym("__xa_mor"), sym("mv"), nv]]
+        ];
+        cons(vec![sym("mv-let"), cons(oksym, head(slots)), prod, arm], nth(2, slots))
     } else {
         let gp = xa_mac_gensym(gid);
         let pkgsym = head(gp);
         let gid1 = tail(gp);
+        let nv = xa_list_len(vsyms);
         let succpkg = cons(sym("__xa_b_vec"), cons(vec![sym("quote"), true], vsyms));
         let mr = if al_truthy(&(isadt)) {
             xa_mac_adt_sub_or_vals(reverse(disjs), vsym, succpkg, stbl, gid1, None)
@@ -1052,10 +1061,17 @@ pub fn xa_mac_or_bind_once(disjs: Val, vsym: Val, allow_adt: Val, vnames: Val, h
             xa_mac_or_vals_loop(reverse(disjs), vsym, allow_adt, succpkg, stbl, gid1, None)
         };
         let bnds = xa_mac_vec_pack_bnds(vsyms, pkgsym, 1, None);
+        let prod = vec![
+            sym("__xa_uniq"),
+            None,
+            head(mr),
+            None,
+            vec![sym("quote"), vec![sym("__xa_mor"), sym("vec"), nv]]
+        ];
         cons(
             vec![
                 sym("let"),
-                vec![vec![pkgsym, head(mr)]],
+                vec![vec![pkgsym, prod]],
                 xa_mac_or_selected_arm(pkgsym, bnds, hasg, guard, body, next_acc)
             ],
             tail(mr)

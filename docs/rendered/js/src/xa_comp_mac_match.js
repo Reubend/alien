@@ -1037,7 +1037,7 @@ function xaMacOrMvSlots(vars, gid, slots, bnds) {
 
 /** Projects the immutable bindings for the guard and accepted body while keeping both continuations in tail position. */
 function xaMacOrSelectedArm(ok, bnds, hasg, guard, body, fallback) {
-  const test = (al_truthy(hasg) ? [sym("if"), ok, [sym("let"), bnds, guard], null] : ok);
+  const test = (al_truthy(hasg) ? [sym("and"), ok, [sym("let"), bnds, guard]] : ok);
   return [sym("if"), test, [sym("let"), bnds, body], fallback];
 }
 
@@ -1058,7 +1058,8 @@ function xaMacOrBindOnce(disjs, vsym, allowAdt, vnames, hasg, guard, body, nextA
     const gp = xaMacGensym(gid);
     const oksym = head(gp);
     const gid1 = tail(gp);
-    const defvals = cons(sym("values"), xaMacMkNils((xaListLen(vsyms) + 1n), null));
+    const nv = xaListLen(vsyms);
+    const defvals = cons(sym("values"), xaMacMkNils((nv + 1n), null));
     const succvals = cons(sym("values"), cons([sym("quote"), true], vsyms));
     const mr = (
       al_truthy(isadt)
@@ -1067,11 +1068,13 @@ function xaMacOrBindOnce(disjs, vsym, allowAdt, vnames, hasg, guard, body, nextA
     );
     const slots = xaMacOrMvSlots(vsyms, tail(mr), null, null);
     const arm = xaMacOrSelectedArm(oksym, nth(1n, slots), hasg, guard, body, nextAcc);
-    return cons([sym("mv-let"), cons(oksym, head(slots)), head(mr), arm], nth(2n, slots));
+    const prod = [sym("__xa_uniq"), null, head(mr), null, [sym("quote"), [sym("__xa_mor"), sym("mv"), nv]]];
+    return cons([sym("mv-let"), cons(oksym, head(slots)), prod, arm], nth(2n, slots));
   } else {
     const gp = xaMacGensym(gid);
     const pkgsym = head(gp);
     const gid1 = tail(gp);
+    const nv = xaListLen(vsyms);
     const succpkg = cons(sym("__xa_b_vec"), cons([sym("quote"), true], vsyms));
     const mr = (
       al_truthy(isadt)
@@ -1079,8 +1082,9 @@ function xaMacOrBindOnce(disjs, vsym, allowAdt, vnames, hasg, guard, body, nextA
         : xaMacOrValsLoop(reverse(disjs), vsym, allowAdt, succpkg, stbl, gid1, null)
     );
     const bnds = xaMacVecPackBnds(vsyms, pkgsym, 1n, null);
+    const prod = [sym("__xa_uniq"), null, head(mr), null, [sym("quote"), [sym("__xa_mor"), sym("vec"), nv]]];
     return cons(
-      [sym("let"), [[pkgsym, head(mr)]], xaMacOrSelectedArm(pkgsym, bnds, hasg, guard, body, nextAcc)],
+      [sym("let"), [[pkgsym, prod]], xaMacOrSelectedArm(pkgsym, bnds, hasg, guard, body, nextAcc)],
       tail(mr)
     );
   }

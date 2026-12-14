@@ -3176,7 +3176,7 @@ func xaGtypQuotedSymTag(q any) any {
 	}
 }
 
-// Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+// Extracts `(var-name . is-vecref)` from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
 func xaGtypSlot0Var(e any, env any, state any) any {
 	if (pairp(e) &&
 		symbolp(alHead(e)) &&
@@ -3193,7 +3193,7 @@ func xaGtypSlot0Var(e any, env any, state any) any {
 		symbolp(nth(1, e)) &&
 		(!(nth(1, e) == nil)) &&
 		alEqual(nth(2, e), 0)) {
-		return alStr(nth(1, e))
+		return alCons(alStr(nth(1, e)), alEqual(xaBiName(alStr(alHead(e))), "vec-ref"))
 	} else {
 		return nil
 	}
@@ -3229,7 +3229,8 @@ func xaGtypNarrowTupleTagMs(ms any, tag any, subst any, acc any) any {
 }
 
 // Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
-// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
+// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`. Only `vec-ref` narrows structs because `at` also
+// indexes lists and pairs that can carry a struct tag symbol at index 0.
 func xaGtypNarrowStructTagEnv(c any, mset any, env any, state any, dyn any) any {
 	if (pairp(c) &&
 		symbolp(alHead(c)) &&
@@ -3242,9 +3243,11 @@ func xaGtypNarrowStructTagEnv(c any, mset any, env any, state any, dyn any) any 
 		b := nth(2, c)
 		va := xaGtypSlot0Var(a, env, state)
 		vb := func() any { if (va == nil) { return xaGtypSlot0Var(b, env, state) }; return nil }()
-		vn := func() any { if (!(va == nil)) { return va }; return vb }()
+		vpr := func() any { if (!(va == nil)) { return va }; return vb }()
+		vn := func() any { if pairp(vpr) { return alHead(vpr) }; return nil }()
+		isVr := func() any { if pairp(vpr) { return alTail(vpr) }; return nil }()
 		qexpr := func() any { if (!(va == nil)) { return b }; return a }()
-		stag := func() any { if (vn == nil) { return nil }; return xaGtypQuotedStructTag(qexpr) }()
+		stag := func() any { if ((!(vn == nil)) && alTruthy(isVr)) { return xaGtypQuotedStructTag(qexpr) }; return nil }()
 		qsym := func() any { if ((vn == nil) || (!(stag == nil))) { return nil }; return xaGtypQuotedSymTag(qexpr) }()
 		if ((vn == nil) || ((stag == nil) && (qsym == nil)) || alTruthy(xaSbHasP(vn, mset))) {
 			return env

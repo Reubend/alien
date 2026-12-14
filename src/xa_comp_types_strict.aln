@@ -1922,14 +1922,14 @@
     (string-downcase (str (nth 1 q)))
     nil))
 
-;; Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+;; Extracts `(var-name . is-vecref)` from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
 (def xa-gtyp-slot0-var (e env state)
   (if (and (pairp e) (symbolp (car e))
            (let ((bn (xa-bi-name (str (car e)))))
              (and (or (equal bn "vec-ref") (equal bn "at"))
                   (xa-gtyp-unshadowed-bi-p (str (car e)) env state)))
            (equal (xa-list-len (cdr e)) 2) (symbolp (nth 1 e)) (not (null (nth 1 e))) (equal (nth 2 e) 0))
-    (str (nth 1 e))
+    (cons (str (nth 1 e)) (equal (xa-bi-name (str (car e))) "vec-ref"))
     nil))
 
 ;; True when union member `m` is NOT a tagged tuple whose slot-0 singleton symbol provably differs from `tag`.
@@ -1948,7 +1948,8 @@
       (if (xa-gtyp-tuple-tag-may-p (car ms) tag subst) (cons (car ms) acc) acc))))
 
 ;; Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
-;; or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
+;; or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`. Only `vec-ref` narrows structs because `at` also
+;; indexes lists and pairs that can carry a struct tag symbol at index 0.
 (def xa-gtyp-narrow-struct-tag-env (c mset env state dyn)
   (if (and (pairp c) (symbolp (car c)) (equal (xa-list-len (cdr c)) 2)
            (let ((rhn (str (car c))))
@@ -1957,9 +1958,11 @@
            (b (nth 2 c))
            (va (xa-gtyp-slot0-var a env state))
            (vb (if (null va) (xa-gtyp-slot0-var b env state) nil))
-           (vn (if (not (null va)) va vb))
+           (vpr (if (not (null va)) va vb))
+           (vn (if (pairp vpr) (car vpr) nil))
+           (is-vr (if (pairp vpr) (cdr vpr) nil))
            (qexpr (if (not (null va)) b a))
-           (stag (if (null vn) nil (xa-gtyp-quoted-struct-tag qexpr)))
+           (stag (if (and (not (null vn)) is-vr) (xa-gtyp-quoted-struct-tag qexpr) nil))
            (qsym (if (or (null vn) (not (null stag))) nil (xa-gtyp-quoted-sym-tag qexpr))))
       (if (or (null vn) (and (null stag) (null qsym)) (xa-sb-has-p vn mset))
         env

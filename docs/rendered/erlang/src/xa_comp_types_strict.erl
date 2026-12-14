@@ -3288,7 +3288,7 @@ xa_gtyp_quoted_sym_tag(Q) ->
         false -> nil
     end.
 
-%% Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+%% Extracts `(var-name . is-vecref)` from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
 xa_gtyp_slot0_var(E, Env, State) ->
     case ((is_list(E) andalso E =/= []) andalso
         is_atom(al_car(E)) andalso
@@ -3304,7 +3304,7 @@ xa_gtyp_slot0_var(E, Env, State) ->
         is_atom(al_nth(1, E)) andalso
         (not al_null(al_nth(1, E))) andalso
         (al_nth(2, E) =:= 0)) of
-        true -> al_str(al_nth(1, E));
+        true -> al_cons(al_str(al_nth(1, E)), (xa_bi_name(al_str(al_car(E))) =:= "vec-ref"));
         false -> nil
     end.
 
@@ -3341,7 +3341,8 @@ xa_gtyp_narrow_tuple_tag_ms(Ms, Tag, Subst, Acc) ->
     end.
 
 %% Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
-%% or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
+%% or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`. Only `vec-ref` narrows structs because `at` also
+%% indexes lists and pairs that can carry a struct tag symbol at index 0.
 xa_gtyp_narrow_struct_tag_env(C, Mset, Env, State, Dyn) ->
     case ((is_list(C) andalso C =/= []) andalso
         is_atom(al_car(C)) andalso
@@ -3362,17 +3363,25 @@ xa_gtyp_narrow_struct_tag_env(C, Mset, Env, State, Dyn) ->
                 true -> xa_gtyp_slot0_var(B, Env, State);
                 false -> nil
             end,
-            Vn = case (not (Va =:= nil orelse Va =:= [])) of
+            Vpr = case (not (Va =:= nil orelse Va =:= [])) of
                 true -> Va;
                 false -> Vb
+            end,
+            Vn = case (is_list(Vpr) andalso Vpr =/= []) of
+                true -> al_car(Vpr);
+                false -> nil
+            end,
+            IsVr = case (is_list(Vpr) andalso Vpr =/= []) of
+                true -> al_cdr(Vpr);
+                false -> nil
             end,
             Qexpr = case (not (Va =:= nil orelse Va =:= [])) of
                 true -> B;
                 false -> A
             end,
-            Stag = case (Vn =:= nil orelse Vn =:= []) of
-                true -> nil;
-                false -> xa_gtyp_quoted_struct_tag(Qexpr)
+            Stag = case ((not (Vn =:= nil orelse Vn =:= [])) andalso al_truthy(IsVr)) of
+                true -> xa_gtyp_quoted_struct_tag(Qexpr);
+                false -> nil
             end,
             Qsym = case ((Vn =:= nil orelse Vn =:= []) orelse (not (Stag =:= nil orelse Stag =:= []))) of
                 true -> nil;

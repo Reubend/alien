@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 148 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 154 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -489,7 +489,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 "__xa_nn",
                 "__xa_mdflt",
                 "__xa_mfld",
-                "__xa_mchk"
+                "__xa_mchk",
+                "__xa_mor"
               );
             }
           );
@@ -522,14 +523,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain or a field
-/// default); the other markers wrap compiler reads the legacy pass leaves unknown.
+/// True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain, a field
+/// default, or an or-pattern binder cascade); the other markers wrap compiler reads the legacy pass leaves unknown.
 [[nodiscard]] AlVal xa_mty_legacy_inner_p(auto args) {
   const auto spec = xa_mty_marker_spec(args);
   return al_and(
     al_is_pair(spec),
     [&]() -> AlVal {
-      return xa_str_in(al_str(al_head(spec)), "__xa_mexh", "__xa_mdflt");
+      return xa_str_in(al_str(al_head(spec)), "__xa_mexh", "__xa_mdflt", "__xa_mor");
     }
   );
 }
@@ -3360,6 +3361,140 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Extracts the `nv` binder slot types from one `or`-pattern disjunct result (`'mv` or `'vec`), or `'skip` on bottom.
+[[nodiscard]] AlVal xa_mty_mor_slots(auto atyp, auto mode, auto nv, auto subst) {
+  const auto d = xa_gtyp_deref_raw(atyp, subst);
+  if (al_equal(d, "__err__")) {
+    return al_sym("skip");
+  } else if (al_eq(mode, al_sym("mv"))) {
+    if (al_is_pair(d) &&
+      al_equal(al_head(d), "values") &&
+      al_is_pair(al_nth(int64_t{1}, d)) &&
+      al_equal(xa_list_len(al_tail(al_nth(int64_t{1}, d))), nv)) {
+      return al_tail(al_nth(int64_t{1}, d));
+    } else {
+      return xa_mty_nils(nv, nullptr);
+    }
+  } else if (al_is_pair(d) &&
+    al_equal(al_head(d), "h") &&
+    al_equal(al_nth(int64_t{1}, d), "vec") &&
+    al_is_pair(al_nth(int64_t{2}, d)) &&
+    al_equal(xa_list_len(al_tail(al_nth(int64_t{2}, d))), nv)) {
+    return al_tail(al_nth(int64_t{2}, d));
+  } else if (al_is_pair(d) &&
+    al_equal(al_head(d), "g") &&
+    al_equal(al_nth(int64_t{1}, d), "vec") &&
+    al_is_pair(al_tail(al_tail(al_tail(d)))) &&
+    al_is_pair(al_nth(int64_t{3}, d)) &&
+    al_equal(xa_list_len(al_tail(al_nth(int64_t{3}, d))), nv)) {
+    return al_tail(al_nth(int64_t{3}, d));
+  } else {
+    return xa_mty_nils(nv, nullptr);
+  }
+}
+
+/// Prepends each reachable (non-`"__err__"`) binder slot type onto its per-binder candidate list.
+[[nodiscard]] AlVal xa_mty_mor_add_cols(auto slots, auto cols, auto acc) {
+  if (al_eq(slots, al_sym("skip"))) {
+    return cols;
+  } else if (al_is_null(cols)) {
+    return al_reverse(acc);
+  } else {
+    const auto s = al_head(slots);
+    const auto c = al_head(cols);
+    return xa_mty_mor_add_cols(
+      al_tail(slots),
+      al_tail(cols),
+      al_cons(al_if(al_equal(s, "__err__"), [&]() { return c; }, [&]() { return al_cons(s, c); }), acc)
+    );
+  }
+}
+
+/// True when `cur` is the unmatched failure fallback emitted by `xa-mac-or-bind-once`.
+[[nodiscard]] AlVal xa_mty_mor_fail_p(auto cur, auto mode) {
+  if (al_eq(mode, al_sym("vec"))) {
+    return al_is_null(cur);
+  } else {
+    return (al_is_pair(cur) &&
+      al_is_sym(al_head(cur)) &&
+      al_equal(al_str(al_head(cur)), "values") &&
+      al_is_pair(al_tail(cur)) &&
+      al_is_null(al_nth(int64_t{1}, cur)));
+  }
+}
+
+/// Walks the `if`-cascade of an `or`-pattern binder producer, collecting per-binder types from each reachable disjunct.
+[[nodiscard]] AlVal xa_mty_mor_loop(auto cur, auto mode, auto nv, auto env, auto state, auto dyn, auto cols) {
+  if (al_is_pair(cur) &&
+    al_is_sym(al_head(cur)) &&
+    al_equal(al_str(al_head(cur)), "if") &&
+    al_is_pair(al_tail(cur)) &&
+    al_is_pair(al_tail(al_tail(cur))) &&
+    al_is_pair(al_tail(al_tail(al_tail(cur))))) {
+    const auto tst = al_nth(int64_t{1}, cur);
+    const auto arm = al_nth(int64_t{2}, cur);
+    const auto rest = al_nth(int64_t{3}, cur);
+    const auto dyn1 = al_tail(xa_mty_sync(tst, env, state, dyn));
+    const auto yes = xa_gtyp_f64_test_env(tst, true, env, state, al_head(dyn1));
+    const auto no = xa_gtyp_f64_test_env(tst, nullptr, env, state, al_head(dyn1));
+    const auto tenv = al_if(al_truthy(yes), [&]() { return xa_gtyp_if_then_env(tst, al_tail(yes), state, dyn1); }, [&]() { return nullptr; });
+    const auto eenv = al_if(al_truthy(no), [&]() { return xa_gtyp_if_else_env(tst, al_tail(no), state, dyn1); }, [&]() { return nullptr; });
+    const auto ar = al_if(al_truthy(yes), [&]() { return xa_mty_sync(arm, tenv, state, dyn1); }, [&]() { return nullptr; });
+    const auto dyn2 = al_if(al_truthy(yes), [&]() { return al_tail(ar); }, [&]() { return dyn1; });
+    const auto cols1 = [&]() -> AlVal {
+      if (al_truthy(yes)) {
+        return xa_mty_mor_add_cols(
+          xa_mty_mor_slots(al_head(ar), mode, nv, al_head(dyn2)),
+          cols,
+          nullptr
+        );
+      } else {
+        return cols;
+      }
+    }();
+    if (al_truthy(no)) {
+      return xa_mty_mor_loop(rest, mode, nv, eenv, state, dyn2, cols1);
+    } else {
+      return al_cons(cols1, dyn2);
+    }
+  } else if (al_truthy(xa_mty_mor_fail_p(cur, mode))) {
+    return al_cons(cols, dyn);
+  } else {
+    const auto ar = xa_mty_sync(cur, env, state, dyn);
+    const auto cols1 = xa_mty_mor_add_cols(
+      xa_mty_mor_slots(al_head(ar), mode, nv, al_head(al_tail(ar))),
+      cols,
+      nullptr
+    );
+    return al_cons(cols1, al_tail(ar));
+  }
+}
+
+/// Joins per-binder candidate lists with exact closed-union fallback (`xa-mty-join-all`) so incompatible alternatives never wash to `any`.
+[[nodiscard]] AlVal xa_mty_mor_join_cols(auto cols, auto dyn, auto acc) {
+  if (al_is_null(cols)) {
+    return al_cons(al_reverse(acc), dyn);
+  } else {
+    const auto col = al_head(cols);
+    if (al_is_null(col)) {
+      return xa_mty_mor_join_cols(al_tail(cols), dyn, al_cons("__err__", acc));
+    } else {
+      const auto jr = xa_mty_join_all(al_reverse(col), nullptr, dyn);
+      return xa_mty_mor_join_cols(al_tail(cols), al_tail(jr), al_cons(al_head(jr), acc));
+    }
+  }
+}
+
+/// Types an `(__xa_mor mode nv)` `or`-pattern binder cascade without `nil`-fallback poisoning or `any` erasure.
+[[nodiscard]] AlVal xa_mty_eval_mor(auto spec, auto e, auto env, auto state, auto dyn) {
+  const auto mode = al_nth(int64_t{1}, spec);
+  const auto nv = al_nth(int64_t{2}, spec);
+  const auto cr = xa_mty_mor_loop(e, mode, nv, env, state, dyn, xa_mty_nils(nv, nullptr));
+  const auto jr = xa_mty_mor_join_cols(al_head(cr), al_tail(cr), nullptr);
+  const auto res = al_if(al_eq(mode, al_sym("mv")), [&]() { return al_list("values", al_cons("bool", al_head(jr))); }, [&]() { return al_list("?", al_list("g", "tuple", al_cons("bool", al_head(jr)))); });
+  return al_cons(res, al_tail(jr));
+}
+
 /// Evaluates a Wave-T18 marker for the generic checker (dispatched from `xa-gtyp-eval-uniq` before any ADT field
 /// marker): binder types come from the spec, never from the wrapped probe read.
 [[nodiscard]] AlVal xa_mty_eval(auto spec, auto args, auto env, auto kstk, auto state, auto dyn) {
@@ -3392,6 +3527,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return xa_gtyp_cont(al_head(bt), env, kstk, state, al_tail(bt));
   } else if (al_equal(hd, "__xa_msrc")) {
     const auto r = xa_mty_msrc(al_tail(spec), env, state, dyn, nullptr);
+    return xa_gtyp_cont(al_head(r), env, kstk, state, al_tail(r));
+  } else if (al_equal(hd, "__xa_mor")) {
+    const auto r = xa_mty_eval_mor(spec, e, env, state, dyn);
     return xa_gtyp_cont(al_head(r), env, kstk, state, al_tail(r));
   } else if (al_equal(hd, "__xa_mfld")) {
     const auto r = xa_mty_sync(al_nth(int64_t{1}, spec), env, state, dyn);

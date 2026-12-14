@@ -1128,7 +1128,7 @@ fun xaMacOrMvSlots(vars: Any?, gid: Any?, slots: Any?, bnds: Any?): Any? {
 
 // Projects the immutable bindings for the guard and accepted body while keeping both continuations in tail position.
 fun xaMacOrSelectedArm(ok: Any?, bnds: Any?, hasg: Any?, guard: Any?, body: Any?, fallback: Any?): Any? {
-    val test = if (hasg != null) listOf("if", ok, listOf("let", bnds, guard), null) else ok
+    val test = if (hasg != null) listOf("and", ok, listOf("let", bnds, guard)) else ok
     return listOf("if", test, listOf("let", bnds, body), fallback)
 }
 
@@ -1160,23 +1160,27 @@ fun xaMacOrBindOnce(disjs: Any?, vsym: Any?, allowAdt: Any?, vnames: Any?, hasg:
             val gp = xaMacGensym(gid)
             val oksym = gp.first
             val gid1 = gp.second
-            val defvals = Pair("values", xaMacMkNils(xaListLen(vsyms) + 1L, null))
+            val nv = xaListLen(vsyms)
+            val defvals = Pair("values", xaMacMkNils(nv + 1L, null))
             val succvals = Pair("values", Pair(listOf("quote", true), vsyms))
             val mr = if (isadt != null) xaMacAdtSubOrVals(reverse(disjs), vsym, succvals, stbl, gid1, defvals) else xaMacOrValsLoop(reverse(disjs), vsym, allowAdt, succvals, stbl, gid1, defvals)
             val slots = xaMacOrMvSlots(vsyms, mr.second, null, null)
             val arm = xaMacOrSelectedArm(oksym, nth(1L, slots), hasg, guard, body, nextAcc)
-            return Pair(listOf("mv-let", Pair(oksym, slots.first), mr.first, arm), nth(2L, slots))
+            val prod = listOf("__xa_uniq", null, mr.first, null, listOf("quote", listOf("__xa_mor", "mv", nv)))
+            return Pair(listOf("mv-let", Pair(oksym, slots.first), prod, arm), nth(2L, slots))
         }
         else -> {
             val gp = xaMacGensym(gid)
             val pkgsym = gp.first
             val gid1 = gp.second
+            val nv = xaListLen(vsyms)
             val succpkg = Pair("__xa_b_vec", Pair(listOf("quote", true), vsyms))
             val mr = if (isadt != null) xaMacAdtSubOrVals(reverse(disjs), vsym, succpkg, stbl, gid1, null) else xaMacOrValsLoop(reverse(disjs), vsym, allowAdt, succpkg, stbl, gid1, null)
             val bnds = xaMacVecPackBnds(vsyms, pkgsym, 1L, null)
+            val prod = listOf("__xa_uniq", null, mr.first, null, listOf("quote", listOf("__xa_mor", "vec", nv)))
             return Pair(listOf(
                 "let",
-                listOf(listOf(pkgsym, mr.first)),
+                listOf(listOf(pkgsym, prod)),
                 xaMacOrSelectedArm(pkgsym, bnds, hasg, guard, body, nextAcc)
             ), mr.second)
         }

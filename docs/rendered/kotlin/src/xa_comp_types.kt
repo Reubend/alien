@@ -146,7 +146,8 @@ fun xaTypScalarPredTarget(name: Any?): Any? {
     }
 }
 
-// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test path.
+// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test
+// path, plus `(local . non-nil)` facts when an immutable nil-typed (or unresolved uv) local is tested for truthiness.
 fun xaTypF64TestVars(stk: Any?, env: Any?, funs: Any?, mset: Any?, acc: Any?): Any? {
     if (stk == null) {
         return acc
@@ -154,51 +155,75 @@ fun xaTypF64TestVars(stk: Any?, env: Any?, funs: Any?, mset: Any?, acc: Any?): A
         val test = stk.first.first
         val truth = stk.first.second
         val rem = stk.second
-        if (pairp(test) && symbolp(test.first)) {
-            val hn = test.first.toString()
-            val c0 = if (hn.length > 0L) charCodeAt(hn, 0L) else 0L
-            val args = test.second
-            when {
-                ((truth != null && c0 == 97L && hn == "and") || (truth == null && c0 == 111L && hn == "or")) -> {
-                    return xaTypF64TestVars(xaAirLCwTselfSeqAll(args, truth, rem), env, funs, mset, acc)
-                }
-                ((c0 == 101L || c0 == 95L) && pairp(args) && pairp(args.second) && args.second.second == null) -> {
-                    val eqf = xaSymMonoEqFact(hn, args, env, funs, mset, truth)
-                    return xaTypF64TestVars(rem, env, funs, mset, if (eqf == null) acc else Pair(eqf, acc))
-                }
-                (pairp(args) && args.second == null && (c0 == 110L || c0 == 102L || c0 == 105L || c0 == 95L)) -> {
-                    val isAl = (c0 == 95L && xaBiAliasP(hn) != null)
-                    val name = if (isAl != null) xaBiName(hn) else hn
-                    val isnot = name == "not"
-                    val tgt = if (symbolp(args.first)) xaTypScalarPredFact(name, truth) else null
-                    when {
-                        !(isnot != null || tgt != null) -> {
-                            return xaTypF64TestVars(rem, env, funs, mset, acc)
-                        }
-                        (!(isAl != null) && ((xaSbHasP(hn, env)) != null || (xaSbHasP(hn, funs)) != null)) -> {
-                            return xaTypF64TestVars(rem, env, funs, mset, acc)
-                        }
-                        isnot != null -> {
-                            return xaTypF64TestVars(Pair(Pair(args.first, truth == null), rem), env, funs, mset, acc)
-                        }
-                        else -> {
-                            val vn = args.first.toString()
-                            return xaTypF64TestVars(
-                                rem,
-                                env,
-                                funs,
-                                mset,
-                                if ((xaSbHasP(vn, env)) != null && (xaSbHasP(vn, mset)) == null) Pair(Pair(vn, tgt), acc) else acc
-                            )
+        when {
+            (pairp(test) && symbolp(test.first)) -> {
+                val hn = test.first.toString()
+                val c0 = if (hn.length > 0L) charCodeAt(hn, 0L) else 0L
+                val args = test.second
+                when {
+                    ((truth != null && c0 == 97L && hn == "and") || (truth == null && c0 == 111L && hn == "or")) -> {
+                        return xaTypF64TestVars(xaAirLCwTselfSeqAll(args, truth, rem), env, funs, mset, acc)
+                    }
+                    ((c0 == 101L || c0 == 95L) && pairp(args) && pairp(args.second) && args.second.second == null) -> {
+                        val eqf = xaSymMonoEqFact(hn, args, env, funs, mset, truth)
+                        return xaTypF64TestVars(rem, env, funs, mset, if (eqf == null) acc else Pair(eqf, acc))
+                    }
+                    (pairp(args) && args.second == null && (c0 == 110L || c0 == 102L || c0 == 105L || c0 == 95L)) -> {
+                        val isAl = (c0 == 95L && xaBiAliasP(hn) != null)
+                        val name = if (isAl != null) xaBiName(hn) else hn
+                        val isnot = (name == "not" ||
+                            (truth == null && name == "null" && symbolp(args.first) && args.first != null))
+                        val tgt = if (symbolp(args.first)) xaTypScalarPredFact(name, truth) else null
+                        when {
+                            !(isnot != null || tgt != null) -> {
+                                return xaTypF64TestVars(rem, env, funs, mset, acc)
+                            }
+                            (!(isAl != null) && ((xaSbHasP(hn, env)) != null || (xaSbHasP(hn, funs)) != null)) -> {
+                                return xaTypF64TestVars(rem, env, funs, mset, acc)
+                            }
+                            isnot != null -> {
+                                return xaTypF64TestVars(Pair(Pair(args.first, truth == null), rem), env, funs, mset, acc)
+                            }
+                            else -> {
+                                val vn = args.first.toString()
+                                return xaTypF64TestVars(
+                                    rem,
+                                    env,
+                                    funs,
+                                    mset,
+                                    if ((xaSbHasP(vn, env)) != null && (xaSbHasP(vn, mset)) == null) Pair(Pair(vn, tgt), acc) else acc
+                                )
+                            }
                         }
                     }
-                }
-                else -> {
-                    return xaTypF64TestVars(rem, env, funs, mset, acc)
+                    else -> {
+                        return xaTypF64TestVars(rem, env, funs, mset, acc)
+                    }
                 }
             }
-        } else {
-            return xaTypF64TestVars(rem, env, funs, mset, acc)
+            (truth != null && symbolp(test) && test != null && env != null) -> {
+                val vn = test.toString()
+                val hit = xaAvlGet(vn, env)
+                val tp = if (hit == null) null else hit.second
+                return xaTypF64TestVars(
+                    rem,
+                    env,
+                    funs,
+                    mset,
+                    run {
+                        if (hit != null &&
+                            (tp == "nil" || (pairp(tp) && tp.first == "uv")) &&
+                            (xaSbHasP(vn, mset)) == null) {
+                            Pair(Pair(vn, "non-nil"), acc)
+                        } else {
+                            acc
+                        }
+                    }
+                )
+            }
+            else -> {
+                return xaTypF64TestVars(rem, env, funs, mset, acc)
+            }
         }
     }
 }
@@ -298,19 +323,27 @@ fun xaTypPredRefineNt(c: Any?, tgt: Any?): Any? {
     }
 }
 
-// Refines immutable locals through `(local . proved-type)` facts and returns nil when one of them makes the
-// path unreachable.
+// Refines immutable locals through `(local . proved-type)` and `'non-nil` facts and returns nil when one of them makes
+// the path unreachable.
 fun xaTypF64Refine(vars: Any?, env: Any?): Any? {
     if (vars == null) {
         return Pair(true, env)
     } else {
         val vn = vars.first.first
         val tgt = vars.first.second
-        val nt = xaTypPredRefineFact(xaSbGetVal(vn, env), tgt)
-        if (nt == "dead") {
-            return null
+        if (tgt == "non-nil") {
+            if (xaSbGetVal(vn, env) == "nil") {
+                return null
+            } else {
+                return xaTypF64Refine(vars.second, env)
+            }
         } else {
-            return xaTypF64Refine(vars.second, xaAvlPut(vn, nt, env))
+            val nt = xaTypPredRefineFact(xaSbGetVal(vn, env), tgt)
+            if (nt == "dead") {
+                return null
+            } else {
+                return xaTypF64Refine(vars.second, xaAvlPut(vn, nt, env))
+            }
         }
     }
 }
@@ -434,14 +467,31 @@ fun xaTypEnvBindParams(params: Any?, ptypes: Any?, env: Any?): Any? {
     }
 }
 
-// Refines dynamic locals through held-`f64p` facts as `xa-gtyp-f64p-kind` classifies them, returning nil only when
-// one makes the path unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
+// Refines dynamic locals through held-`f64p` and `'non-nil` facts, returning nil only when one makes the path
+// unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
 fun xaGtypF64Refine(vars: Any?, env: Any?, subst: Any?): Any? {
     if (vars == null) {
         return Pair(true, env)
     } else {
         val vn = vars.first.first
-        val k = if (vars.first.second == "f64") xaGtypF64pKind(xaSbGetVal(vn, env.first), subst) else "keep"
+        val tgt = vars.first.second
+        val k = run {
+            when {
+                tgt == "non-nil" -> {
+                    if (xaGtypDerefRaw(xaSbGetVal(vn, env.first), subst) == "nil") {
+                        "dead"
+                    } else {
+                        "keep"
+                    }
+                }
+                tgt == "f64" -> {
+                    xaGtypF64pKind(xaSbGetVal(vn, env.first), subst)
+                }
+                else -> {
+                    "keep"
+                }
+            }
+        }
         when {
             k == "dead" -> {
                 return null

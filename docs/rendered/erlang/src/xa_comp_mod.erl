@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 134 fns, 0 structs | 5 effectful]
+% [Alien pure view (erlang) | 123 fns, 0 structs | 5 effectful]
 -module(alien_mod).
--export([xa_json_esc_str/1, xa_trace_fresh_params/3, xa_trace_retcounts/1, xa_cli_val_flag_p/1, xa_cli_no_typecheck_loop/1, xa_cli_no_typecheck_direct_p/0, xa_cli_no_typecheck_p/0, xa_cli_strict_types_loop/1, xa_cli_strict_types_direct_p/0, xa_cli_strict_types_p/0, xa_cflags_with_tc/3, xa_cflags_tc_core/6, xa_cflags_keep11/2, xa_cmod_no_typecheck_p/1, xa_cmod_strict_types_p/1, xa_mt_opts_mk/6, xa_cmod_mt_opts/1, xa_cmod_target_desc/1, xa_cmod_out_obj_p/1, xa_cmod_lib_mode_p/1, xa_cmod_lib_prefix/1, xa_mt_opts_with_strict_c_abi/2, xa_mt_opts_mk_cli/7, xa_cmod_strict_c_abi_p/1, xa_cflags_with_mt/2, xa_cmod_acr_preempt_p/1, xa_cmod_with_acr_preempt/1, xa_trace_cache_retcounts/1, xa_trace_retcnt/4, xa_trace_result_names/3, xa_wrap_trace_body/5, xa_maybe_trace_fn/4, xa_obj_sym/3, xa_is_local_fn_p/2, xa_fn_lbl_of/3, xa_clo_lbl_of/3, xa_ctx_alloc_slot/1, xa_ctx_alloc_slots/2, xa_ctx_restore_slot/2, xa_cg_int_into/3, xa_cg_int_fix_into/3, xa_cg_int/2, xa_cg_str_into/3, xa_cg_str/2, xa_cg_sym_lit_into/3, xa_cg_sym_lit/2, xa_init_syms_buf/3, xa_init_bigs_buf/3, xa_init_qenv_lbl/3, xa_init_preintern_qelems/5, xa_init_preintern_qmap/5, xa_init_preintern_qvec/5, xa_init_preintern_qlist/5, xa_init_preintern_qval/5, xa_init_preintern_quotes/6, xa_init_emit_str_buf/4, xa_init_qval_atom_p/1, xa_init_emit_qmap_buf/4, xa_init_emit_qvec_loop_buf/5, xa_init_emit_qvec_buf/4, xa_init_emit_qvec_heap_buf/5, xa_init_emit_qvec_heap_loop_buf/6, xa_init_emit_qlist_cons_buf/5, xa_init_emit_qlist_buf/4, xa_init_emit_qval_dst/5, xa_init_emit_qval_buf/4, xa_init_par_quotes_loop/5, xa_init_par_quote_chunk/1, xa_init_split_wquos/6, xa_init_merge_qchunks/7, xa_init_stream_seq_quotes/5, xa_init_mk_qtasks/5, xa_init_stream_par_quotes/8, xa_init_build_qval/3, xa_init_build_qmap/3, xa_init_build_qvec_loop/4, xa_init_build_qvec/3, xa_init_build_qvec_heap/4, xa_init_build_qvec_heap_loop/5, xa_init_build_qvec0_in/2, xa_init_qlist_cons_loop/4, xa_init_build_qlist_spine/3, xa_init_quotes_loop/3, xa_emit_init_topcode/4, xa_emit_data_globs/3, xa_emit_data_bigslots/3, xa_emit_data_quoslots/3, xa_emit_data_symslots/3, xa_emit_data_symstrs/3, xa_emit_data_bigstrs/3, xa_emit_data_strs/3, xa_emit_data_fnclos/3, xa_filter_export_names/3, xa_export_names_for/1, xa_host_export_filter/3, xa_host_export_names_for/1, xa_jit_export_uniq_loop/2, xa_check_jit_export_uniq/1, xa_emit_data_exports_body/3, xa_emit_exports_term_onto/1, xa_emit_exports_btbl_term_onto/1, xa_parse_uint_until/6, xa_skip_digits/3, xa_skip_chunk_pfx/3, xa_parse_lam_btbl_fid/2, xa_emit_data_lam_btbl_loop/3, xa_emit_data_prof_loop/3, xa_emit_data_prof_table/2, xa_air_pool_qwords/2, xa_air_pool_qwords_find/2, xa_air_pool_raw_data_loop/4, xa_air_pool_raw_data_aliases/3, xa_air_pool_raw_data/1, xa_build_user_data_opts/3, xa_emit_data_btbl/2, xa_build_user_data/1, xa_build_user_data_pooled/1, xa_filter_xcmdata_live/2, xa_build_user_data_shaken_fns/4, xa_build_user_data_shaken/2, xa_peephole_for_mod/2, xa_par_reset_code/1, xa_par_collect_str_defs/3, xa_par_stream_fn/3, xa_par_add_event_defs/3]).
+-export([xa_json_esc_str/1, xa_trace_fresh_params/3, xa_trace_retcounts/1, xa_cli_val_flag_p/1, xa_cli_no_typecheck_loop/1, xa_cli_no_typecheck_direct_p/0, xa_cli_no_typecheck_p/0, xa_cli_strict_types_loop/1, xa_cli_strict_types_direct_p/0, xa_cli_strict_types_p/0, xa_cflags_with_tc/3, xa_cflags_tc_core/6, xa_cflags_keep11/2, xa_cmod_no_typecheck_p/1, xa_cmod_strict_types_p/1, xa_mt_opts_mk/6, xa_cmod_mt_opts/1, xa_cmod_target_desc/1, xa_cmod_out_obj_p/1, xa_cmod_lib_mode_p/1, xa_cmod_lib_prefix/1, xa_mt_opts_with_strict_c_abi/2, xa_mt_opts_mk_cli/7, xa_cmod_strict_c_abi_p/1, xa_cflags_with_mt/2, xa_cmod_acr_preempt_p/1, xa_cmod_with_acr_preempt/1, xa_trace_cache_retcounts/1, xa_trace_retcnt/4, xa_trace_result_names/3, xa_wrap_trace_body/5, xa_maybe_trace_fn/4, xa_obj_sym/3, xa_is_local_fn_p/2, xa_fn_lbl_of/3, xa_clo_lbl_of/3, xa_ctx_alloc_slot/1, xa_ctx_alloc_slots/2, xa_ctx_restore_slot/2, xa_cg_int_into/3, xa_cg_int_fix_into/3, xa_cg_int/2, xa_cg_str_into/3, xa_cg_str/2, xa_cg_sym_lit_into/3, xa_cg_sym_lit/2, xa_init_syms_buf/3, xa_init_bigs_buf/3, xa_init_qenv_lbl/3, xa_init_preintern_push_rev/3, xa_init_preintern_loop/4, xa_init_preintern_qval/5, xa_init_preintern_quotes/6, xa_init_emit_str_buf/4, xa_init_qval_atom_p/1, xa_init_emit_qatom_dst/4, xa_init_emit_qlist_step/6, xa_init_emit_qval_cont/3, xa_init_emit_qval_eval/6, xa_init_emit_qval_dst/5, xa_init_emit_qval_buf/4, xa_init_par_quotes_loop/5, xa_init_par_quote_chunk/1, xa_init_split_wquos/6, xa_init_merge_qchunks/7, xa_init_stream_seq_quotes/5, xa_init_mk_qtasks/5, xa_init_stream_par_quotes/8, xa_init_build_qval_cont/3, xa_init_build_qval_eval/4, xa_init_build_qval/3, xa_init_quotes_loop/3, xa_emit_init_topcode/4, xa_emit_data_globs/3, xa_emit_data_bigslots/3, xa_emit_data_quoslots/3, xa_emit_data_symslots/3, xa_emit_data_symstrs/3, xa_emit_data_bigstrs/3, xa_emit_data_strs/3, xa_emit_data_fnclos/3, xa_filter_export_names/3, xa_export_names_for/1, xa_host_export_filter/3, xa_host_export_names_for/1, xa_jit_export_uniq_loop/2, xa_check_jit_export_uniq/1, xa_emit_data_exports_body/3, xa_emit_exports_term_onto/1, xa_emit_exports_btbl_term_onto/1, xa_parse_uint_until/6, xa_skip_digits/3, xa_skip_chunk_pfx/3, xa_parse_lam_btbl_fid/2, xa_emit_data_lam_btbl_loop/3, xa_emit_data_prof_loop/3, xa_emit_data_prof_table/2, xa_air_pool_qwords/2, xa_air_pool_qwords_find/2, xa_air_pool_raw_data_loop/4, xa_air_pool_raw_data_aliases/3, xa_air_pool_raw_data/1, xa_build_user_data_opts/3, xa_emit_data_btbl/2, xa_build_user_data/1, xa_build_user_data_pooled/1, xa_filter_xcmdata_live/2, xa_build_user_data_shaken_fns/4, xa_build_user_data_shaken/2, xa_peephole_for_mod/2, xa_par_reset_code/1, xa_par_collect_str_defs/3, xa_par_stream_fn/3, xa_par_add_event_defs/3]).
 -export_type([xa_comp_str_list/0, xa_comp_str_pair/0, xa_comp_u64_map/0, xa_comp_alist/2, xa_comp_str_alist/1, xa_comp_fx_alist/1, xa_comp_pred/1]).
 
 %% List of strings used across compiler-driver symbol, export, and path tables.
@@ -701,104 +701,109 @@ xa_init_qenv_lbl(Pfx, Id, Objpfx) ->
         false -> xa_cat3(Objpfx, Pfx, al_str(Id))
     end.
 
-%% Pre-intern literals inside elements of a quoted list or vector while tracking max spill slot and node weight.
-xa_init_preintern_qelems(Xs, Slot, Maxs, W, Mod) ->
-    case (Xs =:= nil orelse Xs =:= []) of
+%% Prepends reversed list `rxs` onto worklist `stk` as `(elem . slot)` entries so elements visit in forward order.
+xa_init_preintern_push_rev(Rxs, Slot, Stk) ->
+    case (Rxs =:= nil orelse Rxs =:= []) of
+        true -> Stk;
+        false -> xa_init_preintern_push_rev(al_cdr(Rxs), Slot, al_cons(al_cons(al_car(Rxs), Slot), Stk))
+    end.
+
+%% Explicit-stack pre-interner walking quoted datums in exact emission order without recursing on the compiler stack.
+xa_init_preintern_loop(Stk, Maxs, W, Mod) ->
+    case (Stk =:= nil orelse Stk =:= []) of
         true -> [Maxs, W, Mod];
         false ->
-            R = xa_init_preintern_qval(al_car(Xs), Slot, Maxs, W, Mod),
-            xa_init_preintern_qelems(al_cdr(Xs), Slot, al_nth(0, R), al_nth(1, R), al_nth(2, R))
-    end.
-
-%% Pre-intern a quoted map literal's key-value pair list in exact `xa-init-build-qmap` order.
-xa_init_preintern_qmap(Pairs, Slot, Maxs, W, Mod) ->
-    xa_init_preintern_qval(Pairs, Slot, Maxs, al_wrap((W + 2)), Mod).
-
-%% Pre-intern a quoted vector literal's elements and compute exact stack-slot watermark: a staged literal
-%% (`xa-init-qvec-staged-p`) holds its `n` elements in slots `slot..slot+n-1`, an in-place one only its heap vector in
-%% `slot`, and its elements build above those slots.
-xa_init_preintern_qvec(Elems, Slot, Maxs, W, Mod) ->
-    case (xa_chk_plen(Elems, 0) < 0) of
-        true -> error("Malformed vector literal: improper argument list");
-        false ->
-            N = xa_list_len(Elems),
-            case (N =:= 0) of
-                true -> [Maxs, al_wrap((W + 3)), Mod];
-                false ->
-                    Slot1 = case al_truthy(xa_init_qvec_staged_p(Slot, N)) of
-                        true -> al_wrap((Slot + N));
-                        false -> al_wrap((Slot + 1))
-                    end,
-                    Max1 = case (Slot1 > Maxs) of
-                        true -> Slot1;
-                        false -> Maxs
-                    end,
-                    xa_init_preintern_qelems(Elems, Slot1, Max1, al_wrap((W + 3)), Mod)
-            end
-    end.
-
-%% Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly.
-xa_init_preintern_qlist(Qv, Slot, Maxs, W, Mod) ->
-    Sp = xa_be_a64_q_list_split(Qv, nil),
-    Revs = al_car(Sp),
-    Tail = al_cdr(Sp),
-    Slot1 = al_wrap((Slot + 1)),
-    Max1 = case (Slot1 > Maxs) of
-        true -> Slot1;
-        false -> Maxs
-    end,
-    Rt = xa_init_preintern_qval(Tail, Slot1, Max1, al_wrap((W + 1)), Mod),
-    xa_init_preintern_qelems(Revs, Slot1, al_nth(0, Rt), al_nth(1, Rt), al_nth(2, Rt)).
-
-%% Pre-intern every symbol, string, and bignum inside a quoted datum and return `(maxs weight mod)` without emitting IR.
-xa_init_preintern_qval(Qv, Slot, Maxs, W, Mod) ->
-    case (Qv =:= nil orelse Qv =:= []) of
-        true -> [Maxs, al_wrap((W + 1)), Mod];
-        false -> case is_number(Qv) of
-            true -> [
-                Maxs,
-                al_wrap((W + 1)),
-                case al_truthy(xa_fixnum_fits(Qv)) of
-                    true -> Mod;
-                    false -> al_cdr(xa_cmod_intern_big(al_str(Qv), Mod))
-                end
-            ];
-            false -> case is_list(Qv) of
-                true -> [
-                    Maxs,
-                    al_wrap((W + 1)),
-                    case (al_len(Qv) =:= 0) of
-                        true -> Mod;
-                        false -> al_cdr(xa_cmod_intern_str(Qv, Mod))
-                    end
-                ];
-                false -> case is_atom(Qv) of
-                    true -> Low = string:lowercase(al_str(Qv)),
-                    [
+            It = al_car(Stk),
+            Rem = al_cdr(Stk),
+            Qv = al_car(It),
+            Slot = al_cdr(It),
+            case (Qv =:= nil orelse Qv =:= []) of
+                true -> xa_init_preintern_loop(Rem, Maxs, al_wrap((W + 1)), Mod);
+                false -> case is_number(Qv) of
+                    true -> xa_init_preintern_loop(
+                        Rem,
                         Maxs,
                         al_wrap((W + 1)),
-                        case (Low =:= "t") of
+                        case al_truthy(xa_fixnum_fits(Qv)) of
                             true -> Mod;
-                            false -> al_cdr(xa_cmod_intern_sym(Low, Mod))
+                            false -> al_cdr(xa_cmod_intern_big(al_str(Qv), Mod))
                         end
-                    ];
-                    false -> case is_float(Qv) of
-                        true -> [Maxs, al_wrap((W + 2)), Mod];
-                        false -> case al_null((is_list(Qv) andalso Qv =/= [])) of
-                            true -> error(("Unsupported quoted literal value: " ++ format_sexp(Qv)));
-                            false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_vec_lit")) of
-                                true -> xa_init_preintern_qvec(al_cdr(Qv), Slot, Maxs, W, Mod);
-                                false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_map_lit")) of
-                                    true -> xa_init_preintern_qmap(al_cdr(Qv), Slot, Maxs, W, Mod);
-                                    false -> xa_init_preintern_qlist(Qv, Slot, Maxs, W, Mod)
+                    );
+                    false -> case is_list(Qv) of
+                        true -> xa_init_preintern_loop(
+                            Rem,
+                            Maxs,
+                            al_wrap((W + 1)),
+                            case (al_len(Qv) =:= 0) of
+                                true -> Mod;
+                                false -> al_cdr(xa_cmod_intern_str(Qv, Mod))
+                            end
+                        );
+                        false -> case is_atom(Qv) of
+                            true -> Low = string:lowercase(al_str(Qv)),
+                            xa_init_preintern_loop(
+                                Rem,
+                                Maxs,
+                                al_wrap((W + 1)),
+                                case (Low =:= "t") of
+                                    true -> Mod;
+                                    false -> al_cdr(xa_cmod_intern_sym(Low, Mod))
+                                end
+                            );
+                            false -> case is_float(Qv) of
+                                true -> xa_init_preintern_loop(Rem, Maxs, al_wrap((W + 2)), Mod);
+                                false -> case al_null((is_list(Qv) andalso Qv =/= [])) of
+                                    true -> error(("Unsupported quoted literal value: " ++ format_sexp(Qv)));
+                                    false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_vec_lit")) of
+                                        true -> Elems = al_cdr(Qv),
+                                        case (xa_chk_plen(Elems, 0) < 0) of
+                                            true -> error("Malformed vector literal: improper argument list");
+                                            false ->
+                                                N = xa_list_len(Elems),
+                                                case (N =:= 0) of
+                                                    true -> xa_init_preintern_loop(Rem, Maxs, al_wrap((W + 3)), Mod);
+                                                    false ->
+                                                        Slot1 = case al_truthy(xa_init_qvec_staged_p(Slot, N)) of
+                                                            true -> al_wrap((Slot + N));
+                                                            false -> al_wrap((Slot + 1))
+                                                        end,
+                                                        Max1 = case (Slot1 > Maxs) of
+                                                            true -> Slot1;
+                                                            false -> Maxs
+                                                        end,
+                                                        xa_init_preintern_loop(
+                                                            xa_init_preintern_push_rev(lists:reverse(Elems), Slot1, Rem),
+                                                            Max1,
+                                                            al_wrap((W + 3)),
+                                                            Mod
+                                                        )
+                                                end
+                                        end;
+                                        false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_map_lit")) of
+                                            true -> xa_init_preintern_loop(al_cons(al_cons(al_cdr(Qv), Slot), Rem), Maxs, al_wrap((W + 2)), Mod);
+                                            false -> Sp = xa_be_a64_q_list_split(Qv, nil),
+                                            Revs = al_car(Sp),
+                                            Tail = al_cdr(Sp),
+                                            Slot1_1 = al_wrap((Slot + 1)),
+                                            Max1_1 = case (Slot1_1 > Maxs) of
+                                                true -> Slot1_1;
+                                                false -> Maxs
+                                            end,
+                                            Stk1 = al_cons(al_cons(Tail, Slot1_1), xa_init_preintern_push_rev(lists:reverse(Revs), Slot1_1, Rem)),
+                                            xa_init_preintern_loop(Stk1, Max1_1, al_wrap((W + 1)), Mod)
+                                        end
+                                    end
                                 end
                             end
                         end
                     end
                 end
             end
-        end
     end.
+
+%% Pre-intern every symbol, string, and bignum inside a quoted datum and return `(maxs weight mod)` without emitting IR.
+xa_init_preintern_qval(Qv, Slot, Maxs, W, Mod) ->
+    xa_init_preintern_loop([al_cons(Qv, Slot)], Maxs, W, Mod).
 
 %% Pre-intern all module quotes in emission order, returning `(maxs total-weight weighted-quos mod)`.
 xa_init_preintern_quotes(Quos, Slot, Maxs, Totw, Wacc, Mod) ->
@@ -836,112 +841,8 @@ xa_init_qval_atom_p(Qv) ->
         is_list(Qv) orelse
         is_atom(Qv)).
 
-%% Emit a quoted map literal into rax as pre-normalized numeric IR onto a reverse accumulator.
-xa_init_emit_qmap_buf(Pairs, Slot, Qenv, Acc) ->
-    A1 = xa_init_emit_qval_dst(Pairs, 7, Slot, Qenv, Acc),
-    al_cons([9, "rt_b_map_from_pairs"], A1).
-
-%% Emit quoted vector elements into descending stack slots as pre-normalized numeric IR onto a reverse accumulator.
-xa_init_emit_qvec_loop_buf(Elems, Sl, Slot1, Qenv, Acc) ->
-    case (Elems =:= nil orelse Elems =:= []) of
-        true -> Acc;
-        false ->
-            _Th1 = Acc,
-            _Th2 = xa_init_emit_qval_dst(al_car(Elems), 0, Slot1, Qenv, _Th1),
-            _Th3 = al_cons([3, 5, xa_slot_off(Sl), 0], _Th2),
-            xa_init_emit_qvec_loop_buf(al_cdr(Elems), al_wrap((Sl - 1)), Slot1, Qenv, _Th3)
-    end.
-
-%% Emit a quoted vector literal `#(...)` into rax as pre-normalized numeric IR onto a reverse accumulator. A literal too
-%% wide for init-frame staging (`xa-init-qvec-staged-p`) is built in place by `xa-init-emit-qvec-heap-buf`.
-xa_init_emit_qvec_buf(Elems, Slot, Qenv, Acc) ->
-    N = xa_list_len(Elems),
-    case (N =:= 0) of
-        true -> [[9, "rt_b_vec"] | [[4, 6, 0] | al_cons([4, 7, 0], Acc)]];
-        false -> case al_truthy(xa_init_qvec_staged_p(Slot, N)) of
-            true -> Slot1 = al_wrap((Slot + N)),
-            Topsl = al_wrap((Slot1 - 1)),
-            A1 = xa_init_emit_qvec_loop_buf(Elems, Topsl, Slot1, Qenv, Acc),
-            [[9, "rt_b_vec"] | [[14, 6, 5, xa_slot_off(Topsl)] | al_cons([4, 7, N], A1)]];
-            false -> xa_init_emit_qvec_heap_buf(Elems, N, Slot, Qenv, Acc)
-        end
-    end.
-
-%% Emit an in-place quoted vector build as pre-normalized numeric IR: `rt_w2p_alloc_vec_nil` allocates the nil-filled
-%% `n`-element vector (from the old generation when it outgrows the nursery) into GC slot `slot`, then every element,
-%% built above that slot, is stored through the `rt_rem_slot` write barrier at the vector's current address, reloaded
-%% from the slot after each build since a collection may move it. Leaves the vector in rax.
-xa_init_emit_qvec_heap_buf(Elems, N, Slot, Qenv, Acc) ->
-    Voff = xa_slot_off(Slot),
-    _Th1 = Acc,
-    _Th2 = al_cons([4, 7, N], _Th1),
-    _Th3 = al_cons([9, "rt_w2p_alloc_vec_nil"], _Th2),
-    _Th4 = al_cons([3, 5, Voff, 0], _Th3),
-    _Th5 = xa_init_emit_qvec_heap_loop_buf(Elems, 0, Voff, al_wrap((Slot + 1)), Qenv, _Th4),
-    al_cons([2, 0, 5, Voff], _Th5).
-
-%% Store quoted vector elements `i..` into the heap vector rooted at `[rbp+voff]`: build the element into rsi (nested
-%% data uses slots from `slot1`), load the vector, point rdi at its element `i` (tagged address + 16 - 5 + 8i) and
-%% call `rt_rem_slot`, which stores and records the slot when an old-generation vector receives a nursery object.
-xa_init_emit_qvec_heap_loop_buf(Elems, I, Voff, Slot1, Qenv, Acc) ->
-    case (Elems =:= nil orelse Elems =:= []) of
-        true -> Acc;
-        false ->
-            _Th1 = Acc,
-            _Th2 = xa_init_emit_qval_dst(al_car(Elems), 6, Slot1, Qenv, _Th1),
-            _Th3 = al_cons([2, 7, 5, Voff], _Th2),
-            _Th4 = al_cons([11, 7, al_wrap((11 + al_wrap((8 * I))))], _Th3),
-            _Th5 = al_cons([9, "rt_rem_slot"], _Th4),
-            xa_init_emit_qvec_heap_loop_buf(al_cdr(Elems), al_wrap((I + 1)), Voff, Slot1, Qenv, _Th5)
-    end.
-
-%% Emit a quoted list's right-to-left `rt_b_cons` loop directly as pre-normalized numeric IR, keeping atom-car
-%% steps in registers (`mov rsi, rax`) and spilling to GC-rooted `[rbp+toff]` only before compound-car calls.
-xa_init_emit_qlist_cons_buf(Revs, Toff, Slot1, Qenv, Acc) ->
-    case (Revs =:= nil orelse Revs =:= []) of
-        true -> Acc;
-        false ->
-            El = al_car(Revs),
-            case al_truthy(xa_init_qval_atom_p(El)) of
-                true ->
-                    _Th1 = Acc,
-                    _Th2 = al_cons([1, 6, 0], _Th1),
-                    _Th3 = xa_init_emit_qval_dst(El, 7, Slot1, Qenv, _Th2),
-                    _Th4 = al_cons([9, "rt_b_cons"], _Th3),
-                    xa_init_emit_qlist_cons_buf(al_cdr(Revs), Toff, Slot1, Qenv, _Th4);
-                false ->
-                    A1 = al_cons([3, 5, Toff, 0], Acc),
-                    A2 = xa_init_emit_qval_dst(El, 7, Slot1, Qenv, A1),
-                    A3 = [[9, "rt_b_cons"] | al_cons([2, 6, 5, Toff], A2)],
-                    xa_init_emit_qlist_cons_buf(al_cdr(Revs), Toff, Slot1, Qenv, A3)
-            end
-    end.
-
-%% Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations.
-xa_init_emit_qlist_buf(Qv, Slot, Qenv, Acc) ->
-    Sp = xa_be_a64_q_list_split(Qv, nil),
-    Revs = al_car(Sp),
-    Tail = al_cdr(Sp),
-    Toff = xa_slot_off(Slot),
-    Slot1 = al_wrap((Slot + 1)),
-    El0 = al_car(Revs),
-    case al_truthy(xa_init_qval_atom_p(El0)) of
-        true ->
-            _Th1 = Acc,
-            _Th2 = xa_init_emit_qval_dst(Tail, 6, Slot1, Qenv, _Th1),
-            _Th3 = xa_init_emit_qval_dst(El0, 7, Slot1, Qenv, _Th2),
-            _Th4 = al_cons([9, "rt_b_cons"], _Th3),
-            xa_init_emit_qlist_cons_buf(al_cdr(Revs), Toff, Slot1, Qenv, _Th4);
-        false ->
-            A1 = xa_init_emit_qval_dst(Tail, 0, Slot1, Qenv, Acc),
-            A2 = al_cons([3, 5, Toff, 0], A1),
-            A3 = xa_init_emit_qval_dst(El0, 7, Slot1, Qenv, A2),
-            A4 = [[9, "rt_b_cons"] | al_cons([2, 6, 5, Toff], A3)],
-            xa_init_emit_qlist_cons_buf(al_cdr(Revs), Toff, Slot1, Qenv, A4)
-    end.
-
-%% Emit pre-normalized numeric IR materializing a pre-interned quoted datum into GPR `dst` (0=rax, 6=rsi, 7=rdi).
-xa_init_emit_qval_dst(Qv, Dst, Slot, Qenv, Acc) ->
+%% Emit a pre-interned atom (nil, int, str, sym) directly into GPR `dst` onto a reverse IR accumulator.
+xa_init_emit_qatom_dst(Qv, Dst, Qenv, Acc) ->
     case (Qv =:= nil orelse Qv =:= []) of
         true -> al_cons([4, Dst, 7], Acc);
         false -> case (is_number(Qv) andalso (not is_float(Qv))) of
@@ -953,47 +854,207 @@ xa_init_emit_qval_dst(Qv, Dst, Slot, Qenv, Acc) ->
             end;
             false -> case is_list(Qv) of
                 true -> xa_init_emit_str_buf(Qv, Dst, Qenv, Acc);
-                false -> case is_atom(Qv) of
-                    true -> Low = string:lowercase(al_str(Qv)),
-                    case (Low =:= "t") of
-                        true -> al_cons([16, Dst, "rt_val_t"], Acc);
-                        false ->
-                            Lbl_1 = xa_init_qenv_lbl("xsym_", maps:get(Low, al_at(Qenv, 0), nil), al_at(Qenv, 3)),
-                            al_cons([16, Dst, Lbl_1], Acc)
-                    end;
-                    false -> case is_float(Qv) of
-                        true -> A1 = [[9, "rt_f64_box"] | [[79, 0, 0] | al_cons([4, 0, xa_be_a64_f64_to_bits(Qv)], Acc)]],
-                        case (Dst =:= 0) of
-                            true -> A1;
-                            false -> al_cons([1, Dst, 0], A1)
+                false -> Low = string:lowercase(al_str(Qv)),
+                case (Low =:= "t") of
+                    true -> al_cons([16, Dst, "rt_val_t"], Acc);
+                    false ->
+                        Lbl_1 = xa_init_qenv_lbl("xsym_", maps:get(Low, al_at(Qenv, 0), nil), al_at(Qenv, 3)),
+                        al_cons([16, Dst, Lbl_1], Acc)
+                end
+            end
+        end
+    end.
+
+%% Tail-recursively emit remaining reversed list elements onto the running tail in `rax`, spilling only before compound cars.
+xa_init_emit_qlist_step(Revs, Toff, Slot1, Qenv, Acc, Kstk) ->
+    case (Revs =:= nil orelse Revs =:= []) of
+        true -> xa_init_emit_qval_cont(Kstk, Qenv, Acc);
+        false ->
+            El = al_car(Revs),
+            case al_truthy(xa_init_qval_atom_p(El)) of
+                true ->
+                    A1 = al_cons([1, 6, 0], Acc),
+                    A2 = xa_init_emit_qatom_dst(El, 7, Qenv, A1),
+                    A3 = al_cons([9, "rt_b_cons"], A2),
+                    xa_init_emit_qlist_step(al_cdr(Revs), Toff, Slot1, Qenv, A3, Kstk);
+                false ->
+                    xa_init_emit_qval_eval(
+                        El,
+                        7,
+                        Slot1,
+                        Qenv,
+                        al_cons([3, 5, Toff, 0], Acc),
+                        al_cons(['list-r', al_cdr(Revs), Toff, Slot1], Kstk)
+                    )
+            end
+    end.
+
+%% Continuation dispatcher for `xa-init-emit-qval-eval` keeping deep nested quoted datums in O(1) compiler stack.
+xa_init_emit_qval_cont(Kstk, Qenv, Acc) ->
+    case (Kstk =:= nil orelse Kstk =:= []) of
+        true -> Acc;
+        false ->
+            Fr = al_car(Kstk),
+            Rem = al_cdr(Kstk),
+            Tag = al_car(Fr),
+            case (Tag =:= dst) of
+                true -> xa_init_emit_qval_cont(Rem, Qenv, al_cons([1, al_nth(1, Fr), 0], Acc));
+                false -> case (Tag =:= map) of
+                    true -> xa_init_emit_qval_cont(Rem, Qenv, al_cons([9, "rt_b_map_from_pairs"], Acc));
+                    false -> case (Tag =:= 'vec-s') of
+                        true -> Rest = al_nth(1, Fr),
+                        Sl = al_nth(2, Fr),
+                        Slot1 = al_nth(3, Fr),
+                        N = al_nth(4, Fr),
+                        Topsl = al_nth(5, Fr),
+                        A1 = al_cons([3, 5, xa_slot_off(al_nth(2, Fr)), 0], Acc),
+                        case (Rest =:= nil orelse Rest =:= []) of
+                            true ->
+                                xa_init_emit_qval_cont(
+                                    Rem,
+                                    Qenv,
+                                    [[9, "rt_b_vec"] | [[14, 6, 5, xa_slot_off(Topsl)] | al_cons([4, 7, N], A1)]]
+                                );
+                            false ->
+                                xa_init_emit_qval_eval(
+                                    al_car(Rest),
+                                    0,
+                                    Slot1,
+                                    Qenv,
+                                    A1,
+                                    al_cons(['vec-s', al_cdr(Rest), al_wrap((Sl - 1)), Slot1, N, Topsl], Rem)
+                                )
                         end;
-                        false -> case al_null((is_list(Qv) andalso Qv =/= [])) of
-                            true -> error(("Unsupported quoted literal value: " ++ format_sexp(Qv)));
-                            false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_vec_lit")) of
-                                true -> A1_1 = xa_init_emit_qvec_buf(al_cdr(Qv), Slot, Qenv, Acc),
-                                case (Dst =:= 0) of
-                                    true -> A1_1;
-                                    false -> al_cons([1, Dst, 0], A1_1)
-                                end;
-                                false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_map_lit")) of
-                                    true -> A1_2 = xa_init_emit_qmap_buf(al_cdr(Qv), Slot, Qenv, Acc),
-                                    case (Dst =:= 0) of
-                                        true -> A1_2;
-                                        false -> al_cons([1, Dst, 0], A1_2)
-                                    end;
-                                    false -> A1_3 = xa_init_emit_qlist_buf(Qv, Slot, Qenv, Acc),
-                                    case (Dst =:= 0) of
-                                        true -> A1_3;
-                                        false -> al_cons([1, Dst, 0], A1_3)
-                                    end
+                        false -> case (Tag =:= 'vec-h') of
+                            true -> Rest_1 = al_nth(1, Fr),
+                            I = al_nth(2, Fr),
+                            Voff = al_nth(3, Fr),
+                            Slot1_1 = al_nth(4, Fr),
+                            A1_1 = [[9, "rt_rem_slot"] | [[11, 7, al_wrap((11 + al_wrap((8 * I))))] | al_cons([2, 7, 5, Voff], Acc)]],
+                            case (Rest_1 =:= nil orelse Rest_1 =:= []) of
+                                true -> xa_init_emit_qval_cont(Rem, Qenv, al_cons([2, 0, 5, Voff], A1_1));
+                                false ->
+                                    xa_init_emit_qval_eval(
+                                        al_car(Rest_1),
+                                        6,
+                                        Slot1_1,
+                                        Qenv,
+                                        A1_1,
+                                        al_cons(['vec-h', al_cdr(Rest_1), al_wrap((I + 1)), Voff, Slot1_1], Rem)
+                                    )
+                            end;
+                            false -> case (Tag =:= 'list-a') of
+                                true -> A1_2 = al_cons([9, "rt_b_cons"], xa_init_emit_qatom_dst(al_nth(1, Fr), 7, Qenv, Acc)),
+                                xa_init_emit_qlist_step(al_nth(2, Fr), al_nth(3, Fr), al_nth(4, Fr), Qenv, A1_2, Rem);
+                                false -> case (Tag =:= 'list-c') of
+                                    true -> xa_init_emit_qval_eval(
+                                        al_nth(1, Fr),
+                                        7,
+                                        al_nth(4, Fr),
+                                        Qenv,
+                                        al_cons([3, 5, al_nth(3, Fr), 0], Acc),
+                                        al_cons(['list-r', al_nth(2, Fr), al_nth(3, Fr), al_nth(4, Fr)], Rem)
+                                    );
+                                    false -> A1_3 = [[9, "rt_b_cons"] | al_cons([2, 6, 5, al_nth(2, Fr)], Acc)],
+                                    xa_init_emit_qlist_step(al_nth(1, Fr), al_nth(2, Fr), al_nth(3, Fr), Qenv, A1_3, Rem)
                                 end
                             end
                         end
                     end
                 end
             end
+    end.
+
+%% Explicit-stack evaluator emitting pre-normalized numeric IR for any quoted datum into GPR `dst`.
+xa_init_emit_qval_eval(Qv, Dst, Slot, Qenv, Acc, Kstk) ->
+    case al_truthy(xa_init_qval_atom_p(Qv)) of
+        true -> xa_init_emit_qval_cont(Kstk, Qenv, xa_init_emit_qatom_dst(Qv, Dst, Qenv, Acc));
+        false -> case is_float(Qv) of
+            true -> A1 = [[9, "rt_f64_box"] | [[79, 0, 0] | al_cons([4, 0, xa_be_a64_f64_to_bits(Qv)], Acc)]],
+            A2 = case (Dst =:= 0) of
+                true -> A1;
+                false -> al_cons([1, Dst, 0], A1)
+            end,
+            xa_init_emit_qval_cont(Kstk, Qenv, A2);
+            false -> case al_null((is_list(Qv) andalso Qv =/= [])) of
+                true -> error(("Unsupported quoted literal value: " ++ format_sexp(Qv)));
+                false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_vec_lit")) of
+                    true -> Elems = al_cdr(Qv),
+                    N = xa_list_len(Elems),
+                    K0 = case (Dst =:= 0) of
+                        true -> Kstk;
+                        false -> al_cons([dst, Dst], Kstk)
+                    end,
+                    case (N =:= 0) of
+                        true -> xa_init_emit_qval_cont(K0, Qenv, [[9, "rt_b_vec"] | [[4, 6, 0] | al_cons([4, 7, 0], Acc)]]);
+                        false -> case al_truthy(xa_init_qvec_staged_p(Slot, N)) of
+                            true -> Slot1 = al_wrap((Slot + N)),
+                            Topsl = al_wrap((Slot1 - 1)),
+                            xa_init_emit_qval_eval(
+                                al_car(Elems),
+                                0,
+                                Slot1,
+                                Qenv,
+                                Acc,
+                                al_cons(['vec-s', al_cdr(Elems), Topsl, Slot1, N, Topsl], K0)
+                            );
+                            false -> Voff = xa_slot_off(Slot),
+                            A1_1 = [[3, 5, Voff, 0] | [[9, "rt_w2p_alloc_vec_nil"] | al_cons([4, 7, N], Acc)]],
+                            xa_init_emit_qval_eval(
+                                al_car(Elems),
+                                6,
+                                al_wrap((Slot + 1)),
+                                Qenv,
+                                A1_1,
+                                al_cons(['vec-h', al_cdr(Elems), 0, Voff, al_wrap((Slot + 1))], K0)
+                            )
+                        end
+                    end;
+                    false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_map_lit")) of
+                        true -> K0_1 = case (Dst =:= 0) of
+                            true -> Kstk;
+                            false -> al_cons([dst, Dst], Kstk)
+                        end,
+                        xa_init_emit_qval_eval(al_cdr(Qv), 7, Slot, Qenv, Acc, al_cons([map], K0_1));
+                        false -> K0_2 = case (Dst =:= 0) of
+                            true -> Kstk;
+                            false -> al_cons([dst, Dst], Kstk)
+                        end,
+                        Sp = xa_be_a64_q_list_split(Qv, nil),
+                        Revs = al_car(Sp),
+                        Tail = al_cdr(Sp),
+                        Toff = xa_slot_off(Slot),
+                        Slot1_1 = al_wrap((Slot + 1)),
+                        El0 = al_car(Revs),
+                        case al_truthy(xa_init_qval_atom_p(El0)) of
+                            true ->
+                                xa_init_emit_qval_eval(
+                                    Tail,
+                                    6,
+                                    Slot1_1,
+                                    Qenv,
+                                    Acc,
+                                    al_cons(['list-a', El0, al_cdr(Revs), Toff, Slot1_1], K0_2)
+                                );
+                            false ->
+                                xa_init_emit_qval_eval(
+                                    Tail,
+                                    0,
+                                    Slot1_1,
+                                    Qenv,
+                                    Acc,
+                                    al_cons(['list-c', El0, al_cdr(Revs), Toff, Slot1_1], K0_2)
+                                )
+                        end
+                    end
+                end
+            end
         end
     end.
+
+%% Emit pre-normalized numeric IR materializing a pre-interned quoted datum into GPR `dst` (0=rax, 6=rsi, 7=rdi).
+xa_init_emit_qval_dst(Qv, Dst, Slot, Qenv, Acc) ->
+    xa_init_emit_qval_eval(Qv, Dst, Slot, Qenv, Acc, nil).
 
 %% Emit IR materializing a pre-interned quoted datum into `rax` directly onto a reverse IR accumulator.
 xa_init_emit_qval_buf(Qv, Slot, Qenv, Acc) ->
@@ -1115,26 +1176,181 @@ xa_init_stream_par_quotes(Wquos, Rquos, Totw, Slot, O2p, Mod, Vbase, Sst) ->
             xa_init_merge_qchunks(ResVec, 0, al_len(ResVec), Vbase, al_car(Sst), al_nth(1, Sst), al_nth(2, Sst))
     end.
 
-%% Emit startup initialization code materializing an arbitrary quoted datum (atoms, f64, vectors, maps, and lists) into rax.
-%% An f64 is boxed directly from its exact IEEE-754 bits via `rt_f64_box` (avoids pulling the decimal parser/BigInt stack).
-xa_init_build_qval(Qv, Ctx, Mod) ->
+%% Continuation dispatcher for `xa-init-build-qval-eval` keeping nested quoted datums in O(1) compiler stack.
+xa_init_build_qval_cont(Ctx, Mod, Kstk) ->
+    case (Kstk =:= nil orelse Kstk =:= []) of
+        true -> al_cons(Ctx, Mod);
+        false ->
+            Fr = al_car(Kstk),
+            Rem = al_cdr(Kstk),
+            Tag = al_car(Fr),
+            case (Tag =:= qmap) of
+                true -> Ctx1 = xa_ctx_restore_slot(al_nth(1, Fr), Ctx),
+                M1 = xa_emit(Mod, mov_rr(7, 0), call("rt_b_map_from_pairs")),
+                xa_init_build_qval_cont(Ctx1, M1, Rem);
+                false -> case (Tag =:= 'qvec-s') of
+                    true -> SavedOut = al_nth(1, Fr),
+                    SavedEl = al_nth(2, Fr),
+                    Rest = al_nth(3, Fr),
+                    Sl = al_nth(4, Fr),
+                    N = al_nth(5, Fr),
+                    Topsl = al_nth(6, Fr),
+                    Ctx1_1 = xa_ctx_restore_slot(SavedEl, Ctx),
+                    M1_1 = xa_emit(Mod, mov_mr(5, xa_slot_off(Sl), 0)),
+                    case (Rest =:= nil orelse Rest =:= []) of
+                        true ->
+                            xa_init_build_qval_cont(
+                                xa_ctx_restore_slot(SavedOut, Ctx1_1),
+                                xa_emit(xa_emit(M1_1, mov_ri(7, N)), lea_rm(6, 5, xa_slot_off(Topsl)), call("rt_b_vec")),
+                                Rem
+                            );
+                        false ->
+                            xa_init_build_qval_eval(
+                                al_car(Rest),
+                                Ctx1_1,
+                                M1_1,
+                                al_cons(['qvec-s', SavedOut, SavedEl, al_cdr(Rest), (Sl - 1), N, Topsl], Rem)
+                            )
+                    end;
+                    false -> case (Tag =:= 'qvec-h') of
+                        true -> SavedOut_1 = al_nth(1, Fr),
+                        SavedEl_1 = al_nth(2, Fr),
+                        Rest_1 = al_nth(3, Fr),
+                        I = al_nth(4, Fr),
+                        Voff = al_nth(5, Fr),
+                        Ctx1_2 = xa_ctx_restore_slot(SavedEl_1, Ctx),
+                        M1_2 = xa_emit(
+                            Mod,
+                            mov_rr(6, 0),
+                            mov_rm(7, 5, Voff),
+                            add_ri(7, al_wrap((11 + al_wrap((8 * I))))),
+                            call("rt_rem_slot")
+                        ),
+                        case (Rest_1 =:= nil orelse Rest_1 =:= []) of
+                            true ->
+                                xa_init_build_qval_cont(
+                                    xa_ctx_restore_slot(SavedOut_1, Ctx1_2),
+                                    xa_emit(M1_2, mov_rm(0, 5, Voff)),
+                                    Rem
+                                );
+                            false ->
+                                xa_init_build_qval_eval(
+                                    al_car(Rest_1),
+                                    Ctx1_2,
+                                    M1_2,
+                                    al_cons(['qvec-h', SavedOut_1, SavedEl_1, al_cdr(Rest_1), al_wrap((I + 1)), Voff], Rem)
+                                )
+                        end;
+                        false -> case (Tag =:= 'qlist-t') of
+                            true -> SavedOut_2 = al_nth(1, Fr),
+                            SavedEl_2 = al_nth(2, Fr),
+                            Stail = al_nth(3, Fr),
+                            Revs = al_nth(4, Fr),
+                            Ctx1_3 = xa_ctx_restore_slot(SavedEl_2, Ctx),
+                            M1_3 = xa_emit(Mod, mov_mr(5, xa_slot_off(Stail), 0)),
+                            case (Revs =:= nil orelse Revs =:= []) of
+                                true -> xa_init_build_qval_cont(xa_ctx_restore_slot(SavedOut_2, Ctx1_3), M1_3, Rem);
+                                false ->
+                                    xa_init_build_qval_eval(
+                                        al_car(Revs),
+                                        Ctx1_3,
+                                        M1_3,
+                                        al_cons(['qlist-c', SavedOut_2, SavedEl_2, Stail, al_cdr(Revs)], Rem)
+                                    )
+                            end;
+                            false -> SavedOut_3 = al_nth(1, Fr),
+                            SavedEl_3 = al_nth(2, Fr),
+                            Stail_1 = al_nth(3, Fr),
+                            Rest_2 = al_nth(4, Fr),
+                            Ctx1_4 = xa_ctx_restore_slot(SavedEl_3, Ctx),
+                            M1_4 = xa_emit(Mod, mov_rr(7, 0), mov_rm(6, 5, xa_slot_off(Stail_1)), call("rt_b_cons")),
+                            case (Rest_2 =:= nil orelse Rest_2 =:= []) of
+                                true -> xa_init_build_qval_cont(xa_ctx_restore_slot(SavedOut_3, Ctx1_4), M1_4, Rem);
+                                false ->
+                                    M2 = xa_emit(M1_4, mov_mr(5, xa_slot_off(Stail_1), 0)),
+                                    xa_init_build_qval_eval(
+                                        al_car(Rest_2),
+                                        Ctx1_4,
+                                        M2,
+                                        al_cons(['qlist-c', SavedOut_3, SavedEl_3, Stail_1, al_cdr(Rest_2)], Rem)
+                                    )
+                            end
+                        end
+                    end
+                end
+            end
+    end.
+
+%% Explicit-stack startup code emitter materializing any quoted datum (atoms, f64, vectors, maps, and lists) into rax.
+xa_init_build_qval_eval(Qv, Ctx, Mod, Kstk) ->
     case (Qv =:= nil orelse Qv =:= []) of
-        true -> al_cons(Ctx, xa_emit(Mod, mov_ri(0, 7)));
+        true -> xa_init_build_qval_cont(Ctx, xa_emit(Mod, mov_ri(0, 7)), Kstk);
         false -> case is_number(Qv) of
-            true -> al_cons(Ctx, xa_cg_int(Qv, Mod));
+            true -> xa_init_build_qval_cont(Ctx, xa_cg_int(Qv, Mod), Kstk);
             false -> case is_list(Qv) of
-                true -> al_cons(Ctx, xa_cg_str(Qv, Mod));
+                true -> xa_init_build_qval_cont(Ctx, xa_cg_str(Qv, Mod), Kstk);
                 false -> case is_atom(Qv) of
-                    true -> al_cons(Ctx, xa_cg_sym_lit(al_str(Qv), Mod));
+                    true -> xa_init_build_qval_cont(Ctx, xa_cg_sym_lit(al_str(Qv), Mod), Kstk);
                     false -> case is_float(Qv) of
-                        true -> al_cons(Ctx, xa_emit(Mod, mov_ri(0, xa_be_a64_f64_to_bits(Qv)), movq_xr(0, 0), call("rt_f64_box")));
+                        true -> xa_init_build_qval_cont(
+                            Ctx,
+                            xa_emit(Mod, mov_ri(0, xa_be_a64_f64_to_bits(Qv)), movq_xr(0, 0), call("rt_f64_box")),
+                            Kstk
+                        );
                         false -> case al_null((is_list(Qv) andalso Qv =/= [])) of
                             true -> error(("Unsupported quoted literal value: " ++ format_sexp(Qv)));
                             false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_vec_lit")) of
-                                true -> xa_init_build_qvec(al_cdr(Qv), Ctx, Mod);
+                                true -> Elems = al_cdr(Qv),
+                                case (xa_chk_plen(Elems, 0) < 0) of
+                                    true -> error("Malformed vector literal: improper argument list");
+                                    false ->
+                                        N = xa_list_len(Elems),
+                                        case (N =:= 0) of
+                                            true -> xa_init_build_qval_cont(Ctx, xa_emit(Mod, mov_ri(7, 0), mov_ri(6, 0), call("rt_b_vec")), Kstk);
+                                            false -> case (not al_truthy(xa_init_qvec_staged_p(xa_fnctx_xfcslot(Ctx), N))) of
+                                                true -> SavedOut = xa_fnctx_xfcslot(Ctx),
+                                                Sp = xa_ctx_alloc_slot(Ctx),
+                                                Voff = xa_slot_off(al_car(Sp)),
+                                                Ctx1 = al_cdr(Sp),
+                                                SavedEl = xa_fnctx_xfcslot(Ctx1),
+                                                M1 = xa_emit(Mod, mov_ri(7, N), call("rt_w2p_alloc_vec_nil"), mov_mr(5, Voff, 0)),
+                                                xa_init_build_qval_eval(
+                                                    al_car(Elems),
+                                                    Ctx1,
+                                                    M1,
+                                                    al_cons(['qvec-h', SavedOut, SavedEl, al_cdr(Elems), 0, Voff], Kstk)
+                                                );
+                                                false -> SavedOut_1 = xa_fnctx_xfcslot(Ctx),
+                                                Sp_1 = xa_ctx_alloc_slots(N, Ctx),
+                                                Base = al_car(Sp_1),
+                                                Ctx1_1 = al_cdr(Sp_1),
+                                                SavedEl_1 = xa_fnctx_xfcslot(Ctx1_1),
+                                                Topsl = ((Base + N) - 1),
+                                                xa_init_build_qval_eval(
+                                                    al_car(Elems),
+                                                    Ctx1_1,
+                                                    Mod,
+                                                    al_cons(['qvec-s', SavedOut_1, SavedEl_1, al_cdr(Elems), Topsl, N, Topsl], Kstk)
+                                                )
+                                            end
+                                        end
+                                end;
                                 false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_map_lit")) of
-                                    true -> xa_init_build_qmap(al_cdr(Qv), Ctx, Mod);
-                                    false -> xa_init_build_qlist_spine(Qv, Ctx, Mod)
+                                    true -> xa_init_build_qval_eval(al_cdr(Qv), Ctx, Mod, al_cons([qmap, xa_fnctx_xfcslot(Ctx)], Kstk));
+                                    false -> Sp_2 = xa_be_a64_q_list_split(Qv, nil),
+                                    Revs = al_car(Sp_2),
+                                    Tail = al_cdr(Sp_2),
+                                    SavedOut_2 = xa_fnctx_xfcslot(Ctx),
+                                    Slp = xa_ctx_alloc_slot(Ctx),
+                                    Stail = al_car(Slp),
+                                    Ctx1_2 = al_cdr(Slp),
+                                    SavedEl_2 = xa_fnctx_xfcslot(Ctx1_2),
+                                    xa_init_build_qval_eval(
+                                        Tail,
+                                        Ctx1_2,
+                                        Mod,
+                                        al_cons(['qlist-t', SavedOut_2, SavedEl_2, Stail, Revs], Kstk)
+                                    )
                                 end
                             end
                         end
@@ -1144,118 +1360,10 @@ xa_init_build_qval(Qv, Ctx, Mod) ->
         end
     end.
 
-%% Emit startup code constructing a quoted map literal by building its key-value pair list and calling `rt_b_map_from_pairs`.
-xa_init_build_qmap(Pairs, Ctx, Mod) ->
-    Saved = xa_fnctx_xfcslot(Ctx),
-    Rr = xa_init_build_qval(Pairs, Ctx, Mod),
-    Ctx1 = xa_ctx_restore_slot(Saved, al_car(Rr)),
-    M1 = xa_emit(al_cdr(Rr), mov_rr(7, 0), call("rt_b_map_from_pairs")),
-    al_cons(Ctx1, M1).
-
-%% Emit startup code evaluating quoted vector elements into descending stack slots for `rt_b_vec`.
-xa_init_build_qvec_loop(Elems, Sl, Ctx, Mod) ->
-    case (Elems =:= nil orelse Elems =:= []) of
-        true -> al_cons(Ctx, Mod);
-        false ->
-            Saved = xa_fnctx_xfcslot(Ctx),
-            Rr = xa_init_build_qval(al_car(Elems), Ctx, Mod),
-            Ctx1 = xa_ctx_restore_slot(Saved, al_car(Rr)),
-            M1 = xa_emit(al_cdr(Rr), mov_mr(5, xa_slot_off(Sl), 0)),
-            xa_init_build_qvec_loop(al_cdr(Elems), (Sl - 1), Ctx1, M1)
-    end.
-
-%% Emit startup code constructing a quoted `#(...)` vector literal via `rt_b_vec`, or in place
-%% (`xa-init-build-qvec-heap`) when its elements would overrun the init-frame staging budget.
-xa_init_build_qvec(Elems, Ctx, Mod) ->
-    case (xa_chk_plen(Elems, 0) < 0) of
-        true -> error("Malformed vector literal: improper argument list");
-        false ->
-            N = xa_list_len(Elems),
-            case (N =:= 0) of
-                true -> xa_init_build_qvec0_in(Ctx, Mod);
-                false -> case (not al_truthy(xa_init_qvec_staged_p(xa_fnctx_xfcslot(Ctx), N))) of
-                    true -> xa_init_build_qvec_heap(Elems, N, Ctx, Mod);
-                    false -> Saved = xa_fnctx_xfcslot(Ctx),
-                    Sp = xa_ctx_alloc_slots(N, Ctx),
-                    Base = al_car(Sp),
-                    Ctx1 = al_cdr(Sp),
-                    Topsl = ((Base + N) - 1),
-                    Ev = xa_init_build_qvec_loop(Elems, Topsl, Ctx1, Mod),
-                    Ctx2 = xa_ctx_restore_slot(Saved, al_car(Ev)),
-                    al_cons(Ctx2, xa_emit(xa_emit(al_cdr(Ev), mov_ri(7, N)), lea_rm(6, 5, xa_slot_off(Topsl)), call("rt_b_vec")))
-                end
-            end
-    end.
-
-%% Emit startup code building a quoted vector literal too wide for init-frame staging (`xa-init-qvec-staged-p`) in
-%% place: `rt_w2p_alloc_vec_nil` allocates it nil-filled into one reserved GC slot, then each element, built above that
-%% slot, is stored through the `rt_rem_slot` barrier at the vector's current (reloaded) address. Leaves it in rax.
-xa_init_build_qvec_heap(Elems, N, Ctx, Mod) ->
-    Saved = xa_fnctx_xfcslot(Ctx),
-    Sp = xa_ctx_alloc_slot(Ctx),
-    Voff = xa_slot_off(al_car(Sp)),
-    M1 = xa_emit(Mod, mov_ri(7, N), call("rt_w2p_alloc_vec_nil"), mov_mr(5, Voff, 0)),
-    Ev = xa_init_build_qvec_heap_loop(Elems, 0, Voff, al_cdr(Sp), M1),
-    Ctx2 = xa_ctx_restore_slot(Saved, al_car(Ev)),
-    al_cons(Ctx2, xa_emit(al_cdr(Ev), mov_rm(0, 5, Voff))).
-
-%% Emit startup code storing quoted vector elements `i..` into the heap vector rooted at `[rbp+voff]`: build the
-%% element into rax, move it to rsi, point rdi at element `i` of the reloaded vector (tagged address + 16 - 5 + 8i)
-%% and call `rt_rem_slot`, which stores it and records the slot when an old-generation vector gets a nursery object.
-xa_init_build_qvec_heap_loop(Elems, I, Voff, Ctx, Mod) ->
-    case (Elems =:= nil orelse Elems =:= []) of
-        true -> al_cons(Ctx, Mod);
-        false ->
-            Saved = xa_fnctx_xfcslot(Ctx),
-            Rr = xa_init_build_qval(al_car(Elems), Ctx, Mod),
-            Ctx1 = xa_ctx_restore_slot(Saved, al_car(Rr)),
-            M1 = xa_emit(
-                al_cdr(Rr),
-                mov_rr(6, 0),
-                mov_rm(7, 5, Voff),
-                add_ri(7, al_wrap((11 + al_wrap((8 * I))))),
-                call("rt_rem_slot")
-            ),
-            xa_init_build_qvec_heap_loop(al_cdr(Elems), al_wrap((I + 1)), Voff, Ctx1, M1)
-    end.
-
-%% Fast path emitting startup construction of an empty quoted vector `#()`.
-xa_init_build_qvec0_in(Ctx, Mod) ->
-    al_cons(Ctx, xa_emit(Mod, mov_ri(7, 0), mov_ri(6, 0), call("rt_b_vec"))).
-
-%% Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot.
-xa_init_qlist_cons_loop(Revs, Stail, Ctx, Mod) ->
-    case (Revs =:= nil orelse Revs =:= []) of
-        true -> al_cons(Ctx, Mod);
-        false ->
-            Saved = xa_fnctx_xfcslot(Ctx),
-            R1 = xa_init_build_qval(al_car(Revs), Ctx, Mod),
-            Ctx1 = xa_ctx_restore_slot(Saved, al_car(R1)),
-            M1 = xa_emit(al_cdr(R1), mov_rr(7, 0)),
-            M2 = xa_emit(M1, mov_rm(6, 5, xa_slot_off(Stail))),
-            M3 = xa_emit(M2, call("rt_b_cons")),
-            case al_null(al_cdr(Revs)) of
-                true -> al_cons(Ctx1, M3);
-                false ->
-                    M4 = xa_emit(M3, mov_mr(5, xa_slot_off(Stail), 0)),
-                    xa_init_qlist_cons_loop(al_cdr(Revs), Stail, Ctx1, M4)
-            end
-    end.
-
-%% Emit iterative startup code constructing a quoted proper or dotted list without deep recursion.
-xa_init_build_qlist_spine(Qv, Ctx, Mod) ->
-    Sp = xa_be_a64_q_list_split(Qv, nil),
-    Revs = al_car(Sp),
-    Tail = al_cdr(Sp),
-    Saved = xa_fnctx_xfcslot(Ctx),
-    Slp = xa_ctx_alloc_slot(Ctx),
-    Stail = al_car(Slp),
-    Ctx1 = al_cdr(Slp),
-    Rt = xa_init_build_qval(Tail, Ctx1, Mod),
-    Ctx2 = xa_ctx_restore_slot(xa_fnctx_xfcslot(Ctx1), al_car(Rt)),
-    M1 = xa_emit(al_cdr(Rt), mov_mr(5, xa_slot_off(Stail), 0)),
-    Rl = xa_init_qlist_cons_loop(Revs, Stail, Ctx2, M1),
-    al_cons(xa_ctx_restore_slot(Saved, al_car(Rl)), al_cdr(Rl)).
+%% Emit startup initialization code materializing an arbitrary quoted datum (atoms, f64, vectors, maps, and lists) into rax.
+%% An f64 is boxed directly from its exact IEEE-754 bits via `rt_f64_box` (avoids pulling the decimal parser/BigInt stack).
+xa_init_build_qval(Qv, Ctx, Mod) ->
+    xa_init_build_qval_eval(Qv, Ctx, Mod, nil).
 
 %% Emit startup code populating every `xq_*` quoted-aggregate global slot in the module.
 xa_init_quotes_loop(Quos, Ctx, Mod) ->

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 134 fns, 0 structs | 5 effectful]
+// [Alien pure view (rust) | 123 fns, 0 structs | 5 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -726,92 +726,76 @@ pub fn xa_init_qenv_lbl(pfx: Val, id: Val, objpfx: Val) -> Val {
     }
 }
 
-/// Pre-intern literals inside elements of a quoted list or vector while tracking max spill slot and node weight.
-pub fn xa_init_preintern_qelems(xs: Val, slot: Val, maxs: Val, w: Val, mod_: Val) -> Val {
-    if xs.is_none() {
-        vec![maxs, w, mod_]
+/// Prepends reversed list `rxs` onto worklist `stk` as `(elem . slot)` entries so elements visit in forward order.
+pub fn xa_init_preintern_push_rev(rxs: Val, slot: Val, stk: Val) -> Val {
+    if rxs.is_none() {
+        stk
     } else {
-        let r = xa_init_preintern_qval(head(xs), slot, maxs, w, mod_);
-        xa_init_preintern_qelems(tail(xs), slot, nth(0, r), nth(1, r), nth(2, r))
+        xa_init_preintern_push_rev(tail(rxs), slot, cons(cons(head(rxs), slot), stk))
     }
 }
 
-/// Pre-intern a quoted map literal's key-value pair list in exact `xa-init-build-qmap` order.
-pub fn xa_init_preintern_qmap(pairs: Val, slot: Val, maxs: Val, w: Val, mod_: Val) -> Val {
-    xa_init_preintern_qval(pairs, slot, maxs, al_wrap((w + 2)), mod_)
-}
-
-/// Pre-intern a quoted vector literal's elements and compute exact stack-slot watermark: a staged literal
-/// (`xa-init-qvec-staged-p`) holds its `n` elements in slots `slot..slot+n-1`, an in-place one only its heap vector in
-/// `slot`, and its elements build above those slots.
-pub fn xa_init_preintern_qvec(elems: Val, slot: Val, maxs: Val, w: Val, mod_: Val) -> Val {
-    if (xa_chk_plen(elems, 0) < 0) {
-        panic!("{}", "Malformed vector literal: improper argument list");
+/// Explicit-stack pre-interner walking quoted datums in exact emission order without recursing on the compiler stack.
+pub fn xa_init_preintern_loop(stk: Val, maxs: Val, w: Val, mod_: Val) -> Val {
+    if stk.is_none() {
+        vec![maxs, w, mod_]
     } else {
-        let n = xa_list_len(elems);
-        if (n == 0) {
-            vec![maxs, al_wrap((w + 3)), mod_]
-        } else {
-            let slot1 = if al_truthy(&(xa_init_qvec_staged_p(slot, n))) {
-                al_wrap((slot + n))
+        let it = head(stk);
+        let rem = tail(stk);
+        let qv = head(it);
+        let slot = tail(it);
+        if qv.is_none() {
+            xa_init_preintern_loop(rem, maxs, al_wrap((w + 1)), mod_)
+        } else if numberp(qv) {
+            xa_init_preintern_loop(rem, maxs, al_wrap((w + 1)), if al_truthy(&(xa_fixnum_fits(qv))) {
+                mod_
             } else {
-                al_wrap((slot + 1))
-            };
+                tail(xa_cmod_intern_big(qv.to_string(), mod_))
+            })
+        } else if stringp(qv) {
+            xa_init_preintern_loop(rem, maxs, al_wrap((w + 1)), (if (qv.len() == 0) { mod_ } else { tail(xa_cmod_intern_str(qv, mod_)) }))
+        } else if symbolp(qv) {
+            let low = string_downcase(qv.to_string());
+            xa_init_preintern_loop(rem, maxs, al_wrap((w + 1)), (if (low == "t") { mod_ } else { tail(xa_cmod_intern_sym(low, mod_)) }))
+        } else if f64p(qv) {
+            xa_init_preintern_loop(rem, maxs, al_wrap((w + 2)), mod_)
+        } else if pairp(qv).is_none() {
+            panic!("{}", concat("Unsupported quoted literal value: ", format_sexp(qv)));
+        } else if (symbolp(head(qv)) && (head(qv).to_string() == "__xa_vec_lit")) {
+            let elems = tail(qv);
+            if (xa_chk_plen(elems, 0) < 0) {
+                panic!("{}", "Malformed vector literal: improper argument list");
+            } else {
+                let n = xa_list_len(elems);
+                if (n == 0) {
+                    xa_init_preintern_loop(rem, maxs, al_wrap((w + 3)), mod_)
+                } else {
+                    let slot1 = if al_truthy(&(xa_init_qvec_staged_p(slot, n))) {
+                        al_wrap((slot + n))
+                    } else {
+                        al_wrap((slot + 1))
+                    };
+                    let max1 = (if (slot1 > maxs) { slot1 } else { maxs });
+                    xa_init_preintern_loop(xa_init_preintern_push_rev(reverse(elems), slot1, rem), max1, al_wrap((w + 3)), mod_)
+                }
+            }
+        } else if (symbolp(head(qv)) && (head(qv).to_string() == "__xa_map_lit")) {
+            xa_init_preintern_loop(cons(cons(tail(qv), slot), rem), maxs, al_wrap((w + 2)), mod_)
+        } else {
+            let sp = xa_be_a64_q_list_split(qv, None);
+            let revs = head(sp);
+            let tail_2 = tail(sp);
+            let slot1 = al_wrap((slot + 1));
             let max1 = (if (slot1 > maxs) { slot1 } else { maxs });
-            xa_init_preintern_qelems(elems, slot1, max1, al_wrap((w + 3)), mod_)
+            let stk1 = cons(cons(tail_2, slot1), xa_init_preintern_push_rev(reverse(revs), slot1, rem));
+            xa_init_preintern_loop(stk1, max1, al_wrap((w + 1)), mod_)
         }
     }
 }
 
-/// Pre-intern a quoted list spine (tail first, then elements right-to-left) matching `xa-init-build-qlist-spine` exactly.
-pub fn xa_init_preintern_qlist(qv: Val, slot: Val, maxs: Val, w: Val, mod_: Val) -> Val {
-    let sp = xa_be_a64_q_list_split(qv, None);
-    let revs = head(sp);
-    let tail_2 = tail(sp);
-    let slot1 = al_wrap((slot + 1));
-    let max1 = (if (slot1 > maxs) { slot1 } else { maxs });
-    let rt = xa_init_preintern_qval(tail_2, slot1, max1, al_wrap((w + 1)), mod_);
-    xa_init_preintern_qelems(revs, slot1, nth(0, rt), nth(1, rt), nth(2, rt))
-}
-
 /// Pre-intern every symbol, string, and bignum inside a quoted datum and return `(maxs weight mod)` without emitting IR.
 pub fn xa_init_preintern_qval(qv: Val, slot: Val, maxs: Val, w: Val, mod_: Val) -> Val {
-    if qv.is_none() {
-        vec![maxs, al_wrap((w + 1)), mod_]
-    } else if numberp(qv) {
-        vec![
-            maxs,
-            al_wrap((w + 1)),
-            if al_truthy(&(xa_fixnum_fits(qv))) {
-                mod_
-            } else {
-                tail(xa_cmod_intern_big(qv.to_string(), mod_))
-            }
-        ]
-    } else if stringp(qv) {
-        vec![
-            maxs,
-            al_wrap((w + 1)),
-            (if (qv.len() == 0) { mod_ } else { tail(xa_cmod_intern_str(qv, mod_)) })
-        ]
-    } else if symbolp(qv) {
-        let low = string_downcase(qv.to_string());
-        vec![
-            maxs,
-            al_wrap((w + 1)),
-            (if (low == "t") { mod_ } else { tail(xa_cmod_intern_sym(low, mod_)) })
-        ]
-    } else if f64p(qv) {
-        vec![maxs, al_wrap((w + 2)), mod_]
-    } else if pairp(qv).is_none() {
-        panic!("{}", concat("Unsupported quoted literal value: ", format_sexp(qv)));
-    } else if (symbolp(head(qv)) && (head(qv).to_string() == "__xa_vec_lit")) {
-        xa_init_preintern_qvec(tail(qv), slot, maxs, w, mod_)
-    } else if (symbolp(head(qv)) && (head(qv).to_string() == "__xa_map_lit")) {
-        xa_init_preintern_qmap(tail(qv), slot, maxs, w, mod_)
-    } else {
-        xa_init_preintern_qlist(qv, slot, maxs, w, mod_)
-    }
+    xa_init_preintern_loop(vec![cons(qv, slot)], maxs, w, mod_)
 }
 
 /// Pre-intern all module quotes in emission order, returning `(maxs total-weight weighted-quos mod)`.
@@ -843,117 +827,8 @@ pub fn xa_init_qval_atom_p(qv: Val) -> Val {
     (qv.is_none() || ((numberp(qv) && (!f64p(qv))) || (stringp(qv) || symbolp(qv))))
 }
 
-/// Emit a quoted map literal into rax as pre-normalized numeric IR onto a reverse accumulator.
-pub fn xa_init_emit_qmap_buf(pairs: Val, slot: Val, qenv: Val, acc: Val) -> Val {
-    let a1 = xa_init_emit_qval_dst(pairs, 7, slot, qenv, acc);
-    cons(vec![9, "rt_b_map_from_pairs"], a1)
-}
-
-/// Emit quoted vector elements into descending stack slots as pre-normalized numeric IR onto a reverse accumulator.
-pub fn xa_init_emit_qvec_loop_buf(elems: Val, sl: Val, slot1: Val, qenv: Val, acc: Val) -> Val {
-    if elems.is_none() {
-        acc
-    } else {
-        let __th_1 = acc;
-        let __th_2 = xa_init_emit_qval_dst(head(elems), 0, slot1, qenv, __th_1);
-        let __th_3 = cons(vec![3, 5, xa_slot_off(sl), 0], __th_2);
-        xa_init_emit_qvec_loop_buf(tail(elems), al_wrap((sl - 1)), slot1, qenv, __th_3)
-    }
-}
-
-/// Emit a quoted vector literal `#(...)` into rax as pre-normalized numeric IR onto a reverse accumulator. A literal too
-/// wide for init-frame staging (`xa-init-qvec-staged-p`) is built in place by `xa-init-emit-qvec-heap-buf`.
-pub fn xa_init_emit_qvec_buf(elems: Val, slot: Val, qenv: Val, acc: Val) -> Val {
-    let n = xa_list_len(elems);
-    if (n == 0) {
-        cons(vec![9, "rt_b_vec"], cons(vec![4, 6, 0], cons(vec![4, 7, 0], acc)))
-    } else if al_truthy(&(xa_init_qvec_staged_p(slot, n))) {
-        let slot1 = al_wrap((slot + n));
-        let topsl = al_wrap((slot1 - 1));
-        let a1 = xa_init_emit_qvec_loop_buf(elems, topsl, slot1, qenv, acc);
-        cons(vec![9, "rt_b_vec"], cons(vec![14, 6, 5, xa_slot_off(topsl)], cons(vec![4, 7, n], a1)))
-    } else {
-        xa_init_emit_qvec_heap_buf(elems, n, slot, qenv, acc)
-    }
-}
-
-/// Emit an in-place quoted vector build as pre-normalized numeric IR: `rt_w2p_alloc_vec_nil` allocates the nil-filled
-/// `n`-element vector (from the old generation when it outgrows the nursery) into GC slot `slot`, then every element,
-/// built above that slot, is stored through the `rt_rem_slot` write barrier at the vector's current address, reloaded
-/// from the slot after each build since a collection may move it. Leaves the vector in rax.
-pub fn xa_init_emit_qvec_heap_buf(elems: Val, n: Val, slot: Val, qenv: Val, acc: Val) -> Val {
-    let voff = xa_slot_off(slot);
-    let __th_1 = acc;
-    let __th_2 = cons(vec![4, 7, n], __th_1);
-    let __th_3 = cons(vec![9, "rt_w2p_alloc_vec_nil"], __th_2);
-    let __th_4 = cons(vec![3, 5, voff, 0], __th_3);
-    let __th_5 = xa_init_emit_qvec_heap_loop_buf(elems, 0, voff, al_wrap((slot + 1)), qenv, __th_4);
-    cons(vec![2, 0, 5, voff], __th_5)
-}
-
-/// Store quoted vector elements `i..` into the heap vector rooted at `[rbp+voff]`: build the element into rsi (nested
-/// data uses slots from `slot1`), load the vector, point rdi at its element `i` (tagged address + 16 - 5 + 8i) and
-/// call `rt_rem_slot`, which stores and records the slot when an old-generation vector receives a nursery object.
-pub fn xa_init_emit_qvec_heap_loop_buf(elems: Val, i: Val, voff: Val, slot1: Val, qenv: Val, acc: Val) -> Val {
-    if elems.is_none() {
-        acc
-    } else {
-        let __th_1 = acc;
-        let __th_2 = xa_init_emit_qval_dst(head(elems), 6, slot1, qenv, __th_1);
-        let __th_3 = cons(vec![2, 7, 5, voff], __th_2);
-        let __th_4 = cons(vec![11, 7, al_wrap((11 + al_wrap((8 * i))))], __th_3);
-        let __th_5 = cons(vec![9, "rt_rem_slot"], __th_4);
-        xa_init_emit_qvec_heap_loop_buf(tail(elems), al_wrap((i + 1)), voff, slot1, qenv, __th_5)
-    }
-}
-
-/// Emit a quoted list's right-to-left `rt_b_cons` loop directly as pre-normalized numeric IR, keeping atom-car
-/// steps in registers (`mov rsi, rax`) and spilling to GC-rooted `[rbp+toff]` only before compound-car calls.
-pub fn xa_init_emit_qlist_cons_buf(revs: Val, toff: Val, slot1: Val, qenv: Val, acc: Val) -> Val {
-    if revs.is_none() {
-        acc
-    } else {
-        let el = head(revs);
-        if al_truthy(&(xa_init_qval_atom_p(el))) {
-            let __th_1 = acc;
-            let __th_2 = cons(vec![1, 6, 0], __th_1);
-            let __th_3 = xa_init_emit_qval_dst(el, 7, slot1, qenv, __th_2);
-            let __th_4 = cons(vec![9, "rt_b_cons"], __th_3);
-            xa_init_emit_qlist_cons_buf(tail(revs), toff, slot1, qenv, __th_4)
-        } else {
-            let a1 = cons(vec![3, 5, toff, 0], acc);
-            let a2 = xa_init_emit_qval_dst(el, 7, slot1, qenv, a1);
-            let a3 = cons(vec![9, "rt_b_cons"], cons(vec![2, 6, 5, toff], a2));
-            xa_init_emit_qlist_cons_buf(tail(revs), toff, slot1, qenv, a3)
-        }
-    }
-}
-
-/// Emit a quoted list spine into rax as pre-normalized numeric IR without `xa-cmod` or `xa-fnctx` allocations.
-pub fn xa_init_emit_qlist_buf(qv: Val, slot: Val, qenv: Val, acc: Val) -> Val {
-    let sp = xa_be_a64_q_list_split(qv, None);
-    let revs = head(sp);
-    let tail_2 = tail(sp);
-    let toff = xa_slot_off(slot);
-    let slot1 = al_wrap((slot + 1));
-    let el0 = head(revs);
-    if al_truthy(&(xa_init_qval_atom_p(el0))) {
-        let __th_1 = acc;
-        let __th_2 = xa_init_emit_qval_dst(tail_2, 6, slot1, qenv, __th_1);
-        let __th_3 = xa_init_emit_qval_dst(el0, 7, slot1, qenv, __th_2);
-        let __th_4 = cons(vec![9, "rt_b_cons"], __th_3);
-        xa_init_emit_qlist_cons_buf(tail(revs), toff, slot1, qenv, __th_4)
-    } else {
-        let a1 = xa_init_emit_qval_dst(tail_2, 0, slot1, qenv, acc);
-        let a2 = cons(vec![3, 5, toff, 0], a1);
-        let a3 = xa_init_emit_qval_dst(el0, 7, slot1, qenv, a2);
-        let a4 = cons(vec![9, "rt_b_cons"], cons(vec![2, 6, 5, toff], a3));
-        xa_init_emit_qlist_cons_buf(tail(revs), toff, slot1, qenv, a4)
-    }
-}
-
-/// Emit pre-normalized numeric IR materializing a pre-interned quoted datum into GPR `dst` (0=rax, 6=rsi, 7=rdi).
-pub fn xa_init_emit_qval_dst(qv: Val, dst: Val, slot: Val, qenv: Val, acc: Val) -> Val {
+/// Emit a pre-interned atom (nil, int, str, sym) directly into GPR `dst` onto a reverse IR accumulator.
+pub fn xa_init_emit_qatom_dst(qv: Val, dst: Val, qenv: Val, acc: Val) -> Val {
     if qv.is_none() {
         cons(vec![4, dst, 7], acc)
     } else if (numberp(qv) && (!f64p(qv))) {
@@ -965,7 +840,7 @@ pub fn xa_init_emit_qval_dst(qv: Val, dst: Val, slot: Val, qenv: Val, acc: Val) 
         }
     } else if stringp(qv) {
         xa_init_emit_str_buf(qv, dst, qenv, acc)
-    } else if symbolp(qv) {
+    } else {
         let low = string_downcase(qv.to_string());
         if (low == "t") {
             cons(vec![16, dst, "rt_val_t"], acc)
@@ -973,37 +848,123 @@ pub fn xa_init_emit_qval_dst(qv: Val, dst: Val, slot: Val, qenv: Val, acc: Val) 
             let lbl = xa_init_qenv_lbl("xsym_", (al_at(qenv, 0)).get(low), al_at(qenv, 3));
             cons(vec![16, dst, lbl], acc)
         }
+    }
+}
+
+/// Tail-recursively emit remaining reversed list elements onto the running tail in `rax`, spilling only before compound cars.
+pub fn xa_init_emit_qlist_step(revs: Val, toff: Val, slot1: Val, qenv: Val, acc: Val, kstk: Val) -> Val {
+    if revs.is_none() {
+        xa_init_emit_qval_cont(kstk, qenv, acc)
+    } else {
+        let el = head(revs);
+        if al_truthy(&(xa_init_qval_atom_p(el))) {
+            let a1 = cons(vec![1, 6, 0], acc);
+            let a2 = xa_init_emit_qatom_dst(el, 7, qenv, a1);
+            let a3 = cons(vec![9, "rt_b_cons"], a2);
+            xa_init_emit_qlist_step(tail(revs), toff, slot1, qenv, a3, kstk)
+        } else {
+            xa_init_emit_qval_eval(el, 7, slot1, qenv, cons(vec![3, 5, toff, 0], acc), cons(vec![sym("list-r"), tail(revs), toff, slot1], kstk))
+        }
+    }
+}
+
+/// Continuation dispatcher for `xa-init-emit-qval-eval` keeping deep nested quoted datums in O(1) compiler stack.
+pub fn xa_init_emit_qval_cont(kstk: Val, qenv: Val, acc: Val) -> Val {
+    if kstk.is_none() {
+        acc
+    } else {
+        let fr = head(kstk);
+        let rem = tail(kstk);
+        let tag = head(fr);
+        if al_eq(tag, sym("dst")) {
+            xa_init_emit_qval_cont(rem, qenv, cons(vec![1, nth(1, fr), 0], acc))
+        } else if al_eq(tag, sym("map")) {
+            xa_init_emit_qval_cont(rem, qenv, cons(vec![9, "rt_b_map_from_pairs"], acc))
+        } else if al_eq(tag, sym("vec-s")) {
+            let rest = nth(1, fr);
+            let sl = nth(2, fr);
+            let slot1 = nth(3, fr);
+            let n = nth(4, fr);
+            let topsl = nth(5, fr);
+            let a1 = cons(vec![3, 5, xa_slot_off(nth(2, fr)), 0], acc);
+            if rest.is_none() {
+                xa_init_emit_qval_cont(rem, qenv, cons(vec![9, "rt_b_vec"], cons(vec![14, 6, 5, xa_slot_off(topsl)], cons(vec![4, 7, n], a1))))
+            } else {
+                xa_init_emit_qval_eval(head(rest), 0, slot1, qenv, a1, cons(vec![sym("vec-s"), tail(rest), al_wrap((sl - 1)), slot1, n, topsl], rem))
+            }
+        } else if al_eq(tag, sym("vec-h")) {
+            let rest = nth(1, fr);
+            let i = nth(2, fr);
+            let voff = nth(3, fr);
+            let slot1 = nth(4, fr);
+            let a1 = cons(
+                vec![9, "rt_rem_slot"],
+                cons(vec![11, 7, al_wrap((11 + al_wrap((8 * i))))], cons(vec![2, 7, 5, voff], acc))
+            );
+            if rest.is_none() {
+                xa_init_emit_qval_cont(rem, qenv, cons(vec![2, 0, 5, voff], a1))
+            } else {
+                xa_init_emit_qval_eval(head(rest), 6, slot1, qenv, a1, cons(vec![sym("vec-h"), tail(rest), al_wrap((i + 1)), voff, slot1], rem))
+            }
+        } else if al_eq(tag, sym("list-a")) {
+            let a1 = cons(vec![9, "rt_b_cons"], xa_init_emit_qatom_dst(nth(1, fr), 7, qenv, acc));
+            xa_init_emit_qlist_step(nth(2, fr), nth(3, fr), nth(4, fr), qenv, a1, rem)
+        } else if al_eq(tag, sym("list-c")) {
+            xa_init_emit_qval_eval(nth(1, fr), 7, nth(4, fr), qenv, cons(vec![3, 5, nth(3, fr), 0], acc), cons(vec![sym("list-r"), nth(2, fr), nth(3, fr), nth(4, fr)], rem))
+        } else {
+            let a1 = cons(vec![9, "rt_b_cons"], cons(vec![2, 6, 5, nth(2, fr)], acc));
+            xa_init_emit_qlist_step(nth(1, fr), nth(2, fr), nth(3, fr), qenv, a1, rem)
+        }
+    }
+}
+
+/// Explicit-stack evaluator emitting pre-normalized numeric IR for any quoted datum into GPR `dst`.
+pub fn xa_init_emit_qval_eval(qv: Val, dst: Val, slot: Val, qenv: Val, acc: Val, kstk: Val) -> Val {
+    if al_truthy(&(xa_init_qval_atom_p(qv))) {
+        xa_init_emit_qval_cont(kstk, qenv, xa_init_emit_qatom_dst(qv, dst, qenv, acc))
     } else if f64p(qv) {
         let a1 = cons(vec![9, "rt_f64_box"], cons(vec![79, 0, 0], cons(vec![4, 0, xa_be_a64_f64_to_bits(qv)], acc)));
-        if (dst == 0) {
-            a1
-        } else {
-            cons(vec![1, dst, 0], a1)
-        }
+        let a2 = (if (dst == 0) { a1 } else { cons(vec![1, dst, 0], a1) });
+        xa_init_emit_qval_cont(kstk, qenv, a2)
     } else if pairp(qv).is_none() {
         panic!("{}", concat("Unsupported quoted literal value: ", format_sexp(qv)));
     } else if (symbolp(head(qv)) && (head(qv).to_string() == "__xa_vec_lit")) {
-        let a1 = xa_init_emit_qvec_buf(tail(qv), slot, qenv, acc);
-        if (dst == 0) {
-            a1
+        let elems = tail(qv);
+        let n = xa_list_len(elems);
+        let k0 = (if (dst == 0) { kstk } else { cons(vec![sym("dst"), dst], kstk) });
+        if (n == 0) {
+            xa_init_emit_qval_cont(k0, qenv, cons(vec![9, "rt_b_vec"], cons(vec![4, 6, 0], cons(vec![4, 7, 0], acc))))
+        } else if al_truthy(&(xa_init_qvec_staged_p(slot, n))) {
+            let slot1 = al_wrap((slot + n));
+            let topsl = al_wrap((slot1 - 1));
+            xa_init_emit_qval_eval(head(elems), 0, slot1, qenv, acc, cons(vec![sym("vec-s"), tail(elems), topsl, slot1, n, topsl], k0))
         } else {
-            cons(vec![1, dst, 0], a1)
+            let voff = xa_slot_off(slot);
+            let a1 = cons(vec![3, 5, voff, 0], cons(vec![9, "rt_w2p_alloc_vec_nil"], cons(vec![4, 7, n], acc)));
+            xa_init_emit_qval_eval(head(elems), 6, al_wrap((slot + 1)), qenv, a1, cons(vec![sym("vec-h"), tail(elems), 0, voff, al_wrap((slot + 1))], k0))
         }
     } else if (symbolp(head(qv)) && (head(qv).to_string() == "__xa_map_lit")) {
-        let a1 = xa_init_emit_qmap_buf(tail(qv), slot, qenv, acc);
-        if (dst == 0) {
-            a1
-        } else {
-            cons(vec![1, dst, 0], a1)
-        }
+        let k0 = (if (dst == 0) { kstk } else { cons(vec![sym("dst"), dst], kstk) });
+        xa_init_emit_qval_eval(tail(qv), 7, slot, qenv, acc, cons(vec![sym("map")], k0))
     } else {
-        let a1 = xa_init_emit_qlist_buf(qv, slot, qenv, acc);
-        if (dst == 0) {
-            a1
+        let k0 = (if (dst == 0) { kstk } else { cons(vec![sym("dst"), dst], kstk) });
+        let sp = xa_be_a64_q_list_split(qv, None);
+        let revs = head(sp);
+        let tail_2 = tail(sp);
+        let toff = xa_slot_off(slot);
+        let slot1 = al_wrap((slot + 1));
+        let el0 = head(revs);
+        if al_truthy(&(xa_init_qval_atom_p(el0))) {
+            xa_init_emit_qval_eval(tail_2, 6, slot1, qenv, acc, cons(vec![sym("list-a"), el0, tail(revs), toff, slot1], k0))
         } else {
-            cons(vec![1, dst, 0], a1)
+            xa_init_emit_qval_eval(tail_2, 0, slot1, qenv, acc, cons(vec![sym("list-c"), el0, tail(revs), toff, slot1], k0))
         }
     }
+}
+
+/// Emit pre-normalized numeric IR materializing a pre-interned quoted datum into GPR `dst` (0=rax, 6=rsi, 7=rdi).
+pub fn xa_init_emit_qval_dst(qv: Val, dst: Val, slot: Val, qenv: Val, acc: Val) -> Val {
+    xa_init_emit_qval_eval(qv, dst, slot, qenv, acc, None)
 }
 
 /// Emit IR materializing a pre-interned quoted datum into `rax` directly onto a reverse IR accumulator.
@@ -1120,152 +1081,139 @@ pub fn xa_init_stream_par_quotes(wquos: Val, rquos: Val, totw: Val, slot: Val, o
     }
 }
 
-/// Emit startup initialization code materializing an arbitrary quoted datum (atoms, f64, vectors, maps, and lists) into rax.
-/// An f64 is boxed directly from its exact IEEE-754 bits via `rt_f64_box` (avoids pulling the decimal parser/BigInt stack).
-pub fn xa_init_build_qval(qv: Val, ctx: Val, mod_: Val) -> Val {
+/// Continuation dispatcher for `xa-init-build-qval-eval` keeping nested quoted datums in O(1) compiler stack.
+pub fn xa_init_build_qval_cont(ctx: Val, mod_: Val, kstk: Val) -> Val {
+    if kstk.is_none() {
+        cons(ctx, mod_)
+    } else {
+        let fr = head(kstk);
+        let rem = tail(kstk);
+        let tag = head(fr);
+        if al_eq(tag, sym("qmap")) {
+            let ctx1 = xa_ctx_restore_slot(nth(1, fr), ctx);
+            let m1 = xa_emit(mod_, mov_rr(7, 0), call("rt_b_map_from_pairs"));
+            xa_init_build_qval_cont(ctx1, m1, rem)
+        } else if al_eq(tag, sym("qvec-s")) {
+            let saved_out = nth(1, fr);
+            let saved_el = nth(2, fr);
+            let rest = nth(3, fr);
+            let sl = nth(4, fr);
+            let n = nth(5, fr);
+            let topsl = nth(6, fr);
+            let ctx1 = xa_ctx_restore_slot(saved_el, ctx);
+            let m1 = xa_emit(mod_, mov_mr(5, xa_slot_off(sl), 0));
+            if rest.is_none() {
+                xa_init_build_qval_cont(xa_ctx_restore_slot(saved_out, ctx1), xa_emit(xa_emit(m1, mov_ri(7, n)), lea_rm(6, 5, xa_slot_off(topsl)), call("rt_b_vec")), rem)
+            } else {
+                xa_init_build_qval_eval(head(rest), ctx1, m1, cons(vec![sym("qvec-s"), saved_out, saved_el, tail(rest), (sl - 1), n, topsl], rem))
+            }
+        } else if al_eq(tag, sym("qvec-h")) {
+            let saved_out = nth(1, fr);
+            let saved_el = nth(2, fr);
+            let rest = nth(3, fr);
+            let i = nth(4, fr);
+            let voff = nth(5, fr);
+            let ctx1 = xa_ctx_restore_slot(saved_el, ctx);
+            let m1 = xa_emit(
+                mod_,
+                mov_rr(6, 0),
+                mov_rm(7, 5, voff),
+                add_ri(7, al_wrap((11 + al_wrap((8 * i))))),
+                call("rt_rem_slot")
+            );
+            if rest.is_none() {
+                xa_init_build_qval_cont(xa_ctx_restore_slot(saved_out, ctx1), xa_emit(m1, mov_rm(0, 5, voff)), rem)
+            } else {
+                xa_init_build_qval_eval(head(rest), ctx1, m1, cons(vec![sym("qvec-h"), saved_out, saved_el, tail(rest), al_wrap((i + 1)), voff], rem))
+            }
+        } else if al_eq(tag, sym("qlist-t")) {
+            let saved_out = nth(1, fr);
+            let saved_el = nth(2, fr);
+            let stail = nth(3, fr);
+            let revs = nth(4, fr);
+            let ctx1 = xa_ctx_restore_slot(saved_el, ctx);
+            let m1 = xa_emit(mod_, mov_mr(5, xa_slot_off(stail), 0));
+            if revs.is_none() {
+                xa_init_build_qval_cont(xa_ctx_restore_slot(saved_out, ctx1), m1, rem)
+            } else {
+                xa_init_build_qval_eval(head(revs), ctx1, m1, cons(vec![sym("qlist-c"), saved_out, saved_el, stail, tail(revs)], rem))
+            }
+        } else {
+            let saved_out = nth(1, fr);
+            let saved_el = nth(2, fr);
+            let stail = nth(3, fr);
+            let rest = nth(4, fr);
+            let ctx1 = xa_ctx_restore_slot(saved_el, ctx);
+            let m1 = xa_emit(mod_, mov_rr(7, 0), mov_rm(6, 5, xa_slot_off(stail)), call("rt_b_cons"));
+            if rest.is_none() {
+                xa_init_build_qval_cont(xa_ctx_restore_slot(saved_out, ctx1), m1, rem)
+            } else {
+                let m2 = xa_emit(m1, mov_mr(5, xa_slot_off(stail), 0));
+                xa_init_build_qval_eval(head(rest), ctx1, m2, cons(vec![sym("qlist-c"), saved_out, saved_el, stail, tail(rest)], rem))
+            }
+        }
+    }
+}
+
+/// Explicit-stack startup code emitter materializing any quoted datum (atoms, f64, vectors, maps, and lists) into rax.
+pub fn xa_init_build_qval_eval(qv: Val, ctx: Val, mod_: Val, kstk: Val) -> Val {
     if qv.is_none() {
-        cons(ctx, xa_emit(mod_, mov_ri(0, 7)))
+        xa_init_build_qval_cont(ctx, xa_emit(mod_, mov_ri(0, 7)), kstk)
     } else if numberp(qv) {
-        cons(ctx, xa_cg_int(qv, mod_))
+        xa_init_build_qval_cont(ctx, xa_cg_int(qv, mod_), kstk)
     } else if stringp(qv) {
-        cons(ctx, xa_cg_str(qv, mod_))
+        xa_init_build_qval_cont(ctx, xa_cg_str(qv, mod_), kstk)
     } else if symbolp(qv) {
-        cons(ctx, xa_cg_sym_lit(qv.to_string(), mod_))
+        xa_init_build_qval_cont(ctx, xa_cg_sym_lit(qv.to_string(), mod_), kstk)
     } else if f64p(qv) {
-        cons(ctx, xa_emit(mod_, mov_ri(0, xa_be_a64_f64_to_bits(qv)), movq_xr(0, 0), call("rt_f64_box")))
+        xa_init_build_qval_cont(ctx, xa_emit(mod_, mov_ri(0, xa_be_a64_f64_to_bits(qv)), movq_xr(0, 0), call("rt_f64_box")), kstk)
     } else if pairp(qv).is_none() {
         panic!("{}", concat("Unsupported quoted literal value: ", format_sexp(qv)));
     } else if (symbolp(head(qv)) && (head(qv).to_string() == "__xa_vec_lit")) {
-        xa_init_build_qvec(tail(qv), ctx, mod_)
+        let elems = tail(qv);
+        if (xa_chk_plen(elems, 0) < 0) {
+            panic!("{}", "Malformed vector literal: improper argument list");
+        } else {
+            let n = xa_list_len(elems);
+            if (n == 0) {
+                xa_init_build_qval_cont(ctx, xa_emit(mod_, mov_ri(7, 0), mov_ri(6, 0), call("rt_b_vec")), kstk)
+            } else if (!(al_truthy(&(xa_init_qvec_staged_p(xa_fnctx_xfcslot(ctx), n))))) {
+                let saved_out = xa_fnctx_xfcslot(ctx);
+                let sp = xa_ctx_alloc_slot(ctx);
+                let voff = xa_slot_off(head(sp));
+                let ctx1 = tail(sp);
+                let saved_el = xa_fnctx_xfcslot(ctx1);
+                let m1 = xa_emit(mod_, mov_ri(7, n), call("rt_w2p_alloc_vec_nil"), mov_mr(5, voff, 0));
+                xa_init_build_qval_eval(head(elems), ctx1, m1, cons(vec![sym("qvec-h"), saved_out, saved_el, tail(elems), 0, voff], kstk))
+            } else {
+                let saved_out = xa_fnctx_xfcslot(ctx);
+                let sp = xa_ctx_alloc_slots(n, ctx);
+                let base = head(sp);
+                let ctx1 = tail(sp);
+                let saved_el = xa_fnctx_xfcslot(ctx1);
+                let topsl = ((base + n) - 1);
+                xa_init_build_qval_eval(head(elems), ctx1, mod_, cons(vec![sym("qvec-s"), saved_out, saved_el, tail(elems), topsl, n, topsl], kstk))
+            }
+        }
     } else if (symbolp(head(qv)) && (head(qv).to_string() == "__xa_map_lit")) {
-        xa_init_build_qmap(tail(qv), ctx, mod_)
+        xa_init_build_qval_eval(tail(qv), ctx, mod_, cons(vec![sym("qmap"), xa_fnctx_xfcslot(ctx)], kstk))
     } else {
-        xa_init_build_qlist_spine(qv, ctx, mod_)
+        let sp = xa_be_a64_q_list_split(qv, None);
+        let revs = head(sp);
+        let tail_2 = tail(sp);
+        let saved_out = xa_fnctx_xfcslot(ctx);
+        let slp = xa_ctx_alloc_slot(ctx);
+        let stail = head(slp);
+        let ctx1 = tail(slp);
+        let saved_el = xa_fnctx_xfcslot(ctx1);
+        xa_init_build_qval_eval(tail_2, ctx1, mod_, cons(vec![sym("qlist-t"), saved_out, saved_el, stail, revs], kstk))
     }
 }
 
-/// Emit startup code constructing a quoted map literal by building its key-value pair list and calling `rt_b_map_from_pairs`.
-pub fn xa_init_build_qmap(pairs: Val, ctx: Val, mod_: Val) -> Val {
-    let saved = xa_fnctx_xfcslot(ctx);
-    let rr = xa_init_build_qval(pairs, ctx, mod_);
-    let ctx1 = xa_ctx_restore_slot(saved, head(rr));
-    let m1 = xa_emit(tail(rr), mov_rr(7, 0), call("rt_b_map_from_pairs"));
-    cons(ctx1, m1)
-}
-
-/// Emit startup code evaluating quoted vector elements into descending stack slots for `rt_b_vec`.
-pub fn xa_init_build_qvec_loop(elems: Val, sl: Val, ctx: Val, mod_: Val) -> Val {
-    if elems.is_none() {
-        cons(ctx, mod_)
-    } else {
-        let saved = xa_fnctx_xfcslot(ctx);
-        let rr = xa_init_build_qval(head(elems), ctx, mod_);
-        let ctx1 = xa_ctx_restore_slot(saved, head(rr));
-        let m1 = xa_emit(tail(rr), mov_mr(5, xa_slot_off(sl), 0));
-        xa_init_build_qvec_loop(tail(elems), (sl - 1), ctx1, m1)
-    }
-}
-
-/// Emit startup code constructing a quoted `#(...)` vector literal via `rt_b_vec`, or in place
-/// (`xa-init-build-qvec-heap`) when its elements would overrun the init-frame staging budget.
-pub fn xa_init_build_qvec(elems: Val, ctx: Val, mod_: Val) -> Val {
-    if (xa_chk_plen(elems, 0) < 0) {
-        panic!("{}", "Malformed vector literal: improper argument list");
-    } else {
-        let n = xa_list_len(elems);
-        if (n == 0) {
-            xa_init_build_qvec0_in(ctx, mod_)
-        } else if (!(al_truthy(&(xa_init_qvec_staged_p(xa_fnctx_xfcslot(ctx), n))))) {
-            xa_init_build_qvec_heap(elems, n, ctx, mod_)
-        } else {
-            let saved = xa_fnctx_xfcslot(ctx);
-            let sp = xa_ctx_alloc_slots(n, ctx);
-            let base = head(sp);
-            let ctx1 = tail(sp);
-            let topsl = ((base + n) - 1);
-            let ev = xa_init_build_qvec_loop(elems, topsl, ctx1, mod_);
-            let ctx2 = xa_ctx_restore_slot(saved, head(ev));
-            cons(
-                ctx2,
-                xa_emit(xa_emit(tail(ev), mov_ri(7, n)), lea_rm(6, 5, xa_slot_off(topsl)), call("rt_b_vec"))
-            )
-        }
-    }
-}
-
-/// Emit startup code building a quoted vector literal too wide for init-frame staging (`xa-init-qvec-staged-p`) in
-/// place: `rt_w2p_alloc_vec_nil` allocates it nil-filled into one reserved GC slot, then each element, built above that
-/// slot, is stored through the `rt_rem_slot` barrier at the vector's current (reloaded) address. Leaves it in rax.
-pub fn xa_init_build_qvec_heap(elems: Val, n: Val, ctx: Val, mod_: Val) -> Val {
-    let saved = xa_fnctx_xfcslot(ctx);
-    let sp = xa_ctx_alloc_slot(ctx);
-    let voff = xa_slot_off(head(sp));
-    let m1 = xa_emit(mod_, mov_ri(7, n), call("rt_w2p_alloc_vec_nil"), mov_mr(5, voff, 0));
-    let ev = xa_init_build_qvec_heap_loop(elems, 0, voff, tail(sp), m1);
-    let ctx2 = xa_ctx_restore_slot(saved, head(ev));
-    cons(ctx2, xa_emit(tail(ev), mov_rm(0, 5, voff)))
-}
-
-/// Emit startup code storing quoted vector elements `i..` into the heap vector rooted at `[rbp+voff]`: build the
-/// element into rax, move it to rsi, point rdi at element `i` of the reloaded vector (tagged address + 16 - 5 + 8i)
-/// and call `rt_rem_slot`, which stores it and records the slot when an old-generation vector gets a nursery object.
-pub fn xa_init_build_qvec_heap_loop(elems: Val, i: Val, voff: Val, ctx: Val, mod_: Val) -> Val {
-    if elems.is_none() {
-        cons(ctx, mod_)
-    } else {
-        let saved = xa_fnctx_xfcslot(ctx);
-        let rr = xa_init_build_qval(head(elems), ctx, mod_);
-        let ctx1 = xa_ctx_restore_slot(saved, head(rr));
-        let m1 = xa_emit(
-            tail(rr),
-            mov_rr(6, 0),
-            mov_rm(7, 5, voff),
-            add_ri(7, al_wrap((11 + al_wrap((8 * i))))),
-            call("rt_rem_slot")
-        );
-        xa_init_build_qvec_heap_loop(tail(elems), al_wrap((i + 1)), voff, ctx1, m1)
-    }
-}
-
-/// Fast path emitting startup construction of an empty quoted vector `#()`.
-pub fn xa_init_build_qvec0_in(ctx: Val, mod_: Val) -> Val {
-    cons(ctx, xa_emit(mod_, mov_ri(7, 0), mov_ri(6, 0), call("rt_b_vec")))
-}
-
-/// Build a quoted list spine right-to-left from reversed elements using `rt_b_cons` against a spilled tail slot.
-pub fn xa_init_qlist_cons_loop(revs: Val, stail: Val, ctx: Val, mod_: Val) -> Val {
-    if revs.is_none() {
-        cons(ctx, mod_)
-    } else {
-        let saved = xa_fnctx_xfcslot(ctx);
-        let r1 = xa_init_build_qval(head(revs), ctx, mod_);
-        let ctx1 = xa_ctx_restore_slot(saved, head(r1));
-        let m1 = xa_emit(tail(r1), mov_rr(7, 0));
-        let m2 = xa_emit(m1, mov_rm(6, 5, xa_slot_off(stail)));
-        let m3 = xa_emit(m2, call("rt_b_cons"));
-        if tail(revs).is_none() {
-            cons(ctx1, m3)
-        } else {
-            let m4 = xa_emit(m3, mov_mr(5, xa_slot_off(stail), 0));
-            xa_init_qlist_cons_loop(tail(revs), stail, ctx1, m4)
-        }
-    }
-}
-
-/// Emit iterative startup code constructing a quoted proper or dotted list without deep recursion.
-pub fn xa_init_build_qlist_spine(qv: Val, ctx: Val, mod_: Val) -> Val {
-    let sp = xa_be_a64_q_list_split(qv, None);
-    let revs = head(sp);
-    let tail_2 = tail(sp);
-    let saved = xa_fnctx_xfcslot(ctx);
-    let slp = xa_ctx_alloc_slot(ctx);
-    let stail = head(slp);
-    let ctx1 = tail(slp);
-    let rt = xa_init_build_qval(tail_2, ctx1, mod_);
-    let ctx2 = xa_ctx_restore_slot(xa_fnctx_xfcslot(ctx1), head(rt));
-    let m1 = xa_emit(tail(rt), mov_mr(5, xa_slot_off(stail), 0));
-    let rl = xa_init_qlist_cons_loop(revs, stail, ctx2, m1);
-    cons(xa_ctx_restore_slot(saved, head(rl)), tail(rl))
+/// Emit startup initialization code materializing an arbitrary quoted datum (atoms, f64, vectors, maps, and lists) into rax.
+/// An f64 is boxed directly from its exact IEEE-754 bits via `rt_f64_box` (avoids pulling the decimal parser/BigInt stack).
+pub fn xa_init_build_qval(qv: Val, ctx: Val, mod_: Val) -> Val {
+    xa_init_build_qval_eval(qv, ctx, mod_, None)
 }
 
 /// Emit startup code populating every `xq_*` quoted-aggregate global slot in the module.

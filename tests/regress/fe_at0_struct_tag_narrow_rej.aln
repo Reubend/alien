@@ -1,0 +1,12 @@
+;; regress: modes=o1,o2,gc64k,noa64
+;; `(eq (at v 0) '__struct_<S>)` must not drop list/pair union members because `at` also reads index 0 of lists and pairs.
+(struct BoxS (a i64) (b str))
+
+;; Rejects treating `v` as `BoxS` after `(at v 0)` matches `'__struct_boxs`.
+(def- bad ((v (or BoxS (list sym)))) -> i64
+  (if (eq (at v 0) '__struct_boxs)
+    (boxs-a v)
+    0))
+
+;; Entry point.
+(def main () -> i64 (bad (list '__struct_boxs)))

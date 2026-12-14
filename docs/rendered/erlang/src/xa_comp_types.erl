@@ -116,7 +116,8 @@ xa_typ_scalar_pred_target(Name) ->
         end
     end.
 
-%% Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test path.
+%% Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test
+%% path, plus `(local . non-nil)` facts when an immutable nil-typed (or unresolved uv) local is tested for truthiness.
 xa_typ_f64_test_vars(Stk, Env, Funs, Mset, Acc) ->
     case (Stk =:= nil orelse Stk =:= []) of
         true -> Acc;
@@ -125,76 +126,102 @@ xa_typ_f64_test_vars(Stk, Env, Funs, Mset, Acc) ->
             Truth = al_cdr(al_car(Stk)),
             Rem = al_cdr(Stk),
             case ((is_list(Test) andalso Test =/= []) andalso is_atom(al_car(Test))) of
-                true ->
-                    Hn = al_str(al_car(Test)),
-                    C0 = case (al_len(Hn) > 0) of
-                        true -> al_at(Hn, 0);
-                        false -> 0
-                    end,
-                    Args = al_cdr(Test),
-                    case ((al_truthy(Truth) andalso (C0 =:= 97) andalso (Hn =:= "and")) orelse
-                        ((Truth =:= nil orelse Truth =:= []) andalso (C0 =:= 111) andalso (Hn =:= "or"))) of
-                        true -> xa_typ_f64_test_vars(xa_air_l_cw_tself_seq_all(Args, Truth, Rem), Env, Funs, Mset, Acc);
-                        false -> case (((C0 =:= 101) orelse (C0 =:= 95)) andalso
-                            (is_list(Args) andalso Args =/= []) andalso
-                            al_pairp(al_cdr(Args)) andalso
-                            al_null(al_cdr(al_cdr(Args)))) of
-                            true -> Eqf = xa_sym_mono_eq_fact(Hn, Args, Env, Funs, Mset, Truth),
-                            xa_typ_f64_test_vars(
-                                Rem,
-                                Env,
-                                Funs,
-                                Mset,
-                                case (Eqf =:= nil orelse Eqf =:= []) of
-                                    true -> Acc;
-                                    false -> al_cons(Eqf, Acc)
-                                end
-                            );
-                            false -> case ((is_list(Args) andalso Args =/= []) andalso
-                                al_null(al_cdr(Args)) andalso
-                                ((C0 =:= 110) orelse (C0 =:= 102) orelse (C0 =:= 105) orelse (C0 =:= 95))) of
-                                true -> IsAl = case (C0 =:= 95) of true -> xa_bi_alias_p(Hn); false -> nil end,
-                                Name = case al_truthy(IsAl) of
-                                    true -> xa_bi_name(Hn);
-                                    false -> Hn
-                                end,
-                                Isnot = (Name =:= "not"),
-                                Tgt = case is_atom(al_car(Args)) of
-                                    true -> xa_typ_scalar_pred_fact(Name, Truth);
-                                    false -> nil
-                                end,
-                                case (not (al_truthy(Isnot) orelse al_truthy(Tgt))) of
-                                    true -> xa_typ_f64_test_vars(Rem, Env, Funs, Mset, Acc);
-                                    false -> case ((not al_truthy(IsAl)) andalso
-                                        (al_truthy(xa_sb_has_p(Hn, Env)) orelse al_truthy(xa_sb_has_p(Hn, Funs)))) of
-                                        true -> xa_typ_f64_test_vars(Rem, Env, Funs, Mset, Acc);
-                                        false -> case al_truthy(Isnot) of
-                                            true -> xa_typ_f64_test_vars(
-                                                al_cons(al_cons(al_car(Args), (Truth =:= nil orelse Truth =:= [])), Rem),
-                                                Env,
-                                                Funs,
-                                                Mset,
-                                                Acc
-                                            );
-                                            false -> Vn = al_str(al_car(Args)),
-                                            xa_typ_f64_test_vars(
-                                                Rem,
-                                                Env,
-                                                Funs,
-                                                Mset,
-                                                case (al_truthy(xa_sb_has_p(Vn, Env)) andalso al_null(xa_sb_has_p(Vn, Mset))) of
-                                                    true -> al_cons(al_cons(Vn, Tgt), Acc);
-                                                    false -> Acc
-                                                end
-                                            )
-                                        end
-                                    end
-                                end;
-                                false -> xa_typ_f64_test_vars(Rem, Env, Funs, Mset, Acc)
+                true -> Hn = al_str(al_car(Test)),
+                C0 = case (al_len(Hn) > 0) of
+                    true -> al_at(Hn, 0);
+                    false -> 0
+                end,
+                Args = al_cdr(Test),
+                case ((al_truthy(Truth) andalso (C0 =:= 97) andalso (Hn =:= "and")) orelse
+                    ((Truth =:= nil orelse Truth =:= []) andalso (C0 =:= 111) andalso (Hn =:= "or"))) of
+                    true -> xa_typ_f64_test_vars(xa_air_l_cw_tself_seq_all(Args, Truth, Rem), Env, Funs, Mset, Acc);
+                    false -> case (((C0 =:= 101) orelse (C0 =:= 95)) andalso
+                        (is_list(Args) andalso Args =/= []) andalso
+                        al_pairp(al_cdr(Args)) andalso
+                        al_null(al_cdr(al_cdr(Args)))) of
+                        true -> Eqf = xa_sym_mono_eq_fact(Hn, Args, Env, Funs, Mset, Truth),
+                        xa_typ_f64_test_vars(
+                            Rem,
+                            Env,
+                            Funs,
+                            Mset,
+                            case (Eqf =:= nil orelse Eqf =:= []) of
+                                true -> Acc;
+                                false -> al_cons(Eqf, Acc)
                             end
+                        );
+                        false -> case ((is_list(Args) andalso Args =/= []) andalso
+                            al_null(al_cdr(Args)) andalso
+                            ((C0 =:= 110) orelse (C0 =:= 102) orelse (C0 =:= 105) orelse (C0 =:= 95))) of
+                            true -> IsAl = case (C0 =:= 95) of true -> xa_bi_alias_p(Hn); false -> nil end,
+                            Name = case al_truthy(IsAl) of
+                                true -> xa_bi_name(Hn);
+                                false -> Hn
+                            end,
+                            Isnot = ((Name =:= "not") orelse
+                                ((Truth =:= nil orelse Truth =:= []) andalso
+                                    (Name =:= "null") andalso
+                                    is_atom(al_car(Args)) andalso
+                                    (not al_null(al_car(Args))))),
+                            Tgt = case is_atom(al_car(Args)) of
+                                true -> xa_typ_scalar_pred_fact(Name, Truth);
+                                false -> nil
+                            end,
+                            case (not (al_truthy(Isnot) orelse al_truthy(Tgt))) of
+                                true -> xa_typ_f64_test_vars(Rem, Env, Funs, Mset, Acc);
+                                false -> case ((not al_truthy(IsAl)) andalso
+                                    (al_truthy(xa_sb_has_p(Hn, Env)) orelse al_truthy(xa_sb_has_p(Hn, Funs)))) of
+                                    true -> xa_typ_f64_test_vars(Rem, Env, Funs, Mset, Acc);
+                                    false -> case al_truthy(Isnot) of
+                                        true -> xa_typ_f64_test_vars(
+                                            al_cons(al_cons(al_car(Args), (Truth =:= nil orelse Truth =:= [])), Rem),
+                                            Env,
+                                            Funs,
+                                            Mset,
+                                            Acc
+                                        );
+                                        false -> Vn = al_str(al_car(Args)),
+                                        xa_typ_f64_test_vars(
+                                            Rem,
+                                            Env,
+                                            Funs,
+                                            Mset,
+                                            case (al_truthy(xa_sb_has_p(Vn, Env)) andalso al_null(xa_sb_has_p(Vn, Mset))) of
+                                                true -> al_cons(al_cons(Vn, Tgt), Acc);
+                                                false -> Acc
+                                            end
+                                        )
+                                    end
+                                end
+                            end;
+                            false -> xa_typ_f64_test_vars(Rem, Env, Funs, Mset, Acc)
                         end
-                    end;
-                false -> xa_typ_f64_test_vars(Rem, Env, Funs, Mset, Acc)
+                    end
+                end;
+                false -> case (al_truthy(Truth) andalso
+                    is_atom(Test) andalso
+                    (not (Test =:= nil orelse Test =:= [])) andalso
+                    (not (Env =:= nil orelse Env =:= []))) of
+                    true -> Vn_1 = al_str(Test),
+                    Hit = xa_avl_get(Vn_1, Env),
+                    Tp = case (Hit =:= nil orelse Hit =:= []) of
+                        true -> nil;
+                        false -> al_cdr(Hit)
+                    end,
+                    xa_typ_f64_test_vars(
+                        Rem,
+                        Env,
+                        Funs,
+                        Mset,
+                        case ((not (Hit =:= nil orelse Hit =:= [])) andalso
+                            ((Tp =:= "nil") orelse ((is_list(Tp) andalso Tp =/= []) andalso (al_car(Tp) =:= "uv"))) andalso
+                            al_null(xa_sb_has_p(Vn_1, Mset))) of
+                            true -> al_cons(al_cons(Vn_1, 'non-nil'), Acc);
+                            false -> Acc
+                        end
+                    );
+                    false -> xa_typ_f64_test_vars(Rem, Env, Funs, Mset, Acc)
+                end
             end
     end.
 
@@ -273,18 +300,26 @@ xa_typ_pred_refine_nt(C, Tgt) ->
         end
     end.
 
-%% Refines immutable locals through `(local . proved-type)` facts and returns nil when one of them makes the
-%% path unreachable.
+%% Refines immutable locals through `(local . proved-type)` and `'non-nil` facts and returns nil when one of them makes
+%% the path unreachable.
 xa_typ_f64_refine(Vars, Env) ->
     case (Vars =:= nil orelse Vars =:= []) of
         true -> al_cons(true, Env);
         false ->
             Vn = al_car(al_car(Vars)),
             Tgt = al_cdr(al_car(Vars)),
-            Nt = xa_typ_pred_refine_fact(xa_sb_get_val(Vn, Env), Tgt),
-            case (Nt =:= dead) of
-                true -> nil;
-                false -> xa_typ_f64_refine(al_cdr(Vars), xa_avl_put(Vn, Nt, Env))
+            case (Tgt =:= 'non-nil') of
+                true ->
+                    case (xa_sb_get_val(Vn, Env) =:= "nil") of
+                        true -> nil;
+                        false -> xa_typ_f64_refine(al_cdr(Vars), Env)
+                    end;
+                false ->
+                    Nt = xa_typ_pred_refine_fact(xa_sb_get_val(Vn, Env), Tgt),
+                    case (Nt =:= dead) of
+                        true -> nil;
+                        false -> xa_typ_f64_refine(al_cdr(Vars), xa_avl_put(Vn, Nt, Env))
+                    end
             end
     end.
 
@@ -401,16 +436,23 @@ xa_typ_env_bind_params(Params, Ptypes, Env) ->
         end
     end.
 
-%% Refines dynamic locals through held-`f64p` facts as `xa-gtyp-f64p-kind` classifies them, returning nil only when
-%% one makes the path unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
+%% Refines dynamic locals through held-`f64p` and `'non-nil` facts, returning nil only when one makes the path
+%% unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
 xa_gtyp_f64_refine(Vars, Env, Subst) ->
     case (Vars =:= nil orelse Vars =:= []) of
         true -> al_cons(true, Env);
         false ->
             Vn = al_car(al_car(Vars)),
-            K = case (al_cdr(al_car(Vars)) =:= "f64") of
-                true -> xa_gtyp_f64p_kind(xa_sb_get_val(Vn, al_car(Env)), Subst);
-                false -> keep
+            Tgt = al_cdr(al_car(Vars)),
+            K = case (Tgt =:= 'non-nil') of
+                true -> case (xa_gtyp_deref_raw(xa_sb_get_val(Vn, al_car(Env)), Subst) =:= "nil") of
+                    true -> dead;
+                    false -> keep
+                end;
+                false -> case (Tgt =:= "f64") of
+                    true -> xa_gtyp_f64p_kind(xa_sb_get_val(Vn, al_car(Env)), Subst);
+                    false -> keep
+                end
             end,
             case (K =:= dead) of
                 true -> nil;

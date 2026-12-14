@@ -138,7 +138,8 @@ def xa_typ_scalar_pred_target(name):
     else:
         return None
 
-# Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test path.
+# Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test
+# path, plus `(local . non-nil)` facts when an immutable nil-typed (or unresolved uv) local is tested for truthiness.
 def xa_typ_f64_test_vars(stk, env, funs, mset, acc):
     if (stk is None):
         return acc
@@ -164,7 +165,13 @@ def xa_typ_f64_test_vars(stk, env, funs, mset, acc):
                 (al_num_eq(c0, 110) or al_num_eq(c0, 102) or al_num_eq(c0, 105) or al_num_eq(c0, 95))):
                 is_al = (xa_bi_alias_p(hn) if al_num_eq(c0, 95) else None)
                 name = (xa_bi_name(hn) if al_truthy(is_al) else hn)
-                isnot = al_equal(name, "not")
+                isnot = (
+                    al_equal(name, "not") or
+                    (
+                        al_bool((truth is None)) and
+                        (al_equal(name, "null") and (symbolp(head(args)) and al_bool((not (head(args) is None)))))
+                    )
+                )
                 tgt = (xa_typ_scalar_pred_fact(name, truth) if symbolp(head(args)) else None)
                 if (not (al_truthy(isnot) or al_truthy(tgt))):
                     return xa_typ_f64_test_vars(rem, env, funs, mset, acc)
@@ -182,6 +189,17 @@ def xa_typ_f64_test_vars(stk, env, funs, mset, acc):
                     ))
             else:
                 return xa_typ_f64_test_vars(rem, env, funs, mset, acc)
+        elif (al_truthy(truth) and symbolp(test) and (not (test is None)) and (not (env is None))):
+            vn = str(test)
+            hit = xa_avl_get(vn, env)
+            tp = (None if (hit is None) else tail(hit))
+            return xa_typ_f64_test_vars(rem, env, funs, mset, (
+                cons(cons(vn, sym("non-nil")), acc)
+                if ((not (hit is None)) and
+                    (al_equal(tp, "nil") or (pairp(tp) and al_equal(head(tp), "uv"))) and
+                    (xa_sb_has_p(vn, mset) is None))
+                else acc
+            ))
         else:
             return xa_typ_f64_test_vars(rem, env, funs, mset, acc)
 
@@ -248,19 +266,25 @@ def xa_typ_pred_refine_nt(c, tgt):
         else:
             return sym("dead")
 
-# Refines immutable locals through `(local . proved-type)` facts and returns nil when one of them makes the
-# path unreachable.
+# Refines immutable locals through `(local . proved-type)` and `'non-nil` facts and returns nil when one of them makes
+# the path unreachable.
 def xa_typ_f64_refine(vars, env):
     if (vars is None):
         return cons(True, env)
     else:
         vn = head(head(vars))
         tgt = tail(head(vars))
-        nt = xa_typ_pred_refine_fact(xa_sb_get_val(vn, env), tgt)
-        if al_eq(nt, sym("dead")):
-            return None
+        if al_eq(tgt, sym("non-nil")):
+            if al_equal(xa_sb_get_val(vn, env), "nil"):
+                return None
+            else:
+                return xa_typ_f64_refine(tail(vars), env)
         else:
-            return xa_typ_f64_refine(tail(vars), xa_avl_put(vn, nt, env))
+            nt = xa_typ_pred_refine_fact(xa_sb_get_val(vn, env), tgt)
+            if al_eq(nt, sym("dead")):
+                return None
+            else:
+                return xa_typ_f64_refine(tail(vars), xa_avl_put(vn, nt, env))
 
 # Extracts `(vnm . struct-name)` from a `match`-generated boxed or raw struct predicate expression, or `nil`.
 def xa_struct_match_test_pair(test):
@@ -356,18 +380,19 @@ def xa_typ_env_bind_params(params, ptypes, env):
     else:
         return xa_typ_env_bind_params(tail(params), tail(ptypes), xa_avl_put(str(head(params)), head(ptypes), env))
 
-# Refines dynamic locals through held-`f64p` facts as `xa-gtyp-f64p-kind` classifies them, returning nil only when
-# one makes the path unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
+# Refines dynamic locals through held-`f64p` and `'non-nil` facts, returning nil only when one makes the path
+# unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
 def xa_gtyp_f64_refine(vars, env, subst):
     if (vars is None):
         return cons(True, env)
     else:
         vn = head(head(vars))
-        k = (
-            xa_gtyp_f64p_kind(xa_sb_get_val(vn, head(env)), subst)
-            if al_equal(tail(head(vars)), "f64")
+        tgt = tail(head(vars))
+        k = ((
+            sym("dead")
+            if al_equal(xa_gtyp_deref_raw(xa_sb_get_val(vn, head(env)), subst), "nil")
             else sym("keep")
-        )
+        ) if al_eq(tgt, sym("non-nil")) else (xa_gtyp_f64p_kind(xa_sb_get_val(vn, head(env)), subst) if al_equal(tgt, "f64") else sym("keep")))
         if al_eq(k, sym("dead")):
             return None
         elif al_eq(k, sym("f64")):

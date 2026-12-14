@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 148 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 154 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -68,7 +68,8 @@ function xaMtySpecP(q) {
                 "__xa_nn",
                 "__xa_mdflt",
                 "__xa_mfld",
-                "__xa_mchk"
+                "__xa_mchk",
+                "__xa_mor"
               )
               : null
           )
@@ -102,12 +103,12 @@ function xaMtyMarkerSpec(args) {
 }
 
 /**
- * True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain or a field
- * default); the other markers wrap compiler reads the legacy pass leaves unknown.
+ * True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain, a field
+ * default, or an or-pattern binder cascade); the other markers wrap compiler reads the legacy pass leaves unknown.
  */
 function xaMtyLegacyInnerP(args) {
   const spec = xaMtyMarkerSpec(args);
-  return (pairp(spec) ? xaStrIn(al_str(head(spec)), "__xa_mexh", "__xa_mdflt") : null);
+  return (pairp(spec) ? xaStrIn(al_str(head(spec)), "__xa_mexh", "__xa_mdflt", "__xa_mor") : null);
 }
 
 /**
@@ -2601,6 +2602,135 @@ function xaMtyEvalDflt(spec, e, env, state, dyn) {
   }
 }
 
+/** Extracts the `nv` binder slot types from one `or`-pattern disjunct result (`'mv` or `'vec`), or `'skip` on bottom. */
+function xaMtyMorSlots(atyp, mode, nv, subst) {
+  const d = xaGtypDerefRaw(atyp, subst);
+  if (al_equal(d, "__err__")) {
+    return sym("skip");
+  } else if (al_eq(mode, sym("mv"))) {
+    if ((pairp(d) &&
+      al_equal(head(d), "values") &&
+      pairp(nth(1n, d)) &&
+      al_equal(xaListLen(tail(nth(1n, d))), nv))) {
+      return tail(nth(1n, d));
+    } else {
+      return xaMtyNils(nv, null);
+    }
+  } else if ((pairp(d) &&
+    al_equal(head(d), "h") &&
+    al_equal(nth(1n, d), "vec") &&
+    pairp(nth(2n, d)) &&
+    al_equal(xaListLen(tail(nth(2n, d))), nv))) {
+    return tail(nth(2n, d));
+  } else if ((pairp(d) &&
+    al_equal(head(d), "g") &&
+    al_equal(nth(1n, d), "vec") &&
+    pairp(tail(tail(tail(d)))) &&
+    pairp(nth(3n, d)) &&
+    al_equal(xaListLen(tail(nth(3n, d))), nv))) {
+    return tail(nth(3n, d));
+  } else {
+    return xaMtyNils(nv, null);
+  }
+}
+
+/** Prepends each reachable (non-`"__err__"`) binder slot type onto its per-binder candidate list. */
+function xaMtyMorAddCols(slots, cols, acc) {
+  if (al_eq(slots, sym("skip"))) {
+    return cols;
+  } else if ((cols === null)) {
+    return reverse(acc);
+  } else {
+    const s = head(slots);
+    const c = head(cols);
+    return xaMtyMorAddCols(tail(slots), tail(cols), cons((al_equal(s, "__err__") ? c : cons(s, c)), acc));
+  }
+}
+
+/** True when `cur` is the unmatched failure fallback emitted by `xa-mac-or-bind-once`. */
+function xaMtyMorFailP(cur, mode) {
+  if (al_eq(mode, sym("vec"))) {
+    return al_bool((cur === null));
+  } else {
+    return (
+      pairp(cur) &&
+      (
+        symbolp(head(cur)) &&
+        (
+          al_equal(al_str(head(cur)), "values") &&
+          (pairp(tail(cur)) && al_bool((nth(1n, cur) === null)))
+        )
+      )
+    );
+  }
+}
+
+/** Walks the `if`-cascade of an `or`-pattern binder producer, collecting per-binder types from each reachable disjunct. */
+function xaMtyMorLoop(cur, mode, nv, env, state, dyn, cols) {
+  if ((pairp(cur) &&
+    symbolp(head(cur)) &&
+    al_equal(al_str(head(cur)), "if") &&
+    pairp(tail(cur)) &&
+    pairp(tail(tail(cur))) &&
+    pairp(tail(tail(tail(cur)))))) {
+    const tst = nth(1n, cur);
+    const arm = nth(2n, cur);
+    const rest = nth(3n, cur);
+    const dyn1 = tail(xaMtySync(tst, env, state, dyn));
+    const yes = xaGtypF64TestEnv(tst, true, env, state, head(dyn1));
+    const no = xaGtypF64TestEnv(tst, null, env, state, head(dyn1));
+    const tenv = (al_truthy(yes) ? xaGtypIfThenEnv(tst, tail(yes), state, dyn1) : null);
+    const eenv = (al_truthy(no) ? xaGtypIfElseEnv(tst, tail(no), state, dyn1) : null);
+    const ar = (al_truthy(yes) ? xaMtySync(arm, tenv, state, dyn1) : null);
+    const dyn2 = (al_truthy(yes) ? tail(ar) : dyn1);
+    const cols1 = (
+      al_truthy(yes)
+        ? xaMtyMorAddCols(xaMtyMorSlots(head(ar), mode, nv, head(dyn2)), cols, null)
+        : cols
+    );
+    if (al_truthy(no)) {
+      return xaMtyMorLoop(rest, mode, nv, eenv, state, dyn2, cols1);
+    } else {
+      return cons(cols1, dyn2);
+    }
+  } else if (al_truthy(xaMtyMorFailP(cur, mode))) {
+    return cons(cols, dyn);
+  } else {
+    const ar = xaMtySync(cur, env, state, dyn);
+    const cols1 = xaMtyMorAddCols(xaMtyMorSlots(head(ar), mode, nv, head(tail(ar))), cols, null);
+    return cons(cols1, tail(ar));
+  }
+}
+
+/** Joins per-binder candidate lists with exact closed-union fallback (`xa-mty-join-all`) so incompatible alternatives never wash to `any`. */
+function xaMtyMorJoinCols(cols, dyn, acc) {
+  if ((cols === null)) {
+    return cons(reverse(acc), dyn);
+  } else {
+    const col = head(cols);
+    if ((col === null)) {
+      return xaMtyMorJoinCols(tail(cols), dyn, cons("__err__", acc));
+    } else {
+      const jr = xaMtyJoinAll(reverse(col), null, dyn);
+      return xaMtyMorJoinCols(tail(cols), tail(jr), cons(head(jr), acc));
+    }
+  }
+}
+
+/** Types an `(__xa_mor mode nv)` `or`-pattern binder cascade without `nil`-fallback poisoning or `any` erasure. */
+function xaMtyEvalMor(spec, e, env, state, dyn) {
+  const mode = nth(1n, spec);
+  const nv = nth(2n, spec);
+  const cr = xaMtyMorLoop(e, mode, nv, env, state, dyn, xaMtyNils(nv, null));
+  const jr = xaMtyMorJoinCols(head(cr), tail(cr), null);
+  const res = (
+    al_eq(mode, sym("mv"))
+      ? ["values", cons("bool", head(jr))]
+      : ["?", ["g", "tuple", cons("bool", head(jr))]]
+  );
+  return cons(res, tail(jr));
+}
+
 /**
  * Evaluates a Wave-T18 marker for the generic checker (dispatched from `xa-gtyp-eval-uniq` before any ADT field
  * marker): binder types come from the spec, never from the wrapped probe read.
@@ -2621,6 +2751,9 @@ function xaMtyEval(spec, args, env, kstk, state, dyn) {
     return xaGtypCont(head(bt), env, kstk, state, tail(bt));
   } else if (al_equal(hd, "__xa_msrc")) {
     const r = xaMtyMsrc(tail(spec), env, state, dyn, null);
+    return xaGtypCont(head(r), env, kstk, state, tail(r));
+  } else if (al_equal(hd, "__xa_mor")) {
+    const r = xaMtyEvalMor(spec, e, env, state, dyn);
     return xaGtypCont(head(r), env, kstk, state, tail(r));
   } else if (al_equal(hd, "__xa_mfld")) {
     const r = xaMtySync(nth(1n, spec), env, state, dyn);

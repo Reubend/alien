@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 138 fns, 0 structs | 8 effectful]
+// [Alien pure view (rust) | 134 fns, 0 structs | 8 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -223,113 +223,93 @@ pub fn xa_be_a64_f64_to_bits(x: Val) -> Val {
     }
 }
 
-/// Emit startup code evaluating each element of a quoted vector into reverse-ordered GC slots.
-pub fn xa_be_a64_q_init_vec_loop(elems: Val, slot: Val, sub_slot: Val, max_slot: Val, cmod: Val, acc: Val) -> Val {
-    if elems.is_none() {
+/// Continuation dispatcher for `xa-be-a64-init-qval-eval` keeping deep nested quoted datums in O(1) compiler stack.
+pub fn xa_be_a64_init_qval_cont(max_slot: Val, cmod: Val, acc: Val, kstk: Val) -> Val {
+    if kstk.is_none() {
         vec![max_slot, cmod, acc]
     } else {
-        let r0 = xa_be_a64_init_qval(head(elems), sub_slot, max_slot, cmod, acc);
-        let m1 = nth(0, r0);
-        let cm1 = nth(1, r0);
-        let a1 = nth(2, r0);
-        let off = xa_be_a64_gc_slot_off(slot);
-        let a2 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, off, 17, a1);
-        xa_be_a64_q_init_vec_loop(tail(elems), al_wrap((slot - 1)), sub_slot, m1, cm1, a2)
-    }
-}
-
-/// Emit startup code building a quoted vector literal too wide for init-frame staging (`xa-init-qvec-staged-p`) in
-/// place: `rt_w2p_alloc_vec_nil` allocates it nil-filled into GC slot `next-slot`, then each element, built above
-/// that slot, is stored through the `rt_rem_slot` barrier at the vector's current (reloaded) address. Leaves it in x0.
-pub fn xa_be_a64_init_qvec_heap(elems: Val, n: Val, next_slot: Val, max_slot: Val, cmod: Val, acc: Val) -> Val {
-    let voff = xa_be_a64_gc_slot_off(next_slot);
-    let a1 = {
-        let __th_1 = acc;
-        let __th_2 = xa_be_a64_emit_imm64_onto(0, n, __th_1);
-        let __th_3 = cons(vec![sym("bl"), "rt_w2p_alloc_vec_nil"], __th_2);
-        xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, voff, 17, __th_3)
-    };
-    let rv = xa_be_a64_q_init_vec_heap_loop(elems, 0, voff, al_wrap((next_slot + 1)), xa_be_a64_max2(max_slot, al_wrap((next_slot + 1))), cmod, a1);
-    vec![nth(0, rv), nth(1, rv), xa_be_a64_emit_load_off_onto(sym("x"), 0, 29, voff, 17, nth(2, rv))]
-}
-
-/// Emit startup code storing quoted vector elements `i..` into the heap vector rooted at `[x29+voff]`: build the element
-/// into x0 (nested data uses slots from `sub-slot`), move it to x1, point x0 at element `i` of the reloaded vector
-/// (tagged address + 16 - 5 + 8i) and call `rt_rem_slot`, which stores it and records an old-to-young slot.
-pub fn xa_be_a64_q_init_vec_heap_loop(elems: Val, i: Val, voff: Val, sub_slot: Val, max_slot: Val, cmod: Val, acc: Val) -> Val {
-    if elems.is_none() {
-        vec![max_slot, cmod, acc]
-    } else {
-        let r0 = xa_be_a64_init_qval(head(elems), sub_slot, max_slot, cmod, acc);
-        let a1 = {
-            let __th_1 = nth(2, r0);
-            let __th_2 = cons(vec![sym("mov-rr"), 1, 0], __th_1);
-            let __th_3 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 29, voff, 17, __th_2);
-            let __th_4 = xa_be_a64_emit_add_off_onto(0, 0, al_wrap((11 + al_wrap((8 * i)))), 17, __th_3);
-            cons(vec![sym("bl"), "rt_rem_slot"], __th_4)
-        };
-        xa_be_a64_q_init_vec_heap_loop(tail(elems), al_wrap((i + 1)), voff, sub_slot, nth(0, r0), nth(1, r0), a1)
-    }
-}
-
-/// Emit startup code building a quoted cons list right-to-left via `rt_b_cons` with GC-rooted tail.
-pub fn xa_be_a64_q_init_list_loop(revs: Val, stail: Val, slot: Val, max_slot: Val, cmod: Val, acc: Val) -> Val {
-    if revs.is_none() {
-        vec![max_slot, cmod, acc]
-    } else {
-        let r0 = xa_be_a64_init_qval(head(revs), slot, max_slot, cmod, acc);
-        let m1 = nth(0, r0);
-        let cm1 = nth(1, r0);
-        let a1 = nth(2, r0);
-        let toff = xa_be_a64_gc_slot_off(stail);
-        let a2 = xa_be_a64_emit_load_off_onto(sym("x"), 1, 29, toff, 17, a1);
-        let a3 = cons(vec![sym("bl"), "rt_b_cons"], a2);
-        if tail(revs).is_none() {
-            vec![m1, cm1, a3]
+        let fr = head(kstk);
+        let rem = tail(kstk);
+        let tag = head(fr);
+        if al_eq(tag, sym("qmap")) {
+            xa_be_a64_init_qval_cont(max_slot, cmod, cons(vec![sym("bl"), "rt_b_map_from_pairs"], acc), rem)
+        } else if al_eq(tag, sym("qvec-s")) {
+            let rest = nth(1, fr);
+            let slot = nth(2, fr);
+            let sub_slot = nth(3, fr);
+            let n = nth(4, fr);
+            let topsl = nth(5, fr);
+            let a1 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, xa_be_a64_gc_slot_off(slot), 17, acc);
+            if rest.is_none() {
+                let a2 = {
+                    let __th_1 = a1;
+                    let __th_2 = xa_be_a64_emit_imm64_onto(0, n, __th_1);
+                    let __th_3 = xa_be_a64_emit_add_off_onto(1, 29, xa_be_a64_gc_slot_off(topsl), 17, __th_2);
+                    cons(vec![sym("bl"), "rt_b_vec"], __th_3)
+                };
+                xa_be_a64_init_qval_cont(max_slot, cmod, a2, rem)
+            } else {
+                xa_be_a64_init_qval_eval(head(rest), sub_slot, max_slot, cmod, a1, cons(vec![sym("qvec-s"), tail(rest), al_wrap((slot - 1)), sub_slot, n, topsl], rem))
+            }
+        } else if al_eq(tag, sym("qvec-h")) {
+            let rest = nth(1, fr);
+            let i = nth(2, fr);
+            let voff = nth(3, fr);
+            let sub_slot = nth(4, fr);
+            let a1 = {
+                let __th_1 = acc;
+                let __th_2 = cons(vec![sym("mov-rr"), 1, 0], __th_1);
+                let __th_3 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 29, voff, 17, __th_2);
+                let __th_4 = xa_be_a64_emit_add_off_onto(0, 0, al_wrap((11 + al_wrap((8 * i)))), 17, __th_3);
+                cons(vec![sym("bl"), "rt_rem_slot"], __th_4)
+            };
+            if rest.is_none() {
+                xa_be_a64_init_qval_cont(max_slot, cmod, xa_be_a64_emit_load_off_onto(sym("x"), 0, 29, voff, 17, a1), rem)
+            } else {
+                xa_be_a64_init_qval_eval(head(rest), sub_slot, max_slot, cmod, a1, cons(vec![sym("qvec-h"), tail(rest), al_wrap((i + 1)), voff, sub_slot], rem))
+            }
+        } else if al_eq(tag, sym("qlist-f")) {
+            let rest = nth(1, fr);
+            let stail = nth(2, fr);
+            let a1 = cons(vec![sym("bl"), "rt_b_cons"], cons(vec![sym("movz"), 1, 7, 0], acc));
+            if rest.is_none() {
+                xa_be_a64_init_qval_cont(max_slot, cmod, a1, rem)
+            } else {
+                let sub_slot = al_wrap((stail + 1));
+                let m2 = xa_be_a64_max2(max_slot, sub_slot);
+                let a2 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, xa_be_a64_gc_slot_off(stail), 17, a1);
+                xa_be_a64_init_qval_eval(head(rest), sub_slot, m2, cmod, a2, cons(vec![sym("qlist-c"), tail(rest), stail, sub_slot], rem))
+            }
+        } else if al_eq(tag, sym("qlist-t")) {
+            let revs = nth(1, fr);
+            let stail = nth(2, fr);
+            let sub_slot = nth(3, fr);
+            let a1 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, xa_be_a64_gc_slot_off(stail), 17, acc);
+            if revs.is_none() {
+                xa_be_a64_init_qval_cont(max_slot, cmod, a1, rem)
+            } else {
+                xa_be_a64_init_qval_eval(head(revs), sub_slot, max_slot, cmod, a1, cons(vec![sym("qlist-c"), tail(revs), stail, sub_slot], rem))
+            }
         } else {
-            let a4 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, toff, 17, a3);
-            xa_be_a64_q_init_list_loop(tail(revs), stail, slot, m1, cm1, a4)
+            let rest = nth(1, fr);
+            let stail = nth(2, fr);
+            let sub_slot = nth(3, fr);
+            let toff = xa_be_a64_gc_slot_off(stail);
+            let a1 = cons(vec![sym("bl"), "rt_b_cons"], xa_be_a64_emit_load_off_onto(sym("x"), 1, 29, toff, 17, acc));
+            if rest.is_none() {
+                xa_be_a64_init_qval_cont(max_slot, cmod, a1, rem)
+            } else {
+                let a2 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, toff, 17, a1);
+                xa_be_a64_init_qval_eval(head(rest), sub_slot, max_slot, cmod, a2, cons(vec![sym("qlist-c"), tail(rest), stail, sub_slot], rem))
+            }
         }
     }
 }
 
-/// Emit startup code constructing a quoted map literal from its pair alist via `rt_b_map_from_pairs`.
-pub fn xa_be_a64_init_qmap(qv: Val, next_slot: Val, max_slot: Val, cmod: Val, acc: Val) -> Val {
-    let r0 = xa_be_a64_init_qval(tail(qv), next_slot, max_slot, cmod, acc);
-    vec![nth(0, r0), nth(1, r0), cons(vec![sym("bl"), "rt_b_map_from_pairs"], nth(2, r0))]
-}
-
-/// Emit startup code constructing a quoted proper or dotted list in GC-rooted initializer slots.
-pub fn xa_be_a64_init_qlist(qv: Val, next_slot: Val, max_slot: Val, cmod: Val, acc: Val) -> Val {
-    let sp = xa_be_a64_q_list_split(qv, None);
-    let revs = head(sp);
-    let tail_2 = tail(sp);
-    if (tail_2.is_none() && pairp(revs) && (!pairp(head(revs)))) {
-        let r0 = xa_be_a64_init_qval(head(revs), next_slot, max_slot, cmod, acc);
-        let m1 = nth(0, r0);
-        let cm1 = nth(1, r0);
-        let a1 = cons(vec![sym("bl"), "rt_b_cons"], cons(vec![sym("movz"), 1, 7, 0], nth(2, r0)));
-        if tail(revs).is_none() {
-            vec![m1, cm1, a1]
-        } else {
-            let m2 = xa_be_a64_max2(m1, al_wrap((next_slot + 1)));
-            let toff = xa_be_a64_gc_slot_off(next_slot);
-            let a2 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, toff, 17, a1);
-            xa_be_a64_q_init_list_loop(tail(revs), next_slot, al_wrap((next_slot + 1)), m2, cm1, a2)
-        }
-    } else {
-        let m0 = xa_be_a64_max2(max_slot, al_wrap((next_slot + 1)));
-        let rt = xa_be_a64_init_qval(tail_2, al_wrap((next_slot + 1)), m0, cmod, acc);
-        let toff = xa_be_a64_gc_slot_off(next_slot);
-        let a1 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, toff, 17, nth(2, rt));
-        xa_be_a64_q_init_list_loop(revs, next_slot, al_wrap((next_slot + 1)), nth(0, rt), nth(1, rt), a1)
-    }
-}
-
-/// Emit pure AArch64 startup IR materializing any quoted datum (nil, f64, fixnum/bigint, string, sym, vec, map, pair).
-pub fn xa_be_a64_init_qval(qv: Val, next_slot: Val, max_slot: Val, cmod: Val, acc: Val) -> Val {
+/// Explicit-stack AArch64 startup IR emitter materializing any quoted datum without recursing on the compiler stack.
+pub fn xa_be_a64_init_qval_eval(qv: Val, next_slot: Val, max_slot: Val, cmod: Val, acc: Val, kstk: Val) -> Val {
     if qv.is_none() {
-        vec![max_slot, cmod, cons(vec![sym("movz"), 0, 7, 0], acc)]
+        xa_be_a64_init_qval_cont(max_slot, cmod, cons(vec![sym("movz"), 0, 7, 0], acc), kstk)
     } else if f64p(qv) {
         let bits = xa_be_a64_f64_to_bits(qv);
         let lp = xa_cmod_next_id(cmod);
@@ -342,34 +322,34 @@ pub fn xa_be_a64_init_qval(qv: Val, next_slot: Val, max_slot: Val, cmod: Val, ac
             let __th_4 = xa_cmod_emit_data(vec![46, 4312], __th_3);
             xa_cmod_emit_data(vec![46, bits], __th_4)
         };
-        vec![max_slot, cm1, cons(vec![sym("adr-lbl-add"), 0, lbl, 5], acc)]
+        xa_be_a64_init_qval_cont(max_slot, cm1, cons(vec![sym("adr-lbl-add"), 0, lbl, 5], acc), kstk)
     } else if numberp(qv) {
         if al_truthy(&(xa_be_a64_fixnum_fits(qv))) {
-            vec![max_slot, cmod, xa_be_a64_emit_imm64_onto(0, (qv * 8), acc)]
+            xa_be_a64_init_qval_cont(max_slot, cmod, xa_be_a64_emit_imm64_onto(0, (qv * 8), acc), kstk)
         } else {
             let pr = xa_cmod_intern_big(number_to_string(qv), cmod);
             let cm1 = tail(pr);
             let lbl = xa_obj_sym("xbig_", head(pr), cm1);
-            vec![max_slot, cm1, cons(vec![sym("adr-ldr-x"), 0, lbl], acc)]
+            xa_be_a64_init_qval_cont(max_slot, cm1, cons(vec![sym("adr-ldr-x"), 0, lbl], acc), kstk)
         }
     } else if stringp(qv) {
         if (qv.len() == 0) {
-            vec![max_slot, cmod, cons(vec![sym("adr-ldr-x"), 0, "rt_val_empty_str"], acc)]
+            xa_be_a64_init_qval_cont(max_slot, cmod, cons(vec![sym("adr-ldr-x"), 0, "rt_val_empty_str"], acc), kstk)
         } else {
             let pr = xa_cmod_intern_str(qv, cmod);
             let cm1 = tail(pr);
             let lbl = xa_obj_sym("xstr_", head(pr), cm1);
-            vec![max_slot, cm1, cons(vec![sym("adr-lbl-add"), 0, lbl, 2], acc)]
+            xa_be_a64_init_qval_cont(max_slot, cm1, cons(vec![sym("adr-lbl-add"), 0, lbl, 2], acc), kstk)
         }
     } else if symbolp(qv) {
         let low = string_downcase(qv.to_string());
         if (low == "t") {
-            vec![max_slot, cmod, cons(vec![sym("adr-ldr-x"), 0, "rt_val_t"], acc)]
+            xa_be_a64_init_qval_cont(max_slot, cmod, cons(vec![sym("adr-ldr-x"), 0, "rt_val_t"], acc), kstk)
         } else {
             let pr = xa_cmod_intern_sym(low, cmod);
             let cm1 = tail(pr);
             let lbl = xa_obj_sym("xsym_", head(pr), cm1);
-            vec![max_slot, cm1, cons(vec![sym("adr-ldr-x"), 0, lbl], acc)]
+            xa_be_a64_init_qval_cont(max_slot, cm1, cons(vec![sym("adr-ldr-x"), 0, lbl], acc), kstk)
         }
     } else if (!pairp(qv)) {
         panic!("{}", concat("Unsupported A64 quoted literal: ", format_sexp(qv)));
@@ -377,36 +357,48 @@ pub fn xa_be_a64_init_qval(qv: Val, next_slot: Val, max_slot: Val, cmod: Val, ac
         let elems = tail(qv);
         let n = xa_list_len(elems);
         if (n == 0) {
-            vec![
-                max_slot,
-                cmod,
-                {
-                    let __th_1 = acc;
-                    let __th_2 = cons(vec![sym("movz"), 0, 0, 0], __th_1);
-                    let __th_3 = cons(vec![sym("movz"), 1, 0, 0], __th_2);
-                    cons(vec![sym("bl"), "rt_b_vec"], __th_3)
-                }
-            ]
+            xa_be_a64_init_qval_cont(max_slot, cmod, {
+                let __th_1 = acc;
+                let __th_2 = cons(vec![sym("movz"), 0, 0, 0], __th_1);
+                let __th_3 = cons(vec![sym("movz"), 1, 0, 0], __th_2);
+                cons(vec![sym("bl"), "rt_b_vec"], __th_3)
+            }, kstk)
         } else if (!(al_truthy(&(xa_init_qvec_staged_p(next_slot, n))))) {
-            xa_be_a64_init_qvec_heap(elems, n, next_slot, max_slot, cmod, acc)
+            let voff = xa_be_a64_gc_slot_off(next_slot);
+            let sub_slot = al_wrap((next_slot + 1));
+            let m1 = xa_be_a64_max2(max_slot, sub_slot);
+            let a1 = {
+                let __th_1 = acc;
+                let __th_2 = xa_be_a64_emit_imm64_onto(0, n, __th_1);
+                let __th_3 = cons(vec![sym("bl"), "rt_w2p_alloc_vec_nil"], __th_2);
+                xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, voff, 17, __th_3)
+            };
+            xa_be_a64_init_qval_eval(head(elems), sub_slot, m1, cmod, a1, cons(vec![sym("qvec-h"), tail(elems), 0, voff, sub_slot], kstk))
         } else {
             let sub_slot = al_wrap((next_slot + n));
             let topsl = al_wrap((sub_slot - 1));
             let m1 = xa_be_a64_max2(max_slot, sub_slot);
-            let rv = xa_be_a64_q_init_vec_loop(elems, topsl, sub_slot, m1, cmod, acc);
-            let toff = xa_be_a64_gc_slot_off(topsl);
-            let __th_1 = rv;
-            let __th_2 = nth(2, __th_1);
-            let __th_3 = xa_be_a64_emit_imm64_onto(0, n, __th_2);
-            let __th_4 = xa_be_a64_emit_add_off_onto(1, 29, toff, 17, __th_3);
-            let __th_5 = cons(vec![sym("bl"), "rt_b_vec"], __th_4);
-            vec![nth(0, rv), nth(1, rv), __th_5]
+            xa_be_a64_init_qval_eval(head(elems), sub_slot, m1, cmod, acc, cons(vec![sym("qvec-s"), tail(elems), topsl, sub_slot, n, topsl], kstk))
         }
     } else if (symbolp(head(qv)) && (head(qv).to_string() == "__xa_map_lit")) {
-        xa_be_a64_init_qmap(qv, next_slot, max_slot, cmod, acc)
+        xa_be_a64_init_qval_eval(tail(qv), next_slot, max_slot, cmod, acc, cons(vec![sym("qmap")], kstk))
     } else {
-        xa_be_a64_init_qlist(qv, next_slot, max_slot, cmod, acc)
+        let sp = xa_be_a64_q_list_split(qv, None);
+        let revs = head(sp);
+        let tail_2 = tail(sp);
+        if (tail_2.is_none() && pairp(revs) && (!pairp(head(revs)))) {
+            xa_be_a64_init_qval_eval(head(revs), next_slot, max_slot, cmod, acc, cons(vec![sym("qlist-f"), tail(revs), next_slot], kstk))
+        } else {
+            let sub_slot = al_wrap((next_slot + 1));
+            let m0 = xa_be_a64_max2(max_slot, sub_slot);
+            xa_be_a64_init_qval_eval(tail_2, sub_slot, m0, cmod, acc, cons(vec![sym("qlist-t"), revs, next_slot, sub_slot], kstk))
+        }
     }
+}
+
+/// Emit pure AArch64 startup IR materializing any quoted datum (nil, f64, fixnum/bigint, string, sym, vec, map, pair).
+pub fn xa_be_a64_init_qval(qv: Val, next_slot: Val, max_slot: Val, cmod: Val, acc: Val) -> Val {
+    xa_be_a64_init_qval_eval(qv, next_slot, max_slot, cmod, acc, None)
 }
 
 /// Emit startup code initializing every `xq_*` quoted constant global while tracking peak GC slot depth.

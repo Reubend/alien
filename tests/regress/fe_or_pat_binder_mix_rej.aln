@@ -1,0 +1,11 @@
+;; regress: modes=o1,o2,gc64k,noa64
+;; Mixed-type <= 7-var `or`-pattern binders must join to `(or i64 str)`, never wash to `any`.
+(data Mix (MA (x i64)) (MB (s str)))
+
+;; Rejects adding 1 to a binder that may hold `str`.
+(def- bad ((m Mix)) -> i64
+  (match m
+    ((or (MA v) (MB v)) (fx+ v 1))))
+
+;; Entry point.
+(def main () -> i64 (bad (MB "oops")))

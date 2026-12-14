@@ -126,7 +126,8 @@ pub fn xa_typ_scalar_pred_target(name: Val) -> Val {
     }
 }
 
-/// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test path.
+/// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test
+/// path, plus `(local . non-nil)` facts when an immutable nil-typed (or unresolved uv) local is tested for truthiness.
 pub fn xa_typ_f64_test_vars(stk: Val, env: Val, funs: Val, mset: Val, acc: Val) -> Val {
     if stk.is_none() {
         acc
@@ -149,7 +150,10 @@ pub fn xa_typ_f64_test_vars(stk: Val, env: Val, funs: Val, mset: Val, acc: Val) 
                 ((c0 == 110) || (c0 == 102) || (c0 == 105) || (c0 == 95))) {
                 let is_al = (if (c0 == 95) { xa_bi_alias_p(hn) } else { None });
                 let name = (if al_truthy(&(is_al)) { xa_bi_name(hn) } else { hn });
-                let isnot = (name == "not");
+                let isnot = (
+                    (name == "not") ||
+                    (truth.is_none() && ((name == "null") && (symbolp(head(args)) && (!head(args).is_none()))))
+                );
                 let tgt = (if symbolp(head(args)) { xa_typ_scalar_pred_fact(name, truth) } else { None });
                 if (!(al_truthy(&(isnot)) || al_truthy(&(tgt)))) {
                     xa_typ_f64_test_vars(rem, env, funs, mset, acc)
@@ -169,6 +173,17 @@ pub fn xa_typ_f64_test_vars(stk: Val, env: Val, funs: Val, mset: Val, acc: Val) 
             } else {
                 xa_typ_f64_test_vars(rem, env, funs, mset, acc)
             }
+        } else if (al_truthy(&(truth)) && symbolp(test) && (!test.is_none()) && (!env.is_none())) {
+            let vn = test.to_string();
+            let hit = xa_avl_get(vn, env);
+            let tp = (if hit.is_none() { None } else { tail(hit) });
+            xa_typ_f64_test_vars(rem, env, funs, mset, if ((!hit.is_none()) &&
+                    ((tp == "nil") || (pairp(tp) && (head(tp) == "uv"))) &&
+                    (xa_sb_has_p(vn, mset)).is_none()) {
+                cons(cons(vn, sym("non-nil")), acc)
+            } else {
+                acc
+            })
         } else {
             xa_typ_f64_test_vars(rem, env, funs, mset, acc)
         }
@@ -247,19 +262,27 @@ pub fn xa_typ_pred_refine_nt(c: Val, tgt: Val) -> Val {
     }
 }
 
-/// Refines immutable locals through `(local . proved-type)` facts and returns nil when one of them makes the
-/// path unreachable.
+/// Refines immutable locals through `(local . proved-type)` and `'non-nil` facts and returns nil when one of them makes
+/// the path unreachable.
 pub fn xa_typ_f64_refine(vars: Val, env: Val) -> Val {
     if vars.is_none() {
         cons(true, env)
     } else {
         let vn = head(head(vars));
         let tgt = tail(head(vars));
-        let nt = xa_typ_pred_refine_fact(xa_sb_get_val(vn, env), tgt);
-        if al_eq(nt, sym("dead")) {
-            None
+        if al_eq(tgt, sym("non-nil")) {
+            if (xa_sb_get_val(vn, env) == "nil") {
+                None
+            } else {
+                xa_typ_f64_refine(tail(vars), env)
+            }
         } else {
-            xa_typ_f64_refine(tail(vars), xa_avl_put(vn, nt, env))
+            let nt = xa_typ_pred_refine_fact(xa_sb_get_val(vn, env), tgt);
+            if al_eq(nt, sym("dead")) {
+                None
+            } else {
+                xa_typ_f64_refine(tail(vars), xa_avl_put(vn, nt, env))
+            }
         }
     }
 }
@@ -376,18 +399,19 @@ pub fn xa_typ_env_bind_params(params: Val, ptypes: Val, env: Val) -> Val {
     }
 }
 
-/// Refines dynamic locals through held-`f64p` facts as `xa-gtyp-f64p-kind` classifies them, returning nil only when
-/// one makes the path unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
+/// Refines dynamic locals through held-`f64p` and `'non-nil` facts, returning nil only when one makes the path
+/// unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
 pub fn xa_gtyp_f64_refine(vars: Val, env: Val, subst: Val) -> Val {
     if vars.is_none() {
         cons(true, env)
     } else {
         let vn = head(head(vars));
-        let k = if (tail(head(vars)) == "f64") {
-            xa_gtyp_f64p_kind(xa_sb_get_val(vn, head(env)), subst)
+        let tgt = tail(head(vars));
+        let k = (if al_eq(tgt, sym("non-nil")) { if (xa_gtyp_deref_raw(xa_sb_get_val(vn, head(env)), subst) == "nil") {
+            sym("dead")
         } else {
             sym("keep")
-        };
+        } } else { (if (tgt == "f64") { xa_gtyp_f64p_kind(xa_sb_get_val(vn, head(env)), subst) } else { sym("keep") }) });
         if al_eq(k, sym("dead")) {
             None
         } else if al_eq(k, sym("f64")) {

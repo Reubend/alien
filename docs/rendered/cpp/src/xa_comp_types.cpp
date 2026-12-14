@@ -483,6 +483,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_gtyp_trole_targs(auto hs, auto tm, auto args, auto idx, auto frs, auto vis, auto st0, auto ln, auto rw, auto vl);
 [[nodiscard]] AlVal xa_gtyp_lr_slot_p(auto kstk, auto st0);
 [[nodiscard]] AlVal xa_gtyp_lr_term(auto low, auto tmap);
+[[nodiscard]] AlVal xa_gtyp_deref_raw(auto tp, auto subst);
 [[nodiscard]] AlVal xa_gtyp_deref(auto tp, auto subst);
 [[nodiscard]] AlVal xa_gtyp_resolve_ev(auto tp, auto subst, auto kstk, auto n);
 [[nodiscard]] AlVal xa_gtyp_resolve_cont(auto val, auto subst, auto kstk, auto n);
@@ -612,7 +613,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test path.
+/// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test
+/// path, plus `(local . non-nil)` facts when an immutable nil-typed (or unresolved uv) local is tested for truthiness.
 [[nodiscard]] AlVal xa_typ_f64_test_vars(auto stk, auto env, auto funs, auto mset, auto acc) {
   if (al_is_null(stk)) {
     return acc;
@@ -647,7 +649,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           (c0 == int64_t{95}))) {
         const auto is_al = al_and((c0 == int64_t{95}), [&]() -> AlVal { return xa_bi_alias_p(hn); });
         const auto name = al_if(al_truthy(is_al), [&]() { return xa_bi_name(hn); }, [&]() { return hn; });
-        const auto isnot = al_equal(name, "not");
+        const auto isnot = (al_equal(name, "not") ||
+          (al_is_null(truth) &&
+            al_equal(name, "null") &&
+            al_is_sym(al_head(args)) &&
+            (!al_is_null(al_head(args)))));
         const auto tgt = al_if(al_is_sym(al_head(args)), [&]() { return xa_typ_scalar_pred_fact(name, truth); }, [&]() { return nullptr; });
         if (!(al_truthy(isnot) || al_truthy(tgt))) {
           return xa_typ_f64_test_vars(rem, env, funs, mset, acc);
@@ -675,6 +681,25 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       } else {
         return xa_typ_f64_test_vars(rem, env, funs, mset, acc);
       }
+    } else if (al_truthy(truth) && al_is_sym(test) && (!al_is_null(test)) && (!al_is_null(env))) {
+      const auto vn = al_str(test);
+      const auto hit = xa_avl_get(vn, env);
+      const auto tp = al_if(al_is_null(hit), [&]() { return nullptr; }, [&]() { return al_tail(hit); });
+      return xa_typ_f64_test_vars(
+        rem,
+        env,
+        funs,
+        mset,
+        [&]() -> AlVal {
+          if ((!al_is_null(hit)) &&
+            (al_equal(tp, "nil") || (al_is_pair(tp) && al_equal(al_head(tp), "uv"))) &&
+            al_is_null(xa_sb_has_p(vn, mset))) {
+            return al_cons(al_cons(vn, al_sym("non-nil")), acc);
+          } else {
+            return acc;
+          }
+        }()
+      );
     } else {
       return xa_typ_f64_test_vars(rem, env, funs, mset, acc);
     }
@@ -754,19 +779,27 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Refines immutable locals through `(local . proved-type)` facts and returns nil when one of them makes the
-/// path unreachable.
+/// Refines immutable locals through `(local . proved-type)` and `'non-nil` facts and returns nil when one of them makes
+/// the path unreachable.
 [[nodiscard]] AlVal xa_typ_f64_refine(auto vars, auto env) {
   if (al_is_null(vars)) {
     return al_cons(true, env);
   } else {
     const auto vn = al_head(al_head(vars));
     const auto tgt = al_tail(al_head(vars));
-    const auto nt = xa_typ_pred_refine_fact(xa_sb_get_val(vn, env), tgt);
-    if (al_eq(nt, al_sym("dead"))) {
-      return nullptr;
+    if (al_eq(tgt, al_sym("non-nil"))) {
+      if (al_equal(xa_sb_get_val(vn, env), "nil")) {
+        return nullptr;
+      } else {
+        return xa_typ_f64_refine(al_tail(vars), env);
+      }
     } else {
-      return xa_typ_f64_refine(al_tail(vars), xa_avl_put(vn, nt, env));
+      const auto nt = xa_typ_pred_refine_fact(xa_sb_get_val(vn, env), tgt);
+      if (al_eq(nt, al_sym("dead"))) {
+        return nullptr;
+      } else {
+        return xa_typ_f64_refine(al_tail(vars), xa_avl_put(vn, nt, env));
+      }
     }
   }
 }
@@ -895,14 +928,27 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Refines dynamic locals through held-`f64p` facts as `xa-gtyp-f64p-kind` classifies them, returning nil only when
-/// one makes the path unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
+/// Refines dynamic locals through held-`f64p` and `'non-nil` facts, returning nil only when one makes the path
+/// unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
 [[nodiscard]] AlVal xa_gtyp_f64_refine(auto vars, auto env, auto subst) {
   if (al_is_null(vars)) {
     return al_cons(true, env);
   } else {
     const auto vn = al_head(al_head(vars));
-    const auto k = al_if(al_equal(al_tail(al_head(vars)), "f64"), [&]() { return xa_gtyp_f64p_kind(xa_sb_get_val(vn, al_head(env)), subst); }, [&]() { return al_sym("keep"); });
+    const auto tgt = al_tail(al_head(vars));
+    const auto k = [&]() -> AlVal {
+      if (al_eq(tgt, al_sym("non-nil"))) {
+        if (al_equal(xa_gtyp_deref_raw(xa_sb_get_val(vn, al_head(env)), subst), "nil")) {
+          return al_sym("dead");
+        } else {
+          return al_sym("keep");
+        }
+      } else if (al_equal(tgt, "f64")) {
+        return xa_gtyp_f64p_kind(xa_sb_get_val(vn, al_head(env)), subst);
+      } else {
+        return al_sym("keep");
+      }
+    }();
     if (al_eq(k, al_sym("dead"))) {
       return nullptr;
     } else if (al_eq(k, al_sym("f64"))) {

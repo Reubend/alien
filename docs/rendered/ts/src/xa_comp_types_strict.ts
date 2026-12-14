@@ -2927,7 +2927,7 @@ export function xaGtypQuotedSymTag(q: unknown): unknown {
   }
 }
 
-/** Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil. */
+/** Extracts `(var-name . is-vecref)` from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil. */
 export function xaGtypSlot0Var(e: unknown, env: unknown, state: unknown): unknown {
   if ((pairp(e) &&
     symbolp(head(e)) &&
@@ -2943,7 +2943,7 @@ export function xaGtypSlot0Var(e: unknown, env: unknown, state: unknown): unknow
     symbolp(nth(1n, e)) &&
     (!(nth(1n, e) === null)) &&
     al_equal(nth(2n, e), 0n))) {
-    return al_str(nth(1n, e));
+    return cons(al_str(nth(1n, e)), al_equal(xaBiName(al_str(head(e))), "vec-ref"));
   } else {
     return null;
   }
@@ -2975,7 +2975,8 @@ export function xaGtypNarrowTupleTagMs(ms: unknown, tag: unknown, subst: unknown
 
 /**
  * Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
- * or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
+ * or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`. Only `vec-ref` narrows structs because `at` also
+ * indexes lists and pairs that can carry a struct tag symbol at index 0.
  */
 export function xaGtypNarrowStructTagEnv(c: unknown, mset: unknown, env: unknown, state: unknown, dyn: unknown): unknown {
   if ((pairp(c) &&
@@ -2989,9 +2990,11 @@ export function xaGtypNarrowStructTagEnv(c: unknown, mset: unknown, env: unknown
     const b = nth(2n, c);
     const va = xaGtypSlot0Var(a, env, state);
     const vb = ((va === null) ? xaGtypSlot0Var(b, env, state) : null);
-    const vn = ((!(va === null)) ? va : vb);
+    const vpr = ((!(va === null)) ? va : vb);
+    const vn = (pairp(vpr) ? head(vpr) : null);
+    const isVr = (pairp(vpr) ? tail(vpr) : null);
     const qexpr = ((!(va === null)) ? b : a);
-    const stag = ((vn === null) ? null : xaGtypQuotedStructTag(qexpr));
+    const stag = (((!(vn === null)) && al_truthy(isVr)) ? xaGtypQuotedStructTag(qexpr) : null);
     const qsym = (((vn === null) || (!(stag === null))) ? null : xaGtypQuotedSymTag(qexpr));
     if (((vn === null) || ((stag === null) && (qsym === null)) || al_truthy(xaSbHasP(vn, mset)))) {
       return env;

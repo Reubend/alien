@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 138 fns, 0 structs | 8 effectful]
+// [Alien pure view (go) | 134 fns, 0 structs | 8 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -481,129 +481,128 @@ func xaBeA64F64ToBits(x any) any {
 	}
 }
 
-// Emit startup code evaluating each element of a quoted vector into reverse-ordered GC slots.
-func xaBeA64QInitVecLoop(elems any, slot any, subSlot any, maxSlot any, cmod any, acc any) any {
-	if (elems == nil) {
+// Continuation dispatcher for `xa-be-a64-init-qval-eval` keeping deep nested quoted datums in O(1) compiler stack.
+func xaBeA64InitQvalCont(maxSlot any, cmod any, acc any, kstk any) any {
+	if (kstk == nil) {
 		return []any{maxSlot, cmod, acc}
 	} else {
-		r0 := xaBeA64InitQval(alHead(elems), subSlot, maxSlot, cmod, acc)
-		m1 := nth(0, r0)
-		cm1 := nth(1, r0)
-		a1 := nth(2, r0)
-		off := xaBeA64GcSlotOff(slot)
-		a2 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, off, 17, a1)
-		return xaBeA64QInitVecLoop(alTail(elems), alWrap((slot - 1)), subSlot, m1, cm1, a2)
-	}
-}
-
-// Emit startup code building a quoted vector literal too wide for init-frame staging (`xa-init-qvec-staged-p`) in
-// place: `rt_w2p_alloc_vec_nil` allocates it nil-filled into GC slot `next-slot`, then each element, built above
-// that slot, is stored through the `rt_rem_slot` barrier at the vector's current (reloaded) address. Leaves it in x0.
-func xaBeA64InitQvecHeap(elems any, n any, nextSlot any, maxSlot any, cmod any, acc any) any {
-	voff := xaBeA64GcSlotOff(nextSlot)
-	a1 := func() any {
-		__th_1 := acc
-		__th_2 := xaBeA64EmitImm64Onto(0, n, __th_1)
-		__th_3 := alCons([]any{alSym("bl"), "rt_w2p_alloc_vec_nil"}, __th_2)
-		return xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, voff, 17, __th_3)
-	}()
-	rv := xaBeA64QInitVecHeapLoop(
-		elems,
-		0,
-		voff,
-		alWrap((nextSlot + 1)),
-		xaBeA64Max2(maxSlot, alWrap((nextSlot + 1))),
-		cmod,
-		a1,
-	)
-	return []any{nth(0, rv), nth(1, rv), xaBeA64EmitLoadOffOnto(alSym("x"), 0, 29, voff, 17, nth(2, rv))}
-}
-
-// Emit startup code storing quoted vector elements `i..` into the heap vector rooted at `[x29+voff]`: build the element
-// into x0 (nested data uses slots from `sub-slot`), move it to x1, point x0 at element `i` of the reloaded vector
-// (tagged address + 16 - 5 + 8i) and call `rt_rem_slot`, which stores it and records an old-to-young slot.
-func xaBeA64QInitVecHeapLoop(elems any, i any, voff any, subSlot any, maxSlot any, cmod any, acc any) any {
-	if (elems == nil) {
-		return []any{maxSlot, cmod, acc}
-	} else {
-		r0 := xaBeA64InitQval(alHead(elems), subSlot, maxSlot, cmod, acc)
-		a1 := func() any {
-			__th_1 := nth(2, r0)
-			__th_2 := alCons([]any{alSym("mov-rr"), 1, 0}, __th_1)
-			__th_3 := xaBeA64EmitLoadOffOnto(alSym("x"), 0, 29, voff, 17, __th_2)
-			__th_4 := xaBeA64EmitAddOffOnto(0, 0, alWrap((11 + alWrap((8 * i)))), 17, __th_3)
-			return alCons([]any{alSym("bl"), "rt_rem_slot"}, __th_4)
-		}()
-		return xaBeA64QInitVecHeapLoop(
-			alTail(elems),
-			alWrap((i + 1)),
-			voff,
-			subSlot,
-			nth(0, r0),
-			nth(1, r0),
-			a1,
-		)
-	}
-}
-
-// Emit startup code building a quoted cons list right-to-left via `rt_b_cons` with GC-rooted tail.
-func xaBeA64QInitListLoop(revs any, stail any, slot any, maxSlot any, cmod any, acc any) any {
-	if (revs == nil) {
-		return []any{maxSlot, cmod, acc}
-	} else {
-		r0 := xaBeA64InitQval(alHead(revs), slot, maxSlot, cmod, acc)
-		m1 := nth(0, r0)
-		cm1 := nth(1, r0)
-		a1 := nth(2, r0)
-		toff := xaBeA64GcSlotOff(stail)
-		a2 := xaBeA64EmitLoadOffOnto(alSym("x"), 1, 29, toff, 17, a1)
-		a3 := alCons([]any{alSym("bl"), "rt_b_cons"}, a2)
-		if (alTail(revs) == nil) {
-			return []any{m1, cm1, a3}
+		fr := alHead(kstk)
+		rem := alTail(kstk)
+		tag := alHead(fr)
+		if alEq(tag, alSym("qmap")) {
+			return xaBeA64InitQvalCont(maxSlot, cmod, alCons([]any{alSym("bl"), "rt_b_map_from_pairs"}, acc), rem)
+		} else if alEq(tag, alSym("qvec-s")) {
+			rest := nth(1, fr)
+			slot := nth(2, fr)
+			subSlot := nth(3, fr)
+			n := nth(4, fr)
+			topsl := nth(5, fr)
+			a1 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, xaBeA64GcSlotOff(slot), 17, acc)
+			if (rest == nil) {
+				a2 := func() any {
+					__th_1 := a1
+					__th_2 := xaBeA64EmitImm64Onto(0, n, __th_1)
+					__th_3 := xaBeA64EmitAddOffOnto(1, 29, xaBeA64GcSlotOff(topsl), 17, __th_2)
+					return alCons([]any{alSym("bl"), "rt_b_vec"}, __th_3)
+				}()
+				return xaBeA64InitQvalCont(maxSlot, cmod, a2, rem)
+			} else {
+				return xaBeA64InitQvalEval(
+					alHead(rest),
+					subSlot,
+					maxSlot,
+					cmod,
+					a1,
+					alCons([]any{alSym("qvec-s"), alTail(rest), alWrap((slot - 1)), subSlot, n, topsl}, rem),
+				)
+			}
+		} else if alEq(tag, alSym("qvec-h")) {
+			rest := nth(1, fr)
+			i := nth(2, fr)
+			voff := nth(3, fr)
+			subSlot := nth(4, fr)
+			a1 := func() any {
+				__th_1 := acc
+				__th_2 := alCons([]any{alSym("mov-rr"), 1, 0}, __th_1)
+				__th_3 := xaBeA64EmitLoadOffOnto(alSym("x"), 0, 29, voff, 17, __th_2)
+				__th_4 := xaBeA64EmitAddOffOnto(0, 0, alWrap((11 + alWrap((8 * i)))), 17, __th_3)
+				return alCons([]any{alSym("bl"), "rt_rem_slot"}, __th_4)
+			}()
+			if (rest == nil) {
+				return xaBeA64InitQvalCont(maxSlot, cmod, xaBeA64EmitLoadOffOnto(alSym("x"), 0, 29, voff, 17, a1), rem)
+			} else {
+				return xaBeA64InitQvalEval(
+					alHead(rest),
+					subSlot,
+					maxSlot,
+					cmod,
+					a1,
+					alCons([]any{alSym("qvec-h"), alTail(rest), alWrap((i + 1)), voff, subSlot}, rem),
+				)
+			}
+		} else if alEq(tag, alSym("qlist-f")) {
+			rest := nth(1, fr)
+			stail := nth(2, fr)
+			a1 := alCons([]any{alSym("bl"), "rt_b_cons"}, alCons([]any{alSym("movz"), 1, 7, 0}, acc))
+			if (rest == nil) {
+				return xaBeA64InitQvalCont(maxSlot, cmod, a1, rem)
+			} else {
+				subSlot := alWrap((stail + 1))
+				m2 := xaBeA64Max2(maxSlot, subSlot)
+				a2 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, xaBeA64GcSlotOff(stail), 17, a1)
+				return xaBeA64InitQvalEval(
+					alHead(rest),
+					subSlot,
+					m2,
+					cmod,
+					a2,
+					alCons([]any{alSym("qlist-c"), alTail(rest), stail, subSlot}, rem),
+				)
+			}
+		} else if alEq(tag, alSym("qlist-t")) {
+			revs := nth(1, fr)
+			stail := nth(2, fr)
+			subSlot := nth(3, fr)
+			a1 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, xaBeA64GcSlotOff(stail), 17, acc)
+			if (revs == nil) {
+				return xaBeA64InitQvalCont(maxSlot, cmod, a1, rem)
+			} else {
+				return xaBeA64InitQvalEval(
+					alHead(revs),
+					subSlot,
+					maxSlot,
+					cmod,
+					a1,
+					alCons([]any{alSym("qlist-c"), alTail(revs), stail, subSlot}, rem),
+				)
+			}
 		} else {
-			a4 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, toff, 17, a3)
-			return xaBeA64QInitListLoop(alTail(revs), stail, slot, m1, cm1, a4)
+			rest := nth(1, fr)
+			stail := nth(2, fr)
+			subSlot := nth(3, fr)
+			toff := xaBeA64GcSlotOff(stail)
+			a1 := alCons([]any{alSym("bl"), "rt_b_cons"}, xaBeA64EmitLoadOffOnto(alSym("x"), 1, 29, toff, 17, acc))
+			if (rest == nil) {
+				return xaBeA64InitQvalCont(maxSlot, cmod, a1, rem)
+			} else {
+				a2 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, toff, 17, a1)
+				return xaBeA64InitQvalEval(
+					alHead(rest),
+					subSlot,
+					maxSlot,
+					cmod,
+					a2,
+					alCons([]any{alSym("qlist-c"), alTail(rest), stail, subSlot}, rem),
+				)
+			}
 		}
 	}
 }
 
-// Emit startup code constructing a quoted map literal from its pair alist via `rt_b_map_from_pairs`.
-func xaBeA64InitQmap(qv any, nextSlot any, maxSlot any, cmod any, acc any) any {
-	r0 := xaBeA64InitQval(alTail(qv), nextSlot, maxSlot, cmod, acc)
-	return []any{nth(0, r0), nth(1, r0), alCons([]any{alSym("bl"), "rt_b_map_from_pairs"}, nth(2, r0))}
-}
-
-// Emit startup code constructing a quoted proper or dotted list in GC-rooted initializer slots.
-func xaBeA64InitQlist(qv any, nextSlot any, maxSlot any, cmod any, acc any) any {
-	sp := xaBeA64QListSplit(qv, nil)
-	revs := alHead(sp)
-	tail := alTail(sp)
-	if ((tail == nil) && pairp(revs) && (!pairp(alHead(revs)))) {
-		r0 := xaBeA64InitQval(alHead(revs), nextSlot, maxSlot, cmod, acc)
-		m1 := nth(0, r0)
-		cm1 := nth(1, r0)
-		a1 := alCons([]any{alSym("bl"), "rt_b_cons"}, alCons([]any{alSym("movz"), 1, 7, 0}, nth(2, r0)))
-		if (alTail(revs) == nil) {
-			return []any{m1, cm1, a1}
-		} else {
-			m2 := xaBeA64Max2(m1, alWrap((nextSlot + 1)))
-			toff := xaBeA64GcSlotOff(nextSlot)
-			a2 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, toff, 17, a1)
-			return xaBeA64QInitListLoop(alTail(revs), nextSlot, alWrap((nextSlot + 1)), m2, cm1, a2)
-		}
-	} else {
-		m0 := xaBeA64Max2(maxSlot, alWrap((nextSlot + 1)))
-		rt := xaBeA64InitQval(tail, alWrap((nextSlot + 1)), m0, cmod, acc)
-		toff := xaBeA64GcSlotOff(nextSlot)
-		a1 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, toff, 17, nth(2, rt))
-		return xaBeA64QInitListLoop(revs, nextSlot, alWrap((nextSlot + 1)), nth(0, rt), nth(1, rt), a1)
-	}
-}
-
-// Emit pure AArch64 startup IR materializing any quoted datum (nil, f64, fixnum/bigint, string, sym, vec, map, pair).
-func xaBeA64InitQval(qv any, nextSlot any, maxSlot any, cmod any, acc any) any {
+// Explicit-stack AArch64 startup IR emitter materializing any quoted datum without recursing on the compiler stack.
+func xaBeA64InitQvalEval(qv any, nextSlot any, maxSlot any, cmod any, acc any, kstk any) any {
 	if (qv == nil) {
-		return []any{maxSlot, cmod, alCons([]any{alSym("movz"), 0, 7, 0}, acc)}
+		return xaBeA64InitQvalCont(maxSlot, cmod, alCons([]any{alSym("movz"), 0, 7, 0}, acc), kstk)
 	} else if f64p(qv) {
 		bits := xaBeA64F64ToBits(qv)
 		lp := xaCmodNextId(cmod)
@@ -616,34 +615,39 @@ func xaBeA64InitQval(qv any, nextSlot any, maxSlot any, cmod any, acc any) any {
 			__th_4 := xaCmodEmitData([]any{46, 4312}, __th_3)
 			return xaCmodEmitData([]any{46, bits}, __th_4)
 		}()
-		return []any{maxSlot, cm1, alCons([]any{alSym("adr-lbl-add"), 0, lbl, 5}, acc)}
+		return xaBeA64InitQvalCont(maxSlot, cm1, alCons([]any{alSym("adr-lbl-add"), 0, lbl, 5}, acc), kstk)
 	} else if numberp(qv) {
 		if alTruthy(xaBeA64FixnumFits(qv)) {
-			return []any{maxSlot, cmod, xaBeA64EmitImm64Onto(0, (qv * 8), acc)}
+			return xaBeA64InitQvalCont(maxSlot, cmod, xaBeA64EmitImm64Onto(0, (qv * 8), acc), kstk)
 		} else {
 			pr := xaCmodInternBig(alStr(qv), cmod)
 			cm1 := alTail(pr)
 			lbl := xaObjSym("xbig_", alHead(pr), cm1)
-			return []any{maxSlot, cm1, alCons([]any{alSym("adr-ldr-x"), 0, lbl}, acc)}
+			return xaBeA64InitQvalCont(maxSlot, cm1, alCons([]any{alSym("adr-ldr-x"), 0, lbl}, acc), kstk)
 		}
 	} else if stringp(qv) {
 		if (alLen(qv) == 0) {
-			return []any{maxSlot, cmod, alCons([]any{alSym("adr-ldr-x"), 0, "rt_val_empty_str"}, acc)}
+			return xaBeA64InitQvalCont(
+				maxSlot,
+				cmod,
+				alCons([]any{alSym("adr-ldr-x"), 0, "rt_val_empty_str"}, acc),
+				kstk,
+			)
 		} else {
 			pr := xaCmodInternStr(qv, cmod)
 			cm1 := alTail(pr)
 			lbl := xaObjSym("xstr_", alHead(pr), cm1)
-			return []any{maxSlot, cm1, alCons([]any{alSym("adr-lbl-add"), 0, lbl, 2}, acc)}
+			return xaBeA64InitQvalCont(maxSlot, cm1, alCons([]any{alSym("adr-lbl-add"), 0, lbl, 2}, acc), kstk)
 		}
 	} else if symbolp(qv) {
 		low := stringDowncase(alStr(qv))
 		if alEqual(low, "t") {
-			return []any{maxSlot, cmod, alCons([]any{alSym("adr-ldr-x"), 0, "rt_val_t"}, acc)}
+			return xaBeA64InitQvalCont(maxSlot, cmod, alCons([]any{alSym("adr-ldr-x"), 0, "rt_val_t"}, acc), kstk)
 		} else {
 			pr := xaCmodInternSym(low, cmod)
 			cm1 := alTail(pr)
 			lbl := xaObjSym("xsym_", alHead(pr), cm1)
-			return []any{maxSlot, cm1, alCons([]any{alSym("adr-ldr-x"), 0, lbl}, acc)}
+			return xaBeA64InitQvalCont(maxSlot, cm1, alCons([]any{alSym("adr-ldr-x"), 0, lbl}, acc), kstk)
 		}
 	} else if (!pairp(qv)) {
 		panic(alCat("Unsupported A64 quoted literal: ", formatSexp(qv)))
@@ -651,7 +655,7 @@ func xaBeA64InitQval(qv any, nextSlot any, maxSlot any, cmod any, acc any) any {
 		elems := alTail(qv)
 		n := xaListLen(elems)
 		if (n == 0) {
-			return []any{
+			return xaBeA64InitQvalCont(
 				maxSlot,
 				cmod,
 				func() any {
@@ -660,27 +664,79 @@ func xaBeA64InitQval(qv any, nextSlot any, maxSlot any, cmod any, acc any) any {
 					__th_3 := alCons([]any{alSym("movz"), 1, 0, 0}, __th_2)
 					return alCons([]any{alSym("bl"), "rt_b_vec"}, __th_3)
 				}(),
-			}
+				kstk,
+			)
 		} else if (!(alTruthy(xaInitQvecStagedP(nextSlot, n)))) {
-			return xaBeA64InitQvecHeap(elems, n, nextSlot, maxSlot, cmod, acc)
+			voff := xaBeA64GcSlotOff(nextSlot)
+			subSlot := alWrap((nextSlot + 1))
+			m1 := xaBeA64Max2(maxSlot, subSlot)
+			a1 := func() any {
+				__th_1 := acc
+				__th_2 := xaBeA64EmitImm64Onto(0, n, __th_1)
+				__th_3 := alCons([]any{alSym("bl"), "rt_w2p_alloc_vec_nil"}, __th_2)
+				return xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, voff, 17, __th_3)
+			}()
+			return xaBeA64InitQvalEval(
+				alHead(elems),
+				subSlot,
+				m1,
+				cmod,
+				a1,
+				alCons([]any{alSym("qvec-h"), alTail(elems), 0, voff, subSlot}, kstk),
+			)
 		} else {
 			subSlot := alWrap((nextSlot + n))
 			topsl := alWrap((subSlot - 1))
 			m1 := xaBeA64Max2(maxSlot, subSlot)
-			rv := xaBeA64QInitVecLoop(elems, topsl, subSlot, m1, cmod, acc)
-			toff := xaBeA64GcSlotOff(topsl)
-			__th_1 := rv
-			__th_2 := nth(2, __th_1)
-			__th_3 := xaBeA64EmitImm64Onto(0, n, __th_2)
-			__th_4 := xaBeA64EmitAddOffOnto(1, 29, toff, 17, __th_3)
-			__th_5 := alCons([]any{alSym("bl"), "rt_b_vec"}, __th_4)
-			return []any{nth(0, rv), nth(1, rv), __th_5}
+			return xaBeA64InitQvalEval(
+				alHead(elems),
+				subSlot,
+				m1,
+				cmod,
+				acc,
+				alCons([]any{alSym("qvec-s"), alTail(elems), topsl, subSlot, n, topsl}, kstk),
+			)
 		}
 	} else if (symbolp(alHead(qv)) && alEqual(alStr(alHead(qv)), "__xa_map_lit")) {
-		return xaBeA64InitQmap(qv, nextSlot, maxSlot, cmod, acc)
+		return xaBeA64InitQvalEval(
+			alTail(qv),
+			nextSlot,
+			maxSlot,
+			cmod,
+			acc,
+			alCons([]any{alSym("qmap")}, kstk),
+		)
 	} else {
-		return xaBeA64InitQlist(qv, nextSlot, maxSlot, cmod, acc)
+		sp := xaBeA64QListSplit(qv, nil)
+		revs := alHead(sp)
+		tail := alTail(sp)
+		if ((tail == nil) && pairp(revs) && (!pairp(alHead(revs)))) {
+			return xaBeA64InitQvalEval(
+				alHead(revs),
+				nextSlot,
+				maxSlot,
+				cmod,
+				acc,
+				alCons([]any{alSym("qlist-f"), alTail(revs), nextSlot}, kstk),
+			)
+		} else {
+			subSlot := alWrap((nextSlot + 1))
+			m0 := xaBeA64Max2(maxSlot, subSlot)
+			return xaBeA64InitQvalEval(
+				tail,
+				subSlot,
+				m0,
+				cmod,
+				acc,
+				alCons([]any{alSym("qlist-t"), revs, nextSlot, subSlot}, kstk),
+			)
+		}
 	}
+}
+
+// Emit pure AArch64 startup IR materializing any quoted datum (nil, f64, fixnum/bigint, string, sym, vec, map, pair).
+func xaBeA64InitQval(qv any, nextSlot any, maxSlot any, cmod any, acc any) any {
+	return xaBeA64InitQvalEval(qv, nextSlot, maxSlot, cmod, acc, nil)
 }
 
 // Emit startup code initializing every `xq_*` quoted constant global while tracking peak GC slot depth.

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 138 fns, 0 structs | 8 effectful]
+// [Alien pure view (ts) | 134 fns, 0 structs | 8 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -268,117 +268,93 @@ export function xaBeA64F64ToBits(x: unknown): unknown {
   }
 }
 
-/** Emit startup code evaluating each element of a quoted vector into reverse-ordered GC slots. */
-export function xaBeA64QInitVecLoop(elems: unknown, slot: unknown, subSlot: unknown, maxSlot: unknown, cmod: unknown, acc: unknown): unknown {
-  if ((elems === null)) {
+/** Continuation dispatcher for `xa-be-a64-init-qval-eval` keeping deep nested quoted datums in O(1) compiler stack. */
+export function xaBeA64InitQvalCont(maxSlot: unknown, cmod: unknown, acc: unknown, kstk: unknown): unknown {
+  if ((kstk === null)) {
     return [maxSlot, cmod, acc];
   } else {
-    const r0 = xaBeA64InitQval(head(elems), subSlot, maxSlot, cmod, acc);
-    const m1 = nth(0n, r0);
-    const cm1 = nth(1n, r0);
-    const a1 = nth(2n, r0);
-    const off = xaBeA64GcSlotOff(slot);
-    const a2 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, off, 17n, a1);
-    return xaBeA64QInitVecLoop(tail(elems), al_wrap((slot - 1n)), subSlot, m1, cm1, a2);
-  }
-}
-
-/**
- * Emit startup code building a quoted vector literal too wide for init-frame staging (`xa-init-qvec-staged-p`) in
- * place: `rt_w2p_alloc_vec_nil` allocates it nil-filled into GC slot `next-slot`, then each element, built above
- * that slot, is stored through the `rt_rem_slot` barrier at the vector's current (reloaded) address. Leaves it in x0.
- */
-export function xaBeA64InitQvecHeap(elems: unknown, n: unknown, nextSlot: unknown, maxSlot: unknown, cmod: unknown, acc: unknown): unknown {
-  const voff = xaBeA64GcSlotOff(nextSlot);
-  const a1 = (() => {
-    const __th_1 = acc;
-    const __th_2 = xaBeA64EmitImm64Onto(0n, n, __th_1);
-    const __th_3 = cons([sym("bl"), "rt_w2p_alloc_vec_nil"], __th_2);
-    return xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, voff, 17n, __th_3);
-  })();
-  const rv = xaBeA64QInitVecHeapLoop(elems, 0n, voff, al_wrap((nextSlot + 1n)), xaBeA64Max2(maxSlot, al_wrap((nextSlot + 1n))), cmod, a1);
-  return [nth(0n, rv), nth(1n, rv), xaBeA64EmitLoadOffOnto(sym("x"), 0n, 29n, voff, 17n, nth(2n, rv))];
-}
-
-/**
- * Emit startup code storing quoted vector elements `i..` into the heap vector rooted at `[x29+voff]`: build the element
- * into x0 (nested data uses slots from `sub-slot`), move it to x1, point x0 at element `i` of the reloaded vector
- * (tagged address + 16 - 5 + 8i) and call `rt_rem_slot`, which stores it and records an old-to-young slot.
- */
-export function xaBeA64QInitVecHeapLoop(elems: unknown, i: unknown, voff: unknown, subSlot: unknown, maxSlot: unknown, cmod: unknown, acc: unknown): unknown {
-  if ((elems === null)) {
-    return [maxSlot, cmod, acc];
-  } else {
-    const r0 = xaBeA64InitQval(head(elems), subSlot, maxSlot, cmod, acc);
-    const a1 = (() => {
-      const __th_1 = nth(2n, r0);
-      const __th_2 = cons([sym("mov-rr"), 1n, 0n], __th_1);
-      const __th_3 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 29n, voff, 17n, __th_2);
-      const __th_4 = xaBeA64EmitAddOffOnto(0n, 0n, al_wrap((11n + al_wrap((8n * i)))), 17n, __th_3);
-      return cons([sym("bl"), "rt_rem_slot"], __th_4);
-    })();
-    return xaBeA64QInitVecHeapLoop(tail(elems), al_wrap((i + 1n)), voff, subSlot, nth(0n, r0), nth(1n, r0), a1);
-  }
-}
-
-/** Emit startup code building a quoted cons list right-to-left via `rt_b_cons` with GC-rooted tail. */
-export function xaBeA64QInitListLoop(revs: unknown, stail: unknown, slot: unknown, maxSlot: unknown, cmod: unknown, acc: unknown): unknown {
-  if ((revs === null)) {
-    return [maxSlot, cmod, acc];
-  } else {
-    const r0 = xaBeA64InitQval(head(revs), slot, maxSlot, cmod, acc);
-    const m1 = nth(0n, r0);
-    const cm1 = nth(1n, r0);
-    const a1 = nth(2n, r0);
-    const toff = xaBeA64GcSlotOff(stail);
-    const a2 = xaBeA64EmitLoadOffOnto(sym("x"), 1n, 29n, toff, 17n, a1);
-    const a3 = cons([sym("bl"), "rt_b_cons"], a2);
-    if ((tail(revs) === null)) {
-      return [m1, cm1, a3];
+    const fr = head(kstk);
+    const rem = tail(kstk);
+    const tag = head(fr);
+    if (al_eq(tag, sym("qmap"))) {
+      return xaBeA64InitQvalCont(maxSlot, cmod, cons([sym("bl"), "rt_b_map_from_pairs"], acc), rem);
+    } else if (al_eq(tag, sym("qvec-s"))) {
+      const rest = nth(1n, fr);
+      const slot = nth(2n, fr);
+      const subSlot = nth(3n, fr);
+      const n = nth(4n, fr);
+      const topsl = nth(5n, fr);
+      const a1 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, xaBeA64GcSlotOff(slot), 17n, acc);
+      if ((rest === null)) {
+        const a2 = (() => {
+          const __th_1 = a1;
+          const __th_2 = xaBeA64EmitImm64Onto(0n, n, __th_1);
+          const __th_3 = xaBeA64EmitAddOffOnto(1n, 29n, xaBeA64GcSlotOff(topsl), 17n, __th_2);
+          return cons([sym("bl"), "rt_b_vec"], __th_3);
+        })();
+        return xaBeA64InitQvalCont(maxSlot, cmod, a2, rem);
+      } else {
+        return xaBeA64InitQvalEval(head(rest), subSlot, maxSlot, cmod, a1, cons([sym("qvec-s"), tail(rest), al_wrap((slot - 1n)), subSlot, n, topsl], rem));
+      }
+    } else if (al_eq(tag, sym("qvec-h"))) {
+      const rest = nth(1n, fr);
+      const i = nth(2n, fr);
+      const voff = nth(3n, fr);
+      const subSlot = nth(4n, fr);
+      const a1 = (() => {
+        const __th_1 = acc;
+        const __th_2 = cons([sym("mov-rr"), 1n, 0n], __th_1);
+        const __th_3 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 29n, voff, 17n, __th_2);
+        const __th_4 = xaBeA64EmitAddOffOnto(0n, 0n, al_wrap((11n + al_wrap((8n * i)))), 17n, __th_3);
+        return cons([sym("bl"), "rt_rem_slot"], __th_4);
+      })();
+      if ((rest === null)) {
+        return xaBeA64InitQvalCont(maxSlot, cmod, xaBeA64EmitLoadOffOnto(sym("x"), 0n, 29n, voff, 17n, a1), rem);
+      } else {
+        return xaBeA64InitQvalEval(head(rest), subSlot, maxSlot, cmod, a1, cons([sym("qvec-h"), tail(rest), al_wrap((i + 1n)), voff, subSlot], rem));
+      }
+    } else if (al_eq(tag, sym("qlist-f"))) {
+      const rest = nth(1n, fr);
+      const stail = nth(2n, fr);
+      const a1 = cons([sym("bl"), "rt_b_cons"], cons([sym("movz"), 1n, 7n, 0n], acc));
+      if ((rest === null)) {
+        return xaBeA64InitQvalCont(maxSlot, cmod, a1, rem);
+      } else {
+        const subSlot = al_wrap((stail + 1n));
+        const m2 = xaBeA64Max2(maxSlot, subSlot);
+        const a2 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, xaBeA64GcSlotOff(stail), 17n, a1);
+        return xaBeA64InitQvalEval(head(rest), subSlot, m2, cmod, a2, cons([sym("qlist-c"), tail(rest), stail, subSlot], rem));
+      }
+    } else if (al_eq(tag, sym("qlist-t"))) {
+      const revs = nth(1n, fr);
+      const stail = nth(2n, fr);
+      const subSlot = nth(3n, fr);
+      const a1 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, xaBeA64GcSlotOff(stail), 17n, acc);
+      if ((revs === null)) {
+        return xaBeA64InitQvalCont(maxSlot, cmod, a1, rem);
+      } else {
+        return xaBeA64InitQvalEval(head(revs), subSlot, maxSlot, cmod, a1, cons([sym("qlist-c"), tail(revs), stail, subSlot], rem));
+      }
     } else {
-      const a4 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, toff, 17n, a3);
-      return xaBeA64QInitListLoop(tail(revs), stail, slot, m1, cm1, a4);
+      const rest = nth(1n, fr);
+      const stail = nth(2n, fr);
+      const subSlot = nth(3n, fr);
+      const toff = xaBeA64GcSlotOff(stail);
+      const a1 = cons([sym("bl"), "rt_b_cons"], xaBeA64EmitLoadOffOnto(sym("x"), 1n, 29n, toff, 17n, acc));
+      if ((rest === null)) {
+        return xaBeA64InitQvalCont(maxSlot, cmod, a1, rem);
+      } else {
+        const a2 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, toff, 17n, a1);
+        return xaBeA64InitQvalEval(head(rest), subSlot, maxSlot, cmod, a2, cons([sym("qlist-c"), tail(rest), stail, subSlot], rem));
+      }
     }
   }
 }
 
-/** Emit startup code constructing a quoted map literal from its pair alist via `rt_b_map_from_pairs`. */
-export function xaBeA64InitQmap(qv: unknown, nextSlot: unknown, maxSlot: unknown, cmod: unknown, acc: unknown): unknown {
-  const r0 = xaBeA64InitQval(tail(qv), nextSlot, maxSlot, cmod, acc);
-  return [nth(0n, r0), nth(1n, r0), cons([sym("bl"), "rt_b_map_from_pairs"], nth(2n, r0))];
-}
-
-/** Emit startup code constructing a quoted proper or dotted list in GC-rooted initializer slots. */
-export function xaBeA64InitQlist(qv: unknown, nextSlot: unknown, maxSlot: unknown, cmod: unknown, acc: unknown): unknown {
-  const sp = xaBeA64QListSplit(qv, null);
-  const revs = head(sp);
-  const tail_2 = tail(sp);
-  if (((tail_2 === null) && pairp(revs) && (!pairp(head(revs))))) {
-    const r0 = xaBeA64InitQval(head(revs), nextSlot, maxSlot, cmod, acc);
-    const m1 = nth(0n, r0);
-    const cm1 = nth(1n, r0);
-    const a1 = cons([sym("bl"), "rt_b_cons"], cons([sym("movz"), 1n, 7n, 0n], nth(2n, r0)));
-    if ((tail(revs) === null)) {
-      return [m1, cm1, a1];
-    } else {
-      const m2 = xaBeA64Max2(m1, al_wrap((nextSlot + 1n)));
-      const toff = xaBeA64GcSlotOff(nextSlot);
-      const a2 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, toff, 17n, a1);
-      return xaBeA64QInitListLoop(tail(revs), nextSlot, al_wrap((nextSlot + 1n)), m2, cm1, a2);
-    }
-  } else {
-    const m0 = xaBeA64Max2(maxSlot, al_wrap((nextSlot + 1n)));
-    const rt = xaBeA64InitQval(tail_2, al_wrap((nextSlot + 1n)), m0, cmod, acc);
-    const toff = xaBeA64GcSlotOff(nextSlot);
-    const a1 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, toff, 17n, nth(2n, rt));
-    return xaBeA64QInitListLoop(revs, nextSlot, al_wrap((nextSlot + 1n)), nth(0n, rt), nth(1n, rt), a1);
-  }
-}
-
-/** Emit pure AArch64 startup IR materializing any quoted datum (nil, f64, fixnum/bigint, string, sym, vec, map, pair). */
-export function xaBeA64InitQval(qv: unknown, nextSlot: unknown, maxSlot: unknown, cmod: unknown, acc: unknown): unknown {
+/** Explicit-stack AArch64 startup IR emitter materializing any quoted datum without recursing on the compiler stack. */
+export function xaBeA64InitQvalEval(qv: unknown, nextSlot: unknown, maxSlot: unknown, cmod: unknown, acc: unknown, kstk: unknown): unknown {
   if ((qv === null)) {
-    return [maxSlot, cmod, cons([sym("movz"), 0n, 7n, 0n], acc)];
+    return xaBeA64InitQvalCont(maxSlot, cmod, cons([sym("movz"), 0n, 7n, 0n], acc), kstk);
   } else if (f64p(qv)) {
     const bits = xaBeA64F64ToBits(qv);
     const lp = xaCmodNextId(cmod);
@@ -391,34 +367,34 @@ export function xaBeA64InitQval(qv: unknown, nextSlot: unknown, maxSlot: unknown
       const __th_4 = xaCmodEmitData([46n, 4312n], __th_3);
       return xaCmodEmitData([46n, bits], __th_4);
     })();
-    return [maxSlot, cm1, cons([sym("adr-lbl-add"), 0n, lbl, 5n], acc)];
+    return xaBeA64InitQvalCont(maxSlot, cm1, cons([sym("adr-lbl-add"), 0n, lbl, 5n], acc), kstk);
   } else if (numberp(qv)) {
     if (al_truthy(xaBeA64FixnumFits(qv))) {
-      return [maxSlot, cmod, xaBeA64EmitImm64Onto(0n, (qv * 8n), acc)];
+      return xaBeA64InitQvalCont(maxSlot, cmod, xaBeA64EmitImm64Onto(0n, (qv * 8n), acc), kstk);
     } else {
       const pr = xaCmodInternBig(numberToString(qv), cmod);
       const cm1 = tail(pr);
       const lbl = xaObjSym("xbig_", head(pr), cm1);
-      return [maxSlot, cm1, cons([sym("adr-ldr-x"), 0n, lbl], acc)];
+      return xaBeA64InitQvalCont(maxSlot, cm1, cons([sym("adr-ldr-x"), 0n, lbl], acc), kstk);
     }
   } else if (stringp(qv)) {
     if ((al_len(qv) === 0n)) {
-      return [maxSlot, cmod, cons([sym("adr-ldr-x"), 0n, "rt_val_empty_str"], acc)];
+      return xaBeA64InitQvalCont(maxSlot, cmod, cons([sym("adr-ldr-x"), 0n, "rt_val_empty_str"], acc), kstk);
     } else {
       const pr = xaCmodInternStr(qv, cmod);
       const cm1 = tail(pr);
       const lbl = xaObjSym("xstr_", head(pr), cm1);
-      return [maxSlot, cm1, cons([sym("adr-lbl-add"), 0n, lbl, 2n], acc)];
+      return xaBeA64InitQvalCont(maxSlot, cm1, cons([sym("adr-lbl-add"), 0n, lbl, 2n], acc), kstk);
     }
   } else if (symbolp(qv)) {
     const low = stringDowncase(al_str(qv));
     if (al_equal(low, "t")) {
-      return [maxSlot, cmod, cons([sym("adr-ldr-x"), 0n, "rt_val_t"], acc)];
+      return xaBeA64InitQvalCont(maxSlot, cmod, cons([sym("adr-ldr-x"), 0n, "rt_val_t"], acc), kstk);
     } else {
       const pr = xaCmodInternSym(low, cmod);
       const cm1 = tail(pr);
       const lbl = xaObjSym("xsym_", head(pr), cm1);
-      return [maxSlot, cm1, cons([sym("adr-ldr-x"), 0n, lbl], acc)];
+      return xaBeA64InitQvalCont(maxSlot, cm1, cons([sym("adr-ldr-x"), 0n, lbl], acc), kstk);
     }
   } else if ((!pairp(qv))) {
     throw new Error(("Unsupported A64 quoted literal: " + formatSexp(qv)));
@@ -426,36 +402,48 @@ export function xaBeA64InitQval(qv: unknown, nextSlot: unknown, maxSlot: unknown
     const elems = tail(qv);
     const n = xaListLen(elems);
     if ((n === 0n)) {
-      return [
-        maxSlot,
-        cmod,
-        (() => {
-          const __th_1 = acc;
-          const __th_2 = cons([sym("movz"), 0n, 0n, 0n], __th_1);
-          const __th_3 = cons([sym("movz"), 1n, 0n, 0n], __th_2);
-          return cons([sym("bl"), "rt_b_vec"], __th_3);
-        })()
-      ];
+      return xaBeA64InitQvalCont(maxSlot, cmod, (() => {
+        const __th_1 = acc;
+        const __th_2 = cons([sym("movz"), 0n, 0n, 0n], __th_1);
+        const __th_3 = cons([sym("movz"), 1n, 0n, 0n], __th_2);
+        return cons([sym("bl"), "rt_b_vec"], __th_3);
+      })(), kstk);
     } else if ((!(al_truthy(xaInitQvecStagedP(nextSlot, n))))) {
-      return xaBeA64InitQvecHeap(elems, n, nextSlot, maxSlot, cmod, acc);
+      const voff = xaBeA64GcSlotOff(nextSlot);
+      const subSlot = al_wrap((nextSlot + 1n));
+      const m1 = xaBeA64Max2(maxSlot, subSlot);
+      const a1 = (() => {
+        const __th_1 = acc;
+        const __th_2 = xaBeA64EmitImm64Onto(0n, n, __th_1);
+        const __th_3 = cons([sym("bl"), "rt_w2p_alloc_vec_nil"], __th_2);
+        return xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, voff, 17n, __th_3);
+      })();
+      return xaBeA64InitQvalEval(head(elems), subSlot, m1, cmod, a1, cons([sym("qvec-h"), tail(elems), 0n, voff, subSlot], kstk));
     } else {
       const subSlot = al_wrap((nextSlot + n));
       const topsl = al_wrap((subSlot - 1n));
       const m1 = xaBeA64Max2(maxSlot, subSlot);
-      const rv = xaBeA64QInitVecLoop(elems, topsl, subSlot, m1, cmod, acc);
-      const toff = xaBeA64GcSlotOff(topsl);
-      const __th_1 = rv;
-      const __th_2 = nth(2n, __th_1);
-      const __th_3 = xaBeA64EmitImm64Onto(0n, n, __th_2);
-      const __th_4 = xaBeA64EmitAddOffOnto(1n, 29n, toff, 17n, __th_3);
-      const __th_5 = cons([sym("bl"), "rt_b_vec"], __th_4);
-      return [nth(0n, rv), nth(1n, rv), __th_5];
+      return xaBeA64InitQvalEval(head(elems), subSlot, m1, cmod, acc, cons([sym("qvec-s"), tail(elems), topsl, subSlot, n, topsl], kstk));
     }
   } else if ((symbolp(head(qv)) && al_equal(al_str(head(qv)), "__xa_map_lit"))) {
-    return xaBeA64InitQmap(qv, nextSlot, maxSlot, cmod, acc);
+    return xaBeA64InitQvalEval(tail(qv), nextSlot, maxSlot, cmod, acc, cons([sym("qmap")], kstk));
   } else {
-    return xaBeA64InitQlist(qv, nextSlot, maxSlot, cmod, acc);
+    const sp = xaBeA64QListSplit(qv, null);
+    const revs = head(sp);
+    const tail_2 = tail(sp);
+    if (((tail_2 === null) && pairp(revs) && (!pairp(head(revs))))) {
+      return xaBeA64InitQvalEval(head(revs), nextSlot, maxSlot, cmod, acc, cons([sym("qlist-f"), tail(revs), nextSlot], kstk));
+    } else {
+      const subSlot = al_wrap((nextSlot + 1n));
+      const m0 = xaBeA64Max2(maxSlot, subSlot);
+      return xaBeA64InitQvalEval(tail_2, subSlot, m0, cmod, acc, cons([sym("qlist-t"), revs, nextSlot, subSlot], kstk));
+    }
   }
+}
+
+/** Emit pure AArch64 startup IR materializing any quoted datum (nil, f64, fixnum/bigint, string, sym, vec, map, pair). */
+export function xaBeA64InitQval(qv: unknown, nextSlot: unknown, maxSlot: unknown, cmod: unknown, acc: unknown): unknown {
+  return xaBeA64InitQvalEval(qv, nextSlot, maxSlot, cmod, acc, null);
 }
 
 /** Emit startup code initializing every `xq_*` quoted constant global while tracking peak GC slot depth. */

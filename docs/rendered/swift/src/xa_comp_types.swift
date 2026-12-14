@@ -109,7 +109,8 @@ func xaTypScalarPredTarget(_ name: Any?) -> Any? {
     }
 }
 
-/// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test path.
+/// Collects `(local . proved-scalar-type)` facts from unshadowed `f64p` / `integerp` / `fixnump` calls along a test
+/// path, plus `(local . non-nil)` facts when an immutable nil-typed (or unresolved uv) local is tested for truthiness.
 func xaTypF64TestVars(_ stk: Any?, _ env: Any?, _ funs: Any?, _ mset: Any?, _ acc: Any?) -> Any? {
     if stk == nil {
         return acc
@@ -129,7 +130,7 @@ func xaTypF64TestVars(_ stk: Any?, _ env: Any?, _ funs: Any?, _ mset: Any?, _ ac
             } else if (pairp(args) && args.1 == nil && (c0 == 110 || c0 == 102 || c0 == 105 || c0 == 95)) {
                 let isAl = (c0 == 95 && xaBiAliasP(hn) != nil)
                 let name = (isAl != nil ? xaBiName(hn) : hn)
-                let isnot = name == "not"
+                let isnot = (name == "not" || (truth == nil && name == "null" && symbolp(args.0) && args.0 != nil))
                 let tgt = (symbolp(args.0) ? xaTypScalarPredFact(name, truth) : nil)
                 if !(isnot != nil || tgt != nil) {
                     return xaTypF64TestVars(rem, env, funs, mset, acc)
@@ -150,6 +151,17 @@ func xaTypF64TestVars(_ stk: Any?, _ env: Any?, _ funs: Any?, _ mset: Any?, _ ac
             } else {
                 return xaTypF64TestVars(rem, env, funs, mset, acc)
             }
+        } else if (truth != nil && symbolp(test) && test != nil && env != nil) {
+            let vn = String(test)
+            let hit = xaAvlGet(vn, env)
+            let tp = (hit == nil ? nil : hit.1)
+            return xaTypF64TestVars(
+                rem,
+                env,
+                funs,
+                mset,
+                ((hit != nil && (tp == "nil" || (pairp(tp) && tp.0 == "uv")) && (xaSbHasP(vn, mset)) == nil) ? ((vn, "non-nil"), acc) : acc)
+            )
         } else {
             return xaTypF64TestVars(rem, env, funs, mset, acc)
         }
@@ -228,19 +240,27 @@ func xaTypPredRefineNt(_ c: Any?, _ tgt: Any?) -> Any? {
     }
 }
 
-/// Refines immutable locals through `(local . proved-type)` facts and returns nil when one of them makes the
-/// path unreachable.
+/// Refines immutable locals through `(local . proved-type)` and `'non-nil` facts and returns nil when one of them makes
+/// the path unreachable.
 func xaTypF64Refine(_ vars: Any?, _ env: Any?) -> Any? {
     if vars == nil {
         return (true, env)
     } else {
         let vn = vars.0.0
         let tgt = vars.0.1
-        let nt = xaTypPredRefineFact(xaSbGetVal(vn, env), tgt)
-        if nt == "dead" {
-            return nil
+        if tgt == "non-nil" {
+            if xaSbGetVal(vn, env) == "nil" {
+                return nil
+            } else {
+                return xaTypF64Refine(vars.1, env)
+            }
         } else {
-            return xaTypF64Refine(vars.1, xaAvlPut(vn, nt, env))
+            let nt = xaTypPredRefineFact(xaSbGetVal(vn, env), tgt)
+            if nt == "dead" {
+                return nil
+            } else {
+                return xaTypF64Refine(vars.1, xaAvlPut(vn, nt, env))
+            }
         }
     }
 }
@@ -342,14 +362,27 @@ func xaTypEnvBindParams(_ params: Any?, _ ptypes: Any?, _ env: Any?) -> Any? {
     }
 }
 
-/// Refines dynamic locals through held-`f64p` facts as `xa-gtyp-f64p-kind` classifies them, returning nil only when
-/// one makes the path unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
+/// Refines dynamic locals through held-`f64p` and `'non-nil` facts, returning nil only when one makes the path
+/// unreachable; every other numeric fact is left to `xa-gtyp-narrow-pred-num`.
 func xaGtypF64Refine(_ vars: Any?, _ env: Any?, _ subst: Any?) -> Any? {
     if vars == nil {
         return (true, env)
     } else {
         let vn = vars.0.0
-        let k = (vars.0.1 == "f64" ? xaGtypF64pKind(xaSbGetVal(vn, env.0), subst) : "keep")
+        let tgt = vars.0.1
+        let k = ({
+            if tgt == "non-nil" {
+                if xaGtypDerefRaw(xaSbGetVal(vn, env.0), subst) == "nil" {
+                    return "dead"
+                } else {
+                    return "keep"
+                }
+            } else if tgt == "f64" {
+                return xaGtypF64pKind(xaSbGetVal(vn, env.0), subst)
+            } else {
+                return "keep"
+            }
+        }())
         if k == "dead" {
             return nil
         } else if k == "f64" {

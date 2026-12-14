@@ -2768,7 +2768,7 @@ pub fn xa_gtyp_quoted_sym_tag(q: Val) -> Val {
     }
 }
 
-/// Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+/// Extracts `(var-name . is-vecref)` from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
 pub fn xa_gtyp_slot0_var(e: Val, env: Val, state: Val) -> Val {
     if (pairp(e) &&
         symbolp(head(e)) &&
@@ -2784,7 +2784,7 @@ pub fn xa_gtyp_slot0_var(e: Val, env: Val, state: Val) -> Val {
         symbolp(nth(1, e)) &&
         (!((nth(1, e)).is_none())) &&
         (nth(2, e) == 0)) {
-        (nth(1, e)).to_string()
+        cons((nth(1, e)).to_string(), (xa_bi_name(head(e).to_string()) == "vec-ref"))
     } else {
         None
     }
@@ -2819,7 +2819,8 @@ pub fn xa_gtyp_narrow_tuple_tag_ms(ms: Val, tag: Val, subst: Val, acc: Val) -> V
 }
 
 /// Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
-/// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
+/// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`. Only `vec-ref` narrows structs because `at` also
+/// indexes lists and pairs that can carry a struct tag symbol at index 0.
 pub fn xa_gtyp_narrow_struct_tag_env(c: Val, mset: Val, env: Val, state: Val, dyn_: Val) -> Val {
     if (pairp(c) &&
         symbolp(head(c)) &&
@@ -2832,9 +2833,11 @@ pub fn xa_gtyp_narrow_struct_tag_env(c: Val, mset: Val, env: Val, state: Val, dy
         let b = nth(2, c);
         let va = xa_gtyp_slot0_var(a, env, state);
         let vb = (if va.is_none() { xa_gtyp_slot0_var(b, env, state) } else { None });
-        let vn = (if (!va.is_none()) { va } else { vb });
+        let vpr = (if (!va.is_none()) { va } else { vb });
+        let vn = (if pairp(vpr) { head(vpr) } else { None });
+        let is_vr = (if pairp(vpr) { tail(vpr) } else { None });
         let qexpr = (if (!va.is_none()) { b } else { a });
-        let stag = (if vn.is_none() { None } else { xa_gtyp_quoted_struct_tag(qexpr) });
+        let stag = (if ((!vn.is_none()) && al_truthy(&(is_vr))) { xa_gtyp_quoted_struct_tag(qexpr) } else { None });
         let qsym = (if (vn.is_none() || (!stag.is_none())) { None } else { xa_gtyp_quoted_sym_tag(qexpr) });
         if (vn.is_none() || (stag.is_none() && qsym.is_none()) || al_truthy(&(xa_sb_has_p(vn, mset)))) {
             env

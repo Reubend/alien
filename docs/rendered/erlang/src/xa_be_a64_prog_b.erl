@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 138 fns, 0 structs | 8 effectful]
+% [Alien pure view (erlang) | 134 fns, 0 structs | 8 effectful]
 -module(alien_mod).
--export([xa_be_a64_trampoline_ir/0, xa_be_a64_tramp_catch_only_ir/0, xa_be_a64_tramp_core_ir_shaken/5, xa_be_a64_trampoline_ir_shaken_ext/12, xa_be_a64_trampoline_ir_shaken/3, xa_be_a64_trampoline_ir_opts/1, xa_be_a64_init_syms_loop/3, xa_be_a64_init_bigs_loop/3, xa_be_a64_q_list_split/2, xa_be_a64_f64_two64/0, xa_be_a64_f64_ldexp/2, xa_be_a64_f64_scale_step/4, xa_be_a64_f64_to_bits/1, xa_be_a64_q_init_vec_loop/6, xa_be_a64_init_qvec_heap/6, xa_be_a64_q_init_vec_heap_loop/7, xa_be_a64_q_init_list_loop/6, xa_be_a64_init_qmap/5, xa_be_a64_init_qlist/5, xa_be_a64_init_qval/5, xa_be_a64_init_quotes_loop/4, xa_be_a64_init_program_core/6, xa_be_a64_init_program_ir/3, xa_be_a64_collect_bclo_flbls/3, xa_be_a64_merge_bclos_loop/3, xa_be_a64_merge_bclos/2, xa_be_a64_collect_lbls_into/2, xa_be_a64_extra_roots/3, xa_be_a64_unused_jit_cli_stubs/1, xa_be_a64_rt_data_keep_lbl_p/2, xa_be_a64_collect_chunks_lbls/2, xa_be_a64_add_bclo_flbls/3, xa_be_a64_finish_elf_from_user_opts/8, xa_be_a64_merge_top_fused/3, xa_be_a64_build_elf_from_air_opts/8, xa_be_a64_build_elf_from_cmod/2, xa_be_a64_cmod_with_tgt/1, xa_be_a64_build_elf_from_cmod_tgt/2, xa_be_a64_build_elf_from_air/5, xa_be_a64_compile_elf_packed/1, xa_be_a64_compile_elf_eval/1, xa_be_a64_jit_lookup_ext/2, xa_be_a64_jit_emit_mov64_onto/3, xa_be_a64_jit_add_veneer/5, xa_be_a64_jit_rewrite_code/7, xa_be_a64_jit_rewrite_data/4, xa_be_a64_emit_jit/4, xa_be_a64_data_quote/4, xa_be_a64_compile_jit_from_cmod/3, xa_be_a64_compile_jit/3, xa_be_a64_compile_jit_sandbox/4, xa_be_a64_xao_widen_ext_bcond/3, xa_be_a64_enc_text_xao_bcond_far/6, xa_be_a64_enc_text_xao_cbz_far/7, xa_be_a64_enc_text_xao_tbz_far/8, xa_be_a64_enc_text_xao_loop/6, xa_be_a64_enc_text_xao_chs/1, xa_be_a64_enc_text_xao/1, xa_be_a64_enc_text_xao_bin/1, xa_be_a64_enc_data_xao_loop/5, xa_be_a64_enc_data_xao/1, xa_be_a64_enc_data_xao_bin/1, xa_be_a64_tramp_save_regs/3, xa_be_a64_tramp_load_regs/3, xa_be_a64_tramp_reg_pairs/4, xa_be_a64_tramp_save_tc_loop/3, xa_be_a64_tramp_restore_tc_loop/3, xa_be_a64_tramp_tc_specs/0, xa_be_a64_tramp_init_gc_slots/3, xa_be_a64_tramp_marshal_args_cls/5, xa_be_a64_tramp_load_alien_args/3, xa_be_a64_tramp_marshal_ret/3, xa_be_a64_tramp_err_ret/3, xa_be_a64_tramp_sa_tc_onto/3, xa_be_a64_tramp_clear_err_onto/5, xa_be_a64_emit_c_tramp_core_lse_err_opt/9, xa_be_a64_emit_c_tramp_core_lse_err/8, xa_be_a64_emit_c_tramp_core_lse/7, xa_be_a64_leaf_sig_ok_2/4, xa_be_a64_leaf_sig_ok_p/3, xa_be_a64_leaf_fix_regs/3, xa_be_a64_leaf_stack_tail/1, xa_be_a64_leaf_strip_head/3, xa_be_a64_leaf_labels/4, xa_be_a64_leaf_cc_mask/1, xa_be_a64_leaf_read_p/3, xa_be_a64_leaf_reads_p/4, xa_be_a64_leaf_transfer/8, xa_be_a64_leaf_fpr_ok_p/1, xa_be_a64_leaf_fread_p/2, xa_be_a64_leaf_freads_p/3, xa_be_a64_leaf_ftransfer/9, xa_be_a64_leaf_mins/2, xa_be_a64_leaf_branch_pos/1, xa_be_a64_leaf_mir_ok_p/5, xa_be_a64_leaf_label/2, xa_be_a64_leaf_emit/7, xa_be_a64_leaf_strip_mv/2, xa_be_a64_leaf_strip_dbg/2, xa_be_a64_leaf_clone_fp/7, xa_be_a64_leaf_clone/6, xa_be_a64_leaf_check_args/4, xa_be_a64_leaf_tag_args/3, xa_be_a64_leaf_first_lbl/1, xa_be_a64_leaf_index/3, xa_be_a64_leaf_clone_try_tags/3, xa_be_a64_leaf_clone_try/3, xa_be_a64_leaf_tramp_td/5, xa_a64_media_leaf_ir/2]).
+-export([xa_be_a64_trampoline_ir/0, xa_be_a64_tramp_catch_only_ir/0, xa_be_a64_tramp_core_ir_shaken/5, xa_be_a64_trampoline_ir_shaken_ext/12, xa_be_a64_trampoline_ir_shaken/3, xa_be_a64_trampoline_ir_opts/1, xa_be_a64_init_syms_loop/3, xa_be_a64_init_bigs_loop/3, xa_be_a64_q_list_split/2, xa_be_a64_f64_two64/0, xa_be_a64_f64_ldexp/2, xa_be_a64_f64_scale_step/4, xa_be_a64_f64_to_bits/1, xa_be_a64_init_qval_cont/4, xa_be_a64_init_qval_eval/6, xa_be_a64_init_qval/5, xa_be_a64_init_quotes_loop/4, xa_be_a64_init_program_core/6, xa_be_a64_init_program_ir/3, xa_be_a64_collect_bclo_flbls/3, xa_be_a64_merge_bclos_loop/3, xa_be_a64_merge_bclos/2, xa_be_a64_collect_lbls_into/2, xa_be_a64_extra_roots/3, xa_be_a64_unused_jit_cli_stubs/1, xa_be_a64_rt_data_keep_lbl_p/2, xa_be_a64_collect_chunks_lbls/2, xa_be_a64_add_bclo_flbls/3, xa_be_a64_finish_elf_from_user_opts/8, xa_be_a64_merge_top_fused/3, xa_be_a64_build_elf_from_air_opts/8, xa_be_a64_build_elf_from_cmod/2, xa_be_a64_cmod_with_tgt/1, xa_be_a64_build_elf_from_cmod_tgt/2, xa_be_a64_build_elf_from_air/5, xa_be_a64_compile_elf_packed/1, xa_be_a64_compile_elf_eval/1, xa_be_a64_jit_lookup_ext/2, xa_be_a64_jit_emit_mov64_onto/3, xa_be_a64_jit_add_veneer/5, xa_be_a64_jit_rewrite_code/7, xa_be_a64_jit_rewrite_data/4, xa_be_a64_emit_jit/4, xa_be_a64_data_quote/4, xa_be_a64_compile_jit_from_cmod/3, xa_be_a64_compile_jit/3, xa_be_a64_compile_jit_sandbox/4, xa_be_a64_xao_widen_ext_bcond/3, xa_be_a64_enc_text_xao_bcond_far/6, xa_be_a64_enc_text_xao_cbz_far/7, xa_be_a64_enc_text_xao_tbz_far/8, xa_be_a64_enc_text_xao_loop/6, xa_be_a64_enc_text_xao_chs/1, xa_be_a64_enc_text_xao/1, xa_be_a64_enc_text_xao_bin/1, xa_be_a64_enc_data_xao_loop/5, xa_be_a64_enc_data_xao/1, xa_be_a64_enc_data_xao_bin/1, xa_be_a64_tramp_save_regs/3, xa_be_a64_tramp_load_regs/3, xa_be_a64_tramp_reg_pairs/4, xa_be_a64_tramp_save_tc_loop/3, xa_be_a64_tramp_restore_tc_loop/3, xa_be_a64_tramp_tc_specs/0, xa_be_a64_tramp_init_gc_slots/3, xa_be_a64_tramp_marshal_args_cls/5, xa_be_a64_tramp_load_alien_args/3, xa_be_a64_tramp_marshal_ret/3, xa_be_a64_tramp_err_ret/3, xa_be_a64_tramp_sa_tc_onto/3, xa_be_a64_tramp_clear_err_onto/5, xa_be_a64_emit_c_tramp_core_lse_err_opt/9, xa_be_a64_emit_c_tramp_core_lse_err/8, xa_be_a64_emit_c_tramp_core_lse/7, xa_be_a64_leaf_sig_ok_2/4, xa_be_a64_leaf_sig_ok_p/3, xa_be_a64_leaf_fix_regs/3, xa_be_a64_leaf_stack_tail/1, xa_be_a64_leaf_strip_head/3, xa_be_a64_leaf_labels/4, xa_be_a64_leaf_cc_mask/1, xa_be_a64_leaf_read_p/3, xa_be_a64_leaf_reads_p/4, xa_be_a64_leaf_transfer/8, xa_be_a64_leaf_fpr_ok_p/1, xa_be_a64_leaf_fread_p/2, xa_be_a64_leaf_freads_p/3, xa_be_a64_leaf_ftransfer/9, xa_be_a64_leaf_mins/2, xa_be_a64_leaf_branch_pos/1, xa_be_a64_leaf_mir_ok_p/5, xa_be_a64_leaf_label/2, xa_be_a64_leaf_emit/7, xa_be_a64_leaf_strip_mv/2, xa_be_a64_leaf_strip_dbg/2, xa_be_a64_leaf_clone_fp/7, xa_be_a64_leaf_clone/6, xa_be_a64_leaf_check_args/4, xa_be_a64_leaf_tag_args/3, xa_be_a64_leaf_first_lbl/1, xa_be_a64_leaf_index/3, xa_be_a64_leaf_clone_try_tags/3, xa_be_a64_leaf_clone_try/3, xa_be_a64_leaf_tramp_td/5, xa_a64_media_leaf_ir/2]).
 
 %% Concatenate all hand-written AArch64 startup, GC, closure, thread, try/catch, and sandbox trampolines.
 xa_be_a64_trampoline_ir() ->
@@ -315,133 +315,131 @@ xa_be_a64_f64_to_bits(X) ->
         end
     end.
 
-%% Emit startup code evaluating each element of a quoted vector into reverse-ordered GC slots.
-xa_be_a64_q_init_vec_loop(Elems, Slot, SubSlot, MaxSlot, Cmod, Acc) ->
-    case (Elems =:= nil orelse Elems =:= []) of
+%% Continuation dispatcher for `xa-be-a64-init-qval-eval` keeping deep nested quoted datums in O(1) compiler stack.
+xa_be_a64_init_qval_cont(MaxSlot, Cmod, Acc, Kstk) ->
+    case (Kstk =:= nil orelse Kstk =:= []) of
         true -> [MaxSlot, Cmod, Acc];
         false ->
-            R0 = xa_be_a64_init_qval(al_car(Elems), SubSlot, MaxSlot, Cmod, Acc),
-            M1 = al_nth(0, R0),
-            Cm1 = al_nth(1, R0),
-            A1 = al_nth(2, R0),
-            Off = xa_be_a64_gc_slot_off(Slot),
-            A2 = xa_be_a64_emit_store_off_onto(x, 0, 29, Off, 17, A1),
-            xa_be_a64_q_init_vec_loop(al_cdr(Elems), al_wrap((Slot - 1)), SubSlot, M1, Cm1, A2)
-    end.
-
-%% Emit startup code building a quoted vector literal too wide for init-frame staging (`xa-init-qvec-staged-p`) in
-%% place: `rt_w2p_alloc_vec_nil` allocates it nil-filled into GC slot `next-slot`, then each element, built above
-%% that slot, is stored through the `rt_rem_slot` barrier at the vector's current (reloaded) address. Leaves it in x0.
-xa_be_a64_init_qvec_heap(Elems, N, NextSlot, MaxSlot, Cmod, Acc) ->
-    Voff = xa_be_a64_gc_slot_off(NextSlot),
-    A1 = begin
-        _Th1 = Acc,
-        _Th2 = xa_be_a64_emit_imm64_onto(0, N, _Th1),
-        _Th3 = al_cons([bl, "rt_w2p_alloc_vec_nil"], _Th2),
-        xa_be_a64_emit_store_off_onto(x, 0, 29, Voff, 17, _Th3)
-    end,
-    Rv = xa_be_a64_q_init_vec_heap_loop(
-        Elems,
-        0,
-        Voff,
-        al_wrap((NextSlot + 1)),
-        xa_be_a64_max2(MaxSlot, al_wrap((NextSlot + 1))),
-        Cmod,
-        A1
-    ),
-    [al_nth(0, Rv), al_nth(1, Rv), xa_be_a64_emit_load_off_onto(x, 0, 29, Voff, 17, al_nth(2, Rv))].
-
-%% Emit startup code storing quoted vector elements `i..` into the heap vector rooted at `[x29+voff]`: build the element
-%% into x0 (nested data uses slots from `sub-slot`), move it to x1, point x0 at element `i` of the reloaded vector
-%% (tagged address + 16 - 5 + 8i) and call `rt_rem_slot`, which stores it and records an old-to-young slot.
-xa_be_a64_q_init_vec_heap_loop(Elems, I, Voff, SubSlot, MaxSlot, Cmod, Acc) ->
-    case (Elems =:= nil orelse Elems =:= []) of
-        true -> [MaxSlot, Cmod, Acc];
-        false ->
-            R0 = xa_be_a64_init_qval(al_car(Elems), SubSlot, MaxSlot, Cmod, Acc),
-            A1 = begin
-                _Th1 = al_nth(2, R0),
-                _Th2 = al_cons(['mov-rr', 1, 0], _Th1),
-                _Th3 = xa_be_a64_emit_load_off_onto(x, 0, 29, Voff, 17, _Th2),
-                _Th4 = xa_be_a64_emit_add_off_onto(0, 0, al_wrap((11 + al_wrap((8 * I)))), 17, _Th3),
-                al_cons([bl, "rt_rem_slot"], _Th4)
-            end,
-            xa_be_a64_q_init_vec_heap_loop(
-                al_cdr(Elems),
-                al_wrap((I + 1)),
-                Voff,
-                SubSlot,
-                al_nth(0, R0),
-                al_nth(1, R0),
-                A1
-            )
-    end.
-
-%% Emit startup code building a quoted cons list right-to-left via `rt_b_cons` with GC-rooted tail.
-xa_be_a64_q_init_list_loop(Revs, Stail, Slot, MaxSlot, Cmod, Acc) ->
-    case (Revs =:= nil orelse Revs =:= []) of
-        true -> [MaxSlot, Cmod, Acc];
-        false ->
-            R0 = xa_be_a64_init_qval(al_car(Revs), Slot, MaxSlot, Cmod, Acc),
-            M1 = al_nth(0, R0),
-            Cm1 = al_nth(1, R0),
-            A1 = al_nth(2, R0),
-            Toff = xa_be_a64_gc_slot_off(Stail),
-            A2 = xa_be_a64_emit_load_off_onto(x, 1, 29, Toff, 17, A1),
-            A3 = al_cons([bl, "rt_b_cons"], A2),
-            case al_null(al_cdr(Revs)) of
-                true -> [M1, Cm1, A3];
-                false ->
-                    A4 = xa_be_a64_emit_store_off_onto(x, 0, 29, Toff, 17, A3),
-                    xa_be_a64_q_init_list_loop(al_cdr(Revs), Stail, Slot, M1, Cm1, A4)
+            Fr = al_car(Kstk),
+            Rem = al_cdr(Kstk),
+            Tag = al_car(Fr),
+            case (Tag =:= qmap) of
+                true -> xa_be_a64_init_qval_cont(MaxSlot, Cmod, al_cons([bl, "rt_b_map_from_pairs"], Acc), Rem);
+                false -> case (Tag =:= 'qvec-s') of
+                    true -> Rest = al_nth(1, Fr),
+                    Slot = al_nth(2, Fr),
+                    SubSlot = al_nth(3, Fr),
+                    N = al_nth(4, Fr),
+                    Topsl = al_nth(5, Fr),
+                    A1 = xa_be_a64_emit_store_off_onto(x, 0, 29, xa_be_a64_gc_slot_off(Slot), 17, Acc),
+                    case (Rest =:= nil orelse Rest =:= []) of
+                        true ->
+                            A2 = begin
+                                _Th1 = A1,
+                                _Th2 = xa_be_a64_emit_imm64_onto(0, N, _Th1),
+                                _Th3 = xa_be_a64_emit_add_off_onto(1, 29, xa_be_a64_gc_slot_off(Topsl), 17, _Th2),
+                                al_cons([bl, "rt_b_vec"], _Th3)
+                            end,
+                            xa_be_a64_init_qval_cont(MaxSlot, Cmod, A2, Rem);
+                        false ->
+                            xa_be_a64_init_qval_eval(
+                                al_car(Rest),
+                                SubSlot,
+                                MaxSlot,
+                                Cmod,
+                                A1,
+                                al_cons(['qvec-s', al_cdr(Rest), al_wrap((Slot - 1)), SubSlot, N, Topsl], Rem)
+                            )
+                    end;
+                    false -> case (Tag =:= 'qvec-h') of
+                        true -> Rest_1 = al_nth(1, Fr),
+                        I = al_nth(2, Fr),
+                        Voff = al_nth(3, Fr),
+                        SubSlot_1 = al_nth(4, Fr),
+                        A1_1 = begin
+                            _Th1_1 = Acc,
+                            _Th2_1 = al_cons(['mov-rr', 1, 0], _Th1_1),
+                            _Th3_1 = xa_be_a64_emit_load_off_onto(x, 0, 29, Voff, 17, _Th2_1),
+                            _Th4 = xa_be_a64_emit_add_off_onto(0, 0, al_wrap((11 + al_wrap((8 * I)))), 17, _Th3_1),
+                            al_cons([bl, "rt_rem_slot"], _Th4)
+                        end,
+                        case (Rest_1 =:= nil orelse Rest_1 =:= []) of
+                            true -> xa_be_a64_init_qval_cont(MaxSlot, Cmod, xa_be_a64_emit_load_off_onto(x, 0, 29, Voff, 17, A1_1), Rem);
+                            false ->
+                                xa_be_a64_init_qval_eval(
+                                    al_car(Rest_1),
+                                    SubSlot_1,
+                                    MaxSlot,
+                                    Cmod,
+                                    A1_1,
+                                    al_cons(['qvec-h', al_cdr(Rest_1), al_wrap((I + 1)), Voff, SubSlot_1], Rem)
+                                )
+                        end;
+                        false -> case (Tag =:= 'qlist-f') of
+                            true -> Rest_2 = al_nth(1, Fr),
+                            Stail = al_nth(2, Fr),
+                            A1_2 = [[bl, "rt_b_cons"] | al_cons([movz, 1, 7, 0], Acc)],
+                            case (Rest_2 =:= nil orelse Rest_2 =:= []) of
+                                true -> xa_be_a64_init_qval_cont(MaxSlot, Cmod, A1_2, Rem);
+                                false ->
+                                    SubSlot_2 = al_wrap((Stail + 1)),
+                                    M2 = xa_be_a64_max2(MaxSlot, SubSlot_2),
+                                    A2_1 = xa_be_a64_emit_store_off_onto(x, 0, 29, xa_be_a64_gc_slot_off(Stail), 17, A1_2),
+                                    xa_be_a64_init_qval_eval(
+                                        al_car(Rest_2),
+                                        SubSlot_2,
+                                        M2,
+                                        Cmod,
+                                        A2_1,
+                                        al_cons(['qlist-c', al_cdr(Rest_2), Stail, SubSlot_2], Rem)
+                                    )
+                            end;
+                            false -> case (Tag =:= 'qlist-t') of
+                                true -> Revs = al_nth(1, Fr),
+                                Stail_1 = al_nth(2, Fr),
+                                SubSlot_3 = al_nth(3, Fr),
+                                A1_3 = xa_be_a64_emit_store_off_onto(x, 0, 29, xa_be_a64_gc_slot_off(Stail_1), 17, Acc),
+                                case (Revs =:= nil orelse Revs =:= []) of
+                                    true -> xa_be_a64_init_qval_cont(MaxSlot, Cmod, A1_3, Rem);
+                                    false ->
+                                        xa_be_a64_init_qval_eval(
+                                            al_car(Revs),
+                                            SubSlot_3,
+                                            MaxSlot,
+                                            Cmod,
+                                            A1_3,
+                                            al_cons(['qlist-c', al_cdr(Revs), Stail_1, SubSlot_3], Rem)
+                                        )
+                                end;
+                                false -> Rest_3 = al_nth(1, Fr),
+                                Stail_2 = al_nth(2, Fr),
+                                SubSlot_4 = al_nth(3, Fr),
+                                Toff = xa_be_a64_gc_slot_off(Stail_2),
+                                A1_4 = al_cons([bl, "rt_b_cons"], xa_be_a64_emit_load_off_onto(x, 1, 29, Toff, 17, Acc)),
+                                case (Rest_3 =:= nil orelse Rest_3 =:= []) of
+                                    true -> xa_be_a64_init_qval_cont(MaxSlot, Cmod, A1_4, Rem);
+                                    false ->
+                                        A2_2 = xa_be_a64_emit_store_off_onto(x, 0, 29, Toff, 17, A1_4),
+                                        xa_be_a64_init_qval_eval(
+                                            al_car(Rest_3),
+                                            SubSlot_4,
+                                            MaxSlot,
+                                            Cmod,
+                                            A2_2,
+                                            al_cons(['qlist-c', al_cdr(Rest_3), Stail_2, SubSlot_4], Rem)
+                                        )
+                                end
+                            end
+                        end
+                    end
+                end
             end
     end.
 
-%% Emit startup code constructing a quoted map literal from its pair alist via `rt_b_map_from_pairs`.
-xa_be_a64_init_qmap(Qv, NextSlot, MaxSlot, Cmod, Acc) ->
-    R0 = xa_be_a64_init_qval(al_cdr(Qv), NextSlot, MaxSlot, Cmod, Acc),
-    [al_nth(0, R0), al_nth(1, R0), al_cons([bl, "rt_b_map_from_pairs"], al_nth(2, R0))].
-
-%% Emit startup code constructing a quoted proper or dotted list in GC-rooted initializer slots.
-xa_be_a64_init_qlist(Qv, NextSlot, MaxSlot, Cmod, Acc) ->
-    Sp = xa_be_a64_q_list_split(Qv, nil),
-    Revs = al_car(Sp),
-    Tail = al_cdr(Sp),
-    case ((Tail =:= nil orelse Tail =:= []) andalso
-        (is_list(Revs) andalso Revs =/= []) andalso
-        (not al_pairp(al_car(Revs)))) of
-        true ->
-            R0 = xa_be_a64_init_qval(al_car(Revs), NextSlot, MaxSlot, Cmod, Acc),
-            M1 = al_nth(0, R0),
-            Cm1 = al_nth(1, R0),
-            A1 = [[bl, "rt_b_cons"] | al_cons([movz, 1, 7, 0], al_nth(2, R0))],
-            case al_null(al_cdr(Revs)) of
-                true -> [M1, Cm1, A1];
-                false ->
-                    M2 = xa_be_a64_max2(M1, al_wrap((NextSlot + 1))),
-                    Toff = xa_be_a64_gc_slot_off(NextSlot),
-                    A2 = xa_be_a64_emit_store_off_onto(x, 0, 29, Toff, 17, A1),
-                    xa_be_a64_q_init_list_loop(al_cdr(Revs), NextSlot, al_wrap((NextSlot + 1)), M2, Cm1, A2)
-            end;
-        false ->
-            M0 = xa_be_a64_max2(MaxSlot, al_wrap((NextSlot + 1))),
-            Rt = xa_be_a64_init_qval(Tail, al_wrap((NextSlot + 1)), M0, Cmod, Acc),
-            Toff_1 = xa_be_a64_gc_slot_off(NextSlot),
-            A1_1 = xa_be_a64_emit_store_off_onto(x, 0, 29, Toff_1, 17, al_nth(2, Rt)),
-            xa_be_a64_q_init_list_loop(
-                Revs,
-                NextSlot,
-                al_wrap((NextSlot + 1)),
-                al_nth(0, Rt),
-                al_nth(1, Rt),
-                A1_1
-            )
-    end.
-
-%% Emit pure AArch64 startup IR materializing any quoted datum (nil, f64, fixnum/bigint, string, sym, vec, map, pair).
-xa_be_a64_init_qval(Qv, NextSlot, MaxSlot, Cmod, Acc) ->
+%% Explicit-stack AArch64 startup IR emitter materializing any quoted datum without recursing on the compiler stack.
+xa_be_a64_init_qval_eval(Qv, NextSlot, MaxSlot, Cmod, Acc, Kstk) ->
     case (Qv =:= nil orelse Qv =:= []) of
-        true -> [MaxSlot, Cmod, al_cons([movz, 0, 7, 0], Acc)];
+        true -> xa_be_a64_init_qval_cont(MaxSlot, Cmod, al_cons([movz, 0, 7, 0], Acc), Kstk);
         false -> case is_float(Qv) of
             true -> Bits = xa_be_a64_f64_to_bits(Qv),
             Lp = xa_cmod_next_id(Cmod),
@@ -454,34 +452,34 @@ xa_be_a64_init_qval(Qv, NextSlot, MaxSlot, Cmod, Acc) ->
                 _Th4 = xa_cmod_emit_data([46, 4312], _Th3),
                 xa_cmod_emit_data([46, Bits], _Th4)
             end,
-            [MaxSlot, Cm1, al_cons(['adr-lbl-add', 0, Lbl, 5], Acc)];
+            xa_be_a64_init_qval_cont(MaxSlot, Cm1, al_cons(['adr-lbl-add', 0, Lbl, 5], Acc), Kstk);
             false -> case is_number(Qv) of
                 true -> case al_truthy(xa_be_a64_fixnum_fits(Qv)) of
-                    true -> [MaxSlot, Cmod, xa_be_a64_emit_imm64_onto(0, (Qv * 8), Acc)];
+                    true -> xa_be_a64_init_qval_cont(MaxSlot, Cmod, xa_be_a64_emit_imm64_onto(0, (Qv * 8), Acc), Kstk);
                     false ->
                         Pr = xa_cmod_intern_big(al_str(Qv), Cmod),
                         Cm1_1 = al_cdr(Pr),
                         Lbl_1 = xa_obj_sym("xbig_", al_car(Pr), Cm1_1),
-                        [MaxSlot, Cm1_1, al_cons(['adr-ldr-x', 0, Lbl_1], Acc)]
+                        xa_be_a64_init_qval_cont(MaxSlot, Cm1_1, al_cons(['adr-ldr-x', 0, Lbl_1], Acc), Kstk)
                 end;
                 false -> case is_list(Qv) of
                     true -> case (al_len(Qv) =:= 0) of
-                        true -> [MaxSlot, Cmod, al_cons(['adr-ldr-x', 0, "rt_val_empty_str"], Acc)];
+                        true -> xa_be_a64_init_qval_cont(MaxSlot, Cmod, al_cons(['adr-ldr-x', 0, "rt_val_empty_str"], Acc), Kstk);
                         false ->
                             Pr_1 = xa_cmod_intern_str(Qv, Cmod),
                             Cm1_2 = al_cdr(Pr_1),
                             Lbl_2 = xa_obj_sym("xstr_", al_car(Pr_1), Cm1_2),
-                            [MaxSlot, Cm1_2, al_cons(['adr-lbl-add', 0, Lbl_2, 2], Acc)]
+                            xa_be_a64_init_qval_cont(MaxSlot, Cm1_2, al_cons(['adr-lbl-add', 0, Lbl_2, 2], Acc), Kstk)
                     end;
                     false -> case is_atom(Qv) of
                         true -> Low = string:lowercase(al_str(Qv)),
                         case (Low =:= "t") of
-                            true -> [MaxSlot, Cmod, al_cons(['adr-ldr-x', 0, "rt_val_t"], Acc)];
+                            true -> xa_be_a64_init_qval_cont(MaxSlot, Cmod, al_cons(['adr-ldr-x', 0, "rt_val_t"], Acc), Kstk);
                             false ->
                                 Pr_2 = xa_cmod_intern_sym(Low, Cmod),
                                 Cm1_3 = al_cdr(Pr_2),
                                 Lbl_3 = xa_obj_sym("xsym_", al_car(Pr_2), Cm1_3),
-                                [MaxSlot, Cm1_3, al_cons(['adr-ldr-x', 0, Lbl_3], Acc)]
+                                xa_be_a64_init_qval_cont(MaxSlot, Cm1_3, al_cons(['adr-ldr-x', 0, Lbl_3], Acc), Kstk)
                         end;
                         false -> case (not (is_list(Qv) andalso Qv =/= [])) of
                             true -> error(("Unsupported A64 quoted literal: " ++ format_sexp(Qv)));
@@ -489,7 +487,7 @@ xa_be_a64_init_qval(Qv, NextSlot, MaxSlot, Cmod, Acc) ->
                                 true -> Elems = al_cdr(Qv),
                                 N = xa_list_len(Elems),
                                 case (N =:= 0) of
-                                    true -> [
+                                    true -> xa_be_a64_init_qval_cont(
                                         MaxSlot,
                                         Cmod,
                                         begin
@@ -497,26 +495,69 @@ xa_be_a64_init_qval(Qv, NextSlot, MaxSlot, Cmod, Acc) ->
                                             _Th2_1 = al_cons([movz, 0, 0, 0], _Th1_1),
                                             _Th3_1 = al_cons([movz, 1, 0, 0], _Th2_1),
                                             al_cons([bl, "rt_b_vec"], _Th3_1)
-                                        end
-                                    ];
+                                        end,
+                                        Kstk
+                                    );
                                     false -> case (not al_truthy(xa_init_qvec_staged_p(NextSlot, N))) of
-                                        true -> xa_be_a64_init_qvec_heap(Elems, N, NextSlot, MaxSlot, Cmod, Acc);
-                                        false -> SubSlot = al_wrap((NextSlot + N)),
-                                        Topsl = al_wrap((SubSlot - 1)),
+                                        true -> Voff = xa_be_a64_gc_slot_off(NextSlot),
+                                        SubSlot = al_wrap((NextSlot + 1)),
                                         M1 = xa_be_a64_max2(MaxSlot, SubSlot),
-                                        Rv = xa_be_a64_q_init_vec_loop(Elems, Topsl, SubSlot, M1, Cmod, Acc),
-                                        Toff = xa_be_a64_gc_slot_off(Topsl),
-                                        _Th1_2 = Rv,
-                                        _Th2_2 = al_nth(2, _Th1_2),
-                                        _Th3_2 = xa_be_a64_emit_imm64_onto(0, N, _Th2_2),
-                                        _Th4_1 = xa_be_a64_emit_add_off_onto(1, 29, Toff, 17, _Th3_2),
-                                        _Th5 = al_cons([bl, "rt_b_vec"], _Th4_1),
-                                        [al_nth(0, Rv), al_nth(1, Rv), _Th5]
+                                        A1 = begin
+                                            _Th1_2 = Acc,
+                                            _Th2_2 = xa_be_a64_emit_imm64_onto(0, N, _Th1_2),
+                                            _Th3_2 = al_cons([bl, "rt_w2p_alloc_vec_nil"], _Th2_2),
+                                            xa_be_a64_emit_store_off_onto(x, 0, 29, Voff, 17, _Th3_2)
+                                        end,
+                                        xa_be_a64_init_qval_eval(
+                                            al_car(Elems),
+                                            SubSlot,
+                                            M1,
+                                            Cmod,
+                                            A1,
+                                            al_cons(['qvec-h', al_cdr(Elems), 0, Voff, SubSlot], Kstk)
+                                        );
+                                        false -> SubSlot_1 = al_wrap((NextSlot + N)),
+                                        Topsl = al_wrap((SubSlot_1 - 1)),
+                                        M1_1 = xa_be_a64_max2(MaxSlot, SubSlot_1),
+                                        xa_be_a64_init_qval_eval(
+                                            al_car(Elems),
+                                            SubSlot_1,
+                                            M1_1,
+                                            Cmod,
+                                            Acc,
+                                            al_cons(['qvec-s', al_cdr(Elems), Topsl, SubSlot_1, N, Topsl], Kstk)
+                                        )
                                     end
                                 end;
                                 false -> case (is_atom(al_car(Qv)) andalso (al_str(al_car(Qv)) =:= "__xa_map_lit")) of
-                                    true -> xa_be_a64_init_qmap(Qv, NextSlot, MaxSlot, Cmod, Acc);
-                                    false -> xa_be_a64_init_qlist(Qv, NextSlot, MaxSlot, Cmod, Acc)
+                                    true -> xa_be_a64_init_qval_eval(al_cdr(Qv), NextSlot, MaxSlot, Cmod, Acc, al_cons([qmap], Kstk));
+                                    false -> Sp = xa_be_a64_q_list_split(Qv, nil),
+                                    Revs = al_car(Sp),
+                                    Tail = al_cdr(Sp),
+                                    case ((Tail =:= nil orelse Tail =:= []) andalso
+                                        (is_list(Revs) andalso Revs =/= []) andalso
+                                        (not al_pairp(al_car(Revs)))) of
+                                        true ->
+                                            xa_be_a64_init_qval_eval(
+                                                al_car(Revs),
+                                                NextSlot,
+                                                MaxSlot,
+                                                Cmod,
+                                                Acc,
+                                                al_cons(['qlist-f', al_cdr(Revs), NextSlot], Kstk)
+                                            );
+                                        false ->
+                                            SubSlot_2 = al_wrap((NextSlot + 1)),
+                                            M0 = xa_be_a64_max2(MaxSlot, SubSlot_2),
+                                            xa_be_a64_init_qval_eval(
+                                                Tail,
+                                                SubSlot_2,
+                                                M0,
+                                                Cmod,
+                                                Acc,
+                                                al_cons(['qlist-t', Revs, NextSlot, SubSlot_2], Kstk)
+                                            )
+                                    end
                                 end
                             end
                         end
@@ -525,6 +566,10 @@ xa_be_a64_init_qval(Qv, NextSlot, MaxSlot, Cmod, Acc) ->
             end
         end
     end.
+
+%% Emit pure AArch64 startup IR materializing any quoted datum (nil, f64, fixnum/bigint, string, sym, vec, map, pair).
+xa_be_a64_init_qval(Qv, NextSlot, MaxSlot, Cmod, Acc) ->
+    xa_be_a64_init_qval_eval(Qv, NextSlot, MaxSlot, Cmod, Acc, nil).
 
 %% Emit startup code initializing every `xq_*` quoted constant global while tracking peak GC slot depth.
 xa_be_a64_init_quotes_loop(Quos, MaxSlot, Cmod, Acc) ->

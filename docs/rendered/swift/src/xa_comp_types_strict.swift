@@ -2634,7 +2634,7 @@ func xaGtypQuotedSymTag(_ q: Any?) -> Any? {
     }
 }
 
-/// Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+/// Extracts `(var-name . is-vecref)` from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
 func xaGtypSlot0Var(_ e: Any?, _ env: Any?, _ state: Any?) -> Any? {
     if (pairp(e) &&
         symbolp(e.0) &&
@@ -2646,7 +2646,7 @@ func xaGtypSlot0Var(_ e: Any?, _ env: Any?, _ state: Any?) -> Any? {
         symbolp(nth(1, e)) &&
         (nth(1, e)) != nil &&
         nth(2, e) == 0) {
-        return String(nth(1, e))
+        return (String(nth(1, e)), xaBiName(String(e.0)) == "vec-ref")
     } else {
         return nil
     }
@@ -2682,7 +2682,8 @@ func xaGtypNarrowTupleTagMs(_ ms: Any?, _ tag: Any?, _ subst: Any?, _ acc: Any?)
 }
 
 /// Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
-/// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
+/// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`. Only `vec-ref` narrows structs because `at` also
+/// indexes lists and pairs that can carry a struct tag symbol at index 0.
 func xaGtypNarrowStructTagEnv(_ c: Any?, _ mset: Any?, _ env: Any?, _ state: Any?, _ dyn: Any?) -> Any? {
     if (pairp(c) &&
         symbolp(c.0) &&
@@ -2695,9 +2696,11 @@ func xaGtypNarrowStructTagEnv(_ c: Any?, _ mset: Any?, _ env: Any?, _ state: Any
         let b = nth(2, c)
         let va = xaGtypSlot0Var(a, env, state)
         let vb = (va == nil ? xaGtypSlot0Var(b, env, state) : nil)
-        let vn = (va != nil ? va : vb)
+        let vpr = (va != nil ? va : vb)
+        let vn = (pairp(vpr) ? vpr.0 : nil)
+        let isVr = (pairp(vpr) ? vpr.1 : nil)
         let qexpr = (va != nil ? b : a)
-        let stag = (vn == nil ? nil : xaGtypQuotedStructTag(qexpr))
+        let stag = ((vn != nil && isVr != nil) ? xaGtypQuotedStructTag(qexpr) : nil)
         let qsym = ((vn == nil || stag != nil) ? nil : xaGtypQuotedSymTag(qexpr))
         if (vn == nil || (stag == nil && qsym == nil) || (xaSbHasP(vn, mset)) != nil) {
             return env

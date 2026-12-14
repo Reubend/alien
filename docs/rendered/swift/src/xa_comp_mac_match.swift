@@ -968,7 +968,7 @@ func xaMacOrMvSlots(_ vars: Any?, _ gid: Any?, _ slots: Any?, _ bnds: Any?) -> A
 
 /// Projects the immutable bindings for the guard and accepted body while keeping both continuations in tail position.
 func xaMacOrSelectedArm(_ ok: Any?, _ bnds: Any?, _ hasg: Any?, _ `guard`: Any?, _ body: Any?, _ fallback: Any?) -> Any? {
-    let test = (hasg != nil ? ["if", ok, ["let", bnds, `guard`], nil] : ok)
+    let test = (hasg != nil ? ["and", ok, ["let", bnds, `guard`]] : ok)
     return ["if", test, ["let", bnds, body], fallback]
 }
 
@@ -985,20 +985,24 @@ func xaMacOrBindOnce(_ disjs: Any?, _ vsym: Any?, _ allowAdt: Any?, _ vnames: An
         let gp = xaMacGensym(gid)
         let oksym = gp.0
         let gid1 = gp.1
-        let defvals = ("values", xaMacMkNils(xaListLen(vsyms) + 1, nil))
+        let nv = xaListLen(vsyms)
+        let defvals = ("values", xaMacMkNils(nv + 1, nil))
         let succvals = ("values", (["quote", true], vsyms))
         let mr = (isadt != nil ? xaMacAdtSubOrVals(reverse(disjs), vsym, succvals, stbl, gid1, defvals) : xaMacOrValsLoop(reverse(disjs), vsym, allowAdt, succvals, stbl, gid1, defvals))
         let slots = xaMacOrMvSlots(vsyms, mr.1, nil, nil)
         let arm = xaMacOrSelectedArm(oksym, nth(1, slots), hasg, `guard`, body, nextAcc)
-        return (["mv-let", (oksym, slots.0), mr.0, arm], nth(2, slots))
+        let prod = ["__xa_uniq", nil, mr.0, nil, ["quote", ["__xa_mor", "mv", nv]]]
+        return (["mv-let", (oksym, slots.0), prod, arm], nth(2, slots))
     } else {
         let gp = xaMacGensym(gid)
         let pkgsym = gp.0
         let gid1 = gp.1
+        let nv = xaListLen(vsyms)
         let succpkg = ("__xa_b_vec", (["quote", true], vsyms))
         let mr = (isadt != nil ? xaMacAdtSubOrVals(reverse(disjs), vsym, succpkg, stbl, gid1, nil) : xaMacOrValsLoop(reverse(disjs), vsym, allowAdt, succpkg, stbl, gid1, nil))
         let bnds = xaMacVecPackBnds(vsyms, pkgsym, 1, nil)
-        return (["let", [[pkgsym, mr.0]], xaMacOrSelectedArm(pkgsym, bnds, hasg, `guard`, body, nextAcc)], mr.1)
+        let prod = ["__xa_uniq", nil, mr.0, nil, ["quote", ["__xa_mor", "vec", nv]]]
+        return (["let", [[pkgsym, prod]], xaMacOrSelectedArm(pkgsym, bnds, hasg, `guard`, body, nextAcc)], mr.1)
     }
 }
 
