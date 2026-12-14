@@ -1471,7 +1471,7 @@
         (let ((rp (rd s1 (fx+ (fb s1 f) (px right)))) (c1 (rd s1 (hx scann))) (sm1 (rd s1 (hx r0))))
           (cond
             ((fx= rp 0) s1)
-            ((or (fx<= hops 0) (fx< rp 2) (fx>= rp (rd s1 (hx npages)))) (set-err s1 (PG-ERR-CORRUPT)))
+            ((or (fx<= hops 0) (fx= rp (rd s1 (fmx f 0))) (fx< rp 2) (fx>= rp (rd s1 (hx npages)))) (set-err s1 (PG-ERR-CORRUPT)))
             (t
              (let* (((s2 !i64-vec) (fetch s1 rp -1)) (g (rd s2 (hx r2))))
                (if (fx< g 0) s2
@@ -1492,7 +1492,8 @@
           s1
           (let* ((b (fb s1 f))
                  ((s1c !i64-vec) (gp/gap-close s1 b)) (n (rd s1c (fx+ b (px n)))) (eb (ebase s1c b))
-                 ((s2 !i64-vec) (gp/lb-find s1c eb n lo)) (i (rd s2 (hx r2))) (np (rd s2 (hx npages))))
+                 ((s2 !i64-vec) (gp/lb-find s1c eb n lo)) (i (rd s2 (hx r2)))
+                 (np (wb/scan-hops (rd s2 (hx dbfd)) (rd s2 (hx npages)) (rd s2 (hx cap)))))
             (scan-leaf s2 f i hi limit 0 0 np))))))
 
   ;; ---------------------------------------------------------------------------

@@ -922,30 +922,47 @@
                (res/Err (dbt/DbErrCorruptWal off "APWR frame tx-id mismatch")))
               (t (res/Ok snap2)))))))))
 
-  ;; True iff s[pos..) begins a complete APWR record with valid magic, 44-byte header CRC32C, and payload CRC32C.
-  (def- valid-apwr-at-p ((s str) (pos i64) (slen i64)) -> bool
+  ;; Check one APWR candidate at s[pos..slen) using table tbl and byte budget; returns -1 on valid record or exhausted budget.
+  (def- probe-apwr-at ((tbl i64-vec) (s str) (pos i64) (slen i64) (budget i64)) -> i64
     (cond
-      ((or (fx< pos 0) (fx> (fx+ pos 48) slen) (not (string-eq-at s pos "APWR")))
-       nil)
-      ((not (fx= (bytes-u32-at s (fx+ pos 40)) (dbt/crc32c (sub s pos (fx+ pos 40)))))
-       nil)
+      ((or (fx< pos 0) (fx> (fx+ pos 48) slen) (not (string-eq-at s pos "APWR"))) budget)
+      ((fx< budget 40) -1)
+      ((not (fx= (bytes-u32-at s (fx+ pos 40)) (dbt/crc32c-with-table tbl s pos (fx+ pos 40))))
+       (fx- budget 40))
       (t
-       (let* ((flen (bytes-u32-at s (fx+ pos 36)))
+       (let* ((b1 (fx- budget 40))
+              (flen (bytes-u32-at s (fx+ pos 36)))
               (rec-end (fx+ pos (fx+ 48 flen))))
          (if (or (fx< flen 0) (fx> rec-end slen))
-           nil
-           (let ((crc-off (fx- rec-end 4)))
-             (fx= (bytes-u32-at s crc-off) (dbt/crc32c (sub s pos crc-off)))))))))
+           b1
+           (let* ((crc-off (fx- rec-end 4))
+                  (span (fx- crc-off pos)))
+             (cond
+               ((fx> span b1) -1)
+               ((fx= (bytes-u32-at s crc-off) (dbt/crc32c-with-table tbl s pos crc-off)) -1)
+               (t (fx- b1 span)))))))))
 
-  ;; Scan s[pos..slen) for any later CRC-valid APWR record so mid-file corruption is never mistaken for a torn tail.
-  (def- has-valid-apwr-after-p ((s str) (pos i64) (slen i64)) -> bool
+  ;; Budgeted scan of s[pos..slen) for any later valid APWR record; fails closed (t) when byte or step budget exhausts.
+  (def- scan-valid-apwr-after ((tbl i64-vec) (s str) (pos i64) (slen i64) (budget i64) (steps i64)) -> bool
     (if (fx> (fx+ pos 48) slen)
       nil
       (let ((idx (string-find s "APWR" pos)))
         (cond
           ((or (fx< idx 0) (fx> (fx+ idx 48) slen)) nil)
-          ((valid-apwr-at-p s idx slen) t)
-          (t (has-valid-apwr-after-p s (fx+ idx 1) slen))))))
+          ((fx<= steps 0) t)
+          (t
+           (let ((rem (probe-apwr-at tbl s idx slen budget)))
+             (if (fx< rem 0)
+               t
+               (scan-valid-apwr-after tbl s (fx+ idx 1) slen rem (fx- steps 1)))))))))
+
+  ;; Scan s[pos..slen) for any later CRC-valid APWR record so mid-file corruption is never mistaken for a torn tail.
+  (def- has-valid-apwr-after-p ((s str) (pos i64) (slen i64)) -> bool
+    (let* ((rem (fx- slen pos))
+           (cap (if (fx> rem 536870912) 1073741824 (fx+ 65536 (fx* 2 rem)))))
+      (if (fx< rem 48)
+        nil
+        (scan-valid-apwr-after (dbt/crc32c-make-table) s pos slen cap 4096))))
 
   ;; Replay APWR records from s starting at off.
   ;; When allow-torn is t, only an incomplete/zeroed record at EOF with no later valid APWR record is treated as torn.

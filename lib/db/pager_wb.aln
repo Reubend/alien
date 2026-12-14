@@ -13,10 +13,10 @@
 (module db.pager_wb
   (export
     pager-batch-order batch-order-sa fixp layout-word layout-ok-p page-crc page-seal page-valid-p words-fix-p meta-page
-    meta-page-gen meta-seq meta-fields-ok-p zero-p unformatted-p scan-chunk scan-pages chain-rows pread-or-nil ring-pwrite
-    ordered-frames pwrite-pages ensure-dir bulk-levels run-end run-asc-p strict-asc-p batch-check bulk-check page-rec-p
-    rec-row-delta rec-min-words stage-size stage-scan stage-scan-gen dir-store dir-fsync page-image meta-rec-ok-p
-    state-dir open-params wal-has-valid-block-after-p)
+    meta-page-gen meta-seq meta-fields-ok-p scan-hops zero-p unformatted-p scan-chunk scan-pages chain-rows pread-or-nil
+    ring-pwrite ordered-frames pwrite-pages ensure-dir bulk-levels run-end run-asc-p strict-asc-p batch-check bulk-check
+    page-rec-p rec-row-delta rec-min-words stage-size stage-scan stage-scan-gen dir-store dir-fsync page-image
+    meta-rec-ok-p state-dir open-params wal-has-valid-block-after-p)
 
   ;; Smallest key of keys[i..n) (lo so far).
   (def- key-min ((keys i64-vec) (i i64) (n i64) (lo i64)) -> i64
@@ -190,6 +190,13 @@
           (rows (bytes-i64-at m 48)))
       (and (fixp lsn) (>= lsn 0) (>= root 2) (<= root 1099511627776) (> np root) (<= np 1099511627777) (>= ht 1)
            (<= ht 31) (fixp rows) (>= rows 0))))
+
+  ;; Upper bound on distinct reachable pages for cycle-checked scans: min(np, file-pages + pool-cap).
+  (def scan-hops ((dbfd i64) (np i64) (cap i64)) -> i64 !fs-ro
+    (let* ((sz (fd-size dbfd))
+           (fp (if (fx> sz 0) (fxshr sz 12) 0))
+           (hi (fx+ fp cap)))
+      (if (fx< np hi) np hi)))
 
   ;; True when a meta WAL record at byte o of p holds a root and page count inside the page-id range (the count past
   ;; the root) and a height in 1..31, compared generically so BigInt words are rejected.
@@ -422,43 +429,66 @@
             (if (car sr) (stage-blocks wfd (fx+ off (fx+ 32 (fx* nw 8))) size ckpt gen (cdr sr)) (cons nil nil)))
           (cons nil nil)))))
 
-  ;; True when wfd at offset cand holds a complete APW1 WAL block with matching gen, first LSN > min-lsn, and valid CRC.
-  (def- wal-valid-block-at-p ((wfd i64) (cand i64) (size i64) (gen i64) (min-lsn i64)) -> bool (!fs-ro !try)
-    (if (fx> (fx+ cand 32) size)
-      nil
-      (let ((hr (pread-or-nil wfd 32 cand)))
-        (if (or (null hr) (not (fx= (len hr) 32)) (not (fx= (bytes-u32-at hr 0) 827806785))
-                (not (fx= (bytes-u32-at hr 4) gen)))
-          nil
-          (let ((flsn (bytes-i64-at hr 8)) (nw (bytes-i64-at hr 16)))
-            (if (not (and (fixp flsn) (fx> flsn min-lsn) (fixp nw) (fx> nw 0) (fx<= nw 65536)
-                          (fx<= nw (fxshr (fx- size (fx+ cand 32)) 3))))
-              nil
-              (let ((pr (pread-or-nil wfd (fx* nw 8) (fx+ cand 32))))
-                (and (not (null pr)) (fx= (len pr) (fx* nw 8))
-                     (fx= (bytes-u32-at hr 24) (crc32c-str (crc32c-str 0 hr 0 24) pr 0 (len pr)))))))))))
+  ;; Probe candidate APW1 block at cand within byte budget; returns -1 on valid block or exhausted budget (fail closed).
+  (def- wal-probe-block-at ((wfd i64) (cand i64) (size i64) (gen i64) (min-lsn i64) (budget i64)) -> i64 (!fs-ro !try)
+    (cond
+      ((fx> (fx+ cand 32) size) budget)
+      ((fx< budget 32) -1)
+      (t
+       (let ((b1 (fx- budget 32))
+             (hr (pread-or-nil wfd 32 cand)))
+         (if (or (null hr) (not (fx= (len hr) 32)) (not (fx= (bytes-u32-at hr 0) 827806785))
+                 (not (fx= (bytes-u32-at hr 4) gen)))
+           b1
+           (let ((flsn (bytes-i64-at hr 8)) (nw (bytes-i64-at hr 16)))
+             (if (not (and (fixp flsn) (fx> flsn min-lsn) (fixp nw) (fx> nw 0) (fx<= nw 65536)
+                           (fx<= nw (fxshr (fx- size (fx+ cand 32)) 3))))
+               b1
+               (let ((nbytes (fx* nw 8)))
+                 (if (fx> nbytes b1)
+                   -1
+                   (let ((pr (pread-or-nil wfd nbytes (fx+ cand 32))))
+                     (if (and (not (null pr)) (fx= (len pr) nbytes)
+                              (fx= (bytes-u32-at hr 24) (crc32c-str (crc32c-str 0 hr 0 24) pr 0 nbytes)))
+                       -1
+                       (fx- b1 nbytes))))))))))))
 
-  ;; Scan chunk s (loaded from file offset base) from idx for a valid WAL block past min-lsn.
-  (def- wal-scan-chunk ((wfd i64) (s str) (magic str) (base i64) (idx i64) (size i64) (gen i64) (min-lsn i64)) -> bool (!fs-ro !try)
+  ;; Scan chunk s (loaded from file offset base) from idx within (budget . steps); returns (-1 . 0) when triggered.
+  (def- wal-scan-chunk ((wfd i64) (s str) (magic str) (base i64) (idx i64) (size i64) (gen i64) (min-lsn i64)
+                        (budget i64) (steps i64)) -> (pair i64 i64) (!fs-ro !try)
     (let ((hit (string-find s magic idx)))
       (cond
-        ((fx< hit 0) nil)
-        ((wal-valid-block-at-p wfd (fx+ base hit) size gen min-lsn) t)
-        (t (wal-scan-chunk wfd s magic base (fx+ hit 1) size gen min-lsn)))))
+        ((fx< hit 0) (cons budget steps))
+        ((fx<= steps 0) (cons -1 0))
+        (t
+         (let ((rem (wal-probe-block-at wfd (fx+ base hit) size gen min-lsn budget)))
+           (if (fx< rem 0)
+             (cons -1 0)
+             (wal-scan-chunk wfd s magic base (fx+ hit 1) size gen min-lsn rem (fx- steps 1))))))))
 
-  ;; True when wfd[pos..size) contains any later valid WAL block (matching gen, valid CRC, monotonic LSN > min-lsn).
-  (def wal-has-valid-block-after-p ((wfd i64) (pos i64) (size i64) (gen i64) (min-lsn i64)) -> bool (!fs-ro !try)
+  ;; Chunked budgeted scan of wfd[pos..size) for any later valid WAL block; fails closed (t) when budget exhausts.
+  (def- wal-has-valid-loop ((wfd i64) (pos i64) (size i64) (gen i64) (min-lsn i64) (budget i64) (steps i64)) -> bool (!fs-ro !try)
     (if (fx> (fx+ pos 32) size)
       nil
       (let* ((rem (fx- size pos))
              (n (if (fx< rem 65536) rem 65536))
              (s (pread-or-nil wfd n pos)))
-        (cond
-          ((or (null s) (fx= (len s) 0)) nil)
-          ((wal-scan-chunk wfd s (bytes-u32 827806785) pos 0 size gen min-lsn) t)
-          ((fx<= (fx+ pos (len s)) pos) nil)
-          ((fx>= (fx+ pos (len s)) size) nil)
-          (t (wal-has-valid-block-after-p wfd (fx- (fx+ pos (len s)) 3) size gen min-lsn))))))
+        (if (or (null s) (fx= (len s) 0))
+          nil
+          (let ((st (wal-scan-chunk wfd s (bytes-u32 827806785) pos 0 size gen min-lsn budget steps)))
+            (cond
+              ((fx< (car st) 0) t)
+              ((fx<= (fx+ pos (len s)) pos) nil)
+              ((fx>= (fx+ pos (len s)) size) nil)
+              (t (wal-has-valid-loop wfd (fx- (fx+ pos (len s)) 3) size gen min-lsn (car st) (cdr st)))))))))
+
+  ;; True when wfd[pos..size) contains any later valid WAL block (matching gen, valid CRC, monotonic LSN > min-lsn).
+  (def wal-has-valid-block-after-p ((wfd i64) (pos i64) (size i64) (gen i64) (min-lsn i64)) -> bool (!fs-ro !try)
+    (let* ((rem (fx- size pos))
+           (cap (if (fx> rem 66584576) 134217728 (fx+ 1048576 (fx* 2 rem)))))
+      (if (fx< rem 32)
+        nil
+        (wal-has-valid-loop wfd pos size gen min-lsn cap 4096))))
 
   ;; Collect the buffered puts of one block payload p (nw words) from word w, failing closed on non-fixnum words.
   (def- stage-recs ((p str) (w i64) (nw i64) (ckpt i64) (acc (list (pair i64 i64)))) -> (pair bool (list (pair i64 i64)))

@@ -764,6 +764,29 @@
          (_c (stor/disk-db-close d0)))
     (and ok-seg-hi ok-ep0 ok-rsv)))
 
+;; Build n fake APWR headers (valid 40-byte header CRC, full-tail flen, bad payload CRC) to test linear scan budget.
+(def- mk-fake-apwr-headers ((n i64) (i i64) (slen i64) (acc (list str))) -> str
+  (if (fx>= i n)
+    (bytes-concat (reverse acc))
+    (let* ((pos (fx+ 40 (fx* i 44)))
+           (flen (fx- (fx- slen pos) 48))
+           (h0 (cat "APWR" (bytes-u64 1) (bytes-u64 1) (bytes-u64 1) (bytes-u64 1) (bytes-u32 flen)))
+           (hcrc (bytes-u32 (dbt/crc32c h0))))
+      (mk-fake-apwr-headers n (fx+ i 1) slen (cons (cat h0 hcrc) acc)))))
+
+;; Regression: crafted APWS tail with thousands of fake CRC-valid APWR headers fails closed in linear time (no O(N^2) CRC DoS).
+(def- test-pitr-apwr-scan-dos ((_work str)) -> bool !io
+  (let* ((uuid "0123456789abcdef")
+         (snap (st/db-empty-snap uuid))
+         (nh 2000)
+         (pad-len 131072)
+         (slen (fx+ 40 (fx+ (fx* nh 44) pad-len)))
+         (wh0 (cat "APWS" (dbt/enc-u16 1) (dbt/enc-u16 0) uuid (bytes-u64 1) (bytes-u32 0)))
+         (wh (cat wh0 (bytes-u32 (dbt/crc32c wh0))))
+         (wal (cat wh (mk-fake-apwr-headers nh 0 slen nil) (bytes-from-tvec (u8-vec-make pad-len 0) 0 pad-len)))
+         (r (pitr/pitr-replay-wal-tail snap wal (pitr/PitrTargetLatest))))
+    (chk "pitr-apwr-fake-header-bomb-fails-closed" (err-has-p r "crc32c"))))
+
 ;; Run all PITR and unified vacuum torture suites inside fresh scratch directories.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((ok1 (in-storage-scratch "e2e" test-pitr-e2e))
@@ -774,7 +797,8 @@
          (ok6 (in-storage-scratch "m10live" test-pitr-live-disk-wal))
          (ok7 (in-storage-scratch "regr2" test-pitr-regressions-r2))
          (ok8 (in-storage-scratch "regm2" test-pitr-regressions-m2))
-         (ok9 (in-storage-scratch "reghdr" test-pitr-regressions-hdr)))
-    (if (and ok1 ok2 ok3 ok4 ok5 ok6 ok7 ok8 ok9)
+         (ok9 (in-storage-scratch "reghdr" test-pitr-regressions-hdr))
+         (ok10 (in-storage-scratch "regdos" test-pitr-apwr-scan-dos)))
+    (if (and ok1 ok2 ok3 ok4 ok5 ok6 ok7 ok8 ok9 ok10)
       (let ((_ (print "ALL PITR TESTS PASSED"))) 0)
       (let ((_ (print "PITR TESTS FAILED"))) 1))))

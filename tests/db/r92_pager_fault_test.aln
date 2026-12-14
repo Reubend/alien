@@ -911,6 +911,55 @@
          (r92-chk "lsn-ceil: lsn=max60 put fails closed with PG-ERR-WAL" (fx= e-put (pg/PG-ERR-WAL)))
          (r92-chk "lsn-ceil: db stays intact after refused put" (and (fx= (car reopen) 0) (fx= (cdr reopen) 1))))))
 
+;; Repeat string s n times.
+(def- rep-bytes ((s str) (n i64) (acc (list str))) -> str
+  (if (fx<= n 0) (bytes-concat acc) (rep-bytes s (fx- n 1) (cons s acc))))
+
+;; Build a CRC-valid APG1 empty leaf page pid pointing to right sibling rpid.
+(def- mk-cyclic-leaf ((pid i64) (rpid i64)) -> str
+  (let* ((h0 (cat (bytes-u32 826757185) (bytes-u32 2) (bytes-u64 pid) (bytes-u64 1)
+                  (bytes-u64 0) (bytes-u64 (pwb/layout-word 0 0)) (bytes-u64 0) (bytes-u64 rpid)))
+         (body (r92-zeros 4032))
+         (crc (crc32c-str (crc32c-str 0 h0 0 56) body 0 4032)))
+    (cat h0 (bytes-u32 crc) (bytes-u32 0) body)))
+
+;; Case 18: (a) thousands of fake APW1 headers in sync=1 WAL fail closed in linear time with PG-ERR-WAL;
+;; (b) forged 10^12 npages with cyclic empty leaves in a 16 KiB pager.db fails closed with PG-ERR-CORRUPT.
+(def- wal-scan-budget-and-cycle ((root str)) -> bool (!io !fs !fs-ro !try)
+  (let* ((d1 (cat root "/wal_bomb"))
+         ((s0 !i64-vec) (pg/pager-open d1 16 1))
+         (ec (pg/pager-close s0))
+         (hdr (cat (bytes-u32 827806785) (bytes-u32 0) (bytes-u64 100) (bytes-u64 65536) (bytes-u32 3735928559) (bytes-u32 0)))
+         (wal (cat (rep-bytes hdr 2500 nil) (r92-zeros 524288)))
+         (wfd (fd-open (cat d1 "/pager.wal") 22 420))
+         (_ww (fd-pwrite wfd wal 0))
+         (_wc (fd-close wfd))
+         ((s1 !i64-vec) (pg/pager-open d1 16 1))
+         (e-bomb (i64-vec-ref s1 (pg/pager-ix-err)))
+         (_cs1 (pg/pager-crash-close s1))
+         (d2 (cat root "/cyc_np"))
+         (_mk (xa-try (lambda () (sys-mkdir d2))))
+         (db-bytes (cat (pwb/meta-page-gen 0 1 1 2 1099511627777 1 0 0)
+                        (pwb/meta-page-gen 1 2 1 2 1099511627777 1 0 0)
+                        (mk-cyclic-leaf 2 3) (mk-cyclic-leaf 3 2)))
+         (dfd (fd-open (cat d2 "/pager.db") 22 420))
+         (_dw (fd-pwrite dfd db-bytes 0))
+         (_dc (fd-close dfd))
+         (wfd2 (fd-open (cat d2 "/pager.wal") 22 420))
+         (_wc2 (fd-close wfd2))
+         ((t0 !i64-vec) (pg/pager-open d2 16 1))
+         ((t1 !i64-vec) (pg/pager-scan-range t0 0 100 10))
+         (e-cyc (i64-vec-ref t1 (pg/pager-ix-err)))
+         (_ct1 (pg/pager-crash-close t1))
+         ((m0 !i64-vec) (pmm/pager-mmap-open d2 16 1))
+         ((m1 !i64-vec) (pmm/pager-mmap-scan m0 0 100 10))
+         (e-mcyc (i64-vec-ref m1 (pg/pager-ix-err)))
+         (_cm1 (pmm/pager-mmap-close m1)))
+    (and (r92-chk "wal-bomb: setup" (fx= ec 0))
+         (r92-chk "wal-bomb: fake APW1 storm fails closed with PG-ERR-WAL" (fx= e-bomb (pg/PG-ERR-WAL)))
+         (r92-chk "cyc-np: forged 10^12 npages cyclic scan fails closed with PG-ERR-CORRUPT" (fx= e-cyc (pg/PG-ERR-CORRUPT)))
+         (r92-chk "cyc-np: forged 10^12 npages cyclic mmap-scan fails closed with PG-ERR-CORRUPT" (fx= e-mcyc (pg/PG-ERR-CORRUPT))))))
+
 ;; Runs every case in a private scratch directory (or a case 4, 10, 11 or 12 child) and returns the process exit code.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !try !exec)
   (let ((args (cdr (sys-argv))))
@@ -938,8 +987,9 @@
                             (c15 (corrupt-internal-child root))
                             (c16 (mmap-nonfixnum-parity root))
                             (c17 (lsn-mseq-ceiling root))
+                            (c18 (wal-scan-budget-and-cycle root))
                             (c4 (r92-strace root)))
-                       (and c1 c2 c3 c4 c5 c6 c7 c8 c9 c12 c13 c14 c15 c16 c17))))))
+                       (and c1 c2 c3 c4 c5 c6 c7 c8 c9 c12 c13 c14 c15 c16 c17 c18))))))
          (if ok
            (progn (print (cat "[PASS] r92_pager_fault_test: read errors fence, interrupted format, meta rot, strace "
                               "faults, BigInt words, flush stop, statx and short reads, dual-meta fallback repair"))

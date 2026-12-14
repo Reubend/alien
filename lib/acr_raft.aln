@@ -277,18 +277,14 @@
     (let ((snap (raftnodestate-snapshot-index st)) (last (raftnodestate-last-index st)))
       (if (fx<= last snap) nil (log-range (raftnodestate-log st) (fx+ snap 1) last nil))))
 
-  ;; Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
+  ;; Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe).
   (def- log-copy-range ((src (map i64 RaftLogEntry)) (from i64) (to i64)
                         (acc (map i64 RaftLogEntry))) -> (map i64 RaftLogEntry)
-    (if (fx> from to) acc
-      (let ((acc1 (if (has src from) (put acc from (get src from)) acc)))
-        (if (fx= from to) acc1 (log-copy-range src (fx+ from 1) to acc1)))))
+    (rs/map-copy-range src from to acc))
 
-  ;; Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
+  ;; Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe).
   (def- log-drop-range ((m (map i64 RaftLogEntry)) (from i64) (to i64)) -> (map i64 RaftLogEntry)
-    (if (fx> from to) m
-      (let ((m1 (if (has m from) (del m from) m)))
-        (if (fx= from to) m1 (log-drop-range m1 (fx+ from 1) to)))))
+    (rs/map-drop-range m from to))
 
   ;; Change the indexed log and its cached tail together, allocating just one state record.
   (def- st-with-log-tail ((st RaftNodeState) (log (map i64 RaftLogEntry)) (idx i64) (term i64)) -> RaftNodeState
@@ -516,13 +512,14 @@
                 (fx<= last-included-index (raftnodestate-snapshot-index st1)))
           (cons st1 t)
           (let* ((same-entry (fx= (raft-term-at st1 last-included-index) last-included-term))
-                 (new-log (if same-entry
-                            (if (fx= last-included-index (raftnodestate-last-index st1))
-                              (make-map)
-                              (log-drop-range (raftnodestate-log st1)
-                                (fx+ (raftnodestate-snapshot-index st1) 1) last-included-index))
-                            (make-map)))
-                 (last-index (if same-entry (raftnodestate-last-index st1) last-included-index))
+                 (snap0 (raftnodestate-snapshot-index st1))
+                 (last0 (raftnodestate-last-index st1))
+                 (new-log (cond
+                            ((or (not same-entry) (fx= last-included-index last0)) (make-map))
+                            ((fx< (fx- last0 last-included-index) (fx- last-included-index snap0))
+                             (log-copy-range (raftnodestate-log st1) (fx+ last-included-index 1) last0 (make-map)))
+                            (t (log-drop-range (raftnodestate-log st1) (fx+ snap0 1) last-included-index))))
+                 (last-index (if same-entry last0 last-included-index))
                  (last-term (if same-entry (raftnodestate-last-term st1) last-included-term)))
             (cons (make-raftnodestate
                     (raftnodestate-id st1) (raftnodestate-term st1) 'follower

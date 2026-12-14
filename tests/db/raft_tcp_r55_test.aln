@@ -368,6 +368,21 @@
                           (not (null cp1)) (status-at-p s2 1 1)
                           (ae-resp-p r2 t 2) (status-at-p s3 2 2)
                           (not (null cp2)) (status-at-p s4 2 2))))
+         ;; Appending a CRC-valid gapped entry (index 10^9) + torn tail must stop cleanly without hanging.
+         (gap-pay (bytes-concat (list (match (dbt/enc-i61 10) ((res/Ok b) b) ((res/Err _) ""))
+                                      (match (dbt/enc-i61 1000000000) ((res/Ok b) b) ((res/Err _) ""))
+                                      (bytes-byte 0)
+                                      (match (dbt/enc-i61 0) ((res/Ok b) b) ((res/Err _) ""))
+                                      (match (dbt/enc-i61 0) ((res/Ok b) b) ((res/Err _) ""))
+                                      (dbt/enc-u32 0))))
+         (gap-frame (cat (match (rtcp/raft-tcp-encode-frame gap-pay) ((res/Ok b) b) ((res/Err _) "")) "X"))
+         (gap-app (append-raw (cat ndir "/raft_log.bin") gap-frame))
+         (cp-gap (spawn-node exe 0 pstr dir))
+         (s-gap (if (null cp-gap) nil (status p0)))
+         (_kg (kill-node cp-gap))
+         (gap-ok (chk (cat "H3 gapped raft_log.bin entry (idx=10^9) truncated cleanly without hanging ("
+                           (status-text s-gap) ")")
+                      (and gap-app (not (null cp-gap)) (status-at-p s-gap 2 2))))
          ;; Truncating raft_log.bin below persisted applied-idx (2) must fail closed on restart.
          (trunc-log (overwrite-raw (cat ndir "/raft_log.bin") ""))
          (cp-trunc (spawn-node exe 0 pstr dir))
@@ -379,7 +394,7 @@
          (_k3 (kill-node cp3))
          (m6-ok (chk "M6 corrupt raft_meta.bin fails closed (node refuses to start)"
                      (and corrupt (null cp3)))))
-    (and h2-ok trunc-ok m6-ok)))
+    (and h2-ok gap-ok trunc-ok m6-ok)))
 
 ;; Non-linearizable local read of pk on port p returning status code (-1 on transport error).
 (def- local-get-status ((p i64) (pk i64)) -> i64 !io
@@ -467,13 +482,27 @@
                   ((res/Ok st) (and (fx= (rtcp/rafttcpnodestatus-term st) 5)
                                     (fx= (rtcp/rafttcpnodestatus-commit-idx st) 0)))
                   (_ nil)))
+         (bad-rec-ok (match (rtcp/raft-tcp-decode-rpc
+                              (rtcp/raft-tcp-encode-rpc
+                                (rtcp/AEReq 5 1 0 0 0 0 (list (rtcp/make-raftlogrec 5 0 0 0 0 "")))))
+                       ((res/Err _) t)
+                       (_ nil)))
+         (wrap-term 384307168202282326)
+         (rv-wrap (match (rtcp/raft-tcp-client-call "127.0.0.1" p0 (rtcp/RVReq wrap-term 2 0 0) 2000)
+                    ((res/Ok (rtcp/RVResp tm gr _)) (and gr (fx= tm wrap-term)))
+                    (_ nil)))
+         (st-wrap (match (rtcp/raft-tcp-client-status "127.0.0.1" p0 2000)
+                    ((res/Ok st) (fx= (rtcp/rafttcpnodestatus-term st) wrap-term))
+                    (_ nil)))
          (c1 (chk "R8-1 RVReq(cid=-1) rejected without mutating term or vote" rv-neg))
          (c2 (chk "R8-2 RVReq(ltm > tm) rejected without mutating term" rv-bad-log))
          (c3 (chk "R8-3 valid RVReq(cid=2, term=5) granted once and cid=3 denied" (and rv-ok rv-dup)))
          (c4 (chk "R8-4 SnapReq(sidx=2^60-1) fails closed immediately without hanging" snap-big))
          (c5 (chk "R8-5 AEReq(pidx=2^60-1) fails closed immediately" ae-big))
-         (c6 (chk "R8-6 node remains responsive with intact term=5 commit=0" st-ok)))
-    (and c1 c2 c3 c4 c5 c6)))
+         (c6 (chk "R8-6 node remains responsive with intact term=5 commit=0" st-ok))
+         (c7 (chk "R8-7 decode-rpc rejects invalid log record index 0" bad-rec-ok))
+         (c8 (chk "R8-8 huge term >= 2^60/3 avoids 61-bit election-timeout wrap" (and rv-wrap st-wrap))))
+    (and c1 c2 c3 c4 c5 c6 c7 c8)))
 
 ;; Create a unique temporary directory via mktemp -d, falling back to a PID-tagged path.
 (def- make-temp-dir ((tpl str)) -> str (!io !fs-ro !exec !try)

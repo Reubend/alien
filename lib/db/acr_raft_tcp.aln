@@ -243,7 +243,10 @@
                     (match (dbt/dec-bytes s (fx+ off 33))
                       ((res/Err e) (res/Err (dbt/db-err-msg e)))
                       ((res/Ok pr)
-                       (res/Ok (cons (make-raftlogrec tm idx opk tid pk (car pr)) (cdr pr))))))))))))))))
+                       (if (or (fx< tm 0) (fx>= tm (RAFT-MAX-IDX)) (fx< idx 1) (fx>= idx (RAFT-MAX-IDX))
+                               (fx< opk 0) (fx> opk 2))
+                         (res/Err "log rec invalid fields")
+                         (res/Ok (cons (make-raftlogrec tm idx opk tid pk (car pr)) (cdr pr)))))))))))))))))
 
   ;; Encode a list of RaftLogRec entries into a length-prefixed binary sequence.
   (def- enc-log-list ((es (list RaftLogRec)) (acc (list str))) -> str
@@ -589,16 +592,28 @@
             (fx>= (fd-fsync-dir dir) 0)
             nil)))))
 
-  ;; Collect retained RaftLogRec entries in [from..to] in ascending index order (wrap-safe at -2^60).
+  ;; Collect retained RaftLogRec entries in [from..to] in ascending index order (wrap-safe and sparse-map safe).
   (def- collect-log-range ((lg (map i64 RaftLogRec)) (from i64) (to i64)
                             (acc (list RaftLogRec))) -> (list RaftLogRec)
-    (if (fx< to from)
-      acc
-      (let ((acc1 (if (has lg to) (cons (get lg to) acc) acc)))
-        (if (fx= to from) acc1 (collect-log-range lg from (fx- to 1) acc1)))))
+    (cond
+      ((fx< to from) acc)
+      ((or (fx< from 0) (fx< to 0) (fx> (fx- to from) (len lg)))
+       (collect-log-keys lg (map-keys lg) from to nil))
+      (t
+       (let ((acc1 (if (has lg to) (cons (get lg to) acc) acc)))
+         (if (fx= to from) acc1 (collect-log-range lg from (fx- to 1) acc1))))))
 
-  ;; Replay valid CRC32C-checked log frames from raft_log.bin buffer s starting at off, returning the last valid offset.
-  (def- replay-log-frames ((s str) (off i64) (n i64) (lg (map i64 RaftLogRec))
+  ;; Collect entries of lg whose keys lie in [from..to] when the index span exceeds the map cardinality.
+  (def- collect-log-keys ((lg (map i64 RaftLogRec)) (ks (list i64)) (from i64) (to i64)
+                           (acc (list RaftLogRec))) -> (list RaftLogRec)
+    (cond
+      ((null ks) (reverse acc))
+      ((and (fx>= (car ks) from) (fx<= (car ks) to))
+       (collect-log-keys lg (cdr ks) from to (cons (get lg (car ks)) acc)))
+      (t (collect-log-keys lg (cdr ks) from to acc))))
+
+  ;; Replay valid contiguous CRC32C-checked log frames from raft_log.bin buffer s starting at off.
+  (def- replay-log-frames ((s str) (off i64) (n i64) (sidx i64) (lg (map i64 RaftLogRec))
                            (lidx i64) (ltm i64)) -> (tuple (map i64 RaftLogRec) i64 i64 i64)
     (if (fx> (fx+ off 8) n)
       (vec lg lidx ltm off)
@@ -614,10 +629,16 @@
                 ((res/Ok pr)
                  (if (not (fx= (cdr pr) plen))
                    (vec lg lidx ltm off)
-                   (let ((rec (car pr)))
-                     (replay-log-frames s (fx+ off (fx+ 8 plen)) n
-                                        (put lg (raftlogrec-index rec) rec)
-                                        (raftlogrec-index rec) (raftlogrec-term rec))))))))))))
+                   (let* ((rec (car pr))
+                          (ridx (raftlogrec-index rec))
+                          (rtm (raftlogrec-term rec))
+                          (nxt (fx+ off (fx+ 8 plen))))
+                     (cond
+                       ((fx<= ridx sidx)
+                        (replay-log-frames s nxt n sidx lg lidx ltm))
+                       ((fx= ridx (fx+ lidx 1))
+                        (replay-log-frames s nxt n sidx (put lg ridx rec) ridx rtm))
+                       (t (vec lg lidx ltm off)))))))))))))
 
   ;; Load <dir>/raft_log.bin returning #(log-map last-idx last-term); atomically truncates any torn tail before serving.
   (def- load-raft-log ((dir str) (sidx i64) (stm i64))
@@ -630,7 +651,7 @@
           (if (not (and (vecp rd) (eq (vec-ref rd 0) 'ok)))
             (res/Err "raft_log.bin read failed")
             (let* ((s (vec-ref rd 1))
-                   (r (replay-log-frames s 0 (len s) (map) sidx stm))
+                   (r (replay-log-frames s 0 (len s) sidx (map) sidx stm))
                    (lg (vec-ref r 0))
                    (lidx (vec-ref r 1))
                    (ltm (vec-ref r 2))
@@ -691,10 +712,13 @@
   (def- log-up-to-date-p ((c-term i64) (c-idx i64) (v-term i64) (v-idx i64)) -> bool
     (or (fx> c-term v-term) (and (fx= c-term v-term) (fx>= c-idx v-idx))))
 
-  ;; Staggered election timeout in 50ms ticks (5..9 ticks = 250ms..450ms) varying by id and term.
+  ;; Staggered election timeout in 50ms ticks (5..9 ticks = 250ms..450ms) varying by id and term without 61-bit wrap.
   (def- election-timeout-ticks ((ns NodeState)) -> i64
-    (let ((n (vec-len (nodestate-ports ns))))
-      (fx+ 5 (fx* 2 (fxmod (fx+ (nodestate-id ns) (fx* 3 (nodestate-term ns))) (if (fx> n 0) n 1))))))
+    (let* ((n (vec-len (nodestate-ports ns)))
+           (slots (if (fx> n 0) n 1))
+           (id-m (fxmod (fxand (nodestate-id ns) 1152921504606846975) slots))
+           (tm-m (fxmod (fxand (nodestate-term ns) 1152921504606846975) slots)))
+      (fx+ 5 (fx* 2 (fxmod (fx+ id-m (fx* 3 tm-m)) slots)))))
 
   ;; Apply one committed RaftLogRec to Tier 2 DiskDb (idempotent on replay; fails closed on decode/storage errors).
   (def- apply-rec-to-diskdb ((ddb stor/DiskDb) (rec RaftLogRec)) -> (res/Result stor/DiskDb str) (!fs !try)
@@ -1227,7 +1251,7 @@
                      (hint (cond ((fx< midx 0) 1) ((fx>= midx (RAFT-MAX-IDX)) (RAFT-MAX-IDX)) (t (fx+ midx 1))))
                      (nx1 (max-i64 1 (min-i64 (fx- cur-nx 1) hint)))
                      (ns1 (nodestate-with-next-idx ns0 (put (nodestate-next-idx ns0) from-id nx1))))
-                (send-append-to-peer ns1 core-pid from-id)))))
+                (if (fx< nx1 cur-nx) (send-append-to-peer ns1 core-pid from-id) ns1)))))
           ((SnapResp tm ok sidx _ rnd)
            (cond
              ((or (fx<= tm 0) (fx>= tm (RAFT-MAX-IDX))) ns0)
@@ -1469,14 +1493,19 @@
   ;; 11. CLI Node Runner Entrypoint (raft-tcp-run-node / raft-tcp-node-main)
   ;; ---------------------------------------------------------------------------
 
-  ;; Parse a non-negative ASCII decimal integer string, returning -1 on invalid input.
+  ;; Parse a non-empty non-negative ASCII decimal integer string without 61-bit wrap, returning -1 on invalid input.
   (def- parse-dec-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
-    (if (fx>= i n)
-      acc
-      (let ((b (at s i)))
-        (if (and (fx>= b 48) (fx<= b 57))
-          (parse-dec-loop s (fx+ i 1) n (fx+ (fx* acc 10) (fx- b 48)))
-          -1))))
+    (cond
+      ((fx<= n 0) -1)
+      ((fx>= i n) acc)
+      (t
+       (let ((b (at s i)))
+         (if (and (fx>= b 48) (fx<= b 57))
+           (let ((d (fx- b 48)))
+             (if (or (fx> acc 115292150460684697) (and (fx= acc 115292150460684697) (fx> d 5)))
+               -1
+               (parse-dec-loop s (fx+ i 1) n (fx+ (fx* acc 10) d))))
+           -1)))))
 
   ;; Parse comma-separated TCP ports string "p0,p1,p2" into a vector of i64 ports.
   (def- parse-ports-loop ((s str) (i i64) (n i64) (start i64) (acc (list i64))) -> (vec i64)

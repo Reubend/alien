@@ -627,7 +627,15 @@
          (ae-sub2 (raft/raft-append-entries f-snap 5 0 0 (list (put-entry 1 1 "a" "1")
                                                                (put-entry 1 2 "b" "2")
                                                                (put-entry 2 3 "c" "3")
-                                                               (put-entry 1 4 "d" "4")) 4)))
+                                                               (put-entry 1 4 "d" "4")) 4))
+         (sp-lg (put (put (make-map) 500000000000 (put-entry 5 500000000000 "a" "1"))
+                     1000000000000 (put-entry 5 1000000000000 "b" "2")))
+         (sp-st (raft/make-raftnodestate 1 5 'follower nil sp-lg 1000000000000 5 0 0 0 0
+                  (make-map) (make-map) (make-map) (make-map) t))
+         (sp-snap (raft/raft-install-snapshot sp-st 5 500000000000 5 (make-map)))
+         (sp-cmp (raft/raft-compact-log
+                   (raft/make-raftnodestate 1 5 'follower nil sp-lg 1000000000000 5 500000000000 500000000000 0 0
+                     (make-map) (make-map) (make-map) (make-map) t))))
     (assert-ok "hostile-terms: RequestVote rejects last-term > term" (not (cdr rv-fut)))
     (assert-ok "hostile-terms: InstallSnapshot rejects last-included-term > term"
       (and (not (cdr snap-fut)) (fx= (raft/raftnodestate-last-term (car snap-fut)) 0)))
@@ -642,6 +650,12 @@
            (not (cdr ae-prev)) (fx= (raft/raftnodestate-last-term (car ae-prev)) 5)))
     (assert-ok "hostile-terms: AppendEntries rejects prev-term > term and decreasing term past snapshot"
       (and (not (cdr ae-sub)) (not (cdr ae-sub2))))
+    (assert-ok "hostile-terms: sparse 10^12-gap InstallSnapshot and compact-log complete in O(len log)"
+      (and (cdr sp-snap)
+           (fx= (len (raft/raftnodestate-log (car sp-snap))) 1)
+           (has (raft/raftnodestate-log (car sp-snap)) 1000000000000)
+           (fx= (len (raft/raftnodestate-log sp-cmp)) 1)
+           (has (raft/raftnodestate-log sp-cmp) 1000000000000)))
     t))
 
 ;; Run pure Raft unit tests, then every cluster scenario on autonomous replica actors.
