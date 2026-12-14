@@ -57,7 +57,7 @@
         "compile.queens_o1_wasm32.wall_us": 145325,
         "compile.richards_o2_x64.insns": 19900808488,
         "compile.richards_o2_x64.wall_us": 4829000,
-        "compile.stage2_self.insns": 332827397051,
+        "compile.stage2_self.insns": 328257079519,
         "compile.stage2_self.wall_us": 115218464,
         "runtime.awfy_deltablue.insns": 784516426,
         "runtime.awfy_deltablue.median_us": 7705,
