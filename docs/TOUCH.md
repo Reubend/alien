@@ -242,7 +242,8 @@ Cross-role identity reuse (swapping a main root with a presentation root, or pro
     - `EV_TAP(2)`, `EV_LONG_PRESS(3)`: `target_node_id, handler_id, arg3=origin_view_epoch (raw u32)`
     - `EV_TEXT_CHANGE(4)`: `arg1=host_text_rev (raw u32), arg3=origin_view_epoch (raw u32)`, `utf8=new_text`
     - `EV_TOGGLE(5)`: `arg1=0|1, arg3=origin_view_epoch (raw u32)`
-    - `EV_SCROLL(6)`: `arg0=scroll_y_q4:i64, arg1=viewport_h_q4 >= 0 (validated at decode), arg2=velocity_q4 (Web and iOS hosts send 0; Android sends coarse quantized buckets 0, +/-256, +/-512):i32, arg3=origin_view_epoch (raw u32), arg4=origin_scroll_gen (raw u32)`.
+    - `EV_SCROLL(6)`: `arg0=scroll_y_q4:i64, arg1=viewport_h_q4 >= 0 (validated at decode), arg2=velocity_q4:i32, arg3=origin_view_epoch (raw u32), arg4=origin_scroll_gen (raw u32)`.
+      - `arg2` (`velocity_q4`) is an optional hint: Web and iOS hosts send `0`, while Android sends coarse quantized buckets (`0`, `+/-256`, `+/-512`).
       - `arg4` is atomically captured on the owner UI thread with `scroll_y_q4` and session-monotonic `capture_seq`; any delayed or unattributed callback lacking an atomically bound provenance tuple is dropped cleanly without resampling.
     - `EV_NAV_POP(7)`: `arg1=host_resulting_depth, arg3=origin_view_epoch (raw u32)`
     - `EV_TIMER(8)`: `arg1=timer_id (raw u32), arg3=origin_code_epoch (raw u32)`
