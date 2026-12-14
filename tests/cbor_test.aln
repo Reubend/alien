@@ -178,7 +178,7 @@
 (def- simple ((n i64)) -> c/CborVal (val (c/cbor-simple n)))
 
 ;; Extracts a backing tag only to test the boundary with malformed data, as from parse-lisp.
-(def- (raw-tag a) ((v c/CborVal)) -> a
+(def- (raw-tag a b) ((v a)) -> b
   (vec-ref (let ((k 1)) (vec-ref (vec 0 v) k)) 0))
 
 ;; Treats a deliberately forged reader value as a statically typed CBOR operand.

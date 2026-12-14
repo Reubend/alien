@@ -529,7 +529,11 @@
                (whi0 (chunkstate-whi st)) (wcnt0 (chunkstate-wcnt st)) (wbuf0 (chunkstate-wbuf st))
                (rh0 (chunkstate-rh st)) (rl0 (chunkstate-rl st))
                (badw0 (chunkstate-badw st)) (bad0 (chunkstate-bad st)) (hits0 (chunkstate-hits st))
-               (res (with-arena
+               (res (if (fx> (fx- stop i) 8)
+                      (with-arena
+                        (sample-chunk! target cur0 eps0 met0 smet0 avg0 wlo0 whi0
+                          wstop wcnt0 (f64-vec-scale wbuf0 1.0) rh0 rl0 i stop warm base-d depth ta
+                          badw0 bad0 hits0 (f64-vec-make (fx* n nd) 0.0)))
                       (sample-chunk! target cur0 eps0 met0 smet0 avg0 wlo0 whi0
                         wstop wcnt0 (f64-vec-scale wbuf0 1.0) rh0 rl0 i stop warm base-d depth ta
                         badw0 bad0 hits0 (f64-vec-make (fx* n nd) 0.0))))

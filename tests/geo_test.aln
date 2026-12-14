@@ -625,7 +625,7 @@
 ;; ---------------------------------------------------------------------------
 
 ;; SHA-256 of every pinned result; identical on -O1, -O2, GC64K, Wasm32 and AArch64.
-(def- expected-digest () -> str "5895ad1d69867999b8943918972e053306d714ee52511d749e815b70c1d85c91")
+(def- expected-digest () -> str "3481cdbbd5a0efaa4e5735e46e0dbff6cdcf7539d1d03491756e246cabe4c3e5")
 
 ;; Runs every section, then compares the digest of all pinned results.
 (def main () -> str

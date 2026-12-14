@@ -30,7 +30,7 @@
   (struct MpOpts (depth-cap i64) (item-cap i64) (byte-cap i64) (utf8-flag i64) (unique-flag i64) (canonical-flag i64))
 
   ;; Zero-cost compile-time coercion for dynamically validated heterogeneous slots.
-  (defmacro narrow (x) `(let ((__mp_nk 2)) (vec-ref (vec 0 "" ,x) __mp_nk)))
+  (def- (narrow a b) ((v a)) -> b (let ((y (if (eq 0 1) 0 v))) y))
   ;; Narrows a value already verified with stringp to str without calling rt_b_str.
   (defmacro as-str (x) `(let (((__as str) (narrow ,x))) __as))
   ;; Byte-swaps a 32-bit word inline for big-endian wire stores.

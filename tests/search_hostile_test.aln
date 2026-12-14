@@ -370,8 +370,8 @@
            (t0 (sys-time-ns))
            (res (xa-try (lambda () (probe-mutant m flim))))
            (dt (fx- (sys-time-ns) t0))
-           (raised (equal (at res 0) 'err))
-           (okv (and (not raised) (fx> (at res 1) 0))))
+           (raised (not (eq (at res 0) 'ok)))
+           (okv (if (eq (at res 0) 'ok) (fx> (at res 1) 0) nil)))
       (if raised (print (cat "RAISE iter=" (str i) " state=" (str y) " err=" (format-sexp (at res 1)))) nil)
       (fuzz-loop seeds ns flim (fx+ i 1) n (next-rand y) bound-ns
                  (make-fuzzstats (fx+ (fuzzstats-n st) 1)

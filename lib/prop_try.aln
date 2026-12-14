@@ -23,7 +23,7 @@
   ;; Evaluates a candidate inside xa-try: a raised error becomes Fail "raised: <message>".
   (def prop-eval-try ((c p/PropCand)) -> p/Verdict !try
     (let ((r (xa-try (lambda () (funcall (p/propcand-test c))))))
-      (if (equal (at r 0) 'ok)
+      (if (eq (at r 0) 'ok)
         (at r 1)
         (p/Fail (cat "raised: " (prop-error-text (str (at r 1))))))))
 

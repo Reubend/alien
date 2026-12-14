@@ -164,7 +164,7 @@
          (res/err-p (mp/mp-decode (vec 192))) (res/err-p (mp/mp-encode (list 'MInt 0 1))))))
 
 ;; Reads the backing tag only to simulate user code forging an untyped ADT vector.
-(def- data-tag ((v mp/MpVal)) -> i64
+(def- (data-tag a) ((v a)) -> i64
   (let ((raw (let ((k 1)) (vec-ref (vec 0 v) k)))) (vec-ref raw 0)))
 
 ;; Recasts a forged vector as the public static type to exercise the accessor boundary.
