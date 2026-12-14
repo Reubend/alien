@@ -239,23 +239,39 @@
           (mgs-pass q w (fx+ i 1) cnt)
           (mgs-pass q (f64-vec-axpy (f64- 0.0 h) qi w) (fx+ i 1) cnt)))))
 
+  ;; Scaled DGKS orthogonalization fallback when ||w||^2 overflows or underflows in binary64.
+  (def- mgs-dgks-scaled ((q (vec f64-vec)) (w !f64-vec) (cnt i64) (n i64)) -> !f64-vec
+    (let ((nrm0 (norm2-uniq w)))
+      (if (or (f64= nrm0 0.0) (not (amd/sparse-finite-p nrm0)))
+        w
+        (let* ((thr (f64* 1.0e-16 nrm0))
+               ((hs !f64-vec) (cgs-dots q w (f64-vec-make cnt 0.0) 0 cnt))
+               ((w1 !f64-vec) (cgs-sub q hs w 0 cnt n thr))
+               (nrm1 (norm2-uniq w1)))
+          (if (and (amd/sparse-finite-p nrm1) (f64< nrm1 (f64* 0.7071067811865476 nrm0)))
+            (let (((hs2 !f64-vec) (cgs-dots q w1 hs 0 cnt)))
+              (cgs-sub q hs2 w1 0 cnt n (f64* 1.0e-16 nrm1)))
+            w1)))))
+
   ;; Full CGS with Daniel-Gragg-Kaufman-Stewart selective second pass (CGS2: ||Q^T w|| = O(eps), 4x less traffic on w).
-  ;; Uses Pythagorean norm drop ||h||^2 > 0.5 * ||w0||^2 to skip a redundant full-vector norm scan on the 99% path.
+  ;; Uses Pythagorean norm drop ||h||^2 > 0.5 * ||w0||^2 on normal norms and scaled DGKS when ||w0||^2 overflows/underflows.
   (def- mgs-dgks ((q (vec f64-vec)) (w !f64-vec) (cnt i64)) -> !f64-vec
     (if (fx<= cnt 0)
       w
       (let* ((n (f64-vec-len w))
-             (nrm02 (f64-vec-dot w w))
-             (nrm0 (f64sqrt nrm02))
-             (thr (f64* 1.0e-16 nrm0))
-             ((hs !f64-vec) (cgs-dots q w (f64-vec-make cnt 0.0) 0 cnt))
-             ((w1 !f64-vec) (cgs-sub q hs w 0 cnt n thr))
-             (h2 (f64-vec-dot hs hs)))
-        (if (f64> h2 (f64* 0.5 nrm02))
-          (let* ((nrm1 (norm2-uniq w1))
-                 ((hs2 !f64-vec) (cgs-dots q w1 hs 0 cnt)))
-            (cgs-sub q hs2 w1 0 cnt n (f64* 1.0e-16 nrm1)))
-          w1))))
+             (nrm02 (f64-vec-dot w w)))
+        (if (and (f64> nrm02 1.0e-280) (f64< nrm02 1.0e280))
+          (let* ((nrm0 (f64sqrt nrm02))
+                 (thr (f64* 1.0e-16 nrm0))
+                 ((hs !f64-vec) (cgs-dots q w (f64-vec-make cnt 0.0) 0 cnt))
+                 ((w1 !f64-vec) (cgs-sub q hs w 0 cnt n thr))
+                 (h2 (f64-vec-dot hs hs)))
+            (if (f64> h2 (f64* 0.5 nrm02))
+              (let* ((nrm1 (norm2-uniq w1))
+                     ((hs2 !f64-vec) (cgs-dots q w1 hs 0 cnt)))
+                (cgs-sub q hs2 w1 0 cnt n (f64* 1.0e-16 nrm1)))
+              w1))
+          (mgs-dgks-scaled q w cnt n)))))
 
   ;; Deterministic 32-bit LCG step for portable bit-exact starting and deflation vectors across targets.
   (def- lcg-step ((s i64)) -> i64
@@ -1482,11 +1498,12 @@
   (def- vec-normalize-inplace ((v !f64-vec) (s f64) (n i64)) -> !f64-vec
     (if (f64> s 1.0e-300) (vec-scale-inplace v (f64/ 1.0 s) 0 n) (vec-div-inplace v s 0 n)))
 
-  ;; True when residual norm n1 is negligible relative to n0, avoiding threshold underflow for subnormal n0.
+  ;; True when residual norm n1 is finite and negligible relative to n0, avoiding threshold underflow for subnormal n0.
   (def- deflated-p ((n1 f64) (n0 f64)) -> bool
-    (or (f64= n1 0.0)
-        (if (f64> n0 1.0e-290) (not (f64> n1 (f64* 1.0e-14 n0)))
-          (not (f64> (f64/ n1 n0) 1.0e-14)))))
+    (and (amd/sparse-finite-p n1)
+         (or (f64= n1 0.0)
+             (if (f64> n0 1.0e-290) (not (f64> n1 (f64* 1.0e-14 n0)))
+               (not (f64> (f64/ n1 n0) 1.0e-14))))))
 
   ;; Divides one row by s directly when 1.0 / s would overflow for a subnormal scale.
   (def- vec-div-row ((src f64-vec) (s f64) (dst !f64-vec) (i i64) (m i64)) -> f64-vec

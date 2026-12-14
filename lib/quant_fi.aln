@@ -179,7 +179,7 @@
                   (p (flows-pv m))
                   (mac (f64/ (flows-t1 m) p))
                   (out (make-bondmetrics p mac (f64/ mac g) (f64/ (flows-t2 m) (f64* p (f64* g g))))))
-             (if (and (fin-m p) (f64> p 0.0) (fin-m (bondmetrics-macaulay out)) (fin-m (bondmetrics-convexity out)))
+             (if (and (fin-m p) (f64> p 0.0) (fin-m (bondmetrics-macaulay out)) (fin-m (bondmetrics-modified out)) (fin-m (bondmetrics-convexity out)))
                (res/Ok out) (res/Err "bond: non-finite metrics")))))))
 
   ;; Newton steps on lg = ln(1 + y/f) inside [lo, hi] reusing 2-lane scratch vector (zero per-iter allocation).
@@ -345,14 +345,14 @@
               (boot-loop mats rates freq b2 w1 (fx+ i 1) nm))
             nil)))))
 
-  ;; Checks pillar times: strictly increasing, positive, each a whole number of periods, finite rates above -freq.
-  (def- pillars-ok? ((mats f64-vec) (rates f64-vec) (freq i64) (i i64) (n i64) (prev f64)) -> bool
+  ;; Checks pillar times: strictly increasing whole-period counts in [1, 1,000,000], finite rates above -freq.
+  (def- pillars-ok? ((mats f64-vec) (rates f64-vec) (freq i64) (i i64) (n i64) (prev-nk i64)) -> bool
     (or (fx>= i n)
         (let* ((tn (f64-vec-ref mats i)) (x (f64* tn (f64 freq)))
                (nk (qm/trunc-int (f64+ x 0.5) 0 1000001 0)))
-          (and (fin-m tn) (f64> tn prev) (fx>= nk 1) (not (f64> (fabs-m (f64- x (f64 nk))) 1e-9))
+          (and (fin-m tn) (fx> nk prev-nk) (fx<= nk 1000000) (not (f64> (fabs-m (f64- x (f64 nk))) 1e-9))
                (fin-m (f64-vec-ref rates i)) (f64> (f64-vec-ref rates i) (f64 (fx- 0 freq)))
-               (pillars-ok? mats rates freq (fx+ i 1) n tn)))))
+               (pillars-ok? mats rates freq (fx+ i 1) n nk)))))
 
   ;; Bootstraps discount factors from par instruments with coupon frequency freq: maturities in years (strictly
   ;; increasing whole numbers of periods, at most 1,000,000 periods) and par rates (one period = a simple deposit).
@@ -361,8 +361,8 @@
       (cond
         ((not (and (fx>= n 1) (fx<= n 10000) (fx= (len rates) n))) (res/Err "curve-bootstrap: 1 to 10,000 matching maturities and rates"))
         ((not (and (fx>= freq 1) (fx<= freq 366))) (res/Err "curve-bootstrap: frequency must be in [1, 366]"))
-        ((not (pillars-ok? maturities rates freq 0 n 0.0)) (res/Err "curve-bootstrap: maturities must be increasing whole periods with finite rates > -freq"))
-        ((fx> (fx* (qm/trunc-int (f64* (f64-vec-ref maturities (fx- n 1)) (f64 freq)) 0 1000001 1000001) n) 268435456)
+        ((not (pillars-ok? maturities rates freq 0 n 0)) (res/Err "curve-bootstrap: maturities must be increasing whole periods with finite rates > -freq"))
+        ((fx> (fx* (qm/trunc-int (f64+ (f64* (f64-vec-ref maturities (fx- n 1)) (f64 freq)) 0.5) 0 1000001 1000001) n) 268435456)
          (res/Err "curve-bootstrap: periods x instruments exceeds the work limit"))
         (t (let ((c (boot-loop maturities rates freq (f64-vec-make (fx+ (fx* 2 (fx+ n 1)) 2) 0.0) (f64-vec-make 5 0.0) 0 n)))
              (if (null c) (res/Err "curve-bootstrap: no positive discount factor reprices an instrument") (res/Ok c)))))))

@@ -32,9 +32,9 @@
   (defmacro fin-v (x) `(f64= (f64- ,x ,x) 0.0))
   ;; Inline Veltkamp high-half split keeping parameter occurrences in direct f64 builtin context.
   (defmacro vhi-v (x) `(let ((mv-c (f64* 134217729.0 ,x))) (f64- mv-c (f64- mv-c ,x))))
-  ;; Inline call/put exercise payoff without cross-module boxing.
+  ;; Inline call/put exercise payoff without cross-module boxing, preserving NaN instead of erasing it to 0.0.
   (defmacro pay-m (call x k)
-    `(let ((mp-d (if ,call (f64- ,x ,k) (f64- ,k ,x)))) (if (f64> mp-d 0.0) mp-d 0.0)))
+    `(let ((mp-d (if ,call (f64- ,x ,k) (f64- ,k ,x)))) (if (f64< mp-d 0.0) 0.0 (f64+ mp-d 0.0))))
   ;; Packs f64 literals into a read-only little-endian byte table at expansion time so constants load via 1-insn movsd.
   (defmacro pack-f64 (&rest ws)
     (let ((go (lambda (self xs acc)
@@ -444,22 +444,35 @@
              (nx (fxxor x (i64-vec-ref dirs gb))))
         (euro-loop dirs call anti s k m v half nx (fx+ idx 1) end (f64+ sum val) (f64+ sq (f64* val val))))))
 
+  ;; Wraps an exact expiry intrinsic payoff as a zero-stderr McResult, rejecting non-finite payoffs.
+  (def- intrinsic-res ((v f64) (paths i64)) -> (res/Result McResult str)
+    (if (fin-v v) (res/Ok (make-mcresult v 0.0 paths)) (res/Err "qmc: non-finite payoff")))
+
+  ;; True when every lane of v[i..n) is finite.
+  (def- fin-vec? ((v f64-vec) (i i64) (n i64)) -> bool
+    (or (fx>= i n) (and (fin-v (f64-vec-ref v i)) (fin-vec? v (fx+ i 1) n))))
+
   ;; European price by Sobol QMC with exact lognormal terminal sampling (T = 0 gives the intrinsic value).
   (def qmc-european ((kind bs/OptionKind) (s f64) (k f64) (tau f64) (r f64) (q f64) (sigma f64) (paths i64) (antithetic bool)) -> (res/Result McResult str)
     (let ((e (mc-error s k tau r q sigma paths)))
-      (if (fx> (len e) 0) (res/Err e)
-        (match (sb/sobol-directions 1)
-          ((res/Ok dirs)
-           (let* ((call (eq kind 'call))
-                  (m (f64* (f64- (f64- r q) (f64* 0.5 (f64* sigma sigma))) tau))
+      (cond
+        ((fx> (len e) 0) (res/Err e))
+        ((not (f64> tau 0.0)) (intrinsic-res (bs/intrinsic kind s k) paths))
+        (t (let* ((m (f64* (f64- (f64- r q) (f64* 0.5 (f64* sigma sigma))) tau))
                   (v (f64* sigma (f64sqrt tau)))
-                  (half (half-cell paths 0 1))
-                  (sums (run-slices paths
-                          (lambda ((a i64) (b i64)) -> (pair f64 f64)
-                            (euro-loop dirs call antithetic s k m v half
-                              (i64-vec-ref (sb/sobol-state-at dirs 1 a (i64-vec-make 1 0)) 0) a b 0.0 0.0)))))
-             (finish sums paths (mc-exp (f64- 0.0 (f64* r tau))))))
-          ((res/Err m) (res/Err m))))))
+                  (disc (mc-exp (f64- 0.0 (f64* r tau)))))
+             (if (not (and (fin-v m) (fin-v v) (fin-v disc)))
+               (res/Err "qmc: non-finite drift or discount factor")
+               (match (sb/sobol-directions 1)
+                 ((res/Ok dirs)
+                  (let* ((call (eq kind 'call))
+                         (half (half-cell paths 0 1))
+                         (sums (run-slices paths
+                                 (lambda ((a i64) (b i64)) -> (pair f64 f64)
+                                   (euro-loop dirs call antithetic s k m v half
+                                     (i64-vec-ref (sb/sobol-state-at dirs 1 a (i64-vec-make 1 0)) 0) a b 0.0 0.0)))))
+                    (finish sums paths disc)))
+                 ((res/Err m) (res/Err m)))))))))
 
   ;; ---------------------------------------------------------------------------------------------------------------
   ;; Brownian bridge (equally spaced dates t_j = j T / n)
@@ -614,20 +627,25 @@
       (cond
         ((fx> (len e) 0) (res/Err e))
         ((not (and (fx>= steps 1) (fx<= steps 21))) (res/Err "qmc-asian: steps must be in [1, 21]"))
-        (t (match (sb/sobol-directions steps)
-             ((res/Ok dirs)
-              (match (bridge-plan steps)
-                ((res/Ok plan)
-                 (let* ((dt (f64/ tau (f64 steps)))
-                        (dirst (transpose-dirs-i32 dirs (i32-vec-make (fx* 32 steps) 0) 0 0 steps))
-                        (boff (build-bridge-off (bridge-ints plan) (i64-vec-make (fx* 3 steps) 0) 0 steps))
-                        (cx (make-asianctx (eq kind 'call) antithetic (eq avg 'geometric) steps s k
-                              (f64* (f64- (f64- r q) (f64* 0.5 (f64* sigma sigma))) dt) (f64* sigma (f64sqrt dt))
-                              (half-cell paths 0 1) dirs dirst boff (bridge-reals plan))))
-                   (finish (run-slices paths (lambda ((a i64) (b i64)) -> (pair f64 f64) (asian-slice cx a b)))
-                     paths (mc-exp (f64- 0.0 (f64* r tau))))))
-                ((res/Err m) (res/Err m))))
-             ((res/Err m) (res/Err m)))))))
+        ((not (f64> tau 0.0)) (intrinsic-res (bs/intrinsic kind s k) paths))
+        (t (let* ((dt (f64/ tau (f64 steps)))
+                  (mdt (f64* (f64- (f64- r q) (f64* 0.5 (f64* sigma sigma))) dt))
+                  (vdt (f64* sigma (f64sqrt dt)))
+                  (disc (mc-exp (f64- 0.0 (f64* r tau)))))
+             (if (not (and (fin-v mdt) (fin-v vdt) (fin-v disc)))
+               (res/Err "qmc: non-finite drift or discount factor")
+               (match (sb/sobol-directions steps)
+                 ((res/Ok dirs)
+                  (match (bridge-plan steps)
+                    ((res/Ok plan)
+                     (let* ((dirst (transpose-dirs-i32 dirs (i32-vec-make (fx* 32 steps) 0) 0 0 steps))
+                            (boff (build-bridge-off (bridge-ints plan) (i64-vec-make (fx* 3 steps) 0) 0 steps))
+                            (cx (make-asianctx (eq kind 'call) antithetic (eq avg 'geometric) steps s k
+                                  mdt vdt (half-cell paths 0 1) dirs dirst boff (bridge-reals plan))))
+                       (finish (run-slices paths (lambda ((a i64) (b i64)) -> (pair f64 f64) (asian-slice cx a b)))
+                         paths disc)))
+                    ((res/Err m) (res/Err m))))
+                 ((res/Err m) (res/Err m)))))))))
 
   ;; ---------------------------------------------------------------------------------------------------------------
   ;; Basket: d-dimensional Sobol points, Cholesky-correlated terminal prices
@@ -757,13 +775,20 @@
         (let* ((d (len weights))
                (chol (chol-loop corr (f64-vec-make (fx* d d) 0.0) d 0 0))
                (csum (f64-vec-sum chol)))
-          (if (not (fin-v csum)) (res/Err "qmc-basket: correlation matrix is not positive semi-definite")
-            (match (sb/sobol-directions d)
-              ((res/Ok dirs)
-               (let* ((mv (fill-drifts (f64-vec-make (fx* 2 d) 0.0) vols divs r tau d 0))
-                      (dirst (transpose-dirs-i32 dirs (i32-vec-make (fx* 32 d) 0) 0 0 d))
-                      (cx (make-basketctx (eq kind 'call) antithetic d k chol (lanes mv 0 d) (lanes mv d d) spots weights
-                            (half-cell paths 0 1) dirs dirst)))
-                 (finish (run-slices paths (lambda ((a i64) (b i64)) -> (pair f64 f64) (basket-slice cx a b)))
-                   paths (mc-exp (f64- 0.0 (f64* r tau))))))
-              ((res/Err m) (res/Err m)))))))))
+          (cond
+            ((not (fin-v csum)) (res/Err "qmc-basket: correlation matrix is not positive semi-definite"))
+            ((not (f64> tau 0.0))
+             (let ((s0 (f64-vec-dot weights spots)))
+               (if (fin-v s0) (intrinsic-res (bs/intrinsic kind s0 k) paths) (res/Err "qmc: non-finite payoff"))))
+            (t (let* ((mv (fill-drifts (f64-vec-make (fx* 2 d) 0.0) vols divs r tau d 0))
+                      (disc (mc-exp (f64- 0.0 (f64* r tau)))))
+                 (if (not (and (fin-vec? mv 0 (fx* 2 d)) (fin-v disc)))
+                   (res/Err "qmc: non-finite drift or discount factor")
+                   (match (sb/sobol-directions d)
+                     ((res/Ok dirs)
+                      (let* ((dirst (transpose-dirs-i32 dirs (i32-vec-make (fx* 32 d) 0) 0 0 d))
+                             (cx (make-basketctx (eq kind 'call) antithetic d k chol (lanes mv 0 d) (lanes mv d d) spots weights
+                                   (half-cell paths 0 1) dirs dirst)))
+                        (finish (run-slices paths (lambda ((a i64) (b i64)) -> (pair f64 f64) (basket-slice cx a b)))
+                          paths disc)))
+                     ((res/Err m) (res/Err m))))))))))))
