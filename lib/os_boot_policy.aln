@@ -663,18 +663,27 @@
     (let ((sv (svc-of vs d)))
       (or (and (not (null sv)) (not (null (bc/servicespec-requires sv)))) (not (none-requires-p vs d)))))
 
-  ;; Transitive requires closure of seeds in AOSI1 services (pre-mount boot-driver closure, Section 9.3).
-  (def bpk-premount-closure ((p bc/InitPolicy) (seeds (list i64))) -> (list i64)
-    (closure-loop (bc/initpolicy-services p) seeds nil))
+  ;; Reverse-prepend i64 list rev onto tail in O(1) stack.
+  (def- rev-app-i ((rev (list i64)) (tail (list i64))) -> (list i64)
+    (if (null rev) tail (rev-app-i (cdr rev) (cons (car rev) tail))))
 
-  ;; Graph closure over AOSI1 requires edges.
-  (def- closure-loop ((vs (list bc/ServiceSpec)) (work (list i64)) (seen (list i64))) -> (list i64)
-    (cond
-      ((null work) seen)
-      ((mem-int-p (car work) seen) (closure-loop vs (cdr work) seen))
-      (t (let ((sv (svc-of vs (car work))))
-           (closure-loop vs (if (null sv) (cdr work) (append (bc/servicespec-requires sv) (cdr work)))
-                         (cons (car work) seen))))))
+  ;; Index AOSI1 ServiceSpec list by dom_id into a !map in O(V).
+  (def- build-spec-map ((vs (list bc/ServiceSpec)) (m (!map i64 bc/ServiceSpec))) -> (map i64 bc/ServiceSpec)
+    (if (null vs) m (build-spec-map (cdr vs) (put m (bc/servicespec-dom-id (car vs)) (car vs)))))
+
+  ;; Transitive requires closure of seeds in AOSI1 services in O(V + E) (pre-mount boot-driver closure, Section 9.3).
+  (def bpk-premount-closure ((p bc/InitPolicy) (seeds (list i64))) -> (list i64)
+    (if (null seeds) nil (closure-loop (build-spec-map (bc/initpolicy-services p) (map)) seeds (map) nil)))
+
+  ;; Graph closure over AOSI1 requires edges in O(V + E) using hash-map visited set.
+  (def- closure-loop ((smap (map i64 bc/ServiceSpec)) (work (list i64)) (seen (!map i64 bool))
+                      (out (list i64))) -> (list i64)
+    (if (null work) out
+      (let ((d (car work)) (rest (cdr work)))
+        (if (has seen d)
+            (closure-loop smap rest seen out)
+          (let ((nxt (if (has smap d) (rev-app-i (bc/servicespec-requires (get smap d)) rest) rest)))
+            (closure-loop smap nxt (put seen d t) (cons d out)))))))
 
   ;; Find AosnDom row for d, if any.
   (def- aosn-dom-of ((ds (list AosnDom)) (d i64)) -> (? AosnDom)

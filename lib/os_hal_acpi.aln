@@ -197,6 +197,45 @@
   (def- ranges-disjoint-p ((a1 i64) (b1 i64) (a2 i64) (b2 i64)) -> bool
     (or (fx<= b1 a2) (fx<= b2 a1)))
 
+  ;; True when 2-key entry a <= b lexicographically on (a[0], a[1]).
+  (def- ent-le-p ((a (vec i64)) (b (vec i64))) -> bool
+    (let ((a0 (at a 0)) (b0 (at b 0))) (or (fx< a0 b0) (and (fx= a0 b0) (fx<= (at a 1) (at b 1))))))
+
+  ;; Reverse-prepend rev onto tail in O(1) stack.
+  (def- rev-app-ents ((rev (list (vec i64))) (tail (list (vec i64)))) -> (list (vec i64))
+    (if (null rev) tail (rev-app-ents (cdr rev) (cons (car rev) tail))))
+
+  ;; Merge two ascending entry lists in O(1) stack.
+  (def- merge-ents ((a (list (vec i64))) (b (list (vec i64))) (acc (list (vec i64)))) -> (list (vec i64))
+    (cond ((null a) (rev-app-ents acc b))
+          ((null b) (rev-app-ents acc a))
+          ((ent-le-p (car a) (car b)) (merge-ents (cdr a) b (cons (car a) acc)))
+          (t (merge-ents a (cdr b) (cons (car b) acc)))))
+
+  ;; Pairwise-merge one bottom-up pass of sorted runs in O(1) stack.
+  (def- merge-runs-pass ((runs (list (list (vec i64)))) (acc (list (list (vec i64))))) -> (list (list (vec i64)))
+    (cond ((null runs) acc)
+          ((null (cdr runs)) (cons (car runs) acc))
+          (t (merge-runs-pass (cdr (cdr runs)) (cons (merge-ents (car runs) (car (cdr runs)) nil) acc)))))
+
+  ;; Bottom-up iterative merge sort over singleton runs in O(N log N) time and O(1) stack.
+  (def- sort-runs ((runs (list (list (vec i64))))) -> (list (vec i64))
+    (cond ((null runs) nil)
+          ((null (cdr runs)) (car runs))
+          (t (sort-runs (merge-runs-pass runs nil)))))
+
+  ;; True when sorted half-open intervals (key, lo, hi) contain any overlapping pair with equal key.
+  (def- runs-overlap-lt-p ((xs (list (vec i64))) (pk i64) (pe i64)) -> bool
+    (if (null xs) nil
+      (let* ((e (car xs)) (k (at e 0)) (lo (at e 1)) (hi (at e 2)))
+        (if (and (fx= k pk) (fx< lo pe)) t (runs-overlap-lt-p (cdr xs) k hi)))))
+
+  ;; True when sorted closed intervals (key, lo, hi) contain any overlapping pair with equal key.
+  (def- runs-overlap-le-p ((xs (list (vec i64))) (pk i64) (pe i64)) -> bool
+    (if (null xs) nil
+      (let* ((e (car xs)) (k (at e 0)) (lo (at e 1)) (hi (at e 2)))
+        (if (and (fx= k pk) (fx<= lo pe)) t (runs-overlap-le-p (cdr xs) k hi)))))
+
   ;; True when [base, base + size) in space-id lies completely inside at least one permitted aperture.
   (def- range-in-apertures-p ((space-id i64) (base i64) (size i64) (aps (vec AcpiAperture)) (i i64)) -> bool
     (if (or (fx< base 0) (fx<= size 0) (fx>= i (len aps)))
@@ -376,20 +415,17 @@
        (let ((tlen (acpisdtheader-length h)))
          (if (not (fx= (fxand (fx- tlen 36) 7) 0))
            (res/Err "ERR_CORRUPT: acpi: XSDT payload not multiple of 8 bytes")
-           (match (parse-xsdt-entries buf 36 tlen nil 0)
+           (match (parse-xsdt-entries buf 36 tlen nil 0 (map))
              ((res/Err e) (res/Err e))
              ((res/Ok es) (res/Ok (make-acpixsdt h es)))))))))
-
-  ;; True when an i64 list contains target.
-  (def- i64-list-has-p ((xs (list i64)) (target i64)) -> bool
-    (cond ((null xs) nil) ((fx= (car xs) target) t) (t (i64-list-has-p (cdr xs) target))))
 
   ;; Fill a pre-allocated !vec of i64 backwards from a reversed list.
   (def- fill-i64-vec ((v (!vec i64)) (xs (list i64)) (i i64)) -> (vec i64)
     (if (null xs) v (fill-i64-vec (put v i (car xs)) (cdr xs) (fx- i 1))))
 
-  ;; Loop reading 64-bit physical pointers from XSDT in O(N), rejecting duplicates.
-  (def- parse-xsdt-entries ((buf str) (pos i64) (end i64) (acc (list i64)) (cnt i64)) -> (res/Result (vec i64) str)
+  ;; Loop reading 64-bit physical pointers from XSDT in O(N), rejecting duplicates via hash map.
+  (def- parse-xsdt-entries ((buf str) (pos i64) (end i64) (acc (list i64)) (cnt i64) (seen (!map i64 bool)))
+        -> (res/Result (vec i64) str)
     (if (fx>= pos end)
       (res/Ok (if (null acc) (vec) (fill-i64-vec (vec-make cnt 0) acc (fx- cnt 1))))
       (let ((addr (read-u64-le-raw buf pos)))
@@ -397,9 +433,9 @@
           ((fx< addr 0) (res/Err "ERR_CORRUPT: acpi: u64 overflows 60-bit fixnum"))
           ((or (fx= addr 0) (fx> addr (MAX-PHYS)))
            (res/Err "ERR_CORRUPT: acpi: XSDT entry address out of range"))
-          ((i64-list-has-p acc addr)
+          ((has seen addr)
            (res/Err "ERR_CORRUPT: acpi: duplicate XSDT entry"))
-          (t (parse-xsdt-entries buf (fx+ pos 8) end (cons addr acc) (fx+ cnt 1)))))))
+          (t (parse-xsdt-entries buf (fx+ pos 8) end (cons addr acc) (fx+ cnt 1) (put seen addr t)))))))
 
   ;; Minimum valid substructure length for a MADT entry type.
   (def- madt-min-len ((kind i64)) -> i64
@@ -519,13 +555,28 @@
   ;; 6. MCFG parser & aperture/overlap validation
   ;; ---------------------------------------------------------------------------
 
-  ;; Verify no two MCFG entries overlap in physical address or (segment, bus) range.
-  (def- mcfg-check-conflicts ((es (vec AcpiMcfgEntry)) (i i64)) -> (res/Result bool str)
-    (cond
-      ((fx>= i (len es)) (res/Ok t))
-      ((mcfg-conflicts-p (at es i) es (fx+ i 1))
-       (res/Err "ERR_CORRUPT: acpi: overlapping or duplicate MCFG entry"))
-      (t (mcfg-check-conflicts es (fx+ i 1)))))
+  ;; Build singleton physical and (segment, bus) runs for O(N log N) MCFG conflict detection.
+  (def- mcfg-collect-runs ((es (vec AcpiMcfgEntry)) (i i64)
+                           (pr (list (list (vec i64)))) (br (list (list (vec i64)))))
+        -> (pair (list (list (vec i64))) (list (list (vec i64))))
+    (if (fx>= i (len es))
+      (cons pr br)
+      (let* ((e (at es i))
+             (eb (acpimcfgentry-eff-base e))
+             (ee (fx+ eb (acpimcfgentry-eff-size e))))
+        (mcfg-collect-runs es (fx+ i 1)
+          (cons (list (vec 0 eb ee)) pr)
+          (cons (list (vec (acpimcfgentry-segment e) (acpimcfgentry-start-bus e) (acpimcfgentry-end-bus e))) br)))))
+
+  ;; Verify no two MCFG entries overlap in physical address or (segment, bus) range in O(N log N).
+  (def- mcfg-check-conflicts ((es (vec AcpiMcfgEntry))) -> (res/Result bool str)
+    (if (fx<= (len es) 1)
+      (res/Ok t)
+      (let ((runs (mcfg-collect-runs es 0 nil nil)))
+        (if (or (runs-overlap-lt-p (sort-runs (car runs)) -1 0)
+                (runs-overlap-le-p (sort-runs (cdr runs)) -1 -1))
+          (res/Err "ERR_CORRUPT: acpi: overlapping or duplicate MCFG entry")
+          (res/Ok t)))))
 
   ;; Parse and validate an MCFG table with resolved effective physical ECAM ranges.
   (def acpi-parse-mcfg ((buf str)) -> (res/Result AcpiMcfg str)
@@ -538,11 +589,9 @@
            (match (parse-mcfg-entries buf 44 tlen nil 0)
              ((res/Err e) (res/Err e))
              ((res/Ok es)
-              (if (fx<= (len es) 1)
-                (res/Ok (make-acpimcfg h es))
-                (match (mcfg-check-conflicts es 0)
-                  ((res/Err e) (res/Err e))
-                  ((res/Ok _ok) (res/Ok (make-acpimcfg h es))))))))))))
+              (match (mcfg-check-conflicts es)
+                ((res/Err e) (res/Err e))
+                ((res/Ok _ok) (res/Ok (make-acpimcfg h es)))))))))))
 
   ;; Loop parsing 16-byte MCFG allocation entries.
   (def- parse-mcfg-entries ((buf str) (pos i64) (end i64) (acc (list AcpiMcfgEntry)) (cnt i64))
@@ -571,40 +620,14 @@
   (def- fill-mcfg-vec ((v (!vec AcpiMcfgEntry)) (xs (list AcpiMcfgEntry)) (i i64)) -> (vec AcpiMcfgEntry)
     (if (null xs) v (fill-mcfg-vec (put v i (car xs)) (cdr xs) (fx- i 1))))
 
-  ;; True when validated MCFG entry e (physical range [eb1, ee1), read once by the caller) conflicts in physical range
-  ;; or (segment, bus) range with validated prefix es[0..j].
-  (def- mcfg-conflicts-prefix-p ((e AcpiMcfgEntry) (eb1 i64) (ee1 i64) (es (vec AcpiMcfgEntry)) (j i64)) -> bool
-    (if (fx< j 0)
-      nil
-      (let* ((o (at es j)) (eb2 (acpimcfgentry-eff-base o)))
-        (if (or (not (ranges-disjoint-p eb1 ee1 eb2 (fx+ eb2 (acpimcfgentry-eff-size o))))
-                (and (fx= (acpimcfgentry-segment e) (acpimcfgentry-segment o))
-                     (fx<= (acpimcfgentry-start-bus e) (acpimcfgentry-end-bus o))
-                     (fx<= (acpimcfgentry-start-bus o) (acpimcfgentry-end-bus e))))
-          t
-          (mcfg-conflicts-prefix-p e eb1 ee1 es (fx- j 1))))))
-
-  ;; True when MCFG entry e conflicts in physical range or (segment, bus) range with es[j..).
-  (def- mcfg-conflicts-p ((e AcpiMcfgEntry) (es (vec AcpiMcfgEntry)) (j i64)) -> bool
-    (if (fx>= j (len es))
-      nil
-      (let* ((o (at es j))
-             (eb1 (acpimcfgentry-eff-base e)) (ee1 (fx+ eb1 (acpimcfgentry-eff-size e)))
-             (eb2 (acpimcfgentry-eff-base o)) (ee2 (fx+ eb2 (acpimcfgentry-eff-size o)))
-             (phys-ov (not (ranges-disjoint-p eb1 ee1 eb2 ee2)))
-             (bus-ov (and (fx= (acpimcfgentry-segment e) (acpimcfgentry-segment o))
-                          (fx<= (acpimcfgentry-start-bus e) (acpimcfgentry-end-bus o))
-                          (fx<= (acpimcfgentry-start-bus o) (acpimcfgentry-end-bus e)))))
-        (if (or phys-ov bus-ov) t (mcfg-conflicts-p e es (fx+ j 1))))))
-
-  ;; Validate that all MCFG effective ranges lie in permitted MMIO apertures with no overlaps or duplicates.
+  ;; Validate that all MCFG effective ranges lie in permitted MMIO apertures with no overlaps or duplicates in O(N log N).
   (def acpi-mcfg-check-apertures ((mcfg AcpiMcfg) (apertures (vec AcpiAperture))) -> (res/Result bool str)
     (mcfg-ap-loop (acpimcfg-entries mcfg) apertures 0))
 
-  ;; Loop checking MCFG entry 52-bit/bus bounds, apertures, and conflicts against validated prefix es[0..i).
+  ;; Loop checking MCFG entry 52-bit/bus bounds and apertures, followed by O(N log N) conflict sweep.
   (def- mcfg-ap-loop ((es (vec AcpiMcfgEntry)) (aps (vec AcpiAperture)) (i i64)) -> (res/Result bool str)
     (if (fx>= i (len es))
-      (res/Ok t)
+      (mcfg-check-conflicts es)
       (let* ((e (at es i))
              (eb (acpimcfgentry-eff-base e)) (esize (acpimcfgentry-eff-size e))
              (sb (acpimcfgentry-start-bus e)) (ebus (acpimcfgentry-end-bus e)))
@@ -614,8 +637,6 @@
            (res/Err "ERR_CORRUPT: acpi: MCFG effective range or bus range invalid"))
           ((not (range-in-apertures-p 0 eb esize aps 0))
            (res/Err "ERR_ARG: acpi: MCFG effective range outside permitted apertures"))
-          ((and (fx> i 0) (mcfg-conflicts-prefix-p e eb (fx+ eb esize) es (fx- i 1)))
-           (res/Err "ERR_CORRUPT: acpi: overlapping or duplicate MCFG entry"))
           (t (mcfg-ap-loop es aps (fx+ i 1)))))))
 
   ;; ---------------------------------------------------------------------------
@@ -661,26 +682,6 @@
                  (parse-dmar-scopes buf (fx+ pos slen) end min-kind max-kind
                    (cons (make-acpidmarscope kind eid sbus path) acc) (fx+ cnt 1)))))))))))
 
-  ;; Check prior DRHDs in one pass: 1 = overlapping register window, 2 = prior include-all for seg, 0 = ok.
-  (def- drhd-check-prior ((drhds (list AcpiDmarDrhd)) (seg i64) (lo i64) (hi i64) (inc-all bool)) -> i64
-    (if (null drhds)
-      (if inc-all 2 0)
-      (let* ((d (car drhds)) (b (acpidmardrhd-reg-base d)))
-        (if (and (fx< lo (fx+ b (acpidmardrhd-reg-size d))) (fx< b hi))
-          1
-          (drhd-check-prior (cdr drhds) seg lo hi
-            (or inc-all (and (fx= (acpidmardrhd-segment d) seg)
-                             (not (fx= (fxand (acpidmardrhd-flags d) 1) 0)))))))))
-
-  ;; True when [base, lim] overlaps any existing RMRR range.
-  (def- rmrr-overlaps-p ((rmrrs (list AcpiDmarRmrr)) (base i64) (lim i64)) -> bool
-    (if (null rmrrs)
-      nil
-      (let ((o (car rmrrs)))
-        (if (and (fx<= base (acpidmarrmrr-limit o)) (fx<= (acpidmarrmrr-base o) lim))
-          t
-          (rmrr-overlaps-p (cdr rmrrs) base lim)))))
-
   ;; Fill a pre-allocated !vec of AcpiDmarDrhd backwards from a reversed list.
   (def- fill-drhd-vec ((v (!vec AcpiDmarDrhd)) (xs (list AcpiDmarDrhd)) (i i64)) -> (vec AcpiDmarDrhd)
     (if (null xs) v (fill-drhd-vec (put v i (car xs)) (cdr xs) (fx- i 1))))
@@ -695,16 +696,24 @@
       ((fx= rtype 0) 16) ((fx= rtype 1) 24) ((fx= rtype 2) 8)
       ((fx= rtype 3) 20) ((fx= rtype 4) 9) ((fx= rtype 5) 8) (t 4)))
 
-  ;; Loop parsing DMAR remapping structures in O(N).
+  ;; Loop parsing DMAR remapping structures in O(N), then O(N log N) sorted DRHD/RMRR overlap sweeps.
   (def- parse-dmar-loop ((buf str) (pos i64) (end i64) (drhds (list AcpiDmarDrhd)) (nd i64)
                          (rmrrs (list AcpiDmarRmrr)) (nr i64)
+                         (inc-all (!map i64 bool))
+                         (drhd-runs (list (list (vec i64)))) (rmrr-runs (list (list (vec i64))))
                          (other i64) (h AcpiSdtHeader) (haw i64) (dflags i64))
         -> (res/Result AcpiDmar str)
     (cond
       ((fx= pos end)
-       (let ((dv (if (null drhds) (vec) (fill-drhd-vec (vec-make nd (car drhds)) (cdr drhds) (fx- nd 2))))
-             (rv (if (null rmrrs) (vec) (fill-rmrr-vec (vec-make nr (car rmrrs)) (cdr rmrrs) (fx- nr 2)))))
-         (res/Ok (make-acpidmar h haw dflags dv rv other))))
+       (cond
+         ((runs-overlap-lt-p (sort-runs drhd-runs) -1 0)
+          (res/Err "ERR_CORRUPT: acpi: duplicate or overlapping DMAR DRHD register range"))
+         ((runs-overlap-lt-p (sort-runs rmrr-runs) -1 0)
+          (res/Err "ERR_CORRUPT: acpi: overlapping DMAR RMRR ranges"))
+         (t
+          (let ((dv (if (null drhds) (vec) (fill-drhd-vec (vec-make nd (car drhds)) (cdr drhds) (fx- nd 2))))
+                (rv (if (null rmrrs) (vec) (fill-rmrr-vec (vec-make nr (car rmrrs)) (cdr rmrrs) (fx- nr 2)))))
+            (res/Ok (make-acpidmar h haw dflags dv rv other))))))
       ((fx> 4 (fx- end pos)) (res/Err "ERR_CORRUPT: acpi: truncated DMAR remapping header"))
       (t
        (let ((rtype (read-u16-le buf pos)) (rlen (read-u16-le buf (fx+ pos 2))))
@@ -720,21 +729,23 @@
                 (let* ((fl (byte buf (fx+ pos 4))) (sz-pow (byte buf (fx+ pos 5)))
                        (seg (read-u16-le buf (fx+ pos 6)))
                        (rsz (if (fx<= sz-pow 12) (fxshl 4096 sz-pow) 0)))
-                  (if (or (fx> sz-pow 12) (fx<= rbase 0) (not (fx= (fxand rbase (fx- rsz 1)) 0))
-                          (fx> rbase (fx- (fx+ (MAX-PHYS) 1) rsz)))
-                    (res/Err "ERR_CORRUPT: acpi: invalid DMAR DRHD register base or size")
-                    (let ((chk (drhd-check-prior drhds seg rbase (fx+ rbase rsz) nil)))
-                      (cond
-                        ((fx= chk 1) (res/Err "ERR_CORRUPT: acpi: duplicate or overlapping DMAR DRHD register range"))
-                        ((fx= chk 2) (res/Err "ERR_CORRUPT: acpi: DRHD after include-all DRHD for segment"))
-                        (t
-                         (match (parse-dmar-scopes buf (fx+ pos 16) (fx+ pos rlen)
-                                  (if (fx= (fxand fl 1) 0) 1 3) 5 nil 0)
-                           ((res/Err e) (res/Err e))
-                           ((res/Ok scopes)
-                            (parse-dmar-loop buf (fx+ pos rlen) end
-                              (cons (make-acpidmardrhd fl seg rbase rsz scopes) drhds) (fx+ nd 1)
-                              rmrrs nr other h haw dflags)))))))))))
+                  (cond
+                    ((or (fx> sz-pow 12) (fx<= rbase 0) (not (fx= (fxand rbase (fx- rsz 1)) 0))
+                         (fx> rbase (fx- (fx+ (MAX-PHYS) 1) rsz)))
+                     (res/Err "ERR_CORRUPT: acpi: invalid DMAR DRHD register base or size"))
+                    ((has inc-all seg)
+                     (res/Err "ERR_CORRUPT: acpi: DRHD after include-all DRHD for segment"))
+                    (t
+                     (match (parse-dmar-scopes buf (fx+ pos 16) (fx+ pos rlen)
+                              (if (fx= (fxand fl 1) 0) 1 3) 5 nil 0)
+                       ((res/Err e) (res/Err e))
+                       ((res/Ok scopes)
+                        (let (((ia2 (!map i64 bool))
+                               (if (not (fx= (fxand fl 1) 0)) (put inc-all seg t) inc-all)))
+                          (parse-dmar-loop buf (fx+ pos rlen) end
+                            (cons (make-acpidmardrhd fl seg rbase rsz scopes) drhds) (fx+ nd 1)
+                            rmrrs nr ia2 (cons (list (vec 0 rbase (fx+ rbase rsz))) drhd-runs) rmrr-runs
+                            other h haw dflags))))))))))
            ((fx= rtype 1)
             (let ((base (read-u64-le-raw buf (fx+ pos 8))) (lim (read-u64-le-raw buf (fx+ pos 16))))
               (cond
@@ -744,8 +755,6 @@
                  (res/Err "ERR_CORRUPT: acpi: invalid DMAR RMRR range"))
                 ((or (not (fx= (fxand base 4095) 0)) (not (fx= (fxand (fx+ lim 1) 4095) 0)))
                  (res/Err "ERR_CORRUPT: acpi: DMAR RMRR range not 4 KiB aligned"))
-                ((rmrr-overlaps-p rmrrs base lim)
-                 (res/Err "ERR_CORRUPT: acpi: overlapping DMAR RMRR ranges"))
                 (t
                  (match (parse-dmar-scopes buf (fx+ pos 24) (fx+ pos rlen) 1 2 nil 0)
                    ((res/Err e) (res/Err e))
@@ -754,13 +763,16 @@
                       (res/Err "ERR_CORRUPT: acpi: DMAR RMRR requires at least one device scope")
                       (parse-dmar-loop buf (fx+ pos rlen) end drhds nd
                         (cons (make-acpidmarrmrr (read-u16-le buf (fx+ pos 6)) base lim scopes) rmrrs) (fx+ nr 1)
+                        inc-all drhd-runs (cons (list (vec 0 base (fx+ lim 1))) rmrr-runs)
                         other h haw dflags))))))))
            ((or (fx= rtype 2) (fx= rtype 5))
             (match (parse-dmar-scopes buf (fx+ pos 8) (fx+ pos rlen) 1 5 nil 0)
               ((res/Err e) (res/Err e))
               ((res/Ok _scopes)
-               (parse-dmar-loop buf (fx+ pos rlen) end drhds nd rmrrs nr (fx+ other 1) h haw dflags))))
-           (t (parse-dmar-loop buf (fx+ pos rlen) end drhds nd rmrrs nr (fx+ other 1) h haw dflags)))))))
+               (parse-dmar-loop buf (fx+ pos rlen) end drhds nd rmrrs nr inc-all drhd-runs rmrr-runs
+                 (fx+ other 1) h haw dflags))))
+           (t (parse-dmar-loop buf (fx+ pos rlen) end drhds nd rmrrs nr inc-all drhd-runs rmrr-runs
+                (fx+ other 1) h haw dflags)))))))
 
   ;; Parse and validate a DMAR table (DRHD, RMRR and other remapping structures with scopes).
   (def acpi-parse-dmar ((buf str)) -> (res/Result AcpiDmar str)
@@ -770,7 +782,7 @@
        (let ((haw (fx+ (byte buf 36) 1)) (flags (byte buf 37)))
          (if (fx> haw 64)
            (res/Err "ERR_CORRUPT: acpi: DMAR host address width exceeds 64")
-           (parse-dmar-loop buf 48 (acpisdtheader-length h) nil 0 nil 0 0 h haw flags))))))
+           (parse-dmar-loop buf 48 (acpisdtheader-length h) nil 0 nil 0 (map) nil nil 0 h haw flags))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 8. FADT, HPET & SPCR parsers
