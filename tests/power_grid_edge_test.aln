@@ -146,10 +146,18 @@
       ((r/Err _) nil)
       ((r/Ok x) (and (fx= (len x) n) (f64= (f64-vec-ref x 0) 0.5) (f64= (f64-vec-ref x 511) 0.5))))))
 
+;; Verifies power_core/amd-order-bits rejects negative/oversized dims, short buffers, and masks forged bits >= n.
+(def- amd-order-bits-guards? () -> bool
+  (and (fx= (len (c/amd-order-bits (i64-vec-make 0 0) -1 1)) 0)
+       (fx= (len (c/amd-order-bits (i64-vec-make 1 0) 4 1)) 0)
+       (fx= (len (c/amd-order-bits (i64-vec-make 8 0) 1073741824 2)) 0)
+       (let ((ord (c/amd-order-bits (i64-vec-set (i64-vec-make 8 0) 0 1024) 4 1)))
+         (fx= (len ord) 4))))
+
 ;; Runs the fixed corpus under either the default collector sizing or a 64 KiB starting heap.
 (def main () -> str
-  (if (not (dense-solve-o1-stack?))
-    (error "power_core dense-solve Wasm32 O(1)-stack check failed")
+  (if (or (not (dense-solve-o1-stack?)) (not (amd-order-bits-guards?)))
+    (error "power_core dense-solve or amd-order-bits guard check failed")
     (match (c/power-limits 9 1 1 1 8)
       ((r/Err why) (error why))
       ((r/Ok small)

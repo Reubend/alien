@@ -386,6 +386,24 @@
                            (f64< (f64- (f64-vec-ref x 1) 3.0) 1.0e-12)
                            (f64> (f64- (f64-vec-ref x 1) 3.0) -1.0e-12))))))))))
 
+;; Verifies sparse_amd -valid helpers and sparse-chol-build-snlen fail closed on forged/unsymmetric CSRs and bad bounds.
+(def- check-amd-valid-guards () -> bool
+  (let* ((forged (sp/make-csrmatrix 5 5 (i32-vec-make 0 0) (i32-vec-make 0 0) (f64-vec-make 0 0.0)))
+         (unsym (sp/make-csrmatrix 2 2 (i32-vec-from-list (list 0 2 2)) (i32-vec-from-list (list 0 1))
+                  (f64-vec-from-list (list 1.0 2.0))))
+         (p2 (i32-vec-from-list (list 1 0)))
+         (lim (amd/sparse-direct-default-limits)))
+    (and (fx= (i32-vec-len (amd/sparse-chol-build-snlen (i32-vec-make 0 0) (i32-vec-make 0 0) -5)) 0)
+         (fx= (i32-vec-len (amd/sparse-chol-build-snlen (i32-vec-make 1 0) (i32-vec-make 1 0) 5)) 0)
+         (r/err-p (amd/sparse-is-sym-nz-valid-p forged))
+         (r/err-p (amd/sparse-is-symmetric-valid-p forged))
+         (r/err-p (amd/sparse-amd-sym-valid forged))
+         (r/err-p (amd/sparse-amd-sym-valid unsym))
+         (r/err-p (amd/sparse-chol-symbolic-valid forged lim))
+         (r/err-p (amd/sparse-chol-symbolic-valid unsym lim))
+         (fx= (sp/csrmatrix-nrows (amd/sparse-permute-sym-valid forged p2 p2)) 5)
+         (fx= (sp/csrmatrix-nrows (amd/sparse-permute-sym-valid unsym p2 p2)) 2))))
+
 ;; Entry point: runs wide-int sweep, fill-bomb pre-alloc rejections, crafted suite, duplicate-row factors, and
 ;; 52,000 fuzz trials.
 (def main () -> str
@@ -400,4 +418,5 @@
       ((not (check-dup-rows)) "SPARSE_DIRECT_EDGE_FAIL dup-rows")
       ((not (check-subnormal-chol-diag)) "SPARSE_DIRECT_EDGE_FAIL subnormal-chol-diag")
       ((not (check-subnormal-lu)) "SPARSE_DIRECT_EDGE_FAIL subnormal-lu")
+      ((not (check-amd-valid-guards)) "SPARSE_DIRECT_EDGE_FAIL amd-valid-guards")
       (t (fuzz-loop 52000 13379)))))

@@ -196,7 +196,7 @@
           (f64+ b (f64+ (f64* wa (f64- a b)) (f64* wc (f64- c b)))))
         (f64+ b (f64* (f64- a b) (f64/ v (f64- v u)))))))
 
-  ;; Chooses b as the bracket endpoint with smaller residual; c and d remember the previous b values.
+  ;; Self-tail-recursive Brent root finder (O(1) Wasm32 stack); b holds the smaller-residual endpoint.
   (def- brent ((event EventFn) (step rad/RadauStep) (a f64) (fa f64) (b f64) (fb f64) (c f64) (fc f64) (d f64)
                (bisect bool) (tol f64) (iteration i64)) -> (r/Result f64 str)
     (let* ((width (absf (f64- b a))) (eps (maxf tol (f64* 4.440892098500626e-16 (absf b))))
@@ -215,10 +215,14 @@
                 (let ((fq (event q y)))
                   (cond ((not (fin? fq)) (r/Err "dae: nonfinite event callback"))
                     ((f64= fq 0.0) (r/Ok q))
-                    ((crosses? fa fq) (brent-order event step a fa q fq b fb c reset tol (fx+ iteration 1)))
-                    (t (brent-order event step q fq b fb b fb c reset tol (fx+ iteration 1))))))))))))
+                    (t (let* ((left? (crosses? fa fq))
+                              (a1 (if left? a q)) (fa1 (if left? fa fq))
+                              (b1 (if left? q b)) (fb1 (if left? fq fb))
+                              (swap? (f64< (absf fa1) (absf fb1))))
+                         (brent event step (if swap? b1 a1) (if swap? fb1 fa1)
+                           (if swap? a1 b1) (if swap? fa1 fb1) b fb c reset tol (fx+ iteration 1)))))))))))))
 
-  ;; Reorders the endpoints after updating the bracket, retaining the remembered interpolation history.
+  ;; Reorders initial bracket endpoints before entering the self-tail Brent loop.
   (def- brent-order ((event EventFn) (step rad/RadauStep) (a f64) (fa f64) (b f64) (fb f64) (c f64) (fc f64) (d f64)
                      (bisect bool) (tol f64) (iter i64)) -> (r/Result f64 str)
     (if (f64< (absf fa) (absf fb)) (brent event step b fb a fa c fc d bisect tol iter)

@@ -1,5 +1,6 @@
 ;;; Deterministic malformed inputs and resource-gate checks for public geom3d APIs.
 (import geom3d_core :as g)
+(import geom3d_orient :as go)
 (import geom3d_cube :as cube)
 (import geom3d_hull :as h)
 (import geom3d_mesh :as m)
@@ -183,11 +184,29 @@
          (mc31 (r/ok-p (s/geom3d-marching-cubes d31 lo hi 7 7 7 (fixtures-lim f)))))
     (and ok31 err32 mc31)))
 
+;; Verify geom3d_core and geom3d_orient low-level helpers reject OOB, negative-index aliasing, and malformed buffers.
+(def- core-orient-guards () -> bool
+  (let* ((p3 (f64-vec-from-list (list 1.0 2.0 3.0)))
+         (oob-pt (g/point-at p3 5))
+         (neg-pt (g/point-at p3 -1))
+         (p-unch (g/put-point (f64-vec-scale p3 1.0) -1 (g/make-point3 9.0 9.0 9.0)))
+         (f-unch (g/put-tri (i32-vec-from-list (list 0 1 2)) 2 7 8 9))
+         (p9 (f64-vec-make 9 1.0)))
+    (and (f64= (g/point3-x oob-pt) 0.0)
+         (f64= (g/point3-x neg-pt) 0.0)
+         (f64= (f64-vec-ref p-unch 0) 1.0)
+         (fx= (i32-vec-ref f-unch 0) 0)
+         (f64= (go/signed-volume (f64-vec-make 1 1.0) (i32-vec-make 0 0)) 0.0)
+         (f64= (go/signed-volume p9 (i32-vec-make 2 0)) 0.0)
+         (f64= (go/signed-volume p9 (i32-vec-make 3 99)) 0.0)
+         (f64= (go/surface-area p9 (i32-vec-make 2 0)) 0.0)
+         (f64= (go/surface-area p9 (i32-vec-make 3 99)) 0.0))))
+
 ;; Compiled test entry, not a shell script.
 (def main () -> str
   (let ((f (fixtures)))
     (if (and (sentinels (list 1152921504606846976 4611686018427387904 -9223372036854775808) f)
              (zero-area f) (bs-tiny-underflow f) (mc-scale-and-workcap f) (mesh-stack-safety)
-             (sdf-stack-safety f) (fuzz 51200 799983 f))
+             (sdf-stack-safety f) (core-orient-guards) (fuzz 51200 799983 f))
       "geom3d: 51,200 malformed inputs, zero raises ALL_TESTS_PASSED"
       (error "geom3d incomplete edge run"))))
