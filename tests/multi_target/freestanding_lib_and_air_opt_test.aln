@@ -1437,7 +1437,7 @@
       (progn (print-err (cat "[FAIL] AWFY R11 soundness: r1=" (str (at r1 0)) " e1=" (at r1 2) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1))) 1))))
 
 ;; AWFY R12 soundness suite: R12-1 (nested boxed-fixnum `val` `l.select` tree unboxing with negative/INT32 constants)
-;; and R12-2 (`nil`/truthy-only `val` merge-param unboxing — verifying `0` is truthy != `nil` in Alien Lisp!).
+;; and R12-2 (`nil`/truthy-only `val` merge-param unboxing: verifying `0` is truthy != `nil` in Alien Lisp!).
 (def run-awfy-r12-soundness-tests (work) -> i64 (!io !fs-ro !fs !exec)
   (let* ((f-aln (cat work "/awfy_r12_snd.aln")) (f-o1 (cat work "/awfy_r12_snd_o1")) (f-o2 (cat work "/awfy_r12_snd_o2"))
          (src (cat

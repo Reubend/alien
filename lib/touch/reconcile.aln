@@ -236,17 +236,18 @@
   ;; Single-pass O(1)-stack validate-layout + dry-run-reset-fits on an already-admitted single-root tree using one
   ;; generation-stamped 517-word !i64-vec: [0..511]=HT, 512=dup-gen, 513=err, 514=gen, 515=cost, 516=slow-flag.
   (def- validate-dryrun-loop ((xs (list lay/LayoutNode)) (depth i64) (is-child bool)
-                              (stk (list (pair i64 (list lay/LayoutNode)))) (cost i64) (ht !i64-vec)) -> !i64-vec
+                              (stk (list (pair i64 (list lay/LayoutNode)))) (cost i64) (ht !i64-vec) (rem i64)) -> !i64-vec
     (cond
       ((null xs)
        (if (null stk) (i64-vec-set ht 515 cost)
-         (validate-dryrun-loop (cdr (car stk)) (car (car stk)) t (cdr stk) cost ht)))
+         (validate-dryrun-loop (cdr (car stk)) (car (car stk)) t (cdr stk) cost ht rem)))
+      ((<= rem 0) (i64-vec-set ht 513 (p/AM-ERR-OOM)))
       ((> depth (p/AM-MAX-TREE-DEPTH)) (i64-vec-set ht 513 (p/AM-ERR-INVALID)))
       (t
-       (let* ((ln (car xs)) (rest (cdr xs)) (kids (lay/layoutnode-children ln)))
+       (let* ((ln (car xs)) (rest (cdr xs)) (kids (lay/layoutnode-children ln)) (r1 (fx- rem 1)))
          (if (and is-child (null kids))
            (let ((c1 (dr/validate-dryrun-leaf-cost ln cost)))
-             (if (= c1 -2) (i64-vec-set ht 516 1) (validate-dryrun-loop rest depth t stk c1 ht)))
+             (if (= c1 -2) (i64-vec-set ht 516 1) (validate-dryrun-loop rest depth t stk c1 ht r1)))
            (let* ((vn (lay/layoutnode-vnode ln)) (kind (ui/vnode-kind vn)))
              (if (or (= kind (p/AM-VIEW-TEXT-FIELD)) (= kind (p/AM-VIEW-LAZY-LIST)))
                (i64-vec-set ht 516 1)
@@ -269,15 +270,15 @@
                              (if (or (< c4 0) (< (lay/scrollviewinfo-restore-scroll-y-q4 si) 0)) -1 (fx+ c4 17825793)))))
                       (c6 (if (dr/cost-fits-fast? c5) c5 -1)))
                  (if (null kids)
-                   (validate-dryrun-loop rest depth t stk c6 ht)
+                   (validate-dryrun-loop rest depth t stk c6 ht r1)
                    (let ((stk1 (if (null rest) stk (cons (cons depth rest) stk)))
                          (ndep (fx+ depth 1)))
                      (cond
-                       ((null (cdr kids)) (validate-dryrun-loop kids ndep t stk1 c6 ht))
+                       ((null (cdr kids)) (validate-dryrun-loop kids ndep t stk1 c6 ht r1))
                        ((not (list-longer-than? kids 8))
                         (match (check-sibling-keys-small kids nil)
                           ((res/Err e) (i64-vec-set ht 513 e))
-                          ((res/Ok _) (validate-dryrun-loop kids ndep t stk1 c6 ht))))
+                          ((res/Ok _) (validate-dryrun-loop kids ndep t stk1 c6 ht r1))))
                        (t
                         (let* ((ng (fx+ (i64-vec-ref ht 514) 1))
                                ((ht1 !i64-vec) (i64-vec-set ht 514 ng))
@@ -287,29 +288,30 @@
                             ((= st ng)
                              (match (check-sibling-keys-map kids (map))
                                ((res/Err e) (i64-vec-set ht2 513 e))
-                               ((res/Ok _) (validate-dryrun-loop kids ndep t stk1 c6 ht2))))
+                               ((res/Ok _) (validate-dryrun-loop kids ndep t stk1 c6 ht2 r1))))
                             ((= st -1)
                              (let (((ht3 !i64-vec) (i64-vec-set ht2 512 0)))
                                (match (check-sibling-keys kids)
                                  ((res/Err e) (i64-vec-set ht3 513 e))
-                                 ((res/Ok _) (validate-dryrun-loop kids ndep t stk1 c6 ht3)))))
-                            (t (validate-dryrun-loop kids ndep t stk1 c6 ht2))))))))))))))))
+                                 ((res/Ok _) (validate-dryrun-loop kids ndep t stk1 c6 ht3 r1)))))
+                            (t (validate-dryrun-loop kids ndep t stk1 c6 ht2 r1))))))))))))))))
 
   ;; Entrypoint for O(1)-stack single-pass validate-layout + dry-run-reset-fits on an admitted root.
   (def- validate-dryrun-node ((ln lay/LayoutNode) (depth i64) (is-child bool) (ht !i64-vec)) -> !i64-vec
-    (validate-dryrun-loop (list ln) depth is-child nil (i64-vec-ref ht 515) ht))
+    (validate-dryrun-loop (list ln) depth is-child nil (i64-vec-ref ht 515) ht 131072))
 
   ;; Explicit-stack validation of tree depth, sibling key uniqueness, and globally unique u32 field_id/list_id (O(1) stack).
   (def- validate-layout-loop ((depth i64) (xs (list lay/LayoutNode))
                               (stk (list (pair i64 (list lay/LayoutNode))))
-                              (st (res/Result (pair (map i64 bool) (map i64 bool)) i64)))
+                              (st (res/Result (pair (map i64 bool) (map i64 bool)) i64)) (rem i64))
     -> (res/Result (pair (map i64 bool) (map i64 bool)) i64)
     (cond
       ((null xs)
-       (if (null stk) st (validate-layout-loop (car (car stk)) (cdr (car stk)) (cdr stk) st)))
+       (if (null stk) st (validate-layout-loop (car (car stk)) (cdr (car stk)) (cdr stk) st rem)))
+      ((<= rem 0) (res/Err (p/AM-ERR-OOM)))
       ((> depth (p/AM-MAX-TREE-DEPTH)) (res/Err (p/AM-ERR-INVALID)))
       (t
-       (let* ((ln (car xs)) (rest (cdr xs)) (vn (lay/layoutnode-vnode ln)) (kind (ui/vnode-kind vn))
+       (let* ((ln (car xs)) (rest (cdr xs)) (vn (lay/layoutnode-vnode ln)) (kind (ui/vnode-kind vn)) (r1 (fx- rem 1))
               (st1 (cond
                      ((= kind (p/AM-VIEW-TEXT-FIELD))
                       (let ((raw-fid (ui/vnode-get-field-id vn)) (fid (norm-field-id vn)))
@@ -335,19 +337,19 @@
            ((res/Ok _)
             (let ((kids (lay/layoutnode-children ln)))
               (if (null kids)
-                (validate-layout-loop depth rest stk st1)
+                (validate-layout-loop depth rest stk st1 r1)
                 (match (check-sibling-keys kids)
                   ((res/Err e) (res/Err e))
                   ((res/Ok _)
                    (let ((stk1 (if (null rest) stk (cons (cons depth rest) stk))))
-                     (validate-layout-loop (fx+ depth 1) kids stk1 st1))))))))))))
+                     (validate-layout-loop (fx+ depth 1) kids stk1 st1 r1))))))))))))
 
   ;; Validate tree depth (roots are depth 1; deeper than AM_MAX_TREE_DEPTH is INVALID, as am_layout.c lay_fill),
   ;; sibling key uniqueness, and globally unique live field_id/list_id in 1..2^32-1 (O(1) stack).
   (def- validate-layout-node ((ln lay/LayoutNode) (depth i64)
                               (st (res/Result (pair (map i64 bool) (map i64 bool)) i64)))
     -> (res/Result (pair (map i64 bool) (map i64 bool)) i64)
-    (validate-layout-loop depth (list ln) nil st))
+    (validate-layout-loop depth (list ln) nil st 131072))
 
   ;; Replay the per-screen order of am_layout.c lay_build_roots: each entry needs a u32 screen id, a
   ;; NAV/SHEET/ALERT kind and a title of at most 65,535 bytes (else INVALID) and a screen id no earlier entry
@@ -396,22 +398,25 @@
 
   ;; Explicit-stack pre-order profile admission over LayoutNodes threading aggregate NATIVE_CONFIG bytes (O(1) stack).
   (def- profile-admit-loop ((profile i64) (ns (list lay/LayoutNode))
-                            (stk (list (list lay/LayoutNode))) (agg i64)) -> (pair i64 i64)
-    (if (null ns)
-      (if (null stk) (cons 0 agg) (profile-admit-loop profile (car stk) (cdr stk) agg))
-      (let* ((ln (car ns)) (rest (cdr ns)) (vn (lay/layoutnode-vnode ln))
-             (e (lay/vnode-profile-err profile vn)))
-        (if (not (= e 0))
-          (cons e agg)
-          (let ((agg1 (fx+ agg (len (ui/vnode-get-str vn (p/AM-PROP-NATIVE-CONFIG)))))
-                (kids (lay/layoutnode-children ln)))
-            (if (null kids)
-              (profile-admit-loop profile rest stk agg1)
-              (profile-admit-loop profile kids (if (null rest) stk (cons rest stk)) agg1)))))))
+                            (stk (list (list lay/LayoutNode))) (agg i64) (rem i64)) -> (pair i64 i64)
+    (cond
+      ((null ns)
+       (if (null stk) (cons 0 agg) (profile-admit-loop profile (car stk) (cdr stk) agg rem)))
+      ((<= rem 0) (cons (p/AM-ERR-OOM) agg))
+      (t
+       (let* ((ln (car ns)) (rest (cdr ns)) (vn (lay/layoutnode-vnode ln)) (r1 (fx- rem 1))
+              (e (lay/vnode-profile-err profile vn)))
+         (if (not (= e 0))
+           (cons e agg)
+           (let ((agg1 (fx+ agg (len (ui/vnode-get-str vn (p/AM-PROP-NATIVE-CONFIG)))))
+                 (kids (lay/layoutnode-children ln)))
+             (if (null kids)
+               (profile-admit-loop profile rest stk agg1 r1)
+               (profile-admit-loop profile kids (if (null rest) stk (cons rest stk)) agg1 r1))))))))
 
   ;; Admit LayoutNodes depth-first (LazyList rows included) with the am_rt_mk_str / am_rt_mk_vnode rules (O(1) stack).
   (def- profile-admit-nodes ((profile i64) (ns (list lay/LayoutNode)) (agg i64)) -> (pair i64 i64)
-    (profile-admit-loop profile ns nil agg))
+    (profile-admit-loop profile ns nil agg 131072))
 
   ;; Admit each presentation entry in stack order the way the view builds it, its title string (am_rt_mk_str,
   ;; AM_ERR_UTF8) and then its tree (profile-admit-nodes), threading the aggregate; returns (error-or-0 . running
@@ -1533,7 +1538,7 @@
         ((cod/BpSetPropStr nid _ _) (if (< nid prev) (pstrs-strictly-desc? (cdr ops) nid) nil))
         (_ nil))))
 
-  ;; Fill direct nid-indexed bucket vector for BpSetFrame ops (inlined match, returns buckets, mn, mx, cnt).
+  ;; Fill direct nid-indexed bucket vector for BpSetFrame ops (inlined match; returns cnt=-1 if any nid is out of range).
   (def- fill-frame-buckets ((ops (list cod/BpOp)) (buckets (!vec cod/BpOp))
                             (mn i64) (mx i64) (cnt i64)) -> (values (vec cod/BpOp) i64 i64 i64)
     (if (null ops)
@@ -1541,11 +1546,13 @@
       (let ((op (car ops)))
         (match op
           ((cod/BpSetFrame nid _ _ _ _)
-           (fill-frame-buckets (cdr ops) (put buckets nid op)
-                               (if (< nid mn) nid mn) (if (> nid mx) nid mx) (fx+ cnt 1)))
+           (if (or (< nid 0) (>= nid (len buckets)))
+             (values buckets mn mx -1)
+             (fill-frame-buckets (cdr ops) (put buckets nid op)
+                                 (if (< nid mn) nid mn) (if (> nid mx) nid mx) (fx+ cnt 1))))
           (_ (fill-frame-buckets (cdr ops) buckets mn mx cnt))))))
 
-  ;; Fill direct nid-indexed bucket vector for BpSetPropStr ops (inlined match, returns buckets, mn, mx, cnt).
+  ;; Fill direct nid-indexed bucket vector for BpSetPropStr ops (inlined match; returns cnt=-1 if any nid is out of range).
   (def- fill-pstr-buckets ((ops (list cod/BpOp)) (buckets (!vec cod/BpOp))
                            (mn i64) (mx i64) (cnt i64)) -> (values (vec cod/BpOp) i64 i64 i64)
     (if (null ops)
@@ -1553,8 +1560,10 @@
       (let ((op (car ops)))
         (match op
           ((cod/BpSetPropStr nid _ _)
-           (fill-pstr-buckets (cdr ops) (put buckets nid op)
-                              (if (< nid mn) nid mn) (if (> nid mx) nid mx) (fx+ cnt 1)))
+           (if (or (< nid 0) (>= nid (len buckets)))
+             (values buckets mn mx -1)
+             (fill-pstr-buckets (cdr ops) (put buckets nid op)
+                                (if (< nid mn) nid mn) (if (> nid mx) nid mx) (fx+ cnt 1))))
           (_ (fill-pstr-buckets (cdr ops) buckets mn mx cnt))))))
 
   ;; Walk bucket vector backward [i down to mn], returning (values ops exact-count).
@@ -1580,18 +1589,16 @@
     (cond
       ((null ops) (values tail 0))
       ((null (cdr ops)) (values (cons (car ops) tail) 1))
-      ((match (car ops)
-         ((cod/BpSetFrame nid _ _ _ _) (frames-strictly-desc? (cdr ops) nid))
-         (_ nil))
+      ((match (car ops) ((cod/BpSetFrame nid _ _ _ _) (frames-strictly-desc? (cdr ops) nid)) (_ nil))
        (values (rev-append-ops ops tail) (len ops)))
-      ((<= max-nid 4096)
+      ((and (> max-nid 0) (<= max-nid 4096))
        (let ((sentinel (cod/BpDestroy 0)))
-         (bind ((bks (vec cod/BpOp)) (mn i64) (mx i64) (_c i64))
+         (bind ((bks (vec cod/BpOp)) (mn i64) (mx i64) (cnt i64))
            (fill-frame-buckets ops (vec-make max-nid sentinel) max-nid 0 0)
-           (collect-op-buckets bks sentinel mx mn tail 0))))
-      (t
-       (let ((sorted (sort-nodepatches (single-ops-to-nps ops nil))))
-         (values (rev-append-ops (push-step5-rev sorted nil) tail) (len ops))))))
+           (if (< cnt 0)
+             (values (rev-append-ops (push-step5-rev (sort-nodepatches (single-ops-to-nps ops nil)) nil) tail) (len ops))
+             (collect-op-buckets bks sentinel mx mn tail 0)))))
+      (t (values (rev-append-ops (push-step5-rev (sort-nodepatches (single-ops-to-nps ops nil)) nil) tail) (len ops)))))
 
   ;; Prepend single-BpSetPropStr list in strictly ascending node-id order onto tail, returning (values ops count).
   (def- prepend-sorted-pstrs ((ops (list cod/BpOp)) (max-nid i64) (tail (list cod/BpOp)))
@@ -1599,18 +1606,16 @@
     (cond
       ((null ops) (values tail 0))
       ((null (cdr ops)) (values (cons (car ops) tail) 1))
-      ((match (car ops)
-         ((cod/BpSetPropStr nid _ _) (pstrs-strictly-desc? (cdr ops) nid))
-         (_ nil))
+      ((match (car ops) ((cod/BpSetPropStr nid _ _) (pstrs-strictly-desc? (cdr ops) nid)) (_ nil))
        (values (rev-append-ops ops tail) (len ops)))
-      ((<= max-nid 4096)
+      ((and (> max-nid 0) (<= max-nid 4096))
        (let ((sentinel (cod/BpDestroy 0)))
-         (bind ((bks (vec cod/BpOp)) (mn i64) (mx i64) (_c i64))
+         (bind ((bks (vec cod/BpOp)) (mn i64) (mx i64) (cnt i64))
            (fill-pstr-buckets ops (vec-make max-nid sentinel) max-nid 0 0)
-           (collect-op-buckets bks sentinel mx mn tail 0))))
-      (t
-       (let ((sorted (sort-nodepatches (single-ops-to-nps ops nil))))
-         (values (rev-append-ops (push-step5-rev sorted nil) tail) (len ops))))))
+           (if (< cnt 0)
+             (values (rev-append-ops (push-step5-rev (sort-nodepatches (single-ops-to-nps ops nil)) nil) tail) (len ops))
+             (collect-op-buckets bks sentinel mx mn tail 0)))))
+      (t (values (rev-append-ops (push-step5-rev (sort-nodepatches (single-ops-to-nps ops nil)) nil) tail) (len ops)))))
 
   ;; Reconcile all presentation stack entries against old-ps.
   (def- reconcile-pres-entries ((next-ps (list (tuple i64 lay/LayoutNode i64 str)))

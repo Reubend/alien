@@ -18,16 +18,16 @@
         "ext/touch/core/am_reconcile.c" "ext/touch/core/am_reload.c"
         "ext/touch/core/am_runtime.c" "ext/touch/core/am_vm.c"))
 
-;; cond arms mapping n = i to the distinct literal "lit-<i>" for i in [i, n).
+;; case arms mapping n = i to the distinct literal "lit-<i>" for i in [i, n).
 (def- pick-arms ((i i64) (n i64) (acc (list str))) -> str
   (if (>= i n)
     (bytes-concat (reverse acc))
-    (pick-arms (+ i 1) n (cons (cat "    ((= n " (str i) ") \"lit-" (str i) "\")\n") acc))))
+    (pick-arms (+ i 1) n (cons (cat "    (" (str i) " \"lit-" (str i) "\")\n") acc))))
 
 ;; Fixture with n + 1 distinct literals whose initial state shows the last one ("lit-<n-1>").
 (def- fixture-src ((n i64)) -> str
   (cat "(struct S (n i64))\n"
-       "(def- pick ((n i64)) -> str\n  (cond\n" (pick-arms 0 n nil) "    (t \"none\")))\n"
+       "(def- pick ((n i64)) -> str\n  (case n\n" (pick-arms 0 n nil) "    (t \"none\")))\n"
        "(def init () -> S (make-s " (str (- n 1)) "))\n"
        "(def update ((st S) (ev Event)) (cons st nil))\n"
        "(def view ((st S))\n"

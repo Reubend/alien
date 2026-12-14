@@ -1256,15 +1256,18 @@
              (split-proto-items (cdr rb) (put fns fn-nm (car rb)) (cons fn-nm names) other)))
           (t (split-proto-items (cdr lines) fns names (cons raw other)))))))
 
-  ;; True if identifier nm appears as a whole word in text s0.
+  ;; True if non-empty identifier nm appears as a whole word in text s0 (O(N), zero slice copies).
   (def- contains-word? ((s0 str) (nm str) (from i64)) -> bool
-    (let ((rel (str-index-of (sub s0 from (len s0)) nm)))
-      (if (< rel 0) nil
-        (let* ((pos (fx+ from rel))
-               (end (fx+ pos (len nm)))
-               (ok-l (or (= pos 0) (not (wlex/ident-byte? (byte s0 (fx- pos 1))))))
-               (ok-r (or (>= end (len s0)) (not (wlex/ident-byte? (byte s0 end))))))
-          (if (and ok-l ok-r) t (contains-word? s0 nm (fx+ pos 1)))))))
+    (let ((nml (len nm)))
+      (if (= nml 0)
+        nil
+        (let ((pos (string-find s0 nm from)))
+          (if (< pos 0)
+            nil
+            (let* ((end (fx+ pos nml))
+                   (ok-l (or (= pos 0) (not (wlex/ident-byte? (byte s0 (fx- pos 1))))))
+                   (ok-r (or (>= end (len s0)) (not (wlex/ident-byte? (byte s0 end))))))
+              (if (and ok-l ok-r) t (contains-word? s0 nm (fx+ pos 1)))))))))
 
   ;; Compute fixpoint reachability of protocol functions referenced by consumer modules.
   (def- mark-callee-fns ((body str) (all-names (list str)) (keep (map str bool)) (changed bool))
@@ -1530,16 +1533,17 @@
               (t (prune-dead-am-aliases-lines all (cdr lines) used
                    (cons (cat "export const " (join-comma-items kept t (strbuf-new 64)) ";") acc)))))))))
 
-  (def- prune-dead-am-aliases-mods ((mods (list (pair str str))) (used-by-mod (map str (map str bool))))
-      -> (list (pair str str))
-    (if (null mods) nil
+  (def- prune-dead-am-aliases-mods ((mods (list (pair str str))) (used-by-mod (map str (map str bool)))
+                                    (acc (list (pair str str)))) -> (list (pair str str))
+    (if (null mods)
+      (reverse acc)
       (let* ((m (car mods))
              (mname (car m))
              (used (if (has used-by-mod mname) (get used-by-mod mname) (map)))
              (lines (str-split-lines (cdr m)))
              (kept (if (has used "*") lines (prune-dead-am-aliases-lines lines lines used nil))))
-        (cons (cons mname (join-lines-loop kept t (strbuf-new 256)))
-              (prune-dead-am-aliases-mods (cdr mods) used-by-mod)))))
+        (prune-dead-am-aliases-mods (cdr mods) used-by-mod
+                                    (cons (cons mname (join-lines-loop kept t (strbuf-new 256))) acc)))))
 
   ;; Parse one "NAME = INT" (or "NAME = (-INT)") binding item; returns (name . int-str) or ("" . "").
   (def- parse-local-int-item ((item str)) -> (pair str str)
@@ -1856,14 +1860,15 @@
                 (if (null kept) folded
                   (cat (join-lines-loop kept t (strbuf-new 128)) "\n" folded)))))))))
 
-  (def- fold-local-consts-mods ((mods (list (pair str str))) (used-by-mod (map str (map str bool))))
-      -> (list (pair str str))
-    (if (null mods) nil
+  (def- fold-local-consts-mods ((mods (list (pair str str))) (used-by-mod (map str (map str bool)))
+                                (acc (list (pair str str)))) -> (list (pair str str))
+    (if (null mods)
+      (reverse acc)
       (let* ((m (car mods))
              (mname (car m))
              (used (if (has used-by-mod mname) (get used-by-mod mname) (map))))
-        (cons (cons mname (if (has used "*") (cdr m) (fold-local-consts-mod (cdr m) used)))
-              (fold-local-consts-mods (cdr mods) used-by-mod)))))
+        (fold-local-consts-mods (cdr mods) used-by-mod
+                                (cons (cons mname (if (has used "*") (cdr m) (fold-local-consts-mod (cdr m) used))) acc)))))
 
   ;; Collect AM.<IDENT> references across all consumer module sources.
   (def- collect-am-refs-mods ((mods (list (pair str str))) (acc (map str bool))) -> (map str bool)
@@ -1871,11 +1876,13 @@
       (collect-am-refs-mods (cdr mods) (collect-am-refs-str (cdr (car mods)) 0 acc))))
 
   ;; Fold AM.<CONST> -> <INT> across all consumer module sources.
-  (def- fold-consumer-mods ((mods (list (pair str str))) (consts (map str str))) -> (list (pair str str))
-    (if (null mods) nil
+  (def- fold-consumer-mods ((mods (list (pair str str))) (consts (map str str))
+                            (acc (list (pair str str)))) -> (list (pair str str))
+    (if (null mods)
+      (reverse acc)
       (let ((m (car mods)))
-        (cons (cons (car m) (fold-consts-loop (cdr m) 0 consts t 0 "" nil nil nil 0 0 nil (strbuf-new 256)))
-              (fold-consumer-mods (cdr mods) consts)))))
+        (fold-consumer-mods (cdr mods) consts
+                            (cons (cons (car m) (fold-consts-loop (cdr m) 0 consts t 0 "" nil nil nil 0 0 nil (strbuf-new 256))) acc)))))
 
   ;; Checked bundler with slim option (slim=t requires and strips the canonical legacy boot() tail).
   (def bundle-core-js-checked-opts ((proto-src str) (codec-src str) (meas-src str) (nat-src str)
@@ -1900,10 +1907,10 @@
                              (not (str-contains proto-src "`"))
                              (not (any-fn-shadows-const? fn-names fns pconsts))
                              (proto-fold-safe-mods? consumers)))
-              (consumers-folded (if can-fold (fold-consumer-mods consumers pconsts) consumers))
+              (consumers-folded (if can-fold (fold-consumer-mods consumers pconsts nil) consumers))
               (used-by-mod (collect-imported-all consumers-folded (seed-public-exports slim) can-fold))
-              (consumers-pruned (if can-fold (prune-dead-am-aliases-mods consumers-folded used-by-mod) consumers-folded))
-              (consumers-eff (fold-local-consts-mods consumers-pruned used-by-mod))
+              (consumers-pruned (if can-fold (prune-dead-am-aliases-mods consumers-folded used-by-mod nil) consumers-folded))
+              (consumers-eff (fold-local-consts-mods consumers-pruned used-by-mod nil))
               (proto-eff
                 (if can-fold
                   (let* ((am-refs (collect-am-refs-mods consumers-eff (map)))

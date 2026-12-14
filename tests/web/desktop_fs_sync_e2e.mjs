@@ -1495,7 +1495,7 @@ async function testTrack4FsLabAndSyncWasm() {
   assert.equal(panel.children.length, 0, '5a lock-fence cleanup must clear drawer DOM behind lock screen');
   ctrl.refresh(); // simulates reopening drawer after re-unlock
 
-  // Switch to Tab 2 (Revoke & Caps) — STILL 0 fetches of alien_fs_sync.wasm!
+  // Switch to Tab 2 (Revoke & Caps): STILL 0 fetches of alien_fs_sync.wasm!
   findButtons(panel, (b) => b.textContent === 'Revoke & Caps')[0].dispatch('click', { isTrusted: true });
   assert.equal(fetchCount, 0, 'Tab 2 must still perform ZERO fetches of alien_fs_sync.wasm');
 

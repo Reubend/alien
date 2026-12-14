@@ -211,25 +211,22 @@
                       (report-line (cat label (if packed " (packed PTX)" " (unpacked PTX)")) (car (at sr 1))
                                    (if packed (packed-binary-budget) (unpacked-binary-budget))))))))))))))
 
-;; argv without every occurrence of flag.
-(def- remove-flag ((args (list str)) (flag str) (acc (list str))) -> (list str)
-  (cond ((null args) (reverse acc))
-        ((equal (car args) flag) (remove-flag (cdr args) flag acc))
-        (t (remove-flag (cdr args) flag (cons (car args) acc)))))
-
-;; Parses CLI flags strictly: returns (t check-p root bin lib) or (nil error-msg).
-(def- parse-args ((args (list str)) (chk bool) (root str) (bin str) (lib str)) -> (list any)
+;; Parses CLI flags strictly: returns (t help-p check-p req-p root bin lib) or (nil error-msg).
+(def- parse-args ((args (list str)) (chk bool) (req bool) (root str) (bin str) (lib str)) -> (list any)
   (if (null args)
-    (list t chk root bin lib)
+    (list t nil chk req root bin lib)
     (let ((a (car args)) (v (if (null (cdr args)) "" (car (cdr args)))))
       (cond
-        ((equal a "--check") (parse-args (cdr args) t root bin lib))
-        ((and (or (equal a "--root") (equal a "--bin") (equal a "--lib")) (fx= (len v) 0))
+        ((or (equal a "--help") (equal a "-h")) (list t t chk req root bin lib))
+        ((equal a "--check") (parse-args (cdr args) t req root bin lib))
+        ((equal a "--require-packed") (parse-args (cdr args) chk t root bin lib))
+        ((and (or (equal a "--root") (equal a "--bin") (equal a "--lib"))
+              (or (fx= (len v) 0) (s/starts-with v "--")))
          (list nil (cat "missing " (if (equal a "--root") "directory" "path") " argument after " a)))
-        ((equal a "--root") (parse-args (cdr (cdr args)) chk v bin lib))
-        ((equal a "--bin") (parse-args (cdr (cdr args)) chk root v lib))
-        ((equal a "--lib") (parse-args (cdr (cdr args)) chk root bin v))
-        (t (list nil (cat "unknown argument '" a "' (expected --check, --require-packed, --root DIR, --bin PATH, --lib PATH)")))))))
+        ((equal a "--root") (parse-args (cdr (cdr args)) chk req v bin lib))
+        ((equal a "--bin") (parse-args (cdr (cdr args)) chk req root v lib))
+        ((equal a "--lib") (parse-args (cdr (cdr args)) chk req root bin v))
+        (t (list nil (cat "unknown argument '" a "' (expected --check, --require-packed, --root DIR, --bin PATH, --lib PATH, --help)")))))))
 
 ;; Runs the audit for root; returns the number of budget failures.
 (def- audit ((root str) (bin str) (lib str) (req bool)) -> i64 (!io !fs-ro !try)
@@ -256,30 +253,34 @@
         ((fx> (nth 2 (car rows)) 0) (filter-ptx (cdr rows) (cons (car rows) acc)))
         (t (filter-ptx (cdr rows) acc))))
 
-;; Entry point: report, and with --check exit 1 on any budget failure.
+;; Entry point: report, and with --check exit 1 on any budget or CLI error.
 (def xa-cli-main () -> i64 (!io !fs-ro !exec !try)
-  (let* ((argv (cdr (sys-argv))) (req (not (null (member "--require-packed" argv))))
-         (parsed (parse-args (remove-flag argv "--require-packed" nil) nil "" "" "")))
-    (if (not (nth 0 parsed))
-      (progn (print-err (cat "[FAIL] check-ml-rt-size: " (nth 1 parsed))) 1)
-      (let* ((chk (nth 1 parsed))
-             (r0 (nth 2 parsed))
-             (b0 (nth 3 parsed))
-             (l0 (nth 4 parsed))
-             (script (sh/getenv "ALIEN_SCRIPT_PATH"))
-             (r1 (if (fx> (len r0) 0) r0 (find-root (sh/cwd))))
-             (root (if (and (null r1) (not (null script))) (find-root (sh/dirname script)) r1))
-             (ml-ok (if (null root)
-                      nil
-                      (let ((sr (xa-try (lambda () -> bool (sh/dir-p (sh/path-join (cat "" root) "ext/ml"))))))
-                        (and (eq (at sr 0) 'ok) (at sr 1))))))
-        (if (or (null root) (not ml-ok))
-          (progn (print-err "[FAIL] check-ml-rt-size: run from the Alien repo root or pass --root DIR") 1)
-          (let* ((root-s (cat "" root))
-                 (bin (if (fx> (len b0) 0) b0 (sh/path-join root-s "ext/ml/build/alien-ml-rt")))
-                 (lib (if (fx> (len l0) 0) l0 (sh/path-join root-s "ext/ml/build/libalien_ml_rt.so")))
-                 (fails (audit root-s bin lib req)))
-            (cond
-              ((fx= fails 0) (progn (print "[PASS] check-ml-rt-size: every footprint is within budget") 0))
-              (chk (progn (print-err (cat "[FAIL] check-ml-rt-size: " (str fails) " over budget")) 1))
-              (t (progn (print (cat "[WARN] check-ml-rt-size: " (str fails) " over budget (report mode)")) 0)))))))))
+  (let* ((parsed (parse-args (cdr (sys-argv)) nil nil "" "" ""))
+         (use "usage: tools/scripts/check-ml-rt-size.aln [--check] [--require-packed] [--root DIR] [--bin PATH] [--lib PATH] [--help]"))
+    (cond
+      ((not (nth 0 parsed))
+       (progn (print-err (cat "[FAIL] check-ml-rt-size: " (nth 1 parsed))) (print-err use) 1))
+      ((nth 1 parsed) (progn (print use) 0))
+      (t
+       (let* ((chk (nth 2 parsed))
+              (req (nth 3 parsed))
+              (r0 (nth 4 parsed))
+              (b0 (nth 5 parsed))
+              (l0 (nth 6 parsed))
+              (script (sh/getenv "ALIEN_SCRIPT_PATH"))
+              (r1 (if (fx> (len r0) 0) r0 (find-root (sh/cwd))))
+              (root (if (and (null r1) (not (null script))) (find-root (sh/dirname script)) r1))
+              (ml-ok (if (null root)
+                       nil
+                       (let ((sr (xa-try (lambda () -> bool (sh/dir-p (sh/path-join (cat "" root) "ext/ml"))))))
+                         (and (eq (at sr 0) 'ok) (at sr 1))))))
+         (if (or (null root) (not ml-ok))
+           (progn (print-err "[FAIL] check-ml-rt-size: run from the Alien repo root or pass --root DIR") 1)
+           (let* ((root-s (cat "" root))
+                  (bin (if (fx> (len b0) 0) b0 (sh/path-join root-s "ext/ml/build/alien-ml-rt")))
+                  (lib (if (fx> (len l0) 0) l0 (sh/path-join root-s "ext/ml/build/libalien_ml_rt.so")))
+                  (fails (audit root-s bin lib req)))
+             (cond
+               ((fx= fails 0) (progn (print "[PASS] check-ml-rt-size: every footprint is within budget") 0))
+               (chk (progn (print-err (cat "[FAIL] check-ml-rt-size: " (str fails) " over budget")) 1))
+               (t (progn (print (cat "[WARN] check-ml-rt-size: " (str fails) " over budget (report mode)")) 0))))))))))

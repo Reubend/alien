@@ -7,10 +7,11 @@
 (import sh :as sh)
 (import str :as s)
 
-;; Parse optional --out <dir> from CLI arguments, returning (ok . dir) or (err . msg) on missing value or unknown flag.
+;; Parse optional --out <dir> or --help/-h from CLI arguments, returning (ok . dir), (help . ""), or (err . msg).
 (def- parse-out-dir ((args (list str)) (def-out str)) -> (pair sym str)
   (cond
     ((null args) (cons 'ok def-out))
+    ((or (equal (car args) "--help") (equal (car args) "-h")) (cons 'help ""))
     ((equal (car args) "--out")
      (if (null (cdr args))
        (cons 'err "missing directory argument after --out")
@@ -115,8 +116,11 @@
                          (cat out-dir "/aether_drift_3d") (cat out-dir "/void_sentinel_3d")
                          (cat out-dir "/live-remote") (cat out-dir "/rollback-lab") (cat out-dir "/studio"))))
     (cond
+      ((eq (car parsed) 'help)
+       (progn (print "usage: tools/scripts/build-games-site.aln [--out <dir>] [--help]") 0))
       ((not (eq (car parsed) 'ok))
-       (progn (print-err (cat "[FAIL] build-games-site: " (cdr parsed))) 1))
+       (progn (print-err (cat "[FAIL] build-games-site: " (cdr parsed)))
+              (print-err "usage: tools/scripts/build-games-site.aln [--out <dir>] [--help]") 2))
       ((not (safe-out-dir-p out-dir))
        (progn (print-err (cat "[FAIL] build-games-site: unsafe or symlinked --out path: " out-dir)) 1))
       ((not (sh/exec-p alien-bin))

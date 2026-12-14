@@ -87,15 +87,25 @@
 
 ;; CLI entrypoint executing OpenSSL live crypto parity and Linux radio simulator preflight.
 (def xa-cli-main () -> i64 (!io !fs-ro !exec)
-  (let* ((ossl (sh/which "openssl"))
-         (ok-ecc (check-ecc-live-parity))
-         (ok-ossl (if (null ossl)
-                    (progn (print "[SKIP] openssl_live_crypto_parity: openssl not found") t)
-                    (and (check-openssl-cmac ossl) (check-openssl-hmac384 ossl))))
-         (skips (probe-linux-hwsim)))
-    (if (and ok-ecc ok-ossl)
-      (progn
-        (print (cat (if (fx> skips 0) "[PASSED-WITH-SKIPS] " "[PASS] ")
-                    "alien_wl_hwsim_interop: live crypto parity OK, hwsim skips=" (str skips)))
-        0)
-      (progn (print "[FAIL] alien_wl_hwsim_interop") 1))))
+  (let ((args (cdr (sys-argv))))
+    (cond
+      ((and (pairp args) (null (cdr args)) (or (equal (car args) "--help") (equal (car args) "-h")))
+       (progn (print "usage: tools/scripts/alien_wl_hwsim_interop.aln [--help]") 0))
+      ((pairp args)
+       (progn
+         (print-err (cat "alien_wl_hwsim_interop: unknown argument '" (car args) "'"))
+         (print-err "usage: tools/scripts/alien_wl_hwsim_interop.aln [--help]")
+         2))
+      (t
+       (let* ((ossl (sh/which "openssl"))
+              (ok-ecc (check-ecc-live-parity))
+              (ok-ossl (if (null ossl)
+                         (progn (print "[SKIP] openssl_live_crypto_parity: openssl not found") t)
+                         (and (check-openssl-cmac ossl) (check-openssl-hmac384 ossl))))
+              (skips (probe-linux-hwsim)))
+         (if (and ok-ecc ok-ossl)
+           (progn
+             (print (cat (if (fx> skips 0) "[PASSED-WITH-SKIPS] " "[PASS] ")
+                         "alien_wl_hwsim_interop: live crypto parity OK, hwsim skips=" (str skips)))
+             0)
+           (progn (print "[FAIL] alien_wl_hwsim_interop") 1)))))))

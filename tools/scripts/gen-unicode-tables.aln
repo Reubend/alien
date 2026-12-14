@@ -1432,30 +1432,48 @@
                (write-outputs root (cdr outs)))
         (progn (print-err (cat "gen-unicode-tables: cannot write " path)) 1)))))
 
-;; Value following flag in args, or nil.
-(def- arg-value ((args (list str)) (flag str)) -> (? str)
-  (cond ((or (null args) (null (cdr args))) nil)
-        ((equal (car args) flag) (cadr args))
-        (t (arg-value (cdr args) flag))))
+;; Strictly parses CLI flags for gen-unicode-tables.aln; returns (list ok help ucd root check err).
+(def- parse-cli-args ((args (list str)) (ucd (? str)) (root str) (check bool)) -> (list any)
+  (if (null args)
+    (list t nil ucd root check "")
+    (let ((a (car args)))
+      (cond
+        ((or (equal a "--help") (equal a "-h")) (list t t ucd root check ""))
+        ((equal a "--check") (parse-cli-args (cdr args) ucd root t))
+        ((or (equal a "--ucd") (equal a "--root"))
+         (cond
+           ((or (null (cdr args)) (fx= (len (cadr args)) 0) (s/starts-with (cadr args) "--"))
+            (list nil nil ucd root check (cat "missing directory argument after " a)))
+           ((equal a "--ucd")
+            (parse-cli-args (cdr (cdr args)) (cadr args) root check))
+           (t (parse-cli-args (cdr (cdr args)) ucd (cadr args) check))))
+        (t (list nil nil ucd root check (cat "unknown argument '" a "'")))))))
 
 ;; Parses the command line, generates the tables and writes or checks them.
 (def xa-cli-main () -> i64 (!io !fs !try)
-  (let* ((args (cdr (sys-argv)))
-         (ucd (arg-value args "--ucd"))
-         (root (let ((r (arg-value args "--root"))) (if (null r) "." r)))
-         (check (not (null (member "--check" args)))))
-    (if (null ucd)
-      (progn (print-err "usage: tools/scripts/gen-unicode-tables.aln --ucd <dir> [--root <repo>] [--check]") 2)
-      (let ((m (load-inputs ucd (ucd-inputs) (map))) (lic (license-error root)))
-        (cond
-          ((stringp m) (progn (print-err (cat "gen-unicode-tables: " m)) 2))
-          ((fx> (len lic) 0) (progn (print-err (cat "gen-unicode-tables: " lic)) 2))
-          (t
-          (let ((outs (outputs m)))
-            (if check
-              (let ((stale (check-outputs root outs 0)))
-                (if (fx= stale 0) (progn (print "unicode tables are up to date") 0) 1))
-              (write-outputs root outs)))))))))
+  (let* ((parsed (parse-cli-args (cdr (sys-argv)) nil "." nil))
+         (ok (nth 0 parsed))
+         (help-p (nth 1 parsed))
+         (ucd (nth 2 parsed))
+         (root (nth 3 parsed))
+         (check (nth 4 parsed))
+         (err-msg (nth 5 parsed))
+         (use "usage: tools/scripts/gen-unicode-tables.aln --ucd <dir> [--root <repo>] [--check] [--help]"))
+    (cond
+      ((not ok) (progn (print-err (cat "gen-unicode-tables: " err-msg)) (print-err use) 2))
+      (help-p (progn (print use) 0))
+      ((null ucd) (progn (print-err use) 2))
+      (t
+       (let ((m (load-inputs ucd (ucd-inputs) (map))) (lic (license-error root)))
+         (cond
+           ((stringp m) (progn (print-err (cat "gen-unicode-tables: " m)) 2))
+           ((fx> (len lic) 0) (progn (print-err (cat "gen-unicode-tables: " lic)) 2))
+           (t
+            (let ((outs (outputs m)))
+              (if check
+                (let ((stale (check-outputs root outs 0)))
+                  (if (fx= stale 0) (progn (print "unicode tables are up to date") 0) 1))
+                (write-outputs root outs))))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Quick bits

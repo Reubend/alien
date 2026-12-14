@@ -296,6 +296,58 @@
 (def- ammr-rc ((tail str)) -> i64
   (match (cod/decode-ammr (unhex (cat "414d4d52010000000000000000000000" "01000000" tail))) ((res/Ok _) 0) ((res/Err e) e)))
 
+;; Build a depth-d binary shared LayoutNode DAG (2^d logical nodes from O(d) objects).
+(def- make-dag-ln-loop ((d i64) (cur lay/LayoutNode)) -> lay/LayoutNode
+  (if (<= d 0) cur
+    (let* ((vn (lay/layoutnode-vnode cur))
+           (c1 (lay/make-layoutnode (ui/make-vnode (ui/vnode-kind vn) 1 (ui/vnode-style vn) nil
+                                                   (ui/vnode-props-str vn) nil nil (res/None) (res/None))
+                                    (lay/make-frame 0 0 16 16) (lay/layoutnode-children cur) (res/None) (res/None)))
+           (c2 (lay/make-layoutnode (ui/make-vnode (ui/vnode-kind vn) 2 (ui/vnode-style vn) nil
+                                                   (ui/vnode-props-str vn) nil nil (res/None) (res/None))
+                                    (lay/make-frame 0 0 16 16) (lay/layoutnode-children cur) (res/None) (res/None))))
+      (make-dag-ln-loop (fx- d 1)
+        (lay/make-layoutnode (ui/v-vstack 1 (ui/default-style) nil)
+                             (lay/make-frame 0 0 16 16) (list c1 c2) (res/None) (res/None))))))
+
+;; Verify lazy-spec overscan 61-bit wraparound rejection, shared LayoutNode DAG OOM caps, and forged-nid bucket safety.
+(def- dag-and-wrap-checks () -> i64
+  (let* ((wrap-spec (ui/make-lazyspec 1 10 320 1152921504606846975 1 0 0))
+         (wrap-node (ui/make-vnode (p/AM-VIEW-LAZY-LIST) 1 (ui/default-style) nil nil nil nil (res/Some wrap-spec) (res/None)))
+         (dag24 (make-dag-ln-loop 24 (lay/make-layoutnode (ui/v-text 1 (ui/default-style) "x")
+                                                          (lay/make-frame 0 0 16 16) nil (res/None) (res/None))))
+         (r-prof (match (rec/reconcile-trees (rec/empty-tree-snapshot) (res/Some dag24) nil nil 1 0 nil)
+                   ((res/Ok _) 0) ((res/Err e) e)))
+         (prev1 (match (rec/reconcile-trees (rec/empty-tree-snapshot)
+                         (res/Some (lay/make-layoutnode (ui/v-text 1 (ui/default-style) "a")
+                                                        (lay/make-frame 0 0 16 16) nil (res/None) (res/None)))
+                         nil nil 1 0 nil)
+                  ((res/Ok o) (rec/reconcileoutput-snapshot o))
+                  ((res/Err _) (rec/empty-tree-snapshot))))
+         (r-dry (match (rec/reconcile-admitted-trees-profile (p/AM-PROFILE-LEGACY-V1) prev1 (res/Some dag24) nil nil 2 0 nil)
+                  ((res/Ok _) 0) ((res/Err e) e)))
+         ;; Forged TreeSnapshot with next-node-id smaller than existing mounted node-ids must not OOB bucket sort.
+         (forged-c1 (rec/make-mountednode 50 4 1 0 0 nil (list (ui/make-propstr 100 "a")) nil
+                                          (lay/make-frame 0 0 16 16) nil (res/None) (res/None) 0 0))
+         (forged-c2 (rec/make-mountednode 20 4 2 0 0 nil (list (ui/make-propstr 100 "b")) nil
+                                          (lay/make-frame 0 16 16 16) nil (res/None) (res/None) 0 0))
+         (forged-root (rec/make-mountednode 10 1 1 0 0 nil nil nil (lay/make-frame 0 0 32 32)
+                                            (list forged-c1 forged-c2) (res/None) (res/None) 0 0))
+         (forged-snap (rec/make-treesnapshot (res/Some forged-root) nil 5 1 1 0))
+         (n-c1 (lay/make-layoutnode (ui/v-text 1 (ui/default-style) "a2") (lay/make-frame 0 0 24 16) nil (res/None) (res/None)))
+         (n-c2 (lay/make-layoutnode (ui/v-text 2 (ui/default-style) "b2") (lay/make-frame 0 20 24 16) nil (res/None) (res/None)))
+         (n-root (lay/make-layoutnode (ui/v-vstack 1 (ui/default-style) nil) (lay/make-frame 0 0 32 40)
+                                      (list n-c1 n-c2) (res/None) (res/None)))
+         (r-forged (match (rec/reconcile-trees forged-snap (res/Some n-root) nil nil 2 0 nil)
+                     ((res/Ok _) 0) ((res/Err e) e))))
+    (progn
+      (check (lay/view-admit-err (p/AM-PROFILE-LEGACY-V1) (ui/make-viewtree (res/Some wrap-node) nil))
+             (p/AM-ERR-INVALID) "lazy-spec overscan 61-bit wraparound rejected by view-admit-err")
+      (check r-prof (p/AM-ERR-OOM) "reconcile-trees fails closed with OOM on depth-24 shared LayoutNode DAG")
+      (check r-dry (p/AM-ERR-OOM) "reconcile-admitted-trees-profile fails closed with OOM on depth-24 shared DAG")
+      (check r-forged 0 "reconcile-trees handles forged TreeSnapshot nid >= next-node-id without OOB")
+      0)))
+
 ;; Entry point.
 (def main () -> i64 !io
   (progn
@@ -303,5 +355,6 @@
     (order-checks)
     (shape-checks)
     (decode-checks)
+    (dag-and-wrap-checks)
     (print "[PASS] R57 layout depth cap, lay_build_roots order, am_rt_mk_vnode shape and AMBP reader parity ALL_TESTS_PASSED")
     0))

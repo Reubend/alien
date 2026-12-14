@@ -268,7 +268,8 @@
           (js (ui/lazyspec-jump-seq sp)))
       (or (<= lid 0) (> lid 4294967295) (< total 0) (> total (p/AM-MAX-LAZY-TOTAL))
           (< item-h (p/AM-LAZY-ITEM-H-MIN)) (> item-h (p/AM-LAZY-ITEM-H-MAX))
-          (< bov 0) (< mov 0) (> (fx+ bov mov) (p/AM-LAZY-OVERSCAN-MAX))
+          (< bov 0) (< mov 0) (> bov (p/AM-LAZY-OVERSCAN-MAX)) (> mov (p/AM-LAZY-OVERSCAN-MAX))
+          (> (fx+ bov mov) (p/AM-LAZY-OVERSCAN-MAX))
           (< (ui/lazyspec-jump-target-y-q4 sp) 0) (< js 0) (> js 4294967295))))
 
   ;; True iff n's kind-specific spec breaks am_rt_mk_vnode's extra rules: a lazy or scroll spec on any other kind,

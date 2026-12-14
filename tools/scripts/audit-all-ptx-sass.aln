@@ -1328,10 +1328,15 @@
         (print-err (cdr parsed))
         2)
       (let ((opts (cdr parsed)))
-        (if (get opts "help")
-          (progn
-            (print (cli/format-usage "audit-all-ptx-sass.aln"
-                                     "Audit all Alien-ML PTX modules with ptxas sm_80 and sm_90"
-                                     specs))
-            0)
-          (run-audit opts))))))
+        (cond
+          ((get opts "help")
+           (progn
+             (print (cli/format-usage "audit-all-ptx-sass.aln"
+                                      "Audit all Alien-ML PTX modules with ptxas sm_80 and sm_90"
+                                      specs))
+             0))
+          ((not (null (get opts "_pos")))
+           (progn
+             (print-err (cat "ERROR: unexpected argument '" (car (get opts "_pos")) "'"))
+             2))
+          (t (run-audit opts)))))))
