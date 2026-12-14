@@ -572,6 +572,16 @@
       (chk "oidc-provider-error rejects HS256 at boot"
            (not (null (ao/oidc-provider-error (funcall mk-p d-https (list "RS256" "HS256")) "https://app.example" pol)))))))
 
+;; Verify exported binary/row accessors reject negative and out-of-bounds offsets without wrapping or crashing.
+(def- test-bounds-safety () -> bool
+  (let ((row (dbt/make-dbrow 1 (vec (dbt/DbInt 7) (dbt/DbText "hi") (dbt/DbBool t)))))
+    (and (chk "u64be-at neg off" (fx= (ac/u64be-at "12345678" -1) 0))
+         (chk "u64be-at short str" (fx= (ac/u64be-at "1234" 0) 0))
+         (chk "u64be-at past end" (fx= (ac/u64be-at "12345678" 1) 0))
+         (chk "dv-int neg idx" (fx= (mf/dv-int row -1) 0))
+         (chk "dv-str neg idx" (equal (mf/dv-str row -1) ""))
+         (chk "dv-bool neg idx" (not (mf/dv-bool row -1))))))
+
 ;; Run every section; 42 on success.
 (def main () -> i64
   (let ((ks (must "keys" (ac/auth-keys-derive (master) 1 nil 0))))
@@ -587,4 +597,5 @@
     (test-plans)
     (test-login-record)
     (test-oidc)
+    (test-bounds-safety)
     42))

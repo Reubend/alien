@@ -19,6 +19,7 @@
 (import web.types :as wt)
 (import web.router :as wr)
 (import web.html :as wh)
+(import web.html_escape :as esc)
 (import web.view :as wv)
 (import web.mw :as mw)
 (import web.aln_rpc :as alnr)
@@ -629,7 +630,11 @@
                   "https://example.com/?a=1&amp;b=&quot;x&quot;&amp;c=&#x27;y&#x27;"))
          (chk "url-utf8-allowed"
            (let ((u (cat "https://example.com/caf" (bytes-byte 195) (bytes-byte 169))))
-             (equal (funcall esc-u u) u))))))
+             (equal (funcall esc-u u) u)))
+         (chk "json-script-bounds-clamped"
+           (and (equal (strbuf-to-str (esc/push-json-script-loop "a<b>c" -5 999 -5 (strbuf-new 16))) "a\\u003cb\\u003ec")
+                (equal (strbuf-to-str (esc/push-json-script-loop "abc" 10 100 0 (strbuf-new 8))) "abc")
+                (equal (strbuf-to-str (esc/push-json-script-loop "abc" 0 -1 0 (strbuf-new 8))) ""))))))
 
 ;; Build n 3-byte HPACK literal-without-indexing empty header fields (entry size 32 each).
 (def- make-hpack-lits ((n i64) (sb !strbuf)) -> str

@@ -123,13 +123,25 @@
              (if (or (null len) (fx> len cap) (has hs "transfer-encoding")) (progn (service-close c) nil)
                (http-body c status hs len rest 0 nil dl)))))))
 
+  ;; Accumulate head chunks in O(N) with a 3-byte overlap tail, concatenating once when "\r\n\r\n" arrives.
+  (def- http-head-go ((c ServiceConn) (xs (list str)) (probe str) (tot i64) (cap i64) (dl i64) (interims i64))
+      -> (? ServiceHttpReply) !io
+    (let* ((phit (if (fx> (len probe) 0) (string-find probe "\r\n\r\n" 0) -1))
+           (end (if (fx< phit 0) tot (fx+ (fx- tot (len probe)) phit))))
+      (cond ((fx> end 16384) (service-close c) nil)
+            ((fx>= phit 0)
+             (let ((buf (if (null (cdr xs)) (car xs) (bytes-concat (reverse xs)))))
+               (http-head-done c (sub buf 0 end) (sub buf (fx+ end 4) (len buf)) cap dl interims)))
+            (t (let ((r (service-read c 4096 dl)))
+                 (if (null r) nil
+                   (let* ((chunk (cdr r)) (pn (len probe))
+                          (tail (if (fx> pn 3) (sub probe (fx- pn 3) pn) probe)))
+                     (http-head-go (car r) (cons chunk xs) (if (equal tail "") chunk (cat tail chunk))
+                       (fx+ tot (len chunk)) cap dl interims))))))))
+
   ;; Bound headers independently of the body and share the same deadline across reads and interim replies.
   (def- http-head ((c ServiceConn) (buf str) (cap i64) (dl i64) (interims i64)) -> (? ServiceHttpReply) !io
-    (let ((end (string-find buf "\r\n\r\n" 0)))
-      (cond ((fx> (if (fx< end 0) (len buf) end) 16384) (service-close c) nil)
-            ((fx>= end 0) (http-head-done c (sub buf 0 end) (sub buf (fx+ end 4) (len buf)) cap dl interims))
-            (t (let ((r (service-read c 4096 dl)))
-                 (if (null r) nil (http-head (car r) (cat buf (cdr r)) cap dl interims)))))))
+    (http-head-go c (if (equal buf "") nil (list buf)) buf (len buf) cap dl interims))
 
   ;; One HTTP/1.1 exchange with trusted, already-validated request fields; cap -1 means status/headers only.
   (def service-http-request ((c ServiceConn) (method str) (target str) (headers (list (pair str str)))

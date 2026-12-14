@@ -798,70 +798,64 @@
                  (if (fx>= (fx+ off n) (len wire)) t
                    (write-loop fd wire (fx+ off n) (if (fx= until 0) (fx+ (now-ms) 5000) until)))))))))
 
-  ;; Bytes written for w (its whole wire form), or -1 when the write failed or w could not be framed (a fixed
-  ;; closing 500 is sent instead). Chunked SafeHtml responses materialize once with the head for a single write.
+  ;; Bytes written for w (its whole wire form), or -1 when write/framing fails (fixed closing 500 sent instead).
   (def- write-sized ((fd i64) (w wt/WebResp) (head bool) (ka bool)) -> i64 !io
     (match (srv/web-serialize-h1-parts w head ka)
       ((res/Ok parts)
-        (let* ((p0 (car parts))
-               (p1 (cdr parts))
-               (dl (if (fx= (len p1) 0) 0 (fx+ (now-ms) 5000))))
-          (if (and (write-loop fd p0 0 dl) (or (fx= (len p1) 0) (write-loop fd p1 0 dl)))
-(fx+ (len p0) (len p1)) -1)))
+       (let* ((p0 (car parts)) (p1 (cdr parts)) (dl (if (fx= (len p1) 0) 0 (fx+ (now-ms) 5000))))
+         (if (and (write-loop fd p0 0 dl) (or (fx= (len p1) 0) (write-loop fd p1 0 dl))) (fx+ (len p0) (len p1)) -1)))
       ((res/Err _) (write-loop fd (ext/mvc-h1-500-wire) 0 0) -1)))
 
   ;; Frame and flush one response; ka selects the advertised and actual connection persistence. True iff written.
-  (def- write-response ((fd i64) (w wt/WebResp) (head bool) (ka bool)) -> bool !io
-    (fx>= (write-sized fd w head ka) 0))
+  (def- write-response ((fd i64) (w wt/WebResp) (head bool) (ka bool)) -> bool !io (fx>= (write-sized fd w head ka) 0))
 
-  ;; Outcome of one request: the bytes pipelined behind it for the next request (nil to close the connection) and
-  ;; the bytes written for it.
+  ;; Outcome of one request: the bytes pipelined behind it for the next request (nil to close) and bytes written.
   (struct Served (next (? str)) (bytes i64) (attached bool))
 
-  ;; Write w, keeping the connection only when the caller passes ka (the request was fully consumed) and the status
-  ;; is benign.
+  ;; Write w, keeping the connection only when ka is true (request fully consumed) and the status is benign.
   (def- write-ka ((fd i64) (w wt/WebResp) (head bool) (ka bool) (carry str)) -> Served !io
     (let* ((keep (and ka (not (ext/mvc-close-status-p (wt/webresp-status w))))) (n (write-sized fd w head keep)))
       (make-served (if (and (fx>= n 0) keep) carry nil) (if (fx< n 0) 0 n) nil)))
 
   ;; True iff the acceptor asked this connection to stop (consumes only the stop message).
-  (def- conn-stop-p () -> bool !actors
-    (recv-match ((stream/SubStop) t) ((:after 0) nil)))
+  (def- conn-stop-p () -> bool !actors (recv-match ((stream/SubStop) t) ((:after 0) nil)))
 
-  ;; Read one bounded slice: an idle keep-alive wait polls in 250 ms slices so a stop request closes the socket
-  ;; promptly. Returns the chunk, "" to close, or nil to poll again.
+  ;; Read one bounded slice: an idle keep-alive wait polls in 250 ms slices so a stop request closes promptly.
   (def- read-slice ((fd i64) (left i64) (poll bool)) -> (? str) (!io !actors)
-    (let* ((slice (if (and poll (fx> left 250)) 250 left)) (t0 (now-ms))
-           (chunk (net/acr-tcp-read-opt fd 4096 slice)))
+    (let* ((slice (if (and poll (fx> left 250)) 250 left)) (t0 (now-ms)) (chunk (net/acr-tcp-read-opt fd 4096 slice)))
+      (cond ((not (null chunk)) chunk)
+            ((and (fx< slice left) (fx>= (fx- (now-ms) t0) 200)) (if (conn-stop-p) "" nil))
+            (t ""))))
+
+  ;; Read HTTP/1.1 request headers until "\r\n\r\n" in O(N) using chunk accumulation and a 3-byte overlap tail.
+  (def- read-head-go ((fd i64) (xs (list str)) (probe str) (tot i64) (until i64) (idle bool) (prev-raw str)
+                      (prev-head (? srv/H1Head))) -> (res/Result (tuple srv/H1Head str str) i64) (!io !actors)
+    (let* ((phit (if (fx> (len probe) 0) (string-find probe "\r\n\r\n" 0) -1)) (cap (wt/WEB-MAX-HEADER-BYTES)))
       (cond
-        ((not (null chunk)) chunk)
-        ;; A timed-out poll slice retries; an early nil is a socket error, and a full-length timeout closes silently.
-        ((and (fx< slice left) (fx>= (fx- (now-ms) t0) 200)) (if (conn-stop-p) "" nil))
-        (t ""))))
+        ((fx>= phit 0)
+         (let ((at (fx+ (fx- tot (len probe)) phit)))
+           (if (fx> at cap) (res/Err 431)
+             (let ((buf (if (null (cdr xs)) (car xs) (bytes-concat (reverse xs)))))
+               (match (srv/web-parse-h1-request-reuse buf at prev-raw prev-head)
+                 ((res/Ok h)
+                  (let ((raw-h (cond ((and (not (null prev-head)) (eq h prev-head)) prev-raw)
+                                     ((and (fx<= at 2048) (not (srv/h1head-chunked h)) (not (srv/h1head-expect-100 h))) (sub buf 0 at))
+                                     (t ""))))
+                    (res/Ok (vec h (sub buf (srv/h1head-body-start h) (len buf)) raw-h))))
+                 ((res/Err e) (res/Err e)))))))
+        ((fx>= tot cap) (res/Err 431))
+        (t (let* ((until1 (if (fx= until 0) (fx+ (now-ms) 5000) until)) (left (millis-left until1)))
+             (if (fx<= left 0) (res/Err (if (and idle (fx= tot 0)) 0 408))
+               (let ((chunk (read-slice fd left (fx= tot 0))))
+                 (cond ((null chunk) (read-head-go fd xs probe tot until1 idle prev-raw prev-head))
+                       ((equal chunk "") (res/Err 0))
+                       (t (let* ((pn (len probe)) (tail (if (fx> pn 3) (sub probe (fx- pn 3) pn) probe)))
+                            (read-head-go fd (cons chunk xs) (if (equal tail "") chunk (cat tail chunk)) (fx+ tot (len chunk)) until1 idle prev-raw prev-head)))))))))))
 
   ;; Parse a bounded request head with the shared RFC 9112 parser, reusing prev-head on byte-identical keep-alive heads.
-  (def- read-head ((fd i64) (buf str) (scan i64) (until i64) (idle bool) (prev-raw str) (prev-head (? srv/H1Head)))
+  (def- read-head ((fd i64) (buf str) (_scan i64) (until i64) (idle bool) (prev-raw str) (prev-head (? srv/H1Head)))
       -> (res/Result (tuple srv/H1Head str str) i64) (!io !actors)
-    (let* ((at (string-find buf "\r\n\r\n" scan)) (cap (wt/WEB-MAX-HEADER-BYTES)) (quiet (and idle (equal buf ""))))
-      (cond
-        ((fx>= at 0)
-         (if (fx> at cap) (res/Err 431)
-           (match (srv/web-parse-h1-request-reuse buf at prev-raw prev-head)
-             ((res/Ok h)
-              (let ((raw-h (cond
-                             ((and (not (null prev-head)) (eq h prev-head)) prev-raw)
-                             ((and (fx<= at 2048) (not (srv/h1head-chunked h)) (not (srv/h1head-expect-100 h))) (sub buf 0 at))
-                             (t ""))))
-                (res/Ok (vec h (sub buf (srv/h1head-body-start h) (len buf)) raw-h))))
-             ((res/Err e) (res/Err e)))))
-        ((fx>= (len buf) cap) (res/Err 431))
-        (t (let* ((until1 (if (fx= until 0) (fx+ (now-ms) 5000) until)) (left (millis-left until1)))
-             (if (fx<= left 0) (res/Err (if quiet 0 408))
-               (let ((chunk (read-slice fd left (equal buf ""))))
-                 (cond
-                   ((null chunk) (read-head fd buf scan until1 idle prev-raw prev-head))
-                   ((equal chunk "") (res/Err 0))
-                   (t (read-head fd (cat buf chunk) (if (fx> (len buf) 3) (fx- (len buf) 3) 0) until1 idle prev-raw prev-head))))))))))
+    (read-head-go fd (if (equal buf "") nil (list buf)) buf (len buf) until idle prev-raw prev-head))
 
   ;; Accumulate fixed-length fragments without repeatedly copying a growing buffer. Never reads past the body, so
   ;; no byte of a following pipelined request is consumed.

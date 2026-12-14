@@ -50,9 +50,11 @@
     (cat (u8be (fxshr n 56)) (u8be (fxshr n 48)) (u8be (fxshr n 40)) (u8be (fxshr n 32))
          (u8be (fxshr n 24)) (u8be (fxshr n 16)) (u8be (fxshr n 8)) (u8be n)))
 
-  ;; Big-endian value of the 8 bytes at off (callers only store values below 2^60).
+  ;; Big-endian value of the 8 bytes at off (callers only store values below 2^60; 0 when out of bounds).
   (def u64be-at ((s str) (off i64)) -> i64
-    (fxor (fxshl (bytes-u32be-at s off) 32) (bytes-u32be-at s (fx+ off 4))))
+    (if (or (fx< off 0) (fx> off (fx- (len s) 8)))
+      0
+      (fxor (fxshl (bytes-u32be-at s off) 32) (bytes-u32be-at s (fx+ off 4)))))
 
   ;; u8(n) || s[0..n) with n clamped to 255 so oversized inputs never wrap modulo 256 across field boundaries.
   (def lp8 ((s str)) -> str
