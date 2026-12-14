@@ -578,6 +578,57 @@
       ((res/Err _) nil)
       ((res/Ok raw) (fx> (len raw) 0)))))
 
+;; Build an ADRS v2 payload with an embedded 0-table ADSC, declared nt, and optional trailing/dir bytes.
+(def- mk-zero-table-adrs-v2 ((nt i64) (extra str)) -> str
+  (let* ((adsc (match (cd/adsc-encode 1 nil) ((res/Ok b) b) ((res/Err _) "")))
+         (slen (len adsc))
+         (dir-off (fx+ 24 slen))
+         (rows-off (fx+ dir-off (fx* nt 24)))
+         ((sb !strbuf) (strbuf-push-str!
+                         (strbuf-push-str!
+                           (strbuf-push-u32!
+                             (strbuf-push-u32!
+                               (strbuf-push-u32!
+                                 (strbuf-push-u32!
+                                   (strbuf-push-u32!
+                                     (strbuf-push-str! (strbuf-new (fx+ (fx+ 24 slen) (len extra))) "ADRS")
+                                     2)
+                                   nt)
+                                 dir-off)
+                               rows-off)
+                             slen)
+                           adsc)
+                         extra)))
+    (strbuf-to-str sb)))
+
+;; Group 8: 0-table ADRS v2 open succeeds cleanly (zero car-nil trap) and rejects nt>0 or trailing bytes fail-closed.
+(def- g-zero-table-adrs-v2 () -> bool
+  (let* ((fp (match (val/schema-fingerprint nil) ((res/Ok f) f) (_ "")))
+         (pay0 (mk-zero-table-adrs-v2 0 ""))
+         (seg0 (match (sg/adms-encode (sg/make-segheader (sg/SEG-KIND-ROWS) fp 1 0 0 1 (len pay0) 1) pay0)
+                 ((res/Ok b) b) ((res/Err _) "")))
+         (seg0-v2 (match (sg/adms-encode-v2 (sg/make-segheader (sg/SEG-KIND-ROWS) fp 1 0 0 1 (len pay0) 1) pay0)
+                    ((res/Ok b) b) ((res/Err _) "")))
+         (mcrc0 (bytes-u32-at seg0-v2 (fx- (len seg0-v2) 4)))
+         (ok-eager (match (rsv/row-seg-open-adms-ext (ext-bytes-from-str seg0) nil)
+                     ((res/Ok pr) (fx= (vec-len (rsv/rowsegview-tables (cdr pr))) 0))
+                     ((res/Err _) nil)))
+         (ok-lazy (match (vv/vblkresult-val (rsv/row-seg-open-adms-ext-lazy (ext-bytes-from-str seg0-v2)
+                                              "seg-0-0.adms" mcrc0 nil (vv/vv-cache-new 1)))
+                    ((res/Ok pr) (fx= (vec-len (rsv/rowsegview-tables (cdr pr))) 0))
+                    ((res/Err _) nil)))
+         (pay-trail (mk-zero-table-adrs-v2 0 "X"))
+         (seg-trail (match (sg/adms-encode (sg/make-segheader (sg/SEG-KIND-ROWS) fp 1 0 0 1 (len pay-trail) 1) pay-trail)
+                      ((res/Ok b) b) ((res/Err _) "")))
+         (rej-trail (match (rsv/row-seg-open-adms-ext (ext-bytes-from-str seg-trail) nil)
+                      ((res/Err _) t) ((res/Ok _) nil)))
+         (pay-badnt (mk-zero-table-adrs-v2 1 "012345678901234567890123"))
+         (seg-badnt (match (sg/adms-encode (sg/make-segheader (sg/SEG-KIND-ROWS) fp 1 0 0 1 (len pay-badnt) 1) pay-badnt)
+                      ((res/Ok b) b) ((res/Err _) "")))
+         (rej-badnt (match (rsv/row-seg-open-adms-ext (ext-bytes-from-str seg-badnt) nil)
+                      ((res/Err _) t) ((res/Ok _) nil))))
+    (and ok-eager ok-lazy rej-trail rej-badnt)))
+
 ;; Return 0 when all Wave 6 & M5 RowSegView test groups pass, else 1-based failing group index.
 (def main () -> i64
   (cond
@@ -588,4 +639,5 @@
     ((not (g-hostile-schema-and-budgets)) 5)
     ((not (g-m5-fused-ckpt-and-wal-parity)) 6)
     ((not (g-multi-chunk-ckpt-stack)) 7)
+    ((not (g-zero-table-adrs-v2)) 8)
     (t 0)))

@@ -534,16 +534,25 @@
               (match (cd/adsc-decode sb)
                 ((res/Err e) (vblk-err vc2 d2 (vv/vv-id vw) e))
                 ((res/Ok sc)
-                 (let* ((mts (cd/adscpayload-tables sc))
-                        (dummy (make-rowsegtabledir 0 0 0 0 0 0 0 (car mts) 0))
-                        (rd (parse-dir-loop-vc vw dir-off rows-off n 0 nt 0 rows-off mts lazy
-                                               (vec-make nt dummy) vc2 d2)))
-                   (match (vv/vblkresult-val rd)
-                     ((res/Err e)
-                      (vblk-err (vv/vblkresult-vcache rd) (vv/vblkresult-dirty rd) (vv/vblkresult-corrupt-id rd) e))
-                     ((res/Ok tbls)
-                      (vv/make-vblkresult (vv/vblkresult-vcache rd) (vv/vblkresult-dirty rd) nil
-                                          (res/Ok (PrivRowSegView rsv-brand-fn vw sb sc tbls host-mapped)))))))))))))))
+                 (let ((mts (cd/adscpayload-tables sc)))
+                   (cond
+                     ((fx= nt 0)
+                      (if (fx= rows-off n)
+                        (vv/make-vblkresult vc2 d2 nil
+                                            (res/Ok (PrivRowSegView rsv-brand-fn vw sb sc (vec) host-mapped)))
+                        (vblk-err vc2 d2 (vv/vv-id vw) (cd/CodecBadPayload))))
+                     ((null mts) (vblk-err vc2 d2 (vv/vv-id vw) (cd/CodecBadPayload)))
+                     (t
+                      (let* ((dummy (make-rowsegtabledir 0 0 0 0 0 0 0 (car mts) 0))
+                             (rd (parse-dir-loop-vc vw dir-off rows-off n 0 nt 0 rows-off mts lazy
+                                                    (vec-make nt dummy) vc2 d2)))
+                        (match (vv/vblkresult-val rd)
+                          ((res/Err e)
+                           (vblk-err (vv/vblkresult-vcache rd) (vv/vblkresult-dirty rd)
+                                     (vv/vblkresult-corrupt-id rd) e))
+                          ((res/Ok tbls)
+                           (vv/make-vblkresult (vv/vblkresult-vcache rd) (vv/vblkresult-dirty rd) nil
+                                               (res/Ok (PrivRowSegView rsv-brand-fn vw sb sc tbls host-mapped))))))))))))))))))
 
   ;; Open ADRS v2 from an already-minted VerifiedView: Stage 1 verifies [0, 24) BEFORE sniffing "ADRS" + version=2.
   (def- open-adrs-from-vv ((vw vv/VerifiedView) (host-mapped bool) (lazy bool)
