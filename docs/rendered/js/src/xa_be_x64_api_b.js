@@ -2713,7 +2713,9 @@ function xaBeX64R15bIrOkP(ir, pfx, defs, bad, pend) {
       return null;
     } else if ((al_truthy(pfx) &&
       al_truthy(xaBeX64R15bPfxInsP(ins)) &&
-      ((l === null) || al_equal(l, "rt_sb_stack_err") || defs.has(l)))) {
+      ((l === null) ||
+        al_equal(l, "rt_sb_stack_err") ||
+        (defs.has(l) && (!(al_truthy(member(l, bad)))) && (!(al_truthy(member(l, pend)))))))) {
       if ((op === 0n)) {
         return xaBeX64R15bIrOkP(tail(ir), true, defs, bad, cons(nth(1n, ins), pend));
       } else if ((al_truthy(xaBeX64R15bTcOpP(op)) || al_equal(l, "rt_sb_stack_err"))) {
@@ -2959,6 +2961,19 @@ function xaBeX64R15bSelftest() {
         [0n, ".L1"],
         [1n, 15n, 7n],
         [7n, ".Lg"],
+        [21n]
+      ])))))
+    ),
+    cons(
+      "r15b-prefix-back-jump-bounce-rejected",
+      al_bool((!(al_truthy(xaBeX64R15bStOk([
+        [0n, "f"],
+        [150n, 224n, 0n],
+        [0n, ".Lp"],
+        [5n, "e", "f"],
+        [0n, ".L1"],
+        [1n, 15n, 7n],
+        [7n, ".Lp"],
         [21n]
       ])))))
     ),

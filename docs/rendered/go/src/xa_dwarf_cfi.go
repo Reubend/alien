@@ -1,12 +1,15 @@
-// [Alien pure view (go) | 114 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 129 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
+type AlSym string
+
 type AlPair struct {
 	Head any
 	Tail any
 }
 
+func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
 func alAnd(a any, b func() any) any { if alTruthy(a) { return b() }; return nil }
 func alOr(a any, b func() any) any { if alTruthy(a) { return a }; return b() }
@@ -1622,8 +1625,10 @@ func xaDwcFnRows(s any, off any, fnlen any, seed any, a64 any) any {
 			} else {
 				return nil
 			}
+		} else if (seed == xaDwcStEntry()) {
+			return xaDwcCsScanChecked(s, off, fnlen, evs1, tgts)
 		} else {
-			return xaDwcCsScan(evs1, 0, 0, -1, nil, tgts)
+			return nil
 		}
 	}()
 	evs := func() any {
@@ -1659,13 +1664,18 @@ func xaDwcCsRegP(r any) any {
 }
 
 // Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
-// `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes, 4 among a raw frame's
-// distinct `mov [rbp-d], reg` saves inside its `sub rsp` area (slot `16 + d` below the CFA); `sp` = CFA - rsp after the
-// previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed `(dwarf-reg . slot)` saves,
-// `tgts` the internal branch targets (none may land inside the prologue). Returns `(saves . completing-offset)`.
-func xaDwcCsScan(evs any, phase any, sp any, end any, acc any, tgts any) any {
+// `mov rbp, rsp` (no header push yet), 3 after the optional slot-count/header push or among register pushes, 4 among
+// raw-frame `mov [rbp-d], reg` saves without a header push (`slot >= 24`), 5 after a header push (`slot >= 32`,
+// never `[rbp-8]`); `sp` = CFA - rsp after the previous event, `end` = offset just past it (-1 before the prologue),
+// `acc` the reversed `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(raw-p . acc)`
+// (or nil when none), where `raw-p` is true for raw-frame `mov [rbp-d], reg` saves.
+func xaDwcCsScanAcc(evs any, phase any, sp any, end any, acc any, tgts any) any {
 	if (evs == nil) {
-		return xaDwcCsResult(acc)
+		if (acc == nil) {
+			return nil
+		} else {
+			return alCons((phase >= 4), acc)
+		}
 	} else {
 		ev := alHead(evs)
 		k := xaDwcPkKind(alTail(ev))
@@ -1673,25 +1683,39 @@ func xaDwcCsScan(evs any, phase any, sp any, end any, acc any, tgts any) any {
 		adj := (alHead(ev) == end)
 		nend := alWrap((alHead(ev) + xaDwcPkLen(alTail(ev))))
 		if ((phase == 0) && ((k == 10) || (k == 23))) {
-			return xaDwcCsScan(alTail(evs), 0, 8, -1, nil, tgts)
+			return xaDwcCsScanAcc(alTail(evs), 0, 8, -1, nil, tgts)
 		} else if ((phase == 0) && (k == 1) && (a == 5)) {
-			return xaDwcCsScan(alTail(evs), 1, 16, nend, nil, tgts)
+			return xaDwcCsScanAcc(alTail(evs), 1, 16, nend, nil, tgts)
 		} else if (phase == 0) {
 			return nil
 		} else if (!alTruthy(adj)) {
-			return xaDwcCsResult(acc)
-		} else if alTruthy(xaDwcCsTargetInP(tgts, alHead(ev))) {
-			if alTruthy(xaDwcCsConsumesP(phase, k, a, sp, acc)) {
+			if (acc == nil) {
 				return nil
 			} else {
-				return xaDwcCsResult(acc)
+				return alCons((phase >= 4), acc)
+			}
+		} else if alTruthy(xaDwcCsTargetInP(tgts, alHead(ev))) {
+			if (phase >= 4) {
+				if (acc == nil) {
+					return nil
+				} else {
+					return alCons(true, acc)
+				}
+			} else if alTruthy(xaDwcCsConsumesP(phase, k, a, sp, acc)) {
+				return nil
+			} else {
+				if (acc == nil) {
+					return nil
+				} else {
+					return alCons(nil, acc)
+				}
 			}
 		} else if ((phase == 1) && (k == 5)) {
-			return xaDwcCsScan(alTail(evs), 2, sp, nend, nil, tgts)
+			return xaDwcCsScanAcc(alTail(evs), 2, sp, nend, nil, tgts)
 		} else if ((phase == 2) && (k == 1) && (a == 16)) {
-			return xaDwcCsScan(alTail(evs), 3, alWrap((sp + 8)), nend, nil, tgts)
+			return xaDwcCsScanAcc(alTail(evs), 3, alWrap((sp + 8)), nend, nil, tgts)
 		} else if ((phase >= 2) && (phase <= 3) && (k == 1) && alTruthy(xaDwcCsRegP(a))) {
-			return xaDwcCsScan(
+			return xaDwcCsScanAcc(
 				alTail(evs),
 				3,
 				alWrap((sp + 8)),
@@ -1700,28 +1724,393 @@ func xaDwcCsScan(evs any, phase any, sp any, end any, acc any, tgts any) any {
 				tgts,
 			)
 		} else if ((phase >= 2) && (phase <= 3) && (k == 3) && (acc == nil)) {
-			return xaDwcCsScan(alTail(evs), 4, alWrap((sp + a)), nend, nil, tgts)
-		} else if ((phase == 4) &&
-			(k == 23) &&
-			(alWrap((16 + alShr(a, 5))) <= sp) &&
-			(!(alTruthy(xaDwcCsHasRegP(acc, (a & 31))))) &&
-			(!(alTruthy(xaDwcCsHasSlotP(acc, alWrap((16 + alShr(a, 5)))))))) {
-			return xaDwcCsScan(
+			return xaDwcCsScanAcc(
 				alTail(evs),
-				4,
+				func() any { if (phase == 3) { return 5 }; return 4 }(),
+				alWrap((sp + a)),
+				nend,
+				nil,
+				tgts,
+			)
+		} else if ((phase >= 4) &&
+			(k == 23) &&
+			alTruthy(func() any {
+				slot := alWrap((16 + alShr(a, 5)))
+				r := (a & 31)
+				return ((slot >= func() any { if (phase == 5) { return 32 }; return 24 }()) &&
+					(slot <= sp) &&
+					(!(alTruthy(xaDwcCsHasRegP(acc, r)))) &&
+					(!(alTruthy(xaDwcCsHasSlotP(acc, slot)))))
+			}())) {
+			return xaDwcCsScanAcc(
+				alTail(evs),
+				phase,
 				sp,
 				nend,
 				alCons([]any{(a & 31), alWrap((16 + alShr(a, 5))), alHead(ev)}, acc),
 				tgts,
 			)
 		} else {
-			return xaDwcCsResult(acc)
+			if (acc == nil) {
+				return nil
+			} else {
+				return alCons((phase >= 4), acc)
+			}
 		}
 	}
 }
 
-// True when xa-dwc-cs-scan would take event kind `k` (arg `a`) into the prologue at `phase`: a branch target there
-// enters the prologue midway (no rules), while one on the first body instruction keeps the completed saves.
+// Scan the leading events of a function for its callee-saved prologue; returns `(saves . completing-offset)` or nil.
+func xaDwcCsScan(evs any, phase any, sp any, end any, acc any, tgts any) any {
+	r := xaDwcCsScanAcc(evs, phase, sp, end, acc, tgts)
+	if (r == nil) {
+		return nil
+	} else {
+		return xaDwcCsResult(alTail(r))
+	}
+}
+
+// Scan the prologue of `[off, off+fnlen)` and, for raw-frame `mov [rbp-d], reg` saves, drop any trailing candidate
+// whose `[rbp-d]` slot is written or address-taken later in the body (such as `l.cpu.has`'s `tmp0` scratch save).
+func xaDwcCsScanChecked(s any, off any, fnlen any, evs any, tgts any) any {
+	r := xaDwcCsScanAcc(evs, 0, 0, -1, nil, tgts)
+	if (r == nil) {
+		return nil
+	} else if (!alTruthy(alHead(r))) {
+		return xaDwcCsResult(alTail(r))
+	} else {
+		acc := alTail(r)
+		lastOff := alAt(alHead(acc), 2)
+		pk := xaDwcDecode(s, alWrap((off + lastOff)), alWrap((off + fnlen)))
+		start := alWrap((alWrap((off + lastOff)) + xaDwcPkLen(pk)))
+		saves := xaDwcCsSaves(acc, nil)
+		bad := xaDwcCsRawClobbers(s, start, alWrap((off + fnlen)), saves, 0, nil)
+		if alEq(bad, alSym("all")) {
+			return nil
+		} else {
+			return xaDwcCsResult(xaDwcCsKeepClean(reverse(acc), bad, nil))
+		}
+	}
+}
+
+// True when `saves` (`(reg . slot)` list) contains the exact `(r . slot)` pair.
+func xaDwcCsMatchSaveP(saves any, r any, slot any) any {
+	if (saves == nil) {
+		return nil
+	} else if ((alHead(alHead(saves)) == r) && (alTail(alHead(saves)) == slot)) {
+		return true
+	} else {
+		return xaDwcCsMatchSaveP(alTail(saves), r, slot)
+	}
+}
+
+// True when a write/lea covering `[disp, disp+w)` relative to `rbp` overlaps CFA slot `slot` (`[rbp-(slot-16), +8)`).
+func xaDwcCsSlotHitP(slot any, disp any, w any) any {
+	lo := alWrap((16 - slot))
+	return ((disp < alWrap((lo + 8))) && (alWrap((disp + w)) > lo))
+}
+
+// True when any `(disp . w)` entry in `bad` overlaps CFA slot `slot`.
+func xaDwcCsSlotClobP(slot any, bad any) any {
+	if (bad == nil) {
+		return nil
+	} else if alTruthy(xaDwcCsSlotHitP(slot, alHead(alHead(bad)), alTail(alHead(bad)))) {
+		return true
+	} else {
+		return xaDwcCsSlotClobP(slot, alTail(bad))
+	}
+}
+
+// Keep the longest forward prefix of raw-frame save records `fwd` whose slots are never clobbered in `bad`, returned
+// reversed (matching `xa-dwc-cs-result`).
+func xaDwcCsKeepClean(fwd any, bad any, acc any) any {
+	if (fwd == nil) {
+		return acc
+	} else if alTruthy(xaDwcCsSlotClobP(alAt(alHead(fwd), 1), bad)) {
+		return acc
+	} else {
+		return xaDwcCsKeepClean(alTail(fwd), bad, alCons(alHead(fwd), acc))
+	}
+}
+
+// True when the ModRM memory operand at `j` is SIB-indexed with base `rbp` (`mod` 1 or 2, `rm=4`, `base=5`, no REX.B).
+func xaDwcMemRbpSibP(s any, j any, rex any, end any) any {
+	m := alAt(s, j)
+	md := alShr(m, 6)
+	return (((md == 1) || (md == 2)) &&
+		((m & 7) == 4) &&
+		((rex & 1) == 0) &&
+		(alWrap((j + 1)) < end) &&
+		((alAt(s, alWrap((j + 1))) & 7) == 5))
+}
+
+// Classify the `[rbp + disp]` write/lea range of a memory ModRM at `j` of width `w`: `(disp . w)`, `'all` for an
+// indexed `rbp` SIB write, or nil when the operand does not address `rbp`.
+func xaDwcRbpWrModrm(s any, j any, rex any, end any, w any) any {
+	if ((w <= 0) || (j >= end) || (alShr(alAt(s, j), 6) == 3)) {
+		return nil
+	} else if alTruthy(xaDwcMemRbpP(s, j, rex)) {
+		return alCons(xaDwcMemDisp(s, j), w)
+	} else if alTruthy(xaDwcMemRbpSibP(s, j, rex, end)) {
+		return alSym("all")
+	} else {
+		return nil
+	}
+}
+
+// Write width (bytes) of a 1-byte opcode `op` whose ModRM reg field is `reg` when writing to memory (or `lea`), else 0.
+func xaDwcWrW1b(op any, reg any) any {
+	if ((op < 56) && ((op & 7) <= 1)) {
+		return 8
+	} else if ((op >= 128) && (op <= 131) && (!(reg == 7))) {
+		return 8
+	} else if ((op == 134) ||
+		(op == 135) ||
+		(op == 136) ||
+		(op == 137) ||
+		(op == 140) ||
+		(op == 141) ||
+		(op == 143) ||
+		(op == 192) ||
+		(op == 193) ||
+		(op == 198) ||
+		(op == 199) ||
+		((op >= 208) && (op <= 211))) {
+		return 8
+	} else if (((op == 246) || (op == 247)) && ((reg == 2) || (reg == 3))) {
+		return 8
+	} else if (((op == 254) || (op == 255)) && (reg <= 1)) {
+		return 8
+	} else {
+		return 0
+	}
+}
+
+// Write width (bytes) of a `0F xx` opcode `op` with prefix flags `fl` and ModRM reg field `reg`, else 0.
+func xaDwcWrW0f(op any, reg any, fl any) any {
+	if ((op == 17) ||
+		(op == 19) ||
+		(op == 23) ||
+		(op == 41) ||
+		(op == 43) ||
+		(op == 127) ||
+		(op == 214) ||
+		(op == 231) ||
+		((op == 126) && ((fl & 4) == 0))) {
+		return 16
+	} else if (((op >= 144) && (op <= 159)) ||
+		(op == 164) ||
+		(op == 165) ||
+		(op == 171) ||
+		(op == 172) ||
+		(op == 173) ||
+		(op == 176) ||
+		(op == 177) ||
+		(op == 179) ||
+		(op == 187) ||
+		(op == 192) ||
+		(op == 193) ||
+		((op == 186) && (reg >= 5))) {
+		return 8
+	} else {
+		return 0
+	}
+}
+
+// Write width (bytes) of a VEX/EVEX opcode `op` in map `mp` with pp field `pp`, else 0.
+func xaDwcWrWVex(mp any, op any, pp any) any {
+	if ((mp == 1) &&
+		((op == 17) ||
+			(op == 19) ||
+			(op == 23) ||
+			(op == 41) ||
+			(op == 43) ||
+			(op == 127) ||
+			(op == 214) ||
+			(op == 231) ||
+			((op == 126) && (!(pp == 2))))) {
+		return 32
+	} else if ((mp == 3) && (((op >= 20) && (op <= 23)) || (op == 25) || (op == 29) || (op == 57))) {
+		return 16
+	} else {
+		return 0
+	}
+}
+
+// `[rbp + disp]` write/lea range `(disp . w)` or `'all` of the instruction starting at `i` (after prefixes `fl`/`rex`),
+// or nil when it does not write or take the address of an `rbp`-relative stack slot.
+func xaDwcRbpWrPfx(s any, st any, i any, end any, fl any, rex any) any {
+	if ((i >= end) || (alWrap((i - st)) > 14)) {
+		return nil
+	} else {
+		b := alAt(s, i)
+		if alTruthy(xaDwcLegacyPfxP(b)) {
+			return xaDwcRbpWrPfx(
+				s,
+				st,
+				alWrap((i + 1)),
+				end,
+				(fl | func() any {
+					if (b == 102) {
+						return 1
+					} else if (b == 103) {
+						return 2
+					} else if (b == 243) {
+						return 4
+					} else if (b == 242) {
+						return 8
+					} else {
+						return 0
+					}
+				}()),
+				0,
+			)
+		} else if ((b >= 64) && (b <= 79)) {
+			return xaDwcRbpWrPfx(s, st, alWrap((i + 1)), end, fl, b)
+		} else if (b == 15) {
+			return xaDwcRbpWr0f(s, alWrap((i + 1)), end, fl, rex)
+		} else if ((rex == 0) && ((b == 196) || (b == 197) || (b == 98))) {
+			return xaDwcRbpWrVex(s, i, end, b)
+		} else {
+			code := alWrap((alAt(xaDwcOp1Tbl(), b) - 48))
+			j := alWrap((i + 1))
+			if (((code & 1) == 0) || (j >= end)) {
+				return nil
+			} else {
+				return xaDwcRbpWrModrm(s, j, rex, end, xaDwcWrW1b(b, (alShr(alAt(s, j), 3) & 7)))
+			}
+		}
+	}
+}
+
+// `[rbp + disp]` write/lea range of a `0F` instruction whose second opcode byte is at `i`.
+func xaDwcRbpWr0f(s any, i any, end any, fl any, rex any) any {
+	if (i >= end) {
+		return nil
+	} else {
+		op := alAt(s, i)
+		if ((op == 56) || (op == 58)) {
+			if (alWrap((i + 2)) >= end) {
+				return nil
+			} else {
+				op3 := alAt(s, alWrap((i + 1)))
+				j := alWrap((i + 2))
+				return xaDwcRbpWrModrm(
+					s,
+					j,
+					rex,
+					end,
+					func() any { if (((op == 56) && (op3 == 241)) || ((op == 58) && (op3 >= 20) && (op3 <= 23))) { return 8 }; return 0 }(),
+				)
+			}
+		} else {
+			code := alWrap((alAt(xaDwcOp2Tbl(), op) - 48))
+			j := alWrap((i + 1))
+			if (((code & 1) == 0) || (j >= end)) {
+				return nil
+			} else {
+				return xaDwcRbpWrModrm(s, j, rex, end, xaDwcWrW0f(op, (alShr(alAt(s, j), 3) & 7), fl))
+			}
+		}
+	}
+}
+
+// `[rbp + disp]` write/lea range of a VEX/EVEX instruction whose escape byte `b` is at `i`.
+func xaDwcRbpWrVex(s any, i any, end any, b any) any {
+	if ((b == 197) && (alWrap((i + 3)) < end)) {
+		p := alAt(s, alWrap((i + 1)))
+		return xaDwcRbpWrModrm(
+			s,
+			alWrap((i + 3)),
+			func() any { if (p >= 128) { return 64 }; return 68 }(),
+			end,
+			xaDwcWrWVex(1, alAt(s, alWrap((i + 2))), (p & 3)),
+		)
+	} else if ((b == 196) && (alWrap((i + 4)) < end)) {
+		p0 := alAt(s, alWrap((i + 1)))
+		p1 := alAt(s, alWrap((i + 2)))
+		rex := (64 | (((alShr(p0, 5) & 7) ^ 7) | func() any { if (p1 >= 128) { return 8 }; return 0 }()))
+		return xaDwcRbpWrModrm(
+			s,
+			alWrap((i + 4)),
+			rex,
+			end,
+			xaDwcWrWVex((p0 & 31), alAt(s, alWrap((i + 3))), (p1 & 3)),
+		)
+	} else if ((b == 98) && (alWrap((i + 5)) < end)) {
+		p0 := alAt(s, alWrap((i + 1)))
+		p1 := alAt(s, alWrap((i + 2)))
+		rex := (64 | (((alShr(p0, 5) & 7) ^ 7) | func() any { if (p1 >= 128) { return 8 }; return 0 }()))
+		return xaDwcRbpWrModrm(
+			s,
+			alWrap((i + 5)),
+			rex,
+			end,
+			xaDwcWrWVex((p0 & 7), alAt(s, alWrap((i + 4))), (p1 & 3)),
+		)
+	} else {
+		return nil
+	}
+}
+
+// Scan `[i, end)` after the candidate raw-frame prologue saves and collect every `[rbp + disp]` write/lea `(disp . w)`
+// (or `'all` on an indexed `rbp` write), exempting identical saves inside a shrink-wrapped duplicate prologue (`dup`).
+func xaDwcCsRawClobbers(s any, i any, end any, saves any, dup any, acc any) any {
+	if (i >= end) {
+		return acc
+	} else {
+		pk := xaDwcDecode(s, i, end)
+		if (pk == 0) {
+			return alSym("all")
+		} else {
+			len_2 := xaDwcPkLen(pk)
+			k := xaDwcPkKind(pk)
+			a := xaDwcPkArg(pk)
+			ni := alWrap((i + len_2))
+			dupSave := alAnd(
+				(dup == 4),
+				func() any {
+					return alAnd(
+						(k == 23),
+						func() any {
+							return xaDwcCsMatchSaveP(saves, (a & 31), alWrap((16 + alShr(a, 5))))
+						},
+					)
+				},
+			)
+			ndup := func() any {
+				if alTruthy(dupSave) {
+					return 4
+				} else if ((k == 1) && (a == 5)) {
+					return 1
+				} else if ((dup == 1) && (k == 5)) {
+					return 2
+				} else if ((dup == 2) && (k == 1) && (a == 16)) {
+					return 3
+				} else if (((dup == 2) || (dup == 3)) && (k == 3)) {
+					return 4
+				} else {
+					return 0
+				}
+			}()
+			if alTruthy(dupSave) {
+				return xaDwcCsRawClobbers(s, ni, end, saves, 4, acc)
+			} else {
+				wr := xaDwcRbpWrPfx(s, i, i, end, 0, 0)
+				if alEq(wr, alSym("all")) {
+					return alSym("all")
+				} else if (wr == nil) {
+					return xaDwcCsRawClobbers(s, ni, end, saves, ndup, acc)
+				} else {
+					return xaDwcCsRawClobbers(s, ni, end, saves, ndup, alCons(wr, acc))
+				}
+			}
+		}
+	}
+}
+
+// True when xa-dwc-cs-scan-acc would take event kind `k` (arg `a`) into the frame setup at `phase` (1..3): a branch
+// target there enters the prologue midway (no rules), while one on the first body instruction keeps completed saves.
 func xaDwcCsConsumesP(phase any, k any, a any, sp any, acc any) any {
 	return alOr(
 		((phase == 1) && (k == 5)),
@@ -1729,29 +2118,20 @@ func xaDwcCsConsumesP(phase any, k any, a any, sp any, acc any) any {
 			return alOr(
 				((phase == 2) && (k == 1) && (a == 16)),
 				func() any {
-					return alOr(
-						alAnd(
-							(phase >= 2),
-							func() any {
-								return alAnd(
-									(phase <= 3),
-									func() any {
-										return alOr(
-											alAnd((k == 1), func() any { return xaDwcCsRegP(a) }),
-											func() any {
-												return ((k == 3) && (acc == nil))
-											},
-										)
-									},
-								)
-							},
-						),
+					return alAnd(
+						(phase >= 2),
 						func() any {
-							return ((phase == 4) &&
-								(k == 23) &&
-								(alWrap((16 + alShr(a, 5))) <= sp) &&
-								(!(alTruthy(xaDwcCsHasRegP(acc, (a & 31))))) &&
-								(!(alTruthy(xaDwcCsHasSlotP(acc, alWrap((16 + alShr(a, 5))))))))
+							return alAnd(
+								(phase <= 3),
+								func() any {
+									return alOr(
+										alAnd((k == 1), func() any { return xaDwcCsRegP(a) }),
+										func() any {
+											return ((k == 3) && (acc == nil))
+										},
+									)
+								},
+							)
 						},
 					)
 				},

@@ -2807,7 +2807,11 @@ xa_be_x64_r15b_ir_ok_p(Ir, Pfx, Defs, Bad, Pend) ->
                 true -> nil;
                 false -> case (al_truthy(Pfx) andalso
                     al_truthy(xa_be_x64_r15b_pfx_ins_p(Ins)) andalso
-                    ((L =:= nil orelse L =:= []) orelse (L =:= "rt_sb_stack_err") orelse maps:is_key(L, Defs))) of
+                    ((L =:= nil orelse L =:= []) orelse
+                        (L =:= "rt_sb_stack_err") orelse
+                        (maps:is_key(L, Defs) andalso
+                            (not al_truthy(member(L, Bad))) andalso
+                            (not al_truthy(member(L, Pend)))))) of
                     true -> case (Op =:= 0) of
                         true -> xa_be_x64_r15b_ir_ok_p(al_cdr(Ir), true, Defs, Bad, al_cons(al_nth(1, Ins), Pend));
                         false -> case (al_truthy(xa_be_x64_r15b_tc_op_p(Op)) orelse (L =:= "rt_sb_stack_err")) of
@@ -3029,6 +3033,7 @@ xa_be_x64_r15b_selftest() ->
                 [21]
             ]
         )))),
+        al_cons("r15b-prefix-back-jump-bounce-rejected", (not al_truthy(xa_be_x64_r15b_st_ok([[0, "f"], [150, 224, 0], [0, ".Lp"], [5, "e", "f"], [0, ".L1"], [1, 15, 7], [7, ".Lp"], [21]])))),
         al_cons("r15b-duplicate-or-missing-sub-rejected", case (not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 3], [3, 5, -16, 15]]))) of
             true ->
                 case al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 15]])) of

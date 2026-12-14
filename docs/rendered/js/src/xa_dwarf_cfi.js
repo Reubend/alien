@@ -1,7 +1,8 @@
-// [Alien pure view (js) | 114 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 129 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
+const sym = (s) => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
 const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 const al_bool = (x) => (x ? true : null); // Alien predicates return true or null (nil)
 const al_or = (a, b) => (al_truthy(a) ? a : b()); // Alien `or`: first non-nil operand
@@ -1489,7 +1490,7 @@ function xaDwcFnRows(s, off, fnlen, seed, a64) {
       ? xaDwaMarkCallBrackets(evs0, fnlen, tgts, null)
       : evs0
   );
-  const csr = ((!al_truthy(head(dec))) ? null : (al_truthy(a64) ? ((seed === xaDwcStEntryA64()) ? xaDwaCsScan(s, off, fnlen, evs1, tgts) : null) : xaDwcCsScan(evs1, 0n, 0n, -1n, null, tgts)));
+  const csr = ((!al_truthy(head(dec))) ? null : (al_truthy(a64) ? ((seed === xaDwcStEntryA64()) ? xaDwaCsScan(s, off, fnlen, evs1, tgts) : null) : ((seed === xaDwcStEntry()) ? xaDwcCsScanChecked(s, off, fnlen, evs1, tgts) : null)));
   const evs = ((csr === null) ? evs1 : (al_truthy(a64) ? xaDwaCsMark(evs1, tail(csr), null) : xaDwcCsMark(evs1, tail(csr), null)));
   if (((!al_truthy(head(dec))) ||
     (!(al_truthy(xaDwcFnCheckTargets(s, off, al_wrap((off + fnlen)), off, tgts, a64)))))) {
@@ -1507,14 +1508,19 @@ function xaDwcCsRegP(r) {
 
 /**
  * Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
- * `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes, 4 among a raw frame's
- * distinct `mov [rbp-d], reg` saves inside its `sub rsp` area (slot `16 + d` below the CFA); `sp` = CFA - rsp after the
- * previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed `(dwarf-reg . slot)` saves,
- * `tgts` the internal branch targets (none may land inside the prologue). Returns `(saves . completing-offset)`.
+ * `mov rbp, rsp` (no header push yet), 3 after the optional slot-count/header push or among register pushes, 4 among
+ * raw-frame `mov [rbp-d], reg` saves without a header push (`slot >= 24`), 5 after a header push (`slot >= 32`,
+ * never `[rbp-8]`); `sp` = CFA - rsp after the previous event, `end` = offset just past it (-1 before the prologue),
+ * `acc` the reversed `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(raw-p . acc)`
+ * (or nil when none), where `raw-p` is true for raw-frame `mov [rbp-d], reg` saves.
  */
-function xaDwcCsScan(evs, phase, sp, end, acc, tgts) {
+function xaDwcCsScanAcc(evs, phase, sp, end, acc, tgts) {
   if ((evs === null)) {
-    return xaDwcCsResult(acc);
+    if ((acc === null)) {
+      return null;
+    } else {
+      return cons(al_bool((phase >= 4n)), acc);
+    }
   } else {
     const ev = head(evs);
     const k = xaDwcPkKind(tail(ev));
@@ -1522,42 +1528,372 @@ function xaDwcCsScan(evs, phase, sp, end, acc, tgts) {
     const adj = al_bool((head(ev) === end));
     const nend = al_wrap((head(ev) + xaDwcPkLen(tail(ev))));
     if (((phase === 0n) && ((k === 10n) || (k === 23n)))) {
-      return xaDwcCsScan(tail(evs), 0n, 8n, -1n, null, tgts);
+      return xaDwcCsScanAcc(tail(evs), 0n, 8n, -1n, null, tgts);
     } else if (((phase === 0n) && (k === 1n) && (a === 5n))) {
-      return xaDwcCsScan(tail(evs), 1n, 16n, nend, null, tgts);
+      return xaDwcCsScanAcc(tail(evs), 1n, 16n, nend, null, tgts);
     } else if ((phase === 0n)) {
       return null;
     } else if ((!al_truthy(adj))) {
-      return xaDwcCsResult(acc);
-    } else if (al_truthy(xaDwcCsTargetInP(tgts, head(ev)))) {
-      if (al_truthy(xaDwcCsConsumesP(phase, k, a, sp, acc))) {
+      if ((acc === null)) {
         return null;
       } else {
-        return xaDwcCsResult(acc);
+        return cons(al_bool((phase >= 4n)), acc);
+      }
+    } else if (al_truthy(xaDwcCsTargetInP(tgts, head(ev)))) {
+      if ((phase >= 4n)) {
+        if ((acc === null)) {
+          return null;
+        } else {
+          return cons(true, acc);
+        }
+      } else if (al_truthy(xaDwcCsConsumesP(phase, k, a, sp, acc))) {
+        return null;
+      } else {
+        if ((acc === null)) {
+          return null;
+        } else {
+          return cons(null, acc);
+        }
       }
     } else if (((phase === 1n) && (k === 5n))) {
-      return xaDwcCsScan(tail(evs), 2n, sp, nend, null, tgts);
+      return xaDwcCsScanAcc(tail(evs), 2n, sp, nend, null, tgts);
     } else if (((phase === 2n) && (k === 1n) && (a === 16n))) {
-      return xaDwcCsScan(tail(evs), 3n, al_wrap((sp + 8n)), nend, null, tgts);
+      return xaDwcCsScanAcc(tail(evs), 3n, al_wrap((sp + 8n)), nend, null, tgts);
     } else if (((phase >= 2n) && (phase <= 3n) && (k === 1n) && al_truthy(xaDwcCsRegP(a)))) {
-      return xaDwcCsScan(tail(evs), 3n, al_wrap((sp + 8n)), nend, cons([a, al_wrap((sp + 8n)), head(ev)], acc), tgts);
+      return xaDwcCsScanAcc(tail(evs), 3n, al_wrap((sp + 8n)), nend, cons([a, al_wrap((sp + 8n)), head(ev)], acc), tgts);
     } else if (((phase >= 2n) && (phase <= 3n) && (k === 3n) && (acc === null))) {
-      return xaDwcCsScan(tail(evs), 4n, al_wrap((sp + a)), nend, null, tgts);
-    } else if (((phase === 4n) &&
+      return xaDwcCsScanAcc(tail(evs), ((phase === 3n) ? 5n : 4n), al_wrap((sp + a)), nend, null, tgts);
+    } else if (((phase >= 4n) &&
       (k === 23n) &&
-      (al_wrap((16n + (a >> 5n))) <= sp) &&
-      (!(al_truthy(xaDwcCsHasRegP(acc, (a & 31n))))) &&
-      (!(al_truthy(xaDwcCsHasSlotP(acc, al_wrap((16n + (a >> 5n))))))))) {
-      return xaDwcCsScan(tail(evs), 4n, sp, nend, cons([(a & 31n), al_wrap((16n + (a >> 5n))), head(ev)], acc), tgts);
+      al_truthy((() => {
+        const slot = al_wrap((16n + (a >> 5n)));
+        const r = (a & 31n);
+        return (
+          al_bool((slot >= ((phase === 5n) ? 32n : 24n))) &&
+          (
+            al_bool((slot <= sp)) &&
+            (
+              al_bool((!(al_truthy(xaDwcCsHasRegP(acc, r))))) &&
+              al_bool((!(al_truthy(xaDwcCsHasSlotP(acc, slot)))))
+            )
+          )
+        );
+      })()))) {
+      return xaDwcCsScanAcc(tail(evs), phase, sp, nend, cons([(a & 31n), al_wrap((16n + (a >> 5n))), head(ev)], acc), tgts);
     } else {
-      return xaDwcCsResult(acc);
+      if ((acc === null)) {
+        return null;
+      } else {
+        return cons(al_bool((phase >= 4n)), acc);
+      }
+    }
+  }
+}
+
+/** Scan the leading events of a function for its callee-saved prologue; returns `(saves . completing-offset)` or nil. */
+function xaDwcCsScan(evs, phase, sp, end, acc, tgts) {
+  const r = xaDwcCsScanAcc(evs, phase, sp, end, acc, tgts);
+  if ((r === null)) {
+    return null;
+  } else {
+    return xaDwcCsResult(tail(r));
+  }
+}
+
+/**
+ * Scan the prologue of `[off, off+fnlen)` and, for raw-frame `mov [rbp-d], reg` saves, drop any trailing candidate
+ * whose `[rbp-d]` slot is written or address-taken later in the body (such as `l.cpu.has`'s `tmp0` scratch save).
+ */
+function xaDwcCsScanChecked(s, off, fnlen, evs, tgts) {
+  const r = xaDwcCsScanAcc(evs, 0n, 0n, -1n, null, tgts);
+  if ((r === null)) {
+    return null;
+  } else if ((!al_truthy(head(r)))) {
+    return xaDwcCsResult(tail(r));
+  } else {
+    const acc = tail(r);
+    const lastOff = al_at(head(acc), 2n);
+    const pk = xaDwcDecode(s, al_wrap((off + lastOff)), al_wrap((off + fnlen)));
+    const start = al_wrap((al_wrap((off + lastOff)) + xaDwcPkLen(pk)));
+    const saves = xaDwcCsSaves(acc, null);
+    const bad = xaDwcCsRawClobbers(s, start, al_wrap((off + fnlen)), saves, 0n, null);
+    if (al_eq(bad, sym("all"))) {
+      return null;
+    } else {
+      return xaDwcCsResult(xaDwcCsKeepClean(reverse(acc), bad, null));
+    }
+  }
+}
+
+/** True when `saves` (`(reg . slot)` list) contains the exact `(r . slot)` pair. */
+function xaDwcCsMatchSaveP(saves, r, slot) {
+  if ((saves === null)) {
+    return null;
+  } else if (((head(head(saves)) === r) && (tail(head(saves)) === slot))) {
+    return true;
+  } else {
+    return xaDwcCsMatchSaveP(tail(saves), r, slot);
+  }
+}
+
+/** True when a write/lea covering `[disp, disp+w)` relative to `rbp` overlaps CFA slot `slot` (`[rbp-(slot-16), +8)`). */
+function xaDwcCsSlotHitP(slot, disp, w) {
+  const lo = al_wrap((16n - slot));
+  return (al_bool((disp < al_wrap((lo + 8n)))) && al_bool((al_wrap((disp + w)) > lo)));
+}
+
+/** True when any `(disp . w)` entry in `bad` overlaps CFA slot `slot`. */
+function xaDwcCsSlotClobP(slot, bad) {
+  if ((bad === null)) {
+    return null;
+  } else if (al_truthy(xaDwcCsSlotHitP(slot, head(head(bad)), tail(head(bad))))) {
+    return true;
+  } else {
+    return xaDwcCsSlotClobP(slot, tail(bad));
+  }
+}
+
+/**
+ * Keep the longest forward prefix of raw-frame save records `fwd` whose slots are never clobbered in `bad`, returned
+ * reversed (matching `xa-dwc-cs-result`).
+ */
+function xaDwcCsKeepClean(fwd, bad, acc) {
+  if ((fwd === null)) {
+    return acc;
+  } else if (al_truthy(xaDwcCsSlotClobP(al_at(head(fwd), 1n), bad))) {
+    return acc;
+  } else {
+    return xaDwcCsKeepClean(tail(fwd), bad, cons(head(fwd), acc));
+  }
+}
+
+/** True when the ModRM memory operand at `j` is SIB-indexed with base `rbp` (`mod` 1 or 2, `rm=4`, `base=5`, no REX.B). */
+function xaDwcMemRbpSibP(s, j, rex, end) {
+  const m = al_at(s, j);
+  const md = (m >> 6n);
+  return (
+    (al_bool((md === 1n)) || al_bool((md === 2n))) &&
+    (
+      al_bool(((m & 7n) === 4n)) &&
+      (
+        al_bool(((rex & 1n) === 0n)) &&
+        (al_bool((al_wrap((j + 1n)) < end)) && al_bool(((al_at(s, al_wrap((j + 1n))) & 7n) === 5n)))
+      )
+    )
+  );
+}
+
+/**
+ * Classify the `[rbp + disp]` write/lea range of a memory ModRM at `j` of width `w`: `(disp . w)`, `'all` for an
+ * indexed `rbp` SIB write, or nil when the operand does not address `rbp`.
+ */
+function xaDwcRbpWrModrm(s, j, rex, end, w) {
+  if (((w <= 0n) || (j >= end) || ((al_at(s, j) >> 6n) === 3n))) {
+    return null;
+  } else if (al_truthy(xaDwcMemRbpP(s, j, rex))) {
+    return cons(xaDwcMemDisp(s, j), w);
+  } else if (al_truthy(xaDwcMemRbpSibP(s, j, rex, end))) {
+    return sym("all");
+  } else {
+    return null;
+  }
+}
+
+/** Write width (bytes) of a 1-byte opcode `op` whose ModRM reg field is `reg` when writing to memory (or `lea`), else 0. */
+function xaDwcWrW1b(op, reg) {
+  if (((op < 56n) && ((op & 7n) <= 1n))) {
+    return 8n;
+  } else if (((op >= 128n) && (op <= 131n) && (!(reg === 7n)))) {
+    return 8n;
+  } else if (((op === 134n) ||
+    (op === 135n) ||
+    (op === 136n) ||
+    (op === 137n) ||
+    (op === 140n) ||
+    (op === 141n) ||
+    (op === 143n) ||
+    (op === 192n) ||
+    (op === 193n) ||
+    (op === 198n) ||
+    (op === 199n) ||
+    ((op >= 208n) && (op <= 211n)))) {
+    return 8n;
+  } else if ((((op === 246n) || (op === 247n)) && ((reg === 2n) || (reg === 3n)))) {
+    return 8n;
+  } else if ((((op === 254n) || (op === 255n)) && (reg <= 1n))) {
+    return 8n;
+  } else {
+    return 0n;
+  }
+}
+
+/** Write width (bytes) of a `0F xx` opcode `op` with prefix flags `fl` and ModRM reg field `reg`, else 0. */
+function xaDwcWrW0f(op, reg, fl) {
+  if (((op === 17n) ||
+    (op === 19n) ||
+    (op === 23n) ||
+    (op === 41n) ||
+    (op === 43n) ||
+    (op === 127n) ||
+    (op === 214n) ||
+    (op === 231n) ||
+    ((op === 126n) && ((fl & 4n) === 0n)))) {
+    return 16n;
+  } else if ((((op >= 144n) && (op <= 159n)) ||
+    (op === 164n) ||
+    (op === 165n) ||
+    (op === 171n) ||
+    (op === 172n) ||
+    (op === 173n) ||
+    (op === 176n) ||
+    (op === 177n) ||
+    (op === 179n) ||
+    (op === 187n) ||
+    (op === 192n) ||
+    (op === 193n) ||
+    ((op === 186n) && (reg >= 5n)))) {
+    return 8n;
+  } else {
+    return 0n;
+  }
+}
+
+/** Write width (bytes) of a VEX/EVEX opcode `op` in map `mp` with pp field `pp`, else 0. */
+function xaDwcWrWVex(mp, op, pp) {
+  if (((mp === 1n) &&
+    ((op === 17n) ||
+      (op === 19n) ||
+      (op === 23n) ||
+      (op === 41n) ||
+      (op === 43n) ||
+      (op === 127n) ||
+      (op === 214n) ||
+      (op === 231n) ||
+      ((op === 126n) && (!(pp === 2n)))))) {
+    return 32n;
+  } else if (((mp === 3n) && (((op >= 20n) && (op <= 23n)) || (op === 25n) || (op === 29n) || (op === 57n)))) {
+    return 16n;
+  } else {
+    return 0n;
+  }
+}
+
+/**
+ * `[rbp + disp]` write/lea range `(disp . w)` or `'all` of the instruction starting at `i` (after prefixes `fl`/`rex`),
+ * or nil when it does not write or take the address of an `rbp`-relative stack slot.
+ */
+function xaDwcRbpWrPfx(s, st, i, end, fl, rex) {
+  if (((i >= end) || (al_wrap((i - st)) > 14n))) {
+    return null;
+  } else {
+    const b = al_at(s, i);
+    if (al_truthy(xaDwcLegacyPfxP(b))) {
+      return xaDwcRbpWrPfx(s, st, al_wrap((i + 1n)), end, (fl | ((b === 102n) ? 1n : ((b === 103n) ? 2n : ((b === 243n) ? 4n : ((b === 242n) ? 8n : 0n))))), 0n);
+    } else if (((b >= 64n) && (b <= 79n))) {
+      return xaDwcRbpWrPfx(s, st, al_wrap((i + 1n)), end, fl, b);
+    } else if ((b === 15n)) {
+      return xaDwcRbpWr0f(s, al_wrap((i + 1n)), end, fl, rex);
+    } else if (((rex === 0n) && ((b === 196n) || (b === 197n) || (b === 98n)))) {
+      return xaDwcRbpWrVex(s, i, end, b);
+    } else {
+      const code = al_wrap((al_at(xaDwcOp1Tbl(), b) - 48n));
+      const j = al_wrap((i + 1n));
+      if ((((code & 1n) === 0n) || (j >= end))) {
+        return null;
+      } else {
+        return xaDwcRbpWrModrm(s, j, rex, end, xaDwcWrW1b(b, ((al_at(s, j) >> 3n) & 7n)));
+      }
+    }
+  }
+}
+
+/** `[rbp + disp]` write/lea range of a `0F` instruction whose second opcode byte is at `i`. */
+function xaDwcRbpWr0f(s, i, end, fl, rex) {
+  if ((i >= end)) {
+    return null;
+  } else {
+    const op = al_at(s, i);
+    if (((op === 56n) || (op === 58n))) {
+      if ((al_wrap((i + 2n)) >= end)) {
+        return null;
+      } else {
+        const op3 = al_at(s, al_wrap((i + 1n)));
+        const j = al_wrap((i + 2n));
+        return xaDwcRbpWrModrm(s, j, rex, end, ((((op === 56n) && (op3 === 241n)) || ((op === 58n) && (op3 >= 20n) && (op3 <= 23n))) ? 8n : 0n));
+      }
+    } else {
+      const code = al_wrap((al_at(xaDwcOp2Tbl(), op) - 48n));
+      const j = al_wrap((i + 1n));
+      if ((((code & 1n) === 0n) || (j >= end))) {
+        return null;
+      } else {
+        return xaDwcRbpWrModrm(s, j, rex, end, xaDwcWrW0f(op, ((al_at(s, j) >> 3n) & 7n), fl));
+      }
+    }
+  }
+}
+
+/** `[rbp + disp]` write/lea range of a VEX/EVEX instruction whose escape byte `b` is at `i`. */
+function xaDwcRbpWrVex(s, i, end, b) {
+  if (((b === 197n) && (al_wrap((i + 3n)) < end))) {
+    const p = al_at(s, al_wrap((i + 1n)));
+    return xaDwcRbpWrModrm(s, al_wrap((i + 3n)), ((p >= 128n) ? 64n : 68n), end, xaDwcWrWVex(1n, al_at(s, al_wrap((i + 2n))), (p & 3n)));
+  } else if (((b === 196n) && (al_wrap((i + 4n)) < end))) {
+    const p0 = al_at(s, al_wrap((i + 1n)));
+    const p1 = al_at(s, al_wrap((i + 2n)));
+    const rex = (64n | ((((p0 >> 5n) & 7n) ^ 7n) | ((p1 >= 128n) ? 8n : 0n)));
+    return xaDwcRbpWrModrm(s, al_wrap((i + 4n)), rex, end, xaDwcWrWVex((p0 & 31n), al_at(s, al_wrap((i + 3n))), (p1 & 3n)));
+  } else if (((b === 98n) && (al_wrap((i + 5n)) < end))) {
+    const p0 = al_at(s, al_wrap((i + 1n)));
+    const p1 = al_at(s, al_wrap((i + 2n)));
+    const rex = (64n | ((((p0 >> 5n) & 7n) ^ 7n) | ((p1 >= 128n) ? 8n : 0n)));
+    return xaDwcRbpWrModrm(s, al_wrap((i + 5n)), rex, end, xaDwcWrWVex((p0 & 7n), al_at(s, al_wrap((i + 4n))), (p1 & 3n)));
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Scan `[i, end)` after the candidate raw-frame prologue saves and collect every `[rbp + disp]` write/lea `(disp . w)`
+ * (or `'all` on an indexed `rbp` write), exempting identical saves inside a shrink-wrapped duplicate prologue (`dup`).
+ */
+function xaDwcCsRawClobbers(s, i, end, saves, dup, acc) {
+  if ((i >= end)) {
+    return acc;
+  } else {
+    const pk = xaDwcDecode(s, i, end);
+    if ((pk === 0n)) {
+      return sym("all");
+    } else {
+      const len_2 = xaDwcPkLen(pk);
+      const k = xaDwcPkKind(pk);
+      const a = xaDwcPkArg(pk);
+      const ni = al_wrap((i + len_2));
+      const dupSave = (
+        (dup === 4n)
+          ? ((k === 23n) ? xaDwcCsMatchSaveP(saves, (a & 31n), al_wrap((16n + (a >> 5n)))) : null)
+          : null
+      );
+      const ndup = (al_truthy(dupSave) ? 4n : (((k === 1n) && (a === 5n)) ? 1n : (((dup === 1n) && (k === 5n)) ? 2n : (((dup === 2n) && (k === 1n) && (a === 16n)) ? 3n : ((((dup === 2n) || (dup === 3n)) && (k === 3n)) ? 4n : 0n)))));
+      if (al_truthy(dupSave)) {
+        return xaDwcCsRawClobbers(s, ni, end, saves, 4n, acc);
+      } else {
+        const wr = xaDwcRbpWrPfx(s, i, i, end, 0n, 0n);
+        if (al_eq(wr, sym("all"))) {
+          return sym("all");
+        } else if ((wr === null)) {
+          return xaDwcCsRawClobbers(s, ni, end, saves, ndup, acc);
+        } else {
+          return xaDwcCsRawClobbers(s, ni, end, saves, ndup, cons(wr, acc));
+        }
+      }
     }
   }
 }
 
 /**
- * True when xa-dwc-cs-scan would take event kind `k` (arg `a`) into the prologue at `phase`: a branch target there
- * enters the prologue midway (no rules), while one on the first body instruction keeps the completed saves.
+ * True when xa-dwc-cs-scan-acc would take event kind `k` (arg `a`) into the frame setup at `phase` (1..3): a branch
+ * target there enters the prologue midway (no rules), while one on the first body instruction keeps completed saves.
  */
 function xaDwcCsConsumesP(phase, k, a, sp, acc) {
   return (
@@ -1566,32 +1902,17 @@ function xaDwcCsConsumesP(phase, k, a, sp, acc) {
       : (
         ((phase === 2n) && (k === 1n) && (a === 16n))
           ? true
-          : al_or(
-            (
-              (phase >= 2n)
-                ? (
-                  (phase <= 3n)
-                    ? al_or(
-                      ((k === 1n) ? xaDwcCsRegP(a) : null),
-                      () => (al_bool((k === 3n)) && al_bool((acc === null)))
-                    )
-                    : null
-                )
-                : null
-            ),
-            () => (
-              al_bool((phase === 4n)) &&
-              (
-                al_bool((k === 23n)) &&
-                (
-                  al_bool((al_wrap((16n + (a >> 5n))) <= sp)) &&
-                  (
-                    al_bool((!(al_truthy(xaDwcCsHasRegP(acc, (a & 31n)))))) &&
-                    al_bool((!(al_truthy(xaDwcCsHasSlotP(acc, al_wrap((16n + (a >> 5n))))))))
+          : (
+            (phase >= 2n)
+              ? (
+                (phase <= 3n)
+                  ? al_or(
+                    ((k === 1n) ? xaDwcCsRegP(a) : null),
+                    () => (al_bool((k === 3n)) && al_bool((acc === null)))
                   )
-                )
+                  : null
               )
-            )
+              : null
           )
       )
   );

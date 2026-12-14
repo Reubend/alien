@@ -1,5 +1,11 @@
-# [Alien pure view (python) | 114 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 129 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
+class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
+    __slots__ = ("name",)
+    def __init__(self, name): self.name = name
+    def __repr__(self): return self.name
+_al_syms = {}
+def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
@@ -1201,7 +1207,7 @@ def xa_dwc_fn_rows(s, off, fnlen, seed, a64):
         if (al_truthy(a64) and al_truthy(head(dec)))
         else evs0
     )
-    csr = (None if (not al_truthy(head(dec))) else ((xa_dwa_cs_scan(s, off, fnlen, evs1, tgts) if al_num_eq(seed, xa_dwc_st_entry_a64()) else None) if al_truthy(a64) else xa_dwc_cs_scan(evs1, 0, 0, -1, None, tgts)))
+    csr = (None if (not al_truthy(head(dec))) else ((xa_dwa_cs_scan(s, off, fnlen, evs1, tgts) if al_num_eq(seed, xa_dwc_st_entry_a64()) else None) if al_truthy(a64) else (xa_dwc_cs_scan_checked(s, off, fnlen, evs1, tgts) if al_num_eq(seed, xa_dwc_st_entry()) else None)))
     evs = (evs1 if (csr is None) else (xa_dwa_cs_mark(evs1, tail(csr), None) if al_truthy(a64) else xa_dwc_cs_mark(evs1, tail(csr), None)))
     if ((not al_truthy(head(dec))) or
         (not al_truthy(xa_dwc_fn_check_targets(s, off, al_wrap((off + fnlen)), off, tgts, a64)))):
@@ -1215,13 +1221,17 @@ def xa_dwc_cs_reg_p(r):
     return (al_bool(al_num_eq(r, 3)) or (al_bool((r >= 12)) and al_bool((r <= 15))))
 
 # Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
-# `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes, 4 among a raw frame's
-# distinct `mov [rbp-d], reg` saves inside its `sub rsp` area (slot `16 + d` below the CFA); `sp` = CFA - rsp after the
-# previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed `(dwarf-reg . slot)` saves,
-# `tgts` the internal branch targets (none may land inside the prologue). Returns `(saves . completing-offset)`.
-def xa_dwc_cs_scan(evs, phase, sp, end, acc, tgts):
+# `mov rbp, rsp` (no header push yet), 3 after the optional slot-count/header push or among register pushes, 4 among
+# raw-frame `mov [rbp-d], reg` saves without a header push (`slot >= 24`), 5 after a header push (`slot >= 32`,
+# never `[rbp-8]`); `sp` = CFA - rsp after the previous event, `end` = offset just past it (-1 before the prologue),
+# `acc` the reversed `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(raw-p . acc)`
+# (or nil when none), where `raw-p` is true for raw-frame `mov [rbp-d], reg` saves.
+def xa_dwc_cs_scan_acc(evs, phase, sp, end, acc, tgts):
     if (evs is None):
-        return xa_dwc_cs_result(acc)
+        if (acc is None):
+            return None
+        else:
+            return cons(al_bool((phase >= 4)), acc)
     else:
         ev = head(evs)
         k = xa_dwc_pk_kind(tail(ev))
@@ -1229,37 +1239,325 @@ def xa_dwc_cs_scan(evs, phase, sp, end, acc, tgts):
         adj = al_bool(al_num_eq(head(ev), end))
         nend = al_wrap((head(ev) + xa_dwc_pk_len(tail(ev))))
         if (al_num_eq(phase, 0) and (al_num_eq(k, 10) or al_num_eq(k, 23))):
-            return xa_dwc_cs_scan(tail(evs), 0, 8, -1, None, tgts)
+            return xa_dwc_cs_scan_acc(tail(evs), 0, 8, -1, None, tgts)
         elif (al_num_eq(phase, 0) and al_num_eq(k, 1) and al_num_eq(a, 5)):
-            return xa_dwc_cs_scan(tail(evs), 1, 16, nend, None, tgts)
+            return xa_dwc_cs_scan_acc(tail(evs), 1, 16, nend, None, tgts)
         elif al_num_eq(phase, 0):
             return None
         elif (not al_truthy(adj)):
-            return xa_dwc_cs_result(acc)
-        elif al_truthy(xa_dwc_cs_target_in_p(tgts, head(ev))):
-            if al_truthy(xa_dwc_cs_consumes_p(phase, k, a, sp, acc)):
+            if (acc is None):
                 return None
             else:
-                return xa_dwc_cs_result(acc)
+                return cons(al_bool((phase >= 4)), acc)
+        elif al_truthy(xa_dwc_cs_target_in_p(tgts, head(ev))):
+            if (phase >= 4):
+                if (acc is None):
+                    return None
+                else:
+                    return cons(True, acc)
+            elif al_truthy(xa_dwc_cs_consumes_p(phase, k, a, sp, acc)):
+                return None
+            else:
+                if (acc is None):
+                    return None
+                else:
+                    return cons(None, acc)
         elif (al_num_eq(phase, 1) and al_num_eq(k, 5)):
-            return xa_dwc_cs_scan(tail(evs), 2, sp, nend, None, tgts)
+            return xa_dwc_cs_scan_acc(tail(evs), 2, sp, nend, None, tgts)
         elif (al_num_eq(phase, 2) and al_num_eq(k, 1) and al_num_eq(a, 16)):
-            return xa_dwc_cs_scan(tail(evs), 3, al_wrap((sp + 8)), nend, None, tgts)
+            return xa_dwc_cs_scan_acc(tail(evs), 3, al_wrap((sp + 8)), nend, None, tgts)
         elif ((phase >= 2) and (phase <= 3) and al_num_eq(k, 1) and al_truthy(xa_dwc_cs_reg_p(a))):
-            return xa_dwc_cs_scan(tail(evs), 3, al_wrap((sp + 8)), nend, cons([a, al_wrap((sp + 8)), head(ev)], acc), tgts)
+            return xa_dwc_cs_scan_acc(tail(evs), 3, al_wrap((sp + 8)), nend, cons([a, al_wrap((sp + 8)), head(ev)], acc), tgts)
         elif ((phase >= 2) and (phase <= 3) and al_num_eq(k, 3) and (acc is None)):
-            return xa_dwc_cs_scan(tail(evs), 4, al_wrap((sp + a)), nend, None, tgts)
-        elif (al_num_eq(phase, 4) and
+            return xa_dwc_cs_scan_acc(tail(evs), (5 if al_num_eq(phase, 3) else 4), al_wrap((sp + a)), nend, None, tgts)
+        elif ((phase >= 4) and
             al_num_eq(k, 23) and
-            (al_wrap((16 + (a >> 5))) <= sp) and
-            (not al_truthy(xa_dwc_cs_has_reg_p(acc, (a & 31)))) and
-            (not al_truthy(xa_dwc_cs_has_slot_p(acc, al_wrap((16 + (a >> 5))))))):
-            return xa_dwc_cs_scan(tail(evs), 4, sp, nend, cons([(a & 31), al_wrap((16 + (a >> 5))), head(ev)], acc), tgts)
+            al_truthy((
+                lambda slot, r:
+                    (
+                        al_bool((slot >= (32 if al_num_eq(phase, 5) else 24))) and
+                        (
+                            al_bool((slot <= sp)) and
+                            (
+                                al_bool((not al_truthy(xa_dwc_cs_has_reg_p(acc, r)))) and
+                                al_bool((not al_truthy(xa_dwc_cs_has_slot_p(acc, slot))))
+                            )
+                        )
+                    )
+            )(al_wrap((16 + (a >> 5))), (a & 31)))):
+            return xa_dwc_cs_scan_acc(tail(evs), phase, sp, nend, cons([(a & 31), al_wrap((16 + (a >> 5))), head(ev)], acc), tgts)
         else:
-            return xa_dwc_cs_result(acc)
+            if (acc is None):
+                return None
+            else:
+                return cons(al_bool((phase >= 4)), acc)
 
-# True when xa-dwc-cs-scan would take event kind `k` (arg `a`) into the prologue at `phase`: a branch target there
-# enters the prologue midway (no rules), while one on the first body instruction keeps the completed saves.
+# Scan the leading events of a function for its callee-saved prologue; returns `(saves . completing-offset)` or nil.
+def xa_dwc_cs_scan(evs, phase, sp, end, acc, tgts):
+    r = xa_dwc_cs_scan_acc(evs, phase, sp, end, acc, tgts)
+    if (r is None):
+        return None
+    else:
+        return xa_dwc_cs_result(tail(r))
+
+# Scan the prologue of `[off, off+fnlen)` and, for raw-frame `mov [rbp-d], reg` saves, drop any trailing candidate
+# whose `[rbp-d]` slot is written or address-taken later in the body (such as `l.cpu.has`'s `tmp0` scratch save).
+def xa_dwc_cs_scan_checked(s, off, fnlen, evs, tgts):
+    r = xa_dwc_cs_scan_acc(evs, 0, 0, -1, None, tgts)
+    if (r is None):
+        return None
+    elif (not al_truthy(head(r))):
+        return xa_dwc_cs_result(tail(r))
+    else:
+        acc = tail(r)
+        last_off = al_at(head(acc), 2)
+        pk = xa_dwc_decode(s, al_wrap((off + last_off)), al_wrap((off + fnlen)))
+        start = al_wrap((al_wrap((off + last_off)) + xa_dwc_pk_len(pk)))
+        saves = xa_dwc_cs_saves(acc, None)
+        bad = xa_dwc_cs_raw_clobbers(s, start, al_wrap((off + fnlen)), saves, 0, None)
+        if al_eq(bad, sym("all")):
+            return None
+        else:
+            return xa_dwc_cs_result(xa_dwc_cs_keep_clean(reverse(acc), bad, None))
+
+# True when `saves` (`(reg . slot)` list) contains the exact `(r . slot)` pair.
+def xa_dwc_cs_match_save_p(saves, r, slot):
+    if (saves is None):
+        return None
+    elif (al_num_eq(head(head(saves)), r) and al_num_eq(tail(head(saves)), slot)):
+        return True
+    else:
+        return xa_dwc_cs_match_save_p(tail(saves), r, slot)
+
+# True when a write/lea covering `[disp, disp+w)` relative to `rbp` overlaps CFA slot `slot` (`[rbp-(slot-16), +8)`).
+def xa_dwc_cs_slot_hit_p(slot, disp, w):
+    lo = al_wrap((16 - slot))
+    return (al_bool((disp < al_wrap((lo + 8)))) and al_bool((al_wrap((disp + w)) > lo)))
+
+# True when any `(disp . w)` entry in `bad` overlaps CFA slot `slot`.
+def xa_dwc_cs_slot_clob_p(slot, bad):
+    if (bad is None):
+        return None
+    elif al_truthy(xa_dwc_cs_slot_hit_p(slot, head(head(bad)), tail(head(bad)))):
+        return True
+    else:
+        return xa_dwc_cs_slot_clob_p(slot, tail(bad))
+
+# Keep the longest forward prefix of raw-frame save records `fwd` whose slots are never clobbered in `bad`, returned
+# reversed (matching `xa-dwc-cs-result`).
+def xa_dwc_cs_keep_clean(fwd, bad, acc):
+    if (fwd is None):
+        return acc
+    elif al_truthy(xa_dwc_cs_slot_clob_p(al_at(head(fwd), 1), bad)):
+        return acc
+    else:
+        return xa_dwc_cs_keep_clean(tail(fwd), bad, cons(head(fwd), acc))
+
+# True when the ModRM memory operand at `j` is SIB-indexed with base `rbp` (`mod` 1 or 2, `rm=4`, `base=5`, no REX.B).
+def xa_dwc_mem_rbp_sib_p(s, j, rex, end):
+    m = al_at(s, j)
+    md = (m >> 6)
+    return (
+        (al_bool(al_num_eq(md, 1)) or al_bool(al_num_eq(md, 2))) and
+        (
+            al_bool(al_num_eq((m & 7), 4)) and
+            (
+                al_bool(al_num_eq((rex & 1), 0)) and
+                (al_bool((al_wrap((j + 1)) < end)) and al_bool(al_num_eq((al_at(s, al_wrap((j + 1))) & 7), 5)))
+            )
+        )
+    )
+
+# Classify the `[rbp + disp]` write/lea range of a memory ModRM at `j` of width `w`: `(disp . w)`, `'all` for an
+# indexed `rbp` SIB write, or nil when the operand does not address `rbp`.
+def xa_dwc_rbp_wr_modrm(s, j, rex, end, w):
+    if ((w <= 0) or (j >= end) or al_num_eq((al_at(s, j) >> 6), 3)):
+        return None
+    elif al_truthy(xa_dwc_mem_rbp_p(s, j, rex)):
+        return cons(xa_dwc_mem_disp(s, j), w)
+    elif al_truthy(xa_dwc_mem_rbp_sib_p(s, j, rex, end)):
+        return sym("all")
+    else:
+        return None
+
+# Write width (bytes) of a 1-byte opcode `op` whose ModRM reg field is `reg` when writing to memory (or `lea`), else 0.
+def xa_dwc_wr_w_1b(op, reg):
+    if ((op < 56) and ((op & 7) <= 1)):
+        return 8
+    elif ((op >= 128) and (op <= 131) and (not al_num_eq(reg, 7))):
+        return 8
+    elif (al_num_eq(op, 134) or
+        al_num_eq(op, 135) or
+        al_num_eq(op, 136) or
+        al_num_eq(op, 137) or
+        al_num_eq(op, 140) or
+        al_num_eq(op, 141) or
+        al_num_eq(op, 143) or
+        al_num_eq(op, 192) or
+        al_num_eq(op, 193) or
+        al_num_eq(op, 198) or
+        al_num_eq(op, 199) or
+        ((op >= 208) and (op <= 211))):
+        return 8
+    elif ((al_num_eq(op, 246) or al_num_eq(op, 247)) and (al_num_eq(reg, 2) or al_num_eq(reg, 3))):
+        return 8
+    elif ((al_num_eq(op, 254) or al_num_eq(op, 255)) and (reg <= 1)):
+        return 8
+    else:
+        return 0
+
+# Write width (bytes) of a `0F xx` opcode `op` with prefix flags `fl` and ModRM reg field `reg`, else 0.
+def xa_dwc_wr_w_0f(op, reg, fl):
+    if (al_num_eq(op, 17) or
+        al_num_eq(op, 19) or
+        al_num_eq(op, 23) or
+        al_num_eq(op, 41) or
+        al_num_eq(op, 43) or
+        al_num_eq(op, 127) or
+        al_num_eq(op, 214) or
+        al_num_eq(op, 231) or
+        (al_num_eq(op, 126) and al_num_eq((fl & 4), 0))):
+        return 16
+    elif (((op >= 144) and (op <= 159)) or
+        al_num_eq(op, 164) or
+        al_num_eq(op, 165) or
+        al_num_eq(op, 171) or
+        al_num_eq(op, 172) or
+        al_num_eq(op, 173) or
+        al_num_eq(op, 176) or
+        al_num_eq(op, 177) or
+        al_num_eq(op, 179) or
+        al_num_eq(op, 187) or
+        al_num_eq(op, 192) or
+        al_num_eq(op, 193) or
+        (al_num_eq(op, 186) and (reg >= 5))):
+        return 8
+    else:
+        return 0
+
+# Write width (bytes) of a VEX/EVEX opcode `op` in map `mp` with pp field `pp`, else 0.
+def xa_dwc_wr_w_vex(mp, op, pp):
+    if (al_num_eq(mp, 1) and
+        (al_num_eq(op, 17) or
+            al_num_eq(op, 19) or
+            al_num_eq(op, 23) or
+            al_num_eq(op, 41) or
+            al_num_eq(op, 43) or
+            al_num_eq(op, 127) or
+            al_num_eq(op, 214) or
+            al_num_eq(op, 231) or
+            (al_num_eq(op, 126) and (not al_num_eq(pp, 2))))):
+        return 32
+    elif (al_num_eq(mp, 3) and
+        (((op >= 20) and (op <= 23)) or al_num_eq(op, 25) or al_num_eq(op, 29) or al_num_eq(op, 57))):
+        return 16
+    else:
+        return 0
+
+# `[rbp + disp]` write/lea range `(disp . w)` or `'all` of the instruction starting at `i` (after prefixes `fl`/`rex`),
+# or nil when it does not write or take the address of an `rbp`-relative stack slot.
+def xa_dwc_rbp_wr_pfx(s, st, i, end, fl, rex):
+    if ((i >= end) or (al_wrap((i - st)) > 14)):
+        return None
+    else:
+        b = al_at(s, i)
+        if al_truthy(xa_dwc_legacy_pfx_p(b)):
+            return xa_dwc_rbp_wr_pfx(s, st, al_wrap((i + 1)), end, (fl | (1 if al_num_eq(b, 102) else (2 if al_num_eq(b, 103) else (4 if al_num_eq(b, 243) else (8 if al_num_eq(b, 242) else 0))))), 0)
+        elif ((b >= 64) and (b <= 79)):
+            return xa_dwc_rbp_wr_pfx(s, st, al_wrap((i + 1)), end, fl, b)
+        elif al_num_eq(b, 15):
+            return xa_dwc_rbp_wr_0f(s, al_wrap((i + 1)), end, fl, rex)
+        elif (al_num_eq(rex, 0) and (al_num_eq(b, 196) or al_num_eq(b, 197) or al_num_eq(b, 98))):
+            return xa_dwc_rbp_wr_vex(s, i, end, b)
+        else:
+            code = al_wrap((al_at(xa_dwc_op1_tbl(), b) - 48))
+            j = al_wrap((i + 1))
+            if (al_num_eq((code & 1), 0) or (j >= end)):
+                return None
+            else:
+                return xa_dwc_rbp_wr_modrm(s, j, rex, end, xa_dwc_wr_w_1b(b, ((al_at(s, j) >> 3) & 7)))
+
+# `[rbp + disp]` write/lea range of a `0F` instruction whose second opcode byte is at `i`.
+def xa_dwc_rbp_wr_0f(s, i, end, fl, rex):
+    if (i >= end):
+        return None
+    else:
+        op = al_at(s, i)
+        if (al_num_eq(op, 56) or al_num_eq(op, 58)):
+            if (al_wrap((i + 2)) >= end):
+                return None
+            else:
+                op3 = al_at(s, al_wrap((i + 1)))
+                j = al_wrap((i + 2))
+                return xa_dwc_rbp_wr_modrm(s, j, rex, end, (
+                    8
+                    if ((al_num_eq(op, 56) and al_num_eq(op3, 241)) or
+                        (al_num_eq(op, 58) and (op3 >= 20) and (op3 <= 23)))
+                    else 0
+                ))
+        else:
+            code = al_wrap((al_at(xa_dwc_op2_tbl(), op) - 48))
+            j = al_wrap((i + 1))
+            if (al_num_eq((code & 1), 0) or (j >= end)):
+                return None
+            else:
+                return xa_dwc_rbp_wr_modrm(s, j, rex, end, xa_dwc_wr_w_0f(op, ((al_at(s, j) >> 3) & 7), fl))
+
+# `[rbp + disp]` write/lea range of a VEX/EVEX instruction whose escape byte `b` is at `i`.
+def xa_dwc_rbp_wr_vex(s, i, end, b):
+    if (al_num_eq(b, 197) and (al_wrap((i + 3)) < end)):
+        p = al_at(s, al_wrap((i + 1)))
+        return xa_dwc_rbp_wr_modrm(s, al_wrap((i + 3)), (64 if (p >= 128) else 68), end, xa_dwc_wr_w_vex(1, al_at(s, al_wrap((i + 2))), (p & 3)))
+    elif (al_num_eq(b, 196) and (al_wrap((i + 4)) < end)):
+        p0 = al_at(s, al_wrap((i + 1)))
+        p1 = al_at(s, al_wrap((i + 2)))
+        rex = (64 | ((((p0 >> 5) & 7) ^ 7) | (8 if (p1 >= 128) else 0)))
+        return xa_dwc_rbp_wr_modrm(s, al_wrap((i + 4)), rex, end, xa_dwc_wr_w_vex((p0 & 31), al_at(s, al_wrap((i + 3))), (p1 & 3)))
+    elif (al_num_eq(b, 98) and (al_wrap((i + 5)) < end)):
+        p0 = al_at(s, al_wrap((i + 1)))
+        p1 = al_at(s, al_wrap((i + 2)))
+        rex = (64 | ((((p0 >> 5) & 7) ^ 7) | (8 if (p1 >= 128) else 0)))
+        return xa_dwc_rbp_wr_modrm(s, al_wrap((i + 5)), rex, end, xa_dwc_wr_w_vex((p0 & 7), al_at(s, al_wrap((i + 4))), (p1 & 3)))
+    else:
+        return None
+
+# Scan `[i, end)` after the candidate raw-frame prologue saves and collect every `[rbp + disp]` write/lea `(disp . w)`
+# (or `'all` on an indexed `rbp` write), exempting identical saves inside a shrink-wrapped duplicate prologue (`dup`).
+def xa_dwc_cs_raw_clobbers(s, i, end, saves, dup, acc):
+    if (i >= end):
+        return acc
+    else:
+        pk = xa_dwc_decode(s, i, end)
+        if al_num_eq(pk, 0):
+            return sym("all")
+        else:
+            len_2 = xa_dwc_pk_len(pk)
+            k = xa_dwc_pk_kind(pk)
+            a = xa_dwc_pk_arg(pk)
+            ni = al_wrap((i + len_2))
+            dup_save = (
+                (
+                    xa_dwc_cs_match_save_p(saves, (a & 31), al_wrap((16 + (a >> 5))))
+                    if al_num_eq(k, 23)
+                    else None
+                )
+                if al_num_eq(dup, 4)
+                else None
+            )
+            ndup = (4 if al_truthy(dup_save) else (1 if (al_num_eq(k, 1) and al_num_eq(a, 5)) else (2 if (al_num_eq(dup, 1) and al_num_eq(k, 5)) else (3 if (al_num_eq(dup, 2) and al_num_eq(k, 1) and al_num_eq(a, 16)) else (4 if ((al_num_eq(dup, 2) or al_num_eq(dup, 3)) and al_num_eq(k, 3)) else 0)))))
+            if al_truthy(dup_save):
+                return xa_dwc_cs_raw_clobbers(s, ni, end, saves, 4, acc)
+            else:
+                wr = xa_dwc_rbp_wr_pfx(s, i, i, end, 0, 0)
+                if al_eq(wr, sym("all")):
+                    return sym("all")
+                elif (wr is None):
+                    return xa_dwc_cs_raw_clobbers(s, ni, end, saves, ndup, acc)
+                else:
+                    return xa_dwc_cs_raw_clobbers(s, ni, end, saves, ndup, cons(wr, acc))
+
+# True when xa-dwc-cs-scan-acc would take event kind `k` (arg `a`) into the frame setup at `phase` (1..3): a branch
+# target there enters the prologue midway (no rules), while one on the first body instruction keeps completed saves.
 def xa_dwc_cs_consumes_p(phase, k, a, sp, acc):
     return (
         True
@@ -1267,32 +1565,17 @@ def xa_dwc_cs_consumes_p(phase, k, a, sp, acc):
         else (
             True
             if (al_num_eq(phase, 2) and al_num_eq(k, 1) and al_num_eq(a, 16))
-            else al_or(
+            else (
                 (
-                    (
-                        al_or(
-                            (xa_dwc_cs_reg_p(a) if al_num_eq(k, 1) else None),
-                            lambda: (al_bool(al_num_eq(k, 3)) and al_bool((acc is None)))
-                        )
-                        if (phase <= 3)
-                        else None
+                    al_or(
+                        (xa_dwc_cs_reg_p(a) if al_num_eq(k, 1) else None),
+                        lambda: (al_bool(al_num_eq(k, 3)) and al_bool((acc is None)))
                     )
-                    if (phase >= 2)
+                    if (phase <= 3)
                     else None
-                ),
-                lambda: (
-                    al_bool(al_num_eq(phase, 4)) and
-                    (
-                        al_bool(al_num_eq(k, 23)) and
-                        (
-                            al_bool((al_wrap((16 + (a >> 5))) <= sp)) and
-                            (
-                                al_bool((not al_truthy(xa_dwc_cs_has_reg_p(acc, (a & 31))))) and
-                                al_bool((not al_truthy(xa_dwc_cs_has_slot_p(acc, al_wrap((16 + (a >> 5)))))))
-                            )
-                        )
-                    )
                 )
+                if (phase >= 2)
+                else None
             )
         )
     )

@@ -2688,7 +2688,9 @@ private fun xaBeX64R15bIrOkP(ir: Any?, pfx: Any?, defs: Any?, bad: Any?, pend: A
             }
             (pfx != null &&
                 xaBeX64R15bPfxInsP(ins) != null &&
-                (l == null || l == "rt_sb_stack_err" || defs.containsKey(l))) -> {
+                (l == null ||
+                    l == "rt_sb_stack_err" ||
+                    (defs.containsKey(l) && !((member(l, bad)) != null) && !((member(l, pend)) != null)))) -> {
                 when {
                     op == 0L -> {
                         return xaBeX64R15bIrOkP(ir.second, true, defs, bad, Pair(nth(1L, ins), pend))
@@ -2886,6 +2888,18 @@ fun xaBeX64R15bSelftest(): Any? {
                 listOf(0L, ".L1"),
                 listOf(1L, 15L, 7L),
                 listOf(7L, ".Lg"),
+                listOf(21L)
+            )
+        )) != null)),
+        Pair("r15b-prefix-back-jump-bounce-rejected", !((xaBeX64R15bStOk(
+            listOf(
+                listOf(0L, "f"),
+                listOf(150L, 224L, 0L),
+                listOf(0L, ".Lp"),
+                listOf(5L, "e", "f"),
+                listOf(0L, ".L1"),
+                listOf(1L, 15L, 7L),
+                listOf(7L, ".Lp"),
                 listOf(21L)
             )
         )) != null)),

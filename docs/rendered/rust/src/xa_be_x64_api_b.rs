@@ -2507,7 +2507,11 @@ fn xa_be_x64_r15b_ir_ok_p(ir: Val, pfx: Val, defs: Val, bad: Val, pend: Val) -> 
             None
         } else if (al_truthy(&(pfx)) &&
             al_truthy(&(xa_be_x64_r15b_pfx_ins_p(ins))) &&
-            (l.is_none() || (l == "rt_sb_stack_err") || defs.contains_key(l))) {
+            (l.is_none() ||
+                (l == "rt_sb_stack_err") ||
+                (defs.contains_key(l) &&
+                    (!(al_truthy(&(member(l, bad))))) &&
+                    (!(al_truthy(&(member(l, pend)))))))) {
             if (op == 0) {
                 xa_be_x64_r15b_ir_ok_p(tail(ir), true, defs, bad, cons(nth(1, ins), pend))
             } else if (al_truthy(&(xa_be_x64_r15b_tc_op_p(op))) || (l == "rt_sb_stack_err")) {
@@ -2751,6 +2755,19 @@ pub fn xa_be_x64_r15b_selftest() -> Val {
                 vec![0, ".L1"],
                 vec![1, 15, 7],
                 vec![7, ".Lg"],
+                vec![21]
+            ])))))
+        ),
+        cons(
+            "r15b-prefix-back-jump-bounce-rejected",
+            (!(al_truthy(&(xa_be_x64_r15b_st_ok(vec![
+                vec![0, "f"],
+                vec![150, 224, 0],
+                vec![0, ".Lp"],
+                vec![5, "e", "f"],
+                vec![0, ".L1"],
+                vec![1, 15, 7],
+                vec![7, ".Lp"],
                 vec![21]
             ])))))
         ),

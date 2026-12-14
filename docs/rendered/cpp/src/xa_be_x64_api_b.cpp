@@ -3723,7 +3723,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return nullptr;
     } else if (al_truthy(pfx) &&
       al_truthy(xa_be_x64_r15b_pfx_ins_p(ins)) &&
-      (al_is_null(l) || al_equal(l, "rt_sb_stack_err") || al_has(defs, l))) {
+      (al_is_null(l) ||
+        al_equal(l, "rt_sb_stack_err") ||
+        (al_has(defs, l) && (!(al_truthy(al_member(l, bad)))) && (!(al_truthy(al_member(l, pend))))))) {
       if (op == int64_t{0}) {
         return xa_be_x64_r15b_ir_ok_p(
           al_tail(ir),
@@ -4017,6 +4019,18 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         al_list(int64_t{0}, ".L1"),
         al_list(int64_t{1}, int64_t{15}, int64_t{7}),
         al_list(int64_t{7}, ".Lg"),
+        al_list(int64_t{21})
+      )
+    ))))),
+    al_cons("r15b-prefix-back-jump-bounce-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(
+      al_list(
+        al_list(int64_t{0}, "f"),
+        al_list(int64_t{150}, int64_t{224}, int64_t{0}),
+        al_list(int64_t{0}, ".Lp"),
+        al_list(int64_t{5}, "e", "f"),
+        al_list(int64_t{0}, ".L1"),
+        al_list(int64_t{1}, int64_t{15}, int64_t{7}),
+        al_list(int64_t{7}, ".Lp"),
         al_list(int64_t{21})
       )
     ))))),

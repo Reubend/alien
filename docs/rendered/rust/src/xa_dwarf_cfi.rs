@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 114 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 129 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1363,7 +1363,7 @@ pub fn xa_dwc_fn_rows(s: Val, off: Val, fnlen: Val, seed: Val, a64: Val) -> Val 
     } else {
         evs0
     };
-    let csr = (if (!al_truthy(&(head(dec)))) { None } else { (if al_truthy(&(a64)) { (if (seed == xa_dwc_st_entry_a64()) { xa_dwa_cs_scan(s, off, fnlen, evs1, tgts) } else { None }) } else { xa_dwc_cs_scan(evs1, 0, 0, -1, None, tgts) }) });
+    let csr = (if (!al_truthy(&(head(dec)))) { None } else { (if al_truthy(&(a64)) { (if (seed == xa_dwc_st_entry_a64()) { xa_dwa_cs_scan(s, off, fnlen, evs1, tgts) } else { None }) } else { (if (seed == xa_dwc_st_entry()) { xa_dwc_cs_scan_checked(s, off, fnlen, evs1, tgts) } else { None }) }) });
     let evs = (if csr.is_none() { evs1 } else { (if al_truthy(&(a64)) { xa_dwa_cs_mark(evs1, tail(csr), None) } else { xa_dwc_cs_mark(evs1, tail(csr), None) }) });
     if ((!al_truthy(&(head(dec)))) ||
         (!(al_truthy(&(xa_dwc_fn_check_targets(s, off, al_wrap((off + fnlen)), off, tgts, a64)))))) {
@@ -1380,13 +1380,18 @@ pub fn xa_dwc_cs_reg_p(r: Val) -> Val {
 }
 
 /// Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
-/// `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes, 4 among a raw frame's
-/// distinct `mov [rbp-d], reg` saves inside its `sub rsp` area (slot `16 + d` below the CFA); `sp` = CFA - rsp after the
-/// previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed `(dwarf-reg . slot)` saves,
-/// `tgts` the internal branch targets (none may land inside the prologue). Returns `(saves . completing-offset)`.
-pub fn xa_dwc_cs_scan(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgts: Val) -> Val {
+/// `mov rbp, rsp` (no header push yet), 3 after the optional slot-count/header push or among register pushes, 4 among
+/// raw-frame `mov [rbp-d], reg` saves without a header push (`slot >= 24`), 5 after a header push (`slot >= 32`,
+/// never `[rbp-8]`); `sp` = CFA - rsp after the previous event, `end` = offset just past it (-1 before the prologue),
+/// `acc` the reversed `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(raw-p . acc)`
+/// (or nil when none), where `raw-p` is true for raw-frame `mov [rbp-d], reg` saves.
+pub fn xa_dwc_cs_scan_acc(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgts: Val) -> Val {
     if evs.is_none() {
-        xa_dwc_cs_result(acc)
+        if acc.is_none() {
+            None
+        } else {
+            cons((phase >= 4), acc)
+        }
     } else {
         let ev = head(evs);
         let k = xa_dwc_pk_kind(tail(ev));
@@ -1394,41 +1399,366 @@ pub fn xa_dwc_cs_scan(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgts: V
         let adj = (head(ev) == end);
         let nend = al_wrap((head(ev) + xa_dwc_pk_len(tail(ev))));
         if ((phase == 0) && ((k == 10) || (k == 23))) {
-            xa_dwc_cs_scan(tail(evs), 0, 8, -1, None, tgts)
+            xa_dwc_cs_scan_acc(tail(evs), 0, 8, -1, None, tgts)
         } else if ((phase == 0) && (k == 1) && (a == 5)) {
-            xa_dwc_cs_scan(tail(evs), 1, 16, nend, None, tgts)
+            xa_dwc_cs_scan_acc(tail(evs), 1, 16, nend, None, tgts)
         } else if (phase == 0) {
             None
         } else if (!al_truthy(&(adj))) {
-            xa_dwc_cs_result(acc)
-        } else if al_truthy(&(xa_dwc_cs_target_in_p(tgts, head(ev)))) {
-            if al_truthy(&(xa_dwc_cs_consumes_p(phase, k, a, sp, acc))) {
+            if acc.is_none() {
                 None
             } else {
-                xa_dwc_cs_result(acc)
+                cons((phase >= 4), acc)
+            }
+        } else if al_truthy(&(xa_dwc_cs_target_in_p(tgts, head(ev)))) {
+            if (phase >= 4) {
+                if acc.is_none() {
+                    None
+                } else {
+                    cons(true, acc)
+                }
+            } else if al_truthy(&(xa_dwc_cs_consumes_p(phase, k, a, sp, acc))) {
+                None
+            } else {
+                if acc.is_none() {
+                    None
+                } else {
+                    cons(None, acc)
+                }
             }
         } else if ((phase == 1) && (k == 5)) {
-            xa_dwc_cs_scan(tail(evs), 2, sp, nend, None, tgts)
+            xa_dwc_cs_scan_acc(tail(evs), 2, sp, nend, None, tgts)
         } else if ((phase == 2) && (k == 1) && (a == 16)) {
-            xa_dwc_cs_scan(tail(evs), 3, al_wrap((sp + 8)), nend, None, tgts)
+            xa_dwc_cs_scan_acc(tail(evs), 3, al_wrap((sp + 8)), nend, None, tgts)
         } else if ((phase >= 2) && (phase <= 3) && (k == 1) && al_truthy(&(xa_dwc_cs_reg_p(a)))) {
-            xa_dwc_cs_scan(tail(evs), 3, al_wrap((sp + 8)), nend, cons(vec![a, al_wrap((sp + 8)), head(ev)], acc), tgts)
+            xa_dwc_cs_scan_acc(tail(evs), 3, al_wrap((sp + 8)), nend, cons(vec![a, al_wrap((sp + 8)), head(ev)], acc), tgts)
         } else if ((phase >= 2) && (phase <= 3) && (k == 3) && acc.is_none()) {
-            xa_dwc_cs_scan(tail(evs), 4, al_wrap((sp + a)), nend, None, tgts)
-        } else if ((phase == 4) &&
+            xa_dwc_cs_scan_acc(tail(evs), (if (phase == 3) { 5 } else { 4 }), al_wrap((sp + a)), nend, None, tgts)
+        } else if ((phase >= 4) &&
             (k == 23) &&
-            (al_wrap((16 + (a >> 5))) <= sp) &&
-            (!(al_truthy(&(xa_dwc_cs_has_reg_p(acc, (a & 31)))))) &&
-            (!(al_truthy(&(xa_dwc_cs_has_slot_p(acc, al_wrap((16 + (a >> 5))))))))) {
-            xa_dwc_cs_scan(tail(evs), 4, sp, nend, cons(vec![(a & 31), al_wrap((16 + (a >> 5))), head(ev)], acc), tgts)
+            al_truthy(&({
+                let slot = al_wrap((16 + (a >> 5)));
+                let r = (a & 31);
+                (
+                    (slot >= (if (phase == 5) { 32 } else { 24 })) &&
+                    (
+                        (slot <= sp) &&
+                        (
+                            (!(al_truthy(&(xa_dwc_cs_has_reg_p(acc, r))))) &&
+                            (!(al_truthy(&(xa_dwc_cs_has_slot_p(acc, slot)))))
+                        )
+                    )
+                )
+            }))) {
+            xa_dwc_cs_scan_acc(tail(evs), phase, sp, nend, cons(vec![(a & 31), al_wrap((16 + (a >> 5))), head(ev)], acc), tgts)
         } else {
-            xa_dwc_cs_result(acc)
+            if acc.is_none() {
+                None
+            } else {
+                cons((phase >= 4), acc)
+            }
         }
     }
 }
 
-/// True when xa-dwc-cs-scan would take event kind `k` (arg `a`) into the prologue at `phase`: a branch target there
-/// enters the prologue midway (no rules), while one on the first body instruction keeps the completed saves.
+/// Scan the leading events of a function for its callee-saved prologue; returns `(saves . completing-offset)` or nil.
+pub fn xa_dwc_cs_scan(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgts: Val) -> Val {
+    let r = xa_dwc_cs_scan_acc(evs, phase, sp, end, acc, tgts);
+    if r.is_none() {
+        None
+    } else {
+        xa_dwc_cs_result(tail(r))
+    }
+}
+
+/// Scan the prologue of `[off, off+fnlen)` and, for raw-frame `mov [rbp-d], reg` saves, drop any trailing candidate
+/// whose `[rbp-d]` slot is written or address-taken later in the body (such as `l.cpu.has`'s `tmp0` scratch save).
+pub fn xa_dwc_cs_scan_checked(s: Val, off: Val, fnlen: Val, evs: Val, tgts: Val) -> Val {
+    let r = xa_dwc_cs_scan_acc(evs, 0, 0, -1, None, tgts);
+    if r.is_none() {
+        None
+    } else if (!al_truthy(&(head(r)))) {
+        xa_dwc_cs_result(tail(r))
+    } else {
+        let acc = tail(r);
+        let last_off = al_at(head(acc), 2);
+        let pk = xa_dwc_decode(s, al_wrap((off + last_off)), al_wrap((off + fnlen)));
+        let start = al_wrap((al_wrap((off + last_off)) + xa_dwc_pk_len(pk)));
+        let saves = xa_dwc_cs_saves(acc, None);
+        let bad = xa_dwc_cs_raw_clobbers(s, start, al_wrap((off + fnlen)), saves, 0, None);
+        if al_eq(bad, sym("all")) {
+            None
+        } else {
+            xa_dwc_cs_result(xa_dwc_cs_keep_clean(reverse(acc), bad, None))
+        }
+    }
+}
+
+/// True when `saves` (`(reg . slot)` list) contains the exact `(r . slot)` pair.
+pub fn xa_dwc_cs_match_save_p(saves: Val, r: Val, slot: Val) -> Val {
+    if saves.is_none() {
+        None
+    } else if ((head(head(saves)) == r) && (tail(head(saves)) == slot)) {
+        true
+    } else {
+        xa_dwc_cs_match_save_p(tail(saves), r, slot)
+    }
+}
+
+/// True when a write/lea covering `[disp, disp+w)` relative to `rbp` overlaps CFA slot `slot` (`[rbp-(slot-16), +8)`).
+pub fn xa_dwc_cs_slot_hit_p(slot: Val, disp: Val, w: Val) -> Val {
+    let lo = al_wrap((16 - slot));
+    ((disp < al_wrap((lo + 8))) && (al_wrap((disp + w)) > lo))
+}
+
+/// True when any `(disp . w)` entry in `bad` overlaps CFA slot `slot`.
+pub fn xa_dwc_cs_slot_clob_p(slot: Val, bad: Val) -> Val {
+    if bad.is_none() {
+        None
+    } else if al_truthy(&(xa_dwc_cs_slot_hit_p(slot, head(head(bad)), tail(head(bad))))) {
+        true
+    } else {
+        xa_dwc_cs_slot_clob_p(slot, tail(bad))
+    }
+}
+
+/// Keep the longest forward prefix of raw-frame save records `fwd` whose slots are never clobbered in `bad`, returned
+/// reversed (matching `xa-dwc-cs-result`).
+pub fn xa_dwc_cs_keep_clean(fwd: Val, bad: Val, acc: Val) -> Val {
+    if fwd.is_none() {
+        acc
+    } else if al_truthy(&(xa_dwc_cs_slot_clob_p(al_at(head(fwd), 1), bad))) {
+        acc
+    } else {
+        xa_dwc_cs_keep_clean(tail(fwd), bad, cons(head(fwd), acc))
+    }
+}
+
+/// True when the ModRM memory operand at `j` is SIB-indexed with base `rbp` (`mod` 1 or 2, `rm=4`, `base=5`, no REX.B).
+pub fn xa_dwc_mem_rbp_sib_p(s: Val, j: Val, rex: Val, end: Val) -> Val {
+    let m = al_at(s, j);
+    let md = (m >> 6);
+    (
+        ((md == 1) || (md == 2)) &&
+        (
+            ((m & 7) == 4) &&
+            (((rex & 1) == 0) && ((al_wrap((j + 1)) < end) && ((al_at(s, al_wrap((j + 1))) & 7) == 5)))
+        )
+    )
+}
+
+/// Classify the `[rbp + disp]` write/lea range of a memory ModRM at `j` of width `w`: `(disp . w)`, `'all` for an
+/// indexed `rbp` SIB write, or nil when the operand does not address `rbp`.
+pub fn xa_dwc_rbp_wr_modrm(s: Val, j: Val, rex: Val, end: Val, w: Val) -> Val {
+    if ((w <= 0) || (j >= end) || ((al_at(s, j) >> 6) == 3)) {
+        None
+    } else if al_truthy(&(xa_dwc_mem_rbp_p(s, j, rex))) {
+        cons(xa_dwc_mem_disp(s, j), w)
+    } else if al_truthy(&(xa_dwc_mem_rbp_sib_p(s, j, rex, end))) {
+        sym("all")
+    } else {
+        None
+    }
+}
+
+/// Write width (bytes) of a 1-byte opcode `op` whose ModRM reg field is `reg` when writing to memory (or `lea`), else 0.
+pub fn xa_dwc_wr_w_1b(op: Val, reg: Val) -> Val {
+    if ((op < 56) && ((op & 7) <= 1)) {
+        8
+    } else if ((op >= 128) && (op <= 131) && (!(reg == 7))) {
+        8
+    } else if ((op == 134) ||
+        (op == 135) ||
+        (op == 136) ||
+        (op == 137) ||
+        (op == 140) ||
+        (op == 141) ||
+        (op == 143) ||
+        (op == 192) ||
+        (op == 193) ||
+        (op == 198) ||
+        (op == 199) ||
+        ((op >= 208) && (op <= 211))) {
+        8
+    } else if (((op == 246) || (op == 247)) && ((reg == 2) || (reg == 3))) {
+        8
+    } else if (((op == 254) || (op == 255)) && (reg <= 1)) {
+        8
+    } else {
+        0
+    }
+}
+
+/// Write width (bytes) of a `0F xx` opcode `op` with prefix flags `fl` and ModRM reg field `reg`, else 0.
+pub fn xa_dwc_wr_w_0f(op: Val, reg: Val, fl: Val) -> Val {
+    if ((op == 17) ||
+        (op == 19) ||
+        (op == 23) ||
+        (op == 41) ||
+        (op == 43) ||
+        (op == 127) ||
+        (op == 214) ||
+        (op == 231) ||
+        ((op == 126) && ((fl & 4) == 0))) {
+        16
+    } else if (((op >= 144) && (op <= 159)) ||
+        (op == 164) ||
+        (op == 165) ||
+        (op == 171) ||
+        (op == 172) ||
+        (op == 173) ||
+        (op == 176) ||
+        (op == 177) ||
+        (op == 179) ||
+        (op == 187) ||
+        (op == 192) ||
+        (op == 193) ||
+        ((op == 186) && (reg >= 5))) {
+        8
+    } else {
+        0
+    }
+}
+
+/// Write width (bytes) of a VEX/EVEX opcode `op` in map `mp` with pp field `pp`, else 0.
+pub fn xa_dwc_wr_w_vex(mp: Val, op: Val, pp: Val) -> Val {
+    if ((mp == 1) &&
+        ((op == 17) ||
+            (op == 19) ||
+            (op == 23) ||
+            (op == 41) ||
+            (op == 43) ||
+            (op == 127) ||
+            (op == 214) ||
+            (op == 231) ||
+            ((op == 126) && (!(pp == 2))))) {
+        32
+    } else if ((mp == 3) && (((op >= 20) && (op <= 23)) || (op == 25) || (op == 29) || (op == 57))) {
+        16
+    } else {
+        0
+    }
+}
+
+/// `[rbp + disp]` write/lea range `(disp . w)` or `'all` of the instruction starting at `i` (after prefixes `fl`/`rex`),
+/// or nil when it does not write or take the address of an `rbp`-relative stack slot.
+pub fn xa_dwc_rbp_wr_pfx(s: Val, st: Val, i: Val, end: Val, fl: Val, rex: Val) -> Val {
+    if ((i >= end) || (al_wrap((i - st)) > 14)) {
+        None
+    } else {
+        let b = al_at(s, i);
+        if al_truthy(&(xa_dwc_legacy_pfx_p(b))) {
+            xa_dwc_rbp_wr_pfx(s, st, al_wrap((i + 1)), end, (fl | (if (b == 102) { 1 } else { (if (b == 103) { 2 } else { (if (b == 243) { 4 } else { (if (b == 242) { 8 } else { 0 }) }) }) })), 0)
+        } else if ((b >= 64) && (b <= 79)) {
+            xa_dwc_rbp_wr_pfx(s, st, al_wrap((i + 1)), end, fl, b)
+        } else if (b == 15) {
+            xa_dwc_rbp_wr_0f(s, al_wrap((i + 1)), end, fl, rex)
+        } else if ((rex == 0) && ((b == 196) || (b == 197) || (b == 98))) {
+            xa_dwc_rbp_wr_vex(s, i, end, b)
+        } else {
+            let code = al_wrap((al_at(xa_dwc_op1_tbl(), b) - 48));
+            let j = al_wrap((i + 1));
+            if (((code & 1) == 0) || (j >= end)) {
+                None
+            } else {
+                xa_dwc_rbp_wr_modrm(s, j, rex, end, xa_dwc_wr_w_1b(b, ((al_at(s, j) >> 3) & 7)))
+            }
+        }
+    }
+}
+
+/// `[rbp + disp]` write/lea range of a `0F` instruction whose second opcode byte is at `i`.
+pub fn xa_dwc_rbp_wr_0f(s: Val, i: Val, end: Val, fl: Val, rex: Val) -> Val {
+    if (i >= end) {
+        None
+    } else {
+        let op = al_at(s, i);
+        if ((op == 56) || (op == 58)) {
+            if (al_wrap((i + 2)) >= end) {
+                None
+            } else {
+                let op3 = al_at(s, al_wrap((i + 1)));
+                let j = al_wrap((i + 2));
+                xa_dwc_rbp_wr_modrm(s, j, rex, end, if (((op == 56) && (op3 == 241)) || ((op == 58) && (op3 >= 20) && (op3 <= 23))) {
+                    8
+                } else {
+                    0
+                })
+            }
+        } else {
+            let code = al_wrap((al_at(xa_dwc_op2_tbl(), op) - 48));
+            let j = al_wrap((i + 1));
+            if (((code & 1) == 0) || (j >= end)) {
+                None
+            } else {
+                xa_dwc_rbp_wr_modrm(s, j, rex, end, xa_dwc_wr_w_0f(op, ((al_at(s, j) >> 3) & 7), fl))
+            }
+        }
+    }
+}
+
+/// `[rbp + disp]` write/lea range of a VEX/EVEX instruction whose escape byte `b` is at `i`.
+pub fn xa_dwc_rbp_wr_vex(s: Val, i: Val, end: Val, b: Val) -> Val {
+    if ((b == 197) && (al_wrap((i + 3)) < end)) {
+        let p = al_at(s, al_wrap((i + 1)));
+        xa_dwc_rbp_wr_modrm(s, al_wrap((i + 3)), (if (p >= 128) { 64 } else { 68 }), end, xa_dwc_wr_w_vex(1, al_at(s, al_wrap((i + 2))), (p & 3)))
+    } else if ((b == 196) && (al_wrap((i + 4)) < end)) {
+        let p0 = al_at(s, al_wrap((i + 1)));
+        let p1 = al_at(s, al_wrap((i + 2)));
+        let rex = (64 | ((((p0 >> 5) & 7) ^ 7) | (if (p1 >= 128) { 8 } else { 0 })));
+        xa_dwc_rbp_wr_modrm(s, al_wrap((i + 4)), rex, end, xa_dwc_wr_w_vex((p0 & 31), al_at(s, al_wrap((i + 3))), (p1 & 3)))
+    } else if ((b == 98) && (al_wrap((i + 5)) < end)) {
+        let p0 = al_at(s, al_wrap((i + 1)));
+        let p1 = al_at(s, al_wrap((i + 2)));
+        let rex = (64 | ((((p0 >> 5) & 7) ^ 7) | (if (p1 >= 128) { 8 } else { 0 })));
+        xa_dwc_rbp_wr_modrm(s, al_wrap((i + 5)), rex, end, xa_dwc_wr_w_vex((p0 & 7), al_at(s, al_wrap((i + 4))), (p1 & 3)))
+    } else {
+        None
+    }
+}
+
+/// Scan `[i, end)` after the candidate raw-frame prologue saves and collect every `[rbp + disp]` write/lea `(disp . w)`
+/// (or `'all` on an indexed `rbp` write), exempting identical saves inside a shrink-wrapped duplicate prologue (`dup`).
+pub fn xa_dwc_cs_raw_clobbers(s: Val, i: Val, end: Val, saves: Val, dup: Val, acc: Val) -> Val {
+    if (i >= end) {
+        acc
+    } else {
+        let pk = xa_dwc_decode(s, i, end);
+        if (pk == 0) {
+            sym("all")
+        } else {
+            let len_2 = xa_dwc_pk_len(pk);
+            let k = xa_dwc_pk_kind(pk);
+            let a = xa_dwc_pk_arg(pk);
+            let ni = al_wrap((i + len_2));
+            let dup_save = if (dup == 4) {
+                if (k == 23) {
+                    xa_dwc_cs_match_save_p(saves, (a & 31), al_wrap((16 + (a >> 5))))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let ndup = (if al_truthy(&(dup_save)) { 4 } else { (if ((k == 1) && (a == 5)) { 1 } else { (if ((dup == 1) && (k == 5)) { 2 } else { (if ((dup == 2) && (k == 1) && (a == 16)) { 3 } else { (if (((dup == 2) || (dup == 3)) && (k == 3)) { 4 } else { 0 }) }) }) }) });
+            if al_truthy(&(dup_save)) {
+                xa_dwc_cs_raw_clobbers(s, ni, end, saves, 4, acc)
+            } else {
+                let wr = xa_dwc_rbp_wr_pfx(s, i, i, end, 0, 0);
+                if al_eq(wr, sym("all")) {
+                    sym("all")
+                } else if wr.is_none() {
+                    xa_dwc_cs_raw_clobbers(s, ni, end, saves, ndup, acc)
+                } else {
+                    xa_dwc_cs_raw_clobbers(s, ni, end, saves, ndup, cons(wr, acc))
+                }
+            }
+        }
+    }
+}
+
+/// True when xa-dwc-cs-scan-acc would take event kind `k` (arg `a`) into the frame setup at `phase` (1..3): a branch
+/// target there enters the prologue midway (no rules), while one on the first body instruction keeps completed saves.
 pub fn xa_dwc_cs_consumes_p(phase: Val, k: Val, a: Val, sp: Val, acc: Val) -> Val {
     if ((phase == 1) && (k == 5)) {
         true
@@ -1436,30 +1766,15 @@ pub fn xa_dwc_cs_consumes_p(phase: Val, k: Val, a: Val, sp: Val, acc: Val) -> Va
         if ((phase == 2) && (k == 1) && (a == 16)) {
             true
         } else {
-            al_or(
-                if (phase >= 2) {
-                    if (phase <= 3) {
-                        al_or((if (k == 1) { xa_dwc_cs_reg_p(a) } else { None }), || ((k == 3) && acc.is_none()))
-                    } else {
-                        None
-                    }
+            if (phase >= 2) {
+                if (phase <= 3) {
+                    al_or((if (k == 1) { xa_dwc_cs_reg_p(a) } else { None }), || ((k == 3) && acc.is_none()))
                 } else {
                     None
-                },
-                || (
-                    (phase == 4) &&
-                    (
-                        (k == 23) &&
-                        (
-                            (al_wrap((16 + (a >> 5))) <= sp) &&
-                            (
-                                (!(al_truthy(&(xa_dwc_cs_has_reg_p(acc, (a & 31)))))) &&
-                                (!(al_truthy(&(xa_dwc_cs_has_slot_p(acc, al_wrap((16 + (a >> 5))))))))
-                            )
-                        )
-                    )
-                )
-            )
+                }
+            } else {
+                None
+            }
         }
     }
 }

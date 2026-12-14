@@ -2961,7 +2961,9 @@ func xaBeX64R15bIrOkP(ir any, pfx any, defs any, bad any, pend any) any {
 			return nil
 		} else if (alTruthy(pfx) &&
 			alTruthy(xaBeX64R15bPfxInsP(ins)) &&
-			((l == nil) || alEqual(l, "rt_sb_stack_err") || alHas(defs, l))) {
+			((l == nil) ||
+				alEqual(l, "rt_sb_stack_err") ||
+				(alHas(defs, l) && (!(alTruthy(member(l, bad)))) && (!(alTruthy(member(l, pend))))))) {
 			if (op == 0) {
 				return xaBeX64R15bIrOkP(alTail(ir), true, defs, bad, alCons(nth(1, ins), pend))
 			} else if (alTruthy(xaBeX64R15bTcOpP(op)) || alEqual(l, "rt_sb_stack_err")) {
@@ -3204,6 +3206,18 @@ func xaBeX64R15bSelftest() any {
 				[]any{0, ".L1"},
 				[]any{1, 15, 7},
 				[]any{7, ".Lg"},
+				[]any{21},
+			},
+		))))),
+		alCons("r15b-prefix-back-jump-bounce-rejected", (!(alTruthy(xaBeX64R15bStOk(
+			[]any{
+				[]any{0, "f"},
+				[]any{150, 224, 0},
+				[]any{0, ".Lp"},
+				[]any{5, "e", "f"},
+				[]any{0, ".L1"},
+				[]any{1, 15, 7},
+				[]any{7, ".Lp"},
 				[]any{21},
 			},
 		))))),

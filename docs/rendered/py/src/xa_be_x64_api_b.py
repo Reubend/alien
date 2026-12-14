@@ -2270,7 +2270,9 @@ def xa_be_x64_r15b_ir_ok_p(ir, pfx, defs, bad, pend):
             return None
         elif (al_truthy(pfx) and
             al_truthy(xa_be_x64_r15b_pfx_ins_p(ins)) and
-            ((l is None) or al_equal(l, "rt_sb_stack_err") or (l in defs))):
+            ((l is None) or
+                al_equal(l, "rt_sb_stack_err") or
+                ((l in defs) and (not al_truthy(member(l, bad))) and (not al_truthy(member(l, pend)))))):
             if al_num_eq(op, 0):
                 return xa_be_x64_r15b_ir_ok_p(tail(ir), True, defs, bad, cons(nth(1, ins), pend))
             elif (al_truthy(xa_be_x64_r15b_tc_op_p(op)) or al_equal(l, "rt_sb_stack_err")):
@@ -2487,6 +2489,10 @@ def xa_be_x64_r15b_selftest():
                 [7, ".Lg"],
                 [21]
             ]))))
+        ),
+        cons(
+            "r15b-prefix-back-jump-bounce-rejected",
+            al_bool((not al_truthy(xa_be_x64_r15b_st_ok([[0, "f"], [150, 224, 0], [0, ".Lp"], [5, "e", "f"], [0, ".L1"], [1, 15, 7], [7, ".Lp"], [21]]))))
         ),
         cons(
             "r15b-duplicate-or-missing-sub-rejected",

@@ -2494,7 +2494,9 @@ private func xaBeX64R15bIrOkP(_ ir: Any?, _ pfx: Any?, _ defs: Any?, _ bad: Any?
             return nil
         } else if (pfx != nil &&
             xaBeX64R15bPfxInsP(ins) != nil &&
-            (l == nil || l == "rt_sb_stack_err" || (defs.index(forKey: l) != nil))) {
+            (l == nil ||
+                l == "rt_sb_stack_err" ||
+                ((defs.index(forKey: l) != nil) && !((member(l, bad)) != nil) && !((member(l, pend)) != nil)))) {
             if op == 0 {
                 return xaBeX64R15bIrOkP(ir.1, true, defs, bad, (nth(1, ins), pend))
             } else if (xaBeX64R15bTcOpP(op) || l == "rt_sb_stack_err") {
@@ -2644,6 +2646,7 @@ func xaBeX64R15bSelftest() -> Any? {
                 [21]
             ]
         )) != nil)),
+        ("r15b-prefix-back-jump-bounce-rejected", !((xaBeX64R15bStOk([[0, "f"], [150, 224, 0], [0, ".Lp"], [5, "e", "f"], [0, ".L1"], [1, 15, 7], [7, ".Lp"], [21]])) != nil)),
         ("r15b-duplicate-or-missing-sub-rejected", (!((xaBeX64R15bFrameOkP([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 3], [3, 5, -16, 15]])) != nil) &&
             (xaBeX64R15bFrameOkP([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 15]])) != nil &&
             !((xaBeX64R15bFrameOkP([[18, 5], [1, 5, 4], [20, 9], [3, 5, -16, 15]])) != nil) &&
