@@ -393,7 +393,7 @@
   (if (fx= i n) st
     (let* ((y (next-rand x)) (m (mutant (at seeds (pick y (len seeds))) (next-rand y)))
            (t0 (sys-time-ns)) (res (xa-try (lambda () (decode-all m)))) (dt (fx- (sys-time-ns) t0))
-           (raised (equal (at res 0) 'err)) (okv (and (not raised) (fx> (at res 1) 0))))
+           (raised (not (eq (at res 0) 'ok))) (okv (if (eq (at res 0) 'ok) (fx> (at res 1) 0) nil)))
       (if raised (print (cat "RAISE iteration " (str i) " state " (str y) ": " (format-sexp (at res 1)))) nil)
       (fuzz seeds (fx+ i 1) n (next-rand y)
             (make-stats (fx+ (stats-n st) 1) (if okv (fx+ (stats-ok st) 1) (stats-ok st)) (if (or okv raised) (stats-err st) (fx+ (stats-err st) 1))

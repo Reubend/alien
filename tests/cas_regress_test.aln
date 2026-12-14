@@ -573,10 +573,11 @@
 ;; Runs one finding's group under xa-try with a time bound; returns the number of failures.
 (def- run-group ((id str) (bound-ms i64)) -> i64 (!io !try)
   (let* ((t0 (sys-time-ns)) (res (xa-try (lambda () (group id)))) (ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
-    (cond
-      ((not (equal (at res 0) 'ok)) (progn (print (cat "[FAIL] " id ": raised " (format-sexp (at res 1)))) 1))
-      ((fx> ms bound-ms) (progn (print (cat "[FAIL] " id ": took " (str ms) " ms (bound " (str bound-ms) " ms)")) 1))
-      (t (report id (at res 1) ms 0)))))
+    (if (eq (at res 0) 'ok)
+      (if (fx> ms bound-ms)
+        (progn (print (cat "[FAIL] " id ": took " (str ms) " ms (bound " (str bound-ms) " ms)")) 1)
+        (report id (at res 1) ms 0))
+      (progn (print (cat "[FAIL] " id ": raised " (format-sexp (at res 1)))) 1))))
 
 ;; Prints each check of a finished group; returns the failures.
 (def- report ((id str) (checks (list (pair str bool))) (ms i64) (fails i64)) -> i64 !io

@@ -176,11 +176,11 @@
 
 ;; True when a thunk returns an Err without raising.
 (def- clean-err? ((f (fn () (r/Result m/Array str)))) -> bool !try
-  (let ((res (xa-try (lambda () (if (r/err-p (f)) 1 0))))) (and (equal (at res 0) 'ok) (fx= (at res 1) 1))))
+  (let ((res (xa-try (lambda () (if (r/err-p (f)) 1 0))))) (if (eq (at res 0) 'ok) (fx= (at res 1) 1) nil)))
 
 ;; True when a FlatBuffers thunk returns an Err without raising.
 (def- fb-err? ((f (fn () (r/Result str str)))) -> bool !try
-  (let ((res (xa-try (lambda () (if (r/err-p (f)) 1 0))))) (and (equal (at res 0) 'ok) (fx= (at res 1) 1))))
+  (let ((res (xa-try (lambda () (if (r/err-p (f)) 1 0))))) (if (eq (at res 0) 'ok) (fx= (at res 1) 1) nil)))
 
 ;; H6: builder inputs that used to raise or build corrupt arrays now return clean errors.
 (def- builder-raises? () -> bool !try
@@ -259,9 +259,9 @@
 ;; Runs one named case under xa-try; prints a line for each failure or raise.
 (def- check ((name str) (f (fn () bool))) -> bool (!io !try)
   (let ((res (xa-try (lambda () (if (f) 1 0)))))
-    (cond ((not (equal (at res 0) 'ok)) (progn (print (cat "RAISE " name ": " (format-sexp (at res 1)))) nil))
-          ((fx= (at res 1) 1) t)
-          (t (progn (print (cat "FAIL " name)) nil)))))
+    (if (eq (at res 0) 'ok)
+      (if (fx= (at res 1) 1) t (progn (print (cat "FAIL " name)) nil))
+      (progn (print (cat "RAISE " name ": " (format-sexp (at res 1)))) nil))))
 
 ;; Runs every case (all of them, so one run reports every failure).
 (def- run-all ((cs (list (pair str (fn () bool)))) (ok bool)) -> bool (!io !try)

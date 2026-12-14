@@ -2700,7 +2700,7 @@
 ;; Build tests/dw/dw_r60_regress_test.aln for AArch64 -O2 and run it under qemu-aarch64 when available.
 (def run-dw-r60-a64 (repo-dir alien tmp-dir tally) (!io !fs-ro !exec)
   (run-dw-a64 repo-dir alien tmp-dir "dw_r60" "tests/dw/dw_r60_regress_test.aln"
-    "ALIEN-DW R60 REGRESSION SUITE: 13 / 13 PASS" tally))
+    "ALIEN-DW R60 REGRESSION SUITE: 14 / 14 PASS" tally))
 
 ;; Return the last non-empty trimmed line of `lines`, or "".
 (def- last-nonempty-trimmed ((lines (list str)) (last str)) -> str
@@ -2784,7 +2784,7 @@
       (all-modes))
     (run-pure-a64 repo-dir alien tmp-dir "dw_r87" "tests/dw/dw_r87_multimodal_regress_test.aln")
     (run-modes repo-dir alien "dw_r60 regressions --strict-types" "tests/dw/dw_r60_regress_test.aln"
-      (list "--strict-types") "ALIEN-DW R60 REGRESSION SUITE: 13 / 13 PASS" (all-modes))
+      (list "--strict-types") "ALIEN-DW R60 REGRESSION SUITE: 14 / 14 PASS" (all-modes))
     (run-dw-r60-a64 repo-dir alien tmp-dir)
     (run-modes repo-dir alien "dw_w6d_r56 Iceberg regressions --strict-types --caps none" "tests/dw/dw_w6d_r56_regress_test.aln"
       (list "--strict-types" "--caps" "none") "DW_W6D_R56_OK ALL_TESTS_PASSED" (all-modes))
@@ -6550,11 +6550,11 @@
             (list qemu bin "--call" "main" "--" "10000") nil "DATALOG_HOSTILE_OK ALL_TESTS_PASSED" t1)
           t1)))))
 
-;; Section datalog: zero-caps strict compiles of all 7 datalog/unify modules, 146-check exact semi-naive == naive
+;; Section datalog: zero-caps strict compiles of all 7 datalog/unify modules, 150-check exact semi-naive == naive
 ;; + stratification/safety + unification/SLD + review regressions with pinned SHA-256 parity across all modes + AArch64,
 ;; and crafted hostile + 60,000-mutant fuzz suite across all modes + AArch64.
 (def run-datalog ((repo-dir str) (alien str) (tmp-dir str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
-  (let ((marker "ALL_TESTS_PASSED 146 checks DIGEST=8168b03d25d18e6bd15d3c9fde0ccaadd58a675589d871a96237223611fa1481"))
+  (let ((marker "ALL_TESTS_PASSED 150 checks DIGEST=5b04ee06e1218ddb919d609577529d9aa1538ba1a3ef7900f516b83bc2c3d5bd"))
     (->> tally
       (run-catalog-count repo-dir)
       (run-pdf-compiles repo-dir alien tmp-dir
@@ -7186,7 +7186,8 @@
          (let* ((src (read-file air)) (visit (manifold-air-body src "manifold_spectral/visit"))
                 (enqueue (manifold-air-body src "manifold_spectral/enqueue")))
            (and (s/contains visit "(tailcall (sym manifold_spectral/enqueue)")
-                (s/contains enqueue "(tailcall (sym manifold_spectral/visit)"))))
+                (or (s/contains enqueue "(jump body_") (s/contains enqueue "(jump entry "))
+                (not (s/contains enqueue "(call (sym manifold_spectral/")))))
         (t t)))
 
 ;; Checks the manifold AIR-L output with the standalone verifier, separately from ELF construction.

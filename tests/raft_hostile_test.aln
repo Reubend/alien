@@ -256,15 +256,15 @@
                          (bind ((n2 rf/RaftNode) (_o (list rl/RaftRpc)) (_rd (list rf/ReadyItem)) (_p (list rf/PersistAction)))
                            (rf/raft-step nd (rf/InRpc bad-ae))
                            (fx= (rf/raft-last-index n2) 0)))))))
-    (and (equal (at r1 0) 'ok) (at r1 1)
-         (equal (at r2 0) 'ok) (at r2 1)
-         (equal (at r3 0) 'ok) (at r3 1)
-         (equal (at r4 0) 'ok) (at r4 1)
-         (equal (at r5 0) 'ok) (at r5 1)
-         (equal (at r6 0) 'ok) (at r6 1)
-         (equal (at r7 0) 'ok) (at r7 1)
-         (equal (at r8 0) 'ok) (at r8 1)
-         (equal (at r9 0) 'ok) (at r9 1))))
+    (and (if (eq (at r1 0) 'ok) (at r1 1) nil)
+         (if (eq (at r2 0) 'ok) (at r2 1) nil)
+         (if (eq (at r3 0) 'ok) (at r3 1) nil)
+         (if (eq (at r4 0) 'ok) (at r4 1) nil)
+         (if (eq (at r5 0) 'ok) (at r5 1) nil)
+         (if (eq (at r6 0) 'ok) (at r6 1) nil)
+         (if (eq (at r7 0) 'ok) (at r7 1) nil)
+         (if (eq (at r8 0) 'ok) (at r8 1) nil)
+         (if (eq (at r9 0) 'ok) (at r9 1) nil))))
 
 ;; Exhaustive byte truncation sweep for one frame (both raw and CRC-recomputed).
 (def- trunc-one? ((s str) (is-state? bool) (k i64)) -> bool !try
@@ -273,8 +273,8 @@
     (let* ((cut (sub s 0 k))
            (r1 (xa-try (lambda () (if is-state? (state-err-has? cut "") (rpc-err-has? cut "")))))
            (r2 (xa-try (lambda () (if is-state? (state-err-has? (fix-crc cut) "") (rpc-err-has? (fix-crc cut) ""))))))
-      (and (equal (at r1 0) 'ok) (at r1 1)
-           (equal (at r2 0) 'ok) (at r2 1)
+      (and (if (eq (at r1 0) 'ok) (at r1 1) nil)
+           (if (eq (at r2 0) 'ok) (at r2 1) nil)
            (trunc-one? s is-state? (fx+ k 1))))))
 
 ;; Run exhaustive byte truncation sweep across every seed frame in xs.
@@ -343,8 +343,8 @@
            (t0 (sys-time-ns))
            (res (xa-try (lambda () (exercise-mutant m is-state? nd cfg))))
            (dt (fx- (sys-time-ns) t0))
-           (raised (equal (at res 0) 'err))
-           (okv (and (not raised) (fx> (at res 1) 0))))
+           (raised (not (eq (at res 0) 'ok)))
+           (okv (if (eq (at res 0) 'ok) (fx> (at res 1) 0) nil)))
       (if raised (print (cat "RAISE iter=" (str i) " state=" (if is-state? "t" "nil") " " (format-sexp (at res 1)))) nil)
       (fuzz-loop states rpcs nd cfg (fx+ i 1) n (next-rand y)
                  (make-fuzzstats (fx+ (fuzzstats-n st) 1)
@@ -446,7 +446,7 @@
 ;; Run predicate thunk under xa-try, returning t only when it returns t without raising.
 (def- try-ok? ((f (fn () bool))) -> bool !try
   (let ((res (xa-try f)))
-    (and (equal (at res 0) 'ok) (at res 1))))
+    (if (eq (at res 0) 'ok) (at res 1) nil)))
 
 ;; Regression: 61-bit signed subtraction/addition wraparound on negative/FIXMAX snapshot indices never traps or drops suffixes.
 (def- crafted-61bit-log-bounds? () -> bool !try

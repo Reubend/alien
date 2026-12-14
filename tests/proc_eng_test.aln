@@ -123,9 +123,9 @@
 
 ;; Test three steady branches and an ideal-gas adiabatic packed bed on the same kinetics.
 (def- hot () -> str
-  (match (list (c/proc-rate 26489122129.84347 10000.0 300.0 220.0 0.0 300.0)
+  (match (vec (c/proc-rate 26489122129.84347 10000.0 300.0 220.0 0.0 300.0)
            (c/proc-bed 480000.0 0.15 0.4 0.004 3.0 0.000018))
-    ((list (r/Ok rate) (r/Ok bed))
+    ((vec (r/Ok rate) (r/Ok bed))
      (match (c/proc-cstr-steady rate 1 1.0)
        ((r/Ok (list a b h))
         (if (and (root? a 0.00008861086789240141 1.0) (root? b 0.5444889677643231 -1.0) (root? h 0.9909443526773088 1.0))
@@ -145,10 +145,10 @@
     ((r/Err msg) msg)
     ((r/Ok z)
      (let ((lim (p/proc-default-limits)))
-       (match (list (c/proc-cstr-steady z 1 1.5) (c/proc-cstr-steady z 2 1.5)
+       (match (vec (c/proc-cstr-steady z 1 1.5) (c/proc-cstr-steady z 2 1.5)
                 (c/proc-pfr-noniso lim z nil 1 1.5 0.0 500) (c/proc-pfr-noniso lim z nil 2 1.5 0.0 500)
                 (c/proc-tanks-series 1.2 3) (c/proc-levenspiel 1 0.0 0.5))
-         ((list (r/Ok (list r1)) (r/Ok (list r2)) (r/Ok a) (r/Ok b) (r/Ok s) (r/Ok lv))
+         ((vec (r/Ok (list r1)) (r/Ok (list r2)) (r/Ok a) (r/Ok b) (r/Ok s) (r/Ok lv))
           (let* ((u (v r2 0)) (o (f64- 1.0 u)) (v1 (c/procpfr-conversion a)) (v2 (c/procpfr-conversion b)))
             (if (and (close (v r1 0) 0.5454545454545454 1e-14) (close u (f64* 1.2 (f64* o o)) 1e-12)
                   (close v1 0.6988057880877979 1e-12) (close v2 0.5454545454545454 1e-12) (close s 0.6355685131195335 1e-14)
@@ -159,8 +159,8 @@
 ;; The exact moments of the linear density E(t)=t/8 on [0,4] and the analytical gamma moments.
 (def- rtd () -> str
   (let ((ts (fv (0.0 0.5 2.0 4.0))) (es (fv (0.0 0.0625 0.25 0.5))) (lim (p/proc-default-limits)))
-    (match (list (c/proc-rtd-analysis lim ts es 1 0.2) (c/proc-rtd-analysis lim ts es 2 0.2) (c/proc-rtd-tanks 4.0 5))
-      ((list (r/Ok a) (r/Ok b) (r/Ok g))
+    (match (vec (c/proc-rtd-analysis lim ts es 1 0.2) (c/proc-rtd-analysis lim ts es 2 0.2) (c/proc-rtd-tanks 4.0 5))
+      ((vec (r/Ok a) (r/Ok b) (r/Ok g))
        (let ((t0 (c/procrtd-mean a)) (vr (c/procrtd-variance a)) (nt (c/procrtd-tanks a)) (pe (c/procrtd-pe a)))
          (if (and (close (c/procrtd-area a) 1.0 1e-13) (close t0 2.6666666666666667 1e-13) (close vr 0.8888888888888888 1e-13)
                (close nt 8.0 1e-13) (f64> pe 0.0) (f64= (c/procrtd-segregation a) (c/procrtd-mixedness a))
@@ -184,12 +184,12 @@
 ;; Exercise cancellation-free limits, stage inversion, subnormal Ergun guard, and the two asymptotic Ergun terms.
 (def- packed () -> str
   (let ((eps 0.5) (ar (fluidization 0 1e-6 0.0)) (a (f64+ 1.0 1e-14)) (b (f64- 1.0 1e-14)))
-    (match (list (p/proc-ergun-drop eps 1.0 1.0 1.0 1e-20 1.0) (p/proc-ergun-drop eps 1.0 1.0 1.0 1e20 1.0)
+    (match (vec (p/proc-ergun-drop eps 1.0 1.0 1.0 1e-20 1.0) (p/proc-ergun-drop eps 1.0 1.0 1.0 1e20 1.0)
              (p/proc-ergun-drop 1e-8 1e-290 1e-300 1e-300 1.0 1.0)
              (p/proc-kremser-stages a 4) (p/proc-kremser-stages b 4) (p/proc-kremser-inverse 1.2 0.9)
              (p/proc-packed-height a 0.5 2.0) (p/proc-packed-height b 0.5 2.0) (p/proc-wen-yu 1e-6)
              (p/proc-eckert-flood (p/proc-default-limits) (fv (0.125 4.0 0.5 1.0)) 0.25 2.0 1.0 1.0 1.0 1.0))
-      ((list (r/Ok l) (r/Ok h) (r/Ok esub) (r/Ok ra) (r/Ok rb) (r/Ok n) (r/Ok za) (r/Ok zb) (r/Ok re) (r/Ok gp))
+      ((vec (r/Ok l) (r/Ok h) (r/Ok esub) (r/Ok ra) (r/Ok rb) (r/Ok n) (r/Ok za) (r/Ok zb) (r/Ok re) (r/Ok gp))
        (if (and (close (f64/ l 3e-18) 1.0 1e-14) (close (f64/ h 7e40) 1.0 1e-14)
              (close (f64/ esub 1.49999997e306) 1.0 1e-12) (f64< ar 1e-13)
              (close ra 0.8 1e-14) (close rb 0.8 1e-14) (close n 5.025685102665476 1e-13)

@@ -626,7 +626,7 @@
       (fuzz seeds (fx+ i 1) n (rng y) dec srv cli
             (make-stats (fx+ (stats-total st) 1) (if raised (fx+ (stats-raised st) 1) (stats-raised st))
                         (if (fx> dt (stats-max-ns st)) dt (stats-max-ns st))
-                        (fx+ (stats-sum st) (if raised 0 (fxand (at r 1) 65535))))))))
+                        (fx+ (stats-sum st) (if (eq (at r 0) 'ok) (fxand (at r 1) 65535) 0)))))))
 
 ;; Peak resident set (VmHWM, KiB) from /proc/self/status, or -1.
 (def- vm-hwm () -> i64 !fs-ro
