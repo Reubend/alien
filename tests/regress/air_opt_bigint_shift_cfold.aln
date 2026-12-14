@@ -1,0 +1,89 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Regression: AIR optimizer BigInt shift counts, negated MIN_FIXNUM loop offsets,
+;; and integer/f64 constant-folding parity across targets and optimization levels.
+
+;; Exercise dynamic u64-shl, u64-shr, and u64-sar with BigInt shift counts.
+(def u64-big-shift (x)
+  (list
+    (u64-shl x 1000000000000000000000000000003)
+    (u64-shr x 1000000000000000000000000000003)
+    (u64-sar x 1000000000000000000000000000003)
+    (u64-shl x 1152921504606846979)
+    (u64-shr x 1152921504606846980)
+    (u64-sar x -1152921504606846977)
+    (u64-shr x -9223372036854775808)
+    (u64-sar x -9223372036854775808)))
+
+;; Exercise fit61 unboxing and select+sar distribution in an i64-vec loop with BigInt counts.
+(def loop-big-shift (v n i acc)
+  (if (>= i n)
+    acc
+    (let* ((x (i64-vec-ref v i))
+           (y (if (= (mod i 2) 0) x (+ x 8)))
+           (a (u64-shr x 1152921504606846980))
+           (b (u64-shl x 1152921504606846979))
+           (s (u64-sar y 1152921504606846979))
+           (w (u64-and (u64+ (u64+ a b) s) 1023)))
+      (loop-big-shift v n (+ i 1) (+ acc w)))))
+
+;; Pass an int through an untyped boundary so i64-vec-ref typechecks in a typed module.
+(def- as-any (x) x)
+
+;; Exercise r2t sar+and+add loadx pattern with a BigInt shift count.
+(def sar-and-loadx (v x)
+  (let* ((a (u64-sar x 1000000000000000000000000000003))
+         (b (u64-and a 24))
+         (c (u64+ b 1)))
+    (i64-vec-ref v (as-any (u64-and c 3)))))
+
+;; Exercise counted u8-vec loop whose tagged offset subtracts -2^60 (negated to BigInt +2^60).
+(def loop-sub-minfix ((v u8-vec) (n i64) (i i64) (acc i64)) -> i64
+  (if (fx>= i n)
+    acc
+    (let* ((a (u8-vec-ref v i))
+           (b (u8-vec-ref v (fx- i -144115188075855872))))
+      (loop-sub-minfix v n (fx+ i 1) (fx+ acc (fx+ a b))))))
+
+;; Exercise dynamic fx and u64 boundary arithmetic and f64 -0.0/Inf/NaN comparisons.
+(def edge-parity (a b)
+  (let* ((pz (f64 0.0))
+         (nz (f64* (f64 -1.0) (f64 0.0)))
+         (pinf (f64/ (f64 1.0) (f64 0.0)))
+         (ninf (f64/ (f64 -1.0) (f64 0.0)))
+         (nanv (f64/ (f64 0.0) (f64 0.0))))
+    (list
+      (fx/ a b)
+      (fxmod a b)
+      (fxshl 1 -1)
+      (fxshl 1 60)
+      (fxshl 1 64)
+      (fxshr a 61)
+      (u64-div 18446744073709551615 9223372036854775808)
+      (u64-rem 18446744073709551615 9223372036854775808)
+      (f64->bits (f64+ nz nz))
+      (f64->bits (f64+ nz pz))
+      (f64->bits (f64sqrt nz))
+      (f64->bits (f64/ (f64 1.0) nz))
+      (f64= nanv nanv)
+      (f64< nanv pz)
+      (f64= pz nz)
+      (f64< ninf pinf))))
+
+;; Run all BigInt shift, loop-offset, and constant-folding parity checks.
+(def main ()
+  (let* ((v (i64-vec-make 4 0))
+         (v (i64-vec-set v 0 16))
+         (v (i64-vec-set v 1 32))
+         (v (i64-vec-set v 2 64))
+         (v (i64-vec-set v 3 128))
+         (u (u8-vec-make 4 0)))
+    (list
+      (u64-shl 1 1000000000000000000000000000003)
+      (u64-shr 16 1000000000000000000000000000003)
+      (u64-sar -64 1000000000000000000000000000003)
+      (u64-big-shift 64)
+      (u64-big-shift -64)
+      (loop-big-shift v 4 0 0)
+      (sar-and-loadx v 64)
+      (loop-sub-minfix u 0 0 0)
+      (edge-parity -1152921504606846976 -1))))

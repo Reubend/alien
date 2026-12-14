@@ -1756,7 +1756,7 @@
              (eq (xa-air-v-op-tag (nth 1 args)) 'var)
              (eq (xa-air-v-op-tag (nth 2 args)) 'imm-i))
       (let ((off (xa-air-v-op-arg1 (nth 2 args))))
-        (if (and (numberp off) (not (f64p off)) (>= off 11) (fx= (fxand (fx- off 11) 7) 0))
+        (if (and (xa-air-s3-fixnum-p off) (fx>= off 11) (fx= (fxand (fx- off 11) 7) 0))
           (cons (xa-air-h2l-vs-root (nth 1 args) subst) (fxshr (fx- off 11) 3))
           nil))
       nil)))

@@ -1,0 +1,11 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Regression: SROA h.vec.ref constant-index slot lookup must not wrap fx* k 8
+;; modulo 2^61 onto a valid vector slot (e.g. k = 2^58 wrapping to offset 11).
+
+;; Verify out-of-bounds indices that wrap modulo 2^58 still trap while valid indices fold.
+(def main () !try
+  (let* ((r0 (xa-try (lambda () (let ((v (vec 10 20))) (vec-ref v 288230376151711744)))))
+         (r1 (xa-try (lambda () (let ((v (vec 10 20))) (vec-ref v 288230376151711745)))))
+         (r2 (xa-try (lambda () (let ((v (vec 10 20))) (vec-ref v 576460752303423488)))))
+         (ok (let ((v (vec 10 20))) (list (vec-ref v 0) (vec-ref v 1)))))
+    (list (vec-ref r0 0) (vec-ref r1 0) (vec-ref r2 0) ok)))

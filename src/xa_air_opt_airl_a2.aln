@@ -1474,7 +1474,7 @@
                       (if (eq (xa-air-v-op-tag (nth 4 args)) 'imm-i) (xa-air-v-op-arg1 (nth 4 args)) nil)
                       0))
                  (val-op (if (fx= n 6) (nth 5 args) (nth 4 args))))
-            (if (or (null d) (not (numberp k)) (f64p k) (not (numberp sc)) (fx< sc 1) (fx> sc 8)
+            (if (or (null d) (not (numberp k)) (f64p k) (not (xa-air-s3-fixnum-p sc)) (fx< sc 1) (fx> sc 8)
                     (< k -268435456) (> k 268435456))
               nil
               (let ((comb (+ (* k sc) d)))
