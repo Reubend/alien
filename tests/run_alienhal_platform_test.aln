@@ -5056,6 +5056,160 @@
                   (not uaf-wrap-ok))
          "iommu: VT-d attach-rid-ops 2500 RIDs O(1)-stack + 61-bit overlap-p/hits-freed-p wraparound sealed")))
 
+;; Append big-endian u32 into affine !strbuf.
+(def- push-be32-scale! ((sb !strbuf) (v i64)) -> !strbuf
+  (strbuf-push-byte!
+    (strbuf-push-byte!
+      (strbuf-push-byte! (strbuf-push-byte! sb (fxand (fxshr v 24) 255)) (fxand (fxshr v 16) 255))
+      (fxand (fxshr v 8) 255))
+    (fxand v 255)))
+
+;; Append r disjoint (or last-entry overlapping when ovl=t) 1-cell FDT ranges entries into !strbuf.
+(def- push-fdt-ranges-scale! ((sb !strbuf) (i i64) (r i64) (ovl bool)) -> !strbuf
+  (if (fx>= i r) sb
+    (let* ((base (if (and ovl (fx= i (fx- r 1))) 4096 (fx* (fx+ i 1) 4096)))
+           ((sb !strbuf) (push-be32-scale! sb base))
+           ((sb !strbuf) (push-be32-scale! sb (fx+ base 1048576)))
+           ((sb !strbuf) (push-be32-scale! sb 4096)))
+      (push-fdt-ranges-scale! sb (fx+ i 1) r ovl))))
+
+;; Append m 1-cell FDT reg entries into !strbuf.
+(def- push-fdt-regs-scale! ((sb !strbuf) (i i64) (m i64)) -> !strbuf
+  (if (fx>= i m) sb
+    (let* ((base (fx* (fx+ i 1) 4096))
+           ((sb !strbuf) (push-be32-scale! sb base))
+           ((sb !strbuf) (push-be32-scale! sb 4096)))
+      (push-fdt-regs-scale! sb (fx+ i 1) m))))
+
+;; Build a valid 1-cell DTB with /bus (r ranges) and /bus/dev (m regs) to regress cubic FDT ranges translation.
+(def- build-scale-dtb ((r i64) (m i64) (ovl bool)) -> str
+  (let* ((strings (cat "#address-cells" (bytes-byte 0) "#size-cells" (bytes-byte 0)
+                       "ranges" (bytes-byte 0) "reg" (bytes-byte 0)))
+         ((sb !strbuf) (strbuf-new (fx+ 256 (fx+ (fx* r 12) (fx* m 8)))))
+         ((sb !strbuf) (push-be32-scale! (push-be32-scale! sb 1) 0))
+         ((sb !strbuf) (push-be32-scale! (push-be32-scale! (push-be32-scale! (push-be32-scale! sb 3) 4) 0) 1))
+         ((sb !strbuf) (push-be32-scale! (push-be32-scale! (push-be32-scale! (push-be32-scale! sb 3) 4) 15) 1))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-str! (push-be32-scale! sb 1) "bus") 0))
+         ((sb !strbuf) (push-be32-scale! (push-be32-scale! (push-be32-scale! (push-be32-scale! sb 3) 4) 0) 1))
+         ((sb !strbuf) (push-be32-scale! (push-be32-scale! (push-be32-scale! (push-be32-scale! sb 3) 4) 15) 1))
+         ((sb !strbuf) (push-fdt-ranges-scale! (push-be32-scale! (push-be32-scale! (push-be32-scale! sb 3) (fx* r 12)) 27) 0 r ovl))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-str! (push-be32-scale! sb 1) "dev") 0))
+         ((sb !strbuf) (push-fdt-regs-scale! (push-be32-scale! (push-be32-scale! (push-be32-scale! sb 3) (fx* m 8)) 34) 0 m))
+         ((sb !strbuf) (push-be32-scale! (push-be32-scale! (push-be32-scale! (push-be32-scale! sb 2) 2) 2) 9))
+         (st-b (strbuf-to-str sb))
+         (rsv-b (strbuf-to-str (strbuf-push-u64! (strbuf-push-u64! (strbuf-new 16) 0) 0)))
+         (st-sz (len st-b)) (str-off (fx+ 56 st-sz)) (str-sz (len strings)) (tot (fx+ str-off str-sz))
+         ((hb !strbuf) (push-be32-scale! (push-be32-scale! (push-be32-scale! (push-be32-scale!
+           (push-be32-scale! (push-be32-scale! (push-be32-scale! (push-be32-scale!
+             (push-be32-scale! (push-be32-scale! (strbuf-new 40) 3490578157) tot) 56) str-off) 40) 17) 16) 0) str-sz) st-sz)))
+    (cat (strbuf-to-str hb) rsv-b st-b strings)))
+
+;; Build a vector of n disjoint 4 KiB FdtRanges (with optional duplicate at tail when dup=t).
+(def- mk-scale-fdt-ranges ((i i64) (n i64) (dup bool) (acc (!vec fdt/FdtRange))) -> (vec fdt/FdtRange)
+  (if (fx>= i n) acc
+    (let ((b (if (and dup (fx= i (fx- n 1))) 4096 (fx* (fx+ i 1) 4096))))
+      (mk-scale-fdt-ranges (fx+ i 1) n dup (put acc i (fdt/make-fdtrange b 4096))))))
+
+;; Sum bytes of s[i..n) mod 256 for scale ACPI table checksums.
+(def- scale-sum-bytes ((s str) (i i64) (n i64) (acc i64)) -> i64
+  (if (fx>= i n) (fxand acc 255) (scale-sum-bytes s (fx+ i 1) n (fx+ acc (byte s i)))))
+
+;; Wrap an ACPI table payload in a valid checksummed 36-byte SDT header.
+(def- finish-scale-sdt ((sig str) (body str)) -> str
+  (let* ((tlen (fx+ 36 (len body)))
+         ((sb !strbuf) (strbuf-push-u32! (strbuf-push-str! (strbuf-push-u32! (strbuf-push-str!
+           (strbuf-push-str! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-u32!
+             (strbuf-push-str! (strbuf-new 36) sig) tlen) 1) 0) "ALIEN0") "SCALE000") 1) "ALN ") 1))
+         (raw (cat (strbuf-to-str sb) body))
+         (cs (fxand (fx- 256 (scale-sum-bytes raw 0 (len raw) 0)) 255)))
+    (cat (sub raw 0 9) (bytes-byte cs) (sub raw 10 (len raw)))))
+
+;; Append n XSDT 64-bit addresses (with optional duplicate at tail when dup=t).
+(def- push-scale-xsdt! ((sb !strbuf) (i i64) (n i64) (dup bool)) -> !strbuf
+  (if (fx>= i n) sb
+    (let ((addr (if (and dup (fx= i (fx- n 1))) 4096 (fx* (fx+ i 1) 4096))))
+      (push-scale-xsdt! (strbuf-push-u64! sb addr) (fx+ i 1) n dup))))
+
+;; Append n MCFG entries (mode 0=disjoint, 1=phys-overlap at tail, 2=bus-overlap at tail).
+(def- push-scale-mcfg! ((sb !strbuf) (i i64) (n i64) (mode i64)) -> !strbuf
+  (if (fx>= i n) sb
+    (let* ((last (fx= i (fx- n 1)))
+           (base (if (and last (fx= mode 1)) 268435456 (fx* (fx+ i 1) 268435456)))
+           (seg (cond ((and last (fx= mode 1)) 999) ((and last (fx= mode 2)) 0) (t (fx/ i 256))))
+           (bus (if (and last (or (fx= mode 1) (fx= mode 2))) 0 (fxand i 255)))
+           ((sb !strbuf) (strbuf-push-u32! (strbuf-push-byte! (strbuf-push-byte!
+             (strbuf-push-u16! (strbuf-push-u64! sb base) seg) bus) bus) 0)))
+      (push-scale-mcfg! sb (fx+ i 1) n mode))))
+
+;; Append n DMAR DRHD entries (mode 0=disjoint, 1=overlap at tail, 2=after include-all).
+(def- push-scale-drhd! ((sb !strbuf) (i i64) (n i64) (mode i64)) -> !strbuf
+  (if (fx>= i n) sb
+    (let* ((last (fx= i (fx- n 1)))
+           (fl (if (and (fx= mode 2) (fx= i 0)) 1 0))
+           (base (if (and last (fx= mode 1)) 4096 (fx* (fx+ i 1) 4096)))
+           ((sb !strbuf) (strbuf-push-u64! (strbuf-push-u16! (strbuf-push-byte!
+             (strbuf-push-byte! (strbuf-push-u16! (strbuf-push-u16! sb 0) 16) fl) 0) 0) base)))
+      (push-scale-drhd! sb (fx+ i 1) n mode))))
+
+;; Append n DMAR RMRR entries (32 B each with one 8 B PCI endpoint scope; ovl=t overlaps tail with entry 0).
+(def- push-scale-rmrr! ((sb !strbuf) (i i64) (n i64) (ovl bool)) -> !strbuf
+  (if (fx>= i n) sb
+    (let* ((base (if (and ovl (fx= i (fx- n 1))) 8192 (fx* (fx+ i 1) 8192)))
+           (lim (fx+ base 4095))
+           ((sb !strbuf) (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u16! (strbuf-push-u16!
+             (strbuf-push-u16! (strbuf-push-u16! sb 1) 32) 0) 0) base) lim))
+           ((sb !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte!
+             (strbuf-push-u16! (strbuf-push-byte! (strbuf-push-byte! sb 1) 8) 0) 0) 0) 1) 0)))
+      (push-scale-rmrr! sb (fx+ i 1) n ovl))))
+
+;; Regress O(M*R^2)/O(N^2) DoS seals in os_hal_fdt (ranges/apertures) and os_hal_acpi (XSDT/MCFG/DMAR).
+(def- test-fdt-acpi-scale-and-overlap ((st (pair i64 i64))) -> (pair i64 i64) !io
+  (let* ((dtb-ok (build-scale-dtb 600 600 nil))
+         (dtb-ov (build-scale-dtb 600 4 t))
+         (tr-ok (fdt/fdt-parse dtb-ok))
+         (tr-ov (fdt/fdt-parse dtb-ov))
+         (reg-ok (match tr-ok
+                   ((res/Ok t1)
+                    (match (fdt/fdt-node-by-path t1 "/bus/dev")
+                      ((res/Some nd) (fdt/fdt-node-reg-translated t1 nd))
+                      (_ (res/Err "missing"))))
+                   ((res/Err e) (res/Err e))))
+         (reg-ov (match tr-ov
+                   ((res/Ok t2)
+                    (match (fdt/fdt-node-by-path t2 "/bus/dev")
+                      ((res/Some nd) (fdt/fdt-node-reg-translated t2 nd))
+                      (_ (res/Err "missing"))))
+                   ((res/Err e) (res/Err e))))
+         (ap-fdt (vec (fdt/make-fdtrange 4096 67108864)))
+         (rs-ok (mk-scale-fdt-ranges 0 4000 nil (vec-make 4000 (fdt/make-fdtrange 0 0))))
+         (rs-ov (mk-scale-fdt-ranges 0 4000 t (vec-make 4000 (fdt/make-fdtrange 0 0))))
+         (s1 (chk st (and (res/ok-p reg-ok) (fx= (len (res/ok-val reg-ok)) 600)
+                          (fx= (fdt/fdtrange-base (at (res/ok-val reg-ok) 0)) 1052672)
+                          (fx= (fdt/fdtrange-base (at (res/ok-val reg-ok) 599)) (fx+ (fx* 600 4096) 1048576))
+                          (err-with-token-p reg-ov)
+                          (res/ok-p (fdt/fdt-check-apertures rs-ok ap-fdt))
+                          (err-with-token-p (fdt/fdt-check-apertures rs-ov ap-fdt)))
+                  "fdt: 600x600 ranges translation & 4000-range apertures run in O((R+M) log R) and reject overlaps"))
+         (xsdt-ok (finish-scale-sdt "XSDT" (strbuf-to-str (push-scale-xsdt! (strbuf-new 64000) 0 8000 nil))))
+         (xsdt-dup (finish-scale-sdt "XSDT" (strbuf-to-str (push-scale-xsdt! (strbuf-new 64000) 0 8000 t))))
+         (mcfg-ok (finish-scale-sdt "MCFG" (strbuf-to-str (push-scale-mcfg! (strbuf-push-u64! (strbuf-new 64008) 0) 0 4000 0))))
+         (mcfg-po (finish-scale-sdt "MCFG" (strbuf-to-str (push-scale-mcfg! (strbuf-push-u64! (strbuf-new 64008) 0) 0 4000 1))))
+         (mcfg-bo (finish-scale-sdt "MCFG" (strbuf-to-str (push-scale-mcfg! (strbuf-push-u64! (strbuf-new 64008) 0) 0 4000 2))))
+         (m-ok-r (acpi/acpi-parse-mcfg mcfg-ok))
+         (ap-mcfg (vec (acpi/make-acpiaperture 0 268435456 2199023255552)))
+         (dmar-d0 (finish-scale-sdt "DMAR" (strbuf-to-str (push-scale-drhd! (strbuf-push-u64! (strbuf-push-u32! (strbuf-new 64012) 47) 0) 0 4000 0))))
+         (dmar-d1 (finish-scale-sdt "DMAR" (strbuf-to-str (push-scale-drhd! (strbuf-push-u64! (strbuf-push-u32! (strbuf-new 64012) 47) 0) 0 4000 1))))
+         (dmar-d2 (finish-scale-sdt "DMAR" (strbuf-to-str (push-scale-drhd! (strbuf-push-u64! (strbuf-push-u32! (strbuf-new 64012) 47) 0) 0 4000 2))))
+         (dmar-r0 (finish-scale-sdt "DMAR" (strbuf-to-str (push-scale-rmrr! (strbuf-push-u64! (strbuf-push-u32! (strbuf-new 64012) 47) 0) 0 2000 nil))))
+         (dmar-r1 (finish-scale-sdt "DMAR" (strbuf-to-str (push-scale-rmrr! (strbuf-push-u64! (strbuf-push-u32! (strbuf-new 64012) 47) 0) 0 2000 t)))))
+    (chk s1 (and (res/ok-p (acpi/acpi-parse-xsdt xsdt-ok)) (err-with-token-p (acpi/acpi-parse-xsdt xsdt-dup))
+                 (res/ok-p m-ok-r) (res/ok-p (acpi/acpi-mcfg-check-apertures (res/ok-val m-ok-r) ap-mcfg))
+                 (err-with-token-p (acpi/acpi-parse-mcfg mcfg-po)) (err-with-token-p (acpi/acpi-parse-mcfg mcfg-bo))
+                 (res/ok-p (acpi/acpi-parse-dmar dmar-d0)) (err-with-token-p (acpi/acpi-parse-dmar dmar-d1))
+                 (err-with-token-p (acpi/acpi-parse-dmar dmar-d2))
+                 (res/ok-p (acpi/acpi-parse-dmar dmar-r0)) (err-with-token-p (acpi/acpi-parse-dmar dmar-r1)))
+         "acpi: 8000-entry XSDT, 4000-entry MCFG, 4000-DRHD & 2000-RMRR DMAR parse in O(N log N) and reject conflicts")))
+
 ;; Run all ahal-5 firmware-table, PCIe, IOMMU and Arm64 platform tests and exit non-zero on any failure.
 (def xa-cli-main () -> i64 (!io !fs !exec)
   (let* ((s0 (cons 0 0))
@@ -5117,7 +5271,8 @@
                               (ht/drvstep-done r-flr) (equal (ht/dev-outcome-token (ht/drvstep-out r-flr)) "ERR_STATE")
                               (ht/drvstep-done r-sbr) (equal (ht/dev-outcome-token (ht/drvstep-out r-sbr)) "ERR_STATE"))
                      "pci: bar-size/flr/sbr transducers fail closed ERR_STATE on short DrvState words")))
-         (passed (car s35))
-         (failed (cdr s35)))
+         (s36 (test-fdt-acpi-scale-and-overlap s35))
+         (passed (car s36))
+         (failed (cdr s36)))
     (print (cat "[ahal-5-platform] passed=" (str passed) " failed=" (str failed)))
     (if (fx= failed 0) 0 1)))

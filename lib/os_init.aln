@@ -206,10 +206,6 @@
            ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 48) 255))))
       (strbuf-push-byte! sb (fxand (fxshr v 56) 255))))
 
-  ;; Encode non-negative 52-bit integer as u64 little-endian.
-  (def- u64-le ((v i64)) -> str
-    (strbuf-to-str (push-u64-le (strbuf-new 8) v)))
-
   ;; True when x is a positive 52-bit ID/timestamp in [1, 2^52 - 1] (local inline mirror of ba/os-ba-valid-id-p).
   (def- valid-id-p ((x i64)) -> bool (and (fx>= x 1) (fx<= x 4503599627370495)))
 
@@ -221,17 +217,42 @@
   (def- rev-app-i64 ((rev (list i64)) (tail (list i64))) -> (list i64)
     (if (null rev) tail (rev-app-i64 (cdr rev) (cons (car rev) tail))))
 
-  ;; Tail-recursive insertion of d into strictly ascending unique list xs (O(1) stack).
-  (def- ins-asc-loop ((d i64) (xs (list i64)) (pre (list i64))) -> (list i64)
-    (cond
-      ((null xs) (rev-app-i64 pre (list d)))
-      ((fx= d (car xs)) (rev-app-i64 pre xs))
-      ((fx< d (car xs)) (rev-app-i64 pre (cons d xs)))
-      (t (ins-asc-loop d (cdr xs) (cons (car xs) pre)))))
+  ;; Merge two ascending i64 lists in O(1) stack.
+  (def- merge-i64s ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
+    (cond ((null a) (rev-app-i64 acc b))
+          ((null b) (rev-app-i64 acc a))
+          ((fx<= (car a) (car b)) (merge-i64s (cdr a) b (cons (car a) acc)))
+          (t (merge-i64s a (cdr b) (cons (car b) acc)))))
 
-  ;; Insert d into strictly ascending unique list xs.
-  (def- ins-asc ((d i64) (xs (list i64))) -> (list i64)
-    (ins-asc-loop d xs nil))
+  ;; Pairwise-merge one bottom-up pass of sorted i64 runs in O(1) stack.
+  (def- merge-i64-runs ((runs (list (list i64))) (acc (list (list i64)))) -> (list (list i64))
+    (cond ((null runs) acc)
+          ((null (cdr runs)) (cons (car runs) acc))
+          (t (merge-i64-runs (cdr (cdr runs)) (cons (merge-i64s (car runs) (car (cdr runs)) nil) acc)))))
+
+  ;; Bottom-up iterative merge sort over singleton i64 runs in O(N log N) time and O(1) stack.
+  (def- sort-i64-runs ((runs (list (list i64)))) -> (list i64)
+    (cond ((null runs) nil)
+          ((null (cdr runs)) (car runs))
+          (t (sort-i64-runs (merge-i64-runs runs nil)))))
+
+  ;; Index InitSvc list by dom_id into a !map in O(V).
+  (def- build-svc-map ((svcs (list InitSvc)) (m (!map i64 InitSvc))) -> (map i64 InitSvc)
+    (if (null svcs) m (build-svc-map (cdr svcs) (put m (initsvc-dom-id (car svcs)) (car svcs)))))
+
+  ;; Index SvcRt list by dom_id into a !map in O(V).
+  (def- build-rt-map ((rts (list SvcRt)) (m (!map i64 SvcRt))) -> (map i64 SvcRt)
+    (if (null rts) m (build-rt-map (cdr rts) (put m (svcrt-dom-id (car rts)) (car rts)))))
+
+  ;; Rebuild SvcRt list in original order from updated map rm in O(V).
+  (def- rebuild-rts ((rts (list SvcRt)) (rm (map i64 SvcRt)) (acc (list SvcRt))) -> (list SvcRt)
+    (if (null rts) (reverse acc)
+      (let ((d (svcrt-dom-id (car rts))))
+        (rebuild-rts (cdr rts) rm (cons (if (has rm d) (get rm d) (car rts)) acc)))))
+
+  ;; Append reversed new notices rev-new onto existing notices ns in O(|ns| + |rev-new|) and O(1) stack.
+  (def- append-rev-notices ((ns (list InitNotice)) (rev-new (list InitNotice))) -> (list InitNotice)
+    (if (null rev-new) ns (append ns (reverse rev-new))))
 
   ;; Find InitSvc by dom_id, or nil.
   (def init-svc-of ((svcs (list InitSvc)) (d i64)) -> (? InitSvc)
@@ -712,45 +733,53 @@
   (def init-stop-order ((svcs (list InitSvc))) -> (res/Result (list i64) str)
     (let ((r (init-topo-order svcs))) (if (res/err-p r) r (res/Ok (reverse (res/ok-val r))))))
 
-  ;; Collect initial critical dom_ids.
+  ;; Collect initial critical dom_ids in O(V).
   (def- crit-seeds ((svcs (list InitSvc)) (acc (list i64))) -> (list i64)
     (if (null svcs) acc
       (let ((sv (car svcs)))
-        (crit-seeds (cdr svcs) (if (fx= (initsvc-crit sv) 1) (ins-asc (initsvc-dom-id sv) acc) acc)))))
+        (crit-seeds (cdr svcs) (if (fx= (initsvc-crit sv) 1) (cons (initsvc-dom-id sv) acc) acc)))))
 
-  ;; Transitive closure of requires starting from work, returning sorted ascending dom_ids.
-  (def- health-closure ((svcs (list InitSvc)) (work (list i64)) (seen (list i64))) -> (list i64)
-    (cond
-      ((null work) seen)
-      ((mem-i (car work) seen) (health-closure svcs (cdr work) seen))
-      (t (let ((sv (init-svc-of svcs (car work))))
-           (health-closure svcs (if (null sv) (cdr work) (append (initsvc-requires sv) (cdr work)))
-                           (ins-asc (car work) seen))))))
+  ;; Transitive closure of requires starting from work in O(V + E), returning singleton runs for sorting.
+  (def- health-closure ((smap (map i64 InitSvc)) (work (list i64)) (seen (!map i64 bool))
+                        (runs (list (list i64)))) -> (list (list i64))
+    (if (null work) runs
+      (let ((d (car work)) (rest (cdr work)))
+        (if (has seen d)
+            (health-closure smap rest seen runs)
+          (let ((nxt (if (has smap d) (rev-app-i64 (initsvc-requires (get smap d)) rest) rest)))
+            (health-closure smap nxt (put seen d t) (cons (list d) runs)))))))
 
-  ;; Health set: critical services plus their transitive requires closure, ascending by dom_id (Section 9.6).
+  ;; Health set: critical services plus their transitive requires closure, ascending by dom_id in O((V + E) + V log V).
   (def init-health-set ((svcs (list InitSvc))) -> (list i64)
-    (health-closure svcs (crit-seeds svcs nil) nil))
+    (let ((seeds (crit-seeds svcs nil)))
+      (if (null seeds) nil
+        (sort-i64-runs (health-closure (build-svc-map svcs (map)) seeds (map) nil)))))
 
-  ;; Concatenate u64_le encodings of health-set dom_ids.
-  (def- enc-hs-doms ((ds (list i64)) (acc str)) -> str
-    (if (null ds) acc (enc-hs-doms (cdr ds) (cat acc (u64-le (car ds))))))
+  ;; Append u64_le encodings of health-set dom_ids into !strbuf in O(V).
+  (def- enc-hs-doms ((ds (list i64)) (sb !strbuf)) -> str
+    (if (null ds) (strbuf-to-str sb) (enc-hs-doms (cdr ds) (push-u64-le sb (car ds)))))
 
   ;; Deterministic SHA-256 digest of the health set for HealthToken (Section 9.6).
   (def init-health-set-digest ((sup InitSup)) -> str
-    (sha256 (cat "AOSHS1" (u8-s 0) (enc-hs-doms (initsup-health-set sup) ""))))
+    (let* ((hs (initsup-health-set sup))
+           ((sb !strbuf) (strbuf-push-byte! (strbuf-push-str! (strbuf-new (fx+ 7 (fxshl (len hs) 3))) "AOSHS1") 0)))
+      (sha256 (enc-hs-doms hs sb))))
 
-  ;; Concatenate (dom_id, inst_id, gen) tuples for health-set members.
-  (def- enc-hs-gens ((sup InitSup) (ds (list i64)) (acc str)) -> str
-    (if (null ds) acc
-      (let ((rt (init-rt-of sup (car ds))))
-        (enc-hs-gens sup (cdr ds)
-                     (cat acc (u64-le (car ds))
-                          (u64-le (if (null rt) 0 (svcrt-inst-id rt)))
-                          (u64-le (if (null rt) 0 (svcrt-gen rt))))))))
+  ;; Append (dom_id, inst_id, gen) u64_le tuples for health-set members into !strbuf in O(V).
+  (def- enc-hs-gens ((rm (map i64 SvcRt)) (ds (list i64)) (sb !strbuf)) -> str
+    (if (null ds) (strbuf-to-str sb)
+      (let* ((d (car ds))
+             (has-rt (has rm d))
+             (inst (if has-rt (svcrt-inst-id (get rm d)) 0))
+             (gen (if has-rt (svcrt-gen (get rm d)) 0)))
+        (enc-hs-gens rm (cdr ds) (push-u64-le (push-u64-le (push-u64-le sb d) inst) gen)))))
 
   ;; Deterministic SHA-256 digest of the health set's current (instance_id, gen) vector for HealthToken.
   (def init-health-gen-digest ((sup InitSup)) -> str
-    (sha256 (cat "AOSHG1" (u8-s 0) (enc-hs-gens sup (initsup-health-set sup) ""))))
+    (let* ((hs (initsup-health-set sup))
+           (rm (build-rt-map (initsup-rts sup) (map)))
+           ((sb !strbuf) (strbuf-push-byte! (strbuf-push-str! (strbuf-new (fx+ 7 (fx* (len hs) 24))) "AOSHG1") 0)))
+      (sha256 (enc-hs-gens rm hs sb))))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. Runtime AOSV1 measurement chain (Section 6.3)
@@ -870,14 +899,19 @@
                                    (initsup-exits-since sup) (initsup-meas sup) (initsup-stopping sup)
                                    (initsup-failed-system sup) (cdr dep) (initsup-next-conf-id sup))))))))))
 
+  ;; Map-backed loop for compute-health-ready-since in O(V).
+  (def- compute-health-ready-loop ((rm (map i64 SvcRt)) (hs (list i64)) (best i64)) -> i64
+    (if (null hs) best
+      (let ((d (car hs)))
+        (if (not (has rm d)) 0
+          (let ((rt (get rm d)))
+            (if (or (not (fx= (svcrt-state rt) 2)) (fx<= (svcrt-ready-at-ms rt) 0)) 0
+              (compute-health-ready-loop rm (cdr hs)
+                (if (fx> (svcrt-ready-at-ms rt) best) (svcrt-ready-at-ms rt) best))))))))
+
   ;; Compute newest ready-at-ms across health-set, or 0 if any member is not READY with valid ready-at-ms.
   (def- compute-health-ready-since ((rts (list SvcRt)) (hs (list i64)) (best i64)) -> i64
-    (if (null hs) best
-      (let ((rt (rt-find rts (car hs))))
-        (if (or (null rt) (not (fx= (svcrt-state rt) 2)) (fx<= (svcrt-ready-at-ms rt) 0))
-            0
-          (compute-health-ready-since rts (cdr hs)
-                                      (if (fx> (svcrt-ready-at-ms rt) best) (svcrt-ready-at-ms rt) best))))))
+    (if (null hs) best (compute-health-ready-loop (build-rt-map rts (map)) hs best)))
 
   ;; Handle a kernel-observed domain_ready transition (Section 9.4 & 9.6): enforces monotonic now-ms >= start-ms
   ;; and ready_deadline_ms on STARTING (preserving missed-deadline timeout), and drops stale/late/duplicate/dep-unready READY.
@@ -959,16 +993,16 @@
   ;; 6. Dependency generation invalidation, exits, KFAILED & backoff
   ;; ---------------------------------------------------------------------------
 
-  ;; Bump ready-ver, clear ready-at-ms, and reset rebind start-ms to now-ms (never below the dependent's own start-ms or
-  ;; last-hb-ms, so a regressed event time cannot pre-expire its rebind deadline) on every active dependent; emit peer-restarted.
-  (def- notify-dependents ((svcs (list InitSvc)) (dep-dom i64) (dep-inst i64) (dep-gen i64) (now-ms i64)
-                           (rts (list SvcRt)) (ns (list InitNotice))) -> (pair (list SvcRt) (list InitNotice))
-    (if (null svcs) (cons rts ns)
-      (let* ((sv (car svcs)) (rs (initsvc-requires sv)))
-        (if (or (null rs) (not (mem-i dep-dom rs)))
-            (notify-dependents (cdr svcs) dep-dom dep-inst dep-gen now-ms rts ns)
-          (let* ((d (initsvc-dom-id sv)) (rt (rt-find rts d)))
-            (if (or (null rt) (fx= (svcrt-state rt) 0)) (notify-dependents (cdr svcs) dep-dom dep-inst dep-gen now-ms rts ns)
+  ;; O(V + E) map-backed dependent invalidation pass preserving exact svcs notice order.
+  (def- notify-dep-loop ((svcs (list InitSvc)) (dep-dom i64) (dep-inst i64) (dep-gen i64) (now-ms i64)
+                         (rm (map i64 SvcRt)) (rev-ns (list InitNotice))) -> (pair (map i64 SvcRt) (list InitNotice))
+    (if (null svcs) (cons rm rev-ns)
+      (let* ((sv (car svcs)) (rs (initsvc-requires sv)) (d (initsvc-dom-id sv)))
+        (if (or (null rs) (not (mem-i dep-dom rs)) (not (has rm d)))
+            (notify-dep-loop (cdr svcs) dep-dom dep-inst dep-gen now-ms rm rev-ns)
+          (let ((rt (get rm d)))
+            (if (fx= (svcrt-state rt) 0)
+                (notify-dep-loop (cdr svcs) dep-dom dep-inst dep-gen now-ms rm rev-ns)
               (let ((rt1 (make-svcrt d (svcrt-state rt) (svcrt-inst-id rt) (svcrt-gen rt)
                                      (fx+ (svcrt-ready-ver rt) 1) 0
                                      (if (fx= (svcrt-state rt) 2) (let* ((s0 (svcrt-start-ms rt)) (h0 (svcrt-last-hb-ms rt)) (lo (if (fx> s0 h0) s0 h0))) (if (fx> now-ms lo) now-ms lo)) (svcrt-start-ms rt))
@@ -979,7 +1013,13 @@
                                      (svcrt-stop-deadline-ms rt) (svcrt-kill-pending rt) (svcrt-start-eligible rt)
                                      (svcrt-unprepared-resv rt)))
                     (nt (make-initnotice "peer-restarted" d dep-dom dep-inst dep-gen "dependency generation changed")))
-                (notify-dependents (cdr svcs) dep-dom dep-inst dep-gen now-ms (rt-put rts rt1) (append ns (list nt))))))))))
+                (notify-dep-loop (cdr svcs) dep-dom dep-inst dep-gen now-ms (put rm d rt1) (cons nt rev-ns)))))))))
+
+  ;; Bump ready-ver, clear ready-at-ms, and reset rebind start-ms to now-ms on every active dependent in O(V + E).
+  (def- notify-dependents ((svcs (list InitSvc)) (dep-dom i64) (dep-inst i64) (dep-gen i64) (now-ms i64)
+                           (rts (list SvcRt)) (ns (list InitNotice))) -> (pair (list SvcRt) (list InitNotice))
+    (let ((p (notify-dep-loop svcs dep-dom dep-inst dep-gen now-ms (build-rt-map rts (map)) nil)))
+      (if (null (cdr p)) (cons rts ns) (cons (rebuild-rts rts (car p) nil) (append-rev-notices ns (cdr p))))))
 
   ;; Handle a kernel-authorized clean stop (update/orderly stop): moves READY(2) -> STOPPED(0) with start-eligible=t
   ;; and unchanged restart counters so a subsequent fresh start succeeds without debiting restart_budget.
@@ -1330,12 +1370,19 @@
   ;; True when state s is terminal-stopped for shutdown wave gating (STOPPED, QUARANTINED, or FAILED).
   (def- stopped-st-p ((s i64)) -> bool (or (fx= s 0) (fx= s 4) (fx= s 5)))
 
-  ;; True when every service depending on dom is already in a stopped state (Section 9.2 reverse-topo wave rule).
-  (def- dependents-stopped-p ((svcs (list InitSvc)) (rts (list SvcRt)) (dom i64)) -> bool
-    (or (null svcs)
-        (let* ((sv (car svcs)) (d (initsvc-dom-id sv)) (rt (rt-find rts d)))
-          (and (or (not (mem-i dom (initsvc-requires sv))) (null rt) (stopped-st-p (svcrt-state rt)))
-               (dependents-stopped-p (cdr svcs) rts dom)))))
+  ;; Add delta (+1 or -1) to active-dependent count for every req in reqs in O(|reqs|).
+  (def- add-dep-counts ((reqs (list i64)) (delta i64) (cnts (!map i64 i64))) -> (!map i64 i64)
+    (if (null reqs) cnts
+      (let ((r (car reqs)))
+        (add-dep-counts (cdr reqs) delta (put cnts r (fx+ (get-or cnts r 0) delta))))))
+
+  ;; Count non-stopped dependents for every dependency dom_id in one O(V + E) pass.
+  (def- build-active-dep-counts ((svcs (list InitSvc)) (rm (map i64 SvcRt)) (cnts (!map i64 i64))) -> (!map i64 i64)
+    (if (null svcs) cnts
+      (let* ((sv (car svcs)) (d (initsvc-dom-id sv)))
+        (if (and (has rm d) (not (stopped-st-p (svcrt-state (get rm d)))))
+            (build-active-dep-counts (cdr svcs) rm (add-dep-counts (initsvc-requires sv) 1 cnts))
+          (build-active-dep-counts (cdr svcs) rm cnts)))))
 
   ;; Issue STOP only to eligible active services whose dependents have all stopped, using per-service deadlines.
   (def- advance-stop-wave ((sup InitSup) (now-ms i64)) -> InitSup
@@ -1375,24 +1422,40 @@
   (def init-begin-stop ((sup InitSup) (now-ms i64) (deadline-ms i64)) -> (res/Result InitSup str)
     (init-begin-stop-per-svc sup now-ms (map) deadline-ms))
 
-  ;; Walk reverse-topo order, moving eligible STARTING/READY -> STOPPING and BACKOFF -> STOPPED via Root 16 event STOP (5).
+  ;; O(V + E) loop behind stop-wave: updates rm and decrements act-dep when BACKOFF transitions immediately to STOPPED.
+  (def- stop-wave-loop ((smap (map i64 InitSvc)) (ord (list i64)) (rm (map i64 SvcRt)) (act-dep (!map i64 i64))
+                        (rev-ns (list InitNotice)) (now-ms i64) (dl-map (map i64 i64)) (def-dl i64))
+    -> (pair (map i64 SvcRt) (list InitNotice))
+    (if (null ord) (cons rm rev-ns)
+      (let ((d (car ord)))
+        (if (or (not (has rm d)) (fx> (get-or act-dep d 0) 0))
+            (stop-wave-loop smap (cdr ord) rm act-dep rev-ns now-ms dl-map def-dl)
+          (let ((rt (get rm d)))
+            (if (not (or (fx= (svcrt-state rt) 1) (fx= (svcrt-state rt) 2) (fx= (svcrt-state rt) 3)))
+                (stop-wave-loop smap (cdr ord) rm act-dep rev-ns now-ms dl-map def-dl)
+              (let* ((nst (ba/os-ba-svc-step (svcrt-state rt) 5 0))
+                     (dly0 (get-or dl-map d def-dl)) (dly (if (and (fx>= dly0 1) (fx<= dly0 4294967295)) dly0 def-dl))
+                     (rt1 (make-svcrt d nst (svcrt-inst-id rt) (svcrt-gen rt) (svcrt-ready-ver rt) 0
+                                      (svcrt-start-ms rt) (svcrt-last-hb-ms rt) 0 (svcrt-win-count rt)
+                                      (svcrt-win-start-ms rt) (svcrt-total-restarts rt)
+                                      nil 0 0 0 0
+                                      (if (fx= nst 6) (fx+ now-ms dly) 0) nil nil
+                                      (and (fx= (svcrt-state rt) 1) (svcrt-unprepared-resv rt))))
+                     (nt (make-initnotice "stop-request" d d (svcrt-inst-id rt) (svcrt-gen rt) "orderly shutdown stop"))
+                     ((ad2 (!map i64 i64))
+                      (if (and (stopped-st-p nst) (has smap d))
+                          (add-dep-counts (initsvc-requires (get smap d)) -1 act-dep)
+                        act-dep)))
+                (stop-wave-loop smap (cdr ord) (put rm d rt1) ad2 (cons nt rev-ns) now-ms dl-map def-dl))))))))
+
+  ;; Walk reverse-topo order in O(V + E), moving eligible STARTING/READY -> STOPPING and BACKOFF -> STOPPED.
   (def- stop-wave ((svcs (list InitSvc)) (ord (list i64)) (rts (list SvcRt)) (ns (list InitNotice))
                    (now-ms i64) (dl-map (map i64 i64)) (def-dl i64)) -> (pair (list SvcRt) (list InitNotice))
-    (if (null ord) (cons rts ns)
-      (let* ((d (car ord)) (rt (rt-find rts d)))
-        (if (or (null rt) (not (or (fx= (svcrt-state rt) 1) (fx= (svcrt-state rt) 2) (fx= (svcrt-state rt) 3)))
-                (not (dependents-stopped-p svcs rts d)))
-            (stop-wave svcs (cdr ord) rts ns now-ms dl-map def-dl)
-          (let* ((nst (ba/os-ba-svc-step (svcrt-state rt) 5 0))
-                 (dly0 (get-or dl-map d def-dl)) (dly (if (and (fx>= dly0 1) (fx<= dly0 4294967295)) dly0 def-dl))
-                 (rt1 (make-svcrt d nst (svcrt-inst-id rt) (svcrt-gen rt) (svcrt-ready-ver rt) 0
-                                  (svcrt-start-ms rt) (svcrt-last-hb-ms rt) 0 (svcrt-win-count rt)
-                                  (svcrt-win-start-ms rt) (svcrt-total-restarts rt)
-                                  nil 0 0 0 0
-                                  (if (fx= nst 6) (fx+ now-ms dly) 0) nil nil
-                                  (and (fx= (svcrt-state rt) 1) (svcrt-unprepared-resv rt))))
-                 (nt (make-initnotice "stop-request" d d (svcrt-inst-id rt) (svcrt-gen rt) "orderly shutdown stop")))
-            (stop-wave svcs (cdr ord) (rt-put rts rt1) (append ns (list nt)) now-ms dl-map def-dl))))))
+    (let* ((rm (build-rt-map rts (map)))
+           (smap (build-svc-map svcs (map)))
+           ((ad (!map i64 i64)) (build-active-dep-counts svcs rm (map)))
+           (p (stop-wave-loop smap ord rm ad nil now-ms dl-map def-dl)))
+      (if (null (cdr p)) (cons rts ns) (cons (rebuild-rts rts (car p) nil) (append-rev-notices ns (cdr p))))))
 
   ;; Complete stop immediately for a STOPPING unhydrated pre-prepare reservation (kernel-wrapper-only; enforces shutdown monotonicity).
   (def init-cancel-reserved-stop ((sup InitSup) (dom i64) (inst i64) (gen i64) (now-ms i64)) -> (res/Result InitSup str)
@@ -1458,11 +1521,17 @@
   ;; 9. Health check (Root 8) & Section 9.7 least-privilege capability table
   ;; ---------------------------------------------------------------------------
 
-  ;; Count health-set members currently READY with valid ready-at-ms > 0.
-  (def- count-hs-ready ((rts (list SvcRt)) (hs (list i64)) (n i64)) -> i64
+  ;; Map-backed loop for count-hs-ready in O(V).
+  (def- count-hs-ready-loop ((rm (map i64 SvcRt)) (hs (list i64)) (n i64)) -> i64
     (if (null hs) n
-      (let ((rt (rt-find rts (car hs))))
-        (count-hs-ready rts (cdr hs) (if (and (not (null rt)) (fx= (svcrt-state rt) 2) (fx> (svcrt-ready-at-ms rt) 0)) (fx+ n 1) n)))))
+      (let ((d (car hs)))
+        (count-hs-ready-loop rm (cdr hs)
+          (if (and (has rm d) (let ((rt (get rm d))) (and (fx= (svcrt-state rt) 2) (fx> (svcrt-ready-at-ms rt) 0))))
+              (fx+ n 1) n)))))
+
+  ;; Count health-set members currently READY with valid ready-at-ms > 0 in O(V).
+  (def- count-hs-ready ((rts (list SvcRt)) (hs (list i64)) (n i64)) -> i64
+    (if (null hs) n (count-hs-ready-loop (build-rt-map rts (map)) hs n)))
 
   ;; Evaluate Root 8 (os-ba-confirm-ok) over the health set plus trial deadline; on non-A/B profiles with an empty
   ;; critical set (nc == 0), confirms os_init itself (1-of-1 settled since handoff_ms) for RAM-only C6.

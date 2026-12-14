@@ -2387,7 +2387,80 @@
          (chk (res/err-p ctg-pcyc) "M10 Kahn contiguous rejects partial cycle with ready root" t)
          (chk (and (res/ok-p ctg-max) (equal (res/ok-val ctg-max) (list 67100000 67100001))) "M10 Kahn lo=67100000 max contiguous boundary" t))))
 
-;; Run all 25 bpk-5/M1 conformance & adversarial test groups.
+;; Build list of ascending prerequisite dom_ids [10+lo .. 10+hi-1].
+(def- mk-scale-reqs ((j i64) (hi i64) (acc (list i64))) -> (list i64)
+  (if (fx>= j hi) (reverse acc) (mk-scale-reqs (fx+ j 1) hi (cons (fx+ 10 j) acc))))
+
+;; Build n InitSvc rows forming a valid k-window DAG with last node critical.
+(def- mk-scale-svcs ((i i64) (n i64) (k i64) (acc (list ini/InitSvc))) -> (list ini/InitSvc)
+  (if (fx>= i n) (reverse acc)
+    (let* ((d (fx+ 10 i))
+           (lo (if (fx> i k) (fx- i k) 0))
+           (sv (ini/make-initsvc d (cat "s" (str d)) "app.svc" 1 (if (fx= i (fx- n 1)) 1 0)
+                                 1 10 60000 100 1000 5000 5000 63 64 16 (mk-scale-reqs lo i nil))))
+      (mk-scale-svcs (fx+ i 1) n k (cons sv acc)))))
+
+;; Build n ServiceSpec rows forming a valid k-window DAG for bpk-premount-closure scale check.
+(def- mk-scale-specs ((i i64) (n i64) (k i64) (acc (list bc/ServiceSpec))) -> (list bc/ServiceSpec)
+  (if (fx>= i n) (reverse acc)
+    (let* ((d (fx+ 10 i))
+           (lo (if (fx> i k) (fx- i k) 0))
+           (sp (bc/make-servicespec d (cat "s" (str d)) 1 "app.svc" 1 1 0 1 10 60000 100 1000 5000 5000 63 64 16
+                                    (mk-scale-reqs lo i nil))))
+      (mk-scale-specs (fx+ i 1) n k (cons sp acc)))))
+
+;; True iff xs is strictly ascending with exact count expected.
+(def- asc-len-p ((xs (list i64)) (prev i64) (cnt i64) (expected i64)) -> bool
+  (cond
+    ((null xs) (fx= cnt expected))
+    ((fx<= (car xs) prev) nil)
+    (t (asc-len-p (cdr xs) (car xs) (fx+ cnt 1) expected))))
+
+;; Start and mark READY every service in ord sequentially.
+(def- start-all-scale ((sup ini/InitSup) (ord (list i64)) (t0 i64)) -> ini/InitSup
+  (if (null ord) sup
+    (let* ((d (car ord))
+           (s1 (res/ok-val (ini/init-mark-starting sup d d 2 t0)))
+           (s2 (res/ok-val (ini/init-on-ready s1 d d 2 1 (fx+ t0 1)))))
+      (start-all-scale s2 (cdr ord) (fx+ t0 2)))))
+
+;; Regress O(E*V)/O(V^3) DoS seals in os_init (health-set, digests, stop-wave + BACKOFF cascade) and os_boot_policy closure.
+(def- test-i8o-scale-closure-and-stop () -> bool !io
+  (let* ((z32 (bc/bpk-zero32))
+         (svcs-big (mk-scale-svcs 0 1200 20 nil))
+         (plan-big (ini/make-initplan svcs-big 1000 5000 t t nil nil 0))
+         (sup-big-r (ini/init-sup-new plan-big 1 "" 0 z32 100 z32 0 0 "" 0))
+         (hs-big (if (res/ok-p sup-big-r) (ini/initsup-health-set (res/ok-val sup-big-r)) nil))
+         (hd-big (if (res/ok-p sup-big-r) (ini/init-health-set-digest (res/ok-val sup-big-r)) ""))
+         (hg-big (if (res/ok-p sup-big-r) (ini/init-health-gen-digest (res/ok-val sup-big-r)) ""))
+         (svcs-stp (mk-scale-svcs 0 350 1 nil))
+         (plan-stp (ini/make-initplan svcs-stp 1000 5000 t t nil nil 0))
+         (sup-stp0 (res/ok-val (ini/init-sup-new plan-stp 1 "" 0 z32 100 z32 0 0 "" 0)))
+         (sup-stp1 (start-all-scale sup-stp0 (ini/initsup-start-order sup-stp0) 200))
+         (sup-stp2-r (ini/init-begin-stop sup-stp1 5000 1000))
+         (stp-ok (and (res/ok-p sup-stp2-r)
+                      (fx= (ini/svcrt-state (must-rt (res/ok-val sup-stp2-r) 359)) 6)
+                      (fx= (ini/svcrt-state (must-rt (res/ok-val sup-stp2-r) 358)) 2)
+                      (fx= (ini/svcrt-state (must-rt (res/ok-val sup-stp2-r) 10)) 2)))
+         ;; Verify BACKOFF leaf -> STOPPED cascades to allow its prerequisite to enter STOPPING in the same stop-wave!
+         (svcs-cas (list (ini/make-initsvc 10 "base" "app.base" 1 1 1 5 60000 100 1000 5000 5000 63 64 16 nil)
+                         (ini/make-initsvc 11 "leaf" "app.leaf" 1 0 1 5 60000 100 1000 5000 5000 63 64 16 (list 10))))
+         (sup-c0 (res/ok-val (ini/init-sup-new (ini/make-initplan svcs-cas 1000 5000 t t nil nil 0) 1 "" 0 z32 100 z32 0 0 "" 0)))
+         (sup-c1 (start-all-scale sup-c0 (list 10 11) 200))
+         (sup-c2 (res/ok-val (ini/init-on-exit sup-c1 11 11 2 3 1 300)))
+         (sup-c3 (res/ok-val (ini/init-begin-stop sup-c2 350 1000)))
+         (cas-ok (and (fx= (ini/svcrt-state (must-rt sup-c2 11)) 3)
+                      (fx= (ini/svcrt-state (must-rt sup-c3 11)) 0)
+                      (fx= (ini/svcrt-state (must-rt sup-c3 10)) 6)))
+         (pol-big (bc/make-initpolicy (mk-scale-specs 0 800 20 nil) 1000 0 0 0 nil nil nil nil))
+         (cl-big (bp/bpk-premount-closure pol-big (list 809))))
+    (and (chk (and (res/ok-p sup-big-r) (asc-len-p hs-big -1 0 1200) (fx= (len hd-big) 32) (fx= (len hg-big) 32))
+              "I8o: os_init 1200-service/24000-edge health-set & digests run in O(V+E+V log V)" t)
+         (chk stp-ok "I8o: os_init 350-service stop-wave runs in O(V+E) with exact reverse-topo gating" t)
+         (chk cas-ok "I8o: os_init stop-wave BACKOFF->STOPPED cascades to unblock prerequisite in same wave" t)
+         (chk (fx= (len cl-big) 800) "I8o: os_boot_policy bpk-premount-closure 800-node/16000-edge DAG runs in O(V+E)" t))))
+
+;; Run all 26 bpk-5/M1 conformance & adversarial test groups.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let* ((ok t)
          (ok (and (test-i1a-supervisor) ok))
@@ -2414,7 +2487,8 @@
          (ok (and (test-i8k-r15-regressions) ok))
          (ok (and (test-i8l-hardening) ok))
          (ok (and (test-i8m-guard-pins) ok))
-         (ok (and (test-i8n-kahn-opt) ok)))
+         (ok (and (test-i8n-kahn-opt) ok))
+         (ok (and (test-i8o-scale-closure-and-stop) ok)))
     (if ok
-        (progn (print "[PASS] run_os_init_test: all 25 bpk-5/M1 groups (os_boot_policy companions, os_init, os_init_pkg X19-M13/X19-M7/ELF64/resources/commit, alien-pkg CLI)") 0)
+        (progn (print "[PASS] run_os_init_test: all 26 bpk-5/M1 groups (os_boot_policy companions, os_init, os_init_pkg X19-M13/X19-M7/ELF64/resources/commit, alien-pkg CLI)") 0)
       (progn (print-err "[FAIL] run_os_init_test: one or more checks failed") 1))))
