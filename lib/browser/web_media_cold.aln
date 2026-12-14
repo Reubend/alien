@@ -148,43 +148,56 @@
       (and (fx>= (len sr) 11) (fx<= (len sr) (WEB-INLINE-DATA-URI-CAP))
            (equal (bytes-ascii-downcase (sub sr 0 11)) "data:image/"))))
 
+  ;; Explicit DFS frame for O(1)-stack subresource traversal under Wasm32 `--wasm-no-tail-call`.
+  (struct H5SubFrame (cs (list i64)) (in-aud bool) (depth i64))
+
+  ;; Self-tail-recursive pre-order subresource walker (depth <= 96, visited < 8192, O(1) Wasm32 stack).
+  (def- h5-sub-loop ((doc h5/HtmlDoc) (cs (list i64)) (in-aud bool) (depth i64) (stk (list H5SubFrame))
+                     (base (? u/SafeUrl)) (hb bool) (mc i64) (mi i64) (ma i64) (acc H5SubAcc)) -> H5SubAcc
+    (cond
+      ((fx>= (h5subacc-visited acc) 8192) acc)
+      ((or (null cs) (fx> depth 96))
+       (if (null stk)
+         acc
+         (let ((fr (car stk)))
+           (h5-sub-loop doc (h5subframe-cs fr) (h5subframe-in-aud fr) (h5subframe-depth fr) (cdr stk) base hb mc mi ma acc))))
+      (t
+       (let* ((nid (car cs))
+              (rest (cdr cs))
+              (a0 (make-h5subacc (h5subacc-css acc) (h5subacc-css-n acc) (h5subacc-css-seen acc)
+                    (h5subacc-img acc) (h5subacc-img-n acc) (h5subacc-img-seen acc)
+                    (h5subacc-aud acc) (h5subacc-aud-n acc) (h5subacc-aud-seen acc)
+                    (h5subacc-has-inl acc) (fx+ (h5subacc-visited acc) 1)))
+              (k (h5/html-node-kind doc nid)))
+         (if (or (equal k 'document) (equal k 'element))
+           (let* ((el? (equal k 'element)) (tg (if el? (h5/html-tag-name doc nid) ""))
+                  (html-ns? (and el? (equal (h5/html-namespace doc nid) 'html))))
+             (if (or (equal tg "template") (equal tg "script") (equal tg "style") (equal tg "noscript"))
+               (h5-sub-loop doc rest in-aud depth stk base hb mc mi ma a0)
+               (let* ((a1 (cond
+                            ((equal tg "svg") (h5-sub-mark-inl a0))
+                            ((not html-ns?) a0)
+                            ((and (equal tg "link") (has-rel-stylesheet? (h5-attr-str doc nid "rel")))
+                             (h5-sub-add a0 0 (audit-sub-url base hb (h5-attr-str doc nid "href")) mc))
+                            ((equal tg "img")
+                             (let ((sr (h5-attr-str doc nid "src")))
+                               (if (is-admitted-data-img? sr)
+                                 (h5-sub-mark-inl a0)
+                                 (h5-sub-add a0 1 (audit-sub-url base hb sr) mi))))
+                            ((or (equal tg "audio") (and in-aud (equal tg "source")))
+                             (h5-sub-add a0 2 (audit-sub-url base hb (h5-attr-str doc nid "src")) ma))
+                            (t a0)))
+                      (next-aud (or in-aud (and html-ns? (equal tg "audio"))))
+                      (kids (h5/html-children doc nid)))
+                 (if (null kids)
+                   (h5-sub-loop doc rest in-aud depth stk base hb mc mi ma a1)
+                   (let ((stk1 (if (null rest) stk (cons (make-h5subframe rest in-aud depth) stk))))
+                     (h5-sub-loop doc kids next-aud (fx+ depth 1) stk1 base hb mc mi ma a1))))))
+           (h5-sub-loop doc rest in-aud depth stk base hb mc mi ma a0))))))
+
   (def- h5-sub-walk ((doc h5/HtmlDoc) (nid i64) (base (? u/SafeUrl)) (hb bool) (mc i64) (mi i64) (ma i64)
                      (in-aud bool) (depth i64) (acc H5SubAcc)) -> H5SubAcc
-    (if (or (fx> depth 96) (fx>= (h5subacc-visited acc) 8192))
-      acc
-      (let* ((a0 (make-h5subacc (h5subacc-css acc) (h5subacc-css-n acc) (h5subacc-css-seen acc)
-                   (h5subacc-img acc) (h5subacc-img-n acc) (h5subacc-img-seen acc)
-                   (h5subacc-aud acc) (h5subacc-aud-n acc) (h5subacc-aud-seen acc)
-                   (h5subacc-has-inl acc) (fx+ (h5subacc-visited acc) 1)))
-             (k (h5/html-node-kind doc nid)))
-        (if (or (equal k 'document) (equal k 'element))
-          (let* ((el? (equal k 'element)) (tg (if el? (h5/html-tag-name doc nid) ""))
-                 (html-ns? (and el? (equal (h5/html-namespace doc nid) 'html))))
-            (if (or (equal tg "template") (equal tg "script") (equal tg "style") (equal tg "noscript"))
-              a0
-              (let* ((a1 (cond
-                           ((equal tg "svg") (h5-sub-mark-inl a0))
-                           ((not html-ns?) a0)
-                           ((and (equal tg "link") (has-rel-stylesheet? (h5-attr-str doc nid "rel")))
-                            (h5-sub-add a0 0 (audit-sub-url base hb (h5-attr-str doc nid "href")) mc))
-                           ((equal tg "img")
-                            (let ((sr (h5-attr-str doc nid "src")))
-                              (if (is-admitted-data-img? sr)
-                                (h5-sub-mark-inl a0)
-                                (h5-sub-add a0 1 (audit-sub-url base hb sr) mi))))
-                           ((or (equal tg "audio") (and in-aud (equal tg "source")))
-                            (h5-sub-add a0 2 (audit-sub-url base hb (h5-attr-str doc nid "src")) ma))
-                           (t a0)))
-                     (next-aud (or in-aud (and html-ns? (equal tg "audio")))))
-                (h5-sub-kids doc (h5/html-children doc nid) base hb mc mi ma next-aud (fx+ depth 1) a1))))
-          a0))))
-
-  (def- h5-sub-kids ((doc h5/HtmlDoc) (cs (list i64)) (base (? u/SafeUrl)) (hb bool) (mc i64) (mi i64) (ma i64)
-                     (in-aud bool) (depth i64) (acc H5SubAcc)) -> H5SubAcc
-    (if (or (null cs) (fx>= (h5subacc-visited acc) 8192))
-      acc
-      (h5-sub-kids doc (cdr cs) base hb mc mi ma in-aud depth
-        (h5-sub-walk doc (car cs) base hb mc mi ma in-aud depth acc))))
+    (h5-sub-loop doc (list nid) in-aud depth nil base hb mc mi ma acc))
 
   (def web-h5-subresources-json ((base-url str) (raw-html str) (max-css i64) (max-imgs i64) (max-aud i64)) -> str
     (let* ((bsu (match (u/sec-url-parse base-url (u/url-default-policy)) ((res/Ok su) su) ((res/Err _) nil)))
@@ -202,39 +215,57 @@
 
   (struct H5EnumAcc (items (list InlineMediaDesc)) (cnt i64) (didx i64) (sidx i64) (visited i64))
 
-  (def- h5-enum-walk ((doc h5/HtmlDoc) (nid i64) (cap i64) (depth i64) (acc H5EnumAcc)) -> H5EnumAcc
-    (if (or (fx> depth 96) (fx>= (h5enumacc-cnt acc) cap) (fx>= (h5enumacc-visited acc) 8192))
-      acc
-      (let* ((a0 (make-h5enumacc (h5enumacc-items acc) (h5enumacc-cnt acc) (h5enumacc-didx acc)
-                   (h5enumacc-sidx acc) (fx+ (h5enumacc-visited acc) 1)))
-             (k (h5/html-node-kind doc nid)))
-        (if (or (equal k 'document) (equal k 'element))
-          (let* ((el? (equal k 'element)) (tg (if el? (h5/html-tag-name doc nid) ""))
-                 (ns (if el? (h5/html-namespace doc nid) 'html)))
-            (cond
-              ((or (equal tg "template") (equal tg "script") (equal tg "style") (equal tg "noscript")) a0)
-              ((and (equal ns 'html) (equal tg "img"))
-               (let* ((sr (trim (h5-attr-str doc nid "src")))
-                      (lo (if (fx>= (len sr) 11) (bytes-ascii-downcase (sub sr 0 11)) "")))
-                 (if (and (equal lo "data:image/") (fx<= (len sr) (WEB-INLINE-DATA-URI-CAP)))
-                   (let* ((di (h5enumacc-didx a0))
-                          (d (make-inlinemediadesc (cat "idata:" (str di)) "data" nid di sr)))
-                     (make-h5enumacc (cons d (h5enumacc-items a0)) (fx+ (h5enumacc-cnt a0) 1)
-                       (fx+ di 1) (h5enumacc-sidx a0) (h5enumacc-visited a0)))
-                   a0)))
-              ((equal tg "svg")
-               ;; Assign ordinal purely from traversal (serializer-independent so rejected SVG never shifts keys).
-               (let* ((si (h5enumacc-sidx a0))
-                      (d (make-inlinemediadesc (cat "iseq:" (str si)) "svg" nid si "")))
-                 (make-h5enumacc (cons d (h5enumacc-items a0)) (fx+ (h5enumacc-cnt a0) 1)
-                   (h5enumacc-didx a0) (fx+ si 1) (h5enumacc-visited a0))))
-              (t (h5-enum-kids doc (h5/html-children doc nid) cap (fx+ depth 1) a0))))
-          a0))))
+  ;; Explicit DFS frame for O(1)-stack inline-media enumeration under Wasm32 `--wasm-no-tail-call`.
+  (struct H5EnumFrame (cs (list i64)) (depth i64))
 
-  (def- h5-enum-kids ((doc h5/HtmlDoc) (cs (list i64)) (cap i64) (depth i64) (acc H5EnumAcc)) -> H5EnumAcc
-    (if (or (null cs) (fx>= (h5enumacc-cnt acc) cap) (fx>= (h5enumacc-visited acc) 8192))
-      acc
-      (h5-enum-kids doc (cdr cs) cap depth (h5-enum-walk doc (car cs) cap depth acc))))
+  ;; Self-tail-recursive pre-order inline-media enumerator (depth <= 96, cnt < cap, visited < 8192, O(1) Wasm32 stack).
+  (def- h5-enum-loop ((doc h5/HtmlDoc) (cs (list i64)) (depth i64) (stk (list H5EnumFrame)) (cap i64) (acc H5EnumAcc)) -> H5EnumAcc
+    (cond
+      ((or (fx>= (h5enumacc-cnt acc) cap) (fx>= (h5enumacc-visited acc) 8192)) acc)
+      ((or (null cs) (fx> depth 96))
+       (if (null stk)
+         acc
+         (let ((fr (car stk)))
+           (h5-enum-loop doc (h5enumframe-cs fr) (h5enumframe-depth fr) (cdr stk) cap acc))))
+      (t
+       (let* ((nid (car cs))
+              (rest (cdr cs))
+              (a0 (make-h5enumacc (h5enumacc-items acc) (h5enumacc-cnt acc) (h5enumacc-didx acc)
+                    (h5enumacc-sidx acc) (fx+ (h5enumacc-visited acc) 1)))
+              (k (h5/html-node-kind doc nid)))
+         (if (or (equal k 'document) (equal k 'element))
+           (let* ((el? (equal k 'element)) (tg (if el? (h5/html-tag-name doc nid) ""))
+                  (ns (if el? (h5/html-namespace doc nid) 'html)))
+             (cond
+               ((or (equal tg "template") (equal tg "script") (equal tg "style") (equal tg "noscript"))
+                (h5-enum-loop doc rest depth stk cap a0))
+               ((and (equal ns 'html) (equal tg "img"))
+                (let* ((sr (trim (h5-attr-str doc nid "src")))
+                       (lo (if (fx>= (len sr) 11) (bytes-ascii-downcase (sub sr 0 11)) ""))
+                       (a1 (if (and (equal lo "data:image/") (fx<= (len sr) (WEB-INLINE-DATA-URI-CAP)))
+                             (let* ((di (h5enumacc-didx a0))
+                                    (d (make-inlinemediadesc (cat "idata:" (str di)) "data" nid di sr)))
+                               (make-h5enumacc (cons d (h5enumacc-items a0)) (fx+ (h5enumacc-cnt a0) 1)
+                                 (fx+ di 1) (h5enumacc-sidx a0) (h5enumacc-visited a0)))
+                             a0)))
+                  (h5-enum-loop doc rest depth stk cap a1)))
+               ((equal tg "svg")
+                ;; Assign ordinal purely from traversal (serializer-independent so rejected SVG never shifts keys).
+                (let* ((si (h5enumacc-sidx a0))
+                       (d (make-inlinemediadesc (cat "iseq:" (str si)) "svg" nid si ""))
+                       (a1 (make-h5enumacc (cons d (h5enumacc-items a0)) (fx+ (h5enumacc-cnt a0) 1)
+                             (h5enumacc-didx a0) (fx+ si 1) (h5enumacc-visited a0))))
+                  (h5-enum-loop doc rest depth stk cap a1)))
+               (t
+                (let ((kids (h5/html-children doc nid)))
+                  (if (null kids)
+                    (h5-enum-loop doc rest depth stk cap a0)
+                    (let ((stk1 (if (null rest) stk (cons (make-h5enumframe rest depth) stk))))
+                      (h5-enum-loop doc kids (fx+ depth 1) stk1 cap a0)))))))
+           (h5-enum-loop doc rest depth stk cap a0))))))
+
+  (def- h5-enum-walk ((doc h5/HtmlDoc) (nid i64) (cap i64) (depth i64) (acc H5EnumAcc)) -> H5EnumAcc
+    (h5-enum-loop doc (list nid) depth nil cap acc))
 
   (def web-h5-enum-inline-media ((doc h5/HtmlDoc) (max-items i64)) -> (list InlineMediaDesc)
     (reverse (h5enumacc-items (h5-enum-walk doc (h5/html-document doc) (clampi max-items 0 64) 0
