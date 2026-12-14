@@ -2236,14 +2236,15 @@ function xaAirOptDpRelEdge(cinfo, pol, ptrM, srng) {
         if ((!(pairp(ra) && (!(head(ra) === null)) && (head(ra) >= 0n)))) {
           return ptrM;
         } else {
+          const p0 = (al_truthy(stP) ? mapPut(ptrM, ("ul:" + (an + (":" + bn))), true) : ptrM);
           const b8 = (ptrM.get(("lb8:" + bn)) ?? null);
           const bu = (ptrM.get(("lb:" + bn)) ?? null);
           if ((pairp(b8) && (al_wrap((tail(b8) + (al_truthy(stP) ? 1n : 0n))) >= 1n))) {
-            return mapPut(ptrM, ("ub8v:" + an), cons(head(b8), al_wrap((tail(b8) + (al_truthy(stP) ? 1n : 0n)))));
+            return mapPut(p0, ("ub8v:" + an), cons(head(b8), al_wrap((tail(b8) + (al_truthy(stP) ? 1n : 0n)))));
           } else if ((pairp(bu) && (al_wrap((tail(bu) + (al_truthy(stP) ? 1n : 0n))) >= 1n))) {
-            return mapPut(ptrM, ("ubv:" + an), cons(head(bu), al_wrap((tail(bu) + (al_truthy(stP) ? 1n : 0n)))));
+            return mapPut(p0, ("ubv:" + an), cons(head(bu), al_wrap((tail(bu) + (al_truthy(stP) ? 1n : 0n)))));
           } else {
-            return ptrM;
+            return p0;
           }
         }
       }

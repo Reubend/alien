@@ -5823,7 +5823,7 @@ private fun xaAirR6mPropKindFn(fn: Any?, lpM: Any?): Any? {
             return fn
         } else {
             val pm = xaAirR3lpScanBlks(blks, 0L, nb, xaAirFnBlkidx(fn), emptyMap())
-            val k1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), k0, 8L)
+            val k1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), k0, 32L)
             val r = xaAirR6mRwBlks(blks, 0L, nb, k1, null, null)
             if (r.second != null) {
                 return xaAirR6mSyncFn(fn, r.first)
@@ -5846,7 +5846,7 @@ private fun xaAirR6mPropLenFn(fn: Any?, lpM: Any?): Any? {
             return fn
         } else {
             val pm = xaAirR3lpScanBlks(blks, 0L, nb, xaAirFnBlkidx(fn0), emptyMap())
-            val l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 8L)
+            val l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 32L)
             if (!((xaAirR3lpFnHdrSafePEx(fn0, blks, nb, lpM, l1)) != null)) {
                 return fn
             } else {

@@ -1919,7 +1919,7 @@ function xaAirPwfRun(fn, blocks, nb, roFns) {
   const uses0 = xaAirPwfUses(blocks, 0n, nb, new Map());
   const sites0 = xaAirPwfSites(blocks, 0n, nb, preds0, defs0, uses0, blkidx0, null);
   const fnC = (
-    (xaListLen(sites0) >= 3n)
+    (xaListLen(sites0) >= 2n)
       ? xaAirPwfFuseChains(fn, blocks, nb, blkidx0, preds0, tail(cfg0), uses0, sites0)
       : fn
   );

@@ -2906,8 +2906,8 @@ pub fn xa_air_opt_kb_align_hi(hi: Val, step: Val) -> Val {
 }
 
 /// Fast-path dom-prop hook: folds fact-free `(l.load (type i64) vec 3)` -> `(imm . K)` for `(len-is K)` vectors,
-/// CSEs immutable fixed-length vector length loads via `"vl:"`, and CSEs pure `(l.val.bits fix_v)` within call-free
-/// regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
+/// CSEs immutable fixed-length vector length loads via `"vl:"`, scaled length shifts `(l.shl lv 3)` via `"s3:"`, and
+/// pure `(l.val.bits fix_v)` within call-free regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
 pub fn xa_air_opt_dp_fast_sub(one: Val, op: Val, dty: Val, args: Val, facts: Val, attrs: Val, valtbl: Val, ptr_m: Val, add_m0: Val) -> Val {
     if (!(al_truthy(&(one)) && (dty == "i64") && facts.is_none() && attrs.is_none())) {
         None
@@ -2930,13 +2930,22 @@ pub fn xa_air_opt_dp_fast_sub(one: Val, op: Val, dty: Val, args: Val, facts: Val
             }
         };
         let fs = xa_air_v_val_facts(vn, valtbl);
-        let vk = xa_air_dp_vec_kind_p(fs);
-        let k = (if al_truthy(&(vk)) { xa_air_dp_len_is_fact(fs) } else { None });
+        let rfs = (if (rv == vn) { fs } else { xa_air_v_val_facts(rv, valtbl) });
+        let k0 = (if al_truthy(&(xa_air_dp_vec_kind_p(fs))) { xa_air_dp_len_is_fact(fs) } else { None });
+        let k = if (!k0.is_none()) {
+            k0
+        } else {
+            (if al_truthy(&(xa_air_dp_vec_kind_p(rfs))) { xa_air_dp_len_is_fact(rfs) } else { None })
+        };
         if (!k.is_none()) {
             cons(sym("imm"), k)
         } else if (al_truthy(&(xa_air_dp_packed_vec_kind_p(fs))) ||
+            al_truthy(&(xa_air_dp_packed_vec_kind_p(rfs))) ||
             ((ptr_m.len() > 0) &&
-                (ptr_m.contains_key(concat("s104:", vn)) || ptr_m.contains_key(concat("s104:", rv))))) {
+                (ptr_m.contains_key(concat("pv:", vn)) ||
+                    ptr_m.contains_key(concat("pv:", rv)) ||
+                    ptr_m.contains_key(concat("s104:", vn)) ||
+                    ptr_m.contains_key(concat("s104:", rv))))) {
             let ck = concat("vl:", rv);
             let hit = add_m0.get(ck);
             if hit.is_none() {
@@ -2946,6 +2955,20 @@ pub fn xa_air_opt_dp_fast_sub(one: Val, op: Val, dty: Val, args: Val, facts: Val
             }
         } else {
             None
+        }
+    } else if ((op == "l.shl") &&
+        pairp(args) &&
+        pairp(tail(args)) &&
+        al_eq(xa_air_v_op_tag(head(args)), sym("var")) &&
+        (nth(1, args) == vec![sym("imm-i"), 3]) &&
+        (ptr_m.len() > 0) &&
+        ptr_m.contains_key(concat("lv:", xa_air_v_op_arg1(head(args))))) {
+        let k = concat("s3:", xa_air_v_op_arg1(head(args)));
+        let hit = add_m0.get(k);
+        if hit.is_none() {
+            cons(sym("rec"), k)
+        } else {
+            cons(sym("hit"), hit)
         }
     } else if ((op == "l.val.bits") && pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("var"))) {
         let vn = xa_air_v_op_arg1(head(args));
@@ -3639,40 +3662,14 @@ fn xa_air_ipa_lr_make_rt_p(rtn: Val) -> Val {
     )
 }
 
-/// True when `rtn` is a runtime vector element setter preserving arg0's exact length.
+/// True when `rtn` is a runtime vector element setter/mutator preserving arg0's exact length.
 // local
 fn xa_air_ipa_lr_set_rt_p(rtn: Val) -> Val {
-    (
-        (rtn == "rt_b_vec_set") ||
-        (
-            (rtn == "rt_fbip_vec_set") ||
-            (
-                (rtn == "rt_b_i64_vec_set") ||
-                (
-                    (rtn == "rt_fbip_i64_vec_set") ||
-                    (
-                        (rtn == "rt_b_i32_vec_set") ||
-                        (
-                            (rtn == "rt_fbip_i32_vec_set") ||
-                            (
-                                (rtn == "rt_b_f64_vec_set") ||
-                                (
-                                    (rtn == "rt_fbip_f64_vec_set") ||
-                                    (
-                                        (rtn == "rt_b_f32_vec_set") ||
-                                        (
-                                            (rtn == "rt_fbip_f32_vec_set") ||
-                                            ((rtn == "rt_b_u8_vec_set") || (rtn == "rt_fbip_u8_vec_set"))
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    )
+    if (rtn == "rt_b_vec_set") {
+        true
+    } else {
+        (if (rtn == "rt_fbip_vec_set") { true } else { xa_air_opt_dp_len_pres_rt_p(rtn) })
+    }
 }
 
 /// Meet two exact-length lattice values (`'top`, `(len . K)`, `'bot`).

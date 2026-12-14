@@ -2192,7 +2192,7 @@ pub fn xa_air_opt_l_dp_insts(insts: Vec<Val>, i: i64, n: i64, st: Val, gsubst: V
             xa_air_opt_dp_keep_ptr_inv2(ptr_m)
         };
         let ref_src = (if (al_truthy(&(one)) &&
-            (op == "h.refine") &&
+            ((op == "h.refine") || (op == "l.copy")) &&
             pairp(args) &&
             al_eq(xa_air_v_op_tag(head(args)), sym("var"))) { xa_air_v_op_arg1(head(args)) } else { (if (al_truthy(&(one)) &&
             (dty == "val") &&
@@ -2209,19 +2209,7 @@ pub fn xa_air_opt_l_dp_insts(insts: Vec<Val>, i: i64, n: i64, st: Val, gsubst: V
                     )
                 )
             }))) { xa_air_v_op_arg1(nth(1, args)) } else { None }) });
-        let ptr_m0 = if ref_src.is_none() {
-            ptr_m0a
-        } else {
-            {
-                let p0 = map_put(ptr_m0a, concat("ref:", d0), xa_air_opt_dp_ref_get(ref_src, ptr_m0a));
-                let lb = (if (op == "h.refine") { ptr_m0a.get(concat("lbv:", ref_src)) } else { None });
-                if lb.is_none() {
-                    p0
-                } else {
-                    map_put(p0, concat("lbv:", d0), lb)
-                }
-            }
-        };
+        let ptr_m0 = xa_air_opt_dp_bind_ref_inst(d0, op, args, ref_src, ptr_m0a, valtbl);
         let add_m0 = if ((!al_truthy(&(has_add))) || al_truthy(&(keep_add))) {
             add_m
         } else {
@@ -2764,7 +2752,8 @@ pub fn xa_air_opt_l_dp_rpo(rpo: Val, cfg: Val, in_m: Val, exit_m: Val, pure_m: V
                     blocks,
                     exit_m,
                     al_at(st_p, 4),
-                    al_at(st_p, 5)
+                    al_at(st_p, 5),
+                    valtbl
                 )
             } else {
                 al_at(st_p, 4)

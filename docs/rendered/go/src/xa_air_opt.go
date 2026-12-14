@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 200 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 198 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2908,25 +2908,123 @@ func xaAirOptDpJoinParamRoot(ps any, j any, tname any, blocks any, exitM any, ro
 	}
 }
 
-// Bind `ref:<param> -> root` in `pm` for `val` parameters of DAG join `blk` whose preds agree on a known `st0` root.
-func xaAirOptDpJoinRefs(params any, j any, ps any, tname any, blocks any, exitM any, pm any, am any) any {
+// True when every predecessor in `ps` passes a proven packed-vector `var` (via `valtbl` or `pv:` in `ptr-m`) at param `j`.
+// local
+func xaAirOptDpJoinParamPvP(ps any, j any, tname any, blocks any, exitM any, valtbl any) any {
+	if (ps == nil) {
+		return true
+	} else {
+		pid := alHead(ps)
+		est := alGet(exitM, pid)
+		ea := func() any { if (est == nil) { return nil }; return xaAirOptDpPredEargs(pid, tname, blocks) }()
+		arg := func() any { if (pairp(ea) && (j < xaListLen(ea))) { return nth(j, ea) }; return nil }()
+		if (!(pairp(arg) && alEq(xaAirVOpTag(arg), alSym("var")))) {
+			return nil
+		} else {
+			av := xaAirVOpArg1(arg)
+			pm := alAt(est, 4)
+			if (alHas(pm, alCat("pv:", av)) || alTruthy(xaAirDpPackedVecKindP(xaAirVValFacts(av, valtbl)))) {
+				return xaAirOptDpJoinParamPvP(alTail(ps), j, tname, blocks, exitM, valtbl)
+			} else {
+				return nil
+			}
+		}
+	}
+}
+
+// Bind `ref:<param> -> root` and `pv:<param> -> t` in `pm` for `val` parameters of DAG join `blk`.
+func xaAirOptDpJoinRefs(params any, j any, ps any, tname any, blocks any, exitM any, pm any, am any, valtbl any) any {
 	if (params == nil) {
 		return pm
 	} else {
 		p := alHead(params)
-		ty := alStr(xaAirVParamType(p))
-		r := func() any { if alEqual(ty, "val") { return xaAirOptDpJoinParamRoot(ps, j, tname, blocks, exitM, nil) }; return nil }()
-		ok := ((!(r == nil)) && (alHas(pm, alCat("s104:", r)) || alHas(am, alCat("vl:", r))))
-		return xaAirOptDpJoinRefs(
-			alTail(params),
-			alWrap((j + 1)),
-			ps,
-			tname,
-			blocks,
-			exitM,
-			func() any { if alTruthy(ok) { return alPut(pm, alCat("ref:", xaAirVParamName(p)), r) }; return pm }(),
-			am,
+		pn := xaAirVParamName(p)
+		isVal := alEqual(alStr(xaAirVParamType(p)), "val")
+		r := func() any { if alTruthy(isVal) { return xaAirOptDpJoinParamRoot(ps, j, tname, blocks, exitM, nil) }; return nil }()
+		rfs := func() any { if (r == nil) { return nil }; return xaAirVValFacts(r, valtbl) }()
+		ok := alAnd(
+			(!(r == nil)),
+			func() any {
+				return alOr(
+					alHas(pm, alCat("s104:", r)),
+					func() any {
+						return alOr(
+							alHas(am, alCat("vl:", r)),
+							func() any {
+								return alOr(
+									alHas(pm, alCat("pv:", r)),
+									func() any {
+										return alOr(
+											xaAirDpPackedVecKindP(rfs),
+											func() any {
+												return alAnd(xaAirDpVecKindP(rfs), func() any { return (!(xaAirDpLenIsFact(rfs) == nil)) })
+											},
+										)
+									},
+								)
+							},
+						)
+					},
+				)
+			},
 		)
+		pm1 := func() any { if alTruthy(ok) { return alPut(pm, alCat("ref:", pn), r) }; return pm }()
+		pvOk := alAnd(
+			isVal,
+			func() any {
+				return alOr(
+					alAnd(
+						ok,
+						func() any {
+							return alOr(alHas(pm, alCat("pv:", r)), func() any { return xaAirDpPackedVecKindP(rfs) })
+						},
+					),
+					func() any {
+						return xaAirOptDpJoinParamPvP(ps, j, tname, blocks, exitM, valtbl)
+					},
+				)
+			},
+		)
+		pm2 := func() any { if alTruthy(pvOk) { return alPut(pm1, alCat("pv:", pn), true) }; return pm1 }()
+		return xaAirOptDpJoinRefs(alTail(params), alWrap((j + 1)), ps, tname, blocks, exitM, pm2, am, valtbl)
+	}
+}
+
+// Record `ref:`/`lbv:`/`pv:` on `d0` from `ref-src` for `h.refine`, `l.copy`, or length-preserving `call.rt` mutators.
+func xaAirOptDpBindRefInst(d0 any, op any, args any, refSrc any, ptrM any, valtbl any) any {
+	if (refSrc == nil) {
+		return ptrM
+	} else {
+		rv := xaAirOptDpRefGet(refSrc, ptrM)
+		p0 := alPut(ptrM, alCat("ref:", d0), rv)
+		lb := func() any { if (alEqual(op, "h.refine") || alEqual(op, "l.copy")) { return alGet(ptrM, alCat("lbv:", refSrc)) }; return nil }()
+		p1 := func() any { if (lb == nil) { return p0 }; return alPut(p0, alCat("lbv:", d0), lb) }()
+		isPv := alOr(
+			alAnd(
+				alEqual(op, "call.rt"),
+				func() any {
+					return xaAirOptDpLenPresRtP(xaAirVCalleeName(args))
+				},
+			),
+			func() any {
+				return alOr(
+					alHas(ptrM, alCat("pv:", refSrc)),
+					func() any {
+						return alOr(
+							alHas(ptrM, alCat("pv:", rv)),
+							func() any {
+								return xaAirDpPackedVecKindP(xaAirVValFacts(refSrc, valtbl))
+							},
+						)
+					},
+				)
+			},
+		)
+		if alTruthy(isPv) {
+			return alPut(p1, alCat("pv:", d0), true)
+		} else {
+			return p1
+		}
 	}
 }
 
@@ -3001,9 +3099,10 @@ func xaAirPwfPTail(p any, v any, blocks any, blkidx any, preds any, irr any) any
 	}
 }
 
-// Join info `(j-id j-param p-extra-or-nil)` of site `s` when `P` (1 or 2 blocks) and `F` join into 2-pred val-param `J`.
+// Join info `(j-id j-param p-extra-or-nil)` of site `s` when `P` (1 or 2 blocks) and `F` join into 1-val-param `J`
+// (`exact-p = t` requires exactly 2 preds for cloned intermediate joins; `nil` allows >= 2 preds for final exit joins).
 // local
-func xaAirPwfSiteJoin(s any, blocks any, blkidx any, preds any, irr any) any {
+func xaAirPwfSiteJoin(s any, blocks any, blkidx any, preds any, irr any, exactP any) any {
 	p := nth(2, s)
 	f := nth(3, s)
 	v := nth(4, s)
@@ -3014,9 +3113,10 @@ func xaAirPwfSiteJoin(s any, blocks any, blkidx any, preds any, irr any) any {
 		jb := alVecRef(blocks, j)
 		ps := xaAirBlkParams(jb)
 		es := alGet(preds, j)
+		np := xaListLen(es)
 		if ((xaListLen(ps) == 1) &&
 			alEqual(alStr(xaAirVParamType(alHead(ps))), "val") &&
-			(xaListLen(es) == 2) &&
+			alTruthy(func() any { if alTruthy(exactP) { return (np == 2) }; return (np >= 2) }()) &&
 			(!(alHas(irr, j))) &&
 			(!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(jb), "handler"))))) {
 			return []any{j, xaAirVParamName(alHead(ps)), alTail(pt)}
@@ -3031,7 +3131,7 @@ func xaAirPwfSiteJoin(s any, blocks any, blkidx any, preds any, irr any) any {
 // Next site `(s2 j-in j-out p2-extra-or-nil)` linked after `s` through `J` (and optional `J -> H2`), else nil.
 // local
 func xaAirPwfChainNext(s any, blocks any, blkidx any, preds any, irr any, uses any, hsite any) any {
-	jn := xaAirPwfSiteJoin(s, blocks, blkidx, preds, irr)
+	jn := xaAirPwfSiteJoin(s, blocks, blkidx, preds, irr, true)
 	if (jn == nil) {
 		return nil
 	} else {
@@ -3071,7 +3171,7 @@ func xaAirPwfChainNext(s any, blocks any, blkidx any, preds any, irr any, uses a
 			alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(alVecRef(blocks, nth(2, s2))), "handler"))) {
 			return nil
 		} else {
-			jn2 := xaAirPwfSiteJoin(s2, blocks, blkidx, preds, irr)
+			jn2 := xaAirPwfSiteJoin(s2, blocks, blkidx, preds, irr, nil)
 			hb2 := alVecRef(blocks, h2)
 			hi2 := xaAirBlkInsts(hb2)
 			hn2 := xaAirVNinsts(hi2)
@@ -3282,7 +3382,7 @@ func xaAirPwfFuseSteps(steps any, blocks any, uses any, v0 any, sub any, fl any,
 	}
 }
 
-// Fuse straight-line chains (`>= 3` sites) in `sites` into single check-free fast-path blocks (`(hmap . fl)`).
+// Fuse straight-line chains (`>= 2` sites) in `sites` into single check-free fast-path blocks (`(hmap . fl)`).
 // local
 func xaAirPwfFuseLoop(sites any, blocks any, blkidx any, preds any, irr any, uses any, nm any, pm any, hmap any, fl any) any {
 	if (sites == nil) {
@@ -3294,12 +3394,12 @@ func xaAirPwfFuseLoop(sites any, blocks any, blkidx any, preds any, irr any, use
 			return xaAirPwfFuseLoop(alTail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl)
 		} else {
 			steps := xaAirPwfChainWalk(s, nm, alPut(map[any]any{}, h, true), nil)
-			if (xaListLen(steps) < 2) {
+			if (steps == nil) {
 				return xaAirPwfFuseLoop(alTail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl)
 			} else {
 				cbs := xaAirPwfChainBlks(steps, nil)
 				lu := xaAirPwfLocalUses(blocks, cbs, map[any]any{})
-				jn1 := xaAirPwfSiteJoin(s, blocks, blkidx, preds, irr)
+				jn1 := xaAirPwfSiteJoin(s, blocks, blkidx, preds, irr, true)
 				if ((jn1 == nil) || (!(alTruthy(xaAirPwfChainNoescP(steps, blocks, uses, lu))))) {
 					return xaAirPwfFuseLoop(alTail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl)
 				} else {
@@ -3332,7 +3432,7 @@ func xaAirPwfFuseLoop(sites any, blocks any, blkidx any, preds any, irr any, use
 	}
 }
 
-// Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
+// Fuse straight-line chains of `>= 2` inline FBIP updates on one container into a single check-free fast block
 // (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
 func xaAirPwfFuseChains(fn any, blocks any, nb any, blkidx any, preds any, irr any, uses any, sites any) any {
 	hsite := xaObjX64SymMap(sites, map[any]any{})
@@ -4593,44 +4693,6 @@ func xaAirPwfRoGfpLoop(m any, rounds any) any {
 	}
 }
 
-// Record caller `vps` param indices passed into any required `cplist` slot of a single call's `cargs`.
-func xaAirPtwMarkCargs(cplist any, cargs any, vps any, used any) any {
-	if (cplist == nil) {
-		return used
-	} else {
-		ca := nth(alHead(alHead(cplist)), cargs)
-		cv := func() any { if (ca == nil) { return nil }; return xaAirPwfVar(ca) }()
-		return xaAirPtwMarkCargs(alTail(cplist), cargs, vps, xaAirPtwMarkVp(vps, cv, used))
-	}
-}
-
-// Mark matching `(pidx . pnm)` entry in `vps` when `cv` equals `pnm`.
-func xaAirPtwMarkVp(vps any, cv any, used any) any {
-	if ((vps == nil) || (cv == nil)) {
-		return used
-	} else if alEqual(alTail(alHead(vps)), cv) {
-		return alPut(used, alHead(alHead(vps)), true)
-	} else {
-		return xaAirPtwMarkVp(alTail(vps), cv, used)
-	}
-}
-
-// Collect caller `vps` param indices forwarded to any candidate callee's required `plist` slots.
-func xaAirPtwCallerUsed(cs any, cands any, vps any, used any) any {
-	if (cs == nil) {
-		return used
-	} else {
-		c := alHead(cs)
-		cr := alGet(cands, alHead(alTail(c)))
-		return xaAirPtwCallerUsed(
-			alTail(cs),
-			cands,
-			vps,
-			func() any { if (cr == nil) { return used }; return xaAirPtwMarkCargs(alVecRef(cr, 1), alTail(alTail(c)), vps, used) }(),
-		)
-	}
-}
-
 // Filter `vps` in original parameter order to entries whose index is present in `used`.
 func xaAirPtwFilterVps(vps any, used any, acc any) any {
 	if (vps == nil) {
@@ -4641,26 +4703,6 @@ func xaAirPtwFilterVps(vps any, used any, acc any) any {
 			used,
 			func() any { if alHas(used, alHead(alHead(vps))) { return alCons(alHead(vps), acc) }; return acc }(),
 		)
-	}
-}
-
-// Infer minimal required writable `plist` for a caller when `sites` is empty, avoiding false checks on read-only params.
-func xaAirPtwInferCallerPl(cs any, cands any, vps any, pl0 any, sites any, nnp any) any {
-	if (pairp(sites) || (!pairp(alTail(vps)))) {
-		if ((nnp > xaListLen(pl0)) && (xaListLen(vps) >= nnp)) {
-			return vps
-		} else {
-			return pl0
-		}
-	} else {
-		sub := xaAirPtwFilterVps(vps, xaAirPtwCallerUsed(cs, cands, vps, map[any]any{}), nil)
-		if pairp(sub) {
-			return sub
-		} else if ((nnp > xaListLen(pl0)) && (xaListLen(vps) >= nnp)) {
-			return vps
-		} else {
-			return pl0
-		}
 	}
 }
 

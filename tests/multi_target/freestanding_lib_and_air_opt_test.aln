@@ -5053,6 +5053,169 @@
                              " x1=" (at x1 1) " x2=" (at x2 1) " xt2=" (at xt2 1))) 1))))
 
 
+;; Build Alien test source exercising heterogeneous 3-4 param PTW twins (verifying all written vectors), pairwise
+;; disjointness guards (PTW `ptw_td_2_1` and native `lv-wdisp` `lv_wdj`), 2-site fusion, and large-loop lv-wdisp + COW.
+(def- swing202-test-source () -> str
+  (cat
+    "(def- mix3-loop ((iv !i64-vec) (fv !f64-vec) (uv !u8-vec) (i i64) (n i64)) -> !i64-vec\n"
+    "  (if (fx>= i n) iv\n"
+    "    (let* ((k (fxand (fx+ i (fxshr i 1)) 7))\n"
+    "           ((uv1 !u8-vec) (u8-vec-set uv k (fxand (fx+ i 5) 255)))\n"
+    "           ((fv1 !f64-vec) (f64-vec-set fv k (f64+ (f64 (u8-vec-ref uv1 k)) 2.0)))\n"
+    "           ((iv1 !i64-vec) (i64-vec-set iv k (fx+ (u8-vec-ref uv1 k) (if (f64< (f64-vec-ref fv1 k) 10.0) 100 200)))))\n"
+    "      (mix3-loop iv1 fv1 uv1 (fx+ i 1) n))))\n"
+    "(def- mix4-loop ((iv !i64-vec) (fv !f64-vec) (uv !u8-vec) (i3 !i32-vec) (i i64) (n i64)) -> !i64-vec\n"
+    "  (if (fx>= i n) iv\n"
+    "    (let* ((k (fxand (fx+ i (fxshr i 1)) 7))\n"
+    "           ((uv1 !u8-vec) (u8-vec-set uv k (fxand (fx+ i 3) 255)))\n"
+    "           ((i31 !i32-vec) (i32-vec-set i3 k (fx+ (u8-vec-ref uv1 k) (fx+ i 4))))\n"
+    "           ((fv1 !f64-vec) (f64-vec-set fv k (f64 (fx+ (i32-vec-ref i31 k) 2))))\n"
+    "           ((iv1 !i64-vec) (i64-vec-set iv k (fx+ (i32-vec-ref i31 k) (if (f64< (f64-vec-ref fv1 k) 15.0) 100 200)))))\n"
+    "      (mix4-loop iv1 fv1 uv1 i31 (fx+ i 1) n))))\n"
+    "(def- same3-loop ((a !f64-vec) (tag i64) (b !f64-vec) (c !f64-vec) (i i64) (n i64)) -> !f64-vec\n"
+    "  (if (fx>= i n)\n"
+    "    (let ((s (f64+ (f64-vec-ref a 3) (f64+ (f64-vec-ref b 3) (f64-vec-ref c 3)))))\n"
+    "      (f64-vec-set c 3 s))\n"
+    "    (let* ((k (fxand (fx+ i (fxshr i 1)) 5))\n"
+    "           (va (f64-vec-ref a k)) ((a1 !f64-vec) (f64-vec-set a k (f64+ va (f64 (fx+ tag 9)))))\n"
+    "           (vb (f64-vec-ref b k)) ((b1 !f64-vec) (f64-vec-set b k (f64+ vb 20.0)))\n"
+    "           (vc (f64-vec-ref c k)) ((c1 !f64-vec) (f64-vec-set c k (f64+ vc 100.0))))\n"
+    "      (same3-loop a1 tag b1 c1 (fx+ i 1) n))))\n"
+    "(def- same3-vec-loop ((a !f64-vec) (b !f64-vec) (c !f64-vec) (i i64) (n i64)) -> !f64-vec\n"
+    "  (if (fx>= i n)\n"
+    "    (let ((s (f64+ (f64-vec-ref a 3) (f64+ (f64-vec-ref b 3) (f64-vec-ref c 3)))))\n"
+    "      (f64-vec-set c 3 s))\n"
+    "    (let* ((va (f64-vec-ref a i)) ((a1 !f64-vec) (f64-vec-set a i (f64+ va 1.0)))\n"
+    "           (vb (f64-vec-ref b i)) ((b1 !f64-vec) (f64-vec-set b i (f64+ vb 2.0)))\n"
+    "           (vc (f64-vec-ref c i)) ((c1 !f64-vec) (f64-vec-set c i (f64+ vc 3.0))))\n"
+    "      (same3-vec-loop a1 b1 c1 (fx+ i 1) n))))\n"
+    "(def- same3-wrap ((a !f64-vec) (b !f64-vec) (c !f64-vec) (n i64)) -> !f64-vec\n"
+    "  (same3-loop a 1 b c 0 n))\n"
+    "(def- fuse2-step ((v !f64-vec) (k i64) (flag i64)) -> !f64-vec\n"
+    "  (if (fx= flag 0) v\n"
+    "    (let* (((v1 !f64-vec) (f64-vec-set v k (f64 (fx+ k 3))))\n"
+    "           ((v2 !f64-vec) (f64-vec-set v1 (fx+ k 1) (f64 (fx+ k 7)))))\n"
+    "      v2)))\n"
+    "(def- big-wdisp-loop ((v !f64-vec) (i i64) (n i64)) -> !f64-vec\n"
+    "  (if (fx>= i n) v\n"
+    "    (let* ((s0 (fxand i 7)) (x0 (f64-vec-ref v s0)) ((v0 !f64-vec) (f64-vec-set v s0 (f64+ x0 1.0)))\n"
+    "           ((v1 !f64-vec) (if (fx= (fxand i 1) 0) (let ((x (f64-vec-ref v0 1))) (f64-vec-set v0 1 (f64+ x 2.0))) (let ((x (f64-vec-ref v0 2))) (f64-vec-set v0 2 (f64+ x 3.0)))))\n"
+    "           ((v2 !f64-vec) (if (fx= (fxand i 2) 0) (let ((x (f64-vec-ref v1 3))) (f64-vec-set v1 3 (f64+ x 4.0))) (let ((x (f64-vec-ref v1 4))) (f64-vec-set v1 4 (f64+ x 5.0)))))\n"
+    "           ((v3 !f64-vec) (if (fx= (fxand i 4) 0) (let ((x (f64-vec-ref v2 5))) (f64-vec-set v2 5 (f64+ x 6.0))) (let ((x (f64-vec-ref v2 6))) (f64-vec-set v2 6 (f64+ x 7.0)))))\n"
+    "           (x4 (f64-vec-ref v3 7)) ((v4 !f64-vec) (f64-vec-set v3 7 (f64+ x4 1.0)))\n"
+    "           ((v5 !f64-vec) (if (fx= (fxand i 1) 0) (let ((x (f64-vec-ref v4 0))) (f64-vec-set v4 0 (f64+ x 1.0))) (let ((x (f64-vec-ref v4 1))) (f64-vec-set v4 1 (f64+ x 1.0)))))\n"
+    "           ((v6 !f64-vec) (if (fx= (fxand i 2) 0) (let ((x (f64-vec-ref v5 2))) (f64-vec-set v5 2 (f64+ x 1.0))) (let ((x (f64-vec-ref v5 3))) (f64-vec-set v5 3 (f64+ x 1.0)))))\n"
+    "           ((v7 !f64-vec) (if (fx= (fxand i 4) 0) (let ((x (f64-vec-ref v6 4))) (f64-vec-set v6 4 (f64+ x 1.0))) (let ((x (f64-vec-ref v6 5))) (f64-vec-set v6 5 (f64+ x 1.0)))))\n"
+    "           (x8 (f64-vec-ref v7 6)) ((v8 !f64-vec) (f64-vec-set v7 6 (f64+ x8 1.0)))\n"
+    "           ((v9 !f64-vec) (if (fx= (fxand i 1) 0) (let ((x (f64-vec-ref v8 7))) (f64-vec-set v8 7 (f64+ x 1.0))) (let ((x (f64-vec-ref v8 0))) (f64-vec-set v8 0 (f64+ x 1.0)))))\n"
+    "           (x10 (f64-vec-ref v9 2)) ((v10 !f64-vec) (f64-vec-set v9 2 (f64+ x10 1.0)))\n"
+    "           (x11 (f64-vec-ref v10 3)) ((v11 !f64-vec) (f64-vec-set v10 3 (f64+ x11 1.0))))\n"
+    "      (big-wdisp-loop v11 (fx+ i 1) n))))\n"
+    "(def- churn-gc ((k i64) (acc i64)) -> i64\n"
+    "  (if (fx<= k 0) acc (let ((tmp (u8-vec-make 16384 1))) (churn-gc (fx- k 1) (fx+ acc (u8-vec-ref tmp 0))))))\n"
+    "(def xa-cli-main () -> i64 !io\n"
+    "  (let* ((r3v (mix3-loop (i64-vec-make 8 0) (f64-vec-make 8 0.0) (u8-vec-make 8 0) 0 8))\n"
+    "         (r4v (mix4-loop (i64-vec-make 8 0) (f64-vec-make 8 0.0) (u8-vec-make 8 0) (i32-vec-make 8 0) 0 8))\n"
+    "         ((og-iv !i64-vec) (i64-vec-make 8 77))\n"
+    "         ((og-fv !f64-vec) (f64-vec-make 8 0.0))\n"
+    "         ((og-uv !u8-vec) (u8-vec-make 8 0))\n"
+    "         (_gc (churn-gc 32 0))\n"
+    "         (r3og (mix3-loop og-iv og-fv og-uv 0 8))\n"
+    "         (ra3u (same3-wrap (f64-vec-make 6 1.0) (f64-vec-make 6 2.0) (f64-vec-make 6 3.0) 6))\n"
+    "         (rv3a (same3-vec-loop (f64-vec-make 24 1.0) (f64-vec-make 24 2.0) (f64-vec-make 24 3.0) 0 20))\n"
+    "         (rv3b (same3-vec-loop (f64-vec-make 24 2.0) (f64-vec-make 24 3.0) (f64-vec-make 24 4.0) 0 24))\n"
+    "         (fok (fuse2-step (f64-vec-make 8 0.0) 2 1))\n"
+    "         (bw-u (big-wdisp-loop (f64-vec-make 8 0.0) 0 12))\n"
+    "         ((bw-og !f64-vec) (f64-vec-make 8 5.0))\n"
+    "         (_gc2 (churn-gc 32 0))\n"
+    "         (bw-c (big-wdisp-loop bw-og 0 12)))\n"
+    "    (print (cat (str (i64-vec-ref r3v 0)) \",\" (str (i64-vec-ref r4v 1)) \",\" (str (i64-vec-ref r3og 0))\n"
+    "      \",\" (str (f64->int (f64-vec-ref ra3u 3))) \",\" (str (f64->int (f64-vec-ref rv3a 3))) \",\" (str (f64->int (f64-vec-ref rv3b 3)))\n"
+    "      \",\" (str (f64->int (f64-vec-ref fok 2))) \",\" (str (f64->int (f64-vec-ref fok 3)))\n"
+    "      \",\" (str (f64->int (f64-vec-ref bw-u 0))) \",\" (str (f64->int (f64-vec-ref bw-c 0))))) 0))\n"))
+
+;; Soundness + negative aliasing/OOB/COW tests for mixed-kind 3-4 param PTW, large-loop lv-wdisp, and 2-site fusion.
+(def- run-swing202-ptw-wdisp-fbip-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((src (cat work "/sw202.aln")) (b1 (cat work "/sw202_o1")) (b2 (cat work "/sw202_o2"))
+         (ba64 (cat work "/sw202_a64")) (bw32 (cat work "/sw202.wasm")) (wjs (cat work "/sw202.mjs"))
+         (airl (cat work "/sw202.airl"))
+         (osrc (cat work "/sw202_oob.aln")) (ob1 (cat work "/sw202_oob_o1")) (ob2 (cat work "/sw202_oob_o2"))
+         (_ (write-file src (swing202-test-source)))
+         (_ (write-file osrc (cat
+                               "(def- fuse2-oob ((v !f64-vec) (k i64) (flag i64)) -> !f64-vec\n"
+                               "  (if (fx= flag 0) v\n"
+                               "    (let* (((v1 !f64-vec) (f64-vec-set v k (f64 (fx+ k 3))))\n"
+                               "           ((v2 !f64-vec) (f64-vec-set v1 (fx+ k 1) (f64 (fx+ k 7)))))\n"
+                               "      v2)))\n"
+                               "(def- mix2-oob ((iv !i32-vec) (uv !u8-vec) (i i64) (n i64) (k i64)) -> !i32-vec\n"
+                               "  (if (fx>= i n) iv\n"
+                               "    (let* (((iv1 !i32-vec) (i32-vec-set iv k (fx+ i 1)))\n"
+                               "           ((uv1 !u8-vec) (u8-vec-set uv i (fxand i 255))))\n"
+                               "      (mix2-oob iv1 uv1 (fx+ i 1) n k))))\n"
+                               "(def xa-cli-main () -> i64 (!io !try)\n"
+                               "  (let ((e1 (if (eq (at (xa-try (lambda () (fuse2-oob (f64-vec-make 8 0.0) 8 1) 0)) 0) 'err) 11 0))\n"
+                               "        (e2 (if (eq (at (xa-try (lambda () (fuse2-oob (f64-vec-make 8 0.0) 7 1) 0)) 0) 'err) 22 0))\n"
+                               "        (e3 (if (eq (at (xa-try (lambda () (mix2-oob (i32-vec-make 4 0) (u8-vec-make 4 0) 0 2 9) 0)) 0) 'err) 33 0))\n"
+                               "        (e4 (if (eq (at (xa-try (lambda () (mix2-oob (i32-vec-make 4 0) (u8-vec-make 4 0) 0 6 0) 0)) 0) 'err) 44 0)))\n"
+                               "    (print (cat (str e1) \",\" (str e2) \",\" (str e3) \",\" (str e4))) 0))\n")))
+         (c1 (sh/exec-cmd (list "build/alien" "-O1" "--file" src "--out-elf" b1) ""))
+         (c2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" src "--out-elf" b2) ""))
+         (ca (sh/exec-cmd (list "build/alien" "-O2" "--file" src "--emit-air-l" "--out" airl) ""))
+         (co1 (sh/exec-cmd (list "build/alien" "-O1" "--file" osrc "--out-elf" ob1) ""))
+         (co2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" osrc "--out-elf" ob2) ""))
+         (x1 (if (fx= (at c1 0) 0) (sh/exec-cmd (list b1) "") c1))
+         (x2 (if (fx= (at c2 0) 0) (sh/exec-cmd (list b2) "") c2))
+         (xg (if (fx= (at c2 0) 0) (sh/exec-cmd (list b2 "--gc-size" "65536") "") c2))
+         (xo1 (if (fx= (at co1 0) 0) (sh/exec-cmd (list ob1) "") co1))
+         (xo2 (if (fx= (at co2 0) 0) (sh/exec-cmd (list ob2) "") co2))
+         (irv (sh/exec-cmd (list "build/alien-ir-verify" "--file" src) ""))
+         (c64 (sh/exec-cmd (list "build/alien" "--target" "aarch64-linux" "-O2" "--verify-ir" "--file" src "--out-elf" ba64) ""))
+         (qemu-p (sh/which "qemu-aarch64"))
+         (_ (if (null qemu-p) (print "[SKIP] Swing202 AArch64 execution: qemu-aarch64 not found") nil))
+         (q64 (if (and (fx= (at c64 0) 0) (not (null qemu-p))) (sh/exec-cmd (list qemu-p ba64) "") (list 0 (at x2 1) "")))
+         (cw32 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" src "--out-obj" bw32) ""))
+         (node-p (sh/which "node"))
+         (_ (if (null node-p) (print "[SKIP] Swing202 Wasm32 execution: node not found") nil))
+         (_ (write-file wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                 "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                 "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                 "process.exit(w.start(instance));\n")))
+         (xw32 (if (and (fx= (at cw32 0) 0) (not (null node-p))) (sh/exec-cmd (list node-p wjs bw32) "") (list 0 (at x2 1) "")))
+         (ir-txt (if (fx= (at ca 0) 0) (read-file airl) ""))
+         (out2 (s/trim (at x2 1)))
+         (want "105,219,105,6,12,15,5,9,14,19")
+         ;; Direct unit checks on PTW pairwise-aliasing & mixed-kind wrapper generation + selftest:
+         (u-dup (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-ptw-kind-dup-p" "--args"
+                                   "(((0 . \"a\") (1 . \"b\") (2 . \"c\")) f64 f64 nil)") ""))
+         (u-nodup (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-ptw-kind-dup-p" "--args"
+                                     "(((0 . \"a\")) f64 f64 nil)") ""))
+         (u-w3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-ptw-wrap-checks" "--args"
+                                  "(((0 . \"a\") (1 . \"b\") (2 . \"c\")) 0 1 ((var \"p0\") (var \"p1\") (var \"p2\")) f64 (blk-ref \"fb\" nil) nil)") ""))
+         (u-m3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-ptw-st-mix3-ok-p") ""))
+         (ok (and (fx= (at c1 0) 0) (fx= (at c2 0) 0) (fx= (at ca 0) 0) (fx= (at irv 0) 0)
+                  (fx= (at co1 0) 0) (fx= (at co2 0) 0) (fx= (at c64 0) 0) (fx= (at cw32 0) 0)
+                  (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0) (fx= (at q64 0) 0) (fx= (at xw32 0) 0)
+                  (fx= (at xo1 0) 0) (fx= (at xo2 0) 0) (equal (s/trim (at xo1 1)) "11,22,33,44") (equal (s/trim (at xo2 1)) "11,22,33,44")
+                  (equal (s/trim (at x1 1)) want) (equal out2 want) (equal (s/trim (at xg 1)) want)
+                  (equal (s/trim (at q64 1)) want) (equal (s/trim (at xw32 1)) want)
+                  (s/contains ir-txt "(func mix3-loop__pwf ")
+                  (s/contains ir-txt "(func mix4-loop__pwf ")
+                  (s/contains ir-txt "(func same3-loop__pwf ")
+                  (s/contains ir-txt "(func big-wdisp-loop__pwf ")
+                  (s/contains ir-txt "ptw_td_2_1")
+                  (s/contains ir-txt "lv_wdj_lv2")
+                  (fx= (at u-dup 0) 0) (equal (s/trim (at u-dup 1)) "t")
+                  (fx= (at u-nodup 0) 0) (equal (s/trim (at u-nodup 1)) "nil")
+                  (fx= (at u-w3 0) 0) (s/contains (at u-w3 1) "ptw_dx_2_1") (s/contains (at u-w3 1) "ptw_td_2_1")
+                  (fx= (at u-m3 0) 0) (equal (s/trim (at u-m3 1)) "t"))))
+    (if ok
+      (progn (print (cat "[PASS] Swing202 mixed-kind 3-4 param PTW + pairwise aliasing neg + large-loop wdisp + 2-site fusion/OOB + x64/AArch64/Wasm32/IRV (" out2 "|oob=11,22,33,44)")) 0)
+      (progn (print-err (cat "[FAIL] Swing202 PTW/wdisp/fusion: o1=" (s/trim (at x1 1)) " o2=" out2
+                             " gc=" (s/trim (at xg 1)) " a64=" (s/trim (at q64 1)) " w32=" (s/trim (at xw32 1))
+                             " oob=" (s/trim (at xo1 1)) "/" (s/trim (at xo2 1))
+                             " irv=" (str (at irv 0)) " c64=" (str (at c64 0)) " cw32=" (str (at cw32 0))
+                             " dup=" (s/trim (at u-dup 1)) " nodup=" (s/trim (at u-nodup 1)) " w3=" (str (at u-w3 0)))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -5106,7 +5269,8 @@
          (raw32 (run-r17-phase2-soundness-tests work))
          (raw33 (run-awfy-r22-soundness-tests work))
          (raw34 (run-awfy-r23-soundness-tests work))
+         (r202 (run-swing202-ptw-wdisp-fbip-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 (fx+ raw33 raw34)))))))))))))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 (fx+ raw33 (fx+ raw34 r202))))))))))))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

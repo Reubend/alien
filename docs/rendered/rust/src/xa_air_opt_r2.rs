@@ -2366,14 +2366,19 @@ pub fn xa_air_opt_dp_rel_edge(cinfo: Val, pol: Val, ptr_m: Val, srng: Val) -> Va
                 if (!(pairp(ra) && (!head(ra).is_none()) && (head(ra) >= 0))) {
                     ptr_m
                 } else {
+                    let p0 = if al_truthy(&(st_p)) {
+                        map_put(ptr_m, concat("ul:", concat(an, concat(":", bn))), true)
+                    } else {
+                        ptr_m
+                    };
                     let b8 = ptr_m.get(concat("lb8:", bn));
                     let bu = ptr_m.get(concat("lb:", bn));
                     if (pairp(b8) && (al_wrap((tail(b8) + (if al_truthy(&(st_p)) { 1 } else { 0 }))) >= 1)) {
-                        map_put(ptr_m, concat("ub8v:", an), cons(head(b8), al_wrap((tail(b8) + (if al_truthy(&(st_p)) { 1 } else { 0 })))))
+                        map_put(p0, concat("ub8v:", an), cons(head(b8), al_wrap((tail(b8) + (if al_truthy(&(st_p)) { 1 } else { 0 })))))
                     } else if (pairp(bu) && (al_wrap((tail(bu) + (if al_truthy(&(st_p)) { 1 } else { 0 }))) >= 1)) {
-                        map_put(ptr_m, concat("ubv:", an), cons(head(bu), al_wrap((tail(bu) + (if al_truthy(&(st_p)) { 1 } else { 0 })))))
+                        map_put(p0, concat("ubv:", an), cons(head(bu), al_wrap((tail(bu) + (if al_truthy(&(st_p)) { 1 } else { 0 })))))
                     } else {
-                        ptr_m
+                        p0
                     }
                 }
             }

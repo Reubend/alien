@@ -3410,18 +3410,36 @@ xa_air_r3lp_prop_cis(Iv, I, N, LpM, Lmap, Chg) ->
             Op = al_str(xa_air_inst_op(Ins)),
             As = xa_air_inst_args(Ins),
             Ds = xa_air_inst_dsts(Ins),
-            Dnm = case (((Op =:= "call") orelse (Op =:= "call.u")) andalso
-                (is_list(Ds) andalso Ds =/= []) andalso
-                al_null(al_cdr(Ds)) andalso
-                (xa_list_len(As) >= 2) andalso
-                (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') andalso
-                maps:is_key(al_str(xa_air_v_op_arg1(al_car(As))), LpM) andalso
-                (xa_air_v_op_tag(al_nth(1, As)) =:= var)) of
-                true -> xa_air_v_param_name(al_car(Ds));
-                false -> nil
+            One = ((is_list(Ds) andalso Ds =/= []) andalso al_null(al_cdr(Ds))),
+            SrcVn = case (not al_truthy(One)) of
+                true -> nil;
+                false -> case (((Op =:= "call") orelse (Op =:= "call.u")) andalso
+                    (xa_list_len(As) >= 2) andalso
+                    (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') andalso
+                    maps:is_key(al_str(xa_air_v_op_arg1(al_car(As))), LpM) andalso
+                    (xa_air_v_op_tag(al_nth(1, As)) =:= var)) of
+                    true -> xa_air_v_op_arg1(al_nth(1, As));
+                    false -> case ((Op =:= "call.rt") andalso
+                        (xa_list_len(As) >= 2) andalso
+                        (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') andalso
+                        al_truthy(xa_air_opt_dp_len_pres_rt_p(al_str(xa_air_v_op_arg1(al_car(As))))) andalso
+                        (xa_air_v_op_tag(al_nth(1, As)) =:= var)) of
+                        true -> xa_air_v_op_arg1(al_nth(1, As));
+                        false -> case (((Op =:= "h.refine") orelse (Op =:= "l.copy")) andalso
+                            (is_list(As) andalso As =/= []) andalso
+                            (xa_air_v_op_tag(al_car(As)) =:= var)) of
+                            true -> xa_air_v_op_arg1(al_car(As));
+                            false -> nil
+                        end
+                    end
+                end
+            end,
+            Dnm = case (SrcVn =:= nil orelse SrcVn =:= []) of
+                true -> nil;
+                false -> xa_air_v_param_name(al_car(Ds))
             end,
             Lf = case ((not (Dnm =:= nil orelse Dnm =:= [])) andalso (not maps:is_key(Dnm, Lmap))) of
-                true -> maps:get(xa_air_v_op_arg1(al_nth(1, As)), Lmap, nil);
+                true -> maps:get(SrcVn, Lmap, nil);
                 false -> nil
             end,
             case (Lf =:= nil orelse Lf =:= []) of
@@ -3603,7 +3621,7 @@ xa_air_r3lp_rw_fn(Fn, LpM) ->
                 true -> Fn;
                 false ->
                     Pm = xa_air_r3lp_scan_blks(Blks, 0, Nb, xa_air_fn_blkidx(Fn), #{}),
-                    L1 = xa_air_r3lp_fix(Blks, Nb, LpM, Pm, maps:keys(Pm), L0, 8),
+                    L1 = xa_air_r3lp_fix(Blks, Nb, LpM, Pm, maps:keys(Pm), L0, 32),
                     R = xa_air_r3lp_rw_blks(Blks, 0, Nb, L1, nil, nil),
                     case al_truthy(al_cdr(R)) of
                         true -> xa_air_opt_l_fn_post_ro(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(Fn, al_car(R))), nil);

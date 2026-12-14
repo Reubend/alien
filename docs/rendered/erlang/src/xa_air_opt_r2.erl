@@ -2647,6 +2647,10 @@ xa_air_opt_dp_rel_edge(Cinfo, Pol, PtrM, Srng) ->
                             case (not ((is_list(Ra) andalso Ra =/= []) andalso (not al_null(al_car(Ra))) andalso (al_car(Ra) >= 0))) of
                                 true -> PtrM;
                                 false ->
+                                    P0 = case al_truthy(StP) of
+                                        true -> al_put(PtrM, ("ul:" ++ (An ++ (":" ++ Bn))), true);
+                                        false -> PtrM
+                                    end,
                                     B8 = maps:get(("lb8:" ++ Bn), PtrM, nil),
                                     Bu = maps:get(("lb:" ++ Bn), PtrM, nil),
                                     case ((is_list(B8) andalso B8 =/= []) andalso
@@ -2654,7 +2658,7 @@ xa_air_opt_dp_rel_edge(Cinfo, Pol, PtrM, Srng) ->
                                             true -> 1;
                                             false -> 0
                                         end)) >= 1)) of
-                                        true -> al_put(PtrM, ("ub8v:" ++ An), al_cons(al_car(B8), al_wrap((al_cdr(B8) + case al_truthy(StP) of
+                                        true -> al_put(P0, ("ub8v:" ++ An), al_cons(al_car(B8), al_wrap((al_cdr(B8) + case al_truthy(StP) of
     true -> 1;
     false -> 0
 end))));
@@ -2663,11 +2667,11 @@ end))));
                                                 true -> 1;
                                                 false -> 0
                                             end)) >= 1)) of
-                                            true -> al_put(PtrM, ("ubv:" ++ An), al_cons(al_car(Bu), al_wrap((al_cdr(Bu) + case al_truthy(StP) of
+                                            true -> al_put(P0, ("ubv:" ++ An), al_cons(al_car(Bu), al_wrap((al_cdr(Bu) + case al_truthy(StP) of
     true -> 1;
     false -> 0
 end))));
-                                            false -> PtrM
+                                            false -> P0
                                         end
                                     end
                             end

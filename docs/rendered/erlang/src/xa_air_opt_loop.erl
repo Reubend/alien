@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 248 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 254 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_loop_enabled_p/1, xa_air_opt_loop_ref_p/1, xa_air_opt_loop_imm/1, xa_air_opt_loop_def/2, xa_air_opt_loop_dblk/2, xa_air_opt_loop_def_op/2, xa_air_opt_loop_def_args/2, xa_air_opt_loop_kind_p/2, xa_air_opt_loop_param_idx/3, xa_air_opt_loop_fresh_blk/5, xa_air_opt_loop_ninsts/3, xa_air_opt_loop_ncost/4, xa_air_opt_loop_local_facts/2, xa_air_opt_loop_refs/2, xa_air_opt_loop_blk_refs/1, xa_air_opt_loop_refs_to/3, xa_air_opt_loop_edge_args/2, xa_air_opt_loop_rt_ref/4, xa_air_opt_loop_rt_args/5, xa_air_opt_loop_rt_term/4, xa_air_opt_loop_with/3, xa_air_opt_loop_retarget/4, xa_air_opt_loop_jump/1, xa_air_opt_loop_closed_p/5, xa_air_opt_loop_refs_in_p/3, xa_air_opt_loop_fcx/1, xa_air_opt_loop_nested_p/3, xa_air_opt_loop_rec/2, xa_air_opt_loop_rec_n/3, xa_air_opt_loop_join_in_args/3, xa_air_opt_loop_inv_wl/6, xa_air_opt_loop_inv_param_p/3, xa_air_opt_loop_ms/1, xa_air_opt_loop_emit/6, xa_air_opt_loop_emit2/8, xa_air_opt_loop_len_load_p/3, xa_air_opt_loop_len_fact_p/3, xa_air_opt_loop_len_opnd_p/4, xa_air_opt_loop_mat/6, xa_air_opt_loop_mat_var/6, xa_air_opt_loop_bits_ok_p/4, xa_air_opt_loop_imm_dom_p/5, xa_air_opt_loop_tag_test_p/3, xa_air_opt_loop_mat_ins/6, xa_air_opt_loop_mat_args/7, xa_air_opt_loop_inv_p/3, xa_air_opt_loop_identity_am/2, xa_air_opt_loop_rel/2, xa_air_opt_loop_goff/2, xa_air_opt_loop_gform/5, xa_air_opt_loop_guard_at/4, xa_air_opt_loop_spine_next/3, xa_air_opt_loop_guard_sp/6, xa_air_opt_loop_x_p/4, xa_air_opt_loop_add_step/5, xa_air_opt_loop_plain_step/4, xa_air_opt_loop_join_iv/10, xa_air_opt_loop_ovf_edge/6, xa_air_opt_loop_slow_edge/3, xa_air_opt_loop_ovf_fold/9, xa_air_opt_loop_ovf_step/4, xa_air_opt_loop_iv/2, xa_air_opt_loop_iv_x/3, xa_air_opt_loop_name_vals/4, xa_air_opt_loop_name_insts/6, xa_air_opt_loop_name_blks/6, xa_air_opt_loop_ren_ds/3, xa_air_opt_loop_ren_params/3, xa_air_opt_loop_ren_insts/5, xa_air_opt_loop_clone_blk/3, xa_air_opt_loop_clone/4, xa_air_opt_loop_clone_list/4, xa_air_opt_loop_cur_blks/4, xa_air_opt_loop_replace_named/4, xa_air_opt_loop_find_named/2, xa_air_opt_loop_disp/3, xa_air_opt_loop_assemble/6, xa_air_opt_loop_blk_list/6, xa_air_opt_loop_disp_blk/3, xa_air_opt_loop_b0/4, xa_air_opt_loop_all/3, xa_air_opt_loop_fold/4, xa_air_opt_loop_fold_defs/2, xa_air_opt_loop_fold_pend/3, xa_air_opt_loop_fold_outs/6, xa_air_opt_loop_fold_one/5, xa_air_opt_loop_fold_walk/6, xa_air_opt_loop_fold_dsts/6, xa_air_opt_loop_all_latches_inv_p/5, xa_air_opt_loop_outs_same_var/5, xa_air_opt_loop_merge_facts/6, xa_air_opt_loop_prop_params/10, xa_air_opt_loop_prop_hdrs/5, xa_air_opt_loop_prop_facts_fx/2, xa_air_opt_opt_rebuild_or_noop/3, xa_air_opt_loop_u_p/4, xa_air_opt_loop_inv_i64_p/3, xa_air_opt_loop_lin_mk/4, xa_air_opt_loop_lin_small_p/1, xa_air_opt_loop_lin_t1/4, xa_air_opt_loop_lin_ts/3, xa_air_opt_loop_lin_add/3, xa_air_opt_loop_lin_str/4, xa_air_opt_loop_lin/6, xa_air_opt_loop_lin1/6, xa_air_opt_loop_idx/4, xa_air_opt_loop_check/4, xa_air_opt_loop_checks/5, xa_air_opt_loop_semit/6, xa_air_opt_loop_good/5, xa_air_opt_loop_ovf/5, xa_air_opt_loop_nobad/2, xa_air_opt_loop_leff/5, xa_air_opt_loop_op2/6, xa_air_opt_loop_mat_ts/6, xa_air_opt_loop_gput/4, xa_air_opt_loop_groups/6, xa_air_opt_loop_tsum/4, xa_air_opt_loop_gend/7, xa_air_opt_loop_gcond/4, xa_air_opt_loop_gconds/4, xa_air_opt_loop_bce_cond_ex/8, xa_air_opt_loop_split/3, xa_air_opt_loop_defs/3, xa_air_opt_loop_dset_insts/4, xa_air_opt_loop_dset/2, xa_air_opt_loop_uses_ops/3, xa_air_opt_loop_uses_insts/5, xa_air_opt_loop_out_uses/6, xa_air_opt_loop_uses_params/3, xa_air_opt_loop_exit_params/5, xa_air_opt_loop_subst_out/6, xa_air_opt_loop_lcssa/6, xa_air_opt_loop_shut_p/6, xa_air_opt_loop_shut_refs_p/5, xa_air_opt_loop_name_vars/2, xa_air_opt_loop_all_in_p/4, xa_air_opt_loop_force/5, xa_air_opt_loop_ck_bids/2, xa_air_opt_loop_bce/4, xa_air_opt_loop_bce_n/5, xa_air_opt_loop_region/2, xa_air_opt_loop_domtree/6, xa_air_opt_loop_sinks/5, xa_air_opt_loop_sinks_refs/5, xa_air_opt_loop_find_ivx/4, xa_air_opt_loop_bce_apply/11, xa_air_opt_loop_set_rt_p/1, xa_air_opt_loop_in_args/5, xa_air_opt_loop_leneq_srcs/3, xa_air_opt_loop_leneq_p/6, xa_air_opt_loop_lenstable_p/3, xa_air_opt_loop_stable_len_hp/5, xa_air_opt_loop_len_hp/5, xa_air_opt_loop_fmap_sites/2, xa_air_opt_loop_ref_ids/3, xa_air_opt_loop_reach/6, xa_air_opt_loop_safe_insts_p/3, xa_air_opt_loop_safe_blks_p/2, xa_air_opt_loop_ident/5, xa_air_opt_loop_ident_all/6, xa_air_opt_loop_wf_hps/5, xa_air_opt_loop_wf_sites/8, xa_air_opt_loop_hdrop/4, xa_air_opt_loop_wf_plan/5, xa_air_opt_loop_wf_conds/5, xa_air_opt_loop_wr_conds/5, xa_air_opt_loop_wf_force/5, xa_air_opt_loop_mark_fh/2, xa_air_opt_loop_attr_any_p/4, xa_air_opt_loop_unforce_blks/4, xa_air_opt_loop_wdisp_names/4, xa_air_opt_loop_dead_op_p/1, xa_air_opt_loop_unuse/2, xa_air_opt_loop_dce_insts/4, xa_air_opt_loop_dce_blks/6, xa_air_opt_loop_unforce_fn/1, xa_air_opt_loop_sr_spec/5, xa_air_opt_loop_sr_mul/5, xa_air_opt_loop_fix_param_p/3, xa_air_opt_loop_sr_cands/10, xa_air_opt_loop_sr_init/7, xa_air_opt_loop_sr_inits/8, xa_air_opt_loop_sr_names/8, xa_air_opt_loop_drop/5, xa_air_opt_loop_lsr/4, xa_air_opt_loop_lsr_apply/6, xa_air_opt_loop_q0s/2, xa_air_opt_loop_cand_set/2, xa_air_opt_loop_drop_blks/4, xa_air_opt_loop_no_cold_p/2, xa_air_opt_loop_factor/3, xa_air_opt_loop_copies/5, xa_air_opt_loop_unroll_copy/7, xa_air_opt_loop_no_lh/2, xa_air_opt_loop_move_tick/3, xa_air_opt_loop_unroll_head/7, xa_air_opt_loop_unroll_all/10, xa_air_opt_loop_copy_hns/3, xa_air_opt_loop_unroll/4, xa_air_opt_loop_unroll_apply/8, xa_air_opt_loop_dom_ops_p/4, xa_air_opt_loop_arity_p/2, xa_air_opt_loop_arg_types_p/3, xa_air_opt_loop_dom_use_p/4, xa_air_opt_loop_dom_insts_p/5, xa_air_opt_loop_ssa_ok_p/2, xa_air_opt_loop_fn_ok_p/1, xa_air_opt_loop_apply/5, xa_air_opt_loop_mark/3, xa_air_opt_loop_canon_entry/2, xa_air_opt_loop_fwd/4, xa_air_opt_loop_fwd_rm/4, xa_air_opt_loop_reaches_p/6, xa_air_opt_loop_sep_bce/5, xa_air_opt_loop_sep_sets/3, xa_air_opt_loop_by_size/4, xa_air_opt_loop_ins_desc/3, xa_air_opt_loop_try/5, xa_air_opt_loop_took/7, xa_air_opt_loop_fcx_c/2, xa_air_opt_loop_phase_c/6, xa_air_opt_loop_phases/1, xa_air_opt_loop_fn/1, xa_air_opt_lv_mmt_unwrap_inv/4, xa_air_opt_lv_mmt_sel_same_p/4, xa_air_opt_lv_mmt_val_pair_p/4, xa_air_opt_lv_mmt_i32/6]).
+-export([xa_air_opt_loop_enabled_p/1, xa_air_opt_loop_ref_p/1, xa_air_opt_loop_imm/1, xa_air_opt_loop_def/2, xa_air_opt_loop_dblk/2, xa_air_opt_loop_def_op/2, xa_air_opt_loop_def_args/2, xa_air_opt_loop_kind_p/2, xa_air_opt_loop_param_idx/3, xa_air_opt_loop_fresh_blk/5, xa_air_opt_loop_ninsts/3, xa_air_opt_loop_ncost/4, xa_air_opt_loop_local_facts/2, xa_air_opt_loop_refs/2, xa_air_opt_loop_blk_refs/1, xa_air_opt_loop_refs_to/3, xa_air_opt_loop_edge_args/2, xa_air_opt_loop_rt_ref/4, xa_air_opt_loop_rt_args/5, xa_air_opt_loop_rt_term/4, xa_air_opt_loop_with/3, xa_air_opt_loop_retarget/4, xa_air_opt_loop_jump/1, xa_air_opt_loop_closed_p/5, xa_air_opt_loop_refs_in_p/3, xa_air_opt_loop_fcx/1, xa_air_opt_loop_nested_p/3, xa_air_opt_loop_rec/2, xa_air_opt_loop_rec_n/3, xa_air_opt_loop_join_in_args/3, xa_air_opt_loop_inv_wl/6, xa_air_opt_loop_inv_param_p/3, xa_air_opt_loop_ms/1, xa_air_opt_loop_emit/6, xa_air_opt_loop_emit2/8, xa_air_opt_loop_len_load_p/3, xa_air_opt_loop_len_fact_p/3, xa_air_opt_loop_len_opnd_p/4, xa_air_opt_loop_mat/6, xa_air_opt_loop_mat_var/6, xa_air_opt_loop_bits_ok_p/4, xa_air_opt_loop_imm_dom_p/5, xa_air_opt_loop_tag_test_p/3, xa_air_opt_loop_mat_ins/6, xa_air_opt_loop_mat_args/7, xa_air_opt_loop_inv_p/3, xa_air_opt_loop_identity_am/2, xa_air_opt_loop_rel/2, xa_air_opt_loop_goff/2, xa_air_opt_loop_gform/5, xa_air_opt_loop_guard_at/4, xa_air_opt_loop_spine_next/3, xa_air_opt_loop_guard_sp/6, xa_air_opt_loop_x_p/4, xa_air_opt_loop_add_step/5, xa_air_opt_loop_plain_step/4, xa_air_opt_loop_join_iv/10, xa_air_opt_loop_ovf_edge/6, xa_air_opt_loop_slow_edge/3, xa_air_opt_loop_ovf_fold/9, xa_air_opt_loop_ovf_step/4, xa_air_opt_loop_iv/2, xa_air_opt_loop_iv_x/3, xa_air_opt_loop_name_vals/4, xa_air_opt_loop_name_insts/6, xa_air_opt_loop_name_blks/6, xa_air_opt_loop_ren_ds/3, xa_air_opt_loop_ren_params/3, xa_air_opt_loop_ren_insts/5, xa_air_opt_loop_clone_blk/3, xa_air_opt_loop_clone/4, xa_air_opt_loop_clone_list/4, xa_air_opt_loop_cur_blks/4, xa_air_opt_loop_replace_named/4, xa_air_opt_loop_find_named/2, xa_air_opt_loop_disp/3, xa_air_opt_loop_assemble/6, xa_air_opt_loop_blk_list/6, xa_air_opt_loop_disp_blk/3, xa_air_opt_loop_b0/4, xa_air_opt_loop_all/3, xa_air_opt_loop_fold/4, xa_air_opt_loop_fold_defs/2, xa_air_opt_loop_fold_pend/3, xa_air_opt_loop_fold_outs/6, xa_air_opt_loop_fold_one/5, xa_air_opt_loop_fold_walk/6, xa_air_opt_loop_fold_dsts/6, xa_air_opt_loop_all_latches_inv_p/5, xa_air_opt_loop_outs_same_var/5, xa_air_opt_loop_merge_facts/6, xa_air_opt_loop_prop_params/10, xa_air_opt_loop_prop_hdrs/5, xa_air_opt_loop_prop_facts_fx/2, xa_air_opt_opt_rebuild_or_noop/3, xa_air_opt_loop_u_p/4, xa_air_opt_loop_inv_i64_p/3, xa_air_opt_loop_lin_mk/4, xa_air_opt_loop_lin_small_p/1, xa_air_opt_loop_lin_t1/4, xa_air_opt_loop_lin_ts/3, xa_air_opt_loop_lin_add/3, xa_air_opt_loop_lin_str/4, xa_air_opt_loop_lin/6, xa_air_opt_loop_lin1/6, xa_air_opt_loop_idx/4, xa_air_opt_loop_check/4, xa_air_opt_loop_checks/5, xa_air_opt_loop_semit/6, xa_air_opt_loop_good/5, xa_air_opt_loop_ovf/5, xa_air_opt_loop_nobad/2, xa_air_opt_loop_leff/5, xa_air_opt_loop_op2/6, xa_air_opt_loop_mat_ts/6, xa_air_opt_loop_gput/4, xa_air_opt_loop_groups/6, xa_air_opt_loop_tsum/4, xa_air_opt_loop_gend/7, xa_air_opt_loop_gcond/4, xa_air_opt_loop_gconds/4, xa_air_opt_loop_bce_cond_ex/8, xa_air_opt_loop_split/3, xa_air_opt_loop_defs/3, xa_air_opt_loop_dset_insts/4, xa_air_opt_loop_dset/2, xa_air_opt_loop_uses_ops/3, xa_air_opt_loop_uses_insts/5, xa_air_opt_loop_out_uses/6, xa_air_opt_loop_uses_params/3, xa_air_opt_loop_exit_params/5, xa_air_opt_loop_subst_out/6, xa_air_opt_loop_lcssa/6, xa_air_opt_loop_shut_p/6, xa_air_opt_loop_shut_refs_p/5, xa_air_opt_loop_name_vars/2, xa_air_opt_loop_all_in_p/4, xa_air_opt_loop_force/5, xa_air_opt_loop_ck_bids/2, xa_air_opt_loop_bce/4, xa_air_opt_loop_bce_n/5, xa_air_opt_loop_region/2, xa_air_opt_loop_domtree/6, xa_air_opt_loop_sinks/6, xa_air_opt_loop_sinks_refs/6, xa_air_opt_loop_find_ivx/4, xa_air_opt_loop_bce_apply/11, xa_air_opt_loop_set_rt_p/1, xa_air_opt_loop_in_args/5, xa_air_opt_loop_leneq_srcs/3, xa_air_opt_loop_leneq_p/6, xa_air_opt_loop_lenstable_p/3, xa_air_opt_loop_stable_len_hp/5, xa_air_opt_loop_len_hp/5, xa_air_opt_loop_fmap_sites/2, xa_air_opt_loop_ref_ids/3, xa_air_opt_loop_reach/6, xa_air_opt_loop_safe_insts_p/3, xa_air_opt_loop_safe_blks_p/2, xa_air_opt_loop_ident/5, xa_air_opt_loop_wf_hps/5, xa_air_opt_loop_wf_sites/8, xa_air_opt_loop_hdrop/4, xa_air_opt_loop_wf_plan/5, xa_air_opt_loop_wf_conds/5, xa_air_opt_loop_wr_conds/5, xa_air_opt_loop_wf_force/5, xa_air_opt_loop_mark_fh/2, xa_air_opt_loop_attr_any_p/4, xa_air_opt_loop_unforce_blks/4, xa_air_opt_loop_wdisp_names/4, xa_air_opt_loop_dead_op_p/1, xa_air_opt_loop_unuse/2, xa_air_opt_loop_dce_insts/4, xa_air_opt_loop_dce_blks/6, xa_air_opt_loop_unforce_fn/1, xa_air_opt_loop_sr_spec/5, xa_air_opt_loop_sr_mul/5, xa_air_opt_loop_fix_param_p/3, xa_air_opt_loop_sr_cands/10, xa_air_opt_loop_sr_init/7, xa_air_opt_loop_sr_inits/8, xa_air_opt_loop_sr_names/8, xa_air_opt_loop_drop/5, xa_air_opt_loop_lsr/4, xa_air_opt_loop_lsr_apply/6, xa_air_opt_loop_q0s/2, xa_air_opt_loop_cand_set/2, xa_air_opt_loop_drop_blks/4, xa_air_opt_loop_no_cold_p/2, xa_air_opt_loop_factor/3, xa_air_opt_loop_copies/5, xa_air_opt_loop_unroll_copy/7, xa_air_opt_loop_no_lh/2, xa_air_opt_loop_move_tick/3, xa_air_opt_loop_unroll_head/7, xa_air_opt_loop_unroll_all/10, xa_air_opt_loop_copy_hns/3, xa_air_opt_loop_unroll/4, xa_air_opt_loop_unroll_apply/8, xa_air_opt_loop_dom_ops_p/4, xa_air_opt_loop_arity_p/2, xa_air_opt_loop_arg_types_p/3, xa_air_opt_loop_dom_use_p/4, xa_air_opt_loop_dom_insts_p/5, xa_air_opt_loop_ssa_ok_p/2, xa_air_opt_loop_fn_ok_p/1, xa_air_opt_loop_apply/5, xa_air_opt_loop_mark/3, xa_air_opt_loop_canon_entry/2, xa_air_opt_loop_fwd/4, xa_air_opt_loop_fwd_rm/4, xa_air_opt_loop_reaches_p/6, xa_air_opt_loop_sep_bce/5, xa_air_opt_loop_sep_sets/3, xa_air_opt_loop_by_size/4, xa_air_opt_loop_ins_desc/3, xa_air_opt_loop_try/5, xa_air_opt_loop_took/7, xa_air_opt_loop_fcx_c/2, xa_air_opt_loop_phase_c/6, xa_air_opt_loop_phases/1, xa_air_opt_loop_fn/1, xa_air_opt_lv_mmt_unwrap_inv/4, xa_air_opt_lv_mmt_sel_same_p/4, xa_air_opt_lv_mmt_val_pair_p/4, xa_air_opt_lv_mmt_i32/6]).
 
 %% True when the function carries the `loop-opt` attribute that enables this pass.
 xa_air_opt_loop_enabled_p(Fn) ->
@@ -389,7 +389,7 @@ xa_air_opt_loop_inv_wl(Ws, Want, Lp, Fx, Seen, N) ->
         true -> true;
         false -> case (al_car(Ws) =:= Want) of
             true -> xa_air_opt_loop_inv_wl(al_cdr(Ws), Want, Lp, Fx, Seen, N);
-            false -> case ((N > 16) orelse (not al_truthy(xa_air_opt_licm_var_p(al_car(Ws))))) of
+            false -> case ((N > 64) orelse (not al_truthy(xa_air_opt_licm_var_p(al_car(Ws))))) of
                 true -> nil;
                 false -> case maps:is_key(al_nth(1, al_car(Ws)), Seen) of
                     true -> xa_air_opt_loop_inv_wl(al_cdr(Ws), Want, Lp, Fx, Seen, N);
@@ -2258,10 +2258,10 @@ xa_air_opt_loop_check(B, Lp, Iv, Fx) ->
     end.
 
 %% Bounds checks of the non-cold body blocks `bids` past the guard (dominated by its continuing arm, so the IV stays
-%% below its limit there), at most 64. Cold negative-index wraparound blocks (e.g. `i + len <u len`) are skipped so
+%% below its limit there), at most 128. Cold negative-index wraparound blocks (e.g. `i + len <u len`) are skipped so
 %% they never pollute the fast-path dispatch conjunction.
 xa_air_opt_loop_checks(Bids, Lp, Iv, Fx, Acc) ->
-    case ((Bids =:= nil orelse Bids =:= []) orelse (xa_list_len(Acc) >= 64)) of
+    case ((Bids =:= nil orelse Bids =:= []) orelse (xa_list_len(Acc) >= 128)) of
         true -> lists:reverse(Acc);
         false -> case ((al_car(Bids) =:= al_at(Lp, 0)) orelse
             al_truthy(xa_air_opt_licm_tag_p(xa_air_blk_attrs(al_at(al_at(Fx, 0), al_car(Bids))), "cold")) orelse
@@ -2659,7 +2659,8 @@ xa_air_opt_loop_bce_cond_ex(Cks, Fcks, Wf, Lp, Iv, Fx, Dk, TrapOk) ->
     C = al_at(Iv, 5),
     B0 = xa_air_opt_loop_b0_lp(Lp, Iv, Dk, xa_air_opt_loop_ms(al_at(Dk, 3)), Fx),
     Ml = xa_air_opt_loop_mat(al_at(Iv, 4), Lp, Fx, Am, al_cdr(B0), 0),
-    Mt = case (xa_list_len(Cks) >= 4) of
+    Mt = case ((xa_list_len(Cks) >= 4) orelse
+        ((not (Wf =:= nil orelse Wf =:= [])) andalso (xa_list_len(al_nth(0, Wf)) >= 4))) of
         true -> 3;
         false -> case al_truthy(xa_air_opt_loop_low_mt_p(Cks, Wf, Lp, Iv, Fx)) of
             true -> 2;
@@ -3277,37 +3278,61 @@ xa_air_opt_loop_all_in_p(Ns, G, Lp, Fx) ->
         end
     end.
 
+%% Build a set of cloned block names for original block IDs `bids`.
+% local
+xa_air_opt_loop_force_set(Bids, Blocks, Bmap, Acc) ->
+    case (Bids =:= nil orelse Bids =:= []) of
+        true -> Acc;
+        false ->
+            Cn = maps:get(xa_air_blk_name(al_at(Blocks, al_car(Bids))), Bmap, nil),
+            xa_air_opt_loop_force_set(
+                al_cdr(Bids),
+                Blocks,
+                Bmap,
+                case (Cn =:= nil orelse Cn =:= []) of
+                    true -> Acc;
+                    false -> al_put(Acc, Cn, true)
+                end
+            )
+    end.
+
+%% Single-pass O(N) rewrite turning `br c A B` of every block named in `fset` into a jump along `arm`.
+% local
+xa_air_opt_loop_force_walk(Cblks, Fset, Arm, Acc) ->
+    case (Cblks =:= nil orelse Cblks =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Cb = al_car(Cblks),
+            Hit = maps:is_key(xa_air_blk_name(Cb), Fset),
+            Term = case al_truthy(Hit) of
+                true -> xa_air_blk_term(Cb);
+                false -> nil
+            end,
+            Nb = case (al_truthy(Hit) andalso
+                (not (Term =:= nil orelse Term =:= [])) andalso
+                (xa_air_opt_licm_opstr(xa_air_term_op(Term)) =:= "br")) of
+                true ->
+                    xa_air_opt_loop_with(
+                        Cb,
+                        xa_air_blk_insts(Cb),
+                        xa_air_opt_loop_jump(al_nth(Arm, xa_air_term_args(Term)))
+                    );
+                false -> Cb
+            end,
+            xa_air_opt_loop_force_walk(al_cdr(Cblks), Fset, Arm, al_cons(Nb, Acc))
+    end.
+
 %% Turns, in the cloned blocks, the terminator of the clone of each block id in `bids` from `br c A B` into a jump
 %% along arm `arm` (1 = true arm, 2 = false arm).
 xa_air_opt_loop_force(Cblks, Bids, Blocks, Bmap, Arm) ->
     case (Bids =:= nil orelse Bids =:= []) of
         true -> Cblks;
         false ->
-            Cn = maps:get(xa_air_blk_name(al_at(Blocks, al_car(Bids))), Bmap, nil),
-            Cb = xa_air_opt_loop_find_named(Cblks, Cn),
-            Term = xa_air_blk_term(Cb),
-            BrP = ((not (Term =:= nil orelse Term =:= [])) andalso
-                (xa_air_opt_licm_opstr(xa_air_term_op(Term)) =:= "br")),
-            xa_air_opt_loop_force(
-                case al_truthy(BrP) of
-                    true ->
-                        xa_air_opt_loop_replace_named(
-                            Cblks,
-                            Cn,
-                            xa_air_opt_loop_with(
-                                Cb,
-                                xa_air_blk_insts(Cb),
-                                xa_air_opt_loop_jump(al_nth(Arm, xa_air_term_args(Term)))
-                            ),
-                            nil
-                        );
-                    false -> Cblks
-                end,
-                al_cdr(Bids),
-                Blocks,
-                Bmap,
-                Arm
-            )
+            Fset = xa_air_opt_loop_force_set(Bids, Blocks, Bmap, #{}),
+            case (al_len(Fset) =:= 0) of
+                true -> Cblks;
+                false -> xa_air_opt_loop_force_walk(Cblks, Fset, Arm, nil)
+            end
     end.
 
 %% Block ids of a check list.
@@ -3321,14 +3346,18 @@ xa_air_opt_loop_ck_bids(Cks, Acc) ->
 xa_air_opt_loop_bce(Fn, Fx, Lp, Iv) ->
     xa_air_opt_loop_bce_n(Fn, Fx, Lp, Iv, 1).
 
-%% Loop BCE/FFI versioning of one canonical loop with at least `mn` bounds or FFI guards: returns (new-fn . header-names)
-%% or nil. When every inline setter of the loop qualifies (xa-air-opt-loop-wf-plan), the dispatch also proves their
-%% containers writable and the clone drops their sandbox and ownership checks with the bounds and FFI checks.
+%% Loop BCE/FFI/writable versioning of one canonical loop with at least `mn` bounds or FFI guards, or (when `mn == 1`)
+%% a hoistable writable-setter plan (`wf`) even after `(len-is N)` folded away all bounds checks.
 % -spec xa_air_opt_loop_bce_n(any(), any(), any(), any(), integer()) -> any().
 xa_air_opt_loop_bce_n(Fn, Fx, Lp, Iv, Mn) ->
     Cks = xa_air_opt_loop_checks(al_at(Lp, 2), Lp, Iv, Fx, nil),
     Fcks = xa_air_opt_loop_ffi_checks(al_at(Lp, 2), Lp, Iv, Fx, nil),
-    case (al_wrap((xa_list_len(Cks) + xa_list_len(Fcks))) < Mn) of
+    Nck = al_wrap((xa_list_len(Cks) + xa_list_len(Fcks))),
+    Wf0 = case ((Nck < Mn) andalso (Mn =:= 1)) of
+        true -> xa_air_opt_loop_wf_plan(Fx, Lp, Iv, Cks, Fcks);
+        false -> nil
+    end,
+    case ((Nck < Mn) andalso (Wf0 =:= nil orelse Wf0 =:= [])) of
         true -> nil;
         false ->
             Rg = xa_air_opt_loop_region(Lp, Fx),
@@ -3338,14 +3367,21 @@ xa_air_opt_loop_bce_n(Fn, Fx, Lp, Iv, Mn) ->
                     case (xa_list_len(Fcks) >= 2) of
                         AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                         _ ->
-                            xa_air_opt_loop_has_clen_p(Cks)
+                            case (not (Wf0 =:= nil orelse Wf0 =:= [])) of
+                                AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                _ ->
+                                    xa_air_opt_loop_has_clen_p(Cks)
+                            end
                     end
             end,
             Lc = xa_air_opt_loop_lcssa(Lp, Iv, Fx, Rg, #{}, MultiOk),
             case (Lc =:= no) of
                 true -> nil;
                 false ->
-                    Wf = xa_air_opt_loop_wf_plan(Fx, Lp, Iv, Cks, Fcks),
+                    Wf = case (not (Wf0 =:= nil orelse Wf0 =:= [])) of
+                        true -> Wf0;
+                        false -> xa_air_opt_loop_wf_plan(Fx, Lp, Iv, Cks, Fcks)
+                    end,
                     Dk = xa_air_opt_loop_disp(Lp, Fx, al_cdr(Lc)),
                     Cr = xa_air_opt_loop_bce_cond_ex(Cks, Fcks, Wf, Lp, Iv, Fx, Dk, true),
                     case (Cr =:= nil orelse Cr =:= []) of
@@ -3361,7 +3397,15 @@ xa_air_opt_loop_region(Lp, Fx) ->
     Dt = xa_air_opt_loop_domtree(al_at(Fx, 4), al_at(Lp, 0), Fx, #{}, nil, 0),
     case (is_list(Dt) andalso Dt =/= []) of
         true -> Dt;
-        false -> xa_air_opt_loop_sinks(al_at(Lp, 2), Lp, Fx, al_at(Lp, 1), lists:reverse(al_at(Lp, 2)))
+        false ->
+            xa_air_opt_loop_sinks(
+                al_at(Lp, 2),
+                Lp,
+                Fx,
+                al_at(Lp, 1),
+                lists:reverse(al_at(Lp, 2)),
+                xa_list_len(al_at(Lp, 2))
+            )
     end.
 
 %% Blocks of `rpo` dominated by `h` as (set . ids), or nil above 40 blocks or 400 instructions.
@@ -3386,7 +3430,8 @@ xa_air_opt_loop_domtree(Rpo, H, Fx, Set, Rev, Ni) ->
     end.
 
 %% Tail-recursive scan of xa-air-opt-loop-region over the body ids.
-xa_air_opt_loop_sinks(Bids, Lp, Fx, Set, Rev) ->
+% -spec xa_air_opt_loop_sinks(any(), any(), any(), any(), any(), integer()) -> any().
+xa_air_opt_loop_sinks(Bids, Lp, Fx, Set, Rev, Nrev) ->
     case (Bids =:= nil orelse Bids =:= []) of
         true -> al_cons(Set, lists:reverse(Rev));
         false ->
@@ -3395,25 +3440,35 @@ xa_air_opt_loop_sinks(Bids, Lp, Fx, Set, Rev) ->
                 Lp,
                 Fx,
                 Set,
-                Rev
+                Rev,
+                Nrev
             ),
-            xa_air_opt_loop_sinks(al_cdr(Bids), Lp, Fx, al_car(R), al_cdr(R))
+            xa_air_opt_loop_sinks(al_cdr(Bids), Lp, Fx, al_nth(0, R), al_nth(1, R), al_nth(2, R))
     end.
 
-%% Adds the terminal targets among `refs` whose predecessors all lie in the body to the region: returns (set . ids-rev).
+%% Adds the terminal targets among `refs` whose predecessors all lie in the body to the region: returns `(set rev nrev)`.
 %% A sink also reached from outside the body would stay reachable from the clone through that path.
-xa_air_opt_loop_sinks_refs(Refs, Lp, Fx, Set, Rev) ->
+% -spec xa_air_opt_loop_sinks_refs(any(), any(), any(), any(), any(), integer()) -> any().
+xa_air_opt_loop_sinks_refs(Refs, Lp, Fx, Set, Rev, Nrev) ->
     case (Refs =:= nil orelse Refs =:= []) of
-        true -> al_cons(Set, Rev);
+        true -> [Set, Rev, Nrev];
         false ->
             S = maps:get(al_nth(1, al_car(Refs)), al_at(Fx, 1), nil),
             case (is_number(S) andalso
                 (not maps:is_key(S, Set)) andalso
-                (xa_list_len(Rev) < 160) andalso
+                (Nrev < 544) andalso
                 al_null(xa_air_opt_loop_blk_refs(al_at(al_at(Fx, 0), S))) andalso
                 al_truthy(xa_be_leaf_nnz_roots_in_pm_p(maps:get(S, al_at(Fx, 3), nil), al_at(Lp, 1)))) of
-                true -> xa_air_opt_loop_sinks_refs(al_cdr(Refs), Lp, Fx, al_put(Set, S, true), al_cons(S, Rev));
-                false -> xa_air_opt_loop_sinks_refs(al_cdr(Refs), Lp, Fx, Set, Rev)
+                true ->
+                    xa_air_opt_loop_sinks_refs(
+                        al_cdr(Refs),
+                        Lp,
+                        Fx,
+                        al_put(Set, S, true),
+                        al_cons(S, Rev),
+                        al_wrap((Nrev + 1))
+                    );
+                false -> xa_air_opt_loop_sinks_refs(al_cdr(Refs), Lp, Fx, Set, Rev, Nrev)
             end
     end.
 
@@ -3918,12 +3973,12 @@ xa_air_opt_loop_leneq_srcs(Vn, Lp, Fx) ->
 
 %% True when every operand of the worklist `ws` has the length of header parameter `pn` on every path of one
 %% iteration: `pn` itself, or a value all of whose sources (xa-air-opt-loop-leneq-srcs) do. `seen` skips values already
-%% expanded; at most 48 values are examined.
+%% expanded; at most 256 values are examined.
 % -spec xa_air_opt_loop_leneq_p(any(), any(), any(), any(), any(), integer()) -> any().
 xa_air_opt_loop_leneq_p(Ws, Pn, Lp, Fx, Seen, N) ->
     case (Ws =:= nil orelse Ws =:= []) of
         true -> true;
-        false -> case ((N > 48) orelse (not al_truthy(xa_air_opt_licm_var_p(al_car(Ws))))) of
+        false -> case ((N > 256) orelse (not al_truthy(xa_air_opt_licm_var_p(al_car(Ws))))) of
             true -> nil;
             false -> case ((al_nth(1, al_car(Ws)) =:= Pn) orelse maps:is_key(al_nth(1, al_car(Ws)), Seen)) of
                 true -> xa_air_opt_loop_leneq_p(al_cdr(Ws), Pn, Lp, Fx, Seen, N);
@@ -4080,57 +4135,93 @@ xa_air_opt_loop_safe_blks_p(Ids, Blocks) ->
         end
     end.
 
-%% Header parameter that the value `v` is on every path reachable under the forcing (the set `rs`), or nil: `v` itself
-%% when it is a length-stable header parameter, else, for a parameter of a non-header body block, the one such
-%% parameter that every reachable in-edge passes (at most 8 joins deep).
-% -spec xa_air_opt_loop_ident(any(), any(), any(), any(), integer()) -> any().
-xa_air_opt_loop_ident(V, Lp, Fx, Rs, N) ->
-    Site = xa_air_opt_licm_site(V, al_at(Fx, 2), al_at(Fx, 0)),
-    B = case (is_list(Site) andalso Site =/= []) of
-        true -> al_nth(0, Site);
-        false -> nil
-    end,
-    case ((B =:= nil orelse B =:= []) orelse (not al_null(al_nth(1, Site))) orelse (N > 8)) of
-        true -> nil;
-        false -> case (B =:= al_at(Lp, 0)) of
-            true -> case al_truthy(xa_air_opt_loop_lenstable_p(V, Lp, Fx)) of
-                true -> V;
-                false -> nil
-            end;
-            false -> case (not maps:is_key(B, al_at(Lp, 1))) of
-                true -> nil;
-                false -> Blk = al_at(al_at(Fx, 0), B),
-                As = xa_air_opt_loop_in_args(
-                    xa_air_opt_loop_param_idx(xa_air_blk_params(Blk), V, 0),
-                    xa_air_opt_licm_body_order(maps:get(B, al_at(Fx, 3), nil), Rs, nil),
-                    al_at(Fx, 0),
-                    xa_air_blk_name(Blk),
-                    nil
-                ),
-                case ((As =:= no) orelse (As =:= nil orelse As =:= [])) of
-                    true -> nil;
-                    false -> xa_air_opt_loop_ident_all(As, Lp, Fx, Rs, al_wrap((N + 1)), nil)
-                end
+%% O(N) memoized worklist resolving every operand in `ws` along reachable body joins (`rs`) and `l.copy`/`h.refine`
+%% to a single common length-stable header parameter `hp` (at most 256 expanded nodes), or nil.
+% local
+% -spec xa_air_opt_loop_ident_wl(any(), any(), any(), any(), any(), any(), integer()) -> any().
+xa_air_opt_loop_ident_wl(Ws, Lp, Fx, Rs, Seen, Hp, N) ->
+    case (Ws =:= nil orelse Ws =:= []) of
+        true -> Hp;
+        false -> case ((N > 256) orelse (not al_truthy(xa_air_opt_licm_var_p(al_car(Ws))))) of
+            true -> nil;
+            false -> Vn = al_nth(1, al_car(Ws)),
+            case maps:is_key(Vn, Seen) of
+                true -> xa_air_opt_loop_ident_wl(al_cdr(Ws), Lp, Fx, Rs, Seen, Hp, N);
+                false ->
+                    Site = xa_air_opt_licm_site(Vn, al_at(Fx, 2), al_at(Fx, 0)),
+                    B = case (is_list(Site) andalso Site =/= []) of
+                        true -> al_nth(0, Site);
+                        false -> nil
+                    end,
+                    Ins = case (is_list(Site) andalso Site =/= []) of
+                        true -> al_nth(1, Site);
+                        false -> nil
+                    end,
+                    case (B =:= nil orelse B =:= []) of
+                        true -> nil;
+                        false -> case (not (Ins =:= nil orelse Ins =:= [])) of
+                            true -> Op = xa_air_opt_licm_opstr(xa_air_inst_op(Ins)),
+                            Args = xa_air_inst_args(Ins),
+                            case (((Op =:= "l.copy") orelse (Op =:= "h.refine")) andalso (is_list(Args) andalso Args =/= [])) of
+                                true ->
+                                    xa_air_opt_loop_ident_wl(
+                                        al_cons(al_car(Args), al_cdr(Ws)),
+                                        Lp,
+                                        Fx,
+                                        Rs,
+                                        al_put(Seen, Vn, true),
+                                        Hp,
+                                        al_wrap((N + 1))
+                                    );
+                                false -> nil
+                            end;
+                            false -> case (B =:= al_at(Lp, 0)) of
+                                true -> case (not (Hp =:= nil orelse Hp =:= [])) of
+                                    true -> case (Hp =:= Vn) of
+                                        true -> xa_air_opt_loop_ident_wl(al_cdr(Ws), Lp, Fx, Rs, Seen, Hp, N);
+                                        false -> nil
+                                    end;
+                                    false -> case al_truthy(xa_air_opt_loop_lenstable_p(Vn, Lp, Fx)) of
+                                        true -> xa_air_opt_loop_ident_wl(al_cdr(Ws), Lp, Fx, Rs, Seen, Vn, N);
+                                        false -> nil
+                                    end
+                                end;
+                                false -> case (not maps:is_key(B, al_at(Lp, 1))) of
+                                    true -> nil;
+                                    false -> Blk = al_at(al_at(Fx, 0), B),
+                                    As = xa_air_opt_loop_in_args(
+                                        xa_air_opt_loop_param_idx(xa_air_blk_params(Blk), Vn, 0),
+                                        xa_air_opt_licm_body_order(maps:get(B, al_at(Fx, 3), nil), Rs, nil),
+                                        al_at(Fx, 0),
+                                        xa_air_blk_name(Blk),
+                                        nil
+                                    ),
+                                    case ((As =:= no) orelse (As =:= nil orelse As =:= [])) of
+                                        true -> nil;
+                                        false ->
+                                            xa_air_opt_loop_ident_wl(
+                                                xa_append_fast(As, al_cdr(Ws)),
+                                                Lp,
+                                                Fx,
+                                                Rs,
+                                                al_put(Seen, Vn, true),
+                                                Hp,
+                                                al_wrap((N + 1))
+                                            )
+                                    end
+                                end
+                            end
+                        end
+                    end
             end
         end
     end.
 
-%% Common header parameter (xa-air-opt-loop-ident) of the operands `as` (seeded by `hp`), or nil.
-% -spec xa_air_opt_loop_ident_all(any(), any(), any(), any(), integer(), any()) -> any().
-xa_air_opt_loop_ident_all(As, Lp, Fx, Rs, N, Hp) ->
-    case (As =:= nil orelse As =:= []) of
-        true -> Hp;
-        false ->
-            H1 = case al_truthy(xa_air_opt_licm_var_p(al_car(As))) of
-                true -> xa_air_opt_loop_ident(al_nth(1, al_car(As)), Lp, Fx, Rs, N);
-                false -> nil
-            end,
-            case ((H1 =:= nil orelse H1 =:= []) orelse
-                ((not (Hp =:= nil orelse Hp =:= [])) andalso (not (H1 =:= Hp)))) of
-                true -> nil;
-                false -> xa_air_opt_loop_ident_all(al_cdr(As), Lp, Fx, Rs, N, H1)
-            end
-    end.
+%% Header parameter that the value `v` is on every path reachable under the forcing (the set `rs`), or nil.
+% -spec xa_air_opt_loop_ident(any(), any(), any(), any(), integer()) -> any().
+xa_air_opt_loop_ident(V, Lp, Fx, Rs, N) ->
+    _ = N,
+    xa_air_opt_loop_ident_wl([[var, V]], Lp, Fx, Rs, #{}, nil, 0).
 
 %% Distinct container header parameters of `sites` (xa-air-opt-loop-ident under the reachable set `rs`) consed onto
 %% `acc`, or 'no when some container is not one or its latch argument is not that very parameter.
@@ -4269,8 +4360,19 @@ xa_air_opt_loop_wf_conds(Wf, Am, Ms, Terms, Fx) ->
     Cs = xa_air_opt_loop_emit(al_cdr(Sb), "lv_sbok", "b1", "l.ne", [al_car(Sb), ['imm-i', 2]], Fx),
     xa_air_opt_loop_wr_conds(al_nth(1, Wf), Am, al_cdr(Cs), (Terms ++ [al_car(Cs)]), Fx).
 
-%% Per-parameter ownership probes of xa-air-opt-loop-wf-conds over the container parameter names `hps`.
-xa_air_opt_loop_wr_conds(Hps, Am, Ms, Terms, Fx) ->
+%% Emit pairwise `vw != prev` disjointness terms so `lv-wdisp` never enters an unchecked multi-container clone on aliases.
+% local
+xa_air_opt_loop_wr_disj(Vw, Prevs, Ms, Terms, Fx) ->
+    case (Prevs =:= nil orelse Prevs =:= []) of
+        true -> al_cons(Terms, Ms);
+        false ->
+            Dj = xa_air_opt_loop_emit(Ms, "lv_wdj", "b1", "l.ne", [Vw, al_car(Prevs)], Fx),
+            xa_air_opt_loop_wr_disj(Vw, al_cdr(Prevs), al_cdr(Dj), (Terms ++ [al_car(Dj)]), Fx)
+    end.
+
+%% Per-parameter ownership and pairwise disjointness probes over container parameter names `hps`.
+% local
+xa_air_opt_loop_wr_conds_rec(Hps, Am, Ms, Terms, Prevs, Fx) ->
     case (Hps =:= nil orelse Hps =:= []) of
         true -> al_cons(Terms, Ms);
         false ->
@@ -4285,7 +4387,67 @@ xa_air_opt_loop_wr_conds(Hps, Am, Ms, Terms, Fx) ->
                 Fx
             ),
             Cw = xa_air_opt_loop_emit(al_cdr(Ow), "lv_wok", "b1", "l.ne", [al_car(Ow), ['imm-i', 0]], Fx),
-            xa_air_opt_loop_wr_conds(al_cdr(Hps), Am, al_cdr(Cw), (Terms ++ [al_car(Cw)]), Fx)
+            Dj = xa_air_opt_loop_wr_disj(al_car(Vw), Prevs, al_cdr(Cw), (Terms ++ [al_car(Cw)]), Fx),
+            xa_air_opt_loop_wr_conds_rec(
+                al_cdr(Hps),
+                Am,
+                al_cdr(Dj),
+                al_car(Dj),
+                al_cons(al_car(Vw), Prevs),
+                Fx
+            )
+    end.
+
+%% Per-parameter ownership probes of xa-air-opt-loop-wf-conds over the container parameter names `hps`.
+xa_air_opt_loop_wr_conds(Hps, Am, Ms, Terms, Fx) ->
+    xa_air_opt_loop_wr_conds_rec(Hps, Am, Ms, Terms, nil, Fx).
+
+%% Build `(hmap . wmap)` indexing cloned check-block drop counts and probe-block names for O(N) `wf-force`.
+% local
+xa_air_opt_loop_wf_fmaps(Sites, Blocks, Bmap, Hdrop, Hm, Wm) ->
+    case (Sites =:= nil orelse Sites =:= []) of
+        true -> al_cons(Hm, Wm);
+        false ->
+            S = al_car(Sites),
+            Hn = maps:get(xa_air_blk_name(al_at(Blocks, al_nth(0, S))), Bmap, nil),
+            Wn = maps:get(xa_air_blk_name(al_at(Blocks, al_nth(1, S))), Bmap, nil),
+            Hm1 = case (Hn =:= nil orelse Hn =:= []) of
+                true -> Hm;
+                false -> al_put(Hm, Hn, maps:get(al_nth(0, S), Hdrop, nil))
+            end,
+            Wm1 = case (Wn =:= nil orelse Wn =:= []) of
+                true -> Wm;
+                false -> al_put(Wm, Wn, true)
+            end,
+            xa_air_opt_loop_wf_fmaps(al_cdr(Sites), Blocks, Bmap, Hdrop, Hm1, Wm1)
+    end.
+
+%% Single-pass O(N) rewrite forcing cloned setter check blocks (`hm`) and probe blocks (`wm`).
+% local
+xa_air_opt_loop_wf_force_walk(Cblks, Hm, Wm, Acc) ->
+    case (Cblks =:= nil orelse Cblks =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Blk = al_car(Cblks),
+            Bn = xa_air_blk_name(Blk),
+            Dr = maps:get(Bn, Hm, nil),
+            Nb = case (not (Dr =:= nil orelse Dr =:= [])) of
+                true -> Hi = xa_air_blk_insts(Blk),
+                xa_air_opt_loop_with(
+                    Blk,
+                    xa_air_pwf_take(Hi, 0, al_wrap((al_len(Hi) - Dr)), nil, nil),
+                    xa_air_opt_loop_jump(al_nth(1, xa_air_term_args(xa_air_blk_term(Blk))))
+                );
+                false -> case maps:is_key(Bn, Wm) of
+                    true -> xa_air_opt_loop_with(
+                        Blk,
+                        xa_air_list_to_vec(nil),
+                        xa_air_opt_loop_jump(al_nth(1, xa_air_term_args(xa_air_blk_term(Blk))))
+                    );
+                    false -> Blk
+                end
+            end,
+            xa_air_opt_loop_wf_force_walk(al_cdr(Cblks), Hm, Wm, al_cons(Nb, Acc))
     end.
 
 %% Cloned blocks `cblks` with every site of `sites` forced: its check block H jumps to its pass arm without its
@@ -4295,29 +4457,8 @@ xa_air_opt_loop_wf_force(Sites, Cblks, Blocks, Bmap, Hdrop) ->
     case (Sites =:= nil orelse Sites =:= []) of
         true -> Cblks;
         false ->
-            S = al_car(Sites),
-            Hn = maps:get(xa_air_blk_name(al_at(Blocks, al_nth(0, S))), Bmap, nil),
-            Wn = maps:get(xa_air_blk_name(al_at(Blocks, al_nth(1, S))), Bmap, nil),
-            Hb = xa_air_opt_loop_find_named(Cblks, Hn),
-            Wb = xa_air_opt_loop_find_named(Cblks, Wn),
-            Hi = xa_air_blk_insts(Hb),
-            H2 = xa_air_opt_loop_with(
-                Hb,
-                xa_air_pwf_take(Hi, 0, al_wrap((al_len(Hi) - maps:get(al_nth(0, S), Hdrop, nil))), nil, nil),
-                xa_air_opt_loop_jump(al_nth(1, xa_air_term_args(xa_air_blk_term(Hb))))
-            ),
-            W2 = xa_air_opt_loop_with(
-                Wb,
-                xa_air_list_to_vec(nil),
-                xa_air_opt_loop_jump(al_nth(1, xa_air_term_args(xa_air_blk_term(Wb))))
-            ),
-            xa_air_opt_loop_wf_force(
-                al_cdr(Sites),
-                xa_air_opt_loop_replace_named(xa_air_opt_loop_replace_named(Cblks, Hn, H2, nil), Wn, W2, nil),
-                Blocks,
-                Bmap,
-                Hdrop
-            )
+            Fm = xa_air_opt_loop_wf_fmaps(Sites, Blocks, Bmap, Hdrop, #{}, #{}),
+            xa_air_opt_loop_wf_force_walk(Cblks, al_car(Fm), al_cdr(Fm), nil)
     end.
 
 %% Cloned blocks with the fast header named `fh` carrying the `lv-wfh` mark (xa-air-opt-loop-unforce-fn).
@@ -5284,7 +5425,7 @@ xa_air_opt_loop_sep_bce(Cs, Fn, Fx, H, Mn) ->
             Fx1 = xa_air_opt_loop_fcx(F1),
             Lp = case (Fx1 =:= nil orelse Fx1 =:= []) of
                 true -> nil;
-                false -> xa_air_opt_loop_rec_n(H, Fx1, 128)
+                false -> xa_air_opt_loop_rec_n(H, Fx1, 512)
             end,
             Iv = case ((not (Lp =:= nil orelse Lp =:= [])) andalso is_number(al_at(Lp, 4))) of
                 true -> xa_air_opt_loop_iv_x(Lp, Fx1, 2);
@@ -5385,7 +5526,7 @@ xa_air_opt_loop_try(Kind, Hdrs, Fn, Fx, Done) ->
                         H,
                         Fx,
                         case al_truthy(Bce) of
-                            true -> 128;
+                            true -> 512;
                             false -> 24
                         end
                     )
@@ -5456,7 +5597,7 @@ xa_air_opt_loop_fcx_c(Fn, Cache) ->
 %% holding the context of the returned function when one was built for it.
 % -spec xa_air_opt_loop_phase_c(any(), any(), any(), integer(), integer(), any()) -> any().
 xa_air_opt_loop_phase_c(Kind, Fn, Done, Cnt, Left, Cache) ->
-    Fx = case ((Left =< 0) orelse (al_len(xa_air_fn_blocks(Fn)) > 600)) of
+    Fx = case ((Left =< 0) orelse (al_len(xa_air_fn_blocks(Fn)) > 1000)) of
         true -> nil;
         false -> xa_air_opt_loop_fcx_c(Fn, Cache)
     end,
@@ -5558,7 +5699,7 @@ xa_air_opt_loop_fn(Fn) ->
         false -> 0
     end,
     Blkidx = xa_air_fn_blkidx(Fn),
-    case ((Nb =< 1) orelse (Nb > 800) orelse (Blkidx =:= nil orelse Blkidx =:= [])) of
+    case ((Nb =< 1) orelse (Nb > 1024) orelse (Blkidx =:= nil orelse Blkidx =:= [])) of
         true -> Fn;
         false -> case (not al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
             true -> Fn;
@@ -5568,7 +5709,7 @@ xa_air_opt_loop_fn(Fn) ->
                     true -> Fn;
                     false -> case al_truthy(xa_air_opt_rpo_has_hcase_p(xa_air_opt_licm_iota(0, Nb, nil), Blocks)) of
                         true -> Fn;
-                        false -> R = case (Nb > 400) of
+                        false -> R = case (Nb > 600) of
                             true -> [Fn, 0];
                             false -> xa_air_opt_loop_phases(Fn)
                         end,

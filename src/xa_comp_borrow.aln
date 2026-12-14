@@ -502,3 +502,220 @@
          (xa-borp-err 'b3 i vn)
          (xa-borp-chk-setq vn hit (cdr kstk)))))
     (t (xa-borp-chk-setq vn hit (cdr kstk)))))
+
+;;; ============================================================================
+;;; Multi-Container Heterogeneous PTW Provenance & Kind-Map Helpers
+;;; ============================================================================
+
+;; True when `sk` holds at least one valid PTW container kind (single kind symbol or non-empty `pidx -> kind` map).
+(def xa-air-ptw-sk-nonempty-p (sk)
+  (cond
+    ((null sk) nil)
+    ((symbolp sk) (xa-air-ptw-kind-ok-p sk))
+    ((mapp sk) (fx> (map-len sk) 0))
+    (t nil)))
+
+;; Uniform kind symbol when every entry in `kmap` shares one kind, else nil (heterogeneous `'mix` or empty).
+(def- xa-air-ptw-kmap-uniform (ks kmap cur)
+  (if (null ks)
+    cur
+    (let ((k (get kmap (car ks))))
+      (cond
+        ((null k) nil)
+        ((null cur) (xa-air-ptw-kmap-uniform (cdr ks) kmap k))
+        ((eq k cur) (xa-air-ptw-kmap-uniform (cdr ks) kmap cur))
+        (t nil)))))
+
+;; Return the single uniform kind symbol of `sk` (for GFP return-kind seeding), or nil for heterogeneous `'mix` maps.
+(def xa-air-ptw-sk-uniform (sk)
+  (cond
+    ((null sk) nil)
+    ((symbolp sk) (if (xa-air-ptw-kind-ok-p sk) sk nil))
+    ((mapp sk) (xa-air-ptw-kmap-uniform (map-keys sk) sk nil))
+    (t nil)))
+
+;; True when at least two entries of `plist` require the same container kind `want-k` (requiring disjoint provenance roots).
+(def xa-air-ptw-kind-dup-p (plist sk want-k seen)
+  (cond
+    ((null plist) nil)
+    ((eq (xa-air-ptw-param-kind sk (car (car plist))) want-k)
+     (if seen t (xa-air-ptw-kind-dup-p (cdr plist) sk want-k t)))
+    (t (xa-air-ptw-kind-dup-p (cdr plist) sk want-k seen))))
+
+;; Seed entry provenance state `pnm -> ('any . pidx)` for local demand-driven writable-param discovery.
+(def- xa-air-ptw-seed-prov (vps acc)
+  (if (null vps)
+    acc
+    (let ((p (car vps)))
+      (xa-air-ptw-seed-prov (cdr vps) (put acc (cdr p) (cons 'any (car p)))))))
+
+;; Transfer one block's instructions for local provenance discovery (propagates entry param index across copies and FBIP sets).
+(def- xa-air-ptw-prov-xfer (insts i n st)
+  (if (fx>= i n) st
+    (let* ((ins (xa-air-v-inst-at insts i))
+           (op (xa-air-pwf-op ins))
+           (args (xa-air-inst-args ins))
+           (dst (xa-air-pwf-dst ins)))
+      (cond
+        ((or (equal op "l.copy") (equal op "h.refine"))
+         (let* ((v (if (pairp args) (xa-air-pwf-var (car args)) nil))
+                (vk (if (null v) nil (get st v)))
+                (st1 (cond ((null dst) st) ((null vk) (xa-air-pwf-kill st dst)) (t (put st dst vk)))))
+           (xa-air-ptw-prov-xfer insts (fx+ i 1) n st1)))
+        ((and (equal op "call.rt") (xa-air-ptw-fbip-rt-p (xa-air-v-callee-name args)))
+         (let* ((v (if (and (pairp args) (pairp (cdr args))) (xa-air-pwf-var (nth 1 args)) nil))
+                (ve (if (null v) nil (get st v)))
+                (st1 (if (and (not (null ve)) (not (null dst))) (put st dst ve)
+                       (xa-air-ptw-kill-dsts (xa-air-inst-dsts ins) st))))
+           (xa-air-ptw-prov-xfer insts (fx+ i 1) n st1)))
+        (t (xa-air-ptw-prov-xfer insts (fx+ i 1) n (xa-air-ptw-kill-dsts (xa-air-inst-dsts ins) st)))))))
+
+;; Single RPO pass for local entry-parameter provenance discovery.
+(def- xa-air-ptw-prov-pass (rpo blocks preds deadf exits entry-st strict-p)
+  (if (null rpo) exits
+    (let ((b (car rpo)))
+      (if (has deadf b)
+        (xa-air-ptw-prov-pass (cdr rpo) blocks preds deadf exits entry-st strict-p)
+        (let* ((blk (vec-ref blocks b))
+               (es (get preds b))
+               (bps (xa-air-blk-params blk))
+               (st0 (cond
+                      ((and (fx= b 0) (null es)) entry-st)
+                      ((fx= b 0) (cdr (xa-air-ptw-join-edges es exits bps entry-st (map) nil strict-p deadf)))
+                      (t (let ((jr (xa-air-ptw-join-edges es exits bps (map) (map) t strict-p deadf)))
+                           (xa-air-r2m-merge-map (map-keys (cdr jr)) (cdr jr)
+                             (xa-air-ptw-kill-params bps (car jr)))))))
+               (insts (xa-air-blk-insts blk))
+               (st1 (xa-air-ptw-prov-xfer insts 0 (xa-air-v-ninsts insts) st0)))
+          (xa-air-ptw-prov-pass (cdr rpo) blocks preds deadf (put exits b st1) entry-st strict-p))))))
+
+;; Bounded fixpoint for local entry-parameter provenance discovery.
+(def- xa-air-ptw-prov-fp (rpo blocks preds deadf est exits prev rounds)
+  (if (fx<= rounds 0) nil
+    (let ((nex (xa-air-ptw-prov-pass rpo blocks preds deadf exits est (not (null prev)))))
+      (if (and (not (null prev)) (equal nex prev)) nex
+        (xa-air-ptw-prov-fp rpo blocks preds deadf est nex nex (fx- rounds 1))))))
+
+;; Flatten per-block provenance exits `ex` into a `var -> pidx` map for caller-to-callee argument resolution.
+(def- xa-air-ptw-flat-st (ks st acc)
+  (if (null ks) acc
+    (let* ((k (car ks)) (r (xa-air-ptw-vroot (get st k))))
+      (xa-air-ptw-flat-st (cdr ks) st (if (numberp r) (put acc k r) acc)))))
+
+;; Collect `var -> pidx` across all converged blocks in `ex` (seeded with direct entry params `vps`).
+(def- xa-air-ptw-flat-exits (bs ex acc)
+  (if (null bs) acc
+    (let ((st (get ex (car bs))))
+      (xa-air-ptw-flat-exits (cdr bs) ex (if (null st) acc (xa-air-ptw-flat-st (map-keys st) st acc))))))
+
+;; Map each local setter site's container root to its required kind in `kmap`; returns `(kmap . unmatched-p)` or `'conflict`.
+(def- xa-air-ptw-sites-kmap (sites ex kmap unm)
+  (if (null sites)
+    (cons kmap unm)
+    (let* ((s (car sites))
+           (st (get ex (nth 0 s)))
+           (ve (if (null st) nil (get st (nth 4 s))))
+           (pidx (xa-air-ptw-vroot ve))
+           (sk (nth 5 s)))
+      (if (not (numberp pidx))
+        (xa-air-ptw-sites-kmap (cdr sites) ex kmap t)
+        (let ((old (get kmap pidx)))
+          (cond
+            ((and (not (null old)) (not (eq old sk))) 'conflict)
+            ((and (null old) (fx>= (map-len kmap) 4)) 'conflict)
+            (t (xa-air-ptw-sites-kmap (cdr sites) ex (put kmap pidx sk) unm))))))))
+
+;; Take at most `n` entries from list `xs` in order.
+(def- xa-air-ptw-take-n (xs (n i64) acc)
+  (if (or (null xs) (fx<= n 0)) (reverse acc) (xa-air-ptw-take-n (cdr xs) (fx- n 1) (cons (car xs) acc))))
+
+;; Build a uniform `pidx -> sk` map for every `(pidx . _)` in `plist`.
+(def- xa-air-ptw-uniform-kmap (plist sk acc)
+  (if (null plist) acc (xa-air-ptw-uniform-kmap (cdr plist) sk (put acc (car (car plist)) sk))))
+
+;; Try uniform-kind prefixes of `vps` of lengths `k..4` in ascending order so unannotated non-container tail params stay out.
+(def- xa-air-ptw-try-uniform-prefix (k rpo blocks preds deadf sites vps sk0)
+  (if (fx> k 4)
+    nil
+    (let ((vk (xa-air-ptw-take-n vps k nil)))
+      (if (xa-air-ptw-local-sites-ok-p rpo blocks preds deadf sites vk sk0)
+        (list vk (xa-air-ptw-uniform-kmap vk sk0 (map)))
+        (if (fx< (xa-list-len vk) k) nil (xa-air-ptw-try-uniform-prefix (fx+ k 1) rpo blocks preds deadf sites vps sk0))))))
+
+;; Discover exact `(plist kmap prov-m)` for one PTW candidate (supports `'mix` kinds and up to 4 writable params), or nil.
+;; Uses forward RPO pass `ex1` to seed `prov-m` (and callee-rejoined loop-param sites) so back-edges fed by callee twin
+;; returns do not erase entry-param provenance before `prop-kinds`; `xa-air-ptw-verify-fp` enforces full strict soundness.
+(def xa-air-ptw-infer-local (rpo blocks preds deadf sites vps callees)
+  (let* ((est (xa-air-ptw-seed-prov vps (map)))
+         (ex1 (xa-air-ptw-prov-pass rpo blocks preds deadf (map) est nil))
+         (ex (xa-air-ptw-prov-fp rpo blocks preds deadf est ex1 ex1 7))
+         (pm0 (xa-air-ptw-flat-st (map-keys est) est (map)))
+         (pm1 (xa-air-ptw-flat-exits (map-keys ex1) ex1 pm0))
+         (prov-m (if (null ex) pm1 (xa-air-ptw-flat-exits (map-keys ex) ex pm1))))
+    (cond
+      ((null sites) (list nil (map) prov-m))
+      ((null ex) nil)
+      (t
+       (let* ((kr0 (xa-air-ptw-sites-kmap sites ex (map) nil))
+              (kr (if (and (pairp kr0) (cdr kr0) (pairp callees))
+                    (xa-air-ptw-sites-kmap sites ex1 (map) nil)
+                    kr0)))
+         (cond
+           ((eq kr 'conflict) nil)
+           ((not (cdr kr))
+            (let ((km (car kr)))
+              (if (fx= (map-len km) 0) nil (list (xa-air-ptw-filter-vps vps km nil) km prov-m))))
+           ((pairp callees) (list (xa-air-ptw-filter-vps vps (car kr) nil) (car kr) prov-m))
+           (t
+            (let ((sk0 (xa-air-ptw-sites-kind sites nil)))
+              (if (or (null sk0) (eq sk0 'mix))
+                nil
+                (let ((pr (xa-air-ptw-try-uniform-prefix 1 rpo blocks preds deadf sites vps sk0)))
+                  (if (null pr) nil (list (nth 0 pr) (nth 1 pr) prov-m))))))))))))
+
+;; Merge callee `cplist`/`csk` parameter demands for call args `cargs` into caller `kmap`, or return `'conflict`.
+(def- xa-air-ptw-prop-merge-args (cplist cargs csk prov-m kmap)
+  (cond
+    ((or (null cplist) (eq kmap 'conflict)) kmap)
+    (t
+     (let* ((cidx (car (car cplist)))
+            (ck (xa-air-ptw-param-kind csk cidx))
+            (ca (nth cidx cargs))
+            (cv (if (null ca) nil (xa-air-pwf-var ca)))
+            (pidx (if (null cv) nil (get prov-m cv))))
+       (if (or (null ck) (not (numberp pidx)))
+         (xa-air-ptw-prop-merge-args (cdr cplist) cargs csk prov-m kmap)
+         (let ((old (get kmap pidx)))
+           (cond
+             ((and (not (null old)) (not (eq old ck))) 'conflict)
+             ((and (null old) (fx>= (map-len kmap) 4)) 'conflict)
+             (t (xa-air-ptw-prop-merge-args (cdr cplist) cargs csk prov-m (put kmap pidx ck))))))))))
+
+;; Propagate per-param writable kind demands from candidate callees `cs` into caller `kmap` (up to 4 writable params).
+(def xa-air-ptw-prop-callees (cs cands prov-m kmap)
+  (cond
+    ((or (null cs) (eq kmap 'conflict)) kmap)
+    (t
+     (let* ((c (car cs))
+            (cr (get cands (car (cdr c)))))
+       (if (or (null cr) (not (xa-air-ptw-sk-nonempty-p (vec-ref cr 3))))
+         (xa-air-ptw-prop-callees (cdr cs) cands prov-m kmap)
+         (xa-air-ptw-prop-callees (cdr cs) cands prov-m
+           (xa-air-ptw-prop-merge-args (vec-ref cr 1) (cdr (cdr c)) (vec-ref cr 3) prov-m kmap)))))))
+
+;; Self-test helper verifying 3-param same-kind pairwise aliasing rejection (`0==1`, `0==2`, `1==2`) and heterogeneous
+;; `'mix` kind-map validation (including mixed `{i64, f64, f64}` aliasing rejection) in `xa-air-ptw-call-args-ok-p`.
+(def xa-air-ptw-st-mix3-ok-p ()
+  (let* ((st (put (put (put (put (put (map) "a" (cons 'f64 "ra")) "b" (cons 'f64 "rb"))
+                            "c" (cons 'f64 "rc")) "iv" (cons 'i64 "ri")) "uv" (cons 'u8 "ru")))
+         (pl3 (list (cons 0 "p0") (cons 1 "p1") (cons 2 "p2")))
+         (km3 (put (put (put (map) 0 'i64) 1 'f64) 2 'u8))
+         (km-dup (put (put (put (map) 0 'i64) 1 'f64) 2 'f64)))
+    (and (xa-air-ptw-call-args-ok-p pl3 (list (list 'var "a") (list 'var "b") (list 'var "c")) st 'f64)
+         (not (xa-air-ptw-call-args-ok-p pl3 (list (list 'var "a") (list 'var "a") (list 'var "c")) st 'f64))
+         (not (xa-air-ptw-call-args-ok-p pl3 (list (list 'var "a") (list 'var "b") (list 'var "a")) st 'f64))
+         (not (xa-air-ptw-call-args-ok-p pl3 (list (list 'var "a") (list 'var "b") (list 'var "b")) st 'f64))
+         (xa-air-ptw-call-args-ok-p pl3 (list (list 'var "iv") (list 'var "a") (list 'var "uv")) st km3)
+         (not (xa-air-ptw-call-args-ok-p pl3 (list (list 'var "a") (list 'var "iv") (list 'var "uv")) st km3))
+         (xa-air-ptw-call-args-ok-p pl3 (list (list 'var "iv") (list 'var "a") (list 'var "b")) st km-dup)
+         (not (xa-air-ptw-call-args-ok-p pl3 (list (list 'var "iv") (list 'var "a") (list 'var "a")) st km-dup)))))

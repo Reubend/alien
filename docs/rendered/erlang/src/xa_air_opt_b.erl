@@ -2728,7 +2728,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Shl3Bad, A
                 false -> xa_air_opt_dp_keep_ptr_inv2(PtrM)
             end,
             RefSrc = case (al_truthy(One) andalso
-                (Op =:= "h.refine") andalso
+                ((Op =:= "h.refine") orelse (Op =:= "l.copy")) andalso
                 (is_list(Args) andalso Args =/= []) andalso
                 (xa_air_v_op_tag(al_car(Args)) =:= var)) of
                 true -> xa_air_v_op_arg1(al_car(Args));
@@ -2750,19 +2750,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Shl3Bad, A
                     false -> nil
                 end
             end,
-            PtrM0 = case (RefSrc =:= nil orelse RefSrc =:= []) of
-                true -> PtrM0a;
-                false ->
-                    P0 = al_put(PtrM0a, ("ref:" ++ D0), xa_air_opt_dp_ref_get(RefSrc, PtrM0a)),
-                    Lb = case (Op =:= "h.refine") of
-                        true -> maps:get(("lbv:" ++ RefSrc), PtrM0a, nil);
-                        false -> nil
-                    end,
-                    case (Lb =:= nil orelse Lb =:= []) of
-                        true -> P0;
-                        false -> al_put(P0, ("lbv:" ++ D0), Lb)
-                    end
-            end,
+            PtrM0 = xa_air_opt_dp_bind_ref_inst(D0, Op, Args, RefSrc, PtrM0a, Valtbl),
             AddM0 = case ((not al_truthy(HasAdd)) orelse al_truthy(KeepAdd)) of
                 true -> AddM;
                 false -> xa_air_opt_dp_keep_vl(AddM)
@@ -3607,7 +3595,8 @@ xa_air_opt_l_dp_rpo(Rpo, Cfg, InM, ExitM, PureM, Gsubst, Edits, CfgChg, Shl3Bad)
                                 Blocks,
                                 ExitM,
                                 al_at(StP, 4),
-                                al_at(StP, 5)
+                                al_at(StP, 5),
+                                Valtbl
                             );
                         false -> al_at(StP, 4)
                     end,

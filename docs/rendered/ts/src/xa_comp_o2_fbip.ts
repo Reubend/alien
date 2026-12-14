@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 125 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2668,20 +2668,28 @@ export function xaO2HasRawStructLoop(stk: unknown): unknown {
   }
 }
 
-/** Track up to 2 distinct using blocks per var: `(list b0)` or `(list b0 b1)` or `'many`. */
+/** True when integer block id `b` appears in list `xs`. */
+// local
+function xaAirR1MemI64P(b: bigint, xs: unknown): unknown {
+  if ((xs === null)) {
+    return null;
+  } else if ((head(xs) === b)) {
+    return true;
+  } else {
+    return xaAirR1MemI64P(b, tail(xs));
+  }
+}
+
+/** Track up to 4 distinct using blocks per var (capped at `'many` beyond 4). */
 // local
 function xaAirR1MarkUse(v: unknown, b: bigint, um: unknown): unknown {
   const cur = (um.get(v) ?? null);
   if ((cur === null)) {
     return mapPut(um, v, [b]);
-  } else if (al_eq(cur, sym("many"))) {
+  } else if ((al_eq(cur, sym("many")) || al_truthy(xaAirR1MemI64P(b, cur)))) {
     return um;
-  } else if (al_equal(head(cur), b)) {
-    return um;
-  } else if ((tail(cur) === null)) {
-    return mapPut(um, v, [head(cur), b]);
-  } else if (al_equal(head(tail(cur)), b)) {
-    return um;
+  } else if ((xaListLen(cur) < 4n)) {
+    return mapPut(um, v, cons(b, cur));
   } else {
     return mapPut(um, v, sym("many"));
   }
@@ -2840,6 +2848,62 @@ function xaAirR1PushPinned(v: readonly unknown[], i: bigint, n: bigint, acc: unk
   }
 }
 
+/** True when any instruction in `v[i..n)` references `dn` inside its relational `facts` S-expression. */
+// local
+function xaAirR1InstsFactsUsesP(v: readonly unknown[], i: bigint, n: bigint, dn: unknown): unknown {
+  if ((i >= n)) {
+    return null;
+  } else if (al_truthy(xaAirR1SexpHasVarWl(xaAirInstFacts(al_vec_ref(v, i)), dn))) {
+    return true;
+  } else {
+    return xaAirR1InstsFactsUsesP(v, al_wrap((i + 1n)), n, dn);
+  }
+}
+
+/** True when every target block in `ts` is a distinct cold block clean of prior sinks/substs, pinned uses, and fact refs. */
+// local
+function xaAirR1ColdTgtsOkP(ts: unknown, b: bigint, blocks: readonly unknown[], coldM: unknown, sunkFrom: unknown, sinkM: unknown, csubM: unknown, dn: unknown): unknown {
+  if ((ts === null)) {
+    return true;
+  } else {
+    const t0 = head(ts);
+    const ti = xaAirBlkInsts(al_vec_ref(blocks, t0));
+    if (((!(t0 === b)) &&
+      coldM.has(t0) &&
+      (!sunkFrom.has(t0)) &&
+      (!sinkM.has(t0)) &&
+      (!csubM.has(t0)) &&
+      (!(al_truthy(xaAirR1BlkPinnedUsesP(blocks, t0, dn)))) &&
+      (!(al_truthy(xaAirR1InstsFactsUsesP(ti, 0n, al_len(ti), dn)))))) {
+      return xaAirR1ColdTgtsOkP(tail(ts), b, blocks, coldM, sunkFrom, sinkM, csubM, dn);
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Clone `ins` into each extra cold target block `ts` with a fresh dst name and record local `dn -> dn_k` substs. */
+// local
+function xaAirR1CloneExtra(ts: unknown, ins: unknown, dn: unknown, d0: unknown, op: unknown, vt: unknown, taken: unknown, sinkM: unknown, csubM: unknown): unknown {
+  if ((ts === null)) {
+    return [taken, sinkM, csubM];
+  } else {
+    const tk = head(ts);
+    const dnk = xaAirOptLoopFreshBlk(("_r1c_" + dn + "_"), "", tk, vt, taken);
+    const insk = xaAirMkInst(
+      [[dnk, xaAirVParamType(d0)]],
+      op,
+      xaAirInstArgs(ins),
+      xaAirInstFacts(ins),
+      xaAirInstSrc(ins),
+      xaAirInstAttrs(ins)
+    );
+    const sm1 = mapPut(sinkM, tk, cons(insk, (sinkM.get(tk) ?? null)));
+    const cs1 = mapPut(csubM, tk, mapPut((csubM.has(tk) ? (csubM.get(tk) ?? null) : new Map()), dn, [sym("var"), dnk]));
+    return xaAirR1CloneExtra(tail(ts), ins, dn, d0, op, vt, mapPut(taken, dnk, true), sm1, cs1);
+  }
+}
+
 // local
 function xaAirR1SinkScanBlk(blocks: readonly unknown[], insts: readonly unknown[], i: bigint, b: bigint, coldM: unknown, um: unknown, vt: unknown, taken: unknown, sinkM: unknown, csubM: unknown, sunkFrom: unknown, kept: unknown, chg: unknown): unknown {
   if ((i < 0n)) {
@@ -2873,35 +2937,12 @@ function xaAirR1SinkScanBlk(blocks: readonly unknown[], insts: readonly unknown[
       return xaAirR1SinkScanBlk(blocks, insts, al_wrap((i - 1n)), b, coldM, um, vt, taken, mapPut(sinkM, t0, cons(ins, (sinkM.get(t0) ?? null))), csubM, sunkFrom, kept, true);
     } else if ((al_truthy(can) &&
       pairp(tail(tgts)) &&
-      (tail(tail(tgts)) === null) &&
-      (!(head(tgts) === b)) &&
-      (!(head(tail(tgts)) === b)) &&
-      coldM.has(head(tgts)) &&
-      coldM.has(head(tail(tgts))) &&
-      (!sunkFrom.has(head(tgts))) &&
-      (!sunkFrom.has(head(tail(tgts)))) &&
-      (!sinkM.has(head(tgts))) &&
-      (!sinkM.has(head(tail(tgts)))) &&
-      (!csubM.has(head(tgts))) &&
-      (!csubM.has(head(tail(tgts)))) &&
-      (!(al_truthy(xaAirR1BlkPinnedUsesP(blocks, head(tgts), dn)))) &&
-      (!(al_truthy(xaAirR1BlkPinnedUsesP(blocks, head(tail(tgts)), dn)))))) {
+      ((tail(tail(tgts)) === null) || al_equal(op, "l.fix.word")) &&
+      al_truthy(xaAirR1ColdTgtsOkP(tgts, b, blocks, coldM, sunkFrom, sinkM, csubM, dn)))) {
       const t0 = head(tgts);
-      const t1 = head(tail(tgts));
-      const dn2 = xaAirOptLoopFreshBlk(("_r1c_" + dn + "_"), "", t1, vt, taken);
-      const d0 = head(ds);
-      const ins2 = xaAirMkInst(
-        [[dn2, xaAirVParamType(d0)]],
-        op,
-        xaAirInstArgs(ins),
-        xaAirInstFacts(ins),
-        xaAirInstSrc(ins),
-        xaAirInstAttrs(ins)
-      );
       const sm1 = mapPut(sinkM, t0, cons(ins, (sinkM.get(t0) ?? null)));
-      const sm2 = mapPut(sm1, t1, cons(ins2, (sm1.get(t1) ?? null)));
-      const cs1 = mapPut(csubM, t1, mapPut((csubM.has(t1) ? (csubM.get(t1) ?? null) : new Map()), dn, [sym("var"), dn2]));
-      return xaAirR1SinkScanBlk(blocks, insts, al_wrap((i - 1n)), b, coldM, um, vt, mapPut(taken, dn2, true), sm2, cs1, sunkFrom, kept, true);
+      const cr = xaAirR1CloneExtra(tail(tgts), ins, dn, head(ds), op, vt, taken, sm1, csubM);
+      return xaAirR1SinkScanBlk(blocks, insts, al_wrap((i - 1n)), b, coldM, um, vt, nth(0n, cr), nth(1n, cr), nth(2n, cr), sunkFrom, kept, true);
     } else {
       return xaAirR1SinkScanBlk(blocks, insts, al_wrap((i - 1n)), b, coldM, um, vt, taken, sinkM, csubM, sunkFrom, cons(ins, kept), chg);
     }
@@ -3024,7 +3065,7 @@ export function xaAirR1SinkApply(blocks: readonly unknown[], b: bigint, nb: bigi
   }
 }
 
-/** Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 cold blocks (3 rounds for chains). */
+/** Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 (up to 4 for l.fix.word) cold blocks. */
 // local
 function xaAirOptR1SinkOnce(fn: unknown): unknown {
   const blocks = xaAirFnBlocks(fn);

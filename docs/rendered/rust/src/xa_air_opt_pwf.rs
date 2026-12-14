@@ -1817,7 +1817,7 @@ pub fn xa_air_pwf_run(fn_: Val, blocks: Val, nb: Val, ro_fns: Val) -> Val {
     let defs0 = xa_air_pwf_defs(blocks, 0, nb, None, 0, HashMap::new());
     let uses0 = xa_air_pwf_uses(blocks, 0, nb, HashMap::new());
     let sites0 = xa_air_pwf_sites(blocks, 0, nb, preds0, defs0, uses0, blkidx0, None);
-    let fn_c = if (xa_list_len(sites0) >= 3) {
+    let fn_c = if (xa_list_len(sites0) >= 2) {
         xa_air_pwf_fuse_chains(fn_, blocks, nb, blkidx0, preds0, tail(cfg0), uses0, sites0)
     } else {
         fn_

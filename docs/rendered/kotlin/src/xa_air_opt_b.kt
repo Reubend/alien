@@ -2504,7 +2504,10 @@ fun xaAirOptLDpInsts(insts: List<Any?>, i: Long, n: Long, st: Any?, gsubst: Any?
         val ptrM0a = if (!(hasPtr != null) || keepPtr != null) ptrM else xaAirOptDpKeepPtrInv2(ptrM)
         val refSrc = run {
             when {
-                (one != null && op == "h.refine" && pairp(args) && xaAirVOpTag(args.first) == "var") -> {
+                (one != null &&
+                    (op == "h.refine" || op == "l.copy") &&
+                    pairp(args) &&
+                    xaAirVOpTag(args.first) == "var") -> {
                     xaAirVOpArg1(args.first)
                 }
                 (one != null &&
@@ -2525,19 +2528,7 @@ fun xaAirOptLDpInsts(insts: List<Any?>, i: Long, n: Long, st: Any?, gsubst: Any?
                 }
             }
         }
-        val ptrM0 = run {
-            if (refSrc == null) {
-                ptrM0a
-            } else {
-                val p0 = (ptrM0a + ("ref:" + d0 to xaAirOptDpRefGet(refSrc, ptrM0a)))
-                val lb = if (op == "h.refine") ptrM0a["lbv:" + refSrc] else null
-                if (lb == null) {
-                    p0
-                } else {
-                    (p0 + ("lbv:" + d0 to lb))
-                }
-            }
-        }
+        val ptrM0 = xaAirOptDpBindRefInst(d0, op, args, refSrc, ptrM0a, valtbl)
         val addM0 = if (!(hasAdd != null) || keepAdd != null) addM else xaAirOptDpKeepVl(addM)
         val srng1 = if (one != null && dty == "i64") xaAirOptLDpSrngInst(d0, op, args, valtbl, srng) else srng
         val dpEx = if (one != null && dty == "i64") xaAirOptDpTrackI64(d0, op, args, valtbl, ptrM0, srng1) else null
@@ -3208,7 +3199,7 @@ fun xaAirOptLDpRpo(rpo: Any?, cfg: Any?, inM: Any?, exitM: Any?, pureM: Any?, gs
                     val bps = xaAirBlkParams(blk)
                     val ps = if (bps == null) null else cfg[3][b]
                     val pc = if (ps == null) null else cfg[2][b]
-                    val pm1 = if (pairp(bps) && pairp(ps) && pc != null && pc == xaListLen(ps)) xaAirOptDpJoinRefs(bps, 0L, ps, xaAirBlkName(blk), blocks, exitM, stP[4], stP[5]) else stP[4]
+                    val pm1 = if (pairp(bps) && pairp(ps) && pc != null && pc == xaListLen(ps)) xaAirOptDpJoinRefs(bps, 0L, ps, xaAirBlkName(blk), blocks, exitM, stP[4], stP[5], valtbl) else stP[4]
                     if (pm1 == stP[4]) {
                         stP
                     } else {

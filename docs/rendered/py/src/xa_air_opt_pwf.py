@@ -1638,7 +1638,7 @@ def xa_air_pwf_run(fn, blocks, nb, ro_fns):
     sites0 = xa_air_pwf_sites(blocks, 0, nb, preds0, defs0, uses0, blkidx0, None)
     fn_c = (
         xa_air_pwf_fuse_chains(fn, blocks, nb, blkidx0, preds0, tail(cfg0), uses0, sites0)
-        if (xa_list_len(sites0) >= 3)
+        if (xa_list_len(sites0) >= 2)
         else fn
     )
     fused = al_bool((not al_eq(fn_c, fn)))

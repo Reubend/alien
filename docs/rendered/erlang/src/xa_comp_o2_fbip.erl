@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 121 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 125 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_o2_lin_push_seq/5, xa_o2_lin_push_all_nontail/4, xa_o2_lin_push_cond/5, xa_o2_lin_push_case/5, xa_o2_lin_find_cdr_alias/4, xa_o2_lin_other_rhss/4, xa_o2_lin_let/5, xa_o2_lin_letstar/5, xa_o2_lin_self_arg_k/3, xa_o2_lin_push_other_args/6, xa_o2_lin_loop/5, xa_o2_lin_if/9, xa_o2_lin_safe_read_p/4, xa_o2_check_linear_body/6, xa_o2_lin_reads_unshadowed_p/1, xa_o2_lin_init_flags/11, xa_o2_body_mentions_spine/3, xa_o2_body_mentions_tbl_loop/2, xa_o2_fbip_body_mask_loop/3, xa_o2_fresh_spine_p/3, xa_o2_lin_merge_ext/5, xa_o2_lin_record_call/6, xa_o2_lin_scan_loop/4, xa_o2_lin_scan_defuns/3, xa_o2_lin_ops_shadowed_p/1, xa_o2_lin_collect_names/3, xa_o2_lin_finalize/4, xa_o2_fresh_vec_p/3, xa_o2_vlin_push_cond/5, xa_o2_vlin_let_bnds_ok_p/1, xa_o2_vlin_letstar_step/6, xa_o2_vlin_safe_read_push/6, xa_o2_vlin_self_arg_k/4, xa_o2_vlin_loop/6, xa_o2_check_vlin_body/7, xa_o2_vlin_init_flags/11, xa_o2_vlin_merge_ext/5, xa_o2_vlin_merge_self/7, xa_o2_vlin_record_call/7, xa_o2_vlin_scan_loop/4, xa_o2_vlin_scan_defuns/3, xa_lintbl_cons/1, xa_lintbl_vec/1, xa_lintbl_map/1, xa_lintbl_rev/1, xa_lintbl_noalloc/1, xa_lintbl_total/1, xa_lintbl_bce/1, xa_o2_fresh_map_p/3, xa_o2_mlin_push_seq/6, xa_o2_mlin_push_nontail/5, xa_o2_mlin_push_values/5, xa_o2_mlin_push_other_args/6, xa_o2_mlin_push_cond/6, xa_o2_mlin_push_case/6, xa_o2_mlin_letstar_step/7, xa_o2_mlin_safe_read_push/7, xa_o2_join_arg_walk/6, xa_o2_join_form_step/6, xa_o2_join_cond/5, xa_o2_join_case/4, xa_o2_join_let/3, xa_o2_join_bnds_ok_p/2, xa_o2_join_butlast/2, xa_o2_mlin_self_arg_k/4, xa_o2_mlin_loop/6, xa_o2_check_mlin_body/7, xa_o2_mlin_init_flags/11, xa_o2_mlin_merge_ext/5, xa_o2_mlin_merge_self/7, xa_o2_mlin_record_call/7, xa_o2_mlin_scan_loop/4, xa_o2_mlin_scan_defuns/3, xa_o2_rlin_ops_shadowed_p/1, xa_o2_rlin_other_args/4, xa_o2_rlin_rev_of_p/3, xa_o2_rlin_values_split/5, xa_o2_rlin_safe_pred_p/4, xa_o2_rlin_loop/5, xa_o2_check_rlin_body/6, xa_o2_rlin_count_sym/3, xa_o2_rlin_init_flags/10, xa_o2_rlin_push_rhss3/4, xa_o2_rlin_push_cond3/4, xa_o2_rlin_push_case3/4, xa_o2_rlin_scan_letstar/4, xa_o2_rlin_self_pass_p/3, xa_o2_rlin_self_checks/4, xa_o2_rlin_merge_self/7, xa_o2_rlin_record_call/7, xa_o2_rlin_scan_loop/4, xa_o2_rlin_scan_defuns/3, xa_o2_has_raw_struct_loop/1, xa_air_r1_uses_blks/4, xa_air_r1_pure_sink_op_p/1, xa_air_r1_no_val_args_p/2, xa_air_r1_pinned_inst_p/1, xa_air_r1_pinned_uses_var_p/4, xa_air_r1_blk_pinned_uses_p/3, xa_air_r1_prepend_list/2, xa_air_r1_prepend_vec/5, xa_air_r1_sink_apply/7, xa_air_opt_r1_sink_cold_fn/1, xa_air_opt_r1_bce_win_fn/1]).
 
@@ -3089,24 +3089,30 @@ xa_o2_has_raw_struct_loop(Stk) ->
             end
     end.
 
-%% Track up to 2 distinct using blocks per var: `(list b0)` or `(list b0 b1)` or `'many`.
+%% True when integer block id `b` appears in list `xs`.
+% local
+% -spec xa_air_r1_mem_i64_p(integer(), any()) -> any().
+xa_air_r1_mem_i64_p(B, Xs) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> nil;
+        false -> case (al_car(Xs) =:= B) of
+            true -> true;
+            false -> xa_air_r1_mem_i64_p(B, al_cdr(Xs))
+        end
+    end.
+
+%% Track up to 4 distinct using blocks per var (capped at `'many` beyond 4).
 % local
 % -spec xa_air_r1_mark_use(any(), integer(), any()) -> any().
 xa_air_r1_mark_use(V, B, Um) ->
     Cur = maps:get(V, Um, nil),
     case (Cur =:= nil orelse Cur =:= []) of
         true -> al_put(Um, V, [B]);
-        false -> case (Cur =:= many) of
+        false -> case ((Cur =:= many) orelse al_truthy(xa_air_r1_mem_i64_p(B, Cur))) of
             true -> Um;
-            false -> case (al_car(Cur) =:= B) of
-                true -> Um;
-                false -> case al_null(al_cdr(Cur)) of
-                    true -> al_put(Um, V, [al_car(Cur), B]);
-                    false -> case (al_car(al_cdr(Cur)) =:= B) of
-                        true -> Um;
-                        false -> al_put(Um, V, many)
-                    end
-                end
+            false -> case (xa_list_len(Cur) < 4) of
+                true -> al_put(Um, V, al_cons(B, Cur));
+                false -> al_put(Um, V, many)
             end
         end
     end.
@@ -3273,6 +3279,64 @@ xa_air_r1_push_pinned(V, I, N, Acc) ->
         false -> xa_air_r1_push_pinned(V, al_wrap((I + 1)), N, al_cons(al_at(V, I), Acc))
     end.
 
+%% True when any instruction in `v[i..n)` references `dn` inside its relational `facts` S-expression.
+% local
+% -spec xa_air_r1_insts_facts_uses_p(list(), integer(), integer(), any()) -> any().
+xa_air_r1_insts_facts_uses_p(V, I, N, Dn) ->
+    case (I >= N) of
+        true -> nil;
+        false ->
+            case al_truthy(xa_air_r1_sexp_has_var_wl(xa_air_inst_facts(al_at(V, I)), Dn)) of
+                true -> true;
+                false -> xa_air_r1_insts_facts_uses_p(V, al_wrap((I + 1)), N, Dn)
+            end
+    end.
+
+%% True when every target block in `ts` is a distinct cold block clean of prior sinks/substs, pinned uses, and fact refs.
+% local
+% -spec xa_air_r1_cold_tgts_ok_p(any(), integer(), list(), any(), any(), any(), any(), any()) -> any().
+xa_air_r1_cold_tgts_ok_p(Ts, B, Blocks, ColdM, SunkFrom, SinkM, CsubM, Dn) ->
+    case (Ts =:= nil orelse Ts =:= []) of
+        true -> true;
+        false ->
+            T0 = al_car(Ts),
+            Ti = xa_air_blk_insts(al_at(Blocks, T0)),
+            case ((not (T0 =:= B)) andalso
+                maps:is_key(T0, ColdM) andalso
+                (not maps:is_key(T0, SunkFrom)) andalso
+                (not maps:is_key(T0, SinkM)) andalso
+                (not maps:is_key(T0, CsubM)) andalso
+                (not al_truthy(xa_air_r1_blk_pinned_uses_p(Blocks, T0, Dn))) andalso
+                (not al_truthy(xa_air_r1_insts_facts_uses_p(Ti, 0, al_len(Ti), Dn)))) of
+                true -> xa_air_r1_cold_tgts_ok_p(al_cdr(Ts), B, Blocks, ColdM, SunkFrom, SinkM, CsubM, Dn);
+                false -> nil
+            end
+    end.
+
+%% Clone `ins` into each extra cold target block `ts` with a fresh dst name and record local `dn -> dn_k` substs.
+% local
+xa_air_r1_clone_extra(Ts, Ins, Dn, D0, Op, Vt, Taken, SinkM, CsubM) ->
+    case (Ts =:= nil orelse Ts =:= []) of
+        true -> [Taken, SinkM, CsubM];
+        false ->
+            Tk = al_car(Ts),
+            Dnk = xa_air_opt_loop_fresh_blk(("_r1c_" ++ Dn ++ "_"), "", Tk, Vt, Taken),
+            Insk = xa_air_mk_inst(
+                [[Dnk, xa_air_v_param_type(D0)]],
+                Op,
+                xa_air_inst_args(Ins),
+                xa_air_inst_facts(Ins),
+                xa_air_inst_src(Ins),
+                xa_air_inst_attrs(Ins)
+            ),
+            Sm1 = al_put(SinkM, Tk, al_cons(Insk, maps:get(Tk, SinkM, nil))),
+            Cs1 = al_put(CsubM, Tk, al_put(case maps:is_key(Tk, CsubM) of
+    true -> maps:get(Tk, CsubM, nil);
+    false -> #{}
+end, Dn, [var, Dnk])),
+            xa_air_r1_clone_extra(al_cdr(Ts), Ins, Dn, D0, Op, Vt, al_put(Taken, Dnk, true), Sm1, Cs1)
+    end.
+
 % local
 % -spec xa_air_r1_sink_scan_blk(list(), list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
 xa_air_r1_sink_scan_blk(Blocks, Insts, I, B, ColdM, Um, Vt, Taken, SinkM, CsubM, SunkFrom, Kept, Chg) ->
@@ -3331,37 +3395,11 @@ xa_air_r1_sink_scan_blk(Blocks, Insts, I, B, ColdM, Um, Vt, Taken, SinkM, CsubM,
                 );
                 false -> case (al_truthy(Can) andalso
                     al_pairp(al_cdr(Tgts)) andalso
-                    al_null(al_cdr(al_cdr(Tgts))) andalso
-                    (not (al_car(Tgts) =:= B)) andalso
-                    (not (al_car(al_cdr(Tgts)) =:= B)) andalso
-                    maps:is_key(al_car(Tgts), ColdM) andalso
-                    maps:is_key(al_car(al_cdr(Tgts)), ColdM) andalso
-                    (not maps:is_key(al_car(Tgts), SunkFrom)) andalso
-                    (not maps:is_key(al_car(al_cdr(Tgts)), SunkFrom)) andalso
-                    (not maps:is_key(al_car(Tgts), SinkM)) andalso
-                    (not maps:is_key(al_car(al_cdr(Tgts)), SinkM)) andalso
-                    (not maps:is_key(al_car(Tgts), CsubM)) andalso
-                    (not maps:is_key(al_car(al_cdr(Tgts)), CsubM)) andalso
-                    (not al_truthy(xa_air_r1_blk_pinned_uses_p(Blocks, al_car(Tgts), Dn))) andalso
-                    (not al_truthy(xa_air_r1_blk_pinned_uses_p(Blocks, al_car(al_cdr(Tgts)), Dn)))) of
+                    (al_null(al_cdr(al_cdr(Tgts))) orelse (Op =:= "l.fix.word")) andalso
+                    al_truthy(xa_air_r1_cold_tgts_ok_p(Tgts, B, Blocks, ColdM, SunkFrom, SinkM, CsubM, Dn))) of
                     true -> T0_1 = al_car(Tgts),
-                    T1 = al_car(al_cdr(Tgts)),
-                    Dn2 = xa_air_opt_loop_fresh_blk(("_r1c_" ++ Dn ++ "_"), "", T1, Vt, Taken),
-                    D0 = al_car(Ds),
-                    Ins2 = xa_air_mk_inst(
-                        [[Dn2, xa_air_v_param_type(D0)]],
-                        Op,
-                        xa_air_inst_args(Ins),
-                        xa_air_inst_facts(Ins),
-                        xa_air_inst_src(Ins),
-                        xa_air_inst_attrs(Ins)
-                    ),
                     Sm1 = al_put(SinkM, T0_1, al_cons(Ins, maps:get(T0_1, SinkM, nil))),
-                    Sm2 = al_put(Sm1, T1, al_cons(Ins2, maps:get(T1, Sm1, nil))),
-                    Cs1 = al_put(CsubM, T1, al_put(case maps:is_key(T1, CsubM) of
-    true -> maps:get(T1, CsubM, nil);
-    false -> #{}
-end, Dn, [var, Dn2])),
+                    Cr = xa_air_r1_clone_extra(al_cdr(Tgts), Ins, Dn, al_car(Ds), Op, Vt, Taken, Sm1, CsubM),
                     xa_air_r1_sink_scan_blk(
                         Blocks,
                         Insts,
@@ -3370,9 +3408,9 @@ end, Dn, [var, Dn2])),
                         ColdM,
                         Um,
                         Vt,
-                        al_put(Taken, Dn2, true),
-                        Sm2,
-                        Cs1,
+                        al_nth(0, Cr),
+                        al_nth(1, Cr),
+                        al_nth(2, Cr),
                         SunkFrom,
                         Kept,
                         true
@@ -3556,7 +3594,7 @@ xa_air_r1_sink_apply(Blocks, B, Nb, Edits, SinkM, CsubM, Acc) ->
             xa_air_r1_sink_apply(Blocks, al_wrap((B + 1)), Nb, Edits, SinkM, CsubM, al_cons(B1, Acc))
     end.
 
-%% Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 cold blocks (3 rounds for chains).
+%% Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 (up to 4 for l.fix.word) cold blocks.
 % local
 xa_air_opt_r1_sink_once(Fn) ->
     Blocks = xa_air_fn_blocks(Fn),

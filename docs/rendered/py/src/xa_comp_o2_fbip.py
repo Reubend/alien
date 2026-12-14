@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 121 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 125 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2268,20 +2268,26 @@ def xa_o2_has_raw_struct_loop(stk):
         else:
             return xa_o2_has_raw_struct_loop(rem)
 
-# Track up to 2 distinct using blocks per var: `(list b0)` or `(list b0 b1)` or `'many`.
+# True when integer block id `b` appears in list `xs`.
+# local
+def xa_air_r1_mem_i64_p(b: int, xs):
+    if (xs is None):
+        return None
+    elif al_num_eq(head(xs), b):
+        return True
+    else:
+        return xa_air_r1_mem_i64_p(b, tail(xs))
+
+# Track up to 4 distinct using blocks per var (capped at `'many` beyond 4).
 # local
 def xa_air_r1_mark_use(v, b: int, um):
     cur = um.get(v)
     if (cur is None):
         return map_put(um, v, [b])
-    elif al_eq(cur, sym("many")):
+    elif (al_eq(cur, sym("many")) or al_truthy(xa_air_r1_mem_i64_p(b, cur))):
         return um
-    elif al_equal(head(cur), b):
-        return um
-    elif (tail(cur) is None):
-        return map_put(um, v, [head(cur), b])
-    elif al_equal(head(tail(cur)), b):
-        return um
+    elif (xa_list_len(cur) < 4):
+        return map_put(um, v, cons(b, cur))
     else:
         return map_put(um, v, sym("many"))
 
@@ -2424,6 +2430,55 @@ def xa_air_r1_push_pinned(v: list[Any], i: int, n: int, acc):
     else:
         return xa_air_r1_push_pinned(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), acc))
 
+# True when any instruction in `v[i..n)` references `dn` inside its relational `facts` S-expression.
+# local
+def xa_air_r1_insts_facts_uses_p(v: list[Any], i: int, n: int, dn):
+    if (i >= n):
+        return None
+    elif al_truthy(xa_air_r1_sexp_has_var_wl(xa_air_inst_facts(al_vec_ref(v, i)), dn)):
+        return True
+    else:
+        return xa_air_r1_insts_facts_uses_p(v, al_wrap((i + 1)), n, dn)
+
+# True when every target block in `ts` is a distinct cold block clean of prior sinks/substs, pinned uses, and fact refs.
+# local
+def xa_air_r1_cold_tgts_ok_p(ts, b: int, blocks: list[Any], cold_m, sunk_from, sink_m, csub_m, dn):
+    if (ts is None):
+        return True
+    else:
+        t0 = head(ts)
+        ti = xa_air_blk_insts(al_vec_ref(blocks, t0))
+        if ((not al_num_eq(t0, b)) and
+            (t0 in cold_m) and
+            (not (t0 in sunk_from)) and
+            (not (t0 in sink_m)) and
+            (not (t0 in csub_m)) and
+            (not al_truthy(xa_air_r1_blk_pinned_uses_p(blocks, t0, dn))) and
+            (not al_truthy(xa_air_r1_insts_facts_uses_p(ti, 0, al_len(ti), dn)))):
+            return xa_air_r1_cold_tgts_ok_p(tail(ts), b, blocks, cold_m, sunk_from, sink_m, csub_m, dn)
+        else:
+            return None
+
+# Clone `ins` into each extra cold target block `ts` with a fresh dst name and record local `dn -> dn_k` substs.
+# local
+def xa_air_r1_clone_extra(ts, ins, dn, d0, op, vt, taken, sink_m, csub_m):
+    if (ts is None):
+        return [taken, sink_m, csub_m]
+    else:
+        tk = head(ts)
+        dnk = xa_air_opt_loop_fresh_blk(("_r1c_" + dn + "_"), "", tk, vt, taken)
+        insk = xa_air_mk_inst(
+            [[dnk, xa_air_v_param_type(d0)]],
+            op,
+            xa_air_inst_args(ins),
+            xa_air_inst_facts(ins),
+            xa_air_inst_src(ins),
+            xa_air_inst_attrs(ins)
+        )
+        sm1 = map_put(sink_m, tk, cons(insk, sink_m.get(tk)))
+        cs1 = map_put(csub_m, tk, map_put((csub_m.get(tk) if (tk in csub_m) else {}), dn, [sym("var"), dnk]))
+        return xa_air_r1_clone_extra(tail(ts), ins, dn, d0, op, vt, map_put(taken, dnk, True), sm1, cs1)
+
 # local
 def xa_air_r1_sink_scan_blk(blocks: list[Any], insts: list[Any], i: int, b: int, cold_m, um, vt, taken, sink_m, csub_m, sunk_from, kept, chg):
     if (i < 0):
@@ -2461,35 +2516,12 @@ def xa_air_r1_sink_scan_blk(blocks: list[Any], insts: list[Any], i: int, b: int,
             return xa_air_r1_sink_scan_blk(blocks, insts, al_wrap((i - 1)), b, cold_m, um, vt, taken, map_put(sink_m, t0, cons(ins, sink_m.get(t0))), csub_m, sunk_from, kept, True)
         elif (al_truthy(can) and
             pairp(tail(tgts)) and
-            (tail(tail(tgts)) is None) and
-            (not al_num_eq(head(tgts), b)) and
-            (not al_num_eq(head(tail(tgts)), b)) and
-            (head(tgts) in cold_m) and
-            (head(tail(tgts)) in cold_m) and
-            (not (head(tgts) in sunk_from)) and
-            (not (head(tail(tgts)) in sunk_from)) and
-            (not (head(tgts) in sink_m)) and
-            (not (head(tail(tgts)) in sink_m)) and
-            (not (head(tgts) in csub_m)) and
-            (not (head(tail(tgts)) in csub_m)) and
-            (not al_truthy(xa_air_r1_blk_pinned_uses_p(blocks, head(tgts), dn))) and
-            (not al_truthy(xa_air_r1_blk_pinned_uses_p(blocks, head(tail(tgts)), dn)))):
+            ((tail(tail(tgts)) is None) or al_equal(op, "l.fix.word")) and
+            al_truthy(xa_air_r1_cold_tgts_ok_p(tgts, b, blocks, cold_m, sunk_from, sink_m, csub_m, dn))):
             t0 = head(tgts)
-            t1 = head(tail(tgts))
-            dn2 = xa_air_opt_loop_fresh_blk(("_r1c_" + dn + "_"), "", t1, vt, taken)
-            d0 = head(ds)
-            ins2 = xa_air_mk_inst(
-                [[dn2, xa_air_v_param_type(d0)]],
-                op,
-                xa_air_inst_args(ins),
-                xa_air_inst_facts(ins),
-                xa_air_inst_src(ins),
-                xa_air_inst_attrs(ins)
-            )
             sm1 = map_put(sink_m, t0, cons(ins, sink_m.get(t0)))
-            sm2 = map_put(sm1, t1, cons(ins2, sm1.get(t1)))
-            cs1 = map_put(csub_m, t1, map_put((csub_m.get(t1) if (t1 in csub_m) else {}), dn, [sym("var"), dn2]))
-            return xa_air_r1_sink_scan_blk(blocks, insts, al_wrap((i - 1)), b, cold_m, um, vt, map_put(taken, dn2, True), sm2, cs1, sunk_from, kept, True)
+            cr = xa_air_r1_clone_extra(tail(tgts), ins, dn, head(ds), op, vt, taken, sm1, csub_m)
+            return xa_air_r1_sink_scan_blk(blocks, insts, al_wrap((i - 1)), b, cold_m, um, vt, nth(0, cr), nth(1, cr), nth(2, cr), sunk_from, kept, True)
         else:
             return xa_air_r1_sink_scan_blk(blocks, insts, al_wrap((i - 1)), b, cold_m, um, vt, taken, sink_m, csub_m, sunk_from, cons(ins, kept), chg)
 
@@ -2596,7 +2628,7 @@ def xa_air_r1_sink_apply(blocks: list[Any], b: int, nb: int, edits, sink_m, csub
         )
         return xa_air_r1_sink_apply(blocks, al_wrap((b + 1)), nb, edits, sink_m, csub_m, cons(b1, acc))
 
-# Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 cold blocks (3 rounds for chains).
+# Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 (up to 4 for l.fix.word) cold blocks.
 # local
 def xa_air_opt_r1_sink_once(fn):
     blocks = xa_air_fn_blocks(fn)

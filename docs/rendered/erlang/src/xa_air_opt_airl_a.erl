@@ -4318,7 +4318,8 @@ xa_air_pwf_ptw_mark_cs(Cs, Nm, Twm, Acc) ->
             )
     end.
 
-%% Keep only twins participating in a multi-callee/recursive twin call edge (drops standalone single-fn self-loops).
+%% Keep twins participating in a multi-callee/recursive twin call edge, plus standalone loop twins with >= 2 writable
+%% params (`ptw_tg_1`) or large bodies (>= 60 blocks) where a separate `nogc` twin avoids RA GC-root pollution.
 % local
 xa_air_pwf_ptw_chained(Fns, Twm, Acc) ->
     case (Fns =:= nil orelse Fns =:= []) of
@@ -4326,11 +4327,30 @@ xa_air_pwf_ptw_chained(Fns, Twm, Acc) ->
         false ->
             Fn = al_car(Fns),
             Nm = xa_air_fn_name(Fn),
+            Bs = xa_air_fn_blocks(Fn),
+            Nb = al_len(Bs),
             case (not maps:is_key(Nm, Twm)) of
-                true -> xa_air_pwf_ptw_chained(al_cdr(Fns), Twm, Acc);
+                true ->
+                    Twn = (Nm ++ "__pwf"),
+                    KeepSt = case maps:is_key(Twn, Twm) of
+                        true ->
+                            case al_truthy(xa_air_ptw_has_loop_p(Bs, 0, Nb)) of
+                                true ->
+                                    (maps:is_key("ptw_tg_1", xa_air_fn_blkidx(Fn)) orelse (Nb >= 60));
+                                false -> nil
+                            end;
+                        false -> nil
+                    end,
+                    xa_air_pwf_ptw_chained(
+                        al_cdr(Fns),
+                        Twm,
+                        case al_truthy(KeepSt) of
+                            true -> al_put(Acc, Twn, true);
+                            false -> Acc
+                        end
+                    );
                 false ->
-                    Bs = xa_air_fn_blocks(Fn),
-                    Sr = xa_air_pwf_ptw_scan_blks(Bs, 0, al_len(Bs), nil, nil),
+                    Sr = xa_air_pwf_ptw_scan_blks(Bs, 0, Nb, nil, nil),
                     xa_air_pwf_ptw_chained(al_cdr(Fns), Twm, xa_air_pwf_ptw_mark_cs(al_cdr(Sr), Nm, Twm, Acc))
             end
     end.

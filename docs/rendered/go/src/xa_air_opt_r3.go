@@ -3453,20 +3453,32 @@ func xaAirR3lpPropCis(iv []any, i int64, n int64, lpM any, lmap any, chg any) an
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
 		ds := xaAirInstDsts(ins)
-		dnm := func() any {
-			if ((alEqual(op, "call") || alEqual(op, "call.u")) &&
-				pairp(ds) &&
-				(alTail(ds) == nil) &&
+		one := (pairp(ds) && (alTail(ds) == nil))
+		srcVn := func() any {
+			if (!alTruthy(one)) {
+				return nil
+			} else if ((alEqual(op, "call") || alEqual(op, "call.u")) &&
 				(xaListLen(as) >= 2) &&
 				alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym")) &&
 				alHas(lpM, alStr(xaAirVOpArg1(alHead(as)))) &&
 				alEq(xaAirVOpTag(nth(1, as)), alSym("var"))) {
-				return xaAirVParamName(alHead(ds))
+				return xaAirVOpArg1(nth(1, as))
+			} else if (alEqual(op, "call.rt") &&
+				(xaListLen(as) >= 2) &&
+				alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym")) &&
+				alTruthy(xaAirOptDpLenPresRtP(alStr(xaAirVOpArg1(alHead(as))))) &&
+				alEq(xaAirVOpTag(nth(1, as)), alSym("var"))) {
+				return xaAirVOpArg1(nth(1, as))
+			} else if ((alEqual(op, "h.refine") || alEqual(op, "l.copy")) &&
+				pairp(as) &&
+				alEq(xaAirVOpTag(alHead(as)), alSym("var"))) {
+				return xaAirVOpArg1(alHead(as))
 			} else {
 				return nil
 			}
 		}()
-		lf := func() any { if ((!(dnm == nil)) && (!(alHas(lmap, dnm)))) { return alGet(lmap, xaAirVOpArg1(nth(1, as))) }; return nil }()
+		dnm := func() any { if (srcVn == nil) { return nil }; return xaAirVParamName(alHead(ds)) }()
+		lf := func() any { if ((!(dnm == nil)) && (!(alHas(lmap, dnm)))) { return alGet(lmap, srcVn) }; return nil }()
 		if (lf == nil) {
 			return xaAirR3lpPropCis(iv, alWrap((i + 1)), n, lpM, lmap, chg)
 		} else {
@@ -3636,7 +3648,7 @@ func xaAirR3lpRwFn(fn any, lpM any) any {
 			return fn
 		} else {
 			pm := xaAirR3lpScanBlks(blks, 0, nb, xaAirFnBlkidx(fn), map[any]any{})
-			l1 := xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 8)
+			l1 := xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 32)
 			r := xaAirR3lpRwBlks(blks, 0, nb, l1, nil, nil)
 			if alTruthy(alTail(r)) {
 				return xaAirOptLFnPostRo(xaAirOptLFnCore(xaAirOptRebuildFn(fn, alHead(r))), nil)

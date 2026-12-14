@@ -1526,8 +1526,8 @@
 (def xa-air-opt-kb-align-hi (hi step)
   (if (or (null hi) (< hi 0) (fx<= step 1)) hi (- hi (mod hi step))))
 ;; Fast-path dom-prop hook: folds fact-free `(l.load (type i64) vec 3)` -> `(imm . K)` for `(len-is K)` vectors,
-;; CSEs immutable fixed-length vector length loads via `"vl:"`, and CSEs pure `(l.val.bits fix_v)` within call-free
-;; regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
+;; CSEs immutable fixed-length vector length loads via `"vl:"`, scaled length shifts `(l.shl lv 3)` via `"s3:"`, and
+;; pure `(l.val.bits fix_v)` within call-free regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
 (def xa-air-opt-dp-fast-sub (one op dty args facts attrs valtbl ptr-m add-m0)
   (cond
     ((not (and one (equal dty "i64") (null facts) (null attrs))) nil)
@@ -1538,16 +1538,23 @@
      (let* ((vn (xa-air-v-op-arg1 (nth 1 args)))
             (rv (let ((r (if (fx> (map-len ptr-m) 0) (get ptr-m (cat "ref:" vn)) nil))) (if (null r) vn r)))
             (fs (xa-air-v-val-facts vn valtbl))
-            (vk (xa-air-dp-vec-kind-p fs))
-            (k (if vk (xa-air-dp-len-is-fact fs) nil)))
+            (rfs (if (equal rv vn) fs (xa-air-v-val-facts rv valtbl)))
+            (k0 (if (xa-air-dp-vec-kind-p fs) (xa-air-dp-len-is-fact fs) nil))
+            (k (if (not (null k0)) k0 (if (xa-air-dp-vec-kind-p rfs) (xa-air-dp-len-is-fact rfs) nil))))
        (cond
          ((not (null k)) (cons 'imm k))
-         ((or (xa-air-dp-packed-vec-kind-p fs)
+         ((or (xa-air-dp-packed-vec-kind-p fs) (xa-air-dp-packed-vec-kind-p rfs)
               (and (fx> (map-len ptr-m) 0)
-                   (or (has ptr-m (cat "s104:" vn)) (has ptr-m (cat "s104:" rv)))))
+                   (or (has ptr-m (cat "pv:" vn)) (has ptr-m (cat "pv:" rv))
+                       (has ptr-m (cat "s104:" vn)) (has ptr-m (cat "s104:" rv)))))
           (let* ((ck (cat "vl:" rv)) (hit (get add-m0 ck)))
             (if (null hit) (cons 'rec ck) (cons 'hit hit))))
          (t nil))))
+    ((and (equal op "l.shl") (pairp args) (pairp (cdr args)) (eq (xa-air-v-op-tag (car args)) 'var)
+          (equal (nth 1 args) '(imm-i 3)) (fx> (map-len ptr-m) 0)
+          (has ptr-m (cat "lv:" (xa-air-v-op-arg1 (car args)))))
+     (let* ((k (cat "s3:" (xa-air-v-op-arg1 (car args)))) (hit (get add-m0 k)))
+       (if (null hit) (cons 'rec k) (cons 'hit hit))))
     ((and (equal op "l.val.bits") (pairp args) (eq (xa-air-v-op-tag (car args)) 'var))
      (let* ((vn (xa-air-v-op-arg1 (car args)))
             (fs (xa-air-v-val-facts vn valtbl)))
@@ -1896,14 +1903,10 @@
 (def- xa-air-ipa-lr-make-rt-p (rtn)
   (or (equal rtn "rt_b_vec_make") (equal rtn "rt_b_i64_vec_make") (equal rtn "rt_b_i32_vec_make")
       (equal rtn "rt_b_f64_vec_make") (equal rtn "rt_b_f32_vec_make") (equal rtn "rt_b_u8_vec_make")))
-;; True when `rtn` is a runtime vector element setter preserving arg0's exact length.
+;; True when `rtn` is a runtime vector element setter/mutator preserving arg0's exact length.
 (def- xa-air-ipa-lr-set-rt-p (rtn)
   (or (equal rtn "rt_b_vec_set") (equal rtn "rt_fbip_vec_set")
-      (equal rtn "rt_b_i64_vec_set") (equal rtn "rt_fbip_i64_vec_set")
-      (equal rtn "rt_b_i32_vec_set") (equal rtn "rt_fbip_i32_vec_set")
-      (equal rtn "rt_b_f64_vec_set") (equal rtn "rt_fbip_f64_vec_set")
-      (equal rtn "rt_b_f32_vec_set") (equal rtn "rt_fbip_f32_vec_set")
-      (equal rtn "rt_b_u8_vec_set") (equal rtn "rt_fbip_u8_vec_set")))
+      (xa-air-opt-dp-len-pres-rt-p rtn)))
 ;; Meet two exact-length lattice values (`'top`, `(len . K)`, `'bot`).
 (def- xa-air-ipa-lr-len-meet (a b)
   (cond

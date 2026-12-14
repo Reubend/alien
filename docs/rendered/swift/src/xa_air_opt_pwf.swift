@@ -1690,7 +1690,7 @@ func xaAirPwfRun(_ fn: Any?, _ blocks: Any?, _ nb: Any?, _ roFns: Any?) -> Any? 
     let defs0 = xaAirPwfDefs(blocks, 0, nb, nil, 0, [:])
     let uses0 = xaAirPwfUses(blocks, 0, nb, [:])
     let sites0 = xaAirPwfSites(blocks, 0, nb, preds0, defs0, uses0, blkidx0, nil)
-    let fnC = (xaListLen(sites0) >= 3 ? xaAirPwfFuseChains(fn, blocks, nb, blkidx0, preds0, cfg0.1, uses0, sites0) : fn)
+    let fnC = (xaListLen(sites0) >= 2 ? xaAirPwfFuseChains(fn, blocks, nb, blkidx0, preds0, cfg0.1, uses0, sites0) : fn)
     let fused = !(fnC == fn)
     let fn_2 = fnC
     let blocks_2 = (fused != nil ? xaAirFnBlocks(fn_2) : blocks)

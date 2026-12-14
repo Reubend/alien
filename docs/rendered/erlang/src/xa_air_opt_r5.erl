@@ -6456,7 +6456,7 @@ xa_air_r6m_prop_kind_fn(Fn, LpM) ->
                 true -> Fn;
                 false ->
                     Pm = xa_air_r3lp_scan_blks(Blks, 0, Nb, xa_air_fn_blkidx(Fn), #{}),
-                    K1 = xa_air_r3lp_fix(Blks, Nb, LpM, Pm, maps:keys(Pm), K0, 8),
+                    K1 = xa_air_r3lp_fix(Blks, Nb, LpM, Pm, maps:keys(Pm), K0, 32),
                     R = xa_air_r6m_rw_blks(Blks, 0, Nb, K1, nil, nil),
                     case al_truthy(al_cdr(R)) of
                         true -> xa_air_r6m_sync_fn(Fn, al_car(R));
@@ -6478,7 +6478,7 @@ xa_air_r6m_prop_len_fn(Fn, LpM) ->
                 true -> Fn;
                 false ->
                     Pm = xa_air_r3lp_scan_blks(Blks, 0, Nb, xa_air_fn_blkidx(Fn0), #{}),
-                    L1 = xa_air_r3lp_fix(Blks, Nb, LpM, Pm, maps:keys(Pm), L0, 8),
+                    L1 = xa_air_r3lp_fix(Blks, Nb, LpM, Pm, maps:keys(Pm), L0, 32),
                     case (not al_truthy(xa_air_r3lp_fn_hdr_safe_p_ex(Fn0, Blks, Nb, LpM, L1))) of
                         true -> Fn;
                         false ->

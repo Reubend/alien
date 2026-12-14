@@ -4661,7 +4661,7 @@ def xa_air_r6m_prop_kind_fn(fn, lp_m):
             return fn
         else:
             pm = xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn), {})
-            k1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), k0, 8)
+            k1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), k0, 32)
             r = xa_air_r6m_rw_blks(blks, 0, nb, k1, None, None)
             if al_truthy(tail(r)):
                 return xa_air_r6m_sync_fn(fn, head(r))
@@ -4681,7 +4681,7 @@ def xa_air_r6m_prop_len_fn(fn, lp_m):
             return fn
         else:
             pm = xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn0), {})
-            l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), l0, 8)
+            l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), l0, 32)
             if (not al_truthy(xa_air_r3lp_fn_hdr_safe_p_ex(fn0, blks, nb, lp_m, l1))):
                 return fn
             else:

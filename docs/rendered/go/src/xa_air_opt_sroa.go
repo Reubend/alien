@@ -5489,6 +5489,8 @@ func xaAirOptDpPtrInvKeyP(k any) bool {
 				return ((n >= 4) && alTruthy(stringEqAt(k, 0, "ref:")))
 			} else if (c0 == 97) {
 				return stringEqAt(k, 0, "ak:")
+			} else if (c0 == 112) {
+				return stringEqAt(k, 0, "pv:")
 			} else {
 				return nil
 			}
@@ -5540,7 +5542,12 @@ func xaAirOptDpTrackRel(d0 any, dty any, op any, args any, valtbl any, ptrM any)
 		rv := xaAirOptDpRefGet(v, ptrM)
 		off := xaAirVOpArg1(nth(2, args))
 		if (alTruthy(xaAirOptLicmVecLenArgsP(args, valtbl)) ||
-			(alEqual(off, 3) && (alHas(ptrM, alCat("s104:", v)) || alHas(ptrM, alCat("s104:", rv))))) {
+			(alEqual(off, 3) &&
+				(alHas(ptrM, alCat("s104:", v)) ||
+					alHas(ptrM, alCat("s104:", rv)) ||
+					alHas(ptrM, alCat("pv:", v)) ||
+					alHas(ptrM, alCat("pv:", rv)) ||
+					((!(alEqual(rv, v))) && alTruthy(xaAirDpPackedVecKindP(xaAirVValFacts(rv, valtbl))))))) {
 			return alPut(alPut(ptrM, alCat("lv:", d0), rv), alCat("lb:", d0), alCons(rv, 0))
 		} else {
 			return ptrM

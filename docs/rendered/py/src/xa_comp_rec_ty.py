@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 238 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 240 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1415,11 +1415,25 @@ def xa_air_ptw_meet_val(v1, v2):
         r2 = xa_air_ptw_vroot(v2)
         return cons(k1, (r1 if ((not (r1 is None)) and al_equal(r1, r2)) else None))
 
+# Resolve the required PTW kind symbol for param index `pidx` from either a single kind symbol or a `pidx -> kind` map.
+def xa_air_ptw_param_kind(sk, pidx):
+    if (sk is None):
+        return None
+    elif (symbolp(sk) and al_truthy(xa_air_ptw_kind_ok_p(sk))):
+        return sk
+    elif mapp(sk):
+        return sk.get(pidx)
+    else:
+        return None
+
+# Seed entry PTW state `pnm -> (kind . pnm)` for each `(pidx . pnm)` in `plist` using per-param kind `sk`.
 def xa_air_ptw_seed_est(plist, sk, acc):
     if (plist is None):
         return acc
     else:
-        return xa_air_ptw_seed_est(tail(plist), sk, map_put(acc, tail(head(plist)), cons(sk, tail(head(plist)))))
+        p = head(plist)
+        pk = xa_air_ptw_param_kind(sk, head(p))
+        return xa_air_ptw_seed_est(tail(plist), sk, (acc if (pk is None) else map_put(acc, tail(p), cons(pk, tail(p)))))
 
 # local
 def xa_air_ptw_local_xfer(insts, i, n, st):
@@ -1484,20 +1498,42 @@ def xa_air_ptw_local_sites_ok_p(rpo, blocks, preds, deadf, sites, plist, sk):
     ex = xa_air_ptw_local_fp(rpo, blocks, preds, deadf, est, {}, None, 8)
     return (xa_air_ptw_sites_ok_p(sites, ex) if (not (ex is None)) else None)
 
-# Emit chained `(tag==5, subtag==sub, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
-def xa_air_ptw_wrap_checks(plist, k, bid, wvs, sub, fbref, acc):
+# Append pairwise pointer-disjointness checks `v-vb != ptw_vb[_j]` for all `0 <= j < k`; returns `(final-cond . rev-insts)`.
+# local
+def xa_air_ptw_wrap_disj_ins(v_vb, cur_c, ks, k: int, j: int, acc):
+    if (j >= k):
+        return cons(cur_c, reverse(acc))
+    else:
+        js = ("" if al_num_eq(j, 0) else ("_" + str(j)))
+        vj = ("ptw_vb" + js)
+        v_dx = ("ptw_dx" + (ks + js))
+        v_ds = ("ptw_ds" + (ks + js))
+        v_td = ("ptw_td" + (ks + js))
+        i0 = xa_air_mk_inst([[v_dx, "i64"]], "l.xor", [[sym("var"), v_vb], [sym("var"), vj]], None, None, None)
+        i1 = xa_air_mk_inst(
+            [[v_ds, "i64"]],
+            "l.select",
+            [[sym("var"), cur_c], [sym("var"), v_dx], [sym("imm-i"), 0]],
+            None,
+            None,
+            None
+        )
+        i2 = xa_air_mk_inst([[v_td, "b1"]], "l.ne", [[sym("var"), v_ds], [sym("imm-i"), 0]], None, None, None)
+        return xa_air_ptw_wrap_disj_ins(v_vb, v_td, ks, k, al_wrap((j + 1)), cons(i2, cons(i1, cons(i0, acc))))
+
+# Emit chained `(tag==5, pairwise disjoint, subtag==sub_k, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
+def xa_air_ptw_wrap_checks(plist, k, bid, wvs, sk, fbref, acc):
     if (plist is None):
         return reverse(acc)
     else:
-        vp = nth(head(head(plist)), wvs)
+        pidx = head(head(plist))
+        sub = xa_air_pwf_subtag(xa_air_ptw_param_kind(sk, pidx))
+        vp = nth(pidx, wvs)
         ks = ("" if al_num_eq(k, 0) else ("_" + str(k)))
         nxt = ("ptw_go" if (tail(plist) is None) else ("ptw_tg_" + str(al_wrap((k + 1)))))
         v_vb = ("ptw_vb" + ks)
         v_t = ("ptw_t" + ks)
         v_tc = ("ptw_tc" + ks)
-        v_dx = ("ptw_dx" + ks)
-        v_ds = ("ptw_ds" + ks)
-        v_td = ("ptw_td" + ks)
         v_h = ("ptw_h" + ks)
         v_st = ("ptw_st" + ks)
         v_hc = ("ptw_hc" + ks)
@@ -1509,33 +1545,9 @@ def xa_air_ptw_wrap_checks(plist, k, bid, wvs, sub, fbref, acc):
             xa_air_mk_inst([[v_t, "i64"]], "l.and", [[sym("var"), v_vb], [sym("imm-i"), 7]], None, None, None),
             xa_air_mk_inst([[v_tc, "b1"]], "l.eq", [[sym("var"), v_t], [sym("imm-i"), 5]], None, None, None)
         ]
-        tg_ins = (
-            tg_base
-            if al_num_eq(k, 0)
-            else append(
-                tg_base,
-                [
-                    xa_air_mk_inst(
-                        [[v_dx, "i64"]],
-                        "l.xor",
-                        [[sym("var"), v_vb], [sym("var"), "ptw_vb"]],
-                        None,
-                        None,
-                        None
-                    ),
-                    xa_air_mk_inst(
-                        [[v_ds, "i64"]],
-                        "l.select",
-                        [[sym("var"), v_tc], [sym("var"), v_dx], [sym("imm-i"), 0]],
-                        None,
-                        None,
-                        None
-                    ),
-                    xa_air_mk_inst([[v_td, "b1"]], "l.ne", [[sym("var"), v_ds], [sym("imm-i"), 0]], None, None, None)
-                ]
-            )
-        )
-        tg_c = (v_tc if al_num_eq(k, 0) else v_td)
+        dj = (cons(v_tc, None) if al_num_eq(k, 0) else xa_air_ptw_wrap_disj_ins(v_vb, v_tc, ks, k, 0, None))
+        tg_ins = (tg_base if al_num_eq(k, 0) else xa_append_fast(tg_base, tail(dj)))
+        tg_c = head(dj)
         b_tg = xa_air_mk_blk(
             bid,
             ("ptw_tg" + ks),
@@ -1596,7 +1608,7 @@ def xa_air_ptw_wrap_checks(plist, k, bid, wvs, sub, fbref, acc):
             xa_air_mk_term("br", [[sym("var"), v_oc], [sym("blk-ref"), nxt, None], fbref], None, None),
             None
         )
-        return xa_air_ptw_wrap_checks(tail(plist), al_wrap((k + 1)), al_wrap((bid + 3)), wvs, sub, fbref, cons(b_ow, cons(b_hd, cons(b_tg, acc))))
+        return xa_air_ptw_wrap_checks(tail(plist), al_wrap((k + 1)), al_wrap((bid + 3)), wvs, sk, fbref, cons(b_ow, cons(b_hd, cons(b_tg, acc))))
 
 # True when any callee in `cs` is an external tailcall or reaches a candidate already in `ext-tc`.
 # local

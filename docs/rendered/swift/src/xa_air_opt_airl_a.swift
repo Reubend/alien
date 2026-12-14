@@ -3583,18 +3583,28 @@ private func xaAirPwfPtwMarkCs(_ cs: Any?, _ nm: Any?, _ twm: Any?, _ acc: Any?)
     }
 }
 
-/// Keep only twins participating in a multi-callee/recursive twin call edge (drops standalone single-fn self-loops).
+/// Keep twins participating in a multi-callee/recursive twin call edge, plus standalone loop twins with >= 2 writable
+/// params (`ptw_tg_1`) or large bodies (>= 60 blocks) where a separate `nogc` twin avoids RA GC-root pollution.
 private func xaAirPwfPtwChained(_ fns: Any?, _ twm: Any?, _ acc: Any?) -> Any? {
     if fns == nil {
         return acc
     } else {
         let fn = fns.0
         let nm = xaAirFnName(fn)
+        let bs = xaAirFnBlocks(fn)
+        let nb = Int64(bs.count)
         if !(twm.index(forKey: nm) != nil) {
-            return xaAirPwfPtwChained(fns.1, twm, acc)
+            let twn = nm + "__pwf"
+            let keepSt = ((twm.index(forKey: twn) != nil) &&
+                (xaAirPtwHasLoopP(bs, 0, nb)) != nil &&
+                ((xaAirFnBlkidx(fn).index(forKey: "ptw_tg_1") != nil) || nb >= 60))
+            return xaAirPwfPtwChained(
+                fns.1,
+                twm,
+                (keepSt != nil ? acc.merging([twn: true]) { _, new in new } : acc)
+            )
         } else {
-            let bs = xaAirFnBlocks(fn)
-            let sr = xaAirPwfPtwScanBlks(bs, 0, Int64(bs.count), nil, nil)
+            let sr = xaAirPwfPtwScanBlks(bs, 0, nb, nil, nil)
             return xaAirPwfPtwChained(fns.1, twm, xaAirPwfPtwMarkCs(sr.1, nm, twm, acc))
         }
     }

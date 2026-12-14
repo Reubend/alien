@@ -1,4 +1,5 @@
-# [Alien pure view (python) | 56 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 74 fns, 0 structs | 0 effectful]
+from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -8,6 +9,7 @@ _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
+def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
 def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
     if a is b: return True
     if (a is None or a is False) and (b is None or b is False): return True
@@ -34,6 +36,7 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
 def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
+def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # True for the exact borrow head names (lowercased). Matching is by whole name, never by prefix, so `&rest`,
@@ -659,4 +662,340 @@ def xa_borp_chk_setq(vn, hit, kstk):
             return xa_borp_chk_setq(vn, hit, tail(kstk))
     else:
         return xa_borp_chk_setq(vn, hit, tail(kstk))
+
+# True when `sk` holds at least one valid PTW container kind (single kind symbol or non-empty `pidx -> kind` map).
+def xa_air_ptw_sk_nonempty_p(sk):
+    if (sk is None):
+        return None
+    elif symbolp(sk):
+        return xa_air_ptw_kind_ok_p(sk)
+    elif mapp(sk):
+        return al_bool((al_len(sk) > 0))
+    else:
+        return None
+
+# Uniform kind symbol when every entry in `kmap` shares one kind, else nil (heterogeneous `'mix` or empty).
+# local
+def xa_air_ptw_kmap_uniform(ks, kmap, cur):
+    if (ks is None):
+        return cur
+    else:
+        k = kmap.get(head(ks))
+        if (k is None):
+            return None
+        elif (cur is None):
+            return xa_air_ptw_kmap_uniform(tail(ks), kmap, k)
+        elif al_eq(k, cur):
+            return xa_air_ptw_kmap_uniform(tail(ks), kmap, cur)
+        else:
+            return None
+
+# Return the single uniform kind symbol of `sk` (for GFP return-kind seeding), or nil for heterogeneous `'mix` maps.
+def xa_air_ptw_sk_uniform(sk):
+    if (sk is None):
+        return None
+    elif symbolp(sk):
+        if al_truthy(xa_air_ptw_kind_ok_p(sk)):
+            return sk
+        else:
+            return None
+    elif mapp(sk):
+        return xa_air_ptw_kmap_uniform(map_keys(sk), sk, None)
+    else:
+        return None
+
+# True when at least two entries of `plist` require the same container kind `want-k` (requiring disjoint provenance roots).
+def xa_air_ptw_kind_dup_p(plist, sk, want_k, seen):
+    if (plist is None):
+        return None
+    elif al_eq(xa_air_ptw_param_kind(sk, head(head(plist))), want_k):
+        if al_truthy(seen):
+            return True
+        else:
+            return xa_air_ptw_kind_dup_p(tail(plist), sk, want_k, True)
+    else:
+        return xa_air_ptw_kind_dup_p(tail(plist), sk, want_k, seen)
+
+# Seed entry provenance state `pnm -> ('any . pidx)` for local demand-driven writable-param discovery.
+# local
+def xa_air_ptw_seed_prov(vps, acc):
+    if (vps is None):
+        return acc
+    else:
+        p = head(vps)
+        return xa_air_ptw_seed_prov(tail(vps), map_put(acc, tail(p), cons(sym("any"), head(p))))
+
+# Transfer one block's instructions for local provenance discovery (propagates entry param index across copies and FBIP sets).
+# local
+def xa_air_ptw_prov_xfer(insts, i, n, st):
+    if (i >= n):
+        return st
+    else:
+        ins = xa_air_v_inst_at(insts, i)
+        op = xa_air_pwf_op(ins)
+        args = xa_air_inst_args(ins)
+        dst = xa_air_pwf_dst(ins)
+        if (al_equal(op, "l.copy") or al_equal(op, "h.refine")):
+            v = (xa_air_pwf_var(head(args)) if pairp(args) else None)
+            vk = (None if (v is None) else st.get(v))
+            st1 = (st if (dst is None) else (xa_air_pwf_kill(st, dst) if (vk is None) else map_put(st, dst, vk)))
+            return xa_air_ptw_prov_xfer(insts, al_wrap((i + 1)), n, st1)
+        elif (al_equal(op, "call.rt") and al_truthy(xa_air_ptw_fbip_rt_p(xa_air_v_callee_name(args)))):
+            v = (xa_air_pwf_var(nth(1, args)) if (pairp(args) and pairp(tail(args))) else None)
+            ve = (None if (v is None) else st.get(v))
+            st1 = (
+                map_put(st, dst, ve)
+                if ((not (ve is None)) and (not (dst is None)))
+                else xa_air_ptw_kill_dsts(xa_air_inst_dsts(ins), st)
+            )
+            return xa_air_ptw_prov_xfer(insts, al_wrap((i + 1)), n, st1)
+        else:
+            return xa_air_ptw_prov_xfer(insts, al_wrap((i + 1)), n, xa_air_ptw_kill_dsts(xa_air_inst_dsts(ins), st))
+
+# Single RPO pass for local entry-parameter provenance discovery.
+# local
+def xa_air_ptw_prov_pass(rpo, blocks, preds, deadf, exits, entry_st, strict_p):
+    if (rpo is None):
+        return exits
+    else:
+        b = head(rpo)
+        if (b in deadf):
+            return xa_air_ptw_prov_pass(tail(rpo), blocks, preds, deadf, exits, entry_st, strict_p)
+        else:
+            blk = al_vec_ref(blocks, b)
+            es = preds.get(b)
+            bps = xa_air_blk_params(blk)
+            st0 = (entry_st if (al_num_eq(b, 0) and (es is None)) else (tail(xa_air_ptw_join_edges(es, exits, bps, entry_st, {}, None, strict_p, deadf)) if al_num_eq(b, 0) else (
+                lambda jr:
+                    xa_air_r2m_merge_map(map_keys(tail(jr)), tail(jr), xa_air_ptw_kill_params(bps, head(jr)))
+            )(xa_air_ptw_join_edges(es, exits, bps, {}, {}, True, strict_p, deadf))))
+            insts = xa_air_blk_insts(blk)
+            st1 = xa_air_ptw_prov_xfer(insts, 0, xa_air_v_ninsts(insts), st0)
+            return xa_air_ptw_prov_pass(tail(rpo), blocks, preds, deadf, map_put(exits, b, st1), entry_st, strict_p)
+
+# Bounded fixpoint for local entry-parameter provenance discovery.
+# local
+def xa_air_ptw_prov_fp(rpo, blocks, preds, deadf, est, exits, prev, rounds):
+    if (rounds <= 0):
+        return None
+    else:
+        nex = xa_air_ptw_prov_pass(rpo, blocks, preds, deadf, exits, est, al_bool((not (prev is None))))
+        if ((not (prev is None)) and al_equal(nex, prev)):
+            return nex
+        else:
+            return xa_air_ptw_prov_fp(rpo, blocks, preds, deadf, est, nex, nex, al_wrap((rounds - 1)))
+
+# Flatten per-block provenance exits `ex` into a `var -> pidx` map for caller-to-callee argument resolution.
+# local
+def xa_air_ptw_flat_st(ks, st, acc):
+    if (ks is None):
+        return acc
+    else:
+        k = head(ks)
+        r = xa_air_ptw_vroot(st.get(k))
+        return xa_air_ptw_flat_st(tail(ks), st, (map_put(acc, k, r) if numberp(r) else acc))
+
+# Collect `var -> pidx` across all converged blocks in `ex` (seeded with direct entry params `vps`).
+# local
+def xa_air_ptw_flat_exits(bs, ex, acc):
+    if (bs is None):
+        return acc
+    else:
+        st = ex.get(head(bs))
+        return xa_air_ptw_flat_exits(tail(bs), ex, (acc if (st is None) else xa_air_ptw_flat_st(map_keys(st), st, acc)))
+
+# Map each local setter site's container root to its required kind in `kmap`; returns `(kmap . unmatched-p)` or `'conflict`.
+# local
+def xa_air_ptw_sites_kmap(sites, ex, kmap, unm):
+    if (sites is None):
+        return cons(kmap, unm)
+    else:
+        s = head(sites)
+        st = ex.get(nth(0, s))
+        ve = (None if (st is None) else st.get(nth(4, s)))
+        pidx = xa_air_ptw_vroot(ve)
+        sk = nth(5, s)
+        if (not numberp(pidx)):
+            return xa_air_ptw_sites_kmap(tail(sites), ex, kmap, True)
+        else:
+            old = kmap.get(pidx)
+            if ((not (old is None)) and (not al_eq(old, sk))):
+                return sym("conflict")
+            elif ((old is None) and (al_len(kmap) >= 4)):
+                return sym("conflict")
+            else:
+                return xa_air_ptw_sites_kmap(tail(sites), ex, map_put(kmap, pidx, sk), unm)
+
+# Take at most `n` entries from list `xs` in order.
+# local
+def xa_air_ptw_take_n(xs, n: int, acc):
+    if ((xs is None) or (n <= 0)):
+        return reverse(acc)
+    else:
+        return xa_air_ptw_take_n(tail(xs), al_wrap((n - 1)), cons(head(xs), acc))
+
+# Build a uniform `pidx -> sk` map for every `(pidx . _)` in `plist`.
+# local
+def xa_air_ptw_uniform_kmap(plist, sk, acc):
+    if (plist is None):
+        return acc
+    else:
+        return xa_air_ptw_uniform_kmap(tail(plist), sk, map_put(acc, head(head(plist)), sk))
+
+# Try uniform-kind prefixes of `vps` of lengths `k..4` in ascending order so unannotated non-container tail params stay out.
+# local
+def xa_air_ptw_try_uniform_prefix(k, rpo, blocks, preds, deadf, sites, vps, sk0):
+    if (k > 4):
+        return None
+    else:
+        vk = xa_air_ptw_take_n(vps, k, None)
+        if al_truthy(xa_air_ptw_local_sites_ok_p(rpo, blocks, preds, deadf, sites, vk, sk0)):
+            return [vk, xa_air_ptw_uniform_kmap(vk, sk0, {})]
+        elif (xa_list_len(vk) < k):
+            return None
+        else:
+            return xa_air_ptw_try_uniform_prefix(al_wrap((k + 1)), rpo, blocks, preds, deadf, sites, vps, sk0)
+
+# Discover exact `(plist kmap prov-m)` for one PTW candidate (supports `'mix` kinds and up to 4 writable params), or nil.
+# Uses forward RPO pass `ex1` to seed `prov-m` (and callee-rejoined loop-param sites) so back-edges fed by callee twin
+# returns do not erase entry-param provenance before `prop-kinds`; `xa-air-ptw-verify-fp` enforces full strict soundness.
+def xa_air_ptw_infer_local(rpo, blocks, preds, deadf, sites, vps, callees):
+    est = xa_air_ptw_seed_prov(vps, {})
+    ex1 = xa_air_ptw_prov_pass(rpo, blocks, preds, deadf, {}, est, None)
+    ex = xa_air_ptw_prov_fp(rpo, blocks, preds, deadf, est, ex1, ex1, 7)
+    pm0 = xa_air_ptw_flat_st(map_keys(est), est, {})
+    pm1 = xa_air_ptw_flat_exits(map_keys(ex1), ex1, pm0)
+    prov_m = (pm1 if (ex is None) else xa_air_ptw_flat_exits(map_keys(ex), ex, pm1))
+    if (sites is None):
+        return [None, {}, prov_m]
+    elif (ex is None):
+        return None
+    else:
+        kr0 = xa_air_ptw_sites_kmap(sites, ex, {}, None)
+        kr = (
+            xa_air_ptw_sites_kmap(sites, ex1, {}, None)
+            if (pairp(kr0) and al_truthy(tail(kr0)) and pairp(callees))
+            else kr0
+        )
+        if al_eq(kr, sym("conflict")):
+            return None
+        elif (not al_truthy(tail(kr))):
+            km = head(kr)
+            if al_num_eq(al_len(km), 0):
+                return None
+            else:
+                return [xa_air_ptw_filter_vps(vps, km, None), km, prov_m]
+        elif pairp(callees):
+            return [xa_air_ptw_filter_vps(vps, head(kr), None), head(kr), prov_m]
+        else:
+            sk0 = xa_air_ptw_sites_kind(sites, None)
+            if ((sk0 is None) or al_eq(sk0, sym("mix"))):
+                return None
+            else:
+                pr = xa_air_ptw_try_uniform_prefix(1, rpo, blocks, preds, deadf, sites, vps, sk0)
+                if (pr is None):
+                    return None
+                else:
+                    return [nth(0, pr), nth(1, pr), prov_m]
+
+# Merge callee `cplist`/`csk` parameter demands for call args `cargs` into caller `kmap`, or return `'conflict`.
+# local
+def xa_air_ptw_prop_merge_args(cplist, cargs, csk, prov_m, kmap):
+    if ((cplist is None) or al_eq(kmap, sym("conflict"))):
+        return kmap
+    else:
+        cidx = head(head(cplist))
+        ck = xa_air_ptw_param_kind(csk, cidx)
+        ca = nth(cidx, cargs)
+        cv = (None if (ca is None) else xa_air_pwf_var(ca))
+        pidx = (None if (cv is None) else prov_m.get(cv))
+        if ((ck is None) or (not numberp(pidx))):
+            return xa_air_ptw_prop_merge_args(tail(cplist), cargs, csk, prov_m, kmap)
+        else:
+            old = kmap.get(pidx)
+            if ((not (old is None)) and (not al_eq(old, ck))):
+                return sym("conflict")
+            elif ((old is None) and (al_len(kmap) >= 4)):
+                return sym("conflict")
+            else:
+                return xa_air_ptw_prop_merge_args(tail(cplist), cargs, csk, prov_m, map_put(kmap, pidx, ck))
+
+# Propagate per-param writable kind demands from candidate callees `cs` into caller `kmap` (up to 4 writable params).
+def xa_air_ptw_prop_callees(cs, cands, prov_m, kmap):
+    if ((cs is None) or al_eq(kmap, sym("conflict"))):
+        return kmap
+    else:
+        c = head(cs)
+        cr = cands.get(head(tail(c)))
+        if ((cr is None) or (not al_truthy(xa_air_ptw_sk_nonempty_p(cr[3])))):
+            return xa_air_ptw_prop_callees(tail(cs), cands, prov_m, kmap)
+        else:
+            return xa_air_ptw_prop_callees(tail(cs), cands, prov_m, xa_air_ptw_prop_merge_args(cr[1], tail(tail(c)), cr[3], prov_m, kmap))
+
+# Self-test helper verifying 3-param same-kind pairwise aliasing rejection (`0==1`, `0==2`, `1==2`) and heterogeneous
+# `'mix` kind-map validation (including mixed `{i64, f64, f64}` aliasing rejection) in `xa-air-ptw-call-args-ok-p`.
+def xa_air_ptw_st_mix3_ok_p():
+    st = map_put(map_put(map_put(map_put(map_put({}, "a", cons(sym("f64"), "ra")), "b", cons(sym("f64"), "rb")), "c", cons(sym("f64"), "rc")), "iv", cons(sym("i64"), "ri")), "uv", cons(sym("u8"), "ru"))
+    pl3 = [cons(0, "p0"), cons(1, "p1"), cons(2, "p2")]
+    km3 = map_put(map_put(map_put({}, 0, sym("i64")), 1, sym("f64")), 2, sym("u8"))
+    km_dup = map_put(map_put(map_put({}, 0, sym("i64")), 1, sym("f64")), 2, sym("f64"))
+    return (
+        (
+            (
+                (
+                    (
+                        (
+                            (
+                                al_bool((not al_truthy(xa_air_ptw_call_args_ok_p(
+                                    pl3,
+                                    [[sym("var"), "iv"], [sym("var"), "a"], [sym("var"), "a"]],
+                                    st,
+                                    km_dup
+                                ))))
+                                if al_truthy(xa_air_ptw_call_args_ok_p(
+                                    pl3,
+                                    [[sym("var"), "iv"], [sym("var"), "a"], [sym("var"), "b"]],
+                                    st,
+                                    km_dup
+                                ))
+                                else None
+                            )
+                            if (not al_truthy(xa_air_ptw_call_args_ok_p(pl3, [[sym("var"), "a"], [sym("var"), "iv"], [sym("var"), "uv"]], st, km3)))
+                            else None
+                        )
+                        if al_truthy(xa_air_ptw_call_args_ok_p(pl3, [[sym("var"), "iv"], [sym("var"), "a"], [sym("var"), "uv"]], st, km3))
+                        else None
+                    )
+                    if (not al_truthy(xa_air_ptw_call_args_ok_p(
+                        pl3,
+                        [[sym("var"), "a"], [sym("var"), "b"], [sym("var"), "b"]],
+                        st,
+                        sym("f64")
+                    )))
+                    else None
+                )
+                if (not al_truthy(xa_air_ptw_call_args_ok_p(
+                    pl3,
+                    [[sym("var"), "a"], [sym("var"), "b"], [sym("var"), "a"]],
+                    st,
+                    sym("f64")
+                )))
+                else None
+            )
+            if (not al_truthy(xa_air_ptw_call_args_ok_p(
+                pl3,
+                [[sym("var"), "a"], [sym("var"), "a"], [sym("var"), "c"]],
+                st,
+                sym("f64")
+            )))
+            else None
+        )
+        if al_truthy(xa_air_ptw_call_args_ok_p(
+            pl3,
+            [[sym("var"), "a"], [sym("var"), "b"], [sym("var"), "c"]],
+            st,
+            sym("f64")
+        ))
+        else None
+    )
 

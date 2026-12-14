@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 238 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 240 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1690,11 +1690,27 @@ export function xaAirPtwMeetVal(v1: unknown, v2: unknown): unknown {
   }
 }
 
+/** Resolve the required PTW kind symbol for param index `pidx` from either a single kind symbol or a `pidx -> kind` map. */
+export function xaAirPtwParamKind(sk: unknown, pidx: unknown): unknown {
+  if ((sk === null)) {
+    return null;
+  } else if ((symbolp(sk) && al_truthy(xaAirPtwKindOkP(sk)))) {
+    return sk;
+  } else if (mapp(sk)) {
+    return (sk.get(pidx) ?? null);
+  } else {
+    return null;
+  }
+}
+
+/** Seed entry PTW state `pnm -> (kind . pnm)` for each `(pidx . pnm)` in `plist` using per-param kind `sk`. */
 export function xaAirPtwSeedEst(plist: unknown, sk: unknown, acc: unknown): unknown {
   if ((plist === null)) {
     return acc;
   } else {
-    return xaAirPtwSeedEst(tail(plist), sk, mapPut(acc, tail(head(plist)), cons(sk, tail(head(plist)))));
+    const p = head(plist);
+    const pk = xaAirPtwParamKind(sk, head(p));
+    return xaAirPtwSeedEst(tail(plist), sk, ((pk === null) ? acc : mapPut(acc, tail(p), cons(pk, tail(p)))));
   }
 }
 
@@ -1771,20 +1787,44 @@ export function xaAirPtwLocalSitesOkP(rpo: unknown, blocks: unknown, preds: unkn
   return ((!(ex === null)) ? xaAirPtwSitesOkP(sites, ex) : null);
 }
 
-/** Emit chained `(tag==5, subtag==sub, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`. */
-export function xaAirPtwWrapChecks(plist: unknown, k: unknown, bid: unknown, wvs: unknown, sub: unknown, fbref: unknown, acc: unknown): unknown {
+/** Append pairwise pointer-disjointness checks `v-vb != ptw_vb[_j]` for all `0 <= j < k`; returns `(final-cond . rev-insts)`. */
+// local
+function xaAirPtwWrapDisjIns(vVb: unknown, curC: unknown, ks: unknown, k: bigint, j: bigint, acc: unknown): unknown {
+  if ((j >= k)) {
+    return cons(curC, reverse(acc));
+  } else {
+    const js = ((j === 0n) ? "" : ("_" + al_str(j)));
+    const vj = ("ptw_vb" + js);
+    const vDx = ("ptw_dx" + (ks + js));
+    const vDs = ("ptw_ds" + (ks + js));
+    const vTd = ("ptw_td" + (ks + js));
+    const i0 = xaAirMkInst([[vDx, "i64"]], "l.xor", [[sym("var"), vVb], [sym("var"), vj]], null, null, null);
+    const i1 = xaAirMkInst(
+      [[vDs, "i64"]],
+      "l.select",
+      [[sym("var"), curC], [sym("var"), vDx], [sym("imm-i"), 0n]],
+      null,
+      null,
+      null
+    );
+    const i2 = xaAirMkInst([[vTd, "b1"]], "l.ne", [[sym("var"), vDs], [sym("imm-i"), 0n]], null, null, null);
+    return xaAirPtwWrapDisjIns(vVb, vTd, ks, k, al_wrap((j + 1n)), cons(i2, cons(i1, cons(i0, acc))));
+  }
+}
+
+/** Emit chained `(tag==5, pairwise disjoint, subtag==sub_k, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`. */
+export function xaAirPtwWrapChecks(plist: unknown, k: unknown, bid: unknown, wvs: unknown, sk: unknown, fbref: unknown, acc: unknown): unknown {
   if ((plist === null)) {
     return reverse(acc);
   } else {
-    const vp = nth(head(head(plist)), wvs);
+    const pidx = head(head(plist));
+    const sub = xaAirPwfSubtag(xaAirPtwParamKind(sk, pidx));
+    const vp = nth(pidx, wvs);
     const ks = ((k === 0n) ? "" : ("_" + al_str(k)));
     const nxt = ((tail(plist) === null) ? "ptw_go" : ("ptw_tg_" + al_str(al_wrap((k + 1n)))));
     const vVb = ("ptw_vb" + ks);
     const vT = ("ptw_t" + ks);
     const vTc = ("ptw_tc" + ks);
-    const vDx = ("ptw_dx" + ks);
-    const vDs = ("ptw_ds" + ks);
-    const vTd = ("ptw_td" + ks);
     const vH = ("ptw_h" + ks);
     const vSt = ("ptw_st" + ks);
     const vHc = ("ptw_hc" + ks);
@@ -1796,26 +1836,9 @@ export function xaAirPtwWrapChecks(plist: unknown, k: unknown, bid: unknown, wvs
       xaAirMkInst([[vT, "i64"]], "l.and", [[sym("var"), vVb], [sym("imm-i"), 7n]], null, null, null),
       xaAirMkInst([[vTc, "b1"]], "l.eq", [[sym("var"), vT], [sym("imm-i"), 5n]], null, null, null)
     ];
-    const tgIns = (
-      (k === 0n)
-        ? tgBase
-        : append(
-          tgBase,
-          [
-            xaAirMkInst([[vDx, "i64"]], "l.xor", [[sym("var"), vVb], [sym("var"), "ptw_vb"]], null, null, null),
-            xaAirMkInst(
-              [[vDs, "i64"]],
-              "l.select",
-              [[sym("var"), vTc], [sym("var"), vDx], [sym("imm-i"), 0n]],
-              null,
-              null,
-              null
-            ),
-            xaAirMkInst([[vTd, "b1"]], "l.ne", [[sym("var"), vDs], [sym("imm-i"), 0n]], null, null, null)
-          ]
-        )
-    );
-    const tgC = ((k === 0n) ? vTc : vTd);
+    const dj = ((k === 0n) ? cons(vTc, null) : xaAirPtwWrapDisjIns(vVb, vTc, ks, k, 0n, null));
+    const tgIns = ((k === 0n) ? tgBase : xaAppendFast(tgBase, tail(dj)));
+    const tgC = head(dj);
     const bTg = xaAirMkBlk(
       bid,
       ("ptw_tg" + ks),
@@ -1866,7 +1889,7 @@ export function xaAirPtwWrapChecks(plist: unknown, k: unknown, bid: unknown, wvs
       xaAirMkTerm("br", [[sym("var"), vOc], [sym("blk-ref"), nxt, null], fbref], null, null),
       null
     );
-    return xaAirPtwWrapChecks(tail(plist), al_wrap((k + 1n)), al_wrap((bid + 3n)), wvs, sub, fbref, cons(bOw, cons(bHd, cons(bTg, acc))));
+    return xaAirPtwWrapChecks(tail(plist), al_wrap((k + 1n)), al_wrap((bid + 3n)), wvs, sk, fbref, cons(bOw, cons(bHd, cons(bTg, acc))));
   }
 }
 

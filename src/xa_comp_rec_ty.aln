@@ -1018,8 +1018,22 @@
       (let ((r1 (xa-air-ptw-vroot v1)) (r2 (xa-air-ptw-vroot v2)))
         (cons k1 (if (and (not (null r1)) (equal r1 r2)) r1 nil))))))
 
+;; Resolve the required PTW kind symbol for param index `pidx` from either a single kind symbol or a `pidx -> kind` map.
+(def xa-air-ptw-param-kind (sk pidx)
+  (cond
+    ((null sk) nil)
+    ((and (symbolp sk) (xa-air-ptw-kind-ok-p sk)) sk)
+    ((mapp sk) (get sk pidx))
+    (t nil)))
+
+;; Seed entry PTW state `pnm -> (kind . pnm)` for each `(pidx . pnm)` in `plist` using per-param kind `sk`.
 (def xa-air-ptw-seed-est (plist sk acc)
-  (if (null plist) acc (xa-air-ptw-seed-est (cdr plist) sk (put acc (cdr (car plist)) (cons sk (cdr (car plist)))))))
+  (if (null plist)
+    acc
+    (let* ((p (car plist))
+           (pk (xa-air-ptw-param-kind sk (car p))))
+      (xa-air-ptw-seed-est (cdr plist) sk
+        (if (null pk) acc (put acc (cdr p) (cons pk (cdr p))))))))
 
 (def- xa-air-ptw-local-xfer (insts i n st)
   (if (fx>= i n) st
@@ -1071,28 +1085,40 @@
          (ex (xa-air-ptw-local-fp rpo blocks preds deadf est (map) nil 8)))
     (and (not (null ex)) (xa-air-ptw-sites-ok-p sites ex))))
 
-;; Emit chained `(tag==5, subtag==sub, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
-(def xa-air-ptw-wrap-checks (plist k bid wvs sub fbref acc)
+;; Append pairwise pointer-disjointness checks `v-vb != ptw_vb[_j]` for all `0 <= j < k`; returns `(final-cond . rev-insts)`.
+(def- xa-air-ptw-wrap-disj-ins (v-vb cur-c ks (k i64) (j i64) acc)
+  (if (fx>= j k)
+    (cons cur-c (reverse acc))
+    (let* ((js (if (fx= j 0) "" (cat "_" (str j))))
+           (vj (cat "ptw_vb" js))
+           (v-dx (cat "ptw_dx" (cat ks js)))
+           (v-ds (cat "ptw_ds" (cat ks js)))
+           (v-td (cat "ptw_td" (cat ks js)))
+           (i0 (xa-air-mk-inst (list (list v-dx "i64")) "l.xor" (list (list 'var v-vb) (list 'var vj)) nil nil nil))
+           (i1 (xa-air-mk-inst (list (list v-ds "i64")) "l.select" (list (list 'var cur-c) (list 'var v-dx) (list 'imm-i 0)) nil nil nil))
+           (i2 (xa-air-mk-inst (list (list v-td "b1")) "l.ne" (list (list 'var v-ds) (list 'imm-i 0)) nil nil nil)))
+      (xa-air-ptw-wrap-disj-ins v-vb v-td ks k (fx+ j 1) (cons i2 (cons i1 (cons i0 acc)))))))
+
+;; Emit chained `(tag==5, pairwise disjoint, subtag==sub_k, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
+(def xa-air-ptw-wrap-checks (plist k bid wvs sk fbref acc)
   (if (null plist)
     (reverse acc)
-    (let* ((vp (nth (car (car plist)) wvs))
+    (let* ((pidx (car (car plist)))
+           (sub (xa-air-pwf-subtag (xa-air-ptw-param-kind sk pidx)))
+           (vp (nth pidx wvs))
            (ks (if (fx= k 0) "" (cat "_" (str k))))
            (nxt (if (null (cdr plist)) "ptw_go" (cat "ptw_tg_" (str (fx+ k 1)))))
            (v-vb (cat "ptw_vb" ks)) (v-t (cat "ptw_t" ks)) (v-tc (cat "ptw_tc" ks))
-           (v-dx (cat "ptw_dx" ks)) (v-ds (cat "ptw_ds" ks)) (v-td (cat "ptw_td" ks))
            (v-h (cat "ptw_h" ks)) (v-st (cat "ptw_st" ks)) (v-hc (cat "ptw_hc" ks))
            (v-ob (cat "ptw_ob" ks)) (v-ow (cat "ptw_ow" ks)) (v-oc (cat "ptw_oc" ks))
            (tg-base (list
                       (xa-air-mk-inst (list (list v-vb "i64")) "l.val.bits" (list vp) nil nil nil)
                       (xa-air-mk-inst (list (list v-t "i64")) "l.and" (list (list 'var v-vb) (list 'imm-i 7)) nil nil nil)
                       (xa-air-mk-inst (list (list v-tc "b1")) "l.eq" (list (list 'var v-t) (list 'imm-i 5)) nil nil nil)))
-           ;; For 2nd+ writable param (`k > 0`), also reject identical pointer aliasing (`ptw_vb_k == ptw_vb`) -> fallback.
-           (tg-ins (if (fx= k 0) tg-base
-                     (append tg-base (list
-                       (xa-air-mk-inst (list (list v-dx "i64")) "l.xor" (list (list 'var v-vb) (list 'var "ptw_vb")) nil nil nil)
-                       (xa-air-mk-inst (list (list v-ds "i64")) "l.select" (list (list 'var v-tc) (list 'var v-dx) (list 'imm-i 0)) nil nil nil)
-                       (xa-air-mk-inst (list (list v-td "b1")) "l.ne" (list (list 'var v-ds) (list 'imm-i 0)) nil nil nil)))))
-           (tg-c (if (fx= k 0) v-tc v-td))
+           ;; For 2nd..4th writable param (`k > 0`), reject pointer aliasing against EVERY earlier writable param `0..k-1`.
+           (dj (if (fx= k 0) (cons v-tc nil) (xa-air-ptw-wrap-disj-ins v-vb v-tc ks k 0 nil)))
+           (tg-ins (if (fx= k 0) tg-base (xa-append-fast tg-base (cdr dj))))
+           (tg-c (car dj))
            (b-tg (xa-air-mk-blk bid (cat "ptw_tg" ks) nil
                    (xa-air-list-to-vec tg-ins)
                    (xa-air-mk-term "br" (list (list 'var tg-c) (list 'blk-ref (cat "ptw_hd" ks) nil) fbref) nil nil) nil))
@@ -1108,7 +1134,7 @@
                      (xa-air-mk-inst (list (list v-ow "i64")) "call.rt" (list (list 'imm-sym "rt_w1d_vec_writable") (list 'var v-ob)) nil nil nil)
                      (xa-air-mk-inst (list (list v-oc "b1")) "l.ne" (list (list 'var v-ow) (list 'imm-i 0)) nil nil nil)))
                    (xa-air-mk-term "br" (list (list 'var v-oc) (list 'blk-ref nxt nil) fbref) nil nil) nil)))
-      (xa-air-ptw-wrap-checks (cdr plist) (fx+ k 1) (fx+ bid 3) wvs sub fbref (cons b-ow (cons b-hd (cons b-tg acc)))))))
+      (xa-air-ptw-wrap-checks (cdr plist) (fx+ k 1) (fx+ bid 3) wvs sk fbref (cons b-ow (cons b-hd (cons b-tg acc)))))))
 
 ;; True when any callee in `cs` is an external tailcall or reaches a candidate already in `ext-tc`.
 (def- xa-air-ptw-has-ext-tc-p (cs cands ro-fns ext-tc)

@@ -3649,16 +3649,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         if (!(al_is_pair(ra) && (!al_is_null(al_head(ra))) && (al_head(ra) >= int64_t{0}))) {
           return ptr_m;
         } else {
+          const auto p0 = al_if(al_truthy(st_p), [&]() { return al_put(ptr_m, al_cat("ul:", al_cat(an, al_cat(":", bn))), true); }, [&]() { return ptr_m; });
           const auto b8 = al_get(ptr_m, al_cat("lb8:", bn));
           const auto bu = al_get(ptr_m, al_cat("lb:", bn));
           if (al_is_pair(b8) &&
             (al_fx_add(al_tail(b8), (al_truthy(st_p) ? int64_t{1} : int64_t{0})) >= int64_t{1})) {
-            return al_put(ptr_m, al_cat("ub8v:", an), al_cons(al_head(b8), al_fx_add(al_tail(b8), (al_truthy(st_p) ? int64_t{1} : int64_t{0}))));
+            return al_put(p0, al_cat("ub8v:", an), al_cons(al_head(b8), al_fx_add(al_tail(b8), (al_truthy(st_p) ? int64_t{1} : int64_t{0}))));
           } else if (al_is_pair(bu) &&
             (al_fx_add(al_tail(bu), (al_truthy(st_p) ? int64_t{1} : int64_t{0})) >= int64_t{1})) {
-            return al_put(ptr_m, al_cat("ubv:", an), al_cons(al_head(bu), al_fx_add(al_tail(bu), (al_truthy(st_p) ? int64_t{1} : int64_t{0}))));
+            return al_put(p0, al_cat("ubv:", an), al_cons(al_head(bu), al_fx_add(al_tail(bu), (al_truthy(st_p) ? int64_t{1} : int64_t{0}))));
           } else {
-            return ptr_m;
+            return p0;
           }
         }
       }

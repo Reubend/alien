@@ -2901,20 +2901,36 @@ private fun xaAirR3lpPropCis(iv: List<Any?>, i: Long, n: Long, lpM: Any?, lmap: 
         val op = xaAirInstOp(ins).toString()
         val `as` = xaAirInstArgs(ins)
         val ds = xaAirInstDsts(ins)
-        val dnm = run {
-            if ((op == "call" || op == "call.u") &&
-                pairp(ds) &&
-                ds.second == null &&
-                xaListLen(`as`) >= 2L &&
-                xaAirVOpTag(`as`.first) == "imm-sym" &&
-                lpM.containsKey(xaAirVOpArg1(`as`.first).toString()) &&
-                xaAirVOpTag(nth(1L, `as`)) == "var") {
-                xaAirVParamName(ds.first)
-            } else {
-                null
+        val one = (pairp(ds) && ds.second == null)
+        val srcVn = run {
+            when {
+                !(one != null) -> {
+                    null
+                }
+                ((op == "call" || op == "call.u") &&
+                    xaListLen(`as`) >= 2L &&
+                    xaAirVOpTag(`as`.first) == "imm-sym" &&
+                    lpM.containsKey(xaAirVOpArg1(`as`.first).toString()) &&
+                    xaAirVOpTag(nth(1L, `as`)) == "var") -> {
+                    xaAirVOpArg1(nth(1L, `as`))
+                }
+                (op == "call.rt" &&
+                    xaListLen(`as`) >= 2L &&
+                    xaAirVOpTag(`as`.first) == "imm-sym" &&
+                    xaAirOptDpLenPresRtP(xaAirVOpArg1(`as`.first).toString()) != null &&
+                    xaAirVOpTag(nth(1L, `as`)) == "var") -> {
+                    xaAirVOpArg1(nth(1L, `as`))
+                }
+                ((op == "h.refine" || op == "l.copy") && pairp(`as`) && xaAirVOpTag(`as`.first) == "var") -> {
+                    xaAirVOpArg1(`as`.first)
+                }
+                else -> {
+                    null
+                }
             }
         }
-        val lf = if (dnm != null && !lmap.containsKey(dnm)) lmap[xaAirVOpArg1(nth(1L, `as`))] else null
+        val dnm = if (srcVn == null) null else xaAirVParamName(ds.first)
+        val lf = if (dnm != null && !lmap.containsKey(dnm)) lmap[srcVn] else null
         if (lf == null) {
             return xaAirR3lpPropCis(iv, i + 1L, n, lpM, lmap, chg)
         } else {
@@ -3076,7 +3092,7 @@ private fun xaAirR3lpRwFn(fn: Any?, lpM: Any?): Any? {
             return fn
         } else {
             val pm = xaAirR3lpScanBlks(blks, 0L, nb, xaAirFnBlkidx(fn), emptyMap())
-            val l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 8L)
+            val l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 32L)
             val r = xaAirR3lpRwBlks(blks, 0L, nb, l1, null, null)
             if (r.second != null) {
                 return xaAirOptLFnPostRo(xaAirOptLFnCore(xaAirOptRebuildFn(fn, r.first)), null)

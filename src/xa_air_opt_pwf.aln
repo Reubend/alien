@@ -903,7 +903,7 @@
          (defs0 (xa-air-pwf-defs blocks 0 nb nil 0 (map)))
          (uses0 (xa-air-pwf-uses blocks 0 nb (map)))
          (sites0 (xa-air-pwf-sites blocks 0 nb preds0 defs0 uses0 blkidx0 nil))
-         (fn-c (if (fx>= (xa-list-len sites0) 3)
+         (fn-c (if (fx>= (xa-list-len sites0) 2)
                  (xa-air-pwf-fuse-chains fn blocks nb blkidx0 preds0 (cdr cfg0) uses0 sites0)
                  fn))
          (fused (not (eq fn-c fn)))

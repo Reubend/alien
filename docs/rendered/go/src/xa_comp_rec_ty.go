@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 238 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 240 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1921,14 +1921,30 @@ func xaAirPtwMeetVal(v1 any, v2 any) any {
 	}
 }
 
+// Resolve the required PTW kind symbol for param index `pidx` from either a single kind symbol or a `pidx -> kind` map.
+func xaAirPtwParamKind(sk any, pidx any) any {
+	if (sk == nil) {
+		return nil
+	} else if (symbolp(sk) && alTruthy(xaAirPtwKindOkP(sk))) {
+		return sk
+	} else if mapp(sk) {
+		return alGet(sk, pidx)
+	} else {
+		return nil
+	}
+}
+
+// Seed entry PTW state `pnm -> (kind . pnm)` for each `(pidx . pnm)` in `plist` using per-param kind `sk`.
 func xaAirPtwSeedEst(plist any, sk any, acc any) any {
 	if (plist == nil) {
 		return acc
 	} else {
+		p := alHead(plist)
+		pk := xaAirPtwParamKind(sk, alHead(p))
 		return xaAirPtwSeedEst(
 			alTail(plist),
 			sk,
-			alPut(acc, alTail(alHead(plist)), alCons(sk, alTail(alHead(plist)))),
+			func() any { if (pk == nil) { return acc }; return alPut(acc, alTail(p), alCons(pk, alTail(p))) }(),
 		)
 	}
 }
@@ -2016,20 +2032,58 @@ func xaAirPtwLocalSitesOkP(rpo any, blocks any, preds any, deadf any, sites any,
 	return alAnd((!(ex == nil)), func() any { return xaAirPtwSitesOkP(sites, ex) })
 }
 
-// Emit chained `(tag==5, subtag==sub, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
-func xaAirPtwWrapChecks(plist any, k any, bid any, wvs any, sub any, fbref any, acc any) any {
+// Append pairwise pointer-disjointness checks `v-vb != ptw_vb[_j]` for all `0 <= j < k`; returns `(final-cond . rev-insts)`.
+// local
+func xaAirPtwWrapDisjIns(vVb any, curC any, ks any, k int64, j int64, acc any) any {
+	if (j >= k) {
+		return alCons(curC, reverse(acc))
+	} else {
+		js := func() any { if (j == 0) { return "" }; return alCat("_", alStr(j)) }()
+		vj := alCat("ptw_vb", js)
+		vDx := alCat("ptw_dx", alCat(ks, js))
+		vDs := alCat("ptw_ds", alCat(ks, js))
+		vTd := alCat("ptw_td", alCat(ks, js))
+		i0 := xaAirMkInst(
+			[]any{[]any{vDx, "i64"}},
+			"l.xor",
+			[]any{[]any{alSym("var"), vVb}, []any{alSym("var"), vj}},
+			nil,
+			nil,
+			nil,
+		)
+		i1 := xaAirMkInst(
+			[]any{[]any{vDs, "i64"}},
+			"l.select",
+			[]any{[]any{alSym("var"), curC}, []any{alSym("var"), vDx}, []any{alSym("imm-i"), 0}},
+			nil,
+			nil,
+			nil,
+		)
+		i2 := xaAirMkInst(
+			[]any{[]any{vTd, "b1"}},
+			"l.ne",
+			[]any{[]any{alSym("var"), vDs}, []any{alSym("imm-i"), 0}},
+			nil,
+			nil,
+			nil,
+		)
+		return xaAirPtwWrapDisjIns(vVb, vTd, ks, k, alWrap((j + 1)), alCons(i2, alCons(i1, alCons(i0, acc))))
+	}
+}
+
+// Emit chained `(tag==5, pairwise disjoint, subtag==sub_k, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
+func xaAirPtwWrapChecks(plist any, k any, bid any, wvs any, sk any, fbref any, acc any) any {
 	if (plist == nil) {
 		return reverse(acc)
 	} else {
-		vp := nth(alHead(alHead(plist)), wvs)
+		pidx := alHead(alHead(plist))
+		sub := xaAirPwfSubtag(xaAirPtwParamKind(sk, pidx))
+		vp := nth(pidx, wvs)
 		ks := func() any { if (k == 0) { return "" }; return alCat("_", alStr(k)) }()
 		nxt := func() any { if (alTail(plist) == nil) { return "ptw_go" }; return alCat("ptw_tg_", alStr(alWrap((k + 1)))) }()
 		vVb := alCat("ptw_vb", ks)
 		vT := alCat("ptw_t", ks)
 		vTc := alCat("ptw_tc", ks)
-		vDx := alCat("ptw_dx", ks)
-		vDs := alCat("ptw_ds", ks)
-		vTd := alCat("ptw_td", ks)
 		vH := alCat("ptw_h", ks)
 		vSt := alCat("ptw_st", ks)
 		vHc := alCat("ptw_hc", ks)
@@ -2055,42 +2109,9 @@ func xaAirPtwWrapChecks(plist any, k any, bid any, wvs any, sub any, fbref any, 
 				nil,
 			),
 		}
-		tgIns := func() any {
-			if (k == 0) {
-				return tgBase
-			} else {
-				return append(
-					tgBase,
-					[]any{
-						xaAirMkInst(
-							[]any{[]any{vDx, "i64"}},
-							"l.xor",
-							[]any{[]any{alSym("var"), vVb}, []any{alSym("var"), "ptw_vb"}},
-							nil,
-							nil,
-							nil,
-						),
-						xaAirMkInst(
-							[]any{[]any{vDs, "i64"}},
-							"l.select",
-							[]any{[]any{alSym("var"), vTc}, []any{alSym("var"), vDx}, []any{alSym("imm-i"), 0}},
-							nil,
-							nil,
-							nil,
-						),
-						xaAirMkInst(
-							[]any{[]any{vTd, "b1"}},
-							"l.ne",
-							[]any{[]any{alSym("var"), vDs}, []any{alSym("imm-i"), 0}},
-							nil,
-							nil,
-							nil,
-						),
-					},
-				)
-			}
-		}()
-		tgC := func() any { if (k == 0) { return vTc }; return vTd }()
+		dj := func() any { if (k == 0) { return alCons(vTc, nil) }; return xaAirPtwWrapDisjIns(vVb, vTc, ks, k, 0, nil) }()
+		tgIns := func() any { if (k == 0) { return tgBase }; return xaAppendFast(tgBase, alTail(dj)) }()
+		tgC := alHead(dj)
 		bTg := xaAirMkBlk(
 			bid,
 			alCat("ptw_tg", ks),
@@ -2189,7 +2210,7 @@ func xaAirPtwWrapChecks(plist any, k any, bid any, wvs any, sub any, fbref any, 
 			alWrap((k + 1)),
 			alWrap((bid + 3)),
 			wvs,
-			sub,
+			sk,
 			fbref,
 			alCons(bOw, alCons(bHd, alCons(bTg, acc))),
 		)

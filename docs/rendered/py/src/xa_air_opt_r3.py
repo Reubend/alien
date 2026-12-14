@@ -2735,22 +2735,20 @@ def xa_air_r3lp_prop_cis(iv: list[Any], i: int, n: int, lp_m, lmap, chg):
         op = str(xa_air_inst_op(ins))
         as_ = xa_air_inst_args(ins)
         ds = xa_air_inst_dsts(ins)
-        dnm = (
-            xa_air_v_param_name(head(ds))
-            if ((al_equal(op, "call") or al_equal(op, "call.u")) and
-                pairp(ds) and
-                (tail(ds) is None) and
-                (xa_list_len(as_) >= 2) and
-                al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
-                (str(xa_air_v_op_arg1(head(as_))) in lp_m) and
-                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")))
-            else None
-        )
-        lf = (
-            lmap.get(xa_air_v_op_arg1(nth(1, as_)))
-            if ((not (dnm is None)) and (not (dnm in lmap)))
-            else None
-        )
+        one = (pairp(ds) and al_bool((tail(ds) is None)))
+        src_vn = (None if (not al_truthy(one)) else (xa_air_v_op_arg1(nth(1, as_)) if ((al_equal(op, "call") or al_equal(op, "call.u")) and
+            (xa_list_len(as_) >= 2) and
+            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
+            (str(xa_air_v_op_arg1(head(as_))) in lp_m) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))) else (xa_air_v_op_arg1(nth(1, as_)) if (al_equal(op, "call.rt") and
+            (xa_list_len(as_) >= 2) and
+            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
+            al_truthy(xa_air_opt_dp_len_pres_rt_p(str(xa_air_v_op_arg1(head(as_))))) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))) else (xa_air_v_op_arg1(head(as_)) if ((al_equal(op, "h.refine") or al_equal(op, "l.copy")) and
+            pairp(as_) and
+            al_eq(xa_air_v_op_tag(head(as_)), sym("var"))) else None))))
+        dnm = (None if (src_vn is None) else xa_air_v_param_name(head(ds)))
+        lf = (lmap.get(src_vn) if ((not (dnm is None)) and (not (dnm in lmap))) else None)
         if (lf is None):
             return xa_air_r3lp_prop_cis(iv, al_wrap((i + 1)), n, lp_m, lmap, chg)
         else:
@@ -2917,7 +2915,7 @@ def xa_air_r3lp_rw_fn(fn, lp_m):
             return fn
         else:
             pm = xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn), {})
-            l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), l0, 8)
+            l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), l0, 32)
             r = xa_air_r3lp_rw_blks(blks, 0, nb, l1, None, None)
             if al_truthy(tail(r)):
                 return xa_air_opt_l_fn_post_ro(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, head(r))), None)

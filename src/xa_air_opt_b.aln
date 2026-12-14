@@ -992,7 +992,7 @@
            (keep-add (or keep-ptr (and no-tc-p (xa-air-opt-l-dp-nogc-call-p op attrs))))
            (ptr-m0a (if (or (not has-ptr) keep-ptr) ptr-m (xa-air-opt-dp-keep-ptr-inv2 ptr-m)))
            (ref-src (cond
-                      ((and one (equal op "h.refine") (pairp args) (eq (xa-air-v-op-tag (car args)) 'var))
+                      ((and one (or (equal op "h.refine") (equal op "l.copy")) (pairp args) (eq (xa-air-v-op-tag (car args)) 'var))
                        (xa-air-v-op-arg1 (car args)))
                       ((and one (equal dty "val") (equal op "call.rt") (pairp (cdr args))
                             (eq (xa-air-v-op-tag (nth 1 args)) 'var)
@@ -1003,11 +1003,7 @@
                                             (cat "s104:" (xa-air-opt-dp-ref-get (xa-air-v-op-arg1 (nth 1 args)) ptr-m0a)))))))
                        (xa-air-v-op-arg1 (nth 1 args)))
                       (t nil)))
-           (ptr-m0 (if (null ref-src)
-                     ptr-m0a
-                     (let* ((p0 (put ptr-m0a (cat "ref:" d0) (xa-air-opt-dp-ref-get ref-src ptr-m0a)))
-                            (lb (if (equal op "h.refine") (get ptr-m0a (cat "lbv:" ref-src)) nil)))
-                       (if (null lb) p0 (put p0 (cat "lbv:" d0) lb)))))
+           (ptr-m0 (xa-air-opt-dp-bind-ref-inst d0 op args ref-src ptr-m0a valtbl))
            (add-m0 (if (or (not has-add) keep-add) add-m (xa-air-opt-dp-keep-vl add-m)))
            (srng1 (if (and one (equal dty "i64")) (xa-air-opt-l-dp-srng-inst d0 op args valtbl srng) srng))
            (dp-ex (if (and one (equal dty "i64")) (xa-air-opt-dp-track-i64 d0 op args valtbl ptr-m0 srng1) nil))
@@ -1275,7 +1271,7 @@
                           (pc (if (null ps) nil (get (at cfg 2) b)))
                           (pm1 (if (and (pairp bps) (pairp ps) (not (null pc)) (fx= pc (xa-list-len ps)))
                                  (xa-air-opt-dp-join-refs bps 0 ps (xa-air-blk-name blk) blocks exit-m
-                                   (at st-p 4) (at st-p 5))
+                                   (at st-p 4) (at st-p 5) valtbl)
                                  (at st-p 4))))
                      (if (eq pm1 (at st-p 4)) st-p (vec-set st-p 4 pm1))))
                   (t (xa-air-opt-l-dp-empty-st))))

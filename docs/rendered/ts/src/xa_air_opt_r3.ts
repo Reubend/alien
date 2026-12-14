@@ -3001,18 +3001,20 @@ function xaAirR3lpPropCis(iv: readonly unknown[], i: bigint, n: bigint, lpM: unk
     const op = al_str(xaAirInstOp(ins));
     const as = xaAirInstArgs(ins);
     const ds = xaAirInstDsts(ins);
-    const dnm = (
-      ((al_equal(op, "call") || al_equal(op, "call.u")) &&
-        pairp(ds) &&
-        (tail(ds) === null) &&
-        (xaListLen(as) >= 2n) &&
-        al_eq(xaAirVOpTag(head(as)), sym("imm-sym")) &&
-        lpM.has(al_str(xaAirVOpArg1(head(as)))) &&
-        al_eq(xaAirVOpTag(nth(1n, as)), sym("var")))
-        ? xaAirVParamName(head(ds))
-        : null
-    );
-    const lf = (((!(dnm === null)) && (!lmap.has(dnm))) ? (lmap.get(xaAirVOpArg1(nth(1n, as))) ?? null) : null);
+    const one = (pairp(ds) && al_bool((tail(ds) === null)));
+    const srcVn = ((!al_truthy(one)) ? null : (((al_equal(op, "call") || al_equal(op, "call.u")) &&
+      (xaListLen(as) >= 2n) &&
+      al_eq(xaAirVOpTag(head(as)), sym("imm-sym")) &&
+      lpM.has(al_str(xaAirVOpArg1(head(as)))) &&
+      al_eq(xaAirVOpTag(nth(1n, as)), sym("var"))) ? xaAirVOpArg1(nth(1n, as)) : ((al_equal(op, "call.rt") &&
+      (xaListLen(as) >= 2n) &&
+      al_eq(xaAirVOpTag(head(as)), sym("imm-sym")) &&
+      al_truthy(xaAirOptDpLenPresRtP(al_str(xaAirVOpArg1(head(as))))) &&
+      al_eq(xaAirVOpTag(nth(1n, as)), sym("var"))) ? xaAirVOpArg1(nth(1n, as)) : (((al_equal(op, "h.refine") || al_equal(op, "l.copy")) &&
+      pairp(as) &&
+      al_eq(xaAirVOpTag(head(as)), sym("var"))) ? xaAirVOpArg1(head(as)) : null))));
+    const dnm = ((srcVn === null) ? null : xaAirVParamName(head(ds)));
+    const lf = (((!(dnm === null)) && (!lmap.has(dnm))) ? (lmap.get(srcVn) ?? null) : null);
     if ((lf === null)) {
       return xaAirR3lpPropCis(iv, al_wrap((i + 1n)), n, lpM, lmap, chg);
     } else {
@@ -3191,7 +3193,7 @@ function xaAirR3lpRwFn(fn: unknown, lpM: unknown): unknown {
       return fn;
     } else {
       const pm = xaAirR3lpScanBlks(blks, 0n, nb, xaAirFnBlkidx(fn), new Map());
-      const l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 8n);
+      const l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 32n);
       const r = xaAirR3lpRwBlks(blks, 0n, nb, l1, null, null);
       if (al_truthy(tail(r))) {
         return xaAirOptLFnPostRo(xaAirOptLFnCore(xaAirOptRebuildFn(fn, head(r))), null);

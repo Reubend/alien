@@ -1796,15 +1796,17 @@
 ;; R1-B: Cold-only pure instruction sinking (`xa-air-opt-r1-sink-cold-fn`).
 ;; ============================================================================
 
-;; Track up to 2 distinct using blocks per var: `(list b0)` or `(list b0 b1)` or `'many`.
+;; True when integer block id `b` appears in list `xs`.
+(def- xa-air-r1-mem-i64-p ((b i64) xs)
+  (cond ((null xs) nil) ((fx= (car xs) b) t) (t (xa-air-r1-mem-i64-p b (cdr xs)))))
+
+;; Track up to 4 distinct using blocks per var (capped at `'many` beyond 4).
 (def- xa-air-r1-mark-use (v (b i64) um)
   (let ((cur (get um v)))
     (cond
       ((null cur) (put um v (list b)))
-      ((eq cur 'many) um)
-      ((equal (car cur) b) um)
-      ((null (cdr cur)) (put um v (list (car cur) b)))
-      ((equal (cadr cur) b) um)
+      ((or (eq cur 'many) (xa-air-r1-mem-i64-p b cur)) um)
+      ((fx< (xa-list-len cur) 4) (put um v (cons b cur)))
       (t (put um v 'many)))))
 
 (def- xa-air-r1-mark-bargs (as (b i64) um)
@@ -1886,6 +1888,37 @@
     (cons i acc)
     (xa-air-r1-push-pinned v (fx+ i 1) n (cons (vec-ref v i) acc))))
 
+;; True when any instruction in `v[i..n)` references `dn` inside its relational `facts` S-expression.
+(def- xa-air-r1-insts-facts-uses-p ((v vec) (i i64) (n i64) dn)
+  (if (fx>= i n) nil
+    (if (xa-air-r1-sexp-has-var-wl (xa-air-inst-facts (vec-ref v i)) dn)
+      t
+      (xa-air-r1-insts-facts-uses-p v (fx+ i 1) n dn))))
+
+;; True when every target block in `ts` is a distinct cold block clean of prior sinks/substs, pinned uses, and fact refs.
+(def- xa-air-r1-cold-tgts-ok-p (ts (b i64) (blocks vec) cold-m sunk-from sink-m csub-m dn)
+  (if (null ts)
+    t
+    (let* ((t0 (car ts)) (ti (xa-air-blk-insts (vec-ref blocks t0))))
+      (if (and (not (fx= t0 b)) (has cold-m t0)
+               (not (has sunk-from t0)) (not (has sink-m t0)) (not (has csub-m t0))
+               (not (xa-air-r1-blk-pinned-uses-p blocks t0 dn))
+               (not (xa-air-r1-insts-facts-uses-p ti 0 (vec-len ti) dn)))
+        (xa-air-r1-cold-tgts-ok-p (cdr ts) b blocks cold-m sunk-from sink-m csub-m dn)
+        nil))))
+
+;; Clone `ins` into each extra cold target block `ts` with a fresh dst name and record local `dn -> dn_k` substs.
+(def- xa-air-r1-clone-extra (ts ins dn d0 op vt taken sink-m csub-m)
+  (if (null ts)
+    (list taken sink-m csub-m)
+    (let* ((tk (car ts))
+           (dnk (xa-air-opt-loop-fresh-blk (cat "_r1c_" dn "_") "" tk vt taken))
+           (insk (xa-air-mk-inst (list (list dnk (xa-air-v-param-type d0))) op (xa-air-inst-args ins)
+                   (xa-air-inst-facts ins) (xa-air-inst-src ins) (xa-air-inst-attrs ins)))
+           (sm1 (put sink-m tk (cons insk (get sink-m tk))))
+           (cs1 (put csub-m tk (put (if (has csub-m tk) (get csub-m tk) (map)) dn (list 'var dnk)))))
+      (xa-air-r1-clone-extra (cdr ts) ins dn d0 op vt (put taken dnk t) sm1 cs1))))
+
 (def- xa-air-r1-sink-scan-blk ((blocks vec) (insts vec) (i i64) (b i64) cold-m um vt taken sink-m csub-m sunk-from kept chg)
   (if (fx< i 0) (list (xa-air-list-to-vec kept) taken sink-m csub-m chg)
     (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins)) (op (str (xa-air-inst-op ins)))
@@ -1900,23 +1933,13 @@
          (let ((t0 (car tgts)))
            (xa-air-r1-sink-scan-blk blocks insts (fx- i 1) b cold-m um vt taken
              (put sink-m t0 (cons ins (get sink-m t0))) csub-m sunk-from kept t)))
-        ((and can (pairp (cdr tgts)) (null (cdr (cdr tgts)))
-              (not (fx= (car tgts) b)) (not (fx= (cadr tgts) b))
-              (has cold-m (car tgts)) (has cold-m (cadr tgts))
-              (not (has sunk-from (car tgts))) (not (has sunk-from (cadr tgts)))
-              (not (has sink-m (car tgts))) (not (has sink-m (cadr tgts)))
-              (not (has csub-m (car tgts))) (not (has csub-m (cadr tgts)))
-              (not (xa-air-r1-blk-pinned-uses-p blocks (car tgts) dn))
-              (not (xa-air-r1-blk-pinned-uses-p blocks (cadr tgts) dn)))
-         (let* ((t0 (car tgts)) (t1 (cadr tgts))
-                (dn2 (xa-air-opt-loop-fresh-blk (cat "_r1c_" dn "_") "" t1 vt taken))
-                (d0 (car ds))
-                (ins2 (xa-air-mk-inst (list (list dn2 (xa-air-v-param-type d0))) op (xa-air-inst-args ins)
-                        (xa-air-inst-facts ins) (xa-air-inst-src ins) (xa-air-inst-attrs ins)))
+        ((and can (pairp (cdr tgts))
+              (or (null (cdr (cdr tgts))) (equal op "l.fix.word"))
+              (xa-air-r1-cold-tgts-ok-p tgts b blocks cold-m sunk-from sink-m csub-m dn))
+         (let* ((t0 (car tgts))
                 (sm1 (put sink-m t0 (cons ins (get sink-m t0))))
-                (sm2 (put sm1 t1 (cons ins2 (get sm1 t1))))
-                (cs1 (put csub-m t1 (put (if (has csub-m t1) (get csub-m t1) (map)) dn (list 'var dn2)))))
-           (xa-air-r1-sink-scan-blk blocks insts (fx- i 1) b cold-m um vt (put taken dn2 t) sm2 cs1 sunk-from kept t)))
+                (cr (xa-air-r1-clone-extra (cdr tgts) ins dn (car ds) op vt taken sm1 csub-m)))
+           (xa-air-r1-sink-scan-blk blocks insts (fx- i 1) b cold-m um vt (nth 0 cr) (nth 1 cr) (nth 2 cr) sunk-from kept t)))
         (t (xa-air-r1-sink-scan-blk blocks insts (fx- i 1) b cold-m um vt taken sink-m csub-m sunk-from (cons ins kept) chg))))))
 
 (def- xa-air-r1-cold-set ((blocks vec) (b i64) (nb i64) m)
@@ -1979,7 +2002,7 @@
                  (xa-air-mk-blk b (xa-air-blk-name b0) (xa-air-blk-params b0) i2 t1 (xa-air-blk-attrs b0)))))
       (xa-air-r1-sink-apply blocks (fx+ b 1) nb edits sink-m csub-m (cons b1 acc)))))
 
-;; Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 cold blocks (3 rounds for chains).
+;; Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 (up to 4 for l.fix.word) cold blocks.
 (def- xa-air-opt-r1-sink-once (fn)
   (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks)) (vt (xa-air-fn-valtbl fn))
          (cold-m (xa-air-r1-cold-set blocks 0 nb (map))))

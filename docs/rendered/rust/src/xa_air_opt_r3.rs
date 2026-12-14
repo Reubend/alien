@@ -3069,22 +3069,20 @@ fn xa_air_r3lp_prop_cis(iv: Vec<Val>, i: i64, n: i64, lp_m: Val, lmap: Val, chg:
         let op = xa_air_inst_op(ins).to_string();
         let as_ = xa_air_inst_args(ins);
         let ds = xa_air_inst_dsts(ins);
-        let dnm = if (((op == "call") || (op == "call.u")) &&
-                pairp(ds) &&
-                tail(ds).is_none() &&
-                (xa_list_len(as_) >= 2) &&
-                al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
-                lp_m.contains_key(xa_air_v_op_arg1(head(as_)).to_string()) &&
-                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))) {
-            xa_air_v_param_name(head(ds))
-        } else {
-            None
-        };
-        let lf = if ((!dnm.is_none()) && (!lmap.contains_key(dnm))) {
-            lmap.get(xa_air_v_op_arg1(nth(1, as_)))
-        } else {
-            None
-        };
+        let one = (pairp(ds) && tail(ds).is_none());
+        let src_vn = (if (!al_truthy(&(one))) { None } else { (if (((op == "call") || (op == "call.u")) &&
+            (xa_list_len(as_) >= 2) &&
+            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
+            lp_m.contains_key(xa_air_v_op_arg1(head(as_)).to_string()) &&
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))) { xa_air_v_op_arg1(nth(1, as_)) } else { (if ((op == "call.rt") &&
+            (xa_list_len(as_) >= 2) &&
+            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
+            al_truthy(&(xa_air_opt_dp_len_pres_rt_p(xa_air_v_op_arg1(head(as_)).to_string()))) &&
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))) { xa_air_v_op_arg1(nth(1, as_)) } else { (if (((op == "h.refine") || (op == "l.copy")) &&
+            pairp(as_) &&
+            al_eq(xa_air_v_op_tag(head(as_)), sym("var"))) { xa_air_v_op_arg1(head(as_)) } else { None }) }) }) });
+        let dnm = (if src_vn.is_none() { None } else { xa_air_v_param_name(head(ds)) });
+        let lf = (if ((!dnm.is_none()) && (!lmap.contains_key(dnm))) { lmap.get(src_vn) } else { None });
         if lf.is_none() {
             xa_air_r3lp_prop_cis(iv, al_wrap((i + 1)), n, lp_m, lmap, chg)
         } else {
@@ -3270,7 +3268,7 @@ fn xa_air_r3lp_rw_fn(fn_: Val, lp_m: Val) -> Val {
             fn_
         } else {
             let pm = xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn_), HashMap::new());
-            let l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), l0, 8);
+            let l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), l0, 32);
             let r = xa_air_r3lp_rw_blks(blks, 0, nb, l1, None, None);
             if al_truthy(&(tail(r))) {
                 xa_air_opt_l_fn_post_ro(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn_, head(r))), None)

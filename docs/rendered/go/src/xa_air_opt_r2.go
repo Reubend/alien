@@ -2865,16 +2865,17 @@ func xaAirOptDpRelEdge(cinfo any, pol any, ptrM any, srng any) any {
 				if (!(pairp(ra) && (!(alHead(ra) == nil)) && (alHead(ra) >= 0))) {
 					return ptrM
 				} else {
+					p0 := func() any { if alTruthy(stP) { return alPut(ptrM, alCat("ul:", alCat(an, alCat(":", bn))), true) }; return ptrM }()
 					b8 := alGet(ptrM, alCat("lb8:", bn))
 					bu := alGet(ptrM, alCat("lb:", bn))
 					if (pairp(b8) &&
 						(alWrap((alTail(b8) + func() any { if alTruthy(stP) { return 1 }; return 0 }())) >= 1)) {
-						return alPut(ptrM, alCat("ub8v:", an), alCons(alHead(b8), alWrap((alTail(b8) + func() any { if alTruthy(stP) { return 1 }; return 0 }()))))
+						return alPut(p0, alCat("ub8v:", an), alCons(alHead(b8), alWrap((alTail(b8) + func() any { if alTruthy(stP) { return 1 }; return 0 }()))))
 					} else if (pairp(bu) &&
 						(alWrap((alTail(bu) + func() any { if alTruthy(stP) { return 1 }; return 0 }())) >= 1)) {
-						return alPut(ptrM, alCat("ubv:", an), alCons(alHead(bu), alWrap((alTail(bu) + func() any { if alTruthy(stP) { return 1 }; return 0 }()))))
+						return alPut(p0, alCat("ubv:", an), alCons(alHead(bu), alWrap((alTail(bu) + func() any { if alTruthy(stP) { return 1 }; return 0 }()))))
 					} else {
-						return ptrM
+						return p0
 					}
 				}
 			}

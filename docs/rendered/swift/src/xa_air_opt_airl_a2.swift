@@ -2714,8 +2714,8 @@ func xaAirOptKbAlignHi(_ hi: Any?, _ step: Any?) -> Any? {
 }
 
 /// Fast-path dom-prop hook: folds fact-free `(l.load (type i64) vec 3)` -> `(imm . K)` for `(len-is K)` vectors,
-/// CSEs immutable fixed-length vector length loads via `"vl:"`, and CSEs pure `(l.val.bits fix_v)` within call-free
-/// regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
+/// CSEs immutable fixed-length vector length loads via `"vl:"`, scaled length shifts `(l.shl lv 3)` via `"s3:"`, and
+/// pure `(l.val.bits fix_v)` within call-free regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
 func xaAirOptDpFastSub(_ one: Any?, _ op: Any?, _ dty: Any?, _ args: Any?, _ facts: Any?, _ attrs: Any?, _ valtbl: Any?, _ ptrM: Any?, _ addM0: Any?) -> Any? {
     if !(one != nil && dty == "i64" && facts == nil && attrs == nil) {
         return nil
@@ -2738,13 +2738,18 @@ func xaAirOptDpFastSub(_ one: Any?, _ op: Any?, _ dty: Any?, _ args: Any?, _ fac
             }
         }())
         let fs = xaAirVValFacts(vn, valtbl)
-        let vk = xaAirDpVecKindP(fs)
-        let k = (vk != nil ? xaAirDpLenIsFact(fs) : nil)
+        let rfs = (rv == vn ? fs : xaAirVValFacts(rv, valtbl))
+        let k0 = (xaAirDpVecKindP(fs) != nil ? xaAirDpLenIsFact(fs) : nil)
+        let k = (k0 != nil ? k0 : (xaAirDpVecKindP(rfs) != nil ? xaAirDpLenIsFact(rfs) : nil))
         if k != nil {
             return ("imm", k)
         } else if (xaAirDpPackedVecKindP(fs) != nil ||
+            xaAirDpPackedVecKindP(rfs) != nil ||
             (Int64(ptrM.count) > 0 &&
-                ((ptrM.index(forKey: "s104:" + vn) != nil) || (ptrM.index(forKey: "s104:" + rv) != nil)))) {
+                ((ptrM.index(forKey: "pv:" + vn) != nil) ||
+                    (ptrM.index(forKey: "pv:" + rv) != nil) ||
+                    (ptrM.index(forKey: "s104:" + vn) != nil) ||
+                    (ptrM.index(forKey: "s104:" + rv) != nil)))) {
             let ck = "vl:" + rv
             let hit = addM0[ck]
             if hit == nil {
@@ -2754,6 +2759,20 @@ func xaAirOptDpFastSub(_ one: Any?, _ op: Any?, _ dty: Any?, _ args: Any?, _ fac
             }
         } else {
             return nil
+        }
+    } else if (op == "l.shl" &&
+        pairp(args) &&
+        pairp(args.1) &&
+        xaAirVOpTag(args.0) == "var" &&
+        nth(1, args) == ["imm-i", 3] &&
+        Int64(ptrM.count) > 0 &&
+        (ptrM.index(forKey: "lv:" + xaAirVOpArg1(args.0)) != nil)) {
+        let k = "s3:" + xaAirVOpArg1(args.0)
+        let hit = addM0[k]
+        if hit == nil {
+            return ("rec", k)
+        } else {
+            return ("hit", hit)
         }
     } else if (op == "l.val.bits" && pairp(args) && xaAirVOpTag(args.0) == "var") {
         let vn = xaAirVOpArg1(args.0)
@@ -3450,20 +3469,9 @@ private func xaAirIpaLrMakeRtP(_ rtn: Any?) -> Any? {
         rtn == "rt_b_u8_vec_make")
 }
 
-/// True when `rtn` is a runtime vector element setter preserving arg0's exact length.
+/// True when `rtn` is a runtime vector element setter/mutator preserving arg0's exact length.
 private func xaAirIpaLrSetRtP(_ rtn: Any?) -> Any? {
-    return (rtn == "rt_b_vec_set" ||
-        rtn == "rt_fbip_vec_set" ||
-        rtn == "rt_b_i64_vec_set" ||
-        rtn == "rt_fbip_i64_vec_set" ||
-        rtn == "rt_b_i32_vec_set" ||
-        rtn == "rt_fbip_i32_vec_set" ||
-        rtn == "rt_b_f64_vec_set" ||
-        rtn == "rt_fbip_f64_vec_set" ||
-        rtn == "rt_b_f32_vec_set" ||
-        rtn == "rt_fbip_f32_vec_set" ||
-        rtn == "rt_b_u8_vec_set" ||
-        rtn == "rt_fbip_u8_vec_set")
+    return (rtn == "rt_b_vec_set" || rtn == "rt_fbip_vec_set" || xaAirOptDpLenPresRtP(rtn) != nil)
 }
 
 /// Meet two exact-length lattice values (`'top`, `(len . K)`, `'bot`).

@@ -5554,7 +5554,10 @@ xa_air_opt_dp_ptr_inv_key_p(K) ->
                                     true -> case (N >= 4) of true -> string_eq_at(K, 0, "ref:"); false -> nil end;
                                     false -> case (C0 =:= 97) of
                                         true -> string_eq_at(K, 0, "ak:");
-                                        false -> nil
+                                        false -> case (C0 =:= 112) of
+                                            true -> string_eq_at(K, 0, "pv:");
+                                            false -> nil
+                                        end
                                     end
                                 end
                             end
@@ -5600,7 +5603,12 @@ xa_air_opt_dp_track_rel(D0, Dty, Op, Args, Valtbl, PtrM) ->
                 Off = xa_air_v_op_arg1(al_nth(2, Args)),
                 case (al_truthy(xa_air_opt_licm_vec_len_args_p(Args, Valtbl)) orelse
                     ((Off =:= 3) andalso
-                        (maps:is_key(("s104:" ++ V), PtrM) orelse maps:is_key(("s104:" ++ Rv), PtrM)))) of
+                        (maps:is_key(("s104:" ++ V), PtrM) orelse
+                            maps:is_key(("s104:" ++ Rv), PtrM) orelse
+                            maps:is_key(("pv:" ++ V), PtrM) orelse
+                            maps:is_key(("pv:" ++ Rv), PtrM) orelse
+                            ((not (Rv =:= V)) andalso
+                                al_truthy(xa_air_dp_packed_vec_kind_p(xa_air_v_val_facts(Rv, Valtbl))))))) of
                     true -> al_put(al_put(PtrM, ("lv:" ++ D0), Rv), ("lb:" ++ D0), al_cons(Rv, 0));
                     false -> PtrM
                 end;

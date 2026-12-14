@@ -4515,6 +4515,8 @@ fn xa_air_opt_dp_ptr_inv_key_p(k: Val) -> bool {
                 (if (n >= 4) { string_eq_at(k, 0, "ref:") } else { None })
             } else if (c0 == 97) {
                 string_eq_at(k, 0, "ak:")
+            } else if (c0 == 112) {
+                string_eq_at(k, 0, "pv:")
             } else {
                 None
             }
@@ -4567,7 +4569,11 @@ pub fn xa_air_opt_dp_track_rel(d0: Val, dty: Val, op: Val, args: Val, valtbl: Va
         let off = xa_air_v_op_arg1(nth(2, args));
         if (al_truthy(&(xa_air_opt_licm_vec_len_args_p(args, valtbl))) ||
             ((off == 3) &&
-                (ptr_m.contains_key(concat("s104:", v)) || ptr_m.contains_key(concat("s104:", rv))))) {
+                (ptr_m.contains_key(concat("s104:", v)) ||
+                    ptr_m.contains_key(concat("s104:", rv)) ||
+                    ptr_m.contains_key(concat("pv:", v)) ||
+                    ptr_m.contains_key(concat("pv:", rv)) ||
+                    ((!(rv == v)) && al_truthy(&(xa_air_dp_packed_vec_kind_p(xa_air_v_val_facts(rv, valtbl)))))))) {
             map_put(map_put(ptr_m, concat("lv:", d0), rv), concat("lb:", d0), cons(rv, 0))
         } else {
             ptr_m

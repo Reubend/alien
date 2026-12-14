@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 200 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 198 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2448,20 +2448,117 @@ pub fn xa_air_opt_dp_join_param_root(ps: Val, j: Val, tname: Val, blocks: Val, e
     }
 }
 
-/// Bind `ref:<param> -> root` in `pm` for `val` parameters of DAG join `blk` whose preds agree on a known `st0` root.
-pub fn xa_air_opt_dp_join_refs(params: Val, j: Val, ps: Val, tname: Val, blocks: Val, exit_m: Val, pm: Val, am: Val) -> Val {
+/// True when every predecessor in `ps` passes a proven packed-vector `var` (via `valtbl` or `pv:` in `ptr-m`) at param `j`.
+// local
+fn xa_air_opt_dp_join_param_pv_p(ps: Val, j: Val, tname: Val, blocks: Val, exit_m: Val, valtbl: Val) -> Val {
+    if ps.is_none() {
+        true
+    } else {
+        let pid = head(ps);
+        let est = exit_m.get(pid);
+        let ea = (if est.is_none() { None } else { xa_air_opt_dp_pred_eargs(pid, tname, blocks) });
+        let arg = (if (pairp(ea) && (j < xa_list_len(ea))) { nth(j, ea) } else { None });
+        if (!(pairp(arg) && al_eq(xa_air_v_op_tag(arg), sym("var")))) {
+            None
+        } else {
+            let av = xa_air_v_op_arg1(arg);
+            let pm = al_at(est, 4);
+            if (pm.contains_key(concat("pv:", av)) ||
+                al_truthy(&(xa_air_dp_packed_vec_kind_p(xa_air_v_val_facts(av, valtbl))))) {
+                xa_air_opt_dp_join_param_pv_p(tail(ps), j, tname, blocks, exit_m, valtbl)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Bind `ref:<param> -> root` and `pv:<param> -> t` in `pm` for `val` parameters of DAG join `blk`.
+pub fn xa_air_opt_dp_join_refs(params: Val, j: Val, ps: Val, tname: Val, blocks: Val, exit_m: Val, pm: Val, am: Val, valtbl: Val) -> Val {
     if params.is_none() {
         pm
     } else {
         let p = head(params);
-        let ty = xa_air_v_param_type(p).to_string();
-        let r = if (ty == "val") {
+        let pn = xa_air_v_param_name(p);
+        let is_val = (xa_air_v_param_type(p).to_string() == "val");
+        let r = if al_truthy(&(is_val)) {
             xa_air_opt_dp_join_param_root(ps, j, tname, blocks, exit_m, None)
         } else {
             None
         };
-        let ok = ((!r.is_none()) && (pm.contains_key(concat("s104:", r)) || am.contains_key(concat("vl:", r))));
-        xa_air_opt_dp_join_refs(tail(params), al_wrap((j + 1)), ps, tname, blocks, exit_m, (if al_truthy(&(ok)) { map_put(pm, concat("ref:", xa_air_v_param_name(p)), r) } else { pm }), am)
+        let rfs = (if r.is_none() { None } else { xa_air_v_val_facts(r, valtbl) });
+        let ok = if (!r.is_none()) {
+            if pm.contains_key(concat("s104:", r)) {
+                true
+            } else {
+                if am.contains_key(concat("vl:", r)) {
+                    true
+                } else {
+                    if pm.contains_key(concat("pv:", r)) {
+                        true
+                    } else {
+                        al_or(
+                            xa_air_dp_packed_vec_kind_p(rfs),
+                            || if al_truthy(&(xa_air_dp_vec_kind_p(rfs))) {
+                                (!xa_air_dp_len_is_fact(rfs).is_none())
+                            } else {
+                                None
+                            }
+                        )
+                    }
+                }
+            }
+        } else {
+            None
+        };
+        let pm1 = (if al_truthy(&(ok)) { map_put(pm, concat("ref:", pn), r) } else { pm });
+        let pv_ok = if al_truthy(&(is_val)) {
+            al_or(
+                if al_truthy(&(ok)) {
+                    (if pm.contains_key(concat("pv:", r)) { true } else { xa_air_dp_packed_vec_kind_p(rfs) })
+                } else {
+                    None
+                },
+                || xa_air_opt_dp_join_param_pv_p(ps, j, tname, blocks, exit_m, valtbl)
+            )
+        } else {
+            None
+        };
+        let pm2 = (if al_truthy(&(pv_ok)) { map_put(pm1, concat("pv:", pn), true) } else { pm1 });
+        xa_air_opt_dp_join_refs(tail(params), al_wrap((j + 1)), ps, tname, blocks, exit_m, pm2, am, valtbl)
+    }
+}
+
+/// Record `ref:`/`lbv:`/`pv:` on `d0` from `ref-src` for `h.refine`, `l.copy`, or length-preserving `call.rt` mutators.
+pub fn xa_air_opt_dp_bind_ref_inst(d0: Val, op: Val, args: Val, ref_src: Val, ptr_m: Val, valtbl: Val) -> Val {
+    if ref_src.is_none() {
+        ptr_m
+    } else {
+        let rv = xa_air_opt_dp_ref_get(ref_src, ptr_m);
+        let p0 = map_put(ptr_m, concat("ref:", d0), rv);
+        let lb = if ((op == "h.refine") || (op == "l.copy")) {
+            ptr_m.get(concat("lbv:", ref_src))
+        } else {
+            None
+        };
+        let p1 = (if lb.is_none() { p0 } else { map_put(p0, concat("lbv:", d0), lb) });
+        let is_pv = al_or(
+            (if (op == "call.rt") { xa_air_opt_dp_len_pres_rt_p(xa_air_v_callee_name(args)) } else { None }),
+            || if ptr_m.contains_key(concat("pv:", ref_src)) {
+                true
+            } else {
+                if ptr_m.contains_key(concat("pv:", rv)) {
+                    true
+                } else {
+                    xa_air_dp_packed_vec_kind_p(xa_air_v_val_facts(ref_src, valtbl))
+                }
+            }
+        );
+        if al_truthy(&(is_pv)) {
+            map_put(p1, concat("pv:", d0), true)
+        } else {
+            p1
+        }
     }
 }
 
@@ -2536,9 +2633,10 @@ fn xa_air_pwf_p_tail(p: Val, v: Val, blocks: Val, blkidx: Val, preds: Val, irr: 
     }
 }
 
-/// Join info `(j-id j-param p-extra-or-nil)` of site `s` when `P` (1 or 2 blocks) and `F` join into 2-pred val-param `J`.
+/// Join info `(j-id j-param p-extra-or-nil)` of site `s` when `P` (1 or 2 blocks) and `F` join into 1-val-param `J`
+/// (`exact-p = t` requires exactly 2 preds for cloned intermediate joins; `nil` allows >= 2 preds for final exit joins).
 // local
-fn xa_air_pwf_site_join(s: Val, blocks: Val, blkidx: Val, preds: Val, irr: Val) -> Val {
+fn xa_air_pwf_site_join(s: Val, blocks: Val, blkidx: Val, preds: Val, irr: Val, exact_p: Val) -> Val {
     let p = nth(2, s);
     let f = nth(3, s);
     let v = nth(4, s);
@@ -2549,9 +2647,10 @@ fn xa_air_pwf_site_join(s: Val, blocks: Val, blkidx: Val, preds: Val, irr: Val) 
         let jb = al_vec_ref(blocks, j);
         let ps = xa_air_blk_params(jb);
         let es = preds.get(j);
+        let np = xa_list_len(es);
         if ((xa_list_len(ps) == 1) &&
             (xa_air_v_param_type(head(ps)).to_string() == "val") &&
-            (xa_list_len(es) == 2) &&
+            al_truthy(&((if al_truthy(&(exact_p)) { (np == 2) } else { (np >= 2) }))) &&
             (!irr.contains_key(j)) &&
             (!(al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(jb), "handler")))))) {
             vec![j, xa_air_v_param_name(head(ps)), tail(pt)]
@@ -2566,7 +2665,7 @@ fn xa_air_pwf_site_join(s: Val, blocks: Val, blkidx: Val, preds: Val, irr: Val) 
 /// Next site `(s2 j-in j-out p2-extra-or-nil)` linked after `s` through `J` (and optional `J -> H2`), else nil.
 // local
 fn xa_air_pwf_chain_next(s: Val, blocks: Val, blkidx: Val, preds: Val, irr: Val, uses: Val, hsite: Val) -> Val {
-    let jn = xa_air_pwf_site_join(s, blocks, blkidx, preds, irr);
+    let jn = xa_air_pwf_site_join(s, blocks, blkidx, preds, irr, true);
     if jn.is_none() {
         None
     } else {
@@ -2600,7 +2699,7 @@ fn xa_air_pwf_chain_next(s: Val, blocks: Val, blkidx: Val, preds: Val, irr: Val,
             al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, nth(2, s2))), "handler")))) {
             None
         } else {
-            let jn2 = xa_air_pwf_site_join(s2, blocks, blkidx, preds, irr);
+            let jn2 = xa_air_pwf_site_join(s2, blocks, blkidx, preds, irr, None);
             let hb2 = al_vec_ref(blocks, h2);
             let hi2 = xa_air_blk_insts(hb2);
             let hn2 = xa_air_v_ninsts(hi2);
@@ -2787,7 +2886,7 @@ fn xa_air_pwf_fuse_steps(steps: Val, blocks: Val, uses: Val, v0: Val, sub: Val, 
     }
 }
 
-/// Fuse straight-line chains (`>= 3` sites) in `sites` into single check-free fast-path blocks (`(hmap . fl)`).
+/// Fuse straight-line chains (`>= 2` sites) in `sites` into single check-free fast-path blocks (`(hmap . fl)`).
 // local
 fn xa_air_pwf_fuse_loop(sites: Val, blocks: Val, blkidx: Val, preds: Val, irr: Val, uses: Val, nm: Val, pm: Val, hmap: Val, fl: Val) -> Val {
     if sites.is_none() {
@@ -2799,12 +2898,12 @@ fn xa_air_pwf_fuse_loop(sites: Val, blocks: Val, blkidx: Val, preds: Val, irr: V
             xa_air_pwf_fuse_loop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl)
         } else {
             let steps = xa_air_pwf_chain_walk(s, nm, map_put(HashMap::new(), h, true), None);
-            if (xa_list_len(steps) < 2) {
+            if steps.is_none() {
                 xa_air_pwf_fuse_loop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl)
             } else {
                 let cbs = xa_air_pwf_chain_blks(steps, None);
                 let lu = xa_air_pwf_local_uses(blocks, cbs, HashMap::new());
-                let jn1 = xa_air_pwf_site_join(s, blocks, blkidx, preds, irr);
+                let jn1 = xa_air_pwf_site_join(s, blocks, blkidx, preds, irr, true);
                 if (jn1.is_none() || (!(al_truthy(&(xa_air_pwf_chain_noesc_p(steps, blocks, uses, lu)))))) {
                     xa_air_pwf_fuse_loop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl)
                 } else {
@@ -2837,7 +2936,7 @@ fn xa_air_pwf_fuse_loop(sites: Val, blocks: Val, blkidx: Val, preds: Val, irr: V
     }
 }
 
-/// Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
+/// Fuse straight-line chains of `>= 2` inline FBIP updates on one container into a single check-free fast block
 /// (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
 pub fn xa_air_pwf_fuse_chains(fn_: Val, blocks: Val, nb: Val, blkidx: Val, preds: Val, irr: Val, uses: Val, sites: Val) -> Val {
     let hsite = xa_obj_x64_sym_map(sites, HashMap::new());
@@ -3967,65 +4066,12 @@ pub fn xa_air_pwf_ro_gfp_loop(m: Val, rounds: Val) -> Val {
     }
 }
 
-/// Record caller `vps` param indices passed into any required `cplist` slot of a single call's `cargs`.
-pub fn xa_air_ptw_mark_cargs(cplist: Val, cargs: Val, vps: Val, used: Val) -> Val {
-    if cplist.is_none() {
-        used
-    } else {
-        let ca = nth(head(head(cplist)), cargs);
-        let cv = (if ca.is_none() { None } else { xa_air_pwf_var(ca) });
-        xa_air_ptw_mark_cargs(tail(cplist), cargs, vps, xa_air_ptw_mark_vp(vps, cv, used))
-    }
-}
-
-/// Mark matching `(pidx . pnm)` entry in `vps` when `cv` equals `pnm`.
-pub fn xa_air_ptw_mark_vp(vps: Val, cv: Val, used: Val) -> Val {
-    if (vps.is_none() || cv.is_none()) {
-        used
-    } else if (tail(head(vps)) == cv) {
-        map_put(used, head(head(vps)), true)
-    } else {
-        xa_air_ptw_mark_vp(tail(vps), cv, used)
-    }
-}
-
-/// Collect caller `vps` param indices forwarded to any candidate callee's required `plist` slots.
-pub fn xa_air_ptw_caller_used(cs: Val, cands: Val, vps: Val, used: Val) -> Val {
-    if cs.is_none() {
-        used
-    } else {
-        let c = head(cs);
-        let cr = cands.get(head(tail(c)));
-        xa_air_ptw_caller_used(tail(cs), cands, vps, (if cr.is_none() { used } else { xa_air_ptw_mark_cargs(cr[1], tail(tail(c)), vps, used) }))
-    }
-}
-
 /// Filter `vps` in original parameter order to entries whose index is present in `used`.
 pub fn xa_air_ptw_filter_vps(vps: Val, used: Val, acc: Val) -> Val {
     if vps.is_none() {
         reverse(acc)
     } else {
         xa_air_ptw_filter_vps(tail(vps), used, (if used.contains_key(head(head(vps))) { cons(head(vps), acc) } else { acc }))
-    }
-}
-
-/// Infer minimal required writable `plist` for a caller when `sites` is empty, avoiding false checks on read-only params.
-pub fn xa_air_ptw_infer_caller_pl(cs: Val, cands: Val, vps: Val, pl0: Val, sites: Val, nnp: Val) -> Val {
-    if (pairp(sites) || (!pairp(tail(vps)))) {
-        if ((nnp > xa_list_len(pl0)) && (xa_list_len(vps) >= nnp)) {
-            vps
-        } else {
-            pl0
-        }
-    } else {
-        let sub = xa_air_ptw_filter_vps(vps, xa_air_ptw_caller_used(cs, cands, vps, HashMap::new()), None);
-        if pairp(sub) {
-            sub
-        } else if ((nnp > xa_list_len(pl0)) && (xa_list_len(vps) >= nnp)) {
-            vps
-        } else {
-            pl0
-        }
     }
 }
 

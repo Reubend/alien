@@ -4616,6 +4616,8 @@ function xaAirOptDpPtrInvKeyP(k) {
         return ((n >= 4n) ? stringEqAt(k, 0n, "ref:") : null);
       } else if ((c0 === 97n)) {
         return stringEqAt(k, 0n, "ak:");
+      } else if ((c0 === 112n)) {
+        return stringEqAt(k, 0n, "pv:");
       } else {
         return null;
       }
@@ -4667,7 +4669,12 @@ function xaAirOptDpTrackRel(d0, dty, op, args, valtbl, ptrM) {
     const rv = xaAirOptDpRefGet(v, ptrM);
     const off = xaAirVOpArg1(nth(2n, args));
     if ((al_truthy(xaAirOptLicmVecLenArgsP(args, valtbl)) ||
-      (al_equal(off, 3n) && (ptrM.has(("s104:" + v)) || ptrM.has(("s104:" + rv)))))) {
+      (al_equal(off, 3n) &&
+        (ptrM.has(("s104:" + v)) ||
+          ptrM.has(("s104:" + rv)) ||
+          ptrM.has(("pv:" + v)) ||
+          ptrM.has(("pv:" + rv)) ||
+          ((!(al_equal(rv, v))) && al_truthy(xaAirDpPackedVecKindP(xaAirVValFacts(rv, valtbl)))))))) {
       return mapPut(mapPut(ptrM, ("lv:" + d0), rv), ("lb:" + d0), cons(rv, 0n));
     } else {
       return ptrM;

@@ -3619,18 +3619,24 @@ private fun xaAirPwfPtwMarkCs(cs: Any?, nm: Any?, twm: Any?, acc: Any?): Any? {
     }
 }
 
-// Keep only twins participating in a multi-callee/recursive twin call edge (drops standalone single-fn self-loops).
+// Keep twins participating in a multi-callee/recursive twin call edge, plus standalone loop twins with >= 2 writable
+// params (`ptw_tg_1`) or large bodies (>= 60 blocks) where a separate `nogc` twin avoids RA GC-root pollution.
 private fun xaAirPwfPtwChained(fns: Any?, twm: Any?, acc: Any?): Any? {
     if (fns == null) {
         return acc
     } else {
         val fn = fns.first
         val nm = xaAirFnName(fn)
+        val bs = xaAirFnBlocks(fn)
+        val nb = bs.size
         if (!twm.containsKey(nm)) {
-            return xaAirPwfPtwChained(fns.second, twm, acc)
+            val twn = nm + "__pwf"
+            val keepSt = (twm.containsKey(twn) &&
+                (xaAirPtwHasLoopP(bs, 0L, nb)) != null &&
+                (xaAirFnBlkidx(fn).containsKey("ptw_tg_1") || nb >= 60L))
+            return xaAirPwfPtwChained(fns.second, twm, if (keepSt != null) (acc + (twn to true)) else acc)
         } else {
-            val bs = xaAirFnBlocks(fn)
-            val sr = xaAirPwfPtwScanBlks(bs, 0L, bs.size, null, null)
+            val sr = xaAirPwfPtwScanBlks(bs, 0L, nb, null, null)
             return xaAirPwfPtwChained(fns.second, twm, xaAirPwfPtwMarkCs(sr.second, nm, twm, acc))
         }
     }

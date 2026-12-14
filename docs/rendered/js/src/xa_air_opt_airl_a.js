@@ -2411,7 +2411,10 @@ function xaAirPwfPtwMarkCs(cs, nm, twm, acc) {
   }
 }
 
-/** Keep only twins participating in a multi-callee/recursive twin call edge (drops standalone single-fn self-loops). */
+/**
+ * Keep twins participating in a multi-callee/recursive twin call edge, plus standalone loop twins with >= 2 writable
+ * params (`ptw_tg_1`) or large bodies (>= 60 blocks) where a separate `nogc` twin avoids RA GC-root pollution.
+ */
 // local
 function xaAirPwfPtwChained(fns, twm, acc) {
   if ((fns === null)) {
@@ -2419,11 +2422,22 @@ function xaAirPwfPtwChained(fns, twm, acc) {
   } else {
     const fn = head(fns);
     const nm = xaAirFnName(fn);
+    const bs = xaAirFnBlocks(fn);
+    const nb = al_len(bs);
     if ((!twm.has(nm))) {
-      return xaAirPwfPtwChained(tail(fns), twm, acc);
+      const twn = (nm + "__pwf");
+      const keepSt = (
+        twm.has(twn)
+          ? (
+            al_truthy(xaAirPtwHasLoopP(bs, 0n, nb))
+              ? (al_bool(xaAirFnBlkidx(fn).has("ptw_tg_1")) || al_bool((nb >= 60n)))
+              : null
+          )
+          : null
+      );
+      return xaAirPwfPtwChained(tail(fns), twm, (al_truthy(keepSt) ? mapPut(acc, twn, true) : acc));
     } else {
-      const bs = xaAirFnBlocks(fn);
-      const sr = xaAirPwfPtwScanBlks(bs, 0n, al_len(bs), null, null);
+      const sr = xaAirPwfPtwScanBlks(bs, 0n, nb, null, null);
       return xaAirPwfPtwChained(tail(fns), twm, xaAirPwfPtwMarkCs(tail(sr), nm, twm, acc));
     }
   }

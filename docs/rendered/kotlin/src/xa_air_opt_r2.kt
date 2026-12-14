@@ -2361,17 +2361,18 @@ fun xaAirOptDpRelEdge(cinfo: Any?, pol: Any?, ptrM: Any?, srng: Any?): Any? {
                     if (!(pairp(ra) && ra.first != null && ra.first >= 0L)) {
                         return ptrM
                     } else {
+                        val p0 = if (stP != null) (ptrM + ("ul:" + an + ":" + bn to true)) else ptrM
                         val b8 = ptrM["lb8:" + bn]
                         val bu = ptrM["lb:" + bn]
                         when {
                             (pairp(b8) && (b8.second + (if (stP != null) 1L else 0L)) >= 1L) -> {
-                                return (ptrM + ("ub8v:" + an to Pair(b8.first, b8.second + (if (stP != null) 1L else 0L))))
+                                return (p0 + ("ub8v:" + an to Pair(b8.first, b8.second + (if (stP != null) 1L else 0L))))
                             }
                             (pairp(bu) && (bu.second + (if (stP != null) 1L else 0L)) >= 1L) -> {
-                                return (ptrM + ("ubv:" + an to Pair(bu.first, bu.second + (if (stP != null) 1L else 0L))))
+                                return (p0 + ("ubv:" + an to Pair(bu.first, bu.second + (if (stP != null) 1L else 0L))))
                             }
                             else -> {
-                                return ptrM
+                                return p0
                             }
                         }
                     }

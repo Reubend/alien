@@ -2310,7 +2310,8 @@ def xa_air_pwf_ptw_mark_cs(cs, nm, twm, acc):
         c = head(cs)
         return xa_air_pwf_ptw_mark_cs(tail(cs), nm, twm, (map_put(map_put(acc, nm, True), c, True) if (c in twm) else acc))
 
-# Keep only twins participating in a multi-callee/recursive twin call edge (drops standalone single-fn self-loops).
+# Keep twins participating in a multi-callee/recursive twin call edge, plus standalone loop twins with >= 2 writable
+# params (`ptw_tg_1`) or large bodies (>= 60 blocks) where a separate `nogc` twin avoids RA GC-root pollution.
 # local
 def xa_air_pwf_ptw_chained(fns, twm, acc):
     if (fns is None):
@@ -2318,11 +2319,22 @@ def xa_air_pwf_ptw_chained(fns, twm, acc):
     else:
         fn = head(fns)
         nm = xa_air_fn_name(fn)
+        bs = xa_air_fn_blocks(fn)
+        nb = al_len(bs)
         if (not (nm in twm)):
-            return xa_air_pwf_ptw_chained(tail(fns), twm, acc)
+            twn = (nm + "__pwf")
+            keep_st = (
+                (
+                    (al_bool(("ptw_tg_1" in xa_air_fn_blkidx(fn))) or al_bool((nb >= 60)))
+                    if al_truthy(xa_air_ptw_has_loop_p(bs, 0, nb))
+                    else None
+                )
+                if (twn in twm)
+                else None
+            )
+            return xa_air_pwf_ptw_chained(tail(fns), twm, (map_put(acc, twn, True) if al_truthy(keep_st) else acc))
         else:
-            bs = xa_air_fn_blocks(fn)
-            sr = xa_air_pwf_ptw_scan_blks(bs, 0, al_len(bs), None, None)
+            sr = xa_air_pwf_ptw_scan_blks(bs, 0, nb, None, None)
             return xa_air_pwf_ptw_chained(tail(fns), twm, xa_air_pwf_ptw_mark_cs(tail(sr), nm, twm, acc))
 
 # Keep wrapped originals for twins in `keep` (restoring unwrapped `prem` fns for dropped standalone twins) and tag

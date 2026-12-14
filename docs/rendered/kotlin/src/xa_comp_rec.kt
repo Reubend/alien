@@ -2957,6 +2957,7 @@ private fun xaAirPtwScanBlks(blocks: Any?, b: Any?, nb: Any?, deadf: Any?, fboxm
     }
 }
 
+// True when any block in `blocks[b..nb)` carries the `"loop-header"` attribute.
 fun xaAirPtwHasLoopP(blocks: Any?, b: Any?, nb: Any?): Any? {
     when {
         b >= nb -> {
@@ -2971,7 +2972,8 @@ fun xaAirPtwHasLoopP(blocks: Any?, b: Any?, nb: Any?): Any? {
     }
 }
 
-private fun xaAirPtwSitesKind(sites: Any?, k: Any?): Any? {
+// Common container kind of `sites`, or `'mix` when heterogeneous.
+fun xaAirPtwSitesKind(sites: Any?, k: Any?): Any? {
     if (sites == null) {
         return k
     } else {
@@ -2990,7 +2992,15 @@ private fun xaAirPtwSitesKind(sites: Any?, k: Any?): Any? {
     }
 }
 
-// Analyze one function into `#(fn plist avail-ps kind sites callees blkidx rr preds deadf)` or nil.
+private fun xaAirPtwAllNames(fns: Any?, acc: Any?): Any? {
+    if (fns == null) {
+        return acc
+    } else {
+        return xaAirPtwAllNames(fns.second, (acc + (xaAirFnName(fns.first) to true)))
+    }
+}
+
+// Analyze one function into `#(fn plist avail-ps kmap sites callees blkidx rr preds deadf prov-m)` or nil.
 private fun xaAirPtwAnalyzeFn(fn: Any?, allNames: Any?): Any? {
     val fname = xaAirFnName(fn)
     val flen = fname.size
@@ -3010,7 +3020,7 @@ private fun xaAirPtwAnalyzeFn(fn: Any?, allNames: Any?): Any? {
     if (!(elig != null)) {
         return null
     } else {
-        val vps = xaAirPtwPickParams(xaAirBlkParams(blocks[0]), 0L, 2L, null)
+        val vps = xaAirPtwPickParams(xaAirBlkParams(blocks[0]), 0L, 8L, null)
         if (vps == null) {
             return null
         } else {
@@ -3023,36 +3033,30 @@ private fun xaAirPtwAnalyzeFn(fn: Any?, allNames: Any?): Any? {
             if (!(xaAirPtwSitesKindOkP(sites) != null)) {
                 return null
             } else {
-                val sk = xaAirPtwSitesKind(sites, null)
-                if (sk == "mix") {
+                val deadf = xaAirPtwCollectDeadf(sites, preds, emptyMap())
+                val fboxm = xaAirPtwCollectFbox(sites, blocks, emptyMap())
+                val sr = xaAirPtwScanBlks(blocks, 0L, nb, deadf, fboxm, null)
+                if (!(sr.first != null)) {
                     return null
                 } else {
-                    val deadf = xaAirPtwCollectDeadf(sites, preds, emptyMap())
-                    val fboxm = xaAirPtwCollectFbox(sites, blocks, emptyMap())
-                    val sr = xaAirPtwScanBlks(blocks, 0L, nb, deadf, fboxm, null)
-                    if (!(sr.first != null)) {
+                    val rr = xaAirOptBlksRpo(blocks, blkidx)
+                    val inf = xaAirPtwInferLocal(rr.first, blocks, preds, deadf, sites, vps, sr.second)
+                    if (inf == null) {
                         return null
                     } else {
-                        val rr = xaAirOptBlksRpo(blocks, blkidx)
-                        val p1 = listOf(vps.first)
-                        val p2 = if (pairp(vps.second)) listOf(vps.second.first) else null
-                        val plist = run {
-                            when {
-                                (sites == null || p2 == null) -> {
-                                    p1
-                                }
-                                (xaAirPtwLocalSitesOkP(rr.first, blocks, preds, deadf, sites, p1, sk)) != null -> {
-                                    p1
-                                }
-                                (xaAirPtwLocalSitesOkP(rr.first, blocks, preds, deadf, sites, p2, sk)) != null -> {
-                                    p2
-                                }
-                                else -> {
-                                    vps
-                                }
-                            }
-                        }
-                        return listOf(fn, plist, vps, sk, sites, sr.second, blkidx, rr, preds, deadf)
+                        return listOf(
+                            fn,
+                            nth(0L, inf),
+                            vps,
+                            nth(1L, inf),
+                            sites,
+                            sr.second,
+                            blkidx,
+                            rr,
+                            preds,
+                            deadf,
+                            nth(2L, inf)
+                        )
                     }
                 }
             }
@@ -3073,32 +3077,7 @@ private fun xaAirPtwCollect(fns: Any?, allNames: Any?, acc: Any?): Any? {
     }
 }
 
-private fun xaAirPtwPropKindCallees(cs: Any?, cands: Any?, k: Any?, maxnp: Any?): Any? {
-    if (cs == null) {
-        return Pair(k, maxnp)
-    } else {
-        val cn = cs.first.second.first
-        val cr = cands[cn]
-        val ck = if (cr == null) null else cr[3]
-        val cnp = if (cr == null) 1L else xaListLen(cr[1])
-        val nnp = if (cnp > maxnp) cnp else maxnp
-        when {
-            ck == null -> {
-                return xaAirPtwPropKindCallees(cs.second, cands, k, nnp)
-            }
-            k == null -> {
-                return xaAirPtwPropKindCallees(cs.second, cands, ck, nnp)
-            }
-            k == ck -> {
-                return xaAirPtwPropKindCallees(cs.second, cands, k, nnp)
-            }
-            else -> {
-                return Pair("mix", nnp)
-            }
-        }
-    }
-}
-
+// Propagate per-param writable kinds from candidate callees into each candidate's `(plist, kmap)`.
 private fun xaAirPtwPropKindsStep(ks: Any?, cands: Any?, chg: Any?): Any? {
     if (ks == null) {
         return Pair(cands, chg)
@@ -3108,15 +3087,12 @@ private fun xaAirPtwPropKindsStep(ks: Any?, cands: Any?, chg: Any?): Any? {
         val k0 = r[3]
         val pl0 = r[1]
         val vps = r[2]
-        val pr = xaAirPtwPropKindCallees(r[5], cands, k0, xaListLen(pl0))
-        val nk = pr.first
-        val nnp = pr.second
-        val newK = if (k0 == null && nk != null && !(nk == "mix")) nk else k0
-        val newPl = xaAirPtwInferCallerPl(r[5], cands, vps, pl0, r[4], nnp)
+        val newK = xaAirPtwPropCallees(r[5], cands, r[10], k0)
+        val newPl = if (newK == "conflict") null else xaAirPtwFilterVps(vps, newK, null)
         if (!(newK == k0) || !(newPl == pl0)) {
             return xaAirPtwPropKindsStep(
                 ks.second,
-                (cands + (nm to listOf(r[0], newPl, vps, newK, r[4], r[5], r[6], r[7], r[8], r[9]))),
+                (cands + (nm to listOf(r[0], newPl, vps, newK, r[4], r[5], r[6], r[7], r[8], r[9], r[10]))),
                 true
             )
         } else {
@@ -3166,7 +3142,9 @@ private fun xaAirPtwPruneCallees(ks: Any?, cands: Any?, roFns: Any?, extTc: Any?
     } else {
         val nm = ks.first
         val r = cands[nm]
-        if (r[3] != null && (xaAirPtwCalleesInP(r[5], cands, roFns, extTc)) != null) {
+        if (pairp(r[1]) &&
+            xaAirPtwSkNonemptyP(r[3]) != null &&
+            (xaAirPtwCalleesInP(r[5], cands, roFns, extTc)) != null) {
             return xaAirPtwPruneCallees(ks.second, cands, roFns, extTc, chg)
         } else {
             return xaAirPtwPruneCallees(ks.second, (cands - nm), roFns, extTc, true)
@@ -3174,27 +3152,31 @@ private fun xaAirPtwPruneCallees(ks: Any?, cands: Any?, roFns: Any?, extTc: Any?
     }
 }
 
-// True when every required writable param `(idx . _)` in `plist` has its call-site arg proven of kind `sk` in `st`.
-// For multi-param twins (`multi-p`), requires every writable arg to carry a non-nil, pairwise-distinct object provenance
-// root (so `v` and `v2 = l.copy v`, or unknown-origin call returns, cannot bypass disjointness on twin-to-twin calls).
-private fun xaAirPtwCallArgsOkLoop(plist: Any?, cargs: Any?, st: Any?, sk: Any?, multiP: Any?, seen: Any?): Any? {
+// True when every required writable param `(idx . _)` in `plist` has its call-site arg proven of its required kind in `st`.
+// Whenever >= 2 params in `all-pl` share the same kind, requires non-nil, pairwise-distinct object provenance roots
+// so aliasing (`v` and `v2 = l.copy v`, or unknown-origin call returns) cannot bypass disjointness on twin-to-twin calls.
+private fun xaAirPtwCallArgsOkLoop(plist: Any?, allPl: Any?, cargs: Any?, st: Any?, sk: Any?, seen: Any?): Any? {
     if (plist == null) {
         return true
     } else {
-        val ca = nth(plist.first.first, cargs)
+        val pidx = plist.first.first
+        val wantK = xaAirPtwParamKind(sk, pidx)
+        val ca = nth(pidx, cargs)
         val cv = if (ca == null) null else xaAirPwfVar(ca)
         val ve = if (cv == null) null else st[cv]
         val vr = xaAirPtwVroot(ve)
-        if (cv != null &&
-            xaAirPtwVk(ve) == sk &&
-            (!(multiP != null) || (vr != null && !seen.containsKey(vr)))) {
+        val needDisj = (wantK != null && (xaAirPtwKindDupP(allPl, sk, wantK, null)) != null)
+        if (wantK != null &&
+            cv != null &&
+            xaAirPtwVk(ve) == wantK &&
+            (!(needDisj != null) || (vr != null && !seen.containsKey(vr)))) {
             return xaAirPtwCallArgsOkLoop(
                 plist.second,
+                allPl,
                 cargs,
                 st,
                 sk,
-                multiP,
-                if (multiP != null) (seen + (vr to true)) else seen
+                if (needDisj != null) (seen + (vr to true)) else seen
             )
         } else {
             return null
@@ -3203,7 +3185,7 @@ private fun xaAirPtwCallArgsOkLoop(plist: Any?, cargs: Any?, st: Any?, sk: Any?,
 }
 
 fun xaAirPtwCallArgsOkP(plist: Any?, cargs: Any?, st: Any?, sk: Any?): Any? {
-    return xaAirPtwCallArgsOkLoop(plist, cargs, st, sk, (pairp(plist) && pairp(plist.second)), emptyMap())
+    return xaAirPtwCallArgsOkLoop(plist, plist, cargs, st, sk, emptyMap())
 }
 
 private fun xaAirPtwXferInsts(insts: Any?, i: Any?, n: Any?, st: Any?, cands: Any?, roFns: Any?, retp: Any?): Any? {
@@ -3604,10 +3586,11 @@ private fun xaAirPtwInitRetp(ks: Any?, cands: Any?, acc: Any?): Any? {
         val nm = ks.first
         val r = cands[nm]
         val rets = xaAirFnRets(r[0])
+        val uk = xaAirPtwSkUniform(r[3])
         return xaAirPtwInitRetp(
             ks.second,
             cands,
-            if (pairp(rets) && rets.second == null && rets.first.toString() == "val") (acc + (nm to r[3])) else acc
+            if (uk != null && pairp(rets) && rets.second == null && rets.first.toString() == "val") (acc + (nm to uk)) else acc
         )
     }
 }
@@ -3678,7 +3661,7 @@ private fun xaAirPtwCountVarOps(ops: Any?, vnm: Any?, n: Any?): Any? {
     }
 }
 
-private fun xaAirPtwExpandColdFbip(blk: Any?, b: Any?, sk: Any?, bSt: Any?, uses: Any?): Any? {
+private fun xaAirPtwExpandColdFbip(blk: Any?, b: Any?, bSt: Any?, uses: Any?): Any? {
     val insts = xaAirBlkInsts(blk)
     val term = xaAirBlkTerm(blk)
     val targs = if (term == null) null else xaAirTermArgs(term)
@@ -3705,14 +3688,27 @@ private fun xaAirPtwExpandColdFbip(blk: Any?, b: Any?, sk: Any?, bSt: Any?, uses
                 null
             }
         }
-        val isI32 = (sk == "i32" && rtn == "rt_fbip_i32_vec_set")
-        val isU8 = (sk == "u8" && rtn == "rt_fbip_u8_vec_set")
-        val vnm = if (isI32 != null || isU8 != null) xaAirPwfVar(nth(1L, args)) else null
+        val isI32 = rtn == "rt_fbip_i32_vec_set"
+        val isU8 = rtn == "rt_fbip_u8_vec_set"
+        val rk = run {
+            when {
+                isI32 != null -> {
+                    "i32"
+                }
+                isU8 != null -> {
+                    "u8"
+                }
+                else -> {
+                    null
+                }
+            }
+        }
+        val vnm = if (rk != null) xaAirPwfVar(nth(1L, args)) else null
         val jops = xaAirVOpArg2(targs.first)
-        if (!((isI32 != null || isU8 != null) &&
+        if (!(rk != null &&
             vnm != null &&
             bSt != null &&
-            xaAirPtwVk(bSt[vnm]) == sk &&
+            xaAirPtwVk(bSt[vnm]) == rk &&
             xaAirIpaGetCnt(uses, dst) == xaAirPtwCountVarOps(jops, dst, 0L))) {
             return null
         } else {
@@ -4115,14 +4111,13 @@ private fun xaAirPtwExpandColdFbip(blk: Any?, b: Any?, sk: Any?, bSt: Any?, uses
     }
 }
 
-private fun xaAirPtwExpandColdFbox(blk: Any?, b: Any?, sk: Any?, bSt: Any?, uses: Any?): Any? {
+private fun xaAirPtwExpandColdFbox(blk: Any?, b: Any?, bSt: Any?, uses: Any?): Any? {
     val m = xaAirPtwMatchFboxCold(blk)
     val vnm = if (m == null) null else xaAirPwfVar(nth(1L, m))
     if (m == null ||
-        !(nth(0L, m) == sk) ||
         vnm == null ||
         bSt == null ||
-        !(xaAirPtwVk(bSt[vnm]) == sk) ||
+        !(xaAirPtwVk(bSt[vnm]) == nth(0L, m)) ||
         !(xaAirIpaGetCnt(uses, nth(7L, m)) == 2L) ||
         !(xaAirIpaGetCnt(uses, nth(8L, m)) == 1L) ||
         !(xaAirIpaGetCnt(uses, nth(4L, m)) == xaAirPtwCountVarOps(nth(6L, m), nth(4L, m), 0L))) {
@@ -4507,12 +4502,11 @@ private fun xaAirPtwU8wStoreInsts(width: Any?, vOp: Any?, vBi: Any?, vIv: Any?, 
 
 // Inline a cold 1-inst `rt_fbip_u8_vec_set_u{16,32,56}` fallback block inside `<fn>__pwf` into zero-alloc `nogc`
 // AIR-L matching `rt_w1f_u8_set_word` error kinds/order (`bounds` on non-fix/OOB `off`, `int` on non-fix `val`).
-private fun xaAirPtwExpandColdU8w(blk: Any?, b: Any?, sk: Any?, bSt: Any?, uses: Any?): Any? {
+private fun xaAirPtwExpandColdU8w(blk: Any?, b: Any?, bSt: Any?, uses: Any?): Any? {
     val insts = xaAirBlkInsts(blk)
     val term = xaAirBlkTerm(blk)
     val targs = if (term == null) null else xaAirTermArgs(term)
-    if (!(sk == "u8" &&
-        (xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold")) != null &&
+    if (!((xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold")) != null &&
         xaAirBlkParams(blk) == null &&
         xaAirVNinsts(insts) == 1L &&
         term != null &&
@@ -4760,23 +4754,22 @@ private fun xaAirPtwExpandColdU8w(blk: Any?, b: Any?, sk: Any?, bSt: Any?, uses:
     }
 }
 
-private fun xaAirPtwInlineColdBlks(blocks: Any?, b: Any?, nb: Any?, sk: Any?, nameSt: Any?, uses: Any?, acc: Any?, extra: Any?): Any? {
+private fun xaAirPtwInlineColdBlks(blocks: Any?, b: Any?, nb: Any?, nameSt: Any?, uses: Any?, acc: Any?, extra: Any?): Any? {
     if (b >= nb) {
         return xaAirListToVec(xaAppendFast(reverse(acc), extra))
     } else {
         val blk = blocks[b.toInt()]
         val bSt = nameSt[xaAirBlkName(blk)]
-        val er0 = xaAirPtwExpandColdFbip(blk, b, sk, bSt, uses)
-        val er1 = if (er0 == null) xaAirPtwExpandColdU8w(blk, b, sk, bSt, uses) else er0
-        val er = if (er1 == null) xaAirPtwExpandColdFbox(blk, b, sk, bSt, uses) else er1
+        val er0 = xaAirPtwExpandColdFbip(blk, b, bSt, uses)
+        val er1 = if (er0 == null) xaAirPtwExpandColdU8w(blk, b, bSt, uses) else er0
+        val er = if (er1 == null) xaAirPtwExpandColdFbox(blk, b, bSt, uses) else er1
         if (er == null) {
-            return xaAirPtwInlineColdBlks(blocks, b + 1L, nb, sk, nameSt, uses, Pair(blk, acc), extra)
+            return xaAirPtwInlineColdBlks(blocks, b + 1L, nb, nameSt, uses, Pair(blk, acc), extra)
         } else {
             return xaAirPtwInlineColdBlks(
                 blocks,
                 b + 1L,
                 nb,
-                sk,
                 nameSt,
                 uses,
                 Pair(er.first, acc),
@@ -4941,8 +4934,8 @@ private fun xaAirPtwTwinAttrs(attrs: Any?, acc: Any?): Any? {
     }
 }
 
-// True when twin entry parameter `pname` holds proven kind `sk` on entry and every non-dead back-edge into `b0`.
-private fun xaAirPtwB0KindOkP(rec: Any?, pname: Any?, exits: Any?): Any? {
+// True when twin entry parameter `pname` holds proven kind `pk` on entry and every non-dead back-edge into `b0`.
+private fun xaAirPtwB0KindOkP(rec: Any?, pname: Any?, pk: Any?, exits: Any?): Any? {
     val es = rec[8][0L]
     val sk = rec[3]
     if (es == null) {
@@ -4951,7 +4944,7 @@ private fun xaAirPtwB0KindOkP(rec: Any?, pname: Any?, exits: Any?): Any? {
         val b0 = xaAirFnBlocks(rec[0])[0]
         val est = xaAirPtwSeedEst(rec[1], sk, emptyMap())
         val pm = (xaAirPtwJoinEdges(es, exits, xaAirBlkParams(b0), est, emptyMap(), null, true, rec[9])).second
-        return xaAirPtwVk(pm[pname]) == sk
+        return xaAirPtwVk(pm[pname]) == pk
     }
 }
 
@@ -5046,24 +5039,26 @@ private fun xaAirPtwElideLvWdisp(blocks: Any?, i: Any?, nb: Any?, nst: Any?, acc
     }
 }
 
-private fun xaAirPtwTagPlist(plist: Any?, rec: Any?, exits: Any?, kstr: Any?, bv: Any?, nparams: Any?): Any? {
-    if (plist == null || kstr == null) {
+private fun xaAirPtwTagPlist(plist: Any?, rec: Any?, exits: Any?, sk: Any?, bv: Any?, nparams: Any?): Any? {
+    if (plist == null) {
         return Pair(bv, nparams)
     } else {
         val p = plist.first
         val pidx = p.first
         val pnm = p.second
-        if ((xaAirPtwB0KindOkP(rec, pnm, exits)) != null) {
+        val pk = xaAirPtwParamKind(sk, pidx)
+        val kstr = xaAirPtwKindStr(pk)
+        if (kstr != null && (xaAirPtwB0KindOkP(rec, pnm, pk, exits)) != null) {
             return xaAirPtwTagPlist(
                 plist.second,
                 rec,
                 exits,
-                kstr,
+                sk,
                 xaAirPtwTagB0(bv, pidx, kstr),
                 xaAirPtwTagParam(nparams, 0L, pidx, kstr, null)
             )
         } else {
-            return xaAirPtwTagPlist(plist.second, rec, exits, kstr, bv, nparams)
+            return xaAirPtwTagPlist(plist.second, rec, exits, sk, bv, nparams)
         }
     }
 }
@@ -5071,7 +5066,7 @@ private fun xaAirPtwTagPlist(plist: Any?, rec: Any?, exits: Any?, kstr: Any?, bv
 private fun xaAirPtwBuildTwin(rec: Any?, twins: Any?, conv: Any?, roFns: Any?, retp: Any?): Any? {
     val fn = rec[0]
     val vr = xaAirPtwVerifyRec(rec, conv, roFns, retp)
-    val kstr = if (vr.first != null) xaAirPtwKindStr(rec[3]) else null
+    val sk = if (vr.first != null) rec[3] else null
     val blocks0 = xaAirFnBlocks(fn)
     val nb = blocks0.size
     val sites = rec[4]
@@ -5094,7 +5089,7 @@ private fun xaAirPtwBuildTwin(rec: Any?, twins: Any?, conv: Any?, roFns: Any?, r
         }
     }
     val bv2 = xaAirPtwRetargetBlks(bv1, 0L, bv1.size, twins, null)
-    val tr = if (kstr == null) Pair(bv2, xaAirFnParams(fn)) else xaAirPtwTagPlist(rec[1], rec, nth(2L, vr), kstr, bv2, xaAirFnParams(fn))
+    val tr = if (sk == null) Pair(bv2, xaAirFnParams(fn)) else xaAirPtwTagPlist(rec[1], rec, nth(2L, vr), sk, bv2, xaAirFnParams(fn))
     val bv3 = tr.first
     val nparams = tr.second
     val tfn0 = xaAirMkFn(
@@ -5114,7 +5109,7 @@ private fun xaAirPtwBuildTwin(rec: Any?, twins: Any?, conv: Any?, roFns: Any?, r
     val b1 = xaAirFnBlocks(tfn1)
     val b1b = xaAirPtwElideLvWdisp(b1, 0L, b1.size, nst, null)
     val uses1 = xaAirPwfUses(b1b, 0L, b1b.size, emptyMap())
-    val b2 = xaAirPtwInlineColdBlks(b1b, 0L, b1b.size, rec[3], nst, uses1, null, null)
+    val b2 = xaAirPtwInlineColdBlks(b1b, 0L, b1b.size, nst, uses1, null, null)
     val tfn2 = xaAirOptLFnCore(xaAirOptRebuildFn(tfn1, b2))
     return xaAirOptLCfgDce(xaAirOptBwFn(xaAirOptLicmFn(xaAirOptLFnCore(xaAirOptLCfgDce(tfn2)))))
 }
@@ -5163,7 +5158,7 @@ private fun xaAirPtwWrapOrig(rec: Any?): Any? {
     val wps = xaAirPtwFreshParams(xaAirBlkParams(b0), 0L, null)
     val wvs = xaAirR16a4Pvars(wps, null)
     val plist = rec[1]
-    val sub = xaAirPwfSubtag(rec[3])
+    val sk = rec[3]
     val fbref = listOf("blk-ref", b0n, wvs)
     val bSb = xaAirMkBlk(
         0L,
@@ -5197,7 +5192,7 @@ private fun xaAirPtwWrapOrig(rec: Any?): Any? {
         ),
         null
     )
-    val chks = xaAirPtwWrapChecks(plist, 0L, 1L, wvs, sub, fbref, null)
+    val chks = xaAirPtwWrapChecks(plist, 0L, 1L, wvs, sk, fbref, null)
     val goId = 1L + (3L * xaListLen(plist))
     val bGo = xaAirMkBlk(
         goId,

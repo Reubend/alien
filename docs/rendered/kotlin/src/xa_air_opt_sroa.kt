@@ -5356,6 +5356,9 @@ private fun xaAirOptDpPtrInvKeyP(k: Any?): Boolean {
                 c0 == 97L -> {
                     return stringEqAt(k, 0L, "ak:")
                 }
+                c0 == 112L -> {
+                    return stringEqAt(k, 0L, "pv:")
+                }
                 else -> {
                     return null
                 }
@@ -5408,7 +5411,12 @@ fun xaAirOptDpTrackRel(d0: Any?, dty: Any?, op: Any?, args: Any?, valtbl: Any?, 
             val rv = xaAirOptDpRefGet(v, ptrM)
             val off = xaAirVOpArg1(nth(2L, args))
             if ((xaAirOptLicmVecLenArgsP(args, valtbl)) != null ||
-                (off == 3L && (ptrM.containsKey("s104:" + v) || ptrM.containsKey("s104:" + rv)))) {
+                (off == 3L &&
+                    (ptrM.containsKey("s104:" + v) ||
+                        ptrM.containsKey("s104:" + rv) ||
+                        ptrM.containsKey("pv:" + v) ||
+                        ptrM.containsKey("pv:" + rv) ||
+                        (!(rv == v) && (xaAirDpPackedVecKindP(xaAirVValFacts(rv, valtbl))) != null)))) {
                 return ((ptrM + ("lv:" + d0 to rv)) + ("lb:" + d0 to Pair(rv, 0L)))
             } else {
                 return ptrM

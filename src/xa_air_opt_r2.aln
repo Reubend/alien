@@ -808,13 +808,14 @@
            (if (not (and (eq (xa-air-v-op-tag lo-op) 'var) (eq (xa-air-v-op-tag hi-op) 'var))) ptr-m
              (let* ((an (xa-air-v-op-arg1 lo-op)) (bn (xa-air-v-op-arg1 hi-op)) (ra (get srng an)))
                (if (not (and (pairp ra) (not (null (car ra))) (>= (car ra) 0))) ptr-m
-                 (let ((b8 (get ptr-m (cat "lb8:" bn))) (bu (get ptr-m (cat "lb:" bn))))
+                 (let ((p0 (if st-p (put ptr-m (cat "ul:" (cat an (cat ":" bn))) t) ptr-m))
+                       (b8 (get ptr-m (cat "lb8:" bn))) (bu (get ptr-m (cat "lb:" bn))))
                    (cond
                      ((and (pairp b8) (fx>= (fx+ (cdr b8) (if st-p 1 0)) 1))
-                      (put ptr-m (cat "ub8v:" an) (cons (car b8) (fx+ (cdr b8) (if st-p 1 0)))))
+                      (put p0 (cat "ub8v:" an) (cons (car b8) (fx+ (cdr b8) (if st-p 1 0)))))
                      ((and (pairp bu) (fx>= (fx+ (cdr bu) (if st-p 1 0)) 1))
-                      (put ptr-m (cat "ubv:" an) (cons (car bu) (fx+ (cdr bu) (if st-p 1 0)))))
-                     (t ptr-m))))))))
+                      (put p0 (cat "ubv:" an) (cons (car bu) (fx+ (cdr bu) (if st-p 1 0)))))
+                     (t p0))))))))
         (t ptr-m)))))
 
 ;; =====================================================================

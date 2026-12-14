@@ -2532,6 +2532,7 @@ private func xaAirPtwScanBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ deadf: An
     }
 }
 
+/// True when any block in `blocks[b..nb)` carries the `"loop-header"` attribute.
 func xaAirPtwHasLoopP(_ blocks: Any?, _ b: Any?, _ nb: Any?) -> Any? {
     if b >= nb {
         return nil
@@ -2542,7 +2543,8 @@ func xaAirPtwHasLoopP(_ blocks: Any?, _ b: Any?, _ nb: Any?) -> Any? {
     }
 }
 
-private func xaAirPtwSitesKind(_ sites: Any?, _ k: Any?) -> Any? {
+/// Common container kind of `sites`, or `'mix` when heterogeneous.
+func xaAirPtwSitesKind(_ sites: Any?, _ k: Any?) -> Any? {
     if sites == nil {
         return k
     } else {
@@ -2557,7 +2559,15 @@ private func xaAirPtwSitesKind(_ sites: Any?, _ k: Any?) -> Any? {
     }
 }
 
-/// Analyze one function into `#(fn plist avail-ps kind sites callees blkidx rr preds deadf)` or nil.
+private func xaAirPtwAllNames(_ fns: Any?, _ acc: Any?) -> Any? {
+    if fns == nil {
+        return acc
+    } else {
+        return xaAirPtwAllNames(fns.1, acc.merging([xaAirFnName(fns.0): true]) { _, new in new })
+    }
+}
+
+/// Analyze one function into `#(fn plist avail-ps kmap sites callees blkidx rr preds deadf prov-m)` or nil.
 private func xaAirPtwAnalyzeFn(_ fn: Any?, _ allNames: Any?) -> Any? {
     let fname = xaAirFnName(fn)
     let flen = Int64(fname.count)
@@ -2577,7 +2587,7 @@ private func xaAirPtwAnalyzeFn(_ fn: Any?, _ allNames: Any?) -> Any? {
     if !(elig != nil) {
         return nil
     } else {
-        let vps = xaAirPtwPickParams(xaAirBlkParams(blocks[0]), 0, 2, nil)
+        let vps = xaAirPtwPickParams(xaAirBlkParams(blocks[0]), 0, 8, nil)
         if vps == nil {
             return nil
         } else {
@@ -2590,31 +2600,18 @@ private func xaAirPtwAnalyzeFn(_ fn: Any?, _ allNames: Any?) -> Any? {
             if !(xaAirPtwSitesKindOkP(sites) != nil) {
                 return nil
             } else {
-                let sk = xaAirPtwSitesKind(sites, nil)
-                if sk == "mix" {
+                let deadf = xaAirPtwCollectDeadf(sites, preds, [:])
+                let fboxm = xaAirPtwCollectFbox(sites, blocks, [:])
+                let sr = xaAirPtwScanBlks(blocks, 0, nb, deadf, fboxm, nil)
+                if !(sr.0 != nil) {
                     return nil
                 } else {
-                    let deadf = xaAirPtwCollectDeadf(sites, preds, [:])
-                    let fboxm = xaAirPtwCollectFbox(sites, blocks, [:])
-                    let sr = xaAirPtwScanBlks(blocks, 0, nb, deadf, fboxm, nil)
-                    if !(sr.0 != nil) {
+                    let rr = xaAirOptBlksRpo(blocks, blkidx)
+                    let inf = xaAirPtwInferLocal(rr.0, blocks, preds, deadf, sites, vps, sr.1)
+                    if inf == nil {
                         return nil
                     } else {
-                        let rr = xaAirOptBlksRpo(blocks, blkidx)
-                        let p1 = [vps.0]
-                        let p2 = (pairp(vps.1) ? [vps.1.0] : nil)
-                        let plist = ({
-                            if (sites == nil || p2 == nil) {
-                                return p1
-                            } else if (xaAirPtwLocalSitesOkP(rr.0, blocks, preds, deadf, sites, p1, sk)) != nil {
-                                return p1
-                            } else if (xaAirPtwLocalSitesOkP(rr.0, blocks, preds, deadf, sites, p2, sk)) != nil {
-                                return p2
-                            } else {
-                                return vps
-                            }
-                        }())
-                        return [fn, plist, vps, sk, sites, sr.1, blkidx, rr, preds, deadf]
+                        return [fn, nth(0, inf), vps, nth(1, inf), sites, sr.1, blkidx, rr, preds, deadf, nth(2, inf)]
                     }
                 }
             }
@@ -2635,27 +2632,7 @@ private func xaAirPtwCollect(_ fns: Any?, _ allNames: Any?, _ acc: Any?) -> Any?
     }
 }
 
-private func xaAirPtwPropKindCallees(_ cs: Any?, _ cands: Any?, _ k: Any?, _ maxnp: Any?) -> Any? {
-    if cs == nil {
-        return (k, maxnp)
-    } else {
-        let cn = cs.0.1.0
-        let cr = cands[cn]
-        let ck = (cr == nil ? nil : cr[3])
-        let cnp = (cr == nil ? 1 : xaListLen(cr[1]))
-        let nnp = (cnp > maxnp ? cnp : maxnp)
-        if ck == nil {
-            return xaAirPtwPropKindCallees(cs.1, cands, k, nnp)
-        } else if k == nil {
-            return xaAirPtwPropKindCallees(cs.1, cands, ck, nnp)
-        } else if k == ck {
-            return xaAirPtwPropKindCallees(cs.1, cands, k, nnp)
-        } else {
-            return ("mix", nnp)
-        }
-    }
-}
-
+/// Propagate per-param writable kinds from candidate callees into each candidate's `(plist, kmap)`.
 private func xaAirPtwPropKindsStep(_ ks: Any?, _ cands: Any?, _ chg: Any?) -> Any? {
     if ks == nil {
         return (cands, chg)
@@ -2665,15 +2642,12 @@ private func xaAirPtwPropKindsStep(_ ks: Any?, _ cands: Any?, _ chg: Any?) -> An
         let k0 = r[3]
         let pl0 = r[1]
         let vps = r[2]
-        let pr = xaAirPtwPropKindCallees(r[5], cands, k0, xaListLen(pl0))
-        let nk = pr.0
-        let nnp = pr.1
-        let newK = ((k0 == nil && nk != nil && !(nk == "mix")) ? nk : k0)
-        let newPl = xaAirPtwInferCallerPl(r[5], cands, vps, pl0, r[4], nnp)
+        let newK = xaAirPtwPropCallees(r[5], cands, r[10], k0)
+        let newPl = (newK == "conflict" ? nil : xaAirPtwFilterVps(vps, newK, nil))
         if (!(newK == k0) || !(newPl == pl0)) {
             return xaAirPtwPropKindsStep(
                 ks.1,
-                cands.merging([nm: [r[0], newPl, vps, newK, r[4], r[5], r[6], r[7], r[8], r[9]]]) { _, new in new },
+                cands.merging([nm: [r[0], newPl, vps, newK, r[4], r[5], r[6], r[7], r[8], r[9], r[10]]]) { _, new in new },
                 true
             )
         } else {
@@ -2720,7 +2694,9 @@ private func xaAirPtwPruneCallees(_ ks: Any?, _ cands: Any?, _ roFns: Any?, _ ex
     } else {
         let nm = ks.0
         let r = cands[nm]
-        if (r[3] != nil && (xaAirPtwCalleesInP(r[5], cands, roFns, extTc)) != nil) {
+        if (pairp(r[1]) &&
+            xaAirPtwSkNonemptyP(r[3]) != nil &&
+            (xaAirPtwCalleesInP(r[5], cands, roFns, extTc)) != nil) {
             return xaAirPtwPruneCallees(ks.1, cands, roFns, extTc, chg)
         } else {
             return xaAirPtwPruneCallees(ks.1, cands.filter { $0.key != nm }, roFns, extTc, true)
@@ -2728,27 +2704,31 @@ private func xaAirPtwPruneCallees(_ ks: Any?, _ cands: Any?, _ roFns: Any?, _ ex
     }
 }
 
-/// True when every required writable param `(idx . _)` in `plist` has its call-site arg proven of kind `sk` in `st`.
-/// For multi-param twins (`multi-p`), requires every writable arg to carry a non-nil, pairwise-distinct object provenance
-/// root (so `v` and `v2 = l.copy v`, or unknown-origin call returns, cannot bypass disjointness on twin-to-twin calls).
-private func xaAirPtwCallArgsOkLoop(_ plist: Any?, _ cargs: Any?, _ st: Any?, _ sk: Any?, _ multiP: Any?, _ seen: Any?) -> Any? {
+/// True when every required writable param `(idx . _)` in `plist` has its call-site arg proven of its required kind in `st`.
+/// Whenever >= 2 params in `all-pl` share the same kind, requires non-nil, pairwise-distinct object provenance roots
+/// so aliasing (`v` and `v2 = l.copy v`, or unknown-origin call returns) cannot bypass disjointness on twin-to-twin calls.
+private func xaAirPtwCallArgsOkLoop(_ plist: Any?, _ allPl: Any?, _ cargs: Any?, _ st: Any?, _ sk: Any?, _ seen: Any?) -> Any? {
     if plist == nil {
         return true
     } else {
-        let ca = nth(plist.0.0, cargs)
+        let pidx = plist.0.0
+        let wantK = xaAirPtwParamKind(sk, pidx)
+        let ca = nth(pidx, cargs)
         let cv = (ca == nil ? nil : xaAirPwfVar(ca))
         let ve = (cv == nil ? nil : st[cv])
         let vr = xaAirPtwVroot(ve)
-        if (cv != nil &&
-            xaAirPtwVk(ve) == sk &&
-            (!(multiP != nil) || (vr != nil && !(seen.index(forKey: vr) != nil)))) {
+        let needDisj = (wantK != nil && (xaAirPtwKindDupP(allPl, sk, wantK, nil)) != nil)
+        if (wantK != nil &&
+            cv != nil &&
+            xaAirPtwVk(ve) == wantK &&
+            (!(needDisj != nil) || (vr != nil && !(seen.index(forKey: vr) != nil)))) {
             return xaAirPtwCallArgsOkLoop(
                 plist.1,
+                allPl,
                 cargs,
                 st,
                 sk,
-                multiP,
-                (multiP != nil ? seen.merging([vr: true]) { _, new in new } : seen)
+                (needDisj != nil ? seen.merging([vr: true]) { _, new in new } : seen)
             )
         } else {
             return nil
@@ -2757,7 +2737,7 @@ private func xaAirPtwCallArgsOkLoop(_ plist: Any?, _ cargs: Any?, _ st: Any?, _ 
 }
 
 func xaAirPtwCallArgsOkP(_ plist: Any?, _ cargs: Any?, _ st: Any?, _ sk: Any?) -> Any? {
-    return xaAirPtwCallArgsOkLoop(plist, cargs, st, sk, (pairp(plist) && pairp(plist.1)), [:])
+    return xaAirPtwCallArgsOkLoop(plist, plist, cargs, st, sk, [:])
 }
 
 private func xaAirPtwXferInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ st: Any?, _ cands: Any?, _ roFns: Any?, _ retp: Any?) -> Any? {
@@ -3115,10 +3095,11 @@ private func xaAirPtwInitRetp(_ ks: Any?, _ cands: Any?, _ acc: Any?) -> Any? {
         let nm = ks.0
         let r = cands[nm]
         let rets = xaAirFnRets(r[0])
+        let uk = xaAirPtwSkUniform(r[3])
         return xaAirPtwInitRetp(
             ks.1,
             cands,
-            ((pairp(rets) && rets.1 == nil && String(rets.0) == "val") ? acc.merging([nm: r[3]]) { _, new in new } : acc)
+            ((uk != nil && pairp(rets) && rets.1 == nil && String(rets.0) == "val") ? acc.merging([nm: uk]) { _, new in new } : acc)
         )
     }
 }
@@ -3192,7 +3173,7 @@ private func xaAirPtwCountVarOps(_ ops: Any?, _ vnm: Any?, _ n: Any?) -> Any? {
     }
 }
 
-private func xaAirPtwExpandColdFbip(_ blk: Any?, _ b: Any?, _ sk: Any?, _ bSt: Any?, _ uses: Any?) -> Any? {
+private func xaAirPtwExpandColdFbip(_ blk: Any?, _ b: Any?, _ bSt: Any?, _ uses: Any?) -> Any? {
     let insts = xaAirBlkInsts(blk)
     let term = xaAirBlkTerm(blk)
     let targs = (term == nil ? nil : xaAirTermArgs(term))
@@ -3219,14 +3200,23 @@ private func xaAirPtwExpandColdFbip(_ blk: Any?, _ b: Any?, _ sk: Any?, _ bSt: A
                 return nil
             }
         }())
-        let isI32 = (sk == "i32" && rtn == "rt_fbip_i32_vec_set")
-        let isU8 = (sk == "u8" && rtn == "rt_fbip_u8_vec_set")
-        let vnm = ((isI32 != nil || isU8 != nil) ? xaAirPwfVar(nth(1, args)) : nil)
+        let isI32 = rtn == "rt_fbip_i32_vec_set"
+        let isU8 = rtn == "rt_fbip_u8_vec_set"
+        let rk = ({
+            if isI32 != nil {
+                return "i32"
+            } else if isU8 != nil {
+                return "u8"
+            } else {
+                return nil
+            }
+        }())
+        let vnm = (rk != nil ? xaAirPwfVar(nth(1, args)) : nil)
         let jops = xaAirVOpArg2(targs.0)
-        if !((isI32 != nil || isU8 != nil) &&
+        if !(rk != nil &&
             vnm != nil &&
             bSt != nil &&
-            xaAirPtwVk(bSt[vnm]) == sk &&
+            xaAirPtwVk(bSt[vnm]) == rk &&
             xaAirIpaGetCnt(uses, dst) == xaAirPtwCountVarOps(jops, dst, 0)) {
             return nil
         } else {
@@ -3449,14 +3439,13 @@ private func xaAirPtwExpandColdFbip(_ blk: Any?, _ b: Any?, _ sk: Any?, _ bSt: A
     }
 }
 
-private func xaAirPtwExpandColdFbox(_ blk: Any?, _ b: Any?, _ sk: Any?, _ bSt: Any?, _ uses: Any?) -> Any? {
+private func xaAirPtwExpandColdFbox(_ blk: Any?, _ b: Any?, _ bSt: Any?, _ uses: Any?) -> Any? {
     let m = xaAirPtwMatchFboxCold(blk)
     let vnm = (m == nil ? nil : xaAirPwfVar(nth(1, m)))
     if (m == nil ||
-        !(nth(0, m) == sk) ||
         vnm == nil ||
         bSt == nil ||
-        !(xaAirPtwVk(bSt[vnm]) == sk) ||
+        !(xaAirPtwVk(bSt[vnm]) == nth(0, m)) ||
         !(xaAirIpaGetCnt(uses, nth(7, m)) == 2) ||
         !(xaAirIpaGetCnt(uses, nth(8, m)) == 1) ||
         !(xaAirIpaGetCnt(uses, nth(4, m)) == xaAirPtwCountVarOps(nth(6, m), nth(4, m), 0))) {
@@ -3661,12 +3650,11 @@ private func xaAirPtwU8wStoreInsts(_ width: Any?, _ vOp: Any?, _ vBi: Any?, _ vI
 
 /// Inline a cold 1-inst `rt_fbip_u8_vec_set_u{16,32,56}` fallback block inside `<fn>__pwf` into zero-alloc `nogc`
 /// AIR-L matching `rt_w1f_u8_set_word` error kinds/order (`bounds` on non-fix/OOB `off`, `int` on non-fix `val`).
-private func xaAirPtwExpandColdU8w(_ blk: Any?, _ b: Any?, _ sk: Any?, _ bSt: Any?, _ uses: Any?) -> Any? {
+private func xaAirPtwExpandColdU8w(_ blk: Any?, _ b: Any?, _ bSt: Any?, _ uses: Any?) -> Any? {
     let insts = xaAirBlkInsts(blk)
     let term = xaAirBlkTerm(blk)
     let targs = (term == nil ? nil : xaAirTermArgs(term))
-    if !(sk == "u8" &&
-        (xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold")) != nil &&
+    if !((xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold")) != nil &&
         xaAirBlkParams(blk) == nil &&
         xaAirVNinsts(insts) == 1 &&
         term != nil &&
@@ -3817,28 +3805,19 @@ private func xaAirPtwExpandColdU8w(_ blk: Any?, _ b: Any?, _ sk: Any?, _ bSt: An
     }
 }
 
-private func xaAirPtwInlineColdBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ sk: Any?, _ nameSt: Any?, _ uses: Any?, _ acc: Any?, _ extra: Any?) -> Any? {
+private func xaAirPtwInlineColdBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ nameSt: Any?, _ uses: Any?, _ acc: Any?, _ extra: Any?) -> Any? {
     if b >= nb {
         return xaAirListToVec(xaAppendFast(reverse(acc), extra))
     } else {
         let blk = blocks[Int(b)]
         let bSt = nameSt[xaAirBlkName(blk)]
-        let er0 = xaAirPtwExpandColdFbip(blk, b, sk, bSt, uses)
-        let er1 = (er0 == nil ? xaAirPtwExpandColdU8w(blk, b, sk, bSt, uses) : er0)
-        let er = (er1 == nil ? xaAirPtwExpandColdFbox(blk, b, sk, bSt, uses) : er1)
+        let er0 = xaAirPtwExpandColdFbip(blk, b, bSt, uses)
+        let er1 = (er0 == nil ? xaAirPtwExpandColdU8w(blk, b, bSt, uses) : er0)
+        let er = (er1 == nil ? xaAirPtwExpandColdFbox(blk, b, bSt, uses) : er1)
         if er == nil {
-            return xaAirPtwInlineColdBlks(blocks, b + 1, nb, sk, nameSt, uses, (blk, acc), extra)
+            return xaAirPtwInlineColdBlks(blocks, b + 1, nb, nameSt, uses, (blk, acc), extra)
         } else {
-            return xaAirPtwInlineColdBlks(
-                blocks,
-                b + 1,
-                nb,
-                sk,
-                nameSt,
-                uses,
-                (er.0, acc),
-                xaAppendFast(extra, er.1)
-            )
+            return xaAirPtwInlineColdBlks(blocks, b + 1, nb, nameSt, uses, (er.0, acc), xaAppendFast(extra, er.1))
         }
     }
 }
@@ -3994,8 +3973,8 @@ private func xaAirPtwTwinAttrs(_ attrs: Any?, _ acc: Any?) -> Any? {
     }
 }
 
-/// True when twin entry parameter `pname` holds proven kind `sk` on entry and every non-dead back-edge into `b0`.
-private func xaAirPtwB0KindOkP(_ rec: Any?, _ pname: Any?, _ exits: Any?) -> Any? {
+/// True when twin entry parameter `pname` holds proven kind `pk` on entry and every non-dead back-edge into `b0`.
+private func xaAirPtwB0KindOkP(_ rec: Any?, _ pname: Any?, _ pk: Any?, _ exits: Any?) -> Any? {
     let es = rec[8][0]
     let sk = rec[3]
     if es == nil {
@@ -4004,7 +3983,7 @@ private func xaAirPtwB0KindOkP(_ rec: Any?, _ pname: Any?, _ exits: Any?) -> Any
         let b0 = xaAirFnBlocks(rec[0])[0]
         let est = xaAirPtwSeedEst(rec[1], sk, [:])
         let pm = (xaAirPtwJoinEdges(es, exits, xaAirBlkParams(b0), est, [:], nil, true, rec[9])).1
-        return xaAirPtwVk(pm[pname]) == sk
+        return xaAirPtwVk(pm[pname]) == pk
     }
 }
 
@@ -4081,24 +4060,26 @@ private func xaAirPtwElideLvWdisp(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ nst: 
     }
 }
 
-private func xaAirPtwTagPlist(_ plist: Any?, _ rec: Any?, _ exits: Any?, _ kstr: Any?, _ bv: Any?, _ nparams: Any?) -> Any? {
-    if (plist == nil || kstr == nil) {
+private func xaAirPtwTagPlist(_ plist: Any?, _ rec: Any?, _ exits: Any?, _ sk: Any?, _ bv: Any?, _ nparams: Any?) -> Any? {
+    if plist == nil {
         return (bv, nparams)
     } else {
         let p = plist.0
         let pidx = p.0
         let pnm = p.1
-        if (xaAirPtwB0KindOkP(rec, pnm, exits)) != nil {
+        let pk = xaAirPtwParamKind(sk, pidx)
+        let kstr = xaAirPtwKindStr(pk)
+        if (kstr != nil && (xaAirPtwB0KindOkP(rec, pnm, pk, exits)) != nil) {
             return xaAirPtwTagPlist(
                 plist.1,
                 rec,
                 exits,
-                kstr,
+                sk,
                 xaAirPtwTagB0(bv, pidx, kstr),
                 xaAirPtwTagParam(nparams, 0, pidx, kstr, nil)
             )
         } else {
-            return xaAirPtwTagPlist(plist.1, rec, exits, kstr, bv, nparams)
+            return xaAirPtwTagPlist(plist.1, rec, exits, sk, bv, nparams)
         }
     }
 }
@@ -4106,7 +4087,7 @@ private func xaAirPtwTagPlist(_ plist: Any?, _ rec: Any?, _ exits: Any?, _ kstr:
 private func xaAirPtwBuildTwin(_ rec: Any?, _ twins: Any?, _ conv: Any?, _ roFns: Any?, _ retp: Any?) -> Any? {
     let fn = rec[0]
     let vr = xaAirPtwVerifyRec(rec, conv, roFns, retp)
-    let kstr = (vr.0 != nil ? xaAirPtwKindStr(rec[3]) : nil)
+    let sk = (vr.0 != nil ? rec[3] : nil)
     let blocks0 = xaAirFnBlocks(fn)
     let nb = Int64(blocks0.count)
     let sites = rec[4]
@@ -4129,7 +4110,7 @@ private func xaAirPtwBuildTwin(_ rec: Any?, _ twins: Any?, _ conv: Any?, _ roFns
         }
     }())
     let bv2 = xaAirPtwRetargetBlks(bv1, 0, Int64(bv1.count), twins, nil)
-    let tr = (kstr == nil ? (bv2, xaAirFnParams(fn)) : xaAirPtwTagPlist(rec[1], rec, nth(2, vr), kstr, bv2, xaAirFnParams(fn)))
+    let tr = (sk == nil ? (bv2, xaAirFnParams(fn)) : xaAirPtwTagPlist(rec[1], rec, nth(2, vr), sk, bv2, xaAirFnParams(fn)))
     let bv3 = tr.0
     let nparams = tr.1
     let tfn0 = xaAirMkFn(
@@ -4149,7 +4130,7 @@ private func xaAirPtwBuildTwin(_ rec: Any?, _ twins: Any?, _ conv: Any?, _ roFns
     let b1 = xaAirFnBlocks(tfn1)
     let b1b = xaAirPtwElideLvWdisp(b1, 0, Int64(b1.count), nst, nil)
     let uses1 = xaAirPwfUses(b1b, 0, Int64(b1b.count), [:])
-    let b2 = xaAirPtwInlineColdBlks(b1b, 0, Int64(b1b.count), rec[3], nst, uses1, nil, nil)
+    let b2 = xaAirPtwInlineColdBlks(b1b, 0, Int64(b1b.count), nst, uses1, nil, nil)
     let tfn2 = xaAirOptLFnCore(xaAirOptRebuildFn(tfn1, b2))
     return xaAirOptLCfgDce(xaAirOptBwFn(xaAirOptLicmFn(xaAirOptLFnCore(xaAirOptLCfgDce(tfn2)))))
 }
@@ -4198,7 +4179,7 @@ private func xaAirPtwWrapOrig(_ rec: Any?) -> Any? {
     let wps = xaAirPtwFreshParams(xaAirBlkParams(b0), 0, nil)
     let wvs = xaAirR16a4Pvars(wps, nil)
     let plist = rec[1]
-    let sub = xaAirPwfSubtag(rec[3])
+    let sk = rec[3]
     let fbref = ["blk-ref", b0n, wvs]
     let bSb = xaAirMkBlk(
         0,
@@ -4220,7 +4201,7 @@ private func xaAirPtwWrapOrig(_ rec: Any?) -> Any? {
         xaAirMkTerm("br", [["var", "ptw_sbc"], ["blk-ref", "ptw_tg", nil], fbref], nil, nil),
         nil
     )
-    let chks = xaAirPtwWrapChecks(plist, 0, 1, wvs, sub, fbref, nil)
+    let chks = xaAirPtwWrapChecks(plist, 0, 1, wvs, sk, fbref, nil)
     let goId = 1 + (3 * xaListLen(plist))
     let bGo = xaAirMkBlk(
         goId,

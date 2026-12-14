@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 200 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 198 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -2524,16 +2524,100 @@ export function xaAirOptDpJoinParamRoot(ps: unknown, j: unknown, tname: unknown,
   }
 }
 
-/** Bind `ref:<param> -> root` in `pm` for `val` parameters of DAG join `blk` whose preds agree on a known `st0` root. */
-export function xaAirOptDpJoinRefs(params: unknown, j: unknown, ps: unknown, tname: unknown, blocks: unknown, exitM: unknown, pm: unknown, am: unknown): unknown {
+/** True when every predecessor in `ps` passes a proven packed-vector `var` (via `valtbl` or `pv:` in `ptr-m`) at param `j`. */
+// local
+function xaAirOptDpJoinParamPvP(ps: unknown, j: unknown, tname: unknown, blocks: unknown, exitM: unknown, valtbl: unknown): unknown {
+  if ((ps === null)) {
+    return true;
+  } else {
+    const pid = head(ps);
+    const est = (exitM.get(pid) ?? null);
+    const ea = ((est === null) ? null : xaAirOptDpPredEargs(pid, tname, blocks));
+    const arg = ((pairp(ea) && (j < xaListLen(ea))) ? nth(j, ea) : null);
+    if ((!(pairp(arg) && al_eq(xaAirVOpTag(arg), sym("var"))))) {
+      return null;
+    } else {
+      const av = xaAirVOpArg1(arg);
+      const pm = al_at(est, 4n);
+      if ((pm.has(("pv:" + av)) || al_truthy(xaAirDpPackedVecKindP(xaAirVValFacts(av, valtbl))))) {
+        return xaAirOptDpJoinParamPvP(tail(ps), j, tname, blocks, exitM, valtbl);
+      } else {
+        return null;
+      }
+    }
+  }
+}
+
+/** Bind `ref:<param> -> root` and `pv:<param> -> t` in `pm` for `val` parameters of DAG join `blk`. */
+export function xaAirOptDpJoinRefs(params: unknown, j: unknown, ps: unknown, tname: unknown, blocks: unknown, exitM: unknown, pm: unknown, am: unknown, valtbl: unknown): unknown {
   if ((params === null)) {
     return pm;
   } else {
     const p = head(params);
-    const ty = al_str(xaAirVParamType(p));
-    const r = (al_equal(ty, "val") ? xaAirOptDpJoinParamRoot(ps, j, tname, blocks, exitM, null) : null);
-    const ok = (al_bool((!(r === null))) && (al_bool(pm.has(("s104:" + r))) || al_bool(am.has(("vl:" + r)))));
-    return xaAirOptDpJoinRefs(tail(params), al_wrap((j + 1n)), ps, tname, blocks, exitM, (al_truthy(ok) ? mapPut(pm, ("ref:" + xaAirVParamName(p)), r) : pm), am);
+    const pn = xaAirVParamName(p);
+    const isVal = al_equal(al_str(xaAirVParamType(p)), "val");
+    const r = (al_truthy(isVal) ? xaAirOptDpJoinParamRoot(ps, j, tname, blocks, exitM, null) : null);
+    const rfs = ((r === null) ? null : xaAirVValFacts(r, valtbl));
+    const ok = (
+      (!(r === null))
+        ? (
+          pm.has(("s104:" + r))
+            ? true
+            : (
+              am.has(("vl:" + r))
+                ? true
+                : (
+                  pm.has(("pv:" + r))
+                    ? true
+                    : al_or(
+                      xaAirDpPackedVecKindP(rfs),
+                      () => (al_truthy(xaAirDpVecKindP(rfs)) ? al_bool((!(xaAirDpLenIsFact(rfs) === null))) : null)
+                    )
+                )
+            )
+        )
+        : null
+    );
+    const pm1 = (al_truthy(ok) ? mapPut(pm, ("ref:" + pn), r) : pm);
+    const pvOk = (
+      al_truthy(isVal)
+        ? al_or(
+          (al_truthy(ok) ? (pm.has(("pv:" + r)) ? true : xaAirDpPackedVecKindP(rfs)) : null),
+          () => xaAirOptDpJoinParamPvP(ps, j, tname, blocks, exitM, valtbl)
+        )
+        : null
+    );
+    const pm2 = (al_truthy(pvOk) ? mapPut(pm1, ("pv:" + pn), true) : pm1);
+    return xaAirOptDpJoinRefs(tail(params), al_wrap((j + 1n)), ps, tname, blocks, exitM, pm2, am, valtbl);
+  }
+}
+
+/** Record `ref:`/`lbv:`/`pv:` on `d0` from `ref-src` for `h.refine`, `l.copy`, or length-preserving `call.rt` mutators. */
+export function xaAirOptDpBindRefInst(d0: unknown, op: unknown, args: unknown, refSrc: unknown, ptrM: unknown, valtbl: unknown): unknown {
+  if ((refSrc === null)) {
+    return ptrM;
+  } else {
+    const rv = xaAirOptDpRefGet(refSrc, ptrM);
+    const p0 = mapPut(ptrM, ("ref:" + d0), rv);
+    const lb = (
+      (al_equal(op, "h.refine") || al_equal(op, "l.copy"))
+        ? (ptrM.get(("lbv:" + refSrc)) ?? null)
+        : null
+    );
+    const p1 = ((lb === null) ? p0 : mapPut(p0, ("lbv:" + d0), lb));
+    const isPv = al_or(
+      (al_equal(op, "call.rt") ? xaAirOptDpLenPresRtP(xaAirVCalleeName(args)) : null),
+      () => (
+        ptrM.has(("pv:" + refSrc))
+          ? true
+          : (ptrM.has(("pv:" + rv)) ? true : xaAirDpPackedVecKindP(xaAirVValFacts(refSrc, valtbl)))
+      )
+    );
+    if (al_truthy(isPv)) {
+      return mapPut(p1, ("pv:" + d0), true);
+    } else {
+      return p1;
+    }
   }
 }
 
@@ -2611,9 +2695,12 @@ function xaAirPwfPTail(p: unknown, v: unknown, blocks: unknown, blkidx: unknown,
   }
 }
 
-/** Join info `(j-id j-param p-extra-or-nil)` of site `s` when `P` (1 or 2 blocks) and `F` join into 2-pred val-param `J`. */
+/**
+ * Join info `(j-id j-param p-extra-or-nil)` of site `s` when `P` (1 or 2 blocks) and `F` join into 1-val-param `J`
+ * (`exact-p = t` requires exactly 2 preds for cloned intermediate joins; `nil` allows >= 2 preds for final exit joins).
+ */
 // local
-function xaAirPwfSiteJoin(s: unknown, blocks: unknown, blkidx: unknown, preds: unknown, irr: unknown): unknown {
+function xaAirPwfSiteJoin(s: unknown, blocks: unknown, blkidx: unknown, preds: unknown, irr: unknown, exactP: unknown): unknown {
   const p = nth(2n, s);
   const f = nth(3n, s);
   const v = nth(4n, s);
@@ -2624,9 +2711,10 @@ function xaAirPwfSiteJoin(s: unknown, blocks: unknown, blkidx: unknown, preds: u
     const jb = al_vec_ref(blocks, j);
     const ps = xaAirBlkParams(jb);
     const es = (preds.get(j) ?? null);
+    const np = xaListLen(es);
     if (((xaListLen(ps) === 1n) &&
       al_equal(al_str(xaAirVParamType(head(ps))), "val") &&
-      (xaListLen(es) === 2n) &&
+      al_truthy((al_truthy(exactP) ? al_bool((np === 2n)) : al_bool((np >= 2n)))) &&
       (!irr.has(j)) &&
       (!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(jb), "handler")))))) {
       return [j, xaAirVParamName(head(ps)), tail(pt)];
@@ -2641,7 +2729,7 @@ function xaAirPwfSiteJoin(s: unknown, blocks: unknown, blkidx: unknown, preds: u
 /** Next site `(s2 j-in j-out p2-extra-or-nil)` linked after `s` through `J` (and optional `J -> H2`), else nil. */
 // local
 function xaAirPwfChainNext(s: unknown, blocks: unknown, blkidx: unknown, preds: unknown, irr: unknown, uses: unknown, hsite: unknown): unknown {
-  const jn = xaAirPwfSiteJoin(s, blocks, blkidx, preds, irr);
+  const jn = xaAirPwfSiteJoin(s, blocks, blkidx, preds, irr, true);
   if ((jn === null)) {
     return null;
   } else {
@@ -2675,7 +2763,7 @@ function xaAirPwfChainNext(s: unknown, blocks: unknown, blkidx: unknown, preds: 
       al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blocks, nth(2n, s2))), "handler")))) {
       return null;
     } else {
-      const jn2 = xaAirPwfSiteJoin(s2, blocks, blkidx, preds, irr);
+      const jn2 = xaAirPwfSiteJoin(s2, blocks, blkidx, preds, irr, null);
       const hb2 = al_vec_ref(blocks, h2);
       const hi2 = xaAirBlkInsts(hb2);
       const hn2 = xaAirVNinsts(hi2);
@@ -2857,7 +2945,7 @@ function xaAirPwfFuseSteps(steps: unknown, blocks: unknown, uses: unknown, v0: u
   }
 }
 
-/** Fuse straight-line chains (`>= 3` sites) in `sites` into single check-free fast-path blocks (`(hmap . fl)`). */
+/** Fuse straight-line chains (`>= 2` sites) in `sites` into single check-free fast-path blocks (`(hmap . fl)`). */
 // local
 function xaAirPwfFuseLoop(sites: unknown, blocks: unknown, blkidx: unknown, preds: unknown, irr: unknown, uses: unknown, nm: unknown, pm: unknown, hmap: unknown, fl: unknown): unknown {
   if ((sites === null)) {
@@ -2869,12 +2957,12 @@ function xaAirPwfFuseLoop(sites: unknown, blocks: unknown, blkidx: unknown, pred
       return xaAirPwfFuseLoop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl);
     } else {
       const steps = xaAirPwfChainWalk(s, nm, mapPut(new Map(), h, true), null);
-      if ((xaListLen(steps) < 2n)) {
+      if ((steps === null)) {
         return xaAirPwfFuseLoop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl);
       } else {
         const cbs = xaAirPwfChainBlks(steps, null);
         const lu = xaAirPwfLocalUses(blocks, cbs, new Map());
-        const jn1 = xaAirPwfSiteJoin(s, blocks, blkidx, preds, irr);
+        const jn1 = xaAirPwfSiteJoin(s, blocks, blkidx, preds, irr, true);
         if (((jn1 === null) || (!(al_truthy(xaAirPwfChainNoescP(steps, blocks, uses, lu)))))) {
           return xaAirPwfFuseLoop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl);
         } else {
@@ -2908,7 +2996,7 @@ function xaAirPwfFuseLoop(sites: unknown, blocks: unknown, blkidx: unknown, pred
 }
 
 /**
- * Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
+ * Fuse straight-line chains of `>= 2` inline FBIP updates on one container into a single check-free fast block
  * (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
  */
 export function xaAirPwfFuseChains(fn: unknown, blocks: unknown, nb: unknown, blkidx: unknown, preds: unknown, irr: unknown, uses: unknown, sites: unknown): unknown {
@@ -3985,65 +4073,12 @@ export function xaAirPwfRoGfpLoop(m: unknown, rounds: unknown): unknown {
   }
 }
 
-/** Record caller `vps` param indices passed into any required `cplist` slot of a single call's `cargs`. */
-export function xaAirPtwMarkCargs(cplist: unknown, cargs: unknown, vps: unknown, used: unknown): unknown {
-  if ((cplist === null)) {
-    return used;
-  } else {
-    const ca = nth(head(head(cplist)), cargs);
-    const cv = ((ca === null) ? null : xaAirPwfVar(ca));
-    return xaAirPtwMarkCargs(tail(cplist), cargs, vps, xaAirPtwMarkVp(vps, cv, used));
-  }
-}
-
-/** Mark matching `(pidx . pnm)` entry in `vps` when `cv` equals `pnm`. */
-export function xaAirPtwMarkVp(vps: unknown, cv: unknown, used: unknown): unknown {
-  if (((vps === null) || (cv === null))) {
-    return used;
-  } else if (al_equal(tail(head(vps)), cv)) {
-    return mapPut(used, head(head(vps)), true);
-  } else {
-    return xaAirPtwMarkVp(tail(vps), cv, used);
-  }
-}
-
-/** Collect caller `vps` param indices forwarded to any candidate callee's required `plist` slots. */
-export function xaAirPtwCallerUsed(cs: unknown, cands: unknown, vps: unknown, used: unknown): unknown {
-  if ((cs === null)) {
-    return used;
-  } else {
-    const c = head(cs);
-    const cr = (cands.get(head(tail(c))) ?? null);
-    return xaAirPtwCallerUsed(tail(cs), cands, vps, ((cr === null) ? used : xaAirPtwMarkCargs(al_vec_ref(cr, 1n), tail(tail(c)), vps, used)));
-  }
-}
-
 /** Filter `vps` in original parameter order to entries whose index is present in `used`. */
 export function xaAirPtwFilterVps(vps: unknown, used: unknown, acc: unknown): unknown {
   if ((vps === null)) {
     return reverse(acc);
   } else {
     return xaAirPtwFilterVps(tail(vps), used, (used.has(head(head(vps))) ? cons(head(vps), acc) : acc));
-  }
-}
-
-/** Infer minimal required writable `plist` for a caller when `sites` is empty, avoiding false checks on read-only params. */
-export function xaAirPtwInferCallerPl(cs: unknown, cands: unknown, vps: unknown, pl0: unknown, sites: unknown, nnp: unknown): unknown {
-  if ((pairp(sites) || (!pairp(tail(vps))))) {
-    if (((nnp > xaListLen(pl0)) && (xaListLen(vps) >= nnp))) {
-      return vps;
-    } else {
-      return pl0;
-    }
-  } else {
-    const sub = xaAirPtwFilterVps(vps, xaAirPtwCallerUsed(cs, cands, vps, new Map()), null);
-    if (pairp(sub)) {
-      return sub;
-    } else if (((nnp > xaListLen(pl0)) && (xaListLen(vps) >= nnp))) {
-      return vps;
-    } else {
-      return pl0;
-    }
   }
 }
 

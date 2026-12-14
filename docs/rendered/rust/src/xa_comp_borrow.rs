@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 74 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -15,6 +15,7 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
+fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// True for the exact borrow head names (lowercased). Matching is by whole name, never by prefix, so `&rest`,
@@ -769,6 +770,403 @@ pub fn xa_borp_chk_setq(vn: Val, hit: Val, kstk: Val) -> Val {
         }
     } else {
         xa_borp_chk_setq(vn, hit, tail(kstk))
+    }
+}
+
+/// True when `sk` holds at least one valid PTW container kind (single kind symbol or non-empty `pidx -> kind` map).
+pub fn xa_air_ptw_sk_nonempty_p(sk: Val) -> Val {
+    if sk.is_none() {
+        None
+    } else if symbolp(sk) {
+        xa_air_ptw_kind_ok_p(sk)
+    } else if mapp(sk) {
+        (sk.len() > 0)
+    } else {
+        None
+    }
+}
+
+/// Uniform kind symbol when every entry in `kmap` shares one kind, else nil (heterogeneous `'mix` or empty).
+// local
+fn xa_air_ptw_kmap_uniform(ks: Val, kmap: Val, cur: Val) -> Val {
+    if ks.is_none() {
+        cur
+    } else {
+        let k = kmap.get(head(ks));
+        if k.is_none() {
+            None
+        } else if cur.is_none() {
+            xa_air_ptw_kmap_uniform(tail(ks), kmap, k)
+        } else if al_eq(k, cur) {
+            xa_air_ptw_kmap_uniform(tail(ks), kmap, cur)
+        } else {
+            None
+        }
+    }
+}
+
+/// Return the single uniform kind symbol of `sk` (for GFP return-kind seeding), or nil for heterogeneous `'mix` maps.
+pub fn xa_air_ptw_sk_uniform(sk: Val) -> Val {
+    if sk.is_none() {
+        None
+    } else if symbolp(sk) {
+        if al_truthy(&(xa_air_ptw_kind_ok_p(sk))) {
+            sk
+        } else {
+            None
+        }
+    } else if mapp(sk) {
+        xa_air_ptw_kmap_uniform(map_keys(sk), sk, None)
+    } else {
+        None
+    }
+}
+
+/// True when at least two entries of `plist` require the same container kind `want-k` (requiring disjoint provenance roots).
+pub fn xa_air_ptw_kind_dup_p(plist: Val, sk: Val, want_k: Val, seen: Val) -> Val {
+    if plist.is_none() {
+        None
+    } else if al_eq(xa_air_ptw_param_kind(sk, head(head(plist))), want_k) {
+        if al_truthy(&(seen)) {
+            true
+        } else {
+            xa_air_ptw_kind_dup_p(tail(plist), sk, want_k, true)
+        }
+    } else {
+        xa_air_ptw_kind_dup_p(tail(plist), sk, want_k, seen)
+    }
+}
+
+/// Seed entry provenance state `pnm -> ('any . pidx)` for local demand-driven writable-param discovery.
+// local
+fn xa_air_ptw_seed_prov(vps: Val, acc: Val) -> Val {
+    if vps.is_none() {
+        acc
+    } else {
+        let p = head(vps);
+        xa_air_ptw_seed_prov(tail(vps), map_put(acc, tail(p), cons(sym("any"), head(p))))
+    }
+}
+
+/// Transfer one block's instructions for local provenance discovery (propagates entry param index across copies and FBIP sets).
+// local
+fn xa_air_ptw_prov_xfer(insts: Val, i: Val, n: Val, st: Val) -> Val {
+    if (i >= n) {
+        st
+    } else {
+        let ins = xa_air_v_inst_at(insts, i);
+        let op = xa_air_pwf_op(ins);
+        let args = xa_air_inst_args(ins);
+        let dst = xa_air_pwf_dst(ins);
+        if ((op == "l.copy") || (op == "h.refine")) {
+            let v = (if pairp(args) { xa_air_pwf_var(head(args)) } else { None });
+            let vk = (if v.is_none() { None } else { st.get(v) });
+            let st1 = (if dst.is_none() { st } else { (if vk.is_none() { xa_air_pwf_kill(st, dst) } else { map_put(st, dst, vk) }) });
+            xa_air_ptw_prov_xfer(insts, al_wrap((i + 1)), n, st1)
+        } else if ((op == "call.rt") && al_truthy(&(xa_air_ptw_fbip_rt_p(xa_air_v_callee_name(args))))) {
+            let v = (if (pairp(args) && pairp(tail(args))) { xa_air_pwf_var(nth(1, args)) } else { None });
+            let ve = (if v.is_none() { None } else { st.get(v) });
+            let st1 = if ((!ve.is_none()) && (!dst.is_none())) {
+                map_put(st, dst, ve)
+            } else {
+                xa_air_ptw_kill_dsts(xa_air_inst_dsts(ins), st)
+            };
+            xa_air_ptw_prov_xfer(insts, al_wrap((i + 1)), n, st1)
+        } else {
+            xa_air_ptw_prov_xfer(insts, al_wrap((i + 1)), n, xa_air_ptw_kill_dsts(xa_air_inst_dsts(ins), st))
+        }
+    }
+}
+
+/// Single RPO pass for local entry-parameter provenance discovery.
+// local
+fn xa_air_ptw_prov_pass(rpo: Val, blocks: Val, preds: Val, deadf: Val, exits: Val, entry_st: Val, strict_p: Val) -> Val {
+    if rpo.is_none() {
+        exits
+    } else {
+        let b = head(rpo);
+        if deadf.contains_key(b) {
+            xa_air_ptw_prov_pass(tail(rpo), blocks, preds, deadf, exits, entry_st, strict_p)
+        } else {
+            let blk = al_vec_ref(blocks, b);
+            let es = preds.get(b);
+            let bps = xa_air_blk_params(blk);
+            let st0 = (if ((b == 0) && es.is_none()) { entry_st } else { (if (b == 0) { tail(xa_air_ptw_join_edges(es, exits, bps, entry_st, HashMap::new(), None, strict_p, deadf)) } else { {
+                let jr = xa_air_ptw_join_edges(es, exits, bps, HashMap::new(), HashMap::new(), true, strict_p, deadf);
+                xa_air_r2m_merge_map(map_keys(tail(jr)), tail(jr), xa_air_ptw_kill_params(bps, head(jr)))
+            } }) });
+            let insts = xa_air_blk_insts(blk);
+            let st1 = xa_air_ptw_prov_xfer(insts, 0, xa_air_v_ninsts(insts), st0);
+            xa_air_ptw_prov_pass(tail(rpo), blocks, preds, deadf, map_put(exits, b, st1), entry_st, strict_p)
+        }
+    }
+}
+
+/// Bounded fixpoint for local entry-parameter provenance discovery.
+// local
+fn xa_air_ptw_prov_fp(rpo: Val, blocks: Val, preds: Val, deadf: Val, est: Val, exits: Val, prev: Val, rounds: Val) -> Val {
+    if (rounds <= 0) {
+        None
+    } else {
+        let nex = xa_air_ptw_prov_pass(rpo, blocks, preds, deadf, exits, est, (!prev.is_none()));
+        if ((!prev.is_none()) && (nex == prev)) {
+            nex
+        } else {
+            xa_air_ptw_prov_fp(rpo, blocks, preds, deadf, est, nex, nex, al_wrap((rounds - 1)))
+        }
+    }
+}
+
+/// Flatten per-block provenance exits `ex` into a `var -> pidx` map for caller-to-callee argument resolution.
+// local
+fn xa_air_ptw_flat_st(ks: Val, st: Val, acc: Val) -> Val {
+    if ks.is_none() {
+        acc
+    } else {
+        let k = head(ks);
+        let r = xa_air_ptw_vroot(st.get(k));
+        xa_air_ptw_flat_st(tail(ks), st, (if numberp(r) { map_put(acc, k, r) } else { acc }))
+    }
+}
+
+/// Collect `var -> pidx` across all converged blocks in `ex` (seeded with direct entry params `vps`).
+// local
+fn xa_air_ptw_flat_exits(bs: Val, ex: Val, acc: Val) -> Val {
+    if bs.is_none() {
+        acc
+    } else {
+        let st = ex.get(head(bs));
+        xa_air_ptw_flat_exits(tail(bs), ex, (if st.is_none() { acc } else { xa_air_ptw_flat_st(map_keys(st), st, acc) }))
+    }
+}
+
+/// Map each local setter site's container root to its required kind in `kmap`; returns `(kmap . unmatched-p)` or `'conflict`.
+// local
+fn xa_air_ptw_sites_kmap(sites: Val, ex: Val, kmap: Val, unm: Val) -> Val {
+    if sites.is_none() {
+        cons(kmap, unm)
+    } else {
+        let s = head(sites);
+        let st = ex.get(nth(0, s));
+        let ve = (if st.is_none() { None } else { st.get(nth(4, s)) });
+        let pidx = xa_air_ptw_vroot(ve);
+        let sk = nth(5, s);
+        if (!numberp(pidx)) {
+            xa_air_ptw_sites_kmap(tail(sites), ex, kmap, true)
+        } else {
+            let old = kmap.get(pidx);
+            if ((!old.is_none()) && (!(al_eq(old, sk)))) {
+                sym("conflict")
+            } else if (old.is_none() && (kmap.len() >= 4)) {
+                sym("conflict")
+            } else {
+                xa_air_ptw_sites_kmap(tail(sites), ex, map_put(kmap, pidx, sk), unm)
+            }
+        }
+    }
+}
+
+/// Take at most `n` entries from list `xs` in order.
+// local
+fn xa_air_ptw_take_n(xs: Val, n: i64, acc: Val) -> Val {
+    if (xs.is_none() || (n <= 0)) {
+        reverse(acc)
+    } else {
+        xa_air_ptw_take_n(tail(xs), al_wrap((n - 1)), cons(head(xs), acc))
+    }
+}
+
+/// Build a uniform `pidx -> sk` map for every `(pidx . _)` in `plist`.
+// local
+fn xa_air_ptw_uniform_kmap(plist: Val, sk: Val, acc: Val) -> Val {
+    if plist.is_none() {
+        acc
+    } else {
+        xa_air_ptw_uniform_kmap(tail(plist), sk, map_put(acc, head(head(plist)), sk))
+    }
+}
+
+/// Try uniform-kind prefixes of `vps` of lengths `k..4` in ascending order so unannotated non-container tail params stay out.
+// local
+fn xa_air_ptw_try_uniform_prefix(k: Val, rpo: Val, blocks: Val, preds: Val, deadf: Val, sites: Val, vps: Val, sk0: Val) -> Val {
+    if (k > 4) {
+        None
+    } else {
+        let vk = xa_air_ptw_take_n(vps, k, None);
+        if al_truthy(&(xa_air_ptw_local_sites_ok_p(rpo, blocks, preds, deadf, sites, vk, sk0))) {
+            vec![vk, xa_air_ptw_uniform_kmap(vk, sk0, HashMap::new())]
+        } else if (xa_list_len(vk) < k) {
+            None
+        } else {
+            xa_air_ptw_try_uniform_prefix(al_wrap((k + 1)), rpo, blocks, preds, deadf, sites, vps, sk0)
+        }
+    }
+}
+
+/// Discover exact `(plist kmap prov-m)` for one PTW candidate (supports `'mix` kinds and up to 4 writable params), or nil.
+/// Uses forward RPO pass `ex1` to seed `prov-m` (and callee-rejoined loop-param sites) so back-edges fed by callee twin
+/// returns do not erase entry-param provenance before `prop-kinds`; `xa-air-ptw-verify-fp` enforces full strict soundness.
+pub fn xa_air_ptw_infer_local(rpo: Val, blocks: Val, preds: Val, deadf: Val, sites: Val, vps: Val, callees: Val) -> Val {
+    let est = xa_air_ptw_seed_prov(vps, HashMap::new());
+    let ex1 = xa_air_ptw_prov_pass(rpo, blocks, preds, deadf, HashMap::new(), est, None);
+    let ex = xa_air_ptw_prov_fp(rpo, blocks, preds, deadf, est, ex1, ex1, 7);
+    let pm0 = xa_air_ptw_flat_st(map_keys(est), est, HashMap::new());
+    let pm1 = xa_air_ptw_flat_exits(map_keys(ex1), ex1, pm0);
+    let prov_m = (if ex.is_none() { pm1 } else { xa_air_ptw_flat_exits(map_keys(ex), ex, pm1) });
+    if sites.is_none() {
+        vec![None, HashMap::new(), prov_m]
+    } else if ex.is_none() {
+        None
+    } else {
+        let kr0 = xa_air_ptw_sites_kmap(sites, ex, HashMap::new(), None);
+        let kr = if (pairp(kr0) && al_truthy(&(tail(kr0))) && pairp(callees)) {
+            xa_air_ptw_sites_kmap(sites, ex1, HashMap::new(), None)
+        } else {
+            kr0
+        };
+        if al_eq(kr, sym("conflict")) {
+            None
+        } else if (!al_truthy(&(tail(kr)))) {
+            let km = head(kr);
+            if (km.len() == 0) {
+                None
+            } else {
+                vec![xa_air_ptw_filter_vps(vps, km, None), km, prov_m]
+            }
+        } else if pairp(callees) {
+            vec![xa_air_ptw_filter_vps(vps, head(kr), None), head(kr), prov_m]
+        } else {
+            let sk0 = xa_air_ptw_sites_kind(sites, None);
+            if (sk0.is_none() || al_eq(sk0, sym("mix"))) {
+                None
+            } else {
+                let pr = xa_air_ptw_try_uniform_prefix(1, rpo, blocks, preds, deadf, sites, vps, sk0);
+                if pr.is_none() {
+                    None
+                } else {
+                    vec![nth(0, pr), nth(1, pr), prov_m]
+                }
+            }
+        }
+    }
+}
+
+/// Merge callee `cplist`/`csk` parameter demands for call args `cargs` into caller `kmap`, or return `'conflict`.
+// local
+fn xa_air_ptw_prop_merge_args(cplist: Val, cargs: Val, csk: Val, prov_m: Val, kmap: Val) -> Val {
+    if (cplist.is_none() || al_eq(kmap, sym("conflict"))) {
+        kmap
+    } else {
+        let cidx = head(head(cplist));
+        let ck = xa_air_ptw_param_kind(csk, cidx);
+        let ca = nth(cidx, cargs);
+        let cv = (if ca.is_none() { None } else { xa_air_pwf_var(ca) });
+        let pidx = (if cv.is_none() { None } else { prov_m.get(cv) });
+        if (ck.is_none() || (!numberp(pidx))) {
+            xa_air_ptw_prop_merge_args(tail(cplist), cargs, csk, prov_m, kmap)
+        } else {
+            let old = kmap.get(pidx);
+            if ((!old.is_none()) && (!(al_eq(old, ck)))) {
+                sym("conflict")
+            } else if (old.is_none() && (kmap.len() >= 4)) {
+                sym("conflict")
+            } else {
+                xa_air_ptw_prop_merge_args(tail(cplist), cargs, csk, prov_m, map_put(kmap, pidx, ck))
+            }
+        }
+    }
+}
+
+/// Propagate per-param writable kind demands from candidate callees `cs` into caller `kmap` (up to 4 writable params).
+pub fn xa_air_ptw_prop_callees(cs: Val, cands: Val, prov_m: Val, kmap: Val) -> Val {
+    if (cs.is_none() || al_eq(kmap, sym("conflict"))) {
+        kmap
+    } else {
+        let c = head(cs);
+        let cr = cands.get(head(tail(c)));
+        if (cr.is_none() || (!al_truthy(&(xa_air_ptw_sk_nonempty_p(cr[3]))))) {
+            xa_air_ptw_prop_callees(tail(cs), cands, prov_m, kmap)
+        } else {
+            xa_air_ptw_prop_callees(tail(cs), cands, prov_m, xa_air_ptw_prop_merge_args(cr[1], tail(tail(c)), cr[3], prov_m, kmap))
+        }
+    }
+}
+
+/// Self-test helper verifying 3-param same-kind pairwise aliasing rejection (`0==1`, `0==2`, `1==2`) and heterogeneous
+/// `'mix` kind-map validation (including mixed `{i64, f64, f64}` aliasing rejection) in `xa-air-ptw-call-args-ok-p`.
+pub fn xa_air_ptw_st_mix3_ok_p() -> Val {
+    let st = map_put(map_put(map_put(map_put(map_put(HashMap::new(), "a", cons(sym("f64"), "ra")), "b", cons(sym("f64"), "rb")), "c", cons(sym("f64"), "rc")), "iv", cons(sym("i64"), "ri")), "uv", cons(sym("u8"), "ru"));
+    let pl3 = vec![cons(0, "p0"), cons(1, "p1"), cons(2, "p2")];
+    let km3 = map_put(map_put(map_put(HashMap::new(), 0, sym("i64")), 1, sym("f64")), 2, sym("u8"));
+    let km_dup = map_put(map_put(map_put(HashMap::new(), 0, sym("i64")), 1, sym("f64")), 2, sym("f64"));
+    if al_truthy(&(xa_air_ptw_call_args_ok_p(
+            pl3,
+            vec![vec![sym("var"), "a"], vec![sym("var"), "b"], vec![sym("var"), "c"]],
+            st,
+            sym("f64")
+        ))) {
+        if (!(al_truthy(&(xa_air_ptw_call_args_ok_p(
+                pl3,
+                vec![vec![sym("var"), "a"], vec![sym("var"), "a"], vec![sym("var"), "c"]],
+                st,
+                sym("f64")
+            ))))) {
+            if (!(al_truthy(&(xa_air_ptw_call_args_ok_p(
+                    pl3,
+                    vec![vec![sym("var"), "a"], vec![sym("var"), "b"], vec![sym("var"), "a"]],
+                    st,
+                    sym("f64")
+                ))))) {
+                if (!(al_truthy(&(xa_air_ptw_call_args_ok_p(
+                        pl3,
+                        vec![vec![sym("var"), "a"], vec![sym("var"), "b"], vec![sym("var"), "b"]],
+                        st,
+                        sym("f64")
+                    ))))) {
+                    if al_truthy(&(xa_air_ptw_call_args_ok_p(
+                            pl3,
+                            vec![vec![sym("var"), "iv"], vec![sym("var"), "a"], vec![sym("var"), "uv"]],
+                            st,
+                            km3
+                        ))) {
+                        if (!(al_truthy(&(xa_air_ptw_call_args_ok_p(
+                                pl3,
+                                vec![vec![sym("var"), "a"], vec![sym("var"), "iv"], vec![sym("var"), "uv"]],
+                                st,
+                                km3
+                            ))))) {
+                            if al_truthy(&(xa_air_ptw_call_args_ok_p(
+                                    pl3,
+                                    vec![vec![sym("var"), "iv"], vec![sym("var"), "a"], vec![sym("var"), "b"]],
+                                    st,
+                                    km_dup
+                                ))) {
+                                (!(al_truthy(&(xa_air_ptw_call_args_ok_p(
+                                    pl3,
+                                    vec![vec![sym("var"), "iv"], vec![sym("var"), "a"], vec![sym("var"), "a"]],
+                                    st,
+                                    km_dup
+                                )))))
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
     }
 }
 

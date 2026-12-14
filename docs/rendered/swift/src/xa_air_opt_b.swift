@@ -2128,7 +2128,10 @@ func xaAirOptLDpInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ st: Any?, _ gsub
         let keepAdd = (keepPtr != nil || (noTcP != nil && (xaAirOptLDpNogcCallP(op, attrs)) != nil))
         let ptrM0a = ((!(hasPtr != nil) || keepPtr != nil) ? ptrM : xaAirOptDpKeepPtrInv2(ptrM))
         let refSrc = ({
-            if (one != nil && op == "h.refine" && pairp(args) && xaAirVOpTag(args.0) == "var") {
+            if (one != nil &&
+                (op == "h.refine" || op == "l.copy") &&
+                pairp(args) &&
+                xaAirVOpTag(args.0) == "var") {
                 return xaAirVOpArg1(args.0)
             } else if (one != nil &&
                 dty == "val" &&
@@ -2146,19 +2149,7 @@ func xaAirOptLDpInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ st: Any?, _ gsub
                 return nil
             }
         }())
-        let ptrM0 = ({
-            if refSrc == nil {
-                return ptrM0a
-            } else {
-                let p0 = ptrM0a.merging(["ref:" + d0: xaAirOptDpRefGet(refSrc, ptrM0a)]) { _, new in new }
-                let lb = (op == "h.refine" ? ptrM0a["lbv:" + refSrc] : nil)
-                if lb == nil {
-                    return p0
-                } else {
-                    return p0.merging(["lbv:" + d0: lb]) { _, new in new }
-                }
-            }
-        }())
+        let ptrM0 = xaAirOptDpBindRefInst(d0, op, args, refSrc, ptrM0a, valtbl)
         let addM0 = ((!(hasAdd != nil) || keepAdd != nil) ? addM : xaAirOptDpKeepVl(addM))
         let srng1 = ((one != nil && dty == "i64") ? xaAirOptLDpSrngInst(d0, op, args, valtbl, srng) : srng)
         let dpEx = ((one != nil && dty == "i64") ? xaAirOptDpTrackI64(d0, op, args, valtbl, ptrM0, srng1) : nil)
@@ -2819,7 +2810,7 @@ func xaAirOptLDpRpo(_ rpo: Any?, _ cfg: Any?, _ inM: Any?, _ exitM: Any?, _ pure
                 let bps = xaAirBlkParams(blk)
                 let ps = (bps == nil ? nil : cfg[3][b])
                 let pc = (ps == nil ? nil : cfg[2][b])
-                let pm1 = ((pairp(bps) && pairp(ps) && pc != nil && pc == xaListLen(ps)) ? xaAirOptDpJoinRefs(bps, 0, ps, xaAirBlkName(blk), blocks, exitM, stP[4], stP[5]) : stP[4])
+                let pm1 = ((pairp(bps) && pairp(ps) && pc != nil && pc == xaListLen(ps)) ? xaAirOptDpJoinRefs(bps, 0, ps, xaAirBlkName(blk), blocks, exitM, stP[4], stP[5], valtbl) : stP[4])
                 if pm1 == stP[4] {
                     return stP
                 } else {

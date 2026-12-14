@@ -3023,8 +3023,8 @@ fun xaAirOptKbAlignHi(hi: Any?, step: Any?): Any? {
 }
 
 // Fast-path dom-prop hook: folds fact-free `(l.load (type i64) vec 3)` -> `(imm . K)` for `(len-is K)` vectors,
-// CSEs immutable fixed-length vector length loads via `"vl:"`, and CSEs pure `(l.val.bits fix_v)` within call-free
-// regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
+// CSEs immutable fixed-length vector length loads via `"vl:"`, scaled length shifts `(l.shl lv 3)` via `"s3:"`, and
+// pure `(l.val.bits fix_v)` within call-free regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
 fun xaAirOptDpFastSub(one: Any?, op: Any?, dty: Any?, args: Any?, facts: Any?, attrs: Any?, valtbl: Any?, ptrM: Any?, addM0: Any?): Any? {
     when {
         !(one != null && dty == "i64" && facts == null && attrs == null) -> {
@@ -3049,14 +3049,20 @@ fun xaAirOptDpFastSub(one: Any?, op: Any?, dty: Any?, args: Any?, facts: Any?, a
                 }
             }
             val fs = xaAirVValFacts(vn, valtbl)
-            val vk = xaAirDpVecKindP(fs)
-            val k = if (vk != null) xaAirDpLenIsFact(fs) else null
+            val rfs = if (rv == vn) fs else xaAirVValFacts(rv, valtbl)
+            val k0 = if (xaAirDpVecKindP(fs) != null) xaAirDpLenIsFact(fs) else null
+            val k = if (k0 != null) k0 else if (xaAirDpVecKindP(rfs) != null) xaAirDpLenIsFact(rfs) else null
             when {
                 k != null -> {
                     return Pair("imm", k)
                 }
                 (xaAirDpPackedVecKindP(fs) != null ||
-                    (ptrM.size > 0L && (ptrM.containsKey("s104:" + vn) || ptrM.containsKey("s104:" + rv)))) -> {
+                    xaAirDpPackedVecKindP(rfs) != null ||
+                    (ptrM.size > 0L &&
+                        (ptrM.containsKey("pv:" + vn) ||
+                            ptrM.containsKey("pv:" + rv) ||
+                            ptrM.containsKey("s104:" + vn) ||
+                            ptrM.containsKey("s104:" + rv)))) -> {
                     val ck = "vl:" + rv
                     val hit = addM0[ck]
                     if (hit == null) {
@@ -3068,6 +3074,21 @@ fun xaAirOptDpFastSub(one: Any?, op: Any?, dty: Any?, args: Any?, facts: Any?, a
                 else -> {
                     return null
                 }
+            }
+        }
+        (op == "l.shl" &&
+            pairp(args) &&
+            pairp(args.second) &&
+            xaAirVOpTag(args.first) == "var" &&
+            nth(1L, args) == listOf("imm-i", 3L) &&
+            ptrM.size > 0L &&
+            ptrM.containsKey("lv:" + xaAirVOpArg1(args.first))) -> {
+            val k = "s3:" + xaAirVOpArg1(args.first)
+            val hit = addM0[k]
+            if (hit == null) {
+                return Pair("rec", k)
+            } else {
+                return Pair("hit", hit)
             }
         }
         (op == "l.val.bits" && pairp(args) && xaAirVOpTag(args.first) == "var") -> {
@@ -3823,20 +3844,9 @@ private fun xaAirIpaLrMakeRtP(rtn: Any?): Any? {
         rtn == "rt_b_u8_vec_make")
 }
 
-// True when `rtn` is a runtime vector element setter preserving arg0's exact length.
+// True when `rtn` is a runtime vector element setter/mutator preserving arg0's exact length.
 private fun xaAirIpaLrSetRtP(rtn: Any?): Any? {
-    return (rtn == "rt_b_vec_set" ||
-        rtn == "rt_fbip_vec_set" ||
-        rtn == "rt_b_i64_vec_set" ||
-        rtn == "rt_fbip_i64_vec_set" ||
-        rtn == "rt_b_i32_vec_set" ||
-        rtn == "rt_fbip_i32_vec_set" ||
-        rtn == "rt_b_f64_vec_set" ||
-        rtn == "rt_fbip_f64_vec_set" ||
-        rtn == "rt_b_f32_vec_set" ||
-        rtn == "rt_fbip_f32_vec_set" ||
-        rtn == "rt_b_u8_vec_set" ||
-        rtn == "rt_fbip_u8_vec_set")
+    return (rtn == "rt_b_vec_set" || rtn == "rt_fbip_vec_set" || xaAirOptDpLenPresRtP(rtn) != null)
 }
 
 // Meet two exact-length lattice values (`'top`, `(len . K)`, `'bot`).

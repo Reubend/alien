@@ -276,7 +276,7 @@
   (cond
     ((null ws) t)
     ((equal (car ws) want) (xa-air-opt-loop-inv-wl (cdr ws) want lp fx seen n))
-    ((or (fx> n 16) (not (xa-air-opt-licm-var-p (car ws)))) nil)
+    ((or (fx> n 64) (not (xa-air-opt-licm-var-p (car ws)))) nil)
     ((has seen (nth 1 (car ws))) (xa-air-opt-loop-inv-wl (cdr ws) want lp fx seen n))
     (t
      (let ((as (xa-air-opt-loop-join-in-args (car ws) lp fx)))
@@ -1152,11 +1152,11 @@
       (list b (nth 1 c) n sp) nil)))
 
 ;; Bounds checks of the non-cold body blocks `bids` past the guard (dominated by its continuing arm, so the IV stays
-;; below its limit there), at most 64. Cold negative-index wraparound blocks (e.g. `i + len <u len`) are skipped so
+;; below its limit there), at most 128. Cold negative-index wraparound blocks (e.g. `i + len <u len`) are skipped so
 ;; they never pollute the fast-path dispatch conjunction.
 (def xa-air-opt-loop-checks (bids lp iv fx acc)
   (cond
-    ((or (null bids) (fx>= (xa-list-len acc) 64)) (reverse acc))
+    ((or (null bids) (fx>= (xa-list-len acc) 128)) (reverse acc))
     ((or (fx= (car bids) (vec-ref lp 0))
          (xa-air-opt-licm-tag-p (xa-air-blk-attrs (vec-ref (vec-ref fx 0) (car bids))) "cold")
          (not (xa-air-v-dom-p (get (vec-ref fx 1) (nth 1 (vec-ref iv 6))) (car bids) (vec-ref fx 5))))
@@ -1348,7 +1348,8 @@
          (c (vec-ref iv 5))
          (b0 (xa-air-opt-loop-b0-lp lp iv dk (xa-air-opt-loop-ms (vec-ref dk 3)) fx))
          (ml (xa-air-opt-loop-mat (vec-ref iv 4) lp fx am (cdr b0) 0))
-         (mt (cond ((fx>= (xa-list-len cks) 4) 3)
+         (mt (cond ((or (fx>= (xa-list-len cks) 4)
+                        (and (not (null wf)) (fx>= (xa-list-len (nth 0 wf)) 4))) 3)
                    ((xa-air-opt-loop-low-mt-p cks wf lp iv fx) 2)
                    (t 8)))
          (le (if (null ml) nil (xa-air-opt-loop-leff iv (car ml) (vec nil nil (cdr ml)) fx nil))))
@@ -1650,21 +1651,32 @@
       ((and (numberp d) (has (vec-ref lp 1) d) (xa-air-v-dom-p d g (vec-ref fx 5))) (xa-air-opt-loop-all-in-p (cdr ns) g lp fx))
       (t nil))))
 
+;; Build a set of cloned block names for original block IDs `bids`.
+(def- xa-air-opt-loop-force-set (bids blocks bmap acc)
+  (if (null bids)
+    acc
+    (let ((cn (get bmap (xa-air-blk-name (vec-ref blocks (car bids))))))
+      (xa-air-opt-loop-force-set (cdr bids) blocks bmap (if (null cn) acc (put acc cn t))))))
+
+;; Single-pass O(N) rewrite turning `br c A B` of every block named in `fset` into a jump along `arm`.
+(def- xa-air-opt-loop-force-walk (cblks fset arm acc)
+  (if (null cblks)
+    (reverse acc)
+    (let* ((cb (car cblks))
+           (hit (has fset (xa-air-blk-name cb)))
+           (term (if hit (xa-air-blk-term cb) nil))
+           (nb (if (and hit (not (null term)) (equal (xa-air-opt-licm-opstr (xa-air-term-op term)) "br"))
+                 (xa-air-opt-loop-with cb (xa-air-blk-insts cb) (xa-air-opt-loop-jump (nth arm (xa-air-term-args term))))
+                 cb)))
+      (xa-air-opt-loop-force-walk (cdr cblks) fset arm (cons nb acc)))))
+
 ;; Turns, in the cloned blocks, the terminator of the clone of each block id in `bids` from `br c A B` into a jump
 ;; along arm `arm` (1 = true arm, 2 = false arm).
 (def xa-air-opt-loop-force (cblks bids blocks bmap arm)
   (if (null bids)
     cblks
-    (let* ((cn (get bmap (xa-air-blk-name (vec-ref blocks (car bids)))))
-           (cb (xa-air-opt-loop-find-named cblks cn))
-           (term (xa-air-blk-term cb))
-           (br-p (and (not (null term)) (equal (xa-air-opt-licm-opstr (xa-air-term-op term)) "br"))))
-      (xa-air-opt-loop-force
-        (if br-p
-          (xa-air-opt-loop-replace-named cblks cn
-            (xa-air-opt-loop-with cb (xa-air-blk-insts cb) (xa-air-opt-loop-jump (nth arm (xa-air-term-args term)))) nil)
-          cblks)
-        (cdr bids) blocks bmap arm))))
+    (let ((fset (xa-air-opt-loop-force-set bids blocks bmap (map))))
+      (if (fx= (map-len fset) 0) cblks (xa-air-opt-loop-force-walk cblks fset arm nil)))))
 
 ;; Block ids of a check list.
 (def xa-air-opt-loop-ck-bids (cks acc)
@@ -1674,20 +1686,22 @@
 (def xa-air-opt-loop-bce (fn fx lp iv)
   (xa-air-opt-loop-bce-n fn fx lp iv 1))
 
-;; Loop BCE/FFI versioning of one canonical loop with at least `mn` bounds or FFI guards: returns (new-fn . header-names)
-;; or nil. When every inline setter of the loop qualifies (xa-air-opt-loop-wf-plan), the dispatch also proves their
-;; containers writable and the clone drops their sandbox and ownership checks with the bounds and FFI checks.
+;; Loop BCE/FFI/writable versioning of one canonical loop with at least `mn` bounds or FFI guards, or (when `mn == 1`)
+;; a hoistable writable-setter plan (`wf`) even after `(len-is N)` folded away all bounds checks.
 (def xa-air-opt-loop-bce-n (fn fx lp iv (mn i64))
   (let* ((cks (xa-air-opt-loop-checks (vec-ref lp 2) lp iv fx nil))
-         (fcks (xa-air-opt-loop-ffi-checks (vec-ref lp 2) lp iv fx nil)))
-    (if (fx< (fx+ (xa-list-len cks) (xa-list-len fcks)) mn)
+         (fcks (xa-air-opt-loop-ffi-checks (vec-ref lp 2) lp iv fx nil))
+         (nck (fx+ (xa-list-len cks) (xa-list-len fcks)))
+         (wf0 (if (and (fx< nck mn) (fx= mn 1)) (xa-air-opt-loop-wf-plan fx lp iv cks fcks) nil)))
+    (if (and (fx< nck mn) (null wf0))
       nil
       (let* ((rg (xa-air-opt-loop-region lp fx))
-             (multi-ok (or (fx>= (xa-list-len cks) 2) (fx>= (xa-list-len fcks) 2) (xa-air-opt-loop-has-clen-p cks)))
+             (multi-ok (or (fx>= (xa-list-len cks) 2) (fx>= (xa-list-len fcks) 2)
+                           (not (null wf0)) (xa-air-opt-loop-has-clen-p cks)))
              (lc (xa-air-opt-loop-lcssa lp iv fx rg (map) multi-ok)))
         (if (eq lc 'no)
           nil
-          (let* ((wf (xa-air-opt-loop-wf-plan fx lp iv cks fcks))
+          (let* ((wf (if (not (null wf0)) wf0 (xa-air-opt-loop-wf-plan fx lp iv cks fcks)))
                  (dk (xa-air-opt-loop-disp lp fx (cdr lc)))
                  (cr (xa-air-opt-loop-bce-cond-ex cks fcks wf lp iv fx dk t)))
             (if (null cr)
@@ -1700,7 +1714,7 @@
   (let ((dt (xa-air-opt-loop-domtree (vec-ref fx 4) (vec-ref lp 0) fx (map) nil 0)))
     (if (pairp dt)
       dt
-      (xa-air-opt-loop-sinks (vec-ref lp 2) lp fx (vec-ref lp 1) (reverse (vec-ref lp 2))))))
+      (xa-air-opt-loop-sinks (vec-ref lp 2) lp fx (vec-ref lp 1) (reverse (vec-ref lp 2)) (xa-list-len (vec-ref lp 2))))))
 
 ;; Blocks of `rpo` dominated by `h` as (set . ids), or nil above 40 blocks or 400 instructions.
 (def xa-air-opt-loop-domtree (rpo h fx set rev (ni i64))
@@ -1713,23 +1727,23 @@
     (t (xa-air-opt-loop-domtree (cdr rpo) h fx set rev ni))))
 
 ;; Tail-recursive scan of xa-air-opt-loop-region over the body ids.
-(def xa-air-opt-loop-sinks (bids lp fx set rev)
+(def xa-air-opt-loop-sinks (bids lp fx set rev (nrev i64))
   (if (null bids)
     (cons set (reverse rev))
-    (let ((r (xa-air-opt-loop-sinks-refs (xa-air-opt-loop-blk-refs (vec-ref (vec-ref fx 0) (car bids))) lp fx set rev)))
-      (xa-air-opt-loop-sinks (cdr bids) lp fx (car r) (cdr r)))))
+    (let ((r (xa-air-opt-loop-sinks-refs (xa-air-opt-loop-blk-refs (vec-ref (vec-ref fx 0) (car bids))) lp fx set rev nrev)))
+      (xa-air-opt-loop-sinks (cdr bids) lp fx (nth 0 r) (nth 1 r) (nth 2 r)))))
 
-;; Adds the terminal targets among `refs` whose predecessors all lie in the body to the region: returns (set . ids-rev).
+;; Adds the terminal targets among `refs` whose predecessors all lie in the body to the region: returns `(set rev nrev)`.
 ;; A sink also reached from outside the body would stay reachable from the clone through that path.
-(def xa-air-opt-loop-sinks-refs (refs lp fx set rev)
+(def xa-air-opt-loop-sinks-refs (refs lp fx set rev (nrev i64))
   (if (null refs)
-    (cons set rev)
+    (list set rev nrev)
     (let ((s (get (vec-ref fx 1) (nth 1 (car refs)))))
-      (if (and (numberp s) (not (has set s)) (fx< (xa-list-len rev) 160)
+      (if (and (numberp s) (not (has set s)) (fx< nrev 544)
                (null (xa-air-opt-loop-blk-refs (vec-ref (vec-ref fx 0) s)))
                (xa-be-leaf-nnz-roots-in-pm-p (get (vec-ref fx 3) s) (vec-ref lp 1)))
-        (xa-air-opt-loop-sinks-refs (cdr refs) lp fx (put set s t) (cons s rev))
-        (xa-air-opt-loop-sinks-refs (cdr refs) lp fx set rev)))))
+        (xa-air-opt-loop-sinks-refs (cdr refs) lp fx (put set s t) (cons s rev) (fx+ nrev 1))
+        (xa-air-opt-loop-sinks-refs (cdr refs) lp fx set rev nrev)))))
 
 ;; Rewriting half of xa-air-opt-loop-bce: clones the loop (after the exit repair `rm`), forces the checks, the IV
 ;; overflow branches and the planned setter sites (`wf`) of the clone, and routes the preheader through the dispatch:
@@ -1966,11 +1980,11 @@
 
 ;; True when every operand of the worklist `ws` has the length of header parameter `pn` on every path of one
 ;; iteration: `pn` itself, or a value all of whose sources (xa-air-opt-loop-leneq-srcs) do. `seen` skips values already
-;; expanded; at most 48 values are examined.
+;; expanded; at most 256 values are examined.
 (def xa-air-opt-loop-leneq-p (ws pn lp fx seen (n i64))
   (cond
     ((null ws) t)
-    ((or (fx> n 48) (not (xa-air-opt-licm-var-p (car ws)))) nil)
+    ((or (fx> n 256) (not (xa-air-opt-licm-var-p (car ws)))) nil)
     ((or (equal (nth 1 (car ws)) pn) (has seen (nth 1 (car ws)))) (xa-air-opt-loop-leneq-p (cdr ws) pn lp fx seen n))
     (t
      (let ((nx (xa-air-opt-loop-leneq-srcs (nth 1 (car ws)) lp fx)))
@@ -2050,30 +2064,46 @@
      (xa-air-opt-loop-safe-blks-p (cdr ids) blocks))
     (t nil)))
 
-;; Header parameter that the value `v` is on every path reachable under the forcing (the set `rs`), or nil: `v` itself
-;; when it is a length-stable header parameter, else, for a parameter of a non-header body block, the one such
-;; parameter that every reachable in-edge passes (at most 8 joins deep).
-(def xa-air-opt-loop-ident (v lp fx rs (n i64))
-  (let* ((site (xa-air-opt-licm-site v (vec-ref fx 2) (vec-ref fx 0)))
-         (b (if (pairp site) (nth 0 site) nil)))
-    (cond
-      ((or (null b) (not (null (nth 1 site))) (fx> n 8)) nil)
-      ((fx= b (vec-ref lp 0)) (if (xa-air-opt-loop-lenstable-p v lp fx) v nil))
-      ((not (has (vec-ref lp 1) b)) nil)
-      (t
-       (let* ((blk (vec-ref (vec-ref fx 0) b))
-              (as (xa-air-opt-loop-in-args (xa-air-opt-loop-param-idx (xa-air-blk-params blk) v 0)
-                    (xa-air-opt-licm-body-order (get (vec-ref fx 3) b) rs nil) (vec-ref fx 0) (xa-air-blk-name blk) nil)))
-         (if (or (eq as 'no) (null as)) nil (xa-air-opt-loop-ident-all as lp fx rs (fx+ n 1) nil)))))))
+;; O(N) memoized worklist resolving every operand in `ws` along reachable body joins (`rs`) and `l.copy`/`h.refine`
+;; to a single common length-stable header parameter `hp` (at most 256 expanded nodes), or nil.
+(def- xa-air-opt-loop-ident-wl (ws lp fx rs seen hp (n i64))
+  (cond
+    ((null ws) hp)
+    ((or (fx> n 256) (not (xa-air-opt-licm-var-p (car ws)))) nil)
+    (t
+     (let ((vn (nth 1 (car ws))))
+       (if (has seen vn)
+         (xa-air-opt-loop-ident-wl (cdr ws) lp fx rs seen hp n)
+         (let* ((site (xa-air-opt-licm-site vn (vec-ref fx 2) (vec-ref fx 0)))
+                (b (if (pairp site) (nth 0 site) nil))
+                (ins (if (pairp site) (nth 1 site) nil)))
+           (cond
+             ((null b) nil)
+             ((not (null ins))
+              (let ((op (xa-air-opt-licm-opstr (xa-air-inst-op ins)))
+                    (args (xa-air-inst-args ins)))
+                (if (and (or (equal op "l.copy") (equal op "h.refine")) (pairp args))
+                  (xa-air-opt-loop-ident-wl (cons (car args) (cdr ws)) lp fx rs (put seen vn t) hp (fx+ n 1))
+                  nil)))
+             ((fx= b (vec-ref lp 0))
+              (cond
+                ((not (null hp))
+                 (if (equal hp vn) (xa-air-opt-loop-ident-wl (cdr ws) lp fx rs seen hp n) nil))
+                ((xa-air-opt-loop-lenstable-p vn lp fx)
+                 (xa-air-opt-loop-ident-wl (cdr ws) lp fx rs seen vn n))
+                (t nil)))
+             ((not (has (vec-ref lp 1) b)) nil)
+             (t
+              (let* ((blk (vec-ref (vec-ref fx 0) b))
+                     (as (xa-air-opt-loop-in-args (xa-air-opt-loop-param-idx (xa-air-blk-params blk) vn 0)
+                           (xa-air-opt-licm-body-order (get (vec-ref fx 3) b) rs nil) (vec-ref fx 0) (xa-air-blk-name blk) nil)))
+                (if (or (eq as 'no) (null as))
+                  nil
+                  (xa-air-opt-loop-ident-wl (xa-append-fast as (cdr ws)) lp fx rs (put seen vn t) hp (fx+ n 1))))))))))))
 
-;; Common header parameter (xa-air-opt-loop-ident) of the operands `as` (seeded by `hp`), or nil.
-(def xa-air-opt-loop-ident-all (as lp fx rs (n i64) hp)
-  (if (null as)
-    hp
-    (let ((h1 (if (xa-air-opt-licm-var-p (car as)) (xa-air-opt-loop-ident (nth 1 (car as)) lp fx rs n) nil)))
-      (if (or (null h1) (and (not (null hp)) (not (equal h1 hp))))
-        nil
-        (xa-air-opt-loop-ident-all (cdr as) lp fx rs n h1)))))
+;; Header parameter that the value `v` is on every path reachable under the forcing (the set `rs`), or nil.
+(def xa-air-opt-loop-ident (v lp fx rs (n i64))
+  (let ((_ n)) (xa-air-opt-loop-ident-wl (list (list 'var v)) lp fx rs (map) nil 0)))
 
 ;; Distinct container header parameters of `sites` (xa-air-opt-loop-ident under the reachable set `rs`) consed onto
 ;; `acc`, or 'no when some container is not one or its latch argument is not that very parameter.
@@ -2147,16 +2177,57 @@
          (cs (xa-air-opt-loop-emit (cdr sb) "lv_sbok" "b1" "l.ne" (list (car sb) (list 'imm-i 2)) fx)))
     (xa-air-opt-loop-wr-conds (nth 1 wf) am (cdr cs) (append terms (list (car cs))) fx)))
 
-;; Per-parameter ownership probes of xa-air-opt-loop-wf-conds over the container parameter names `hps`.
-(def xa-air-opt-loop-wr-conds (hps am ms terms fx)
+;; Emit pairwise `vw != prev` disjointness terms so `lv-wdisp` never enters an unchecked multi-container clone on aliases.
+(def- xa-air-opt-loop-wr-disj (vw prevs ms terms fx)
+  (if (null prevs)
+    (cons terms ms)
+    (let ((dj (xa-air-opt-loop-emit ms "lv_wdj" "b1" "l.ne" (list vw (car prevs)) fx)))
+      (xa-air-opt-loop-wr-disj vw (cdr prevs) (cdr dj) (append terms (list (car dj))) fx))))
+
+;; Per-parameter ownership and pairwise disjointness probes over container parameter names `hps`.
+(def- xa-air-opt-loop-wr-conds-rec (hps am ms terms prevs fx)
   (if (null hps)
     (cons terms ms)
     (let* ((vw (xa-air-opt-loop-emit ms "lv_vw" "i64" "l.val.bits" (list (get am (car hps))) fx))
            (ob (xa-air-opt-loop-emit (cdr vw) "lv_ob" "i64" "l.sub" (list (car vw) (list 'imm-i 5)) fx))
            (ow (xa-air-opt-loop-emit (cdr ob) "lv_ow" "i64" "call.rt"
                  (list (list 'imm-sym "rt_w1d_vec_writable") (car ob)) fx))
-           (cw (xa-air-opt-loop-emit (cdr ow) "lv_wok" "b1" "l.ne" (list (car ow) (list 'imm-i 0)) fx)))
-      (xa-air-opt-loop-wr-conds (cdr hps) am (cdr cw) (append terms (list (car cw))) fx))))
+           (cw (xa-air-opt-loop-emit (cdr ow) "lv_wok" "b1" "l.ne" (list (car ow) (list 'imm-i 0)) fx))
+           (dj (xa-air-opt-loop-wr-disj (car vw) prevs (cdr cw) (append terms (list (car cw))) fx)))
+      (xa-air-opt-loop-wr-conds-rec (cdr hps) am (cdr dj) (car dj) (cons (car vw) prevs) fx))))
+
+;; Per-parameter ownership probes of xa-air-opt-loop-wf-conds over the container parameter names `hps`.
+(def xa-air-opt-loop-wr-conds (hps am ms terms fx)
+  (xa-air-opt-loop-wr-conds-rec hps am ms terms nil fx))
+
+;; Build `(hmap . wmap)` indexing cloned check-block drop counts and probe-block names for O(N) `wf-force`.
+(def- xa-air-opt-loop-wf-fmaps (sites blocks bmap hdrop hm wm)
+  (if (null sites)
+    (cons hm wm)
+    (let* ((s (car sites))
+           (hn (get bmap (xa-air-blk-name (vec-ref blocks (nth 0 s)))))
+           (wn (get bmap (xa-air-blk-name (vec-ref blocks (nth 1 s)))))
+           (hm1 (if (null hn) hm (put hm hn (get hdrop (nth 0 s)))))
+           (wm1 (if (null wn) wm (put wm wn t))))
+      (xa-air-opt-loop-wf-fmaps (cdr sites) blocks bmap hdrop hm1 wm1))))
+
+;; Single-pass O(N) rewrite forcing cloned setter check blocks (`hm`) and probe blocks (`wm`).
+(def- xa-air-opt-loop-wf-force-walk (cblks hm wm acc)
+  (if (null cblks)
+    (reverse acc)
+    (let* ((blk (car cblks))
+           (bn (xa-air-blk-name blk))
+           (dr (get hm bn))
+           (nb (cond
+                 ((not (null dr))
+                  (let ((hi (xa-air-blk-insts blk)))
+                    (xa-air-opt-loop-with blk (xa-air-pwf-take hi 0 (fx- (vec-len hi) dr) nil nil)
+                      (xa-air-opt-loop-jump (nth 1 (xa-air-term-args (xa-air-blk-term blk)))))))
+                 ((has wm bn)
+                  (xa-air-opt-loop-with blk (xa-air-list-to-vec nil)
+                    (xa-air-opt-loop-jump (nth 1 (xa-air-term-args (xa-air-blk-term blk))))))
+                 (t blk))))
+      (xa-air-opt-loop-wf-force-walk (cdr cblks) hm wm (cons nb acc)))))
 
 ;; Cloned blocks `cblks` with every site of `sites` forced: its check block H jumps to its pass arm without its
 ;; trailing sandbox test (`hdrop`), and its probe block W, whose values are local guard computations only (pwf site
@@ -2164,18 +2235,8 @@
 (def xa-air-opt-loop-wf-force (sites cblks blocks bmap hdrop)
   (if (null sites)
     cblks
-    (let* ((s (car sites))
-           (hn (get bmap (xa-air-blk-name (vec-ref blocks (nth 0 s)))))
-           (wn (get bmap (xa-air-blk-name (vec-ref blocks (nth 1 s)))))
-           (hb (xa-air-opt-loop-find-named cblks hn))
-           (wb (xa-air-opt-loop-find-named cblks wn))
-           (hi (xa-air-blk-insts hb))
-           (h2 (xa-air-opt-loop-with hb (xa-air-pwf-take hi 0 (fx- (vec-len hi) (get hdrop (nth 0 s))) nil nil)
-                 (xa-air-opt-loop-jump (nth 1 (xa-air-term-args (xa-air-blk-term hb))))))
-           (w2 (xa-air-opt-loop-with wb (xa-air-list-to-vec nil)
-                 (xa-air-opt-loop-jump (nth 1 (xa-air-term-args (xa-air-blk-term wb)))))))
-      (xa-air-opt-loop-wf-force (cdr sites)
-        (xa-air-opt-loop-replace-named (xa-air-opt-loop-replace-named cblks hn h2 nil) wn w2 nil) blocks bmap hdrop))))
+    (let ((fm (xa-air-opt-loop-wf-fmaps sites blocks bmap hdrop (map) (map))))
+      (xa-air-opt-loop-wf-force-walk cblks (car fm) (cdr fm) nil))))
 
 ;; Cloned blocks with the fast header named `fh` carrying the `lv-wfh` mark (xa-air-opt-loop-unforce-fn).
 (def xa-air-opt-loop-mark-fh (cblks fh)
@@ -2643,7 +2704,7 @@
     (let* ((cand (car cs))
            (f1 (xa-air-opt-loop-fwd fn fx h (car cand)))
            (fx1 (xa-air-opt-loop-fcx f1))
-           (lp (if (null fx1) nil (xa-air-opt-loop-rec-n h fx1 128)))
+           (lp (if (null fx1) nil (xa-air-opt-loop-rec-n h fx1 512)))
            (iv (if (and (not (null lp)) (numberp (vec-ref lp 4))) (xa-air-opt-loop-iv-x lp fx1 2) nil))
            (ok (and (not (null iv))
                     (or (null (cdr cand))
@@ -2693,7 +2754,7 @@
                      (and bce (or (has bi (cat hn "_lf0")) (has bi (cat hn "_lve0"))))
                      (and (eq kind 'unroll) (has bi (cat hn "_lu0")))))
            (ls (get (vec-ref fx 6) h))
-           (lp (if skip nil (xa-air-opt-loop-rec-n h fx (if bce 128 24))))
+           (lp (if skip nil (xa-air-opt-loop-rec-n h fx (if bce 512 24))))
            (iv (if (null lp) nil (xa-air-opt-loop-iv-x lp fx (cond (bce 2) ((eq kind 'lsr) 1) (t 0))))))
       (cond
         (skip (xa-air-opt-loop-try kind (cdr hdrs) fn fx (put done key t)))
@@ -2721,7 +2782,7 @@
 ;; xa-air-opt-loop-phase threading the context cache `cache` (or nil): (fn done count cache), the returned cache
 ;; holding the context of the returned function when one was built for it.
 (def xa-air-opt-loop-phase-c (kind fn done (cnt i64) (left i64) cache)
-  (let ((fx (if (or (fx<= left 0) (fx> (vec-len (xa-air-fn-blocks fn)) 600)) nil (xa-air-opt-loop-fcx-c fn cache))))
+  (let ((fx (if (or (fx<= left 0) (fx> (vec-len (xa-air-fn-blocks fn)) 1000)) nil (xa-air-opt-loop-fcx-c fn cache))))
     (if (null fx)
       (list fn done cnt (if (and (pairp cache) (eq (car cache) fn)) cache nil))
       (let ((r (xa-air-opt-loop-try kind (xa-air-opt-licm-headers (vec-ref fx 4) (vec-ref fx 6) nil) fn fx done)))
@@ -2757,13 +2818,13 @@
          (nb (if (vecp blocks) (vec-len blocks) 0))
          (blkidx (xa-air-fn-blkidx fn)))
     (cond
-      ((or (fx<= nb 1) (fx> nb 800) (null blkidx)) fn)
+      ((or (fx<= nb 1) (fx> nb 1024) (null blkidx)) fn)
       ((not (xa-air-opt-loop-enabled-p fn)) fn)
       ((not (xa-air-opt-licm-has-retreat-p blocks 0 nb blkidx)) fn)
       ((xa-air-opt-has-handler-p blocks 0 nb) fn)
       ((xa-air-opt-rpo-has-hcase-p (xa-air-opt-licm-iota 0 nb nil) blocks) fn)
       (t
-       (let* ((r (if (fx> nb 400) (list fn 0) (xa-air-opt-loop-phases fn)))
+       (let* ((r (if (fx> nb 600) (list fn 0) (xa-air-opt-loop-phases fn)))
               (f1 (if (fx= (nth 1 r) 0) fn (xa-word-loop-post-opt (nth 0 r))))
               (f2 (xa-air-opt-r3-ml-loop-fn f1)))
          (if (eq f2 f1) f1 (xa-word-loop-post-opt f2)))))))

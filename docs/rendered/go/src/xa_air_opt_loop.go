@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 248 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 254 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -558,7 +558,7 @@ func xaAirOptLoopInvWl(ws any, want any, lp any, fx any, seen any, n int64) any 
 		return true
 	} else if alEqual(alHead(ws), want) {
 		return xaAirOptLoopInvWl(alTail(ws), want, lp, fx, seen, n)
-	} else if ((n > 16) || (!alTruthy(xaAirOptLicmVarP(alHead(ws))))) {
+	} else if ((n > 64) || (!alTruthy(xaAirOptLicmVarP(alHead(ws))))) {
 		return nil
 	} else if alHas(seen, nth(1, alHead(ws))) {
 		return xaAirOptLoopInvWl(alTail(ws), want, lp, fx, seen, n)
@@ -2259,10 +2259,10 @@ func xaAirOptLoopCheck(b any, lp any, iv any, fx any) any {
 }
 
 // Bounds checks of the non-cold body blocks `bids` past the guard (dominated by its continuing arm, so the IV stays
-// below its limit there), at most 64. Cold negative-index wraparound blocks (e.g. `i + len <u len`) are skipped so
+// below its limit there), at most 128. Cold negative-index wraparound blocks (e.g. `i + len <u len`) are skipped so
 // they never pollute the fast-path dispatch conjunction.
 func xaAirOptLoopChecks(bids any, lp any, iv any, fx any, acc any) any {
-	if ((bids == nil) || (xaListLen(acc) >= 64)) {
+	if ((bids == nil) || (xaListLen(acc) >= 128)) {
 		return reverse(acc)
 	} else if ((alHead(bids) == alVecRef(lp, 0)) ||
 		alTruthy(xaAirOptLicmTagP(xaAirBlkAttrs(alVecRef(alVecRef(fx, 0), alHead(bids))), "cold")) ||
@@ -2675,7 +2675,7 @@ func xaAirOptLoopBceCondEx(cks any, fcks any, wf any, lp any, iv any, fx any, dk
 	b0 := xaAirOptLoopB0Lp(lp, iv, dk, xaAirOptLoopMs(alVecRef(dk, 3)), fx)
 	ml := xaAirOptLoopMat(alVecRef(iv, 4), lp, fx, am, alTail(b0), 0)
 	mt := func() any {
-		if (xaListLen(cks) >= 4) {
+		if ((xaListLen(cks) >= 4) || ((!(wf == nil)) && (xaListLen(nth(0, wf)) >= 4))) {
 			return 3
 		} else if alTruthy(xaAirOptLoopLowMtP(cks, wf, lp, iv, fx)) {
 			return 2
@@ -3310,34 +3310,48 @@ func xaAirOptLoopAllInP(ns any, g any, lp any, fx any) any {
 	}
 }
 
+// Build a set of cloned block names for original block IDs `bids`.
+// local
+func xaAirOptLoopForceSet(bids any, blocks any, bmap any, acc any) any {
+	if (bids == nil) {
+		return acc
+	} else {
+		cn := alGet(bmap, xaAirBlkName(alVecRef(blocks, alHead(bids))))
+		return xaAirOptLoopForceSet(
+			alTail(bids),
+			blocks,
+			bmap,
+			func() any { if (cn == nil) { return acc }; return alPut(acc, cn, true) }(),
+		)
+	}
+}
+
+// Single-pass O(N) rewrite turning `br c A B` of every block named in `fset` into a jump along `arm`.
+// local
+func xaAirOptLoopForceWalk(cblks any, fset any, arm any, acc any) any {
+	if (cblks == nil) {
+		return reverse(acc)
+	} else {
+		cb := alHead(cblks)
+		hit := alHas(fset, xaAirBlkName(cb))
+		term := func() any { if alTruthy(hit) { return xaAirBlkTerm(cb) }; return nil }()
+		nb := func() any { if (alTruthy(hit) && (!(term == nil)) && alEqual(xaAirOptLicmOpstr(xaAirTermOp(term)), "br")) { return xaAirOptLoopWith(cb, xaAirBlkInsts(cb), xaAirOptLoopJump(nth(arm, xaAirTermArgs(term)))) }; return cb }()
+		return xaAirOptLoopForceWalk(alTail(cblks), fset, arm, alCons(nb, acc))
+	}
+}
+
 // Turns, in the cloned blocks, the terminator of the clone of each block id in `bids` from `br c A B` into a jump
 // along arm `arm` (1 = true arm, 2 = false arm).
 func xaAirOptLoopForce(cblks any, bids any, blocks any, bmap any, arm any) any {
 	if (bids == nil) {
 		return cblks
 	} else {
-		cn := alGet(bmap, xaAirBlkName(alVecRef(blocks, alHead(bids))))
-		cb := xaAirOptLoopFindNamed(cblks, cn)
-		term := xaAirBlkTerm(cb)
-		brP := ((!(term == nil)) && alEqual(xaAirOptLicmOpstr(xaAirTermOp(term)), "br"))
-		return xaAirOptLoopForce(
-			func() any {
-				if alTruthy(brP) {
-					return xaAirOptLoopReplaceNamed(
-						cblks,
-						cn,
-						xaAirOptLoopWith(cb, xaAirBlkInsts(cb), xaAirOptLoopJump(nth(arm, xaAirTermArgs(term)))),
-						nil,
-					)
-				} else {
-					return cblks
-				}
-			}(),
-			alTail(bids),
-			blocks,
-			bmap,
-			arm,
-		)
+		fset := xaAirOptLoopForceSet(bids, blocks, bmap, map[any]any{})
+		if (alLen(fset) == 0) {
+			return cblks
+		} else {
+			return xaAirOptLoopForceWalk(cblks, fset, arm, nil)
+		}
 	}
 }
 
@@ -3355,27 +3369,33 @@ func xaAirOptLoopBce(fn any, fx any, lp any, iv any) any {
 	return xaAirOptLoopBceN(fn, fx, lp, iv, 1)
 }
 
-// Loop BCE/FFI versioning of one canonical loop with at least `mn` bounds or FFI guards: returns (new-fn . header-names)
-// or nil. When every inline setter of the loop qualifies (xa-air-opt-loop-wf-plan), the dispatch also proves their
-// containers writable and the clone drops their sandbox and ownership checks with the bounds and FFI checks.
+// Loop BCE/FFI/writable versioning of one canonical loop with at least `mn` bounds or FFI guards, or (when `mn == 1`)
+// a hoistable writable-setter plan (`wf`) even after `(len-is N)` folded away all bounds checks.
 func xaAirOptLoopBceN(fn any, fx any, lp any, iv any, mn int64) any {
 	cks := xaAirOptLoopChecks(alVecRef(lp, 2), lp, iv, fx, nil)
 	fcks := xaAirOptLoopFfiChecks(alVecRef(lp, 2), lp, iv, fx, nil)
-	if (alWrap((xaListLen(cks) + xaListLen(fcks))) < mn) {
+	nck := alWrap((xaListLen(cks) + xaListLen(fcks)))
+	wf0 := func() any { if ((nck < mn) && (mn == 1)) { return xaAirOptLoopWfPlan(fx, lp, iv, cks, fcks) }; return nil }()
+	if ((nck < mn) && (wf0 == nil)) {
 		return nil
 	} else {
 		rg := xaAirOptLoopRegion(lp, fx)
 		multiOk := alOr(
 			(xaListLen(cks) >= 2),
 			func() any {
-				return alOr((xaListLen(fcks) >= 2), func() any { return xaAirOptLoopHasClenP(cks) })
+				return alOr(
+					(xaListLen(fcks) >= 2),
+					func() any {
+						return alOr((!(wf0 == nil)), func() any { return xaAirOptLoopHasClenP(cks) })
+					},
+				)
 			},
 		)
 		lc := xaAirOptLoopLcssa(lp, iv, fx, rg, map[any]any{}, multiOk)
 		if alEq(lc, alSym("no")) {
 			return nil
 		} else {
-			wf := xaAirOptLoopWfPlan(fx, lp, iv, cks, fcks)
+			wf := func() any { if (!(wf0 == nil)) { return wf0 }; return xaAirOptLoopWfPlan(fx, lp, iv, cks, fcks) }()
 			dk := xaAirOptLoopDisp(lp, fx, alTail(lc))
 			cr := xaAirOptLoopBceCondEx(cks, fcks, wf, lp, iv, fx, dk, true)
 			if (cr == nil) {
@@ -3394,7 +3414,14 @@ func xaAirOptLoopRegion(lp any, fx any) any {
 	if pairp(dt) {
 		return dt
 	} else {
-		return xaAirOptLoopSinks(alVecRef(lp, 2), lp, fx, alVecRef(lp, 1), reverse(alVecRef(lp, 2)))
+		return xaAirOptLoopSinks(
+			alVecRef(lp, 2),
+			lp,
+			fx,
+			alVecRef(lp, 1),
+			reverse(alVecRef(lp, 2)),
+			xaListLen(alVecRef(lp, 2)),
+		)
 	}
 }
 
@@ -3419,7 +3446,7 @@ func xaAirOptLoopDomtree(rpo any, h any, fx any, set any, rev any, ni int64) any
 }
 
 // Tail-recursive scan of xa-air-opt-loop-region over the body ids.
-func xaAirOptLoopSinks(bids any, lp any, fx any, set any, rev any) any {
+func xaAirOptLoopSinks(bids any, lp any, fx any, set any, rev any, nrev int64) any {
 	if (bids == nil) {
 		return alCons(set, reverse(rev))
 	} else {
@@ -3429,26 +3456,34 @@ func xaAirOptLoopSinks(bids any, lp any, fx any, set any, rev any) any {
 			fx,
 			set,
 			rev,
+			nrev,
 		)
-		return xaAirOptLoopSinks(alTail(bids), lp, fx, alHead(r), alTail(r))
+		return xaAirOptLoopSinks(alTail(bids), lp, fx, nth(0, r), nth(1, r), nth(2, r))
 	}
 }
 
-// Adds the terminal targets among `refs` whose predecessors all lie in the body to the region: returns (set . ids-rev).
+// Adds the terminal targets among `refs` whose predecessors all lie in the body to the region: returns `(set rev nrev)`.
 // A sink also reached from outside the body would stay reachable from the clone through that path.
-func xaAirOptLoopSinksRefs(refs any, lp any, fx any, set any, rev any) any {
+func xaAirOptLoopSinksRefs(refs any, lp any, fx any, set any, rev any, nrev int64) any {
 	if (refs == nil) {
-		return alCons(set, rev)
+		return []any{set, rev, nrev}
 	} else {
 		s := alGet(alVecRef(fx, 1), nth(1, alHead(refs)))
 		if (numberp(s) &&
 			(!(alHas(set, s))) &&
-			(xaListLen(rev) < 160) &&
+			(nrev < 544) &&
 			(xaAirOptLoopBlkRefs(alVecRef(alVecRef(fx, 0), s)) == nil) &&
 			alTruthy(xaBeLeafNnzRootsInPmP(alGet(alVecRef(fx, 3), s), alVecRef(lp, 1)))) {
-			return xaAirOptLoopSinksRefs(alTail(refs), lp, fx, alPut(set, s, true), alCons(s, rev))
+			return xaAirOptLoopSinksRefs(
+				alTail(refs),
+				lp,
+				fx,
+				alPut(set, s, true),
+				alCons(s, rev),
+				alWrap((nrev + 1)),
+			)
 		} else {
-			return xaAirOptLoopSinksRefs(alTail(refs), lp, fx, set, rev)
+			return xaAirOptLoopSinksRefs(alTail(refs), lp, fx, set, rev, nrev)
 		}
 	}
 }
@@ -3903,11 +3938,11 @@ func xaAirOptLoopLeneqSrcs(vn any, lp any, fx any) any {
 
 // True when every operand of the worklist `ws` has the length of header parameter `pn` on every path of one
 // iteration: `pn` itself, or a value all of whose sources (xa-air-opt-loop-leneq-srcs) do. `seen` skips values already
-// expanded; at most 48 values are examined.
+// expanded; at most 256 values are examined.
 func xaAirOptLoopLeneqP(ws any, pn any, lp any, fx any, seen any, n int64) any {
 	if (ws == nil) {
 		return true
-	} else if ((n > 48) || (!alTruthy(xaAirOptLicmVarP(alHead(ws))))) {
+	} else if ((n > 256) || (!alTruthy(xaAirOptLicmVarP(alHead(ws))))) {
 		return nil
 	} else if (alEqual(nth(1, alHead(ws)), pn) || alHas(seen, nth(1, alHead(ws)))) {
 		return xaAirOptLoopLeneqP(alTail(ws), pn, lp, fx, seen, n)
@@ -4072,51 +4107,85 @@ func xaAirOptLoopSafeBlksP(ids any, blocks any) any {
 	}
 }
 
-// Header parameter that the value `v` is on every path reachable under the forcing (the set `rs`), or nil: `v` itself
-// when it is a length-stable header parameter, else, for a parameter of a non-header body block, the one such
-// parameter that every reachable in-edge passes (at most 8 joins deep).
-func xaAirOptLoopIdent(v any, lp any, fx any, rs any, n int64) any {
-	site := xaAirOptLicmSite(v, alVecRef(fx, 2), alVecRef(fx, 0))
-	b := func() any { if pairp(site) { return nth(0, site) }; return nil }()
-	if ((b == nil) || (!(nth(1, site) == nil)) || (n > 8)) {
-		return nil
-	} else if (b == alVecRef(lp, 0)) {
-		if alTruthy(xaAirOptLoopLenstableP(v, lp, fx)) {
-			return v
-		} else {
-			return nil
-		}
-	} else if (!(alHas(alVecRef(lp, 1), b))) {
+// O(N) memoized worklist resolving every operand in `ws` along reachable body joins (`rs`) and `l.copy`/`h.refine`
+// to a single common length-stable header parameter `hp` (at most 256 expanded nodes), or nil.
+// local
+func xaAirOptLoopIdentWl(ws any, lp any, fx any, rs any, seen any, hp any, n int64) any {
+	if (ws == nil) {
+		return hp
+	} else if ((n > 256) || (!alTruthy(xaAirOptLicmVarP(alHead(ws))))) {
 		return nil
 	} else {
-		blk := alVecRef(alVecRef(fx, 0), b)
-		as := xaAirOptLoopInArgs(
-			xaAirOptLoopParamIdx(xaAirBlkParams(blk), v, 0),
-			xaAirOptLicmBodyOrder(alGet(alVecRef(fx, 3), b), rs, nil),
-			alVecRef(fx, 0),
-			xaAirBlkName(blk),
-			nil,
-		)
-		if (alEq(as, alSym("no")) || (as == nil)) {
-			return nil
+		vn := nth(1, alHead(ws))
+		if alHas(seen, vn) {
+			return xaAirOptLoopIdentWl(alTail(ws), lp, fx, rs, seen, hp, n)
 		} else {
-			return xaAirOptLoopIdentAll(as, lp, fx, rs, alWrap((n + 1)), nil)
+			site := xaAirOptLicmSite(vn, alVecRef(fx, 2), alVecRef(fx, 0))
+			b := func() any { if pairp(site) { return nth(0, site) }; return nil }()
+			ins := func() any { if pairp(site) { return nth(1, site) }; return nil }()
+			if (b == nil) {
+				return nil
+			} else if (!(ins == nil)) {
+				op := xaAirOptLicmOpstr(xaAirInstOp(ins))
+				args := xaAirInstArgs(ins)
+				if ((alEqual(op, "l.copy") || alEqual(op, "h.refine")) && pairp(args)) {
+					return xaAirOptLoopIdentWl(
+						alCons(alHead(args), alTail(ws)),
+						lp,
+						fx,
+						rs,
+						alPut(seen, vn, true),
+						hp,
+						alWrap((n + 1)),
+					)
+				} else {
+					return nil
+				}
+			} else if (b == alVecRef(lp, 0)) {
+				if (!(hp == nil)) {
+					if alEqual(hp, vn) {
+						return xaAirOptLoopIdentWl(alTail(ws), lp, fx, rs, seen, hp, n)
+					} else {
+						return nil
+					}
+				} else if alTruthy(xaAirOptLoopLenstableP(vn, lp, fx)) {
+					return xaAirOptLoopIdentWl(alTail(ws), lp, fx, rs, seen, vn, n)
+				} else {
+					return nil
+				}
+			} else if (!(alHas(alVecRef(lp, 1), b))) {
+				return nil
+			} else {
+				blk := alVecRef(alVecRef(fx, 0), b)
+				as := xaAirOptLoopInArgs(
+					xaAirOptLoopParamIdx(xaAirBlkParams(blk), vn, 0),
+					xaAirOptLicmBodyOrder(alGet(alVecRef(fx, 3), b), rs, nil),
+					alVecRef(fx, 0),
+					xaAirBlkName(blk),
+					nil,
+				)
+				if (alEq(as, alSym("no")) || (as == nil)) {
+					return nil
+				} else {
+					return xaAirOptLoopIdentWl(
+						xaAppendFast(as, alTail(ws)),
+						lp,
+						fx,
+						rs,
+						alPut(seen, vn, true),
+						hp,
+						alWrap((n + 1)),
+					)
+				}
+			}
 		}
 	}
 }
 
-// Common header parameter (xa-air-opt-loop-ident) of the operands `as` (seeded by `hp`), or nil.
-func xaAirOptLoopIdentAll(as any, lp any, fx any, rs any, n int64, hp any) any {
-	if (as == nil) {
-		return hp
-	} else {
-		h1 := func() any { if alTruthy(xaAirOptLicmVarP(alHead(as))) { return xaAirOptLoopIdent(nth(1, alHead(as)), lp, fx, rs, n) }; return nil }()
-		if ((h1 == nil) || ((!(hp == nil)) && (!(alEqual(h1, hp))))) {
-			return nil
-		} else {
-			return xaAirOptLoopIdentAll(alTail(as), lp, fx, rs, n, h1)
-		}
-	}
+// Header parameter that the value `v` is on every path reachable under the forcing (the set `rs`), or nil.
+func xaAirOptLoopIdent(v any, lp any, fx any, rs any, n int64) any {
+	_ = n
+	return xaAirOptLoopIdentWl([]any{[]any{alSym("var"), v}}, lp, fx, rs, map[any]any{}, nil, 0)
 }
 
 // Distinct container header parameters of `sites` (xa-air-opt-loop-ident under the reachable set `rs`) consed onto
@@ -4249,8 +4318,20 @@ func xaAirOptLoopWfConds(wf any, am any, ms any, terms any, fx any) any {
 	return xaAirOptLoopWrConds(nth(1, wf), am, alTail(cs), append(terms, []any{alHead(cs)}), fx)
 }
 
-// Per-parameter ownership probes of xa-air-opt-loop-wf-conds over the container parameter names `hps`.
-func xaAirOptLoopWrConds(hps any, am any, ms any, terms any, fx any) any {
+// Emit pairwise `vw != prev` disjointness terms so `lv-wdisp` never enters an unchecked multi-container clone on aliases.
+// local
+func xaAirOptLoopWrDisj(vw any, prevs any, ms any, terms any, fx any) any {
+	if (prevs == nil) {
+		return alCons(terms, ms)
+	} else {
+		dj := xaAirOptLoopEmit(ms, "lv_wdj", "b1", "l.ne", []any{vw, alHead(prevs)}, fx)
+		return xaAirOptLoopWrDisj(vw, alTail(prevs), alTail(dj), append(terms, []any{alHead(dj)}), fx)
+	}
+}
+
+// Per-parameter ownership and pairwise disjointness probes over container parameter names `hps`.
+// local
+func xaAirOptLoopWrCondsRec(hps any, am any, ms any, terms any, prevs any, fx any) any {
 	if (hps == nil) {
 		return alCons(terms, ms)
 	} else {
@@ -4279,7 +4360,59 @@ func xaAirOptLoopWrConds(hps any, am any, ms any, terms any, fx any) any {
 			[]any{alHead(ow), []any{alSym("imm-i"), 0}},
 			fx,
 		)
-		return xaAirOptLoopWrConds(alTail(hps), am, alTail(cw), append(terms, []any{alHead(cw)}), fx)
+		dj := xaAirOptLoopWrDisj(alHead(vw), prevs, alTail(cw), append(terms, []any{alHead(cw)}), fx)
+		return xaAirOptLoopWrCondsRec(alTail(hps), am, alTail(dj), alHead(dj), alCons(alHead(vw), prevs), fx)
+	}
+}
+
+// Per-parameter ownership probes of xa-air-opt-loop-wf-conds over the container parameter names `hps`.
+func xaAirOptLoopWrConds(hps any, am any, ms any, terms any, fx any) any {
+	return xaAirOptLoopWrCondsRec(hps, am, ms, terms, nil, fx)
+}
+
+// Build `(hmap . wmap)` indexing cloned check-block drop counts and probe-block names for O(N) `wf-force`.
+// local
+func xaAirOptLoopWfFmaps(sites any, blocks any, bmap any, hdrop any, hm any, wm any) any {
+	if (sites == nil) {
+		return alCons(hm, wm)
+	} else {
+		s := alHead(sites)
+		hn := alGet(bmap, xaAirBlkName(alVecRef(blocks, nth(0, s))))
+		wn := alGet(bmap, xaAirBlkName(alVecRef(blocks, nth(1, s))))
+		hm1 := func() any { if (hn == nil) { return hm }; return alPut(hm, hn, alGet(hdrop, nth(0, s))) }()
+		wm1 := func() any { if (wn == nil) { return wm }; return alPut(wm, wn, true) }()
+		return xaAirOptLoopWfFmaps(alTail(sites), blocks, bmap, hdrop, hm1, wm1)
+	}
+}
+
+// Single-pass O(N) rewrite forcing cloned setter check blocks (`hm`) and probe blocks (`wm`).
+// local
+func xaAirOptLoopWfForceWalk(cblks any, hm any, wm any, acc any) any {
+	if (cblks == nil) {
+		return reverse(acc)
+	} else {
+		blk := alHead(cblks)
+		bn := xaAirBlkName(blk)
+		dr := alGet(hm, bn)
+		nb := func() any {
+			if (!(dr == nil)) {
+				hi := xaAirBlkInsts(blk)
+				return xaAirOptLoopWith(
+					blk,
+					xaAirPwfTake(hi, 0, alWrap((alLen(hi) - dr)), nil, nil),
+					xaAirOptLoopJump(nth(1, xaAirTermArgs(xaAirBlkTerm(blk)))),
+				)
+			} else if alHas(wm, bn) {
+				return xaAirOptLoopWith(
+					blk,
+					xaAirListToVec(nil),
+					xaAirOptLoopJump(nth(1, xaAirTermArgs(xaAirBlkTerm(blk)))),
+				)
+			} else {
+				return blk
+			}
+		}()
+		return xaAirOptLoopWfForceWalk(alTail(cblks), hm, wm, alCons(nb, acc))
 	}
 }
 
@@ -4290,29 +4423,8 @@ func xaAirOptLoopWfForce(sites any, cblks any, blocks any, bmap any, hdrop any) 
 	if (sites == nil) {
 		return cblks
 	} else {
-		s := alHead(sites)
-		hn := alGet(bmap, xaAirBlkName(alVecRef(blocks, nth(0, s))))
-		wn := alGet(bmap, xaAirBlkName(alVecRef(blocks, nth(1, s))))
-		hb := xaAirOptLoopFindNamed(cblks, hn)
-		wb := xaAirOptLoopFindNamed(cblks, wn)
-		hi := xaAirBlkInsts(hb)
-		h2 := xaAirOptLoopWith(
-			hb,
-			xaAirPwfTake(hi, 0, alWrap((alLen(hi) - alGet(hdrop, nth(0, s)))), nil, nil),
-			xaAirOptLoopJump(nth(1, xaAirTermArgs(xaAirBlkTerm(hb)))),
-		)
-		w2 := xaAirOptLoopWith(
-			wb,
-			xaAirListToVec(nil),
-			xaAirOptLoopJump(nth(1, xaAirTermArgs(xaAirBlkTerm(wb)))),
-		)
-		return xaAirOptLoopWfForce(
-			alTail(sites),
-			xaAirOptLoopReplaceNamed(xaAirOptLoopReplaceNamed(cblks, hn, h2, nil), wn, w2, nil),
-			blocks,
-			bmap,
-			hdrop,
-		)
+		fm := xaAirOptLoopWfFmaps(sites, blocks, bmap, hdrop, map[any]any{}, map[any]any{})
+		return xaAirOptLoopWfForceWalk(cblks, alHead(fm), alTail(fm), nil)
 	}
 }
 
@@ -5264,7 +5376,7 @@ func xaAirOptLoopSepBce(cs any, fn any, fx any, h int64, mn int64) any {
 		cand := alHead(cs)
 		f1 := xaAirOptLoopFwd(fn, fx, h, alHead(cand))
 		fx1 := xaAirOptLoopFcx(f1)
-		lp := func() any { if (fx1 == nil) { return nil }; return xaAirOptLoopRecN(h, fx1, 128) }()
+		lp := func() any { if (fx1 == nil) { return nil }; return xaAirOptLoopRecN(h, fx1, 512) }()
 		iv := func() any { if ((!(lp == nil)) && numberp(alVecRef(lp, 4))) { return xaAirOptLoopIvX(lp, fx1, 2) }; return nil }()
 		ok := alAnd(
 			(!(iv == nil)),
@@ -5369,7 +5481,7 @@ func xaAirOptLoopTry(kind any, hdrs any, fn any, fx any, done any) any {
 			},
 		)
 		ls := alGet(alVecRef(fx, 6), h)
-		lp := func() any { if alTruthy(skip) { return nil }; return xaAirOptLoopRecN(h, fx, func() any { if alTruthy(bce) { return 128 }; return 24 }()) }()
+		lp := func() any { if alTruthy(skip) { return nil }; return xaAirOptLoopRecN(h, fx, func() any { if alTruthy(bce) { return 512 }; return 24 }()) }()
 		iv := func() any {
 			if (lp == nil) {
 				return nil
@@ -5439,7 +5551,7 @@ func xaAirOptLoopFcxC(fn any, cache any) any {
 // xa-air-opt-loop-phase threading the context cache `cache` (or nil): (fn done count cache), the returned cache
 // holding the context of the returned function when one was built for it.
 func xaAirOptLoopPhaseC(kind any, fn any, done any, cnt int64, left int64, cache any) any {
-	fx := func() any { if ((left <= 0) || (alLen(xaAirFnBlocks(fn)) > 600)) { return nil }; return xaAirOptLoopFcxC(fn, cache) }()
+	fx := func() any { if ((left <= 0) || (alLen(xaAirFnBlocks(fn)) > 1000)) { return nil }; return xaAirOptLoopFcxC(fn, cache) }()
 	if (fx == nil) {
 		return []any{
 			fn,
@@ -5504,7 +5616,7 @@ func xaAirOptLoopFn(fn any) any {
 	blocks := xaAirFnBlocks(fn)
 	nb := func() any { if vecp(blocks) { return alLen(blocks) }; return 0 }()
 	blkidx := xaAirFnBlkidx(fn)
-	if ((nb <= 1) || (nb > 800) || (blkidx == nil)) {
+	if ((nb <= 1) || (nb > 1024) || (blkidx == nil)) {
 		return fn
 	} else if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
 		return fn
@@ -5515,7 +5627,7 @@ func xaAirOptLoopFn(fn any) any {
 	} else if alTruthy(xaAirOptRpoHasHcaseP(xaAirOptLicmIota(0, nb, nil), blocks)) {
 		return fn
 	} else {
-		r := func() any { if (nb > 400) { return []any{fn, 0} }; return xaAirOptLoopPhases(fn) }()
+		r := func() any { if (nb > 600) { return []any{fn, 0} }; return xaAirOptLoopPhases(fn) }()
 		f1 := func() any { if (nth(1, r) == 0) { return fn }; return xaWordLoopPostOpt(nth(0, r)) }()
 		f2 := xaAirOptR3MlLoopFn(f1)
 		if alEq(f2, f1) {

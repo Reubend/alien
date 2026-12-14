@@ -2595,7 +2595,7 @@ func xaAirOptLDpInsts(insts []any, i int64, n int64, st any, gsubst any, valtbl 
 		ptrM0a := func() any { if ((!alTruthy(hasPtr)) || alTruthy(keepPtr)) { return ptrM }; return xaAirOptDpKeepPtrInv2(ptrM) }()
 		refSrc := func() any {
 			if (alTruthy(one) &&
-				alEqual(op, "h.refine") &&
+				(alEqual(op, "h.refine") || alEqual(op, "l.copy")) &&
 				pairp(args) &&
 				alEq(xaAirVOpTag(alHead(args)), alSym("var"))) {
 				return xaAirVOpArg1(alHead(args))
@@ -2619,19 +2619,7 @@ func xaAirOptLDpInsts(insts []any, i int64, n int64, st any, gsubst any, valtbl 
 				return nil
 			}
 		}()
-		ptrM0 := func() any {
-			if (refSrc == nil) {
-				return ptrM0a
-			} else {
-				p0 := alPut(ptrM0a, alCat("ref:", d0), xaAirOptDpRefGet(refSrc, ptrM0a))
-				lb := func() any { if alEqual(op, "h.refine") { return alGet(ptrM0a, alCat("lbv:", refSrc)) }; return nil }()
-				if (lb == nil) {
-					return p0
-				} else {
-					return alPut(p0, alCat("lbv:", d0), lb)
-				}
-			}
-		}()
+		ptrM0 := xaAirOptDpBindRefInst(d0, op, args, refSrc, ptrM0a, valtbl)
 		addM0 := func() any { if ((!alTruthy(hasAdd)) || alTruthy(keepAdd)) { return addM }; return xaAirOptDpKeepVl(addM) }()
 		srng1 := func() any { if (alTruthy(one) && alEqual(dty, "i64")) { return xaAirOptLDpSrngInst(d0, op, args, valtbl, srng) }; return srng }()
 		dpEx := func() any { if (alTruthy(one) && alEqual(dty, "i64")) { return xaAirOptDpTrackI64(d0, op, args, valtbl, ptrM0, srng1) }; return nil }()
@@ -3344,7 +3332,23 @@ func xaAirOptLDpRpo(rpo any, cfg any, inM any, exitM any, pureM any, gsubst any,
 				bps := xaAirBlkParams(blk)
 				ps := func() any { if (bps == nil) { return nil }; return alGet(alAt(cfg, 3), b) }()
 				pc := func() any { if (ps == nil) { return nil }; return alGet(alAt(cfg, 2), b) }()
-				pm1 := func() any { if (pairp(bps) && pairp(ps) && (!(pc == nil)) && (pc == xaListLen(ps))) { return xaAirOptDpJoinRefs(bps, 0, ps, xaAirBlkName(blk), blocks, exitM, alAt(stP, 4), alAt(stP, 5)) }; return alAt(stP, 4) }()
+				pm1 := func() any {
+					if (pairp(bps) && pairp(ps) && (!(pc == nil)) && (pc == xaListLen(ps))) {
+						return xaAirOptDpJoinRefs(
+							bps,
+							0,
+							ps,
+							xaAirBlkName(blk),
+							blocks,
+							exitM,
+							alAt(stP, 4),
+							alAt(stP, 5),
+							valtbl,
+						)
+					} else {
+						return alAt(stP, 4)
+					}
+				}()
 				if alEq(pm1, alAt(stP, 4)) {
 					return stP
 				} else {

@@ -2691,20 +2691,30 @@ private func xaAirR3lpPropCis(_ iv: [Any], _ i: Int64, _ n: Int64, _ lpM: Any?, 
         let op = String(xaAirInstOp(ins))
         let `as` = xaAirInstArgs(ins)
         let ds = xaAirInstDsts(ins)
-        let dnm = ({
-            if ((op == "call" || op == "call.u") &&
-                pairp(ds) &&
-                ds.1 == nil &&
+        let one = (pairp(ds) && ds.1 == nil)
+        let srcVn = ({
+            if !(one != nil) {
+                return nil
+            } else if ((op == "call" || op == "call.u") &&
                 xaListLen(`as`) >= 2 &&
                 xaAirVOpTag(`as`.0) == "imm-sym" &&
                 (lpM.index(forKey: String(xaAirVOpArg1(`as`.0))) != nil) &&
                 xaAirVOpTag(nth(1, `as`)) == "var") {
-                return xaAirVParamName(ds.0)
+                return xaAirVOpArg1(nth(1, `as`))
+            } else if (op == "call.rt" &&
+                xaListLen(`as`) >= 2 &&
+                xaAirVOpTag(`as`.0) == "imm-sym" &&
+                xaAirOptDpLenPresRtP(String(xaAirVOpArg1(`as`.0))) != nil &&
+                xaAirVOpTag(nth(1, `as`)) == "var") {
+                return xaAirVOpArg1(nth(1, `as`))
+            } else if ((op == "h.refine" || op == "l.copy") && pairp(`as`) && xaAirVOpTag(`as`.0) == "var") {
+                return xaAirVOpArg1(`as`.0)
             } else {
                 return nil
             }
         }())
-        let lf = ((dnm != nil && !(lmap.index(forKey: dnm) != nil)) ? lmap[xaAirVOpArg1(nth(1, `as`))] : nil)
+        let dnm = (srcVn == nil ? nil : xaAirVParamName(ds.0))
+        let lf = ((dnm != nil && !(lmap.index(forKey: dnm) != nil)) ? lmap[srcVn] : nil)
         if lf == nil {
             return xaAirR3lpPropCis(iv, i + 1, n, lpM, lmap, chg)
         } else {
@@ -2854,7 +2864,7 @@ private func xaAirR3lpRwFn(_ fn: Any?, _ lpM: Any?) -> Any? {
             return fn
         } else {
             let pm = xaAirR3lpScanBlks(blks, 0, nb, xaAirFnBlkidx(fn), [:])
-            let l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 8)
+            let l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 32)
             let r = xaAirR3lpRwBlks(blks, 0, nb, l1, nil, nil)
             if r.1 != nil {
                 return xaAirOptLFnPostRo(xaAirOptLFnCore(xaAirOptRebuildFn(fn, r.0)), nil)

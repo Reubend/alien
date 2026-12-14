@@ -8355,7 +8355,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return fn;
     } else {
       const auto pm = xa_air_r3lp_scan_blks(blks, int64_t{0}, nb, xa_air_fn_blkidx(fn), AlMap{});
-      const auto k1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, al_map_keys(pm), k0, int64_t{8});
+      const auto k1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, al_map_keys(pm), k0, int64_t{32});
       const auto r = xa_air_r6m_rw_blks(blks, int64_t{0}, nb, k1, nullptr, nullptr);
       if (al_truthy(al_tail(r))) {
         return xa_air_r6m_sync_fn(fn, al_head(r));
@@ -8379,7 +8379,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return fn;
     } else {
       const auto pm = xa_air_r3lp_scan_blks(blks, int64_t{0}, nb, xa_air_fn_blkidx(fn0), AlMap{});
-      const auto l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, al_map_keys(pm), l0, int64_t{8});
+      const auto l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, al_map_keys(pm), l0, int64_t{32});
       if (!(al_truthy(xa_air_r3lp_fn_hdr_safe_p_ex(fn0, blks, nb, lp_m, l1)))) {
         return fn;
       } else {

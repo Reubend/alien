@@ -3253,7 +3253,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto ptr_m0a = al_if(((!al_truthy(has_ptr)) || al_truthy(keep_ptr)), [&]() { return ptr_m; }, [&]() { return xa_air_opt_dp_keep_ptr_inv2(ptr_m); });
     const auto ref_src = [&]() -> AlVal {
       if (al_truthy(one) &&
-        al_equal(op, "h.refine") &&
+        (al_equal(op, "h.refine") || al_equal(op, "l.copy")) &&
         al_is_pair(args) &&
         al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var"))) {
         return xa_air_v_op_arg1(al_head(args));
@@ -3277,19 +3277,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return nullptr;
       }
     }();
-    const auto ptr_m0 = [&]() -> AlVal {
-      if (al_is_null(ref_src)) {
-        return ptr_m0a;
-      } else {
-        const auto p0 = al_put(ptr_m0a, al_cat("ref:", d0), xa_air_opt_dp_ref_get(ref_src, ptr_m0a));
-        const auto lb = al_if(al_equal(op, "h.refine"), [&]() { return al_get(ptr_m0a, al_cat("lbv:", ref_src)); }, [&]() { return nullptr; });
-        if (al_is_null(lb)) {
-          return p0;
-        } else {
-          return al_put(p0, al_cat("lbv:", d0), lb);
-        }
-      }
-    }();
+    const auto ptr_m0 = xa_air_opt_dp_bind_ref_inst(d0, op, args, ref_src, ptr_m0a, valtbl);
     const auto add_m0 = al_if(((!al_truthy(has_add)) || al_truthy(keep_add)), [&]() { return add_m; }, [&]() { return xa_air_opt_dp_keep_vl(add_m); });
     const auto srng1 = al_if((al_truthy(one) && al_equal(dty, "i64")), [&]() { return xa_air_opt_l_dp_srng_inst(d0, op, args, valtbl, srng); }, [&]() { return srng; });
     const auto dp_ex = al_if((al_truthy(one) && al_equal(dty, "i64")), [&]() { return xa_air_opt_dp_track_i64(d0, op, args, valtbl, ptr_m0, srng1); }, [&]() { return nullptr; });
@@ -4139,7 +4127,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
               blocks,
               exit_m,
               al_at_c<4>(st_p),
-              al_at_c<5>(st_p)
+              al_at_c<5>(st_p),
+              valtbl
             );
           } else {
             return al_at_c<4>(st_p);

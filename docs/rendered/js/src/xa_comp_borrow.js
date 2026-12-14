@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 74 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -43,6 +43,11 @@ function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte cou
 function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
   if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
+}
+function al_vec_ref(v, i) { // negative i counts from the end; out of range is an error
+  const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
+  if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
+  return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
@@ -831,5 +836,367 @@ function xaBorpChkSetq(vn, hit, kstk) {
   } else {
     return xaBorpChkSetq(vn, hit, tail(kstk));
   }
+}
+
+/** True when `sk` holds at least one valid PTW container kind (single kind symbol or non-empty `pidx -> kind` map). */
+function xaAirPtwSkNonemptyP(sk) {
+  if ((sk === null)) {
+    return null;
+  } else if (symbolp(sk)) {
+    return xaAirPtwKindOkP(sk);
+  } else if (mapp(sk)) {
+    return al_bool((al_len(sk) > 0n));
+  } else {
+    return null;
+  }
+}
+
+/** Uniform kind symbol when every entry in `kmap` shares one kind, else nil (heterogeneous `'mix` or empty). */
+// local
+function xaAirPtwKmapUniform(ks, kmap, cur) {
+  if ((ks === null)) {
+    return cur;
+  } else {
+    const k = (kmap.get(head(ks)) ?? null);
+    if ((k === null)) {
+      return null;
+    } else if ((cur === null)) {
+      return xaAirPtwKmapUniform(tail(ks), kmap, k);
+    } else if (al_eq(k, cur)) {
+      return xaAirPtwKmapUniform(tail(ks), kmap, cur);
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Return the single uniform kind symbol of `sk` (for GFP return-kind seeding), or nil for heterogeneous `'mix` maps. */
+function xaAirPtwSkUniform(sk) {
+  if ((sk === null)) {
+    return null;
+  } else if (symbolp(sk)) {
+    if (al_truthy(xaAirPtwKindOkP(sk))) {
+      return sk;
+    } else {
+      return null;
+    }
+  } else if (mapp(sk)) {
+    return xaAirPtwKmapUniform(mapKeys(sk), sk, null);
+  } else {
+    return null;
+  }
+}
+
+/** True when at least two entries of `plist` require the same container kind `want-k` (requiring disjoint provenance roots). */
+function xaAirPtwKindDupP(plist, sk, wantK, seen) {
+  if ((plist === null)) {
+    return null;
+  } else if (al_eq(xaAirPtwParamKind(sk, head(head(plist))), wantK)) {
+    if (al_truthy(seen)) {
+      return true;
+    } else {
+      return xaAirPtwKindDupP(tail(plist), sk, wantK, true);
+    }
+  } else {
+    return xaAirPtwKindDupP(tail(plist), sk, wantK, seen);
+  }
+}
+
+/** Seed entry provenance state `pnm -> ('any . pidx)` for local demand-driven writable-param discovery. */
+// local
+function xaAirPtwSeedProv(vps, acc) {
+  if ((vps === null)) {
+    return acc;
+  } else {
+    const p = head(vps);
+    return xaAirPtwSeedProv(tail(vps), mapPut(acc, tail(p), cons(sym("any"), head(p))));
+  }
+}
+
+/** Transfer one block's instructions for local provenance discovery (propagates entry param index across copies and FBIP sets). */
+// local
+function xaAirPtwProvXfer(insts, i, n, st) {
+  if ((i >= n)) {
+    return st;
+  } else {
+    const ins = xaAirVInstAt(insts, i);
+    const op = xaAirPwfOp(ins);
+    const args = xaAirInstArgs(ins);
+    const dst = xaAirPwfDst(ins);
+    if ((al_equal(op, "l.copy") || al_equal(op, "h.refine"))) {
+      const v = (pairp(args) ? xaAirPwfVar(head(args)) : null);
+      const vk = ((v === null) ? null : (st.get(v) ?? null));
+      const st1 = ((dst === null) ? st : ((vk === null) ? xaAirPwfKill(st, dst) : mapPut(st, dst, vk)));
+      return xaAirPtwProvXfer(insts, al_wrap((i + 1n)), n, st1);
+    } else if ((al_equal(op, "call.rt") && al_truthy(xaAirPtwFbipRtP(xaAirVCalleeName(args))))) {
+      const v = ((pairp(args) && pairp(tail(args))) ? xaAirPwfVar(nth(1n, args)) : null);
+      const ve = ((v === null) ? null : (st.get(v) ?? null));
+      const st1 = (
+        ((!(ve === null)) && (!(dst === null)))
+          ? mapPut(st, dst, ve)
+          : xaAirPtwKillDsts(xaAirInstDsts(ins), st)
+      );
+      return xaAirPtwProvXfer(insts, al_wrap((i + 1n)), n, st1);
+    } else {
+      return xaAirPtwProvXfer(insts, al_wrap((i + 1n)), n, xaAirPtwKillDsts(xaAirInstDsts(ins), st));
+    }
+  }
+}
+
+/** Single RPO pass for local entry-parameter provenance discovery. */
+// local
+function xaAirPtwProvPass(rpo, blocks, preds, deadf, exits, entrySt, strictP) {
+  if ((rpo === null)) {
+    return exits;
+  } else {
+    const b = head(rpo);
+    if (deadf.has(b)) {
+      return xaAirPtwProvPass(tail(rpo), blocks, preds, deadf, exits, entrySt, strictP);
+    } else {
+      const blk = al_vec_ref(blocks, b);
+      const es = (preds.get(b) ?? null);
+      const bps = xaAirBlkParams(blk);
+      const st0 = (((b === 0n) && (es === null)) ? entrySt : ((b === 0n) ? tail(xaAirPtwJoinEdges(es, exits, bps, entrySt, new Map(), null, strictP, deadf)) : (() => {
+        const jr = xaAirPtwJoinEdges(es, exits, bps, new Map(), new Map(), true, strictP, deadf);
+        return xaAirR2mMergeMap(mapKeys(tail(jr)), tail(jr), xaAirPtwKillParams(bps, head(jr)));
+      })()));
+      const insts = xaAirBlkInsts(blk);
+      const st1 = xaAirPtwProvXfer(insts, 0n, xaAirVNinsts(insts), st0);
+      return xaAirPtwProvPass(tail(rpo), blocks, preds, deadf, mapPut(exits, b, st1), entrySt, strictP);
+    }
+  }
+}
+
+/** Bounded fixpoint for local entry-parameter provenance discovery. */
+// local
+function xaAirPtwProvFp(rpo, blocks, preds, deadf, est, exits, prev, rounds) {
+  if ((rounds <= 0n)) {
+    return null;
+  } else {
+    const nex = xaAirPtwProvPass(rpo, blocks, preds, deadf, exits, est, al_bool((!(prev === null))));
+    if (((!(prev === null)) && al_equal(nex, prev))) {
+      return nex;
+    } else {
+      return xaAirPtwProvFp(rpo, blocks, preds, deadf, est, nex, nex, al_wrap((rounds - 1n)));
+    }
+  }
+}
+
+/** Flatten per-block provenance exits `ex` into a `var -> pidx` map for caller-to-callee argument resolution. */
+// local
+function xaAirPtwFlatSt(ks, st, acc) {
+  if ((ks === null)) {
+    return acc;
+  } else {
+    const k = head(ks);
+    const r = xaAirPtwVroot((st.get(k) ?? null));
+    return xaAirPtwFlatSt(tail(ks), st, (numberp(r) ? mapPut(acc, k, r) : acc));
+  }
+}
+
+/** Collect `var -> pidx` across all converged blocks in `ex` (seeded with direct entry params `vps`). */
+// local
+function xaAirPtwFlatExits(bs, ex, acc) {
+  if ((bs === null)) {
+    return acc;
+  } else {
+    const st = (ex.get(head(bs)) ?? null);
+    return xaAirPtwFlatExits(tail(bs), ex, ((st === null) ? acc : xaAirPtwFlatSt(mapKeys(st), st, acc)));
+  }
+}
+
+/** Map each local setter site's container root to its required kind in `kmap`; returns `(kmap . unmatched-p)` or `'conflict`. */
+// local
+function xaAirPtwSitesKmap(sites, ex, kmap, unm) {
+  if ((sites === null)) {
+    return cons(kmap, unm);
+  } else {
+    const s = head(sites);
+    const st = (ex.get(nth(0n, s)) ?? null);
+    const ve = ((st === null) ? null : (st.get(nth(4n, s)) ?? null));
+    const pidx = xaAirPtwVroot(ve);
+    const sk = nth(5n, s);
+    if ((!numberp(pidx))) {
+      return xaAirPtwSitesKmap(tail(sites), ex, kmap, true);
+    } else {
+      const old = (kmap.get(pidx) ?? null);
+      if (((!(old === null)) && (!(al_eq(old, sk))))) {
+        return sym("conflict");
+      } else if (((old === null) && (al_len(kmap) >= 4n))) {
+        return sym("conflict");
+      } else {
+        return xaAirPtwSitesKmap(tail(sites), ex, mapPut(kmap, pidx, sk), unm);
+      }
+    }
+  }
+}
+
+/** Take at most `n` entries from list `xs` in order. */
+// local
+/** @param {bigint} n */
+function xaAirPtwTakeN(xs, n, acc) {
+  if (((xs === null) || (n <= 0n))) {
+    return reverse(acc);
+  } else {
+    return xaAirPtwTakeN(tail(xs), al_wrap((n - 1n)), cons(head(xs), acc));
+  }
+}
+
+/** Build a uniform `pidx -> sk` map for every `(pidx . _)` in `plist`. */
+// local
+function xaAirPtwUniformKmap(plist, sk, acc) {
+  if ((plist === null)) {
+    return acc;
+  } else {
+    return xaAirPtwUniformKmap(tail(plist), sk, mapPut(acc, head(head(plist)), sk));
+  }
+}
+
+/** Try uniform-kind prefixes of `vps` of lengths `k..4` in ascending order so unannotated non-container tail params stay out. */
+// local
+function xaAirPtwTryUniformPrefix(k, rpo, blocks, preds, deadf, sites, vps, sk0) {
+  if ((k > 4n)) {
+    return null;
+  } else {
+    const vk = xaAirPtwTakeN(vps, k, null);
+    if (al_truthy(xaAirPtwLocalSitesOkP(rpo, blocks, preds, deadf, sites, vk, sk0))) {
+      return [vk, xaAirPtwUniformKmap(vk, sk0, new Map())];
+    } else if ((xaListLen(vk) < k)) {
+      return null;
+    } else {
+      return xaAirPtwTryUniformPrefix(al_wrap((k + 1n)), rpo, blocks, preds, deadf, sites, vps, sk0);
+    }
+  }
+}
+
+/**
+ * Discover exact `(plist kmap prov-m)` for one PTW candidate (supports `'mix` kinds and up to 4 writable params), or nil.
+ * Uses forward RPO pass `ex1` to seed `prov-m` (and callee-rejoined loop-param sites) so back-edges fed by callee twin
+ * returns do not erase entry-param provenance before `prop-kinds`; `xa-air-ptw-verify-fp` enforces full strict soundness.
+ */
+function xaAirPtwInferLocal(rpo, blocks, preds, deadf, sites, vps, callees) {
+  const est = xaAirPtwSeedProv(vps, new Map());
+  const ex1 = xaAirPtwProvPass(rpo, blocks, preds, deadf, new Map(), est, null);
+  const ex = xaAirPtwProvFp(rpo, blocks, preds, deadf, est, ex1, ex1, 7n);
+  const pm0 = xaAirPtwFlatSt(mapKeys(est), est, new Map());
+  const pm1 = xaAirPtwFlatExits(mapKeys(ex1), ex1, pm0);
+  const provM = ((ex === null) ? pm1 : xaAirPtwFlatExits(mapKeys(ex), ex, pm1));
+  if ((sites === null)) {
+    return [null, new Map(), provM];
+  } else if ((ex === null)) {
+    return null;
+  } else {
+    const kr0 = xaAirPtwSitesKmap(sites, ex, new Map(), null);
+    const kr = (
+      (pairp(kr0) && al_truthy(tail(kr0)) && pairp(callees))
+        ? xaAirPtwSitesKmap(sites, ex1, new Map(), null)
+        : kr0
+    );
+    if (al_eq(kr, sym("conflict"))) {
+      return null;
+    } else if ((!al_truthy(tail(kr)))) {
+      const km = head(kr);
+      if ((al_len(km) === 0n)) {
+        return null;
+      } else {
+        return [xaAirPtwFilterVps(vps, km, null), km, provM];
+      }
+    } else if (pairp(callees)) {
+      return [xaAirPtwFilterVps(vps, head(kr), null), head(kr), provM];
+    } else {
+      const sk0 = xaAirPtwSitesKind(sites, null);
+      if (((sk0 === null) || al_eq(sk0, sym("mix")))) {
+        return null;
+      } else {
+        const pr = xaAirPtwTryUniformPrefix(1n, rpo, blocks, preds, deadf, sites, vps, sk0);
+        if ((pr === null)) {
+          return null;
+        } else {
+          return [nth(0n, pr), nth(1n, pr), provM];
+        }
+      }
+    }
+  }
+}
+
+/** Merge callee `cplist`/`csk` parameter demands for call args `cargs` into caller `kmap`, or return `'conflict`. */
+// local
+function xaAirPtwPropMergeArgs(cplist, cargs, csk, provM, kmap) {
+  if (((cplist === null) || al_eq(kmap, sym("conflict")))) {
+    return kmap;
+  } else {
+    const cidx = head(head(cplist));
+    const ck = xaAirPtwParamKind(csk, cidx);
+    const ca = nth(cidx, cargs);
+    const cv = ((ca === null) ? null : xaAirPwfVar(ca));
+    const pidx = ((cv === null) ? null : (provM.get(cv) ?? null));
+    if (((ck === null) || (!numberp(pidx)))) {
+      return xaAirPtwPropMergeArgs(tail(cplist), cargs, csk, provM, kmap);
+    } else {
+      const old = (kmap.get(pidx) ?? null);
+      if (((!(old === null)) && (!(al_eq(old, ck))))) {
+        return sym("conflict");
+      } else if (((old === null) && (al_len(kmap) >= 4n))) {
+        return sym("conflict");
+      } else {
+        return xaAirPtwPropMergeArgs(tail(cplist), cargs, csk, provM, mapPut(kmap, pidx, ck));
+      }
+    }
+  }
+}
+
+/** Propagate per-param writable kind demands from candidate callees `cs` into caller `kmap` (up to 4 writable params). */
+function xaAirPtwPropCallees(cs, cands, provM, kmap) {
+  if (((cs === null) || al_eq(kmap, sym("conflict")))) {
+    return kmap;
+  } else {
+    const c = head(cs);
+    const cr = (cands.get(head(tail(c))) ?? null);
+    if (((cr === null) || (!(al_truthy(xaAirPtwSkNonemptyP(al_vec_ref(cr, 3n))))))) {
+      return xaAirPtwPropCallees(tail(cs), cands, provM, kmap);
+    } else {
+      return xaAirPtwPropCallees(tail(cs), cands, provM, xaAirPtwPropMergeArgs(al_vec_ref(cr, 1n), tail(tail(c)), al_vec_ref(cr, 3n), provM, kmap));
+    }
+  }
+}
+
+/**
+ * Self-test helper verifying 3-param same-kind pairwise aliasing rejection (`0==1`, `0==2`, `1==2`) and heterogeneous
+ * `'mix` kind-map validation (including mixed `{i64, f64, f64}` aliasing rejection) in `xa-air-ptw-call-args-ok-p`.
+ */
+function xaAirPtwStMix3OkP() {
+  const st = mapPut(mapPut(mapPut(mapPut(mapPut(new Map(), "a", cons(sym("f64"), "ra")), "b", cons(sym("f64"), "rb")), "c", cons(sym("f64"), "rc")), "iv", cons(sym("i64"), "ri")), "uv", cons(sym("u8"), "ru"));
+  const pl3 = [cons(0n, "p0"), cons(1n, "p1"), cons(2n, "p2")];
+  const km3 = mapPut(mapPut(mapPut(new Map(), 0n, sym("i64")), 1n, sym("f64")), 2n, sym("u8"));
+  const kmDup = mapPut(mapPut(mapPut(new Map(), 0n, sym("i64")), 1n, sym("f64")), 2n, sym("f64"));
+  return (
+    al_truthy(xaAirPtwCallArgsOkP(pl3, [[sym("var"), "a"], [sym("var"), "b"], [sym("var"), "c"]], st, sym("f64")))
+      ? (
+        (!(al_truthy(xaAirPtwCallArgsOkP(pl3, [[sym("var"), "a"], [sym("var"), "a"], [sym("var"), "c"]], st, sym("f64")))))
+          ? (
+            (!(al_truthy(xaAirPtwCallArgsOkP(pl3, [[sym("var"), "a"], [sym("var"), "b"], [sym("var"), "a"]], st, sym("f64")))))
+              ? (
+                (!(al_truthy(xaAirPtwCallArgsOkP(pl3, [[sym("var"), "a"], [sym("var"), "b"], [sym("var"), "b"]], st, sym("f64")))))
+                  ? (
+                    al_truthy(xaAirPtwCallArgsOkP(pl3, [[sym("var"), "iv"], [sym("var"), "a"], [sym("var"), "uv"]], st, km3))
+                      ? (
+                        (!(al_truthy(xaAirPtwCallArgsOkP(pl3, [[sym("var"), "a"], [sym("var"), "iv"], [sym("var"), "uv"]], st, km3))))
+                          ? (
+                            al_truthy(xaAirPtwCallArgsOkP(pl3, [[sym("var"), "iv"], [sym("var"), "a"], [sym("var"), "b"]], st, kmDup))
+                              ? al_bool((!(al_truthy(xaAirPtwCallArgsOkP(pl3, [[sym("var"), "iv"], [sym("var"), "a"], [sym("var"), "a"]], st, kmDup)))))
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
 }
 

@@ -3980,8 +3980,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Fast-path dom-prop hook: folds fact-free `(l.load (type i64) vec 3)` -> `(imm . K)` for `(len-is K)` vectors,
-/// CSEs immutable fixed-length vector length loads via `"vl:"`, and CSEs pure `(l.val.bits fix_v)` within call-free
-/// regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
+/// CSEs immutable fixed-length vector length loads via `"vl:"`, scaled length shifts `(l.shl lv 3)` via `"s3:"`, and
+/// pure `(l.val.bits fix_v)` within call-free regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
 [[nodiscard]] AlVal xa_air_opt_dp_fast_sub(auto one, auto op, auto dty, auto args, auto facts, auto attrs, auto valtbl, auto ptr_m, auto add_m0) {
   if (!(al_truthy(one) && al_equal(dty, "i64") && al_is_null(facts) && al_is_null(attrs))) {
     return nullptr;
@@ -4004,13 +4004,26 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     }();
     const auto fs = xa_air_v_val_facts(vn, valtbl);
-    const auto vk = xa_air_dp_vec_kind_p(fs);
-    const auto k = al_if(al_truthy(vk), [&]() { return xa_air_dp_len_is_fact(fs); }, [&]() { return nullptr; });
+    const auto rfs = al_if(al_equal(rv, vn), [&]() { return fs; }, [&]() { return xa_air_v_val_facts(rv, valtbl); });
+    const auto k0 = al_if(al_truthy(xa_air_dp_vec_kind_p(fs)), [&]() { return xa_air_dp_len_is_fact(fs); }, [&]() { return nullptr; });
+    const auto k = [&]() -> AlVal {
+      if (!al_is_null(k0)) {
+        return k0;
+      } else if (al_truthy(xa_air_dp_vec_kind_p(rfs))) {
+        return xa_air_dp_len_is_fact(rfs);
+      } else {
+        return nullptr;
+      }
+    }();
     if (!al_is_null(k)) {
       return al_cons(al_sym("imm"), k);
     } else if (al_truthy(xa_air_dp_packed_vec_kind_p(fs)) ||
+      al_truthy(xa_air_dp_packed_vec_kind_p(rfs)) ||
       ((al_len(ptr_m) > int64_t{0}) &&
-        (al_has(ptr_m, al_cat("s104:", vn)) || al_has(ptr_m, al_cat("s104:", rv))))) {
+        (al_has(ptr_m, al_cat("pv:", vn)) ||
+          al_has(ptr_m, al_cat("pv:", rv)) ||
+          al_has(ptr_m, al_cat("s104:", vn)) ||
+          al_has(ptr_m, al_cat("s104:", rv))))) {
       const auto ck = al_cat("vl:", rv);
       const auto hit = al_get(add_m0, ck);
       if (al_is_null(hit)) {
@@ -4020,6 +4033,20 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     } else {
       return nullptr;
+    }
+  } else if (al_equal(op, "l.shl") &&
+    al_is_pair(args) &&
+    al_is_pair(al_tail(args)) &&
+    al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var")) &&
+    al_equal(al_nth(int64_t{1}, args), sexp(al_sym("imm-i"), int64_t{3})) &&
+    (al_len(ptr_m) > int64_t{0}) &&
+    al_has(ptr_m, al_cat("lv:", xa_air_v_op_arg1(al_head(args))))) {
+    const auto k = al_cat("s3:", xa_air_v_op_arg1(al_head(args)));
+    const auto hit = al_get(add_m0, k);
+    if (al_is_null(hit)) {
+      return al_cons(al_sym("rec"), k);
+    } else {
+      return al_cons(al_sym("hit"), hit);
     }
   } else if (al_equal(op, "l.val.bits") &&
     al_is_pair(args) &&
@@ -4965,21 +4992,20 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_equal(rtn, "rt_b_u8_vec_make"));
 }
 
-/// True when `rtn` is a runtime vector element setter preserving arg0's exact length.
+/// True when `rtn` is a runtime vector element setter/mutator preserving arg0's exact length.
 // local
 [[nodiscard]] AlVal xa_air_ipa_lr_set_rt_p(auto rtn) {
-  return (al_equal(rtn, "rt_b_vec_set") ||
-    al_equal(rtn, "rt_fbip_vec_set") ||
-    al_equal(rtn, "rt_b_i64_vec_set") ||
-    al_equal(rtn, "rt_fbip_i64_vec_set") ||
-    al_equal(rtn, "rt_b_i32_vec_set") ||
-    al_equal(rtn, "rt_fbip_i32_vec_set") ||
-    al_equal(rtn, "rt_b_f64_vec_set") ||
-    al_equal(rtn, "rt_fbip_f64_vec_set") ||
-    al_equal(rtn, "rt_b_f32_vec_set") ||
-    al_equal(rtn, "rt_fbip_f32_vec_set") ||
-    al_equal(rtn, "rt_b_u8_vec_set") ||
-    al_equal(rtn, "rt_fbip_u8_vec_set"));
+  return al_or(
+    al_equal(rtn, "rt_b_vec_set"),
+    [&]() -> AlVal {
+      return al_or(
+        al_equal(rtn, "rt_fbip_vec_set"),
+        [&]() -> AlVal {
+          return xa_air_opt_dp_len_pres_rt_p(rtn);
+        }
+      );
+    }
+  );
 }
 
 /// Meet two exact-length lattice values (`'top`, `(len . K)`, `'bot`).

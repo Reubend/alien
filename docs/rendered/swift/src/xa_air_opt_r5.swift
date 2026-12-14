@@ -5371,7 +5371,7 @@ private func xaAirR6mPropKindFn(_ fn: Any?, _ lpM: Any?) -> Any? {
             return fn
         } else {
             let pm = xaAirR3lpScanBlks(blks, 0, nb, xaAirFnBlkidx(fn), [:])
-            let k1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), k0, 8)
+            let k1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), k0, 32)
             let r = xaAirR6mRwBlks(blks, 0, nb, k1, nil, nil)
             if r.1 != nil {
                 return xaAirR6mSyncFn(fn, r.0)
@@ -5394,7 +5394,7 @@ private func xaAirR6mPropLenFn(_ fn: Any?, _ lpM: Any?) -> Any? {
             return fn
         } else {
             let pm = xaAirR3lpScanBlks(blks, 0, nb, xaAirFnBlkidx(fn0), [:])
-            let l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 8)
+            let l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 32)
             if !((xaAirR3lpFnHdrSafePEx(fn0, blks, nb, lpM, l1)) != nil) {
                 return fn
             } else {

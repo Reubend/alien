@@ -1650,12 +1650,17 @@
     (let ((c (car cs)))
       (xa-air-pwf-ptw-mark-cs (cdr cs) nm twm (if (has twm c) (put (put acc nm t) c t) acc)))))
 
-;; Keep only twins participating in a multi-callee/recursive twin call edge (drops standalone single-fn self-loops).
+;; Keep twins participating in a multi-callee/recursive twin call edge, plus standalone loop twins with >= 2 writable
+;; params (`ptw_tg_1`) or large bodies (>= 60 blocks) where a separate `nogc` twin avoids RA GC-root pollution.
 (def- xa-air-pwf-ptw-chained (fns twm acc)
   (if (null fns) acc
-    (let* ((fn (car fns)) (nm (xa-air-fn-name fn)))
-      (if (not (has twm nm)) (xa-air-pwf-ptw-chained (cdr fns) twm acc)
-        (let* ((bs (xa-air-fn-blocks fn)) (sr (xa-air-pwf-ptw-scan-blks bs 0 (vec-len bs) nil nil)))
+    (let* ((fn (car fns)) (nm (xa-air-fn-name fn)) (bs (xa-air-fn-blocks fn)) (nb (vec-len bs)))
+      (if (not (has twm nm))
+        (let* ((twn (cat nm "__pwf"))
+               (keep-st (and (has twm twn) (xa-air-ptw-has-loop-p bs 0 nb)
+                             (or (has (xa-air-fn-blkidx fn) "ptw_tg_1") (fx>= nb 60)))))
+          (xa-air-pwf-ptw-chained (cdr fns) twm (if keep-st (put acc twn t) acc)))
+        (let ((sr (xa-air-pwf-ptw-scan-blks bs 0 nb nil nil)))
           (xa-air-pwf-ptw-chained (cdr fns) twm (xa-air-pwf-ptw-mark-cs (cdr sr) nm twm acc)))))))
 
 ;; Keep wrapped originals for twins in `keep` (restoring unwrapped `prem` fns for dropped standalone twins) and tag

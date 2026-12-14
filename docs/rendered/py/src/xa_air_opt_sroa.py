@@ -3931,6 +3931,8 @@ def xa_air_opt_dp_ptr_inv_key_p(k) -> bool:
                 return (string_eq_at(k, 0, "ref:") if (n >= 4) else None)
             elif al_num_eq(c0, 97):
                 return string_eq_at(k, 0, "ak:")
+            elif al_num_eq(c0, 112):
+                return string_eq_at(k, 0, "pv:")
             else:
                 return None
 
@@ -3963,7 +3965,13 @@ def xa_air_opt_dp_track_rel(d0, dty, op, args, valtbl, ptr_m):
         rv = xa_air_opt_dp_ref_get(v, ptr_m)
         off = xa_air_v_op_arg1(nth(2, args))
         if (al_truthy(xa_air_opt_licm_vec_len_args_p(args, valtbl)) or
-            (al_equal(off, 3) and ((("s104:" + v) in ptr_m) or (("s104:" + rv) in ptr_m)))):
+            (al_equal(off, 3) and
+                ((("s104:" + v) in ptr_m) or
+                    (("s104:" + rv) in ptr_m) or
+                    (("pv:" + v) in ptr_m) or
+                    (("pv:" + rv) in ptr_m) or
+                    ((not al_equal(rv, v)) and
+                        al_truthy(xa_air_dp_packed_vec_kind_p(xa_air_v_val_facts(rv, valtbl))))))):
             return map_put(map_put(ptr_m, ("lv:" + d0), rv), ("lb:" + d0), cons(rv, 0))
         else:
             return ptr_m

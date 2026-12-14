@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 238 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 240 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -361,6 +361,11 @@ template <typename T> inline bool al_is_f64(const T& x) {
   if constexpr (std::is_floating_point_v<D>) { (void)x; return true; }
   else if constexpr (requires { x.is_f64(); }) return x.is_f64();
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_f64(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_map(const T& x) {
+  if constexpr (requires { typename std::decay_t<T>::mapped_type; }) { (void)x; return true; }
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_map(*x);
   else { (void)x; return false; }
 }
 template <typename T> inline int64_t al_int(const T& x) {
@@ -2501,14 +2506,30 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Resolve the required PTW kind symbol for param index `pidx` from either a single kind symbol or a `pidx -> kind` map.
+[[nodiscard]] AlVal xa_air_ptw_param_kind(auto sk, auto pidx) {
+  if (al_is_null(sk)) {
+    return nullptr;
+  } else if (al_is_sym(sk) && al_truthy(xa_air_ptw_kind_ok_p(sk))) {
+    return sk;
+  } else if (al_is_map(sk)) {
+    return al_get(sk, pidx);
+  } else {
+    return nullptr;
+  }
+}
+
+/// Seed entry PTW state `pnm -> (kind . pnm)` for each `(pidx . pnm)` in `plist` using per-param kind `sk`.
 [[nodiscard]] AlVal xa_air_ptw_seed_est(auto plist, auto sk, auto acc) {
   if (al_is_null(plist)) {
     return acc;
   } else {
+    const auto p = al_head(plist);
+    const auto pk = xa_air_ptw_param_kind(sk, al_head(p));
     return xa_air_ptw_seed_est(
       al_tail(plist),
       sk,
-      al_put(acc, al_tail(al_head(plist)), al_cons(sk, al_tail(al_head(plist))))
+      al_if(al_is_null(pk), [&]() { return acc; }, [&]() { return al_put(acc, al_tail(p), al_cons(pk, al_tail(p))); })
     );
   }
 }
@@ -2622,20 +2643,69 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return al_and((!al_is_null(ex)), [&]() -> AlVal { return xa_air_ptw_sites_ok_p(sites, ex); });
 }
 
-/// Emit chained `(tag==5, subtag==sub, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
-[[nodiscard]] AlVal xa_air_ptw_wrap_checks(auto plist, auto k, auto bid, auto wvs, auto sub, auto fbref, auto acc) {
+/// Append pairwise pointer-disjointness checks `v-vb != ptw_vb[_j]` for all `0 <= j < k`; returns `(final-cond . rev-insts)`.
+// local
+[[nodiscard]] AlVal xa_air_ptw_wrap_disj_ins(auto v_vb, auto cur_c, auto ks, int64_t k, int64_t j, auto acc) {
+  if (j >= k) {
+    return al_cons(cur_c, al_reverse(acc));
+  } else {
+    const auto js = al_if((j == int64_t{0}), [&]() { return ""; }, [&]() { return al_cat("_", al_str(j)); });
+    const auto vj = al_cat("ptw_vb", js);
+    const auto v_dx = al_cat("ptw_dx", al_cat(ks, js));
+    const auto v_ds = al_cat("ptw_ds", al_cat(ks, js));
+    const auto v_td = al_cat("ptw_td", al_cat(ks, js));
+    const auto i0 = xa_air_mk_inst(
+      al_list(al_list(v_dx, "i64")),
+      "l.xor",
+      al_list(al_list(al_sym("var"), v_vb), al_list(al_sym("var"), vj)),
+      nullptr,
+      nullptr,
+      nullptr
+    );
+    const auto i1 = xa_air_mk_inst(
+      al_list(al_list(v_ds, "i64")),
+      "l.select",
+      al_list(
+        al_list(al_sym("var"), cur_c),
+        al_list(al_sym("var"), v_dx),
+        al_list(al_sym("imm-i"), int64_t{0})
+      ),
+      nullptr,
+      nullptr,
+      nullptr
+    );
+    const auto i2 = xa_air_mk_inst(
+      al_list(al_list(v_td, "b1")),
+      "l.ne",
+      al_list(al_list(al_sym("var"), v_ds), al_list(al_sym("imm-i"), int64_t{0})),
+      nullptr,
+      nullptr,
+      nullptr
+    );
+    return xa_air_ptw_wrap_disj_ins(
+      v_vb,
+      v_td,
+      ks,
+      k,
+      al_fx_add(j, int64_t{1}),
+      al_cons(i2, al_cons(i1, al_cons(i0, acc)))
+    );
+  }
+}
+
+/// Emit chained `(tag==5, pairwise disjoint, subtag==sub_k, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
+[[nodiscard]] AlVal xa_air_ptw_wrap_checks(auto plist, auto k, auto bid, auto wvs, auto sk, auto fbref, auto acc) {
   if (al_is_null(plist)) {
     return al_reverse(acc);
   } else {
-    const auto vp = al_nth(al_head(al_head(plist)), wvs);
+    const auto pidx = al_head(al_head(plist));
+    const auto sub = xa_air_pwf_subtag(xa_air_ptw_param_kind(sk, pidx));
+    const auto vp = al_nth(pidx, wvs);
     const auto ks = al_if((k == int64_t{0}), [&]() { return ""; }, [&]() { return al_cat("_", al_str(k)); });
     const auto nxt = al_if(al_is_null(al_tail(plist)), [&]() { return "ptw_go"; }, [&]() { return al_cat("ptw_tg_", al_str(al_fx_add(k, int64_t{1}))); });
     const auto v_vb = al_cat("ptw_vb", ks);
     const auto v_t = al_cat("ptw_t", ks);
     const auto v_tc = al_cat("ptw_tc", ks);
-    const auto v_dx = al_cat("ptw_dx", ks);
-    const auto v_ds = al_cat("ptw_ds", ks);
-    const auto v_td = al_cat("ptw_td", ks);
     const auto v_h = al_cat("ptw_h", ks);
     const auto v_st = al_cat("ptw_st", ks);
     const auto v_hc = al_cat("ptw_hc", ks);
@@ -2668,43 +2738,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         nullptr
       )
     );
-    const auto tg_ins = [&]() -> AlVal {
-      if (k == int64_t{0}) {
-        return tg_base;
-      } else {
-        return al_append(tg_base, al_list(
-          xa_air_mk_inst(
-            al_list(al_list(v_dx, "i64")),
-            "l.xor",
-            al_list(al_list(al_sym("var"), v_vb), al_list(al_sym("var"), "ptw_vb")),
-            nullptr,
-            nullptr,
-            nullptr
-          ),
-          xa_air_mk_inst(
-            al_list(al_list(v_ds, "i64")),
-            "l.select",
-            al_list(
-              al_list(al_sym("var"), v_tc),
-              al_list(al_sym("var"), v_dx),
-              al_list(al_sym("imm-i"), int64_t{0})
-            ),
-            nullptr,
-            nullptr,
-            nullptr
-          ),
-          xa_air_mk_inst(
-            al_list(al_list(v_td, "b1")),
-            "l.ne",
-            al_list(al_list(al_sym("var"), v_ds), al_list(al_sym("imm-i"), int64_t{0})),
-            nullptr,
-            nullptr,
-            nullptr
-          )
-        ));
-      }
-    }();
-    const auto tg_c = al_if((k == int64_t{0}), [&]() { return v_tc; }, [&]() { return v_td; });
+    const auto dj = al_if((k == int64_t{0}), [&]() { return al_cons(v_tc, nullptr); }, [&]() { return xa_air_ptw_wrap_disj_ins(v_vb, v_tc, ks, al_narrow<int64_t>(k), int64_t{0}, nullptr); });
+    const auto tg_ins = al_if((k == int64_t{0}), [&]() { return tg_base; }, [&]() { return xa_append_fast(tg_base, al_tail(dj)); });
+    const auto tg_c = al_head(dj);
     const auto b_tg = xa_air_mk_blk(
       bid,
       al_cat("ptw_tg", ks),
@@ -2811,7 +2847,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_fx_add(k, int64_t{1}),
       al_fx_add(bid, int64_t{3}),
       wvs,
-      sub,
+      sk,
       fbref,
       al_cons(b_ow, al_cons(b_hd, al_cons(b_tg, acc)))
     );

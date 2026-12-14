@@ -5019,7 +5019,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Keep only twins participating in a multi-callee/recursive twin call edge (drops standalone single-fn self-loops).
+/// Keep twins participating in a multi-callee/recursive twin call edge, plus standalone loop twins with >= 2 writable
+/// params (`ptw_tg_1`) or large bodies (>= 60 blocks) where a separate `nogc` twin avoids RA GC-root pollution.
 // local
 [[nodiscard]] AlVal xa_air_pwf_ptw_chained(auto fns, auto twm, auto acc) {
   if (al_is_null(fns)) {
@@ -5027,11 +5028,28 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto fn = al_head(fns);
     const auto nm = xa_air_fn_name(fn);
+    const auto bs = xa_air_fn_blocks(fn);
+    const auto nb = al_len(bs);
     if (!(al_has(twm, nm))) {
-      return xa_air_pwf_ptw_chained(al_tail(fns), twm, acc);
+      const auto twn = al_cat(nm, "__pwf");
+      const auto keep_st = al_and(
+        al_has(twm, twn),
+        [&]() -> AlVal {
+          return al_and(
+            xa_air_ptw_has_loop_p(bs, int64_t{0}, nb),
+            [&]() -> AlVal {
+              return (al_has(xa_air_fn_blkidx(fn), "ptw_tg_1") || (nb >= int64_t{60}));
+            }
+          );
+        }
+      );
+      return xa_air_pwf_ptw_chained(
+        al_tail(fns),
+        twm,
+        al_if(al_truthy(keep_st), [&]() { return al_put(acc, twn, true); }, [&]() { return acc; })
+      );
     } else {
-      const auto bs = xa_air_fn_blocks(fn);
-      const auto sr = xa_air_pwf_ptw_scan_blks(bs, int64_t{0}, al_len(bs), nullptr, nullptr);
+      const auto sr = xa_air_pwf_ptw_scan_blks(bs, int64_t{0}, nb, nullptr, nullptr);
       return xa_air_pwf_ptw_chained(
         al_tail(fns),
         twm,

@@ -1,4 +1,6 @@
 // [Alien pure view (rust) | 140 fns, 0 structs | 0 effectful]
+fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
+fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2593,7 +2595,8 @@ fn xa_air_pwf_ptw_mark_cs(cs: Val, nm: Val, twm: Val, acc: Val) -> Val {
     }
 }
 
-/// Keep only twins participating in a multi-callee/recursive twin call edge (drops standalone single-fn self-loops).
+/// Keep twins participating in a multi-callee/recursive twin call edge, plus standalone loop twins with >= 2 writable
+/// params (`ptw_tg_1`) or large bodies (>= 60 blocks) where a separate `nogc` twin avoids RA GC-root pollution.
 // local
 fn xa_air_pwf_ptw_chained(fns: Val, twm: Val, acc: Val) -> Val {
     if fns.is_none() {
@@ -2601,11 +2604,22 @@ fn xa_air_pwf_ptw_chained(fns: Val, twm: Val, acc: Val) -> Val {
     } else {
         let fn_ = head(fns);
         let nm = xa_air_fn_name(fn_);
+        let bs = xa_air_fn_blocks(fn_);
+        let nb = bs.len();
         if (!twm.contains_key(nm)) {
-            xa_air_pwf_ptw_chained(tail(fns), twm, acc)
+            let twn = concat(nm, "__pwf");
+            let keep_st = if twm.contains_key(twn) {
+                if al_truthy(&(xa_air_ptw_has_loop_p(bs, 0, nb))) {
+                    (xa_air_fn_blkidx(fn_).contains_key("ptw_tg_1") || (nb >= 60))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            xa_air_pwf_ptw_chained(tail(fns), twm, (if al_truthy(&(keep_st)) { map_put(acc, twn, true) } else { acc }))
         } else {
-            let bs = xa_air_fn_blocks(fn_);
-            let sr = xa_air_pwf_ptw_scan_blks(bs, 0, bs.len(), None, None);
+            let sr = xa_air_pwf_ptw_scan_blks(bs, 0, nb, None, None);
             xa_air_pwf_ptw_chained(tail(fns), twm, xa_air_pwf_ptw_mark_cs(tail(sr), nm, twm, acc))
         }
     }

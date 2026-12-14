@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 125 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2584,20 +2584,28 @@ pub fn xa_o2_has_raw_struct_loop(stk: Val) -> Val {
     }
 }
 
-/// Track up to 2 distinct using blocks per var: `(list b0)` or `(list b0 b1)` or `'many`.
+/// True when integer block id `b` appears in list `xs`.
+// local
+fn xa_air_r1_mem_i64_p(b: i64, xs: Val) -> Val {
+    if xs.is_none() {
+        None
+    } else if (head(xs) == b) {
+        true
+    } else {
+        xa_air_r1_mem_i64_p(b, tail(xs))
+    }
+}
+
+/// Track up to 4 distinct using blocks per var (capped at `'many` beyond 4).
 // local
 fn xa_air_r1_mark_use(v: Val, b: i64, um: Val) -> Val {
     let cur = um.get(v);
     if cur.is_none() {
         map_put(um, v, vec![b])
-    } else if al_eq(cur, sym("many")) {
+    } else if (al_eq(cur, sym("many")) || al_truthy(&(xa_air_r1_mem_i64_p(b, cur)))) {
         um
-    } else if (head(cur) == b) {
-        um
-    } else if tail(cur).is_none() {
-        map_put(um, v, vec![head(cur), b])
-    } else if (head(tail(cur)) == b) {
-        um
+    } else if (xa_list_len(cur) < 4) {
+        map_put(um, v, cons(b, cur))
     } else {
         map_put(um, v, sym("many"))
     }
@@ -2761,6 +2769,62 @@ fn xa_air_r1_push_pinned(v: Vec<Val>, i: i64, n: i64, acc: Val) -> Val {
     }
 }
 
+/// True when any instruction in `v[i..n)` references `dn` inside its relational `facts` S-expression.
+// local
+fn xa_air_r1_insts_facts_uses_p(v: Vec<Val>, i: i64, n: i64, dn: Val) -> Val {
+    if (i >= n) {
+        None
+    } else if al_truthy(&(xa_air_r1_sexp_has_var_wl(xa_air_inst_facts(al_vec_ref(v, i)), dn))) {
+        true
+    } else {
+        xa_air_r1_insts_facts_uses_p(v, al_wrap((i + 1)), n, dn)
+    }
+}
+
+/// True when every target block in `ts` is a distinct cold block clean of prior sinks/substs, pinned uses, and fact refs.
+// local
+fn xa_air_r1_cold_tgts_ok_p(ts: Val, b: i64, blocks: Vec<Val>, cold_m: Val, sunk_from: Val, sink_m: Val, csub_m: Val, dn: Val) -> Val {
+    if ts.is_none() {
+        true
+    } else {
+        let t0 = head(ts);
+        let ti = xa_air_blk_insts(al_vec_ref(blocks, t0));
+        if ((!(t0 == b)) &&
+            cold_m.contains_key(t0) &&
+            (!sunk_from.contains_key(t0)) &&
+            (!sink_m.contains_key(t0)) &&
+            (!csub_m.contains_key(t0)) &&
+            (!(al_truthy(&(xa_air_r1_blk_pinned_uses_p(blocks, t0, dn))))) &&
+            (!(al_truthy(&(xa_air_r1_insts_facts_uses_p(ti, 0, ti.len(), dn)))))) {
+            xa_air_r1_cold_tgts_ok_p(tail(ts), b, blocks, cold_m, sunk_from, sink_m, csub_m, dn)
+        } else {
+            None
+        }
+    }
+}
+
+/// Clone `ins` into each extra cold target block `ts` with a fresh dst name and record local `dn -> dn_k` substs.
+// local
+fn xa_air_r1_clone_extra(ts: Val, ins: Val, dn: Val, d0: Val, op: Val, vt: Val, taken: Val, sink_m: Val, csub_m: Val) -> Val {
+    if ts.is_none() {
+        vec![taken, sink_m, csub_m]
+    } else {
+        let tk = head(ts);
+        let dnk = xa_air_opt_loop_fresh_blk(concat("_r1c_", dn, "_"), "", tk, vt, taken);
+        let insk = xa_air_mk_inst(
+            vec![vec![dnk, xa_air_v_param_type(d0)]],
+            op,
+            xa_air_inst_args(ins),
+            xa_air_inst_facts(ins),
+            xa_air_inst_src(ins),
+            xa_air_inst_attrs(ins)
+        );
+        let sm1 = map_put(sink_m, tk, cons(insk, sink_m.get(tk)));
+        let cs1 = map_put(csub_m, tk, map_put((if csub_m.contains_key(tk) { csub_m.get(tk) } else { HashMap::new() }), dn, vec![sym("var"), dnk]));
+        xa_air_r1_clone_extra(tail(ts), ins, dn, d0, op, vt, map_put(taken, dnk, true), sm1, cs1)
+    }
+}
+
 // local
 fn xa_air_r1_sink_scan_blk(blocks: Vec<Val>, insts: Vec<Val>, i: i64, b: i64, cold_m: Val, um: Val, vt: Val, taken: Val, sink_m: Val, csub_m: Val, sunk_from: Val, kept: Val, chg: Val) -> Val {
     if (i < 0) {
@@ -2798,35 +2862,12 @@ fn xa_air_r1_sink_scan_blk(blocks: Vec<Val>, insts: Vec<Val>, i: i64, b: i64, co
             xa_air_r1_sink_scan_blk(blocks, insts, al_wrap((i - 1)), b, cold_m, um, vt, taken, map_put(sink_m, t0, cons(ins, sink_m.get(t0))), csub_m, sunk_from, kept, true)
         } else if (al_truthy(&(can)) &&
             pairp(tail(tgts)) &&
-            tail(tail(tgts)).is_none() &&
-            (!(head(tgts) == b)) &&
-            (!(head(tail(tgts)) == b)) &&
-            cold_m.contains_key(head(tgts)) &&
-            cold_m.contains_key(head(tail(tgts))) &&
-            (!sunk_from.contains_key(head(tgts))) &&
-            (!sunk_from.contains_key(head(tail(tgts)))) &&
-            (!sink_m.contains_key(head(tgts))) &&
-            (!sink_m.contains_key(head(tail(tgts)))) &&
-            (!csub_m.contains_key(head(tgts))) &&
-            (!csub_m.contains_key(head(tail(tgts)))) &&
-            (!(al_truthy(&(xa_air_r1_blk_pinned_uses_p(blocks, head(tgts), dn))))) &&
-            (!(al_truthy(&(xa_air_r1_blk_pinned_uses_p(blocks, head(tail(tgts)), dn)))))) {
+            (tail(tail(tgts)).is_none() || (op == "l.fix.word")) &&
+            al_truthy(&(xa_air_r1_cold_tgts_ok_p(tgts, b, blocks, cold_m, sunk_from, sink_m, csub_m, dn)))) {
             let t0 = head(tgts);
-            let t1 = head(tail(tgts));
-            let dn2 = xa_air_opt_loop_fresh_blk(concat("_r1c_", dn, "_"), "", t1, vt, taken);
-            let d0 = head(ds);
-            let ins2 = xa_air_mk_inst(
-                vec![vec![dn2, xa_air_v_param_type(d0)]],
-                op,
-                xa_air_inst_args(ins),
-                xa_air_inst_facts(ins),
-                xa_air_inst_src(ins),
-                xa_air_inst_attrs(ins)
-            );
             let sm1 = map_put(sink_m, t0, cons(ins, sink_m.get(t0)));
-            let sm2 = map_put(sm1, t1, cons(ins2, sm1.get(t1)));
-            let cs1 = map_put(csub_m, t1, map_put((if csub_m.contains_key(t1) { csub_m.get(t1) } else { HashMap::new() }), dn, vec![sym("var"), dn2]));
-            xa_air_r1_sink_scan_blk(blocks, insts, al_wrap((i - 1)), b, cold_m, um, vt, map_put(taken, dn2, true), sm2, cs1, sunk_from, kept, true)
+            let cr = xa_air_r1_clone_extra(tail(tgts), ins, dn, head(ds), op, vt, taken, sm1, csub_m);
+            xa_air_r1_sink_scan_blk(blocks, insts, al_wrap((i - 1)), b, cold_m, um, vt, nth(0, cr), nth(1, cr), nth(2, cr), sunk_from, kept, true)
         } else {
             xa_air_r1_sink_scan_blk(blocks, insts, al_wrap((i - 1)), b, cold_m, um, vt, taken, sink_m, csub_m, sunk_from, cons(ins, kept), chg)
         }
@@ -2949,7 +2990,7 @@ pub fn xa_air_r1_sink_apply(blocks: Vec<Val>, b: i64, nb: i64, edits: Val, sink_
     }
 }
 
-/// Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 cold blocks (3 rounds for chains).
+/// Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 (up to 4 for l.fix.word) cold blocks.
 // local
 fn xa_air_opt_r1_sink_once(fn_: Val) -> Val {
     let blocks = xa_air_fn_blocks(fn_);

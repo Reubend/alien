@@ -6710,6 +6710,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return ((n >= int64_t{4}) && al_string_eq_at(k, int64_t{0}, "ref:"));
       } else if (c0 == int64_t{97}) {
         return al_string_eq_at(k, int64_t{0}, "ak:");
+      } else if (c0 == int64_t{112}) {
+        return al_string_eq_at(k, int64_t{0}, "pv:");
       } else {
         return false;
       }
@@ -6762,7 +6764,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto off = xa_air_v_op_arg1(al_nth(int64_t{2}, args));
     if (al_truthy(xa_air_opt_licm_vec_len_args_p(args, valtbl)) ||
       (al_equal(off, int64_t{3}) &&
-        (al_has(ptr_m, al_cat("s104:", v)) || al_has(ptr_m, al_cat("s104:", rv))))) {
+        (al_has(ptr_m, al_cat("s104:", v)) ||
+          al_has(ptr_m, al_cat("s104:", rv)) ||
+          al_has(ptr_m, al_cat("pv:", v)) ||
+          al_has(ptr_m, al_cat("pv:", rv)) ||
+          ((!(al_equal(rv, v))) &&
+            al_truthy(xa_air_dp_packed_vec_kind_p(xa_air_v_val_facts(rv, valtbl))))))) {
       return al_put(al_put(ptr_m, al_cat("lv:", d0), rv), al_cat("lb:", d0), al_cons(rv, int64_t{0}));
     } else {
       return ptr_m;

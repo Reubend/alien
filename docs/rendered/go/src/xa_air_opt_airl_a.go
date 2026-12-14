@@ -4326,7 +4326,8 @@ func xaAirPwfPtwMarkCs(cs any, nm any, twm any, acc any) any {
 	}
 }
 
-// Keep only twins participating in a multi-callee/recursive twin call edge (drops standalone single-fn self-loops).
+// Keep twins participating in a multi-callee/recursive twin call edge, plus standalone loop twins with >= 2 writable
+// params (`ptw_tg_1`) or large bodies (>= 60 blocks) where a separate `nogc` twin avoids RA GC-root pollution.
 // local
 func xaAirPwfPtwChained(fns any, twm any, acc any) any {
 	if (fns == nil) {
@@ -4334,11 +4335,28 @@ func xaAirPwfPtwChained(fns any, twm any, acc any) any {
 	} else {
 		fn := alHead(fns)
 		nm := xaAirFnName(fn)
+		bs := xaAirFnBlocks(fn)
+		nb := alLen(bs)
 		if (!(alHas(twm, nm))) {
-			return xaAirPwfPtwChained(alTail(fns), twm, acc)
+			twn := alCat(nm, "__pwf")
+			keepSt := alAnd(
+				alHas(twm, twn),
+				func() any {
+					return alAnd(
+						xaAirPtwHasLoopP(bs, 0, nb),
+						func() any {
+							return (alHas(xaAirFnBlkidx(fn), "ptw_tg_1") || (nb >= 60))
+						},
+					)
+				},
+			)
+			return xaAirPwfPtwChained(
+				alTail(fns),
+				twm,
+				func() any { if alTruthy(keepSt) { return alPut(acc, twn, true) }; return acc }(),
+			)
 		} else {
-			bs := xaAirFnBlocks(fn)
-			sr := xaAirPwfPtwScanBlks(bs, 0, alLen(bs), nil, nil)
+			sr := xaAirPwfPtwScanBlks(bs, 0, nb, nil, nil)
 			return xaAirPwfPtwChained(alTail(fns), twm, xaAirPwfPtwMarkCs(alTail(sr), nm, twm, acc))
 		}
 	}

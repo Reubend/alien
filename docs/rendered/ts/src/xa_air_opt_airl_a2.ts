@@ -2913,8 +2913,8 @@ export function xaAirOptKbAlignHi(hi: unknown, step: unknown): unknown {
 
 /**
  * Fast-path dom-prop hook: folds fact-free `(l.load (type i64) vec 3)` -> `(imm . K)` for `(len-is K)` vectors,
- * CSEs immutable fixed-length vector length loads via `"vl:"`, and CSEs pure `(l.val.bits fix_v)` within call-free
- * regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
+ * CSEs immutable fixed-length vector length loads via `"vl:"`, scaled length shifts `(l.shl lv 3)` via `"s3:"`, and
+ * pure `(l.val.bits fix_v)` within call-free regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
  */
 export function xaAirOptDpFastSub(one: unknown, op: unknown, dty: unknown, args: unknown, facts: unknown, attrs: unknown, valtbl: unknown, ptrM: unknown, addM0: unknown): unknown {
   if ((!(al_truthy(one) && al_equal(dty, "i64") && (facts === null) && (attrs === null)))) {
@@ -2938,12 +2938,18 @@ export function xaAirOptDpFastSub(one: unknown, op: unknown, dty: unknown, args:
       }
     })();
     const fs = xaAirVValFacts(vn, valtbl);
-    const vk = xaAirDpVecKindP(fs);
-    const k = (al_truthy(vk) ? xaAirDpLenIsFact(fs) : null);
+    const rfs = (al_equal(rv, vn) ? fs : xaAirVValFacts(rv, valtbl));
+    const k0 = (al_truthy(xaAirDpVecKindP(fs)) ? xaAirDpLenIsFact(fs) : null);
+    const k = ((!(k0 === null)) ? k0 : (al_truthy(xaAirDpVecKindP(rfs)) ? xaAirDpLenIsFact(rfs) : null));
     if ((!(k === null))) {
       return cons(sym("imm"), k);
     } else if ((al_truthy(xaAirDpPackedVecKindP(fs)) ||
-      ((al_len(ptrM) > 0n) && (ptrM.has(("s104:" + vn)) || ptrM.has(("s104:" + rv)))))) {
+      al_truthy(xaAirDpPackedVecKindP(rfs)) ||
+      ((al_len(ptrM) > 0n) &&
+        (ptrM.has(("pv:" + vn)) ||
+          ptrM.has(("pv:" + rv)) ||
+          ptrM.has(("s104:" + vn)) ||
+          ptrM.has(("s104:" + rv)))))) {
       const ck = ("vl:" + rv);
       const hit = (addM0.get(ck) ?? null);
       if ((hit === null)) {
@@ -2953,6 +2959,20 @@ export function xaAirOptDpFastSub(one: unknown, op: unknown, dty: unknown, args:
       }
     } else {
       return null;
+    }
+  } else if ((al_equal(op, "l.shl") &&
+    pairp(args) &&
+    pairp(tail(args)) &&
+    al_eq(xaAirVOpTag(head(args)), sym("var")) &&
+    al_equal(nth(1n, args), [sym("imm-i"), 3n]) &&
+    (al_len(ptrM) > 0n) &&
+    ptrM.has(("lv:" + xaAirVOpArg1(head(args)))))) {
+    const k = ("s3:" + xaAirVOpArg1(head(args)));
+    const hit = (addM0.get(k) ?? null);
+    if ((hit === null)) {
+      return cons(sym("rec"), k);
+    } else {
+      return cons(sym("hit"), hit);
     }
   } else if ((al_equal(op, "l.val.bits") && pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("var")))) {
     const vn = xaAirVOpArg1(head(args));
@@ -3606,39 +3626,13 @@ function xaAirIpaLrMakeRtP(rtn: unknown): unknown {
   );
 }
 
-/** True when `rtn` is a runtime vector element setter preserving arg0's exact length. */
+/** True when `rtn` is a runtime vector element setter/mutator preserving arg0's exact length. */
 // local
 function xaAirIpaLrSetRtP(rtn: unknown): unknown {
   return (
-    al_equal(rtn, "rt_b_vec_set") ||
-    (
-      al_equal(rtn, "rt_fbip_vec_set") ||
-      (
-        al_equal(rtn, "rt_b_i64_vec_set") ||
-        (
-          al_equal(rtn, "rt_fbip_i64_vec_set") ||
-          (
-            al_equal(rtn, "rt_b_i32_vec_set") ||
-            (
-              al_equal(rtn, "rt_fbip_i32_vec_set") ||
-              (
-                al_equal(rtn, "rt_b_f64_vec_set") ||
-                (
-                  al_equal(rtn, "rt_fbip_f64_vec_set") ||
-                  (
-                    al_equal(rtn, "rt_b_f32_vec_set") ||
-                    (
-                      al_equal(rtn, "rt_fbip_f32_vec_set") ||
-                      (al_equal(rtn, "rt_b_u8_vec_set") || al_equal(rtn, "rt_fbip_u8_vec_set"))
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
-    )
+    al_equal(rtn, "rt_b_vec_set")
+      ? true
+      : (al_equal(rtn, "rt_fbip_vec_set") ? true : xaAirOptDpLenPresRtP(rtn))
   );
 }
 

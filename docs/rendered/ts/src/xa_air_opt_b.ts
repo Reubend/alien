@@ -2229,7 +2229,7 @@ export function xaAirOptLDpInsts(insts: readonly unknown[], i: bigint, n: bigint
     const keepAdd = (al_truthy(keepPtr) ? keepPtr : (al_truthy(noTcP) ? xaAirOptLDpNogcCallP(op, attrs) : null));
     const ptrM0a = (((!al_truthy(hasPtr)) || al_truthy(keepPtr)) ? ptrM : xaAirOptDpKeepPtrInv2(ptrM));
     const refSrc = ((al_truthy(one) &&
-      al_equal(op, "h.refine") &&
+      (al_equal(op, "h.refine") || al_equal(op, "l.copy")) &&
       pairp(args) &&
       al_eq(xaAirVOpTag(head(args)), sym("var"))) ? xaAirVOpArg1(head(args)) : ((al_truthy(one) &&
       al_equal(dty, "val") &&
@@ -2246,19 +2246,7 @@ export function xaAirOptLDpInsts(insts: readonly unknown[], i: bigint, n: bigint
           )
         );
       })())) ? xaAirVOpArg1(nth(1n, args)) : null));
-    const ptrM0 = (
-      (refSrc === null)
-        ? ptrM0a
-        : (() => {
-          const p0 = mapPut(ptrM0a, ("ref:" + d0), xaAirOptDpRefGet(refSrc, ptrM0a));
-          const lb = (al_equal(op, "h.refine") ? (ptrM0a.get(("lbv:" + refSrc)) ?? null) : null);
-          if ((lb === null)) {
-            return p0;
-          } else {
-            return mapPut(p0, ("lbv:" + d0), lb);
-          }
-        })()
-    );
+    const ptrM0 = xaAirOptDpBindRefInst(d0, op, args, refSrc, ptrM0a, valtbl);
     const addM0 = (((!al_truthy(hasAdd)) || al_truthy(keepAdd)) ? addM : xaAirOptDpKeepVl(addM));
     const srng1 = (
       (al_truthy(one) && al_equal(dty, "i64"))
@@ -2732,7 +2720,17 @@ export function xaAirOptLDpRpo(rpo: unknown, cfg: unknown, inM: unknown, exitM: 
       const pc = ((ps === null) ? null : ((al_at(cfg, 2n)).get(b) ?? null));
       const pm1 = (
         (pairp(bps) && pairp(ps) && (!(pc === null)) && (pc === xaListLen(ps)))
-          ? xaAirOptDpJoinRefs(bps, 0n, ps, xaAirBlkName(blk), blocks, exitM, al_at(stP, 4n), al_at(stP, 5n))
+          ? xaAirOptDpJoinRefs(
+            bps,
+            0n,
+            ps,
+            xaAirBlkName(blk),
+            blocks,
+            exitM,
+            al_at(stP, 4n),
+            al_at(stP, 5n),
+            valtbl
+          )
           : al_at(stP, 4n)
       );
       if (al_eq(pm1, al_at(stP, 4n))) {

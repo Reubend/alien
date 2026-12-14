@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 125 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3083,20 +3083,28 @@ func xaO2HasRawStructLoop(stk any) any {
 	}
 }
 
-// Track up to 2 distinct using blocks per var: `(list b0)` or `(list b0 b1)` or `'many`.
+// True when integer block id `b` appears in list `xs`.
+// local
+func xaAirR1MemI64P(b int64, xs any) any {
+	if (xs == nil) {
+		return nil
+	} else if (alHead(xs) == b) {
+		return true
+	} else {
+		return xaAirR1MemI64P(b, alTail(xs))
+	}
+}
+
+// Track up to 4 distinct using blocks per var (capped at `'many` beyond 4).
 // local
 func xaAirR1MarkUse(v any, b int64, um any) any {
 	cur := alGet(um, v)
 	if (cur == nil) {
 		return alPut(um, v, []any{b})
-	} else if alEq(cur, alSym("many")) {
+	} else if (alEq(cur, alSym("many")) || alTruthy(xaAirR1MemI64P(b, cur))) {
 		return um
-	} else if alEqual(alHead(cur), b) {
-		return um
-	} else if (alTail(cur) == nil) {
-		return alPut(um, v, []any{alHead(cur), b})
-	} else if alEqual(alHead(alTail(cur)), b) {
-		return um
+	} else if (xaListLen(cur) < 4) {
+		return alPut(um, v, alCons(b, cur))
 	} else {
 		return alPut(um, v, alSym("many"))
 	}
@@ -3257,6 +3265,62 @@ func xaAirR1PushPinned(v []any, i int64, n int64, acc any) any {
 	}
 }
 
+// True when any instruction in `v[i..n)` references `dn` inside its relational `facts` S-expression.
+// local
+func xaAirR1InstsFactsUsesP(v []any, i int64, n int64, dn any) any {
+	if (i >= n) {
+		return nil
+	} else if alTruthy(xaAirR1SexpHasVarWl(xaAirInstFacts(alVecRef(v, i)), dn)) {
+		return true
+	} else {
+		return xaAirR1InstsFactsUsesP(v, alWrap((i + 1)), n, dn)
+	}
+}
+
+// True when every target block in `ts` is a distinct cold block clean of prior sinks/substs, pinned uses, and fact refs.
+// local
+func xaAirR1ColdTgtsOkP(ts any, b int64, blocks []any, coldM any, sunkFrom any, sinkM any, csubM any, dn any) any {
+	if (ts == nil) {
+		return true
+	} else {
+		t0 := alHead(ts)
+		ti := xaAirBlkInsts(alVecRef(blocks, t0))
+		if ((!(t0 == b)) &&
+			alHas(coldM, t0) &&
+			(!(alHas(sunkFrom, t0))) &&
+			(!(alHas(sinkM, t0))) &&
+			(!(alHas(csubM, t0))) &&
+			(!(alTruthy(xaAirR1BlkPinnedUsesP(blocks, t0, dn)))) &&
+			(!(alTruthy(xaAirR1InstsFactsUsesP(ti, 0, alLen(ti), dn))))) {
+			return xaAirR1ColdTgtsOkP(alTail(ts), b, blocks, coldM, sunkFrom, sinkM, csubM, dn)
+		} else {
+			return nil
+		}
+	}
+}
+
+// Clone `ins` into each extra cold target block `ts` with a fresh dst name and record local `dn -> dn_k` substs.
+// local
+func xaAirR1CloneExtra(ts any, ins any, dn any, d0 any, op any, vt any, taken any, sinkM any, csubM any) any {
+	if (ts == nil) {
+		return []any{taken, sinkM, csubM}
+	} else {
+		tk := alHead(ts)
+		dnk := xaAirOptLoopFreshBlk(alCat("_r1c_", dn, "_"), "", tk, vt, taken)
+		insk := xaAirMkInst(
+			[]any{[]any{dnk, xaAirVParamType(d0)}},
+			op,
+			xaAirInstArgs(ins),
+			xaAirInstFacts(ins),
+			xaAirInstSrc(ins),
+			xaAirInstAttrs(ins),
+		)
+		sm1 := alPut(sinkM, tk, alCons(insk, alGet(sinkM, tk)))
+		cs1 := alPut(csubM, tk, alPut(func() any { if alHas(csubM, tk) { return alGet(csubM, tk) }; return map[any]any{} }(), dn, []any{alSym("var"), dnk}))
+		return xaAirR1CloneExtra(alTail(ts), ins, dn, d0, op, vt, alPut(taken, dnk, true), sm1, cs1)
+	}
+}
+
 // local
 func xaAirR1SinkScanBlk(blocks []any, insts []any, i int64, b int64, coldM any, um any, vt any, taken any, sinkM any, csubM any, sunkFrom any, kept any, chg any) any {
 	if (i < 0) {
@@ -3307,34 +3371,11 @@ func xaAirR1SinkScanBlk(blocks []any, insts []any, i int64, b int64, coldM any, 
 			)
 		} else if (alTruthy(can) &&
 			pairp(alTail(tgts)) &&
-			(alTail(alTail(tgts)) == nil) &&
-			(!(alHead(tgts) == b)) &&
-			(!(alHead(alTail(tgts)) == b)) &&
-			alHas(coldM, alHead(tgts)) &&
-			alHas(coldM, alHead(alTail(tgts))) &&
-			(!(alHas(sunkFrom, alHead(tgts)))) &&
-			(!(alHas(sunkFrom, alHead(alTail(tgts))))) &&
-			(!(alHas(sinkM, alHead(tgts)))) &&
-			(!(alHas(sinkM, alHead(alTail(tgts))))) &&
-			(!(alHas(csubM, alHead(tgts)))) &&
-			(!(alHas(csubM, alHead(alTail(tgts))))) &&
-			(!(alTruthy(xaAirR1BlkPinnedUsesP(blocks, alHead(tgts), dn)))) &&
-			(!(alTruthy(xaAirR1BlkPinnedUsesP(blocks, alHead(alTail(tgts)), dn))))) {
+			((alTail(alTail(tgts)) == nil) || alEqual(op, "l.fix.word")) &&
+			alTruthy(xaAirR1ColdTgtsOkP(tgts, b, blocks, coldM, sunkFrom, sinkM, csubM, dn))) {
 			t0 := alHead(tgts)
-			t1 := alHead(alTail(tgts))
-			dn2 := xaAirOptLoopFreshBlk(alCat("_r1c_", dn, "_"), "", t1, vt, taken)
-			d0 := alHead(ds)
-			ins2 := xaAirMkInst(
-				[]any{[]any{dn2, xaAirVParamType(d0)}},
-				op,
-				xaAirInstArgs(ins),
-				xaAirInstFacts(ins),
-				xaAirInstSrc(ins),
-				xaAirInstAttrs(ins),
-			)
 			sm1 := alPut(sinkM, t0, alCons(ins, alGet(sinkM, t0)))
-			sm2 := alPut(sm1, t1, alCons(ins2, alGet(sm1, t1)))
-			cs1 := alPut(csubM, t1, alPut(func() any { if alHas(csubM, t1) { return alGet(csubM, t1) }; return map[any]any{} }(), dn, []any{alSym("var"), dn2}))
+			cr := xaAirR1CloneExtra(alTail(tgts), ins, dn, alHead(ds), op, vt, taken, sm1, csubM)
 			return xaAirR1SinkScanBlk(
 				blocks,
 				insts,
@@ -3343,9 +3384,9 @@ func xaAirR1SinkScanBlk(blocks []any, insts []any, i int64, b int64, coldM any, 
 				coldM,
 				um,
 				vt,
-				alPut(taken, dn2, true),
-				sm2,
-				cs1,
+				nth(0, cr),
+				nth(1, cr),
+				nth(2, cr),
 				sunkFrom,
 				kept,
 				true,
@@ -3520,7 +3561,7 @@ func xaAirR1SinkApply(blocks []any, b int64, nb int64, edits any, sinkM any, csu
 	}
 }
 
-// Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 cold blocks (3 rounds for chains).
+// Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 (up to 4 for l.fix.word) cold blocks.
 // local
 func xaAirOptR1SinkOnce(fn any) any {
 	blocks := xaAirFnBlocks(fn)

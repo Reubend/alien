@@ -3347,8 +3347,8 @@ func xaAirOptKbAlignHi(hi any, step any) any {
 }
 
 // Fast-path dom-prop hook: folds fact-free `(l.load (type i64) vec 3)` -> `(imm . K)` for `(len-is K)` vectors,
-// CSEs immutable fixed-length vector length loads via `"vl:"`, and CSEs pure `(l.val.bits fix_v)` within call-free
-// regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
+// CSEs immutable fixed-length vector length loads via `"vl:"`, scaled length shifts `(l.shl lv 3)` via `"s3:"`, and
+// pure `(l.val.bits fix_v)` within call-free regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
 func xaAirOptDpFastSub(one any, op any, dty any, args any, facts any, attrs any, valtbl any, ptrM any, addM0 any) any {
 	if (!(alTruthy(one) && alEqual(dty, "i64") && (facts == nil) && (attrs == nil))) {
 		return nil
@@ -3371,12 +3371,18 @@ func xaAirOptDpFastSub(one any, op any, dty any, args any, facts any, attrs any,
 			}
 		}()
 		fs := xaAirVValFacts(vn, valtbl)
-		vk := xaAirDpVecKindP(fs)
-		k := func() any { if alTruthy(vk) { return xaAirDpLenIsFact(fs) }; return nil }()
+		rfs := func() any { if alEqual(rv, vn) { return fs }; return xaAirVValFacts(rv, valtbl) }()
+		k0 := func() any { if alTruthy(xaAirDpVecKindP(fs)) { return xaAirDpLenIsFact(fs) }; return nil }()
+		k := func() any { if (!(k0 == nil)) { return k0 }; return func() any { if alTruthy(xaAirDpVecKindP(rfs)) { return xaAirDpLenIsFact(rfs) }; return nil }() }()
 		if (!(k == nil)) {
 			return alCons(alSym("imm"), k)
 		} else if (alTruthy(xaAirDpPackedVecKindP(fs)) ||
-			((alLen(ptrM) > 0) && (alHas(ptrM, alCat("s104:", vn)) || alHas(ptrM, alCat("s104:", rv))))) {
+			alTruthy(xaAirDpPackedVecKindP(rfs)) ||
+			((alLen(ptrM) > 0) &&
+				(alHas(ptrM, alCat("pv:", vn)) ||
+					alHas(ptrM, alCat("pv:", rv)) ||
+					alHas(ptrM, alCat("s104:", vn)) ||
+					alHas(ptrM, alCat("s104:", rv))))) {
 			ck := alCat("vl:", rv)
 			hit := alGet(addM0, ck)
 			if (hit == nil) {
@@ -3386,6 +3392,20 @@ func xaAirOptDpFastSub(one any, op any, dty any, args any, facts any, attrs any,
 			}
 		} else {
 			return nil
+		}
+	} else if (alEqual(op, "l.shl") &&
+		pairp(args) &&
+		pairp(alTail(args)) &&
+		alEq(xaAirVOpTag(alHead(args)), alSym("var")) &&
+		alEqual(nth(1, args), []any{alSym("imm-i"), 3}) &&
+		(alLen(ptrM) > 0) &&
+		alHas(ptrM, alCat("lv:", xaAirVOpArg1(alHead(args))))) {
+		k := alCat("s3:", xaAirVOpArg1(alHead(args)))
+		hit := alGet(addM0, k)
+		if (hit == nil) {
+			return alCons(alSym("rec"), k)
+		} else {
+			return alCons(alSym("hit"), hit)
 		}
 	} else if (alEqual(op, "l.val.bits") && pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("var"))) {
 		vn := xaAirVOpArg1(alHead(args))
@@ -4172,21 +4192,15 @@ func xaAirIpaLrMakeRtP(rtn any) any {
 		alEqual(rtn, "rt_b_u8_vec_make"))
 }
 
-// True when `rtn` is a runtime vector element setter preserving arg0's exact length.
+// True when `rtn` is a runtime vector element setter/mutator preserving arg0's exact length.
 // local
 func xaAirIpaLrSetRtP(rtn any) any {
-	return (alEqual(rtn, "rt_b_vec_set") ||
-		alEqual(rtn, "rt_fbip_vec_set") ||
-		alEqual(rtn, "rt_b_i64_vec_set") ||
-		alEqual(rtn, "rt_fbip_i64_vec_set") ||
-		alEqual(rtn, "rt_b_i32_vec_set") ||
-		alEqual(rtn, "rt_fbip_i32_vec_set") ||
-		alEqual(rtn, "rt_b_f64_vec_set") ||
-		alEqual(rtn, "rt_fbip_f64_vec_set") ||
-		alEqual(rtn, "rt_b_f32_vec_set") ||
-		alEqual(rtn, "rt_fbip_f32_vec_set") ||
-		alEqual(rtn, "rt_b_u8_vec_set") ||
-		alEqual(rtn, "rt_fbip_u8_vec_set"))
+	return alOr(
+		alEqual(rtn, "rt_b_vec_set"),
+		func() any {
+			return alOr(alEqual(rtn, "rt_fbip_vec_set"), func() any { return xaAirOptDpLenPresRtP(rtn) })
+		},
+	)
 }
 
 // Meet two exact-length lattice values (`'top`, `(len . K)`, `'bot`).

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 238 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 240 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1603,11 +1603,27 @@ pub fn xa_air_ptw_meet_val(v1: Val, v2: Val) -> Val {
     }
 }
 
+/// Resolve the required PTW kind symbol for param index `pidx` from either a single kind symbol or a `pidx -> kind` map.
+pub fn xa_air_ptw_param_kind(sk: Val, pidx: Val) -> Val {
+    if sk.is_none() {
+        None
+    } else if (symbolp(sk) && al_truthy(&(xa_air_ptw_kind_ok_p(sk)))) {
+        sk
+    } else if mapp(sk) {
+        sk.get(pidx)
+    } else {
+        None
+    }
+}
+
+/// Seed entry PTW state `pnm -> (kind . pnm)` for each `(pidx . pnm)` in `plist` using per-param kind `sk`.
 pub fn xa_air_ptw_seed_est(plist: Val, sk: Val, acc: Val) -> Val {
     if plist.is_none() {
         acc
     } else {
-        xa_air_ptw_seed_est(tail(plist), sk, map_put(acc, tail(head(plist)), cons(sk, tail(head(plist)))))
+        let p = head(plist);
+        let pk = xa_air_ptw_param_kind(sk, head(p));
+        xa_air_ptw_seed_est(tail(plist), sk, (if pk.is_none() { acc } else { map_put(acc, tail(p), cons(pk, tail(p))) }))
     }
 }
 
@@ -1684,12 +1700,53 @@ pub fn xa_air_ptw_local_sites_ok_p(rpo: Val, blocks: Val, preds: Val, deadf: Val
     (if (!ex.is_none()) { xa_air_ptw_sites_ok_p(sites, ex) } else { None })
 }
 
-/// Emit chained `(tag==5, subtag==sub, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
-pub fn xa_air_ptw_wrap_checks(plist: Val, k: Val, bid: Val, wvs: Val, sub: Val, fbref: Val, acc: Val) -> Val {
+/// Append pairwise pointer-disjointness checks `v-vb != ptw_vb[_j]` for all `0 <= j < k`; returns `(final-cond . rev-insts)`.
+// local
+fn xa_air_ptw_wrap_disj_ins(v_vb: Val, cur_c: Val, ks: Val, k: i64, j: i64, acc: Val) -> Val {
+    if (j >= k) {
+        cons(cur_c, reverse(acc))
+    } else {
+        let js = (if (j == 0) { "" } else { concat("_", j.to_string()) });
+        let vj = concat("ptw_vb", js);
+        let v_dx = concat("ptw_dx", concat(ks, js));
+        let v_ds = concat("ptw_ds", concat(ks, js));
+        let v_td = concat("ptw_td", concat(ks, js));
+        let i0 = xa_air_mk_inst(
+            vec![vec![v_dx, "i64"]],
+            "l.xor",
+            vec![vec![sym("var"), v_vb], vec![sym("var"), vj]],
+            None,
+            None,
+            None
+        );
+        let i1 = xa_air_mk_inst(
+            vec![vec![v_ds, "i64"]],
+            "l.select",
+            vec![vec![sym("var"), cur_c], vec![sym("var"), v_dx], vec![sym("imm-i"), 0]],
+            None,
+            None,
+            None
+        );
+        let i2 = xa_air_mk_inst(
+            vec![vec![v_td, "b1"]],
+            "l.ne",
+            vec![vec![sym("var"), v_ds], vec![sym("imm-i"), 0]],
+            None,
+            None,
+            None
+        );
+        xa_air_ptw_wrap_disj_ins(v_vb, v_td, ks, k, al_wrap((j + 1)), cons(i2, cons(i1, cons(i0, acc))))
+    }
+}
+
+/// Emit chained `(tag==5, pairwise disjoint, subtag==sub_k, rt_w1d_vec_writable)` guard blocks for each `(pidx . _)` in `plist`.
+pub fn xa_air_ptw_wrap_checks(plist: Val, k: Val, bid: Val, wvs: Val, sk: Val, fbref: Val, acc: Val) -> Val {
     if plist.is_none() {
         reverse(acc)
     } else {
-        let vp = nth(head(head(plist)), wvs);
+        let pidx = head(head(plist));
+        let sub = xa_air_pwf_subtag(xa_air_ptw_param_kind(sk, pidx));
+        let vp = nth(pidx, wvs);
         let ks = (if (k == 0) { "" } else { concat("_", k.to_string()) });
         let nxt = if tail(plist).is_none() {
             "ptw_go"
@@ -1699,9 +1756,6 @@ pub fn xa_air_ptw_wrap_checks(plist: Val, k: Val, bid: Val, wvs: Val, sub: Val, 
         let v_vb = concat("ptw_vb", ks);
         let v_t = concat("ptw_t", ks);
         let v_tc = concat("ptw_tc", ks);
-        let v_dx = concat("ptw_dx", ks);
-        let v_ds = concat("ptw_ds", ks);
-        let v_td = concat("ptw_td", ks);
         let v_h = concat("ptw_h", ks);
         let v_st = concat("ptw_st", ks);
         let v_hc = concat("ptw_hc", ks);
@@ -1727,40 +1781,9 @@ pub fn xa_air_ptw_wrap_checks(plist: Val, k: Val, bid: Val, wvs: Val, sub: Val, 
                 None
             )
         ];
-        let tg_ins = if (k == 0) {
-            tg_base
-        } else {
-            append(
-                tg_base,
-                vec![
-                    xa_air_mk_inst(
-                        vec![vec![v_dx, "i64"]],
-                        "l.xor",
-                        vec![vec![sym("var"), v_vb], vec![sym("var"), "ptw_vb"]],
-                        None,
-                        None,
-                        None
-                    ),
-                    xa_air_mk_inst(
-                        vec![vec![v_ds, "i64"]],
-                        "l.select",
-                        vec![vec![sym("var"), v_tc], vec![sym("var"), v_dx], vec![sym("imm-i"), 0]],
-                        None,
-                        None,
-                        None
-                    ),
-                    xa_air_mk_inst(
-                        vec![vec![v_td, "b1"]],
-                        "l.ne",
-                        vec![vec![sym("var"), v_ds], vec![sym("imm-i"), 0]],
-                        None,
-                        None,
-                        None
-                    )
-                ]
-            )
-        };
-        let tg_c = (if (k == 0) { v_tc } else { v_td });
+        let dj = (if (k == 0) { cons(v_tc, None) } else { xa_air_ptw_wrap_disj_ins(v_vb, v_tc, ks, k, 0, None) });
+        let tg_ins = (if (k == 0) { tg_base } else { xa_append_fast(tg_base, tail(dj)) });
+        let tg_c = head(dj);
         let b_tg = xa_air_mk_blk(
             bid,
             concat("ptw_tg", ks),
@@ -1854,7 +1877,7 @@ pub fn xa_air_ptw_wrap_checks(plist: Val, k: Val, bid: Val, wvs: Val, sub: Val, 
             ),
             None
         );
-        xa_air_ptw_wrap_checks(tail(plist), al_wrap((k + 1)), al_wrap((bid + 3)), wvs, sub, fbref, cons(b_ow, cons(b_hd, cons(b_tg, acc))))
+        xa_air_ptw_wrap_checks(tail(plist), al_wrap((k + 1)), al_wrap((bid + 3)), wvs, sk, fbref, cons(b_ow, cons(b_hd, cons(b_tg, acc))))
     }
 }
 

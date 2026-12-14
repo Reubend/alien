@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 125 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3849,20 +3849,28 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Track up to 2 distinct using blocks per var: `(list b0)` or `(list b0 b1)` or `'many`.
+/// True when integer block id `b` appears in list `xs`.
+// local
+[[nodiscard]] AlVal xa_air_r1_mem_i64_p(int64_t b, auto xs) {
+  if (al_is_null(xs)) {
+    return nullptr;
+  } else if (al_head(xs) == b) {
+    return true;
+  } else {
+    return xa_air_r1_mem_i64_p(b, al_tail(xs));
+  }
+}
+
+/// Track up to 4 distinct using blocks per var (capped at `'many` beyond 4).
 // local
 [[nodiscard]] AlVal xa_air_r1_mark_use(auto v, int64_t b, auto um) {
   const auto cur = al_get(um, v);
   if (al_is_null(cur)) {
     return al_put(um, v, al_list(b));
-  } else if (al_eq(cur, al_sym("many"))) {
+  } else if (al_eq(cur, al_sym("many")) || al_truthy(xa_air_r1_mem_i64_p(b, cur))) {
     return um;
-  } else if (al_equal(al_head(cur), b)) {
-    return um;
-  } else if (al_is_null(al_tail(cur))) {
-    return al_put(um, v, al_list(al_head(cur), b));
-  } else if (al_equal(al_head(al_tail(cur)), b)) {
-    return um;
+  } else if (xa_list_len(cur) < int64_t{4}) {
+    return al_put(um, v, al_cons(b, cur));
   } else {
     return al_put(um, v, al_sym("many"));
   }
@@ -4026,6 +4034,72 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// True when any instruction in `v[i..n)` references `dn` inside its relational `facts` S-expression.
+// local
+[[nodiscard]] AlVal xa_air_r1_insts_facts_uses_p(std::vector<AlVal> v, int64_t i, int64_t n, auto dn) {
+  if (i >= n) {
+    return nullptr;
+  } else if (al_truthy(xa_air_r1_sexp_has_var_wl(xa_air_inst_facts(al_vec_ref(v, i)), dn))) {
+    return true;
+  } else {
+    return xa_air_r1_insts_facts_uses_p(v, al_fx_add(i, int64_t{1}), n, dn);
+  }
+}
+
+/// True when every target block in `ts` is a distinct cold block clean of prior sinks/substs, pinned uses, and fact refs.
+// local
+[[nodiscard]] AlVal xa_air_r1_cold_tgts_ok_p(auto ts, int64_t b, std::vector<AlVal> blocks, auto cold_m, auto sunk_from, auto sink_m, auto csub_m, auto dn) {
+  if (al_is_null(ts)) {
+    return true;
+  } else {
+    const auto t0 = al_head(ts);
+    const auto ti = xa_air_blk_insts(al_vec_ref(blocks, t0));
+    if ((!(t0 == b)) &&
+      al_has(cold_m, t0) &&
+      (!(al_has(sunk_from, t0))) &&
+      (!(al_has(sink_m, t0))) &&
+      (!(al_has(csub_m, t0))) &&
+      (!(al_truthy(xa_air_r1_blk_pinned_uses_p(blocks, t0, dn)))) &&
+      (!(al_truthy(xa_air_r1_insts_facts_uses_p(ti, int64_t{0}, al_len(ti), dn))))) {
+      return xa_air_r1_cold_tgts_ok_p(al_tail(ts), b, blocks, cold_m, sunk_from, sink_m, csub_m, dn);
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Clone `ins` into each extra cold target block `ts` with a fresh dst name and record local `dn -> dn_k` substs.
+// local
+[[nodiscard]] AlVal xa_air_r1_clone_extra(auto ts, auto ins, auto dn, auto d0, auto op, auto vt, auto taken, auto sink_m, auto csub_m) {
+  if (al_is_null(ts)) {
+    return al_list(taken, sink_m, csub_m);
+  } else {
+    const auto tk = al_head(ts);
+    const auto dnk = xa_air_opt_loop_fresh_blk(al_cat("_r1c_", dn, "_"), "", tk, vt, taken);
+    const auto insk = xa_air_mk_inst(
+      al_list(al_list(dnk, xa_air_v_param_type(d0))),
+      op,
+      xa_air_inst_args(ins),
+      xa_air_inst_facts(ins),
+      xa_air_inst_src(ins),
+      xa_air_inst_attrs(ins)
+    );
+    const auto sm1 = al_put(sink_m, tk, al_cons(insk, al_get(sink_m, tk)));
+    const auto cs1 = al_put(csub_m, tk, al_put(al_if(al_has(csub_m, tk), [&]() { return al_get(csub_m, tk); }, [&]() { return AlMap{}; }), dn, al_list(al_sym("var"), dnk)));
+    return xa_air_r1_clone_extra(
+      al_tail(ts),
+      ins,
+      dn,
+      d0,
+      op,
+      vt,
+      al_put(taken, dnk, true),
+      sm1,
+      cs1
+    );
+  }
+}
+
 // local
 [[nodiscard]] AlVal xa_air_r1_sink_scan_blk(std::vector<AlVal> blocks, std::vector<AlVal> insts, int64_t i, int64_t b, auto cold_m, auto um, auto vt, auto taken, auto sink_m, auto csub_m, auto sunk_from, auto kept, auto chg) {
   if (i < int64_t{0}) {
@@ -4081,34 +4155,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
       );
     } else if (al_truthy(can) &&
       al_is_pair(al_tail(tgts)) &&
-      al_is_null(al_tail(al_tail(tgts))) &&
-      (!(al_head(tgts) == b)) &&
-      (!(al_head(al_tail(tgts)) == b)) &&
-      al_has(cold_m, al_head(tgts)) &&
-      al_has(cold_m, al_head(al_tail(tgts))) &&
-      (!(al_has(sunk_from, al_head(tgts)))) &&
-      (!(al_has(sunk_from, al_head(al_tail(tgts))))) &&
-      (!(al_has(sink_m, al_head(tgts)))) &&
-      (!(al_has(sink_m, al_head(al_tail(tgts))))) &&
-      (!(al_has(csub_m, al_head(tgts)))) &&
-      (!(al_has(csub_m, al_head(al_tail(tgts))))) &&
-      (!(al_truthy(xa_air_r1_blk_pinned_uses_p(blocks, al_head(tgts), dn)))) &&
-      (!(al_truthy(xa_air_r1_blk_pinned_uses_p(blocks, al_head(al_tail(tgts)), dn))))) {
+      (al_is_null(al_tail(al_tail(tgts))) || al_equal(op, "l.fix.word")) &&
+      al_truthy(xa_air_r1_cold_tgts_ok_p(tgts, b, blocks, cold_m, sunk_from, sink_m, csub_m, dn))) {
       const auto t0 = al_head(tgts);
-      const auto t1 = al_head(al_tail(tgts));
-      const auto dn2 = xa_air_opt_loop_fresh_blk(al_cat("_r1c_", dn, "_"), "", t1, vt, taken);
-      const auto d0 = al_head(ds);
-      const auto ins2 = xa_air_mk_inst(
-        al_list(al_list(dn2, xa_air_v_param_type(d0))),
-        op,
-        xa_air_inst_args(ins),
-        xa_air_inst_facts(ins),
-        xa_air_inst_src(ins),
-        xa_air_inst_attrs(ins)
-      );
       const auto sm1 = al_put(sink_m, t0, al_cons(ins, al_get(sink_m, t0)));
-      const auto sm2 = al_put(sm1, t1, al_cons(ins2, al_get(sm1, t1)));
-      const auto cs1 = al_put(csub_m, t1, al_put(al_if(al_has(csub_m, t1), [&]() { return al_get(csub_m, t1); }, [&]() { return AlMap{}; }), dn, al_list(al_sym("var"), dn2)));
+      const auto cr = xa_air_r1_clone_extra(al_tail(tgts), ins, dn, al_head(ds), op, vt, taken, sm1, csub_m);
       return xa_air_r1_sink_scan_blk(
         blocks,
         insts,
@@ -4117,9 +4168,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
         cold_m,
         um,
         vt,
-        al_put(taken, dn2, true),
-        sm2,
-        cs1,
+        al_nth(int64_t{0}, cr),
+        al_nth(int64_t{1}, cr),
+        al_nth(int64_t{2}, cr),
         sunk_from,
         kept,
         true
@@ -4327,7 +4378,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 cold blocks (3 rounds for chains).
+/// Public entry R1-B: Sink pure non-val-operand instructions used solely in 1-2 (up to 4 for l.fix.word) cold blocks.
 // local
 [[nodiscard]] AlVal xa_air_opt_r1_sink_once(auto fn) {
   const auto blocks = xa_air_fn_blocks(fn);

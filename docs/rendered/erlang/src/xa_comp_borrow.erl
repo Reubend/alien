@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 56 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 74 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_bor_head_p/1, xa_bor_type_p/1, xa_bor_tail/1, xa_bor_erase/1, xa_bor_to_bang/1, xa_bor_valid_bang_p/1, xa_bor_base/1, xa_bor_pos_msg/0, xa_bor_chk_not_here/1, xa_bor_chk_lambda_param/1, xa_bor_slot_p/1, xa_bor_mk_slot/1, xa_bor_param_slot/1, xa_bor_mask/3, xa_bor_mask_merge/5, xa_bor_env_pu/3, xa_bor_val_p/1, xa_bor_err/2, xa_bor_err_slot/3, xa_bor_read/5, xa_bor_alias_slot/1, xa_bor_bind_alias_list/6, xa_bor_store_ctor_p/1, xa_bor_call_arg/4, xa_bor_collect_lent/4, xa_bor_cast_binder/1, xa_bor_build_ext/5, xa_bor_drop/2, xa_bor_tv/1, xa_bor_tree_has_loop/1, xa_bor_chk_trait_sig/4, xa_bor_chk_type_name/1, xa_bor_uniq_only/1, xa_bor_uniq_only_loop/2, xa_bor_collect_bexp/3, xa_bor_collect_bchk/3, xa_bor_mod_bchk/1, xa_bor_emit_lines/3, xa_bor_fmt_xao/3, xa_bor_record_xb/3, xa_bor_cap60/3, xa_bor_chk_trait_rec/3, xa_bor_exp_param_tys/3, xa_bor_utbl_bmask/2, xa_bor_cmod_with_ext/1, xa_borp_thunk_p/1, xa_borp_thunks_p/1, xa_borp_shape_p/1, xa_borp_in_branch_p/1, xa_borp_err/3, xa_borp_eval/6, xa_borp_chk_result/3, xa_borp_uid_name/3, xa_borp_outer_dead/7, xa_borp_cont/6, xa_borp_chk_setq/3]).
+-export([xa_bor_head_p/1, xa_bor_type_p/1, xa_bor_tail/1, xa_bor_erase/1, xa_bor_to_bang/1, xa_bor_valid_bang_p/1, xa_bor_base/1, xa_bor_pos_msg/0, xa_bor_chk_not_here/1, xa_bor_chk_lambda_param/1, xa_bor_slot_p/1, xa_bor_mk_slot/1, xa_bor_param_slot/1, xa_bor_mask/3, xa_bor_mask_merge/5, xa_bor_env_pu/3, xa_bor_val_p/1, xa_bor_err/2, xa_bor_err_slot/3, xa_bor_read/5, xa_bor_alias_slot/1, xa_bor_bind_alias_list/6, xa_bor_store_ctor_p/1, xa_bor_call_arg/4, xa_bor_collect_lent/4, xa_bor_cast_binder/1, xa_bor_build_ext/5, xa_bor_drop/2, xa_bor_tv/1, xa_bor_tree_has_loop/1, xa_bor_chk_trait_sig/4, xa_bor_chk_type_name/1, xa_bor_uniq_only/1, xa_bor_uniq_only_loop/2, xa_bor_collect_bexp/3, xa_bor_collect_bchk/3, xa_bor_mod_bchk/1, xa_bor_emit_lines/3, xa_bor_fmt_xao/3, xa_bor_record_xb/3, xa_bor_cap60/3, xa_bor_chk_trait_rec/3, xa_bor_exp_param_tys/3, xa_bor_utbl_bmask/2, xa_bor_cmod_with_ext/1, xa_borp_thunk_p/1, xa_borp_thunks_p/1, xa_borp_shape_p/1, xa_borp_in_branch_p/1, xa_borp_err/3, xa_borp_eval/6, xa_borp_chk_result/3, xa_borp_uid_name/3, xa_borp_outer_dead/7, xa_borp_cont/6, xa_borp_chk_setq/3, xa_air_ptw_sk_nonempty_p/1, xa_air_ptw_sk_uniform/1, xa_air_ptw_kind_dup_p/4, xa_air_ptw_infer_local/7, xa_air_ptw_prop_callees/4, xa_air_ptw_st_mix3_ok_p/0]).
 
 %% True for the exact borrow head names (lowercased). Matching is by whole name, never by prefix, so `&rest`,
 %% `&open` and other `&` markers are never mistaken for a borrow type.
@@ -836,6 +836,395 @@ xa_borp_chk_setq(Vn, Hit, Kstk) ->
         end
     end.
 
+%% True when `sk` holds at least one valid PTW container kind (single kind symbol or non-empty `pidx -> kind` map).
+xa_air_ptw_sk_nonempty_p(Sk) ->
+    case (Sk =:= nil orelse Sk =:= []) of
+        true -> nil;
+        false -> case is_atom(Sk) of
+            true -> xa_air_ptw_kind_ok_p(Sk);
+            false -> case is_map(Sk) of
+                true -> (al_len(Sk) > 0);
+                false -> nil
+            end
+        end
+    end.
+
+%% Uniform kind symbol when every entry in `kmap` shares one kind, else nil (heterogeneous `'mix` or empty).
+% local
+xa_air_ptw_kmap_uniform(Ks, Kmap, Cur) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> Cur;
+        false ->
+            K = maps:get(al_car(Ks), Kmap, nil),
+            case (K =:= nil orelse K =:= []) of
+                true -> nil;
+                false -> case (Cur =:= nil orelse Cur =:= []) of
+                    true -> xa_air_ptw_kmap_uniform(al_cdr(Ks), Kmap, K);
+                    false -> case (K =:= Cur) of
+                        true -> xa_air_ptw_kmap_uniform(al_cdr(Ks), Kmap, Cur);
+                        false -> nil
+                    end
+                end
+            end
+    end.
+
+%% Return the single uniform kind symbol of `sk` (for GFP return-kind seeding), or nil for heterogeneous `'mix` maps.
+xa_air_ptw_sk_uniform(Sk) ->
+    case (Sk =:= nil orelse Sk =:= []) of
+        true -> nil;
+        false -> case is_atom(Sk) of
+            true -> case al_truthy(xa_air_ptw_kind_ok_p(Sk)) of
+                true -> Sk;
+                false -> nil
+            end;
+            false -> case is_map(Sk) of
+                true -> xa_air_ptw_kmap_uniform(maps:keys(Sk), Sk, nil);
+                false -> nil
+            end
+        end
+    end.
+
+%% True when at least two entries of `plist` require the same container kind `want-k` (requiring disjoint provenance roots).
+xa_air_ptw_kind_dup_p(Plist, Sk, WantK, Seen) ->
+    case (Plist =:= nil orelse Plist =:= []) of
+        true -> nil;
+        false -> case (xa_air_ptw_param_kind(Sk, al_car(al_car(Plist))) =:= WantK) of
+            true -> case al_truthy(Seen) of
+                true -> true;
+                false -> xa_air_ptw_kind_dup_p(al_cdr(Plist), Sk, WantK, true)
+            end;
+            false -> xa_air_ptw_kind_dup_p(al_cdr(Plist), Sk, WantK, Seen)
+        end
+    end.
+
+%% Seed entry provenance state `pnm -> ('any . pidx)` for local demand-driven writable-param discovery.
+% local
+xa_air_ptw_seed_prov(Vps, Acc) ->
+    case (Vps =:= nil orelse Vps =:= []) of
+        true -> Acc;
+        false ->
+            P = al_car(Vps),
+            xa_air_ptw_seed_prov(al_cdr(Vps), al_put(Acc, al_cdr(P), al_cons(any, al_car(P))))
+    end.
+
+%% Transfer one block's instructions for local provenance discovery (propagates entry param index across copies and FBIP sets).
+% local
+xa_air_ptw_prov_xfer(Insts, I, N, St) ->
+    case (I >= N) of
+        true -> St;
+        false ->
+            Ins = xa_air_v_inst_at(Insts, I),
+            Op = xa_air_pwf_op(Ins),
+            Args = xa_air_inst_args(Ins),
+            Dst = xa_air_pwf_dst(Ins),
+            case ((Op =:= "l.copy") orelse (Op =:= "h.refine")) of
+                true -> V = case (is_list(Args) andalso Args =/= []) of
+                    true -> xa_air_pwf_var(al_car(Args));
+                    false -> nil
+                end,
+                Vk = case (V =:= nil orelse V =:= []) of
+                    true -> nil;
+                    false -> maps:get(V, St, nil)
+                end,
+                St1 = case (Dst =:= nil orelse Dst =:= []) of
+                    true -> St;
+                    false -> case (Vk =:= nil orelse Vk =:= []) of
+                        true -> xa_air_pwf_kill(St, Dst);
+                        false -> al_put(St, Dst, Vk)
+                    end
+                end,
+                xa_air_ptw_prov_xfer(Insts, al_wrap((I + 1)), N, St1);
+                false -> case ((Op =:= "call.rt") andalso al_truthy(xa_air_ptw_fbip_rt_p(xa_air_v_callee_name(Args)))) of
+                    true -> V_1 = case ((is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
+                        true -> xa_air_pwf_var(al_nth(1, Args));
+                        false -> nil
+                    end,
+                    Ve = case (V_1 =:= nil orelse V_1 =:= []) of
+                        true -> nil;
+                        false -> maps:get(V_1, St, nil)
+                    end,
+                    St1_1 = case ((not (Ve =:= nil orelse Ve =:= [])) andalso (not (Dst =:= nil orelse Dst =:= []))) of
+                        true -> al_put(St, Dst, Ve);
+                        false -> xa_air_ptw_kill_dsts(xa_air_inst_dsts(Ins), St)
+                    end,
+                    xa_air_ptw_prov_xfer(Insts, al_wrap((I + 1)), N, St1_1);
+                    false -> xa_air_ptw_prov_xfer(Insts, al_wrap((I + 1)), N, xa_air_ptw_kill_dsts(xa_air_inst_dsts(Ins), St))
+                end
+            end
+    end.
+
+%% Single RPO pass for local entry-parameter provenance discovery.
+% local
+xa_air_ptw_prov_pass(Rpo, Blocks, Preds, Deadf, Exits, EntrySt, StrictP) ->
+    case (Rpo =:= nil orelse Rpo =:= []) of
+        true -> Exits;
+        false ->
+            B = al_car(Rpo),
+            case maps:is_key(B, Deadf) of
+                true -> xa_air_ptw_prov_pass(al_cdr(Rpo), Blocks, Preds, Deadf, Exits, EntrySt, StrictP);
+                false ->
+                    Blk = al_at(Blocks, B),
+                    Es = maps:get(B, Preds, nil),
+                    Bps = xa_air_blk_params(Blk),
+                    St0 = case ((B =:= 0) andalso (Es =:= nil orelse Es =:= [])) of
+                        true -> EntrySt;
+                        false -> case (B =:= 0) of
+                            true -> al_cdr(xa_air_ptw_join_edges(Es, Exits, Bps, EntrySt, #{}, nil, StrictP, Deadf));
+                            false -> Jr = xa_air_ptw_join_edges(Es, Exits, Bps, #{}, #{}, true, StrictP, Deadf),
+                            xa_air_r2m_merge_map(maps:keys(al_cdr(Jr)), al_cdr(Jr), xa_air_ptw_kill_params(Bps, al_car(Jr)))
+                        end
+                    end,
+                    Insts = xa_air_blk_insts(Blk),
+                    St1 = xa_air_ptw_prov_xfer(Insts, 0, xa_air_v_ninsts(Insts), St0),
+                    xa_air_ptw_prov_pass(al_cdr(Rpo), Blocks, Preds, Deadf, al_put(Exits, B, St1), EntrySt, StrictP)
+            end
+    end.
+
+%% Bounded fixpoint for local entry-parameter provenance discovery.
+% local
+xa_air_ptw_prov_fp(Rpo, Blocks, Preds, Deadf, Est, Exits, Prev, Rounds) ->
+    case (Rounds =< 0) of
+        true -> nil;
+        false ->
+            Nex = xa_air_ptw_prov_pass(Rpo, Blocks, Preds, Deadf, Exits, Est, (not (Prev =:= nil orelse Prev =:= []))),
+            case ((not (Prev =:= nil orelse Prev =:= [])) andalso (Nex =:= Prev)) of
+                true -> Nex;
+                false -> xa_air_ptw_prov_fp(Rpo, Blocks, Preds, Deadf, Est, Nex, Nex, al_wrap((Rounds - 1)))
+            end
+    end.
+
+%% Flatten per-block provenance exits `ex` into a `var -> pidx` map for caller-to-callee argument resolution.
+% local
+xa_air_ptw_flat_st(Ks, St, Acc) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> Acc;
+        false ->
+            K = al_car(Ks),
+            R = xa_air_ptw_vroot(maps:get(K, St, nil)),
+            xa_air_ptw_flat_st(
+                al_cdr(Ks),
+                St,
+                case is_number(R) of
+                    true -> al_put(Acc, K, R);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Collect `var -> pidx` across all converged blocks in `ex` (seeded with direct entry params `vps`).
+% local
+xa_air_ptw_flat_exits(Bs, Ex, Acc) ->
+    case (Bs =:= nil orelse Bs =:= []) of
+        true -> Acc;
+        false ->
+            St = maps:get(al_car(Bs), Ex, nil),
+            xa_air_ptw_flat_exits(
+                al_cdr(Bs),
+                Ex,
+                case (St =:= nil orelse St =:= []) of
+                    true -> Acc;
+                    false -> xa_air_ptw_flat_st(maps:keys(St), St, Acc)
+                end
+            )
+    end.
+
+%% Map each local setter site's container root to its required kind in `kmap`; returns `(kmap . unmatched-p)` or `'conflict`.
+% local
+xa_air_ptw_sites_kmap(Sites, Ex, Kmap, Unm) ->
+    case (Sites =:= nil orelse Sites =:= []) of
+        true -> al_cons(Kmap, Unm);
+        false ->
+            S = al_car(Sites),
+            St = maps:get(al_nth(0, S), Ex, nil),
+            Ve = case (St =:= nil orelse St =:= []) of
+                true -> nil;
+                false -> maps:get(al_nth(4, S), St, nil)
+            end,
+            Pidx = xa_air_ptw_vroot(Ve),
+            Sk = al_nth(5, S),
+            case (not is_number(Pidx)) of
+                true -> xa_air_ptw_sites_kmap(al_cdr(Sites), Ex, Kmap, true);
+                false ->
+                    Old = maps:get(Pidx, Kmap, nil),
+                    case ((not (Old =:= nil orelse Old =:= [])) andalso (not (Old =:= Sk))) of
+                        true -> conflict;
+                        false -> case ((Old =:= nil orelse Old =:= []) andalso (al_len(Kmap) >= 4)) of
+                            true -> conflict;
+                            false -> xa_air_ptw_sites_kmap(al_cdr(Sites), Ex, al_put(Kmap, Pidx, Sk), Unm)
+                        end
+                    end
+            end
+    end.
+
+%% Take at most `n` entries from list `xs` in order.
+% local
+% -spec xa_air_ptw_take_n(any(), integer(), any()) -> any().
+xa_air_ptw_take_n(Xs, N, Acc) ->
+    case ((Xs =:= nil orelse Xs =:= []) orelse (N =< 0)) of
+        true -> lists:reverse(Acc);
+        false -> xa_air_ptw_take_n(al_cdr(Xs), al_wrap((N - 1)), al_cons(al_car(Xs), Acc))
+    end.
+
+%% Build a uniform `pidx -> sk` map for every `(pidx . _)` in `plist`.
+% local
+xa_air_ptw_uniform_kmap(Plist, Sk, Acc) ->
+    case (Plist =:= nil orelse Plist =:= []) of
+        true -> Acc;
+        false -> xa_air_ptw_uniform_kmap(al_cdr(Plist), Sk, al_put(Acc, al_car(al_car(Plist)), Sk))
+    end.
+
+%% Try uniform-kind prefixes of `vps` of lengths `k..4` in ascending order so unannotated non-container tail params stay out.
+% local
+xa_air_ptw_try_uniform_prefix(K, Rpo, Blocks, Preds, Deadf, Sites, Vps, Sk0) ->
+    case (K > 4) of
+        true -> nil;
+        false ->
+            Vk = xa_air_ptw_take_n(Vps, K, nil),
+            case al_truthy(xa_air_ptw_local_sites_ok_p(Rpo, Blocks, Preds, Deadf, Sites, Vk, Sk0)) of
+                true -> [Vk, xa_air_ptw_uniform_kmap(Vk, Sk0, #{})];
+                false ->
+                    case (xa_list_len(Vk) < K) of
+                        true -> nil;
+                        false -> xa_air_ptw_try_uniform_prefix(al_wrap((K + 1)), Rpo, Blocks, Preds, Deadf, Sites, Vps, Sk0)
+                    end
+            end
+    end.
+
+%% Discover exact `(plist kmap prov-m)` for one PTW candidate (supports `'mix` kinds and up to 4 writable params), or nil.
+%% Uses forward RPO pass `ex1` to seed `prov-m` (and callee-rejoined loop-param sites) so back-edges fed by callee twin
+%% returns do not erase entry-param provenance before `prop-kinds`; `xa-air-ptw-verify-fp` enforces full strict soundness.
+xa_air_ptw_infer_local(Rpo, Blocks, Preds, Deadf, Sites, Vps, Callees) ->
+    Est = xa_air_ptw_seed_prov(Vps, #{}),
+    Ex1 = xa_air_ptw_prov_pass(Rpo, Blocks, Preds, Deadf, #{}, Est, nil),
+    Ex = xa_air_ptw_prov_fp(Rpo, Blocks, Preds, Deadf, Est, Ex1, Ex1, 7),
+    Pm0 = xa_air_ptw_flat_st(maps:keys(Est), Est, #{}),
+    Pm1 = xa_air_ptw_flat_exits(maps:keys(Ex1), Ex1, Pm0),
+    ProvM = case (Ex =:= nil orelse Ex =:= []) of
+        true -> Pm1;
+        false -> xa_air_ptw_flat_exits(maps:keys(Ex), Ex, Pm1)
+    end,
+    case (Sites =:= nil orelse Sites =:= []) of
+        true -> [nil, #{}, ProvM];
+        false -> case (Ex =:= nil orelse Ex =:= []) of
+            true -> nil;
+            false -> Kr0 = xa_air_ptw_sites_kmap(Sites, Ex, #{}, nil),
+            Kr = case ((is_list(Kr0) andalso Kr0 =/= []) andalso
+                al_truthy(al_cdr(Kr0)) andalso
+                (is_list(Callees) andalso Callees =/= [])) of
+                true -> xa_air_ptw_sites_kmap(Sites, Ex1, #{}, nil);
+                false -> Kr0
+            end,
+            case (Kr =:= conflict) of
+                true -> nil;
+                false -> case (not al_truthy(al_cdr(Kr))) of
+                    true -> Km = al_car(Kr),
+                    case (al_len(Km) =:= 0) of
+                        true -> nil;
+                        false -> [xa_air_ptw_filter_vps(Vps, Km, nil), Km, ProvM]
+                    end;
+                    false -> case (is_list(Callees) andalso Callees =/= []) of
+                        true -> [xa_air_ptw_filter_vps(Vps, al_car(Kr), nil), al_car(Kr), ProvM];
+                        false -> Sk0 = xa_air_ptw_sites_kind(Sites, nil),
+                        case ((Sk0 =:= nil orelse Sk0 =:= []) orelse (Sk0 =:= mix)) of
+                            true -> nil;
+                            false ->
+                                Pr = xa_air_ptw_try_uniform_prefix(1, Rpo, Blocks, Preds, Deadf, Sites, Vps, Sk0),
+                                case (Pr =:= nil orelse Pr =:= []) of
+                                    true -> nil;
+                                    false -> [al_nth(0, Pr), al_nth(1, Pr), ProvM]
+                                end
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
+%% Merge callee `cplist`/`csk` parameter demands for call args `cargs` into caller `kmap`, or return `'conflict`.
+% local
+xa_air_ptw_prop_merge_args(Cplist, Cargs, Csk, ProvM, Kmap) ->
+    case ((Cplist =:= nil orelse Cplist =:= []) orelse (Kmap =:= conflict)) of
+        true -> Kmap;
+        false -> Cidx = al_car(al_car(Cplist)),
+        Ck = xa_air_ptw_param_kind(Csk, Cidx),
+        Ca = al_nth(Cidx, Cargs),
+        Cv = case (Ca =:= nil orelse Ca =:= []) of
+            true -> nil;
+            false -> xa_air_pwf_var(Ca)
+        end,
+        Pidx = case (Cv =:= nil orelse Cv =:= []) of
+            true -> nil;
+            false -> maps:get(Cv, ProvM, nil)
+        end,
+        case ((Ck =:= nil orelse Ck =:= []) orelse (not is_number(Pidx))) of
+            true -> xa_air_ptw_prop_merge_args(al_cdr(Cplist), Cargs, Csk, ProvM, Kmap);
+            false ->
+                Old = maps:get(Pidx, Kmap, nil),
+                case ((not (Old =:= nil orelse Old =:= [])) andalso (not (Old =:= Ck))) of
+                    true -> conflict;
+                    false -> case ((Old =:= nil orelse Old =:= []) andalso (al_len(Kmap) >= 4)) of
+                        true -> conflict;
+                        false -> xa_air_ptw_prop_merge_args(al_cdr(Cplist), Cargs, Csk, ProvM, al_put(Kmap, Pidx, Ck))
+                    end
+                end
+        end
+    end.
+
+%% Propagate per-param writable kind demands from candidate callees `cs` into caller `kmap` (up to 4 writable params).
+xa_air_ptw_prop_callees(Cs, Cands, ProvM, Kmap) ->
+    case ((Cs =:= nil orelse Cs =:= []) orelse (Kmap =:= conflict)) of
+        true -> Kmap;
+        false -> C = al_car(Cs),
+        Cr = maps:get(al_car(al_cdr(C)), Cands, nil),
+        case ((Cr =:= nil orelse Cr =:= []) orelse (not al_truthy(xa_air_ptw_sk_nonempty_p(al_at(Cr, 3))))) of
+            true -> xa_air_ptw_prop_callees(al_cdr(Cs), Cands, ProvM, Kmap);
+            false ->
+                xa_air_ptw_prop_callees(
+                    al_cdr(Cs),
+                    Cands,
+                    ProvM,
+                    xa_air_ptw_prop_merge_args(al_at(Cr, 1), al_cdr(al_cdr(C)), al_at(Cr, 3), ProvM, Kmap)
+                )
+        end
+    end.
+
+%% Self-test helper verifying 3-param same-kind pairwise aliasing rejection (`0==1`, `0==2`, `1==2`) and heterogeneous
+%% `'mix` kind-map validation (including mixed `{i64, f64, f64}` aliasing rejection) in `xa-air-ptw-call-args-ok-p`.
+xa_air_ptw_st_mix3_ok_p() ->
+    St = al_put(al_put(al_put(al_put(al_put(#{}, "a", al_cons(f64, "ra")), "b", al_cons(f64, "rb")), "c", al_cons(f64, "rc")), "iv", al_cons(i64, "ri")), "uv", al_cons(u8, "ru")),
+    Pl3 = [al_cons(0, "p0"), al_cons(1, "p1"), al_cons(2, "p2")],
+    Km3 = al_put(al_put(al_put(#{}, 0, i64), 1, f64), 2, u8),
+    KmDup = al_put(al_put(al_put(#{}, 0, i64), 1, f64), 2, f64),
+    case al_truthy(xa_air_ptw_call_args_ok_p(Pl3, [[var, "a"], [var, "b"], [var, "c"]], St, f64)) of
+        true ->
+            case (not al_truthy(xa_air_ptw_call_args_ok_p(Pl3, [[var, "a"], [var, "a"], [var, "c"]], St, f64))) of
+                true ->
+                    case (not al_truthy(xa_air_ptw_call_args_ok_p(Pl3, [[var, "a"], [var, "b"], [var, "a"]], St, f64))) of
+                        true ->
+                            case (not al_truthy(xa_air_ptw_call_args_ok_p(Pl3, [[var, "a"], [var, "b"], [var, "b"]], St, f64))) of
+                                true ->
+                                    case al_truthy(xa_air_ptw_call_args_ok_p(Pl3, [[var, "iv"], [var, "a"], [var, "uv"]], St, Km3)) of
+                                        true ->
+                                            case (not al_truthy(xa_air_ptw_call_args_ok_p(Pl3, [[var, "a"], [var, "iv"], [var, "uv"]], St, Km3))) of
+                                                true ->
+                                                    case al_truthy(xa_air_ptw_call_args_ok_p(Pl3, [[var, "iv"], [var, "a"], [var, "b"]], St, KmDup)) of
+                                                        true ->
+                                                            (not al_truthy(xa_air_ptw_call_args_ok_p(Pl3, [[var, "iv"], [var, "a"], [var, "a"]], St, KmDup)));
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
 %% Alien semantics helpers
 
 al_truthy(nil) -> false;
@@ -854,6 +1243,13 @@ al_at(L, I) when is_list(L) ->
     Len = length(L),
     K = case I < 0 of true -> Len + I; false -> I end,
     lists:nth(K + 1, L).
+
+al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
+al_put({al_vec, L}, I, V) ->
+    Len = length(L),
+    K = case I < 0 of true -> Len + I; false -> I end,
+    {Prefix, [_ | Suffix]} = lists:split(K, L),
+    {al_vec, Prefix ++ [V | Suffix]}.
 
 al_len(nil) -> 0;
 al_len({al_vec, L}) -> length(L);

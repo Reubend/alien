@@ -2100,14 +2100,15 @@ func xaAirOptDpRelEdge(_ cinfo: Any?, _ pol: Any?, _ ptrM: Any?, _ srng: Any?) -
                 if !(pairp(ra) && ra.0 != nil && ra.0 >= 0) {
                     return ptrM
                 } else {
+                    let p0 = (stP != nil ? ptrM.merging(["ul:" + an + ":" + bn: true]) { _, new in new } : ptrM)
                     let b8 = ptrM["lb8:" + bn]
                     let bu = ptrM["lb:" + bn]
                     if (pairp(b8) && (b8.1 + ((stP != nil ? 1 : 0))) >= 1) {
-                        return ptrM.merging(["ub8v:" + an: (b8.0, b8.1 + ((stP != nil ? 1 : 0)))]) { _, new in new }
+                        return p0.merging(["ub8v:" + an: (b8.0, b8.1 + ((stP != nil ? 1 : 0)))]) { _, new in new }
                     } else if (pairp(bu) && (bu.1 + ((stP != nil ? 1 : 0))) >= 1) {
-                        return ptrM.merging(["ubv:" + an: (bu.0, bu.1 + ((stP != nil ? 1 : 0)))]) { _, new in new }
+                        return p0.merging(["ubv:" + an: (bu.0, bu.1 + ((stP != nil ? 1 : 0)))]) { _, new in new }
                     } else {
-                        return ptrM
+                        return p0
                     }
                 }
             }

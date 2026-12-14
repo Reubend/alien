@@ -5259,7 +5259,7 @@ fn xa_air_r6m_prop_kind_fn(fn_: Val, lp_m: Val) -> Val {
             fn_
         } else {
             let pm = xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn_), HashMap::new());
-            let k1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), k0, 8);
+            let k1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), k0, 32);
             let r = xa_air_r6m_rw_blks(blks, 0, nb, k1, None, None);
             if al_truthy(&(tail(r))) {
                 xa_air_r6m_sync_fn(fn_, head(r))
@@ -5283,7 +5283,7 @@ fn xa_air_r6m_prop_len_fn(fn_: Val, lp_m: Val) -> Val {
             fn_
         } else {
             let pm = xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn0), HashMap::new());
-            let l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), l0, 8);
+            let l1 = xa_air_r3lp_fix(blks, nb, lp_m, pm, map_keys(pm), l0, 32);
             if (!(al_truthy(&(xa_air_r3lp_fn_hdr_safe_p_ex(fn0, blks, nb, lp_m, l1))))) {
                 fn_
             } else {

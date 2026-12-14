@@ -1959,7 +1959,7 @@ def xa_air_opt_l_dp_insts(insts: list[Any], i: int, n: int, st, gsubst, valtbl, 
             else xa_air_opt_dp_keep_ptr_inv2(ptr_m)
         )
         ref_src = (xa_air_v_op_arg1(head(args)) if (al_truthy(one) and
-            al_equal(op, "h.refine") and
+            (al_equal(op, "h.refine") or al_equal(op, "l.copy")) and
             pairp(args) and
             al_eq(xa_air_v_op_tag(head(args)), sym("var"))) else (xa_air_v_op_arg1(nth(1, args)) if (al_truthy(one) and
             al_equal(dty, "val") and
@@ -1976,17 +1976,7 @@ def xa_air_opt_l_dp_insts(insts: list[Any], i: int, n: int, st, gsubst, valtbl, 
                         )
                     )
             )(xa_air_v_callee_name(args)))) else None))
-        ptr_m0 = (
-            ptr_m0a
-            if (ref_src is None)
-            else (
-                lambda p0:
-                    (
-                        lambda lb:
-                            (p0 if (lb is None) else map_put(p0, ("lbv:" + d0), lb))
-                    )((ptr_m0a.get(("lbv:" + ref_src)) if al_equal(op, "h.refine") else None))
-            )(map_put(ptr_m0a, ("ref:" + d0), xa_air_opt_dp_ref_get(ref_src, ptr_m0a)))
-        )
+        ptr_m0 = xa_air_opt_dp_bind_ref_inst(d0, op, args, ref_src, ptr_m0a, valtbl)
         add_m0 = (add_m if ((not al_truthy(has_add)) or al_truthy(keep_add)) else xa_air_opt_dp_keep_vl(add_m))
         srng1 = (
             xa_air_opt_l_dp_srng_inst(d0, op, args, valtbl, srng)
@@ -2509,7 +2499,8 @@ def xa_air_opt_l_dp_rpo(rpo, cfg, in_m, exit_m, pure_m, gsubst, edits, cfg_chg, 
                                             blocks,
                                             exit_m,
                                             al_at(st_p, 4),
-                                            al_at(st_p, 5)
+                                            al_at(st_p, 5),
+                                            valtbl
                                         )
                                         if (pairp(bps) and pairp(ps) and (not (pc is None)) and al_num_eq(pc, xa_list_len(ps)))
                                         else al_at(st_p, 4)

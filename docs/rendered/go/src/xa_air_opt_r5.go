@@ -6613,7 +6613,7 @@ func xaAirR6mPropKindFn(fn any, lpM any) any {
 			return fn
 		} else {
 			pm := xaAirR3lpScanBlks(blks, 0, nb, xaAirFnBlkidx(fn), map[any]any{})
-			k1 := xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), k0, 8)
+			k1 := xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), k0, 32)
 			r := xaAirR6mRwBlks(blks, 0, nb, k1, nil, nil)
 			if alTruthy(alTail(r)) {
 				return xaAirR6mSyncFn(fn, alHead(r))
@@ -6637,7 +6637,7 @@ func xaAirR6mPropLenFn(fn any, lpM any) any {
 			return fn
 		} else {
 			pm := xaAirR3lpScanBlks(blks, 0, nb, xaAirFnBlkidx(fn0), map[any]any{})
-			l1 := xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 8)
+			l1 := xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 32)
 			if (!(alTruthy(xaAirR3lpFnHdrSafePEx(fn0, blks, nb, lpM, l1)))) {
 				return fn
 			} else {

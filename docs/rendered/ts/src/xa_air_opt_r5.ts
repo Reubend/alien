@@ -5075,7 +5075,7 @@ function xaAirR6mPropKindFn(fn: unknown, lpM: unknown): unknown {
       return fn;
     } else {
       const pm = xaAirR3lpScanBlks(blks, 0n, nb, xaAirFnBlkidx(fn), new Map());
-      const k1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), k0, 8n);
+      const k1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), k0, 32n);
       const r = xaAirR6mRwBlks(blks, 0n, nb, k1, null, null);
       if (al_truthy(tail(r))) {
         return xaAirR6mSyncFn(fn, head(r));
@@ -5099,7 +5099,7 @@ function xaAirR6mPropLenFn(fn: unknown, lpM: unknown): unknown {
       return fn;
     } else {
       const pm = xaAirR3lpScanBlks(blks, 0n, nb, xaAirFnBlkidx(fn0), new Map());
-      const l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 8n);
+      const l1 = xaAirR3lpFix(blks, nb, lpM, pm, mapKeys(pm), l0, 32n);
       if ((!(al_truthy(xaAirR3lpFnHdrSafePEx(fn0, blks, nb, lpM, l1))))) {
         return fn;
       } else {

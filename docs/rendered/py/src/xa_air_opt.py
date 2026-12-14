@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 200 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 198 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2108,23 +2108,105 @@ def xa_air_opt_dp_join_param_root(ps, j, tname, blocks, exit_m, root):
             else:
                 return None
 
-# Bind `ref:<param> -> root` in `pm` for `val` parameters of DAG join `blk` whose preds agree on a known `st0` root.
-def xa_air_opt_dp_join_refs(params, j, ps, tname, blocks, exit_m, pm, am):
+# True when every predecessor in `ps` passes a proven packed-vector `var` (via `valtbl` or `pv:` in `ptr-m`) at param `j`.
+# local
+def xa_air_opt_dp_join_param_pv_p(ps, j, tname, blocks, exit_m, valtbl):
+    if (ps is None):
+        return True
+    else:
+        pid = head(ps)
+        est = exit_m.get(pid)
+        ea = (None if (est is None) else xa_air_opt_dp_pred_eargs(pid, tname, blocks))
+        arg = (nth(j, ea) if (pairp(ea) and (j < xa_list_len(ea))) else None)
+        if (not (pairp(arg) and al_eq(xa_air_v_op_tag(arg), sym("var")))):
+            return None
+        else:
+            av = xa_air_v_op_arg1(arg)
+            pm = al_at(est, 4)
+            if ((("pv:" + av) in pm) or al_truthy(xa_air_dp_packed_vec_kind_p(xa_air_v_val_facts(av, valtbl)))):
+                return xa_air_opt_dp_join_param_pv_p(tail(ps), j, tname, blocks, exit_m, valtbl)
+            else:
+                return None
+
+# Bind `ref:<param> -> root` and `pv:<param> -> t` in `pm` for `val` parameters of DAG join `blk`.
+def xa_air_opt_dp_join_refs(params, j, ps, tname, blocks, exit_m, pm, am, valtbl):
     if (params is None):
         return pm
     else:
         p = head(params)
-        ty = str(xa_air_v_param_type(p))
+        pn = xa_air_v_param_name(p)
+        is_val = al_equal(str(xa_air_v_param_type(p)), "val")
         r = (
             xa_air_opt_dp_join_param_root(ps, j, tname, blocks, exit_m, None)
-            if al_equal(ty, "val")
+            if al_truthy(is_val)
             else None
         )
+        rfs = (None if (r is None) else xa_air_v_val_facts(r, valtbl))
         ok = (
-            al_bool((not (r is None))) and
-            (al_bool((("s104:" + r) in pm)) or al_bool((("vl:" + r) in am)))
+            (
+                True
+                if (("s104:" + r) in pm)
+                else (
+                    True
+                    if (("vl:" + r) in am)
+                    else (
+                        True
+                        if (("pv:" + r) in pm)
+                        else al_or(
+                            xa_air_dp_packed_vec_kind_p(rfs),
+                            lambda: (
+                                al_bool((not (xa_air_dp_len_is_fact(rfs) is None)))
+                                if al_truthy(xa_air_dp_vec_kind_p(rfs))
+                                else None
+                            )
+                        )
+                    )
+                )
+            )
+            if (not (r is None))
+            else None
         )
-        return xa_air_opt_dp_join_refs(tail(params), al_wrap((j + 1)), ps, tname, blocks, exit_m, (map_put(pm, ("ref:" + xa_air_v_param_name(p)), r) if al_truthy(ok) else pm), am)
+        pm1 = (map_put(pm, ("ref:" + pn), r) if al_truthy(ok) else pm)
+        pv_ok = (
+            al_or(
+                ((True if (("pv:" + r) in pm) else xa_air_dp_packed_vec_kind_p(rfs)) if al_truthy(ok) else None),
+                lambda: xa_air_opt_dp_join_param_pv_p(ps, j, tname, blocks, exit_m, valtbl)
+            )
+            if al_truthy(is_val)
+            else None
+        )
+        pm2 = (map_put(pm1, ("pv:" + pn), True) if al_truthy(pv_ok) else pm1)
+        return xa_air_opt_dp_join_refs(tail(params), al_wrap((j + 1)), ps, tname, blocks, exit_m, pm2, am, valtbl)
+
+# Record `ref:`/`lbv:`/`pv:` on `d0` from `ref-src` for `h.refine`, `l.copy`, or length-preserving `call.rt` mutators.
+def xa_air_opt_dp_bind_ref_inst(d0, op, args, ref_src, ptr_m, valtbl):
+    if (ref_src is None):
+        return ptr_m
+    else:
+        rv = xa_air_opt_dp_ref_get(ref_src, ptr_m)
+        p0 = map_put(ptr_m, ("ref:" + d0), rv)
+        lb = (
+            ptr_m.get(("lbv:" + ref_src))
+            if (al_equal(op, "h.refine") or al_equal(op, "l.copy"))
+            else None
+        )
+        p1 = (p0 if (lb is None) else map_put(p0, ("lbv:" + d0), lb))
+        is_pv = al_or(
+            (xa_air_opt_dp_len_pres_rt_p(xa_air_v_callee_name(args)) if al_equal(op, "call.rt") else None),
+            lambda: (
+                True
+                if (("pv:" + ref_src) in ptr_m)
+                else (
+                    True
+                    if (("pv:" + rv) in ptr_m)
+                    else xa_air_dp_packed_vec_kind_p(xa_air_v_val_facts(ref_src, valtbl))
+                )
+            )
+        )
+        if al_truthy(is_pv):
+            return map_put(p1, ("pv:" + d0), True)
+        else:
+            return p1
 
 # True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain.
 # local
@@ -2192,9 +2274,10 @@ def xa_air_pwf_p_tail(p, v, blocks, blkidx, preds, irr):
         else:
             return None
 
-# Join info `(j-id j-param p-extra-or-nil)` of site `s` when `P` (1 or 2 blocks) and `F` join into 2-pred val-param `J`.
+# Join info `(j-id j-param p-extra-or-nil)` of site `s` when `P` (1 or 2 blocks) and `F` join into 1-val-param `J`
+# (`exact-p = t` requires exactly 2 preds for cloned intermediate joins; `nil` allows >= 2 preds for final exit joins).
 # local
-def xa_air_pwf_site_join(s, blocks, blkidx, preds, irr):
+def xa_air_pwf_site_join(s, blocks, blkidx, preds, irr, exact_p):
     p = nth(2, s)
     f = nth(3, s)
     v = nth(4, s)
@@ -2205,9 +2288,10 @@ def xa_air_pwf_site_join(s, blocks, blkidx, preds, irr):
         jb = al_vec_ref(blocks, j)
         ps = xa_air_blk_params(jb)
         es = preds.get(j)
+        np = xa_list_len(es)
         if (al_num_eq(xa_list_len(ps), 1) and
             al_equal(str(xa_air_v_param_type(head(ps))), "val") and
-            al_num_eq(xa_list_len(es), 2) and
+            al_truthy((al_bool(al_num_eq(np, 2)) if al_truthy(exact_p) else al_bool((np >= 2)))) and
             (not (j in irr)) and
             (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(jb), "handler")))):
             return [j, xa_air_v_param_name(head(ps)), tail(pt)]
@@ -2219,7 +2303,7 @@ def xa_air_pwf_site_join(s, blocks, blkidx, preds, irr):
 # Next site `(s2 j-in j-out p2-extra-or-nil)` linked after `s` through `J` (and optional `J -> H2`), else nil.
 # local
 def xa_air_pwf_chain_next(s, blocks, blkidx, preds, irr, uses, hsite):
-    jn = xa_air_pwf_site_join(s, blocks, blkidx, preds, irr)
+    jn = xa_air_pwf_site_join(s, blocks, blkidx, preds, irr, True)
     if (jn is None):
         return None
     else:
@@ -2257,7 +2341,7 @@ def xa_air_pwf_chain_next(s, blocks, blkidx, preds, irr, uses, hsite):
             al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, nth(2, s2))), "handler"))):
             return None
         else:
-            jn2 = xa_air_pwf_site_join(s2, blocks, blkidx, preds, irr)
+            jn2 = xa_air_pwf_site_join(s2, blocks, blkidx, preds, irr, None)
             hb2 = al_vec_ref(blocks, h2)
             hi2 = xa_air_blk_insts(hb2)
             hn2 = xa_air_v_ninsts(hi2)
@@ -2421,7 +2505,7 @@ def xa_air_pwf_fuse_steps(steps, blocks, uses, v0, sub, fl, acc, last_j):
         )
         return xa_air_pwf_fuse_steps(tail(steps), blocks, uses, v0, nth(1, r3), nth(2, r3), nth(0, r3), nth(2, st))
 
-# Fuse straight-line chains (`>= 3` sites) in `sites` into single check-free fast-path blocks (`(hmap . fl)`).
+# Fuse straight-line chains (`>= 2` sites) in `sites` into single check-free fast-path blocks (`(hmap . fl)`).
 # local
 def xa_air_pwf_fuse_loop(sites, blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl):
     if (sites is None):
@@ -2433,12 +2517,12 @@ def xa_air_pwf_fuse_loop(sites, blocks, blkidx, preds, irr, uses, nm, pm, hmap, 
             return xa_air_pwf_fuse_loop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl)
         else:
             steps = xa_air_pwf_chain_walk(s, nm, map_put({}, h, True), None)
-            if (xa_list_len(steps) < 2):
+            if (steps is None):
                 return xa_air_pwf_fuse_loop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl)
             else:
                 cbs = xa_air_pwf_chain_blks(steps, None)
                 lu = xa_air_pwf_local_uses(blocks, cbs, {})
-                jn1 = xa_air_pwf_site_join(s, blocks, blkidx, preds, irr)
+                jn1 = xa_air_pwf_site_join(s, blocks, blkidx, preds, irr, True)
                 if ((jn1 is None) or (not al_truthy(xa_air_pwf_chain_noesc_p(steps, blocks, uses, lu)))):
                     return xa_air_pwf_fuse_loop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hmap, fl)
                 else:
@@ -2466,7 +2550,7 @@ def xa_air_pwf_fuse_loop(sites, blocks, blkidx, preds, irr, uses, nm, pm, hmap, 
                     hm1 = map_put(xa_air_pwf_cold_ids(cbs, blocks, hmap), p1, np1)
                     return xa_air_pwf_fuse_loop(tail(sites), blocks, blkidx, preds, irr, uses, nm, pm, hm1, nth(1, fr))
 
-# Fuse straight-line chains of `>= 3` inline FBIP updates on one container into a single check-free fast block
+# Fuse straight-line chains of `>= 2` inline FBIP updates on one container into a single check-free fast block
 # (slow path falls through the untouched original chain, marked `"pwf-cold"`). Returns `fn` unchanged if none match.
 def xa_air_pwf_fuse_chains(fn, blocks, nb, blkidx, preds, irr, uses, sites):
     hsite = xa_obj_x64_sym_map(sites, {})
@@ -3446,55 +3530,12 @@ def xa_air_pwf_ro_gfp_loop(m, rounds):
         else:
             return head(pr)
 
-# Record caller `vps` param indices passed into any required `cplist` slot of a single call's `cargs`.
-def xa_air_ptw_mark_cargs(cplist, cargs, vps, used):
-    if (cplist is None):
-        return used
-    else:
-        ca = nth(head(head(cplist)), cargs)
-        cv = (None if (ca is None) else xa_air_pwf_var(ca))
-        return xa_air_ptw_mark_cargs(tail(cplist), cargs, vps, xa_air_ptw_mark_vp(vps, cv, used))
-
-# Mark matching `(pidx . pnm)` entry in `vps` when `cv` equals `pnm`.
-def xa_air_ptw_mark_vp(vps, cv, used):
-    if ((vps is None) or (cv is None)):
-        return used
-    elif al_equal(tail(head(vps)), cv):
-        return map_put(used, head(head(vps)), True)
-    else:
-        return xa_air_ptw_mark_vp(tail(vps), cv, used)
-
-# Collect caller `vps` param indices forwarded to any candidate callee's required `plist` slots.
-def xa_air_ptw_caller_used(cs, cands, vps, used):
-    if (cs is None):
-        return used
-    else:
-        c = head(cs)
-        cr = cands.get(head(tail(c)))
-        return xa_air_ptw_caller_used(tail(cs), cands, vps, (used if (cr is None) else xa_air_ptw_mark_cargs(cr[1], tail(tail(c)), vps, used)))
-
 # Filter `vps` in original parameter order to entries whose index is present in `used`.
 def xa_air_ptw_filter_vps(vps, used, acc):
     if (vps is None):
         return reverse(acc)
     else:
         return xa_air_ptw_filter_vps(tail(vps), used, (cons(head(vps), acc) if (head(head(vps)) in used) else acc))
-
-# Infer minimal required writable `plist` for a caller when `sites` is empty, avoiding false checks on read-only params.
-def xa_air_ptw_infer_caller_pl(cs, cands, vps, pl0, sites, nnp):
-    if (pairp(sites) or (not pairp(tail(vps)))):
-        if ((nnp > xa_list_len(pl0)) and (xa_list_len(vps) >= nnp)):
-            return vps
-        else:
-            return pl0
-    else:
-        sub = xa_air_ptw_filter_vps(vps, xa_air_ptw_caller_used(cs, cands, vps, {}), None)
-        if pairp(sub):
-            return sub
-        elif ((nnp > xa_list_len(pl0)) and (xa_list_len(vps) >= nnp)):
-            return vps
-        else:
-            return pl0
 
 # Propagate `ref:`/`lbv:` on single-pred params (`bps` = nil) or loop-invariant header params (`bps` = back-edge preds).
 def xa_air_opt_dp_bind_rel(params, ea, j: int, bps, tname, blocks, pm0, pm):

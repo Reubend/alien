@@ -4764,6 +4764,8 @@ private func xaAirOptDpPtrInvKeyP(_ k: Any?) -> Bool {
                 return (n >= 4 && (stringEqAt(k, 0, "ref:")) != nil)
             } else if c0 == 97 {
                 return stringEqAt(k, 0, "ak:")
+            } else if c0 == 112 {
+                return stringEqAt(k, 0, "pv:")
             } else {
                 return nil
             }
@@ -4813,7 +4815,11 @@ func xaAirOptDpTrackRel(_ d0: Any?, _ dty: Any?, _ op: Any?, _ args: Any?, _ val
         let off = xaAirVOpArg1(nth(2, args))
         if ((xaAirOptLicmVecLenArgsP(args, valtbl)) != nil ||
             (off == 3 &&
-                ((ptrM.index(forKey: "s104:" + v) != nil) || (ptrM.index(forKey: "s104:" + rv) != nil)))) {
+                ((ptrM.index(forKey: "s104:" + v) != nil) ||
+                    (ptrM.index(forKey: "s104:" + rv) != nil) ||
+                    (ptrM.index(forKey: "pv:" + v) != nil) ||
+                    (ptrM.index(forKey: "pv:" + rv) != nil) ||
+                    (!(rv == v) && (xaAirDpPackedVecKindP(xaAirVValFacts(rv, valtbl))) != nil)))) {
             return (ptrM.merging(["lv:" + d0: rv]) { _, new in new }).merging(["lb:" + d0: (rv, 0)]) { _, new in new }
         } else {
             return ptrM

@@ -2628,8 +2628,8 @@ def xa_air_opt_kb_align_hi(hi, step):
         return (hi - (hi % step))
 
 # Fast-path dom-prop hook: folds fact-free `(l.load (type i64) vec 3)` -> `(imm . K)` for `(len-is K)` vectors,
-# CSEs immutable fixed-length vector length loads via `"vl:"`, and CSEs pure `(l.val.bits fix_v)` within call-free
-# regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
+# CSEs immutable fixed-length vector length loads via `"vl:"`, scaled length shifts `(l.shl lv 3)` via `"s3:"`, and
+# pure `(l.val.bits fix_v)` within call-free regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
 def xa_air_opt_dp_fast_sub(one, op, dty, args, facts, attrs, valtbl, ptr_m, add_m0):
     if (not (al_truthy(one) and al_equal(dty, "i64") and (facts is None) and (attrs is None))):
         return None
@@ -2648,12 +2648,22 @@ def xa_air_opt_dp_fast_sub(one, op, dty, args, facts, attrs, valtbl, ptr_m, add_
                 (vn if (r is None) else r)
         )((ptr_m.get(("ref:" + vn)) if (al_len(ptr_m) > 0) else None))
         fs = xa_air_v_val_facts(vn, valtbl)
-        vk = xa_air_dp_vec_kind_p(fs)
-        k = (xa_air_dp_len_is_fact(fs) if al_truthy(vk) else None)
+        rfs = (fs if al_equal(rv, vn) else xa_air_v_val_facts(rv, valtbl))
+        k0 = (xa_air_dp_len_is_fact(fs) if al_truthy(xa_air_dp_vec_kind_p(fs)) else None)
+        k = (
+            k0
+            if (not (k0 is None))
+            else (xa_air_dp_len_is_fact(rfs) if al_truthy(xa_air_dp_vec_kind_p(rfs)) else None)
+        )
         if (not (k is None)):
             return cons(sym("imm"), k)
         elif (al_truthy(xa_air_dp_packed_vec_kind_p(fs)) or
-            ((al_len(ptr_m) > 0) and ((("s104:" + vn) in ptr_m) or (("s104:" + rv) in ptr_m)))):
+            al_truthy(xa_air_dp_packed_vec_kind_p(rfs)) or
+            ((al_len(ptr_m) > 0) and
+                ((("pv:" + vn) in ptr_m) or
+                    (("pv:" + rv) in ptr_m) or
+                    (("s104:" + vn) in ptr_m) or
+                    (("s104:" + rv) in ptr_m)))):
             ck = ("vl:" + rv)
             hit = add_m0.get(ck)
             if (hit is None):
@@ -2662,6 +2672,19 @@ def xa_air_opt_dp_fast_sub(one, op, dty, args, facts, attrs, valtbl, ptr_m, add_
                 return cons(sym("hit"), hit)
         else:
             return None
+    elif (al_equal(op, "l.shl") and
+        pairp(args) and
+        pairp(tail(args)) and
+        al_eq(xa_air_v_op_tag(head(args)), sym("var")) and
+        al_equal(nth(1, args), [sym("imm-i"), 3]) and
+        (al_len(ptr_m) > 0) and
+        (("lv:" + xa_air_v_op_arg1(head(args))) in ptr_m)):
+        k = ("s3:" + xa_air_v_op_arg1(head(args)))
+        hit = add_m0.get(k)
+        if (hit is None):
+            return cons(sym("rec"), k)
+        else:
+            return cons(sym("hit"), hit)
     elif (al_equal(op, "l.val.bits") and pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("var"))):
         vn = xa_air_v_op_arg1(head(args))
         fs = xa_air_v_val_facts(vn, valtbl)
@@ -3271,39 +3294,13 @@ def xa_air_ipa_lr_make_rt_p(rtn):
         )
     )
 
-# True when `rtn` is a runtime vector element setter preserving arg0's exact length.
+# True when `rtn` is a runtime vector element setter/mutator preserving arg0's exact length.
 # local
 def xa_air_ipa_lr_set_rt_p(rtn):
     return (
-        al_equal(rtn, "rt_b_vec_set") or
-        (
-            al_equal(rtn, "rt_fbip_vec_set") or
-            (
-                al_equal(rtn, "rt_b_i64_vec_set") or
-                (
-                    al_equal(rtn, "rt_fbip_i64_vec_set") or
-                    (
-                        al_equal(rtn, "rt_b_i32_vec_set") or
-                        (
-                            al_equal(rtn, "rt_fbip_i32_vec_set") or
-                            (
-                                al_equal(rtn, "rt_b_f64_vec_set") or
-                                (
-                                    al_equal(rtn, "rt_fbip_f64_vec_set") or
-                                    (
-                                        al_equal(rtn, "rt_b_f32_vec_set") or
-                                        (
-                                            al_equal(rtn, "rt_fbip_f32_vec_set") or
-                                            (al_equal(rtn, "rt_b_u8_vec_set") or al_equal(rtn, "rt_fbip_u8_vec_set"))
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
+        True
+        if al_equal(rtn, "rt_b_vec_set")
+        else (True if al_equal(rtn, "rt_fbip_vec_set") else xa_air_opt_dp_len_pres_rt_p(rtn))
     )
 
 # Meet two exact-length lattice values (`'top`, `(len . K)`, `'bot`).

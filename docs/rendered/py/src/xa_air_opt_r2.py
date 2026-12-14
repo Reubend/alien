@@ -2094,14 +2094,15 @@ def xa_air_opt_dp_rel_edge(cinfo, pol, ptr_m, srng):
                 if (not (pairp(ra) and (not (head(ra) is None)) and (head(ra) >= 0))):
                     return ptr_m
                 else:
+                    p0 = (map_put(ptr_m, ("ul:" + (an + (":" + bn))), True) if al_truthy(st_p) else ptr_m)
                     b8 = ptr_m.get(("lb8:" + bn))
                     bu = ptr_m.get(("lb:" + bn))
                     if (pairp(b8) and (al_wrap((tail(b8) + (1 if al_truthy(st_p) else 0))) >= 1)):
-                        return map_put(ptr_m, ("ub8v:" + an), cons(head(b8), al_wrap((tail(b8) + (1 if al_truthy(st_p) else 0)))))
+                        return map_put(p0, ("ub8v:" + an), cons(head(b8), al_wrap((tail(b8) + (1 if al_truthy(st_p) else 0)))))
                     elif (pairp(bu) and (al_wrap((tail(bu) + (1 if al_truthy(st_p) else 0))) >= 1)):
-                        return map_put(ptr_m, ("ubv:" + an), cons(head(bu), al_wrap((tail(bu) + (1 if al_truthy(st_p) else 0)))))
+                        return map_put(p0, ("ubv:" + an), cons(head(bu), al_wrap((tail(bu) + (1 if al_truthy(st_p) else 0)))))
                     else:
-                        return ptr_m
+                        return p0
         else:
             return ptr_m
 

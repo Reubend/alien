@@ -3358,8 +3358,8 @@ xa_air_opt_kb_align_hi(Hi, Step) ->
     end.
 
 %% Fast-path dom-prop hook: folds fact-free `(l.load (type i64) vec 3)` -> `(imm . K)` for `(len-is K)` vectors,
-%% CSEs immutable fixed-length vector length loads via `"vl:"`, and CSEs pure `(l.val.bits fix_v)` within call-free
-%% regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
+%% CSEs immutable fixed-length vector length loads via `"vl:"`, scaled length shifts `(l.shl lv 3)` via `"s3:"`, and
+%% pure `(l.val.bits fix_v)` within call-free regions via `"vb:"` (`(hit . prev)` / `(rec . key)`).
 xa_air_opt_dp_fast_sub(One, Op, Dty, Args, Facts, Attrs, Valtbl, PtrM, AddM0) ->
     case (not (al_truthy(One) andalso
         (Dty =:= "i64") andalso
@@ -3387,16 +3387,31 @@ xa_air_opt_dp_fast_sub(One, Op, Dty, Args, Facts, Attrs, Valtbl, PtrM, AddM0) ->
                 end
             end,
             Fs = xa_air_v_val_facts(Vn, Valtbl),
-            Vk = xa_air_dp_vec_kind_p(Fs),
-            K = case al_truthy(Vk) of
+            Rfs = case (Rv =:= Vn) of
+                true -> Fs;
+                false -> xa_air_v_val_facts(Rv, Valtbl)
+            end,
+            K0 = case al_truthy(xa_air_dp_vec_kind_p(Fs)) of
                 true -> xa_air_dp_len_is_fact(Fs);
                 false -> nil
+            end,
+            K = case (not (K0 =:= nil orelse K0 =:= [])) of
+                true -> K0;
+                false ->
+                    case al_truthy(xa_air_dp_vec_kind_p(Rfs)) of
+                        true -> xa_air_dp_len_is_fact(Rfs);
+                        false -> nil
+                    end
             end,
             case (not (K =:= nil orelse K =:= [])) of
                 true -> al_cons(imm, K);
                 false -> case (al_truthy(xa_air_dp_packed_vec_kind_p(Fs)) orelse
+                    al_truthy(xa_air_dp_packed_vec_kind_p(Rfs)) orelse
                     ((al_len(PtrM) > 0) andalso
-                        (maps:is_key(("s104:" ++ Vn), PtrM) orelse maps:is_key(("s104:" ++ Rv), PtrM)))) of
+                        (maps:is_key(("pv:" ++ Vn), PtrM) orelse
+                            maps:is_key(("pv:" ++ Rv), PtrM) orelse
+                            maps:is_key(("s104:" ++ Vn), PtrM) orelse
+                            maps:is_key(("s104:" ++ Rv), PtrM)))) of
                     true -> Ck = ("vl:" ++ Rv),
                     Hit = maps:get(Ck, AddM0, nil),
                     case (Hit =:= nil orelse Hit =:= []) of
@@ -3406,22 +3421,36 @@ xa_air_opt_dp_fast_sub(One, Op, Dty, Args, Facts, Attrs, Valtbl, PtrM, AddM0) ->
                     false -> nil
                 end
             end;
-            false -> case ((Op =:= "l.val.bits") andalso
+            false -> case ((Op =:= "l.shl") andalso
                 (is_list(Args) andalso Args =/= []) andalso
-                (xa_air_v_op_tag(al_car(Args)) =:= var)) of
-                true -> Vn_1 = xa_air_v_op_arg1(al_car(Args)),
-                Fs_1 = xa_air_v_val_facts(Vn_1, Valtbl),
-                case (not al_truthy(xa_air_v_has_fact_p(Fs_1, "fix"))) of
-                    true -> nil;
-                    false ->
-                        K_1 = ("vb:" ++ Vn_1),
-                        Hit_1 = maps:get(K_1, AddM0, nil),
-                        case (Hit_1 =:= nil orelse Hit_1 =:= []) of
-                            true -> al_cons(rec, K_1);
-                            false -> al_cons(hit, Hit_1)
-                        end
+                al_pairp(al_cdr(Args)) andalso
+                (xa_air_v_op_tag(al_car(Args)) =:= var) andalso
+                (al_nth(1, Args) =:= ['imm-i', 3]) andalso
+                (al_len(PtrM) > 0) andalso
+                maps:is_key(("lv:" ++ xa_air_v_op_arg1(al_car(Args))), PtrM)) of
+                true -> K_1 = ("s3:" ++ xa_air_v_op_arg1(al_car(Args))),
+                Hit_1 = maps:get(K_1, AddM0, nil),
+                case (Hit_1 =:= nil orelse Hit_1 =:= []) of
+                    true -> al_cons(rec, K_1);
+                    false -> al_cons(hit, Hit_1)
                 end;
-                false -> xa_air_opt_r2_dp_bw_mul_sub(Op, Args, Valtbl, AddM0)
+                false -> case ((Op =:= "l.val.bits") andalso
+                    (is_list(Args) andalso Args =/= []) andalso
+                    (xa_air_v_op_tag(al_car(Args)) =:= var)) of
+                    true -> Vn_1 = xa_air_v_op_arg1(al_car(Args)),
+                    Fs_1 = xa_air_v_val_facts(Vn_1, Valtbl),
+                    case (not al_truthy(xa_air_v_has_fact_p(Fs_1, "fix"))) of
+                        true -> nil;
+                        false ->
+                            K_2 = ("vb:" ++ Vn_1),
+                            Hit_2 = maps:get(K_2, AddM0, nil),
+                            case (Hit_2 =:= nil orelse Hit_2 =:= []) of
+                                true -> al_cons(rec, K_2);
+                                false -> al_cons(hit, Hit_2)
+                            end
+                    end;
+                    false -> xa_air_opt_r2_dp_bw_mul_sub(Op, Args, Valtbl, AddM0)
+                end
             end
         end
     end.
@@ -4322,21 +4351,18 @@ xa_air_ipa_lr_make_rt_p(Rtn) ->
         (Rtn =:= "rt_b_f32_vec_make") orelse
         (Rtn =:= "rt_b_u8_vec_make")).
 
-%% True when `rtn` is a runtime vector element setter preserving arg0's exact length.
+%% True when `rtn` is a runtime vector element setter/mutator preserving arg0's exact length.
 % local
 xa_air_ipa_lr_set_rt_p(Rtn) ->
-    ((Rtn =:= "rt_b_vec_set") orelse
-        (Rtn =:= "rt_fbip_vec_set") orelse
-        (Rtn =:= "rt_b_i64_vec_set") orelse
-        (Rtn =:= "rt_fbip_i64_vec_set") orelse
-        (Rtn =:= "rt_b_i32_vec_set") orelse
-        (Rtn =:= "rt_fbip_i32_vec_set") orelse
-        (Rtn =:= "rt_b_f64_vec_set") orelse
-        (Rtn =:= "rt_fbip_f64_vec_set") orelse
-        (Rtn =:= "rt_b_f32_vec_set") orelse
-        (Rtn =:= "rt_fbip_f32_vec_set") orelse
-        (Rtn =:= "rt_b_u8_vec_set") orelse
-        (Rtn =:= "rt_fbip_u8_vec_set")).
+    case (Rtn =:= "rt_b_vec_set") of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case (Rtn =:= "rt_fbip_vec_set") of
+                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                _ ->
+                    xa_air_opt_dp_len_pres_rt_p(Rtn)
+            end
+    end.
 
 %% Meet two exact-length lattice values (`'top`, `(len . K)`, `'bot`).
 % local
