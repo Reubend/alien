@@ -1254,13 +1254,16 @@
 (def xa-air-v-op-tag (op)
   (if (pairp op) (car op) nil))
 
-;; Reads the first payload field, returning nil on a short or malformed operand.
+;; Reads the first payload field, returning nil on a short or malformed operand (inline cadr, zero `rt_b_nth` call).
 (def xa-air-v-op-arg1 (op)
-  (nth 1 op))
+  (if (pairp op) (let ((d (cdr op))) (if (pairp d) (car d) nil)) nil))
 
-;; Reads the second payload field, returning nil on a short or malformed operand.
+;; Reads the second payload field, returning nil on a short or malformed operand (inline caddr, zero `rt_b_nth` call).
 (def xa-air-v-op-arg2 (op)
-  (nth 2 op))
+  (if (pairp op)
+    (let ((d (cdr op)))
+      (if (pairp d) (let ((d2 (cdr d))) (if (pairp d2) (car d2) nil)) nil))
+    nil))
 
 ;; Linearly tests whether a value is equal to any element of a list.
 (def (xa-air-v-in-list-p a) ((x a) (xs (list a))) -> bool

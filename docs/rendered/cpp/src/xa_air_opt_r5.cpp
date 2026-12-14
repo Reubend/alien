@@ -3006,7 +3006,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         const auto sar3_m = xa_air_r5ua_collect_sar3(blks, int64_t{0}, nb, al_nth(int64_t{0}, sc1), AlMap{});
         const auto ult_d = xa_air_r5ua_collect_ult_d(blks, int64_t{0}, nb, sar3_m, pos_lim, AlMap{});
         const auto gr = xa_air_r5ua_fold_ge0_blks(blks, int64_t{0}, nb, idom, pc, it, ult_d, nullptr, nullptr);
-        const auto f_mid = al_if(al_truthy(al_tail(gr)), [&]() { return xa_air_opt_l_fn_core(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, al_head(gr)))); }, [&]() { return fn; });
+        const auto f_mid = al_if(al_truthy(al_tail(gr)), [&]() { return xa_air_opt_l_fn_fast_cfg(xa_air_opt_rebuild_fn(fn, al_head(gr))); }, [&]() { return fn; });
         const auto blks1 = al_if(al_truthy(al_tail(gr)), [&]() { return xa_air_fn_blocks(f_mid); }, [&]() { return blks; });
         const auto nb1 = al_len(blks1);
         const auto bi1 = al_if(al_truthy(al_tail(gr)), [&]() { return xa_air_fn_blkidx(f_mid); }, [&]() { return bi; });
@@ -3036,7 +3036,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
             const auto dr = xa_air_r8ua_dist_pass(rpo1, blks1, nb1, idom1, vt1, al_nth(int64_t{1}, sc3));
             if (al_truthy(al_tail(dr))) {
               return xa_air_r5ua_round(
-                xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, al_head(dr)))),
+                xa_air_opt_l_fn_fast_cfg(xa_air_opt_rebuild_fn(f_mid, al_head(dr))),
                 al_fx_sub(rem, int64_t{1})
               );
             } else {
@@ -3087,7 +3087,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                     return xa_air_r2_apply_edits(b1b, int64_t{0}, nb1, al_put(AlMap{}, int64_t{0}, ne0), nullptr);
                   }
                 }();
-                const auto f_next = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, b2)));
+                const auto f_next = xa_air_opt_l_fn_fast_cfg(xa_air_opt_rebuild_fn(f_mid, b2));
                 return xa_air_r5ua_round(f_next, al_fx_sub(rem, int64_t{1}));
               }
             }
@@ -3102,7 +3102,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (!al_truthy(xa_air_opt_loop_enabled_p(fn))) {
     return fn;
   } else {
-    return xa_air_r5ua_round(fn, int64_t{4});
+    const auto f1 = xa_air_r5ua_round(fn, int64_t{4});
+    if (al_eq(f1, fn)) {
+      return fn;
+    } else {
+      return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1));
+    }
   }
 }
 
@@ -8497,7 +8502,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           if (al_truthy(xa_air_ptw_cold_wrap_p(sf))) {
             return sf;
           } else {
-            return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_post_ro(xa_air_r2j_loop(xa_air_opt_l_fn_core(sf), int64_t{16}), nullptr));
+            return xa_air_opt_l_cfg_dce(
+              xa_air_opt_l_fn_post_ro(
+                xa_air_r2j_loop(xa_air_opt_l_fn_core_light(sf), int64_t{16}),
+                nullptr
+              )
+            );
           }
         } else {
           return fn;

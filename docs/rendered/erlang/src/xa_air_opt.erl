@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 204 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 207 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_fx_wrap/1, xa_air_opt_pow2_exp_loop/3, xa_air_opt_pow2_exp/1, xa_air_opt_pow2_val/2, xa_air_opt_u64_lt/2, xa_air_opt_list_has_eq_p/2, xa_air_opt_facts_add/2, xa_air_opt_facts_merge/2, xa_air_opt_attrs_del_loop/3, xa_air_opt_attrs_set/3, xa_air_opt_attrs_del/2, xa_air_opt_fmap_empty/0, xa_air_opt_fmap_get/2, xa_air_opt_fmap_put/3, xa_air_opt_fmap_put_once/3, xa_air_opt_fmap_add/3, xa_air_opt_fmap_add_list/3, xa_air_opt_facts_inter_loop/3, xa_air_opt_lca_walk/7, xa_air_opt_fmap_inter_delta/6, xa_air_opt_join_limit/0, xa_air_opt_fmap_inter/2, xa_air_opt_pmap_empty/0, xa_air_opt_pmap_get/2, xa_air_opt_pmap_has_p/2, xa_air_opt_pmap_put/3, xa_air_opt_pmap_add/3, xa_air_opt_pmap_inter_delta/6, xa_air_opt_pmap_inter/2, xa_air_opt_subst_resolve/3, xa_air_opt_subst_blkref/2, xa_air_opt_subst_op/2, xa_air_opt_subst_ops/3, xa_air_opt_subst_facts_need_p/2, xa_air_opt_subst_facts/3, xa_air_opt_subst_inst/2, xa_air_opt_subst_insts_loop/5, xa_air_opt_subst_term/2, xa_air_opt_subst_insts_if_changed/4, xa_air_opt_subst_params_need_p/2, xa_air_opt_subst_params/2, xa_air_opt_subst_params_loop/3, xa_air_opt_apply_subst_blks/5, xa_air_copy_to_umap/3, xa_air_opt_rebuild_blks_loop/8, xa_air_opt_rebuild_fn/2, xa_air_opt_rebuild_vt_loop/6, xa_air_opt_rebuild_fn_bi/3, xa_air_opt_int_in_list_p/2, xa_air_opt_ints_to_map/2, xa_air_opt_blk_succs_args/5, xa_air_opt_blk_succs_insts/7, xa_air_opt_rpo_has_hcase_p/2, xa_air_opt_fset_rt_p/1, xa_air_opt_edge_fed_params/4, xa_air_opt_has_handler_p/3, xa_air_opt_blk_succs_2/4, xa_air_opt_blk_succs_opt/3, xa_air_opt_blk_succs_gen/3, xa_air_opt_blk_succs/2, xa_air_opt_build_rpo_num/3, xa_air_opt_rpo_rank/2, xa_air_opt_rn_get/2, xa_air_opt_rn_has/2, xa_air_opt_rn_count/1, xa_air_opt_rn_map/2, xa_air_opt_succs_at/5, xa_air_opt_dense_cap/0, xa_air_opt_rpo_dense/4, xa_air_opt_blks_rpo_opt/3, xa_air_opt_blks_rpo/2, xa_air_opt_blks_cfg_rpo/2, xa_air_opt_pri_loop/6, xa_air_opt_blks_pri/2, xa_air_opt_remap_rpo/3, xa_air_opt_idm_table/4, xa_air_opt_idm_init/1, xa_air_opt_prune_renum_loop/8, xa_air_opt_prune_unreachable_with_rpo/3, xa_air_opt_prune_unreachable_core/2, xa_air_opt_prune_unreachable/1, xa_air_opt_inst_eff_with_info/2, xa_air_opt_inst_eff_mask/1, xa_air_opt_protected_op_p/1, xa_air_opt_dce_pure_fast_p/1, xa_air_opt_dce_droppable_p/2, xa_air_opt_all_dsts_unused_p/2, xa_air_opt_count_uses_ops/2, xa_air_opt_count_uses_insts/4, xa_air_opt_count_uses_blks/4, xa_air_opt_dec_uses_ops/2, xa_air_opt_dce_filter_rev/5, xa_air_opt_dce_copy_suffix/4, xa_air_opt_dce_rev_rpo_blks/5, xa_air_opt_h_kind_to_fact/1, xa_air_opt_h_fact_tag/1, xa_air_opt_h_facts_known_tag/1, xa_air_opt_h_kind_norm/1, xa_air_opt_h_vec_subkind_p/1, xa_air_opt_h_kind_tag/1, xa_air_opt_h_known_kind_p/1, xa_air_opt_h_kind_satisfy_p/2, xa_air_opt_h_fact_satisfy_p/2, xa_air_opt_h_facts_satisfy_p/2, xa_air_opt_h_kind_disjoint_p/2, xa_air_opt_h_fact_disjoint_p/2, xa_air_opt_dp_vec_subtag_p/1, xa_air_opt_dp_keep_vl/1, xa_air_opt_l_dp_srng_unshl3_var/3, xa_air_opt_l_dp_srng_edge_shl/5, xa_air_opt_dp_len_pres_rt_p/1, xa_air_opt_dp_ref_get/2, xa_air_opt_dp_pred_eargs/3, xa_air_opt_dp_join_param_root/6, xa_air_opt_dp_join_refs/8, xa_air_pwf_fuse_chains/8, xa_air_opt_loop_st_nop_insts/5, xa_air_opt_loop_st_count/5, xa_air_opt_loop_st_blk_count/3, xa_air_opt_loop_st_n/3, xa_air_opt_licm_cstr_ctx/5, xa_air_opt_licm_cstr_loadx_ok_p/2, xa_air_opt_sb_batch_fn/1, xa_air_pwf_ro_rt_ok_p/1, xa_air_pwf_ro_scan_insts/4, xa_air_pwf_ro_scan_blks/4, xa_air_pwf_ro_cands/2, xa_air_pwf_ro_cs_in_p/2, xa_air_pwf_ro_prune/3, xa_air_pwf_ro_fns_gfp/1, xa_air_pwf_ro_gfp_loop/2, xa_air_ptw_mark_cargs/4, xa_air_ptw_mark_vp/3, xa_air_ptw_caller_used/4, xa_air_ptw_filter_vps/3, xa_air_ptw_infer_caller_pl/6, xa_air_opt_dp_bind_rel/8]).
 -export_type([xa_air_opt_int_list/0, xa_air_opt_str_list/0, xa_air_opt_use_map/0, xa_air_opt_str_set/0, xa_air_opt_int_set/0, xa_air_opt_str_map/0]).
@@ -1861,7 +1861,7 @@ xa_air_opt_blks_cfg_rpo(Blocks, Blkidx) ->
     Idom = xa_air_v_compute_idom_loop(Rpo, PredsM, al_put(#{}, 0, 0), RpoNum),
     [Cfg, Rpo, RpoNum, Idom].
 
-%% Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, skipping catch scans without handlers.
+%% Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, fast-pathing `jump`/`br` without handlers.
 % !unique: PredsM: !map
 % -spec xa_air_opt_pri_loop(any(), integer(), any(), any(), any(), map()) -> any().
 xa_air_opt_pri_loop(Blocks, B, Blkidx, HasHnd, SuccAcc, PredsM) ->
@@ -1870,21 +1870,29 @@ xa_air_opt_pri_loop(Blocks, B, Blkidx, HasHnd, SuccAcc, PredsM) ->
         false ->
             Blk = al_at(Blocks, B),
             Term = xa_air_blk_term(Blk),
-            Tedges = case (Term =:= nil orelse Term =:= []) of
-                true -> nil;
-                false -> xa_air_v_term_edges_loop(xa_air_term_args(Term), Blkidx, nil)
+            S2 = case (al_truthy(HasHnd) orelse (Term =:= nil orelse Term =:= [])) of
+                true -> slow;
+                false -> xa_air_opt_blk_succs_2(xa_air_term_args(Term), Blkidx, nil, nil)
             end,
-            Alledges = case al_truthy(HasHnd) of
-                true ->
-                    Insts = xa_air_blk_insts(Blk),
-                    Cres = xa_air_v_catch_edges_insts(Insts, 0, xa_air_v_ninsts(Insts), Blkidx, nil, nil),
-                    case (Cres =:= nil orelse Cres =:= []) of
-                        true -> Tedges;
-                        false -> xa_append_fast(Tedges, al_car(Cres))
-                    end;
-                false -> Tedges
+            Succs = case (not (S2 =:= slow)) of
+                true -> S2;
+                false ->
+                    Tedges = case (Term =:= nil orelse Term =:= []) of
+                        true -> nil;
+                        false -> xa_air_v_term_edges_loop(xa_air_term_args(Term), Blkidx, nil)
+                    end,
+                    Alledges = case al_truthy(HasHnd) of
+                        true ->
+                            Insts = xa_air_blk_insts(Blk),
+                            Cres = xa_air_v_catch_edges_insts(Insts, 0, xa_air_v_ninsts(Insts), Blkidx, nil, nil),
+                            case (Cres =:= nil orelse Cres =:= []) of
+                                true -> Tedges;
+                                false -> xa_append_fast(Tedges, al_car(Cres))
+                            end;
+                        false -> Tedges
+                    end,
+                    xa_air_v_edges_to_succs(Alledges, nil)
             end,
-            Succs = xa_air_v_edges_to_succs(Alledges, nil),
             xa_air_opt_pri_loop(
                 Blocks,
                 al_wrap((B - 1)),
@@ -1895,8 +1903,83 @@ xa_air_opt_pri_loop(Blocks, B, Blkidx, HasHnd, SuccAcc, PredsM) ->
             )
     end.
 
+%% O(1) dense `!vec` predecessor accumulator for `xa-air-opt-pri-loop-v` (zero per-edge HAMT hashing).
+% local
+% !unique: Pv: !vec, -> !vec
+% -spec xa_air_opt_add_preds_v(integer(), any(), list()) -> list().
+xa_air_opt_add_preds_v(B, Succs, Pv) ->
+    case (Succs =:= nil orelse Succs =:= []) of
+        true -> Pv;
+        false ->
+            S = al_car(Succs),
+            xa_air_opt_add_preds_v(B, al_cdr(Succs), vec_set(Pv, S, al_cons(B, al_at(Pv, S))))
+    end.
+
+%% Materialize non-empty entries of dense predecessor vector `pv` into a `!map` once (1 `put` per block).
+% local
+% !unique: M: !map, -> !map
+% -spec xa_air_opt_pv_to_map(list(), integer(), integer(), map()) -> map().
+xa_air_opt_pv_to_map(Pv, B, Nb, M) ->
+    case (B >= Nb) of
+        true -> M;
+        false ->
+            Ps = al_at(Pv, B),
+            xa_air_opt_pv_to_map(
+                Pv,
+                al_wrap((B + 1)),
+                Nb,
+                case (Ps =:= nil orelse Ps =:= []) of
+                    true -> M;
+                    false -> al_put(M, B, Ps)
+                end
+            )
+    end.
+
+%% Dense `!vec` successor + predecessor builder for `xa-air-opt-blks-pri` (zero per-edge HAMT hashing).
+% local
+% !unique: Pv: !vec
+% -spec xa_air_opt_pri_loop_v(any(), integer(), any(), any(), any(), list()) -> any().
+xa_air_opt_pri_loop_v(Blocks, B, Blkidx, HasHnd, SuccAcc, Pv) ->
+    case (B < 0) of
+        true -> al_cons(xa_air_list_to_vec(SuccAcc), Pv);
+        false ->
+            Blk = al_at(Blocks, B),
+            Term = xa_air_blk_term(Blk),
+            S2 = case (al_truthy(HasHnd) orelse (Term =:= nil orelse Term =:= [])) of
+                true -> slow;
+                false -> xa_air_opt_blk_succs_2(xa_air_term_args(Term), Blkidx, nil, nil)
+            end,
+            Succs = case (not (S2 =:= slow)) of
+                true -> S2;
+                false ->
+                    Tedges = case (Term =:= nil orelse Term =:= []) of
+                        true -> nil;
+                        false -> xa_air_v_term_edges_loop(xa_air_term_args(Term), Blkidx, nil)
+                    end,
+                    Alledges = case al_truthy(HasHnd) of
+                        true ->
+                            Insts = xa_air_blk_insts(Blk),
+                            Cres = xa_air_v_catch_edges_insts(Insts, 0, xa_air_v_ninsts(Insts), Blkidx, nil, nil),
+                            case (Cres =:= nil orelse Cres =:= []) of
+                                true -> Tedges;
+                                false -> xa_append_fast(Tedges, al_car(Cres))
+                            end;
+                        false -> Tedges
+                    end,
+                    xa_air_v_edges_to_succs(Alledges, nil)
+            end,
+            xa_air_opt_pri_loop_v(
+                Blocks,
+                al_wrap((B - 1)),
+                Blkidx,
+                HasHnd,
+                al_cons(Succs, SuccAcc),
+                xa_air_opt_add_preds_v(B, Succs, Pv)
+            )
+    end.
+
 %% `(preds-m rpo idom)` of xa-air-opt-blks-cfg-rpo (its `(nth 2 (nth 0 r))`, `(nth 1 r)` and `(nth 3 r)`), without the
-%% edge, incoming-edge and handler-target tables, and with a dense RPO walk up to the dense cap.
+%% edge, incoming-edge and handler-target tables, and with dense `!vec` predecessor/idom tables up to the dense cap.
 xa_air_opt_blks_pri(Blocks, Blkidx) ->
     Nb = al_len(Blocks),
     case (Nb > xa_air_opt_dense_cap()) of
@@ -1905,10 +1988,11 @@ xa_air_opt_blks_pri(Blocks, Blkidx) ->
             [al_nth(2, al_nth(0, Cr)), al_nth(1, Cr), al_nth(3, Cr)];
         false ->
             HasHnd = xa_air_opt_has_handler_p(Blocks, 0, Nb),
-            Sp = xa_air_opt_pri_loop(Blocks, al_wrap((Nb - 1)), Blkidx, HasHnd, nil, #{}),
-            PredsM = al_cdr(Sp),
+            Sp = xa_air_opt_pri_loop_v(Blocks, al_wrap((Nb - 1)), Blkidx, HasHnd, nil, xa_air_mk_vec_fill(Nb, nil)),
+            Pv = al_cdr(Sp),
             Rpo = xa_air_opt_rpo_dense(Blocks, Blkidx, HasHnd, al_car(Sp)),
-            Idom = xa_air_opt_idom_dense(Rpo, PredsM, Nb, xa_air_opt_rpo_rank(Rpo, Nb)),
+            Idom = xa_air_opt_idom_dense_pv(Rpo, Pv, Nb, xa_air_opt_rpo_rank(Rpo, Nb)),
+            PredsM = xa_air_opt_pv_to_map(Pv, 0, Nb, #{}),
             [PredsM, Rpo, Idom]
     end.
 

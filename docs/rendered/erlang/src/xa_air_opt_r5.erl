@@ -2177,7 +2177,7 @@ xa_air_r5ua_round(Fn, Rem) ->
                             UltD = xa_air_r5ua_collect_ult_d(Blks, 0, Nb, Sar3M, PosLim, #{}),
                             Gr = xa_air_r5ua_fold_ge0_blks(Blks, 0, Nb, Idom, Pc, It, UltD, nil, nil),
                             FMid = case al_truthy(al_cdr(Gr)) of
-                                true -> xa_air_opt_l_fn_core(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(Fn, al_car(Gr))));
+                                true -> xa_air_opt_l_fn_fast_cfg(xa_air_opt_rebuild_fn(Fn, al_car(Gr)));
                                 false -> Fn
                             end,
                             Blks1 = case al_truthy(al_cdr(Gr)) of
@@ -2220,7 +2220,7 @@ xa_air_r5ua_round(Fn, Rem) ->
                                             case al_truthy(al_cdr(Dr)) of
                                                 true ->
                                                     xa_air_r5ua_round(
-                                                        xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(FMid, al_car(Dr)))),
+                                                        xa_air_opt_l_fn_fast_cfg(xa_air_opt_rebuild_fn(FMid, al_car(Dr))),
                                                         al_wrap((Rem - 1))
                                                     );
                                                 false ->
@@ -2258,7 +2258,7 @@ xa_air_r5ua_round(Fn, Rem) ->
                                                                     ),
                                                                     xa_air_r2_apply_edits(B1b, 0, Nb1, al_put(#{}, 0, Ne0), nil)
                                                             end,
-                                                            FNext = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(FMid, B2))),
+                                                            FNext = xa_air_opt_l_fn_fast_cfg(xa_air_opt_rebuild_fn(FMid, B2)),
                                                             xa_air_r5ua_round(FNext, al_wrap((Rem - 1)))
                                                     end
                                             end
@@ -2271,7 +2271,12 @@ xa_air_r5ua_round(Fn, Rem) ->
 xa_air_opt_r5_untag_affine_fn(Fn) ->
     case (not al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
         true -> Fn;
-        false -> xa_air_r5ua_round(Fn, 4)
+        false ->
+            F1 = xa_air_r5ua_round(Fn, 4),
+            case (F1 =:= Fn) of
+                true -> Fn;
+                false -> xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(F1))
+            end
     end.
 
 % local
@@ -6579,7 +6584,7 @@ xa_air_r6m_prop_len_fn(Fn, LpM) ->
                                     Sf = xa_air_r6m_sync_fn(Fn0, al_car(R)),
                                     case al_truthy(xa_air_ptw_cold_wrap_p(Sf)) of
                                         true -> Sf;
-                                        false -> xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_post_ro(xa_air_r2j_loop(xa_air_opt_l_fn_core(Sf), 16), nil))
+                                        false -> xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_post_ro(xa_air_r2j_loop(xa_air_opt_l_fn_core_light(Sf), 16), nil))
                                     end;
                                 false -> Fn
                             end

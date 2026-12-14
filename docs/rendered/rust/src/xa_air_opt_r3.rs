@@ -5965,8 +5965,9 @@ fn xa_air_r3wg_b0_ult(iv: Vec<Val>, i: i64, n: i64, b0: i64, dpos_m: Val, idom: 
 }
 
 /// Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`).
+/// Checks `(fx> cnt best-cnt)` before `r3wg-dset`/`r2u-no-esc`/precomputed `frefs` (unordered `map-fold`, zero repeated scans).
 // local
-fn xa_air_r3wg_pick(rpo: Val, fn_: Val, blocks: Val, idom: Val, dch_m: Val, inst_tgts: Val, dpos_m: Val, def_m: Val, len_m: Val, best: Val) -> Val {
+fn xa_air_r3wg_pick(rpo: Val, blocks: Val, idom: Val, dch_m: Val, inst_tgts: Val, dpos_m: Val, def_m: Val, len_m: Val, frefs: Val, best: Val) -> Val {
     if rpo.is_none() {
         best
     } else {
@@ -5980,12 +5981,12 @@ fn xa_air_r3wg_pick(rpo: Val, fn_: Val, blocks: Val, idom: Val, dch_m: Val, inst
             al_truthy(&(xa_air_v_has_attr_p(at, "cold"))) ||
             al_truthy(&(xa_air_v_has_attr_p(at, "r3wg-done"))) ||
             inst_tgts.contains_key(xa_air_blk_name(blk).to_string())) {
-            xa_air_r3wg_pick(tail(rpo), fn_, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, best)
+            xa_air_r3wg_pick(tail(rpo), blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, frefs, best)
         } else {
             let iv = xa_air_blk_insts(blk);
             let u = xa_air_r3wg_b0_ult(iv, 0, iv.len(), b0, dpos_m, idom, nb, def_m, len_m);
             if u.is_none() {
-                xa_air_r3wg_pick(tail(rpo), fn_, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, best)
+                xa_air_r3wg_pick(tail(rpo), blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, frefs, best)
             } else {
                 let sp = nth(0, u);
                 let base = nth(1, u);
@@ -6004,26 +6005,33 @@ fn xa_air_r3wg_pick(rpo: Val, fn_: Val, blocks: Val, idom: Val, dch_m: Val, inst
                 let lim_ok = ((!(al_eq(xa_air_v_op_tag(lim), sym("imm-i")))) || (xa_air_v_op_arg1(lim) > span));
                 let dn = (if dsr.is_none() { 0 } else { nth(2, dsr) });
                 let min_cnt = (if (dn > 400) { 8 } else { (if (dn > 120) { 4 } else { 3 }) });
-                let db = if (al_truthy(&(lim_ok)) && (cnt >= min_cnt) && (span <= 32)) {
+                let beats = (best.is_none() || (cnt > nth(8, best)));
+                let db = if (al_truthy(&(beats)) && al_truthy(&(lim_ok)) && (cnt >= min_cnt) && (span <= 32)) {
                     xa_air_r3wg_dset(nth(1, dsr), b0, sp, blocks, HashMap::new(), HashMap::new())
                 } else {
                     None
                 };
                 let ok = if (!db.is_none()) {
                     if al_truthy(&(xa_air_r2u_no_esc(blocks, 0, nb, nth(0, dsr), head(db)))) {
-                        xa_air_r2u_facts_clean_p(fn_, blocks, head(db))
+                        al_map_fold((|k_ok, k, _v| {
+                            if (al_truthy(&(k_ok)) && frefs.contains_key(k)) {
+                                None
+                            } else {
+                                k_ok
+                            }
+                        }), true, head(db))
                     } else {
                         None
                     }
                 } else {
                     None
                 };
-                let nbest = if (al_truthy(&(ok)) && (best.is_none() || (cnt > nth(8, best)))) {
+                let nbest = if al_truthy(&(ok)) {
                     vec![b0, sp, base, lim, lk, kmin, kmax, nth(0, dsr), cnt, head(db), tail(db)]
                 } else {
                     best
                 };
-                xa_air_r3wg_pick(tail(rpo), fn_, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, nbest)
+                xa_air_r3wg_pick(tail(rpo), blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, frefs, nbest)
             }
         }
     }
@@ -6164,7 +6172,14 @@ fn xa_air_r3wg_once(fn_: Val) -> Val {
             let sc = xa_air_r1_scan_blks(blocks, 0, nb, HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new());
             let len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, HashMap::new());
             let dch_m = xa_air_r5_dom_children(al_wrap((nb - 1)), idom, HashMap::new());
-            let hit = xa_air_r3wg_pick(rpo, fn_, blocks, idom, dch_m, it, nth(1, sc), nth(0, sc), len_m, None);
+            let frefs = xa_air_uiv_fact_refs(
+                fn_,
+                blocks,
+                0,
+                nb,
+                xa_air_dbp_mark_pfacts(xa_air_fn_params(fn_), HashMap::new())
+            );
+            let hit = xa_air_r3wg_pick(rpo, blocks, idom, dch_m, it, nth(1, sc), nth(0, sc), len_m, frefs, None);
             if hit.is_none() {
                 fn_
             } else {
@@ -6301,7 +6316,7 @@ fn xa_air_r3wg_once(fn_: Val) -> Val {
                 let fblks = xa_air_r3wg_clone_blks(map_keys(dset), b0, sp, blocks, vren, bset_n, sfx, base, lk, kmin, kmax, nth(0, sc), len_m, None);
                 let blks1 = xa_air_r3wg_mark_cold(blocks, 0, nb, b0, hb, l_is, dset, nb0, None);
                 let blks2 = xa_air_opt_l_append_blks(blks1, 0, nb, cons(sblk, fblks), None);
-                xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn_, blks2))
+                xa_air_opt_l_fn_core_light(xa_air_opt_rebuild_fn(fn_, blks2))
             }
         }
     }
@@ -6322,7 +6337,12 @@ fn xa_air_r3wg_rounds(fn_: Val, rem: i64) -> Val {
 }
 
 pub fn xa_air_opt_r3_win_guard_fn(fn_: Val) -> Val {
-    xa_air_r3wg_rounds(fn_, 8)
+    let f1 = xa_air_r3wg_rounds(fn_, 8);
+    if al_eq(f1, fn_) {
+        fn_
+    } else {
+        xa_air_opt_l_fn_core(f1)
+    }
 }
 
 /// Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.
@@ -6627,35 +6647,38 @@ fn xa_air_r3us_inst_sw(ins: Val, b: i64, sw_m: Val, dom_w: Val, idom: Val, nb: i
 
 /// Propagate signed bit-widths across all block params and instructions.
 // local
-fn xa_air_r3us_sw_pass(blocks: Vec<Val>, b: i64, nb: i64, sw_m: Val, dom_w: Val, idom: Val, def_m: Val, len_m: Val, vt: Val) -> Val {
+fn xa_air_r3us_sw_pass(blocks: Vec<Val>, b: i64, nb: i64, sw_m: Val, dom_w: Val, idom: Val, def_m: Val, len_m: Val, vt: Val, inc_m: Val) -> Val {
     if (b >= nb) {
         sw_m
     } else {
         let blk = al_vec_ref(blocks, b);
         let iv = xa_air_blk_insts(blk);
+        let bn0 = xa_air_blk_name(blk);
+        let es0 = inc_m.get(bn0);
+        let es = (if es0.is_none() { inc_m.get(bn0.to_string()) } else { es0 });
         let s1 = if (b == 0) {
             sw_m
         } else {
-            xa_air_r3us_sw_ps(xa_air_blk_params(blk), 0, xa_air_blk_name(blk).to_string(), blocks, nb, sw_m, dom_w, idom)
+            xa_air_r3us_sw_ps(xa_air_blk_params(blk), 0, es, nb, sw_m, dom_w, idom)
         };
-        xa_air_r3us_sw_pass(blocks, al_wrap((b + 1)), nb, xa_air_r3us_sw_is(iv, 0, iv.len(), b, s1, dom_w, idom, nb, def_m, len_m, vt), dom_w, idom, def_m, len_m, vt)
+        xa_air_r3us_sw_pass(blocks, al_wrap((b + 1)), nb, xa_air_r3us_sw_is(iv, 0, iv.len(), b, s1, dom_w, idom, nb, def_m, len_m, vt), dom_w, idom, def_m, len_m, vt, inc_m)
     }
 }
 
-/// Update `sw-m` for `i64` block params of `bname`.
+/// Update `sw-m` for `i64` block params using precomputed O(deg_in) `inc-es` (`xa-air-sroa-inc-src`).
 // local
-fn xa_air_r3us_sw_ps(ps: Val, j: i64, bname: Val, blocks: Vec<Val>, nb: i64, sw_m: Val, dom_w: Val, idom: Val) -> Val {
+fn xa_air_r3us_sw_ps(ps: Val, j: i64, inc_es: Val, nb: i64, sw_m: Val, dom_w: Val, idom: Val) -> Val {
     if ps.is_none() {
         sw_m
     } else {
         let p = head(ps);
         let pn = xa_air_v_param_name(p);
         let w = if (xa_air_v_param_type(p).to_string() == "i64") {
-            xa_air_r3us_eds_maxw(xa_air_uiv2_edges(blocks, 0, nb, bname, j, None), pn, sw_m, dom_w, idom, nb, 1, None)
+            xa_air_r3us_eds_maxw(xa_air_sroa_inc_pos(inc_es, j, None), pn, sw_m, dom_w, idom, nb, 1, None)
         } else {
             64
         };
-        xa_air_r3us_sw_ps(tail(ps), al_wrap((j + 1)), bname, blocks, nb, (if (w < 64) { map_put(sw_m, pn, w) } else { sw_m }), dom_w, idom)
+        xa_air_r3us_sw_ps(tail(ps), al_wrap((j + 1)), inc_es, nb, (if (w < 64) { map_put(sw_m, pn, w) } else { sw_m }), dom_w, idom)
     }
 }
 
@@ -7017,11 +7040,12 @@ fn xa_air_r3us_rounds(fn_: Val, rem: i64) -> Val {
         );
         let len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, HashMap::new());
         let shl_0 = xa_air_r3us_shl3(blocks, 0, nb, HashMap::new());
+        let inc_m = xa_air_sroa_inc_src(blocks, 0, nb, HashMap::new());
         let dm0 = xa_air_r3us_domw(blocks, 0, nb, bi, pc, def_m, len_m, HashMap::new());
-        let sw0 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, HashMap::new(), dm0, idom, def_m, len_m, vt), dm0, idom, def_m, len_m, vt);
+        let sw0 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, HashMap::new(), dm0, idom, def_m, len_m, vt, inc_m), dm0, idom, def_m, len_m, vt, inc_m);
         let dm1 = xa_air_r3us_domw_add(map_keys(dm0), dm0, def_m, shl_0, sw0, vt, dm0);
-        let sw1 = xa_air_r3us_sw_pass(blocks, 0, nb, HashMap::new(), dm1, idom, def_m, len_m, vt);
-        let sw3 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, sw1, dm1, idom, def_m, len_m, vt), dm1, idom, def_m, len_m, vt);
+        let sw1 = xa_air_r3us_sw_pass(blocks, 0, nb, HashMap::new(), dm1, idom, def_m, len_m, vt, inc_m);
+        let sw3 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, sw1, dm1, idom, def_m, len_m, vt, inc_m), dm1, idom, def_m, len_m, vt, inc_m);
         let b0 = blocks[0];
         let b0iv = xa_air_blk_insts(b0);
         let b0sr = if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(b0), "loop-header"))) {
@@ -8316,7 +8340,8 @@ fn xa_air_r3ss_rounds(fn_: Val, rem: i64) -> Val {
             let ucnt_m = head(xa_air_r1_ucnt_blks(blocks, 0, nb, HashMap::new(), HashMap::new()));
             let len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, HashMap::new());
             let dm = xa_air_r3us_domw(blocks, 0, nb, bi, pc, def_m, len_m, HashMap::new());
-            let sw2 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, HashMap::new(), dm, idom, def_m, len_m, vt), dm, idom, def_m, len_m, vt);
+            let inc_m = xa_air_sroa_inc_src(blocks, 0, nb, HashMap::new());
+            let sw2 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, HashMap::new(), dm, idom, def_m, len_m, vt, inc_m), dm, idom, def_m, len_m, vt, inc_m);
             let hit = xa_air_r3ss_scan(hdrs, fn_, blocks, nb, preds_m, hm, bi, idom, pc, rn, it, frefs, def_m, ucnt_m, sw2, dm, vt);
             if hit.is_none() {
                 fn_

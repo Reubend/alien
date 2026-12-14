@@ -785,10 +785,10 @@
       (xa-air-sroa-defnames blocks (fx+ b 1) nb
         (xa-air-sroa-defs-insts insts 0 (vec-len insts) (xa-air-sroa-defs-dsts (xa-air-blk-params blk) s))))))
 
-;; Adds the terminator edges of `ops` leaving block `b` to `inc` as `target -> list of (b . args)`.
+;; Adds the terminator edges of `ops` leaving block `b` to `inc` as `(str target) -> list of (b . args)`.
 (def xa-air-sroa-inc-edges (ops b inc)
   (if (null ops) inc (let* ((op (car ops)) (tag (if (pairp op) (car op) nil))) (cond
-        ((eq tag 'blk-ref) (xa-air-sroa-inc-edges (cdr ops) b (put inc (nth 1 op) (cons (cons b (nth 2 op)) (get inc (nth 1 op))))))
+        ((eq tag 'blk-ref) (let ((tnm (str (nth 1 op)))) (xa-air-sroa-inc-edges (cdr ops) b (put inc tnm (cons (cons b (nth 2 op)) (get inc tnm))))))
         ((eq tag 'sw-arm) (xa-air-sroa-inc-edges (cons (nth 2 op) (cdr ops)) b inc))
         (t (xa-air-sroa-inc-edges (cdr ops) b inc))))))
 
@@ -2287,16 +2287,26 @@
                 (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn bv))))))))))
 
 ;; Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
+;; First-byte dispatched invariant-key test for `xa-air-opt-dp-keep-ptr-inv2`.
+(def- xa-air-opt-dp-ptr-inv-key-p (k) -> bool
+  (if (not (stringp k)) nil
+    (let ((n (len k)))
+      (if (fx< n 3) nil
+        (let ((c0 (char-code-at k 0)))
+          (cond
+            ((fx= c0 108) (or (string-eq-at k 0 "lv:") (string-eq-at k 0 "lb:")
+                              (and (fx>= n 4) (or (string-eq-at k 0 "ls3:") (string-eq-at k 0 "lb8:") (string-eq-at k 0 "lbv:")))))
+            ((fx= c0 117) (or (string-eq-at k 0 "ul:") (string-eq-at k 0 "um:")
+                              (and (fx>= n 4) (string-eq-at k 0 "ubv:")) (and (fx>= n 5) (string-eq-at k 0 "ub8v:"))))
+            ((fx= c0 115) (and (fx>= n 5) (or (string-eq-at k 0 "s104:") (string-eq-at k 0 "shl3:"))))
+            ((fx= c0 114) (and (fx>= n 4) (string-eq-at k 0 "ref:")))
+            ((fx= c0 97) (string-eq-at k 0 "ak:"))
+            (t nil)))))))
+
 (def xa-air-opt-dp-keep-ptr-inv2 (ptr-m)
-  (map-fold (lambda (out k v)
-              (if (and (stringp k)
-                       (or (and (fx>= (len k) 5) (or (string-eq-at k 0 "s104:") (string-eq-at k 0 "shl3:") (string-eq-at k 0 "ub8v:")))
-                           (and (fx>= (len k) 4) (or (string-eq-at k 0 "ref:") (string-eq-at k 0 "ls3:") (string-eq-at k 0 "lb8:")
-                                                     (string-eq-at k 0 "lbv:") (string-eq-at k 0 "ubv:")))
-                           (and (fx>= (len k) 3) (or (string-eq-at k 0 "lv:") (string-eq-at k 0 "lb:") (string-eq-at k 0 "ul:")
-                                                     (string-eq-at k 0 "um:") (string-eq-at k 0 "ak:")))))
-                (put out k v) out))
-    (map) ptr-m))
+  (if (map-fold (lambda (ok k _v) (if ok (xa-air-opt-dp-ptr-inv-key-p k) nil)) t ptr-m)
+    ptr-m
+    (map-fold (lambda (out k v) (if (xa-air-opt-dp-ptr-inv-key-p k) (put out k v) out)) (map) ptr-m)))
 
 ;; Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.
 (def xa-air-opt-dp-track-rel (d0 dty op args valtbl ptr-m)

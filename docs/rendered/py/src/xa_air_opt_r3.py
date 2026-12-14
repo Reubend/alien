@@ -43,6 +43,12 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # local
@@ -5337,8 +5343,9 @@ def xa_air_r3wg_b0_ult(iv: list[Any], i: int, n: int, b0: int, dpos_m, idom, nb:
                 return xa_air_r3wg_b0_ult(iv, al_wrap((i + 1)), n, b0, dpos_m, idom, nb, def_m, len_m)
 
 # Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`).
+# Checks `(fx> cnt best-cnt)` before `r3wg-dset`/`r2u-no-esc`/precomputed `frefs` (unordered `map-fold`, zero repeated scans).
 # local
-def xa_air_r3wg_pick(rpo, fn, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, best):
+def xa_air_r3wg_pick(rpo, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, frefs, best):
     if (rpo is None):
         return best
     else:
@@ -5352,12 +5359,12 @@ def xa_air_r3wg_pick(rpo, fn, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len
             al_truthy(xa_air_v_has_attr_p(at, "cold")) or
             al_truthy(xa_air_v_has_attr_p(at, "r3wg-done")) or
             (str(xa_air_blk_name(blk)) in inst_tgts)):
-            return xa_air_r3wg_pick(tail(rpo), fn, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, best)
+            return xa_air_r3wg_pick(tail(rpo), blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, frefs, best)
         else:
             iv = xa_air_blk_insts(blk)
             u = xa_air_r3wg_b0_ult(iv, 0, al_len(iv), b0, dpos_m, idom, nb, def_m, len_m)
             if (u is None):
-                return xa_air_r3wg_pick(tail(rpo), fn, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, best)
+                return xa_air_r3wg_pick(tail(rpo), blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, frefs, best)
             else:
                 sp = nth(0, u)
                 base = nth(1, u)
@@ -5379,14 +5386,15 @@ def xa_air_r3wg_pick(rpo, fn, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len
                 )
                 dn = (0 if (dsr is None) else nth(2, dsr))
                 min_cnt = (8 if (dn > 400) else (4 if (dn > 120) else 3))
+                beats = (al_bool((best is None)) or al_bool((cnt > nth(8, best))))
                 db = (
                     xa_air_r3wg_dset(nth(1, dsr), b0, sp, blocks, {}, {})
-                    if (al_truthy(lim_ok) and (cnt >= min_cnt) and (span <= 32))
+                    if (al_truthy(beats) and al_truthy(lim_ok) and (cnt >= min_cnt) and (span <= 32))
                     else None
                 )
                 ok = (
                     (
-                        xa_air_r2u_facts_clean_p(fn, blocks, head(db))
+                        al_map_fold((lambda k_ok, k, _v: (None if (al_truthy(k_ok) and (k in frefs)) else k_ok)), True, head(db))
                         if al_truthy(xa_air_r2u_no_esc(blocks, 0, nb, nth(0, dsr), head(db)))
                         else None
                     )
@@ -5395,10 +5403,10 @@ def xa_air_r3wg_pick(rpo, fn, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len
                 )
                 nbest = (
                     [b0, sp, base, lim, lk, kmin, kmax, nth(0, dsr), cnt, head(db), tail(db)]
-                    if (al_truthy(ok) and ((best is None) or (cnt > nth(8, best))))
+                    if al_truthy(ok)
                     else best
                 )
-                return xa_air_r3wg_pick(tail(rpo), fn, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, nbest)
+                return xa_air_r3wg_pick(tail(rpo), blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, frefs, nbest)
 
 # Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`!
 # local
@@ -5525,7 +5533,8 @@ def xa_air_r3wg_once(fn):
             sc = xa_air_r1_scan_blks(blocks, 0, nb, {}, {}, {}, {})
             len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, {})
             dch_m = xa_air_r5_dom_children(al_wrap((nb - 1)), idom, {})
-            hit = xa_air_r3wg_pick(rpo, fn, blocks, idom, dch_m, it, nth(1, sc), nth(0, sc), len_m, None)
+            frefs = xa_air_uiv_fact_refs(fn, blocks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {}))
+            hit = xa_air_r3wg_pick(rpo, blocks, idom, dch_m, it, nth(1, sc), nth(0, sc), len_m, frefs, None)
             if (hit is None):
                 return fn
             else:
@@ -5639,7 +5648,7 @@ def xa_air_r3wg_once(fn):
                 fblks = xa_air_r3wg_clone_blks(map_keys(dset), b0, sp, blocks, vren, bset_n, sfx, base, lk, kmin, kmax, nth(0, sc), len_m, None)
                 blks1 = xa_air_r3wg_mark_cold(blocks, 0, nb, b0, hb, l_is, dset, nb0, None)
                 blks2 = xa_air_opt_l_append_blks(blks1, 0, nb, cons(sblk, fblks), None)
-                return xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, blks2))
+                return xa_air_opt_l_fn_core_light(xa_air_opt_rebuild_fn(fn, blks2))
 
 # local
 def xa_air_r3wg_rounds(fn, rem: int):
@@ -5653,7 +5662,11 @@ def xa_air_r3wg_rounds(fn, rem: int):
             return xa_air_r3wg_rounds(f1, al_wrap((rem - 1)))
 
 def xa_air_opt_r3_win_guard_fn(fn):
-    return xa_air_r3wg_rounds(fn, 8)
+    f1 = xa_air_r3wg_rounds(fn, 8)
+    if al_eq(f1, fn):
+        return fn
+    else:
+        return xa_air_opt_l_fn_core(f1)
 
 # Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.
 # Collect `var -> (dom-bid ...)` where dominating `l.ult`/`l.ule` on `len-m` proves `|var| < 2^56`.
@@ -5953,33 +5966,36 @@ def xa_air_r3us_inst_sw(ins, b: int, sw_m, dom_w, idom, nb: int, def_m, len_m, v
 
 # Propagate signed bit-widths across all block params and instructions.
 # local
-def xa_air_r3us_sw_pass(blocks: list[Any], b: int, nb: int, sw_m, dom_w, idom, def_m, len_m, vt):
+def xa_air_r3us_sw_pass(blocks: list[Any], b: int, nb: int, sw_m, dom_w, idom, def_m, len_m, vt, inc_m):
     if (b >= nb):
         return sw_m
     else:
         blk = al_vec_ref(blocks, b)
         iv = xa_air_blk_insts(blk)
+        bn0 = xa_air_blk_name(blk)
+        es0 = inc_m.get(bn0)
+        es = (inc_m.get(str(bn0)) if (es0 is None) else es0)
         s1 = (
             sw_m
             if al_num_eq(b, 0)
-            else xa_air_r3us_sw_ps(xa_air_blk_params(blk), 0, str(xa_air_blk_name(blk)), blocks, nb, sw_m, dom_w, idom)
+            else xa_air_r3us_sw_ps(xa_air_blk_params(blk), 0, es, nb, sw_m, dom_w, idom)
         )
-        return xa_air_r3us_sw_pass(blocks, al_wrap((b + 1)), nb, xa_air_r3us_sw_is(iv, 0, al_len(iv), b, s1, dom_w, idom, nb, def_m, len_m, vt), dom_w, idom, def_m, len_m, vt)
+        return xa_air_r3us_sw_pass(blocks, al_wrap((b + 1)), nb, xa_air_r3us_sw_is(iv, 0, al_len(iv), b, s1, dom_w, idom, nb, def_m, len_m, vt), dom_w, idom, def_m, len_m, vt, inc_m)
 
-# Update `sw-m` for `i64` block params of `bname`.
+# Update `sw-m` for `i64` block params using precomputed O(deg_in) `inc-es` (`xa-air-sroa-inc-src`).
 # local
-def xa_air_r3us_sw_ps(ps, j: int, bname, blocks: list[Any], nb: int, sw_m, dom_w, idom):
+def xa_air_r3us_sw_ps(ps, j: int, inc_es, nb: int, sw_m, dom_w, idom):
     if (ps is None):
         return sw_m
     else:
         p = head(ps)
         pn = xa_air_v_param_name(p)
         w = (
-            xa_air_r3us_eds_maxw(xa_air_uiv2_edges(blocks, 0, nb, bname, j, None), pn, sw_m, dom_w, idom, nb, 1, None)
+            xa_air_r3us_eds_maxw(xa_air_sroa_inc_pos(inc_es, j, None), pn, sw_m, dom_w, idom, nb, 1, None)
             if al_equal(str(xa_air_v_param_type(p)), "i64")
             else 64
         )
-        return xa_air_r3us_sw_ps(tail(ps), al_wrap((j + 1)), bname, blocks, nb, (map_put(sw_m, pn, w) if (w < 64) else sw_m), dom_w, idom)
+        return xa_air_r3us_sw_ps(tail(ps), al_wrap((j + 1)), inc_es, nb, (map_put(sw_m, pn, w) if (w < 64) else sw_m), dom_w, idom)
 
 # Max signed width across non-self incoming edges to `pn`.
 # local
@@ -6307,11 +6323,12 @@ def xa_air_r3us_rounds(fn, rem: int):
         def_m = nth(0, xa_air_r1_scan_blks(blocks, 0, nb, {}, {}, {}, {}))
         len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, {})
         shl_0 = xa_air_r3us_shl3(blocks, 0, nb, {})
+        inc_m = xa_air_sroa_inc_src(blocks, 0, nb, {})
         dm0 = xa_air_r3us_domw(blocks, 0, nb, bi, pc, def_m, len_m, {})
-        sw0 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, {}, dm0, idom, def_m, len_m, vt), dm0, idom, def_m, len_m, vt)
+        sw0 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, {}, dm0, idom, def_m, len_m, vt, inc_m), dm0, idom, def_m, len_m, vt, inc_m)
         dm1 = xa_air_r3us_domw_add(map_keys(dm0), dm0, def_m, shl_0, sw0, vt, dm0)
-        sw1 = xa_air_r3us_sw_pass(blocks, 0, nb, {}, dm1, idom, def_m, len_m, vt)
-        sw3 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, sw1, dm1, idom, def_m, len_m, vt), dm1, idom, def_m, len_m, vt)
+        sw1 = xa_air_r3us_sw_pass(blocks, 0, nb, {}, dm1, idom, def_m, len_m, vt, inc_m)
+        sw3 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, sw1, dm1, idom, def_m, len_m, vt, inc_m), dm1, idom, def_m, len_m, vt, inc_m)
         b0 = blocks[0]
         b0iv = xa_air_blk_insts(b0)
         b0sr = (
@@ -7447,7 +7464,8 @@ def xa_air_r3ss_rounds(fn, rem: int):
             ucnt_m = head(xa_air_r1_ucnt_blks(blocks, 0, nb, {}, {}))
             len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, {})
             dm = xa_air_r3us_domw(blocks, 0, nb, bi, pc, def_m, len_m, {})
-            sw2 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, {}, dm, idom, def_m, len_m, vt), dm, idom, def_m, len_m, vt)
+            inc_m = xa_air_sroa_inc_src(blocks, 0, nb, {})
+            sw2 = xa_air_r3us_sw_pass(blocks, 0, nb, xa_air_r3us_sw_pass(blocks, 0, nb, {}, dm, idom, def_m, len_m, vt, inc_m), dm, idom, def_m, len_m, vt, inc_m)
             hit = xa_air_r3ss_scan(hdrs, fn, blocks, nb, preds_m, hm, bi, idom, pc, rn, it, frefs, def_m, ucnt_m, sw2, dm, vt)
             if (hit is None):
                 return fn

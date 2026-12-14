@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 199 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 202 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_h_facts_disjoint_p/2, xa_air_opt_h_facts_is_nil_p/1, xa_air_opt_h_facts_non_nil_p/1, xa_air_opt_h_note_cond_src/4, xa_air_opt_h_lowtag_test/2, xa_air_opt_h_facts_inst_class/4, xa_air_opt_h_facts_test_spec/4, xa_air_opt_h_facts_test_truth/3, xa_air_opt_h_facts_test_source/5, xa_air_opt_dce_rpo_loop_u/5, xa_air_opt_dce_rpo_loop/4, xa_air_opt_dce_with_rpo/3, xa_air_opt_dce_after_prune/2, xa_air_opt_dce_core/2, xa_air_opt_dce_fn/1, xa_air_opt_l_fmm_pred/1, xa_air_opt_l_fmm_def/3, xa_air_opt_l_fmm_diff/4, xa_air_opt_l_fmm_sel/5, xa_air_opt_l_fmm_put/5, xa_air_opt_l_fmm_path/2, xa_air_opt_l_fmm_at/2, xa_air_opt_l_fmm_set/3, xa_air_opt_l_fmm_arm/3, xa_air_opt_l_fmm_shape/5, xa_air_opt_l_fmm_dest/4, xa_air_opt_l_fmm_flow_args/4, xa_air_opt_l_fmm_flow_refs/5, xa_air_opt_l_fmm_flows/6, xa_air_opt_l_fmm_carried_p/7, xa_air_opt_l_fmm_reach/5, xa_air_opt_l_fmm_def_inst/3, xa_air_opt_l_fmm_base/4, xa_air_opt_l_fmm_imm/1, xa_air_opt_l_fmm_lin/5, xa_air_opt_l_fmm_lin_m/6, xa_air_opt_l_fmm_lin_memo/6, xa_air_opt_l_fmm_lin_name/6, xa_air_opt_l_fmm_lin_bin/7, xa_air_opt_l_fmm_lin_ok/1, xa_air_opt_l_fmm_lin_arith/3, xa_air_opt_l_fmm_lin_sum/3, xa_air_opt_l_fmm_lin_param/6, xa_air_opt_l_fmm_lin_in/9, xa_air_opt_l_fmm_lin_join/6, xa_air_opt_l_fmm_param_pos/3, xa_air_opt_l_fmm_edge_args/4, xa_air_opt_l_fmm_iv_step/5, xa_air_opt_l_fmm_all_in/6, xa_air_opt_l_fmm_steps/7, xa_air_opt_l_fmm_addr/4, xa_air_opt_l_fmm_blk_stores/7, xa_air_opt_l_fmm_mem_scan/7, xa_air_opt_l_fmm_loads/7, xa_air_opt_l_fmm_var_names/2, xa_air_opt_l_fmm_lag_p/5, xa_air_opt_l_fmm_any_lag_p/6, xa_air_opt_l_fmm_mem_carried_p/6, xa_air_opt_l_fmm_match/4, xa_air_opt_l_fmm_rewrite/3, xa_air_opt_l_fmm_fresh/3, xa_air_opt_l_fmm_scan/8, xa_air_opt_l_fminmax_fn/1, xa_air_opt_l_dp_count_ops/3, xa_air_opt_l_dp_count_insts/5, xa_air_opt_l_dp_pred_counts/5, xa_air_opt_l_dp_after_p/4, xa_air_opt_l_dp_plain_i64_p/2, xa_air_opt_l_dp_eq_pair/4, xa_air_opt_l_dp_noncall_nogc_p/2, xa_air_opt_l_dp_nogc_call_p/2, xa_air_opt_l_dp_ptr_key/1, xa_air_opt_l_dp_add_key/1, xa_air_opt_l_dp_subst_inst/3, xa_air_opt_l_dp_subst_term/3, xa_air_opt_l_dp_add_meta/5, xa_air_opt_l_dp_u32_op_p/3, xa_air_opt_l_dp_i64_op_p/2, xa_air_opt_l_dp_op_srng/2, xa_air_opt_l_dp_srng_tighten/4, xa_air_opt_l_dp_srng_inst/5, xa_air_opt_l_dp_eval_srng_cmp/4, xa_air_opt_l_dp_neg_cmp/1, xa_air_opt_l_dp_srng_edge/4, xa_air_opt_l_dp_loop_entry_p/4, xa_air_opt_l_dp_insts/10, xa_air_opt_l_dp_subst_bref/3, xa_air_opt_l_dp_push_edge/5, xa_air_opt_l_dp_term/6, xa_air_opt_l_dp_rpo/8, xa_air_opt_l_dom_prop_core_rel/2, xa_air_opt_l_dom_prop_core/1, xa_air_opt_l_dom_prop_fn/1, xa_air_opt_tag0_i64_p/2, xa_air_opt_low20/1, xa_air_opt_or_disjoint_p/3, xa_air_ipa_fix_term_site_p/3, xa_air_ipa_fix_rw_term/7, xa_air_opt_h_fuse_mutual_tc_fns/2, xa_air_opt_lv_f64_search_fn/1, xa_air_opt_loop_vec_phase_all/4, xa_air_opt_l_inline_ro_loop_fns/1, xa_air_opt_l_fwd_id_names/3, xa_air_opt_l_fwd_id_cand/1, xa_air_opt_l_cbr_candidate/1, xa_air_opt_l_cbr_single_uses_p/2, xa_air_opt_licm_dconst_p/1, xa_air_opt_licm_want_p/3, xa_air_opt_licm_small_hot_p/5, xa_air_opt_licm_alias_map/5, xa_air_opt_licm_trim_opt/7, xa_air_opt_l_match_sar3_add_ext/4, xa_air_opt_l_shl_factor_core_ex/2, xa_air_opt_l_shl_factor_core/1, xa_air_opt_l_o2_post_pre/1, xa_air_opt_l_shl_factor_fn/1, xa_air_opt_l_lut_pick_groups/5, xa_air_opt_l_lut_all_bids/2, xa_air_opt_l_lut_emit_conds/5, xa_air_opt_gvn_lb1_next/3, xa_air_opt_gvn_branch_ex/4, xa_air_opt_gvn_branch_lb1/4, xa_air_ipa_fresh_cls/2, xa_air_opt_h_refine_prefix_ok_p/4]).
+-export([xa_air_opt_h_facts_disjoint_p/2, xa_air_opt_h_facts_is_nil_p/1, xa_air_opt_h_facts_non_nil_p/1, xa_air_opt_h_note_cond_src/4, xa_air_opt_h_lowtag_test/2, xa_air_opt_h_facts_inst_class/4, xa_air_opt_h_facts_test_spec/4, xa_air_opt_h_facts_test_truth/3, xa_air_opt_h_facts_test_source/5, xa_air_opt_dce_rpo_loop_u/5, xa_air_opt_dce_rpo_loop/4, xa_air_opt_dce_with_rpo/3, xa_air_opt_dce_after_prune/2, xa_air_opt_dce_core/2, xa_air_opt_dce_fn/1, xa_air_opt_l_fmm_pred/1, xa_air_opt_l_fmm_def/3, xa_air_opt_l_fmm_diff/4, xa_air_opt_l_fmm_sel/5, xa_air_opt_l_fmm_put/5, xa_air_opt_l_fmm_path/2, xa_air_opt_l_fmm_at/2, xa_air_opt_l_fmm_set/3, xa_air_opt_l_fmm_arm/3, xa_air_opt_l_fmm_shape/5, xa_air_opt_l_fmm_dest/4, xa_air_opt_l_fmm_flow_args/4, xa_air_opt_l_fmm_flow_refs/5, xa_air_opt_l_fmm_flows/6, xa_air_opt_l_fmm_carried_p/7, xa_air_opt_l_fmm_reach/5, xa_air_opt_l_fmm_def_inst/3, xa_air_opt_l_fmm_base/4, xa_air_opt_l_fmm_imm/1, xa_air_opt_l_fmm_lin/5, xa_air_opt_l_fmm_lin_m/6, xa_air_opt_l_fmm_lin_memo/6, xa_air_opt_l_fmm_lin_name/6, xa_air_opt_l_fmm_lin_bin/7, xa_air_opt_l_fmm_lin_ok/1, xa_air_opt_l_fmm_lin_arith/3, xa_air_opt_l_fmm_lin_sum/3, xa_air_opt_l_fmm_lin_param/6, xa_air_opt_l_fmm_lin_in/9, xa_air_opt_l_fmm_lin_join/6, xa_air_opt_l_fmm_param_pos/3, xa_air_opt_l_fmm_edge_args/4, xa_air_opt_l_fmm_iv_step/5, xa_air_opt_l_fmm_all_in/6, xa_air_opt_l_fmm_steps/7, xa_air_opt_l_fmm_addr/4, xa_air_opt_l_fmm_blk_stores/7, xa_air_opt_l_fmm_mem_scan/7, xa_air_opt_l_fmm_loads/7, xa_air_opt_l_fmm_var_names/2, xa_air_opt_l_fmm_lag_p/5, xa_air_opt_l_fmm_any_lag_p/6, xa_air_opt_l_fmm_mem_carried_p/6, xa_air_opt_l_fmm_match/4, xa_air_opt_l_fmm_rewrite/3, xa_air_opt_l_fmm_fresh/3, xa_air_opt_l_fmm_scan/8, xa_air_opt_l_fminmax_fn/1, xa_air_opt_l_dp_count_ops/3, xa_air_opt_l_dp_count_insts/5, xa_air_opt_l_dp_pred_counts_noh/5, xa_air_opt_l_dp_pred_counts/5, xa_air_opt_l_dp_after_p/4, xa_air_opt_l_dp_plain_i64_p/2, xa_air_opt_l_dp_eq_pair/4, xa_air_opt_l_dp_noncall_nogc_p/2, xa_air_opt_l_dp_nogc_call_p/2, xa_air_opt_l_dp_ptr_key/1, xa_air_opt_l_dp_add_key/1, xa_air_opt_l_dp_subst_inst/3, xa_air_opt_l_dp_subst_term/3, xa_air_opt_l_dp_add_meta/5, xa_air_opt_l_dp_u32_op_p/3, xa_air_opt_l_dp_i64_op_p/2, xa_air_opt_l_dp_op_srng/2, xa_air_opt_l_dp_srng_tighten/4, xa_air_opt_l_dp_srng_inst/5, xa_air_opt_l_dp_eval_srng_cmp/4, xa_air_opt_l_dp_neg_cmp/1, xa_air_opt_l_dp_srng_edge/4, xa_air_opt_l_dp_loop_entry_p/4, xa_air_opt_l_dp_insts/11, xa_air_opt_l_dp_subst_bref/3, xa_air_opt_l_dp_push_edge/5, xa_air_opt_l_dp_term/6, xa_air_opt_l_dp_rpo/9, xa_air_opt_l_dom_prop_core_rel/2, xa_air_opt_l_dom_prop_core/1, xa_air_opt_l_dom_prop_fn/1, xa_air_opt_tag0_i64_p/2, xa_air_opt_low20/1, xa_air_opt_or_disjoint_p/3, xa_air_ipa_fix_term_site_p/3, xa_air_ipa_fix_rw_term/7, xa_air_opt_h_fuse_mutual_tc_fns/2, xa_air_opt_lv_f64_search_fn/1, xa_air_opt_loop_vec_phase_all/4, xa_air_opt_l_inline_ro_loop_fns/1, xa_air_opt_l_fwd_id_names/3, xa_air_opt_l_fwd_id_cand/1, xa_air_opt_l_cbr_candidate/1, xa_air_opt_l_cbr_single_uses_p/2, xa_air_opt_licm_dconst_p/1, xa_air_opt_licm_want_p/3, xa_air_opt_licm_small_hot_p/5, xa_air_opt_licm_alias_map/5, xa_air_opt_licm_trim_opt/7, xa_air_opt_l_match_sar3_add_ext/4, xa_air_opt_l_shl_factor_core_ex/2, xa_air_opt_l_shl_factor_core/1, xa_air_opt_l_o2_post_pre/1, xa_air_opt_l_shl_factor_fn/1, xa_air_opt_l_lut_pick_groups/5, xa_air_opt_l_lut_all_bids/2, xa_air_opt_l_lut_emit_conds/5, xa_air_opt_gvn_lb1_next/3, xa_air_opt_gvn_branch_ex/4, xa_air_opt_gvn_branch_lb1/4, xa_air_ipa_fresh_cls/2, xa_air_opt_h_refine_prefix_ok_p/4]).
 
 %% Checks if any fact on a value is provably disjoint from a queried kind to fold h.is to false.
 xa_air_opt_h_facts_disjoint_p(Flist, Kind) ->
@@ -177,24 +177,34 @@ xa_air_opt_dce_rpo_loop(Blocks, RevRpo, RemIters, AnyChanged) ->
             xa_air_opt_dce_rpo_loop_u(Blocks, RevRpo, UsesM, RemIters, AnyChanged)
     end.
 
-%% Runs single-pass reverse-RPO effect-safe DCE (in SSA every def dominates its uses so one reverse-RPO sweep
-%% with incremental use-count decrements collapses all dead instruction chains) reusing an optional RPO order.
+%% Runs single-pass reverse-RPO effect-safe DCE, using `!map` `xa-air-opt-dce-live-blks` only when all blocks are
+%% reachable with neither handler blocks nor `h.case` instructions (preserving exact use-count semantics on exceptional CFGs).
 xa_air_opt_dce_with_rpo(Blocks, Blkidx, RpoOpt) ->
     Nb = al_len(Blocks),
     case (Nb =< 0) of
         true -> [Blocks];
         false ->
-            RevRpo = case (Nb =:= 1) of
+            Rpo = case (Nb =:= 1) of
                 true -> [0];
                 false -> case (not (RpoOpt =:= nil orelse RpoOpt =:= [])) of
-                    true -> lists:reverse(RpoOpt);
-                    false -> lists:reverse(al_car(xa_air_opt_blks_rpo(Blocks, Blkidx)))
+                    true -> RpoOpt;
+                    false -> al_car(xa_air_opt_blks_rpo(Blocks, Blkidx))
                 end
             end,
-            Dr = xa_air_opt_dce_rpo_loop(Blocks, RevRpo, 1, nil),
-            case al_null(al_cdr(Dr)) of
-                true -> [Blocks];
-                false -> al_cons(al_car(Dr), true)
+            RevRpo = case (Nb =:= 1) of
+                true -> Rpo;
+                false -> lists:reverse(Rpo)
+            end,
+            case ((xa_list_len(Rpo) =:= Nb) andalso
+                (not al_truthy(xa_air_opt_has_handler_p(Blocks, 0, Nb))) andalso
+                (not al_truthy(xa_air_opt_rpo_has_hcase_p(Rpo, Blocks)))) of
+                true -> xa_air_opt_dce_live_blks(RevRpo, Blocks);
+                false ->
+                    Dr = xa_air_opt_dce_rpo_loop(Blocks, RevRpo, 1, nil),
+                    case al_null(al_cdr(Dr)) of
+                        true -> [Blocks];
+                        false -> al_cons(al_car(Dr), true)
+                    end
             end
     end.
 
@@ -1539,6 +1549,31 @@ xa_air_opt_l_dp_count_insts(Insts, I, N, Blkidx, Pm) ->
             )
     end.
 
+%% Terminator-only incoming edge counter when caller already knows no handler/`h.case` inst targets exist.
+% !unique: Pm: !map, -> !map
+% -spec xa_air_opt_l_dp_pred_counts_noh(list(), integer(), integer(), any(), map()) -> map().
+xa_air_opt_l_dp_pred_counts_noh(Blocks, B, Nb, Blkidx, Pm) ->
+    case (B >= Nb) of
+        true -> Pm;
+        false ->
+            Blk = al_at(Blocks, B),
+            Tm = xa_air_blk_term(Blk),
+            Pm1 = case (B =:= 0) of
+                true -> al_put(Pm, 0, 2);
+                false -> Pm
+            end,
+            xa_air_opt_l_dp_pred_counts_noh(
+                Blocks,
+                al_wrap((B + 1)),
+                Nb,
+                Blkidx,
+                case (Tm =:= nil orelse Tm =:= []) of
+                    true -> Pm1;
+                    false -> xa_air_opt_l_dp_count_ops(xa_air_term_args(Tm), Blkidx, Pm1)
+                end
+            )
+    end.
+
 %% Counts all incoming CFG edges for blocks b..nb-1 into `!map` `pm`; entry (0) and handler blocks are pinned to >= 2.
 % !unique: Pm: !map, -> !map
 % -spec xa_air_opt_l_dp_pred_counts(list(), integer(), integer(), any(), map()) -> map().
@@ -1959,7 +1994,7 @@ xa_air_opt_l_dp_op_srng(Opnd, Srng) ->
         end
     end.
 
-%% Intersects `[nlo, nhi]` into `srng[vn]` (ignoring contradictory intervals where `lo > hi`).
+%% Intersects `[nlo, nhi]` into `srng[vn]` (ignoring contradictory intervals where `lo > hi` and skipping no-op puts).
 xa_air_opt_l_dp_srng_tighten(Srng, Vn, Nlo, Nhi) ->
     case ((Nlo =:= nil orelse Nlo =:= []) andalso (Nhi =:= nil orelse Nhi =:= [])) of
         true -> Srng;
@@ -1997,7 +2032,10 @@ xa_air_opt_l_dp_srng_tighten(Srng, Vn, Nlo, Nhi) ->
                 (not (Hi =:= nil orelse Hi =:= [])) andalso
                 (Lo > Hi)) of
                 true -> Srng;
-                false -> al_put(Srng, Vn, al_cons(Lo, Hi))
+                false -> case ((not (Old =:= nil orelse Old =:= [])) andalso (Lo =:= Olo) andalso (Hi =:= Ohi)) of
+                    true -> Srng;
+                    false -> al_put(Srng, Vn, al_cons(Lo, Hi))
+                end
             end
     end.
 
@@ -2413,19 +2451,20 @@ xa_air_opt_l_dp_neg_cmp(Op) ->
 
 %% Refines `srng` from an `i64` comparison `(op a b)` holding with polarity `pol`.
 xa_air_opt_l_dp_srng_edge(Cinfo, Pol, Valtbl, Srng) ->
-    Op0 = al_car(Cinfo),
-    Op = case al_truthy(Pol) of
-        true -> Op0;
-        false -> xa_air_opt_l_dp_neg_cmp(Op0)
-    end,
     A = al_nth(1, Cinfo),
     B = al_nth(2, Cinfo),
-    case (not (al_truthy(xa_air_opt_l_dp_i64_op_p(A, Valtbl)) andalso
-        al_truthy(xa_air_opt_l_dp_i64_op_p(B, Valtbl)))) of
+    Ra = xa_air_opt_l_dp_op_srng(A, Srng),
+    Rb = xa_air_opt_l_dp_op_srng(B, Srng),
+    case (((Ra =:= nil orelse Ra =:= []) andalso (Rb =:= nil orelse Rb =:= [])) orelse
+        (not (al_truthy(xa_air_opt_l_dp_i64_op_p(A, Valtbl)) andalso
+            al_truthy(xa_air_opt_l_dp_i64_op_p(B, Valtbl))))) of
         true -> Srng;
         false ->
-            Ra = xa_air_opt_l_dp_op_srng(A, Srng),
-            Rb = xa_air_opt_l_dp_op_srng(B, Srng),
+            Op0 = al_car(Cinfo),
+            Op = case al_truthy(Pol) of
+                true -> Op0;
+                false -> xa_air_opt_l_dp_neg_cmp(Op0)
+            end,
             Av = case ((xa_air_v_op_tag(A) =:= var) andalso
                 al_truthy(xa_air_opt_l_dp_plain_i64_p(xa_air_v_op_arg1(A), Valtbl))) of
                 true -> xa_air_v_op_arg1(A);
@@ -2621,8 +2660,8 @@ xa_air_opt_l_dp_loop_entry_p(FromB, Tid, PredsM, Idom) ->
 
 %% Walks instructions i..n-1 of one block updating local state `st = #(lsubst ubnd zext32 add1 ptr-m add-m cmp-m srng)`
 %% and global CSE map `gsubst`. Returns `(new-insts st1 gsubst1 chg)`.
-% -spec xa_air_opt_l_dp_insts(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any()) -> any().
-xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) ->
+% -spec xa_air_opt_l_dp_insts(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Shl3Bad, Acc, Chg) ->
     case (I >= N) of
         true ->
             [
@@ -2632,7 +2671,8 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                 end,
                 St,
                 Gsubst,
-                Chg
+                Chg,
+                Shl3Bad
             ];
         false ->
             Lsubst = al_at(St, 0),
@@ -2768,6 +2808,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                         Valtbl,
                         NoTcP,
                         Blocks,
+                        Shl3Bad,
                         case al_truthy(Chg) of
                             true -> Acc;
                             false -> xa_air_opt_gvn_prefix(Insts, 0, I, nil)
@@ -2784,6 +2825,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                             Valtbl,
                             NoTcP,
                             Blocks,
+                            Shl3Bad,
                             case al_truthy(Chg) of
                                 true -> Acc;
                                 false -> xa_air_opt_gvn_prefix(Insts, 0, I, nil)
@@ -2799,6 +2841,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                             Valtbl,
                             NoTcP,
                             Blocks,
+                            Shl3Bad,
                             KeepAcc,
                             SubChg
                         )
@@ -2824,6 +2867,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                 Valtbl,
                                 NoTcP,
                                 Blocks,
+                                Shl3Bad,
                                 case al_truthy(Chg) of
                                     true -> Acc;
                                     false -> xa_air_opt_gvn_prefix(Insts, 0, I, nil)
@@ -2840,6 +2884,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                 Valtbl,
                                 NoTcP,
                                 Blocks,
+                                Shl3Bad,
                                 KeepAcc,
                                 SubChg
                             )
@@ -2865,6 +2910,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                     Valtbl,
                                     NoTcP,
                                     Blocks,
+                                    Shl3Bad,
                                     case al_truthy(Chg) of
                                         true -> Acc;
                                         false -> xa_air_opt_gvn_prefix(Insts, 0, I, nil)
@@ -2893,6 +2939,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                     Valtbl,
                                     NoTcP,
                                     Blocks,
+                                    Shl3Bad,
                                     KeepAcc,
                                     SubChg
                                 )
@@ -2921,6 +2968,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                         Valtbl,
                                         NoTcP,
                                         Blocks,
+                                        Shl3Bad,
                                         case al_truthy(Chg) of
                                             true -> Acc;
                                             false -> xa_air_opt_gvn_prefix(Insts, 0, I, nil)
@@ -2953,6 +3001,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                         Valtbl,
                                         NoTcP,
                                         Blocks,
+                                        Shl3Bad,
                                         KeepAcc,
                                         SubChg
                                     )
@@ -2969,6 +3018,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                     Valtbl,
                                     NoTcP,
                                     Blocks,
+                                    Shl3Bad,
                                     KeepAcc,
                                     SubChg
                                 );
@@ -3040,10 +3090,12 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                             end
                                         end
                                     end,
-                                    Shl3Rw = case (al_truthy(UbHit) orelse (not (Sev =:= nil orelse Sev =:= []))) of
-                                        true -> nil;
-                                        false -> xa_air_opt_dp_cmp_shl3(Op, A0, A1, Attrs, PtrM1, Blocks)
+                                    Shl3P = case (al_truthy(UbHit) orelse (not (Sev =:= nil orelse Sev =:= []))) of
+                                        true -> [Shl3Bad];
+                                        false -> xa_air_opt_dp_cmp_shl3_lazy(Op, A0, A1, Attrs, PtrM1, Blocks, Shl3Bad)
                                     end,
+                                    Shl3Bad1 = al_car(Shl3P),
+                                    Shl3Rw = al_cdr(Shl3P),
                                     case al_truthy(UbHit) of
                                         true -> Truth = (Op =:= "l.ule"),
                                         Nins = xa_air_opt_l_b1_fold_inst(Dsts, xa_air_inst_src(Ins), Attrs, Truth),
@@ -3056,6 +3108,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                             Valtbl,
                                             NoTcP,
                                             Blocks,
+                                            Shl3Bad1,
                                             al_cons(Nins, case al_truthy(Chg) of
                                                 true -> Acc;
                                                 false -> xa_air_opt_gvn_prefix(Insts, 0, I, nil)
@@ -3074,6 +3127,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                                 Valtbl,
                                                 NoTcP,
                                                 Blocks,
+                                                Shl3Bad1,
                                                 al_cons(Nins_1, case al_truthy(Chg) of
                                                     true -> Acc;
                                                     false -> xa_air_opt_gvn_prefix(Insts, 0, I, nil)
@@ -3098,6 +3152,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                                     Valtbl,
                                                     NoTcP,
                                                     Blocks,
+                                                    Shl3Bad1,
                                                     al_cons(Nins_2, case al_truthy(Chg) of
                                                         true -> Acc;
                                                         false -> xa_air_opt_gvn_prefix(Insts, 0, I, nil)
@@ -3124,6 +3179,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                                         Valtbl,
                                                         NoTcP,
                                                         Blocks,
+                                                        Shl3Bad1,
                                                         al_cons(Nins_3, case al_truthy(Chg) of
                                                             true -> Acc;
                                                             false -> xa_air_opt_gvn_prefix(Insts, 0, I, nil)
@@ -3140,6 +3196,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                                             Valtbl,
                                                             NoTcP,
                                                             Blocks,
+                                                            Shl3Bad1,
                                                             KeepAcc,
                                                             SubChg
                                                         );
@@ -3156,6 +3213,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                                             Valtbl,
                                                             NoTcP,
                                                             Blocks,
+                                                            Shl3Bad1,
                                                             KeepAcc,
                                                             SubChg
                                                         )
@@ -3177,6 +3235,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
                                         Valtbl,
                                         NoTcP,
                                         Blocks,
+                                        Shl3Bad,
                                         KeepAcc,
                                         SubChg
                                     )
@@ -3267,6 +3326,22 @@ xa_air_opt_l_dp_push_edge(FromB, Bref, Cfg, St, InM) ->
         end
     end.
 
+%% O(1) pre-check: true when `xa-air-opt-l-dp-push-edge` will consume refined edge state for `from-b -> bref`.
+% local
+% -spec xa_air_opt_l_dp_edge_wants_p(any(), any(), any()) -> boolean().
+xa_air_opt_l_dp_edge_wants_p(FromB, Bref, Cfg) ->
+    Tid = maps:get(xa_air_v_op_arg1(Bref), al_at(Cfg, 1), nil),
+    Pc = case (Tid =:= nil orelse Tid =:= []) of
+        true -> nil;
+        false -> maps:get(Tid, al_at(Cfg, 2), nil)
+    end,
+    ((not (Tid =:= nil orelse Tid =:= [])) andalso
+        (not al_truthy(xa_air_opt_tags_has_p(xa_air_blk_attrs(al_at(al_at(Cfg, 0), Tid)), "handler"))) andalso
+        (((not (Pc =:= nil orelse Pc =:= [])) andalso (Pc =:= 1)) orelse
+            ((not al_truthy(al_at(Cfg, 7))) andalso
+                (Tid > 0) andalso
+                (maps:get(Tid, al_at(Cfg, 4), nil) =:= FromB)))).
+
 %% Applies branch predicate facts to `term` (folding constant branches, substituting equalities into edge args,
 %% and pushing refined states to single-entry successors). Returns `(nterm in-m1 term-chg)`.
 xa_air_opt_l_dp_term(FromB, Term0, St, Gsubst, Cfg, InM) ->
@@ -3316,33 +3391,6 @@ xa_air_opt_l_dp_term(FromB, Term0, St, Gsubst, Cfg, InM) ->
                                 ((al_car(Cinfo) =:= "l.eq") orelse (al_car(Cinfo) =:= "l.ne"))) of
                                 true -> EqOnTrue = (al_car(Cinfo) =:= "l.eq"),
                                 Ep = xa_air_opt_l_dp_eq_pair(al_nth(1, Cinfo), al_nth(2, Cinfo), Valtbl, RpoPos),
-                                SrT = xa_air_opt_l_dp_srng_edge_shl(Cinfo, true, Valtbl, al_at(St, 4), Srng),
-                                SrF = xa_air_opt_l_dp_srng_edge_shl(Cinfo, nil, Valtbl, al_at(St, 4), Srng),
-                                Pm104 = xa_air_opt_dp_sub104_edge(Cinfo, al_at(St, 4)),
-                                CmT = al_put(al_at(St, 6), Cn, al_cons(const, true)),
-                                CmF = al_put(al_at(St, 6), Cn, [const]),
-                                StT0 = begin
-                                    S0 = vec_set(vec_set(St, 6, CmT), 7, SrT),
-                                    case (al_truthy(EqOnTrue) andalso (not (Pm104 =:= al_at(St, 4)))) of
-                                        true -> vec_set(S0, 4, Pm104);
-                                        false -> S0
-                                    end
-                                end,
-                                StF0 = begin
-                                    S0_1 = vec_set(vec_set(St, 6, CmF), 7, SrF),
-                                    case ((not al_truthy(EqOnTrue)) andalso (not (Pm104 =:= al_at(St, 4)))) of
-                                        true -> vec_set(S0_1, 4, Pm104);
-                                        false -> S0_1
-                                    end
-                                end,
-                                StT = case (al_truthy(EqOnTrue) andalso (not (Ep =:= nil orelse Ep =:= []))) of
-                                    true -> vec_set(StT0, 0, al_put(Lsubst, al_car(Ep), al_cdr(Ep)));
-                                    false -> StT0
-                                end,
-                                StF = case ((not al_truthy(EqOnTrue)) andalso (not (Ep =:= nil orelse Ep =:= []))) of
-                                    true -> vec_set(StF0, 0, al_put(Lsubst, al_car(Ep), al_cdr(Ep)));
-                                    false -> StF0
-                                end,
                                 Ntref = case (al_truthy(EqOnTrue) andalso (not (Ep =:= nil orelse Ep =:= []))) of
                                     true -> xa_air_opt_l_dp_subst_bref(Tref, al_car(Ep), al_cdr(Ep));
                                     false -> Tref
@@ -3355,8 +3403,43 @@ xa_air_opt_l_dp_term(FromB, Term0, St, Gsubst, Cfg, InM) ->
                                     true -> Term;
                                     false -> xa_air_mk_term("br", [al_car(Args), Ntref, Nfref], xa_air_term_src(Term), xa_air_term_attrs(Term))
                                 end,
-                                In1 = xa_air_opt_l_dp_push_edge(FromB, Ntref, Cfg, StT, InM),
-                                In2 = xa_air_opt_l_dp_push_edge(FromB, Nfref, Cfg, StF, In1),
+                                Wt = xa_air_opt_l_dp_edge_wants_p(FromB, Ntref, Cfg),
+                                Wf = xa_air_opt_l_dp_edge_wants_p(FromB, Nfref, Cfg),
+                                Pm104 = case ((al_truthy(Wt) andalso al_truthy(EqOnTrue)) orelse
+                                    (al_truthy(Wf) andalso (not al_truthy(EqOnTrue)))) of
+                                    true -> xa_air_opt_dp_sub104_edge(Cinfo, al_at(St, 4));
+                                    false -> al_at(St, 4)
+                                end,
+                                In1 = case (not al_truthy(Wt)) of
+                                    true -> InM;
+                                    false ->
+                                        SrT = xa_air_opt_l_dp_srng_edge_shl(Cinfo, true, Valtbl, al_at(St, 4), Srng),
+                                        S0 = vec_set(vec_set(St, 6, al_put(al_at(St, 6), Cn, al_cons(const, true))), 7, SrT),
+                                        StT0 = case (al_truthy(EqOnTrue) andalso (not (Pm104 =:= al_at(St, 4)))) of
+                                            true -> vec_set(S0, 4, Pm104);
+                                            false -> S0
+                                        end,
+                                        StT = case (al_truthy(EqOnTrue) andalso (not (Ep =:= nil orelse Ep =:= []))) of
+                                            true -> vec_set(StT0, 0, al_put(Lsubst, al_car(Ep), al_cdr(Ep)));
+                                            false -> StT0
+                                        end,
+                                        xa_air_opt_l_dp_push_edge(FromB, Ntref, Cfg, StT, InM)
+                                end,
+                                In2 = case (not al_truthy(Wf)) of
+                                    true -> In1;
+                                    false ->
+                                        SrF = xa_air_opt_l_dp_srng_edge_shl(Cinfo, nil, Valtbl, al_at(St, 4), Srng),
+                                        S0_1 = vec_set(vec_set(St, 6, al_put(al_at(St, 6), Cn, [const])), 7, SrF),
+                                        StF0 = case ((not al_truthy(EqOnTrue)) andalso (not (Pm104 =:= al_at(St, 4)))) of
+                                            true -> vec_set(S0_1, 4, Pm104);
+                                            false -> S0_1
+                                        end,
+                                        StF = case ((not al_truthy(EqOnTrue)) andalso (not (Ep =:= nil orelse Ep =:= []))) of
+                                            true -> vec_set(StF0, 0, al_put(Lsubst, al_car(Ep), al_cdr(Ep)));
+                                            false -> StF0
+                                        end,
+                                        xa_air_opt_l_dp_push_edge(FromB, Nfref, Cfg, StF, In1)
+                                end,
                                 [
                                     Nt_2,
                                     In2,
@@ -3367,65 +3450,93 @@ xa_air_opt_l_dp_term(FromB, Term0, St, Gsubst, Cfg, InM) ->
                                     end
                                 ];
                                 false -> case (is_list(Cinfo) andalso Cinfo =/= []) of
-                                    true -> SrT_1 = xa_air_opt_l_dp_srng_edge_shl(Cinfo, true, Valtbl, al_at(St, 4), Srng),
-                                    SrF_1 = xa_air_opt_l_dp_srng_edge_shl(Cinfo, nil, Valtbl, al_at(St, 4), Srng),
-                                    PmT = xa_air_opt_dp_rel_edge(Cinfo, true, al_at(St, 4), SrT_1),
-                                    PmF = xa_air_opt_dp_rel_edge(Cinfo, nil, al_at(St, 4), SrF_1),
-                                    UbT = case (((al_car(Cinfo) =:= "l.ult") orelse (al_car(Cinfo) =:= "l.ule")) andalso
-                                        (xa_air_v_op_tag(al_nth(1, Cinfo)) =:= var) andalso
-                                        (xa_air_v_op_tag(al_nth(2, Cinfo)) =:= 'imm-i') andalso
-                                        al_truthy(xa_air_opt_l_dp_plain_i64_p(xa_air_v_op_arg1(al_nth(1, Cinfo)), Valtbl))) of
-                                        true ->
-                                            Vn = xa_air_v_op_arg1(al_nth(1, Cinfo)),
-                                            K = xa_air_v_op_arg1(al_nth(2, Cinfo)),
-                                            U = case ((al_car(Cinfo) =:= "l.ult") andalso
-                                                is_number(K) andalso
-                                                (not is_float(K)) andalso
-                                                (K >= 1) andalso
-                                                (K =< 4294967295)) of
-                                                true -> (K - 1);
-                                                false -> case ((al_car(Cinfo) =:= "l.ule") andalso
-                                                    is_number(K) andalso
-                                                    (not is_float(K)) andalso
-                                                    (K >= 0) andalso
-                                                    (K =< 4294967294)) of
-                                                    true -> K;
-                                                    false -> -1
-                                                end
-                                            end,
-                                            case (U >= 0) of
-                                                true -> al_put(al_at(St, 1), Vn, U);
+                                    true -> Wt_1 = xa_air_opt_l_dp_edge_wants_p(FromB, Tref, Cfg),
+                                    Wf_1 = xa_air_opt_l_dp_edge_wants_p(FromB, Fref, Cfg),
+                                    In1_1 = case (not al_truthy(Wt_1)) of
+                                        true -> InM;
+                                        false ->
+                                            SrT_1 = xa_air_opt_l_dp_srng_edge_shl(Cinfo, true, Valtbl, al_at(St, 4), Srng),
+                                            PmT = xa_air_opt_dp_rel_edge(Cinfo, true, al_at(St, 4), SrT_1),
+                                            UbT = case (((al_car(Cinfo) =:= "l.ult") orelse (al_car(Cinfo) =:= "l.ule")) andalso
+                                                (xa_air_v_op_tag(al_nth(1, Cinfo)) =:= var) andalso
+                                                (xa_air_v_op_tag(al_nth(2, Cinfo)) =:= 'imm-i') andalso
+                                                al_truthy(xa_air_opt_l_dp_plain_i64_p(xa_air_v_op_arg1(al_nth(1, Cinfo)), Valtbl))) of
+                                                true ->
+                                                    Vn = xa_air_v_op_arg1(al_nth(1, Cinfo)),
+                                                    K = xa_air_v_op_arg1(al_nth(2, Cinfo)),
+                                                    U = case ((al_car(Cinfo) =:= "l.ult") andalso
+                                                        is_number(K) andalso
+                                                        (not is_float(K)) andalso
+                                                        (K >= 1) andalso
+                                                        (K =< 4294967295)) of
+                                                        true -> (K - 1);
+                                                        false -> case ((al_car(Cinfo) =:= "l.ule") andalso
+                                                            is_number(K) andalso
+                                                            (not is_float(K)) andalso
+                                                            (K >= 0) andalso
+                                                            (K =< 4294967294)) of
+                                                            true -> K;
+                                                            false -> -1
+                                                        end
+                                                    end,
+                                                    case (U >= 0) of
+                                                        true -> al_put(al_at(St, 1), Vn, U);
+                                                        false -> al_at(St, 1)
+                                                    end;
                                                 false -> al_at(St, 1)
-                                            end;
-                                        false -> al_at(St, 1)
+                                            end,
+                                            StT_1 = al_vec([
+                                                al_at(St, 0),
+                                                UbT,
+                                                al_at(St, 2),
+                                                al_at(St, 3),
+                                                PmT,
+                                                al_at(St, 5),
+                                                al_put(al_at(St, 6), Cn, al_cons(const, true)),
+                                                SrT_1
+                                            ]),
+                                            xa_air_opt_l_dp_push_edge(FromB, Tref, Cfg, StT_1, InM)
                                     end,
-                                    StT_1 = al_vec([
-                                        al_at(St, 0),
-                                        UbT,
-                                        al_at(St, 2),
-                                        al_at(St, 3),
-                                        PmT,
-                                        al_at(St, 5),
-                                        al_put(al_at(St, 6), Cn, al_cons(const, true)),
-                                        SrT_1
-                                    ]),
-                                    StF_1 = al_vec([
-                                        al_at(St, 0),
-                                        al_at(St, 1),
-                                        al_at(St, 2),
-                                        al_at(St, 3),
-                                        PmF,
-                                        al_at(St, 5),
-                                        al_put(al_at(St, 6), Cn, [const]),
-                                        SrF_1
-                                    ]),
-                                    In1_1 = xa_air_opt_l_dp_push_edge(FromB, Tref, Cfg, StT_1, InM),
-                                    In2_1 = xa_air_opt_l_dp_push_edge(FromB, Fref, Cfg, StF_1, In1_1),
+                                    In2_1 = case (not al_truthy(Wf_1)) of
+                                        true -> In1_1;
+                                        false ->
+                                            SrF_1 = xa_air_opt_l_dp_srng_edge_shl(Cinfo, nil, Valtbl, al_at(St, 4), Srng),
+                                            PmF = xa_air_opt_dp_rel_edge(Cinfo, nil, al_at(St, 4), SrF_1),
+                                            StF_1 = al_vec([
+                                                al_at(St, 0),
+                                                al_at(St, 1),
+                                                al_at(St, 2),
+                                                al_at(St, 3),
+                                                PmF,
+                                                al_at(St, 5),
+                                                al_put(al_at(St, 6), Cn, [const]),
+                                                SrF_1
+                                            ]),
+                                            xa_air_opt_l_dp_push_edge(FromB, Fref, Cfg, StF_1, In1_1)
+                                    end,
                                     [Term, In2_1, Tchg0];
-                                    false -> StT_2 = vec_set(St, 6, al_put(al_at(St, 6), Cn, al_cons(const, true))),
-                                    StF_2 = vec_set(St, 6, al_put(al_at(St, 6), Cn, [const])),
-                                    In1_2 = xa_air_opt_l_dp_push_edge(FromB, Tref, Cfg, StT_2, InM),
-                                    In2_2 = xa_air_opt_l_dp_push_edge(FromB, Fref, Cfg, StF_2, In1_2),
+                                    false -> In1_2 = case (not al_truthy(xa_air_opt_l_dp_edge_wants_p(FromB, Tref, Cfg))) of
+                                        true -> InM;
+                                        false ->
+                                            xa_air_opt_l_dp_push_edge(
+                                                FromB,
+                                                Tref,
+                                                Cfg,
+                                                vec_set(St, 6, al_put(al_at(St, 6), Cn, al_cons(const, true))),
+                                                InM
+                                            )
+                                    end,
+                                    In2_2 = case (not al_truthy(xa_air_opt_l_dp_edge_wants_p(FromB, Fref, Cfg))) of
+                                        true -> In1_2;
+                                        false ->
+                                            xa_air_opt_l_dp_push_edge(
+                                                FromB,
+                                                Fref,
+                                                Cfg,
+                                                vec_set(St, 6, al_put(al_at(St, 6), Cn, [const])),
+                                                In1_2
+                                            )
+                                    end,
                                     [Term, In2_2, Tchg0]
                                 end
                             end
@@ -3436,8 +3547,8 @@ xa_air_opt_l_dp_term(FromB, Term0, St, Gsubst, Cfg, InM) ->
             end
     end.
 
-%% RPO block walk for `xa-air-opt-l-dom-prop-fn` with dominator-tree (`idom`) pure-fact inheritance.
-xa_air_opt_l_dp_rpo(Rpo, Cfg, InM, ExitM, PureM, Gsubst, Edits, CfgChg) ->
+%% RPO block walk for `xa-air-opt-l-dom-prop-fn` with dominator-tree (`idom`) pure-fact inheritance & lazy `shl3-bad`.
+xa_air_opt_l_dp_rpo(Rpo, Cfg, InM, ExitM, PureM, Gsubst, Edits, CfgChg, Shl3Bad) ->
     case (Rpo =:= nil orelse Rpo =:= []) of
         true -> [Edits, CfgChg];
         false ->
@@ -3508,7 +3619,19 @@ xa_air_opt_l_dp_rpo(Rpo, Cfg, InM, ExitM, PureM, Gsubst, Edits, CfgChg) ->
                 end
             end,
             Insts = xa_air_blk_insts(Blk),
-            Ir = xa_air_opt_l_dp_insts(Insts, 0, al_len(Insts), St0, Gsubst, Valtbl, NoTcP, Blocks, nil, nil),
+            Ir = xa_air_opt_l_dp_insts(
+                Insts,
+                0,
+                al_len(Insts),
+                St0,
+                Gsubst,
+                Valtbl,
+                NoTcP,
+                Blocks,
+                Shl3Bad,
+                nil,
+                nil
+            ),
             St1 = al_nth(1, Ir),
             Gsubst1 = al_nth(2, Ir),
             Tr = xa_air_opt_l_dp_term(B, xa_air_blk_term(Blk), St1, Gsubst1, Cfg, InM),
@@ -3540,7 +3663,8 @@ xa_air_opt_l_dp_rpo(Rpo, Cfg, InM, ExitM, PureM, Gsubst, Edits, CfgChg) ->
                 PureM1,
                 Gsubst1,
                 Nedits,
-                case CfgChg of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> Fc end
+                case CfgChg of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> Fc end,
+                al_nth(4, Ir)
             )
     end.
 
@@ -3578,7 +3702,7 @@ xa_air_opt_l_dom_prop_core_rel(Fn, RelSeed) ->
                 true -> #{};
                 false -> al_put(#{}, 0, vec_set(xa_air_opt_l_dp_empty_st(), 4, RelSeed))
             end,
-            Res = xa_air_opt_l_dp_rpo(Rpo, Cfg, In0, #{}, #{}, #{}, #{}, nil),
+            Res = xa_air_opt_l_dp_rpo(Rpo, Cfg, In0, #{}, #{}, #{}, #{}, nil, unset),
             Edits = al_nth(0, Res),
             case (al_len(Edits) =:= 0) of
                 true -> Fn;
@@ -7675,6 +7799,20 @@ xa_air_opt_sf_clean(Fn, F60Seed) ->
         false -> xa_air_opt_l_shl_factor_core_ex(F2, F60Seed)
     end.
 
+%% O(nb) pre-check: true when any block has a `"val"` param at slot `p` (avoids wasted `uiv2-rounds` on empty slots).
+% local
+% -spec xa_air_opt_sf_has_val_slot_p(list(), integer(), integer(), integer()) -> boolean().
+xa_air_opt_sf_has_val_slot_p(Blocks, B, Nb, P) ->
+    case (B >= Nb) of
+        true -> nil;
+        false ->
+            Ps = xa_air_blk_params(al_at(Blocks, B)),
+            case ((P < xa_list_len(Ps)) andalso (al_str(xa_air_v_param_type(al_nth(P, Ps))) =:= "val")) of
+                true -> true;
+                false -> xa_air_opt_sf_has_val_slot_p(Blocks, al_wrap((B + 1)), Nb, P)
+            end
+    end.
+
 %% Try unboxing single param slots `p..np-1` greedily, keeping each slot iff it strictly reduces loop-body cost.
 % local
 % -spec xa_air_opt_sf_uiv_greedy(any(), any(), integer(), integer(), integer()) -> any().
@@ -7682,17 +7820,22 @@ xa_air_opt_sf_uiv_greedy(Fn, F60M, P, Np, BestC) ->
     case (P >= Np) of
         true -> Fn;
         false ->
-            Ur = xa_air_opt_uiv2_one_fn_ex(Fn, P, F60M),
-            Fu = al_car(Ur),
-            F601 = al_cdr(Ur),
-            case (Fu =:= Fn) of
+            Blks = xa_air_fn_blocks(Fn),
+            case (not al_truthy(xa_air_opt_sf_has_val_slot_p(Blks, 0, al_len(Blks), P))) of
                 true -> xa_air_opt_sf_uiv_greedy(Fn, F60M, al_wrap((P + 1)), Np, BestC);
                 false ->
-                    Fc = xa_air_opt_sf_clean(Fu, F601),
-                    Nc = xa_air_opt_sf_loop_cost(Fc),
-                    case (Nc < BestC) of
-                        true -> xa_air_opt_sf_uiv_greedy(Fc, F601, al_wrap((P + 1)), Np, Nc);
-                        false -> xa_air_opt_sf_uiv_greedy(Fn, F60M, al_wrap((P + 1)), Np, BestC)
+                    Ur = xa_air_opt_uiv2_one_fn_ex(Fn, P, F60M),
+                    Fu = al_car(Ur),
+                    F601 = al_cdr(Ur),
+                    case (Fu =:= Fn) of
+                        true -> xa_air_opt_sf_uiv_greedy(Fn, F60M, al_wrap((P + 1)), Np, BestC);
+                        false ->
+                            Fc = xa_air_opt_sf_clean(Fu, F601),
+                            Nc = xa_air_opt_sf_loop_cost(Fc),
+                            case (Nc < BestC) of
+                                true -> xa_air_opt_sf_uiv_greedy(Fc, F601, al_wrap((P + 1)), Np, Nc);
+                                false -> xa_air_opt_sf_uiv_greedy(Fn, F60M, al_wrap((P + 1)), Np, BestC)
+                            end
                     end
             end
     end.

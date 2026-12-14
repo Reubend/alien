@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 223 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3495,7 +3495,13 @@ pub fn xa_air_opt_shl3_build_bad(blocks: Vec<Val>) -> Val {
         None
     } else {
         let fw_m = xa_air_opt_shl3_fw_blks(blocks, 0, nb, shl_m, HashMap::new());
-        let w0 = (if (fw_m.len() == 0) { shl_m } else { xa_air_opt_shl3_merge_m(map_keys(fw_m), fw_m, shl_m) });
+        let w0 = if (fw_m.len() == 0) {
+            shl_m
+        } else {
+            al_map_fold((|acc, k, v| {
+                map_put(acc, k, v)
+            }), shl_m, fw_m)
+        };
         let watch_m = (if (fw_m.len() == 0) { w0 } else { xa_air_opt_shl3_vb_blks(blocks, 0, nb, fw_m, w0) });
         cons(true, xa_air_opt_shl3_bad_blks(blocks, 0, nb, shl_m, watch_m, fw_m, HashMap::new()))
     }
@@ -3666,8 +3672,9 @@ pub fn xa_air_opt_dp_srng_fit61_p(vn: Val, srng: Val) -> Val {
     )
 }
 
-/// Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit.
-pub fn xa_air_opt_dp_cmp_shl3(op: Val, a0: Val, a1: Val, attrs: Val, ptr_m: Val, blocks: Val) -> Val {
+/// Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` and a lazy function-wide `shl3-bad` cache
+/// (`'unset` until first `shl3:` comparison hit), returning `(cons bad-out rewrite-or-nil)` in O(1) amortized time.
+pub fn xa_air_opt_dp_cmp_shl3_lazy(op: Val, a0: Val, a1: Val, attrs: Val, ptr_m: Val, blocks: Val, shl3_bad: Val) -> Val {
     if ((ptr_m.len() == 0) ||
         (!(op.len() == 4)) ||
         (!al_truthy(&(xa_air_opt_l_sr_cmp_attrs_ok_p(attrs)))) ||
@@ -3677,18 +3684,28 @@ pub fn xa_air_opt_dp_cmp_shl3(op: Val, a0: Val, a1: Val, attrs: Val, ptr_m: Val,
             (op == "l.le") ||
             (op == "l.gt") ||
             (op == "l.ge")))) {
-        None
+        cons(shl3_bad, None)
     } else {
         let v0 = (if al_eq(xa_air_v_op_tag(a0), sym("var")) { xa_air_v_op_arg1(a0) } else { None });
         let v1 = (if al_eq(xa_air_v_op_tag(a1), sym("var")) { xa_air_v_op_arg1(a1) } else { None });
         let x0 = (if v0.is_none() { None } else { ptr_m.get(concat("shl3:", v0)) });
         let x1 = (if v1.is_none() { None } else { ptr_m.get(concat("shl3:", v1)) });
         if (x0.is_none() && x1.is_none()) {
-            None
+            cons(shl3_bad, None)
         } else {
-            let bad0 = ptr_m.get("!shl3!");
-            let bad = (if bad0.is_none() { xa_air_opt_shl3_build_bad(blocks) } else { bad0 });
-            if ((!x0.is_none()) &&
+            let bad = if al_eq(shl3_bad, sym("unset")) {
+                {
+                    let b0 = ptr_m.get("!shl3!");
+                    if b0.is_none() {
+                        xa_air_opt_shl3_build_bad(blocks)
+                    } else {
+                        b0
+                    }
+                }
+            } else {
+                shl3_bad
+            };
+            let rw = (if ((!x0.is_none()) &&
                 al_eq(xa_air_v_op_tag(a1), sym("imm-i")) &&
                 al_truthy(&({
                     let c = xa_air_v_op_arg1(a1);
@@ -3702,9 +3719,7 @@ pub fn xa_air_opt_dp_cmp_shl3(op: Val, a0: Val, a1: Val, attrs: Val, ptr_m: Val,
                         None
                     }
                 })) &&
-                al_truthy(&(xa_air_opt_shl3_ok_p(bad, v0)))) {
-                vec![op, vec![sym("var"), x0], vec![sym("imm-i"), al_div(xa_air_v_op_arg1(a1), 8)]]
-            } else if ((!x1.is_none()) &&
+                al_truthy(&(xa_air_opt_shl3_ok_p(bad, v0)))) { vec![op, vec![sym("var"), x0], vec![sym("imm-i"), al_div(xa_air_v_op_arg1(a1), 8)]] } else { (if ((!x1.is_none()) &&
                 al_eq(xa_air_v_op_tag(a0), sym("imm-i")) &&
                 al_truthy(&({
                     let c = xa_air_v_op_arg1(a0);
@@ -3718,18 +3733,18 @@ pub fn xa_air_opt_dp_cmp_shl3(op: Val, a0: Val, a1: Val, attrs: Val, ptr_m: Val,
                         None
                     }
                 })) &&
-                al_truthy(&(xa_air_opt_shl3_ok_p(bad, v1)))) {
-                vec![op, vec![sym("imm-i"), al_div(xa_air_v_op_arg1(a0), 8)], vec![sym("var"), x1]]
-            } else if ((!x0.is_none()) &&
+                al_truthy(&(xa_air_opt_shl3_ok_p(bad, v1)))) { vec![op, vec![sym("imm-i"), al_div(xa_air_v_op_arg1(a0), 8)], vec![sym("var"), x1]] } else { (if ((!x0.is_none()) &&
                 (!x1.is_none()) &&
                 al_truthy(&(xa_air_opt_shl3_ok_p(bad, v0))) &&
-                al_truthy(&(xa_air_opt_shl3_ok_p(bad, v1)))) {
-                vec![op, vec![sym("var"), x0], vec![sym("var"), x1]]
-            } else {
-                None
-            }
+                al_truthy(&(xa_air_opt_shl3_ok_p(bad, v1)))) { vec![op, vec![sym("var"), x0], vec![sym("var"), x1]] } else { None }) }) });
+            cons(bad, rw)
         }
     }
+}
+
+/// Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit.
+pub fn xa_air_opt_dp_cmp_shl3(op: Val, a0: Val, a1: Val, attrs: Val, ptr_m: Val, blocks: Val) -> Val {
+    tail(xa_air_opt_dp_cmp_shl3_lazy(op, a0, a1, attrs, ptr_m, blocks, sym("unset")))
 }
 
 /// Tracks `hdr:`, `sub:`, `shl3:` keys in dom-prop `ptr-m` and `val`-typed length-load `[0, 2^60-1]` intervals in `srng`.

@@ -2320,14 +2320,37 @@ pub fn xa_air_v_op_tag(op: Val) -> Val {
     }
 }
 
-/// Reads the first payload field, returning nil on a short or malformed operand.
+/// Reads the first payload field, returning nil on a short or malformed operand (inline cadr, zero `rt_b_nth` call).
 pub fn xa_air_v_op_arg1(op: Val) -> Val {
-    nth(1, op)
+    if pairp(op) {
+        let d = tail(op);
+        if pairp(d) {
+            head(d)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
 }
 
-/// Reads the second payload field, returning nil on a short or malformed operand.
+/// Reads the second payload field, returning nil on a short or malformed operand (inline caddr, zero `rt_b_nth` call).
 pub fn xa_air_v_op_arg2(op: Val) -> Val {
-    nth(2, op)
+    if pairp(op) {
+        let d = tail(op);
+        if pairp(d) {
+            let d2 = tail(d);
+            if pairp(d2) {
+                head(d2)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
 }
 
 /// Linearly tests whether a value is equal to any element of a list.

@@ -4949,7 +4949,7 @@ func xaAirR20ddFindCand(blks []any, b int64, nb int64, bi any, predsM any, it an
 			alEq(xaAirVOpTag(nth(2, tas)), alSym("blk-ref")))) {
 			return xaAirR20ddFindCand(blks, alWrap((b + 1)), nb, bi, predsM, it)
 		} else {
-			ii := xaAirR20ddIvInfo(iv, 0, alLen(iv), nil, nil)
+			ii := func() any { if (xaAirR20ddFindStPreds(ps, b, -1, bnm, blks, nil) == nil) { return nil }; return xaAirR20ddIvInfo(iv, 0, alLen(iv), nil, nil) }()
 			if ((ii == nil) || (!alTruthy(alHead(ii)))) {
 				return xaAirR20ddFindCand(blks, alWrap((b + 1)), nb, bi, predsM, it)
 			} else {

@@ -4800,51 +4800,61 @@ xa_air_r13_loop_walk(Wl, H, PredsM, Seen) ->
     end.
 
 % local
-% -spec xa_air_r13_loop_succs(any(), integer(), any(), any(), integer(), any(), any()) -> any().
-xa_air_r13_loop_succs(Tas, B, Bi, Idom, Nb, PredsM, Lm) ->
+% -spec xa_air_r13_loop_succs(any(), integer(), integer(), any(), any(), any(), integer(), any(), any()) -> any().
+xa_air_r13_loop_succs(Tas, B, Rb, Bi, Idom, RpoPos, Nb, PredsM, Lm) ->
     case (Tas =:= nil orelse Tas =:= []) of
         true -> Lm;
         false ->
             Op = al_car(Tas),
             Tg = xa_air_v_op_tag(Op),
             case (Tg =:= 'sw-arm') of
-                true -> xa_air_r13_loop_succs(al_cons(al_nth(2, Op), al_cdr(Tas)), B, Bi, Idom, Nb, PredsM, Lm);
+                true -> xa_air_r13_loop_succs(al_cons(al_nth(2, Op), al_cdr(Tas)), B, Rb, Bi, Idom, RpoPos, Nb, PredsM, Lm);
                 false -> case (Tg =:= 'blk-ref') of
                     true -> H = maps:get(al_str(xa_air_v_op_arg1(Op)), Bi, nil),
+                    Rh = case (H =:= nil orelse H =:= []) of
+                        true -> nil;
+                        false -> maps:get(H, RpoPos, nil)
+                    end,
                     xa_air_r13_loop_succs(
                         al_cdr(Tas),
                         B,
+                        Rb,
                         Bi,
                         Idom,
+                        RpoPos,
                         Nb,
                         PredsM,
-                        case ((not (H =:= nil orelse H =:= [])) andalso al_truthy(xa_air_r13_dom_p(Idom, H, B, Nb))) of
+                        case ((not (Rh =:= nil orelse Rh =:= [])) andalso
+                            (Rh =< Rb) andalso
+                            al_truthy(xa_air_r13_dom_p(Idom, H, B, Nb))) of
                             true -> xa_air_r13_loop_walk([B], H, PredsM, al_put(Lm, H, true));
                             false -> Lm
                         end
                     );
-                    false -> xa_air_r13_loop_succs(al_cdr(Tas), B, Bi, Idom, Nb, PredsM, Lm)
+                    false -> xa_air_r13_loop_succs(al_cdr(Tas), B, Rb, Bi, Idom, RpoPos, Nb, PredsM, Lm)
                 end
             end
     end.
 
 % local
-% -spec xa_air_r13_in_loop_m(list(), integer(), integer(), any(), any(), any(), any()) -> any().
-xa_air_r13_in_loop_m(Blks, B, Nb, Bi, Idom, PredsM, Lm) ->
+% -spec xa_air_r13_in_loop_m(list(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
+xa_air_r13_in_loop_m(Blks, B, Nb, Bi, Idom, RpoPos, PredsM, Lm) ->
     case (B >= Nb) of
         true -> Lm;
         false ->
             Tm = xa_air_blk_term(al_at(Blks, B)),
+            Rb = maps:get(B, RpoPos, nil),
             xa_air_r13_in_loop_m(
                 Blks,
                 al_wrap((B + 1)),
                 Nb,
                 Bi,
                 Idom,
+                RpoPos,
                 PredsM,
-                case (Tm =:= nil orelse Tm =:= []) of
+                case ((Tm =:= nil orelse Tm =:= []) orelse (Rb =:= nil orelse Rb =:= [])) of
                     true -> Lm;
-                    false -> xa_air_r13_loop_succs(xa_air_term_args(Tm), B, Bi, Idom, Nb, PredsM, Lm)
+                    false -> xa_air_r13_loop_succs(xa_air_term_args(Tm), B, Rb, Bi, Idom, RpoPos, Nb, PredsM, Lm)
                 end
             )
     end.
@@ -5241,10 +5251,10 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                             case (al_len(It) > 0) of
                                 true -> Fn;
                                 false ->
-                                    Pc = xa_air_opt_l_dp_pred_counts(Blks, 0, Nb, Bi, #{}),
+                                    Pc = xa_air_opt_l_dp_pred_counts_noh(Blks, 0, Nb, Bi, #{}),
                                     UcM = xa_air_r5_uc_blks(Blks, 0, Nb, #{}),
                                     DbM = xa_air_r5ca_def_blks(Blks, 0, Nb, #{}),
-                                    InLoopM = xa_air_r13_in_loop_m(Blks, 0, Nb, Bi, Idom, PredsM, #{}),
+                                    InLoopM = xa_air_r13_in_loop_m(Blks, 0, Nb, Bi, Idom, xa_air_opt_build_rpo_num(Rpo, 0, #{}), PredsM, #{}),
                                     Hit = xa_air_r13sg_find(Fn, Blks, 0, Nb, Bi, Vt, Pc, It, UcM, DbM, Idom, InLoopM, HoistM, PredsM),
                                     case (Hit =:= nil orelse Hit =:= []) of
                                         true -> Fn;
@@ -6293,14 +6303,13 @@ xa_air_r13bp_rounds(Fn, Rem) ->
     case (Rem =< 0) of
         true -> Fn;
         false ->
-            F0 = xa_air_opt_l_cfg_dce(Fn),
-            Blks = xa_air_fn_blocks(F0),
+            Blks = xa_air_fn_blocks(Fn),
             Nb = al_len(Blks),
             case ((Nb < 3) orelse (not al_truthy(xa_air_r4_no_reg_p(Blks, 0, Nb)))) of
                 true -> Fn;
                 false ->
-                    Bi = xa_air_fn_blkidx(F0),
-                    Vt = xa_air_fn_valtbl(F0),
+                    Bi = xa_air_fn_blkidx(Fn),
+                    Vt = xa_air_fn_valtbl(Fn),
                     Pri = xa_air_opt_blks_pri(Blks, Bi),
                     Rpo = al_nth(1, Pri),
                     Idom = al_nth(2, Pri),
@@ -6311,7 +6320,7 @@ xa_air_r13bp_rounds(Fn, Rem) ->
                             case (al_len(It) > 0) of
                                 true -> Fn;
                                 false ->
-                                    Pc = xa_air_opt_l_dp_pred_counts(Blks, 0, Nb, Bi, #{}),
+                                    Pc = xa_air_opt_l_dp_pred_counts_noh(Blks, 0, Nb, Bi, #{}),
                                     UcM = xa_air_r5_uc_blks(Blks, 0, Nb, #{}),
                                     VlenM = xa_air_r13nn_vlen_blks(Blks, 0, Nb, Vt, #{}),
                                     CmpM = xa_air_r13nn_cmp_blks(Blks, 0, Nb, #{}),
@@ -6320,7 +6329,7 @@ xa_air_r13bp_rounds(Fn, Rem) ->
                                     case al_truthy(al_nth(1, R0)) of
                                         true ->
                                             xa_air_r13bp_rounds(
-                                                xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(F0, xa_air_r2_apply_edits(Blks, 0, Nb, al_nth(0, R0), nil))),
+                                                xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(Fn, xa_air_r2_apply_edits(Blks, 0, Nb, al_nth(0, R0), nil))),
                                                 al_wrap((Rem - 1))
                                             );
                                         false ->
@@ -6341,7 +6350,7 @@ xa_air_r13bp_rounds(Fn, Rem) ->
                                                     Nps = al_nth(0, Pr),
                                                     SubM = al_nth(1, Pr),
                                                     Vops = al_nth(2, Pr),
-                                                    case (not al_truthy(xa_air_r2u_facts_clean_p(F0, Blks, SubM))) of
+                                                    case (not al_truthy(xa_air_r2u_facts_clean_p(Fn, Blks, SubM))) of
                                                         true -> Fn;
                                                         false ->
                                                             Htm = xa_air_blk_term(Hblk),
@@ -6364,7 +6373,7 @@ xa_air_r13bp_rounds(Fn, Rem) ->
                                                             Ed1 = xa_air_r13bp_rw_preds(Preds, Blks, Bbnm, Ed0),
                                                             Ed2 = xa_air_r13bp_dom_sub_blks(Blks, 0, Nb, Bb, Idom, SubM, Ed1),
                                                             B1 = xa_air_r2_apply_edits(Blks, 0, Nb, Ed2, nil),
-                                                            xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(F0, B1)), al_wrap((Rem - 1)))
+                                                            xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(Fn, B1)), al_wrap((Rem - 1)))
                                                     end
                                             end
                                     end
@@ -6377,8 +6386,9 @@ xa_air_opt_r13_nonneg_ne_neg_fn(Fn) ->
     case (not al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
         true -> Fn;
         false ->
-            F1 = xa_air_r13bp_rounds(Fn, 4),
-            case (F1 =:= Fn) of
+            F0 = xa_air_opt_l_cfg_dce(Fn),
+            F1 = xa_air_r13bp_rounds(F0, 4),
+            case (F1 =:= F0) of
                 true -> Fn;
                 false -> xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(F1))
             end
@@ -7005,7 +7015,7 @@ xa_air_opt_r14_dom_untag_fn(Fn) ->
                                     case (al_len(UltM) =:= 0) of
                                         true -> Fn;
                                         false ->
-                                            Pc = xa_air_opt_l_dp_pred_counts(Blks, 0, Nb, Bi, #{}),
+                                            Pc = xa_air_opt_l_dp_pred_counts_noh(Blks, 0, Nb, Bi, #{}),
                                             Frefs = xa_air_uiv_fact_refs(Fn, Blks, 0, Nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(Fn), #{})),
                                             Wr = xa_air_r14du_walk_rpo(Rpo, Blks, Bi, Idom, Pc, Vt, UltM, Ult2M, Add8M, Frefs, #{}, #{}, #{}, nil),
                                             case (not al_truthy(al_cdr(Wr))) of

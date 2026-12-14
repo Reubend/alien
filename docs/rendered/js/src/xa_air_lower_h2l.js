@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 231 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 235 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3934,60 +3934,75 @@ function xaAirOptIdomPvLoop(predsM, b, nb, pv) {
   }
 }
 
-/**
- * Single-function `!i64-vec` CHK dominator pass (state-machine arms keep `idv` uniquely owned without borrows).
- * Modes: `0` intersect, `1` merge remaining preds, `2` find first processed pred, `3` next RPO block (single-pred fast path).
- */
+/** 5-register-arg CHK dominator intersection using `!i64-vec` (slot `nb + 1` returns result; zero borrows, zero allocs, zero spills). */
 // local
-/** @param {bigint} mode @param {readonly unknown[]} pv @param {bigint} nb @param {bigint} b @param {bigint} cur @param {bigint} f1 @param {bigint} f2 @param {bigint[]} idv @param {bigint[]} rnv @unique idv: !i64-vec, -> !i64-vec @returns {bigint[]} */
-function xaAirOptIdomDStep(mode, rpo, pv, nb, b, ps, cur, f1, f2, idv, rnv) {
-  if ((mode === 0n)) {
-    if ((f1 === f2)) {
-      return xaAirOptIdomDStep(1n, rpo, pv, nb, b, ps, f1, 0n, 0n, idv, rnv);
-    } else if ((al_vec_ref(rnv, f1) > al_vec_ref(rnv, f2))) {
-      return xaAirOptIdomDStep(0n, rpo, pv, nb, b, ps, cur, al_vec_ref(idv, f1), f2, idv, rnv);
+/** @param {bigint} f1 @param {bigint} f2 @param {bigint[]} idv @param {bigint[]} rnv @param {bigint} nb @unique idv: !i64-vec, -> !i64-vec @returns {bigint[]} */
+function xaAirOptIdomDInter(f1, f2, idv, rnv, nb) {
+  if ((f1 === f2)) {
+    return i64VecSet(idv, al_wrap((nb + 1n)), f1);
+  } else if ((al_vec_ref(rnv, f1) > al_vec_ref(rnv, f2))) {
+    return xaAirOptIdomDInter(al_vec_ref(idv, f1), f2, idv, rnv, nb);
+  } else {
+    return xaAirOptIdomDInter(f1, al_vec_ref(idv, f2), idv, rnv, nb);
+  }
+}
+
+/** Intersect remaining processed predecessors in `ps` into `cur`, storing result in `idv[nb + 1]` (zero borrows/allocs). */
+// local
+/** @param {bigint} cur @param {bigint[]} idv @param {bigint[]} rnv @param {bigint} nb @unique idv: !i64-vec, -> !i64-vec @returns {bigint[]} */
+function xaAirOptIdomDMerge(ps, cur, idv, rnv, nb) {
+  if ((ps === null)) {
+    return i64VecSet(idv, al_wrap((nb + 1n)), cur);
+  } else {
+    const p = head(ps);
+    if ((al_vec_ref(idv, p) < 0n)) {
+      return xaAirOptIdomDMerge(tail(ps), cur, idv, rnv, nb);
     } else {
-      return xaAirOptIdomDStep(0n, rpo, pv, nb, b, ps, cur, f1, al_vec_ref(idv, f2), idv, rnv);
+      const v1 = xaAirOptIdomDInter(p, cur, idv, rnv, nb); // !unique
+      return xaAirOptIdomDMerge(tail(ps), al_vec_ref(v1, al_wrap((nb + 1n))), v1, rnv, nb);
     }
-  } else if ((mode === 1n)) {
-    if ((ps === null)) {
-      if ((al_vec_ref(idv, b) === cur)) {
-        return xaAirOptIdomDStep(3n, rpo, pv, nb, 0n, null, 0n, 0n, 0n, idv, rnv);
-      } else {
-        return xaAirOptIdomDStep(3n, rpo, pv, nb, 0n, null, 0n, 0n, 0n, i64VecSet(i64VecSet(idv, b, cur), nb, 1n), rnv);
-      }
-    } else {
-      const p = head(ps);
-      if ((al_vec_ref(idv, p) < 0n)) {
-        return xaAirOptIdomDStep(1n, rpo, pv, nb, b, tail(ps), cur, 0n, 0n, idv, rnv);
-      } else {
-        return xaAirOptIdomDStep(0n, rpo, pv, nb, b, tail(ps), cur, p, cur, idv, rnv);
-      }
-    }
-  } else if ((mode === 2n)) {
-    if ((ps === null)) {
-      return xaAirOptIdomDStep(3n, rpo, pv, nb, 0n, null, 0n, 0n, 0n, idv, rnv);
-    } else if ((al_vec_ref(idv, head(ps)) >= 0n)) {
-      return xaAirOptIdomDStep(1n, rpo, pv, nb, b, tail(ps), head(ps), 0n, 0n, idv, rnv);
-    } else {
-      return xaAirOptIdomDStep(2n, rpo, pv, nb, b, tail(ps), 0n, 0n, 0n, idv, rnv);
-    }
-  } else if ((rpo === null)) {
+  }
+}
+
+/** Find first processed predecessor in `ps` and merge the rest into `idv[nb + 1]` (-1 if none processed). */
+// local
+/** @param {bigint[]} idv @param {bigint[]} rnv @param {bigint} nb @unique idv: !i64-vec, -> !i64-vec @returns {bigint[]} */
+function xaAirOptIdomDFirst(ps, idv, rnv, nb) {
+  if ((ps === null)) {
+    return i64VecSet(idv, al_wrap((nb + 1n)), -1n);
+  } else if ((al_vec_ref(idv, head(ps)) >= 0n)) {
+    return xaAirOptIdomDMerge(tail(ps), head(ps), idv, rnv, nb);
+  } else {
+    return xaAirOptIdomDFirst(tail(ps), idv, rnv, nb);
+  }
+}
+
+/** 5-register-arg `!i64-vec` CHK dominator RPO sweep (slot `nb` = changed flag, slot `nb + 1` = scratch result). */
+// local
+/** @param {readonly unknown[]} pv @param {bigint} nb @param {bigint[]} idv @param {bigint[]} rnv @unique idv: !i64-vec, -> !i64-vec @returns {bigint[]} */
+function xaAirOptIdomDStep(rpo, pv, nb, idv, rnv) {
+  if ((rpo === null)) {
     return idv;
   } else {
     const nb0 = head(rpo);
     const ps0 = ((nb0 === 0n) ? null : al_vec_ref(pv, nb0));
     if ((ps0 === null)) {
-      return xaAirOptIdomDStep(3n, tail(rpo), pv, nb, 0n, null, 0n, 0n, 0n, idv, rnv);
+      return xaAirOptIdomDStep(tail(rpo), pv, nb, idv, rnv);
     } else if ((tail(ps0) === null)) {
       const p0 = head(ps0);
       if (((al_vec_ref(idv, p0) < 0n) || (al_vec_ref(idv, nb0) === p0))) {
-        return xaAirOptIdomDStep(3n, tail(rpo), pv, nb, 0n, null, 0n, 0n, 0n, idv, rnv);
+        return xaAirOptIdomDStep(tail(rpo), pv, nb, idv, rnv);
       } else {
-        return xaAirOptIdomDStep(3n, tail(rpo), pv, nb, 0n, null, 0n, 0n, 0n, i64VecSet(i64VecSet(idv, nb0, p0), nb, 1n), rnv);
+        return xaAirOptIdomDStep(tail(rpo), pv, nb, i64VecSet(i64VecSet(idv, nb0, p0), nb, 1n), rnv);
       }
     } else {
-      return xaAirOptIdomDStep(2n, tail(rpo), pv, nb, nb0, ps0, 0n, 0n, 0n, idv, rnv);
+      const v1 = xaAirOptIdomDFirst(ps0, idv, rnv, nb); // !unique
+      const cur = al_vec_ref(v1, al_wrap((nb + 1n)));
+      if (((cur < 0n) || (al_vec_ref(v1, nb0) === cur))) {
+        return xaAirOptIdomDStep(tail(rpo), pv, nb, v1, rnv);
+      } else {
+        return xaAirOptIdomDStep(tail(rpo), pv, nb, i64VecSet(i64VecSet(v1, nb0, cur), nb, 1n), rnv);
+      }
     }
   }
 }
@@ -3996,7 +4011,7 @@ function xaAirOptIdomDStep(mode, rpo, pv, nb, b, ps, cur, f1, f2, idv, rnv) {
 // local
 /** @param {readonly unknown[]} pv @param {bigint} nb @param {bigint[]} idv @param {bigint[]} rnv @unique idv: !i64-vec, -> !i64-vec @returns {bigint[]} */
 function xaAirOptIdomDFix(rpo, pv, nb, idv, rnv) {
-  const v1 = xaAirOptIdomDStep(3n, rpo, pv, nb, 0n, null, 0n, 0n, 0n, i64VecSet(idv, nb, 0n), rnv); // !unique
+  const v1 = xaAirOptIdomDStep(rpo, pv, nb, i64VecSet(idv, nb, 0n), rnv); // !unique
   if ((al_vec_ref(v1, nb) === 0n)) {
     return v1;
   } else {
@@ -4017,6 +4032,19 @@ function xaAirOptIdomDTomap(rpo, idv, m) {
   }
 }
 
+/** Computes the exact CHK immediate-dominator map directly from dense predecessor vector `pv` (zero `preds-m` copy). */
+/** @param {readonly unknown[]} pv @param {bigint} nb @unique -> !map @returns {ReadonlyMap<unknown, unknown>} */
+function xaAirOptIdomDensePv(rpo, pv, nb, rnv) {
+  if ((rpo === null)) {
+    return new Map();
+  } else if (((tail(rpo) === null) && (head(rpo) === 0n))) {
+    return mapPut(new Map(), 0n, 0n);
+  } else {
+    const idv = xaAirOptIdomDFix(rpo, pv, nb, i64VecSet(new Array(al_idx(al_wrap((nb + 2n)))).fill(-1n), 0n, 0n), rnv); // !unique
+    return xaAirOptIdomDTomap(rpo, idv, new Map());
+  }
+}
+
 /** Computes the exact Cooper-Harvey-Kennedy immediate-dominator map using dense `!i64-vec` tables for `nb <= dense-cap`. */
 /** @param {bigint} nb @unique -> !map @returns {ReadonlyMap<unknown, unknown>} */
 function xaAirOptIdomDense(rpo, predsM, nb, rnv) {
@@ -4025,9 +4053,7 @@ function xaAirOptIdomDense(rpo, predsM, nb, rnv) {
   } else if (((tail(rpo) === null) && (head(rpo) === 0n))) {
     return mapPut(new Map(), 0n, 0n);
   } else {
-    const pv = xaAirOptIdomPvLoop(predsM, 0n, nb, xaAirMkVecFill(nb, null));
-    const idv = xaAirOptIdomDFix(rpo, pv, nb, i64VecSet(new Array(al_idx(al_wrap((nb + 1n)))).fill(-1n), 0n, 0n), rnv); // !unique
-    return xaAirOptIdomDTomap(rpo, idv, new Map());
+    return xaAirOptIdomDensePv(rpo, xaAirOptIdomPvLoop(predsM, 0n, nb, xaAirMkVecFill(nb, null)), nb, rnv);
   }
 }
 

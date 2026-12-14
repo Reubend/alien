@@ -2389,14 +2389,37 @@ export function xaAirVOpTag(op: unknown): unknown {
   }
 }
 
-/** Reads the first payload field, returning nil on a short or malformed operand. */
+/** Reads the first payload field, returning nil on a short or malformed operand (inline cadr, zero `rt_b_nth` call). */
 export function xaAirVOpArg1(op: unknown): unknown {
-  return nth(1n, op);
+  if (pairp(op)) {
+    const d = tail(op);
+    if (pairp(d)) {
+      return head(d);
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
 }
 
-/** Reads the second payload field, returning nil on a short or malformed operand. */
+/** Reads the second payload field, returning nil on a short or malformed operand (inline caddr, zero `rt_b_nth` call). */
 export function xaAirVOpArg2(op: unknown): unknown {
-  return nth(2n, op);
+  if (pairp(op)) {
+    const d = tail(op);
+    if (pairp(d)) {
+      const d2 = tail(d);
+      if (pairp(d2)) {
+        return head(d2);
+      } else {
+        return null;
+      }
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
 }
 
 /** Linearly tests whether a value is equal to any element of a list. */

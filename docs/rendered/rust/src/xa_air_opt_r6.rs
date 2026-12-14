@@ -4316,37 +4316,39 @@ fn xa_air_r13_loop_walk(wl: Val, h: i64, preds_m: Val, seen: Val) -> Val {
 }
 
 // local
-fn xa_air_r13_loop_succs(tas: Val, b: i64, bi: Val, idom: Val, nb: i64, preds_m: Val, lm: Val) -> Val {
+fn xa_air_r13_loop_succs(tas: Val, b: i64, rb: i64, bi: Val, idom: Val, rpo_pos: Val, nb: i64, preds_m: Val, lm: Val) -> Val {
     if tas.is_none() {
         lm
     } else {
         let op = head(tas);
         let tg = xa_air_v_op_tag(op);
         if al_eq(tg, sym("sw-arm")) {
-            xa_air_r13_loop_succs(cons(nth(2, op), tail(tas)), b, bi, idom, nb, preds_m, lm)
+            xa_air_r13_loop_succs(cons(nth(2, op), tail(tas)), b, rb, bi, idom, rpo_pos, nb, preds_m, lm)
         } else if al_eq(tg, sym("blk-ref")) {
             let h = bi.get(xa_air_v_op_arg1(op).to_string());
-            xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, if ((!h.is_none()) && al_truthy(&(xa_air_r13_dom_p(idom, h, b, nb)))) {
+            let rh = (if h.is_none() { None } else { rpo_pos.get(h) });
+            xa_air_r13_loop_succs(tail(tas), b, rb, bi, idom, rpo_pos, nb, preds_m, if ((!rh.is_none()) && (rh <= rb) && al_truthy(&(xa_air_r13_dom_p(idom, h, b, nb)))) {
                 xa_air_r13_loop_walk(vec![b], h, preds_m, map_put(lm, h, true))
             } else {
                 lm
             })
         } else {
-            xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, lm)
+            xa_air_r13_loop_succs(tail(tas), b, rb, bi, idom, rpo_pos, nb, preds_m, lm)
         }
     }
 }
 
 // local
-fn xa_air_r13_in_loop_m(blks: Vec<Val>, b: i64, nb: i64, bi: Val, idom: Val, preds_m: Val, lm: Val) -> Val {
+fn xa_air_r13_in_loop_m(blks: Vec<Val>, b: i64, nb: i64, bi: Val, idom: Val, rpo_pos: Val, preds_m: Val, lm: Val) -> Val {
     if (b >= nb) {
         lm
     } else {
         let tm = xa_air_blk_term(al_vec_ref(blks, b));
-        xa_air_r13_in_loop_m(blks, al_wrap((b + 1)), nb, bi, idom, preds_m, if tm.is_none() {
+        let rb = rpo_pos.get(b);
+        xa_air_r13_in_loop_m(blks, al_wrap((b + 1)), nb, bi, idom, rpo_pos, preds_m, if (tm.is_none() || rb.is_none()) {
             lm
         } else {
-            xa_air_r13_loop_succs(xa_air_term_args(tm), b, bi, idom, nb, preds_m, lm)
+            xa_air_r13_loop_succs(xa_air_term_args(tm), b, rb, bi, idom, rpo_pos, nb, preds_m, lm)
         })
     }
 }
@@ -4704,10 +4706,10 @@ fn xa_air_r13sg_rounds(fn_: Val, rem: i64, hoist_m: Val) -> Val {
                 if (it.len() > 0) {
                     fn_
                 } else {
-                    let pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, HashMap::new());
+                    let pc = xa_air_opt_l_dp_pred_counts_noh(blks, 0, nb, bi, HashMap::new());
                     let uc_m = xa_air_r5_uc_blks(blks, 0, nb, HashMap::new());
                     let db_m = xa_air_r5ca_def_blks(blks, 0, nb, HashMap::new());
-                    let in_loop_m = xa_air_r13_in_loop_m(blks, 0, nb, bi, idom, preds_m, HashMap::new());
+                    let in_loop_m = xa_air_r13_in_loop_m(blks, 0, nb, bi, idom, xa_air_opt_build_rpo_num(rpo, 0, HashMap::new()), preds_m, HashMap::new());
                     let hit = xa_air_r13sg_find(fn_, blks, 0, nb, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m, preds_m);
                     if hit.is_none() {
                         fn_
@@ -5598,14 +5600,13 @@ fn xa_air_r13bp_rounds(fn_: Val, rem: i64) -> Val {
     if (rem <= 0) {
         fn_
     } else {
-        let f0 = xa_air_opt_l_cfg_dce(fn_);
-        let blks = xa_air_fn_blocks(f0);
+        let blks = xa_air_fn_blocks(fn_);
         let nb = blks.len();
         if ((nb < 3) || (!(al_truthy(&(xa_air_r4_no_reg_p(blks, 0, nb)))))) {
             fn_
         } else {
-            let bi = xa_air_fn_blkidx(f0);
-            let vt = xa_air_fn_valtbl(f0);
+            let bi = xa_air_fn_blkidx(fn_);
+            let vt = xa_air_fn_valtbl(fn_);
             let pri = xa_air_opt_blks_pri(blks, bi);
             let rpo = nth(1, pri);
             let idom = nth(2, pri);
@@ -5616,14 +5617,14 @@ fn xa_air_r13bp_rounds(fn_: Val, rem: i64) -> Val {
                 if (it.len() > 0) {
                     fn_
                 } else {
-                    let pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, HashMap::new());
+                    let pc = xa_air_opt_l_dp_pred_counts_noh(blks, 0, nb, bi, HashMap::new());
                     let uc_m = xa_air_r5_uc_blks(blks, 0, nb, HashMap::new());
                     let vlen_m = xa_air_r13nn_vlen_blks(blks, 0, nb, vt, HashMap::new());
                     let cmp_m = xa_air_r13nn_cmp_blks(blks, 0, nb, HashMap::new());
                     let r0 = xa_air_r13nn_rpo(rpo, blks, vt, idom, pc, it, cmp_m, vlen_m, HashMap::new(), HashMap::new(), HashMap::new(), None);
                     let nn_out = nth(2, r0);
                     if al_truthy(&(nth(1, r0))) {
-                        xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(f0, xa_air_r2_apply_edits(blks, 0, nb, nth(0, r0), None))), al_wrap((rem - 1)))
+                        xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn_, xa_air_r2_apply_edits(blks, 0, nb, nth(0, r0), None))), al_wrap((rem - 1)))
                     } else {
                         let hit = xa_air_r13bp_find(blks, 1, nb, bi, pc, uc_m, it, idom, nn_out);
                         if hit.is_none() {
@@ -5642,7 +5643,7 @@ fn xa_air_r13bp_rounds(fn_: Val, rem: i64) -> Val {
                             let nps = nth(0, pr);
                             let sub_m = nth(1, pr);
                             let vops = nth(2, pr);
-                            if (!(al_truthy(&(xa_air_r2u_facts_clean_p(f0, blks, sub_m))))) {
+                            if (!(al_truthy(&(xa_air_r2u_facts_clean_p(fn_, blks, sub_m))))) {
                                 fn_
                             } else {
                                 let htm = xa_air_blk_term(hblk);
@@ -5667,7 +5668,7 @@ fn xa_air_r13bp_rounds(fn_: Val, rem: i64) -> Val {
                                 let ed1 = xa_air_r13bp_rw_preds(preds, blks, bbnm, ed0);
                                 let ed2 = xa_air_r13bp_dom_sub_blks(blks, 0, nb, bb, idom, sub_m, ed1);
                                 let b1 = xa_air_r2_apply_edits(blks, 0, nb, ed2, None);
-                                xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(f0, b1)), al_wrap((rem - 1)))
+                                xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn_, b1)), al_wrap((rem - 1)))
                             }
                         }
                     }
@@ -5681,8 +5682,9 @@ pub fn xa_air_opt_r13_nonneg_ne_neg_fn(fn_: Val) -> Val {
     if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
         fn_
     } else {
-        let f1 = xa_air_r13bp_rounds(fn_, 4);
-        if al_eq(f1, fn_) {
+        let f0 = xa_air_opt_l_cfg_dce(fn_);
+        let f1 = xa_air_r13bp_rounds(f0, 4);
+        if al_eq(f1, f0) {
             fn_
         } else {
             xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1))
@@ -6115,7 +6117,7 @@ pub fn xa_air_opt_r14_dom_untag_fn(fn_: Val) -> Val {
                     if (ult_m.len() == 0) {
                         fn_
                     } else {
-                        let pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, HashMap::new());
+                        let pc = xa_air_opt_l_dp_pred_counts_noh(blks, 0, nb, bi, HashMap::new());
                         let frefs = xa_air_uiv_fact_refs(
                             fn_,
                             blks,

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 300 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 301 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2940,7 +2940,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Adds the terminator edges of `ops` leaving block `b` to `inc` as `target -> list of (b . args)`.
+/// Adds the terminator edges of `ops` leaving block `b` to `inc` as `(str target) -> list of (b . args)`.
 [[nodiscard]] AlVal xa_air_sroa_inc_edges(auto ops, auto b, auto inc) {
   if (al_is_null(ops)) {
     return inc;
@@ -2948,10 +2948,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto op = al_head(ops);
     const auto tag = al_if(al_is_pair(op), [&]() { return al_head(op); }, [&]() { return nullptr; });
     if (al_eq(tag, al_sym("blk-ref"))) {
+      const auto tnm = al_str(al_nth(int64_t{1}, op));
       return xa_air_sroa_inc_edges(
         al_tail(ops),
         b,
-        al_put(inc, al_nth(int64_t{1}, op), al_cons(al_cons(b, al_nth(int64_t{2}, op)), al_get(inc, al_nth(int64_t{1}, op))))
+        al_put(inc, tnm, al_cons(al_cons(b, al_nth(int64_t{2}, op)), al_get(inc, tnm)))
       );
     } else if (al_eq(tag, al_sym("sw-arm"))) {
       return xa_air_sroa_inc_edges(al_cons(al_nth(int64_t{2}, op), al_tail(ops)), b, inc);
@@ -6784,30 +6785,61 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-[[nodiscard]] AlVal xa_air_opt_dp_keep_ptr_inv2(auto ptr_m) {
-  return al_map_fold([=](auto out, auto k, auto v) -> AlVal {
-    if (al_is_str(k) &&
-      (((al_len(k) >= int64_t{5}) &&
-          (al_string_eq_at(k, int64_t{0}, "s104:") ||
-            al_string_eq_at(k, int64_t{0}, "shl3:") ||
-            al_string_eq_at(k, int64_t{0}, "ub8v:"))) ||
-        ((al_len(k) >= int64_t{4}) &&
-          (al_string_eq_at(k, int64_t{0}, "ref:") ||
-            al_string_eq_at(k, int64_t{0}, "ls3:") ||
-            al_string_eq_at(k, int64_t{0}, "lb8:") ||
-            al_string_eq_at(k, int64_t{0}, "lbv:") ||
-            al_string_eq_at(k, int64_t{0}, "ubv:"))) ||
-        ((al_len(k) >= int64_t{3}) &&
-          (al_string_eq_at(k, int64_t{0}, "lv:") ||
-            al_string_eq_at(k, int64_t{0}, "lb:") ||
-            al_string_eq_at(k, int64_t{0}, "ul:") ||
-            al_string_eq_at(k, int64_t{0}, "um:") ||
-            al_string_eq_at(k, int64_t{0}, "ak:"))))) {
-      return al_put(out, k, v);
+/// First-byte dispatched invariant-key test for `xa-air-opt-dp-keep-ptr-inv2`.
+// local
+[[nodiscard]] bool xa_air_opt_dp_ptr_inv_key_p(auto k) {
+  if (!al_is_str(k)) {
+    return false;
+  } else {
+    const auto n = al_len(k);
+    if (n < int64_t{3}) {
+      return false;
     } else {
-      return out;
+      const auto c0 = al_at_c<0>(k);
+      if (c0 == int64_t{108}) {
+        return (al_string_eq_at(k, int64_t{0}, "lv:") ||
+          al_string_eq_at(k, int64_t{0}, "lb:") ||
+          ((n >= int64_t{4}) &&
+            (al_string_eq_at(k, int64_t{0}, "ls3:") ||
+              al_string_eq_at(k, int64_t{0}, "lb8:") ||
+              al_string_eq_at(k, int64_t{0}, "lbv:"))));
+      } else if (c0 == int64_t{117}) {
+        return (al_string_eq_at(k, int64_t{0}, "ul:") ||
+          al_string_eq_at(k, int64_t{0}, "um:") ||
+          ((n >= int64_t{4}) && al_string_eq_at(k, int64_t{0}, "ubv:")) ||
+          ((n >= int64_t{5}) && al_string_eq_at(k, int64_t{0}, "ub8v:")));
+      } else if (c0 == int64_t{115}) {
+        return ((n >= int64_t{5}) &&
+          (al_string_eq_at(k, int64_t{0}, "s104:") || al_string_eq_at(k, int64_t{0}, "shl3:")));
+      } else if (c0 == int64_t{114}) {
+        return ((n >= int64_t{4}) && al_string_eq_at(k, int64_t{0}, "ref:"));
+      } else if (c0 == int64_t{97}) {
+        return al_string_eq_at(k, int64_t{0}, "ak:");
+      } else {
+        return false;
+      }
     }
-  }, AlMap{}, ptr_m);
+  }
+}
+
+[[nodiscard]] AlVal xa_air_opt_dp_keep_ptr_inv2(auto ptr_m) {
+  if (al_truthy(al_map_fold([=](auto ok, auto k, [[maybe_unused]] auto _v) -> AlVal {
+    if (al_truthy(ok)) {
+      return xa_air_opt_dp_ptr_inv_key_p(k);
+    } else {
+      return nullptr;
+    }
+  }, true, ptr_m))) {
+    return ptr_m;
+  } else {
+    return al_map_fold([=](auto out, auto k, auto v) -> AlVal {
+      if (xa_air_opt_dp_ptr_inv_key_p(k)) {
+        return al_put(out, k, v);
+      } else {
+        return out;
+      }
+    }, AlMap{}, ptr_m);
+  }
 }
 
 /// Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.

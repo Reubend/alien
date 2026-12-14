@@ -473,15 +473,19 @@
 ;; Orchestrates AIR-L passthrough and boolean-select conditional jump threading over a block vector.
 (def xa-air-opt-l-jump-thread-core (blocks)
   (xa-air-opt-l-jump-thread-core-opt blocks t))
-;; Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
+;; Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> `!map` reverse-RPO DCE (reusing RPO & `blkidx`,
+;; falling back to use-count DCE whenever handler blocks or `h.case` instructions exist).
 (def xa-air-opt-l-cfg-dce (fn)
   (let* ((blocks0 (xa-air-fn-blocks fn))
          (blkidx0 (xa-air-fn-blkidx fn))
          (tr (xa-air-opt-l-jump-thread-core blocks0))
-         (pr (xa-air-opt-prune-unreachable-core (car tr) blkidx0))
-         (dr (xa-air-opt-dce-core (nth 0 pr) (nth 1 pr))))
+         (pr (xa-air-opt-prune-unreachable-with-rpo (car tr) blkidx0 nil))
+         (pblks (nth 0 pr))
+         (exc (or (xa-air-opt-has-handler-p pblks 0 (vec-len pblks))
+                  (xa-air-opt-rpo-has-hcase-p (nth 3 pr) pblks)))
+         (dr (xa-air-opt-dce-after-prune pr exc)))
     (if (or (cdr tr) (nth 2 pr) (cdr dr))
-      (xa-air-opt-rebuild-fn fn (car dr))
+      (xa-air-opt-rebuild-fn-bi fn (car dr) (nth 1 pr))
       fn)))
 ;; Zero-live-range boolean constant folding for dominated `sandbox != 2` and `wp > 0` guards in AIR-L.
 ;; Every folded predicate becomes a compile-time b1 constant without extending any SSA live range (MIR Rule R1).
@@ -2461,22 +2465,96 @@
     (if (null fns) acc
       (let ((p (xa-air-ipa-lr-pri-one (car fns))))
         (xa-air-ipa-lr-pris (cdr fns) (if (null p) acc (put acc (car p) (cdr p))))))))
-;; One synchronous IPA round over all module functions.
-(def xa-air-ipa-lr-round (fns pris cands lpres plen rlen blen prng brng rrng nplen nrlen nblen nprng nbrng nrrng widen-p chg)
+;; True when no function name in `fns` contains `:` (guarantees first-`:` prefix slicing in `xa-air-ipa-lr-slice-by-fn` is injective).
+(def- xa-air-ipa-lr-no-colon-fns-p (fns) -> bool
+  (cond
+    ((null fns) t)
+    ((fx>= (string-find (str (xa-air-fn-name (car fns))) ":" 0) 0) nil)
+    (t (xa-air-ipa-lr-no-colon-fns-p (cdr fns)))))
+;; Group `nm:bn:idx -> v` entries of `bm` by function-name prefix `nm` (before first `:`) in O(|bm|) once per round,
+;; so each parallel `xa-air-ipa-lr-round-one` worker receives its exact seeded `nblen`/`nbrng` slice (100% sequential parity).
+(def- xa-air-ipa-lr-slice-by-fn (bm)
+  (if (fx= (map-len bm) 0) (map)
+    (map-fold (lambda (acc k v)
+                (let* ((s (if (stringp k) k (str k))) (p (string-find s ":" 0)))
+                  (if (fx<= p 0) acc
+                    (let* ((fnm (sub s 0 p)) (old (get acc fnm)))
+                      (put acc fnm (put (if (null old) (map) old) k v))))))
+      (map) bm)))
+;; Merge one worker's delta length/range maps into `(nplen nrlen nblen nprng nbrng nrrng chg)` deterministically.
+(def- xa-air-ipa-lr-merge-len-m (dm acc chg)
+  (map-fold (lambda (st k v)
+              (let* ((m (car st)) (old (get m k)) (nv (xa-air-ipa-lr-len-meet old v)))
+                (if (equal old nv) st (cons (put m k nv) t))))
+    (cons acc chg) dm))
+(def- xa-air-ipa-lr-merge-rng-m (dm acc widen-p chg)
+  (map-fold (lambda (st k v)
+              (let* ((m (car st)) (old (get m k)) (nv (xa-air-ipa-lr-rng-join old v widen-p)))
+                (if (equal old nv) st (cons (put m k nv) t))))
+    (cons acc chg) dm))
+(def- xa-air-ipa-lr-round-one (t0)
+  (let* ((fn (nth 0 t0)) (sh (nth 1 t0)) (nm (str (xa-air-fn-name fn))) (pi (get (nth 0 sh) nm)))
+    (if (null pi) nil
+      (let ((bl0 (let ((m (get (nth 10 sh) nm))) (if (null m) (map) m)))
+            (br0 (let ((m (get (nth 11 sh) nm))) (if (null m) (map) m))))
+        (xa-air-ipa-lr-fn-rpo fn (nth 0 pi) pi (nth 1 sh) (nth 2 sh) (nth 3 sh) (nth 4 sh) (nth 5 sh) (nth 6 sh) (nth 7 sh) (nth 8 sh)
+          (map) (map) (map) (map) bl0 (map) br0 (map) (nth 9 sh) nil)))))
+(def- xa-air-ipa-lr-round-mk (fns sh acc)
+  (if (null fns) (xa-air-list-to-vec (reverse acc))
+    (xa-air-ipa-lr-round-mk (cdr fns) sh (cons (list (car fns) sh) acc))))
+(def- xa-air-ipa-lr-round-merge ((rv vec) (i i64) (n i64) nplen nrlen nblen nprng nbrng nrrng widen-p chg)
+  (if (fx>= i n) (list nplen nrlen nblen nprng nbrng nrrng chg)
+    (let ((r (vec-ref rv i)))
+      (if (null r)
+        (xa-air-ipa-lr-round-merge rv (fx+ i 1) n nplen nrlen nblen nprng nbrng nrrng widen-p chg)
+        (let* ((p1 (xa-air-ipa-lr-merge-len-m (nth 0 r) nplen chg))
+               (p2 (xa-air-ipa-lr-merge-len-m (nth 1 r) nrlen (cdr p1)))
+               (p3 (xa-air-ipa-lr-merge-len-m (nth 2 r) nblen (cdr p2)))
+               (p4 (xa-air-ipa-lr-merge-rng-m (nth 3 r) nprng widen-p (cdr p3)))
+               (p5 (xa-air-ipa-lr-merge-rng-m (nth 4 r) nbrng widen-p (cdr p4)))
+               (p6 (xa-air-ipa-lr-merge-rng-m (nth 5 r) nrrng widen-p (cdr p5))))
+          (xa-air-ipa-lr-round-merge rv (fx+ i 1) n (car p1) (car p2) (car p3) (car p4) (car p5) (car p6) widen-p (cdr p6)))))))
+;; Sequential fallback loop for `xa-air-ipa-lr-round` (used on widening rounds, < 8 fns, or colon-bearing fn names).
+(def- xa-air-ipa-lr-round-seq (fns pris cands lpres plen rlen blen prng brng rrng nplen nrlen nblen nprng nbrng nrrng widen-p chg)
   (if (null fns) (list nplen nrlen nblen nprng nbrng nrrng chg)
     (let* ((fn (car fns)) (nm (str (xa-air-fn-name fn))) (pi (get pris nm))
            (r (if (null pi) (list nplen nrlen nblen nprng nbrng nrrng chg)
                 (xa-air-ipa-lr-fn-rpo fn (nth 0 pi) pi cands lpres plen rlen blen prng brng rrng (map) (map)
                   nplen nrlen nblen nprng nbrng nrrng widen-p chg))))
-      (xa-air-ipa-lr-round (cdr fns) pris cands lpres plen rlen blen prng brng rrng
+      (xa-air-ipa-lr-round-seq (cdr fns) pris cands lpres plen rlen blen prng brng rrng
         (nth 0 r) (nth 1 r) (nth 2 r) (nth 3 r) (nth 4 r) (nth 5 r) widen-p (nth 6 r)))))
+;; One synchronous IPA round over all module functions (exact parallel `pmap-vec` for `not widen-p` rounds >= 8 fns
+;; with colon-free function names, pre-slicing `nblen`/`nbrng` per function for 100% sequential parity).
+(def xa-air-ipa-lr-round (fns pris cands lpres plen rlen blen prng brng rrng nplen nrlen nblen nprng nbrng nrrng widen-p chg)
+  (if (and (not widen-p) (fx>= (xa-list-len fns) 8) (xa-air-ipa-lr-no-colon-fns-p fns))
+    (let* ((bl-by (xa-air-ipa-lr-slice-by-fn nblen))
+           (br-by (xa-air-ipa-lr-slice-by-fn nbrng))
+           (sh (list pris cands lpres plen rlen blen prng brng rrng nil bl-by br-by))
+           (rv (pmap-vec xa-air-ipa-lr-round-one (xa-air-ipa-lr-round-mk fns sh nil))))
+      (xa-air-ipa-lr-round-merge rv 0 (vec-len rv) nplen nrlen nblen nprng nbrng nrrng nil chg))
+    (xa-air-ipa-lr-round-seq fns pris cands lpres plen rlen blen prng brng rrng nplen nrlen nblen nprng nbrng nrrng widen-p chg)))
+;; Unordered `map-fold` Cousot narrowing intersection (exact equivalent of `xa-air-ipa-lr-narrow-inter`, zero `map-keys`).
+(def- xa-air-ipa-lr-narrow-inter-fold (m-old m-new)
+  (map-fold (lambda (out k ov)
+              (if (null out) nil
+                (let ((nv (get m-new k)))
+                  (cond
+                    ((or (null ov) (eq ov 'bot)) out)
+                    ((or (null nv) (eq nv 'bot) (eq nv 'top)) (put out k ov))
+                    ((eq ov 'top) (put out k nv))
+                    ((and (pairp ov) (pairp nv))
+                     (let* ((lo (cond ((null (car ov)) (car nv)) ((null (car nv)) (car ov)) ((> (car nv) (car ov)) (car nv)) (t (car ov))))
+                            (hi (cond ((null (cdr ov)) (cdr nv)) ((null (cdr nv)) (cdr ov)) ((< (cdr nv) (cdr ov)) (cdr nv)) (t (cdr ov)))))
+                       (if (xa-air-ipa-lr-rng-ok-p lo hi) (put out k (cons lo hi)) nil)))
+                    (t nil)))))
+    (map) m-old))
 ;; Sound Cousot narrowing loop (`rem` steps) `X_{k+1} = X_k ∩ F(X_k)` from verified post-fixpoint `X_0`.
 (def xa-air-ipa-lr-narrow (fns pris cands lpres plen rlen blen prng brng rrng (rem i64))
   (if (fx<= rem 0) (list plen rlen blen prng brng rrng)
     (let* ((nr (xa-air-ipa-lr-round fns pris cands lpres plen rlen blen prng brng rrng plen rlen blen (map) (map) (map) nil nil))
-           (pr1 (xa-air-ipa-lr-narrow-inter (map-keys prng) prng (nth 3 nr) (map)))
-           (br1 (if (null pr1) nil (xa-air-ipa-lr-narrow-inter (map-keys brng) brng (nth 4 nr) (map))))
-           (rr1 (if (null br1) nil (xa-air-ipa-lr-narrow-inter (map-keys rrng) rrng (nth 5 nr) (map)))))
+           (pr1 (xa-air-ipa-lr-narrow-inter-fold prng (nth 3 nr)))
+           (br1 (if (null pr1) nil (xa-air-ipa-lr-narrow-inter-fold brng (nth 4 nr))))
+           (rr1 (if (null br1) nil (xa-air-ipa-lr-narrow-inter-fold rrng (nth 5 nr)))))
       (cond ((or (null pr1) (null br1) (null rr1)) (list plen rlen blen (map) (map) (map)))
             ((and (equal pr1 prng) (equal br1 brng) (equal rr1 rrng)) (list plen rlen blen pr1 br1 rr1))
             (t (xa-air-ipa-lr-narrow fns pris cands lpres plen rlen blen pr1 br1 rr1 (fx- rem 1)))))))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 231 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 235 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3646,58 +3646,75 @@ fn xa_air_opt_idom_pv_loop(preds_m: Val, b: i64, nb: i64, pv: Vec<Val>) -> Vec<V
     }
 }
 
-/// Single-function `!i64-vec` CHK dominator pass (state-machine arms keep `idv` uniquely owned without borrows).
-/// Modes: `0` intersect, `1` merge remaining preds, `2` find first processed pred, `3` next RPO block (single-pred fast path).
+/// 5-register-arg CHK dominator intersection using `!i64-vec` (slot `nb + 1` returns result; zero borrows, zero allocs, zero spills).
 // local
 // !unique: idv: !i64-vec, -> !i64-vec
-fn xa_air_opt_idom_d_step(mode: i64, rpo: Val, pv: Vec<Val>, nb: i64, b: i64, ps: Val, cur: i64, f1: i64, f2: i64, idv: Vec<i64>, rnv: Vec<i64>) -> Vec<i64> {
-    if (mode == 0) {
-        if (f1 == f2) {
-            xa_air_opt_idom_d_step(1, rpo, pv, nb, b, ps, f1, 0, 0, idv, rnv)
-        } else if (al_vec_ref(rnv, f1) > al_vec_ref(rnv, f2)) {
-            xa_air_opt_idom_d_step(0, rpo, pv, nb, b, ps, cur, al_vec_ref(idv, f1), f2, idv, rnv)
+fn xa_air_opt_idom_d_inter(f1: i64, f2: i64, idv: Vec<i64>, rnv: Vec<i64>, nb: i64) -> Vec<i64> {
+    if (f1 == f2) {
+        i64_vec_set(idv, al_wrap((nb + 1)), f1)
+    } else if (al_vec_ref(rnv, f1) > al_vec_ref(rnv, f2)) {
+        xa_air_opt_idom_d_inter(al_vec_ref(idv, f1), f2, idv, rnv, nb)
+    } else {
+        xa_air_opt_idom_d_inter(f1, al_vec_ref(idv, f2), idv, rnv, nb)
+    }
+}
+
+/// Intersect remaining processed predecessors in `ps` into `cur`, storing result in `idv[nb + 1]` (zero borrows/allocs).
+// local
+// !unique: idv: !i64-vec, -> !i64-vec
+fn xa_air_opt_idom_d_merge(ps: Val, cur: i64, idv: Vec<i64>, rnv: Vec<i64>, nb: i64) -> Vec<i64> {
+    if ps.is_none() {
+        i64_vec_set(idv, al_wrap((nb + 1)), cur)
+    } else {
+        let p = head(ps);
+        if (al_vec_ref(idv, p) < 0) {
+            xa_air_opt_idom_d_merge(tail(ps), cur, idv, rnv, nb)
         } else {
-            xa_air_opt_idom_d_step(0, rpo, pv, nb, b, ps, cur, f1, al_vec_ref(idv, f2), idv, rnv)
+            let v1: Vec<i64> = xa_air_opt_idom_d_inter(p, cur, idv, rnv, nb); // !unique
+            xa_air_opt_idom_d_merge(tail(ps), al_vec_ref(v1, al_wrap((nb + 1))), v1, rnv, nb)
         }
-    } else if (mode == 1) {
-        if ps.is_none() {
-            if (al_vec_ref(idv, b) == cur) {
-                xa_air_opt_idom_d_step(3, rpo, pv, nb, 0, None, 0, 0, 0, idv, rnv)
-            } else {
-                xa_air_opt_idom_d_step(3, rpo, pv, nb, 0, None, 0, 0, 0, i64_vec_set(i64_vec_set(idv, b, cur), nb, 1), rnv)
-            }
-        } else {
-            let p = head(ps);
-            if (al_vec_ref(idv, p) < 0) {
-                xa_air_opt_idom_d_step(1, rpo, pv, nb, b, tail(ps), cur, 0, 0, idv, rnv)
-            } else {
-                xa_air_opt_idom_d_step(0, rpo, pv, nb, b, tail(ps), cur, p, cur, idv, rnv)
-            }
-        }
-    } else if (mode == 2) {
-        if ps.is_none() {
-            xa_air_opt_idom_d_step(3, rpo, pv, nb, 0, None, 0, 0, 0, idv, rnv)
-        } else if (al_vec_ref(idv, head(ps)) >= 0) {
-            xa_air_opt_idom_d_step(1, rpo, pv, nb, b, tail(ps), head(ps), 0, 0, idv, rnv)
-        } else {
-            xa_air_opt_idom_d_step(2, rpo, pv, nb, b, tail(ps), 0, 0, 0, idv, rnv)
-        }
-    } else if rpo.is_none() {
+    }
+}
+
+/// Find first processed predecessor in `ps` and merge the rest into `idv[nb + 1]` (-1 if none processed).
+// local
+// !unique: idv: !i64-vec, -> !i64-vec
+fn xa_air_opt_idom_d_first(ps: Val, idv: Vec<i64>, rnv: Vec<i64>, nb: i64) -> Vec<i64> {
+    if ps.is_none() {
+        i64_vec_set(idv, al_wrap((nb + 1)), -1)
+    } else if (al_vec_ref(idv, head(ps)) >= 0) {
+        xa_air_opt_idom_d_merge(tail(ps), head(ps), idv, rnv, nb)
+    } else {
+        xa_air_opt_idom_d_first(tail(ps), idv, rnv, nb)
+    }
+}
+
+/// 5-register-arg `!i64-vec` CHK dominator RPO sweep (slot `nb` = changed flag, slot `nb + 1` = scratch result).
+// local
+// !unique: idv: !i64-vec, -> !i64-vec
+fn xa_air_opt_idom_d_step(rpo: Val, pv: Vec<Val>, nb: i64, idv: Vec<i64>, rnv: Vec<i64>) -> Vec<i64> {
+    if rpo.is_none() {
         idv
     } else {
         let nb0 = head(rpo);
         let ps0 = (if (nb0 == 0) { None } else { al_vec_ref(pv, nb0) });
         if ps0.is_none() {
-            xa_air_opt_idom_d_step(3, tail(rpo), pv, nb, 0, None, 0, 0, 0, idv, rnv)
+            xa_air_opt_idom_d_step(tail(rpo), pv, nb, idv, rnv)
         } else if tail(ps0).is_none() {
             let p0 = head(ps0);
             if ((al_vec_ref(idv, p0) < 0) || (al_vec_ref(idv, nb0) == p0)) {
-                xa_air_opt_idom_d_step(3, tail(rpo), pv, nb, 0, None, 0, 0, 0, idv, rnv)
+                xa_air_opt_idom_d_step(tail(rpo), pv, nb, idv, rnv)
             } else {
-                xa_air_opt_idom_d_step(3, tail(rpo), pv, nb, 0, None, 0, 0, 0, i64_vec_set(i64_vec_set(idv, nb0, p0), nb, 1), rnv)
+                xa_air_opt_idom_d_step(tail(rpo), pv, nb, i64_vec_set(i64_vec_set(idv, nb0, p0), nb, 1), rnv)
             }
         } else {
-            xa_air_opt_idom_d_step(2, tail(rpo), pv, nb, nb0, ps0, 0, 0, 0, idv, rnv)
+            let v1: Vec<i64> = xa_air_opt_idom_d_first(ps0, idv, rnv, nb); // !unique
+            let cur = al_vec_ref(v1, al_wrap((nb + 1)));
+            if ((cur < 0) || (al_vec_ref(v1, nb0) == cur)) {
+                xa_air_opt_idom_d_step(tail(rpo), pv, nb, v1, rnv)
+            } else {
+                xa_air_opt_idom_d_step(tail(rpo), pv, nb, i64_vec_set(i64_vec_set(v1, nb0, cur), nb, 1), rnv)
+            }
         }
     }
 }
@@ -3706,7 +3723,7 @@ fn xa_air_opt_idom_d_step(mode: i64, rpo: Val, pv: Vec<Val>, nb: i64, b: i64, ps
 // local
 // !unique: idv: !i64-vec, -> !i64-vec
 fn xa_air_opt_idom_d_fix(rpo: Val, pv: Vec<Val>, nb: i64, idv: Vec<i64>, rnv: Vec<i64>) -> Vec<i64> {
-    let v1: Vec<i64> = xa_air_opt_idom_d_step(3, rpo, pv, nb, 0, None, 0, 0, 0, i64_vec_set(idv, nb, 0), rnv); // !unique
+    let v1: Vec<i64> = xa_air_opt_idom_d_step(rpo, pv, nb, i64_vec_set(idv, nb, 0), rnv); // !unique
     if (al_vec_ref(v1, nb) == 0) {
         v1
     } else {
@@ -3727,6 +3744,19 @@ fn xa_air_opt_idom_d_tomap(rpo: Val, idv: Val, m: HashMap<Val, Val>) -> HashMap<
     }
 }
 
+/// Computes the exact CHK immediate-dominator map directly from dense predecessor vector `pv` (zero `preds-m` copy).
+// !unique: -> !map
+pub fn xa_air_opt_idom_dense_pv(rpo: Val, pv: Vec<Val>, nb: i64, rnv: Val) -> HashMap<Val, Val> {
+    if rpo.is_none() {
+        HashMap::new()
+    } else if (tail(rpo).is_none() && (head(rpo) == 0)) {
+        map_put(HashMap::new(), 0, 0)
+    } else {
+        let idv: Vec<i64> = xa_air_opt_idom_d_fix(rpo, pv, nb, i64_vec_set(vec![-1; (al_wrap((nb + 2))) as usize], 0, 0), rnv); // !unique
+        xa_air_opt_idom_d_tomap(rpo, idv, HashMap::new())
+    }
+}
+
 /// Computes the exact Cooper-Harvey-Kennedy immediate-dominator map using dense `!i64-vec` tables for `nb <= dense-cap`.
 // !unique: -> !map
 pub fn xa_air_opt_idom_dense(rpo: Val, preds_m: Val, nb: i64, rnv: Val) -> HashMap<Val, Val> {
@@ -3735,9 +3765,7 @@ pub fn xa_air_opt_idom_dense(rpo: Val, preds_m: Val, nb: i64, rnv: Val) -> HashM
     } else if (tail(rpo).is_none() && (head(rpo) == 0)) {
         map_put(HashMap::new(), 0, 0)
     } else {
-        let pv = xa_air_opt_idom_pv_loop(preds_m, 0, nb, xa_air_mk_vec_fill(nb, None));
-        let idv: Vec<i64> = xa_air_opt_idom_d_fix(rpo, pv, nb, i64_vec_set(vec![-1; (al_wrap((nb + 1))) as usize], 0, 0), rnv); // !unique
-        xa_air_opt_idom_d_tomap(rpo, idv, HashMap::new())
+        xa_air_opt_idom_dense_pv(rpo, xa_air_opt_idom_pv_loop(preds_m, 0, nb, xa_air_mk_vec_fill(nb, None)), nb, rnv)
     }
 }
 

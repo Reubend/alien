@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 231 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 235 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4193,82 +4193,75 @@ func xaAirOptIdomPvLoop(predsM any, b int64, nb int64, pv []any) []any {
 	}
 }
 
-// Single-function `!i64-vec` CHK dominator pass (state-machine arms keep `idv` uniquely owned without borrows).
-// Modes: `0` intersect, `1` merge remaining preds, `2` find first processed pred, `3` next RPO block (single-pred fast path).
+// 5-register-arg CHK dominator intersection using `!i64-vec` (slot `nb + 1` returns result; zero borrows, zero allocs, zero spills).
 // local
 // !unique: idv: !i64-vec, -> !i64-vec
-func xaAirOptIdomDStep(mode int64, rpo any, pv []any, nb int64, b int64, ps any, cur int64, f1 int64, f2 int64, idv []int64, rnv []int64) []int64 {
-	if (mode == 0) {
-		if (f1 == f2) {
-			return xaAirOptIdomDStep(1, rpo, pv, nb, b, ps, f1, 0, 0, idv, rnv)
-		} else if (alVecRef(rnv, f1) > alVecRef(rnv, f2)) {
-			return xaAirOptIdomDStep(0, rpo, pv, nb, b, ps, cur, alVecRef(idv, f1), f2, idv, rnv)
+func xaAirOptIdomDInter(f1 int64, f2 int64, idv []int64, rnv []int64, nb int64) []int64 {
+	if (f1 == f2) {
+		return i64VecSet(idv, alWrap((nb + 1)), f1)
+	} else if (alVecRef(rnv, f1) > alVecRef(rnv, f2)) {
+		return xaAirOptIdomDInter(alVecRef(idv, f1), f2, idv, rnv, nb)
+	} else {
+		return xaAirOptIdomDInter(f1, alVecRef(idv, f2), idv, rnv, nb)
+	}
+}
+
+// Intersect remaining processed predecessors in `ps` into `cur`, storing result in `idv[nb + 1]` (zero borrows/allocs).
+// local
+// !unique: idv: !i64-vec, -> !i64-vec
+func xaAirOptIdomDMerge(ps any, cur int64, idv []int64, rnv []int64, nb int64) []int64 {
+	if (ps == nil) {
+		return i64VecSet(idv, alWrap((nb + 1)), cur)
+	} else {
+		p := alHead(ps)
+		if (alVecRef(idv, p) < 0) {
+			return xaAirOptIdomDMerge(alTail(ps), cur, idv, rnv, nb)
 		} else {
-			return xaAirOptIdomDStep(0, rpo, pv, nb, b, ps, cur, f1, alVecRef(idv, f2), idv, rnv)
+			var v1 []int64 = xaAirOptIdomDInter(p, cur, idv, rnv, nb) // !unique
+			return xaAirOptIdomDMerge(alTail(ps), alVecRef(v1, alWrap((nb + 1))), v1, rnv, nb)
 		}
-	} else if (mode == 1) {
-		if (ps == nil) {
-			if (alVecRef(idv, b) == cur) {
-				return xaAirOptIdomDStep(3, rpo, pv, nb, 0, nil, 0, 0, 0, idv, rnv)
-			} else {
-				return xaAirOptIdomDStep(
-					3,
-					rpo,
-					pv,
-					nb,
-					0,
-					nil,
-					0,
-					0,
-					0,
-					i64VecSet(i64VecSet(idv, b, cur), nb, 1),
-					rnv,
-				)
-			}
-		} else {
-			p := alHead(ps)
-			if (alVecRef(idv, p) < 0) {
-				return xaAirOptIdomDStep(1, rpo, pv, nb, b, alTail(ps), cur, 0, 0, idv, rnv)
-			} else {
-				return xaAirOptIdomDStep(0, rpo, pv, nb, b, alTail(ps), cur, p, cur, idv, rnv)
-			}
-		}
-	} else if (mode == 2) {
-		if (ps == nil) {
-			return xaAirOptIdomDStep(3, rpo, pv, nb, 0, nil, 0, 0, 0, idv, rnv)
-		} else if (alVecRef(idv, alHead(ps)) >= 0) {
-			return xaAirOptIdomDStep(1, rpo, pv, nb, b, alTail(ps), alHead(ps), 0, 0, idv, rnv)
-		} else {
-			return xaAirOptIdomDStep(2, rpo, pv, nb, b, alTail(ps), 0, 0, 0, idv, rnv)
-		}
-	} else if (rpo == nil) {
+	}
+}
+
+// Find first processed predecessor in `ps` and merge the rest into `idv[nb + 1]` (-1 if none processed).
+// local
+// !unique: idv: !i64-vec, -> !i64-vec
+func xaAirOptIdomDFirst(ps any, idv []int64, rnv []int64, nb int64) []int64 {
+	if (ps == nil) {
+		return i64VecSet(idv, alWrap((nb + 1)), -1)
+	} else if (alVecRef(idv, alHead(ps)) >= 0) {
+		return xaAirOptIdomDMerge(alTail(ps), alHead(ps), idv, rnv, nb)
+	} else {
+		return xaAirOptIdomDFirst(alTail(ps), idv, rnv, nb)
+	}
+}
+
+// 5-register-arg `!i64-vec` CHK dominator RPO sweep (slot `nb` = changed flag, slot `nb + 1` = scratch result).
+// local
+// !unique: idv: !i64-vec, -> !i64-vec
+func xaAirOptIdomDStep(rpo any, pv []any, nb int64, idv []int64, rnv []int64) []int64 {
+	if (rpo == nil) {
 		return idv
 	} else {
 		nb0 := alHead(rpo)
 		ps0 := func() any { if (nb0 == 0) { return nil }; return alVecRef(pv, nb0) }()
 		if (ps0 == nil) {
-			return xaAirOptIdomDStep(3, alTail(rpo), pv, nb, 0, nil, 0, 0, 0, idv, rnv)
+			return xaAirOptIdomDStep(alTail(rpo), pv, nb, idv, rnv)
 		} else if (alTail(ps0) == nil) {
 			p0 := alHead(ps0)
 			if ((alVecRef(idv, p0) < 0) || (alVecRef(idv, nb0) == p0)) {
-				return xaAirOptIdomDStep(3, alTail(rpo), pv, nb, 0, nil, 0, 0, 0, idv, rnv)
+				return xaAirOptIdomDStep(alTail(rpo), pv, nb, idv, rnv)
 			} else {
-				return xaAirOptIdomDStep(
-					3,
-					alTail(rpo),
-					pv,
-					nb,
-					0,
-					nil,
-					0,
-					0,
-					0,
-					i64VecSet(i64VecSet(idv, nb0, p0), nb, 1),
-					rnv,
-				)
+				return xaAirOptIdomDStep(alTail(rpo), pv, nb, i64VecSet(i64VecSet(idv, nb0, p0), nb, 1), rnv)
 			}
 		} else {
-			return xaAirOptIdomDStep(2, alTail(rpo), pv, nb, nb0, ps0, 0, 0, 0, idv, rnv)
+			var v1 []int64 = xaAirOptIdomDFirst(ps0, idv, rnv, nb) // !unique
+			cur := alVecRef(v1, alWrap((nb + 1)))
+			if ((cur < 0) || (alVecRef(v1, nb0) == cur)) {
+				return xaAirOptIdomDStep(alTail(rpo), pv, nb, v1, rnv)
+			} else {
+				return xaAirOptIdomDStep(alTail(rpo), pv, nb, i64VecSet(i64VecSet(v1, nb0, cur), nb, 1), rnv)
+			}
 		}
 	}
 }
@@ -4277,7 +4270,7 @@ func xaAirOptIdomDStep(mode int64, rpo any, pv []any, nb int64, b int64, ps any,
 // local
 // !unique: idv: !i64-vec, -> !i64-vec
 func xaAirOptIdomDFix(rpo any, pv []any, nb int64, idv []int64, rnv []int64) []int64 {
-	var v1 []int64 = xaAirOptIdomDStep(3, rpo, pv, nb, 0, nil, 0, 0, 0, i64VecSet(idv, nb, 0), rnv) // !unique
+	var v1 []int64 = xaAirOptIdomDStep(rpo, pv, nb, i64VecSet(idv, nb, 0), rnv) // !unique
 	if (alVecRef(v1, nb) == 0) {
 		return v1
 	} else {
@@ -4302,6 +4295,19 @@ func xaAirOptIdomDTomap(rpo any, idv any, m map[any]any) map[any]any {
 	}
 }
 
+// Computes the exact CHK immediate-dominator map directly from dense predecessor vector `pv` (zero `preds-m` copy).
+// !unique: -> !map
+func xaAirOptIdomDensePv(rpo any, pv []any, nb int64, rnv any) map[any]any {
+	if (rpo == nil) {
+		return map[any]any{}
+	} else if ((alTail(rpo) == nil) && (alHead(rpo) == 0)) {
+		return alNarrow[map[any]any](alPut(map[any]any{}, 0, 0))
+	} else {
+		var idv []int64 = xaAirOptIdomDFix(rpo, pv, nb, i64VecSet(i64VecMake(alWrap((nb + 2)), -1), 0, 0), rnv) // !unique
+		return xaAirOptIdomDTomap(rpo, idv, map[any]any{})
+	}
+}
+
 // Computes the exact Cooper-Harvey-Kennedy immediate-dominator map using dense `!i64-vec` tables for `nb <= dense-cap`.
 // !unique: -> !map
 func xaAirOptIdomDense(rpo any, predsM any, nb int64, rnv any) map[any]any {
@@ -4310,9 +4316,7 @@ func xaAirOptIdomDense(rpo any, predsM any, nb int64, rnv any) map[any]any {
 	} else if ((alTail(rpo) == nil) && (alHead(rpo) == 0)) {
 		return alNarrow[map[any]any](alPut(map[any]any{}, 0, 0))
 	} else {
-		pv := xaAirOptIdomPvLoop(predsM, 0, nb, xaAirMkVecFill(nb, nil))
-		var idv []int64 = xaAirOptIdomDFix(rpo, pv, nb, i64VecSet(i64VecMake(alWrap((nb + 1)), -1), 0, 0), rnv) // !unique
-		return xaAirOptIdomDTomap(rpo, idv, map[any]any{})
+		return xaAirOptIdomDensePv(rpo, xaAirOptIdomPvLoop(predsM, 0, nb, xaAirMkVecFill(nb, nil)), nb, rnv)
 	}
 }
 

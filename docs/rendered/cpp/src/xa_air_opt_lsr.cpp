@@ -5786,7 +5786,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_eq(xa_air_v_op_tag(al_nth(int64_t{2}, tas)), al_sym("blk-ref")))) {
       return xa_air_r20dd_find_cand(blks, al_fx_add(b, int64_t{1}), nb, bi, preds_m, it);
     } else {
-      const auto ii = xa_air_r20dd_iv_info(iv, int64_t{0}, al_len(iv), nullptr, nullptr);
+      const auto ii = al_if(al_is_null(xa_air_r20dd_find_st_preds(ps, b, int64_t{-1}, bnm, blks, nullptr)), [&]() { return nullptr; }, [&]() { return xa_air_r20dd_iv_info(iv, int64_t{0}, al_len(iv), nullptr, nullptr); });
       if (al_is_null(ii) || (!al_truthy(al_head(ii)))) {
         return xa_air_r20dd_find_cand(blks, al_fx_add(b, int64_t{1}), nb, bi, preds_m, it);
       } else {

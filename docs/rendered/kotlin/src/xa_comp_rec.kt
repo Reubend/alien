@@ -2718,22 +2718,26 @@ private fun xaAirOptGvnStoreKeepKeyP(k: Any?, valElP: Any?, valtbl: Any?): Any? 
     }
 }
 
-// Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
+// Filter GVN state across a plain store starting from `spm` (preserving LCA log sharing) via unordered `map-fold`.
+// Invariant: every `(k, ent)` in `spm` passed `xa-air-opt-gvn-safe-p` (`(not (null ent))` and `(not (key-mem-p k))`),
+// so `xa-air-opt-gvn-store-keep-key-p` is unconditionally `t` for every key in `spm` regardless of `val-el-p`.
 fun xaAirOptGvnFilterStore(av: Any?, op: Any?, args: Any?, valtbl: Any?): Any? {
     val m = av[0]
     val spm = xaAirOptGvnAvSafe(av)
-    if (m.size == 0L || spm[0] == m) {
+    val sm = spm[0]
+    val ml = m.size
+    if (ml == 0L || sm == m) {
         return av
     } else {
         val valElP = xaAirOptGvnValElStoreP(op, args, valtbl)
         val pm = run { val mf_fn = { acc, k, ent ->
-            if (ent != null && (xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl)) != null) {
+            if (ent != null && !sm.containsKey(k) && (xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl)) != null) {
                 xaAirOptPmapAdd(acc, k, ent)
             } else {
                 acc
             }
-        }; val mf_init = xaAirOptPmapEmpty(); val mf_map = m; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }
-        if (pm[2] == m.size) {
+        }; val mf_init = spm; val mf_map = m; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }
+        if (pm[2] == ml) {
             return av
         } else {
             return listOf(pm[0], pm[1], pm[2], spm)

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 204 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 207 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1565,7 +1565,7 @@ pub fn xa_air_opt_blks_cfg_rpo(blocks: Val, blkidx: Val) -> Val {
     vec![cfg, rpo, rpo_num, idom]
 }
 
-/// Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, skipping catch scans without handlers.
+/// Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, fast-pathing `jump`/`br` without handlers.
 // !unique: preds_m: !map
 pub fn xa_air_opt_pri_loop(blocks: Val, b: i64, blkidx: Val, has_hnd: Val, succ_acc: Val, preds_m: HashMap<Val, Val>) -> Val {
     if (b < 0) {
@@ -1573,31 +1573,109 @@ pub fn xa_air_opt_pri_loop(blocks: Val, b: i64, blkidx: Val, has_hnd: Val, succ_
     } else {
         let blk = al_vec_ref(blocks, b);
         let term = xa_air_blk_term(blk);
-        let tedges = if term.is_none() {
-            None
+        let s2 = if (al_truthy(&(has_hnd)) || term.is_none()) {
+            sym("slow")
         } else {
-            xa_air_v_term_edges_loop(xa_air_term_args(term), blkidx, None)
+            xa_air_opt_blk_succs_2(xa_air_term_args(term), blkidx, None, None)
         };
-        let alledges = if al_truthy(&(has_hnd)) {
+        let succs = if (!(al_eq(s2, sym("slow")))) {
+            s2
+        } else {
             {
-                let insts = xa_air_blk_insts(blk);
-                let cres = xa_air_v_catch_edges_insts(insts, 0, xa_air_v_ninsts(insts), blkidx, None, None);
-                if cres.is_none() {
-                    tedges
+                let tedges = if term.is_none() {
+                    None
                 } else {
-                    xa_append_fast(tedges, head(cres))
-                }
+                    xa_air_v_term_edges_loop(xa_air_term_args(term), blkidx, None)
+                };
+                let alledges = if al_truthy(&(has_hnd)) {
+                    {
+                        let insts = xa_air_blk_insts(blk);
+                        let cres = xa_air_v_catch_edges_insts(insts, 0, xa_air_v_ninsts(insts), blkidx, None, None);
+                        if cres.is_none() {
+                            tedges
+                        } else {
+                            xa_append_fast(tedges, head(cres))
+                        }
+                    }
+                } else {
+                    tedges
+                };
+                xa_air_v_edges_to_succs(alledges, None)
             }
-        } else {
-            tedges
         };
-        let succs = xa_air_v_edges_to_succs(alledges, None);
         xa_air_opt_pri_loop(blocks, al_wrap((b - 1)), blkidx, has_hnd, cons(succs, succ_acc), xa_air_opt_add_preds_u(b, succs, preds_m))
     }
 }
 
+/// O(1) dense `!vec` predecessor accumulator for `xa-air-opt-pri-loop-v` (zero per-edge HAMT hashing).
+// local
+// !unique: pv: !vec, -> !vec
+fn xa_air_opt_add_preds_v(b: i64, succs: Val, pv: Vec<Val>) -> Vec<Val> {
+    if succs.is_none() {
+        pv
+    } else {
+        let s = head(succs);
+        xa_air_opt_add_preds_v(b, tail(succs), vec_set(pv, s, cons(b, al_vec_ref(pv, s))))
+    }
+}
+
+/// Materialize non-empty entries of dense predecessor vector `pv` into a `!map` once (1 `put` per block).
+// local
+// !unique: m: !map, -> !map
+fn xa_air_opt_pv_to_map(pv: Vec<Val>, b: i64, nb: i64, m: HashMap<Val, Val>) -> HashMap<Val, Val> {
+    if (b >= nb) {
+        m
+    } else {
+        let ps = al_vec_ref(pv, b);
+        xa_air_opt_pv_to_map(pv, al_wrap((b + 1)), nb, (if ps.is_none() { m } else { map_put(m, b, ps) }))
+    }
+}
+
+/// Dense `!vec` successor + predecessor builder for `xa-air-opt-blks-pri` (zero per-edge HAMT hashing).
+// local
+// !unique: pv: !vec
+fn xa_air_opt_pri_loop_v(blocks: Val, b: i64, blkidx: Val, has_hnd: Val, succ_acc: Val, pv: Vec<Val>) -> Val {
+    if (b < 0) {
+        cons(xa_air_list_to_vec(succ_acc), pv)
+    } else {
+        let blk = al_vec_ref(blocks, b);
+        let term = xa_air_blk_term(blk);
+        let s2 = if (al_truthy(&(has_hnd)) || term.is_none()) {
+            sym("slow")
+        } else {
+            xa_air_opt_blk_succs_2(xa_air_term_args(term), blkidx, None, None)
+        };
+        let succs = if (!(al_eq(s2, sym("slow")))) {
+            s2
+        } else {
+            {
+                let tedges = if term.is_none() {
+                    None
+                } else {
+                    xa_air_v_term_edges_loop(xa_air_term_args(term), blkidx, None)
+                };
+                let alledges = if al_truthy(&(has_hnd)) {
+                    {
+                        let insts = xa_air_blk_insts(blk);
+                        let cres = xa_air_v_catch_edges_insts(insts, 0, xa_air_v_ninsts(insts), blkidx, None, None);
+                        if cres.is_none() {
+                            tedges
+                        } else {
+                            xa_append_fast(tedges, head(cres))
+                        }
+                    }
+                } else {
+                    tedges
+                };
+                xa_air_v_edges_to_succs(alledges, None)
+            }
+        };
+        xa_air_opt_pri_loop_v(blocks, al_wrap((b - 1)), blkidx, has_hnd, cons(succs, succ_acc), xa_air_opt_add_preds_v(b, succs, pv))
+    }
+}
+
 /// `(preds-m rpo idom)` of xa-air-opt-blks-cfg-rpo (its `(nth 2 (nth 0 r))`, `(nth 1 r)` and `(nth 3 r)`), without the
-/// edge, incoming-edge and handler-target tables, and with a dense RPO walk up to the dense cap.
+/// edge, incoming-edge and handler-target tables, and with dense `!vec` predecessor/idom tables up to the dense cap.
 pub fn xa_air_opt_blks_pri(blocks: Val, blkidx: Val) -> Val {
     let nb = blocks.len();
     if (nb > xa_air_opt_dense_cap()) {
@@ -1605,10 +1683,11 @@ pub fn xa_air_opt_blks_pri(blocks: Val, blkidx: Val) -> Val {
         vec![nth(2, nth(0, cr)), nth(1, cr), nth(3, cr)]
     } else {
         let has_hnd = xa_air_opt_has_handler_p(blocks, 0, nb);
-        let sp = xa_air_opt_pri_loop(blocks, al_wrap((nb - 1)), blkidx, has_hnd, None, HashMap::new());
-        let preds_m = tail(sp);
+        let sp = xa_air_opt_pri_loop_v(blocks, al_wrap((nb - 1)), blkidx, has_hnd, None, xa_air_mk_vec_fill(nb, None));
+        let pv = tail(sp);
         let rpo = xa_air_opt_rpo_dense(blocks, blkidx, has_hnd, head(sp));
-        let idom = xa_air_opt_idom_dense(rpo, preds_m, nb, xa_air_opt_rpo_rank(rpo, nb));
+        let idom = xa_air_opt_idom_dense_pv(rpo, pv, nb, xa_air_opt_rpo_rank(rpo, nb));
+        let preds_m = xa_air_opt_pv_to_map(pv, 0, nb, HashMap::new());
         vec![preds_m, rpo, idom]
     }
 }

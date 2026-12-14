@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 202 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 211 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_l_const_alloc_size/1, xa_air_opt_l_coalesce_barrier_p/1, xa_air_opt_l_strip_batch_attrs/1, xa_air_opt_l_clear_batch_inst/1, xa_air_opt_l_mark_batch_insts/5, xa_air_opt_l_flush_batch/4, xa_air_opt_l_flush_members/2, xa_air_opt_l_scan_coalesce/7, xa_air_opt_l_has_batch_attr_p/3, xa_air_opt_l_coalesce_blk/1, xa_air_opt_l_coalesce_blks/5, xa_air_opt_l_passthru_target/1, xa_air_opt_l_build_pt_cbr_maps/6, xa_air_opt_l_pt_cbr_scan/7, xa_air_opt_l_cbr_want_names/3, xa_air_opt_l_cbr_single_slots_p/3, xa_air_opt_l_cbr_collect_ex/5, xa_air_opt_l_pt_cbr_maps/2, xa_air_opt_l_scan_pred_selects/6, xa_air_opt_l_resolve_blkref/4, xa_air_opt_l_thread_op/2, xa_air_opt_l_thread_ops/4, xa_air_opt_l_thread_br_arm/5, xa_air_opt_l_thread_cbr_term/4, xa_air_opt_l_thread_term/4, xa_air_opt_l_thread_insts/6, xa_air_opt_l_thread_blks_opt/8, xa_air_opt_l_jump_thread_core_opt/2, xa_air_opt_l_jump_thread_core/1, xa_air_opt_l_cfg_dce/1, xa_air_opt_l_sbpos_rt_gated_p/1, xa_air_opt_l_sbpos_rt_pure_p/1, xa_air_opt_l_sbpos_safe_op_p/1, xa_air_opt_l_sbpos_tc_sb_p/3, xa_air_opt_l_sbpos_var_imm/2, xa_air_opt_l_sbpos_gt0_var/2, xa_air_opt_l_sbpos_nth_var_name/2, xa_air_opt_l_sbpos_maybe_put/2, xa_air_opt_l_sbpos_rt_nz_args/4, xa_air_opt_l_sbpos_rt_fix_ret_p/1, xa_air_opt_l_sbpos_op_is_fix_p/3, xa_air_opt_l_sbpos_def_adds_fix_p/3, xa_air_opt_l_sbpos_init_fix_v_params/2, xa_air_opt_l_sbpos_prescan_rpo/9, xa_air_opt_l_sbpos_sub_p/2, xa_air_opt_l_sbpos_map_inter/2, xa_air_opt_l_sbpos_map_eq_p/2, xa_air_opt_l_sbpos_meet/2, xa_air_opt_l_sbpos_state_eq_p/2, xa_air_opt_l_sbpos_xfer_insts/11, xa_air_opt_l_sbpos_del_params/2, xa_air_opt_l_sbpos_bind_params_loop/4, xa_air_opt_l_sbpos_with_edge_params/3, xa_air_opt_l_sbpos_clear_edge_params/2, xa_air_opt_l_sbpos_br_arm_state/6, xa_air_opt_l_sbpos_meet_sw_edges/7, xa_air_opt_l_sbpos_meet_pred_edges/7, xa_air_opt_l_sbpos_meet_preds/8, xa_air_opt_l_sbpos_bot_init/1, xa_air_opt_l_sbpos_fixpoint/10, xa_air_opt_l_sbpos_pos_proven_p/6, xa_air_opt_l_sbpos_rw_insts/13, xa_air_opt_l_sbpos_rw_rpo/6, xa_air_opt_l_build_blkidx/4, xa_air_opt_l_append_blks/5, xa_air_opt_l_sbpos_ops_use2_p/3, xa_air_opt_l_sbpos_ssa_clash_p/7, xa_air_opt_l_sbpos_used_other_p/6, xa_air_opt_l_sbpos_is_sbtrap_blk_p/2, xa_air_opt_l_sbpos_pred_sb_mix/8, xa_air_opt_l_sbpos_mk_pre_params/5, xa_air_opt_l_sbpos_redir_preds/8, xa_air_opt_l_sb_pos_core/5, xa_air_opt_l_sc_build_mut_set/3, xa_air_opt_l_sc_imm_ok_p/6, xa_word_l_fold_storex_add/5, xa_air_opt_kb_low_step/2, xa_air_opt_kb_align_lo/2, xa_air_opt_kb_align_hi/2, xa_air_opt_dp_fast_sub/9, xa_air_ipa2_scan_data/2, xa_air_ipa_plist_mod/2, xa_air_ipa_lr_rng_join/3, xa_air_ipa_lr_rng_ok_p/2, xa_air_ipa_lr_val_rng/2, xa_air_ipa_lr_edge_rm/4, xa_air_ipa_lr_load_entry/8, xa_air_ipa_lr_load_bp/8, xa_air_ipa_lr_merge_call/11, xa_air_ipa_lr_merge_site/9, xa_air_ipa_lr_pris/2, xa_air_ipa_lr_round/18, xa_air_ipa_lr_narrow/11, xa_air_ipa_lr_stamp_ps/7, xa_air_ipa_lr_stamp_blks/11, xa_air_ipa_len_range_l_mod/2, xa_air_ipa_svnm_x64_clean/3, xa_air_ipa_svnm_promote_x64/1, xa_air_opt_l_sc_sr_cascade/8, xa_air_r2u64_mark_ops/2, xa_air_r2u64_tq_blks/5, xa_air_r2u64_gd_bad/8, xa_air_r2u64_eqb/9, xa_air_r2u64_ucnt_blks/5, xa_air_r2u64_gvc/4, xa_air_r2u64_gplan/11]).
 
@@ -935,15 +935,22 @@ xa_air_opt_l_jump_thread_core_opt(Blocks, ScanInstsP) ->
 xa_air_opt_l_jump_thread_core(Blocks) ->
     xa_air_opt_l_jump_thread_core_opt(Blocks, true).
 
-%% Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
+%% Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> `!map` reverse-RPO DCE (reusing RPO & `blkidx`,
+%% falling back to use-count DCE whenever handler blocks or `h.case` instructions exist).
 xa_air_opt_l_cfg_dce(Fn) ->
     Blocks0 = xa_air_fn_blocks(Fn),
     Blkidx0 = xa_air_fn_blkidx(Fn),
     Tr = xa_air_opt_l_jump_thread_core(Blocks0),
-    Pr = xa_air_opt_prune_unreachable_core(al_car(Tr), Blkidx0),
-    Dr = xa_air_opt_dce_core(al_nth(0, Pr), al_nth(1, Pr)),
+    Pr = xa_air_opt_prune_unreachable_with_rpo(al_car(Tr), Blkidx0, nil),
+    Pblks = al_nth(0, Pr),
+    Exc = case xa_air_opt_has_handler_p(Pblks, 0, al_len(Pblks)) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            xa_air_opt_rpo_has_hcase_p(al_nth(3, Pr), Pblks)
+    end,
+    Dr = xa_air_opt_dce_after_prune(Pr, Exc),
     case (al_truthy(al_cdr(Tr)) orelse al_truthy(al_nth(2, Pr)) orelse al_truthy(al_cdr(Dr))) of
-        true -> xa_air_opt_rebuild_fn(Fn, al_car(Dr));
+        true -> xa_air_opt_rebuild_fn_bi(Fn, al_car(Dr), al_nth(1, Pr));
         false -> Fn
     end.
 
@@ -6177,8 +6184,166 @@ xa_air_ipa_lr_pris(Fns, Acc) ->
             end
     end.
 
-%% One synchronous IPA round over all module functions.
-xa_air_ipa_lr_round(Fns, Pris, Cands, Lpres, Plen, Rlen, Blen, Prng, Brng, Rrng, Nplen, Nrlen, Nblen, Nprng, Nbrng, Nrrng, WidenP, Chg) ->
+%% True when no function name in `fns` contains `:` (guarantees first-`:` prefix slicing in `xa-air-ipa-lr-slice-by-fn` is injective).
+% local
+% -spec xa_air_ipa_lr_no_colon_fns_p(any()) -> boolean().
+xa_air_ipa_lr_no_colon_fns_p(Fns) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> true;
+        false -> case (string_find(al_str(xa_air_fn_name(al_car(Fns))), ":", 0) >= 0) of
+            true -> nil;
+            false -> xa_air_ipa_lr_no_colon_fns_p(al_cdr(Fns))
+        end
+    end.
+
+%% Group `nm:bn:idx -> v` entries of `bm` by function-name prefix `nm` (before first `:`) in O(|bm|) once per round,
+%% so each parallel `xa-air-ipa-lr-round-one` worker receives its exact seeded `nblen`/`nbrng` slice (100% sequential parity).
+% local
+xa_air_ipa_lr_slice_by_fn(Bm) ->
+    case (al_len(Bm) =:= 0) of
+        true -> #{};
+        false ->
+            al_map_fold(fun(Acc, K, V) -> S = case is_list(K) of
+        true -> K;
+        false -> al_str(K)
+    end,
+    P = string_find(S, ":", 0),
+    case (P =< 0) of
+        true -> Acc;
+        false ->
+            Fnm = al_sub(S, 0, P),
+            Old = maps:get(Fnm, Acc, nil),
+            al_put(Acc, Fnm, al_put(case (Old =:= nil orelse Old =:= []) of
+    true -> #{};
+    false -> Old
+end, K, V))
+    end end, #{}, Bm)
+    end.
+
+%% Merge one worker's delta length/range maps into `(nplen nrlen nblen nprng nbrng nrrng chg)` deterministically.
+% local
+xa_air_ipa_lr_merge_len_m(Dm, Acc, Chg) ->
+    al_map_fold(fun(St, K, V) -> M = al_car(St),
+    Old = maps:get(K, M, nil),
+    Nv = xa_air_ipa_lr_len_meet(Old, V),
+    case (Old =:= Nv) of
+        true -> St;
+        false -> al_cons(al_put(M, K, Nv), true)
+    end end, al_cons(Acc, Chg), Dm).
+
+% local
+xa_air_ipa_lr_merge_rng_m(Dm, Acc, WidenP, Chg) ->
+    al_map_fold(fun(St, K, V) -> M = al_car(St),
+    Old = maps:get(K, M, nil),
+    Nv = xa_air_ipa_lr_rng_join(Old, V, WidenP),
+    case (Old =:= Nv) of
+        true -> St;
+        false -> al_cons(al_put(M, K, Nv), true)
+    end end, al_cons(Acc, Chg), Dm).
+
+% local
+xa_air_ipa_lr_round_one(T0) ->
+    Fn = al_nth(0, T0),
+    Sh = al_nth(1, T0),
+    Nm = al_str(xa_air_fn_name(Fn)),
+    Pi = maps:get(Nm, al_nth(0, Sh), nil),
+    case (Pi =:= nil orelse Pi =:= []) of
+        true -> nil;
+        false ->
+            Bl0 = begin
+                M = maps:get(Nm, al_nth(10, Sh), nil),
+                case (M =:= nil orelse M =:= []) of
+                    true -> #{};
+                    false -> M
+                end
+            end,
+            Br0 = begin
+                M_1 = maps:get(Nm, al_nth(11, Sh), nil),
+                case (M_1 =:= nil orelse M_1 =:= []) of
+                    true -> #{};
+                    false -> M_1
+                end
+            end,
+            xa_air_ipa_lr_fn_rpo(
+                Fn,
+                al_nth(0, Pi),
+                Pi,
+                al_nth(1, Sh),
+                al_nth(2, Sh),
+                al_nth(3, Sh),
+                al_nth(4, Sh),
+                al_nth(5, Sh),
+                al_nth(6, Sh),
+                al_nth(7, Sh),
+                al_nth(8, Sh),
+                #{},
+                #{},
+                #{},
+                #{},
+                Bl0,
+                #{},
+                Br0,
+                #{},
+                al_nth(9, Sh),
+                nil
+            )
+    end.
+
+% local
+xa_air_ipa_lr_round_mk(Fns, Sh, Acc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> xa_air_list_to_vec(lists:reverse(Acc));
+        false -> xa_air_ipa_lr_round_mk(al_cdr(Fns), Sh, al_cons([al_car(Fns), Sh], Acc))
+    end.
+
+% local
+% -spec xa_air_ipa_lr_round_merge(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_ipa_lr_round_merge(Rv, I, N, Nplen, Nrlen, Nblen, Nprng, Nbrng, Nrrng, WidenP, Chg) ->
+    case (I >= N) of
+        true -> [Nplen, Nrlen, Nblen, Nprng, Nbrng, Nrrng, Chg];
+        false ->
+            R = al_at(Rv, I),
+            case (R =:= nil orelse R =:= []) of
+                true ->
+                    xa_air_ipa_lr_round_merge(
+                        Rv,
+                        al_wrap((I + 1)),
+                        N,
+                        Nplen,
+                        Nrlen,
+                        Nblen,
+                        Nprng,
+                        Nbrng,
+                        Nrrng,
+                        WidenP,
+                        Chg
+                    );
+                false ->
+                    P1 = xa_air_ipa_lr_merge_len_m(al_nth(0, R), Nplen, Chg),
+                    P2 = xa_air_ipa_lr_merge_len_m(al_nth(1, R), Nrlen, al_cdr(P1)),
+                    P3 = xa_air_ipa_lr_merge_len_m(al_nth(2, R), Nblen, al_cdr(P2)),
+                    P4 = xa_air_ipa_lr_merge_rng_m(al_nth(3, R), Nprng, WidenP, al_cdr(P3)),
+                    P5 = xa_air_ipa_lr_merge_rng_m(al_nth(4, R), Nbrng, WidenP, al_cdr(P4)),
+                    P6 = xa_air_ipa_lr_merge_rng_m(al_nth(5, R), Nrrng, WidenP, al_cdr(P5)),
+                    xa_air_ipa_lr_round_merge(
+                        Rv,
+                        al_wrap((I + 1)),
+                        N,
+                        al_car(P1),
+                        al_car(P2),
+                        al_car(P3),
+                        al_car(P4),
+                        al_car(P5),
+                        al_car(P6),
+                        WidenP,
+                        al_cdr(P6)
+                    )
+            end
+    end.
+
+%% Sequential fallback loop for `xa-air-ipa-lr-round` (used on widening rounds, < 8 fns, or colon-bearing fn names).
+% local
+xa_air_ipa_lr_round_seq(Fns, Pris, Cands, Lpres, Plen, Rlen, Blen, Prng, Brng, Rrng, Nplen, Nrlen, Nblen, Nprng, Nbrng, Nrrng, WidenP, Chg) ->
     case (Fns =:= nil orelse Fns =:= []) of
         true -> [Nplen, Nrlen, Nblen, Nprng, Nbrng, Nrrng, Chg];
         false ->
@@ -6212,7 +6377,7 @@ xa_air_ipa_lr_round(Fns, Pris, Cands, Lpres, Plen, Rlen, Blen, Prng, Brng, Rrng,
                         Chg
                     )
             end,
-            xa_air_ipa_lr_round(
+            xa_air_ipa_lr_round_seq(
                 al_cdr(Fns),
                 Pris,
                 Cands,
@@ -6233,6 +6398,86 @@ xa_air_ipa_lr_round(Fns, Pris, Cands, Lpres, Plen, Rlen, Blen, Prng, Brng, Rrng,
                 al_nth(6, R)
             )
     end.
+
+%% One synchronous IPA round over all module functions (exact parallel `pmap-vec` for `not widen-p` rounds >= 8 fns
+%% with colon-free function names, pre-slicing `nblen`/`nbrng` per function for 100% sequential parity).
+xa_air_ipa_lr_round(Fns, Pris, Cands, Lpres, Plen, Rlen, Blen, Prng, Brng, Rrng, Nplen, Nrlen, Nblen, Nprng, Nbrng, Nrrng, WidenP, Chg) ->
+    case ((not al_truthy(WidenP)) andalso
+        (xa_list_len(Fns) >= 8) andalso
+        al_truthy(xa_air_ipa_lr_no_colon_fns_p(Fns))) of
+        true ->
+            BlBy = xa_air_ipa_lr_slice_by_fn(Nblen),
+            BrBy = xa_air_ipa_lr_slice_by_fn(Nbrng),
+            Sh = [Pris, Cands, Lpres, Plen, Rlen, Blen, Prng, Brng, Rrng, nil, BlBy, BrBy],
+            Rv = pmap_vec(fun xa_air_ipa_lr_round_one/1, xa_air_ipa_lr_round_mk(Fns, Sh, nil)),
+            xa_air_ipa_lr_round_merge(Rv, 0, al_len(Rv), Nplen, Nrlen, Nblen, Nprng, Nbrng, Nrrng, nil, Chg);
+        false ->
+            xa_air_ipa_lr_round_seq(
+                Fns,
+                Pris,
+                Cands,
+                Lpres,
+                Plen,
+                Rlen,
+                Blen,
+                Prng,
+                Brng,
+                Rrng,
+                Nplen,
+                Nrlen,
+                Nblen,
+                Nprng,
+                Nbrng,
+                Nrrng,
+                WidenP,
+                Chg
+            )
+    end.
+
+%% Unordered `map-fold` Cousot narrowing intersection (exact equivalent of `xa-air-ipa-lr-narrow-inter`, zero `map-keys`).
+% local
+xa_air_ipa_lr_narrow_inter_fold(MOld, MNew) ->
+    al_map_fold(fun(Out, K, Ov) -> case (Out =:= nil orelse Out =:= []) of
+        true -> nil;
+        false ->
+            Nv = maps:get(K, MNew, nil),
+            case ((Ov =:= nil orelse Ov =:= []) orelse (Ov =:= bot)) of
+                true -> Out;
+                false -> case ((Nv =:= nil orelse Nv =:= []) orelse (Nv =:= bot) orelse (Nv =:= top)) of
+                    true -> al_put(Out, K, Ov);
+                    false -> case (Ov =:= top) of
+                        true -> al_put(Out, K, Nv);
+                        false -> case ((is_list(Ov) andalso Ov =/= []) andalso (is_list(Nv) andalso Nv =/= [])) of
+                            true -> Lo = case al_null(al_car(Ov)) of
+                                true -> al_car(Nv);
+                                false -> case al_null(al_car(Nv)) of
+                                    true -> al_car(Ov);
+                                    false -> case (al_car(Nv) > al_car(Ov)) of
+                                        true -> al_car(Nv);
+                                        false -> al_car(Ov)
+                                    end
+                                end
+                            end,
+                            Hi = case al_null(al_cdr(Ov)) of
+                                true -> al_cdr(Nv);
+                                false -> case al_null(al_cdr(Nv)) of
+                                    true -> al_cdr(Ov);
+                                    false -> case (al_cdr(Nv) < al_cdr(Ov)) of
+                                        true -> al_cdr(Nv);
+                                        false -> al_cdr(Ov)
+                                    end
+                                end
+                            end,
+                            case al_truthy(xa_air_ipa_lr_rng_ok_p(Lo, Hi)) of
+                                true -> al_put(Out, K, al_cons(Lo, Hi));
+                                false -> nil
+                            end;
+                            false -> nil
+                        end
+                    end
+                end
+            end
+    end end, #{}, MOld).
 
 %% Sound Cousot narrowing loop (`rem` steps) `X_{k+1} = X_k ∩ F(X_k)` from verified post-fixpoint `X_0`.
 % -spec xa_air_ipa_lr_narrow(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), integer()) -> any().
@@ -6260,14 +6505,14 @@ xa_air_ipa_lr_narrow(Fns, Pris, Cands, Lpres, Plen, Rlen, Blen, Prng, Brng, Rrng
                 nil,
                 nil
             ),
-            Pr1 = xa_air_ipa_lr_narrow_inter(maps:keys(Prng), Prng, al_nth(3, Nr), #{}),
+            Pr1 = xa_air_ipa_lr_narrow_inter_fold(Prng, al_nth(3, Nr)),
             Br1 = case (Pr1 =:= nil orelse Pr1 =:= []) of
                 true -> nil;
-                false -> xa_air_ipa_lr_narrow_inter(maps:keys(Brng), Brng, al_nth(4, Nr), #{})
+                false -> xa_air_ipa_lr_narrow_inter_fold(Brng, al_nth(4, Nr))
             end,
             Rr1 = case (Br1 =:= nil orelse Br1 =:= []) of
                 true -> nil;
-                false -> xa_air_ipa_lr_narrow_inter(maps:keys(Rrng), Rrng, al_nth(5, Nr), #{})
+                false -> xa_air_ipa_lr_narrow_inter_fold(Rrng, al_nth(5, Nr))
             end,
             case ((Pr1 =:= nil orelse Pr1 =:= []) orelse
                 (Br1 =:= nil orelse Br1 =:= []) orelse

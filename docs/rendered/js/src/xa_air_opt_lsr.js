@@ -4387,7 +4387,11 @@ function xaAirR20ddFindCand(blks, b, nb, bi, predsM, it) {
       al_eq(xaAirVOpTag(nth(2n, tas)), sym("blk-ref"))))) {
       return xaAirR20ddFindCand(blks, al_wrap((b + 1n)), nb, bi, predsM, it);
     } else {
-      const ii = xaAirR20ddIvInfo(iv, 0n, al_len(iv), null, null);
+      const ii = (
+        (xaAirR20ddFindStPreds(ps, b, -1n, bnm, blks, null) === null)
+          ? null
+          : xaAirR20ddIvInfo(iv, 0n, al_len(iv), null, null)
+      );
       if (((ii === null) || (!al_truthy(head(ii))))) {
         return xaAirR20ddFindCand(blks, al_wrap((b + 1n)), nb, bi, predsM, it);
       } else {

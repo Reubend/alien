@@ -5115,7 +5115,8 @@ private func xaAirR3wgB0Ult(_ iv: [Any], _ i: Int64, _ n: Int64, _ b0: Int64, _ 
 }
 
 /// Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`).
-private func xaAirR3wgPick(_ rpo: Any?, _ fn: Any?, _ blocks: Any?, _ idom: Any?, _ dchM: Any?, _ instTgts: Any?, _ dposM: Any?, _ defM: Any?, _ lenM: Any?, _ best: Any?) -> Any? {
+/// Checks `(fx> cnt best-cnt)` before `r3wg-dset`/`r2u-no-esc`/precomputed `frefs` (unordered `map-fold`, zero repeated scans).
+private func xaAirR3wgPick(_ rpo: Any?, _ blocks: Any?, _ idom: Any?, _ dchM: Any?, _ instTgts: Any?, _ dposM: Any?, _ defM: Any?, _ lenM: Any?, _ frefs: Any?, _ best: Any?) -> Any? {
     if rpo == nil {
         return best
     } else {
@@ -5129,12 +5130,12 @@ private func xaAirR3wgPick(_ rpo: Any?, _ fn: Any?, _ blocks: Any?, _ idom: Any?
             (xaAirVHasAttrP(at, "cold")) != nil ||
             (xaAirVHasAttrP(at, "r3wg-done")) != nil ||
             (instTgts.index(forKey: String(xaAirBlkName(blk))) != nil)) {
-            return xaAirR3wgPick(rpo.1, fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best)
+            return xaAirR3wgPick(rpo.1, blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, best)
         } else {
             let iv = xaAirBlkInsts(blk)
             let u = xaAirR3wgB0Ult(iv, 0, Int64(iv.count), b0, dposM, idom, nb, defM, lenM)
             if u == nil {
-                return xaAirR3wgPick(rpo.1, fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best)
+                return xaAirR3wgPick(rpo.1, blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, best)
             } else {
                 let sp = nth(0, u)
                 let base = nth(1, u)
@@ -5157,12 +5158,19 @@ private func xaAirR3wgPick(_ rpo: Any?, _ fn: Any?, _ blocks: Any?, _ idom: Any?
                         return 3
                     }
                 }())
-                let db = ((limOk != nil && cnt >= minCnt && span <= 32) ? xaAirR3wgDset(nth(1, dsr), b0, sp, blocks, [:], [:]) : nil)
+                let beats = (best == nil || cnt > nth(8, best))
+                let db = ((beats != nil && limOk != nil && cnt >= minCnt && span <= 32) ? xaAirR3wgDset(nth(1, dsr), b0, sp, blocks, [:], [:]) : nil)
                 let ok = (db != nil &&
                     (xaAirR2uNoEsc(blocks, 0, nb, nth(0, dsr), db.0)) != nil &&
-                    (xaAirR2uFactsCleanP(fn, blocks, db.0)) != nil)
-                let nbest = ((ok != nil && (best == nil || cnt > nth(8, best))) ? [b0, sp, base, lim, lk, kmin, kmax, nth(0, dsr), cnt, db.0, db.1] : best)
-                return xaAirR3wgPick(rpo.1, fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, nbest)
+                    ({ let mf_fn = { (kOk, k, _v) in
+                        if (kOk != nil && (frefs.index(forKey: k) != nil)) {
+                            return nil
+                        } else {
+                            return kOk
+                        }
+                    }; let mf_init = true; let mf_map = db.0; return mf_map.reduce(mf_init) { mf_acc, mf_kv in mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }()) != nil)
+                let nbest = (ok != nil ? [b0, sp, base, lim, lk, kmin, kmax, nth(0, dsr), cnt, db.0, db.1] : best)
+                return xaAirR3wgPick(rpo.1, blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, nbest)
             }
         }
     }
@@ -5306,7 +5314,8 @@ private func xaAirR3wgOnce(_ fn: Any?) -> Any? {
             let sc = xaAirR1ScanBlks(blocks, 0, nb, [:], [:], [:], [:])
             let lenM = xaAirBpObjlenDefBlk(blocks, 0, nb, vt, [:])
             let dchM = xaAirR5DomChildren(nb - 1, idom, [:])
-            let hit = xaAirR3wgPick(rpo, fn, blocks, idom, dchM, it, nth(1, sc), nth(0, sc), lenM, nil)
+            let frefs = xaAirUivFactRefs(fn, blocks, 0, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), [:]))
+            let hit = xaAirR3wgPick(rpo, blocks, idom, dchM, it, nth(1, sc), nth(0, sc), lenM, frefs, nil)
             if hit == nil {
                 return fn
             } else {
@@ -5431,7 +5440,7 @@ private func xaAirR3wgOnce(_ fn: Any?) -> Any? {
                 )
                 let blks1 = xaAirR3wgMarkCold(blocks, 0, nb, b0, hb, lIs, dset, nb0, nil)
                 let blks2 = xaAirOptLAppendBlks(blks1, 0, nb, (sblk, fblks), nil)
-                return xaAirOptLFnCore(xaAirOptRebuildFn(fn, blks2))
+                return xaAirOptLFnCoreLight(xaAirOptRebuildFn(fn, blks2))
             }
         }
     }
@@ -5451,7 +5460,12 @@ private func xaAirR3wgRounds(_ fn: Any?, _ rem: Int64) -> Any? {
 }
 
 func xaAirOptR3WinGuardFn(_ fn: Any?) -> Any? {
-    return xaAirR3wgRounds(fn, 8)
+    let f1 = xaAirR3wgRounds(fn, 8)
+    if f1 == fn {
+        return fn
+    } else {
+        return xaAirOptLFnCore(f1)
+    }
 }
 
 /// Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.
@@ -5733,13 +5747,16 @@ private func xaAirR3usInstSw(_ ins: Any?, _ b: Int64, _ swM: Any?, _ domW: Any?,
 }
 
 /// Propagate signed bit-widths across all block params and instructions.
-private func xaAirR3usSwPass(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ swM: Any?, _ domW: Any?, _ idom: Any?, _ defM: Any?, _ lenM: Any?, _ vt: Any?) -> Any? {
+private func xaAirR3usSwPass(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ swM: Any?, _ domW: Any?, _ idom: Any?, _ defM: Any?, _ lenM: Any?, _ vt: Any?, _ incM: Any?) -> Any? {
     if b >= nb {
         return swM
     } else {
         let blk = blocks[Int(b)]
         let iv = xaAirBlkInsts(blk)
-        let s1 = (b == 0 ? swM : xaAirR3usSwPs(xaAirBlkParams(blk), 0, String(xaAirBlkName(blk)), blocks, nb, swM, domW, idom))
+        let bn0 = xaAirBlkName(blk)
+        let es0 = incM[bn0]
+        let es = (es0 == nil ? incM[String(bn0)] : es0)
+        let s1 = (b == 0 ? swM : xaAirR3usSwPs(xaAirBlkParams(blk), 0, es, nb, swM, domW, idom))
         return xaAirR3usSwPass(
             blocks,
             b + 1,
@@ -5749,24 +5766,24 @@ private func xaAirR3usSwPass(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ swM: An
             idom,
             defM,
             lenM,
-            vt
+            vt,
+            incM
         )
     }
 }
 
-/// Update `sw-m` for `i64` block params of `bname`.
-private func xaAirR3usSwPs(_ ps: Any?, _ j: Int64, _ bname: Any?, _ blocks: [Any], _ nb: Int64, _ swM: Any?, _ domW: Any?, _ idom: Any?) -> Any? {
+/// Update `sw-m` for `i64` block params using precomputed O(deg_in) `inc-es` (`xa-air-sroa-inc-src`).
+private func xaAirR3usSwPs(_ ps: Any?, _ j: Int64, _ incEs: Any?, _ nb: Int64, _ swM: Any?, _ domW: Any?, _ idom: Any?) -> Any? {
     if ps == nil {
         return swM
     } else {
         let p = ps.0
         let pn = xaAirVParamName(p)
-        let w = (String(xaAirVParamType(p)) == "i64" ? xaAirR3usEdsMaxw(xaAirUiv2Edges(blocks, 0, nb, bname, j, nil), pn, swM, domW, idom, nb, 1, nil) : 64)
+        let w = (String(xaAirVParamType(p)) == "i64" ? xaAirR3usEdsMaxw(xaAirSroaIncPos(incEs, j, nil), pn, swM, domW, idom, nb, 1, nil) : 64)
         return xaAirR3usSwPs(
             ps.1,
             j + 1,
-            bname,
-            blocks,
+            incEs,
             nb,
             (w < 64 ? swM.merging([pn: w]) { _, new in new } : swM),
             domW,
@@ -6231,30 +6248,33 @@ private func xaAirR3usRounds(_ fn: Any?, _ rem: Int64) -> Any? {
         let defM = nth(0, xaAirR1ScanBlks(blocks, 0, nb, [:], [:], [:], [:]))
         let lenM = xaAirBpObjlenDefBlk(blocks, 0, nb, vt, [:])
         let shl0 = xaAirR3usShl3(blocks, 0, nb, [:])
+        let incM = xaAirSroaIncSrc(blocks, 0, nb, [:])
         let dm0 = xaAirR3usDomw(blocks, 0, nb, bi, pc, defM, lenM, [:])
         let sw0 = xaAirR3usSwPass(
             blocks,
             0,
             nb,
-            xaAirR3usSwPass(blocks, 0, nb, [:], dm0, idom, defM, lenM, vt),
+            xaAirR3usSwPass(blocks, 0, nb, [:], dm0, idom, defM, lenM, vt, incM),
             dm0,
             idom,
             defM,
             lenM,
-            vt
+            vt,
+            incM
         )
         let dm1 = xaAirR3usDomwAdd(mapKeys(dm0), dm0, defM, shl0, sw0, vt, dm0)
-        let sw1 = xaAirR3usSwPass(blocks, 0, nb, [:], dm1, idom, defM, lenM, vt)
+        let sw1 = xaAirR3usSwPass(blocks, 0, nb, [:], dm1, idom, defM, lenM, vt, incM)
         let sw3 = xaAirR3usSwPass(
             blocks,
             0,
             nb,
-            xaAirR3usSwPass(blocks, 0, nb, sw1, dm1, idom, defM, lenM, vt),
+            xaAirR3usSwPass(blocks, 0, nb, sw1, dm1, idom, defM, lenM, vt, incM),
             dm1,
             idom,
             defM,
             lenM,
-            vt
+            vt,
+            incM
         )
         let b0 = blocks[0]
         let b0iv = xaAirBlkInsts(b0)
@@ -7637,16 +7657,18 @@ private func xaAirR3ssRounds(_ fn: Any?, _ rem: Int64) -> Any? {
             let ucntM = (xaAirR1UcntBlks(blocks, 0, nb, [:], [:])).0
             let lenM = xaAirBpObjlenDefBlk(blocks, 0, nb, vt, [:])
             let dm = xaAirR3usDomw(blocks, 0, nb, bi, pc, defM, lenM, [:])
+            let incM = xaAirSroaIncSrc(blocks, 0, nb, [:])
             let sw2 = xaAirR3usSwPass(
                 blocks,
                 0,
                 nb,
-                xaAirR3usSwPass(blocks, 0, nb, [:], dm, idom, defM, lenM, vt),
+                xaAirR3usSwPass(blocks, 0, nb, [:], dm, idom, defM, lenM, vt, incM),
                 dm,
                 idom,
                 defM,
                 lenM,
-                vt
+                vt,
+                incM
             )
             let hit = xaAirR3ssScan(
                 hdrs,

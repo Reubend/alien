@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 202 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 211 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -817,15 +817,21 @@ pub fn xa_air_opt_l_jump_thread_core(blocks: Val) -> Val {
     xa_air_opt_l_jump_thread_core_opt(blocks, true)
 }
 
-/// Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
+/// Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> `!map` reverse-RPO DCE (reusing RPO & `blkidx`,
+/// falling back to use-count DCE whenever handler blocks or `h.case` instructions exist).
 pub fn xa_air_opt_l_cfg_dce(fn_: Val) -> Val {
     let blocks0 = xa_air_fn_blocks(fn_);
     let blkidx0 = xa_air_fn_blkidx(fn_);
     let tr = xa_air_opt_l_jump_thread_core(blocks0);
-    let pr = xa_air_opt_prune_unreachable_core(head(tr), blkidx0);
-    let dr = xa_air_opt_dce_core(nth(0, pr), nth(1, pr));
+    let pr = xa_air_opt_prune_unreachable_with_rpo(head(tr), blkidx0, None);
+    let pblks = nth(0, pr);
+    let exc = al_or(
+        xa_air_opt_has_handler_p(pblks, 0, pblks.len()),
+        || xa_air_opt_rpo_has_hcase_p(nth(3, pr), pblks)
+    );
+    let dr = xa_air_opt_dce_after_prune(pr, exc);
     if (al_truthy(&(tail(tr))) || al_truthy(&(nth(2, pr))) || al_truthy(&(tail(dr)))) {
-        xa_air_opt_rebuild_fn(fn_, head(dr))
+        xa_air_opt_rebuild_fn_bi(fn_, head(dr), nth(1, pr))
     } else {
         fn_
     }
@@ -4691,8 +4697,129 @@ pub fn xa_air_ipa_lr_pris(fns: Val, acc: Val) -> Val {
     }
 }
 
-/// One synchronous IPA round over all module functions.
-pub fn xa_air_ipa_lr_round(fns: Val, pris: Val, cands: Val, lpres: Val, plen: Val, rlen: Val, blen: Val, prng: Val, brng: Val, rrng: Val, nplen: Val, nrlen: Val, nblen: Val, nprng: Val, nbrng: Val, nrrng: Val, widen_p: Val, chg: Val) -> Val {
+/// True when no function name in `fns` contains `:` (guarantees first-`:` prefix slicing in `xa-air-ipa-lr-slice-by-fn` is injective).
+// local
+fn xa_air_ipa_lr_no_colon_fns_p(fns: Val) -> bool {
+    if fns.is_none() {
+        true
+    } else if (string_find(xa_air_fn_name(head(fns)).to_string(), ":", 0) >= 0) {
+        None
+    } else {
+        xa_air_ipa_lr_no_colon_fns_p(tail(fns))
+    }
+}
+
+/// Group `nm:bn:idx -> v` entries of `bm` by function-name prefix `nm` (before first `:`) in O(|bm|) once per round,
+/// so each parallel `xa-air-ipa-lr-round-one` worker receives its exact seeded `nblen`/`nbrng` slice (100% sequential parity).
+// local
+fn xa_air_ipa_lr_slice_by_fn(bm: Val) -> Val {
+    if (bm.len() == 0) {
+        HashMap::new()
+    } else {
+        al_map_fold((|acc, k, v| {
+            let s = (if stringp(k) { k } else { k.to_string() });
+            let p = string_find(s, ":", 0);
+            if (p <= 0) {
+                acc
+            } else {
+                let fnm = (&s[0..p] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
+                let old = acc.get(fnm);
+                map_put(acc, fnm, map_put((if old.is_none() { HashMap::new() } else { old }), k, v))
+            }
+        }), HashMap::new(), bm)
+    }
+}
+
+/// Merge one worker's delta length/range maps into `(nplen nrlen nblen nprng nbrng nrrng chg)` deterministically.
+// local
+fn xa_air_ipa_lr_merge_len_m(dm: Val, acc: Val, chg: Val) -> Val {
+    al_map_fold((|st, k, v| {
+        let m = head(st);
+        let old = m.get(k);
+        let nv = xa_air_ipa_lr_len_meet(old, v);
+        if (old == nv) {
+            st
+        } else {
+            cons(map_put(m, k, nv), true)
+        }
+    }), cons(acc, chg), dm)
+}
+
+// local
+fn xa_air_ipa_lr_merge_rng_m(dm: Val, acc: Val, widen_p: Val, chg: Val) -> Val {
+    al_map_fold((|st, k, v| {
+        let m = head(st);
+        let old = m.get(k);
+        let nv = xa_air_ipa_lr_rng_join(old, v, widen_p);
+        if (old == nv) {
+            st
+        } else {
+            cons(map_put(m, k, nv), true)
+        }
+    }), cons(acc, chg), dm)
+}
+
+// local
+fn xa_air_ipa_lr_round_one(t0: Val) -> Val {
+    let fn_ = nth(0, t0);
+    let sh = nth(1, t0);
+    let nm = xa_air_fn_name(fn_).to_string();
+    let pi = (nth(0, sh)).get(nm);
+    if pi.is_none() {
+        None
+    } else {
+        let bl0 = {
+            let m = (nth(10, sh)).get(nm);
+            if m.is_none() {
+                HashMap::new()
+            } else {
+                m
+            }
+        };
+        let br0 = {
+            let m = (nth(11, sh)).get(nm);
+            if m.is_none() {
+                HashMap::new()
+            } else {
+                m
+            }
+        };
+        xa_air_ipa_lr_fn_rpo(fn_, nth(0, pi), pi, nth(1, sh), nth(2, sh), nth(3, sh), nth(4, sh), nth(5, sh), nth(6, sh), nth(7, sh), nth(8, sh), HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new(), bl0, HashMap::new(), br0, HashMap::new(), nth(9, sh), None)
+    }
+}
+
+// local
+fn xa_air_ipa_lr_round_mk(fns: Val, sh: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        xa_air_list_to_vec(reverse(acc))
+    } else {
+        xa_air_ipa_lr_round_mk(tail(fns), sh, cons(vec![head(fns), sh], acc))
+    }
+}
+
+// local
+fn xa_air_ipa_lr_round_merge(rv: Vec<Val>, i: i64, n: i64, nplen: Val, nrlen: Val, nblen: Val, nprng: Val, nbrng: Val, nrrng: Val, widen_p: Val, chg: Val) -> Val {
+    if (i >= n) {
+        vec![nplen, nrlen, nblen, nprng, nbrng, nrrng, chg]
+    } else {
+        let r = al_vec_ref(rv, i);
+        if r.is_none() {
+            xa_air_ipa_lr_round_merge(rv, al_wrap((i + 1)), n, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg)
+        } else {
+            let p1 = xa_air_ipa_lr_merge_len_m(nth(0, r), nplen, chg);
+            let p2 = xa_air_ipa_lr_merge_len_m(nth(1, r), nrlen, tail(p1));
+            let p3 = xa_air_ipa_lr_merge_len_m(nth(2, r), nblen, tail(p2));
+            let p4 = xa_air_ipa_lr_merge_rng_m(nth(3, r), nprng, widen_p, tail(p3));
+            let p5 = xa_air_ipa_lr_merge_rng_m(nth(4, r), nbrng, widen_p, tail(p4));
+            let p6 = xa_air_ipa_lr_merge_rng_m(nth(5, r), nrrng, widen_p, tail(p5));
+            xa_air_ipa_lr_round_merge(rv, al_wrap((i + 1)), n, head(p1), head(p2), head(p3), head(p4), head(p5), head(p6), widen_p, tail(p6))
+        }
+    }
+}
+
+/// Sequential fallback loop for `xa-air-ipa-lr-round` (used on widening rounds, < 8 fns, or colon-bearing fn names).
+// local
+fn xa_air_ipa_lr_round_seq(fns: Val, pris: Val, cands: Val, lpres: Val, plen: Val, rlen: Val, blen: Val, prng: Val, brng: Val, rrng: Val, nplen: Val, nrlen: Val, nblen: Val, nprng: Val, nbrng: Val, nrrng: Val, widen_p: Val, chg: Val) -> Val {
     if fns.is_none() {
         vec![nplen, nrlen, nblen, nprng, nbrng, nrrng, chg]
     } else {
@@ -4704,8 +4831,53 @@ pub fn xa_air_ipa_lr_round(fns: Val, pris: Val, cands: Val, lpres: Val, plen: Va
         } else {
             xa_air_ipa_lr_fn_rpo(fn_, nth(0, pi), pi, cands, lpres, plen, rlen, blen, prng, brng, rrng, HashMap::new(), HashMap::new(), nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg)
         };
-        xa_air_ipa_lr_round(tail(fns), pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nth(0, r), nth(1, r), nth(2, r), nth(3, r), nth(4, r), nth(5, r), widen_p, nth(6, r))
+        xa_air_ipa_lr_round_seq(tail(fns), pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nth(0, r), nth(1, r), nth(2, r), nth(3, r), nth(4, r), nth(5, r), widen_p, nth(6, r))
     }
+}
+
+/// One synchronous IPA round over all module functions (exact parallel `pmap-vec` for `not widen-p` rounds >= 8 fns
+/// with colon-free function names, pre-slicing `nblen`/`nbrng` per function for 100% sequential parity).
+pub fn xa_air_ipa_lr_round(fns: Val, pris: Val, cands: Val, lpres: Val, plen: Val, rlen: Val, blen: Val, prng: Val, brng: Val, rrng: Val, nplen: Val, nrlen: Val, nblen: Val, nprng: Val, nbrng: Val, nrrng: Val, widen_p: Val, chg: Val) -> Val {
+    if ((!al_truthy(&(widen_p))) &&
+        (xa_list_len(fns) >= 8) &&
+        al_truthy(&(xa_air_ipa_lr_no_colon_fns_p(fns)))) {
+        let bl_by = xa_air_ipa_lr_slice_by_fn(nblen);
+        let br_by = xa_air_ipa_lr_slice_by_fn(nbrng);
+        let sh = vec![pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, None, bl_by, br_by];
+        let rv = pmap_vec(xa_air_ipa_lr_round_one, xa_air_ipa_lr_round_mk(fns, sh, None));
+        xa_air_ipa_lr_round_merge(rv, 0, rv.len(), nplen, nrlen, nblen, nprng, nbrng, nrrng, None, chg)
+    } else {
+        xa_air_ipa_lr_round_seq(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg)
+    }
+}
+
+/// Unordered `map-fold` Cousot narrowing intersection (exact equivalent of `xa-air-ipa-lr-narrow-inter`, zero `map-keys`).
+// local
+fn xa_air_ipa_lr_narrow_inter_fold(m_old: Val, m_new: Val) -> Val {
+    al_map_fold((|out, k, ov| {
+        if out.is_none() {
+            None
+        } else {
+            let nv = m_new.get(k);
+            if (ov.is_none() || al_eq(ov, sym("bot"))) {
+                out
+            } else if (nv.is_none() || al_eq(nv, sym("bot")) || al_eq(nv, sym("top"))) {
+                map_put(out, k, ov)
+            } else if al_eq(ov, sym("top")) {
+                map_put(out, k, nv)
+            } else if (pairp(ov) && pairp(nv)) {
+                let lo = (if head(ov).is_none() { head(nv) } else { (if head(nv).is_none() { head(ov) } else { (if (head(nv) > head(ov)) { head(nv) } else { head(ov) }) }) });
+                let hi = (if tail(ov).is_none() { tail(nv) } else { (if tail(nv).is_none() { tail(ov) } else { (if (tail(nv) < tail(ov)) { tail(nv) } else { tail(ov) }) }) });
+                if al_truthy(&(xa_air_ipa_lr_rng_ok_p(lo, hi))) {
+                    map_put(out, k, cons(lo, hi))
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
+    }), HashMap::new(), m_old)
 }
 
 /// Sound Cousot narrowing loop (`rem` steps) `X_{k+1} = X_k ∩ F(X_k)` from verified post-fixpoint `X_0`.
@@ -4714,17 +4886,9 @@ pub fn xa_air_ipa_lr_narrow(fns: Val, pris: Val, cands: Val, lpres: Val, plen: V
         vec![plen, rlen, blen, prng, brng, rrng]
     } else {
         let nr = xa_air_ipa_lr_round(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, plen, rlen, blen, HashMap::new(), HashMap::new(), HashMap::new(), None, None);
-        let pr1 = xa_air_ipa_lr_narrow_inter(map_keys(prng), prng, nth(3, nr), HashMap::new());
-        let br1 = if pr1.is_none() {
-            None
-        } else {
-            xa_air_ipa_lr_narrow_inter(map_keys(brng), brng, nth(4, nr), HashMap::new())
-        };
-        let rr1 = if br1.is_none() {
-            None
-        } else {
-            xa_air_ipa_lr_narrow_inter(map_keys(rrng), rrng, nth(5, nr), HashMap::new())
-        };
+        let pr1 = xa_air_ipa_lr_narrow_inter_fold(prng, nth(3, nr));
+        let br1 = (if pr1.is_none() { None } else { xa_air_ipa_lr_narrow_inter_fold(brng, nth(4, nr)) });
+        let rr1 = (if br1.is_none() { None } else { xa_air_ipa_lr_narrow_inter_fold(rrng, nth(5, nr)) });
         if (pr1.is_none() || br1.is_none() || rr1.is_none()) {
             vec![plen, rlen, blen, HashMap::new(), HashMap::new(), HashMap::new()]
         } else if ((pr1 == prng) && (br1 == brng) && (rr1 == rrng)) {

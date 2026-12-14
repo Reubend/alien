@@ -788,7 +788,7 @@
                    (sar3-m (xa-air-r5ua-collect-sar3 blks 0 nb (nth 0 sc1) (map)))
                    (ult-d (xa-air-r5ua-collect-ult-d blks 0 nb sar3-m pos-lim (map)))
                    (gr (xa-air-r5ua-fold-ge0-blks blks 0 nb idom pc it ult-d nil nil))
-                   (f-mid (if (cdr gr) (xa-air-opt-l-fn-core (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (car gr)))) fn))
+                   (f-mid (if (cdr gr) (xa-air-opt-l-fn-fast-cfg (xa-air-opt-rebuild-fn fn (car gr))) fn))
                    (blks1 (if (cdr gr) (xa-air-fn-blocks f-mid) blks)) (nb1 (vec-len blks1))
                    (bi1 (if (cdr gr) (xa-air-fn-blkidx f-mid) bi)) (vt1 (if (cdr gr) (xa-air-fn-valtbl f-mid) vt))
                    (pri1 (if (cdr gr) (xa-air-opt-blks-pri blks1 bi1) pri)) (preds1 (nth 0 pri1)) (rpo1 (nth 1 pri1)) (idom1 (nth 2 pri1)))
@@ -803,7 +803,7 @@
                   (if (fx= (map-len (nth 1 sc3)) 0) f-mid
                     (let ((dr (xa-air-r8ua-dist-pass rpo1 blks1 nb1 idom1 vt1 (nth 1 sc3))))
                       (if (cdr dr)
-                        (xa-air-r5ua-round (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn f-mid (car dr)))) (fx- rem 1))
+                        (xa-air-r5ua-round (xa-air-opt-l-fn-fast-cfg (xa-air-opt-rebuild-fn f-mid (car dr))) (fx- rem 1))
                         (let* ((uc-m (xa-air-r5-uc-blks blks1 0 nb1 (map)))
                                (huc-m (xa-air-r5ua-hot-uc blks1 0 nb1 (map)))
                                (rw (xa-air-r5ua-rw-blks blks1 0 nb1 idom1 (nth 1 sc3) uc-m huc-m vt1 (map) (map) (map) nil nil)))
@@ -819,12 +819,12 @@
                                                 (iv1 (xa-air-list-to-vec (xa-append-fast pre (xa-append-fast his tail))))
                                                 (ne0 (xa-air-mk-blk 0 (xa-air-blk-name e0) (xa-air-blk-params e0) iv1 (xa-air-blk-term e0) (xa-air-blk-attrs e0))))
                                            (xa-air-r2-apply-edits b1b 0 nb1 (put (map) 0 ne0) nil))))
-                                   (f-next (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn f-mid b2)))))
+                                   (f-next (xa-air-opt-l-fn-fast-cfg (xa-air-opt-rebuild-fn f-mid b2))))
                               (xa-air-r5ua-round f-next (fx- rem 1)))))))))))))))))
 
 (def xa-air-opt-r5-untag-affine-fn (fn)
   (if (not (xa-air-opt-loop-enabled-p fn)) fn
-    (xa-air-r5ua-round fn 4)))
+    (let ((f1 (xa-air-r5ua-round fn 4))) (if (eq f1 fn) fn (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-core f1))))))
 
 ;; ============================================================================
 ;; R5-3: Two-branch `i32` range-check fusion (`ge -2^31 && le 2^31-1` -> `sext(trunc(x)) == x`)
@@ -2439,7 +2439,7 @@
               (if (cdr r)
                 (let ((sf (xa-air-r6m-sync-fn fn0 (car r))))
                   (if (xa-air-ptw-cold-wrap-p sf) sf
-                    (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-post-ro (xa-air-r2j-loop (xa-air-opt-l-fn-core sf) 16) nil))))
+                    (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-post-ro (xa-air-r2j-loop (xa-air-opt-l-fn-core-light sf) 16) nil))))
                 fn))))))))
 
 (def- xa-air-r6m-map-one (f0 lp-m)

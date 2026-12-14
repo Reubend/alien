@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 300 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 301 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2180,7 +2180,7 @@ func xaAirSroaDefnames(blocks any, b any, nb any, s any) any {
 	}
 }
 
-// Adds the terminator edges of `ops` leaving block `b` to `inc` as `target -> list of (b . args)`.
+// Adds the terminator edges of `ops` leaving block `b` to `inc` as `(str target) -> list of (b . args)`.
 func xaAirSroaIncEdges(ops any, b any, inc any) any {
 	if (ops == nil) {
 		return inc
@@ -2188,10 +2188,11 @@ func xaAirSroaIncEdges(ops any, b any, inc any) any {
 		op := alHead(ops)
 		tag := func() any { if pairp(op) { return alHead(op) }; return nil }()
 		if alEq(tag, alSym("blk-ref")) {
+			tnm := alStr(nth(1, op))
 			return xaAirSroaIncEdges(
 				alTail(ops),
 				b,
-				alPut(inc, nth(1, op), alCons(alCons(b, nth(2, op)), alGet(inc, nth(1, op)))),
+				alPut(inc, tnm, alCons(alCons(b, nth(2, op)), alGet(inc, tnm))),
 			)
 		} else if alEq(tag, alSym("sw-arm")) {
 			return xaAirSroaIncEdges(alCons(nth(2, op), alTail(ops)), b, inc)
@@ -5555,30 +5556,60 @@ func xaAirOptLBswapFn(fn any) any {
 }
 
 // Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-func xaAirOptDpKeepPtrInv2(ptrM any) any {
-	return alMapFold(func(out any, k any, v any) any {
-		if (stringp(k) &&
-			(((alLen(k) >= 5) &&
-					(alTruthy(stringEqAt(k, 0, "s104:")) ||
-						alTruthy(stringEqAt(k, 0, "shl3:")) ||
-						alTruthy(stringEqAt(k, 0, "ub8v:")))) ||
-				((alLen(k) >= 4) &&
-					(alTruthy(stringEqAt(k, 0, "ref:")) ||
-						alTruthy(stringEqAt(k, 0, "ls3:")) ||
-						alTruthy(stringEqAt(k, 0, "lb8:")) ||
-						alTruthy(stringEqAt(k, 0, "lbv:")) ||
-						alTruthy(stringEqAt(k, 0, "ubv:")))) ||
-				((alLen(k) >= 3) &&
-					(alTruthy(stringEqAt(k, 0, "lv:")) ||
-						alTruthy(stringEqAt(k, 0, "lb:")) ||
-						alTruthy(stringEqAt(k, 0, "ul:")) ||
-						alTruthy(stringEqAt(k, 0, "um:")) ||
-						alTruthy(stringEqAt(k, 0, "ak:")))))) {
-			return alPut(out, k, v)
+// First-byte dispatched invariant-key test for `xa-air-opt-dp-keep-ptr-inv2`.
+// local
+func xaAirOptDpPtrInvKeyP(k any) bool {
+	if (!stringp(k)) {
+		return nil
+	} else {
+		n := alLen(k)
+		if (n < 3) {
+			return nil
 		} else {
-			return out
+			c0 := alAt(k, 0)
+			if (c0 == 108) {
+				return (alTruthy(stringEqAt(k, 0, "lv:")) ||
+					alTruthy(stringEqAt(k, 0, "lb:")) ||
+					((n >= 4) &&
+						(alTruthy(stringEqAt(k, 0, "ls3:")) ||
+							alTruthy(stringEqAt(k, 0, "lb8:")) ||
+							alTruthy(stringEqAt(k, 0, "lbv:")))))
+			} else if (c0 == 117) {
+				return (alTruthy(stringEqAt(k, 0, "ul:")) ||
+					alTruthy(stringEqAt(k, 0, "um:")) ||
+					((n >= 4) && alTruthy(stringEqAt(k, 0, "ubv:"))) ||
+					((n >= 5) && alTruthy(stringEqAt(k, 0, "ub8v:"))))
+			} else if (c0 == 115) {
+				return ((n >= 5) && (alTruthy(stringEqAt(k, 0, "s104:")) || alTruthy(stringEqAt(k, 0, "shl3:"))))
+			} else if (c0 == 114) {
+				return ((n >= 4) && alTruthy(stringEqAt(k, 0, "ref:")))
+			} else if (c0 == 97) {
+				return stringEqAt(k, 0, "ak:")
+			} else {
+				return nil
+			}
 		}
-	}, map[any]any{}, ptrM)
+	}
+}
+
+func xaAirOptDpKeepPtrInv2(ptrM any) any {
+	if alTruthy(alMapFold(func(ok any, k any, _v any) any {
+		if alTruthy(ok) {
+			return xaAirOptDpPtrInvKeyP(k)
+		} else {
+			return nil
+		}
+	}, true, ptrM)) {
+		return ptrM
+	} else {
+		return alMapFold(func(out any, k any, v any) any {
+			if alTruthy(xaAirOptDpPtrInvKeyP(k)) {
+				return alPut(out, k, v)
+			} else {
+				return out
+			}
+		}, map[any]any{}, ptrM)
+	}
 }
 
 // Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.

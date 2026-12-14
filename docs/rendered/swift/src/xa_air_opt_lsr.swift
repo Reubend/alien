@@ -4139,7 +4139,7 @@ private func xaAirR20ddFindCand(_ blks: [Any], _ b: Int64, _ nb: Int64, _ bi: An
             xaAirVOpTag(nth(2, tas)) == "blk-ref") {
             return xaAirR20ddFindCand(blks, b + 1, nb, bi, predsM, it)
         } else {
-            let ii = xaAirR20ddIvInfo(iv, 0, Int64(iv.count), nil, nil)
+            let ii = ((xaAirR20ddFindStPreds(ps, b, -1, bnm, blks, nil)) == nil ? nil : xaAirR20ddIvInfo(iv, 0, Int64(iv.count), nil, nil))
             if (ii == nil || !(ii.0 != nil)) {
                 return xaAirR20ddFindCand(blks, b + 1, nb, bi, predsM, it)
             } else {

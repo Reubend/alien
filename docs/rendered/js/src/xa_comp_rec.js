@@ -2565,22 +2565,28 @@ function xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl) {
   }
 }
 
-/** Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort). */
+/**
+ * Filter GVN state across a plain store starting from `spm` (preserving LCA log sharing) via unordered `map-fold`.
+ * Invariant: every `(k, ent)` in `spm` passed `xa-air-opt-gvn-safe-p` (`(not (null ent))` and `(not (key-mem-p k))`),
+ * so `xa-air-opt-gvn-store-keep-key-p` is unconditionally `t` for every key in `spm` regardless of `val-el-p`.
+ */
 function xaAirOptGvnFilterStore(av, op, args, valtbl) {
   const m = al_vec_ref(av, 0n);
   const spm = xaAirOptGvnAvSafe(av);
-  if (((al_len(m) === 0n) || al_eq(al_vec_ref(spm, 0n), m))) {
+  const sm = al_vec_ref(spm, 0n);
+  const ml = al_len(m);
+  if (((ml === 0n) || al_eq(sm, m))) {
     return av;
   } else {
     const valElP = xaAirOptGvnValElStoreP(op, args, valtbl);
     const pm = al_map_fold(((acc, k, ent) => {
-      if (((!(ent === null)) && al_truthy(xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl)))) {
+      if (((!(ent === null)) && (!sm.has(k)) && al_truthy(xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl)))) {
         return xaAirOptPmapAdd(acc, k, ent);
       } else {
         return acc;
       }
-    }), xaAirOptPmapEmpty(), m);
-    if ((al_vec_ref(pm, 2n) === al_len(m))) {
+    }), spm, m);
+    if ((al_vec_ref(pm, 2n) === ml)) {
       return av;
     } else {
       return [al_vec_ref(pm, 0n), al_vec_ref(pm, 1n), al_vec_ref(pm, 2n), spm];

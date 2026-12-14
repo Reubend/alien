@@ -6687,8 +6687,9 @@ xa_air_r3wg_b0_ult(Iv, I, N, B0, DposM, Idom, Nb, DefM, LenM) ->
     end.
 
 %% Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`).
+%% Checks `(fx> cnt best-cnt)` before `r3wg-dset`/`r2u-no-esc`/precomputed `frefs` (unordered `map-fold`, zero repeated scans).
 % local
-xa_air_r3wg_pick(Rpo, Fn, Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Best) ->
+xa_air_r3wg_pick(Rpo, Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Frefs, Best) ->
     case (Rpo =:= nil orelse Rpo =:= []) of
         true -> Best;
         false ->
@@ -6702,12 +6703,12 @@ xa_air_r3wg_pick(Rpo, Fn, Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Best)
                 al_truthy(xa_air_v_has_attr_p(At, "cold")) orelse
                 al_truthy(xa_air_v_has_attr_p(At, "r3wg-done")) orelse
                 maps:is_key(al_str(xa_air_blk_name(Blk)), InstTgts)) of
-                true -> xa_air_r3wg_pick(al_cdr(Rpo), Fn, Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Best);
+                true -> xa_air_r3wg_pick(al_cdr(Rpo), Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Frefs, Best);
                 false ->
                     Iv = xa_air_blk_insts(Blk),
                     U = xa_air_r3wg_b0_ult(Iv, 0, al_len(Iv), B0, DposM, Idom, Nb, DefM, LenM),
                     case (U =:= nil orelse U =:= []) of
-                        true -> xa_air_r3wg_pick(al_cdr(Rpo), Fn, Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Best);
+                        true -> xa_air_r3wg_pick(al_cdr(Rpo), Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Frefs, Best);
                         false ->
                             Sp = al_nth(0, U),
                             Base = al_nth(1, U),
@@ -6743,7 +6744,8 @@ xa_air_r3wg_pick(Rpo, Fn, Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Best)
                                     false -> 3
                                 end
                             end,
-                            Db = case (al_truthy(LimOk) andalso (Cnt >= MinCnt) andalso (Span =< 32)) of
+                            Beats = ((Best =:= nil orelse Best =:= []) orelse (Cnt > al_nth(8, Best))),
+                            Db = case (al_truthy(Beats) andalso al_truthy(LimOk) andalso (Cnt >= MinCnt) andalso (Span =< 32)) of
                                 true -> xa_air_r3wg_dset(al_nth(1, Dsr), B0, Sp, Blocks, #{}, #{});
                                 false -> nil
                             end,
@@ -6751,16 +6753,19 @@ xa_air_r3wg_pick(Rpo, Fn, Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Best)
                                 true ->
                                     case al_truthy(xa_air_r2u_no_esc(Blocks, 0, Nb, al_nth(0, Dsr), al_car(Db))) of
                                         true ->
-                                            xa_air_r2u_facts_clean_p(Fn, Blocks, al_car(Db));
+                                            al_map_fold(fun(KOk, K, _V) -> case (al_truthy(KOk) andalso maps:is_key(K, Frefs)) of
+        true -> nil;
+        false -> KOk
+    end end, true, al_car(Db));
                                         false -> nil
                                     end;
                                 false -> nil
                             end,
-                            Nbest = case (al_truthy(Ok) andalso ((Best =:= nil orelse Best =:= []) orelse (Cnt > al_nth(8, Best)))) of
+                            Nbest = case al_truthy(Ok) of
                                 true -> [B0, Sp, Base, Lim, Lk, Kmin, Kmax, al_nth(0, Dsr), Cnt, al_car(Db), al_cdr(Db)];
                                 false -> Best
                             end,
-                            xa_air_r3wg_pick(al_cdr(Rpo), Fn, Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Nbest)
+                            xa_air_r3wg_pick(al_cdr(Rpo), Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Frefs, Nbest)
                     end
             end
     end.
@@ -6921,7 +6926,8 @@ xa_air_r3wg_once(Fn) ->
                     Sc = xa_air_r1_scan_blks(Blocks, 0, Nb, #{}, #{}, #{}, #{}),
                     LenM = xa_air_bp_objlen_def_blk(Blocks, 0, Nb, Vt, #{}),
                     DchM = xa_air_r5_dom_children(al_wrap((Nb - 1)), Idom, #{}),
-                    Hit = xa_air_r3wg_pick(Rpo, Fn, Blocks, Idom, DchM, It, al_nth(1, Sc), al_nth(0, Sc), LenM, nil),
+                    Frefs = xa_air_uiv_fact_refs(Fn, Blocks, 0, Nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(Fn), #{})),
+                    Hit = xa_air_r3wg_pick(Rpo, Blocks, Idom, DchM, It, al_nth(1, Sc), al_nth(0, Sc), LenM, Frefs, nil),
                     case (Hit =:= nil orelse Hit =:= []) of
                         true -> Fn;
                         false ->
@@ -7044,7 +7050,7 @@ xa_air_r3wg_once(Fn) ->
                             ),
                             Blks1 = xa_air_r3wg_mark_cold(Blocks, 0, Nb, B0, Hb, LIs, Dset, Nb0, nil),
                             Blks2 = xa_air_opt_l_append_blks(Blks1, 0, Nb, al_cons(Sblk, Fblks), nil),
-                            xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(Fn, Blks2))
+                            xa_air_opt_l_fn_core_light(xa_air_opt_rebuild_fn(Fn, Blks2))
                     end
             end
     end.
@@ -7063,7 +7069,11 @@ xa_air_r3wg_rounds(Fn, Rem) ->
     end.
 
 xa_air_opt_r3_win_guard_fn(Fn) ->
-    xa_air_r3wg_rounds(Fn, 8).
+    F1 = xa_air_r3wg_rounds(Fn, 8),
+    case (F1 =:= Fn) of
+        true -> Fn;
+        false -> xa_air_opt_l_fn_core(F1)
+    end.
 
 %% Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.
 %% Collect `var -> (dom-bid ...)` where dominating `l.ult`/`l.ule` on `len-m` proves `|var| < 2^56`.
@@ -7432,26 +7442,22 @@ xa_air_r3us_inst_sw(Ins, B, SwM, DomW, Idom, Nb, DefM, LenM, Vt) ->
 
 %% Propagate signed bit-widths across all block params and instructions.
 % local
-% -spec xa_air_r3us_sw_pass(list(), integer(), integer(), any(), any(), any(), any(), any(), any()) -> any().
-xa_air_r3us_sw_pass(Blocks, B, Nb, SwM, DomW, Idom, DefM, LenM, Vt) ->
+% -spec xa_air_r3us_sw_pass(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r3us_sw_pass(Blocks, B, Nb, SwM, DomW, Idom, DefM, LenM, Vt, IncM) ->
     case (B >= Nb) of
         true -> SwM;
         false ->
             Blk = al_at(Blocks, B),
             Iv = xa_air_blk_insts(Blk),
+            Bn0 = xa_air_blk_name(Blk),
+            Es0 = maps:get(Bn0, IncM, nil),
+            Es = case (Es0 =:= nil orelse Es0 =:= []) of
+                true -> maps:get(al_str(Bn0), IncM, nil);
+                false -> Es0
+            end,
             S1 = case (B =:= 0) of
                 true -> SwM;
-                false ->
-                    xa_air_r3us_sw_ps(
-                        xa_air_blk_params(Blk),
-                        0,
-                        al_str(xa_air_blk_name(Blk)),
-                        Blocks,
-                        Nb,
-                        SwM,
-                        DomW,
-                        Idom
-                    )
+                false -> xa_air_r3us_sw_ps(xa_air_blk_params(Blk), 0, Es, Nb, SwM, DomW, Idom)
             end,
             xa_air_r3us_sw_pass(
                 Blocks,
@@ -7462,38 +7468,28 @@ xa_air_r3us_sw_pass(Blocks, B, Nb, SwM, DomW, Idom, DefM, LenM, Vt) ->
                 Idom,
                 DefM,
                 LenM,
-                Vt
+                Vt,
+                IncM
             )
     end.
 
-%% Update `sw-m` for `i64` block params of `bname`.
+%% Update `sw-m` for `i64` block params using precomputed O(deg_in) `inc-es` (`xa-air-sroa-inc-src`).
 % local
-% -spec xa_air_r3us_sw_ps(any(), integer(), any(), list(), integer(), any(), any(), any()) -> any().
-xa_air_r3us_sw_ps(Ps, J, Bname, Blocks, Nb, SwM, DomW, Idom) ->
+% -spec xa_air_r3us_sw_ps(any(), integer(), any(), integer(), any(), any(), any()) -> any().
+xa_air_r3us_sw_ps(Ps, J, IncEs, Nb, SwM, DomW, Idom) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> SwM;
         false ->
             P = al_car(Ps),
             Pn = xa_air_v_param_name(P),
             W = case (al_str(xa_air_v_param_type(P)) =:= "i64") of
-                true ->
-                    xa_air_r3us_eds_maxw(
-                        xa_air_uiv2_edges(Blocks, 0, Nb, Bname, J, nil),
-                        Pn,
-                        SwM,
-                        DomW,
-                        Idom,
-                        Nb,
-                        1,
-                        nil
-                    );
+                true -> xa_air_r3us_eds_maxw(xa_air_sroa_inc_pos(IncEs, J, nil), Pn, SwM, DomW, Idom, Nb, 1, nil);
                 false -> 64
             end,
             xa_air_r3us_sw_ps(
                 al_cdr(Ps),
                 al_wrap((J + 1)),
-                Bname,
-                Blocks,
+                IncEs,
                 Nb,
                 case (W < 64) of
                     true -> al_put(SwM, Pn, W);
@@ -8116,30 +8112,33 @@ xa_air_r3us_rounds(Fn, Rem) ->
             DefM = al_nth(0, xa_air_r1_scan_blks(Blocks, 0, Nb, #{}, #{}, #{}, #{})),
             LenM = xa_air_bp_objlen_def_blk(Blocks, 0, Nb, Vt, #{}),
             Shl0 = xa_air_r3us_shl3(Blocks, 0, Nb, #{}),
+            IncM = xa_air_sroa_inc_src(Blocks, 0, Nb, #{}),
             Dm0 = xa_air_r3us_domw(Blocks, 0, Nb, Bi, Pc, DefM, LenM, #{}),
             Sw0 = xa_air_r3us_sw_pass(
                 Blocks,
                 0,
                 Nb,
-                xa_air_r3us_sw_pass(Blocks, 0, Nb, #{}, Dm0, Idom, DefM, LenM, Vt),
+                xa_air_r3us_sw_pass(Blocks, 0, Nb, #{}, Dm0, Idom, DefM, LenM, Vt, IncM),
                 Dm0,
                 Idom,
                 DefM,
                 LenM,
-                Vt
+                Vt,
+                IncM
             ),
             Dm1 = xa_air_r3us_domw_add(maps:keys(Dm0), Dm0, DefM, Shl0, Sw0, Vt, Dm0),
-            Sw1 = xa_air_r3us_sw_pass(Blocks, 0, Nb, #{}, Dm1, Idom, DefM, LenM, Vt),
+            Sw1 = xa_air_r3us_sw_pass(Blocks, 0, Nb, #{}, Dm1, Idom, DefM, LenM, Vt, IncM),
             Sw3 = xa_air_r3us_sw_pass(
                 Blocks,
                 0,
                 Nb,
-                xa_air_r3us_sw_pass(Blocks, 0, Nb, Sw1, Dm1, Idom, DefM, LenM, Vt),
+                xa_air_r3us_sw_pass(Blocks, 0, Nb, Sw1, Dm1, Idom, DefM, LenM, Vt, IncM),
                 Dm1,
                 Idom,
                 DefM,
                 LenM,
-                Vt
+                Vt,
+                IncM
             ),
             B0 = al_at(Blocks, 0),
             B0iv = xa_air_blk_insts(B0),
@@ -9758,16 +9757,18 @@ xa_air_r3ss_rounds(Fn, Rem) ->
                     UcntM = al_car(xa_air_r1_ucnt_blks(Blocks, 0, Nb, #{}, #{})),
                     LenM = xa_air_bp_objlen_def_blk(Blocks, 0, Nb, Vt, #{}),
                     Dm = xa_air_r3us_domw(Blocks, 0, Nb, Bi, Pc, DefM, LenM, #{}),
+                    IncM = xa_air_sroa_inc_src(Blocks, 0, Nb, #{}),
                     Sw2 = xa_air_r3us_sw_pass(
                         Blocks,
                         0,
                         Nb,
-                        xa_air_r3us_sw_pass(Blocks, 0, Nb, #{}, Dm, Idom, DefM, LenM, Vt),
+                        xa_air_r3us_sw_pass(Blocks, 0, Nb, #{}, Dm, Idom, DefM, LenM, Vt, IncM),
                         Dm,
                         Idom,
                         DefM,
                         LenM,
-                        Vt
+                        Vt,
+                        IncM
                     ),
                     Hit = xa_air_r3ss_scan(
                         Hdrs,
@@ -11680,6 +11681,10 @@ al_at(L, I) when is_list(L) ->
     Len = length(L),
     K = case I < 0 of true -> Len + I; false -> I end,
     lists:nth(K + 1, L).
+
+al_map_fold(Fn, Init, M) when is_function(Fn, 3), is_map(M) ->
+    maps:fold(fun(K, V, Acc) -> Fn(Acc, K, V) end, Init, M);
+al_map_fold(_, _, _) -> erlang:error(badarg).
 
 al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
 al_put({al_vec, L}, I, V) ->

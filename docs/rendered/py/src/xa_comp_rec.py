@@ -2095,20 +2095,26 @@ def xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl):
     else:
         return None
 
-# Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
+# Filter GVN state across a plain store starting from `spm` (preserving LCA log sharing) via unordered `map-fold`.
+# Invariant: every `(k, ent)` in `spm` passed `xa-air-opt-gvn-safe-p` (`(not (null ent))` and `(not (key-mem-p k))`),
+# so `xa-air-opt-gvn-store-keep-key-p` is unconditionally `t` for every key in `spm` regardless of `val-el-p`.
 def xa_air_opt_gvn_filter_store(av, op, args, valtbl):
     m = av[0]
     spm = xa_air_opt_gvn_av_safe(av)
-    if (al_num_eq(al_len(m), 0) or al_eq(spm[0], m)):
+    sm = spm[0]
+    ml = al_len(m)
+    if (al_num_eq(ml, 0) or al_eq(sm, m)):
         return av
     else:
         val_el_p = xa_air_opt_gvn_val_el_store_p(op, args, valtbl)
         pm = al_map_fold((lambda acc, k, ent: (
             xa_air_opt_pmap_add(acc, k, ent)
-            if ((not (ent is None)) and al_truthy(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl)))
+            if ((not (ent is None)) and
+                (not (k in sm)) and
+                al_truthy(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl)))
             else acc
-        )), xa_air_opt_pmap_empty(), m)
-        if al_num_eq(pm[2], al_len(m)):
+        )), spm, m)
+        if al_num_eq(pm[2], ml):
             return av
         else:
             return [pm[0], pm[1], pm[2], spm]

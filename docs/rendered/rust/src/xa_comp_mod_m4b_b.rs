@@ -5258,7 +5258,7 @@ fn xa_air_m4b_opt_hmod_par_small(hmod: Val, no_inline_p: Val, o2_p: Val, chk: Va
     let dk = tail(wcr);
     let tg = xa_air_opt_par_tag_all(hfns, 0, None, 0);
     let n = nth(1, tg);
-    let k_lim = (if (n <= 32) { 4 } else { 8 });
+    let k_lim = (if al_truthy(&(o2_p)) { 16 } else { (if (n <= 32) { 4 } else { 8 }) });
     let k = (if (n < k_lim) { n } else { k_lim });
     let bks = xa_air_opt_par_lpt_buckets(nth(0, tg), k);
     let t0 = (if chk.is_none() { None } else { vec![cons(sym("tychk"), chk)] });

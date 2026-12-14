@@ -1511,17 +1511,19 @@
      (xa-air-opt-licm-pvec-kind-p (xa-air-v-val-facts (sub k 17 (len k)) valtbl)))
     (t nil)))
 
-;; Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
+;; Filter GVN state across a plain store starting from `spm` (preserving LCA log sharing) via unordered `map-fold`.
+;; Invariant: every `(k, ent)` in `spm` passed `xa-air-opt-gvn-safe-p` (`(not (null ent))` and `(not (key-mem-p k))`),
+;; so `xa-air-opt-gvn-store-keep-key-p` is unconditionally `t` for every key in `spm` regardless of `val-el-p`.
 (def xa-air-opt-gvn-filter-store (av op args valtbl)
-  (let* ((m (vec-ref av 0)) (spm (xa-air-opt-gvn-av-safe av)))
-    (if (or (fx= (map-len m) 0) (eq (vec-ref spm 0) m))
+  (let* ((m (vec-ref av 0)) (spm (xa-air-opt-gvn-av-safe av)) (sm (vec-ref spm 0)) (ml (map-len m)))
+    (if (or (fx= ml 0) (eq sm m))
       av
       (let* ((val-el-p (xa-air-opt-gvn-val-el-store-p op args valtbl))
              (pm (map-fold (lambda (acc k ent)
-                             (if (and (not (null ent)) (xa-air-opt-gvn-store-keep-key-p k val-el-p valtbl))
+                             (if (and (not (null ent)) (not (has sm k)) (xa-air-opt-gvn-store-keep-key-p k val-el-p valtbl))
                                (xa-air-opt-pmap-add acc k ent) acc))
-                   (xa-air-opt-pmap-empty) m)))
-        (if (fx= (vec-ref pm 2) (map-len m)) av (vec (vec-ref pm 0) (vec-ref pm 1) (vec-ref pm 2) spm))))))
+                   spm m)))
+        (if (fx= (vec-ref pm 2) ml) av (vec (vec-ref pm 0) (vec-ref pm 1) (vec-ref pm 2) spm))))))
 
 ;;; ============================================================================
 ;;; Proven-Writable Fast Twins (`xa-air-ptw-*`): Module-Wide FBIP Guard Hoisting

@@ -4385,7 +4385,11 @@ fn xa_air_r20dd_find_cand(blks: Vec<Val>, b: i64, nb: i64, bi: Val, preds_m: Val
             al_eq(xa_air_v_op_tag(nth(2, tas)), sym("blk-ref")))) {
             xa_air_r20dd_find_cand(blks, al_wrap((b + 1)), nb, bi, preds_m, it)
         } else {
-            let ii = xa_air_r20dd_iv_info(iv, 0, iv.len(), None, None);
+            let ii = if (xa_air_r20dd_find_st_preds(ps, b, -1, bnm, blks, None)).is_none() {
+                None
+            } else {
+                xa_air_r20dd_iv_info(iv, 0, iv.len(), None, None)
+            };
             if (ii.is_none() || (!al_truthy(&(head(ii))))) {
                 xa_air_r20dd_find_cand(blks, al_wrap((b + 1)), nb, bi, preds_m, it)
             } else {

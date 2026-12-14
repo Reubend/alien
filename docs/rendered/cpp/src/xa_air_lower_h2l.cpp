@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 231 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 235 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5406,214 +5406,93 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Single-function `!i64-vec` CHK dominator pass (state-machine arms keep `idv` uniquely owned without borrows).
-/// Modes: `0` intersect, `1` merge remaining preds, `2` find first processed pred, `3` next RPO block (single-pred fast path).
+/// 5-register-arg CHK dominator intersection using `!i64-vec` (slot `nb + 1` returns result; zero borrows, zero allocs, zero spills).
 // local
 // !unique: idv: !i64-vec, -> !i64-vec
-[[nodiscard]] std::vector<int64_t> xa_air_opt_idom_d_step(int64_t mode, auto rpo, std::vector<AlVal> pv, int64_t nb, int64_t b, auto ps, int64_t cur, int64_t f1, int64_t f2, std::vector<int64_t> idv, std::vector<int64_t> rnv) {
-  if (mode == int64_t{0}) {
-    if (f1 == f2) {
-      return xa_air_opt_idom_d_step(
-        int64_t{1},
-        rpo,
-        pv,
-        nb,
-        b,
-        ps,
-        f1,
-        int64_t{0},
-        int64_t{0},
-        idv,
-        rnv
-      );
-    } else if (al_vec_ref(rnv, f1) > al_vec_ref(rnv, f2)) {
-      return xa_air_opt_idom_d_step(
-        int64_t{0},
-        rpo,
-        pv,
-        nb,
-        b,
-        ps,
-        cur,
-        al_vec_ref(idv, f1),
-        f2,
-        idv,
-        rnv
-      );
+[[nodiscard]] std::vector<int64_t> xa_air_opt_idom_d_inter(int64_t f1, int64_t f2, std::vector<int64_t> idv, std::vector<int64_t> rnv, int64_t nb) {
+  if (f1 == f2) {
+    return al_vec_set(idv, al_fx_add(nb, int64_t{1}), f1);
+  } else if (al_vec_ref(rnv, f1) > al_vec_ref(rnv, f2)) {
+    return xa_air_opt_idom_d_inter(al_vec_ref(idv, f1), f2, idv, rnv, nb);
+  } else {
+    return xa_air_opt_idom_d_inter(f1, al_vec_ref(idv, f2), idv, rnv, nb);
+  }
+}
+
+/// Intersect remaining processed predecessors in `ps` into `cur`, storing result in `idv[nb + 1]` (zero borrows/allocs).
+// local
+// !unique: idv: !i64-vec, -> !i64-vec
+[[nodiscard]] std::vector<int64_t> xa_air_opt_idom_d_merge(auto ps, int64_t cur, std::vector<int64_t> idv, std::vector<int64_t> rnv, int64_t nb) {
+  if (al_is_null(ps)) {
+    return al_vec_set(idv, al_fx_add(nb, int64_t{1}), cur);
+  } else {
+    const auto p = al_head(ps);
+    if (al_vec_ref(idv, p) < int64_t{0}) {
+      return xa_air_opt_idom_d_merge(al_tail(ps), cur, idv, rnv, nb);
     } else {
-      return xa_air_opt_idom_d_step(
-        int64_t{0},
-        rpo,
-        pv,
-        nb,
-        b,
-        ps,
-        cur,
-        f1,
-        al_vec_ref(idv, f2),
-        idv,
-        rnv
-      );
-    }
-  } else if (mode == int64_t{1}) {
-    if (al_is_null(ps)) {
-      if (al_vec_ref(idv, b) == cur) {
-        return xa_air_opt_idom_d_step(
-          int64_t{3},
-          rpo,
-          pv,
-          nb,
-          int64_t{0},
-          nullptr,
-          int64_t{0},
-          int64_t{0},
-          int64_t{0},
-          idv,
-          rnv
-        );
-      } else {
-        return xa_air_opt_idom_d_step(
-          int64_t{3},
-          rpo,
-          pv,
-          nb,
-          int64_t{0},
-          nullptr,
-          int64_t{0},
-          int64_t{0},
-          int64_t{0},
-          al_vec_set(al_vec_set(idv, b, cur), nb, int64_t{1}),
-          rnv
-        );
-      }
-    } else {
-      const auto p = al_head(ps);
-      if (al_vec_ref(idv, p) < int64_t{0}) {
-        return xa_air_opt_idom_d_step(
-          int64_t{1},
-          rpo,
-          pv,
-          nb,
-          b,
-          al_tail(ps),
-          cur,
-          int64_t{0},
-          int64_t{0},
-          idv,
-          rnv
-        );
-      } else {
-        return xa_air_opt_idom_d_step(int64_t{0}, rpo, pv, nb, b, al_tail(ps), cur, p, cur, idv, rnv);
-      }
-    }
-  } else if (mode == int64_t{2}) {
-    if (al_is_null(ps)) {
-      return xa_air_opt_idom_d_step(
-        int64_t{3},
-        rpo,
-        pv,
-        nb,
-        int64_t{0},
-        nullptr,
-        int64_t{0},
-        int64_t{0},
-        int64_t{0},
-        idv,
-        rnv
-      );
-    } else if (al_vec_ref(idv, al_head(ps)) >= int64_t{0}) {
-      return xa_air_opt_idom_d_step(
-        int64_t{1},
-        rpo,
-        pv,
-        nb,
-        b,
+      const std::vector<int64_t> v1 = xa_air_opt_idom_d_inter(p, cur, idv, rnv, nb); // !unique
+      return xa_air_opt_idom_d_merge(
         al_tail(ps),
-        al_head(ps),
-        int64_t{0},
-        int64_t{0},
-        idv,
-        rnv
-      );
-    } else {
-      return xa_air_opt_idom_d_step(
-        int64_t{2},
-        rpo,
-        pv,
-        nb,
-        b,
-        al_tail(ps),
-        int64_t{0},
-        int64_t{0},
-        int64_t{0},
-        idv,
-        rnv
+        al_vec_ref(v1, al_fx_add(nb, int64_t{1})),
+        v1,
+        rnv,
+        nb
       );
     }
-  } else if (al_is_null(rpo)) {
+  }
+}
+
+/// Find first processed predecessor in `ps` and merge the rest into `idv[nb + 1]` (-1 if none processed).
+// local
+// !unique: idv: !i64-vec, -> !i64-vec
+[[nodiscard]] std::vector<int64_t> xa_air_opt_idom_d_first(auto ps, std::vector<int64_t> idv, std::vector<int64_t> rnv, int64_t nb) {
+  if (al_is_null(ps)) {
+    return al_vec_set(idv, al_fx_add(nb, int64_t{1}), int64_t{-1});
+  } else if (al_vec_ref(idv, al_head(ps)) >= int64_t{0}) {
+    return xa_air_opt_idom_d_merge(al_tail(ps), al_head(ps), idv, rnv, nb);
+  } else {
+    return xa_air_opt_idom_d_first(al_tail(ps), idv, rnv, nb);
+  }
+}
+
+/// 5-register-arg `!i64-vec` CHK dominator RPO sweep (slot `nb` = changed flag, slot `nb + 1` = scratch result).
+// local
+// !unique: idv: !i64-vec, -> !i64-vec
+[[nodiscard]] std::vector<int64_t> xa_air_opt_idom_d_step(auto rpo, std::vector<AlVal> pv, int64_t nb, std::vector<int64_t> idv, std::vector<int64_t> rnv) {
+  if (al_is_null(rpo)) {
     return idv;
   } else {
     const auto nb0 = al_head(rpo);
     const auto ps0 = al_if((nb0 == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_vec_ref(pv, nb0); });
     if (al_is_null(ps0)) {
-      return xa_air_opt_idom_d_step(
-        int64_t{3},
-        al_tail(rpo),
-        pv,
-        nb,
-        int64_t{0},
-        nullptr,
-        int64_t{0},
-        int64_t{0},
-        int64_t{0},
-        idv,
-        rnv
-      );
+      return xa_air_opt_idom_d_step(al_tail(rpo), pv, nb, idv, rnv);
     } else if (al_is_null(al_tail(ps0))) {
       const auto p0 = al_head(ps0);
       if ((al_vec_ref(idv, p0) < int64_t{0}) || (al_vec_ref(idv, nb0) == p0)) {
-        return xa_air_opt_idom_d_step(
-          int64_t{3},
-          al_tail(rpo),
-          pv,
-          nb,
-          int64_t{0},
-          nullptr,
-          int64_t{0},
-          int64_t{0},
-          int64_t{0},
-          idv,
-          rnv
-        );
+        return xa_air_opt_idom_d_step(al_tail(rpo), pv, nb, idv, rnv);
       } else {
         return xa_air_opt_idom_d_step(
-          int64_t{3},
           al_tail(rpo),
           pv,
           nb,
-          int64_t{0},
-          nullptr,
-          int64_t{0},
-          int64_t{0},
-          int64_t{0},
           al_vec_set(al_vec_set(idv, nb0, p0), nb, int64_t{1}),
           rnv
         );
       }
     } else {
-      return xa_air_opt_idom_d_step(
-        int64_t{2},
-        al_tail(rpo),
-        pv,
-        nb,
-        nb0,
-        ps0,
-        int64_t{0},
-        int64_t{0},
-        int64_t{0},
-        idv,
-        rnv
-      );
+      const std::vector<int64_t> v1 = xa_air_opt_idom_d_first(ps0, idv, rnv, nb); // !unique
+      const auto cur = al_vec_ref(v1, al_fx_add(nb, int64_t{1}));
+      if ((cur < int64_t{0}) || (al_vec_ref(v1, nb0) == cur)) {
+        return xa_air_opt_idom_d_step(al_tail(rpo), pv, nb, v1, rnv);
+      } else {
+        return xa_air_opt_idom_d_step(
+          al_tail(rpo),
+          pv,
+          nb,
+          al_vec_set(al_vec_set(v1, nb0, cur), nb, int64_t{1}),
+          rnv
+        );
+      }
     }
   }
 }
@@ -5622,19 +5501,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 // local
 // !unique: idv: !i64-vec, -> !i64-vec
 [[nodiscard]] std::vector<int64_t> xa_air_opt_idom_d_fix(auto rpo, std::vector<AlVal> pv, int64_t nb, std::vector<int64_t> idv, std::vector<int64_t> rnv) {
-  const std::vector<int64_t> v1 = xa_air_opt_idom_d_step(
-    int64_t{3},
-    rpo,
-    pv,
-    nb,
-    int64_t{0},
-    nullptr,
-    int64_t{0},
-    int64_t{0},
-    int64_t{0},
-    al_vec_set(idv, nb, int64_t{0}),
-    rnv
-  ); // !unique
+  const std::vector<int64_t> v1 = xa_air_opt_idom_d_step(rpo, pv, nb, al_vec_set(idv, nb, int64_t{0}), rnv); // !unique
   if (al_vec_ref(v1, nb) == int64_t{0}) {
     return v1;
   } else {
@@ -5659,6 +5526,25 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// Computes the exact CHK immediate-dominator map directly from dense predecessor vector `pv` (zero `preds-m` copy).
+// !unique: -> !map
+[[nodiscard]] AlMap xa_air_opt_idom_dense_pv(auto rpo, std::vector<AlVal> pv, int64_t nb, auto rnv) {
+  if (al_is_null(rpo)) {
+    return {};
+  } else if (al_is_null(al_tail(rpo)) && (al_head(rpo) == int64_t{0})) {
+    return al_put(AlMap{}, int64_t{0}, int64_t{0});
+  } else {
+    const std::vector<int64_t> idv = xa_air_opt_idom_d_fix(
+      rpo,
+      pv,
+      nb,
+      al_vec_set(al_i64_vec_make(al_fx_add(nb, int64_t{2}), int64_t{-1}), int64_t{0}, int64_t{0}),
+      al_narrow<std::vector<int64_t>>(rnv)
+    ); // !unique
+    return xa_air_opt_idom_d_tomap(rpo, idv, {});
+  }
+}
+
 /// Computes the exact Cooper-Harvey-Kennedy immediate-dominator map using dense `!i64-vec` tables for `nb <= dense-cap`.
 // !unique: -> !map
 [[nodiscard]] AlMap xa_air_opt_idom_dense(auto rpo, auto preds_m, int64_t nb, auto rnv) {
@@ -5667,15 +5553,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else if (al_is_null(al_tail(rpo)) && (al_head(rpo) == int64_t{0})) {
     return al_put(AlMap{}, int64_t{0}, int64_t{0});
   } else {
-    const auto pv = xa_air_opt_idom_pv_loop(preds_m, int64_t{0}, nb, xa_air_mk_vec_fill(nb, nullptr));
-    const std::vector<int64_t> idv = xa_air_opt_idom_d_fix(
+    return xa_air_opt_idom_dense_pv(
       rpo,
-      pv,
+      xa_air_opt_idom_pv_loop(preds_m, int64_t{0}, nb, xa_air_mk_vec_fill(nb, nullptr)),
       nb,
-      al_vec_set(al_i64_vec_make(al_fx_add(nb, int64_t{1}), int64_t{-1}), int64_t{0}, int64_t{0}),
-      al_narrow<std::vector<int64_t>>(rnv)
-    ); // !unique
-    return xa_air_opt_idom_d_tomap(rpo, idv, {});
+      rnv
+    );
   }
 }
 

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 204 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 207 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1317,7 +1317,7 @@ def xa_air_opt_blks_cfg_rpo(blocks, blkidx):
     idom = xa_air_v_compute_idom_loop(rpo, preds_m, map_put({}, 0, 0), rpo_num)
     return [cfg, rpo, rpo_num, idom]
 
-# Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, skipping catch scans without handlers.
+# Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, fast-pathing `jump`/`br` without handlers.
 # !unique: preds_m: !map
 def xa_air_opt_pri_loop(blocks, b: int, blkidx, has_hnd, succ_acc, preds_m: dict[Any, Any]):
     if (b < 0):
@@ -1325,23 +1325,93 @@ def xa_air_opt_pri_loop(blocks, b: int, blkidx, has_hnd, succ_acc, preds_m: dict
     else:
         blk = al_vec_ref(blocks, b)
         term = xa_air_blk_term(blk)
-        tedges = (None if (term is None) else xa_air_v_term_edges_loop(xa_air_term_args(term), blkidx, None))
-        alledges = (
-            (
-                lambda insts:
-                    (
-                        lambda cres:
-                            (tedges if (cres is None) else xa_append_fast(tedges, head(cres)))
-                    )(xa_air_v_catch_edges_insts(insts, 0, xa_air_v_ninsts(insts), blkidx, None, None))
-            )(xa_air_blk_insts(blk))
-            if al_truthy(has_hnd)
-            else tedges
+        s2 = (
+            sym("slow")
+            if (al_truthy(has_hnd) or (term is None))
+            else xa_air_opt_blk_succs_2(xa_air_term_args(term), blkidx, None, None)
         )
-        succs = xa_air_v_edges_to_succs(alledges, None)
+        succs = (
+            s2
+            if (not al_eq(s2, sym("slow")))
+            else (
+                lambda tedges:
+                    (
+                        lambda alledges:
+                            xa_air_v_edges_to_succs(alledges, None)
+                    )((
+                            (
+                                lambda insts:
+                                    (
+                                        lambda cres:
+                                            (tedges if (cres is None) else xa_append_fast(tedges, head(cres)))
+                                    )(xa_air_v_catch_edges_insts(insts, 0, xa_air_v_ninsts(insts), blkidx, None, None))
+                            )(xa_air_blk_insts(blk))
+                            if al_truthy(has_hnd)
+                            else tedges
+                        ))
+            )((None if (term is None) else xa_air_v_term_edges_loop(xa_air_term_args(term), blkidx, None)))
+        )
         return xa_air_opt_pri_loop(blocks, al_wrap((b - 1)), blkidx, has_hnd, cons(succs, succ_acc), xa_air_opt_add_preds_u(b, succs, preds_m))
 
+# O(1) dense `!vec` predecessor accumulator for `xa-air-opt-pri-loop-v` (zero per-edge HAMT hashing).
+# local
+# !unique: pv: !vec, -> !vec
+def xa_air_opt_add_preds_v(b: int, succs, pv: list[Any]) -> list[Any]:
+    if (succs is None):
+        return pv
+    else:
+        s = head(succs)
+        return xa_air_opt_add_preds_v(b, tail(succs), vec_set(pv, s, cons(b, al_vec_ref(pv, s))))
+
+# Materialize non-empty entries of dense predecessor vector `pv` into a `!map` once (1 `put` per block).
+# local
+# !unique: m: !map, -> !map
+def xa_air_opt_pv_to_map(pv: list[Any], b: int, nb: int, m: dict[Any, Any]) -> dict[Any, Any]:
+    if (b >= nb):
+        return m
+    else:
+        ps = al_vec_ref(pv, b)
+        return xa_air_opt_pv_to_map(pv, al_wrap((b + 1)), nb, (m if (ps is None) else map_put(m, b, ps)))
+
+# Dense `!vec` successor + predecessor builder for `xa-air-opt-blks-pri` (zero per-edge HAMT hashing).
+# local
+# !unique: pv: !vec
+def xa_air_opt_pri_loop_v(blocks, b: int, blkidx, has_hnd, succ_acc, pv: list[Any]):
+    if (b < 0):
+        return cons(xa_air_list_to_vec(succ_acc), pv)
+    else:
+        blk = al_vec_ref(blocks, b)
+        term = xa_air_blk_term(blk)
+        s2 = (
+            sym("slow")
+            if (al_truthy(has_hnd) or (term is None))
+            else xa_air_opt_blk_succs_2(xa_air_term_args(term), blkidx, None, None)
+        )
+        succs = (
+            s2
+            if (not al_eq(s2, sym("slow")))
+            else (
+                lambda tedges:
+                    (
+                        lambda alledges:
+                            xa_air_v_edges_to_succs(alledges, None)
+                    )((
+                            (
+                                lambda insts:
+                                    (
+                                        lambda cres:
+                                            (tedges if (cres is None) else xa_append_fast(tedges, head(cres)))
+                                    )(xa_air_v_catch_edges_insts(insts, 0, xa_air_v_ninsts(insts), blkidx, None, None))
+                            )(xa_air_blk_insts(blk))
+                            if al_truthy(has_hnd)
+                            else tedges
+                        ))
+            )((None if (term is None) else xa_air_v_term_edges_loop(xa_air_term_args(term), blkidx, None)))
+        )
+        return xa_air_opt_pri_loop_v(blocks, al_wrap((b - 1)), blkidx, has_hnd, cons(succs, succ_acc), xa_air_opt_add_preds_v(b, succs, pv))
+
 # `(preds-m rpo idom)` of xa-air-opt-blks-cfg-rpo (its `(nth 2 (nth 0 r))`, `(nth 1 r)` and `(nth 3 r)`), without the
-# edge, incoming-edge and handler-target tables, and with a dense RPO walk up to the dense cap.
+# edge, incoming-edge and handler-target tables, and with dense `!vec` predecessor/idom tables up to the dense cap.
 def xa_air_opt_blks_pri(blocks, blkidx):
     nb = al_len(blocks)
     if (nb > xa_air_opt_dense_cap()):
@@ -1349,10 +1419,11 @@ def xa_air_opt_blks_pri(blocks, blkidx):
         return [nth(2, nth(0, cr)), nth(1, cr), nth(3, cr)]
     else:
         has_hnd = xa_air_opt_has_handler_p(blocks, 0, nb)
-        sp = xa_air_opt_pri_loop(blocks, al_wrap((nb - 1)), blkidx, has_hnd, None, {})
-        preds_m = tail(sp)
+        sp = xa_air_opt_pri_loop_v(blocks, al_wrap((nb - 1)), blkidx, has_hnd, None, xa_air_mk_vec_fill(nb, None))
+        pv = tail(sp)
         rpo = xa_air_opt_rpo_dense(blocks, blkidx, has_hnd, head(sp))
-        idom = xa_air_opt_idom_dense(rpo, preds_m, nb, xa_air_opt_rpo_rank(rpo, nb))
+        idom = xa_air_opt_idom_dense_pv(rpo, pv, nb, xa_air_opt_rpo_rank(rpo, nb))
+        preds_m = xa_air_opt_pv_to_map(pv, 0, nb, {})
         return [preds_m, rpo, idom]
 
 # Remaps an RPO list of old block IDs through an old-to-new ID table (a map, or the dense table of

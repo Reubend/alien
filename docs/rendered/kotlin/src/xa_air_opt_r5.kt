@@ -1991,7 +1991,7 @@ private fun xaAirR5uaRound(fn: Any?, rem: Long): Any? {
                 val sar3M = xaAirR5uaCollectSar3(blks, 0L, nb, nth(0L, sc1), emptyMap())
                 val ultD = xaAirR5uaCollectUltD(blks, 0L, nb, sar3M, posLim, emptyMap())
                 val gr = xaAirR5uaFoldGe0Blks(blks, 0L, nb, idom, pc, it, ultD, null, null)
-                val fMid = if (gr.second != null) xaAirOptLFnCore(xaAirOptLCfgDce(xaAirOptRebuildFn(fn, gr.first))) else fn
+                val fMid = if (gr.second != null) xaAirOptLFnFastCfg(xaAirOptRebuildFn(fn, gr.first)) else fn
                 val blks1 = if (gr.second != null) xaAirFnBlocks(fMid) else blks
                 val nb1 = blks1.size
                 val bi1 = if (gr.second != null) xaAirFnBlkidx(fMid) else bi
@@ -2020,7 +2020,7 @@ private fun xaAirR5uaRound(fn: Any?, rem: Long): Any? {
                     } else {
                         val dr = xaAirR8uaDistPass(rpo1, blks1, nb1, idom1, vt1, nth(1L, sc3))
                         if (dr.second != null) {
-                            return xaAirR5uaRound(xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, dr.first))), rem - 1L)
+                            return xaAirR5uaRound(xaAirOptLFnFastCfg(xaAirOptRebuildFn(fMid, dr.first)), rem - 1L)
                         } else {
                             val ucM = xaAirR5UcBlks(blks1, 0L, nb1, emptyMap())
                             val hucM = xaAirR5uaHotUc(blks1, 0L, nb1, emptyMap())
@@ -2062,7 +2062,7 @@ private fun xaAirR5uaRound(fn: Any?, rem: Long): Any? {
                                         xaAirR2ApplyEdits(b1b, 0L, nb1, (emptyMap() + (0L to ne0)), null)
                                     }
                                 }
-                                val fNext = xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, b2)))
+                                val fNext = xaAirOptLFnFastCfg(xaAirOptRebuildFn(fMid, b2))
                                 return xaAirR5uaRound(fNext, rem - 1L)
                             }
                         }
@@ -2077,7 +2077,12 @@ fun xaAirOptR5UntagAffineFn(fn: Any?): Any? {
     if (!(xaAirOptLoopEnabledP(fn) != null)) {
         return fn
     } else {
-        return xaAirR5uaRound(fn, 4L)
+        val f1 = xaAirR5uaRound(fn, 4L)
+        if (f1 == fn) {
+            return fn
+        } else {
+            return xaAirOptLCfgDce(xaAirOptLFnCore(f1))
+        }
     }
 }
 
@@ -5936,7 +5941,7 @@ private fun xaAirR6mPropLenFn(fn: Any?, lpM: Any?): Any? {
                     if (xaAirPtwColdWrapP(sf) != null) {
                         return sf
                     } else {
-                        return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(sf), 16L), null))
+                        return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCoreLight(sf), 16L), null))
                     }
                 } else {
                     return fn

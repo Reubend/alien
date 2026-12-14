@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 204 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 207 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2525,7 +2525,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   return al_list(cfg, rpo, rpo_num, idom);
 }
 
-/// Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, skipping catch scans without handlers.
+/// Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, fast-pathing `jump`/`br` without handlers.
 // !unique: preds_m: !map
 [[nodiscard]] AlVal xa_air_opt_pri_loop(auto blocks, int64_t b, auto blkidx, auto has_hnd, auto succ_acc, AlMap preds_m) {
   if (b < int64_t{0}) {
@@ -2533,28 +2533,35 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   } else {
     const auto blk = al_vec_ref(blocks, b);
     const auto term = xa_air_blk_term(blk);
-    const auto tedges = al_if(al_is_null(term), [&]() { return nullptr; }, [&]() { return xa_air_v_term_edges_loop(xa_air_term_args(term), blkidx, nullptr); });
-    const auto alledges = [&]() -> AlVal {
-      if (al_truthy(has_hnd)) {
-        const auto insts = xa_air_blk_insts(blk);
-        const auto cres = xa_air_v_catch_edges_insts(
-          insts,
-          int64_t{0},
-          xa_air_v_ninsts(insts),
-          blkidx,
-          nullptr,
-          nullptr
-        );
-        if (al_is_null(cres)) {
-          return tedges;
-        } else {
-          return xa_append_fast(tedges, al_head(cres));
-        }
+    const auto s2 = al_if((al_truthy(has_hnd) || al_is_null(term)), [&]() { return al_sym("slow"); }, [&]() { return xa_air_opt_blk_succs_2(xa_air_term_args(term), blkidx, nullptr, nullptr); });
+    const auto succs = [&]() -> AlVal {
+      if (!(al_eq(s2, al_sym("slow")))) {
+        return s2;
       } else {
-        return tedges;
+        const auto tedges = al_if(al_is_null(term), [&]() { return nullptr; }, [&]() { return xa_air_v_term_edges_loop(xa_air_term_args(term), blkidx, nullptr); });
+        const auto alledges = [&]() -> AlVal {
+          if (al_truthy(has_hnd)) {
+            const auto insts = xa_air_blk_insts(blk);
+            const auto cres = xa_air_v_catch_edges_insts(
+              insts,
+              int64_t{0},
+              xa_air_v_ninsts(insts),
+              blkidx,
+              nullptr,
+              nullptr
+            );
+            if (al_is_null(cres)) {
+              return tedges;
+            } else {
+              return xa_append_fast(tedges, al_head(cres));
+            }
+          } else {
+            return tedges;
+          }
+        }();
+        return xa_air_v_edges_to_succs(alledges, nullptr);
       }
     }();
-    const auto succs = xa_air_v_edges_to_succs(alledges, nullptr);
     return xa_air_opt_pri_loop(
       blocks,
       al_fx_sub(b, int64_t{1}),
@@ -2566,8 +2573,90 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   }
 }
 
+/// O(1) dense `!vec` predecessor accumulator for `xa-air-opt-pri-loop-v` (zero per-edge HAMT hashing).
+// local
+// !unique: pv: !vec, -> !vec
+[[nodiscard]] std::vector<AlVal> xa_air_opt_add_preds_v(int64_t b, auto succs, std::vector<AlVal> pv) {
+  if (al_is_null(succs)) {
+    return pv;
+  } else {
+    const auto s = al_head(succs);
+    return xa_air_opt_add_preds_v(
+      b,
+      al_tail(succs),
+      al_vec_set(pv, s, al_cons(b, al_vec_ref(pv, s)))
+    );
+  }
+}
+
+/// Materialize non-empty entries of dense predecessor vector `pv` into a `!map` once (1 `put` per block).
+// local
+// !unique: m: !map, -> !map
+[[nodiscard]] AlMap xa_air_opt_pv_to_map(std::vector<AlVal> pv, int64_t b, int64_t nb, AlMap m) {
+  if (b >= nb) {
+    return m;
+  } else {
+    const auto ps = al_vec_ref(pv, b);
+    return xa_air_opt_pv_to_map(
+      pv,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      al_if(al_is_null(ps), [&]() { return m; }, [&]() { return al_put(m, b, ps); })
+    );
+  }
+}
+
+/// Dense `!vec` successor + predecessor builder for `xa-air-opt-blks-pri` (zero per-edge HAMT hashing).
+// local
+// !unique: pv: !vec
+[[nodiscard]] AlVal xa_air_opt_pri_loop_v(auto blocks, int64_t b, auto blkidx, auto has_hnd, auto succ_acc, std::vector<AlVal> pv) {
+  if (b < int64_t{0}) {
+    return al_cons(xa_air_list_to_vec(succ_acc), pv);
+  } else {
+    const auto blk = al_vec_ref(blocks, b);
+    const auto term = xa_air_blk_term(blk);
+    const auto s2 = al_if((al_truthy(has_hnd) || al_is_null(term)), [&]() { return al_sym("slow"); }, [&]() { return xa_air_opt_blk_succs_2(xa_air_term_args(term), blkidx, nullptr, nullptr); });
+    const auto succs = [&]() -> AlVal {
+      if (!(al_eq(s2, al_sym("slow")))) {
+        return s2;
+      } else {
+        const auto tedges = al_if(al_is_null(term), [&]() { return nullptr; }, [&]() { return xa_air_v_term_edges_loop(xa_air_term_args(term), blkidx, nullptr); });
+        const auto alledges = [&]() -> AlVal {
+          if (al_truthy(has_hnd)) {
+            const auto insts = xa_air_blk_insts(blk);
+            const auto cres = xa_air_v_catch_edges_insts(
+              insts,
+              int64_t{0},
+              xa_air_v_ninsts(insts),
+              blkidx,
+              nullptr,
+              nullptr
+            );
+            if (al_is_null(cres)) {
+              return tedges;
+            } else {
+              return xa_append_fast(tedges, al_head(cres));
+            }
+          } else {
+            return tedges;
+          }
+        }();
+        return xa_air_v_edges_to_succs(alledges, nullptr);
+      }
+    }();
+    return xa_air_opt_pri_loop_v(
+      blocks,
+      al_fx_sub(b, int64_t{1}),
+      blkidx,
+      has_hnd,
+      al_cons(succs, succ_acc),
+      xa_air_opt_add_preds_v(b, succs, pv)
+    );
+  }
+}
+
 /// `(preds-m rpo idom)` of xa-air-opt-blks-cfg-rpo (its `(nth 2 (nth 0 r))`, `(nth 1 r)` and `(nth 3 r)`), without the
-/// edge, incoming-edge and handler-target tables, and with a dense RPO walk up to the dense cap.
+/// edge, incoming-edge and handler-target tables, and with dense `!vec` predecessor/idom tables up to the dense cap.
 [[nodiscard]] AlVal xa_air_opt_blks_pri(auto blocks, auto blkidx) {
   const auto nb = al_len(blocks);
   if (nb > xa_air_opt_dense_cap()) {
@@ -2579,10 +2668,18 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
     );
   } else {
     const auto has_hnd = xa_air_opt_has_handler_p(blocks, int64_t{0}, nb);
-    const auto sp = xa_air_opt_pri_loop(blocks, al_fx_sub(nb, int64_t{1}), blkidx, has_hnd, nullptr, {});
-    const auto preds_m = al_tail(sp);
+    const auto sp = xa_air_opt_pri_loop_v(
+      blocks,
+      al_fx_sub(nb, int64_t{1}),
+      blkidx,
+      has_hnd,
+      nullptr,
+      xa_air_mk_vec_fill(nb, nullptr)
+    );
+    const auto pv = al_tail(sp);
     const auto rpo = xa_air_opt_rpo_dense(blocks, blkidx, has_hnd, al_head(sp));
-    const auto idom = xa_air_opt_idom_dense(rpo, preds_m, nb, xa_air_opt_rpo_rank(rpo, nb));
+    const auto idom = xa_air_opt_idom_dense_pv(rpo, pv, nb, xa_air_opt_rpo_rank(rpo, nb));
+    const auto preds_m = xa_air_opt_pv_to_map(pv, int64_t{0}, nb, {});
     return al_list(preds_m, rpo, idom);
   }
 }

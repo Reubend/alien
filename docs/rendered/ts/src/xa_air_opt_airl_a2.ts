@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 202 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 211 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -847,15 +847,23 @@ export function xaAirOptLJumpThreadCore(blocks: unknown): unknown {
   return xaAirOptLJumpThreadCoreOpt(blocks, true);
 }
 
-/** Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE. */
+/**
+ * Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> `!map` reverse-RPO DCE (reusing RPO & `blkidx`,
+ * falling back to use-count DCE whenever handler blocks or `h.case` instructions exist).
+ */
 export function xaAirOptLCfgDce(fn: unknown): unknown {
   const blocks0 = xaAirFnBlocks(fn);
   const blkidx0 = xaAirFnBlkidx(fn);
   const tr = xaAirOptLJumpThreadCore(blocks0);
-  const pr = xaAirOptPruneUnreachableCore(head(tr), blkidx0);
-  const dr = xaAirOptDceCore(nth(0n, pr), nth(1n, pr));
+  const pr = xaAirOptPruneUnreachableWithRpo(head(tr), blkidx0, null);
+  const pblks = nth(0n, pr);
+  const exc = al_or(
+    xaAirOptHasHandlerP(pblks, 0n, al_len(pblks)),
+    () => xaAirOptRpoHasHcaseP(nth(3n, pr), pblks)
+  );
+  const dr = xaAirOptDceAfterPrune(pr, exc);
   if ((al_truthy(tail(tr)) || al_truthy(nth(2n, pr)) || al_truthy(tail(dr)))) {
-    return xaAirOptRebuildFn(fn, head(dr));
+    return xaAirOptRebuildFnBi(fn, head(dr), nth(1n, pr));
   } else {
     return fn;
   }
@@ -4657,8 +4665,131 @@ export function xaAirIpaLrPris(fns: unknown, acc: unknown): unknown {
   }
 }
 
-/** One synchronous IPA round over all module functions. */
-export function xaAirIpaLrRound(fns: unknown, pris: unknown, cands: unknown, lpres: unknown, plen: unknown, rlen: unknown, blen: unknown, prng: unknown, brng: unknown, rrng: unknown, nplen: unknown, nrlen: unknown, nblen: unknown, nprng: unknown, nbrng: unknown, nrrng: unknown, widenP: unknown, chg: unknown): unknown {
+/** True when no function name in `fns` contains `:` (guarantees first-`:` prefix slicing in `xa-air-ipa-lr-slice-by-fn` is injective). */
+// local
+function xaAirIpaLrNoColonFnsP(fns: unknown): boolean {
+  if ((fns === null)) {
+    return true;
+  } else if ((stringFind(al_str(xaAirFnName(head(fns))), ":", 0n) >= 0n)) {
+    return null;
+  } else {
+    return xaAirIpaLrNoColonFnsP(tail(fns));
+  }
+}
+
+/**
+ * Group `nm:bn:idx -> v` entries of `bm` by function-name prefix `nm` (before first `:`) in O(|bm|) once per round,
+ * so each parallel `xa-air-ipa-lr-round-one` worker receives its exact seeded `nblen`/`nbrng` slice (100% sequential parity).
+ */
+// local
+function xaAirIpaLrSliceByFn(bm: unknown): unknown {
+  if ((al_len(bm) === 0n)) {
+    return new Map();
+  } else {
+    return al_map_fold(((acc, k, v) => {
+      const s = (stringp(k) ? k : al_str(k));
+      const p = stringFind(s, ":", 0n);
+      if ((p <= 0n)) {
+        return acc;
+      } else {
+        const fnm = al_sub(s, 0n, p);
+        const old = (acc.get(fnm) ?? null);
+        return mapPut(acc, fnm, mapPut(((old === null) ? new Map() : old), k, v));
+      }
+    }), new Map(), bm);
+  }
+}
+
+/** Merge one worker's delta length/range maps into `(nplen nrlen nblen nprng nbrng nrrng chg)` deterministically. */
+// local
+function xaAirIpaLrMergeLenM(dm: unknown, acc: unknown, chg: unknown): unknown {
+  return al_map_fold(((st, k, v) => {
+    const m = head(st);
+    const old = (m.get(k) ?? null);
+    const nv = xaAirIpaLrLenMeet(old, v);
+    if (al_equal(old, nv)) {
+      return st;
+    } else {
+      return cons(mapPut(m, k, nv), true);
+    }
+  }), cons(acc, chg), dm);
+}
+
+// local
+function xaAirIpaLrMergeRngM(dm: unknown, acc: unknown, widenP: unknown, chg: unknown): unknown {
+  return al_map_fold(((st, k, v) => {
+    const m = head(st);
+    const old = (m.get(k) ?? null);
+    const nv = xaAirIpaLrRngJoin(old, v, widenP);
+    if (al_equal(old, nv)) {
+      return st;
+    } else {
+      return cons(mapPut(m, k, nv), true);
+    }
+  }), cons(acc, chg), dm);
+}
+
+// local
+function xaAirIpaLrRoundOne(t0: unknown): unknown {
+  const fn = nth(0n, t0);
+  const sh = nth(1n, t0);
+  const nm = al_str(xaAirFnName(fn));
+  const pi = ((nth(0n, sh)).get(nm) ?? null);
+  if ((pi === null)) {
+    return null;
+  } else {
+    const bl0 = (() => {
+      const m = ((nth(10n, sh)).get(nm) ?? null);
+      if ((m === null)) {
+        return new Map();
+      } else {
+        return m;
+      }
+    })();
+    const br0 = (() => {
+      const m = ((nth(11n, sh)).get(nm) ?? null);
+      if ((m === null)) {
+        return new Map();
+      } else {
+        return m;
+      }
+    })();
+    return xaAirIpaLrFnRpo(fn, nth(0n, pi), pi, nth(1n, sh), nth(2n, sh), nth(3n, sh), nth(4n, sh), nth(5n, sh), nth(6n, sh), nth(7n, sh), nth(8n, sh), new Map(), new Map(), new Map(), new Map(), bl0, new Map(), br0, new Map(), nth(9n, sh), null);
+  }
+}
+
+// local
+function xaAirIpaLrRoundMk(fns: unknown, sh: unknown, acc: unknown): unknown {
+  if ((fns === null)) {
+    return xaAirListToVec(reverse(acc));
+  } else {
+    return xaAirIpaLrRoundMk(tail(fns), sh, cons([head(fns), sh], acc));
+  }
+}
+
+// local
+function xaAirIpaLrRoundMerge(rv: readonly unknown[], i: bigint, n: bigint, nplen: unknown, nrlen: unknown, nblen: unknown, nprng: unknown, nbrng: unknown, nrrng: unknown, widenP: unknown, chg: unknown): unknown {
+  if ((i >= n)) {
+    return [nplen, nrlen, nblen, nprng, nbrng, nrrng, chg];
+  } else {
+    const r = al_vec_ref(rv, i);
+    if ((r === null)) {
+      return xaAirIpaLrRoundMerge(rv, al_wrap((i + 1n)), n, nplen, nrlen, nblen, nprng, nbrng, nrrng, widenP, chg);
+    } else {
+      const p1 = xaAirIpaLrMergeLenM(nth(0n, r), nplen, chg);
+      const p2 = xaAirIpaLrMergeLenM(nth(1n, r), nrlen, tail(p1));
+      const p3 = xaAirIpaLrMergeLenM(nth(2n, r), nblen, tail(p2));
+      const p4 = xaAirIpaLrMergeRngM(nth(3n, r), nprng, widenP, tail(p3));
+      const p5 = xaAirIpaLrMergeRngM(nth(4n, r), nbrng, widenP, tail(p4));
+      const p6 = xaAirIpaLrMergeRngM(nth(5n, r), nrrng, widenP, tail(p5));
+      return xaAirIpaLrRoundMerge(rv, al_wrap((i + 1n)), n, head(p1), head(p2), head(p3), head(p4), head(p5), head(p6), widenP, tail(p6));
+    }
+  }
+}
+
+/** Sequential fallback loop for `xa-air-ipa-lr-round` (used on widening rounds, < 8 fns, or colon-bearing fn names). */
+// local
+function xaAirIpaLrRoundSeq(fns: unknown, pris: unknown, cands: unknown, lpres: unknown, plen: unknown, rlen: unknown, blen: unknown, prng: unknown, brng: unknown, rrng: unknown, nplen: unknown, nrlen: unknown, nblen: unknown, nprng: unknown, nbrng: unknown, nrrng: unknown, widenP: unknown, chg: unknown): unknown {
   if ((fns === null)) {
     return [nplen, nrlen, nblen, nprng, nbrng, nrrng, chg];
   } else {
@@ -4670,8 +4801,53 @@ export function xaAirIpaLrRound(fns: unknown, pris: unknown, cands: unknown, lpr
         ? [nplen, nrlen, nblen, nprng, nbrng, nrrng, chg]
         : xaAirIpaLrFnRpo(fn, nth(0n, pi), pi, cands, lpres, plen, rlen, blen, prng, brng, rrng, new Map(), new Map(), nplen, nrlen, nblen, nprng, nbrng, nrrng, widenP, chg)
     );
-    return xaAirIpaLrRound(tail(fns), pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nth(0n, r), nth(1n, r), nth(2n, r), nth(3n, r), nth(4n, r), nth(5n, r), widenP, nth(6n, r));
+    return xaAirIpaLrRoundSeq(tail(fns), pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nth(0n, r), nth(1n, r), nth(2n, r), nth(3n, r), nth(4n, r), nth(5n, r), widenP, nth(6n, r));
   }
+}
+
+/**
+ * One synchronous IPA round over all module functions (exact parallel `pmap-vec` for `not widen-p` rounds >= 8 fns
+ * with colon-free function names, pre-slicing `nblen`/`nbrng` per function for 100% sequential parity).
+ */
+export function xaAirIpaLrRound(fns: unknown, pris: unknown, cands: unknown, lpres: unknown, plen: unknown, rlen: unknown, blen: unknown, prng: unknown, brng: unknown, rrng: unknown, nplen: unknown, nrlen: unknown, nblen: unknown, nprng: unknown, nbrng: unknown, nrrng: unknown, widenP: unknown, chg: unknown): unknown {
+  if (((!al_truthy(widenP)) && (xaListLen(fns) >= 8n) && al_truthy(xaAirIpaLrNoColonFnsP(fns)))) {
+    const blBy = xaAirIpaLrSliceByFn(nblen);
+    const brBy = xaAirIpaLrSliceByFn(nbrng);
+    const sh = [pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, null, blBy, brBy];
+    const rv = pmapVec(xaAirIpaLrRoundOne, xaAirIpaLrRoundMk(fns, sh, null));
+    return xaAirIpaLrRoundMerge(rv, 0n, al_len(rv), nplen, nrlen, nblen, nprng, nbrng, nrrng, null, chg);
+  } else {
+    return xaAirIpaLrRoundSeq(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nplen, nrlen, nblen, nprng, nbrng, nrrng, widenP, chg);
+  }
+}
+
+/** Unordered `map-fold` Cousot narrowing intersection (exact equivalent of `xa-air-ipa-lr-narrow-inter`, zero `map-keys`). */
+// local
+function xaAirIpaLrNarrowInterFold(mOld: unknown, mNew: unknown): unknown {
+  return al_map_fold(((out, k, ov) => {
+    if ((out === null)) {
+      return null;
+    } else {
+      const nv = (mNew.get(k) ?? null);
+      if (((ov === null) || al_eq(ov, sym("bot")))) {
+        return out;
+      } else if (((nv === null) || al_eq(nv, sym("bot")) || al_eq(nv, sym("top")))) {
+        return mapPut(out, k, ov);
+      } else if (al_eq(ov, sym("top"))) {
+        return mapPut(out, k, nv);
+      } else if ((pairp(ov) && pairp(nv))) {
+        const lo = ((head(ov) === null) ? head(nv) : ((head(nv) === null) ? head(ov) : ((head(nv) > head(ov)) ? head(nv) : head(ov))));
+        const hi = ((tail(ov) === null) ? tail(nv) : ((tail(nv) === null) ? tail(ov) : ((tail(nv) < tail(ov)) ? tail(nv) : tail(ov))));
+        if (al_truthy(xaAirIpaLrRngOkP(lo, hi))) {
+          return mapPut(out, k, cons(lo, hi));
+        } else {
+          return null;
+        }
+      } else {
+        return null;
+      }
+    }
+  }), new Map(), mOld);
 }
 
 /** Sound Cousot narrowing loop (`rem` steps) `X_{k+1} = X_k ∩ F(X_k)` from verified post-fixpoint `X_0`. */
@@ -4680,9 +4856,9 @@ export function xaAirIpaLrNarrow(fns: unknown, pris: unknown, cands: unknown, lp
     return [plen, rlen, blen, prng, brng, rrng];
   } else {
     const nr = xaAirIpaLrRound(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, plen, rlen, blen, new Map(), new Map(), new Map(), null, null);
-    const pr1 = xaAirIpaLrNarrowInter(mapKeys(prng), prng, nth(3n, nr), new Map());
-    const br1 = ((pr1 === null) ? null : xaAirIpaLrNarrowInter(mapKeys(brng), brng, nth(4n, nr), new Map()));
-    const rr1 = ((br1 === null) ? null : xaAirIpaLrNarrowInter(mapKeys(rrng), rrng, nth(5n, nr), new Map()));
+    const pr1 = xaAirIpaLrNarrowInterFold(prng, nth(3n, nr));
+    const br1 = ((pr1 === null) ? null : xaAirIpaLrNarrowInterFold(brng, nth(4n, nr)));
+    const rr1 = ((br1 === null) ? null : xaAirIpaLrNarrowInterFold(rrng, nth(5n, nr)));
     if (((pr1 === null) || (br1 === null) || (rr1 === null))) {
       return [plen, rlen, blen, new Map(), new Map(), new Map()];
     } else if ((al_equal(pr1, prng) && al_equal(br1, brng) && al_equal(rr1, rrng))) {

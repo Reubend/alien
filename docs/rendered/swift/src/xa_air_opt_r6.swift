@@ -4018,44 +4018,49 @@ private func xaAirR13LoopWalk(_ wl: Any?, _ h: Int64, _ predsM: Any?, _ seen: An
     }
 }
 
-private func xaAirR13LoopSuccs(_ tas: Any?, _ b: Int64, _ bi: Any?, _ idom: Any?, _ nb: Int64, _ predsM: Any?, _ lm: Any?) -> Any? {
+private func xaAirR13LoopSuccs(_ tas: Any?, _ b: Int64, _ rb: Int64, _ bi: Any?, _ idom: Any?, _ rpoPos: Any?, _ nb: Int64, _ predsM: Any?, _ lm: Any?) -> Any? {
     if tas == nil {
         return lm
     } else {
         let op = tas.0
         let tg = xaAirVOpTag(op)
         if tg == "sw-arm" {
-            return xaAirR13LoopSuccs((nth(2, op), tas.1), b, bi, idom, nb, predsM, lm)
+            return xaAirR13LoopSuccs((nth(2, op), tas.1), b, rb, bi, idom, rpoPos, nb, predsM, lm)
         } else if tg == "blk-ref" {
             let h = bi[String(xaAirVOpArg1(op))]
+            let rh = (h == nil ? nil : rpoPos[h])
             return xaAirR13LoopSuccs(
                 tas.1,
                 b,
+                rb,
                 bi,
                 idom,
+                rpoPos,
                 nb,
                 predsM,
-                ((h != nil && (xaAirR13DomP(idom, h, b, nb)) != nil) ? xaAirR13LoopWalk([b], h, predsM, lm.merging([h: true]) { _, new in new }) : lm)
+                ((rh != nil && rh <= rb && (xaAirR13DomP(idom, h, b, nb)) != nil) ? xaAirR13LoopWalk([b], h, predsM, lm.merging([h: true]) { _, new in new }) : lm)
             )
         } else {
-            return xaAirR13LoopSuccs(tas.1, b, bi, idom, nb, predsM, lm)
+            return xaAirR13LoopSuccs(tas.1, b, rb, bi, idom, rpoPos, nb, predsM, lm)
         }
     }
 }
 
-private func xaAirR13InLoopM(_ blks: [Any], _ b: Int64, _ nb: Int64, _ bi: Any?, _ idom: Any?, _ predsM: Any?, _ lm: Any?) -> Any? {
+private func xaAirR13InLoopM(_ blks: [Any], _ b: Int64, _ nb: Int64, _ bi: Any?, _ idom: Any?, _ rpoPos: Any?, _ predsM: Any?, _ lm: Any?) -> Any? {
     if b >= nb {
         return lm
     } else {
         let tm = xaAirBlkTerm(blks[Int(b)])
+        let rb = rpoPos[b]
         return xaAirR13InLoopM(
             blks,
             b + 1,
             nb,
             bi,
             idom,
+            rpoPos,
             predsM,
-            (tm == nil ? lm : xaAirR13LoopSuccs(xaAirTermArgs(tm), b, bi, idom, nb, predsM, lm))
+            ((tm == nil || rb == nil) ? lm : xaAirR13LoopSuccs(xaAirTermArgs(tm), b, rb, bi, idom, rpoPos, nb, predsM, lm))
         )
     }
 }
@@ -4366,10 +4371,10 @@ private func xaAirR13sgRounds(_ fn: Any?, _ rem: Int64, _ hoistM: Any?) -> Any? 
                 if Int64(it.count) > 0 {
                     return fn
                 } else {
-                    let pc = xaAirOptLDpPredCounts(blks, 0, nb, bi, [:])
+                    let pc = xaAirOptLDpPredCountsNoh(blks, 0, nb, bi, [:])
                     let ucM = xaAirR5UcBlks(blks, 0, nb, [:])
                     let dbM = xaAirR5caDefBlks(blks, 0, nb, [:])
-                    let inLoopM = xaAirR13InLoopM(blks, 0, nb, bi, idom, predsM, [:])
+                    let inLoopM = xaAirR13InLoopM(blks, 0, nb, bi, idom, xaAirOptBuildRpoNum(rpo, 0, [:]), predsM, [:])
                     let hit = xaAirR13sgFind(fn, blks, 0, nb, bi, vt, pc, it, ucM, dbM, idom, inLoopM, hoistM, predsM)
                     if hit == nil {
                         return fn
@@ -5239,14 +5244,13 @@ private func xaAirR13bpRounds(_ fn: Any?, _ rem: Int64) -> Any? {
     if rem <= 0 {
         return fn
     } else {
-        let f0 = xaAirOptLCfgDce(fn)
-        let blks = xaAirFnBlocks(f0)
+        let blks = xaAirFnBlocks(fn)
         let nb = Int64(blks.count)
         if (nb < 3 || !((xaAirR4NoRegP(blks, 0, nb)) != nil)) {
             return fn
         } else {
-            let bi = xaAirFnBlkidx(f0)
-            let vt = xaAirFnValtbl(f0)
+            let bi = xaAirFnBlkidx(fn)
+            let vt = xaAirFnValtbl(fn)
             let pri = xaAirOptBlksPri(blks, bi)
             let rpo = nth(1, pri)
             let idom = nth(2, pri)
@@ -5257,7 +5261,7 @@ private func xaAirR13bpRounds(_ fn: Any?, _ rem: Int64) -> Any? {
                 if Int64(it.count) > 0 {
                     return fn
                 } else {
-                    let pc = xaAirOptLDpPredCounts(blks, 0, nb, bi, [:])
+                    let pc = xaAirOptLDpPredCountsNoh(blks, 0, nb, bi, [:])
                     let ucM = xaAirR5UcBlks(blks, 0, nb, [:])
                     let vlenM = xaAirR13nnVlenBlks(blks, 0, nb, vt, [:])
                     let cmpM = xaAirR13nnCmpBlks(blks, 0, nb, [:])
@@ -5265,7 +5269,7 @@ private func xaAirR13bpRounds(_ fn: Any?, _ rem: Int64) -> Any? {
                     let nnOut = nth(2, r0)
                     if (nth(1, r0)) != nil {
                         return xaAirR13bpRounds(
-                            xaAirOptLCfgDce(xaAirOptRebuildFn(f0, xaAirR2ApplyEdits(blks, 0, nb, nth(0, r0), nil))),
+                            xaAirOptLCfgDce(xaAirOptRebuildFn(fn, xaAirR2ApplyEdits(blks, 0, nb, nth(0, r0), nil))),
                             rem - 1
                         )
                     } else {
@@ -5286,7 +5290,7 @@ private func xaAirR13bpRounds(_ fn: Any?, _ rem: Int64) -> Any? {
                             let nps = nth(0, pr)
                             let subM = nth(1, pr)
                             let vops = nth(2, pr)
-                            if !((xaAirR2uFactsCleanP(f0, blks, subM)) != nil) {
+                            if !((xaAirR2uFactsCleanP(fn, blks, subM)) != nil) {
                                 return fn
                             } else {
                                 let htm = xaAirBlkTerm(hblk)
@@ -5309,7 +5313,7 @@ private func xaAirR13bpRounds(_ fn: Any?, _ rem: Int64) -> Any? {
                                 let ed1 = xaAirR13bpRwPreds(preds, blks, bbnm, ed0)
                                 let ed2 = xaAirR13bpDomSubBlks(blks, 0, nb, bb, idom, subM, ed1)
                                 let b1 = xaAirR2ApplyEdits(blks, 0, nb, ed2, nil)
-                                return xaAirR13bpRounds(xaAirOptLCfgDce(xaAirOptRebuildFn(f0, b1)), rem - 1)
+                                return xaAirR13bpRounds(xaAirOptLCfgDce(xaAirOptRebuildFn(fn, b1)), rem - 1)
                             }
                         }
                     }
@@ -5323,8 +5327,9 @@ func xaAirOptR13NonnegNeNegFn(_ fn: Any?) -> Any? {
     if !(xaAirOptLoopEnabledP(fn) != nil) {
         return fn
     } else {
-        let f1 = xaAirR13bpRounds(fn, 4)
-        if f1 == fn {
+        let f0 = xaAirOptLCfgDce(fn)
+        let f1 = xaAirR13bpRounds(f0, 4)
+        if f1 == f0 {
             return fn
         } else {
             return xaAirOptLCfgDce(xaAirOptLFnCore(f1))
@@ -5837,7 +5842,7 @@ func xaAirOptR14DomUntagFn(_ fn: Any?) -> Any? {
                     if Int64(ultM.count) == 0 {
                         return fn
                     } else {
-                        let pc = xaAirOptLDpPredCounts(blks, 0, nb, bi, [:])
+                        let pc = xaAirOptLDpPredCountsNoh(blks, 0, nb, bi, [:])
                         let frefs = xaAirUivFactRefs(fn, blks, 0, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), [:]))
                         let wr = xaAirR14duWalkRpo(rpo, blks, bi, idom, pc, vt, ultM, ult2M, add8M, frefs, [:], [:], [:], nil)
                         if !(wr.1 != nil) {

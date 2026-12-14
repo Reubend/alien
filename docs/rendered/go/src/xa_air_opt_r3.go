@@ -162,6 +162,13 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
+func alMapFold[A any, K comparable, V any](fn func(A, K, V) A, init A, m map[K]V) A {
+	acc := init
+	for k, v := range m {
+		acc = fn(acc, k, v)
+	}
+	return acc
+}
 func alPut(m any, k, v any) any {
 	if mp, ok := m.(map[any]any); ok {
 		out := make(map[any]any, len(mp)+1)
@@ -6584,8 +6591,9 @@ func xaAirR3wgB0Ult(iv []any, i int64, n int64, b0 int64, dposM any, idom any, n
 }
 
 // Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`).
+// Checks `(fx> cnt best-cnt)` before `r3wg-dset`/`r2u-no-esc`/precomputed `frefs` (unordered `map-fold`, zero repeated scans).
 // local
-func xaAirR3wgPick(rpo any, fn any, blocks any, idom any, dchM any, instTgts any, dposM any, defM any, lenM any, best any) any {
+func xaAirR3wgPick(rpo any, blocks any, idom any, dchM any, instTgts any, dposM any, defM any, lenM any, frefs any, best any) any {
 	if (rpo == nil) {
 		return best
 	} else {
@@ -6599,12 +6607,12 @@ func xaAirR3wgPick(rpo any, fn any, blocks any, idom any, dchM any, instTgts any
 			alTruthy(xaAirVHasAttrP(at, "cold")) ||
 			alTruthy(xaAirVHasAttrP(at, "r3wg-done")) ||
 			alHas(instTgts, alStr(xaAirBlkName(blk)))) {
-			return xaAirR3wgPick(alTail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best)
+			return xaAirR3wgPick(alTail(rpo), blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, best)
 		} else {
 			iv := xaAirBlkInsts(blk)
 			u := xaAirR3wgB0Ult(iv, 0, alLen(iv), b0, dposM, idom, nb, defM, lenM)
 			if (u == nil) {
-				return xaAirR3wgPick(alTail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best)
+				return xaAirR3wgPick(alTail(rpo), blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, best)
 			} else {
 				sp := nth(0, u)
 				base := nth(1, u)
@@ -6627,20 +6635,27 @@ func xaAirR3wgPick(rpo any, fn any, blocks any, idom any, dchM any, instTgts any
 						return 3
 					}
 				}()
-				db := func() any { if (alTruthy(limOk) && (cnt >= minCnt) && (span <= 32)) { return xaAirR3wgDset(nth(1, dsr), b0, sp, blocks, map[any]any{}, map[any]any{}) }; return nil }()
+				beats := ((best == nil) || (cnt > nth(8, best)))
+				db := func() any { if (alTruthy(beats) && alTruthy(limOk) && (cnt >= minCnt) && (span <= 32)) { return xaAirR3wgDset(nth(1, dsr), b0, sp, blocks, map[any]any{}, map[any]any{}) }; return nil }()
 				ok := alAnd(
 					(!(db == nil)),
 					func() any {
 						return alAnd(
 							xaAirR2uNoEsc(blocks, 0, nb, nth(0, dsr), alHead(db)),
 							func() any {
-								return xaAirR2uFactsCleanP(fn, blocks, alHead(db))
+								return alMapFold(func(kOk any, k any, _v any) any {
+									if (alTruthy(kOk) && alHas(frefs, k)) {
+										return nil
+									} else {
+										return kOk
+									}
+								}, true, alHead(db))
 							},
 						)
 					},
 				)
-				nbest := func() any { if (alTruthy(ok) && ((best == nil) || (cnt > nth(8, best)))) { return []any{b0, sp, base, lim, lk, kmin, kmax, nth(0, dsr), cnt, alHead(db), alTail(db)} }; return best }()
-				return xaAirR3wgPick(alTail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, nbest)
+				nbest := func() any { if alTruthy(ok) { return []any{b0, sp, base, lim, lk, kmin, kmax, nth(0, dsr), cnt, alHead(db), alTail(db)} }; return best }()
+				return xaAirR3wgPick(alTail(rpo), blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, nbest)
 			}
 		}
 	}
@@ -6793,7 +6808,8 @@ func xaAirR3wgOnce(fn any) any {
 			sc := xaAirR1ScanBlks(blocks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{})
 			lenM := xaAirBpObjlenDefBlk(blocks, 0, nb, vt, map[any]any{})
 			dchM := xaAirR5DomChildren(alWrap((nb - 1)), idom, map[any]any{})
-			hit := xaAirR3wgPick(rpo, fn, blocks, idom, dchM, it, nth(1, sc), nth(0, sc), lenM, nil)
+			frefs := xaAirUivFactRefs(fn, blocks, 0, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), map[any]any{}))
+			hit := xaAirR3wgPick(rpo, blocks, idom, dchM, it, nth(1, sc), nth(0, sc), lenM, frefs, nil)
 			if (hit == nil) {
 				return fn
 			} else {
@@ -6953,7 +6969,7 @@ func xaAirR3wgOnce(fn any) any {
 				)
 				blks1 := xaAirR3wgMarkCold(blocks, 0, nb, b0, hb, lIs, dset, nb0, nil)
 				blks2 := xaAirOptLAppendBlks(blks1, 0, nb, alCons(sblk, fblks), nil)
-				return xaAirOptLFnCore(xaAirOptRebuildFn(fn, blks2))
+				return xaAirOptLFnCoreLight(xaAirOptRebuildFn(fn, blks2))
 			}
 		}
 	}
@@ -6974,7 +6990,12 @@ func xaAirR3wgRounds(fn any, rem int64) any {
 }
 
 func xaAirOptR3WinGuardFn(fn any) any {
-	return xaAirR3wgRounds(fn, 8)
+	f1 := xaAirR3wgRounds(fn, 8)
+	if alEq(f1, fn) {
+		return fn
+	} else {
+		return xaAirOptLFnCore(f1)
+	}
 }
 
 // Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.
@@ -7277,13 +7298,16 @@ func xaAirR3usInstSw(ins any, b int64, swM any, domW any, idom any, nb int64, de
 
 // Propagate signed bit-widths across all block params and instructions.
 // local
-func xaAirR3usSwPass(blocks []any, b int64, nb int64, swM any, domW any, idom any, defM any, lenM any, vt any) any {
+func xaAirR3usSwPass(blocks []any, b int64, nb int64, swM any, domW any, idom any, defM any, lenM any, vt any, incM any) any {
 	if (b >= nb) {
 		return swM
 	} else {
 		blk := alVecRef(blocks, b)
 		iv := xaAirBlkInsts(blk)
-		s1 := func() any { if (b == 0) { return swM }; return xaAirR3usSwPs(xaAirBlkParams(blk), 0, alStr(xaAirBlkName(blk)), blocks, nb, swM, domW, idom) }()
+		bn0 := xaAirBlkName(blk)
+		es0 := alGet(incM, bn0)
+		es := func() any { if (es0 == nil) { return alGet(incM, alStr(bn0)) }; return es0 }()
+		s1 := func() any { if (b == 0) { return swM }; return xaAirR3usSwPs(xaAirBlkParams(blk), 0, es, nb, swM, domW, idom) }()
 		return xaAirR3usSwPass(
 			blocks,
 			alWrap((b + 1)),
@@ -7294,24 +7318,24 @@ func xaAirR3usSwPass(blocks []any, b int64, nb int64, swM any, domW any, idom an
 			defM,
 			lenM,
 			vt,
+			incM,
 		)
 	}
 }
 
-// Update `sw-m` for `i64` block params of `bname`.
+// Update `sw-m` for `i64` block params using precomputed O(deg_in) `inc-es` (`xa-air-sroa-inc-src`).
 // local
-func xaAirR3usSwPs(ps any, j int64, bname any, blocks []any, nb int64, swM any, domW any, idom any) any {
+func xaAirR3usSwPs(ps any, j int64, incEs any, nb int64, swM any, domW any, idom any) any {
 	if (ps == nil) {
 		return swM
 	} else {
 		p := alHead(ps)
 		pn := xaAirVParamName(p)
-		w := func() any { if alEqual(alStr(xaAirVParamType(p)), "i64") { return xaAirR3usEdsMaxw(xaAirUiv2Edges(blocks, 0, nb, bname, j, nil), pn, swM, domW, idom, nb, 1, nil) }; return 64 }()
+		w := func() any { if alEqual(alStr(xaAirVParamType(p)), "i64") { return xaAirR3usEdsMaxw(xaAirSroaIncPos(incEs, j, nil), pn, swM, domW, idom, nb, 1, nil) }; return 64 }()
 		return xaAirR3usSwPs(
 			alTail(ps),
 			alWrap((j + 1)),
-			bname,
-			blocks,
+			incEs,
 			nb,
 			func() any { if (w < 64) { return alPut(swM, pn, w) }; return swM }(),
 			domW,
@@ -7869,30 +7893,33 @@ func xaAirR3usRounds(fn any, rem int64) any {
 		)
 		lenM := xaAirBpObjlenDefBlk(blocks, 0, nb, vt, map[any]any{})
 		shl0 := xaAirR3usShl3(blocks, 0, nb, map[any]any{})
+		incM := xaAirSroaIncSrc(blocks, 0, nb, map[any]any{})
 		dm0 := xaAirR3usDomw(blocks, 0, nb, bi, pc, defM, lenM, map[any]any{})
 		sw0 := xaAirR3usSwPass(
 			blocks,
 			0,
 			nb,
-			xaAirR3usSwPass(blocks, 0, nb, map[any]any{}, dm0, idom, defM, lenM, vt),
+			xaAirR3usSwPass(blocks, 0, nb, map[any]any{}, dm0, idom, defM, lenM, vt, incM),
 			dm0,
 			idom,
 			defM,
 			lenM,
 			vt,
+			incM,
 		)
 		dm1 := xaAirR3usDomwAdd(mapKeys(dm0), dm0, defM, shl0, sw0, vt, dm0)
-		sw1 := xaAirR3usSwPass(blocks, 0, nb, map[any]any{}, dm1, idom, defM, lenM, vt)
+		sw1 := xaAirR3usSwPass(blocks, 0, nb, map[any]any{}, dm1, idom, defM, lenM, vt, incM)
 		sw3 := xaAirR3usSwPass(
 			blocks,
 			0,
 			nb,
-			xaAirR3usSwPass(blocks, 0, nb, sw1, dm1, idom, defM, lenM, vt),
+			xaAirR3usSwPass(blocks, 0, nb, sw1, dm1, idom, defM, lenM, vt, incM),
 			dm1,
 			idom,
 			defM,
 			lenM,
 			vt,
+			incM,
 		)
 		b0 := alVecRef(blocks, 0)
 		b0iv := xaAirBlkInsts(b0)
@@ -9468,16 +9495,18 @@ func xaAirR3ssRounds(fn any, rem int64) any {
 			ucntM := alHead(xaAirR1UcntBlks(blocks, 0, nb, map[any]any{}, map[any]any{}))
 			lenM := xaAirBpObjlenDefBlk(blocks, 0, nb, vt, map[any]any{})
 			dm := xaAirR3usDomw(blocks, 0, nb, bi, pc, defM, lenM, map[any]any{})
+			incM := xaAirSroaIncSrc(blocks, 0, nb, map[any]any{})
 			sw2 := xaAirR3usSwPass(
 				blocks,
 				0,
 				nb,
-				xaAirR3usSwPass(blocks, 0, nb, map[any]any{}, dm, idom, defM, lenM, vt),
+				xaAirR3usSwPass(blocks, 0, nb, map[any]any{}, dm, idom, defM, lenM, vt, incM),
 				dm,
 				idom,
 				defM,
 				lenM,
 				vt,
+				incM,
 			)
 			hit := xaAirR3ssScan(
 				hdrs,

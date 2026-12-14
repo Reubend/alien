@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 300 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 301 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -29,6 +29,13 @@ function al_bytes(s) { // UTF-8 bytes of a string; a lone surrogate U+DC80..U+DC
 function al_idx(i) { // integer index (BigInt) -> JS Number for array/string access; a float index is an error as in Alien
   if (typeof i !== "bigint") throw new TypeError("index must be an integer");
   return Number(i);
+}
+function al_at(v, i) { // at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
+  if (v === null) return null;
+  const b = typeof v === "string" ? al_bytes(v) : v; // strings are byte strings (UTF-8)
+  const k = i < 0 ? b.length + al_idx(i) : al_idx(i);
+  if (k < 0 || k >= b.length) throw new Error("Index out of bounds");
+  return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
@@ -1797,7 +1804,7 @@ function xaAirSroaDefnames(blocks, b, nb, s) {
   }
 }
 
-/** Adds the terminator edges of `ops` leaving block `b` to `inc` as `target -> list of (b . args)`. */
+/** Adds the terminator edges of `ops` leaving block `b` to `inc` as `(str target) -> list of (b . args)`. */
 function xaAirSroaIncEdges(ops, b, inc) {
   if ((ops === null)) {
     return inc;
@@ -1805,7 +1812,8 @@ function xaAirSroaIncEdges(ops, b, inc) {
     const op = head(ops);
     const tag = (pairp(op) ? head(op) : null);
     if (al_eq(tag, sym("blk-ref"))) {
-      return xaAirSroaIncEdges(tail(ops), b, mapPut(inc, nth(1n, op), cons(cons(b, nth(2n, op)), (inc.get(nth(1n, op)) ?? null))));
+      const tnm = al_str(nth(1n, op));
+      return xaAirSroaIncEdges(tail(ops), b, mapPut(inc, tnm, cons(cons(b, nth(2n, op)), (inc.get(tnm) ?? null))));
     } else if (al_eq(tag, sym("sw-arm"))) {
       return xaAirSroaIncEdges(cons(nth(2n, op), tail(ops)), b, inc);
     } else {
@@ -4652,31 +4660,78 @@ function xaAirOptLBswapFn(fn) {
   }
 }
 
-/** Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts). */
-function xaAirOptDpKeepPtrInv2(ptrM) {
-  return al_map_fold(((out, k, v) => {
-    if ((stringp(k) &&
-      (((al_len(k) >= 5n) &&
-          (al_truthy(stringEqAt(k, 0n, "s104:")) ||
-            al_truthy(stringEqAt(k, 0n, "shl3:")) ||
-            al_truthy(stringEqAt(k, 0n, "ub8v:")))) ||
-        ((al_len(k) >= 4n) &&
-          (al_truthy(stringEqAt(k, 0n, "ref:")) ||
-            al_truthy(stringEqAt(k, 0n, "ls3:")) ||
-            al_truthy(stringEqAt(k, 0n, "lb8:")) ||
-            al_truthy(stringEqAt(k, 0n, "lbv:")) ||
-            al_truthy(stringEqAt(k, 0n, "ubv:")))) ||
-        ((al_len(k) >= 3n) &&
-          (al_truthy(stringEqAt(k, 0n, "lv:")) ||
-            al_truthy(stringEqAt(k, 0n, "lb:")) ||
-            al_truthy(stringEqAt(k, 0n, "ul:")) ||
-            al_truthy(stringEqAt(k, 0n, "um:")) ||
-            al_truthy(stringEqAt(k, 0n, "ak:"))))))) {
-      return mapPut(out, k, v);
+/**
+ * Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
+ * First-byte dispatched invariant-key test for `xa-air-opt-dp-keep-ptr-inv2`.
+ */
+// local
+/** @returns {boolean} */
+function xaAirOptDpPtrInvKeyP(k) {
+  if ((!stringp(k))) {
+    return null;
+  } else {
+    const n = al_len(k);
+    if ((n < 3n)) {
+      return null;
     } else {
-      return out;
+      const c0 = al_at(k, 0n);
+      if ((c0 === 108n)) {
+        return al_or(
+          stringEqAt(k, 0n, "lv:"),
+          () => al_or(
+            stringEqAt(k, 0n, "lb:"),
+            () => (
+              (n >= 4n)
+                ? al_or(
+                  stringEqAt(k, 0n, "ls3:"),
+                  () => al_or(stringEqAt(k, 0n, "lb8:"), () => stringEqAt(k, 0n, "lbv:"))
+                )
+                : null
+            )
+          )
+        );
+      } else if ((c0 === 117n)) {
+        return al_or(
+          stringEqAt(k, 0n, "ul:"),
+          () => al_or(
+            stringEqAt(k, 0n, "um:"),
+            () => al_or(
+              ((n >= 4n) ? stringEqAt(k, 0n, "ubv:") : null),
+              () => ((n >= 5n) ? stringEqAt(k, 0n, "ub8v:") : null)
+            )
+          )
+        );
+      } else if ((c0 === 115n)) {
+        return ((n >= 5n) ? al_or(stringEqAt(k, 0n, "s104:"), () => stringEqAt(k, 0n, "shl3:")) : null);
+      } else if ((c0 === 114n)) {
+        return ((n >= 4n) ? stringEqAt(k, 0n, "ref:") : null);
+      } else if ((c0 === 97n)) {
+        return stringEqAt(k, 0n, "ak:");
+      } else {
+        return null;
+      }
     }
-  }), new Map(), ptrM);
+  }
+}
+
+function xaAirOptDpKeepPtrInv2(ptrM) {
+  if (al_truthy(al_map_fold(((ok, k, _v) => {
+    if (al_truthy(ok)) {
+      return xaAirOptDpPtrInvKeyP(k);
+    } else {
+      return null;
+    }
+  }), true, ptrM))) {
+    return ptrM;
+  } else {
+    return al_map_fold(((out, k, v) => {
+      if (al_truthy(xaAirOptDpPtrInvKeyP(k))) {
+        return mapPut(out, k, v);
+      } else {
+        return out;
+      }
+    }), new Map(), ptrM);
+  }
 }
 
 /** Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`. */

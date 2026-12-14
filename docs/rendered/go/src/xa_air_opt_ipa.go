@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 223 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -161,6 +161,13 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
+func alMapFold[A any, K comparable, V any](fn func(A, K, V) A, init A, m map[K]V) A {
+	acc := init
+	for k, v := range m {
+		acc = fn(acc, k, v)
+	}
+	return acc
+}
 func alPut(m any, k, v any) any {
 	if mp, ok := m.(map[any]any); ok {
 		out := make(map[any]any, len(mp)+1)
@@ -4072,7 +4079,15 @@ func xaAirOptShl3BuildBad(blocks []any) any {
 		return nil
 	} else {
 		fwM := xaAirOptShl3FwBlks(blocks, 0, nb, shlM, map[any]any{})
-		w0 := func() any { if (alLen(fwM) == 0) { return shlM }; return xaAirOptShl3MergeM(mapKeys(fwM), fwM, shlM) }()
+		w0 := func() any {
+			if (alLen(fwM) == 0) {
+				return shlM
+			} else {
+				return alMapFold(func(acc any, k any, v any) any {
+					return alPut(acc, k, v)
+				}, shlM, fwM)
+			}
+		}()
 		watchM := func() any { if (alLen(fwM) == 0) { return w0 }; return xaAirOptShl3VbBlks(blocks, 0, nb, fwM, w0) }()
 		return alCons(true, xaAirOptShl3BadBlks(blocks, 0, nb, shlM, watchM, fwM, map[any]any{}))
 	}
@@ -4229,8 +4244,9 @@ func xaAirOptDpSrngFit61P(vn any, srng any) any {
 		(alTail(r) <= 1152921504606846975))
 }
 
-// Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit.
-func xaAirOptDpCmpShl3(op any, a0 any, a1 any, attrs any, ptrM any, blocks any) any {
+// Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` and a lazy function-wide `shl3-bad` cache
+// (`'unset` until first `shl3:` comparison hit), returning `(cons bad-out rewrite-or-nil)` in O(1) amortized time.
+func xaAirOptDpCmpShl3Lazy(op any, a0 any, a1 any, attrs any, ptrM any, blocks any, shl3Bad any) any {
 	if ((alLen(ptrM) == 0) ||
 		(!(alLen(op) == 4)) ||
 		(!alTruthy(xaAirOptLSrCmpAttrsOkP(attrs))) ||
@@ -4240,63 +4256,81 @@ func xaAirOptDpCmpShl3(op any, a0 any, a1 any, attrs any, ptrM any, blocks any) 
 			alEqual(op, "l.le") ||
 			alEqual(op, "l.gt") ||
 			alEqual(op, "l.ge")))) {
-		return nil
+		return alCons(shl3Bad, nil)
 	} else {
 		v0 := func() any { if alEq(xaAirVOpTag(a0), alSym("var")) { return xaAirVOpArg1(a0) }; return nil }()
 		v1 := func() any { if alEq(xaAirVOpTag(a1), alSym("var")) { return xaAirVOpArg1(a1) }; return nil }()
 		x0 := func() any { if (v0 == nil) { return nil }; return alGet(ptrM, alCat("shl3:", v0)) }()
 		x1 := func() any { if (v1 == nil) { return nil }; return alGet(ptrM, alCat("shl3:", v1)) }()
 		if ((x0 == nil) && (x1 == nil)) {
-			return nil
+			return alCons(shl3Bad, nil)
 		} else {
-			bad0 := alGet(ptrM, "!shl3!")
-			bad := func() any { if (bad0 == nil) { return xaAirOptShl3BuildBad(blocks) }; return bad0 }()
-			if ((!(x0 == nil)) &&
-				alEq(xaAirVOpTag(a1), alSym("imm-i")) &&
-				alTruthy(func() any {
-					c := xaAirVOpArg1(a1)
-					return alAnd(
-						numberp(c),
-						func() any {
-							return alAnd(
-								(!f64p(c)),
-								func() any {
-									return alAnd(xaAirOptKbWordP(c), func() any { return (alMod(c, 8) == 0) })
-								},
-							)
-						},
-					)
-				}()) &&
-				alTruthy(xaAirOptShl3OkP(bad, v0))) {
-				return []any{op, []any{alSym("var"), x0}, []any{alSym("imm-i"), alDiv(xaAirVOpArg1(a1), 8)}}
-			} else if ((!(x1 == nil)) &&
-				alEq(xaAirVOpTag(a0), alSym("imm-i")) &&
-				alTruthy(func() any {
-					c := xaAirVOpArg1(a0)
-					return alAnd(
-						numberp(c),
-						func() any {
-							return alAnd(
-								(!f64p(c)),
-								func() any {
-									return alAnd(xaAirOptKbWordP(c), func() any { return (alMod(c, 8) == 0) })
-								},
-							)
-						},
-					)
-				}()) &&
-				alTruthy(xaAirOptShl3OkP(bad, v1))) {
-				return []any{op, []any{alSym("imm-i"), alDiv(xaAirVOpArg1(a0), 8)}, []any{alSym("var"), x1}}
-			} else if ((!(x0 == nil)) &&
-				(!(x1 == nil)) &&
-				alTruthy(xaAirOptShl3OkP(bad, v0)) &&
-				alTruthy(xaAirOptShl3OkP(bad, v1))) {
-				return []any{op, []any{alSym("var"), x0}, []any{alSym("var"), x1}}
-			} else {
-				return nil
-			}
+			bad := func() any {
+				if alEq(shl3Bad, alSym("unset")) {
+					b0 := alGet(ptrM, "!shl3!")
+					if (b0 == nil) {
+						return xaAirOptShl3BuildBad(blocks)
+					} else {
+						return b0
+					}
+				} else {
+					return shl3Bad
+				}
+			}()
+			rw := func() any {
+				if ((!(x0 == nil)) &&
+					alEq(xaAirVOpTag(a1), alSym("imm-i")) &&
+					alTruthy(func() any {
+						c := xaAirVOpArg1(a1)
+						return alAnd(
+							numberp(c),
+							func() any {
+								return alAnd(
+									(!f64p(c)),
+									func() any {
+										return alAnd(xaAirOptKbWordP(c), func() any { return (alMod(c, 8) == 0) })
+									},
+								)
+							},
+						)
+					}()) &&
+					alTruthy(xaAirOptShl3OkP(bad, v0))) {
+					return []any{op, []any{alSym("var"), x0}, []any{alSym("imm-i"), alDiv(xaAirVOpArg1(a1), 8)}}
+				} else if ((!(x1 == nil)) &&
+					alEq(xaAirVOpTag(a0), alSym("imm-i")) &&
+					alTruthy(func() any {
+						c := xaAirVOpArg1(a0)
+						return alAnd(
+							numberp(c),
+							func() any {
+								return alAnd(
+									(!f64p(c)),
+									func() any {
+										return alAnd(xaAirOptKbWordP(c), func() any { return (alMod(c, 8) == 0) })
+									},
+								)
+							},
+						)
+					}()) &&
+					alTruthy(xaAirOptShl3OkP(bad, v1))) {
+					return []any{op, []any{alSym("imm-i"), alDiv(xaAirVOpArg1(a0), 8)}, []any{alSym("var"), x1}}
+				} else if ((!(x0 == nil)) &&
+					(!(x1 == nil)) &&
+					alTruthy(xaAirOptShl3OkP(bad, v0)) &&
+					alTruthy(xaAirOptShl3OkP(bad, v1))) {
+					return []any{op, []any{alSym("var"), x0}, []any{alSym("var"), x1}}
+				} else {
+					return nil
+				}
+			}()
+			return alCons(bad, rw)
 		}
 	}
+}
+
+// Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit.
+func xaAirOptDpCmpShl3(op any, a0 any, a1 any, attrs any, ptrM any, blocks any) any {
+	return alTail(xaAirOptDpCmpShl3Lazy(op, a0, a1, attrs, ptrM, blocks, alSym("unset")))
 }
 
 // Tracks `hdr:`, `sub:`, `shl3:` keys in dom-prop `ptr-m` and `val`-typed length-load `[0, 2^60-1]` intervals in `srng`.

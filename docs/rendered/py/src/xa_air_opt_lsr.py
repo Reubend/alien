@@ -3893,7 +3893,11 @@ def xa_air_r20dd_find_cand(blks: list[Any], b: int, nb: int, bi, preds_m, it):
             al_eq(xa_air_v_op_tag(nth(2, tas)), sym("blk-ref")))):
             return xa_air_r20dd_find_cand(blks, al_wrap((b + 1)), nb, bi, preds_m, it)
         else:
-            ii = xa_air_r20dd_iv_info(iv, 0, al_len(iv), None, None)
+            ii = (
+                None
+                if (xa_air_r20dd_find_st_preds(ps, b, -1, bnm, blks, None) is None)
+                else xa_air_r20dd_iv_info(iv, 0, al_len(iv), None, None)
+            )
             if ((ii is None) or (not al_truthy(head(ii)))):
                 return xa_air_r20dd_find_cand(blks, al_wrap((b + 1)), nb, bi, preds_m, it)
             else:

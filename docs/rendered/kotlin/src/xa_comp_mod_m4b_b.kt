@@ -5305,7 +5305,7 @@ private fun xaAirM4bOptHmodParSmall(hmod: Any?, noInlineP: Any?, o2P: Any?, chk:
     val dk = wcr.second
     val tg = xaAirOptParTagAll(hfns, 0L, null, 0L)
     val n = nth(1L, tg)
-    val kLim = if (n <= 32L) 4L else 8L
+    val kLim = if (o2P != null) 16L else if (n <= 32L) 4L else 8L
     val k = if (n < kLim) n else kLim
     val bks = xaAirOptParLptBuckets(nth(0L, tg), k)
     val t0 = if (chk == null) null else listOf(Pair("tychk", chk))

@@ -2769,22 +2769,26 @@ func xaAirOptGvnStoreKeepKeyP(k any, valElP any, valtbl any) any {
 	}
 }
 
-// Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
+// Filter GVN state across a plain store starting from `spm` (preserving LCA log sharing) via unordered `map-fold`.
+// Invariant: every `(k, ent)` in `spm` passed `xa-air-opt-gvn-safe-p` (`(not (null ent))` and `(not (key-mem-p k))`),
+// so `xa-air-opt-gvn-store-keep-key-p` is unconditionally `t` for every key in `spm` regardless of `val-el-p`.
 func xaAirOptGvnFilterStore(av any, op any, args any, valtbl any) any {
 	m := alVecRef(av, 0)
 	spm := xaAirOptGvnAvSafe(av)
-	if ((alLen(m) == 0) || alEq(alVecRef(spm, 0), m)) {
+	sm := alVecRef(spm, 0)
+	ml := alLen(m)
+	if ((ml == 0) || alEq(sm, m)) {
 		return av
 	} else {
 		valElP := xaAirOptGvnValElStoreP(op, args, valtbl)
 		pm := alMapFold(func(acc any, k any, ent any) any {
-			if ((!(ent == nil)) && alTruthy(xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl))) {
+			if ((!(ent == nil)) && (!(alHas(sm, k))) && alTruthy(xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl))) {
 				return xaAirOptPmapAdd(acc, k, ent)
 			} else {
 				return acc
 			}
-		}, xaAirOptPmapEmpty(), m)
-		if (alVecRef(pm, 2) == alLen(m)) {
+		}, spm, m)
+		if (alVecRef(pm, 2) == ml) {
 			return av
 		} else {
 			return []any{alVecRef(pm, 0), alVecRef(pm, 1), alVecRef(pm, 2), spm}

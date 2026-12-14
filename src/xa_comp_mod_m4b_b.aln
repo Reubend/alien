@@ -2913,7 +2913,7 @@
          (dk (cdr wcr))
          (tg (xa-air-opt-par-tag-all hfns 0 nil 0))
          (n (nth 1 tg))
-         (k-lim (if (fx<= n 32) 4 8))
+         (k-lim (if o2-p 16 (if (fx<= n 32) 4 8)))
          (k (if (fx< n k-lim) n k-lim))
          (bks (xa-air-opt-par-lpt-buckets (nth 0 tg) k))
          (t0 (if (null chk) nil (list (cons 'tychk chk))))

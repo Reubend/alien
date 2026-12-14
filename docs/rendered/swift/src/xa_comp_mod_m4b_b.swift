@@ -4806,7 +4806,7 @@ private func xaAirM4bOptHmodParSmall(_ hmod: Any?, _ noInlineP: Any?, _ o2P: Any
     let dk = wcr.1
     let tg = xaAirOptParTagAll(hfns, 0, nil, 0)
     let n = nth(1, tg)
-    let kLim = (n <= 32 ? 4 : 8)
+    let kLim = (o2P != nil ? 16 : (n <= 32 ? 4 : 8))
     let k = (n < kLim ? n : kLim)
     let bks = xaAirOptParLptBuckets(nth(0, tg), k)
     let t0 = (chk == nil ? nil : [("tychk", chk)])

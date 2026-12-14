@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 300 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 301 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -37,6 +37,9 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
             return float("-inf") if ((a < 0.0) != (str(b) == "-0.0")) else float("inf")
         return a / b
     raise TypeError("Cannot mix integer and float operands")
+def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
+    if v is None: return None
+    return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
@@ -1498,7 +1501,7 @@ def xa_air_sroa_defnames(blocks, b, nb, s):
         insts = xa_air_blk_insts(blk)
         return xa_air_sroa_defnames(blocks, al_wrap((b + 1)), nb, xa_air_sroa_defs_insts(insts, 0, al_len(insts), xa_air_sroa_defs_dsts(xa_air_blk_params(blk), s)))
 
-# Adds the terminator edges of `ops` leaving block `b` to `inc` as `target -> list of (b . args)`.
+# Adds the terminator edges of `ops` leaving block `b` to `inc` as `(str target) -> list of (b . args)`.
 def xa_air_sroa_inc_edges(ops, b, inc):
     if (ops is None):
         return inc
@@ -1506,7 +1509,8 @@ def xa_air_sroa_inc_edges(ops, b, inc):
         op = head(ops)
         tag = (head(op) if pairp(op) else None)
         if al_eq(tag, sym("blk-ref")):
-            return xa_air_sroa_inc_edges(tail(ops), b, map_put(inc, nth(1, op), cons(cons(b, nth(2, op)), inc.get(nth(1, op)))))
+            tnm = str(nth(1, op))
+            return xa_air_sroa_inc_edges(tail(ops), b, map_put(inc, tnm, cons(cons(b, nth(2, op)), inc.get(tnm))))
         elif al_eq(tag, sym("sw-arm")):
             return xa_air_sroa_inc_edges(cons(nth(2, op), tail(ops)), b, inc)
         else:
@@ -3955,28 +3959,57 @@ def xa_air_opt_l_bswap_fn(fn):
                 return xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, bv))
 
 # Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
+# First-byte dispatched invariant-key test for `xa-air-opt-dp-keep-ptr-inv2`.
+# local
+def xa_air_opt_dp_ptr_inv_key_p(k) -> bool:
+    if (not stringp(k)):
+        return None
+    else:
+        n = al_len(k)
+        if (n < 3):
+            return None
+        else:
+            c0 = al_at(k, 0)
+            if al_num_eq(c0, 108):
+                return al_or(
+                    string_eq_at(k, 0, "lv:"),
+                    lambda: al_or(
+                        string_eq_at(k, 0, "lb:"),
+                        lambda: (
+                            al_or(
+                                string_eq_at(k, 0, "ls3:"),
+                                lambda: al_or(string_eq_at(k, 0, "lb8:"), lambda: string_eq_at(k, 0, "lbv:"))
+                            )
+                            if (n >= 4)
+                            else None
+                        )
+                    )
+                )
+            elif al_num_eq(c0, 117):
+                return al_or(
+                    string_eq_at(k, 0, "ul:"),
+                    lambda: al_or(
+                        string_eq_at(k, 0, "um:"),
+                        lambda: al_or(
+                            (string_eq_at(k, 0, "ubv:") if (n >= 4) else None),
+                            lambda: (string_eq_at(k, 0, "ub8v:") if (n >= 5) else None)
+                        )
+                    )
+                )
+            elif al_num_eq(c0, 115):
+                return (al_or(string_eq_at(k, 0, "s104:"), lambda: string_eq_at(k, 0, "shl3:")) if (n >= 5) else None)
+            elif al_num_eq(c0, 114):
+                return (string_eq_at(k, 0, "ref:") if (n >= 4) else None)
+            elif al_num_eq(c0, 97):
+                return string_eq_at(k, 0, "ak:")
+            else:
+                return None
+
 def xa_air_opt_dp_keep_ptr_inv2(ptr_m):
-    return al_map_fold((lambda out, k, v: (
-        map_put(out, k, v)
-        if (stringp(k) and
-            (((al_len(k) >= 5) and
-                    (al_truthy(string_eq_at(k, 0, "s104:")) or
-                        al_truthy(string_eq_at(k, 0, "shl3:")) or
-                        al_truthy(string_eq_at(k, 0, "ub8v:")))) or
-                ((al_len(k) >= 4) and
-                    (al_truthy(string_eq_at(k, 0, "ref:")) or
-                        al_truthy(string_eq_at(k, 0, "ls3:")) or
-                        al_truthy(string_eq_at(k, 0, "lb8:")) or
-                        al_truthy(string_eq_at(k, 0, "lbv:")) or
-                        al_truthy(string_eq_at(k, 0, "ubv:")))) or
-                ((al_len(k) >= 3) and
-                    (al_truthy(string_eq_at(k, 0, "lv:")) or
-                        al_truthy(string_eq_at(k, 0, "lb:")) or
-                        al_truthy(string_eq_at(k, 0, "ul:")) or
-                        al_truthy(string_eq_at(k, 0, "um:")) or
-                        al_truthy(string_eq_at(k, 0, "ak:"))))))
-        else out
-    )), {}, ptr_m)
+    if al_truthy(al_map_fold((lambda ok, k, _v: (xa_air_opt_dp_ptr_inv_key_p(k) if al_truthy(ok) else None)), True, ptr_m)):
+        return ptr_m
+    else:
+        return al_map_fold((lambda out, k, v: (map_put(out, k, v) if al_truthy(xa_air_opt_dp_ptr_inv_key_p(k)) else out)), {}, ptr_m)
 
 # Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.
 def xa_air_opt_dp_track_rel(d0, dty, op, args, valtbl, ptr_m):

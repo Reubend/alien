@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 202 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 211 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1046,15 +1046,23 @@ func xaAirOptLJumpThreadCore(blocks any) any {
 	return xaAirOptLJumpThreadCoreOpt(blocks, true)
 }
 
-// Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
+// Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> `!map` reverse-RPO DCE (reusing RPO & `blkidx`,
+// falling back to use-count DCE whenever handler blocks or `h.case` instructions exist).
 func xaAirOptLCfgDce(fn any) any {
 	blocks0 := xaAirFnBlocks(fn)
 	blkidx0 := xaAirFnBlkidx(fn)
 	tr := xaAirOptLJumpThreadCore(blocks0)
-	pr := xaAirOptPruneUnreachableCore(alHead(tr), blkidx0)
-	dr := xaAirOptDceCore(nth(0, pr), nth(1, pr))
+	pr := xaAirOptPruneUnreachableWithRpo(alHead(tr), blkidx0, nil)
+	pblks := nth(0, pr)
+	exc := alOr(
+		xaAirOptHasHandlerP(pblks, 0, alLen(pblks)),
+		func() any {
+			return xaAirOptRpoHasHcaseP(nth(3, pr), pblks)
+		},
+	)
+	dr := xaAirOptDceAfterPrune(pr, exc)
 	if (alTruthy(alTail(tr)) || alTruthy(nth(2, pr)) || alTruthy(alTail(dr))) {
-		return xaAirOptRebuildFn(fn, alHead(dr))
+		return xaAirOptRebuildFnBi(fn, alHead(dr), nth(1, pr))
 	} else {
 		return fn
 	}
@@ -5803,8 +5811,175 @@ func xaAirIpaLrPris(fns any, acc any) any {
 	}
 }
 
-// One synchronous IPA round over all module functions.
-func xaAirIpaLrRound(fns any, pris any, cands any, lpres any, plen any, rlen any, blen any, prng any, brng any, rrng any, nplen any, nrlen any, nblen any, nprng any, nbrng any, nrrng any, widenP any, chg any) any {
+// True when no function name in `fns` contains `:` (guarantees first-`:` prefix slicing in `xa-air-ipa-lr-slice-by-fn` is injective).
+// local
+func xaAirIpaLrNoColonFnsP(fns any) bool {
+	if (fns == nil) {
+		return true
+	} else if (stringFind(alStr(xaAirFnName(alHead(fns))), ":", 0) >= 0) {
+		return nil
+	} else {
+		return xaAirIpaLrNoColonFnsP(alTail(fns))
+	}
+}
+
+// Group `nm:bn:idx -> v` entries of `bm` by function-name prefix `nm` (before first `:`) in O(|bm|) once per round,
+// so each parallel `xa-air-ipa-lr-round-one` worker receives its exact seeded `nblen`/`nbrng` slice (100% sequential parity).
+// local
+func xaAirIpaLrSliceByFn(bm any) any {
+	if (alLen(bm) == 0) {
+		return map[any]any{}
+	} else {
+		return alMapFold(func(acc any, k any, v any) any {
+			s := func() any { if stringp(k) { return k }; return alStr(k) }()
+			p := stringFind(s, ":", 0)
+			if (p <= 0) {
+				return acc
+			} else {
+				fnm := alSub(s, 0, p)
+				old := alGet(acc, fnm)
+				return alPut(acc, fnm, alPut(func() any { if (old == nil) { return map[any]any{} }; return old }(), k, v))
+			}
+		}, map[any]any{}, bm)
+	}
+}
+
+// Merge one worker's delta length/range maps into `(nplen nrlen nblen nprng nbrng nrrng chg)` deterministically.
+// local
+func xaAirIpaLrMergeLenM(dm any, acc any, chg any) any {
+	return alMapFold(func(st any, k any, v any) any {
+		m := alHead(st)
+		old := alGet(m, k)
+		nv := xaAirIpaLrLenMeet(old, v)
+		if alEqual(old, nv) {
+			return st
+		} else {
+			return alCons(alPut(m, k, nv), true)
+		}
+	}, alCons(acc, chg), dm)
+}
+
+// local
+func xaAirIpaLrMergeRngM(dm any, acc any, widenP any, chg any) any {
+	return alMapFold(func(st any, k any, v any) any {
+		m := alHead(st)
+		old := alGet(m, k)
+		nv := xaAirIpaLrRngJoin(old, v, widenP)
+		if alEqual(old, nv) {
+			return st
+		} else {
+			return alCons(alPut(m, k, nv), true)
+		}
+	}, alCons(acc, chg), dm)
+}
+
+// local
+func xaAirIpaLrRoundOne(t0 any) any {
+	fn := nth(0, t0)
+	sh := nth(1, t0)
+	nm := alStr(xaAirFnName(fn))
+	pi := alGet(nth(0, sh), nm)
+	if (pi == nil) {
+		return nil
+	} else {
+		bl0 := func() any {
+			m := alGet(nth(10, sh), nm)
+			if (m == nil) {
+				return map[any]any{}
+			} else {
+				return m
+			}
+		}()
+		br0 := func() any {
+			m := alGet(nth(11, sh), nm)
+			if (m == nil) {
+				return map[any]any{}
+			} else {
+				return m
+			}
+		}()
+		return xaAirIpaLrFnRpo(
+			fn,
+			nth(0, pi),
+			pi,
+			nth(1, sh),
+			nth(2, sh),
+			nth(3, sh),
+			nth(4, sh),
+			nth(5, sh),
+			nth(6, sh),
+			nth(7, sh),
+			nth(8, sh),
+			map[any]any{},
+			map[any]any{},
+			map[any]any{},
+			map[any]any{},
+			bl0,
+			map[any]any{},
+			br0,
+			map[any]any{},
+			nth(9, sh),
+			nil,
+		)
+	}
+}
+
+// local
+func xaAirIpaLrRoundMk(fns any, sh any, acc any) any {
+	if (fns == nil) {
+		return xaAirListToVec(reverse(acc))
+	} else {
+		return xaAirIpaLrRoundMk(alTail(fns), sh, alCons([]any{alHead(fns), sh}, acc))
+	}
+}
+
+// local
+func xaAirIpaLrRoundMerge(rv []any, i int64, n int64, nplen any, nrlen any, nblen any, nprng any, nbrng any, nrrng any, widenP any, chg any) any {
+	if (i >= n) {
+		return []any{nplen, nrlen, nblen, nprng, nbrng, nrrng, chg}
+	} else {
+		r := alVecRef(rv, i)
+		if (r == nil) {
+			return xaAirIpaLrRoundMerge(
+				rv,
+				alWrap((i + 1)),
+				n,
+				nplen,
+				nrlen,
+				nblen,
+				nprng,
+				nbrng,
+				nrrng,
+				widenP,
+				chg,
+			)
+		} else {
+			p1 := xaAirIpaLrMergeLenM(nth(0, r), nplen, chg)
+			p2 := xaAirIpaLrMergeLenM(nth(1, r), nrlen, alTail(p1))
+			p3 := xaAirIpaLrMergeLenM(nth(2, r), nblen, alTail(p2))
+			p4 := xaAirIpaLrMergeRngM(nth(3, r), nprng, widenP, alTail(p3))
+			p5 := xaAirIpaLrMergeRngM(nth(4, r), nbrng, widenP, alTail(p4))
+			p6 := xaAirIpaLrMergeRngM(nth(5, r), nrrng, widenP, alTail(p5))
+			return xaAirIpaLrRoundMerge(
+				rv,
+				alWrap((i + 1)),
+				n,
+				alHead(p1),
+				alHead(p2),
+				alHead(p3),
+				alHead(p4),
+				alHead(p5),
+				alHead(p6),
+				widenP,
+				alTail(p6),
+			)
+		}
+	}
+}
+
+// Sequential fallback loop for `xa-air-ipa-lr-round` (used on widening rounds, < 8 fns, or colon-bearing fn names).
+// local
+func xaAirIpaLrRoundSeq(fns any, pris any, cands any, lpres any, plen any, rlen any, blen any, prng any, brng any, rrng any, nplen any, nrlen any, nblen any, nprng any, nbrng any, nrrng any, widenP any, chg any) any {
 	if (fns == nil) {
 		return []any{nplen, nrlen, nblen, nprng, nbrng, nrrng, chg}
 	} else {
@@ -5840,7 +6015,7 @@ func xaAirIpaLrRound(fns any, pris any, cands any, lpres any, plen any, rlen any
 				)
 			}
 		}()
-		return xaAirIpaLrRound(
+		return xaAirIpaLrRoundSeq(
 			alTail(fns),
 			pris,
 			cands,
@@ -5861,6 +6036,88 @@ func xaAirIpaLrRound(fns any, pris any, cands any, lpres any, plen any, rlen any
 			nth(6, r),
 		)
 	}
+}
+
+// One synchronous IPA round over all module functions (exact parallel `pmap-vec` for `not widen-p` rounds >= 8 fns
+// with colon-free function names, pre-slicing `nblen`/`nbrng` per function for 100% sequential parity).
+func xaAirIpaLrRound(fns any, pris any, cands any, lpres any, plen any, rlen any, blen any, prng any, brng any, rrng any, nplen any, nrlen any, nblen any, nprng any, nbrng any, nrrng any, widenP any, chg any) any {
+	if ((!alTruthy(widenP)) && (xaListLen(fns) >= 8) && alTruthy(xaAirIpaLrNoColonFnsP(fns))) {
+		blBy := xaAirIpaLrSliceByFn(nblen)
+		brBy := xaAirIpaLrSliceByFn(nbrng)
+		sh := []any{pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nil, blBy, brBy}
+		rv := pmapVec(xaAirIpaLrRoundOne, xaAirIpaLrRoundMk(fns, sh, nil))
+		return xaAirIpaLrRoundMerge(rv, 0, alLen(rv), nplen, nrlen, nblen, nprng, nbrng, nrrng, nil, chg)
+	} else {
+		return xaAirIpaLrRoundSeq(
+			fns,
+			pris,
+			cands,
+			lpres,
+			plen,
+			rlen,
+			blen,
+			prng,
+			brng,
+			rrng,
+			nplen,
+			nrlen,
+			nblen,
+			nprng,
+			nbrng,
+			nrrng,
+			widenP,
+			chg,
+		)
+	}
+}
+
+// Unordered `map-fold` Cousot narrowing intersection (exact equivalent of `xa-air-ipa-lr-narrow-inter`, zero `map-keys`).
+// local
+func xaAirIpaLrNarrowInterFold(mOld any, mNew any) any {
+	return alMapFold(func(out any, k any, ov any) any {
+		if (out == nil) {
+			return nil
+		} else {
+			nv := alGet(mNew, k)
+			if ((ov == nil) || alEq(ov, alSym("bot"))) {
+				return out
+			} else if ((nv == nil) || alEq(nv, alSym("bot")) || alEq(nv, alSym("top"))) {
+				return alPut(out, k, ov)
+			} else if alEq(ov, alSym("top")) {
+				return alPut(out, k, nv)
+			} else if (pairp(ov) && pairp(nv)) {
+				lo := func() any {
+					if (alHead(ov) == nil) {
+						return alHead(nv)
+					} else if (alHead(nv) == nil) {
+						return alHead(ov)
+					} else if (alHead(nv) > alHead(ov)) {
+						return alHead(nv)
+					} else {
+						return alHead(ov)
+					}
+				}()
+				hi := func() any {
+					if (alTail(ov) == nil) {
+						return alTail(nv)
+					} else if (alTail(nv) == nil) {
+						return alTail(ov)
+					} else if (alTail(nv) < alTail(ov)) {
+						return alTail(nv)
+					} else {
+						return alTail(ov)
+					}
+				}()
+				if alTruthy(xaAirIpaLrRngOkP(lo, hi)) {
+					return alPut(out, k, alCons(lo, hi))
+				} else {
+					return nil
+				}
+			} else {
+				return nil
+			}
+		}
+	}, map[any]any{}, mOld)
 }
 
 // Sound Cousot narrowing loop (`rem` steps) `X_{k+1} = X_k ∩ F(X_k)` from verified post-fixpoint `X_0`.
@@ -5888,9 +6145,9 @@ func xaAirIpaLrNarrow(fns any, pris any, cands any, lpres any, plen any, rlen an
 			nil,
 			nil,
 		)
-		pr1 := xaAirIpaLrNarrowInter(mapKeys(prng), prng, nth(3, nr), map[any]any{})
-		br1 := func() any { if (pr1 == nil) { return nil }; return xaAirIpaLrNarrowInter(mapKeys(brng), brng, nth(4, nr), map[any]any{}) }()
-		rr1 := func() any { if (br1 == nil) { return nil }; return xaAirIpaLrNarrowInter(mapKeys(rrng), rrng, nth(5, nr), map[any]any{}) }()
+		pr1 := xaAirIpaLrNarrowInterFold(prng, nth(3, nr))
+		br1 := func() any { if (pr1 == nil) { return nil }; return xaAirIpaLrNarrowInterFold(brng, nth(4, nr)) }()
+		rr1 := func() any { if (br1 == nil) { return nil }; return xaAirIpaLrNarrowInterFold(rrng, nth(5, nr)) }()
 		if ((pr1 == nil) || (br1 == nil) || (rr1 == nil)) {
 			return []any{plen, rlen, blen, map[any]any{}, map[any]any{}, map[any]any{}}
 		} else if (alEqual(pr1, prng) && alEqual(br1, brng) && alEqual(rr1, rrng)) {

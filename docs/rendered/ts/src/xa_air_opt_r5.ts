@@ -1722,7 +1722,7 @@ function xaAirR5uaRound(fn: unknown, rem: bigint): unknown {
         const sar3M = xaAirR5uaCollectSar3(blks, 0n, nb, nth(0n, sc1), new Map());
         const ultD = xaAirR5uaCollectUltD(blks, 0n, nb, sar3M, posLim, new Map());
         const gr = xaAirR5uaFoldGe0Blks(blks, 0n, nb, idom, pc, it, ultD, null, null);
-        const fMid = (al_truthy(tail(gr)) ? xaAirOptLFnCore(xaAirOptLCfgDce(xaAirOptRebuildFn(fn, head(gr)))) : fn);
+        const fMid = (al_truthy(tail(gr)) ? xaAirOptLFnFastCfg(xaAirOptRebuildFn(fn, head(gr))) : fn);
         const blks1 = (al_truthy(tail(gr)) ? xaAirFnBlocks(fMid) : blks);
         const nb1 = al_len(blks1);
         const bi1 = (al_truthy(tail(gr)) ? xaAirFnBlkidx(fMid) : bi);
@@ -1751,7 +1751,7 @@ function xaAirR5uaRound(fn: unknown, rem: bigint): unknown {
           } else {
             const dr = xaAirR8uaDistPass(rpo1, blks1, nb1, idom1, vt1, nth(1n, sc3));
             if (al_truthy(tail(dr))) {
-              return xaAirR5uaRound(xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, head(dr)))), al_wrap((rem - 1n)));
+              return xaAirR5uaRound(xaAirOptLFnFastCfg(xaAirOptRebuildFn(fMid, head(dr))), al_wrap((rem - 1n)));
             } else {
               const ucM = xaAirR5UcBlks(blks1, 0n, nb1, new Map());
               const hucM = xaAirR5uaHotUc(blks1, 0n, nb1, new Map());
@@ -1779,7 +1779,7 @@ function xaAirR5uaRound(fn: unknown, rem: bigint): unknown {
                       return xaAirR2ApplyEdits(b1b, 0n, nb1, mapPut(new Map(), 0n, ne0), null);
                     })()
                 );
-                const fNext = xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, b2)));
+                const fNext = xaAirOptLFnFastCfg(xaAirOptRebuildFn(fMid, b2));
                 return xaAirR5uaRound(fNext, al_wrap((rem - 1n)));
               }
             }
@@ -1794,7 +1794,12 @@ export function xaAirOptR5UntagAffineFn(fn: unknown): unknown {
   if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
     return fn;
   } else {
-    return xaAirR5uaRound(fn, 4n);
+    const f1 = xaAirR5uaRound(fn, 4n);
+    if (al_eq(f1, fn)) {
+      return fn;
+    } else {
+      return xaAirOptLCfgDce(xaAirOptLFnCore(f1));
+    }
   }
 }
 
@@ -5190,7 +5195,7 @@ function xaAirR6mPropLenFn(fn: unknown, lpM: unknown): unknown {
           if (al_truthy(xaAirPtwColdWrapP(sf))) {
             return sf;
           } else {
-            return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(sf), 16n), null));
+            return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCoreLight(sf), 16n), null));
           }
         } else {
           return fn;

@@ -4798,7 +4798,10 @@ xa_air_r20dd_find_cand(Blks, B, Nb, Bi, PredsM, It) ->
                 (xa_air_v_op_tag(al_nth(2, Tas)) =:= 'blk-ref'))) of
                 true -> xa_air_r20dd_find_cand(Blks, al_wrap((B + 1)), Nb, Bi, PredsM, It);
                 false ->
-                    Ii = xa_air_r20dd_iv_info(Iv, 0, al_len(Iv), nil, nil),
+                    Ii = case al_null(xa_air_r20dd_find_st_preds(Ps, B, -1, Bnm, Blks, nil)) of
+                        true -> nil;
+                        false -> xa_air_r20dd_iv_info(Iv, 0, al_len(Iv), nil, nil)
+                    end,
                     case ((Ii =:= nil orelse Ii =:= []) orelse (not al_truthy(al_car(Ii)))) of
                         true -> xa_air_r20dd_find_cand(Blks, al_wrap((B + 1)), Nb, Bi, PredsM, It);
                         false ->

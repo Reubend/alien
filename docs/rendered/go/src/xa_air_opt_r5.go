@@ -2341,7 +2341,7 @@ func xaAirR5uaRound(fn any, rem int64) any {
 				sar3M := xaAirR5uaCollectSar3(blks, 0, nb, nth(0, sc1), map[any]any{})
 				ultD := xaAirR5uaCollectUltD(blks, 0, nb, sar3M, posLim, map[any]any{})
 				gr := xaAirR5uaFoldGe0Blks(blks, 0, nb, idom, pc, it, ultD, nil, nil)
-				fMid := func() any { if alTruthy(alTail(gr)) { return xaAirOptLFnCore(xaAirOptLCfgDce(xaAirOptRebuildFn(fn, alHead(gr)))) }; return fn }()
+				fMid := func() any { if alTruthy(alTail(gr)) { return xaAirOptLFnFastCfg(xaAirOptRebuildFn(fn, alHead(gr))) }; return fn }()
 				blks1 := func() any { if alTruthy(alTail(gr)) { return xaAirFnBlocks(fMid) }; return blks }()
 				nb1 := alLen(blks1)
 				bi1 := func() any { if alTruthy(alTail(gr)) { return xaAirFnBlkidx(fMid) }; return bi }()
@@ -2370,10 +2370,7 @@ func xaAirR5uaRound(fn any, rem int64) any {
 					} else {
 						dr := xaAirR8uaDistPass(rpo1, blks1, nb1, idom1, vt1, nth(1, sc3))
 						if alTruthy(alTail(dr)) {
-							return xaAirR5uaRound(
-								xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, alHead(dr)))),
-								alWrap((rem - 1)),
-							)
+							return xaAirR5uaRound(xaAirOptLFnFastCfg(xaAirOptRebuildFn(fMid, alHead(dr))), alWrap((rem - 1)))
 						} else {
 							ucM := xaAirR5UcBlks(blks1, 0, nb1, map[any]any{})
 							hucM := xaAirR5uaHotUc(blks1, 0, nb1, map[any]any{})
@@ -2415,7 +2412,7 @@ func xaAirR5uaRound(fn any, rem int64) any {
 										return xaAirR2ApplyEdits(b1b, 0, nb1, alPut(map[any]any{}, 0, ne0), nil)
 									}
 								}()
-								fNext := xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, b2)))
+								fNext := xaAirOptLFnFastCfg(xaAirOptRebuildFn(fMid, b2))
 								return xaAirR5uaRound(fNext, alWrap((rem - 1)))
 							}
 						}
@@ -2430,7 +2427,12 @@ func xaAirOptR5UntagAffineFn(fn any) any {
 	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
 		return fn
 	} else {
-		return xaAirR5uaRound(fn, 4)
+		f1 := xaAirR5uaRound(fn, 4)
+		if alEq(f1, fn) {
+			return fn
+		} else {
+			return xaAirOptLCfgDce(xaAirOptLFnCore(f1))
+		}
 	}
 }
 
@@ -6741,7 +6743,7 @@ func xaAirR6mPropLenFn(fn any, lpM any) any {
 					if alTruthy(xaAirPtwColdWrapP(sf)) {
 						return sf
 					} else {
-						return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(sf), 16), nil))
+						return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCoreLight(sf), 16), nil))
 					}
 				} else {
 					return fn

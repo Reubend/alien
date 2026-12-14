@@ -5501,7 +5501,8 @@ private fun xaAirR3wgB0Ult(iv: List<Any?>, i: Long, n: Long, b0: Long, dposM: An
 }
 
 // Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`).
-private fun xaAirR3wgPick(rpo: Any?, fn: Any?, blocks: Any?, idom: Any?, dchM: Any?, instTgts: Any?, dposM: Any?, defM: Any?, lenM: Any?, best: Any?): Any? {
+// Checks `(fx> cnt best-cnt)` before `r3wg-dset`/`r2u-no-esc`/precomputed `frefs` (unordered `map-fold`, zero repeated scans).
+private fun xaAirR3wgPick(rpo: Any?, blocks: Any?, idom: Any?, dchM: Any?, instTgts: Any?, dposM: Any?, defM: Any?, lenM: Any?, frefs: Any?, best: Any?): Any? {
     if (rpo == null) {
         return best
     } else {
@@ -5515,12 +5516,12 @@ private fun xaAirR3wgPick(rpo: Any?, fn: Any?, blocks: Any?, idom: Any?, dchM: A
             (xaAirVHasAttrP(at, "cold")) != null ||
             (xaAirVHasAttrP(at, "r3wg-done")) != null ||
             instTgts.containsKey(xaAirBlkName(blk).toString())) {
-            return xaAirR3wgPick(rpo.second, fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best)
+            return xaAirR3wgPick(rpo.second, blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, best)
         } else {
             val iv = xaAirBlkInsts(blk)
             val u = xaAirR3wgB0Ult(iv, 0L, iv.size, b0, dposM, idom, nb, defM, lenM)
             if (u == null) {
-                return xaAirR3wgPick(rpo.second, fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best)
+                return xaAirR3wgPick(rpo.second, blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, best)
             } else {
                 val sp = nth(0L, u)
                 val base = nth(1L, u)
@@ -5547,12 +5548,19 @@ private fun xaAirR3wgPick(rpo: Any?, fn: Any?, blocks: Any?, idom: Any?, dchM: A
                         }
                     }
                 }
-                val db = if (limOk != null && cnt >= minCnt && span <= 32L) xaAirR3wgDset(nth(1L, dsr), b0, sp, blocks, emptyMap(), emptyMap()) else null
+                val beats = (best == null || cnt > nth(8L, best))
+                val db = if (beats != null && limOk != null && cnt >= minCnt && span <= 32L) xaAirR3wgDset(nth(1L, dsr), b0, sp, blocks, emptyMap(), emptyMap()) else null
                 val ok = (db != null &&
                     (xaAirR2uNoEsc(blocks, 0L, nb, nth(0L, dsr), db.first)) != null &&
-                    (xaAirR2uFactsCleanP(fn, blocks, db.first)) != null)
-                val nbest = if (ok != null && (best == null || cnt > nth(8L, best))) listOf(b0, sp, base, lim, lk, kmin, kmax, nth(0L, dsr), cnt, db.first, db.second) else best
-                return xaAirR3wgPick(rpo.second, fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, nbest)
+                    (run { val mf_fn = { kOk, k, _v ->
+                        if (kOk != null && frefs.containsKey(k)) {
+                            null
+                        } else {
+                            kOk
+                        }
+                    }; val mf_init = true; val mf_map = db.first; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }) != null)
+                val nbest = if (ok != null) listOf(b0, sp, base, lim, lk, kmin, kmax, nth(0L, dsr), cnt, db.first, db.second) else best
+                return xaAirR3wgPick(rpo.second, blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, nbest)
             }
         }
     }
@@ -5701,7 +5709,8 @@ private fun xaAirR3wgOnce(fn: Any?): Any? {
             val sc = xaAirR1ScanBlks(blocks, 0L, nb, emptyMap(), emptyMap(), emptyMap(), emptyMap())
             val lenM = xaAirBpObjlenDefBlk(blocks, 0L, nb, vt, emptyMap())
             val dchM = xaAirR5DomChildren(nb - 1L, idom, emptyMap())
-            val hit = xaAirR3wgPick(rpo, fn, blocks, idom, dchM, it, nth(1L, sc), nth(0L, sc), lenM, null)
+            val frefs = xaAirUivFactRefs(fn, blocks, 0L, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), emptyMap()))
+            val hit = xaAirR3wgPick(rpo, blocks, idom, dchM, it, nth(1L, sc), nth(0L, sc), lenM, frefs, null)
             if (hit == null) {
                 return fn
             } else {
@@ -5858,7 +5867,7 @@ private fun xaAirR3wgOnce(fn: Any?): Any? {
                 )
                 val blks1 = xaAirR3wgMarkCold(blocks, 0L, nb, b0, hb, lIs, dset, nb0, null)
                 val blks2 = xaAirOptLAppendBlks(blks1, 0L, nb, Pair(sblk, fblks), null)
-                return xaAirOptLFnCore(xaAirOptRebuildFn(fn, blks2))
+                return xaAirOptLFnCoreLight(xaAirOptRebuildFn(fn, blks2))
             }
         }
     }
@@ -5878,7 +5887,12 @@ private fun xaAirR3wgRounds(fn: Any?, rem: Long): Any? {
 }
 
 fun xaAirOptR3WinGuardFn(fn: Any?): Any? {
-    return xaAirR3wgRounds(fn, 8L)
+    val f1 = xaAirR3wgRounds(fn, 8L)
+    if (f1 == fn) {
+        return fn
+    } else {
+        return xaAirOptLFnCore(f1)
+    }
 }
 
 // Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.
@@ -6208,28 +6222,16 @@ private fun xaAirR3usInstSw(ins: Any?, b: Long, swM: Any?, domW: Any?, idom: Any
 }
 
 // Propagate signed bit-widths across all block params and instructions.
-private fun xaAirR3usSwPass(blocks: List<Any?>, b: Long, nb: Long, swM: Any?, domW: Any?, idom: Any?, defM: Any?, lenM: Any?, vt: Any?): Any? {
+private fun xaAirR3usSwPass(blocks: List<Any?>, b: Long, nb: Long, swM: Any?, domW: Any?, idom: Any?, defM: Any?, lenM: Any?, vt: Any?, incM: Any?): Any? {
     if (b >= nb) {
         return swM
     } else {
         val blk = blocks[b.toInt()]
         val iv = xaAirBlkInsts(blk)
-        val s1 = run {
-            if (b == 0L) {
-                swM
-            } else {
-                xaAirR3usSwPs(
-                    xaAirBlkParams(blk),
-                    0L,
-                    xaAirBlkName(blk).toString(),
-                    blocks,
-                    nb,
-                    swM,
-                    domW,
-                    idom
-                )
-            }
-        }
+        val bn0 = xaAirBlkName(blk)
+        val es0 = incM[bn0]
+        val es = if (es0 == null) incM[bn0.toString()] else es0
+        val s1 = if (b == 0L) swM else xaAirR3usSwPs(xaAirBlkParams(blk), 0L, es, nb, swM, domW, idom)
         return xaAirR3usSwPass(
             blocks,
             b + 1L,
@@ -6239,44 +6241,21 @@ private fun xaAirR3usSwPass(blocks: List<Any?>, b: Long, nb: Long, swM: Any?, do
             idom,
             defM,
             lenM,
-            vt
+            vt,
+            incM
         )
     }
 }
 
-// Update `sw-m` for `i64` block params of `bname`.
-private fun xaAirR3usSwPs(ps: Any?, j: Long, bname: Any?, blocks: List<Any?>, nb: Long, swM: Any?, domW: Any?, idom: Any?): Any? {
+// Update `sw-m` for `i64` block params using precomputed O(deg_in) `inc-es` (`xa-air-sroa-inc-src`).
+private fun xaAirR3usSwPs(ps: Any?, j: Long, incEs: Any?, nb: Long, swM: Any?, domW: Any?, idom: Any?): Any? {
     if (ps == null) {
         return swM
     } else {
         val p = ps.first
         val pn = xaAirVParamName(p)
-        val w = run {
-            if (xaAirVParamType(p).toString() == "i64") {
-                xaAirR3usEdsMaxw(
-                    xaAirUiv2Edges(blocks, 0L, nb, bname, j, null),
-                    pn,
-                    swM,
-                    domW,
-                    idom,
-                    nb,
-                    1L,
-                    null
-                )
-            } else {
-                64L
-            }
-        }
-        return xaAirR3usSwPs(
-            ps.second,
-            j + 1L,
-            bname,
-            blocks,
-            nb,
-            if (w < 64L) (swM + (pn to w)) else swM,
-            domW,
-            idom
-        )
+        val w = if (xaAirVParamType(p).toString() == "i64") xaAirR3usEdsMaxw(xaAirSroaIncPos(incEs, j, null), pn, swM, domW, idom, nb, 1L, null) else 64L
+        return xaAirR3usSwPs(ps.second, j + 1L, incEs, nb, if (w < 64L) (swM + (pn to w)) else swM, domW, idom)
     }
 }
 
@@ -6824,30 +6803,33 @@ private fun xaAirR3usRounds(fn: Any?, rem: Long): Any? {
         val defM = nth(0L, xaAirR1ScanBlks(blocks, 0L, nb, emptyMap(), emptyMap(), emptyMap(), emptyMap()))
         val lenM = xaAirBpObjlenDefBlk(blocks, 0L, nb, vt, emptyMap())
         val shl0 = xaAirR3usShl3(blocks, 0L, nb, emptyMap())
+        val incM = xaAirSroaIncSrc(blocks, 0L, nb, emptyMap())
         val dm0 = xaAirR3usDomw(blocks, 0L, nb, bi, pc, defM, lenM, emptyMap())
         val sw0 = xaAirR3usSwPass(
             blocks,
             0L,
             nb,
-            xaAirR3usSwPass(blocks, 0L, nb, emptyMap(), dm0, idom, defM, lenM, vt),
+            xaAirR3usSwPass(blocks, 0L, nb, emptyMap(), dm0, idom, defM, lenM, vt, incM),
             dm0,
             idom,
             defM,
             lenM,
-            vt
+            vt,
+            incM
         )
         val dm1 = xaAirR3usDomwAdd(mapKeys(dm0), dm0, defM, shl0, sw0, vt, dm0)
-        val sw1 = xaAirR3usSwPass(blocks, 0L, nb, emptyMap(), dm1, idom, defM, lenM, vt)
+        val sw1 = xaAirR3usSwPass(blocks, 0L, nb, emptyMap(), dm1, idom, defM, lenM, vt, incM)
         val sw3 = xaAirR3usSwPass(
             blocks,
             0L,
             nb,
-            xaAirR3usSwPass(blocks, 0L, nb, sw1, dm1, idom, defM, lenM, vt),
+            xaAirR3usSwPass(blocks, 0L, nb, sw1, dm1, idom, defM, lenM, vt, incM),
             dm1,
             idom,
             defM,
             lenM,
-            vt
+            vt,
+            incM
         )
         val b0 = blocks[0]
         val b0iv = xaAirBlkInsts(b0)
@@ -8254,16 +8236,18 @@ private fun xaAirR3ssRounds(fn: Any?, rem: Long): Any? {
             val ucntM = (xaAirR1UcntBlks(blocks, 0L, nb, emptyMap(), emptyMap())).first
             val lenM = xaAirBpObjlenDefBlk(blocks, 0L, nb, vt, emptyMap())
             val dm = xaAirR3usDomw(blocks, 0L, nb, bi, pc, defM, lenM, emptyMap())
+            val incM = xaAirSroaIncSrc(blocks, 0L, nb, emptyMap())
             val sw2 = xaAirR3usSwPass(
                 blocks,
                 0L,
                 nb,
-                xaAirR3usSwPass(blocks, 0L, nb, emptyMap(), dm, idom, defM, lenM, vt),
+                xaAirR3usSwPass(blocks, 0L, nb, emptyMap(), dm, idom, defM, lenM, vt, incM),
                 dm,
                 idom,
                 defM,
                 lenM,
-                vt
+                vt,
+                incM
             )
             val hit = xaAirR3ssScan(
                 hdrs, fn, blocks, nb, predsM, hm, bi, idom, pc, rn, it, frefs, defM, ucntM,

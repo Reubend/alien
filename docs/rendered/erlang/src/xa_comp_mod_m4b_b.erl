@@ -6078,9 +6078,13 @@ xa_air_m4b_opt_hmod_par_small(Hmod, NoInlineP, O2P, Chk) ->
     Dk = al_cdr(Wcr),
     Tg = xa_air_opt_par_tag_all(Hfns, 0, nil, 0),
     N = al_nth(1, Tg),
-    KLim = case (N =< 32) of
-        true -> 4;
-        false -> 8
+    KLim = case al_truthy(O2P) of
+        true -> 16;
+        false ->
+            case (N =< 32) of
+                true -> 4;
+                false -> 8
+            end
     end,
     K = case (N < KLim) of
         true -> N;

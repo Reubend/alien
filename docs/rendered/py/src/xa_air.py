@@ -2112,13 +2112,31 @@ def xa_air_v_op_tag(op):
     else:
         return None
 
-# Reads the first payload field, returning nil on a short or malformed operand.
+# Reads the first payload field, returning nil on a short or malformed operand (inline cadr, zero `rt_b_nth` call).
 def xa_air_v_op_arg1(op):
-    return nth(1, op)
+    if pairp(op):
+        d = tail(op)
+        if pairp(d):
+            return head(d)
+        else:
+            return None
+    else:
+        return None
 
-# Reads the second payload field, returning nil on a short or malformed operand.
+# Reads the second payload field, returning nil on a short or malformed operand (inline caddr, zero `rt_b_nth` call).
 def xa_air_v_op_arg2(op):
-    return nth(2, op)
+    if pairp(op):
+        d = tail(op)
+        if pairp(d):
+            d2 = tail(d)
+            if pairp(d2):
+                return head(d2)
+            else:
+                return None
+        else:
+            return None
+    else:
+        return None
 
 # Linearly tests whether a value is equal to any element of a list.
 def xa_air_v_in_list_p[A](x: A, xs: list[A]) -> bool:

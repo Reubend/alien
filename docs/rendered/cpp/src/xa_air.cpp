@@ -2952,14 +2952,37 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Reads the first payload field, returning nil on a short or malformed operand.
+/// Reads the first payload field, returning nil on a short or malformed operand (inline cadr, zero `rt_b_nth` call).
 [[nodiscard]] AlVal xa_air_v_op_arg1(auto op) {
-  return al_nth(int64_t{1}, op);
+  if (al_is_pair(op)) {
+    const auto d = al_tail(op);
+    if (al_is_pair(d)) {
+      return al_head(d);
+    } else {
+      return nullptr;
+    }
+  } else {
+    return nullptr;
+  }
 }
 
-/// Reads the second payload field, returning nil on a short or malformed operand.
+/// Reads the second payload field, returning nil on a short or malformed operand (inline caddr, zero `rt_b_nth` call).
 [[nodiscard]] AlVal xa_air_v_op_arg2(auto op) {
-  return al_nth(int64_t{2}, op);
+  if (al_is_pair(op)) {
+    const auto d = al_tail(op);
+    if (al_is_pair(d)) {
+      const auto d2 = al_tail(d);
+      if (al_is_pair(d2)) {
+        return al_head(d2);
+      } else {
+        return nullptr;
+      }
+    } else {
+      return nullptr;
+    }
+  } else {
+    return nullptr;
+  }
 }
 
 /// Linearly tests whether a value is equal to any element of a list.

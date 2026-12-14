@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 300 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 301 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1718,7 +1718,7 @@ pub fn xa_air_sroa_defnames(blocks: Val, b: Val, nb: Val, s: Val) -> Val {
     }
 }
 
-/// Adds the terminator edges of `ops` leaving block `b` to `inc` as `target -> list of (b . args)`.
+/// Adds the terminator edges of `ops` leaving block `b` to `inc` as `(str target) -> list of (b . args)`.
 pub fn xa_air_sroa_inc_edges(ops: Val, b: Val, inc: Val) -> Val {
     if ops.is_none() {
         inc
@@ -1726,7 +1726,8 @@ pub fn xa_air_sroa_inc_edges(ops: Val, b: Val, inc: Val) -> Val {
         let op = head(ops);
         let tag = (if pairp(op) { head(op) } else { None });
         if al_eq(tag, sym("blk-ref")) {
-            xa_air_sroa_inc_edges(tail(ops), b, map_put(inc, nth(1, op), cons(cons(b, nth(2, op)), inc.get(nth(1, op)))))
+            let tnm = (nth(1, op)).to_string();
+            xa_air_sroa_inc_edges(tail(ops), b, map_put(inc, tnm, cons(cons(b, nth(2, op)), inc.get(tnm))))
         } else if al_eq(tag, sym("sw-arm")) {
             xa_air_sroa_inc_edges(cons(nth(2, op), tail(ops)), b, inc)
         } else {
@@ -4555,30 +4556,78 @@ pub fn xa_air_opt_l_bswap_fn(fn_: Val) -> Val {
 }
 
 /// Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-pub fn xa_air_opt_dp_keep_ptr_inv2(ptr_m: Val) -> Val {
-    al_map_fold((|out, k, v| {
-        if (stringp(k) &&
-            (((k.len() >= 5) &&
-                    (al_truthy(&(string_eq_at(k, 0, "s104:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "shl3:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "ub8v:"))))) ||
-                ((k.len() >= 4) &&
-                    (al_truthy(&(string_eq_at(k, 0, "ref:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "ls3:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "lb8:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "lbv:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "ubv:"))))) ||
-                ((k.len() >= 3) &&
-                    (al_truthy(&(string_eq_at(k, 0, "lv:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "lb:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "ul:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "um:"))) ||
-                        al_truthy(&(string_eq_at(k, 0, "ak:"))))))) {
-            map_put(out, k, v)
+/// First-byte dispatched invariant-key test for `xa-air-opt-dp-keep-ptr-inv2`.
+// local
+fn xa_air_opt_dp_ptr_inv_key_p(k: Val) -> bool {
+    if (!stringp(k)) {
+        None
+    } else {
+        let n = k.len();
+        if (n < 3) {
+            None
         } else {
-            out
+            let c0 = al_at(k, 0);
+            if (c0 == 108) {
+                al_or(
+                    string_eq_at(k, 0, "lv:"),
+                    || al_or(
+                        string_eq_at(k, 0, "lb:"),
+                        || if (n >= 4) {
+                            al_or(
+                                string_eq_at(k, 0, "ls3:"),
+                                || al_or(string_eq_at(k, 0, "lb8:"), || string_eq_at(k, 0, "lbv:"))
+                            )
+                        } else {
+                            None
+                        }
+                    )
+                )
+            } else if (c0 == 117) {
+                al_or(
+                    string_eq_at(k, 0, "ul:"),
+                    || al_or(
+                        string_eq_at(k, 0, "um:"),
+                        || al_or(
+                            (if (n >= 4) { string_eq_at(k, 0, "ubv:") } else { None }),
+                            || (if (n >= 5) { string_eq_at(k, 0, "ub8v:") } else { None })
+                        )
+                    )
+                )
+            } else if (c0 == 115) {
+                if (n >= 5) {
+                    al_or(string_eq_at(k, 0, "s104:"), || string_eq_at(k, 0, "shl3:"))
+                } else {
+                    None
+                }
+            } else if (c0 == 114) {
+                (if (n >= 4) { string_eq_at(k, 0, "ref:") } else { None })
+            } else if (c0 == 97) {
+                string_eq_at(k, 0, "ak:")
+            } else {
+                None
+            }
         }
-    }), HashMap::new(), ptr_m)
+    }
+}
+
+pub fn xa_air_opt_dp_keep_ptr_inv2(ptr_m: Val) -> Val {
+    if al_truthy(&(al_map_fold((|ok, k, _v| {
+        if al_truthy(&(ok)) {
+            xa_air_opt_dp_ptr_inv_key_p(k)
+        } else {
+            None
+        }
+    }), true, ptr_m))) {
+        ptr_m
+    } else {
+        al_map_fold((|out, k, v| {
+            if al_truthy(&(xa_air_opt_dp_ptr_inv_key_p(k))) {
+                map_put(out, k, v)
+            } else {
+                out
+            }
+        }), HashMap::new(), ptr_m)
+    }
 }
 
 /// Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 202 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 211 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -731,15 +731,21 @@ def xa_air_opt_l_jump_thread_core_opt(blocks, scan_insts_p):
 def xa_air_opt_l_jump_thread_core(blocks):
     return xa_air_opt_l_jump_thread_core_opt(blocks, True)
 
-# Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
+# Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> `!map` reverse-RPO DCE (reusing RPO & `blkidx`,
+# falling back to use-count DCE whenever handler blocks or `h.case` instructions exist).
 def xa_air_opt_l_cfg_dce(fn):
     blocks0 = xa_air_fn_blocks(fn)
     blkidx0 = xa_air_fn_blkidx(fn)
     tr = xa_air_opt_l_jump_thread_core(blocks0)
-    pr = xa_air_opt_prune_unreachable_core(head(tr), blkidx0)
-    dr = xa_air_opt_dce_core(nth(0, pr), nth(1, pr))
+    pr = xa_air_opt_prune_unreachable_with_rpo(head(tr), blkidx0, None)
+    pblks = nth(0, pr)
+    exc = al_or(
+        xa_air_opt_has_handler_p(pblks, 0, al_len(pblks)),
+        lambda: xa_air_opt_rpo_has_hcase_p(nth(3, pr), pblks)
+    )
+    dr = xa_air_opt_dce_after_prune(pr, exc)
     if (al_truthy(tail(tr)) or al_truthy(nth(2, pr)) or al_truthy(tail(dr))):
-        return xa_air_opt_rebuild_fn(fn, head(dr))
+        return xa_air_opt_rebuild_fn_bi(fn, head(dr), nth(1, pr))
     else:
         return fn
 
@@ -4159,8 +4165,105 @@ def xa_air_ipa_lr_pris(fns, acc):
         p = xa_air_ipa_lr_pri_one(head(fns))
         return xa_air_ipa_lr_pris(tail(fns), (acc if (p is None) else map_put(acc, head(p), tail(p))))
 
-# One synchronous IPA round over all module functions.
-def xa_air_ipa_lr_round(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg):
+# True when no function name in `fns` contains `:` (guarantees first-`:` prefix slicing in `xa-air-ipa-lr-slice-by-fn` is injective).
+# local
+def xa_air_ipa_lr_no_colon_fns_p(fns) -> bool:
+    if (fns is None):
+        return True
+    elif (string_find(str(xa_air_fn_name(head(fns))), ":", 0) >= 0):
+        return None
+    else:
+        return xa_air_ipa_lr_no_colon_fns_p(tail(fns))
+
+# Group `nm:bn:idx -> v` entries of `bm` by function-name prefix `nm` (before first `:`) in O(|bm|) once per round,
+# so each parallel `xa-air-ipa-lr-round-one` worker receives its exact seeded `nblen`/`nbrng` slice (100% sequential parity).
+# local
+def xa_air_ipa_lr_slice_by_fn(bm):
+    if al_num_eq(al_len(bm), 0):
+        return {}
+    else:
+        return al_map_fold((lambda acc, k, v: (
+            lambda s:
+                (
+                    lambda p:
+                        (
+                            acc
+                            if (p <= 0)
+                            else (
+                                lambda fnm:
+                                    (lambda old: map_put(acc, fnm, map_put(({} if (old is None) else old), k, v)))(acc.get(fnm))
+                            )(al_sub(s, 0, p))
+                        )
+                )(string_find(s, ":", 0))
+        )((k if stringp(k) else str(k)))), {}, bm)
+
+# Merge one worker's delta length/range maps into `(nplen nrlen nblen nprng nbrng nrrng chg)` deterministically.
+# local
+def xa_air_ipa_lr_merge_len_m(dm, acc, chg):
+    return al_map_fold((lambda st, k, v: (
+        lambda m:
+            (
+                lambda old:
+                    (
+                        lambda nv:
+                            (st if al_equal(old, nv) else cons(map_put(m, k, nv), True))
+                    )(xa_air_ipa_lr_len_meet(old, v))
+            )(m.get(k))
+    )(head(st))), cons(acc, chg), dm)
+
+# local
+def xa_air_ipa_lr_merge_rng_m(dm, acc, widen_p, chg):
+    return al_map_fold((lambda st, k, v: (
+        lambda m:
+            (
+                lambda old:
+                    (
+                        lambda nv:
+                            (st if al_equal(old, nv) else cons(map_put(m, k, nv), True))
+                    )(xa_air_ipa_lr_rng_join(old, v, widen_p))
+            )(m.get(k))
+    )(head(st))), cons(acc, chg), dm)
+
+# local
+def xa_air_ipa_lr_round_one(t0):
+    fn = nth(0, t0)
+    sh = nth(1, t0)
+    nm = str(xa_air_fn_name(fn))
+    pi = (nth(0, sh)).get(nm)
+    if (pi is None):
+        return None
+    else:
+        bl0 = (lambda m: ({} if (m is None) else m))((nth(10, sh)).get(nm))
+        br0 = (lambda m: ({} if (m is None) else m))((nth(11, sh)).get(nm))
+        return xa_air_ipa_lr_fn_rpo(fn, nth(0, pi), pi, nth(1, sh), nth(2, sh), nth(3, sh), nth(4, sh), nth(5, sh), nth(6, sh), nth(7, sh), nth(8, sh), {}, {}, {}, {}, bl0, {}, br0, {}, nth(9, sh), None)
+
+# local
+def xa_air_ipa_lr_round_mk(fns, sh, acc):
+    if (fns is None):
+        return xa_air_list_to_vec(reverse(acc))
+    else:
+        return xa_air_ipa_lr_round_mk(tail(fns), sh, cons([head(fns), sh], acc))
+
+# local
+def xa_air_ipa_lr_round_merge(rv: list[Any], i: int, n: int, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg):
+    if (i >= n):
+        return [nplen, nrlen, nblen, nprng, nbrng, nrrng, chg]
+    else:
+        r = al_vec_ref(rv, i)
+        if (r is None):
+            return xa_air_ipa_lr_round_merge(rv, al_wrap((i + 1)), n, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg)
+        else:
+            p1 = xa_air_ipa_lr_merge_len_m(nth(0, r), nplen, chg)
+            p2 = xa_air_ipa_lr_merge_len_m(nth(1, r), nrlen, tail(p1))
+            p3 = xa_air_ipa_lr_merge_len_m(nth(2, r), nblen, tail(p2))
+            p4 = xa_air_ipa_lr_merge_rng_m(nth(3, r), nprng, widen_p, tail(p3))
+            p5 = xa_air_ipa_lr_merge_rng_m(nth(4, r), nbrng, widen_p, tail(p4))
+            p6 = xa_air_ipa_lr_merge_rng_m(nth(5, r), nrrng, widen_p, tail(p5))
+            return xa_air_ipa_lr_round_merge(rv, al_wrap((i + 1)), n, head(p1), head(p2), head(p3), head(p4), head(p5), head(p6), widen_p, tail(p6))
+
+# Sequential fallback loop for `xa-air-ipa-lr-round` (used on widening rounds, < 8 fns, or colon-bearing fn names).
+# local
+def xa_air_ipa_lr_round_seq(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg):
     if (fns is None):
         return [nplen, nrlen, nblen, nprng, nbrng, nrrng, chg]
     else:
@@ -4172,7 +4275,39 @@ def xa_air_ipa_lr_round(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, r
             if (pi is None)
             else xa_air_ipa_lr_fn_rpo(fn, nth(0, pi), pi, cands, lpres, plen, rlen, blen, prng, brng, rrng, {}, {}, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg)
         )
-        return xa_air_ipa_lr_round(tail(fns), pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nth(0, r), nth(1, r), nth(2, r), nth(3, r), nth(4, r), nth(5, r), widen_p, nth(6, r))
+        return xa_air_ipa_lr_round_seq(tail(fns), pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nth(0, r), nth(1, r), nth(2, r), nth(3, r), nth(4, r), nth(5, r), widen_p, nth(6, r))
+
+# One synchronous IPA round over all module functions (exact parallel `pmap-vec` for `not widen-p` rounds >= 8 fns
+# with colon-free function names, pre-slicing `nblen`/`nbrng` per function for 100% sequential parity).
+def xa_air_ipa_lr_round(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg):
+    if ((not al_truthy(widen_p)) and
+        (xa_list_len(fns) >= 8) and
+        al_truthy(xa_air_ipa_lr_no_colon_fns_p(fns))):
+        bl_by = xa_air_ipa_lr_slice_by_fn(nblen)
+        br_by = xa_air_ipa_lr_slice_by_fn(nbrng)
+        sh = [pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, None, bl_by, br_by]
+        rv = pmap_vec(xa_air_ipa_lr_round_one, xa_air_ipa_lr_round_mk(fns, sh, None))
+        return xa_air_ipa_lr_round_merge(rv, 0, al_len(rv), nplen, nrlen, nblen, nprng, nbrng, nrrng, None, chg)
+    else:
+        return xa_air_ipa_lr_round_seq(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg)
+
+# Unordered `map-fold` Cousot narrowing intersection (exact equivalent of `xa-air-ipa-lr-narrow-inter`, zero `map-keys`).
+# local
+def xa_air_ipa_lr_narrow_inter_fold(m_old, m_new):
+    return al_map_fold((lambda out, k, ov: (
+        None
+        if (out is None)
+        else (
+            lambda nv:
+                (out if ((ov is None) or al_eq(ov, sym("bot"))) else (map_put(out, k, ov) if ((nv is None) or al_eq(nv, sym("bot")) or al_eq(nv, sym("top"))) else (map_put(out, k, nv) if al_eq(ov, sym("top")) else ((
+                    lambda lo:
+                        (
+                            lambda hi:
+                                (map_put(out, k, cons(lo, hi)) if al_truthy(xa_air_ipa_lr_rng_ok_p(lo, hi)) else None)
+                        )((tail(nv) if (tail(ov) is None) else (tail(ov) if (tail(nv) is None) else (tail(nv) if (tail(nv) < tail(ov)) else tail(ov)))))
+                )((head(nv) if (head(ov) is None) else (head(ov) if (head(nv) is None) else (head(nv) if (head(nv) > head(ov)) else head(ov))))) if (pairp(ov) and pairp(nv)) else None))))
+        )(m_new.get(k))
+    )), {}, m_old)
 
 # Sound Cousot narrowing loop (`rem` steps) `X_{k+1} = X_k ∩ F(X_k)` from verified post-fixpoint `X_0`.
 def xa_air_ipa_lr_narrow(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, rem: int):
@@ -4180,9 +4315,9 @@ def xa_air_ipa_lr_narrow(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, 
         return [plen, rlen, blen, prng, brng, rrng]
     else:
         nr = xa_air_ipa_lr_round(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, plen, rlen, blen, {}, {}, {}, None, None)
-        pr1 = xa_air_ipa_lr_narrow_inter(map_keys(prng), prng, nth(3, nr), {})
-        br1 = (None if (pr1 is None) else xa_air_ipa_lr_narrow_inter(map_keys(brng), brng, nth(4, nr), {}))
-        rr1 = (None if (br1 is None) else xa_air_ipa_lr_narrow_inter(map_keys(rrng), rrng, nth(5, nr), {}))
+        pr1 = xa_air_ipa_lr_narrow_inter_fold(prng, nth(3, nr))
+        br1 = (None if (pr1 is None) else xa_air_ipa_lr_narrow_inter_fold(brng, nth(4, nr)))
+        rr1 = (None if (br1 is None) else xa_air_ipa_lr_narrow_inter_fold(rrng, nth(5, nr)))
         if ((pr1 is None) or (br1 is None) or (rr1 is None)):
             return [plen, rlen, blen, {}, {}, {}]
         elif (al_equal(pr1, prng) and al_equal(br1, brng) and al_equal(rr1, rrng)):

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 231 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 235 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3236,58 +3236,72 @@ def xa_air_opt_idom_pv_loop(preds_m, b: int, nb: int, pv: list[Any]) -> list[Any
     else:
         return xa_air_opt_idom_pv_loop(preds_m, al_wrap((b + 1)), nb, vec_set(pv, b, preds_m.get(b)))
 
-# Single-function `!i64-vec` CHK dominator pass (state-machine arms keep `idv` uniquely owned without borrows).
-# Modes: `0` intersect, `1` merge remaining preds, `2` find first processed pred, `3` next RPO block (single-pred fast path).
+# 5-register-arg CHK dominator intersection using `!i64-vec` (slot `nb + 1` returns result; zero borrows, zero allocs, zero spills).
 # local
 # !unique: idv: !i64-vec, -> !i64-vec
-def xa_air_opt_idom_d_step(mode: int, rpo, pv: list[Any], nb: int, b: int, ps, cur: int, f1: int, f2: int, idv: list[int], rnv: list[int]) -> list[int]:
-    if al_num_eq(mode, 0):
-        if al_num_eq(f1, f2):
-            return xa_air_opt_idom_d_step(1, rpo, pv, nb, b, ps, f1, 0, 0, idv, rnv)
-        elif (al_vec_ref(rnv, f1) > al_vec_ref(rnv, f2)):
-            return xa_air_opt_idom_d_step(0, rpo, pv, nb, b, ps, cur, al_vec_ref(idv, f1), f2, idv, rnv)
+def xa_air_opt_idom_d_inter(f1: int, f2: int, idv: list[int], rnv: list[int], nb: int) -> list[int]:
+    if al_num_eq(f1, f2):
+        return i64_vec_set(idv, al_wrap((nb + 1)), f1)
+    elif (al_vec_ref(rnv, f1) > al_vec_ref(rnv, f2)):
+        return xa_air_opt_idom_d_inter(al_vec_ref(idv, f1), f2, idv, rnv, nb)
+    else:
+        return xa_air_opt_idom_d_inter(f1, al_vec_ref(idv, f2), idv, rnv, nb)
+
+# Intersect remaining processed predecessors in `ps` into `cur`, storing result in `idv[nb + 1]` (zero borrows/allocs).
+# local
+# !unique: idv: !i64-vec, -> !i64-vec
+def xa_air_opt_idom_d_merge(ps, cur: int, idv: list[int], rnv: list[int], nb: int) -> list[int]:
+    if (ps is None):
+        return i64_vec_set(idv, al_wrap((nb + 1)), cur)
+    else:
+        p = head(ps)
+        if (al_vec_ref(idv, p) < 0):
+            return xa_air_opt_idom_d_merge(tail(ps), cur, idv, rnv, nb)
         else:
-            return xa_air_opt_idom_d_step(0, rpo, pv, nb, b, ps, cur, f1, al_vec_ref(idv, f2), idv, rnv)
-    elif al_num_eq(mode, 1):
-        if (ps is None):
-            if al_num_eq(al_vec_ref(idv, b), cur):
-                return xa_air_opt_idom_d_step(3, rpo, pv, nb, 0, None, 0, 0, 0, idv, rnv)
-            else:
-                return xa_air_opt_idom_d_step(3, rpo, pv, nb, 0, None, 0, 0, 0, i64_vec_set(i64_vec_set(idv, b, cur), nb, 1), rnv)
-        else:
-            p = head(ps)
-            if (al_vec_ref(idv, p) < 0):
-                return xa_air_opt_idom_d_step(1, rpo, pv, nb, b, tail(ps), cur, 0, 0, idv, rnv)
-            else:
-                return xa_air_opt_idom_d_step(0, rpo, pv, nb, b, tail(ps), cur, p, cur, idv, rnv)
-    elif al_num_eq(mode, 2):
-        if (ps is None):
-            return xa_air_opt_idom_d_step(3, rpo, pv, nb, 0, None, 0, 0, 0, idv, rnv)
-        elif (al_vec_ref(idv, head(ps)) >= 0):
-            return xa_air_opt_idom_d_step(1, rpo, pv, nb, b, tail(ps), head(ps), 0, 0, idv, rnv)
-        else:
-            return xa_air_opt_idom_d_step(2, rpo, pv, nb, b, tail(ps), 0, 0, 0, idv, rnv)
-    elif (rpo is None):
+            v1: list[int] = xa_air_opt_idom_d_inter(p, cur, idv, rnv, nb)  # !unique
+            return xa_air_opt_idom_d_merge(tail(ps), al_vec_ref(v1, al_wrap((nb + 1))), v1, rnv, nb)
+
+# Find first processed predecessor in `ps` and merge the rest into `idv[nb + 1]` (-1 if none processed).
+# local
+# !unique: idv: !i64-vec, -> !i64-vec
+def xa_air_opt_idom_d_first(ps, idv: list[int], rnv: list[int], nb: int) -> list[int]:
+    if (ps is None):
+        return i64_vec_set(idv, al_wrap((nb + 1)), -1)
+    elif (al_vec_ref(idv, head(ps)) >= 0):
+        return xa_air_opt_idom_d_merge(tail(ps), head(ps), idv, rnv, nb)
+    else:
+        return xa_air_opt_idom_d_first(tail(ps), idv, rnv, nb)
+
+# 5-register-arg `!i64-vec` CHK dominator RPO sweep (slot `nb` = changed flag, slot `nb + 1` = scratch result).
+# local
+# !unique: idv: !i64-vec, -> !i64-vec
+def xa_air_opt_idom_d_step(rpo, pv: list[Any], nb: int, idv: list[int], rnv: list[int]) -> list[int]:
+    if (rpo is None):
         return idv
     else:
         nb0 = head(rpo)
         ps0 = (None if al_num_eq(nb0, 0) else al_vec_ref(pv, nb0))
         if (ps0 is None):
-            return xa_air_opt_idom_d_step(3, tail(rpo), pv, nb, 0, None, 0, 0, 0, idv, rnv)
+            return xa_air_opt_idom_d_step(tail(rpo), pv, nb, idv, rnv)
         elif (tail(ps0) is None):
             p0 = head(ps0)
             if ((al_vec_ref(idv, p0) < 0) or al_num_eq(al_vec_ref(idv, nb0), p0)):
-                return xa_air_opt_idom_d_step(3, tail(rpo), pv, nb, 0, None, 0, 0, 0, idv, rnv)
+                return xa_air_opt_idom_d_step(tail(rpo), pv, nb, idv, rnv)
             else:
-                return xa_air_opt_idom_d_step(3, tail(rpo), pv, nb, 0, None, 0, 0, 0, i64_vec_set(i64_vec_set(idv, nb0, p0), nb, 1), rnv)
+                return xa_air_opt_idom_d_step(tail(rpo), pv, nb, i64_vec_set(i64_vec_set(idv, nb0, p0), nb, 1), rnv)
         else:
-            return xa_air_opt_idom_d_step(2, tail(rpo), pv, nb, nb0, ps0, 0, 0, 0, idv, rnv)
+            v1: list[int] = xa_air_opt_idom_d_first(ps0, idv, rnv, nb)  # !unique
+            cur = al_vec_ref(v1, al_wrap((nb + 1)))
+            if ((cur < 0) or al_num_eq(al_vec_ref(v1, nb0), cur)):
+                return xa_air_opt_idom_d_step(tail(rpo), pv, nb, v1, rnv)
+            else:
+                return xa_air_opt_idom_d_step(tail(rpo), pv, nb, i64_vec_set(i64_vec_set(v1, nb0, cur), nb, 1), rnv)
 
 # Converges dense CHK dominators in place over `idv[0..nb)` (slot `nb` is the per-sweep changed flag).
 # local
 # !unique: idv: !i64-vec, -> !i64-vec
 def xa_air_opt_idom_d_fix(rpo, pv: list[Any], nb: int, idv: list[int], rnv: list[int]) -> list[int]:
-    v1: list[int] = xa_air_opt_idom_d_step(3, rpo, pv, nb, 0, None, 0, 0, 0, i64_vec_set(idv, nb, 0), rnv)  # !unique
+    v1: list[int] = xa_air_opt_idom_d_step(rpo, pv, nb, i64_vec_set(idv, nb, 0), rnv)  # !unique
     if al_num_eq(al_vec_ref(v1, nb), 0):
         return v1
     else:
@@ -3304,6 +3318,17 @@ def xa_air_opt_idom_d_tomap(rpo, idv, m: dict[Any, Any]) -> dict[Any, Any]:
         d = al_vec_ref(idv, b)
         return xa_air_opt_idom_d_tomap(tail(rpo), idv, (map_put(m, b, d) if (d >= 0) else m))
 
+# Computes the exact CHK immediate-dominator map directly from dense predecessor vector `pv` (zero `preds-m` copy).
+# !unique: -> !map
+def xa_air_opt_idom_dense_pv(rpo, pv: list[Any], nb: int, rnv) -> dict[Any, Any]:
+    if (rpo is None):
+        return {}
+    elif ((tail(rpo) is None) and al_num_eq(head(rpo), 0)):
+        return map_put({}, 0, 0)
+    else:
+        idv: list[int] = xa_air_opt_idom_d_fix(rpo, pv, nb, i64_vec_set(([-1] * (al_wrap((nb + 2)))), 0, 0), rnv)  # !unique
+        return xa_air_opt_idom_d_tomap(rpo, idv, {})
+
 # Computes the exact Cooper-Harvey-Kennedy immediate-dominator map using dense `!i64-vec` tables for `nb <= dense-cap`.
 # !unique: -> !map
 def xa_air_opt_idom_dense(rpo, preds_m, nb: int, rnv) -> dict[Any, Any]:
@@ -3312,9 +3337,7 @@ def xa_air_opt_idom_dense(rpo, preds_m, nb: int, rnv) -> dict[Any, Any]:
     elif ((tail(rpo) is None) and al_num_eq(head(rpo), 0)):
         return map_put({}, 0, 0)
     else:
-        pv = xa_air_opt_idom_pv_loop(preds_m, 0, nb, xa_air_mk_vec_fill(nb, None))
-        idv: list[int] = xa_air_opt_idom_d_fix(rpo, pv, nb, i64_vec_set(([-1] * (al_wrap((nb + 1)))), 0, 0), rnv)  # !unique
-        return xa_air_opt_idom_d_tomap(rpo, idv, {})
+        return xa_air_opt_idom_dense_pv(rpo, xa_air_opt_idom_pv_loop(preds_m, 0, nb, xa_air_mk_vec_fill(nb, None)), nb, rnv)
 
 # True when every successor in `ss` has strictly greater RPO rank than `ru`.
 # local

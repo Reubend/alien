@@ -3728,34 +3728,36 @@ def xa_air_r13_loop_walk(wl, h: int, preds_m, seen):
             return xa_air_r13_loop_walk(xa_append_fast(preds_m.get(u), tail(wl)), h, preds_m, map_put(seen, u, True))
 
 # local
-def xa_air_r13_loop_succs(tas, b: int, bi, idom, nb: int, preds_m, lm):
+def xa_air_r13_loop_succs(tas, b: int, rb: int, bi, idom, rpo_pos, nb: int, preds_m, lm):
     if (tas is None):
         return lm
     else:
         op = head(tas)
         tg = xa_air_v_op_tag(op)
         if al_eq(tg, sym("sw-arm")):
-            return xa_air_r13_loop_succs(cons(nth(2, op), tail(tas)), b, bi, idom, nb, preds_m, lm)
+            return xa_air_r13_loop_succs(cons(nth(2, op), tail(tas)), b, rb, bi, idom, rpo_pos, nb, preds_m, lm)
         elif al_eq(tg, sym("blk-ref")):
             h = bi.get(str(xa_air_v_op_arg1(op)))
-            return xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, (
+            rh = (None if (h is None) else rpo_pos.get(h))
+            return xa_air_r13_loop_succs(tail(tas), b, rb, bi, idom, rpo_pos, nb, preds_m, (
                 xa_air_r13_loop_walk([b], h, preds_m, map_put(lm, h, True))
-                if ((not (h is None)) and al_truthy(xa_air_r13_dom_p(idom, h, b, nb)))
+                if ((not (rh is None)) and (rh <= rb) and al_truthy(xa_air_r13_dom_p(idom, h, b, nb)))
                 else lm
             ))
         else:
-            return xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, lm)
+            return xa_air_r13_loop_succs(tail(tas), b, rb, bi, idom, rpo_pos, nb, preds_m, lm)
 
 # local
-def xa_air_r13_in_loop_m(blks: list[Any], b: int, nb: int, bi, idom, preds_m, lm):
+def xa_air_r13_in_loop_m(blks: list[Any], b: int, nb: int, bi, idom, rpo_pos, preds_m, lm):
     if (b >= nb):
         return lm
     else:
         tm = xa_air_blk_term(al_vec_ref(blks, b))
-        return xa_air_r13_in_loop_m(blks, al_wrap((b + 1)), nb, bi, idom, preds_m, (
+        rb = rpo_pos.get(b)
+        return xa_air_r13_in_loop_m(blks, al_wrap((b + 1)), nb, bi, idom, rpo_pos, preds_m, (
             lm
-            if (tm is None)
-            else xa_air_r13_loop_succs(xa_air_term_args(tm), b, bi, idom, nb, preds_m, lm)
+            if ((tm is None) or (rb is None))
+            else xa_air_r13_loop_succs(xa_air_term_args(tm), b, rb, bi, idom, rpo_pos, nb, preds_m, lm)
         ))
 
 # local
@@ -4077,10 +4079,10 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                 if (al_len(it) > 0):
                     return fn
                 else:
-                    pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, {})
+                    pc = xa_air_opt_l_dp_pred_counts_noh(blks, 0, nb, bi, {})
                     uc_m = xa_air_r5_uc_blks(blks, 0, nb, {})
                     db_m = xa_air_r5ca_def_blks(blks, 0, nb, {})
-                    in_loop_m = xa_air_r13_in_loop_m(blks, 0, nb, bi, idom, preds_m, {})
+                    in_loop_m = xa_air_r13_in_loop_m(blks, 0, nb, bi, idom, xa_air_opt_build_rpo_num(rpo, 0, {}), preds_m, {})
                     hit = xa_air_r13sg_find(fn, blks, 0, nb, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m, preds_m)
                     if (hit is None):
                         return fn
@@ -4917,14 +4919,13 @@ def xa_air_r13bp_rounds(fn, rem: int):
     if (rem <= 0):
         return fn
     else:
-        f0 = xa_air_opt_l_cfg_dce(fn)
-        blks = xa_air_fn_blocks(f0)
+        blks = xa_air_fn_blocks(fn)
         nb = al_len(blks)
         if ((nb < 3) or (not al_truthy(xa_air_r4_no_reg_p(blks, 0, nb)))):
             return fn
         else:
-            bi = xa_air_fn_blkidx(f0)
-            vt = xa_air_fn_valtbl(f0)
+            bi = xa_air_fn_blkidx(fn)
+            vt = xa_air_fn_valtbl(fn)
             pri = xa_air_opt_blks_pri(blks, bi)
             rpo = nth(1, pri)
             idom = nth(2, pri)
@@ -4935,14 +4936,14 @@ def xa_air_r13bp_rounds(fn, rem: int):
                 if (al_len(it) > 0):
                     return fn
                 else:
-                    pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, {})
+                    pc = xa_air_opt_l_dp_pred_counts_noh(blks, 0, nb, bi, {})
                     uc_m = xa_air_r5_uc_blks(blks, 0, nb, {})
                     vlen_m = xa_air_r13nn_vlen_blks(blks, 0, nb, vt, {})
                     cmp_m = xa_air_r13nn_cmp_blks(blks, 0, nb, {})
                     r0 = xa_air_r13nn_rpo(rpo, blks, vt, idom, pc, it, cmp_m, vlen_m, {}, {}, {}, None)
                     nn_out = nth(2, r0)
                     if al_truthy(nth(1, r0)):
-                        return xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(f0, xa_air_r2_apply_edits(blks, 0, nb, nth(0, r0), None))), al_wrap((rem - 1)))
+                        return xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, xa_air_r2_apply_edits(blks, 0, nb, nth(0, r0), None))), al_wrap((rem - 1)))
                     else:
                         hit = xa_air_r13bp_find(blks, 1, nb, bi, pc, uc_m, it, idom, nn_out)
                         if (hit is None):
@@ -4961,7 +4962,7 @@ def xa_air_r13bp_rounds(fn, rem: int):
                             nps = nth(0, pr)
                             sub_m = nth(1, pr)
                             vops = nth(2, pr)
-                            if (not al_truthy(xa_air_r2u_facts_clean_p(f0, blks, sub_m))):
+                            if (not al_truthy(xa_air_r2u_facts_clean_p(fn, blks, sub_m))):
                                 return fn
                             else:
                                 htm = xa_air_blk_term(hblk)
@@ -4982,14 +4983,15 @@ def xa_air_r13bp_rounds(fn, rem: int):
                                 ed1 = xa_air_r13bp_rw_preds(preds, blks, bbnm, ed0)
                                 ed2 = xa_air_r13bp_dom_sub_blks(blks, 0, nb, bb, idom, sub_m, ed1)
                                 b1 = xa_air_r2_apply_edits(blks, 0, nb, ed2, None)
-                                return xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(f0, b1)), al_wrap((rem - 1)))
+                                return xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, b1)), al_wrap((rem - 1)))
 
 def xa_air_opt_r13_nonneg_ne_neg_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
     else:
-        f1 = xa_air_r13bp_rounds(fn, 4)
-        if al_eq(f1, fn):
+        f0 = xa_air_opt_l_cfg_dce(fn)
+        f1 = xa_air_r13bp_rounds(f0, 4)
+        if al_eq(f1, f0):
             return fn
         else:
             return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1))
@@ -5394,7 +5396,7 @@ def xa_air_opt_r14_dom_untag_fn(fn):
                     if al_num_eq(al_len(ult_m), 0):
                         return fn
                     else:
-                        pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, {})
+                        pc = xa_air_opt_l_dp_pred_counts_noh(blks, 0, nb, bi, {})
                         frefs = xa_air_uiv_fact_refs(fn, blks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {}))
                         wr = xa_air_r14du_walk_rpo(rpo, blks, bi, idom, pc, vt, ult_m, ult2_m, add8_m, frefs, {}, {}, {}, None)
                         if (not al_truthy(tail(wr))):

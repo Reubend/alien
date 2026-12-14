@@ -2092,47 +2092,53 @@
     pv
     (xa-air-opt-idom-pv-loop preds-m (fx+ b 1) nb (vec-set pv b (get preds-m b)))))
 
-;; Single-function `!i64-vec` CHK dominator pass (state-machine arms keep `idv` uniquely owned without borrows).
-;; Modes: `0` intersect, `1` merge remaining preds, `2` find first processed pred, `3` next RPO block (single-pred fast path).
-(def- xa-air-opt-idom-d-step ((mode i64) rpo (pv vec) (nb i64) (b i64) ps (cur i64) (f1 i64) (f2 i64) (idv !i64-vec) (rnv i64-vec)) -> !i64-vec
+;; 5-register-arg CHK dominator intersection using `!i64-vec` (slot `nb + 1` returns result; zero borrows, zero allocs, zero spills).
+(def- xa-air-opt-idom-d-inter ((f1 i64) (f2 i64) (idv !i64-vec) (rnv i64-vec) (nb i64)) -> !i64-vec
   (cond
-    ((fx= mode 0)
-     (cond
-       ((fx= f1 f2) (xa-air-opt-idom-d-step 1 rpo pv nb b ps f1 0 0 idv rnv))
-       ((fx> (i64-vec-ref rnv f1) (i64-vec-ref rnv f2))
-        (xa-air-opt-idom-d-step 0 rpo pv nb b ps cur (i64-vec-ref idv f1) f2 idv rnv))
-       (t (xa-air-opt-idom-d-step 0 rpo pv nb b ps cur f1 (i64-vec-ref idv f2) idv rnv))))
-    ((fx= mode 1)
-     (if (null ps)
-       (if (fx= (i64-vec-ref idv b) cur)
-         (xa-air-opt-idom-d-step 3 rpo pv nb 0 nil 0 0 0 idv rnv)
-         (xa-air-opt-idom-d-step 3 rpo pv nb 0 nil 0 0 0 (i64-vec-set (i64-vec-set idv b cur) nb 1) rnv))
-       (let ((p (car ps)))
-         (if (fx< (i64-vec-ref idv p) 0)
-           (xa-air-opt-idom-d-step 1 rpo pv nb b (cdr ps) cur 0 0 idv rnv)
-           (xa-air-opt-idom-d-step 0 rpo pv nb b (cdr ps) cur p cur idv rnv)))))
-    ((fx= mode 2)
-     (cond
-       ((null ps) (xa-air-opt-idom-d-step 3 rpo pv nb 0 nil 0 0 0 idv rnv))
-       ((fx>= (i64-vec-ref idv (car ps)) 0)
-        (xa-air-opt-idom-d-step 1 rpo pv nb b (cdr ps) (car ps) 0 0 idv rnv))
-       (t (xa-air-opt-idom-d-step 2 rpo pv nb b (cdr ps) 0 0 0 idv rnv))))
-    ((null rpo) idv)
-    (t
-     (let* ((nb0 (car rpo))
-            (ps0 (if (fx= nb0 0) nil (vec-ref pv nb0))))
-       (cond
-         ((null ps0) (xa-air-opt-idom-d-step 3 (cdr rpo) pv nb 0 nil 0 0 0 idv rnv))
-         ((null (cdr ps0))
-          (let ((p0 (car ps0)))
-            (if (or (fx< (i64-vec-ref idv p0) 0) (fx= (i64-vec-ref idv nb0) p0))
-              (xa-air-opt-idom-d-step 3 (cdr rpo) pv nb 0 nil 0 0 0 idv rnv)
-              (xa-air-opt-idom-d-step 3 (cdr rpo) pv nb 0 nil 0 0 0 (i64-vec-set (i64-vec-set idv nb0 p0) nb 1) rnv))))
-         (t (xa-air-opt-idom-d-step 2 (cdr rpo) pv nb nb0 ps0 0 0 0 idv rnv)))))))
+    ((fx= f1 f2) (i64-vec-set idv (fx+ nb 1) f1))
+    ((fx> (i64-vec-ref rnv f1) (i64-vec-ref rnv f2))
+     (xa-air-opt-idom-d-inter (i64-vec-ref idv f1) f2 idv rnv nb))
+    (t (xa-air-opt-idom-d-inter f1 (i64-vec-ref idv f2) idv rnv nb))))
+
+;; Intersect remaining processed predecessors in `ps` into `cur`, storing result in `idv[nb + 1]` (zero borrows/allocs).
+(def- xa-air-opt-idom-d-merge (ps (cur i64) (idv !i64-vec) (rnv i64-vec) (nb i64)) -> !i64-vec
+  (if (null ps) (i64-vec-set idv (fx+ nb 1) cur)
+    (let ((p (car ps)))
+      (if (fx< (i64-vec-ref idv p) 0)
+        (xa-air-opt-idom-d-merge (cdr ps) cur idv rnv nb)
+        (let (((v1 !i64-vec) (xa-air-opt-idom-d-inter p cur idv rnv nb)))
+          (xa-air-opt-idom-d-merge (cdr ps) (i64-vec-ref v1 (fx+ nb 1)) v1 rnv nb))))))
+
+;; Find first processed predecessor in `ps` and merge the rest into `idv[nb + 1]` (-1 if none processed).
+(def- xa-air-opt-idom-d-first (ps (idv !i64-vec) (rnv i64-vec) (nb i64)) -> !i64-vec
+  (cond
+    ((null ps) (i64-vec-set idv (fx+ nb 1) -1))
+    ((fx>= (i64-vec-ref idv (car ps)) 0)
+     (xa-air-opt-idom-d-merge (cdr ps) (car ps) idv rnv nb))
+    (t (xa-air-opt-idom-d-first (cdr ps) idv rnv nb))))
+
+;; 5-register-arg `!i64-vec` CHK dominator RPO sweep (slot `nb` = changed flag, slot `nb + 1` = scratch result).
+(def- xa-air-opt-idom-d-step (rpo (pv vec) (nb i64) (idv !i64-vec) (rnv i64-vec)) -> !i64-vec
+  (if (null rpo) idv
+    (let* ((nb0 (car rpo))
+           (ps0 (if (fx= nb0 0) nil (vec-ref pv nb0))))
+      (cond
+        ((null ps0) (xa-air-opt-idom-d-step (cdr rpo) pv nb idv rnv))
+        ((null (cdr ps0))
+         (let ((p0 (car ps0)))
+           (if (or (fx< (i64-vec-ref idv p0) 0) (fx= (i64-vec-ref idv nb0) p0))
+             (xa-air-opt-idom-d-step (cdr rpo) pv nb idv rnv)
+             (xa-air-opt-idom-d-step (cdr rpo) pv nb (i64-vec-set (i64-vec-set idv nb0 p0) nb 1) rnv))))
+        (t
+         (let* (((v1 !i64-vec) (xa-air-opt-idom-d-first ps0 idv rnv nb))
+                (cur (i64-vec-ref v1 (fx+ nb 1))))
+           (if (or (fx< cur 0) (fx= (i64-vec-ref v1 nb0) cur))
+             (xa-air-opt-idom-d-step (cdr rpo) pv nb v1 rnv)
+             (xa-air-opt-idom-d-step (cdr rpo) pv nb (i64-vec-set (i64-vec-set v1 nb0 cur) nb 1) rnv))))))))
 
 ;; Converges dense CHK dominators in place over `idv[0..nb)` (slot `nb` is the per-sweep changed flag).
 (def- xa-air-opt-idom-d-fix (rpo (pv vec) (nb i64) (idv !i64-vec) (rnv i64-vec)) -> !i64-vec
-  (let (((v1 !i64-vec) (xa-air-opt-idom-d-step 3 rpo pv nb 0 nil 0 0 0 (i64-vec-set idv nb 0) rnv)))
+  (let (((v1 !i64-vec) (xa-air-opt-idom-d-step rpo pv nb (i64-vec-set idv nb 0) rnv)))
     (if (fx= (i64-vec-ref v1 nb) 0) v1 (xa-air-opt-idom-d-fix rpo pv nb v1 rnv))))
 
 ;; Materializes converged dense `idv` into a `!map` (`b -> idom(b)`) once at the end of dominator computation.
@@ -2143,15 +2149,21 @@
            (d (i64-vec-ref idv b)))
       (xa-air-opt-idom-d-tomap (cdr rpo) idv (if (fx>= d 0) (put m b d) m)))))
 
+;; Computes the exact CHK immediate-dominator map directly from dense predecessor vector `pv` (zero `preds-m` copy).
+(def xa-air-opt-idom-dense-pv (rpo (pv vec) (nb i64) rnv) -> !map
+  (cond
+    ((null rpo) (map))
+    ((and (null (cdr rpo)) (fx= (car rpo) 0)) (put (map) 0 0))
+    (t
+     (let (((idv !i64-vec) (xa-air-opt-idom-d-fix rpo pv nb (i64-vec-set (i64-vec-make (fx+ nb 2) -1) 0 0) rnv)))
+       (xa-air-opt-idom-d-tomap rpo idv (map))))))
+
 ;; Computes the exact Cooper-Harvey-Kennedy immediate-dominator map using dense `!i64-vec` tables for `nb <= dense-cap`.
 (def xa-air-opt-idom-dense (rpo preds-m (nb i64) rnv) -> !map
   (cond
     ((null rpo) (map))
     ((and (null (cdr rpo)) (fx= (car rpo) 0)) (put (map) 0 0))
-    (t
-     (let* ((pv (xa-air-opt-idom-pv-loop preds-m 0 nb (xa-air-mk-vec-fill nb nil)))
-            ((idv !i64-vec) (xa-air-opt-idom-d-fix rpo pv nb (i64-vec-set (i64-vec-make (fx+ nb 1) -1) 0 0) rnv)))
-       (xa-air-opt-idom-d-tomap rpo idv (map))))))
+    (t (xa-air-opt-idom-dense-pv rpo (xa-air-opt-idom-pv-loop preds-m 0 nb (xa-air-mk-vec-fill nb nil)) nb rnv))))
 
 ;; True when every successor in `ss` has strictly greater RPO rank than `ru`.
 (def- xa-air-wproof-dag-succs-p (ss (ru i64) (rnv i64-vec)) -> bool

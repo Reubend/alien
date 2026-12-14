@@ -4561,7 +4561,7 @@ private fun xaAirR20ddFindCand(blks: List<Any?>, b: Long, nb: Long, bi: Any?, pr
             xaAirVOpTag(nth(2L, tas)) == "blk-ref")) {
             return xaAirR20ddFindCand(blks, b + 1L, nb, bi, predsM, it)
         } else {
-            val ii = xaAirR20ddIvInfo(iv, 0L, iv.size, null, null)
+            val ii = if ((xaAirR20ddFindStPreds(ps, b, -1L, bnm, blks, null)) == null) null else xaAirR20ddIvInfo(iv, 0L, iv.size, null, null)
             if (ii == null || !(ii.first != null)) {
                 return xaAirR20ddFindCand(blks, b + 1L, nb, bi, predsM, it)
             } else {

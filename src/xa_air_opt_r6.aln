@@ -1981,23 +1981,24 @@
         (xa-air-r13-loop-walk (cdr wl) h preds-m (put seen u t))
         (xa-air-r13-loop-walk (xa-append-fast (get preds-m u) (cdr wl)) h preds-m (put seen u t))))))
 
-(def- xa-air-r13-loop-succs (tas (b i64) bi idom (nb i64) preds-m lm)
+(def- xa-air-r13-loop-succs (tas (b i64) (rb i64) bi idom rpo-pos (nb i64) preds-m lm)
   (if (null tas) lm
     (let* ((op (car tas)) (tg (xa-air-v-op-tag op)))
       (cond
-        ((eq tg 'sw-arm) (xa-air-r13-loop-succs (cons (nth 2 op) (cdr tas)) b bi idom nb preds-m lm))
+        ((eq tg 'sw-arm) (xa-air-r13-loop-succs (cons (nth 2 op) (cdr tas)) b rb bi idom rpo-pos nb preds-m lm))
         ((eq tg 'blk-ref)
-         (let ((h (get bi (str (xa-air-v-op-arg1 op)))))
-           (xa-air-r13-loop-succs (cdr tas) b bi idom nb preds-m
-             (if (and (not (null h)) (xa-air-r13-dom-p idom h b nb))
+         (let* ((h (get bi (str (xa-air-v-op-arg1 op))))
+                (rh (if (null h) nil (get rpo-pos h))))
+           (xa-air-r13-loop-succs (cdr tas) b rb bi idom rpo-pos nb preds-m
+             (if (and (not (null rh)) (fx<= rh rb) (xa-air-r13-dom-p idom h b nb))
                (xa-air-r13-loop-walk (list b) h preds-m (put lm h t)) lm))))
-        (t (xa-air-r13-loop-succs (cdr tas) b bi idom nb preds-m lm))))))
+        (t (xa-air-r13-loop-succs (cdr tas) b rb bi idom rpo-pos nb preds-m lm))))))
 
-(def- xa-air-r13-in-loop-m ((blks vec) (b i64) (nb i64) bi idom preds-m lm)
+(def- xa-air-r13-in-loop-m ((blks vec) (b i64) (nb i64) bi idom rpo-pos preds-m lm)
   (if (fx>= b nb) lm
-    (let ((tm (xa-air-blk-term (vec-ref blks b))))
-      (xa-air-r13-in-loop-m blks (fx+ b 1) nb bi idom preds-m
-        (if (null tm) lm (xa-air-r13-loop-succs (xa-air-term-args tm) b bi idom nb preds-m lm))))))
+    (let ((tm (xa-air-blk-term (vec-ref blks b))) (rb (get rpo-pos b)))
+      (xa-air-r13-in-loop-m blks (fx+ b 1) nb bi idom rpo-pos preds-m
+        (if (or (null tm) (null rb)) lm (xa-air-r13-loop-succs (xa-air-term-args tm) b rb bi idom rpo-pos nb preds-m lm))))))
 
 (def- xa-air-r13-ops-cnt (ops (nm str) (acc i64))
   (if (null ops) acc
@@ -2176,10 +2177,10 @@
             (let* ((it (xa-air-dbp-inst-tgts-blks blks 0 nb (map))))
               (if (fx> (map-len it) 0)
                 fn
-                (let* ((pc (xa-air-opt-l-dp-pred-counts blks 0 nb bi (map)))
+                (let* ((pc (xa-air-opt-l-dp-pred-counts-noh blks 0 nb bi (map)))
                        (uc-m (xa-air-r5-uc-blks blks 0 nb (map)))
                        (db-m (xa-air-r5ca-def-blks blks 0 nb (map)))
-                       (in-loop-m (xa-air-r13-in-loop-m blks 0 nb bi idom preds-m (map)))
+                       (in-loop-m (xa-air-r13-in-loop-m blks 0 nb bi idom (xa-air-opt-build-rpo-num rpo 0 (map)) preds-m (map)))
                        (hit (xa-air-r13sg-find fn blks 0 nb bi vt pc it uc-m db-m idom in-loop-m hoist-m preds-m)))
                   (if (null hit)
                     fn
@@ -2608,22 +2609,22 @@
 
 (def- xa-air-r13bp-rounds (fn (rem i64))
   (if (fx<= rem 0) fn
-    (let* ((f0 (xa-air-opt-l-cfg-dce fn)) (blks (xa-air-fn-blocks f0)) (nb (vec-len blks)))
+    (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks)))
       (if (or (fx< nb 3) (not (xa-air-r4-no-reg-p blks 0 nb))) fn
-        (let* ((bi (xa-air-fn-blkidx f0)) (vt (xa-air-fn-valtbl f0))
+        (let* ((bi (xa-air-fn-blkidx fn)) (vt (xa-air-fn-valtbl fn))
                (pri (xa-air-opt-blks-pri blks bi)) (rpo (nth 1 pri)) (idom (nth 2 pri)))
           (if (not (fx= (xa-list-len rpo) nb)) fn
             (let* ((it (xa-air-dbp-inst-tgts-blks blks 0 nb (map))))
               ;; Fail closed when any instruction-level target (catch/switch handler) exists so CFG dominance & `pc` are exact.
               (if (fx> (map-len it) 0) fn
-                (let* ((pc (xa-air-opt-l-dp-pred-counts blks 0 nb bi (map)))
+                (let* ((pc (xa-air-opt-l-dp-pred-counts-noh blks 0 nb bi (map)))
                        (uc-m (xa-air-r5-uc-blks blks 0 nb (map)))
                        (vlen-m (xa-air-r13nn-vlen-blks blks 0 nb vt (map)))
                        (cmp-m (xa-air-r13nn-cmp-blks blks 0 nb (map)))
                        (r0 (xa-air-r13nn-rpo rpo blks vt idom pc it cmp-m vlen-m (map) (map) (map) nil))
                        (nn-out (nth 2 r0)))
               (if (nth 1 r0)
-                (xa-air-r13bp-rounds (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn f0 (xa-air-r2-apply-edits blks 0 nb (nth 0 r0) nil))) (fx- rem 1))
+                (xa-air-r13bp-rounds (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (xa-air-r2-apply-edits blks 0 nb (nth 0 r0) nil))) (fx- rem 1))
                 (let ((hit (xa-air-r13bp-find blks 1 nb bi pc uc-m it idom nn-out)))
                   (if (null hit) fn
                     (let* ((hm (car hit)) (preds (cdr hit))
@@ -2632,7 +2633,7 @@
                            (bbnm (str (xa-air-blk-name bblk))) (hps (xa-air-blk-params hblk))
                            (pr (xa-air-r13bp-mk-ps hps 0 vt (map) nil (map) nil))
                            (nps (nth 0 pr)) (sub-m (nth 1 pr)) (vops (nth 2 pr)))
-                      (if (not (xa-air-r2u-facts-clean-p f0 blks sub-m)) fn
+                      (if (not (xa-air-r2u-facts-clean-p fn blks sub-m)) fn
                         (let* ((htm (xa-air-blk-term hblk)) (htas (xa-air-term-args htm))
                                (bref (list 'blk-ref bbnm vops))
                                (nhtas (if is-t (list (nth 0 htas) bref (nth 2 htas)) (list (nth 0 htas) (nth 1 htas) bref)))
@@ -2647,11 +2648,12 @@
                                (ed1 (xa-air-r13bp-rw-preds preds blks bbnm ed0))
                                (ed2 (xa-air-r13bp-dom-sub-blks blks 0 nb bb idom sub-m ed1))
                                (b1 (xa-air-r2-apply-edits blks 0 nb ed2 nil)))
-                          (xa-air-r13bp-rounds (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn f0 b1)) (fx- rem 1)))))))))))))))))
+                          (xa-air-r13bp-rounds (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn b1)) (fx- rem 1)))))))))))))))))
 
 (def xa-air-opt-r13-nonneg-ne-neg-fn (fn)
   (if (not (xa-air-opt-loop-enabled-p fn)) fn
-    (let ((f1 (xa-air-r13bp-rounds fn 4))) (if (eq f1 fn) fn (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-core f1))))))
+    (let* ((f0 (xa-air-opt-l-cfg-dce fn)) (f1 (xa-air-r13bp-rounds f0 4)))
+      (if (eq f1 f0) fn (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-core f1))))))
 
 ;; ============================================================================
 ;; R14-2: Dominated Tagged-Offset Distribution (`xa-air-opt-r14-dom-untag-fn`)
@@ -2858,7 +2860,7 @@
                        (sc (xa-air-r14du-scan-rpo rpo blks vt (map) vl0 (map) (map) (map) (map) (map) (map) (map)))
                        (ult-m (nth 0 sc)) (add8-m (nth 1 sc)) (ult2-m (nth 2 sc)))
                   (if (fx= (map-len ult-m) 0) fn
-                    (let* ((pc (xa-air-opt-l-dp-pred-counts blks 0 nb bi (map)))
+                    (let* ((pc (xa-air-opt-l-dp-pred-counts-noh blks 0 nb bi (map)))
                            (frefs (xa-air-uiv-fact-refs fn blks 0 nb (xa-air-dbp-mark-pfacts (xa-air-fn-params fn) (map))))
                            (wr (xa-air-r14du-walk-rpo rpo blks bi idom pc vt ult-m ult2-m add8-m frefs (map) (map) (map) nil)))
                       (if (not (cdr wr)) fn

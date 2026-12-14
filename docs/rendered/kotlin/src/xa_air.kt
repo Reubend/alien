@@ -2634,14 +2634,37 @@ fun xaAirVOpTag(op: Any?): Any? {
     }
 }
 
-// Reads the first payload field, returning nil on a short or malformed operand.
+// Reads the first payload field, returning nil on a short or malformed operand (inline cadr, zero `rt_b_nth` call).
 fun xaAirVOpArg1(op: Any?): Any? {
-    return nth(1L, op)
+    if (pairp(op)) {
+        val d = op.second
+        if (pairp(d)) {
+            return d.first
+        } else {
+            return null
+        }
+    } else {
+        return null
+    }
 }
 
-// Reads the second payload field, returning nil on a short or malformed operand.
+// Reads the second payload field, returning nil on a short or malformed operand (inline caddr, zero `rt_b_nth` call).
 fun xaAirVOpArg2(op: Any?): Any? {
-    return nth(2L, op)
+    if (pairp(op)) {
+        val d = op.second
+        if (pairp(d)) {
+            val d2 = d.second
+            if (pairp(d2)) {
+                return d2.first
+            } else {
+                return null
+            }
+        } else {
+            return null
+        }
+    } else {
+        return null
+    }
 }
 
 // Linearly tests whether a value is equal to any element of a list.

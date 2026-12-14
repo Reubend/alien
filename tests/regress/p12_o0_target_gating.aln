@@ -83,6 +83,14 @@
            (s (fxshr m 50)))
       (wide-merge-check (fx+ a 3) (fx+ b 5) flag (fx- k 1) (fx+ acc (fxand s 1023))))))
 
+;; Regression for `xa-air-ipa-lr-round` colon-bearing function-name parity (`>= 8` fns with seeded non-backedge joins).
+(def- |p12:colon-join| ((v i32-vec) (flag i64) (k i64) (acc i64)) -> i64
+  (if (fx<= k 0)
+    acc
+    (let* ((picked (if (fx= (fxand (fx+ flag k) 1) 0) v (i32-vec-make 16 k)))
+           (x (i32-vec-ref picked (fxand k 15))))
+      (|p12:colon-join| v flag (fx- k 1) (fx+ acc x)))))
+
 (def main () -> i64 !io
   (let* ((v0 (fill-i32 (i32-vec-make 16 0) 0 16))
          (v1 (run-bumps v0 0))
@@ -95,8 +103,9 @@
          (es (even-sum-i32 v2 0 0))
          (os (odd-sum-i32 v2 0 0))
          (cg (count-gt-i32 v2 0 20 0))
-         (wm (wide-merge-check 7 13 1 12 0)))
-    (print (cat "p12cg:" (str s0) ":" (str s1) ":" (str rv) ":" (str xr) ":" (str md) ":" (str es) ":" (str os) ":" (str cg) ":" (str wm)))
+         (wm (wide-merge-check 7 13 1 12 0))
+         (cj (|p12:colon-join| v2 1 10 0)))
+    (print (cat "p12cg:" (str s0) ":" (str s1) ":" (str rv) ":" (str xr) ":" (str md) ":" (str es) ":" (str os) ":" (str cg) ":" (str wm) ":" (str cj)))
     0))
 
 (main)

@@ -1893,7 +1893,8 @@
                     (fx= (xa-list-len tas) 3)
                     (eq (xa-air-v-op-tag (nth 1 tas)) 'blk-ref) (eq (xa-air-v-op-tag (nth 2 tas)) 'blk-ref)))
         (xa-air-r20dd-find-cand blks (fx+ b 1) nb bi preds-m it)
-        (let ((ii (xa-air-r20dd-iv-info iv 0 (vec-len iv) nil nil)))
+        (let ((ii (if (null (xa-air-r20dd-find-st-preds ps b -1 bnm blks nil)) nil
+                    (xa-air-r20dd-iv-info iv 0 (vec-len iv) nil nil))))
           (if (or (null ii) (not (car ii)))
             (xa-air-r20dd-find-cand blks (fx+ b 1) nb bi preds-m it)
             (let* ((dm1 (xa-air-r20dd-collect-defs (xa-air-blk-params blk) iv 0 (vec-len iv) (map)))

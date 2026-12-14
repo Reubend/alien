@@ -2132,14 +2132,37 @@ func xaAirVOpTag(_ op: Any?) -> Any? {
     }
 }
 
-/// Reads the first payload field, returning nil on a short or malformed operand.
+/// Reads the first payload field, returning nil on a short or malformed operand (inline cadr, zero `rt_b_nth` call).
 func xaAirVOpArg1(_ op: Any?) -> Any? {
-    return nth(1, op)
+    if pairp(op) {
+        let d = op.1
+        if pairp(d) {
+            return d.0
+        } else {
+            return nil
+        }
+    } else {
+        return nil
+    }
 }
 
-/// Reads the second payload field, returning nil on a short or malformed operand.
+/// Reads the second payload field, returning nil on a short or malformed operand (inline caddr, zero `rt_b_nth` call).
 func xaAirVOpArg2(_ op: Any?) -> Any? {
-    return nth(2, op)
+    if pairp(op) {
+        let d = op.1
+        if pairp(d) {
+            let d2 = d.1
+            if pairp(d2) {
+                return d2.0
+            } else {
+                return nil
+            }
+        } else {
+            return nil
+        }
+    } else {
+        return nil
+    }
 }
 
 /// Linearly tests whether a value is equal to any element of a list.

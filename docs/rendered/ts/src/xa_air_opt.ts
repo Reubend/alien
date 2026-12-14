@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 204 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 207 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1614,7 +1614,7 @@ export function xaAirOptBlksCfgRpo(blocks: unknown, blkidx: unknown): unknown {
   return [cfg, rpo, rpoNum, idom];
 }
 
-/** Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, skipping catch scans without handlers. */
+/** Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, fast-pathing `jump`/`br` without handlers. */
 /** @unique predsM: !map */
 export function xaAirOptPriLoop(blocks: unknown, b: bigint, blkidx: unknown, hasHnd: unknown, succAcc: unknown, predsM: ReadonlyMap<unknown, unknown>): unknown {
   if ((b < 0n)) {
@@ -1622,28 +1622,102 @@ export function xaAirOptPriLoop(blocks: unknown, b: bigint, blkidx: unknown, has
   } else {
     const blk = al_vec_ref(blocks, b);
     const term = xaAirBlkTerm(blk);
-    const tedges = ((term === null) ? null : xaAirVTermEdgesLoop(xaAirTermArgs(term), blkidx, null));
-    const alledges = (
-      al_truthy(hasHnd)
-        ? (() => {
-          const insts = xaAirBlkInsts(blk);
-          const cres = xaAirVCatchEdgesInsts(insts, 0n, xaAirVNinsts(insts), blkidx, null, null);
-          if ((cres === null)) {
-            return tedges;
-          } else {
-            return xaAppendFast(tedges, head(cres));
-          }
-        })()
-        : tedges
+    const s2 = (
+      (al_truthy(hasHnd) || (term === null))
+        ? sym("slow")
+        : xaAirOptBlkSuccs2(xaAirTermArgs(term), blkidx, null, null)
     );
-    const succs = xaAirVEdgesToSuccs(alledges, null);
+    const succs = (
+      (!(al_eq(s2, sym("slow"))))
+        ? s2
+        : (() => {
+          const tedges = ((term === null) ? null : xaAirVTermEdgesLoop(xaAirTermArgs(term), blkidx, null));
+          const alledges = (
+            al_truthy(hasHnd)
+              ? (() => {
+                const insts = xaAirBlkInsts(blk);
+                const cres = xaAirVCatchEdgesInsts(insts, 0n, xaAirVNinsts(insts), blkidx, null, null);
+                if ((cres === null)) {
+                  return tedges;
+                } else {
+                  return xaAppendFast(tedges, head(cres));
+                }
+              })()
+              : tedges
+          );
+          return xaAirVEdgesToSuccs(alledges, null);
+        })()
+    );
     return xaAirOptPriLoop(blocks, al_wrap((b - 1n)), blkidx, hasHnd, cons(succs, succAcc), xaAirOptAddPredsU(b, succs, predsM));
+  }
+}
+
+/** O(1) dense `!vec` predecessor accumulator for `xa-air-opt-pri-loop-v` (zero per-edge HAMT hashing). */
+// local
+/** @unique pv: !vec, -> !vec */
+function xaAirOptAddPredsV(b: bigint, succs: unknown, pv: readonly unknown[]): readonly unknown[] {
+  if ((succs === null)) {
+    return pv;
+  } else {
+    const s = head(succs);
+    return xaAirOptAddPredsV(b, tail(succs), vecSet(pv, s, cons(b, al_vec_ref(pv, s))));
+  }
+}
+
+/** Materialize non-empty entries of dense predecessor vector `pv` into a `!map` once (1 `put` per block). */
+// local
+/** @unique m: !map, -> !map */
+function xaAirOptPvToMap(pv: readonly unknown[], b: bigint, nb: bigint, m: ReadonlyMap<unknown, unknown>): ReadonlyMap<unknown, unknown> {
+  if ((b >= nb)) {
+    return m;
+  } else {
+    const ps = al_vec_ref(pv, b);
+    return xaAirOptPvToMap(pv, al_wrap((b + 1n)), nb, ((ps === null) ? m : mapPut(m, b, ps)));
+  }
+}
+
+/** Dense `!vec` successor + predecessor builder for `xa-air-opt-blks-pri` (zero per-edge HAMT hashing). */
+// local
+/** @unique pv: !vec */
+function xaAirOptPriLoopV(blocks: unknown, b: bigint, blkidx: unknown, hasHnd: unknown, succAcc: unknown, pv: readonly unknown[]): unknown {
+  if ((b < 0n)) {
+    return cons(xaAirListToVec(succAcc), pv);
+  } else {
+    const blk = al_vec_ref(blocks, b);
+    const term = xaAirBlkTerm(blk);
+    const s2 = (
+      (al_truthy(hasHnd) || (term === null))
+        ? sym("slow")
+        : xaAirOptBlkSuccs2(xaAirTermArgs(term), blkidx, null, null)
+    );
+    const succs = (
+      (!(al_eq(s2, sym("slow"))))
+        ? s2
+        : (() => {
+          const tedges = ((term === null) ? null : xaAirVTermEdgesLoop(xaAirTermArgs(term), blkidx, null));
+          const alledges = (
+            al_truthy(hasHnd)
+              ? (() => {
+                const insts = xaAirBlkInsts(blk);
+                const cres = xaAirVCatchEdgesInsts(insts, 0n, xaAirVNinsts(insts), blkidx, null, null);
+                if ((cres === null)) {
+                  return tedges;
+                } else {
+                  return xaAppendFast(tedges, head(cres));
+                }
+              })()
+              : tedges
+          );
+          return xaAirVEdgesToSuccs(alledges, null);
+        })()
+    );
+    return xaAirOptPriLoopV(blocks, al_wrap((b - 1n)), blkidx, hasHnd, cons(succs, succAcc), xaAirOptAddPredsV(b, succs, pv));
   }
 }
 
 /**
  * `(preds-m rpo idom)` of xa-air-opt-blks-cfg-rpo (its `(nth 2 (nth 0 r))`, `(nth 1 r)` and `(nth 3 r)`), without the
- * edge, incoming-edge and handler-target tables, and with a dense RPO walk up to the dense cap.
+ * edge, incoming-edge and handler-target tables, and with dense `!vec` predecessor/idom tables up to the dense cap.
  */
 export function xaAirOptBlksPri(blocks: unknown, blkidx: unknown): unknown {
   const nb = al_len(blocks);
@@ -1652,10 +1726,11 @@ export function xaAirOptBlksPri(blocks: unknown, blkidx: unknown): unknown {
     return [nth(2n, nth(0n, cr)), nth(1n, cr), nth(3n, cr)];
   } else {
     const hasHnd = xaAirOptHasHandlerP(blocks, 0n, nb);
-    const sp = xaAirOptPriLoop(blocks, al_wrap((nb - 1n)), blkidx, hasHnd, null, new Map());
-    const predsM = tail(sp);
+    const sp = xaAirOptPriLoopV(blocks, al_wrap((nb - 1n)), blkidx, hasHnd, null, xaAirMkVecFill(nb, null));
+    const pv = tail(sp);
     const rpo = xaAirOptRpoDense(blocks, blkidx, hasHnd, head(sp));
-    const idom = xaAirOptIdomDense(rpo, predsM, nb, xaAirOptRpoRank(rpo, nb));
+    const idom = xaAirOptIdomDensePv(rpo, pv, nb, xaAirOptRpoRank(rpo, nb));
+    const predsM = xaAirOptPvToMap(pv, 0n, nb, new Map());
     return [predsM, rpo, idom];
   }
 }

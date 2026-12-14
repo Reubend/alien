@@ -3383,22 +3383,28 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
+/// Filter GVN state across a plain store starting from `spm` (preserving LCA log sharing) via unordered `map-fold`.
+/// Invariant: every `(k, ent)` in `spm` passed `xa-air-opt-gvn-safe-p` (`(not (null ent))` and `(not (key-mem-p k))`),
+/// so `xa-air-opt-gvn-store-keep-key-p` is unconditionally `t` for every key in `spm` regardless of `val-el-p`.
 [[nodiscard]] AlVal xa_air_opt_gvn_filter_store(auto av, auto op, auto args, auto valtbl) {
   const auto m = al_at_c<0>(av);
   const auto spm = xa_air_opt_gvn_av_safe(av);
-  if ((al_len(m) == int64_t{0}) || al_eq(al_at_c<0>(spm), m)) {
+  const auto sm = al_at_c<0>(spm);
+  const auto ml = al_len(m);
+  if ((ml == int64_t{0}) || al_eq(sm, m)) {
     return av;
   } else {
     const auto val_el_p = xa_air_opt_gvn_val_el_store_p(op, args, valtbl);
     const auto pm = al_map_fold([=](auto acc, auto k, auto ent) -> AlVal {
-      if ((!al_is_null(ent)) && al_truthy(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl))) {
+      if ((!al_is_null(ent)) &&
+        (!(al_has(sm, k))) &&
+        al_truthy(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl))) {
         return xa_air_opt_pmap_add(acc, k, ent);
       } else {
         return acc;
       }
-    }, xa_air_opt_pmap_empty(), m);
-    if (al_at_c<2>(pm) == al_len(m)) {
+    }, spm, m);
+    if (al_at_c<2>(pm) == ml) {
       return av;
     } else {
       return std::vector<AlVal>{al_at_c<0>(pm), al_at_c<1>(pm), al_at_c<2>(pm), spm};

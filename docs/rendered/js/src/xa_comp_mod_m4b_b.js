@@ -5136,7 +5136,7 @@ function xaAirM4bOptHmodParSmall(hmod, noInlineP, o2P, chk) {
   const dk = tail(wcr);
   const tg = xaAirOptParTagAll(hfns, 0n, null, 0n);
   const n = nth(1n, tg);
-  const kLim = ((n <= 32n) ? 4n : 8n);
+  const kLim = (al_truthy(o2P) ? 16n : ((n <= 32n) ? 4n : 8n));
   const k = ((n < kLim) ? n : kLim);
   const bks = xaAirOptParLptBuckets(nth(0n, tg), k);
   const t0 = ((chk === null) ? null : [cons(sym("tychk"), chk)]);

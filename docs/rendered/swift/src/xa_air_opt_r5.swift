@@ -1874,7 +1874,7 @@ private func xaAirR5uaRound(_ fn: Any?, _ rem: Int64) -> Any? {
                 let sar3M = xaAirR5uaCollectSar3(blks, 0, nb, nth(0, sc1), [:])
                 let ultD = xaAirR5uaCollectUltD(blks, 0, nb, sar3M, posLim, [:])
                 let gr = xaAirR5uaFoldGe0Blks(blks, 0, nb, idom, pc, it, ultD, nil, nil)
-                let fMid = (gr.1 != nil ? xaAirOptLFnCore(xaAirOptLCfgDce(xaAirOptRebuildFn(fn, gr.0))) : fn)
+                let fMid = (gr.1 != nil ? xaAirOptLFnFastCfg(xaAirOptRebuildFn(fn, gr.0)) : fn)
                 let blks1 = (gr.1 != nil ? xaAirFnBlocks(fMid) : blks)
                 let nb1 = Int64(blks1.count)
                 let bi1 = (gr.1 != nil ? xaAirFnBlkidx(fMid) : bi)
@@ -1903,7 +1903,7 @@ private func xaAirR5uaRound(_ fn: Any?, _ rem: Int64) -> Any? {
                     } else {
                         let dr = xaAirR8uaDistPass(rpo1, blks1, nb1, idom1, vt1, nth(1, sc3))
                         if dr.1 != nil {
-                            return xaAirR5uaRound(xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, dr.0))), rem - 1)
+                            return xaAirR5uaRound(xaAirOptLFnFastCfg(xaAirOptRebuildFn(fMid, dr.0)), rem - 1)
                         } else {
                             let ucM = xaAirR5UcBlks(blks1, 0, nb1, [:])
                             let hucM = xaAirR5uaHotUc(blks1, 0, nb1, [:])
@@ -1931,7 +1931,7 @@ private func xaAirR5uaRound(_ fn: Any?, _ rem: Int64) -> Any? {
                                         return xaAirR2ApplyEdits(b1b, 0, nb1, [:].merging([0: ne0]) { _, new in new }, nil)
                                     }
                                 }())
-                                let fNext = xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, b2)))
+                                let fNext = xaAirOptLFnFastCfg(xaAirOptRebuildFn(fMid, b2))
                                 return xaAirR5uaRound(fNext, rem - 1)
                             }
                         }
@@ -1946,7 +1946,12 @@ func xaAirOptR5UntagAffineFn(_ fn: Any?) -> Any? {
     if !(xaAirOptLoopEnabledP(fn) != nil) {
         return fn
     } else {
-        return xaAirR5uaRound(fn, 4)
+        let f1 = xaAirR5uaRound(fn, 4)
+        if f1 == fn {
+            return fn
+        } else {
+            return xaAirOptLCfgDce(xaAirOptLFnCore(f1))
+        }
     }
 }
 
@@ -5478,7 +5483,7 @@ private func xaAirR6mPropLenFn(_ fn: Any?, _ lpM: Any?) -> Any? {
                     if xaAirPtwColdWrapP(sf) != nil {
                         return sf
                     } else {
-                        return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(sf), 16), nil))
+                        return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCoreLight(sf), 16), nil))
                     }
                 } else {
                     return fn

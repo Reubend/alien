@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 204 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 207 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2007,7 +2007,7 @@ func xaAirOptBlksCfgRpo(blocks any, blkidx any) any {
 	return []any{cfg, rpo, rpoNum, idom}
 }
 
-// Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, skipping catch scans without handlers.
+// Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, fast-pathing `jump`/`br` without handlers.
 // !unique: predsM: !map
 func xaAirOptPriLoop(blocks any, b int64, blkidx any, hasHnd any, succAcc any, predsM map[any]any) any {
 	if (b < 0) {
@@ -2015,21 +2015,28 @@ func xaAirOptPriLoop(blocks any, b int64, blkidx any, hasHnd any, succAcc any, p
 	} else {
 		blk := alVecRef(blocks, b)
 		term := xaAirBlkTerm(blk)
-		tedges := func() any { if (term == nil) { return nil }; return xaAirVTermEdgesLoop(xaAirTermArgs(term), blkidx, nil) }()
-		alledges := func() any {
-			if alTruthy(hasHnd) {
-				insts := xaAirBlkInsts(blk)
-				cres := xaAirVCatchEdgesInsts(insts, 0, xaAirVNinsts(insts), blkidx, nil, nil)
-				if (cres == nil) {
-					return tedges
-				} else {
-					return xaAppendFast(tedges, alHead(cres))
-				}
+		s2 := func() any { if (alTruthy(hasHnd) || (term == nil)) { return alSym("slow") }; return xaAirOptBlkSuccs2(xaAirTermArgs(term), blkidx, nil, nil) }()
+		succs := func() any {
+			if (!(alEq(s2, alSym("slow")))) {
+				return s2
 			} else {
-				return tedges
+				tedges := func() any { if (term == nil) { return nil }; return xaAirVTermEdgesLoop(xaAirTermArgs(term), blkidx, nil) }()
+				alledges := func() any {
+					if alTruthy(hasHnd) {
+						insts := xaAirBlkInsts(blk)
+						cres := xaAirVCatchEdgesInsts(insts, 0, xaAirVNinsts(insts), blkidx, nil, nil)
+						if (cres == nil) {
+							return tedges
+						} else {
+							return xaAppendFast(tedges, alHead(cres))
+						}
+					} else {
+						return tedges
+					}
+				}()
+				return xaAirVEdgesToSuccs(alledges, nil)
 			}
 		}()
-		succs := xaAirVEdgesToSuccs(alledges, nil)
 		return xaAirOptPriLoop(
 			blocks,
 			alWrap((b - 1)),
@@ -2041,8 +2048,79 @@ func xaAirOptPriLoop(blocks any, b int64, blkidx any, hasHnd any, succAcc any, p
 	}
 }
 
+// O(1) dense `!vec` predecessor accumulator for `xa-air-opt-pri-loop-v` (zero per-edge HAMT hashing).
+// local
+// !unique: pv: !vec, -> !vec
+func xaAirOptAddPredsV(b int64, succs any, pv []any) []any {
+	if (succs == nil) {
+		return pv
+	} else {
+		s := alHead(succs)
+		return xaAirOptAddPredsV(b, alTail(succs), vecSet(pv, s, alCons(b, alVecRef(pv, s))))
+	}
+}
+
+// Materialize non-empty entries of dense predecessor vector `pv` into a `!map` once (1 `put` per block).
+// local
+// !unique: m: !map, -> !map
+func xaAirOptPvToMap(pv []any, b int64, nb int64, m map[any]any) map[any]any {
+	if (b >= nb) {
+		return m
+	} else {
+		ps := alVecRef(pv, b)
+		return xaAirOptPvToMap(
+			pv,
+			alWrap((b + 1)),
+			nb,
+			func() any { if (ps == nil) { return m }; return alPut(m, b, ps) }(),
+		)
+	}
+}
+
+// Dense `!vec` successor + predecessor builder for `xa-air-opt-blks-pri` (zero per-edge HAMT hashing).
+// local
+// !unique: pv: !vec
+func xaAirOptPriLoopV(blocks any, b int64, blkidx any, hasHnd any, succAcc any, pv []any) any {
+	if (b < 0) {
+		return alCons(xaAirListToVec(succAcc), pv)
+	} else {
+		blk := alVecRef(blocks, b)
+		term := xaAirBlkTerm(blk)
+		s2 := func() any { if (alTruthy(hasHnd) || (term == nil)) { return alSym("slow") }; return xaAirOptBlkSuccs2(xaAirTermArgs(term), blkidx, nil, nil) }()
+		succs := func() any {
+			if (!(alEq(s2, alSym("slow")))) {
+				return s2
+			} else {
+				tedges := func() any { if (term == nil) { return nil }; return xaAirVTermEdgesLoop(xaAirTermArgs(term), blkidx, nil) }()
+				alledges := func() any {
+					if alTruthy(hasHnd) {
+						insts := xaAirBlkInsts(blk)
+						cres := xaAirVCatchEdgesInsts(insts, 0, xaAirVNinsts(insts), blkidx, nil, nil)
+						if (cres == nil) {
+							return tedges
+						} else {
+							return xaAppendFast(tedges, alHead(cres))
+						}
+					} else {
+						return tedges
+					}
+				}()
+				return xaAirVEdgesToSuccs(alledges, nil)
+			}
+		}()
+		return xaAirOptPriLoopV(
+			blocks,
+			alWrap((b - 1)),
+			blkidx,
+			hasHnd,
+			alCons(succs, succAcc),
+			xaAirOptAddPredsV(b, succs, pv),
+		)
+	}
+}
+
 // `(preds-m rpo idom)` of xa-air-opt-blks-cfg-rpo (its `(nth 2 (nth 0 r))`, `(nth 1 r)` and `(nth 3 r)`), without the
-// edge, incoming-edge and handler-target tables, and with a dense RPO walk up to the dense cap.
+// edge, incoming-edge and handler-target tables, and with dense `!vec` predecessor/idom tables up to the dense cap.
 func xaAirOptBlksPri(blocks any, blkidx any) any {
 	nb := alLen(blocks)
 	if (nb > xaAirOptDenseCap()) {
@@ -2050,10 +2128,11 @@ func xaAirOptBlksPri(blocks any, blkidx any) any {
 		return []any{nth(2, nth(0, cr)), nth(1, cr), nth(3, cr)}
 	} else {
 		hasHnd := xaAirOptHasHandlerP(blocks, 0, nb)
-		sp := xaAirOptPriLoop(blocks, alWrap((nb - 1)), blkidx, hasHnd, nil, map[any]any{})
-		predsM := alTail(sp)
+		sp := xaAirOptPriLoopV(blocks, alWrap((nb - 1)), blkidx, hasHnd, nil, xaAirMkVecFill(nb, nil))
+		pv := alTail(sp)
 		rpo := xaAirOptRpoDense(blocks, blkidx, hasHnd, alHead(sp))
-		idom := xaAirOptIdomDense(rpo, predsM, nb, xaAirOptRpoRank(rpo, nb))
+		idom := xaAirOptIdomDensePv(rpo, pv, nb, xaAirOptRpoRank(rpo, nb))
+		predsM := xaAirOptPvToMap(pv, 0, nb, map[any]any{})
 		return []any{predsM, rpo, idom}
 	}
 }

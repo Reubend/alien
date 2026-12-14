@@ -4853,7 +4853,7 @@ def xa_air_m4b_opt_hmod_par_small(hmod, no_inline_p, o2_p, chk):
     dk = tail(wcr)
     tg = xa_air_opt_par_tag_all(hfns, 0, None, 0)
     n = nth(1, tg)
-    k_lim = (4 if (n <= 32) else 8)
+    k_lim = (16 if al_truthy(o2_p) else (4 if (n <= 32) else 8))
     k = (n if (n < k_lim) else k_lim)
     bks = xa_air_opt_par_lpt_buckets(nth(0, tg), k)
     t0 = (None if (chk is None) else [cons(sym("tychk"), chk)])

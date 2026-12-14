@@ -990,33 +990,67 @@
          (idom (xa-air-v-compute-idom-loop rpo preds-m (put (map) 0 0) rpo-num)))
     (list cfg rpo rpo-num idom)))
 
-;; Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, skipping catch scans without handlers.
+;; Successor-list vector and predecessor map of blocks `b` down to 0 using `!map`, fast-pathing `jump`/`br` without handlers.
 (def xa-air-opt-pri-loop (blocks (b i64) blkidx has-hnd succ-acc (preds-m !map))
   (if (fx< b 0)
     (cons (xa-air-list-to-vec succ-acc) preds-m)
     (let* ((blk (vec-ref blocks b))
            (term (xa-air-blk-term blk))
-           (tedges (if (null term) nil (xa-air-v-term-edges-loop (xa-air-term-args term) blkidx nil)))
-           (alledges (if has-hnd
-                       (let* ((insts (xa-air-blk-insts blk))
-                              (cres (xa-air-v-catch-edges-insts insts 0 (xa-air-v-ninsts insts) blkidx nil nil)))
-                         (if (null cres) tedges (xa-append-fast tedges (car cres))))
-                       tedges))
-           (succs (xa-air-v-edges-to-succs alledges nil)))
+           (s2 (if (or has-hnd (null term)) 'slow (xa-air-opt-blk-succs-2 (xa-air-term-args term) blkidx nil nil)))
+           (succs (if (not (eq s2 'slow))
+                    s2
+                    (let* ((tedges (if (null term) nil (xa-air-v-term-edges-loop (xa-air-term-args term) blkidx nil)))
+                           (alledges (if has-hnd
+                                       (let* ((insts (xa-air-blk-insts blk))
+                                              (cres (xa-air-v-catch-edges-insts insts 0 (xa-air-v-ninsts insts) blkidx nil nil)))
+                                         (if (null cres) tedges (xa-append-fast tedges (car cres))))
+                                       tedges)))
+                      (xa-air-v-edges-to-succs alledges nil)))))
       (xa-air-opt-pri-loop blocks (fx- b 1) blkidx has-hnd (cons succs succ-acc) (xa-air-opt-add-preds-u b succs preds-m)))))
 
+;; O(1) dense `!vec` predecessor accumulator for `xa-air-opt-pri-loop-v` (zero per-edge HAMT hashing).
+(def- xa-air-opt-add-preds-v ((b i64) succs (pv !vec)) -> !vec
+  (if (null succs) pv
+    (let ((s (car succs)))
+      (xa-air-opt-add-preds-v b (cdr succs) (vec-set pv s (cons b (vec-ref pv s)))))))
+
+;; Materialize non-empty entries of dense predecessor vector `pv` into a `!map` once (1 `put` per block).
+(def- xa-air-opt-pv-to-map ((pv vec) (b i64) (nb i64) (m !map)) -> !map
+  (if (fx>= b nb) m
+    (let ((ps (vec-ref pv b)))
+      (xa-air-opt-pv-to-map pv (fx+ b 1) nb (if (null ps) m (put m b ps))))))
+
+;; Dense `!vec` successor + predecessor builder for `xa-air-opt-blks-pri` (zero per-edge HAMT hashing).
+(def- xa-air-opt-pri-loop-v (blocks (b i64) blkidx has-hnd succ-acc (pv !vec))
+  (if (fx< b 0)
+    (cons (xa-air-list-to-vec succ-acc) pv)
+    (let* ((blk (vec-ref blocks b))
+           (term (xa-air-blk-term blk))
+           (s2 (if (or has-hnd (null term)) 'slow (xa-air-opt-blk-succs-2 (xa-air-term-args term) blkidx nil nil)))
+           (succs (if (not (eq s2 'slow))
+                    s2
+                    (let* ((tedges (if (null term) nil (xa-air-v-term-edges-loop (xa-air-term-args term) blkidx nil)))
+                           (alledges (if has-hnd
+                                       (let* ((insts (xa-air-blk-insts blk))
+                                              (cres (xa-air-v-catch-edges-insts insts 0 (xa-air-v-ninsts insts) blkidx nil nil)))
+                                         (if (null cres) tedges (xa-append-fast tedges (car cres))))
+                                       tedges)))
+                      (xa-air-v-edges-to-succs alledges nil)))))
+      (xa-air-opt-pri-loop-v blocks (fx- b 1) blkidx has-hnd (cons succs succ-acc) (xa-air-opt-add-preds-v b succs pv)))))
+
 ;; `(preds-m rpo idom)` of xa-air-opt-blks-cfg-rpo (its `(nth 2 (nth 0 r))`, `(nth 1 r)` and `(nth 3 r)`), without the
-;; edge, incoming-edge and handler-target tables, and with a dense RPO walk up to the dense cap.
+;; edge, incoming-edge and handler-target tables, and with dense `!vec` predecessor/idom tables up to the dense cap.
 (def xa-air-opt-blks-pri (blocks blkidx)
   (let ((nb (vec-len blocks)))
     (if (fx> nb (xa-air-opt-dense-cap))
       (let ((cr (xa-air-opt-blks-cfg-rpo blocks blkidx)))
         (list (nth 2 (nth 0 cr)) (nth 1 cr) (nth 3 cr)))
       (let* ((has-hnd (xa-air-opt-has-handler-p blocks 0 nb))
-             (sp (xa-air-opt-pri-loop blocks (fx- nb 1) blkidx has-hnd nil (map)))
-             (preds-m (cdr sp))
+             (sp (xa-air-opt-pri-loop-v blocks (fx- nb 1) blkidx has-hnd nil (xa-air-mk-vec-fill nb nil)))
+             (pv (cdr sp))
              (rpo (xa-air-opt-rpo-dense blocks blkidx has-hnd (car sp)))
-             (idom (xa-air-opt-idom-dense rpo preds-m nb (xa-air-opt-rpo-rank rpo nb))))
+             (idom (xa-air-opt-idom-dense-pv rpo pv nb (xa-air-opt-rpo-rank rpo nb)))
+             (preds-m (xa-air-opt-pv-to-map pv 0 nb (map))))
         (list preds-m rpo idom)))))
 
 ;; Remaps an RPO list of old block IDs through an old-to-new ID table (a map, or the dense table of

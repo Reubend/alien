@@ -2022,7 +2022,7 @@
     (if (fx= (map-len shl-m) 0)
       nil
       (let* ((fw-m (xa-air-opt-shl3-fw-blks blocks 0 nb shl-m (map)))
-             (w0 (if (fx= (map-len fw-m) 0) shl-m (xa-air-opt-shl3-merge-m (map-keys fw-m) fw-m shl-m)))
+             (w0 (if (fx= (map-len fw-m) 0) shl-m (map-fold (lambda (acc k v) (put acc k v)) shl-m fw-m)))
              (watch-m (if (fx= (map-len fw-m) 0) w0 (xa-air-opt-shl3-vb-blks blocks 0 nb fw-m w0))))
         (cons t (xa-air-opt-shl3-bad-blks blocks 0 nb shl-m watch-m fw-m (map)))))))
 
@@ -2118,33 +2118,41 @@
     (and (pairp r) (not (null (car r))) (not (null (cdr r)))
          (>= (car r) -1152921504606846976) (<= (cdr r) 1152921504606846975))))
 
-;; Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit.
-(def xa-air-opt-dp-cmp-shl3 (op a0 a1 attrs ptr-m blocks)
+;; Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` and a lazy function-wide `shl3-bad` cache
+;; (`'unset` until first `shl3:` comparison hit), returning `(cons bad-out rewrite-or-nil)` in O(1) amortized time.
+(def xa-air-opt-dp-cmp-shl3-lazy (op a0 a1 attrs ptr-m blocks shl3-bad)
   (if (or (fx= (map-len ptr-m) 0) (not (fx= (len op) 4)) (not (xa-air-opt-l-sr-cmp-attrs-ok-p attrs))
           (not (or (equal op "l.eq") (equal op "l.ne") (equal op "l.lt")
                    (equal op "l.le") (equal op "l.gt") (equal op "l.ge"))))
-    nil
+    (cons shl3-bad nil)
     (let* ((v0 (if (eq (xa-air-v-op-tag a0) 'var) (xa-air-v-op-arg1 a0) nil))
            (v1 (if (eq (xa-air-v-op-tag a1) 'var) (xa-air-v-op-arg1 a1) nil))
            (x0 (if (null v0) nil (get ptr-m (cat "shl3:" v0))))
            (x1 (if (null v1) nil (get ptr-m (cat "shl3:" v1)))))
       (if (and (null x0) (null x1))
-        nil
-        (let* ((bad0 (get ptr-m "!shl3!"))
-               (bad (if (null bad0) (xa-air-opt-shl3-build-bad blocks) bad0)))
-          (cond
-            ((and (not (null x0)) (eq (xa-air-v-op-tag a1) 'imm-i)
-                  (let ((c (xa-air-v-op-arg1 a1))) (and (numberp c) (not (f64p c)) (xa-air-opt-kb-word-p c) (= (mod c 8) 0)))
-                  (xa-air-opt-shl3-ok-p bad v0))
-             (list op (list 'var x0) (list 'imm-i (/ (xa-air-v-op-arg1 a1) 8))))
-            ((and (not (null x1)) (eq (xa-air-v-op-tag a0) 'imm-i)
-                  (let ((c (xa-air-v-op-arg1 a0))) (and (numberp c) (not (f64p c)) (xa-air-opt-kb-word-p c) (= (mod c 8) 0)))
-                  (xa-air-opt-shl3-ok-p bad v1))
-             (list op (list 'imm-i (/ (xa-air-v-op-arg1 a0) 8)) (list 'var x1)))
-            ((and (not (null x0)) (not (null x1))
-                  (xa-air-opt-shl3-ok-p bad v0) (xa-air-opt-shl3-ok-p bad v1))
-             (list op (list 'var x0) (list 'var x1)))
-            (t nil)))))))
+        (cons shl3-bad nil)
+        (let* ((bad (if (eq shl3-bad 'unset)
+                      (let ((b0 (get ptr-m "!shl3!")))
+                        (if (null b0) (xa-air-opt-shl3-build-bad blocks) b0))
+                      shl3-bad))
+               (rw (cond
+                     ((and (not (null x0)) (eq (xa-air-v-op-tag a1) 'imm-i)
+                           (let ((c (xa-air-v-op-arg1 a1))) (and (numberp c) (not (f64p c)) (xa-air-opt-kb-word-p c) (= (mod c 8) 0)))
+                           (xa-air-opt-shl3-ok-p bad v0))
+                      (list op (list 'var x0) (list 'imm-i (/ (xa-air-v-op-arg1 a1) 8))))
+                     ((and (not (null x1)) (eq (xa-air-v-op-tag a0) 'imm-i)
+                           (let ((c (xa-air-v-op-arg1 a0))) (and (numberp c) (not (f64p c)) (xa-air-opt-kb-word-p c) (= (mod c 8) 0)))
+                           (xa-air-opt-shl3-ok-p bad v1))
+                      (list op (list 'imm-i (/ (xa-air-v-op-arg1 a0) 8)) (list 'var x1)))
+                     ((and (not (null x0)) (not (null x1))
+                           (xa-air-opt-shl3-ok-p bad v0) (xa-air-opt-shl3-ok-p bad v1))
+                      (list op (list 'var x0) (list 'var x1)))
+                     (t nil))))
+          (cons bad rw))))))
+
+;; Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit.
+(def xa-air-opt-dp-cmp-shl3 (op a0 a1 attrs ptr-m blocks)
+  (cdr (xa-air-opt-dp-cmp-shl3-lazy op a0 a1 attrs ptr-m blocks 'unset)))
 
 ;; Tracks `hdr:`, `sub:`, `shl3:` keys in dom-prop `ptr-m` and `val`-typed length-load `[0, 2^60-1]` intervals in `srng`.
 (def xa-air-opt-dp-track-i64 (d0 op args valtbl ptr-m srng)

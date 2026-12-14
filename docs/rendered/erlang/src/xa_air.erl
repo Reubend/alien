@@ -2719,13 +2719,34 @@ xa_air_v_op_tag(Op) ->
         false -> nil
     end.
 
-%% Reads the first payload field, returning nil on a short or malformed operand.
+%% Reads the first payload field, returning nil on a short or malformed operand (inline cadr, zero `rt_b_nth` call).
 xa_air_v_op_arg1(Op) ->
-    al_nth(1, Op).
+    case (is_list(Op) andalso Op =/= []) of
+        true ->
+            D = al_cdr(Op),
+            case (is_list(D) andalso D =/= []) of
+                true -> al_car(D);
+                false -> nil
+            end;
+        false -> nil
+    end.
 
-%% Reads the second payload field, returning nil on a short or malformed operand.
+%% Reads the second payload field, returning nil on a short or malformed operand (inline caddr, zero `rt_b_nth` call).
 xa_air_v_op_arg2(Op) ->
-    al_nth(2, Op).
+    case (is_list(Op) andalso Op =/= []) of
+        true ->
+            D = al_cdr(Op),
+            case (is_list(D) andalso D =/= []) of
+                true ->
+                    D2 = al_cdr(D),
+                    case (is_list(D2) andalso D2 =/= []) of
+                        true -> al_car(D2);
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
 
 %% Linearly tests whether a value is equal to any element of a list.
 % -spec xa_air_v_in_list_p(A, list(A)) -> boolean().

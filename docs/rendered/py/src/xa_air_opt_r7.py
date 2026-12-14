@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 219 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 220 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3975,44 +3975,18 @@ def xa_air_r17sp_count_st(iv: list[Any], i: int, n: int, base: str, off: int, c:
 
 # Collect candidate `(base . off)` pairs from all `(l.store i32 base (i off) v)` in non-ret blocks for header `hbid`.
 # local
-def xa_air_r17sp_cands_iv(fn, blks: list[Any], iv: list[Any], i: int, n: int, hbid: int, vt, def_m, idom, nb: int, done_m, m):
-    if (i >= n):
+def xa_air_r17sp_flt_cands(st_ls, fn, blks: list[Any], nb: int, hbid: int, vt, def_m, idom, m):
+    if (st_ls is None):
         return m
     else:
-        ins = al_vec_ref(iv, i)
-        op = str(xa_air_inst_op(ins))
-        as_ = xa_air_inst_args(ins)
-        if (al_equal(op, "l.store") and
-            al_num_eq(xa_list_len(as_), 4) and
-            (xa_air_inst_attrs(ins) is None) and
-            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
-            al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i32") and
-            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
-            al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) and
-            al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(2, as_))))):
-            bstr = xa_air_v_op_arg1(nth(1, as_))
-            off = xa_air_v_op_arg1(nth(2, as_))
-            k = (bstr + (":" + str(off)))
-            if ((not (k in done_m)) and
-                al_truthy(xa_air_r17sp_inbounds_at_p(fn, blks, bstr, off, hbid, vt, def_m, idom, nb))):
-                return xa_air_r17sp_cands_iv(fn, blks, iv, al_wrap((i + 1)), n, hbid, vt, def_m, idom, nb, done_m, map_put(m, k, cons(bstr, off)))
-            else:
-                return xa_air_r17sp_cands_iv(fn, blks, iv, al_wrap((i + 1)), n, hbid, vt, def_m, idom, nb, done_m, m)
-        else:
-            return xa_air_r17sp_cands_iv(fn, blks, iv, al_wrap((i + 1)), n, hbid, vt, def_m, idom, nb, done_m, m)
-
-# local
-def xa_air_r17sp_cands(fn, blks: list[Any], b: int, nb: int, hbid: int, vt, def_m, idom, done_m, m):
-    if (b >= nb):
-        return m
-    else:
-        blk = al_vec_ref(blks, b)
-        tm = xa_air_blk_term(blk)
-        is_ret = (al_bool((not (tm is None))) and al_equal(str(xa_air_term_op(tm)), "ret"))
-        return xa_air_r17sp_cands(fn, blks, al_wrap((b + 1)), nb, hbid, vt, def_m, idom, done_m, (
-            m
-            if al_truthy(is_ret)
-            else xa_air_r17sp_cands_iv(fn, blks, xa_air_blk_insts(blk), 0, al_len(xa_air_blk_insts(blk)), hbid, vt, def_m, idom, nb, done_m, m)
+        e = head(st_ls)
+        k = nth(0, e)
+        bstr = nth(1, e)
+        off = nth(2, e)
+        return xa_air_r17sp_flt_cands(tail(st_ls), fn, blks, nb, hbid, vt, def_m, idom, (
+            map_put(m, k, cons(bstr, off))
+            if al_truthy(xa_air_r17sp_inbounds_at_p(fn, blks, bstr, off, hbid, vt, def_m, idom, nb))
+            else m
         ))
 
 # local
@@ -4060,7 +4034,7 @@ def xa_air_r17sp_pick_h(fn, ks, cm, hbid: int, blks: list[Any], bi, preds_m, vt,
 
 # Scan candidate loop headers (`hbid = 0` or any block with `"loop-header"` attr having `>= 1` predecessor).
 # local
-def xa_air_r17sp_find_hdr(fn, blks: list[Any], h: int, nb: int, bi, preds_m, vt, nn_m, add_nn_m, hi_m, def_m, idom, it, done_m):
+def xa_air_r17sp_find_hdr(fn, blks: list[Any], h: int, nb: int, bi, preds_m, vt, nn_m, add_nn_m, hi_m, def_m, idom, it, st_ls):
     if (h >= nb):
         return None
     else:
@@ -4071,9 +4045,9 @@ def xa_air_r17sp_find_hdr(fn, blks: list[Any], h: int, nb: int, bi, preds_m, vt,
             else None
         )
         if (not al_truthy(is_hdr)):
-            return xa_air_r17sp_find_hdr(fn, blks, al_wrap((h + 1)), nb, bi, preds_m, vt, nn_m, add_nn_m, hi_m, def_m, idom, it, done_m)
+            return xa_air_r17sp_find_hdr(fn, blks, al_wrap((h + 1)), nb, bi, preds_m, vt, nn_m, add_nn_m, hi_m, def_m, idom, it, st_ls)
         else:
-            cm = xa_air_r17sp_cands(fn, blks, 0, nb, h, vt, def_m, idom, done_m, {})
+            cm = xa_air_r17sp_flt_cands(st_ls, fn, blks, nb, h, vt, def_m, idom, {})
             hit = (
                 None
                 if al_num_eq(al_len(cm), 0)
@@ -4082,7 +4056,7 @@ def xa_air_r17sp_find_hdr(fn, blks: list[Any], h: int, nb: int, bi, preds_m, vt,
             if (not (hit is None)):
                 return hit
             else:
-                return xa_air_r17sp_find_hdr(fn, blks, al_wrap((h + 1)), nb, bi, preds_m, vt, nn_m, add_nn_m, hi_m, def_m, idom, it, done_m)
+                return xa_air_r17sp_find_hdr(fn, blks, al_wrap((h + 1)), nb, bi, preds_m, vt, nn_m, add_nn_m, hi_m, def_m, idom, it, st_ls)
 
 # Build fresh SSA param name for each block `b in F`.
 # local
@@ -4386,7 +4360,8 @@ def xa_air_r17sp_prom_one(fn, done_m):
     else:
         blks = xa_air_fn_blocks(fn)
         nb = al_len(blks)
-        if (nb < 3):
+        st_ls = (None if (nb < 3) else xa_air_r17sp_all_st_blks(blks, 0, nb, done_m, {}, None))
+        if (st_ls is None):
             return cons(fn, done_m)
         else:
             bi = xa_air_fn_blkidx(fn)
@@ -4404,7 +4379,7 @@ def xa_air_r17sp_prom_one(fn, done_m):
                 add_nn_m = xa_air_r20_add_nn_map(nn_m, def_m)
                 hi_m = xa_air_r17sp_iv_hi_map(blks, 0, nb, bi, preds_m, def_m, idom, {})
                 it = xa_air_dbp_inst_tgts_blks(blks, 0, nb, {})
-                hit = xa_air_r17sp_find_hdr(fn, blks, 0, nb, bi, preds_m, vt, nn_m, add_nn_m, hi_m, def_m, idom, it, done_m)
+                hit = xa_air_r17sp_find_hdr(fn, blks, 0, nb, bi, preds_m, vt, nn_m, add_nn_m, hi_m, def_m, idom, it, st_ls)
                 if (hit is None):
                     return cons(fn, done_m)
                 else:
@@ -4699,7 +4674,7 @@ def xa_air_r18lp_hdr_safe_p_ex(fn, blks: list[Any], nb: int, lp_m, allow_fbip_p)
 def xa_air_r18lp_hdr_safe_p(fn, blks: list[Any], nb: int, lp_m) -> bool:
     return xa_air_r18lp_hdr_safe_p_ex(fn, blks, nb, lp_m, None)
 
-# Parallel Jacobi step for `xa-air-r18lp-collect` (monotone least fixed point; exact when `rem >= |fns|`).
+# Parallel Jacobi step for `xa-air-r18lp-collect` (cheap `ret0-p` before `hdr-safe-p`, incremental callee delta).
 # local
 def xa_air_r18lp_check_one(t0):
     fn = nth(0, t0)
@@ -4725,10 +4700,10 @@ def xa_air_r18lp_check_one(t0):
         if (not (nm in bad_m))
         else None
     )
-    ok0 = (
+    ok_pre = (
         (
             (
-                (xa_air_r18lp_hdr_safe_p(fn, blks, nb, lp_m) if (not (p0nm is None)) else None)
+                (xa_air_r18_ret_terms_ok_p(blks, 0, nb, str(nm), lp_m) if (not (p0nm is None)) else None)
                 if al_num_eq(xa_list_len(xa_air_fn_rets(fn)), 1)
                 else None
             )
@@ -4738,60 +4713,82 @@ def xa_air_r18lp_check_one(t0):
         if al_truthy(vis_ok)
         else None
     )
-    pm = (xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn), {}) if al_truthy(ok0) else None)
+    pm = (xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn), {}) if al_truthy(ok_pre) else None)
     eqm = (
         xa_air_r3lp_eq_fix(blks, nb, lp_m, map_keys(pm), pm, map_put({}, p0nm, True), 8)
-        if al_truthy(ok0)
+        if al_truthy(ok_pre)
         else None
     )
     p0_eds = (
         xa_air_uiv_in_edges(blks, 0, nb, str(xa_air_blk_name(blks[0])), 0, None)
-        if al_truthy(ok0)
+        if al_truthy(ok_pre)
         else None
     )
     b0_ok = (True if (p0_eds is None) else xa_air_r3lp_eds_in_eqm_p(p0_eds, eqm))
-    if (al_truthy(ok0) and
+    if (al_truthy(ok_pre) and
         al_truthy(b0_ok) and
-        al_truthy(xa_air_r3lp_blks_ret0_p(blks, 0, nb, nm, lp_m, eqm))):
+        al_truthy(xa_air_r3lp_blks_ret0_p(blks, 0, nb, nm, lp_m, eqm)) and
+        al_truthy(xa_air_r18lp_hdr_safe_p(fn, blks, nb, lp_m))):
         return nm
     else:
         return None
 
 # local
-def xa_air_r18lp_collect_mk(fns, ptw_m, bad_m, lp_m, acc):
+def xa_air_r18lp_collect_mk(fns, ptw_m, bad_m, lp_m, cm, added, acc):
     if (fns is None):
         return xa_air_list_to_vec(reverse(acc))
     else:
-        return xa_air_r18lp_collect_mk(tail(fns), ptw_m, bad_m, lp_m, cons([head(fns), ptw_m, bad_m, lp_m], acc))
+        fn = head(fns)
+        nm = str(xa_air_fn_name(fn))
+        keep = (
+            (
+                (True if (added is None) else xa_air_r18_calls_any_p(cm.get(nm), added))
+                if (not (xa_air_fn_name(fn) in lp_m))
+                else None
+            )
+            if (not (nm in lp_m))
+            else None
+        )
+        return xa_air_r18lp_collect_mk(tail(fns), ptw_m, bad_m, lp_m, cm, added, (cons([fn, ptw_m, bad_m, lp_m], acc) if al_truthy(keep) else acc))
 
 # local
-def xa_air_r18lp_collect_unp(v: list[Any], i: int, n: int, lp_m, chg):
+def xa_air_r18lp_collect_unp(v: list[Any], i: int, n: int, lp_m, added):
     if (i >= n):
-        return cons(lp_m, chg)
+        return cons(lp_m, added)
     else:
         nm = al_vec_ref(v, i)
-        return xa_air_r18lp_collect_unp(v, al_wrap((i + 1)), n, (lp_m if (nm is None) else map_put(lp_m, nm, True)), (chg if al_truthy(chg) else al_bool((not (nm is None)))))
+        return xa_air_r18lp_collect_unp(v, al_wrap((i + 1)), n, (lp_m if (nm is None) else map_put(lp_m, nm, True)), (added if (nm is None) else map_put(added, str(nm), True)))
 
 # local
-def xa_air_r18lp_collect_step(fns, ptw_m, bad_m, lp_m, chg):
-    if ((chg is None) and (xa_list_len(fns) >= 8)):
-        rv = pmap_vec(xa_air_r18lp_check_one, xa_air_r18lp_collect_mk(fns, ptw_m, bad_m, lp_m, None))
-        return xa_air_r18lp_collect_unp(rv, 0, al_len(rv), lp_m, None)
-    elif (fns is None):
-        return cons(lp_m, chg)
+def xa_air_r18lp_seq_run(v: list[Any], i: int, n: int, lp_m, added):
+    if (i >= n):
+        return cons(lp_m, added)
     else:
-        nm = xa_air_r18lp_check_one([head(fns), ptw_m, bad_m, lp_m])
-        return xa_air_r18lp_collect_step(tail(fns), ptw_m, bad_m, (lp_m if (nm is None) else map_put(lp_m, nm, True)), (chg if al_truthy(chg) else al_bool((not (nm is None)))))
+        nm = xa_air_r18lp_check_one(al_vec_ref(v, i))
+        return xa_air_r18lp_seq_run(v, al_wrap((i + 1)), n, (lp_m if (nm is None) else map_put(lp_m, nm, True)), (added if (nm is None) else map_put(added, str(nm), True)))
 
-def xa_air_r18lp_collect(fns, ptw_m, bad_m, lp_m, rem: int):
+# local
+def xa_air_r18lp_collect_loop(fns, ptw_m, bad_m, lp_m, cm, added, rem: int):
     if (rem <= 0):
         return lp_m
     else:
-        r = xa_air_r18lp_collect_step(fns, ptw_m, bad_m, lp_m, None)
-        if al_truthy(tail(r)):
-            return xa_air_r18lp_collect(fns, ptw_m, bad_m, head(r), al_wrap((rem - 1)))
+        tv = xa_air_r18lp_collect_mk(fns, ptw_m, bad_m, lp_m, cm, added, None)
+        nt = al_len(tv)
+        if al_num_eq(nt, 0):
+            return lp_m
         else:
-            return head(r)
+            r = (
+                xa_air_r18lp_collect_unp(pmap_vec(xa_air_r18lp_check_one, tv), 0, nt, lp_m, {})
+                if (nt >= 8)
+                else xa_air_r18lp_seq_run(tv, 0, nt, lp_m, {})
+            )
+            if (al_len(tail(r)) > 0):
+                return xa_air_r18lp_collect_loop(fns, ptw_m, bad_m, head(r), cm, tail(r), al_wrap((rem - 1)))
+            else:
+                return head(r)
+
+def xa_air_r18lp_collect(fns, ptw_m, bad_m, lp_m, rem: int):
+    return xa_air_r18lp_collect_loop(fns, ptw_m, bad_m, lp_m, xa_air_r18_build_callees(fns, {}), None, rem)
 
 # local
 def xa_air_r18al_eqm(fn, blks: list[Any], nb: int, lp_m):
@@ -4965,7 +4962,7 @@ def xa_air_r18al_leq_fix(blks: list[Any], nb: int, lpres_m, pks, pm, b0_ps, eqm,
         else:
             return head(r2)
 
-# Parallel Jacobi step for `xa-air-r18al-lpres-collect` (monotone least fixed point; exact when `rem >= |fns|`).
+# Parallel Jacobi step for `xa-air-r18al-lpres-collect` (cheap `ret0-p` before `hdr-safe-p`, incremental callee delta).
 # local
 def xa_air_r18al_lpres_one(t0):
     fn = nth(0, t0)
@@ -4991,10 +4988,10 @@ def xa_air_r18al_lpres_one(t0):
         if (not (nm in bad_m))
         else None
     )
-    ok0 = (
+    ok_pre = (
         (
             (
-                (xa_air_r18lp_hdr_safe_p_ex(fn, blks, nb, lpres_m, True) if (not (p0nm is None)) else None)
+                (xa_air_r18_ret_terms_ok_p(blks, 0, nb, nm, lpres_m) if (not (p0nm is None)) else None)
                 if al_num_eq(xa_list_len(xa_air_fn_rets(fn)), 1)
                 else None
             )
@@ -5004,46 +5001,57 @@ def xa_air_r18al_lpres_one(t0):
         if al_truthy(vis_ok)
         else None
     )
-    pm = (xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn), {}) if al_truthy(ok0) else None)
+    pm = (xa_air_r3lp_scan_blks(blks, 0, nb, xa_air_fn_blkidx(fn), {}) if al_truthy(ok_pre) else None)
     eqm = (
         xa_air_r18al_leq_fix(blks, nb, lpres_m, map_keys(pm), pm, xa_air_r18al_pnames(ps0, {}), map_put({}, p0nm, True), 8)
-        if al_truthy(ok0)
+        if al_truthy(ok_pre)
         else None
     )
     p0_eds = (
         xa_air_uiv_in_edges(blks, 0, nb, str(xa_air_blk_name(blks[0])), 0, None)
-        if al_truthy(ok0)
+        if al_truthy(ok_pre)
         else None
     )
     b0_ok = (True if (p0_eds is None) else xa_air_r3lp_eds_in_eqm_p(p0_eds, eqm))
-    if (al_truthy(ok0) and
+    if (al_truthy(ok_pre) and
         al_truthy(b0_ok) and
-        al_truthy(xa_air_r3lp_blks_ret0_p(blks, 0, nb, nm, lpres_m, eqm))):
+        al_truthy(xa_air_r3lp_blks_ret0_p(blks, 0, nb, nm, lpres_m, eqm)) and
+        al_truthy(xa_air_r18lp_hdr_safe_p_ex(fn, blks, nb, lpres_m, True))):
         return nm
     else:
         return None
 
 # local
-def xa_air_r18al_lpres_step(fns, ptw_m, bad_m, lpres_m, chg):
-    if ((chg is None) and (xa_list_len(fns) >= 8)):
-        rv = pmap_vec(xa_air_r18al_lpres_one, xa_air_r18lp_collect_mk(fns, ptw_m, bad_m, lpres_m, None))
-        return xa_air_r18lp_collect_unp(rv, 0, al_len(rv), lpres_m, None)
-    elif (fns is None):
-        return cons(lpres_m, chg)
+def xa_air_r18al_seq_run(v: list[Any], i: int, n: int, lpres_m, added):
+    if (i >= n):
+        return cons(lpres_m, added)
     else:
-        nm = xa_air_r18al_lpres_one([head(fns), ptw_m, bad_m, lpres_m])
-        return xa_air_r18al_lpres_step(tail(fns), ptw_m, bad_m, (lpres_m if (nm is None) else map_put(lpres_m, nm, True)), (chg if al_truthy(chg) else al_bool((not (nm is None)))))
+        nm = xa_air_r18al_lpres_one(al_vec_ref(v, i))
+        return xa_air_r18al_seq_run(v, al_wrap((i + 1)), n, (lpres_m if (nm is None) else map_put(lpres_m, nm, True)), (added if (nm is None) else map_put(added, nm, True)))
 
 # local
-def xa_air_r18al_lpres_collect(fns, ptw_m, bad_m, lpres_m, rem: int):
+def xa_air_r18al_lpres_loop(fns, ptw_m, bad_m, lpres_m, cm, added, rem: int):
     if (rem <= 0):
         return lpres_m
     else:
-        r = xa_air_r18al_lpres_step(fns, ptw_m, bad_m, lpres_m, None)
-        if al_truthy(tail(r)):
-            return xa_air_r18al_lpres_collect(fns, ptw_m, bad_m, head(r), al_wrap((rem - 1)))
+        tv = xa_air_r18lp_collect_mk(fns, ptw_m, bad_m, lpres_m, cm, added, None)
+        nt = al_len(tv)
+        if al_num_eq(nt, 0):
+            return lpres_m
         else:
-            return head(r)
+            r = (
+                xa_air_r18lp_collect_unp(pmap_vec(xa_air_r18al_lpres_one, tv), 0, nt, lpres_m, {})
+                if (nt >= 8)
+                else xa_air_r18al_seq_run(tv, 0, nt, lpres_m, {})
+            )
+            if (al_len(tail(r)) > 0):
+                return xa_air_r18al_lpres_loop(fns, ptw_m, bad_m, head(r), cm, tail(r), al_wrap((rem - 1)))
+            else:
+                return head(r)
+
+# local
+def xa_air_r18al_lpres_collect(fns, ptw_m, bad_m, lpres_m, rem: int):
+    return xa_air_r18al_lpres_loop(fns, ptw_m, bad_m, lpres_m, xa_air_r18_build_callees(fns, {}), None, rem)
 
 # local
 def xa_air_r18al_scan_fns(fns, lpres_m, dead_m, acc_m):
@@ -5060,7 +5068,11 @@ def xa_air_r18al_scan_fns(fns, lpres_m, dead_m, acc_m):
             nb = al_len(blks)
             p0lv = (xa_air_r9al_len_val(xa_air_v_param_facts(head(ps))) if pairp(ps) else -1)
             hdr_ok = (
-                (xa_air_r18lp_hdr_safe_p_ex(fn, blks, nb, lpres_m, True) if (nb >= 1) else None)
+                (
+                    (True if (nm in lpres_m) else xa_air_r18lp_hdr_safe_p_ex(fn, blks, nb, lpres_m, True))
+                    if (nb >= 1)
+                    else None
+                )
                 if pairp(ps)
                 else None
             )

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 223 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -49,6 +49,13 @@ function al_vec_ref(v, i) { // negative i counts from the end; out of range is a
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
+}
+function al_map_fold(fn, init, m) { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
 }
 function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
@@ -3615,7 +3622,13 @@ function xaAirOptShl3BuildBad(blocks) {
     return null;
   } else {
     const fwM = xaAirOptShl3FwBlks(blocks, 0n, nb, shlM, new Map());
-    const w0 = ((al_len(fwM) === 0n) ? shlM : xaAirOptShl3MergeM(mapKeys(fwM), fwM, shlM));
+    const w0 = (
+      (al_len(fwM) === 0n)
+        ? shlM
+        : al_map_fold(((acc, k, v) => {
+          return mapPut(acc, k, v);
+        }), shlM, fwM)
+    );
     const watchM = ((al_len(fwM) === 0n) ? w0 : xaAirOptShl3VbBlks(blocks, 0n, nb, fwM, w0));
     return cons(true, xaAirOptShl3BadBlks(blocks, 0n, nb, shlM, watchM, fwM, new Map()));
   }
@@ -3787,8 +3800,11 @@ function xaAirOptDpSrngFit61P(vn, srng) {
   );
 }
 
-/** Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit. */
-function xaAirOptDpCmpShl3(op, a0, a1, attrs, ptrM, blocks) {
+/**
+ * Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` and a lazy function-wide `shl3-bad` cache
+ * (`'unset` until first `shl3:` comparison hit), returning `(cons bad-out rewrite-or-nil)` in O(1) amortized time.
+ */
+function xaAirOptDpCmpShl3Lazy(op, a0, a1, attrs, ptrM, blocks, shl3Bad) {
   if (((al_len(ptrM) === 0n) ||
     (!(al_len(op) === 4n)) ||
     (!al_truthy(xaAirOptLSrCmpAttrsOkP(attrs))) ||
@@ -3798,18 +3814,28 @@ function xaAirOptDpCmpShl3(op, a0, a1, attrs, ptrM, blocks) {
       al_equal(op, "l.le") ||
       al_equal(op, "l.gt") ||
       al_equal(op, "l.ge"))))) {
-    return null;
+    return cons(shl3Bad, null);
   } else {
     const v0 = (al_eq(xaAirVOpTag(a0), sym("var")) ? xaAirVOpArg1(a0) : null);
     const v1 = (al_eq(xaAirVOpTag(a1), sym("var")) ? xaAirVOpArg1(a1) : null);
     const x0 = ((v0 === null) ? null : (ptrM.get(("shl3:" + v0)) ?? null));
     const x1 = ((v1 === null) ? null : (ptrM.get(("shl3:" + v1)) ?? null));
     if (((x0 === null) && (x1 === null))) {
-      return null;
+      return cons(shl3Bad, null);
     } else {
-      const bad0 = (ptrM.get("!shl3!") ?? null);
-      const bad = ((bad0 === null) ? xaAirOptShl3BuildBad(blocks) : bad0);
-      if (((!(x0 === null)) &&
+      const bad = (
+        al_eq(shl3Bad, sym("unset"))
+          ? (() => {
+            const b0 = (ptrM.get("!shl3!") ?? null);
+            if ((b0 === null)) {
+              return xaAirOptShl3BuildBad(blocks);
+            } else {
+              return b0;
+            }
+          })()
+          : shl3Bad
+      );
+      const rw = (((!(x0 === null)) &&
         al_eq(xaAirVOpTag(a1), sym("imm-i")) &&
         al_truthy((() => {
           const c = xaAirVOpArg1(a1);
@@ -3819,9 +3845,7 @@ function xaAirOptDpCmpShl3(op, a0, a1, attrs, ptrM, blocks) {
               : null
           );
         })()) &&
-        al_truthy(xaAirOptShl3OkP(bad, v0)))) {
-        return [op, [sym("var"), x0], [sym("imm-i"), al_div(xaAirVOpArg1(a1), 8n)]];
-      } else if (((!(x1 === null)) &&
+        al_truthy(xaAirOptShl3OkP(bad, v0))) ? [op, [sym("var"), x0], [sym("imm-i"), al_div(xaAirVOpArg1(a1), 8n)]] : (((!(x1 === null)) &&
         al_eq(xaAirVOpTag(a0), sym("imm-i")) &&
         al_truthy((() => {
           const c = xaAirVOpArg1(a0);
@@ -3831,18 +3855,18 @@ function xaAirOptDpCmpShl3(op, a0, a1, attrs, ptrM, blocks) {
               : null
           );
         })()) &&
-        al_truthy(xaAirOptShl3OkP(bad, v1)))) {
-        return [op, [sym("imm-i"), al_div(xaAirVOpArg1(a0), 8n)], [sym("var"), x1]];
-      } else if (((!(x0 === null)) &&
+        al_truthy(xaAirOptShl3OkP(bad, v1))) ? [op, [sym("imm-i"), al_div(xaAirVOpArg1(a0), 8n)], [sym("var"), x1]] : (((!(x0 === null)) &&
         (!(x1 === null)) &&
         al_truthy(xaAirOptShl3OkP(bad, v0)) &&
-        al_truthy(xaAirOptShl3OkP(bad, v1)))) {
-        return [op, [sym("var"), x0], [sym("var"), x1]];
-      } else {
-        return null;
-      }
+        al_truthy(xaAirOptShl3OkP(bad, v1))) ? [op, [sym("var"), x0], [sym("var"), x1]] : null)));
+      return cons(bad, rw);
     }
   }
+}
+
+/** Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit. */
+function xaAirOptDpCmpShl3(op, a0, a1, attrs, ptrM, blocks) {
+  return tail(xaAirOptDpCmpShl3Lazy(op, a0, a1, attrs, ptrM, blocks, sym("unset")));
 }
 
 /** Tracks `hdr:`, `sub:`, `shl3:` keys in dom-prop `ptr-m` and `val`-typed length-load `[0, 2^60-1]` intervals in `srng`. */

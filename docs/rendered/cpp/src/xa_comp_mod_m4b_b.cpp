@@ -7103,7 +7103,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto dk = al_tail(wcr);
   const auto tg = xa_air_opt_par_tag_all(hfns, int64_t{0}, nullptr, int64_t{0});
   const auto n = al_nth(int64_t{1}, tg);
-  const auto k_lim = ((n <= int64_t{32}) ? int64_t{4} : int64_t{8});
+  const auto k_lim = [&]() -> AlVal {
+    if (al_truthy(o2_p)) {
+      return int64_t{16};
+    } else if (n <= int64_t{32}) {
+      return int64_t{4};
+    } else {
+      return int64_t{8};
+    }
+  }();
   const auto k = al_if((n < k_lim), [&]() { return n; }, [&]() { return k_lim; });
   const auto bks = xa_air_opt_par_lpt_buckets(al_nth(int64_t{0}, tg), k);
   const auto t0 = al_if(al_is_null(chk), [&]() { return nullptr; }, [&]() { return al_list(al_cons(al_sym("tychk"), chk)); });

@@ -4312,7 +4312,7 @@ private fun xaAirR13LoopWalk(wl: Any?, h: Long, predsM: Any?, seen: Any?): Any? 
     }
 }
 
-private fun xaAirR13LoopSuccs(tas: Any?, b: Long, bi: Any?, idom: Any?, nb: Long, predsM: Any?, lm: Any?): Any? {
+private fun xaAirR13LoopSuccs(tas: Any?, b: Long, rb: Long, bi: Any?, idom: Any?, rpoPos: Any?, nb: Long, predsM: Any?, lm: Any?): Any? {
     if (tas == null) {
         return lm
     } else {
@@ -4320,40 +4320,45 @@ private fun xaAirR13LoopSuccs(tas: Any?, b: Long, bi: Any?, idom: Any?, nb: Long
         val tg = xaAirVOpTag(op)
         when {
             tg == "sw-arm" -> {
-                return xaAirR13LoopSuccs(Pair(nth(2L, op), tas.second), b, bi, idom, nb, predsM, lm)
+                return xaAirR13LoopSuccs(Pair(nth(2L, op), tas.second), b, rb, bi, idom, rpoPos, nb, predsM, lm)
             }
             tg == "blk-ref" -> {
                 val h = bi[xaAirVOpArg1(op).toString()]
+                val rh = if (h == null) null else rpoPos[h]
                 return xaAirR13LoopSuccs(
                     tas.second,
                     b,
+                    rb,
                     bi,
                     idom,
+                    rpoPos,
                     nb,
                     predsM,
-                    if (h != null && (xaAirR13DomP(idom, h, b, nb)) != null) xaAirR13LoopWalk(listOf(b), h, predsM, (lm + (h to true))) else lm
+                    if (rh != null && rh <= rb && (xaAirR13DomP(idom, h, b, nb)) != null) xaAirR13LoopWalk(listOf(b), h, predsM, (lm + (h to true))) else lm
                 )
             }
             else -> {
-                return xaAirR13LoopSuccs(tas.second, b, bi, idom, nb, predsM, lm)
+                return xaAirR13LoopSuccs(tas.second, b, rb, bi, idom, rpoPos, nb, predsM, lm)
             }
         }
     }
 }
 
-private fun xaAirR13InLoopM(blks: List<Any?>, b: Long, nb: Long, bi: Any?, idom: Any?, predsM: Any?, lm: Any?): Any? {
+private fun xaAirR13InLoopM(blks: List<Any?>, b: Long, nb: Long, bi: Any?, idom: Any?, rpoPos: Any?, predsM: Any?, lm: Any?): Any? {
     if (b >= nb) {
         return lm
     } else {
         val tm = xaAirBlkTerm(blks[b.toInt()])
+        val rb = rpoPos[b]
         return xaAirR13InLoopM(
             blks,
             b + 1L,
             nb,
             bi,
             idom,
+            rpoPos,
             predsM,
-            if (tm == null) lm else xaAirR13LoopSuccs(xaAirTermArgs(tm), b, bi, idom, nb, predsM, lm)
+            if (tm == null || rb == null) lm else xaAirR13LoopSuccs(xaAirTermArgs(tm), b, rb, bi, idom, rpoPos, nb, predsM, lm)
         )
     }
 }
@@ -4698,10 +4703,19 @@ private fun xaAirR13sgRounds(fn: Any?, rem: Long, hoistM: Any?): Any? {
                 if (it.size > 0L) {
                     return fn
                 } else {
-                    val pc = xaAirOptLDpPredCounts(blks, 0L, nb, bi, emptyMap())
+                    val pc = xaAirOptLDpPredCountsNoh(blks, 0L, nb, bi, emptyMap())
                     val ucM = xaAirR5UcBlks(blks, 0L, nb, emptyMap())
                     val dbM = xaAirR5caDefBlks(blks, 0L, nb, emptyMap())
-                    val inLoopM = xaAirR13InLoopM(blks, 0L, nb, bi, idom, predsM, emptyMap())
+                    val inLoopM = xaAirR13InLoopM(
+                        blks,
+                        0L,
+                        nb,
+                        bi,
+                        idom,
+                        xaAirOptBuildRpoNum(rpo, 0L, emptyMap()),
+                        predsM,
+                        emptyMap()
+                    )
                     val hit = xaAirR13sgFind(fn, blks, 0L, nb, bi, vt, pc, it, ucM, dbM, idom, inLoopM, hoistM, predsM)
                     if (hit == null) {
                         return fn
@@ -5687,14 +5701,13 @@ private fun xaAirR13bpRounds(fn: Any?, rem: Long): Any? {
     if (rem <= 0L) {
         return fn
     } else {
-        val f0 = xaAirOptLCfgDce(fn)
-        val blks = xaAirFnBlocks(f0)
+        val blks = xaAirFnBlocks(fn)
         val nb = blks.size
         if (nb < 3L || !((xaAirR4NoRegP(blks, 0L, nb)) != null)) {
             return fn
         } else {
-            val bi = xaAirFnBlkidx(f0)
-            val vt = xaAirFnValtbl(f0)
+            val bi = xaAirFnBlkidx(fn)
+            val vt = xaAirFnValtbl(fn)
             val pri = xaAirOptBlksPri(blks, bi)
             val rpo = nth(1L, pri)
             val idom = nth(2L, pri)
@@ -5705,7 +5718,7 @@ private fun xaAirR13bpRounds(fn: Any?, rem: Long): Any? {
                 if (it.size > 0L) {
                     return fn
                 } else {
-                    val pc = xaAirOptLDpPredCounts(blks, 0L, nb, bi, emptyMap())
+                    val pc = xaAirOptLDpPredCountsNoh(blks, 0L, nb, bi, emptyMap())
                     val ucM = xaAirR5UcBlks(blks, 0L, nb, emptyMap())
                     val vlenM = xaAirR13nnVlenBlks(blks, 0L, nb, vt, emptyMap())
                     val cmpM = xaAirR13nnCmpBlks(blks, 0L, nb, emptyMap())
@@ -5726,7 +5739,7 @@ private fun xaAirR13bpRounds(fn: Any?, rem: Long): Any? {
                     val nnOut = nth(2L, r0)
                     if ((nth(1L, r0)) != null) {
                         return xaAirR13bpRounds(
-                            xaAirOptLCfgDce(xaAirOptRebuildFn(f0, xaAirR2ApplyEdits(blks, 0L, nb, nth(0L, r0), null))),
+                            xaAirOptLCfgDce(xaAirOptRebuildFn(fn, xaAirR2ApplyEdits(blks, 0L, nb, nth(0L, r0), null))),
                             rem - 1L
                         )
                     } else {
@@ -5747,7 +5760,7 @@ private fun xaAirR13bpRounds(fn: Any?, rem: Long): Any? {
                             val nps = nth(0L, pr)
                             val subM = nth(1L, pr)
                             val vops = nth(2L, pr)
-                            if (!((xaAirR2uFactsCleanP(f0, blks, subM)) != null)) {
+                            if (!((xaAirR2uFactsCleanP(fn, blks, subM)) != null)) {
                                 return fn
                             } else {
                                 val htm = xaAirBlkTerm(hblk)
@@ -5770,7 +5783,7 @@ private fun xaAirR13bpRounds(fn: Any?, rem: Long): Any? {
                                 val ed1 = xaAirR13bpRwPreds(preds, blks, bbnm, ed0)
                                 val ed2 = xaAirR13bpDomSubBlks(blks, 0L, nb, bb, idom, subM, ed1)
                                 val b1 = xaAirR2ApplyEdits(blks, 0L, nb, ed2, null)
-                                return xaAirR13bpRounds(xaAirOptLCfgDce(xaAirOptRebuildFn(f0, b1)), rem - 1L)
+                                return xaAirR13bpRounds(xaAirOptLCfgDce(xaAirOptRebuildFn(fn, b1)), rem - 1L)
                             }
                         }
                     }
@@ -5784,8 +5797,9 @@ fun xaAirOptR13NonnegNeNegFn(fn: Any?): Any? {
     if (!(xaAirOptLoopEnabledP(fn) != null)) {
         return fn
     } else {
-        val f1 = xaAirR13bpRounds(fn, 4L)
-        if (f1 == fn) {
+        val f0 = xaAirOptLCfgDce(fn)
+        val f1 = xaAirR13bpRounds(f0, 4L)
+        if (f1 == f0) {
             return fn
         } else {
             return xaAirOptLCfgDce(xaAirOptLFnCore(f1))
@@ -6329,7 +6343,7 @@ fun xaAirOptR14DomUntagFn(fn: Any?): Any? {
                     if (ultM.size == 0L) {
                         return fn
                     } else {
-                        val pc = xaAirOptLDpPredCounts(blks, 0L, nb, bi, emptyMap())
+                        val pc = xaAirOptLDpPredCountsNoh(blks, 0L, nb, bi, emptyMap())
                         val frefs = xaAirUivFactRefs(fn, blks, 0L, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), emptyMap()))
                         val wr = xaAirR14duWalkRpo(
                             rpo,

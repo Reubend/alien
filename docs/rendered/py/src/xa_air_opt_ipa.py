@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 222 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 223 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -46,6 +46,12 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # True when `fn` carries the `-O2` `loop-opt` attribute.
@@ -3016,7 +3022,11 @@ def xa_air_opt_shl3_build_bad(blocks: list[Any]):
         return None
     else:
         fw_m = xa_air_opt_shl3_fw_blks(blocks, 0, nb, shl_m, {})
-        w0 = (shl_m if al_num_eq(al_len(fw_m), 0) else xa_air_opt_shl3_merge_m(map_keys(fw_m), fw_m, shl_m))
+        w0 = (
+            shl_m
+            if al_num_eq(al_len(fw_m), 0)
+            else al_map_fold((lambda acc, k, v: map_put(acc, k, v)), shl_m, fw_m)
+        )
         watch_m = (w0 if al_num_eq(al_len(fw_m), 0) else xa_air_opt_shl3_vb_blks(blocks, 0, nb, fw_m, w0))
         return cons(True, xa_air_opt_shl3_bad_blks(blocks, 0, nb, shl_m, watch_m, fw_m, {}))
 
@@ -3169,8 +3179,9 @@ def xa_air_opt_dp_srng_fit61_p(vn, srng):
         )
     )
 
-# Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit.
-def xa_air_opt_dp_cmp_shl3(op, a0, a1, attrs, ptr_m, blocks):
+# Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` and a lazy function-wide `shl3-bad` cache
+# (`'unset` until first `shl3:` comparison hit), returning `(cons bad-out rewrite-or-nil)` in O(1) amortized time.
+def xa_air_opt_dp_cmp_shl3_lazy(op, a0, a1, attrs, ptr_m, blocks, shl3_bad):
     if (al_num_eq(al_len(ptr_m), 0) or
         (not al_num_eq(al_len(op), 4)) or
         (not al_truthy(xa_air_opt_l_sr_cmp_attrs_ok_p(attrs))) or
@@ -3180,18 +3191,21 @@ def xa_air_opt_dp_cmp_shl3(op, a0, a1, attrs, ptr_m, blocks):
             al_equal(op, "l.le") or
             al_equal(op, "l.gt") or
             al_equal(op, "l.ge")))):
-        return None
+        return cons(shl3_bad, None)
     else:
         v0 = (xa_air_v_op_arg1(a0) if al_eq(xa_air_v_op_tag(a0), sym("var")) else None)
         v1 = (xa_air_v_op_arg1(a1) if al_eq(xa_air_v_op_tag(a1), sym("var")) else None)
         x0 = (None if (v0 is None) else ptr_m.get(("shl3:" + v0)))
         x1 = (None if (v1 is None) else ptr_m.get(("shl3:" + v1)))
         if ((x0 is None) and (x1 is None)):
-            return None
+            return cons(shl3_bad, None)
         else:
-            bad0 = ptr_m.get("!shl3!")
-            bad = (xa_air_opt_shl3_build_bad(blocks) if (bad0 is None) else bad0)
-            if ((not (x0 is None)) and
+            bad = (
+                (lambda b0: (xa_air_opt_shl3_build_bad(blocks) if (b0 is None) else b0))(ptr_m.get("!shl3!"))
+                if al_eq(shl3_bad, sym("unset"))
+                else shl3_bad
+            )
+            rw = ([op, [sym("var"), x0], [sym("imm-i"), al_div(xa_air_v_op_arg1(a1), 8)]] if ((not (x0 is None)) and
                 al_eq(xa_air_v_op_tag(a1), sym("imm-i")) and
                 al_truthy((
                     lambda c:
@@ -3205,9 +3219,7 @@ def xa_air_opt_dp_cmp_shl3(op, a0, a1, attrs, ptr_m, blocks):
                             else None
                         )
                 )(xa_air_v_op_arg1(a1))) and
-                al_truthy(xa_air_opt_shl3_ok_p(bad, v0))):
-                return [op, [sym("var"), x0], [sym("imm-i"), al_div(xa_air_v_op_arg1(a1), 8)]]
-            elif ((not (x1 is None)) and
+                al_truthy(xa_air_opt_shl3_ok_p(bad, v0))) else ([op, [sym("imm-i"), al_div(xa_air_v_op_arg1(a0), 8)], [sym("var"), x1]] if ((not (x1 is None)) and
                 al_eq(xa_air_v_op_tag(a0), sym("imm-i")) and
                 al_truthy((
                     lambda c:
@@ -3221,15 +3233,15 @@ def xa_air_opt_dp_cmp_shl3(op, a0, a1, attrs, ptr_m, blocks):
                             else None
                         )
                 )(xa_air_v_op_arg1(a0))) and
-                al_truthy(xa_air_opt_shl3_ok_p(bad, v1))):
-                return [op, [sym("imm-i"), al_div(xa_air_v_op_arg1(a0), 8)], [sym("var"), x1]]
-            elif ((not (x0 is None)) and
+                al_truthy(xa_air_opt_shl3_ok_p(bad, v1))) else ([op, [sym("var"), x0], [sym("var"), x1]] if ((not (x0 is None)) and
                 (not (x1 is None)) and
                 al_truthy(xa_air_opt_shl3_ok_p(bad, v0)) and
-                al_truthy(xa_air_opt_shl3_ok_p(bad, v1))):
-                return [op, [sym("var"), x0], [sym("var"), x1]]
-            else:
-                return None
+                al_truthy(xa_air_opt_shl3_ok_p(bad, v1))) else None)))
+            return cons(bad, rw)
+
+# Matches `shl3` comparison rewrite inside dom-prop using `ptr-m` (`shl3:` entries), lazily building `bad` on first hit.
+def xa_air_opt_dp_cmp_shl3(op, a0, a1, attrs, ptr_m, blocks):
+    return tail(xa_air_opt_dp_cmp_shl3_lazy(op, a0, a1, attrs, ptr_m, blocks, sym("unset")))
 
 # Tracks `hdr:`, `sub:`, `shl3:` keys in dom-prop `ptr-m` and `val`-typed length-load `[0, 2^60-1]` intervals in `srng`.
 def xa_air_opt_dp_track_i64(d0, op, args, valtbl, ptr_m, srng):

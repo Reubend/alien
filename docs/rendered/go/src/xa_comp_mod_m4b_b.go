@@ -5701,7 +5701,7 @@ func xaAirM4bOptHmodParSmall(hmod any, noInlineP any, o2P any, chk any) any {
 	dk := alTail(wcr)
 	tg := xaAirOptParTagAll(hfns, 0, nil, 0)
 	n := nth(1, tg)
-	kLim := func() any { if (n <= 32) { return 4 }; return 8 }()
+	kLim := func() any { if alTruthy(o2P) { return 16 }; return func() any { if (n <= 32) { return 4 }; return 8 }() }()
 	k := func() any { if (n < kLim) { return n }; return kLim }()
 	bks := xaAirOptParLptBuckets(nth(0, tg), k)
 	t0 := func() any { if (chk == nil) { return nil }; return []any{alCons(alSym("tychk"), chk)} }()

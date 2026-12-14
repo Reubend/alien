@@ -43,6 +43,13 @@ function al_vec_ref(v: any, i: any): any { // negative i counts from the end; ou
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
+function al_map_fold(fn: any, init: any, m: any): any { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
+}
 function al_div(a: any, b: any): any { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
     if (b === 0n) throw new Error("division by zero");
@@ -5767,9 +5774,12 @@ function xaAirR3wgB0Ult(iv: readonly unknown[], i: bigint, n: bigint, b0: bigint
   }
 }
 
-/** Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`). */
+/**
+ * Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`).
+ * Checks `(fx> cnt best-cnt)` before `r3wg-dset`/`r2u-no-esc`/precomputed `frefs` (unordered `map-fold`, zero repeated scans).
+ */
 // local
-function xaAirR3wgPick(rpo: unknown, fn: unknown, blocks: unknown, idom: unknown, dchM: unknown, instTgts: unknown, dposM: unknown, defM: unknown, lenM: unknown, best: unknown): unknown {
+function xaAirR3wgPick(rpo: unknown, blocks: unknown, idom: unknown, dchM: unknown, instTgts: unknown, dposM: unknown, defM: unknown, lenM: unknown, frefs: unknown, best: unknown): unknown {
   if ((rpo === null)) {
     return best;
   } else {
@@ -5783,12 +5793,12 @@ function xaAirR3wgPick(rpo: unknown, fn: unknown, blocks: unknown, idom: unknown
       al_truthy(xaAirVHasAttrP(at, "cold")) ||
       al_truthy(xaAirVHasAttrP(at, "r3wg-done")) ||
       instTgts.has(al_str(xaAirBlkName(blk))))) {
-      return xaAirR3wgPick(tail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best);
+      return xaAirR3wgPick(tail(rpo), blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, best);
     } else {
       const iv = xaAirBlkInsts(blk);
       const u = xaAirR3wgB0Ult(iv, 0n, al_len(iv), b0, dposM, idom, nb, defM, lenM);
       if ((u === null)) {
-        return xaAirR3wgPick(tail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best);
+        return xaAirR3wgPick(tail(rpo), blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, best);
       } else {
         const sp = nth(0n, u);
         const base = nth(1n, u);
@@ -5807,8 +5817,9 @@ function xaAirR3wgPick(rpo: unknown, fn: unknown, blocks: unknown, idom: unknown
         const limOk = (al_bool((!(al_eq(xaAirVOpTag(lim), sym("imm-i"))))) || al_bool((xaAirVOpArg1(lim) > span)));
         const dn = ((dsr === null) ? 0n : nth(2n, dsr));
         const minCnt = ((dn > 400n) ? 8n : ((dn > 120n) ? 4n : 3n));
+        const beats = (al_bool((best === null)) || al_bool((cnt > nth(8n, best))));
         const db = (
-          (al_truthy(limOk) && (cnt >= minCnt) && (span <= 32n))
+          (al_truthy(beats) && al_truthy(limOk) && (cnt >= minCnt) && (span <= 32n))
             ? xaAirR3wgDset(nth(1n, dsr), b0, sp, blocks, new Map(), new Map())
             : null
         );
@@ -5816,17 +5827,23 @@ function xaAirR3wgPick(rpo: unknown, fn: unknown, blocks: unknown, idom: unknown
           (!(db === null))
             ? (
               al_truthy(xaAirR2uNoEsc(blocks, 0n, nb, nth(0n, dsr), head(db)))
-                ? xaAirR2uFactsCleanP(fn, blocks, head(db))
+                ? al_map_fold(((kOk, k, _v) => {
+                  if ((al_truthy(kOk) && frefs.has(k))) {
+                    return null;
+                  } else {
+                    return kOk;
+                  }
+                }), true, head(db))
                 : null
             )
             : null
         );
         const nbest = (
-          (al_truthy(ok) && ((best === null) || (cnt > nth(8n, best))))
+          al_truthy(ok)
             ? [b0, sp, base, lim, lk, kmin, kmax, nth(0n, dsr), cnt, head(db), tail(db)]
             : best
         );
-        return xaAirR3wgPick(tail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, nbest);
+        return xaAirR3wgPick(tail(rpo), blocks, idom, dchM, instTgts, dposM, defM, lenM, frefs, nbest);
       }
     }
   }
@@ -5963,7 +5980,8 @@ function xaAirR3wgOnce(fn: unknown): unknown {
       const sc = xaAirR1ScanBlks(blocks, 0n, nb, new Map(), new Map(), new Map(), new Map());
       const lenM = xaAirBpObjlenDefBlk(blocks, 0n, nb, vt, new Map());
       const dchM = xaAirR5DomChildren(al_wrap((nb - 1n)), idom, new Map());
-      const hit = xaAirR3wgPick(rpo, fn, blocks, idom, dchM, it, nth(1n, sc), nth(0n, sc), lenM, null);
+      const frefs = xaAirUivFactRefs(fn, blocks, 0n, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), new Map()));
+      const hit = xaAirR3wgPick(rpo, blocks, idom, dchM, it, nth(1n, sc), nth(0n, sc), lenM, frefs, null);
       if ((hit === null)) {
         return fn;
       } else {
@@ -6068,7 +6086,7 @@ function xaAirR3wgOnce(fn: unknown): unknown {
         const fblks = xaAirR3wgCloneBlks(mapKeys(dset), b0, sp, blocks, vren, bsetN, sfx, base, lk, kmin, kmax, nth(0n, sc), lenM, null);
         const blks1 = xaAirR3wgMarkCold(blocks, 0n, nb, b0, hb, lIs, dset, nb0, null);
         const blks2 = xaAirOptLAppendBlks(blks1, 0n, nb, cons(sblk, fblks), null);
-        return xaAirOptLFnCore(xaAirOptRebuildFn(fn, blks2));
+        return xaAirOptLFnCoreLight(xaAirOptRebuildFn(fn, blks2));
       }
     }
   }
@@ -6089,7 +6107,12 @@ function xaAirR3wgRounds(fn: unknown, rem: bigint): unknown {
 }
 
 export function xaAirOptR3WinGuardFn(fn: unknown): unknown {
-  return xaAirR3wgRounds(fn, 8n);
+  const f1 = xaAirR3wgRounds(fn, 8n);
+  if (al_eq(f1, fn)) {
+    return fn;
+  } else {
+    return xaAirOptLFnCore(f1);
+  }
 }
 
 /**
@@ -6400,24 +6423,23 @@ function xaAirR3usInstSw(ins: unknown, b: bigint, swM: unknown, domW: unknown, i
 
 /** Propagate signed bit-widths across all block params and instructions. */
 // local
-function xaAirR3usSwPass(blocks: readonly unknown[], b: bigint, nb: bigint, swM: unknown, domW: unknown, idom: unknown, defM: unknown, lenM: unknown, vt: unknown): unknown {
+function xaAirR3usSwPass(blocks: readonly unknown[], b: bigint, nb: bigint, swM: unknown, domW: unknown, idom: unknown, defM: unknown, lenM: unknown, vt: unknown, incM: unknown): unknown {
   if ((b >= nb)) {
     return swM;
   } else {
     const blk = al_vec_ref(blocks, b);
     const iv = xaAirBlkInsts(blk);
-    const s1 = (
-      (b === 0n)
-        ? swM
-        : xaAirR3usSwPs(xaAirBlkParams(blk), 0n, al_str(xaAirBlkName(blk)), blocks, nb, swM, domW, idom)
-    );
-    return xaAirR3usSwPass(blocks, al_wrap((b + 1n)), nb, xaAirR3usSwIs(iv, 0n, al_len(iv), b, s1, domW, idom, nb, defM, lenM, vt), domW, idom, defM, lenM, vt);
+    const bn0 = xaAirBlkName(blk);
+    const es0 = (incM.get(bn0) ?? null);
+    const es = ((es0 === null) ? (incM.get(al_str(bn0)) ?? null) : es0);
+    const s1 = ((b === 0n) ? swM : xaAirR3usSwPs(xaAirBlkParams(blk), 0n, es, nb, swM, domW, idom));
+    return xaAirR3usSwPass(blocks, al_wrap((b + 1n)), nb, xaAirR3usSwIs(iv, 0n, al_len(iv), b, s1, domW, idom, nb, defM, lenM, vt), domW, idom, defM, lenM, vt, incM);
   }
 }
 
-/** Update `sw-m` for `i64` block params of `bname`. */
+/** Update `sw-m` for `i64` block params using precomputed O(deg_in) `inc-es` (`xa-air-sroa-inc-src`). */
 // local
-function xaAirR3usSwPs(ps: unknown, j: bigint, bname: unknown, blocks: readonly unknown[], nb: bigint, swM: unknown, domW: unknown, idom: unknown): unknown {
+function xaAirR3usSwPs(ps: unknown, j: bigint, incEs: unknown, nb: bigint, swM: unknown, domW: unknown, idom: unknown): unknown {
   if ((ps === null)) {
     return swM;
   } else {
@@ -6425,10 +6447,10 @@ function xaAirR3usSwPs(ps: unknown, j: bigint, bname: unknown, blocks: readonly 
     const pn = xaAirVParamName(p);
     const w = (
       al_equal(al_str(xaAirVParamType(p)), "i64")
-        ? xaAirR3usEdsMaxw(xaAirUiv2Edges(blocks, 0n, nb, bname, j, null), pn, swM, domW, idom, nb, 1n, null)
+        ? xaAirR3usEdsMaxw(xaAirSroaIncPos(incEs, j, null), pn, swM, domW, idom, nb, 1n, null)
         : 64n
     );
-    return xaAirR3usSwPs(tail(ps), al_wrap((j + 1n)), bname, blocks, nb, ((w < 64n) ? mapPut(swM, pn, w) : swM), domW, idom);
+    return xaAirR3usSwPs(tail(ps), al_wrap((j + 1n)), incEs, nb, ((w < 64n) ? mapPut(swM, pn, w) : swM), domW, idom);
   }
 }
 
@@ -6777,11 +6799,12 @@ function xaAirR3usRounds(fn: unknown, rem: bigint): unknown {
     const defM = nth(0n, xaAirR1ScanBlks(blocks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
     const lenM = xaAirBpObjlenDefBlk(blocks, 0n, nb, vt, new Map());
     const shl0 = xaAirR3usShl3(blocks, 0n, nb, new Map());
+    const incM = xaAirSroaIncSrc(blocks, 0n, nb, new Map());
     const dm0 = xaAirR3usDomw(blocks, 0n, nb, bi, pc, defM, lenM, new Map());
-    const sw0 = xaAirR3usSwPass(blocks, 0n, nb, xaAirR3usSwPass(blocks, 0n, nb, new Map(), dm0, idom, defM, lenM, vt), dm0, idom, defM, lenM, vt);
+    const sw0 = xaAirR3usSwPass(blocks, 0n, nb, xaAirR3usSwPass(blocks, 0n, nb, new Map(), dm0, idom, defM, lenM, vt, incM), dm0, idom, defM, lenM, vt, incM);
     const dm1 = xaAirR3usDomwAdd(mapKeys(dm0), dm0, defM, shl0, sw0, vt, dm0);
-    const sw1 = xaAirR3usSwPass(blocks, 0n, nb, new Map(), dm1, idom, defM, lenM, vt);
-    const sw3 = xaAirR3usSwPass(blocks, 0n, nb, xaAirR3usSwPass(blocks, 0n, nb, sw1, dm1, idom, defM, lenM, vt), dm1, idom, defM, lenM, vt);
+    const sw1 = xaAirR3usSwPass(blocks, 0n, nb, new Map(), dm1, idom, defM, lenM, vt, incM);
+    const sw3 = xaAirR3usSwPass(blocks, 0n, nb, xaAirR3usSwPass(blocks, 0n, nb, sw1, dm1, idom, defM, lenM, vt, incM), dm1, idom, defM, lenM, vt, incM);
     const b0 = al_vec_ref(blocks, 0n);
     const b0iv = xaAirBlkInsts(b0);
     const b0sr = (
@@ -7994,7 +8017,8 @@ function xaAirR3ssRounds(fn: unknown, rem: bigint): unknown {
       const ucntM = head(xaAirR1UcntBlks(blocks, 0n, nb, new Map(), new Map()));
       const lenM = xaAirBpObjlenDefBlk(blocks, 0n, nb, vt, new Map());
       const dm = xaAirR3usDomw(blocks, 0n, nb, bi, pc, defM, lenM, new Map());
-      const sw2 = xaAirR3usSwPass(blocks, 0n, nb, xaAirR3usSwPass(blocks, 0n, nb, new Map(), dm, idom, defM, lenM, vt), dm, idom, defM, lenM, vt);
+      const incM = xaAirSroaIncSrc(blocks, 0n, nb, new Map());
+      const sw2 = xaAirR3usSwPass(blocks, 0n, nb, xaAirR3usSwPass(blocks, 0n, nb, new Map(), dm, idom, defM, lenM, vt, incM), dm, idom, defM, lenM, vt, incM);
       const hit = xaAirR3ssScan(hdrs, fn, blocks, nb, predsM, hm, bi, idom, pc, rn, it, frefs, defM, ucntM, sw2, dm, vt);
       if ((hit === null)) {
         return fn;

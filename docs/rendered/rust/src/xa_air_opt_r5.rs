@@ -1739,7 +1739,7 @@ fn xa_air_r5ua_round(fn_: Val, rem: i64) -> Val {
                 let ult_d = xa_air_r5ua_collect_ult_d(blks, 0, nb, sar3_m, pos_lim, HashMap::new());
                 let gr = xa_air_r5ua_fold_ge0_blks(blks, 0, nb, idom, pc, it, ult_d, None, None);
                 let f_mid = if al_truthy(&(tail(gr))) {
-                    xa_air_opt_l_fn_core(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn_, head(gr))))
+                    xa_air_opt_l_fn_fast_cfg(xa_air_opt_rebuild_fn(fn_, head(gr)))
                 } else {
                     fn_
                 };
@@ -1771,7 +1771,7 @@ fn xa_air_r5ua_round(fn_: Val, rem: i64) -> Val {
                     } else {
                         let dr = xa_air_r8ua_dist_pass(rpo1, blks1, nb1, idom1, vt1, nth(1, sc3));
                         if al_truthy(&(tail(dr))) {
-                            xa_air_r5ua_round(xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, head(dr)))), al_wrap((rem - 1)))
+                            xa_air_r5ua_round(xa_air_opt_l_fn_fast_cfg(xa_air_opt_rebuild_fn(f_mid, head(dr))), al_wrap((rem - 1)))
                         } else {
                             let uc_m = xa_air_r5_uc_blks(blks1, 0, nb1, HashMap::new());
                             let huc_m = xa_air_r5ua_hot_uc(blks1, 0, nb1, HashMap::new());
@@ -1810,7 +1810,7 @@ fn xa_air_r5ua_round(fn_: Val, rem: i64) -> Val {
                                         xa_air_r2_apply_edits(b1b, 0, nb1, map_put(HashMap::new(), 0, ne0), None)
                                     }
                                 };
-                                let f_next = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, b2)));
+                                let f_next = xa_air_opt_l_fn_fast_cfg(xa_air_opt_rebuild_fn(f_mid, b2));
                                 xa_air_r5ua_round(f_next, al_wrap((rem - 1)))
                             }
                         }
@@ -1825,7 +1825,12 @@ pub fn xa_air_opt_r5_untag_affine_fn(fn_: Val) -> Val {
     if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
         fn_
     } else {
-        xa_air_r5ua_round(fn_, 4)
+        let f1 = xa_air_r5ua_round(fn_, 4);
+        if al_eq(f1, fn_) {
+            fn_
+        } else {
+            xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1))
+        }
     }
 }
 
@@ -5371,7 +5376,7 @@ fn xa_air_r6m_prop_len_fn(fn_: Val, lp_m: Val) -> Val {
                     if al_truthy(&(xa_air_ptw_cold_wrap_p(sf))) {
                         sf
                     } else {
-                        xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_post_ro(xa_air_r2j_loop(xa_air_opt_l_fn_core(sf), 16), None))
+                        xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_post_ro(xa_air_r2j_loop(xa_air_opt_l_fn_core_light(sf), 16), None))
                     }
                 } else {
                     fn_
