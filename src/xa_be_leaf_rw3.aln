@@ -450,22 +450,24 @@
 ;;; ============================================================================
 
 ;; (R5) `(ret (call.rt (sym rt_w1d_u64_to_val) r))` whose box is read only by that `ret` of a C `-> u64` export:
-;; return r (sort `i64-raw`, `rp = unsigned`).
+;; return r (sort `i64-raw`, `rp = unsigned`), declining if r already carries conflicting `'signed` provenance.
 (def xa-be-leaf-rw-r5 (ref bn)
   (let* ((b (xa-be-leaf-rw-blk ref bn))
          (ta (if (and b (equal (xa-be-leaf-rw-top b) "ret")) (xa-air-term-args (xa-be-leaf-rb-term b)) nil))
          (v (if (and ta (null (cdr ta))) (xa-be-leaf-rw-vname (car ta)) nil))
-         (ci (if v (xa-be-leaf-rw-dinst ref v) nil)))
-    (if (or (null ci) (not (equal (get ref "cret") "u64")) (not (equal (xa-be-leaf-rw-rt-sym ci) "rt_w1d_u64_to_val"))
-            (not (fx= (xa-list-len (xa-air-inst-args ci)) 2)) (not (fx= (xa-be-leaf-rw-nuses ref v) 1))
-            (null (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ci 1))))
+         (ci (if v (xa-be-leaf-rw-dinst ref v) nil))
+         (x (if (and ci (equal (get ref "cret") "u64") (equal (xa-be-leaf-rw-rt-sym ci) "rt_w1d_u64_to_val")
+                     (fx= (xa-list-len (xa-air-inst-args ci)) 2) (fx= (xa-be-leaf-rw-nuses ref v) 1))
+              (xa-be-leaf-rw-arg ci 1) nil))
+         (xn (if x (xa-be-leaf-rw-vname x) nil))
+         (rp (get ref "rp")))
+    (if (or (null xn) (and (has rp xn) (not (eq (get rp xn) 'unsigned))))
       'fail
-      (let ((x (xa-be-leaf-rw-arg ci 1)))
-        (xa-be-leaf-rw-dirty
-          (xa-be-leaf-rw-log
-            (put (xa-be-leaf-rw-del-def (xa-be-leaf-rw-set-term ref bn (xa-air-mk-term "ret" (list x) nil nil)) v 'R5)
-              "rp" (put (get ref "rp") (xa-be-leaf-rw-vname x) 'unsigned))
-            (list 'R5 bn)))))))
+      (xa-be-leaf-rw-dirty
+        (xa-be-leaf-rw-log
+          (put (xa-be-leaf-rw-del-def (xa-be-leaf-rw-set-term ref bn (xa-air-mk-term "ret" (list x) nil nil)) v 'R5)
+            "rp" (put rp xn 'unsigned))
+          (list 'R5 bn))))))
 
 ;; (R5u) Interval-proved fixnum lowering of `(= (dn val) (call.rt (sym rt_w1d_u64_to_val|rt_u64_to_val) x))`:
 ;; when `U(x) <= 2^60 - 1`, the fast path ALWAYS returns `(l.fix.word (l.shl x 3))` (or `(h.const (i u))` for an
@@ -923,13 +925,19 @@
 (def xa-be-leaf-rw-r5u64-prune (ref an bm cm)
   (let ((cm1 (xa-be-leaf-rw-r5u64-keep ref an bm cm (map-keys cm) (map))))
     (if (fx= (map-len cm1) (map-len cm)) cm (xa-be-leaf-rw-r5u64-prune ref an bm cm1))))
+;; True when returning `u64` carrier `v` under C `-> u64` does not conflict with an existing `'signed` `rp` on its raw word.
+(def xa-be-leaf-rw-r5u64-ret-ok-p (ref bm v)
+  (let* ((rp (get ref "rp"))
+         (rn (if (has bm v) (xa-be-leaf-rw-vname (get bm v)) v)))
+    (and (equal (get ref "cret") "u64")
+         (or (null rn) (not (has rp rn)) (eq (get rp rn) 'unsigned)))))
 (def xa-be-leaf-rw-r5u64-keep (ref an bm cm ks acc)
   (if (null ks)
     acc
     (let ((v (car ks)))
       (xa-be-leaf-rw-r5u64-keep ref an bm cm (cdr ks)
         (if (and (xa-be-leaf-rw-r5u64-prod-ok-p ref bm cm v)
-                 (xa-be-leaf-rw-r5u64-uses-ok-p ref an cm v (xa-be-leaf-rw-sites ref v)))
+                 (xa-be-leaf-rw-r5u64-uses-ok-p ref an bm cm v (xa-be-leaf-rw-sites ref v)))
           (put acc v (get cm v)) acc)))))
 (def xa-be-leaf-rw-r5u64-prod-ok-p (ref bm cm v)
   (let ((k (get cm v)) (d (xa-be-leaf-rw-def ref v)))
@@ -940,7 +948,7 @@
              (and j (xa-be-leaf-rw-r5u64-args-ok-p ref cm bm (xa-be-leaf-rw-refs-to ref (car d)) j))))
           (t (and (xa-be-leaf-rw-r5u64-op ref cm bm (xa-be-leaf-rw-arg (cdr d) 1))
                   (xa-be-leaf-rw-r5u64-op ref cm bm (xa-be-leaf-rw-arg (cdr d) 2)))))))
-(def xa-be-leaf-rw-r5u64-uses-ok-p (ref an cm v ss)
+(def xa-be-leaf-rw-r5u64-uses-ok-p (ref an bm cm v ss)
   (if (null ss)
     t
     (let* ((s (car ss)) (bn (nth 0 s)) (i (nth 2 s)) (op (if (eq (nth 1 s) 'inst) (xa-be-leaf-rw-op i) ""))
@@ -950,7 +958,7 @@
         (cond
           ((xa-be-leaf-rw-edge-site-p ref s v ks) t)
           ((and (equal op "l.select") (has cm (xa-be-leaf-rw-d0 i)) (not (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i 0) v))) t)
-          ((and (eq (nth 1 s) 'term) (equal (str (xa-air-term-op i)) "ret") (equal (get ref "cret") "u64")) t)
+          ((and (eq (nth 1 s) 'term) (equal (str (xa-air-term-op i)) "ret") (xa-be-leaf-rw-r5u64-ret-ok-p ref bm v)) t)
           ((equal rsym "rt_w1d_val_to_low_u64") t)
           ((equal rsym "rt_b_lt")
            (let ((prs (xa-be-leaf-rw-refs-to ref bn)))
@@ -966,7 +974,7 @@
           ((equal op "l.val.bits")
            (xa-be-leaf-rw-r5u64-w-ok-p ref an v (xa-be-leaf-rw-d0 i) (xa-be-leaf-rw-sites ref (xa-be-leaf-rw-d0 i))))
           (t nil))
-        (xa-be-leaf-rw-r5u64-uses-ok-p ref an cm v (cdr ss))))))
+        (xa-be-leaf-rw-r5u64-uses-ok-p ref an bm cm v (cdr ss))))))
 ;; Verify every use of `w = (l.val.bits v)` is strictly consumed by a matched R4, lt0, mod, or `int`-guard rewrite.
 (def xa-be-leaf-rw-r5u64-w-ok-p (ref an v w ss)
   (cond
@@ -1194,7 +1202,7 @@
     rp
     (let* ((v (car ks)) (k (get cm v))
            (rn (cond ((eq k 'box) (xa-be-leaf-rw-vname (get bm v))) (t v))))
-      (xa-be-leaf-rw-r5u64-rp (if rn (put rp rn 'unsigned) rp) cm bm (cdr ks)))))
+      (xa-be-leaf-rw-r5u64-rp (if (and rn (not (has rp rn))) (put rp rn 'unsigned) rp) cm bm (cdr ks)))))
 
 ;; (R5u64) Promote the maximal closed network of `rt_w1d_u64_to_val`/`rt_u64_to_val` boxes, `val` block parameters,
 ;; and `val` selects whose every use is an R4 `rt_w1d_val_to_low_u64` diamond, bare `rt_w1d_val_to_low_u64`, exempt

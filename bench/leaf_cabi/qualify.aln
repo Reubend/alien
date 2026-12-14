@@ -312,7 +312,7 @@
     (list (list "w4d_u64_mix_mod" 1) (list "w4d_u64_mod7" 1) (list "w4d_u64_mod9" 1)
           (list "w4d_u64_mod_max" 1) (list "w4d_mv_pair_hash" 1) (list "w4d_mv_tri_split" (if w64 0 2))
           (list "w4d_bsearch_u32" 1) (list "w4d_ptr_len_scan" 1) (list "w4d_bigint_tag_bail" (if w64 0 2))
-          (list "w4d_args_12_sum" 1) (list "w4d_unrolled_diff" 1)
+          (list "w4d_args_12_sum" 1) (list "w4d_unrolled_diff" 1) (list "w4d_sel_bot" 1)
           (list "w4d_neg_u64_escape" 0) (list "st2" (if w64 0 2)))))
 
 ;; Qualify Wave 4D coverage-unlock leaves across all 8 targets (fails closed if fixture missing).
