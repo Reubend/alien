@@ -1516,6 +1516,35 @@
                                              "depth-255 scroll fast path O(1)-stack")))))))))
       0)))
 
+;; Build a 2-child-per-level VStack spine of depth d so validate-dryrun-loop traverses multi-child frames.
+(def- mk-deep-two-child-vstack ((d i64) (acc ui/VNode)) -> ui/VNode
+  (if (fx<= d 0) acc
+    (let ((leaf (ui/make-vnode (p/AM-VIEW-TEXT) (fx+ 20000 d) (ui/default-style) nil
+                  (list (ui/make-propstr 100 "x")) nil nil (res/None) (res/None))))
+      (mk-deep-two-child-vstack (fx- d 1)
+        (ui/make-vnode (p/AM-VIEW-VSTACK) d (ui/default-style) nil nil nil (list leaf acc) (res/None) (res/None))))))
+
+;; Verify reconcile-admitted-trees-profile frame 2 (validate-dryrun-loop) stays O(1) stack at depth 250 on Wasm32.
+(def- test-admitted-dryrun-o1-stack () -> i64
+  (let* ((leaf0 (ui/make-vnode (p/AM-VIEW-TEXT) 1 (ui/default-style) nil
+                  (list (ui/make-propstr 100 "end")) nil nil (res/None) (res/None)))
+         (root (mk-deep-two-child-vstack 250 leaf0))
+         (ctx (lay/make-default-layout-ctx 16 t (res/None))))
+    (match (lay/layout-tree root 6400 9600 ctx)
+      ((res/Err e) (assert-true nil (cat "depth-250 2-child layout-tree failed: " (str e))))
+      ((res/Ok ln)
+       (match (rec/reconcile-admitted-trees-profile (p/AM-PROFILE-LEGACY-V1) (rec/empty-tree-snapshot)
+                (res/Some ln) nil nil 1 0 nil)
+         ((res/Err e) (assert-true nil (cat "depth-250 admitted frame 1 failed: " (str e))))
+         ((res/Ok r1)
+          (match (rec/reconcile-admitted-trees-profile (p/AM-PROFILE-LEGACY-V1) (rec/reconcileoutput-snapshot r1)
+                   (res/Some ln) nil nil 2 0 nil)
+            ((res/Err e) (assert-true nil (cat "depth-250 admitted frame 2 dryrun failed: " (str e))))
+            ((res/Ok r2)
+             (assert-true (> (len (rec/reconcileoutput-bytes r2)) 0)
+               "depth-250 admitted frame 2 validate-dryrun-loop O(1)-stack")))))))
+    0))
+
 ;; Verify ht-pow2 terminates cleanly on non-positive cap and huge min-cap > 2^59 without 61-bit shift wrap.
 (def- test-ht-pow2-bounds () -> i64
   (progn
@@ -1542,6 +1571,7 @@
     (test-r1-scroll-view-fast-path)
     (test-r1-hardening-regressions)
     (test-hardening-div0-dryrun-o1-stack)
+    (test-admitted-dryrun-o1-stack)
     (test-ht-pow2-bounds)
     (print "[PASS] Wave 1A AlienTouch engine: I_MOB, Flexbox, LIS (154 perms), LazyList, Codecs, AppRuntime, default-style auto-inherit, R15, W23C DAG, W28 & R1 fast-scroll regressions")
     0))

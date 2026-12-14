@@ -67,24 +67,33 @@
   ;; Walk normalized LegacyNode tree to build mediated JsDomNode map (by HTML id) and canvas id -> (dom-id, w, h).
   (struct DomScanAcc (dom (map str js/JsDomNode)) (canvases (map str (tuple i64 i64 i64))))
 
-  (def- scan-doc-node ((nd lp/LegacyNode) (acc DomScanAcc)) -> DomScanAcc
-    (let* ((tg (lp/legacynode-tag nd)) (as (lp/legacynode-attrs nd))
-           (id (get-or as "id" ""))
-           (dom1 (if (and (not (equal tg "#text")) (fx> (len id) 0))
-                   (put (domscanacc-dom acc) id
-                        (js/make-jsdomnode id tg (collect-text (lp/legacynode-children nd) (strbuf-new 32)) as nil))
-                   (domscanacc-dom acc)))
-           (cv1 (if (and (equal tg "canvas") (fx> (len id) 0))
-                  (let* ((ws (get-or as "width" "300")) (hs (get-or as "height" "150"))
-                         (w0 (parse-signed ws)) (h0 (parse-signed hs))
-                         (w (if (and (fx>= w0 1) (fx<= w0 1024)) w0 300))
-                         (h (if (and (fx>= h0 1) (fx<= h0 1024)) h0 150)))
-                    (put (domscanacc-canvases acc) id (vec (lp/legacynode-dom-id nd) w h)))
-                  (domscanacc-canvases acc))))
-      (scan-doc-kids (lp/legacynode-children nd) (make-domscanacc dom1 cv1))))
+  ;; Explicit-stack preorder LegacyNode DOM/canvas scanner (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- scan-doc-iter ((cs (list lp/LegacyNode)) (stk (list (list lp/LegacyNode))) (acc DomScanAcc)) -> DomScanAcc
+    (if (null cs)
+      (if (null stk) acc (scan-doc-iter (car stk) (cdr stk) acc))
+      (let* ((nd (car cs)) (rst (cdr cs))
+             (tg (lp/legacynode-tag nd)) (as (lp/legacynode-attrs nd))
+             (id (get-or as "id" ""))
+             (kids (lp/legacynode-children nd))
+             (dom1 (if (and (not (equal tg "#text")) (fx> (len id) 0))
+                     (put (domscanacc-dom acc) id
+                          (js/make-jsdomnode id tg (collect-text kids (strbuf-new 32)) as nil))
+                     (domscanacc-dom acc)))
+             (cv1 (if (and (equal tg "canvas") (fx> (len id) 0))
+                    (let* ((ws (get-or as "width" "300")) (hs (get-or as "height" "150"))
+                           (w0 (parse-signed ws)) (h0 (parse-signed hs))
+                           (w (if (and (fx>= w0 1) (fx<= w0 1024)) w0 300))
+                           (h (if (and (fx>= h0 1) (fx<= h0 1024)) h0 150)))
+                      (put (domscanacc-canvases acc) id (vec (lp/legacynode-dom-id nd) w h)))
+                    (domscanacc-canvases acc)))
+             (acc1 (make-domscanacc dom1 cv1)))
+        (if (null kids)
+          (scan-doc-iter rst stk acc1)
+          (scan-doc-iter kids (if (null rst) stk (cons rst stk)) acc1)))))
 
-  (def- scan-doc-kids ((cs (list lp/LegacyNode)) (acc DomScanAcc)) -> DomScanAcc
-    (if (null cs) acc (scan-doc-kids (cdr cs) (scan-doc-node (car cs) acc))))
+  ;; Walk normalized LegacyNode tree to build mediated JsDomNode map and canvas metadata (O(1) stack).
+  (def- scan-doc-node ((nd lp/LegacyNode) (acc DomScanAcc)) -> DomScanAcc
+    (scan-doc-iter (list nd) nil acc))
 
   ;; Execute every <script> body sequentially through the real JS VM (`browser.js_vm`).
   (def- run-scripts-vm ((ss (list str)) (r js/JsRealm) (lims lim/BrowserLimits) (ran i64)) -> (pair js/JsRealm i64)

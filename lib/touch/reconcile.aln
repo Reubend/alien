@@ -233,82 +233,71 @@
                 ht1
                 (check-sibling-keys-gen-loop (cdr cs) ht1 gen (fx+ cnt 1))))))))))
 
-  ;; Single-pass validate-layout + dry-run-reset-fits on an already-admitted single-root tree using one
+  ;; Single-pass O(1)-stack validate-layout + dry-run-reset-fits on an already-admitted single-root tree using one
   ;; generation-stamped 517-word !i64-vec: [0..511]=HT, 512=dup-gen, 513=err, 514=gen, 515=cost, 516=slow-flag.
-  (def- validate-dryrun-node ((ln lay/LayoutNode) (depth i64) (is-child bool) (ht !i64-vec)) -> !i64-vec
+  (def- validate-dryrun-loop ((xs (list lay/LayoutNode)) (depth i64) (is-child bool)
+                              (stk (list (pair i64 (list lay/LayoutNode)))) (cost i64) (ht !i64-vec)) -> !i64-vec
     (cond
-      ((or (not (= (i64-vec-ref ht 513) 0)) (not (= (i64-vec-ref ht 516) 0))) ht)
+      ((null xs)
+       (if (null stk) (i64-vec-set ht 515 cost)
+         (validate-dryrun-loop (cdr (car stk)) (car (car stk)) t (cdr stk) cost ht)))
       ((> depth (p/AM-MAX-TREE-DEPTH)) (i64-vec-set ht 513 (p/AM-ERR-INVALID)))
       (t
-       (let* ((vn (lay/layoutnode-vnode ln))
-              (kind (ui/vnode-kind vn)))
-         (if (or (= kind (p/AM-VIEW-TEXT-FIELD)) (= kind (p/AM-VIEW-LAZY-LIST)))
-           (i64-vec-set ht 516 1)
-           (let* ((c0 (i64-vec-ref ht 515))
-                  (c1 (if (< c0 0) -1 (fx+ c0 (if is-child 41943043 28311554))))
-                  (vn-pi (ui/vnode-props-i32 vn))
-                  (vn-ps (ui/vnode-props-str vn))
-                  (vn-bs (ui/vnode-binds vn))
-                  (c2 (if (or (< c1 0) (null vn-pi)) c1 (dr/dryrun-props-i32-fast vn-pi c1)))
-                  (c3 (cond
-                        ((or (< c2 0) (null vn-ps)) c2)
-                        ((null (cdr vn-ps))
-                         (let ((sl (len (ui/propstr-val (car vn-ps)))))
-                           (cond
-                             ((> sl 65535) -1)
-                             ((> sl 0)
-                              (let ((na (fx+ c2 (fx+ (fxshl (fx+ 9 sl) 20) 1))))
-                                (if (dr/cost-fits-fast? na) na -1)))
-                             (t c2))))
-                        (t (dr/dryrun-props-str-fast vn-ps c2))))
-                  (c4 (if (or (< c3 0) (null vn-bs)) c3 (dr/dryrun-binds-fast vn-bs c3)))
-                  (c5 (match (lay/layoutnode-scroll-info ln)
-                        ((res/None) c4)
-                        ((res/Some si)
-                         (if (or (< c4 0) (< (lay/scrollviewinfo-restore-scroll-y-q4 si) 0))
-                           -1
-                           (fx+ c4 17825793)))))
-                  (c6 (if (dr/cost-fits-fast? c5) c5 -1))
-                  (kids (lay/layoutnode-children ln)))
-             (cond
-               ((null kids) (i64-vec-set ht 515 c6))
-               ((null (cdr kids))
-                (validate-dryrun-node (car kids) (fx+ depth 1) t (i64-vec-set ht 515 c6)))
-               ((not (list-longer-than? kids 8))
-                (match (check-sibling-keys-small kids nil)
-                  ((res/Err e) (i64-vec-set ht 513 e))
-                  ((res/Ok _) (validate-dryrun-kids kids (fx+ depth 1) c6 (i64-vec-set ht 515 c6)))))
-               (t
-                (let* ((ng (fx+ (i64-vec-ref ht 514) 1))
-                       ((ht1 !i64-vec) (i64-vec-set ht 514 ng))
-                       ((ht2 !i64-vec) (check-sibling-keys-gen-loop kids ht1 ng 1))
-                       (st (i64-vec-ref ht2 512)))
-                  (cond
-                    ((= st ng)
-                     (match (check-sibling-keys-map kids (map))
-                       ((res/Err e) (i64-vec-set ht2 513 e))
-                       ((res/Ok _) (validate-dryrun-kids kids (fx+ depth 1) c6 (i64-vec-set ht2 515 c6)))))
-                    ((= st -1)
-                     (let (((ht3 !i64-vec) (i64-vec-set ht2 512 0)))
-                       (match (check-sibling-keys kids)
-                         ((res/Err e) (i64-vec-set ht3 513 e))
-                         ((res/Ok _) (validate-dryrun-kids kids (fx+ depth 1) c6 (i64-vec-set ht3 515 c6))))))
-                    (t (validate-dryrun-kids kids (fx+ depth 1) c6 (i64-vec-set ht2 515 c6)))))))))))))
+       (let* ((ln (car xs)) (rest (cdr xs)) (kids (lay/layoutnode-children ln)))
+         (if (and is-child (null kids))
+           (let ((c1 (dr/validate-dryrun-leaf-cost ln cost)))
+             (if (= c1 -2) (i64-vec-set ht 516 1) (validate-dryrun-loop rest depth t stk c1 ht)))
+           (let* ((vn (lay/layoutnode-vnode ln)) (kind (ui/vnode-kind vn)))
+             (if (or (= kind (p/AM-VIEW-TEXT-FIELD)) (= kind (p/AM-VIEW-LAZY-LIST)))
+               (i64-vec-set ht 516 1)
+               (let* ((c1 (if (< cost 0) -1 (fx+ cost (if is-child 41943043 28311554))))
+                      (vn-pi (ui/vnode-props-i32 vn)) (vn-ps (ui/vnode-props-str vn)) (vn-bs (ui/vnode-binds vn))
+                      (c2 (if (or (< c1 0) (null vn-pi)) c1 (dr/dryrun-props-i32-fast vn-pi c1)))
+                      (c3 (cond
+                            ((or (< c2 0) (null vn-ps)) c2)
+                            ((null (cdr vn-ps))
+                             (let ((sl (len (ui/propstr-val (car vn-ps)))))
+                               (cond ((> sl 65535) -1)
+                                     ((> sl 0) (let ((na (fx+ c2 (fx+ (fxshl (fx+ 9 sl) 20) 1))))
+                                                 (if (dr/cost-fits-fast? na) na -1)))
+                                     (t c2))))
+                            (t (dr/dryrun-props-str-fast vn-ps c2))))
+                      (c4 (if (or (< c3 0) (null vn-bs)) c3 (dr/dryrun-binds-fast vn-bs c3)))
+                      (c5 (match (lay/layoutnode-scroll-info ln)
+                            ((res/None) c4)
+                            ((res/Some si)
+                             (if (or (< c4 0) (< (lay/scrollviewinfo-restore-scroll-y-q4 si) 0)) -1 (fx+ c4 17825793)))))
+                      (c6 (if (dr/cost-fits-fast? c5) c5 -1)))
+                 (if (null kids)
+                   (validate-dryrun-loop rest depth t stk c6 ht)
+                   (let ((stk1 (if (null rest) stk (cons (cons depth rest) stk)))
+                         (ndep (fx+ depth 1)))
+                     (cond
+                       ((null (cdr kids)) (validate-dryrun-loop kids ndep t stk1 c6 ht))
+                       ((not (list-longer-than? kids 8))
+                        (match (check-sibling-keys-small kids nil)
+                          ((res/Err e) (i64-vec-set ht 513 e))
+                          ((res/Ok _) (validate-dryrun-loop kids ndep t stk1 c6 ht))))
+                       (t
+                        (let* ((ng (fx+ (i64-vec-ref ht 514) 1))
+                               ((ht1 !i64-vec) (i64-vec-set ht 514 ng))
+                               ((ht2 !i64-vec) (check-sibling-keys-gen-loop kids ht1 ng 1))
+                               (st (i64-vec-ref ht2 512)))
+                          (cond
+                            ((= st ng)
+                             (match (check-sibling-keys-map kids (map))
+                               ((res/Err e) (i64-vec-set ht2 513 e))
+                               ((res/Ok _) (validate-dryrun-loop kids ndep t stk1 c6 ht2))))
+                            ((= st -1)
+                             (let (((ht3 !i64-vec) (i64-vec-set ht2 512 0)))
+                               (match (check-sibling-keys kids)
+                                 ((res/Err e) (i64-vec-set ht3 513 e))
+                                 ((res/Ok _) (validate-dryrun-loop kids ndep t stk1 c6 ht3)))))
+                            (t (validate-dryrun-loop kids ndep t stk1 c6 ht2))))))))))))))))
 
-  ;; Walk sibling children keeping leaf cost purely in a register (zero ht array reads/writes on leaves).
-  (def- validate-dryrun-kids ((cs (list lay/LayoutNode)) (depth i64) (cost i64) (ht !i64-vec)) -> !i64-vec
-    (if (null cs)
-      (i64-vec-set ht 515 cost)
-      (let ((c (car cs)))
-        (if (and (null (lay/layoutnode-children c)) (<= depth (p/AM-MAX-TREE-DEPTH)))
-          (let ((c1 (dr/validate-dryrun-leaf-cost c cost)))
-            (if (= c1 -2)
-              (i64-vec-set ht 516 1)
-              (validate-dryrun-kids (cdr cs) depth c1 ht)))
-          (let (((ht1 !i64-vec) (validate-dryrun-node c depth t (i64-vec-set ht 515 cost))))
-            (if (or (not (= (i64-vec-ref ht1 513) 0)) (not (= (i64-vec-ref ht1 516) 0)))
-              ht1
-              (validate-dryrun-kids (cdr cs) depth (i64-vec-ref ht1 515) ht1)))))))
+  ;; Entrypoint for O(1)-stack single-pass validate-layout + dry-run-reset-fits on an admitted root.
+  (def- validate-dryrun-node ((ln lay/LayoutNode) (depth i64) (is-child bool) (ht !i64-vec)) -> !i64-vec
+    (validate-dryrun-loop (list ln) depth is-child nil (i64-vec-ref ht 515) ht))
 
   ;; Explicit-stack validation of tree depth, sibling key uniqueness, and globally unique u32 field_id/list_id (O(1) stack).
   (def- validate-layout-loop ((depth i64) (xs (list lay/LayoutNode))

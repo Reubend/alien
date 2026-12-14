@@ -914,10 +914,12 @@
                  (ss/core-fail-out st (sc/STATUS-BAD-REQUEST) "adms: invalid ckpt-read-chunk params"))
                 (t
                  (let* ((buf (get outs nm)) (tot (len buf))
-                        (end0 (fx+ off mlen))
-                        (end (if (fx> end0 tot) tot end0))
-                        (ch (if (fx>= off tot) "" (sub buf off end)))
-                        (done (fx>= end tot)))
+                        (eof (fx>= off tot))
+                        (ch (if eof ""
+                              (let* ((rem (fx- tot off))
+                                     (take (if (fx< mlen rem) mlen rem)))
+                                (sub buf off (fx+ off take)))))
+                        (done (or eof (fx>= mlen (fx- tot off)))))
                    (ss/core-ok-out st (pr/MvList (vec (pr/MvBytes ch) (pr/MvInt tot) (pr/MvBool done)))))))))))))
 
   ;; Pure --caps none validation & attachment of a pre-manifest replacement ext-bytes view during an active checkpoint.

@@ -338,26 +338,41 @@
   (def- fp-heading? ((tg str)) -> bool
     (and (fx= (len tg) 2) (fx= (byte tg 0) 104) (fx>= (byte tg 1) 49) (fx<= (byte tg 1) 54)))
 
+  ;; Explicit heap frame for O(1)-stack fast-path HTML5 parsing on Wasm32 --wasm-no-tail-call.
+  (struct FpFrame
+    (tag str)
+    (attrs (map str str))
+    (nid i64)
+    (parent-tag str)
+    (parent-anc i64)
+    (parent-nodes (list LegacyNode)))
+
   ;; Ancestor bitmask `anc`: bit0=in-a, bit1=in-p, bit2=in-li, bit3=in-heading.
-  ;; Fails closed to full WHATWG html5 on ANY ancestor conflict, CRLF (\r), or non-canonical html/head/body whitespace!
-  (def- fp-parse-children ((s str) (i i64) (n i64) (parent-tag str) (anc i64) (depth i64)
-                           (max-d i64) (max-n i64) (empty-m (map str str))
-                           (nodes (list LegacyNode)) (cnt i64) (styles (list str)) (title str) (ext (list str))) -> FpRes
+  ;; Self-tail-recursive O(1)-stack fast-path parser; fails closed to full WHATWG html5 on any edge case.
+  (def- fp-parse-iter ((s str) (i i64) (n i64) (parent-tag str) (anc i64) (depth i64)
+                       (max-d i64) (max-n i64) (empty-m (map str str))
+                       (nodes (list LegacyNode)) (cnt i64) (styles (list str)) (title str)
+                       (ext (list str)) (frames (list FpFrame))) -> FpRes
     (cond
       ((or (fx> depth max-d) (fx> cnt max-n)) (fp-fail))
       ((fx>= i n)
-       (if (fx= (len parent-tag) 0) (make-fpres t i (reverse nodes) cnt styles title ext) (fp-fail)))
+       (if (and (null frames) (fx= (len parent-tag) 0)) (make-fpres t i (reverse nodes) cnt styles title ext) (fp-fail)))
       ((not (fx= (byte s i) 60))
        (let ((te (fp-text-end s i n)))
          (if (or (fx< te 0) (equal parent-tag "html") (equal parent-tag "head"))
            (fp-fail)
            (let* ((txt (sub s i te)) (nid1 (fx+ cnt 1)))
-             (fp-parse-children s te n parent-tag anc depth max-d max-n empty-m
-               (cons (make-legacynode "#text" empty-m txt nil nid1) nodes) nid1 styles title ext)))))
+             (fp-parse-iter s te n parent-tag anc depth max-d max-n empty-m
+               (cons (make-legacynode "#text" empty-m txt nil nid1) nodes) nid1 styles title ext frames)))))
       ((and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 47))
        (let* ((te (fp-tag-end s (fx+ i 2) n)) (ctag (sub s (fx+ i 2) te)))
          (if (and (fx< te n) (fx= (byte s te) 62) (equal ctag parent-tag))
-           (make-fpres t (fx+ te 1) (reverse nodes) cnt styles title ext)
+           (if (null frames)
+             (make-fpres t (fx+ te 1) (reverse nodes) cnt styles title ext)
+             (let* ((fr (car frames))
+                    (built (make-legacynode (fpframe-tag fr) (fpframe-attrs fr) "" (reverse nodes) (fpframe-nid fr))))
+               (fp-parse-iter s (fx+ te 1) n (fpframe-parent-tag fr) (fpframe-parent-anc fr) (fx- depth 1)
+                 max-d max-n empty-m (cons built (fpframe-parent-nodes fr)) cnt styles title ext (cdr frames))))
            (fp-fail))))
       ((and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 33)) (fp-fail))
       (t
@@ -385,25 +400,27 @@
                     (if (or (fx< ce 0) (fx>= (fp-find-char s after-gt ce 60) 0)
                             (not (fp-css-simple-only? s after-gt ce nil 0 after-gt)))
                       (fp-fail)
-                      (fp-parse-children s (fx+ ce 8) n parent-tag anc depth max-d max-n empty-m
-                        nodes nid1 (cons (sub s after-gt ce) styles) title ext1))))
+                      (fp-parse-iter s (fx+ ce 8) n parent-tag anc depth max-d max-n empty-m
+                        nodes nid1 (cons (sub s after-gt ce) styles) title ext1 frames))))
                  ((equal tg "title")
                   (let ((ce (string-find s "</title>" after-gt)))
                     (if (or (fx< ce 0) (fx>= (fp-find-char s after-gt ce 38) 0) (fx>= (fp-find-char s after-gt ce 60) 0))
                       (fp-fail)
                       (let ((tt (sub s after-gt ce)))
-                        (fp-parse-children s (fx+ ce 8) n parent-tag anc depth max-d max-n empty-m
-                          (cons (make-legacynode "title" attrs tt nil nid1) nodes) nid1 styles (if (fx= (len title) 0) tt title) ext1)))))
+                        (fp-parse-iter s (fx+ ce 8) n parent-tag anc depth max-d max-n empty-m
+                          (cons (make-legacynode "title" attrs tt nil nid1) nodes) nid1 styles (if (fx= (len title) 0) tt title) ext1 frames)))))
                  ((fp-void-tag? tg)
-                  (fp-parse-children s after-gt n parent-tag anc depth max-d max-n empty-m
-                    (cons (make-legacynode tg attrs "" nil nid1) nodes) nid1 styles title ext1))
+                  (fp-parse-iter s after-gt n parent-tag anc depth max-d max-n empty-m
+                    (cons (make-legacynode tg attrs "" nil nid1) nodes) nid1 styles title ext1 frames))
                  (t
-                  (let ((subr (fp-parse-children s after-gt n tg anc1 (fx+ depth 1) max-d max-n empty-m nil nid1 styles title ext1)))
-                    (if (not (fpres-ok subr))
-                      (fp-fail)
-                      (fp-parse-children s (fpres-pos subr) n parent-tag anc depth max-d max-n empty-m
-                        (cons (make-legacynode tg attrs "" (fpres-nodes subr) nid1) nodes)
-                        (fpres-cnt subr) (fpres-styles subr) (fpres-title subr) (fpres-ext subr)))))))))))))
+                  (fp-parse-iter s after-gt n tg anc1 (fx+ depth 1) max-d max-n empty-m nil nid1 styles title ext1
+                    (cons (make-fpframe tg attrs nid1 parent-tag anc nodes) frames)))))))))))
+
+  ;; Entrypoint for O(1)-stack fast-path HTML5 child parsing.
+  (def- fp-parse-children ((s str) (i i64) (n i64) (parent-tag str) (anc i64) (depth i64)
+                           (max-d i64) (max-n i64) (empty-m (map str str))
+                           (nodes (list LegacyNode)) (cnt i64) (styles (list str)) (title str) (ext (list str))) -> FpRes
+    (fp-parse-iter s i n parent-tag anc depth max-d max-n empty-m nodes cnt styles title ext nil))
 
   ;; Try fast-path direct parse for clean well-formed standard HTML5 documents (>= 1024 B, explicit <!doctype html><html><head>...</head><body>...</body></html>, zero \r or NUL).
   (def- try-fast-parse-html ((raw str) (lims lim/BrowserLimits)) -> (? LegacyDoc)

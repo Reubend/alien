@@ -38,19 +38,19 @@
   (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
   (def- iclamp ((v i64) (lo i64) (hi i64)) -> i64 (cond ((fx< v lo) lo) ((fx> v hi) hi) (t v)))
 
-  ;; Exact mathematical floor(num / den) for any non-zero signed den.
+  ;; Exact mathematical floor(num / den) for any non-zero signed den (clamps I61-MIN / -1 to I61-MAX).
   (def v16-div-floor ((num i64) (den i64)) -> i64
-    (if (fx= den 0)
-      0
-      (let* ((q (fx/ num den))
-             (r (fx- num (fx* q den))))
-        (if (and (not (fx= r 0)) (not (equal (fx< r 0) (fx< den 0))))
-          (fx- q 1)
-          q))))
+    (cond
+      ((fx= den 0) 0)
+      ((and (fx= den -1) (fx= num (fx- -1152921504606846975 1))) 1152921504606846975)
+      (t (fx/ num den))))
 
-  ;; Exact mathematical ceil(num / den) for any positive den.
+  ;; Exact mathematical ceil(num / den) for any positive den without negating num (overflow-free at I61-MIN).
   (def v16-div-ceil ((num i64) (den i64)) -> i64
-    (if (fx<= den 0) 0 (fx- 0 (v16-div-floor (fx- 0 num) den))))
+    (if (fx<= den 0)
+      0
+      (let ((q (fx/ num den)))
+        (if (fx= (fxmod num den) 0) q (fx+ q 1)))))
 
   ;; Exact straight-alpha over opaque dst: (src*a + dst*(255-a) + 127) / 255.
   (def- blend255 ((src i64) (dst i64) (a i64)) -> i64

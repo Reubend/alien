@@ -79,6 +79,7 @@
 (import browser.aml_vm :as avm)
 (import browser.net_tab :as ntab)
 (import browser.web_v15 :as w15)
+(import browser.touch_bridge :as tb)
 
 ;; Counts a passing check, or prints the case name and poisons the count.
 (def check ((ok bool) (name str) (passed i64)) -> i64 !io
@@ -3072,6 +3073,71 @@
                    "sec-url-61b-wrap-pct-skip-and-aml-sexp-u-len" p)))
     p))
 
+;; Build a d-deep nested NK-BOX AmlNode spine for O(1)-stack touch_bridge regression tests.
+(def- mk-deep-aml-box ((d i64) (acc ast/AmlNode)) -> ast/AmlNode
+  (if (fx<= d 0) acc
+    (mk-deep-aml-box (fx- d 1) (ast/make-amlnode (ast/NK-BOX) 0 0 (ast/SENTINEL-ACTION-NONE) "" 0 0 nil (list acc)))))
+
+;; Regressions for O(1)-stack HTML5 fast-path, Safe Reader, TouchBridge lowering/summary, TouchScroll 61-bit clamp,
+;; v16-div-ceil/floor I61-MIN sign preservation, and bitmap_types rrect-inset overflow-free scaling.
+(def test-deep-wasm-stack-and-i61-seals ((p0 i64)) -> i64 !io
+  (let* ((lims128 (lim/browser-clamp-limits
+                    (lim/make-browserlimits 4194304 16777216 50 5 128 50000 2048 8 32768 4194304
+                      3686400 8388608 4194304 33554432 524288 4194304 64 4096 8388608 100000 8
+                      500000 1000000 20000000 16384 8388608 10000 32 256 200000 4 4 67108864)))
+         (pad (rep-str "x" 1200 (strbuf-new 1200)))
+         (o120 (rep-str "<div>" 120 (strbuf-new 600)))
+         (c120 (rep-str "</div>" 120 (strbuf-new 720)))
+         (h-fast (cat "<!doctype html><html><head><title>t</title></head><body>" o120 pad c120 "</body></html>"))
+         (o110 (rep-str "<div>" 110 (strbuf-new 560)))
+         (c110 (rep-str "</div>" 110 (strbuf-new 680)))
+         (h-ent (cat "<!doctype html><html><head><title>t</title></head><body>" o110 "a&amp;b" c110 "</body></html>"))
+         (p (check (and (res/ok-p (lp/legacy-parse-html h-fast lims128))
+                        (res/ok-p (lp/legacy-parse-html h-ent lims128)))
+                   "legacy-parse-fp-depth-120-o1-stack" p0))
+         (p (check (and (res/ok-p (lh/legacy-safe-reader h-fast (u/url-default-policy) lims128))
+                        (res/ok-p (lh/legacy-safe-reader h-ent (u/url-default-policy) lims128)))
+                   "legacy-safe-reader-depth-120-o1-stack" p))
+         (aml-root (mk-deep-aml-box 120 (ast/make-amlnode (ast/NK-TEXT) 0 0 (ast/SENTINEL-ACTION-NONE) "hi" 0 0 nil nil)))
+         (aml-doc (ast/make-amldoc 1 (ast/make-amlmeta "t" "en" "") (ast/empty-cap-manifest)
+                    (vec (ast/default-computed-style)) aml-root nil 0))
+         (tb-sum (tb/aml-doc-touch-summary aml-doc lims128))
+         (p (check (and (res/ok-p (tb/aml-doc-to-touch-vnode aml-doc lims128))
+                        (fx= (tb/touchbridgesummary-vnodes tb-sum) 121)
+                        (fx= (tb/touchbridgesummary-max-depth tb-sum) 120))
+                   "touch-bridge-lower-and-summary-depth-120-o1-stack" p))
+         (i61min (fx- -1152921504606846975 1))
+         (scroll-ok
+           (match (tb/touch-bridge-new aml-doc lims128)
+             ((res/Ok ts0)
+              (match (tb/touch-bridge-dispatch ts0 (tb/TouchScroll 1000))
+                ((res/Ok r1)
+                 (match (tb/touch-bridge-dispatch (tb/touchdispatchresult-session r1) (tb/TouchScroll 1152921504606846975))
+                   ((res/Ok r2)
+                    (match (tb/touch-bridge-dispatch (tb/touchdispatchresult-session r2) (tb/TouchScroll i61min))
+                      ((res/Ok r3)
+                       (and (fx= (tb/touchbridgesession-scroll-y-q4 (tb/touchdispatchresult-session r2)) 1073741824)
+                            (fx= (tb/touchbridgesession-scroll-y-q4 (tb/touchdispatchresult-session r3)) 0)))
+                      (_ nil)))
+                   (_ nil)))
+                (_ nil)))
+             (_ nil)))
+         (p (check scroll-ok "touch-bridge-scroll-61b-clamp-no-wrap" p))
+         (p (check (and (fx= (w16fx/v16-div-ceil i61min 2) -576460752303423488)
+                        (fx= (w16fx/v16-div-ceil i61min 3) -384307168202282325)
+                        (fx= (w16fx/v16-div-ceil -5 2) -2)
+                        (fx= (w16fx/v16-div-ceil 5 2) 3)
+                        (fx= (w16fx/v16-div-floor i61min -1) 1152921504606846975)
+                        (fx= (w16fx/v16-div-floor -5 2) -3))
+                   "v16-div-ceil-floor-i61-min-exact" p))
+         (p (check (and (fx= (bt/rrect-inset 1073741825 1073741824) 1)
+                        (fx= (bt/rrect-inset 1073741824 100000000) 621250538)
+                        (fx= (bt/rrect-inset 1073741825 0) 1073741825)
+                        (fx= (bt/rrect-inset 10 0) 10)
+                        (fx= (bt/rrect-inset 10 9) 1))
+                   "bitmap-rrect-inset-large-rad-no-61b-wrap" p)))
+    p))
+
 ;; main.
 (def main () -> i64 (!io !try)
   (let* ((p1 (test-css 0))
@@ -3094,7 +3160,7 @@
          (p20 (test-blit2d-overflow-and-bounds p19))
          (p21 (test-v9-media-forms-find-hardening p20))
          (p22 (test-v13-r218d-seals (test-v12-r218b-seals (test-v12-audit-regressions p21))))
-         (p23 (test-css-nest-url-mq4-grid-seals (test-webkit-parity-swarm (test-r730-browser-seals (test-r677-browser-seals (test-r627-browser-seals (test-r493-wasm-stack-and-v18-seals (test-r536-wasm-stack-seals (test-r504-audit-seals (test-r444-audit-seals (test-core-audit-seals (test-sec-hardening-seals (test-v17-audit-seals (test-v16-fx-dom-canvas (test-v16-legacy-grid-media p22))))))))))))))))
+         (p23 (test-deep-wasm-stack-and-i61-seals (test-css-nest-url-mq4-grid-seals (test-webkit-parity-swarm (test-r730-browser-seals (test-r677-browser-seals (test-r627-browser-seals (test-r493-wasm-stack-and-v18-seals (test-r536-wasm-stack-seals (test-r504-audit-seals (test-r444-audit-seals (test-core-audit-seals (test-sec-hardening-seals (test-v17-audit-seals (test-v16-fx-dom-canvas (test-v16-legacy-grid-media p22)))))))))))))))))
     (if (< p23 0)
       (error "FAIL: test_browser_regress failed")
       (progn (print (cat "[PASS] test_browser_regress: " (str p23) "/" (str p23) " regression checks PASSED\n")) 0))))

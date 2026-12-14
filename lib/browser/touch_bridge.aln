@@ -116,14 +116,15 @@
       (let ((sp (take-row xs cols nil)))
         (group-grid-rows (cdr sp) cols row-st (fx+ nk 1) (fx- rem 1) (cons (tui/v-hstack nk row-st (car sp)) acc)))))
 
-  ;; Lower a list of AmlNode children sequentially, threading monotonic keys and node budget.
-  (def- lower-children ((cs (list ast/AmlNode)) (styles (vec ast/ComputedStyle)) (actn (? ast/AmlActn))
-                        (vst (? vm/VmState)) (lims lim/BrowserLimits) (next-key i64) (depth i64)
-                        (max-d i64) (rem i64) (acc (list tui/VNode))) -> LowerKidsRes
-    (if (or (null cs) (fx<= rem 0)) (make-lowerkidsres (reverse acc) next-key rem)
-      (let ((r (lower-node (car cs) styles actn vst lims next-key depth max-d rem)))
-        (lower-children (cdr cs) styles actn vst lims (lowernoderes-next-key r) depth max-d
-          (lowernoderes-rem r) (cons (lowernoderes-node r) acc)))))
+  ;; Explicit heap frame for O(1)-stack AmlNode -> AlienTouch VNode lowering on Wasm32 --wasm-no-tail-call.
+  (struct LnFrame
+    (kind i64)
+    (key i64)
+    (st tui/Style)
+    (cs ast/ComputedStyle)
+    (nd ast/AmlNode)
+    (rest (list ast/AmlNode))
+    (parent-acc (list tui/VNode)))
 
   ;; True when node kind `k` is a text/inline leaf tag that lowers to `v-text` when childless.
   (def- text-leaf-kind? ((k i64)) -> bool
@@ -131,38 +132,68 @@
         (fx= k (ast/NK-EM)) (fx= k (ast/NK-CODE)) (fx= k (ast/NK-PRE)) (fx= k (ast/NK-LINK))
         (and (fx>= k (ast/NK-H1)) (fx<= k (ast/NK-H6)))))
 
-  ;; Lower one AmlNode into an AlienTouch VNode under strict max-depth and remaining-node budgets.
+  ;; Finalize one lowered container frame from its completed children list.
+  (def- finish-lower-container ((fr LnFrame) (kids (list tui/VNode)) (nk i64) (rem i64)) -> LowerNodeRes
+    (let ((k (lnframe-kind fr)) (key (lnframe-key fr)) (st (lnframe-st fr)))
+      (cond
+        ((fx= k (ast/NK-GRID))
+         (if (null kids) (make-lowernoderes (tui/v-vstack key st nil) nk rem)
+           (let* ((cs (lnframe-cs fr)) (gap (ast/computedstyle-gap-q4 cs))
+                  (row-st (if (fx> gap 0) (tui/style-with-gap (tui/default-style) gap) (tui/default-style)))
+                  (gr (group-grid-rows kids (resolve-grid-cols cs (lnframe-nd fr)) row-st nk rem nil)))
+             (make-lowernoderes (tui/v-vstack key st (lowerkidsres-nodes gr)) (lowerkidsres-next-key gr) (lowerkidsres-rem gr)))))
+        ((fx= k (ast/NK-HSTACK)) (make-lowernoderes (tui/v-hstack key st kids) nk rem))
+        ((fx= k (ast/NK-ZSTACK)) (make-lowernoderes (tui/v-zstack key st kids) nk rem))
+        ((fx= k (ast/NK-SCROLL)) (make-lowernoderes (tui/v-scroll-view key st kids) nk rem))
+        ((fx= k (ast/NK-BOX)) (make-lowernoderes (tui/v-box key st kids) nk rem))
+        (t (make-lowernoderes (tui/v-vstack key st kids) nk rem)))))
+
+  ;; Self-tail-recursive O(1)-stack AmlNode -> AlienTouch VNode lowering under strict depth and node budgets.
+  (def- lower-iter ((xs (list ast/AmlNode)) (styles (vec ast/ComputedStyle)) (actn (? ast/AmlActn))
+                    (vst (? vm/VmState)) (lims lim/BrowserLimits) (next-key i64) (depth i64)
+                    (max-d i64) (rem i64) (acc (list tui/VNode)) (stk (list LnFrame))) -> LowerNodeRes
+    (if (or (null xs) (and (not (null stk)) (fx<= rem 0)))
+      (if (null stk)
+        (make-lowernoderes (car acc) next-key rem)
+        (let* ((fr (car stk))
+               (r (finish-lower-container fr (reverse acc) next-key rem)))
+          (lower-iter (lnframe-rest fr) styles actn vst lims (lowernoderes-next-key r) (fx- depth 1)
+            max-d (lowernoderes-rem r) (cons (lowernoderes-node r) (lnframe-parent-acc fr)) (cdr stk))))
+      (let* ((nd (car xs)) (rst (cdr xs))
+             (sid (ast/amlnode-style-id nd))
+             (cs (if (and (fx>= sid 0) (fx< sid (len styles))) (at styles sid) (ast/default-computed-style)))
+             (st (aml-style-to-touch cs)) (k (ast/amlnode-kind nd)) (txt (ast/amlnode-text nd))
+             (aid (ast/amlnode-action-id nd)) (handler (if (fx= aid (ast/SENTINEL-ACTION-NONE)) 0 (fx+ aid 1)))
+             (nk1 (fx+ next-key 1)) (rem1 (fx- rem 1)))
+        (cond
+          ((or (fx>= depth max-d) (fx<= rem1 0))
+           (lower-iter rst styles actn vst lims nk1 depth max-d 0 (cons (tui/v-text next-key st txt) acc) stk))
+          ((fx= k (ast/NK-BIND-TEXT))
+           (lower-iter rst styles actn vst lims nk1 depth max-d rem1
+             (cons (tui/v-text next-key st (resolve-bind-text nd actn vst lims)) acc) stk))
+          ((and (text-leaf-kind? k) (null (ast/amlnode-children nd)))
+           (lower-iter rst styles actn vst lims nk1 depth max-d rem1 (cons (tui/v-text next-key st txt) acc) stk))
+          ((fx= k (ast/NK-BTN))
+           (lower-iter rst styles actn vst lims nk1 depth max-d rem1
+             (cons (tui/v-button next-key st (if (fx> (len txt) 0) txt "Button") handler) acc) stk))
+          ((fx= k (ast/NK-INPUT))
+           (lower-iter rst styles actn vst lims nk1 depth max-d rem1
+             (cons (tui/v-text-field next-key st next-key txt handler) acc) stk))
+          ((fx= k (ast/NK-TOGGLE))
+           (lower-iter rst styles actn vst lims nk1 depth max-d rem1
+             (cons (tui/v-toggle next-key st nil handler) acc) stk))
+          ((fx= k (ast/NK-IMG))
+           (lower-iter rst styles actn vst lims nk1 depth max-d rem1
+             (cons (tui/v-image next-key st txt) acc) stk))
+          (t
+           (lower-iter (ast/amlnode-children nd) styles actn vst lims nk1 (fx+ depth 1) max-d rem1 nil
+             (cons (make-lnframe k next-key st cs nd rst acc) stk)))))))
+
+  ;; Lower one AmlNode into an AlienTouch VNode under strict max-depth and remaining-node budgets (O(1) stack).
   (def- lower-node ((nd ast/AmlNode) (styles (vec ast/ComputedStyle)) (actn (? ast/AmlActn))
                     (vst (? vm/VmState)) (lims lim/BrowserLimits) (next-key i64) (depth i64)
                     (max-d i64) (rem i64)) -> LowerNodeRes
-    (let* ((sid (ast/amlnode-style-id nd))
-           (cs (if (and (fx>= sid 0) (fx< sid (len styles))) (at styles sid) (ast/default-computed-style)))
-           (st (aml-style-to-touch cs)) (k (ast/amlnode-kind nd)) (txt (ast/amlnode-text nd))
-           (aid (ast/amlnode-action-id nd)) (handler (if (fx= aid (ast/SENTINEL-ACTION-NONE)) 0 (fx+ aid 1)))
-           (nk1 (fx+ next-key 1)) (rem1 (fx- rem 1)))
-      (cond
-        ((or (fx>= depth max-d) (fx<= rem1 0)) (make-lowernoderes (tui/v-text next-key st txt) nk1 0))
-        ((fx= k (ast/NK-BIND-TEXT)) (make-lowernoderes (tui/v-text next-key st (resolve-bind-text nd actn vst lims)) nk1 rem1))
-        ((and (text-leaf-kind? k) (null (ast/amlnode-children nd))) (make-lowernoderes (tui/v-text next-key st txt) nk1 rem1))
-        ((fx= k (ast/NK-BTN)) (make-lowernoderes (tui/v-button next-key st (if (fx> (len txt) 0) txt "Button") handler) nk1 rem1))
-        ((fx= k (ast/NK-INPUT)) (make-lowernoderes (tui/v-text-field next-key st next-key txt handler) nk1 rem1))
-        ((fx= k (ast/NK-TOGGLE)) (make-lowernoderes (tui/v-toggle next-key st nil handler) nk1 rem1))
-        ((fx= k (ast/NK-IMG)) (make-lowernoderes (tui/v-image next-key st txt) nk1 rem1))
-        (t
-         (let* ((cp (lower-children (ast/amlnode-children nd) styles actn vst lims nk1 (fx+ depth 1) max-d rem1 nil))
-                (kids (lowerkidsres-nodes cp)) (nk2 (lowerkidsres-next-key cp)) (rem2 (lowerkidsres-rem cp)))
-           (cond
-             ((fx= k (ast/NK-GRID))
-              (if (null kids) (make-lowernoderes (tui/v-vstack next-key st nil) nk2 rem2)
-                (let* ((gap (ast/computedstyle-gap-q4 cs))
-                       (row-st (if (fx> gap 0) (tui/style-with-gap (tui/default-style) gap) (tui/default-style)))
-                       (gr (group-grid-rows kids (resolve-grid-cols cs nd) row-st nk2 rem2 nil)))
-                  (make-lowernoderes (tui/v-vstack next-key st (lowerkidsres-nodes gr)) (lowerkidsres-next-key gr) (lowerkidsres-rem gr)))))
-             ((fx= k (ast/NK-HSTACK)) (make-lowernoderes (tui/v-hstack next-key st kids) nk2 rem2))
-             ((fx= k (ast/NK-ZSTACK)) (make-lowernoderes (tui/v-zstack next-key st kids) nk2 rem2))
-             ((fx= k (ast/NK-SCROLL)) (make-lowernoderes (tui/v-scroll-view next-key st kids) nk2 rem2))
-             ((fx= k (ast/NK-BOX)) (make-lowernoderes (tui/v-box next-key st kids) nk2 rem2))
-             (t (make-lowernoderes (tui/v-vstack next-key st kids) nk2 rem2))))))))
+    (lower-iter (list nd) styles actn vst lims next-key depth max-d rem nil nil))
 
   ;; Compile a verified AmlDoc with explicit AMLV1 VmState into a native AlienTouch VNode tree.
   (def aml-doc-to-touch-vnode-with-state ((doc ast/AmlDoc) (vst (? vm/VmState))
@@ -225,20 +256,40 @@
                (let ((cur (if (fx<= n 0) 0 (fx+ (mod (if (fx< find-idx 0) 0 find-idx) n) 1))))
                  (cat "Find: " q " (" (str cur) "/" (str n) suf)))))))))
 
-  ;; Normalize AML auto min/max sentinels across the document subtree at the shell boundary.
-  (def- shell-doc-node ((vn tui/VNode)) -> tui/VNode
-    (let* ((s (tui/vnode-style vn))
-           (s1 (tui/style-with-max
-                 (tui/style-with-min s (if (fx= (tui/style-min-w-q4 s) -1) 0 (tui/style-min-w-q4 s))
-                   (if (fx= (tui/style-min-h-q4 s) -1) 0 (tui/style-min-h-q4 s)))
-                 (if (fx= (tui/style-max-w-q4 s) -1) 536870911 (tui/style-max-w-q4 s))
-                 (if (fx= (tui/style-max-h-q4 s) -1) 536870911 (tui/style-max-h-q4 s)))))
-      (tui/make-vnode (tui/vnode-kind vn) (tui/vnode-key vn) s1 (tui/vnode-props-i32 vn) (tui/vnode-props-str vn)
-        (tui/vnode-binds vn) (shell-doc-kids (tui/vnode-children vn) nil) (tui/vnode-lazy-spec vn) (tui/vnode-scroll-spec vn))))
+  ;; Explicit heap frame for O(1)-stack shell VNode sentinel normalization on Wasm32.
+  (struct SdFrame
+    (vn tui/VNode)
+    (s1 tui/Style)
+    (rest (list tui/VNode))
+    (parent-acc (list tui/VNode)))
 
-  ;; Normalize sibling document VNodes iteratively.
-  (def- shell-doc-kids ((nodes (list tui/VNode)) (acc (list tui/VNode))) -> (list tui/VNode)
-    (if (null nodes) (reverse acc) (shell-doc-kids (cdr nodes) (cons (shell-doc-node (car nodes)) acc))))
+  ;; Self-tail-recursive O(1)-stack VNode min/max sentinel normalizer.
+  (def- shell-doc-iter ((xs (list tui/VNode)) (acc (list tui/VNode)) (stk (list SdFrame))) -> tui/VNode
+    (if (null xs)
+      (if (null stk)
+        (car acc)
+        (let* ((fr (car stk)) (vn (sdframe-vn fr))
+               (built (tui/make-vnode (tui/vnode-kind vn) (tui/vnode-key vn) (sdframe-s1 fr)
+                        (tui/vnode-props-i32 vn) (tui/vnode-props-str vn) (tui/vnode-binds vn)
+                        (reverse acc) (tui/vnode-lazy-spec vn) (tui/vnode-scroll-spec vn))))
+          (shell-doc-iter (sdframe-rest fr) (cons built (sdframe-parent-acc fr)) (cdr stk))))
+      (let* ((vn (car xs)) (rst (cdr xs)) (s (tui/vnode-style vn))
+             (s1 (tui/style-with-max
+                   (tui/style-with-min s (if (fx= (tui/style-min-w-q4 s) -1) 0 (tui/style-min-w-q4 s))
+                     (if (fx= (tui/style-min-h-q4 s) -1) 0 (tui/style-min-h-q4 s)))
+                   (if (fx= (tui/style-max-w-q4 s) -1) 536870911 (tui/style-max-w-q4 s))
+                   (if (fx= (tui/style-max-h-q4 s) -1) 536870911 (tui/style-max-h-q4 s))))
+             (kids (tui/vnode-children vn)))
+        (if (null kids)
+          (let ((leaf (tui/make-vnode (tui/vnode-kind vn) (tui/vnode-key vn) s1 (tui/vnode-props-i32 vn)
+                        (tui/vnode-props-str vn) (tui/vnode-binds vn) nil (tui/vnode-lazy-spec vn)
+                        (tui/vnode-scroll-spec vn))))
+            (shell-doc-iter rst (cons leaf acc) stk))
+          (shell-doc-iter kids nil (cons (make-sdframe vn s1 rst acc) stk))))))
+
+  ;; Normalize AML auto min/max sentinels across the document subtree at the shell boundary (O(1) stack).
+  (def- shell-doc-node ((vn tui/VNode)) -> tui/VNode
+    (shell-doc-iter (list vn) nil nil))
 
   ;; Lower only the active audited document, preserving its current reactive values.
   (def- shell-document ((tab sh/BrowserTab)) -> tui/VNode
@@ -661,22 +712,32 @@
     (let* ((aroot (vnode-to-a11y root 0)) (issues (prim/lint-a11y aroot)) (order (prim/focus-order aroot)))
       (make-toucha11yaudit issues order (and (null issues) (not (null order))))))
 
-  ;; Collect structural metrics & zero-ambient-authority attestation over a lowered AmlDoc.
+  ;; Self-tail-recursive O(1)-stack preorder metrics walk over a lowered AmlDoc.
+  (def- count-summary-iter ((xs (list ast/AmlNode)) (depth i64) (stk (list (pair i64 (list ast/AmlNode))))
+                            (max-d i64) (rem i64) (vn i64) (bt i64) (inp i64) (img i64) (md i64)) -> (vec i64)
+    (cond
+      ((fx<= rem 0) (vec vn bt inp img md rem))
+      ((null xs)
+       (if (null stk) (vec vn bt inp img md rem)
+         (count-summary-iter (cdr (car stk)) (car (car stk)) (cdr stk) max-d rem vn bt inp img md)))
+      (t
+       (let* ((nd (car xs)) (rst (cdr xs)) (k (ast/amlnode-kind nd))
+              (vn1 (fx+ vn 1)) (rem1 (fx- rem 1))
+              (bt1 (if (fx= k (ast/NK-BTN)) (fx+ bt 1) bt))
+              (inp1 (if (or (fx= k (ast/NK-INPUT)) (fx= k (ast/NK-TOGGLE))) (fx+ inp 1) inp))
+              (img1 (if (fx= k (ast/NK-IMG)) (fx+ img 1) img)) (md1 (if (fx> depth md) depth md)))
+         (if (or (fx>= depth max-d) (fx<= rem1 0))
+           (vec vn1 bt1 inp1 img1 md1 0)
+           (let ((kids (ast/amlnode-children nd)))
+             (if (null kids)
+               (count-summary-iter rst depth stk max-d rem1 vn1 bt1 inp1 img1 md1)
+               (count-summary-iter kids (fx+ depth 1) (if (null rst) stk (cons (cons depth rst) stk))
+                 max-d rem1 vn1 bt1 inp1 img1 md1))))))))
+
+  ;; Collect structural metrics & zero-ambient-authority attestation over a lowered AmlDoc (O(1) stack).
   (def- count-summary ((nd ast/AmlNode) (depth i64) (max-d i64) (rem i64)
                        (vn i64) (bt i64) (inp i64) (img i64) (md i64)) -> (vec i64)
-    (let* ((k (ast/amlnode-kind nd)) (vn1 (fx+ vn 1)) (rem1 (fx- rem 1))
-           (bt1 (if (fx= k (ast/NK-BTN)) (fx+ bt 1) bt))
-           (inp1 (if (or (fx= k (ast/NK-INPUT)) (fx= k (ast/NK-TOGGLE))) (fx+ inp 1) inp))
-           (img1 (if (fx= k (ast/NK-IMG)) (fx+ img 1) img)) (md1 (if (fx> depth md) depth md)))
-      (if (or (fx>= depth max-d) (fx<= rem1 0)) (vec vn1 bt1 inp1 img1 md1 0)
-        (count-summary-kids (ast/amlnode-children nd) (fx+ depth 1) max-d rem1 vn1 bt1 inp1 img1 md1))))
-
-  ;; Fold structural summary counts across sibling AmlNodes.
-  (def- count-summary-kids ((cs (list ast/AmlNode)) (depth i64) (max-d i64) (rem i64)
-                            (vn i64) (bt i64) (inp i64) (img i64) (md i64)) -> (vec i64)
-    (if (or (null cs) (fx<= rem 0)) (vec vn bt inp img md rem)
-      (let ((r (count-summary (car cs) depth max-d rem vn bt inp img md)))
-        (count-summary-kids (cdr cs) depth max-d (at r 5) (at r 0) (at r 1) (at r 2) (at r 3) (at r 4)))))
+    (count-summary-iter (list nd) depth nil max-d rem vn bt inp img md))
 
   ;; Compute structural & zero-ambient-authority summary of an AmlDoc under BrowserLimits.
   (def aml-doc-touch-summary ((doc ast/AmlDoc) (limits lim/BrowserLimits)) -> TouchBridgeSummary
@@ -732,8 +793,11 @@
          (dispatch-aml-action ts hid (vm/VStr txt))))
       ((TouchToggle hid chk) (dispatch-aml-action ts hid (vm/VBool chk)))
       ((TouchScroll dy)
-       (let* ((old-y (touchbridgesession-scroll-y-q4 ts)) (raw-y (fx+ old-y dy))
-              (new-y (cond ((fx< raw-y 0) 0) ((fx> raw-y 1073741824) 1073741824) (t raw-y)))
+       (let* ((old-y (touchbridgesession-scroll-y-q4 ts))
+              (new-y (cond
+                       ((fx>= dy (fx- 1073741824 old-y)) 1073741824)
+                       ((fx<= dy (fx- 0 old-y)) 0)
+                       (t (fx+ old-y dy))))
               (dirty (not (fx= new-y old-y)))
               (ts1 (if dirty (make-touchbridgesession (touchbridgesession-doc ts) (touchbridgesession-vm-state ts)
                                (touchbridgesession-limits ts) (touchbridgesession-vnode ts) (touchbridgesession-summary ts)
