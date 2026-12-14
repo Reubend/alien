@@ -6639,14 +6639,34 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto xar_case_k = op;
     if (al_is_int(xar_case_k)) {
       switch (al_int(xar_case_k)) {
+        case int64_t{50}:
+        {
+          const auto pad = xa_align8_pad(al_narrow<int64_t>(pos));
+          return xa_stream_fn_pass2_unaligned(
+            rest,
+            al_fx_add(pos, pad),
+            vbase,
+            gtbl,
+            ltbl,
+            brflags,
+            xa_push_zeros_raw(pad, acc)
+          );
+        }
+        case int64_t{51}:
         case int64_t{191}:
         case int64_t{267}:
         {
-          const auto pad = xa_align_op_pad(
-            ins,
-            al_narrow<int64_t>(pos),
-            ((op == int64_t{267}) ? int64_t{63} : int64_t{31})
-          );
+          const auto pad = [&]() -> AlVal {
+            if (op == int64_t{51}) {
+              return xa_align16_pad(al_narrow<int64_t>(pos));
+            } else {
+              return xa_align_op_pad(
+                ins,
+                al_narrow<int64_t>(pos),
+                ((op == int64_t{267}) ? int64_t{63} : int64_t{31})
+              );
+            }
+          }();
           return xa_stream_fn_pass2_unaligned(
             rest,
             al_fx_add(pos, pad),

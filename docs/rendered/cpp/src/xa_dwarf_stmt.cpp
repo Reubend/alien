@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 120 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 121 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2703,11 +2703,24 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`.
+/// True when `ins` is an x86-64 alignment directive (`align16`/`align32`/`align64`) skipped by `-O2` fallthrough jump elision.
+[[nodiscard]] AlVal xa_dws_align_op_p(auto ins) {
+  return al_and(
+    al_is_pair(ins),
+    [&]() -> AlVal {
+      return [&]() -> AlVal {
+        const auto op = al_head(ins);
+        return (al_eq(op, int64_t{51}) || al_eq(op, int64_t{191}) || al_eq(op, int64_t{267}));
+      }();
+    }
+  );
+}
+
+/// True when the first non-`xdbg_*`, non-alignment item in `xs` is label `(0 lbl)`.
 [[nodiscard]] AlVal xa_dws_next_is_lbl_p(auto xs, auto lbl) {
   if (al_is_null(xs)) {
     return nullptr;
-  } else if (al_truthy(xa_dws_dbg_label_p(al_head(xs)))) {
+  } else if (al_truthy(xa_dws_dbg_label_p(al_head(xs))) || al_truthy(xa_dws_align_op_p(al_head(xs)))) {
     return xa_dws_next_is_lbl_p(al_tail(xs), lbl);
   } else {
     return (al_is_pair(al_head(xs)) &&
@@ -2717,8 +2730,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
-/// which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+/// True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)` (even across
+/// `align16`/`align32`/`align64`), which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels anchor after `(0 L)`.
 [[nodiscard]] AlVal xa_dws_fall_jmp_p(auto ins, auto rest) {
   return al_and(
     al_is_pair(ins),
@@ -2748,6 +2761,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
   } else if (al_is_null(pend) ||
     (!al_is_pair(al_head(xs))) ||
     al_eq(al_head(al_head(xs)), int64_t{0}) ||
+    al_truthy(xa_dws_align_op_p(al_head(xs))) ||
     al_truthy(xa_dws_fall_jmp_p(al_head(xs), al_tail(xs)))) {
     return xa_dws_split(al_tail(xs), pend, al_cons(al_head(xs), acc), m);
   } else {

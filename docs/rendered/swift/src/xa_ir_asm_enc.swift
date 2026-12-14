@@ -3596,8 +3596,11 @@ func xaStreamFnPass2Unaligned(_ insts: Any?, _ pos: Any?, _ vbase: Any?, _ gtbl:
         let op = ins.0
         let va = vbase + pos
         switch op {
-        case 191, 267:
-            let pad = xaAlignOpPad(ins, pos, (op == 267 ? 63 : 31))
+        case 50:
+            let pad = xaAlign8Pad(pos)
+            return xaStreamFnPass2Unaligned(rest, pos + pad, vbase, gtbl, ltbl, brflags, xaPushZerosRaw(pad, acc))
+        case 51, 191, 267:
+            let pad = (op == 51 ? xaAlign16Pad(pos) : xaAlignOpPad(ins, pos, (op == 267 ? 63 : 31)))
             return xaStreamFnPass2Unaligned(rest, pos + pad, vbase, gtbl, ltbl, brflags, xaPushNopsRaw(pad, acc))
         case 5:
             let t1 = ins.1

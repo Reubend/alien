@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 120 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 121 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1883,11 +1883,23 @@ function xaDwsIrMarkedP(insts) {
   }
 }
 
-/** True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`. */
+/** True when `ins` is an x86-64 alignment directive (`align16`/`align32`/`align64`) skipped by `-O2` fallthrough jump elision. */
+function xaDwsAlignOpP(ins) {
+  return (
+    pairp(ins)
+      ? (() => {
+        const op = head(ins);
+        return (al_eq(op, 51n) || (al_eq(op, 191n) || al_eq(op, 267n)));
+      })()
+      : null
+  );
+}
+
+/** True when the first non-`xdbg_*`, non-alignment item in `xs` is label `(0 lbl)`. */
 function xaDwsNextIsLblP(xs, lbl) {
   if ((xs === null)) {
     return null;
-  } else if (al_truthy(xaDwsDbgLabelP(head(xs)))) {
+  } else if ((al_truthy(xaDwsDbgLabelP(head(xs))) || al_truthy(xaDwsAlignOpP(head(xs))))) {
     return xaDwsNextIsLblP(tail(xs), lbl);
   } else {
     return (
@@ -1898,8 +1910,8 @@ function xaDwsNextIsLblP(xs, lbl) {
 }
 
 /**
- * True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
- * which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+ * True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)` (even across
+ * `align16`/`align32`/`align64`), which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels anchor after `(0 L)`.
  */
 function xaDwsFallJmpP(ins, rest) {
   return (
@@ -1925,6 +1937,7 @@ function xaDwsSplit(xs, pend, acc, m) {
   } else if (((pend === null) ||
     (!pairp(head(xs))) ||
     al_eq(head(head(xs)), 0n) ||
+    al_truthy(xaDwsAlignOpP(head(xs))) ||
     al_truthy(xaDwsFallJmpP(head(xs), tail(xs))))) {
     return xaDwsSplit(tail(xs), pend, cons(head(xs), acc), m);
   } else {

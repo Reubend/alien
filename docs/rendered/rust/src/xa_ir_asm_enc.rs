@@ -3702,8 +3702,16 @@ pub fn xa_stream_fn_pass2_unaligned(insts: Val, pos: Val, vbase: Val, gtbl: Val,
         let op = head(ins);
         let va = al_wrap((vbase + pos));
         match op {
-            191 | 267 => {
-                let pad = xa_align_op_pad(ins, pos, (if (op == 267) { 63 } else { 31 }));
+            50 => {
+                let pad = xa_align8_pad(pos);
+                xa_stream_fn_pass2_unaligned(rest, al_wrap((pos + pad)), vbase, gtbl, ltbl, brflags, xa_push_zeros_raw(pad, acc))
+            }
+            51 | 191 | 267 => {
+                let pad = if (op == 51) {
+                    xa_align16_pad(pos)
+                } else {
+                    xa_align_op_pad(ins, pos, (if (op == 267) { 63 } else { 31 }))
+                };
                 xa_stream_fn_pass2_unaligned(rest, al_wrap((pos + pad)), vbase, gtbl, ltbl, brflags, xa_push_nops_raw(pad, acc))
             }
             5 => {

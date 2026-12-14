@@ -4266,8 +4266,12 @@ fun xaStreamFnPass2Unaligned(insts: Any?, pos: Any?, vbase: Any?, gtbl: Any?, lt
         val op = ins.first
         val va = vbase + pos
         when (op) {
-            191L, 267L -> {
-                val pad = xaAlignOpPad(ins, pos, if (op == 267L) 63L else 31L)
+            50L -> {
+                val pad = xaAlign8Pad(pos)
+                return xaStreamFnPass2Unaligned(rest, pos + pad, vbase, gtbl, ltbl, brflags, xaPushZerosRaw(pad, acc))
+            }
+            51L, 191L, 267L -> {
+                val pad = if (op == 51L) xaAlign16Pad(pos) else xaAlignOpPad(ins, pos, if (op == 267L) 63L else 31L)
                 return xaStreamFnPass2Unaligned(rest, pos + pad, vbase, gtbl, ltbl, brflags, xaPushNopsRaw(pad, acc))
             }
             5L -> {

@@ -3629,14 +3629,7 @@ xa_stream_fn_pass2_unaligned(Insts, Pos, Vbase, Gtbl, Ltbl, Brflags, Acc) ->
             Op = al_car(Ins),
             Va = al_wrap((Vbase + Pos)),
             case Op of
-                AlCase_1 when AlCase_1 =:= 191; AlCase_1 =:= 267 -> Pad = xa_align_op_pad(
-                    Ins,
-                    Pos,
-                    case (Op =:= 267) of
-                        true -> 63;
-                        false -> 31
-                    end
-                ),
+                50 -> Pad = xa_align8_pad(Pos),
                 xa_stream_fn_pass2_unaligned(
                     Rest,
                     al_wrap((Pos + Pad)),
@@ -3644,7 +3637,28 @@ xa_stream_fn_pass2_unaligned(Insts, Pos, Vbase, Gtbl, Ltbl, Brflags, Acc) ->
                     Gtbl,
                     Ltbl,
                     Brflags,
-                    xa_push_nops_raw(Pad, Acc)
+                    xa_push_zeros_raw(Pad, Acc)
+                );
+                AlCase_1 when AlCase_1 =:= 51; AlCase_1 =:= 191; AlCase_1 =:= 267 -> Pad_1 = case (Op =:= 51) of
+                    true -> xa_align16_pad(Pos);
+                    false ->
+                        xa_align_op_pad(
+                            Ins,
+                            Pos,
+                            case (Op =:= 267) of
+                                true -> 63;
+                                false -> 31
+                            end
+                        )
+                end,
+                xa_stream_fn_pass2_unaligned(
+                    Rest,
+                    al_wrap((Pos + Pad_1)),
+                    Vbase,
+                    Gtbl,
+                    Ltbl,
+                    Brflags,
+                    xa_push_nops_raw(Pad_1, Acc)
                 );
                 5 -> T1 = al_cdr(Ins),
                 Cc = al_car(T1),

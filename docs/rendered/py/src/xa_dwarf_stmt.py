@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 120 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 121 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1639,11 +1639,19 @@ def xa_dws_ir_marked_p(insts):
             else None
         )
 
-# True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`.
+# True when `ins` is an x86-64 alignment directive (`align16`/`align32`/`align64`) skipped by `-O2` fallthrough jump elision.
+def xa_dws_align_op_p(ins):
+    return (
+        (lambda op: (al_eq(op, 51) or (al_eq(op, 191) or al_eq(op, 267))))(head(ins))
+        if pairp(ins)
+        else None
+    )
+
+# True when the first non-`xdbg_*`, non-alignment item in `xs` is label `(0 lbl)`.
 def xa_dws_next_is_lbl_p(xs, lbl):
     if (xs is None):
         return None
-    elif al_truthy(xa_dws_dbg_label_p(head(xs))):
+    elif (al_truthy(xa_dws_dbg_label_p(head(xs))) or al_truthy(xa_dws_align_op_p(head(xs)))):
         return xa_dws_next_is_lbl_p(tail(xs), lbl)
     else:
         return (
@@ -1651,8 +1659,8 @@ def xa_dws_next_is_lbl_p(xs, lbl):
             (al_eq(head(head(xs)), 0) and (pairp(tail(head(xs))) and al_equal(head(tail(head(xs))), lbl)))
         )
 
-# True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
-# which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+# True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)` (even across
+# `align16`/`align32`/`align64`), which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels anchor after `(0 L)`.
 def xa_dws_fall_jmp_p(ins, rest):
     return (
         (
@@ -1674,6 +1682,7 @@ def xa_dws_split(xs, pend, acc, m):
     elif ((pend is None) or
         (not pairp(head(xs))) or
         al_eq(head(head(xs)), 0) or
+        al_truthy(xa_dws_align_op_p(head(xs))) or
         al_truthy(xa_dws_fall_jmp_p(head(xs), tail(xs)))):
         return xa_dws_split(tail(xs), pend, cons(head(xs), acc), m)
     else:

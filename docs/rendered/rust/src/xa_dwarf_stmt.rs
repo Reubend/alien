@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 120 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 121 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1858,11 +1858,23 @@ pub fn xa_dws_ir_marked_p(insts: Val) -> Val {
     }
 }
 
-/// True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`.
+/// True when `ins` is an x86-64 alignment directive (`align16`/`align32`/`align64`) skipped by `-O2` fallthrough jump elision.
+pub fn xa_dws_align_op_p(ins: Val) -> Val {
+    if pairp(ins) {
+        {
+            let op = head(ins);
+            (al_eq(op, 51) || (al_eq(op, 191) || al_eq(op, 267)))
+        }
+    } else {
+        None
+    }
+}
+
+/// True when the first non-`xdbg_*`, non-alignment item in `xs` is label `(0 lbl)`.
 pub fn xa_dws_next_is_lbl_p(xs: Val, lbl: Val) -> Val {
     if xs.is_none() {
         None
-    } else if al_truthy(&(xa_dws_dbg_label_p(head(xs)))) {
+    } else if (al_truthy(&(xa_dws_dbg_label_p(head(xs)))) || al_truthy(&(xa_dws_align_op_p(head(xs))))) {
         xa_dws_next_is_lbl_p(tail(xs), lbl)
     } else {
         (
@@ -1872,8 +1884,8 @@ pub fn xa_dws_next_is_lbl_p(xs: Val, lbl: Val) -> Val {
     }
 }
 
-/// True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
-/// which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+/// True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)` (even across
+/// `align16`/`align32`/`align64`), which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels anchor after `(0 L)`.
 pub fn xa_dws_fall_jmp_p(ins: Val, rest: Val) -> Val {
     if pairp(ins) {
         if (al_eq(head(ins), 7) || al_eq(head(ins), 8)) {
@@ -1896,6 +1908,7 @@ pub fn xa_dws_split(xs: Val, pend: Val, acc: Val, m: Val) -> Val {
     } else if (pend.is_none() ||
         (!pairp(head(xs))) ||
         al_eq(head(head(xs)), 0) ||
+        al_truthy(&(xa_dws_align_op_p(head(xs)))) ||
         al_truthy(&(xa_dws_fall_jmp_p(head(xs), tail(xs))))) {
         xa_dws_split(tail(xs), pend, cons(head(xs), acc), m)
     } else {

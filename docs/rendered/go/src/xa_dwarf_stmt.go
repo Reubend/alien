@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 120 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 121 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2171,11 +2171,24 @@ func xaDwsIrMarkedP(insts any) any {
 	}
 }
 
-// True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`.
+// True when `ins` is an x86-64 alignment directive (`align16`/`align32`/`align64`) skipped by `-O2` fallthrough jump elision.
+func xaDwsAlignOpP(ins any) any {
+	return alAnd(
+		pairp(ins),
+		func() any {
+			return func() any {
+				op := alHead(ins)
+				return (alEq(op, 51) || alEq(op, 191) || alEq(op, 267))
+			}()
+		},
+	)
+}
+
+// True when the first non-`xdbg_*`, non-alignment item in `xs` is label `(0 lbl)`.
 func xaDwsNextIsLblP(xs any, lbl any) any {
 	if (xs == nil) {
 		return nil
-	} else if alTruthy(xaDwsDbgLabelP(alHead(xs))) {
+	} else if (alTruthy(xaDwsDbgLabelP(alHead(xs))) || alTruthy(xaDwsAlignOpP(alHead(xs)))) {
 		return xaDwsNextIsLblP(alTail(xs), lbl)
 	} else {
 		return (pairp(alHead(xs)) &&
@@ -2185,8 +2198,8 @@ func xaDwsNextIsLblP(xs any, lbl any) any {
 	}
 }
 
-// True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
-// which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+// True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)` (even across
+// `align16`/`align32`/`align64`), which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels anchor after `(0 L)`.
 func xaDwsFallJmpP(ins any, rest any) any {
 	return alAnd(
 		pairp(ins),
@@ -2211,6 +2224,7 @@ func xaDwsSplit(xs any, pend any, acc any, m any) any {
 	} else if ((pend == nil) ||
 		(!pairp(alHead(xs))) ||
 		alEq(alHead(alHead(xs)), 0) ||
+		alTruthy(xaDwsAlignOpP(alHead(xs))) ||
 		alTruthy(xaDwsFallJmpP(alHead(xs), alTail(xs)))) {
 		return xaDwsSplit(alTail(xs), pend, alCons(alHead(xs), acc), m)
 	} else {

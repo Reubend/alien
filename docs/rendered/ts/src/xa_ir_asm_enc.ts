@@ -4554,10 +4554,16 @@ export function xaStreamFnPass2Unaligned(insts: unknown, pos: unknown, vbase: un
     const op = head(ins);
     const va = al_wrap((vbase + pos));
     switch (op) {
+      case 50n:
+      {
+        const pad = xaAlign8Pad(pos);
+        return xaStreamFnPass2Unaligned(rest, al_wrap((pos + pad)), vbase, gtbl, ltbl, brflags, xaPushZerosRaw(pad, acc));
+      }
+      case 51n:
       case 191n:
       case 267n:
       {
-        const pad = xaAlignOpPad(ins, pos, ((op === 267n) ? 63n : 31n));
+        const pad = ((op === 51n) ? xaAlign16Pad(pos) : xaAlignOpPad(ins, pos, ((op === 267n) ? 63n : 31n)));
         return xaStreamFnPass2Unaligned(rest, al_wrap((pos + pad)), vbase, gtbl, ltbl, brflags, xaPushNopsRaw(pad, acc));
       }
       case 5n:

@@ -2713,8 +2713,15 @@ def xa_stream_fn_pass2_unaligned(insts, pos, vbase, gtbl, ltbl, brflags, acc):
         op = head(ins)
         va = al_wrap((vbase + pos))
         __xar_case_k = op
-        if al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 267):
-            pad = xa_align_op_pad(ins, pos, (63 if al_num_eq(op, 267) else 31))
+        if al_equal(__xar_case_k, 50):
+            pad = xa_align8_pad(pos)
+            return xa_stream_fn_pass2_unaligned(rest, al_wrap((pos + pad)), vbase, gtbl, ltbl, brflags, xa_push_zeros_raw(pad, acc))
+        elif al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 267):
+            pad = (
+                xa_align16_pad(pos)
+                if al_num_eq(op, 51)
+                else xa_align_op_pad(ins, pos, (63 if al_num_eq(op, 267) else 31))
+            )
             return xa_stream_fn_pass2_unaligned(rest, al_wrap((pos + pad)), vbase, gtbl, ltbl, brflags, xa_push_nops_raw(pad, acc))
         elif al_equal(__xar_case_k, 5):
             t1 = tail(ins)

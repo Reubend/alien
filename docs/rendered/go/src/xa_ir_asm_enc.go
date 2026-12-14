@@ -4077,8 +4077,19 @@ func xaStreamFnPass2Unaligned(insts any, pos any, vbase any, gtbl any, ltbl any,
 		va := alWrap((vbase + pos))
 		__xar_case_k := op
 		switch __xar_case_k {
-		case 191, 267:
-			pad := xaAlignOpPad(ins, pos, func() any { if (op == 267) { return 63 }; return 31 }())
+		case 50:
+			pad := xaAlign8Pad(pos)
+			return xaStreamFnPass2Unaligned(
+				rest,
+				alWrap((pos + pad)),
+				vbase,
+				gtbl,
+				ltbl,
+				brflags,
+				xaPushZerosRaw(pad, acc),
+			)
+		case 51, 191, 267:
+			pad := func() any { if (op == 51) { return xaAlign16Pad(pos) }; return xaAlignOpPad(ins, pos, func() any { if (op == 267) { return 63 }; return 31 }()) }()
 			return xaStreamFnPass2Unaligned(
 				rest,
 				alWrap((pos + pad)),
