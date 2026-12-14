@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 272 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 276 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -513,6 +513,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
+inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 [[nodiscard]] AlVal xa_rec_str_lt_at(auto a, auto b, auto i);
 [[nodiscard]] AlVal xa_rec_low_sym_or(auto x);
@@ -6457,8 +6458,50 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+[[nodiscard]] AlVal xa_air_any_o2_non_size_p(auto fns) {
+  if (al_is_null(fns)) {
+    return nullptr;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto at = xa_air_fn_attrs(al_head(fns));
+    return al_and(
+      xa_air_v_has_attr_p(at, "loop-opt"),
+      [&]() -> AlVal {
+        return (!(al_truthy(xa_air_v_has_attr_p(at, "opt-size"))));
+      }
+    );
+  }())) {
+    return true;
+  } else {
+    return xa_air_any_o2_non_size_p(al_tail(fns));
+  }
+}
+
+// local
+[[nodiscard]] AlVal xa_air_fns_x64_tgt_p(auto fns) {
+  if (al_is_null(fns)) {
+    return nullptr;
+  } else {
+    const auto at = xa_air_fn_attrs(al_head(fns));
+    return ((!(al_truthy(xa_air_v_has_attr_p(at, "tgt-a64")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "tgt-wasm")))));
+  }
+}
+
 [[nodiscard]] AlVal xa_air_opt_l_fn_post_ro(auto fn, auto ro_fns) {
-  return xa_air_wproof_l_check(xa_air_opt_r1_sink_cold_fn(xa_air_opt_r1_sink_br_fn(xa_air_opt_r1_load2_win_fn(xa_air_opt_r1_sink_br_fn(xa_air_opt_r2_post_dom_fn(xa_air_opt_r1_sar3_fn(xa_air_opt_r1_untag_use_fn(xa_air_opt_r1_bce_win_fn(xa_air_opt_r1_sar3_fn(xa_air_opt_r1_ult_add_fn(xa_air_opt_r1_unbox_lh_fn(xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(fn, ro_fns)))))))))))))))))));
+  const auto f0 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(fn, ro_fns)))));
+  if (!al_truthy(xa_air_opt_loop_enabled_p(f0))) {
+    return xa_air_wproof_l_check(f0);
+  } else {
+    const auto f1 = xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(f0));
+    const auto f2 = xa_air_opt_r1_ult_add_fn(xa_air_opt_r1_unbox_lh_fn(f1));
+    const auto f2b = al_if(al_eq(f2, f1), [&]() { return f2; }, [&]() { return xa_air_opt_r1_sar3_fn(f2); });
+    const auto f3 = xa_air_opt_r1_untag_use_fn(xa_air_opt_r1_bce_win_fn(f2b));
+    const auto f3b = al_if(al_eq(f3, f2b), [&]() { return f3; }, [&]() { return xa_air_opt_r1_sar3_fn(f3); });
+    const auto f4 = xa_air_opt_r1_sink_br_fn(xa_air_opt_r2_post_dom_fn(f3b));
+    const auto f5 = xa_air_opt_r1_load2_win_fn(f4);
+    const auto f6 = al_if(al_eq(f5, f4), [&]() { return f5; }, [&]() { return xa_air_opt_r1_sink_br_fn(f5); });
+    return xa_air_wproof_l_check(xa_air_opt_r1_sink_cold_fn(f6));
+  }
 }
 
 [[nodiscard]] AlVal xa_air_opt_l_fn_post(auto fn) {
@@ -6473,7 +6516,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Revalidate or demote W13-C `wproof` sites on functions carrying `(wproof-calls ...)` before module-wide AIR-L IPA.
 // local
 [[nodiscard]] AlVal xa_air_wproof_l_check_pre_ipa(auto fns, auto acc) {
   if (al_is_null(fns)) {
@@ -6487,25 +6529,40 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Run pre-IPA W13-C demotion, module-wide AIR-L `(len-is K)` + `(range lo hi)` IPA, post-loop read-only leaf-loop
-/// inlining, and x86-64 `"sv-nomv"` promotion before post-PTW passes.
 [[nodiscard]] AlVal xa_air_ptw_post_fns_data(auto fns, auto mod_data) {
   const auto fns0 = xa_air_wproof_l_check_pre_ipa(fns, nullptr);
-  const auto fns1 = xa_air_ipa_len_range_l_mod(fns0, mod_data);
-  const auto fns1b = xa_air_opt_l_inline_ro_loop_fns(fns1);
-  const auto fns2 = xa_air_ipa_svnm_promote_x64(fns1b);
-  const auto ro_fns = xa_air_pwf_ro_fns(fns2, AlMap{});
+  const auto o2_p = xa_air_any_o2_non_size_p(fns0);
+  const auto fns1 = xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(fns0, mod_data));
+  const auto fns2 = al_if((al_truthy(o2_p) && al_truthy(xa_air_fns_x64_tgt_p(fns1))), [&]() { return xa_air_ipa_svnm_promote_x64(fns1); }, [&]() { return fns1; });
+  const auto p1 = xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, xa_air_pwf_ro_fns(fns2, AlMap{}), nullptr));
   return xa_air_wproof_l_check_pre_ipa(
-    xa_air_opt_r2_post_mod_data(
-      xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, ro_fns, nullptr)),
-      mod_data
-    ),
+    al_if(al_truthy(o2_p), [&]() { return xa_air_opt_r2_post_mod_data(p1, mod_data); }, [&]() { return p1; }),
     nullptr
   );
 }
 
-[[nodiscard]] AlVal xa_air_ptw_post_fns_ro(auto fns, auto ro_fns, auto acc) {
+// local
+[[nodiscard]] AlVal xa_air_ptw_post_par_task(auto t0) {
+  return xa_air_opt_l_fn_post_ro(al_head(t0), al_tail(t0));
+}
+
+// local
+[[nodiscard]] AlVal xa_air_ptw_post_mk_tasks(auto fns, auto ro_fns, auto acc) {
   if (al_is_null(fns)) {
+    return xa_air_list_to_vec(al_reverse(acc));
+  } else {
+    return xa_air_ptw_post_mk_tasks(
+      al_tail(fns),
+      ro_fns,
+      al_cons(al_cons(al_head(fns), ro_fns), acc)
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_air_ptw_post_fns_ro(auto fns, auto ro_fns, auto acc) {
+  if (al_is_null(acc) && (xa_list_len(fns) >= int64_t{8})) {
+    return xa_be_x64_vec_to_list(al_pmap(xa_air_ptw_post_par_task, xa_air_ptw_post_mk_tasks(fns, ro_fns, nullptr)));
+  } else if (al_is_null(fns)) {
     return al_reverse(acc);
   } else {
     return xa_air_ptw_post_fns_ro(

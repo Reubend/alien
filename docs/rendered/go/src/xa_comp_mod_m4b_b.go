@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 216 fns, 0 structs | 21 effectful]
+// [Alien pure view (go) | 217 fns, 0 structs | 22 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2801,7 +2801,11 @@ func xaAirM4bFinishHmodChk(cmod0 any, topFn any, prof any, inlineP any, noInl an
 	dataMap := xaAirBuildDataMapLoop(modData, map[any]any{})
 	hfuncs1 := func() any { if alTruthy(inlineP) { return xaAirOptHInlineM4bFns(hfuncs0, xaAirOptHInlineBuildDataKinds(modData, map[any]any{})) }; return hfuncs0 }()
 	hmod1 := func() any { if alTruthy(inlineP) { return xaAirMkMod(xaAirModName(hmod), modData, hfuncs1, xaAirModAttrs(hmod)) }; return hmod }()
-	parSmall := ((verifyIr == nil) && (xaCmodSandboxP(cmod0) == nil) && (xaListLen(hfuncs1) >= 4))
+	o0P := alEq(noInl, alSym("o0"))
+	parSmall := ((!alTruthy(o0P)) &&
+		(verifyIr == nil) &&
+		(xaCmodSandboxP(cmod0) == nil) &&
+		(xaListLen(hfuncs1) >= 4))
 	optRes := func() any {
 		if alTruthy(parSmall) {
 			return xaAirM4bOptHmodParSmall(
@@ -2812,7 +2816,7 @@ func xaAirM4bFinishHmodChk(cmod0 any, topFn any, prof any, inlineP any, noInl an
 			)
 		} else {
 			_c := xaAirRunDeferredChk(chk)
-			return alCons(xaAirOptCompileHmodOpts(nil, hmod1, alOr(inlineP, func() any { return noInl })), nil)
+			return alCons(xaAirOptCompileHmodOpts(o0P, hmod1, alOr(inlineP, func() any { return noInl })), nil)
 		}
 	}()
 	lmod0 := alHead(optRes)
@@ -2900,6 +2904,16 @@ func xaCompileAirElfVerified(forms any, capsStr any, shk any, prof any, pure any
 // !caps: (!jit !io !try)
 func xaCompileAirM4bElfFull(forms any, capsStr any, shk any, pure any, o2 any) any {
 	return xaCompileAirM4bElfFullProf(forms, capsStr, shk, nil, pure, o2, nil, nil)
+}
+
+// Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed M4b ELF64 binary.
+// !caps: (!jit !io !try)
+func xaCompileAirM4bElfO0(forms any) any {
+	cmod := xaAirPrepCmodOpts(forms, "all", true, nil, true, nil, nil, nil, true)
+	topFn := xaAirPickTopFn(xaCmodXcmfuns(cmod), 0)
+	lr := xaAirLLowerModCmodOpts(cmod, topFn, []any{"module", true, nil})
+	hmod := func() any { if alTruthy(xaAirErrP(lr)) { return func() any { panic(alTail(lr)) }() }; return alTail(lr) }()
+	return xaAirM4bFinishHmodChk(cmod, topFn, nil, nil, alSym("o0"), hmod, xaCliVerifyIrP(), nil)
 }
 
 // Compile forms into a packed shaken M4b AIR-runtime ELF64 binary.
@@ -5782,19 +5796,19 @@ func xaAirM4bOptHmodParSmall(hmod any, noInlineP any, o2P any, chk any) any {
 	f0 := xaAirM4bWproofPreIpa(mid, nil)
 	f1 := xaAirIpaLenRangeLMod(f0, modData)
 	f1b := xaAirOptLInlineRoLoopFns(f1)
-	f2 := xaAirIpaSvnmPromoteX64(f1b)
+	f2 := func() any { if alTruthy(o2P) { return xaAirIpaSvnmPromoteX64(f1b) }; return f1b }()
 	roFns := xaAirPwfRoFns(f2, map[any]any{})
-	f2p := func() any { if (alTruthy(o2P) && (xaListLen(f2) >= 8)) { return xaAirM4bParMapOrd(f2, alSym("lpost"), roFns, kLim) }; return xaAirM4bSeqLpostLoop(f2, roFns, nil) }()
+	f2p := func() any { if (alTruthy(o2P) && (xaListLen(f2) >= 8)) { return xaAirM4bParMapOrd(f2, alSym("lpost"), roFns, 16) }; return xaAirM4bSeqLpostLoop(f2, roFns, nil) }()
 	f3 := xaAirOptLInlineStraightMod(f2p)
 	f4 := func() any {
-		if (!alTruthy(o2P)) {
+		if ((!alTruthy(o2P)) || (!alTruthy(xaAirAnyO2NonSizeP(f3)))) {
 			return f3
-		} else if (xaListLen(f3) >= 24) {
+		} else if (xaListLen(f3) >= 8) {
 			f3a := xaAirOptR3PropLenRetFnsData(
 				xaAirOptR3IpaI32PwfFnsData(xaAirOptR3InlPwfFns(f3), modData),
 				modData,
 			)
-			return xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, alSym("r2post"), nil, kLim), modData)
+			return xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, alSym("r2post"), nil, 16), modData)
 		} else {
 			return xaAirOptR2PostModData(f3, modData)
 		}

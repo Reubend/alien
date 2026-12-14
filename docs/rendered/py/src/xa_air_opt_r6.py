@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 217 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 218 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -981,14 +981,18 @@ def xa_air_r9um_rounds(fn, rem: int):
                     b1 = head(rr)
                     sub_m = tail(rr)
                     b2 = (b1 if al_num_eq(al_len(sub_m), 0) else xa_air_r5_sub_blks(b1, 0, nb, sub_m, None))
-                    f1 = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, b2)))
+                    f1 = xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, b2))
                     return xa_air_r9um_rounds(f1, al_wrap((rem - 1)))
 
 def xa_air_opt_r9_untag_mparam_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
     else:
-        return xa_air_r9um_rounds(fn, 6)
+        f1 = xa_air_r9um_rounds(fn, 6)
+        if al_eq(f1, fn):
+            return fn
+        else:
+            return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1))
 
 # local
 def xa_air_r9lf_scan_add_iv(iv: list[Any], i: int, n: int, am):
@@ -2087,7 +2091,7 @@ def xa_air_r10fm_rounds(fn, rem: int, chg):
                     b1 = head(rr)
                     sub_m = tail(rr)
                     b2 = (b1 if al_num_eq(al_len(sub_m), 0) else xa_air_r5_sub_blks(b1, 0, nb, sub_m, None))
-                    f1 = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, b2)))
+                    f1 = xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, b2))
                     return xa_air_r10fm_rounds(f1, al_wrap((rem - 1)), True)
 
 def xa_air_opt_r10_unbox_fix_mparam_fn(fn):
@@ -2098,7 +2102,7 @@ def xa_air_opt_r10_unbox_fix_mparam_fn(fn):
         if (not al_truthy(tail(r))):
             return fn
         else:
-            return xa_air_opt_l_cfg_dce(xa_air_opt_r5_cast_addr_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_opt_r5_untag_affine_fn(head(r)))))
+            return xa_air_opt_l_cfg_dce(xa_air_opt_r5_cast_addr_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_opt_r5_untag_affine_fn(xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(head(r)))))))
 
 # local
 def xa_air_r10tu_ult_iv(iv: list[Any], i: int, n: int, m):
@@ -2938,87 +2942,70 @@ def xa_air_r11ss_scan_blks(blks: list[Any], b: int, nb: int, vt, i32f_m, i32_m, 
         return xa_air_r11ss_scan_blks(blks, al_wrap((b + 1)), nb, vt, i32f_m, nth(0, r), nth(1, r), nth(2, r))
 
 # local
-def xa_air_r11ss_edges_ok(blks: list[Any], b: int, nb: int, tnm: str, pi: int, pn: str, m, is_x8, seen):
-    if al_eq(seen, sym("bad")):
-        return sym("bad")
-    elif (b >= nb):
+def xa_air_r11ss_args_ok(argss, pi: int, pn: str, m, is_x8, seen):
+    if (argss is None):
         return seen
     else:
-        tm = xa_air_blk_term(al_vec_ref(blks, b))
-        if (tm is None):
-            return xa_air_r11ss_edges_ok(blks, al_wrap((b + 1)), nb, tnm, pi, pn, m, is_x8, seen)
+        as_ = head(argss)
+        if (pi >= xa_list_len(as_)):
+            return sym("bad")
         else:
-            r = xa_air_r11ss_ops_ok(xa_air_term_args(tm), tnm, pi, pn, m, is_x8, seen)
-            return xa_air_r11ss_edges_ok(blks, al_wrap((b + 1)), nb, tnm, pi, pn, m, is_x8, r)
-
-# local
-def xa_air_r11ss_ops_ok(ops, tnm: str, pi: int, pn: str, m, is_x8, seen):
-    if (al_eq(seen, sym("bad")) or (ops is None)):
-        return seen
-    else:
-        o = head(ops)
-        tg = xa_air_v_op_tag(o)
-        if (al_eq(tg, sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(o)), tnm)):
-            as_ = xa_air_v_op_arg2(o)
-            if (pi >= xa_list_len(as_)):
-                return sym("bad")
+            a = nth(pi, as_)
+            if (al_eq(xa_air_v_op_tag(a), sym("var")) and al_equal(xa_air_v_op_arg1(a), pn)):
+                return xa_air_r11ss_args_ok(tail(argss), pi, pn, m, is_x8, seen)
+            elif al_truthy((xa_air_r11ss_x8_op_p(a, m) if al_truthy(is_x8) else xa_air_r11ss_i32_op_p(a, m))):
+                return xa_air_r11ss_args_ok(tail(argss), pi, pn, m, is_x8, True)
             else:
-                a = nth(pi, as_)
-                if (al_eq(xa_air_v_op_tag(a), sym("var")) and al_equal(xa_air_v_op_arg1(a), pn)):
-                    return xa_air_r11ss_ops_ok(tail(ops), tnm, pi, pn, m, is_x8, seen)
-                elif al_truthy((xa_air_r11ss_x8_op_p(a, m) if al_truthy(is_x8) else xa_air_r11ss_i32_op_p(a, m))):
-                    return xa_air_r11ss_ops_ok(tail(ops), tnm, pi, pn, m, is_x8, True)
-                else:
-                    return sym("bad")
-        elif al_eq(tg, sym("sw-arm")):
-            return xa_air_r11ss_ops_ok(cons(nth(2, o), tail(ops)), tnm, pi, pn, m, is_x8, seen)
-        else:
-            return xa_air_r11ss_ops_ok(tail(ops), tnm, pi, pn, m, is_x8, seen)
+                return sym("bad")
 
 # local
-def xa_air_r11ss_scan_ps(ps, pi: int, blks: list[Any], nb: int, tnm: str, i32_m, x8_m, chg):
-    if (ps is None):
+def xa_air_r11ss_scan_ps(ps, pi: int, argss, i32_m, x8_m, chg):
+    if ((ps is None) or (argss is None)):
         return [i32_m, x8_m, chg]
     else:
         p = head(ps)
         pn = xa_air_v_param_name(p)
         if (not al_equal(str(xa_air_v_param_type(p)), "i64")):
-            return xa_air_r11ss_scan_ps(tail(ps), al_wrap((pi + 1)), blks, nb, tnm, i32_m, x8_m, chg)
+            return xa_air_r11ss_scan_ps(tail(ps), al_wrap((pi + 1)), argss, i32_m, x8_m, chg)
         else:
             ok32 = (
                 al_bool((not (pn in i32_m))) and
-                al_eq(xa_air_r11ss_edges_ok(blks, 0, nb, tnm, pi, pn, i32_m, None, None), True)
+                al_eq(xa_air_r11ss_args_ok(argss, pi, pn, i32_m, None, None), True)
             )
             okx8 = (
                 al_bool((not (pn in x8_m))) and
-                al_eq(xa_air_r11ss_edges_ok(blks, 0, nb, tnm, pi, pn, x8_m, True, None), True)
+                al_eq(xa_air_r11ss_args_ok(argss, pi, pn, x8_m, True, None), True)
             )
-            return xa_air_r11ss_scan_ps(tail(ps), al_wrap((pi + 1)), blks, nb, tnm, (map_put(i32_m, pn, True) if al_truthy(ok32) else i32_m), (map_put(x8_m, pn, True) if al_truthy(okx8) else x8_m), (chg if al_truthy(chg) else (ok32 if al_truthy(ok32) else okx8)))
+            return xa_air_r11ss_scan_ps(tail(ps), al_wrap((pi + 1)), argss, (map_put(i32_m, pn, True) if al_truthy(ok32) else i32_m), (map_put(x8_m, pn, True) if al_truthy(okx8) else x8_m), (chg if al_truthy(chg) else (ok32 if al_truthy(ok32) else okx8)))
 
 # local
-def xa_air_r11ss_scan_pblks(blks: list[Any], b: int, nb: int, it, i32_m, x8_m, chg):
+def xa_air_r11ss_scan_pblks(blks: list[Any], b: int, nb: int, it, inc_m, i32_m, x8_m, chg):
     if (b >= nb):
         return [i32_m, x8_m, chg]
     else:
         blk = al_vec_ref(blks, b)
         bnm = str(xa_air_blk_name(blk))
         if (al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler")) or (bnm in it)):
-            return xa_air_r11ss_scan_pblks(blks, al_wrap((b + 1)), nb, it, i32_m, x8_m, chg)
+            return xa_air_r11ss_scan_pblks(blks, al_wrap((b + 1)), nb, it, inc_m, i32_m, x8_m, chg)
         else:
-            r = xa_air_r11ss_scan_ps(xa_air_blk_params(blk), 0, blks, nb, bnm, i32_m, x8_m, chg)
-            return xa_air_r11ss_scan_pblks(blks, al_wrap((b + 1)), nb, it, nth(0, r), nth(1, r), nth(2, r))
+            r = xa_air_r11ss_scan_ps(xa_air_blk_params(blk), 0, inc_m.get(bnm), i32_m, x8_m, chg)
+            return xa_air_r11ss_scan_pblks(blks, al_wrap((b + 1)), nb, it, inc_m, nth(0, r), nth(1, r), nth(2, r))
 
 # local
-def xa_air_r11ss_fix(blks: list[Any], nb: int, it, vt, i32f_m, i32_m, x8_m, rem: int):
+def xa_air_r11ss_fix_inc(blks: list[Any], nb: int, it, inc_m, vt, i32f_m, i32_m, x8_m, rem: int):
     if (rem <= 0):
         return cons(i32_m, x8_m)
     else:
         r1 = xa_air_r11ss_scan_blks(blks, 0, nb, vt, i32f_m, i32_m, x8_m, None)
-        r2 = xa_air_r11ss_scan_pblks(blks, 1, nb, it, nth(0, r1), nth(1, r1), nth(2, r1))
+        r2 = xa_air_r11ss_scan_pblks(blks, 1, nb, it, inc_m, nth(0, r1), nth(1, r1), nth(2, r1))
         if al_truthy(nth(2, r2)):
-            return xa_air_r11ss_fix(blks, nb, it, vt, i32f_m, nth(0, r2), nth(1, r2), al_wrap((rem - 1)))
+            return xa_air_r11ss_fix_inc(blks, nb, it, inc_m, vt, i32f_m, nth(0, r2), nth(1, r2), al_wrap((rem - 1)))
         else:
             return cons(nth(0, r2), nth(1, r2))
+
+# local
+def xa_air_r11ss_fix(blks: list[Any], nb: int, it, vt, i32f_m, i32_m, x8_m, rem: int):
+    return xa_air_r11ss_fix_inc(blks, nb, it, xa_air_r5_collect_inc_args(blks, 0, nb, {}), vt, i32f_m, i32_m, x8_m, rem)
 
 # local
 def xa_air_r11ss_collect_maps(blks: list[Any], b: int, nb: int, i32_m, m8, tr_m, sr_m):
@@ -3177,14 +3164,18 @@ def xa_air_r11ss_rounds(fn, rem: int):
                 else:
                     b0 = xa_air_r11ss_drop_blks(blks, 0, nb, sub_m, None)
                     b1 = xa_air_r5_sub_blks(b0, 0, nb, sub_m, None)
-                    f1 = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, b1)))
+                    f1 = xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, b1))
                     return xa_air_r11ss_rounds(f1, al_wrap((rem - 1)))
 
 def xa_air_opt_r11_i32_sext_shl_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
     else:
-        return xa_air_r11ss_rounds(fn, 3)
+        f1 = xa_air_r11ss_rounds(fn, 3)
+        if al_eq(f1, fn):
+            return fn
+        else:
+            return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1))
 
 # Map `v -> (untagged-i64-op)` for `(h.const (i K))` (`K` in `i32`) and `(l.fix.word (l.shl u 3)) (tag0)`.
 # local
@@ -3320,7 +3311,7 @@ def xa_air_r12fs_rounds(fn, rem: int, chg):
                 if (not al_truthy(tail(rr))):
                     return cons(fn, chg)
                 else:
-                    f1 = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, head(rr))))
+                    f1 = xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, head(rr)))
                     return xa_air_r12fs_rounds(f1, al_wrap((rem - 1)), True)
 
 # local
@@ -3334,7 +3325,11 @@ def xa_air_opt_r12_unbox_fix_sel_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
     else:
-        return head(xa_air_r12fs_rounds(fn, 4, None))
+        r = xa_air_r12fs_rounds(fn, 4, None)
+        if al_truthy(tail(r)):
+            return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(head(r)))
+        else:
+            return head(r)
 
 # Classify `h.const` vars by truthiness: `nil -> 0`, `t` or `(i K)` -> `1`!
 # local
@@ -5528,6 +5523,9 @@ def xa_air_opt_r13_scale_guard_text(src: str):
         return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), [f1], xa_air_mod_attrs(m)))
 
 def xa_air_opt_r6_post_fn(fn):
+    at = xa_air_fn_attrs(fn)
+    wasm_p = xa_air_v_has_attr_p(at, "tgt-wasm")
+    a64_p = xa_air_v_has_attr_p(at, "tgt-a64")
     fdu0 = xa_air_opt_r14_dom_untag_fn(fn)
     fdu = (
         fn
@@ -5537,29 +5535,31 @@ def xa_air_opt_r6_post_fn(fn):
                 xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, 16))))
         )(xa_air_opt_r5_untag_affine_fn(fdu0))
     )
-    f0a = xa_air_opt_r12_unbox_fix_sel_fn(fdu)
-    f0b = xa_air_opt_r12_unbox_nil_mparam_fn(f0a)
-    f0 = xa_air_opt_r11_untag_cmp_fn(f0b)
-    f1 = xa_air_opt_r10_unbox_fix_mparam_fn(f0)
-    f2 = xa_air_opt_r9_untag_mparam_fn(f1)
-    f3 = xa_air_opt_r9_tail_dup_fn(f2)
-    f3b = xa_air_opt_r11_i32_sext_shl_fn(f3)
-    f4 = xa_air_opt_r9_loadx_fast_fn(f3b)
-    return f4
+    f0 = xa_air_opt_r11_untag_cmp_fn(xa_air_opt_r12_unbox_nil_mparam_fn(xa_air_opt_r12_unbox_fix_sel_fn(fdu)))
+    f2 = xa_air_opt_r9_untag_mparam_fn(xa_air_opt_r10_unbox_fix_mparam_fn(f0))
+    f3 = (f2 if al_truthy(wasm_p) else xa_air_opt_r9_tail_dup_fn(f2))
+    f3b = (f3 if (al_truthy(wasm_p) or al_truthy(a64_p)) else xa_air_opt_r11_i32_sext_shl_fn(f3))
+    if (al_truthy(wasm_p) or al_truthy(a64_p)):
+        return f3b
+    else:
+        return xa_air_opt_r9_loadx_fast_fn(f3b)
 
-# Post-module-IPA final CFG cleanup (`R10-B2` hot `l.ult` threading + `R10-B1` ALU sinking ->
-# `R11-1` untag-cmp -> `R13-1` scale-guard -> `R13-2` nonneg-ne-neg + loop-header guard bypass):
-# runs strictly AFTER `xa-air-r6m-rounds` so length-preservation proofs on single-pred store guards stay intact!
+# Portable native-ISA edge-ALU sinking (`r10-sink-edge-alu`, x86-64 & AArch64; skipped on Wasm32).
+# local
+def xa_air_opt_r10_post_mod_one(fn):
+    wasm_p = xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "tgt-wasm")
+    f0 = xa_air_opt_r10_thread_hot_ult_fn(fn)
+    f1 = (f0 if al_truthy(wasm_p) else xa_air_opt_r10_sink_edge_alu_fn(f0))
+    f2 = xa_air_opt_r13_scale_guard_fn(xa_air_opt_r11_untag_cmp_fn(f1))
+    return xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2))
+
 def xa_air_opt_r10_post_mod_fns(fns, acc):
-    if (fns is None):
+    if ((acc is None) and (xa_list_len(fns) >= 8)):
+        return xa_be_x64_vec_to_list(pmap_vec(xa_air_opt_r10_post_mod_one, xa_air_list_to_vec(fns)))
+    elif (fns is None):
         return reverse(acc)
     else:
-        fn = head(fns)
-        f1 = xa_air_opt_r10_sink_edge_alu_fn(xa_air_opt_r10_thread_hot_ult_fn(fn))
-        f1b = xa_air_opt_r11_untag_cmp_fn(f1)
-        f2 = xa_air_opt_r13_scale_guard_fn(f1b)
-        f3 = xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2))
-        return xa_air_opt_r10_post_mod_fns(tail(fns), cons(f3, acc))
+        return xa_air_opt_r10_post_mod_fns(tail(fns), cons(xa_air_opt_r10_post_mod_one(head(fns)), acc))
 
 # Post-`r4-unbox-fix-param` cleanup: re-run `untag-affine` + `i32-sar3` + `win-guard` on unboxed functions!
 def xa_air_opt_r6_post_r4uf_fn(fn):

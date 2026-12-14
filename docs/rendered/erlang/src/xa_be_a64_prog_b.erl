@@ -1722,7 +1722,8 @@ xa_be_a64_build_elf_from_cmod_tgt(Cmod0, Prof) ->
     FnLblMap0 = xa_air_build_fn_lbl_map(Cmod0, TopFn),
     Sb = xa_cmod_sandbox_p(Cmod0),
     BcloTbl = xa_air_rt_bclo_table(),
-    case ((VerifyIr =:= nil orelse VerifyIr =:= []) andalso
+    case ((not (Prof =:= o0)) andalso
+        (VerifyIr =:= nil orelse VerifyIr =:= []) andalso
         (Sb =:= nil orelse Sb =:= []) andalso
         (NF0 >= 64) andalso
         al_null(xa_air_wproof_module_proposals_p(Cmod0))) of
@@ -1841,14 +1842,24 @@ xa_be_a64_build_elf_from_cmod_tgt(Cmod0, Prof) ->
             end;
         false ->
             Lr = xa_air_l_lower_mod_cmod_opts(Cmod0, TopFn, ["module", true, nil]),
-            Hmod = case al_truthy(xa_air_err_p(Lr)) of
+            Hmod0 = case al_truthy(xa_air_err_p(Lr)) of
                 true -> error(al_cdr(Lr));
                 false -> al_cdr(Lr)
             end,
+            Hmod = xa_obj_add_fn_attr_mod(Hmod0, "tgt-a64"),
             ModData = xa_air_mod_data(Hmod),
             DataMap = xa_be_a64_build_data_map_loop(ModData, #{}),
-            NoInl = ((not (Prof =:= nil orelse Prof =:= [])) orelse (not al_null(xa_cmod_trace_fn(Cmod0)))),
-            Lmod = xa_air_opt_compile_hmod_opts(nil, Hmod, NoInl),
+            O0P = (Prof =:= o0),
+            ProfReal = case al_truthy(O0P) of
+                true -> nil;
+                false -> Prof
+            end,
+            NoInl = case O0P of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    ((not (ProfReal =:= nil orelse ProfReal =:= [])) orelse (not al_null(xa_cmod_trace_fn(Cmod0))))
+            end,
+            Lmod = xa_air_opt_compile_hmod_opts(O0P, Hmod, NoInl),
             _Verify = case al_truthy(VerifyIr) of
                 true -> xa_air_m4b_verify_user(Lmod);
                 false -> true
@@ -1858,7 +1869,7 @@ xa_be_a64_build_elf_from_cmod_tgt(Cmod0, Prof) ->
             LamDacc = xa_air_emit_lam_clos_loop(Lfuncs0, FnLblMap, TopFn, xa_cmod_xcmfuns(Cmod0), xa_cmod_xcmdata(Cmod0)),
             Cmod0b = xa_be_a64_cmod_set_data(Cmod0, LamDacc),
             Cmod0p = xa_air_preintern_data_loop(ModData, Cmod0b),
-            Lfuncs = case (Prof =:= nil orelse Prof =:= []) of
+            Lfuncs = case (ProfReal =:= nil orelse ProfReal =:= []) of
                 true -> Lfuncs0;
                 false -> xa_air_attach_prof_fids_loop(Lfuncs0, xa_cmod_xcmfuns(Cmod0p), TopFn, nil)
             end,
@@ -1884,10 +1895,10 @@ xa_be_a64_build_elf_from_cmod_tgt(Cmod0, Prof) ->
             BcloRefs0_1 = xa_air_rt_collect_bclo_refs(Lmod, Cmod0c_1),
             Refs = xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(Lmod), nil),
             UsesJitP_1 = case xa_air_rt_any_jit_fn_p(xa_air_mod_funcs(Lmod)) of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                 _ ->
                     case xa_air_m4b_any_full_runtime_ref_p(Refs) of
-                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                         _ ->
                             xa_air_m4b_any_full_runtime_ref_p(BcloRefs0_1)
                     end

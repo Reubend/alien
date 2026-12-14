@@ -35,6 +35,12 @@ def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # List of integer basic-block IDs (e.g., RPO orderings and CFG successor lists).
@@ -1991,18 +1997,14 @@ def xa_air_opt_dp_keep_ptr_inv(ks, ptr_m, out):
         ))
 
 # Retain immutable `"vl:"` (fixed-length vector element count) keys across dominator merges without extending `"vb:"` live ranges across loops.
-def xa_air_opt_dp_keep_vl(ks, add_m, out):
-    if (ks is None):
-        return out
-    else:
-        k = head(ks)
-        return xa_air_opt_dp_keep_vl(tail(ks), add_m, (
-            map_put(out, k, add_m.get(k))
-            if (stringp(k) and
-                (al_len(k) >= 3) and
-                (al_truthy(string_eq_at(k, 0, "vl:")) or al_truthy(string_eq_at(k, 0, "vb:"))))
-            else out
-        ))
+def xa_air_opt_dp_keep_vl(add_m):
+    return al_map_fold((lambda out, k, v: (
+        map_put(out, k, v)
+        if (stringp(k) and
+            (al_len(k) >= 3) and
+            (al_truthy(string_eq_at(k, 0, "vl:")) or al_truthy(string_eq_at(k, 0, "vb:"))))
+        else out
+    )), {}, add_m)
 
 # Propagate non-negative `srng` bounds from `(l.shl base 3)` (`"shl3:<v>" -> base` in `ptr-m`) back to `base`.
 # Sound because `"shl3:"` is recorded only for fit61 `base` (`base * 8` cannot wrap signed i64).

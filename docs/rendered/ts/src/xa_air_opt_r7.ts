@@ -39,6 +39,13 @@ function al_vec_ref(v: any, i: any): any { // negative i counts from the end; ou
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
+function al_map_fold(fn: any, init: any, m: any): any { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
+}
 function al_div(a: any, b: any): any { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
     if (b === 0n) throw new Error("division by zero");
@@ -4965,16 +4972,30 @@ function xaAirR18lpEdgeNn(p: bigint, k: bigint, blks: readonly unknown[], defM: 
   }
 }
 
-/** Intersect two `nn-m` maps soundly: exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds! */
+/**
+ * Intersect two `nn-m` maps soundly via unordered `map-fold` over the smaller map (zero `map-keys` sort):
+ * pointer-eq / exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
+ */
 // local
-function xaAirR18lpInterKeys(ks: unknown, m1: unknown, m2: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return acc;
+function xaAirR18lpInterMaps(m1: unknown, m2: unknown): unknown {
+  const sw = al_bool((al_len(m1) > al_len(m2)));
+  const sm = (al_truthy(sw) ? m2 : m1);
+  const bg = (al_truthy(sw) ? m1 : m2);
+  if ((al_len(sm) === 0n)) {
+    return new Map();
   } else {
-    const k = head(ks);
-    const v1 = (m1.get(k) ?? null);
-    const v2 = (m2.get(k) ?? null);
-    return xaAirR18lpInterKeys(tail(ks), m1, m2, ((v2 === null) ? acc : (al_equal(v1, v2) ? mapPut(acc, k, v1) : ((al_truthy(xaAirS3FixnumP(v1)) && al_truthy(xaAirS3FixnumP(v2))) ? mapPut(acc, k, ((v1 < v2) ? v1 : v2)) : acc))));
+    return al_map_fold(((acc, k, v1) => {
+      const v2 = (bg.get(k) ?? null);
+      if ((v2 === null)) {
+        return acc;
+      } else if ((al_eq(v1, v2) || al_equal(v1, v2))) {
+        return mapPut(acc, k, v1);
+      } else if ((al_truthy(xaAirS3FixnumP(v1)) && al_truthy(xaAirS3FixnumP(v2)))) {
+        return mapPut(acc, k, ((v1 < v2) ? v1 : v2));
+      } else {
+        return acc;
+      }
+    }), new Map(), sm);
   }
 }
 
@@ -4989,7 +5010,7 @@ function xaAirR18lpMergePreds(ps: unknown, b: bigint, blks: readonly unknown[], 
       return null;
     } else {
       const em = xaAirR18lpEdgeNn(p, b, blks, defM, vt, po, l1);
-      return xaAirR18lpMergePreds(tail(ps), b, blks, defM, vt, outM, l1, ((cur === null) ? em : xaAirR18lpInterKeys(mapKeys(cur), cur, em, new Map())));
+      return xaAirR18lpMergePreds(tail(ps), b, blks, defM, vt, outM, l1, ((cur === null) ? em : xaAirR18lpInterMaps(cur, em)));
     }
   }
 }
@@ -5040,14 +5061,14 @@ function xaAirR18lpInstsSafeP(iv: readonly unknown[], i: bigint, n: bigint, lpM:
 }
 
 // local
-function xaAirR18lpRpoSafeP(rpo: unknown, blks: readonly unknown[], nb: bigint, predsM: unknown, idom: unknown, pc: unknown, defM: unknown, lpM: unknown, vt: unknown, l1: unknown, m8: unknown, allowFbipP: unknown, outM: unknown): boolean {
+function xaAirR18lpRpoSafeP(rpo: unknown, blks: readonly unknown[], nb: bigint, predsM: unknown, idom: unknown, pc: unknown, defM: unknown, lpM: unknown, vt: unknown, l1: unknown, m8: unknown, allowFbipP: unknown, pvkM0: unknown, outM: unknown): boolean {
   if ((rpo === null)) {
     return true;
   } else {
     const b = head(rpo);
     const blk = al_vec_ref(blks, b);
     const ps = (predsM.get(b) ?? null);
-    const nn0 = ((b === 0n) ? new Map() : (pairp(ps) ? (() => {
+    const nn0 = ((b === 0n) ? pvkM0 : (pairp(ps) ? (() => {
       const mg = xaAirR18lpMergePreds(ps, b, blks, defM, vt, outM, l1, null);
       if ((!(mg === null))) {
         return mg;
@@ -5055,19 +5076,19 @@ function xaAirR18lpRpoSafeP(rpo: unknown, blks: readonly unknown[], nb: bigint, 
         const id = (vecp(idom) ? al_vec_ref(idom, b) : (idom.get(b) ?? null));
         const io = (((!(id === null)) && (id >= 0n)) ? (outM.get(id) ?? null) : null);
         if ((io === null)) {
-          return new Map();
+          return pvkM0;
         } else {
           return io;
         }
       }
-    })() : new Map()));
+    })() : pvkM0));
     const nn1 = (
       (b > 0n)
         ? xaAirR3lpNnAddPs(
           xaAirBlkParams(blk),
           0n,
           blks,
-          nb,
+          ps,
           al_str(xaAirBlkName(blk)),
           idom,
           pc,
@@ -5082,7 +5103,7 @@ function xaAirR18lpRpoSafeP(rpo: unknown, blks: readonly unknown[], nb: bigint, 
     if ((!(al_truthy(xaAirR18lpInstsSafeP(iv, 0n, al_len(iv), lpM, vt, nn1, l1, m8, allowFbipP))))) {
       return null;
     } else {
-      return xaAirR18lpRpoSafeP(tail(rpo), blks, nb, predsM, idom, pc, defM, lpM, vt, l1, m8, allowFbipP, mapPut(outM, b, nn1));
+      return xaAirR18lpRpoSafeP(tail(rpo), blks, nb, predsM, idom, pc, defM, lpM, vt, l1, m8, allowFbipP, pvkM0, mapPut(outM, b, nn1));
     }
   }
 }
@@ -5100,7 +5121,8 @@ export function xaAirR18lpHdrSafePEx(fn: unknown, blks: readonly unknown[], nb: 
     const pc = xaAirOptLDpPredCounts(blks, 0n, nb, bi, new Map());
     const defM = nth(0n, xaAirR1ScanBlks(blks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
     const m8M = xaAirR6R3lpCollectM8(blks, nb, defM, vt);
-    return xaAirR18lpRpoSafeP(rpo, blks, nb, predsM, idom, pc, defM, lpM, vt, null, m8M, allowFbipP, new Map());
+    const pvkM0 = mapPut(new Map(), "x00pvk", xaAirR3lpPvkOf(vt, null));
+    return xaAirR18lpRpoSafeP(rpo, blks, nb, predsM, idom, pc, defM, lpM, vt, null, m8M, allowFbipP, pvkM0, new Map());
   }
 }
 

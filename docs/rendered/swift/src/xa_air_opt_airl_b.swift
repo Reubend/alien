@@ -4974,6 +4974,7 @@ func xaAirOptLKindGuardFold(_ fn: Any?) -> Any? {
 /// FBIP updates (xa-air-opt-pwf-fn) and back-edge identity trampoline collapse (xa-air-opt-lv-id-tramp-fn, final CFG);
 /// W13-C first drops stale peer facts (xa-air-wproof-peer-drop) and last revalidates (or demotes) `wproof` sites.
 func xaAirOptLFnPre(_ fn0: Any?) -> Any? {
+    let wasmP = xaAirVHasAttrP(xaAirFnAttrs(fn0), "tgt-wasm")
     let f0 = xaAirOptLAlgFoldFn(xaAirOptLIfconvFn(xaAirOptLFminmaxFn(xaAirOptLStrBypassFn(xaAirOptLUnswitchFn(xaAirOptLicmSinkFn(xaAirOptLBswapFn(xaAirOptLFnCore(xaAirWproofPeerDrop(fn0)))))))))
     let f1 = xaAirOptLicmFn(xaAirOptLicmVsumFn(f0))
     let caps1 = xaAirFnCaps(f1)
@@ -4987,11 +4988,8 @@ func xaAirOptLFnPre(_ fn0: Any?) -> Any? {
             return f1
         }
     }())
-    if (xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != nil {
-        return xaAirOptLO2PostPre(xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(xaAirOptLO2Pre(f2))))
-    } else {
-        return xaAirOptLO2PostPre(xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(f2)))))))
-    }
+    let f3 = ((xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != nil ? xaAirOptLO2Pre(f2) : xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(f2)))))
+    return xaAirOptLO2PostPre((wasmP != nil ? f3 : xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(f3))))
 }
 
 func xaAirOptLFn(_ fn0: Any?) -> Any? {

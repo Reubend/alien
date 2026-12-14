@@ -1472,7 +1472,8 @@ def xa_be_a64_build_elf_from_cmod_tgt(cmod0, prof):
     fn_lbl_map0 = xa_air_build_fn_lbl_map(cmod0, top_fn)
     sb = xa_cmod_sandbox_p(cmod0)
     bclo_tbl = xa_air_rt_bclo_table()
-    if ((verify_ir is None) and
+    if ((not al_eq(prof, sym("o0"))) and
+        (verify_ir is None) and
         (sb is None) and
         (n_f0 >= 64) and
         (xa_air_wproof_module_proposals_p(cmod0) is None)):
@@ -1565,11 +1566,18 @@ def xa_be_a64_build_elf_from_cmod_tgt(cmod0, prof):
             return xa_be_a64_finish_elf_from_user_opts(u_chunks, top_chunks, cmod0c, uses_jit_p, bclo_refs0, rt_pr, top_fn, fn_lbl_mapp)
     else:
         lr = xa_air_l_lower_mod_cmod_opts(cmod0, top_fn, ["module", True, None])
-        hmod = (raise_err(tail(lr)) if al_truthy(xa_air_err_p(lr)) else tail(lr))
+        hmod0 = (raise_err(tail(lr)) if al_truthy(xa_air_err_p(lr)) else tail(lr))
+        hmod = xa_obj_add_fn_attr_mod(hmod0, "tgt-a64")
         mod_data = xa_air_mod_data(hmod)
         data_map = xa_be_a64_build_data_map_loop(mod_data, {})
-        no_inl = (al_bool((not (prof is None))) or al_bool((not (xa_cmod_trace_fn(cmod0) is None))))
-        lmod = xa_air_opt_compile_hmod_opts(None, hmod, no_inl)
+        o0_p = al_eq(prof, sym("o0"))
+        prof_real = (None if al_truthy(o0_p) else prof)
+        no_inl = (
+            o0_p
+            if al_truthy(o0_p)
+            else (al_bool((not (prof_real is None))) or al_bool((not (xa_cmod_trace_fn(cmod0) is None))))
+        )
+        lmod = xa_air_opt_compile_hmod_opts(o0_p, hmod, no_inl)
         _verify = (xa_air_m4b_verify_user(lmod) if al_truthy(verify_ir) else True)
         lfuncs0 = xa_air_mod_funcs(lmod)
         fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs0, fn_lbl_map0, 0)
@@ -1584,7 +1592,7 @@ def xa_be_a64_build_elf_from_cmod_tgt(cmod0, prof):
         cmod0p = xa_air_preintern_data_loop(mod_data, cmod0b)
         lfuncs = (
             lfuncs0
-            if (prof is None)
+            if (prof_real is None)
             else xa_air_attach_prof_fids_loop(lfuncs0, xa_cmod_xcmfuns(cmod0p), top_fn, None)
         )
         f_sp = xa_air_split_top_fn(lfuncs, top_fn, xa_cmod_xcmfuns(cmod0p), None, None)

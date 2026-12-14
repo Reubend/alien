@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 252 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 254 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -723,6 +723,34 @@ pub fn xa_air_opt_no_sb2_mod(lmod: Val) -> Val {
         xa_air_opt_no_sb2_fns(xa_air_mod_funcs(lmod), None),
         xa_air_mod_attrs(lmod)
     )
+}
+
+/// O(nb) incoming-edge argument collector (`blk-name -> (arg-list ...)`), replacing O(nb^2) all-block scans in `m8` & `r11ss`.
+// local
+fn xa_air_r5_inc_ops(ops: Val, m: Val) -> Val {
+    if ops.is_none() {
+        m
+    } else {
+        let o = head(ops);
+        let tg = xa_air_v_op_tag(o);
+        if al_eq(tg, sym("blk-ref")) {
+            let tnm = xa_air_v_op_arg1(o).to_string();
+            xa_air_r5_inc_ops(tail(ops), map_put(m, tnm, cons(xa_air_v_op_arg2(o), m.get(tnm))))
+        } else if al_eq(tg, sym("sw-arm")) {
+            xa_air_r5_inc_ops(cons(nth(2, o), tail(ops)), m)
+        } else {
+            xa_air_r5_inc_ops(tail(ops), m)
+        }
+    }
+}
+
+pub fn xa_air_r5_collect_inc_args(blks: Vec<Val>, b: i64, nb: i64, m: Val) -> Val {
+    if (b >= nb) {
+        m
+    } else {
+        let tm = xa_air_blk_term(al_vec_ref(blks, b));
+        xa_air_r5_collect_inc_args(blks, al_wrap((b + 1)), nb, (if tm.is_none() { m } else { xa_air_r5_inc_ops(xa_air_term_args(tm), m) }))
+    }
 }
 
 /// True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).

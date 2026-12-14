@@ -1619,8 +1619,8 @@ function xaAirOptLDpFnNogcP(blocks: readonly unknown[], b: bigint, nb: bigint): 
 function xaAirOptLDpPureSt(st: unknown, nogcNotcP: unknown): unknown {
   const pm = al_at(st, 4n);
   const am = al_at(st, 5n);
-  const pm1 = (al_truthy(nogcNotcP) ? pm : ((al_len(pm) === 0n) ? pm : xaAirOptDpKeepPtrInv2(mapKeys(pm), pm, new Map())));
-  const am1 = (al_truthy(nogcNotcP) ? am : ((al_len(am) === 0n) ? am : xaAirOptDpKeepVl(mapKeys(am), am, new Map())));
+  const pm1 = (al_truthy(nogcNotcP) ? pm : ((al_len(pm) === 0n) ? pm : xaAirOptDpKeepPtrInv2(pm)));
+  const am1 = (al_truthy(nogcNotcP) ? am : ((al_len(am) === 0n) ? am : xaAirOptDpKeepVl(am)));
   return [al_at(st, 0n), al_at(st, 1n), al_at(st, 2n), al_at(st, 3n), pm1, am1, al_at(st, 6n), al_at(st, 7n)];
 }
 
@@ -2198,11 +2198,7 @@ export function xaAirOptLDpInsts(insts: readonly unknown[], i: bigint, n: bigint
     const hasAdd = al_bool((al_len(addM) > 0n));
     const keepPtr = ((al_truthy(hasPtr) || al_truthy(hasAdd)) ? xaAirOptLDpNoncallNogcP(op, attrs) : true);
     const keepAdd = (al_truthy(keepPtr) ? keepPtr : (al_truthy(noTcP) ? xaAirOptLDpNogcCallP(op, attrs) : null));
-    const ptrM0a = (
-      ((!al_truthy(hasPtr)) || al_truthy(keepPtr))
-        ? ptrM
-        : xaAirOptDpKeepPtrInv2(mapKeys(ptrM), ptrM, new Map())
-    );
+    const ptrM0a = (((!al_truthy(hasPtr)) || al_truthy(keepPtr)) ? ptrM : xaAirOptDpKeepPtrInv2(ptrM));
     const refSrc = ((al_truthy(one) &&
       al_equal(op, "h.refine") &&
       pairp(args) &&
@@ -2234,11 +2230,7 @@ export function xaAirOptLDpInsts(insts: readonly unknown[], i: bigint, n: bigint
           }
         })()
     );
-    const addM0 = (
-      ((!al_truthy(hasAdd)) || al_truthy(keepAdd))
-        ? addM
-        : xaAirOptDpKeepVl(mapKeys(addM), addM, new Map())
-    );
+    const addM0 = (((!al_truthy(hasAdd)) || al_truthy(keepAdd)) ? addM : xaAirOptDpKeepVl(addM));
     const srng1 = (
       (al_truthy(one) && al_equal(dty, "i64"))
         ? xaAirOptLDpSrngInst(d0, op, args, valtbl, srng)

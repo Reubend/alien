@@ -3084,12 +3084,14 @@ pub fn xac_parse_args_loop(args: XacStrList, opts: XacOpts) -> XacResult<Val> {
             xac_parse_args_loop(rest, map_put(map_put(opts, "shake", true), "no-shake", None))
         } else if (a == "--no-shake") {
             xac_parse_args_loop(rest, map_put(map_put(opts, "shake", None), "no-shake", true))
+        } else if ((a == "-O0") || (a == "--O0")) {
+            xac_parse_args_loop(rest, map_put(map_put(map_put(map_put(opts, "o0", true), "o2", None), "opt-size", None), "o1-set", None))
         } else if ((a == "-O1") || (a == "--O1")) {
-            xac_parse_args_loop(rest, map_put(map_put(map_put(opts, "o2", None), "opt-size", None), "o1-set", true))
+            xac_parse_args_loop(rest, map_put(map_put(map_put(map_put(opts, "o0", None), "o2", None), "opt-size", None), "o1-set", true))
         } else if ((a == "-O2") || (a == "--O2")) {
-            xac_parse_args_loop(rest, map_put(map_put(opts, "o2", true), "opt-size", None))
+            xac_parse_args_loop(rest, map_put(map_put(map_put(opts, "o0", None), "o2", true), "opt-size", None))
         } else if ((a == "-Os") || (a == "--Os")) {
-            xac_parse_args_loop(rest, map_put(map_put(opts, "o2", true), "opt-size", true))
+            xac_parse_args_loop(rest, map_put(map_put(map_put(opts, "o0", None), "o2", true), "opt-size", true))
         } else if (a == "--profile-json") {
             xac_parse_args_loop(rest, map_put(map_put(opts, "profile", true), "profile-json", true))
         } else if (a == "--") {

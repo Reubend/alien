@@ -5919,33 +5919,36 @@ xa_air_r18lp_edge_nn(P, K, Blks, DefM, Vt, NnM, L1) ->
             end
     end.
 
-%% Intersect two `nn-m` maps soundly: exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
+%% Intersect two `nn-m` maps soundly via unordered `map-fold` over the smaller map (zero `map-keys` sort):
+%% pointer-eq / exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
 % local
-xa_air_r18lp_inter_keys(Ks, M1, M2, Acc) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Acc;
+xa_air_r18lp_inter_maps(M1, M2) ->
+    Sw = (al_len(M1) > al_len(M2)),
+    Sm = case al_truthy(Sw) of
+        true -> M2;
+        false -> M1
+    end,
+    Bg = case al_truthy(Sw) of
+        true -> M1;
+        false -> M2
+    end,
+    case (al_len(Sm) =:= 0) of
+        true -> #{};
         false ->
-            K = al_car(Ks),
-            V1 = maps:get(K, M1, nil),
-            V2 = maps:get(K, M2, nil),
-            xa_air_r18lp_inter_keys(
-                al_cdr(Ks),
-                M1,
-                M2,
-                case (V2 =:= nil orelse V2 =:= []) of
-                    true -> Acc;
-                    false -> case (V1 =:= V2) of
-                        true -> al_put(Acc, K, V1);
-                        false -> case (al_truthy(xa_air_s3_fixnum_p(V1)) andalso al_truthy(xa_air_s3_fixnum_p(V2))) of
-                            true -> al_put(Acc, K, case (V1 < V2) of
-                    true -> V1;
-                    false -> V2
-                end);
-                            false -> Acc
-                        end
-                    end
-                end
-            )
+            al_map_fold(fun(Acc, K, V1) -> V2 = maps:get(K, Bg, nil),
+    case (V2 =:= nil orelse V2 =:= []) of
+        true -> Acc;
+        false -> case ((V1 =:= V2) orelse (V1 =:= V2)) of
+            true -> al_put(Acc, K, V1);
+            false -> case (al_truthy(xa_air_s3_fixnum_p(V1)) andalso al_truthy(xa_air_s3_fixnum_p(V2))) of
+                true -> al_put(Acc, K, case (V1 < V2) of
+    true -> V1;
+    false -> V2
+end);
+                false -> Acc
+            end
+        end
+    end end, #{}, Sm)
     end.
 
 % local
@@ -5970,7 +5973,7 @@ xa_air_r18lp_merge_preds(Ps, B, Blks, DefM, Vt, OutM, L1, Cur) ->
                         L1,
                         case (Cur =:= nil orelse Cur =:= []) of
                             true -> Em;
-                            false -> xa_air_r18lp_inter_keys(maps:keys(Cur), Cur, Em, #{})
+                            false -> xa_air_r18lp_inter_maps(Cur, Em)
                         end
                     )
             end
@@ -6026,8 +6029,8 @@ xa_air_r18lp_insts_safe_p(Iv, I, N, LpM, Vt, NnM, L1, M8, AllowFbipP) ->
     end.
 
 % local
-% -spec xa_air_r18lp_rpo_safe_p(any(), list(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) -> boolean().
-xa_air_r18lp_rpo_safe_p(Rpo, Blks, Nb, PredsM, Idom, Pc, DefM, LpM, Vt, L1, M8, AllowFbipP, OutM) ->
+% -spec xa_air_r18lp_rpo_safe_p(any(), list(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) -> boolean().
+xa_air_r18lp_rpo_safe_p(Rpo, Blks, Nb, PredsM, Idom, Pc, DefM, LpM, Vt, L1, M8, AllowFbipP, PvkM0, OutM) ->
     case (Rpo =:= nil orelse Rpo =:= []) of
         true -> true;
         false ->
@@ -6035,7 +6038,7 @@ xa_air_r18lp_rpo_safe_p(Rpo, Blks, Nb, PredsM, Idom, Pc, DefM, LpM, Vt, L1, M8, 
             Blk = al_at(Blks, B),
             Ps = maps:get(B, PredsM, nil),
             Nn0 = case (B =:= 0) of
-                true -> #{};
+                true -> PvkM0;
                 false -> case (is_list(Ps) andalso Ps =/= []) of
                     true -> Mg = xa_air_r18lp_merge_preds(Ps, B, Blks, DefM, Vt, OutM, L1, nil),
                     case (not (Mg =:= nil orelse Mg =:= [])) of
@@ -6050,11 +6053,11 @@ xa_air_r18lp_rpo_safe_p(Rpo, Blks, Nb, PredsM, Idom, Pc, DefM, LpM, Vt, L1, M8, 
                                 false -> nil
                             end,
                             case (Io =:= nil orelse Io =:= []) of
-                                true -> #{};
+                                true -> PvkM0;
                                 false -> Io
                             end
                     end;
-                    false -> #{}
+                    false -> PvkM0
                 end
             end,
             Nn1 = case (B > 0) of
@@ -6063,7 +6066,7 @@ xa_air_r18lp_rpo_safe_p(Rpo, Blks, Nb, PredsM, Idom, Pc, DefM, LpM, Vt, L1, M8, 
                         xa_air_blk_params(Blk),
                         0,
                         Blks,
-                        Nb,
+                        Ps,
                         al_str(xa_air_blk_name(Blk)),
                         Idom,
                         Pc,
@@ -6091,6 +6094,7 @@ xa_air_r18lp_rpo_safe_p(Rpo, Blks, Nb, PredsM, Idom, Pc, DefM, LpM, Vt, L1, M8, 
                         L1,
                         M8,
                         AllowFbipP,
+                        PvkM0,
                         al_put(OutM, B, Nn1)
                     )
             end
@@ -6110,7 +6114,23 @@ xa_air_r18lp_hdr_safe_p_ex(Fn, Blks, Nb, LpM, AllowFbipP) ->
             Pc = xa_air_opt_l_dp_pred_counts(Blks, 0, Nb, Bi, #{}),
             DefM = al_nth(0, xa_air_r1_scan_blks(Blks, 0, Nb, #{}, #{}, #{}, #{})),
             M8M = xa_air_r6_r3lp_collect_m8(Blks, Nb, DefM, Vt),
-            xa_air_r18lp_rpo_safe_p(Rpo, Blks, Nb, PredsM, Idom, Pc, DefM, LpM, Vt, nil, M8M, AllowFbipP, #{})
+            PvkM0 = al_put(#{}, "x00pvk", xa_air_r3lp_pvk_of(Vt, nil)),
+            xa_air_r18lp_rpo_safe_p(
+                Rpo,
+                Blks,
+                Nb,
+                PredsM,
+                Idom,
+                Pc,
+                DefM,
+                LpM,
+                Vt,
+                nil,
+                M8M,
+                AllowFbipP,
+                PvkM0,
+                #{}
+            )
     end.
 
 % -spec xa_air_r18lp_hdr_safe_p(any(), list(), integer(), any()) -> boolean().
@@ -7821,6 +7841,10 @@ al_at(L, I) when is_list(L) ->
     Len = length(L),
     K = case I < 0 of true -> Len + I; false -> I end,
     lists:nth(K + 1, L).
+
+al_map_fold(Fn, Init, M) when is_function(Fn, 3), is_map(M) ->
+    maps:fold(fun(K, V, Acc) -> Fn(Acc, K, V) end, Init, M);
+al_map_fold(_, _, _) -> erlang:error(badarg).
 
 al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
 al_put({al_vec, L}, I, V) ->

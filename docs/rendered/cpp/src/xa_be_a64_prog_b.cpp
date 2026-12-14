@@ -2488,7 +2488,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto fn_lbl_map0 = xa_air_build_fn_lbl_map(cmod0, top_fn);
   const auto sb = xa_cmod_sandbox_p(cmod0);
   const auto bclo_tbl = xa_air_rt_bclo_table();
-  if (al_is_null(verify_ir) &&
+  if ((!(al_eq(prof, al_sym("o0")))) &&
+    al_is_null(verify_ir) &&
     al_is_null(sb) &&
     (n_f0 >= int64_t{64}) &&
     al_is_null(xa_air_wproof_module_proposals_p(cmod0))) {
@@ -2615,17 +2616,25 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     }
   } else {
     const auto lr = xa_air_l_lower_mod_cmod_opts(cmod0, top_fn, al_list("module", true, nullptr));
-    const auto hmod = [&]() -> AlVal {
+    const auto hmod0 = [&]() -> AlVal {
       if (al_truthy(xa_air_err_p(lr))) {
         throw std::runtime_error(al_str(al_tail(lr)));
       } else {
         return al_tail(lr);
       }
     }();
+    const auto hmod = xa_obj_add_fn_attr_mod(hmod0, "tgt-a64");
     const auto mod_data = xa_air_mod_data(hmod);
     const auto data_map = xa_be_a64_build_data_map_loop(mod_data, AlMap{});
-    const auto no_inl = ((!al_is_null(prof)) || (!al_is_null(xa_cmod_trace_fn(cmod0))));
-    const auto lmod = xa_air_opt_compile_hmod_opts(nullptr, hmod, no_inl);
+    const auto o0_p = al_eq(prof, al_sym("o0"));
+    const auto prof_real = al_if(al_truthy(o0_p), [&]() { return nullptr; }, [&]() { return prof; });
+    const auto no_inl = al_or(
+      o0_p,
+      [&]() -> AlVal {
+        return ((!al_is_null(prof_real)) || (!al_is_null(xa_cmod_trace_fn(cmod0))));
+      }
+    );
+    const auto lmod = xa_air_opt_compile_hmod_opts(o0_p, hmod, no_inl);
     [[maybe_unused]] const auto _verify = al_if(al_truthy(verify_ir), [&]() { return xa_air_m4b_verify_user(lmod); }, [&]() { return true; });
     const auto lfuncs0 = xa_air_mod_funcs(lmod);
     const auto fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs0, fn_lbl_map0, int64_t{0});
@@ -2638,7 +2647,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     );
     const auto cmod0b = xa_be_a64_cmod_set_data(cmod0, lam_dacc);
     const auto cmod0p = xa_air_preintern_data_loop(mod_data, cmod0b);
-    const auto lfuncs = al_if(al_is_null(prof), [&]() { return lfuncs0; }, [&]() { return xa_air_attach_prof_fids_loop(lfuncs0, xa_cmod_xcmfuns(cmod0p), top_fn, nullptr); });
+    const auto lfuncs = al_if(al_is_null(prof_real), [&]() { return lfuncs0; }, [&]() { return xa_air_attach_prof_fids_loop(lfuncs0, xa_cmod_xcmfuns(cmod0p), top_fn, nullptr); });
     const auto f_sp = xa_air_split_top_fn(lfuncs, top_fn, xa_cmod_xcmfuns(cmod0p), nullptr, nullptr);
     const auto u_nhr = xa_be_a64_user_nhr_fns(al_head(f_sp), cmod0p);
     const auto u_res = xa_be_a64_compile_mod_packed_par_nhr(

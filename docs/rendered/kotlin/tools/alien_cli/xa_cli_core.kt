@@ -3263,14 +3263,23 @@ fun xacParseArgsLoop(args: XacStrList, opts: XacOpts): XacResult<Any?> {
             a == "--no-shake" -> {
                 return xacParseArgsLoop(rest, ((opts + ("shake" to null)) + ("no-shake" to true)))
             }
+            (a == "-O0" || a == "--O0") -> {
+                return xacParseArgsLoop(
+                    rest,
+                    ((((opts + ("o0" to true)) + ("o2" to null)) + ("opt-size" to null)) + ("o1-set" to null))
+                )
+            }
             (a == "-O1" || a == "--O1") -> {
-                return xacParseArgsLoop(rest, (((opts + ("o2" to null)) + ("opt-size" to null)) + ("o1-set" to true)))
+                return xacParseArgsLoop(
+                    rest,
+                    ((((opts + ("o0" to null)) + ("o2" to null)) + ("opt-size" to null)) + ("o1-set" to true))
+                )
             }
             (a == "-O2" || a == "--O2") -> {
-                return xacParseArgsLoop(rest, ((opts + ("o2" to true)) + ("opt-size" to null)))
+                return xacParseArgsLoop(rest, (((opts + ("o0" to null)) + ("o2" to true)) + ("opt-size" to null)))
             }
             (a == "-Os" || a == "--Os") -> {
-                return xacParseArgsLoop(rest, ((opts + ("o2" to true)) + ("opt-size" to true)))
+                return xacParseArgsLoop(rest, (((opts + ("o0" to null)) + ("o2" to true)) + ("opt-size" to true)))
             }
             a == "--profile-json" -> {
                 return xacParseArgsLoop(rest, ((opts + ("profile" to true)) + ("profile-json" to true)))

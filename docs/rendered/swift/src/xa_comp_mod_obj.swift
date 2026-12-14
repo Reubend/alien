@@ -1852,15 +1852,16 @@ func xaObjFinishX64(_ cmod0: Any?, _ lmod: Any?, _ topFn: Any?, _ fnLblMap: Any?
     if (libP != nil && (xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")) != nil) {
         return xaObjEmitX64Freestanding(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, tgtDesc, fnLblMap, uIrs)
     } else {
+        let skipLeaf = xaAirVHasAttrP(xaAirModAttrs(lmod), "opt-o0")
         let expIr = xaBeX64EmitExportCTrampsTdData(
             exps,
             libPfx,
             tgtDesc,
             fnLblMap,
             libP,
-            xaAirModFuncs(lmod1),
-            uIrs,
-            xaAirModData(lmod1)
+            (skipLeaf != nil ? nil : xaAirModFuncs(lmod1)),
+            (skipLeaf != nil ? nil : uIrs),
+            (skipLeaf != nil ? nil : xaAirModData(lmod1))
         )
         let cbIr = xaBeX64EmitCallbackTramps(xaObjNormCbsForX64Loop(cbs, nil), tgtDesc, fnLblMap)
         let saP = xaObjSaAnchorP(libP, exps, cbs)
@@ -2280,7 +2281,8 @@ func xaObjA64BuildIr(_ cmod0: Any?, _ lmod: Any?, _ topFn: Any?, _ fnLblMap: Any
     if (libP != nil && (xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")) != nil) {
         return xaObjBuildA64FreestandingIr(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, fnLblMap, uIrs)
     } else {
-        let expIdx0 = ((libP != nil && pairp(exps)) ? xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, [:]) : nil)
+        let skipLeaf = xaAirVHasAttrP(xaAirModAttrs(lmod), "opt-o0")
+        let expIdx0 = ((libP != nil && pairp(exps) && !(skipLeaf != nil)) ? xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, [:]) : nil)
         let expMd = ((expIdx0 != nil && pairp(xaAirModData(lmod1))) ? xaBeLeafModDataPack(xaAirModData(lmod1)) : nil)
         let expIdx = ((expIdx0 != nil && expMd != nil) ? expIdx0.merging(["xa-leaf-mod-data": expMd]) { _, new in new } : expIdx0)
         let expIr = xaObjA64EmitTrampsIndexed(
@@ -2782,9 +2784,19 @@ private func xaObjLowerCmodPar(_ cmod: Any?, _ topFn: Any?) -> Any? {
 func xaObjPrepLmodFpc(_ forms: Any?, _ td: Any?, _ libP: Any?, _ pfx: Any?, _ minos: Any?, _ sdk: Any?, _ capsStr: Any?, _ shk: Any?, _ o2: Any?, _ contracts: Any?, _ tcMode: Any?, _ allowStash: Any?, _ fpContract: Any?) -> Any? {
     let fsP = (pairp(o2) && o2.0 == "fs")
     let o2Real = (fsP != nil ? o2.1 : o2)
+    let o0P = o2Real == "o0"
     let mtOpts = xaMtOptsMkCli(td, true, libP, pfx, minos, sdk, xaBeA64CliLseP())
     let cmod0a = xaXaoCmodFpContractMode(
-        xaAirPrepCmodMtStash(forms, capsStr, shk, o2Real, contracts, tcMode, mtOpts, allowStash),
+        xaAirPrepCmodMtStash(
+            forms,
+            capsStr,
+            shk,
+            (o0P != nil ? nil : o2Real),
+            contracts,
+            tcMode,
+            mtOpts,
+            allowStash
+        ),
         fpContract
     )
     let wdbg = ((xaTgtWasmP(td) != nil && (nth(8, td)) != nil) ? (nth(8, td))["dbg"] : nil)
@@ -2808,22 +2820,43 @@ func xaObjPrepLmodFpc(_ forms: Any?, _ td: Any?, _ libP: Any?, _ pfx: Any?, _ mi
     let hmod0 = (xaAirErrP(lr) != nil ? fatalError(lr.1) : lr.1)
     let hmod1 = (xaObjWasmNoSimdP(td) != nil ? xaObjNoLoopVecMod(hmod0) : hmod0)
     let hmod2 = (xaObjWasmCompactP(td) != nil ? xaObjAddFnAttrMod(hmod1, "wasm-compact") : hmod1)
-    let hmod3 = (o2Real == "size" ? xaObjAddFnAttrMod(hmod2, "opt-size") : hmod2)
-    let hmod = ({
-        if fsP != nil {
+    let hmod2b = ({
+        if xaTgtWasmP(td) != nil {
+            return xaObjAddFnAttrMod(hmod2, "tgt-wasm")
+        } else if xaTgtA64P(td) != nil {
+            return xaObjAddFnAttrMod(hmod2, "tgt-a64")
+        } else {
+            return hmod2
+        }
+    }())
+    let hmod3 = (o2Real == "size" ? xaObjAddFnAttrMod(hmod2b, "opt-size") : hmod2b)
+    let hmod4 = ({
+        if o0P != nil {
             return xaAirMkMod(
                 xaAirModName(hmod3),
                 xaAirModData(hmod3),
                 xaAirModFuncs(hmod3),
-                ("freestanding", xaAirModAttrs(hmod3))
+                ("opt-o0", xaAirModAttrs(hmod3))
             )
         } else {
             return hmod3
         }
     }())
+    let hmod = ({
+        if fsP != nil {
+            return xaAirMkMod(
+                xaAirModName(hmod4),
+                xaAirModData(hmod4),
+                xaAirModFuncs(hmod4),
+                ("freestanding", xaAirModAttrs(hmod4))
+            )
+        } else {
+            return hmod4
+        }
+    }())
     let modData = xaAirModData(hmod)
     let dataMap = xaAirBuildDataMapLoop(modData, [:])
-    let lmod0 = xaAirOptCompileHmod(nil, hmod)
+    let lmod0 = xaAirOptCompileHmod(o0P, hmod)
     let lmod = (xaTgtWasmP(td) != nil ? xaObjWasmUnspecPrintMod(lmod0) : lmod0)
     let lfuncs = xaAirModFuncs(lmod)
     let fnLblMap = xaAirRegLiftedLamsLoop(lfuncs, fnLblMap0, 0)
@@ -3351,6 +3384,8 @@ func xaObjCliParse(_ av: Any?, _ opts: Any?) -> Any? {
             return xaObjCliParse(rest.1, opts_2.merging(["minos": rest.0]) { _, new in new })
         } else if a == "--sdk-version" {
             return xaObjCliParse(rest.1, opts_2.merging(["sdk-version": rest.0]) { _, new in new })
+        } else if a == "-O0" {
+            return xaObjCliParse(rest, opts_2.merging(["o2": "o0"]) { _, new in new })
         } else if a == "-O1" {
             return xaObjCliParse(rest, opts_2.merging(["o2": Optional<Any>.none as Any]) { _, new in new })
         } else if a == "-O2" {

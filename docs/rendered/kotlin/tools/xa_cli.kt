@@ -1567,6 +1567,9 @@ fun xaCliMain(): Long {
                             xacDebugInfoModeErr(opts0) != null -> {
                                 xacDebugInfoModeErr(opts0)
                             }
+                            xacO0ModeErr(opts0) != null -> {
+                                xacO0ModeErr(opts0)
+                            }
                             xacDaemonFlagsConflictErr(opts0) != null -> {
                                 xacDaemonFlagsConflictErr(opts0)
                             }

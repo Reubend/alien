@@ -3338,6 +3338,7 @@ function xrtWave1CoreTailJobs(repo, needCd, envS) {
       xrtAlnScript(repo, "tests/compiler/r434_frontend_soundness_hygiene_test.aln", null),
       envS
     ]),
+    xrtMkJob(sym("temp-cmd"), "o0-target-gating", "", [repo, needCd, "o0tgt", xrtAlnScript(repo, "tests/compiler/o0_target_gating_test.aln", null), envS]),
     xrtMkJob(sym("temp-cmd"), "o1-mv-leaf-abi-r4", "", [
       repo,
       needCd,

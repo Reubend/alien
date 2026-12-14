@@ -5546,6 +5546,7 @@ fun xaAirOptLKindGuardFold(fn: Any?): Any? {
 // FBIP updates (xa-air-opt-pwf-fn) and back-edge identity trampoline collapse (xa-air-opt-lv-id-tramp-fn, final CFG);
 // W13-C first drops stale peer facts (xa-air-wproof-peer-drop) and last revalidates (or demotes) `wproof` sites.
 fun xaAirOptLFnPre(fn0: Any?): Any? {
+    val wasmP = xaAirVHasAttrP(xaAirFnAttrs(fn0), "tgt-wasm")
     val f0 = xaAirOptLAlgFoldFn(xaAirOptLIfconvFn(xaAirOptLFminmaxFn(xaAirOptLStrBypassFn(xaAirOptLUnswitchFn(xaAirOptLicmSinkFn(xaAirOptLBswapFn(xaAirOptLFnCore(xaAirWproofPeerDrop(fn0)))))))))
     val f1 = xaAirOptLicmFn(xaAirOptLicmVsumFn(f0))
     val caps1 = xaAirFnCaps(f1)
@@ -5559,11 +5560,8 @@ fun xaAirOptLFnPre(fn0: Any?): Any? {
             f1
         }
     }
-    if ((xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != null) {
-        return xaAirOptLO2PostPre(xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(xaAirOptLO2Pre(f2))))
-    } else {
-        return xaAirOptLO2PostPre(xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(f2)))))))
-    }
+    val f3 = if ((xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != null) xaAirOptLO2Pre(f2) else xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(f2))))
+    return xaAirOptLO2PostPre(if (wasmP != null) f3 else xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(f3)))
 }
 
 fun xaAirOptLFn(fn0: Any?): Any? {

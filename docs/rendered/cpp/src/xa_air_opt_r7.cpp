@@ -453,6 +453,16 @@ template <typename M> inline auto al_map_keys(const M& m) {
     return out;
   } else { (void)m; return std::vector<AlVal>{}; }
 }
+template <typename F, typename A, typename M> inline auto al_map_fold(F&& fn, A acc, const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    for (const auto& kv : m) acc = fn(acc, kv.first, kv.second);
+    return acc;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_map_fold(std::forward<F>(fn), std::move(acc), *mp);
+    throw std::runtime_error("Expected map");
+  } else { (void)fn; (void)acc; (void)m; throw std::runtime_error("Expected map"); }
+}
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
@@ -6922,31 +6932,28 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Intersect two `nn-m` maps soundly: exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
+/// Intersect two `nn-m` maps soundly via unordered `map-fold` over the smaller map (zero `map-keys` sort):
+/// pointer-eq / exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
 // local
-[[nodiscard]] AlVal xa_air_r18lp_inter_keys(auto ks, auto m1, auto m2, auto acc) {
-  if (al_is_null(ks)) {
-    return acc;
+[[nodiscard]] AlVal xa_air_r18lp_inter_maps(auto m1, auto m2) {
+  const auto sw = (al_len(m1) > al_len(m2));
+  const auto sm = al_if(al_truthy(sw), [&]() { return m2; }, [&]() { return m1; });
+  const auto bg = al_if(al_truthy(sw), [&]() { return m1; }, [&]() { return m2; });
+  if (al_len(sm) == int64_t{0}) {
+    return AlMap{};
   } else {
-    const auto k = al_head(ks);
-    const auto v1 = al_get(m1, k);
-    const auto v2 = al_get(m2, k);
-    return xa_air_r18lp_inter_keys(
-      al_tail(ks),
-      m1,
-      m2,
-      [&]() -> AlVal {
-        if (al_is_null(v2)) {
-          return acc;
-        } else if (al_equal(v1, v2)) {
-          return al_put(acc, k, v1);
-        } else if (al_truthy(xa_air_s3_fixnum_p(v1)) && al_truthy(xa_air_s3_fixnum_p(v2))) {
-          return al_put(acc, k, al_if((v1 < v2), [&]() { return v1; }, [&]() { return v2; }));
-        } else {
-          return acc;
-        }
-      }()
-    );
+    return al_map_fold([=](auto acc, auto k, auto v1) -> AlVal {
+      const auto v2 = al_get(bg, k);
+      if (al_is_null(v2)) {
+        return acc;
+      } else if (al_eq(v1, v2) || al_equal(v1, v2)) {
+        return al_put(acc, k, v1);
+      } else if (al_truthy(xa_air_s3_fixnum_p(v1)) && al_truthy(xa_air_s3_fixnum_p(v2))) {
+        return al_put(acc, k, al_if((v1 < v2), [&]() { return v1; }, [&]() { return v2; }));
+      } else {
+        return acc;
+      }
+    }, AlMap{}, sm);
   }
 }
 
@@ -6969,7 +6976,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         vt,
         out_m,
         l1,
-        al_if(al_is_null(cur), [&]() { return em; }, [&]() { return xa_air_r18lp_inter_keys(al_map_keys(cur), cur, em, AlMap{}); })
+        al_if(al_is_null(cur), [&]() { return em; }, [&]() { return xa_air_r18lp_inter_maps(cur, em); })
       );
     }
   }
@@ -7062,7 +7069,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 // local
-[[nodiscard]] bool xa_air_r18lp_rpo_safe_p(auto rpo, std::vector<AlVal> blks, int64_t nb, auto preds_m, auto idom, auto pc, auto def_m, auto lp_m, auto vt, auto l1, auto m8, auto allow_fbip_p, auto out_m) {
+[[nodiscard]] bool xa_air_r18lp_rpo_safe_p(auto rpo, std::vector<AlVal> blks, int64_t nb, auto preds_m, auto idom, auto pc, auto def_m, auto lp_m, auto vt, auto l1, auto m8, auto allow_fbip_p, auto pvk_m0, auto out_m) {
   if (al_is_null(rpo)) {
     return true;
   } else {
@@ -7071,7 +7078,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto ps = al_get(preds_m, b);
     const auto nn0 = [&]() -> AlVal {
       if (b == int64_t{0}) {
-        return AlMap{};
+        return pvk_m0;
       } else if (al_is_pair(ps)) {
         const auto mg = xa_air_r18lp_merge_preds(ps, b, blks, def_m, vt, out_m, l1, nullptr);
         if (!al_is_null(mg)) {
@@ -7080,13 +7087,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto id = al_if(al_is_vec(idom), [&]() { return al_vec_ref(idom, b); }, [&]() { return al_get(idom, b); });
           const auto io = al_if(((!al_is_null(id)) && (id >= int64_t{0})), [&]() { return al_get(out_m, id); }, [&]() { return nullptr; });
           if (al_is_null(io)) {
-            return AlMap{};
+            return pvk_m0;
           } else {
             return io;
           }
         }
       } else {
-        return AlMap{};
+        return pvk_m0;
       }
     }();
     const auto nn1 = [&]() -> AlVal {
@@ -7095,7 +7102,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           xa_air_blk_params(blk),
           int64_t{0},
           blks,
-          nb,
+          ps,
           al_str(xa_air_blk_name(blk)),
           idom,
           pc,
@@ -7135,6 +7142,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         l1,
         m8,
         allow_fbip_p,
+        pvk_m0,
         al_put(out_m, b, nn1)
       );
     }
@@ -7154,6 +7162,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto pc = xa_air_opt_l_dp_pred_counts(blks, int64_t{0}, nb, bi, AlMap{});
     const auto def_m = al_nth(int64_t{0}, xa_air_r1_scan_blks(blks, int64_t{0}, nb, AlMap{}, AlMap{}, AlMap{}, AlMap{}));
     const auto m8_m = xa_air_r6_r3lp_collect_m8(blks, nb, def_m, vt);
+    const auto pvk_m0 = al_put(AlMap{}, "x00pvk", xa_air_r3lp_pvk_of(vt, nullptr));
     return xa_air_r18lp_rpo_safe_p(
       rpo,
       blks,
@@ -7167,6 +7176,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       nullptr,
       m8_m,
       allow_fbip_p,
+      pvk_m0,
       AlMap{}
     );
   }

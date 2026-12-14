@@ -1446,7 +1446,11 @@ func xaBeA64BuildElfFromCmodTgt(_ cmod0: Any?, _ prof: Any?) -> Any? {
     let fnLblMap0 = xaAirBuildFnLblMap(cmod0, topFn)
     let sb = xaCmodSandboxP(cmod0)
     let bcloTbl = xaAirRtBcloTable()
-    if (verifyIr == nil && sb == nil && nF0 >= 64 && xaAirWproofModuleProposalsP(cmod0) == nil) {
+    if (!(prof == "o0") &&
+        verifyIr == nil &&
+        sb == nil &&
+        nF0 >= 64 &&
+        xaAirWproofModuleProposalsP(cmod0) == nil) {
         let sr = xaAirLScanCmod(cmod0, topFn, nil)
         if xaAirErrP(sr) != nil {
             fatalError(sr.1)
@@ -1554,18 +1558,21 @@ func xaBeA64BuildElfFromCmodTgt(_ cmod0: Any?, _ prof: Any?) -> Any? {
         }
     } else {
         let lr = xaAirLLowerModCmodOpts(cmod0, topFn, ["module", true, nil])
-        let hmod = (xaAirErrP(lr) != nil ? fatalError(lr.1) : lr.1)
+        let hmod0 = (xaAirErrP(lr) != nil ? fatalError(lr.1) : lr.1)
+        let hmod = xaObjAddFnAttrMod(hmod0, "tgt-a64")
         let modData = xaAirModData(hmod)
         let dataMap = xaBeA64BuildDataMapLoop(modData, [:])
-        let noInl = (prof != nil || xaCmodTraceFn(cmod0) != nil)
-        let lmod = xaAirOptCompileHmodOpts(nil, hmod, noInl)
+        let o0P = prof == "o0"
+        let profReal = (o0P != nil ? nil : prof)
+        let noInl = (o0P != nil || profReal != nil || xaCmodTraceFn(cmod0) != nil)
+        let lmod = xaAirOptCompileHmodOpts(o0P, hmod, noInl)
         let _verify = (verifyIr != nil ? xaAirM4bVerifyUser(lmod) : true)
         let lfuncs0 = xaAirModFuncs(lmod)
         let fnLblMap = xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0)
         let lamDacc = xaAirEmitLamClosLoop(lfuncs0, fnLblMap, topFn, xaCmodXcmfuns(cmod0), xaCmodXcmdata(cmod0))
         let cmod0b = xaBeA64CmodSetData(cmod0, lamDacc)
         let cmod0p = xaAirPreinternDataLoop(modData, cmod0b)
-        let lfuncs = (prof == nil ? lfuncs0 : xaAirAttachProfFidsLoop(lfuncs0, xaCmodXcmfuns(cmod0p), topFn, nil))
+        let lfuncs = (profReal == nil ? lfuncs0 : xaAirAttachProfFidsLoop(lfuncs0, xaCmodXcmfuns(cmod0p), topFn, nil))
         let fSp = xaAirSplitTopFn(lfuncs, topFn, xaCmodXcmfuns(cmod0p), nil, nil)
         let uNhr = xaBeA64UserNhrFns(fSp.0, cmod0p)
         let uRes = xaBeA64CompileModPackedParNhr(fSp.0, fnLblMap, dataMap, cmod0p, nil, verifyIr, uNhr)

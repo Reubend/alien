@@ -1639,7 +1639,7 @@ function xaCliMain() {
           } else {
             return cons("verify-native", ce);
           }
-        })() : ((!(xacStrictTypesConflictErr(opts0) === null)) ? xacStrictTypesConflictErr(opts0) : ((!(xacAcrConflictErr(opts0) === null)) ? xacAcrConflictErr(opts0) : ((!(xacDebugInfoModeErr(opts0) === null)) ? xacDebugInfoModeErr(opts0) : ((!(xacDaemonFlagsConflictErr(opts0) === null)) ? xacDaemonFlagsConflictErr(opts0) : ((!(xacNoTypecheckConflictErr(opts0) === null)) ? xacNoTypecheckConflictErr(opts0) : ((!(xacFmtOnlyOptErr(opts0) === null)) ? cons("cli", xacFmtOnlyOptErr(opts0)) : (al_truthy((opts0.get("fmt") ?? null)) ? (() => {
+        })() : ((!(xacStrictTypesConflictErr(opts0) === null)) ? xacStrictTypesConflictErr(opts0) : ((!(xacAcrConflictErr(opts0) === null)) ? xacAcrConflictErr(opts0) : ((!(xacDebugInfoModeErr(opts0) === null)) ? xacDebugInfoModeErr(opts0) : ((!(xacO0ModeErr(opts0) === null)) ? xacO0ModeErr(opts0) : ((!(xacDaemonFlagsConflictErr(opts0) === null)) ? xacDaemonFlagsConflictErr(opts0) : ((!(xacNoTypecheckConflictErr(opts0) === null)) ? xacNoTypecheckConflictErr(opts0) : ((!(xacFmtOnlyOptErr(opts0) === null)) ? cons("cli", xacFmtOnlyOptErr(opts0)) : (al_truthy((opts0.get("fmt") ?? null)) ? (() => {
           const ce = xacFmtConflictErr(opts0);
           if ((ce === null)) {
             return null;
@@ -1660,7 +1660,7 @@ function xaCliMain() {
           } else {
             return cons((al_truthy((opts0.get("emit-air-l") ?? null)) ? "emit-air-l" : "emit-air"), ce);
           }
-        })() : ((!(xacMtConflictErr(opts0) === null)) ? xacMtConflictErr(opts0) : null)))))))))))))))))))));
+        })() : ((!(xacMtConflictErr(opts0) === null)) ? xacMtConflictErr(opts0) : null))))))))))))))))))))));
         if ((!(preErr === null))) {
           return xacErrOpts(opts0, head(preErr), tail(preErr), 1n, t0);
         } else {

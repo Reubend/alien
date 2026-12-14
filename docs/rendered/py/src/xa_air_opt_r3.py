@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 300 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 302 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1441,10 +1441,24 @@ def xa_air_opt_r2_post_fn(fn):
             return xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(f6))
 
 # Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+# local
+def xa_air_r2_par_map_one(f):
+    return xa_air_opt_r2_post_fn(f)
+
+# local
+def xa_air_r2_par_map(fns):
+    if (xa_list_len(fns) < 8):
+        return xa_air_opt_r2_post_mod_loop(fns, None)
+    else:
+        return xa_be_x64_vec_to_list(pmap_vec(xa_air_r2_par_map_one, xa_air_list_to_vec(fns)))
+
 def xa_air_opt_r2_post_mod_data(fns, mod_data):
-    f1 = xa_air_opt_r3_inl_pwf_fns(fns)
-    f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data)
-    return xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(f2, None), mod_data)
+    if (not al_truthy(xa_air_any_o2_non_size_p(fns))):
+        return fns
+    else:
+        f1 = xa_air_opt_r3_inl_pwf_fns(fns)
+        f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data)
+        return xa_air_opt_r4_post_mod_data(xa_air_r2_par_map(f2), mod_data)
 
 # Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 def xa_air_opt_r2_post_mod(fns):
@@ -2458,7 +2472,7 @@ def xa_air_r3lp_br_ult_pair(c_op, def_m, vt):
 
 # `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 # local
-def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, idom, pc, def_m, lp_m, vt, l1, m8):
+def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, preds_m, kids, idom, pc, def_m, lp_m, vt, l1, m8):
     if (wl is None):
         return True
     else:
@@ -2471,7 +2485,7 @@ def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, idom, pc, def_m, lp_
                 xa_air_blk_params(blk),
                 0,
                 blks,
-                nb,
+                preds_m.get(b),
                 str(xa_air_blk_name(blk)),
                 idom,
                 pc,
@@ -2487,7 +2501,7 @@ def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, idom, pc, def_m, lp_
         if (not al_truthy(xa_air_r3lp_insts_len_safe_p(iv, 0, al_len(iv), lp_m, vt, nn1, l1, m8))):
             return None
         else:
-            return xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, l1, tail(wl)), blks, nb, kids, idom, pc, def_m, lp_m, vt, l1, m8)
+            return xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, l1, tail(wl)), blks, nb, preds_m, kids, idom, pc, def_m, lp_m, vt, l1, m8)
 
 # local
 def xa_air_r3lp_hdr_push(ks, p: int, blks: list[Any], pc, def_m, vt, nn_m, l1, wl):
@@ -2502,6 +2516,7 @@ def xa_air_r3lp_fn_hdr_safe_p_ex(fn, blks: list[Any], nb: int, lp_m, l1):
     bi = xa_air_fn_blkidx(fn)
     vt = xa_air_fn_valtbl(fn)
     pri = xa_air_opt_blks_pri(blks, bi)
+    preds_m = nth(0, pri)
     rpo = nth(1, pri)
     idom = nth(2, pri)
     if (not al_num_eq(xa_list_len(rpo), nb)):
@@ -2511,7 +2526,8 @@ def xa_air_r3lp_fn_hdr_safe_p_ex(fn, blks: list[Any], nb: int, lp_m, l1):
         kids = xa_air_r3ic_build_kids(1, nb, idom, {})
         def_m = nth(0, xa_air_r1_scan_blks(blks, 0, nb, {}, {}, {}, {}))
         m8_m = xa_air_r6_r3lp_collect_m8(blks, nb, def_m, vt)
-        return xa_air_r3lp_hdr_dfs([cons(0, {})], blks, nb, kids, idom, pc, def_m, lp_m, vt, l1, m8_m)
+        nn0 = map_put({}, "x00pvk", xa_air_r3lp_pvk_of(vt, l1))
+        return xa_air_r3lp_hdr_dfs([cons(0, nn0)], blks, nb, preds_m, kids, idom, pc, def_m, lp_m, vt, l1, m8_m)
 
 # local
 def xa_air_r3lp_fn_hdr_safe_p(fn, blks: list[Any], nb: int, lp_m):

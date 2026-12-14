@@ -162,6 +162,13 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
+func alMapFold[A any, K comparable, V any](fn func(A, K, V) A, init A, m map[K]V) A {
+	acc := init
+	for k, v := range m {
+		acc = fn(acc, k, v)
+	}
+	return acc
+}
 func alPut(m any, k, v any) any {
 	if mp, ok := m.(map[any]any); ok {
 		out := make(map[any]any, len(mp)+1)
@@ -5776,39 +5783,30 @@ func xaAirOptLBswapFn(fn any) any {
 }
 
 // Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-func xaAirOptDpKeepPtrInv2(ks any, ptrM any, out any) any {
-	if (ks == nil) {
-		return out
-	} else {
-		k := alHead(ks)
-		return xaAirOptDpKeepPtrInv2(
-			alTail(ks),
-			ptrM,
-			func() any {
-				if (stringp(k) &&
-					(((alLen(k) >= 5) &&
-							(alTruthy(stringEqAt(k, 0, "s104:")) ||
-								alTruthy(stringEqAt(k, 0, "shl3:")) ||
-								alTruthy(stringEqAt(k, 0, "ub8v:")))) ||
-						((alLen(k) >= 4) &&
-							(alTruthy(stringEqAt(k, 0, "ref:")) ||
-								alTruthy(stringEqAt(k, 0, "ls3:")) ||
-								alTruthy(stringEqAt(k, 0, "lb8:")) ||
-								alTruthy(stringEqAt(k, 0, "lbv:")) ||
-								alTruthy(stringEqAt(k, 0, "ubv:")))) ||
-						((alLen(k) >= 3) &&
-							(alTruthy(stringEqAt(k, 0, "lv:")) ||
-								alTruthy(stringEqAt(k, 0, "lb:")) ||
-								alTruthy(stringEqAt(k, 0, "ul:")) ||
-								alTruthy(stringEqAt(k, 0, "um:")) ||
-								alTruthy(stringEqAt(k, 0, "ak:")))))) {
-					return alPut(out, k, alGet(ptrM, k))
-				} else {
-					return out
-				}
-			}(),
-		)
-	}
+func xaAirOptDpKeepPtrInv2(ptrM any) any {
+	return alMapFold(func(out any, k any, v any) any {
+		if (stringp(k) &&
+			(((alLen(k) >= 5) &&
+					(alTruthy(stringEqAt(k, 0, "s104:")) ||
+						alTruthy(stringEqAt(k, 0, "shl3:")) ||
+						alTruthy(stringEqAt(k, 0, "ub8v:")))) ||
+				((alLen(k) >= 4) &&
+					(alTruthy(stringEqAt(k, 0, "ref:")) ||
+						alTruthy(stringEqAt(k, 0, "ls3:")) ||
+						alTruthy(stringEqAt(k, 0, "lb8:")) ||
+						alTruthy(stringEqAt(k, 0, "lbv:")) ||
+						alTruthy(stringEqAt(k, 0, "ubv:")))) ||
+				((alLen(k) >= 3) &&
+					(alTruthy(stringEqAt(k, 0, "lv:")) ||
+						alTruthy(stringEqAt(k, 0, "lb:")) ||
+						alTruthy(stringEqAt(k, 0, "ul:")) ||
+						alTruthy(stringEqAt(k, 0, "um:")) ||
+						alTruthy(stringEqAt(k, 0, "ak:")))))) {
+			return alPut(out, k, v)
+		} else {
+			return out
+		}
+	}, map[any]any{}, ptrM)
 }
 
 // Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.

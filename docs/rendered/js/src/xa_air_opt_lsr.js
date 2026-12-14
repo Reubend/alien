@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 252 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 254 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -783,6 +783,35 @@ function xaAirOptNoSb2Mod(lmod) {
     xaAirOptNoSb2Fns(xaAirModFuncs(lmod), null),
     xaAirModAttrs(lmod)
   );
+}
+
+/** O(nb) incoming-edge argument collector (`blk-name -> (arg-list ...)`), replacing O(nb^2) all-block scans in `m8` & `r11ss`. */
+// local
+function xaAirR5IncOps(ops, m) {
+  if ((ops === null)) {
+    return m;
+  } else {
+    const o = head(ops);
+    const tg = xaAirVOpTag(o);
+    if (al_eq(tg, sym("blk-ref"))) {
+      const tnm = al_str(xaAirVOpArg1(o));
+      return xaAirR5IncOps(tail(ops), mapPut(m, tnm, cons(xaAirVOpArg2(o), (m.get(tnm) ?? null))));
+    } else if (al_eq(tg, sym("sw-arm"))) {
+      return xaAirR5IncOps(cons(nth(2n, o), tail(ops)), m);
+    } else {
+      return xaAirR5IncOps(tail(ops), m);
+    }
+  }
+}
+
+/** @param {readonly unknown[]} blks @param {bigint} b @param {bigint} nb */
+function xaAirR5CollectIncArgs(blks, b, nb, m) {
+  if ((b >= nb)) {
+    return m;
+  } else {
+    const tm = xaAirBlkTerm(al_vec_ref(blks, b));
+    return xaAirR5CollectIncArgs(blks, al_wrap((b + 1n)), nb, ((tm === null) ? m : xaAirR5IncOps(xaAirTermArgs(tm), m)));
+  }
 }
 
 /** True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard). */

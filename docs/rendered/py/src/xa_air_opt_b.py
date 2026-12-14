@@ -1383,8 +1383,8 @@ def xa_air_opt_l_dp_fn_nogc_p(blocks: list[Any], b: int, nb: int):
 def xa_air_opt_l_dp_pure_st(st, nogc_notc_p):
     pm = al_at(st, 4)
     am = al_at(st, 5)
-    pm1 = (pm if al_truthy(nogc_notc_p) else (pm if al_num_eq(al_len(pm), 0) else xa_air_opt_dp_keep_ptr_inv2(map_keys(pm), pm, {})))
-    am1 = (am if al_truthy(nogc_notc_p) else (am if al_num_eq(al_len(am), 0) else xa_air_opt_dp_keep_vl(map_keys(am), am, {})))
+    pm1 = (pm if al_truthy(nogc_notc_p) else (pm if al_num_eq(al_len(pm), 0) else xa_air_opt_dp_keep_ptr_inv2(pm)))
+    am1 = (am if al_truthy(nogc_notc_p) else (am if al_num_eq(al_len(am), 0) else xa_air_opt_dp_keep_vl(am)))
     return [al_at(st, 0), al_at(st, 1), al_at(st, 2), al_at(st, 3), pm1, am1, al_at(st, 6), al_at(st, 7)]
 
 # True when `opnd` is an `i64` SSA variable or signed 64-bit integer immediate.
@@ -1930,7 +1930,7 @@ def xa_air_opt_l_dp_insts(insts: list[Any], i: int, n: int, st, gsubst, valtbl, 
         ptr_m0a = (
             ptr_m
             if ((not al_truthy(has_ptr)) or al_truthy(keep_ptr))
-            else xa_air_opt_dp_keep_ptr_inv2(map_keys(ptr_m), ptr_m, {})
+            else xa_air_opt_dp_keep_ptr_inv2(ptr_m)
         )
         ref_src = (xa_air_v_op_arg1(head(args)) if (al_truthy(one) and
             al_equal(op, "h.refine") and
@@ -1961,11 +1961,7 @@ def xa_air_opt_l_dp_insts(insts: list[Any], i: int, n: int, st, gsubst, valtbl, 
                     )((ptr_m0a.get(("lbv:" + ref_src)) if al_equal(op, "h.refine") else None))
             )(map_put(ptr_m0a, ("ref:" + d0), xa_air_opt_dp_ref_get(ref_src, ptr_m0a)))
         )
-        add_m0 = (
-            add_m
-            if ((not al_truthy(has_add)) or al_truthy(keep_add))
-            else xa_air_opt_dp_keep_vl(map_keys(add_m), add_m, {})
-        )
+        add_m0 = (add_m if ((not al_truthy(has_add)) or al_truthy(keep_add)) else xa_air_opt_dp_keep_vl(add_m))
         srng1 = (
             xa_air_opt_l_dp_srng_inst(d0, op, args, valtbl, srng)
             if (al_truthy(one) and al_equal(dty, "i64"))

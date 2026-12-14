@@ -2689,12 +2689,14 @@ def xac_parse_args_loop(args: XacStrList, opts: XacOpts) -> XacResult[Any]:
             return xac_parse_args_loop(rest, map_put(map_put(opts, "shake", True), "no-shake", None))
         elif al_equal(a, "--no-shake"):
             return xac_parse_args_loop(rest, map_put(map_put(opts, "shake", None), "no-shake", True))
+        elif (al_equal(a, "-O0") or al_equal(a, "--O0")):
+            return xac_parse_args_loop(rest, map_put(map_put(map_put(map_put(opts, "o0", True), "o2", None), "opt-size", None), "o1-set", None))
         elif (al_equal(a, "-O1") or al_equal(a, "--O1")):
-            return xac_parse_args_loop(rest, map_put(map_put(map_put(opts, "o2", None), "opt-size", None), "o1-set", True))
+            return xac_parse_args_loop(rest, map_put(map_put(map_put(map_put(opts, "o0", None), "o2", None), "opt-size", None), "o1-set", True))
         elif (al_equal(a, "-O2") or al_equal(a, "--O2")):
-            return xac_parse_args_loop(rest, map_put(map_put(opts, "o2", True), "opt-size", None))
+            return xac_parse_args_loop(rest, map_put(map_put(map_put(opts, "o0", None), "o2", True), "opt-size", None))
         elif (al_equal(a, "-Os") or al_equal(a, "--Os")):
-            return xac_parse_args_loop(rest, map_put(map_put(opts, "o2", True), "opt-size", True))
+            return xac_parse_args_loop(rest, map_put(map_put(map_put(opts, "o0", None), "o2", True), "opt-size", True))
         elif al_equal(a, "--profile-json"):
             return xac_parse_args_loop(rest, map_put(map_put(opts, "profile", True), "profile-json", True))
         elif al_equal(a, "--"):

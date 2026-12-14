@@ -5082,6 +5082,18 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     ),
     xrt_mk_job(
       al_sym("temp-cmd"),
+      "o0-target-gating",
+      "",
+      std::vector<AlVal>{
+        repo,
+        need_cd,
+        "o0tgt",
+        xrt_aln_script(repo, "tests/compiler/o0_target_gating_test.aln", nullptr),
+        env_s,
+      }
+    ),
+    xrt_mk_job(
+      al_sym("temp-cmd"),
       "o1-mv-leaf-abi-r4",
       "",
       std::vector<AlVal>{

@@ -2489,25 +2489,16 @@ func xaAirOptDpKeepPtrInv(_ ks: Any?, _ ptrM: Any?, _ out: Any?) -> Any? {
 }
 
 /// Retain immutable `"vl:"` (fixed-length vector element count) keys across dominator merges without extending `"vb:"` live ranges across loops.
-func xaAirOptDpKeepVl(_ ks: Any?, _ addM: Any?, _ out: Any?) -> Any? {
-    if ks == nil {
-        return out
-    } else {
-        let k = ks.0
-        return xaAirOptDpKeepVl(
-            ks.1,
-            addM,
-            ({
-                if (stringp(k) &&
-                    Int64(k.count) >= 3 &&
-                    ((stringEqAt(k, 0, "vl:")) != nil || (stringEqAt(k, 0, "vb:")) != nil)) {
-                    return out.merging([k: addM[k]]) { _, new in new }
-                } else {
-                    return out
-                }
-            }())
-        )
-    }
+func xaAirOptDpKeepVl(_ addM: Any?) -> Any? {
+    return ({ let mf_fn = { (out, k, v) in
+        if (stringp(k) &&
+            Int64(k.count) >= 3 &&
+            ((stringEqAt(k, 0, "vl:")) != nil || (stringEqAt(k, 0, "vb:")) != nil)) {
+            return out.merging([k: v]) { _, new in new }
+        } else {
+            return out
+        }
+    }; let mf_init = [:]; let mf_map = addM; return mf_map.reduce(mf_init) { mf_acc, mf_kv in mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }())
 }
 
 /// Propagate non-negative `srng` bounds from `(l.shl base 3)` (`"shl3:<v>" -> base` in `ptr-m`) back to `base`.

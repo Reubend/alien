@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 272 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 276 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5622,8 +5622,49 @@ func xaAirOptBwUleDomP(vr any, k int64, b int64, cx any, n int64) any {
 	}
 }
 
+func xaAirAnyO2NonSizeP(fns any) any {
+	if (fns == nil) {
+		return nil
+	} else if alTruthy(func() any {
+		at := xaAirFnAttrs(alHead(fns))
+		return alAnd(
+			xaAirVHasAttrP(at, "loop-opt"),
+			func() any {
+				return (!(alTruthy(xaAirVHasAttrP(at, "opt-size"))))
+			},
+		)
+	}()) {
+		return true
+	} else {
+		return xaAirAnyO2NonSizeP(alTail(fns))
+	}
+}
+
+// local
+func xaAirFnsX64TgtP(fns any) any {
+	if (fns == nil) {
+		return nil
+	} else {
+		at := xaAirFnAttrs(alHead(fns))
+		return ((!(alTruthy(xaAirVHasAttrP(at, "tgt-a64")))) && (!(alTruthy(xaAirVHasAttrP(at, "tgt-wasm")))))
+	}
+}
+
 func xaAirOptLFnPostRo(fn any, roFns any) any {
-	return xaAirWproofLCheck(xaAirOptR1SinkColdFn(xaAirOptR1SinkBrFn(xaAirOptR1Load2WinFn(xaAirOptR1SinkBrFn(xaAirOptR2PostDomFn(xaAirOptR1Sar3Fn(xaAirOptR1UntagUseFn(xaAirOptR1BceWinFn(xaAirOptR1Sar3Fn(xaAirOptR1UltAddFn(xaAirOptR1UnboxLhFn(xaAirOptR1Sar3Fn(xaAirOptR1DedupPhiFn(xaAirOptBrSelectFn(xaAirOptSbBatchFn(xaAirOptLvIdTrampFn(xaAirOptLPwfReopt(xaAirOptPwfFnRo(fn, roFns)))))))))))))))))))
+	f0 := xaAirOptBrSelectFn(xaAirOptSbBatchFn(xaAirOptLvIdTrampFn(xaAirOptLPwfReopt(xaAirOptPwfFnRo(fn, roFns)))))
+	if (!alTruthy(xaAirOptLoopEnabledP(f0))) {
+		return xaAirWproofLCheck(f0)
+	} else {
+		f1 := xaAirOptR1Sar3Fn(xaAirOptR1DedupPhiFn(f0))
+		f2 := xaAirOptR1UltAddFn(xaAirOptR1UnboxLhFn(f1))
+		f2b := func() any { if alEq(f2, f1) { return f2 }; return xaAirOptR1Sar3Fn(f2) }()
+		f3 := xaAirOptR1UntagUseFn(xaAirOptR1BceWinFn(f2b))
+		f3b := func() any { if alEq(f3, f2b) { return f3 }; return xaAirOptR1Sar3Fn(f3) }()
+		f4 := xaAirOptR1SinkBrFn(xaAirOptR2PostDomFn(f3b))
+		f5 := xaAirOptR1Load2WinFn(f4)
+		f6 := func() any { if alEq(f5, f4) { return f5 }; return xaAirOptR1SinkBrFn(f5) }()
+		return xaAirWproofLCheck(xaAirOptR1SinkColdFn(f6))
+	}
 }
 
 func xaAirOptLFnPost(fn any) any {
@@ -5638,7 +5679,6 @@ func xaAirOptLFnsPreLoop(fns any, acc any) any {
 	}
 }
 
-// Revalidate or demote W13-C `wproof` sites on functions carrying `(wproof-calls ...)` before module-wide AIR-L IPA.
 // local
 func xaAirWproofLCheckPreIpa(fns any, acc any) any {
 	if (fns == nil) {
@@ -5652,22 +5692,36 @@ func xaAirWproofLCheckPreIpa(fns any, acc any) any {
 	}
 }
 
-// Run pre-IPA W13-C demotion, module-wide AIR-L `(len-is K)` + `(range lo hi)` IPA, post-loop read-only leaf-loop
-// inlining, and x86-64 `"sv-nomv"` promotion before post-PTW passes.
 func xaAirPtwPostFnsData(fns any, modData any) any {
 	fns0 := xaAirWproofLCheckPreIpa(fns, nil)
-	fns1 := xaAirIpaLenRangeLMod(fns0, modData)
-	fns1b := xaAirOptLInlineRoLoopFns(fns1)
-	fns2 := xaAirIpaSvnmPromoteX64(fns1b)
-	roFns := xaAirPwfRoFns(fns2, map[any]any{})
+	o2P := xaAirAnyO2NonSizeP(fns0)
+	fns1 := xaAirOptLInlineRoLoopFns(xaAirIpaLenRangeLMod(fns0, modData))
+	fns2 := func() any { if (alTruthy(o2P) && alTruthy(xaAirFnsX64TgtP(fns1))) { return xaAirIpaSvnmPromoteX64(fns1) }; return fns1 }()
+	p1 := xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, xaAirPwfRoFns(fns2, map[any]any{}), nil))
 	return xaAirWproofLCheckPreIpa(
-		xaAirOptR2PostModData(xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, roFns, nil)), modData),
+		func() any { if alTruthy(o2P) { return xaAirOptR2PostModData(p1, modData) }; return p1 }(),
 		nil,
 	)
 }
 
-func xaAirPtwPostFnsRo(fns any, roFns any, acc any) any {
+// local
+func xaAirPtwPostParTask(t0 any) any {
+	return xaAirOptLFnPostRo(alHead(t0), alTail(t0))
+}
+
+// local
+func xaAirPtwPostMkTasks(fns any, roFns any, acc any) any {
 	if (fns == nil) {
+		return xaAirListToVec(reverse(acc))
+	} else {
+		return xaAirPtwPostMkTasks(alTail(fns), roFns, alCons(alCons(alHead(fns), roFns), acc))
+	}
+}
+
+func xaAirPtwPostFnsRo(fns any, roFns any, acc any) any {
+	if ((acc == nil) && (xaListLen(fns) >= 8)) {
+		return xaBeX64VecToList(pmapVec(xaAirPtwPostParTask, xaAirPtwPostMkTasks(fns, roFns, nil)))
+	} else if (fns == nil) {
 		return reverse(acc)
 	} else {
 		return xaAirPtwPostFnsRo(alTail(fns), roFns, alCons(xaAirOptLFnPostRo(alHead(fns), roFns), acc))

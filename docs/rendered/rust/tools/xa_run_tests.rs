@@ -3422,6 +3422,13 @@ fn xrt_wave1_core_tail_jobs(repo: Val, need_cd: Val, env_s: Val) -> Val {
             xrt_aln_script(repo, "tests/compiler/r434_frontend_soundness_hygiene_test.aln", None),
             env_s
         ]),
+        xrt_mk_job(sym("temp-cmd"), "o0-target-gating", "", vec![
+            repo,
+            need_cd,
+            "o0tgt",
+            xrt_aln_script(repo, "tests/compiler/o0_target_gating_test.aln", None),
+            env_s
+        ]),
         xrt_mk_job(sym("temp-cmd"), "o1-mv-leaf-abi-r4", "", vec![
             repo,
             need_cd,

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 146 fns, 0 structs | 60 effectful]
+// [Alien pure view (go) | 148 fns, 0 structs | 60 effectful]
 // effects: sys-exec=13
 package alien
 
@@ -1104,10 +1104,12 @@ func xacBuildXao(opts XacOpts, compiler string, selfDir string, binPath string, 
 	}
 }
 
-// Return the effective optimization flag (`-O1`, `-O2`, or `-Os`) from CLI options `opts`.
+// Return the effective optimization flag (`-O0`, `-O1`, `-O2`, or `-Os`) from CLI options `opts`.
 // local
 func xacOptFlag(opts XacOpts) string {
-	if alTruthy(alGet(opts, "opt-size")) {
+	if alTruthy(alGet(opts, "o0")) {
+		return "-O0"
+	} else if alTruthy(alGet(opts, "opt-size")) {
 		return "-Os"
 	} else if alTruthy(alGet(opts, "o2")) {
 		return "-O2"
@@ -1241,6 +1243,70 @@ func xacDebugBadMap(vals any) any {
 		return alHead(vals)
 	} else {
 		return xacDebugBadMap(alTail(vals))
+	}
+}
+
+// Reject `-O0` combinations that would otherwise silently fall back to `-O1` or `-O2`.
+func xacO0ConflictErr(opts XacOpts) any {
+	if (alGet(opts, "o0") == nil) {
+		return nil
+	} else {
+		bad := func() any {
+			if alTruthy(alGet(opts, "acr")) {
+				return "--acr"
+			} else if alTruthy(alGet(opts, "verify-ir")) {
+				return "--verify-ir"
+			} else if alTruthy(alGet(opts, "debug-info")) {
+				return "-g"
+			} else if (!(alGet(opts, "debug-prefix-map-rev") == nil)) {
+				return "--debug-prefix-map"
+			} else if alTruthy(alGet(opts, "xao-cache")) {
+				return "--xao-cache"
+			} else if alTruthy(alGet(opts, "auto-xao")) {
+				return "--auto-xao"
+			} else if alTruthy(alGet(opts, "fast")) {
+				return "--fast"
+			} else if alTruthy(alGet(opts, "profile")) {
+				return "--profile"
+			} else if (!(alGet(opts, "trace") == nil)) {
+				return "--trace"
+			} else if (!(alGet(opts, "check-contracts") == nil)) {
+				return "--check-contracts"
+			} else if (!(alGet(opts, "caps") == nil)) {
+				return "--caps"
+			} else if alTruthy(alGet(opts, "no-shake")) {
+				return "--no-shake"
+			} else if alTruthy(alGet(opts, "freestanding")) {
+				return "--freestanding"
+			} else if alTruthy(xacFreestandingTargetP(opts)) {
+				return "--target freestanding"
+			} else {
+				return nil
+			}
+		}()
+		if (bad == nil) {
+			return nil
+		} else {
+			return alCat("-O0 cannot be combined with ", bad, " (use -O1 or -O2)")
+		}
+	}
+}
+
+// Reject `-O0` when paired with a non-compile CLI mode (eval, JIT, verify, fmt, render, lean, daemons)
+// or any unsupported `-O0` build flag.
+func xacO0ModeErr(opts XacOpts) any {
+	if (alGet(opts, "o0") == nil) {
+		return nil
+	} else {
+		nc := xacActiveNonCompileFlag(opts)
+		ce := xacO0ConflictErr(opts)
+		if (!(nc == nil)) {
+			return alCons("cli", alCat("-O0 cannot be combined with ", nc, " (-O0 applies only to AOT builds)"))
+		} else if (!(ce == nil)) {
+			return alCons("cli", ce)
+		} else {
+			return nil
+		}
 	}
 }
 
@@ -1619,6 +1685,16 @@ func xacRunElfCompile(opts XacOpts, compiler string, binPath string) []any {
 					},
 					inFlags,
 					[]any{"--args", xacAirFullProfArgs(opts)},
+					tail,
+				)
+			} else if alTruthy(alGet(opts, "o0")) {
+				return append(
+					[]any{
+						compiler,
+						"--call",
+						func() any { if alTruthy(isA64) { return "xa-compile-air-a64-to-elf-o0" }; return "xa-compile-air-m4b-elf-o0" }(),
+					},
+					inFlags,
 					tail,
 				)
 			} else if alTruthy(alGet(opts, "o2")) {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 216 fns, 0 structs | 21 effectful]
+// [Alien pure view (rust) | 217 fns, 0 structs | 22 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2589,14 +2589,18 @@ fn xa_air_m4b_finish_hmod_chk(cmod0: Val, top_fn: Val, prof: Val, inline_p: Val,
     } else {
         hmod
     };
-    let par_small = (verify_ir.is_none() && (xa_cmod_sandbox_p(cmod0).is_none() && (xa_list_len(hfuncs1) >= 4)));
+    let o0_p = al_eq(no_inl, sym("o0"));
+    let par_small = (
+        (!al_truthy(&(o0_p))) &&
+        (verify_ir.is_none() && (xa_cmod_sandbox_p(cmod0).is_none() && (xa_list_len(hfuncs1) >= 4)))
+    );
     let opt_res = if al_truthy(&(par_small)) {
         xa_air_m4b_opt_hmod_par_small(hmod1, (if al_truthy(&(inline_p)) { inline_p } else { no_inl }), xa_cmod_o2_p(cmod0), chk)
     } else {
         {
             let _c = xa_air_run_deferred_chk(chk);
             cons(
-                xa_air_opt_compile_hmod_opts(None, hmod1, (if al_truthy(&(inline_p)) { inline_p } else { no_inl })),
+                xa_air_opt_compile_hmod_opts(o0_p, hmod1, (if al_truthy(&(inline_p)) { inline_p } else { no_inl })),
                 None
             )
         }
@@ -2696,6 +2700,16 @@ pub fn xa_compile_air_elf_verified(forms: Val, caps_str: Val, shk: Val, prof: Va
 // !caps: (!jit !io !try)
 pub fn xa_compile_air_m4b_elf_full(forms: Val, caps_str: Val, shk: Val, pure: Val, o2: Val) -> Val {
     xa_compile_air_m4b_elf_full_prof(forms, caps_str, shk, None, pure, o2, None, None)
+}
+
+/// Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed M4b ELF64 binary.
+// !caps: (!jit !io !try)
+pub fn xa_compile_air_m4b_elf_o0(forms: Val) -> Val {
+    let cmod = xa_air_prep_cmod_opts(forms, "all", true, None, true, None, None, None, true);
+    let top_fn = xa_air_pick_top_fn(xa_cmod_xcmfuns(cmod), 0);
+    let lr = xa_air_l_lower_mod_cmod_opts(cmod, top_fn, vec!["module", true, None]);
+    let hmod = (if al_truthy(&(xa_air_err_p(lr))) { panic!("{}", tail(lr)) } else { tail(lr) });
+    xa_air_m4b_finish_hmod_chk(cmod, top_fn, None, None, sym("o0"), hmod, xa_cli_verify_ir_p(), None)
 }
 
 /// Compile forms into a packed shaken M4b AIR-runtime ELF64 binary.
@@ -5343,20 +5357,20 @@ fn xa_air_m4b_opt_hmod_par_small(hmod: Val, no_inline_p: Val, o2_p: Val, chk: Va
     let f0 = xa_air_m4b_wproof_pre_ipa(mid, None);
     let f1 = xa_air_ipa_len_range_l_mod(f0, mod_data);
     let f1b = xa_air_opt_l_inline_ro_loop_fns(f1);
-    let f2 = xa_air_ipa_svnm_promote_x64(f1b);
+    let f2 = (if al_truthy(&(o2_p)) { xa_air_ipa_svnm_promote_x64(f1b) } else { f1b });
     let ro_fns = xa_air_pwf_ro_fns(f2, HashMap::new());
     let f2p = if (al_truthy(&(o2_p)) && (xa_list_len(f2) >= 8)) {
-        xa_air_m4b_par_map_ord(f2, sym("lpost"), ro_fns, k_lim)
+        xa_air_m4b_par_map_ord(f2, sym("lpost"), ro_fns, 16)
     } else {
         xa_air_m4b_seq_lpost_loop(f2, ro_fns, None)
     };
     let f3 = xa_air_opt_l_inline_straight_mod(f2p);
-    let f4 = (if (!al_truthy(&(o2_p))) { f3 } else { (if (xa_list_len(f3) >= 24) { {
+    let f4 = (if ((!al_truthy(&(o2_p))) || (!al_truthy(&(xa_air_any_o2_non_size_p(f3))))) { f3 } else { (if (xa_list_len(f3) >= 8) { {
         let f3a = xa_air_opt_r3_prop_len_ret_fns_data(
             xa_air_opt_r3_ipa_i32_pwf_fns_data(xa_air_opt_r3_inl_pwf_fns(f3), mod_data),
             mod_data
         );
-        xa_air_opt_r4_post_mod_data(xa_air_m4b_par_map_ord(f3a, sym("r2post"), None, k_lim), mod_data)
+        xa_air_opt_r4_post_mod_data(xa_air_m4b_par_map_ord(f3a, sym("r2post"), None, 16), mod_data)
     } } else { xa_air_opt_r2_post_mod_data(f3, mod_data) }) });
     let f5 = xa_air_m4b_wproof_pre_ipa(f4, None);
     let priv_p = xa_air_v_has_attr_p(xa_air_mod_attrs(hmod1), "privileged");

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 216 fns, 0 structs | 21 effectful]
+// [Alien pure view (cpp) | 217 fns, 0 structs | 22 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3736,7 +3736,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     }
   }();
   const auto hmod1 = al_if(al_truthy(inline_p), [&]() { return xa_air_mk_mod(xa_air_mod_name(hmod), mod_data, hfuncs1, xa_air_mod_attrs(hmod)); }, [&]() { return hmod; });
-  const auto par_small = (al_is_null(verify_ir) &&
+  const auto o0_p = al_eq(no_inl, al_sym("o0"));
+  const auto par_small = ((!al_truthy(o0_p)) &&
+    al_is_null(verify_ir) &&
     al_is_null(xa_cmod_sandbox_p(cmod0)) &&
     (xa_list_len(hfuncs1) >= int64_t{4}));
   const auto opt_res = [&]() -> AlVal {
@@ -3750,7 +3752,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else {
       [[maybe_unused]] const auto _c = xa_air_run_deferred_chk(chk);
       return al_cons(xa_air_opt_compile_hmod_opts(
-        nullptr,
+        o0_p,
         hmod1,
         al_or(inline_p, [&]() -> AlVal { return no_inl; })
       ), nullptr);
@@ -3945,6 +3947,41 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     pure,
     o2,
     nullptr,
+    nullptr
+  );
+}
+
+/// Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed M4b ELF64 binary.
+// effects: (!jit !io !try)
+[[nodiscard]] AlVal xa_compile_air_m4b_elf_o0(auto forms) {
+  const auto cmod = xa_air_prep_cmod_opts(
+    forms,
+    "all",
+    true,
+    nullptr,
+    true,
+    nullptr,
+    nullptr,
+    nullptr,
+    true
+  );
+  const auto top_fn = xa_air_pick_top_fn(xa_cmod_xcmfuns(cmod), int64_t{0});
+  const auto lr = xa_air_l_lower_mod_cmod_opts(cmod, top_fn, al_list("module", true, nullptr));
+  const auto hmod = [&]() -> AlVal {
+    if (al_truthy(xa_air_err_p(lr))) {
+      throw std::runtime_error(al_str(al_tail(lr)));
+    } else {
+      return al_tail(lr);
+    }
+  }();
+  return xa_air_m4b_finish_hmod_chk(
+    cmod,
+    top_fn,
+    nullptr,
+    nullptr,
+    al_sym("o0"),
+    hmod,
+    xa_cli_verify_ir_p(),
     nullptr
   );
 }
@@ -7194,20 +7231,20 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto f0 = xa_air_m4b_wproof_pre_ipa(mid, nullptr);
   const auto f1 = xa_air_ipa_len_range_l_mod(f0, mod_data);
   const auto f1b = xa_air_opt_l_inline_ro_loop_fns(f1);
-  const auto f2 = xa_air_ipa_svnm_promote_x64(f1b);
+  const auto f2 = al_if(al_truthy(o2_p), [&]() { return xa_air_ipa_svnm_promote_x64(f1b); }, [&]() { return f1b; });
   const auto ro_fns = xa_air_pwf_ro_fns(f2, AlMap{});
-  const auto f2p = al_if((al_truthy(o2_p) && (xa_list_len(f2) >= int64_t{8})), [&]() { return xa_air_m4b_par_map_ord(f2, al_sym("lpost"), ro_fns, k_lim); }, [&]() { return xa_air_m4b_seq_lpost_loop(f2, ro_fns, nullptr); });
+  const auto f2p = al_if((al_truthy(o2_p) && (xa_list_len(f2) >= int64_t{8})), [&]() { return xa_air_m4b_par_map_ord(f2, al_sym("lpost"), ro_fns, int64_t{16}); }, [&]() { return xa_air_m4b_seq_lpost_loop(f2, ro_fns, nullptr); });
   const auto f3 = xa_air_opt_l_inline_straight_mod(f2p);
   const auto f4 = [&]() -> AlVal {
-    if (!al_truthy(o2_p)) {
+    if ((!al_truthy(o2_p)) || (!al_truthy(xa_air_any_o2_non_size_p(f3)))) {
       return f3;
-    } else if (xa_list_len(f3) >= int64_t{24}) {
+    } else if (xa_list_len(f3) >= int64_t{8}) {
       const auto f3a = xa_air_opt_r3_prop_len_ret_fns_data(
         xa_air_opt_r3_ipa_i32_pwf_fns_data(xa_air_opt_r3_inl_pwf_fns(f3), mod_data),
         mod_data
       );
       return xa_air_opt_r4_post_mod_data(
-        xa_air_m4b_par_map_ord(f3a, al_sym("r2post"), nullptr, k_lim),
+        xa_air_m4b_par_map_ord(f3a, al_sym("r2post"), nullptr, int64_t{16}),
         mod_data
       );
     } else {

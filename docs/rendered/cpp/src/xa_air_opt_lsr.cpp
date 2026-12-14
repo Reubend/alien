@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 252 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 254 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1410,6 +1410,42 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     xa_air_opt_no_sb2_fns(xa_air_mod_funcs(lmod), nullptr),
     xa_air_mod_attrs(lmod)
   );
+}
+
+/// O(nb) incoming-edge argument collector (`blk-name -> (arg-list ...)`), replacing O(nb^2) all-block scans in `m8` & `r11ss`.
+// local
+[[nodiscard]] AlVal xa_air_r5_inc_ops(auto ops, auto m) {
+  if (al_is_null(ops)) {
+    return m;
+  } else {
+    const auto o = al_head(ops);
+    const auto tg = xa_air_v_op_tag(o);
+    if (al_eq(tg, al_sym("blk-ref"))) {
+      const auto tnm = al_str(xa_air_v_op_arg1(o));
+      return xa_air_r5_inc_ops(
+        al_tail(ops),
+        al_put(m, tnm, al_cons(xa_air_v_op_arg2(o), al_get(m, tnm)))
+      );
+    } else if (al_eq(tg, al_sym("sw-arm"))) {
+      return xa_air_r5_inc_ops(al_cons(al_nth(int64_t{2}, o), al_tail(ops)), m);
+    } else {
+      return xa_air_r5_inc_ops(al_tail(ops), m);
+    }
+  }
+}
+
+[[nodiscard]] AlVal xa_air_r5_collect_inc_args(std::vector<AlVal> blks, int64_t b, int64_t nb, auto m) {
+  if (b >= nb) {
+    return m;
+  } else {
+    const auto tm = xa_air_blk_term(al_vec_ref(blks, b));
+    return xa_air_r5_collect_inc_args(
+      blks,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      al_if(al_is_null(tm), [&]() { return m; }, [&]() { return xa_air_r5_inc_ops(xa_air_term_args(tm), m); })
+    );
+  }
 }
 
 /// True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).

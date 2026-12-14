@@ -1775,7 +1775,7 @@ private fun xaAirOptLDpPureSt(st: Any?, nogcNotcP: Any?): Any? {
                 pm
             }
             else -> {
-                xaAirOptDpKeepPtrInv2(mapKeys(pm), pm, emptyMap())
+                xaAirOptDpKeepPtrInv2(pm)
             }
         }
     }
@@ -1788,7 +1788,7 @@ private fun xaAirOptLDpPureSt(st: Any?, nogcNotcP: Any?): Any? {
                 am
             }
             else -> {
-                xaAirOptDpKeepVl(mapKeys(am), am, emptyMap())
+                xaAirOptDpKeepVl(am)
             }
         }
     }
@@ -2465,7 +2465,7 @@ fun xaAirOptLDpInsts(insts: List<Any?>, i: Long, n: Long, st: Any?, gsubst: Any?
         val hasAdd = addM.size > 0L
         val keepPtr = if (hasPtr != null || hasAdd != null) xaAirOptLDpNoncallNogcP(op, attrs) else true
         val keepAdd = (keepPtr != null || (noTcP != null && (xaAirOptLDpNogcCallP(op, attrs)) != null))
-        val ptrM0a = if (!(hasPtr != null) || keepPtr != null) ptrM else xaAirOptDpKeepPtrInv2(mapKeys(ptrM), ptrM, emptyMap())
+        val ptrM0a = if (!(hasPtr != null) || keepPtr != null) ptrM else xaAirOptDpKeepPtrInv2(ptrM)
         val refSrc = run {
             when {
                 (one != null && op == "h.refine" && pairp(args) && xaAirVOpTag(args.first) == "var") -> {
@@ -2502,7 +2502,7 @@ fun xaAirOptLDpInsts(insts: List<Any?>, i: Long, n: Long, st: Any?, gsubst: Any?
                 }
             }
         }
-        val addM0 = if (!(hasAdd != null) || keepAdd != null) addM else xaAirOptDpKeepVl(mapKeys(addM), addM, emptyMap())
+        val addM0 = if (!(hasAdd != null) || keepAdd != null) addM else xaAirOptDpKeepVl(addM)
         val srng1 = if (one != null && dty == "i64") xaAirOptLDpSrngInst(d0, op, args, valtbl, srng) else srng
         val dpEx = if (one != null && dty == "i64") xaAirOptDpTrackI64(d0, op, args, valtbl, ptrM0, srng1) else null
         val ptrM1a = if (dpEx == null) ptrM0 else dpEx.first

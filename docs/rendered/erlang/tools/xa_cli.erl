@@ -1714,38 +1714,41 @@ xa_cli_main() ->
                                                                         true -> xac_acr_conflict_err(opts0);
                                                                         false -> case (not al_null(xac_debug_info_mode_err(opts0))) of
                                                                             true -> xac_debug_info_mode_err(opts0);
-                                                                            false -> case (not al_null(xac_daemon_flags_conflict_err(opts0))) of
-                                                                                true -> xac_daemon_flags_conflict_err(opts0);
-                                                                                false -> case (not al_null(xac_no_typecheck_conflict_err(opts0))) of
-                                                                                    true -> xac_no_typecheck_conflict_err(opts0);
-                                                                                    false -> case (not al_null(xac_fmt_only_opt_err(opts0))) of
-                                                                                        true -> al_cons("cli", xac_fmt_only_opt_err(opts0));
-                                                                                        false -> case al_truthy(maps:get("fmt", opts0, nil)) of
-                                                                                            true -> Ce_1 = xac_fmt_conflict_err(opts0),
-                                                                                            case (Ce_1 =:= nil orelse Ce_1 =:= []) of
-                                                                                                true -> nil;
-                                                                                                false -> al_cons("fmt", Ce_1)
-                                                                                            end;
-                                                                                            false -> case al_truthy(maps:get("expand-macros", opts0, nil)) of
-                                                                                                true -> Ce_2 = xac_expand_macros_conflict_err(opts0),
-                                                                                                case (Ce_2 =:= nil orelse Ce_2 =:= []) of
+                                                                            false -> case (not al_null(xac_o0_mode_err(opts0))) of
+                                                                                true -> xac_o0_mode_err(opts0);
+                                                                                false -> case (not al_null(xac_daemon_flags_conflict_err(opts0))) of
+                                                                                    true -> xac_daemon_flags_conflict_err(opts0);
+                                                                                    false -> case (not al_null(xac_no_typecheck_conflict_err(opts0))) of
+                                                                                        true -> xac_no_typecheck_conflict_err(opts0);
+                                                                                        false -> case (not al_null(xac_fmt_only_opt_err(opts0))) of
+                                                                                            true -> al_cons("cli", xac_fmt_only_opt_err(opts0));
+                                                                                            false -> case al_truthy(maps:get("fmt", opts0, nil)) of
+                                                                                                true -> Ce_1 = xac_fmt_conflict_err(opts0),
+                                                                                                case (Ce_1 =:= nil orelse Ce_1 =:= []) of
                                                                                                     true -> nil;
-                                                                                                    false -> al_cons("expand-macros", Ce_2)
+                                                                                                    false -> al_cons("fmt", Ce_1)
                                                                                                 end;
-                                                                                                false -> case (al_truthy(maps:get("emit-air", opts0, nil)) orelse
-                                                                                                    al_truthy(maps:get("emit-air-l", opts0, nil))) of
-                                                                                                    true -> Ce_3 = xac_emit_air_conflict_err(opts0),
-                                                                                                    case (Ce_3 =:= nil orelse Ce_3 =:= []) of
+                                                                                                false -> case al_truthy(maps:get("expand-macros", opts0, nil)) of
+                                                                                                    true -> Ce_2 = xac_expand_macros_conflict_err(opts0),
+                                                                                                    case (Ce_2 =:= nil orelse Ce_2 =:= []) of
                                                                                                         true -> nil;
-                                                                                                        false ->
-                                                                                                            al_cons(case al_truthy(maps:get("emit-air-l", opts0, nil)) of
+                                                                                                        false -> al_cons("expand-macros", Ce_2)
+                                                                                                    end;
+                                                                                                    false -> case (al_truthy(maps:get("emit-air", opts0, nil)) orelse
+                                                                                                        al_truthy(maps:get("emit-air-l", opts0, nil))) of
+                                                                                                        true -> Ce_3 = xac_emit_air_conflict_err(opts0),
+                                                                                                        case (Ce_3 =:= nil orelse Ce_3 =:= []) of
+                                                                                                            true -> nil;
+                                                                                                            false ->
+                                                                                                                al_cons(case al_truthy(maps:get("emit-air-l", opts0, nil)) of
                     true -> "emit-air-l";
                     false -> "emit-air"
                 end, Ce_3)
-                                                                                                    end;
-                                                                                                    false -> case (not al_null(xac_mt_conflict_err(opts0))) of
-                                                                                                        true -> xac_mt_conflict_err(opts0);
-                                                                                                        false -> nil
+                                                                                                        end;
+                                                                                                        false -> case (not al_null(xac_mt_conflict_err(opts0))) of
+                                                                                                            true -> xac_mt_conflict_err(opts0);
+                                                                                                            false -> nil
+                                                                                                        end
                                                                                                     end
                                                                                                 end
                                                                                             end

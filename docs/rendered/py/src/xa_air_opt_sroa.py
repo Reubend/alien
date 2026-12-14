@@ -43,6 +43,12 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Integer key of instruction `i` of block `b` in the per-function action maps.
@@ -4202,32 +4208,28 @@ def xa_air_opt_l_bswap_fn(fn):
                 return xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, bv))
 
 # Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-def xa_air_opt_dp_keep_ptr_inv2(ks, ptr_m, out):
-    if (ks is None):
-        return out
-    else:
-        k = head(ks)
-        return xa_air_opt_dp_keep_ptr_inv2(tail(ks), ptr_m, (
-            map_put(out, k, ptr_m.get(k))
-            if (stringp(k) and
-                (((al_len(k) >= 5) and
-                        (al_truthy(string_eq_at(k, 0, "s104:")) or
-                            al_truthy(string_eq_at(k, 0, "shl3:")) or
-                            al_truthy(string_eq_at(k, 0, "ub8v:")))) or
-                    ((al_len(k) >= 4) and
-                        (al_truthy(string_eq_at(k, 0, "ref:")) or
-                            al_truthy(string_eq_at(k, 0, "ls3:")) or
-                            al_truthy(string_eq_at(k, 0, "lb8:")) or
-                            al_truthy(string_eq_at(k, 0, "lbv:")) or
-                            al_truthy(string_eq_at(k, 0, "ubv:")))) or
-                    ((al_len(k) >= 3) and
-                        (al_truthy(string_eq_at(k, 0, "lv:")) or
-                            al_truthy(string_eq_at(k, 0, "lb:")) or
-                            al_truthy(string_eq_at(k, 0, "ul:")) or
-                            al_truthy(string_eq_at(k, 0, "um:")) or
-                            al_truthy(string_eq_at(k, 0, "ak:"))))))
-            else out
-        ))
+def xa_air_opt_dp_keep_ptr_inv2(ptr_m):
+    return al_map_fold((lambda out, k, v: (
+        map_put(out, k, v)
+        if (stringp(k) and
+            (((al_len(k) >= 5) and
+                    (al_truthy(string_eq_at(k, 0, "s104:")) or
+                        al_truthy(string_eq_at(k, 0, "shl3:")) or
+                        al_truthy(string_eq_at(k, 0, "ub8v:")))) or
+                ((al_len(k) >= 4) and
+                    (al_truthy(string_eq_at(k, 0, "ref:")) or
+                        al_truthy(string_eq_at(k, 0, "ls3:")) or
+                        al_truthy(string_eq_at(k, 0, "lb8:")) or
+                        al_truthy(string_eq_at(k, 0, "lbv:")) or
+                        al_truthy(string_eq_at(k, 0, "ubv:")))) or
+                ((al_len(k) >= 3) and
+                    (al_truthy(string_eq_at(k, 0, "lv:")) or
+                        al_truthy(string_eq_at(k, 0, "lb:")) or
+                        al_truthy(string_eq_at(k, 0, "ul:")) or
+                        al_truthy(string_eq_at(k, 0, "um:")) or
+                        al_truthy(string_eq_at(k, 0, "ak:"))))))
+        else out
+    )), {}, ptr_m)
 
 # Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.
 def xa_air_opt_dp_track_rel(d0, dty, op, args, valtbl, ptr_m):

@@ -1960,15 +1960,16 @@ fun xaObjFinishX64(cmod0: Any?, lmod: Any?, topFn: Any?, fnLblMap: Any?, dataMap
     if (libP != null && (xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")) != null) {
         return xaObjEmitX64Freestanding(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, tgtDesc, fnLblMap, uIrs)
     } else {
+        val skipLeaf = xaAirVHasAttrP(xaAirModAttrs(lmod), "opt-o0")
         val expIr = xaBeX64EmitExportCTrampsTdData(
             exps,
             libPfx,
             tgtDesc,
             fnLblMap,
             libP,
-            xaAirModFuncs(lmod1),
-            uIrs,
-            xaAirModData(lmod1)
+            if (skipLeaf != null) null else xaAirModFuncs(lmod1),
+            if (skipLeaf != null) null else uIrs,
+            if (skipLeaf != null) null else xaAirModData(lmod1)
         )
         val cbIr = xaBeX64EmitCallbackTramps(xaObjNormCbsForX64Loop(cbs, null), tgtDesc, fnLblMap)
         val saP = xaObjSaAnchorP(libP, exps, cbs)
@@ -2392,7 +2393,8 @@ fun xaObjA64BuildIr(cmod0: Any?, lmod: Any?, topFn: Any?, fnLblMap: Any?, dataMa
     if (libP != null && (xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")) != null) {
         return xaObjBuildA64FreestandingIr(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, fnLblMap, uIrs)
     } else {
-        val expIdx0 = if (libP != null && pairp(exps)) xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, emptyMap()) else null
+        val skipLeaf = xaAirVHasAttrP(xaAirModAttrs(lmod), "opt-o0")
+        val expIdx0 = if (libP != null && pairp(exps) && !(skipLeaf != null)) xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, emptyMap()) else null
         val expMd = if (expIdx0 != null && pairp(xaAirModData(lmod1))) xaBeLeafModDataPack(xaAirModData(lmod1)) else null
         val expIdx = if (expIdx0 != null && expMd != null) (expIdx0 + ("xa-leaf-mod-data" to expMd)) else expIdx0
         val expIr = xaObjA64EmitTrampsIndexed(
@@ -2919,9 +2921,19 @@ private fun xaObjLowerCmodPar(cmod: Any?, topFn: Any?): Any? {
 fun xaObjPrepLmodFpc(forms: Any?, td: Any?, libP: Any?, pfx: Any?, minos: Any?, sdk: Any?, capsStr: Any?, shk: Any?, o2: Any?, contracts: Any?, tcMode: Any?, allowStash: Any?, fpContract: Any?): Any? {
     val fsP = (pairp(o2) && o2.first == "fs")
     val o2Real = if (fsP != null) o2.second else o2
+    val o0P = o2Real == "o0"
     val mtOpts = xaMtOptsMkCli(td, true, libP, pfx, minos, sdk, xaBeA64CliLseP())
     val cmod0a = xaXaoCmodFpContractMode(
-        xaAirPrepCmodMtStash(forms, capsStr, shk, o2Real, contracts, tcMode, mtOpts, allowStash),
+        xaAirPrepCmodMtStash(
+            forms,
+            capsStr,
+            shk,
+            if (o0P != null) null else o2Real,
+            contracts,
+            tcMode,
+            mtOpts,
+            allowStash
+        ),
         fpContract
     )
     val wdbg = if (xaTgtWasmP(td) != null && (nth(8L, td)) != null) (nth(8L, td))["dbg"] else null
@@ -2949,22 +2961,47 @@ fun xaObjPrepLmodFpc(forms: Any?, td: Any?, libP: Any?, pfx: Any?, minos: Any?, 
     val hmod0 = if (xaAirErrP(lr) != null) error(lr.second) else lr.second
     val hmod1 = if (xaObjWasmNoSimdP(td) != null) xaObjNoLoopVecMod(hmod0) else hmod0
     val hmod2 = if (xaObjWasmCompactP(td) != null) xaObjAddFnAttrMod(hmod1, "wasm-compact") else hmod1
-    val hmod3 = if (o2Real == "size") xaObjAddFnAttrMod(hmod2, "opt-size") else hmod2
-    val hmod = run {
-        if (fsP != null) {
+    val hmod2b = run {
+        when {
+            xaTgtWasmP(td) != null -> {
+                xaObjAddFnAttrMod(hmod2, "tgt-wasm")
+            }
+            xaTgtA64P(td) != null -> {
+                xaObjAddFnAttrMod(hmod2, "tgt-a64")
+            }
+            else -> {
+                hmod2
+            }
+        }
+    }
+    val hmod3 = if (o2Real == "size") xaObjAddFnAttrMod(hmod2b, "opt-size") else hmod2b
+    val hmod4 = run {
+        if (o0P != null) {
             xaAirMkMod(
                 xaAirModName(hmod3),
                 xaAirModData(hmod3),
                 xaAirModFuncs(hmod3),
-                Pair("freestanding", xaAirModAttrs(hmod3))
+                Pair("opt-o0", xaAirModAttrs(hmod3))
             )
         } else {
             hmod3
         }
     }
+    val hmod = run {
+        if (fsP != null) {
+            xaAirMkMod(
+                xaAirModName(hmod4),
+                xaAirModData(hmod4),
+                xaAirModFuncs(hmod4),
+                Pair("freestanding", xaAirModAttrs(hmod4))
+            )
+        } else {
+            hmod4
+        }
+    }
     val modData = xaAirModData(hmod)
     val dataMap = xaAirBuildDataMapLoop(modData, emptyMap())
-    val lmod0 = xaAirOptCompileHmod(null, hmod)
+    val lmod0 = xaAirOptCompileHmod(o0P, hmod)
     val lmod = if (xaTgtWasmP(td) != null) xaObjWasmUnspecPrintMod(lmod0) else lmod0
     val lfuncs = xaAirModFuncs(lmod)
     val fnLblMap = xaAirRegLiftedLamsLoop(lfuncs, fnLblMap0, 0L)
@@ -3480,6 +3517,9 @@ fun xaObjCliParse(av: Any?, opts: Any?): Any? {
             }
             a == "--sdk-version" -> {
                 return xaObjCliParse(rest.second, (opts_2 + ("sdk-version" to rest.first)))
+            }
+            a == "-O0" -> {
+                return xaObjCliParse(rest, (opts_2 + ("o2" to "o0")))
             }
             a == "-O1" -> {
                 return xaObjCliParse(rest, (opts_2 + ("o2" to null)))

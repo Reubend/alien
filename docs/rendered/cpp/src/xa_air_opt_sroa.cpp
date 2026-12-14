@@ -533,6 +533,16 @@ template <typename M> inline auto al_map_keys(const M& m) {
     return out;
   } else { (void)m; return std::vector<AlVal>{}; }
 }
+template <typename F, typename A, typename M> inline auto al_map_fold(F&& fn, A acc, const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    for (const auto& kv : m) acc = fn(acc, kv.first, kv.second);
+    return acc;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_map_fold(std::forward<F>(fn), std::move(acc), *mp);
+    throw std::runtime_error("Expected map");
+  } else { (void)fn; (void)acc; (void)m; throw std::runtime_error("Expected map"); }
+}
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
@@ -7053,39 +7063,30 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-[[nodiscard]] AlVal xa_air_opt_dp_keep_ptr_inv2(auto ks, auto ptr_m, auto out) {
-  if (al_is_null(ks)) {
-    return out;
-  } else {
-    const auto k = al_head(ks);
-    return xa_air_opt_dp_keep_ptr_inv2(
-      al_tail(ks),
-      ptr_m,
-      [&]() -> AlVal {
-        if (al_is_str(k) &&
-          (((al_len(k) >= int64_t{5}) &&
-              (al_string_eq_at(k, int64_t{0}, "s104:") ||
-                al_string_eq_at(k, int64_t{0}, "shl3:") ||
-                al_string_eq_at(k, int64_t{0}, "ub8v:"))) ||
-            ((al_len(k) >= int64_t{4}) &&
-              (al_string_eq_at(k, int64_t{0}, "ref:") ||
-                al_string_eq_at(k, int64_t{0}, "ls3:") ||
-                al_string_eq_at(k, int64_t{0}, "lb8:") ||
-                al_string_eq_at(k, int64_t{0}, "lbv:") ||
-                al_string_eq_at(k, int64_t{0}, "ubv:"))) ||
-            ((al_len(k) >= int64_t{3}) &&
-              (al_string_eq_at(k, int64_t{0}, "lv:") ||
-                al_string_eq_at(k, int64_t{0}, "lb:") ||
-                al_string_eq_at(k, int64_t{0}, "ul:") ||
-                al_string_eq_at(k, int64_t{0}, "um:") ||
-                al_string_eq_at(k, int64_t{0}, "ak:"))))) {
-          return al_put(out, k, al_get(ptr_m, k));
-        } else {
-          return out;
-        }
-      }()
-    );
-  }
+[[nodiscard]] AlVal xa_air_opt_dp_keep_ptr_inv2(auto ptr_m) {
+  return al_map_fold([=](auto out, auto k, auto v) -> AlVal {
+    if (al_is_str(k) &&
+      (((al_len(k) >= int64_t{5}) &&
+          (al_string_eq_at(k, int64_t{0}, "s104:") ||
+            al_string_eq_at(k, int64_t{0}, "shl3:") ||
+            al_string_eq_at(k, int64_t{0}, "ub8v:"))) ||
+        ((al_len(k) >= int64_t{4}) &&
+          (al_string_eq_at(k, int64_t{0}, "ref:") ||
+            al_string_eq_at(k, int64_t{0}, "ls3:") ||
+            al_string_eq_at(k, int64_t{0}, "lb8:") ||
+            al_string_eq_at(k, int64_t{0}, "lbv:") ||
+            al_string_eq_at(k, int64_t{0}, "ubv:"))) ||
+        ((al_len(k) >= int64_t{3}) &&
+          (al_string_eq_at(k, int64_t{0}, "lv:") ||
+            al_string_eq_at(k, int64_t{0}, "lb:") ||
+            al_string_eq_at(k, int64_t{0}, "ul:") ||
+            al_string_eq_at(k, int64_t{0}, "um:") ||
+            al_string_eq_at(k, int64_t{0}, "ak:"))))) {
+      return al_put(out, k, v);
+    } else {
+      return out;
+    }
+  }, AlMap{}, ptr_m);
 }
 
 /// Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.

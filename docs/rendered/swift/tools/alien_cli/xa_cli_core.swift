@@ -2897,20 +2897,25 @@ func xacParseArgsLoop(_ args: XacStrList, _ opts: XacOpts) -> XacResult<Any> {
                 rest,
                 (opts.merging(["shake": Optional<Any>.none as Any]) { _, new in new }).merging(["no-shake": true]) { _, new in new }
             )
+        } else if (a == "-O0" || a == "--O0") {
+            return xacParseArgsLoop(
+                rest,
+                (((opts.merging(["o0": true]) { _, new in new }).merging(["o2": Optional<Any>.none as Any]) { _, new in new }).merging(["opt-size": Optional<Any>.none as Any]) { _, new in new }).merging(["o1-set": Optional<Any>.none as Any]) { _, new in new }
+            )
         } else if (a == "-O1" || a == "--O1") {
             return xacParseArgsLoop(
                 rest,
-                ((opts.merging(["o2": Optional<Any>.none as Any]) { _, new in new }).merging(["opt-size": Optional<Any>.none as Any]) { _, new in new }).merging(["o1-set": true]) { _, new in new }
+                (((opts.merging(["o0": Optional<Any>.none as Any]) { _, new in new }).merging(["o2": Optional<Any>.none as Any]) { _, new in new }).merging(["opt-size": Optional<Any>.none as Any]) { _, new in new }).merging(["o1-set": true]) { _, new in new }
             )
         } else if (a == "-O2" || a == "--O2") {
             return xacParseArgsLoop(
                 rest,
-                (opts.merging(["o2": true]) { _, new in new }).merging(["opt-size": Optional<Any>.none as Any]) { _, new in new }
+                ((opts.merging(["o0": Optional<Any>.none as Any]) { _, new in new }).merging(["o2": true]) { _, new in new }).merging(["opt-size": Optional<Any>.none as Any]) { _, new in new }
             )
         } else if (a == "-Os" || a == "--Os") {
             return xacParseArgsLoop(
                 rest,
-                (opts.merging(["o2": true]) { _, new in new }).merging(["opt-size": true]) { _, new in new }
+                ((opts.merging(["o0": Optional<Any>.none as Any]) { _, new in new }).merging(["o2": true]) { _, new in new }).merging(["opt-size": true]) { _, new in new }
             )
         } else if a == "--profile-json" {
             return xacParseArgsLoop(

@@ -2334,15 +2334,16 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 	if (alTruthy(libP) && alTruthy(xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding"))) {
 		return xaObjEmitX64Freestanding(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, tgtDesc, fnLblMap, uIrs)
 	} else {
+		skipLeaf := xaAirVHasAttrP(xaAirModAttrs(lmod), "opt-o0")
 		expIr := xaBeX64EmitExportCTrampsTdData(
 			exps,
 			libPfx,
 			tgtDesc,
 			fnLblMap,
 			libP,
-			xaAirModFuncs(lmod1),
-			uIrs,
-			xaAirModData(lmod1),
+			func() any { if alTruthy(skipLeaf) { return nil }; return xaAirModFuncs(lmod1) }(),
+			func() any { if alTruthy(skipLeaf) { return nil }; return uIrs }(),
+			func() any { if alTruthy(skipLeaf) { return nil }; return xaAirModData(lmod1) }(),
 		)
 		cbIr := xaBeX64EmitCallbackTramps(xaObjNormCbsForX64Loop(cbs, nil), tgtDesc, fnLblMap)
 		saP := xaObjSaAnchorP(libP, exps, cbs)
@@ -2823,7 +2824,8 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 	if (alTruthy(libP) && alTruthy(xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding"))) {
 		return xaObjBuildA64FreestandingIr(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, fnLblMap, uIrs)
 	} else {
-		expIdx0 := func() any { if (alTruthy(libP) && pairp(exps)) { return xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, map[any]any{}) }; return nil }()
+		skipLeaf := xaAirVHasAttrP(xaAirModAttrs(lmod), "opt-o0")
+		expIdx0 := func() any { if (alTruthy(libP) && pairp(exps) && (!alTruthy(skipLeaf))) { return xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, map[any]any{}) }; return nil }()
 		expMd := func() any { if (alTruthy(expIdx0) && pairp(xaAirModData(lmod1))) { return xaBeLeafModDataPack(xaAirModData(lmod1)) }; return nil }()
 		expIdx := func() any { if (alTruthy(expIdx0) && alTruthy(expMd)) { return alPut(expIdx0, alSym("xa-leaf-mod-data"), expMd) }; return expIdx0 }()
 		expIr := xaObjA64EmitTrampsIndexed(
@@ -3393,9 +3395,19 @@ func xaObjLowerCmodPar(cmod any, topFn any) any {
 func xaObjPrepLmodFpc(forms any, td any, libP any, pfx any, minos any, sdk any, capsStr any, shk any, o2 any, contracts any, tcMode any, allowStash any, fpContract any) any {
 	fsP := (pairp(o2) && alEq(alHead(o2), alSym("fs")))
 	o2Real := func() any { if alTruthy(fsP) { return alTail(o2) }; return o2 }()
+	o0P := alEq(o2Real, alSym("o0"))
 	mtOpts := xaMtOptsMkCli(td, true, libP, pfx, minos, sdk, xaBeA64CliLseP())
 	cmod0a := xaXaoCmodFpContractMode(
-		xaAirPrepCmodMtStash(forms, capsStr, shk, o2Real, contracts, tcMode, mtOpts, allowStash),
+		xaAirPrepCmodMtStash(
+			forms,
+			capsStr,
+			shk,
+			func() any { if alTruthy(o0P) { return nil }; return o2Real }(),
+			contracts,
+			tcMode,
+			mtOpts,
+			allowStash,
+		),
 		fpContract,
 	)
 	wdbg := func() any { if (alTruthy(xaTgtWasmP(td)) && (!(nth(8, td) == nil))) { return alGet(nth(8, td), "dbg") }; return nil }()
@@ -3419,22 +3431,43 @@ func xaObjPrepLmodFpc(forms any, td any, libP any, pfx any, minos any, sdk any, 
 	hmod0 := func() any { if alTruthy(xaAirErrP(lr)) { return func() any { panic(alTail(lr)) }() }; return alTail(lr) }()
 	hmod1 := func() any { if alTruthy(xaObjWasmNoSimdP(td)) { return xaObjNoLoopVecMod(hmod0) }; return hmod0 }()
 	hmod2 := func() any { if alTruthy(xaObjWasmCompactP(td)) { return xaObjAddFnAttrMod(hmod1, "wasm-compact") }; return hmod1 }()
-	hmod3 := func() any { if alEq(o2Real, alSym("size")) { return xaObjAddFnAttrMod(hmod2, "opt-size") }; return hmod2 }()
-	hmod := func() any {
-		if alTruthy(fsP) {
+	hmod2b := func() any {
+		if alTruthy(xaTgtWasmP(td)) {
+			return xaObjAddFnAttrMod(hmod2, "tgt-wasm")
+		} else if alTruthy(xaTgtA64P(td)) {
+			return xaObjAddFnAttrMod(hmod2, "tgt-a64")
+		} else {
+			return hmod2
+		}
+	}()
+	hmod3 := func() any { if alEq(o2Real, alSym("size")) { return xaObjAddFnAttrMod(hmod2b, "opt-size") }; return hmod2b }()
+	hmod4 := func() any {
+		if alTruthy(o0P) {
 			return xaAirMkMod(
 				xaAirModName(hmod3),
 				xaAirModData(hmod3),
 				xaAirModFuncs(hmod3),
-				alCons("freestanding", xaAirModAttrs(hmod3)),
+				alCons("opt-o0", xaAirModAttrs(hmod3)),
 			)
 		} else {
 			return hmod3
 		}
 	}()
+	hmod := func() any {
+		if alTruthy(fsP) {
+			return xaAirMkMod(
+				xaAirModName(hmod4),
+				xaAirModData(hmod4),
+				xaAirModFuncs(hmod4),
+				alCons("freestanding", xaAirModAttrs(hmod4)),
+			)
+		} else {
+			return hmod4
+		}
+	}()
 	modData := xaAirModData(hmod)
 	dataMap := xaAirBuildDataMapLoop(modData, map[any]any{})
-	lmod0 := xaAirOptCompileHmod(nil, hmod)
+	lmod0 := xaAirOptCompileHmod(o0P, hmod)
 	lmod := func() any { if alTruthy(xaTgtWasmP(td)) { return xaObjWasmUnspecPrintMod(lmod0) }; return lmod0 }()
 	lfuncs := xaAirModFuncs(lmod)
 	fnLblMap := xaAirRegLiftedLamsLoop(lfuncs, fnLblMap0, 0)
@@ -4014,6 +4047,8 @@ func xaObjCliParse(av any, opts any) any {
 			return xaObjCliParse(alTail(rest), alPut(opts_2, "minos", alHead(rest)))
 		} else if alEqual(a, "--sdk-version") {
 			return xaObjCliParse(alTail(rest), alPut(opts_2, "sdk-version", alHead(rest)))
+		} else if alEqual(a, "-O0") {
+			return xaObjCliParse(rest, alPut(opts_2, "o2", alSym("o0")))
 		} else if alEqual(a, "-O1") {
 			return xaObjCliParse(rest, alPut(opts_2, "o2", nil))
 		} else if alEqual(a, "-O2") {

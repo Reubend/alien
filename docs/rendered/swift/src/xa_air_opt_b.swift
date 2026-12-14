@@ -1578,7 +1578,7 @@ private func xaAirOptLDpPureSt(_ st: Any?, _ nogcNotcP: Any?) -> Any? {
         } else if Int64(pm.count) == 0 {
             return pm
         } else {
-            return xaAirOptDpKeepPtrInv2(mapKeys(pm), pm, [:])
+            return xaAirOptDpKeepPtrInv2(pm)
         }
     }())
     let am1 = ({
@@ -1587,7 +1587,7 @@ private func xaAirOptLDpPureSt(_ st: Any?, _ nogcNotcP: Any?) -> Any? {
         } else if Int64(am.count) == 0 {
             return am
         } else {
-            return xaAirOptDpKeepVl(mapKeys(am), am, [:])
+            return xaAirOptDpKeepVl(am)
         }
     }())
     return [st[0], st[1], st[2], st[3], pm1, am1, st[6], st[7]]
@@ -2094,7 +2094,7 @@ func xaAirOptLDpInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ st: Any?, _ gsub
         let hasAdd = Int64(addM.count) > 0
         let keepPtr = ((hasPtr != nil || hasAdd != nil) ? xaAirOptLDpNoncallNogcP(op, attrs) : true)
         let keepAdd = (keepPtr != nil || (noTcP != nil && (xaAirOptLDpNogcCallP(op, attrs)) != nil))
-        let ptrM0a = ((!(hasPtr != nil) || keepPtr != nil) ? ptrM : xaAirOptDpKeepPtrInv2(mapKeys(ptrM), ptrM, [:]))
+        let ptrM0a = ((!(hasPtr != nil) || keepPtr != nil) ? ptrM : xaAirOptDpKeepPtrInv2(ptrM))
         let refSrc = ({
             if (one != nil && op == "h.refine" && pairp(args) && xaAirVOpTag(args.0) == "var") {
                 return xaAirVOpArg1(args.0)
@@ -2127,7 +2127,7 @@ func xaAirOptLDpInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ st: Any?, _ gsub
                 }
             }
         }())
-        let addM0 = ((!(hasAdd != nil) || keepAdd != nil) ? addM : xaAirOptDpKeepVl(mapKeys(addM), addM, [:]))
+        let addM0 = ((!(hasAdd != nil) || keepAdd != nil) ? addM : xaAirOptDpKeepVl(addM))
         let srng1 = ((one != nil && dty == "i64") ? xaAirOptLDpSrngInst(d0, op, args, valtbl, srng) : srng)
         let dpEx = ((one != nil && dty == "i64") ? xaAirOptDpTrackI64(d0, op, args, valtbl, ptrM0, srng1) : nil)
         let ptrM1a = (dpEx == nil ? ptrM0 : dpEx.0)

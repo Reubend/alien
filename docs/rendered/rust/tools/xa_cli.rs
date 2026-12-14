@@ -1555,7 +1555,7 @@ pub fn xa_cli_main() -> i64 {
                     } else {
                         cons("verify-native", ce)
                     }
-                } } else { (if (!xac_strict_types_conflict_err(opts0).is_none()) { xac_strict_types_conflict_err(opts0) } else { (if (!xac_acr_conflict_err(opts0).is_none()) { xac_acr_conflict_err(opts0) } else { (if (!xac_debug_info_mode_err(opts0).is_none()) { xac_debug_info_mode_err(opts0) } else { (if (!xac_daemon_flags_conflict_err(opts0).is_none()) { xac_daemon_flags_conflict_err(opts0) } else { (if (!xac_no_typecheck_conflict_err(opts0).is_none()) { xac_no_typecheck_conflict_err(opts0) } else { (if (!xac_fmt_only_opt_err(opts0).is_none()) { cons("cli", xac_fmt_only_opt_err(opts0)) } else { (if al_truthy(&(opts0.get("fmt"))) { {
+                } } else { (if (!xac_strict_types_conflict_err(opts0).is_none()) { xac_strict_types_conflict_err(opts0) } else { (if (!xac_acr_conflict_err(opts0).is_none()) { xac_acr_conflict_err(opts0) } else { (if (!xac_debug_info_mode_err(opts0).is_none()) { xac_debug_info_mode_err(opts0) } else { (if (!xac_o0_mode_err(opts0).is_none()) { xac_o0_mode_err(opts0) } else { (if (!xac_daemon_flags_conflict_err(opts0).is_none()) { xac_daemon_flags_conflict_err(opts0) } else { (if (!xac_no_typecheck_conflict_err(opts0).is_none()) { xac_no_typecheck_conflict_err(opts0) } else { (if (!xac_fmt_only_opt_err(opts0).is_none()) { cons("cli", xac_fmt_only_opt_err(opts0)) } else { (if al_truthy(&(opts0.get("fmt"))) { {
                     let ce = xac_fmt_conflict_err(opts0);
                     if ce.is_none() {
                         None
@@ -1576,7 +1576,7 @@ pub fn xa_cli_main() -> i64 {
                     } else {
                         cons((if al_truthy(&(opts0.get("emit-air-l"))) { "emit-air-l" } else { "emit-air" }), ce)
                     }
-                } } else { (if (!xac_mt_conflict_err(opts0).is_none()) { xac_mt_conflict_err(opts0) } else { None }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) });
+                } } else { (if (!xac_mt_conflict_err(opts0).is_none()) { xac_mt_conflict_err(opts0) } else { None }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) });
                 if (!pre_err.is_none()) {
                     xac_err_opts(opts0, head(pre_err), tail(pre_err), 1, t0)
                 } else {

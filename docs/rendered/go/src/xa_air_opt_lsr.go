@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 252 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 254 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -943,6 +943,39 @@ func xaAirOptNoSb2Mod(lmod any) any {
 		xaAirOptNoSb2Fns(xaAirModFuncs(lmod), nil),
 		xaAirModAttrs(lmod),
 	)
+}
+
+// O(nb) incoming-edge argument collector (`blk-name -> (arg-list ...)`), replacing O(nb^2) all-block scans in `m8` & `r11ss`.
+// local
+func xaAirR5IncOps(ops any, m any) any {
+	if (ops == nil) {
+		return m
+	} else {
+		o := alHead(ops)
+		tg := xaAirVOpTag(o)
+		if alEq(tg, alSym("blk-ref")) {
+			tnm := alStr(xaAirVOpArg1(o))
+			return xaAirR5IncOps(alTail(ops), alPut(m, tnm, alCons(xaAirVOpArg2(o), alGet(m, tnm))))
+		} else if alEq(tg, alSym("sw-arm")) {
+			return xaAirR5IncOps(alCons(nth(2, o), alTail(ops)), m)
+		} else {
+			return xaAirR5IncOps(alTail(ops), m)
+		}
+	}
+}
+
+func xaAirR5CollectIncArgs(blks []any, b int64, nb int64, m any) any {
+	if (b >= nb) {
+		return m
+	} else {
+		tm := xaAirBlkTerm(alVecRef(blks, b))
+		return xaAirR5CollectIncArgs(
+			blks,
+			alWrap((b + 1)),
+			nb,
+			func() any { if (tm == nil) { return m }; return xaAirR5IncOps(xaAirTermArgs(tm), m) }(),
+		)
+	}
 }
 
 // True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).

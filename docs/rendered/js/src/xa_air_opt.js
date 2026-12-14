@@ -46,6 +46,13 @@ function al_vec_ref(v, i) { // negative i counts from the end; out of range is a
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
+function al_map_fold(fn, init, m) { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
+}
 function al_mod(a, b) { // integer floored modulo: result has the sign of b
   if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
   if (b === 0n) throw new Error("division by zero");
@@ -2456,19 +2463,16 @@ function xaAirOptDpKeepPtrInv(ks, ptrM, out) {
 }
 
 /** Retain immutable `"vl:"` (fixed-length vector element count) keys across dominator merges without extending `"vb:"` live ranges across loops. */
-function xaAirOptDpKeepVl(ks, addM, out) {
-  if ((ks === null)) {
-    return out;
-  } else {
-    const k = head(ks);
-    return xaAirOptDpKeepVl(tail(ks), addM, (
-      (stringp(k) &&
-        (al_len(k) >= 3n) &&
-        (al_truthy(stringEqAt(k, 0n, "vl:")) || al_truthy(stringEqAt(k, 0n, "vb:"))))
-        ? mapPut(out, k, (addM.get(k) ?? null))
-        : out
-    ));
-  }
+function xaAirOptDpKeepVl(addM) {
+  return al_map_fold(((out, k, v) => {
+    if ((stringp(k) &&
+      (al_len(k) >= 3n) &&
+      (al_truthy(stringEqAt(k, 0n, "vl:")) || al_truthy(stringEqAt(k, 0n, "vb:"))))) {
+      return mapPut(out, k, v);
+    } else {
+      return out;
+    }
+  }), new Map(), addM);
 }
 
 /**

@@ -3682,15 +3682,26 @@ template <typename A = AlVal>
       return xac_parse_args_loop(rest, al_put(al_put(opts, "shake", true), "no-shake", nullptr));
     } else if (al_equal(a, "--no-shake")) {
       return xac_parse_args_loop(rest, al_put(al_put(opts, "shake", nullptr), "no-shake", true));
+    } else if (al_equal(a, "-O0") || al_equal(a, "--O0")) {
+      return xac_parse_args_loop(
+        rest,
+        al_put(al_put(al_put(al_put(opts, "o0", true), "o2", nullptr), "opt-size", nullptr), "o1-set", nullptr)
+      );
     } else if (al_equal(a, "-O1") || al_equal(a, "--O1")) {
       return xac_parse_args_loop(
         rest,
-        al_put(al_put(al_put(opts, "o2", nullptr), "opt-size", nullptr), "o1-set", true)
+        al_put(al_put(al_put(al_put(opts, "o0", nullptr), "o2", nullptr), "opt-size", nullptr), "o1-set", true)
       );
     } else if (al_equal(a, "-O2") || al_equal(a, "--O2")) {
-      return xac_parse_args_loop(rest, al_put(al_put(opts, "o2", true), "opt-size", nullptr));
+      return xac_parse_args_loop(
+        rest,
+        al_put(al_put(al_put(opts, "o0", nullptr), "o2", true), "opt-size", nullptr)
+      );
     } else if (al_equal(a, "-Os") || al_equal(a, "--Os")) {
-      return xac_parse_args_loop(rest, al_put(al_put(opts, "o2", true), "opt-size", true));
+      return xac_parse_args_loop(
+        rest,
+        al_put(al_put(al_put(opts, "o0", nullptr), "o2", true), "opt-size", true)
+      );
     } else if (al_equal(a, "--profile-json")) {
       return xac_parse_args_loop(rest, al_put(al_put(opts, "profile", true), "profile-json", true));
     } else if (al_equal(a, "--")) {

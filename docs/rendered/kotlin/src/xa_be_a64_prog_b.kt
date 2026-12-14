@@ -1534,7 +1534,11 @@ fun xaBeA64BuildElfFromCmodTgt(cmod0: Any?, prof: Any?): Any? {
     val fnLblMap0 = xaAirBuildFnLblMap(cmod0, topFn)
     val sb = xaCmodSandboxP(cmod0)
     val bcloTbl = xaAirRtBcloTable()
-    if (verifyIr == null && sb == null && nF0 >= 64L && xaAirWproofModuleProposalsP(cmod0) == null) {
+    if (!(prof == "o0") &&
+        verifyIr == null &&
+        sb == null &&
+        nF0 >= 64L &&
+        xaAirWproofModuleProposalsP(cmod0) == null) {
         val sr = xaAirLScanCmod(cmod0, topFn, null)
         if (xaAirErrP(sr) != null) {
             error(sr.second)
@@ -1624,18 +1628,21 @@ fun xaBeA64BuildElfFromCmodTgt(cmod0: Any?, prof: Any?): Any? {
         }
     } else {
         val lr = xaAirLLowerModCmodOpts(cmod0, topFn, listOf("module", true, null))
-        val hmod = if (xaAirErrP(lr) != null) error(lr.second) else lr.second
+        val hmod0 = if (xaAirErrP(lr) != null) error(lr.second) else lr.second
+        val hmod = xaObjAddFnAttrMod(hmod0, "tgt-a64")
         val modData = xaAirModData(hmod)
         val dataMap = xaBeA64BuildDataMapLoop(modData, emptyMap())
-        val noInl = (prof != null || xaCmodTraceFn(cmod0) != null)
-        val lmod = xaAirOptCompileHmodOpts(null, hmod, noInl)
+        val o0P = prof == "o0"
+        val profReal = if (o0P != null) null else prof
+        val noInl = (o0P != null || profReal != null || xaCmodTraceFn(cmod0) != null)
+        val lmod = xaAirOptCompileHmodOpts(o0P, hmod, noInl)
         val _verify = if (verifyIr != null) xaAirM4bVerifyUser(lmod) else true
         val lfuncs0 = xaAirModFuncs(lmod)
         val fnLblMap = xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0L)
         val lamDacc = xaAirEmitLamClosLoop(lfuncs0, fnLblMap, topFn, xaCmodXcmfuns(cmod0), xaCmodXcmdata(cmod0))
         val cmod0b = xaBeA64CmodSetData(cmod0, lamDacc)
         val cmod0p = xaAirPreinternDataLoop(modData, cmod0b)
-        val lfuncs = if (prof == null) lfuncs0 else xaAirAttachProfFidsLoop(lfuncs0, xaCmodXcmfuns(cmod0p), topFn, null)
+        val lfuncs = if (profReal == null) lfuncs0 else xaAirAttachProfFidsLoop(lfuncs0, xaCmodXcmfuns(cmod0p), topFn, null)
         val fSp = xaAirSplitTopFn(lfuncs, topFn, xaCmodXcmfuns(cmod0p), null, null)
         val uNhr = xaBeA64UserNhrFns(fSp.first, cmod0p)
         val uRes = xaBeA64CompileModPackedParNhr(fSp.first, fnLblMap, dataMap, cmod0p, null, verifyIr, uNhr)

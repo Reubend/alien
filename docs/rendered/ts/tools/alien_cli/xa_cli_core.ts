@@ -3152,12 +3152,14 @@ export function xacParseArgsLoop(args: XacStrList, opts: XacOpts): XacResult<unk
       return xacParseArgsLoop(rest, mapPut(mapPut(opts, "shake", true), "no-shake", null));
     } else if (al_equal(a, "--no-shake")) {
       return xacParseArgsLoop(rest, mapPut(mapPut(opts, "shake", null), "no-shake", true));
+    } else if ((al_equal(a, "-O0") || al_equal(a, "--O0"))) {
+      return xacParseArgsLoop(rest, mapPut(mapPut(mapPut(mapPut(opts, "o0", true), "o2", null), "opt-size", null), "o1-set", null));
     } else if ((al_equal(a, "-O1") || al_equal(a, "--O1"))) {
-      return xacParseArgsLoop(rest, mapPut(mapPut(mapPut(opts, "o2", null), "opt-size", null), "o1-set", true));
+      return xacParseArgsLoop(rest, mapPut(mapPut(mapPut(mapPut(opts, "o0", null), "o2", null), "opt-size", null), "o1-set", true));
     } else if ((al_equal(a, "-O2") || al_equal(a, "--O2"))) {
-      return xacParseArgsLoop(rest, mapPut(mapPut(opts, "o2", true), "opt-size", null));
+      return xacParseArgsLoop(rest, mapPut(mapPut(mapPut(opts, "o0", null), "o2", true), "opt-size", null));
     } else if ((al_equal(a, "-Os") || al_equal(a, "--Os"))) {
-      return xacParseArgsLoop(rest, mapPut(mapPut(opts, "o2", true), "opt-size", true));
+      return xacParseArgsLoop(rest, mapPut(mapPut(mapPut(opts, "o0", null), "o2", true), "opt-size", true));
     } else if (al_equal(a, "--profile-json")) {
       return xacParseArgsLoop(rest, mapPut(mapPut(opts, "profile", true), "profile-json", true));
     } else if (al_equal(a, "--")) {

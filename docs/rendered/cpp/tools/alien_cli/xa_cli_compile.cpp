@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 146 fns, 0 structs | 60 effectful]
+// [Alien pure view (cpp) | 148 fns, 0 structs | 60 effectful]
 // effects: sys-exec=13
 
 #include <any>
@@ -1549,10 +1549,12 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Return the effective optimization flag (`-O1`, `-O2`, or `-Os`) from CLI options `opts`.
+/// Return the effective optimization flag (`-O0`, `-O1`, `-O2`, or `-Os`) from CLI options `opts`.
 // local
 [[nodiscard]] std::string xac_opt_flag(XacOpts opts) {
-  if (al_truthy(al_get(opts, "opt-size"))) {
+  if (al_truthy(al_get(opts, "o0"))) {
+    return "-O0";
+  } else if (al_truthy(al_get(opts, "opt-size"))) {
     return "-Os";
   } else if (al_truthy(al_get(opts, "o2"))) {
     return "-O2";
@@ -1687,6 +1689,70 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     return al_head(vals);
   } else {
     return xac_debug_bad_map(al_tail(vals));
+  }
+}
+
+/// Reject `-O0` combinations that would otherwise silently fall back to `-O1` or `-O2`.
+[[nodiscard]] AlVal xac_o0_conflict_err(XacOpts opts) {
+  if (al_is_null(al_get(opts, "o0"))) {
+    return nullptr;
+  } else {
+    const auto bad = [&]() -> AlVal {
+      if (al_truthy(al_get(opts, "acr"))) {
+        return "--acr";
+      } else if (al_truthy(al_get(opts, "verify-ir"))) {
+        return "--verify-ir";
+      } else if (al_truthy(al_get(opts, "debug-info"))) {
+        return "-g";
+      } else if (!(al_is_null(al_get(opts, "debug-prefix-map-rev")))) {
+        return "--debug-prefix-map";
+      } else if (al_truthy(al_get(opts, "xao-cache"))) {
+        return "--xao-cache";
+      } else if (al_truthy(al_get(opts, "auto-xao"))) {
+        return "--auto-xao";
+      } else if (al_truthy(al_get(opts, "fast"))) {
+        return "--fast";
+      } else if (al_truthy(al_get(opts, "profile"))) {
+        return "--profile";
+      } else if (!(al_is_null(al_get(opts, "trace")))) {
+        return "--trace";
+      } else if (!(al_is_null(al_get(opts, "check-contracts")))) {
+        return "--check-contracts";
+      } else if (!(al_is_null(al_get(opts, "caps")))) {
+        return "--caps";
+      } else if (al_truthy(al_get(opts, "no-shake"))) {
+        return "--no-shake";
+      } else if (al_truthy(al_get(opts, "freestanding"))) {
+        return "--freestanding";
+      } else if (al_truthy(xac_freestanding_target_p(opts))) {
+        return "--target freestanding";
+      } else {
+        return nullptr;
+      }
+    }();
+    if (al_is_null(bad)) {
+      return nullptr;
+    } else {
+      return al_cat("-O0 cannot be combined with ", bad, " (use -O1 or -O2)");
+    }
+  }
+}
+
+/// Reject `-O0` when paired with a non-compile CLI mode (eval, JIT, verify, fmt, render, lean, daemons)
+/// or any unsupported `-O0` build flag.
+[[nodiscard]] AlVal xac_o0_mode_err(XacOpts opts) {
+  if (al_is_null(al_get(opts, "o0"))) {
+    return nullptr;
+  } else {
+    const auto nc = xac_active_non_compile_flag(opts);
+    const auto ce = xac_o0_conflict_err(opts);
+    if (!al_is_null(nc)) {
+      return al_cons("cli", al_cat("-O0 cannot be combined with ", nc, " (-O0 applies only to AOT builds)"));
+    } else if (!al_is_null(ce)) {
+      return al_cons("cli", ce);
+    } else {
+      return nullptr;
+    }
   }
 }
 
@@ -2072,6 +2138,12 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
           "--call",
           (al_truthy(is_a64) ? "xa-compile-air-a64-to-elf-full-prof" : "xa-compile-air-m4b-elf-full-prof")
         ), in_flags), al_list("--args", xac_air_full_prof_args(opts))), tail);
+      } else if (al_truthy(al_get(opts, "o0"))) {
+        return al_append(al_append(al_list(
+          compiler,
+          "--call",
+          (al_truthy(is_a64) ? "xa-compile-air-a64-to-elf-o0" : "xa-compile-air-m4b-elf-o0")
+        ), in_flags), tail);
       } else if (al_truthy(al_get(opts, "o2"))) {
         return al_append(al_append(al_list(
           compiler,

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 216 fns, 0 structs | 21 effectful]
+# [Alien pure view (python) | 217 fns, 0 structs | 22 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2422,16 +2422,20 @@ def xa_air_m4b_finish_hmod_chk(cmod0, top_fn, prof, inline_p, no_inl, hmod, veri
         if al_truthy(inline_p)
         else hmod
     )
+    o0_p = al_eq(no_inl, sym("o0"))
     par_small = (
-        al_bool((verify_ir is None)) and
-        (al_bool((xa_cmod_sandbox_p(cmod0) is None)) and al_bool((xa_list_len(hfuncs1) >= 4)))
+        al_bool((not al_truthy(o0_p))) and
+        (
+            al_bool((verify_ir is None)) and
+            (al_bool((xa_cmod_sandbox_p(cmod0) is None)) and al_bool((xa_list_len(hfuncs1) >= 4)))
+        )
     )
     opt_res = (
         xa_air_m4b_opt_hmod_par_small(hmod1, (inline_p if al_truthy(inline_p) else no_inl), xa_cmod_o2_p(cmod0), chk)
         if al_truthy(par_small)
         else (
             lambda _c:
-                cons(xa_air_opt_compile_hmod_opts(None, hmod1, (inline_p if al_truthy(inline_p) else no_inl)), None)
+                cons(xa_air_opt_compile_hmod_opts(o0_p, hmod1, (inline_p if al_truthy(inline_p) else no_inl)), None)
         )(xa_air_run_deferred_chk(chk))
     )
     lmod0 = head(opt_res)
@@ -2524,6 +2528,15 @@ def xa_compile_air_elf_verified(forms, caps_str, shk, prof, pure, o2, contracts,
 # !caps: (!jit !io !try)
 def xa_compile_air_m4b_elf_full(forms, caps_str, shk, pure, o2):
     return xa_compile_air_m4b_elf_full_prof(forms, caps_str, shk, None, pure, o2, None, None)
+
+# Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed M4b ELF64 binary.
+# !caps: (!jit !io !try)
+def xa_compile_air_m4b_elf_o0(forms):
+    cmod = xa_air_prep_cmod_opts(forms, "all", True, None, True, None, None, None, True)
+    top_fn = xa_air_pick_top_fn(xa_cmod_xcmfuns(cmod), 0)
+    lr = xa_air_l_lower_mod_cmod_opts(cmod, top_fn, ["module", True, None])
+    hmod = (raise_err(tail(lr)) if al_truthy(xa_air_err_p(lr)) else tail(lr))
+    return xa_air_m4b_finish_hmod_chk(cmod, top_fn, None, None, sym("o0"), hmod, xa_cli_verify_ir_p(), None)
 
 # Compile forms into a packed shaken M4b AIR-runtime ELF64 binary.
 # !caps: (!jit !io !try)
@@ -4947,21 +4960,21 @@ def xa_air_m4b_opt_hmod_par_small(hmod, no_inline_p, o2_p, chk):
     f0 = xa_air_m4b_wproof_pre_ipa(mid, None)
     f1 = xa_air_ipa_len_range_l_mod(f0, mod_data)
     f1b = xa_air_opt_l_inline_ro_loop_fns(f1)
-    f2 = xa_air_ipa_svnm_promote_x64(f1b)
+    f2 = (xa_air_ipa_svnm_promote_x64(f1b) if al_truthy(o2_p) else f1b)
     ro_fns = xa_air_pwf_ro_fns(f2, {})
     f2p = (
-        xa_air_m4b_par_map_ord(f2, sym("lpost"), ro_fns, k_lim)
+        xa_air_m4b_par_map_ord(f2, sym("lpost"), ro_fns, 16)
         if (al_truthy(o2_p) and (xa_list_len(f2) >= 8))
         else xa_air_m4b_seq_lpost_loop(f2, ro_fns, None)
     )
     f3 = xa_air_opt_l_inline_straight_mod(f2p)
-    f4 = (f3 if (not al_truthy(o2_p)) else ((
+    f4 = (f3 if ((not al_truthy(o2_p)) or (not al_truthy(xa_air_any_o2_non_size_p(f3)))) else ((
         lambda f3a:
-            xa_air_opt_r4_post_mod_data(xa_air_m4b_par_map_ord(f3a, sym("r2post"), None, k_lim), mod_data)
+            xa_air_opt_r4_post_mod_data(xa_air_m4b_par_map_ord(f3a, sym("r2post"), None, 16), mod_data)
     )(xa_air_opt_r3_prop_len_ret_fns_data(
             xa_air_opt_r3_ipa_i32_pwf_fns_data(xa_air_opt_r3_inl_pwf_fns(f3), mod_data),
             mod_data
-        )) if (xa_list_len(f3) >= 24) else xa_air_opt_r2_post_mod_data(f3, mod_data)))
+        )) if (xa_list_len(f3) >= 8) else xa_air_opt_r2_post_mod_data(f3, mod_data)))
     f5 = xa_air_m4b_wproof_pre_ipa(f4, None)
     priv_p = xa_air_v_has_attr_p(xa_air_mod_attrs(hmod1), "privileged")
     lfns = xa_air_l_fix_effects_opts(f5, priv_p)

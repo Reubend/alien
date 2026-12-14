@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 272 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 276 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4838,8 +4838,51 @@ function xaAirOptBwUleDomP(vr, k, b, cx, n) {
   }
 }
 
+function xaAirAnyO2NonSizeP(fns) {
+  if ((fns === null)) {
+    return null;
+  } else if (al_truthy((() => {
+    const at = xaAirFnAttrs(head(fns));
+    return (
+      al_truthy(xaAirVHasAttrP(at, "loop-opt"))
+        ? al_bool((!(al_truthy(xaAirVHasAttrP(at, "opt-size")))))
+        : null
+    );
+  })())) {
+    return true;
+  } else {
+    return xaAirAnyO2NonSizeP(tail(fns));
+  }
+}
+
+// local
+function xaAirFnsX64TgtP(fns) {
+  if ((fns === null)) {
+    return null;
+  } else {
+    const at = xaAirFnAttrs(head(fns));
+    return (
+      al_bool((!(al_truthy(xaAirVHasAttrP(at, "tgt-a64"))))) &&
+      al_bool((!(al_truthy(xaAirVHasAttrP(at, "tgt-wasm")))))
+    );
+  }
+}
+
 function xaAirOptLFnPostRo(fn, roFns) {
-  return xaAirWproofLCheck(xaAirOptR1SinkColdFn(xaAirOptR1SinkBrFn(xaAirOptR1Load2WinFn(xaAirOptR1SinkBrFn(xaAirOptR2PostDomFn(xaAirOptR1Sar3Fn(xaAirOptR1UntagUseFn(xaAirOptR1BceWinFn(xaAirOptR1Sar3Fn(xaAirOptR1UltAddFn(xaAirOptR1UnboxLhFn(xaAirOptR1Sar3Fn(xaAirOptR1DedupPhiFn(xaAirOptBrSelectFn(xaAirOptSbBatchFn(xaAirOptLvIdTrampFn(xaAirOptLPwfReopt(xaAirOptPwfFnRo(fn, roFns)))))))))))))))))));
+  const f0 = xaAirOptBrSelectFn(xaAirOptSbBatchFn(xaAirOptLvIdTrampFn(xaAirOptLPwfReopt(xaAirOptPwfFnRo(fn, roFns)))));
+  if ((!al_truthy(xaAirOptLoopEnabledP(f0)))) {
+    return xaAirWproofLCheck(f0);
+  } else {
+    const f1 = xaAirOptR1Sar3Fn(xaAirOptR1DedupPhiFn(f0));
+    const f2 = xaAirOptR1UltAddFn(xaAirOptR1UnboxLhFn(f1));
+    const f2b = (al_eq(f2, f1) ? f2 : xaAirOptR1Sar3Fn(f2));
+    const f3 = xaAirOptR1UntagUseFn(xaAirOptR1BceWinFn(f2b));
+    const f3b = (al_eq(f3, f2b) ? f3 : xaAirOptR1Sar3Fn(f3));
+    const f4 = xaAirOptR1SinkBrFn(xaAirOptR2PostDomFn(f3b));
+    const f5 = xaAirOptR1Load2WinFn(f4);
+    const f6 = (al_eq(f5, f4) ? f5 : xaAirOptR1SinkBrFn(f5));
+    return xaAirWproofLCheck(xaAirOptR1SinkColdFn(f6));
+  }
 }
 
 function xaAirOptLFnPost(fn) {
@@ -4854,7 +4897,6 @@ function xaAirOptLFnsPreLoop(fns, acc) {
   }
 }
 
-/** Revalidate or demote W13-C `wproof` sites on functions carrying `(wproof-calls ...)` before module-wide AIR-L IPA. */
 // local
 function xaAirWproofLCheckPreIpa(fns, acc) {
   if ((fns === null)) {
@@ -4865,21 +4907,33 @@ function xaAirWproofLCheckPreIpa(fns, acc) {
   }
 }
 
-/**
- * Run pre-IPA W13-C demotion, module-wide AIR-L `(len-is K)` + `(range lo hi)` IPA, post-loop read-only leaf-loop
- * inlining, and x86-64 `"sv-nomv"` promotion before post-PTW passes.
- */
 function xaAirPtwPostFnsData(fns, modData) {
   const fns0 = xaAirWproofLCheckPreIpa(fns, null);
-  const fns1 = xaAirIpaLenRangeLMod(fns0, modData);
-  const fns1b = xaAirOptLInlineRoLoopFns(fns1);
-  const fns2 = xaAirIpaSvnmPromoteX64(fns1b);
-  const roFns = xaAirPwfRoFns(fns2, new Map());
-  return xaAirWproofLCheckPreIpa(xaAirOptR2PostModData(xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, roFns, null)), modData), null);
+  const o2P = xaAirAnyO2NonSizeP(fns0);
+  const fns1 = xaAirOptLInlineRoLoopFns(xaAirIpaLenRangeLMod(fns0, modData));
+  const fns2 = ((al_truthy(o2P) && al_truthy(xaAirFnsX64TgtP(fns1))) ? xaAirIpaSvnmPromoteX64(fns1) : fns1);
+  const p1 = xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, xaAirPwfRoFns(fns2, new Map()), null));
+  return xaAirWproofLCheckPreIpa((al_truthy(o2P) ? xaAirOptR2PostModData(p1, modData) : p1), null);
+}
+
+// local
+function xaAirPtwPostParTask(t0) {
+  return xaAirOptLFnPostRo(head(t0), tail(t0));
+}
+
+// local
+function xaAirPtwPostMkTasks(fns, roFns, acc) {
+  if ((fns === null)) {
+    return xaAirListToVec(reverse(acc));
+  } else {
+    return xaAirPtwPostMkTasks(tail(fns), roFns, cons(cons(head(fns), roFns), acc));
+  }
 }
 
 function xaAirPtwPostFnsRo(fns, roFns, acc) {
-  if ((fns === null)) {
+  if (((acc === null) && (xaListLen(fns) >= 8n))) {
+    return xaBeX64VecToList(pmapVec(xaAirPtwPostParTask, xaAirPtwPostMkTasks(fns, roFns, null)));
+  } else if ((fns === null)) {
     return reverse(acc);
   } else {
     return xaAirPtwPostFnsRo(tail(fns), roFns, cons(xaAirOptLFnPostRo(head(fns), roFns), acc));

@@ -86,6 +86,7 @@ xac_xao_pair_paths_loop(Pairs, Acc) ->
 xac_mc_hashed_opt_keys() ->
     [
         "target",
+        "o0",
         "o2",
         "opt-size",
         "o1-set",
@@ -1328,87 +1329,90 @@ xac_do_compile_st(Opts, SelfDir, T0, CachedFileSt) ->
                 true -> xac_err_opts(Opts, "cli", "--sandbox and --safe-jit require --jit-aln <path>", 1, T0);
                 false -> case (not al_null(xac_debug_info_err(Opts))) of
                     true -> xac_err_opts(Opts, "cli", xac_debug_info_err(Opts), 1, T0);
-                    false -> case ((not al_null(maps:get("gc-max-heap", Opts, nil))) andalso al_truthy(xac_wasm_target_p(Opts))) of
-                        true -> xac_err_opts(
-                            Opts,
-                            "cli",
-                            "--gc-max-heap is not supported on wasm32 targets (use --wasm-max-pages <N>)",
-                            1,
-                            T0
-                        );
-                        false -> case ((not al_null(maps:get("gc-max-heap", Opts, nil))) andalso
-                            (al_truthy(xac_obj_mode_p(Opts)) orelse (not al_truthy(xac_elf_exe_target_p(Opts))))) of
+                    false -> case (not al_null(xac_o0_conflict_err(Opts))) of
+                        true -> xac_err_opts(Opts, "cli", xac_o0_conflict_err(Opts), 1, T0);
+                        false -> case ((not al_null(maps:get("gc-max-heap", Opts, nil))) andalso al_truthy(xac_wasm_target_p(Opts))) of
                             true -> xac_err_opts(
                                 Opts,
                                 "cli",
-                                "--gc-max-heap applies to native ELF executables (set ALIEN_MAX_HEAP=<bytes> at runtime for libraries)",
+                                "--gc-max-heap is not supported on wasm32 targets (use --wasm-max-pages <N>)",
                                 1,
                                 T0
                             );
-                            false -> case ((FileP =:= nil orelse FileP =:= []) andalso (ManP =:= nil orelse ManP =:= [])) of
+                            false -> case ((not al_null(maps:get("gc-max-heap", Opts, nil))) andalso
+                                (al_truthy(xac_obj_mode_p(Opts)) orelse (not al_truthy(xac_elf_exe_target_p(Opts))))) of
                                 true -> xac_err_opts(
                                     Opts,
                                     "cli",
-                                    "provide --file <path>, --aln-manifest <path>, --jit-aln <path>, --compile-daemon, or --assemble <dir>",
+                                    "--gc-max-heap applies to native ELF executables (set ALIEN_MAX_HEAP=<bytes> at runtime for libraries)",
                                     1,
                                     T0
                                 );
-                                false -> case ((not (FileP =:= nil orelse FileP =:= [])) andalso (not al_truthy(xac_stat_regular_p(FileSt)))) of
-                                    true -> xac_err_opts(Opts, "cli", ("input file not found: " ++ FileP), 1, T0);
-                                    false -> case ((not (ManP =:= nil orelse ManP =:= [])) andalso (not al_truthy(xac_regular_file_p(ManP)))) of
-                                        true -> xac_err_opts(Opts, "cli", ("manifest file not found: " ++ ManP), 1, T0);
-                                        false -> case ((not (FileP =:= nil orelse FileP =:= [])) andalso
-                                            al_truthy(xac_run_shadowed_p(FileP, maps:get("run", Opts, nil)))) of
-                                            true -> xac_err_opts(
-                                                Opts,
-                                                "run",
-                                                ("--run " ++ maps:get("run", Opts, nil) ++ " would run xa-cli-main instead: the program exports xa-cli-main, which owns argv" ++ " and ignores --call (pass --run xa-cli-main to run the script entry, or use --jit-aln to call " ++ maps:get("run", Opts, nil) ++ ")"),
-                                                1,
-                                                T0
-                                            );
-                                            false -> DupErr = case (ManP =:= nil orelse ManP =:= []) of
-                                                true -> nil;
-                                                false -> xac_manifest_dup_err(ManP, al_null(maps:get("xao-cache", Opts, nil)))
-                                            end,
-                                            case is_list(DupErr) of
-                                                true -> xac_err_opts(Opts, "compile", DupErr, 1, T0);
-                                                false ->
-                                                    LibErr = xac_validate_lib_dir(Opts),
-                                                    case (not (LibErr =:= nil orelse LibErr =:= [])) of
-                                                        true -> xac_err_opts(Opts, "cli", LibErr, 1, T0);
-                                                        false ->
-                                                            xac_let_ok_with(
-                                                                e(xac_err_opts(Opts, "compile", e, 1, T0)),
-                                                                (comp_pair(xac_resolve_compiler_st(Opts, SelfDir)))(),
-                                                                begin
-                                                                    Compiler = al_car('comp-pair'),
-                                                                    CompSt = al_cdr('comp-pair'),
-                                                                    Binary = maps:get("bin", Opts, nil),
-                                                                    ObjErr = xac_validate_obj_outputs(Opts, Compiler),
-                                                                    BinErr = case (not (ObjErr =:= nil orelse ObjErr =:= [])) of
-                                                                        true -> nil;
-                                                                        false -> case al_truthy(xac_build_output_alias_with_st_p(Opts, Binary, Compiler, CompSt, FileSt)) of
-                                                                            true -> "output aliases a compiler input";
-                                                                            false -> xac_validate_out_path_ex(Opts, "--out-elf", Binary, Compiler, true)
-                                                                        end
-                                                                    end,
-                                                                    case (not (ObjErr =:= nil orelse ObjErr =:= [])) of
-                                                                        true -> xac_err_opts(Opts, "compile", ObjErr, 1, T0);
-                                                                        false -> case (not (BinErr =:= nil orelse BinErr =:= [])) of
-                                                                            true -> xac_err_opts(Opts, "compile", BinErr, 1, T0);
-                                                                            false -> case al_truthy(FileP) of
-                                                                                true -> Wr = xac_run_static_warnings(Opts, FileP, T0),
-                                                                                case al_truthy(al_car(Wr)) of
-                                                                                    true -> xac_do_compile_file_ex(al_cdr(Wr), FileP, Compiler, SelfDir, T0, true);
-                                                                                    false -> al_cdr(Wr)
-                                                                                end;
-                                                                                false -> xac_do_compile_with(Opts, Compiler, SelfDir, T0)
+                                false -> case ((FileP =:= nil orelse FileP =:= []) andalso (ManP =:= nil orelse ManP =:= [])) of
+                                    true -> xac_err_opts(
+                                        Opts,
+                                        "cli",
+                                        "provide --file <path>, --aln-manifest <path>, --jit-aln <path>, --compile-daemon, or --assemble <dir>",
+                                        1,
+                                        T0
+                                    );
+                                    false -> case ((not (FileP =:= nil orelse FileP =:= [])) andalso (not al_truthy(xac_stat_regular_p(FileSt)))) of
+                                        true -> xac_err_opts(Opts, "cli", ("input file not found: " ++ FileP), 1, T0);
+                                        false -> case ((not (ManP =:= nil orelse ManP =:= [])) andalso (not al_truthy(xac_regular_file_p(ManP)))) of
+                                            true -> xac_err_opts(Opts, "cli", ("manifest file not found: " ++ ManP), 1, T0);
+                                            false -> case ((not (FileP =:= nil orelse FileP =:= [])) andalso
+                                                al_truthy(xac_run_shadowed_p(FileP, maps:get("run", Opts, nil)))) of
+                                                true -> xac_err_opts(
+                                                    Opts,
+                                                    "run",
+                                                    ("--run " ++ maps:get("run", Opts, nil) ++ " would run xa-cli-main instead: the program exports xa-cli-main, which owns argv" ++ " and ignores --call (pass --run xa-cli-main to run the script entry, or use --jit-aln to call " ++ maps:get("run", Opts, nil) ++ ")"),
+                                                    1,
+                                                    T0
+                                                );
+                                                false -> DupErr = case (ManP =:= nil orelse ManP =:= []) of
+                                                    true -> nil;
+                                                    false -> xac_manifest_dup_err(ManP, al_null(maps:get("xao-cache", Opts, nil)))
+                                                end,
+                                                case is_list(DupErr) of
+                                                    true -> xac_err_opts(Opts, "compile", DupErr, 1, T0);
+                                                    false ->
+                                                        LibErr = xac_validate_lib_dir(Opts),
+                                                        case (not (LibErr =:= nil orelse LibErr =:= [])) of
+                                                            true -> xac_err_opts(Opts, "cli", LibErr, 1, T0);
+                                                            false ->
+                                                                xac_let_ok_with(
+                                                                    e(xac_err_opts(Opts, "compile", e, 1, T0)),
+                                                                    (comp_pair(xac_resolve_compiler_st(Opts, SelfDir)))(),
+                                                                    begin
+                                                                        Compiler = al_car('comp-pair'),
+                                                                        CompSt = al_cdr('comp-pair'),
+                                                                        Binary = maps:get("bin", Opts, nil),
+                                                                        ObjErr = xac_validate_obj_outputs(Opts, Compiler),
+                                                                        BinErr = case (not (ObjErr =:= nil orelse ObjErr =:= [])) of
+                                                                            true -> nil;
+                                                                            false -> case al_truthy(xac_build_output_alias_with_st_p(Opts, Binary, Compiler, CompSt, FileSt)) of
+                                                                                true -> "output aliases a compiler input";
+                                                                                false -> xac_validate_out_path_ex(Opts, "--out-elf", Binary, Compiler, true)
+                                                                            end
+                                                                        end,
+                                                                        case (not (ObjErr =:= nil orelse ObjErr =:= [])) of
+                                                                            true -> xac_err_opts(Opts, "compile", ObjErr, 1, T0);
+                                                                            false -> case (not (BinErr =:= nil orelse BinErr =:= [])) of
+                                                                                true -> xac_err_opts(Opts, "compile", BinErr, 1, T0);
+                                                                                false -> case al_truthy(FileP) of
+                                                                                    true -> Wr = xac_run_static_warnings(Opts, FileP, T0),
+                                                                                    case al_truthy(al_car(Wr)) of
+                                                                                        true -> xac_do_compile_file_ex(al_cdr(Wr), FileP, Compiler, SelfDir, T0, true);
+                                                                                        false -> al_cdr(Wr)
+                                                                                    end;
+                                                                                    false -> xac_do_compile_with(Opts, Compiler, SelfDir, T0)
+                                                                                end
                                                                             end
                                                                         end
                                                                     end
-                                                                end
-                                                            )
-                                                    end
+                                                                )
+                                                        end
+                                                end
                                             end
                                         end
                                     end

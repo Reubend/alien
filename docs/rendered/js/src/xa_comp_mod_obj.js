@@ -1949,15 +1949,16 @@ function xaObjFinishX64(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, exp
   if ((al_truthy(libP) && al_truthy(xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")))) {
     return xaObjEmitX64Freestanding(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, tgtDesc, fnLblMap, uIrs);
   } else {
+    const skipLeaf = xaAirVHasAttrP(xaAirModAttrs(lmod), "opt-o0");
     const expIr = xaBeX64EmitExportCTrampsTdData(
       exps,
       libPfx,
       tgtDesc,
       fnLblMap,
       libP,
-      xaAirModFuncs(lmod1),
-      uIrs,
-      xaAirModData(lmod1)
+      (al_truthy(skipLeaf) ? null : xaAirModFuncs(lmod1)),
+      (al_truthy(skipLeaf) ? null : uIrs),
+      (al_truthy(skipLeaf) ? null : xaAirModData(lmod1))
     );
     const cbIr = xaBeX64EmitCallbackTramps(xaObjNormCbsForX64Loop(cbs, null), tgtDesc, fnLblMap);
     const saP = xaObjSaAnchorP(libP, exps, cbs);
@@ -2356,8 +2357,9 @@ function xaObjA64BuildIr(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, mi
   if ((al_truthy(libP) && al_truthy(xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")))) {
     return xaObjBuildA64FreestandingIr(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, fnLblMap, uIrs);
   } else {
+    const skipLeaf = xaAirVHasAttrP(xaAirModAttrs(lmod), "opt-o0");
     const expIdx0 = (
-      (al_truthy(libP) && pairp(exps))
+      (al_truthy(libP) && pairp(exps) && (!al_truthy(skipLeaf)))
         ? xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, new Map())
         : null
     );
@@ -2826,9 +2828,10 @@ function xaObjLowerCmodPar(cmod, topFn) {
 function xaObjPrepLmodFpc(forms, td, libP, pfx, minos, sdk, capsStr, shk, o2, contracts, tcMode, allowStash, fpContract) {
   const fsP = (pairp(o2) && al_eq(head(o2), sym("fs")));
   const o2Real = (al_truthy(fsP) ? tail(o2) : o2);
+  const o0P = al_eq(o2Real, sym("o0"));
   const mtOpts = xaMtOptsMkCli(td, true, libP, pfx, minos, sdk, xaBeA64CliLseP());
   const cmod0a = xaXaoCmodFpContractMode(
-    xaAirPrepCmodMtStash(forms, capsStr, shk, o2Real, contracts, tcMode, mtOpts, allowStash),
+    xaAirPrepCmodMtStash(forms, capsStr, shk, (al_truthy(o0P) ? null : o2Real), contracts, tcMode, mtOpts, allowStash),
     fpContract
   );
   const wdbg = (
@@ -2848,20 +2851,31 @@ function xaObjPrepLmodFpc(forms, td, libP, pfx, minos, sdk, capsStr, shk, o2, co
   const hmod0 = (al_truthy(xaAirErrP(lr)) ? (() => { throw new Error(tail(lr)); })() : tail(lr));
   const hmod1 = (al_truthy(xaObjWasmNoSimdP(td)) ? xaObjNoLoopVecMod(hmod0) : hmod0);
   const hmod2 = (al_truthy(xaObjWasmCompactP(td)) ? xaObjAddFnAttrMod(hmod1, "wasm-compact") : hmod1);
-  const hmod3 = (al_eq(o2Real, sym("size")) ? xaObjAddFnAttrMod(hmod2, "opt-size") : hmod2);
-  const hmod = (
-    al_truthy(fsP)
+  const hmod2b = (al_truthy(xaTgtWasmP(td)) ? xaObjAddFnAttrMod(hmod2, "tgt-wasm") : (al_truthy(xaTgtA64P(td)) ? xaObjAddFnAttrMod(hmod2, "tgt-a64") : hmod2));
+  const hmod3 = (al_eq(o2Real, sym("size")) ? xaObjAddFnAttrMod(hmod2b, "opt-size") : hmod2b);
+  const hmod4 = (
+    al_truthy(o0P)
       ? xaAirMkMod(
         xaAirModName(hmod3),
         xaAirModData(hmod3),
         xaAirModFuncs(hmod3),
-        cons("freestanding", xaAirModAttrs(hmod3))
+        cons("opt-o0", xaAirModAttrs(hmod3))
       )
       : hmod3
   );
+  const hmod = (
+    al_truthy(fsP)
+      ? xaAirMkMod(
+        xaAirModName(hmod4),
+        xaAirModData(hmod4),
+        xaAirModFuncs(hmod4),
+        cons("freestanding", xaAirModAttrs(hmod4))
+      )
+      : hmod4
+  );
   const modData = xaAirModData(hmod);
   const dataMap = xaAirBuildDataMapLoop(modData, new Map());
-  const lmod0 = xaAirOptCompileHmod(null, hmod);
+  const lmod0 = xaAirOptCompileHmod(o0P, hmod);
   const lmod = (al_truthy(xaTgtWasmP(td)) ? xaObjWasmUnspecPrintMod(lmod0) : lmod0);
   const lfuncs = xaAirModFuncs(lmod);
   const fnLblMap = xaAirRegLiftedLamsLoop(lfuncs, fnLblMap0, 0n);
@@ -3346,6 +3360,8 @@ function xaObjCliParse(av, opts) {
       return xaObjCliParse(tail(rest), mapPut(opts_2, "minos", head(rest)));
     } else if (al_equal(a, "--sdk-version")) {
       return xaObjCliParse(tail(rest), mapPut(opts_2, "sdk-version", head(rest)));
+    } else if (al_equal(a, "-O0")) {
+      return xaObjCliParse(rest, mapPut(opts_2, "o2", sym("o0")));
     } else if (al_equal(a, "-O1")) {
       return xaObjCliParse(rest, mapPut(opts_2, "o2", null));
     } else if (al_equal(a, "-O2")) {

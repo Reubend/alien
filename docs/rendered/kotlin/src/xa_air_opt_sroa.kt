@@ -5619,39 +5619,30 @@ fun xaAirOptLBswapFn(fn: Any?): Any? {
 }
 
 // Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-fun xaAirOptDpKeepPtrInv2(ks: Any?, ptrM: Any?, out: Any?): Any? {
-    if (ks == null) {
-        return out
-    } else {
-        val k = ks.first
-        return xaAirOptDpKeepPtrInv2(
-            ks.second,
-            ptrM,
-            run {
-                if (stringp(k) &&
-                    ((k.size >= 5L &&
-                            ((stringEqAt(k, 0L, "s104:")) != null ||
-                                (stringEqAt(k, 0L, "shl3:")) != null ||
-                                (stringEqAt(k, 0L, "ub8v:")) != null)) ||
-                        (k.size >= 4L &&
-                            ((stringEqAt(k, 0L, "ref:")) != null ||
-                                (stringEqAt(k, 0L, "ls3:")) != null ||
-                                (stringEqAt(k, 0L, "lb8:")) != null ||
-                                (stringEqAt(k, 0L, "lbv:")) != null ||
-                                (stringEqAt(k, 0L, "ubv:")) != null)) ||
-                        (k.size >= 3L &&
-                            ((stringEqAt(k, 0L, "lv:")) != null ||
-                                (stringEqAt(k, 0L, "lb:")) != null ||
-                                (stringEqAt(k, 0L, "ul:")) != null ||
-                                (stringEqAt(k, 0L, "um:")) != null ||
-                                (stringEqAt(k, 0L, "ak:")) != null)))) {
-                    (out + (k to ptrM[k]))
-                } else {
-                    out
-                }
-            }
-        )
-    }
+fun xaAirOptDpKeepPtrInv2(ptrM: Any?): Any? {
+    return run { val mf_fn = { out, k, v ->
+        if (stringp(k) &&
+            ((k.size >= 5L &&
+                    ((stringEqAt(k, 0L, "s104:")) != null ||
+                        (stringEqAt(k, 0L, "shl3:")) != null ||
+                        (stringEqAt(k, 0L, "ub8v:")) != null)) ||
+                (k.size >= 4L &&
+                    ((stringEqAt(k, 0L, "ref:")) != null ||
+                        (stringEqAt(k, 0L, "ls3:")) != null ||
+                        (stringEqAt(k, 0L, "lb8:")) != null ||
+                        (stringEqAt(k, 0L, "lbv:")) != null ||
+                        (stringEqAt(k, 0L, "ubv:")) != null)) ||
+                (k.size >= 3L &&
+                    ((stringEqAt(k, 0L, "lv:")) != null ||
+                        (stringEqAt(k, 0L, "lb:")) != null ||
+                        (stringEqAt(k, 0L, "ul:")) != null ||
+                        (stringEqAt(k, 0L, "um:")) != null ||
+                        (stringEqAt(k, 0L, "ak:")) != null)))) {
+            (out + (k to v))
+        } else {
+            out
+        }
+    }; val mf_init = emptyMap(); val mf_map = ptrM; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }
 }
 
 // Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.

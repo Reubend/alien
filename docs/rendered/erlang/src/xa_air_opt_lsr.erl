@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 252 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 254 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1, xa_air_opt_no_sb2_fn/1, xa_air_opt_no_sb2_fns/2, xa_air_opt_no_sb2_mod/1, xa_air_r5_has_lh_p/3, xa_air_r5ub_ops_has_var/2, xa_air_r5_has_lenload_p/3, xa_air_r5_scan_flags/4, xa_air_r19_nn_bparams/8, xa_air_opt_r3_drop_dup_bce_fn/1, xa_air_r19ll_rets_cover_p/6, xa_air_opt_r19_sentinel_bce_fn/1, xa_air_opt_r19_simd_early_exit_fn/1, xa_air_r20_add_nn_map/2, xa_air_r20_add_nn_inbounds_p/8, xa_air_opt_r20_dup_disp_fn/1, xa_air_r20_rf_edge_rm/8, xa_air_r19_inl_pwf_text/1, xa_air_r19_verify_text/1, xa_air_opt_kd_drw/6, xa_air_opt_kd_rem_st/6, xa_air_opt_kd_umagic/4, xa_air_opt_kd_div_rw/3, xa_air_opt_kd_rem_selftest/0, xa_air_r17sf_pred_ents/5, xa_air_opt_r17_unroll_const_fn/1, xa_air_opt_r17_untag_select_fn/1, xa_air_opt_r17_stlf_sink_fn/1, xa_air_r13sg_wg_direct_p/5, xa_air_r13sg_sink_a_fb/4, xa_air_opt_r17_inv_bparam_fn/1, xa_air_opt_r17_ret_param_fns/1]).
+-export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1, xa_air_opt_no_sb2_fn/1, xa_air_opt_no_sb2_fns/2, xa_air_opt_no_sb2_mod/1, xa_air_r5_collect_inc_args/4, xa_air_r5_has_lh_p/3, xa_air_r5ub_ops_has_var/2, xa_air_r5_has_lenload_p/3, xa_air_r5_scan_flags/4, xa_air_r19_nn_bparams/8, xa_air_opt_r3_drop_dup_bce_fn/1, xa_air_r19ll_rets_cover_p/6, xa_air_opt_r19_sentinel_bce_fn/1, xa_air_opt_r19_simd_early_exit_fn/1, xa_air_r20_add_nn_map/2, xa_air_r20_add_nn_inbounds_p/8, xa_air_opt_r20_dup_disp_fn/1, xa_air_r20_rf_edge_rm/8, xa_air_r19_inl_pwf_text/1, xa_air_r19_verify_text/1, xa_air_opt_kd_drw/6, xa_air_opt_kd_rem_st/6, xa_air_opt_kd_umagic/4, xa_air_opt_kd_div_rw/3, xa_air_opt_kd_rem_selftest/0, xa_air_r17sf_pred_ents/5, xa_air_opt_r17_unroll_const_fn/1, xa_air_opt_r17_untag_select_fn/1, xa_air_opt_r17_stlf_sink_fn/1, xa_air_r13sg_wg_direct_p/5, xa_air_r13sg_sink_a_fb/4, xa_air_opt_r17_inv_bparam_fn/1, xa_air_opt_r17_ret_param_fns/1]).
 
 %% True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
 % -spec xa_air_opt_loop_lsr_cold_dom_p(integer(), integer(), any(), any(), integer()) -> any().
@@ -797,6 +797,41 @@ xa_air_opt_no_sb2_mod(Lmod) ->
         xa_air_opt_no_sb2_fns(xa_air_mod_funcs(Lmod), nil),
         xa_air_mod_attrs(Lmod)
     ).
+
+%% O(nb) incoming-edge argument collector (`blk-name -> (arg-list ...)`), replacing O(nb^2) all-block scans in `m8` & `r11ss`.
+% local
+xa_air_r5_inc_ops(Ops, M) ->
+    case (Ops =:= nil orelse Ops =:= []) of
+        true -> M;
+        false ->
+            O = al_car(Ops),
+            Tg = xa_air_v_op_tag(O),
+            case (Tg =:= 'blk-ref') of
+                true -> Tnm = al_str(xa_air_v_op_arg1(O)),
+                xa_air_r5_inc_ops(al_cdr(Ops), al_put(M, Tnm, al_cons(xa_air_v_op_arg2(O), maps:get(Tnm, M, nil))));
+                false -> case (Tg =:= 'sw-arm') of
+                    true -> xa_air_r5_inc_ops(al_cons(al_nth(2, O), al_cdr(Ops)), M);
+                    false -> xa_air_r5_inc_ops(al_cdr(Ops), M)
+                end
+            end
+    end.
+
+% -spec xa_air_r5_collect_inc_args(list(), integer(), integer(), any()) -> any().
+xa_air_r5_collect_inc_args(Blks, B, Nb, M) ->
+    case (B >= Nb) of
+        true -> M;
+        false ->
+            Tm = xa_air_blk_term(al_at(Blks, B)),
+            xa_air_r5_collect_inc_args(
+                Blks,
+                al_wrap((B + 1)),
+                Nb,
+                case (Tm =:= nil orelse Tm =:= []) of
+                    true -> M;
+                    false -> xa_air_r5_inc_ops(xa_air_term_args(Tm), M)
+                end
+            )
+    end.
 
 %% True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).
 % -spec xa_air_r5_has_lh_p(list(), integer(), integer()) -> boolean().

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 272 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 276 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4185,8 +4185,46 @@ def xa_air_opt_bw_ule_dom_p(vr, k: int, b: int, cx, n: int):
     else:
         return xa_air_opt_bw_ule_dom_p(vr, k, p, cx, al_wrap((n - 1)))
 
+def xa_air_any_o2_non_size_p(fns):
+    if (fns is None):
+        return None
+    elif al_truthy((
+        lambda at:
+            (
+                al_bool((not al_truthy(xa_air_v_has_attr_p(at, "opt-size"))))
+                if al_truthy(xa_air_v_has_attr_p(at, "loop-opt"))
+                else None
+            )
+    )(xa_air_fn_attrs(head(fns)))):
+        return True
+    else:
+        return xa_air_any_o2_non_size_p(tail(fns))
+
+# local
+def xa_air_fns_x64_tgt_p(fns):
+    if (fns is None):
+        return None
+    else:
+        at = xa_air_fn_attrs(head(fns))
+        return (
+            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "tgt-a64")))) and
+            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "tgt-wasm"))))
+        )
+
 def xa_air_opt_l_fn_post_ro(fn, ro_fns):
-    return xa_air_wproof_l_check(xa_air_opt_r1_sink_cold_fn(xa_air_opt_r1_sink_br_fn(xa_air_opt_r1_load2_win_fn(xa_air_opt_r1_sink_br_fn(xa_air_opt_r2_post_dom_fn(xa_air_opt_r1_sar3_fn(xa_air_opt_r1_untag_use_fn(xa_air_opt_r1_bce_win_fn(xa_air_opt_r1_sar3_fn(xa_air_opt_r1_ult_add_fn(xa_air_opt_r1_unbox_lh_fn(xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(fn, ro_fns)))))))))))))))))))
+    f0 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(fn, ro_fns)))))
+    if (not al_truthy(xa_air_opt_loop_enabled_p(f0))):
+        return xa_air_wproof_l_check(f0)
+    else:
+        f1 = xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(f0))
+        f2 = xa_air_opt_r1_ult_add_fn(xa_air_opt_r1_unbox_lh_fn(f1))
+        f2b = (f2 if al_eq(f2, f1) else xa_air_opt_r1_sar3_fn(f2))
+        f3 = xa_air_opt_r1_untag_use_fn(xa_air_opt_r1_bce_win_fn(f2b))
+        f3b = (f3 if al_eq(f3, f2b) else xa_air_opt_r1_sar3_fn(f3))
+        f4 = xa_air_opt_r1_sink_br_fn(xa_air_opt_r2_post_dom_fn(f3b))
+        f5 = xa_air_opt_r1_load2_win_fn(f4)
+        f6 = (f5 if al_eq(f5, f4) else xa_air_opt_r1_sink_br_fn(f5))
+        return xa_air_wproof_l_check(xa_air_opt_r1_sink_cold_fn(f6))
 
 def xa_air_opt_l_fn_post(fn):
     return xa_air_opt_l_fn_post_ro(fn, None)
@@ -4197,7 +4235,6 @@ def xa_air_opt_l_fns_pre_loop(fns, acc):
     else:
         return xa_air_opt_l_fns_pre_loop(tail(fns), cons(xa_air_opt_l_fn_pre(head(fns)), acc))
 
-# Revalidate or demote W13-C `wproof` sites on functions carrying `(wproof-calls ...)` before module-wide AIR-L IPA.
 # local
 def xa_air_wproof_l_check_pre_ipa(fns, acc):
     if (fns is None):
@@ -4206,21 +4243,33 @@ def xa_air_wproof_l_check_pre_ipa(fns, acc):
         fn = head(fns)
         return xa_air_wproof_l_check_pre_ipa(tail(fns), cons((fn if (xa_air_wproof_calls_of(fn) is None) else xa_air_wproof_l_check(fn)), acc))
 
-# Run pre-IPA W13-C demotion, module-wide AIR-L `(len-is K)` + `(range lo hi)` IPA, post-loop read-only leaf-loop
-# inlining, and x86-64 `"sv-nomv"` promotion before post-PTW passes.
 def xa_air_ptw_post_fns_data(fns, mod_data):
     fns0 = xa_air_wproof_l_check_pre_ipa(fns, None)
-    fns1 = xa_air_ipa_len_range_l_mod(fns0, mod_data)
-    fns1b = xa_air_opt_l_inline_ro_loop_fns(fns1)
-    fns2 = xa_air_ipa_svnm_promote_x64(fns1b)
-    ro_fns = xa_air_pwf_ro_fns(fns2, {})
-    return xa_air_wproof_l_check_pre_ipa(xa_air_opt_r2_post_mod_data(
-        xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, ro_fns, None)),
-        mod_data
-    ), None)
+    o2_p = xa_air_any_o2_non_size_p(fns0)
+    fns1 = xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(fns0, mod_data))
+    fns2 = (
+        xa_air_ipa_svnm_promote_x64(fns1)
+        if (al_truthy(o2_p) and al_truthy(xa_air_fns_x64_tgt_p(fns1)))
+        else fns1
+    )
+    p1 = xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, xa_air_pwf_ro_fns(fns2, {}), None))
+    return xa_air_wproof_l_check_pre_ipa((xa_air_opt_r2_post_mod_data(p1, mod_data) if al_truthy(o2_p) else p1), None)
+
+# local
+def xa_air_ptw_post_par_task(t0):
+    return xa_air_opt_l_fn_post_ro(head(t0), tail(t0))
+
+# local
+def xa_air_ptw_post_mk_tasks(fns, ro_fns, acc):
+    if (fns is None):
+        return xa_air_list_to_vec(reverse(acc))
+    else:
+        return xa_air_ptw_post_mk_tasks(tail(fns), ro_fns, cons(cons(head(fns), ro_fns), acc))
 
 def xa_air_ptw_post_fns_ro(fns, ro_fns, acc):
-    if (fns is None):
+    if ((acc is None) and (xa_list_len(fns) >= 8)):
+        return xa_be_x64_vec_to_list(pmap_vec(xa_air_ptw_post_par_task, xa_air_ptw_post_mk_tasks(fns, ro_fns, None)))
+    elif (fns is None):
         return reverse(acc)
     else:
         return xa_air_ptw_post_fns_ro(tail(fns), ro_fns, cons(xa_air_opt_l_fn_post_ro(head(fns), ro_fns), acc))

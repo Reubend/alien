@@ -2333,19 +2333,16 @@ pub fn xa_air_opt_dp_keep_ptr_inv(ks: Val, ptr_m: Val, out: Val) -> Val {
 }
 
 /// Retain immutable `"vl:"` (fixed-length vector element count) keys across dominator merges without extending `"vb:"` live ranges across loops.
-pub fn xa_air_opt_dp_keep_vl(ks: Val, add_m: Val, out: Val) -> Val {
-    if ks.is_none() {
-        out
-    } else {
-        let k = head(ks);
-        xa_air_opt_dp_keep_vl(tail(ks), add_m, if (stringp(k) &&
-                (k.len() >= 3) &&
-                (al_truthy(&(string_eq_at(k, 0, "vl:"))) || al_truthy(&(string_eq_at(k, 0, "vb:"))))) {
-            map_put(out, k, add_m.get(k))
+pub fn xa_air_opt_dp_keep_vl(add_m: Val) -> Val {
+    al_map_fold((|out, k, v| {
+        if (stringp(k) &&
+            (k.len() >= 3) &&
+            (al_truthy(&(string_eq_at(k, 0, "vl:"))) || al_truthy(&(string_eq_at(k, 0, "vb:"))))) {
+            map_put(out, k, v)
         } else {
             out
-        })
-    }
+        }
+    }), HashMap::new(), add_m)
 }
 
 /// Propagate non-negative `srng` bounds from `(l.shl base 3)` (`"shl3:<v>" -> base` in `ptr-m`) back to `base`.

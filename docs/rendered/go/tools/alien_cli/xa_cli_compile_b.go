@@ -266,6 +266,7 @@ func xacXaoPairPathsLoop(pairs []XacStrpair, acc XacStrlist) any {
 func xacMcHashedOptKeys() XacStrlist {
 	return []any{
 		"target",
+		"o0",
 		"o2",
 		"opt-size",
 		"o1-set",
@@ -1312,6 +1313,8 @@ func xacDoCompileSt(opts XacOpts, selfDir string, t0 int64, cachedFileSt any) in
 			return xacErrOpts(opts, "cli", "--sandbox and --safe-jit require --jit-aln <path>", 1, t0)
 		} else if (!(xacDebugInfoErr(opts) == nil)) {
 			return xacErrOpts(opts, "cli", xacDebugInfoErr(opts), 1, t0)
+		} else if (!(xacO0ConflictErr(opts) == nil)) {
+			return xacErrOpts(opts, "cli", xacO0ConflictErr(opts), 1, t0)
 		} else if ((!(alGet(opts, "gc-max-heap") == nil)) && alTruthy(xacWasmTargetP(opts))) {
 			return xacErrOpts(
 				opts,

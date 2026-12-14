@@ -2763,25 +2763,16 @@ fun xaAirOptDpKeepPtrInv(ks: Any?, ptrM: Any?, out: Any?): Any? {
 }
 
 // Retain immutable `"vl:"` (fixed-length vector element count) keys across dominator merges without extending `"vb:"` live ranges across loops.
-fun xaAirOptDpKeepVl(ks: Any?, addM: Any?, out: Any?): Any? {
-    if (ks == null) {
-        return out
-    } else {
-        val k = ks.first
-        return xaAirOptDpKeepVl(
-            ks.second,
-            addM,
-            run {
-                if (stringp(k) &&
-                    k.size >= 3L &&
-                    ((stringEqAt(k, 0L, "vl:")) != null || (stringEqAt(k, 0L, "vb:")) != null)) {
-                    (out + (k to addM[k]))
-                } else {
-                    out
-                }
-            }
-        )
-    }
+fun xaAirOptDpKeepVl(addM: Any?): Any? {
+    return run { val mf_fn = { out, k, v ->
+        if (stringp(k) &&
+            k.size >= 3L &&
+            ((stringEqAt(k, 0L, "vl:")) != null || (stringEqAt(k, 0L, "vb:")) != null)) {
+            (out + (k to v))
+        } else {
+            out
+        }
+    }; val mf_init = emptyMap(); val mf_map = addM; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }
 }
 
 // Propagate non-negative `srng` bounds from `(l.shl base 3)` (`"shl3:<v>" -> base` in `ptr-m`) back to `base`.

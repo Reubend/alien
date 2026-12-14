@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 146 fns, 0 structs | 60 effectful]
+// [Alien pure view (ts) | 148 fns, 0 structs | 60 effectful]
 // effects: sys-exec=13
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -948,10 +948,12 @@ export function xacBuildXao(opts: XacOpts, compiler: string, selfDir: string, bi
   }
 }
 
-/** Return the effective optimization flag (`-O1`, `-O2`, or `-Os`) from CLI options `opts`. */
+/** Return the effective optimization flag (`-O0`, `-O1`, `-O2`, or `-Os`) from CLI options `opts`. */
 // local
 function xacOptFlag(opts: XacOpts): string {
-  if (al_truthy((opts.get("opt-size") ?? null))) {
+  if (al_truthy((opts.get("o0") ?? null))) {
+    return "-O0";
+  } else if (al_truthy((opts.get("opt-size") ?? null))) {
     return "-Os";
   } else if (al_truthy((opts.get("o2") ?? null))) {
     return "-O2";
@@ -1102,6 +1104,40 @@ export function xacDebugBadMap(vals: unknown): unknown {
     return head(vals);
   } else {
     return xacDebugBadMap(tail(vals));
+  }
+}
+
+/** Reject `-O0` combinations that would otherwise silently fall back to `-O1` or `-O2`. */
+export function xacO0ConflictErr(opts: XacOpts): unknown {
+  if (((opts.get("o0") ?? null) === null)) {
+    return null;
+  } else {
+    const bad = (al_truthy((opts.get("acr") ?? null)) ? "--acr" : (al_truthy((opts.get("verify-ir") ?? null)) ? "--verify-ir" : (al_truthy((opts.get("debug-info") ?? null)) ? "-g" : ((!((opts.get("debug-prefix-map-rev") ?? null) === null)) ? "--debug-prefix-map" : (al_truthy((opts.get("xao-cache") ?? null)) ? "--xao-cache" : (al_truthy((opts.get("auto-xao") ?? null)) ? "--auto-xao" : (al_truthy((opts.get("fast") ?? null)) ? "--fast" : (al_truthy((opts.get("profile") ?? null)) ? "--profile" : ((!((opts.get("trace") ?? null) === null)) ? "--trace" : ((!((opts.get("check-contracts") ?? null) === null)) ? "--check-contracts" : ((!((opts.get("caps") ?? null) === null)) ? "--caps" : (al_truthy((opts.get("no-shake") ?? null)) ? "--no-shake" : (al_truthy((opts.get("freestanding") ?? null)) ? "--freestanding" : (al_truthy(xacFreestandingTargetP(opts)) ? "--target freestanding" : null))))))))))))));
+    if ((bad === null)) {
+      return null;
+    } else {
+      return ("-O0 cannot be combined with " + bad + " (use -O1 or -O2)");
+    }
+  }
+}
+
+/**
+ * Reject `-O0` when paired with a non-compile CLI mode (eval, JIT, verify, fmt, render, lean, daemons)
+ * or any unsupported `-O0` build flag.
+ */
+export function xacO0ModeErr(opts: XacOpts): unknown {
+  if (((opts.get("o0") ?? null) === null)) {
+    return null;
+  } else {
+    const nc = xacActiveNonCompileFlag(opts);
+    const ce = xacO0ConflictErr(opts);
+    if ((!(nc === null))) {
+      return cons("cli", ("-O0 cannot be combined with " + nc + " (-O0 applies only to AOT builds)"));
+    } else if ((!(ce === null))) {
+      return cons("cli", ce);
+    } else {
+      return null;
+    }
   }
 }
 
@@ -1446,6 +1482,14 @@ export function xacRunElfCompile(opts: XacOpts, compiler: string, binPath: strin
       inFlags,
       ["--args", xacAirFullProfArgs(opts)],
       tail_2
+    ) : (al_truthy((opts.get("o0") ?? null)) ? append(
+      [
+        compiler,
+        "--call",
+        (al_truthy(isA64) ? "xa-compile-air-a64-to-elf-o0" : "xa-compile-air-m4b-elf-o0")
+      ],
+      inFlags,
+      tail_2
     ) : (al_truthy((opts.get("o2") ?? null)) ? append(
       [
         compiler,
@@ -1462,7 +1506,7 @@ export function xacRunElfCompile(opts: XacOpts, compiler: string, binPath: strin
       ],
       inFlags,
       tail_2
-    ))))));
+    )))))));
     return sysExec(cmd, "");
   }
 }

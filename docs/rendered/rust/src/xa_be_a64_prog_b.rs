@@ -1513,7 +1513,8 @@ pub fn xa_be_a64_build_elf_from_cmod_tgt(cmod0: Val, prof: Val) -> Val {
     let fn_lbl_map0 = xa_air_build_fn_lbl_map(cmod0, top_fn);
     let sb = xa_cmod_sandbox_p(cmod0);
     let bclo_tbl = xa_air_rt_bclo_table();
-    if (verify_ir.is_none() &&
+    if ((!(al_eq(prof, sym("o0")))) &&
+        verify_ir.is_none() &&
         sb.is_none() &&
         (n_f0 >= 64) &&
         xa_air_wproof_module_proposals_p(cmod0).is_none()) {
@@ -1607,11 +1608,18 @@ pub fn xa_be_a64_build_elf_from_cmod_tgt(cmod0: Val, prof: Val) -> Val {
         }
     } else {
         let lr = xa_air_l_lower_mod_cmod_opts(cmod0, top_fn, vec!["module", true, None]);
-        let hmod = (if al_truthy(&(xa_air_err_p(lr))) { panic!("{}", tail(lr)) } else { tail(lr) });
+        let hmod0 = (if al_truthy(&(xa_air_err_p(lr))) { panic!("{}", tail(lr)) } else { tail(lr) });
+        let hmod = xa_obj_add_fn_attr_mod(hmod0, "tgt-a64");
         let mod_data = xa_air_mod_data(hmod);
         let data_map = xa_be_a64_build_data_map_loop(mod_data, HashMap::new());
-        let no_inl = ((!prof.is_none()) || (!xa_cmod_trace_fn(cmod0).is_none()));
-        let lmod = xa_air_opt_compile_hmod_opts(None, hmod, no_inl);
+        let o0_p = al_eq(prof, sym("o0"));
+        let prof_real = (if al_truthy(&(o0_p)) { None } else { prof });
+        let no_inl = if al_truthy(&(o0_p)) {
+            o0_p
+        } else {
+            ((!prof_real.is_none()) || (!xa_cmod_trace_fn(cmod0).is_none()))
+        };
+        let lmod = xa_air_opt_compile_hmod_opts(o0_p, hmod, no_inl);
         let _verify = (if al_truthy(&(verify_ir)) { xa_air_m4b_verify_user(lmod) } else { true });
         let lfuncs0 = xa_air_mod_funcs(lmod);
         let fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs0, fn_lbl_map0, 0);
@@ -1624,7 +1632,7 @@ pub fn xa_be_a64_build_elf_from_cmod_tgt(cmod0: Val, prof: Val) -> Val {
         );
         let cmod0b = xa_be_a64_cmod_set_data(cmod0, lam_dacc);
         let cmod0p = xa_air_preintern_data_loop(mod_data, cmod0b);
-        let lfuncs = if prof.is_none() {
+        let lfuncs = if prof_real.is_none() {
             lfuncs0
         } else {
             xa_air_attach_prof_fids_loop(lfuncs0, xa_cmod_xcmfuns(cmod0p), top_fn, None)

@@ -40,6 +40,12 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # AIR-L verifier helper for `v.pack` / `v.packh` (hosted in `xa_air_opt_r7` to keep `xa_air_verify` under 3000 LOC).
@@ -4594,16 +4600,20 @@ def xa_air_r18lp_edge_nn(p: int, k: int, blks: list[Any], def_m, vt, nn_m, l1):
         else:
             return nn_m
 
-# Intersect two `nn-m` maps soundly: exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
+# Intersect two `nn-m` maps soundly via unordered `map-fold` over the smaller map (zero `map-keys` sort):
+# pointer-eq / exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
 # local
-def xa_air_r18lp_inter_keys(ks, m1, m2, acc):
-    if (ks is None):
-        return acc
+def xa_air_r18lp_inter_maps(m1, m2):
+    sw = al_bool((al_len(m1) > al_len(m2)))
+    sm = (m2 if al_truthy(sw) else m1)
+    bg = (m1 if al_truthy(sw) else m2)
+    if al_num_eq(al_len(sm), 0):
+        return {}
     else:
-        k = head(ks)
-        v1 = m1.get(k)
-        v2 = m2.get(k)
-        return xa_air_r18lp_inter_keys(tail(ks), m1, m2, (acc if (v2 is None) else (map_put(acc, k, v1) if al_equal(v1, v2) else (map_put(acc, k, (v1 if (v1 < v2) else v2)) if (al_truthy(xa_air_s3_fixnum_p(v1)) and al_truthy(xa_air_s3_fixnum_p(v2))) else acc))))
+        return al_map_fold((lambda acc, k, v1: (
+            lambda v2:
+                (acc if (v2 is None) else (map_put(acc, k, v1) if (al_eq(v1, v2) or al_equal(v1, v2)) else (map_put(acc, k, (v1 if (v1 < v2) else v2)) if (al_truthy(xa_air_s3_fixnum_p(v1)) and al_truthy(xa_air_s3_fixnum_p(v2))) else acc)))
+        )(bg.get(k))), {}, sm)
 
 # local
 def xa_air_r18lp_merge_preds(ps, b: int, blks: list[Any], def_m, vt, out_m, l1, cur):
@@ -4616,7 +4626,7 @@ def xa_air_r18lp_merge_preds(ps, b: int, blks: list[Any], def_m, vt, out_m, l1, 
             return None
         else:
             em = xa_air_r18lp_edge_nn(p, b, blks, def_m, vt, po, l1)
-            return xa_air_r18lp_merge_preds(tail(ps), b, blks, def_m, vt, out_m, l1, (em if (cur is None) else xa_air_r18lp_inter_keys(map_keys(cur), cur, em, {})))
+            return xa_air_r18lp_merge_preds(tail(ps), b, blks, def_m, vt, out_m, l1, (em if (cur is None) else xa_air_r18lp_inter_maps(cur, em)))
 
 # Extended header-safety check: when `allow-fbip-p` is true (ONLY for `lpres-m` length-preservation), also permits
 # fixed-length `rt_fbip_*_vec_set`, read-only `rt_w1d_vec_writable`, and `l.tc.load` -- strictly rejecting resizing ops!
@@ -4658,14 +4668,14 @@ def xa_air_r18lp_insts_safe_p(iv: list[Any], i: int, n: int, lp_m, vt, nn_m, l1,
             return None
 
 # local
-def xa_air_r18lp_rpo_safe_p(rpo, blks: list[Any], nb: int, preds_m, idom, pc, def_m, lp_m, vt, l1, m8, allow_fbip_p, out_m) -> bool:
+def xa_air_r18lp_rpo_safe_p(rpo, blks: list[Any], nb: int, preds_m, idom, pc, def_m, lp_m, vt, l1, m8, allow_fbip_p, pvk_m0, out_m) -> bool:
     if (rpo is None):
         return True
     else:
         b = head(rpo)
         blk = al_vec_ref(blks, b)
         ps = preds_m.get(b)
-        nn0 = ({} if al_num_eq(b, 0) else ((
+        nn0 = (pvk_m0 if al_num_eq(b, 0) else ((
             lambda mg:
                 (
                     mg
@@ -4674,17 +4684,17 @@ def xa_air_r18lp_rpo_safe_p(rpo, blks: list[Any], nb: int, preds_m, idom, pc, de
                         lambda id:
                             (
                                 lambda io:
-                                    ({} if (io is None) else io)
+                                    (pvk_m0 if (io is None) else io)
                             )((out_m.get(id) if ((not (id is None)) and (id >= 0)) else None))
                     )((al_vec_ref(idom, b) if vecp(idom) else idom.get(b)))
                 )
-        )(xa_air_r18lp_merge_preds(ps, b, blks, def_m, vt, out_m, l1, None)) if pairp(ps) else {}))
+        )(xa_air_r18lp_merge_preds(ps, b, blks, def_m, vt, out_m, l1, None)) if pairp(ps) else pvk_m0))
         nn1 = (
             xa_air_r3lp_nn_add_ps(
                 xa_air_blk_params(blk),
                 0,
                 blks,
-                nb,
+                ps,
                 str(xa_air_blk_name(blk)),
                 idom,
                 pc,
@@ -4700,7 +4710,7 @@ def xa_air_r18lp_rpo_safe_p(rpo, blks: list[Any], nb: int, preds_m, idom, pc, de
         if (not al_truthy(xa_air_r18lp_insts_safe_p(iv, 0, al_len(iv), lp_m, vt, nn1, l1, m8, allow_fbip_p))):
             return None
         else:
-            return xa_air_r18lp_rpo_safe_p(tail(rpo), blks, nb, preds_m, idom, pc, def_m, lp_m, vt, l1, m8, allow_fbip_p, map_put(out_m, b, nn1))
+            return xa_air_r18lp_rpo_safe_p(tail(rpo), blks, nb, preds_m, idom, pc, def_m, lp_m, vt, l1, m8, allow_fbip_p, pvk_m0, map_put(out_m, b, nn1))
 
 def xa_air_r18lp_hdr_safe_p_ex(fn, blks: list[Any], nb: int, lp_m, allow_fbip_p) -> bool:
     bi = xa_air_fn_blkidx(fn)
@@ -4715,7 +4725,8 @@ def xa_air_r18lp_hdr_safe_p_ex(fn, blks: list[Any], nb: int, lp_m, allow_fbip_p)
         pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, {})
         def_m = nth(0, xa_air_r1_scan_blks(blks, 0, nb, {}, {}, {}, {}))
         m8_m = xa_air_r6_r3lp_collect_m8(blks, nb, def_m, vt)
-        return xa_air_r18lp_rpo_safe_p(rpo, blks, nb, preds_m, idom, pc, def_m, lp_m, vt, None, m8_m, allow_fbip_p, {})
+        pvk_m0 = map_put({}, "x00pvk", xa_air_r3lp_pvk_of(vt, None))
+        return xa_air_r18lp_rpo_safe_p(rpo, blks, nb, preds_m, idom, pc, def_m, lp_m, vt, None, m8_m, allow_fbip_p, pvk_m0, {})
 
 def xa_air_r18lp_hdr_safe_p(fn, blks: list[Any], nb: int, lp_m) -> bool:
     return xa_air_r18lp_hdr_safe_p_ex(fn, blks, nb, lp_m, None)

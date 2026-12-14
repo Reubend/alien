@@ -1635,6 +1635,8 @@ func xaCliMain() int64 {
 						return xacAcrConflictErr(opts0)
 					} else if (!(xacDebugInfoModeErr(opts0) == nil)) {
 						return xacDebugInfoModeErr(opts0)
+					} else if (!(xacO0ModeErr(opts0) == nil)) {
+						return xacO0ModeErr(opts0)
 					} else if (!(xacDaemonFlagsConflictErr(opts0) == nil)) {
 						return xacDaemonFlagsConflictErr(opts0)
 					} else if (!(xacNoTypecheckConflictErr(opts0) == nil)) {

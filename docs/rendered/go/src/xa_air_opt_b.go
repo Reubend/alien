@@ -1928,7 +1928,7 @@ func xaAirOptLDpPureSt(st any, nogcNotcP any) any {
 		} else if (alLen(pm) == 0) {
 			return pm
 		} else {
-			return xaAirOptDpKeepPtrInv2(mapKeys(pm), pm, map[any]any{})
+			return xaAirOptDpKeepPtrInv2(pm)
 		}
 	}()
 	am1 := func() any {
@@ -1937,7 +1937,7 @@ func xaAirOptLDpPureSt(st any, nogcNotcP any) any {
 		} else if (alLen(am) == 0) {
 			return am
 		} else {
-			return xaAirOptDpKeepVl(mapKeys(am), am, map[any]any{})
+			return xaAirOptDpKeepVl(am)
 		}
 	}()
 	return []any{alAt(st, 0), alAt(st, 1), alAt(st, 2), alAt(st, 3), pm1, am1, alAt(st, 6), alAt(st, 7)}
@@ -2555,7 +2555,7 @@ func xaAirOptLDpInsts(insts []any, i int64, n int64, st any, gsubst any, valtbl 
 				return alAnd(noTcP, func() any { return xaAirOptLDpNogcCallP(op, attrs) })
 			},
 		)
-		ptrM0a := func() any { if ((!alTruthy(hasPtr)) || alTruthy(keepPtr)) { return ptrM }; return xaAirOptDpKeepPtrInv2(mapKeys(ptrM), ptrM, map[any]any{}) }()
+		ptrM0a := func() any { if ((!alTruthy(hasPtr)) || alTruthy(keepPtr)) { return ptrM }; return xaAirOptDpKeepPtrInv2(ptrM) }()
 		refSrc := func() any {
 			if (alTruthy(one) &&
 				alEqual(op, "h.refine") &&
@@ -2595,7 +2595,7 @@ func xaAirOptLDpInsts(insts []any, i int64, n int64, st any, gsubst any, valtbl 
 				}
 			}
 		}()
-		addM0 := func() any { if ((!alTruthy(hasAdd)) || alTruthy(keepAdd)) { return addM }; return xaAirOptDpKeepVl(mapKeys(addM), addM, map[any]any{}) }()
+		addM0 := func() any { if ((!alTruthy(hasAdd)) || alTruthy(keepAdd)) { return addM }; return xaAirOptDpKeepVl(addM) }()
 		srng1 := func() any { if (alTruthy(one) && alEqual(dty, "i64")) { return xaAirOptLDpSrngInst(d0, op, args, valtbl, srng) }; return srng }()
 		dpEx := func() any { if (alTruthy(one) && alEqual(dty, "i64")) { return xaAirOptDpTrackI64(d0, op, args, valtbl, ptrM0, srng1) }; return nil }()
 		ptrM1a := func() any { if (dpEx == nil) { return ptrM0 }; return alHead(dpEx) }()

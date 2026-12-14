@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 300 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 302 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1622,10 +1622,28 @@ pub fn xa_air_opt_r2_post_fn(fn_: Val) -> Val {
 }
 
 /// Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+// local
+fn xa_air_r2_par_map_one(f: Val) -> Val {
+    xa_air_opt_r2_post_fn(f)
+}
+
+// local
+fn xa_air_r2_par_map(fns: Val) -> Val {
+    if (xa_list_len(fns) < 8) {
+        xa_air_opt_r2_post_mod_loop(fns, None)
+    } else {
+        xa_be_x64_vec_to_list(pmap_vec(xa_air_r2_par_map_one, xa_air_list_to_vec(fns)))
+    }
+}
+
 pub fn xa_air_opt_r2_post_mod_data(fns: Val, mod_data: Val) -> Val {
-    let f1 = xa_air_opt_r3_inl_pwf_fns(fns);
-    let f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data);
-    xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(f2, None), mod_data)
+    if (!al_truthy(&(xa_air_any_o2_non_size_p(fns)))) {
+        fns
+    } else {
+        let f1 = xa_air_opt_r3_inl_pwf_fns(fns);
+        let f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data);
+        xa_air_opt_r4_post_mod_data(xa_air_r2_par_map(f2), mod_data)
+    }
 }
 
 /// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -2756,7 +2774,7 @@ fn xa_air_r3lp_br_ult_pair(c_op: Val, def_m: Val, vt: Val) -> Val {
 
 /// `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 // local
-fn xa_air_r3lp_hdr_dfs(wl: Val, blks: Vec<Val>, nb: i64, kids: Val, idom: Val, pc: Val, def_m: Val, lp_m: Val, vt: Val, l1: Val, m8: Val) -> Val {
+fn xa_air_r3lp_hdr_dfs(wl: Val, blks: Vec<Val>, nb: i64, preds_m: Val, kids: Val, idom: Val, pc: Val, def_m: Val, lp_m: Val, vt: Val, l1: Val, m8: Val) -> Val {
     if wl.is_none() {
         true
     } else {
@@ -2769,7 +2787,7 @@ fn xa_air_r3lp_hdr_dfs(wl: Val, blks: Vec<Val>, nb: i64, kids: Val, idom: Val, p
                 xa_air_blk_params(blk),
                 0,
                 blks,
-                nb,
+                preds_m.get(b),
                 xa_air_blk_name(blk).to_string(),
                 idom,
                 pc,
@@ -2785,7 +2803,7 @@ fn xa_air_r3lp_hdr_dfs(wl: Val, blks: Vec<Val>, nb: i64, kids: Val, idom: Val, p
         if (!(al_truthy(&(xa_air_r3lp_insts_len_safe_p(iv, 0, iv.len(), lp_m, vt, nn1, l1, m8))))) {
             None
         } else {
-            xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, l1, tail(wl)), blks, nb, kids, idom, pc, def_m, lp_m, vt, l1, m8)
+            xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, l1, tail(wl)), blks, nb, preds_m, kids, idom, pc, def_m, lp_m, vt, l1, m8)
         }
     }
 }
@@ -2805,6 +2823,7 @@ pub fn xa_air_r3lp_fn_hdr_safe_p_ex(fn_: Val, blks: Vec<Val>, nb: i64, lp_m: Val
     let bi = xa_air_fn_blkidx(fn_);
     let vt = xa_air_fn_valtbl(fn_);
     let pri = xa_air_opt_blks_pri(blks, bi);
+    let preds_m = nth(0, pri);
     let rpo = nth(1, pri);
     let idom = nth(2, pri);
     if (!(xa_list_len(rpo) == nb)) {
@@ -2817,7 +2836,8 @@ pub fn xa_air_r3lp_fn_hdr_safe_p_ex(fn_: Val, blks: Vec<Val>, nb: i64, lp_m: Val
             xa_air_r1_scan_blks(blks, 0, nb, HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new())
         );
         let m8_m = xa_air_r6_r3lp_collect_m8(blks, nb, def_m, vt);
-        xa_air_r3lp_hdr_dfs(vec![cons(0, HashMap::new())], blks, nb, kids, idom, pc, def_m, lp_m, vt, l1, m8_m)
+        let nn0 = map_put(HashMap::new(), "x00pvk", xa_air_r3lp_pvk_of(vt, l1));
+        xa_air_r3lp_hdr_dfs(vec![cons(0, nn0)], blks, nb, preds_m, kids, idom, pc, def_m, lp_m, vt, l1, m8_m)
     }
 }
 

@@ -5306,35 +5306,32 @@ private fun xaAirR18lpEdgeNn(p: Long, k: Long, blks: List<Any?>, defM: Any?, vt:
     }
 }
 
-// Intersect two `nn-m` maps soundly: exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
-private fun xaAirR18lpInterKeys(ks: Any?, m1: Any?, m2: Any?, acc: Any?): Any? {
-    if (ks == null) {
-        return acc
+// Intersect two `nn-m` maps soundly via unordered `map-fold` over the smaller map (zero `map-keys` sort):
+// pointer-eq / exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
+private fun xaAirR18lpInterMaps(m1: Any?, m2: Any?): Any? {
+    val sw = m1.size > m2.size
+    val sm = if (sw != null) m2 else m1
+    val bg = if (sw != null) m1 else m2
+    if (sm.size == 0L) {
+        return emptyMap()
     } else {
-        val k = ks.first
-        val v1 = m1[k]
-        val v2 = m2[k]
-        return xaAirR18lpInterKeys(
-            ks.second,
-            m1,
-            m2,
-            run {
-                when {
-                    v2 == null -> {
-                        acc
-                    }
-                    v1 == v2 -> {
-                        (acc + (k to v1))
-                    }
-                    (xaAirS3FixnumP(v1) != null && xaAirS3FixnumP(v2) != null) -> {
-                        (acc + (k to if (v1 < v2) v1 else v2))
-                    }
-                    else -> {
-                        acc
-                    }
+        return run { val mf_fn = { acc, k, v1 ->
+            val v2 = bg[k]
+            when {
+                v2 == null -> {
+                    acc
+                }
+                (v1 == v2 || v1 == v2) -> {
+                    (acc + (k to v1))
+                }
+                (xaAirS3FixnumP(v1) != null && xaAirS3FixnumP(v2) != null) -> {
+                    (acc + (k to if (v1 < v2) v1 else v2))
+                }
+                else -> {
+                    acc
                 }
             }
-        )
+        }; val mf_init = emptyMap(); val mf_map = sm; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }
     }
 }
 
@@ -5356,7 +5353,7 @@ private fun xaAirR18lpMergePreds(ps: Any?, b: Long, blks: List<Any?>, defM: Any?
                 vt,
                 outM,
                 l1,
-                if (cur == null) em else xaAirR18lpInterKeys(mapKeys(cur), cur, em, emptyMap())
+                if (cur == null) em else xaAirR18lpInterMaps(cur, em)
             )
         }
     }
@@ -5404,7 +5401,7 @@ private fun xaAirR18lpInstsSafeP(iv: List<Any?>, i: Long, n: Long, lpM: Any?, vt
     }
 }
 
-private fun xaAirR18lpRpoSafeP(rpo: Any?, blks: List<Any?>, nb: Long, predsM: Any?, idom: Any?, pc: Any?, defM: Any?, lpM: Any?, vt: Any?, l1: Any?, m8: Any?, allowFbipP: Any?, outM: Any?): Boolean {
+private fun xaAirR18lpRpoSafeP(rpo: Any?, blks: List<Any?>, nb: Long, predsM: Any?, idom: Any?, pc: Any?, defM: Any?, lpM: Any?, vt: Any?, l1: Any?, m8: Any?, allowFbipP: Any?, pvkM0: Any?, outM: Any?): Boolean {
     if (rpo == null) {
         return true
     } else {
@@ -5414,7 +5411,7 @@ private fun xaAirR18lpRpoSafeP(rpo: Any?, blks: List<Any?>, nb: Long, predsM: An
         val nn0 = run {
             when {
                 b == 0L -> {
-                    emptyMap()
+                    pvkM0
                 }
                 pairp(ps) -> {
                     val mg = xaAirR18lpMergePreds(ps, b, blks, defM, vt, outM, l1, null)
@@ -5424,14 +5421,14 @@ private fun xaAirR18lpRpoSafeP(rpo: Any?, blks: List<Any?>, nb: Long, predsM: An
                         val id = if (vecp(idom)) idom[b.toInt()] else idom[b]
                         val io = if (id != null && id >= 0L) outM[id] else null
                         if (io == null) {
-                            emptyMap()
+                            pvkM0
                         } else {
                             io
                         }
                     }
                 }
                 else -> {
-                    emptyMap()
+                    pvkM0
                 }
             }
         }
@@ -5441,7 +5438,7 @@ private fun xaAirR18lpRpoSafeP(rpo: Any?, blks: List<Any?>, nb: Long, predsM: An
                     xaAirBlkParams(blk),
                     0L,
                     blks,
-                    nb,
+                    ps,
                     xaAirBlkName(blk).toString(),
                     idom,
                     pc,
@@ -5471,6 +5468,7 @@ private fun xaAirR18lpRpoSafeP(rpo: Any?, blks: List<Any?>, nb: Long, predsM: An
                 l1,
                 m8,
                 allowFbipP,
+                pvkM0,
                 (outM + (b to nn1))
             )
         }
@@ -5490,6 +5488,7 @@ fun xaAirR18lpHdrSafePEx(fn: Any?, blks: List<Any?>, nb: Long, lpM: Any?, allowF
         val pc = xaAirOptLDpPredCounts(blks, 0L, nb, bi, emptyMap())
         val defM = nth(0L, xaAirR1ScanBlks(blks, 0L, nb, emptyMap(), emptyMap(), emptyMap(), emptyMap()))
         val m8M = xaAirR6R3lpCollectM8(blks, nb, defM, vt)
+        val pvkM0 = (emptyMap() + ("x00pvk" to xaAirR3lpPvkOf(vt, null)))
         return xaAirR18lpRpoSafeP(
             rpo,
             blks,
@@ -5503,6 +5502,7 @@ fun xaAirR18lpHdrSafePEx(fn: Any?, blks: List<Any?>, nb: Long, lpM: Any?, allowF
             null,
             m8M,
             allowFbipP,
+            pvkM0,
             emptyMap()
         )
     }

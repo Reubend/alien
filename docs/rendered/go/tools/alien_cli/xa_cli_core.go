@@ -3169,12 +3169,20 @@ func xacParseArgsLoop(args XacStrList, opts XacOpts) XacResult[any] {
 			return xacParseArgsLoop(rest, alPut(alPut(opts, "shake", true), "no-shake", nil))
 		} else if alEqual(a, "--no-shake") {
 			return xacParseArgsLoop(rest, alPut(alPut(opts, "shake", nil), "no-shake", true))
+		} else if (alEqual(a, "-O0") || alEqual(a, "--O0")) {
+			return xacParseArgsLoop(
+				rest,
+				alPut(alPut(alPut(alPut(opts, "o0", true), "o2", nil), "opt-size", nil), "o1-set", nil),
+			)
 		} else if (alEqual(a, "-O1") || alEqual(a, "--O1")) {
-			return xacParseArgsLoop(rest, alPut(alPut(alPut(opts, "o2", nil), "opt-size", nil), "o1-set", true))
+			return xacParseArgsLoop(
+				rest,
+				alPut(alPut(alPut(alPut(opts, "o0", nil), "o2", nil), "opt-size", nil), "o1-set", true),
+			)
 		} else if (alEqual(a, "-O2") || alEqual(a, "--O2")) {
-			return xacParseArgsLoop(rest, alPut(alPut(opts, "o2", true), "opt-size", nil))
+			return xacParseArgsLoop(rest, alPut(alPut(alPut(opts, "o0", nil), "o2", true), "opt-size", nil))
 		} else if (alEqual(a, "-Os") || alEqual(a, "--Os")) {
-			return xacParseArgsLoop(rest, alPut(alPut(opts, "o2", true), "opt-size", true))
+			return xacParseArgsLoop(rest, alPut(alPut(alPut(opts, "o0", nil), "o2", true), "opt-size", true))
 		} else if alEqual(a, "--profile-json") {
 			return xacParseArgsLoop(rest, alPut(alPut(opts, "profile", true), "profile-json", true))
 		} else if alEqual(a, "--") {

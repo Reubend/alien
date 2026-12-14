@@ -1798,15 +1798,16 @@ def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
             u_irs
         )
     else:
+        skip_leaf = xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "opt-o0")
         exp_ir = xa_be_x64_emit_export_c_tramps_td_data(
             exps,
             lib_pfx,
             tgt_desc,
             fn_lbl_map,
             lib_p,
-            xa_air_mod_funcs(lmod1),
-            u_irs,
-            xa_air_mod_data(lmod1)
+            (None if al_truthy(skip_leaf) else xa_air_mod_funcs(lmod1)),
+            (None if al_truthy(skip_leaf) else u_irs),
+            (None if al_truthy(skip_leaf) else xa_air_mod_data(lmod1))
         )
         cb_ir = xa_be_x64_emit_callback_tramps(xa_obj_norm_cbs_for_x64_loop(cbs, None), tgt_desc, fn_lbl_map)
         sa_p = xa_obj_sa_anchor_p(lib_p, exps, cbs)
@@ -2244,9 +2245,10 @@ def xa_obj_a64_build_ir(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pf
     if (al_truthy(lib_p) and al_truthy(xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "freestanding"))):
         return xa_obj_build_a64_freestanding_ir(lmod1, cmod0, top_fn, exps, exts, cbs, lib_pfx, fn_lbl_map, u_irs)
     else:
+        skip_leaf = xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "opt-o0")
         exp_idx0 = (
             xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, {})
-            if (al_truthy(lib_p) and pairp(exps))
+            if (al_truthy(lib_p) and pairp(exps) and (not al_truthy(skip_leaf)))
             else None
         )
         exp_md = (
@@ -2680,9 +2682,10 @@ def xa_obj_lower_cmod_par(cmod, top_fn):
 def xa_obj_prep_lmod_fpc(forms, td, lib_p, pfx, minos, sdk, caps_str, shk, o2, contracts, tc_mode, allow_stash, fp_contract):
     fs_p = (pairp(o2) and al_eq(head(o2), sym("fs")))
     o2_real = (tail(o2) if al_truthy(fs_p) else o2)
+    o0_p = al_eq(o2_real, sym("o0"))
     mt_opts = xa_mt_opts_mk_cli(td, True, lib_p, pfx, minos, sdk, xa_be_a64_cli_lse_p())
     cmod0a = xa_xao_cmod_fp_contract_mode(
-        xa_air_prep_cmod_mt_stash(forms, caps_str, shk, o2_real, contracts, tc_mode, mt_opts, allow_stash),
+        xa_air_prep_cmod_mt_stash(forms, caps_str, shk, (None if al_truthy(o0_p) else o2_real), contracts, tc_mode, mt_opts, allow_stash),
         fp_contract
     )
     wdbg = (
@@ -2706,20 +2709,31 @@ def xa_obj_prep_lmod_fpc(forms, td, lib_p, pfx, minos, sdk, caps_str, shk, o2, c
         if al_truthy(xa_obj_wasm_compact_p(td))
         else hmod1
     )
-    hmod3 = (xa_obj_add_fn_attr_mod(hmod2, "opt-size") if al_eq(o2_real, sym("size")) else hmod2)
-    hmod = (
+    hmod2b = (xa_obj_add_fn_attr_mod(hmod2, "tgt-wasm") if al_truthy(xa_tgt_wasm_p(td)) else (xa_obj_add_fn_attr_mod(hmod2, "tgt-a64") if al_truthy(xa_tgt_a64_p(td)) else hmod2))
+    hmod3 = (xa_obj_add_fn_attr_mod(hmod2b, "opt-size") if al_eq(o2_real, sym("size")) else hmod2b)
+    hmod4 = (
         xa_air_mk_mod(
             xa_air_mod_name(hmod3),
             xa_air_mod_data(hmod3),
             xa_air_mod_funcs(hmod3),
-            cons("freestanding", xa_air_mod_attrs(hmod3))
+            cons("opt-o0", xa_air_mod_attrs(hmod3))
+        )
+        if al_truthy(o0_p)
+        else hmod3
+    )
+    hmod = (
+        xa_air_mk_mod(
+            xa_air_mod_name(hmod4),
+            xa_air_mod_data(hmod4),
+            xa_air_mod_funcs(hmod4),
+            cons("freestanding", xa_air_mod_attrs(hmod4))
         )
         if al_truthy(fs_p)
-        else hmod3
+        else hmod4
     )
     mod_data = xa_air_mod_data(hmod)
     data_map = xa_air_build_data_map_loop(mod_data, {})
-    lmod0 = xa_air_opt_compile_hmod(None, hmod)
+    lmod0 = xa_air_opt_compile_hmod(o0_p, hmod)
     lmod = (xa_obj_wasm_unspec_print_mod(lmod0) if al_truthy(xa_tgt_wasm_p(td)) else lmod0)
     lfuncs = xa_air_mod_funcs(lmod)
     fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs, fn_lbl_map0, 0)
@@ -3150,6 +3164,8 @@ def xa_obj_cli_parse(av, opts):
             return xa_obj_cli_parse(tail(rest), map_put(opts_2, "minos", head(rest)))
         elif al_equal(a, "--sdk-version"):
             return xa_obj_cli_parse(tail(rest), map_put(opts_2, "sdk-version", head(rest)))
+        elif al_equal(a, "-O0"):
+            return xa_obj_cli_parse(rest, map_put(opts_2, "o2", sym("o0")))
         elif al_equal(a, "-O1"):
             return xa_obj_cli_parse(rest, map_put(opts_2, "o2", None))
         elif al_equal(a, "-O2"):

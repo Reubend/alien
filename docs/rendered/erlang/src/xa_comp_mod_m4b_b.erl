@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 216 fns, 0 structs | 21 effectful]
+% [Alien pure view (erlang) | 217 fns, 0 structs | 22 effectful]
 -module(alien_mod).
--export([xa_air_m4b_unpack_fused_loop/10, xa_air_m4b_select_rt_raw/6, xa_air_m4b_select_rt_raw_indexed/7, xa_air_m4b_select_rt_raw_prep/9, xa_air_m4b_select_rt_tmpl/6, xa_air_m4b_stage2_rt_from_refs/7, xa_air_m4b_stage2_rt_prep/8, xa_air_m4b_par_vhl_chunk/1, xa_air_m4b_stage1_user/5, xa_air_m4b_stage1_user_mt/6, xa_air_m4b_stage1_user_mt_opts/7, xa_air_m4b_stage1_user_mt_fpc/8, xa_air_m4b_verify_user/1, xa_air_m4b_require_verified/1, xa_air_m4b_stage2_rt_opts/5, xa_air_m4b_jit_note_p/2, xa_air_m4b_stage3_compile/6, xa_compile_air_m4b_elf_full_prof/8, xa_air_m4b_elf_from_prep/4, xa_air_m4b_verified_cmod_elf/2, xa_air_m4b_overlap_elf/4, xa_air_m4b_jit_bi_name_p/1, xa_air_m4b_sexp_has_jit_bi_p/1, xa_air_m4b_push_elems/2, xa_air_m4b_scan_let_bnds/2, xa_air_m4b_scan_match_arms/2, xa_air_m4b_push_cond_cls/2, xa_air_m4b_push_case_cls/2, xa_air_m4b_expr_jit_scan/2, xa_air_m4b_defuns_jit_call_p/2, xa_air_m4b_pre_jit_p/1, xa_air_m4b_ops_jit_p/1, xa_air_m4b_insts_jit_p/3, xa_air_m4b_blks_jit_p/3, xa_air_m4b_hfuncs_jit_p/1, xa_air_m4b_par_fused_hfunc_chunk/1, xa_comp_rt_par_full_worker/1, xa_air_m4b_unified_worker/1, xa_air_m4b_mk_def_tasks/10, xa_air_m4b_mk_hfn_tasks/11, xa_air_m4b_chk_wave_worker/1, xa_air_m4b_rt_prep/1, xa_air_m4b_rt_prep_index/2, xa_air_m4b_static_pal_labels/1, xa_air_vec_from_loop/4, xa_air_m4b_pmap_fused/4, xa_air_m4b_tag_tasks_loop/4, xa_air_m4b_finish_unified_jit/7, xa_air_m4b_finish_hmod_par/6, xa_air_m4b_o2_inline_single_pass/3, xa_air_m4b_o2_inline_pick/3, xa_compile_air_m4b_cmod_elf/2, xa_air_m4b_o1_opt_single_pass/3, xa_air_m4b_o1_opt_pick/3, xa_compile_air_m4b_cmod_elf_chk/3, xa_compile_air_m4b_cmod_elf_plan/3, xa_air_m4b_finish_hmod/6, xa_air_m4b_finish_hmod_ir/7, xa_compile_air_elf_verified/10, xa_compile_air_m4b_elf_full/5, xa_compile_air_m4b_elf_packed/1, xa_compile_air_m4b_elf_o2/1, xa_compile_air_m4b_elf_contracts/1, xa_compile_air_m4b_elf_contracts_o2/1, xa_compile_air_m4b_elf_eval/1, xa_compile_air_m4b_elf/1, xa_daemon_prefix/0, xa_daemon_compile/2, xa_dump_air_m4b_image_to/4, xa_air_opt_l_match_and_shl3/6, xa_air_opt_l_match_cmp_and_shl3/6, xa_air_opt_l_op_const_i64_x/4, xa_air_opt_l_sr_overflow/25, xa_air_opt_l_diff_blk_p/3, xa_air_opt_l_sar_sel_arm_p/4, xa_air_opt_l_fixword_tag0/3, xa_air_opt_l_range_singleton/1, xa_air_opt_l_hconst_fix/3, xa_air_opt_loop_b0_lp/5, xa_air_opt_loop_pre_b0_imm/3, xa_air_ptw_collect_leafs/2, xa_air_pwf_ptw_scan_cargs/3, xa_air_pwf_ptw_esc_data/2, xa_air_pwf_ptw_apply_cargs/5, xa_air_pwf_ptw_par_prep/4, xa_air_opt_loop_fold_cks_sar/6, xa_air_opt_l_idx_safe_track/5, xa_air_opt_l_idx_sar3_entry/3, xa_air_opt_l_idx_fold_sar3/7, xa_air_opt_l_sink_cmp_sel/5, xa_air_opt_l_idx_sar3_probe/1, xa_air_pwf_ptw_esc_data_probe/2, xa_air_m4b_kd_scan_only/2]).
+-export([xa_air_m4b_unpack_fused_loop/10, xa_air_m4b_select_rt_raw/6, xa_air_m4b_select_rt_raw_indexed/7, xa_air_m4b_select_rt_raw_prep/9, xa_air_m4b_select_rt_tmpl/6, xa_air_m4b_stage2_rt_from_refs/7, xa_air_m4b_stage2_rt_prep/8, xa_air_m4b_par_vhl_chunk/1, xa_air_m4b_stage1_user/5, xa_air_m4b_stage1_user_mt/6, xa_air_m4b_stage1_user_mt_opts/7, xa_air_m4b_stage1_user_mt_fpc/8, xa_air_m4b_verify_user/1, xa_air_m4b_require_verified/1, xa_air_m4b_stage2_rt_opts/5, xa_air_m4b_jit_note_p/2, xa_air_m4b_stage3_compile/6, xa_compile_air_m4b_elf_full_prof/8, xa_air_m4b_elf_from_prep/4, xa_air_m4b_verified_cmod_elf/2, xa_air_m4b_overlap_elf/4, xa_air_m4b_jit_bi_name_p/1, xa_air_m4b_sexp_has_jit_bi_p/1, xa_air_m4b_push_elems/2, xa_air_m4b_scan_let_bnds/2, xa_air_m4b_scan_match_arms/2, xa_air_m4b_push_cond_cls/2, xa_air_m4b_push_case_cls/2, xa_air_m4b_expr_jit_scan/2, xa_air_m4b_defuns_jit_call_p/2, xa_air_m4b_pre_jit_p/1, xa_air_m4b_ops_jit_p/1, xa_air_m4b_insts_jit_p/3, xa_air_m4b_blks_jit_p/3, xa_air_m4b_hfuncs_jit_p/1, xa_air_m4b_par_fused_hfunc_chunk/1, xa_comp_rt_par_full_worker/1, xa_air_m4b_unified_worker/1, xa_air_m4b_mk_def_tasks/10, xa_air_m4b_mk_hfn_tasks/11, xa_air_m4b_chk_wave_worker/1, xa_air_m4b_rt_prep/1, xa_air_m4b_rt_prep_index/2, xa_air_m4b_static_pal_labels/1, xa_air_vec_from_loop/4, xa_air_m4b_pmap_fused/4, xa_air_m4b_tag_tasks_loop/4, xa_air_m4b_finish_unified_jit/7, xa_air_m4b_finish_hmod_par/6, xa_air_m4b_o2_inline_single_pass/3, xa_air_m4b_o2_inline_pick/3, xa_compile_air_m4b_cmod_elf/2, xa_air_m4b_o1_opt_single_pass/3, xa_air_m4b_o1_opt_pick/3, xa_compile_air_m4b_cmod_elf_chk/3, xa_compile_air_m4b_cmod_elf_plan/3, xa_air_m4b_finish_hmod/6, xa_air_m4b_finish_hmod_ir/7, xa_compile_air_elf_verified/10, xa_compile_air_m4b_elf_full/5, xa_compile_air_m4b_elf_o0/1, xa_compile_air_m4b_elf_packed/1, xa_compile_air_m4b_elf_o2/1, xa_compile_air_m4b_elf_contracts/1, xa_compile_air_m4b_elf_contracts_o2/1, xa_compile_air_m4b_elf_eval/1, xa_compile_air_m4b_elf/1, xa_daemon_prefix/0, xa_daemon_compile/2, xa_dump_air_m4b_image_to/4, xa_air_opt_l_match_and_shl3/6, xa_air_opt_l_match_cmp_and_shl3/6, xa_air_opt_l_op_const_i64_x/4, xa_air_opt_l_sr_overflow/25, xa_air_opt_l_diff_blk_p/3, xa_air_opt_l_sar_sel_arm_p/4, xa_air_opt_l_fixword_tag0/3, xa_air_opt_l_range_singleton/1, xa_air_opt_l_hconst_fix/3, xa_air_opt_loop_b0_lp/5, xa_air_opt_loop_pre_b0_imm/3, xa_air_ptw_collect_leafs/2, xa_air_pwf_ptw_scan_cargs/3, xa_air_pwf_ptw_esc_data/2, xa_air_pwf_ptw_apply_cargs/5, xa_air_pwf_ptw_par_prep/4, xa_air_opt_loop_fold_cks_sar/6, xa_air_opt_l_idx_safe_track/5, xa_air_opt_l_idx_sar3_entry/3, xa_air_opt_l_idx_fold_sar3/7, xa_air_opt_l_sink_cmp_sel/5, xa_air_opt_l_idx_sar3_probe/1, xa_air_pwf_ptw_esc_data_probe/2, xa_air_m4b_kd_scan_only/2]).
 
 %% Convert total static quote image cell count `qs-cells` into exact `xa_qs_*` prefault helper roots.
 % local
@@ -2944,7 +2944,9 @@ xa_air_m4b_finish_hmod_chk(Cmod0, TopFn, Prof, InlineP, NoInl, Hmod, VerifyIr, C
         true -> xa_air_mk_mod(xa_air_mod_name(Hmod), ModData, Hfuncs1, xa_air_mod_attrs(Hmod));
         false -> Hmod
     end,
-    ParSmall = ((VerifyIr =:= nil orelse VerifyIr =:= []) andalso
+    O0P = (NoInl =:= o0),
+    ParSmall = ((not al_truthy(O0P)) andalso
+        (VerifyIr =:= nil orelse VerifyIr =:= []) andalso
         al_null(xa_cmod_sandbox_p(Cmod0)) andalso
         (xa_list_len(Hfuncs1) >= 4)),
     OptRes = case al_truthy(ParSmall) of
@@ -2958,7 +2960,7 @@ xa_air_m4b_finish_hmod_chk(Cmod0, TopFn, Prof, InlineP, NoInl, Hmod, VerifyIr, C
         false ->
             _C = xa_air_run_deferred_chk(Chk),
             [xa_air_opt_compile_hmod_opts(
-    nil,
+    O0P,
     Hmod1,
     case InlineP of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> NoInl end
 )]
@@ -3062,6 +3064,18 @@ xa_compile_air_elf_verified(Forms, CapsStr, Shk, Prof, Pure, O2, Contracts, Trac
 % !caps: (!jit !io !try)
 xa_compile_air_m4b_elf_full(Forms, CapsStr, Shk, Pure, O2) ->
     xa_compile_air_m4b_elf_full_prof(Forms, CapsStr, Shk, nil, Pure, O2, nil, nil).
+
+%% Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed M4b ELF64 binary.
+% !caps: (!jit !io !try)
+xa_compile_air_m4b_elf_o0(Forms) ->
+    Cmod = xa_air_prep_cmod_opts(Forms, "all", true, nil, true, nil, nil, nil, true),
+    TopFn = xa_air_pick_top_fn(xa_cmod_xcmfuns(Cmod), 0),
+    Lr = xa_air_l_lower_mod_cmod_opts(Cmod, TopFn, ["module", true, nil]),
+    Hmod = case al_truthy(xa_air_err_p(Lr)) of
+        true -> error(al_cdr(Lr));
+        false -> al_cdr(Lr)
+    end,
+    xa_air_m4b_finish_hmod_chk(Cmod, TopFn, nil, nil, o0, Hmod, xa_cli_verify_ir_p(), nil).
 
 %% Compile forms into a packed shaken M4b AIR-runtime ELF64 binary.
 % !caps: (!jit !io !try)
@@ -6168,21 +6182,24 @@ xa_air_m4b_opt_hmod_par_small(Hmod, NoInlineP, O2P, Chk) ->
     F0 = xa_air_m4b_wproof_pre_ipa(Mid, nil),
     F1 = xa_air_ipa_len_range_l_mod(F0, ModData),
     F1b = xa_air_opt_l_inline_ro_loop_fns(F1),
-    F2 = xa_air_ipa_svnm_promote_x64(F1b),
+    F2 = case al_truthy(O2P) of
+        true -> xa_air_ipa_svnm_promote_x64(F1b);
+        false -> F1b
+    end,
     RoFns = xa_air_pwf_ro_fns(F2, #{}),
     F2p = case (al_truthy(O2P) andalso (xa_list_len(F2) >= 8)) of
-        true -> xa_air_m4b_par_map_ord(F2, lpost, RoFns, KLim);
+        true -> xa_air_m4b_par_map_ord(F2, lpost, RoFns, 16);
         false -> xa_air_m4b_seq_lpost_loop(F2, RoFns, nil)
     end,
     F3 = xa_air_opt_l_inline_straight_mod(F2p),
-    F4 = case (not al_truthy(O2P)) of
+    F4 = case ((not al_truthy(O2P)) orelse (not al_truthy(xa_air_any_o2_non_size_p(F3)))) of
         true -> F3;
-        false -> case (xa_list_len(F3) >= 24) of
+        false -> case (xa_list_len(F3) >= 8) of
             true -> F3a = xa_air_opt_r3_prop_len_ret_fns_data(
                 xa_air_opt_r3_ipa_i32_pwf_fns_data(xa_air_opt_r3_inl_pwf_fns(F3), ModData),
                 ModData
             ),
-            xa_air_opt_r4_post_mod_data(xa_air_m4b_par_map_ord(F3a, r2post, nil, KLim), ModData);
+            xa_air_opt_r4_post_mod_data(xa_air_m4b_par_map_ord(F3a, r2post, nil, 16), ModData);
             false -> xa_air_opt_r2_post_mod_data(F3, ModData)
         end
     end,

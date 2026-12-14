@@ -1554,8 +1554,8 @@ fn xa_air_opt_l_dp_fn_nogc_p(blocks: Vec<Val>, b: i64, nb: i64) -> Val {
 fn xa_air_opt_l_dp_pure_st(st: Val, nogc_notc_p: Val) -> Val {
     let pm = al_at(st, 4);
     let am = al_at(st, 5);
-    let pm1 = (if al_truthy(&(nogc_notc_p)) { pm } else { (if (pm.len() == 0) { pm } else { xa_air_opt_dp_keep_ptr_inv2(map_keys(pm), pm, HashMap::new()) }) });
-    let am1 = (if al_truthy(&(nogc_notc_p)) { am } else { (if (am.len() == 0) { am } else { xa_air_opt_dp_keep_vl(map_keys(am), am, HashMap::new()) }) });
+    let pm1 = (if al_truthy(&(nogc_notc_p)) { pm } else { (if (pm.len() == 0) { pm } else { xa_air_opt_dp_keep_ptr_inv2(pm) }) });
+    let am1 = (if al_truthy(&(nogc_notc_p)) { am } else { (if (am.len() == 0) { am } else { xa_air_opt_dp_keep_vl(am) }) });
     vec![al_at(st, 0), al_at(st, 1), al_at(st, 2), al_at(st, 3), pm1, am1, al_at(st, 6), al_at(st, 7)]
 }
 
@@ -2154,7 +2154,7 @@ pub fn xa_air_opt_l_dp_insts(insts: Vec<Val>, i: i64, n: i64, st: Val, gsubst: V
         let ptr_m0a = if ((!al_truthy(&(has_ptr))) || al_truthy(&(keep_ptr))) {
             ptr_m
         } else {
-            xa_air_opt_dp_keep_ptr_inv2(map_keys(ptr_m), ptr_m, HashMap::new())
+            xa_air_opt_dp_keep_ptr_inv2(ptr_m)
         };
         let ref_src = (if (al_truthy(&(one)) &&
             (op == "h.refine") &&
@@ -2190,7 +2190,7 @@ pub fn xa_air_opt_l_dp_insts(insts: Vec<Val>, i: i64, n: i64, st: Val, gsubst: V
         let add_m0 = if ((!al_truthy(&(has_add))) || al_truthy(&(keep_add))) {
             add_m
         } else {
-            xa_air_opt_dp_keep_vl(map_keys(add_m), add_m, HashMap::new())
+            xa_air_opt_dp_keep_vl(add_m)
         };
         let srng1 = if (al_truthy(&(one)) && (dty == "i64")) {
             xa_air_opt_l_dp_srng_inst(d0, op, args, valtbl, srng)

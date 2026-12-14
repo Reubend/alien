@@ -4804,33 +4804,30 @@ pub fn xa_air_opt_l_bswap_fn(fn_: Val) -> Val {
 }
 
 /// Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-pub fn xa_air_opt_dp_keep_ptr_inv2(ks: Val, ptr_m: Val, out: Val) -> Val {
-    if ks.is_none() {
-        out
-    } else {
-        let k = head(ks);
-        xa_air_opt_dp_keep_ptr_inv2(tail(ks), ptr_m, if (stringp(k) &&
-                (((k.len() >= 5) &&
-                        (al_truthy(&(string_eq_at(k, 0, "s104:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "shl3:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "ub8v:"))))) ||
-                    ((k.len() >= 4) &&
-                        (al_truthy(&(string_eq_at(k, 0, "ref:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "ls3:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "lb8:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "lbv:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "ubv:"))))) ||
-                    ((k.len() >= 3) &&
-                        (al_truthy(&(string_eq_at(k, 0, "lv:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "lb:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "ul:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "um:"))) ||
-                            al_truthy(&(string_eq_at(k, 0, "ak:"))))))) {
-            map_put(out, k, ptr_m.get(k))
+pub fn xa_air_opt_dp_keep_ptr_inv2(ptr_m: Val) -> Val {
+    al_map_fold((|out, k, v| {
+        if (stringp(k) &&
+            (((k.len() >= 5) &&
+                    (al_truthy(&(string_eq_at(k, 0, "s104:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "shl3:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "ub8v:"))))) ||
+                ((k.len() >= 4) &&
+                    (al_truthy(&(string_eq_at(k, 0, "ref:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "ls3:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "lb8:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "lbv:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "ubv:"))))) ||
+                ((k.len() >= 3) &&
+                    (al_truthy(&(string_eq_at(k, 0, "lv:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "lb:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "ul:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "um:"))) ||
+                        al_truthy(&(string_eq_at(k, 0, "ak:"))))))) {
+            map_put(out, k, v)
         } else {
             out
-        })
-    }
+        }
+    }), HashMap::new(), ptr_m)
 }
 
 /// Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.

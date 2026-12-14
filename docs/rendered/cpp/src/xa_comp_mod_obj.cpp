@@ -3028,15 +3028,16 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       u_irs
     );
   } else {
+    const auto skip_leaf = xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "opt-o0");
     const auto exp_ir = xa_be_x64_emit_export_c_tramps_td_data(
       exps,
       lib_pfx,
       tgt_desc,
       fn_lbl_map,
       lib_p,
-      xa_air_mod_funcs(lmod1),
-      u_irs,
-      xa_air_mod_data(lmod1)
+      al_if(al_truthy(skip_leaf), [&]() { return nullptr; }, [&]() { return xa_air_mod_funcs(lmod1); }),
+      al_if(al_truthy(skip_leaf), [&]() { return nullptr; }, [&]() { return u_irs; }),
+      al_if(al_truthy(skip_leaf), [&]() { return nullptr; }, [&]() { return xa_air_mod_data(lmod1); })
     );
     const auto cb_ir = xa_be_x64_emit_callback_tramps(
       xa_obj_norm_cbs_for_x64_loop(cbs, nullptr),
@@ -3609,7 +3610,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       u_irs
     );
   } else {
-    const auto exp_idx0 = al_if((al_truthy(lib_p) && al_is_pair(exps)), [&]() { return xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, AlMap{}); }, [&]() { return nullptr; });
+    const auto skip_leaf = xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "opt-o0");
+    const auto exp_idx0 = al_if((al_truthy(lib_p) && al_is_pair(exps) && (!al_truthy(skip_leaf))), [&]() { return xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, AlMap{}); }, [&]() { return nullptr; });
     const auto exp_md = al_if((al_truthy(exp_idx0) && al_is_pair(xa_air_mod_data(lmod1))), [&]() { return xa_be_leaf_mod_data_pack(xa_air_mod_data(lmod1)); }, [&]() { return nullptr; });
     const auto exp_idx = al_if((al_truthy(exp_idx0) && al_truthy(exp_md)), [&]() { return al_put(exp_idx0, al_sym("xa-leaf-mod-data"), exp_md); }, [&]() { return exp_idx0; });
     const auto exp_ir = xa_obj_a64_emit_tramps_indexed(
@@ -4292,13 +4294,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_obj_prep_lmod_fpc(auto forms, auto td, auto lib_p, auto pfx, auto minos, auto sdk, auto caps_str, auto shk, auto o2, auto contracts, auto tc_mode, auto allow_stash, auto fp_contract) {
   const auto fs_p = (al_is_pair(o2) && al_eq(al_head(o2), al_sym("fs")));
   const auto o2_real = al_if(al_truthy(fs_p), [&]() { return al_tail(o2); }, [&]() { return o2; });
+  const auto o0_p = al_eq(o2_real, al_sym("o0"));
   const auto mt_opts = xa_mt_opts_mk_cli(td, true, lib_p, pfx, minos, sdk, xa_be_a64_cli_lse_p());
   const auto cmod0a = xa_xao_cmod_fp_contract_mode(
     xa_air_prep_cmod_mt_stash(
       forms,
       caps_str,
       shk,
-      o2_real,
+      al_if(al_truthy(o0_p), [&]() { return nullptr; }, [&]() { return o2_real; }),
       contracts,
       tc_mode,
       mt_opts,
@@ -4333,22 +4336,43 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }();
   const auto hmod1 = al_if(al_truthy(xa_obj_wasm_no_simd_p(td)), [&]() { return xa_obj_no_loop_vec_mod(hmod0); }, [&]() { return hmod0; });
   const auto hmod2 = al_if(al_truthy(xa_obj_wasm_compact_p(td)), [&]() { return xa_obj_add_fn_attr_mod(hmod1, "wasm-compact"); }, [&]() { return hmod1; });
-  const auto hmod3 = al_if(al_eq(o2_real, al_sym("size")), [&]() { return xa_obj_add_fn_attr_mod(hmod2, "opt-size"); }, [&]() { return hmod2; });
-  const auto hmod = [&]() -> AlVal {
-    if (al_truthy(fs_p)) {
+  const auto hmod2b = [&]() -> AlVal {
+    if (al_truthy(xa_tgt_wasm_p(td))) {
+      return xa_obj_add_fn_attr_mod(hmod2, "tgt-wasm");
+    } else if (al_truthy(xa_tgt_a64_p(td))) {
+      return xa_obj_add_fn_attr_mod(hmod2, "tgt-a64");
+    } else {
+      return hmod2;
+    }
+  }();
+  const auto hmod3 = al_if(al_eq(o2_real, al_sym("size")), [&]() { return xa_obj_add_fn_attr_mod(hmod2b, "opt-size"); }, [&]() { return hmod2b; });
+  const auto hmod4 = [&]() -> AlVal {
+    if (al_truthy(o0_p)) {
       return xa_air_mk_mod(
         xa_air_mod_name(hmod3),
         xa_air_mod_data(hmod3),
         xa_air_mod_funcs(hmod3),
-        al_cons("freestanding", xa_air_mod_attrs(hmod3))
+        al_cons("opt-o0", xa_air_mod_attrs(hmod3))
       );
     } else {
       return hmod3;
     }
   }();
+  const auto hmod = [&]() -> AlVal {
+    if (al_truthy(fs_p)) {
+      return xa_air_mk_mod(
+        xa_air_mod_name(hmod4),
+        xa_air_mod_data(hmod4),
+        xa_air_mod_funcs(hmod4),
+        al_cons("freestanding", xa_air_mod_attrs(hmod4))
+      );
+    } else {
+      return hmod4;
+    }
+  }();
   const auto mod_data = xa_air_mod_data(hmod);
   const auto data_map = xa_air_build_data_map_loop(mod_data, AlMap{});
-  const auto lmod0 = xa_air_opt_compile_hmod(nullptr, hmod);
+  const auto lmod0 = xa_air_opt_compile_hmod(o0_p, hmod);
   const auto lmod = al_if(al_truthy(xa_tgt_wasm_p(td)), [&]() { return xa_obj_wasm_unspec_print_mod(lmod0); }, [&]() { return lmod0; });
   const auto lfuncs = xa_air_mod_funcs(lmod);
   const auto fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs, fn_lbl_map0, int64_t{0});
@@ -4968,6 +4992,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_obj_cli_parse(al_tail(rest), al_put(opts_2, "minos", al_head(rest)));
     } else if (al_equal(a, "--sdk-version")) {
       return xa_obj_cli_parse(al_tail(rest), al_put(opts_2, "sdk-version", al_head(rest)));
+    } else if (al_equal(a, "-O0")) {
+      return xa_obj_cli_parse(rest, al_put(opts_2, "o2", al_sym("o0")));
     } else if (al_equal(a, "-O1")) {
       return xa_obj_cli_parse(rest, al_put(opts_2, "o2", nullptr));
     } else if (al_equal(a, "-O2")) {

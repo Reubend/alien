@@ -116,6 +116,7 @@ def xac_xao_pair_paths_loop(pairs: list[XacStrpair], acc: XacStrlist) -> Any:
 def xac_mc_hashed_opt_keys() -> XacStrlist:
     return [
         "target",
+        "o0",
         "o2",
         "opt-size",
         "o1-set",
@@ -976,6 +977,8 @@ def xac_do_compile_st(opts: XacOpts, self_dir: str, t0: int, cached_file_st: Any
             return xac_err_opts(opts, "cli", "--sandbox and --safe-jit require --jit-aln <path>", 1, t0)
         elif (not (xac_debug_info_err(opts) is None)):
             return xac_err_opts(opts, "cli", xac_debug_info_err(opts), 1, t0)
+        elif (not (xac_o0_conflict_err(opts) is None)):
+            return xac_err_opts(opts, "cli", xac_o0_conflict_err(opts), 1, t0)
         elif ((not (opts.get("gc-max-heap") is None)) and al_truthy(xac_wasm_target_p(opts))):
             return xac_err_opts(
                 opts,

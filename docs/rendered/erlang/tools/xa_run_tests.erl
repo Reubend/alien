@@ -4277,6 +4277,18 @@ xrt_wave1_core_tail_jobs(Repo, NeedCd, EnvS) ->
         ),
         xrt_mk_job(
             'temp-cmd',
+            "o0-target-gating",
+            "",
+            al_vec([
+                Repo,
+                NeedCd,
+                "o0tgt",
+                xrt_aln_script(Repo, "tests/compiler/o0_target_gating_test.aln", nil),
+                EnvS
+            ])
+        ),
+        xrt_mk_job(
+            'temp-cmd',
             "o1-mv-leaf-abi-r4",
             "",
             al_vec([

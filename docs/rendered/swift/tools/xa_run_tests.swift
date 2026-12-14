@@ -3949,6 +3949,18 @@ private func xrtWave1CoreTailJobs(_ repo: Any?, _ needCd: Any?, _ envS: Any?) ->
         ),
         xrtMkJob(
             "temp-cmd",
+            "o0-target-gating",
+            "",
+            [
+                repo,
+                needCd,
+                "o0tgt",
+                xrtAlnScript(repo, "tests/compiler/o0_target_gating_test.aln", nil),
+                envS
+            ]
+        ),
+        xrtMkJob(
+            "temp-cmd",
             "o1-mv-leaf-abi-r4",
             "",
             [

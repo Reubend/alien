@@ -5027,39 +5027,30 @@ func xaAirOptLBswapFn(_ fn: Any?) -> Any? {
 }
 
 /// Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-func xaAirOptDpKeepPtrInv2(_ ks: Any?, _ ptrM: Any?, _ out: Any?) -> Any? {
-    if ks == nil {
-        return out
-    } else {
-        let k = ks.0
-        return xaAirOptDpKeepPtrInv2(
-            ks.1,
-            ptrM,
-            ({
-                if (stringp(k) &&
-                    ((Int64(k.count) >= 5 &&
-                            ((stringEqAt(k, 0, "s104:")) != nil ||
-                                (stringEqAt(k, 0, "shl3:")) != nil ||
-                                (stringEqAt(k, 0, "ub8v:")) != nil)) ||
-                        (Int64(k.count) >= 4 &&
-                            ((stringEqAt(k, 0, "ref:")) != nil ||
-                                (stringEqAt(k, 0, "ls3:")) != nil ||
-                                (stringEqAt(k, 0, "lb8:")) != nil ||
-                                (stringEqAt(k, 0, "lbv:")) != nil ||
-                                (stringEqAt(k, 0, "ubv:")) != nil)) ||
-                        (Int64(k.count) >= 3 &&
-                            ((stringEqAt(k, 0, "lv:")) != nil ||
-                                (stringEqAt(k, 0, "lb:")) != nil ||
-                                (stringEqAt(k, 0, "ul:")) != nil ||
-                                (stringEqAt(k, 0, "um:")) != nil ||
-                                (stringEqAt(k, 0, "ak:")) != nil)))) {
-                    return out.merging([k: ptrM[k]]) { _, new in new }
-                } else {
-                    return out
-                }
-            }())
-        )
-    }
+func xaAirOptDpKeepPtrInv2(_ ptrM: Any?) -> Any? {
+    return ({ let mf_fn = { (out, k, v) in
+        if (stringp(k) &&
+            ((Int64(k.count) >= 5 &&
+                    ((stringEqAt(k, 0, "s104:")) != nil ||
+                        (stringEqAt(k, 0, "shl3:")) != nil ||
+                        (stringEqAt(k, 0, "ub8v:")) != nil)) ||
+                (Int64(k.count) >= 4 &&
+                    ((stringEqAt(k, 0, "ref:")) != nil ||
+                        (stringEqAt(k, 0, "ls3:")) != nil ||
+                        (stringEqAt(k, 0, "lb8:")) != nil ||
+                        (stringEqAt(k, 0, "lbv:")) != nil ||
+                        (stringEqAt(k, 0, "ubv:")) != nil)) ||
+                (Int64(k.count) >= 3 &&
+                    ((stringEqAt(k, 0, "lv:")) != nil ||
+                        (stringEqAt(k, 0, "lb:")) != nil ||
+                        (stringEqAt(k, 0, "ul:")) != nil ||
+                        (stringEqAt(k, 0, "um:")) != nil ||
+                        (stringEqAt(k, 0, "ak:")) != nil)))) {
+            return out.merging([k: v]) { _, new in new }
+        } else {
+            return out
+        }
+    }; let mf_init = [:]; let mf_map = ptrM; return mf_map.reduce(mf_init) { mf_acc, mf_kv in mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }())
 }
 
 /// Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.

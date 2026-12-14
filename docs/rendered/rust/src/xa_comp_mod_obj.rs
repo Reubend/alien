@@ -2009,15 +2009,16 @@ pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
             u_irs
         )
     } else {
+        let skip_leaf = xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "opt-o0");
         let exp_ir = xa_be_x64_emit_export_c_tramps_td_data(
             exps,
             lib_pfx,
             tgt_desc,
             fn_lbl_map,
             lib_p,
-            xa_air_mod_funcs(lmod1),
-            u_irs,
-            xa_air_mod_data(lmod1)
+            (if al_truthy(&(skip_leaf)) { None } else { xa_air_mod_funcs(lmod1) }),
+            (if al_truthy(&(skip_leaf)) { None } else { u_irs }),
+            (if al_truthy(&(skip_leaf)) { None } else { xa_air_mod_data(lmod1) })
         );
         let cb_ir = xa_be_x64_emit_callback_tramps(xa_obj_norm_cbs_for_x64_loop(cbs, None), tgt_desc, fn_lbl_map);
         let sa_p = xa_obj_sa_anchor_p(lib_p, exps, cbs);
@@ -2463,7 +2464,8 @@ pub fn xa_obj_a64_build_ir(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, 
         al_truthy(&(xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "freestanding")))) {
         xa_obj_build_a64_freestanding_ir(lmod1, cmod0, top_fn, exps, exts, cbs, lib_pfx, fn_lbl_map, u_irs)
     } else {
-        let exp_idx0 = if (al_truthy(&(lib_p)) && pairp(exps)) {
+        let skip_leaf = xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "opt-o0");
+        let exp_idx0 = if (al_truthy(&(lib_p)) && pairp(exps) && (!al_truthy(&(skip_leaf)))) {
             xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, HashMap::new())
         } else {
             None
@@ -2961,9 +2963,10 @@ fn xa_obj_lower_cmod_par(cmod: Val, top_fn: Val) -> Val {
 pub fn xa_obj_prep_lmod_fpc(forms: Val, td: Val, lib_p: Val, pfx: Val, minos: Val, sdk: Val, caps_str: Val, shk: Val, o2: Val, contracts: Val, tc_mode: Val, allow_stash: Val, fp_contract: Val) -> Val {
     let fs_p = (pairp(o2) && al_eq(head(o2), sym("fs")));
     let o2_real = (if al_truthy(&(fs_p)) { tail(o2) } else { o2 });
+    let o0_p = al_eq(o2_real, sym("o0"));
     let mt_opts = xa_mt_opts_mk_cli(td, true, lib_p, pfx, minos, sdk, xa_be_a64_cli_lse_p());
     let cmod0a = xa_xao_cmod_fp_contract_mode(
-        xa_air_prep_cmod_mt_stash(forms, caps_str, shk, o2_real, contracts, tc_mode, mt_opts, allow_stash),
+        xa_air_prep_cmod_mt_stash(forms, caps_str, shk, (if al_truthy(&(o0_p)) { None } else { o2_real }), contracts, tc_mode, mt_opts, allow_stash),
         fp_contract
     );
     let wdbg = if (al_truthy(&(xa_tgt_wasm_p(td))) && (!((nth(8, td)).is_none()))) {
@@ -2987,20 +2990,31 @@ pub fn xa_obj_prep_lmod_fpc(forms: Val, td: Val, lib_p: Val, pfx: Val, minos: Va
     } else {
         hmod1
     };
-    let hmod3 = (if al_eq(o2_real, sym("size")) { xa_obj_add_fn_attr_mod(hmod2, "opt-size") } else { hmod2 });
-    let hmod = if al_truthy(&(fs_p)) {
+    let hmod2b = (if al_truthy(&(xa_tgt_wasm_p(td))) { xa_obj_add_fn_attr_mod(hmod2, "tgt-wasm") } else { (if al_truthy(&(xa_tgt_a64_p(td))) { xa_obj_add_fn_attr_mod(hmod2, "tgt-a64") } else { hmod2 }) });
+    let hmod3 = (if al_eq(o2_real, sym("size")) { xa_obj_add_fn_attr_mod(hmod2b, "opt-size") } else { hmod2b });
+    let hmod4 = if al_truthy(&(o0_p)) {
         xa_air_mk_mod(
             xa_air_mod_name(hmod3),
             xa_air_mod_data(hmod3),
             xa_air_mod_funcs(hmod3),
-            cons("freestanding", xa_air_mod_attrs(hmod3))
+            cons("opt-o0", xa_air_mod_attrs(hmod3))
         )
     } else {
         hmod3
     };
+    let hmod = if al_truthy(&(fs_p)) {
+        xa_air_mk_mod(
+            xa_air_mod_name(hmod4),
+            xa_air_mod_data(hmod4),
+            xa_air_mod_funcs(hmod4),
+            cons("freestanding", xa_air_mod_attrs(hmod4))
+        )
+    } else {
+        hmod4
+    };
     let mod_data = xa_air_mod_data(hmod);
     let data_map = xa_air_build_data_map_loop(mod_data, HashMap::new());
-    let lmod0 = xa_air_opt_compile_hmod(None, hmod);
+    let lmod0 = xa_air_opt_compile_hmod(o0_p, hmod);
     let lmod = (if al_truthy(&(xa_tgt_wasm_p(td))) { xa_obj_wasm_unspec_print_mod(lmod0) } else { lmod0 });
     let lfuncs = xa_air_mod_funcs(lmod);
     let fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs, fn_lbl_map0, 0);
@@ -3489,6 +3503,8 @@ pub fn xa_obj_cli_parse(av: Val, opts: Val) -> Val {
             xa_obj_cli_parse(tail(rest), map_put(opts_2, "minos", head(rest)))
         } else if (a == "--sdk-version") {
             xa_obj_cli_parse(tail(rest), map_put(opts_2, "sdk-version", head(rest)))
+        } else if (a == "-O0") {
+            xa_obj_cli_parse(rest, map_put(opts_2, "o2", sym("o0")))
         } else if (a == "-O1") {
             xa_obj_cli_parse(rest, map_put(opts_2, "o2", None))
         } else if (a == "-O2") {

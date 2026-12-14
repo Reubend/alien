@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 146 fns, 0 structs | 60 effectful]
+# [Alien pure view (python) | 148 fns, 0 structs | 60 effectful]
 # effects: sys-exec=13
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -909,10 +909,12 @@ def xac_build_xao(opts: XacOpts, compiler: str, self_dir: str, bin_path: str, t0
             )
         )
 
-# Return the effective optimization flag (`-O1`, `-O2`, or `-Os`) from CLI options `opts`.
+# Return the effective optimization flag (`-O0`, `-O1`, `-O2`, or `-Os`) from CLI options `opts`.
 # local
 def xac_opt_flag(opts: XacOpts) -> str:
-    if al_truthy(opts.get("opt-size")):
+    if al_truthy(opts.get("o0")):
+        return "-O0"
+    elif al_truthy(opts.get("opt-size")):
         return "-Os"
     elif al_truthy(opts.get("o2")):
         return "-O2"
@@ -1038,6 +1040,32 @@ def xac_debug_bad_map(vals: Any) -> Any:
         return head(vals)
     else:
         return xac_debug_bad_map(tail(vals))
+
+# Reject `-O0` combinations that would otherwise silently fall back to `-O1` or `-O2`.
+def xac_o0_conflict_err(opts: XacOpts) -> Any:
+    if (opts.get("o0") is None):
+        return None
+    else:
+        bad = ("--acr" if al_truthy(opts.get("acr")) else ("--verify-ir" if al_truthy(opts.get("verify-ir")) else ("-g" if al_truthy(opts.get("debug-info")) else ("--debug-prefix-map" if (not (opts.get("debug-prefix-map-rev") is None)) else ("--xao-cache" if al_truthy(opts.get("xao-cache")) else ("--auto-xao" if al_truthy(opts.get("auto-xao")) else ("--fast" if al_truthy(opts.get("fast")) else ("--profile" if al_truthy(opts.get("profile")) else ("--trace" if (not (opts.get("trace") is None)) else ("--check-contracts" if (not (opts.get("check-contracts") is None)) else ("--caps" if (not (opts.get("caps") is None)) else ("--no-shake" if al_truthy(opts.get("no-shake")) else ("--freestanding" if al_truthy(opts.get("freestanding")) else ("--target freestanding" if al_truthy(xac_freestanding_target_p(opts)) else None))))))))))))))
+        if (bad is None):
+            return None
+        else:
+            return ("-O0 cannot be combined with " + bad + " (use -O1 or -O2)")
+
+# Reject `-O0` when paired with a non-compile CLI mode (eval, JIT, verify, fmt, render, lean, daemons)
+# or any unsupported `-O0` build flag.
+def xac_o0_mode_err(opts: XacOpts) -> Any:
+    if (opts.get("o0") is None):
+        return None
+    else:
+        nc = xac_active_non_compile_flag(opts)
+        ce = xac_o0_conflict_err(opts)
+        if (not (nc is None)):
+            return cons("cli", ("-O0 cannot be combined with " + nc + " (-O0 applies only to AOT builds)"))
+        elif (not (ce is None)):
+            return cons("cli", ce)
+        else:
+            return None
 
 # `(mode . message)` when `-g` or `--debug-prefix-map` reaches a mode that builds no binary or object (render, lean,
 # verify, the JIT, the daemons, fmt, emit-air ...), which would otherwise drop it silently; nil when none applies.
@@ -1338,6 +1366,14 @@ def xac_run_elf_compile(opts: XacOpts, compiler: str, bin_path: str) -> list[Any
             [
                 compiler,
                 "--call",
+                ("xa-compile-air-a64-to-elf-o0" if al_truthy(is_a64) else "xa-compile-air-m4b-elf-o0")
+            ],
+            in_flags,
+            tail_2
+        ) if al_truthy(opts.get("o0")) else (append(
+            [
+                compiler,
+                "--call",
                 ("xa-compile-air-a64-to-elf-o2" if al_truthy(is_a64) else "xa-compile-air-m4b-elf-o2")
             ],
             in_flags,
@@ -1350,7 +1386,7 @@ def xac_run_elf_compile(opts: XacOpts, compiler: str, bin_path: str) -> list[Any
             ],
             in_flags,
             tail_2
-        ))))))
+        )))))))
         return sys_exec(cmd, "")
 
 # Read a little-endian unsigned 16-bit integer from byte string `s` at `off`.

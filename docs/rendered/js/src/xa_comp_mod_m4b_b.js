@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 216 fns, 0 structs | 21 effectful]
+// [Alien pure view (js) | 217 fns, 0 structs | 22 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2487,16 +2487,20 @@ function xaAirM4bFinishHmodChk(cmod0, topFn, prof, inlineP, noInl, hmod, verifyI
       ? xaAirMkMod(xaAirModName(hmod), modData, hfuncs1, xaAirModAttrs(hmod))
       : hmod
   );
+  const o0P = al_eq(noInl, sym("o0"));
   const parSmall = (
-    al_bool((verifyIr === null)) &&
-    (al_bool((xaCmodSandboxP(cmod0) === null)) && al_bool((xaListLen(hfuncs1) >= 4n)))
+    al_bool((!al_truthy(o0P))) &&
+    (
+      al_bool((verifyIr === null)) &&
+      (al_bool((xaCmodSandboxP(cmod0) === null)) && al_bool((xaListLen(hfuncs1) >= 4n)))
+    )
   );
   const optRes = (
     al_truthy(parSmall)
       ? xaAirM4bOptHmodParSmall(hmod1, (al_truthy(inlineP) ? inlineP : noInl), xaCmodO2P(cmod0), chk)
       : (() => {
         const _c = xaAirRunDeferredChk(chk);
-        return cons(xaAirOptCompileHmodOpts(null, hmod1, (al_truthy(inlineP) ? inlineP : noInl)), null);
+        return cons(xaAirOptCompileHmodOpts(o0P, hmod1, (al_truthy(inlineP) ? inlineP : noInl)), null);
       })()
   );
   const lmod0 = head(optRes);
@@ -2585,6 +2589,16 @@ function xaCompileAirElfVerified(forms, capsStr, shk, prof, pure, o2, contracts,
 /** @caps (!jit !io !try) */
 function xaCompileAirM4bElfFull(forms, capsStr, shk, pure, o2) {
   return xaCompileAirM4bElfFullProf(forms, capsStr, shk, null, pure, o2, null, null);
+}
+
+/** Compile forms at `-O0` (fast dev compile: skips AIR-H/AIR-L optimization passes) into a packed M4b ELF64 binary. */
+/** @caps (!jit !io !try) */
+function xaCompileAirM4bElfO0(forms) {
+  const cmod = xaAirPrepCmodOpts(forms, "all", true, null, true, null, null, null, true);
+  const topFn = xaAirPickTopFn(xaCmodXcmfuns(cmod), 0n);
+  const lr = xaAirLLowerModCmodOpts(cmod, topFn, ["module", true, null]);
+  const hmod = (al_truthy(xaAirErrP(lr)) ? (() => { throw new Error(tail(lr)); })() : tail(lr));
+  return xaAirM4bFinishHmodChk(cmod, topFn, null, null, sym("o0"), hmod, xaCliVerifyIrP(), null);
 }
 
 /** Compile forms into a packed shaken M4b AIR-runtime ELF64 binary. */
@@ -5219,17 +5233,17 @@ function xaAirM4bOptHmodParSmall(hmod, noInlineP, o2P, chk) {
   const f0 = xaAirM4bWproofPreIpa(mid, null);
   const f1 = xaAirIpaLenRangeLMod(f0, modData);
   const f1b = xaAirOptLInlineRoLoopFns(f1);
-  const f2 = xaAirIpaSvnmPromoteX64(f1b);
+  const f2 = (al_truthy(o2P) ? xaAirIpaSvnmPromoteX64(f1b) : f1b);
   const roFns = xaAirPwfRoFns(f2, new Map());
   const f2p = (
     (al_truthy(o2P) && (xaListLen(f2) >= 8n))
-      ? xaAirM4bParMapOrd(f2, sym("lpost"), roFns, kLim)
+      ? xaAirM4bParMapOrd(f2, sym("lpost"), roFns, 16n)
       : xaAirM4bSeqLpostLoop(f2, roFns, null)
   );
   const f3 = xaAirOptLInlineStraightMod(f2p);
-  const f4 = ((!al_truthy(o2P)) ? f3 : ((xaListLen(f3) >= 24n) ? (() => {
+  const f4 = (((!al_truthy(o2P)) || (!al_truthy(xaAirAnyO2NonSizeP(f3)))) ? f3 : ((xaListLen(f3) >= 8n) ? (() => {
     const f3a = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(xaAirOptR3InlPwfFns(f3), modData), modData);
-    return xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, sym("r2post"), null, kLim), modData);
+    return xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, sym("r2post"), null, 16n), modData);
   })() : xaAirOptR2PostModData(f3, modData)));
   const f5 = xaAirM4bWproofPreIpa(f4, null);
   const privP = xaAirVHasAttrP(xaAirModAttrs(hmod1), "privileged");

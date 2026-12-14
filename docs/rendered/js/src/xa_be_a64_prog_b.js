@@ -1526,7 +1526,8 @@ function xaBeA64BuildElfFromCmodTgt(cmod0, prof) {
   const fnLblMap0 = xaAirBuildFnLblMap(cmod0, topFn);
   const sb = xaCmodSandboxP(cmod0);
   const bcloTbl = xaAirRtBcloTable();
-  if (((verifyIr === null) &&
+  if (((!(al_eq(prof, sym("o0")))) &&
+    (verifyIr === null) &&
     (sb === null) &&
     (nF0 >= 64n) &&
     (xaAirWproofModuleProposalsP(cmod0) === null))) {
@@ -1617,11 +1618,18 @@ function xaBeA64BuildElfFromCmodTgt(cmod0, prof) {
     }
   } else {
     const lr = xaAirLLowerModCmodOpts(cmod0, topFn, ["module", true, null]);
-    const hmod = (al_truthy(xaAirErrP(lr)) ? (() => { throw new Error(tail(lr)); })() : tail(lr));
+    const hmod0 = (al_truthy(xaAirErrP(lr)) ? (() => { throw new Error(tail(lr)); })() : tail(lr));
+    const hmod = xaObjAddFnAttrMod(hmod0, "tgt-a64");
     const modData = xaAirModData(hmod);
     const dataMap = xaBeA64BuildDataMapLoop(modData, new Map());
-    const noInl = (al_bool((!(prof === null))) || al_bool((!(xaCmodTraceFn(cmod0) === null))));
-    const lmod = xaAirOptCompileHmodOpts(null, hmod, noInl);
+    const o0P = al_eq(prof, sym("o0"));
+    const profReal = (al_truthy(o0P) ? null : prof);
+    const noInl = (
+      al_truthy(o0P)
+        ? o0P
+        : (al_bool((!(profReal === null))) || al_bool((!(xaCmodTraceFn(cmod0) === null))))
+    );
+    const lmod = xaAirOptCompileHmodOpts(o0P, hmod, noInl);
     const _verify = (al_truthy(verifyIr) ? xaAirM4bVerifyUser(lmod) : true);
     const lfuncs0 = xaAirModFuncs(lmod);
     const fnLblMap = xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0n);
@@ -1629,7 +1637,7 @@ function xaBeA64BuildElfFromCmodTgt(cmod0, prof) {
     const cmod0b = xaBeA64CmodSetData(cmod0, lamDacc);
     const cmod0p = xaAirPreinternDataLoop(modData, cmod0b);
     const lfuncs = (
-      (prof === null)
+      (profReal === null)
         ? lfuncs0
         : xaAirAttachProfFidsLoop(lfuncs0, xaCmodXcmfuns(cmod0p), topFn, null)
     );

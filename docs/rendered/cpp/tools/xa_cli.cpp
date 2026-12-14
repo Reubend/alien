@@ -1862,6 +1862,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
             return xac_acr_conflict_err(opts0);
           } else if (!al_is_null(xac_debug_info_mode_err(opts0))) {
             return xac_debug_info_mode_err(opts0);
+          } else if (!al_is_null(xac_o0_mode_err(opts0))) {
+            return xac_o0_mode_err(opts0);
           } else if (!al_is_null(xac_daemon_flags_conflict_err(opts0))) {
             return xac_daemon_flags_conflict_err(opts0);
           } else if (!al_is_null(xac_no_typecheck_conflict_err(opts0))) {

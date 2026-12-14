@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 252 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 254 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -672,6 +672,29 @@ def xa_air_opt_no_sb2_mod(lmod):
         xa_air_opt_no_sb2_fns(xa_air_mod_funcs(lmod), None),
         xa_air_mod_attrs(lmod)
     )
+
+# O(nb) incoming-edge argument collector (`blk-name -> (arg-list ...)`), replacing O(nb^2) all-block scans in `m8` & `r11ss`.
+# local
+def xa_air_r5_inc_ops(ops, m):
+    if (ops is None):
+        return m
+    else:
+        o = head(ops)
+        tg = xa_air_v_op_tag(o)
+        if al_eq(tg, sym("blk-ref")):
+            tnm = str(xa_air_v_op_arg1(o))
+            return xa_air_r5_inc_ops(tail(ops), map_put(m, tnm, cons(xa_air_v_op_arg2(o), m.get(tnm))))
+        elif al_eq(tg, sym("sw-arm")):
+            return xa_air_r5_inc_ops(cons(nth(2, o), tail(ops)), m)
+        else:
+            return xa_air_r5_inc_ops(tail(ops), m)
+
+def xa_air_r5_collect_inc_args(blks: list[Any], b: int, nb: int, m):
+    if (b >= nb):
+        return m
+    else:
+        tm = xa_air_blk_term(al_vec_ref(blks, b))
+        return xa_air_r5_collect_inc_args(blks, al_wrap((b + 1)), nb, (m if (tm is None) else xa_air_r5_inc_ops(xa_air_term_args(tm), m)))
 
 # True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).
 def xa_air_r5_has_lh_p(blks: list[Any], b: int, nb: int) -> bool:

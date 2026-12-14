@@ -140,6 +140,7 @@ function xacXaoPairPathsLoop(pairs, acc) {
 function xacMcHashedOptKeys() {
   return [
     "target",
+    "o0",
     "o2",
     "opt-size",
     "o1-set",
@@ -1139,6 +1140,8 @@ function xacDoCompileSt(opts, selfDir, t0, cachedFileSt) {
       return xacErrOpts(opts, "cli", "--sandbox and --safe-jit require --jit-aln <path>", 1n, t0);
     } else if ((!(xacDebugInfoErr(opts) === null))) {
       return xacErrOpts(opts, "cli", xacDebugInfoErr(opts), 1n, t0);
+    } else if ((!(xacO0ConflictErr(opts) === null))) {
+      return xacErrOpts(opts, "cli", xacO0ConflictErr(opts), 1n, t0);
     } else if (((!((opts.get("gc-max-heap") ?? null) === null)) && al_truthy(xacWasmTargetP(opts)))) {
       return xacErrOpts(
         opts,

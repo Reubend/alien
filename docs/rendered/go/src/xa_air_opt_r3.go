@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 300 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 302 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1979,10 +1979,28 @@ func xaAirOptR2PostFn(fn any) any {
 }
 
 // Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+// local
+func xaAirR2ParMapOne(f any) any {
+	return xaAirOptR2PostFn(f)
+}
+
+// local
+func xaAirR2ParMap(fns any) any {
+	if (xaListLen(fns) < 8) {
+		return xaAirOptR2PostModLoop(fns, nil)
+	} else {
+		return xaBeX64VecToList(pmapVec(xaAirR2ParMapOne, xaAirListToVec(fns)))
+	}
+}
+
 func xaAirOptR2PostModData(fns any, modData any) any {
-	f1 := xaAirOptR3InlPwfFns(fns)
-	f2 := xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData)
-	return xaAirOptR4PostModData(xaAirOptR2PostModLoop(f2, nil), modData)
+	if (!alTruthy(xaAirAnyO2NonSizeP(fns))) {
+		return fns
+	} else {
+		f1 := xaAirOptR3InlPwfFns(fns)
+		f2 := xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData)
+		return xaAirOptR4PostModData(xaAirR2ParMap(f2), modData)
+	}
 }
 
 // Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -3095,7 +3113,7 @@ func xaAirR3lpBrUltPair(cOp any, defM any, vt any) any {
 
 // `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 // local
-func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, idom any, pc any, defM any, lpM any, vt any, l1 any, m8 any) any {
+func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, predsM any, kids any, idom any, pc any, defM any, lpM any, vt any, l1 any, m8 any) any {
 	if (wl == nil) {
 		return true
 	} else {
@@ -3109,7 +3127,7 @@ func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, idom any, pc any, d
 					xaAirBlkParams(blk),
 					0,
 					blks,
-					nb,
+					alGet(predsM, b),
 					alStr(xaAirBlkName(blk)),
 					idom,
 					pc,
@@ -3130,6 +3148,7 @@ func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, idom any, pc any, d
 				xaAirR3lpHdrPush(alGet(kids, b), b, blks, pc, defM, vt, nn1, l1, alTail(wl)),
 				blks,
 				nb,
+				predsM,
 				kids,
 				idom,
 				pc,
@@ -3158,6 +3177,7 @@ func xaAirR3lpFnHdrSafePEx(fn any, blks []any, nb int64, lpM any, l1 any) any {
 	bi := xaAirFnBlkidx(fn)
 	vt := xaAirFnValtbl(fn)
 	pri := xaAirOptBlksPri(blks, bi)
+	predsM := nth(0, pri)
 	rpo := nth(1, pri)
 	idom := nth(2, pri)
 	if (!(xaListLen(rpo) == nb)) {
@@ -3167,19 +3187,8 @@ func xaAirR3lpFnHdrSafePEx(fn any, blks []any, nb int64, lpM any, l1 any) any {
 		kids := xaAirR3icBuildKids(1, nb, idom, map[any]any{})
 		defM := nth(0, xaAirR1ScanBlks(blks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}))
 		m8M := xaAirR6R3lpCollectM8(blks, nb, defM, vt)
-		return xaAirR3lpHdrDfs(
-			[]any{alCons(0, map[any]any{})},
-			blks,
-			nb,
-			kids,
-			idom,
-			pc,
-			defM,
-			lpM,
-			vt,
-			l1,
-			m8M,
-		)
+		nn0 := alPut(map[any]any{}, "x00pvk", xaAirR3lpPvkOf(vt, l1))
+		return xaAirR3lpHdrDfs([]any{alCons(0, nn0)}, blks, nb, predsM, kids, idom, pc, defM, lpM, vt, l1, m8M)
 	}
 }
 

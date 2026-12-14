@@ -1799,7 +1799,11 @@ func xaBeA64BuildElfFromCmodTgt(cmod0 any, prof any) any {
 	fnLblMap0 := xaAirBuildFnLblMap(cmod0, topFn)
 	sb := xaCmodSandboxP(cmod0)
 	bcloTbl := xaAirRtBcloTable()
-	if ((verifyIr == nil) && (sb == nil) && (nF0 >= 64) && (xaAirWproofModuleProposalsP(cmod0) == nil)) {
+	if ((!(alEq(prof, alSym("o0")))) &&
+		(verifyIr == nil) &&
+		(sb == nil) &&
+		(nF0 >= 64) &&
+		(xaAirWproofModuleProposalsP(cmod0) == nil)) {
 		sr := xaAirLScanCmod(cmod0, topFn, nil)
 		if alTruthy(xaAirErrP(sr)) {
 			panic(alTail(sr))
@@ -1907,18 +1911,21 @@ func xaBeA64BuildElfFromCmodTgt(cmod0 any, prof any) any {
 		}
 	} else {
 		lr := xaAirLLowerModCmodOpts(cmod0, topFn, []any{"module", true, nil})
-		hmod := func() any { if alTruthy(xaAirErrP(lr)) { return func() any { panic(alTail(lr)) }() }; return alTail(lr) }()
+		hmod0 := func() any { if alTruthy(xaAirErrP(lr)) { return func() any { panic(alTail(lr)) }() }; return alTail(lr) }()
+		hmod := xaObjAddFnAttrMod(hmod0, "tgt-a64")
 		modData := xaAirModData(hmod)
 		dataMap := xaBeA64BuildDataMapLoop(modData, map[any]any{})
-		noInl := ((!(prof == nil)) || (!(xaCmodTraceFn(cmod0) == nil)))
-		lmod := xaAirOptCompileHmodOpts(nil, hmod, noInl)
+		o0P := alEq(prof, alSym("o0"))
+		profReal := func() any { if alTruthy(o0P) { return nil }; return prof }()
+		noInl := alOr(o0P, func() any { return ((!(profReal == nil)) || (!(xaCmodTraceFn(cmod0) == nil))) })
+		lmod := xaAirOptCompileHmodOpts(o0P, hmod, noInl)
 		_verify := func() any { if alTruthy(verifyIr) { return xaAirM4bVerifyUser(lmod) }; return true }()
 		lfuncs0 := xaAirModFuncs(lmod)
 		fnLblMap := xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0)
 		lamDacc := xaAirEmitLamClosLoop(lfuncs0, fnLblMap, topFn, xaCmodXcmfuns(cmod0), xaCmodXcmdata(cmod0))
 		cmod0b := xaBeA64CmodSetData(cmod0, lamDacc)
 		cmod0p := xaAirPreinternDataLoop(modData, cmod0b)
-		lfuncs := func() any { if (prof == nil) { return lfuncs0 }; return xaAirAttachProfFidsLoop(lfuncs0, xaCmodXcmfuns(cmod0p), topFn, nil) }()
+		lfuncs := func() any { if (profReal == nil) { return lfuncs0 }; return xaAirAttachProfFidsLoop(lfuncs0, xaCmodXcmfuns(cmod0p), topFn, nil) }()
 		fSp := xaAirSplitTopFn(lfuncs, topFn, xaCmodXcmfuns(cmod0p), nil, nil)
 		uNhr := xaBeA64UserNhrFns(alHead(fSp), cmod0p)
 		uRes := xaBeA64CompileModPackedParNhr(alHead(fSp), fnLblMap, dataMap, cmod0p, nil, verifyIr, uNhr)

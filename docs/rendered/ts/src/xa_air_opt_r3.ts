@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 300 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 302 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1597,10 +1597,28 @@ export function xaAirOptR2PostFn(fn: unknown): unknown {
 }
 
 /** Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking. */
+// local
+function xaAirR2ParMapOne(f: unknown): unknown {
+  return xaAirOptR2PostFn(f);
+}
+
+// local
+function xaAirR2ParMap(fns: unknown): unknown {
+  if ((xaListLen(fns) < 8n)) {
+    return xaAirOptR2PostModLoop(fns, null);
+  } else {
+    return xaBeX64VecToList(pmapVec(xaAirR2ParMapOne, xaAirListToVec(fns)));
+  }
+}
+
 export function xaAirOptR2PostModData(fns: unknown, modData: unknown): unknown {
-  const f1 = xaAirOptR3InlPwfFns(fns);
-  const f2 = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData);
-  return xaAirOptR4PostModData(xaAirOptR2PostModLoop(f2, null), modData);
+  if ((!al_truthy(xaAirAnyO2NonSizeP(fns)))) {
+    return fns;
+  } else {
+    const f1 = xaAirOptR3InlPwfFns(fns);
+    const f2 = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData);
+    return xaAirOptR4PostModData(xaAirR2ParMap(f2), modData);
+  }
 }
 
 /** Legacy 1-arg wrapper forwarding `nil` `mod-data`. */
@@ -2688,7 +2706,7 @@ function xaAirR3lpBrUltPair(cOp: unknown, defM: unknown, vt: unknown): unknown {
 
 /** `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC). */
 // local
-function xaAirR3lpHdrDfs(wl: unknown, blks: readonly unknown[], nb: bigint, kids: unknown, idom: unknown, pc: unknown, defM: unknown, lpM: unknown, vt: unknown, l1: unknown, m8: unknown): unknown {
+function xaAirR3lpHdrDfs(wl: unknown, blks: readonly unknown[], nb: bigint, predsM: unknown, kids: unknown, idom: unknown, pc: unknown, defM: unknown, lpM: unknown, vt: unknown, l1: unknown, m8: unknown): unknown {
   if ((wl === null)) {
     return true;
   } else {
@@ -2702,7 +2720,7 @@ function xaAirR3lpHdrDfs(wl: unknown, blks: readonly unknown[], nb: bigint, kids
           xaAirBlkParams(blk),
           0n,
           blks,
-          nb,
+          (predsM.get(b) ?? null),
           al_str(xaAirBlkName(blk)),
           idom,
           pc,
@@ -2717,7 +2735,7 @@ function xaAirR3lpHdrDfs(wl: unknown, blks: readonly unknown[], nb: bigint, kids
     if ((!(al_truthy(xaAirR3lpInstsLenSafeP(iv, 0n, al_len(iv), lpM, vt, nn1, l1, m8))))) {
       return null;
     } else {
-      return xaAirR3lpHdrDfs(xaAirR3lpHdrPush((kids.get(b) ?? null), b, blks, pc, defM, vt, nn1, l1, tail(wl)), blks, nb, kids, idom, pc, defM, lpM, vt, l1, m8);
+      return xaAirR3lpHdrDfs(xaAirR3lpHdrPush((kids.get(b) ?? null), b, blks, pc, defM, vt, nn1, l1, tail(wl)), blks, nb, predsM, kids, idom, pc, defM, lpM, vt, l1, m8);
     }
   }
 }
@@ -2737,6 +2755,7 @@ export function xaAirR3lpFnHdrSafePEx(fn: unknown, blks: readonly unknown[], nb:
   const bi = xaAirFnBlkidx(fn);
   const vt = xaAirFnValtbl(fn);
   const pri = xaAirOptBlksPri(blks, bi);
+  const predsM = nth(0n, pri);
   const rpo = nth(1n, pri);
   const idom = nth(2n, pri);
   if ((!(xaListLen(rpo) === nb))) {
@@ -2746,7 +2765,8 @@ export function xaAirR3lpFnHdrSafePEx(fn: unknown, blks: readonly unknown[], nb:
     const kids = xaAirR3icBuildKids(1n, nb, idom, new Map());
     const defM = nth(0n, xaAirR1ScanBlks(blks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
     const m8M = xaAirR6R3lpCollectM8(blks, nb, defM, vt);
-    return xaAirR3lpHdrDfs([cons(0n, new Map())], blks, nb, kids, idom, pc, defM, lpM, vt, l1, m8M);
+    const nn0 = mapPut(new Map(), "x00pvk", xaAirR3lpPvkOf(vt, l1));
+    return xaAirR3lpHdrDfs([cons(0n, nn0)], blks, nb, predsM, kids, idom, pc, defM, lpM, vt, l1, m8M);
   }
 }
 

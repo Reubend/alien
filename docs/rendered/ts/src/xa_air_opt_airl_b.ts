@@ -4401,6 +4401,7 @@ export function xaAirOptLKindGuardFold(fn: unknown): unknown {
  * W13-C first drops stale peer facts (xa-air-wproof-peer-drop) and last revalidates (or demotes) `wproof` sites.
  */
 export function xaAirOptLFnPre(fn0: unknown): unknown {
+  const wasmP = xaAirVHasAttrP(xaAirFnAttrs(fn0), "tgt-wasm");
   const f0 = xaAirOptLAlgFoldFn(xaAirOptLIfconvFn(xaAirOptLFminmaxFn(xaAirOptLStrBypassFn(xaAirOptLUnswitchFn(xaAirOptLicmSinkFn(xaAirOptLBswapFn(xaAirOptLFnCore(xaAirWproofPeerDrop(fn0)))))))));
   const f1 = xaAirOptLicmFn(xaAirOptLicmVsumFn(f0));
   const caps1 = xaAirFnCaps(f1);
@@ -4412,11 +4413,12 @@ export function xaAirOptLFnPre(fn0: unknown): unknown {
       ? xaAirOptLFnCore(f1)
       : f1
   );
-  if (al_truthy(xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size"))) {
-    return xaAirOptLO2PostPre(xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(xaAirOptLO2Pre(f2))));
-  } else {
-    return xaAirOptLO2PostPre(xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(f2)))))));
-  }
+  const f3 = (
+    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size"))
+      ? xaAirOptLO2Pre(f2)
+      : xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(f2))))
+  );
+  return xaAirOptLO2PostPre((al_truthy(wasmP) ? f3 : xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(f3))));
 }
 
 export function xaAirOptLFn(fn0: unknown): unknown {

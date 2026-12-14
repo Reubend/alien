@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 146 fns, 0 structs | 60 effectful]
+// [Alien pure view (rust) | 148 fns, 0 structs | 60 effectful]
 // effects: sys-exec=13
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -948,10 +948,12 @@ pub fn xac_build_xao(opts: XacOpts, compiler: String, self_dir: String, bin_path
     }
 }
 
-/// Return the effective optimization flag (`-O1`, `-O2`, or `-Os`) from CLI options `opts`.
+/// Return the effective optimization flag (`-O0`, `-O1`, `-O2`, or `-Os`) from CLI options `opts`.
 // local
 fn xac_opt_flag(opts: XacOpts) -> String {
-    if al_truthy(&(opts.get("opt-size"))) {
+    if al_truthy(&(opts.get("o0"))) {
+        "-O0"
+    } else if al_truthy(&(opts.get("opt-size"))) {
         "-Os"
     } else if al_truthy(&(opts.get("o2"))) {
         "-O2"
@@ -1089,6 +1091,38 @@ pub fn xac_debug_bad_map(vals: Val) -> Val {
         head(vals)
     } else {
         xac_debug_bad_map(tail(vals))
+    }
+}
+
+/// Reject `-O0` combinations that would otherwise silently fall back to `-O1` or `-O2`.
+pub fn xac_o0_conflict_err(opts: XacOpts) -> Val {
+    if opts.get("o0").is_none() {
+        None
+    } else {
+        let bad = (if al_truthy(&(opts.get("acr"))) { "--acr" } else { (if al_truthy(&(opts.get("verify-ir"))) { "--verify-ir" } else { (if al_truthy(&(opts.get("debug-info"))) { "-g" } else { (if (!opts.get("debug-prefix-map-rev").is_none()) { "--debug-prefix-map" } else { (if al_truthy(&(opts.get("xao-cache"))) { "--xao-cache" } else { (if al_truthy(&(opts.get("auto-xao"))) { "--auto-xao" } else { (if al_truthy(&(opts.get("fast"))) { "--fast" } else { (if al_truthy(&(opts.get("profile"))) { "--profile" } else { (if (!opts.get("trace").is_none()) { "--trace" } else { (if (!opts.get("check-contracts").is_none()) { "--check-contracts" } else { (if (!opts.get("caps").is_none()) { "--caps" } else { (if al_truthy(&(opts.get("no-shake"))) { "--no-shake" } else { (if al_truthy(&(opts.get("freestanding"))) { "--freestanding" } else { (if al_truthy(&(xac_freestanding_target_p(opts))) { "--target freestanding" } else { None }) }) }) }) }) }) }) }) }) }) }) }) }) });
+        if bad.is_none() {
+            None
+        } else {
+            concat("-O0 cannot be combined with ", bad, " (use -O1 or -O2)")
+        }
+    }
+}
+
+/// Reject `-O0` when paired with a non-compile CLI mode (eval, JIT, verify, fmt, render, lean, daemons)
+/// or any unsupported `-O0` build flag.
+pub fn xac_o0_mode_err(opts: XacOpts) -> Val {
+    if opts.get("o0").is_none() {
+        None
+    } else {
+        let nc = xac_active_non_compile_flag(opts);
+        let ce = xac_o0_conflict_err(opts);
+        if (!nc.is_none()) {
+            cons("cli", concat("-O0 cannot be combined with ", nc, " (-O0 applies only to AOT builds)"))
+        } else if (!ce.is_none()) {
+            cons("cli", ce)
+        } else {
+            None
+        }
     }
 }
 
@@ -1425,6 +1459,18 @@ pub fn xac_run_elf_compile(opts: XacOpts, compiler: String, bin_path: String) ->
             in_flags,
             vec!["--args", xac_air_full_prof_args(opts)],
             tail_2
+        ) } else { (if al_truthy(&(opts.get("o0"))) { append(
+            vec![
+                compiler,
+                "--call",
+                if al_truthy(&(is_a64)) {
+                    "xa-compile-air-a64-to-elf-o0"
+                } else {
+                    "xa-compile-air-m4b-elf-o0"
+                }
+            ],
+            in_flags,
+            tail_2
         ) } else { (if al_truthy(&(opts.get("o2"))) { append(
             vec![
                 compiler,
@@ -1449,7 +1495,7 @@ pub fn xac_run_elf_compile(opts: XacOpts, compiler: String, bin_path: String) ->
             ],
             in_flags,
             tail_2
-        ) }) }) }) }) });
+        ) }) }) }) }) }) });
         sys_exec(cmd, "")
     }
 }

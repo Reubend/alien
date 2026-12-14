@@ -501,6 +501,16 @@ template <typename M> inline auto al_map_keys(const M& m) {
     return out;
   } else { (void)m; return std::vector<AlVal>{}; }
 }
+template <typename F, typename A, typename M> inline auto al_map_fold(F&& fn, A acc, const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    for (const auto& kv : m) acc = fn(acc, kv.first, kv.second);
+    return acc;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_map_fold(std::forward<F>(fn), std::move(acc), *mp);
+    throw std::runtime_error("Expected map");
+  } else { (void)fn; (void)acc; (void)m; throw std::runtime_error("Expected map"); }
+}
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
@@ -3449,25 +3459,16 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 }
 
 /// Retain immutable `"vl:"` (fixed-length vector element count) keys across dominator merges without extending `"vb:"` live ranges across loops.
-[[nodiscard]] AlVal xa_air_opt_dp_keep_vl(auto ks, auto add_m, auto out) {
-  if (al_is_null(ks)) {
-    return out;
-  } else {
-    const auto k = al_head(ks);
-    return xa_air_opt_dp_keep_vl(
-      al_tail(ks),
-      add_m,
-      [&]() -> AlVal {
-        if (al_is_str(k) &&
-          (al_len(k) >= int64_t{3}) &&
-          (al_string_eq_at(k, int64_t{0}, "vl:") || al_string_eq_at(k, int64_t{0}, "vb:"))) {
-          return al_put(out, k, al_get(add_m, k));
-        } else {
-          return out;
-        }
-      }()
-    );
-  }
+[[nodiscard]] AlVal xa_air_opt_dp_keep_vl(auto add_m) {
+  return al_map_fold([=](auto out, auto k, auto v) -> AlVal {
+    if (al_is_str(k) &&
+      (al_len(k) >= int64_t{3}) &&
+      (al_string_eq_at(k, int64_t{0}, "vl:") || al_string_eq_at(k, int64_t{0}, "vb:"))) {
+      return al_put(out, k, v);
+    } else {
+      return out;
+    }
+  }, AlMap{}, add_m);
 }
 
 /// Propagate non-negative `srng` bounds from `(l.shl base 3)` (`"shl3:<v>" -> base` in `ptr-m`) back to `base`.

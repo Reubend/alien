@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 300 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 302 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -523,6 +523,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
+inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 [[nodiscard]] AlVal xa_air_r3u_term_ok(auto ops, auto hname, int64_t pos, auto iv, auto iv_bits, auto fw_m);
 [[nodiscard]] AlVal xa_air_r3u_co_insts(std::vector<AlVal> insts, int64_t i, int64_t n, auto off_m, auto off_sar_m);
@@ -2711,13 +2712,31 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+// local
+[[nodiscard]] AlVal xa_air_r2_par_map_one(auto f) {
+  return xa_air_opt_r2_post_fn(f);
+}
+
+// local
+[[nodiscard]] AlVal xa_air_r2_par_map(auto fns) {
+  if (xa_list_len(fns) < int64_t{8}) {
+    return xa_air_opt_r2_post_mod_loop(fns, nullptr);
+  } else {
+    return xa_be_x64_vec_to_list(al_pmap(xa_air_r2_par_map_one, xa_air_list_to_vec(fns)));
+  }
+}
+
 [[nodiscard]] AlVal xa_air_opt_r2_post_mod_data(auto fns, auto mod_data) {
-  const auto f1 = xa_air_opt_r3_inl_pwf_fns(fns);
-  const auto f2 = xa_air_opt_r3_prop_len_ret_fns_data(
-    xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data),
-    mod_data
-  );
-  return xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(f2, nullptr), mod_data);
+  if (!al_truthy(xa_air_any_o2_non_size_p(fns))) {
+    return fns;
+  } else {
+    const auto f1 = xa_air_opt_r3_inl_pwf_fns(fns);
+    const auto f2 = xa_air_opt_r3_prop_len_ret_fns_data(
+      xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data),
+      mod_data
+    );
+    return xa_air_opt_r4_post_mod_data(xa_air_r2_par_map(f2), mod_data);
+  }
 }
 
 /// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -3953,7 +3972,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 // local
-[[nodiscard]] AlVal xa_air_r3lp_hdr_dfs(auto wl, std::vector<AlVal> blks, int64_t nb, auto kids, auto idom, auto pc, auto def_m, auto lp_m, auto vt, auto l1, auto m8) {
+[[nodiscard]] AlVal xa_air_r3lp_hdr_dfs(auto wl, std::vector<AlVal> blks, int64_t nb, auto preds_m, auto kids, auto idom, auto pc, auto def_m, auto lp_m, auto vt, auto l1, auto m8) {
   if (al_is_null(wl)) {
     return true;
   } else {
@@ -3967,7 +3986,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           xa_air_blk_params(blk),
           int64_t{0},
           blks,
-          nb,
+          al_get(preds_m, b),
           al_str(xa_air_blk_name(blk)),
           idom,
           pc,
@@ -3988,6 +4007,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         xa_air_r3lp_hdr_push(al_get(kids, b), b, blks, pc, def_m, vt, nn1, l1, al_tail(wl)),
         blks,
         nb,
+        preds_m,
         kids,
         idom,
         pc,
@@ -4026,6 +4046,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto bi = xa_air_fn_blkidx(fn);
   const auto vt = xa_air_fn_valtbl(fn);
   const auto pri = xa_air_opt_blks_pri(blks, bi);
+  const auto preds_m = al_nth(int64_t{0}, pri);
   const auto rpo = al_nth(int64_t{1}, pri);
   const auto idom = al_nth(int64_t{2}, pri);
   if (!(xa_list_len(rpo) == nb)) {
@@ -4035,10 +4056,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto kids = xa_air_r3ic_build_kids(int64_t{1}, nb, idom, AlMap{});
     const auto def_m = al_nth(int64_t{0}, xa_air_r1_scan_blks(blks, int64_t{0}, nb, AlMap{}, AlMap{}, AlMap{}, AlMap{}));
     const auto m8_m = xa_air_r6_r3lp_collect_m8(blks, nb, def_m, vt);
+    const auto nn0 = al_put(AlMap{}, "x00pvk", xa_air_r3lp_pvk_of(vt, l1));
     return xa_air_r3lp_hdr_dfs(
-      al_list(al_cons(int64_t{0}, AlMap{})),
+      al_list(al_cons(int64_t{0}, nn0)),
       blks,
       nb,
+      preds_m,
       kids,
       idom,
       pc,

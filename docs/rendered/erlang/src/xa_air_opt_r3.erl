@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 300 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 302 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_r3ip_blks_ok/6, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod_data/2, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns_data/2, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns_data/2, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1]).
 
@@ -1882,10 +1882,25 @@ xa_air_opt_r2_post_fn(Fn) ->
     end.
 
 %% Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+% local
+xa_air_r2_par_map_one(F) ->
+    xa_air_opt_r2_post_fn(F).
+
+% local
+xa_air_r2_par_map(Fns) ->
+    case (xa_list_len(Fns) < 8) of
+        true -> xa_air_opt_r2_post_mod_loop(Fns, nil);
+        false -> xa_be_x64_vec_to_list(pmap_vec(fun xa_air_r2_par_map_one/1, xa_air_list_to_vec(Fns)))
+    end.
+
 xa_air_opt_r2_post_mod_data(Fns, ModData) ->
-    F1 = xa_air_opt_r3_inl_pwf_fns(Fns),
-    F2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(F1, ModData), ModData),
-    xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(F2, nil), ModData).
+    case (not al_truthy(xa_air_any_o2_non_size_p(Fns))) of
+        true -> Fns;
+        false ->
+            F1 = xa_air_opt_r3_inl_pwf_fns(Fns),
+            F2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(F1, ModData), ModData),
+            xa_air_opt_r4_post_mod_data(xa_air_r2_par_map(F2), ModData)
+    end.
 
 %% Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 xa_air_opt_r2_post_mod(Fns) ->
@@ -3023,8 +3038,8 @@ xa_air_r3lp_br_ult_pair(COp, DefM, Vt) ->
 
 %% `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 % local
-% -spec xa_air_r3lp_hdr_dfs(any(), list(), integer(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
-xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt, L1, M8) ->
+% -spec xa_air_r3lp_hdr_dfs(any(), list(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, PredsM, Kids, Idom, Pc, DefM, LpM, Vt, L1, M8) ->
     case (Wl =:= nil orelse Wl =:= []) of
         true -> true;
         false ->
@@ -3038,7 +3053,7 @@ xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt, L1, M8) ->
                         xa_air_blk_params(Blk),
                         0,
                         Blks,
-                        Nb,
+                        maps:get(B, PredsM, nil),
                         al_str(xa_air_blk_name(Blk)),
                         Idom,
                         Pc,
@@ -3057,6 +3072,7 @@ xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt, L1, M8) ->
                         xa_air_r3lp_hdr_push(maps:get(B, Kids, nil), B, Blks, Pc, DefM, Vt, Nn1, L1, al_cdr(Wl)),
                         Blks,
                         Nb,
+                        PredsM,
                         Kids,
                         Idom,
                         Pc,
@@ -3085,6 +3101,7 @@ xa_air_r3lp_fn_hdr_safe_p_ex(Fn, Blks, Nb, LpM, L1) ->
     Bi = xa_air_fn_blkidx(Fn),
     Vt = xa_air_fn_valtbl(Fn),
     Pri = xa_air_opt_blks_pri(Blks, Bi),
+    PredsM = al_nth(0, Pri),
     Rpo = al_nth(1, Pri),
     Idom = al_nth(2, Pri),
     case (not (xa_list_len(Rpo) =:= Nb)) of
@@ -3094,7 +3111,8 @@ xa_air_r3lp_fn_hdr_safe_p_ex(Fn, Blks, Nb, LpM, L1) ->
             Kids = xa_air_r3ic_build_kids(1, Nb, Idom, #{}),
             DefM = al_nth(0, xa_air_r1_scan_blks(Blks, 0, Nb, #{}, #{}, #{}, #{})),
             M8M = xa_air_r6_r3lp_collect_m8(Blks, Nb, DefM, Vt),
-            xa_air_r3lp_hdr_dfs([al_cons(0, #{})], Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt, L1, M8M)
+            Nn0 = al_put(#{}, "x00pvk", xa_air_r3lp_pvk_of(Vt, L1)),
+            xa_air_r3lp_hdr_dfs([al_cons(0, Nn0)], Blks, Nb, PredsM, Kids, Idom, Pc, DefM, LpM, Vt, L1, M8M)
     end.
 
 % local

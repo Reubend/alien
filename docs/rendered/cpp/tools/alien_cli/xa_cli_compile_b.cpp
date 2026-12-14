@@ -572,6 +572,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
 [[nodiscard]] XacStrlist xac_mc_hashed_opt_keys() {
   return al_list(
     "target",
+    "o0",
     "o2",
     "opt-size",
     "o1-set",
@@ -1689,6 +1690,8 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       );
     } else if (!al_is_null(xac_debug_info_err(opts))) {
       return xac_err_opts(opts, "cli", xac_debug_info_err(opts), int64_t{1}, t0);
+    } else if (!al_is_null(xac_o0_conflict_err(opts))) {
+      return xac_err_opts(opts, "cli", xac_o0_conflict_err(opts), int64_t{1}, t0);
     } else if ((!(al_is_null(al_get(opts, "gc-max-heap")))) && al_truthy(xac_wasm_target_p(opts))) {
       return xac_err_opts(
         opts,

@@ -2540,7 +2540,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else if (al_len(pm) == int64_t{0}) {
       return pm;
     } else {
-      return xa_air_opt_dp_keep_ptr_inv2(al_map_keys(pm), pm, AlMap{});
+      return xa_air_opt_dp_keep_ptr_inv2(pm);
     }
   }();
   const auto am1 = [&]() -> AlVal {
@@ -2549,7 +2549,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else if (al_len(am) == int64_t{0}) {
       return am;
     } else {
-      return xa_air_opt_dp_keep_vl(al_map_keys(am), am, AlMap{});
+      return xa_air_opt_dp_keep_vl(am);
     }
   }();
   return std::vector<AlVal>{
@@ -3214,7 +3214,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return al_and(no_tc_p, [&]() -> AlVal { return xa_air_opt_l_dp_nogc_call_p(op, attrs); });
       }
     );
-    const auto ptr_m0a = al_if(((!al_truthy(has_ptr)) || al_truthy(keep_ptr)), [&]() { return ptr_m; }, [&]() { return xa_air_opt_dp_keep_ptr_inv2(al_map_keys(ptr_m), ptr_m, AlMap{}); });
+    const auto ptr_m0a = al_if(((!al_truthy(has_ptr)) || al_truthy(keep_ptr)), [&]() { return ptr_m; }, [&]() { return xa_air_opt_dp_keep_ptr_inv2(ptr_m); });
     const auto ref_src = [&]() -> AlVal {
       if (al_truthy(one) &&
         al_equal(op, "h.refine") &&
@@ -3254,7 +3254,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         }
       }
     }();
-    const auto add_m0 = al_if(((!al_truthy(has_add)) || al_truthy(keep_add)), [&]() { return add_m; }, [&]() { return xa_air_opt_dp_keep_vl(al_map_keys(add_m), add_m, AlMap{}); });
+    const auto add_m0 = al_if(((!al_truthy(has_add)) || al_truthy(keep_add)), [&]() { return add_m; }, [&]() { return xa_air_opt_dp_keep_vl(add_m); });
     const auto srng1 = al_if((al_truthy(one) && al_equal(dty, "i64")), [&]() { return xa_air_opt_l_dp_srng_inst(d0, op, args, valtbl, srng); }, [&]() { return srng; });
     const auto dp_ex = al_if((al_truthy(one) && al_equal(dty, "i64")), [&]() { return xa_air_opt_dp_track_i64(d0, op, args, valtbl, ptr_m0, srng1); }, [&]() { return nullptr; });
     const auto ptr_m1a = al_if(al_is_null(dp_ex), [&]() { return ptr_m0; }, [&]() { return al_head(dp_ex); });

@@ -4350,6 +4350,7 @@ pub fn xa_air_opt_l_kind_guard_fold(fn_: Val) -> Val {
 /// FBIP updates (xa-air-opt-pwf-fn) and back-edge identity trampoline collapse (xa-air-opt-lv-id-tramp-fn, final CFG);
 /// W13-C first drops stale peer facts (xa-air-wproof-peer-drop) and last revalidates (or demotes) `wproof` sites.
 pub fn xa_air_opt_l_fn_pre(fn0: Val) -> Val {
+    let wasm_p = xa_air_v_has_attr_p(xa_air_fn_attrs(fn0), "tgt-wasm");
     let f0 = xa_air_opt_l_alg_fold_fn(xa_air_opt_l_ifconv_fn(xa_air_opt_l_fminmax_fn(xa_air_opt_l_str_bypass_fn(xa_air_opt_l_unswitch_fn(xa_air_opt_licm_sink_fn(xa_air_opt_l_bswap_fn(xa_air_opt_l_fn_core(xa_air_wproof_peer_drop(fn0)))))))));
     let f1 = xa_air_opt_licm_fn(xa_air_opt_licm_vsum_fn(f0));
     let caps1 = xa_air_fn_caps(f1);
@@ -4361,11 +4362,18 @@ pub fn xa_air_opt_l_fn_pre(fn0: Val) -> Val {
     } else {
         f1
     };
-    if al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(f2), "opt-size"))) {
-        xa_air_opt_l_o2_post_pre(xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(xa_air_opt_l_o2_pre(f2))))
+    let f3 = if al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(f2), "opt-size"))) {
+        xa_air_opt_l_o2_pre(f2)
     } else {
-        xa_air_opt_l_o2_post_pre(xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(f2)))))))
-    }
+        xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(f2))))
+    };
+    xa_air_opt_l_o2_post_pre(
+        if al_truthy(&(wasm_p)) {
+            f3
+        } else {
+            xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(f3))
+        }
+    )
 }
 
 pub fn xa_air_opt_l_fn(fn0: Val) -> Val {

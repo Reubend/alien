@@ -1912,14 +1912,14 @@ xa_air_opt_l_dp_pure_st(St, NogcNotcP) ->
         true -> Pm;
         false -> case (al_len(Pm) =:= 0) of
             true -> Pm;
-            false -> xa_air_opt_dp_keep_ptr_inv2(maps:keys(Pm), Pm, #{})
+            false -> xa_air_opt_dp_keep_ptr_inv2(Pm)
         end
     end,
     Am1 = case al_truthy(NogcNotcP) of
         true -> Am;
         false -> case (al_len(Am) =:= 0) of
             true -> Am;
-            false -> xa_air_opt_dp_keep_vl(maps:keys(Am), Am, #{})
+            false -> xa_air_opt_dp_keep_vl(Am)
         end
     end,
     al_vec([
@@ -2679,7 +2679,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
             end,
             PtrM0a = case ((not al_truthy(HasPtr)) orelse al_truthy(KeepPtr)) of
                 true -> PtrM;
-                false -> xa_air_opt_dp_keep_ptr_inv2(maps:keys(PtrM), PtrM, #{})
+                false -> xa_air_opt_dp_keep_ptr_inv2(PtrM)
             end,
             RefSrc = case (al_truthy(One) andalso
                 (Op =:= "h.refine") andalso
@@ -2719,7 +2719,7 @@ xa_air_opt_l_dp_insts(Insts, I, N, St, Gsubst, Valtbl, NoTcP, Blocks, Acc, Chg) 
             end,
             AddM0 = case ((not al_truthy(HasAdd)) orelse al_truthy(KeepAdd)) of
                 true -> AddM;
-                false -> xa_air_opt_dp_keep_vl(maps:keys(AddM), AddM, #{})
+                false -> xa_air_opt_dp_keep_vl(AddM)
             end,
             Srng1 = case (al_truthy(One) andalso (Dty =:= "i64")) of
                 true -> xa_air_opt_l_dp_srng_inst(D0, Op, Args, Valtbl, Srng);

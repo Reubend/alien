@@ -152,6 +152,13 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
+func alMapFold[A any, K comparable, V any](fn func(A, K, V) A, init A, m map[K]V) A {
+	acc := init
+	for k, v := range m {
+		acc = fn(acc, k, v)
+	}
+	return acc
+}
 func alPut(m any, k, v any) any {
 	if mp, ok := m.(map[any]any); ok {
 		out := make(map[any]any, len(mp)+1)
@@ -5890,31 +5897,28 @@ func xaAirR18lpEdgeNn(p int64, k int64, blks []any, defM any, vt any, nnM any, l
 	}
 }
 
-// Intersect two `nn-m` maps soundly: exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
+// Intersect two `nn-m` maps soundly via unordered `map-fold` over the smaller map (zero `map-keys` sort):
+// pointer-eq / exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
 // local
-func xaAirR18lpInterKeys(ks any, m1 any, m2 any, acc any) any {
-	if (ks == nil) {
-		return acc
+func xaAirR18lpInterMaps(m1 any, m2 any) any {
+	sw := (alLen(m1) > alLen(m2))
+	sm := func() any { if alTruthy(sw) { return m2 }; return m1 }()
+	bg := func() any { if alTruthy(sw) { return m1 }; return m2 }()
+	if (alLen(sm) == 0) {
+		return map[any]any{}
 	} else {
-		k := alHead(ks)
-		v1 := alGet(m1, k)
-		v2 := alGet(m2, k)
-		return xaAirR18lpInterKeys(
-			alTail(ks),
-			m1,
-			m2,
-			func() any {
-				if (v2 == nil) {
-					return acc
-				} else if alEqual(v1, v2) {
-					return alPut(acc, k, v1)
-				} else if (alTruthy(xaAirS3FixnumP(v1)) && alTruthy(xaAirS3FixnumP(v2))) {
-					return alPut(acc, k, func() any { if (v1 < v2) { return v1 }; return v2 }())
-				} else {
-					return acc
-				}
-			}(),
-		)
+		return alMapFold(func(acc any, k any, v1 any) any {
+			v2 := alGet(bg, k)
+			if (v2 == nil) {
+				return acc
+			} else if (alEq(v1, v2) || alEqual(v1, v2)) {
+				return alPut(acc, k, v1)
+			} else if (alTruthy(xaAirS3FixnumP(v1)) && alTruthy(xaAirS3FixnumP(v2))) {
+				return alPut(acc, k, func() any { if (v1 < v2) { return v1 }; return v2 }())
+			} else {
+				return acc
+			}
+		}, map[any]any{}, sm)
 	}
 }
 
@@ -5937,7 +5941,7 @@ func xaAirR18lpMergePreds(ps any, b int64, blks []any, defM any, vt any, outM an
 				vt,
 				outM,
 				l1,
-				func() any { if (cur == nil) { return em }; return xaAirR18lpInterKeys(mapKeys(cur), cur, em, map[any]any{}) }(),
+				func() any { if (cur == nil) { return em }; return xaAirR18lpInterMaps(cur, em) }(),
 			)
 		}
 	}
@@ -5990,7 +5994,7 @@ func xaAirR18lpInstsSafeP(iv []any, i int64, n int64, lpM any, vt any, nnM any, 
 }
 
 // local
-func xaAirR18lpRpoSafeP(rpo any, blks []any, nb int64, predsM any, idom any, pc any, defM any, lpM any, vt any, l1 any, m8 any, allowFbipP any, outM any) bool {
+func xaAirR18lpRpoSafeP(rpo any, blks []any, nb int64, predsM any, idom any, pc any, defM any, lpM any, vt any, l1 any, m8 any, allowFbipP any, pvkM0 any, outM any) bool {
 	if (rpo == nil) {
 		return true
 	} else {
@@ -5999,7 +6003,7 @@ func xaAirR18lpRpoSafeP(rpo any, blks []any, nb int64, predsM any, idom any, pc 
 		ps := alGet(predsM, b)
 		nn0 := func() any {
 			if (b == 0) {
-				return map[any]any{}
+				return pvkM0
 			} else if pairp(ps) {
 				mg := xaAirR18lpMergePreds(ps, b, blks, defM, vt, outM, l1, nil)
 				if (!(mg == nil)) {
@@ -6008,13 +6012,13 @@ func xaAirR18lpRpoSafeP(rpo any, blks []any, nb int64, predsM any, idom any, pc 
 					id := func() any { if vecp(idom) { return alVecRef(idom, b) }; return alGet(idom, b) }()
 					io := func() any { if ((!(id == nil)) && (id >= 0)) { return alGet(outM, id) }; return nil }()
 					if (io == nil) {
-						return map[any]any{}
+						return pvkM0
 					} else {
 						return io
 					}
 				}
 			} else {
-				return map[any]any{}
+				return pvkM0
 			}
 		}()
 		nn1 := func() any {
@@ -6023,7 +6027,7 @@ func xaAirR18lpRpoSafeP(rpo any, blks []any, nb int64, predsM any, idom any, pc 
 					xaAirBlkParams(blk),
 					0,
 					blks,
-					nb,
+					ps,
 					alStr(xaAirBlkName(blk)),
 					idom,
 					pc,
@@ -6053,6 +6057,7 @@ func xaAirR18lpRpoSafeP(rpo any, blks []any, nb int64, predsM any, idom any, pc 
 				l1,
 				m8,
 				allowFbipP,
+				pvkM0,
 				alPut(outM, b, nn1),
 			)
 		}
@@ -6072,6 +6077,7 @@ func xaAirR18lpHdrSafePEx(fn any, blks []any, nb int64, lpM any, allowFbipP any)
 		pc := xaAirOptLDpPredCounts(blks, 0, nb, bi, map[any]any{})
 		defM := nth(0, xaAirR1ScanBlks(blks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}))
 		m8M := xaAirR6R3lpCollectM8(blks, nb, defM, vt)
+		pvkM0 := alPut(map[any]any{}, "x00pvk", xaAirR3lpPvkOf(vt, nil))
 		return xaAirR18lpRpoSafeP(
 			rpo,
 			blks,
@@ -6085,6 +6091,7 @@ func xaAirR18lpHdrSafePEx(fn any, blks []any, nb int64, lpM any, allowFbipP any)
 			nil,
 			m8M,
 			allowFbipP,
+			pvkM0,
 			map[any]any{},
 		)
 	}

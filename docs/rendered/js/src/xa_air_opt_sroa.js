@@ -43,6 +43,13 @@ function al_vec_ref(v, i) { // negative i counts from the end; out of range is a
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
+function al_map_fold(fn, init, m) { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
+}
 function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
     if (b === 0n) throw new Error("division by zero");
@@ -4912,33 +4919,30 @@ function xaAirOptLBswapFn(fn) {
 }
 
 /** Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts). */
-function xaAirOptDpKeepPtrInv2(ks, ptrM, out) {
-  if ((ks === null)) {
-    return out;
-  } else {
-    const k = head(ks);
-    return xaAirOptDpKeepPtrInv2(tail(ks), ptrM, (
-      (stringp(k) &&
-        (((al_len(k) >= 5n) &&
-            (al_truthy(stringEqAt(k, 0n, "s104:")) ||
-              al_truthy(stringEqAt(k, 0n, "shl3:")) ||
-              al_truthy(stringEqAt(k, 0n, "ub8v:")))) ||
-          ((al_len(k) >= 4n) &&
-            (al_truthy(stringEqAt(k, 0n, "ref:")) ||
-              al_truthy(stringEqAt(k, 0n, "ls3:")) ||
-              al_truthy(stringEqAt(k, 0n, "lb8:")) ||
-              al_truthy(stringEqAt(k, 0n, "lbv:")) ||
-              al_truthy(stringEqAt(k, 0n, "ubv:")))) ||
-          ((al_len(k) >= 3n) &&
-            (al_truthy(stringEqAt(k, 0n, "lv:")) ||
-              al_truthy(stringEqAt(k, 0n, "lb:")) ||
-              al_truthy(stringEqAt(k, 0n, "ul:")) ||
-              al_truthy(stringEqAt(k, 0n, "um:")) ||
-              al_truthy(stringEqAt(k, 0n, "ak:"))))))
-        ? mapPut(out, k, (ptrM.get(k) ?? null))
-        : out
-    ));
-  }
+function xaAirOptDpKeepPtrInv2(ptrM) {
+  return al_map_fold(((out, k, v) => {
+    if ((stringp(k) &&
+      (((al_len(k) >= 5n) &&
+          (al_truthy(stringEqAt(k, 0n, "s104:")) ||
+            al_truthy(stringEqAt(k, 0n, "shl3:")) ||
+            al_truthy(stringEqAt(k, 0n, "ub8v:")))) ||
+        ((al_len(k) >= 4n) &&
+          (al_truthy(stringEqAt(k, 0n, "ref:")) ||
+            al_truthy(stringEqAt(k, 0n, "ls3:")) ||
+            al_truthy(stringEqAt(k, 0n, "lb8:")) ||
+            al_truthy(stringEqAt(k, 0n, "lbv:")) ||
+            al_truthy(stringEqAt(k, 0n, "ubv:")))) ||
+        ((al_len(k) >= 3n) &&
+          (al_truthy(stringEqAt(k, 0n, "lv:")) ||
+            al_truthy(stringEqAt(k, 0n, "lb:")) ||
+            al_truthy(stringEqAt(k, 0n, "ul:")) ||
+            al_truthy(stringEqAt(k, 0n, "um:")) ||
+            al_truthy(stringEqAt(k, 0n, "ak:"))))))) {
+      return mapPut(out, k, v);
+    } else {
+      return out;
+    }
+  }), new Map(), ptrM);
 }
 
 /** Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`. */

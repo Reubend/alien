@@ -5164,16 +5164,28 @@ fn xa_air_r18lp_edge_nn(p: i64, k: i64, blks: Vec<Val>, def_m: Val, vt: Val, nn_
     }
 }
 
-/// Intersect two `nn-m` maps soundly: exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
+/// Intersect two `nn-m` maps soundly via unordered `map-fold` over the smaller map (zero `map-keys` sort):
+/// pointer-eq / exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
 // local
-fn xa_air_r18lp_inter_keys(ks: Val, m1: Val, m2: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
+fn xa_air_r18lp_inter_maps(m1: Val, m2: Val) -> Val {
+    let sw = (m1.len() > m2.len());
+    let sm = (if al_truthy(&(sw)) { m2 } else { m1 });
+    let bg = (if al_truthy(&(sw)) { m1 } else { m2 });
+    if (sm.len() == 0) {
+        HashMap::new()
     } else {
-        let k = head(ks);
-        let v1 = m1.get(k);
-        let v2 = m2.get(k);
-        xa_air_r18lp_inter_keys(tail(ks), m1, m2, (if v2.is_none() { acc } else { (if (v1 == v2) { map_put(acc, k, v1) } else { (if (al_truthy(&(xa_air_s3_fixnum_p(v1))) && al_truthy(&(xa_air_s3_fixnum_p(v2)))) { map_put(acc, k, (if (v1 < v2) { v1 } else { v2 })) } else { acc }) }) }))
+        al_map_fold((|acc, k, v1| {
+            let v2 = bg.get(k);
+            if v2.is_none() {
+                acc
+            } else if (al_eq(v1, v2) || (v1 == v2)) {
+                map_put(acc, k, v1)
+            } else if (al_truthy(&(xa_air_s3_fixnum_p(v1))) && al_truthy(&(xa_air_s3_fixnum_p(v2)))) {
+                map_put(acc, k, (if (v1 < v2) { v1 } else { v2 }))
+            } else {
+                acc
+            }
+        }), HashMap::new(), sm)
     }
 }
 
@@ -5188,11 +5200,7 @@ fn xa_air_r18lp_merge_preds(ps: Val, b: i64, blks: Vec<Val>, def_m: Val, vt: Val
             None
         } else {
             let em = xa_air_r18lp_edge_nn(p, b, blks, def_m, vt, po, l1);
-            xa_air_r18lp_merge_preds(tail(ps), b, blks, def_m, vt, out_m, l1, if cur.is_none() {
-                em
-            } else {
-                xa_air_r18lp_inter_keys(map_keys(cur), cur, em, HashMap::new())
-            })
+            xa_air_r18lp_merge_preds(tail(ps), b, blks, def_m, vt, out_m, l1, (if cur.is_none() { em } else { xa_air_r18lp_inter_maps(cur, em) }))
         }
     }
 }
@@ -5241,14 +5249,14 @@ fn xa_air_r18lp_insts_safe_p(iv: Vec<Val>, i: i64, n: i64, lp_m: Val, vt: Val, n
 }
 
 // local
-fn xa_air_r18lp_rpo_safe_p(rpo: Val, blks: Vec<Val>, nb: i64, preds_m: Val, idom: Val, pc: Val, def_m: Val, lp_m: Val, vt: Val, l1: Val, m8: Val, allow_fbip_p: Val, out_m: Val) -> bool {
+fn xa_air_r18lp_rpo_safe_p(rpo: Val, blks: Vec<Val>, nb: i64, preds_m: Val, idom: Val, pc: Val, def_m: Val, lp_m: Val, vt: Val, l1: Val, m8: Val, allow_fbip_p: Val, pvk_m0: Val, out_m: Val) -> bool {
     if rpo.is_none() {
         true
     } else {
         let b = head(rpo);
         let blk = al_vec_ref(blks, b);
         let ps = preds_m.get(b);
-        let nn0 = (if (b == 0) { HashMap::new() } else { (if pairp(ps) { {
+        let nn0 = (if (b == 0) { pvk_m0 } else { (if pairp(ps) { {
             let mg = xa_air_r18lp_merge_preds(ps, b, blks, def_m, vt, out_m, l1, None);
             if (!mg.is_none()) {
                 mg
@@ -5256,18 +5264,18 @@ fn xa_air_r18lp_rpo_safe_p(rpo: Val, blks: Vec<Val>, nb: i64, preds_m: Val, idom
                 let id = (if vecp(idom) { al_vec_ref(idom, b) } else { idom.get(b) });
                 let io = (if ((!id.is_none()) && (id >= 0)) { out_m.get(id) } else { None });
                 if io.is_none() {
-                    HashMap::new()
+                    pvk_m0
                 } else {
                     io
                 }
             }
-        } } else { HashMap::new() }) });
+        } } else { pvk_m0 }) });
         let nn1 = if (b > 0) {
             xa_air_r3lp_nn_add_ps(
                 xa_air_blk_params(blk),
                 0,
                 blks,
-                nb,
+                ps,
                 xa_air_blk_name(blk).to_string(),
                 idom,
                 pc,
@@ -5283,7 +5291,7 @@ fn xa_air_r18lp_rpo_safe_p(rpo: Val, blks: Vec<Val>, nb: i64, preds_m: Val, idom
         if (!(al_truthy(&(xa_air_r18lp_insts_safe_p(iv, 0, iv.len(), lp_m, vt, nn1, l1, m8, allow_fbip_p))))) {
             None
         } else {
-            xa_air_r18lp_rpo_safe_p(tail(rpo), blks, nb, preds_m, idom, pc, def_m, lp_m, vt, l1, m8, allow_fbip_p, map_put(out_m, b, nn1))
+            xa_air_r18lp_rpo_safe_p(tail(rpo), blks, nb, preds_m, idom, pc, def_m, lp_m, vt, l1, m8, allow_fbip_p, pvk_m0, map_put(out_m, b, nn1))
         }
     }
 }
@@ -5304,7 +5312,8 @@ pub fn xa_air_r18lp_hdr_safe_p_ex(fn_: Val, blks: Vec<Val>, nb: i64, lp_m: Val, 
             xa_air_r1_scan_blks(blks, 0, nb, HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new())
         );
         let m8_m = xa_air_r6_r3lp_collect_m8(blks, nb, def_m, vt);
-        xa_air_r18lp_rpo_safe_p(rpo, blks, nb, preds_m, idom, pc, def_m, lp_m, vt, None, m8_m, allow_fbip_p, HashMap::new())
+        let pvk_m0 = map_put(HashMap::new(), "x00pvk", xa_air_r3lp_pvk_of(vt, None));
+        xa_air_r18lp_rpo_safe_p(rpo, blks, nb, preds_m, idom, pc, def_m, lp_m, vt, None, m8_m, allow_fbip_p, pvk_m0, HashMap::new())
     }
 }
 

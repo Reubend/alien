@@ -3837,6 +3837,7 @@ def xa_air_opt_l_kind_guard_fold(fn):
 # FBIP updates (xa-air-opt-pwf-fn) and back-edge identity trampoline collapse (xa-air-opt-lv-id-tramp-fn, final CFG);
 # W13-C first drops stale peer facts (xa-air-wproof-peer-drop) and last revalidates (or demotes) `wproof` sites.
 def xa_air_opt_l_fn_pre(fn0):
+    wasm_p = xa_air_v_has_attr_p(xa_air_fn_attrs(fn0), "tgt-wasm")
     f0 = xa_air_opt_l_alg_fold_fn(xa_air_opt_l_ifconv_fn(xa_air_opt_l_fminmax_fn(xa_air_opt_l_str_bypass_fn(xa_air_opt_l_unswitch_fn(xa_air_opt_licm_sink_fn(xa_air_opt_l_bswap_fn(xa_air_opt_l_fn_core(xa_air_wproof_peer_drop(fn0)))))))))
     f1 = xa_air_opt_licm_fn(xa_air_opt_licm_vsum_fn(f0))
     caps1 = xa_air_fn_caps(f1)
@@ -3848,10 +3849,12 @@ def xa_air_opt_l_fn_pre(fn0):
             (not al_num_eq(al_len(xa_air_fn_blocks(f1)), al_len(xa_air_fn_blocks(f0)))))
         else f1
     )
-    if al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(f2), "opt-size")):
-        return xa_air_opt_l_o2_post_pre(xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(xa_air_opt_l_o2_pre(f2))))
-    else:
-        return xa_air_opt_l_o2_post_pre(xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(f2)))))))
+    f3 = (
+        xa_air_opt_l_o2_pre(f2)
+        if al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(f2), "opt-size"))
+        else xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(f2))))
+    )
+    return xa_air_opt_l_o2_post_pre((f3 if al_truthy(wasm_p) else xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(f3))))
 
 def xa_air_opt_l_fn(fn0):
     return xa_air_opt_l_fn_post(xa_air_opt_l_fn_pre(fn0))

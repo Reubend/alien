@@ -2266,15 +2266,25 @@ xa_obj_finish_x64(Cmod0, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx, Exps, Ext
     case (al_truthy(LibP) andalso al_truthy(xa_air_v_has_attr_p(xa_air_mod_attrs(Lmod), "freestanding"))) of
         true -> xa_obj_emit_x64_freestanding(Lmod1, Cmod0, TopFn, Exps, Exts, Cbs, LibPfx, TgtDesc, FnLblMap, UIrs);
         false ->
+            SkipLeaf = xa_air_v_has_attr_p(xa_air_mod_attrs(Lmod), "opt-o0"),
             ExpIr = xa_be_x64_emit_export_c_tramps_td_data(
                 Exps,
                 LibPfx,
                 TgtDesc,
                 FnLblMap,
                 LibP,
-                xa_air_mod_funcs(Lmod1),
-                UIrs,
-                xa_air_mod_data(Lmod1)
+                case al_truthy(SkipLeaf) of
+                    true -> nil;
+                    false -> xa_air_mod_funcs(Lmod1)
+                end,
+                case al_truthy(SkipLeaf) of
+                    true -> nil;
+                    false -> UIrs
+                end,
+                case al_truthy(SkipLeaf) of
+                    true -> nil;
+                    false -> xa_air_mod_data(Lmod1)
+                end
             ),
             CbIr = xa_be_x64_emit_callback_tramps(xa_obj_norm_cbs_for_x64_loop(Cbs, nil), TgtDesc, FnLblMap),
             SaP = xa_obj_sa_anchor_p(LibP, Exps, Cbs),
@@ -2836,7 +2846,8 @@ xa_obj_a64_build_ir(Cmod0, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx, Minos, 
     case (al_truthy(LibP) andalso al_truthy(xa_air_v_has_attr_p(xa_air_mod_attrs(Lmod), "freestanding"))) of
         true -> xa_obj_build_a64_freestanding_ir(Lmod1, Cmod0, TopFn, Exps, Exts, Cbs, LibPfx, FnLblMap, UIrs);
         false ->
-            ExpIdx0 = case (al_truthy(LibP) andalso (is_list(Exps) andalso Exps =/= [])) of
+            SkipLeaf = xa_air_v_has_attr_p(xa_air_mod_attrs(Lmod), "opt-o0"),
+            ExpIdx0 = case (al_truthy(LibP) andalso (is_list(Exps) andalso Exps =/= []) andalso (not al_truthy(SkipLeaf))) of
                 true -> xa_be_a64_leaf_index(xa_air_mod_funcs(Lmod1), UIrs, #{});
                 false -> nil
             end,
@@ -3489,9 +3500,22 @@ xa_obj_prep_lmod_fpc(Forms, Td, LibP, Pfx, Minos, Sdk, CapsStr, Shk, O2, Contrac
         true -> al_cdr(O2);
         false -> O2
     end,
+    O0P = (O2Real =:= o0),
     MtOpts = xa_mt_opts_mk_cli(Td, true, LibP, Pfx, Minos, Sdk, xa_be_a64_cli_lse_p()),
     Cmod0a = xa_xao_cmod_fp_contract_mode(
-        xa_air_prep_cmod_mt_stash(Forms, CapsStr, Shk, O2Real, Contracts, TcMode, MtOpts, AllowStash),
+        xa_air_prep_cmod_mt_stash(
+            Forms,
+            CapsStr,
+            Shk,
+            case al_truthy(O0P) of
+                true -> nil;
+                false -> O2Real
+            end,
+            Contracts,
+            TcMode,
+            MtOpts,
+            AllowStash
+        ),
         FpContract
     ),
     Wdbg = case (al_truthy(xa_tgt_wasm_p(Td)) andalso (not al_null(al_nth(8, Td)))) of
@@ -3537,23 +3561,40 @@ xa_obj_prep_lmod_fpc(Forms, Td, LibP, Pfx, Minos, Sdk, CapsStr, Shk, O2, Contrac
         true -> xa_obj_add_fn_attr_mod(Hmod1, "wasm-compact");
         false -> Hmod1
     end,
-    Hmod3 = case (O2Real =:= size) of
-        true -> xa_obj_add_fn_attr_mod(Hmod2, "opt-size");
-        false -> Hmod2
+    Hmod2b = case al_truthy(xa_tgt_wasm_p(Td)) of
+        true -> xa_obj_add_fn_attr_mod(Hmod2, "tgt-wasm");
+        false -> case al_truthy(xa_tgt_a64_p(Td)) of
+            true -> xa_obj_add_fn_attr_mod(Hmod2, "tgt-a64");
+            false -> Hmod2
+        end
     end,
-    Hmod = case al_truthy(FsP) of
+    Hmod3 = case (O2Real =:= size) of
+        true -> xa_obj_add_fn_attr_mod(Hmod2b, "opt-size");
+        false -> Hmod2b
+    end,
+    Hmod4 = case al_truthy(O0P) of
         true ->
             xa_air_mk_mod(
                 xa_air_mod_name(Hmod3),
                 xa_air_mod_data(Hmod3),
                 xa_air_mod_funcs(Hmod3),
-                al_cons("freestanding", xa_air_mod_attrs(Hmod3))
+                al_cons("opt-o0", xa_air_mod_attrs(Hmod3))
             );
         false -> Hmod3
     end,
+    Hmod = case al_truthy(FsP) of
+        true ->
+            xa_air_mk_mod(
+                xa_air_mod_name(Hmod4),
+                xa_air_mod_data(Hmod4),
+                xa_air_mod_funcs(Hmod4),
+                al_cons("freestanding", xa_air_mod_attrs(Hmod4))
+            );
+        false -> Hmod4
+    end,
     ModData = xa_air_mod_data(Hmod),
     DataMap = xa_air_build_data_map_loop(ModData, #{}),
-    Lmod0 = xa_air_opt_compile_hmod(nil, Hmod),
+    Lmod0 = xa_air_opt_compile_hmod(O0P, Hmod),
     Lmod = case al_truthy(xa_tgt_wasm_p(Td)) of
         true -> xa_obj_wasm_unspec_print_mod(Lmod0);
         false -> Lmod0
@@ -4146,49 +4187,52 @@ xa_obj_cli_parse(Av, Opts) ->
                                                         true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "minos", al_car(Rest)));
                                                         false -> case (A =:= "--sdk-version") of
                                                             true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "sdk-version", al_car(Rest)));
-                                                            false -> case (A =:= "-O1") of
-                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", nil));
-                                                                false -> case (A =:= "-O2") of
-                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", true));
-                                                                    false -> case (A =:= "-Os") of
-                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", size));
-                                                                        false -> case (A =:= "--caps") of
-                                                                            true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "caps", al_car(Rest)));
-                                                                            false -> case (A =:= "--no-typecheck") of
-                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "tc", true));
-                                                                                false -> case (A =:= "--strict-types") of
-                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "tc", strict));
-                                                                                    false -> case (A =:= "--strict-c-abi") of
-                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "strict-c-abi", true));
-                                                                                        false -> case (A =:= "--win64-leaf-tier2") of
-                                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "win64-leaf-tier2", true));
-                                                                                            false -> case (A =:= "--shake") of
-                                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "shake", true));
-                                                                                                false -> case (A =:= "--no-shake") of
-                                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "shake", nil));
-                                                                                                    false -> case (A =:= "--check-contracts") of
-                                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "contracts", true));
-                                                                                                        false -> case (A =:= "--verify-ir") of
-                                                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "verify-ir", true));
-                                                                                                            false -> case ((A =:= "--fp-contract=fast") orelse (A =:= "--fp-contract=off")) of
-                                                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "fp-contract", al_sub(A, 14, al_len(A))));
-                                                                                                                false -> case (A =:= "--eval-host") of
-                                                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "eval-host", true));
-                                                                                                                    false -> case ((A =:= "--a64-lse") orelse (A =:= "--no-a64-lse")) of
-                                                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "a64-lse", (A =:= "--a64-lse")));
-                                                                                                                        false -> case ((A =:= "--a64-dotprod") orelse (A =:= "--no-a64-dotprod")) of
-                                                                                                                            true -> xa_obj_cli_parse(Rest, Opts_1);
-                                                                                                                            false -> case (A =:= "--file") of
-                                                                                                                                true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "file", al_car(Rest)));
-                                                                                                                                false -> case (A =:= "--aln-manifest") of
-                                                                                                                                    true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "manifest", al_car(Rest)));
-                                                                                                                                    false -> case (A =:= "--mod-cache") of
-                                                                                                                                        true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "mod-cache", al_car(Rest)));
-                                                                                                                                        false -> case (A =:= "--mod-cache-comp-fp") of
-                                                                                                                                            true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "mod-cache-comp-fp", al_car(Rest)));
-                                                                                                                                            false -> case ((al_len(A) > 7) andalso (al_sub(A, 0, 7) =:= "--wasm-")) of
-                                                                                                                                                true -> xa_obj_cli_wasm_opt(A, Rest, Opts_1);
-                                                                                                                                                false -> xa_dwarf_obj_cli_opt(A, Rest, Opts_1)
+                                                            false -> case (A =:= "-O0") of
+                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", o0));
+                                                                false -> case (A =:= "-O1") of
+                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", nil));
+                                                                    false -> case (A =:= "-O2") of
+                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", true));
+                                                                        false -> case (A =:= "-Os") of
+                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", size));
+                                                                            false -> case (A =:= "--caps") of
+                                                                                true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "caps", al_car(Rest)));
+                                                                                false -> case (A =:= "--no-typecheck") of
+                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "tc", true));
+                                                                                    false -> case (A =:= "--strict-types") of
+                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "tc", strict));
+                                                                                        false -> case (A =:= "--strict-c-abi") of
+                                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "strict-c-abi", true));
+                                                                                            false -> case (A =:= "--win64-leaf-tier2") of
+                                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "win64-leaf-tier2", true));
+                                                                                                false -> case (A =:= "--shake") of
+                                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "shake", true));
+                                                                                                    false -> case (A =:= "--no-shake") of
+                                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "shake", nil));
+                                                                                                        false -> case (A =:= "--check-contracts") of
+                                                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "contracts", true));
+                                                                                                            false -> case (A =:= "--verify-ir") of
+                                                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "verify-ir", true));
+                                                                                                                false -> case ((A =:= "--fp-contract=fast") orelse (A =:= "--fp-contract=off")) of
+                                                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "fp-contract", al_sub(A, 14, al_len(A))));
+                                                                                                                    false -> case (A =:= "--eval-host") of
+                                                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "eval-host", true));
+                                                                                                                        false -> case ((A =:= "--a64-lse") orelse (A =:= "--no-a64-lse")) of
+                                                                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "a64-lse", (A =:= "--a64-lse")));
+                                                                                                                            false -> case ((A =:= "--a64-dotprod") orelse (A =:= "--no-a64-dotprod")) of
+                                                                                                                                true -> xa_obj_cli_parse(Rest, Opts_1);
+                                                                                                                                false -> case (A =:= "--file") of
+                                                                                                                                    true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "file", al_car(Rest)));
+                                                                                                                                    false -> case (A =:= "--aln-manifest") of
+                                                                                                                                        true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "manifest", al_car(Rest)));
+                                                                                                                                        false -> case (A =:= "--mod-cache") of
+                                                                                                                                            true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "mod-cache", al_car(Rest)));
+                                                                                                                                            false -> case (A =:= "--mod-cache-comp-fp") of
+                                                                                                                                                true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "mod-cache-comp-fp", al_car(Rest)));
+                                                                                                                                                false -> case ((al_len(A) > 7) andalso (al_sub(A, 0, 7) =:= "--wasm-")) of
+                                                                                                                                                    true -> xa_obj_cli_wasm_opt(A, Rest, Opts_1);
+                                                                                                                                                    false -> xa_dwarf_obj_cli_opt(A, Rest, Opts_1)
+                                                                                                                                                end
                                                                                                                                             end
                                                                                                                                         end
                                                                                                                                     end

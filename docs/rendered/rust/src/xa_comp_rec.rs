@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 272 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 276 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4978,8 +4978,51 @@ pub fn xa_air_opt_bw_ule_dom_p(vr: Val, k: i64, b: i64, cx: Val, n: i64) -> Val 
     }
 }
 
+pub fn xa_air_any_o2_non_size_p(fns: Val) -> Val {
+    if fns.is_none() {
+        None
+    } else if al_truthy(&({
+        let at = xa_air_fn_attrs(head(fns));
+        if al_truthy(&(xa_air_v_has_attr_p(at, "loop-opt"))) {
+            (!(al_truthy(&(xa_air_v_has_attr_p(at, "opt-size")))))
+        } else {
+            None
+        }
+    })) {
+        true
+    } else {
+        xa_air_any_o2_non_size_p(tail(fns))
+    }
+}
+
+// local
+fn xa_air_fns_x64_tgt_p(fns: Val) -> Val {
+    if fns.is_none() {
+        None
+    } else {
+        let at = xa_air_fn_attrs(head(fns));
+        (
+            (!(al_truthy(&(xa_air_v_has_attr_p(at, "tgt-a64"))))) &&
+            (!(al_truthy(&(xa_air_v_has_attr_p(at, "tgt-wasm")))))
+        )
+    }
+}
+
 pub fn xa_air_opt_l_fn_post_ro(fn_: Val, ro_fns: Val) -> Val {
-    xa_air_wproof_l_check(xa_air_opt_r1_sink_cold_fn(xa_air_opt_r1_sink_br_fn(xa_air_opt_r1_load2_win_fn(xa_air_opt_r1_sink_br_fn(xa_air_opt_r2_post_dom_fn(xa_air_opt_r1_sar3_fn(xa_air_opt_r1_untag_use_fn(xa_air_opt_r1_bce_win_fn(xa_air_opt_r1_sar3_fn(xa_air_opt_r1_ult_add_fn(xa_air_opt_r1_unbox_lh_fn(xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(fn_, ro_fns)))))))))))))))))))
+    let f0 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(fn_, ro_fns)))));
+    if (!al_truthy(&(xa_air_opt_loop_enabled_p(f0)))) {
+        xa_air_wproof_l_check(f0)
+    } else {
+        let f1 = xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(f0));
+        let f2 = xa_air_opt_r1_ult_add_fn(xa_air_opt_r1_unbox_lh_fn(f1));
+        let f2b = (if al_eq(f2, f1) { f2 } else { xa_air_opt_r1_sar3_fn(f2) });
+        let f3 = xa_air_opt_r1_untag_use_fn(xa_air_opt_r1_bce_win_fn(f2b));
+        let f3b = (if al_eq(f3, f2b) { f3 } else { xa_air_opt_r1_sar3_fn(f3) });
+        let f4 = xa_air_opt_r1_sink_br_fn(xa_air_opt_r2_post_dom_fn(f3b));
+        let f5 = xa_air_opt_r1_load2_win_fn(f4);
+        let f6 = (if al_eq(f5, f4) { f5 } else { xa_air_opt_r1_sink_br_fn(f5) });
+        xa_air_wproof_l_check(xa_air_opt_r1_sink_cold_fn(f6))
+    }
 }
 
 pub fn xa_air_opt_l_fn_post(fn_: Val) -> Val {
@@ -4994,7 +5037,6 @@ pub fn xa_air_opt_l_fns_pre_loop(fns: Val, acc: Val) -> Val {
     }
 }
 
-/// Revalidate or demote W13-C `wproof` sites on functions carrying `(wproof-calls ...)` before module-wide AIR-L IPA.
 // local
 fn xa_air_wproof_l_check_pre_ipa(fns: Val, acc: Val) -> Val {
     if fns.is_none() {
@@ -5005,22 +5047,37 @@ fn xa_air_wproof_l_check_pre_ipa(fns: Val, acc: Val) -> Val {
     }
 }
 
-/// Run pre-IPA W13-C demotion, module-wide AIR-L `(len-is K)` + `(range lo hi)` IPA, post-loop read-only leaf-loop
-/// inlining, and x86-64 `"sv-nomv"` promotion before post-PTW passes.
 pub fn xa_air_ptw_post_fns_data(fns: Val, mod_data: Val) -> Val {
     let fns0 = xa_air_wproof_l_check_pre_ipa(fns, None);
-    let fns1 = xa_air_ipa_len_range_l_mod(fns0, mod_data);
-    let fns1b = xa_air_opt_l_inline_ro_loop_fns(fns1);
-    let fns2 = xa_air_ipa_svnm_promote_x64(fns1b);
-    let ro_fns = xa_air_pwf_ro_fns(fns2, HashMap::new());
-    xa_air_wproof_l_check_pre_ipa(xa_air_opt_r2_post_mod_data(
-        xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, ro_fns, None)),
-        mod_data
-    ), None)
+    let o2_p = xa_air_any_o2_non_size_p(fns0);
+    let fns1 = xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(fns0, mod_data));
+    let fns2 = if (al_truthy(&(o2_p)) && al_truthy(&(xa_air_fns_x64_tgt_p(fns1)))) {
+        xa_air_ipa_svnm_promote_x64(fns1)
+    } else {
+        fns1
+    };
+    let p1 = xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, xa_air_pwf_ro_fns(fns2, HashMap::new()), None));
+    xa_air_wproof_l_check_pre_ipa((if al_truthy(&(o2_p)) { xa_air_opt_r2_post_mod_data(p1, mod_data) } else { p1 }), None)
+}
+
+// local
+fn xa_air_ptw_post_par_task(t0: Val) -> Val {
+    xa_air_opt_l_fn_post_ro(head(t0), tail(t0))
+}
+
+// local
+fn xa_air_ptw_post_mk_tasks(fns: Val, ro_fns: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        xa_air_list_to_vec(reverse(acc))
+    } else {
+        xa_air_ptw_post_mk_tasks(tail(fns), ro_fns, cons(cons(head(fns), ro_fns), acc))
+    }
 }
 
 pub fn xa_air_ptw_post_fns_ro(fns: Val, ro_fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
+    if (acc.is_none() && (xa_list_len(fns) >= 8)) {
+        xa_be_x64_vec_to_list(pmap_vec(xa_air_ptw_post_par_task, xa_air_ptw_post_mk_tasks(fns, ro_fns, None)))
+    } else if fns.is_none() {
         reverse(acc)
     } else {
         xa_air_ptw_post_fns_ro(tail(fns), ro_fns, cons(xa_air_opt_l_fn_post_ro(head(fns), ro_fns), acc))

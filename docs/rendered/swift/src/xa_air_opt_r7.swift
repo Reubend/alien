@@ -4808,30 +4808,27 @@ private func xaAirR18lpEdgeNn(_ p: Int64, _ k: Int64, _ blks: [Any], _ defM: Any
     }
 }
 
-/// Intersect two `nn-m` maps soundly: exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
-private func xaAirR18lpInterKeys(_ ks: Any?, _ m1: Any?, _ m2: Any?, _ acc: Any?) -> Any? {
-    if ks == nil {
-        return acc
+/// Intersect two `nn-m` maps soundly via unordered `map-fold` over the smaller map (zero `map-keys` sort):
+/// pointer-eq / exact equality for `t`/pair values, `min` for numeric `ml:`/`d:` bounds!
+private func xaAirR18lpInterMaps(_ m1: Any?, _ m2: Any?) -> Any? {
+    let sw = Int64(m1.count) > Int64(m2.count)
+    let sm = (sw != nil ? m2 : m1)
+    let bg = (sw != nil ? m1 : m2)
+    if Int64(sm.count) == 0 {
+        return [:]
     } else {
-        let k = ks.0
-        let v1 = m1[k]
-        let v2 = m2[k]
-        return xaAirR18lpInterKeys(
-            ks.1,
-            m1,
-            m2,
-            ({
-                if v2 == nil {
-                    return acc
-                } else if v1 == v2 {
-                    return acc.merging([k: v1]) { _, new in new }
-                } else if (xaAirS3FixnumP(v1) != nil && xaAirS3FixnumP(v2) != nil) {
-                    return acc.merging([k: (v1 < v2 ? v1 : v2)]) { _, new in new }
-                } else {
-                    return acc
-                }
-            }())
-        )
+        return ({ let mf_fn = { (acc, k, v1) in
+            let v2 = bg[k]
+            if v2 == nil {
+                return acc
+            } else if (v1 == v2 || v1 == v2) {
+                return acc.merging([k: v1]) { _, new in new }
+            } else if (xaAirS3FixnumP(v1) != nil && xaAirS3FixnumP(v2) != nil) {
+                return acc.merging([k: (v1 < v2 ? v1 : v2)]) { _, new in new }
+            } else {
+                return acc
+            }
+        }; let mf_init = [:]; let mf_map = sm; return mf_map.reduce(mf_init) { mf_acc, mf_kv in mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }())
     }
 }
 
@@ -4853,7 +4850,7 @@ private func xaAirR18lpMergePreds(_ ps: Any?, _ b: Int64, _ blks: [Any], _ defM:
                 vt,
                 outM,
                 l1,
-                (cur == nil ? em : xaAirR18lpInterKeys(mapKeys(cur), cur, em, [:]))
+                (cur == nil ? em : xaAirR18lpInterMaps(cur, em))
             )
         }
     }
@@ -4895,7 +4892,7 @@ private func xaAirR18lpInstsSafeP(_ iv: [Any], _ i: Int64, _ n: Int64, _ lpM: An
     }
 }
 
-private func xaAirR18lpRpoSafeP(_ rpo: Any?, _ blks: [Any], _ nb: Int64, _ predsM: Any?, _ idom: Any?, _ pc: Any?, _ defM: Any?, _ lpM: Any?, _ vt: Any?, _ l1: Any?, _ m8: Any?, _ allowFbipP: Any?, _ outM: Any?) -> Bool {
+private func xaAirR18lpRpoSafeP(_ rpo: Any?, _ blks: [Any], _ nb: Int64, _ predsM: Any?, _ idom: Any?, _ pc: Any?, _ defM: Any?, _ lpM: Any?, _ vt: Any?, _ l1: Any?, _ m8: Any?, _ allowFbipP: Any?, _ pvkM0: Any?, _ outM: Any?) -> Bool {
     if rpo == nil {
         return true
     } else {
@@ -4904,7 +4901,7 @@ private func xaAirR18lpRpoSafeP(_ rpo: Any?, _ blks: [Any], _ nb: Int64, _ preds
         let ps = predsM[b]
         let nn0 = ({
             if b == 0 {
-                return [:]
+                return pvkM0
             } else if pairp(ps) {
                 let mg = xaAirR18lpMergePreds(ps, b, blks, defM, vt, outM, l1, nil)
                 if mg != nil {
@@ -4913,13 +4910,13 @@ private func xaAirR18lpRpoSafeP(_ rpo: Any?, _ blks: [Any], _ nb: Int64, _ preds
                     let id = (vecp(idom) ? idom[Int(b)] : idom[b])
                     let io = ((id != nil && id >= 0) ? outM[id] : nil)
                     if io == nil {
-                        return [:]
+                        return pvkM0
                     } else {
                         return io
                     }
                 }
             } else {
-                return [:]
+                return pvkM0
             }
         }())
         let nn1 = ({
@@ -4928,7 +4925,7 @@ private func xaAirR18lpRpoSafeP(_ rpo: Any?, _ blks: [Any], _ nb: Int64, _ preds
                     xaAirBlkParams(blk),
                     0,
                     blks,
-                    nb,
+                    ps,
                     String(xaAirBlkName(blk)),
                     idom,
                     pc,
@@ -4958,6 +4955,7 @@ private func xaAirR18lpRpoSafeP(_ rpo: Any?, _ blks: [Any], _ nb: Int64, _ preds
                 l1,
                 m8,
                 allowFbipP,
+                pvkM0,
                 outM.merging([b: nn1]) { _, new in new }
             )
         }
@@ -4977,7 +4975,23 @@ func xaAirR18lpHdrSafePEx(_ fn: Any?, _ blks: [Any], _ nb: Int64, _ lpM: Any?, _
         let pc = xaAirOptLDpPredCounts(blks, 0, nb, bi, [:])
         let defM = nth(0, xaAirR1ScanBlks(blks, 0, nb, [:], [:], [:], [:]))
         let m8M = xaAirR6R3lpCollectM8(blks, nb, defM, vt)
-        return xaAirR18lpRpoSafeP(rpo, blks, nb, predsM, idom, pc, defM, lpM, vt, nil, m8M, allowFbipP, [:])
+        let pvkM0 = [:].merging(["x00pvk": xaAirR3lpPvkOf(vt, nil)]) { _, new in new }
+        return xaAirR18lpRpoSafeP(
+            rpo,
+            blks,
+            nb,
+            predsM,
+            idom,
+            pc,
+            defM,
+            lpM,
+            vt,
+            nil,
+            m8M,
+            allowFbipP,
+            pvkM0,
+            [:]
+        )
     }
 }
 
