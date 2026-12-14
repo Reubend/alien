@@ -16,8 +16,12 @@
 #define cuStreamCreate w3_base_cuStreamCreate
 #define cuStreamSynchronize w3_base_cuStreamSynchronize
 #define cuStreamDestroy_v2 w3_base_cuStreamDestroy_v2
+#define cuStreamQuery w3_base_cuStreamQuery
+#define cuEventQuery w3_base_cuEventQuery
+#define cuStreamWaitEvent w3_base_cuStreamWaitEvent
 #define cuMemAlloc_v2 w3_base_cuMemAlloc_v2
 #define cuMemFree_v2 w3_base_cuMemFree_v2
+#define cuMemGetInfo_v2 w3_base_cuMemGetInfo_v2
 #define cuDeviceGetAttribute w3_base_cuDeviceGetAttribute
 #define cuFuncSetAttribute w3_base_cuFuncSetAttribute
 #define cuMemcpyDtoDAsync_v2 w3_base_cuMemcpyDtoDAsync_v2
@@ -34,8 +38,12 @@
 #undef cuStreamCreate
 #undef cuStreamSynchronize
 #undef cuStreamDestroy_v2
+#undef cuStreamQuery
+#undef cuEventQuery
+#undef cuStreamWaitEvent
 #undef cuMemAlloc_v2
 #undef cuMemFree_v2
+#undef cuMemGetInfo_v2
 #undef cuDeviceGetAttribute
 #undef cuFuncSetAttribute
 #undef cuMemcpyDtoDAsync_v2

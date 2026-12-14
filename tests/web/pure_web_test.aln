@@ -922,8 +922,8 @@
              ((res/Ok bs) (and (fx= (len bs) 128) (not (equal (sub bs 0 32) (sub bs 32 64)))))
              (_ nil))))))
 
-;; Verify db.rowpack (defrowpack, ReadCache, chunked framing, hostile inputs), db.store bulk staging, and json streaming.
-(def- test-rowpack-and-json-stream () -> bool
+;; Verify db.rowpack (defrowpack, ReadCache, chunked framing, schema validation, 64 MiB cap, and hostile inputs).
+(def- test-rowpack-codecs-and-cache () -> bool
   (let* ((r1 (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbText "Hi \"<x>\"\n\\") (dt/DbText "top-secret-1") (dt/DbBool t))))
          (r2 (dt/make-dbrow 2 (vec (dt/DbInt 2) (dt/DbText "Plain") (dt/DbText "top-secret-2") (dt/DbBool nil))))
          (rows (list r1 r2))
@@ -942,57 +942,13 @@
          ;; Pipe-quoted JSON column name must be escaped per RFC 8259.
          (qr (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbText "ok"))))
          (qjson (packed->rpquoted-chunks-json (car (rp/rowpack-pack-rows-chunks (list qr) 3840))))
-         ;; Verify db.store bulk unindexed auto-PK staging (complete replay ops, non-slot-0 PK, empty at DB-I61-MAX).
-         (sc (dt/make-tableschema 10 "Item" 1 "id"
-               (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "title" 'text nil "")) nil 'off))
-         (sc-rev (dt/make-tableschema 12 "RevItem" 1 "id"
-                   (list (dt/make-coldef "title" 'text nil "") (dt/make-coldef "id" 'i64 nil "")) nil 'off))
-         (sc-bad-pk (dt/make-tableschema 13 "BadPk" 1 "id"
-                      (list (dt/make-coldef "id" 'text nil "") (dt/make-coldef "title" 'text nil "")) nil 'off))
-         (sc-c (dt/make-tableschema 11 "Child" 1 "id"
-                 (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "pid" 'i64 nil ""))
-                 (list (dt/make-indexdef "C_pid" "pid" t)) 'off))
-         ;; Schema validation for defrowpack: exact order passes, swapped private/public columns fail closed.
+         ;; Schema validation for defrowpack: exact order passes, swapped private/public columns and non-zero PK fail closed.
          (rp-sc-ok (dt/make-tableschema 20 "RpItem" 1 "id"
                      (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "title" 'text nil "")
                            (dt/make-coldef "secret" 'text nil "") (dt/make-coldef "active" 'bool nil "")) nil 'off))
          (rp-sc-swap (dt/make-tableschema 21 "RpItem" 1 "id"
                        (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "secret" 'text nil "")
                              (dt/make-coldef "title" 'text nil "") (dt/make-coldef "active" 'bool nil "")) nil 'off))
-         (eng0 (match (db/db-exec-txn (db/db-empty-engine "rp" 1000)
-                        (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
-                          (res/result-and-then (db/db-txn-create-table tx sc)
-                            (lambda ((t1 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
-                              (res/result-and-then (db/db-txn-create-table t1 sc-c)
-                                (lambda ((t2 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
-                                  (res/result-and-then (db/db-txn-create-table t2 sc-rev)
-                                    (lambda ((t2b db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
-                                      (res/result-and-then (db/db-txn-create-table t2b sc-bad-pk)
-                                        (lambda ((t2c db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
-                                          (res/result-and-then (db/db-txn-put t2c 11 (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbInt 1))))
-                                            (lambda ((t3 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
-                                              (res/result-map (db/db-txn-put t3 11 (dt/make-dbrow 2 (vec (dt/DbInt 2) (dt/DbInt 1))))
-                                                (lambda ((t4 db/DbTxn)) -> (pair db/DbTxn bool) (cons t4 t)))))))))))))))
-                 ((res/Ok out) (at out 0)) ((res/Err _) (db/db-empty-engine "bad" 1))))
-         (bulk-r (db/db-exec-txn eng0
-                   (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn (pair i64 i64)) dt/DbErr)
-                     (res/result-map
-                       (db/db-txn-stage-unindexed-auto-puts tx 10 0
-                         (list (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "a")))
-                               (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "b")))))
-                       (lambda ((tup (tuple db/DbTxn i64 (list i64)))) -> (pair db/DbTxn (pair i64 i64))
-                         (cons (at tup 0) (cons (at tup 1) (len (db/dbtxn-ops (at tup 0))))))))))
-         (rev-r (db/db-txn-stage-unindexed-auto-puts (db/db-txn-begin (db/dbengine-snap eng0) 0 0) 12 0
-                  (list (dt/make-dbrow 0 (vec (dt/DbText "keep-title") (dt/DbInt 0))))))
-         (bad-pk-r (db/db-txn-stage-unindexed-auto-puts (db/db-txn-begin (db/dbengine-snap eng0) 0 0) 13 0
-                     (list (dt/make-dbrow 0 (vec (dt/DbText "k") (dt/DbText "v"))))))
-         (empty-max (db/db-txn-stage-unindexed-auto-puts (db/db-txn-begin (db/dbengine-snap eng0) 0 0) 10 (dt/DB-I61-MAX) nil))
-         (neg-lim-fk (db/db-snap-preload-fk (db/dbengine-snap eng0) 11 "C_pid" (list 1 2) (fx+ (dt/DB-I61-MIN) 2)))
-         (js-slice (strbuf-to-str (json/strbuf-push-json-slice! (strbuf-new 32) "xx\"a\\b\n\"yy" 2 8)))
-         ;; Non-throwing JSON budget helpers + strict duplicate-scalar form parser check.
-         (form-dup-err (mw/web-parse-form-unique "title=a&title=b" t))
-         (form-uniq-ok (mw/web-parse-form-unique "u-title=ok&body=b" t))
-         ;; Non-zero PK column schema (valid TableSchema, must be rejected by defrowpack validate-rpitem-schema because col 0 is not PK).
          (rp-sc-badpk (dt/make-tableschema 10 "RpItem" 1 "secret"
                         (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "title" 'text nil "")
                               (dt/make-coldef "secret" 'text nil "") (dt/make-coldef "active" 'bool nil ""))
@@ -1065,8 +1021,53 @@
          (chk "readcache-tx-id-and-budget-enforced"
            (and (not (null rc-hit)) (null rc-miss)
                 (null (rp/read-cache-get rc-forged 5 "big"))
-                (fx= (len zero-step) 1)))
-         (chk "db-bulk-unindexed-stage-complete-ops"
+                (fx= (len zero-step) 1))))))
+
+;; Verify db.store bulk unindexed auto-PK staging, FK preload negative limits, JSON slice budgets, and unique form parsing.
+(def- test-db-bulk-and-json-stream () -> bool
+  (let* ((sc (dt/make-tableschema 10 "Item" 1 "id"
+               (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "title" 'text nil "")) nil 'off))
+         (sc-rev (dt/make-tableschema 12 "RevItem" 1 "id"
+                   (list (dt/make-coldef "title" 'text nil "") (dt/make-coldef "id" 'i64 nil "")) nil 'off))
+         (sc-bad-pk (dt/make-tableschema 13 "BadPk" 1 "id"
+                      (list (dt/make-coldef "id" 'text nil "") (dt/make-coldef "title" 'text nil "")) nil 'off))
+         (sc-c (dt/make-tableschema 11 "Child" 1 "id"
+                 (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "pid" 'i64 nil ""))
+                 (list (dt/make-indexdef "C_pid" "pid" t)) 'off))
+         (eng0 (match (db/db-exec-txn (db/db-empty-engine "rp" 1000)
+                        (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                          (res/result-and-then (db/db-txn-create-table tx sc)
+                            (lambda ((t1 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                              (res/result-and-then (db/db-txn-create-table t1 sc-c)
+                                (lambda ((t2 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                  (res/result-and-then (db/db-txn-create-table t2 sc-rev)
+                                    (lambda ((t2b db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                      (res/result-and-then (db/db-txn-create-table t2b sc-bad-pk)
+                                        (lambda ((t2c db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                          (res/result-and-then (db/db-txn-put t2c 11 (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbInt 1))))
+                                            (lambda ((t3 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                              (res/result-map (db/db-txn-put t3 11 (dt/make-dbrow 2 (vec (dt/DbInt 2) (dt/DbInt 1))))
+                                                (lambda ((t4 db/DbTxn)) -> (pair db/DbTxn bool) (cons t4 t)))))))))))))))
+                 ((res/Ok out) (at out 0)) ((res/Err _) (db/db-empty-engine "bad" 1))))
+         (bulk-r (db/db-exec-txn eng0
+                   (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn (pair i64 i64)) dt/DbErr)
+                     (res/result-map
+                       (db/db-txn-stage-unindexed-auto-puts tx 10 0
+                         (list (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "a")))
+                               (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "b")))))
+                       (lambda ((tup (tuple db/DbTxn i64 (list i64)))) -> (pair db/DbTxn (pair i64 i64))
+                         (cons (at tup 0) (cons (at tup 1) (len (db/dbtxn-ops (at tup 0))))))))))
+         (rev-r (db/db-txn-stage-unindexed-auto-puts (db/db-txn-begin (db/dbengine-snap eng0) 0 0) 12 0
+                  (list (dt/make-dbrow 0 (vec (dt/DbText "keep-title") (dt/DbInt 0))))))
+         (bad-pk-r (db/db-txn-stage-unindexed-auto-puts (db/db-txn-begin (db/dbengine-snap eng0) 0 0) 13 0
+                     (list (dt/make-dbrow 0 (vec (dt/DbText "k") (dt/DbText "v"))))))
+         (empty-max (db/db-txn-stage-unindexed-auto-puts (db/db-txn-begin (db/dbengine-snap eng0) 0 0) 10 (dt/DB-I61-MAX) nil))
+         (neg-lim-fk (db/db-snap-preload-fk (db/dbengine-snap eng0) 11 "C_pid" (list 1 2) (fx+ (dt/DB-I61-MIN) 2)))
+         (js-slice (strbuf-to-str (json/strbuf-push-json-slice! (strbuf-new 32) "xx\"a\\b\n\"yy" 2 8)))
+         ;; Non-throwing JSON budget helpers + strict duplicate-scalar form parser check.
+         (form-dup-err (mw/web-parse-form-unique "title=a&title=b" t))
+         (form-uniq-ok (mw/web-parse-form-unique "u-title=ok&body=b" t)))
+    (and (chk "db-bulk-unindexed-stage-complete-ops"
            (match bulk-r
              ((res/Ok out)
               (and (fx= (car (at out 1)) 2) (fx= (cdr (at out 1)) 2)
@@ -1101,6 +1102,10 @@
          (chk "mw-web-parse-form-unique-rejects-dups"
            (and (res/err-p form-dup-err)
                 (match form-uniq-ok ((res/Ok m) (equal (get-or m "title" "") "ok")) (_ nil)))))))
+
+;; Verify db.rowpack (defrowpack, ReadCache, chunked framing, hostile inputs), db.store bulk staging, and json streaming.
+(def- test-rowpack-and-json-stream () -> bool
+  (and (test-rowpack-codecs-and-cache) (test-db-bulk-and-json-stream)))
 
 ;; Build n ascending TxnPut delta ops for O(1)-stack Wasm32 replay verification.
 (def- mk-delta-put-ops ((tid i64) (i i64) (n i64) (acc (list db/TxnOp))) -> (list db/TxnOp)
