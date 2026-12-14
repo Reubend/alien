@@ -2919,7 +2919,16 @@
         (list (list 0 "xfn_r360n9") (list 18 5) (list 1 5 4) (list 20 0)
               (list 4 7 4098) (list 4 6 7) (list 9 "rt_b_map_get_raw")
               (list 1 4 5) (list 19 5) (list 21)))
-      "raw/unboxed value passed in rdi to rt_b_map_get_raw")))
+      "raw/unboxed value passed in rdi to rt_b_map_get_raw")
+    ;; R17 bt-rr (op 263) bit-57 preservation across xav-amir-clob-dead-step (`mov rdx, 0` clearing dead bit after call).
+    (list "r956-neg-bt-clob-dead-je" nil
+      (xav-pol-fns-dump (list (list "xfn_r956c" 0 0 t '((0 "xfn_r956c") (4 2 99) (4 0 7) (21)))
+                              (list "xfn_r956a" 0 80 t '((0 "xfn_r956a") (18 5) (1 5 4) (20 0) (12 4 8) (9 "xfn_r956c") (4 7 15) (4 6 3) (263 7 6) (4 2 0) (5 "e" ".Lb") (4 0 7) (1 4 5) (19 5) (21) (0 ".Lb") (4 0 15) (1 4 5) (19 5) (21)))))
+      "condition code 'e' reads non-CF flag after bt-rr (op 263)")
+    (list "r956-neg-bt-clob-dead-cmove" nil
+      (xav-pol-fns-dump (list (list "xfn_r956c2" 0 0 t '((0 "xfn_r956c2") (4 2 99) (4 0 7) (21)))
+                              (list "xfn_r956b" 0 80 t '((0 "xfn_r956b") (18 5) (1 5 4) (20 0) (12 4 8) (9 "xfn_r956c2") (4 7 15) (4 6 3) (263 7 6) (4 2 0) (76 "e" 0 7) (4 0 7) (1 4 5) (19 5) (21)))))
+      "condition code 'e' reads non-CF flag after bt-rr (op 263)")))
 
 ;; Execute the complete Phase V1/V2 MIR soundness policy self-test suite (rslots/ubnd units, positives, negatives and
 ;; the 160-seed adversarial fuzzer). Positive ACR cases use public entries; negative ACR cases use internal entries.

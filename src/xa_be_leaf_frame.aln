@@ -377,7 +377,7 @@
       ((or (fx= op 5) (fx= op 6)) (if (and (stringp (nth 1 ins)) (has lm (nth 2 ins))) 0 -1))
       ((or (fx= op 7) (fx= op 8)) (if (has lm (nth 1 ins)) 0 -1))
       ((fx= op 14) (if (xa-be-x64-leaf-i32-p (nth 3 ins)) (xa-be-x64-leaf-rbits ins '(1 2) rmask 0) -1))
-      ((xa-be-x64-leaf-in-p op '(1 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163))
+      ((xa-be-x64-leaf-in-p op '(1 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163 263))
        (xa-be-x64-leaf-rbits ins '(1 2) rmask 0))
       ((xa-be-x64-leaf-in-p op '(4 10 11 12 13 31 32 33 34 35 36 57 58 61 62 67 137 183 138 207 141 63 64 65 66))
        (xa-be-x64-leaf-rbits ins '(1) rmask (if (xa-be-x64-leaf-in-p op '(57 58 67 63 64 65 66)) 7 0)))
