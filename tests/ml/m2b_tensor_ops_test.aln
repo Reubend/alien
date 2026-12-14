@@ -561,6 +561,10 @@
                 (xa-try (lambda () (ten/tensor-to-list (ops/t-embedding emb-tbl big-i)))))
     (print "  [PASS] shape-overflow guards (t-bmm/t-embedding/t-tril-mask) & BigInt-safe i64 tensor ops")))
 
+;; Builds a list repeating tensor t0 n times in O(1) stack.
+(def- repeat-tensor-list ((n i64) (t0 ten/Tensor) (acc (list ten/Tensor))) -> (list ten/Tensor)
+  (if (fx<= n 0) acc (repeat-tensor-list (fx- n 1) t0 (cons t0 acc))))
+
 ;; Runs all M2b tensor op tests on cpu-pure and cpu-rt, checks zero leaked handles, and verifies shape.aln.
 (def main () (!io !fs !fs-ro !net !exec !try)
   (print "=== M2b Tensor Ops Test Suite ===")
@@ -587,6 +591,9 @@
     (test-shape-edge-cases!)
     (test-graph-view-boundaries!)
     (test-overflow-and-i64-bigint!)
+    (let* ((u1 (ten/tensor-ones (list 1) 'f32))
+           (big-c (ten/ml-eval-pure (ops/t-concat (repeat-tensor-list 4000 u1 nil) 0))))
+      (assert-eq "4000-input concat numel" 4000 (ten/tensor-numel big-c)))
     (test-shape-verification!)
     (print "M2B_ALL_TESTS_PASSED")
     0))

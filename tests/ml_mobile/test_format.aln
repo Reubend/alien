@@ -453,15 +453,22 @@
                 "total at most 16 MiB")
           (cons (af/make-ampkspec "g" (af/zeros 512) ok "" "" (af/zeros 32) (fx/extras-from 100 11)) "at most 16 sections"))))
 
-;; META writes meta-error must refuse, and the length-only file size check; returns failures.
+;; Builds n valid F32 AmpkTensors distributed across 4 spans in reverse-stride order to stress O(N log N) sorting.
+(def- mk-many-span-tensors ((i i64) (n i64) (acc (list af/AmpkTensor))) -> (list af/AmpkTensor)
+  (if (fx>= i n)
+    (reverse acc)
+    (mk-many-span-tensors (fx+ i 1) n (cons (af/make-ampktensor (af/dt-f32) 0 (list 4) (fxmod (fx- n i) 4) (af/zeros 16) "") acc))))
+
+;; META writes meta-error must refuse, length-only file size check, and large multi-span tail-recursive packing.
 (def- check-layout-rules () -> i64 !io
   (let* ((bad-meta (list (meta-refused (list (cons 12 1)) 0) (meta-refused (list (cons 510 1)) 0) (meta-refused (list (cons 512 1)) 0)
                          (meta-refused (list (cons 36 4294967296)) 0) (meta-refused (list (cons 36 -1)) 0) (meta-refused nil -1)
                          (not (meta-refused (fx/text-fields t) 4096))))
          (golden (af/layout-file-size (list (cons 544 6) (cons 40 6) (cons 304 6) (cons 448 6) (cons 248 6) (cons 200 8) (cons 65536 16) (cons 300 12))))
-         (huge (af/layout-file-size (list (cons 512 6) (cons 240 6) (cons 128 6) (cons 80 6) (cons 1099511627776 16)))))
-    (if (and (all-true bad-meta) (fx= golden 131372) (fx> huge 1099511627776))
-      (progn (print "[PASS] format packer layout rules: invalid META writes refused, file size from lengths (golden 131372 bytes, 2^40 WEIGHTS over the limit)") 0)
+         (huge (af/layout-file-size (list (cons 512 6) (cons 240 6) (cons 128 6) (cons 80 6) (cons 1099511627776 16))))
+         (many-pkg (fx/package (fx/text-fields nil) (mk-many-span-tensors 0 512 nil) "" nil)))
+    (if (and (all-true bad-meta) (fx= golden 131372) (fx> huge 1099511627776) (fx> (len many-pkg) 65536))
+      (progn (print "[PASS] format packer layout rules: invalid META writes refused, file size from lengths, 512-tensor multi-span O(N log N) pack") 0)
       (progn (print-err (cat "[FAIL] format packer layout rules: golden size " (cat (str golden) (cat ", huge " (str huge))))) 1))))
 
 ;; Whether meta-error refuses the fields and region.

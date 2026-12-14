@@ -202,9 +202,9 @@
             (list 'err "l3tok-load-hf: invalid, negative, or out-of-range added_tokens ID (must be in [0, 262143])")
             (let* ((id (nth 1 ir))
                    (next-i (nth 2 ir))
-                   (cp (string-find txt "\"content\":" next-i))
-                   (cs (if (and (fx>= cp 0) (fx< cp (fx+ next-i 96)))
-                         (let ((c0 (jskip txt (fx+ cp 10) n)))
+                   (cp-rel (string-find (sub txt next-i (imin n (fx+ next-i 106))) "\"content\":" 0))
+                   (cs (if (and (fx>= cp-rel 0) (fx< cp-rel 96))
+                         (let ((c0 (jskip txt (fx+ next-i (fx+ cp-rel 10)) n)))
                            (if (and (fx< c0 n) (fx= (byte txt c0) 34))
                              (nth 0 (scan-jstr txt (fx+ c0 1) n nil))
                              ""))
@@ -600,14 +600,104 @@
            (apply-merge (cdr (cdr ids)) a b nid (cons nid acc)))
           (t (apply-merge (cdr ids) a b nid (cons (car ids) acc)))))
 
-  ;; Runs priority-ranked BPE merges on one pre-tokenized piece's byte IDs.
-  (def- bpe-merge-piece ((ids (list i64)) (mt i64-vec)) -> (list i64)
+  ;; Min-heap ordered by (merge-rank asc, node-position asc) for O(L log L) BPE merging on long pieces.
+  (data BpeHeap (BEmpty) (BNode (rk i64) (pos i64) (kids (list BpeHeap))))
+
+  ;; Melds two BPE min-heaps in O(1) time.
+  (def- bheap-meld ((a BpeHeap) (b BpeHeap)) -> BpeHeap
+    (match a
+      ((BEmpty) b)
+      ((BNode ar ap ak)
+       (match b
+         ((BEmpty) a)
+         ((BNode br bp bk)
+          (if (or (fx< ar br) (and (fx= ar br) (fx< ap bp)))
+            (BNode ar ap (cons b ak))
+            (BNode br bp (cons a bk))))))))
+
+  ;; Collapses paired child heaps from right to left in O(1) stack.
+  (def- bheap-collapse ((xs (list BpeHeap)) (acc BpeHeap)) -> BpeHeap
+    (if (null xs) acc (bheap-collapse (cdr xs) (bheap-meld (car xs) acc))))
+
+  ;; Pairs adjacent child heaps after removing the min root (two-pass pairing heap merge).
+  (def- bheap-merge-kids ((xs (list BpeHeap)) (acc (list BpeHeap))) -> BpeHeap
+    (cond
+      ((null xs) (bheap-collapse acc (BEmpty)))
+      ((null (cdr xs)) (bheap-collapse acc (car xs)))
+      (t (bheap-merge-kids (cdr (cdr xs)) (cons (bheap-meld (car xs) (car (cdr xs))) acc)))))
+
+  ;; Initializes flat doubly-linked node arrays (toks, prevs, nexts) and initial pair heap for a piece.
+  (def- bpe-fast-init ((ids (list i64)) (i i64) (n i64) (mt i64-vec)
+                       (toks !i64-vec) (prevs !i64-vec) (nexts !i64-vec) (hp BpeHeap))
+    -> (list i64)
+    (if (null ids)
+      (bpe-fast-loop toks prevs nexts mt hp)
+      (let* ((a (car ids))
+             (nxt (if (fx< (fx+ i 1) n) (fx+ i 1) -1))
+             ((t1 !i64-vec) (i64-vec-set toks i a))
+             ((p1 !i64-vec) (i64-vec-set prevs i (fx- i 1)))
+             ((n1 !i64-vec) (i64-vec-set nexts i nxt))
+             (hp1 (if (pairp (cdr ids))
+                    (let ((v (mtab-get mt a (car (cdr ids)))))
+                      (if (fx>= v 0) (bheap-meld hp (BNode (fxshr v 18) i nil)) hp))
+                    hp)))
+        (bpe-fast-init (cdr ids) (fx+ i 1) n mt t1 p1 n1 hp1))))
+
+  ;; Collects surviving token IDs by walking the linked node array from head 0 in O(L), O(1) stack.
+  (def- bpe-fast-collect ((toks i64-vec) (nexts i64-vec) (i i64) (acc (list i64))) -> (list i64)
+    (if (fx< i 0)
+      (reverse acc)
+      (bpe-fast-collect toks nexts (i64-vec-ref nexts i) (cons (i64-vec-ref toks i) acc))))
+
+  ;; Pops lowest-rank leftmost live pairs and splices neighbors in O(L log L) time and O(1) stack.
+  (def- bpe-fast-loop ((toks !i64-vec) (prevs !i64-vec) (nexts !i64-vec)
+                       (mt i64-vec) (hp BpeHeap)) -> (list i64)
+    (match hp
+      ((BEmpty) (bpe-fast-collect toks nexts 0 nil))
+      ((BNode rk i kids)
+       (let* ((hp1 (bheap-merge-kids kids nil))
+              (a (i64-vec-ref toks i))
+              (j (i64-vec-ref nexts i)))
+         (if (or (fx< a 0) (fx< j 0))
+           (bpe-fast-loop toks prevs nexts mt hp1)
+           (let* ((b (i64-vec-ref toks j))
+                  (v (if (fx>= b 0) (mtab-get mt a b) -1)))
+             (if (or (fx< v 0) (not (fx= (fxshr v 18) rk)))
+               (bpe-fast-loop toks prevs nexts mt hp1)
+               (let* ((nid (fxand v 262143))
+                      (p (i64-vec-ref prevs i))
+                      (k (i64-vec-ref nexts j))
+                      ((t1 !i64-vec) (i64-vec-set toks i nid))
+                      ((t2 !i64-vec) (i64-vec-set t1 j -1))
+                      ((n1 !i64-vec) (i64-vec-set nexts i k))
+                      ((n2 !i64-vec) (i64-vec-set n1 j -1))
+                      ((p1 !i64-vec) (if (fx>= k 0) (i64-vec-set prevs k i) prevs))
+                      (hp2 (if (fx>= p 0)
+                             (let ((vl (mtab-get mt (i64-vec-ref t2 p) nid)))
+                               (if (fx>= vl 0) (bheap-meld hp1 (BNode (fxshr vl 18) p nil)) hp1))
+                             hp1))
+                      (hp3 (if (fx>= k 0)
+                             (let ((vr (mtab-get mt nid (i64-vec-ref t2 k))))
+                               (if (fx>= vr 0) (bheap-meld hp2 (BNode (fxshr vr 18) i nil)) hp2))
+                             hp2)))
+                 (bpe-fast-loop t2 p1 n2 mt hp3)))))))))
+
+  ;; Runs priority-ranked BPE merges on short pieces via direct scan and long pieces in O(L log L).
+  (def- bpe-merge-piece-small ((ids (list i64)) (mt i64-vec)) -> (list i64)
     (if (or (null ids) (null (cdr ids)))
       ids
       (let ((bm (best-merge ids mt -1 -1 -1 -1)))
         (if (fx< (nth 2 bm) 0)
           ids
-          (bpe-merge-piece (apply-merge ids (nth 0 bm) (nth 1 bm) (nth 3 bm) nil) mt)))))
+          (bpe-merge-piece-small (apply-merge ids (nth 0 bm) (nth 1 bm) (nth 3 bm) nil) mt)))))
+
+  ;; Runs priority-ranked BPE merges on one pre-tokenized piece's byte IDs.
+  (def- bpe-merge-piece ((ids (list i64)) (mt i64-vec)) -> (list i64)
+    (let ((n (length ids)))
+      (cond
+        ((fx<= n 1) ids)
+        ((fx<= n 32) (bpe-merge-piece-small ids mt))
+        (t (bpe-fast-init ids 0 n mt (i64-vec-make n -1) (i64-vec-make n -1) (i64-vec-make n -1) (BEmpty))))))
 
   ;; Pushes elements of xs onto acc in reverse order.
   (def- rev-onto ((xs (list i64)) (acc (list i64))) -> (list i64)

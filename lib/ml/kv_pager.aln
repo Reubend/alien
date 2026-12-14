@@ -892,36 +892,67 @@
              (acc1 (if (funcall ns-pred (radixentry-ns ent)) (put acc eid t) acc)))
         (collect-matching-radix-loop (cdr eids) rby ns-pred acc1))))
 
-  ;; Expand removal set to include any descendant whose parent is already marked for removal.
-  (def- close-descendants-pass ((eids (list i64)) (rby (map i64 RadixEntry))
-                                (rem-set (map i64 bool)) (changed bool)) -> (pair (map i64 bool) bool)
+  ;; Builds a parent -> children adjacency map over all Radix entries in a single O(N) pass.
+  (def- build-children-map ((eids (list i64)) (rby (map i64 RadixEntry))
+                            (cmap (map i64 (list i64)))) -> (map i64 (list i64))
     (if (null eids)
-      (cons rem-set changed)
+      cmap
       (let* ((eid (car eids))
-             (ent (get rby eid))
-             (pid (radixentry-parent-id ent)))
-        (if (and (not (has rem-set eid)) (not (fx= pid -1)) (has rem-set pid))
-          (close-descendants-pass (cdr eids) rby (put rem-set eid t) t)
-          (close-descendants-pass (cdr eids) rby rem-set changed)))))
+             (pid (radixentry-parent-id (get rby eid))))
+        (if (fx= pid -1)
+          (build-children-map (cdr eids) rby cmap)
+          (build-children-map (cdr eids) rby (put cmap pid (cons eid (get-or cmap pid nil))))))))
 
-  ;; Fixpoint transitive closure of descendants under a Radix removal set.
+  ;; Pushes unmarked children onto the BFS worklist and marks them in rem-set.
+  (def- push-unmarked-children ((kids (list i64)) (work (list i64)) (rem-set (map i64 bool)))
+      -> (pair (list i64) (map i64 bool))
+    (if (null kids)
+      (cons work rem-set)
+      (let ((cid (car kids)))
+        (if (has rem-set cid)
+          (push-unmarked-children (cdr kids) work rem-set)
+          (push-unmarked-children (cdr kids) (cons cid work) (put rem-set cid t))))))
+
+  ;; Worklist BFS computing the transitive closure of descendants under rem-set in O(N) time.
+  (def- close-descendants-bfs ((work (list i64)) (cmap (map i64 (list i64)))
+                               (rem-set (map i64 bool))) -> (map i64 bool)
+    (if (null work)
+      rem-set
+      (let* ((eid (car work))
+             (kids (get-or cmap eid nil)))
+        (if (null kids)
+          (close-descendants-bfs (cdr work) cmap rem-set)
+          (let ((pr (push-unmarked-children kids (cdr work) rem-set)))
+            (close-descendants-bfs (car pr) cmap (cdr pr)))))))
+
+  ;; O(N) transitive closure of descendants under a Radix removal set.
   (def- close-descendants-fixpoint ((rby (map i64 RadixEntry)) (rem-set (map i64 bool))) -> (map i64 bool)
-    (let ((res (close-descendants-pass (map-keys rby) rby rem-set nil)))
-      (if (cdr res)
-        (close-descendants-fixpoint rby (car res))
-        (car res))))
+    (if (fx= (len rem-set) 0)
+      rem-set
+      (let ((cmap (build-children-map (map-keys rby) rby (map))))
+        (close-descendants-bfs (map-keys rem-set) cmap rem-set))))
 
-  ;; Remove one pass of leaf nodes (child_count == 0) in rem-set from Radix state.
-  (def- invalidate-bottom-up-pass ((eids (list i64)) (st KvPagerState)
-                                   (rem-set (map i64 bool)) (removed-any bool))
-      -> (tuple KvPagerState (map i64 bool) bool)
+  ;; Collects initial leaves (child_count == 0) in rem-set for bottom-up topological peeling.
+  (def- seed-rem-leaves ((eids (list i64)) (rby (map i64 RadixEntry)) (acc (list i64))) -> (list i64)
     (if (null eids)
-      (vec st rem-set removed-any)
+      acc
       (let* ((eid (car eids))
+             (ent (get-or rby eid nil)))
+        (if (and (not (null ent)) (fx= (radixentry-child-count ent) 0))
+          (seed-rem-leaves (cdr eids) rby (cons eid acc))
+          (seed-rem-leaves (cdr eids) rby acc)))))
+
+  ;; Removes leaves in rem-set bottom-up via an O(N) worklist, enqueueing parents as their child_count reaches 0.
+  (def- invalidate-bottom-up-worklist ((work (list i64)) (st KvPagerState)
+                                       (rem-set (map i64 bool))) -> KvPagerState
+    (if (null work)
+      st
+      (let* ((eid (car work))
+             (rest (cdr work))
              (rby (kvpagerstate-radix-by-id st))
              (ent (get-or rby eid nil)))
-        (if (or (null ent) (not (fx= (radixentry-child-count ent) 0)))
-          (invalidate-bottom-up-pass (cdr eids) st rem-set removed-any)
+        (if (or (null ent) (not (has rem-set eid)) (not (fx= (radixentry-child-count ent) 0)))
+          (invalidate-bottom-up-worklist rest st rem-set)
           (let* ((pid (radixentry-parent-id ent))
                  (phys (radixentry-phys-block ent))
                  (hkey (radix-key-for (kvpagerstate-hash-override-key st)
@@ -930,20 +961,19 @@
                                       (radixentry-exact-tokens ent)))
                  (rnodes1 (radix-bucket-del (kvpagerstate-radix-nodes st) hkey eid))
                  (rby1 (del rby eid))
-                 (rby2 (if (fx= pid -1)
+                 (pent (if (fx= pid -1) nil (get-or rby1 pid nil)))
+                 (new-pcc (if (null pent) -1 (fx- (radixentry-child-count pent) 1)))
+                 (rby2 (if (null pent)
                          rby1
-                         (let ((pent (get-or rby1 pid nil)))
-                           (if (null pent)
-                             rby1
-                             (put rby1 pid
-                                  (make-radixentry
-                                    (radixentry-entry-id pent)
-                                    (radixentry-parent-id pent)
-                                    (fx- (radixentry-child-count pent) 1)
-                                    (radixentry-ns pent)
-                                    (radixentry-exact-tokens pent)
-                                    (radixentry-phys-block pent)
-                                    (radixentry-last-tick pent)))))))
+                         (put rby1 pid
+                              (make-radixentry
+                                (radixentry-entry-id pent)
+                                (radixentry-parent-id pent)
+                                new-pcc
+                                (radixentry-ns pent)
+                                (radixentry-exact-tokens pent)
+                                (radixentry-phys-block pent)
+                                (radixentry-last-tick pent)))))
                  (rref1 (del (kvpagerstate-radix-ref st) phys))
                  (refs (kvpagerstate-seq-refs st))
                  (fl1 (if (fx= (get-or refs phys 0) 0)
@@ -961,20 +991,17 @@
                         (kvpagerstate-tick st)
                         (kvpagerstate-seq-rev-tokens st)
                         (kvpagerstate-pending-writes st)
-                        (kvpagerstate-hash-override-key st))))
-            (invalidate-bottom-up-pass (cdr eids) st1 (del rem-set eid) t))))))
+                        (kvpagerstate-hash-override-key st)))
+                 (rem1 (del rem-set eid))
+                 (work1 (if (and (fx= new-pcc 0) (has rem1 pid)) (cons pid rest) rest)))
+            (invalidate-bottom-up-worklist work1 st1 rem1))))))
 
-  ;; Repeatedly strip leaves in rem-set bottom-up until all invalidated Radix nodes are removed.
+  ;; Strips all invalidated Radix nodes bottom-up in O(N) time.
   (def- invalidate-bottom-up-loop ((st KvPagerState) (rem-set (map i64 bool))) -> KvPagerState
     (if (fx= (len rem-set) 0)
       st
-      (let* ((res (invalidate-bottom-up-pass (map-keys rem-set) st rem-set nil))
-             (st1 (at res 0))
-             (rem1 (at res 1))
-             (prog (at res 2)))
-        (if prog
-          (invalidate-bottom-up-loop st1 rem1)
-          st1))))
+      (let ((leaves (seed-rem-leaves (map-keys rem-set) (kvpagerstate-radix-by-id st) nil)))
+        (invalidate-bottom-up-worklist leaves st rem-set))))
 
   ;; Check whether any entry ID in eids belongs to removed-set.
   (def- any-eid-in-set-p ((eids (list i64)) (removed (map i64 bool))) -> bool

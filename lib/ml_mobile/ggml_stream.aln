@@ -215,11 +215,13 @@
   (def- range-list ((lo i64) (hi i64) (acc (list i64))) -> (list i64)
     (if (fx>= lo hi) (reverse acc) (range-list (fx+ lo 1) hi (cons lo acc))))
 
-  ;; Collect control ids in (eot, first-ts) excluded from excluded-ids for AMPK_META_K_WHISPER_SUPPRESS.
-  (def- collect-suppress ((id i64) (hi i64) (excl (list i64)) (acc (list i64))) -> (list i64)
-    (if (fx>= id hi)
-      (reverse acc)
-      (collect-suppress (fx+ id 1) hi excl (if (ad/member-p id excl) acc (cons id acc)))))
+  ;; Collect control ids in (eot, first-ts) excluded from excl, stopping early past the 128-id cap.
+  (def- collect-suppress ((id i64) (hi i64) (excl (list i64)) (cnt i64) (acc (list i64))) -> (list i64)
+    (cond
+      ((fx>= id hi) (reverse acc))
+      ((fx> cnt 128) (reverse acc))
+      ((ad/member-p id excl) (collect-suppress (fx+ id 1) hi excl cnt acc))
+      (t (collect-suppress (fx+ id 1) hi excl (fx+ cnt 1) (cons id acc)))))
 
   ;; True when every element of xs is pairwise distinct.
   (def- all-distinct-p ((xs (list i64)) (seen (list i64))) -> bool
@@ -252,7 +254,11 @@
            (tr (if multi tr-s 0))
            (tl (if multi tl-s 0))
            (min-task (if (fx< tr tl) tr tl))
-           (langs (if (and multi (fx>= sot 0) (fx> min-task (fx+ sot 1)))
+           (lang-cnt (if (and multi (fx>= sot 0) (fx> min-task (fx+ sot 1)))
+                       (fx- min-task (fx+ sot 1))
+                       0))
+           (langs-over (fx> lang-cnt 128))
+           (langs (if (and (fx> lang-cnt 0) (not langs-over))
                     (range-list (fx+ sot 1) min-task nil)
                     nil))
            (has-solm (and (fx>= solm-s eot) (fx< solm-s fts)))
@@ -260,8 +266,10 @@
            (named (append (list eot sot prev nots)
                           (append (if has-solm (list solm) nil)
                                   (if multi (append (list tr tl) langs) nil))))
-           (supp (if (and (fx>= eot 0) (fx> fts eot))
-                   (collect-suppress (fx+ eot 1) fts named nil)
+           (ctrl-span (if (and (fx>= eot 0) (fx> fts eot)) (fx- fts (fx+ eot 1)) 0))
+           (supp-over (fx> ctrl-span (fx+ (len named) 128)))
+           (supp (if (and (fx> ctrl-span 0) (not langs-over) (not supp-over))
+                   (collect-suppress (fx+ eot 1) fts named 0 nil)
                    nil))
            (all-ids (cons blank (append named supp))))
       (cond
@@ -290,10 +298,10 @@
          (cons nil (cons "Whisper vocab missing single-space blank text token below eot" nil)))
         ((or (fx< sot eot) (fx>= sot fts) (fx< prev eot) (fx>= prev fts) (fx< nots eot) (fx>= nots fts))
          (cons nil (cons "Whisper required control ids (sot/prev/nots) outside [eot, first_ts)" nil)))
+        ((or langs-over supp-over (fx> (len langs) 128) (fx> (len supp) 128))
+         (cons nil (cons "Whisper language or suppress array exceeds 128-id cap" nil)))
         ((and multi (or (fx< tr eot) (fx>= tr fts) (fx< tl eot) (fx>= tl fts) (null langs)))
          (cons nil (cons "multilingual Whisper missing valid transcribe/translate/language tokens" nil)))
-        ((or (fx> (len langs) 128) (fx> (len supp) 128))
-         (cons nil (cons "Whisper language or suppress array exceeds 128-id cap" nil)))
         ((not (all-in-range-p named eot fts))
          (cons nil (cons "Whisper named control id outside [eot, first_ts)" nil)))
         ((not (all-distinct-p all-ids nil))
