@@ -2460,7 +2460,25 @@
          (chk cas-ok "I8o: os_init stop-wave BACKOFF->STOPPED cascades to unblock prerequisite in same wave" t)
          (chk (fx= (len cl-big) 800) "I8o: os_boot_policy bpk-premount-closure 800-node/16000-edge DAG runs in O(V+E)" t))))
 
-;; Run all 26 bpk-5/M1 conformance & adversarial test groups.
+;; I8p: Boot policy update_grant_id range & AOSD1 resident budget overflow/forged-cert guards.
+(def- test-i8p-policy-and-budget-guards () -> bool !io
+  (let* ((sv (bc/make-servicespec 3 "files" 1 "sys.files" 1 1 0 0 3 60000 100 1000 5000 0 63 0 0 nil))
+         (pol-neg (bc/make-initpolicy (list sv) 500 0 1048576 -1 nil nil nil nil))
+         (pol-big (bc/make-initpolicy (list sv) 500 0 1048576 4294967296 nil nil nil nil))
+         (env (bp/make-policyenv (list "sys.files") t 120000 0))
+         (g1 (bp/make-aosngrant 2 99 0 1 8 1 1 0 0 0 0 0 0 443 443 1 0 1024 1024 0 0 0 "/" "evil.com"))
+         (net (bp/make-aosncert 3 1 0 "" nil (list g1)))
+         (plat (bp/make-uiplatspec 0 300 0 2147483648)))
+    (and (chk (and (res/err-p (bp/bpk-policy-validate-companions pol-neg env 4 nil net nil nil))
+                   (res/err-p (bp/bpk-policy-validate-companions pol-big env 4 nil net nil nil)))
+              "I8p: os_boot_policy refuses negative and >u32 update_grant_id bypassing AOSN1 dom=2 checks" t)
+         (chk (and (not (bp/bpk-aosd1-budget-ok-p (bp/make-aosdcert 1920 1080 nil -1000000000) plat))
+                   (not (bp/bpk-aosd1-budget-ok-p (bp/make-aosdcert 1920 1080 nil 1152921504606846970) plat))
+                   (not (bp/bpk-aosd1-budget-ok-p (bp/make-aosdcert 1000000000 1000000000 nil 0) plat))
+                   (fx< (bp/bpk-aosd1-tcb-reserve -10 1080 plat) 0))
+              "I8p: os_boot_policy_wire refuses negative, 61-bit wrapping, and huge-dimension AOSD1 budget certs" t))))
+
+;; Run all 27 bpk-5/M1 conformance & adversarial test groups.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let* ((ok t)
          (ok (and (test-i1a-supervisor) ok))
@@ -2488,7 +2506,8 @@
          (ok (and (test-i8l-hardening) ok))
          (ok (and (test-i8m-guard-pins) ok))
          (ok (and (test-i8n-kahn-opt) ok))
-         (ok (and (test-i8o-scale-closure-and-stop) ok)))
+         (ok (and (test-i8o-scale-closure-and-stop) ok))
+         (ok (and (test-i8p-policy-and-budget-guards) ok)))
     (if ok
-        (progn (print "[PASS] run_os_init_test: all 26 bpk-5/M1 groups (os_boot_policy companions, os_init, os_init_pkg X19-M13/X19-M7/ELF64/resources/commit, alien-pkg CLI)") 0)
+        (progn (print "[PASS] run_os_init_test: all 27 bpk-5/M1 groups (os_boot_policy companions, os_init, os_init_pkg X19-M13/X19-M7/ELF64/resources/commit, alien-pkg CLI)") 0)
       (progn (print-err "[FAIL] run_os_init_test: one or more checks failed") 1))))

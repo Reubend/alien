@@ -761,6 +761,17 @@
            (enter-retire ws db 2)))
         (_ (ht/drv-finish st (core/hal-err 3 "ERR_STATE" (DMA-DIAG-QUARANTINED)))))))
 
+  ;; O(1) entry guard validating DMA state words against forged DrvState div-by-zero / shift-UB / bad window.
+  (def- dma-ws-ok-p ((op i64) (ws (vec i64))) -> bool
+    (let ((w (at ws 1)) (ch (at ws 2)) (cl (at ws 3)) (sz (at ws 6)) (dir (at ws 7))
+          (pu (at ws 8)) (mp (at ws 9)) (wd (at ws 11)) (req (at ws 12)) (db (at ws 13)) (cb (at ws 14)))
+      (and (fx>= w 0) (fx<= w 5) (fx>= ch 0) (fx< ch (PL080-MAX-CH)) (cache-line-ok-p cl)
+           (fx>= pu 1) (fx<= pu 1000000) (fx>= mp 1) (fx<= mp (DMA-POLL-MAX))
+           (or (not (fx= op 1))
+               (and (fx>= sz 1) (fx<= sz (DMA-MAX-XFER)) (fx>= dir 1) (fx<= dir 3)
+                    (or (fx= wd 1) (fx= wd 2) (fx= wd 4)) (fx>= req 0) (fx<= req 15)
+                    (fx>= db 0) (fx<= db sz) (fx>= cb 0) (fx<= cb (fx- sz db)))))))
+
   ;; Total ARM PL080 DMA control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def dma-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ws (ht/drvstate-words st)))
@@ -777,6 +788,7 @@
                                                   ((fx= cid 4) "ERR_KIND")
                                                   (t "ERR_ARG"))
                                             0))))
+            ((not (dma-ws-ok-p op ws)) (ht/drv-finish st (core/hal-err 3 "ERR_STATE" (DMA-DIAG-QUARANTINED))))
             ((fx= op 3) (step-init st ws ev))
             ((or (fx= op 1) (fx= op 2)) (step-xfer-or-abort st ws ev))
             (t (ht/drv-finish st (core/hal-err 3 "ERR_STATE" op)))))))))

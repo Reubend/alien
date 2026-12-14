@@ -95,11 +95,12 @@
                   (rows (prod-dims (cdr dims) 1)))
              (if (or (fx<= row-b 0) (fx<= rows 0)) -1 (ad/mul48 row-b rows)))))))
 
-  ;; Exact BF16 -> F32 widening; returns (t . f32-bytes) or (nil . error) when input length is odd.
+  ;; Exact BF16 -> F32 widening; returns (t . f32-bytes) or (nil . error) when input length is odd or > 32 MiB.
   (def bf16-to-f32-bytes ((bf16 str)) -> (pair bool str)
-    (if (not (fx= (fxand (len bf16) 1) 0))
-      (cons nil "bf16 byte length must be even")
-      (cons t (bf16-loop bf16 0 (len bf16) nil))))
+    (cond
+      ((not (fx= (fxand (len bf16) 1) 0)) (cons nil "bf16 byte length must be even"))
+      ((fx> (len bf16) 33554432) (cons nil "bf16 input exceeds 32 MiB output cap"))
+      (t (cons t (bf16-loop bf16 0 (len bf16) nil)))))
 
   ;; Loop for bf16-to-f32-bytes.
   (def- bf16-loop ((s str) (i i64) (n i64) (acc (list str))) -> str
@@ -107,11 +108,12 @@
       (bytes-concat (reverse acc))
       (bf16-loop s (fx+ i 2) n (cons (cat (ad/zeros 2) (sub s i (fx+ i 2))) acc))))
 
-  ;; Exact F16 -> F32 widening; returns (t . f32-bytes) or (nil . error) when input length is odd.
+  ;; Exact F16 -> F32 widening; returns (t . f32-bytes) or (nil . error) when input length is odd or > 32 MiB.
   (def f16-to-f32-bytes ((f16 str)) -> (pair bool str)
-    (if (not (fx= (fxand (len f16) 1) 0))
-      (cons nil "f16 byte length must be even")
-      (cons t (f16-loop f16 0 (len f16) nil))))
+    (cond
+      ((not (fx= (fxand (len f16) 1) 0)) (cons nil "f16 byte length must be even"))
+      ((fx> (len f16) 33554432) (cons nil "f16 input exceeds 32 MiB output cap"))
+      (t (cons t (f16-loop f16 0 (len f16) nil)))))
 
   ;; Loop for f16-to-f32-bytes.
   (def- f16-loop ((s str) (i i64) (n i64) (acc (list str))) -> str

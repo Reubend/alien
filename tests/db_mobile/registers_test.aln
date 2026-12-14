@@ -465,7 +465,15 @@
                    (fx= (err-code (rg/row-gran-validate tbl rbot)) 5)
                    (fx= (err-code (rg/row-gran-validate tbl (rg/make-rowgranrow 5 (rg/make-regver 100 0)
                                                               (rg/RowRegDeleted)))) 5)
-                   (fx= (err-code (rg/row-gran-validate tbl r-negz)) 5)))
+                   (fx= (err-code (rg/row-gran-validate tbl r-negz)) 5)
+                   ;; Forged MobileTable with short col-limits or out-of-range pk-idx must fail closed (no OOB)!
+                   (let* ((mt-bad (val/make-mobiletable (val/mobiletable-schema tbl) (val/mobiletable-col-ids tbl)
+                                                        (vec) (val/SyncCell) nil 0))
+                          (cr-bad (rg/make-cellrow 1 (rg/make-livereg (rg/make-regver 100 1) (rg/LiveAlive)) (map))))
+                     (and (fx= (err-code (rg/cell-row-validate-pk mt-bad 0 cr-bad)) 5)
+                          (fx= (err-code (rg/row-gran-validate-pk mt-bad 0 ra)) 5)
+                          (null (rg/row-gran-read-pk tbl -1 ra))
+                          (null (rg/row-gran-read-pk tbl 99 ra))))))
          (chk "61-bit mix-pk golden (pk=42), exact bijection, and 16-level mixedkey-digit reconstruction"
               (and (fx= (rg/mixedkey-hi31 mk42) 766491888)
                    (fx= (rg/mixedkey-lo30 mk42) 63841826)

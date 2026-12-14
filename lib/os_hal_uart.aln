@@ -452,6 +452,14 @@
         ((ht/EvFault c) (ht/drv-finish st (core/hal-err (if (fx= ph 22) 3 1) "ERR_DEV_FAULT" c)))
         (_ (ht/drv-finish st (core/hal-err (if (fx= ph 22) 3 1) "ERR_STATE" ph))))))
 
+  ;; O(1) entry guard validating UART DrvState words and TX index bounds against forged states.
+  (def- uart-ws-ok-p ((st ht/DrvState) (ws (vec i64)) (op i64)) -> bool
+    (let ((ph (ht/drvstate-phase st)) (k (at ws 1)) (w (at ws 2)) (rw (at ws 3))
+          (idx (at ws 4)) (blen (len (ht/drvstate-bytes st))))
+      (and (or (fx= k (UART-KIND-PL011)) (fx= k (UART-KIND-16550))) (fx>= w 0) (fx<= w 5)
+           (if (fx= k (UART-KIND-PL011)) (fx= rw 4) (or (fx= rw 1) (fx= rw 4)))
+           (or (not (fx= op 2)) (and (fx>= idx 0) (or (not (fx= ph 10)) (fx< idx blen)))))))
+
   ;; Total UART control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def uart-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ws (ht/drvstate-words st)))
@@ -461,6 +469,7 @@
           (cond
             ((fx= op 0)
              (ht/drv-finish st (core/hal-err 1 (if (fx= (at ws 4) 3) "ERR_STATE" "ERR_ARG") (at ws 4))))
+            ((not (uart-ws-ok-p st ws op)) (ht/drv-finish st (core/hal-err 3 "ERR_STATE" op)))
             ((fx= op 1) (step-init st ws ev))
             ((fx= op 2) (step-tx st ws ev))
             ((fx= op 3) (step-rx st ws ev))

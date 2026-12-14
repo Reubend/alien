@@ -704,6 +704,7 @@
   ;; Deterministic left-to-right scalar distance kernel matching `vc/vec-scalar-dist` bit-for-bit.
   (def vseg-scalar-dist ((metric-code i64) (dim i64) (a f32-vec) (b f32-vec)) -> f64
     (cond
+      ((or (fx< dim 0) (fx> dim (f32-vec-len a)) (fx> dim (f32-vec-len b))) 0.0)
       ((fx= metric-code (VSEG-METRIC-L2)) (l2-dist-loop a b 0 dim 0.0))
       ((fx= metric-code (VSEG-METRIC-IP)) (canon-zero (f64- 0.0 (dot-dist-loop a b 0 dim 0.0))))
       (t (canon-zero (f64- 1.0 (dot-dist-loop a b 0 dim 0.0))))))

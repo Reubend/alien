@@ -357,7 +357,7 @@
     (let ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)))
       (cond
         ((fx= ph 99) (ht/drv-finish st (hc/hal-err 1 "ERR_ARG" 0)))
-        ((fx< (len w) 17) (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))
+        ((or (fx< (len w) 17) (not (in-range (at w 0) 0 5))) (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))
         ((fx= ph 0)
          (match ev
            ((ht/EvStart)
@@ -374,7 +374,7 @@
   ;; Shared step helper for planned shutdown (is-shn=t, tag 20) and class reset (is-shn=nil, tag 21).
   (def- cc-csts-step ((st ht/DrvState) (ev ht/DevEvent) (cc-val i64) (rd-tg i64) (is-shn bool)) -> ht/DrvStep
     (let ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)))
-      (if (fx< (len w) 2) (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))
+      (if (or (fx< (len w) 2) (not (in-range (at w 0) 0 5))) (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))
         (let ((win (at w 0)) (tmo (at w 1)))
           (cond
             ((fx= ph 99) (ht/drv-finish st (hc/hal-err 1 "ERR_ARG" 0)))
@@ -452,10 +452,10 @@
                    (fx= (nvmeidentify-vwc id) 1) (NVME-EVIDENCE-NONE) part-off part-lbas (nvmeidentify-nsze id)))
   ;; True iff command [ns-lba, ns-lba + count) fits inside one boundary (or ends <= NABO when below NABO).
   (def- cmd-boundary-ok-p ((has-b bool) (b-size i64) (nabo i64) (ns-lba i64) (count i64)) -> bool
-    (if (not has-b) t
-      (let ((end-lba (fx+ ns-lba count)))
-        (if (fx< ns-lba nabo) (fx<= end-lba nabo)
-          (fx= (fx/ (fx- ns-lba nabo) b-size) (fx/ (fx- (fx- end-lba 1) nabo) b-size))))))
+    (cond ((not has-b) t) ((fx<= b-size 0) nil)
+          (t (let ((end-lba (fx+ ns-lba count)))
+               (if (fx< ns-lba nabo) (fx<= end-lba nabo)
+                 (fx= (fx/ (fx- ns-lba nabo) b-size) (fx/ (fx- (fx- end-lba 1) nabo) b-size)))))))
   ;; True iff every erase block in [part-off, part-off + part-lbas) lies inside one boundary (O(1) closed form).
   (def- all-blks-in-boundary-p ((has-b bool) (b-size i64) (nabo i64) (part-off i64) (part-lbas i64) (eb-lbas i64)) -> bool
     (if (not has-b) t
@@ -523,12 +523,10 @@
     (let* ((c1 (if (fx< rem (nvmequal-atomic-unit-lbas q)) rem (nvmequal-atomic-unit-lbas q)))
            (c2 (if (fx< c1 (nvmequal-max-xfer-lbas q)) c1 (nvmequal-max-xfer-lbas q))))
       (if (not (nvmequal-has-boundary q)) c2
-        (let* ((nabo (nvmequal-nabo q))
-               (b-sz (nvmequal-boundary-lbas q))
-               (b-rem (if (fx< ns-lba nabo)
-                        (fx- nabo ns-lba)
-                        (fx- b-sz (fxmod (fx- ns-lba nabo) b-sz)))))
-          (if (fx< b-rem c2) b-rem c2)))))
+        (let ((nabo (nvmequal-nabo q)) (b-sz (nvmequal-boundary-lbas q)))
+          (if (fx<= b-sz 0) 0
+            (let ((b-rem (if (fx< ns-lba nabo) (fx- nabo ns-lba) (fx- b-sz (fxmod (fx- ns-lba nabo) b-sz)))))
+              (if (fx< b-rem c2) b-rem c2)))))))
   ;; Split one erase block blk-idx into a list of (vec ns-lba count) commands for one TWO-PHASE pass (or 1
   ;; command for ATOMIC-UNIT-WRITE). Every segment satisfies nvme-cmd-atomic-ok-p.
   (def nvme-plan-erase-pass ((q NvmeQual) (blk-idx i64)) -> (res/Result (list (vec i64)) str)
@@ -543,14 +541,14 @@
                  (res/Ok (list (vec start-lba eb-lbas)))
                  (res/Err "ERR_KIND"))
                (plan-pass-loop q start-lba eb-lbas nil)))))))
-  ;; Loop partitioning [cur, cur + rem) into qualified segments.
+  ;; Loop partitioning [cur, cur + rem) into <= 59 qualified segments (fits 60-bit seg-full-mask).
   (def- plan-pass-loop ((q NvmeQual) (cur i64) (rem i64) (acc-segs (list (vec i64))))
       -> (res/Result (list (vec i64)) str)
-    (if (fx<= rem 0) (res/Ok (reverse acc-segs))
-      (let ((seg (max-seg-len q cur rem)))
-        (if (or (fx<= seg 0) (not (nvme-cmd-atomic-ok-p q cur seg)))
-          (res/Err "ERR_KIND")
-          (plan-pass-loop q (fx+ cur seg) (fx- rem seg) (cons (vec cur seg) acc-segs))))))
+    (cond ((fx<= rem 0) (res/Ok (reverse acc-segs)))
+          ((fx>= (length acc-segs) 59) (res/Err "ERR_LIMIT"))
+          (t (let ((seg (max-seg-len q cur rem)))
+               (if (or (fx<= seg 0) (not (nvme-cmd-atomic-ok-p q cur seg))) (res/Err "ERR_KIND")
+                 (plan-pass-loop q (fx+ cur seg) (fx- rem seg) (cons (vec cur seg) acc-segs)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. PRP Builder, Root 7 SQE Builders & CQE Decoder (Section 7.4, Appendix C.5)
@@ -1268,8 +1266,8 @@
   (def- find-pending ((ws (list NvmePendingWrite)) (seq i64)) -> (res/Option NvmePendingWrite)
     (cond ((null ws) (res/None)) ((fx= (nvmependingwrite-seq (car ws)) seq) (res/Some (car ws)))
           (t (find-pending (cdr ws) seq))))
-  ;; Bitmask with bits 0..(n-1) set.
-  (def- seg-full-mask ((n i64)) -> i64 (fx- (fxshl 1 n) 1))
+  ;; Bitmask with bits 0..(n-1) set for 1 <= n <= 59 (-1 on invalid count, avoiding 61-bit shift wrap).
+  (def- seg-full-mask ((n i64)) -> i64 (if (in-range n 1 59) (fx- (fxshl 1 n) 1) -1))
   ;; Update erase transaction map after write pw completes with status wst, advancing phase on FUA/VWC=0
   ;; completion or reaping an aborted erase once its block drains.
   (def- advance-erase-on-write ((er (map i64 NvmeEraseTx)) (ws (list NvmePendingWrite)) (pw NvmePendingWrite)

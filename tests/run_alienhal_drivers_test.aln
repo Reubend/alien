@@ -3710,7 +3710,14 @@
          (id-neg (nvme/make-nvmeidentify (nvme/NVME-VER-1-4) 4 7 0 1024 4096 0 2 7 7 -1 -1 -1 0))
          (q-neg (nvme/nvme-qualify-partition id-neg 0 64 (nvme/NVME-EVIDENCE-TWO-PHASE)))
          (id-wrap (nvme/make-nvmeidentify (nvme/NVME-VER-1-4) 4 1152921504606846975 0 1024 4096 0 0 0 0 0 0 0 0))
-         (q-wrap (nvme/nvme-qualify-partition id-wrap 0 64 (nvme/NVME-EVIDENCE-TWO-PHASE))))
+         (q-wrap (nvme/nvme-qualify-partition id-wrap 0 64 (nvme/NVME-EVIDENCE-TWO-PHASE)))
+         (q-b0 (nvme/make-nvmequal t "" 66560 4096 32768 8 8 8 t 0 0 t 1 0 64 128))
+         (q-64 (nvme/make-nvmequal t "" 66560 4096 262144 64 1 1 nil 0 0 t 1 0 64 128))
+         (r-nwin (nvme/nvme-init-step (ht/make-drvstate 0 (vec 99 0 0 0 0 2 1 2 0 0 0 0 0 500000 0 0 0) "") (ht/EvStart)))
+         (p-s (sens/make-sensorpermit 2 1 1 1 1 1 1 5000))
+         (enc-s (match (sens/sensor-permit-encode p-s) ((res/Ok bs) bs) ((res/Err _) "")))
+         (sl-odd (sens/sensor-permit-begin-write (sens/make-permitpageslot 1 enc-s nil nil)))
+         (sl-evu (sens/make-permitpageslot 2 enc-s nil t)))
     (list
       (ck "xhci-forged-prodring-size1-no-div0-no-oob"
           (and (res/err-p rc) (equal (res/err-err rc) "ERR_ARG")
@@ -3723,7 +3730,16 @@
       (ck "nvme-forged-identify-neg-and-61bit-wrap-refused"
           (and (not (nvme/nvmequal-writable q-neg))
                (res/err-p (nvme/nvme-plan-erase-pass q-neg 0))
-               (not (nvme/nvmequal-writable q-wrap)))))))
+               (not (nvme/nvmequal-writable q-wrap))))
+      (ck "nvme-forged-qual-bsize0-and-64segs-and-bad-win-guarded"
+          (and (not (nvme/nvme-cmd-atomic-ok-p q-b0 0 1))
+               (res/err-p (nvme/nvme-plan-erase-pass q-b0 0))
+               (res/err-p (nvme/nvme-plan-erase-pass q-64 0))
+               (ht/drvstep-done r-nwin) (equal (ht/dev-outcome-token (ht/drvstep-out r-nwin)) "ERR_STATE")))
+      (ck "sensor-seqlock-forged-parity-and-in-update-torn-read-refused"
+          (and (fx= (sens/permitpageslot-seq sl-odd) 1) (not (sens/permitpageslot-in-update sl-odd))
+               (res/err-p (sens/sensor-permit-read-once sl-evu sl-evu))
+               (res/err-p (sens/sensor-permit-finish-write sl-evu p-s)))))))
 
 ;; Self-contained USB/HID/inputd/Sensor test entrypoint (unions cleanly with ahal-6-nvme).
 (def run-usb-sensor-tests () -> (vec i64) !io

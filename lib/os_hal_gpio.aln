@@ -319,6 +319,13 @@
         ((ht/EvFault c) (ht/drv-finish st (core/hal-err (if (fx= ph 20) 3 1) "ERR_DEV_FAULT" c)))
         (_ (ht/drv-finish st (core/hal-err (if (fx= ph 20) 3 1) "ERR_STATE" ph))))))
 
+  ;; O(1) entry guard validating GPIO DrvState words against forged pin shift-UB or invalid window.
+  (def- gpio-ws-ok-p ((ws (vec i64))) -> bool
+    (let* ((k (at ws 1)) (w (at ws 2)) (pin (at ws 3)) (v (at ws 4))
+           (maxp (if (fx= k (GPIO-KIND-PL061)) (PL061-MAX-PINS) (BCM2835-MAX-PINS))))
+      (and (or (fx= k (GPIO-KIND-PL061)) (fx= k (GPIO-KIND-BCM2835)))
+           (fx>= w 0) (fx<= w 5) (fx>= pin 0) (fx< pin maxp) (or (fx= v 0) (fx= v 1)))))
+
   ;; Total GPIO control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def gpio-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ws (ht/drvstate-words st)))
@@ -334,6 +341,7 @@
                                                   ((fx= cid 3) "ERR_STATE")
                                                   (t "ERR_ARG"))
                                             0))))
+            ((not (gpio-ws-ok-p ws)) (ht/drv-finish st (core/hal-err 3 "ERR_STATE" op)))
             ((fx= op 1) (step-config st ws ev))
             ((fx= op 2) (step-read st ws ev))
             ((fx= op 3) (step-write st ws ev))

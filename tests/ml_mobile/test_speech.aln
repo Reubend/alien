@@ -511,11 +511,17 @@
          (t0 (sys-time-ns))
          (r5 (gm/ggml-parse-whisper w-wide))
          (dt-wide (fx/ (fx- (sys-time-ns) t0) 1000000))
+         ;; Hostile n_vocab=262144 with n_tokens=50257 (< n_vocab) must fail closed in O(1) before vocab fill!
+         (w-std-dos (bytes-concat (list (ad/le32 (gm/ggml-magic)) (ad/le32 262144) (ad/le32 4) (ad/le32 64)
+                                        (ad/le32 2) (ad/le32 1) (ad/le32 32) (ad/le32 64) (ad/le32 2)
+                                        (ad/le32 1) (ad/le32 8) (ad/le32 1) (ad/le32 8) (ad/le32 201) mel (ad/le32 50257))))
+         (r6 (gm/ggml-parse-whisper w-std-dos))
          (ok (and (not (car r1)) (s/contains (car (cdr r1)) "Q5_0") (s/contains (car (cdr r1)) "encoder.blocks.0.attn.query.weight")
                   (not (car r2)) (s/contains (car (cdr r2)) "Q5_1") (s/contains (car (cdr r2)) "decoder.blocks.0.mlp.0.weight")
                   (not (car r3)) (s/contains (car (cdr r3)) "Q5_0") (s/contains (car (cdr r3)) "_model.decoder.rnn.weight_ih")
                   (not (car r4)) (s/contains (car (cdr r4)) "Q5_1") (s/contains (car (cdr r4)) "_model.encoder.0.reparam_conv.weight")
-                  (not (car r5)) (s/contains (car (cdr r5)) "128-id cap") (fx< dt-wide 1000))))
+                  (not (car r5)) (s/contains (car (cdr r5)) "128-id cap") (fx< dt-wide 1000)
+                  (not (car r6)) (s/contains (car (cdr r6)) "51865..51894"))))
     (if ok
       (progn (print "[PASS] speech ggml negatives: Q5_0, Q5_1, and wide-gap Whisper vocab cap rejected in O(N)") 0)
       (progn (print-err (cat "[FAIL] speech ggml negatives: " (cat (car (cdr r1)) (cat " | " (cat (car (cdr r2)) (cat " | " (cat (car (cdr r3)) (cat " | " (cat (car (cdr r4)) (cat " | " (car (cdr r5)))))))))))) 1))))

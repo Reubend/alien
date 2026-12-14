@@ -507,7 +507,8 @@
            (alive? (match (livereg-state lr) ((LiveAlive) t) ((LiveDeleted) nil)))
            (cmap (cellrow-cols cr)))
       (cond
-        ((or (null pk-cd) (not (check-col-val-p pk-cd (vec-ref lims pk-idx) (dbt/DbInt (cellrow-pk cr)) nil)))
+        ((or (fx< pk-idx 0) (fx>= pk-idx nc) (not (fx= (vec-len lims) nc))
+             (null pk-cd) (not (check-col-val-p pk-cd (vec-ref lims pk-idx) (dbt/DbInt (cellrow-pk cr)) nil)))
          (res/Err (RegInvalidRow)))
         ((not (regver-nonbottom-valid-p lv)) (res/Err (RegInvalidRow)))
         ((not (val-cell-regs-loop (map-keys cmap) cmap cols cids lims nc pk-idx alive? lv))
@@ -595,7 +596,7 @@
         ((RowRegDeleted) nil)
         ((RowRegAlive vs)
          (let ((nc (vec-len (val/mobiletable-col-ids tbl))) (sn (vec-len vs)))
-           (if (fx> sn (fx- nc 1))
+           (if (or (fx< pk-idx 0) (fx>= pk-idx nc) (fx> sn (fx- nc 1)))
              nil
              (dbt/make-dbrow (rowgranrow-pk rr)
                              (expand-nonkey-loop vs sn 0 0 pk-idx (rowgranrow-pk rr) nc
@@ -616,7 +617,8 @@
            (nc (vec-len (val/mobiletable-col-ids tbl)))
            (pk-cd (nth-col cols pk-idx)))
       (cond
-        ((or (null pk-cd) (not (check-col-val-p pk-cd (vec-ref lims pk-idx) (dbt/DbInt (rowgranrow-pk rr)) nil)))
+        ((or (fx< pk-idx 0) (fx>= pk-idx nc) (not (fx= (vec-len lims) nc))
+             (null pk-cd) (not (check-col-val-p pk-cd (vec-ref lims pk-idx) (dbt/DbInt (rowgranrow-pk rr)) nil)))
          (res/Err (RegInvalidRow)))
         ((not (regver-nonbottom-valid-p (rowgranrow-ver rr))) (res/Err (RegInvalidRow)))
         (t (match (rowgranrow-val rr)

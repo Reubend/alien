@@ -176,18 +176,21 @@
   ;; True iff the sensor's signed flags qualify a hardware capture-admission cut (else delivery-only).
   (def sensor-capture-cut-qualified-p ((st SensorKernelState)) -> bool
     (fx= (fxand (sensorkernelstate-flags st) (SENSOR-FLAG-CAPTURE-CUT)) (SENSOR-FLAG-CAPTURE-CUT)))
-  ;; Begin a single-writer seqlock update (sets seq odd); retires slot if seq would overflow.
+  ;; Begin a single-writer seqlock update (sets even seq odd); retires slot on overflow, refuses odd/negative seq.
   (def sensor-permit-begin-write ((sl PermitPageSlot)) -> PermitPageSlot
-    (cond ((or (permitpageslot-retired sl) (permitpageslot-in-update sl)) sl)
-          ((fx>= (permitpageslot-seq sl) (AOSCP1-SEQ-MAX)) (make-permitpageslot (permitpageslot-seq sl) "" t nil))
-          (t (make-permitpageslot (fx+ (permitpageslot-seq sl) 1) (permitpageslot-bytes sl) nil t))))
-  ;; Finish a single-writer seqlock update, encoding permit p at the new even seq.
+    (let ((sq (permitpageslot-seq sl)))
+      (cond ((or (permitpageslot-retired sl) (permitpageslot-in-update sl) (fx< sq 0) (not (fx= (fxand sq 1) 0))) sl)
+            ((fx>= sq (AOSCP1-SEQ-MAX)) (make-permitpageslot sq "" t nil))
+            (t (make-permitpageslot (fx+ sq 1) (permitpageslot-bytes sl) nil t)))))
+  ;; Finish a single-writer seqlock update, encoding permit p at the new even seq (requires in-update and odd seq >= 1).
   (def sensor-permit-finish-write ((sl PermitPageSlot) (p SensorPermit)) -> (res/Result PermitPageSlot str)
-    (if (or (permitpageslot-retired sl) (not (permitpageslot-in-update sl))) (res/Err "ERR_STATE")
-      (let ((even-seq (fx+ (permitpageslot-seq sl) 1)))
-        (match (sensor-permit-encode (sensorpermit-with-seq p even-seq))
-          ((res/Ok bs) (res/Ok (make-permitpageslot even-seq bs nil nil)))
-          ((res/Err e) (res/Err e))))))
+    (let ((sq (permitpageslot-seq sl)))
+      (if (or (permitpageslot-retired sl) (not (permitpageslot-in-update sl)) (fx< sq 1) (not (fx= (fxand sq 1) 1)))
+        (res/Err "ERR_STATE")
+        (let ((even-seq (fx+ sq 1)))
+          (match (sensor-permit-encode (sensorpermit-with-seq p even-seq))
+            ((res/Ok bs) (res/Ok (make-permitpageslot even-seq bs nil nil)))
+            ((res/Err e) (res/Err e)))))))
   ;; Atomically publish permit p into slot sl under PermitLock (odd -> write -> even).
   (def sensor-permit-publish ((sl PermitPageSlot) (p SensorPermit)) -> (res/Result PermitPageSlot str)
     (let ((sl1 (sensor-permit-begin-write sl)))
@@ -204,11 +207,12 @@
                  (sensorpermit-with-display-epoch (sensorpermit-with-sess-epoch p new-sess-ep) new-disp-ep)
                  (if changed 0 (sensorpermit-expires-ms p)))))
       (sensor-permit-publish sl p1)))
-  ;; Single-attempt seqlock read: accepts only a non-retired slot with identical even seq before and after.
+  ;; Single-attempt seqlock read: accepts only a non-retired, non-updating slot with identical even seq >= 0.
   (def sensor-permit-read-once ((s-before PermitPageSlot) (s-after PermitPageSlot)) -> (res/Result SensorPermit str)
     (let ((sq1 (permitpageslot-seq s-before)) (sq2 (permitpageslot-seq s-after)))
-      (cond ((or (permitpageslot-retired s-before) (permitpageslot-retired s-after)) (res/Err "ERR_STALE"))
-            ((or (not (fx= (fxand sq1 1) 0)) (not (fx= sq1 sq2))) (res/Err "ERR_STALE"))
+      (cond ((or (permitpageslot-retired s-before) (permitpageslot-retired s-after)
+                 (permitpageslot-in-update s-before) (permitpageslot-in-update s-after)) (res/Err "ERR_STALE"))
+            ((or (fx< sq1 0) (not (fx= (fxand sq1 1) 0)) (not (fx= sq1 sq2))) (res/Err "ERR_STALE"))
             (t (match (sensor-permit-decode (permitpageslot-bytes s-before))
                  ((res/Ok p) (if (fx= (sensorpermit-seq p) sq1) (res/Ok p) (res/Err "ERR_CORRUPT")))
                  ((res/Err e) (res/Err e)))))))
