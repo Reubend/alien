@@ -1496,7 +1496,7 @@
       (103
        ;; cpuid produces raw CPU feature bitmasks in rax/rcx/rdx/rbx -> ALWAYS raw (2)!
        (values (xav-vk-set (xav-vk-set (xav-vk-set (xav-vk-set vk 0 2) 1 2) 2 2) 3 2)
-               rslots (fxand nfx 65520)))
+               rslots (fxand nfx (fxxor 15 -1))))
       (else
        (values vk rslots nfx)))))
 

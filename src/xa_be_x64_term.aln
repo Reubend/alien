@@ -2728,11 +2728,15 @@
          (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))
         (t nil)))))
 
-;; Filter `kslot-m` across a direct call, keeping only `[rbp-8]` frame counts and nil (`7`) GC-slot constants.
-(def- xa-be-x64-up-keep-call-ks (ks acc)
+;; Filter `kslot-m` across a direct call, keeping `[rbp-8]` frame counts and only nil (`7`) GC-slot constants
+;; inside the active GC window `[rbp - 8*(c+1) .. rbp - 16]` (slots below `c` are unscanned across GC calls and
+;; must retain post-call nil-fills before a later `(142 5 -8 c')` raises `[rbp-8]`).
+(def- xa-be-x64-up-keep-call-ks (ks gc-lo acc)
   (cond ((null ks) acc)
-        ((or (fx= (car (car ks)) -8) (equal (cdr (car ks)) 7)) (xa-be-x64-up-keep-call-ks (cdr ks) (cons (car ks) acc)))
-        (t (xa-be-x64-up-keep-call-ks (cdr ks) acc))))
+        ((let ((off (car (car ks))))
+           (or (fx= off -8) (and (fx< gc-lo 0) (fx>= off gc-lo) (equal (cdr (car ks)) 7))))
+         (xa-be-x64-up-keep-call-ks (cdr ks) gc-lo (cons (car ks) acc)))
+        (t (xa-be-x64-up-keep-call-ks (cdr ks) gc-lo acc))))
 
 ;; True when flag-preserving `ins1` (`mov-rr`/`mov-ri`/`lea-rm`) is independent of `cmp`/`test` `ins` inputs.
 (def- xa-be-x64-up-cmp-indep-p (ins ins1)
@@ -2759,7 +2763,11 @@
   (cond
     ((fx= smin 0) nil)
     ((or (fx= op 0) (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 59) (fx= op 60)) nil)
-    ((fx= op 9) (if (null ks) nil (xa-be-x64-up-keep-call-ks ks nil)))
+    ((fx= op 9)
+     (if (null ks) nil
+       (let* ((c (xa-air-ra-alist-get-int -8 ks))
+              (gc-lo (if (and (numberp c) (fx>= c 0) (fx<= c 65535)) (fx* -8 (fx+ c 1)) 0)))
+         (xa-be-x64-up-keep-call-ks ks gc-lo nil))))
     ((and (fx= op 20) (pairp acc) (equal (car acc) '(1 5 4))) (list (cons -8 (nth 1 ins))))
     ((and (fx= op 3) (fx= (nth 1 ins) 5)) (if (null ks) nil (xa-be-x64-peep-al-del-slot-overlap (nth 2 ins) 8 ks nil)))
     ((and (fx= op 142) (fx= (nth 1 ins) 5))

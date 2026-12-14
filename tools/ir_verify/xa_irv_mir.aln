@@ -914,7 +914,8 @@
 ;;   7: saved-offs    (nil when empty, or 5-element i64 vec [o3 o12 o13 o14 o15], 0 = absent)
 ;;   8: aux           (60-bit packed provenance masks: bits 0..15 = hdr-mask, bits 16..31 = fx-mask, bits 32..47 = untag-mask,
 ;;                     bits 48..59 = dec-mask of rax..r11, xav-amir-dec-has-p)
-;;   9: nfx           (16-bit mask of GPRs holding known non-fixnum tagged values: nil=7, pointers, symbols)
+;;   9: nfx           (60-bit packed word: bits 0..15 MAY non-fixnum GPR mask [fxor], bits 16..31 MUST constant-7 GPR
+;;                     mask `nilm` [fxand], bits 32..59 MUST constant-7 frame-slot mask `nilsm` [-16..-232] [fxand])
 ;;  10: fp-map        (HAMT map of GPR -> entry_rsp-relative i64 offset or 'raw for rbp/rsp-derived pointer copies;
 ;;                     keys 16..31 hold the catch-record provenance of GPR key-16, see xav-fpm-tc-kind; keys 32..34
 ;;                     the catch-chain facts, xav-fpm-drop-catch-facts; key 35 the catch stack, xav-amir-cstack-step;
@@ -1005,8 +1006,8 @@
 
 ;; Check whether register `r` is a valid tagged heap-object pointer base for header untagging: tagged (1) or any (3)
 ;; kind (raw-classified non-heap words, see xav-amir-raw-load-p, never qualify) and not a stack, nursery or limit
-;; register, a fresh allocation, a proven fixnum, a loaded header word or an already-untagged header pointer (R2-03).
-(def xav-amir-tag-ptr-base-p ((r i64) (vk i64) (amask i64) (aux i64)) -> bool
+;; register, a fresh allocation, a proven fixnum, a proven constant 7 (`nilm`), a loaded header word or an already-untagged header pointer (R2-03).
+(def xav-amir-tag-ptr-base-p ((r i64) (vk i64) (amask i64) (aux i64) (nfx i64)) -> bool
   (let ((k (xav-vk-get vk r)))
     (and (not (fx= r 4))
       (not (fx= r 5))
@@ -1016,7 +1017,8 @@
       (or (fx= k 1) (fx= k 3))
       (not (xav-amir-hdr-has-p aux r))
       (not (xav-amir-untag-has-p aux r))
-      (not (xav-amir-fx-has-p aux r)))))
+      (not (xav-amir-fx-has-p aux r))
+      (not (xav-nilm-p nfx r)))))
 
 ;; Update packed header-word (`hdr`), proven-fixnum (`fx`), untagged header-pointer (`untag`), and decoded-fixnum (`dec`,
 ;; xav-amir-step-dec) register provenance masks across one MIR instruction to soundly allow fixnum math while blocking tag laundering.
@@ -1029,7 +1031,7 @@
          (u0 (fxand (fxshr aux 32) notw))
          (h1 (cond
                ((and (fx= op 2) (or (fx= (xav-i3 ins) -5) (fx= (xav-i3 ins) -2) (fx= (xav-i3 ins) -1))
-                     (xav-amir-tag-ptr-base-p (xav-i2 ins) vk amask aux))
+                     (xav-amir-tag-ptr-base-p (xav-i2 ins) vk amask aux nfx))
                 (fxor h0 (xav-bitm (xav-i1 ins))))
                ((and (fx= op 2) (fx= (xav-i3 ins) 0)
                      (xav-amir-untag-has-p aux (xav-i2 ins)))
@@ -1039,13 +1041,13 @@
                (t h0)))
          (u1 (cond
                ((and (fx= op 11) (or (fx= (xav-i2 ins) -5) (fx= (xav-i2 ins) -2) (fx= (xav-i2 ins) -1))
-                     (xav-amir-tag-ptr-base-p (xav-i1 ins) vk amask aux))
+                     (xav-amir-tag-ptr-base-p (xav-i1 ins) vk amask aux nfx))
                 (fxor u0 (xav-bitm (xav-i1 ins))))
                ((and (fx= op 12) (or (fx= (xav-i2 ins) 5) (fx= (xav-i2 ins) 2) (fx= (xav-i2 ins) 1))
-                     (xav-amir-tag-ptr-base-p (xav-i1 ins) vk amask aux))
+                     (xav-amir-tag-ptr-base-p (xav-i1 ins) vk amask aux nfx))
                 (fxor u0 (xav-bitm (xav-i1 ins))))
                ((and (fx= op 14) (or (fx= (xav-i3 ins) -5) (fx= (xav-i3 ins) -2) (fx= (xav-i3 ins) -1))
-                     (xav-amir-tag-ptr-base-p (xav-i2 ins) vk amask aux))
+                     (xav-amir-tag-ptr-base-p (xav-i2 ins) vk amask aux nfx))
                 (fxor u0 (xav-bitm (xav-i1 ins))))
                ((and (fx= op 1) (xav-amir-untag-has-p aux (xav-i2 ins)))
                 (fxor u0 (xav-bitm (xav-i1 ins))))
@@ -1716,7 +1718,7 @@
               (mvk (xav-vk-join (at old 5) (at new 5)))
               (mrs (xav-rslots-merge (at old 6) (at new 6)))
               (maux (fxand (at old 8) (at new 8)))
-              (mnfx (fxor (at old 9) (at new 9)))
+              (mnfx (xav-nfx-merge (at old 9) (at new 9)))
               (mfpm (xav-fpm-merge fpm1 fpm2))
               (mcd (xav-cd-join (at old 13) (at new 13))))
          (bind (mub mum) (xav-ubnd-merge (at old 11) (at old 12) (at new 11) (at new 12))

@@ -43,7 +43,7 @@
              (aux1 (if (fx= m 0)
                      aux
                      (xav-amir-pack-aux (fxand aux keep) (fxand (fxshr aux 16) keep) (fxand (fxshr aux 32) keep))))
-             (nfx1 (if (fx= m 0) nfx (fxand nfx keep)))
+             (nfx1 (if (fx= m 0) nfx (xav-nfx-clr-mask nfx m)))
              (cd1 (if (fx= m 0) cd (xav-cd-clr-ptr60 cd m))))
         (bind (ub1 um1) (if (fx= (fxand sw 4294967296) 0) (values ubnds um) (xav-ubnd-step-inst ins ubnds um))
           (bind (a b cm ce) (if (fx= (fxand sw 8589934592) 0)
@@ -837,7 +837,11 @@
                            (t (xav-rs-del rslots poff))))
                        rslots)))
               (values t (xav-amir-mk-stf ins prev-ins st sw l2b code-lbls
-                          nrsp nslots nfl am1 b1 vk nrslots soffs2 aux1 nfx fpm1 ubnds um cd1) nil))))))
+                          nrsp nslots nfl am1 b1 vk nrslots soffs2 aux1
+                          (if (and framed (fx<= poff -16))
+                            (xav-nilsm-put nfx poff (and (not is-pro-save) (xav-nilm-p nfx r)))
+                            nfx)
+                          fpm1 ubnds um cd1) nil))))))
       ;; push-i imm (20)
       ((fx= op 20)
        (let* ((imm (xav-i1 ins))
@@ -859,7 +863,9 @@
                                 (t (xav-rs-put rslots poff t)))
                               rslots)))
               (values t (xav-amir-mk-stf ins prev-ins st sw l2b code-lbls
-                          nrsp nslots nfl am1 b1 vk nrslots soffs1 aux1 nfx fpm1 ubnds um cd1) nil))))))
+                          nrsp nslots nfl am1 b1 vk nrslots soffs1 aux1
+                          (if (and framed (fx<= poff -16)) (xav-nilsm-put nfx poff nil) nfx)
+                          fpm1 ubnds um cd1) nil))))))
       ;; pop r (19)
       ((fx= op 19)
        (let* ((r (xav-i1 ins))
@@ -902,9 +908,7 @@
                                 3))
                              ((not (null rtag)) 2)
                              (t 3)))
-                   (nnfx (xav-nfx-put nfx r
-                           (and framed (not (fx= r 5)) (fx<= poff -16)
-                                (or (eq rtag 'nfx) (eq rtag 'nfx-nil))))))
+                   (nnfx (xav-nilm-step-pop nfx r framed poff rtag)))
               (values t (xav-amir-mk-stf ins prev-ins st sw l2b code-lbls nrsp nslots nfl am1 b1
                           (xav-vk-set vk r pop-vk)
                           nrslots nsoffs aux1 nnfx (if (fx= r 5) (xav-amir-nhr-teardown-fpm fpm1) fpm1) ubnds um cd1) nil)))))))))
@@ -937,7 +941,7 @@
        (if (not (and framed rbp-saved))
          (values nil st (cat fn-name "@" (str idx) ": illegal mov rsp, rbp"))
          (values t (xav-amir-mk-stf ins prev-ins st sw l2b code-lbls
-                     -8 nslots (xav-flag-set (xav-flag-clr f4 2619) 32768) am1 b1 vk 0 nil aux1 nfx
+                     -8 nslots (xav-flag-set (xav-flag-clr f4 2619) 32768) am1 b1 vk 0 nil aux1 (fxand nfx 4294967295)
                      (xav-amir-nhr-teardown-fpm fpm1) ubnds um cd1) nil)))
       ;; sub rsp, k (12 4 k)
       ((and (fx= op 12) (fx= (xav-i1 ins) 4))
@@ -956,7 +960,9 @@
                               (xav-amir-uninit-below-window (fx+ nrsp 8) (fx+ rsp 8) nslots nrslots0 nil)
                               nrslots0)))
               (values t (xav-amir-mk-stf ins prev-ins st sw l2b code-lbls
-                          nrsp nslots (xav-flag-clr f4 512) am1 b1 vk nrslots soffs1 aux1 nfx fpm1 ubnds um cd1) nil))))))
+                          nrsp nslots (xav-flag-clr f4 512) am1 b1 vk nrslots soffs1 aux1
+                          (if framed (xav-nilsm-clr-range nfx (fx+ nrsp 8) (fx+ rsp 8)) nfx)
+                          fpm1 ubnds um cd1) nil))))))
       ;; add rsp, k (11 4 k)
       ((and (fx= op 11) (fx= (xav-i1 ins) 4))
        (let* ((k (xav-i2 ins))
@@ -972,7 +978,9 @@
                         (fx> nrsp -8))))
            (values nil st (cat fn-name "@" (str idx) ": invalid add rsp, " (str k)))
            (values t (xav-amir-mk-stf ins prev-ins st sw l2b code-lbls
-                       nrsp nslots (xav-flag-clr f4 512) am1 b1 vk rslots soffs1 aux1 nfx fpm1 ubnds um cd1) nil)))))))
+                       nrsp nslots (xav-flag-clr f4 512) am1 b1 vk rslots soffs1 aux1
+                       (if framed (xav-nilsm-clr-range nfx (fx+ rsp 8) (fx+ nrsp 8)) nfx)
+                       fpm1 ubnds um cd1) nil)))))))
 
 ;; Build the post-call MIR state for a verified returning call (`is-gc-call` / optional verifier IPRA summary).
 (def- xav-amir-call-post-st ((ins list) prev-ins (st xai-amir-st) (fn-name str) tgt (is-gc-call bool) (rt-tbls any)
@@ -1025,7 +1033,7 @@
                           (fxor cs-fx 1)
                           cs-fx)))
              (naux (xav-amir-pack-aux 0 naux-fx 0))
-             (nnfx0 (fxand nfx keep))
+             (nnfx0 (xav-nfx-clr-mask nfx (fxor wcall (if writes-rax 1 0))))
              (nnfx (if writes-rax (xav-nfx-put nnfx0 0 (xav-rt-nonfx-ret-p tgt)) nnfx0))
              (nfpm0 (if (xav-fpm-bare-p fpm)
                       fpm
@@ -1333,7 +1341,8 @@
           (let* ((d (xav-i2 ins))
                  (s (xav-i3 ins))
                  (nvk (xav-vk-set vk d 1))
-                 (nnfx (xav-nfx-put nfx d (or (xav-nfx-p nfx d) (xav-nfx-p nfx s))))
+                 (nnfx (xav-nilm-put (xav-nfx-put nfx d (or (xav-nfx-p nfx d) (xav-nfx-p nfx s)))
+                         d (and (xav-nilm-p nfx d) (xav-nilm-p nfx s))))
                  (cf0 (xav-fpm-del-reg fpm1 d))
                  (cf1 (if (and (fx> (map-len fpm) 0) (has fpm s)) (put cf0 d 'raw) cf0))
                  (cf2 (if (and (fx> (map-len fpm) 0) (has fpm (fx+ s 16))) (put cf1 (fx+ d 16) 'raw) cf1))
@@ -1354,7 +1363,8 @@
                                 (xav-amir-raw-load-p ins st (xav-flag-pm f4 1024) aux1)))
                    (ldst (if raw-ld (xav-amir-load-dst ins) -1))
                    (nvk (if raw-ld (xav-vk-set nvk0 ldst 2) nvk0))
-                   (nnfx (if raw-ld (xav-nfx-clr nnfx0 ldst) nnfx0))
+                   (nnfx1 (xav-amir-step-nilm ins st wmask nnfx0))
+                   (nnfx (if raw-ld (xav-nilm-put (xav-nfx-clr nnfx1 ldst) ldst nil) nnfx1))
                    (ncd (if raw-ld (xav-cd-clr-ptr60 cd1 (xav-bitm ldst)) cd1)))
               (values t (xav-amir-mk-stf ins prev-ins st (fxand sw -17179869185) l2b code-lbls rsp nslots nfl am1 b1 nvk nrslots
                           soffs1 aux1 nnfx fpm1 ubnds um ncd) nil)))))))))
@@ -1914,7 +1924,10 @@
                                    (fxor (fxand (fxshr aux 16) 65535) fvm)
                                    (fxand (fxand (fxshr aux 32) 65535) nfxm))
                                  aux))
-                         (nnfx (if do-fx (fxand (at st 9) nfxm) (at st 9)))
+                         (nnfx0 (if do-fx (xav-nfx-clr-mask (at st 9) fvm) (at st 9)))
+                         (nnfx (if (and do-fx1 (not (fx= fvm 0)) (not (null fx-slot)) (xav-flag-pm fl0 1))
+                                 (xav-nilsm-clr-slots (if (pairp fx-slot) fx-slot (list fx-slot)) nnfx0)
+                                 nnfx0))
                          (nvk (if do-fx (xav-vk-fx-mask-loop (at st 5) fvm 0) (at st 5)))
                          (nrs (if (and do-fx1 (not (fx= fvm 0)) (not (null fx-slot)) (xav-flag-pm fl0 1))
                                 (xav-amir-refine-fx-slots (if (pairp fx-slot) fx-slot (list fx-slot)) (at st 6))
@@ -1948,7 +1961,7 @@
                (not (fx= (xav-fx-vk-mask (xav-bitm r) st) 0)))
         (let ((st1 (xav-amir-st-cfi-of
                      (xav-amir-mk-st (at st 0) (at st 1) (at st 2) (at st 3) (at st 4)
-                       (at st 5) (at st 6) (at st 7) (at st 8) (xav-nfx-clr nfx r)
+                       (at st 5) (at st 6) (at st 7) (at st 8) (xav-nilm-put (xav-nfx-clr nfx r) r nil)
                        (at st 10) (at st 11) (at st 12) cd)
                      st)))
           (xav-amir-clear-nonnil-edges (cdr edges) nn-blk r (cons (cons sb st1) acc)))

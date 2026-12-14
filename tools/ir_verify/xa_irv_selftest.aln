@@ -877,7 +877,7 @@
   (xav-amir-cat-segs
     (list (xav-air-mir-pos-group-01) (xav-air-mir-pos-group-02) (xav-air-mir-pos-group-03)
       (xav-air-mir-pos-group-04) (xav-air-mir-pos-group-05) (xav-air-mir-pos-group-06) (xav-air-mir-pos-group-07)
-      (xav-air-mir-pos-group-08) (xav-air-mir-pos-group-09) (xav-air-mir-pos-group-10)) nil))
+      (xav-air-mir-pos-group-08) (xav-air-mir-pos-group-09) (xav-air-mir-pos-group-10) (xav-air-mir-pos-nilm)) nil))
 
 ;; Verify every positive MIR fixture, failing on the first false rejection.
 (def xav-run-air-pos-rt-loop ((tests xai-neg-case-list) (rt-tbls list) verbose (logs-rev xai-str-list))
@@ -2117,7 +2117,7 @@
       (xav-air-neg-expected-group-10) (xav-air-neg-expected-group-11) (xav-air-neg-expected-group-12)
       (xav-air-neg-expected-group-13) (xav-air-neg-expected-group-14) (xav-air-neg-expected-group-15)
       (xav-air-neg-expected-group-16) (xav-air-neg-expected-group-17) (xav-air-neg-expected-group-18)
-      (xav-air-neg-expected-soundness) (xav-air-neg-expected-leaf)) nil))
+      (xav-air-neg-expected-soundness) (xav-air-neg-expected-leaf) (xav-air-neg-nilm-expected)) nil))
 
 ;; Look up the value paired with string key K in a (str . str) alist, or nil.
 (def xav-alist-str-get ((xs xai-str-pair-list) (k str))
@@ -2293,7 +2293,7 @@
 ;; Number of positive MIR fixtures in xav-air-mir-positive-tests: raise it with every new positive. A fixture group
 ;; defined twice under one name silently runs only its later definition, which this count (and the expected-reason
 ;; check of xav-st-suite-integrity-err) turns into a self-test failure.
-(def- xav-air-mir-pos-count () -> i64 125)
+(def- xav-air-mir-pos-count () -> i64 127)
 
 ;; First string of `xs` already in `seen` (a repeated fixture name), or nil.
 (def- xav-st-first-dup ((xs list) (seen xai-str-set)) -> (? str)

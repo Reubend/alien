@@ -1,0 +1,58 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Regression for two live -O2 x86-64 AIR/MIR soundness bugs:
+;; 1. Unboxed -O2 loop starting at raw i64 7 (`hex8-loop`, `for i = 7 downto 0`): IRV `xav-amir-tag-ptr-base-p`
+;;    previously misclassified constant 7 (`nil`) as a heap-pointer base on `sub r, 1` (`aux.untag` -> `cd.adr`),
+;;    blocking downstream `shl r, 3` / `and r, 120` fixnum re-tagging into `rt_b_string_ref`.
+;; 2. Running-count -O2 frames (`xa-be-x64-gcd`): `xa-be-x64-up-keep-call-ks` previously kept nil (`7`) GC-slot
+;;    constants across direct calls even for slots below the active `[rbp-8]` GC window, deleting required post-call
+;;    nil-fills before a cold `(error ...)` path raised `[rbp-8]`.
+
+;; Unboxed countdown loop starting at i = 7 (raw i64 matching nil bit-pattern 7), rendering 8 hex nibbles.
+(def- hex8-loop ((v i64) (i i64) (acc str)) -> str
+  (if (fx< i 0)
+    acc
+    (hex8-loop v (fx- i 1)
+               (cat acc (string-ref "0123456789abcdef" (fxand (fxshr v (fx* i 4)) 15))))))
+
+;; Public wrapper keeping `v` dynamic while propagating constant 7 into `hex8-loop` (`mov qword [rbp-off], 7`).
+(def hex8-str ((v i64)) -> str
+  (cat "0x" (hex8-loop v 7 "")))
+
+;; Second unboxed i=7 loop without `and-ri` (`need-ptr60` false) exercising `(fxshr v i)` -> `shl 3` -> `string-ref`.
+(def- shift7-loop ((v i64) (i i64) (acc str)) -> str
+  (if (fx< i 0)
+    acc
+    (shift7-loop v (fx- i 1) (cat acc (string-ref "0123456789abcdef" (fxshr v i))))))
+
+;; Public wrapper keeping `v` dynamic while propagating constant 7 into `shift7-loop`.
+(def shift7-str ((v i64)) -> str
+  (shift7-loop v 7 ""))
+
+;; Non-inlined string builder helper forcing counted GC spills in `gcd-cold-error-fn`.
+(def make-tag ((pfx str) (k str)) -> str
+  (cat pfx ":" k ":" (str (len pfx))))
+
+;; Predicate inlined into `gcd-cold-error-fn` so the cold `(error ...)` arm is the straight-line fallthrough
+;; from the prologue nil-fills with no intervening label.
+(def- dt-ok-p ((dt sym)) -> bool
+  (or (eq dt 'f32) (eq dt 'f16) (eq dt 'bf16)))
+
+;; Public running-count -O2 frame whose prologue nil-fills `rt_alloc` cold-stub spill slots below `push k`
+;; (exposed by staged `append`), then falls through into a cold `(error ...)` path with two direct GC calls
+;; (`rt_b_str` + `rt_str_append2`) before staging `argv` and raising `[rbp-8]`.
+(def gcd-cold-error-fn ((dt sym) (tag str) (mode sym)) -> (list str)
+  (if (not (dt-ok-p dt))
+    (error (cat "bad dt: " (str dt)))
+    (let* ((a (if (eq dt 'f32) (make-tag tag "32") (make-tag tag "16")))
+           (xs (if (or (eq mode 'x) (eq mode 'y))
+                 (list a "p1" "p2" "p3" "p4")
+                 (list a "q1" "q2" "q3" "q4"))))
+      (append xs (list "end" (str dt))))))
+
+;; Run both regression scenarios (normal and caught cold-error path) and return deterministic results.
+(def main () -> (list any) !try
+  (let* ((h1 (hex8-str 305419896))
+         (h2 (shift7-str 15))
+         (ok (gcd-cold-error-fn 'f32 "k" 'x))
+         (er (xa-try (lambda () (gcd-cold-error-fn 'bad "k" 'x)))))
+    (list h1 h2 (cat (car ok) "/" (cadr ok) "/" (nth 6 ok)) (at er 0))))
