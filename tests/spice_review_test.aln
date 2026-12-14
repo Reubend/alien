@@ -324,6 +324,35 @@
          ((r/Err _e) nil)
          ((r/Ok xs) (fx= (len xs) 601)))))))
 
+;; Builds ni current sources with a 2A 250Hz SIN wave source at widx (on node 2) and 0A DC sources elsewhere (on node 1).
+(def- build-wave-isources ((ni i64) (widx i64) (i i64) (out (!vec nl/SpiceDevice))) -> (vec nl/SpiceDevice)
+  (if (fx>= i ni) out
+    (let* ((p (if (fx= i widx)
+                (f64-vec-from-list (list 0.0 0.0 0.0 0.0 2.0 250.0 0.0 0.0 0.0))
+                (f64-vec-from-list (list 0.0 0.0 0.0))))
+           (dst (if (fx= i widx) 2 1)))
+      (build-wave-isources ni widx (fx+ i 1) (put out i (nl/make-spicedevice (cat "I" (str i)) 'i 0 dst 0 0 p))))))
+
+;; Checks that a waveform I-source at sub-index widx drives node 2 to 2.0V and leaves node 1 at 0.0V.
+(def- check-wave-i ((ni i64) (widx i64)) -> bool
+  (let* ((l (nl/make-spicelimits 512 262144 4194304 100000 1048576))
+         (r1 (nl/make-spicedevice "R1" 'r 1 0 0 0 (f64-vec-make 1 1.0)))
+         (r2 (nl/make-spicedevice "R2" 'r 2 0 0 0 (f64-vec-make 1 1.0)))
+         ((ds (!vec nl/SpiceDevice)) (vec-make (fx+ ni 2) r1))
+         (ds1 (put (put (build-wave-isources ni widx 0 ds) ni r1) (fx+ ni 1) r2)))
+    (match (nl/spice-build (vec "0" "n1" "n2") ds1 l)
+      ((r/Err _e) nil)
+      ((r/Ok c)
+       (match (tr/spice-transient c l 0.001 0.0005 'be 2 nil)
+         ((r/Err _e) nil)
+         ((r/Ok xs)
+          (let ((x (dc/spiceop-solution (tr/spicesample-op (at xs 2)))))
+            (and (near (f64-vec-ref x 1) 0.0 1e-12) (near (f64-vec-ref x 2) 2.0 1e-12)))))))))
+
+;; Verifies res-i! 20/20/20-bit ipck packing across the old 12-bit signed iss boundaries (4095, 8191, 8192).
+(def- wave-isource-pack-bounds () -> bool
+  (and (check-wave-i 4096 4095) (check-wave-i 8192 8191) (check-wave-i 8193 8192)))
+
 ;; Exercises the review's decimal grids, wide scales, roundoff poles, and waveform initial conditions.
 (def main () -> str
   (show (list
@@ -352,4 +381,5 @@
     (cons "floating-v-diode-cap-fallback" (floating-v-diode-cap-fallback))
     (cons "parallel-rc-pack-bounds" (parallel-rc-pack-bounds))
     (cons "pack-cap-parity" (pack-cap-parity))
-    (cons "fallback-chain-long" (fallback-chain-long))) "" t))
+    (cons "fallback-chain-long" (fallback-chain-long))
+    (cons "wave-isource-pack-bounds" (wave-isource-pack-bounds))) "" t))
