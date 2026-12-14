@@ -5806,28 +5806,29 @@ func xaAirR17cuBfs(wl any, blks []any, bi any, hbid int64, exitB int64, bset any
 	}
 }
 
-// Inspect terminator edges of block `b` targeting `hnm` or `bset`; returns `(list lo lbid largs)` or nil.
+// Inspect terminator edges of block `b` targeting `hnm`, `body-b`, or `bset`; returns `(list lo lbid largs)` or nil.
 // local
-func xaAirR17cuScanOps(ops any, b int64, inB any, hnm string, bset any, bi any, lo any, lbid any, largs any) any {
+func xaAirR17cuScanOps(ops any, b int64, inB any, hnm string, bodyB int64, bset any, bi any, lo any, lbid any, largs any) any {
 	if (ops == nil) {
 		return []any{lo, lbid, largs}
 	} else {
 		a := alHead(ops)
 		if alEq(xaAirVOpTag(a), alSym("sw-arm")) {
-			return xaAirR17cuScanOps(alCons(nth(2, a), alTail(ops)), b, inB, hnm, bset, bi, lo, lbid, largs)
+			return xaAirR17cuScanOps(alCons(nth(2, a), alTail(ops)), b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
 		} else if alEq(xaAirVOpTag(a), alSym("blk-ref")) {
 			tnm := alStr(xaAirVOpArg1(a))
 			tid := alGet(bi, tnm)
 			ea := xaAirVOpArg2(a)
-			if ((!alTruthy(inB)) && (!(tid == nil)) && alHas(bset, tid)) {
+			if (((!alTruthy(inB)) && (!(tid == nil)) && alHas(bset, tid)) ||
+				(alTruthy(inB) && (!(tid == nil)) && (tid == bodyB))) {
 				return nil
 			} else if (!(alEqual(tnm, hnm))) {
-				return xaAirR17cuScanOps(alTail(ops), b, inB, hnm, bset, bi, lo, lbid, largs)
+				return xaAirR17cuScanOps(alTail(ops), b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
 			} else if alTruthy(inB) {
 				if ((lbid >= 0) || (ea == nil)) {
 					return nil
 				} else {
-					return xaAirR17cuScanOps(alTail(ops), b, inB, hnm, bset, bi, lo, b, ea)
+					return xaAirR17cuScanOps(alTail(ops), b, inB, hnm, bodyB, bset, bi, lo, b, ea)
 				}
 			} else if (pairp(ea) &&
 				alEq(xaAirVOpTag(alHead(ea)), alSym("imm-i")) &&
@@ -5835,26 +5836,37 @@ func xaAirR17cuScanOps(ops any, b int64, inB any, hnm string, bset any, bi any, 
 				(xaAirVOpArg1(alHead(ea)) >= -1048576) &&
 				(xaAirVOpArg1(alHead(ea)) <= 1048576) &&
 				((lo == nil) || (lo == xaAirVOpArg1(alHead(ea))))) {
-				return xaAirR17cuScanOps(alTail(ops), b, inB, hnm, bset, bi, xaAirVOpArg1(alHead(ea)), lbid, largs)
+				return xaAirR17cuScanOps(
+					alTail(ops),
+					b,
+					inB,
+					hnm,
+					bodyB,
+					bset,
+					bi,
+					xaAirVOpArg1(alHead(ea)),
+					lbid,
+					largs,
+				)
 			} else {
 				return nil
 			}
 		} else {
-			return xaAirR17cuScanOps(alTail(ops), b, inB, hnm, bset, bi, lo, lbid, largs)
+			return xaAirR17cuScanOps(alTail(ops), b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
 		}
 	}
 }
 
 // local
-func xaAirR17cuScanEdges(blks []any, b int64, nb int64, hbid int64, hnm string, bset any, bi any, lo any, lbid any, largs any) any {
+func xaAirR17cuScanEdges(blks []any, b int64, nb int64, hbid int64, hnm string, bodyB int64, bset any, bi any, lo any, lbid any, largs any) any {
 	if (b >= nb) {
 		return []any{lo, lbid, largs}
 	} else if (b == hbid) {
-		return xaAirR17cuScanEdges(blks, alWrap((b + 1)), nb, hbid, hnm, bset, bi, lo, lbid, largs)
+		return xaAirR17cuScanEdges(blks, alWrap((b + 1)), nb, hbid, hnm, bodyB, bset, bi, lo, lbid, largs)
 	} else {
 		tm := xaAirBlkTerm(alVecRef(blks, b))
 		inB := alHas(bset, b)
-		r := func() any { if (tm == nil) { return []any{lo, lbid, largs} }; return xaAirR17cuScanOps(xaAirTermArgs(tm), b, inB, hnm, bset, bi, lo, lbid, largs) }()
+		r := func() any { if (tm == nil) { return []any{lo, lbid, largs} }; return xaAirR17cuScanOps(xaAirTermArgs(tm), b, inB, hnm, bodyB, bset, bi, lo, lbid, largs) }()
 		if (r == nil) {
 			return nil
 		} else {
@@ -5864,6 +5876,7 @@ func xaAirR17cuScanEdges(blks []any, b int64, nb int64, hbid int64, hnm string, 
 				nb,
 				hbid,
 				hnm,
+				bodyB,
 				bset,
 				bi,
 				nth(0, r),
@@ -6415,7 +6428,7 @@ func xaAirR17cuTryBlks(fn any, blks []any, b int64, nb int64, bi any, defM any, 
 					return xaAirR17cuTryBlks(fn, blks, alWrap((b + 1)), nb, bi, defM, uid)
 				} else {
 					bset := nth(0, bf)
-					er := xaAirR17cuScanEdges(blks, 0, nb, b, hnm, bset, bi, nil, -1, nil)
+					er := xaAirR17cuScanEdges(blks, 0, nb, b, hnm, bodyB, bset, bi, nil, -1, nil)
 					lo := func() any { if (er == nil) { return nil }; return nth(0, er) }()
 					lbid := func() any { if (er == nil) { return -1 }; return nth(1, er) }()
 					largs := func() any { if (er == nil) { return nil }; return nth(2, er) }()
@@ -6700,9 +6713,10 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 		as := xaAirInstArgs(ins)
 		ds := xaAirInstDsts(ins)
 		dnm := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return xaAirVDstName(alHead(ds)) }; return "" }()
+		d64 := ((!(alEqual(dnm, ""))) && alEqual(alStr(nth(1, alHead(ds))), "i64"))
 		if (alEqual(op, "l.sext") &&
 			(xaListLen(as) == 2) &&
-			(!(alEqual(dnm, ""))) &&
+			alTruthy(d64) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
 			alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i64") &&
 			alEqual(alStr(xaAirVOpType(nth(1, as), vt)), "i32")) {
@@ -6731,11 +6745,15 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			)
 		} else if (alEqual(op, "l.shl") &&
 			(xaListLen(as) == 2) &&
-			(!(alEqual(dnm, ""))) &&
+			alTruthy(d64) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
 			alEqual(xaAirVOpArg1(nth(1, as)), 3) &&
-			alHas(rngM, xaAirVOpArg1(nth(0, as)))) {
+			alHas(rngM, xaAirVOpArg1(nth(0, as))) &&
+			alTruthy(func() any {
+				rg := alGet(rngM, xaAirVOpArg1(nth(0, as)))
+				return ((alHead(rg) >= -1152921504606846976) && (alTail(rg) <= 1152921504606846975))
+			}())) {
 			rg := alGet(rngM, xaAirVOpArg1(nth(0, as)))
 			lo := alHead(rg)
 			hi := alTail(rg)
@@ -6756,7 +6774,7 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			)
 		} else if (alEqual(op, "l.shl") &&
 			(xaListLen(as) == 2) &&
-			(!(alEqual(dnm, ""))) &&
+			alTruthy(d64) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
 			alEqual(xaAirVOpArg1(nth(1, as)), 6) &&
@@ -6793,7 +6811,7 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			)
 		} else if (alEqual(op, "l.add") &&
 			(xaListLen(as) == 2) &&
-			(!(alEqual(dnm, ""))) &&
+			alTruthy(d64) &&
 			(xaAirInstFacts(ins) == nil) &&
 			((alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
 					alHas(unscM, xaAirVOpArg1(nth(0, as))) &&
@@ -6855,13 +6873,17 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			}
 		} else if (alEqual(op, "l.add") &&
 			(xaListLen(as) == 2) &&
-			(!(alEqual(dnm, ""))) &&
+			alTruthy(d64) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
 			alHas(rngM, xaAirVOpArg1(nth(0, as))) &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
 			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
 			(xaAirVOpArg1(nth(1, as)) >= -1024) &&
-			(xaAirVOpArg1(nth(1, as)) <= 1024)) {
+			(xaAirVOpArg1(nth(1, as)) <= 1024) &&
+			alTruthy(func() any {
+				rg := alGet(rngM, xaAirVOpArg1(nth(0, as)))
+				return ((alHead(rg) >= -4611686018427387904) && (alTail(rg) <= 4611686018427387903))
+			}())) {
 			rg := alGet(rngM, xaAirVOpArg1(nth(0, as)))
 			d := xaAirVOpArg1(nth(1, as))
 			return xaAirR17usUnscIv(
@@ -6883,6 +6905,7 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			(!(alEqual(dnm, ""))) &&
 			(xaAirInstFacts(ins) == nil) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEqual(alStr(xaAirVOpType(nth(0, as), vt)), "i64") &&
 			alHas(unscM, xaAirVOpArg1(nth(0, as))) &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
 			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
@@ -6917,8 +6940,7 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			)
 		} else if (alEqual(op, "l.select") &&
 			(xaListLen(as) == 3) &&
-			(!(alEqual(dnm, ""))) &&
-			alEqual(alStr(nth(1, alHead(ds))), "i64") &&
+			alTruthy(d64) &&
 			(xaAirInstFacts(ins) == nil)) {
 			ua := xaAirR17usUnscOp(nth(1, as), unscM)
 			ub := xaAirR17usUnscOp(nth(2, as), unscM)
@@ -7024,7 +7046,7 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			}
 		} else if (alEqual(op, "l.sar") &&
 			(xaListLen(as) == 2) &&
-			(!(alEqual(dnm, ""))) &&
+			alTruthy(d64) &&
 			(xaAirInstFacts(ins) == nil) &&
 			(xaAirInstAttrs(ins) == nil) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
@@ -7050,6 +7072,7 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			(xaListLen(as) == 2) &&
 			(!(alEqual(dnm, ""))) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEqual(alStr(xaAirVOpType(nth(0, as), vt)), "i64") &&
 			alHas(rngM, xaAirVOpArg1(nth(0, as))) &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
 			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
@@ -7076,6 +7099,7 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			(xaListLen(as) == 2) &&
 			(!(alEqual(dnm, ""))) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEqual(alStr(xaAirVOpType(nth(0, as), vt)), "i64") &&
 			alHas(rngM, xaAirVOpArg1(nth(0, as))) &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
 			alEqual(xaAirVOpArg1(nth(1, as)), -2147483648) &&
@@ -7100,6 +7124,7 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
 			alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i32") &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+			alEqual(alStr(xaAirVOpType(nth(1, as), vt)), "i64") &&
 			alHas(rngM, xaAirVOpArg1(nth(1, as))) &&
 			(alHead(alGet(rngM, xaAirVOpArg1(nth(1, as)))) >= -2147483648) &&
 			(alTail(alGet(rngM, xaAirVOpArg1(nth(1, as)))) <= 2147483647)) {
@@ -7161,9 +7186,9 @@ func xaAirR17usUnscIv(iv []any, i int64, n int64, vt any, unscM any, rngM any, g
 	}
 }
 
-// Seed `rng-m` at block `b` from its immediate-dominator's `br (l.ult x C) b _` edge (`0 <= x <= C - 1`) when `b` has sole pred `sp`.
+// Seed `rng-m` at block `b` from its immediate-dominator's `br (l.ult x:i64 C) b _` edge (`0 <= x <= C - 1`) when `b` has sole pred `sp`.
 // local
-func xaAirR17usSeedBrRng(b int64, sp int64, blks []any, bi any, predsM any, defM any, ir any) any {
+func xaAirR17usSeedBrRng(b int64, sp int64, blks []any, bi any, predsM any, defM any, vt any, ir any) any {
 	ps := alGet(predsM, b)
 	if (!((sp >= 0) && pairp(ps) && (alTail(ps) == nil) && (alHead(ps) == sp))) {
 		return ir
@@ -7189,6 +7214,7 @@ func xaAirR17usSeedBrRng(b int64, sp int64, blks []any, bi any, predsM any, defM
 				(tb == b) &&
 				(!(alEqual(tb, fb))) &&
 				alEq(xaAirVOpTag(nth(0, cas)), alSym("var")) &&
+				alEqual(alStr(xaAirVOpType(nth(0, cas), vt)), "i64") &&
 				alEq(xaAirVOpTag(nth(1, cas)), alSym("imm-i")) &&
 				alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, cas)))) &&
 				(xaAirVOpArg1(nth(1, cas)) > 0) &&
@@ -7213,7 +7239,7 @@ func xaAirR17usUnscBlks(rpo any, blks []any, bi any, predsM any, idom any, defM 
 		sp := func() any { if ((b > 0) && alHas(idom, b)) { return alGet(idom, b) }; return -1 }()
 		iu := func() any { if ((sp >= 0) && alHas(outU, sp)) { return alGet(outU, sp) }; return map[any]any{} }()
 		ir0 := func() any { if ((sp >= 0) && alHas(outR, sp)) { return alGet(outR, sp) }; return map[any]any{} }()
-		ir := xaAirR17usSeedBrRng(b, sp, blks, bi, predsM, defM, ir0)
+		ir := xaAirR17usSeedBrRng(b, sp, blks, bi, predsM, defM, vt, ir0)
 		ig := func() any { if ((sp >= 0) && alHas(outG, sp)) { return alGet(outG, sp) }; return map[any]any{} }()
 		it := func() any { if ((sp >= 0) && alHas(outT, sp)) { return alGet(outT, sp) }; return map[any]any{} }()
 		is := func() any { if ((sp >= 0) && alHas(outS, sp)) { return alGet(outS, sp) }; return map[any]any{} }()

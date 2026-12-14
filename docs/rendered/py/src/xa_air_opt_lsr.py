@@ -4714,58 +4714,59 @@ def xa_air_r17cu_bfs(wl, blks: list[Any], bi, hbid: int, exit_b: int, bset, nb_i
             else:
                 return xa_air_r17cu_bfs(xa_rev_prepend(xa_air_r3db_targs(xa_air_term_args(tm), bi, None), tail(wl)), blks, bi, hbid, exit_b, map_put(bset, b, True), al_wrap((nb_in + 1)), n1)
 
-# Inspect terminator edges of block `b` targeting `hnm` or `bset`; returns `(list lo lbid largs)` or nil.
+# Inspect terminator edges of block `b` targeting `hnm`, `body-b`, or `bset`; returns `(list lo lbid largs)` or nil.
 # local
-def xa_air_r17cu_scan_ops(ops, b: int, in_b, hnm: str, bset, bi, lo, lbid, largs):
+def xa_air_r17cu_scan_ops(ops, b: int, in_b, hnm: str, body_b: int, bset, bi, lo, lbid, largs):
     if (ops is None):
         return [lo, lbid, largs]
     else:
         a = head(ops)
         if al_eq(xa_air_v_op_tag(a), sym("sw-arm")):
-            return xa_air_r17cu_scan_ops(cons(nth(2, a), tail(ops)), b, in_b, hnm, bset, bi, lo, lbid, largs)
+            return xa_air_r17cu_scan_ops(cons(nth(2, a), tail(ops)), b, in_b, hnm, body_b, bset, bi, lo, lbid, largs)
         elif al_eq(xa_air_v_op_tag(a), sym("blk-ref")):
             tnm = str(xa_air_v_op_arg1(a))
             tid = bi.get(tnm)
             ea = xa_air_v_op_arg2(a)
-            if ((not al_truthy(in_b)) and (not (tid is None)) and (tid in bset)):
+            if (((not al_truthy(in_b)) and (not (tid is None)) and (tid in bset)) or
+                (al_truthy(in_b) and (not (tid is None)) and al_num_eq(tid, body_b))):
                 return None
             elif (not al_equal(tnm, hnm)):
-                return xa_air_r17cu_scan_ops(tail(ops), b, in_b, hnm, bset, bi, lo, lbid, largs)
+                return xa_air_r17cu_scan_ops(tail(ops), b, in_b, hnm, body_b, bset, bi, lo, lbid, largs)
             elif al_truthy(in_b):
                 if ((lbid >= 0) or (ea is None)):
                     return None
                 else:
-                    return xa_air_r17cu_scan_ops(tail(ops), b, in_b, hnm, bset, bi, lo, b, ea)
+                    return xa_air_r17cu_scan_ops(tail(ops), b, in_b, hnm, body_b, bset, bi, lo, b, ea)
             elif (pairp(ea) and
                 al_eq(xa_air_v_op_tag(head(ea)), sym("imm-i")) and
                 al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(head(ea)))) and
                 (xa_air_v_op_arg1(head(ea)) >= -1048576) and
                 (xa_air_v_op_arg1(head(ea)) <= 1048576) and
                 ((lo is None) or al_num_eq(lo, xa_air_v_op_arg1(head(ea))))):
-                return xa_air_r17cu_scan_ops(tail(ops), b, in_b, hnm, bset, bi, xa_air_v_op_arg1(head(ea)), lbid, largs)
+                return xa_air_r17cu_scan_ops(tail(ops), b, in_b, hnm, body_b, bset, bi, xa_air_v_op_arg1(head(ea)), lbid, largs)
             else:
                 return None
         else:
-            return xa_air_r17cu_scan_ops(tail(ops), b, in_b, hnm, bset, bi, lo, lbid, largs)
+            return xa_air_r17cu_scan_ops(tail(ops), b, in_b, hnm, body_b, bset, bi, lo, lbid, largs)
 
 # local
-def xa_air_r17cu_scan_edges(blks: list[Any], b: int, nb: int, hbid: int, hnm: str, bset, bi, lo, lbid, largs):
+def xa_air_r17cu_scan_edges(blks: list[Any], b: int, nb: int, hbid: int, hnm: str, body_b: int, bset, bi, lo, lbid, largs):
     if (b >= nb):
         return [lo, lbid, largs]
     elif al_num_eq(b, hbid):
-        return xa_air_r17cu_scan_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, bi, lo, lbid, largs)
+        return xa_air_r17cu_scan_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, body_b, bset, bi, lo, lbid, largs)
     else:
         tm = xa_air_blk_term(al_vec_ref(blks, b))
         in_b = al_bool((b in bset))
         r = (
             [lo, lbid, largs]
             if (tm is None)
-            else xa_air_r17cu_scan_ops(xa_air_term_args(tm), b, in_b, hnm, bset, bi, lo, lbid, largs)
+            else xa_air_r17cu_scan_ops(xa_air_term_args(tm), b, in_b, hnm, body_b, bset, bi, lo, lbid, largs)
         )
         if (r is None):
             return None
         else:
-            return xa_air_r17cu_scan_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, bi, nth(0, r), nth(1, r), nth(2, r))
+            return xa_air_r17cu_scan_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, body_b, bset, bi, nth(0, r), nth(1, r), nth(2, r))
 
 # local
 def xa_air_r17cu_add_ps(ps, m):
@@ -5139,7 +5140,7 @@ def xa_air_r17cu_try_blks(fn, blks: list[Any], b: int, nb: int, bi, def_m, uid: 
                     return xa_air_r17cu_try_blks(fn, blks, al_wrap((b + 1)), nb, bi, def_m, uid)
                 else:
                     bset = nth(0, bf)
-                    er = xa_air_r17cu_scan_edges(blks, 0, nb, b, hnm, bset, bi, None, -1, None)
+                    er = xa_air_r17cu_scan_edges(blks, 0, nb, b, hnm, body_b, bset, bi, None, -1, None)
                     lo = (None if (er is None) else nth(0, er))
                     lbid = (-1 if (er is None) else nth(1, er))
                     largs = (None if (er is None) else nth(2, er))
@@ -5351,9 +5352,10 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
         as_ = xa_air_inst_args(ins)
         ds = xa_air_inst_dsts(ins)
         dnm = (xa_air_v_dst_name(head(ds)) if (pairp(ds) and (tail(ds) is None)) else "")
+        d64 = (al_bool((not al_equal(dnm, ""))) and al_equal(str(nth(1, head(ds))), "i64"))
         if (al_equal(op, "l.sext") and
             al_num_eq(xa_list_len(as_), 2) and
-            (not al_equal(dnm, "")) and
+            al_truthy(d64) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
             al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i64") and
             al_equal(str(xa_air_v_op_type(nth(1, as_), vt)), "i32")):
@@ -5367,11 +5369,15 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
             return xa_air_r17us_unsc_iv(iv, al_wrap((i + 1)), n, vt, unsc_m, rm2, gt_m, tru_m, sel_m, sub_m, cons(ins, acc), chg)
         elif (al_equal(op, "l.shl") and
             al_num_eq(xa_list_len(as_), 2) and
-            (not al_equal(dnm, "")) and
+            al_truthy(d64) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
             al_equal(xa_air_v_op_arg1(nth(1, as_)), 3) and
-            (xa_air_v_op_arg1(nth(0, as_)) in rng_m)):
+            (xa_air_v_op_arg1(nth(0, as_)) in rng_m) and
+            al_truthy((
+                lambda rg:
+                    (al_bool((head(rg) >= -1152921504606846976)) and al_bool((tail(rg) <= 1152921504606846975)))
+            )(rng_m.get(xa_air_v_op_arg1(nth(0, as_)))))):
             rg = rng_m.get(xa_air_v_op_arg1(nth(0, as_)))
             lo = head(rg)
             hi = tail(rg)
@@ -5383,7 +5389,7 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
             return xa_air_r17us_unsc_iv(iv, al_wrap((i + 1)), n, vt, map_put(unsc_m, dnm, [nth(0, as_), lo, hi]), rm1, gt_m, tru_m, sel_m, sub_m, cons(ins, acc), chg)
         elif (al_equal(op, "l.shl") and
             al_num_eq(xa_list_len(as_), 2) and
-            (not al_equal(dnm, "")) and
+            al_truthy(d64) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
             al_equal(xa_air_v_op_arg1(nth(1, as_)), 6) and
@@ -5400,7 +5406,7 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
             return xa_air_r17us_unsc_iv(iv, al_wrap((i + 1)), n, vt, map_put(unsc_m, dnm, [[sym("var"), s3], lo3, hi3]), map_put(rng_m, s3, cons(lo3, hi3)), gt_m, tru_m, sel_m, sub_m, cons(ins, cons(i3, acc)), True)
         elif (al_equal(op, "l.add") and
             al_num_eq(xa_list_len(as_), 2) and
-            (not al_equal(dnm, "")) and
+            al_truthy(d64) and
             (xa_air_inst_facts(ins) is None) and
             ((al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
                     (xa_air_v_op_arg1(nth(0, as_)) in unsc_m) and
@@ -5428,13 +5434,17 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
                 return xa_air_r17us_unsc_iv(iv, al_wrap((i + 1)), n, vt, unsc_m, rng_m, gt_m, tru_m, sel_m, sub_m, cons(ins, acc), chg)
         elif (al_equal(op, "l.add") and
             al_num_eq(xa_list_len(as_), 2) and
-            (not al_equal(dnm, "")) and
+            al_truthy(d64) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
             (xa_air_v_op_arg1(nth(0, as_)) in rng_m) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
             al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(1, as_)))) and
             (xa_air_v_op_arg1(nth(1, as_)) >= -1024) and
-            (xa_air_v_op_arg1(nth(1, as_)) <= 1024)):
+            (xa_air_v_op_arg1(nth(1, as_)) <= 1024) and
+            al_truthy((
+                lambda rg:
+                    (al_bool((head(rg) >= -4611686018427387904)) and al_bool((tail(rg) <= 4611686018427387903)))
+            )(rng_m.get(xa_air_v_op_arg1(nth(0, as_)))))):
             rg = rng_m.get(xa_air_v_op_arg1(nth(0, as_)))
             d = xa_air_v_op_arg1(nth(1, as_))
             return xa_air_r17us_unsc_iv(iv, al_wrap((i + 1)), n, vt, unsc_m, map_put(rng_m, dnm, cons((head(rg) + d), (tail(rg) + d))), gt_m, tru_m, sel_m, sub_m, cons(ins, acc), chg)
@@ -5443,6 +5453,7 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
             (not al_equal(dnm, "")) and
             (xa_air_inst_facts(ins) is None) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+            al_equal(str(xa_air_v_op_type(nth(0, as_), vt)), "i64") and
             (xa_air_v_op_arg1(nth(0, as_)) in unsc_m) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
             al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(1, as_)))) and
@@ -5457,8 +5468,7 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
             return xa_air_r17us_unsc_iv(iv, al_wrap((i + 1)), n, vt, unsc_m, rng_m, map_put(map_put(gt_m, dnm, cons(vnm, c)), ("u:" + dnm), cons(unm, c)), tru_m, sel_m, sub_m, cons(nins, acc), True)
         elif (al_equal(op, "l.select") and
             al_num_eq(xa_list_len(as_), 3) and
-            (not al_equal(dnm, "")) and
-            al_equal(str(nth(1, head(ds))), "i64") and
+            al_truthy(d64) and
             (xa_air_inst_facts(ins) is None)):
             ua = xa_air_r17us_unsc_op(nth(1, as_), unsc_m)
             ub = xa_air_r17us_unsc_op(nth(2, as_), unsc_m)
@@ -5522,7 +5532,7 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
                 return xa_air_r17us_unsc_iv(iv, al_wrap((i + 1)), n, vt, unsc_m, rng_m, gt_m, tru_m, sel_m, sub_m, cons(ins, acc), chg)
         elif (al_equal(op, "l.sar") and
             al_num_eq(xa_list_len(as_), 2) and
-            (not al_equal(dnm, "")) and
+            al_truthy(d64) and
             (xa_air_inst_facts(ins) is None) and
             (xa_air_inst_attrs(ins) is None) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
@@ -5535,6 +5545,7 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
             al_num_eq(xa_list_len(as_), 2) and
             (not al_equal(dnm, "")) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+            al_equal(str(xa_air_v_op_type(nth(0, as_), vt)), "i64") and
             (xa_air_v_op_arg1(nth(0, as_)) in rng_m) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
             al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(1, as_)))) and
@@ -5548,6 +5559,7 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
             al_num_eq(xa_list_len(as_), 2) and
             (not al_equal(dnm, "")) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+            al_equal(str(xa_air_v_op_type(nth(0, as_), vt)), "i64") and
             (xa_air_v_op_arg1(nth(0, as_)) in rng_m) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
             al_equal(xa_air_v_op_arg1(nth(1, as_)), -2147483648) and
@@ -5559,6 +5571,7 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
             al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i32") and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+            al_equal(str(xa_air_v_op_type(nth(1, as_), vt)), "i64") and
             (xa_air_v_op_arg1(nth(1, as_)) in rng_m) and
             (head(rng_m.get(xa_air_v_op_arg1(nth(1, as_)))) >= -2147483648) and
             (tail(rng_m.get(xa_air_v_op_arg1(nth(1, as_)))) <= 2147483647)):
@@ -5579,9 +5592,9 @@ def xa_air_r17us_unsc_iv(iv: list[Any], i: int, n: int, vt, unsc_m, rng_m, gt_m,
         else:
             return xa_air_r17us_unsc_iv(iv, al_wrap((i + 1)), n, vt, unsc_m, rng_m, gt_m, tru_m, sel_m, sub_m, cons(ins, acc), chg)
 
-# Seed `rng-m` at block `b` from its immediate-dominator's `br (l.ult x C) b _` edge (`0 <= x <= C - 1`) when `b` has sole pred `sp`.
+# Seed `rng-m` at block `b` from its immediate-dominator's `br (l.ult x:i64 C) b _` edge (`0 <= x <= C - 1`) when `b` has sole pred `sp`.
 # local
-def xa_air_r17us_seed_br_rng(b: int, sp: int, blks: list[Any], bi, preds_m, def_m, ir):
+def xa_air_r17us_seed_br_rng(b: int, sp: int, blks: list[Any], bi, preds_m, def_m, vt, ir):
     ps = preds_m.get(b)
     if (not ((sp >= 0) and pairp(ps) and (tail(ps) is None) and al_num_eq(head(ps), sp))):
         return ir
@@ -5607,6 +5620,7 @@ def xa_air_r17us_seed_br_rng(b: int, sp: int, blks: list[Any], bi, preds_m, def_
                 al_num_eq(tb, b) and
                 (not al_equal(tb, fb)) and
                 al_eq(xa_air_v_op_tag(nth(0, cas)), sym("var")) and
+                al_equal(str(xa_air_v_op_type(nth(0, cas), vt)), "i64") and
                 al_eq(xa_air_v_op_tag(nth(1, cas)), sym("imm-i")) and
                 al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(1, cas)))) and
                 (xa_air_v_op_arg1(nth(1, cas)) > 0) and
@@ -5627,7 +5641,7 @@ def xa_air_r17us_unsc_blks(rpo, blks: list[Any], bi, preds_m, idom, def_m, vt, o
         sp = (idom.get(b) if ((b > 0) and (b in idom)) else -1)
         iu = (out_u.get(sp) if ((sp >= 0) and (sp in out_u)) else {})
         ir0 = (out_r.get(sp) if ((sp >= 0) and (sp in out_r)) else {})
-        ir = xa_air_r17us_seed_br_rng(b, sp, blks, bi, preds_m, def_m, ir0)
+        ir = xa_air_r17us_seed_br_rng(b, sp, blks, bi, preds_m, def_m, vt, ir0)
         ig = (out_g.get(sp) if ((sp >= 0) and (sp in out_g)) else {})
         it = (out_t.get(sp) if ((sp >= 0) and (sp in out_t)) else {})
         is_ = (out_s.get(sp) if ((sp >= 0) and (sp in out_s)) else {})

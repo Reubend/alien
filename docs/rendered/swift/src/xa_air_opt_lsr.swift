@@ -4877,27 +4877,28 @@ private func xaAirR17cuBfs(_ wl: Any?, _ blks: [Any], _ bi: Any?, _ hbid: Int64,
     }
 }
 
-/// Inspect terminator edges of block `b` targeting `hnm` or `bset`; returns `(list lo lbid largs)` or nil.
-private func xaAirR17cuScanOps(_ ops: Any?, _ b: Int64, _ inB: Any?, _ hnm: String, _ bset: Any?, _ bi: Any?, _ lo: Any?, _ lbid: Any?, _ largs: Any?) -> Any? {
+/// Inspect terminator edges of block `b` targeting `hnm`, `body-b`, or `bset`; returns `(list lo lbid largs)` or nil.
+private func xaAirR17cuScanOps(_ ops: Any?, _ b: Int64, _ inB: Any?, _ hnm: String, _ bodyB: Int64, _ bset: Any?, _ bi: Any?, _ lo: Any?, _ lbid: Any?, _ largs: Any?) -> Any? {
     if ops == nil {
         return [lo, lbid, largs]
     } else {
         let a = ops.0
         if xaAirVOpTag(a) == "sw-arm" {
-            return xaAirR17cuScanOps((nth(2, a), ops.1), b, inB, hnm, bset, bi, lo, lbid, largs)
+            return xaAirR17cuScanOps((nth(2, a), ops.1), b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
         } else if xaAirVOpTag(a) == "blk-ref" {
             let tnm = String(xaAirVOpArg1(a))
             let tid = bi[tnm]
             let ea = xaAirVOpArg2(a)
-            if (!(inB != nil) && tid != nil && (bset.index(forKey: tid) != nil)) {
+            if ((!(inB != nil) && tid != nil && (bset.index(forKey: tid) != nil)) ||
+                (inB != nil && tid != nil && tid == bodyB)) {
                 return nil
             } else if !(tnm == hnm) {
-                return xaAirR17cuScanOps(ops.1, b, inB, hnm, bset, bi, lo, lbid, largs)
+                return xaAirR17cuScanOps(ops.1, b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
             } else if inB != nil {
                 if (lbid >= 0 || ea == nil) {
                     return nil
                 } else {
-                    return xaAirR17cuScanOps(ops.1, b, inB, hnm, bset, bi, lo, b, ea)
+                    return xaAirR17cuScanOps(ops.1, b, inB, hnm, bodyB, bset, bi, lo, b, ea)
                 }
             } else if (pairp(ea) &&
                 xaAirVOpTag(ea.0) == "imm-i" &&
@@ -4905,29 +4906,41 @@ private func xaAirR17cuScanOps(_ ops: Any?, _ b: Int64, _ inB: Any?, _ hnm: Stri
                 xaAirVOpArg1(ea.0) >= -1048576 &&
                 xaAirVOpArg1(ea.0) <= 1048576 &&
                 (lo == nil || lo == xaAirVOpArg1(ea.0))) {
-                return xaAirR17cuScanOps(ops.1, b, inB, hnm, bset, bi, xaAirVOpArg1(ea.0), lbid, largs)
+                return xaAirR17cuScanOps(ops.1, b, inB, hnm, bodyB, bset, bi, xaAirVOpArg1(ea.0), lbid, largs)
             } else {
                 return nil
             }
         } else {
-            return xaAirR17cuScanOps(ops.1, b, inB, hnm, bset, bi, lo, lbid, largs)
+            return xaAirR17cuScanOps(ops.1, b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
         }
     }
 }
 
-private func xaAirR17cuScanEdges(_ blks: [Any], _ b: Int64, _ nb: Int64, _ hbid: Int64, _ hnm: String, _ bset: Any?, _ bi: Any?, _ lo: Any?, _ lbid: Any?, _ largs: Any?) -> Any? {
+private func xaAirR17cuScanEdges(_ blks: [Any], _ b: Int64, _ nb: Int64, _ hbid: Int64, _ hnm: String, _ bodyB: Int64, _ bset: Any?, _ bi: Any?, _ lo: Any?, _ lbid: Any?, _ largs: Any?) -> Any? {
     if b >= nb {
         return [lo, lbid, largs]
     } else if b == hbid {
-        return xaAirR17cuScanEdges(blks, b + 1, nb, hbid, hnm, bset, bi, lo, lbid, largs)
+        return xaAirR17cuScanEdges(blks, b + 1, nb, hbid, hnm, bodyB, bset, bi, lo, lbid, largs)
     } else {
         let tm = xaAirBlkTerm(blks[Int(b)])
         let inB = (bset.index(forKey: b) != nil)
-        let r = (tm == nil ? [lo, lbid, largs] : xaAirR17cuScanOps(xaAirTermArgs(tm), b, inB, hnm, bset, bi, lo, lbid, largs))
+        let r = (tm == nil ? [lo, lbid, largs] : xaAirR17cuScanOps(xaAirTermArgs(tm), b, inB, hnm, bodyB, bset, bi, lo, lbid, largs))
         if r == nil {
             return nil
         } else {
-            return xaAirR17cuScanEdges(blks, b + 1, nb, hbid, hnm, bset, bi, nth(0, r), nth(1, r), nth(2, r))
+            return xaAirR17cuScanEdges(
+                blks,
+                b + 1,
+                nb,
+                hbid,
+                hnm,
+                bodyB,
+                bset,
+                bi,
+                nth(0, r),
+                nth(1, r),
+                nth(2, r)
+            )
         }
     }
 }
@@ -5355,7 +5368,7 @@ private func xaAirR17cuTryBlks(_ fn: Any?, _ blks: [Any], _ b: Int64, _ nb: Int6
                     return xaAirR17cuTryBlks(fn, blks, b + 1, nb, bi, defM, uid)
                 } else {
                     let bset = nth(0, bf)
-                    let er = xaAirR17cuScanEdges(blks, 0, nb, b, hnm, bset, bi, nil, -1, nil)
+                    let er = xaAirR17cuScanEdges(blks, 0, nb, b, hnm, bodyB, bset, bi, nil, -1, nil)
                     let lo = (er == nil ? nil : nth(0, er))
                     let lbid = (er == nil ? -1 : nth(1, er))
                     let largs = (er == nil ? nil : nth(2, er))
@@ -5595,9 +5608,10 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
         let `as` = xaAirInstArgs(ins)
         let ds = xaAirInstDsts(ins)
         let dnm = ((pairp(ds) && ds.1 == nil) ? xaAirVDstName(ds.0) : "")
+        let d64 = (!(dnm == "") && String(nth(1, ds.0)) == "i64")
         if (op == "l.sext" &&
             xaListLen(`as`) == 2 &&
-            !(dnm == "") &&
+            d64 != nil &&
             xaAirVOpTag(nth(0, `as`)) == "imm-type" &&
             String(xaAirVOpArg1(nth(0, `as`))) == "i64" &&
             String(xaAirVOpType(nth(1, `as`), vt)) == "i32") {
@@ -5613,11 +5627,15 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
             return xaAirR17usUnscIv(iv, i + 1, n, vt, unscM, rm2, gtM, truM, selM, subM, (ins, acc), chg)
         } else if (op == "l.shl" &&
             xaListLen(`as`) == 2 &&
-            !(dnm == "") &&
+            d64 != nil &&
             xaAirVOpTag(nth(0, `as`)) == "var" &&
             xaAirVOpTag(nth(1, `as`)) == "imm-i" &&
             xaAirVOpArg1(nth(1, `as`)) == 3 &&
-            (rngM.index(forKey: xaAirVOpArg1(nth(0, `as`))) != nil)) {
+            (rngM.index(forKey: xaAirVOpArg1(nth(0, `as`))) != nil) &&
+            ({
+                let rg = rngM[xaAirVOpArg1(nth(0, `as`))]
+                return (rg.0 >= -1152921504606846976 && rg.1 <= 1152921504606846975)
+            }())) {
             let rg = rngM[xaAirVOpArg1(nth(0, `as`))]
             let lo = rg.0
             let hi = rg.1
@@ -5638,7 +5656,7 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
             )
         } else if (op == "l.shl" &&
             xaListLen(`as`) == 2 &&
-            !(dnm == "") &&
+            d64 != nil &&
             xaAirVOpTag(nth(0, `as`)) == "var" &&
             xaAirVOpTag(nth(1, `as`)) == "imm-i" &&
             xaAirVOpArg1(nth(1, `as`)) == 6 &&
@@ -5668,7 +5686,7 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
             )
         } else if (op == "l.add" &&
             xaListLen(`as`) == 2 &&
-            !(dnm == "") &&
+            d64 != nil &&
             xaAirInstFacts(ins) == nil &&
             ((xaAirVOpTag(nth(0, `as`)) == "var" &&
                     (unscM.index(forKey: xaAirVOpArg1(nth(0, `as`))) != nil) &&
@@ -5710,13 +5728,17 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
             }
         } else if (op == "l.add" &&
             xaListLen(`as`) == 2 &&
-            !(dnm == "") &&
+            d64 != nil &&
             xaAirVOpTag(nth(0, `as`)) == "var" &&
             (rngM.index(forKey: xaAirVOpArg1(nth(0, `as`))) != nil) &&
             xaAirVOpTag(nth(1, `as`)) == "imm-i" &&
             (xaAirS3FixnumP(xaAirVOpArg1(nth(1, `as`)))) != nil &&
             xaAirVOpArg1(nth(1, `as`)) >= -1024 &&
-            xaAirVOpArg1(nth(1, `as`)) <= 1024) {
+            xaAirVOpArg1(nth(1, `as`)) <= 1024 &&
+            ({
+                let rg = rngM[xaAirVOpArg1(nth(0, `as`))]
+                return (rg.0 >= -4611686018427387904 && rg.1 <= 4611686018427387903)
+            }())) {
             let rg = rngM[xaAirVOpArg1(nth(0, `as`))]
             let d = xaAirVOpArg1(nth(1, `as`))
             return xaAirR17usUnscIv(
@@ -5738,6 +5760,7 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
             !(dnm == "") &&
             xaAirInstFacts(ins) == nil &&
             xaAirVOpTag(nth(0, `as`)) == "var" &&
+            String(xaAirVOpType(nth(0, `as`), vt)) == "i64" &&
             (unscM.index(forKey: xaAirVOpArg1(nth(0, `as`))) != nil) &&
             xaAirVOpTag(nth(1, `as`)) == "imm-i" &&
             (xaAirS3FixnumP(xaAirVOpArg1(nth(1, `as`)))) != nil &&
@@ -5763,11 +5786,7 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
                 (nins, acc),
                 true
             )
-        } else if (op == "l.select" &&
-            xaListLen(`as`) == 3 &&
-            !(dnm == "") &&
-            String(nth(1, ds.0)) == "i64" &&
-            xaAirInstFacts(ins) == nil) {
+        } else if (op == "l.select" && xaListLen(`as`) == 3 && d64 != nil && xaAirInstFacts(ins) == nil) {
             let ua = xaAirR17usUnscOp(nth(1, `as`), unscM)
             let ub = xaAirR17usUnscOp(nth(2, `as`), unscM)
             let aOp = ((xaAirVOpTag(nth(1, `as`)) == "var" && (subM.index(forKey: xaAirVOpArg1(nth(1, `as`))) != nil)) ? subM[xaAirVOpArg1(nth(1, `as`))] : nth(1, `as`))
@@ -5852,7 +5871,7 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
             }
         } else if (op == "l.sar" &&
             xaListLen(`as`) == 2 &&
-            !(dnm == "") &&
+            d64 != nil &&
             xaAirInstFacts(ins) == nil &&
             xaAirInstAttrs(ins) == nil &&
             xaAirVOpTag(nth(0, `as`)) == "var" &&
@@ -5878,6 +5897,7 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
             xaListLen(`as`) == 2 &&
             !(dnm == "") &&
             xaAirVOpTag(nth(0, `as`)) == "var" &&
+            String(xaAirVOpType(nth(0, `as`), vt)) == "i64" &&
             (rngM.index(forKey: xaAirVOpArg1(nth(0, `as`))) != nil) &&
             xaAirVOpTag(nth(1, `as`)) == "imm-i" &&
             (xaAirS3FixnumP(xaAirVOpArg1(nth(1, `as`)))) != nil &&
@@ -5904,6 +5924,7 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
             xaListLen(`as`) == 2 &&
             !(dnm == "") &&
             xaAirVOpTag(nth(0, `as`)) == "var" &&
+            String(xaAirVOpType(nth(0, `as`), vt)) == "i64" &&
             (rngM.index(forKey: xaAirVOpArg1(nth(0, `as`))) != nil) &&
             xaAirVOpTag(nth(1, `as`)) == "imm-i" &&
             xaAirVOpArg1(nth(1, `as`)) == -2147483648 &&
@@ -5928,6 +5949,7 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
             xaAirVOpTag(nth(0, `as`)) == "imm-type" &&
             String(xaAirVOpArg1(nth(0, `as`))) == "i32" &&
             xaAirVOpTag(nth(1, `as`)) == "var" &&
+            String(xaAirVOpType(nth(1, `as`), vt)) == "i64" &&
             (rngM.index(forKey: xaAirVOpArg1(nth(1, `as`))) != nil) &&
             (rngM[xaAirVOpArg1(nth(1, `as`))]).0 >= -2147483648 &&
             (rngM[xaAirVOpArg1(nth(1, `as`))]).1 <= 2147483647) {
@@ -5976,8 +5998,8 @@ private func xaAirR17usUnscIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _
     }
 }
 
-/// Seed `rng-m` at block `b` from its immediate-dominator's `br (l.ult x C) b _` edge (`0 <= x <= C - 1`) when `b` has sole pred `sp`.
-private func xaAirR17usSeedBrRng(_ b: Int64, _ sp: Int64, _ blks: [Any], _ bi: Any?, _ predsM: Any?, _ defM: Any?, _ ir: Any?) -> Any? {
+/// Seed `rng-m` at block `b` from its immediate-dominator's `br (l.ult x:i64 C) b _` edge (`0 <= x <= C - 1`) when `b` has sole pred `sp`.
+private func xaAirR17usSeedBrRng(_ b: Int64, _ sp: Int64, _ blks: [Any], _ bi: Any?, _ predsM: Any?, _ defM: Any?, _ vt: Any?, _ ir: Any?) -> Any? {
     let ps = predsM[b]
     if !(sp >= 0 && pairp(ps) && ps.1 == nil && ps.0 == sp) {
         return ir
@@ -6003,6 +6025,7 @@ private func xaAirR17usSeedBrRng(_ b: Int64, _ sp: Int64, _ blks: [Any], _ bi: A
                 tb == b &&
                 !(tb == fb) &&
                 xaAirVOpTag(nth(0, cas)) == "var" &&
+                String(xaAirVOpType(nth(0, cas), vt)) == "i64" &&
                 xaAirVOpTag(nth(1, cas)) == "imm-i" &&
                 (xaAirS3FixnumP(xaAirVOpArg1(nth(1, cas)))) != nil &&
                 xaAirVOpArg1(nth(1, cas)) > 0 &&
@@ -6026,7 +6049,7 @@ private func xaAirR17usUnscBlks(_ rpo: Any?, _ blks: [Any], _ bi: Any?, _ predsM
         let sp = ((b > 0 && (idom.index(forKey: b) != nil)) ? idom[b] : -1)
         let iu = ((sp >= 0 && (outU.index(forKey: sp) != nil)) ? outU[sp] : [:])
         let ir0 = ((sp >= 0 && (outR.index(forKey: sp) != nil)) ? outR[sp] : [:])
-        let ir = xaAirR17usSeedBrRng(b, sp, blks, bi, predsM, defM, ir0)
+        let ir = xaAirR17usSeedBrRng(b, sp, blks, bi, predsM, defM, vt, ir0)
         let ig = ((sp >= 0 && (outG.index(forKey: sp) != nil)) ? outG[sp] : [:])
         let it = ((sp >= 0 && (outT.index(forKey: sp) != nil)) ? outT[sp] : [:])
         let `is` = ((sp >= 0 && (outS.index(forKey: sp) != nil)) ? outS[sp] : [:])

@@ -5315,32 +5315,33 @@ private fun xaAirR17cuBfs(wl: Any?, blks: List<Any?>, bi: Any?, hbid: Long, exit
     }
 }
 
-// Inspect terminator edges of block `b` targeting `hnm` or `bset`; returns `(list lo lbid largs)` or nil.
-private fun xaAirR17cuScanOps(ops: Any?, b: Long, inB: Any?, hnm: String, bset: Any?, bi: Any?, lo: Any?, lbid: Any?, largs: Any?): Any? {
+// Inspect terminator edges of block `b` targeting `hnm`, `body-b`, or `bset`; returns `(list lo lbid largs)` or nil.
+private fun xaAirR17cuScanOps(ops: Any?, b: Long, inB: Any?, hnm: String, bodyB: Long, bset: Any?, bi: Any?, lo: Any?, lbid: Any?, largs: Any?): Any? {
     if (ops == null) {
         return listOf(lo, lbid, largs)
     } else {
         val a = ops.first
         when {
             xaAirVOpTag(a) == "sw-arm" -> {
-                return xaAirR17cuScanOps(Pair(nth(2L, a), ops.second), b, inB, hnm, bset, bi, lo, lbid, largs)
+                return xaAirR17cuScanOps(Pair(nth(2L, a), ops.second), b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
             }
             xaAirVOpTag(a) == "blk-ref" -> {
                 val tnm = xaAirVOpArg1(a).toString()
                 val tid = bi[tnm]
                 val ea = xaAirVOpArg2(a)
                 when {
-                    (!(inB != null) && tid != null && bset.containsKey(tid)) -> {
+                    ((!(inB != null) && tid != null && bset.containsKey(tid)) ||
+                        (inB != null && tid != null && tid == bodyB)) -> {
                         return null
                     }
                     !(tnm == hnm) -> {
-                        return xaAirR17cuScanOps(ops.second, b, inB, hnm, bset, bi, lo, lbid, largs)
+                        return xaAirR17cuScanOps(ops.second, b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
                     }
                     inB != null -> {
                         if (lbid >= 0L || ea == null) {
                             return null
                         } else {
-                            return xaAirR17cuScanOps(ops.second, b, inB, hnm, bset, bi, lo, b, ea)
+                            return xaAirR17cuScanOps(ops.second, b, inB, hnm, bodyB, bset, bi, lo, b, ea)
                         }
                     }
                     (pairp(ea) &&
@@ -5349,7 +5350,7 @@ private fun xaAirR17cuScanOps(ops: Any?, b: Long, inB: Any?, hnm: String, bset: 
                         xaAirVOpArg1(ea.first) >= -1048576L &&
                         xaAirVOpArg1(ea.first) <= 1048576L &&
                         (lo == null || lo == xaAirVOpArg1(ea.first))) -> {
-                        return xaAirR17cuScanOps(ops.second, b, inB, hnm, bset, bi, xaAirVOpArg1(ea.first), lbid, largs)
+                        return xaAirR17cuScanOps(ops.second, b, inB, hnm, bodyB, bset, bi, xaAirVOpArg1(ea.first), lbid, largs)
                     }
                     else -> {
                         return null
@@ -5357,25 +5358,37 @@ private fun xaAirR17cuScanOps(ops: Any?, b: Long, inB: Any?, hnm: String, bset: 
                 }
             }
             else -> {
-                return xaAirR17cuScanOps(ops.second, b, inB, hnm, bset, bi, lo, lbid, largs)
+                return xaAirR17cuScanOps(ops.second, b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
             }
         }
     }
 }
 
-private fun xaAirR17cuScanEdges(blks: List<Any?>, b: Long, nb: Long, hbid: Long, hnm: String, bset: Any?, bi: Any?, lo: Any?, lbid: Any?, largs: Any?): Any? {
+private fun xaAirR17cuScanEdges(blks: List<Any?>, b: Long, nb: Long, hbid: Long, hnm: String, bodyB: Long, bset: Any?, bi: Any?, lo: Any?, lbid: Any?, largs: Any?): Any? {
     if (b >= nb) {
         return listOf(lo, lbid, largs)
     } else if (b == hbid) {
-        return xaAirR17cuScanEdges(blks, b + 1L, nb, hbid, hnm, bset, bi, lo, lbid, largs)
+        return xaAirR17cuScanEdges(blks, b + 1L, nb, hbid, hnm, bodyB, bset, bi, lo, lbid, largs)
     } else {
         val tm = xaAirBlkTerm(blks[b.toInt()])
         val inB = bset.containsKey(b)
-        val r = if (tm == null) listOf(lo, lbid, largs) else xaAirR17cuScanOps(xaAirTermArgs(tm), b, inB, hnm, bset, bi, lo, lbid, largs)
+        val r = if (tm == null) listOf(lo, lbid, largs) else xaAirR17cuScanOps(xaAirTermArgs(tm), b, inB, hnm, bodyB, bset, bi, lo, lbid, largs)
         if (r == null) {
             return null
         } else {
-            return xaAirR17cuScanEdges(blks, b + 1L, nb, hbid, hnm, bset, bi, nth(0L, r), nth(1L, r), nth(2L, r))
+            return xaAirR17cuScanEdges(
+                blks,
+                b + 1L,
+                nb,
+                hbid,
+                hnm,
+                bodyB,
+                bset,
+                bi,
+                nth(0L, r),
+                nth(1L, r),
+                nth(2L, r)
+            )
         }
     }
 }
@@ -5831,7 +5844,7 @@ private fun xaAirR17cuTryBlks(fn: Any?, blks: List<Any?>, b: Long, nb: Long, bi:
                     return xaAirR17cuTryBlks(fn, blks, b + 1L, nb, bi, defM, uid)
                 } else {
                     val bset = nth(0L, bf)
-                    val er = xaAirR17cuScanEdges(blks, 0L, nb, b, hnm, bset, bi, null, -1L, null)
+                    val er = xaAirR17cuScanEdges(blks, 0L, nb, b, hnm, bodyB, bset, bi, null, -1L, null)
                     val lo = if (er == null) null else nth(0L, er)
                     val lbid = if (er == null) -1L else nth(1L, er)
                     val largs = if (er == null) null else nth(2L, er)
@@ -6115,10 +6128,11 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
         val `as` = xaAirInstArgs(ins)
         val ds = xaAirInstDsts(ins)
         val dnm = if (pairp(ds) && ds.second == null) xaAirVDstName(ds.first) else ""
+        val d64 = (!(dnm == "") && (nth(1L, ds.first)).toString() == "i64")
         when {
             (op == "l.sext" &&
                 xaListLen(`as`) == 2L &&
-                !(dnm == "") &&
+                d64 != null &&
                 xaAirVOpTag(nth(0L, `as`)) == "imm-type" &&
                 (xaAirVOpArg1(nth(0L, `as`))).toString() == "i64" &&
                 (xaAirVOpType(nth(1L, `as`), vt)).toString() == "i32") -> {
@@ -6128,11 +6142,15 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
             }
             (op == "l.shl" &&
                 xaListLen(`as`) == 2L &&
-                !(dnm == "") &&
+                d64 != null &&
                 xaAirVOpTag(nth(0L, `as`)) == "var" &&
                 xaAirVOpTag(nth(1L, `as`)) == "imm-i" &&
                 xaAirVOpArg1(nth(1L, `as`)) == 3L &&
-                rngM.containsKey(xaAirVOpArg1(nth(0L, `as`)))) -> {
+                rngM.containsKey(xaAirVOpArg1(nth(0L, `as`))) &&
+                run {
+                    val rg = rngM[xaAirVOpArg1(nth(0L, `as`))]
+                    (rg.first >= -1152921504606846976L && rg.second <= 1152921504606846975L)
+                }) -> {
                 val rg = rngM[xaAirVOpArg1(nth(0L, `as`))]
                 val lo = rg.first
                 val hi = rg.second
@@ -6154,7 +6172,7 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
             }
             (op == "l.shl" &&
                 xaListLen(`as`) == 2L &&
-                !(dnm == "") &&
+                d64 != null &&
                 xaAirVOpTag(nth(0L, `as`)) == "var" &&
                 xaAirVOpTag(nth(1L, `as`)) == "imm-i" &&
                 xaAirVOpArg1(nth(1L, `as`)) == 6L &&
@@ -6192,7 +6210,7 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
             }
             (op == "l.add" &&
                 xaListLen(`as`) == 2L &&
-                !(dnm == "") &&
+                d64 != null &&
                 xaAirInstFacts(ins) == null &&
                 ((xaAirVOpTag(nth(0L, `as`)) == "var" &&
                         unscM.containsKey(xaAirVOpArg1(nth(0L, `as`))) &&
@@ -6242,13 +6260,17 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
             }
             (op == "l.add" &&
                 xaListLen(`as`) == 2L &&
-                !(dnm == "") &&
+                d64 != null &&
                 xaAirVOpTag(nth(0L, `as`)) == "var" &&
                 rngM.containsKey(xaAirVOpArg1(nth(0L, `as`))) &&
                 xaAirVOpTag(nth(1L, `as`)) == "imm-i" &&
                 (xaAirS3FixnumP(xaAirVOpArg1(nth(1L, `as`)))) != null &&
                 xaAirVOpArg1(nth(1L, `as`)) >= -1024L &&
-                xaAirVOpArg1(nth(1L, `as`)) <= 1024L) -> {
+                xaAirVOpArg1(nth(1L, `as`)) <= 1024L &&
+                run {
+                    val rg = rngM[xaAirVOpArg1(nth(0L, `as`))]
+                    (rg.first >= -4611686018427387904L && rg.second <= 4611686018427387903L)
+                }) -> {
                 val rg = rngM[xaAirVOpArg1(nth(0L, `as`))]
                 val d = xaAirVOpArg1(nth(1L, `as`))
                 return xaAirR17usUnscIv(
@@ -6271,6 +6293,7 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
                 !(dnm == "") &&
                 xaAirInstFacts(ins) == null &&
                 xaAirVOpTag(nth(0L, `as`)) == "var" &&
+                (xaAirVOpType(nth(0L, `as`), vt)).toString() == "i64" &&
                 unscM.containsKey(xaAirVOpArg1(nth(0L, `as`))) &&
                 xaAirVOpTag(nth(1L, `as`)) == "imm-i" &&
                 (xaAirS3FixnumP(xaAirVOpArg1(nth(1L, `as`)))) != null &&
@@ -6297,11 +6320,7 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
                     true
                 )
             }
-            (op == "l.select" &&
-                xaListLen(`as`) == 3L &&
-                !(dnm == "") &&
-                (nth(1L, ds.first)).toString() == "i64" &&
-                xaAirInstFacts(ins) == null) -> {
+            (op == "l.select" && xaListLen(`as`) == 3L && d64 != null && xaAirInstFacts(ins) == null) -> {
                 val ua = xaAirR17usUnscOp(nth(1L, `as`), unscM)
                 val ub = xaAirR17usUnscOp(nth(2L, `as`), unscM)
                 val aOp = if (xaAirVOpTag(nth(1L, `as`)) == "var" && subM.containsKey(xaAirVOpArg1(nth(1L, `as`)))) subM[xaAirVOpArg1(nth(1L, `as`))] else nth(1L, `as`)
@@ -6399,7 +6418,7 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
             }
             (op == "l.sar" &&
                 xaListLen(`as`) == 2L &&
-                !(dnm == "") &&
+                d64 != null &&
                 xaAirInstFacts(ins) == null &&
                 xaAirInstAttrs(ins) == null &&
                 xaAirVOpTag(nth(0L, `as`)) == "var" &&
@@ -6426,6 +6445,7 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
                 xaListLen(`as`) == 2L &&
                 !(dnm == "") &&
                 xaAirVOpTag(nth(0L, `as`)) == "var" &&
+                (xaAirVOpType(nth(0L, `as`), vt)).toString() == "i64" &&
                 rngM.containsKey(xaAirVOpArg1(nth(0L, `as`))) &&
                 xaAirVOpTag(nth(1L, `as`)) == "imm-i" &&
                 (xaAirS3FixnumP(xaAirVOpArg1(nth(1L, `as`)))) != null &&
@@ -6453,6 +6473,7 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
                 xaListLen(`as`) == 2L &&
                 !(dnm == "") &&
                 xaAirVOpTag(nth(0L, `as`)) == "var" &&
+                (xaAirVOpType(nth(0L, `as`), vt)).toString() == "i64" &&
                 rngM.containsKey(xaAirVOpArg1(nth(0L, `as`))) &&
                 xaAirVOpTag(nth(1L, `as`)) == "imm-i" &&
                 xaAirVOpArg1(nth(1L, `as`)) == -2147483648L &&
@@ -6478,6 +6499,7 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
                 xaAirVOpTag(nth(0L, `as`)) == "imm-type" &&
                 (xaAirVOpArg1(nth(0L, `as`))).toString() == "i32" &&
                 xaAirVOpTag(nth(1L, `as`)) == "var" &&
+                (xaAirVOpType(nth(1L, `as`), vt)).toString() == "i64" &&
                 rngM.containsKey(xaAirVOpArg1(nth(1L, `as`))) &&
                 (rngM[xaAirVOpArg1(nth(1L, `as`))]).first >= -2147483648L &&
                 (rngM[xaAirVOpArg1(nth(1L, `as`))]).second <= 2147483647L) -> {
@@ -6529,8 +6551,8 @@ private fun xaAirR17usUnscIv(iv: List<Any?>, i: Long, n: Long, vt: Any?, unscM: 
     }
 }
 
-// Seed `rng-m` at block `b` from its immediate-dominator's `br (l.ult x C) b _` edge (`0 <= x <= C - 1`) when `b` has sole pred `sp`.
-private fun xaAirR17usSeedBrRng(b: Long, sp: Long, blks: List<Any?>, bi: Any?, predsM: Any?, defM: Any?, ir: Any?): Any? {
+// Seed `rng-m` at block `b` from its immediate-dominator's `br (l.ult x:i64 C) b _` edge (`0 <= x <= C - 1`) when `b` has sole pred `sp`.
+private fun xaAirR17usSeedBrRng(b: Long, sp: Long, blks: List<Any?>, bi: Any?, predsM: Any?, defM: Any?, vt: Any?, ir: Any?): Any? {
     val ps = predsM[b]
     if (!(sp >= 0L && pairp(ps) && ps.second == null && ps.first == sp)) {
         return ir
@@ -6556,6 +6578,7 @@ private fun xaAirR17usSeedBrRng(b: Long, sp: Long, blks: List<Any?>, bi: Any?, p
                 tb == b &&
                 !(tb == fb) &&
                 xaAirVOpTag(nth(0L, cas)) == "var" &&
+                (xaAirVOpType(nth(0L, cas), vt)).toString() == "i64" &&
                 xaAirVOpTag(nth(1L, cas)) == "imm-i" &&
                 (xaAirS3FixnumP(xaAirVOpArg1(nth(1L, cas)))) != null &&
                 xaAirVOpArg1(nth(1L, cas)) > 0L &&
@@ -6579,7 +6602,7 @@ private fun xaAirR17usUnscBlks(rpo: Any?, blks: List<Any?>, bi: Any?, predsM: An
         val sp = if (b > 0L && idom.containsKey(b)) idom[b] else -1L
         val iu = if (sp >= 0L && outU.containsKey(sp)) outU[sp] else emptyMap()
         val ir0 = if (sp >= 0L && outR.containsKey(sp)) outR[sp] else emptyMap()
-        val ir = xaAirR17usSeedBrRng(b, sp, blks, bi, predsM, defM, ir0)
+        val ir = xaAirR17usSeedBrRng(b, sp, blks, bi, predsM, defM, vt, ir0)
         val ig = if (sp >= 0L && outG.containsKey(sp)) outG[sp] else emptyMap()
         val it = if (sp >= 0L && outT.containsKey(sp)) outT[sp] else emptyMap()
         val `is` = if (sp >= 0L && outS.containsKey(sp)) outS[sp] else emptyMap()
