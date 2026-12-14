@@ -4374,7 +4374,11 @@ def xa_be_x64_sw_ft_flags_dead_p(xs, tails, depth):
     else:
         ins = head(xs)
         op = head(ins)
-        if (al_num_eq(op, 0) or al_num_eq(op, 50) or al_num_eq(op, 51) or al_num_eq(op, 191)):
+        if (al_num_eq(op, 0) or
+            al_num_eq(op, 50) or
+            al_num_eq(op, 51) or
+            al_num_eq(op, 191) or
+            al_num_eq(op, 267)):
             return xa_be_x64_sw_ft_flags_dead_p(tail(xs), tails, depth)
         elif (al_num_eq(op, 7) and al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, ins)))):
             t2 = tails.get(nth(1, ins))

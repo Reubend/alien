@@ -259,7 +259,7 @@ def xa_be_leaf_mir_term_p(ins, isa):
 
 # True when ins is alignment padding (x86-64 `align16` forms).
 def xa_be_leaf_mir_pad_p(ins):
-    return (xa_be_x64_leaf_in_p(head(ins), [51, 191]) if pairp(ins) else None)
+    return (xa_be_x64_leaf_in_p(head(ins), [51, 191, 267]) if pairp(ins) else None)
 
 # Index of the instruction before i that can fall through into i (skipping padding), or -1 when none does.
 def xa_be_leaf_mir_fall_pred(code, i, isa):
@@ -350,7 +350,8 @@ def xa_be_x64_leaf_pre_ins_ex_p(ins, frame_lo, frame_hi):
                     191,
                     207,
                     263,
-                    266
+                    266,
+                    267
                 ]
             ),
             lambda: al_or(
@@ -667,7 +668,33 @@ def xa_be_leaf_x64_touches_fp_sp_p(ins):
         return True
     elif al_truthy(xa_be_x64_leaf_in_p(
         op,
-        [0, 5, 6, 7, 8, 21, 51, 52, 83, 86, 87, 88, 89, 90, 91, 94, 116, 117, 152, 168, 184, 185, 191, 195]
+        [
+            0,
+            5,
+            6,
+            7,
+            8,
+            21,
+            51,
+            52,
+            83,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            94,
+            116,
+            117,
+            152,
+            168,
+            184,
+            185,
+            191,
+            267,
+            195
+        ]
     )):
         return None
     elif al_truthy(xa_be_x64_leaf_in_p(
@@ -1937,6 +1964,7 @@ def xa_be_x64_leaf_writes_p(ins, r):
             21,
             51,
             191,
+            267,
             10,
             13,
             22,

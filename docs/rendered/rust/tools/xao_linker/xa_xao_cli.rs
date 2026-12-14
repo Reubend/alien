@@ -2477,7 +2477,7 @@ pub fn xal_st_btbl_and_xao7() -> Val {
                                                     let bx = read_file(elf_x64);
                                                     let ba = read_file(elf_a64);
                                                     xal_rm_temp_dir(td);
-                                                    let cx = xal_st_check_btbl_elf(bx, 4184, 4198400, 4194496, 4194540, "x86-64 btbl");
+                                                    let cx = xal_st_check_btbl_elf(bx, 4184, 4198400, 4194496, 4194572, "x86-64 btbl");
                                                     if al_truthy(&(cx)) {
                                                         cx
                                                     } else {

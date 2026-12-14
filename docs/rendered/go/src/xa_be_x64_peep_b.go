@@ -463,7 +463,7 @@ func xaBeX64ExtSext16(k any) any {
 // local
 func xaBeX64ExtIndepInsP(ins any, r any) any {
 	op := alHead(ins)
-	if ((op == 51) || (op == 191)) {
+	if ((op == 51) || (op == 191) || (op == 267)) {
 		return true
 	} else if ((op == 1) ||
 		(op == 2) ||
@@ -800,7 +800,7 @@ func xaBeX64ExtDefMask(ins any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 3, 5, 6, 7, 8, 10, 13, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 50, 51, 71, 75, 136, 142, 144, 186, 188, 190, 191, 210, 211, 248:
+	case 0, 3, 5, 6, 7, 8, 10, 13, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 50, 51, 71, 75, 136, 142, 144, 186, 188, 190, 191, 267, 210, 211, 248:
 		return 0
 	case 17:
 		return 2048
@@ -1343,7 +1343,8 @@ func xaBeX64SpMentionsRegP(ins any, r any) any {
 		(op == 52) ||
 		(op == 75) ||
 		(op == 186) ||
-		(op == 191)) {
+		(op == 191) ||
+		(op == 267)) {
 		return nil
 	} else if ((op == 1) ||
 		(op == 2) ||
@@ -4211,7 +4212,7 @@ func xaBeX64AvxReadBit(r any, defM any, useM any) any {
 // local
 func xaBeX64AvxSymStep(ins any, env any, st any, defM any, useM any, cnt any, limR any) any {
 	op := alHead(ins)
-	if ((op == 51) || (op == 191)) {
+	if ((op == 51) || (op == 191) || (op == 267)) {
 		return []any{env, st, defM, useM}
 	} else {
 		d := nth(1, ins)
@@ -5135,6 +5136,7 @@ func xaBeX64LfPreIdxOkP(acc any, cnt any, idxR any) any {
 		op := alHead(ins)
 		if ((op == 51) ||
 			(op == 191) ||
+			(op == 267) ||
 			(op == 5) ||
 			(op == 6) ||
 			(op == 10) ||
@@ -5384,7 +5386,8 @@ func xaBeX64LfMatchLatch(origRev any, acc any) any {
 // Match the header load of lane `j` (`0..3`) at the front of `xs`, returning `(list dst base disp ix rest)` or nil.
 // local
 func xaBeX64LfLaneHdr(xs any, j int64, step int64, cnt any, idxR any) any {
-	if (pairp(xs) && ((alHead(alHead(xs)) == 51) || (alHead(alHead(xs)) == 191))) {
+	if (pairp(xs) &&
+		((alHead(alHead(xs)) == 51) || (alHead(alHead(xs)) == 191) || (alHead(alHead(xs)) == 267))) {
 		return xaBeX64LfLaneHdr(alTail(xs), j, step, cnt, idxR)
 	} else if (step == 32) {
 		if (xs == nil) {
@@ -5934,7 +5937,7 @@ func xaBeX64StPreOkP(acc any, cnt any, idxR any, copyR any, limR any) any {
 		if (alTruthy(func() any {
 				__xar_case_k := op0
 				switch __xar_case_k {
-				case 5, 6, 10, 22, 28, 263, 51, 191:
+				case 5, 6, 10, 22, 28, 263, 51, 191, 267:
 					return true
 				default:
 					return nil
@@ -6031,7 +6034,7 @@ func xaBeX64StSlotDeadP(xs any, off any, fuel int64) any {
 	} else {
 		ins := alHead(xs)
 		op := alHead(ins)
-		if ((op == 0) || (op == 51) || (op == 191)) {
+		if ((op == 0) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64StSlotDeadP(alTail(xs), off, alWrap((fuel - 1)))
 		} else if (((op == 3) || (op == 142)) && (nth(1, ins) == 5) && (nth(2, ins) == off)) {
 			return true
@@ -6086,7 +6089,7 @@ func xaBeX64StSymStep(ins any, s any, cnt any) any {
 	wsl := alVecRef(s, 9)
 	nodes := alHead(st)
 	nn := alHead(alTail(st))
-	if ((op == 51) || (op == 191)) {
+	if ((op == 51) || (op == 191) || (op == 267)) {
 		return s
 	} else if (op == 1) {
 		d := nth(1, ins)

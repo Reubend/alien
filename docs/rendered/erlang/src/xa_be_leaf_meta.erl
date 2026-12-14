@@ -32,13 +32,15 @@ xa_be_leaf_gm_zeros_p(Text, P, B) ->
         end
     end.
 
-%% True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` NOPs, or
-%% `align8` zero bytes. A zero-length gap is fill.
+%% True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` / `align64` NOPs,
+%% or `align8` zero bytes. A zero-length gap is fill.
 xa_be_leaf_gm_x64_fill_p(Text, P, B) ->
     case (P =:= B) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            case (((xa_be_leaf_gm_up(P, 16) =:= B) orelse (xa_be_leaf_gm_up(P, 32) =:= B)) andalso
+            case (((xa_be_leaf_gm_up(P, 16) =:= B) orelse
+                    (xa_be_leaf_gm_up(P, 32) =:= B) orelse
+                    (xa_be_leaf_gm_up(P, 64) =:= B)) andalso
                 (al_sub(Text, P, B) =:= xa_be_leaf_gm_nops(al_wrap((B - P))))) of
                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                 _ ->

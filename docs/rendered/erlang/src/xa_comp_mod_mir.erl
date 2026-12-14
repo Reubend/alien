@@ -259,7 +259,7 @@ xa_air_par_compile_chunk(Task) ->
     Sdefs = al_nth(2, Res),
     Cpos0 = al_car(Csst),
     Cpad = case al_truthy(xa_cmod_o2_p(Mf)) of
-        true -> xa_align32_pad(Cpos0);
+        true -> xa_align64_pad(Cpos0);
         false -> 0
     end,
     Cpos = al_wrap((Cpos0 + Cpad)),
@@ -348,7 +348,10 @@ xa_air_par_compile_fns(Funcs, ModData, Labels, DataMap, Cmod, FastRaP, Sst0) ->
             Tasks = xa_air_split_chunks_rr(Funcs, Nworkers, Id0, 10000000, Cmodw, FnLblMap, DataMap, FastRaP, Facts),
             ResVec = pmap_vec(fun xa_air_par_compile_chunk/1, Tasks),
             Pos0 = al_car(Sst0),
-            Pad0 = xa_align32_pad(Pos0),
+            Pad0 = case al_truthy(xa_cmod_o2_p(Cmodp)) of
+                true -> xa_align64_pad(Pos0);
+                false -> xa_align32_pad(Pos0)
+            end,
             Pos0a = al_wrap((Pos0 + Pad0)),
             Acc0a = xa_push_nops(Pad0, al_nth(2, Sst0)),
             xa_par_merge_chunks_opts(
@@ -2663,7 +2666,7 @@ xa_air_merge_chunk_cmod(Cres, Mod) ->
 %% Append a compiled worker chunk's aligned machine bytes and shifted symbol definitions onto `sst`.
 xa_air_append_chunk_code(Cres, Vbase, Sst) ->
     Pos0 = al_car(Sst),
-    Pad0 = xa_align32_pad(Pos0),
+    Pad0 = xa_align64_pad(Pos0),
     Pos0a = al_wrap((Pos0 + Pad0)),
     Acc0a = xa_push_nops(Pad0, al_nth(2, Sst)),
     Cpos = al_nth(0, Cres),
@@ -4393,7 +4396,7 @@ xa_m4b_lbl_pairs_to_tbl(Ps, Tbl) ->
     end.
 
 %% Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
-%% Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+%% Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 % local
 xa_m4b_user_ir_safe_p(Insts) ->
     case (Insts =:= nil orelse Insts =:= []) of
@@ -4412,14 +4415,17 @@ xa_m4b_user_ir_safe_p(Insts) ->
                                 true -> xa_m4b_user_ir_safe_p(al_cdr(Insts));
                                 false -> nil
                             end;
-                            false -> case (Op =:= 191) of
+                            false -> case ((Op =:= 191) orelse (Op =:= 267)) of
                                 true -> case (al_null(al_cdr(Ins)) orelse
                                     (al_pairp(al_cdr(Ins)) andalso
                                         al_null(al_cdr(al_cdr(Ins))) andalso
                                         is_number(al_nth(1, Ins)) andalso
                                         (not is_float(al_nth(1, Ins))) andalso
                                         (al_nth(1, Ins) >= 0) andalso
-                                        (al_nth(1, Ins) =< 31))) of
+                                        (al_nth(1, Ins) =< case (Op =:= 267) of
+                                            true -> 63;
+                                            false -> 31
+                                        end))) of
                                     true -> xa_m4b_user_ir_safe_p(al_cdr(Insts));
                                     false -> nil
                                 end;

@@ -273,7 +273,7 @@ def xa_acr_c_par_compile_user_chunk(task):
     sdefs = nth(2, res)
     chunk_mf = nth(3, res)
     cpos0 = head(csst)
-    cpad = xa_align32_pad(cpos0)
+    cpad = (xa_align64_pad(cpos0) if al_truthy(o2_p) else xa_align32_pad(cpos0))
     cpos = al_wrap((cpos0 + cpad))
     cacc = xa_acr_c_norm_cacc_strs(xa_push_nops(cpad, nth(2, csst)), None)
     packed = xa_par_pack_cacc(cacc, 0, None, None)
@@ -314,7 +314,7 @@ def xa_acr_c_compile_user_fns(funcs, mod_data, fn_lbl_map, data_map, cmod, o2_p,
         res_vec = pmap_vec(xa_acr_c_par_compile_user_chunk, tasks)
         mf1 = xa_acr_c_fold_chunk_mf(res_vec, 0, al_len(res_vec), mf)
         pos0 = head(sst)
-        pad0 = xa_align32_pad(pos0)
+        pad0 = (xa_align64_pad(pos0) if al_truthy(o2_p) else xa_align32_pad(pos0))
         pos0a = al_wrap((pos0 + pad0))
         acc0a = xa_push_nops(pad0, nth(2, sst))
         merged = xa_par_merge_chunks_opts(
@@ -352,7 +352,7 @@ def xa_acr_c_compile_opt_fns(opt_fns, opt_data, merged_lbls, opt_dm, cmod0d, sst
         tasks = xa_air_split_chunks_rr(opt_fns, nworkers, id0, 10000000, cmodw, merged_lbls, opt_dm, None, None)
         res_vec = pmap_vec(xa_air_par_compile_chunk, tasks)
         pos0 = head(sst2)
-        pad0 = xa_align32_pad(pos0)
+        pad0 = (xa_align64_pad(pos0) if al_truthy(xa_cmod_o2_p(cmod0d)) else xa_align32_pad(pos0))
         pos0a = al_wrap((pos0 + pad0))
         acc0a = xa_push_nops(pad0, nth(2, sst2))
         return xa_par_merge_chunks_opts(

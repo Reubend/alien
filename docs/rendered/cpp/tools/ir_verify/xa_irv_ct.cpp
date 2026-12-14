@@ -5483,12 +5483,12 @@ inline std::string al_read_file(const std::string&) { return {}; }
     } else {
       return std::make_tuple(xct_viol(c, al_cat(xcb_where(c, idx), ": malformed nop/align arity (fail closed)")), st, int64_t{3}, nullptr);
     }
-  } else if (op == int64_t{191}) {
+  } else if ((op == int64_t{191}) || (op == int64_t{267})) {
     const auto al = xav_list_len(ins);
     if ((al == int64_t{1}) || ((al == int64_t{2}) && al_truthy(fixnump(al_nth(int64_t{1}, ins))))) {
       return std::make_tuple(c, st, int64_t{0}, nullptr);
     } else {
-      return std::make_tuple(xct_viol(c, al_cat(xcb_where(c, idx), ": malformed align32 operand (fail closed)")), st, int64_t{3}, nullptr);
+      return std::make_tuple(xct_viol(c, al_cat(xcb_where(c, idx), ": malformed align operand (fail closed)")), st, int64_t{3}, nullptr);
     }
   } else if (xcb_simd_op_p(op)) {
     return xcb_step_simd(c, st, ins, idx);
@@ -6320,7 +6320,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
           return al_and(
             al_is_pair(al_tail(insts)),
             [&]() -> AlVal {
-              return (al_equal(arch, "a64") ? al_eq(al_head(i0), al_sym("align32")) : (al_is_int(al_head(i0)) && (al_head(i0) == int64_t{191})));
+              return (al_equal(arch, "a64") ? al_eq(al_head(i0), al_sym("align32")) : (al_is_int(al_head(i0)) && ((al_head(i0) == int64_t{191}) || (al_head(i0) == int64_t{267}))));
             }
           );
         }

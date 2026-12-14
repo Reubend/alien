@@ -3506,18 +3506,18 @@ func xaBeX64ChkOneInst(_ ins: Any?, _ idx: Any?, _ errs: Any?) -> Any? {
         let op = ins.0
         if !numberp(op) {
             return ("non-integer opcode at #" + String(idx), errs)
-        } else if (op < 0 || op > 266 || op == 146 || op == 147 || op == 149 || op == 182) {
-            return ("opcode out of range 0..266 at #" + String(idx), errs)
-        } else if op == 191 {
+        } else if (op < 0 || op > 267 || op == 146 || op == 147 || op == 149 || op == 182) {
+            return ("opcode out of range 0..267 at #" + String(idx), errs)
+        } else if (op == 191 || op == 267) {
             if (ins.1 == nil ||
                 (ins.1.1 == nil &&
                     numberp(nth(1, ins)) &&
                     !(f64p(nth(1, ins))) &&
                     nth(1, ins) >= 0 &&
-                    nth(1, ins) <= 31)) {
+                    nth(1, ins) <= ((op == 267 ? 63 : 31)))) {
                 return errs
             } else {
-                return ("invalid align32 padding at #" + String(idx), errs)
+                return ("invalid align padding at #" + String(idx), errs)
             }
         } else if op == 186 {
             let kind = nth(1, ins)
@@ -4010,7 +4010,15 @@ func xaBeX64ChkLocalRefs(_ refs: Any?, _ definedLbls: Any?, _ errs: Any?) -> Any
 
 /// Run post-emission structural verification on a compiled x86-64 IR function with an explicit minimum guard size.
 func xaBeX64CheckIrFull(_ x86IrList: Any?, _ countedP: Any?, _ nGcSlots: Any?, _ noguardP: Any?, _ minFrame: Any?) -> Any? {
-    let body = ((pairp(x86IrList) && pairp(x86IrList.0) && (x86IrList.0.0 == 51 || x86IrList.0.0 == 191)) ? x86IrList.1 : x86IrList)
+    let body = ({
+        if (pairp(x86IrList) &&
+            pairp(x86IrList.0) &&
+            (x86IrList.0.0 == 51 || x86IrList.0.0 == 191 || x86IrList.0.0 == 267)) {
+            return x86IrList.1
+        } else {
+            return x86IrList
+        }
+    }())
     if (body == nil || !pairp(body.0) || !(body.0.0 == 0)) {
         return (nil, ["x86-ir-list must start with (0 fn-lbl)"])
     } else {
@@ -4069,7 +4077,7 @@ private func xaBeX64UpDeadRbpStP(_ off: Any?, _ xs: Any?, _ fuel: Int64) -> Any?
     } else {
         let x = xs.0
         let op = x.0
-        if (op == 0 || op == 51 || op == 191) {
+        if (op == 0 || op == 51 || op == 191 || op == 267) {
             return xaBeX64UpDeadRbpStP(off, xs.1, fuel - 1)
         } else if ((op == 3 || op == 142) && nth(1, x) == 5) {
             let d = nth(2, x)
@@ -4148,7 +4156,7 @@ private func xaBeX64UpCmpIndepP(_ ins: Any?, _ ins1: Any?) -> Any? {
 /// Single GPR destination of a frame-preserving op (not writing `rbp` or frame memory), -1 if pure/no-GPR-write, -2 else.
 private func xaBeX64UpSafeDef(_ ins: Any?, _ op: Any?) -> Any? {
     switch op {
-    case 5, 6, 10, 13, 22, 28, 263, 50, 51, 191, 150:
+    case 5, 6, 10, 13, 22, 28, 263, 50, 51, 191, 267, 150:
         return -1
     case 1, 2, 4, 11, 12, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 56, 61, 62, 69, 70, 77, 78, 135, 137, 138, 139, 141, 143, 163, 183, 189, 207, 245, 261:
         let d = nth(1, ins)
@@ -4420,7 +4428,7 @@ private func xaBeX64OvfDeadP(_ r: Any?, _ xs: Any?, _ ltM: Any?, _ callArityM: A
         let ins = xs.0
         let op = ins.0
         let rb = 1 << r
-        if (op == 0 || op == 51 || op == 191) {
+        if (op == 0 || op == 51 || op == 191 || op == 267) {
             return xaBeX64OvfDeadP(r, xs.1, ltM, callArityM, retMask, fuel - 1)
         } else if op == 21 {
             return (retMask & rb) == 0

@@ -969,7 +969,7 @@ def xa_air_m4b_par_fused_hfunc_chunk(task):
     bclos = (None if al_truthy(jit0) else reverse(tail(b3)))
     jit_f = (jit0 if al_truthy(jit0) else xa_air_m4b_any_full_runtime_ref_p(bclos))
     cpos0 = head(csst)
-    cpad = (xa_align32_pad(cpos0) if al_truthy(xa_cmod_o2_p(mf)) else 0)
+    cpad = (xa_align64_pad(cpos0) if al_truthy(xa_cmod_o2_p(mf)) else 0)
     cpos = al_wrap((cpos0 + cpad))
     cacc = xa_push_nops(cpad, nth(2, csst))
     packed = xa_par_pack_cacc(cacc, 0, None, None)
@@ -1323,7 +1323,7 @@ def xa_air_m4b_finish_unified_jit(cmodp, top_fn, user_tasks, top_task, k_user, i
     def_lbls = xa_air_m4b_collect_data_lbls(rt_data0, xa_lbl_put("xa_bss_base", True, nth(1, sst2)))
     jit_syms = xa_air_rt_filter_defined_syms(rt_jit_cands, def_lbls, None)
     upos0 = head(sst2)
-    upad0 = xa_align32_pad(upos0)
+    upad0 = (xa_align64_pad(upos0) if al_truthy(xa_cmod_o2_p(cmod0d)) else xa_align32_pad(upos0))
     fpr = xa_par_merge_chunks_range(
         res_vec,
         0,
@@ -1559,7 +1559,7 @@ def xa_air_m4b_finish_hmod_par(cmod0, top_fn, prof, hfuncs, mod_data, chk):
             bclo_refs = nth(2, s2)
             jit_syms = nth(3, s2)
             pos0 = head(sst2)
-            pad0 = (xa_align32_pad(pos0) if al_truthy(xa_cmod_o2_p(cmod0d)) else 0)
+            pad0 = (xa_align64_pad(pos0) if al_truthy(xa_cmod_o2_p(cmod0d)) else 0)
             pos0a = al_wrap((pos0 + pad0))
             acc0a = xa_push_nops(pad0, nth(2, sst2))
             fpr = xa_par_merge_chunks_opts(
@@ -2261,7 +2261,7 @@ def xa_compile_air_m4b_cmod_elf_plan(cmod0, prof, chk):
                 bclo_refs = nth(2, s2)
                 jit_syms = nth(3, s2)
                 pos0 = head(sst2)
-                pad0 = (xa_align32_pad(pos0) if al_truthy(xa_cmod_o2_p(cmod0d)) else 0)
+                pad0 = (xa_align64_pad(pos0) if al_truthy(xa_cmod_o2_p(cmod0d)) else 0)
                 pos0a = al_wrap((pos0 + pad0))
                 acc0a = xa_push_nops(pad0, nth(2, sst2))
                 fpr = xa_par_merge_chunks_opts(

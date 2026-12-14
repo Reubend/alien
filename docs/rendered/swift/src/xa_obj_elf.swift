@@ -954,12 +954,12 @@ private func xaObjElfBuildShstr(_ textSecName: Any?, _ leafP: Any?) -> Any? {
     return [shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu, oLeaf]
 }
 
-/// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
+/// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`.
 private func xaObjElfTailMeta(_ bundle: Any?) -> Any? {
     let tail = xaObjBssDrop(bundle, 15)
     let m = ((pairp(tail) && pairp(tail.0)) ? tail.0 : nil)
     let sec = ((pairp(m) && stringp(nth(0, m)) && Int64((nth(0, m)).count) > 0) ? nth(0, m) : ".text")
-    let al = ((pairp(m) && pairp(m.1) && numberp(nth(1, m)) && nth(1, m) > 0) ? nth(1, m) : 32)
+    let al = ((pairp(m) && pairp(m.1) && numberp(nth(1, m)) && nth(1, m) > 0) ? nth(1, m) : 64)
     let szm = ((pairp(m) && pairp(m.1) && pairp(m.1.1)) ? nth(2, m) : nil)
     return [sec, al, szm]
 }
@@ -1760,6 +1760,7 @@ private func xaFfiCstrFlagsDeadP(_ xs: Any?, _ live: Any?, _ tails: Any?, _ seen
             37,
             51,
             191,
+            267,
             56,
             57,
             58,
@@ -1835,6 +1836,7 @@ private func xaFfiCstrReadsRegP(_ ins: Any?, _ r: Any?) -> Any? {
             184,
             185,
             191,
+            267,
             195
         ]
     )) != nil {
@@ -1890,6 +1892,7 @@ private func xaFfiCstrWritesRegP(_ ins: Any?, _ r: Any?) -> Any? {
             184,
             185,
             191,
+            267,
             195
         ]
     )) != nil {
@@ -2209,7 +2212,7 @@ private func xaFfiCstrAluOkP(_ ins: Any?, _ allowed: Any?) -> Any? {
     let op = (pairp(ins) ? ins.0 : nil)
     if !numberp(op) {
         return nil
-    } else if (op == 51 || op == 191) {
+    } else if (op == 51 || op == 191 || op == 267) {
         return true
     } else if (xaBeX64LeafInP(
         op,
@@ -2406,7 +2409,7 @@ private func xaFfiCstrEmitInsts(_ xs: Any?, _ fall: Any?, _ cfg: Any?, _ cnt: An
                 cnt,
                 ub,
                 true,
-                ((ins == [51] || ins == [191]) ? (ins, acc) : acc)
+                ((ins == [51] || ins == [191] || ins == [267]) ? (ins, acc) : acc)
             )
         } else if xaFfiCstrMirBailBlkP(xs) != nil {
             return [([7, lBail], acc), cnt, true]

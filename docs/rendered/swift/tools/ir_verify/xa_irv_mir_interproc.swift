@@ -544,7 +544,7 @@ private func xavAmirIsrProOkP(_ imap: XaiInstVec, _ i: Int64, _ saveIdx: Int64, 
 /// True when `op` is a modelled zero-GPR-mask x86-64 MIR op that touches neither `rsp`/`rbp` nor stack memory.
 private func xavAmirIsrZeroRwOkP(_ op: Int64) -> Bool {
     switch op {
-    case 0, 5, 6, 7, 8, 9, 21, 46, 47, 48, 49, 50, 51, 75, 105, 186, 191:
+    case 0, 5, 6, 7, 8, 9, 21, 46, 47, 48, 49, 50, 51, 75, 105, 186, 191, 267:
         return true
     default:
         return nil

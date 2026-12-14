@@ -4143,7 +4143,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto bclos = al_if(al_truthy(jit0), [&]() { return nullptr; }, [&]() { return al_reverse(al_tail(b3)); });
     const auto jit_f = al_or(jit0, [&]() -> AlVal { return xa_air_m4b_any_full_runtime_ref_p(bclos); });
     const auto cpos0 = al_head(csst);
-    const auto cpad = al_if(al_truthy(xa_cmod_o2_p(mf)), [&]() { return xa_align32_pad(cpos0); }, [&]() { return int64_t{0}; });
+    const auto cpad = al_if(al_truthy(xa_cmod_o2_p(mf)), [&]() { return xa_align64_pad(cpos0); }, [&]() { return int64_t{0}; });
     const auto cpos = al_fx_add(cpos0, cpad);
     const auto cacc = xa_push_nops(cpad, al_nth(int64_t{2}, csst));
     const auto packed = xa_par_pack_cacc(cacc, int64_t{0}, nullptr, nullptr);

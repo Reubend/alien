@@ -354,7 +354,7 @@ function xaAcrCParCompileUserChunk(task) {
   const sdefs = nth(2n, res);
   const chunkMf = nth(3n, res);
   const cpos0 = head(csst);
-  const cpad = xaAlign32Pad(cpos0);
+  const cpad = (al_truthy(o2P) ? xaAlign64Pad(cpos0) : xaAlign32Pad(cpos0));
   const cpos = al_wrap((cpos0 + cpad));
   const cacc = xaAcrCNormCaccStrs(xaPushNops(cpad, nth(2n, csst)), null);
   const packed = xaParPackCacc(cacc, 0n, null, null);
@@ -398,7 +398,7 @@ function xaAcrCCompileUserFns(funcs, modData, fnLblMap, dataMap, cmod, o2P, pree
     const resVec = pmapVec(xaAcrCParCompileUserChunk, tasks);
     const mf1 = xaAcrCFoldChunkMf(resVec, 0n, al_len(resVec), mf);
     const pos0 = head(sst);
-    const pad0 = xaAlign32Pad(pos0);
+    const pad0 = (al_truthy(o2P) ? xaAlign64Pad(pos0) : xaAlign32Pad(pos0));
     const pos0a = al_wrap((pos0 + pad0));
     const acc0a = xaPushNops(pad0, nth(2n, sst));
     const merged = xaParMergeChunksOpts(
@@ -438,7 +438,7 @@ function xaAcrCCompileOptFns(optFns, optData, mergedLbls, optDm, cmod0d, sst2) {
     const tasks = xaAirSplitChunksRr(optFns, nworkers, id0, 10000000n, cmodw, mergedLbls, optDm, null, null);
     const resVec = pmapVec(xaAirParCompileChunk, tasks);
     const pos0 = head(sst2);
-    const pad0 = xaAlign32Pad(pos0);
+    const pad0 = (al_truthy(xaCmodO2P(cmod0d)) ? xaAlign64Pad(pos0) : xaAlign32Pad(pos0));
     const pos0a = al_wrap((pos0 + pad0));
     const acc0a = xaPushNops(pad0, nth(2n, sst2));
     return xaParMergeChunksOpts(

@@ -1338,12 +1338,12 @@ template <typename V = AlVal>
     const auto alen = xav_list_len(ins);
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{266}) ||
+      (op > int64_t{267}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..266: ", al_str(op));
+      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..267: ", al_str(op));
     } else {
       const auto xar_case_k = op;
       if (al_is_int(xar_case_k)) {
@@ -1794,15 +1794,16 @@ template <typename V = AlVal>
             }
           }
           case int64_t{191}:
+          case int64_t{267}:
           {
             if ((alen == int64_t{1}) ||
               ((alen == int64_t{2}) &&
                 al_truthy(fixnump(xav_i1(ins))) &&
                 (xav_i1(ins) >= int64_t{0}) &&
-                (xav_i1(ins) <= int64_t{31}))) {
+                (xav_i1(ins) <= ((op == int64_t{267}) ? int64_t{63} : int64_t{31})))) {
               return nullptr;
             } else {
-              return al_cat(fn_name, "@", al_str(idx), ": invalid align32 operand in op 191");
+              return al_cat(fn_name, "@", al_str(idx), ": invalid align operand in op ", al_str(op));
             }
           }
           case int64_t{189}:
@@ -2627,6 +2628,7 @@ template <typename V = AlVal>
       case int64_t{150}:
       case int64_t{186}:
       case int64_t{191}:
+      case int64_t{267}:
       {
         return std::make_tuple(int64_t{0}, int64_t{0}, int64_t{0}, int64_t{0});
       }
@@ -2742,6 +2744,7 @@ template <typename V = AlVal>
       case int64_t{28}:
       case int64_t{263}:
       case int64_t{266}:
+      case int64_t{267}:
       case int64_t{31}:
       case int64_t{32}:
       case int64_t{33}:
@@ -3498,7 +3501,7 @@ template <typename V = AlVal>
     }();
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{266}) ||
+      (op > int64_t{267}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||

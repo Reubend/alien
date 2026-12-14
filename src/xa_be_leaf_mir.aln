@@ -82,7 +82,7 @@
        (if (equal isa "x86-64") (xa-be-x64-leaf-in-p (car ins) '(21 7 8)) (xa-be-x64-leaf-in-p (car ins) '(ret b)))))
 
 ;; True when ins is alignment padding (x86-64 `align16` forms).
-(def xa-be-leaf-mir-pad-p (ins) (and (pairp ins) (xa-be-x64-leaf-in-p (car ins) '(51 191))))
+(def xa-be-leaf-mir-pad-p (ins) (and (pairp ins) (xa-be-x64-leaf-in-p (car ins) '(51 191 267))))
 
 ;; Index of the instruction before i that can fall through into i (skipping padding), or -1 when none does.
 (def xa-be-leaf-mir-fall-pred (code i isa)
@@ -109,7 +109,7 @@
   (and (pairp ins)
        (or (xa-be-x64-leaf-in-p (car ins)
              '(0 1 4 5 6 7 8 10 11 12 13 14 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 51 52 56 57 58 61 62 63 64 67 76
-               77 78 137 138 139 140 141 145 148 163 183 191 207 263 266))
+               77 78 137 138 139 140 141 145 148 163 183 191 207 263 266 267))
            (and (equal (car ins) 2) (equal (nth 2 ins) 5) (xa-be-leaf-priv-slot-p (nth 3 ins) frame-lo frame-hi))
            (and (xa-be-x64-leaf-in-p (car ins) '(3 142)) (equal (nth 1 ins) 5) (xa-be-leaf-priv-slot-p (nth 2 ins) frame-lo frame-hi)))))
 
@@ -221,7 +221,7 @@
     (cond
       ((not (numberp op)) t)
       ((xa-be-x64-leaf-in-p op '(9 18 19 20 59 182)) t)
-      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 52 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 52 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 267 195)) nil)
       ((xa-be-x64-leaf-in-p op '(4 10 11 12 13 16 31 32 33 34 35 36 57 58 61 62 63 64 65 66 67 80 96 115 137 138 141 142 183 207 266))
        (xa-be-leaf-x64-fp-sp-p (nth 1 ins)))
       ((xa-be-x64-leaf-in-p op '(79 92 95 114 140)) (xa-be-leaf-x64-fp-sp-p (nth 2 ins)))
@@ -667,7 +667,7 @@
   (let ((op (if (pairp ins) (car ins) nil)))
     (cond
       ((not (numberp op)) t)
-      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 191 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 191 267 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115)) nil)
       ((xa-be-x64-leaf-in-p op '(63 64 65 66)) (or (fx= r 0) (fx= r 2)))
       ((fx= op 52) (fx= r 2))
       ((xa-be-x64-leaf-in-p op '(76 140 145)) (equal (nth 2 ins) r))

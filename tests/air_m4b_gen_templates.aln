@@ -152,6 +152,7 @@
     ((xa-cmod-xcmbigord mod) "bignum interns")
     ((xa-cmod-xcmcold mod) "cold code")
     ((xa-air-m4b-gen-abs-p ir) "absolute code address")
+    ((fx= (xa-air-m4b-tmpl-align-kind ir) 64) "align64")
     ((not (xa-air-m4b-gen-quotes-ok-p (xa-cmod-xcmquos mod))) "non-f64 quote")
     ((not (xa-air-m4b-gen-data-ok-p (xa-cmod-xcmdata mod))) "unsupported static data")
     (t nil)))

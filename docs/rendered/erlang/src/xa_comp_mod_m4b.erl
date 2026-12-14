@@ -3383,7 +3383,7 @@ xa_air_m4b_par_fused_chunk(Task) ->
             end,
             Cpos0 = al_car(Csst),
             Cpad = case al_truthy(xa_cmod_o2_p(Mf)) of
-                true -> xa_align32_pad(Cpos0);
+                true -> xa_align64_pad(Cpos0);
                 false -> 0
             end,
             Cpos = al_wrap((Cpos0 + Cpad)),

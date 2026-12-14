@@ -354,7 +354,7 @@
 (def xa-be-x64-rcs-def-mask (ins lbl-to-bid)
   (let ((op (car ins)))
     (case op
-      ((0 3 5 6 10 13 17 18 20 21 22 28 263 39 41 43 45 188 190 248 51 191 71 75 186 79 81 82 83 85 86 87 88 89 90 91
+      ((0 3 5 6 10 13 17 18 20 21 22 28 263 39 41 43 45 188 190 248 51 191 267 71 75 186 79 81 82 83 85 86 87 88 89 90 91
         92 94 95 96 97 98 99 100 101 102 105 106 107 108 109 110 111 112 113 114 115 116 117 118
         119 121 122 123 124 125 126 127 128 129 130 131 133 134 136 142 144 150 151 152 153 154
         155 156 157 158 159 160 161 162 164 165 166 167 168 169 170 171 172 173 174 175 176 179 180 181 184
@@ -438,7 +438,7 @@
 (def xa-be-x64-rcs-subst-ins (ins remap-m)
   (let ((op (car ins)))
     (case op
-      ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 191 52 53 54 55 243 244 68 75 186 82 83 85 86 87 88 89 90 91 94 99
+      ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 191 267 52 53 54 55 243 244 68 75 186 82 83 85 86 87 88 89 90 91 94 99
         100 101 102 103 104 105 108 109 110 112 113 116 117 118 119 123 124 125 129 130 131 133
         150 152 153 154 155 156 157 158 159 160 161 162 164 165 166 167 168 169 170 172 173 174 175 176 179 180 181
         184 185 192 193 194 195 198 199 200 201 202 203 204 205 206 208 209 212 213 214
@@ -536,7 +536,7 @@
          (let ((u (xa-be-x64-lv-sc-rw-mask ins 0)))
            ;; Also check ops outside sc-rw-mask (`0, 5, 6, 7, 8, 21, 51, 52, 54, 55, 57, 58, 63..68, 69, 75, 78, 137, 138, 139, 183`)
            (cond
-             ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 51) (fx= op 191) (fx= op 52)
+             ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 51) (fx= op 191) (fx= op 267) (fx= op 52)
                   (fx= op 54) (fx= op 55) (fx= op 243) (fx= op 244) (fx= op 68) (fx= op 75) (fx= op 186) (fx= op 82) (fx= op 83) (fx= op 85) (fx= op 86)
                   (fx= op 87) (fx= op 88) (fx= op 89) (fx= op 90) (fx= op 91) (fx= op 94) (fx= op 99) (fx= op 100)
                   (fx= op 101) (fx= op 102) (fx= op 116) (fx= op 117) (fx= op 118) (fx= op 119) (fx= op 152)
@@ -1749,7 +1749,7 @@
 (def xa-be-x64-ccw-ins-gpr-mask (ins)
   (let ((op (car ins)))
     (case op
-      ((0 5 6 7 8 51 191 150) 0)
+      ((0 5 6 7 8 51 191 267 150) 0)
       ((4 10 11 12 13 15 16 31 32 33 34 35 36 61 62 70 137 183 138 207 141 266) (fxshl 1 (nth 1 ins)))
       ((17 71 79 92 140) (fxshl 1 (nth 2 ins)))
       ((1 22 23 24 25 26 27 28 263 29 30 37 56 69 77 78 189 139 163) (fxor (fxshl 1 (nth 1 ins)) (fxshl 1 (nth 2 ins))))
@@ -2268,7 +2268,7 @@
   (let ((op (car ins)))
     (cond
       ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 9) (fx= op 21) (fx= op 50) (fx= op 51)
-           (fx= op 52) (fx= op 75) (fx= op 150) (fx= op 186) (fx= op 191))
+           (fx= op 52) (fx= op 75) (fx= op 150) (fx= op 186) (fx= op 191) (fx= op 267))
        nil)
       ((or (fx= op 18) (fx= op 19) (fx= op 20) (fx= op 53) (fx= op 54) (fx= op 55) (fx= op 243) (fx= op 244) (fx= op 59) (fx= op 60)
            (fx= op 103) (null (cdr ins)))
@@ -2310,7 +2310,7 @@
   (let ((op (car ins)))
     (cond
       ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 9) (fx= op 21) (fx= op 50) (fx= op 51)
-           (fx= op 52) (fx= op 75) (fx= op 150) (fx= op 186) (fx= op 191))
+           (fx= op 52) (fx= op 75) (fx= op 150) (fx= op 186) (fx= op 191) (fx= op 267))
        0)
       ((null (cdr ins)) 61448)
       (t (xa-be-x64-crf-args-cs-mask (cdr ins) op 1 0)))))
@@ -2518,7 +2518,7 @@
     (let* ((ins (car xs)) (op (car ins)))
       (cond
         ((and (fx= op 10) (fx= (cadr ins) r)) (cons acc xs))
-        ((or (fx= op 51) (fx= op 191))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267))
          (xa-be-x64-pp-skip-indep r (cdr xs) lt-m (fx- fuel 1) single-ret-p (cons ins acc)))
         ((and (or (fx= op 5) (fx= op 6)) (xa-be-x64-pp-dead-at-tgt-p r (nth 2 ins) lt-m single-ret-p))
          (xa-be-x64-pp-skip-indep r (cdr xs) lt-m (fx- fuel 1) single-ret-p (cons ins acc)))

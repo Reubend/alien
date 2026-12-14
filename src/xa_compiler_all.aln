@@ -90,6 +90,8 @@
     ((equal op "ascii") 48)
     ((equal op "align8") 50)
     ((equal op "align16") 51)
+    ((equal op "align32") 191)
+    ((equal op "align64") 267)
     ((equal op "addsd-xx") 86)
     ((equal op "addpd-xx") 99)
     ((equal op "addss-xx") 118)
@@ -1573,7 +1575,7 @@
            (op (car ins)))
       (cond
         ((xa-peep-nop-p ins) (xa-peep-eflags-dead-p (cdr xs) depth))
-        ((or (fx= op 50) (fx= op 51) (fx= op 191)) (xa-peep-eflags-dead-p (cdr xs) depth))
+        ((or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-peep-eflags-dead-p (cdr xs) depth))
         ((xa-peep-eflags-safe-next-p ins) t)
         (t
          (case op
@@ -1587,7 +1589,7 @@
     ((null xs) nil)
     ((xa-peep-nop-p (car xs)) (xa-peep-next-real-ins (cdr xs)))
     ((let ((op (car (car xs))))
-       (or (eq op 50) (eq op 51) (eq op 191)))
+       (or (eq op 50) (eq op 51) (eq op 191) (eq op 267)))
      (xa-peep-next-real-ins (cdr xs)))
     (t (car xs))))
 
@@ -1838,7 +1840,7 @@
          (prev (car acc)))
     (cond
       ((xa-o2-branch-to-p prev lbl) (xa-peep-o2-emit ins (cdr acc) rem))
-      ((and (or (fx= (car prev) 51) (fx= (car prev) 191))
+      ((and (or (fx= (car prev) 51) (fx= (car prev) 191) (fx= (car prev) 267))
          (not (null (cdr acc)))
          (xa-o2-branch-to-p (car (cdr acc)) lbl))
        (xa-peep-o2-emit ins (cons prev (cdr (cdr acc))) rem))
@@ -1919,7 +1921,7 @@
           ((fx= op0 0)
            (let ((a1 (xa-peep-o2-emit orig acc r1)))
              (xa-peep-o2-loop r1 a1 ftbl nil (or chg (not (and (pairp a1) (eq (car a1) orig) (eq (cdr a1) acc)))))))
-          ((or (and (fx>= op0 46) (fx<= op0 51)) (fx= op0 191))
+          ((or (and (fx>= op0 46) (fx<= op0 51)) (fx= op0 191) (fx= op0 267))
            (xa-peep-o2-loop r1 (cons orig acc) ftbl t chg))
           (t (xa-peep-o2-loop r1 acc ftbl t t)))
         (case op0
@@ -2045,7 +2047,7 @@
 ;; Register operand positions (excluding memory bases) of a known IR opcode, or 'unk for an opcode the pass does not model.
 (def xa-gcd-regpos (op)
   (case op
-    ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 191 52 53 54 55 68 75 103 104 105 142 150 186
+    ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 191 267 52 53 54 55 68 75 103 104 105 142 150 186
       227 228 229 230 231 232 233 234 237 243 244) nil)
     ((1 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163 263) '(1 2))
     ((4 10 11 12 13 31 32 33 34 35 36 15 16 18 19 57 58 59 60 61 62 63 64 65 66 238 67 70 80 84 93 132 137 183 138 207 141 177 178 235 236 260 266)
@@ -2774,6 +2776,7 @@
     (236 (xa-cat3 "  rdseed " (xa-reg-name (nth 1 ins)) "\n"))
     (237 "  hlt\n")
     (191 (if (pairp (cdr ins)) (cat "  .skip " (str (nth 1 ins)) ", 0x90\n") "  .p2align 5\n"))
+    (267 (if (pairp (cdr ins)) (cat "  .skip " (str (nth 1 ins)) ", 0x90\n") "  .p2align 6\n"))
     (189 (xa-cat5 "  tzcnt " (xa-reg-name (nth 1 ins)) ", " (xa-reg-name (nth 2 ins)) "\n"))
     (190 (xa-gas-xr-disp (cat "  " (xa-gas-alu-op (nth 5 ins)) " qword ptr ") (nth 1 ins) (nth 2 ins) 1 (nth 4 ins)
            (xa-reg-name (nth 3 ins))))
@@ -3026,10 +3029,12 @@
 ;; Compute bytes (0..31) needed to align an offset up to a 32-byte boundary.
 (def xa-align32-pad ((n i64)) -> i64 (fxand (fx- 0 n) 31))
 
-;; Padding of an `align32` (191): the explicit byte count a relaxer recorded as `(191 n)`, else the pad of pos. Pass 1
-;; sizes against the chunk or stream offset and relaxation fixes n, so every later pass emits exactly those bytes.
-(def xa-align32-op-pad (ins (pos i64)) -> i64
-  (if (pairp (cdr ins)) (nth 1 ins) (xa-align32-pad pos)))
+;; Compute bytes (0..63) needed to align an offset up to a 64-byte L1I/op-cache line boundary.
+(def xa-align64-pad ((n i64)) -> i64 (fxand (fx- 0 n) 63))
+
+;; Padding of an `align32` (191) or `align64` (267): explicit byte count `(op n)` from a relaxer, else pad of pos.
+(def xa-align-op-pad (ins (pos i64) (mask i64)) -> i64
+  (if (pairp (cdr ins)) (nth 1 ins) (fxand (fx- 0 pos) mask)))
 
 ;; Return exact encoded x86-64 machine-code byte length of any IR instruction (must match xa-enc-inst-raw).
 (def xa-inst-size (ins pos)
@@ -3071,7 +3076,8 @@
     (49 (nth 1 ins))
     (50 (xa-align8-pad pos))
     (51 (xa-align16-pad pos))
-    (191 (xa-align32-op-pad ins pos))
+    (191 (xa-align-op-pad ins pos 31))
+    (267 (xa-align-op-pad ins pos 63))
     ((59 60) (fx+ 2 (xa-reg-hi (nth 1 ins))))
     ((70 71) 9)
     ((72 74) (fx+ 4 (xa-mem-tail-len (nth 1 ins) (nth 2 ins))))
@@ -3426,7 +3432,8 @@
     (236 (let ((r (xa-chk-reg16 (nth 1 ins) "rdseed"))) (cons (xa-pk4 (fxor 72 (xa-reg-hi r)) 15 199 (fxor 248 (fxand r 7))) acc)))
     (238 (xa-enc-div32-raw (nth 1 ins) acc))
     (189 (xa-enc-tzcnt-raw (nth 1 ins) (nth 2 ins) acc))
-    (191 (xa-push-nops-raw (xa-align32-op-pad ins vaddr) acc))
+    (191 (xa-push-nops-raw (xa-align-op-pad ins vaddr 31) acc))
+    (267 (xa-push-nops-raw (xa-align-op-pad ins vaddr 63) acc))
     (190 (xa-enc-idxop-disp-raw 1 (xa-alu-rr-opcode (nth 5 ins)) (nth 3 ins) (nth 1 ins) (nth 2 ins) 0 (nth 4 ins) acc))
     (else (xa-x64-mir-unknown-err op)))))
 
@@ -4401,11 +4408,11 @@
         (let ((sz (xa-inst-size ins pos)))
           (cond
             ((or (fx= op 51) (fx= op 50)) (xa-pass1-align-loop (cdr insts) (fx+ pos sz) vbase (fx+ acnt 1) tbl))
-            ((and (fx= op 191) (null (cdr ins))) (xa-pass1-align-loop (cdr insts) (fx+ pos sz) vbase (fx+ acnt 3) tbl))
+            ((and (or (fx= op 191) (fx= op 267)) (null (cdr ins))) (xa-pass1-align-loop (cdr insts) (fx+ pos sz) vbase (fx+ acnt (if (fx= op 267) 5 3)) tbl))
             (t (xa-pass1-align-loop (cdr insts) (fx+ pos sz) vbase acnt tbl))))))))
 
 ;; Bound rel8 using the full signed range, accounting for the branch's own shrink on forward edges.
-;; Intervening instructions never grow; each alignment directive can add at most 15 bytes (an align32 counts as 3).
+;; Intervening instructions never grow; each alignment directive adds <= 15B (align32 counts as 3, align64 as 5).
 (def- xa-rel8-span-p (dst pos aligns near-size)
   (let* ((gap (fx- dst pos)) (pad (fx* (xa-abs-val aligns) 15)))
     (if (fx> gap 0)
@@ -4431,11 +4438,10 @@
          (xa-relax-p1-align16 ins (cdr insts) oldp newp vbase acnt tbla tbl1 acc))
         ((fx= op 50)
          (xa-relax-p1-align8 ins (cdr insts) oldp newp vbase acnt tbla tbl1 acc))
-        ((and (fx= op 191) (null (cdr ins)))
-         (let ((osz (xa-align32-pad oldp))
-               (nsz (xa-align32-pad newp)))
-           (xa-relax-pass1-loop (cdr insts) (fx+ oldp osz) (fx+ newp nsz) vbase (fx+ acnt 3) tbla tbl1
-             (cons (list 191 nsz) acc))))
+        ((and (or (fx= op 191) (fx= op 267)) (null (cdr ins)))
+         (let* ((m (if (fx= op 267) 63 31)) (osz (fxand (fx- 0 oldp) m)) (nsz (fxand (fx- 0 newp) m)))
+           (xa-relax-pass1-loop (cdr insts) (fx+ oldp osz) (fx+ newp nsz) vbase (fx+ acnt (if (fx= op 267) 5 3)) tbla tbl1
+             (cons (list op nsz) acc))))
         (t
          (let ((va (fx+ vbase oldp)))
            (cond
@@ -4688,12 +4694,11 @@
              (cons (fxor (fxshl (fx- pos origin) 6) op) evts) (fx+ meta 2))))
         (else
          (cond
-           ;; An unrelaxed align32 records event code 31 with three directives' worth of slack (meta counts
-           ;; directives in bits 1..20); a relaxed `(191 n)` is n fixed bytes (kept out of the dense case above).
-           ((and (fx= op 191) (null (cdr ins)))
-            (let ((next (fx+ pos (xa-align32-pad pos))))
+           ;; Unrelaxed align32 (191) / align64 (267) record event codes 31 / 63 with 3 / 5 directives of slack.
+           ((and (or (fx= op 191) (fx= op 267)) (null (cdr ins)))
+            (let* ((m (if (fx= op 267) 63 31)) (next (fx+ pos (fxand (fx- 0 pos) m))))
               (xa-stream-pass1-align-cursor rest next next
-                (cons (fxor (fxshl (fx- pos origin) 6) 31) evts) (fx+ meta 6))))
+                (cons (fxor (fxshl (fx- pos origin) 6) m) evts) (fx+ meta (if (fx= op 267) 10 6)))))
            ((numberp op) (xa-stream-pass1-align-cursor rest (fx+ pos (xa-inst-size ins pos)) origin evts meta))
            (t nil)))))))
 
@@ -4774,6 +4779,7 @@
           (cond
             ((fx= op 51) (xa-relax-fn-events rest (fx+ p0 (xa-align16-pad p0)) vbase tbla usemap gtbl ltbl brflags))
             ((fx= op 31) (xa-relax-fn-events rest (fx+ p0 (xa-align32-pad p0)) vbase tbla usemap gtbl ltbl brflags))
+            ((fx= op 63) (xa-relax-fn-events rest (fx+ p0 (xa-align64-pad p0)) vbase tbla usemap gtbl ltbl brflags))
             (t (xa-relax-fn-events rest (fx+ p0 (xa-align8-pad p0)) vbase tbla usemap gtbl ltbl brflags))))))))
 
 ;; Per-function streaming encoder routing numeric local labels to ltbl and named labels to gtbl.
@@ -4948,8 +4954,8 @@
            (op (car ins))
            (va (fx+ vbase pos)))
       (case op
-        (191
-         (let ((pad (xa-align32-op-pad ins pos)))
+        ((191 267)
+         (let ((pad (xa-align-op-pad ins pos (if (fx= op 267) 63 31))))
            (xa-stream-fn-pass2-unaligned rest (fx+ pos pad) vbase gtbl ltbl brflags (xa-push-nops-raw pad acc))))
         (5
          (let* ((t1 (cdr ins)) (cc (car t1)) (lbl (car (cdr t1)))
@@ -4970,16 +4976,17 @@
                 (nacc (xa-stream-fn-enc-inst ins va gtbl ltbl acc)))
            (xa-stream-fn-pass2-unaligned rest (fx+ pos sz) vbase gtbl ltbl brflags nacc)))))))
 
-;; True when insts hold an `align32` (191).
-(def xa-has-align32-p (insts)
-  (cond ((null insts) nil) ((fx= (car (car insts)) 191) t) (t (xa-has-align32-p (cdr insts)))))
+;; Return the required base-alignment mask (`15`, `31`, or `63`) for `insts` to use the vaddr-aligned pass-2 fast path.
+(def xa-align-req-mask (insts (m i64)) -> i64
+  (if (null insts) m
+    (let ((op (car (car insts))))
+      (cond ((fx= op 267) 63)
+            ((fx= op 191) (xa-align-req-mask (cdr insts) 31))
+            (t (xa-align-req-mask (cdr insts) m))))))
 
-;; Dispatch pass-2 encoding for one function to the 6-register aligned fast path or the unaligned fallback. Pass 1
-;; pads align32 against the stream offset; the fast path pads against vaddr, so it needs a 32-byte aligned base when
-;; the function holds an align32, and the fallback pads an align32 against the offset itself (align8/align16 keep
-;; their vaddr padding there, so only 16-byte aligned bases are exact for them).
+;; Dispatch pass-2 encoding to the aligned fast path (when `vbase` satisfies `xa-align-req-mask`) or unaligned fallback.
 (def xa-stream-fn-pass2 (insts pos vbase gtbl ltbl brflags acc)
-  (if (and (fx= (fxand vbase 15) 0) (or (fx= (fxand vbase 31) 0) (not (xa-has-align32-p insts))))
+  (if (or (fx= (fxand vbase 63) 0) (fx= (fxand vbase (xa-align-req-mask insts 15)) 0))
     (xa-stream-fn-pass2-loop insts (fx+ vbase pos) gtbl ltbl brflags acc)
     (xa-stream-fn-pass2-unaligned insts pos vbase gtbl ltbl brflags acc)))
 
@@ -6583,12 +6590,12 @@
          (shstr-str (xa-obj-elf-blist-str-loop (reverse (if leaf-p (xa-obj-elf-push-cstr ".note.alien.leaf" shstr-rev) shstr-rev)) nil 0 nil)))
     (list shstr-str o-text o-data o-bss o-rt o-rd o-sym o-str o-shstr o-gnu o-leaf)))
 
-;; Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
+;; Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`.
 (def- xa-obj-elf-tail-meta (bundle)
   (let* ((tail (xa-obj-bss-drop bundle 15))
          (m (if (and (pairp tail) (pairp (car tail))) (car tail) nil))
          (sec (if (and (pairp m) (stringp (nth 0 m)) (fx> (len (nth 0 m)) 0)) (nth 0 m) ".text"))
-         (al (if (and (pairp m) (pairp (cdr m)) (numberp (nth 1 m)) (fx> (nth 1 m) 0)) (nth 1 m) 32))
+         (al (if (and (pairp m) (pairp (cdr m)) (numberp (nth 1 m)) (fx> (nth 1 m) 0)) (nth 1 m) 64))
          (szm (if (and (pairp m) (pairp (cdr m)) (pairp (cdr (cdr m)))) (nth 2 m) nil)))
     (list sec al szm)))
 
@@ -7095,7 +7102,7 @@
     ((xa-be-x64-leaf-in-p (car (car xs)) '(2 3 15 18 19 20 38 40 142))
      (xa-ffi-cstr-flags-dead-p (cdr xs) live tails seen))
     ((xa-be-x64-leaf-in-p (car (car xs))
-       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 31 32 33 34 35 36 37 51 191 56 57 58 61 62 67 69 77 78 79 80 83
+       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 31 32 33 34 35 36 37 51 191 267 56 57 58 61 62 67 69 77 78 79 80 83
          86 87 88 89 90 91 92 94 152 168 184 185 189 195 137 183 138 207 139 141 145 148 163))
      (xa-ffi-cstr-flags-dead-p (cdr xs) (xa-be-x64-leaf-minus live (xa-be-x64-leaf-flags-def (car xs)) nil) tails seen))
     (t nil)))
@@ -7104,7 +7111,7 @@
 (def- xa-ffi-cstr-reads-reg-p (ins r)
   (let ((op (car ins)))
     (cond
-      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 15 16 19 20 21 51 80 83 86 87 88 89 90 91 94 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 15 16 19 20 21 51 80 83 86 87 88 89 90 91 94 152 168 184 185 191 267 195)) nil)
       ((equal op 9) (xa-be-x64-leaf-reg-ok-p r))
       ((or (equal op 2) (equal op 38)) (equal (nth 2 ins) r))
       ((equal op 3) (or (equal (nth 1 ins) r) (equal (nth 3 ins) r)))
@@ -7116,7 +7123,7 @@
 (def- xa-ffi-cstr-writes-reg-p (ins r)
   (let ((op (car ins)))
     (cond
-      ((xa-be-x64-leaf-in-p op '(0 3 5 6 7 8 10 13 18 20 21 22 28 51 79 83 86 87 88 89 90 91 92 94 142 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 3 5 6 7 8 10 13 18 20 21 22 28 51 79 83 86 87 88 89 90 91 92 94 142 152 168 184 185 191 267 195)) nil)
       ((equal op 9) (xa-be-x64-leaf-reg-ok-p r))
       ((xa-be-x64-leaf-in-p op '(76 140 145)) (equal (nth 2 ins) r))
       ((xa-be-x64-leaf-in-p op '(1 2 4 11 12 14 15 16 19 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 56 57 58 61 62 67 69 77 78 80 137 138 139 141 148 163 183 189 207))
@@ -7287,7 +7294,7 @@
   (let ((op (if (pairp ins) (car ins) nil)))
     (cond
       ((not (numberp op)) nil)
-      ((or (fx= op 51) (fx= op 191)) t)
+      ((or (fx= op 51) (fx= op 191) (fx= op 267)) t)
       ((xa-be-x64-leaf-in-p op '(1 14 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163))
        (and (xa-ffi-cstr-reg-ok-p (nth 1 ins) allowed) (xa-ffi-cstr-reg-ok-p (nth 2 ins) allowed)))
       ((xa-be-x64-leaf-in-p op '(4 10 11 12 13 31 32 33 34 35 36 57 58 61 62 67 137 183 138 207 141))
@@ -7392,7 +7399,7 @@
       (cond
         (dead
          (xa-ffi-cstr-emit-insts rest fall cfg cnt ub t
-           (if (or (equal ins (list 51)) (equal ins (list 191))) (cons ins acc) acc)))
+           (if (or (equal ins (list 51)) (equal ins (list 191)) (equal ins (list 267))) (cons ins acc) acc)))
         ((xa-ffi-cstr-mir-bail-blk-p xs)
          (list (cons (list 7 l-bail) acc) cnt t))
         ((and drop-fr (equal op 9) (pairp rest) (equal (car rest) (list 1 4 5))
@@ -9111,8 +9118,8 @@
          (dw-lays (cdr dw-lay-res))
          (out-rev (->> nil
                     (xa-obj-coff-push-fhdr nsec sym-ptr nsyms)
-                    ;; [1] .text: CNT_CODE|ALIGN_16BYTES|MEM_EXECUTE|MEM_READ = 0x60500020 (1615855648)
-                    (xa-obj-coff-push-shdr ".text" text-sz text-ptr trel-ptr nt-rels 1615855648)
+                    ;; [1] .text: CNT_CODE|ALIGN_64BYTES|MEM_EXECUTE|MEM_READ = 0x60700020 (1617952800)
+                    (xa-obj-coff-push-shdr ".text" text-sz text-ptr trel-ptr nt-rels 1617952800)
                     ;; [2] .rdata: CNT_INITIALIZED_DATA|ALIGN_8BYTES|MEM_READ = 0x40400040 (1077936192)
                     (xa-obj-coff-push-shdr ".rdata" 0 0 0 0 1077936192)
                     ;; [3] .data: CNT_INITIALIZED_DATA|ALIGN_16BYTES|MEM_READ|MEM_WRITE = 0xC0500040 (3226468416), like ELF
@@ -139818,17 +139825,19 @@
     (or (fx= id 50) (fx= id 51))))
 
 ;; Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
-;; Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
-;; an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
-(def- xa-air-m4b-tmpl-align-kind-loop (ir has16)
+;; Tracks the maximum required alignment (0, 16, 32, or 64) across the whole routine; only 64 can short-circuit.
+(def- xa-air-m4b-tmpl-align-kind-loop (ir best)
   (cond
-    ((null ir) (if has16 16 0))
-    ((and (numberp (car (car ir))) (fx= (car (car ir)) 191)) 32)
-    ((xa-air-m4b-tmpl-align-op-p (car (car ir))) (xa-air-m4b-tmpl-align-kind-loop (cdr ir) t))
-    (t (xa-air-m4b-tmpl-align-kind-loop (cdr ir) has16))))
+    ((null ir) best)
+    ((and (numberp (car (car ir))) (fx= (car (car ir)) 267)) 64)
+    ((and (numberp (car (car ir))) (fx= (car (car ir)) 191))
+     (xa-air-m4b-tmpl-align-kind-loop (cdr ir) (if (fx< best 32) 32 best)))
+    ((xa-air-m4b-tmpl-align-op-p (car (car ir)))
+     (xa-air-m4b-tmpl-align-kind-loop (cdr ir) (if (fx< best 16) 16 best)))
+    (t (xa-air-m4b-tmpl-align-kind-loop (cdr ir) best))))
 
-;; Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
-(def xa-air-m4b-tmpl-align-kind (ir) (xa-air-m4b-tmpl-align-kind-loop ir nil))
+;; Return the entry alignment requirement (0, 16, 32, or 64) of a runtime routine's IR (64 for op 267, 32 for op 191).
+(def xa-air-m4b-tmpl-align-kind (ir) (xa-air-m4b-tmpl-align-kind-loop ir 0))
 
 ;; Backward-compatible predicate: true when the routine holds any alignment directive.
 (def xa-air-m4b-tmpl-align-p (ir) (fx> (xa-air-m4b-tmpl-align-kind ir) 0))
@@ -139841,10 +139850,11 @@
     ((fx= kind 85) 0)
     (t (xa-air-m4b-tmpl-corrupt))))
 
-;; Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+;; Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, 32, or 64) and module tier.
 (def xa-air-m4b-tmpl-align-ak (sst ak mod)
   (let* ((pos (car sst))
-         (pad (cond ((fx= ak 32) (xa-align32-pad pos))
+         (pad (cond ((fx= ak 64) (xa-align64-pad pos))
+                    ((fx= ak 32) (xa-align32-pad pos))
                     ((fx= ak 16) (if (xa-cmod-o2-p mod) (xa-align32-pad pos) (fxand (fx- 16 (fxand pos 15)) 15)))
                     (t 0))))
     (if (fx= pad 0)
@@ -156274,7 +156284,7 @@ pH U2 ^ !pH0 xA8w
       ((or (fx= op 75) (fx= op 82) (fx= op 83) (fx= op 85) (fx= op 86) (fx= op 87) (fx= op 88) (fx= op 89)
            (fx= op 90) (fx= op 91) (fx= op 94) (fx= op 99) (fx= op 100) (fx= op 101) (fx= op 102) (fx= op 116)
            (fx= op 117) (fx= op 118) (fx= op 119) (fx= op 152) (fx= op 168) (fx= op 179) (fx= op 180) (fx= op 181)
-           (fx= op 184) (fx= op 185) (fx= op 186) (fx= op 191) (fx= op 192) (fx= op 193) (fx= op 194) (fx= op 195)
+           (fx= op 184) (fx= op 185) (fx= op 186) (fx= op 191) (fx= op 267) (fx= op 192) (fx= op 193) (fx= op 194) (fx= op 195)
            (and (fx>= op 198) (fx<= op 206)) (fx= op 208) (fx= op 209) (and (fx>= op 212) (fx<= op 226)) (fx= op 262) (fx= op 264) (fx= op 265))
        t)
       ((or (fx= op 79) (fx= op 81) (fx= op 92) (fx= op 95) (fx= op 97) (fx= op 114))
@@ -156363,7 +156373,7 @@ pH U2 ^ !pH0 xA8w
              (fx= op 85) (fx= op 86) (fx= op 87) (fx= op 88) (fx= op 89) (fx= op 90) (fx= op 91) (fx= op 94)
              (fx= op 99) (fx= op 100) (fx= op 101) (fx= op 102) (fx= op 116) (fx= op 117) (fx= op 118) (fx= op 119)
              (fx= op 152) (fx= op 168) (fx= op 179) (fx= op 180) (fx= op 181) (fx= op 184) (fx= op 185) (fx= op 186)
-             (fx= op 191) (fx= op 192) (fx= op 193) (fx= op 194) (fx= op 195) (and (fx>= op 198) (fx<= op 206))
+             (fx= op 191) (fx= op 267) (fx= op 192) (fx= op 193) (fx= op 194) (fx= op 195) (and (fx>= op 198) (fx<= op 206))
              (fx= op 208) (fx= op 209) (and (fx>= op 212) (fx<= op 226)) (fx= op 243) (fx= op 244) (fx= op 262) (fx= op 264) (fx= op 265))
          t)
         ((or (fx= op 18) (fx= op 19) (fx= op 57) (fx= op 58) (fx= op 63) (fx= op 64) (fx= op 65) (fx= op 66)
@@ -204791,7 +204801,7 @@ pH U2 ^ !pH0 xA8w
         ((fx= op 0)
          (if (and (not (null ref-m)) (not (has (car ref-m) (nth 1 ins))))
            (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m fuel) nil))
-        ((or (fx= op 51) (fx= op 191)) (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m fuel))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m fuel))
         ((fx= op 21) (xa-be-x64-peep-dead-at-ret-p d))
         ((fx= op 4) (if (fx= (cadr ins) d) t (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m (fx- fuel 1))))
         ((and (or (fx= op 27) (fx= op 163)) (fx= (cadr ins) (nth 2 ins)))
@@ -204844,7 +204854,7 @@ pH U2 ^ !pH0 xA8w
         ((fx= op 7) (xa-be-x64-pp-flags-dead-jmp-p (get lt-m (cadr ins)) lt-m (fx- fuel 1)))
         ((xa-be-x64-pp-flags-dead-p (list ins) 2) t)
         ((or (fx= op 0) (fx= op 1) (fx= op 2) (fx= op 3) (fx= op 4) (fx= op 14) (fx= op 38) (fx= op 39)
-             (fx= op 51) (fx= op 186) (fx= op 191) (fx= op 148))
+             (fx= op 51) (fx= op 186) (fx= op 191) (fx= op 267) (fx= op 148))
          (xa-be-x64-pp-flags-dead-jmp-p (cdr xs) lt-m (fx- fuel 1)))
         (t nil)))))
 
@@ -213969,14 +213979,14 @@ pH U2 ^ !pH0 xA8w
       (cond
         ((not (numberp op))
          (cons (cat "non-integer opcode at #" (str idx)) errs))
-        ((or (fx< op 0) (fx> op 266) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
-         (cons (cat "opcode out of range 0..266 at #" (str idx)) errs))
-        ((fx= op 191)
+        ((or (fx< op 0) (fx> op 267) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+         (cons (cat "opcode out of range 0..267 at #" (str idx)) errs))
+        ((or (fx= op 191) (fx= op 267))
          (if (or (null (cdr ins))
                  (and (null (cdr (cdr ins))) (numberp (nth 1 ins)) (not (f64p (nth 1 ins))) (>= (nth 1 ins) 0)
-                      (<= (nth 1 ins) 31)))
+                      (<= (nth 1 ins) (if (fx= op 267) 63 31))))
            errs
-           (cons (cat "invalid align32 padding at #" (str idx)) errs)))
+           (cons (cat "invalid align padding at #" (str idx)) errs)))
         ((fx= op 186)
          (let ((kind (nth 1 ins)))
            (if (and (pairp (cdr ins)) (null (cdr (cdr ins))) (numberp kind) (not (f64p kind))
@@ -214231,7 +214241,7 @@ pH U2 ^ !pH0 xA8w
 ;; Run post-emission structural verification on a compiled x86-64 IR function with an explicit minimum guard size.
 (def xa-be-x64-check-ir-full (x86-ir-list counted-p n-gc-slots noguard-p min-frame)
   (let ((body (if (and (pairp x86-ir-list) (pairp (car x86-ir-list))
-                       (or (equal (car (car x86-ir-list)) 51) (equal (car (car x86-ir-list)) 191)))
+                       (or (equal (car (car x86-ir-list)) 51) (equal (car (car x86-ir-list)) 191) (equal (car (car x86-ir-list)) 267)))
                 (cdr x86-ir-list) x86-ir-list)))
     (if (or (null body) (not (pairp (car body))) (not (equal (car (car body)) 0)))
       (cons nil (list "x86-ir-list must start with (0 fn-lbl)"))
@@ -214278,7 +214288,7 @@ pH U2 ^ !pH0 xA8w
   (if (or (null xs) (fx<= fuel 0)) nil
     (let* ((x (car xs)) (op (car x)))
       (cond
-        ((or (fx= op 0) (fx= op 51) (fx= op 191)) (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))
+        ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))
         ((and (or (fx= op 3) (fx= op 142)) (fx= (nth 1 x) 5))
          (let ((d (nth 2 x)))
            (cond ((fx= d off) t) ((or (fx= d -8) (and (fx>= d (fx- off 7)) (fx<= d (fx+ off 7)))) nil)
@@ -214322,7 +214332,7 @@ pH U2 ^ !pH0 xA8w
 ;; Single GPR destination of a frame-preserving op (not writing `rbp` or frame memory), -1 if pure/no-GPR-write, -2 else.
 (def- xa-be-x64-up-safe-def (ins op)
   (case op
-    ((5 6 10 13 22 28 263 50 51 191 150) -1)
+    ((5 6 10 13 22 28 263 50 51 191 267 150) -1)
     ((1 2 4 11 12 15 16 23 24 25 26 27 31 32 33 34 35 36 37 38 56 61 62 69 70 77 78 135 137 138 139 141 143 163 183 189 207 245 261)
      (let ((d (nth 1 ins))) (if (fx= d 5) -2 d)))
     (14 (let ((d (nth 1 ins))) (if (or (fx= d 5) (fx= (nth 2 ins) 5)) -2 d)))
@@ -214443,7 +214453,7 @@ pH U2 ^ !pH0 xA8w
   (if (or (null xs) (fx<= fuel 0)) nil
     (let* ((ins (car xs)) (op (car ins)) (rb (fxshl 1 r)))
       (cond
-        ((or (fx= op 0) (fx= op 51) (fx= op 191)) (xa-be-x64-ovf-dead-p r (cdr xs) lt-m call-arity-m ret-mask (fx- fuel 1)))
+        ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-ovf-dead-p r (cdr xs) lt-m call-arity-m ret-mask (fx- fuel 1)))
         ((fx= op 21) (fx= (fxand ret-mask rb) 0))
         ((fx= op 9) (fx= (fxand (xa-be-x64-lv-call-use-mask (nth 1 ins) call-arity-m) rb) 0))
         ((and (or (fx= op 7) (fx= op 8)) (has lt-m (nth 1 ins)))
@@ -214715,7 +214725,7 @@ pH U2 ^ !pH0 xA8w
              (if (xa-be-x64-peep-flags-dead-next-p rest nil 8) (put flag-m l t) flag-m)
              (if in-p (i64-vec-set sb (fx- l lo) 1) sb) lo hi
              (if in-p seen (put seen l t)) back-m pred-m nil)))
-        ((51 191)
+        ((51 191 267)
          (xa-be-x64-peep-label-info-bs rest ref-m flag-m sb lo hi seen back-m pred-m prev-ins))
         ((5 6 7 8)
          (let* ((jcc (fx<= op 6))
@@ -214750,7 +214760,7 @@ pH U2 ^ !pH0 xA8w
            (xa-be-x64-peep-label-info-m rest ref-m
              (if (xa-be-x64-peep-flags-dead-next-p rest nil 8) (put flag-m l t) flag-m)
              (put seen l t) back-m pred-m nil)))
-        ((51 191)
+        ((51 191 267)
          (xa-be-x64-peep-label-info-m rest ref-m flag-m seen back-m pred-m prev-ins))
         ((5 6 7 8)
          (let* ((jcc (fx<= op 6))
@@ -214999,7 +215009,7 @@ pH U2 ^ !pH0 xA8w
 ;; Allow straight-line copies and address calculations between a zero and its flag overwrite.
 (def xa-be-x64-peep-flag-transp-p (op)
   (case op
-    ((0 1 2 3 4 14 15 16 17 18 19 20 34 35 36 38 39 40 41 42 43 44 187 45 188 51 191 56 70 71 245 246 247 248
+    ((0 1 2 3 4 14 15 16 17 18 19 20 34 35 36 38 39 40 41 42 43 44 187 45 188 51 191 267 56 70 71 245 246 247 248
       79 80 81 92 93 94 95 96 97 98 114 115 120 135 136 141 142 143 144 145 148 150 151 152 168 180 181 192 193 194 195 196 197 261
       198 199 200 201 202 203 204 205 206 208 209 210 211 212 213 214
       215 216 217 218 219 220 221 222 223 224 225 226) t)
@@ -215032,7 +215042,7 @@ pH U2 ^ !pH0 xA8w
          (if (equal (nth 1 ins) target-lbl)
            t
            (xa-be-x64-peep-leading-lbl-p (cdr xs) target-lbl)))
-        ((or (fx= op 51) (fx= op 191))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267))
          (xa-be-x64-peep-leading-lbl-p (cdr xs) target-lbl))
         (t nil)))))
 
@@ -215228,7 +215238,7 @@ pH U2 ^ !pH0 xA8w
 (def- xa-be-x64-peep-pred-copy-p ((d i64) (s i64) xs copy-m back-m)
   (cond
     ((or (null xs) (not (vecp back-m)) (fx<= (vec-len back-m) 1)) nil)
-    ((let ((op (car (car xs)))) (or (fx= op 51) (fx= op 191))) (xa-be-x64-peep-pred-copy-p d s (cdr xs) copy-m back-m))
+    ((let ((op (car (car xs)))) (or (fx= op 51) (fx= op 191) (fx= op 267))) (xa-be-x64-peep-pred-copy-p d s (cdr xs) copy-m back-m))
     (t
      (let* ((ins (car xs)) (op (car ins)) (pm (vec-ref back-m 1)))
        (and (not (null pm)) (or (fx= op 7) (fx= op 8) (fx= op 0))
@@ -215286,7 +215296,7 @@ pH U2 ^ !pH0 xA8w
       (case op
         (0
          (xa-be-x64-peep-arm-0 ins r1 ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm acc))
-        ((51 191)
+        ((51 191 267)
          (xa-be-x64-peep-run-ex r1 ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm (cons ins acc)))
         (1
          (xa-be-x64-peep-arm-1 ins r1 ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm acc))
@@ -216121,7 +216131,7 @@ pH U2 ^ !pH0 xA8w
   (cond
     ((null xs) nil)
     ((and (fx= (car (car xs)) 0) (equal (nth 1 (car xs)) tgt)) t)
-    ((or (fx= (car (car xs)) 0) (fx= (car (car xs)) 50) (fx= (car (car xs)) 51) (fx= (car (car xs)) 191))
+    ((or (fx= (car (car xs)) 0) (fx= (car (car xs)) 50) (fx= (car (car xs)) 51) (fx= (car (car xs)) 191) (fx= (car (car xs)) 267))
      (xa-be-x64-pp-lead-lbl-p (cdr xs) tgt))
     (t nil)))
 
@@ -216218,7 +216228,7 @@ pH U2 ^ !pH0 xA8w
               (if (xa-be-x64-peep-local-lbl-p (nth 2 ins))
                 (xa-be-x64-sw-leaf-blk (cdr xs) (fx- rem 1) forbid-m rwm (cons (list 5 (nth 1 ins) (nth 2 ins)) acc)
                   (cons (nth 2 ins) succs)) nil))
-             ((or (fx= op 51) (fx= op 191)) (xa-be-x64-sw-leaf-blk (cdr xs) (fx- rem 1) forbid-m rwm acc succs))
+             ((or (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-sw-leaf-blk (cdr xs) (fx- rem 1) forbid-m rwm acc succs))
              (t (let ((irw (xa-be-x64-sw-leaf-ins-rw ins forbid-m)))
                   (if (fx>= irw 0)
                     (xa-be-x64-sw-leaf-blk (cdr xs) (fx- rem 1) forbid-m (fxor rwm irw) (cons ins acc) succs)
@@ -216616,7 +216626,7 @@ pH U2 ^ !pH0 xA8w
            (fx= op 34) (fx= op 35) (fx= op 36)
            (fx= op 40) (fx= op 41) (fx= op 42) (fx= op 43) (fx= op 44) (fx= op 45)
            (fx= op 51) (fx= op 120) (fx= op 135) (fx= op 136) (fx= op 141) (fx= op 143)
-           (fx= op 145) (fx= op 148) (fx= op 187) (fx= op 188) (fx= op 191)
+           (fx= op 145) (fx= op 148) (fx= op 187) (fx= op 188) (fx= op 191) (fx= op 267)
            (fx= op 245) (fx= op 246) (fx= op 247) (fx= op 248) (fx= op 261)))
      (xa-be-x64-pp-r2-flags-dead-lt-p (cdr xs) lt-m (fx- fuel 1)))
     (t (xa-be-x64-pp-flags-dead-p xs fuel))))
@@ -216686,7 +216696,7 @@ pH U2 ^ !pH0 xA8w
             (if (has seen lbl)
               (if (null wl) t (xa-be-x64-pp-r2-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1)))
               (xa-be-x64-pp-r2-dead-wl r (cdr xs) wl (put seen lbl t) lt-m single-ret-p (fx- fuel 1)))))
-         ((or (fx= op 50) (fx= op 51) (fx= op 191))
+         ((or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
           (xa-be-x64-pp-r2-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
          ((fx= op 21)
           ;; `r9/r10/r11/rdi/rsi` are never return regs; `sv-nomv` single-ret also frees `rcx/r8`, and `'sr1` (non-i128) frees `rdx`.
@@ -216753,7 +216763,7 @@ pH U2 ^ !pH0 xA8w
            ((fx= op 98)
             (if (not (fx= (fxand mk (fxshl 1 (nth 3 ins))) 0))
               nil (xa-be-x64-pp-xmm-hi-dead-m mk (cdr xs) (fx- fuel 1))))
-           ((or (fx= op 0) (fx= op 50) (fx= op 51) (fx= op 191))
+           ((or (fx= op 0) (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
             (xa-be-x64-pp-xmm-hi-dead-m mk (cdr xs) (fx- fuel 1)))
            (t nil))))))
 
@@ -216818,7 +216828,7 @@ pH U2 ^ !pH0 xA8w
               (xa-be-x64-pp-r2-dead-sr-p (nth 2 ins) (cdr xs) lt-m no-mv-ret-p 96))
          (list (nth 1 ins) (nth 2 ins) rev-p (cdr xs)))
         ((and (fx> rem 0)
-              (or (xa-be-x64-hb-pure-op-p op) (fx= op 5) (fx= op 6) (fx= op 51) (fx= op 191)
+              (or (xa-be-x64-hb-pure-op-p op) (fx= op 5) (fx= op 6) (fx= op 51) (fx= op 191) (fx= op 267)
                   (and unref-ok-p (fx= op 0)
                        (xa-be-x64-peep-local-lbl-p (nth 1 ins))
                        (not (has ref-m (nth 1 ins))) (not (has ind-m (nth 1 ins))))))
@@ -216829,7 +216839,7 @@ pH U2 ^ !pH0 xA8w
   (if (null rev-p) t
     (let* ((ins (car rev-p)) (op (car ins)) (dsm (fxor (fxshl 1 d) (fxshl 1 s))))
       (cond
-        ((or (fx= op 51) (fx= op 191))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267))
          (xa-be-x64-hb-p-ok (cdr rev-p) d s lbl lt-m ref-m ind-m no-mv-ret-p unref-ok-p))
         ((and unref-ok-p (fx= op 0)
               (xa-be-x64-peep-local-lbl-p (nth 1 ins))
@@ -216939,7 +216949,7 @@ pH U2 ^ !pH0 xA8w
     (or (fx= last-op 21) (fx= last-op 7) (fx= last-op 8)
         (and (fx= last-op 9) (xa-be-x64-noreturn-rt-p last-arg)))
     (let* ((ins (car xs)) (op (car ins)))
-      (if (or (fx= op 50) (fx= op 51) (fx= op 191)
+      (if (or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267)
               (and (fx= op 75) (fx= last-op 9) (xa-be-x64-noreturn-rt-p last-arg)))
         (xa-be-x64-hb-ends-term-p (cdr xs) last-op last-arg)
         (xa-be-x64-hb-ends-term-p (cdr xs) op (if (pairp (cdr ins)) (nth 1 ins) nil))))))
@@ -217362,7 +217372,7 @@ pH U2 ^ !pH0 xA8w
             (if (has seen lbl)
               (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1)))
               (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl (put seen lbl t) lt-m single-ret-p (fx- fuel 1)))))
-         ((or (fx= op 50) (fx= op 51) (fx= op 191))
+         ((or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
           (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
          ((fx= op 21)
           (if (or (fx= r 6) (fx= r 7) (fx= r 9) (fx= r 10) (fx= r 11)
@@ -217530,7 +217540,7 @@ pH U2 ^ !pH0 xA8w
 (def- xa-be-x64-ext-indep-ins-p (ins r)
   (let ((op (car ins)))
     (cond
-      ((or (fx= op 51) (fx= op 191)) t)
+      ((or (fx= op 51) (fx= op 191) (fx= op 267)) t)
       ((or (fx= op 1) (fx= op 2) (fx= op 14) (fx= op 22) (fx= op 26) (fx= op 28) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 261) (fx= op 263))
        (and (not (fx= (cadr ins) r)) (not (fx= (nth 2 ins) r))))
       ((or (fx= op 4) (fx= op 10) (fx= op 31) (fx= op 141)) (not (fx= (cadr ins) r)))
@@ -217711,7 +217721,7 @@ pH U2 ^ !pH0 xA8w
 (def- xa-be-x64-ext-def-mask (ins)
   (let ((op (car ins)))
     (case op
-      ((0 3 5 6 7 8 10 13 18 20 21 22 28 263 39 41 43 45 50 51 71 75 136 142 144 186 188 190 191 210 211 248) 0)
+      ((0 3 5 6 7 8 10 13 18 20 21 22 28 263 39 41 43 45 50 51 71 75 136 142 144 186 188 190 191 267 210 211 248) 0)
       ((17) 2048)
       ((1 2 4 11 12 14 15 16 19 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 42 44 56 57 58 61 62 67 69 70 77 78 80 84 93 120 132 135 137 138 207 139 141 143 148 163 183 187 189 245 246 247 261 266)
        (fxshl 1 (nth 1 ins)))
@@ -217993,7 +218003,7 @@ pH U2 ^ !pH0 xA8w
   (let ((op (car ins)))
     (cond
       ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 9) (fx= op 20) (fx= op 21)
-           (fx= op 50) (fx= op 51) (fx= op 52) (fx= op 75) (fx= op 186) (fx= op 191)) nil)
+           (fx= op 50) (fx= op 51) (fx= op 52) (fx= op 75) (fx= op 186) (fx= op 191) (fx= op 267)) nil)
       ((or (fx= op 1) (fx= op 2) (fx= op 14) (fx= op 22) (fx= op 23) (fx= op 24) (fx= op 25) (fx= op 26)
            (fx= op 27) (fx= op 28) (fx= op 29) (fx= op 30) (fx= op 37) (fx= op 38) (fx= op 56) (fx= op 69)
            (fx= op 77) (fx= op 78) (fx= op 135) (fx= op 139) (fx= op 143) (fx= op 245) (fx= op 261) (fx= op 163) (fx= op 189))
@@ -219276,7 +219286,7 @@ pH U2 ^ !pH0 xA8w
 ;; Symbolically execute one pure 64-bit integer instruction, returning `(list env st def-m use-m)` or nil.
 (def- xa-be-x64-avx-sym-step (ins env st def-m use-m cnt lim-r)
   (let ((op (car ins)))
-    (if (or (fx= op 51) (fx= op 191))
+    (if (or (fx= op 51) (fx= op 191) (fx= op 267))
       (list env st def-m use-m)
       (let* ((d (nth 1 ins))
              (bad-d (or (not (numberp d)) (fx< d 0) (fx>= d 16) (fx= d 4) (fx= d 5) (fx= d cnt)
@@ -219734,7 +219744,7 @@ pH U2 ^ !pH0 xA8w
   (if (null acc) nil
     (let* ((ins (car acc)) (op (car ins)))
       (cond
-        ((or (fx= op 51) (fx= op 191) (fx= op 5) (fx= op 6) (fx= op 10) (fx= op 22) (fx= op 28) (fx= op 263)
+        ((or (fx= op 51) (fx= op 191) (fx= op 267) (fx= op 5) (fx= op 6) (fx= op 10) (fx= op 22) (fx= op 28) (fx= op 263)
              (and (or (fx= op 1) (fx= op 4)) (not (fx= (nth 1 ins) idx-r)) (not (fx= (nth 1 ins) cnt))))
          (xa-be-x64-lf-pre-idx-ok-p (cdr acc) cnt idx-r))
         ((and (fx= op 36) (fx= (nth 1 ins) idx-r) (fx= (nth 2 ins) 3) (pairp (cdr acc)))
@@ -219841,7 +219851,7 @@ pH U2 ^ !pH0 xA8w
 ;; Match the header load of lane `j` (`0..3`) at the front of `xs`, returning `(list dst base disp ix rest)` or nil.
 (def- xa-be-x64-lf-lane-hdr (xs (j i64) (step i64) cnt idx-r)
   (cond
-    ((and (pairp xs) (or (fx= (car (car xs)) 51) (fx= (car (car xs)) 191)))
+    ((and (pairp xs) (or (fx= (car (car xs)) 51) (fx= (car (car xs)) 191) (fx= (car (car xs)) 267)))
      (xa-be-x64-lf-lane-hdr (cdr xs) j step cnt idx-r))
     ((fx= step 32)
      (if (null xs) nil
@@ -220069,7 +220079,7 @@ pH U2 ^ !pH0 xA8w
     ((null acc) nil)
     (t (let* ((i0 (car acc)) (op0 (car i0)))
          (cond
-           ((or (case op0 ((5 6 10 22 28 263 51 191) t) (else nil))
+           ((or (case op0 ((5 6 10 22 28 263 51 191 267) t) (else nil))
                 (and (fx>= lim-r 0) (fx= op0 2) (fx= (nth 1 i0) lim-r) (fx= (nth 2 i0) 5)))
             (xa-be-x64-st-pre-ok-p (cdr acc) cnt idx-r copy-r lim-r))
            ((and (fx>= idx-r 0) (fx= op0 36) (fx= (nth 1 i0) idx-r) (fx= (nth 2 i0) 3) (pairp (cdr acc))
@@ -220109,7 +220119,7 @@ pH U2 ^ !pH0 xA8w
   (if (or (null xs) (fx<= fuel 0)) nil
     (let* ((ins (car xs)) (op (car ins)))
       (cond
-        ((or (fx= op 0) (fx= op 51) (fx= op 191)) (xa-be-x64-st-slot-dead-p (cdr xs) off (fx- fuel 1)))
+        ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-st-slot-dead-p (cdr xs) off (fx- fuel 1)))
         ((and (or (fx= op 3) (fx= op 142)) (fx= (nth 1 ins) 5) (fx= (nth 2 ins) off)) t)
         ((and (fx= op 2) (fx= (nth 2 ins) 5) (or (fx>= (nth 3 ins) (fx+ off 8)) (fx<= (fx+ (nth 3 ins) 8) off)))
          (xa-be-x64-st-slot-dead-p (cdr xs) off (fx- fuel 1)))
@@ -220132,7 +220142,7 @@ pH U2 ^ !pH0 xA8w
          (base (vec-ref s 4)) (tgd (vec-ref s 5)) (lds (vec-ref s 6)) (menv (vec-ref s 7))
          (senv (vec-ref s 8)) (wsl (vec-ref s 9)) (nodes (car st)) (nn (car (cdr st))))
     (cond
-      ((or (fx= op 51) (fx= op 191)) s)
+      ((or (fx= op 51) (fx= op 191) (fx= op 267)) s)
       ((fx= op 1)
        (let ((d (nth 1 ins)) (sr (nth 2 ins)))
          (if (or (fx= d 4) (fx= d 5) (fx= sr 4) (fx= sr 5)) nil
@@ -220406,7 +220416,7 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-x64-lv-step (ins live lbl-to-bid live-in-m call-arity-m ret-mask)
   (let ((op (car ins)))
     (case op
-      ((0 51 191 75 186) live)
+      ((0 51 191 267 75 186) live)
       ((5 6)
        (let* ((tgt (nth 2 ins))
               (tbid (get lbl-to-bid tgt))
@@ -220516,7 +220526,7 @@ pH U2 ^ !pH0 xA8w
            (rem (cdr rev-body)))
       (case op
         ((5 6) (cons (fxor u (fxshl k 17)) rev-body))
-        ((0 51 191 75 186 150 82 83 85 86 87 88 89 90 94 99 100 101 102 105 108 109 110 112 113 116 117 118 119
+        ((0 51 191 267 75 186 150 82 83 85 86 87 88 89 90 94 99 100 101 102 105 108 109 110 112 113 116 117 118 119
           123 124 125 129 130 131 133 152 153 154 155 156 157 158 159 160 161 162 164 165
           166 167 168 169 170 172 173 174 175 176 179 180 181 184 185 192 193 194 195
           198 199 200 201 202 203 204 205 206 208 209 212 213 214
@@ -223338,7 +223348,7 @@ pH U2 ^ !pH0 xA8w
       (cond
         ((and (fx= op 7) (fx> k 0)) (cons (reverse acc) (nth 1 ins)))
         ((or (fx>= k 4) (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8)
-             (fx= op 9) (fx= op 21) (fx= op 51) (fx= op 191) (fx= op 59) (fx= op 60) (fx= op 75) (fx= op 186))
+             (fx= op 9) (fx= op 21) (fx= op 51) (fx= op 191) (fx= op 267) (fx= op 59) (fx= op 60) (fx= op 75) (fx= op 186))
          nil)
         (t (xa-be-x64-stub-body (cdr xs) (fx+ k 1) (cons ins acc)))))))
 
@@ -223420,7 +223430,7 @@ pH U2 ^ !pH0 xA8w
         ((21 60 75)
          (xa-be-x64-ddb-index rest t all-m addr-m
            (if (and after-term (or (null dead) (not (eq (car dead) 'unlabeled-dead)))) (cons 'unlabeled-dead dead) dead) tramps))
-        ((51 191) (xa-be-x64-ddb-index rest after-term all-m addr-m dead tramps))
+        ((51 191 267) (xa-be-x64-ddb-index rest after-term all-m addr-m dead tramps))
         (else
          (xa-be-x64-ddb-index rest nil all-m addr-m
            (if (and after-term (or (null dead) (not (eq (car dead) 'unlabeled-dead)))) (cons 'unlabeled-dead dead) dead) tramps))))))
@@ -223465,7 +223475,7 @@ pH U2 ^ !pH0 xA8w
         ((21 60 75)
          (xa-be-x64-ddb-index-bs rest t all-m sb lo hi addr-m
            (if (and after-term (or (null dead) (not (eq (car dead) 'unlabeled-dead)))) (cons 'unlabeled-dead dead) dead) tramps))
-        ((51 191) (xa-be-x64-ddb-index-bs rest after-term all-m sb lo hi addr-m dead tramps))
+        ((51 191 267) (xa-be-x64-ddb-index-bs rest after-term all-m sb lo hi addr-m dead tramps))
         (else
          (xa-be-x64-ddb-index-bs rest nil all-m sb lo hi addr-m
            (if (and after-term (or (null dead) (not (eq (car dead) 'unlabeled-dead)))) (cons 'unlabeled-dead dead) dead) tramps))))))
@@ -223535,7 +223545,7 @@ pH U2 ^ !pH0 xA8w
          (xa-be-x64-ddb-emit blks (fx+ i 1) nb reach))))
     ((and (fx< (fx+ i 1) nb) (has reach (fx+ i 1))
           (let ((b (vec-ref blks i)))
-            (and (null (at b 1)) (or (equal (at b 2) '((51))) (equal (at b 2) '((191)))))))
+            (and (null (at b 1)) (or (equal (at b 2) '((51))) (equal (at b 2) '((191))) (equal (at b 2) '((267)))))))
      (xa-be-x64-ddb-emit blks (fx+ i 1) nb reach (cons (car (at (vec-ref blks i) 2)) acc)))
     (t (xa-be-x64-ddb-emit blks (fx+ i 1) nb reach acc))))
 
@@ -223771,7 +223781,7 @@ pH U2 ^ !pH0 xA8w
         ((39 136 144 96 115)
          (let ((d1 (if (and (fx= (nth 1 ins) 5) (has dead-m (nth 2 ins))) (del dead-m (nth 2 ins)) dead-m)))
            (xa-be-x64-dss-intra-rev rest gc-floor safe-slot-min pin-m d1 (cons ins acc) chg)))
-        ((0 5 6 7 8 9 15 20 21 51 53 54 55 59 60 63 64 65 66 67 68 71 72 73 74 75 186 191 238 243 244)
+        ((0 5 6 7 8 9 15 20 21 51 53 54 55 59 60 63 64 65 66 67 68 71 72 73 74 75 186 191 267 238 243 244)
          (xa-be-x64-dss-intra-rev rest gc-floor safe-slot-min pin-m (if (fx= (map-len dead-m) 0) dead-m (map)) (cons ins acc) chg))
         (else
          (xa-be-x64-dss-intra-rev rest gc-floor safe-slot-min pin-m dead-m (cons ins acc) chg))))))
@@ -224057,7 +224067,7 @@ pH U2 ^ !pH0 xA8w
 (def- xa-be-x64-nts-mid-ok-p (ins off r)
   (let ((op (car ins)))
     (case op
-      ((10 13 22 28 263 50 51 79 94 95 114 152 168 191) t)
+      ((10 13 22 28 263 50 51 79 94 95 114 152 168 191 267) t)
       ((96 115) (not (fx= (nth 1 ins) 5)))
       ((1 4 11 12 14 15 16 23 24 25 26 27 31 32 33 34 35 36 37 38 40 42 44 56 61 62 69 70 77 78
         120 135 137 138 139 141 143 148 163 183 187 189 207 245 246 247 261 266)
@@ -224165,7 +224175,7 @@ pH U2 ^ !pH0 xA8w
            (op (car ins)))
       (cond
         ((fx= op 7) (xa-be-x64-ll-prescan (cdr xs) n a16 (put jm (nth 1 ins) t)))
-        ((or (fx= op 51) (fx= op 191)) (xa-be-x64-ll-prescan (cdr xs) n t jm))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-ll-prescan (cdr xs) n t jm))
         ((and (fx= op 14) (not (fx= (nth 1 ins) (nth 2 ins))) (not (fx= (nth 2 ins) 4)) (not (fx= (nth 2 ins) 5)))
          (xa-be-x64-ll-prescan (cdr xs) (fx- n 1) a16 jm))
         (t (xa-be-x64-ll-prescan (cdr xs) n a16 jm))))))
@@ -224188,7 +224198,7 @@ pH U2 ^ !pH0 xA8w
          (xa-be-x64-lea-cse r1 ref
            (if (or (has ref (nth 1 ins)) (not (xa-be-x64-peep-local-lbl-p (nth 1 ins)))) nil lm)
            (cons ins acc)))
-        ((case op ((5 6 10 13 22 28 263 51 191 91) t) (else nil))
+        ((case op ((5 6 10 13 22 28 263 51 191 267 91) t) (else nil))
          (xa-be-x64-lea-cse r1 ref lm (cons ins acc)))
         ((fx= op 14)
          (let ((d (nth 1 ins)) (b (nth 2 ins)) (disp (nth 3 ins)))
@@ -224226,7 +224236,7 @@ pH U2 ^ !pH0 xA8w
 ;; branch, call, return, pause, syscall, data or alignment directive.
 (def xa-be-x64-rot-plain-op-p (op)
   (case op
-    ((0 5 6 7 8 9 21 46 47 48 49 50 51 191 53 59 60 75 186) nil)
+    ((0 5 6 7 8 9 21 46 47 48 49 50 51 191 267 53 59 60 75 186) nil)
     (else t)))
 
 ;; Parse a loop-header test right after its label: 1..12 straight-line instructions, one `(5 cc E)` exit with an
@@ -224347,14 +224357,17 @@ pH U2 ^ !pH0 xA8w
         ;; Nothing from the first cold instruction on is rewritten: share that tail.
         (cold1 (cons (xa-rev-prepend acc xs) ref))
         ((and (fx= op 0) (has hdrs (nth 1 ins)))
-         (let* ((lbl (nth 1 ins)) (b1 (nth 3 (get hdrs lbl))) (a32 (and (pairp acc) (fx= (car (car acc)) 191)))
+         (let* ((lbl (nth 1 ins)) (b1 (nth 3 (get hdrs lbl)))
+                (pa (if (pairp acc) (car (car acc)) -1))
+                (ak (cond ((fx= pa 267) 'b1-64) ((fx= pa 191) 'b1-32) (t 'b1)))
                 (s0 (put seen lbl t))
-                (s1 (if (or (has s0 'no-align) (eq (get s0 b1) t)) s0 (put s0 b1 (cons (if a32 'b1-32 'b1) lbl)))))
-           (xa-be-x64-dup-back-edges (cdr xs) hdrs s1 cold-first cold1 (cons ins (if a32 (cdr acc) acc)) ref)))
-        ((and (fx= op 0) (pairp (get seen (nth 1 ins))) (or (eq (car (get seen (nth 1 ins))) 'b1) (eq (car (get seen (nth 1 ins))) 'b1-32))
-              (not (and (pairp acc) (or (fx= (car (car acc)) 51) (fx= (car (car acc)) 191))))
+                (s1 (if (or (has s0 'no-align) (eq (get s0 b1) t)) s0 (put s0 b1 (cons ak lbl)))))
+           (xa-be-x64-dup-back-edges (cdr xs) hdrs s1 cold-first cold1 (cons ins (if (or (fx= pa 191) (fx= pa 267)) (cdr acc) acc)) ref)))
+        ((and (fx= op 0) (pairp (get seen (nth 1 ins))) (let ((k (car (get seen (nth 1 ins))))) (or (eq k 'b1) (eq k 'b1-32) (eq k 'b1-64)))
+              (not (and (pairp acc) (or (fx= (car (car acc)) 51) (fx= (car (car acc)) 191) (fx= (car (car acc)) 267))))
               (xa-be-x64-tight-b1-p (cdr xs) (cdr (get seen (nth 1 ins))) 64))
-         (xa-be-x64-dup-back-edges (cdr xs) hdrs seen cold-first cold1 (cons ins (cons (if (eq (car (get seen (nth 1 ins))) 'b1-32) '(191) '(51)) acc)) ref))
+         (let ((k (car (get seen (nth 1 ins)))))
+           (xa-be-x64-dup-back-edges (cdr xs) hdrs seen cold-first cold1 (cons ins (cons (cond ((eq k 'b1-64) '(267)) ((eq k 'b1-32) '(191)) (t '(51))) acc)) ref)))
         ((and (fx= op 7) (not cold1) (eq (get seen (nth 1 ins)) t))
          (let* ((h (get hdrs (nth 1 ins)))
                 (b1 (nth 3 h))
@@ -224486,7 +224499,7 @@ pH U2 ^ !pH0 xA8w
       ((0 3 5 6 7 8 9 10 13 17 18 20 21 22 28 263 39 41 43 45 50 51 52 63 64 65 66 238 71 75 79 81 82 83 85 86 87 88 89
         90 91 92 94 95 96 97 98 99 100 101 102 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 121
         122 123 124 125 126 127 128 129 130 131 133 134 136 142 144 150 151 152 153 154 155 156 157 158 159 160
-        161 162 164 165 166 167 168 169 170 171 172 173 174 175 176 178 179 180 181 184 185 186 188 190 191 192 248
+        161 162 164 165 166 167 168 169 170 171 172 173 174 175 176 178 179 180 181 184 185 186 188 190 191 267 192 248
         193 194 195 196 197 198 199 200 201 202 203 204 205 206 208 209 210 211 212 213 214
         215 216 217 218 219 220 221 222 223 224 225 226 262 264 265)
        0)
@@ -224655,7 +224668,7 @@ pH U2 ^ !pH0 xA8w
 (def- xa-be-x64-fcs-subst-ins (ins dup-m)
   (let ((op (car ins)))
     (case op
-      ((0 5 6 7 8 9 20 21 50 51 52 75 150 186 191) (cons t ins))
+      ((0 5 6 7 8 9 20 21 50 51 52 75 150 186 191 267) (cons t ins))
       ((1 22 23 24 25 26 27 28 263 29 30 37 56 69 78 139 189 163)
        (cons t (list op (xa-be-x64-fcs-subst-reg (nth 1 ins) dup-m) (xa-be-x64-fcs-subst-reg (nth 2 ins) dup-m))))
       ((2 14 38 135 143 245 261)
@@ -224790,7 +224803,7 @@ pH U2 ^ !pH0 xA8w
       ((or (equal ins '(18 5)) (equal ins '(19 5)) (fx= op 20)) 0)
       (t
        (case op
-         ((0 5 6 7 8 21 50 51 52 75 186 191) 0)
+         ((0 5 6 7 8 21 50 51 52 75 186 191 267) 0)
          (9
           (let ((tgt (nth 1 ins)))
             (cond
@@ -224961,7 +224974,7 @@ pH U2 ^ !pH0 xA8w
              (fx= op 31) (fx= op 32) (fx= op 33) (fx= op 163) (fx= op 266)) t)
         ((or (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 76) (fx= op 140) (fx= op 29) (fx= op 30) (fx= op 263)) nil)
         ((or (fx= op 0) (fx= op 1) (fx= op 2) (fx= op 3) (fx= op 4) (fx= op 14) (fx= op 38) (fx= op 39)
-             (fx= op 40) (fx= op 41) (fx= op 42) (fx= op 43) (fx= op 44) (fx= op 45) (fx= op 51) (fx= op 186) (fx= op 191)
+             (fx= op 40) (fx= op 41) (fx= op 42) (fx= op 43) (fx= op 44) (fx= op 45) (fx= op 51) (fx= op 186) (fx= op 191) (fx= op 267)
              (fx= op 135) (fx= op 136) (fx= op 137) (fx= op 142) (fx= op 143) (fx= op 144) (fx= op 148) (fx= op 183)
              (fx= op 187) (fx= op 188) (fx= op 245) (fx= op 246) (fx= op 247) (fx= op 248) (fx= op 261))
          (xa-be-x64-pp-flags-dead-p (cdr xs) (fx- fuel 1)))
@@ -225090,7 +225103,7 @@ pH U2 ^ !pH0 xA8w
     nil
     (let* ((ins (car xs)) (op (car ins)))
       (cond
-        ((or (fx= op 0) (fx= op 51) (fx= op 191)) (xa-be-x64-pp-first-ow-p a (cdr xs) (fx- fuel 1)))
+        ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-pp-first-ow-p a (cdr xs) (fx- fuel 1)))
         ((and (fx= op 4) (fx= (cadr ins) a)) t)
         ((and (or (fx= op 27) (fx= op 163)) (fx= (cadr ins) a) (fx= (nth 2 ins) a)) t)
         ((and (or (fx= op 1) (fx= op 2) (fx= op 14) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 261))
@@ -225109,7 +225122,7 @@ pH U2 ^ !pH0 xA8w
         nil
         (let* ((ins (car xs)) (op (car ins)))
           (cond
-            ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 186))
+            ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 267) (fx= op 186))
              (xa-be-x64-pp-ow-work a (cons (cons (cdr xs) (fx- fuel 1)) rest-w) lt-m single-ret-p))
             ((fx= op 21)
              (if (or (fx= a 10) (fx= a 11)
@@ -226078,7 +226091,7 @@ pH U2 ^ !pH0 xA8w
          (let ((off (if (fx= op 2) (nth 3 ins) (nth 2 ins))))
            (xa-be-x64-lr-fn-ok r1 gc-lo safe-min (and (fx= (fxand off 7) 0) (or (fx>= off gc-lo) (fx>= off safe-min))))))
         ((case op
-           ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 52 53 68 75 82 83 85 86 87 88 89 90 91 94 99 100 101 102 103 104 105 108 109 110 112 113 116 117 118 119 123 124 125 129 130 131 133 150 152 153 154 155 156 157 158 159 160 161 162 164 165 166 167 168 169 170 172 173 174 175 176 179 180 181 184 185 186 191 192 193 194 195 198 199 200 201 202 203 204 205 206 208 209 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 237 239 240 241 242 249 250 251 252 253 254 255 256 257 258 262 264 265) nil)
+           ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 52 53 68 75 82 83 85 86 87 88 89 90 91 94 99 100 101 102 103 104 105 108 109 110 112 113 116 117 118 119 123 124 125 129 130 131 133 150 152 153 154 155 156 157 158 159 160 161 162 164 165 166 167 168 169 170 172 173 174 175 176 179 180 181 184 185 186 191 192 193 194 195 198 199 200 201 202 203 204 205 206 208 209 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 237 239 240 241 242 249 250 251 252 253 254 255 256 257 258 262 264 265 267) nil)
            ((54 55 243 244) t)
            (1 (and (not (equal ins '(1 5 4))) (not (equal ins '(1 4 5))) (not (and (xa-be-x64-lr-gpr-p (nth 1 ins)) (xa-be-x64-lr-gpr-p (nth 2 ins))))))
            (14 (not (or (and (xa-be-x64-lr-gpr-p (nth 1 ins)) (xa-be-x64-lr-gpr-p (nth 2 ins)))
@@ -226665,7 +226678,7 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-x64-rcs-def-mask (ins lbl-to-bid)
   (let ((op (car ins)))
     (case op
-      ((0 3 5 6 10 13 17 18 20 21 22 28 263 39 41 43 45 188 190 248 51 191 71 75 186 79 81 82 83 85 86 87 88 89 90 91
+      ((0 3 5 6 10 13 17 18 20 21 22 28 263 39 41 43 45 188 190 248 51 191 267 71 75 186 79 81 82 83 85 86 87 88 89 90 91
         92 94 95 96 97 98 99 100 101 102 105 106 107 108 109 110 111 112 113 114 115 116 117 118
         119 121 122 123 124 125 126 127 128 129 130 131 133 134 136 142 144 150 151 152 153 154
         155 156 157 158 159 160 161 162 164 165 166 167 168 169 170 171 172 173 174 175 176 179 180 181 184
@@ -226749,7 +226762,7 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-x64-rcs-subst-ins (ins remap-m)
   (let ((op (car ins)))
     (case op
-      ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 191 52 53 54 55 243 244 68 75 186 82 83 85 86 87 88 89 90 91 94 99
+      ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 191 267 52 53 54 55 243 244 68 75 186 82 83 85 86 87 88 89 90 91 94 99
         100 101 102 103 104 105 108 109 110 112 113 116 117 118 119 123 124 125 129 130 131 133
         150 152 153 154 155 156 157 158 159 160 161 162 164 165 166 167 168 169 170 172 173 174 175 176 179 180 181
         184 185 192 193 194 195 198 199 200 201 202 203 204 205 206 208 209 212 213 214
@@ -226847,7 +226860,7 @@ pH U2 ^ !pH0 xA8w
          (let ((u (xa-be-x64-lv-sc-rw-mask ins 0)))
            ;; Also check ops outside sc-rw-mask (`0, 5, 6, 7, 8, 21, 51, 52, 54, 55, 57, 58, 63..68, 69, 75, 78, 137, 138, 139, 183`)
            (cond
-             ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 51) (fx= op 191) (fx= op 52)
+             ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 51) (fx= op 191) (fx= op 267) (fx= op 52)
                   (fx= op 54) (fx= op 55) (fx= op 243) (fx= op 244) (fx= op 68) (fx= op 75) (fx= op 186) (fx= op 82) (fx= op 83) (fx= op 85) (fx= op 86)
                   (fx= op 87) (fx= op 88) (fx= op 89) (fx= op 90) (fx= op 91) (fx= op 94) (fx= op 99) (fx= op 100)
                   (fx= op 101) (fx= op 102) (fx= op 116) (fx= op 117) (fx= op 118) (fx= op 119) (fx= op 152)
@@ -228060,7 +228073,7 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-x64-ccw-ins-gpr-mask (ins)
   (let ((op (car ins)))
     (case op
-      ((0 5 6 7 8 51 191 150) 0)
+      ((0 5 6 7 8 51 191 267 150) 0)
       ((4 10 11 12 13 15 16 31 32 33 34 35 36 61 62 70 137 183 138 207 141 266) (fxshl 1 (nth 1 ins)))
       ((17 71 79 92 140) (fxshl 1 (nth 2 ins)))
       ((1 22 23 24 25 26 27 28 263 29 30 37 56 69 77 78 189 139 163) (fxor (fxshl 1 (nth 1 ins)) (fxshl 1 (nth 2 ins))))
@@ -228579,7 +228592,7 @@ pH U2 ^ !pH0 xA8w
   (let ((op (car ins)))
     (cond
       ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 9) (fx= op 21) (fx= op 50) (fx= op 51)
-           (fx= op 52) (fx= op 75) (fx= op 150) (fx= op 186) (fx= op 191))
+           (fx= op 52) (fx= op 75) (fx= op 150) (fx= op 186) (fx= op 191) (fx= op 267))
        nil)
       ((or (fx= op 18) (fx= op 19) (fx= op 20) (fx= op 53) (fx= op 54) (fx= op 55) (fx= op 243) (fx= op 244) (fx= op 59) (fx= op 60)
            (fx= op 103) (null (cdr ins)))
@@ -228621,7 +228634,7 @@ pH U2 ^ !pH0 xA8w
   (let ((op (car ins)))
     (cond
       ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 9) (fx= op 21) (fx= op 50) (fx= op 51)
-           (fx= op 52) (fx= op 75) (fx= op 150) (fx= op 186) (fx= op 191))
+           (fx= op 52) (fx= op 75) (fx= op 150) (fx= op 186) (fx= op 191) (fx= op 267))
        0)
       ((null (cdr ins)) 61448)
       (t (xa-be-x64-crf-args-cs-mask (cdr ins) op 1 0)))))
@@ -228829,7 +228842,7 @@ pH U2 ^ !pH0 xA8w
     (let* ((ins (car xs)) (op (car ins)))
       (cond
         ((and (fx= op 10) (fx= (cadr ins) r)) (cons acc xs))
-        ((or (fx= op 51) (fx= op 191))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267))
          (xa-be-x64-pp-skip-indep r (cdr xs) lt-m (fx- fuel 1) single-ret-p (cons ins acc)))
         ((and (or (fx= op 5) (fx= op 6)) (xa-be-x64-pp-dead-at-tgt-p r (nth 2 ins) lt-m single-ret-p))
          (xa-be-x64-pp-skip-indep r (cdr xs) lt-m (fx- fuel 1) single-ret-p (cons ins acc)))
@@ -229332,7 +229345,7 @@ pH U2 ^ !pH0 xA8w
          (if (has seen i)
            (xa-be-x64-sh-dead-p iv n lbl-pos kind dst call-arity-m wl seen b1)
            (xa-be-x64-sh-dead-walk iv n lbl-pos kind dst call-arity-m (fx+ i 1) wl (put seen i t) b1)))
-        ((51 191) (xa-be-x64-sh-dead-walk iv n lbl-pos kind dst call-arity-m (fx+ i 1) wl seen b1))
+        ((51 191 267) (xa-be-x64-sh-dead-walk iv n lbl-pos kind dst call-arity-m (fx+ i 1) wl seen b1))
         ((5 6)
          (let* ((tgt (nth 2 ins))
                 (ti (get lbl-pos tgt)))
@@ -230007,7 +230020,7 @@ pH U2 ^ !pH0 xA8w
          (if (has seen i)
            (xa-be-x64-gs-flags-dead-p iv n lbl-pos wl seen b1)
            (xa-be-x64-gs-flags-walk iv n lbl-pos (fx+ i 1) wl (put seen i t) b1)))
-        ((or (fx= op 51) (fx= op 191)) (xa-be-x64-gs-flags-walk iv n lbl-pos (fx+ i 1) wl seen b1))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-gs-flags-walk iv n lbl-pos (fx+ i 1) wl seen b1))
         ((or (fx= op 5) (fx= op 6) (fx= op 60)) nil)
         ((or (fx= op 7) (fx= op 8))
          (let* ((tgt (nth 1 ins))
@@ -230044,7 +230057,7 @@ pH U2 ^ !pH0 xA8w
     'unknown
     (let* ((ins (vec-ref iv i))
            (op (car ins)))
-      (if (case op ((0 5 6 7 8 21 51 191 60 75) t) (else nil))
+      (if (case op ((0 5 6 7 8 21 51 191 267 60 75) t) (else nil))
         'unknown
         (let ((u (xa-be-x64-lv-step ins 0 nil nil nil 61759))
               (a (xa-be-x64-lv-step ins 131071 nil nil nil 61759)))
@@ -230560,7 +230573,8 @@ pH U2 ^ !pH0 xA8w
                            (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn) "ffi-export")
                            (and (stringp fn-lbl) (fx>= (len fn-lbl) 3) (string-eq-at fn-lbl 0 "rt_")))
                      ir-clean0
-                     (let* ((no-eh-dbg (and (null dbg-m) (not (xa-air-ra-blocks-have-handler-p blks 0 (xa-air-v-nblks blks)))))
+                     (let* ((no-eh (not (xa-air-ra-blocks-have-handler-p blks 0 (xa-air-v-nblks blks))))
+                            (o2-reloc (if (and no-eh (xa-cmod-o2-p cmod1) (not leaf-cabi-p)) 'o2 no-eh))
                             (rets (xa-air-fn-rets air-l-fn))
                             (sr0 (and (not mv-ret-p) (fx<= (xa-list-len rets) 1)
                                       (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn) "sv-nomv")))
@@ -230569,8 +230583,8 @@ pH U2 ^ !pH0 xA8w
                                                       (not (equal (str (car rets)) "u128")))))
                                   'sr1 sr0)))
                        (xa-be-x64-pp-r2-pass-ex4 ir-clean0 sr
-                         (and (not has-sw) no-eh-dbg)
-                         no-eh-dbg)))))
+                         (and (not has-sw) no-eh)
+                         o2-reloc)))))
     (xa-dws-x64-finish-fn (xa-be-x64-guard-sink ir-clean (cdr fx-res)) dbg-m fn-lbl air-l-fn loc-map vmap fr
       (not (eq ir-rcs ir-peep))
       (and (not (xa-be-x64-fr-counted-p fr)) (not (xa-be-x64-fr-frameless-p fr)) (not (eq ir-clean0 ir-dead)))
@@ -230839,7 +230853,7 @@ pH U2 ^ !pH0 xA8w
         ((fx= st 0)
          (cond ((fx= op 18) (if (and (fx= (nth 1 ins) 5) (pairp (cdr xs)) (equal (cadr xs) '(1 5 4)))
                               (xa-be-x64-pp-hbm-pro (cddr xs) 1 ref-m (cons '(1 5 4) (cons ins pfx)) sm cm pw-m) nil))
-               ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 70) (fx= op 22)
+               ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 267) (fx= op 70) (fx= op 22)
                     (and (or (fx= op 5) (fx= op 6)) (not (xa-be-x64-peep-local-lbl-p (nth 2 ins)))))
                 (xa-be-x64-pp-hbm-pro (cdr xs) 0 ref-m (cons ins pfx) sm cm pw-m))
                (t nil)))
@@ -230856,7 +230870,7 @@ pH U2 ^ !pH0 xA8w
          (cond ((and (fx= op 3) (fx= (nth 1 ins) 5) (fx< (nth 2 ins) 0)
                      (or (fx= (nth 3 ins) 3) (fx= (nth 3 ins) 12) (fx= (nth 3 ins) 13) (fx= (nth 3 ins) 14) (fx= (nth 3 ins) 15)))
                 (xa-be-x64-pp-hbm-pro (cdr xs) 2 ref-m (cons ins pfx) (put sm (nth 3 ins) (nth 2 ins)) cm pw-m))
-               ((or (fx= op 51) (fx= op 191) (and (fx= op 0) (not (has ref-m (nth 1 ins)))))
+               ((or (fx= op 51) (fx= op 191) (fx= op 267) (and (fx= op 0) (not (has ref-m (nth 1 ins)))))
                 (xa-be-x64-pp-hbm-pro (cdr xs) 2 ref-m (cons ins pfx) sm cm pw-m))
                ((and (fx= op 1) (not (has sm (nth 1 ins))) (not (has cm (nth 1 ins)))
                      (not (fx= (nth 1 ins) 4)) (not (fx= (nth 1 ins) 5)))
@@ -230987,7 +231001,7 @@ pH U2 ^ !pH0 xA8w
            (xa-be-x64-pp-hbm-scan r1 sm cm lbl-to-bid live-in-m ret-mask (fxor um rm) (fxor bcm rm) rc km)))
         ((fx= op 21)
          (xa-be-x64-pp-hbm-scan r1 sm cm lbl-to-bid live-in-m ret-mask (fxor um 1) (fxor bcm 1) rc km))
-        ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 9) (fx= op 51) (fx= op 75) (fx= op 191)
+        ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 9) (fx= op 51) (fx= op 75) (fx= op 191) (fx= op 267)
              (and (fx= op 19) (fx= (nth 1 ins) 5)))
          (xa-be-x64-pp-hbm-scan r1 sm cm lbl-to-bid live-in-m ret-mask um bcm rc km))
         ((and (fx= op 2) (fx= (nth 2 ins) 5) (has sm (nth 1 ins)) (fx= (nth 3 ins) (get sm (nth 1 ins)))
@@ -231186,7 +231200,7 @@ pH U2 ^ !pH0 xA8w
          (ir-dm1 (if reloc-ok-p (xa-be-x64-pp-cmov-stlf-fwd ir-dm0 no-mv-ret-p (cdr hbm)) ir-dm0))
          (ir-dm (xa-be-x64-pp-thread-cmp-jmp ir-dm1))
          (ir-rb (if reloc-ok-p (xa-be-x64-pp-reloc-bridge ir-dm) ir-dm)))
-    (xa-be-x64-pp-align-back-loops ir-rb)))
+    (xa-be-x64-pp-align-back-loops-ex ir-rb (eq reloc-ok-p 'o2))))
 
 (def xa-be-x64-pp-hoist-bt-mask (ir no-mv-ret-p)
   (xa-be-x64-pp-hoist-bt-mask-ex ir no-mv-ret-p nil))
@@ -231665,11 +231679,11 @@ pH U2 ^ !pH0 xA8w
     (let ((op (car (car xs))))
       (cond
         ((fx= op 0) (if (equal (nth 1 (car xs)) lbl) t (xa-be-x64-pp-rb-lead-lbl-p (cdr xs) lbl)))
-        ((or (fx= op 51) (fx= op 191)) (xa-be-x64-pp-rb-lead-lbl-p (cdr xs) lbl))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-pp-rb-lead-lbl-p (cdr xs) lbl))
         (t nil)))))
 
 (def- xa-be-x64-pp-rb-skip-aln-cnt (xs (k i64))
-  (if (and (pairp xs) (or (fx= (car (car xs)) 51) (fx= (car (car xs)) 191)))
+  (if (and (pairp xs) (or (fx= (car (car xs)) 51) (fx= (car (car xs)) 191) (fx= (car (car xs)) 267)))
     (xa-be-x64-pp-rb-skip-aln-cnt (cdr xs) (fx+ k 1)) (cons xs k)))
 
 (def- xa-be-x64-pp-rb-find-site (xs (idx i64) cm)
@@ -231965,7 +231979,7 @@ pH U2 ^ !pH0 xA8w
                     ((fx= op 8) (list 7 (nth 1 ins)))
                     (t ins)) acc)))))
 
-(def- xa-be-x64-pp-abl-rw (xs back-m (prev-op i64) (chg i64) (has-s i64) acc)
+(def- xa-be-x64-pp-abl-rw (xs back-m (prev-op i64) (chg i64) (has-s i64) tight-aln acc)
   (if (null xs)
     (cond
       ((fx= chg 0) nil)
@@ -231976,20 +231990,23 @@ pH U2 ^ !pH0 xA8w
       (cond
         ((and (fx= op 0) (has back-m (nth 1 ins))
               (or (fx= prev-op 7) (fx= prev-op 8) (fx= prev-op 21) (fx= prev-op 60)))
-         (let ((aln (if (xa-be-x64-pp-tight-loop-p (nth 1 ins) (cdr xs) 42) '(191) '(51))))
-           (xa-be-x64-pp-abl-rw (cdr xs) back-m 0 1 hs1 (cons ins (cons aln acc)))))
-        ((and (fx= op 0) (has back-m (nth 1 ins)) (fx= prev-op 51)
+         (let ((aln (if (xa-be-x64-pp-tight-loop-p (nth 1 ins) (cdr xs) 42) tight-aln '(51))))
+           (xa-be-x64-pp-abl-rw (cdr xs) back-m 0 1 hs1 tight-aln (cons ins (cons aln acc)))))
+        ((and (fx= op 0) (has back-m (nth 1 ins)) (or (fx= prev-op 51) (and (fx= (car tight-aln) 267) (fx= prev-op 191)))
               (pairp acc) (pairp (cdr acc))
               (let ((pop (car (cadr acc)))) (or (fx= pop 7) (fx= pop 8) (fx= pop 21) (fx= pop 60)))
               (xa-be-x64-pp-tight-loop-p (nth 1 ins) (cdr xs) 42))
-         (xa-be-x64-pp-abl-rw (cdr xs) back-m 0 1 hs1 (cons ins (cons '(191) (cdr acc)))))
-        (t (xa-be-x64-pp-abl-rw (cdr xs) back-m op chg hs1 (cons ins acc)))))))
+         (xa-be-x64-pp-abl-rw (cdr xs) back-m 0 1 hs1 tight-aln (cons ins (cons tight-aln (cdr acc)))))
+        (t (xa-be-x64-pp-abl-rw (cdr xs) back-m op chg hs1 tight-aln (cons ins acc)))))))
 
-(def xa-be-x64-pp-align-back-loops (ir)
+(def xa-be-x64-pp-align-back-loops-ex (ir align64-p)
   (let ((bm (xa-be-x64-pp-abl-scan ir 0 (map) (map))))
     (if (fx= (map-len bm) 0) ir
-      (let ((r (xa-be-x64-pp-abl-rw ir bm -1 0 0 nil)))
+      (let ((r (xa-be-x64-pp-abl-rw ir bm -1 0 0 (if align64-p '(267) '(191)) nil)))
         (if (null r) ir r)))))
+
+(def xa-be-x64-pp-align-back-loops (ir)
+  (xa-be-x64-pp-align-back-loops-ex ir nil))
 
 ;;; src/xa_be_x64_api_b.aln -- x86-64 AIR-L Backend Kit: SV/NoGC/NHR/IPRA Analyses, Compile API & W^X JIT (companion shard of src/xa_be_x64_api.aln)
 
@@ -233411,7 +233428,7 @@ pH U2 ^ !pH0 xA8w
 ;; the stack guard's own `r11` forms and jumps, or the multi-value marker reset; none of them writes `r15`.
 (def- xa-be-x64-r15b-pfx-ins-p (ins)
   (let ((op (car ins)))
-    (or (fx= op 0) (fx= op 191) (fx= op 5) (fx= op 7) (equal ins (list 150 224 0))
+    (or (fx= op 0) (fx= op 191) (fx= op 267) (fx= op 5) (fx= op 7) (equal ins (list 150 224 0))
         (and (fx= op 70) (fx= (nth 1 ins) 11)) (and (fx= op 22) (fx= (nth 1 ins) 4) (fx= (nth 2 ins) 11))
         (and (fx= op 28) (fx= (nth 1 ins) 11) (fx= (nth 2 ins) 11)) (and (fx= op 11) (fx= (nth 1 ins) 11)))))
 
@@ -233485,7 +233502,7 @@ pH U2 ^ !pH0 xA8w
 (def- xa-be-x64-r15b-entry-lead-p (ir)
   (let ((op (car (car ir))))
     (cond ((fx= op 0) (stringp (nth 1 (car ir))))
-          ((or (fx= op 51) (fx= op 191)) (and (pairp (cdr ir)) (xa-be-x64-r15b-entry-lead-p (cdr ir))))
+          ((or (fx= op 51) (fx= op 191) (fx= op 267)) (and (pairp (cdr ir)) (xa-be-x64-r15b-entry-lead-p (cdr ir))))
           (t nil))))
 
 ;; Moves every `(150 224 0)` reset of `ir` to one right after the leading entry labels: a call-free function never sets
@@ -236512,7 +236529,7 @@ pH U2 ^ !pH0 xA8w
   (let ((op (if (pairp ins) (car ins) nil)))
     (cond
       ((not (numberp op)) nil)
-      ((or (fx= op 0) (fx= op 21) (fx= op 51) (fx= op 191)) t)
+      ((or (fx= op 0) (fx= op 21) (fx= op 51) (fx= op 191) (fx= op 267)) t)
       ((or (fx= op 5) (fx= op 6)) (and (stringp (nth 1 ins)) (has lm (nth 2 ins))))
       ((or (fx= op 7) (fx= op 8)) (has lm (nth 1 ins)))
       ((xa-be-x64-leaf-in-p op '(1 14 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163 263))
@@ -236601,7 +236618,7 @@ pH U2 ^ !pH0 xA8w
        (xa-be-x64-leaf-flags-dead-p (get tails (nth 1 (car xs))) live tails (put seen (nth 1 (car xs)) t))))
     ((xa-be-x64-leaf-flags-use-p (car xs)) nil)
     ((xa-be-x64-leaf-in-p (car (car xs))
-       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 263 31 32 33 34 35 36 37 51 191 56 57 58 61 62 67 69 77 78 79 80 83 86 87 88 89 90 91
+       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 263 31 32 33 34 35 36 37 51 191 267 56 57 58 61 62 67 69 77 78 79 80 83 86 87 88 89 90 91
          92 94 152 168 184 185 189 195 137 183 138 207 139 141 145 148 163 266))
      (xa-be-x64-leaf-flags-dead-p (cdr xs) (xa-be-x64-leaf-minus live (xa-be-x64-leaf-flags-def (car xs)) nil) tails seen))
     (t nil)))
@@ -236614,7 +236631,7 @@ pH U2 ^ !pH0 xA8w
     (cond
       ((not (numberp op)) t)
       ((equal op 21) (xa-be-x64-leaf-in-p r '(0 1 2 8)))
-      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 16 51 80 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 16 51 80 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 267 195)) nil)
       ((xa-be-x64-leaf-in-p op '(1 2 14 38 56 77 79 92 95 114 135 143 245 261)) (equal (nth 2 ins) r))
       ((xa-be-x64-leaf-in-p op '(3 39 136 144)) (or (equal (nth 1 ins) r) (equal (nth 3 ins) r)))
       ((xa-be-x64-leaf-in-p op '(96 115 142)) (equal (nth 1 ins) r))
@@ -236780,7 +236797,7 @@ pH U2 ^ !pH0 xA8w
     (let* ((ins (car xs))
            (op (if (pairp ins) (car ins) nil)))
       (cond
-        (dead (xa-be-x64-leaf-emit-insts (cdr xs) lm conv t win64-p (if (or (equal ins (list 51)) (equal ins (list 191))) (cons ins acc) acc)))
+        (dead (xa-be-x64-leaf-emit-insts (cdr xs) lm conv t win64-p (if (or (equal ins (list 51)) (equal ins (list 191)) (equal ins (list 267))) (cons ins acc) acc)))
         ((not (xa-be-x64-leaf-mins-ok-p-opts ins lm win64-p)) 'fail)
         ((equal op 21)
          (let ((acc1
@@ -236816,7 +236833,7 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-x64-leaf-ends-p (racc)
   (cond
     ((null racc) nil)
-    ((or (equal (car racc) (list 51)) (equal (car racc) (list 191))) (xa-be-x64-leaf-ends-p (cdr racc)))
+    ((or (equal (car racc) (list 51)) (equal (car racc) (list 191)) (equal (car racc) (list 267))) (xa-be-x64-leaf-ends-p (cdr racc)))
     (t (and (pairp (car racc)) (or (equal (car (car racc)) 21) (equal (car (car racc)) 7))))))
 
 ;; Machine-level half of the leaf proof with Win64 volatile-register enforcement when `win64-p` is set.
@@ -236853,7 +236870,7 @@ pH U2 ^ !pH0 xA8w
   (cond
     ((null ir) nil)
     ((and (pairp (car ir)) (equal (car (car ir)) 0) (stringp (nth 1 (car ir)))) (nth 1 (car ir)))
-    ((and (pairp (car ir)) (xa-be-x64-leaf-in-p (car (car ir)) '(50 51 191))) (xa-be-x64-leaf-first-lbl (cdr ir)))
+    ((and (pairp (car ir)) (xa-be-x64-leaf-in-p (car (car ir)) '(50 51 191 267))) (xa-be-x64-leaf-first-lbl (cdr ir)))
     (t nil)))
 
 ;; Index compiled user function IR lists by entry label, pairing each with its AIR-L function: label -> (fn . ir).
@@ -249539,7 +249556,7 @@ pH U2 ^ !pH0 xA8w
          ((xa-be-x64-leaf-in-p op '(2 38 135)) (xa-be-x64-leaf-rbits ins '(1) rmask 0))
          ((xa-be-x64-leaf-xmms-ok-p ins '(1) win64-p) 0)
          (t -1)))
-      ((xa-be-x64-leaf-in-p op '(0 21 51 191 52)) 0)
+      ((xa-be-x64-leaf-in-p op '(0 21 51 191 267 52)) 0)
       ((or (fx= op 5) (fx= op 6)) (if (and (stringp (nth 1 ins)) (has lm (nth 2 ins))) 0 -1))
       ((or (fx= op 7) (fx= op 8)) (if (has lm (nth 1 ins)) 0 -1))
       ((fx= op 14) (if (xa-be-x64-leaf-i32-p (nth 3 ins)) (xa-be-x64-leaf-rbits ins '(1 2) rmask 0) -1))
@@ -249652,7 +249669,7 @@ pH U2 ^ !pH0 xA8w
     (let* ((ins (car xs)) (op (if (pairp ins) (car ins) nil)))
       (cond
         (dead (xa-be-x64-leaf-u-emit-insts (cdr xs) lm rmask win64-p mem-p t
-                (if (or (equal ins (list 51)) (equal ins (list 191))) (cons ins acc) acc) used))
+                (if (or (equal ins (list 51)) (equal ins (list 191)) (equal ins (list 267))) (cons ins acc) acc) used))
         (t
          (let ((m (xa-be-x64-leaf-mir-regs ins lm rmask win64-p mem-p)))
            (cond
@@ -249848,7 +249865,7 @@ pH U2 ^ !pH0 xA8w
          (cond
            ((not (numberp op)) 'bad)
            ((xa-be-x64-leaf-in-p op
-              '(0 5 6 7 8 21 51 191 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115
+              '(0 5 6 7 8 21 51 191 267 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115
                 83 86 87 88 89 90 94 95 114 116 117 152 168 184 185 195 196 197 79 92))
             'keep)
            ((xa-be-x64-leaf-in-p op '(63 64 65 66)) (if (or (equal scratch 0) (equal scratch 2)) 'kill 'keep))
@@ -250587,7 +250604,7 @@ pH U2 ^ !pH0 xA8w
        (if (equal isa "x86-64") (xa-be-x64-leaf-in-p (car ins) '(21 7 8)) (xa-be-x64-leaf-in-p (car ins) '(ret b)))))
 
 ;; True when ins is alignment padding (x86-64 `align16` forms).
-(def xa-be-leaf-mir-pad-p (ins) (and (pairp ins) (xa-be-x64-leaf-in-p (car ins) '(51 191))))
+(def xa-be-leaf-mir-pad-p (ins) (and (pairp ins) (xa-be-x64-leaf-in-p (car ins) '(51 191 267))))
 
 ;; Index of the instruction before i that can fall through into i (skipping padding), or -1 when none does.
 (def xa-be-leaf-mir-fall-pred (code i isa)
@@ -250614,7 +250631,7 @@ pH U2 ^ !pH0 xA8w
   (and (pairp ins)
        (or (xa-be-x64-leaf-in-p (car ins)
              '(0 1 4 5 6 7 8 10 11 12 13 14 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 51 52 56 57 58 61 62 63 64 67 76
-               77 78 137 138 139 140 141 145 148 163 183 191 207 263 266))
+               77 78 137 138 139 140 141 145 148 163 183 191 207 263 266 267))
            (and (equal (car ins) 2) (equal (nth 2 ins) 5) (xa-be-leaf-priv-slot-p (nth 3 ins) frame-lo frame-hi))
            (and (xa-be-x64-leaf-in-p (car ins) '(3 142)) (equal (nth 1 ins) 5) (xa-be-leaf-priv-slot-p (nth 2 ins) frame-lo frame-hi)))))
 
@@ -250726,7 +250743,7 @@ pH U2 ^ !pH0 xA8w
     (cond
       ((not (numberp op)) t)
       ((xa-be-x64-leaf-in-p op '(9 18 19 20 59 182)) t)
-      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 52 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 52 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 267 195)) nil)
       ((xa-be-x64-leaf-in-p op '(4 10 11 12 13 16 31 32 33 34 35 36 57 58 61 62 63 64 65 66 67 80 96 115 137 138 141 142 183 207 266))
        (xa-be-leaf-x64-fp-sp-p (nth 1 ins)))
       ((xa-be-x64-leaf-in-p op '(79 92 95 114 140)) (xa-be-leaf-x64-fp-sp-p (nth 2 ins)))
@@ -251172,7 +251189,7 @@ pH U2 ^ !pH0 xA8w
   (let ((op (if (pairp ins) (car ins) nil)))
     (cond
       ((not (numberp op)) t)
-      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 191 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 191 267 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115)) nil)
       ((xa-be-x64-leaf-in-p op '(63 64 65 66)) (or (fx= r 0) (fx= r 2)))
       ((fx= op 52) (fx= r 2))
       ((xa-be-x64-leaf-in-p op '(76 140 145)) (equal (nth 2 ins) r))
@@ -253091,27 +253108,32 @@ pH U2 ^ !pH0 xA8w
 
 ;; x86-64 instruction end offsets (relative to fast-off) of every MIR instruction of insts, read from the ENCODED
 ;; bytes of text (the assembler may shorten branches, so MIR sizes are not used): each non-label instruction consumes
-;; one decoded instruction, alignment padding consumes decoded NOPs up to the next 16-byte boundary, labels are empty.
-;; Returns the vector of ends, or nil unless the walk ends exactly at slow-off.
+;; one decoded instruction, alignment padding verifies canonical NOP fill up to the exact 16/32/64-byte boundary (or
+;; relaxed `(op n)` byte count), and labels are empty. Returns the vector of ends, or nil unless the walk ends at slow-off.
 (def xa-be-leaf-md-x64-ends (insts text pos fast-off slow-off acc)
   (if (null insts)
     (if (fx= pos slow-off) (xa-air-list-to-vec (reverse acc)) nil)
-    (let ((op (car (car insts))))
+    (let* ((ins (car insts)) (op (car ins)))
       (cond
         ((equal op 0) (xa-be-leaf-md-x64-ends (cdr insts) text pos fast-off slow-off (cons (fx- pos fast-off) acc)))
-        ((or (equal op 51) (equal op 191))
-         (let ((np (xa-be-leaf-md-x64-pad text pos slow-off)))
+        ((or (equal op 51) (equal op 191) (equal op 267))
+         (let* ((mask (cond ((equal op 267) 63) ((equal op 191) 31) (t 15)))
+                (end (if (and (pairp (cdr ins)) (numberp (nth 1 ins)) (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) mask))
+                       (fx+ pos (nth 1 ins))
+                       (fxand (fx+ pos mask) (fx- 0 (fx+ mask 1)))))
+                (np (xa-be-leaf-md-x64-pad text pos slow-off end)))
            (if (fx< np 0) nil (xa-be-leaf-md-x64-ends (cdr insts) text np fast-off slow-off (cons (fx- np fast-off) acc)))))
         (t
          (let ((n (if (fx< pos slow-off) (xa-dwc-pk-len (xa-dwc-decode text pos slow-off)) 0)))
            (if (fx<= n 0) nil (xa-be-leaf-md-x64-ends (cdr insts) text (fx+ pos n) fast-off slow-off (cons (fx- (fx+ pos n) fast-off) acc)))))))))
 
-;; Skip decoded padding instructions from pos to the next 16-byte boundary (-1 when it overshoots the range).
-(def xa-be-leaf-md-x64-pad (text pos lim)
+;; Verify `text[pos..end)` is an exact canonical x86-64 NOP fill and within `lim` (returns `end`, else `-1`).
+(def xa-be-leaf-md-x64-pad (text pos lim end)
   (cond
-    ((fx= (fxand pos 15) 0) pos)
-    ((fx>= pos lim) -1)
-    (t (let ((n (xa-dwc-pk-len (xa-dwc-decode text pos lim)))) (if (fx<= n 0) -1 (xa-be-leaf-md-x64-pad text (fx+ pos n) lim))))))
+    ((or (fx< end pos) (fx> end lim)) -1)
+    ((fx= pos end) pos)
+    ((equal (substring text pos end) (xa-be-leaf-gm-nops (fx- end pos))) end)
+    (t -1)))
 
 ;; One record `#(c-sym c-off fast-off slow-off slow-end isa abi tier desc pro-ends epis)` or nil.
 (def xa-be-leaf-md-record (c-sym insts defs text-sz isa abi text)
@@ -253485,11 +253507,11 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-leaf-gm-zeros-p (text p b)
   (cond ((fx>= p b) t) ((fx= (char-code-at text p) 0) (xa-be-leaf-gm-zeros-p text (fx+ p 1) b)) (t nil)))
 
-;; True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` NOPs, or
-;; `align8` zero bytes. A zero-length gap is fill.
+;; True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` / `align64` NOPs,
+;; or `align8` zero bytes. A zero-length gap is fill.
 (def xa-be-leaf-gm-x64-fill-p (text p b)
   (or (fx= p b)
-      (and (or (fx= (xa-be-leaf-gm-up p 16) b) (fx= (xa-be-leaf-gm-up p 32) b))
+      (and (or (fx= (xa-be-leaf-gm-up p 16) b) (fx= (xa-be-leaf-gm-up p 32) b) (fx= (xa-be-leaf-gm-up p 64) b))
            (equal (substring text p b) (xa-be-leaf-gm-nops (fx- b p))))
       (and (fx= (xa-be-leaf-gm-up p 8) b) (xa-be-leaf-gm-zeros-p text p b))))
 
@@ -421452,7 +421474,7 @@ pH U2 ^ !pH0 xA8w
     (t
      (let* ((ins (car xs)) (op (car ins)))
        (cond
-         ((or (fx= op 0) (fx= op 50) (fx= op 51) (fx= op 191))
+         ((or (fx= op 0) (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
           (xa-be-x64-sw-ft-flags-dead-p (cdr xs) tails depth))
          ((and (fx= op 7) (xa-be-x64-peep-local-lbl-p (nth 1 ins)))
           (let ((t2 (get tails (nth 1 ins))))
@@ -433706,11 +433728,11 @@ pH U2 ^ !pH0 xA8w
   (let ((op (car ins)))
     (case op
       ((0 21 46 48 49 50 51 52 53 54 55 68 75 103 104 105 243 244) acc)
-      (191 (if (or (null (cdr ins))
-                   (and (null (cdr (cdr ins))) (numberp (nth 1 ins)) (not (f64p (nth 1 ins))) (>= (nth 1 ins) 0)
-                        (<= (nth 1 ins) 31)))
-             acc
-             (xa-lean-push-invalid 191 acc)))
+      ((191 267) (if (or (null (cdr ins))
+                         (and (null (cdr (cdr ins))) (numberp (nth 1 ins)) (not (f64p (nth 1 ins))) (>= (nth 1 ins) 0)
+                              (<= (nth 1 ins) (if (fx= op 267) 63 31))))
+                   acc
+                   (xa-lean-push-invalid op acc)))
       (47 (if (not (xa-sb-has-p (nth 1 ins) tbl)) (xa-lean-push-invalid 47 acc) acc))
       ((1 22 23 24 25 26 27 28 29 30 37 56 69 78 189 139 79 80 82 83 84 85 86 87 88 89 90 91 92 93 94 99 100 101 102 116 117 118 119 132 133 152 153 154 156 158 159 160 163 168 184 185)
         (xa-lean-push-regreg op (nth 1 ins) (nth 2 ins) acc))
@@ -440096,7 +440118,7 @@ pH U2 ^ !pH0 xA8w
          (csst (nth 1 res))
          (sdefs (nth 2 res))
          (cpos0 (car csst))
-         (cpad (if (xa-cmod-o2-p mf) (xa-align32-pad cpos0) 0))
+         (cpad (if (xa-cmod-o2-p mf) (xa-align64-pad cpos0) 0))
          (cpos (fx+ cpos0 cpad))
          (cacc (xa-push-nops cpad (nth 2 csst)))
          (packed (xa-par-pack-cacc cacc 0 nil nil)))
@@ -440157,7 +440179,7 @@ pH U2 ^ !pH0 xA8w
              (tasks (xa-air-split-chunks-rr funcs nworkers id0 10000000 cmodw fn-lbl-map data-map fast-ra-p facts))
              (res-vec (pmap-vec xa-air-par-compile-chunk tasks))
              (pos0 (car sst0))
-             (pad0 (xa-align32-pad pos0))
+             (pad0 (if (xa-cmod-o2-p cmodp) (xa-align64-pad pos0) (xa-align32-pad pos0)))
              (pos0a (fx+ pos0 pad0))
              (acc0a (xa-push-nops pad0 (nth 2 sst0))))
         (xa-par-merge-chunks-opts res-vec 0 cmodp 4194304 pos0a (nth 1 sst0) acc0a
@@ -441119,7 +441141,7 @@ pH U2 ^ !pH0 xA8w
 ;; Append a compiled worker chunk's aligned machine bytes and shifted symbol definitions onto `sst`.
 (def xa-air-append-chunk-code (cres vbase sst)
   (let* ((pos0 (car sst))
-         (pad0 (xa-align32-pad pos0))
+         (pad0 (xa-align64-pad pos0))
          (pos0a (fx+ pos0 pad0))
          (acc0a (xa-push-nops pad0 (nth 2 sst)))
          (cpos (nth 0 cres))
@@ -442193,7 +442215,7 @@ pH U2 ^ !pH0 xA8w
         (xa-m4b-lbl-pairs-to-tbl (cdr ps) (xa-lbl-put nm (nth 1 p) tbl))))))
 
 ;; Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
-;; Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+;; Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 (def- xa-m4b-user-ir-safe-p (insts)
   (cond
     ((null insts) t)
@@ -442206,11 +442228,11 @@ pH U2 ^ !pH0 xA8w
            (cond
              ((and (fx>= op 46) (fx<= op 50)) nil)
              ((fx= op 51) (if (null (cdr ins)) (xa-m4b-user-ir-safe-p (cdr insts)) nil))
-             ((fx= op 191)
+             ((or (fx= op 191) (fx= op 267))
               (if (or (null (cdr ins))
                       (and (pairp (cdr ins)) (null (cdr (cdr ins)))
                            (numberp (nth 1 ins)) (not (f64p (nth 1 ins)))
-                           (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) 31)))
+                           (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) (if (fx= op 267) 63 31))))
                 (xa-m4b-user-ir-safe-p (cdr insts))
                 nil))
              (t (xa-m4b-user-ir-safe-p (cdr insts))))))))))
@@ -447101,7 +447123,7 @@ pH U2 ^ !pH0 xA8w
              (bclos (if jit0 nil (reverse (cdr b3))))
              (jit-f (or jit0 (xa-air-m4b-any-full-runtime-ref-p bclos)))
              (cpos0 (car csst))
-             (cpad (if (xa-cmod-o2-p mf) (xa-align32-pad cpos0) 0))
+             (cpad (if (xa-cmod-o2-p mf) (xa-align64-pad cpos0) 0))
              (cpos (fx+ cpos0 cpad))
              (cacc (xa-push-nops cpad (nth 2 csst)))
              (packed (xa-par-pack-cacc cacc 0 nil nil))
@@ -448883,7 +448905,7 @@ pH U2 ^ !pH0 xA8w
          (bclos (if jit0 nil (reverse (cdr b3))))
          (jit-f (or jit0 (xa-air-m4b-any-full-runtime-ref-p bclos)))
          (cpos0 (car csst))
-         (cpad (if (xa-cmod-o2-p mf) (xa-align32-pad cpos0) 0))
+         (cpad (if (xa-cmod-o2-p mf) (xa-align64-pad cpos0) 0))
          (cpos (fx+ cpos0 cpad))
          (cacc (xa-push-nops cpad (nth 2 csst)))
          (packed (xa-par-pack-cacc cacc 0 nil nil))
@@ -449108,7 +449130,7 @@ pH U2 ^ !pH0 xA8w
          (def-lbls (xa-air-m4b-collect-data-lbls rt-data0 (xa-lbl-put "xa_bss_base" t (nth 1 sst2))))
          (jit-syms (xa-air-rt-filter-defined-syms rt-jit-cands def-lbls nil))
          (upos0 (car sst2))
-         (upad0 (xa-align32-pad upos0))
+         (upad0 (if (xa-cmod-o2-p cmod0d) (xa-align64-pad upos0) (xa-align32-pad upos0)))
          (fpr (xa-par-merge-chunks-range res-vec 0 k-user cmod0d 4194304
                 (fx+ upos0 upad0) (nth 1 sst2) (xa-push-nops upad0 (nth 2 sst2))
                 (xa-cmod-xcmcold cmod0d) (xa-cmod-xcmsyms cmod0d) (xa-cmod-xcmsymord cmod0d)
@@ -449229,7 +449251,7 @@ pH U2 ^ !pH0 xA8w
                  (bclo-refs (nth 2 s2))
                  (jit-syms (nth 3 s2))
                  (pos0 (car sst2))
-                 (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align32-pad pos0) 0))
+                 (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align64-pad pos0) 0))
                  (pos0a (fx+ pos0 pad0))
                  (acc0a (xa-push-nops pad0 (nth 2 sst2)))
                  (fpr (xa-par-merge-chunks-opts user-res-vec 0 cmod0d 4194304 pos0a (nth 1 sst2) acc0a
@@ -449692,7 +449714,7 @@ pH U2 ^ !pH0 xA8w
                       (bclo-refs (nth 2 s2))
                       (jit-syms (nth 3 s2))
                       (pos0 (car sst2))
-                      (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align32-pad pos0) 0))
+                      (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align64-pad pos0) 0))
                       (pos0a (fx+ pos0 pad0))
                       (acc0a (xa-push-nops pad0 (nth 2 sst2)))
                       (fpr (xa-par-merge-chunks-opts user-res-vec 0 cmod0d 4194304 pos0a (nth 1 sst2) acc0a
@@ -454145,7 +454167,7 @@ pH U2 ^ !pH0 xA8w
   (case op
     ((0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37
       38 39 40 41 42 43 44 45 51 52 56 57 58 61 62 63 64 65 66 67 72 73 74 75 76 77 78 120 135 136 137 138
-      139 140 141 142 143 144 145 148 163 183 186 187 188 189 190 191 207 238 245 246 247 248 261 263 266) t)
+      139 140 141 142 143 144 145 148 163 183 186 187 188 189 190 191 207 238 245 246 247 248 261 263 266 267) t)
     (else nil)))
 
 ;; True when x86-64 opcode `op` is in the opt-in `--allow-priv-isa` lowering matrix (`68`, `103`, `227..237`).
@@ -454653,7 +454675,7 @@ pH U2 ^ !pH0 xA8w
     (let* ((ins (car xs)) (op (car ins)))
       (cond
         ((fx= op 50) (xa-fs-x64-strip-align (cdr xs) keep-a16 acc))
-        ((or (fx= op 51) (fx= op 191))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267))
          (if (and keep-a16 (pairp acc))
            (xa-fs-x64-strip-align (cdr xs) nil (cons '(51) acc))
            (xa-fs-x64-strip-align (cdr xs) keep-a16 acc)))
@@ -454919,7 +454941,7 @@ pH U2 ^ !pH0 xA8w
     nil
     (let ((op (car (car xs))))
       (cond
-        ((or (fx= op 50) (fx= op 51) (fx= op 191)) (xa-fs-x64-next-lbl (cdr xs) entry))
+        ((or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-fs-x64-next-lbl (cdr xs) entry))
         ((and (fx= op 0) (xa-fs-x64-loc-lbl-p (nth 1 (car xs)) entry)) (nth 1 (car xs)))
         (t nil)))))
 
@@ -457373,7 +457395,7 @@ pH U2 ^ !pH0 xA8w
   (case op
     ((0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 18 19 20 21 22 23 24 25 26 27 28 29 30
       31 32 33 34 35 36 37 38 39 51 52 56 57 58 61 62 63 64 65 66 67
-      69 76 77 78 137 138 139 140 141 142 143 144 145 148 163 183 189 191 207 261 263 266) t)
+      69 76 77 78 137 138 139 140 141 142 143 144 145 148 163 183 189 191 207 261 263 266 267) t)
     (otherwise nil)))
 
 (def- xa-obj-fs-x64-csave-p (r)
@@ -473449,7 +473471,7 @@ pH U2 ^ !pH0 xA8w
 ;; True when function IR `insts` carries `-g` statement labels (the marker label right after its entry label, which
 ;; may follow an entry align16/align32).
 (def xa-dws-ir-marked-p (insts)
-  (if (and (pairp insts) (pairp (car insts)) (or (equal (car insts) '(51)) (equal (car insts) '(191))))
+  (if (and (pairp insts) (pairp (car insts)) (or (equal (car insts) '(51)) (equal (car insts) '(191)) (equal (car insts) '(267))))
     (xa-dws-ir-marked-p (cdr insts))
     (and (pairp insts) (pairp (cdr insts)) (xa-dws-dbg-label-p (cadr insts)))))
 
@@ -473490,9 +473512,9 @@ pH U2 ^ !pH0 xA8w
             (xa-dws-merge (cdr xs) m (cons ins acc))
             (xa-dws-merge (cdr xs) (put m ins (cdr hit)) (cons ins (xa-rev-prepend (car hit) acc)))))))))
 
-;; Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`.
+;; Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`.
 (def xa-dws-split-align-prefix (insts acc)
-  (if (and (pairp insts) (pairp (car insts)) (or (equal (car insts) '(51)) (equal (car insts) '(191))))
+  (if (and (pairp insts) (pairp (car insts)) (or (equal (car insts) '(51)) (equal (car insts) '(191)) (equal (car insts) '(267))))
     (xa-dws-split-align-prefix (cdr insts) (cons (car insts) acc))
     (cons acc insts)))
 
@@ -506820,7 +506842,7 @@ pH U2 ^ !pH0 xA8w
                (xa-acr-cfg-split rest nbid 0 nil (list lbl) (xa-sb-put lbl nbid lbl-map) (cons blk raw-acc) cold-map dec-b tpfx))
              (xa-acr-cfg-split rest bid 0 nil (cons lbl lbls-rev) (xa-sb-put lbl bid lbl-map) raw-acc cold-map dec-b tpfx))))
         ;; Alignment directives emit 0 instructions.
-        ((or (fx= op 50) (fx= op 51) (fx= op 191))
+        ((or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
          (xa-acr-cfg-split rest bid icnt jst lbls-rev lbl-map raw-acc cold-map dec-b tpfx))
         ;; Opcode 9: (call target) -- split immediately after rt_acr_poll, and terminate on known noreturn traps.
         ((fx= op 9)
@@ -507319,7 +507341,7 @@ pH U2 ^ !pH0 xA8w
          (sdefs (nth 2 res))
          (chunk-mf (nth 3 res))
          (cpos0 (car csst))
-         (cpad (xa-align32-pad cpos0))
+         (cpad (if o2-p (xa-align64-pad cpos0) (xa-align32-pad cpos0)))
          (cpos (fx+ cpos0 cpad))
          (cacc (xa-acr-c-norm-cacc-strs (xa-push-nops cpad (nth 2 csst)) nil))
          (packed (xa-par-pack-cacc cacc 0 nil nil)))
@@ -507355,7 +507377,7 @@ pH U2 ^ !pH0 xA8w
              (res-vec (pmap-vec xa-acr-c-par-compile-user-chunk tasks))
              (mf1 (xa-acr-c-fold-chunk-mf res-vec 0 (vec-len res-vec) mf))
              (pos0 (car sst))
-             (pad0 (xa-align32-pad pos0))
+             (pad0 (if o2-p (xa-align64-pad pos0) (xa-align32-pad pos0)))
              (pos0a (fx+ pos0 pad0))
              (acc0a (xa-push-nops pad0 (nth 2 sst)))
              (merged (xa-par-merge-chunks-opts res-vec 0 cmodp 4194304 pos0a (nth 1 sst) acc0a
@@ -507378,7 +507400,7 @@ pH U2 ^ !pH0 xA8w
              (tasks (xa-air-split-chunks-rr opt-fns nworkers id0 10000000 cmodw merged-lbls opt-dm nil nil))
              (res-vec (pmap-vec xa-air-par-compile-chunk tasks))
              (pos0 (car sst2))
-             (pad0 (xa-align32-pad pos0))
+             (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align64-pad pos0) (xa-align32-pad pos0)))
              (pos0a (fx+ pos0 pad0))
              (acc0a (xa-push-nops pad0 (nth 2 sst2))))
         (xa-par-merge-chunks-opts res-vec 0 cmodp 4194304 pos0a (nth 1 sst2) acc0a

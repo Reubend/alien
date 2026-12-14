@@ -3607,12 +3607,12 @@ func xcbStep(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
         } else {
             return (xctViol(c, xcbWhere(c, idx) + ": malformed nop/align arity (fail closed)"), st, 3, nil)
         }
-    } else if op == 191 {
+    } else if (op == 191 || op == 267) {
         let al = xavListLen(ins)
         if (al == 1 || (al == 2 && (fixnump(nth(1, ins))) != nil)) {
             return (c, st, 0, nil)
         } else {
-            return (xctViol(c, xcbWhere(c, idx) + ": malformed align32 operand (fail closed)"), st, 3, nil)
+            return (xctViol(c, xcbWhere(c, idx) + ": malformed align operand (fail closed)"), st, 3, nil)
         }
     } else if xcbSimdOpP(op) {
         return xcbStepSimd(c, st, ins, idx)
@@ -4251,7 +4251,7 @@ private func xcbAdmitMirLoop(_ mir: Any?, _ arch: String, _ owners: XaiStrStrMap
             let i0 = insts.0
             let hasAlign = (pairp(i0) &&
                 pairp(insts.1) &&
-                (arch == "a64" ? i0.0 == "align32" : (numberp(i0.0) && i0.0 == 191)))
+                (arch == "a64" ? i0.0 == "align32" : (numberp(i0.0) && (i0.0 == 191 || i0.0 == 267))))
             let entryIdx = (hasAlign != nil ? 1 : 0)
             let entryIns = (hasAlign != nil ? cadr(insts) : i0)
             let entryOk = (pairp(entryIns) &&

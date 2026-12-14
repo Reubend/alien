@@ -4385,11 +4385,11 @@ xcb_step(C, St, Ins, Idx) ->
                                                                             true -> {values, C, St, 0, nil};
                                                                             false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": malformed nop/align arity (fail closed)")), St, 3, nil}
                                                                         end;
-                                                                        false -> case (Op =:= 191) of
+                                                                        false -> case ((Op =:= 191) orelse (Op =:= 267)) of
                                                                             true -> Al = xav_list_len(Ins),
                                                                             case ((Al =:= 1) orelse ((Al =:= 2) andalso al_truthy(fixnump(al_nth(1, Ins))))) of
                                                                                 true -> {values, C, St, 0, nil};
-                                                                                false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": malformed align32 operand (fail closed)")), St, 3, nil}
+                                                                                false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": malformed align operand (fail closed)")), St, 3, nil}
                                                                             end;
                                                                             false -> case al_truthy(xcb_simd_op_p(Op)) of
                                                                                 true -> xcb_step_simd(C, St, Ins, Idx);
@@ -5265,7 +5265,7 @@ xcb_admit_mir_loop(Mir, Arch, Owners, Mlbls) ->
                                 true ->
                                     case (Arch =:= "a64") of
                                         true -> (al_car(I0) =:= align32);
-                                        false -> (is_number(al_car(I0)) andalso (al_car(I0) =:= 191))
+                                        false -> (is_number(al_car(I0)) andalso ((al_car(I0) =:= 191) orelse (al_car(I0) =:= 267)))
                                     end;
                                 false -> nil
                             end;

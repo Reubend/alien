@@ -433,7 +433,7 @@
          ((xa-be-x64-leaf-in-p op '(2 38 135)) (xa-be-x64-leaf-rbits ins '(1) rmask 0))
          ((xa-be-x64-leaf-xmms-ok-p ins '(1) win64-p) 0)
          (t -1)))
-      ((xa-be-x64-leaf-in-p op '(0 21 51 191 52)) 0)
+      ((xa-be-x64-leaf-in-p op '(0 21 51 191 267 52)) 0)
       ((or (fx= op 5) (fx= op 6)) (if (and (stringp (nth 1 ins)) (has lm (nth 2 ins))) 0 -1))
       ((or (fx= op 7) (fx= op 8)) (if (has lm (nth 1 ins)) 0 -1))
       ((fx= op 14) (if (xa-be-x64-leaf-i32-p (nth 3 ins)) (xa-be-x64-leaf-rbits ins '(1 2) rmask 0) -1))
@@ -546,7 +546,7 @@
     (let* ((ins (car xs)) (op (if (pairp ins) (car ins) nil)))
       (cond
         (dead (xa-be-x64-leaf-u-emit-insts (cdr xs) lm rmask win64-p mem-p t
-                (if (or (equal ins (list 51)) (equal ins (list 191))) (cons ins acc) acc) used))
+                (if (or (equal ins (list 51)) (equal ins (list 191)) (equal ins (list 267))) (cons ins acc) acc) used))
         (t
          (let ((m (xa-be-x64-leaf-mir-regs ins lm rmask win64-p mem-p)))
            (cond
@@ -742,7 +742,7 @@
          (cond
            ((not (numberp op)) 'bad)
            ((xa-be-x64-leaf-in-p op
-              '(0 5 6 7 8 21 51 191 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115
+              '(0 5 6 7 8 21 51 191 267 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115
                 83 86 87 88 89 90 94 95 114 116 117 152 168 184 185 195 196 197 79 92))
             'keep)
            ((xa-be-x64-leaf-in-p op '(63 64 65 66)) (if (or (equal scratch 0) (equal scratch 2)) 'kill 'keep))

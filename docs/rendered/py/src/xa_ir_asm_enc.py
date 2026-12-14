@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 246 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 247 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -90,13 +90,16 @@ def xa_align16_pad(n: int) -> int:
 def xa_align32_pad(n: int) -> int:
     return (al_wrap((0 - n)) & 31)
 
-# Padding of an `align32` (191): the explicit byte count a relaxer recorded as `(191 n)`, else the pad of pos. Pass 1
-# sizes against the chunk or stream offset and relaxation fixes n, so every later pass emits exactly those bytes.
-def xa_align32_op_pad(ins, pos: int) -> int:
+# Compute bytes (0..63) needed to align an offset up to a 64-byte L1I/op-cache line boundary.
+def xa_align64_pad(n: int) -> int:
+    return (al_wrap((0 - n)) & 63)
+
+# Padding of an `align32` (191) or `align64` (267): explicit byte count `(op n)` from a relaxer, else pad of pos.
+def xa_align_op_pad(ins, pos: int, mask: int) -> int:
     if pairp(tail(ins)):
         return nth(1, ins)
     else:
-        return xa_align32_pad(pos)
+        return (al_wrap((0 - pos)) & mask)
 
 # Return exact encoded x86-64 machine-code byte length of any IR instruction (must match xa-enc-inst-raw).
 def xa_inst_size(ins, pos):
@@ -188,7 +191,9 @@ def xa_inst_size(ins, pos):
     elif al_equal(__xar_case_k, 51):
         return xa_align16_pad(pos)
     elif al_equal(__xar_case_k, 191):
-        return xa_align32_op_pad(ins, pos)
+        return xa_align_op_pad(ins, pos, 31)
+    elif al_equal(__xar_case_k, 267):
+        return xa_align_op_pad(ins, pos, 63)
     elif al_equal(__xar_case_k, 59) or al_equal(__xar_case_k, 60):
         return al_wrap((2 + xa_reg_hi(nth(1, ins))))
     elif al_equal(__xar_case_k, 70) or al_equal(__xar_case_k, 71):
@@ -851,7 +856,9 @@ def xa_enc_inst_raw_high(ins, vaddr, lbls, acc):
     elif al_equal(__xar_case_k, 189):
         return xa_enc_tzcnt_raw(nth(1, ins), nth(2, ins), acc)
     elif al_equal(__xar_case_k, 191):
-        return xa_push_nops_raw(xa_align32_op_pad(ins, vaddr), acc)
+        return xa_push_nops_raw(xa_align_op_pad(ins, vaddr, 31), acc)
+    elif al_equal(__xar_case_k, 267):
+        return xa_push_nops_raw(xa_align_op_pad(ins, vaddr, 63), acc)
     elif al_equal(__xar_case_k, 190):
         return xa_enc_idxop_disp_raw(1, xa_alu_rr_opcode(nth(5, ins)), nth(3, ins), nth(1, ins), nth(2, ins), 0, nth(4, ins), acc)
     else:
@@ -2035,13 +2042,13 @@ def xa_pass1_align_loop(insts, pos, vbase, acnt, tbl):
             sz = xa_inst_size(ins, pos)
             if (al_num_eq(op, 51) or al_num_eq(op, 50)):
                 return xa_pass1_align_loop(tail(insts), al_wrap((pos + sz)), vbase, al_wrap((acnt + 1)), tbl)
-            elif (al_num_eq(op, 191) and (tail(ins) is None)):
-                return xa_pass1_align_loop(tail(insts), al_wrap((pos + sz)), vbase, al_wrap((acnt + 3)), tbl)
+            elif ((al_num_eq(op, 191) or al_num_eq(op, 267)) and (tail(ins) is None)):
+                return xa_pass1_align_loop(tail(insts), al_wrap((pos + sz)), vbase, al_wrap((acnt + (5 if al_num_eq(op, 267) else 3))), tbl)
             else:
                 return xa_pass1_align_loop(tail(insts), al_wrap((pos + sz)), vbase, acnt, tbl)
 
 # Bound rel8 using the full signed range, accounting for the branch's own shrink on forward edges.
-# Intervening instructions never grow; each alignment directive can add at most 15 bytes (an align32 counts as 3).
+# Intervening instructions never grow; each alignment directive adds <= 15B (align32 counts as 3, align64 as 5).
 # local
 def xa_rel8_span_p(dst, pos, aligns, near_size):
     gap = al_wrap((dst - pos))
@@ -2073,10 +2080,11 @@ def xa_relax_pass1_loop(insts, oldp, newp, vbase, acnt, tbla, tbl1, acc):
             return xa_relax_p1_align16(ins, tail(insts), oldp, newp, vbase, acnt, tbla, tbl1, acc)
         elif al_num_eq(op, 50):
             return xa_relax_p1_align8(ins, tail(insts), oldp, newp, vbase, acnt, tbla, tbl1, acc)
-        elif (al_num_eq(op, 191) and (tail(ins) is None)):
-            osz = xa_align32_pad(oldp)
-            nsz = xa_align32_pad(newp)
-            return xa_relax_pass1_loop(tail(insts), al_wrap((oldp + osz)), al_wrap((newp + nsz)), vbase, al_wrap((acnt + 3)), tbla, tbl1, cons([191, nsz], acc))
+        elif ((al_num_eq(op, 191) or al_num_eq(op, 267)) and (tail(ins) is None)):
+            m = (63 if al_num_eq(op, 267) else 31)
+            osz = (al_wrap((0 - oldp)) & m)
+            nsz = (al_wrap((0 - newp)) & m)
+            return xa_relax_pass1_loop(tail(insts), al_wrap((oldp + osz)), al_wrap((newp + nsz)), vbase, al_wrap((acnt + (5 if al_num_eq(op, 267) else 3))), tbla, tbl1, cons([op, nsz], acc))
         else:
             va = al_wrap((vbase + oldp))
             if (al_num_eq(op, 5) and al_truthy(xa_can_short_br_p(nth(2, ins), va, acnt, tbla, 6))):
@@ -2349,9 +2357,10 @@ def xa_stream_pass1_align_cursor(insts, pos, origin, evts, meta):
             next = al_wrap((pos + (xa_align16_pad(pos) if al_num_eq(op, 51) else xa_align8_pad(pos))))
             return xa_stream_pass1_align_cursor(rest, next, next, cons((al_wrap((al_wrap((pos - origin)) << 6)) | op), evts), al_wrap((meta + 2)))
         else:
-            if (al_num_eq(op, 191) and (tail(ins) is None)):
-                next = al_wrap((pos + xa_align32_pad(pos)))
-                return xa_stream_pass1_align_cursor(rest, next, next, cons((al_wrap((al_wrap((pos - origin)) << 6)) | 31), evts), al_wrap((meta + 6)))
+            if ((al_num_eq(op, 191) or al_num_eq(op, 267)) and (tail(ins) is None)):
+                m = (63 if al_num_eq(op, 267) else 31)
+                next = al_wrap((pos + (al_wrap((0 - pos)) & m)))
+                return xa_stream_pass1_align_cursor(rest, next, next, cons((al_wrap((al_wrap((pos - origin)) << 6)) | m), evts), al_wrap((meta + (10 if al_num_eq(op, 267) else 6))))
             elif numberp(op):
                 return xa_stream_pass1_align_cursor(rest, al_wrap((pos + xa_inst_size(ins, pos))), origin, evts, meta)
             else:
@@ -2447,6 +2456,8 @@ def xa_relax_fn_events(evts, newp, vbase, tbla, usemap, gtbl, ltbl, brflags):
                 return xa_relax_fn_events(rest, al_wrap((p0 + xa_align16_pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags)
             elif al_num_eq(op, 31):
                 return xa_relax_fn_events(rest, al_wrap((p0 + xa_align32_pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags)
+            elif al_num_eq(op, 63):
+                return xa_relax_fn_events(rest, al_wrap((p0 + xa_align64_pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags)
             else:
                 return xa_relax_fn_events(rest, al_wrap((p0 + xa_align8_pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags)
 
@@ -2702,8 +2713,8 @@ def xa_stream_fn_pass2_unaligned(insts, pos, vbase, gtbl, ltbl, brflags, acc):
         op = head(ins)
         va = al_wrap((vbase + pos))
         __xar_case_k = op
-        if al_equal(__xar_case_k, 191):
-            pad = xa_align32_op_pad(ins, pos)
+        if al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 267):
+            pad = xa_align_op_pad(ins, pos, (63 if al_num_eq(op, 267) else 31))
             return xa_stream_fn_pass2_unaligned(rest, al_wrap((pos + pad)), vbase, gtbl, ltbl, brflags, xa_push_nops_raw(pad, acc))
         elif al_equal(__xar_case_k, 5):
             t1 = tail(ins)
@@ -2728,22 +2739,22 @@ def xa_stream_fn_pass2_unaligned(insts, pos, vbase, gtbl, ltbl, brflags, acc):
             nacc = xa_stream_fn_enc_inst(ins, va, gtbl, ltbl, acc)
             return xa_stream_fn_pass2_unaligned(rest, al_wrap((pos + sz)), vbase, gtbl, ltbl, brflags, nacc)
 
-# True when insts hold an `align32` (191).
-def xa_has_align32_p(insts):
+# Return the required base-alignment mask (`15`, `31`, or `63`) for `insts` to use the vaddr-aligned pass-2 fast path.
+def xa_align_req_mask(insts, m: int) -> int:
     if (insts is None):
-        return None
-    elif al_num_eq(head(head(insts)), 191):
-        return True
+        return m
     else:
-        return xa_has_align32_p(tail(insts))
+        op = head(head(insts))
+        if al_num_eq(op, 267):
+            return 63
+        elif al_num_eq(op, 191):
+            return xa_align_req_mask(tail(insts), 31)
+        else:
+            return xa_align_req_mask(tail(insts), m)
 
-# Dispatch pass-2 encoding for one function to the 6-register aligned fast path or the unaligned fallback. Pass 1
-# pads align32 against the stream offset; the fast path pads against vaddr, so it needs a 32-byte aligned base when
-# the function holds an align32, and the fallback pads an align32 against the offset itself (align8/align16 keep
-# their vaddr padding there, so only 16-byte aligned bases are exact for them).
+# Dispatch pass-2 encoding to the aligned fast path (when `vbase` satisfies `xa-align-req-mask`) or unaligned fallback.
 def xa_stream_fn_pass2(insts, pos, vbase, gtbl, ltbl, brflags, acc):
-    if (al_num_eq((vbase & 15), 0) and
-        (al_num_eq((vbase & 31), 0) or (not al_truthy(xa_has_align32_p(insts))))):
+    if (al_num_eq((vbase & 63), 0) or al_num_eq((vbase & xa_align_req_mask(insts, 15)), 0)):
         return xa_stream_fn_pass2_loop(insts, al_wrap((vbase + pos)), gtbl, ltbl, brflags, acc)
     else:
         return xa_stream_fn_pass2_unaligned(insts, pos, vbase, gtbl, ltbl, brflags, acc)

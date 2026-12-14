@@ -713,8 +713,8 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
     } else {
         val op = ins.first
         val alen = xavListLen(ins)
-        if (!numberp(op) || op < 0L || op > 266L || op == 146L || op == 147L || op == 149L || op == 182L) {
-            return fnName + "@" + idx.toString() + ": MIR opcode out of range 0..266: " + op.toString()
+        if (!numberp(op) || op < 0L || op > 267L || op == 146L || op == 147L || op == 149L || op == 182L) {
+            return fnName + "@" + idx.toString() + ": MIR opcode out of range 0..267: " + op.toString()
         } else {
             when (op) {
                 0L, 5L, 6L, 7L, 8L, 9L, 15L, 16L, 17L, 47L, 180L -> {
@@ -1029,12 +1029,15 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
                         }
                     }
                 }
-                191L -> {
+                191L, 267L -> {
                     if (alen == 1L ||
-                        (alen == 2L && fixnump(xavI1(ins)) != null && xavI1(ins) >= 0L && xavI1(ins) <= 31L)) {
+                        (alen == 2L &&
+                            fixnump(xavI1(ins)) != null &&
+                            xavI1(ins) >= 0L &&
+                            xavI1(ins) <= (if (op == 267L) 63L else 31L))) {
                         return null
                     } else {
-                        return fnName + "@" + idx.toString() + ": invalid align32 operand in op 191"
+                        return fnName + "@" + idx.toString() + ": invalid align operand in op " + op.toString()
                     }
                 }
                 189L -> {
@@ -1688,7 +1691,7 @@ fun xavAmirFpxGuardErr(insts: List<Any?>, fnName: String, jtbls: Any?): String? 
 fun xavAmirRwMasks(ins: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 5L, 6L, 7L, 8L, 9L, 20L, 21L, 75L, 150L, 186L, 191L -> {
+        0L, 5L, 6L, 7L, 8L, 9L, 20L, 21L, 75L, 150L, 186L, 191L, 267L -> {
             return listOf(0L, 0L, 0L, 0L)
         }
         1L, 2L, 14L -> {
@@ -1740,7 +1743,7 @@ fun xavAmirRwMasks(ins: Any?): Any? {
 fun xavAmirMemInfo(ins: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 1L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 18L, 19L, 20L, 21L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 266L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 70L, 71L, 75L, 76L, 77L, 140L, 141L, 145L, 148L, 150L, 163L, 186L, 191L -> {
+        0L, 1L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 18L, 19L, 20L, 21L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 266L, 267L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 70L, 71L, 75L, 76L, 77L, 140L, 141L, 145L, 148L, 150L, 163L, 186L, 191L -> {
             return listOf(0L, 0L, 0L, 0L)
         }
         2L -> {
@@ -2457,7 +2460,7 @@ private fun xavAmirNhrScanInsts(insts: List<Any?>, idx: Long, blkStart: Long, im
                     blkStart
                 }
             }
-            if (!numberp(op) || op < 0L || op > 266L || op == 146L || op == 147L || op == 149L || op == 182L) {
+            if (!numberp(op) || op < 0L || op > 267L || op == 146L || op == 147L || op == 149L || op == 182L) {
                 return Pair(null, 0L)
             } else {
                 val (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)

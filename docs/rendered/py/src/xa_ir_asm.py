@@ -163,6 +163,10 @@ def xa_op_id_a(op: str) -> int:
         return 50
     elif al_equal(op, "align16"):
         return 51
+    elif al_equal(op, "align32"):
+        return 191
+    elif al_equal(op, "align64"):
+        return 267
     elif al_equal(op, "addsd-xx"):
         return 86
     elif al_equal(op, "addpd-xx"):
@@ -2058,7 +2062,7 @@ def xa_peep_eflags_dead_p(xs, depth):
         op = head(ins)
         if al_truthy(xa_peep_nop_p(ins)):
             return xa_peep_eflags_dead_p(tail(xs), depth)
-        elif (al_num_eq(op, 50) or al_num_eq(op, 51) or al_num_eq(op, 191)):
+        elif (al_num_eq(op, 50) or al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
             return xa_peep_eflags_dead_p(tail(xs), depth)
         elif al_truthy(xa_peep_eflags_safe_next_p(ins)):
             return True
@@ -2075,7 +2079,10 @@ def xa_peep_next_real_ins(xs):
         return None
     elif al_truthy(xa_peep_nop_p(head(xs))):
         return xa_peep_next_real_ins(tail(xs))
-    elif al_truthy((lambda op: (al_eq(op, 50) or (al_eq(op, 51) or al_eq(op, 191))))(head(head(xs)))):
+    elif al_truthy((
+        lambda op:
+            (al_eq(op, 50) or (al_eq(op, 51) or (al_eq(op, 191) or al_eq(op, 267))))
+    )(head(head(xs)))):
         return xa_peep_next_real_ins(tail(xs))
     else:
         return head(xs)
@@ -2446,7 +2453,7 @@ def xa_peep_o2_emit_lbl(ins, acc, rem):
     prev = head(acc)
     if al_truthy(xa_o2_branch_to_p(prev, lbl)):
         return xa_peep_o2_emit(ins, tail(acc), rem)
-    elif ((al_num_eq(head(prev), 51) or al_num_eq(head(prev), 191)) and
+    elif ((al_num_eq(head(prev), 51) or al_num_eq(head(prev), 191) or al_num_eq(head(prev), 267)) and
         (not (tail(acc) is None)) and
         al_truthy(xa_o2_branch_to_p(head(tail(acc)), lbl))):
         return xa_peep_o2_emit(ins, cons(prev, tail(tail(acc))), rem)
@@ -2567,7 +2574,7 @@ def xa_peep_o2_loop(xs, acc, ftbl, dead, chg):
                     if al_truthy(chg)
                     else al_bool((not (pairp(a1) and al_eq(head(a1), orig) and al_eq(tail(a1), acc))))
                 ))
-            elif (((op0 >= 46) and (op0 <= 51)) or al_num_eq(op0, 191)):
+            elif (((op0 >= 46) and (op0 <= 51)) or al_num_eq(op0, 191) or al_num_eq(op0, 267)):
                 return xa_peep_o2_loop(r1, cons(orig, acc), ftbl, True, chg)
             else:
                 return xa_peep_o2_loop(r1, acc, ftbl, True, True)
@@ -2751,7 +2758,7 @@ def xa_gcd_memop(ins):
 # Register operand positions (excluding memory bases) of a known IR opcode, or 'unk for an opcode the pass does not model.
 def xa_gcd_regpos(op):
     __xar_case_k = op
-    if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 9) or al_equal(__xar_case_k, 20) or al_equal(__xar_case_k, 21) or al_equal(__xar_case_k, 46) or al_equal(__xar_case_k, 47) or al_equal(__xar_case_k, 48) or al_equal(__xar_case_k, 49) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 52) or al_equal(__xar_case_k, 53) or al_equal(__xar_case_k, 54) or al_equal(__xar_case_k, 55) or al_equal(__xar_case_k, 68) or al_equal(__xar_case_k, 75) or al_equal(__xar_case_k, 103) or al_equal(__xar_case_k, 104) or al_equal(__xar_case_k, 105) or al_equal(__xar_case_k, 142) or al_equal(__xar_case_k, 150) or al_equal(__xar_case_k, 186) or al_equal(__xar_case_k, 227) or al_equal(__xar_case_k, 228) or al_equal(__xar_case_k, 229) or al_equal(__xar_case_k, 230) or al_equal(__xar_case_k, 231) or al_equal(__xar_case_k, 232) or al_equal(__xar_case_k, 233) or al_equal(__xar_case_k, 234) or al_equal(__xar_case_k, 237) or al_equal(__xar_case_k, 243) or al_equal(__xar_case_k, 244):
+    if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 9) or al_equal(__xar_case_k, 20) or al_equal(__xar_case_k, 21) or al_equal(__xar_case_k, 46) or al_equal(__xar_case_k, 47) or al_equal(__xar_case_k, 48) or al_equal(__xar_case_k, 49) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 267) or al_equal(__xar_case_k, 52) or al_equal(__xar_case_k, 53) or al_equal(__xar_case_k, 54) or al_equal(__xar_case_k, 55) or al_equal(__xar_case_k, 68) or al_equal(__xar_case_k, 75) or al_equal(__xar_case_k, 103) or al_equal(__xar_case_k, 104) or al_equal(__xar_case_k, 105) or al_equal(__xar_case_k, 142) or al_equal(__xar_case_k, 150) or al_equal(__xar_case_k, 186) or al_equal(__xar_case_k, 227) or al_equal(__xar_case_k, 228) or al_equal(__xar_case_k, 229) or al_equal(__xar_case_k, 230) or al_equal(__xar_case_k, 231) or al_equal(__xar_case_k, 232) or al_equal(__xar_case_k, 233) or al_equal(__xar_case_k, 234) or al_equal(__xar_case_k, 237) or al_equal(__xar_case_k, 243) or al_equal(__xar_case_k, 244):
         return None
     elif al_equal(__xar_case_k, 1) or al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 25) or al_equal(__xar_case_k, 26) or al_equal(__xar_case_k, 27) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 29) or al_equal(__xar_case_k, 30) or al_equal(__xar_case_k, 37) or al_equal(__xar_case_k, 56) or al_equal(__xar_case_k, 69) or al_equal(__xar_case_k, 77) or al_equal(__xar_case_k, 78) or al_equal(__xar_case_k, 189) or al_equal(__xar_case_k, 139) or al_equal(__xar_case_k, 163) or al_equal(__xar_case_k, 263):
         return [1, 2]
@@ -3787,6 +3794,11 @@ def xa_gas_inst_high(op, ins):
             return ("  .skip " + str(nth(1, ins)) + ", 0x90\n")
         else:
             return "  .p2align 5\n"
+    elif al_equal(__xar_case_k, 267):
+        if pairp(tail(ins)):
+            return ("  .skip " + str(nth(1, ins)) + ", 0x90\n")
+        else:
+            return "  .p2align 6\n"
     elif al_equal(__xar_case_k, 189):
         return xa_cat5("  tzcnt ", xa_reg_name(nth(1, ins)), ", ", xa_reg_name(nth(2, ins)), "\n")
     elif al_equal(__xar_case_k, 190):

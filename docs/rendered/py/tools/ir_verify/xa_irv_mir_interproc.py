@@ -650,7 +650,7 @@ def xav_amir_isr_pro_ok_p(imap: XaiInstVec, i: int, save_idx: int, slot: int) ->
 # local
 def xav_amir_isr_zero_rw_ok_p(op: int) -> bool:
     __xar_case_k = op
-    if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 9) or al_equal(__xar_case_k, 21) or al_equal(__xar_case_k, 46) or al_equal(__xar_case_k, 47) or al_equal(__xar_case_k, 48) or al_equal(__xar_case_k, 49) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 75) or al_equal(__xar_case_k, 105) or al_equal(__xar_case_k, 186) or al_equal(__xar_case_k, 191):
+    if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 9) or al_equal(__xar_case_k, 21) or al_equal(__xar_case_k, 46) or al_equal(__xar_case_k, 47) or al_equal(__xar_case_k, 48) or al_equal(__xar_case_k, 49) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 75) or al_equal(__xar_case_k, 105) or al_equal(__xar_case_k, 186) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 267):
         return True
     else:
         return None

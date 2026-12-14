@@ -554,8 +554,8 @@
          (dw-lays (cdr dw-lay-res))
          (out-rev (->> nil
                     (xa-obj-coff-push-fhdr nsec sym-ptr nsyms)
-                    ;; [1] .text: CNT_CODE|ALIGN_16BYTES|MEM_EXECUTE|MEM_READ = 0x60500020 (1615855648)
-                    (xa-obj-coff-push-shdr ".text" text-sz text-ptr trel-ptr nt-rels 1615855648)
+                    ;; [1] .text: CNT_CODE|ALIGN_64BYTES|MEM_EXECUTE|MEM_READ = 0x60700020 (1617952800)
+                    (xa-obj-coff-push-shdr ".text" text-sz text-ptr trel-ptr nt-rels 1617952800)
                     ;; [2] .rdata: CNT_INITIALIZED_DATA|ALIGN_8BYTES|MEM_READ = 0x40400040 (1077936192)
                     (xa-obj-coff-push-shdr ".rdata" 0 0 0 0 1077936192)
                     ;; [3] .data: CNT_INITIALIZED_DATA|ALIGN_16BYTES|MEM_READ|MEM_WRITE = 0xC0500040 (3226468416), like ELF

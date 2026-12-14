@@ -2591,7 +2591,7 @@ fun xalStBtblAndXao7(): Any? {
                                                             val bx = readFile(elfX64)
                                                             val ba = readFile(elfA64)
                                                             xalRmTempDir(td)
-                                                            val cx = xalStCheckBtblElf(bx, 4184L, 4198400L, 4194496L, 4194540L, "x86-64 btbl")
+                                                            val cx = xalStCheckBtblElf(bx, 4184L, 4198400L, 4194496L, 4194572L, "x86-64 btbl")
                                                             if (cx != null) {
                                                                 cx
                                                             } else {

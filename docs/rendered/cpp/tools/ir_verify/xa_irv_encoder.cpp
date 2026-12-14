@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 63 fns, 0 structs | 12 effectful]
+// [Alien pure view (cpp) | 64 fns, 0 structs | 12 effectful]
 
 #include <any>
 #include <cstddef>
@@ -808,6 +808,18 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     [[maybe_unused]] const auto _x_th_2 = xav_push_rax_n(k, _x_th_1);
     [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{191}), _x_th_2);
     return xav_gen_align32_shifts_loop(al_fx_add(k, int64_t{1}), _x_th_3);
+  }
+}
+
+/// Exercise all 63 64-byte alignment residues of align64 (267), covering pads of 1..63 bytes.
+[[nodiscard]] std::vector<AlVal> xav_gen_align64_shifts_loop(int64_t k, std::vector<AlVal> acc) {
+  if (k > int64_t{63}) {
+    return acc;
+  } else {
+    [[maybe_unused]] const auto _x_th_1 = acc;
+    [[maybe_unused]] const auto _x_th_2 = xav_push_rax_n(k, _x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{267}), _x_th_2);
+    return xav_gen_align64_shifts_loop(al_fx_add(k, int64_t{1}), _x_th_3);
   }
 }
 
@@ -1756,10 +1768,11 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   );
   const auto a_29 = xav_gen_align16_shifts(a_28);
   const auto a_30 = xav_gen_align32_shifts_loop(int64_t{1}, al_cons(al_list(int64_t{191}), a_29));
-  const auto a_31 = xav_push_insts(a_30, int64_t{52}(), int64_t{53}(), int64_t{54}(), int64_t{55}());
-  const auto a_32 = xav_gen_rr_pairs(int64_t{56}, rr_pairs, a_31);
-  const auto a_33 = xav_push_insts(
-    a_32,
+  const auto a_31 = xav_gen_align64_shifts_loop(int64_t{1}, al_cons(al_list(int64_t{267}), a_30));
+  const auto a_32 = xav_push_insts(a_31, int64_t{52}(), int64_t{53}(), int64_t{54}(), int64_t{55}());
+  const auto a_33 = xav_gen_rr_pairs(int64_t{56}, rr_pairs, a_32);
+  const auto a_34 = xav_push_insts(
+    a_33,
     int64_t{59}(int64_t{0}),
     int64_t{59}(int64_t{11}),
     int64_t{59}(int64_t{15}),
@@ -1767,8 +1780,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     int64_t{60}(int64_t{11}),
     int64_t{60}(int64_t{12})
   );
-  const auto a_34 = xav_push_insts(
-    a_33,
+  const auto a_35 = xav_push_insts(
+    a_34,
     int64_t{61}(int64_t{0}),
     int64_t{61}(int64_t{12}),
     int64_t{62}(int64_t{3}),
@@ -1784,14 +1797,14 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     int64_t{238}(int64_t{6}),
     int64_t{238}(int64_t{11})
   );
-  const auto a_35 = xav_push_insts(a_34, int64_t{68}(), int64_t{75}());
-  const auto a_36 = xav_gen_rr_ops(
+  const auto a_36 = xav_push_insts(a_35, int64_t{68}(), int64_t{75}());
+  const auto a_37 = xav_gen_rr_ops(
     al_list(int64_t{69}, int64_t{78}, int64_t{139}, int64_t{189}),
     rr_pairs,
-    a_35
+    a_36
   );
-  const auto a_37 = xav_push_insts(
-    a_36,
+  const auto a_38 = xav_push_insts(
+    a_37,
     int64_t{70}(int64_t{0}, int64_t{0}),
     int64_t{70}(int64_t{9}, int64_t{224}),
     int64_t{70}(int64_t{15}, int64_t{65496}),
@@ -1799,8 +1812,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     int64_t{71}(int64_t{216}, int64_t{9}),
     int64_t{71}(int64_t{65496}, int64_t{15})
   );
-  const auto a_38 = xav_push_insts(
-    a_37,
+  const auto a_39 = xav_push_insts(
+    a_38,
     int64_t{72}(int64_t{3}, int64_t{0}, int64_t{0}),
     int64_t{72}(int64_t{4}, int64_t{8}, int64_t{12}),
     int64_t{72}(int64_t{13}, int64_t{0}, int64_t{15}),
@@ -1811,20 +1824,20 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     int64_t{74}(int64_t{12}, int64_t{128}, int64_t{15}),
     int64_t{74}(int64_t{13}, int64_t{0}, int64_t{8})
   );
-  const auto a_39 = xav_gen_cmov_all(ccs, a_38);
-  const auto a_40 = xav_push_insts(
-    a_39,
+  const auto a_40 = xav_gen_cmov_all(ccs, a_39);
+  const auto a_41 = xav_push_insts(
+    a_40,
     int64_t{77}(int64_t{0}, int64_t{3}, int64_t{8}),
     int64_t{77}(int64_t{8}, int64_t{15}, int64_t{-128}),
     int64_t{77}(int64_t{12}, int64_t{13}, int64_t{100000})
   );
-  const auto a_41 = xav_gen_rr_ops(
+  const auto a_42 = xav_gen_rr_ops(
     al_list(int64_t{79}, int64_t{80}, int64_t{84}, int64_t{92}, int64_t{93}),
     x_pairs,
-    a_40
+    a_41
   );
-  const auto a_42 = xav_gen_sse_mem(int64_t{81}, xregs, m_bases, m_disps, a_41);
-  const auto a_43 = xav_gen_rr_ops(
+  const auto a_43 = xav_gen_sse_mem(int64_t{81}, xregs, m_bases, m_disps, a_42);
+  const auto a_44 = xav_gen_rr_ops(
     al_list(
       int64_t{82},
       int64_t{83},
@@ -1842,51 +1855,51 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{102}
     ),
     x_pairs,
-    a_42
+    a_43
   );
-  const auto a_44 = xav_gen_sse_mem(int64_t{95}, xregs, m_bases, m_disps, a_43);
-  const auto a_45 = xav_gen_sse_mem(int64_t{96}, xregs, m_bases, m_disps, a_44);
-  const auto a_46 = xav_gen_sse_mem(int64_t{97}, xregs, m_bases, m_disps, a_45);
-  const auto a_47 = xav_gen_sse_mem(int64_t{98}, xregs, m_bases, m_disps, a_46);
-  const auto a_48 = xav_push_insts(a_47, int64_t{103}(), int64_t{104}(), int64_t{105}());
-  const auto a_49 = xav_gen_sse_mem(int64_t{106}, xregs, m_bases, m_disps, a_48);
-  const auto a_50 = xav_gen_sse_mem(int64_t{107}, xregs, m_bases, m_disps, a_49);
-  const auto a_51 = xav_push_insts(
-    a_50,
+  const auto a_45 = xav_gen_sse_mem(int64_t{95}, xregs, m_bases, m_disps, a_44);
+  const auto a_46 = xav_gen_sse_mem(int64_t{96}, xregs, m_bases, m_disps, a_45);
+  const auto a_47 = xav_gen_sse_mem(int64_t{97}, xregs, m_bases, m_disps, a_46);
+  const auto a_48 = xav_gen_sse_mem(int64_t{98}, xregs, m_bases, m_disps, a_47);
+  const auto a_49 = xav_push_insts(a_48, int64_t{103}(), int64_t{104}(), int64_t{105}());
+  const auto a_50 = xav_gen_sse_mem(int64_t{106}, xregs, m_bases, m_disps, a_49);
+  const auto a_51 = xav_gen_sse_mem(int64_t{107}, xregs, m_bases, m_disps, a_50);
+  const auto a_52 = xav_push_insts(
+    a_51,
     int64_t{108}(int64_t{0}, int64_t{7}, int64_t{8}),
     int64_t{108}(int64_t{8}, int64_t{12}, int64_t{15}),
     int64_t{108}(int64_t{15}, int64_t{0}, int64_t{12})
   );
-  const auto a_52 = xav_push_insts(
-    a_51,
+  const auto a_53 = xav_push_insts(
+    a_52,
     int64_t{109}(int64_t{0}, int64_t{7}, int64_t{8}),
     int64_t{109}(int64_t{12}, int64_t{15}, int64_t{0}),
     int64_t{109}(int64_t{8}, int64_t{8}, int64_t{15})
   );
-  const auto a_53 = xav_push_insts(
-    a_52,
+  const auto a_54 = xav_push_insts(
+    a_53,
     int64_t{110}(int64_t{0}, int64_t{7}, int64_t{8}),
     int64_t{110}(int64_t{8}, int64_t{12}, int64_t{15}),
     int64_t{110}(int64_t{15}, int64_t{8}, int64_t{0}),
     int64_t{110}(int64_t{15}, int64_t{8}, int64_t{12}, int64_t{0})
   );
-  const auto a_54 = xav_gen_sse_mem(int64_t{111}, xregs, m_bases, m_disps, a_53);
-  const auto a_55 = xav_push_insts(
-    a_54,
+  const auto a_55 = xav_gen_sse_mem(int64_t{111}, xregs, m_bases, m_disps, a_54);
+  const auto a_56 = xav_push_insts(
+    a_55,
     int64_t{112}(int64_t{0}, int64_t{7}, int64_t{0}),
     int64_t{112}(int64_t{0}, int64_t{7}, int64_t{1}),
     int64_t{112}(int64_t{8}, int64_t{15}, int64_t{0}),
     int64_t{112}(int64_t{15}, int64_t{12}, int64_t{1})
   );
-  const auto a_56 = xav_push_insts(
-    a_55,
+  const auto a_57 = xav_push_insts(
+    a_56,
     int64_t{113}(int64_t{0}, int64_t{0}, int64_t{0}),
     int64_t{113}(int64_t{8}, int64_t{12}, int64_t{15}),
     int64_t{113}(int64_t{15}, int64_t{15}, int64_t{15})
   );
-  const auto a_57 = xav_gen_sse_mem(int64_t{114}, xregs, m_bases, m_disps, a_56);
-  const auto a_58 = xav_gen_sse_mem(int64_t{115}, xregs, m_bases, m_disps, a_57);
-  const auto a_59 = xav_gen_rr_ops(
+  const auto a_58 = xav_gen_sse_mem(int64_t{114}, xregs, m_bases, m_disps, a_57);
+  const auto a_59 = xav_gen_sse_mem(int64_t{115}, xregs, m_bases, m_disps, a_58);
+  const auto a_60 = xav_gen_rr_ops(
     al_list(
       int64_t{116},
       int64_t{117},
@@ -1896,34 +1909,34 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{133}
     ),
     x_pairs,
-    a_58
+    a_59
   );
-  const auto a_60 = xav_push_insts(
-    a_59,
+  const auto a_61 = xav_push_insts(
+    a_60,
     int64_t{132}(int64_t{4}, int64_t{0}),
     int64_t{132}(int64_t{5}, int64_t{8}),
     int64_t{132}(int64_t{13}, int64_t{15})
   );
-  const auto a_61 = xav_push_insts(
-    a_60,
+  const auto a_62 = xav_push_insts(
+    a_61,
     int64_t{120}(int64_t{0}, int64_t{0}, int64_t{1}),
     int64_t{120}(int64_t{15}, int64_t{4}, int64_t{5}),
     int64_t{120}(int64_t{8}, int64_t{5}, int64_t{12}),
     int64_t{120}(int64_t{12}, int64_t{12}, int64_t{13}),
     int64_t{120}(int64_t{14}, int64_t{13}, int64_t{15})
   );
-  const auto a_62 = xav_gen_sse_mem(int64_t{121}, xregs, m_bases, m_disps, a_61);
-  const auto a_63 = xav_gen_sse_mem(int64_t{134}, xregs, m_bases, m_disps, a_62);
-  const auto a_64 = xav_gen_sse_mem(int64_t{135}, xregs, m_bases, m_disps, a_63);
-  const auto a_65 = xav_gen_sse_mem(int64_t{261}, xregs, m_bases, m_disps, a_64);
-  const auto a_66 = xav_gen_sse_mem(int64_t{136}, xregs, m_bases, m_disps, a_65);
-  const auto a_67 = xav_gen_aluri_ops(
+  const auto a_63 = xav_gen_sse_mem(int64_t{121}, xregs, m_bases, m_disps, a_62);
+  const auto a_64 = xav_gen_sse_mem(int64_t{134}, xregs, m_bases, m_disps, a_63);
+  const auto a_65 = xav_gen_sse_mem(int64_t{135}, xregs, m_bases, m_disps, a_64);
+  const auto a_66 = xav_gen_sse_mem(int64_t{261}, xregs, m_bases, m_disps, a_65);
+  const auto a_67 = xav_gen_sse_mem(int64_t{136}, xregs, m_bases, m_disps, a_66);
+  const auto a_68 = xav_gen_aluri_ops(
     al_list(int64_t{137}),
     al_list(int64_t{0}, int64_t{1}, int64_t{3}, int64_t{8}, int64_t{12}, int64_t{15}),
     al_list(int64_t{0}, int64_t{1}, int64_t{7}, int64_t{13}, int64_t{16}, int64_t{31}),
-    a_66
+    a_67
   );
-  const auto a_68 = xav_gen_aluri_ops(
+  const auto a_69 = xav_gen_aluri_ops(
     al_list(int64_t{266}),
     al_list(int64_t{0}, int64_t{1}, int64_t{3}, int64_t{8}, int64_t{12}, int64_t{15}),
     al_list(
@@ -1935,22 +1948,22 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{1000},
       int64_t{-1000}
     ),
-    a_67
+    a_68
   );
-  const auto a_69 = xav_gen_aluri_ops(
+  const auto a_70 = xav_gen_aluri_ops(
     al_list(int64_t{183}),
     xav_int_range(int64_t{0}, int64_t{16}, nullptr),
     xav_int_range(int64_t{1}, int64_t{64}, nullptr),
-    a_68
+    a_69
   );
-  const auto a_70 = xav_push_insts(
-    a_69,
+  const auto a_71 = xav_push_insts(
+    a_70,
     int64_t{186}(int64_t{0}),
     int64_t{186}(int64_t{1}),
     int64_t{186}(int64_t{2})
   );
-  const auto a_71 = xav_push_insts(
-    a_70,
+  const auto a_72 = xav_push_insts(
+    a_71,
     int64_t{138}(int64_t{0}),
     int64_t{138}(int64_t{1}),
     int64_t{138}(int64_t{3}),
@@ -1959,8 +1972,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     int64_t{138}(int64_t{12}),
     int64_t{138}(int64_t{15})
   );
-  const auto a_72 = xav_push_insts(
-    a_71,
+  const auto a_73 = xav_push_insts(
+    a_72,
     int64_t{207}(int64_t{0}),
     int64_t{207}(int64_t{1}),
     int64_t{207}(int64_t{3}),
@@ -1972,50 +1985,50 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     int64_t{207}(int64_t{13}),
     int64_t{207}(int64_t{15})
   );
-  const auto a_73 = xav_gen_sse_mem(int64_t{122}, xregs, m_bases, m_disps, a_72);
-  const auto a_74 = xav_push_insts(
-    a_73,
+  const auto a_74 = xav_gen_sse_mem(int64_t{122}, xregs, m_bases, m_disps, a_73);
+  const auto a_75 = xav_push_insts(
+    a_74,
     int64_t{123}(int64_t{0}, int64_t{7}, int64_t{8}),
     int64_t{123}(int64_t{8}, int64_t{12}, int64_t{15}),
     int64_t{123}(int64_t{15}, int64_t{0}, int64_t{12})
   );
-  const auto a_75 = xav_push_insts(
-    a_74,
+  const auto a_76 = xav_push_insts(
+    a_75,
     int64_t{124}(int64_t{0}, int64_t{7}, int64_t{8}),
     int64_t{124}(int64_t{12}, int64_t{15}, int64_t{0}),
     int64_t{124}(int64_t{8}, int64_t{8}, int64_t{15})
   );
-  const auto a_76 = xav_push_insts(
-    a_75,
+  const auto a_77 = xav_push_insts(
+    a_76,
     int64_t{125}(int64_t{0}, int64_t{7}, int64_t{8}),
     int64_t{125}(int64_t{8}, int64_t{12}, int64_t{15}),
     int64_t{125}(int64_t{15}, int64_t{8}, int64_t{0}),
     int64_t{125}(int64_t{0}, int64_t{15}, int64_t{8}, int64_t{0})
   );
-  const auto a_77 = xav_gen_sse_mem(int64_t{126}, xregs, m_bases, m_disps, a_76);
-  const auto a_78 = xav_gen_sse_mem(int64_t{127}, xregs, m_bases, m_disps, a_77);
-  const auto a_79 = xav_gen_sse_mem(int64_t{128}, xregs, m_bases, m_disps, a_78);
-  const auto a_80 = xav_push_insts(
-    a_79,
+  const auto a_78 = xav_gen_sse_mem(int64_t{126}, xregs, m_bases, m_disps, a_77);
+  const auto a_79 = xav_gen_sse_mem(int64_t{127}, xregs, m_bases, m_disps, a_78);
+  const auto a_80 = xav_gen_sse_mem(int64_t{128}, xregs, m_bases, m_disps, a_79);
+  const auto a_81 = xav_push_insts(
+    a_80,
     int64_t{129}(int64_t{0}, int64_t{7}, int64_t{8}),
     int64_t{129}(int64_t{8}, int64_t{12}, int64_t{15}),
     int64_t{129}(int64_t{15}, int64_t{0}, int64_t{12})
   );
-  const auto a_81 = xav_push_insts(
-    a_80,
+  const auto a_82 = xav_push_insts(
+    a_81,
     int64_t{130}(int64_t{0}, int64_t{7}, int64_t{8}),
     int64_t{130}(int64_t{12}, int64_t{15}, int64_t{0}),
     int64_t{130}(int64_t{8}, int64_t{8}, int64_t{15})
   );
-  const auto a_82 = xav_push_insts(
-    a_81,
+  const auto a_83 = xav_push_insts(
+    a_82,
     int64_t{131}(int64_t{0}, int64_t{7}, int64_t{8}),
     int64_t{131}(int64_t{8}, int64_t{12}, int64_t{15}),
     int64_t{131}(int64_t{15}, int64_t{8}, int64_t{0})
   );
-  const auto a_83 = xav_gen_r5_ops(ccs, a_82);
-  const auto a_84 = xav_push_insts(a_83, int64_t{21}(), int64_t{0}(".Lfar"));
-  return al_reverse(a_84);
+  const auto a_84 = xav_gen_r5_ops(ccs, a_83);
+  const auto a_85 = xav_push_insts(a_84, int64_t{21}(), int64_t{0}(".Lfar"));
+  return al_reverse(a_85);
 }
 
 /// Build IR for xa-check-enc-sizes covering all 177 active opcodes in 0..179 (adds data pseudos 46..50).

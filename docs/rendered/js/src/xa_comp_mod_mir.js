@@ -287,7 +287,7 @@ function xaAirParCompileChunk(task) {
   const csst = nth(1n, res);
   const sdefs = nth(2n, res);
   const cpos0 = head(csst);
-  const cpad = (al_truthy(xaCmodO2P(mf)) ? xaAlign32Pad(cpos0) : 0n);
+  const cpad = (al_truthy(xaCmodO2P(mf)) ? xaAlign64Pad(cpos0) : 0n);
   const cpos = al_wrap((cpos0 + cpad));
   const cacc = xaPushNops(cpad, nth(2n, csst));
   const packed = xaParPackCacc(cacc, 0n, null, null);
@@ -364,7 +364,7 @@ function xaAirParCompileFns(funcs, modData, labels, dataMap, cmod, fastRaP, sst0
     const tasks = xaAirSplitChunksRr(funcs, nworkers, id0, 10000000n, cmodw, fnLblMap, dataMap, fastRaP, facts);
     const resVec = pmapVec(xaAirParCompileChunk, tasks);
     const pos0 = head(sst0);
-    const pad0 = xaAlign32Pad(pos0);
+    const pad0 = (al_truthy(xaCmodO2P(cmodp)) ? xaAlign64Pad(pos0) : xaAlign32Pad(pos0));
     const pos0a = al_wrap((pos0 + pad0));
     const acc0a = xaPushNops(pad0, nth(2n, sst0));
     return xaParMergeChunksOpts(
@@ -2117,7 +2117,7 @@ function xaAirMergeChunkCmod(cres, mod) {
 /** Append a compiled worker chunk's aligned machine bytes and shifted symbol definitions onto `sst`. */
 function xaAirAppendChunkCode(cres, vbase, sst) {
   const pos0 = head(sst);
-  const pad0 = xaAlign32Pad(pos0);
+  const pad0 = xaAlign64Pad(pos0);
   const pos0a = al_wrap((pos0 + pad0));
   const acc0a = xaPushNops(pad0, nth(2n, sst));
   const cpos = nth(0n, cres);
@@ -3668,7 +3668,7 @@ function xaM4bLblPairsToTbl(ps, tbl) {
 
 /**
  * Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
- * Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+ * Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
  */
 // local
 function xaM4bUserIrSafeP(insts) {
@@ -3690,14 +3690,14 @@ function xaM4bUserIrSafeP(insts) {
         } else {
           return null;
         }
-      } else if ((op === 191n)) {
+      } else if (((op === 191n) || (op === 267n))) {
         if (((tail(ins) === null) ||
           (pairp(tail(ins)) &&
             (tail(tail(ins)) === null) &&
             numberp(nth(1n, ins)) &&
             (!(f64p(nth(1n, ins)))) &&
             (nth(1n, ins) >= 0n) &&
-            (nth(1n, ins) <= 31n)))) {
+            (nth(1n, ins) <= ((op === 267n) ? 63n : 31n))))) {
           return xaM4bUserIrSafeP(tail(insts));
         } else {
           return null;

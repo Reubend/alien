@@ -4567,7 +4567,7 @@ private func xaBeX64SwFtFlagsDeadP(_ xs: Any?, _ tails: Any?, _ depth: Any?) -> 
     } else {
         let ins = xs.0
         let op = ins.0
-        if (op == 0 || op == 50 || op == 51 || op == 191) {
+        if (op == 0 || op == 50 || op == 51 || op == 191 || op == 267) {
             return xaBeX64SwFtFlagsDeadP(xs.1, tails, depth)
         } else if (op == 7 && (xaBeX64PeepLocalLblP(nth(1, ins))) != nil) {
             let t2 = tails[nth(1, ins)]

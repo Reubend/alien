@@ -683,6 +683,10 @@ using XaIrStrSet = std::unordered_map<std::string, bool>;
     return int64_t{50};
   } else if (al_equal(op, "align16")) {
     return int64_t{51};
+  } else if (al_equal(op, "align32")) {
+    return int64_t{191};
+  } else if (al_equal(op, "align64")) {
+    return int64_t{267};
   } else if (al_equal(op, "addsd-xx")) {
     return int64_t{86};
   } else if (al_equal(op, "addpd-xx")) {
@@ -3728,7 +3732,7 @@ template <typename A = AlVal>
     const auto op = al_head(ins);
     if (al_truthy(xa_peep_nop_p(ins))) {
       return xa_peep_eflags_dead_p(al_tail(xs), depth);
-    } else if ((op == int64_t{50}) || (op == int64_t{51}) || (op == int64_t{191})) {
+    } else if ((op == int64_t{50}) || (op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
       return xa_peep_eflags_dead_p(al_tail(xs), depth);
     } else if (al_truthy(xa_peep_eflags_safe_next_p(ins))) {
       return true;
@@ -3794,7 +3798,10 @@ template <typename A = AlVal>
     return xa_peep_next_real_ins(al_tail(xs));
   } else if (al_truthy([&]() -> AlVal {
     const auto op = al_head(al_head(xs));
-    return (al_eq(op, int64_t{50}) || al_eq(op, int64_t{51}) || al_eq(op, int64_t{191}));
+    return (al_eq(op, int64_t{50}) ||
+      al_eq(op, int64_t{51}) ||
+      al_eq(op, int64_t{191}) ||
+      al_eq(op, int64_t{267}));
   }())) {
     return xa_peep_next_real_ins(al_tail(xs));
   } else {
@@ -4312,7 +4319,9 @@ template <typename A = AlVal>
   const auto prev = al_head(acc);
   if (al_truthy(xa_o2_branch_to_p(prev, lbl))) {
     return xa_peep_o2_emit(ins, al_tail(acc), rem);
-  } else if (((al_head(prev) == int64_t{51}) || (al_head(prev) == int64_t{191})) &&
+  } else if (((al_head(prev) == int64_t{51}) ||
+      (al_head(prev) == int64_t{191}) ||
+      (al_head(prev) == int64_t{267})) &&
     (!al_is_null(al_tail(acc))) &&
     al_truthy(xa_o2_branch_to_p(al_head(al_tail(acc)), lbl))) {
     return xa_peep_o2_emit(ins, al_cons(prev, al_tail(al_tail(acc))), rem);
@@ -4455,7 +4464,9 @@ template <typename A = AlVal>
             }
           )
         );
-      } else if (((op0 >= int64_t{46}) && (op0 <= int64_t{51})) || (op0 == int64_t{191})) {
+      } else if (((op0 >= int64_t{46}) && (op0 <= int64_t{51})) ||
+        (op0 == int64_t{191}) ||
+        (op0 == int64_t{267})) {
         return xa_peep_o2_loop(r1, al_cons(orig, acc), ftbl, true, chg);
       } else {
         return xa_peep_o2_loop(r1, acc, ftbl, true, true);
@@ -4909,6 +4920,7 @@ template <typename A = AlVal>
       case int64_t{50}:
       case int64_t{51}:
       case int64_t{191}:
+      case int64_t{267}:
       case int64_t{52}:
       case int64_t{53}:
       case int64_t{54}:
@@ -7439,6 +7451,14 @@ template <typename A = AlVal>
           return al_cat("  .skip ", al_str(al_nth(int64_t{1}, ins)), ", 0x90\n");
         } else {
           return "  .p2align 5\n";
+        }
+      }
+      case int64_t{267}:
+      {
+        if (al_is_pair(al_tail(ins))) {
+          return al_cat("  .skip ", al_str(al_nth(int64_t{1}, ins)), ", 0x90\n");
+        } else {
+          return "  .p2align 6\n";
         }
       }
       case int64_t{189}:

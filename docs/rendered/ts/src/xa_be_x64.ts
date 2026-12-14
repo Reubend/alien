@@ -5150,7 +5150,7 @@ function xaBeX64PeepDeadRrP(d: unknown, xs: unknown, refM: unknown, fuel: bigint
       } else {
         return null;
       }
-    } else if (((op === 51n) || (op === 191n))) {
+    } else if (((op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64PeepDeadRrP(d, tail(xs), refM, fuel);
     } else if ((op === 21n)) {
       return xaBeX64PeepDeadAtRetP(d);
@@ -5311,6 +5311,7 @@ function xaBeX64PpFlagsDeadJmpP(xs: unknown, ltM: unknown, fuel: bigint): unknow
       (op === 51n) ||
       (op === 186n) ||
       (op === 191n) ||
+      (op === 267n) ||
       (op === 148n))) {
       return xaBeX64PpFlagsDeadJmpP(tail(xs), ltM, al_wrap((fuel - 1n)));
     } else {

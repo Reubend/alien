@@ -283,8 +283,8 @@ func xaBeLeafMdNext(_ defs: Any?, _ off: Any?, _ lim: Any?) -> Any? {
 
 /// x86-64 instruction end offsets (relative to fast-off) of every MIR instruction of insts, read from the ENCODED
 /// bytes of text (the assembler may shorten branches, so MIR sizes are not used): each non-label instruction consumes
-/// one decoded instruction, alignment padding consumes decoded NOPs up to the next 16-byte boundary, labels are empty.
-/// Returns the vector of ends, or nil unless the walk ends exactly at slow-off.
+/// one decoded instruction, alignment padding verifies canonical NOP fill up to the exact 16/32/64-byte boundary (or
+/// relaxed `(op n)` byte count), and labels are empty. Returns the vector of ends, or nil unless the walk ends at slow-off.
 func xaBeLeafMdX64Ends(_ insts: Any?, _ text: Any?, _ pos: Any?, _ fastOff: Any?, _ slowOff: Any?, _ acc: Any?) -> Any? {
     if insts == nil {
         if pos == slowOff {
@@ -293,11 +293,22 @@ func xaBeLeafMdX64Ends(_ insts: Any?, _ text: Any?, _ pos: Any?, _ fastOff: Any?
             return nil
         }
     } else {
-        let op = insts.0.0
+        let ins = insts.0
+        let op = ins.0
         if op == 0 {
             return xaBeLeafMdX64Ends(insts.1, text, pos, fastOff, slowOff, (pos - fastOff, acc))
-        } else if (op == 51 || op == 191) {
-            let np = xaBeLeafMdX64Pad(text, pos, slowOff)
+        } else if (op == 51 || op == 191 || op == 267) {
+            let mask = ({
+                if op == 267 {
+                    return 63
+                } else if op == 191 {
+                    return 31
+                } else {
+                    return 15
+                }
+            }())
+            let end = ((pairp(ins.1) && numberp(nth(1, ins)) && nth(1, ins) >= 0 && nth(1, ins) <= mask) ? pos + nth(1, ins) : (pos + mask) & (0 - (mask + 1)))
+            let np = xaBeLeafMdX64Pad(text, pos, slowOff, end)
             if np < 0 {
                 return nil
             } else {
@@ -314,19 +325,16 @@ func xaBeLeafMdX64Ends(_ insts: Any?, _ text: Any?, _ pos: Any?, _ fastOff: Any?
     }
 }
 
-/// Skip decoded padding instructions from pos to the next 16-byte boundary (-1 when it overshoots the range).
-func xaBeLeafMdX64Pad(_ text: Any?, _ pos: Any?, _ lim: Any?) -> Any? {
-    if (pos & 15) == 0 {
-        return pos
-    } else if pos >= lim {
+/// Verify `text[pos..end)` is an exact canonical x86-64 NOP fill and within `lim` (returns `end`, else `-1`).
+func xaBeLeafMdX64Pad(_ text: Any?, _ pos: Any?, _ lim: Any?, _ end: Any?) -> Any? {
+    if (end < pos || end > lim) {
         return -1
+    } else if pos == end {
+        return pos
+    } else if substring(text, pos, end) == xaBeLeafGmNops(end - pos) {
+        return end
     } else {
-        let n = xaDwcPkLen(xaDwcDecode(text, pos, lim))
-        if n <= 0 {
-            return -1
-        } else {
-            return xaBeLeafMdX64Pad(text, pos + n, lim)
-        }
+        return -1
     }
 }
 

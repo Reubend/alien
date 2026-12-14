@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 191 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 192 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -267,7 +267,7 @@ fn xa_be_x64_sh_dead_walk(iv: Val, n: Val, lbl_pos: Val, kind: Val, dst: Val, ca
                     xa_be_x64_sh_dead_walk(iv, n, lbl_pos, kind, dst, call_arity_m, al_wrap((i + 1)), wl, map_put(seen, i, true), b1)
                 }
             }
-            51 | 191 => {
+            51 | 191 | 267 => {
                 xa_be_x64_sh_dead_walk(iv, n, lbl_pos, kind, dst, call_arity_m, al_wrap((i + 1)), wl, seen, b1)
             }
             5 | 6 => {
@@ -1329,7 +1329,7 @@ fn xa_be_x64_gs_flags_walk(iv: Val, n: Val, lbl_pos: Val, i: Val, wl: Val, seen:
             } else {
                 xa_be_x64_gs_flags_walk(iv, n, lbl_pos, al_wrap((i + 1)), wl, map_put(seen, i, true), b1)
             }
-        } else if ((op == 51) || (op == 191)) {
+        } else if ((op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_gs_flags_walk(iv, n, lbl_pos, al_wrap((i + 1)), wl, seen, b1)
         } else if ((op == 5) || (op == 6) || (op == 60)) {
             None
@@ -1389,7 +1389,7 @@ pub fn xa_be_x64_gs_local_clobber(iv: Val, i: Val, n: Val, r11_done: Val, fl_don
         let op = head(ins);
         if al_truthy(&({
             match op {
-                0 | 5 | 6 | 7 | 8 | 21 | 51 | 191 | 60 | 75 => {
+                0 | 5 | 6 | 7 | 8 | 21 | 51 | 191 | 267 | 60 | 75 => {
                     true
                 }
                 _ => {
@@ -2413,10 +2413,12 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
         ir_clean0
     } else {
         {
-            let no_eh_dbg = (
-                dbg_m.is_none() &&
-                (!(al_truthy(&(xa_air_ra_blocks_have_handler_p(blks, 0, xa_air_v_nblks(blks))))))
-            );
+            let no_eh = (!(al_truthy(&(xa_air_ra_blocks_have_handler_p(blks, 0, xa_air_v_nblks(blks))))));
+            let o2_reloc = if (al_truthy(&(no_eh)) && al_truthy(&(xa_cmod_o2_p(cmod1))) && (!al_truthy(&(leaf_cabi_p)))) {
+                sym("o2")
+            } else {
+                no_eh
+            };
             let rets = xa_air_fn_rets(air_l_fn);
             let sr0 = if (!al_truthy(&(mv_ret_p))) {
                 if (xa_list_len(rets) <= 1) {
@@ -2437,8 +2439,8 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
             xa_be_x64_pp_r2_pass_ex4(
                 ir_clean0,
                 sr,
-                (if (!al_truthy(&(has_sw))) { no_eh_dbg } else { None }),
-                no_eh_dbg
+                (if (!al_truthy(&(has_sw))) { no_eh } else { None }),
+                o2_reloc
             )
         }
     };
@@ -2873,6 +2875,7 @@ fn xa_be_x64_pp_hbm_pro(xs: Val, st: i64, ref_m: Val, pfx: Val, sm: Val, cm: Val
             } else if ((op == 0) ||
                 (op == 51) ||
                 (op == 191) ||
+                (op == 267) ||
                 (op == 70) ||
                 (op == 22) ||
                 (((op == 5) || (op == 6)) && (!(al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(2, ins)))))))) {
@@ -2910,7 +2913,10 @@ fn xa_be_x64_pp_hbm_pro(xs: Val, st: i64, ref_m: Val, pfx: Val, sm: Val, cm: Val
                     (nth(3, ins) == 14) ||
                     (nth(3, ins) == 15))) {
                 xa_be_x64_pp_hbm_pro(tail(xs), 2, ref_m, cons(ins, pfx), map_put(sm, nth(3, ins), nth(2, ins)), cm, pw_m)
-            } else if ((op == 51) || (op == 191) || ((op == 0) && (!(ref_m.contains_key(nth(1, ins)))))) {
+            } else if ((op == 51) ||
+                (op == 191) ||
+                (op == 267) ||
+                ((op == 0) && (!(ref_m.contains_key(nth(1, ins)))))) {
                 xa_be_x64_pp_hbm_pro(tail(xs), 2, ref_m, cons(ins, pfx), sm, cm, pw_m)
             } else if ((op == 1) &&
                 (!(sm.contains_key(nth(1, ins)))) &&
@@ -3188,6 +3194,7 @@ fn xa_be_x64_pp_hbm_scan(xs: Val, sm: Val, cm: Val, lbl_to_bid: Val, live_in_m: 
             (op == 51) ||
             (op == 75) ||
             (op == 191) ||
+            (op == 267) ||
             ((op == 19) && (nth(1, ins) == 5))) {
             xa_be_x64_pp_hbm_scan(r1, sm, cm, lbl_to_bid, live_in_m, ret_mask, um, bcm, rc, km)
         } else if ((op == 2) &&
@@ -3709,7 +3716,7 @@ pub fn xa_be_x64_pp_hoist_bt_mask_ex(ir: Val, no_mv_ret_p: Val, reloc_ok_p: Val)
     };
     let ir_dm = xa_be_x64_pp_thread_cmp_jmp(ir_dm1);
     let ir_rb = (if al_truthy(&(reloc_ok_p)) { xa_be_x64_pp_reloc_bridge(ir_dm) } else { ir_dm });
-    xa_be_x64_pp_align_back_loops(ir_rb)
+    xa_be_x64_pp_align_back_loops_ex(ir_rb, al_eq(reloc_ok_p, sym("o2")))
 }
 
 pub fn xa_be_x64_pp_hoist_bt_mask(ir: Val, no_mv_ret_p: Val) -> Val {
@@ -4997,7 +5004,7 @@ fn xa_be_x64_pp_rb_lead_lbl_p(xs: Val, lbl: Val) -> bool {
             } else {
                 xa_be_x64_pp_rb_lead_lbl_p(tail(xs), lbl)
             }
-        } else if ((op == 51) || (op == 191)) {
+        } else if ((op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_pp_rb_lead_lbl_p(tail(xs), lbl)
         } else {
             None
@@ -5007,7 +5014,7 @@ fn xa_be_x64_pp_rb_lead_lbl_p(xs: Val, lbl: Val) -> bool {
 
 // local
 fn xa_be_x64_pp_rb_skip_aln_cnt(xs: Val, k: i64) -> Val {
-    if (pairp(xs) && ((head(head(xs)) == 51) || (head(head(xs)) == 191))) {
+    if (pairp(xs) && ((head(head(xs)) == 51) || (head(head(xs)) == 191) || (head(head(xs)) == 267))) {
         xa_be_x64_pp_rb_skip_aln_cnt(tail(xs), al_wrap((k + 1)))
     } else {
         cons(xs, k)
@@ -5706,7 +5713,7 @@ fn xa_be_x64_pp_abl_widen_rev(xs: Val, acc: Val) -> Val {
 }
 
 // local
-fn xa_be_x64_pp_abl_rw(xs: Val, back_m: Val, prev_op: i64, chg: i64, has_s: i64, acc: Val) -> Val {
+fn xa_be_x64_pp_abl_rw(xs: Val, back_m: Val, prev_op: i64, chg: i64, has_s: i64, tight_aln: Val, acc: Val) -> Val {
     if xs.is_none() {
         if (chg == 0) {
             None
@@ -5723,14 +5730,14 @@ fn xa_be_x64_pp_abl_rw(xs: Val, back_m: Val, prev_op: i64, chg: i64, has_s: i64,
             back_m.contains_key(nth(1, ins)) &&
             ((prev_op == 7) || (prev_op == 8) || (prev_op == 21) || (prev_op == 60))) {
             let aln = if al_truthy(&(xa_be_x64_pp_tight_loop_p(nth(1, ins), tail(xs), 42))) {
-                vec![191]
+                tight_aln
             } else {
                 vec![51]
             };
-            xa_be_x64_pp_abl_rw(tail(xs), back_m, 0, 1, hs1, cons(ins, cons(aln, acc)))
+            xa_be_x64_pp_abl_rw(tail(xs), back_m, 0, 1, hs1, tight_aln, cons(ins, cons(aln, acc)))
         } else if ((op == 0) &&
             back_m.contains_key(nth(1, ins)) &&
-            (prev_op == 51) &&
+            ((prev_op == 51) || ((head(tight_aln) == 267) && (prev_op == 191))) &&
             pairp(acc) &&
             pairp(tail(acc)) &&
             al_truthy(&({
@@ -5738,24 +5745,28 @@ fn xa_be_x64_pp_abl_rw(xs: Val, back_m: Val, prev_op: i64, chg: i64, has_s: i64,
                 ((pop == 7) || ((pop == 8) || ((pop == 21) || (pop == 60))))
             })) &&
             al_truthy(&(xa_be_x64_pp_tight_loop_p(nth(1, ins), tail(xs), 42)))) {
-            xa_be_x64_pp_abl_rw(tail(xs), back_m, 0, 1, hs1, cons(ins, cons(vec![191], tail(acc))))
+            xa_be_x64_pp_abl_rw(tail(xs), back_m, 0, 1, hs1, tight_aln, cons(ins, cons(tight_aln, tail(acc))))
         } else {
-            xa_be_x64_pp_abl_rw(tail(xs), back_m, op, chg, hs1, cons(ins, acc))
+            xa_be_x64_pp_abl_rw(tail(xs), back_m, op, chg, hs1, tight_aln, cons(ins, acc))
         }
     }
 }
 
-pub fn xa_be_x64_pp_align_back_loops(ir: Val) -> Val {
+pub fn xa_be_x64_pp_align_back_loops_ex(ir: Val, align64_p: Val) -> Val {
     let bm = xa_be_x64_pp_abl_scan(ir, 0, HashMap::new(), HashMap::new());
     if (bm.len() == 0) {
         ir
     } else {
-        let r = xa_be_x64_pp_abl_rw(ir, bm, -1, 0, 0, None);
+        let r = xa_be_x64_pp_abl_rw(ir, bm, -1, 0, 0, (if al_truthy(&(align64_p)) { vec![267] } else { vec![191] }), None);
         if r.is_none() {
             ir
         } else {
             r
         }
     }
+}
+
+pub fn xa_be_x64_pp_align_back_loops(ir: Val) -> Val {
+    xa_be_x64_pp_align_back_loops_ex(ir, None)
 }
 

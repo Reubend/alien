@@ -791,6 +791,7 @@ function xavAmirIsrZeroRwOkP(op) {
     case 105n:
     case 186n:
     case 191n:
+    case 267n:
     {
       return true;
     }

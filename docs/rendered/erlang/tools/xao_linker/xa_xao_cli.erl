@@ -2598,7 +2598,7 @@ xal_st_btbl_and_xao7() ->
                                                                                                         Bx = read_file(ElfX64),
                                                                                                         Ba = read_file(ElfA64),
                                                                                                         xal_rm_temp_dir(Td),
-                                                                                                        Cx = xal_st_check_btbl_elf(Bx, 4184, 4198400, 4194496, 4194540, "x86-64 btbl"),
+                                                                                                        Cx = xal_st_check_btbl_elf(Bx, 4184, 4198400, 4194496, 4194572, "x86-64 btbl"),
                                                                                                         case al_truthy(Cx) of
                                                                                                             true -> Cx;
                                                                                                             false -> xal_st_check_btbl_elf(Ba, 65624, 4259840, 4194496, 4194540, "a64 btbl")

@@ -2840,7 +2840,7 @@ func xalStBtblAndXao7() any {
 													bx := readFile(elfX64)
 													ba := readFile(elfA64)
 													xalRmTempDir(td)
-													cx := xalStCheckBtblElf(bx, 4184, 4198400, 4194496, 4194540, "x86-64 btbl")
+													cx := xalStCheckBtblElf(bx, 4184, 4198400, 4194496, 4194572, "x86-64 btbl")
 													if alTruthy(cx) {
 														return cx
 													} else {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 246 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 247 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -79,13 +79,17 @@ pub fn xa_align32_pad(n: i64) -> i64 {
     (al_wrap((0 - n)) & 31)
 }
 
-/// Padding of an `align32` (191): the explicit byte count a relaxer recorded as `(191 n)`, else the pad of pos. Pass 1
-/// sizes against the chunk or stream offset and relaxation fixes n, so every later pass emits exactly those bytes.
-pub fn xa_align32_op_pad(ins: Val, pos: i64) -> i64 {
+/// Compute bytes (0..63) needed to align an offset up to a 64-byte L1I/op-cache line boundary.
+pub fn xa_align64_pad(n: i64) -> i64 {
+    (al_wrap((0 - n)) & 63)
+}
+
+/// Padding of an `align32` (191) or `align64` (267): explicit byte count `(op n)` from a relaxer, else pad of pos.
+pub fn xa_align_op_pad(ins: Val, pos: i64, mask: i64) -> i64 {
     if pairp(tail(ins)) {
         nth(1, ins)
     } else {
-        xa_align32_pad(pos)
+        (al_wrap((0 - pos)) & mask)
     }
 }
 
@@ -220,7 +224,10 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
             xa_align16_pad(pos)
         }
         191 => {
-            xa_align32_op_pad(ins, pos)
+            xa_align_op_pad(ins, pos, 31)
+        }
+        267 => {
+            xa_align_op_pad(ins, pos, 63)
         }
         59 | 60 => {
             al_wrap((2 + xa_reg_hi(nth(1, ins))))
@@ -1399,7 +1406,10 @@ fn xa_enc_inst_raw_high(ins: Val, vaddr: Val, lbls: Val, acc: Val) -> Val {
             xa_enc_tzcnt_raw(nth(1, ins), nth(2, ins), acc)
         }
         191 => {
-            xa_push_nops_raw(xa_align32_op_pad(ins, vaddr), acc)
+            xa_push_nops_raw(xa_align_op_pad(ins, vaddr, 31), acc)
+        }
+        267 => {
+            xa_push_nops_raw(xa_align_op_pad(ins, vaddr, 63), acc)
         }
         190 => {
             xa_enc_idxop_disp_raw(1, xa_alu_rr_opcode(nth(5, ins)), nth(3, ins), nth(1, ins), nth(2, ins), 0, nth(4, ins), acc)
@@ -2881,8 +2891,8 @@ pub fn xa_pass1_align_loop(insts: Val, pos: Val, vbase: Val, acnt: Val, tbl: Val
             let sz = xa_inst_size(ins, pos);
             if ((op == 51) || (op == 50)) {
                 xa_pass1_align_loop(tail(insts), al_wrap((pos + sz)), vbase, al_wrap((acnt + 1)), tbl)
-            } else if ((op == 191) && tail(ins).is_none()) {
-                xa_pass1_align_loop(tail(insts), al_wrap((pos + sz)), vbase, al_wrap((acnt + 3)), tbl)
+            } else if (((op == 191) || (op == 267)) && tail(ins).is_none()) {
+                xa_pass1_align_loop(tail(insts), al_wrap((pos + sz)), vbase, al_wrap((acnt + (if (op == 267) { 5 } else { 3 }))), tbl)
             } else {
                 xa_pass1_align_loop(tail(insts), al_wrap((pos + sz)), vbase, acnt, tbl)
             }
@@ -2891,7 +2901,7 @@ pub fn xa_pass1_align_loop(insts: Val, pos: Val, vbase: Val, acnt: Val, tbl: Val
 }
 
 /// Bound rel8 using the full signed range, accounting for the branch's own shrink on forward edges.
-/// Intervening instructions never grow; each alignment directive can add at most 15 bytes (an align32 counts as 3).
+/// Intervening instructions never grow; each alignment directive adds <= 15B (align32 counts as 3, align64 as 5).
 // local
 fn xa_rel8_span_p(dst: Val, pos: Val, aligns: Val, near_size: Val) -> Val {
     let gap = al_wrap((dst - pos));
@@ -2926,10 +2936,11 @@ pub fn xa_relax_pass1_loop(insts: Val, oldp: Val, newp: Val, vbase: Val, acnt: V
             xa_relax_p1_align16(ins, tail(insts), oldp, newp, vbase, acnt, tbla, tbl1, acc)
         } else if (op == 50) {
             xa_relax_p1_align8(ins, tail(insts), oldp, newp, vbase, acnt, tbla, tbl1, acc)
-        } else if ((op == 191) && tail(ins).is_none()) {
-            let osz = xa_align32_pad(oldp);
-            let nsz = xa_align32_pad(newp);
-            xa_relax_pass1_loop(tail(insts), al_wrap((oldp + osz)), al_wrap((newp + nsz)), vbase, al_wrap((acnt + 3)), tbla, tbl1, cons(vec![191, nsz], acc))
+        } else if (((op == 191) || (op == 267)) && tail(ins).is_none()) {
+            let m = (if (op == 267) { 63 } else { 31 });
+            let osz = (al_wrap((0 - oldp)) & m);
+            let nsz = (al_wrap((0 - newp)) & m);
+            xa_relax_pass1_loop(tail(insts), al_wrap((oldp + osz)), al_wrap((newp + nsz)), vbase, al_wrap((acnt + (if (op == 267) { 5 } else { 3 }))), tbla, tbl1, cons(vec![op, nsz], acc))
         } else {
             let va = al_wrap((vbase + oldp));
             if ((op == 5) && al_truthy(&(xa_can_short_br_p(nth(2, ins), va, acnt, tbla, 6)))) {
@@ -3253,9 +3264,10 @@ fn xa_stream_pass1_align_cursor(insts: Val, pos: Val, origin: Val, evts: Val, me
                 xa_stream_pass1_align_cursor(rest, next, next, cons((al_wrap((al_wrap((pos - origin)) << 6)) | op), evts), al_wrap((meta + 2)))
             }
             _ => {
-                if ((op == 191) && tail(ins).is_none()) {
-                    let next = al_wrap((pos + xa_align32_pad(pos)));
-                    xa_stream_pass1_align_cursor(rest, next, next, cons((al_wrap((al_wrap((pos - origin)) << 6)) | 31), evts), al_wrap((meta + 6)))
+                if (((op == 191) || (op == 267)) && tail(ins).is_none()) {
+                    let m = (if (op == 267) { 63 } else { 31 });
+                    let next = al_wrap((pos + (al_wrap((0 - pos)) & m)));
+                    xa_stream_pass1_align_cursor(rest, next, next, cons((al_wrap((al_wrap((pos - origin)) << 6)) | m), evts), al_wrap((meta + (if (op == 267) { 10 } else { 6 }))))
                 } else if numberp(op) {
                     xa_stream_pass1_align_cursor(rest, al_wrap((pos + xa_inst_size(ins, pos))), origin, evts, meta)
                 } else {
@@ -3374,6 +3386,8 @@ pub fn xa_relax_fn_events(evts: Val, newp: Val, vbase: Val, tbla: Val, usemap: V
                 xa_relax_fn_events(rest, al_wrap((p0 + xa_align16_pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags)
             } else if (op == 31) {
                 xa_relax_fn_events(rest, al_wrap((p0 + xa_align32_pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags)
+            } else if (op == 63) {
+                xa_relax_fn_events(rest, al_wrap((p0 + xa_align64_pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags)
             } else {
                 xa_relax_fn_events(rest, al_wrap((p0 + xa_align8_pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags)
             }
@@ -3688,8 +3702,8 @@ pub fn xa_stream_fn_pass2_unaligned(insts: Val, pos: Val, vbase: Val, gtbl: Val,
         let op = head(ins);
         let va = al_wrap((vbase + pos));
         match op {
-            191 => {
-                let pad = xa_align32_op_pad(ins, pos);
+            191 | 267 => {
+                let pad = xa_align_op_pad(ins, pos, (if (op == 267) { 63 } else { 31 }));
                 xa_stream_fn_pass2_unaligned(rest, al_wrap((pos + pad)), vbase, gtbl, ltbl, brflags, xa_push_nops_raw(pad, acc))
             }
             5 => {
@@ -3723,23 +3737,25 @@ pub fn xa_stream_fn_pass2_unaligned(insts: Val, pos: Val, vbase: Val, gtbl: Val,
     }
 }
 
-/// True when insts hold an `align32` (191).
-pub fn xa_has_align32_p(insts: Val) -> Val {
+/// Return the required base-alignment mask (`15`, `31`, or `63`) for `insts` to use the vaddr-aligned pass-2 fast path.
+pub fn xa_align_req_mask(insts: Val, m: i64) -> i64 {
     if insts.is_none() {
-        None
-    } else if (head(head(insts)) == 191) {
-        true
+        m
     } else {
-        xa_has_align32_p(tail(insts))
+        let op = head(head(insts));
+        if (op == 267) {
+            63
+        } else if (op == 191) {
+            xa_align_req_mask(tail(insts), 31)
+        } else {
+            xa_align_req_mask(tail(insts), m)
+        }
     }
 }
 
-/// Dispatch pass-2 encoding for one function to the 6-register aligned fast path or the unaligned fallback. Pass 1
-/// pads align32 against the stream offset; the fast path pads against vaddr, so it needs a 32-byte aligned base when
-/// the function holds an align32, and the fallback pads an align32 against the offset itself (align8/align16 keep
-/// their vaddr padding there, so only 16-byte aligned bases are exact for them).
+/// Dispatch pass-2 encoding to the aligned fast path (when `vbase` satisfies `xa-align-req-mask`) or unaligned fallback.
 pub fn xa_stream_fn_pass2(insts: Val, pos: Val, vbase: Val, gtbl: Val, ltbl: Val, brflags: Val, acc: Val) -> Val {
-    if (((vbase & 15) == 0) && (((vbase & 31) == 0) || (!al_truthy(&(xa_has_align32_p(insts)))))) {
+    if (((vbase & 63) == 0) || ((vbase & xa_align_req_mask(insts, 15)) == 0)) {
         xa_stream_fn_pass2_loop(insts, al_wrap((vbase + pos)), gtbl, ltbl, brflags, acc)
     } else {
         xa_stream_fn_pass2_unaligned(insts, pos, vbase, gtbl, ltbl, brflags, acc)

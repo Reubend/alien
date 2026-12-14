@@ -236,7 +236,7 @@ pub fn xa_air_par_compile_chunk(task: Val) -> Val {
     let csst = nth(1, res);
     let sdefs = nth(2, res);
     let cpos0 = head(csst);
-    let cpad = (if al_truthy(&(xa_cmod_o2_p(mf))) { xa_align32_pad(cpos0) } else { 0 });
+    let cpad = (if al_truthy(&(xa_cmod_o2_p(mf))) { xa_align64_pad(cpos0) } else { 0 });
     let cpos = al_wrap((cpos0 + cpad));
     let cacc = xa_push_nops(cpad, nth(2, csst));
     let packed = xa_par_pack_cacc(cacc, 0, None, None);
@@ -313,7 +313,7 @@ pub fn xa_air_par_compile_fns(funcs: Val, mod_data: Val, labels: Val, data_map: 
         let tasks = xa_air_split_chunks_rr(funcs, nworkers, id0, 10000000, cmodw, fn_lbl_map, data_map, fast_ra_p, facts);
         let res_vec = pmap_vec(xa_air_par_compile_chunk, tasks);
         let pos0 = head(sst0);
-        let pad0 = xa_align32_pad(pos0);
+        let pad0 = (if al_truthy(&(xa_cmod_o2_p(cmodp))) { xa_align64_pad(pos0) } else { xa_align32_pad(pos0) });
         let pos0a = al_wrap((pos0 + pad0));
         let acc0a = xa_push_nops(pad0, nth(2, sst0));
         xa_par_merge_chunks_opts(
@@ -2128,7 +2128,7 @@ pub fn xa_air_merge_chunk_cmod(cres: Val, mod_: Val) -> Val {
 /// Append a compiled worker chunk's aligned machine bytes and shifted symbol definitions onto `sst`.
 pub fn xa_air_append_chunk_code(cres: Val, vbase: Val, sst: Val) -> Val {
     let pos0 = head(sst);
-    let pad0 = xa_align32_pad(pos0);
+    let pad0 = xa_align64_pad(pos0);
     let pos0a = al_wrap((pos0 + pad0));
     let acc0a = xa_push_nops(pad0, nth(2, sst));
     let cpos = nth(0, cres);
@@ -3653,7 +3653,7 @@ fn xa_m4b_lbl_pairs_to_tbl(ps: Val, tbl: Val) -> Val {
 }
 
 /// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
-/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+/// Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 // local
 fn xa_m4b_user_ir_safe_p(insts: Val) -> Val {
     if insts.is_none() {
@@ -3674,14 +3674,14 @@ fn xa_m4b_user_ir_safe_p(insts: Val) -> Val {
                 } else {
                     None
                 }
-            } else if (op == 191) {
+            } else if ((op == 191) || (op == 267)) {
                 if (tail(ins).is_none() ||
                     (pairp(tail(ins)) &&
                         tail(tail(ins)).is_none() &&
                         numberp(nth(1, ins)) &&
                         (!(f64p(nth(1, ins)))) &&
                         (nth(1, ins) >= 0) &&
-                        (nth(1, ins) <= 31))) {
+                        (nth(1, ins) <= (if (op == 267) { 63 } else { 31 })))) {
                     xa_m4b_user_ir_safe_p(tail(insts))
                 } else {
                     None

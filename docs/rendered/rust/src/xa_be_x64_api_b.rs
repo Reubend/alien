@@ -2355,18 +2355,21 @@ fn xa_be_x64_r15b_pfx_ins_p(ins: Val) -> Val {
         (
             (op == 191) ||
             (
-                (op == 5) ||
+                (op == 267) ||
                 (
-                    (op == 7) ||
+                    (op == 5) ||
                     (
-                        (ins == vec![150, 224, 0]) ||
+                        (op == 7) ||
                         (
-                            ((op == 70) && (nth(1, ins) == 11)) ||
+                            (ins == vec![150, 224, 0]) ||
                             (
-                                ((op == 22) && ((nth(1, ins) == 4) && (nth(2, ins) == 11))) ||
+                                ((op == 70) && (nth(1, ins) == 11)) ||
                                 (
-                                    ((op == 28) && ((nth(1, ins) == 11) && (nth(2, ins) == 11))) ||
-                                    ((op == 11) && (nth(1, ins) == 11))
+                                    ((op == 22) && ((nth(1, ins) == 4) && (nth(2, ins) == 11))) ||
+                                    (
+                                        ((op == 28) && ((nth(1, ins) == 11) && (nth(2, ins) == 11))) ||
+                                        ((op == 11) && (nth(1, ins) == 11))
+                                    )
                                 )
                             )
                         )
@@ -2556,7 +2559,7 @@ fn xa_be_x64_r15b_entry_lead_p(ir: Val) -> Val {
     let op = head(head(ir));
     if (op == 0) {
         stringp(nth(1, head(ir)))
-    } else if ((op == 51) || (op == 191)) {
+    } else if ((op == 51) || (op == 191) || (op == 267)) {
         (if pairp(tail(ir)) { xa_be_x64_r15b_entry_lead_p(tail(ir)) } else { None })
     } else {
         None

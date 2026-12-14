@@ -3850,12 +3850,12 @@ pub fn xcb_step(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         } else {
             (xct_viol(c, concat(xcb_where(c, idx), ": malformed nop/align arity (fail closed)")), st, 3, None)
         }
-    } else if (op == 191) {
+    } else if ((op == 191) || (op == 267)) {
         let al = xav_list_len(ins);
         if ((al == 1) || ((al == 2) && al_truthy(&(fixnump(nth(1, ins)))))) {
             (c, st, 0, None)
         } else {
-            (xct_viol(c, concat(xcb_where(c, idx), ": malformed align32 operand (fail closed)")), st, 3, None)
+            (xct_viol(c, concat(xcb_where(c, idx), ": malformed align operand (fail closed)")), st, 3, None)
         }
     } else if al_truthy(&(xcb_simd_op_p(op))) {
         xcb_step_simd(c, st, ins, idx)
@@ -4620,7 +4620,7 @@ fn xcb_admit_mir_loop(mir: Val, arch: String, owners: XaiStrStrMap, mlbls: XaiSt
                     if (arch == "a64") {
                         al_eq(head(i0), sym("align32"))
                     } else {
-                        (numberp(head(i0)) && (head(i0) == 191))
+                        (numberp(head(i0)) && ((head(i0) == 191) || (head(i0) == 267)))
                     }
                 } else {
                     None

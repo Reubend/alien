@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 63 fns, 0 structs | 12 effectful]
+// [Alien pure view (js) | 64 fns, 0 structs | 12 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -375,6 +375,19 @@ function xavGenAlign32ShiftsLoop(k, acc) {
   }
 }
 
+/** Exercise all 63 64-byte alignment residues of align64 (267), covering pads of 1..63 bytes. */
+/** @param {bigint} k @param {readonly unknown[]} acc @returns {readonly unknown[]} */
+function xavGenAlign64ShiftsLoop(k, acc) {
+  if ((k > 63n)) {
+    return acc;
+  } else {
+    const __th_1 = acc;
+    const __th_2 = xavPushRaxN(k, __th_1);
+    const __th_3 = cons([267n], __th_2);
+    return xavGenAlign64ShiftsLoop(al_wrap((k + 1n)), __th_3);
+  }
+}
+
 /**
  * Cross product helpers for the R5 opcodes 140..150 and indexed-with-displacement forms:
  * (xav-gen-cross op (list vals1 vals2 ...) acc) conses (op v1 v2 ...) for every combination.
@@ -654,11 +667,12 @@ function xavBuildEncCodeIr() {
   const a_28 = xavGenSibAll([0n, 4n, 5n, 12n, 13n], trickyIdxs, a_27);
   const a_29 = xavGenAlign16Shifts(a_28);
   const a_30 = xavGenAlign32ShiftsLoop(1n, cons([191n], a_29));
-  const a_31 = xavPushInsts(a_30, 52n(), 53n(), 54n(), 55n());
-  const a_32 = xavGenRrPairs(56n, rrPairs, a_31);
-  const a_33 = xavPushInsts(a_32, 59n(0n), 59n(11n), 59n(15n), 60n(2n), 60n(11n), 60n(12n));
-  const a_34 = xavPushInsts(
-    a_33,
+  const a_31 = xavGenAlign64ShiftsLoop(1n, cons([267n], a_30));
+  const a_32 = xavPushInsts(a_31, 52n(), 53n(), 54n(), 55n());
+  const a_33 = xavGenRrPairs(56n, rrPairs, a_32);
+  const a_34 = xavPushInsts(a_33, 59n(0n), 59n(11n), 59n(15n), 60n(2n), 60n(11n), 60n(12n));
+  const a_35 = xavPushInsts(
+    a_34,
     61n(0n),
     61n(12n),
     62n(3n),
@@ -674,10 +688,10 @@ function xavBuildEncCodeIr() {
     238n(6n),
     238n(11n)
   );
-  const a_35 = xavPushInsts(a_34, 68n(), 75n());
-  const a_36 = xavGenRrOps([69n, 78n, 139n, 189n], rrPairs, a_35);
-  const a_37 = xavPushInsts(
-    a_36,
+  const a_36 = xavPushInsts(a_35, 68n(), 75n());
+  const a_37 = xavGenRrOps([69n, 78n, 139n, 189n], rrPairs, a_36);
+  const a_38 = xavPushInsts(
+    a_37,
     70n(0n, 0n),
     70n(9n, 224n),
     70n(15n, 65496n),
@@ -685,8 +699,8 @@ function xavBuildEncCodeIr() {
     71n(216n, 9n),
     71n(65496n, 15n)
   );
-  const a_38 = xavPushInsts(
-    a_37,
+  const a_39 = xavPushInsts(
+    a_38,
     72n(3n, 0n, 0n),
     72n(4n, 8n, 12n),
     72n(13n, 0n, 15n),
@@ -697,48 +711,48 @@ function xavBuildEncCodeIr() {
     74n(12n, 128n, 15n),
     74n(13n, 0n, 8n)
   );
-  const a_39 = xavGenCmovAll(ccs, a_38);
-  const a_40 = xavPushInsts(a_39, 77n(0n, 3n, 8n), 77n(8n, 15n, -128n), 77n(12n, 13n, 100000n));
-  const a_41 = xavGenRrOps([79n, 80n, 84n, 92n, 93n], xPairs, a_40);
-  const a_42 = xavGenSseMem(81n, xregs, mBases, mDisps, a_41);
-  const a_43 = xavGenRrOps([82n, 83n, 85n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 99n, 100n, 101n, 102n], xPairs, a_42);
-  const a_44 = xavGenSseMem(95n, xregs, mBases, mDisps, a_43);
-  const a_45 = xavGenSseMem(96n, xregs, mBases, mDisps, a_44);
-  const a_46 = xavGenSseMem(97n, xregs, mBases, mDisps, a_45);
-  const a_47 = xavGenSseMem(98n, xregs, mBases, mDisps, a_46);
-  const a_48 = xavPushInsts(a_47, 103n(), 104n(), 105n());
-  const a_49 = xavGenSseMem(106n, xregs, mBases, mDisps, a_48);
-  const a_50 = xavGenSseMem(107n, xregs, mBases, mDisps, a_49);
-  const a_51 = xavPushInsts(a_50, 108n(0n, 7n, 8n), 108n(8n, 12n, 15n), 108n(15n, 0n, 12n));
-  const a_52 = xavPushInsts(a_51, 109n(0n, 7n, 8n), 109n(12n, 15n, 0n), 109n(8n, 8n, 15n));
-  const a_53 = xavPushInsts(a_52, 110n(0n, 7n, 8n), 110n(8n, 12n, 15n), 110n(15n, 8n, 0n), 110n(15n, 8n, 12n, 0n));
-  const a_54 = xavGenSseMem(111n, xregs, mBases, mDisps, a_53);
-  const a_55 = xavPushInsts(a_54, 112n(0n, 7n, 0n), 112n(0n, 7n, 1n), 112n(8n, 15n, 0n), 112n(15n, 12n, 1n));
-  const a_56 = xavPushInsts(a_55, 113n(0n, 0n, 0n), 113n(8n, 12n, 15n), 113n(15n, 15n, 15n));
-  const a_57 = xavGenSseMem(114n, xregs, mBases, mDisps, a_56);
-  const a_58 = xavGenSseMem(115n, xregs, mBases, mDisps, a_57);
-  const a_59 = xavGenRrOps([116n, 117n, 118n, 119n, 132n, 133n], xPairs, a_58);
-  const a_60 = xavPushInsts(a_59, 132n(4n, 0n), 132n(5n, 8n), 132n(13n, 15n));
-  const a_61 = xavPushInsts(
-    a_60,
+  const a_40 = xavGenCmovAll(ccs, a_39);
+  const a_41 = xavPushInsts(a_40, 77n(0n, 3n, 8n), 77n(8n, 15n, -128n), 77n(12n, 13n, 100000n));
+  const a_42 = xavGenRrOps([79n, 80n, 84n, 92n, 93n], xPairs, a_41);
+  const a_43 = xavGenSseMem(81n, xregs, mBases, mDisps, a_42);
+  const a_44 = xavGenRrOps([82n, 83n, 85n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 99n, 100n, 101n, 102n], xPairs, a_43);
+  const a_45 = xavGenSseMem(95n, xregs, mBases, mDisps, a_44);
+  const a_46 = xavGenSseMem(96n, xregs, mBases, mDisps, a_45);
+  const a_47 = xavGenSseMem(97n, xregs, mBases, mDisps, a_46);
+  const a_48 = xavGenSseMem(98n, xregs, mBases, mDisps, a_47);
+  const a_49 = xavPushInsts(a_48, 103n(), 104n(), 105n());
+  const a_50 = xavGenSseMem(106n, xregs, mBases, mDisps, a_49);
+  const a_51 = xavGenSseMem(107n, xregs, mBases, mDisps, a_50);
+  const a_52 = xavPushInsts(a_51, 108n(0n, 7n, 8n), 108n(8n, 12n, 15n), 108n(15n, 0n, 12n));
+  const a_53 = xavPushInsts(a_52, 109n(0n, 7n, 8n), 109n(12n, 15n, 0n), 109n(8n, 8n, 15n));
+  const a_54 = xavPushInsts(a_53, 110n(0n, 7n, 8n), 110n(8n, 12n, 15n), 110n(15n, 8n, 0n), 110n(15n, 8n, 12n, 0n));
+  const a_55 = xavGenSseMem(111n, xregs, mBases, mDisps, a_54);
+  const a_56 = xavPushInsts(a_55, 112n(0n, 7n, 0n), 112n(0n, 7n, 1n), 112n(8n, 15n, 0n), 112n(15n, 12n, 1n));
+  const a_57 = xavPushInsts(a_56, 113n(0n, 0n, 0n), 113n(8n, 12n, 15n), 113n(15n, 15n, 15n));
+  const a_58 = xavGenSseMem(114n, xregs, mBases, mDisps, a_57);
+  const a_59 = xavGenSseMem(115n, xregs, mBases, mDisps, a_58);
+  const a_60 = xavGenRrOps([116n, 117n, 118n, 119n, 132n, 133n], xPairs, a_59);
+  const a_61 = xavPushInsts(a_60, 132n(4n, 0n), 132n(5n, 8n), 132n(13n, 15n));
+  const a_62 = xavPushInsts(
+    a_61,
     120n(0n, 0n, 1n),
     120n(15n, 4n, 5n),
     120n(8n, 5n, 12n),
     120n(12n, 12n, 13n),
     120n(14n, 13n, 15n)
   );
-  const a_62 = xavGenSseMem(121n, xregs, mBases, mDisps, a_61);
-  const a_63 = xavGenSseMem(134n, xregs, mBases, mDisps, a_62);
-  const a_64 = xavGenSseMem(135n, xregs, mBases, mDisps, a_63);
-  const a_65 = xavGenSseMem(261n, xregs, mBases, mDisps, a_64);
-  const a_66 = xavGenSseMem(136n, xregs, mBases, mDisps, a_65);
-  const a_67 = xavGenAluriOps([137n], [0n, 1n, 3n, 8n, 12n, 15n], [0n, 1n, 7n, 13n, 16n, 31n], a_66);
-  const a_68 = xavGenAluriOps([266n], [0n, 1n, 3n, 8n, 12n, 15n], [-128n, -1n, 0n, 1n, 127n, 1000n, -1000n], a_67);
-  const a_69 = xavGenAluriOps([183n], xavIntRange(0n, 16n, null), xavIntRange(1n, 64n, null), a_68);
-  const a_70 = xavPushInsts(a_69, 186n(0n), 186n(1n), 186n(2n));
-  const a_71 = xavPushInsts(a_70, 138n(0n), 138n(1n), 138n(3n), 138n(7n), 138n(8n), 138n(12n), 138n(15n));
-  const a_72 = xavPushInsts(
-    a_71,
+  const a_63 = xavGenSseMem(121n, xregs, mBases, mDisps, a_62);
+  const a_64 = xavGenSseMem(134n, xregs, mBases, mDisps, a_63);
+  const a_65 = xavGenSseMem(135n, xregs, mBases, mDisps, a_64);
+  const a_66 = xavGenSseMem(261n, xregs, mBases, mDisps, a_65);
+  const a_67 = xavGenSseMem(136n, xregs, mBases, mDisps, a_66);
+  const a_68 = xavGenAluriOps([137n], [0n, 1n, 3n, 8n, 12n, 15n], [0n, 1n, 7n, 13n, 16n, 31n], a_67);
+  const a_69 = xavGenAluriOps([266n], [0n, 1n, 3n, 8n, 12n, 15n], [-128n, -1n, 0n, 1n, 127n, 1000n, -1000n], a_68);
+  const a_70 = xavGenAluriOps([183n], xavIntRange(0n, 16n, null), xavIntRange(1n, 64n, null), a_69);
+  const a_71 = xavPushInsts(a_70, 186n(0n), 186n(1n), 186n(2n));
+  const a_72 = xavPushInsts(a_71, 138n(0n), 138n(1n), 138n(3n), 138n(7n), 138n(8n), 138n(12n), 138n(15n));
+  const a_73 = xavPushInsts(
+    a_72,
     207n(0n),
     207n(1n),
     207n(3n),
@@ -750,19 +764,19 @@ function xavBuildEncCodeIr() {
     207n(13n),
     207n(15n)
   );
-  const a_73 = xavGenSseMem(122n, xregs, mBases, mDisps, a_72);
-  const a_74 = xavPushInsts(a_73, 123n(0n, 7n, 8n), 123n(8n, 12n, 15n), 123n(15n, 0n, 12n));
-  const a_75 = xavPushInsts(a_74, 124n(0n, 7n, 8n), 124n(12n, 15n, 0n), 124n(8n, 8n, 15n));
-  const a_76 = xavPushInsts(a_75, 125n(0n, 7n, 8n), 125n(8n, 12n, 15n), 125n(15n, 8n, 0n), 125n(0n, 15n, 8n, 0n));
-  const a_77 = xavGenSseMem(126n, xregs, mBases, mDisps, a_76);
-  const a_78 = xavGenSseMem(127n, xregs, mBases, mDisps, a_77);
-  const a_79 = xavGenSseMem(128n, xregs, mBases, mDisps, a_78);
-  const a_80 = xavPushInsts(a_79, 129n(0n, 7n, 8n), 129n(8n, 12n, 15n), 129n(15n, 0n, 12n));
-  const a_81 = xavPushInsts(a_80, 130n(0n, 7n, 8n), 130n(12n, 15n, 0n), 130n(8n, 8n, 15n));
-  const a_82 = xavPushInsts(a_81, 131n(0n, 7n, 8n), 131n(8n, 12n, 15n), 131n(15n, 8n, 0n));
-  const a_83 = xavGenR5Ops(ccs, a_82);
-  const a_84 = xavPushInsts(a_83, 21n(), 0n(".Lfar"));
-  return reverse(a_84);
+  const a_74 = xavGenSseMem(122n, xregs, mBases, mDisps, a_73);
+  const a_75 = xavPushInsts(a_74, 123n(0n, 7n, 8n), 123n(8n, 12n, 15n), 123n(15n, 0n, 12n));
+  const a_76 = xavPushInsts(a_75, 124n(0n, 7n, 8n), 124n(12n, 15n, 0n), 124n(8n, 8n, 15n));
+  const a_77 = xavPushInsts(a_76, 125n(0n, 7n, 8n), 125n(8n, 12n, 15n), 125n(15n, 8n, 0n), 125n(0n, 15n, 8n, 0n));
+  const a_78 = xavGenSseMem(126n, xregs, mBases, mDisps, a_77);
+  const a_79 = xavGenSseMem(127n, xregs, mBases, mDisps, a_78);
+  const a_80 = xavGenSseMem(128n, xregs, mBases, mDisps, a_79);
+  const a_81 = xavPushInsts(a_80, 129n(0n, 7n, 8n), 129n(8n, 12n, 15n), 129n(15n, 0n, 12n));
+  const a_82 = xavPushInsts(a_81, 130n(0n, 7n, 8n), 130n(12n, 15n, 0n), 130n(8n, 8n, 15n));
+  const a_83 = xavPushInsts(a_82, 131n(0n, 7n, 8n), 131n(8n, 12n, 15n), 131n(15n, 8n, 0n));
+  const a_84 = xavGenR5Ops(ccs, a_83);
+  const a_85 = xavPushInsts(a_84, 21n(), 0n(".Lfar"));
+  return reverse(a_85);
 }
 
 /** Build IR for xa-check-enc-sizes covering all 177 active opcodes in 0..179 (adds data pseudos 46..50). */

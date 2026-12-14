@@ -505,7 +505,7 @@ function xaBeX64LeafMinsOkPOpts(ins, lm, win64P) {
   const op = (pairp(ins) ? head(ins) : null);
   if ((!numberp(op))) {
     return null;
-  } else if (((op === 0n) || (op === 21n) || (op === 51n) || (op === 191n))) {
+  } else if (((op === 0n) || (op === 21n) || (op === 51n) || (op === 191n) || (op === 267n))) {
     return true;
   } else if (((op === 5n) || (op === 6n))) {
     return (stringp(nth(1n, ins)) && al_bool(lm.has(nth(2n, ins))));
@@ -743,6 +743,7 @@ function xaBeX64LeafFlagsDeadP(xs, live, tails, seen) {
     37n,
     51n,
     191n,
+    267n,
     56n,
     57n,
     58n,
@@ -822,6 +823,7 @@ function xaBeX64LeafReadsRegP(ins, r) {
     184n,
     185n,
     191n,
+    267n,
     195n
   ]))) {
     return null;
@@ -1125,7 +1127,11 @@ function xaBeX64LeafEmitInsts(xs, lm, conv, dead, win64P, acc) {
     const ins = head(xs);
     const op = (pairp(ins) ? head(ins) : null);
     if (al_truthy(dead)) {
-      return xaBeX64LeafEmitInsts(tail(xs), lm, conv, true, win64P, ((al_equal(ins, [51n]) || al_equal(ins, [191n])) ? cons(ins, acc) : acc));
+      return xaBeX64LeafEmitInsts(tail(xs), lm, conv, true, win64P, (
+        (al_equal(ins, [51n]) || al_equal(ins, [191n]) || al_equal(ins, [267n]))
+          ? cons(ins, acc)
+          : acc
+      ));
     } else if ((!(al_truthy(xaBeX64LeafMinsOkPOpts(ins, lm, win64P))))) {
       return sym("fail");
     } else if (al_equal(op, 21n)) {
@@ -1184,7 +1190,7 @@ function xaBeX64LeafEmitBlks(blks, seen, lm, conv, win64P, acc) {
 function xaBeX64LeafEndsP(racc) {
   if ((racc === null)) {
     return null;
-  } else if ((al_equal(head(racc), [51n]) || al_equal(head(racc), [191n]))) {
+  } else if ((al_equal(head(racc), [51n]) || al_equal(head(racc), [191n]) || al_equal(head(racc), [267n]))) {
     return xaBeX64LeafEndsP(tail(racc));
   } else {
     return (pairp(head(racc)) && (al_equal(head(head(racc)), 21n) || al_equal(head(head(racc)), 7n)));
@@ -1243,7 +1249,7 @@ function xaBeX64LeafFirstLbl(ir) {
     return null;
   } else if ((pairp(head(ir)) && al_equal(head(head(ir)), 0n) && stringp(nth(1n, head(ir))))) {
     return nth(1n, head(ir));
-  } else if ((pairp(head(ir)) && al_truthy(xaBeX64LeafInP(head(head(ir)), [50n, 51n, 191n])))) {
+  } else if ((pairp(head(ir)) && al_truthy(xaBeX64LeafInP(head(head(ir)), [50n, 51n, 191n, 267n])))) {
     return xaBeX64LeafFirstLbl(tail(ir));
   } else {
     return null;

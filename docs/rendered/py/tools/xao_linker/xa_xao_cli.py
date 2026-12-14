@@ -2215,7 +2215,7 @@ def xal_st_btbl_and_xao7():
                                                                                                                                             if al_truthy(cx)
                                                                                                                                             else xal_st_check_btbl_elf(ba, 65624, 4259840, 4194496, 4194540, "a64 btbl")
                                                                                                                                         )
-                                                                                                                                )(xal_st_check_btbl_elf(bx, 4184, 4198400, 4194496, 4194540, "x86-64 btbl")))[-1]
+                                                                                                                                )(xal_st_check_btbl_elf(bx, 4184, 4198400, 4194496, 4194572, "x86-64 btbl")))[-1]
                                                                                                                         )(read_file(elf_x64), read_file(elf_a64))
                                                                                                                     )
                                                                                                             )(*(xal_link_xao_objects([ra2, oa2], elf_a64, 65536, 1)))

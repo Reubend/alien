@@ -2828,6 +2828,7 @@ func xaBeX64R15bPfxInsP(ins any) any {
 	op := alHead(ins)
 	return ((op == 0) ||
 		(op == 191) ||
+		(op == 267) ||
 		(op == 5) ||
 		(op == 7) ||
 		alEqual(ins, []any{150, 224, 0}) ||
@@ -3036,7 +3037,7 @@ func xaBeX64R15bEntryLeadP(ir any) any {
 	op := alHead(alHead(ir))
 	if (op == 0) {
 		return stringp(nth(1, alHead(ir)))
-	} else if ((op == 51) || (op == 191)) {
+	} else if ((op == 51) || (op == 191) || (op == 267)) {
 		return alAnd(pairp(alTail(ir)), func() any { return xaBeX64R15bEntryLeadP(alTail(ir)) })
 	} else {
 		return nil

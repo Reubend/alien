@@ -37,10 +37,12 @@
 ;; Compute bytes (0..31) needed to align an offset up to a 32-byte boundary.
 (def xa-align32-pad ((n i64)) -> i64 (fxand (fx- 0 n) 31))
 
-;; Padding of an `align32` (191): the explicit byte count a relaxer recorded as `(191 n)`, else the pad of pos. Pass 1
-;; sizes against the chunk or stream offset and relaxation fixes n, so every later pass emits exactly those bytes.
-(def xa-align32-op-pad (ins (pos i64)) -> i64
-  (if (pairp (cdr ins)) (nth 1 ins) (xa-align32-pad pos)))
+;; Compute bytes (0..63) needed to align an offset up to a 64-byte L1I/op-cache line boundary.
+(def xa-align64-pad ((n i64)) -> i64 (fxand (fx- 0 n) 63))
+
+;; Padding of an `align32` (191) or `align64` (267): explicit byte count `(op n)` from a relaxer, else pad of pos.
+(def xa-align-op-pad (ins (pos i64) (mask i64)) -> i64
+  (if (pairp (cdr ins)) (nth 1 ins) (fxand (fx- 0 pos) mask)))
 
 ;; Return exact encoded x86-64 machine-code byte length of any IR instruction (must match xa-enc-inst-raw).
 (def xa-inst-size (ins pos)
@@ -82,7 +84,8 @@
     (49 (nth 1 ins))
     (50 (xa-align8-pad pos))
     (51 (xa-align16-pad pos))
-    (191 (xa-align32-op-pad ins pos))
+    (191 (xa-align-op-pad ins pos 31))
+    (267 (xa-align-op-pad ins pos 63))
     ((59 60) (fx+ 2 (xa-reg-hi (nth 1 ins))))
     ((70 71) 9)
     ((72 74) (fx+ 4 (xa-mem-tail-len (nth 1 ins) (nth 2 ins))))
@@ -437,7 +440,8 @@
     (236 (let ((r (xa-chk-reg16 (nth 1 ins) "rdseed"))) (cons (xa-pk4 (fxor 72 (xa-reg-hi r)) 15 199 (fxor 248 (fxand r 7))) acc)))
     (238 (xa-enc-div32-raw (nth 1 ins) acc))
     (189 (xa-enc-tzcnt-raw (nth 1 ins) (nth 2 ins) acc))
-    (191 (xa-push-nops-raw (xa-align32-op-pad ins vaddr) acc))
+    (191 (xa-push-nops-raw (xa-align-op-pad ins vaddr 31) acc))
+    (267 (xa-push-nops-raw (xa-align-op-pad ins vaddr 63) acc))
     (190 (xa-enc-idxop-disp-raw 1 (xa-alu-rr-opcode (nth 5 ins)) (nth 3 ins) (nth 1 ins) (nth 2 ins) 0 (nth 4 ins) acc))
     (else (xa-x64-mir-unknown-err op)))))
 
@@ -1412,11 +1416,11 @@
         (let ((sz (xa-inst-size ins pos)))
           (cond
             ((or (fx= op 51) (fx= op 50)) (xa-pass1-align-loop (cdr insts) (fx+ pos sz) vbase (fx+ acnt 1) tbl))
-            ((and (fx= op 191) (null (cdr ins))) (xa-pass1-align-loop (cdr insts) (fx+ pos sz) vbase (fx+ acnt 3) tbl))
+            ((and (or (fx= op 191) (fx= op 267)) (null (cdr ins))) (xa-pass1-align-loop (cdr insts) (fx+ pos sz) vbase (fx+ acnt (if (fx= op 267) 5 3)) tbl))
             (t (xa-pass1-align-loop (cdr insts) (fx+ pos sz) vbase acnt tbl))))))))
 
 ;; Bound rel8 using the full signed range, accounting for the branch's own shrink on forward edges.
-;; Intervening instructions never grow; each alignment directive can add at most 15 bytes (an align32 counts as 3).
+;; Intervening instructions never grow; each alignment directive adds <= 15B (align32 counts as 3, align64 as 5).
 (def- xa-rel8-span-p (dst pos aligns near-size)
   (let* ((gap (fx- dst pos)) (pad (fx* (xa-abs-val aligns) 15)))
     (if (fx> gap 0)
@@ -1442,11 +1446,10 @@
          (xa-relax-p1-align16 ins (cdr insts) oldp newp vbase acnt tbla tbl1 acc))
         ((fx= op 50)
          (xa-relax-p1-align8 ins (cdr insts) oldp newp vbase acnt tbla tbl1 acc))
-        ((and (fx= op 191) (null (cdr ins)))
-         (let ((osz (xa-align32-pad oldp))
-               (nsz (xa-align32-pad newp)))
-           (xa-relax-pass1-loop (cdr insts) (fx+ oldp osz) (fx+ newp nsz) vbase (fx+ acnt 3) tbla tbl1
-             (cons (list 191 nsz) acc))))
+        ((and (or (fx= op 191) (fx= op 267)) (null (cdr ins)))
+         (let* ((m (if (fx= op 267) 63 31)) (osz (fxand (fx- 0 oldp) m)) (nsz (fxand (fx- 0 newp) m)))
+           (xa-relax-pass1-loop (cdr insts) (fx+ oldp osz) (fx+ newp nsz) vbase (fx+ acnt (if (fx= op 267) 5 3)) tbla tbl1
+             (cons (list op nsz) acc))))
         (t
          (let ((va (fx+ vbase oldp)))
            (cond
@@ -1699,12 +1702,11 @@
              (cons (fxor (fxshl (fx- pos origin) 6) op) evts) (fx+ meta 2))))
         (else
          (cond
-           ;; An unrelaxed align32 records event code 31 with three directives' worth of slack (meta counts
-           ;; directives in bits 1..20); a relaxed `(191 n)` is n fixed bytes (kept out of the dense case above).
-           ((and (fx= op 191) (null (cdr ins)))
-            (let ((next (fx+ pos (xa-align32-pad pos))))
+           ;; Unrelaxed align32 (191) / align64 (267) record event codes 31 / 63 with 3 / 5 directives of slack.
+           ((and (or (fx= op 191) (fx= op 267)) (null (cdr ins)))
+            (let* ((m (if (fx= op 267) 63 31)) (next (fx+ pos (fxand (fx- 0 pos) m))))
               (xa-stream-pass1-align-cursor rest next next
-                (cons (fxor (fxshl (fx- pos origin) 6) 31) evts) (fx+ meta 6))))
+                (cons (fxor (fxshl (fx- pos origin) 6) m) evts) (fx+ meta (if (fx= op 267) 10 6)))))
            ((numberp op) (xa-stream-pass1-align-cursor rest (fx+ pos (xa-inst-size ins pos)) origin evts meta))
            (t nil)))))))
 
@@ -1785,6 +1787,7 @@
           (cond
             ((fx= op 51) (xa-relax-fn-events rest (fx+ p0 (xa-align16-pad p0)) vbase tbla usemap gtbl ltbl brflags))
             ((fx= op 31) (xa-relax-fn-events rest (fx+ p0 (xa-align32-pad p0)) vbase tbla usemap gtbl ltbl brflags))
+            ((fx= op 63) (xa-relax-fn-events rest (fx+ p0 (xa-align64-pad p0)) vbase tbla usemap gtbl ltbl brflags))
             (t (xa-relax-fn-events rest (fx+ p0 (xa-align8-pad p0)) vbase tbla usemap gtbl ltbl brflags))))))))
 
 ;; Per-function streaming encoder routing numeric local labels to ltbl and named labels to gtbl.
@@ -1959,8 +1962,8 @@
            (op (car ins))
            (va (fx+ vbase pos)))
       (case op
-        (191
-         (let ((pad (xa-align32-op-pad ins pos)))
+        ((191 267)
+         (let ((pad (xa-align-op-pad ins pos (if (fx= op 267) 63 31))))
            (xa-stream-fn-pass2-unaligned rest (fx+ pos pad) vbase gtbl ltbl brflags (xa-push-nops-raw pad acc))))
         (5
          (let* ((t1 (cdr ins)) (cc (car t1)) (lbl (car (cdr t1)))
@@ -1981,16 +1984,17 @@
                 (nacc (xa-stream-fn-enc-inst ins va gtbl ltbl acc)))
            (xa-stream-fn-pass2-unaligned rest (fx+ pos sz) vbase gtbl ltbl brflags nacc)))))))
 
-;; True when insts hold an `align32` (191).
-(def xa-has-align32-p (insts)
-  (cond ((null insts) nil) ((fx= (car (car insts)) 191) t) (t (xa-has-align32-p (cdr insts)))))
+;; Return the required base-alignment mask (`15`, `31`, or `63`) for `insts` to use the vaddr-aligned pass-2 fast path.
+(def xa-align-req-mask (insts (m i64)) -> i64
+  (if (null insts) m
+    (let ((op (car (car insts))))
+      (cond ((fx= op 267) 63)
+            ((fx= op 191) (xa-align-req-mask (cdr insts) 31))
+            (t (xa-align-req-mask (cdr insts) m))))))
 
-;; Dispatch pass-2 encoding for one function to the 6-register aligned fast path or the unaligned fallback. Pass 1
-;; pads align32 against the stream offset; the fast path pads against vaddr, so it needs a 32-byte aligned base when
-;; the function holds an align32, and the fallback pads an align32 against the offset itself (align8/align16 keep
-;; their vaddr padding there, so only 16-byte aligned bases are exact for them).
+;; Dispatch pass-2 encoding to the aligned fast path (when `vbase` satisfies `xa-align-req-mask`) or unaligned fallback.
 (def xa-stream-fn-pass2 (insts pos vbase gtbl ltbl brflags acc)
-  (if (and (fx= (fxand vbase 15) 0) (or (fx= (fxand vbase 31) 0) (not (xa-has-align32-p insts))))
+  (if (or (fx= (fxand vbase 63) 0) (fx= (fxand vbase (xa-align-req-mask insts 15)) 0))
     (xa-stream-fn-pass2-loop insts (fx+ vbase pos) gtbl ltbl brflags acc)
     (xa-stream-fn-pass2-unaligned insts pos vbase gtbl ltbl brflags acc)))
 

@@ -1074,7 +1074,7 @@ xa_fs_audit_lmod(Lmod, Isa, LeafSet, AllowPrivP, AllowFpSimd) ->
 % local
 xa_fs_x64_op_base_p(Op) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 3; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 9; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 18; AlCase_1 =:= 19; AlCase_1 =:= 20; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 37; AlCase_1 =:= 38; AlCase_1 =:= 39; AlCase_1 =:= 40; AlCase_1 =:= 41; AlCase_1 =:= 42; AlCase_1 =:= 43; AlCase_1 =:= 44; AlCase_1 =:= 45; AlCase_1 =:= 51; AlCase_1 =:= 52; AlCase_1 =:= 56; AlCase_1 =:= 57; AlCase_1 =:= 58; AlCase_1 =:= 61; AlCase_1 =:= 62; AlCase_1 =:= 63; AlCase_1 =:= 64; AlCase_1 =:= 65; AlCase_1 =:= 66; AlCase_1 =:= 67; AlCase_1 =:= 72; AlCase_1 =:= 73; AlCase_1 =:= 74; AlCase_1 =:= 75; AlCase_1 =:= 76; AlCase_1 =:= 77; AlCase_1 =:= 78; AlCase_1 =:= 120; AlCase_1 =:= 135; AlCase_1 =:= 136; AlCase_1 =:= 137; AlCase_1 =:= 138; AlCase_1 =:= 139; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 142; AlCase_1 =:= 143; AlCase_1 =:= 144; AlCase_1 =:= 145; AlCase_1 =:= 148; AlCase_1 =:= 163; AlCase_1 =:= 183; AlCase_1 =:= 186; AlCase_1 =:= 187; AlCase_1 =:= 188; AlCase_1 =:= 189; AlCase_1 =:= 190; AlCase_1 =:= 191; AlCase_1 =:= 207; AlCase_1 =:= 238; AlCase_1 =:= 245; AlCase_1 =:= 246; AlCase_1 =:= 247; AlCase_1 =:= 248; AlCase_1 =:= 261; AlCase_1 =:= 263; AlCase_1 =:= 266 -> true;
+        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 3; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 9; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 18; AlCase_1 =:= 19; AlCase_1 =:= 20; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 37; AlCase_1 =:= 38; AlCase_1 =:= 39; AlCase_1 =:= 40; AlCase_1 =:= 41; AlCase_1 =:= 42; AlCase_1 =:= 43; AlCase_1 =:= 44; AlCase_1 =:= 45; AlCase_1 =:= 51; AlCase_1 =:= 52; AlCase_1 =:= 56; AlCase_1 =:= 57; AlCase_1 =:= 58; AlCase_1 =:= 61; AlCase_1 =:= 62; AlCase_1 =:= 63; AlCase_1 =:= 64; AlCase_1 =:= 65; AlCase_1 =:= 66; AlCase_1 =:= 67; AlCase_1 =:= 72; AlCase_1 =:= 73; AlCase_1 =:= 74; AlCase_1 =:= 75; AlCase_1 =:= 76; AlCase_1 =:= 77; AlCase_1 =:= 78; AlCase_1 =:= 120; AlCase_1 =:= 135; AlCase_1 =:= 136; AlCase_1 =:= 137; AlCase_1 =:= 138; AlCase_1 =:= 139; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 142; AlCase_1 =:= 143; AlCase_1 =:= 144; AlCase_1 =:= 145; AlCase_1 =:= 148; AlCase_1 =:= 163; AlCase_1 =:= 183; AlCase_1 =:= 186; AlCase_1 =:= 187; AlCase_1 =:= 188; AlCase_1 =:= 189; AlCase_1 =:= 190; AlCase_1 =:= 191; AlCase_1 =:= 207; AlCase_1 =:= 238; AlCase_1 =:= 245; AlCase_1 =:= 246; AlCase_1 =:= 247; AlCase_1 =:= 248; AlCase_1 =:= 261; AlCase_1 =:= 263; AlCase_1 =:= 266; AlCase_1 =:= 267 -> true;
         _ -> nil
     end.
 
@@ -1998,7 +1998,7 @@ xa_fs_x64_strip_align(Xs, KeepA16, Acc) ->
             Op = al_car(Ins),
             case (Op =:= 50) of
                 true -> xa_fs_x64_strip_align(al_cdr(Xs), KeepA16, Acc);
-                false -> case ((Op =:= 51) orelse (Op =:= 191)) of
+                false -> case ((Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
                     true -> case (al_truthy(KeepA16) andalso (is_list(Acc) andalso Acc =/= [])) of
                         true -> xa_fs_x64_strip_align(al_cdr(Xs), nil, al_cons([51], Acc));
                         false -> xa_fs_x64_strip_align(al_cdr(Xs), KeepA16, Acc)
@@ -2689,7 +2689,7 @@ xa_fs_x64_next_lbl(Xs, Entry) ->
         true -> nil;
         false ->
             Op = al_car(al_car(Xs)),
-            case ((Op =:= 50) orelse (Op =:= 51) orelse (Op =:= 191)) of
+            case ((Op =:= 50) orelse (Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
                 true -> xa_fs_x64_next_lbl(al_cdr(Xs), Entry);
                 false -> case ((Op =:= 0) andalso al_truthy(xa_fs_x64_loc_lbl_p(al_nth(1, al_car(Xs)), Entry))) of
                     true -> al_nth(1, al_car(Xs));

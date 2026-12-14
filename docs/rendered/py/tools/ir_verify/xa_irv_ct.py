@@ -3332,12 +3332,12 @@ def xcb_step(c: XaiCfgMap, st, ins, idx: int):
             return (c, st, 0, None)
         else:
             return (xct_viol(c, (xcb_where(c, idx) + ": malformed nop/align arity (fail closed)")), st, 3, None)
-    elif al_num_eq(op, 191):
+    elif (al_num_eq(op, 191) or al_num_eq(op, 267)):
         al = xav_list_len(ins)
         if (al_num_eq(al, 1) or (al_num_eq(al, 2) and al_truthy(fixnump(nth(1, ins))))):
             return (c, st, 0, None)
         else:
-            return (xct_viol(c, (xcb_where(c, idx) + ": malformed align32 operand (fail closed)")), st, 3, None)
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed align operand (fail closed)")), st, 3, None)
     elif al_truthy(xcb_simd_op_p(op)):
         return xcb_step_simd(c, st, ins, idx)
     else:
@@ -4013,7 +4013,7 @@ def xcb_admit_mir_loop(mir, arch: str, owners: XaiStrStrMap, mlbls: XaiStrSet):
                     (
                         al_eq(head(i0), sym("align32"))
                         if al_equal(arch, "a64")
-                        else (numberp(head(i0)) and al_bool(al_num_eq(head(i0), 191)))
+                        else (numberp(head(i0)) and (al_bool(al_num_eq(head(i0), 191)) or al_bool(al_num_eq(head(i0), 267))))
                     )
                     if pairp(tail(insts))
                     else None

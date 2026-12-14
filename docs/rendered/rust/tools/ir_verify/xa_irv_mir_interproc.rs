@@ -658,7 +658,7 @@ fn xav_amir_isr_pro_ok_p(imap: XaiInstVec, i: i64, save_idx: i64, slot: i64) -> 
 // local
 fn xav_amir_isr_zero_rw_ok_p(op: i64) -> bool {
     match op {
-        0 | 5 | 6 | 7 | 8 | 9 | 21 | 46 | 47 | 48 | 49 | 50 | 51 | 75 | 105 | 186 | 191 => {
+        0 | 5 | 6 | 7 | 8 | 9 | 21 | 46 | 47 | 48 | 49 | 50 | 51 | 75 | 105 | 186 | 191 | 267 => {
             true
         }
         _ => {

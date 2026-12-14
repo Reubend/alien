@@ -379,27 +379,38 @@ xa_air_m4b_tmpl_align_op_p(Op) ->
     ((Id =:= 50) orelse (Id =:= 51)).
 
 %% Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
-%% Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
-%% an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
+%% Tracks the maximum required alignment (0, 16, 32, or 64) across the whole routine; only 64 can short-circuit.
 % local
-xa_air_m4b_tmpl_align_kind_loop(Ir, Has16) ->
+xa_air_m4b_tmpl_align_kind_loop(Ir, Best) ->
     case (Ir =:= nil orelse Ir =:= []) of
-        true -> case al_truthy(Has16) of
-            true -> 16;
-            false -> 0
-        end;
-        false -> case (is_number(al_car(al_car(Ir))) andalso (al_car(al_car(Ir)) =:= 191)) of
-            true -> 32;
-            false -> case al_truthy(xa_air_m4b_tmpl_align_op_p(al_car(al_car(Ir)))) of
-                true -> xa_air_m4b_tmpl_align_kind_loop(al_cdr(Ir), true);
-                false -> xa_air_m4b_tmpl_align_kind_loop(al_cdr(Ir), Has16)
+        true -> Best;
+        false -> case (is_number(al_car(al_car(Ir))) andalso (al_car(al_car(Ir)) =:= 267)) of
+            true -> 64;
+            false -> case (is_number(al_car(al_car(Ir))) andalso (al_car(al_car(Ir)) =:= 191)) of
+                true -> xa_air_m4b_tmpl_align_kind_loop(
+                    al_cdr(Ir),
+                    case (Best < 32) of
+                        true -> 32;
+                        false -> Best
+                    end
+                );
+                false -> case al_truthy(xa_air_m4b_tmpl_align_op_p(al_car(al_car(Ir)))) of
+                    true -> xa_air_m4b_tmpl_align_kind_loop(
+                        al_cdr(Ir),
+                        case (Best < 16) of
+                            true -> 16;
+                            false -> Best
+                        end
+                    );
+                    false -> xa_air_m4b_tmpl_align_kind_loop(al_cdr(Ir), Best)
+                end
             end
         end
     end.
 
-%% Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+%% Return the entry alignment requirement (0, 16, 32, or 64) of a runtime routine's IR (64 for op 267, 32 for op 191).
 xa_air_m4b_tmpl_align_kind(Ir) ->
-    xa_air_m4b_tmpl_align_kind_loop(Ir, nil).
+    xa_air_m4b_tmpl_align_kind_loop(Ir, 0).
 
 %% Backward-compatible predicate: true when the routine holds any alignment directive.
 xa_air_m4b_tmpl_align_p(Ir) ->
@@ -421,17 +432,20 @@ xa_air_m4b_rt_align_pad(Kind, Mod, Pos) ->
         end
     end.
 
-%% Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+%% Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, 32, or 64) and module tier.
 xa_air_m4b_tmpl_align_ak(Sst, Ak, Mod) ->
     Pos = al_car(Sst),
-    Pad = case (Ak =:= 32) of
-        true -> xa_align32_pad(Pos);
-        false -> case (Ak =:= 16) of
-            true -> case al_truthy(xa_cmod_o2_p(Mod)) of
-                true -> xa_align32_pad(Pos);
-                false -> (al_wrap((16 - (Pos band 15))) band 15)
-            end;
-            false -> 0
+    Pad = case (Ak =:= 64) of
+        true -> xa_align64_pad(Pos);
+        false -> case (Ak =:= 32) of
+            true -> xa_align32_pad(Pos);
+            false -> case (Ak =:= 16) of
+                true -> case al_truthy(xa_cmod_o2_p(Mod)) of
+                    true -> xa_align32_pad(Pos);
+                    false -> (al_wrap((16 - (Pos band 15))) band 15)
+                end;
+                false -> 0
+            end
         end
     end,
     case (Pad =:= 0) of

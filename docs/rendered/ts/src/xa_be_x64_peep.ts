@@ -370,6 +370,7 @@ function xaBeX64PeepLabelInfoBs(xs: unknown, refM: unknown, flagM: unknown, sb: 
       }
       case 51n:
       case 191n:
+      case 267n:
       {
         return xaBeX64PeepLabelInfoBs(rest, refM, flagM, sb, lo, hi, seen, backM, predM, prevIns);
       }
@@ -426,6 +427,7 @@ function xaBeX64PeepLabelInfoM(xs: unknown, refM: unknown, flagM: unknown, seen:
       }
       case 51n:
       case 191n:
+      case 267n:
       {
         return xaBeX64PeepLabelInfoM(rest, refM, flagM, seen, backM, predM, prevIns);
       }
@@ -1063,6 +1065,7 @@ export function xaBeX64PeepFlagTranspP(op: unknown): unknown {
     case 188n:
     case 51n:
     case 191n:
+    case 267n:
     case 56n:
     case 70n:
     case 71n:
@@ -1178,7 +1181,7 @@ export function xaBeX64PeepLeadingLblP(xs: unknown, targetLbl: unknown): unknown
       } else {
         return xaBeX64PeepLeadingLblP(tail(xs), targetLbl);
       }
-    } else if (((op === 51n) || (op === 191n))) {
+    } else if (((op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64PeepLeadingLblP(tail(xs), targetLbl);
     } else {
       return null;
@@ -1639,7 +1642,7 @@ function xaBeX64PeepPredCopyP(d: bigint, s: bigint, xs: unknown, copyM: unknown,
     return null;
   } else if (al_truthy((() => {
     const op = head(head(xs));
-    return (al_bool((op === 51n)) || al_bool((op === 191n)));
+    return (al_bool((op === 51n)) || (al_bool((op === 191n)) || al_bool((op === 267n))));
   })())) {
     return xaBeX64PeepPredCopyP(d, s, tail(xs), copyM, backM);
   } else {
@@ -1781,6 +1784,7 @@ export function xaBeX64PeepRunEx(xs: unknown, refM: unknown, safeSlotMin: unknow
       }
       case 51n:
       case 191n:
+      case 267n:
       {
         return xaBeX64PeepRunEx(r1, refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, lastFlags, backM, edgeCm, cons(ins, acc));
       }
@@ -3353,7 +3357,8 @@ function xaBeX64PpLeadLblP(xs: unknown, tgt: unknown): unknown {
   } else if (((head(head(xs)) === 0n) ||
     (head(head(xs)) === 50n) ||
     (head(head(xs)) === 51n) ||
-    (head(head(xs)) === 191n))) {
+    (head(head(xs)) === 191n) ||
+    (head(head(xs)) === 267n))) {
     return xaBeX64PpLeadLblP(tail(xs), tgt);
   } else {
     return null;
@@ -3527,7 +3532,7 @@ function xaBeX64SwLeafBlk(xs: unknown, rem: bigint, forbidM: bigint, rwm: bigint
       } else {
         return null;
       }
-    } else if (((op === 51n) || (op === 191n))) {
+    } else if (((op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64SwLeafBlk(tail(xs), al_wrap((rem - 1n)), forbidM, rwm, acc, succs);
     } else {
       const irw = xaBeX64SwLeafInsRw(ins, forbidM);
@@ -4517,10 +4522,13 @@ export function xaBeX64PpR2FlagsDeadLtP(xs: unknown, ltM: unknown, fuel: bigint)
                                                         (
                                                           al_bool((op === 191n)) ||
                                                           (
-                                                            al_bool((op === 245n)) ||
+                                                            al_bool((op === 267n)) ||
                                                             (
-                                                              al_bool((op === 246n)) ||
-                                                              (al_bool((op === 247n)) || (al_bool((op === 248n)) || al_bool((op === 261n))))
+                                                              al_bool((op === 245n)) ||
+                                                              (
+                                                                al_bool((op === 246n)) ||
+                                                                (al_bool((op === 247n)) || (al_bool((op === 248n)) || al_bool((op === 261n))))
+                                                              )
                                                             )
                                                           )
                                                         )
@@ -4712,7 +4720,7 @@ function xaBeX64PpR2DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown, l
       } else {
         return xaBeX64PpR2DeadWl(r, tail(xs), wl, mapPut(seen, lbl, true), ltM, singleRetP, al_wrap((fuel - 1n)));
       }
-    } else if (((op === 50n) || (op === 51n) || (op === 191n))) {
+    } else if (((op === 50n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64PpR2DeadWl(r, tail(xs), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
     } else if ((op === 21n)) {
       if (((r === 6n) ||
@@ -4856,7 +4864,7 @@ function xaBeX64PpXmmHiDeadM(mk: bigint, xs: unknown, fuel: bigint): unknown {
       } else {
         return xaBeX64PpXmmHiDeadM(mk, tail(xs), al_wrap((fuel - 1n)));
       }
-    } else if (((op === 0n) || (op === 50n) || (op === 51n) || (op === 191n))) {
+    } else if (((op === 0n) || (op === 50n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64PpXmmHiDeadM(mk, tail(xs), al_wrap((fuel - 1n)));
     } else {
       return null;
@@ -5044,6 +5052,7 @@ function xaBeX64HbMatchHdr(lbl: unknown, xs: unknown, rem: bigint, revP: unknown
         (op === 6n) ||
         (op === 51n) ||
         (op === 191n) ||
+        (op === 267n) ||
         (al_truthy(unrefOkP) &&
           (op === 0n) &&
           al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins))) &&
@@ -5064,7 +5073,7 @@ function xaBeX64HbPOk(revP: unknown, d: bigint, s: bigint, lbl: unknown, ltM: un
     const ins = head(revP);
     const op = head(ins);
     const dsm = (al_wrap((1n << (d & 63n))) | al_wrap((1n << (s & 63n))));
-    if (((op === 51n) || (op === 191n))) {
+    if (((op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64HbPOk(tail(revP), d, s, lbl, ltM, refM, indM, noMvRetP, unrefOkP);
     } else if ((al_truthy(unrefOkP) &&
       (op === 0n) &&
@@ -5274,6 +5283,7 @@ function xaBeX64HbEndsTermP(xs: unknown, lastOp: unknown, lastArg: unknown): unk
     if (((op === 50n) ||
       (op === 51n) ||
       (op === 191n) ||
+      (op === 267n) ||
       ((op === 75n) && (lastOp === 9n) && al_truthy(xaBeX64NoreturnRtP(lastArg))))) {
       return xaBeX64HbEndsTermP(tail(xs), lastOp, lastArg);
     } else {
@@ -6041,7 +6051,7 @@ function xaBeX64PpHi32DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown,
       } else {
         return xaBeX64PpHi32DeadWl(r, tail(xs), wl, mapPut(seen, lbl, true), ltM, singleRetP, al_wrap((fuel - 1n)));
       }
-    } else if (((op === 50n) || (op === 51n) || (op === 191n))) {
+    } else if (((op === 50n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64PpHi32DeadWl(r, tail(xs), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
     } else if ((op === 21n)) {
       if (((r === 6n) ||

@@ -5264,7 +5264,7 @@ private fun xaBeX64PeepDeadRrP(d: Any?, xs: Any?, refM: Any?, fuel: Long): Any? 
                     return null
                 }
             }
-            (op == 51L || op == 191L) -> {
+            (op == 51L || op == 191L || op == 267L) -> {
                 return xaBeX64PeepDeadRrP(d, xs.second, refM, fuel)
             }
             op == 21L -> {
@@ -5431,6 +5431,7 @@ private fun xaBeX64PpFlagsDeadJmpP(xs: Any?, ltM: Any?, fuel: Long): Any? {
                 op == 51L ||
                 op == 186L ||
                 op == 191L ||
+                op == 267L ||
                 op == 148L) -> {
                 return xaBeX64PpFlagsDeadJmpP(xs.second, ltM, fuel - 1L)
             }

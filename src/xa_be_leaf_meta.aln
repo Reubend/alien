@@ -41,11 +41,11 @@
 (def xa-be-leaf-gm-zeros-p (text p b)
   (cond ((fx>= p b) t) ((fx= (char-code-at text p) 0) (xa-be-leaf-gm-zeros-p text (fx+ p 1) b)) (t nil)))
 
-;; True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` NOPs, or
-;; `align8` zero bytes. A zero-length gap is fill.
+;; True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` / `align64` NOPs,
+;; or `align8` zero bytes. A zero-length gap is fill.
 (def xa-be-leaf-gm-x64-fill-p (text p b)
   (or (fx= p b)
-      (and (or (fx= (xa-be-leaf-gm-up p 16) b) (fx= (xa-be-leaf-gm-up p 32) b))
+      (and (or (fx= (xa-be-leaf-gm-up p 16) b) (fx= (xa-be-leaf-gm-up p 32) b) (fx= (xa-be-leaf-gm-up p 64) b))
            (equal (substring text p b) (xa-be-leaf-gm-nops (fx- b p))))
       (and (fx= (xa-be-leaf-gm-up p 8) b) (xa-be-leaf-gm-zeros-p text p b))))
 

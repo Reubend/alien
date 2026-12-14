@@ -2396,14 +2396,14 @@
       (cond
         ((not (numberp op))
          (cons (cat "non-integer opcode at #" (str idx)) errs))
-        ((or (fx< op 0) (fx> op 266) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
-         (cons (cat "opcode out of range 0..266 at #" (str idx)) errs))
-        ((fx= op 191)
+        ((or (fx< op 0) (fx> op 267) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+         (cons (cat "opcode out of range 0..267 at #" (str idx)) errs))
+        ((or (fx= op 191) (fx= op 267))
          (if (or (null (cdr ins))
                  (and (null (cdr (cdr ins))) (numberp (nth 1 ins)) (not (f64p (nth 1 ins))) (>= (nth 1 ins) 0)
-                      (<= (nth 1 ins) 31)))
+                      (<= (nth 1 ins) (if (fx= op 267) 63 31))))
            errs
-           (cons (cat "invalid align32 padding at #" (str idx)) errs)))
+           (cons (cat "invalid align padding at #" (str idx)) errs)))
         ((fx= op 186)
          (let ((kind (nth 1 ins)))
            (if (and (pairp (cdr ins)) (null (cdr (cdr ins))) (numberp kind) (not (f64p kind))
@@ -2658,7 +2658,7 @@
 ;; Run post-emission structural verification on a compiled x86-64 IR function with an explicit minimum guard size.
 (def xa-be-x64-check-ir-full (x86-ir-list counted-p n-gc-slots noguard-p min-frame)
   (let ((body (if (and (pairp x86-ir-list) (pairp (car x86-ir-list))
-                       (or (equal (car (car x86-ir-list)) 51) (equal (car (car x86-ir-list)) 191)))
+                       (or (equal (car (car x86-ir-list)) 51) (equal (car (car x86-ir-list)) 191) (equal (car (car x86-ir-list)) 267)))
                 (cdr x86-ir-list) x86-ir-list)))
     (if (or (null body) (not (pairp (car body))) (not (equal (car (car body)) 0)))
       (cons nil (list "x86-ir-list must start with (0 fn-lbl)"))
@@ -2705,7 +2705,7 @@
   (if (or (null xs) (fx<= fuel 0)) nil
     (let* ((x (car xs)) (op (car x)))
       (cond
-        ((or (fx= op 0) (fx= op 51) (fx= op 191)) (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))
+        ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))
         ((and (or (fx= op 3) (fx= op 142)) (fx= (nth 1 x) 5))
          (let ((d (nth 2 x)))
            (cond ((fx= d off) t) ((or (fx= d -8) (and (fx>= d (fx- off 7)) (fx<= d (fx+ off 7)))) nil)
@@ -2749,7 +2749,7 @@
 ;; Single GPR destination of a frame-preserving op (not writing `rbp` or frame memory), -1 if pure/no-GPR-write, -2 else.
 (def- xa-be-x64-up-safe-def (ins op)
   (case op
-    ((5 6 10 13 22 28 263 50 51 191 150) -1)
+    ((5 6 10 13 22 28 263 50 51 191 267 150) -1)
     ((1 2 4 11 12 15 16 23 24 25 26 27 31 32 33 34 35 36 37 38 56 61 62 69 70 77 78 135 137 138 139 141 143 163 183 189 207 245 261)
      (let ((d (nth 1 ins))) (if (fx= d 5) -2 d)))
     (14 (let ((d (nth 1 ins))) (if (or (fx= d 5) (fx= (nth 2 ins) 5)) -2 d)))
@@ -2870,7 +2870,7 @@
   (if (or (null xs) (fx<= fuel 0)) nil
     (let* ((ins (car xs)) (op (car ins)) (rb (fxshl 1 r)))
       (cond
-        ((or (fx= op 0) (fx= op 51) (fx= op 191)) (xa-be-x64-ovf-dead-p r (cdr xs) lt-m call-arity-m ret-mask (fx- fuel 1)))
+        ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-ovf-dead-p r (cdr xs) lt-m call-arity-m ret-mask (fx- fuel 1)))
         ((fx= op 21) (fx= (fxand ret-mask rb) 0))
         ((fx= op 9) (fx= (fxand (xa-be-x64-lv-call-use-mask (nth 1 ins) call-arity-m) rb) 0))
         ((and (or (fx= op 7) (fx= op 8)) (has lt-m (nth 1 ins)))

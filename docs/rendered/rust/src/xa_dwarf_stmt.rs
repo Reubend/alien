@@ -1847,7 +1847,7 @@ pub fn xa_dws_dbg_label_p(ins: Val) -> Val {
 pub fn xa_dws_ir_marked_p(insts: Val) -> Val {
     if (pairp(insts) &&
         pairp(head(insts)) &&
-        ((head(insts) == vec![51]) || (head(insts) == vec![191]))) {
+        ((head(insts) == vec![51]) || (head(insts) == vec![191]) || (head(insts) == vec![267]))) {
         xa_dws_ir_marked_p(tail(insts))
     } else {
         if pairp(insts) {
@@ -1923,11 +1923,11 @@ pub fn xa_dws_merge(xs: Val, m: Val, acc: Val) -> Val {
     }
 }
 
-/// Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`.
+/// Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`.
 pub fn xa_dws_split_align_prefix(insts: Val, acc: Val) -> Val {
     if (pairp(insts) &&
         pairp(head(insts)) &&
-        ((head(insts) == vec![51]) || (head(insts) == vec![191]))) {
+        ((head(insts) == vec![51]) || (head(insts) == vec![191]) || (head(insts) == vec![267]))) {
         xa_dws_split_align_prefix(tail(insts), cons(head(insts), acc))
     } else {
         cons(acc, insts)

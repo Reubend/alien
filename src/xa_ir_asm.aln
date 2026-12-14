@@ -90,6 +90,8 @@
     ((equal op "ascii") 48)
     ((equal op "align8") 50)
     ((equal op "align16") 51)
+    ((equal op "align32") 191)
+    ((equal op "align64") 267)
     ((equal op "addsd-xx") 86)
     ((equal op "addpd-xx") 99)
     ((equal op "addss-xx") 118)
@@ -1573,7 +1575,7 @@
            (op (car ins)))
       (cond
         ((xa-peep-nop-p ins) (xa-peep-eflags-dead-p (cdr xs) depth))
-        ((or (fx= op 50) (fx= op 51) (fx= op 191)) (xa-peep-eflags-dead-p (cdr xs) depth))
+        ((or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-peep-eflags-dead-p (cdr xs) depth))
         ((xa-peep-eflags-safe-next-p ins) t)
         (t
          (case op
@@ -1587,7 +1589,7 @@
     ((null xs) nil)
     ((xa-peep-nop-p (car xs)) (xa-peep-next-real-ins (cdr xs)))
     ((let ((op (car (car xs))))
-       (or (eq op 50) (eq op 51) (eq op 191)))
+       (or (eq op 50) (eq op 51) (eq op 191) (eq op 267)))
      (xa-peep-next-real-ins (cdr xs)))
     (t (car xs))))
 
@@ -1838,7 +1840,7 @@
          (prev (car acc)))
     (cond
       ((xa-o2-branch-to-p prev lbl) (xa-peep-o2-emit ins (cdr acc) rem))
-      ((and (or (fx= (car prev) 51) (fx= (car prev) 191))
+      ((and (or (fx= (car prev) 51) (fx= (car prev) 191) (fx= (car prev) 267))
          (not (null (cdr acc)))
          (xa-o2-branch-to-p (car (cdr acc)) lbl))
        (xa-peep-o2-emit ins (cons prev (cdr (cdr acc))) rem))
@@ -1919,7 +1921,7 @@
           ((fx= op0 0)
            (let ((a1 (xa-peep-o2-emit orig acc r1)))
              (xa-peep-o2-loop r1 a1 ftbl nil (or chg (not (and (pairp a1) (eq (car a1) orig) (eq (cdr a1) acc)))))))
-          ((or (and (fx>= op0 46) (fx<= op0 51)) (fx= op0 191))
+          ((or (and (fx>= op0 46) (fx<= op0 51)) (fx= op0 191) (fx= op0 267))
            (xa-peep-o2-loop r1 (cons orig acc) ftbl t chg))
           (t (xa-peep-o2-loop r1 acc ftbl t t)))
         (case op0
@@ -2045,7 +2047,7 @@
 ;; Register operand positions (excluding memory bases) of a known IR opcode, or 'unk for an opcode the pass does not model.
 (def xa-gcd-regpos (op)
   (case op
-    ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 191 52 53 54 55 68 75 103 104 105 142 150 186
+    ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 191 267 52 53 54 55 68 75 103 104 105 142 150 186
       227 228 229 230 231 232 233 234 237 243 244) nil)
     ((1 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163 263) '(1 2))
     ((4 10 11 12 13 31 32 33 34 35 36 15 16 18 19 57 58 59 60 61 62 63 64 65 66 238 67 70 80 84 93 132 137 183 138 207 141 177 178 235 236 260 266)
@@ -2774,6 +2776,7 @@
     (236 (xa-cat3 "  rdseed " (xa-reg-name (nth 1 ins)) "\n"))
     (237 "  hlt\n")
     (191 (if (pairp (cdr ins)) (cat "  .skip " (str (nth 1 ins)) ", 0x90\n") "  .p2align 5\n"))
+    (267 (if (pairp (cdr ins)) (cat "  .skip " (str (nth 1 ins)) ", 0x90\n") "  .p2align 6\n"))
     (189 (xa-cat5 "  tzcnt " (xa-reg-name (nth 1 ins)) ", " (xa-reg-name (nth 2 ins)) "\n"))
     (190 (xa-gas-xr-disp (cat "  " (xa-gas-alu-op (nth 5 ins)) " qword ptr ") (nth 1 ins) (nth 2 ins) 1 (nth 4 ins)
            (xa-reg-name (nth 3 ins))))

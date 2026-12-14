@@ -172,7 +172,7 @@
          (sdefs (nth 2 res))
          (chunk-mf (nth 3 res))
          (cpos0 (car csst))
-         (cpad (xa-align32-pad cpos0))
+         (cpad (if o2-p (xa-align64-pad cpos0) (xa-align32-pad cpos0)))
          (cpos (fx+ cpos0 cpad))
          (cacc (xa-acr-c-norm-cacc-strs (xa-push-nops cpad (nth 2 csst)) nil))
          (packed (xa-par-pack-cacc cacc 0 nil nil)))
@@ -208,7 +208,7 @@
              (res-vec (pmap-vec xa-acr-c-par-compile-user-chunk tasks))
              (mf1 (xa-acr-c-fold-chunk-mf res-vec 0 (vec-len res-vec) mf))
              (pos0 (car sst))
-             (pad0 (xa-align32-pad pos0))
+             (pad0 (if o2-p (xa-align64-pad pos0) (xa-align32-pad pos0)))
              (pos0a (fx+ pos0 pad0))
              (acc0a (xa-push-nops pad0 (nth 2 sst)))
              (merged (xa-par-merge-chunks-opts res-vec 0 cmodp 4194304 pos0a (nth 1 sst) acc0a
@@ -231,7 +231,7 @@
              (tasks (xa-air-split-chunks-rr opt-fns nworkers id0 10000000 cmodw merged-lbls opt-dm nil nil))
              (res-vec (pmap-vec xa-air-par-compile-chunk tasks))
              (pos0 (car sst2))
-             (pad0 (xa-align32-pad pos0))
+             (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align64-pad pos0) (xa-align32-pad pos0)))
              (pos0a (fx+ pos0 pad0))
              (acc0a (xa-push-nops pad0 (nth 2 sst2))))
         (xa-par-merge-chunks-opts res-vec 0 cmodp 4194304 pos0a (nth 1 sst2) acc0a

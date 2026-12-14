@@ -1876,7 +1876,7 @@ export function xaDwsDbgLabelP(ins: unknown): unknown {
 export function xaDwsIrMarkedP(insts: unknown): unknown {
   if ((pairp(insts) &&
     pairp(head(insts)) &&
-    (al_equal(head(insts), [51n]) || al_equal(head(insts), [191n])))) {
+    (al_equal(head(insts), [51n]) || al_equal(head(insts), [191n]) || al_equal(head(insts), [267n])))) {
     return xaDwsIrMarkedP(tail(insts));
   } else {
     return (pairp(insts) ? (pairp(tail(insts)) ? xaDwsDbgLabelP(head(tail(insts))) : null) : null);
@@ -1952,11 +1952,11 @@ export function xaDwsMerge(xs: unknown, m: unknown, acc: unknown): unknown {
   }
 }
 
-/** Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`. */
+/** Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`. */
 export function xaDwsSplitAlignPrefix(insts: unknown, acc: unknown): unknown {
   if ((pairp(insts) &&
     pairp(head(insts)) &&
-    (al_equal(head(insts), [51n]) || al_equal(head(insts), [191n])))) {
+    (al_equal(head(insts), [51n]) || al_equal(head(insts), [191n]) || al_equal(head(insts), [267n])))) {
     return xaDwsSplitAlignPrefix(tail(insts), cons(head(insts), acc));
   } else {
     return cons(acc, insts);

@@ -902,13 +902,13 @@ def xa_obj_elf_build_shstr(text_sec_name, leaf_p):
     shstr_str = xa_obj_elf_blist_str_loop(reverse((xa_obj_elf_push_cstr(".note.alien.leaf", shstr_rev) if al_truthy(leaf_p) else shstr_rev)), None, 0, None)
     return [shstr_str, o_text, o_data, o_bss, o_rt, o_rd, o_sym, o_str, o_shstr, o_gnu, o_leaf]
 
-# Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
+# Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`.
 # local
 def xa_obj_elf_tail_meta(bundle):
     tail_2 = xa_obj_bss_drop(bundle, 15)
     m = (head(tail_2) if (pairp(tail_2) and pairp(head(tail_2))) else None)
     sec = (nth(0, m) if (pairp(m) and stringp(nth(0, m)) and (al_len(nth(0, m)) > 0)) else ".text")
-    al = (nth(1, m) if (pairp(m) and pairp(tail(m)) and numberp(nth(1, m)) and (nth(1, m) > 0)) else 32)
+    al = (nth(1, m) if (pairp(m) and pairp(tail(m)) and numberp(nth(1, m)) and (nth(1, m) > 0)) else 64)
     szm = (nth(2, m) if (pairp(m) and pairp(tail(m)) and pairp(tail(tail(m)))) else None)
     return [sec, al, szm]
 
@@ -1538,6 +1538,7 @@ def xa_ffi_cstr_flags_dead_p(xs, live, tails, seen):
             37,
             51,
             191,
+            267,
             56,
             57,
             58,
@@ -1612,6 +1613,7 @@ def xa_ffi_cstr_reads_reg_p(ins, r):
             184,
             185,
             191,
+            267,
             195
         ]
     )):
@@ -1666,6 +1668,7 @@ def xa_ffi_cstr_writes_reg_p(ins, r):
             184,
             185,
             191,
+            267,
             195
         ]
     )):
@@ -1977,7 +1980,7 @@ def xa_ffi_cstr_alu_ok_p(ins, allowed):
     op = (head(ins) if pairp(ins) else None)
     if (not numberp(op)):
         return None
-    elif (al_num_eq(op, 51) or al_num_eq(op, 191)):
+    elif (al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
         return True
     elif al_truthy(xa_be_x64_leaf_in_p(
         op,
@@ -2158,7 +2161,11 @@ def xa_ffi_cstr_emit_insts(xs, fall, cfg, cnt, ub, dead, acc):
         rest = tail(xs)
         op = (head(ins) if pairp(ins) else None)
         if al_truthy(dead):
-            return xa_ffi_cstr_emit_insts(rest, fall, cfg, cnt, ub, True, (cons(ins, acc) if (al_equal(ins, [51]) or al_equal(ins, [191])) else acc))
+            return xa_ffi_cstr_emit_insts(rest, fall, cfg, cnt, ub, True, (
+                cons(ins, acc)
+                if (al_equal(ins, [51]) or al_equal(ins, [191]) or al_equal(ins, [267]))
+                else acc
+            ))
         elif al_truthy(xa_ffi_cstr_mir_bail_blk_p(xs)):
             return [cons([7, l_bail], acc), cnt, True]
         elif (al_truthy(drop_fr) and

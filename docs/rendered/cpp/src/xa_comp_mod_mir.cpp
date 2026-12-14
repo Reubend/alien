@@ -831,7 +831,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto csst = al_nth(int64_t{1}, res);
   const auto sdefs = al_nth(int64_t{2}, res);
   const auto cpos0 = al_head(csst);
-  const auto cpad = al_if(al_truthy(xa_cmod_o2_p(mf)), [&]() { return xa_align32_pad(cpos0); }, [&]() { return int64_t{0}; });
+  const auto cpad = al_if(al_truthy(xa_cmod_o2_p(mf)), [&]() { return xa_align64_pad(cpos0); }, [&]() { return int64_t{0}; });
   const auto cpos = al_fx_add(cpos0, cpad);
   const auto cacc = xa_push_nops(cpad, al_nth(int64_t{2}, csst));
   const auto packed = xa_par_pack_cacc(cacc, int64_t{0}, nullptr, nullptr);
@@ -950,7 +950,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     );
     const auto res_vec = al_pmap(xa_air_par_compile_chunk, tasks);
     const auto pos0 = al_head(sst0);
-    const auto pad0 = xa_align32_pad(pos0);
+    const auto pad0 = al_if(al_truthy(xa_cmod_o2_p(cmodp)), [&]() { return xa_align64_pad(pos0); }, [&]() { return xa_align32_pad(pos0); });
     const auto pos0a = al_fx_add(pos0, pad0);
     const auto acc0a = xa_push_nops(pad0, al_nth(int64_t{2}, sst0));
     return xa_par_merge_chunks_opts(
@@ -3725,7 +3725,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Append a compiled worker chunk's aligned machine bytes and shifted symbol definitions onto `sst`.
 [[nodiscard]] AlVal xa_air_append_chunk_code(auto cres, auto vbase, auto sst) {
   const auto pos0 = al_head(sst);
-  const auto pad0 = xa_align32_pad(pos0);
+  const auto pad0 = xa_align64_pad(pos0);
   const auto pos0a = al_fx_add(pos0, pad0);
   const auto acc0a = xa_push_nops(pad0, al_nth(int64_t{2}, sst));
   const auto cpos = al_nth(int64_t{0}, cres);
@@ -5689,7 +5689,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
-/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+/// Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 // local
 [[nodiscard]] AlVal xa_m4b_user_ir_safe_p(auto insts) {
   if (al_is_null(insts)) {
@@ -5710,14 +5710,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         } else {
           return nullptr;
         }
-      } else if (op == int64_t{191}) {
+      } else if ((op == int64_t{191}) || (op == int64_t{267})) {
         if (al_is_null(al_tail(ins)) ||
           (al_is_pair(al_tail(ins)) &&
             al_is_null(al_tail(al_tail(ins))) &&
             al_is_int(al_nth(int64_t{1}, ins)) &&
             (!(al_is_f64(al_nth(int64_t{1}, ins)))) &&
             (al_nth(int64_t{1}, ins) >= int64_t{0}) &&
-            (al_nth(int64_t{1}, ins) <= int64_t{31}))) {
+            (al_nth(int64_t{1}, ins) <= ((op == int64_t{267}) ? int64_t{63} : int64_t{31})))) {
           return xa_m4b_user_ir_safe_p(al_tail(insts));
         } else {
           return nullptr;

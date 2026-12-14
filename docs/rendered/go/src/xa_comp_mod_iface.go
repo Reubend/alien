@@ -3727,16 +3727,16 @@ func xaLeanInstChecks(ins any, va any, tbl any, acc any) any {
 	switch __xar_case_k {
 	case 0, 21, 46, 48, 49, 50, 51, 52, 53, 54, 55, 68, 75, 103, 104, 105, 243, 244:
 		return acc
-	case 191:
+	case 191, 267:
 		if ((alTail(ins) == nil) ||
 			((alTail(alTail(ins)) == nil) &&
 				numberp(nth(1, ins)) &&
 				(!(f64p(nth(1, ins)))) &&
 				(nth(1, ins) >= 0) &&
-				(nth(1, ins) <= 31))) {
+				(nth(1, ins) <= func() any { if (op == 267) { return 63 }; return 31 }()))) {
 			return acc
 		} else {
-			return xaLeanPushInvalid(191, acc)
+			return xaLeanPushInvalid(op, acc)
 		}
 	case 47:
 		if (!(alTruthy(xaSbHasP(nth(1, ins), tbl)))) {

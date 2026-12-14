@@ -703,7 +703,7 @@ private func xaObjCoffEmitWithDsecs(_ bundle: Any?, _ dsecs: Any?) -> Any? {
     let outRev = ({
         let __th_1 = nil
         let __th_2 = xaObjCoffPushFhdr(nsec, symPtr, nsyms, __th_1)
-        let __th_3 = xaObjCoffPushShdr(".text", textSz, textPtr, trelPtr, ntRels, 1615855648, __th_2)
+        let __th_3 = xaObjCoffPushShdr(".text", textSz, textPtr, trelPtr, ntRels, 1617952800, __th_2)
         let __th_4 = xaObjCoffPushShdr(".rdata", 0, 0, 0, 0, 1077936192, __th_3)
         let __th_5 = xaObjCoffPushShdr(".data", dataSz, dataPtr, drelPtr, ndRels, 3226468416, __th_4)
         let __th_6 = xaObjCoffPushShdr(".bss", bssSz, 0, 0, 0, 3226468480, __th_5)

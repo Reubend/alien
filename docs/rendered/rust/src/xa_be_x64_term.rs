@@ -3705,18 +3705,18 @@ pub fn xa_be_x64_chk_one_inst(ins: Val, idx: Val, errs: Val) -> Val {
         let op = head(ins);
         if (!numberp(op)) {
             cons(concat("non-integer opcode at #", idx.to_string()), errs)
-        } else if ((op < 0) || (op > 266) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
-            cons(concat("opcode out of range 0..266 at #", idx.to_string()), errs)
-        } else if (op == 191) {
+        } else if ((op < 0) || (op > 267) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
+            cons(concat("opcode out of range 0..267 at #", idx.to_string()), errs)
+        } else if ((op == 191) || (op == 267)) {
             if (tail(ins).is_none() ||
                 (tail(tail(ins)).is_none() &&
                     numberp(nth(1, ins)) &&
                     (!(f64p(nth(1, ins)))) &&
                     (nth(1, ins) >= 0) &&
-                    (nth(1, ins) <= 31))) {
+                    (nth(1, ins) <= (if (op == 267) { 63 } else { 31 })))) {
                 errs
             } else {
-                cons(concat("invalid align32 padding at #", idx.to_string()), errs)
+                cons(concat("invalid align padding at #", idx.to_string()), errs)
             }
         } else if (op == 186) {
             let kind = nth(1, ins);
@@ -4320,7 +4320,9 @@ pub fn xa_be_x64_chk_local_refs(refs: Val, defined_lbls: Val, errs: Val) -> Val 
 pub fn xa_be_x64_check_ir_full(x86_ir_list: Val, counted_p: Val, n_gc_slots: Val, noguard_p: Val, min_frame: Val) -> Val {
     let body = if (pairp(x86_ir_list) &&
             pairp(head(x86_ir_list)) &&
-            ((head(head(x86_ir_list)) == 51) || (head(head(x86_ir_list)) == 191))) {
+            ((head(head(x86_ir_list)) == 51) ||
+                (head(head(x86_ir_list)) == 191) ||
+                (head(head(x86_ir_list)) == 267))) {
         tail(x86_ir_list)
     } else {
         x86_ir_list
@@ -4384,7 +4386,7 @@ fn xa_be_x64_up_dead_rbp_st_p(off: Val, xs: Val, fuel: i64) -> Val {
     } else {
         let x = head(xs);
         let op = head(x);
-        if ((op == 0) || (op == 51) || (op == 191)) {
+        if ((op == 0) || (op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_up_dead_rbp_st_p(off, tail(xs), al_wrap((fuel - 1)))
         } else if (((op == 3) || (op == 142)) && (nth(1, x) == 5)) {
             let d = nth(2, x);
@@ -4491,7 +4493,7 @@ fn xa_be_x64_up_cmp_indep_p(ins: Val, ins1: Val) -> Val {
 // local
 fn xa_be_x64_up_safe_def(ins: Val, op: Val) -> Val {
     match op {
-        5 | 6 | 10 | 13 | 22 | 28 | 263 | 50 | 51 | 191 | 150 => {
+        5 | 6 | 10 | 13 | 22 | 28 | 263 | 50 | 51 | 191 | 267 | 150 => {
             -1
         }
         1 | 2 | 4 | 11 | 12 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 56 | 61 | 62 | 69 | 70 | 77 | 78 | 135 | 137 | 138 | 139 | 141 | 143 | 163 | 183 | 189 | 207 | 245 | 261 => {
@@ -4772,7 +4774,7 @@ fn xa_be_x64_ovf_dead_p(r: Val, xs: Val, lt_m: Val, call_arity_m: Val, ret_mask:
         let ins = head(xs);
         let op = head(ins);
         let rb = al_wrap((1 << (r & 63)));
-        if ((op == 0) || (op == 51) || (op == 191)) {
+        if ((op == 0) || (op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_ovf_dead_p(r, tail(xs), lt_m, call_arity_m, ret_mask, al_wrap((fuel - 1)))
         } else if (op == 21) {
             ((ret_mask & rb) == 0)

@@ -514,7 +514,7 @@ def xav_fp_collect_lbl_pairs(iv: list[Any], i: int, n: int, dobjs: list[Any], ac
         return reverse(acc)
 
 # Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
-# Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+# Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 # local
 def xav_fp_user_insts_safe_p(insts: list[Any]) -> bool:
     if (insts is None):
@@ -534,13 +534,13 @@ def xav_fp_user_insts_safe_p(insts: list[Any]) -> bool:
                     return xav_fp_user_insts_safe_p(tail(insts))
                 else:
                     return None
-            elif al_num_eq(op, 191):
+            elif (al_num_eq(op, 191) or al_num_eq(op, 267)):
                 if ((tail(ins) is None) or
                     (pairp(tail(ins)) and
                         (tail(tail(ins)) is None) and
                         al_truthy(fixnump(nth(1, ins))) and
                         (nth(1, ins) >= 0) and
-                        (nth(1, ins) <= 31))):
+                        (nth(1, ins) <= (63 if al_num_eq(op, 267) else 31)))):
                     return xav_fp_user_insts_safe_p(tail(insts))
                 else:
                     return None

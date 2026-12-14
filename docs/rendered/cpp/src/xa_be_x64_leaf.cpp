@@ -1010,7 +1010,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto op = al_if(al_is_pair(ins), [&]() { return al_head(ins); }, [&]() { return nullptr; });
   if (!al_is_int(op)) {
     return nullptr;
-  } else if ((op == int64_t{0}) || (op == int64_t{21}) || (op == int64_t{51}) || (op == int64_t{191})) {
+  } else if ((op == int64_t{0}) ||
+    (op == int64_t{21}) ||
+    (op == int64_t{51}) ||
+    (op == int64_t{191}) ||
+    (op == int64_t{267})) {
     return true;
   } else if ((op == int64_t{5}) || (op == int64_t{6})) {
     return (al_is_str(al_nth(int64_t{1}, ins)) && al_has(lm, al_nth(int64_t{2}, ins)));
@@ -1326,6 +1330,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{37},
       int64_t{51},
       int64_t{191},
+      int64_t{267},
       int64_t{56},
       int64_t{57},
       int64_t{58},
@@ -1411,6 +1416,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{184},
       int64_t{185},
       int64_t{191},
+      int64_t{267},
       int64_t{195}
     )
   ))) {
@@ -1824,7 +1830,15 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         conv,
         true,
         win64_p,
-        al_if((al_equal(ins, al_list(int64_t{51})) || al_equal(ins, al_list(int64_t{191}))), [&]() { return al_cons(ins, acc); }, [&]() { return acc; })
+        [&]() -> AlVal {
+          if (al_equal(ins, al_list(int64_t{51})) ||
+            al_equal(ins, al_list(int64_t{191})) ||
+            al_equal(ins, al_list(int64_t{267}))) {
+            return al_cons(ins, acc);
+          } else {
+            return acc;
+          }
+        }()
       );
     } else if (!(al_truthy(xa_be_x64_leaf_mins_ok_p_opts(ins, lm, win64_p)))) {
       return al_sym("fail");
@@ -1903,7 +1917,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   if (al_is_null(racc)) {
     return nullptr;
   } else if (al_equal(al_head(racc), al_list(int64_t{51})) ||
-    al_equal(al_head(racc), al_list(int64_t{191}))) {
+    al_equal(al_head(racc), al_list(int64_t{191})) ||
+    al_equal(al_head(racc), al_list(int64_t{267}))) {
     return xa_be_x64_leaf_ends_p(al_tail(racc));
   } else {
     return (al_is_pair(al_head(racc)) &&
@@ -1989,7 +2004,10 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     al_is_str(al_nth(int64_t{1}, al_head(ir)))) {
     return al_nth(int64_t{1}, al_head(ir));
   } else if (al_is_pair(al_head(ir)) &&
-    al_truthy(xa_be_x64_leaf_in_p(al_head(al_head(ir)), sexp(int64_t{50}, int64_t{51}, int64_t{191})))) {
+    al_truthy(xa_be_x64_leaf_in_p(
+      al_head(al_head(ir)),
+      sexp(int64_t{50}, int64_t{51}, int64_t{191}, int64_t{267})
+    ))) {
     return xa_be_x64_leaf_first_lbl(al_tail(ir));
   } else {
     return nullptr;

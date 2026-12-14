@@ -845,7 +845,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 // local
 [[nodiscard]] AlVal xa_be_x64_ext_indep_ins_p(auto ins, auto r) {
   const auto op = al_head(ins);
-  if ((op == int64_t{51}) || (op == int64_t{191})) {
+  if ((op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
     return true;
   } else if ((op == int64_t{1}) ||
     (op == int64_t{2}) ||
@@ -1266,6 +1266,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{188}:
       case int64_t{190}:
       case int64_t{191}:
+      case int64_t{267}:
       case int64_t{210}:
       case int64_t{211}:
       case int64_t{248}:
@@ -1961,7 +1962,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (op == int64_t{52}) ||
     (op == int64_t{75}) ||
     (op == int64_t{186}) ||
-    (op == int64_t{191})) {
+    (op == int64_t{191}) ||
+    (op == int64_t{267})) {
     return nullptr;
   } else if ((op == int64_t{1}) ||
     (op == int64_t{2}) ||
@@ -5471,7 +5473,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 // local
 [[nodiscard]] AlVal xa_be_x64_avx_sym_step(auto ins, auto env, auto st, auto def_m, auto use_m, auto cnt, auto lim_r) {
   const auto op = al_head(ins);
-  if ((op == int64_t{51}) || (op == int64_t{191})) {
+  if ((op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
     return al_list(env, st, def_m, use_m);
   } else {
     const auto d = al_nth(int64_t{1}, ins);
@@ -6554,6 +6556,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto op = al_head(ins);
     if ((op == int64_t{51}) ||
       (op == int64_t{191}) ||
+      (op == int64_t{267}) ||
       (op == int64_t{5}) ||
       (op == int64_t{6}) ||
       (op == int64_t{10}) ||
@@ -6833,7 +6836,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 // local
 [[nodiscard]] AlVal xa_be_x64_lf_lane_hdr(auto xs, int64_t j, int64_t step, auto cnt, auto idx_r) {
   if (al_is_pair(xs) &&
-    ((al_head(al_head(xs)) == int64_t{51}) || (al_head(al_head(xs)) == int64_t{191}))) {
+    ((al_head(al_head(xs)) == int64_t{51}) ||
+      (al_head(al_head(xs)) == int64_t{191}) ||
+      (al_head(al_head(xs)) == int64_t{267}))) {
     return xa_be_x64_lf_lane_hdr(al_tail(xs), j, step, cnt, idx_r);
   } else if (step == int64_t{32}) {
     if (al_is_null(xs)) {
@@ -7511,6 +7516,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             case int64_t{263}:
             case int64_t{51}:
             case int64_t{191}:
+            case int64_t{267}:
             {
               return true;
             }
@@ -7625,7 +7631,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto ins = al_head(xs);
     const auto op = al_head(ins);
-    if ((op == int64_t{0}) || (op == int64_t{51}) || (op == int64_t{191})) {
+    if ((op == int64_t{0}) || (op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
       return xa_be_x64_st_slot_dead_p(al_tail(xs), off, al_fx_sub(fuel, int64_t{1}));
     } else if (((op == int64_t{3}) || (op == int64_t{142})) &&
       (al_nth(int64_t{1}, ins) == int64_t{5}) &&
@@ -7714,7 +7720,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto wsl = al_at_c<9>(s);
   const auto nodes = al_head(st);
   const auto nn = al_head(al_tail(st));
-  if ((op == int64_t{51}) || (op == int64_t{191})) {
+  if ((op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
     return s;
   } else if (op == int64_t{1}) {
     const auto d = al_nth(int64_t{1}, ins);

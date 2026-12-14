@@ -2674,7 +2674,7 @@
     (t
      (let* ((ins (car xs)) (op (car ins)))
        (cond
-         ((or (fx= op 0) (fx= op 50) (fx= op 51) (fx= op 191))
+         ((or (fx= op 0) (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
           (xa-be-x64-sw-ft-flags-dead-p (cdr xs) tails depth))
          ((and (fx= op 7) (xa-be-x64-peep-local-lbl-p (nth 1 ins)))
           (let ((t2 (get tails (nth 1 ins))))

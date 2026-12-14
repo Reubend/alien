@@ -290,7 +290,7 @@ private fun xaBeX64ExtSext16(k: Any?): Any? {
 private fun xaBeX64ExtIndepInsP(ins: Any?, r: Any?): Any? {
     val op = ins.first
     when {
-        (op == 51L || op == 191L) -> {
+        (op == 51L || op == 191L || op == 267L) -> {
             return true
         }
         (op == 1L ||
@@ -629,7 +629,7 @@ private fun xaBeX64ExtU16PairLoop(xs: Any?, ltM: Any?, acc: Any?): Any? {
 private fun xaBeX64ExtDefMask(ins: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 3L, 5L, 6L, 7L, 8L, 10L, 13L, 18L, 20L, 21L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 50L, 51L, 71L, 75L, 136L, 142L, 144L, 186L, 188L, 190L, 191L, 210L, 211L, 248L -> {
+        0L, 3L, 5L, 6L, 7L, 8L, 10L, 13L, 18L, 20L, 21L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 50L, 51L, 71L, 75L, 136L, 142L, 144L, 186L, 188L, 190L, 191L, 267L, 210L, 211L, 248L -> {
             return 0L
         }
         17L -> {
@@ -1144,7 +1144,8 @@ private fun xaBeX64SpMentionsRegP(ins: Any?, r: Any?): Any? {
             op == 52L ||
             op == 75L ||
             op == 186L ||
-            op == 191L) -> {
+            op == 191L ||
+            op == 267L) -> {
             return null
         }
         (op == 1L ||
@@ -3864,7 +3865,7 @@ private fun xaBeX64AvxReadBit(r: Any?, defM: Any?, useM: Any?): Any? {
 // Symbolically execute one pure 64-bit integer instruction, returning `(list env st def-m use-m)` or nil.
 private fun xaBeX64AvxSymStep(ins: Any?, env: Any?, st: Any?, defM: Any?, useM: Any?, cnt: Any?, limR: Any?): Any? {
     val op = ins.first
-    if (op == 51L || op == 191L) {
+    if (op == 51L || op == 191L || op == 267L) {
         return listOf(env, st, defM, useM)
     } else {
         val d = nth(1L, ins)
@@ -4799,6 +4800,7 @@ private fun xaBeX64LfPreIdxOkP(acc: Any?, cnt: Any?, idxR: Any?): Any? {
         when {
             (op == 51L ||
                 op == 191L ||
+                op == 267L ||
                 op == 5L ||
                 op == 6L ||
                 op == 10L ||
@@ -5038,7 +5040,7 @@ private fun xaBeX64LfMatchLatch(origRev: Any?, acc: Any?): Any? {
 // Match the header load of lane `j` (`0..3`) at the front of `xs`, returning `(list dst base disp ix rest)` or nil.
 private fun xaBeX64LfLaneHdr(xs: Any?, j: Long, step: Long, cnt: Any?, idxR: Any?): Any? {
     when {
-        (pairp(xs) && (xs.first.first == 51L || xs.first.first == 191L)) -> {
+        (pairp(xs) && (xs.first.first == 51L || xs.first.first == 191L || xs.first.first == 267L)) -> {
             return xaBeX64LfLaneHdr(xs.second, j, step, cnt, idxR)
         }
         step == 32L -> {
@@ -5615,7 +5617,7 @@ private fun xaBeX64StPreOkP(acc: Any?, cnt: Any?, idxR: Any?, copyR: Any?, limR:
             when {
                 ((run {
                         when (op0) {
-                            5L, 6L, 10L, 22L, 28L, 263L, 51L, 191L -> {
+                            5L, 6L, 10L, 22L, 28L, 263L, 51L, 191L, 267L -> {
                                 true
                             }
                             else -> {
@@ -5722,7 +5724,7 @@ private fun xaBeX64StSlotDeadP(xs: Any?, off: Any?, fuel: Long): Any? {
         val ins = xs.first
         val op = ins.first
         when {
-            (op == 0L || op == 51L || op == 191L) -> {
+            (op == 0L || op == 51L || op == 191L || op == 267L) -> {
                 return xaBeX64StSlotDeadP(xs.second, off, fuel - 1L)
             }
             ((op == 3L || op == 142L) && nth(1L, ins) == 5L && nth(2L, ins) == off) -> {
@@ -5784,7 +5786,7 @@ private fun xaBeX64StSymStep(ins: Any?, s: Any?, cnt: Any?): Any? {
     val nodes = st.first
     val nn = st.second.first
     when {
-        (op == 51L || op == 191L) -> {
+        (op == 51L || op == 191L || op == 267L) -> {
             return s
         }
         op == 1L -> {

@@ -1933,7 +1933,7 @@ fun xaDwsDbgLabelP(ins: Any?): Any? {
 fun xaDwsIrMarkedP(insts: Any?): Any? {
     if (pairp(insts) &&
         pairp(insts.first) &&
-        (insts.first == listOf(51L) || insts.first == listOf(191L))) {
+        (insts.first == listOf(51L) || insts.first == listOf(191L) || insts.first == listOf(267L))) {
         return xaDwsIrMarkedP(insts.second)
     } else {
         return (pairp(insts) && pairp(insts.second) && xaDwsDbgLabelP(cadr(insts)) != null)
@@ -2011,11 +2011,11 @@ fun xaDwsMerge(xs: Any?, m: Any?, acc: Any?): Any? {
     }
 }
 
-// Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`.
+// Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`.
 fun xaDwsSplitAlignPrefix(insts: Any?, acc: Any?): Any? {
     if (pairp(insts) &&
         pairp(insts.first) &&
-        (insts.first == listOf(51L) || insts.first == listOf(191L))) {
+        (insts.first == listOf(51L) || insts.first == listOf(191L) || insts.first == listOf(267L))) {
         return xaDwsSplitAlignPrefix(insts.second, Pair(insts.first, acc))
     } else {
         return Pair(acc, insts)

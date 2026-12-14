@@ -481,7 +481,7 @@ func xaAcrCParCompileUserChunk(task any) any {
 	sdefs := nth(2, res)
 	chunkMf := nth(3, res)
 	cpos0 := alHead(csst)
-	cpad := xaAlign32Pad(cpos0)
+	cpad := func() any { if alTruthy(o2P) { return xaAlign64Pad(cpos0) }; return xaAlign32Pad(cpos0) }()
 	cpos := alWrap((cpos0 + cpad))
 	cacc := xaAcrCNormCaccStrs(xaPushNops(cpad, nth(2, csst)), nil)
 	packed := xaParPackCacc(cacc, 0, nil, nil)
@@ -530,7 +530,7 @@ func xaAcrCCompileUserFns(funcs any, modData any, fnLblMap any, dataMap any, cmo
 		resVec := pmapVec(xaAcrCParCompileUserChunk, tasks)
 		mf1 := xaAcrCFoldChunkMf(resVec, 0, alLen(resVec), mf)
 		pos0 := alHead(sst)
-		pad0 := xaAlign32Pad(pos0)
+		pad0 := func() any { if alTruthy(o2P) { return xaAlign64Pad(pos0) }; return xaAlign32Pad(pos0) }()
 		pos0a := alWrap((pos0 + pad0))
 		acc0a := xaPushNops(pad0, nth(2, sst))
 		merged := xaParMergeChunksOpts(
@@ -580,7 +580,7 @@ func xaAcrCCompileOptFns(optFns any, optData any, mergedLbls any, optDm any, cmo
 		tasks := xaAirSplitChunksRr(optFns, nworkers, id0, 10000000, cmodw, mergedLbls, optDm, nil, nil)
 		resVec := pmapVec(xaAirParCompileChunk, tasks)
 		pos0 := alHead(sst2)
-		pad0 := xaAlign32Pad(pos0)
+		pad0 := func() any { if alTruthy(xaCmodO2P(cmod0d)) { return xaAlign64Pad(pos0) }; return xaAlign32Pad(pos0) }()
 		pos0a := alWrap((pos0 + pad0))
 		acc0a := xaPushNops(pad0, nth(2, sst2))
 		return xaParMergeChunksOpts(

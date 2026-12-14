@@ -986,7 +986,7 @@ pub fn xa_air_m4b_par_fused_hfunc_chunk(task: Val) -> Val {
     let bclos = (if al_truthy(&(jit0)) { None } else { reverse(tail(b3)) });
     let jit_f = (if al_truthy(&(jit0)) { jit0 } else { xa_air_m4b_any_full_runtime_ref_p(bclos) });
     let cpos0 = head(csst);
-    let cpad = (if al_truthy(&(xa_cmod_o2_p(mf))) { xa_align32_pad(cpos0) } else { 0 });
+    let cpad = (if al_truthy(&(xa_cmod_o2_p(mf))) { xa_align64_pad(cpos0) } else { 0 });
     let cpos = al_wrap((cpos0 + cpad));
     let cacc = xa_push_nops(cpad, nth(2, csst));
     let packed = xa_par_pack_cacc(cacc, 0, None, None);
@@ -1379,7 +1379,7 @@ pub fn xa_air_m4b_finish_unified_jit(cmodp: Val, top_fn: Val, user_tasks: Val, t
     let def_lbls = xa_air_m4b_collect_data_lbls(rt_data0, xa_lbl_put("xa_bss_base", true, nth(1, sst2)));
     let jit_syms = xa_air_rt_filter_defined_syms(rt_jit_cands, def_lbls, None);
     let upos0 = head(sst2);
-    let upad0 = xa_align32_pad(upos0);
+    let upad0 = (if al_truthy(&(xa_cmod_o2_p(cmod0d))) { xa_align64_pad(upos0) } else { xa_align32_pad(upos0) });
     let fpr = xa_par_merge_chunks_range(
         res_vec,
         0,
@@ -1618,7 +1618,7 @@ pub fn xa_air_m4b_finish_hmod_par(cmod0: Val, top_fn: Val, prof: Val, hfuncs: Va
             let bclo_refs = nth(2, s2);
             let jit_syms = nth(3, s2);
             let pos0 = head(sst2);
-            let pad0 = (if al_truthy(&(xa_cmod_o2_p(cmod0d))) { xa_align32_pad(pos0) } else { 0 });
+            let pad0 = (if al_truthy(&(xa_cmod_o2_p(cmod0d))) { xa_align64_pad(pos0) } else { 0 });
             let pos0a = al_wrap((pos0 + pad0));
             let acc0a = xa_push_nops(pad0, nth(2, sst2));
             let fpr = xa_par_merge_chunks_opts(
@@ -2403,7 +2403,7 @@ pub fn xa_compile_air_m4b_cmod_elf_plan(cmod0: Val, prof: Val, chk: Val) -> Val 
                 let bclo_refs = nth(2, s2);
                 let jit_syms = nth(3, s2);
                 let pos0 = head(sst2);
-                let pad0 = (if al_truthy(&(xa_cmod_o2_p(cmod0d))) { xa_align32_pad(pos0) } else { 0 });
+                let pad0 = (if al_truthy(&(xa_cmod_o2_p(cmod0d))) { xa_align64_pad(pos0) } else { 0 });
                 let pos0a = al_wrap((pos0 + pad0));
                 let acc0a = xa_push_nops(pad0, nth(2, sst2));
                 let fpr = xa_par_merge_chunks_opts(

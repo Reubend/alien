@@ -1102,7 +1102,7 @@
 ;; True when function IR `insts` carries `-g` statement labels (the marker label right after its entry label, which
 ;; may follow an entry align16/align32).
 (def xa-dws-ir-marked-p (insts)
-  (if (and (pairp insts) (pairp (car insts)) (or (equal (car insts) '(51)) (equal (car insts) '(191))))
+  (if (and (pairp insts) (pairp (car insts)) (or (equal (car insts) '(51)) (equal (car insts) '(191)) (equal (car insts) '(267))))
     (xa-dws-ir-marked-p (cdr insts))
     (and (pairp insts) (pairp (cdr insts)) (xa-dws-dbg-label-p (cadr insts)))))
 
@@ -1143,9 +1143,9 @@
             (xa-dws-merge (cdr xs) m (cons ins acc))
             (xa-dws-merge (cdr xs) (put m ins (cdr hit)) (cons ins (xa-rev-prepend (car hit) acc)))))))))
 
-;; Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`.
+;; Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`.
 (def xa-dws-split-align-prefix (insts acc)
-  (if (and (pairp insts) (pairp (car insts)) (or (equal (car insts) '(51)) (equal (car insts) '(191))))
+  (if (and (pairp insts) (pairp (car insts)) (or (equal (car insts) '(51)) (equal (car insts) '(191)) (equal (car insts) '(267))))
     (xa-dws-split-align-prefix (cdr insts) (cons (car insts) acc))
     (cons acc insts)))
 

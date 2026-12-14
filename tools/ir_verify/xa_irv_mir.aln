@@ -394,8 +394,8 @@
     (cat fn-name "@" (str idx) ": MIR instruction is not a list")
     (let ((op (car ins))
           (alen (xav-list-len ins)))
-      (if (or (not (numberp op)) (< op 0) (> op 266) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
-        (cat fn-name "@" (str idx) ": MIR opcode out of range 0..266: " (str op))
+      (if (or (not (numberp op)) (< op 0) (> op 267) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+        (cat fn-name "@" (str idx) ": MIR opcode out of range 0..267: " (str op))
         (case op
           ((0 5 6 7 8 9 15 16 17 47 180)
            (xav-amir-check-inst-labels ins fn-name idx local-lbls fn-entries code-lbls strict-p op alen))
@@ -526,9 +526,9 @@
              ((fx= (xav-i2 ins) 4)
               (cat fn-name "@" (str idx) ": forbidden rsp (reg 4) as SIB index in op 190"))
              (t nil)))
-          (191
-           (if (or (fx= alen 1) (and (fx= alen 2) (fixnump (xav-i1 ins)) (fx>= (xav-i1 ins) 0) (fx<= (xav-i1 ins) 31)))
-             nil (cat fn-name "@" (str idx) ": invalid align32 operand in op 191")))
+          ((191 267)
+           (if (or (fx= alen 1) (and (fx= alen 2) (fixnump (xav-i1 ins)) (fx>= (xav-i1 ins) 0) (fx<= (xav-i1 ins) (if (fx= op 267) 63 31))))
+             nil (cat fn-name "@" (str idx) ": invalid align operand in op " (str op))))
           (189
            (if (and (fx= alen 3) (xav-reg-ok-p (xav-i1 ins)) (xav-reg-ok-p (xav-i2 ins)))
              nil (cat fn-name "@" (str idx) ": invalid tzcnt-rr operands")))
@@ -871,7 +871,7 @@
 (def xav-amir-rw-masks (ins)
   (let ((op (car ins)))
     (case op
-      ((0 5 6 7 8 9 20 21 75 150 186 191) (values 0 0 0 0))
+      ((0 5 6 7 8 9 20 21 75 150 186 191 267) (values 0 0 0 0))
       ((1 2 14) (values (xav-bitm (xav-i2 ins)) (xav-bitm (xav-i1 ins)) 0 0))
       (3 (values (fxor (xav-bitm (xav-i1 ins)) (xav-bitm (xav-i3 ins))) 0 0 0))
       ((4 15 16 19 70) (values 0 (xav-bitm (xav-i1 ins)) 0 0))
@@ -890,7 +890,7 @@
 (def xav-amir-mem-info (ins)
   (let ((op (car ins)))
     (case op
-      ((0 1 4 5 6 7 8 9 10 11 12 13 14 15 16 18 19 20 21 22 23 24 25 26 27 28 263 266 31 32 33 34 35 36 37 70 71 75 76 77 140 141 145 148 150 163 186 191)
+      ((0 1 4 5 6 7 8 9 10 11 12 13 14 15 16 18 19 20 21 22 23 24 25 26 27 28 263 266 267 31 32 33 34 35 36 37 70 71 75 76 77 140 141 145 148 150 163 186 191)
        (values 0 0 0 0))
       (2 (values 1 (xav-i2 ins) (xav-i3 ins) 8))
       ((3 142) (values 3 (xav-i1 ins) (xav-i2 ins) 8))
@@ -1322,7 +1322,7 @@
                               (or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 60)))
                        (fx+ idx 1)
                        blk-start)))
-       (if (or (not (numberp op)) (< op 0) (> op 266) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+       (if (or (not (numberp op)) (< op 0) (> op 267) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
          (values nil 0)
          (bind (rmask wmask _xrm _xwm) (xav-amir-rw-masks ins)
            (bind (d1 tk1)

@@ -2208,7 +2208,7 @@ xa_dws_dbg_label_p(Ins) ->
 xa_dws_ir_marked_p(Insts) ->
     case ((is_list(Insts) andalso Insts =/= []) andalso
         al_pairp(al_car(Insts)) andalso
-        ((al_car(Insts) =:= [51]) orelse (al_car(Insts) =:= [191]))) of
+        ((al_car(Insts) =:= [51]) orelse (al_car(Insts) =:= [191]) orelse (al_car(Insts) =:= [267]))) of
         true -> xa_dws_ir_marked_p(al_cdr(Insts));
         false ->
             case (is_list(Insts) andalso Insts =/= []) of
@@ -2297,11 +2297,11 @@ xa_dws_merge(Xs, M, Acc) ->
             end
     end.
 
-%% Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`.
+%% Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`.
 xa_dws_split_align_prefix(Insts, Acc) ->
     case ((is_list(Insts) andalso Insts =/= []) andalso
         al_pairp(al_car(Insts)) andalso
-        ((al_car(Insts) =:= [51]) orelse (al_car(Insts) =:= [191]))) of
+        ((al_car(Insts) =:= [51]) orelse (al_car(Insts) =:= [191]) orelse (al_car(Insts) =:= [267]))) of
         true -> xa_dws_split_align_prefix(al_cdr(Insts), al_cons(al_car(Insts), Acc));
         false -> al_cons(Acc, Insts)
     end.

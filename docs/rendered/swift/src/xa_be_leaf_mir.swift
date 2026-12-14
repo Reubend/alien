@@ -240,7 +240,7 @@ func xaBeLeafMirTermP(_ ins: Any?, _ isa: Any?) -> Any? {
 
 /// True when ins is alignment padding (x86-64 `align16` forms).
 func xaBeLeafMirPadP(_ ins: Any?) -> Any? {
-    return (pairp(ins) && (xaBeX64LeafInP(ins.0, [51, 191])) != nil)
+    return (pairp(ins) && (xaBeX64LeafInP(ins.0, [51, 191, 267])) != nil)
 }
 
 /// Index of the instruction before i that can fall through into i (skipping padding), or -1 when none does.
@@ -325,7 +325,8 @@ func xaBeX64LeafPreInsExP(_ ins: Any?, _ frameLo: Any?, _ frameHi: Any?) -> Any?
                     191,
                     207,
                     263,
-                    266
+                    266,
+                    267
                 ]
             )) != nil ||
             (ins.0 == 2 && nth(2, ins) == 5 && (xaBeLeafPrivSlotP(nth(3, ins), frameLo, frameHi)) != nil) ||
@@ -626,6 +627,7 @@ func xaBeLeafX64TouchesFpSpP(_ ins: Any?) -> Any? {
             184,
             185,
             191,
+            267,
             195
         ]
     )) != nil {
@@ -1858,6 +1860,7 @@ func xaBeX64LeafWritesP(_ ins: Any?, _ r: Any?) -> Any? {
             21,
             51,
             191,
+            267,
             10,
             13,
             22,

@@ -2589,7 +2589,7 @@ func xaAcrCfgSplit(xs any, bid any, icnt any, jst any, lblsRev any, lblMap any, 
 					tpfx,
 				)
 			}
-		} else if ((op == 50) || (op == 51) || (op == 191)) {
+		} else if ((op == 50) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaAcrCfgSplit(rest, bid, icnt, jst, lblsRev, lblMap, rawAcc, coldMap, decB, tpfx)
 		} else if (op == 9) {
 			tgt := nth(1, ins)

@@ -188,6 +188,7 @@ func xaBeX64StubBody(xs any, k any, acc any) any {
 			(op == 21) ||
 			(op == 51) ||
 			(op == 191) ||
+			(op == 267) ||
 			(op == 59) ||
 			(op == 60) ||
 			(op == 75) ||
@@ -377,7 +378,7 @@ func xaBeX64DdbIndex(xs any, afterTerm any, allM any, addrM any, dead any, tramp
 				func() any { if (alTruthy(afterTerm) && ((dead == nil) || (!(alEq(alHead(dead), alSym("unlabeled-dead")))))) { return alCons(alSym("unlabeled-dead"), dead) }; return dead }(),
 				tramps,
 			)
-		case 51, 191:
+		case 51, 191, 267:
 			return xaBeX64DdbIndex(rest, afterTerm, allM, addrM, dead, tramps)
 		default:
 			return xaBeX64DdbIndex(
@@ -474,7 +475,7 @@ func xaBeX64DdbIndexBs(xs any, afterTerm any, allM any, sb []int64, lo int64, hi
 				func() any { if (alTruthy(afterTerm) && ((dead == nil) || (!(alEq(alHead(dead), alSym("unlabeled-dead")))))) { return alCons(alSym("unlabeled-dead"), dead) }; return dead }(),
 				tramps,
 			)
-		case 51, 191:
+		case 51, 191, 267:
 			return xaBeX64DdbIndexBs(rest, afterTerm, allM, sb, lo, hi, addrM, dead, tramps)
 		default:
 			return xaBeX64DdbIndexBs(
@@ -617,7 +618,9 @@ func xaBeX64DdbEmit(blks any, i any, nb any, reach any, acc any) any {
 		alTruthy(func() any {
 			b := alVecRef(blks, i)
 			return ((alAt(b, 1) == nil) &&
-				(alEqual(alAt(b, 2), []any{[]any{51}}) || alEqual(alAt(b, 2), []any{[]any{191}})))
+				(alEqual(alAt(b, 2), []any{[]any{51}}) ||
+					alEqual(alAt(b, 2), []any{[]any{191}}) ||
+					alEqual(alAt(b, 2), []any{[]any{267}})))
 		}())) {
 		return xaBeX64DdbEmit(
 			blks,
@@ -1053,7 +1056,7 @@ func xaBeX64DssIntraRev(rxs any, gcFloor any, safeSlotMin any, pinM any, deadM a
 		case 39, 136, 144, 96, 115:
 			d1 := func() any { if ((nth(1, ins) == 5) && alHas(deadM, nth(2, ins))) { return alDel(deadM, nth(2, ins)) }; return deadM }()
 			return xaBeX64DssIntraRev(rest, gcFloor, safeSlotMin, pinM, d1, alCons(ins, acc), chg)
-		case 0, 5, 6, 7, 8, 9, 15, 20, 21, 51, 53, 54, 55, 59, 60, 63, 64, 65, 66, 67, 68, 71, 72, 73, 74, 75, 186, 191, 238, 243, 244:
+		case 0, 5, 6, 7, 8, 9, 15, 20, 21, 51, 53, 54, 55, 59, 60, 63, 64, 65, 66, 67, 68, 71, 72, 73, 74, 75, 186, 191, 267, 238, 243, 244:
 			return xaBeX64DssIntraRev(
 				rest,
 				gcFloor,
@@ -1633,7 +1636,7 @@ func xaBeX64NtsMidOkP(ins any, off any, r any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 10, 13, 22, 28, 263, 50, 51, 79, 94, 95, 114, 152, 168, 191:
+	case 10, 13, 22, 28, 263, 50, 51, 79, 94, 95, 114, 152, 168, 191, 267:
 		return true
 	case 96, 115:
 		return (!(nth(1, ins) == 5))
@@ -1808,7 +1811,7 @@ func xaBeX64LlPrescan(xs any, n any, a16 any, jm any) any {
 		op := alHead(ins)
 		if (op == 7) {
 			return xaBeX64LlPrescan(alTail(xs), n, a16, alPut(jm, nth(1, ins), true))
-		} else if ((op == 51) || (op == 191)) {
+		} else if ((op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64LlPrescan(alTail(xs), n, true, jm)
 		} else if ((op == 14) &&
 			(!(nth(1, ins) == nth(2, ins))) &&
@@ -1851,7 +1854,7 @@ func xaBeX64LeaCse(xs any, ref any, lm any, acc any) any {
 		} else if alTruthy(func() any {
 			__xar_case_k := op
 			switch __xar_case_k {
-			case 5, 6, 10, 13, 22, 28, 263, 51, 191, 91:
+			case 5, 6, 10, 13, 22, 28, 263, 51, 191, 267, 91:
 				return true
 			default:
 				return nil
@@ -1944,7 +1947,7 @@ func xaBeX64InvertibleCcP(cc any) any {
 func xaBeX64RotPlainOpP(op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 5, 6, 7, 8, 9, 21, 46, 47, 48, 49, 50, 51, 191, 53, 59, 60, 75, 186:
+	case 0, 5, 6, 7, 8, 9, 21, 46, 47, 48, 49, 50, 51, 191, 267, 53, 59, 60, 75, 186:
 		return nil
 	default:
 		return true
@@ -2117,31 +2120,52 @@ func xaBeX64DupBackEdges(xs any, hdrs any, seen any, coldFirst any, inCold any, 
 		} else if ((op == 0) && alHas(hdrs, nth(1, ins))) {
 			lbl := nth(1, ins)
 			b1 := nth(3, alGet(hdrs, lbl))
-			a32 := (pairp(acc) && (alHead(alHead(acc)) == 191))
+			pa := func() any { if pairp(acc) { return alHead(alHead(acc)) }; return -1 }()
+			ak := func() any {
+				if (pa == 267) {
+					return alSym("b1-64")
+				} else if (pa == 191) {
+					return alSym("b1-32")
+				} else {
+					return alSym("b1")
+				}
+			}()
 			s0 := alPut(seen, lbl, true)
-			s1 := func() any { if (alHas(s0, alSym("no-align")) || alEq(alGet(s0, b1), true)) { return s0 }; return alPut(s0, b1, alCons(func() any { if alTruthy(a32) { return alSym("b1-32") }; return alSym("b1") }(), lbl)) }()
+			s1 := func() any { if (alHas(s0, alSym("no-align")) || alEq(alGet(s0, b1), true)) { return s0 }; return alPut(s0, b1, alCons(ak, lbl)) }()
 			return xaBeX64DupBackEdges(
 				alTail(xs),
 				hdrs,
 				s1,
 				coldFirst,
 				cold1,
-				alCons(ins, func() any { if alTruthy(a32) { return alTail(acc) }; return acc }()),
+				alCons(ins, func() any { if ((pa == 191) || (pa == 267)) { return alTail(acc) }; return acc }()),
 				ref,
 			)
 		} else if ((op == 0) &&
 			pairp(alGet(seen, nth(1, ins))) &&
-			(alEq(alHead(alGet(seen, nth(1, ins))), alSym("b1")) ||
-				alEq(alHead(alGet(seen, nth(1, ins))), alSym("b1-32"))) &&
-			(!(pairp(acc) && ((alHead(alHead(acc)) == 51) || (alHead(alHead(acc)) == 191)))) &&
+			alTruthy(func() any {
+				k := alHead(alGet(seen, nth(1, ins)))
+				return (alEq(k, alSym("b1")) || alEq(k, alSym("b1-32")) || alEq(k, alSym("b1-64")))
+			}()) &&
+			(!(pairp(acc) &&
+				((alHead(alHead(acc)) == 51) || (alHead(alHead(acc)) == 191) || (alHead(alHead(acc)) == 267)))) &&
 			alTruthy(xaBeX64TightB1P(alTail(xs), alTail(alGet(seen, nth(1, ins))), 64))) {
+			k := alHead(alGet(seen, nth(1, ins)))
 			return xaBeX64DupBackEdges(
 				alTail(xs),
 				hdrs,
 				seen,
 				coldFirst,
 				cold1,
-				alCons(ins, alCons(func() any { if alEq(alHead(alGet(seen, nth(1, ins))), alSym("b1-32")) { return []any{191} }; return []any{51} }(), acc)),
+				alCons(ins, alCons(func() any {
+					if alEq(k, alSym("b1-64")) {
+						return []any{267}
+					} else if alEq(k, alSym("b1-32")) {
+						return []any{191}
+					} else {
+						return []any{51}
+					}
+				}(), acc)),
 				ref,
 			)
 		} else if ((op == 7) && (!alTruthy(cold1)) && alEq(alGet(seen, nth(1, ins)), true)) {
@@ -2353,7 +2377,7 @@ func xaBeX64FcsWriteCsMask(ins any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 3, 5, 6, 7, 8, 9, 10, 13, 17, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 50, 51, 52, 63, 64, 65, 66, 238, 71, 75, 79, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 136, 142, 144, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 178, 179, 180, 181, 184, 185, 186, 188, 190, 191, 192, 248, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262, 264, 265:
+	case 0, 3, 5, 6, 7, 8, 9, 10, 13, 17, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 50, 51, 52, 63, 64, 65, 66, 238, 71, 75, 79, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 136, 142, 144, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 178, 179, 180, 181, 184, 185, 186, 188, 190, 191, 267, 192, 248, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262, 264, 265:
 		return 0
 	case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 148, 163, 177, 183, 187, 189, 245, 246, 247, 261, 266:
 		r := nth(1, ins)
@@ -2709,7 +2733,7 @@ func xaBeX64FcsSubstIns(ins any, dupM any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 5, 6, 7, 8, 9, 20, 21, 50, 51, 52, 75, 150, 186, 191:
+	case 0, 5, 6, 7, 8, 9, 20, 21, 50, 51, 52, 75, 150, 186, 191, 267:
 		return alCons(true, ins)
 	case 1, 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 139, 189, 163:
 		return alCons(true, []any{op, xaBeX64FcsSubstReg(nth(1, ins), dupM), xaBeX64FcsSubstReg(nth(2, ins), dupM)})
@@ -2967,7 +2991,7 @@ func xaBeX64CrfRw11(ins any, cs any, saveOff any) any {
 	} else {
 		__xar_case_k := op
 		switch __xar_case_k {
-		case 0, 5, 6, 7, 8, 21, 50, 51, 52, 75, 186, 191:
+		case 0, 5, 6, 7, 8, 21, 50, 51, 52, 75, 186, 191, 267:
 			return 0
 		case 9:
 			tgt := nth(1, ins)
@@ -3277,6 +3301,7 @@ func xaBeX64PpFlagsDeadP(xs any, fuel int64) any {
 			(op == 51) ||
 			(op == 186) ||
 			(op == 191) ||
+			(op == 267) ||
 			(op == 135) ||
 			(op == 136) ||
 			(op == 137) ||
@@ -3508,7 +3533,7 @@ func xaBeX64PpFirstOwP(a any, xs any, fuel int64) any {
 	} else {
 		ins := alHead(xs)
 		op := alHead(ins)
-		if ((op == 0) || (op == 51) || (op == 191)) {
+		if ((op == 0) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64PpFirstOwP(a, alTail(xs), alWrap((fuel - 1)))
 		} else if ((op == 4) && (alHead(alTail(ins)) == a)) {
 			return true
@@ -3559,7 +3584,7 @@ func xaBeX64PpOwWork(a any, work any, ltM any, singleRetP any) any {
 		} else {
 			ins := alHead(xs)
 			op := alHead(ins)
-			if ((op == 0) || (op == 51) || (op == 191) || (op == 186)) {
+			if ((op == 0) || (op == 51) || (op == 191) || (op == 267) || (op == 186)) {
 				return xaBeX64PpOwWork(a, alCons(alCons(alTail(xs), alWrap((fuel - 1))), restW), ltM, singleRetP)
 			} else if (op == 21) {
 				if ((a == 10) ||
@@ -5744,7 +5769,7 @@ func xaBeX64LrFnOk(xs any, gcLo any, safeMin any, slotOk any) any {
 		} else if alTruthy(func() any {
 			__xar_case_k := op
 			switch __xar_case_k {
-			case 0, 5, 6, 7, 8, 9, 20, 21, 46, 47, 48, 49, 50, 51, 52, 53, 68, 75, 82, 83, 85, 86, 87, 88, 89, 90, 91, 94, 99, 100, 101, 102, 103, 104, 105, 108, 109, 110, 112, 113, 116, 117, 118, 119, 123, 124, 125, 129, 130, 131, 133, 150, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 186, 191, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 237, 239, 240, 241, 242, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 262, 264, 265:
+			case 0, 5, 6, 7, 8, 9, 20, 21, 46, 47, 48, 49, 50, 51, 52, 53, 68, 75, 82, 83, 85, 86, 87, 88, 89, 90, 91, 94, 99, 100, 101, 102, 103, 104, 105, 108, 109, 110, 112, 113, 116, 117, 118, 119, 123, 124, 125, 129, 130, 131, 133, 150, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 186, 191, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 237, 239, 240, 241, 242, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 262, 264, 265, 267:
 				return nil
 			case 54, 55, 243, 244:
 				return true

@@ -1043,12 +1043,12 @@ private fun xaObjElfBuildShstr(textSecName: Any?, leafP: Any?): Any? {
     return listOf(shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu, oLeaf)
 }
 
-// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
+// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`.
 private fun xaObjElfTailMeta(bundle: Any?): Any? {
     val tail = xaObjBssDrop(bundle, 15L)
     val m = if (pairp(tail) && pairp(tail.first)) tail.first else null
     val sec = if (pairp(m) && stringp(nth(0L, m)) && (nth(0L, m)).size > 0L) nth(0L, m) else ".text"
-    val al = if (pairp(m) && pairp(m.second) && numberp(nth(1L, m)) && nth(1L, m) > 0L) nth(1L, m) else 32L
+    val al = if (pairp(m) && pairp(m.second) && numberp(nth(1L, m)) && nth(1L, m) > 0L) nth(1L, m) else 64L
     val szm = if (pairp(m) && pairp(m.second) && pairp(m.second.second)) nth(2L, m) else null
     return listOf(sec, al, szm)
 }
@@ -1898,10 +1898,10 @@ private fun xaFfiCstrFlagsDeadP(xs: Any?, live: Any?, tails: Any?, seen: Any?): 
             xs.first.first,
             listOf(
                 1L, 4L, 10L, 11L, 12L, 13L, 14L, 16L, 22L, 23L, 24L, 25L, 26L, 27L, 28L,
-                31L, 32L, 33L, 34L, 35L, 36L, 37L, 51L, 191L, 56L, 57L, 58L, 61L, 62L, 67L,
-                69L, 77L, 78L, 79L, 80L, 83L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 152L,
-                168L, 184L, 185L, 189L, 195L, 137L, 183L, 138L, 207L, 139L, 141L, 145L,
-                148L, 163L
+                31L, 32L, 33L, 34L, 35L, 36L, 37L, 51L, 191L, 267L, 56L, 57L, 58L, 61L, 62L,
+                67L, 69L, 77L, 78L, 79L, 80L, 83L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L,
+                152L, 168L, 184L, 185L, 189L, 195L, 137L, 183L, 138L, 207L, 139L, 141L,
+                145L, 148L, 163L
             )
         )) != null -> {
             return xaFfiCstrFlagsDeadP(
@@ -1925,7 +1925,7 @@ private fun xaFfiCstrReadsRegP(ins: Any?, r: Any?): Any? {
             op,
             listOf(
                 0L, 4L, 5L, 6L, 7L, 8L, 15L, 16L, 19L, 20L, 21L, 51L, 80L, 83L, 86L, 87L,
-                88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 191L, 195L
+                88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 191L, 267L, 195L
             )
         )) != null -> {
             return null
@@ -1960,7 +1960,7 @@ private fun xaFfiCstrWritesRegP(ins: Any?, r: Any?): Any? {
             listOf(
                 0L, 3L, 5L, 6L, 7L, 8L, 10L, 13L, 18L, 20L, 21L, 22L, 28L, 51L, 79L, 83L,
                 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 142L, 152L, 168L, 184L, 185L, 191L,
-                195L
+                267L, 195L
             )
         )) != null -> {
             return null
@@ -2304,7 +2304,7 @@ private fun xaFfiCstrAluOkP(ins: Any?, allowed: Any?): Any? {
         !numberp(op) -> {
             return null
         }
-        (op == 51L || op == 191L) -> {
+        (op == 51L || op == 191L || op == 267L) -> {
             return true
         }
         (xaBeX64LeafInP(
@@ -2545,7 +2545,7 @@ private fun xaFfiCstrEmitInsts(xs: Any?, fall: Any?, cfg: Any?, cnt: Any?, ub: A
                     cnt,
                     ub,
                     true,
-                    if (ins == listOf(51L) || ins == listOf(191L)) Pair(ins, acc) else acc
+                    if (ins == listOf(51L) || ins == listOf(191L) || ins == listOf(267L)) Pair(ins, acc) else acc
                 )
             }
             xaFfiCstrMirBailBlkP(xs) != null -> {

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 246 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 247 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_mem_tail_len/2, xa_idx_disp/1, xa_idx_disp_tail_len/2, xa_align8_pad/1, xa_align16_pad/1, xa_align32_pad/1, xa_align32_op_pad/2, xa_inst_size/2, xa_pushi_size/1, xa_movri_size/2, xa_testri_size/2, xa_testri8_size/1, xa_imm8_or32_size/1, xa_aluri_size/2, xa_shiftri_size/1, xa_alu_rr_opcode/1, xa_alu_ri_ext/1, xa_unary_ext/1, xa_shift_ext/1, xa_alist_get_val/2, xa_lbl_get_val/2, xa_lookup_label/2, xa_push_zeros_raw/2, xa_push_ascii_raw/2, xa_enc_rr_word/3, xa_enc_movrr_raw/3, xa_enc_fence_raw/2, xa_enc_inst_raw/4, xa_enc_avx2_int_raw/3, xa_gas_avx2_int/2, xa_enc_gsbase_raw/3, xa_enc_jmps_raw_to/4, xa_enc_jccs_raw/5, xa_enc_rel5_dst/5, xa_enc_rel5_raw/5, xa_enc_jcc_dst/5, xa_enc_jcc_raw/5, xa_enc_movrr32_raw/3, xa_enc_xorrr32_raw/3, xa_chk_reg16/2, xa_enc_ror32_raw/3, xa_enc_ror64_raw/3, xa_enc_bswap32_raw/2, xa_enc_bswap64_raw/2, xa_enc_memop32_raw/5, xa_enc_memop32_nr/5, xa_chk_shift/1, xa_enc_shiftcl_raw/3, xa_enc_pushpop_raw/3, xa_enc_pushi_raw/2, xa_enc_regff_raw/3, xa_enc_cmovcc_raw/4, xa_enc_imulrri_raw/4, xa_enc_bsf_raw/3, xa_enc_tzcnt_raw/3, xa_enc_bsr_raw/3, xa_enc_pfx_rexw_xr_raw/5, xa_enc_pfx_xmem_raw/6, xa_enc_movdquxm_raw/4, xa_enc_xx_raw/5, xa_chk_u8/2, xa_enc_xxi_raw/6, xa_enc_pfx_0f38_xx_raw/5, xa_enc_pfx_0f3a_xxi_raw/6, xa_enc_0f38_xx_raw/4, xa_enc_0f3a_xxi_raw/5, xa_enc_0f_xx_raw/4, xa_enc_pmovmskb_raw/3, xa_enc_cvttsd2si_raw/3, xa_vex_b1/3, xa_vex_b2_pp/4, xa_vex_b2/2, xa_enc_vex_rrr_pp_raw/9, xa_enc_vex_yyy_pp_raw/8, xa_enc_vex_yyy_raw/7, xa_enc_vex_ymem_pp_raw/7, xa_enc_vex_ymem_raw/6, xa_enc_vex_yy_pp_raw/6, xa_enc_fpx_raw/3, xa_enc_vextractf128_raw/4, xa_enc_alurr_raw/3, xa_enc_ripop_dst/6, xa_enc_ripop_raw/6, xa_enc_movdqu_xrip_dst/5, xa_enc_movdqu_xrip_raw/5, xa_enc_movdqu_xrip_ext/2, xa_enc_movri_raw/3, xa_enc_movri_u32/4, xa_enc_memop_raw/6, xa_enc_mem0_raw/5, xa_enc_mem8_raw/6, xa_enc_mem32_raw/6, xa_enc_popcnt_raw/3, xa_enc_gsop_raw/4, xa_enc_mem_tail0_raw/4, xa_enc_mem_tail8_raw/5, xa_enc_mem_tail32_raw/5, xa_enc_mem_tail_raw/4, xa_enc_lock0f_raw/5, xa_enc_lockxchg_raw/4, xa_enc_movx_rm_raw/5, xa_enc_movzx_idx_disp_raw/6, xa_enc_idxop_disp_raw/8, xa_xidx_size/1, xa_enc_pfx_xidx_raw/8, xa_chk_sib_idx/2, xa_enc_sib_tail_raw/6, xa_enc_vsib_raw/2, xa_enc_setcc_raw/3, xa_enc_movzx_rb_raw/2, xa_enc_mov_mi64_raw/4, xa_enc_mov_mr16_raw/4, xa_enc_movsx_rr_raw/4, xa_enc_mov_gsi64_raw/3, xa_enc_imulrr_raw/3, xa_enc_shiftr_raw/4, xa_enc_unary_raw/3, xa_enc_div32_raw/2, xa_enc_testri_raw/3, xa_enc_testri8_raw/3, xa_enc_aluri_raw/4, xa_pass1_loop/4, xa_pass1_data/4, xa_push_data_u64_raw/2, xa_pass2_raw_loop/5, xa_page_align/1, xa_push_elf_ehdr_phnum_raw/3, xa_push_elf_ehdr_raw/2, xa_elf_code_off/0, xa_elf_air_jit_code_off/0, xa_elf_hdr_pad/2, xa_push_air_jit_note_raw/3, xa_push_elf_phdr_raw/6, xa_abs_val/1, xa_pass1_align_loop/5, xa_can_short_br_p/5, xa_relax_pass1_loop/8, xa_relax_p1_align16/9, xa_relax_p1_align8/9, xa_x64_compact_tc_prefix/3, xa_x64_compact_tc_stores/1, xa_relax_code_chunk/4, xa_emit_elf_core/3, xa_emit_elf_packed/3, xa_stream_new/2, xa_stream_push_rel5/4, xa_stream_enc_rel5/5, xa_stream_push_jcc/4, xa_stream_enc_jcc/5, xa_stream_push_ripop/5, xa_stream_enc_ripop/6, xa_stream_enc_movdqu_xrip/5, xa_pack_pos_acnt/2, xa_can_short_br_pos_p/5, xa_stream_pass1_align_fn/5, xa_build_tbla_map/2, xa_build_tbla_alist/2, xa_apply_evts_nobr/5, xa_stream_add_ir/3, xa_relax_fn_events/8, xa_stream_fn_enc_inst/5, xa_stream_fn_pass2_loop/6, xa_stream_fn_pass2_unaligned/7, xa_has_align32_p/1, xa_stream_fn_pass2/7, xa_stream_add_fn_ir_norm/5, xa_stream_add_fn_ir/3, xa_stream_resolve_rels_rev/5, xa_stream_resolve_rels/5, xa_stream_resolve_chunk/2, xa_stream_resolve_ref/4, xa_stream_resolve_chunk_task/1, xa_stream_collect_vec_tasks/4, xa_stream_tasks_to_vec/1, xa_stream_resolve_par_loop/5, xa_stream_resolve_all/3, xa_stream_resolve_loop/3, xa_rt_bss_buffer_p/1, xa_rt_bss_split/3, xa_rt_bss_bind_labels/3, xa_stream_finish_elf_opts/5, xa_stream_finish_elf_parts/5, xa_stream_finish_jit/3, xa_pk_hex_loop/3, xa_pvec_chunk_hex_loop/7, xa_chunk_to_hex/1, xa_chunks_to_hex_loop/2, xa_chunks_to_hex_safe_loop/3, xa_chunks_to_hex_safe/1, xa_obj_unpack_pk/3, xa_obj_unpack_str/4, xa_obj_unpack_chunks_loop/2, xa_obj_chunks_str/1, xa_obj_dot_lbl_p/1, xa_obj_x64_pass1/4, xa_obj_x64_next_nondot_off/2, xa_obj_x64_mk_sec_syms/5, xa_obj_x64_classify_lbl/5, xa_obj_x64_pass2_code/8, xa_obj_x64_pass2_data/8, xa_obj_x64_str_set/2, xa_obj_x64_index_bss/3, xa_obj_x64_sym_map/2, xa_obj_x64_resolve_globals/3, xa_obj_x64_opt_get/3, xa_obj_x64_apply_sym_names/3, xa_emit_x64_obj_bundle/6, xa_enc_r15op_raw/4, xa_enc_mov_r15i64_raw/3, xa_inst_size_opts/3, xa_enc_inst_raw_opts/6, xa_obj_x64_pass1_opts/5, xa_obj_x64_pass2_code_opts/10, xa_obj_x64_win64_nonvol_p/1, xa_obj_x64_unw_pre_ok_p/1, xa_obj_x64_unw_fp_close/4, xa_obj_x64_unw_drop_allocs/3, xa_obj_x64_unw_chk_cutoff/3, xa_obj_x64_unw_chk_tail_pushes/2, xa_obj_x64_unw_prolog_op_p/1, xa_obj_x64_unw_final/5, xa_obj_x64_unw_emit/6, xa_obj_x64_unw_zero_offs/2, xa_obj_x64_unw_push_op/2, xa_obj_x64_collect_unwind/10, xa_obj_x64_win64_probes/3, xa_obj_x64_win64_probe_expand/2, xa_emit_x64_obj_bundle_opts/6]).
+-export([xa_mem_tail_len/2, xa_idx_disp/1, xa_idx_disp_tail_len/2, xa_align8_pad/1, xa_align16_pad/1, xa_align32_pad/1, xa_align64_pad/1, xa_align_op_pad/3, xa_inst_size/2, xa_pushi_size/1, xa_movri_size/2, xa_testri_size/2, xa_testri8_size/1, xa_imm8_or32_size/1, xa_aluri_size/2, xa_shiftri_size/1, xa_alu_rr_opcode/1, xa_alu_ri_ext/1, xa_unary_ext/1, xa_shift_ext/1, xa_alist_get_val/2, xa_lbl_get_val/2, xa_lookup_label/2, xa_push_zeros_raw/2, xa_push_ascii_raw/2, xa_enc_rr_word/3, xa_enc_movrr_raw/3, xa_enc_fence_raw/2, xa_enc_inst_raw/4, xa_enc_avx2_int_raw/3, xa_gas_avx2_int/2, xa_enc_gsbase_raw/3, xa_enc_jmps_raw_to/4, xa_enc_jccs_raw/5, xa_enc_rel5_dst/5, xa_enc_rel5_raw/5, xa_enc_jcc_dst/5, xa_enc_jcc_raw/5, xa_enc_movrr32_raw/3, xa_enc_xorrr32_raw/3, xa_chk_reg16/2, xa_enc_ror32_raw/3, xa_enc_ror64_raw/3, xa_enc_bswap32_raw/2, xa_enc_bswap64_raw/2, xa_enc_memop32_raw/5, xa_enc_memop32_nr/5, xa_chk_shift/1, xa_enc_shiftcl_raw/3, xa_enc_pushpop_raw/3, xa_enc_pushi_raw/2, xa_enc_regff_raw/3, xa_enc_cmovcc_raw/4, xa_enc_imulrri_raw/4, xa_enc_bsf_raw/3, xa_enc_tzcnt_raw/3, xa_enc_bsr_raw/3, xa_enc_pfx_rexw_xr_raw/5, xa_enc_pfx_xmem_raw/6, xa_enc_movdquxm_raw/4, xa_enc_xx_raw/5, xa_chk_u8/2, xa_enc_xxi_raw/6, xa_enc_pfx_0f38_xx_raw/5, xa_enc_pfx_0f3a_xxi_raw/6, xa_enc_0f38_xx_raw/4, xa_enc_0f3a_xxi_raw/5, xa_enc_0f_xx_raw/4, xa_enc_pmovmskb_raw/3, xa_enc_cvttsd2si_raw/3, xa_vex_b1/3, xa_vex_b2_pp/4, xa_vex_b2/2, xa_enc_vex_rrr_pp_raw/9, xa_enc_vex_yyy_pp_raw/8, xa_enc_vex_yyy_raw/7, xa_enc_vex_ymem_pp_raw/7, xa_enc_vex_ymem_raw/6, xa_enc_vex_yy_pp_raw/6, xa_enc_fpx_raw/3, xa_enc_vextractf128_raw/4, xa_enc_alurr_raw/3, xa_enc_ripop_dst/6, xa_enc_ripop_raw/6, xa_enc_movdqu_xrip_dst/5, xa_enc_movdqu_xrip_raw/5, xa_enc_movdqu_xrip_ext/2, xa_enc_movri_raw/3, xa_enc_movri_u32/4, xa_enc_memop_raw/6, xa_enc_mem0_raw/5, xa_enc_mem8_raw/6, xa_enc_mem32_raw/6, xa_enc_popcnt_raw/3, xa_enc_gsop_raw/4, xa_enc_mem_tail0_raw/4, xa_enc_mem_tail8_raw/5, xa_enc_mem_tail32_raw/5, xa_enc_mem_tail_raw/4, xa_enc_lock0f_raw/5, xa_enc_lockxchg_raw/4, xa_enc_movx_rm_raw/5, xa_enc_movzx_idx_disp_raw/6, xa_enc_idxop_disp_raw/8, xa_xidx_size/1, xa_enc_pfx_xidx_raw/8, xa_chk_sib_idx/2, xa_enc_sib_tail_raw/6, xa_enc_vsib_raw/2, xa_enc_setcc_raw/3, xa_enc_movzx_rb_raw/2, xa_enc_mov_mi64_raw/4, xa_enc_mov_mr16_raw/4, xa_enc_movsx_rr_raw/4, xa_enc_mov_gsi64_raw/3, xa_enc_imulrr_raw/3, xa_enc_shiftr_raw/4, xa_enc_unary_raw/3, xa_enc_div32_raw/2, xa_enc_testri_raw/3, xa_enc_testri8_raw/3, xa_enc_aluri_raw/4, xa_pass1_loop/4, xa_pass1_data/4, xa_push_data_u64_raw/2, xa_pass2_raw_loop/5, xa_page_align/1, xa_push_elf_ehdr_phnum_raw/3, xa_push_elf_ehdr_raw/2, xa_elf_code_off/0, xa_elf_air_jit_code_off/0, xa_elf_hdr_pad/2, xa_push_air_jit_note_raw/3, xa_push_elf_phdr_raw/6, xa_abs_val/1, xa_pass1_align_loop/5, xa_can_short_br_p/5, xa_relax_pass1_loop/8, xa_relax_p1_align16/9, xa_relax_p1_align8/9, xa_x64_compact_tc_prefix/3, xa_x64_compact_tc_stores/1, xa_relax_code_chunk/4, xa_emit_elf_core/3, xa_emit_elf_packed/3, xa_stream_new/2, xa_stream_push_rel5/4, xa_stream_enc_rel5/5, xa_stream_push_jcc/4, xa_stream_enc_jcc/5, xa_stream_push_ripop/5, xa_stream_enc_ripop/6, xa_stream_enc_movdqu_xrip/5, xa_pack_pos_acnt/2, xa_can_short_br_pos_p/5, xa_stream_pass1_align_fn/5, xa_build_tbla_map/2, xa_build_tbla_alist/2, xa_apply_evts_nobr/5, xa_stream_add_ir/3, xa_relax_fn_events/8, xa_stream_fn_enc_inst/5, xa_stream_fn_pass2_loop/6, xa_stream_fn_pass2_unaligned/7, xa_align_req_mask/2, xa_stream_fn_pass2/7, xa_stream_add_fn_ir_norm/5, xa_stream_add_fn_ir/3, xa_stream_resolve_rels_rev/5, xa_stream_resolve_rels/5, xa_stream_resolve_chunk/2, xa_stream_resolve_ref/4, xa_stream_resolve_chunk_task/1, xa_stream_collect_vec_tasks/4, xa_stream_tasks_to_vec/1, xa_stream_resolve_par_loop/5, xa_stream_resolve_all/3, xa_stream_resolve_loop/3, xa_rt_bss_buffer_p/1, xa_rt_bss_split/3, xa_rt_bss_bind_labels/3, xa_stream_finish_elf_opts/5, xa_stream_finish_elf_parts/5, xa_stream_finish_jit/3, xa_pk_hex_loop/3, xa_pvec_chunk_hex_loop/7, xa_chunk_to_hex/1, xa_chunks_to_hex_loop/2, xa_chunks_to_hex_safe_loop/3, xa_chunks_to_hex_safe/1, xa_obj_unpack_pk/3, xa_obj_unpack_str/4, xa_obj_unpack_chunks_loop/2, xa_obj_chunks_str/1, xa_obj_dot_lbl_p/1, xa_obj_x64_pass1/4, xa_obj_x64_next_nondot_off/2, xa_obj_x64_mk_sec_syms/5, xa_obj_x64_classify_lbl/5, xa_obj_x64_pass2_code/8, xa_obj_x64_pass2_data/8, xa_obj_x64_str_set/2, xa_obj_x64_index_bss/3, xa_obj_x64_sym_map/2, xa_obj_x64_resolve_globals/3, xa_obj_x64_opt_get/3, xa_obj_x64_apply_sym_names/3, xa_emit_x64_obj_bundle/6, xa_enc_r15op_raw/4, xa_enc_mov_r15i64_raw/3, xa_inst_size_opts/3, xa_enc_inst_raw_opts/6, xa_obj_x64_pass1_opts/5, xa_obj_x64_pass2_code_opts/10, xa_obj_x64_win64_nonvol_p/1, xa_obj_x64_unw_pre_ok_p/1, xa_obj_x64_unw_fp_close/4, xa_obj_x64_unw_drop_allocs/3, xa_obj_x64_unw_chk_cutoff/3, xa_obj_x64_unw_chk_tail_pushes/2, xa_obj_x64_unw_prolog_op_p/1, xa_obj_x64_unw_final/5, xa_obj_x64_unw_emit/6, xa_obj_x64_unw_zero_offs/2, xa_obj_x64_unw_push_op/2, xa_obj_x64_collect_unwind/10, xa_obj_x64_win64_probes/3, xa_obj_x64_win64_probe_expand/2, xa_emit_x64_obj_bundle_opts/6]).
 
 %% Verifies a signed 32-bit relocation fits in `i32`, formatting the label name only on overflow to keep the hot path allocation-free.
 % local
@@ -63,13 +63,17 @@ xa_align16_pad(N) ->
 xa_align32_pad(N) ->
     (al_wrap((0 - N)) band 31).
 
-%% Padding of an `align32` (191): the explicit byte count a relaxer recorded as `(191 n)`, else the pad of pos. Pass 1
-%% sizes against the chunk or stream offset and relaxation fixes n, so every later pass emits exactly those bytes.
-% -spec xa_align32_op_pad(any(), integer()) -> integer().
-xa_align32_op_pad(Ins, Pos) ->
+%% Compute bytes (0..63) needed to align an offset up to a 64-byte L1I/op-cache line boundary.
+% -spec xa_align64_pad(integer()) -> integer().
+xa_align64_pad(N) ->
+    (al_wrap((0 - N)) band 63).
+
+%% Padding of an `align32` (191) or `align64` (267): explicit byte count `(op n)` from a relaxer, else pad of pos.
+% -spec xa_align_op_pad(any(), integer(), integer()) -> integer().
+xa_align_op_pad(Ins, Pos, Mask) ->
     case al_pairp(al_cdr(Ins)) of
         true -> al_nth(1, Ins);
-        false -> xa_align32_pad(Pos)
+        false -> (al_wrap((0 - Pos)) band Mask)
     end.
 
 %% Return exact encoded x86-64 machine-code byte length of any IR instruction (must match xa-enc-inst-raw).
@@ -130,7 +134,8 @@ end + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
         49 -> al_nth(1, Ins);
         50 -> xa_align8_pad(Pos);
         51 -> xa_align16_pad(Pos);
-        191 -> xa_align32_op_pad(Ins, Pos);
+        191 -> xa_align_op_pad(Ins, Pos, 31);
+        267 -> xa_align_op_pad(Ins, Pos, 63);
         AlCase_20 when AlCase_20 =:= 59; AlCase_20 =:= 60 -> al_wrap((2 + xa_reg_hi(al_nth(1, Ins))));
         AlCase_21 when AlCase_21 =:= 70; AlCase_21 =:= 71 -> 9;
         AlCase_22 when AlCase_22 =:= 72; AlCase_22 =:= 74 -> al_wrap((4 + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
@@ -869,7 +874,8 @@ end, Acc);
         al_cons(xa_pk4((72 bor xa_reg_hi(R_1)), 15, 199, (248 bor (R_1 band 7))), Acc);
         238 -> xa_enc_div32_raw(al_nth(1, Ins), Acc);
         189 -> xa_enc_tzcnt_raw(al_nth(1, Ins), al_nth(2, Ins), Acc);
-        191 -> xa_push_nops_raw(xa_align32_op_pad(Ins, Vaddr), Acc);
+        191 -> xa_push_nops_raw(xa_align_op_pad(Ins, Vaddr, 31), Acc);
+        267 -> xa_push_nops_raw(xa_align_op_pad(Ins, Vaddr, 63), Acc);
         190 -> xa_enc_idxop_disp_raw(
             1,
             xa_alu_rr_opcode(al_nth(5, Ins)),
@@ -2195,8 +2201,17 @@ xa_pass1_align_loop(Insts, Pos, Vbase, Acnt, Tbl) ->
                     Sz = xa_inst_size(Ins, Pos),
                     case ((Op =:= 51) orelse (Op =:= 50)) of
                         true -> xa_pass1_align_loop(al_cdr(Insts), al_wrap((Pos + Sz)), Vbase, al_wrap((Acnt + 1)), Tbl);
-                        false -> case ((Op =:= 191) andalso al_null(al_cdr(Ins))) of
-                            true -> xa_pass1_align_loop(al_cdr(Insts), al_wrap((Pos + Sz)), Vbase, al_wrap((Acnt + 3)), Tbl);
+                        false -> case (((Op =:= 191) orelse (Op =:= 267)) andalso al_null(al_cdr(Ins))) of
+                            true -> xa_pass1_align_loop(
+                                al_cdr(Insts),
+                                al_wrap((Pos + Sz)),
+                                Vbase,
+                                al_wrap((Acnt + case (Op =:= 267) of
+                                    true -> 5;
+                                    false -> 3
+                                end)),
+                                Tbl
+                            );
                             false -> xa_pass1_align_loop(al_cdr(Insts), al_wrap((Pos + Sz)), Vbase, Acnt, Tbl)
                         end
                     end
@@ -2204,7 +2219,7 @@ xa_pass1_align_loop(Insts, Pos, Vbase, Acnt, Tbl) ->
     end.
 
 %% Bound rel8 using the full signed range, accounting for the branch's own shrink on forward edges.
-%% Intervening instructions never grow; each alignment directive can add at most 15 bytes (an align32 counts as 3).
+%% Intervening instructions never grow; each alignment directive adds <= 15B (align32 counts as 3, align64 as 5).
 % local
 xa_rel8_span_p(Dst, Pos, Aligns, NearSize) ->
     Gap = al_wrap((Dst - Pos)),
@@ -2245,18 +2260,25 @@ xa_relax_pass1_loop(Insts, Oldp, Newp, Vbase, Acnt, Tbla, Tbl1, Acc) ->
                     true -> xa_relax_p1_align16(Ins, al_cdr(Insts), Oldp, Newp, Vbase, Acnt, Tbla, Tbl1, Acc);
                     false -> case (Op =:= 50) of
                         true -> xa_relax_p1_align8(Ins, al_cdr(Insts), Oldp, Newp, Vbase, Acnt, Tbla, Tbl1, Acc);
-                        false -> case ((Op =:= 191) andalso al_null(al_cdr(Ins))) of
-                            true -> Osz = xa_align32_pad(Oldp),
-                            Nsz = xa_align32_pad(Newp),
+                        false -> case (((Op =:= 191) orelse (Op =:= 267)) andalso al_null(al_cdr(Ins))) of
+                            true -> M = case (Op =:= 267) of
+                                true -> 63;
+                                false -> 31
+                            end,
+                            Osz = (al_wrap((0 - Oldp)) band M),
+                            Nsz = (al_wrap((0 - Newp)) band M),
                             xa_relax_pass1_loop(
                                 al_cdr(Insts),
                                 al_wrap((Oldp + Osz)),
                                 al_wrap((Newp + Nsz)),
                                 Vbase,
-                                al_wrap((Acnt + 3)),
+                                al_wrap((Acnt + case (Op =:= 267) of
+                                    true -> 5;
+                                    false -> 3
+                                end)),
                                 Tbla,
                                 Tbl1,
-                                al_cons([191, Nsz], Acc)
+                                al_cons([Op, Nsz], Acc)
                             );
                             false -> Va = al_wrap((Vbase + Oldp)),
                             case ((Op =:= 5) andalso al_truthy(xa_can_short_br_p(al_nth(2, Ins), Va, Acnt, Tbla, 6))) of
@@ -2639,14 +2661,21 @@ end)),
                     al_cons((al_wrap((al_wrap((Pos - Origin)) bsl 6)) bor Op), Evts),
                     al_wrap((Meta + 2))
                 );
-                _ -> case ((Op =:= 191) andalso al_null(al_cdr(Ins))) of
-                    true -> Next_3 = al_wrap((Pos + xa_align32_pad(Pos))),
+                _ -> case (((Op =:= 191) orelse (Op =:= 267)) andalso al_null(al_cdr(Ins))) of
+                    true -> M = case (Op =:= 267) of
+                        true -> 63;
+                        false -> 31
+                    end,
+                    Next_3 = al_wrap((Pos + (al_wrap((0 - Pos)) band M))),
                     xa_stream_pass1_align_cursor(
                         Rest,
                         Next_3,
                         Next_3,
-                        al_cons((al_wrap((al_wrap((Pos - Origin)) bsl 6)) bor 31), Evts),
-                        al_wrap((Meta + 6))
+                        al_cons((al_wrap((al_wrap((Pos - Origin)) bsl 6)) bor M), Evts),
+                        al_wrap((Meta + case (Op =:= 267) of
+                            true -> 10;
+                            false -> 6
+                        end))
                     );
                     false -> case is_number(Op) of
                         true -> xa_stream_pass1_align_cursor(Rest, al_wrap((Pos + xa_inst_size(Ins, Pos))), Origin, Evts, Meta);
@@ -2830,16 +2859,28 @@ xa_relax_fn_events(Evts, Newp, Vbase, Tbla, Usemap, Gtbl, Ltbl, Brflags) ->
                                 Ltbl,
                                 Brflags
                             );
-                            false -> xa_relax_fn_events(
-                                Rest,
-                                al_wrap((P0_1 + xa_align8_pad(P0_1))),
-                                Vbase,
-                                Tbla,
-                                Usemap,
-                                Gtbl,
-                                Ltbl,
-                                Brflags
-                            )
+                            false -> case (Op_1 =:= 63) of
+                                true -> xa_relax_fn_events(
+                                    Rest,
+                                    al_wrap((P0_1 + xa_align64_pad(P0_1))),
+                                    Vbase,
+                                    Tbla,
+                                    Usemap,
+                                    Gtbl,
+                                    Ltbl,
+                                    Brflags
+                                );
+                                false -> xa_relax_fn_events(
+                                    Rest,
+                                    al_wrap((P0_1 + xa_align8_pad(P0_1))),
+                                    Vbase,
+                                    Tbla,
+                                    Usemap,
+                                    Gtbl,
+                                    Ltbl,
+                                    Brflags
+                                )
+                            end
                         end
                     end
             end
@@ -3588,7 +3629,14 @@ xa_stream_fn_pass2_unaligned(Insts, Pos, Vbase, Gtbl, Ltbl, Brflags, Acc) ->
             Op = al_car(Ins),
             Va = al_wrap((Vbase + Pos)),
             case Op of
-                191 -> Pad = xa_align32_op_pad(Ins, Pos),
+                AlCase_1 when AlCase_1 =:= 191; AlCase_1 =:= 267 -> Pad = xa_align_op_pad(
+                    Ins,
+                    Pos,
+                    case (Op =:= 267) of
+                        true -> 63;
+                        false -> 31
+                    end
+                ),
                 xa_stream_fn_pass2_unaligned(
                     Rest,
                     al_wrap((Pos + Pad)),
@@ -3697,23 +3745,25 @@ xa_stream_fn_pass2_unaligned(Insts, Pos, Vbase, Gtbl, Ltbl, Brflags, Acc) ->
             end
     end.
 
-%% True when insts hold an `align32` (191).
-xa_has_align32_p(Insts) ->
+%% Return the required base-alignment mask (`15`, `31`, or `63`) for `insts` to use the vaddr-aligned pass-2 fast path.
+% -spec xa_align_req_mask(any(), integer()) -> integer().
+xa_align_req_mask(Insts, M) ->
     case (Insts =:= nil orelse Insts =:= []) of
-        true -> nil;
-        false -> case (al_car(al_car(Insts)) =:= 191) of
-            true -> true;
-            false -> xa_has_align32_p(al_cdr(Insts))
-        end
+        true -> M;
+        false ->
+            Op = al_car(al_car(Insts)),
+            case (Op =:= 267) of
+                true -> 63;
+                false -> case (Op =:= 191) of
+                    true -> xa_align_req_mask(al_cdr(Insts), 31);
+                    false -> xa_align_req_mask(al_cdr(Insts), M)
+                end
+            end
     end.
 
-%% Dispatch pass-2 encoding for one function to the 6-register aligned fast path or the unaligned fallback. Pass 1
-%% pads align32 against the stream offset; the fast path pads against vaddr, so it needs a 32-byte aligned base when
-%% the function holds an align32, and the fallback pads an align32 against the offset itself (align8/align16 keep
-%% their vaddr padding there, so only 16-byte aligned bases are exact for them).
+%% Dispatch pass-2 encoding to the aligned fast path (when `vbase` satisfies `xa-align-req-mask`) or unaligned fallback.
 xa_stream_fn_pass2(Insts, Pos, Vbase, Gtbl, Ltbl, Brflags, Acc) ->
-    case (((Vbase band 15) =:= 0) andalso
-        (((Vbase band 31) =:= 0) orelse (not al_truthy(xa_has_align32_p(Insts))))) of
+    case (((Vbase band 63) =:= 0) orelse ((Vbase band xa_align_req_mask(Insts, 15)) =:= 0)) of
         true -> xa_stream_fn_pass2_loop(Insts, al_wrap((Vbase + Pos)), Gtbl, Ltbl, Brflags, Acc);
         false -> xa_stream_fn_pass2_unaligned(Insts, Pos, Vbase, Gtbl, Ltbl, Brflags, Acc)
     end.

@@ -3801,6 +3801,7 @@ xav_amir_exec_blk(Idx, End, Imap, St, FnName, MetaNgc, IsJtbl, Jinfo, NextTailK,
                     ((Op =:= 0) orelse
                         (Op =:= 75) orelse
                         (Op =:= 191) orelse
+                        (Op =:= 267) orelse
                         (((Op =:= 10) orelse (Op =:= 13) orelse (Op =:= 22) orelse (Op =:= 28)) andalso
                             (not al_truthy(xav_amir_nhr_flag_read_p(Ins, Op, RtTbls, FnName)))) orelse
                         (((Op =:= 5) orelse (Op =:= 6)) andalso maps:is_key(xav_lbl_key(xav_i2(Ins)), L2b)) orelse
@@ -5471,8 +5472,8 @@ xav_amir_pre_insts(Insts, Idx, Fname, CodeLbls, Owners, DupErr, Ll) ->
             case (not ((Alen > 0) andalso
                 is_number(al_car(Ins)) andalso
                 (al_car(Ins) >= 0) andalso
-                (al_car(Ins) =< 266))) of
-                true -> {values, (Fname ++ "@" ++ al_str(Idx) ++ ": malformed IR instruction (expected a proper list headed by an opcode 0..266): " ++ al_str(Ins)), CodeLbls, Owners, DupErr, Ll};
+                (al_car(Ins) =< 267))) of
+                true -> {values, (Fname ++ "@" ++ al_str(Idx) ++ ": malformed IR instruction (expected a proper list headed by an opcode 0..267): " ++ al_str(Ins)), CodeLbls, Owners, DupErr, Ll};
                 false -> case ((not (al_car(Ins) =:= 0)) orelse (Alen < 2)) of
                     true -> xav_amir_pre_insts(al_cdr(Insts), al_wrap((Idx + 1)), Fname, CodeLbls, Owners, DupErr, Ll);
                     false -> L = xav_i1(Ins),

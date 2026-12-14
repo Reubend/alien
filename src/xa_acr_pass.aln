@@ -1511,7 +1511,7 @@
                (xa-acr-cfg-split rest nbid 0 nil (list lbl) (xa-sb-put lbl nbid lbl-map) (cons blk raw-acc) cold-map dec-b tpfx))
              (xa-acr-cfg-split rest bid 0 nil (cons lbl lbls-rev) (xa-sb-put lbl bid lbl-map) raw-acc cold-map dec-b tpfx))))
         ;; Alignment directives emit 0 instructions.
-        ((or (fx= op 50) (fx= op 51) (fx= op 191))
+        ((or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
          (xa-acr-cfg-split rest bid icnt jst lbls-rev lbl-map raw-acc cold-map dec-b tpfx))
         ;; Opcode 9: (call target) -- split immediately after rt_acr_poll, and terminate on known noreturn traps.
         ((fx= op 9)

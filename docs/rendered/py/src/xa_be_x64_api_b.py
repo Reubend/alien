@@ -2135,24 +2135,27 @@ def xa_be_x64_r15b_pfx_ins_p(ins):
         (
             al_bool(al_num_eq(op, 191)) or
             (
-                al_bool(al_num_eq(op, 5)) or
+                al_bool(al_num_eq(op, 267)) or
                 (
-                    al_bool(al_num_eq(op, 7)) or
+                    al_bool(al_num_eq(op, 5)) or
                     (
-                        al_equal(ins, [150, 224, 0]) or
+                        al_bool(al_num_eq(op, 7)) or
                         (
-                            (al_bool(al_num_eq(op, 70)) and al_bool(al_num_eq(nth(1, ins), 11))) or
+                            al_equal(ins, [150, 224, 0]) or
                             (
-                                (
-                                    al_bool(al_num_eq(op, 22)) and
-                                    (al_bool(al_num_eq(nth(1, ins), 4)) and al_bool(al_num_eq(nth(2, ins), 11)))
-                                ) or
+                                (al_bool(al_num_eq(op, 70)) and al_bool(al_num_eq(nth(1, ins), 11))) or
                                 (
                                     (
-                                        al_bool(al_num_eq(op, 28)) and
-                                        (al_bool(al_num_eq(nth(1, ins), 11)) and al_bool(al_num_eq(nth(2, ins), 11)))
+                                        al_bool(al_num_eq(op, 22)) and
+                                        (al_bool(al_num_eq(nth(1, ins), 4)) and al_bool(al_num_eq(nth(2, ins), 11)))
                                     ) or
-                                    (al_bool(al_num_eq(op, 11)) and al_bool(al_num_eq(nth(1, ins), 11)))
+                                    (
+                                        (
+                                            al_bool(al_num_eq(op, 28)) and
+                                            (al_bool(al_num_eq(nth(1, ins), 11)) and al_bool(al_num_eq(nth(2, ins), 11)))
+                                        ) or
+                                        (al_bool(al_num_eq(op, 11)) and al_bool(al_num_eq(nth(1, ins), 11)))
+                                    )
                                 )
                             )
                         )
@@ -2326,7 +2329,7 @@ def xa_be_x64_r15b_entry_lead_p(ir):
     op = head(head(ir))
     if al_num_eq(op, 0):
         return stringp(nth(1, head(ir)))
-    elif (al_num_eq(op, 51) or al_num_eq(op, 191)):
+    elif (al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
         return (xa_be_x64_r15b_entry_lead_p(tail(ir)) if pairp(tail(ir)) else None)
     else:
         return None

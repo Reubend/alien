@@ -565,7 +565,7 @@ fn xav_fp_collect_lbl_pairs(iv: Vec<Val>, i: i64, n: i64, dobjs: Vec<Val>, acc: 
 }
 
 /// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
-/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+/// Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 // local
 fn xav_fp_user_insts_safe_p(insts: Vec<Val>) -> bool {
     if insts.is_none() {
@@ -586,13 +586,13 @@ fn xav_fp_user_insts_safe_p(insts: Vec<Val>) -> bool {
                 } else {
                     None
                 }
-            } else if (op == 191) {
+            } else if ((op == 191) || (op == 267)) {
                 if (tail(ins).is_none() ||
                     (pairp(tail(ins)) &&
                         tail(tail(ins)).is_none() &&
                         al_truthy(&(fixnump(nth(1, ins)))) &&
                         (nth(1, ins) >= 0) &&
-                        (nth(1, ins) <= 31))) {
+                        (nth(1, ins) <= (if (op == 267) { 63 } else { 31 })))) {
                     xav_fp_user_insts_safe_p(tail(insts))
                 } else {
                     None

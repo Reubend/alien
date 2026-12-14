@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 191 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 192 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -427,7 +427,7 @@ func xaBeX64ShDeadWalk(iv any, n any, lblPos any, kind any, dst any, callArityM 
 					b1,
 				)
 			}
-		case 51, 191:
+		case 51, 191, 267:
 			return xaBeX64ShDeadWalk(iv, n, lblPos, kind, dst, callArityM, alWrap((i + 1)), wl, seen, b1)
 		case 5, 6:
 			tgt := nth(2, ins)
@@ -1604,7 +1604,7 @@ func xaBeX64GsFlagsWalk(iv any, n any, lblPos any, i any, wl any, seen map[any]a
 			} else {
 				return xaBeX64GsFlagsWalk(iv, n, lblPos, alWrap((i + 1)), wl, alPut(seen, i, true), b1)
 			}
-		} else if ((op == 51) || (op == 191)) {
+		} else if ((op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64GsFlagsWalk(iv, n, lblPos, alWrap((i + 1)), wl, seen, b1)
 		} else if ((op == 5) || (op == 6) || (op == 60)) {
 			return nil
@@ -1665,7 +1665,7 @@ func xaBeX64GsLocalClobber(iv any, i any, n any, r11Done any, flDone any, k any)
 		if alTruthy(func() any {
 			__xar_case_k := op
 			switch __xar_case_k {
-			case 0, 5, 6, 7, 8, 21, 51, 191, 60, 75:
+			case 0, 5, 6, 7, 8, 21, 51, 191, 267, 60, 75:
 				return true
 			default:
 				return nil
@@ -2706,7 +2706,8 @@ func xaBeX64EmitFnBodySvTd(airLFn any, raRes any, locMap any, vmap any, fr any, 
 			(stringp(fnLbl) && (alLen(fnLbl) >= 3) && alTruthy(stringEqAt(fnLbl, 0, "rt_")))) {
 			return irClean0
 		} else {
-			noEhDbg := ((dbgM == nil) && (!(alTruthy(xaAirRaBlocksHaveHandlerP(blks, 0, xaAirVNblks(blks))))))
+			noEh := (!(alTruthy(xaAirRaBlocksHaveHandlerP(blks, 0, xaAirVNblks(blks)))))
+			o2Reloc := func() any { if (alTruthy(noEh) && alTruthy(xaCmodO2P(cmod1)) && (!alTruthy(leafCabiP))) { return alSym("o2") }; return noEh }()
 			rets := xaAirFnRets(airLFn)
 			sr0 := alAnd(
 				(!alTruthy(mvRetP)),
@@ -2728,12 +2729,7 @@ func xaBeX64EmitFnBodySvTd(airLFn any, raRes any, locMap any, vmap any, fr any, 
 					return sr0
 				}
 			}()
-			return xaBeX64PpR2PassEx4(
-				irClean0,
-				sr,
-				alAnd((!alTruthy(hasSw)), func() any { return noEhDbg }),
-				noEhDbg,
-			)
+			return xaBeX64PpR2PassEx4(irClean0, sr, alAnd((!alTruthy(hasSw)), func() any { return noEh }), o2Reloc)
 		}
 	}()
 	return xaDwsX64FinishFn(
@@ -3257,6 +3253,7 @@ func xaBeX64PpHbmPro(xs any, st int64, refM any, pfx any, sm any, cm any, pwM in
 			} else if ((op == 0) ||
 				(op == 51) ||
 				(op == 191) ||
+				(op == 267) ||
 				(op == 70) ||
 				(op == 22) ||
 				(((op == 5) || (op == 6)) && (!(alTruthy(xaBeX64PeepLocalLblP(nth(2, ins))))))) {
@@ -3310,7 +3307,7 @@ func xaBeX64PpHbmPro(xs any, st int64, refM any, pfx any, sm any, cm any, pwM in
 					cm,
 					pwM,
 				)
-			} else if ((op == 51) || (op == 191) || ((op == 0) && (!(alHas(refM, nth(1, ins)))))) {
+			} else if ((op == 51) || (op == 191) || (op == 267) || ((op == 0) && (!(alHas(refM, nth(1, ins)))))) {
 				return xaBeX64PpHbmPro(alTail(xs), 2, refM, alCons(ins, pfx), sm, cm, pwM)
 			} else if ((op == 1) &&
 				(!(alHas(sm, nth(1, ins)))) &&
@@ -3587,6 +3584,7 @@ func xaBeX64PpHbmScan(xs any, sm any, cm any, lblToBid any, liveInM any, retMask
 			(op == 51) ||
 			(op == 75) ||
 			(op == 191) ||
+			(op == 267) ||
 			((op == 19) && (nth(1, ins) == 5))) {
 			return xaBeX64PpHbmScan(r1, sm, cm, lblToBid, liveInM, retMask, um, bcm, rc, km)
 		} else if ((op == 2) &&
@@ -4084,7 +4082,7 @@ func xaBeX64PpHoistBtMaskEx(ir any, noMvRetP any, relocOkP any) any {
 	irDm1 := func() any { if alTruthy(relocOkP) { return xaBeX64PpCmovStlfFwd(irDm0, noMvRetP, alTail(hbm)) }; return irDm0 }()
 	irDm := xaBeX64PpThreadCmpJmp(irDm1)
 	irRb := func() any { if alTruthy(relocOkP) { return xaBeX64PpRelocBridge(irDm) }; return irDm }()
-	return xaBeX64PpAlignBackLoops(irRb)
+	return xaBeX64PpAlignBackLoopsEx(irRb, alEq(relocOkP, alSym("o2")))
 }
 
 func xaBeX64PpHoistBtMask(ir any, noMvRetP any) any {
@@ -5472,7 +5470,7 @@ func xaBeX64PpRbLeadLblP(xs any, lbl any) bool {
 			} else {
 				return xaBeX64PpRbLeadLblP(alTail(xs), lbl)
 			}
-		} else if ((op == 51) || (op == 191)) {
+		} else if ((op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64PpRbLeadLblP(alTail(xs), lbl)
 		} else {
 			return nil
@@ -5482,7 +5480,8 @@ func xaBeX64PpRbLeadLblP(xs any, lbl any) bool {
 
 // local
 func xaBeX64PpRbSkipAlnCnt(xs any, k int64) any {
-	if (pairp(xs) && ((alHead(alHead(xs)) == 51) || (alHead(alHead(xs)) == 191))) {
+	if (pairp(xs) &&
+		((alHead(alHead(xs)) == 51) || (alHead(alHead(xs)) == 191) || (alHead(alHead(xs)) == 267))) {
 		return xaBeX64PpRbSkipAlnCnt(alTail(xs), alWrap((k + 1)))
 	} else {
 		return alCons(xs, k)
@@ -6227,7 +6226,7 @@ func xaBeX64PpAblWidenRev(xs any, acc any) any {
 }
 
 // local
-func xaBeX64PpAblRw(xs any, backM any, prevOp int64, chg int64, hasS int64, acc any) any {
+func xaBeX64PpAblRw(xs any, backM any, prevOp int64, chg int64, hasS int64, tightAln any, acc any) any {
 	if (xs == nil) {
 		if (chg == 0) {
 			return nil
@@ -6243,11 +6242,11 @@ func xaBeX64PpAblRw(xs any, backM any, prevOp int64, chg int64, hasS int64, acc 
 		if ((op == 0) &&
 			alHas(backM, nth(1, ins)) &&
 			((prevOp == 7) || (prevOp == 8) || (prevOp == 21) || (prevOp == 60))) {
-			aln := func() any { if alTruthy(xaBeX64PpTightLoopP(nth(1, ins), alTail(xs), 42)) { return []any{191} }; return []any{51} }()
-			return xaBeX64PpAblRw(alTail(xs), backM, 0, 1, hs1, alCons(ins, alCons(aln, acc)))
+			aln := func() any { if alTruthy(xaBeX64PpTightLoopP(nth(1, ins), alTail(xs), 42)) { return tightAln }; return []any{51} }()
+			return xaBeX64PpAblRw(alTail(xs), backM, 0, 1, hs1, tightAln, alCons(ins, alCons(aln, acc)))
 		} else if ((op == 0) &&
 			alHas(backM, nth(1, ins)) &&
-			(prevOp == 51) &&
+			((prevOp == 51) || ((alHead(tightAln) == 267) && (prevOp == 191))) &&
 			pairp(acc) &&
 			pairp(alTail(acc)) &&
 			alTruthy(func() any {
@@ -6255,24 +6254,44 @@ func xaBeX64PpAblRw(xs any, backM any, prevOp int64, chg int64, hasS int64, acc 
 				return ((pop == 7) || (pop == 8) || (pop == 21) || (pop == 60))
 			}()) &&
 			alTruthy(xaBeX64PpTightLoopP(nth(1, ins), alTail(xs), 42))) {
-			return xaBeX64PpAblRw(alTail(xs), backM, 0, 1, hs1, alCons(ins, alCons([]any{191}, alTail(acc))))
+			return xaBeX64PpAblRw(
+				alTail(xs),
+				backM,
+				0,
+				1,
+				hs1,
+				tightAln,
+				alCons(ins, alCons(tightAln, alTail(acc))),
+			)
 		} else {
-			return xaBeX64PpAblRw(alTail(xs), backM, op, chg, hs1, alCons(ins, acc))
+			return xaBeX64PpAblRw(alTail(xs), backM, op, chg, hs1, tightAln, alCons(ins, acc))
 		}
 	}
 }
 
-func xaBeX64PpAlignBackLoops(ir any) any {
+func xaBeX64PpAlignBackLoopsEx(ir any, align64P any) any {
 	bm := xaBeX64PpAblScan(ir, 0, map[any]any{}, map[any]any{})
 	if (alLen(bm) == 0) {
 		return ir
 	} else {
-		r := xaBeX64PpAblRw(ir, bm, -1, 0, 0, nil)
+		r := xaBeX64PpAblRw(
+			ir,
+			bm,
+			-1,
+			0,
+			0,
+			func() any { if alTruthy(align64P) { return []any{267} }; return []any{191} }(),
+			nil,
+		)
 		if (r == nil) {
 			return ir
 		} else {
 			return r
 		}
 	}
+}
+
+func xaBeX64PpAlignBackLoops(ir any) any {
+	return xaBeX64PpAlignBackLoopsEx(ir, nil)
 }
 

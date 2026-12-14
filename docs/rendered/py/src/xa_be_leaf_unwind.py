@@ -297,8 +297,8 @@ def xa_be_leaf_md_next(defs, off, lim):
 
 # x86-64 instruction end offsets (relative to fast-off) of every MIR instruction of insts, read from the ENCODED
 # bytes of text (the assembler may shorten branches, so MIR sizes are not used): each non-label instruction consumes
-# one decoded instruction, alignment padding consumes decoded NOPs up to the next 16-byte boundary, labels are empty.
-# Returns the vector of ends, or nil unless the walk ends exactly at slow-off.
+# one decoded instruction, alignment padding verifies canonical NOP fill up to the exact 16/32/64-byte boundary (or
+# relaxed `(op n)` byte count), and labels are empty. Returns the vector of ends, or nil unless the walk ends at slow-off.
 def xa_be_leaf_md_x64_ends(insts, text, pos, fast_off, slow_off, acc):
     if (insts is None):
         if al_num_eq(pos, slow_off):
@@ -306,11 +306,18 @@ def xa_be_leaf_md_x64_ends(insts, text, pos, fast_off, slow_off, acc):
         else:
             return None
     else:
-        op = head(head(insts))
+        ins = head(insts)
+        op = head(ins)
         if al_equal(op, 0):
             return xa_be_leaf_md_x64_ends(tail(insts), text, pos, fast_off, slow_off, cons(al_wrap((pos - fast_off)), acc))
-        elif (al_equal(op, 51) or al_equal(op, 191)):
-            np = xa_be_leaf_md_x64_pad(text, pos, slow_off)
+        elif (al_equal(op, 51) or al_equal(op, 191) or al_equal(op, 267)):
+            mask = (63 if al_equal(op, 267) else (31 if al_equal(op, 191) else 15))
+            end = (
+                al_wrap((pos + nth(1, ins)))
+                if (pairp(tail(ins)) and numberp(nth(1, ins)) and (nth(1, ins) >= 0) and (nth(1, ins) <= mask))
+                else (al_wrap((pos + mask)) & al_wrap((0 - al_wrap((mask + 1)))))
+            )
+            np = xa_be_leaf_md_x64_pad(text, pos, slow_off, end)
             if (np < 0):
                 return None
             else:
@@ -322,18 +329,16 @@ def xa_be_leaf_md_x64_ends(insts, text, pos, fast_off, slow_off, acc):
             else:
                 return xa_be_leaf_md_x64_ends(tail(insts), text, al_wrap((pos + n)), fast_off, slow_off, cons(al_wrap((al_wrap((pos + n)) - fast_off)), acc))
 
-# Skip decoded padding instructions from pos to the next 16-byte boundary (-1 when it overshoots the range).
-def xa_be_leaf_md_x64_pad(text, pos, lim):
-    if al_num_eq((pos & 15), 0):
-        return pos
-    elif (pos >= lim):
+# Verify `text[pos..end)` is an exact canonical x86-64 NOP fill and within `lim` (returns `end`, else `-1`).
+def xa_be_leaf_md_x64_pad(text, pos, lim, end):
+    if ((end < pos) or (end > lim)):
         return -1
+    elif al_num_eq(pos, end):
+        return pos
+    elif al_equal(al_sub(text, pos, end), xa_be_leaf_gm_nops(al_wrap((end - pos)))):
+        return end
     else:
-        n = xa_dwc_pk_len(xa_dwc_decode(text, pos, lim))
-        if (n <= 0):
-            return -1
-        else:
-            return xa_be_leaf_md_x64_pad(text, al_wrap((pos + n)), lim)
+        return -1
 
 # One record `#(c-sym c-off fast-off slow-off slow-end isa abi tier desc pro-ends epis)` or nil.
 def xa_be_leaf_md_record(c_sym, insts, defs, text_sz, isa, abi, text):

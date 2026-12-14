@@ -220,6 +220,15 @@
       (cons (list 191))
       (xav-gen-align32-shifts-loop (fx+ k 1)))))
 
+;; Exercise all 63 64-byte alignment residues of align64 (267), covering pads of 1..63 bytes.
+(def xav-gen-align64-shifts-loop ((k i64) (acc list)) -> list
+  (if (fx> k 63)
+    acc
+    (->> acc
+      (xav-push-rax-n k)
+      (cons (list 267))
+      (xav-gen-align64-shifts-loop (fx+ k 1)))))
+
 ;; Cross product helpers for the R5 opcodes 140..150 and indexed-with-displacement forms:
 ;; (xav-gen-cross op (list vals1 vals2 ...) acc) conses (op v1 v2 ...) for every combination.
 ;; Extend every accumulated operand prefix tuple with each candidate value for Cartesian test generation.
@@ -408,8 +417,9 @@
          (a (xav-gen-sib-all (list 0 4 5 12 13) tricky-idxs a))
          ;; 51: align16 across all 15 shifts (exercises all 7 multi-byte NOP lengths 1..7!)
          (a (xav-gen-align16-shifts a))
-         ;; 191: align32 across all 31 shifts
+         ;; 191: align32 across all 31 shifts; 267: align64 across all 63 shifts
          (a (xav-gen-align32-shifts-loop 1 (cons (list 191) a)))
+         (a (xav-gen-align64-shifts-loop 1 (cons (list 267) a)))
          ;; 52..56, 59..66, 68..78
          (a (xav-push-insts a (52) (53) (54) (55)))
          (a (xav-gen-rr-pairs 56 rr-pairs a))

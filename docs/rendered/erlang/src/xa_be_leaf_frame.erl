@@ -841,7 +841,7 @@ xa_be_x64_leaf_mir_regs(Ins, Lm, Rmask, Win64P, Mo) ->
                         false -> -1
                     end
                 end;
-                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [0, 21, 51, 191, 52])) of
+                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [0, 21, 51, 191, 267, 52])) of
                     true -> 0;
                     false -> case ((Op =:= 5) orelse (Op =:= 6)) of
                         true -> case (is_list(al_nth(1, Ins)) andalso maps:is_key(al_nth(2, Ins), Lm)) of
@@ -1202,7 +1202,7 @@ xa_be_x64_leaf_u_emit_insts(Xs, Lm, Rmask, Win64P, MemP, Dead, Acc, Used) ->
                     Win64P,
                     MemP,
                     true,
-                    case ((Ins =:= [51]) orelse (Ins =:= [191])) of
+                    case ((Ins =:= [51]) orelse (Ins =:= [191]) orelse (Ins =:= [267])) of
                         true -> al_cons(Ins, Acc);
                         false -> Acc
                     end,
@@ -1659,6 +1659,7 @@ xa_be_leaf_promo_step(Ins, Isa, Scratch) ->
                             21,
                             51,
                             191,
+                            267,
                             10,
                             13,
                             22,

@@ -1010,7 +1010,7 @@ fn xa_obj_elf_build_shstr(text_sec_name: Val, leaf_p: Val) -> Val {
     vec![shstr_str, o_text, o_data, o_bss, o_rt, o_rd, o_sym, o_str, o_shstr, o_gnu, o_leaf]
 }
 
-/// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
+/// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`.
 // local
 fn xa_obj_elf_tail_meta(bundle: Val) -> Val {
     let tail_2 = xa_obj_bss_drop(bundle, 15);
@@ -1019,7 +1019,7 @@ fn xa_obj_elf_tail_meta(bundle: Val) -> Val {
     let al = if (pairp(m) && pairp(tail(m)) && numberp(nth(1, m)) && (nth(1, m) > 0)) {
         nth(1, m)
     } else {
-        32
+        64
     };
     let szm = (if (pairp(m) && pairp(tail(m)) && pairp(tail(tail(m)))) { nth(2, m) } else { None });
     vec![sec, al, szm]
@@ -1694,6 +1694,7 @@ fn xa_ffi_cstr_flags_dead_p(xs: Val, live: Val, tails: Val, seen: Val) -> Val {
             37,
             51,
             191,
+            267,
             56,
             57,
             58,
@@ -1770,6 +1771,7 @@ fn xa_ffi_cstr_reads_reg_p(ins: Val, r: Val) -> Val {
             184,
             185,
             191,
+            267,
             195
         ]
     ))) {
@@ -1826,6 +1828,7 @@ fn xa_ffi_cstr_writes_reg_p(ins: Val, r: Val) -> Val {
             184,
             185,
             191,
+            267,
             195
         ]
     ))) {
@@ -2158,7 +2161,7 @@ fn xa_ffi_cstr_alu_ok_p(ins: Val, allowed: Val) -> Val {
     let op = (if pairp(ins) { head(ins) } else { None });
     if (!numberp(op)) {
         None
-    } else if ((op == 51) || (op == 191)) {
+    } else if ((op == 51) || (op == 191) || (op == 267)) {
         true
     } else if al_truthy(&(xa_be_x64_leaf_in_p(
         op,
@@ -2361,7 +2364,11 @@ fn xa_ffi_cstr_emit_insts(xs: Val, fall: Val, cfg: Val, cnt: Val, ub: Val, dead:
         let rest = tail(xs);
         let op = (if pairp(ins) { head(ins) } else { None });
         if al_truthy(&(dead)) {
-            xa_ffi_cstr_emit_insts(rest, fall, cfg, cnt, ub, true, (if ((ins == vec![51]) || (ins == vec![191])) { cons(ins, acc) } else { acc }))
+            xa_ffi_cstr_emit_insts(rest, fall, cfg, cnt, ub, true, if ((ins == vec![51]) || (ins == vec![191]) || (ins == vec![267])) {
+                cons(ins, acc)
+            } else {
+                acc
+            })
         } else if al_truthy(&(xa_ffi_cstr_mir_bail_blk_p(xs))) {
             vec![cons(vec![7, l_bail], acc), cnt, true]
         } else if (al_truthy(&(drop_fr)) &&

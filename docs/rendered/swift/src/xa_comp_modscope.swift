@@ -1744,7 +1744,7 @@ private func xaObjFsCallSigOkP(_ params: Any?, _ retTy: Any?) -> Any? {
 /// Positive opcode allowlist for x86-64 freestanding helper MIR (no indexed heap loads/stores `40..45/190`, no XMM `220`, no `%gs:`, no syscall, no indirect call/jmp).
 private func xaObjFsX64OpOkP(_ op: Any?) -> Any? {
     switch op {
-    case 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 51, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 67, 69, 76, 77, 78, 137, 138, 139, 140, 141, 142, 143, 144, 145, 148, 163, 183, 189, 191, 207, 261, 263, 266:
+    case 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 51, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 67, 69, 76, 77, 78, 137, 138, 139, 140, 141, 142, 143, 144, 145, 148, 163, 183, 189, 191, 207, 261, 263, 266, 267:
         return true
     case "otherwise":
         return nil

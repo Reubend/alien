@@ -329,27 +329,24 @@ func xaAirM4bTmplAlignOpP(_ op: Any?) -> Any? {
 }
 
 /// Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
-/// Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
-/// an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
-private func xaAirM4bTmplAlignKindLoop(_ ir: Any?, _ has16: Any?) -> Any? {
+/// Tracks the maximum required alignment (0, 16, 32, or 64) across the whole routine; only 64 can short-circuit.
+private func xaAirM4bTmplAlignKindLoop(_ ir: Any?, _ best: Any?) -> Any? {
     if ir == nil {
-        if has16 != nil {
-            return 16
-        } else {
-            return 0
-        }
+        return best
+    } else if (numberp(ir.0.0) && ir.0.0 == 267) {
+        return 64
     } else if (numberp(ir.0.0) && ir.0.0 == 191) {
-        return 32
+        return xaAirM4bTmplAlignKindLoop(ir.1, (best < 32 ? 32 : best))
     } else if xaAirM4bTmplAlignOpP(ir.0.0) != nil {
-        return xaAirM4bTmplAlignKindLoop(ir.1, true)
+        return xaAirM4bTmplAlignKindLoop(ir.1, (best < 16 ? 16 : best))
     } else {
-        return xaAirM4bTmplAlignKindLoop(ir.1, has16)
+        return xaAirM4bTmplAlignKindLoop(ir.1, best)
     }
 }
 
-/// Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+/// Return the entry alignment requirement (0, 16, 32, or 64) of a runtime routine's IR (64 for op 267, 32 for op 191).
 func xaAirM4bTmplAlignKind(_ ir: Any?) -> Any? {
-    return xaAirM4bTmplAlignKindLoop(ir, nil)
+    return xaAirM4bTmplAlignKindLoop(ir, 0)
 }
 
 /// Backward-compatible predicate: true when the routine holds any alignment directive.
@@ -374,11 +371,13 @@ func xaAirM4bRtAlignPad(_ kind: Any?, _ mod: Any?, _ pos: Any?) -> Any? {
     }
 }
 
-/// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+/// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, 32, or 64) and module tier.
 func xaAirM4bTmplAlignAk(_ sst: Any?, _ ak: Any?, _ mod: Any?) -> Any? {
     let pos = sst.0
     let pad = ({
-        if ak == 32 {
+        if ak == 64 {
+            return xaAlign64Pad(pos)
+        } else if ak == 32 {
             return xaAlign32Pad(pos)
         } else if ak == 16 {
             if xaCmodO2P(mod) != nil {

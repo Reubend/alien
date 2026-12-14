@@ -771,7 +771,7 @@ pub fn xa_be_x64_leaf_mir_regs(ins: Val, lm: Val, rmask: Val, win64_p: Val, mo: 
         } else {
             -1
         }
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![0, 21, 51, 191, 52]))) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![0, 21, 51, 191, 267, 52]))) {
         0
     } else if ((op == 5) || (op == 6)) {
         if (stringp(nth(1, ins)) && lm.contains_key(nth(2, ins))) {
@@ -1079,7 +1079,11 @@ pub fn xa_be_x64_leaf_u_emit_insts(xs: Val, lm: Val, rmask: Val, win64_p: Val, m
         let ins = head(xs);
         let op = (if pairp(ins) { head(ins) } else { None });
         if al_truthy(&(dead)) {
-            xa_be_x64_leaf_u_emit_insts(tail(xs), lm, rmask, win64_p, mem_p, true, (if ((ins == vec![51]) || (ins == vec![191])) { cons(ins, acc) } else { acc }), used)
+            xa_be_x64_leaf_u_emit_insts(tail(xs), lm, rmask, win64_p, mem_p, true, if ((ins == vec![51]) || (ins == vec![191]) || (ins == vec![267])) {
+                cons(ins, acc)
+            } else {
+                acc
+            }, used)
         } else {
             let m = xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mem_p);
             if (m < 0) {
@@ -1451,6 +1455,7 @@ pub fn xa_be_leaf_promo_step(ins: Val, isa: Val, scratch: Val) -> Val {
                     21,
                     51,
                     191,
+                    267,
                     10,
                     13,
                     22,

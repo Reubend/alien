@@ -1701,6 +1701,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       case int64_t{261}:
       case int64_t{263}:
       case int64_t{266}:
+      case int64_t{267}:
       {
         return true;
       }
@@ -2949,7 +2950,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     const auto op = al_head(ins);
     if (op == int64_t{50}) {
       return xa_fs_x64_strip_align(al_tail(xs), keep_a16, acc);
-    } else if ((op == int64_t{51}) || (op == int64_t{191})) {
+    } else if ((op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
       if (al_truthy(keep_a16) && al_is_pair(acc)) {
         return xa_fs_x64_strip_align(al_tail(xs), nullptr, al_cons(sexp(int64_t{51}), acc));
       } else {
@@ -3755,7 +3756,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     return nullptr;
   } else {
     const auto op = al_head(al_head(xs));
-    if ((op == int64_t{50}) || (op == int64_t{51}) || (op == int64_t{191})) {
+    if ((op == int64_t{50}) || (op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
       return xa_fs_x64_next_lbl(al_tail(xs), entry);
     } else if ((op == int64_t{0}) &&
       al_truthy(xa_fs_x64_loc_lbl_p(al_nth(int64_t{1}, al_head(xs)), entry))) {

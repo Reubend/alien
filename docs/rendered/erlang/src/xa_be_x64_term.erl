@@ -4368,21 +4368,24 @@ xa_be_x64_chk_one_inst(Ins, Idx, Errs) ->
             case (not is_number(Op)) of
                 true -> al_cons(("non-integer opcode at #" ++ al_str(Idx)), Errs);
                 false -> case ((Op < 0) orelse
-                    (Op > 266) orelse
+                    (Op > 267) orelse
                     (Op =:= 146) orelse
                     (Op =:= 147) orelse
                     (Op =:= 149) orelse
                     (Op =:= 182)) of
-                    true -> al_cons(("opcode out of range 0..266 at #" ++ al_str(Idx)), Errs);
-                    false -> case (Op =:= 191) of
+                    true -> al_cons(("opcode out of range 0..267 at #" ++ al_str(Idx)), Errs);
+                    false -> case ((Op =:= 191) orelse (Op =:= 267)) of
                         true -> case (al_null(al_cdr(Ins)) orelse
                             (al_null(al_cdr(al_cdr(Ins))) andalso
                                 is_number(al_nth(1, Ins)) andalso
                                 (not is_float(al_nth(1, Ins))) andalso
                                 (al_nth(1, Ins) >= 0) andalso
-                                (al_nth(1, Ins) =< 31))) of
+                                (al_nth(1, Ins) =< case (Op =:= 267) of
+                                    true -> 63;
+                                    false -> 31
+                                end))) of
                             true -> Errs;
-                            false -> al_cons(("invalid align32 padding at #" ++ al_str(Idx)), Errs)
+                            false -> al_cons(("invalid align padding at #" ++ al_str(Idx)), Errs)
                         end;
                         false -> case (Op =:= 186) of
                             true -> Kind = al_nth(1, Ins),
@@ -4954,7 +4957,9 @@ xa_be_x64_chk_local_refs(Refs, DefinedLbls, Errs) ->
 xa_be_x64_check_ir_full(X86IrList, CountedP, NGcSlots, NoguardP, MinFrame) ->
     Body = case ((is_list(X86IrList) andalso X86IrList =/= []) andalso
         al_pairp(al_car(X86IrList)) andalso
-        ((al_car(al_car(X86IrList)) =:= 51) orelse (al_car(al_car(X86IrList)) =:= 191))) of
+        ((al_car(al_car(X86IrList)) =:= 51) orelse
+            (al_car(al_car(X86IrList)) =:= 191) orelse
+            (al_car(al_car(X86IrList)) =:= 267))) of
         true -> al_cdr(X86IrList);
         false -> X86IrList
     end,
@@ -5021,7 +5026,7 @@ xa_be_x64_up_dead_rbp_st_p(Off, Xs, Fuel) ->
         false ->
             X = al_car(Xs),
             Op = al_car(X),
-            case ((Op =:= 0) orelse (Op =:= 51) orelse (Op =:= 191)) of
+            case ((Op =:= 0) orelse (Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
                 true -> xa_be_x64_up_dead_rbp_st_p(Off, al_cdr(Xs), al_wrap((Fuel - 1)));
                 false -> case (((Op =:= 3) orelse (Op =:= 142)) andalso (al_nth(1, X) =:= 5)) of
                     true -> D = al_nth(2, X),
@@ -5116,7 +5121,7 @@ xa_be_x64_up_cmp_indep_p(Ins, Ins1) ->
 % local
 xa_be_x64_up_safe_def(Ins, Op) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 10; AlCase_1 =:= 13; AlCase_1 =:= 22; AlCase_1 =:= 28; AlCase_1 =:= 263; AlCase_1 =:= 50; AlCase_1 =:= 51; AlCase_1 =:= 191; AlCase_1 =:= 150 -> -1;
+        AlCase_1 when AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 10; AlCase_1 =:= 13; AlCase_1 =:= 22; AlCase_1 =:= 28; AlCase_1 =:= 263; AlCase_1 =:= 50; AlCase_1 =:= 51; AlCase_1 =:= 191; AlCase_1 =:= 267; AlCase_1 =:= 150 -> -1;
         AlCase_2 when AlCase_2 =:= 1; AlCase_2 =:= 2; AlCase_2 =:= 4; AlCase_2 =:= 11; AlCase_2 =:= 12; AlCase_2 =:= 15; AlCase_2 =:= 16; AlCase_2 =:= 23; AlCase_2 =:= 24; AlCase_2 =:= 25; AlCase_2 =:= 26; AlCase_2 =:= 27; AlCase_2 =:= 31; AlCase_2 =:= 32; AlCase_2 =:= 33; AlCase_2 =:= 34; AlCase_2 =:= 35; AlCase_2 =:= 36; AlCase_2 =:= 37; AlCase_2 =:= 38; AlCase_2 =:= 56; AlCase_2 =:= 61; AlCase_2 =:= 62; AlCase_2 =:= 69; AlCase_2 =:= 70; AlCase_2 =:= 77; AlCase_2 =:= 78; AlCase_2 =:= 135; AlCase_2 =:= 137; AlCase_2 =:= 138; AlCase_2 =:= 139; AlCase_2 =:= 141; AlCase_2 =:= 143; AlCase_2 =:= 163; AlCase_2 =:= 183; AlCase_2 =:= 189; AlCase_2 =:= 207; AlCase_2 =:= 245; AlCase_2 =:= 261 -> D = al_nth(1, Ins),
         case (D =:= 5) of
             true -> -2;
@@ -5451,7 +5456,7 @@ xa_be_x64_ovf_dead_p(R, Xs, LtM, CallArityM, RetMask, Fuel) ->
             Ins = al_car(Xs),
             Op = al_car(Ins),
             Rb = al_wrap((1 bsl (R band 63))),
-            case ((Op =:= 0) orelse (Op =:= 51) orelse (Op =:= 191)) of
+            case ((Op =:= 0) orelse (Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
                 true -> xa_be_x64_ovf_dead_p(R, al_cdr(Xs), LtM, CallArityM, RetMask, al_wrap((Fuel - 1)));
                 false -> case (Op =:= 21) of
                     true -> ((RetMask band Rb) =:= 0);

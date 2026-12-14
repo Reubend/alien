@@ -2681,7 +2681,7 @@
       (list 0 "xfn_avx2_5") (list 18 5) (list 1 5 4) (list 20 1) (list 12 4 8) (list 142 5 -16 7)
       (list 4 0 8) (list 260 0 1) (list 3 5 -16 0) (list 9 "rt_b_cons") (list 1 4 5) (list 19 5) (list 21))
     (xav-amir-neg "air-mir-neg-avx2-op264-oob" "xfn_avx2_6" 0 t
-      (list 0 "xfn_avx2_6") (list 267 0 1) (list 21))
+      (list 0 "xfn_avx2_6") (list 268 0 1) (list 21))
     (xav-amir-neg "air-mir-neg-roundsd-imm256" "xfn_rnd_imm" 0 t
       (list 0 "xfn_rnd_imm") (list 262 0 1 256) (list 21))
     (xav-amir-neg "air-mir-neg-vprolq-imm256" "xfn_vprol_imm" 0 t

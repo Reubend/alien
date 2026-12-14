@@ -392,29 +392,26 @@ function xaAirM4bTmplAlignOpP(op) {
 
 /**
  * Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
- * Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
- * an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
+ * Tracks the maximum required alignment (0, 16, 32, or 64) across the whole routine; only 64 can short-circuit.
  */
 // local
-function xaAirM4bTmplAlignKindLoop(ir, has16) {
+function xaAirM4bTmplAlignKindLoop(ir, best) {
   if ((ir === null)) {
-    if (al_truthy(has16)) {
-      return 16n;
-    } else {
-      return 0n;
-    }
+    return best;
+  } else if ((numberp(head(head(ir))) && (head(head(ir)) === 267n))) {
+    return 64n;
   } else if ((numberp(head(head(ir))) && (head(head(ir)) === 191n))) {
-    return 32n;
+    return xaAirM4bTmplAlignKindLoop(tail(ir), ((best < 32n) ? 32n : best));
   } else if (al_truthy(xaAirM4bTmplAlignOpP(head(head(ir))))) {
-    return xaAirM4bTmplAlignKindLoop(tail(ir), true);
+    return xaAirM4bTmplAlignKindLoop(tail(ir), ((best < 16n) ? 16n : best));
   } else {
-    return xaAirM4bTmplAlignKindLoop(tail(ir), has16);
+    return xaAirM4bTmplAlignKindLoop(tail(ir), best);
   }
 }
 
-/** Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191). */
+/** Return the entry alignment requirement (0, 16, 32, or 64) of a runtime routine's IR (64 for op 267, 32 for op 191). */
 function xaAirM4bTmplAlignKind(ir) {
-  return xaAirM4bTmplAlignKindLoop(ir, null);
+  return xaAirM4bTmplAlignKindLoop(ir, 0n);
 }
 
 /** Backward-compatible predicate: true when the routine holds any alignment directive. */
@@ -439,10 +436,10 @@ function xaAirM4bRtAlignPad(kind, mod, pos) {
   }
 }
 
-/** Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier. */
+/** Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, 32, or 64) and module tier. */
 function xaAirM4bTmplAlignAk(sst, ak, mod) {
   const pos = head(sst);
-  const pad = ((ak === 32n) ? xaAlign32Pad(pos) : ((ak === 16n) ? (al_truthy(xaCmodO2P(mod)) ? xaAlign32Pad(pos) : (al_wrap((16n - (pos & 15n))) & 15n)) : 0n));
+  const pad = ((ak === 64n) ? xaAlign64Pad(pos) : ((ak === 32n) ? xaAlign32Pad(pos) : ((ak === 16n) ? (al_truthy(xaCmodO2P(mod)) ? xaAlign32Pad(pos) : (al_wrap((16n - (pos & 15n))) & 15n)) : 0n)));
   if ((pad === 0n)) {
     return sst;
   } else {

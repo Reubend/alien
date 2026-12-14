@@ -966,7 +966,7 @@ xa_obj_elf_build_shstr(TextSecName, LeafP) ->
     ),
     [ShstrStr, OText, OData, OBss, ORt, ORd, OSym, OStr, OShstr, OGnu, OLeaf].
 
-%% Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
+%% Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`.
 % local
 xa_obj_elf_tail_meta(Bundle) ->
     Tail = xa_obj_bss_drop(Bundle, 15),
@@ -983,7 +983,7 @@ xa_obj_elf_tail_meta(Bundle) ->
         is_number(al_nth(1, M)) andalso
         (al_nth(1, M) > 0)) of
         true -> al_nth(1, M);
-        false -> 32
+        false -> 64
     end,
     Szm = case ((is_list(M) andalso M =/= []) andalso al_pairp(al_cdr(M)) andalso al_pairp(al_cdr(al_cdr(M)))) of
         true -> al_nth(2, M);
@@ -1985,6 +1985,7 @@ xa_ffi_cstr_flags_dead_p(Xs, Live, Tails, Seen) ->
                                         37,
                                         51,
                                         191,
+                                        267,
                                         56,
                                         57,
                                         58,
@@ -2071,6 +2072,7 @@ xa_ffi_cstr_reads_reg_p(Ins, R) ->
             184,
             185,
             191,
+            267,
             195
         ]
     )) of
@@ -2130,6 +2132,7 @@ xa_ffi_cstr_writes_reg_p(Ins, R) ->
             184,
             185,
             191,
+            267,
             195
         ]
     )) of
@@ -2505,7 +2508,7 @@ xa_ffi_cstr_alu_ok_p(Ins, Allowed) ->
     end,
     case (not is_number(Op)) of
         true -> nil;
-        false -> case ((Op =:= 51) orelse (Op =:= 191)) of
+        false -> case ((Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
             true -> true;
             false -> case al_truthy(xa_be_x64_leaf_in_p(
                 Op,
@@ -2759,7 +2762,7 @@ xa_ffi_cstr_emit_insts(Xs, Fall, Cfg, Cnt, Ub, Dead, Acc) ->
                     Cnt,
                     Ub,
                     true,
-                    case ((Ins =:= [51]) orelse (Ins =:= [191])) of
+                    case ((Ins =:= [51]) orelse (Ins =:= [191]) orelse (Ins =:= [267])) of
                         true -> al_cons(Ins, Acc);
                         false -> Acc
                     end

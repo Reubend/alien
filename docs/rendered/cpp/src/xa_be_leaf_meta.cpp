@@ -484,14 +484,16 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` NOPs, or
-/// `align8` zero bytes. A zero-length gap is fill.
+/// True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` / `align64` NOPs,
+/// or `align8` zero bytes. A zero-length gap is fill.
 [[nodiscard]] AlVal xa_be_leaf_gm_x64_fill_p(auto text, auto p, auto b) {
   return al_or(
     (p == b),
     [&]() -> AlVal {
       return al_or(
-        (((xa_be_leaf_gm_up(p, int64_t{16}) == b) || (xa_be_leaf_gm_up(p, int64_t{32}) == b)) &&
+        (((xa_be_leaf_gm_up(p, int64_t{16}) == b) ||
+            (xa_be_leaf_gm_up(p, int64_t{32}) == b) ||
+            (xa_be_leaf_gm_up(p, int64_t{64}) == b)) &&
           al_equal(al_sub(text, p, b), xa_be_leaf_gm_nops(al_fx_sub(b, p)))),
         [&]() -> AlVal {
           return al_and(

@@ -259,7 +259,7 @@ pub fn xa_be_leaf_mir_term_p(ins: Val, isa: Val) -> Val {
 
 /// True when ins is alignment padding (x86-64 `align16` forms).
 pub fn xa_be_leaf_mir_pad_p(ins: Val) -> Val {
-    (if pairp(ins) { xa_be_x64_leaf_in_p(head(ins), vec![51, 191]) } else { None })
+    (if pairp(ins) { xa_be_x64_leaf_in_p(head(ins), vec![51, 191, 267]) } else { None })
 }
 
 /// Index of the instruction before i that can fall through into i (skipping padding), or -1 when none does.
@@ -348,7 +348,8 @@ pub fn xa_be_x64_leaf_pre_ins_ex_p(ins: Val, frame_lo: Val, frame_hi: Val) -> Va
                     191,
                     207,
                     263,
-                    266
+                    266,
+                    267
                 ]
             ),
             || al_or(
@@ -723,6 +724,7 @@ pub fn xa_be_leaf_x64_touches_fp_sp_p(ins: Val) -> Val {
             184,
             185,
             191,
+            267,
             195
         ]
     ))) {
@@ -2080,6 +2082,7 @@ pub fn xa_be_x64_leaf_writes_p(ins: Val, r: Val) -> Val {
             21,
             51,
             191,
+            267,
             10,
             13,
             22,

@@ -5148,7 +5148,7 @@ fn xa_be_x64_sw_ft_flags_dead_p(xs: Val, tails: Val, depth: Val) -> Val {
     } else {
         let ins = head(xs);
         let op = head(ins);
-        if ((op == 0) || (op == 50) || (op == 51) || (op == 191)) {
+        if ((op == 0) || (op == 50) || (op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_sw_ft_flags_dead_p(tail(xs), tails, depth)
         } else if ((op == 7) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
             let t2 = tails.get(nth(1, ins));

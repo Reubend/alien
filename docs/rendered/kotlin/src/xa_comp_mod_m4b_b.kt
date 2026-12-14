@@ -969,7 +969,7 @@ fun xaAirM4bParFusedHfuncChunk(task: Any?): Any? {
     val bclos = if (jit0 != null) null else reverse(b3.second)
     val jitF = (jit0 != null || xaAirM4bAnyFullRuntimeRefP(bclos) != null)
     val cpos0 = csst.first
-    val cpad = if (xaCmodO2P(mf) != null) xaAlign32Pad(cpos0) else 0L
+    val cpad = if (xaCmodO2P(mf) != null) xaAlign64Pad(cpos0) else 0L
     val cpos = cpos0 + cpad
     val cacc = xaPushNops(cpad, nth(2L, csst))
     val packed = xaParPackCacc(cacc, 0L, null, null)
@@ -1363,7 +1363,7 @@ fun xaAirM4bFinishUnifiedJit(cmodp: Any?, topFn: Any?, userTasks: Any?, topTask:
     val defLbls = xaAirM4bCollectDataLbls(rtData0, xaLblPut("xa_bss_base", true, nth(1L, sst2)))
     val jitSyms = xaAirRtFilterDefinedSyms(rtJitCands, defLbls, null)
     val upos0 = sst2.first
-    val upad0 = xaAlign32Pad(upos0)
+    val upad0 = if (xaCmodO2P(cmod0d) != null) xaAlign64Pad(upos0) else xaAlign32Pad(upos0)
     val fpr = xaParMergeChunksRange(
         resVec,
         0L,
@@ -1592,7 +1592,7 @@ fun xaAirM4bFinishHmodPar(cmod0: Any?, topFn: Any?, prof: Any?, hfuncs: Any?, mo
             val bcloRefs = nth(2L, s2)
             val jitSyms = nth(3L, s2)
             val pos0 = sst2.first
-            val pad0 = if (xaCmodO2P(cmod0d) != null) xaAlign32Pad(pos0) else 0L
+            val pad0 = if (xaCmodO2P(cmod0d) != null) xaAlign64Pad(pos0) else 0L
             val pos0a = pos0 + pad0
             val acc0a = xaPushNops(pad0, nth(2L, sst2))
             val fpr = xaParMergeChunksOpts(
@@ -2363,7 +2363,7 @@ fun xaCompileAirM4bCmodElfPlan(cmod0: Any?, prof: Any?, chk: Any?): Any? {
                     val bcloRefs = nth(2L, s2)
                     val jitSyms = nth(3L, s2)
                     val pos0 = sst2.first
-                    val pad0 = if (xaCmodO2P(cmod0d) != null) xaAlign32Pad(pos0) else 0L
+                    val pad0 = if (xaCmodO2P(cmod0d) != null) xaAlign64Pad(pos0) else 0L
                     val pos0a = pos0 + pad0
                     val acc0a = xaPushNops(pad0, nth(2L, sst2))
                     val fpr = xaParMergeChunksOpts(

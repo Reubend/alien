@@ -317,7 +317,7 @@ function xaBeX64ExtSext16(k: unknown): unknown {
 // local
 function xaBeX64ExtIndepInsP(ins: unknown, r: unknown): unknown {
   const op = head(ins);
-  if (((op === 51n) || (op === 191n))) {
+  if (((op === 51n) || (op === 191n) || (op === 267n))) {
     return true;
   } else if (((op === 1n) ||
     (op === 2n) ||
@@ -662,6 +662,7 @@ function xaBeX64ExtDefMask(ins: unknown): unknown {
     case 188n:
     case 190n:
     case 191n:
+    case 267n:
     case 210n:
     case 211n:
     case 248n:
@@ -1256,7 +1257,8 @@ function xaBeX64SpMentionsRegP(ins: unknown, r: unknown): unknown {
     (op === 52n) ||
     (op === 75n) ||
     (op === 186n) ||
-    (op === 191n))) {
+    (op === 191n) ||
+    (op === 267n))) {
     return null;
   } else if (((op === 1n) ||
     (op === 2n) ||
@@ -3854,7 +3856,7 @@ function xaBeX64AvxReadBit(r: unknown, defM: unknown, useM: unknown): unknown {
 // local
 function xaBeX64AvxSymStep(ins: unknown, env: unknown, st: unknown, defM: unknown, useM: unknown, cnt: unknown, limR: unknown): unknown {
   const op = head(ins);
-  if (((op === 51n) || (op === 191n))) {
+  if (((op === 51n) || (op === 191n) || (op === 267n))) {
     return [env, st, defM, useM];
   } else {
     const d = nth(1n, ins);
@@ -4690,6 +4692,7 @@ function xaBeX64LfPreIdxOkP(acc: unknown, cnt: unknown, idxR: unknown): unknown 
     const op = head(ins);
     if (((op === 51n) ||
       (op === 191n) ||
+      (op === 267n) ||
       (op === 5n) ||
       (op === 6n) ||
       (op === 10n) ||
@@ -4935,7 +4938,8 @@ function xaBeX64LfMatchLatch(origRev: unknown, acc: unknown): unknown {
 /** Match the header load of lane `j` (`0..3`) at the front of `xs`, returning `(list dst base disp ix rest)` or nil. */
 // local
 function xaBeX64LfLaneHdr(xs: unknown, j: bigint, step: bigint, cnt: unknown, idxR: unknown): unknown {
-  if ((pairp(xs) && ((head(head(xs)) === 51n) || (head(head(xs)) === 191n)))) {
+  if ((pairp(xs) &&
+    ((head(head(xs)) === 51n) || (head(head(xs)) === 191n) || (head(head(xs)) === 267n)))) {
     return xaBeX64LfLaneHdr(tail(xs), j, step, cnt, idxR);
   } else if ((step === 32n)) {
     if ((xs === null)) {
@@ -5471,6 +5475,7 @@ function xaBeX64StPreOkP(acc: unknown, cnt: unknown, idxR: unknown, copyR: unkno
           case 263n:
           case 51n:
           case 191n:
+          case 267n:
           {
             return true;
           }
@@ -5570,7 +5575,7 @@ function xaBeX64StSlotDeadP(xs: unknown, off: unknown, fuel: bigint): unknown {
   } else {
     const ins = head(xs);
     const op = head(ins);
-    if (((op === 0n) || (op === 51n) || (op === 191n))) {
+    if (((op === 0n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64StSlotDeadP(tail(xs), off, al_wrap((fuel - 1n)));
     } else if ((((op === 3n) || (op === 142n)) && (nth(1n, ins) === 5n) && (nth(2n, ins) === off))) {
       return true;
@@ -5652,7 +5657,7 @@ function xaBeX64StSymStep(ins: unknown, s: unknown, cnt: unknown): unknown {
   const wsl = al_vec_ref(s, 9n);
   const nodes = head(st);
   const nn = head(tail(st));
-  if (((op === 51n) || (op === 191n))) {
+  if (((op === 51n) || (op === 191n) || (op === 267n))) {
     return s;
   } else if ((op === 1n)) {
     const d = nth(1n, ins);

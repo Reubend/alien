@@ -149,7 +149,7 @@
 (def- xa-be-x64-ext-indep-ins-p (ins r)
   (let ((op (car ins)))
     (cond
-      ((or (fx= op 51) (fx= op 191)) t)
+      ((or (fx= op 51) (fx= op 191) (fx= op 267)) t)
       ((or (fx= op 1) (fx= op 2) (fx= op 14) (fx= op 22) (fx= op 26) (fx= op 28) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 261) (fx= op 263))
        (and (not (fx= (cadr ins) r)) (not (fx= (nth 2 ins) r))))
       ((or (fx= op 4) (fx= op 10) (fx= op 31) (fx= op 141)) (not (fx= (cadr ins) r)))
@@ -330,7 +330,7 @@
 (def- xa-be-x64-ext-def-mask (ins)
   (let ((op (car ins)))
     (case op
-      ((0 3 5 6 7 8 10 13 18 20 21 22 28 263 39 41 43 45 50 51 71 75 136 142 144 186 188 190 191 210 211 248) 0)
+      ((0 3 5 6 7 8 10 13 18 20 21 22 28 263 39 41 43 45 50 51 71 75 136 142 144 186 188 190 191 267 210 211 248) 0)
       ((17) 2048)
       ((1 2 4 11 12 14 15 16 19 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 42 44 56 57 58 61 62 67 69 70 77 78 80 84 93 120 132 135 137 138 207 139 141 143 148 163 183 187 189 245 246 247 261 266)
        (fxshl 1 (nth 1 ins)))
@@ -612,7 +612,7 @@
   (let ((op (car ins)))
     (cond
       ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 9) (fx= op 20) (fx= op 21)
-           (fx= op 50) (fx= op 51) (fx= op 52) (fx= op 75) (fx= op 186) (fx= op 191)) nil)
+           (fx= op 50) (fx= op 51) (fx= op 52) (fx= op 75) (fx= op 186) (fx= op 191) (fx= op 267)) nil)
       ((or (fx= op 1) (fx= op 2) (fx= op 14) (fx= op 22) (fx= op 23) (fx= op 24) (fx= op 25) (fx= op 26)
            (fx= op 27) (fx= op 28) (fx= op 29) (fx= op 30) (fx= op 37) (fx= op 38) (fx= op 56) (fx= op 69)
            (fx= op 77) (fx= op 78) (fx= op 135) (fx= op 139) (fx= op 143) (fx= op 245) (fx= op 261) (fx= op 163) (fx= op 189))
@@ -1895,7 +1895,7 @@
 ;; Symbolically execute one pure 64-bit integer instruction, returning `(list env st def-m use-m)` or nil.
 (def- xa-be-x64-avx-sym-step (ins env st def-m use-m cnt lim-r)
   (let ((op (car ins)))
-    (if (or (fx= op 51) (fx= op 191))
+    (if (or (fx= op 51) (fx= op 191) (fx= op 267))
       (list env st def-m use-m)
       (let* ((d (nth 1 ins))
              (bad-d (or (not (numberp d)) (fx< d 0) (fx>= d 16) (fx= d 4) (fx= d 5) (fx= d cnt)
@@ -2353,7 +2353,7 @@
   (if (null acc) nil
     (let* ((ins (car acc)) (op (car ins)))
       (cond
-        ((or (fx= op 51) (fx= op 191) (fx= op 5) (fx= op 6) (fx= op 10) (fx= op 22) (fx= op 28) (fx= op 263)
+        ((or (fx= op 51) (fx= op 191) (fx= op 267) (fx= op 5) (fx= op 6) (fx= op 10) (fx= op 22) (fx= op 28) (fx= op 263)
              (and (or (fx= op 1) (fx= op 4)) (not (fx= (nth 1 ins) idx-r)) (not (fx= (nth 1 ins) cnt))))
          (xa-be-x64-lf-pre-idx-ok-p (cdr acc) cnt idx-r))
         ((and (fx= op 36) (fx= (nth 1 ins) idx-r) (fx= (nth 2 ins) 3) (pairp (cdr acc)))
@@ -2460,7 +2460,7 @@
 ;; Match the header load of lane `j` (`0..3`) at the front of `xs`, returning `(list dst base disp ix rest)` or nil.
 (def- xa-be-x64-lf-lane-hdr (xs (j i64) (step i64) cnt idx-r)
   (cond
-    ((and (pairp xs) (or (fx= (car (car xs)) 51) (fx= (car (car xs)) 191)))
+    ((and (pairp xs) (or (fx= (car (car xs)) 51) (fx= (car (car xs)) 191) (fx= (car (car xs)) 267)))
      (xa-be-x64-lf-lane-hdr (cdr xs) j step cnt idx-r))
     ((fx= step 32)
      (if (null xs) nil
@@ -2688,7 +2688,7 @@
     ((null acc) nil)
     (t (let* ((i0 (car acc)) (op0 (car i0)))
          (cond
-           ((or (case op0 ((5 6 10 22 28 263 51 191) t) (else nil))
+           ((or (case op0 ((5 6 10 22 28 263 51 191 267) t) (else nil))
                 (and (fx>= lim-r 0) (fx= op0 2) (fx= (nth 1 i0) lim-r) (fx= (nth 2 i0) 5)))
             (xa-be-x64-st-pre-ok-p (cdr acc) cnt idx-r copy-r lim-r))
            ((and (fx>= idx-r 0) (fx= op0 36) (fx= (nth 1 i0) idx-r) (fx= (nth 2 i0) 3) (pairp (cdr acc))
@@ -2728,7 +2728,7 @@
   (if (or (null xs) (fx<= fuel 0)) nil
     (let* ((ins (car xs)) (op (car ins)))
       (cond
-        ((or (fx= op 0) (fx= op 51) (fx= op 191)) (xa-be-x64-st-slot-dead-p (cdr xs) off (fx- fuel 1)))
+        ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-st-slot-dead-p (cdr xs) off (fx- fuel 1)))
         ((and (or (fx= op 3) (fx= op 142)) (fx= (nth 1 ins) 5) (fx= (nth 2 ins) off)) t)
         ((and (fx= op 2) (fx= (nth 2 ins) 5) (or (fx>= (nth 3 ins) (fx+ off 8)) (fx<= (fx+ (nth 3 ins) 8) off)))
          (xa-be-x64-st-slot-dead-p (cdr xs) off (fx- fuel 1)))
@@ -2751,7 +2751,7 @@
          (base (vec-ref s 4)) (tgd (vec-ref s 5)) (lds (vec-ref s 6)) (menv (vec-ref s 7))
          (senv (vec-ref s 8)) (wsl (vec-ref s 9)) (nodes (car st)) (nn (car (cdr st))))
     (cond
-      ((or (fx= op 51) (fx= op 191)) s)
+      ((or (fx= op 51) (fx= op 191) (fx= op 267)) s)
       ((fx= op 1)
        (let ((d (nth 1 ins)) (sr (nth 2 ins)))
          (if (or (fx= d 4) (fx= d 5) (fx= sr 4) (fx= sr 5)) nil

@@ -964,6 +964,7 @@ export function xaBeX64RcsDefMask(ins: unknown, lblToBid: unknown): unknown {
     case 248n:
     case 51n:
     case 191n:
+    case 267n:
     case 71n:
     case 75n:
     case 186n:
@@ -1313,6 +1314,7 @@ export function xaBeX64RcsSubstIns(ins: unknown, remapM: unknown): unknown {
     case 50n:
     case 51n:
     case 191n:
+    case 267n:
     case 52n:
     case 53n:
     case 54n:
@@ -1735,6 +1737,7 @@ export function xaBeX64RcsCanStripFrameP(xs: unknown, seenPro: unknown): unknown
         (op === 21n) ||
         (op === 51n) ||
         (op === 191n) ||
+        (op === 267n) ||
         (op === 52n) ||
         (op === 54n) ||
         (op === 55n) ||
@@ -4005,6 +4008,7 @@ export function xaBeX64CcwInsGprMask(ins: unknown): unknown {
     case 8n:
     case 51n:
     case 191n:
+    case 267n:
     case 150n:
     {
       return 0n;
@@ -4985,7 +4989,8 @@ function xaBeX64CrfBadInsP(ins: unknown): unknown {
     (op === 75n) ||
     (op === 150n) ||
     (op === 186n) ||
-    (op === 191n))) {
+    (op === 191n) ||
+    (op === 267n))) {
     return null;
   } else if (((op === 18n) ||
     (op === 19n) ||
@@ -5180,7 +5185,8 @@ export function xaBeX64CrfInsCsMask(ins: unknown): unknown {
     (op === 75n) ||
     (op === 150n) ||
     (op === 186n) ||
-    (op === 191n))) {
+    (op === 191n) ||
+    (op === 267n))) {
     return 0n;
   } else if ((tail(ins) === null)) {
     return 61448n;
@@ -5677,7 +5683,7 @@ function xaBeX64PpSkipIndep(r: unknown, xs: unknown, ltM: unknown, fuel: bigint,
     const op = head(ins);
     if (((op === 10n) && (head(tail(ins)) === r))) {
       return cons(acc, xs);
-    } else if (((op === 51n) || (op === 191n))) {
+    } else if (((op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64PpSkipIndep(r, tail(xs), ltM, al_wrap((fuel - 1n)), singleRetP, cons(ins, acc));
     } else if ((((op === 5n) || (op === 6n)) &&
       al_truthy(xaBeX64PpDeadAtTgtP(r, nth(2n, ins), ltM, singleRetP)))) {

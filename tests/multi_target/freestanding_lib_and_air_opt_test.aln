@@ -3001,7 +3001,7 @@
                                  "(((1 8 6) (43 7 15 6 51) (10 8 -1) (140 \"ne\" 6) (141 6) (4 8 0) (21)) t)") ""))
          (ubv1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((263 16 0) 0 nil)") ""))
          (ubv2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((263 0 16) 0 nil)") ""))
-         (ubv3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((267 0 1) 0 nil)") ""))
+         (ubv3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((268 0 1) 0 nil)") ""))
          ;; Direct `bt-rr` (op 263) encoder REX/ModRM packed 4B words (`48 0F A3 C1` & `4D 0F A3 D1`), leaf flags-def, Rule 26, and `'leaf-cfg` Win64/forbid tests!
          (uenc1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-enc-inst-raw" "--args" "((263 1 0) 0 nil nil)") ""))
          (uenc2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-enc-inst-raw" "--args" "((263 9 10) 0 nil nil)") ""))
@@ -3053,7 +3053,7 @@
                   (fx= (at ub5 0) 0) (not (s/contains (at ub5 1) "(1 8 6)")) (s/contains (at ub5 1) "(10 6 -1)")
                   (fx= (at ubv1 0) 0) (s/contains (at ubv1 1) "invalid reg")
                   (fx= (at ubv2 0) 0) (s/contains (at ubv2 1) "invalid reg")
-                  (fx= (at ubv3 0) 0) (s/contains (at ubv3 1) "0..266")
+                  (fx= (at ubv3 0) 0) (s/contains (at ubv3 1) "0..267")
                   (fx= (at uenc1 0) 0) (equal (s/trim (at uenc1 1)) "(288230379400400712)")
                   (fx= (at uenc2 0) 0) (equal (s/trim (at uenc2 1)) "(288230379668836173)")
                   (fx= (at ufdef 0) 0) (equal (s/trim (at ufdef 1)) "(\"cf\" \"of\" \"sf\" \"af\" \"pf\")")
@@ -5381,8 +5381,57 @@
               "(xa-air-mir-dump \"v1pol\" nil nil ((\"xfn_r24_zgd\" 0 80 nil ((0 \"xfn_r24_zgd\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 2) (18 3) (20 7) (12 4 64) (163 6 6) (10 7 7) (140 \"e\" 6) (5 \"e\" 9) (3 5 -24 6) (9 \"rt_b_cons\") (0 9) (2 3 5 -16) (1 4 5) (19 5) (21))) (\"xfn_r24_nhr266\" 0 0 nil ((0 \"xfn_r24_nhr266\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 12) (4 12 42) (266 12 1) (1 0 12) (19 12) (21)))))\n"))
          (uv-zgd (sh/exec-cmd (list "build/alien-ir-verify" "--air-file" f-zgd) ""))
          (uv-rich (sh/exec-cmd (list "build/alien-ir-verify" "--file" "bench/awfy/aln/Richards.aln") ""))
+         (uv-bnc (sh/exec-cmd (list "build/alien-ir-verify" "--file" "bench/awfy/aln/Bounce.aln") ""))
+         ;; (6b) R24b op 267 (`align64`) soundness: pad sizing, bounds check (0..63 ok, 64 rejected),
+         ;;      align-back-loops-ex `(267)` upgrade, aligned (64B) & unaligned (32B) streaming fallback, freestanding audit
+         (u267-p (sh/exec-cmd (list comp "--call" "xa-align64-pad" "--args" "(33)") ""))
+         (u267-ok (sh/exec-cmd (list comp "--call" "xa-be-x64-chk-one-inst" "--args" "((267 63) 0 nil)") ""))
+         (u267-ng (sh/exec-cmd (list comp "--call" "xa-be-x64-chk-one-inst" "--args" "((267 64) 0 nil)") ""))
+         (u267-lp (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-align-back-loops-ex" "--args"
+                    "(((0 \"f\") (7 10) (0 10) (11 6 1) (10 6 100) (5 \"l\" 10) (21)) t)") ""))
+         (u267-a1 (sh/exec-cmd (list comp "--call" "xa-stream-add-fn-ir" "--args"
+                    "(((0 \"f\") (4 0 1) (267) (0 10) (11 0 1) (10 0 10) (5 \"l\" 10) (21)) 4194304 (0 nil nil))") ""))
+         (u267-a2 (sh/exec-cmd (list comp "--call" "xa-stream-add-fn-ir" "--args"
+                    "(((0 \"f\") (4 0 1) (267) (0 10) (11 0 1) (10 0 10) (5 \"l\" 10) (21)) 4194336 (0 nil nil))") ""))
+         (u267-fs (sh/exec-cmd (list comp "--call" "xa-fs-audit-mir" "--args"
+                    "((((0 \"f\") (267) (21))) ((\"f\" \"f\" () \"i64\" nil nil)) \"x86-64\" nil nil nil nil)") ""))
+         ;; (6c) R24b audit regressions: -O1 no-op267 vs -O2 op267, top-cres 64B align, tmpl ak=64, leaf-unwind 64B NOP verify,
+         ;;      Tier-2 relaxed (267 0) preservation, and -O2 == -O2 -g 0-byte .text drift + 64B ELF .text alignment.
+         (u267-o1 (sh/exec-cmd (list comp "--call" "xa-dump-air-mir-sexp-chunks" "--args"
+                    "(((def lp ((k i64) (n i64) (a i64)) -> i64 (if (fx= k 0) 0 (if (fx<= n 0) a (lp k (fx- n 1) (fx+ a n))))) (def main () (!io) (print (lp 1 10 0)))) t nil)") ""))
+         (u267-o2 (sh/exec-cmd (list comp "--call" "xa-dump-air-mir-sexp-chunks" "--args"
+                    "(((def lp ((k i64) (n i64) (a i64)) -> i64 (if (fx= k 0) 0 (if (fx<= n 0) a (lp k (fx- n 1) (fx+ a n))))) (def main () (!io) (print (lp 1 10 0)))) t t)") ""))
+         (u267-ac (sh/exec-cmd (list comp "--call" "xa-air-append-chunk-code" "--args"
+                    "((64 0 nil nil ((\"f\" . 0))) 4194304 (32 nil nil))") ""))
+         (u267-ak (sh/exec-cmd (list comp "--call" "xa-air-m4b-tmpl-align-ak" "--args"
+                    "((32 nil nil) 64 nil)") ""))
+         (u267-km1 (sh/exec-cmd (list comp "--call" "xa-air-m4b-tmpl-align-kind" "--args" "(((191) (267)))") ""))
+         (u267-km2 (sh/exec-cmd (list comp "--call" "xa-air-m4b-tmpl-align-kind" "--args" "(((51) (191) (267)))") ""))
+         (u267-km3 (sh/exec-cmd (list comp "--call" "xa-air-m4b-tmpl-align-kind" "--args" "(((267) (191)))") ""))
+         (u267-lb (sh/exec-cmd (list comp "--call" "xa-be-leaf-md-x64-pad" "--args" "(\"AAAA\" 0 4 4)") ""))
+         (u267-lu (sh/exec-cmd (list comp "--call" "xa-be-leaf-md-x64-ends" "--args"
+                    "(((0 \"f\") (267) (21)) \"\" 0 0 0 nil)") ""))
+         ;; Neon H1 regression: framed 9-arg export-c leaf + tight loop compiles cleanly at -O2 and -O2 -g with identical .text
+         (f-fl9 (cat work "/r24_fl9.aln")) (f-fl9o (cat work "/r24_fl9.o")) (f-fl9g (cat work "/r24_fl9g.o"))
+         (_ (write-file f-fl9
+              (cat "(def sum-loop9 ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (n i64)) -> i64\n"
+                   "  (if (fx= a 0) 0 (if (fx<= n 0) (fx+ (fx+ b c) (fx+ (fx+ d e) (fx+ f (fx+ g h))))\n"
+                   "    (sum-loop9 a (fx+ b n) (fx+ c 1) (fx+ d 2) (fx+ e 3) (fx+ f 4) (fx+ g 5) (fx+ h 6) (fx- n 1)))))\n"
+                   "(export-c \"sum_loop9\" sum-loop9 ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (n i64)) -> i64)\n")))
+         (ef9o (sh/exec-cmd (list "build/alien" "-O2" "--lib" "--file" f-fl9 "--out-obj" f-fl9o) ""))
+         (ef9g (sh/exec-cmd (list "build/alien" "-O2" "-g" "--lib" "--file" f-fl9 "--out-obj" f-fl9g) ""))
+         (ef9d (sh/exec-cmd (list "/bin/sh" "-c"
+                 (cat "test \"$(readelf -x .text '" f-fl9o "' | tail -n +3 | sha256sum)\" = \"$(readelf -x .text '" f-fl9g "' | tail -n +3 | sha256sum)\"")) ""))
+         (f-t267 (cat work "/r24_t2_267.mir"))
+         (_ (write-file f-t267
+              (cat "(xa-air-mir-dump-v2 \"m4b\" nil\n"
+                   "  (air-module \"m\" (func \"f_267\" ((a val)) -> (val) (block entry () (ret a))))\n"
+                   "  ((\"xfn_f_267\" 0 0 0 ((0 \"xfn_f_267\") (267 0) (21)) ()\n"
+                   "    (ev 1 (air-fn \"f_267\") (tier2-v1 (sig (params val) (rets val) legacy) (layout (0 val gpr 0)) 0 0 (entry-copy 0 0) (calls))))))\n")))
+         (uv-t267 (sh/exec-cmd (list "build/alien-ir-verify" "--air-file" f-t267) ""))
          ;; (7) Live E2E: i32 overflow boundaries (emitting live op 266!) + C1 boom `(cons x 42); (error "bad" p)` via xa-try!
          (f-aln (cat work "/r24_e2e.aln")) (f-o1 (cat work "/r24_e2e_o1")) (f-o2 (cat work "/r24_e2e_o2")) (f-o2g (cat work "/r24_e2e_o2g"))
+         (f-obj (cat work "/r24_e2e_o2.o")) (f-objg (cat work "/r24_e2e_o2g.o"))
          (src-e2e (cat
            "(def- inc-loop ((v !i32-vec) (n i64)) -> !i32-vec\n"
            "  (if (fx<= n 0) v (inc-loop (i32-vec-set v 0 (fx+ (i32-vec-ref v 0) 1)) (fx- n 1))))\n"
@@ -5407,6 +5456,11 @@
          (e1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
          (e2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
          (eg (sh/exec-cmd (list "build/alien" "-O2" "-g" "--verify-ir" "--file" f-aln "--out-elf" f-o2g) ""))
+         (eo (sh/exec-cmd (list "build/alien" "-O2" "--file" f-aln "--out-obj" f-obj) ""))
+         (eog (sh/exec-cmd (list "build/alien" "-O2" "-g" "--file" f-aln "--out-obj" f-objg) ""))
+         (odiff (sh/exec-cmd (list "/bin/sh" "-c"
+                  (cat "test \"$(readelf -x .text '" f-obj "' | tail -n +3 | sha256sum)\" = \"$(readelf -x .text '" f-objg "' | tail -n +3 | sha256sum)\""
+                       " && readelf -SW '" f-obj "' | grep -q ' \\.text .* 64$'")) ""))
          (uv-e2e (sh/exec-cmd (list "build/alien-ir-verify" "--file" f-aln) ""))
          (x1 (if (fx= (at e1 0) 0) (sh/exec-cmd (list f-o1) "") (list 1 "" "")))
          (x2 (if (fx= (at e2 0) 0) (sh/exec-cmd (list f-o2) "") (list 1 "" "")))
@@ -5451,12 +5505,30 @@
                   (fx= (at ucvn8 0) 0) (not (s/contains (at ucvn8 1) ".Lr24cs_"))
                   (fx= (at ucvn9 0) 0) (not (s/contains (at ucvn9 1) ".Lr24cs_"))
                   (fx= (at ucv2-asm 0) 0)
-                  (fx= (at uv-zgd 0) 0) (fx= (at uv-rich 0) 0) (fx= (at uv-e2e 0) 0)
+                  (fx= (at uv-zgd 0) 0) (fx= (at uv-rich 0) 0) (fx= (at uv-bnc 0) 0) (fx= (at uv-e2e 0) 0)
+                  (fx= (at u267-p 0) 0) (equal (s/trim (at u267-p 1)) "31")
+                  (fx= (at u267-ok 0) 0) (equal (s/trim (at u267-ok 1)) "nil")
+                  (fx= (at u267-ng 0) 0) (s/contains (at u267-ng 1) "invalid align")
+                  (fx= (at u267-lp 0) 0) (s/contains (at u267-lp 1) "(7 10) (267) (0 10)")
+                  (fx= (at u267-a1 0) 0) (fx= (at u267-a2 0) 0)
+                  (fx= (at u267-fs 0) 0) (equal (s/trim (at u267-fs 1)) "t")
+                  (fx= (at u267-o1 0) 0) (not (s/contains (at u267-o1 1) "(267"))
+                  (fx= (at u267-o2 0) 0) (s/contains (at u267-o2 1) "(267)")
+                  (fx= (at u267-ac 0) 0) (s/contains (at u267-ac 1) "(128 ")
+                  (fx= (at u267-ak 0) 0) (s/contains (at u267-ak 1) "(64 ")
+                  (fx= (at u267-km1 0) 0) (equal (s/trim (at u267-km1 1)) "64")
+                  (fx= (at u267-km2 0) 0) (equal (s/trim (at u267-km2 1)) "64")
+                  (fx= (at u267-km3 0) 0) (equal (s/trim (at u267-km3 1)) "64")
+                  (fx= (at u267-lu 0) 0) (equal (s/trim (at u267-lu 1)) "nil")
+                  (fx= (at u267-lb 0) 0) (equal (s/trim (at u267-lb 1)) "-1")
+                  (fx= (at ef9o 0) 0) (fx= (at ef9g 0) 0) (fx= (at ef9d 0) 0)
+                  (fx= (at uv-t267 0) 0)
                   (fx= (at e1 0) 0) (fx= (at e2 0) 0) (fx= (at eg 0) 0)
+                  (fx= (at eo 0) 0) (fx= (at eog 0) 0) (fx= (at odiff 0) 0)
                   (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0)
                   (equal (s/trim (at x1 1)) want-e2e) (equal (s/trim (at x2 1)) want-e2e) (equal (s/trim (at xg 1)) want-e2e))))
     (if ok
-      (progn (print "[PASS] AWFY R24 soundness: reloc-bridge(pos+pause-ft+widen+asm+neg)+setcc-xor32(2x-pos+neg+irv-zgd)+rt0-12336+dm120-c1-boom+op266(enc+inc+ind-neg+dec+lr64+fs-audit+nhr+irv-richards+e2e)+sink-shl+cmov-stlf-fwd(V1+V2+V2b+9x-neg+asm)") 0)
+      (progn (print "[PASS] AWFY R24 soundness: reloc-bridge(pos+pause-ft+widen+asm+neg)+setcc-xor32(2x-pos+neg+irv-zgd)+rt0-12336+dm120-c1-boom+op266(enc+inc+ind-neg+dec+lr64+fs-audit+nhr+irv-richards+e2e)+op267-align64(pad+chk+abl+stream-a64/unaligned+fs+irv-bounce+o1-neg+o2-pos+append64+tmpl-ak64+leaf-unw64+t2-267+o2==o2g-0drift+elf64)+sink-shl+cmov-stlf-fwd(V1+V2+V2b+9x-neg+asm)") 0)
       (progn (print-err (cat "[FAIL] AWFY R24 soundness: rb1=" srb1 " rbp=" (at urb-p 1) " c1=" (at uc1-nr 1)
                              " lr=" (at u266-lr 1) " fs=" (at u266-fs 1) " zgd=" (str (at uv-zgd 0)) "/" (at uv-zgd 1)
                              " rich=" (str (at uv-rich 0)) " cv1=" scv1 " cv2=" scv2 " cv2b=" scv2b " x1=" (at x1 1) " x2=" (at x2 1))) 1))))

@@ -598,7 +598,7 @@ function xavFpCollectLblPairs(iv: readonly unknown[], i: bigint, n: bigint, dobj
 
 /**
  * Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
- * Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+ * Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
  */
 // local
 function xavFpUserInstsSafeP(insts: readonly unknown[]): boolean {
@@ -620,13 +620,13 @@ function xavFpUserInstsSafeP(insts: readonly unknown[]): boolean {
         } else {
           return null;
         }
-      } else if ((op === 191n)) {
+      } else if (((op === 191n) || (op === 267n))) {
         if (((tail(ins) === null) ||
           (pairp(tail(ins)) &&
             (tail(tail(ins)) === null) &&
             al_truthy(fixnump(nth(1n, ins))) &&
             (nth(1n, ins) >= 0n) &&
-            (nth(1n, ins) <= 31n)))) {
+            (nth(1n, ins) <= ((op === 267n) ? 63n : 31n))))) {
           return xavFpUserInstsSafeP(tail(insts));
         } else {
           return null;

@@ -275,7 +275,7 @@
   (let ((op (if (pairp ins) (car ins) nil)))
     (cond
       ((not (numberp op)) nil)
-      ((or (fx= op 0) (fx= op 21) (fx= op 51) (fx= op 191)) t)
+      ((or (fx= op 0) (fx= op 21) (fx= op 51) (fx= op 191) (fx= op 267)) t)
       ((or (fx= op 5) (fx= op 6)) (and (stringp (nth 1 ins)) (has lm (nth 2 ins))))
       ((or (fx= op 7) (fx= op 8)) (has lm (nth 1 ins)))
       ((xa-be-x64-leaf-in-p op '(1 14 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163 263))
@@ -364,7 +364,7 @@
        (xa-be-x64-leaf-flags-dead-p (get tails (nth 1 (car xs))) live tails (put seen (nth 1 (car xs)) t))))
     ((xa-be-x64-leaf-flags-use-p (car xs)) nil)
     ((xa-be-x64-leaf-in-p (car (car xs))
-       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 263 31 32 33 34 35 36 37 51 191 56 57 58 61 62 67 69 77 78 79 80 83 86 87 88 89 90 91
+       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 263 31 32 33 34 35 36 37 51 191 267 56 57 58 61 62 67 69 77 78 79 80 83 86 87 88 89 90 91
          92 94 152 168 184 185 189 195 137 183 138 207 139 141 145 148 163 266))
      (xa-be-x64-leaf-flags-dead-p (cdr xs) (xa-be-x64-leaf-minus live (xa-be-x64-leaf-flags-def (car xs)) nil) tails seen))
     (t nil)))
@@ -377,7 +377,7 @@
     (cond
       ((not (numberp op)) t)
       ((equal op 21) (xa-be-x64-leaf-in-p r '(0 1 2 8)))
-      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 16 51 80 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 16 51 80 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 267 195)) nil)
       ((xa-be-x64-leaf-in-p op '(1 2 14 38 56 77 79 92 95 114 135 143 245 261)) (equal (nth 2 ins) r))
       ((xa-be-x64-leaf-in-p op '(3 39 136 144)) (or (equal (nth 1 ins) r) (equal (nth 3 ins) r)))
       ((xa-be-x64-leaf-in-p op '(96 115 142)) (equal (nth 1 ins) r))
@@ -543,7 +543,7 @@
     (let* ((ins (car xs))
            (op (if (pairp ins) (car ins) nil)))
       (cond
-        (dead (xa-be-x64-leaf-emit-insts (cdr xs) lm conv t win64-p (if (or (equal ins (list 51)) (equal ins (list 191))) (cons ins acc) acc)))
+        (dead (xa-be-x64-leaf-emit-insts (cdr xs) lm conv t win64-p (if (or (equal ins (list 51)) (equal ins (list 191)) (equal ins (list 267))) (cons ins acc) acc)))
         ((not (xa-be-x64-leaf-mins-ok-p-opts ins lm win64-p)) 'fail)
         ((equal op 21)
          (let ((acc1
@@ -579,7 +579,7 @@
 (def xa-be-x64-leaf-ends-p (racc)
   (cond
     ((null racc) nil)
-    ((or (equal (car racc) (list 51)) (equal (car racc) (list 191))) (xa-be-x64-leaf-ends-p (cdr racc)))
+    ((or (equal (car racc) (list 51)) (equal (car racc) (list 191)) (equal (car racc) (list 267))) (xa-be-x64-leaf-ends-p (cdr racc)))
     (t (and (pairp (car racc)) (or (equal (car (car racc)) 21) (equal (car (car racc)) 7))))))
 
 ;; Machine-level half of the leaf proof with Win64 volatile-register enforcement when `win64-p` is set.
@@ -616,7 +616,7 @@
   (cond
     ((null ir) nil)
     ((and (pairp (car ir)) (equal (car (car ir)) 0) (stringp (nth 1 (car ir)))) (nth 1 (car ir)))
-    ((and (pairp (car ir)) (xa-be-x64-leaf-in-p (car (car ir)) '(50 51 191))) (xa-be-x64-leaf-first-lbl (cdr ir)))
+    ((and (pairp (car ir)) (xa-be-x64-leaf-in-p (car (car ir)) '(50 51 191 267))) (xa-be-x64-leaf-first-lbl (cdr ir)))
     (t nil)))
 
 ;; Index compiled user function IR lists by entry label, pairing each with its AIR-L function: label -> (fn . ir).

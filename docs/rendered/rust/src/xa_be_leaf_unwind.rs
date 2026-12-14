@@ -312,8 +312,8 @@ pub fn xa_be_leaf_md_next(defs: Val, off: Val, lim: Val) -> Val {
 
 /// x86-64 instruction end offsets (relative to fast-off) of every MIR instruction of insts, read from the ENCODED
 /// bytes of text (the assembler may shorten branches, so MIR sizes are not used): each non-label instruction consumes
-/// one decoded instruction, alignment padding consumes decoded NOPs up to the next 16-byte boundary, labels are empty.
-/// Returns the vector of ends, or nil unless the walk ends exactly at slow-off.
+/// one decoded instruction, alignment padding verifies canonical NOP fill up to the exact 16/32/64-byte boundary (or
+/// relaxed `(op n)` byte count), and labels are empty. Returns the vector of ends, or nil unless the walk ends at slow-off.
 pub fn xa_be_leaf_md_x64_ends(insts: Val, text: Val, pos: Val, fast_off: Val, slow_off: Val, acc: Val) -> Val {
     if insts.is_none() {
         if (pos == slow_off) {
@@ -322,11 +322,18 @@ pub fn xa_be_leaf_md_x64_ends(insts: Val, text: Val, pos: Val, fast_off: Val, sl
             None
         }
     } else {
-        let op = head(head(insts));
+        let ins = head(insts);
+        let op = head(ins);
         if (op == 0) {
             xa_be_leaf_md_x64_ends(tail(insts), text, pos, fast_off, slow_off, cons(al_wrap((pos - fast_off)), acc))
-        } else if ((op == 51) || (op == 191)) {
-            let np = xa_be_leaf_md_x64_pad(text, pos, slow_off);
+        } else if ((op == 51) || (op == 191) || (op == 267)) {
+            let mask = (if (op == 267) { 63 } else { (if (op == 191) { 31 } else { 15 }) });
+            let end = if (pairp(tail(ins)) && numberp(nth(1, ins)) && (nth(1, ins) >= 0) && (nth(1, ins) <= mask)) {
+                al_wrap((pos + nth(1, ins)))
+            } else {
+                (al_wrap((pos + mask)) & al_wrap((0 - al_wrap((mask + 1)))))
+            };
+            let np = xa_be_leaf_md_x64_pad(text, pos, slow_off, end);
             if (np < 0) {
                 None
             } else {
@@ -343,19 +350,16 @@ pub fn xa_be_leaf_md_x64_ends(insts: Val, text: Val, pos: Val, fast_off: Val, sl
     }
 }
 
-/// Skip decoded padding instructions from pos to the next 16-byte boundary (-1 when it overshoots the range).
-pub fn xa_be_leaf_md_x64_pad(text: Val, pos: Val, lim: Val) -> Val {
-    if ((pos & 15) == 0) {
-        pos
-    } else if (pos >= lim) {
+/// Verify `text[pos..end)` is an exact canonical x86-64 NOP fill and within `lim` (returns `end`, else `-1`).
+pub fn xa_be_leaf_md_x64_pad(text: Val, pos: Val, lim: Val, end: Val) -> Val {
+    if ((end < pos) || (end > lim)) {
         -1
+    } else if (pos == end) {
+        pos
+    } else if ((&text[pos..end] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == xa_be_leaf_gm_nops(al_wrap((end - pos)))) {
+        end
     } else {
-        let n = xa_dwc_pk_len(xa_dwc_decode(text, pos, lim));
-        if (n <= 0) {
-            -1
-        } else {
-            xa_be_leaf_md_x64_pad(text, al_wrap((pos + n)), lim)
-        }
+        -1
     }
 }
 

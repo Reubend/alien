@@ -985,7 +985,7 @@ func xaBeX64LeafMirRegs(ins any, lm any, rmask any, win64P any, mo any) any {
 		} else {
 			return -1
 		}
-	} else if alTruthy(xaBeX64LeafInP(op, []any{0, 21, 51, 191, 52})) {
+	} else if alTruthy(xaBeX64LeafInP(op, []any{0, 21, 51, 191, 267, 52})) {
 		return 0
 	} else if ((op == 5) || (op == 6)) {
 		if (stringp(nth(1, ins)) && alHas(lm, nth(2, ins))) {
@@ -1330,7 +1330,7 @@ func xaBeX64LeafUEmitInsts(xs any, lm any, rmask any, win64P any, memP any, dead
 				win64P,
 				memP,
 				true,
-				func() any { if (alEqual(ins, []any{51}) || alEqual(ins, []any{191})) { return alCons(ins, acc) }; return acc }(),
+				func() any { if (alEqual(ins, []any{51}) || alEqual(ins, []any{191}) || alEqual(ins, []any{267})) { return alCons(ins, acc) }; return acc }(),
 				used,
 			)
 		} else {
@@ -1764,6 +1764,7 @@ func xaBeLeafPromoStep(ins any, isa any, scratch any) any {
 					21,
 					51,
 					191,
+					267,
 					10,
 					13,
 					22,

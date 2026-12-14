@@ -1615,6 +1615,7 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
       case int64_t{188}:
       case int64_t{190}:
       case int64_t{191}:
+      case int64_t{267}:
       case int64_t{239}:
       case int64_t{240}:
       case int64_t{241}:

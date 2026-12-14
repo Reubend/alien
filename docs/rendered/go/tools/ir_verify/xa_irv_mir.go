@@ -929,12 +929,12 @@ func xavAmirCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls 
 		alen := xavListLen(ins)
 		if ((!numberp(op)) ||
 			(op < 0) ||
-			(op > 266) ||
+			(op > 267) ||
 			(op == 146) ||
 			(op == 147) ||
 			(op == 149) ||
 			(op == 182)) {
-			return alCat(fnName, "@", alStr(idx), ": MIR opcode out of range 0..266: ", alStr(op))
+			return alCat(fnName, "@", alStr(idx), ": MIR opcode out of range 0..267: ", alStr(op))
 		} else {
 			__xar_case_k := op
 			switch __xar_case_k {
@@ -1191,12 +1191,15 @@ func xavAmirCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls 
 				} else {
 					return nil
 				}
-			case 191:
+			case 191, 267:
 				if ((alen == 1) ||
-					((alen == 2) && alTruthy(fixnump(xavI1(ins))) && (xavI1(ins) >= 0) && (xavI1(ins) <= 31))) {
+					((alen == 2) &&
+						alTruthy(fixnump(xavI1(ins))) &&
+						(xavI1(ins) >= 0) &&
+						(xavI1(ins) <= func() any { if (op == 267) { return 63 }; return 31 }()))) {
 					return nil
 				} else {
-					return alCat(fnName, "@", alStr(idx), ": invalid align32 operand in op 191")
+					return alCat(fnName, "@", alStr(idx), ": invalid align operand in op ", alStr(op))
 				}
 			case 189:
 				if ((alen == 3) && alTruthy(xavRegOkP(xavI1(ins))) && alTruthy(xavRegOkP(xavI2(ins)))) {
@@ -1806,7 +1809,7 @@ func xavAmirRwMasks(ins any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 5, 6, 7, 8, 9, 20, 21, 75, 150, 186, 191:
+	case 0, 5, 6, 7, 8, 9, 20, 21, 75, 150, 186, 191, 267:
 		return alValues(0, 0, 0, 0)
 	case 1, 2, 14:
 		return alValues(xavBitm(xavI2(ins)), xavBitm(xavI1(ins)), 0, 0)
@@ -1845,7 +1848,7 @@ func xavAmirMemInfo(ins any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 263, 266, 31, 32, 33, 34, 35, 36, 37, 70, 71, 75, 76, 77, 140, 141, 145, 148, 150, 163, 186, 191:
+	case 0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 263, 266, 267, 31, 32, 33, 34, 35, 36, 37, 70, 71, 75, 76, 77, 140, 141, 145, 148, 150, 163, 186, 191:
 		return alValues(0, 0, 0, 0)
 	case 2:
 		return alValues(1, xavI2(ins), xavI3(ins), 8)
@@ -2528,7 +2531,7 @@ func xavAmirNhrScanInsts(insts []any, idx int64, blkStart int64, imap any, l2b X
 		}()
 		if ((!numberp(op)) ||
 			(op < 0) ||
-			(op > 266) ||
+			(op > 267) ||
 			(op == 146) ||
 			(op == 147) ||
 			(op == 149) ||

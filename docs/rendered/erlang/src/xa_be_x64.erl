@@ -5023,7 +5023,7 @@ xa_be_x64_peep_dead_rr_p(D, Xs, RefM, Fuel) ->
                     true -> xa_be_x64_peep_dead_rr_p(D, al_cdr(Xs), RefM, Fuel);
                     false -> nil
                 end;
-                false -> case ((Op =:= 51) orelse (Op =:= 191)) of
+                false -> case ((Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
                     true -> xa_be_x64_peep_dead_rr_p(D, al_cdr(Xs), RefM, Fuel);
                     false -> case (Op =:= 21) of
                         true -> xa_be_x64_peep_dead_at_ret_p(D);
@@ -5178,6 +5178,7 @@ xa_be_x64_pp_flags_dead_jmp_p(Xs, LtM, Fuel) ->
                             (Op =:= 51) orelse
                             (Op =:= 186) orelse
                             (Op =:= 191) orelse
+                            (Op =:= 267) orelse
                             (Op =:= 148)) of
                             true -> xa_be_x64_pp_flags_dead_jmp_p(al_cdr(Xs), LtM, al_wrap((Fuel - 1)));
                             false -> nil

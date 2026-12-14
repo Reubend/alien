@@ -32,11 +32,11 @@ func xaBeLeafGmZerosP(_ text: Any?, _ p: Any?, _ b: Any?) -> Any? {
     }
 }
 
-/// True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` NOPs, or
-/// `align8` zero bytes. A zero-length gap is fill.
+/// True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` / `align64` NOPs,
+/// or `align8` zero bytes. A zero-length gap is fill.
 func xaBeLeafGmX64FillP(_ text: Any?, _ p: Any?, _ b: Any?) -> Any? {
     return (p == b ||
-        ((xaBeLeafGmUp(p, 16) == b || xaBeLeafGmUp(p, 32) == b) &&
+        ((xaBeLeafGmUp(p, 16) == b || xaBeLeafGmUp(p, 32) == b || xaBeLeafGmUp(p, 64) == b) &&
             substring(text, p, b) == xaBeLeafGmNops(b - p)) ||
         (xaBeLeafGmUp(p, 8) == b && (xaBeLeafGmZerosP(text, p, b)) != nil))
 }

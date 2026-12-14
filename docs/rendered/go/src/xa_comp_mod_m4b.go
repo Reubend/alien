@@ -3338,7 +3338,7 @@ func xaAirM4bParFusedChunk(task any) any {
 		bclos := func() any { if alTruthy(jit0) { return nil }; return reverse(alTail(b3)) }()
 		jitF := alOr(jit0, func() any { return xaAirM4bAnyFullRuntimeRefP(bclos) })
 		cpos0 := alHead(csst)
-		cpad := func() any { if alTruthy(xaCmodO2P(mf)) { return xaAlign32Pad(cpos0) }; return 0 }()
+		cpad := func() any { if alTruthy(xaCmodO2P(mf)) { return xaAlign64Pad(cpos0) }; return 0 }()
 		cpos := alWrap((cpos0 + cpad))
 		cacc := xaPushNops(cpad, nth(2, csst))
 		packed := xaParPackCacc(cacc, 0, nil, nil)

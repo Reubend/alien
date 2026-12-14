@@ -773,7 +773,7 @@ function xaObjCoffEmitWithDsecs(bundle, dsecs) {
   const outRev = (() => {
     const __th_1 = null;
     const __th_2 = xaObjCoffPushFhdr(nsec, symPtr, nsyms, __th_1);
-    const __th_3 = xaObjCoffPushShdr(".text", textSz, textPtr, trelPtr, ntRels, 1615855648n, __th_2);
+    const __th_3 = xaObjCoffPushShdr(".text", textSz, textPtr, trelPtr, ntRels, 1617952800n, __th_2);
     const __th_4 = xaObjCoffPushShdr(".rdata", 0n, 0n, 0n, 0n, 1077936192n, __th_3);
     const __th_5 = xaObjCoffPushShdr(".data", dataSz, dataPtr, drelPtr, ndRels, 3226468416n, __th_4);
     const __th_6 = xaObjCoffPushShdr(".bss", bssSz, 0n, 0n, 0n, 3226468480n, __th_5);

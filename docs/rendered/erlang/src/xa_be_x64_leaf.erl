@@ -483,7 +483,7 @@ xa_be_x64_leaf_mins_ok_p_opts(Ins, Lm, Win64P) ->
     end,
     case (not is_number(Op)) of
         true -> nil;
-        false -> case ((Op =:= 0) orelse (Op =:= 21) orelse (Op =:= 51) orelse (Op =:= 191)) of
+        false -> case ((Op =:= 0) orelse (Op =:= 21) orelse (Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
             true -> true;
             false -> case ((Op =:= 5) orelse (Op =:= 6)) of
                 true -> (is_list(al_nth(1, Ins)) andalso maps:is_key(al_nth(2, Ins), Lm));
@@ -706,6 +706,7 @@ xa_be_x64_leaf_flags_dead_p(Xs, Live, Tails, Seen) ->
                                     37,
                                     51,
                                     191,
+                                    267,
                                     56,
                                     57,
                                     58,
@@ -798,6 +799,7 @@ xa_be_x64_leaf_reads_reg_p(Ins, R) ->
                     184,
                     185,
                     191,
+                    267,
                     195
                 ]
             )) of
@@ -1123,7 +1125,7 @@ xa_be_x64_leaf_emit_insts(Xs, Lm, Conv, Dead, Win64P, Acc) ->
                     Conv,
                     true,
                     Win64P,
-                    case ((Ins =:= [51]) orelse (Ins =:= [191])) of
+                    case ((Ins =:= [51]) orelse (Ins =:= [191]) orelse (Ins =:= [267])) of
                         true -> al_cons(Ins, Acc);
                         false -> Acc
                     end
@@ -1201,7 +1203,7 @@ xa_be_x64_leaf_emit_blks(Blks, Seen, Lm, Conv, Win64P, Acc) ->
 xa_be_x64_leaf_ends_p(Racc) ->
     case (Racc =:= nil orelse Racc =:= []) of
         true -> nil;
-        false -> case ((al_car(Racc) =:= [51]) orelse (al_car(Racc) =:= [191])) of
+        false -> case ((al_car(Racc) =:= [51]) orelse (al_car(Racc) =:= [191]) orelse (al_car(Racc) =:= [267])) of
             true -> xa_be_x64_leaf_ends_p(al_cdr(Racc));
             false -> (al_pairp(al_car(Racc)) andalso
                 ((al_car(al_car(Racc)) =:= 21) orelse (al_car(al_car(Racc)) =:= 7)))
@@ -1280,7 +1282,8 @@ xa_be_x64_leaf_first_lbl(Ir) ->
         true -> nil;
         false -> case (al_pairp(al_car(Ir)) andalso (al_car(al_car(Ir)) =:= 0) andalso is_list(al_nth(1, al_car(Ir)))) of
             true -> al_nth(1, al_car(Ir));
-            false -> case (al_pairp(al_car(Ir)) andalso al_truthy(xa_be_x64_leaf_in_p(al_car(al_car(Ir)), [50, 51, 191]))) of
+            false -> case (al_pairp(al_car(Ir)) andalso
+                al_truthy(xa_be_x64_leaf_in_p(al_car(al_car(Ir)), [50, 51, 191, 267]))) of
                 true -> xa_be_x64_leaf_first_lbl(al_cdr(Ir));
                 false -> nil
             end

@@ -1568,7 +1568,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   );
 }
 
-/// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
+/// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`.
 // local
 [[nodiscard]] AlVal xa_obj_elf_tail_meta(auto bundle) {
   const auto tail = xa_obj_bss_drop(bundle, int64_t{15});
@@ -1589,7 +1589,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       (al_nth(int64_t{1}, m) > int64_t{0})) {
       return al_nth(int64_t{1}, m);
     } else {
-      return int64_t{32};
+      return int64_t{64};
     }
   }();
   const auto szm = al_if((al_is_pair(m) && al_is_pair(al_tail(m)) && al_is_pair(al_tail(al_tail(m)))), [&]() { return al_nth(int64_t{2}, m); }, [&]() { return nullptr; });
@@ -2675,6 +2675,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{37},
       int64_t{51},
       int64_t{191},
+      int64_t{267},
       int64_t{56},
       int64_t{57},
       int64_t{58},
@@ -2756,6 +2757,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{184},
       int64_t{185},
       int64_t{191},
+      int64_t{267},
       int64_t{195}
     )
   ))) {
@@ -2812,6 +2814,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{184},
       int64_t{185},
       int64_t{191},
+      int64_t{267},
       int64_t{195}
     )
   ))) {
@@ -3184,7 +3187,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto op = al_if(al_is_pair(ins), [&]() { return al_head(ins); }, [&]() { return nullptr; });
   if (!al_is_int(op)) {
     return nullptr;
-  } else if ((op == int64_t{51}) || (op == int64_t{191})) {
+  } else if ((op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
     return true;
   } else if (al_truthy(xa_be_x64_leaf_in_p(
     op,
@@ -3479,7 +3482,15 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         cnt,
         ub,
         true,
-        al_if((al_equal(ins, al_list(int64_t{51})) || al_equal(ins, al_list(int64_t{191}))), [&]() { return al_cons(ins, acc); }, [&]() { return acc; })
+        [&]() -> AlVal {
+          if (al_equal(ins, al_list(int64_t{51})) ||
+            al_equal(ins, al_list(int64_t{191})) ||
+            al_equal(ins, al_list(int64_t{267}))) {
+            return al_cons(ins, acc);
+          } else {
+            return acc;
+          }
+        }()
       );
     } else if (al_truthy(xa_ffi_cstr_mir_bail_blk_p(xs))) {
       return al_list(al_cons(al_list(int64_t{7}, l_bail), acc), cnt, true);

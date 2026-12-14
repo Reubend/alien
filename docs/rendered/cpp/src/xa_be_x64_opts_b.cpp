@@ -1445,6 +1445,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{248}:
       case int64_t{51}:
       case int64_t{191}:
+      case int64_t{267}:
       case int64_t{71}:
       case int64_t{75}:
       case int64_t{186}:
@@ -1856,6 +1857,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{50}:
       case int64_t{51}:
       case int64_t{191}:
+      case int64_t{267}:
       case int64_t{52}:
       case int64_t{53}:
       case int64_t{54}:
@@ -2337,6 +2339,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         (op == int64_t{21}) ||
         (op == int64_t{51}) ||
         (op == int64_t{191}) ||
+        (op == int64_t{267}) ||
         (op == int64_t{52}) ||
         (op == int64_t{54}) ||
         (op == int64_t{55}) ||
@@ -5299,6 +5302,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{8}:
       case int64_t{51}:
       case int64_t{191}:
+      case int64_t{267}:
       case int64_t{150}:
       {
         return int64_t{0};
@@ -6913,7 +6917,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (op == int64_t{75}) ||
     (op == int64_t{150}) ||
     (op == int64_t{186}) ||
-    (op == int64_t{191})) {
+    (op == int64_t{191}) ||
+    (op == int64_t{267})) {
     return nullptr;
   } else if ((op == int64_t{18}) ||
     (op == int64_t{19}) ||
@@ -7108,7 +7113,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (op == int64_t{75}) ||
     (op == int64_t{150}) ||
     (op == int64_t{186}) ||
-    (op == int64_t{191})) {
+    (op == int64_t{191}) ||
+    (op == int64_t{267})) {
     return int64_t{0};
   } else if (al_is_null(al_tail(ins))) {
     return int64_t{61448};
@@ -7843,7 +7849,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto op = al_head(ins);
     if ((op == int64_t{10}) && (al_head(al_tail(ins)) == r)) {
       return al_cons(acc, xs);
-    } else if ((op == int64_t{51}) || (op == int64_t{191})) {
+    } else if ((op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
       return xa_be_x64_pp_skip_indep(
         r,
         al_tail(xs),

@@ -336,6 +336,13 @@ template <typename T> inline bool al_is_str(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_str(*x);
   else { (void)x; return false; }
 }
+template <typename T> inline bool al_is_int(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) { (void)x; return true; }
+  else if constexpr (requires { x.is_int(); }) return x.is_int();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_int(*x);
+  else { (void)x; return false; }
+}
 template <typename T> inline int64_t al_int(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) return static_cast<int64_t>(x);
@@ -432,7 +439,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_md_has_lbl_p(auto xs, auto isa, auto l);
 [[nodiscard]] AlVal xa_be_leaf_md_nth(auto xs, auto i);
 [[nodiscard]] AlVal xa_be_leaf_md_starts_p(auto xs, auto p);
-[[nodiscard]] AlVal xa_be_leaf_md_x64_pad(auto text, auto pos, auto lim);
+[[nodiscard]] AlVal xa_be_leaf_md_x64_pad(auto text, auto pos, auto lim, auto end);
 [[nodiscard]] AlVal xa_be_leaf_md_enc_bytes(auto xs, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_md_enc_saves(auto sv, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_md_enc_epis(auto es, auto acc);
@@ -799,8 +806,8 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// x86-64 instruction end offsets (relative to fast-off) of every MIR instruction of insts, read from the ENCODED
 /// bytes of text (the assembler may shorten branches, so MIR sizes are not used): each non-label instruction consumes
-/// one decoded instruction, alignment padding consumes decoded NOPs up to the next 16-byte boundary, labels are empty.
-/// Returns the vector of ends, or nil unless the walk ends exactly at slow-off.
+/// one decoded instruction, alignment padding verifies canonical NOP fill up to the exact 16/32/64-byte boundary (or
+/// relaxed `(op n)` byte count), and labels are empty. Returns the vector of ends, or nil unless the walk ends at slow-off.
 [[nodiscard]] AlVal xa_be_leaf_md_x64_ends(auto insts, auto text, auto pos, auto fast_off, auto slow_off, auto acc) {
   if (al_is_null(insts)) {
     if (pos == slow_off) {
@@ -809,7 +816,8 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       return nullptr;
     }
   } else {
-    const auto op = al_head(al_head(insts));
+    const auto ins = al_head(insts);
+    const auto op = al_head(ins);
     if (al_equal(op, int64_t{0})) {
       return xa_be_leaf_md_x64_ends(
         al_tail(insts),
@@ -819,8 +827,27 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         slow_off,
         al_cons(al_fx_sub(pos, fast_off), acc)
       );
-    } else if (al_equal(op, int64_t{51}) || al_equal(op, int64_t{191})) {
-      const auto np = xa_be_leaf_md_x64_pad(text, pos, slow_off);
+    } else if (al_equal(op, int64_t{51}) || al_equal(op, int64_t{191}) || al_equal(op, int64_t{267})) {
+      const auto mask = [&]() -> AlVal {
+        if (al_equal(op, int64_t{267})) {
+          return int64_t{63};
+        } else if (al_equal(op, int64_t{191})) {
+          return int64_t{31};
+        } else {
+          return int64_t{15};
+        }
+      }();
+      const auto end = [&]() -> AlVal {
+        if (al_is_pair(al_tail(ins)) &&
+          al_is_int(al_nth(int64_t{1}, ins)) &&
+          (al_nth(int64_t{1}, ins) >= int64_t{0}) &&
+          (al_nth(int64_t{1}, ins) <= mask)) {
+          return al_fx_add(pos, al_nth(int64_t{1}, ins));
+        } else {
+          return (al_fx_add(pos, mask) & al_fx_sub(int64_t{0}, al_fx_add(mask, int64_t{1})));
+        }
+      }();
+      const auto np = xa_be_leaf_md_x64_pad(text, pos, slow_off, end);
       if (np < int64_t{0}) {
         return nullptr;
       } else {
@@ -851,19 +878,16 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Skip decoded padding instructions from pos to the next 16-byte boundary (-1 when it overshoots the range).
-[[nodiscard]] AlVal xa_be_leaf_md_x64_pad(auto text, auto pos, auto lim) {
-  if ((pos & int64_t{15}) == int64_t{0}) {
-    return pos;
-  } else if (pos >= lim) {
+/// Verify `text[pos..end)` is an exact canonical x86-64 NOP fill and within `lim` (returns `end`, else `-1`).
+[[nodiscard]] AlVal xa_be_leaf_md_x64_pad(auto text, auto pos, auto lim, auto end) {
+  if ((end < pos) || (end > lim)) {
     return int64_t{-1};
+  } else if (pos == end) {
+    return pos;
+  } else if (al_equal(al_sub(text, pos, end), xa_be_leaf_gm_nops(al_fx_sub(end, pos)))) {
+    return end;
   } else {
-    const auto n = xa_dwc_pk_len(xa_dwc_decode(text, pos, lim));
-    if (n <= int64_t{0}) {
-      return int64_t{-1};
-    } else {
-      return xa_be_leaf_md_x64_pad(text, al_fx_add(pos, n), lim);
-    }
+    return int64_t{-1};
   }
 }
 

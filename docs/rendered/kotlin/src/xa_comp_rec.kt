@@ -5614,7 +5614,7 @@ private fun xaBeX64SwFtFlagsDeadP(xs: Any?, tails: Any?, depth: Any?): Any? {
             val ins = xs.first
             val op = ins.first
             when {
-                (op == 0L || op == 50L || op == 51L || op == 191L) -> {
+                (op == 0L || op == 50L || op == 51L || op == 191L || op == 267L) -> {
                     return xaBeX64SwFtFlagsDeadP(xs.second, tails, depth)
                 }
                 (op == 7L && (xaBeX64PeepLocalLblP(nth(1L, ins))) != null) -> {

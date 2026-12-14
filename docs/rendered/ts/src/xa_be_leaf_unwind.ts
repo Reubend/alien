@@ -352,8 +352,8 @@ export function xaBeLeafMdNext(defs: unknown, off: unknown, lim: unknown): unkno
 /**
  * x86-64 instruction end offsets (relative to fast-off) of every MIR instruction of insts, read from the ENCODED
  * bytes of text (the assembler may shorten branches, so MIR sizes are not used): each non-label instruction consumes
- * one decoded instruction, alignment padding consumes decoded NOPs up to the next 16-byte boundary, labels are empty.
- * Returns the vector of ends, or nil unless the walk ends exactly at slow-off.
+ * one decoded instruction, alignment padding verifies canonical NOP fill up to the exact 16/32/64-byte boundary (or
+ * relaxed `(op n)` byte count), and labels are empty. Returns the vector of ends, or nil unless the walk ends at slow-off.
  */
 export function xaBeLeafMdX64Ends(insts: unknown, text: unknown, pos: unknown, fastOff: unknown, slowOff: unknown, acc: unknown): unknown {
   if ((insts === null)) {
@@ -363,11 +363,18 @@ export function xaBeLeafMdX64Ends(insts: unknown, text: unknown, pos: unknown, f
       return null;
     }
   } else {
-    const op = head(head(insts));
+    const ins = head(insts);
+    const op = head(ins);
     if (al_equal(op, 0n)) {
       return xaBeLeafMdX64Ends(tail(insts), text, pos, fastOff, slowOff, cons(al_wrap((pos - fastOff)), acc));
-    } else if ((al_equal(op, 51n) || al_equal(op, 191n))) {
-      const np = xaBeLeafMdX64Pad(text, pos, slowOff);
+    } else if ((al_equal(op, 51n) || al_equal(op, 191n) || al_equal(op, 267n))) {
+      const mask = (al_equal(op, 267n) ? 63n : (al_equal(op, 191n) ? 31n : 15n));
+      const end = (
+        (pairp(tail(ins)) && numberp(nth(1n, ins)) && (nth(1n, ins) >= 0n) && (nth(1n, ins) <= mask))
+          ? al_wrap((pos + nth(1n, ins)))
+          : (al_wrap((pos + mask)) & al_wrap((0n - al_wrap((mask + 1n)))))
+      );
+      const np = xaBeLeafMdX64Pad(text, pos, slowOff, end);
       if ((np < 0n)) {
         return null;
       } else {
@@ -384,19 +391,16 @@ export function xaBeLeafMdX64Ends(insts: unknown, text: unknown, pos: unknown, f
   }
 }
 
-/** Skip decoded padding instructions from pos to the next 16-byte boundary (-1 when it overshoots the range). */
-export function xaBeLeafMdX64Pad(text: unknown, pos: unknown, lim: unknown): unknown {
-  if (((pos & 15n) === 0n)) {
-    return pos;
-  } else if ((pos >= lim)) {
+/** Verify `text[pos..end)` is an exact canonical x86-64 NOP fill and within `lim` (returns `end`, else `-1`). */
+export function xaBeLeafMdX64Pad(text: unknown, pos: unknown, lim: unknown, end: unknown): unknown {
+  if (((end < pos) || (end > lim))) {
     return -1n;
+  } else if ((pos === end)) {
+    return pos;
+  } else if (al_equal(al_sub(text, pos, end), xaBeLeafGmNops(al_wrap((end - pos))))) {
+    return end;
   } else {
-    const n = xaDwcPkLen(xaDwcDecode(text, pos, lim));
-    if ((n <= 0n)) {
-      return -1n;
-    } else {
-      return xaBeLeafMdX64Pad(text, al_wrap((pos + n)), lim);
-    }
+    return -1n;
   }
 }
 

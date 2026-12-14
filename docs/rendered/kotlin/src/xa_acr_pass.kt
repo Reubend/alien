@@ -2415,7 +2415,7 @@ private fun xaAcrCfgSplit(xs: Any?, bid: Any?, icnt: Any?, jst: Any?, lblsRev: A
                     )
                 }
             }
-            (op == 50L || op == 51L || op == 191L) -> {
+            (op == 50L || op == 51L || op == 191L || op == 267L) -> {
                 return xaAcrCfgSplit(rest, bid, icnt, jst, lblsRev, lblMap, rawAcc, coldMap, decB, tpfx)
             }
             op == 9L -> {

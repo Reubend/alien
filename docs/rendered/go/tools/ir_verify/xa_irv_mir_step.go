@@ -3527,6 +3527,7 @@ func xavAmirExecBlk(idx int64, end int64, imap XaiInstVec, st XaiAmirSt, fnName 
 			((op == 0) ||
 				(op == 75) ||
 				(op == 191) ||
+				(op == 267) ||
 				(((op == 10) || (op == 13) || (op == 22) || (op == 28)) &&
 					(!(alTruthy(xavAmirNhrFlagReadP(ins, op, rtTbls, fnName))))) ||
 				(((op == 5) || (op == 6)) && alHas(l2b, xavLblKey(xavI2(ins)))) ||
@@ -5057,8 +5058,8 @@ func xavAmirPreInsts(insts any, idx int64, fname string, codeLbls XaiStrSet, own
 	} else {
 		ins := alHead(insts)
 		alen := func() any { if pairp(ins) { return xavListLen(ins) }; return -1 }()
-		if (!((alen > 0) && numberp(alHead(ins)) && (alHead(ins) >= 0) && (alHead(ins) <= 266))) {
-			return alValues(alCat(fname, "@", alStr(idx), ": malformed IR instruction (expected a proper list headed by an opcode 0..266): ", alStr(ins)), codeLbls, owners, dupErr, ll)
+		if (!((alen > 0) && numberp(alHead(ins)) && (alHead(ins) >= 0) && (alHead(ins) <= 267))) {
+			return alValues(alCat(fname, "@", alStr(idx), ": malformed IR instruction (expected a proper list headed by an opcode 0..267): ", alStr(ins)), codeLbls, owners, dupErr, ll)
 		} else if ((!(alEq(alHead(ins), 0))) || (alen < 2)) {
 			return xavAmirPreInsts(alTail(insts), alWrap((idx + 1)), fname, codeLbls, owners, dupErr, ll)
 		} else {

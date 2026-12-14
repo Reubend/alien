@@ -2534,6 +2534,7 @@ private fun xaBeX64R15bPfxInsP(ins: Any?): Any? {
     val op = ins.first
     return (op == 0L ||
         op == 191L ||
+        op == 267L ||
         op == 5L ||
         op == 7L ||
         ins == listOf(150L, 224L, 0L) ||
@@ -2705,7 +2706,7 @@ private fun xaBeX64R15bEntryLeadP(ir: Any?): Any? {
         op == 0L -> {
             return stringp(nth(1L, ir.first))
         }
-        (op == 51L || op == 191L) -> {
+        (op == 51L || op == 191L || op == 267L) -> {
             return (pairp(ir.second) && xaBeX64R15bEntryLeadP(ir.second) != null)
         }
         else -> {

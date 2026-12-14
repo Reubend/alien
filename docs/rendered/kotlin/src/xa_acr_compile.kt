@@ -299,7 +299,7 @@ fun xaAcrCParCompileUserChunk(task: Any?): Any? {
     val sdefs = nth(2L, res)
     val chunkMf = nth(3L, res)
     val cpos0 = csst.first
-    val cpad = xaAlign32Pad(cpos0)
+    val cpad = if (o2P != null) xaAlign64Pad(cpos0) else xaAlign32Pad(cpos0)
     val cpos = cpos0 + cpad
     val cacc = xaAcrCNormCaccStrs(xaPushNops(cpad, nth(2L, csst)), null)
     val packed = xaParPackCacc(cacc, 0L, null, null)
@@ -341,7 +341,7 @@ private fun xaAcrCCompileUserFns(funcs: Any?, modData: Any?, fnLblMap: Any?, dat
         val resVec = pmapVec(xaAcrCParCompileUserChunk, tasks)
         val mf1 = xaAcrCFoldChunkMf(resVec, 0L, resVec.size, mf)
         val pos0 = sst.first
-        val pad0 = xaAlign32Pad(pos0)
+        val pad0 = if (o2P != null) xaAlign64Pad(pos0) else xaAlign32Pad(pos0)
         val pos0a = pos0 + pad0
         val acc0a = xaPushNops(pad0, nth(2L, sst))
         val merged = xaParMergeChunksOpts(
@@ -390,7 +390,7 @@ private fun xaAcrCCompileOptFns(optFns: Any?, optData: Any?, mergedLbls: Any?, o
         val tasks = xaAirSplitChunksRr(optFns, nworkers, id0, 10000000L, cmodw, mergedLbls, optDm, null, null)
         val resVec = pmapVec(xaAirParCompileChunk, tasks)
         val pos0 = sst2.first
-        val pad0 = xaAlign32Pad(pos0)
+        val pad0 = if (xaCmodO2P(cmod0d) != null) xaAlign64Pad(pos0) else xaAlign32Pad(pos0)
         val pos0a = pos0 + pad0
         val acc0a = xaPushNops(pad0, nth(2L, sst2))
         return xaParMergeChunksOpts(

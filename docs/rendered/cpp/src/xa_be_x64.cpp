@@ -6225,7 +6225,7 @@ template <typename A = AlVal>
       } else {
         return nullptr;
       }
-    } else if ((op == int64_t{51}) || (op == int64_t{191})) {
+    } else if ((op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
       return xa_be_x64_peep_dead_rr_p(d, al_tail(xs), ref_m, fuel);
     } else if (op == int64_t{21}) {
       return xa_be_x64_peep_dead_at_ret_p(d);
@@ -6389,6 +6389,7 @@ template <typename A = AlVal>
       (op == int64_t{51}) ||
       (op == int64_t{186}) ||
       (op == int64_t{191}) ||
+      (op == int64_t{267}) ||
       (op == int64_t{148})) {
       return xa_be_x64_pp_flags_dead_jmp_p(al_tail(xs), lt_m, al_fx_sub(fuel, int64_t{1}));
     } else {

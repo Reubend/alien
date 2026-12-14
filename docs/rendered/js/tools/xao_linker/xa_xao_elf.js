@@ -1790,7 +1790,7 @@ function xalCollectTopSyms(initSyms, symVa, acc) {
 /** @param {readonly XalIdxobjpair[]} iobjs @param {bigint} curOff @param {XalIntmap} symVa @param {XalIdxintmap} toffsMap @param {XalStrlist} initSymsRev @param {readonly XalIdxobjpair[]} rtRev @param {readonly XalIdxobjpair[]} nonrtRev @param {boolean} isA64 @returns {readonly unknown[]} */
 function xalP1Text(iobjs, curOff, symVa, toffsMap, initSymsRev, rtRev, nonrtRev, isA64, venCounts) {
   if ((iobjs === null)) {
-    const pad = xalAlignPad(curOff, 32n);
+    const pad = xalAlignPad(curOff, (al_truthy(isA64) ? 32n : 64n));
     const initOff = al_wrap((curOff + pad));
     const baseInitSyms = reverse(initSymsRev);
     const topSyms = xalCollectTopSyms(baseInitSyms, symVa, null);
@@ -1855,7 +1855,7 @@ function xalP1Text(iobjs, curOff, symVa, toffsMap, initSymsRev, rtRev, nonrtRev,
         0n
       ];
     } else {
-      const pad = xalAlignPad(curOff, 32n);
+      const pad = xalAlignPad(curOff, (al_truthy(isA64) ? 32n : 64n));
       const objOff = al_wrap((curOff + pad));
       const [symVa2, err] = xalRegDefs(tdefs, al_wrap((4194304n + objOff)), tlen, [objId, "TEXT_DEF"], symVa);
       if (al_truthy(err)) {

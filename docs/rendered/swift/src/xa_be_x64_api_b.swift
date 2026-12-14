@@ -2370,6 +2370,7 @@ private func xaBeX64R15bPfxInsP(_ ins: Any?) -> Any? {
     let op = ins.0
     return (op == 0 ||
         op == 191 ||
+        op == 267 ||
         op == 5 ||
         op == 7 ||
         ins == [150, 224, 0] ||
@@ -2502,7 +2503,7 @@ private func xaBeX64R15bEntryLeadP(_ ir: Any?) -> Any? {
     let op = ir.0.0
     if op == 0 {
         return stringp(nth(1, ir.0))
-    } else if (op == 51 || op == 191) {
+    } else if (op == 51 || op == 191 || op == 267) {
         return (pairp(ir.1) && xaBeX64R15bEntryLeadP(ir.1) != nil)
     } else {
         return nil

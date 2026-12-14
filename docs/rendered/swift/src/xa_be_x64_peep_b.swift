@@ -289,7 +289,7 @@ private func xaBeX64ExtSext16(_ k: Any?) -> Any? {
 /// True when `ins` is a straight-line op that neither reads nor writes GPR `r` (safe inside a u16-skip prefix).
 private func xaBeX64ExtIndepInsP(_ ins: Any?, _ r: Any?) -> Any? {
     let op = ins.0
-    if (op == 51 || op == 191) {
+    if (op == 51 || op == 191 || op == 267) {
         return true
     } else if (op == 1 ||
         op == 2 ||
@@ -593,7 +593,7 @@ private func xaBeX64ExtU16PairLoop(_ xs: Any?, _ ltM: Any?, _ acc: Any?) -> Any?
 private func xaBeX64ExtDefMask(_ ins: Any?) -> Any? {
     let op = ins.0
     switch op {
-    case 0, 3, 5, 6, 7, 8, 10, 13, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 50, 51, 71, 75, 136, 142, 144, 186, 188, 190, 191, 210, 211, 248:
+    case 0, 3, 5, 6, 7, 8, 10, 13, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 50, 51, 71, 75, 136, 142, 144, 186, 188, 190, 191, 267, 210, 211, 248:
         return 0
     case 17:
         return 2048
@@ -1046,7 +1046,8 @@ private func xaBeX64SpMentionsRegP(_ ins: Any?, _ r: Any?) -> Any? {
         op == 52 ||
         op == 75 ||
         op == 186 ||
-        op == 191) {
+        op == 191 ||
+        op == 267) {
         return nil
     } else if (op == 1 ||
         op == 2 ||
@@ -3373,7 +3374,7 @@ private func xaBeX64AvxReadBit(_ r: Any?, _ defM: Any?, _ useM: Any?) -> Any? {
 /// Symbolically execute one pure 64-bit integer instruction, returning `(list env st def-m use-m)` or nil.
 private func xaBeX64AvxSymStep(_ ins: Any?, _ env: Any?, _ st: Any?, _ defM: Any?, _ useM: Any?, _ cnt: Any?, _ limR: Any?) -> Any? {
     let op = ins.0
-    if (op == 51 || op == 191) {
+    if (op == 51 || op == 191 || op == 267) {
         return [env, st, defM, useM]
     } else {
         let d = nth(1, ins)
@@ -4226,6 +4227,7 @@ private func xaBeX64LfPreIdxOkP(_ acc: Any?, _ cnt: Any?, _ idxR: Any?) -> Any? 
         let op = ins.0
         if (op == 51 ||
             op == 191 ||
+            op == 267 ||
             op == 5 ||
             op == 6 ||
             op == 10 ||
@@ -4444,7 +4446,7 @@ private func xaBeX64LfMatchLatch(_ origRev: Any?, _ acc: Any?) -> Any? {
 
 /// Match the header load of lane `j` (`0..3`) at the front of `xs`, returning `(list dst base disp ix rest)` or nil.
 private func xaBeX64LfLaneHdr(_ xs: Any?, _ j: Int64, _ step: Int64, _ cnt: Any?, _ idxR: Any?) -> Any? {
-    if (pairp(xs) && (xs.0.0 == 51 || xs.0.0 == 191)) {
+    if (pairp(xs) && (xs.0.0 == 51 || xs.0.0 == 191 || xs.0.0 == 267)) {
         return xaBeX64LfLaneHdr(xs.1, j, step, cnt, idxR)
     } else if step == 32 {
         if xs == nil {
@@ -4962,7 +4964,7 @@ private func xaBeX64StPreOkP(_ acc: Any?, _ cnt: Any?, _ idxR: Any?, _ copyR: An
         let op0 = i0.0
         if (({
                 switch op0 {
-                case 5, 6, 10, 22, 28, 263, 51, 191:
+                case 5, 6, 10, 22, 28, 263, 51, 191, 267:
                     return true
                 default:
                     return nil
@@ -5055,7 +5057,7 @@ private func xaBeX64StSlotDeadP(_ xs: Any?, _ off: Any?, _ fuel: Int64) -> Any? 
     } else {
         let ins = xs.0
         let op = ins.0
-        if (op == 0 || op == 51 || op == 191) {
+        if (op == 0 || op == 51 || op == 191 || op == 267) {
             return xaBeX64StSlotDeadP(xs.1, off, fuel - 1)
         } else if ((op == 3 || op == 142) && nth(1, ins) == 5 && nth(2, ins) == off) {
             return true
@@ -5105,7 +5107,7 @@ private func xaBeX64StSymStep(_ ins: Any?, _ s: Any?, _ cnt: Any?) -> Any? {
     let wsl = s[9]
     let nodes = st.0
     let nn = st.1.0
-    if (op == 51 || op == 191) {
+    if (op == 51 || op == 191 || op == 267) {
         return s
     } else if op == 1 {
         let d = nth(1, ins)

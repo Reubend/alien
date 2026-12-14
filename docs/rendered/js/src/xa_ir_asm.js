@@ -209,6 +209,10 @@ function xaOpIdA(op) {
     return 50n;
   } else if (al_equal(op, "align16")) {
     return 51n;
+  } else if (al_equal(op, "align32")) {
+    return 191n;
+  } else if (al_equal(op, "align64")) {
+    return 267n;
   } else if (al_equal(op, "addsd-xx")) {
     return 86n;
   } else if (al_equal(op, "addpd-xx")) {
@@ -2999,7 +3003,7 @@ function xaPeepEflagsDeadP(xs, depth) {
     const op = head(ins);
     if (al_truthy(xaPeepNopP(ins))) {
       return xaPeepEflagsDeadP(tail(xs), depth);
-    } else if (((op === 50n) || (op === 51n) || (op === 191n))) {
+    } else if (((op === 50n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaPeepEflagsDeadP(tail(xs), depth);
     } else if (al_truthy(xaPeepEflagsSafeNextP(ins))) {
       return true;
@@ -3064,7 +3068,7 @@ function xaPeepNextRealIns(xs) {
     return xaPeepNextRealIns(tail(xs));
   } else if (al_truthy((() => {
     const op = head(head(xs));
-    return (al_eq(op, 50n) || (al_eq(op, 51n) || al_eq(op, 191n)));
+    return (al_eq(op, 50n) || (al_eq(op, 51n) || (al_eq(op, 191n) || al_eq(op, 267n))));
   })())) {
     return xaPeepNextRealIns(tail(xs));
   } else {
@@ -3536,7 +3540,7 @@ function xaPeepO2EmitLbl(ins, acc, rem) {
   const prev = head(acc);
   if (al_truthy(xaO2BranchToP(prev, lbl))) {
     return xaPeepO2Emit(ins, tail(acc), rem);
-  } else if ((((head(prev) === 51n) || (head(prev) === 191n)) &&
+  } else if ((((head(prev) === 51n) || (head(prev) === 191n) || (head(prev) === 267n)) &&
     (!(tail(acc) === null)) &&
     al_truthy(xaO2BranchToP(head(tail(acc)), lbl)))) {
     return xaPeepO2Emit(ins, cons(prev, tail(tail(acc))), rem);
@@ -3676,7 +3680,7 @@ function xaPeepO2Loop(xs, acc, ftbl, dead, chg) {
             ? chg
             : al_bool((!(pairp(a1) && al_eq(head(a1), orig) && al_eq(tail(a1), acc))))
         ));
-      } else if ((((op0 >= 46n) && (op0 <= 51n)) || (op0 === 191n))) {
+      } else if ((((op0 >= 46n) && (op0 <= 51n)) || (op0 === 191n) || (op0 === 267n))) {
         return xaPeepO2Loop(r1, cons(orig, acc), ftbl, true, chg);
       } else {
         return xaPeepO2Loop(r1, acc, ftbl, true, true);
@@ -4077,6 +4081,7 @@ function xaGcdRegpos(op) {
     case 50n:
     case 51n:
     case 191n:
+    case 267n:
     case 52n:
     case 53n:
     case 54n:
@@ -6014,6 +6019,14 @@ function xaGasInstHigh(op, ins) {
         return ("  .skip " + al_str(nth(1n, ins)) + ", 0x90\n");
       } else {
         return "  .p2align 5\n";
+      }
+    }
+    case 267n:
+    {
+      if (pairp(tail(ins))) {
+        return ("  .skip " + al_str(nth(1n, ins)) + ", 0x90\n");
+      } else {
+        return "  .p2align 6\n";
       }
     }
     case 189n:

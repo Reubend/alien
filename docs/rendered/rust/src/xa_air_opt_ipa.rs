@@ -3959,6 +3959,7 @@ fn xa_be_x64_ovf_slot_safe_p(op: Val, ins: Val) -> Val {
         (op == 185) ||
         (op == 186) ||
         (op == 191) ||
+        (op == 267) ||
         (op == 192) ||
         (op == 193) ||
         (op == 194) ||
@@ -4146,6 +4147,7 @@ fn xa_be_x64_tc_ovf_bad_rbp_op_p(op: Val, ins: Val) -> Val {
         (op == 185) ||
         (op == 186) ||
         (op == 191) ||
+        (op == 267) ||
         (op == 192) ||
         (op == 193) ||
         (op == 194) ||

@@ -305,6 +305,10 @@ func xaOpIdA(op string) int64 {
 		return 50
 	} else if alEqual(op, "align16") {
 		return 51
+	} else if alEqual(op, "align32") {
+		return 191
+	} else if alEqual(op, "align64") {
+		return 267
 	} else if alEqual(op, "addsd-xx") {
 		return 86
 	} else if alEqual(op, "addpd-xx") {
@@ -2709,7 +2713,7 @@ func xaPeepEflagsDeadP(xs any, depth any) any {
 		op := alHead(ins)
 		if alTruthy(xaPeepNopP(ins)) {
 			return xaPeepEflagsDeadP(alTail(xs), depth)
-		} else if ((op == 50) || (op == 51) || (op == 191)) {
+		} else if ((op == 50) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaPeepEflagsDeadP(alTail(xs), depth)
 		} else if alTruthy(xaPeepEflagsSafeNextP(ins)) {
 			return true
@@ -2733,7 +2737,7 @@ func xaPeepNextRealIns(xs any) any {
 		return xaPeepNextRealIns(alTail(xs))
 	} else if alTruthy(func() any {
 		op := alHead(alHead(xs))
-		return (alEq(op, 50) || alEq(op, 51) || alEq(op, 191))
+		return (alEq(op, 50) || alEq(op, 51) || alEq(op, 191) || alEq(op, 267))
 	}()) {
 		return xaPeepNextRealIns(alTail(xs))
 	} else {
@@ -3173,7 +3177,7 @@ func xaPeepO2EmitLbl(ins any, acc any, rem any) any {
 	prev := alHead(acc)
 	if alTruthy(xaO2BranchToP(prev, lbl)) {
 		return xaPeepO2Emit(ins, alTail(acc), rem)
-	} else if (((alHead(prev) == 51) || (alHead(prev) == 191)) &&
+	} else if (((alHead(prev) == 51) || (alHead(prev) == 191) || (alHead(prev) == 267)) &&
 		(!(alTail(acc) == nil)) &&
 		alTruthy(xaO2BranchToP(alHead(alTail(acc)), lbl))) {
 		return xaPeepO2Emit(ins, alCons(prev, alTail(alTail(acc))), rem)
@@ -3308,7 +3312,7 @@ func xaPeepO2Loop(xs any, acc any, ftbl any, dead any, chg any) any {
 						},
 					),
 				)
-			} else if (((op0 >= 46) && (op0 <= 51)) || (op0 == 191)) {
+			} else if (((op0 >= 46) && (op0 <= 51)) || (op0 == 191) || (op0 == 267)) {
 				return xaPeepO2Loop(r1, alCons(orig, acc), ftbl, true, chg)
 			} else {
 				return xaPeepO2Loop(r1, acc, ftbl, true, true)
@@ -3599,7 +3603,7 @@ func xaGcdMemop(ins any) any {
 func xaGcdRegpos(op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 5, 6, 7, 8, 9, 20, 21, 46, 47, 48, 49, 50, 51, 191, 52, 53, 54, 55, 68, 75, 103, 104, 105, 142, 150, 186, 227, 228, 229, 230, 231, 232, 233, 234, 237, 243, 244:
+	case 0, 5, 6, 7, 8, 9, 20, 21, 46, 47, 48, 49, 50, 51, 191, 267, 52, 53, 54, 55, 68, 75, 103, 104, 105, 142, 150, 186, 227, 228, 229, 230, 231, 232, 233, 234, 237, 243, 244:
 		return nil
 	case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263:
 		return []any{1, 2}
@@ -5075,6 +5079,12 @@ func xaGasInstHigh(op any, ins any) any {
 			return alCat("  .skip ", alStr(nth(1, ins)), ", 0x90\n")
 		} else {
 			return "  .p2align 5\n"
+		}
+	case 267:
+		if pairp(alTail(ins)) {
+			return alCat("  .skip ", alStr(nth(1, ins)), ", 0x90\n")
+		} else {
+			return "  .p2align 6\n"
 		}
 	case 189:
 		return xaCat5("  tzcnt ", xaRegName(nth(1, ins)), ", ", xaRegName(nth(2, ins)), "\n")

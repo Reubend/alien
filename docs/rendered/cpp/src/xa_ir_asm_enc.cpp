@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 246 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 247 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -685,13 +685,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return (al_fx_sub(int64_t{0}, n) & int64_t{31});
 }
 
-/// Padding of an `align32` (191): the explicit byte count a relaxer recorded as `(191 n)`, else the pad of pos. Pass 1
-/// sizes against the chunk or stream offset and relaxation fixes n, so every later pass emits exactly those bytes.
-[[nodiscard]] int64_t xa_align32_op_pad(auto ins, int64_t pos) {
+/// Compute bytes (0..63) needed to align an offset up to a 64-byte L1I/op-cache line boundary.
+[[nodiscard]] int64_t xa_align64_pad(int64_t n) {
+  return (al_fx_sub(int64_t{0}, n) & int64_t{63});
+}
+
+/// Padding of an `align32` (191) or `align64` (267): explicit byte count `(op n)` from a relaxer, else pad of pos.
+[[nodiscard]] int64_t xa_align_op_pad(auto ins, int64_t pos, int64_t mask) {
   if (al_is_pair(al_tail(ins))) {
     return al_nth(int64_t{1}, ins);
   } else {
-    return xa_align32_pad(pos);
+    return (al_fx_sub(int64_t{0}, pos) & mask);
   }
 }
 
@@ -939,7 +943,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
       case int64_t{191}:
       {
-        return xa_align32_op_pad(ins, al_narrow<int64_t>(pos));
+        return xa_align_op_pad(ins, al_narrow<int64_t>(pos), int64_t{31});
+      }
+      case int64_t{267}:
+      {
+        return xa_align_op_pad(ins, al_narrow<int64_t>(pos), int64_t{63});
       }
       case int64_t{59}:
       case int64_t{60}:
@@ -3319,7 +3327,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
       case int64_t{191}:
       {
-        return xa_push_nops_raw(xa_align32_op_pad(ins, al_narrow<int64_t>(vaddr)), acc);
+        return xa_push_nops_raw(xa_align_op_pad(ins, al_narrow<int64_t>(vaddr), int64_t{31}), acc);
+      }
+      case int64_t{267}:
+      {
+        return xa_push_nops_raw(xa_align_op_pad(ins, al_narrow<int64_t>(vaddr), int64_t{63}), acc);
       }
       case int64_t{190}:
       {
@@ -5063,12 +5075,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           al_fx_add(acnt, int64_t{1}),
           tbl
         );
-      } else if ((op == int64_t{191}) && al_is_null(al_tail(ins))) {
+      } else if (((op == int64_t{191}) || (op == int64_t{267})) && al_is_null(al_tail(ins))) {
         return xa_pass1_align_loop(
           al_tail(insts),
           al_fx_add(pos, sz),
           vbase,
-          al_fx_add(acnt, int64_t{3}),
+          al_fx_add(acnt, ((op == int64_t{267}) ? int64_t{5} : int64_t{3})),
           tbl
         );
       } else {
@@ -5079,7 +5091,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Bound rel8 using the full signed range, accounting for the branch's own shrink on forward edges.
-/// Intervening instructions never grow; each alignment directive can add at most 15 bytes (an align32 counts as 3).
+/// Intervening instructions never grow; each alignment directive adds <= 15B (align32 counts as 3, align64 as 5).
 // local
 [[nodiscard]] AlVal xa_rel8_span_p(auto dst, auto pos, auto aligns, auto near_size) {
   const auto gap = al_fx_sub(dst, pos);
@@ -5124,18 +5136,19 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_relax_p1_align16(ins, al_tail(insts), oldp, newp, vbase, acnt, tbla, tbl1, acc);
     } else if (op == int64_t{50}) {
       return xa_relax_p1_align8(ins, al_tail(insts), oldp, newp, vbase, acnt, tbla, tbl1, acc);
-    } else if ((op == int64_t{191}) && al_is_null(al_tail(ins))) {
-      const auto osz = xa_align32_pad(al_narrow<int64_t>(oldp));
-      const auto nsz = xa_align32_pad(al_narrow<int64_t>(newp));
+    } else if (((op == int64_t{191}) || (op == int64_t{267})) && al_is_null(al_tail(ins))) {
+      const auto m = ((op == int64_t{267}) ? int64_t{63} : int64_t{31});
+      const auto osz = (al_fx_sub(int64_t{0}, oldp) & m);
+      const auto nsz = (al_fx_sub(int64_t{0}, newp) & m);
       return xa_relax_pass1_loop(
         al_tail(insts),
         al_fx_add(oldp, osz),
         al_fx_add(newp, nsz),
         vbase,
-        al_fx_add(acnt, int64_t{3}),
+        al_fx_add(acnt, ((op == int64_t{267}) ? int64_t{5} : int64_t{3})),
         tbla,
         tbl1,
-        al_cons(al_list(int64_t{191}, nsz), acc)
+        al_cons(al_list(op, nsz), acc)
       );
     } else {
       const auto va = al_fx_add(vbase, oldp);
@@ -5621,14 +5634,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         default: break;
       }
     }
-    if ((op == int64_t{191}) && al_is_null(al_tail(ins))) {
-      const auto next = al_fx_add(pos, xa_align32_pad(al_narrow<int64_t>(pos)));
+    if (((op == int64_t{191}) || (op == int64_t{267})) && al_is_null(al_tail(ins))) {
+      const auto m = ((op == int64_t{267}) ? int64_t{63} : int64_t{31});
+      const auto next = al_fx_add(pos, (al_fx_sub(int64_t{0}, pos) & m));
       return xa_stream_pass1_align_cursor(
         rest,
         next,
         next,
-        al_cons((al_shl(al_fx_sub(pos, origin), int64_t{6}) | int64_t{31}), evts),
-        al_fx_add(meta, int64_t{6})
+        al_cons((al_shl(al_fx_sub(pos, origin), int64_t{6}) | m), evts),
+        al_fx_add(meta, ((op == int64_t{267}) ? int64_t{10} : int64_t{6}))
       );
     } else if (al_is_int(op)) {
       return xa_stream_pass1_align_cursor(
@@ -5833,6 +5847,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         return xa_relax_fn_events(
           rest,
           al_fx_add(p0, xa_align32_pad(p0)),
+          vbase,
+          tbla,
+          usemap,
+          gtbl,
+          ltbl,
+          brflags
+        );
+      } else if (op == int64_t{63}) {
+        return xa_relax_fn_events(
+          rest,
+          al_fx_add(p0, xa_align64_pad(p0)),
           vbase,
           tbla,
           usemap,
@@ -6615,8 +6640,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_is_int(xar_case_k)) {
       switch (al_int(xar_case_k)) {
         case int64_t{191}:
+        case int64_t{267}:
         {
-          const auto pad = xa_align32_op_pad(ins, al_narrow<int64_t>(pos));
+          const auto pad = xa_align_op_pad(
+            ins,
+            al_narrow<int64_t>(pos),
+            ((op == int64_t{267}) ? int64_t{63} : int64_t{31})
+          );
           return xa_stream_fn_pass2_unaligned(
             rest,
             al_fx_add(pos, pad),
@@ -6715,24 +6745,26 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// True when insts hold an `align32` (191).
-[[nodiscard]] AlVal xa_has_align32_p(auto insts) {
+/// Return the required base-alignment mask (`15`, `31`, or `63`) for `insts` to use the vaddr-aligned pass-2 fast path.
+[[nodiscard]] int64_t xa_align_req_mask(auto insts, int64_t m) {
   if (al_is_null(insts)) {
-    return nullptr;
-  } else if (al_head(al_head(insts)) == int64_t{191}) {
-    return true;
+    return m;
   } else {
-    return xa_has_align32_p(al_tail(insts));
+    const auto op = al_head(al_head(insts));
+    if (op == int64_t{267}) {
+      return int64_t{63};
+    } else if (op == int64_t{191}) {
+      return xa_align_req_mask(al_tail(insts), int64_t{31});
+    } else {
+      return xa_align_req_mask(al_tail(insts), m);
+    }
   }
 }
 
-/// Dispatch pass-2 encoding for one function to the 6-register aligned fast path or the unaligned fallback. Pass 1
-/// pads align32 against the stream offset; the fast path pads against vaddr, so it needs a 32-byte aligned base when
-/// the function holds an align32, and the fallback pads an align32 against the offset itself (align8/align16 keep
-/// their vaddr padding there, so only 16-byte aligned bases are exact for them).
+/// Dispatch pass-2 encoding to the aligned fast path (when `vbase` satisfies `xa-align-req-mask`) or unaligned fallback.
 [[nodiscard]] AlVal xa_stream_fn_pass2(auto insts, auto pos, auto vbase, auto gtbl, auto ltbl, auto brflags, auto acc) {
-  if (((vbase & int64_t{15}) == int64_t{0}) &&
-    (((vbase & int64_t{31}) == int64_t{0}) || (!al_truthy(xa_has_align32_p(insts))))) {
+  if (((vbase & int64_t{63}) == int64_t{0}) ||
+    ((vbase & xa_align_req_mask(insts, int64_t{15})) == int64_t{0})) {
     return xa_stream_fn_pass2_loop(insts, al_fx_add(vbase, pos), gtbl, ltbl, brflags, acc);
   } else {
     return xa_stream_fn_pass2_unaligned(insts, pos, vbase, gtbl, ltbl, brflags, acc);

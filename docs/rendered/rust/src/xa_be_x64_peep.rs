@@ -322,7 +322,7 @@ fn xa_be_x64_peep_label_info_bs(xs: Val, ref_m: Val, flag_m: Val, sb: Vec<i64>, 
                     flag_m
                 }, (if al_truthy(&(in_p)) { i64_vec_set(sb, al_wrap((l - lo)), 1) } else { sb }), lo, hi, (if al_truthy(&(in_p)) { seen } else { map_put(seen, l, true) }), back_m, pred_m, None)
             }
-            51 | 191 => {
+            51 | 191 | 267 => {
                 xa_be_x64_peep_label_info_bs(rest, ref_m, flag_m, sb, lo, hi, seen, back_m, pred_m, prev_ins)
             }
             5 | 6 | 7 | 8 => {
@@ -374,7 +374,7 @@ fn xa_be_x64_peep_label_info_m(xs: Val, ref_m: Val, flag_m: Val, seen: Val, back
                     flag_m
                 }, map_put(seen, l, true), back_m, pred_m, None)
             }
-            51 | 191 => {
+            51 | 191 | 267 => {
                 xa_be_x64_peep_label_info_m(rest, ref_m, flag_m, seen, back_m, pred_m, prev_ins)
             }
             5 | 6 | 7 | 8 => {
@@ -873,7 +873,7 @@ pub fn xa_be_x64_peep_flag_sink_p(op: Val) -> Val {
 /// Allow straight-line copies and address calculations between a zero and its flag overwrite.
 pub fn xa_be_x64_peep_flag_transp_p(op: Val) -> Val {
     match op {
-        0 | 1 | 2 | 3 | 4 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 34 | 35 | 36 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 187 | 45 | 188 | 51 | 191 | 56 | 70 | 71 | 245 | 246 | 247 | 248 | 79 | 80 | 81 | 92 | 93 | 94 | 95 | 96 | 97 | 98 | 114 | 115 | 120 | 135 | 136 | 141 | 142 | 143 | 144 | 145 | 148 | 150 | 151 | 152 | 168 | 180 | 181 | 192 | 193 | 194 | 195 | 196 | 197 | 261 | 198 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 208 | 209 | 210 | 211 | 212 | 213 | 214 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 => {
+        0 | 1 | 2 | 3 | 4 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 34 | 35 | 36 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 187 | 45 | 188 | 51 | 191 | 267 | 56 | 70 | 71 | 245 | 246 | 247 | 248 | 79 | 80 | 81 | 92 | 93 | 94 | 95 | 96 | 97 | 98 | 114 | 115 | 120 | 135 | 136 | 141 | 142 | 143 | 144 | 145 | 148 | 150 | 151 | 152 | 168 | 180 | 181 | 192 | 193 | 194 | 195 | 196 | 197 | 261 | 198 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 208 | 209 | 210 | 211 | 212 | 213 | 214 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 => {
             true
         }
         _ => {
@@ -918,7 +918,7 @@ pub fn xa_be_x64_peep_leading_lbl_p(xs: Val, target_lbl: Val) -> Val {
             } else {
                 xa_be_x64_peep_leading_lbl_p(tail(xs), target_lbl)
             }
-        } else if ((op == 51) || (op == 191)) {
+        } else if ((op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_peep_leading_lbl_p(tail(xs), target_lbl)
         } else {
             None
@@ -1295,7 +1295,7 @@ fn xa_be_x64_peep_pred_copy_p(d: i64, s: i64, xs: Val, copy_m: Val, back_m: Val)
         None
     } else if al_truthy(&({
         let op = head(head(xs));
-        ((op == 51) || (op == 191))
+        ((op == 51) || ((op == 191) || (op == 267)))
     })) {
         xa_be_x64_peep_pred_copy_p(d, s, tail(xs), copy_m, back_m)
     } else {
@@ -1421,7 +1421,7 @@ pub fn xa_be_x64_peep_run_ex(xs: Val, ref_m: Val, safe_slot_min: Val, has_jtbl_p
             0 => {
                 xa_be_x64_peep_arm_0(ins, r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, slot_m, const_m, last_flags, back_m, edge_cm, acc)
             }
-            51 | 191 => {
+            51 | 191 | 267 => {
                 xa_be_x64_peep_run_ex(r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, slot_m, const_m, last_flags, back_m, edge_cm, cons(ins, acc))
             }
             1 => {
@@ -2897,7 +2897,8 @@ fn xa_be_x64_pp_lead_lbl_p(xs: Val, tgt: Val) -> Val {
     } else if ((head(head(xs)) == 0) ||
         (head(head(xs)) == 50) ||
         (head(head(xs)) == 51) ||
-        (head(head(xs)) == 191)) {
+        (head(head(xs)) == 191) ||
+        (head(head(xs)) == 267)) {
         xa_be_x64_pp_lead_lbl_p(tail(xs), tgt)
     } else {
         None
@@ -3054,7 +3055,7 @@ fn xa_be_x64_sw_leaf_blk(xs: Val, rem: i64, forbid_m: i64, rwm: i64, acc: Val, s
             } else {
                 None
             }
-        } else if ((op == 51) || (op == 191)) {
+        } else if ((op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_sw_leaf_blk(tail(xs), al_wrap((rem - 1)), forbid_m, rwm, acc, succs)
         } else {
             let irw = xa_be_x64_sw_leaf_ins_rw(ins, forbid_m);
@@ -4012,7 +4013,10 @@ pub fn xa_be_x64_pp_r2_flags_dead_lt_p(xs: Val, lt_m: Val, fuel: i64) -> Val {
                                                                                                             (op == 187) ||
                                                                                                             (
                                                                                                                 (op == 188) ||
-                                                                                                                ((op == 191) || ((op == 245) || ((op == 246) || ((op == 247) || ((op == 248) || (op == 261))))))
+                                                                                                                (
+                                                                                                                    (op == 191) ||
+                                                                                                                    ((op == 267) || ((op == 245) || ((op == 246) || ((op == 247) || ((op == 248) || (op == 261))))))
+                                                                                                                )
                                                                                                             )
                                                                                                         )
                                                                                                     )
@@ -4193,7 +4197,7 @@ fn xa_be_x64_pp_r2_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, singl
             } else {
                 xa_be_x64_pp_r2_dead_wl(r, tail(xs), wl, map_put(seen, lbl, true), lt_m, single_ret_p, al_wrap((fuel - 1)))
             }
-        } else if ((op == 50) || (op == 51) || (op == 191)) {
+        } else if ((op == 50) || (op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_pp_r2_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         } else if (op == 21) {
             if ((r == 6) ||
@@ -4330,7 +4334,7 @@ fn xa_be_x64_pp_xmm_hi_dead_m(mk: i64, xs: Val, fuel: i64) -> Val {
             } else {
                 xa_be_x64_pp_xmm_hi_dead_m(mk, tail(xs), al_wrap((fuel - 1)))
             }
-        } else if ((op == 0) || (op == 50) || (op == 51) || (op == 191)) {
+        } else if ((op == 0) || (op == 50) || (op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_pp_xmm_hi_dead_m(mk, tail(xs), al_wrap((fuel - 1)))
         } else {
             None
@@ -4507,6 +4511,7 @@ fn xa_be_x64_hb_match_hdr(lbl: Val, xs: Val, rem: i64, rev_p: Val, lt_m: Val, re
                 (op == 6) ||
                 (op == 51) ||
                 (op == 191) ||
+                (op == 267) ||
                 (al_truthy(&(unref_ok_p)) &&
                     (op == 0) &&
                     al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins)))) &&
@@ -4527,7 +4532,7 @@ fn xa_be_x64_hb_p_ok(rev_p: Val, d: i64, s: i64, lbl: Val, lt_m: Val, ref_m: Val
         let ins = head(rev_p);
         let op = head(ins);
         let dsm = (al_wrap((1 << (d & 63))) | al_wrap((1 << (s & 63))));
-        if ((op == 51) || (op == 191)) {
+        if ((op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_hb_p_ok(tail(rev_p), d, s, lbl, lt_m, ref_m, ind_m, no_mv_ret_p, unref_ok_p)
         } else if (al_truthy(&(unref_ok_p)) &&
             (op == 0) &&
@@ -4737,6 +4742,7 @@ fn xa_be_x64_hb_ends_term_p(xs: Val, last_op: Val, last_arg: Val) -> Val {
         if ((op == 50) ||
             (op == 51) ||
             (op == 191) ||
+            (op == 267) ||
             ((op == 75) && (last_op == 9) && al_truthy(&(xa_be_x64_noreturn_rt_p(last_arg))))) {
             xa_be_x64_hb_ends_term_p(tail(xs), last_op, last_arg)
         } else {
@@ -5504,7 +5510,7 @@ fn xa_be_x64_pp_hi32_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, sin
             } else {
                 xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, map_put(seen, lbl, true), lt_m, single_ret_p, al_wrap((fuel - 1)))
             }
-        } else if ((op == 50) || (op == 51) || (op == 191)) {
+        } else if ((op == 50) || (op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         } else if (op == 21) {
             if ((r == 6) ||

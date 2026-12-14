@@ -728,7 +728,7 @@ func xaBeX64LeafMirRegs(_ ins: Any?, _ lm: Any?, _ rmask: Any?, _ win64P: Any?, 
         } else {
             return -1
         }
-    } else if (xaBeX64LeafInP(op, [0, 21, 51, 191, 52])) != nil {
+    } else if (xaBeX64LeafInP(op, [0, 21, 51, 191, 267, 52])) != nil {
         return 0
     } else if (op == 5 || op == 6) {
         if (stringp(nth(1, ins)) && (lm.index(forKey: nth(2, ins)) != nil)) {
@@ -1033,7 +1033,7 @@ func xaBeX64LeafUEmitInsts(_ xs: Any?, _ lm: Any?, _ rmask: Any?, _ win64P: Any?
                 win64P,
                 memP,
                 true,
-                ((ins == [51] || ins == [191]) ? (ins, acc) : acc),
+                ((ins == [51] || ins == [191] || ins == [267]) ? (ins, acc) : acc),
                 used
             )
         } else {
@@ -1362,6 +1362,7 @@ func xaBeLeafPromoStep(_ ins: Any?, _ isa: Any?, _ scratch: Any?) -> Any? {
                     21,
                     51,
                     191,
+                    267,
                     10,
                     13,
                     22,

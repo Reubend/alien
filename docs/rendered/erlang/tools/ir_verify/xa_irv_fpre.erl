@@ -644,7 +644,7 @@ xav_fp_collect_lbl_pairs(Iv, I, N, Dobjs, Acc) ->
     end.
 
 %% Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
-%% Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+%% Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 % local
 % -spec xav_fp_user_insts_safe_p(list()) -> boolean().
 xav_fp_user_insts_safe_p(Insts) ->
@@ -664,13 +664,16 @@ xav_fp_user_insts_safe_p(Insts) ->
                                 true -> xav_fp_user_insts_safe_p(al_cdr(Insts));
                                 false -> nil
                             end;
-                            false -> case (Op =:= 191) of
+                            false -> case ((Op =:= 191) orelse (Op =:= 267)) of
                                 true -> case (al_null(al_cdr(Ins)) orelse
                                     (al_pairp(al_cdr(Ins)) andalso
                                         al_null(al_cdr(al_cdr(Ins))) andalso
                                         al_truthy(fixnump(al_nth(1, Ins))) andalso
                                         (al_nth(1, Ins) >= 0) andalso
-                                        (al_nth(1, Ins) =< 31))) of
+                                        (al_nth(1, Ins) =< case (Op =:= 267) of
+                                            true -> 63;
+                                            false -> 31
+                                        end))) of
                                     true -> xav_fp_user_insts_safe_p(al_cdr(Insts));
                                     false -> nil
                                 end;

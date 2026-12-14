@@ -2656,7 +2656,7 @@ private fun xavT2X64NowriteOpP(op: Any?): Boolean {
     return (fixnump(op) != null &&
         (run {
             when (op) {
-                0L, 3L, 5L, 6L, 7L, 8L, 9L, 10L, 13L, 17L, 18L, 20L, 21L, 22L, 28L, 39L, 41L, 43L, 45L, 46L, 47L, 48L, 49L, 50L, 51L, 59L, 60L, 71L, 75L, 91L, 96L, 98L, 105L, 107L, 115L, 122L, 128L, 136L, 142L, 144L, 150L, 151L, 178L, 186L, 188L, 190L, 191L, 211L, 248L -> {
+                0L, 3L, 5L, 6L, 7L, 8L, 9L, 10L, 13L, 17L, 18L, 20L, 21L, 22L, 28L, 39L, 41L, 43L, 45L, 46L, 47L, 48L, 49L, 50L, 51L, 59L, 60L, 71L, 75L, 91L, 96L, 98L, 105L, 107L, 115L, 122L, 128L, 136L, 142L, 144L, 150L, 151L, 178L, 186L, 188L, 190L, 191L, 211L, 248L, 267L -> {
                     true
                 }
                 else -> {

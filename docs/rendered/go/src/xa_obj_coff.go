@@ -917,7 +917,7 @@ func xaObjCoffEmitWithDsecs(bundle any, dsecs any) any {
 	outRev := func() any {
 		__th_1 := nil
 		__th_2 := xaObjCoffPushFhdr(nsec, symPtr, nsyms, __th_1)
-		__th_3 := xaObjCoffPushShdr(".text", textSz, textPtr, trelPtr, ntRels, 1615855648, __th_2)
+		__th_3 := xaObjCoffPushShdr(".text", textSz, textPtr, trelPtr, ntRels, 1617952800, __th_2)
 		__th_4 := xaObjCoffPushShdr(".rdata", 0, 0, 0, 0, 1077936192, __th_3)
 		__th_5 := xaObjCoffPushShdr(".data", dataSz, dataPtr, drelPtr, ndRels, 3226468416, __th_4)
 		__th_6 := xaObjCoffPushShdr(".bss", bssSz, 0, 0, 0, 3226468480, __th_5)

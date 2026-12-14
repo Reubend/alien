@@ -5024,7 +5024,7 @@ function xaBeX64SwFtFlagsDeadP(xs: unknown, tails: unknown, depth: unknown): unk
   } else {
     const ins = head(xs);
     const op = head(ins);
-    if (((op === 0n) || (op === 50n) || (op === 51n) || (op === 191n))) {
+    if (((op === 0n) || (op === 50n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64SwFtFlagsDeadP(tail(xs), tails, depth);
     } else if (((op === 7n) && al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins))))) {
       const t2 = (tails.get(nth(1n, ins)) ?? null);

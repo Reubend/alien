@@ -3464,16 +3464,17 @@ export function xaLeanInstChecks(ins: unknown, va: unknown, tbl: unknown, acc: u
       return acc;
     }
     case 191n:
+    case 267n:
     {
       if (((tail(ins) === null) ||
         ((tail(tail(ins)) === null) &&
           numberp(nth(1n, ins)) &&
           (!(f64p(nth(1n, ins)))) &&
           (nth(1n, ins) >= 0n) &&
-          (nth(1n, ins) <= 31n)))) {
+          (nth(1n, ins) <= ((op === 267n) ? 63n : 31n))))) {
         return acc;
       } else {
-        return xaLeanPushInvalid(191n, acc);
+        return xaLeanPushInvalid(op, acc);
       }
     }
     case 47n:

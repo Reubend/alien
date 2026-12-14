@@ -383,7 +383,7 @@
     (t (reverse acc))))
 
 ;; Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
-;; Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+;; Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 (def- xav-fp-user-insts-safe-p ((insts list)) -> bool
   (cond
     ((null insts) t)
@@ -396,10 +396,10 @@
            (cond
              ((and (fx>= op 46) (fx<= op 50)) nil)
              ((fx= op 51) (if (null (cdr ins)) (xav-fp-user-insts-safe-p (cdr insts)) nil))
-             ((fx= op 191)
+             ((or (fx= op 191) (fx= op 267))
               (if (or (null (cdr ins))
                       (and (pairp (cdr ins)) (null (cdr (cdr ins)))
-                           (fixnump (nth 1 ins)) (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) 31)))
+                           (fixnump (nth 1 ins)) (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) (if (fx= op 267) 63 31))))
                 (xav-fp-user-insts-safe-p (cdr insts))
                 nil))
              (t (xav-fp-user-insts-safe-p (cdr insts))))))))))

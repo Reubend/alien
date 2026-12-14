@@ -8365,7 +8365,7 @@ def xav_air_neg_group_51() -> list[Any]:
             0,
             True,
             [0, "xfn_avx2_6"],
-            [267, 0, 1],
+            [268, 0, 1],
             [21]
         ),
         xav_amir_neg(

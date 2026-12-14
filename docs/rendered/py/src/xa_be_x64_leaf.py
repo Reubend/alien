@@ -414,7 +414,11 @@ def xa_be_x64_leaf_mins_ok_p_opts(ins, lm, win64_p):
     op = (head(ins) if pairp(ins) else None)
     if (not numberp(op)):
         return None
-    elif (al_num_eq(op, 0) or al_num_eq(op, 21) or al_num_eq(op, 51) or al_num_eq(op, 191)):
+    elif (al_num_eq(op, 0) or
+        al_num_eq(op, 21) or
+        al_num_eq(op, 51) or
+        al_num_eq(op, 191) or
+        al_num_eq(op, 267)):
         return True
     elif (al_num_eq(op, 5) or al_num_eq(op, 6)):
         return (stringp(nth(1, ins)) and al_bool((nth(2, ins) in lm)))
@@ -590,6 +594,7 @@ def xa_be_x64_leaf_flags_dead_p(xs, live, tails, seen):
         37,
         51,
         191,
+        267,
         56,
         57,
         58,
@@ -665,6 +670,7 @@ def xa_be_x64_leaf_reads_reg_p(ins, r):
         184,
         185,
         191,
+        267,
         195
     ])):
         return None
@@ -914,7 +920,11 @@ def xa_be_x64_leaf_emit_insts(xs, lm, conv, dead, win64_p, acc):
         ins = head(xs)
         op = (head(ins) if pairp(ins) else None)
         if al_truthy(dead):
-            return xa_be_x64_leaf_emit_insts(tail(xs), lm, conv, True, win64_p, (cons(ins, acc) if (al_equal(ins, [51]) or al_equal(ins, [191])) else acc))
+            return xa_be_x64_leaf_emit_insts(tail(xs), lm, conv, True, win64_p, (
+                cons(ins, acc)
+                if (al_equal(ins, [51]) or al_equal(ins, [191]) or al_equal(ins, [267]))
+                else acc
+            ))
         elif (not al_truthy(xa_be_x64_leaf_mins_ok_p_opts(ins, lm, win64_p))):
             return sym("fail")
         elif al_equal(op, 21):
@@ -957,7 +967,7 @@ def xa_be_x64_leaf_emit_blks(blks, seen, lm, conv, win64_p, acc):
 def xa_be_x64_leaf_ends_p(racc):
     if (racc is None):
         return None
-    elif (al_equal(head(racc), [51]) or al_equal(head(racc), [191])):
+    elif (al_equal(head(racc), [51]) or al_equal(head(racc), [191]) or al_equal(head(racc), [267])):
         return xa_be_x64_leaf_ends_p(tail(racc))
     else:
         return (pairp(head(racc)) and (al_equal(head(head(racc)), 21) or al_equal(head(head(racc)), 7)))
@@ -1011,7 +1021,7 @@ def xa_be_x64_leaf_first_lbl(ir):
         return None
     elif (pairp(head(ir)) and al_equal(head(head(ir)), 0) and stringp(nth(1, head(ir)))):
         return nth(1, head(ir))
-    elif (pairp(head(ir)) and al_truthy(xa_be_x64_leaf_in_p(head(head(ir)), [50, 51, 191]))):
+    elif (pairp(head(ir)) and al_truthy(xa_be_x64_leaf_in_p(head(head(ir)), [50, 51, 191, 267]))):
         return xa_be_x64_leaf_first_lbl(tail(ir))
     else:
         return None

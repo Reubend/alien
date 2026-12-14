@@ -973,12 +973,12 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
         let alen = xav_list_len(ins);
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 266) ||
+            (op > 267) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||
             (op == 182)) {
-            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..266: ", op.to_string())
+            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..267: ", op.to_string())
         } else {
             match op {
                 0 | 5 | 6 | 7 | 8 | 9 | 15 | 16 | 17 | 47 | 180 => {
@@ -1277,12 +1277,15 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
                         None
                     }
                 }
-                191 => {
+                191 | 267 => {
                     if ((alen == 1) ||
-                        ((alen == 2) && al_truthy(&(fixnump(xav_i1(ins)))) && (xav_i1(ins) >= 0) && (xav_i1(ins) <= 31))) {
+                        ((alen == 2) &&
+                            al_truthy(&(fixnump(xav_i1(ins)))) &&
+                            (xav_i1(ins) >= 0) &&
+                            (xav_i1(ins) <= (if (op == 267) { 63 } else { 31 })))) {
                         None
                     } else {
-                        concat(fn_name, "@", idx.to_string(), ": invalid align32 operand in op 191")
+                        concat(fn_name, "@", idx.to_string(), ": invalid align operand in op ", op.to_string())
                     }
                 }
                 189 => {
@@ -1857,7 +1860,7 @@ pub fn xav_amir_fpx_guard_err(insts: Vec<Val>, fn_name: String, jtbls: Val) -> O
 pub fn xav_amir_rw_masks(ins: Val) -> Val {
     let op = head(ins);
     match op {
-        0 | 5 | 6 | 7 | 8 | 9 | 20 | 21 | 75 | 150 | 186 | 191 => {
+        0 | 5 | 6 | 7 | 8 | 9 | 20 | 21 | 75 | 150 | 186 | 191 | 267 => {
             (0, 0, 0, 0)
         }
         1 | 2 | 14 => {
@@ -1909,7 +1912,7 @@ pub fn xav_amir_rw_masks(ins: Val) -> Val {
 pub fn xav_amir_mem_info(ins: Val) -> Val {
     let op = head(ins);
     match op {
-        0 | 1 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 266 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 70 | 71 | 75 | 76 | 77 | 140 | 141 | 145 | 148 | 150 | 163 | 186 | 191 => {
+        0 | 1 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 266 | 267 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 70 | 71 | 75 | 76 | 77 | 140 | 141 | 145 | 148 | 150 | 163 | 186 | 191 => {
             (0, 0, 0, 0)
         }
         2 => {
@@ -2679,7 +2682,7 @@ fn xav_amir_nhr_scan_insts(insts: Vec<Val>, idx: i64, blk_start: i64, imap: Val,
         };
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 266) ||
+            (op > 267) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||

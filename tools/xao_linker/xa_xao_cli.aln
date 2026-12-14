@@ -1384,7 +1384,7 @@
                                             (let ((bx (read-file elf-x64))
                                                   (ba (read-file elf-a64)))
                                               (xal-rm-temp-dir td)
-                                              (let ((cx (xal-st-check-btbl-elf bx 4184 4198400 4194496 4194540 "x86-64 btbl")))
+                                              (let ((cx (xal-st-check-btbl-elf bx 4184 4198400 4194496 4194572 "x86-64 btbl")))
                                                 (if cx
                                                   cx
                                                   (xal-st-check-btbl-elf ba 65624 4259840 4194496 4194540 "a64 btbl")))))))))))))))))))))))))))

@@ -2559,6 +2559,7 @@ function xavT2X64NowriteOpP(op: unknown): boolean {
           case 191n:
           case 211n:
           case 248n:
+          case 267n:
           {
             return true;
           }

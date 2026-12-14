@@ -2809,6 +2809,7 @@ function xavAmirExecBlk(idx, end, imap, st, fnName, metaNgc, isJtbl, jinfo, next
       ((op === 0n) ||
         (op === 75n) ||
         (op === 191n) ||
+        (op === 267n) ||
         (((op === 10n) || (op === 13n) || (op === 22n) || (op === 28n)) &&
           (!(al_truthy(xavAmirNhrFlagReadP(ins, op, rtTbls, fnName))))) ||
         (((op === 5n) || (op === 6n)) && l2b.has(xavLblKey(xavI2(ins)))) ||
@@ -4125,8 +4126,8 @@ function xavAmirPreInsts(insts, idx, fname, codeLbls, owners, dupErr, ll) {
   } else {
     const ins = head(insts);
     const alen = (pairp(ins) ? xavListLen(ins) : -1n);
-    if ((!((alen > 0n) && numberp(head(ins)) && (head(ins) >= 0n) && (head(ins) <= 266n)))) {
-      return [(fname + "@" + al_str(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..266): " + al_str(ins)), codeLbls, owners, dupErr, ll];
+    if ((!((alen > 0n) && numberp(head(ins)) && (head(ins) >= 0n) && (head(ins) <= 267n)))) {
+      return [(fname + "@" + al_str(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..267): " + al_str(ins)), codeLbls, owners, dupErr, ll];
     } else if (((!(al_eq(head(ins), 0n))) || (alen < 2n))) {
       return xavAmirPreInsts(tail(insts), al_wrap((idx + 1n)), fname, codeLbls, owners, dupErr, ll);
     } else {

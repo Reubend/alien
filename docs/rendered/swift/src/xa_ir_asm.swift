@@ -130,6 +130,10 @@ func xaOpIdA(_ op: String) -> Int64 {
         return 50
     } else if op == "align16" {
         return 51
+    } else if op == "align32" {
+        return 191
+    } else if op == "align64" {
+        return 267
     } else if op == "addsd-xx" {
         return 86
     } else if op == "addpd-xx" {
@@ -2506,7 +2510,7 @@ func xaPeepEflagsDeadP(_ xs: Any?, _ depth: Any?) -> Any? {
         let op = ins.0
         if xaPeepNopP(ins) != nil {
             return xaPeepEflagsDeadP(xs.1, depth)
-        } else if (op == 50 || op == 51 || op == 191) {
+        } else if (op == 50 || op == 51 || op == 191 || op == 267) {
             return xaPeepEflagsDeadP(xs.1, depth)
         } else if xaPeepEflagsSafeNextP(ins) != nil {
             return true
@@ -2529,7 +2533,7 @@ func xaPeepNextRealIns(_ xs: Any?) -> Any? {
         return xaPeepNextRealIns(xs.1)
     } else if ({
         let op = xs.0.0
-        return (op == 50 || op == 51 || op == 191)
+        return (op == 50 || op == 51 || op == 191 || op == 267)
     }()) {
         return xaPeepNextRealIns(xs.1)
     } else {
@@ -2904,7 +2908,9 @@ func xaPeepO2EmitLbl(_ ins: Any?, _ acc: Any?, _ rem: Any?) -> Any? {
     let prev = acc.0
     if (xaO2BranchToP(prev, lbl)) != nil {
         return xaPeepO2Emit(ins, acc.1, rem)
-    } else if ((prev.0 == 51 || prev.0 == 191) && acc.1 != nil && (xaO2BranchToP(acc.1.0, lbl)) != nil) {
+    } else if ((prev.0 == 51 || prev.0 == 191 || prev.0 == 267) &&
+        acc.1 != nil &&
+        (xaO2BranchToP(acc.1.0, lbl)) != nil) {
         return xaPeepO2Emit(ins, (prev, acc.1.1), rem)
     } else {
         return (ins, acc)
@@ -3012,7 +3018,7 @@ private func xaPeepO2Loop(_ xs: Any?, _ acc: Any?, _ ftbl: Any?, _ dead: Any?, _
             if op0 == 0 {
                 let a1 = xaPeepO2Emit(orig, acc, r1)
                 return xaPeepO2Loop(r1, a1, ftbl, nil, (chg != nil || !(pairp(a1) && a1.0 == orig && a1.1 == acc)))
-            } else if ((op0 >= 46 && op0 <= 51) || op0 == 191) {
+            } else if ((op0 >= 46 && op0 <= 51) || op0 == 191 || op0 == 267) {
                 return xaPeepO2Loop(r1, (orig, acc), ftbl, true, chg)
             } else {
                 return xaPeepO2Loop(r1, acc, ftbl, true, true)
@@ -3230,7 +3236,7 @@ func xaGcdMemop(_ ins: Any?) -> Any? {
 /// Register operand positions (excluding memory bases) of a known IR opcode, or 'unk for an opcode the pass does not model.
 func xaGcdRegpos(_ op: Any?) -> Any? {
     switch op {
-    case 0, 5, 6, 7, 8, 9, 20, 21, 46, 47, 48, 49, 50, 51, 191, 52, 53, 54, 55, 68, 75, 103, 104, 105, 142, 150, 186, 227, 228, 229, 230, 231, 232, 233, 234, 237, 243, 244:
+    case 0, 5, 6, 7, 8, 9, 20, 21, 46, 47, 48, 49, 50, 51, 191, 267, 52, 53, 54, 55, 68, 75, 103, 104, 105, 142, 150, 186, 227, 228, 229, 230, 231, 232, 233, 234, 237, 243, 244:
         return nil
     case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263:
         return [1, 2]
@@ -4518,6 +4524,12 @@ private func xaGasInstHigh(_ op: Any?, _ ins: Any?) -> Any? {
             return "  .skip " + String(nth(1, ins)) + ", 0x90\n"
         } else {
             return "  .p2align 5\n"
+        }
+    case 267:
+        if pairp(ins.1) {
+            return "  .skip " + String(nth(1, ins)) + ", 0x90\n"
+        } else {
+            return "  .p2align 6\n"
         }
     case 189:
         return xaCat5("  tzcnt ", xaRegName(nth(1, ins)), ", ", xaRegName(nth(2, ins)), "\n")

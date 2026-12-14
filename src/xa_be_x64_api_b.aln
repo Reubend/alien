@@ -1418,7 +1418,7 @@
 ;; the stack guard's own `r11` forms and jumps, or the multi-value marker reset; none of them writes `r15`.
 (def- xa-be-x64-r15b-pfx-ins-p (ins)
   (let ((op (car ins)))
-    (or (fx= op 0) (fx= op 191) (fx= op 5) (fx= op 7) (equal ins (list 150 224 0))
+    (or (fx= op 0) (fx= op 191) (fx= op 267) (fx= op 5) (fx= op 7) (equal ins (list 150 224 0))
         (and (fx= op 70) (fx= (nth 1 ins) 11)) (and (fx= op 22) (fx= (nth 1 ins) 4) (fx= (nth 2 ins) 11))
         (and (fx= op 28) (fx= (nth 1 ins) 11) (fx= (nth 2 ins) 11)) (and (fx= op 11) (fx= (nth 1 ins) 11)))))
 
@@ -1492,7 +1492,7 @@
 (def- xa-be-x64-r15b-entry-lead-p (ir)
   (let ((op (car (car ir))))
     (cond ((fx= op 0) (stringp (nth 1 (car ir))))
-          ((or (fx= op 51) (fx= op 191)) (and (pairp (cdr ir)) (xa-be-x64-r15b-entry-lead-p (cdr ir))))
+          ((or (fx= op 51) (fx= op 191) (fx= op 267)) (and (pairp (cdr ir)) (xa-be-x64-r15b-entry-lead-p (cdr ir))))
           (t nil))))
 
 ;; Moves every `(150 224 0)` reset of `ir` to one right after the leading entry labels: a call-free function never sets

@@ -1739,7 +1739,7 @@ export function xalCollectTopSyms(initSyms: unknown, symVa: unknown, acc: unknow
 /** Pass 1a: Lay out .text & register global text_defs, recording per-idx text-off */
 export function xalP1Text(iobjs: readonly XalIdxobjpair[], curOff: bigint, symVa: XalIntmap, toffsMap: XalIdxintmap, initSymsRev: XalStrlist, rtRev: readonly XalIdxobjpair[], nonrtRev: readonly XalIdxobjpair[], isA64: boolean, venCounts: unknown): readonly unknown[] {
   if ((iobjs === null)) {
-    const pad = xalAlignPad(curOff, 32n);
+    const pad = xalAlignPad(curOff, (al_truthy(isA64) ? 32n : 64n));
     const initOff = al_wrap((curOff + pad));
     const baseInitSyms = reverse(initSymsRev);
     const topSyms = xalCollectTopSyms(baseInitSyms, symVa, null);
@@ -1804,7 +1804,7 @@ export function xalP1Text(iobjs: readonly XalIdxobjpair[], curOff: bigint, symVa
         0n
       ];
     } else {
-      const pad = xalAlignPad(curOff, 32n);
+      const pad = xalAlignPad(curOff, (al_truthy(isA64) ? 32n : 64n));
       const objOff = al_wrap((curOff + pad));
       const [symVa2, err] = xalRegDefs(tdefs, al_wrap((4194304n + objOff)), tlen, [objId, "TEXT_DEF"], symVa);
       if (al_truthy(err)) {

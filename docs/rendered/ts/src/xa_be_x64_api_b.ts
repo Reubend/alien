@@ -2549,18 +2549,21 @@ function xaBeX64R15bPfxInsP(ins: unknown): unknown {
     (
       al_bool((op === 191n)) ||
       (
-        al_bool((op === 5n)) ||
+        al_bool((op === 267n)) ||
         (
-          al_bool((op === 7n)) ||
+          al_bool((op === 5n)) ||
           (
-            al_equal(ins, [150n, 224n, 0n]) ||
+            al_bool((op === 7n)) ||
             (
-              (al_bool((op === 70n)) && al_bool((nth(1n, ins) === 11n))) ||
+              al_equal(ins, [150n, 224n, 0n]) ||
               (
-                (al_bool((op === 22n)) && (al_bool((nth(1n, ins) === 4n)) && al_bool((nth(2n, ins) === 11n)))) ||
+                (al_bool((op === 70n)) && al_bool((nth(1n, ins) === 11n))) ||
                 (
-                  (al_bool((op === 28n)) && (al_bool((nth(1n, ins) === 11n)) && al_bool((nth(2n, ins) === 11n)))) ||
-                  (al_bool((op === 11n)) && al_bool((nth(1n, ins) === 11n)))
+                  (al_bool((op === 22n)) && (al_bool((nth(1n, ins) === 4n)) && al_bool((nth(2n, ins) === 11n)))) ||
+                  (
+                    (al_bool((op === 28n)) && (al_bool((nth(1n, ins) === 11n)) && al_bool((nth(2n, ins) === 11n)))) ||
+                    (al_bool((op === 11n)) && al_bool((nth(1n, ins) === 11n)))
+                  )
                 )
               )
             )
@@ -2756,7 +2759,7 @@ function xaBeX64R15bEntryLeadP(ir: unknown): unknown {
   const op = head(head(ir));
   if ((op === 0n)) {
     return stringp(nth(1n, head(ir)));
-  } else if (((op === 51n) || (op === 191n))) {
+  } else if (((op === 51n) || (op === 191n) || (op === 267n))) {
     return (pairp(tail(ir)) ? xaBeX64R15bEntryLeadP(tail(ir)) : null);
   } else {
     return null;

@@ -1040,13 +1040,13 @@ function xaObjElfBuildShstr(textSecName, leafP) {
   return [shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu, oLeaf];
 }
 
-/** Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`. */
+/** Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`. */
 // local
 function xaObjElfTailMeta(bundle) {
   const tail_2 = xaObjBssDrop(bundle, 15n);
   const m = ((pairp(tail_2) && pairp(head(tail_2))) ? head(tail_2) : null);
   const sec = ((pairp(m) && stringp(nth(0n, m)) && (al_len(nth(0n, m)) > 0n)) ? nth(0n, m) : ".text");
-  const al = ((pairp(m) && pairp(tail(m)) && numberp(nth(1n, m)) && (nth(1n, m) > 0n)) ? nth(1n, m) : 32n);
+  const al = ((pairp(m) && pairp(tail(m)) && numberp(nth(1n, m)) && (nth(1n, m) > 0n)) ? nth(1n, m) : 64n);
   const szm = ((pairp(m) && pairp(tail(m)) && pairp(tail(tail(m)))) ? nth(2n, m) : null);
   return [sec, al, szm];
 }
@@ -1712,6 +1712,7 @@ function xaFfiCstrFlagsDeadP(xs, live, tails, seen) {
       37n,
       51n,
       191n,
+      267n,
       56n,
       57n,
       58n,
@@ -1788,6 +1789,7 @@ function xaFfiCstrReadsRegP(ins, r) {
       184n,
       185n,
       191n,
+      267n,
       195n
     ]
   ))) {
@@ -1844,6 +1846,7 @@ function xaFfiCstrWritesRegP(ins, r) {
       184n,
       185n,
       191n,
+      267n,
       195n
     ]
   ))) {
@@ -2196,7 +2199,7 @@ function xaFfiCstrAluOkP(ins, allowed) {
   const op = (pairp(ins) ? head(ins) : null);
   if ((!numberp(op))) {
     return null;
-  } else if (((op === 51n) || (op === 191n))) {
+  } else if (((op === 51n) || (op === 191n) || (op === 267n))) {
     return true;
   } else if (al_truthy(xaBeX64LeafInP(
     op,
@@ -2415,7 +2418,11 @@ function xaFfiCstrEmitInsts(xs, fall, cfg, cnt, ub, dead, acc) {
     const rest = tail(xs);
     const op = (pairp(ins) ? head(ins) : null);
     if (al_truthy(dead)) {
-      return xaFfiCstrEmitInsts(rest, fall, cfg, cnt, ub, true, ((al_equal(ins, [51n]) || al_equal(ins, [191n])) ? cons(ins, acc) : acc));
+      return xaFfiCstrEmitInsts(rest, fall, cfg, cnt, ub, true, (
+        (al_equal(ins, [51n]) || al_equal(ins, [191n]) || al_equal(ins, [267n]))
+          ? cons(ins, acc)
+          : acc
+      ));
     } else if (al_truthy(xaFfiCstrMirBailBlkP(xs))) {
       return [cons([7n, lBail], acc), cnt, true];
     } else if ((al_truthy(dropFr) &&

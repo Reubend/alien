@@ -256,7 +256,7 @@ func xaAirParCompileChunk(_ task: Any?) -> Any? {
     let csst = nth(1, res)
     let sdefs = nth(2, res)
     let cpos0 = csst.0
-    let cpad = (xaCmodO2P(mf) != nil ? xaAlign32Pad(cpos0) : 0)
+    let cpad = (xaCmodO2P(mf) != nil ? xaAlign64Pad(cpos0) : 0)
     let cpos = cpos0 + cpad
     let cacc = xaPushNops(cpad, nth(2, csst))
     let packed = xaParPackCacc(cacc, 0, nil, nil)
@@ -333,7 +333,7 @@ func xaAirParCompileFns(_ funcs: Any?, _ modData: Any?, _ labels: Any?, _ dataMa
         let tasks = xaAirSplitChunksRr(funcs, nworkers, id0, 10000000, cmodw, fnLblMap, dataMap, fastRaP, facts)
         let resVec = pmapVec(xaAirParCompileChunk, tasks)
         let pos0 = sst0.0
-        let pad0 = xaAlign32Pad(pos0)
+        let pad0 = (xaCmodO2P(cmodp) != nil ? xaAlign64Pad(pos0) : xaAlign32Pad(pos0))
         let pos0a = pos0 + pad0
         let acc0a = xaPushNops(pad0, nth(2, sst0))
         return xaParMergeChunksOpts(
@@ -2378,7 +2378,7 @@ func xaAirMergeChunkCmod(_ cres: Any?, _ mod: Any?) -> Any? {
 /// Append a compiled worker chunk's aligned machine bytes and shifted symbol definitions onto `sst`.
 func xaAirAppendChunkCode(_ cres: Any?, _ vbase: Any?, _ sst: Any?) -> Any? {
     let pos0 = sst.0
-    let pad0 = xaAlign32Pad(pos0)
+    let pad0 = xaAlign64Pad(pos0)
     let pos0a = pos0 + pad0
     let acc0a = xaPushNops(pad0, nth(2, sst))
     let cpos = nth(0, cres)
@@ -3953,7 +3953,7 @@ private func xaM4bLblPairsToTbl(_ ps: Any?, _ tbl: Any?) -> Any? {
 }
 
 /// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
-/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+/// Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 private func xaM4bUserIrSafeP(_ insts: Any?) -> Any? {
     if insts == nil {
         return true
@@ -3973,14 +3973,14 @@ private func xaM4bUserIrSafeP(_ insts: Any?) -> Any? {
                 } else {
                     return nil
                 }
-            } else if op == 191 {
+            } else if (op == 191 || op == 267) {
                 if (ins.1 == nil ||
                     (pairp(ins.1) &&
                         ins.1.1 == nil &&
                         numberp(nth(1, ins)) &&
                         !(f64p(nth(1, ins))) &&
                         nth(1, ins) >= 0 &&
-                        nth(1, ins) <= 31)) {
+                        nth(1, ins) <= ((op == 267 ? 63 : 31)))) {
                     return xaM4bUserIrSafeP(insts.1)
                 } else {
                     return nil

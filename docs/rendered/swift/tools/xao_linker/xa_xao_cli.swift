@@ -2279,7 +2279,7 @@ func xalStBtblAndXao7() -> Any? {
                                                     let bx = readFile(elfX64)
                                                     let ba = readFile(elfA64)
                                                     xalRmTempDir(td)
-                                                    let cx = xalStCheckBtblElf(bx, 4184, 4198400, 4194496, 4194540, "x86-64 btbl")
+                                                    let cx = xalStCheckBtblElf(bx, 4184, 4198400, 4194496, 4194572, "x86-64 btbl")
                                                     if cx != nil {
                                                         return cx
                                                     } else {

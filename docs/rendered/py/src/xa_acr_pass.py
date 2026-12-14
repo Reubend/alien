@@ -2195,7 +2195,7 @@ def xa_acr_cfg_split(xs, bid, icnt, jst, lbls_rev, lbl_map, raw_acc, cold_map, d
                 return xa_acr_cfg_split(rest, nbid, 0, None, [lbl], xa_sb_put(lbl, nbid, lbl_map), cons(blk, raw_acc), cold_map, dec_b, tpfx)
             else:
                 return xa_acr_cfg_split(rest, bid, 0, None, cons(lbl, lbls_rev), xa_sb_put(lbl, bid, lbl_map), raw_acc, cold_map, dec_b, tpfx)
-        elif (al_num_eq(op, 50) or al_num_eq(op, 51) or al_num_eq(op, 191)):
+        elif (al_num_eq(op, 50) or al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
             return xa_acr_cfg_split(rest, bid, icnt, jst, lbls_rev, lbl_map, raw_acc, cold_map, dec_b, tpfx)
         elif al_num_eq(op, 9):
             tgt = nth(1, ins)

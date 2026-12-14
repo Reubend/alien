@@ -2117,7 +2117,7 @@ func xalCollectTopSyms(_ initSyms: Any?, _ symVa: Any?, _ acc: Any?) -> Any? {
 /// Pass 1a: Lay out .text & register global text_defs, recording per-idx text-off
 func xalP1Text(_ iobjs: [XalIdxobjpair], _ curOff: Int64, _ symVa: XalIntmap, _ toffsMap: XalIdxintmap, _ initSymsRev: XalStrlist, _ rtRev: [XalIdxobjpair], _ nonrtRev: [XalIdxobjpair], _ isA64: Bool, _ venCounts: Any?) -> [Any] {
     if iobjs == nil {
-        let pad = xalAlignPad(curOff, 32)
+        let pad = xalAlignPad(curOff, (isA64 ? 32 : 64))
         let initOff = curOff + pad
         let baseInitSyms = reverse(initSymsRev)
         let topSyms = xalCollectTopSyms(baseInitSyms, symVa, nil)
@@ -2186,7 +2186,7 @@ func xalP1Text(_ iobjs: [XalIdxobjpair], _ curOff: Int64, _ symVa: XalIntmap, _ 
                 0
             ]
         } else {
-            let pad = xalAlignPad(curOff, 32)
+            let pad = xalAlignPad(curOff, (isA64 ? 32 : 64))
             let objOff = curOff + pad
             let (symVa2, err) = xalRegDefs(tdefs, 4194304 + objOff, tlen, [objId, "TEXT_DEF"], symVa)
             if err != nil {

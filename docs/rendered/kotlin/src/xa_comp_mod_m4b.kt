@@ -2978,7 +2978,7 @@ fun xaAirM4bParFusedChunk(task: Any?): Any? {
         val bclos = if (jit0 != null) null else reverse(b3.second)
         val jitF = (jit0 != null || xaAirM4bAnyFullRuntimeRefP(bclos) != null)
         val cpos0 = csst.first
-        val cpad = if (xaCmodO2P(mf) != null) xaAlign32Pad(cpos0) else 0L
+        val cpad = if (xaCmodO2P(mf) != null) xaAlign64Pad(cpos0) else 0L
         val cpos = cpos0 + cpad
         val cacc = xaPushNops(cpad, nth(2L, csst))
         val packed = xaParPackCacc(cacc, 0L, null, null)

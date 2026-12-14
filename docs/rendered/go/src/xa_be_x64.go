@@ -5083,7 +5083,7 @@ func xaBeX64PeepDeadRrP(d any, xs any, refM any, fuel int64) any {
 			} else {
 				return nil
 			}
-		} else if ((op == 51) || (op == 191)) {
+		} else if ((op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64PeepDeadRrP(d, alTail(xs), refM, fuel)
 		} else if (op == 21) {
 			return xaBeX64PeepDeadAtRetP(d)
@@ -5236,6 +5236,7 @@ func xaBeX64PpFlagsDeadJmpP(xs any, ltM any, fuel int64) any {
 			(op == 51) ||
 			(op == 186) ||
 			(op == 191) ||
+			(op == 267) ||
 			(op == 148)) {
 			return xaBeX64PpFlagsDeadJmpP(alTail(xs), ltM, alWrap((fuel - 1)))
 		} else {

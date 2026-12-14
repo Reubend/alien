@@ -1103,6 +1103,7 @@ function xaFsX64OpBaseP(op: unknown): unknown {
     case 261n:
     case 263n:
     case 266n:
+    case 267n:
     {
       return true;
     }
@@ -2672,7 +2673,7 @@ function xaFsX64StripAlign(xs: unknown, keepA16: unknown, acc: unknown): unknown
     const op = head(ins);
     if ((op === 50n)) {
       return xaFsX64StripAlign(tail(xs), keepA16, acc);
-    } else if (((op === 51n) || (op === 191n))) {
+    } else if (((op === 51n) || (op === 191n) || (op === 267n))) {
       if ((al_truthy(keepA16) && pairp(acc))) {
         return xaFsX64StripAlign(tail(xs), null, cons([51n], acc));
       } else {
@@ -3379,7 +3380,7 @@ function xaFsX64NextLbl(xs: unknown, entry: unknown): unknown {
     return null;
   } else {
     const op = head(head(xs));
-    if (((op === 50n) || (op === 51n) || (op === 191n))) {
+    if (((op === 50n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaFsX64NextLbl(tail(xs), entry);
     } else if (((op === 0n) && al_truthy(xaFsX64LocLblP(nth(1n, head(xs)), entry)))) {
       return nth(1n, head(xs));

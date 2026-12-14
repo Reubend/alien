@@ -1528,6 +1528,7 @@ export function xavInstRwMasks(ins: unknown): unknown {
     case 50n:
     case 51n:
     case 191n:
+    case 267n:
     case 75n:
     case 105n:
     case 186n:
@@ -3066,6 +3067,7 @@ export function xavGprWriteSuperset(ins: readonly unknown[]): bigint {
     case 50n:
     case 51n:
     case 191n:
+    case 267n:
     case 60n:
     case 71n:
     case 75n:
@@ -3559,6 +3561,7 @@ function xavSlotEqPureOpP(op: bigint): boolean {
     case 187n:
     case 189n:
     case 191n:
+    case 267n:
     case 192n:
     case 193n:
     case 195n:

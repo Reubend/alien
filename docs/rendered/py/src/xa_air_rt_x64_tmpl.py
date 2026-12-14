@@ -308,25 +308,23 @@ def xa_air_m4b_tmpl_align_op_p(op):
     return (al_bool(al_num_eq(id, 50)) or al_bool(al_num_eq(id, 51)))
 
 # Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
-# Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
-# an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
+# Tracks the maximum required alignment (0, 16, 32, or 64) across the whole routine; only 64 can short-circuit.
 # local
-def xa_air_m4b_tmpl_align_kind_loop(ir, has16):
+def xa_air_m4b_tmpl_align_kind_loop(ir, best):
     if (ir is None):
-        if al_truthy(has16):
-            return 16
-        else:
-            return 0
+        return best
+    elif (numberp(head(head(ir))) and al_num_eq(head(head(ir)), 267)):
+        return 64
     elif (numberp(head(head(ir))) and al_num_eq(head(head(ir)), 191)):
-        return 32
+        return xa_air_m4b_tmpl_align_kind_loop(tail(ir), (32 if (best < 32) else best))
     elif al_truthy(xa_air_m4b_tmpl_align_op_p(head(head(ir)))):
-        return xa_air_m4b_tmpl_align_kind_loop(tail(ir), True)
+        return xa_air_m4b_tmpl_align_kind_loop(tail(ir), (16 if (best < 16) else best))
     else:
-        return xa_air_m4b_tmpl_align_kind_loop(tail(ir), has16)
+        return xa_air_m4b_tmpl_align_kind_loop(tail(ir), best)
 
-# Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+# Return the entry alignment requirement (0, 16, 32, or 64) of a runtime routine's IR (64 for op 267, 32 for op 191).
 def xa_air_m4b_tmpl_align_kind(ir):
-    return xa_air_m4b_tmpl_align_kind_loop(ir, None)
+    return xa_air_m4b_tmpl_align_kind_loop(ir, 0)
 
 # Backward-compatible predicate: true when the routine holds any alignment directive.
 def xa_air_m4b_tmpl_align_p(ir):
@@ -346,10 +344,10 @@ def xa_air_m4b_rt_align_pad(kind, mod, pos):
     else:
         return xa_air_m4b_tmpl_corrupt()
 
-# Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+# Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, 32, or 64) and module tier.
 def xa_air_m4b_tmpl_align_ak(sst, ak, mod):
     pos = head(sst)
-    pad = (xa_align32_pad(pos) if al_num_eq(ak, 32) else ((xa_align32_pad(pos) if al_truthy(xa_cmod_o2_p(mod)) else (al_wrap((16 - (pos & 15))) & 15)) if al_num_eq(ak, 16) else 0))
+    pad = (xa_align64_pad(pos) if al_num_eq(ak, 64) else (xa_align32_pad(pos) if al_num_eq(ak, 32) else ((xa_align32_pad(pos) if al_truthy(xa_cmod_o2_p(mod)) else (al_wrap((16 - (pos & 15))) & 15)) if al_num_eq(ak, 16) else 0)))
     if al_num_eq(pad, 0):
         return sst
     else:

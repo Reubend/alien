@@ -1010,7 +1010,7 @@ fun xaFsAuditLmod(lmod: Any?, isa: Any?, leafSet: Any?, allowPrivP: Any?, allowF
 // True when x86-64 opcode `op` is unconditionally permitted in freestanding GPR-only MIR.
 private fun xaFsX64OpBaseP(op: Any?): Any? {
     when (op) {
-        0L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 13L, 14L, 18L, 19L, 20L, 21L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 39L, 40L, 41L, 42L, 43L, 44L, 45L, 51L, 52L, 56L, 57L, 58L, 61L, 62L, 63L, 64L, 65L, 66L, 67L, 72L, 73L, 74L, 75L, 76L, 77L, 78L, 120L, 135L, 136L, 137L, 138L, 139L, 140L, 141L, 142L, 143L, 144L, 145L, 148L, 163L, 183L, 186L, 187L, 188L, 189L, 190L, 191L, 207L, 238L, 245L, 246L, 247L, 248L, 261L, 263L, 266L -> {
+        0L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 13L, 14L, 18L, 19L, 20L, 21L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 39L, 40L, 41L, 42L, 43L, 44L, 45L, 51L, 52L, 56L, 57L, 58L, 61L, 62L, 63L, 64L, 65L, 66L, 67L, 72L, 73L, 74L, 75L, 76L, 77L, 78L, 120L, 135L, 136L, 137L, 138L, 139L, 140L, 141L, 142L, 143L, 144L, 145L, 148L, 163L, 183L, 186L, 187L, 188L, 189L, 190L, 191L, 207L, 238L, 245L, 246L, 247L, 248L, 261L, 263L, 266L, 267L -> {
             return true
         }
         else -> {
@@ -2004,7 +2004,7 @@ private fun xaFsX64StripAlign(xs: Any?, keepA16: Any?, acc: Any?): Any? {
             op == 50L -> {
                 return xaFsX64StripAlign(xs.second, keepA16, acc)
             }
-            (op == 51L || op == 191L) -> {
+            (op == 51L || op == 191L || op == 267L) -> {
                 if (keepA16 != null && pairp(acc)) {
                     return xaFsX64StripAlign(xs.second, null, Pair(listOf(51L), acc))
                 } else {
@@ -2531,7 +2531,7 @@ private fun xaFsX64NextLbl(xs: Any?, entry: Any?): Any? {
     } else {
         val op = xs.first.first
         when {
-            (op == 50L || op == 51L || op == 191L) -> {
+            (op == 50L || op == 51L || op == 191L || op == 267L) -> {
                 return xaFsX64NextLbl(xs.second, entry)
             }
             (op == 0L && (xaFsX64LocLblP(nth(1L, xs.first), entry)) != null) -> {

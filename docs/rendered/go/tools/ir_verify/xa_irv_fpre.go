@@ -830,7 +830,7 @@ func xavFpCollectLblPairs(iv []any, i int64, n int64, dobjs []any, acc []any) []
 }
 
 // Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
-// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+// Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 // local
 func xavFpUserInstsSafeP(insts []any) bool {
 	if (insts == nil) {
@@ -851,13 +851,13 @@ func xavFpUserInstsSafeP(insts []any) bool {
 				} else {
 					panic("non-exhaustive")
 				}
-			} else if (op == 191) {
+			} else if ((op == 191) || (op == 267)) {
 				if ((alTail(ins) == nil) ||
 					(pairp(alTail(ins)) &&
 						(alTail(alTail(ins)) == nil) &&
 						alTruthy(fixnump(nth(1, ins))) &&
 						(nth(1, ins) >= 0) &&
-						(nth(1, ins) <= 31))) {
+						(nth(1, ins) <= func() any { if (op == 267) { return 63 }; return 31 }()))) {
 					return xavFpUserInstsSafeP(alTail(insts))
 				} else {
 					panic("non-exhaustive")

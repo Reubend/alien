@@ -3565,6 +3565,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto op = al_head(ins);
   return ((op == int64_t{0}) ||
     (op == int64_t{191}) ||
+    (op == int64_t{267}) ||
     (op == int64_t{5}) ||
     (op == int64_t{7}) ||
     al_equal(ins, al_list(int64_t{150}, int64_t{224}, int64_t{0})) ||
@@ -3790,7 +3791,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto op = al_head(al_head(ir));
   if (op == int64_t{0}) {
     return al_is_str(al_nth(int64_t{1}, al_head(ir)));
-  } else if ((op == int64_t{51}) || (op == int64_t{191})) {
+  } else if ((op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
     return al_and(
       al_is_pair(al_tail(ir)),
       [&]() -> AlVal {

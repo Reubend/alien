@@ -654,7 +654,7 @@ private fun xavFpCollectLblPairs(iv: List<Any?>, i: Long, n: Long, dobjs: List<A
 }
 
 // Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
-// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+// Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 private fun xavFpUserInstsSafeP(insts: List<Any?>): Boolean {
     when {
         insts == null -> {
@@ -680,13 +680,13 @@ private fun xavFpUserInstsSafeP(insts: List<Any?>): Boolean {
                             return null
                         }
                     }
-                    op == 191L -> {
+                    (op == 191L || op == 267L) -> {
                         if (ins.second == null ||
                             (pairp(ins.second) &&
                                 ins.second.second == null &&
                                 (fixnump(nth(1L, ins))) != null &&
                                 nth(1L, ins) >= 0L &&
-                                nth(1L, ins) <= 31L)) {
+                                nth(1L, ins) <= (if (op == 267L) 63L else 31L))) {
                             return xavFpUserInstsSafeP(insts.second)
                         } else {
                             return null

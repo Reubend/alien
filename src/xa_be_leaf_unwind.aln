@@ -190,27 +190,32 @@
 
 ;; x86-64 instruction end offsets (relative to fast-off) of every MIR instruction of insts, read from the ENCODED
 ;; bytes of text (the assembler may shorten branches, so MIR sizes are not used): each non-label instruction consumes
-;; one decoded instruction, alignment padding consumes decoded NOPs up to the next 16-byte boundary, labels are empty.
-;; Returns the vector of ends, or nil unless the walk ends exactly at slow-off.
+;; one decoded instruction, alignment padding verifies canonical NOP fill up to the exact 16/32/64-byte boundary (or
+;; relaxed `(op n)` byte count), and labels are empty. Returns the vector of ends, or nil unless the walk ends at slow-off.
 (def xa-be-leaf-md-x64-ends (insts text pos fast-off slow-off acc)
   (if (null insts)
     (if (fx= pos slow-off) (xa-air-list-to-vec (reverse acc)) nil)
-    (let ((op (car (car insts))))
+    (let* ((ins (car insts)) (op (car ins)))
       (cond
         ((equal op 0) (xa-be-leaf-md-x64-ends (cdr insts) text pos fast-off slow-off (cons (fx- pos fast-off) acc)))
-        ((or (equal op 51) (equal op 191))
-         (let ((np (xa-be-leaf-md-x64-pad text pos slow-off)))
+        ((or (equal op 51) (equal op 191) (equal op 267))
+         (let* ((mask (cond ((equal op 267) 63) ((equal op 191) 31) (t 15)))
+                (end (if (and (pairp (cdr ins)) (numberp (nth 1 ins)) (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) mask))
+                       (fx+ pos (nth 1 ins))
+                       (fxand (fx+ pos mask) (fx- 0 (fx+ mask 1)))))
+                (np (xa-be-leaf-md-x64-pad text pos slow-off end)))
            (if (fx< np 0) nil (xa-be-leaf-md-x64-ends (cdr insts) text np fast-off slow-off (cons (fx- np fast-off) acc)))))
         (t
          (let ((n (if (fx< pos slow-off) (xa-dwc-pk-len (xa-dwc-decode text pos slow-off)) 0)))
            (if (fx<= n 0) nil (xa-be-leaf-md-x64-ends (cdr insts) text (fx+ pos n) fast-off slow-off (cons (fx- (fx+ pos n) fast-off) acc)))))))))
 
-;; Skip decoded padding instructions from pos to the next 16-byte boundary (-1 when it overshoots the range).
-(def xa-be-leaf-md-x64-pad (text pos lim)
+;; Verify `text[pos..end)` is an exact canonical x86-64 NOP fill and within `lim` (returns `end`, else `-1`).
+(def xa-be-leaf-md-x64-pad (text pos lim end)
   (cond
-    ((fx= (fxand pos 15) 0) pos)
-    ((fx>= pos lim) -1)
-    (t (let ((n (xa-dwc-pk-len (xa-dwc-decode text pos lim)))) (if (fx<= n 0) -1 (xa-be-leaf-md-x64-pad text (fx+ pos n) lim))))))
+    ((or (fx< end pos) (fx> end lim)) -1)
+    ((fx= pos end) pos)
+    ((equal (substring text pos end) (xa-be-leaf-gm-nops (fx- end pos))) end)
+    (t -1)))
 
 ;; One record `#(c-sym c-off fast-off slow-off slow-end isa abi tier desc pro-ends epis)` or nil.
 (def xa-be-leaf-md-record (c-sym insts defs text-sz isa abi text)

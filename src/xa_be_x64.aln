@@ -2743,7 +2743,7 @@
         ((fx= op 0)
          (if (and (not (null ref-m)) (not (has (car ref-m) (nth 1 ins))))
            (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m fuel) nil))
-        ((or (fx= op 51) (fx= op 191)) (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m fuel))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m fuel))
         ((fx= op 21) (xa-be-x64-peep-dead-at-ret-p d))
         ((fx= op 4) (if (fx= (cadr ins) d) t (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m (fx- fuel 1))))
         ((and (or (fx= op 27) (fx= op 163)) (fx= (cadr ins) (nth 2 ins)))
@@ -2796,7 +2796,7 @@
         ((fx= op 7) (xa-be-x64-pp-flags-dead-jmp-p (get lt-m (cadr ins)) lt-m (fx- fuel 1)))
         ((xa-be-x64-pp-flags-dead-p (list ins) 2) t)
         ((or (fx= op 0) (fx= op 1) (fx= op 2) (fx= op 3) (fx= op 4) (fx= op 14) (fx= op 38) (fx= op 39)
-             (fx= op 51) (fx= op 186) (fx= op 191) (fx= op 148))
+             (fx= op 51) (fx= op 186) (fx= op 191) (fx= op 267) (fx= op 148))
          (xa-be-x64-pp-flags-dead-jmp-p (cdr xs) lt-m (fx- fuel 1)))
         (t nil)))))
 

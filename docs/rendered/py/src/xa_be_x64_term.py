@@ -3521,22 +3521,22 @@ def xa_be_x64_chk_one_inst(ins, idx, errs):
         if (not numberp(op)):
             return cons(("non-integer opcode at #" + str(idx)), errs)
         elif ((op < 0) or
-            (op > 266) or
+            (op > 267) or
             al_num_eq(op, 146) or
             al_num_eq(op, 147) or
             al_num_eq(op, 149) or
             al_num_eq(op, 182)):
-            return cons(("opcode out of range 0..266 at #" + str(idx)), errs)
-        elif al_num_eq(op, 191):
+            return cons(("opcode out of range 0..267 at #" + str(idx)), errs)
+        elif (al_num_eq(op, 191) or al_num_eq(op, 267)):
             if ((tail(ins) is None) or
                 ((tail(tail(ins)) is None) and
                     numberp(nth(1, ins)) and
                     (not f64p(nth(1, ins))) and
                     (nth(1, ins) >= 0) and
-                    (nth(1, ins) <= 31))):
+                    (nth(1, ins) <= (63 if al_num_eq(op, 267) else 31)))):
                 return errs
             else:
-                return cons(("invalid align32 padding at #" + str(idx)), errs)
+                return cons(("invalid align padding at #" + str(idx)), errs)
         elif al_num_eq(op, 186):
             kind = nth(1, ins)
             if (pairp(tail(ins)) and
@@ -4051,7 +4051,9 @@ def xa_be_x64_check_ir_full(x86_ir_list, counted_p, n_gc_slots, noguard_p, min_f
         tail(x86_ir_list)
         if (pairp(x86_ir_list) and
             pairp(head(x86_ir_list)) and
-            (al_equal(head(head(x86_ir_list)), 51) or al_equal(head(head(x86_ir_list)), 191)))
+            (al_equal(head(head(x86_ir_list)), 51) or
+                al_equal(head(head(x86_ir_list)), 191) or
+                al_equal(head(head(x86_ir_list)), 267)))
         else x86_ir_list
     )
     if ((body is None) or (not pairp(head(body))) or (not al_equal(head(head(body)), 0))):
@@ -4108,7 +4110,7 @@ def xa_be_x64_up_dead_rbp_st_p(off, xs, fuel: int):
     else:
         x = head(xs)
         op = head(x)
-        if (al_num_eq(op, 0) or al_num_eq(op, 51) or al_num_eq(op, 191)):
+        if (al_num_eq(op, 0) or al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
             return xa_be_x64_up_dead_rbp_st_p(off, tail(xs), al_wrap((fuel - 1)))
         elif ((al_num_eq(op, 3) or al_num_eq(op, 142)) and al_num_eq(nth(1, x), 5)):
             d = nth(2, x)
@@ -4213,7 +4215,7 @@ def xa_be_x64_up_cmp_indep_p(ins, ins1):
 # local
 def xa_be_x64_up_safe_def(ins, op):
     __xar_case_k = op
-    if al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 263) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 150):
+    if al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 263) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 267) or al_equal(__xar_case_k, 150):
         return -1
     elif al_equal(__xar_case_k, 1) or al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 4) or al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16) or al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 25) or al_equal(__xar_case_k, 26) or al_equal(__xar_case_k, 27) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 34) or al_equal(__xar_case_k, 35) or al_equal(__xar_case_k, 36) or al_equal(__xar_case_k, 37) or al_equal(__xar_case_k, 38) or al_equal(__xar_case_k, 56) or al_equal(__xar_case_k, 61) or al_equal(__xar_case_k, 62) or al_equal(__xar_case_k, 69) or al_equal(__xar_case_k, 70) or al_equal(__xar_case_k, 77) or al_equal(__xar_case_k, 78) or al_equal(__xar_case_k, 135) or al_equal(__xar_case_k, 137) or al_equal(__xar_case_k, 138) or al_equal(__xar_case_k, 139) or al_equal(__xar_case_k, 141) or al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 163) or al_equal(__xar_case_k, 183) or al_equal(__xar_case_k, 189) or al_equal(__xar_case_k, 207) or al_equal(__xar_case_k, 245) or al_equal(__xar_case_k, 261):
         d = nth(1, ins)
@@ -4474,7 +4476,7 @@ def xa_be_x64_ovf_dead_p(r, xs, lt_m, call_arity_m, ret_mask, fuel: int):
         ins = head(xs)
         op = head(ins)
         rb = al_wrap((1 << (r & 63)))
-        if (al_num_eq(op, 0) or al_num_eq(op, 51) or al_num_eq(op, 191)):
+        if (al_num_eq(op, 0) or al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
             return xa_be_x64_ovf_dead_p(r, tail(xs), lt_m, call_arity_m, ret_mask, al_wrap((fuel - 1)))
         elif al_num_eq(op, 21):
             return al_bool(al_num_eq((ret_mask & rb), 0))

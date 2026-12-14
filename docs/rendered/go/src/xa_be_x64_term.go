@@ -4072,18 +4072,18 @@ func xaBeX64ChkOneInst(ins any, idx any, errs any) any {
 		op := alHead(ins)
 		if (!numberp(op)) {
 			return alCons(alCat("non-integer opcode at #", alStr(idx)), errs)
-		} else if ((op < 0) || (op > 266) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
-			return alCons(alCat("opcode out of range 0..266 at #", alStr(idx)), errs)
-		} else if (op == 191) {
+		} else if ((op < 0) || (op > 267) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
+			return alCons(alCat("opcode out of range 0..267 at #", alStr(idx)), errs)
+		} else if ((op == 191) || (op == 267)) {
 			if ((alTail(ins) == nil) ||
 				((alTail(alTail(ins)) == nil) &&
 					numberp(nth(1, ins)) &&
 					(!(f64p(nth(1, ins)))) &&
 					(nth(1, ins) >= 0) &&
-					(nth(1, ins) <= 31))) {
+					(nth(1, ins) <= func() any { if (op == 267) { return 63 }; return 31 }()))) {
 				return errs
 			} else {
-				return alCons(alCat("invalid align32 padding at #", alStr(idx)), errs)
+				return alCons(alCat("invalid align padding at #", alStr(idx)), errs)
 			}
 		} else if (op == 186) {
 			kind := nth(1, ins)
@@ -4689,7 +4689,9 @@ func xaBeX64CheckIrFull(x86IrList any, countedP any, nGcSlots any, noguardP any,
 	body := func() any {
 		if (pairp(x86IrList) &&
 			pairp(alHead(x86IrList)) &&
-			(alEqual(alHead(alHead(x86IrList)), 51) || alEqual(alHead(alHead(x86IrList)), 191))) {
+			(alEqual(alHead(alHead(x86IrList)), 51) ||
+				alEqual(alHead(alHead(x86IrList)), 191) ||
+				alEqual(alHead(alHead(x86IrList)), 267))) {
 			return alTail(x86IrList)
 		} else {
 			return x86IrList
@@ -4754,7 +4756,7 @@ func xaBeX64UpDeadRbpStP(off any, xs any, fuel int64) any {
 	} else {
 		x := alHead(xs)
 		op := alHead(x)
-		if ((op == 0) || (op == 51) || (op == 191)) {
+		if ((op == 0) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64UpDeadRbpStP(off, alTail(xs), alWrap((fuel - 1)))
 		} else if (((op == 3) || (op == 142)) && (nth(1, x) == 5)) {
 			d := nth(2, x)
@@ -4856,7 +4858,7 @@ func xaBeX64UpCmpIndepP(ins any, ins1 any) any {
 func xaBeX64UpSafeDef(ins any, op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 5, 6, 10, 13, 22, 28, 263, 50, 51, 191, 150:
+	case 5, 6, 10, 13, 22, 28, 263, 50, 51, 191, 267, 150:
 		return -1
 	case 1, 2, 4, 11, 12, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 56, 61, 62, 69, 70, 77, 78, 135, 137, 138, 139, 141, 143, 163, 183, 189, 207, 245, 261:
 		d := nth(1, ins)
@@ -5161,7 +5163,7 @@ func xaBeX64OvfDeadP(r any, xs any, ltM any, callArityM any, retMask any, fuel i
 		ins := alHead(xs)
 		op := alHead(ins)
 		rb := alWrap(alShl(1, r))
-		if ((op == 0) || (op == 51) || (op == 191)) {
+		if ((op == 0) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64OvfDeadP(r, alTail(xs), ltM, callArityM, retMask, alWrap((fuel - 1)))
 		} else if (op == 21) {
 			return ((retMask & rb) == 0)

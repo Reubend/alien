@@ -8460,7 +8460,7 @@ function xavAirNegGroup51(): readonly unknown[] {
       0n,
       true,
       [0n, "xfn_avx2_6"],
-      [267n, 0n, 1n],
+      [268n, 0n, 1n],
       [21n]
     ),
     xavAmirNeg(

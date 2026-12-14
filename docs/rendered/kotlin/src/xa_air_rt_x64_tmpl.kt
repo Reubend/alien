@@ -365,32 +365,30 @@ fun xaAirM4bTmplAlignOpP(op: Any?): Any? {
 }
 
 // Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
-// Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
-// an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
-private fun xaAirM4bTmplAlignKindLoop(ir: Any?, has16: Any?): Any? {
+// Tracks the maximum required alignment (0, 16, 32, or 64) across the whole routine; only 64 can short-circuit.
+private fun xaAirM4bTmplAlignKindLoop(ir: Any?, best: Any?): Any? {
     when {
         ir == null -> {
-            if (has16 != null) {
-                return 16L
-            } else {
-                return 0L
-            }
+            return best
+        }
+        (numberp(ir.first.first) && ir.first.first == 267L) -> {
+            return 64L
         }
         (numberp(ir.first.first) && ir.first.first == 191L) -> {
-            return 32L
+            return xaAirM4bTmplAlignKindLoop(ir.second, if (best < 32L) 32L else best)
         }
         xaAirM4bTmplAlignOpP(ir.first.first) != null -> {
-            return xaAirM4bTmplAlignKindLoop(ir.second, true)
+            return xaAirM4bTmplAlignKindLoop(ir.second, if (best < 16L) 16L else best)
         }
         else -> {
-            return xaAirM4bTmplAlignKindLoop(ir.second, has16)
+            return xaAirM4bTmplAlignKindLoop(ir.second, best)
         }
     }
 }
 
-// Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+// Return the entry alignment requirement (0, 16, 32, or 64) of a runtime routine's IR (64 for op 267, 32 for op 191).
 fun xaAirM4bTmplAlignKind(ir: Any?): Any? {
-    return xaAirM4bTmplAlignKindLoop(ir, null)
+    return xaAirM4bTmplAlignKindLoop(ir, 0L)
 }
 
 // Backward-compatible predicate: true when the routine holds any alignment directive.
@@ -420,11 +418,14 @@ fun xaAirM4bRtAlignPad(kind: Any?, mod: Any?, pos: Any?): Any? {
     }
 }
 
-// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, 32, or 64) and module tier.
 fun xaAirM4bTmplAlignAk(sst: Any?, ak: Any?, mod: Any?): Any? {
     val pos = sst.first
     val pad = run {
         when {
+            ak == 64L -> {
+                xaAlign64Pad(pos)
+            }
             ak == 32L -> {
                 xaAlign32Pad(pos)
             }

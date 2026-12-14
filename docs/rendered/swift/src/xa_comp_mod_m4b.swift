@@ -2816,7 +2816,7 @@ func xaAirM4bParFusedChunk(_ task: Any?) -> Any? {
         let bclos = (jit0 != nil ? nil : reverse(b3.1))
         let jitF = (jit0 != nil || xaAirM4bAnyFullRuntimeRefP(bclos) != nil)
         let cpos0 = csst.0
-        let cpad = (xaCmodO2P(mf) != nil ? xaAlign32Pad(cpos0) : 0)
+        let cpad = (xaCmodO2P(mf) != nil ? xaAlign64Pad(cpos0) : 0)
         let cpos = cpos0 + cpad
         let cacc = xaPushNops(cpad, nth(2, csst))
         let packed = xaParPackCacc(cacc, 0, nil, nil)

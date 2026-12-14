@@ -4618,16 +4618,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         return acc;
       }
       case int64_t{191}:
+      case int64_t{267}:
       {
         if (al_is_null(al_tail(ins)) ||
           (al_is_null(al_tail(al_tail(ins))) &&
             al_is_int(al_nth(int64_t{1}, ins)) &&
             (!(al_is_f64(al_nth(int64_t{1}, ins)))) &&
             (al_nth(int64_t{1}, ins) >= int64_t{0}) &&
-            (al_nth(int64_t{1}, ins) <= int64_t{31}))) {
+            (al_nth(int64_t{1}, ins) <= ((op == int64_t{267}) ? int64_t{63} : int64_t{31})))) {
           return acc;
         } else {
-          return xa_lean_push_invalid(int64_t{191}, acc);
+          return xa_lean_push_invalid(op, acc);
         }
       }
       case int64_t{47}:

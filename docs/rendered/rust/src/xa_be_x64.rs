@@ -4936,7 +4936,7 @@ fn xa_be_x64_peep_dead_rr_p(d: Val, xs: Val, ref_m: Val, fuel: i64) -> Val {
             } else {
                 None
             }
-        } else if ((op == 51) || (op == 191)) {
+        } else if ((op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_peep_dead_rr_p(d, tail(xs), ref_m, fuel)
         } else if (op == 21) {
             xa_be_x64_peep_dead_at_ret_p(d)
@@ -5089,6 +5089,7 @@ fn xa_be_x64_pp_flags_dead_jmp_p(xs: Val, lt_m: Val, fuel: i64) -> Val {
             (op == 51) ||
             (op == 186) ||
             (op == 191) ||
+            (op == 267) ||
             (op == 148)) {
             xa_be_x64_pp_flags_dead_jmp_p(tail(xs), lt_m, al_wrap((fuel - 1)))
         } else {

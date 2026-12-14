@@ -3446,6 +3446,7 @@ def xa_be_x64_ovf_slot_safe_p(op, ins):
         al_num_eq(op, 185) or
         al_num_eq(op, 186) or
         al_num_eq(op, 191) or
+        al_num_eq(op, 267) or
         al_num_eq(op, 192) or
         al_num_eq(op, 193) or
         al_num_eq(op, 194) or
@@ -3641,6 +3642,7 @@ def xa_be_x64_tc_ovf_bad_rbp_op_p(op, ins):
         al_num_eq(op, 185) or
         al_num_eq(op, 186) or
         al_num_eq(op, 191) or
+        al_num_eq(op, 267) or
         al_num_eq(op, 192) or
         al_num_eq(op, 193) or
         al_num_eq(op, 194) or

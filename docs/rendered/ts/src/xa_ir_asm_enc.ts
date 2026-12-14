@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 246 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 247 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -117,15 +117,17 @@ export function xaAlign32Pad(n: bigint): bigint {
   return (al_wrap((0n - n)) & 31n);
 }
 
-/**
- * Padding of an `align32` (191): the explicit byte count a relaxer recorded as `(191 n)`, else the pad of pos. Pass 1
- * sizes against the chunk or stream offset and relaxation fixes n, so every later pass emits exactly those bytes.
- */
-export function xaAlign32OpPad(ins: unknown, pos: bigint): bigint {
+/** Compute bytes (0..63) needed to align an offset up to a 64-byte L1I/op-cache line boundary. */
+export function xaAlign64Pad(n: bigint): bigint {
+  return (al_wrap((0n - n)) & 63n);
+}
+
+/** Padding of an `align32` (191) or `align64` (267): explicit byte count `(op n)` from a relaxer, else pad of pos. */
+export function xaAlignOpPad(ins: unknown, pos: bigint, mask: bigint): bigint {
   if (pairp(tail(ins))) {
     return nth(1n, ins);
   } else {
-    return xaAlign32Pad(pos);
+    return (al_wrap((0n - pos)) & mask);
   }
 }
 
@@ -362,7 +364,11 @@ export function xaInstSize(ins: unknown, pos: unknown): unknown {
     }
     case 191n:
     {
-      return xaAlign32OpPad(ins, pos);
+      return xaAlignOpPad(ins, pos, 31n);
+    }
+    case 267n:
+    {
+      return xaAlignOpPad(ins, pos, 63n);
     }
     case 59n:
     case 60n:
@@ -2045,7 +2051,11 @@ function xaEncInstRawHigh(ins: unknown, vaddr: unknown, lbls: unknown, acc: unkn
     }
     case 191n:
     {
-      return xaPushNopsRaw(xaAlign32OpPad(ins, vaddr), acc);
+      return xaPushNopsRaw(xaAlignOpPad(ins, vaddr, 31n), acc);
+    }
+    case 267n:
+    {
+      return xaPushNopsRaw(xaAlignOpPad(ins, vaddr, 63n), acc);
     }
     case 190n:
     {
@@ -3625,8 +3635,8 @@ export function xaPass1AlignLoop(insts: unknown, pos: unknown, vbase: unknown, a
       const sz = xaInstSize(ins, pos);
       if (((op === 51n) || (op === 50n))) {
         return xaPass1AlignLoop(tail(insts), al_wrap((pos + sz)), vbase, al_wrap((acnt + 1n)), tbl);
-      } else if (((op === 191n) && (tail(ins) === null))) {
-        return xaPass1AlignLoop(tail(insts), al_wrap((pos + sz)), vbase, al_wrap((acnt + 3n)), tbl);
+      } else if ((((op === 191n) || (op === 267n)) && (tail(ins) === null))) {
+        return xaPass1AlignLoop(tail(insts), al_wrap((pos + sz)), vbase, al_wrap((acnt + ((op === 267n) ? 5n : 3n))), tbl);
       } else {
         return xaPass1AlignLoop(tail(insts), al_wrap((pos + sz)), vbase, acnt, tbl);
       }
@@ -3636,7 +3646,7 @@ export function xaPass1AlignLoop(insts: unknown, pos: unknown, vbase: unknown, a
 
 /**
  * Bound rel8 using the full signed range, accounting for the branch's own shrink on forward edges.
- * Intervening instructions never grow; each alignment directive can add at most 15 bytes (an align32 counts as 3).
+ * Intervening instructions never grow; each alignment directive adds <= 15B (align32 counts as 3, align64 as 5).
  */
 // local
 function xaRel8SpanP(dst: unknown, pos: unknown, aligns: unknown, nearSize: unknown): unknown {
@@ -3672,10 +3682,11 @@ export function xaRelaxPass1Loop(insts: unknown, oldp: unknown, newp: unknown, v
       return xaRelaxP1Align16(ins, tail(insts), oldp, newp, vbase, acnt, tbla, tbl1, acc);
     } else if ((op === 50n)) {
       return xaRelaxP1Align8(ins, tail(insts), oldp, newp, vbase, acnt, tbla, tbl1, acc);
-    } else if (((op === 191n) && (tail(ins) === null))) {
-      const osz = xaAlign32Pad(oldp);
-      const nsz = xaAlign32Pad(newp);
-      return xaRelaxPass1Loop(tail(insts), al_wrap((oldp + osz)), al_wrap((newp + nsz)), vbase, al_wrap((acnt + 3n)), tbla, tbl1, cons([191n, nsz], acc));
+    } else if ((((op === 191n) || (op === 267n)) && (tail(ins) === null))) {
+      const m = ((op === 267n) ? 63n : 31n);
+      const osz = (al_wrap((0n - oldp)) & m);
+      const nsz = (al_wrap((0n - newp)) & m);
+      return xaRelaxPass1Loop(tail(insts), al_wrap((oldp + osz)), al_wrap((newp + nsz)), vbase, al_wrap((acnt + ((op === 267n) ? 5n : 3n))), tbla, tbl1, cons([op, nsz], acc));
     } else {
       const va = al_wrap((vbase + oldp));
       if (((op === 5n) && al_truthy(xaCanShortBrP(nth(2n, ins), va, acnt, tbla, 6n)))) {
@@ -4051,9 +4062,10 @@ function xaStreamPass1AlignCursor(insts: unknown, pos: unknown, origin: unknown,
       }
       default:
       {
-        if (((op === 191n) && (tail(ins) === null))) {
-          const next = al_wrap((pos + xaAlign32Pad(pos)));
-          return xaStreamPass1AlignCursor(rest, next, next, cons((al_wrap((al_wrap((pos - origin)) << 6n)) | 31n), evts), al_wrap((meta + 6n)));
+        if ((((op === 191n) || (op === 267n)) && (tail(ins) === null))) {
+          const m = ((op === 267n) ? 63n : 31n);
+          const next = al_wrap((pos + (al_wrap((0n - pos)) & m)));
+          return xaStreamPass1AlignCursor(rest, next, next, cons((al_wrap((al_wrap((pos - origin)) << 6n)) | m), evts), al_wrap((meta + ((op === 267n) ? 10n : 6n))));
         } else if (numberp(op)) {
           return xaStreamPass1AlignCursor(rest, al_wrap((pos + xaInstSize(ins, pos))), origin, evts, meta);
         } else {
@@ -4177,6 +4189,8 @@ export function xaRelaxFnEvents(evts: unknown, newp: unknown, vbase: unknown, tb
         return xaRelaxFnEvents(rest, al_wrap((p0 + xaAlign16Pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags);
       } else if ((op === 31n)) {
         return xaRelaxFnEvents(rest, al_wrap((p0 + xaAlign32Pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags);
+      } else if ((op === 63n)) {
+        return xaRelaxFnEvents(rest, al_wrap((p0 + xaAlign64Pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags);
       } else {
         return xaRelaxFnEvents(rest, al_wrap((p0 + xaAlign8Pad(p0))), vbase, tbla, usemap, gtbl, ltbl, brflags);
       }
@@ -4541,8 +4555,9 @@ export function xaStreamFnPass2Unaligned(insts: unknown, pos: unknown, vbase: un
     const va = al_wrap((vbase + pos));
     switch (op) {
       case 191n:
+      case 267n:
       {
-        const pad = xaAlign32OpPad(ins, pos);
+        const pad = xaAlignOpPad(ins, pos, ((op === 267n) ? 63n : 31n));
         return xaStreamFnPass2Unaligned(rest, al_wrap((pos + pad)), vbase, gtbl, ltbl, brflags, xaPushNopsRaw(pad, acc));
       }
       case 5n:
@@ -4579,25 +4594,25 @@ export function xaStreamFnPass2Unaligned(insts: unknown, pos: unknown, vbase: un
   }
 }
 
-/** True when insts hold an `align32` (191). */
-export function xaHasAlign32P(insts: unknown): unknown {
+/** Return the required base-alignment mask (`15`, `31`, or `63`) for `insts` to use the vaddr-aligned pass-2 fast path. */
+export function xaAlignReqMask(insts: unknown, m: bigint): bigint {
   if ((insts === null)) {
-    return null;
-  } else if ((head(head(insts)) === 191n)) {
-    return true;
+    return m;
   } else {
-    return xaHasAlign32P(tail(insts));
+    const op = head(head(insts));
+    if ((op === 267n)) {
+      return 63n;
+    } else if ((op === 191n)) {
+      return xaAlignReqMask(tail(insts), 31n);
+    } else {
+      return xaAlignReqMask(tail(insts), m);
+    }
   }
 }
 
-/**
- * Dispatch pass-2 encoding for one function to the 6-register aligned fast path or the unaligned fallback. Pass 1
- * pads align32 against the stream offset; the fast path pads against vaddr, so it needs a 32-byte aligned base when
- * the function holds an align32, and the fallback pads an align32 against the offset itself (align8/align16 keep
- * their vaddr padding there, so only 16-byte aligned bases are exact for them).
- */
+/** Dispatch pass-2 encoding to the aligned fast path (when `vbase` satisfies `xa-align-req-mask`) or unaligned fallback. */
 export function xaStreamFnPass2(insts: unknown, pos: unknown, vbase: unknown, gtbl: unknown, ltbl: unknown, brflags: unknown, acc: unknown): unknown {
-  if ((((vbase & 15n) === 0n) && (((vbase & 31n) === 0n) || (!al_truthy(xaHasAlign32P(insts)))))) {
+  if ((((vbase & 63n) === 0n) || ((vbase & xaAlignReqMask(insts, 15n)) === 0n))) {
     return xaStreamFnPass2Loop(insts, al_wrap((vbase + pos)), gtbl, ltbl, brflags, acc);
   } else {
     return xaStreamFnPass2Unaligned(insts, pos, vbase, gtbl, ltbl, brflags, acc);

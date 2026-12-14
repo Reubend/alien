@@ -1424,7 +1424,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   } else if (al_truthy(xa_be_x64_leaf_in_p(
     op,
-    sexp(int64_t{0}, int64_t{21}, int64_t{51}, int64_t{191}, int64_t{52})
+    sexp(int64_t{0}, int64_t{21}, int64_t{51}, int64_t{191}, int64_t{267}, int64_t{52})
   ))) {
     return int64_t{0};
   } else if ((op == int64_t{5}) || (op == int64_t{6})) {
@@ -1856,7 +1856,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         win64_p,
         mem_p,
         true,
-        al_if((al_equal(ins, al_list(int64_t{51})) || al_equal(ins, al_list(int64_t{191}))), [&]() { return al_cons(ins, acc); }, [&]() { return acc; }),
+        [&]() -> AlVal {
+          if (al_equal(ins, al_list(int64_t{51})) ||
+            al_equal(ins, al_list(int64_t{191})) ||
+            al_equal(ins, al_list(int64_t{267}))) {
+            return al_cons(ins, acc);
+          } else {
+            return acc;
+          }
+        }(),
         used
       );
     } else {
@@ -2349,6 +2357,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           int64_t{21},
           int64_t{51},
           int64_t{191},
+          int64_t{267},
           int64_t{10},
           int64_t{13},
           int64_t{22},

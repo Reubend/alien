@@ -257,7 +257,7 @@ fun xaAirParCompileChunk(task: Any?): Any? {
     val csst = nth(1L, res)
     val sdefs = nth(2L, res)
     val cpos0 = csst.first
-    val cpad = if (xaCmodO2P(mf) != null) xaAlign32Pad(cpos0) else 0L
+    val cpad = if (xaCmodO2P(mf) != null) xaAlign64Pad(cpos0) else 0L
     val cpos = cpos0 + cpad
     val cacc = xaPushNops(cpad, nth(2L, csst))
     val packed = xaParPackCacc(cacc, 0L, null, null)
@@ -334,7 +334,7 @@ fun xaAirParCompileFns(funcs: Any?, modData: Any?, labels: Any?, dataMap: Any?, 
         val tasks = xaAirSplitChunksRr(funcs, nworkers, id0, 10000000L, cmodw, fnLblMap, dataMap, fastRaP, facts)
         val resVec = pmapVec(xaAirParCompileChunk, tasks)
         val pos0 = sst0.first
-        val pad0 = xaAlign32Pad(pos0)
+        val pad0 = if (xaCmodO2P(cmodp) != null) xaAlign64Pad(pos0) else xaAlign32Pad(pos0)
         val pos0a = pos0 + pad0
         val acc0a = xaPushNops(pad0, nth(2L, sst0))
         return xaParMergeChunksOpts(
@@ -2394,7 +2394,7 @@ fun xaAirMergeChunkCmod(cres: Any?, mod: Any?): Any? {
 // Append a compiled worker chunk's aligned machine bytes and shifted symbol definitions onto `sst`.
 fun xaAirAppendChunkCode(cres: Any?, vbase: Any?, sst: Any?): Any? {
     val pos0 = sst.first
-    val pad0 = xaAlign32Pad(pos0)
+    val pad0 = xaAlign64Pad(pos0)
     val pos0a = pos0 + pad0
     val acc0a = xaPushNops(pad0, nth(2L, sst))
     val cpos = nth(0L, cres)
@@ -4088,7 +4088,7 @@ private fun xaM4bLblPairsToTbl(ps: Any?, tbl: Any?): Any? {
 }
 
 // Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
-// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+// Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 private fun xaM4bUserIrSafeP(insts: Any?): Any? {
     when {
         insts == null -> {
@@ -4114,14 +4114,14 @@ private fun xaM4bUserIrSafeP(insts: Any?): Any? {
                             return null
                         }
                     }
-                    op == 191L -> {
+                    (op == 191L || op == 267L) -> {
                         if (ins.second == null ||
                             (pairp(ins.second) &&
                                 ins.second.second == null &&
                                 numberp(nth(1L, ins)) &&
                                 !(f64p(nth(1L, ins))) &&
                                 nth(1L, ins) >= 0L &&
-                                nth(1L, ins) <= 31L)) {
+                                nth(1L, ins) <= (if (op == 267L) 63L else 31L))) {
                             return xaM4bUserIrSafeP(insts.second)
                         } else {
                             return null

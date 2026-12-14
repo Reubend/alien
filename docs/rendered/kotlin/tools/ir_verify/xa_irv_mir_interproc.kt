@@ -651,7 +651,7 @@ private fun xavAmirIsrProOkP(imap: XaiInstVec, i: Long, saveIdx: Long, slot: Lon
 // True when `op` is a modelled zero-GPR-mask x86-64 MIR op that touches neither `rsp`/`rbp` nor stack memory.
 private fun xavAmirIsrZeroRwOkP(op: Long): Boolean {
     when (op) {
-        0L, 5L, 6L, 7L, 8L, 9L, 21L, 46L, 47L, 48L, 49L, 50L, 51L, 75L, 105L, 186L, 191L -> {
+        0L, 5L, 6L, 7L, 8L, 9L, 21L, 46L, 47L, 48L, 49L, 50L, 51L, 75L, 105L, 186L, 191L, 267L -> {
             return true
         }
         else -> {

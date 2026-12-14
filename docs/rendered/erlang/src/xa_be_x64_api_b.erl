@@ -2692,6 +2692,7 @@ xa_be_x64_r15b_pfx_ins_p(Ins) ->
     Op = al_car(Ins),
     ((Op =:= 0) orelse
         (Op =:= 191) orelse
+        (Op =:= 267) orelse
         (Op =:= 5) orelse
         (Op =:= 7) orelse
         (Ins =:= [150, 224, 0]) orelse
@@ -2897,7 +2898,7 @@ xa_be_x64_r15b_entry_lead_p(Ir) ->
     Op = al_car(al_car(Ir)),
     case (Op =:= 0) of
         true -> is_list(al_nth(1, al_car(Ir)));
-        false -> case ((Op =:= 51) orelse (Op =:= 191)) of
+        false -> case ((Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
             true -> case al_pairp(al_cdr(Ir)) of true -> xa_be_x64_r15b_entry_lead_p(al_cdr(Ir)); false -> nil end;
             false -> nil
         end

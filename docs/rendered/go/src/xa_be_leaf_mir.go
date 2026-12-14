@@ -379,7 +379,7 @@ func xaBeLeafMirTermP(ins any, isa any) any {
 
 // True when ins is alignment padding (x86-64 `align16` forms).
 func xaBeLeafMirPadP(ins any) any {
-	return alAnd(pairp(ins), func() any { return xaBeX64LeafInP(alHead(ins), []any{51, 191}) })
+	return alAnd(pairp(ins), func() any { return xaBeX64LeafInP(alHead(ins), []any{51, 191, 267}) })
 }
 
 // Index of the instruction before i that can fall through into i (skipping padding), or -1 when none does.
@@ -472,6 +472,7 @@ func xaBeX64LeafPreInsExP(ins any, frameLo any, frameHi any) any {
 						207,
 						263,
 						266,
+						267,
 					},
 				),
 				func() any {
@@ -892,6 +893,7 @@ func xaBeLeafX64TouchesFpSpP(ins any) any {
 			184,
 			185,
 			191,
+			267,
 			195,
 		},
 	)) {
@@ -2336,6 +2338,7 @@ func xaBeX64LeafWritesP(ins any, r any) any {
 			21,
 			51,
 			191,
+			267,
 			10,
 			13,
 			22,

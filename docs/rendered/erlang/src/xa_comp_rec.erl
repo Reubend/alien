@@ -5122,7 +5122,7 @@ xa_be_x64_sw_ft_flags_dead_p(Xs, Tails, Depth) ->
             true -> true;
             false -> Ins = al_car(Xs),
             Op = al_car(Ins),
-            case ((Op =:= 0) orelse (Op =:= 50) orelse (Op =:= 51) orelse (Op =:= 191)) of
+            case ((Op =:= 0) orelse (Op =:= 50) orelse (Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
                 true -> xa_be_x64_sw_ft_flags_dead_p(al_cdr(Xs), Tails, Depth);
                 false -> case ((Op =:= 7) andalso al_truthy(xa_be_x64_peep_local_lbl_p(al_nth(1, Ins)))) of
                     true -> T2 = maps:get(al_nth(1, Ins), Tails, nil),

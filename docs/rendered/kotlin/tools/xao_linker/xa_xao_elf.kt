@@ -2271,7 +2271,7 @@ fun xalCollectTopSyms(initSyms: Any?, symVa: Any?, acc: Any?): Any? {
 // Pass 1a: Lay out .text & register global text_defs, recording per-idx text-off
 fun xalP1Text(iobjs: List<XalIdxobjpair>, curOff: Long, symVa: XalIntmap, toffsMap: XalIdxintmap, initSymsRev: XalStrlist, rtRev: List<XalIdxobjpair>, nonrtRev: List<XalIdxobjpair>, isA64: Boolean, venCounts: Any?): List<Any?> {
     if (iobjs == null) {
-        val pad = xalAlignPad(curOff, 32L)
+        val pad = xalAlignPad(curOff, if (isA64) 32L else 64L)
         val initOff = curOff + pad
         val baseInitSyms = reverse(initSymsRev)
         val topSyms = xalCollectTopSyms(baseInitSyms, symVa, null)
@@ -2357,7 +2357,7 @@ fun xalP1Text(iobjs: List<XalIdxobjpair>, curOff: Long, symVa: XalIntmap, toffsM
                 )
             }
             else -> {
-                val pad = xalAlignPad(curOff, 32L)
+                val pad = xalAlignPad(curOff, if (isA64) 32L else 64L)
                 val objOff = curOff + pad
                 val (symVa2, err) = xalRegDefs(tdefs, 4194304L + objOff, tlen, listOf(objId, "TEXT_DEF"), symVa)
                 if (err != null) {

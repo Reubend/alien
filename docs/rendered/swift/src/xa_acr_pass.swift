@@ -2129,7 +2129,7 @@ private func xaAcrCfgSplit(_ xs: Any?, _ bid: Any?, _ icnt: Any?, _ jst: Any?, _
                     tpfx
                 )
             }
-        } else if (op == 50 || op == 51 || op == 191) {
+        } else if (op == 50 || op == 51 || op == 191 || op == 267) {
             return xaAcrCfgSplit(rest, bid, icnt, jst, lblsRev, lblMap, rawAcc, coldMap, decB, tpfx)
         } else if op == 9 {
             let tgt = nth(1, ins)

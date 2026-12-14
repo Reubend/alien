@@ -3252,16 +3252,16 @@ func xaLeanInstChecks(_ ins: Any?, _ va: Any?, _ tbl: Any?, _ acc: Any?) -> Any?
     switch op {
     case 0, 21, 46, 48, 49, 50, 51, 52, 53, 54, 55, 68, 75, 103, 104, 105, 243, 244:
         return acc
-    case 191:
+    case 191, 267:
         if (ins.1 == nil ||
             (ins.1.1 == nil &&
                 numberp(nth(1, ins)) &&
                 !(f64p(nth(1, ins))) &&
                 nth(1, ins) >= 0 &&
-                nth(1, ins) <= 31)) {
+                nth(1, ins) <= ((op == 267 ? 63 : 31)))) {
             return acc
         } else {
-            return xaLeanPushInvalid(191, acc)
+            return xaLeanPushInvalid(op, acc)
         }
     case 47:
         if !((xaSbHasP(nth(1, ins), tbl)) != nil) {

@@ -690,7 +690,7 @@ def xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mo):
             return 0
         else:
             return -1
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [0, 21, 51, 191, 52])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [0, 21, 51, 191, 267, 52])):
         return 0
     elif (al_num_eq(op, 5) or al_num_eq(op, 6)):
         if (stringp(nth(1, ins)) and (nth(2, ins) in lm)):
@@ -971,7 +971,11 @@ def xa_be_x64_leaf_u_emit_insts(xs, lm, rmask, win64_p, mem_p, dead, acc, used):
         ins = head(xs)
         op = (head(ins) if pairp(ins) else None)
         if al_truthy(dead):
-            return xa_be_x64_leaf_u_emit_insts(tail(xs), lm, rmask, win64_p, mem_p, True, (cons(ins, acc) if (al_equal(ins, [51]) or al_equal(ins, [191])) else acc), used)
+            return xa_be_x64_leaf_u_emit_insts(tail(xs), lm, rmask, win64_p, mem_p, True, (
+                cons(ins, acc)
+                if (al_equal(ins, [51]) or al_equal(ins, [191]) or al_equal(ins, [267]))
+                else acc
+            ), used)
         else:
             m = xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mem_p)
             if (m < 0):
@@ -1316,6 +1320,7 @@ def xa_be_leaf_promo_step(ins, isa, scratch):
                     21,
                     51,
                     191,
+                    267,
                     10,
                     13,
                     22,

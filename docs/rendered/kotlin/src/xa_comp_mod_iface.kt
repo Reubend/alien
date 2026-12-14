@@ -3607,16 +3607,16 @@ fun xaLeanInstChecks(ins: Any?, va: Any?, tbl: Any?, acc: Any?): Any? {
         0L, 21L, 46L, 48L, 49L, 50L, 51L, 52L, 53L, 54L, 55L, 68L, 75L, 103L, 104L, 105L, 243L, 244L -> {
             return acc
         }
-        191L -> {
+        191L, 267L -> {
             if (ins.second == null ||
                 (ins.second.second == null &&
                     numberp(nth(1L, ins)) &&
                     !(f64p(nth(1L, ins))) &&
                     nth(1L, ins) >= 0L &&
-                    nth(1L, ins) <= 31L)) {
+                    nth(1L, ins) <= (if (op == 267L) 63L else 31L))) {
                 return acc
             } else {
-                return xaLeanPushInvalid(191L, acc)
+                return xaLeanPushInvalid(op, acc)
             }
         }
         47L -> {

@@ -1630,7 +1630,7 @@ def xa_dws_dbg_label_p(ins):
 def xa_dws_ir_marked_p(insts):
     if (pairp(insts) and
         pairp(head(insts)) and
-        (al_equal(head(insts), [51]) or al_equal(head(insts), [191]))):
+        (al_equal(head(insts), [51]) or al_equal(head(insts), [191]) or al_equal(head(insts), [267]))):
         return xa_dws_ir_marked_p(tail(insts))
     else:
         return (
@@ -1695,11 +1695,11 @@ def xa_dws_merge(xs, m, acc):
             else:
                 return xa_dws_merge(tail(xs), map_put(m, ins, tail(hit)), cons(ins, xa_rev_prepend(head(hit), acc)))
 
-# Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`.
+# Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`.
 def xa_dws_split_align_prefix(insts, acc):
     if (pairp(insts) and
         pairp(head(insts)) and
-        (al_equal(head(insts), [51]) or al_equal(head(insts), [191]))):
+        (al_equal(head(insts), [51]) or al_equal(head(insts), [191]) or al_equal(head(insts), [267]))):
         return xa_dws_split_align_prefix(tail(insts), cons(head(insts), acc))
     else:
         return cons(acc, insts)

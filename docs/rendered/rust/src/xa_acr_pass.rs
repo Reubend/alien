@@ -2350,7 +2350,7 @@ fn xa_acr_cfg_split(xs: Val, bid: Val, icnt: Val, jst: Val, lbls_rev: Val, lbl_m
             } else {
                 xa_acr_cfg_split(rest, bid, 0, None, cons(lbl, lbls_rev), xa_sb_put(lbl, bid, lbl_map), raw_acc, cold_map, dec_b, tpfx)
             }
-        } else if ((op == 50) || (op == 51) || (op == 191)) {
+        } else if ((op == 50) || (op == 51) || (op == 191) || (op == 267)) {
             xa_acr_cfg_split(rest, bid, icnt, jst, lbls_rev, lbl_map, raw_acc, cold_map, dec_b, tpfx)
         } else if (op == 9) {
             let tgt = nth(1, ins);

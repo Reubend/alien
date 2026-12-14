@@ -2742,7 +2742,7 @@ export function xaAirM4bParFusedChunk(task: unknown): unknown {
     const bclos = (al_truthy(jit0) ? null : reverse(tail(b3)));
     const jitF = (al_truthy(jit0) ? jit0 : xaAirM4bAnyFullRuntimeRefP(bclos));
     const cpos0 = head(csst);
-    const cpad = (al_truthy(xaCmodO2P(mf)) ? xaAlign32Pad(cpos0) : 0n);
+    const cpad = (al_truthy(xaCmodO2P(mf)) ? xaAlign64Pad(cpos0) : 0n);
     const cpos = al_wrap((cpos0 + cpad));
     const cacc = xaPushNops(cpad, nth(2n, csst));
     const packed = xaParPackCacc(cacc, 0n, null, null);

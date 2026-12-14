@@ -815,28 +815,31 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
-/// Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
-/// an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
+/// Tracks the maximum required alignment (0, 16, 32, or 64) across the whole routine; only 64 can short-circuit.
 // local
-[[nodiscard]] AlVal xa_air_m4b_tmpl_align_kind_loop(auto ir, auto has16) {
+[[nodiscard]] AlVal xa_air_m4b_tmpl_align_kind_loop(auto ir, auto best) {
   if (al_is_null(ir)) {
-    if (al_truthy(has16)) {
-      return int64_t{16};
-    } else {
-      return int64_t{0};
-    }
+    return best;
+  } else if (al_is_int(al_head(al_head(ir))) && (al_head(al_head(ir)) == int64_t{267})) {
+    return int64_t{64};
   } else if (al_is_int(al_head(al_head(ir))) && (al_head(al_head(ir)) == int64_t{191})) {
-    return int64_t{32};
+    return xa_air_m4b_tmpl_align_kind_loop(
+      al_tail(ir),
+      al_if((best < int64_t{32}), [&]() { return int64_t{32}; }, [&]() { return best; })
+    );
   } else if (al_truthy(xa_air_m4b_tmpl_align_op_p(al_head(al_head(ir))))) {
-    return xa_air_m4b_tmpl_align_kind_loop(al_tail(ir), true);
+    return xa_air_m4b_tmpl_align_kind_loop(
+      al_tail(ir),
+      al_if((best < int64_t{16}), [&]() { return int64_t{16}; }, [&]() { return best; })
+    );
   } else {
-    return xa_air_m4b_tmpl_align_kind_loop(al_tail(ir), has16);
+    return xa_air_m4b_tmpl_align_kind_loop(al_tail(ir), best);
   }
 }
 
-/// Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+/// Return the entry alignment requirement (0, 16, 32, or 64) of a runtime routine's IR (64 for op 267, 32 for op 191).
 [[nodiscard]] AlVal xa_air_m4b_tmpl_align_kind(auto ir) {
-  return xa_air_m4b_tmpl_align_kind_loop(ir, nullptr);
+  return xa_air_m4b_tmpl_align_kind_loop(ir, int64_t{0});
 }
 
 /// Backward-compatible predicate: true when the routine holds any alignment directive.
@@ -861,11 +864,13 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+/// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, 32, or 64) and module tier.
 [[nodiscard]] AlVal xa_air_m4b_tmpl_align_ak(auto sst, auto ak, auto mod) {
   const auto pos = al_head(sst);
   const auto pad = [&]() -> AlVal {
-    if (ak == int64_t{32}) {
+    if (ak == int64_t{64}) {
+      return xa_align64_pad(pos);
+    } else if (ak == int64_t{32}) {
       return xa_align32_pad(pos);
     } else if (ak == int64_t{16}) {
       if (al_truthy(xa_cmod_o2_p(mod))) {

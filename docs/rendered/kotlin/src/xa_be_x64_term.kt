@@ -3915,19 +3915,19 @@ fun xaBeX64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
             !numberp(op) -> {
                 return Pair("non-integer opcode at #" + idx.toString(), errs)
             }
-            (op < 0L || op > 266L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
-                return Pair("opcode out of range 0..266 at #" + idx.toString(), errs)
+            (op < 0L || op > 267L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
+                return Pair("opcode out of range 0..267 at #" + idx.toString(), errs)
             }
-            op == 191L -> {
+            (op == 191L || op == 267L) -> {
                 if (ins.second == null ||
                     (ins.second.second == null &&
                         numberp(nth(1L, ins)) &&
                         !(f64p(nth(1L, ins))) &&
                         nth(1L, ins) >= 0L &&
-                        nth(1L, ins) <= 31L)) {
+                        nth(1L, ins) <= (if (op == 267L) 63L else 31L))) {
                     return errs
                 } else {
-                    return Pair("invalid align32 padding at #" + idx.toString(), errs)
+                    return Pair("invalid align padding at #" + idx.toString(), errs)
                 }
             }
             op == 186L -> {
@@ -4523,7 +4523,7 @@ fun xaBeX64CheckIrFull(x86IrList: Any?, countedP: Any?, nGcSlots: Any?, noguardP
     val body = run {
         if (pairp(x86IrList) &&
             pairp(x86IrList.first) &&
-            (x86IrList.first.first == 51L || x86IrList.first.first == 191L)) {
+            (x86IrList.first.first == 51L || x86IrList.first.first == 191L || x86IrList.first.first == 267L)) {
             x86IrList.second
         } else {
             x86IrList
@@ -4596,7 +4596,7 @@ private fun xaBeX64UpDeadRbpStP(off: Any?, xs: Any?, fuel: Long): Any? {
         val x = xs.first
         val op = x.first
         when {
-            (op == 0L || op == 51L || op == 191L) -> {
+            (op == 0L || op == 51L || op == 191L || op == 267L) -> {
                 return xaBeX64UpDeadRbpStP(off, xs.second, fuel - 1L)
             }
             ((op == 3L || op == 142L) && nth(1L, x) == 5L) -> {
@@ -4701,7 +4701,7 @@ private fun xaBeX64UpCmpIndepP(ins: Any?, ins1: Any?): Any? {
 // Single GPR destination of a frame-preserving op (not writing `rbp` or frame memory), -1 if pure/no-GPR-write, -2 else.
 private fun xaBeX64UpSafeDef(ins: Any?, op: Any?): Any? {
     when (op) {
-        5L, 6L, 10L, 13L, 22L, 28L, 263L, 50L, 51L, 191L, 150L -> {
+        5L, 6L, 10L, 13L, 22L, 28L, 263L, 50L, 51L, 191L, 267L, 150L -> {
             return -1L
         }
         1L, 2L, 4L, 11L, 12L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 56L, 61L, 62L, 69L, 70L, 77L, 78L, 135L, 137L, 138L, 139L, 141L, 143L, 163L, 183L, 189L, 207L, 245L, 261L -> {
@@ -5023,7 +5023,7 @@ private fun xaBeX64OvfDeadP(r: Any?, xs: Any?, ltM: Any?, callArityM: Any?, retM
         val op = ins.first
         val rb = 1L shl r
         when {
-            (op == 0L || op == 51L || op == 191L) -> {
+            (op == 0L || op == 51L || op == 191L || op == 267L) -> {
                 return xaBeX64OvfDeadP(r, xs.second, ltM, callArityM, retMask, fuel - 1L)
             }
             op == 21L -> {

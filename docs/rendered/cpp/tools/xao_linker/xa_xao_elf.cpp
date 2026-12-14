@@ -3786,7 +3786,7 @@ template <typename A = AlVal>
 /// Pass 1a: Lay out .text & register global text_defs, recording per-idx text-off
 [[nodiscard]] std::vector<AlVal> xal_p1_text(std::vector<XalIdxobjpair> iobjs, int64_t cur_off, XalIntmap sym_va, XalIdxintmap toffs_map, XalStrlist init_syms_rev, std::vector<XalIdxobjpair> rt_rev, std::vector<XalIdxobjpair> nonrt_rev, bool is_a64, auto ven_counts) {
   if (al_list_empty(iobjs)) {
-    const auto pad = xal_align_pad(cur_off, int64_t{32});
+    const auto pad = xal_align_pad(cur_off, (is_a64 ? int64_t{32} : int64_t{64}));
     const auto init_off = al_fx_add(cur_off, pad);
     const auto base_init_syms = al_reverse(init_syms_rev);
     const auto top_syms = xal_collect_top_syms(base_init_syms, sym_va, nullptr);
@@ -3865,7 +3865,7 @@ template <typename A = AlVal>
         int64_t{0},
       };
     } else {
-      const auto pad = xal_align_pad(cur_off, int64_t{32});
+      const auto pad = xal_align_pad(cur_off, (is_a64 ? int64_t{32} : int64_t{64}));
       const auto obj_off = al_fx_add(cur_off, pad);
       const auto [sym_va2, err] = xal_reg_defs(
         tdefs,

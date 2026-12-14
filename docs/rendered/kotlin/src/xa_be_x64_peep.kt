@@ -362,7 +362,7 @@ private fun xaBeX64PeepLabelInfoBs(xs: Any?, refM: Any?, flagM: Any?, sb: LongAr
                     null
                 )
             }
-            51L, 191L -> {
+            51L, 191L, 267L -> {
                 return xaBeX64PeepLabelInfoBs(rest, refM, flagM, sb, lo, hi, seen, backM, predM, prevIns)
             }
             5L, 6L, 7L, 8L -> {
@@ -427,7 +427,7 @@ private fun xaBeX64PeepLabelInfoM(xs: Any?, refM: Any?, flagM: Any?, seen: Any?,
                     null
                 )
             }
-            51L, 191L -> {
+            51L, 191L, 267L -> {
                 return xaBeX64PeepLabelInfoM(rest, refM, flagM, seen, backM, predM, prevIns)
             }
             5L, 6L, 7L, 8L -> {
@@ -980,7 +980,7 @@ fun xaBeX64PeepFlagSinkP(op: Any?): Any? {
 // Allow straight-line copies and address calculations between a zero and its flag overwrite.
 fun xaBeX64PeepFlagTranspP(op: Any?): Any? {
     when (op) {
-        0L, 1L, 2L, 3L, 4L, 14L, 15L, 16L, 17L, 18L, 19L, 20L, 34L, 35L, 36L, 38L, 39L, 40L, 41L, 42L, 43L, 44L, 187L, 45L, 188L, 51L, 191L, 56L, 70L, 71L, 245L, 246L, 247L, 248L, 79L, 80L, 81L, 92L, 93L, 94L, 95L, 96L, 97L, 98L, 114L, 115L, 120L, 135L, 136L, 141L, 142L, 143L, 144L, 145L, 148L, 150L, 151L, 152L, 168L, 180L, 181L, 192L, 193L, 194L, 195L, 196L, 197L, 261L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L -> {
+        0L, 1L, 2L, 3L, 4L, 14L, 15L, 16L, 17L, 18L, 19L, 20L, 34L, 35L, 36L, 38L, 39L, 40L, 41L, 42L, 43L, 44L, 187L, 45L, 188L, 51L, 191L, 267L, 56L, 70L, 71L, 245L, 246L, 247L, 248L, 79L, 80L, 81L, 92L, 93L, 94L, 95L, 96L, 97L, 98L, 114L, 115L, 120L, 135L, 136L, 141L, 142L, 143L, 144L, 145L, 148L, 150L, 151L, 152L, 168L, 180L, 181L, 192L, 193L, 194L, 195L, 196L, 197L, 261L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L -> {
             return true
         }
         else -> {
@@ -1029,7 +1029,7 @@ fun xaBeX64PeepLeadingLblP(xs: Any?, targetLbl: Any?): Any? {
                     return xaBeX64PeepLeadingLblP(xs.second, targetLbl)
                 }
             }
-            (op == 51L || op == 191L) -> {
+            (op == 51L || op == 191L || op == 267L) -> {
                 return xaBeX64PeepLeadingLblP(xs.second, targetLbl)
             }
             else -> {
@@ -1419,7 +1419,7 @@ private fun xaBeX64PeepPredCopyP(d: Long, s: Long, xs: Any?, copyM: Any?, backM:
         }
         run {
             val op = xs.first.first
-            (op == 51L || op == 191L)
+            (op == 51L || op == 191L || op == 267L)
         } -> {
             return xaBeX64PeepPredCopyP(d, s, xs.second, copyM, backM)
         }
@@ -1551,7 +1551,7 @@ fun xaBeX64PeepRunEx(xs: Any?, refM: Any?, safeSlotMin: Any?, hasJtblP: Any?, co
                     backM, edgeCm, acc
                 )
             }
-            51L, 191L -> {
+            51L, 191L, 267L -> {
                 return xaBeX64PeepRunEx(
                     r1,
                     refM,
@@ -4060,7 +4060,8 @@ private fun xaBeX64PpLeadLblP(xs: Any?, tgt: Any?): Any? {
         (xs.first.first == 0L ||
             xs.first.first == 50L ||
             xs.first.first == 51L ||
-            xs.first.first == 191L) -> {
+            xs.first.first == 191L ||
+            xs.first.first == 267L) -> {
             return xaBeX64PpLeadLblP(xs.second, tgt)
         }
         else -> {
@@ -4272,7 +4273,7 @@ private fun xaBeX64SwLeafBlk(xs: Any?, rem: Long, forbidM: Long, rwm: Long, acc:
                         return null
                     }
                 }
-                (op == 51L || op == 191L) -> {
+                (op == 51L || op == 191L || op == 267L) -> {
                     return xaBeX64SwLeafBlk(xs.second, rem - 1L, forbidM, rwm, acc, succs)
                 }
                 else -> {
@@ -5059,6 +5060,7 @@ fun xaBeX64PpR2FlagsDeadLtP(xs: Any?, ltM: Any?, fuel: Long): Any? {
                 op == 187L ||
                 op == 188L ||
                 op == 191L ||
+                op == 267L ||
                 op == 245L ||
                 op == 246L ||
                 op == 247L ||
@@ -5191,7 +5193,7 @@ private fun xaBeX64PpR2DeadWl(r: Long, xs: Any?, wl: Any?, seen: Any?, ltM: Any?
                         return xaBeX64PpR2DeadWl(r, xs.second, wl, (seen + (lbl to true)), ltM, singleRetP, fuel - 1L)
                     }
                 }
-                (op == 50L || op == 51L || op == 191L) -> {
+                (op == 50L || op == 51L || op == 191L || op == 267L) -> {
                     return xaBeX64PpR2DeadWl(r, xs.second, wl, seen, ltM, singleRetP, fuel - 1L)
                 }
                 op == 21L -> {
@@ -5354,7 +5356,7 @@ private fun xaBeX64PpXmmHiDeadM(mk: Long, xs: Any?, fuel: Long): Any? {
                         return xaBeX64PpXmmHiDeadM(mk, xs.second, fuel - 1L)
                     }
                 }
-                (op == 0L || op == 50L || op == 51L || op == 191L) -> {
+                (op == 0L || op == 50L || op == 51L || op == 191L || op == 267L) -> {
                     return xaBeX64PpXmmHiDeadM(mk, xs.second, fuel - 1L)
                 }
                 else -> {
@@ -5493,6 +5495,7 @@ private fun xaBeX64HbMatchHdr(lbl: Any?, xs: Any?, rem: Long, revP: Any?, ltM: A
                     op == 6L ||
                     op == 51L ||
                     op == 191L ||
+                    op == 267L ||
                     (unrefOkP != null &&
                         op == 0L &&
                         (xaBeX64PeepLocalLblP(nth(1L, ins))) != null &&
@@ -5525,7 +5528,7 @@ private fun xaBeX64HbPOk(revP: Any?, d: Long, s: Long, lbl: Any?, ltM: Any?, ref
         val op = ins.first
         val dsm = (1L shl d) or (1L shl s)
         when {
-            (op == 51L || op == 191L) -> {
+            (op == 51L || op == 191L || op == 267L) -> {
                 return xaBeX64HbPOk(revP.second, d, s, lbl, ltM, refM, indM, noMvRetP, unrefOkP)
             }
             (unrefOkP != null &&
@@ -5745,6 +5748,7 @@ private fun xaBeX64HbEndsTermP(xs: Any?, lastOp: Any?, lastArg: Any?): Any? {
         if (op == 50L ||
             op == 51L ||
             op == 191L ||
+            op == 267L ||
             (op == 75L && lastOp == 9L && xaBeX64NoreturnRtP(lastArg) != null)) {
             return xaBeX64HbEndsTermP(xs.second, lastOp, lastArg)
         } else {
@@ -6517,7 +6521,7 @@ private fun xaBeX64PpHi32DeadWl(r: Long, xs: Any?, wl: Any?, seen: Any?, ltM: An
                         return xaBeX64PpHi32DeadWl(r, xs.second, wl, (seen + (lbl to true)), ltM, singleRetP, fuel - 1L)
                     }
                 }
-                (op == 50L || op == 51L || op == 191L) -> {
+                (op == 50L || op == 51L || op == 191L || op == 267L) -> {
                     return xaBeX64PpHi32DeadWl(r, xs.second, wl, seen, ltM, singleRetP, fuel - 1L)
                 }
                 op == 21L -> {

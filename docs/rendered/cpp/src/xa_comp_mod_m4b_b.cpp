@@ -1713,7 +1713,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto bclos = al_if(al_truthy(jit0), [&]() { return nullptr; }, [&]() { return al_reverse(al_tail(b3)); });
   const auto jit_f = al_or(jit0, [&]() -> AlVal { return xa_air_m4b_any_full_runtime_ref_p(bclos); });
   const auto cpos0 = al_head(csst);
-  const auto cpad = al_if(al_truthy(xa_cmod_o2_p(mf)), [&]() { return xa_align32_pad(cpos0); }, [&]() { return int64_t{0}; });
+  const auto cpad = al_if(al_truthy(xa_cmod_o2_p(mf)), [&]() { return xa_align64_pad(cpos0); }, [&]() { return int64_t{0}; });
   const auto cpos = al_fx_add(cpos0, cpad);
   const auto cacc = xa_push_nops(cpad, al_nth(int64_t{2}, csst));
   const auto packed = xa_par_pack_cacc(cacc, int64_t{0}, nullptr, nullptr);
@@ -2144,7 +2144,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
   const auto jit_syms = xa_air_rt_filter_defined_syms(rt_jit_cands, def_lbls, nullptr);
   const auto upos0 = al_head(sst2);
-  const auto upad0 = xa_align32_pad(upos0);
+  const auto upad0 = al_if(al_truthy(xa_cmod_o2_p(cmod0d)), [&]() { return xa_align64_pad(upos0); }, [&]() { return xa_align32_pad(upos0); });
   const auto fpr = xa_par_merge_chunks_range(
     res_vec,
     int64_t{0},
@@ -2461,7 +2461,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto bclo_refs = al_nth(int64_t{2}, s2);
       const auto jit_syms = al_nth(int64_t{3}, s2);
       const auto pos0 = al_head(sst2);
-      const auto pad0 = al_if(al_truthy(xa_cmod_o2_p(cmod0d)), [&]() { return xa_align32_pad(pos0); }, [&]() { return int64_t{0}; });
+      const auto pad0 = al_if(al_truthy(xa_cmod_o2_p(cmod0d)), [&]() { return xa_align64_pad(pos0); }, [&]() { return int64_t{0}; });
       const auto pos0a = al_fx_add(pos0, pad0);
       const auto acc0a = xa_push_nops(pad0, al_nth(int64_t{2}, sst2));
       const auto fpr = xa_par_merge_chunks_opts(
@@ -3455,7 +3455,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         const auto bclo_refs = al_nth(int64_t{2}, s2);
         const auto jit_syms = al_nth(int64_t{3}, s2);
         const auto pos0 = al_head(sst2);
-        const auto pad0 = al_if(al_truthy(xa_cmod_o2_p(cmod0d)), [&]() { return xa_align32_pad(pos0); }, [&]() { return int64_t{0}; });
+        const auto pad0 = al_if(al_truthy(xa_cmod_o2_p(cmod0d)), [&]() { return xa_align64_pad(pos0); }, [&]() { return int64_t{0}; });
         const auto pos0a = al_fx_add(pos0, pad0);
         const auto acc0a = xa_push_nops(pad0, al_nth(int64_t{2}, sst2));
         const auto fpr = xa_par_merge_chunks_opts(

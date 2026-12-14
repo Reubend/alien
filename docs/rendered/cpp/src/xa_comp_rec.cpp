@@ -6639,7 +6639,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else {
     const auto ins = al_head(xs);
     const auto op = al_head(ins);
-    if ((op == int64_t{0}) || (op == int64_t{50}) || (op == int64_t{51}) || (op == int64_t{191})) {
+    if ((op == int64_t{0}) ||
+      (op == int64_t{50}) ||
+      (op == int64_t{51}) ||
+      (op == int64_t{191}) ||
+      (op == int64_t{267})) {
       return xa_be_x64_sw_ft_flags_dead_p(al_tail(xs), tails, depth);
     } else if ((op == int64_t{7}) && al_truthy(xa_be_x64_peep_local_lbl_p(al_nth(int64_t{1}, ins)))) {
       const auto t2 = al_get(tails, al_nth(int64_t{1}, ins));

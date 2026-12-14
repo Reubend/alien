@@ -906,7 +906,7 @@ func xaAirM4bParFusedHfuncChunk(_ task: Any?) -> Any? {
     let bclos = (jit0 != nil ? nil : reverse(b3.1))
     let jitF = (jit0 != nil || xaAirM4bAnyFullRuntimeRefP(bclos) != nil)
     let cpos0 = csst.0
-    let cpad = (xaCmodO2P(mf) != nil ? xaAlign32Pad(cpos0) : 0)
+    let cpad = (xaCmodO2P(mf) != nil ? xaAlign64Pad(cpos0) : 0)
     let cpos = cpos0 + cpad
     let cacc = xaPushNops(cpad, nth(2, csst))
     let packed = xaParPackCacc(cacc, 0, nil, nil)
@@ -1278,7 +1278,7 @@ func xaAirM4bFinishUnifiedJit(_ cmodp: Any?, _ topFn: Any?, _ userTasks: Any?, _
     let defLbls = xaAirM4bCollectDataLbls(rtData0, xaLblPut("xa_bss_base", true, nth(1, sst2)))
     let jitSyms = xaAirRtFilterDefinedSyms(rtJitCands, defLbls, nil)
     let upos0 = sst2.0
-    let upad0 = xaAlign32Pad(upos0)
+    let upad0 = (xaCmodO2P(cmod0d) != nil ? xaAlign64Pad(upos0) : xaAlign32Pad(upos0))
     let fpr = xaParMergeChunksRange(
         resVec,
         0,
@@ -1452,7 +1452,7 @@ func xaAirM4bFinishHmodPar(_ cmod0: Any?, _ topFn: Any?, _ prof: Any?, _ hfuncs:
             let bcloRefs = nth(2, s2)
             let jitSyms = nth(3, s2)
             let pos0 = sst2.0
-            let pad0 = (xaCmodO2P(cmod0d) != nil ? xaAlign32Pad(pos0) : 0)
+            let pad0 = (xaCmodO2P(cmod0d) != nil ? xaAlign64Pad(pos0) : 0)
             let pos0a = pos0 + pad0
             let acc0a = xaPushNops(pad0, nth(2, sst2))
             let fpr = xaParMergeChunksOpts(
@@ -2153,7 +2153,7 @@ func xaCompileAirM4bCmodElfPlan(_ cmod0: Any?, _ prof: Any?, _ chk: Any?) -> Any
                 let bcloRefs = nth(2, s2)
                 let jitSyms = nth(3, s2)
                 let pos0 = sst2.0
-                let pad0 = (xaCmodO2P(cmod0d) != nil ? xaAlign32Pad(pos0) : 0)
+                let pad0 = (xaCmodO2P(cmod0d) != nil ? xaAlign64Pad(pos0) : 0)
                 let pos0a = pos0 + pad0
                 let acc0a = xaPushNops(pad0, nth(2, sst2))
                 let fpr = xaParMergeChunksOpts(

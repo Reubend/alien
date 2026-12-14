@@ -4435,12 +4435,12 @@ fun xcbStep(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
                 return listOf(xctViol(c, xcbWhere(c, idx) + ": malformed nop/align arity (fail closed)"), st, 3L, null)
             }
         }
-        op == 191L -> {
+        (op == 191L || op == 267L) -> {
             val al = xavListLen(ins)
             if (al == 1L || (al == 2L && (fixnump(nth(1L, ins))) != null)) {
                 return listOf(c, st, 0L, null)
             } else {
-                return listOf(xctViol(c, xcbWhere(c, idx) + ": malformed align32 operand (fail closed)"), st, 3L, null)
+                return listOf(xctViol(c, xcbWhere(c, idx) + ": malformed align operand (fail closed)"), st, 3L, null)
             }
         }
         xcbSimdOpP(op) -> {
@@ -5136,7 +5136,7 @@ private fun xcbAdmitMirLoop(mir: Any?, arch: String, owners: XaiStrStrMap, mlbls
             val i0 = insts.first
             val hasAlign = (pairp(i0) &&
                 pairp(insts.second) &&
-                if (arch == "a64") i0.first == "align32" else (numberp(i0.first) && i0.first == 191L))
+                if (arch == "a64") i0.first == "align32" else (numberp(i0.first) && (i0.first == 191L || i0.first == 267L)))
             val entryIdx = if (hasAlign != null) 1L else 0L
             val entryIns = if (hasAlign != null) cadr(insts) else i0
             val entryOk = (pairp(entryIns) &&

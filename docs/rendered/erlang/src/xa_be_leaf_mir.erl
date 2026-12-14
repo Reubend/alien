@@ -262,7 +262,7 @@ xa_be_leaf_mir_term_p(Ins, Isa) ->
 xa_be_leaf_mir_pad_p(Ins) ->
     case (is_list(Ins) andalso Ins =/= []) of
         true ->
-            xa_be_x64_leaf_in_p(al_car(Ins), [51, 191]);
+            xa_be_x64_leaf_in_p(al_car(Ins), [51, 191, 267]);
         false -> nil
     end.
 
@@ -352,7 +352,8 @@ xa_be_x64_leaf_pre_ins_ex_p(Ins, FrameLo, FrameHi) ->
                     191,
                     207,
                     263,
-                    266
+                    266,
+                    267
                 ]
             ) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
@@ -722,7 +723,33 @@ xa_be_leaf_x64_touches_fp_sp_p(Ins) ->
             true -> true;
             false -> case al_truthy(xa_be_x64_leaf_in_p(
                 Op,
-                [0, 5, 6, 7, 8, 21, 51, 52, 83, 86, 87, 88, 89, 90, 91, 94, 116, 117, 152, 168, 184, 185, 191, 195]
+                [
+                    0,
+                    5,
+                    6,
+                    7,
+                    8,
+                    21,
+                    51,
+                    52,
+                    83,
+                    86,
+                    87,
+                    88,
+                    89,
+                    90,
+                    91,
+                    94,
+                    116,
+                    117,
+                    152,
+                    168,
+                    184,
+                    185,
+                    191,
+                    267,
+                    195
+                ]
             )) of
                 true -> nil;
                 false -> case al_truthy(xa_be_x64_leaf_in_p(
@@ -2245,6 +2272,7 @@ xa_be_x64_leaf_writes_p(Ins, R) ->
                 21,
                 51,
                 191,
+                267,
                 10,
                 13,
                 22,

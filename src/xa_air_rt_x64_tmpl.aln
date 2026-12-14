@@ -260,17 +260,19 @@
     (or (fx= id 50) (fx= id 51))))
 
 ;; Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
-;; Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
-;; an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
-(def- xa-air-m4b-tmpl-align-kind-loop (ir has16)
+;; Tracks the maximum required alignment (0, 16, 32, or 64) across the whole routine; only 64 can short-circuit.
+(def- xa-air-m4b-tmpl-align-kind-loop (ir best)
   (cond
-    ((null ir) (if has16 16 0))
-    ((and (numberp (car (car ir))) (fx= (car (car ir)) 191)) 32)
-    ((xa-air-m4b-tmpl-align-op-p (car (car ir))) (xa-air-m4b-tmpl-align-kind-loop (cdr ir) t))
-    (t (xa-air-m4b-tmpl-align-kind-loop (cdr ir) has16))))
+    ((null ir) best)
+    ((and (numberp (car (car ir))) (fx= (car (car ir)) 267)) 64)
+    ((and (numberp (car (car ir))) (fx= (car (car ir)) 191))
+     (xa-air-m4b-tmpl-align-kind-loop (cdr ir) (if (fx< best 32) 32 best)))
+    ((xa-air-m4b-tmpl-align-op-p (car (car ir)))
+     (xa-air-m4b-tmpl-align-kind-loop (cdr ir) (if (fx< best 16) 16 best)))
+    (t (xa-air-m4b-tmpl-align-kind-loop (cdr ir) best))))
 
-;; Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
-(def xa-air-m4b-tmpl-align-kind (ir) (xa-air-m4b-tmpl-align-kind-loop ir nil))
+;; Return the entry alignment requirement (0, 16, 32, or 64) of a runtime routine's IR (64 for op 267, 32 for op 191).
+(def xa-air-m4b-tmpl-align-kind (ir) (xa-air-m4b-tmpl-align-kind-loop ir 0))
 
 ;; Backward-compatible predicate: true when the routine holds any alignment directive.
 (def xa-air-m4b-tmpl-align-p (ir) (fx> (xa-air-m4b-tmpl-align-kind ir) 0))
@@ -283,10 +285,11 @@
     ((fx= kind 85) 0)
     (t (xa-air-m4b-tmpl-corrupt))))
 
-;; Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+;; Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, 32, or 64) and module tier.
 (def xa-air-m4b-tmpl-align-ak (sst ak mod)
   (let* ((pos (car sst))
-         (pad (cond ((fx= ak 32) (xa-align32-pad pos))
+         (pad (cond ((fx= ak 64) (xa-align64-pad pos))
+                    ((fx= ak 32) (xa-align32-pad pos))
                     ((fx= ak 16) (if (xa-cmod-o2-p mod) (xa-align32-pad pos) (fxand (fx- 16 (fxand pos 15)) 15)))
                     (t 0))))
     (if (fx= pad 0)

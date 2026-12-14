@@ -2012,6 +2012,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{50}:
       case int64_t{51}:
       case int64_t{191}:
+      case int64_t{267}:
       case int64_t{75}:
       case int64_t{105}:
       case int64_t{186}:
@@ -3749,6 +3750,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{50}:
       case int64_t{51}:
       case int64_t{191}:
+      case int64_t{267}:
       case int64_t{60}:
       case int64_t{71}:
       case int64_t{75}:
@@ -4276,6 +4278,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     case int64_t{187}:
     case int64_t{189}:
     case int64_t{191}:
+    case int64_t{267}:
     case int64_t{192}:
     case int64_t{193}:
     case int64_t{195}:

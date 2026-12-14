@@ -2979,16 +2979,16 @@ def xa_lean_inst_checks(ins, va, tbl, acc):
     __xar_case_k = op
     if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 21) or al_equal(__xar_case_k, 46) or al_equal(__xar_case_k, 48) or al_equal(__xar_case_k, 49) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 52) or al_equal(__xar_case_k, 53) or al_equal(__xar_case_k, 54) or al_equal(__xar_case_k, 55) or al_equal(__xar_case_k, 68) or al_equal(__xar_case_k, 75) or al_equal(__xar_case_k, 103) or al_equal(__xar_case_k, 104) or al_equal(__xar_case_k, 105) or al_equal(__xar_case_k, 243) or al_equal(__xar_case_k, 244):
         return acc
-    elif al_equal(__xar_case_k, 191):
+    elif al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 267):
         if ((tail(ins) is None) or
             ((tail(tail(ins)) is None) and
                 numberp(nth(1, ins)) and
                 (not f64p(nth(1, ins))) and
                 (nth(1, ins) >= 0) and
-                (nth(1, ins) <= 31))):
+                (nth(1, ins) <= (63 if al_num_eq(op, 267) else 31)))):
             return acc
         else:
-            return xa_lean_push_invalid(191, acc)
+            return xa_lean_push_invalid(op, acc)
     elif al_equal(__xar_case_k, 47):
         if (not al_truthy(xa_sb_has_p(nth(1, ins), tbl))):
             return xa_lean_push_invalid(47, acc)

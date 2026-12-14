@@ -421,7 +421,7 @@ func xaBeX64LeafMinsOkPOpts(_ ins: Any?, _ lm: Any?, _ win64P: Any?) -> Any? {
     let op = (pairp(ins) ? ins.0 : nil)
     if !numberp(op) {
         return nil
-    } else if (op == 0 || op == 21 || op == 51 || op == 191) {
+    } else if (op == 0 || op == 21 || op == 51 || op == 191 || op == 267) {
         return true
     } else if (op == 5 || op == 6) {
         return (stringp(nth(1, ins)) && (lm.index(forKey: nth(2, ins)) != nil))
@@ -596,6 +596,7 @@ func xaBeX64LeafFlagsDeadP(_ xs: Any?, _ live: Any?, _ tails: Any?, _ seen: Any?
             37,
             51,
             191,
+            267,
             56,
             57,
             58,
@@ -676,6 +677,7 @@ func xaBeX64LeafReadsRegP(_ ins: Any?, _ r: Any?) -> Any? {
             184,
             185,
             191,
+            267,
             195
         ]
     )) != nil {
@@ -955,7 +957,7 @@ func xaBeX64LeafEmitInsts(_ xs: Any?, _ lm: Any?, _ conv: Any?, _ dead: Any?, _ 
                 conv,
                 true,
                 win64P,
-                ((ins == [51] || ins == [191]) ? (ins, acc) : acc)
+                ((ins == [51] || ins == [191] || ins == [267]) ? (ins, acc) : acc)
             )
         } else if !((xaBeX64LeafMinsOkPOpts(ins, lm, win64P)) != nil) {
             return "fail"
@@ -1011,7 +1013,7 @@ func xaBeX64LeafEmitBlks(_ blks: Any?, _ seen: Any?, _ lm: Any?, _ conv: Any?, _
 func xaBeX64LeafEndsP(_ racc: Any?) -> Any? {
     if racc == nil {
         return nil
-    } else if (racc.0 == [51] || racc.0 == [191]) {
+    } else if (racc.0 == [51] || racc.0 == [191] || racc.0 == [267]) {
         return xaBeX64LeafEndsP(racc.1)
     } else {
         return (pairp(racc.0) && (racc.0.0 == 21 || racc.0.0 == 7))
@@ -1062,7 +1064,7 @@ func xaBeX64LeafFirstLbl(_ ir: Any?) -> Any? {
         return nil
     } else if (pairp(ir.0) && ir.0.0 == 0 && stringp(nth(1, ir.0))) {
         return nth(1, ir.0)
-    } else if (pairp(ir.0) && (xaBeX64LeafInP(ir.0.0, [50, 51, 191])) != nil) {
+    } else if (pairp(ir.0) && (xaBeX64LeafInP(ir.0.0, [50, 51, 191, 267])) != nil) {
         return xaBeX64LeafFirstLbl(ir.1)
     } else {
         return nil

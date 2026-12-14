@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 191 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 192 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -390,6 +390,7 @@ function xaBeX64ShDeadWalk(iv: unknown, n: unknown, lblPos: unknown, kind: unkno
       }
       case 51n:
       case 191n:
+      case 267n:
       {
         return xaBeX64ShDeadWalk(iv, n, lblPos, kind, dst, callArityM, al_wrap((i + 1n)), wl, seen, b1);
       }
@@ -1627,7 +1628,7 @@ function xaBeX64GsFlagsWalk(iv: unknown, n: unknown, lblPos: unknown, i: unknown
       } else {
         return xaBeX64GsFlagsWalk(iv, n, lblPos, al_wrap((i + 1n)), wl, mapPut(seen, i, true), b1);
       }
-    } else if (((op === 51n) || (op === 191n))) {
+    } else if (((op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64GsFlagsWalk(iv, n, lblPos, al_wrap((i + 1n)), wl, seen, b1);
     } else if (((op === 5n) || (op === 6n) || (op === 60n))) {
       return null;
@@ -1697,6 +1698,7 @@ export function xaBeX64GsLocalClobber(iv: unknown, i: unknown, n: unknown, r11Do
         case 21n:
         case 51n:
         case 191n:
+        case 267n:
         case 60n:
         case 75n:
         {
@@ -2698,10 +2700,8 @@ export function xaBeX64EmitFnBodySvTd(airLFn: unknown, raRes: unknown, locMap: u
       (stringp(fnLbl) && (al_len(fnLbl) >= 3n) && al_truthy(stringEqAt(fnLbl, 0n, "rt_"))))
       ? irClean0
       : (() => {
-        const noEhDbg = (
-          al_bool((dbgM === null)) &&
-          al_bool((!(al_truthy(xaAirRaBlocksHaveHandlerP(blks, 0n, xaAirVNblks(blks))))))
-        );
+        const noEh = al_bool((!(al_truthy(xaAirRaBlocksHaveHandlerP(blks, 0n, xaAirVNblks(blks))))));
+        const o2Reloc = ((al_truthy(noEh) && al_truthy(xaCmodO2P(cmod1)) && (!al_truthy(leafCabiP))) ? sym("o2") : noEh);
         const rets = xaAirFnRets(airLFn);
         const sr0 = (
           (!al_truthy(mvRetP))
@@ -2715,7 +2715,7 @@ export function xaBeX64EmitFnBodySvTd(airLFn: unknown, raRes: unknown, locMap: u
             ? sym("sr1")
             : sr0
         );
-        return xaBeX64PpR2PassEx4(irClean0, sr, ((!al_truthy(hasSw)) ? noEhDbg : null), noEhDbg);
+        return xaBeX64PpR2PassEx4(irClean0, sr, ((!al_truthy(hasSw)) ? noEh : null), o2Reloc);
       })()
   );
   return xaDwsX64FinishFn(
@@ -3153,6 +3153,7 @@ function xaBeX64PpHbmPro(xs: unknown, st: bigint, refM: unknown, pfx: unknown, s
       } else if (((op === 0n) ||
         (op === 51n) ||
         (op === 191n) ||
+        (op === 267n) ||
         (op === 70n) ||
         (op === 22n) ||
         (((op === 5n) || (op === 6n)) && (!(al_truthy(xaBeX64PeepLocalLblP(nth(2n, ins)))))))) {
@@ -3193,7 +3194,7 @@ function xaBeX64PpHbmPro(xs: unknown, st: bigint, refM: unknown, pfx: unknown, s
           (nth(3n, ins) === 14n) ||
           (nth(3n, ins) === 15n)))) {
         return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), mapPut(sm, nth(3n, ins), nth(2n, ins)), cm, pwM);
-      } else if (((op === 51n) || (op === 191n) || ((op === 0n) && (!(refM.has(nth(1n, ins))))))) {
+      } else if (((op === 51n) || (op === 191n) || (op === 267n) || ((op === 0n) && (!(refM.has(nth(1n, ins))))))) {
         return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), sm, cm, pwM);
       } else if (((op === 1n) &&
         (!(sm.has(nth(1n, ins)))) &&
@@ -3489,6 +3490,7 @@ function xaBeX64PpHbmScan(xs: unknown, sm: unknown, cm: unknown, lblToBid: unkno
       (op === 51n) ||
       (op === 75n) ||
       (op === 191n) ||
+      (op === 267n) ||
       ((op === 19n) && (nth(1n, ins) === 5n)))) {
       return xaBeX64PpHbmScan(r1, sm, cm, lblToBid, liveInM, retMask, um, bcm, rc, km);
     } else if (((op === 2n) &&
@@ -4007,7 +4009,7 @@ export function xaBeX64PpHoistBtMaskEx(ir: unknown, noMvRetP: unknown, relocOkP:
   const irDm1 = (al_truthy(relocOkP) ? xaBeX64PpCmovStlfFwd(irDm0, noMvRetP, tail(hbm)) : irDm0);
   const irDm = xaBeX64PpThreadCmpJmp(irDm1);
   const irRb = (al_truthy(relocOkP) ? xaBeX64PpRelocBridge(irDm) : irDm);
-  return xaBeX64PpAlignBackLoops(irRb);
+  return xaBeX64PpAlignBackLoopsEx(irRb, al_eq(relocOkP, sym("o2")));
 }
 
 export function xaBeX64PpHoistBtMask(ir: unknown, noMvRetP: unknown): unknown {
@@ -5314,7 +5316,7 @@ function xaBeX64PpRbLeadLblP(xs: unknown, lbl: unknown): boolean {
       } else {
         return xaBeX64PpRbLeadLblP(tail(xs), lbl);
       }
-    } else if (((op === 51n) || (op === 191n))) {
+    } else if (((op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64PpRbLeadLblP(tail(xs), lbl);
     } else {
       return null;
@@ -5324,7 +5326,8 @@ function xaBeX64PpRbLeadLblP(xs: unknown, lbl: unknown): boolean {
 
 // local
 function xaBeX64PpRbSkipAlnCnt(xs: unknown, k: bigint): unknown {
-  if ((pairp(xs) && ((head(head(xs)) === 51n) || (head(head(xs)) === 191n)))) {
+  if ((pairp(xs) &&
+    ((head(head(xs)) === 51n) || (head(head(xs)) === 191n) || (head(head(xs)) === 267n)))) {
     return xaBeX64PpRbSkipAlnCnt(tail(xs), al_wrap((k + 1n)));
   } else {
     return cons(xs, k);
@@ -6027,7 +6030,7 @@ function xaBeX64PpAblWidenRev(xs: unknown, acc: unknown): unknown {
 }
 
 // local
-function xaBeX64PpAblRw(xs: unknown, backM: unknown, prevOp: bigint, chg: bigint, hasS: bigint, acc: unknown): unknown {
+function xaBeX64PpAblRw(xs: unknown, backM: unknown, prevOp: bigint, chg: bigint, hasS: bigint, tightAln: unknown, acc: unknown): unknown {
   if ((xs === null)) {
     if ((chg === 0n)) {
       return null;
@@ -6043,11 +6046,11 @@ function xaBeX64PpAblRw(xs: unknown, backM: unknown, prevOp: bigint, chg: bigint
     if (((op === 0n) &&
       backM.has(nth(1n, ins)) &&
       ((prevOp === 7n) || (prevOp === 8n) || (prevOp === 21n) || (prevOp === 60n)))) {
-      const aln = (al_truthy(xaBeX64PpTightLoopP(nth(1n, ins), tail(xs), 42n)) ? [191n] : [51n]);
-      return xaBeX64PpAblRw(tail(xs), backM, 0n, 1n, hs1, cons(ins, cons(aln, acc)));
+      const aln = (al_truthy(xaBeX64PpTightLoopP(nth(1n, ins), tail(xs), 42n)) ? tightAln : [51n]);
+      return xaBeX64PpAblRw(tail(xs), backM, 0n, 1n, hs1, tightAln, cons(ins, cons(aln, acc)));
     } else if (((op === 0n) &&
       backM.has(nth(1n, ins)) &&
-      (prevOp === 51n) &&
+      ((prevOp === 51n) || ((head(tightAln) === 267n) && (prevOp === 191n))) &&
       pairp(acc) &&
       pairp(tail(acc)) &&
       al_truthy((() => {
@@ -6058,24 +6061,28 @@ function xaBeX64PpAblRw(xs: unknown, backM: unknown, prevOp: bigint, chg: bigint
         );
       })()) &&
       al_truthy(xaBeX64PpTightLoopP(nth(1n, ins), tail(xs), 42n)))) {
-      return xaBeX64PpAblRw(tail(xs), backM, 0n, 1n, hs1, cons(ins, cons([191n], tail(acc))));
+      return xaBeX64PpAblRw(tail(xs), backM, 0n, 1n, hs1, tightAln, cons(ins, cons(tightAln, tail(acc))));
     } else {
-      return xaBeX64PpAblRw(tail(xs), backM, op, chg, hs1, cons(ins, acc));
+      return xaBeX64PpAblRw(tail(xs), backM, op, chg, hs1, tightAln, cons(ins, acc));
     }
   }
 }
 
-export function xaBeX64PpAlignBackLoops(ir: unknown): unknown {
+export function xaBeX64PpAlignBackLoopsEx(ir: unknown, align64P: unknown): unknown {
   const bm = xaBeX64PpAblScan(ir, 0n, new Map(), new Map());
   if ((al_len(bm) === 0n)) {
     return ir;
   } else {
-    const r = xaBeX64PpAblRw(ir, bm, -1n, 0n, 0n, null);
+    const r = xaBeX64PpAblRw(ir, bm, -1n, 0n, 0n, (al_truthy(align64P) ? [267n] : [191n]), null);
     if ((r === null)) {
       return ir;
     } else {
       return r;
     }
   }
+}
+
+export function xaBeX64PpAlignBackLoops(ir: unknown): unknown {
+  return xaBeX64PpAlignBackLoopsEx(ir, null);
 }
 

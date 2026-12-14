@@ -1147,7 +1147,7 @@ func xaAirM4bParFusedHfuncChunk(task any) any {
 	bclos := func() any { if alTruthy(jit0) { return nil }; return reverse(alTail(b3)) }()
 	jitF := alOr(jit0, func() any { return xaAirM4bAnyFullRuntimeRefP(bclos) })
 	cpos0 := alHead(csst)
-	cpad := func() any { if alTruthy(xaCmodO2P(mf)) { return xaAlign32Pad(cpos0) }; return 0 }()
+	cpad := func() any { if alTruthy(xaCmodO2P(mf)) { return xaAlign64Pad(cpos0) }; return 0 }()
 	cpos := alWrap((cpos0 + cpad))
 	cacc := xaPushNops(cpad, nth(2, csst))
 	packed := xaParPackCacc(cacc, 0, nil, nil)
@@ -1541,7 +1541,7 @@ func xaAirM4bFinishUnifiedJit(cmodp any, topFn any, userTasks any, topTask any, 
 	defLbls := xaAirM4bCollectDataLbls(rtData0, xaLblPut("xa_bss_base", true, nth(1, sst2)))
 	jitSyms := xaAirRtFilterDefinedSyms(rtJitCands, defLbls, nil)
 	upos0 := alHead(sst2)
-	upad0 := xaAlign32Pad(upos0)
+	upad0 := func() any { if alTruthy(xaCmodO2P(cmod0d)) { return xaAlign64Pad(upos0) }; return xaAlign32Pad(upos0) }()
 	fpr := xaParMergeChunksRange(
 		resVec,
 		0,
@@ -1789,7 +1789,7 @@ func xaAirM4bFinishHmodPar(cmod0 any, topFn any, prof any, hfuncs any, modData a
 			bcloRefs := nth(2, s2)
 			jitSyms := nth(3, s2)
 			pos0 := alHead(sst2)
-			pad0 := func() any { if alTruthy(xaCmodO2P(cmod0d)) { return xaAlign32Pad(pos0) }; return 0 }()
+			pad0 := func() any { if alTruthy(xaCmodO2P(cmod0d)) { return xaAlign64Pad(pos0) }; return 0 }()
 			pos0a := alWrap((pos0 + pad0))
 			acc0a := xaPushNops(pad0, nth(2, sst2))
 			fpr := xaParMergeChunksOpts(
@@ -2601,7 +2601,7 @@ func xaCompileAirM4bCmodElfPlan(cmod0 any, prof any, chk any) any {
 				bcloRefs := nth(2, s2)
 				jitSyms := nth(3, s2)
 				pos0 := alHead(sst2)
-				pad0 := func() any { if alTruthy(xaCmodO2P(cmod0d)) { return xaAlign32Pad(pos0) }; return 0 }()
+				pad0 := func() any { if alTruthy(xaCmodO2P(cmod0d)) { return xaAlign64Pad(pos0) }; return 0 }()
 				pos0a := alWrap((pos0 + pad0))
 				acc0a := xaPushNops(pad0, nth(2, sst2))
 				fpr := xaParMergeChunksOpts(

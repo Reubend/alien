@@ -505,7 +505,7 @@ func xaBeX64PeepLabelInfoBs(xs any, refM any, flagM any, sb []int64, lo int64, h
 				predM,
 				nil,
 			)
-		case 51, 191:
+		case 51, 191, 267:
 			return xaBeX64PeepLabelInfoBs(rest, refM, flagM, sb, lo, hi, seen, backM, predM, prevIns)
 		case 5, 6, 7, 8:
 			jcc := (op <= 6)
@@ -577,7 +577,7 @@ func xaBeX64PeepLabelInfoM(xs any, refM any, flagM any, seen any, backM any, pre
 				predM,
 				nil,
 			)
-		case 51, 191:
+		case 51, 191, 267:
 			return xaBeX64PeepLabelInfoM(rest, refM, flagM, seen, backM, predM, prevIns)
 		case 5, 6, 7, 8:
 			jcc := (op <= 6)
@@ -1067,7 +1067,7 @@ func xaBeX64PeepFlagSinkP(op any) any {
 func xaBeX64PeepFlagTranspP(op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 1, 2, 3, 4, 14, 15, 16, 17, 18, 19, 20, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 187, 45, 188, 51, 191, 56, 70, 71, 245, 246, 247, 248, 79, 80, 81, 92, 93, 94, 95, 96, 97, 98, 114, 115, 120, 135, 136, 141, 142, 143, 144, 145, 148, 150, 151, 152, 168, 180, 181, 192, 193, 194, 195, 196, 197, 261, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226:
+	case 0, 1, 2, 3, 4, 14, 15, 16, 17, 18, 19, 20, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 187, 45, 188, 51, 191, 267, 56, 70, 71, 245, 246, 247, 248, 79, 80, 81, 92, 93, 94, 95, 96, 97, 98, 114, 115, 120, 135, 136, 141, 142, 143, 144, 145, 148, 150, 151, 152, 168, 180, 181, 192, 193, 194, 195, 196, 197, 261, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226:
 		return true
 	default:
 		return nil
@@ -1107,7 +1107,7 @@ func xaBeX64PeepLeadingLblP(xs any, targetLbl any) any {
 			} else {
 				return xaBeX64PeepLeadingLblP(alTail(xs), targetLbl)
 			}
-		} else if ((op == 51) || (op == 191)) {
+		} else if ((op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64PeepLeadingLblP(alTail(xs), targetLbl)
 		} else {
 			return nil
@@ -1472,7 +1472,7 @@ func xaBeX64PeepPredCopyP(d int64, s int64, xs any, copyM any, backM any) any {
 		return nil
 	} else if alTruthy(func() any {
 		op := alHead(alHead(xs))
-		return ((op == 51) || (op == 191))
+		return ((op == 51) || (op == 191) || (op == 267))
 	}()) {
 		return xaBeX64PeepPredCopyP(d, s, alTail(xs), copyM, backM)
 	} else {
@@ -1614,7 +1614,7 @@ func xaBeX64PeepRunEx(xs any, refM any, safeSlotMin any, hasJtblP any, copyM any
 				edgeCm,
 				acc,
 			)
-		case 51, 191:
+		case 51, 191, 267:
 			return xaBeX64PeepRunEx(
 				r1,
 				refM,
@@ -4524,7 +4524,8 @@ func xaBeX64PpLeadLblP(xs any, tgt any) any {
 	} else if ((alHead(alHead(xs)) == 0) ||
 		(alHead(alHead(xs)) == 50) ||
 		(alHead(alHead(xs)) == 51) ||
-		(alHead(alHead(xs)) == 191)) {
+		(alHead(alHead(xs)) == 191) ||
+		(alHead(alHead(xs)) == 267)) {
 		return xaBeX64PpLeadLblP(alTail(xs), tgt)
 	} else {
 		return nil
@@ -4723,7 +4724,7 @@ func xaBeX64SwLeafBlk(xs any, rem int64, forbidM int64, rwm int64, acc any, succ
 			} else {
 				return nil
 			}
-		} else if ((op == 51) || (op == 191)) {
+		} else if ((op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64SwLeafBlk(alTail(xs), alWrap((rem - 1)), forbidM, rwm, acc, succs)
 		} else {
 			irw := xaBeX64SwLeafInsRw(ins, forbidM)
@@ -5713,6 +5714,7 @@ func xaBeX64PpR2FlagsDeadLtP(xs any, ltM any, fuel int64) any {
 			(op == 187) ||
 			(op == 188) ||
 			(op == 191) ||
+			(op == 267) ||
 			(op == 245) ||
 			(op == 246) ||
 			(op == 247) ||
@@ -5843,7 +5845,7 @@ func xaBeX64PpR2DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP an
 					alWrap((fuel - 1)),
 				)
 			}
-		} else if ((op == 50) || (op == 51) || (op == 191)) {
+		} else if ((op == 50) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64PpR2DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
 		} else if (op == 21) {
 			if ((r == 6) ||
@@ -5991,7 +5993,7 @@ func xaBeX64PpXmmHiDeadM(mk int64, xs any, fuel int64) any {
 			} else {
 				return xaBeX64PpXmmHiDeadM(mk, alTail(xs), alWrap((fuel - 1)))
 			}
-		} else if ((op == 0) || (op == 50) || (op == 51) || (op == 191)) {
+		} else if ((op == 0) || (op == 50) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64PpXmmHiDeadM(mk, alTail(xs), alWrap((fuel - 1)))
 		} else {
 			return nil
@@ -6161,6 +6163,7 @@ func xaBeX64HbMatchHdr(lbl any, xs any, rem int64, revP any, ltM any, refM any, 
 				(op == 6) ||
 				(op == 51) ||
 				(op == 191) ||
+				(op == 267) ||
 				(alTruthy(unrefOkP) &&
 					(op == 0) &&
 					alTruthy(xaBeX64PeepLocalLblP(nth(1, ins))) &&
@@ -6191,7 +6194,7 @@ func xaBeX64HbPOk(revP any, d int64, s int64, lbl any, ltM any, refM any, indM a
 		ins := alHead(revP)
 		op := alHead(ins)
 		dsm := (alWrap(alShl(1, d)) | alWrap(alShl(1, s)))
-		if ((op == 51) || (op == 191)) {
+		if ((op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64HbPOk(alTail(revP), d, s, lbl, ltM, refM, indM, noMvRetP, unrefOkP)
 		} else if (alTruthy(unrefOkP) &&
 			(op == 0) &&
@@ -6419,6 +6422,7 @@ func xaBeX64HbEndsTermP(xs any, lastOp any, lastArg any) any {
 		if ((op == 50) ||
 			(op == 51) ||
 			(op == 191) ||
+			(op == 267) ||
 			((op == 75) && (lastOp == 9) && alTruthy(xaBeX64NoreturnRtP(lastArg)))) {
 			return xaBeX64HbEndsTermP(alTail(xs), lastOp, lastArg)
 		} else {
@@ -7234,7 +7238,7 @@ func xaBeX64PpHi32DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP 
 					alWrap((fuel - 1)),
 				)
 			}
-		} else if ((op == 50) || (op == 51) || (op == 191)) {
+		} else if ((op == 50) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64PpHi32DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
 		} else if (op == 21) {
 			if ((r == 6) ||

@@ -736,9 +736,9 @@
   (if (pairp xs) (xa-mldsa65-relabel-list (cdr xs) names (cons (xa-mldsa65-relabel (car xs) names) acc))
     (reverse acc)))
 
-;; Drops leading align32 directives (op 191) before a function label for MIR dump serialization.
+;; Drops leading align32/align64 directives (op 191/267) before a function label for MIR dump serialization.
 (def xa-mldsa65-skip-pad (insts)
-  (if (and (pairp insts) (equal (car (car insts)) 191)) (xa-mldsa65-skip-pad (cdr insts)) insts))
+  (if (and (pairp insts) (or (equal (car (car insts)) 191) (equal (car (car insts)) 267))) (xa-mldsa65-skip-pad (cdr insts)) insts))
 
 ;; Builds `(xfn:name 0 0 t insts nil)` entries for the x86-64 MIR dump.
 (def xa-mldsa65-mir-fns (irs names acc)

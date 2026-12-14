@@ -3959,6 +3959,7 @@ private func xaBeX64OvfSlotSafeP(_ op: Any?, _ ins: Any?) -> Any? {
         op == 185 ||
         op == 186 ||
         op == 191 ||
+        op == 267 ||
         op == 192 ||
         op == 193 ||
         op == 194 ||
@@ -4152,6 +4153,7 @@ private func xaBeX64TcOvfBadRbpOpP(_ op: Any?, _ ins: Any?) -> Any? {
             op == 185 ||
             op == 186 ||
             op == 191 ||
+            op == 267 ||
             op == 192 ||
             op == 193 ||
             op == 194 ||

@@ -728,7 +728,7 @@ fun xaBeX64RcsMaskSr(xs: Any?, offM: Any?, acc: Any?): Any? {
 fun xaBeX64RcsDefMask(ins: Any?, lblToBid: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 3L, 5L, 6L, 10L, 13L, 17L, 18L, 20L, 21L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 188L, 190L, 248L, 51L, 191L, 71L, 75L, 186L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 136L, 142L, 144L, 150L, 151L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L, 264L, 265L -> {
+        0L, 3L, 5L, 6L, 10L, 13L, 17L, 18L, 20L, 21L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 188L, 190L, 248L, 51L, 191L, 267L, 71L, 75L, 186L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 136L, 142L, 144L, 150L, 151L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L, 264L, 265L -> {
             return 0L
         }
         7L, 8L -> {
@@ -867,7 +867,7 @@ fun xaBeX64RcsAssign(csList: Any?, interf: Any?, usedT: Any?, remapM: Any?, drop
 fun xaBeX64RcsSubstIns(ins: Any?, remapM: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 5L, 6L, 7L, 8L, 9L, 20L, 21L, 46L, 47L, 48L, 49L, 50L, 51L, 191L, 52L, 53L, 54L, 55L, 243L, 244L, 68L, 75L, 186L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 99L, 100L, 101L, 102L, 103L, 104L, 105L, 108L, 109L, 110L, 112L, 113L, 116L, 117L, 118L, 119L, 123L, 124L, 125L, 129L, 130L, 131L, 133L, 150L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L, 264L, 265L -> {
+        0L, 5L, 6L, 7L, 8L, 9L, 20L, 21L, 46L, 47L, 48L, 49L, 50L, 51L, 191L, 267L, 52L, 53L, 54L, 55L, 243L, 244L, 68L, 75L, 186L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 99L, 100L, 101L, 102L, 103L, 104L, 105L, 108L, 109L, 110L, 112L, 113L, 116L, 117L, 118L, 119L, 123L, 124L, 125L, 129L, 130L, 131L, 133L, 150L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L, 264L, 265L -> {
             return ins
         }
         1L -> {
@@ -1093,6 +1093,7 @@ fun xaBeX64RcsCanStripFrameP(xs: Any?, seenPro: Any?): Any? {
                         op == 21L ||
                         op == 51L ||
                         op == 191L ||
+                        op == 267L ||
                         op == 52L ||
                         op == 54L ||
                         op == 55L ||
@@ -3583,7 +3584,7 @@ fun xaBeX64CcwMatchEpi(xs: Any?, csOffs: Any?): Any? {
 fun xaBeX64CcwInsGprMask(ins: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 5L, 6L, 7L, 8L, 51L, 191L, 150L -> {
+        0L, 5L, 6L, 7L, 8L, 51L, 191L, 267L, 150L -> {
             return 0L
         }
         4L, 10L, 11L, 12L, 13L, 15L, 16L, 31L, 32L, 33L, 34L, 35L, 36L, 61L, 62L, 70L, 137L, 183L, 138L, 207L, 141L, 266L -> {
@@ -4820,7 +4821,8 @@ private fun xaBeX64CrfBadInsP(ins: Any?): Any? {
             op == 75L ||
             op == 150L ||
             op == 186L ||
-            op == 191L) -> {
+            op == 191L ||
+            op == 267L) -> {
             return null
         }
         (op == 18L ||
@@ -4932,7 +4934,8 @@ fun xaBeX64CrfInsCsMask(ins: Any?): Any? {
             op == 75L ||
             op == 150L ||
             op == 186L ||
-            op == 191L) -> {
+            op == 191L ||
+            op == 267L) -> {
             return 0L
         }
         ins.second == null -> {
@@ -5434,7 +5437,7 @@ private fun xaBeX64PpSkipIndep(r: Any?, xs: Any?, ltM: Any?, fuel: Long, singleR
             (op == 10L && cadr(ins) == r) -> {
                 return Pair(acc, xs)
             }
-            (op == 51L || op == 191L) -> {
+            (op == 51L || op == 191L || op == 267L) -> {
                 return xaBeX64PpSkipIndep(r, xs.second, ltM, fuel - 1L, singleRetP, Pair(ins, acc))
             }
             ((op == 5L || op == 6L) && (xaBeX64PpDeadAtTgtP(r, nth(2L, ins), ltM, singleRetP)) != null) -> {

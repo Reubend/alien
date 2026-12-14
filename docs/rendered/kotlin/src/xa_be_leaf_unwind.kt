@@ -338,8 +338,8 @@ fun xaBeLeafMdNext(defs: Any?, off: Any?, lim: Any?): Any? {
 
 // x86-64 instruction end offsets (relative to fast-off) of every MIR instruction of insts, read from the ENCODED
 // bytes of text (the assembler may shorten branches, so MIR sizes are not used): each non-label instruction consumes
-// one decoded instruction, alignment padding consumes decoded NOPs up to the next 16-byte boundary, labels are empty.
-// Returns the vector of ends, or nil unless the walk ends exactly at slow-off.
+// one decoded instruction, alignment padding verifies canonical NOP fill up to the exact 16/32/64-byte boundary (or
+// relaxed `(op n)` byte count), and labels are empty. Returns the vector of ends, or nil unless the walk ends at slow-off.
 fun xaBeLeafMdX64Ends(insts: Any?, text: Any?, pos: Any?, fastOff: Any?, slowOff: Any?, acc: Any?): Any? {
     if (insts == null) {
         if (pos == slowOff) {
@@ -348,13 +348,28 @@ fun xaBeLeafMdX64Ends(insts: Any?, text: Any?, pos: Any?, fastOff: Any?, slowOff
             return null
         }
     } else {
-        val op = insts.first.first
+        val ins = insts.first
+        val op = ins.first
         when {
             op == 0L -> {
                 return xaBeLeafMdX64Ends(insts.second, text, pos, fastOff, slowOff, Pair(pos - fastOff, acc))
             }
-            (op == 51L || op == 191L) -> {
-                val np = xaBeLeafMdX64Pad(text, pos, slowOff)
+            (op == 51L || op == 191L || op == 267L) -> {
+                val mask = run {
+                    when {
+                        op == 267L -> {
+                            63L
+                        }
+                        op == 191L -> {
+                            31L
+                        }
+                        else -> {
+                            15L
+                        }
+                    }
+                }
+                val end = if (pairp(ins.second) && numberp(nth(1L, ins)) && nth(1L, ins) >= 0L && nth(1L, ins) <= mask) pos + nth(1L, ins) else (pos + mask) and (0L - (mask + 1L))
+                val np = xaBeLeafMdX64Pad(text, pos, slowOff, end)
                 if (np < 0L) {
                     return null
                 } else {
@@ -373,22 +388,20 @@ fun xaBeLeafMdX64Ends(insts: Any?, text: Any?, pos: Any?, fastOff: Any?, slowOff
     }
 }
 
-// Skip decoded padding instructions from pos to the next 16-byte boundary (-1 when it overshoots the range).
-fun xaBeLeafMdX64Pad(text: Any?, pos: Any?, lim: Any?): Any? {
+// Verify `text[pos..end)` is an exact canonical x86-64 NOP fill and within `lim` (returns `end`, else `-1`).
+fun xaBeLeafMdX64Pad(text: Any?, pos: Any?, lim: Any?, end: Any?): Any? {
     when {
-        (pos and 15L) == 0L -> {
-            return pos
-        }
-        pos >= lim -> {
+        (end < pos || end > lim) -> {
             return -1L
         }
+        pos == end -> {
+            return pos
+        }
+        substring(text, pos, end) == xaBeLeafGmNops(end - pos) -> {
+            return end
+        }
         else -> {
-            val n = xaDwcPkLen(xaDwcDecode(text, pos, lim))
-            if (n <= 0L) {
-                return -1L
-            } else {
-                return xaBeLeafMdX64Pad(text, pos + n, lim)
-            }
+            return -1L
         }
     }
 }

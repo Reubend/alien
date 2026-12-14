@@ -772,6 +772,7 @@ function xavAmirIsrZeroRwOkP(op: bigint): boolean {
     case 105n:
     case 186n:
     case 191n:
+    case 267n:
     {
       return true;
     }

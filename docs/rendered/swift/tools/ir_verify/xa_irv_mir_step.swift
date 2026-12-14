@@ -3023,6 +3023,7 @@ func xavAmirExecBlk(_ idx: Int64, _ end: Int64, _ imap: XaiInstVec, _ st: XaiAmi
             (op == 0 ||
                 op == 75 ||
                 op == 191 ||
+                op == 267 ||
                 ((op == 10 || op == 13 || op == 22 || op == 28) &&
                     !(xavAmirNhrFlagReadP(ins, op, rtTbls, fnName))) ||
                 ((op == 5 || op == 6) && (l2b.index(forKey: xavLblKey(xavI2(ins))) != nil)) ||
@@ -4412,8 +4413,8 @@ private func xavAmirPreInsts(_ insts: Any?, _ idx: Int64, _ fname: String, _ cod
     } else {
         let ins = insts.0
         let alen = (pairp(ins) ? xavListLen(ins) : -1)
-        if !(alen > 0 && numberp(ins.0) && ins.0 >= 0 && ins.0 <= 266) {
-            return (fname + "@" + String(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..266): " + String(ins), codeLbls, owners, dupErr, ll)
+        if !(alen > 0 && numberp(ins.0) && ins.0 >= 0 && ins.0 <= 267) {
+            return (fname + "@" + String(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..267): " + String(ins), codeLbls, owners, dupErr, ll)
         } else if (!(ins.0 == 0) || alen < 2) {
             return xavAmirPreInsts(insts.1, idx + 1, fname, codeLbls, owners, dupErr, ll)
         } else {

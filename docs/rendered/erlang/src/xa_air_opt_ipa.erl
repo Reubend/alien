@@ -4459,6 +4459,7 @@ xa_be_x64_ovf_slot_safe_p(Op, Ins) ->
                 (Op =:= 185) orelse
                 (Op =:= 186) orelse
                 (Op =:= 191) orelse
+                (Op =:= 267) orelse
                 (Op =:= 192) orelse
                 (Op =:= 193) orelse
                 (Op =:= 194) orelse
@@ -4697,6 +4698,7 @@ xa_be_x64_tc_ovf_bad_rbp_op_p(Op, Ins) ->
                         (Op =:= 185) orelse
                         (Op =:= 186) orelse
                         (Op =:= 191) orelse
+                        (Op =:= 267) orelse
                         (Op =:= 192) orelse
                         (Op =:= 193) orelse
                         (Op =:= 194) orelse

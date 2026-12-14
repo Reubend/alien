@@ -643,8 +643,8 @@ func xavAmirCheckInstBounds<V>(_ ins: Any?, _ fnName: String, _ idx: Int64, _ lo
     } else {
         let op = ins.0
         let alen = xavListLen(ins)
-        if (!numberp(op) || op < 0 || op > 266 || op == 146 || op == 147 || op == 149 || op == 182) {
-            return fnName + "@" + String(idx) + ": MIR opcode out of range 0..266: " + String(op)
+        if (!numberp(op) || op < 0 || op > 267 || op == 146 || op == 147 || op == 149 || op == 182) {
+            return fnName + "@" + String(idx) + ": MIR opcode out of range 0..267: " + String(op)
         } else {
             switch op {
             case 0, 5, 6, 7, 8, 9, 15, 16, 17, 47, 180:
@@ -900,11 +900,15 @@ func xavAmirCheckInstBounds<V>(_ ins: Any?, _ fnName: String, _ idx: Int64, _ lo
                 } else {
                     return nil
                 }
-            case 191:
-                if (alen == 1 || (alen == 2 && fixnump(xavI1(ins)) != nil && xavI1(ins) >= 0 && xavI1(ins) <= 31)) {
+            case 191, 267:
+                if (alen == 1 ||
+                    (alen == 2 &&
+                        fixnump(xavI1(ins)) != nil &&
+                        xavI1(ins) >= 0 &&
+                        xavI1(ins) <= ((op == 267 ? 63 : 31)))) {
                     return nil
                 } else {
-                    return fnName + "@" + String(idx) + ": invalid align32 operand in op 191"
+                    return fnName + "@" + String(idx) + ": invalid align operand in op " + String(op)
                 }
             case 189:
                 if (alen == 3 && xavRegOkP(xavI1(ins)) != nil && xavRegOkP(xavI2(ins)) != nil) {
@@ -1439,7 +1443,7 @@ func xavAmirFpxGuardErr(_ insts: [Any], _ fnName: String, _ jtbls: Any?) -> Stri
 func xavAmirRwMasks(_ ins: Any?) -> Any? {
     let op = ins.0
     switch op {
-    case 0, 5, 6, 7, 8, 9, 20, 21, 75, 150, 186, 191:
+    case 0, 5, 6, 7, 8, 9, 20, 21, 75, 150, 186, 191, 267:
         return (0, 0, 0, 0)
     case 1, 2, 14:
         return (xavBitm(xavI2(ins)), xavBitm(xavI1(ins)), 0, 0)
@@ -1477,7 +1481,7 @@ func xavAmirRwMasks(_ ins: Any?) -> Any? {
 func xavAmirMemInfo(_ ins: Any?) -> Any? {
     let op = ins.0
     switch op {
-    case 0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 263, 266, 31, 32, 33, 34, 35, 36, 37, 70, 71, 75, 76, 77, 140, 141, 145, 148, 150, 163, 186, 191:
+    case 0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 263, 266, 267, 31, 32, 33, 34, 35, 36, 37, 70, 71, 75, 76, 77, 140, 141, 145, 148, 150, 163, 186, 191:
         return (0, 0, 0, 0)
     case 2:
         return (1, xavI2(ins), xavI3(ins), 8)
@@ -2130,7 +2134,7 @@ private func xavAmirNhrScanInsts(_ insts: [Any], _ idx: Int64, _ blkStart: Int64
         let ins = insts.0
         let op = ins.0
         let nextBs = ((numberp(op) && (op == 0 || op == 5 || op == 6 || op == 7 || op == 8 || op == 21 || op == 60)) ? idx + 1 : blkStart)
-        if (!numberp(op) || op < 0 || op > 266 || op == 146 || op == 147 || op == 149 || op == 182) {
+        if (!numberp(op) || op < 0 || op > 267 || op == 146 || op == 147 || op == 149 || op == 182) {
             return (nil, 0)
         } else {
             let (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)

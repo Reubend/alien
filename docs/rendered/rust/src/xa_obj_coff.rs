@@ -722,7 +722,7 @@ fn xa_obj_coff_emit_with_dsecs(bundle: Val, dsecs: Val) -> Val {
     let out_rev = {
         let __th_1 = None;
         let __th_2 = xa_obj_coff_push_fhdr(nsec, sym_ptr, nsyms, __th_1);
-        let __th_3 = xa_obj_coff_push_shdr(".text", text_sz, text_ptr, trel_ptr, nt_rels, 1615855648, __th_2);
+        let __th_3 = xa_obj_coff_push_shdr(".text", text_sz, text_ptr, trel_ptr, nt_rels, 1617952800, __th_2);
         let __th_4 = xa_obj_coff_push_shdr(".rdata", 0, 0, 0, 0, 1077936192, __th_3);
         let __th_5 = xa_obj_coff_push_shdr(".data", data_sz, data_ptr, drel_ptr, nd_rels, 3226468416, __th_4);
         let __th_6 = xa_obj_coff_push_shdr(".bss", bss_sz, 0, 0, 0, 3226468480, __th_5);

@@ -311,7 +311,7 @@ pub fn xa_acr_c_par_compile_user_chunk(task: Val) -> Val {
     let sdefs = nth(2, res);
     let chunk_mf = nth(3, res);
     let cpos0 = head(csst);
-    let cpad = xa_align32_pad(cpos0);
+    let cpad = (if al_truthy(&(o2_p)) { xa_align64_pad(cpos0) } else { xa_align32_pad(cpos0) });
     let cpos = al_wrap((cpos0 + cpad));
     let cacc = xa_acr_c_norm_cacc_strs(xa_push_nops(cpad, nth(2, csst)), None);
     let packed = xa_par_pack_cacc(cacc, 0, None, None);
@@ -355,7 +355,7 @@ fn xa_acr_c_compile_user_fns(funcs: Val, mod_data: Val, fn_lbl_map: Val, data_ma
         let res_vec = pmap_vec(xa_acr_c_par_compile_user_chunk, tasks);
         let mf1 = xa_acr_c_fold_chunk_mf(res_vec, 0, res_vec.len(), mf);
         let pos0 = head(sst);
-        let pad0 = xa_align32_pad(pos0);
+        let pad0 = (if al_truthy(&(o2_p)) { xa_align64_pad(pos0) } else { xa_align32_pad(pos0) });
         let pos0a = al_wrap((pos0 + pad0));
         let acc0a = xa_push_nops(pad0, nth(2, sst));
         let merged = xa_par_merge_chunks_opts(
@@ -395,7 +395,7 @@ fn xa_acr_c_compile_opt_fns(opt_fns: Val, opt_data: Val, merged_lbls: Val, opt_d
         let tasks = xa_air_split_chunks_rr(opt_fns, nworkers, id0, 10000000, cmodw, merged_lbls, opt_dm, None, None);
         let res_vec = pmap_vec(xa_air_par_compile_chunk, tasks);
         let pos0 = head(sst2);
-        let pad0 = xa_align32_pad(pos0);
+        let pad0 = (if al_truthy(&(xa_cmod_o2_p(cmod0d))) { xa_align64_pad(pos0) } else { xa_align32_pad(pos0) });
         let pos0a = al_wrap((pos0 + pad0));
         let acc0a = xa_push_nops(pad0, nth(2, sst2));
         xa_par_merge_chunks_opts(

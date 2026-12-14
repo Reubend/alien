@@ -48,13 +48,15 @@ pub fn xa_be_leaf_gm_zeros_p(text: Val, p: Val, b: Val) -> Val {
     }
 }
 
-/// True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` NOPs, or
-/// `align8` zero bytes. A zero-length gap is fill.
+/// True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` / `align64` NOPs,
+/// or `align8` zero bytes. A zero-length gap is fill.
 pub fn xa_be_leaf_gm_x64_fill_p(text: Val, p: Val, b: Val) -> Val {
     if (p == b) {
         true
     } else {
-        if (((xa_be_leaf_gm_up(p, 16) == b) || (xa_be_leaf_gm_up(p, 32) == b)) &&
+        if (((xa_be_leaf_gm_up(p, 16) == b) ||
+                    (xa_be_leaf_gm_up(p, 32) == b) ||
+                    (xa_be_leaf_gm_up(p, 64) == b)) &&
                 ((&text[p..b] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == xa_be_leaf_gm_nops(al_wrap((b - p))))) {
             true
         } else {

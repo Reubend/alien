@@ -317,7 +317,7 @@ function xaBeX64ExtSext16(k) {
 // local
 function xaBeX64ExtIndepInsP(ins, r) {
   const op = head(ins);
-  if (((op === 51n) || (op === 191n))) {
+  if (((op === 51n) || (op === 191n) || (op === 267n))) {
     return true;
   } else if (((op === 1n) ||
     (op === 2n) ||
@@ -664,6 +664,7 @@ function xaBeX64ExtDefMask(ins) {
     case 188n:
     case 190n:
     case 191n:
+    case 267n:
     case 210n:
     case 211n:
     case 248n:
@@ -1259,7 +1260,8 @@ function xaBeX64SpMentionsRegP(ins, r) {
     (op === 52n) ||
     (op === 75n) ||
     (op === 186n) ||
-    (op === 191n))) {
+    (op === 191n) ||
+    (op === 267n))) {
     return null;
   } else if (((op === 1n) ||
     (op === 2n) ||
@@ -3861,7 +3863,7 @@ function xaBeX64AvxReadBit(r, defM, useM) {
 // local
 function xaBeX64AvxSymStep(ins, env, st, defM, useM, cnt, limR) {
   const op = head(ins);
-  if (((op === 51n) || (op === 191n))) {
+  if (((op === 51n) || (op === 191n) || (op === 267n))) {
     return [env, st, defM, useM];
   } else {
     const d = nth(1n, ins);
@@ -4700,6 +4702,7 @@ function xaBeX64LfPreIdxOkP(acc, cnt, idxR) {
     const op = head(ins);
     if (((op === 51n) ||
       (op === 191n) ||
+      (op === 267n) ||
       (op === 5n) ||
       (op === 6n) ||
       (op === 10n) ||
@@ -4946,7 +4949,8 @@ function xaBeX64LfMatchLatch(origRev, acc) {
 // local
 /** @param {bigint} j @param {bigint} step */
 function xaBeX64LfLaneHdr(xs, j, step, cnt, idxR) {
-  if ((pairp(xs) && ((head(head(xs)) === 51n) || (head(head(xs)) === 191n)))) {
+  if ((pairp(xs) &&
+    ((head(head(xs)) === 51n) || (head(head(xs)) === 191n) || (head(head(xs)) === 267n)))) {
     return xaBeX64LfLaneHdr(tail(xs), j, step, cnt, idxR);
   } else if ((step === 32n)) {
     if ((xs === null)) {
@@ -5487,6 +5491,7 @@ function xaBeX64StPreOkP(acc, cnt, idxR, copyR, limR) {
           case 263n:
           case 51n:
           case 191n:
+          case 267n:
           {
             return true;
           }
@@ -5587,7 +5592,7 @@ function xaBeX64StSlotDeadP(xs, off, fuel) {
   } else {
     const ins = head(xs);
     const op = head(ins);
-    if (((op === 0n) || (op === 51n) || (op === 191n))) {
+    if (((op === 0n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64StSlotDeadP(tail(xs), off, al_wrap((fuel - 1n)));
     } else if ((((op === 3n) || (op === 142n)) && (nth(1n, ins) === 5n) && (nth(2n, ins) === off))) {
       return true;
@@ -5670,7 +5675,7 @@ function xaBeX64StSymStep(ins, s, cnt) {
   const wsl = al_vec_ref(s, 9n);
   const nodes = head(st);
   const nn = head(tail(st));
-  if (((op === 51n) || (op === 191n))) {
+  if (((op === 51n) || (op === 191n) || (op === 267n))) {
     return s;
   } else if ((op === 1n)) {
     const d = nth(1n, ins);

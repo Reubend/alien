@@ -151,6 +151,10 @@ pub fn xa_op_id_a(op: String) -> i64 {
         50
     } else if (op == "align16") {
         51
+    } else if (op == "align32") {
+        191
+    } else if (op == "align64") {
+        267
     } else if (op == "addsd-xx") {
         86
     } else if (op == "addpd-xx") {
@@ -2446,7 +2450,7 @@ pub fn xa_peep_eflags_dead_p(xs: Val, depth: Val) -> Val {
         let op = head(ins);
         if al_truthy(&(xa_peep_nop_p(ins))) {
             xa_peep_eflags_dead_p(tail(xs), depth)
-        } else if ((op == 50) || (op == 51) || (op == 191)) {
+        } else if ((op == 50) || (op == 51) || (op == 191) || (op == 267)) {
             xa_peep_eflags_dead_p(tail(xs), depth)
         } else if al_truthy(&(xa_peep_eflags_safe_next_p(ins))) {
             true
@@ -2471,7 +2475,7 @@ pub fn xa_peep_next_real_ins(xs: Val) -> Val {
         xa_peep_next_real_ins(tail(xs))
     } else if al_truthy(&({
         let op = head(head(xs));
-        (al_eq(op, 50) || (al_eq(op, 51) || al_eq(op, 191)))
+        (al_eq(op, 50) || (al_eq(op, 51) || (al_eq(op, 191) || al_eq(op, 267))))
     })) {
         xa_peep_next_real_ins(tail(xs))
     } else {
@@ -2909,7 +2913,7 @@ pub fn xa_peep_o2_emit_lbl(ins: Val, acc: Val, rem: Val) -> Val {
     let prev = head(acc);
     if al_truthy(&(xa_o2_branch_to_p(prev, lbl))) {
         xa_peep_o2_emit(ins, tail(acc), rem)
-    } else if (((head(prev) == 51) || (head(prev) == 191)) &&
+    } else if (((head(prev) == 51) || (head(prev) == 191) || (head(prev) == 267)) &&
         (!tail(acc).is_none()) &&
         al_truthy(&(xa_o2_branch_to_p(head(tail(acc)), lbl)))) {
         xa_peep_o2_emit(ins, cons(prev, tail(tail(acc))), rem)
@@ -3032,7 +3036,7 @@ fn xa_peep_o2_loop(xs: Val, acc: Val, ftbl: Val, dead: Val, chg: Val) -> Val {
                 } else {
                     (!(pairp(a1) && al_eq(head(a1), orig) && al_eq(tail(a1), acc)))
                 })
-            } else if (((op0 >= 46) && (op0 <= 51)) || (op0 == 191)) {
+            } else if (((op0 >= 46) && (op0 <= 51)) || (op0 == 191) || (op0 == 267)) {
                 xa_peep_o2_loop(r1, cons(orig, acc), ftbl, true, chg)
             } else {
                 xa_peep_o2_loop(r1, acc, ftbl, true, true)
@@ -3315,7 +3319,7 @@ pub fn xa_gcd_memop(ins: Val) -> Val {
 /// Register operand positions (excluding memory bases) of a known IR opcode, or 'unk for an opcode the pass does not model.
 pub fn xa_gcd_regpos(op: Val) -> Val {
     match op {
-        0 | 5 | 6 | 7 | 8 | 9 | 20 | 21 | 46 | 47 | 48 | 49 | 50 | 51 | 191 | 52 | 53 | 54 | 55 | 68 | 75 | 103 | 104 | 105 | 142 | 150 | 186 | 227 | 228 | 229 | 230 | 231 | 232 | 233 | 234 | 237 | 243 | 244 => {
+        0 | 5 | 6 | 7 | 8 | 9 | 20 | 21 | 46 | 47 | 48 | 49 | 50 | 51 | 191 | 267 | 52 | 53 | 54 | 55 | 68 | 75 | 103 | 104 | 105 | 142 | 150 | 186 | 227 | 228 | 229 | 230 | 231 | 232 | 233 | 234 | 237 | 243 | 244 => {
             None
         }
         1 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 37 | 56 | 69 | 77 | 78 | 189 | 139 | 163 | 263 => {
@@ -4681,6 +4685,13 @@ fn xa_gas_inst_high(op: Val, ins: Val) -> Val {
                 concat("  .skip ", (nth(1, ins)).to_string(), ", 0x90\n")
             } else {
                 "  .p2align 5\n"
+            }
+        }
+        267 => {
+            if pairp(tail(ins)) {
+                concat("  .skip ", (nth(1, ins)).to_string(), ", 0x90\n")
+            } else {
+                "  .p2align 6\n"
             }
         }
         189 => {

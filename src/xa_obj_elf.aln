@@ -600,12 +600,12 @@
          (shstr-str (xa-obj-elf-blist-str-loop (reverse (if leaf-p (xa-obj-elf-push-cstr ".note.alien.leaf" shstr-rev) shstr-rev)) nil 0 nil)))
     (list shstr-str o-text o-data o-bss o-rt o-rd o-sym o-str o-shstr o-gnu o-leaf)))
 
-;; Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
+;; Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`.
 (def- xa-obj-elf-tail-meta (bundle)
   (let* ((tail (xa-obj-bss-drop bundle 15))
          (m (if (and (pairp tail) (pairp (car tail))) (car tail) nil))
          (sec (if (and (pairp m) (stringp (nth 0 m)) (fx> (len (nth 0 m)) 0)) (nth 0 m) ".text"))
-         (al (if (and (pairp m) (pairp (cdr m)) (numberp (nth 1 m)) (fx> (nth 1 m) 0)) (nth 1 m) 32))
+         (al (if (and (pairp m) (pairp (cdr m)) (numberp (nth 1 m)) (fx> (nth 1 m) 0)) (nth 1 m) 64))
          (szm (if (and (pairp m) (pairp (cdr m)) (pairp (cdr (cdr m)))) (nth 2 m) nil)))
     (list sec al szm)))
 
@@ -1112,7 +1112,7 @@
     ((xa-be-x64-leaf-in-p (car (car xs)) '(2 3 15 18 19 20 38 40 142))
      (xa-ffi-cstr-flags-dead-p (cdr xs) live tails seen))
     ((xa-be-x64-leaf-in-p (car (car xs))
-       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 31 32 33 34 35 36 37 51 191 56 57 58 61 62 67 69 77 78 79 80 83
+       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 31 32 33 34 35 36 37 51 191 267 56 57 58 61 62 67 69 77 78 79 80 83
          86 87 88 89 90 91 92 94 152 168 184 185 189 195 137 183 138 207 139 141 145 148 163))
      (xa-ffi-cstr-flags-dead-p (cdr xs) (xa-be-x64-leaf-minus live (xa-be-x64-leaf-flags-def (car xs)) nil) tails seen))
     (t nil)))
@@ -1121,7 +1121,7 @@
 (def- xa-ffi-cstr-reads-reg-p (ins r)
   (let ((op (car ins)))
     (cond
-      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 15 16 19 20 21 51 80 83 86 87 88 89 90 91 94 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 15 16 19 20 21 51 80 83 86 87 88 89 90 91 94 152 168 184 185 191 267 195)) nil)
       ((equal op 9) (xa-be-x64-leaf-reg-ok-p r))
       ((or (equal op 2) (equal op 38)) (equal (nth 2 ins) r))
       ((equal op 3) (or (equal (nth 1 ins) r) (equal (nth 3 ins) r)))
@@ -1133,7 +1133,7 @@
 (def- xa-ffi-cstr-writes-reg-p (ins r)
   (let ((op (car ins)))
     (cond
-      ((xa-be-x64-leaf-in-p op '(0 3 5 6 7 8 10 13 18 20 21 22 28 51 79 83 86 87 88 89 90 91 92 94 142 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 3 5 6 7 8 10 13 18 20 21 22 28 51 79 83 86 87 88 89 90 91 92 94 142 152 168 184 185 191 267 195)) nil)
       ((equal op 9) (xa-be-x64-leaf-reg-ok-p r))
       ((xa-be-x64-leaf-in-p op '(76 140 145)) (equal (nth 2 ins) r))
       ((xa-be-x64-leaf-in-p op '(1 2 4 11 12 14 15 16 19 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 56 57 58 61 62 67 69 77 78 80 137 138 139 141 148 163 183 189 207))
@@ -1304,7 +1304,7 @@
   (let ((op (if (pairp ins) (car ins) nil)))
     (cond
       ((not (numberp op)) nil)
-      ((or (fx= op 51) (fx= op 191)) t)
+      ((or (fx= op 51) (fx= op 191) (fx= op 267)) t)
       ((xa-be-x64-leaf-in-p op '(1 14 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163))
        (and (xa-ffi-cstr-reg-ok-p (nth 1 ins) allowed) (xa-ffi-cstr-reg-ok-p (nth 2 ins) allowed)))
       ((xa-be-x64-leaf-in-p op '(4 10 11 12 13 31 32 33 34 35 36 57 58 61 62 67 137 183 138 207 141))
@@ -1409,7 +1409,7 @@
       (cond
         (dead
          (xa-ffi-cstr-emit-insts rest fall cfg cnt ub t
-           (if (or (equal ins (list 51)) (equal ins (list 191))) (cons ins acc) acc)))
+           (if (or (equal ins (list 51)) (equal ins (list 191)) (equal ins (list 267))) (cons ins acc) acc)))
         ((xa-ffi-cstr-mir-bail-blk-p xs)
          (list (cons (list 7 l-bail) acc) cnt t))
         ((and drop-fr (equal op 9) (pairp rest) (equal (car rest) (list 1 4 5))

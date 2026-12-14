@@ -3445,16 +3445,16 @@ pub fn xa_lean_inst_checks(ins: Val, va: Val, tbl: Val, acc: Val) -> Val {
         0 | 21 | 46 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 68 | 75 | 103 | 104 | 105 | 243 | 244 => {
             acc
         }
-        191 => {
+        191 | 267 => {
             if (tail(ins).is_none() ||
                 (tail(tail(ins)).is_none() &&
                     numberp(nth(1, ins)) &&
                     (!(f64p(nth(1, ins)))) &&
                     (nth(1, ins) >= 0) &&
-                    (nth(1, ins) <= 31))) {
+                    (nth(1, ins) <= (if (op == 267) { 63 } else { 31 })))) {
                 acc
             } else {
-                xa_lean_push_invalid(191, acc)
+                xa_lean_push_invalid(op, acc)
             }
         }
         47 => {

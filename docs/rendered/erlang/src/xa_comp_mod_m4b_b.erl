@@ -1108,7 +1108,7 @@ xa_air_m4b_par_fused_hfunc_chunk(Task) ->
     end,
     Cpos0 = al_car(Csst),
     Cpad = case al_truthy(xa_cmod_o2_p(Mf)) of
-        true -> xa_align32_pad(Cpos0);
+        true -> xa_align64_pad(Cpos0);
         false -> 0
     end,
     Cpos = al_wrap((Cpos0 + Cpad)),
@@ -1540,7 +1540,10 @@ xa_air_m4b_finish_unified_jit(Cmodp, TopFn, UserTasks, TopTask, KUser, IdBase, C
     DefLbls = xa_air_m4b_collect_data_lbls(RtData0, xa_lbl_put("xa_bss_base", true, al_nth(1, Sst2))),
     JitSyms = xa_air_rt_filter_defined_syms(RtJitCands, DefLbls, nil),
     Upos0 = al_car(Sst2),
-    Upad0 = xa_align32_pad(Upos0),
+    Upad0 = case al_truthy(xa_cmod_o2_p(Cmod0d)) of
+        true -> xa_align64_pad(Upos0);
+        false -> xa_align32_pad(Upos0)
+    end,
     Fpr = xa_par_merge_chunks_range(
         ResVec,
         0,
@@ -1834,7 +1837,7 @@ xa_air_m4b_finish_hmod_par(Cmod0, TopFn, Prof, Hfuncs, ModData, Chk) ->
                     JitSyms = al_nth(3, S2),
                     Pos0 = al_car(Sst2),
                     Pad0 = case al_truthy(xa_cmod_o2_p(Cmod0d)) of
-                        true -> xa_align32_pad(Pos0);
+                        true -> xa_align64_pad(Pos0);
                         false -> 0
                     end,
                     Pos0a = al_wrap((Pos0 + Pad0)),
@@ -2735,7 +2738,7 @@ xa_compile_air_m4b_cmod_elf_plan(Cmod0, Prof, Chk) ->
                         JitSyms = al_nth(3, S2),
                         Pos0 = al_car(Sst2),
                         Pad0 = case al_truthy(xa_cmod_o2_p(Cmod0d)) of
-                            true -> xa_align32_pad(Pos0);
+                            true -> xa_align64_pad(Pos0);
                             false -> 0
                         end,
                         Pos0a = al_wrap((Pos0 + Pad0)),

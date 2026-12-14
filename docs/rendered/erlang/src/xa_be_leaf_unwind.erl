@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 70 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_md_prefix_p/2, xa_be_leaf_md_lbl/2, xa_be_leaf_md_bodies/3, xa_be_leaf_md_until/4, xa_be_leaf_md_after/3, xa_be_x64_leaf_md_restores/2, xa_be_a64_leaf_md_restores/2, xa_be_x64_leaf_md_pushes/2, xa_be_a64_leaf_md_pairs/2, xa_be_leaf_md_desc/4, xa_be_leaf_md_has_lbl_p/3, xa_be_leaf_md_nth/2, xa_be_leaf_md_starts_p/2, xa_be_leaf_md_size/3, xa_be_leaf_md_ends/5, xa_be_leaf_md_npro/1, xa_be_leaf_md_epi_n/1, xa_be_leaf_md_epis/6, xa_be_leaf_md_off/2, xa_be_leaf_md_next/3, xa_be_leaf_md_x64_ends/6, xa_be_leaf_md_x64_pad/3, xa_be_leaf_md_record/7, xa_be_leaf_md_records/7, xa_be_leaf_md_text_len/1, xa_obj_leaf_attach/4, xa_be_leaf_md_set_nth/5, xa_obj_b_leaf_meta/1, xa_be_leaf_md_u/3, xa_be_leaf_md_u16s/2, xa_be_leaf_md_str/3, xa_be_leaf_md_pad4/2, xa_be_leaf_md_enc_rec/2, xa_be_leaf_md_enc_bytes/2, xa_be_leaf_md_enc_saves/2, xa_be_leaf_md_enc_epis/2, xa_be_leaf_md_encode/1, xa_be_leaf_md_enc_recs/2, xa_be_leaf_md_rd/3, xa_be_leaf_md_rd_loop/4, xa_be_leaf_md_decode/1, xa_be_leaf_md_dec_recs/4, xa_be_leaf_md_dec_bytes/4, xa_be_leaf_md_dec_u16s/4, xa_be_leaf_md_dec_saves/4, xa_be_leaf_md_dec_epis/5, xa_be_leaf_cfi_x64_dw/1, xa_be_leaf_cfi_uleb/2, xa_be_leaf_cfi_same/2, xa_be_leaf_cfi_off/3, xa_be_leaf_cfi_adv/4, xa_be_leaf_cfi_ops/1, xa_be_leaf_cfi_x64/1, xa_be_leaf_cfi_x64_dws/2, xa_be_leaf_cfi_x64_pushes/5, xa_be_leaf_cfi_x64_epis/4, xa_be_leaf_cfi_x64_pops/4, xa_be_leaf_md_drop/2, xa_be_leaf_cfi_a64/1, xa_be_leaf_cfi_a64_pairs/5, xa_be_leaf_cfi_a64_epis/4, xa_be_leaf_cfi_a64_lpairs/4, xa_be_leaf_cfi_funcs/3, xa_be_leaf_cfi_find/3, xa_be_leaf_cfi_guard_ops/1, xa_obj_leaf_elf_note/1, xa_obj_leaf_coff_dsecs/2, xa_be_leaf_elf_note_shdr/4, xa_be_leaf_drop_nils/2, xa_be_leaf_extra_recs/1]).
+-export([xa_be_leaf_md_prefix_p/2, xa_be_leaf_md_lbl/2, xa_be_leaf_md_bodies/3, xa_be_leaf_md_until/4, xa_be_leaf_md_after/3, xa_be_x64_leaf_md_restores/2, xa_be_a64_leaf_md_restores/2, xa_be_x64_leaf_md_pushes/2, xa_be_a64_leaf_md_pairs/2, xa_be_leaf_md_desc/4, xa_be_leaf_md_has_lbl_p/3, xa_be_leaf_md_nth/2, xa_be_leaf_md_starts_p/2, xa_be_leaf_md_size/3, xa_be_leaf_md_ends/5, xa_be_leaf_md_npro/1, xa_be_leaf_md_epi_n/1, xa_be_leaf_md_epis/6, xa_be_leaf_md_off/2, xa_be_leaf_md_next/3, xa_be_leaf_md_x64_ends/6, xa_be_leaf_md_x64_pad/4, xa_be_leaf_md_record/7, xa_be_leaf_md_records/7, xa_be_leaf_md_text_len/1, xa_obj_leaf_attach/4, xa_be_leaf_md_set_nth/5, xa_obj_b_leaf_meta/1, xa_be_leaf_md_u/3, xa_be_leaf_md_u16s/2, xa_be_leaf_md_str/3, xa_be_leaf_md_pad4/2, xa_be_leaf_md_enc_rec/2, xa_be_leaf_md_enc_bytes/2, xa_be_leaf_md_enc_saves/2, xa_be_leaf_md_enc_epis/2, xa_be_leaf_md_encode/1, xa_be_leaf_md_enc_recs/2, xa_be_leaf_md_rd/3, xa_be_leaf_md_rd_loop/4, xa_be_leaf_md_decode/1, xa_be_leaf_md_dec_recs/4, xa_be_leaf_md_dec_bytes/4, xa_be_leaf_md_dec_u16s/4, xa_be_leaf_md_dec_saves/4, xa_be_leaf_md_dec_epis/5, xa_be_leaf_cfi_x64_dw/1, xa_be_leaf_cfi_uleb/2, xa_be_leaf_cfi_same/2, xa_be_leaf_cfi_off/3, xa_be_leaf_cfi_adv/4, xa_be_leaf_cfi_ops/1, xa_be_leaf_cfi_x64/1, xa_be_leaf_cfi_x64_dws/2, xa_be_leaf_cfi_x64_pushes/5, xa_be_leaf_cfi_x64_epis/4, xa_be_leaf_cfi_x64_pops/4, xa_be_leaf_md_drop/2, xa_be_leaf_cfi_a64/1, xa_be_leaf_cfi_a64_pairs/5, xa_be_leaf_cfi_a64_epis/4, xa_be_leaf_cfi_a64_lpairs/4, xa_be_leaf_cfi_funcs/3, xa_be_leaf_cfi_find/3, xa_be_leaf_cfi_guard_ops/1, xa_obj_leaf_elf_note/1, xa_obj_leaf_coff_dsecs/2, xa_be_leaf_elf_note_shdr/4, xa_be_leaf_drop_nils/2, xa_be_leaf_extra_recs/1]).
 
 %% True when string s starts with prefix p.
 xa_be_leaf_md_prefix_p(S, P) ->
@@ -353,8 +353,8 @@ xa_be_leaf_md_next(Defs, Off, Lim) ->
 
 %% x86-64 instruction end offsets (relative to fast-off) of every MIR instruction of insts, read from the ENCODED
 %% bytes of text (the assembler may shorten branches, so MIR sizes are not used): each non-label instruction consumes
-%% one decoded instruction, alignment padding consumes decoded NOPs up to the next 16-byte boundary, labels are empty.
-%% Returns the vector of ends, or nil unless the walk ends exactly at slow-off.
+%% one decoded instruction, alignment padding verifies canonical NOP fill up to the exact 16/32/64-byte boundary (or
+%% relaxed `(op n)` byte count), and labels are empty. Returns the vector of ends, or nil unless the walk ends at slow-off.
 xa_be_leaf_md_x64_ends(Insts, Text, Pos, FastOff, SlowOff, Acc) ->
     case (Insts =:= nil orelse Insts =:= []) of
         true ->
@@ -363,7 +363,8 @@ xa_be_leaf_md_x64_ends(Insts, Text, Pos, FastOff, SlowOff, Acc) ->
                 false -> nil
             end;
         false ->
-            Op = al_car(al_car(Insts)),
+            Ins = al_car(Insts),
+            Op = al_car(Ins),
             case (Op =:= 0) of
                 true -> xa_be_leaf_md_x64_ends(
                     al_cdr(Insts),
@@ -373,8 +374,22 @@ xa_be_leaf_md_x64_ends(Insts, Text, Pos, FastOff, SlowOff, Acc) ->
                     SlowOff,
                     al_cons(al_wrap((Pos - FastOff)), Acc)
                 );
-                false -> case ((Op =:= 51) orelse (Op =:= 191)) of
-                    true -> Np = xa_be_leaf_md_x64_pad(Text, Pos, SlowOff),
+                false -> case ((Op =:= 51) orelse (Op =:= 191) orelse (Op =:= 267)) of
+                    true -> Mask = case (Op =:= 267) of
+                        true -> 63;
+                        false -> case (Op =:= 191) of
+                            true -> 31;
+                            false -> 15
+                        end
+                    end,
+                    End = case (al_pairp(al_cdr(Ins)) andalso
+                        is_number(al_nth(1, Ins)) andalso
+                        (al_nth(1, Ins) >= 0) andalso
+                        (al_nth(1, Ins) =< Mask)) of
+                        true -> al_wrap((Pos + al_nth(1, Ins)));
+                        false -> (al_wrap((Pos + Mask)) band al_wrap((0 - al_wrap((Mask + 1)))))
+                    end,
+                    Np = xa_be_leaf_md_x64_pad(Text, Pos, SlowOff, End),
                     case (Np < 0) of
                         true -> nil;
                         false ->
@@ -407,16 +422,15 @@ xa_be_leaf_md_x64_ends(Insts, Text, Pos, FastOff, SlowOff, Acc) ->
             end
     end.
 
-%% Skip decoded padding instructions from pos to the next 16-byte boundary (-1 when it overshoots the range).
-xa_be_leaf_md_x64_pad(Text, Pos, Lim) ->
-    case ((Pos band 15) =:= 0) of
-        true -> Pos;
-        false -> case (Pos >= Lim) of
-            true -> -1;
-            false -> N = xa_dwc_pk_len(xa_dwc_decode(Text, Pos, Lim)),
-            case (N =< 0) of
-                true -> -1;
-                false -> xa_be_leaf_md_x64_pad(Text, al_wrap((Pos + N)), Lim)
+%% Verify `text[pos..end)` is an exact canonical x86-64 NOP fill and within `lim` (returns `end`, else `-1`).
+xa_be_leaf_md_x64_pad(Text, Pos, Lim, End) ->
+    case ((End < Pos) orelse (End > Lim)) of
+        true -> -1;
+        false -> case (Pos =:= End) of
+            true -> Pos;
+            false -> case (al_sub(Text, Pos, End) =:= xa_be_leaf_gm_nops(al_wrap((End - Pos)))) of
+                true -> End;
+                false -> -1
             end
         end
     end.

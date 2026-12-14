@@ -341,7 +341,7 @@
 ;; True when `op` is a modelled zero-GPR-mask x86-64 MIR op that touches neither `rsp`/`rbp` nor stack memory.
 (def- xav-amir-isr-zero-rw-ok-p ((op i64)) -> bool
   (case op
-    ((0 5 6 7 8 9 21 46 47 48 49 50 51 75 105 186 191) t)
+    ((0 5 6 7 8 9 21 46 47 48 49 50 51 75 105 186 191 267) t)
     (else nil)))
 
 ;; True when `imap[i..n)` after an exact ISR prologue save at `save-idx` never escapes `rbp` or aliases `[rbp + slot]`

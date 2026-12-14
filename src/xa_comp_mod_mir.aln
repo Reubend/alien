@@ -145,7 +145,7 @@
          (csst (nth 1 res))
          (sdefs (nth 2 res))
          (cpos0 (car csst))
-         (cpad (if (xa-cmod-o2-p mf) (xa-align32-pad cpos0) 0))
+         (cpad (if (xa-cmod-o2-p mf) (xa-align64-pad cpos0) 0))
          (cpos (fx+ cpos0 cpad))
          (cacc (xa-push-nops cpad (nth 2 csst)))
          (packed (xa-par-pack-cacc cacc 0 nil nil)))
@@ -206,7 +206,7 @@
              (tasks (xa-air-split-chunks-rr funcs nworkers id0 10000000 cmodw fn-lbl-map data-map fast-ra-p facts))
              (res-vec (pmap-vec xa-air-par-compile-chunk tasks))
              (pos0 (car sst0))
-             (pad0 (xa-align32-pad pos0))
+             (pad0 (if (xa-cmod-o2-p cmodp) (xa-align64-pad pos0) (xa-align32-pad pos0)))
              (pos0a (fx+ pos0 pad0))
              (acc0a (xa-push-nops pad0 (nth 2 sst0))))
         (xa-par-merge-chunks-opts res-vec 0 cmodp 4194304 pos0a (nth 1 sst0) acc0a
@@ -1168,7 +1168,7 @@
 ;; Append a compiled worker chunk's aligned machine bytes and shifted symbol definitions onto `sst`.
 (def xa-air-append-chunk-code (cres vbase sst)
   (let* ((pos0 (car sst))
-         (pad0 (xa-align32-pad pos0))
+         (pad0 (xa-align64-pad pos0))
          (pos0a (fx+ pos0 pad0))
          (acc0a (xa-push-nops pad0 (nth 2 sst)))
          (cpos (nth 0 cres))
@@ -2242,7 +2242,7 @@
         (xa-m4b-lbl-pairs-to-tbl (cdr ps) (xa-lbl-put nm (nth 1 p) tbl))))))
 
 ;; Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
-;; Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+;; Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 (def- xa-m4b-user-ir-safe-p (insts)
   (cond
     ((null insts) t)
@@ -2255,11 +2255,11 @@
            (cond
              ((and (fx>= op 46) (fx<= op 50)) nil)
              ((fx= op 51) (if (null (cdr ins)) (xa-m4b-user-ir-safe-p (cdr insts)) nil))
-             ((fx= op 191)
+             ((or (fx= op 191) (fx= op 267))
               (if (or (null (cdr ins))
                       (and (pairp (cdr ins)) (null (cdr (cdr ins)))
                            (numberp (nth 1 ins)) (not (f64p (nth 1 ins)))
-                           (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) 31)))
+                           (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) (if (fx= op 267) 63 31))))
                 (xa-m4b-user-ir-safe-p (cdr insts))
                 nil))
              (t (xa-m4b-user-ir-safe-p (cdr insts))))))))))

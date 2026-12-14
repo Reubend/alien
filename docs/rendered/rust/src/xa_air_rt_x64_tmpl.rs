@@ -356,28 +356,25 @@ pub fn xa_air_m4b_tmpl_align_op_p(op: Val) -> Val {
 }
 
 /// Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
-/// Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
-/// an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
+/// Tracks the maximum required alignment (0, 16, 32, or 64) across the whole routine; only 64 can short-circuit.
 // local
-fn xa_air_m4b_tmpl_align_kind_loop(ir: Val, has16: Val) -> Val {
+fn xa_air_m4b_tmpl_align_kind_loop(ir: Val, best: Val) -> Val {
     if ir.is_none() {
-        if al_truthy(&(has16)) {
-            16
-        } else {
-            0
-        }
+        best
+    } else if (numberp(head(head(ir))) && (head(head(ir)) == 267)) {
+        64
     } else if (numberp(head(head(ir))) && (head(head(ir)) == 191)) {
-        32
+        xa_air_m4b_tmpl_align_kind_loop(tail(ir), (if (best < 32) { 32 } else { best }))
     } else if al_truthy(&(xa_air_m4b_tmpl_align_op_p(head(head(ir))))) {
-        xa_air_m4b_tmpl_align_kind_loop(tail(ir), true)
+        xa_air_m4b_tmpl_align_kind_loop(tail(ir), (if (best < 16) { 16 } else { best }))
     } else {
-        xa_air_m4b_tmpl_align_kind_loop(tail(ir), has16)
+        xa_air_m4b_tmpl_align_kind_loop(tail(ir), best)
     }
 }
 
-/// Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+/// Return the entry alignment requirement (0, 16, 32, or 64) of a runtime routine's IR (64 for op 267, 32 for op 191).
 pub fn xa_air_m4b_tmpl_align_kind(ir: Val) -> Val {
-    xa_air_m4b_tmpl_align_kind_loop(ir, None)
+    xa_air_m4b_tmpl_align_kind_loop(ir, 0)
 }
 
 /// Backward-compatible predicate: true when the routine holds any alignment directive.
@@ -402,14 +399,14 @@ pub fn xa_air_m4b_rt_align_pad(kind: Val, mod_: Val, pos: Val) -> Val {
     }
 }
 
-/// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+/// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, 32, or 64) and module tier.
 pub fn xa_air_m4b_tmpl_align_ak(sst: Val, ak: Val, mod_: Val) -> Val {
     let pos = head(sst);
-    let pad = (if (ak == 32) { xa_align32_pad(pos) } else { (if (ak == 16) { if al_truthy(&(xa_cmod_o2_p(mod_))) {
+    let pad = (if (ak == 64) { xa_align64_pad(pos) } else { (if (ak == 32) { xa_align32_pad(pos) } else { (if (ak == 16) { if al_truthy(&(xa_cmod_o2_p(mod_))) {
         xa_align32_pad(pos)
     } else {
         (al_wrap((16 - (pos & 15))) & 15)
-    } } else { 0 }) });
+    } } else { 0 }) }) });
     if (pad == 0) {
         sst
     } else {

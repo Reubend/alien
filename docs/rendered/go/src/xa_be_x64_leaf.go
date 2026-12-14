@@ -602,7 +602,7 @@ func xaBeX64LeafMinsOkPOpts(ins any, lm any, win64P any) any {
 	op := func() any { if pairp(ins) { return alHead(ins) }; return nil }()
 	if (!numberp(op)) {
 		return nil
-	} else if ((op == 0) || (op == 21) || (op == 51) || (op == 191)) {
+	} else if ((op == 0) || (op == 21) || (op == 51) || (op == 191) || (op == 267)) {
 		return true
 	} else if ((op == 5) || (op == 6)) {
 		return (stringp(nth(1, ins)) && alHas(lm, nth(2, ins)))
@@ -846,6 +846,7 @@ func xaBeX64LeafFlagsDeadP(xs any, live any, tails any, seen any) any {
 			37,
 			51,
 			191,
+			267,
 			56,
 			57,
 			58,
@@ -931,6 +932,7 @@ func xaBeX64LeafReadsRegP(ins any, r any) any {
 			184,
 			185,
 			191,
+			267,
 			195,
 		},
 	)) {
@@ -1241,7 +1243,7 @@ func xaBeX64LeafEmitInsts(xs any, lm any, conv any, dead any, win64P any, acc an
 				conv,
 				true,
 				win64P,
-				func() any { if (alEqual(ins, []any{51}) || alEqual(ins, []any{191})) { return alCons(ins, acc) }; return acc }(),
+				func() any { if (alEqual(ins, []any{51}) || alEqual(ins, []any{191}) || alEqual(ins, []any{267})) { return alCons(ins, acc) }; return acc }(),
 			)
 		} else if (!(alTruthy(xaBeX64LeafMinsOkPOpts(ins, lm, win64P)))) {
 			return alSym("fail")
@@ -1318,7 +1320,9 @@ func xaBeX64LeafEmitBlks(blks any, seen any, lm any, conv any, win64P any, acc a
 func xaBeX64LeafEndsP(racc any) any {
 	if (racc == nil) {
 		return nil
-	} else if (alEqual(alHead(racc), []any{51}) || alEqual(alHead(racc), []any{191})) {
+	} else if (alEqual(alHead(racc), []any{51}) ||
+		alEqual(alHead(racc), []any{191}) ||
+		alEqual(alHead(racc), []any{267})) {
 		return xaBeX64LeafEndsP(alTail(racc))
 	} else {
 		return (pairp(alHead(racc)) && (alEqual(alHead(alHead(racc)), 21) || alEqual(alHead(alHead(racc)), 7)))
@@ -1382,7 +1386,7 @@ func xaBeX64LeafFirstLbl(ir any) any {
 		return nil
 	} else if (pairp(alHead(ir)) && alEqual(alHead(alHead(ir)), 0) && stringp(nth(1, alHead(ir)))) {
 		return nth(1, alHead(ir))
-	} else if (pairp(alHead(ir)) && alTruthy(xaBeX64LeafInP(alHead(alHead(ir)), []any{50, 51, 191}))) {
+	} else if (pairp(alHead(ir)) && alTruthy(xaBeX64LeafInP(alHead(alHead(ir)), []any{50, 51, 191, 267}))) {
 		return xaBeX64LeafFirstLbl(alTail(ir))
 	} else {
 		return nil

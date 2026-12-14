@@ -1920,6 +1920,7 @@ function xaObjFsX64OpOkP(op: unknown): unknown {
     case 261n:
     case 263n:
     case 266n:
+    case 267n:
     {
       return true;
     }

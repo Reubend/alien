@@ -286,7 +286,7 @@ export function xaBeLeafMirTermP(ins: unknown, isa: unknown): unknown {
 
 /** True when ins is alignment padding (x86-64 `align16` forms). */
 export function xaBeLeafMirPadP(ins: unknown): unknown {
-  return (pairp(ins) ? xaBeX64LeafInP(head(ins), [51n, 191n]) : null);
+  return (pairp(ins) ? xaBeX64LeafInP(head(ins), [51n, 191n, 267n]) : null);
 }
 
 /** Index of the instruction before i that can fall through into i (skipping padding), or -1 when none does. */
@@ -384,7 +384,8 @@ export function xaBeX64LeafPreInsExP(ins: unknown, frameLo: unknown, frameHi: un
             191n,
             207n,
             263n,
-            266n
+            266n,
+            267n
           ]
         ),
         () => al_or(
@@ -740,6 +741,7 @@ export function xaBeLeafX64TouchesFpSpP(ins: unknown): unknown {
       184n,
       185n,
       191n,
+      267n,
       195n
     ]
   ))) {
@@ -2108,6 +2110,7 @@ export function xaBeX64LeafWritesP(ins: unknown, r: unknown): unknown {
       21n,
       51n,
       191n,
+      267n,
       10n,
       13n,
       22n,

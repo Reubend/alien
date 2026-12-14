@@ -2209,11 +2209,11 @@
   (let ((op (car ins)))
     (case op
       ((0 21 46 48 49 50 51 52 53 54 55 68 75 103 104 105 243 244) acc)
-      (191 (if (or (null (cdr ins))
-                   (and (null (cdr (cdr ins))) (numberp (nth 1 ins)) (not (f64p (nth 1 ins))) (>= (nth 1 ins) 0)
-                        (<= (nth 1 ins) 31)))
-             acc
-             (xa-lean-push-invalid 191 acc)))
+      ((191 267) (if (or (null (cdr ins))
+                         (and (null (cdr (cdr ins))) (numberp (nth 1 ins)) (not (f64p (nth 1 ins))) (>= (nth 1 ins) 0)
+                              (<= (nth 1 ins) (if (fx= op 267) 63 31))))
+                   acc
+                   (xa-lean-push-invalid op acc)))
       (47 (if (not (xa-sb-has-p (nth 1 ins) tbl)) (xa-lean-push-invalid 47 acc) acc))
       ((1 22 23 24 25 26 27 28 29 30 37 56 69 78 189 139 79 80 82 83 84 85 86 87 88 89 90 91 92 93 94 99 100 101 102 116 117 118 119 132 133 152 153 154 156 158 159 160 163 168 184 185)
         (xa-lean-push-regreg op (nth 1 ins) (nth 2 ins) acc))

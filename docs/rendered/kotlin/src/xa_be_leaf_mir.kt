@@ -119,7 +119,7 @@ fun xaBeLeafMirTermP(ins: Any?, isa: Any?): Any? {
 
 // True when ins is alignment padding (x86-64 `align16` forms).
 fun xaBeLeafMirPadP(ins: Any?): Any? {
-    return (pairp(ins) && (xaBeX64LeafInP(ins.first, listOf(51L, 191L))) != null)
+    return (pairp(ins) && (xaBeX64LeafInP(ins.first, listOf(51L, 191L, 267L))) != null)
 }
 
 // Index of the instruction before i that can fall through into i (skipping padding), or -1 when none does.
@@ -158,7 +158,7 @@ fun xaBeX64LeafPreInsExP(ins: Any?, frameLo: Any?, frameHi: Any?): Any? {
                     0L, 1L, 4L, 5L, 6L, 7L, 8L, 10L, 11L, 12L, 13L, 14L, 21L, 22L, 23L, 24L,
                     25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 51L, 52L,
                     56L, 57L, 58L, 61L, 62L, 63L, 64L, 67L, 76L, 77L, 78L, 137L, 138L, 139L,
-                    140L, 141L, 145L, 148L, 163L, 183L, 191L, 207L, 263L, 266L
+                    140L, 141L, 145L, 148L, 163L, 183L, 191L, 207L, 263L, 266L, 267L
                 )
             )) != null ||
             (ins.first == 2L &&
@@ -398,7 +398,7 @@ fun xaBeLeafX64TouchesFpSpP(ins: Any?): Any? {
             op,
             listOf(
                 0L, 5L, 6L, 7L, 8L, 21L, 51L, 52L, 83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L,
-                116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L
+                116L, 117L, 152L, 168L, 184L, 185L, 191L, 267L, 195L
             )
         )) != null -> {
             return null
@@ -1411,8 +1411,8 @@ fun xaBeX64LeafWritesP(ins: Any?, r: Any?): Any? {
         (xaBeX64LeafInP(
             op,
             listOf(
-                0L, 5L, 6L, 7L, 8L, 21L, 51L, 191L, 10L, 13L, 22L, 28L, 91L, 3L, 39L, 136L,
-                144L, 142L, 41L, 43L, 45L, 188L, 248L, 96L, 115L
+                0L, 5L, 6L, 7L, 8L, 21L, 51L, 191L, 267L, 10L, 13L, 22L, 28L, 91L, 3L, 39L,
+                136L, 144L, 142L, 41L, 43L, 45L, 188L, 248L, 96L, 115L
             )
         )) != null -> {
             return null

@@ -169,6 +169,7 @@ export function xaBeX64LvStep(ins: unknown, live: unknown, lblToBid: unknown, li
     case 0n:
     case 51n:
     case 191n:
+    case 267n:
     case 75n:
     case 186n:
     {
@@ -594,6 +595,7 @@ export function xaBeX64LvBodyUd(revBody: unknown, u: unknown, k: unknown, callAr
       case 0n:
       case 51n:
       case 191n:
+      case 267n:
       case 75n:
       case 186n:
       case 150n:

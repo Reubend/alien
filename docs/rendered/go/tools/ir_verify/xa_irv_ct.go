@@ -4293,12 +4293,12 @@ func xcbStep(c XaiCfgMap, st any, ins any, idx int64) any {
 		} else {
 			return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": malformed nop/align arity (fail closed)")), st, 3, nil)
 		}
-	} else if (op == 191) {
+	} else if ((op == 191) || (op == 267)) {
 		al := xavListLen(ins)
 		if ((al == 1) || ((al == 2) && alTruthy(fixnump(nth(1, ins))))) {
 			return alValues(c, st, 0, nil)
 		} else {
-			return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": malformed align32 operand (fail closed)")), st, 3, nil)
+			return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": malformed align operand (fail closed)")), st, 3, nil)
 		}
 	} else if alTruthy(xcbSimdOpP(op)) {
 		return xcbStepSimd(c, st, ins, idx)
@@ -4987,7 +4987,7 @@ func xcbAdmitMirLoop(mir any, arch string, owners XaiStrStrMap, mlbls XaiStrSet)
 					return alAnd(
 						pairp(alTail(insts)),
 						func() any {
-							return func() any { if alEqual(arch, "a64") { return alEq(alHead(i0), alSym("align32")) }; return (numberp(alHead(i0)) && (alHead(i0) == 191)) }()
+							return func() any { if alEqual(arch, "a64") { return alEq(alHead(i0), alSym("align32")) }; return (numberp(alHead(i0)) && ((alHead(i0) == 191) || (alHead(i0) == 267))) }()
 						},
 					)
 				},

@@ -1179,7 +1179,7 @@ func xaFsAuditLmod(lmod any, isa any, leafSet any, allowPrivP any, allowFpSimd a
 func xaFsX64OpBaseP(op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 51, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 77, 78, 120, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 148, 163, 183, 186, 187, 188, 189, 190, 191, 207, 238, 245, 246, 247, 248, 261, 263, 266:
+	case 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 51, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 77, 78, 120, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 148, 163, 183, 186, 187, 188, 189, 190, 191, 207, 238, 245, 246, 247, 248, 261, 263, 266, 267:
 		return true
 	default:
 		return nil
@@ -2107,7 +2107,7 @@ func xaFsX64StripAlign(xs any, keepA16 any, acc any) any {
 		op := alHead(ins)
 		if (op == 50) {
 			return xaFsX64StripAlign(alTail(xs), keepA16, acc)
-		} else if ((op == 51) || (op == 191)) {
+		} else if ((op == 51) || (op == 191) || (op == 267)) {
 			if (alTruthy(keepA16) && pairp(acc)) {
 				return xaFsX64StripAlign(alTail(xs), nil, alCons([]any{51}, acc))
 			} else {
@@ -2832,7 +2832,7 @@ func xaFsX64NextLbl(xs any, entry any) any {
 		return nil
 	} else {
 		op := alHead(alHead(xs))
-		if ((op == 50) || (op == 51) || (op == 191)) {
+		if ((op == 50) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaFsX64NextLbl(alTail(xs), entry)
 		} else if ((op == 0) && alTruthy(xaFsX64LocLblP(nth(1, alHead(xs)), entry))) {
 			return nth(1, alHead(xs))

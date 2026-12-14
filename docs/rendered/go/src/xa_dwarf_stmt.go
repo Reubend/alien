@@ -2157,7 +2157,9 @@ func xaDwsDbgLabelP(ins any) any {
 func xaDwsIrMarkedP(insts any) any {
 	if (pairp(insts) &&
 		pairp(alHead(insts)) &&
-		(alEqual(alHead(insts), []any{51}) || alEqual(alHead(insts), []any{191}))) {
+		(alEqual(alHead(insts), []any{51}) ||
+			alEqual(alHead(insts), []any{191}) ||
+			alEqual(alHead(insts), []any{267}))) {
 		return xaDwsIrMarkedP(alTail(insts))
 	} else {
 		return alAnd(
@@ -2241,11 +2243,13 @@ func xaDwsMerge(xs any, m any, acc any) any {
 	}
 }
 
-// Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`.
+// Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`.
 func xaDwsSplitAlignPrefix(insts any, acc any) any {
 	if (pairp(insts) &&
 		pairp(alHead(insts)) &&
-		(alEqual(alHead(insts), []any{51}) || alEqual(alHead(insts), []any{191}))) {
+		(alEqual(alHead(insts), []any{51}) ||
+			alEqual(alHead(insts), []any{191}) ||
+			alEqual(alHead(insts), []any{267}))) {
 		return xaDwsSplitAlignPrefix(alTail(insts), alCons(alHead(insts), acc))
 	} else {
 		return alCons(acc, insts)

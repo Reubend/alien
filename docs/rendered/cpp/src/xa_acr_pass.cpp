@@ -3243,7 +3243,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           tpfx
         );
       }
-    } else if ((op == int64_t{50}) || (op == int64_t{51}) || (op == int64_t{191})) {
+    } else if ((op == int64_t{50}) || (op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
       return xa_acr_cfg_split(
         rest,
         bid,

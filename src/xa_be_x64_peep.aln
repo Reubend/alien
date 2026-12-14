@@ -181,7 +181,7 @@
              (if (xa-be-x64-peep-flags-dead-next-p rest nil 8) (put flag-m l t) flag-m)
              (if in-p (i64-vec-set sb (fx- l lo) 1) sb) lo hi
              (if in-p seen (put seen l t)) back-m pred-m nil)))
-        ((51 191)
+        ((51 191 267)
          (xa-be-x64-peep-label-info-bs rest ref-m flag-m sb lo hi seen back-m pred-m prev-ins))
         ((5 6 7 8)
          (let* ((jcc (fx<= op 6))
@@ -216,7 +216,7 @@
            (xa-be-x64-peep-label-info-m rest ref-m
              (if (xa-be-x64-peep-flags-dead-next-p rest nil 8) (put flag-m l t) flag-m)
              (put seen l t) back-m pred-m nil)))
-        ((51 191)
+        ((51 191 267)
          (xa-be-x64-peep-label-info-m rest ref-m flag-m seen back-m pred-m prev-ins))
         ((5 6 7 8)
          (let* ((jcc (fx<= op 6))
@@ -465,7 +465,7 @@
 ;; Allow straight-line copies and address calculations between a zero and its flag overwrite.
 (def xa-be-x64-peep-flag-transp-p (op)
   (case op
-    ((0 1 2 3 4 14 15 16 17 18 19 20 34 35 36 38 39 40 41 42 43 44 187 45 188 51 191 56 70 71 245 246 247 248
+    ((0 1 2 3 4 14 15 16 17 18 19 20 34 35 36 38 39 40 41 42 43 44 187 45 188 51 191 267 56 70 71 245 246 247 248
       79 80 81 92 93 94 95 96 97 98 114 115 120 135 136 141 142 143 144 145 148 150 151 152 168 180 181 192 193 194 195 196 197 261
       198 199 200 201 202 203 204 205 206 208 209 210 211 212 213 214
       215 216 217 218 219 220 221 222 223 224 225 226) t)
@@ -498,7 +498,7 @@
          (if (equal (nth 1 ins) target-lbl)
            t
            (xa-be-x64-peep-leading-lbl-p (cdr xs) target-lbl)))
-        ((or (fx= op 51) (fx= op 191))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267))
          (xa-be-x64-peep-leading-lbl-p (cdr xs) target-lbl))
         (t nil)))))
 
@@ -694,7 +694,7 @@
 (def- xa-be-x64-peep-pred-copy-p ((d i64) (s i64) xs copy-m back-m)
   (cond
     ((or (null xs) (not (vecp back-m)) (fx<= (vec-len back-m) 1)) nil)
-    ((let ((op (car (car xs)))) (or (fx= op 51) (fx= op 191))) (xa-be-x64-peep-pred-copy-p d s (cdr xs) copy-m back-m))
+    ((let ((op (car (car xs)))) (or (fx= op 51) (fx= op 191) (fx= op 267))) (xa-be-x64-peep-pred-copy-p d s (cdr xs) copy-m back-m))
     (t
      (let* ((ins (car xs)) (op (car ins)) (pm (vec-ref back-m 1)))
        (and (not (null pm)) (or (fx= op 7) (fx= op 8) (fx= op 0))
@@ -752,7 +752,7 @@
       (case op
         (0
          (xa-be-x64-peep-arm-0 ins r1 ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm acc))
-        ((51 191)
+        ((51 191 267)
          (xa-be-x64-peep-run-ex r1 ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm (cons ins acc)))
         (1
          (xa-be-x64-peep-arm-1 ins r1 ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm acc))
@@ -1587,7 +1587,7 @@
   (cond
     ((null xs) nil)
     ((and (fx= (car (car xs)) 0) (equal (nth 1 (car xs)) tgt)) t)
-    ((or (fx= (car (car xs)) 0) (fx= (car (car xs)) 50) (fx= (car (car xs)) 51) (fx= (car (car xs)) 191))
+    ((or (fx= (car (car xs)) 0) (fx= (car (car xs)) 50) (fx= (car (car xs)) 51) (fx= (car (car xs)) 191) (fx= (car (car xs)) 267))
      (xa-be-x64-pp-lead-lbl-p (cdr xs) tgt))
     (t nil)))
 
@@ -1684,7 +1684,7 @@
               (if (xa-be-x64-peep-local-lbl-p (nth 2 ins))
                 (xa-be-x64-sw-leaf-blk (cdr xs) (fx- rem 1) forbid-m rwm (cons (list 5 (nth 1 ins) (nth 2 ins)) acc)
                   (cons (nth 2 ins) succs)) nil))
-             ((or (fx= op 51) (fx= op 191)) (xa-be-x64-sw-leaf-blk (cdr xs) (fx- rem 1) forbid-m rwm acc succs))
+             ((or (fx= op 51) (fx= op 191) (fx= op 267)) (xa-be-x64-sw-leaf-blk (cdr xs) (fx- rem 1) forbid-m rwm acc succs))
              (t (let ((irw (xa-be-x64-sw-leaf-ins-rw ins forbid-m)))
                   (if (fx>= irw 0)
                     (xa-be-x64-sw-leaf-blk (cdr xs) (fx- rem 1) forbid-m (fxor rwm irw) (cons ins acc) succs)
@@ -2082,7 +2082,7 @@
            (fx= op 34) (fx= op 35) (fx= op 36)
            (fx= op 40) (fx= op 41) (fx= op 42) (fx= op 43) (fx= op 44) (fx= op 45)
            (fx= op 51) (fx= op 120) (fx= op 135) (fx= op 136) (fx= op 141) (fx= op 143)
-           (fx= op 145) (fx= op 148) (fx= op 187) (fx= op 188) (fx= op 191)
+           (fx= op 145) (fx= op 148) (fx= op 187) (fx= op 188) (fx= op 191) (fx= op 267)
            (fx= op 245) (fx= op 246) (fx= op 247) (fx= op 248) (fx= op 261)))
      (xa-be-x64-pp-r2-flags-dead-lt-p (cdr xs) lt-m (fx- fuel 1)))
     (t (xa-be-x64-pp-flags-dead-p xs fuel))))
@@ -2152,7 +2152,7 @@
             (if (has seen lbl)
               (if (null wl) t (xa-be-x64-pp-r2-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1)))
               (xa-be-x64-pp-r2-dead-wl r (cdr xs) wl (put seen lbl t) lt-m single-ret-p (fx- fuel 1)))))
-         ((or (fx= op 50) (fx= op 51) (fx= op 191))
+         ((or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
           (xa-be-x64-pp-r2-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
          ((fx= op 21)
           ;; `r9/r10/r11/rdi/rsi` are never return regs; `sv-nomv` single-ret also frees `rcx/r8`, and `'sr1` (non-i128) frees `rdx`.
@@ -2219,7 +2219,7 @@
            ((fx= op 98)
             (if (not (fx= (fxand mk (fxshl 1 (nth 3 ins))) 0))
               nil (xa-be-x64-pp-xmm-hi-dead-m mk (cdr xs) (fx- fuel 1))))
-           ((or (fx= op 0) (fx= op 50) (fx= op 51) (fx= op 191))
+           ((or (fx= op 0) (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
             (xa-be-x64-pp-xmm-hi-dead-m mk (cdr xs) (fx- fuel 1)))
            (t nil))))))
 
@@ -2284,7 +2284,7 @@
               (xa-be-x64-pp-r2-dead-sr-p (nth 2 ins) (cdr xs) lt-m no-mv-ret-p 96))
          (list (nth 1 ins) (nth 2 ins) rev-p (cdr xs)))
         ((and (fx> rem 0)
-              (or (xa-be-x64-hb-pure-op-p op) (fx= op 5) (fx= op 6) (fx= op 51) (fx= op 191)
+              (or (xa-be-x64-hb-pure-op-p op) (fx= op 5) (fx= op 6) (fx= op 51) (fx= op 191) (fx= op 267)
                   (and unref-ok-p (fx= op 0)
                        (xa-be-x64-peep-local-lbl-p (nth 1 ins))
                        (not (has ref-m (nth 1 ins))) (not (has ind-m (nth 1 ins))))))
@@ -2295,7 +2295,7 @@
   (if (null rev-p) t
     (let* ((ins (car rev-p)) (op (car ins)) (dsm (fxor (fxshl 1 d) (fxshl 1 s))))
       (cond
-        ((or (fx= op 51) (fx= op 191))
+        ((or (fx= op 51) (fx= op 191) (fx= op 267))
          (xa-be-x64-hb-p-ok (cdr rev-p) d s lbl lt-m ref-m ind-m no-mv-ret-p unref-ok-p))
         ((and unref-ok-p (fx= op 0)
               (xa-be-x64-peep-local-lbl-p (nth 1 ins))
@@ -2405,7 +2405,7 @@
     (or (fx= last-op 21) (fx= last-op 7) (fx= last-op 8)
         (and (fx= last-op 9) (xa-be-x64-noreturn-rt-p last-arg)))
     (let* ((ins (car xs)) (op (car ins)))
-      (if (or (fx= op 50) (fx= op 51) (fx= op 191)
+      (if (or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267)
               (and (fx= op 75) (fx= last-op 9) (xa-be-x64-noreturn-rt-p last-arg)))
         (xa-be-x64-hb-ends-term-p (cdr xs) last-op last-arg)
         (xa-be-x64-hb-ends-term-p (cdr xs) op (if (pairp (cdr ins)) (nth 1 ins) nil))))))
@@ -2828,7 +2828,7 @@
             (if (has seen lbl)
               (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1)))
               (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl (put seen lbl t) lt-m single-ret-p (fx- fuel 1)))))
-         ((or (fx= op 50) (fx= op 51) (fx= op 191))
+         ((or (fx= op 50) (fx= op 51) (fx= op 191) (fx= op 267))
           (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
          ((fx= op 21)
           (if (or (fx= r 6) (fx= r 7) (fx= r 9) (fx= r 10) (fx= r 11)

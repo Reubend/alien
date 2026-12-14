@@ -804,7 +804,7 @@ fun xaBeX64LeafMirRegs(ins: Any?, lm: Any?, rmask: Any?, win64P: Any?, mo: Any?)
                 }
             }
         }
-        (xaBeX64LeafInP(op, listOf(0L, 21L, 51L, 191L, 52L))) != null -> {
+        (xaBeX64LeafInP(op, listOf(0L, 21L, 51L, 191L, 267L, 52L))) != null -> {
             return 0L
         }
         (op == 5L || op == 6L) -> {
@@ -1160,7 +1160,7 @@ fun xaBeX64LeafUEmitInsts(xs: Any?, lm: Any?, rmask: Any?, win64P: Any?, memP: A
                     win64P,
                     memP,
                     true,
-                    if (ins == listOf(51L) || ins == listOf(191L)) Pair(ins, acc) else acc,
+                    if (ins == listOf(51L) || ins == listOf(191L) || ins == listOf(267L)) Pair(ins, acc) else acc,
                     used
                 )
             }
@@ -1586,10 +1586,10 @@ fun xaBeLeafPromoStep(ins: Any?, isa: Any?, scratch: Any?): Any? {
                     (xaBeX64LeafInP(
                         op,
                         listOf(
-                            0L, 5L, 6L, 7L, 8L, 21L, 51L, 191L, 10L, 13L, 22L, 28L, 91L, 3L, 39L, 136L,
-                            144L, 142L, 41L, 43L, 45L, 188L, 248L, 96L, 115L, 83L, 86L, 87L, 88L, 89L,
-                            90L, 94L, 95L, 114L, 116L, 117L, 152L, 168L, 184L, 185L, 195L, 196L, 197L,
-                            79L, 92L
+                            0L, 5L, 6L, 7L, 8L, 21L, 51L, 191L, 267L, 10L, 13L, 22L, 28L, 91L, 3L, 39L,
+                            136L, 144L, 142L, 41L, 43L, 45L, 188L, 248L, 96L, 115L, 83L, 86L, 87L, 88L,
+                            89L, 90L, 94L, 95L, 114L, 116L, 117L, 152L, 168L, 184L, 185L, 195L, 196L,
+                            197L, 79L, 92L
                         )
                     )) != null -> {
                         return "keep"

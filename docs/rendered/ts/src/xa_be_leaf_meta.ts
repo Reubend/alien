@@ -94,15 +94,15 @@ export function xaBeLeafGmZerosP(text: unknown, p: unknown, b: unknown): unknown
 }
 
 /**
- * True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` NOPs, or
- * `align8` zero bytes. A zero-length gap is fill.
+ * True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` / `align64` NOPs,
+ * or `align8` zero bytes. A zero-length gap is fill.
  */
 export function xaBeLeafGmX64FillP(text: unknown, p: unknown, b: unknown): unknown {
   return (
     (p === b)
       ? true
       : (
-        (((xaBeLeafGmUp(p, 16n) === b) || (xaBeLeafGmUp(p, 32n) === b)) &&
+        (((xaBeLeafGmUp(p, 16n) === b) || (xaBeLeafGmUp(p, 32n) === b) || (xaBeLeafGmUp(p, 64n) === b)) &&
           al_equal(al_sub(text, p, b), xaBeLeafGmNops(al_wrap((b - p)))))
           ? true
           : ((xaBeLeafGmUp(p, 8n) === b) ? xaBeLeafGmZerosP(text, p, b) : null)

@@ -4089,6 +4089,7 @@ function xaBeX64OvfSlotSafeP(op, ins) {
     (op === 185n) ||
     (op === 186n) ||
     (op === 191n) ||
+    (op === 267n) ||
     (op === 192n) ||
     (op === 193n) ||
     (op === 194n) ||
@@ -4280,6 +4281,7 @@ function xaBeX64TcOvfBadRbpOpP(op, ins) {
     (op === 185n) ||
     (op === 186n) ||
     (op === 191n) ||
+    (op === 267n) ||
     (op === 192n) ||
     (op === 193n) ||
     (op === 194n) ||

@@ -1011,7 +1011,7 @@ export function xaAirM4bParFusedHfuncChunk(task: unknown): unknown {
   const bclos = (al_truthy(jit0) ? null : reverse(tail(b3)));
   const jitF = (al_truthy(jit0) ? jit0 : xaAirM4bAnyFullRuntimeRefP(bclos));
   const cpos0 = head(csst);
-  const cpad = (al_truthy(xaCmodO2P(mf)) ? xaAlign32Pad(cpos0) : 0n);
+  const cpad = (al_truthy(xaCmodO2P(mf)) ? xaAlign64Pad(cpos0) : 0n);
   const cpos = al_wrap((cpos0 + cpad));
   const cacc = xaPushNops(cpad, nth(2n, csst));
   const packed = xaParPackCacc(cacc, 0n, null, null);
@@ -1377,7 +1377,7 @@ export function xaAirM4bFinishUnifiedJit(cmodp: unknown, topFn: unknown, userTas
   const defLbls = xaAirM4bCollectDataLbls(rtData0, xaLblPut("xa_bss_base", true, nth(1n, sst2)));
   const jitSyms = xaAirRtFilterDefinedSyms(rtJitCands, defLbls, null);
   const upos0 = head(sst2);
-  const upad0 = xaAlign32Pad(upos0);
+  const upad0 = (al_truthy(xaCmodO2P(cmod0d)) ? xaAlign64Pad(upos0) : xaAlign32Pad(upos0));
   const fpr = xaParMergeChunksRange(
     resVec,
     0n,
@@ -1567,7 +1567,7 @@ export function xaAirM4bFinishHmodPar(cmod0: unknown, topFn: unknown, prof: unkn
       const bcloRefs = nth(2n, s2);
       const jitSyms = nth(3n, s2);
       const pos0 = head(sst2);
-      const pad0 = (al_truthy(xaCmodO2P(cmod0d)) ? xaAlign32Pad(pos0) : 0n);
+      const pad0 = (al_truthy(xaCmodO2P(cmod0d)) ? xaAlign64Pad(pos0) : 0n);
       const pos0a = al_wrap((pos0 + pad0));
       const acc0a = xaPushNops(pad0, nth(2n, sst2));
       const fpr = xaParMergeChunksOpts(
@@ -2302,7 +2302,7 @@ export function xaCompileAirM4bCmodElfPlan(cmod0: unknown, prof: unknown, chk: u
         const bcloRefs = nth(2n, s2);
         const jitSyms = nth(3n, s2);
         const pos0 = head(sst2);
-        const pad0 = (al_truthy(xaCmodO2P(cmod0d)) ? xaAlign32Pad(pos0) : 0n);
+        const pad0 = (al_truthy(xaCmodO2P(cmod0d)) ? xaAlign64Pad(pos0) : 0n);
         const pos0a = al_wrap((pos0 + pad0));
         const acc0a = xaPushNops(pad0, nth(2n, sst2));
         const fpr = xaParMergeChunksOpts(

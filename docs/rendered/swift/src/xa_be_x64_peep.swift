@@ -313,7 +313,7 @@ private func xaBeX64PeepLabelInfoBs(_ xs: Any?, _ refM: Any?, _ flagM: Any?, _ s
                 predM,
                 nil
             )
-        case 51, 191:
+        case 51, 191, 267:
             return xaBeX64PeepLabelInfoBs(rest, refM, flagM, sb, lo, hi, seen, backM, predM, prevIns)
         case 5, 6, 7, 8:
             let jcc = op <= 6
@@ -373,7 +373,7 @@ private func xaBeX64PeepLabelInfoM(_ xs: Any?, _ refM: Any?, _ flagM: Any?, _ se
                 predM,
                 nil
             )
-        case 51, 191:
+        case 51, 191, 267:
             return xaBeX64PeepLabelInfoM(rest, refM, flagM, seen, backM, predM, prevIns)
         case 5, 6, 7, 8:
             let jcc = op <= 6
@@ -841,7 +841,7 @@ func xaBeX64PeepFlagSinkP(_ op: Any?) -> Any? {
 /// Allow straight-line copies and address calculations between a zero and its flag overwrite.
 func xaBeX64PeepFlagTranspP(_ op: Any?) -> Any? {
     switch op {
-    case 0, 1, 2, 3, 4, 14, 15, 16, 17, 18, 19, 20, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 187, 45, 188, 51, 191, 56, 70, 71, 245, 246, 247, 248, 79, 80, 81, 92, 93, 94, 95, 96, 97, 98, 114, 115, 120, 135, 136, 141, 142, 143, 144, 145, 148, 150, 151, 152, 168, 180, 181, 192, 193, 194, 195, 196, 197, 261, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226:
+    case 0, 1, 2, 3, 4, 14, 15, 16, 17, 18, 19, 20, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 187, 45, 188, 51, 191, 267, 56, 70, 71, 245, 246, 247, 248, 79, 80, 81, 92, 93, 94, 95, 96, 97, 98, 114, 115, 120, 135, 136, 141, 142, 143, 144, 145, 148, 150, 151, 152, 168, 180, 181, 192, 193, 194, 195, 196, 197, 261, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226:
         return true
     default:
         return nil
@@ -881,7 +881,7 @@ func xaBeX64PeepLeadingLblP(_ xs: Any?, _ targetLbl: Any?) -> Any? {
             } else {
                 return xaBeX64PeepLeadingLblP(xs.1, targetLbl)
             }
-        } else if (op == 51 || op == 191) {
+        } else if (op == 51 || op == 191 || op == 267) {
             return xaBeX64PeepLeadingLblP(xs.1, targetLbl)
         } else {
             return nil
@@ -1202,7 +1202,7 @@ private func xaBeX64PeepPredCopyP(_ d: Int64, _ s: Int64, _ xs: Any?, _ copyM: A
         return nil
     } else if ({
         let op = xs.0.0
-        return (op == 51 || op == 191)
+        return (op == 51 || op == 191 || op == 267)
     }()) {
         return xaBeX64PeepPredCopyP(d, s, xs.1, copyM, backM)
     } else {
@@ -1324,7 +1324,7 @@ func xaBeX64PeepRunEx(_ xs: Any?, _ refM: Any?, _ safeSlotMin: Any?, _ hasJtblP:
                 edgeCm,
                 acc
             )
-        case 51, 191:
+        case 51, 191, 267:
             return xaBeX64PeepRunEx(
                 r1,
                 refM,
@@ -3937,7 +3937,7 @@ private func xaBeX64PpLeadLblP(_ xs: Any?, _ tgt: Any?) -> Any? {
         return nil
     } else if (xs.0.0 == 0 && nth(1, xs.0) == tgt) {
         return true
-    } else if (xs.0.0 == 0 || xs.0.0 == 50 || xs.0.0 == 51 || xs.0.0 == 191) {
+    } else if (xs.0.0 == 0 || xs.0.0 == 50 || xs.0.0 == 51 || xs.0.0 == 191 || xs.0.0 == 267) {
         return xaBeX64PpLeadLblP(xs.1, tgt)
     } else {
         return nil
@@ -4123,7 +4123,7 @@ private func xaBeX64SwLeafBlk(_ xs: Any?, _ rem: Int64, _ forbidM: Int64, _ rwm:
             } else {
                 return nil
             }
-        } else if (op == 51 || op == 191) {
+        } else if (op == 51 || op == 191 || op == 267) {
             return xaBeX64SwLeafBlk(xs.1, rem - 1, forbidM, rwm, acc, succs)
         } else {
             let irw = xaBeX64SwLeafInsRw(ins, forbidM)
@@ -4822,6 +4822,7 @@ func xaBeX64PpR2FlagsDeadLtP(_ xs: Any?, _ ltM: Any?, _ fuel: Int64) -> Any? {
             op == 187 ||
             op == 188 ||
             op == 191 ||
+            op == 267 ||
             op == 245 ||
             op == 246 ||
             op == 247 ||
@@ -4954,7 +4955,7 @@ private func xaBeX64PpR2DeadWl(_ r: Int64, _ xs: Any?, _ wl: Any?, _ seen: Any?,
                     fuel - 1
                 )
             }
-        } else if (op == 50 || op == 51 || op == 191) {
+        } else if (op == 50 || op == 51 || op == 191 || op == 267) {
             return xaBeX64PpR2DeadWl(r, xs.1, wl, seen, ltM, singleRetP, fuel - 1)
         } else if op == 21 {
             if (r == 6 ||
@@ -5088,7 +5089,7 @@ private func xaBeX64PpXmmHiDeadM(_ mk: Int64, _ xs: Any?, _ fuel: Int64) -> Any?
             } else {
                 return xaBeX64PpXmmHiDeadM(mk, xs.1, fuel - 1)
             }
-        } else if (op == 0 || op == 50 || op == 51 || op == 191) {
+        } else if (op == 0 || op == 50 || op == 51 || op == 191 || op == 267) {
             return xaBeX64PpXmmHiDeadM(mk, xs.1, fuel - 1)
         } else {
             return nil
@@ -5218,6 +5219,7 @@ private func xaBeX64HbMatchHdr(_ lbl: Any?, _ xs: Any?, _ rem: Int64, _ revP: An
                 op == 6 ||
                 op == 51 ||
                 op == 191 ||
+                op == 267 ||
                 (unrefOkP != nil &&
                     op == 0 &&
                     (xaBeX64PeepLocalLblP(nth(1, ins))) != nil &&
@@ -5237,7 +5239,7 @@ private func xaBeX64HbPOk(_ revP: Any?, _ d: Int64, _ s: Int64, _ lbl: Any?, _ l
         let ins = revP.0
         let op = ins.0
         let dsm = (1 << d) | (1 << s)
-        if (op == 51 || op == 191) {
+        if (op == 51 || op == 191 || op == 267) {
             return xaBeX64HbPOk(revP.1, d, s, lbl, ltM, refM, indM, noMvRetP, unrefOkP)
         } else if (unrefOkP != nil &&
             op == 0 &&
@@ -5423,6 +5425,7 @@ private func xaBeX64HbEndsTermP(_ xs: Any?, _ lastOp: Any?, _ lastArg: Any?) -> 
         if (op == 50 ||
             op == 51 ||
             op == 191 ||
+            op == 267 ||
             (op == 75 && lastOp == 9 && xaBeX64NoreturnRtP(lastArg) != nil)) {
             return xaBeX64HbEndsTermP(xs.1, lastOp, lastArg)
         } else {
@@ -6134,7 +6137,7 @@ private func xaBeX64PpHi32DeadWl(_ r: Int64, _ xs: Any?, _ wl: Any?, _ seen: Any
                     fuel - 1
                 )
             }
-        } else if (op == 50 || op == 51 || op == 191) {
+        } else if (op == 50 || op == 51 || op == 191 || op == 267) {
             return xaBeX64PpHi32DeadWl(r, xs.1, wl, seen, ltM, singleRetP, fuel - 1)
         } else if op == 21 {
             if (r == 6 ||

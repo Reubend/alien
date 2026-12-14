@@ -71,15 +71,17 @@ def xa_be_leaf_gm_zeros_p(text, p, b):
     else:
         return None
 
-# True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` NOPs, or
-# `align8` zero bytes. A zero-length gap is fill.
+# True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` / `align64` NOPs,
+# or `align8` zero bytes. A zero-length gap is fill.
 def xa_be_leaf_gm_x64_fill_p(text, p, b):
     return (
         True
         if al_num_eq(p, b)
         else (
             True
-            if ((al_num_eq(xa_be_leaf_gm_up(p, 16), b) or al_num_eq(xa_be_leaf_gm_up(p, 32), b)) and
+            if ((al_num_eq(xa_be_leaf_gm_up(p, 16), b) or
+                    al_num_eq(xa_be_leaf_gm_up(p, 32), b) or
+                    al_num_eq(xa_be_leaf_gm_up(p, 64), b)) and
                 al_equal(al_sub(text, p, b), xa_be_leaf_gm_nops(al_wrap((b - p)))))
             else (xa_be_leaf_gm_zeros_p(text, p, b) if al_num_eq(xa_be_leaf_gm_up(p, 8), b) else None)
         )

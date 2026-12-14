@@ -4106,12 +4106,12 @@ function xcbStep(c, st, ins, idx) {
     } else {
       return [xctViol(c, (xcbWhere(c, idx) + ": malformed nop/align arity (fail closed)")), st, 3n, null];
     }
-  } else if ((op === 191n)) {
+  } else if (((op === 191n) || (op === 267n))) {
     const al = xavListLen(ins);
     if (((al === 1n) || ((al === 2n) && al_truthy(fixnump(nth(1n, ins)))))) {
       return [c, st, 0n, null];
     } else {
-      return [xctViol(c, (xcbWhere(c, idx) + ": malformed align32 operand (fail closed)")), st, 3n, null];
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed align operand (fail closed)")), st, 3n, null];
     }
   } else if (al_truthy(xcbSimdOpP(op))) {
     return xcbStepSimd(c, st, ins, idx);
@@ -4914,7 +4914,7 @@ function xcbAdmitMirLoop(mir, arch, owners, mlbls) {
               ? (
                 al_equal(arch, "a64")
                   ? al_eq(head(i0), sym("align32"))
-                  : (numberp(head(i0)) && al_bool((head(i0) === 191n)))
+                  : (numberp(head(i0)) && (al_bool((head(i0) === 191n)) || al_bool((head(i0) === 267n))))
               )
               : null
           )

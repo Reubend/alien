@@ -156,6 +156,12 @@ fun xaOpIdA(op: String): Long {
         op == "align16" -> {
             return 51L
         }
+        op == "align32" -> {
+            return 191L
+        }
+        op == "align64" -> {
+            return 267L
+        }
         op == "addsd-xx" -> {
             return 86L
         }
@@ -3102,7 +3108,7 @@ fun xaPeepEflagsDeadP(xs: Any?, depth: Any?): Any? {
             xaPeepNopP(ins) != null -> {
                 return xaPeepEflagsDeadP(xs.second, depth)
             }
-            (op == 50L || op == 51L || op == 191L) -> {
+            (op == 50L || op == 51L || op == 191L || op == 267L) -> {
                 return xaPeepEflagsDeadP(xs.second, depth)
             }
             xaPeepEflagsSafeNextP(ins) != null -> {
@@ -3133,7 +3139,7 @@ fun xaPeepNextRealIns(xs: Any?): Any? {
         }
         run {
             val op = xs.first.first
-            (op == 50L || op == 51L || op == 191L)
+            (op == 50L || op == 51L || op == 191L || op == 267L)
         } -> {
             return xaPeepNextRealIns(xs.second)
         }
@@ -3642,7 +3648,7 @@ fun xaPeepO2EmitLbl(ins: Any?, acc: Any?, rem: Any?): Any? {
         (xaO2BranchToP(prev, lbl)) != null -> {
             return xaPeepO2Emit(ins, acc.second, rem)
         }
-        ((prev.first == 51L || prev.first == 191L) &&
+        ((prev.first == 51L || prev.first == 191L || prev.first == 267L) &&
             acc.second != null &&
             (xaO2BranchToP(acc.second.first, lbl)) != null) -> {
             return xaPeepO2Emit(ins, Pair(prev, acc.second.second), rem)
@@ -3787,7 +3793,7 @@ private fun xaPeepO2Loop(xs: Any?, acc: Any?, ftbl: Any?, dead: Any?, chg: Any?)
                         (chg != null || !(pairp(a1) && a1.first == orig && a1.second == acc))
                     )
                 }
-                ((op0 >= 46L && op0 <= 51L) || op0 == 191L) -> {
+                ((op0 >= 46L && op0 <= 51L) || op0 == 191L || op0 == 267L) -> {
                     return xaPeepO2Loop(r1, Pair(orig, acc), ftbl, true, chg)
                 }
                 else -> {
@@ -4079,7 +4085,7 @@ fun xaGcdMemop(ins: Any?): Any? {
 // Register operand positions (excluding memory bases) of a known IR opcode, or 'unk for an opcode the pass does not model.
 fun xaGcdRegpos(op: Any?): Any? {
     when (op) {
-        0L, 5L, 6L, 7L, 8L, 9L, 20L, 21L, 46L, 47L, 48L, 49L, 50L, 51L, 191L, 52L, 53L, 54L, 55L, 68L, 75L, 103L, 104L, 105L, 142L, 150L, 186L, 227L, 228L, 229L, 230L, 231L, 232L, 233L, 234L, 237L, 243L, 244L -> {
+        0L, 5L, 6L, 7L, 8L, 9L, 20L, 21L, 46L, 47L, 48L, 49L, 50L, 51L, 191L, 267L, 52L, 53L, 54L, 55L, 68L, 75L, 103L, 104L, 105L, 142L, 150L, 186L, 227L, 228L, 229L, 230L, 231L, 232L, 233L, 234L, 237L, 243L, 244L -> {
             return null
         }
         1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 77L, 78L, 189L, 139L, 163L, 263L -> {
@@ -5718,6 +5724,13 @@ private fun xaGasInstHigh(op: Any?, ins: Any?): Any? {
                 return "  .skip " + (nth(1L, ins)).toString() + ", 0x90\n"
             } else {
                 return "  .p2align 5\n"
+            }
+        }
+        267L -> {
+            if (pairp(ins.second)) {
+                return "  .skip " + (nth(1L, ins)).toString() + ", 0x90\n"
+            } else {
+                return "  .p2align 6\n"
             }
         }
         189L -> {

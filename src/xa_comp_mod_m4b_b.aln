@@ -579,7 +579,7 @@
          (bclos (if jit0 nil (reverse (cdr b3))))
          (jit-f (or jit0 (xa-air-m4b-any-full-runtime-ref-p bclos)))
          (cpos0 (car csst))
-         (cpad (if (xa-cmod-o2-p mf) (xa-align32-pad cpos0) 0))
+         (cpad (if (xa-cmod-o2-p mf) (xa-align64-pad cpos0) 0))
          (cpos (fx+ cpos0 cpad))
          (cacc (xa-push-nops cpad (nth 2 csst)))
          (packed (xa-par-pack-cacc cacc 0 nil nil))
@@ -804,7 +804,7 @@
          (def-lbls (xa-air-m4b-collect-data-lbls rt-data0 (xa-lbl-put "xa_bss_base" t (nth 1 sst2))))
          (jit-syms (xa-air-rt-filter-defined-syms rt-jit-cands def-lbls nil))
          (upos0 (car sst2))
-         (upad0 (xa-align32-pad upos0))
+         (upad0 (if (xa-cmod-o2-p cmod0d) (xa-align64-pad upos0) (xa-align32-pad upos0)))
          (fpr (xa-par-merge-chunks-range res-vec 0 k-user cmod0d 4194304
                 (fx+ upos0 upad0) (nth 1 sst2) (xa-push-nops upad0 (nth 2 sst2))
                 (xa-cmod-xcmcold cmod0d) (xa-cmod-xcmsyms cmod0d) (xa-cmod-xcmsymord cmod0d)
@@ -925,7 +925,7 @@
                  (bclo-refs (nth 2 s2))
                  (jit-syms (nth 3 s2))
                  (pos0 (car sst2))
-                 (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align32-pad pos0) 0))
+                 (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align64-pad pos0) 0))
                  (pos0a (fx+ pos0 pad0))
                  (acc0a (xa-push-nops pad0 (nth 2 sst2)))
                  (fpr (xa-par-merge-chunks-opts user-res-vec 0 cmod0d 4194304 pos0a (nth 1 sst2) acc0a
@@ -1388,7 +1388,7 @@
                       (bclo-refs (nth 2 s2))
                       (jit-syms (nth 3 s2))
                       (pos0 (car sst2))
-                      (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align32-pad pos0) 0))
+                      (pad0 (if (xa-cmod-o2-p cmod0d) (xa-align64-pad pos0) 0))
                       (pos0a (fx+ pos0 pad0))
                       (acc0a (xa-push-nops pad0 (nth 2 sst2)))
                       (fpr (xa-par-merge-chunks-opts user-res-vec 0 cmod0d 4194304 pos0a (nth 1 sst2) acc0a

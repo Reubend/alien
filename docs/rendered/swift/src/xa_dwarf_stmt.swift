@@ -1760,7 +1760,7 @@ func xaDwsDbgLabelP(_ ins: Any?) -> Any? {
 /// True when function IR `insts` carries `-g` statement labels (the marker label right after its entry label, which
 /// may follow an entry align16/align32).
 func xaDwsIrMarkedP(_ insts: Any?) -> Any? {
-    if (pairp(insts) && pairp(insts.0) && (insts.0 == [51] || insts.0 == [191])) {
+    if (pairp(insts) && pairp(insts.0) && (insts.0 == [51] || insts.0 == [191] || insts.0 == [267])) {
         return xaDwsIrMarkedP(insts.1)
     } else {
         return (pairp(insts) && pairp(insts.1) && xaDwsDbgLabelP(cadr(insts)) != nil)
@@ -1826,9 +1826,9 @@ func xaDwsMerge(_ xs: Any?, _ m: Any?, _ acc: Any?) -> Any? {
     }
 }
 
-/// Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`.
+/// Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`.
 func xaDwsSplitAlignPrefix(_ insts: Any?, _ acc: Any?) -> Any? {
-    if (pairp(insts) && pairp(insts.0) && (insts.0 == [51] || insts.0 == [191])) {
+    if (pairp(insts) && pairp(insts.0) && (insts.0 == [51] || insts.0 == [191] || insts.0 == [267])) {
         return xaDwsSplitAlignPrefix(insts.1, (insts.0, acc))
     } else {
         return (acc, insts)

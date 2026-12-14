@@ -2477,7 +2477,7 @@ def xa_air_m4b_par_fused_chunk(task):
         bclos = (None if al_truthy(jit0) else reverse(tail(b3)))
         jit_f = (jit0 if al_truthy(jit0) else xa_air_m4b_any_full_runtime_ref_p(bclos))
         cpos0 = head(csst)
-        cpad = (xa_align32_pad(cpos0) if al_truthy(xa_cmod_o2_p(mf)) else 0)
+        cpad = (xa_align64_pad(cpos0) if al_truthy(xa_cmod_o2_p(mf)) else 0)
         cpos = al_wrap((cpos0 + cpad))
         cacc = xa_push_nops(cpad, nth(2, csst))
         packed = xa_par_pack_cacc(cacc, 0, None, None)

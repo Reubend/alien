@@ -790,7 +790,7 @@ private fun xaObjCoffEmitWithDsecs(bundle: Any?, dsecs: Any?): Any? {
     val outRev = run {
         val __th_1 = null
         val __th_2 = xaObjCoffPushFhdr(nsec, symPtr, nsyms, __th_1)
-        val __th_3 = xaObjCoffPushShdr(".text", textSz, textPtr, trelPtr, ntRels, 1615855648L, __th_2)
+        val __th_3 = xaObjCoffPushShdr(".text", textSz, textPtr, trelPtr, ntRels, 1617952800L, __th_2)
         val __th_4 = xaObjCoffPushShdr(".rdata", 0L, 0L, 0L, 0L, 1077936192L, __th_3)
         val __th_5 = xaObjCoffPushShdr(".data", dataSz, dataPtr, drelPtr, ndRels, 3226468416L, __th_4)
         val __th_6 = xaObjCoffPushShdr(".bss", bssSz, 0L, 0L, 0L, 3226468480L, __th_5)

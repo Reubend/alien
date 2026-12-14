@@ -245,7 +245,7 @@ def xa_air_par_compile_chunk(task):
     csst = nth(1, res)
     sdefs = nth(2, res)
     cpos0 = head(csst)
-    cpad = (xa_align32_pad(cpos0) if al_truthy(xa_cmod_o2_p(mf)) else 0)
+    cpad = (xa_align64_pad(cpos0) if al_truthy(xa_cmod_o2_p(mf)) else 0)
     cpos = al_wrap((cpos0 + cpad))
     cacc = xa_push_nops(cpad, nth(2, csst))
     packed = xa_par_pack_cacc(cacc, 0, None, None)
@@ -313,7 +313,7 @@ def xa_air_par_compile_fns(funcs, mod_data, labels, data_map, cmod, fast_ra_p, s
         tasks = xa_air_split_chunks_rr(funcs, nworkers, id0, 10000000, cmodw, fn_lbl_map, data_map, fast_ra_p, facts)
         res_vec = pmap_vec(xa_air_par_compile_chunk, tasks)
         pos0 = head(sst0)
-        pad0 = xa_align32_pad(pos0)
+        pad0 = (xa_align64_pad(pos0) if al_truthy(xa_cmod_o2_p(cmodp)) else xa_align32_pad(pos0))
         pos0a = al_wrap((pos0 + pad0))
         acc0a = xa_push_nops(pad0, nth(2, sst0))
         return xa_par_merge_chunks_opts(
@@ -1865,7 +1865,7 @@ def xa_air_merge_chunk_cmod(cres, mod):
 # Append a compiled worker chunk's aligned machine bytes and shifted symbol definitions onto `sst`.
 def xa_air_append_chunk_code(cres, vbase, sst):
     pos0 = head(sst)
-    pad0 = xa_align32_pad(pos0)
+    pad0 = xa_align64_pad(pos0)
     pos0a = al_wrap((pos0 + pad0))
     acc0a = xa_push_nops(pad0, nth(2, sst))
     cpos = nth(0, cres)
@@ -3244,7 +3244,7 @@ def xa_m4b_lbl_pairs_to_tbl(ps, tbl):
             return xa_m4b_lbl_pairs_to_tbl(tail(ps), xa_lbl_put(nm, nth(1, p), tbl))
 
 # Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
-# Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+# Allows pure canonical NOP alignment ops `51`, `191` (`0..31`), and `267` (`0..63`).
 # local
 def xa_m4b_user_ir_safe_p(insts):
     if (insts is None):
@@ -3264,14 +3264,14 @@ def xa_m4b_user_ir_safe_p(insts):
                     return xa_m4b_user_ir_safe_p(tail(insts))
                 else:
                     return None
-            elif al_num_eq(op, 191):
+            elif (al_num_eq(op, 191) or al_num_eq(op, 267)):
                 if ((tail(ins) is None) or
                     (pairp(tail(ins)) and
                         (tail(tail(ins)) is None) and
                         numberp(nth(1, ins)) and
                         (not f64p(nth(1, ins))) and
                         (nth(1, ins) >= 0) and
-                        (nth(1, ins) <= 31))):
+                        (nth(1, ins) <= (63 if al_num_eq(op, 267) else 31)))):
                     return xa_m4b_user_ir_safe_p(tail(insts))
                 else:
                     return None

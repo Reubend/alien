@@ -5125,22 +5125,22 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (!al_is_int(op)) {
       return al_cons(al_cat("non-integer opcode at #", al_str(idx)), errs);
     } else if ((op < int64_t{0}) ||
-      (op > int64_t{266}) ||
+      (op > int64_t{267}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cons(al_cat("opcode out of range 0..266 at #", al_str(idx)), errs);
-    } else if (op == int64_t{191}) {
+      return al_cons(al_cat("opcode out of range 0..267 at #", al_str(idx)), errs);
+    } else if ((op == int64_t{191}) || (op == int64_t{267})) {
       if (al_is_null(al_tail(ins)) ||
         (al_is_null(al_tail(al_tail(ins))) &&
           al_is_int(al_nth(int64_t{1}, ins)) &&
           (!(al_is_f64(al_nth(int64_t{1}, ins)))) &&
           (al_nth(int64_t{1}, ins) >= int64_t{0}) &&
-          (al_nth(int64_t{1}, ins) <= int64_t{31}))) {
+          (al_nth(int64_t{1}, ins) <= ((op == int64_t{267}) ? int64_t{63} : int64_t{31})))) {
         return errs;
       } else {
-        return al_cons(al_cat("invalid align32 padding at #", al_str(idx)), errs);
+        return al_cons(al_cat("invalid align padding at #", al_str(idx)), errs);
       }
     } else if (op == int64_t{186}) {
       const auto kind = al_nth(int64_t{1}, ins);
@@ -6111,7 +6111,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (al_is_pair(x86_ir_list) &&
       al_is_pair(al_head(x86_ir_list)) &&
       (al_equal(al_head(al_head(x86_ir_list)), int64_t{51}) ||
-        al_equal(al_head(al_head(x86_ir_list)), int64_t{191}))) {
+        al_equal(al_head(al_head(x86_ir_list)), int64_t{191}) ||
+        al_equal(al_head(al_head(x86_ir_list)), int64_t{267}))) {
       return al_tail(x86_ir_list);
     } else {
       return x86_ir_list;
@@ -6190,7 +6191,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto x = al_head(xs);
     const auto op = al_head(x);
-    if ((op == int64_t{0}) || (op == int64_t{51}) || (op == int64_t{191})) {
+    if ((op == int64_t{0}) || (op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
       return xa_be_x64_up_dead_rbp_st_p(off, al_tail(xs), al_fx_sub(fuel, int64_t{1}));
     } else if (((op == int64_t{3}) || (op == int64_t{142})) && (al_nth(int64_t{1}, x) == int64_t{5})) {
       const auto d = al_nth(int64_t{2}, x);
@@ -6369,6 +6370,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{50}:
       case int64_t{51}:
       case int64_t{191}:
+      case int64_t{267}:
       case int64_t{150}:
       {
         return int64_t{-1};
@@ -6771,7 +6773,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto ins = al_head(xs);
     const auto op = al_head(ins);
     const auto rb = al_shl(int64_t{1}, r);
-    if ((op == int64_t{0}) || (op == int64_t{51}) || (op == int64_t{191})) {
+    if ((op == int64_t{0}) || (op == int64_t{51}) || (op == int64_t{191}) || (op == int64_t{267})) {
       return xa_be_x64_ovf_dead_p(
         r,
         al_tail(xs),

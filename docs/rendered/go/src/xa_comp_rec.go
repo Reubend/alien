@@ -5809,7 +5809,7 @@ func xaBeX64SwFtFlagsDeadP(xs any, tails any, depth any) any {
 	} else {
 		ins := alHead(xs)
 		op := alHead(ins)
-		if ((op == 0) || (op == 50) || (op == 51) || (op == 191)) {
+		if ((op == 0) || (op == 50) || (op == 51) || (op == 191) || (op == 267)) {
 			return xaBeX64SwFtFlagsDeadP(alTail(xs), tails, depth)
 		} else if ((op == 7) && alTruthy(xaBeX64PeepLocalLblP(nth(1, ins)))) {
 			t2 := alGet(tails, nth(1, ins))

@@ -291,7 +291,7 @@ def xa_be_x64_ext_sext16(k):
 # local
 def xa_be_x64_ext_indep_ins_p(ins, r):
     op = head(ins)
-    if (al_num_eq(op, 51) or al_num_eq(op, 191)):
+    if (al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
         return True
     elif (al_num_eq(op, 1) or
         al_num_eq(op, 2) or
@@ -577,7 +577,7 @@ def xa_be_x64_ext_u16_pair_loop(xs, lt_m, acc):
 def xa_be_x64_ext_def_mask(ins):
     op = head(ins)
     __xar_case_k = op
-    if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 3) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 18) or al_equal(__xar_case_k, 20) or al_equal(__xar_case_k, 21) or al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 263) or al_equal(__xar_case_k, 39) or al_equal(__xar_case_k, 41) or al_equal(__xar_case_k, 43) or al_equal(__xar_case_k, 45) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 71) or al_equal(__xar_case_k, 75) or al_equal(__xar_case_k, 136) or al_equal(__xar_case_k, 142) or al_equal(__xar_case_k, 144) or al_equal(__xar_case_k, 186) or al_equal(__xar_case_k, 188) or al_equal(__xar_case_k, 190) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 210) or al_equal(__xar_case_k, 211) or al_equal(__xar_case_k, 248):
+    if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 3) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 18) or al_equal(__xar_case_k, 20) or al_equal(__xar_case_k, 21) or al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 263) or al_equal(__xar_case_k, 39) or al_equal(__xar_case_k, 41) or al_equal(__xar_case_k, 43) or al_equal(__xar_case_k, 45) or al_equal(__xar_case_k, 50) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 71) or al_equal(__xar_case_k, 75) or al_equal(__xar_case_k, 136) or al_equal(__xar_case_k, 142) or al_equal(__xar_case_k, 144) or al_equal(__xar_case_k, 186) or al_equal(__xar_case_k, 188) or al_equal(__xar_case_k, 190) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 267) or al_equal(__xar_case_k, 210) or al_equal(__xar_case_k, 211) or al_equal(__xar_case_k, 248):
         return 0
     elif al_equal(__xar_case_k, 17):
         return 2048
@@ -1058,7 +1058,8 @@ def xa_be_x64_sp_mentions_reg_p(ins, r):
         al_num_eq(op, 52) or
         al_num_eq(op, 75) or
         al_num_eq(op, 186) or
-        al_num_eq(op, 191)):
+        al_num_eq(op, 191) or
+        al_num_eq(op, 267)):
         return None
     elif (al_num_eq(op, 1) or
         al_num_eq(op, 2) or
@@ -3381,7 +3382,7 @@ def xa_be_x64_avx_read_bit(r, def_m, use_m):
 # local
 def xa_be_x64_avx_sym_step(ins, env, st, def_m, use_m, cnt, lim_r):
     op = head(ins)
-    if (al_num_eq(op, 51) or al_num_eq(op, 191)):
+    if (al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
         return [env, st, def_m, use_m]
     else:
         d = nth(1, ins)
@@ -3982,6 +3983,7 @@ def xa_be_x64_lf_pre_idx_ok_p(acc, cnt, idx_r):
         op = head(ins)
         if (al_num_eq(op, 51) or
             al_num_eq(op, 191) or
+            al_num_eq(op, 267) or
             al_num_eq(op, 5) or
             al_num_eq(op, 6) or
             al_num_eq(op, 10) or
@@ -4226,7 +4228,10 @@ def xa_be_x64_lf_match_latch(orig_rev, acc):
 # Match the header load of lane `j` (`0..3`) at the front of `xs`, returning `(list dst base disp ix rest)` or nil.
 # local
 def xa_be_x64_lf_lane_hdr(xs, j: int, step: int, cnt, idx_r):
-    if (pairp(xs) and (al_num_eq(head(head(xs)), 51) or al_num_eq(head(head(xs)), 191))):
+    if (pairp(xs) and
+        (al_num_eq(head(head(xs)), 51) or
+            al_num_eq(head(head(xs)), 191) or
+            al_num_eq(head(head(xs)), 267))):
         return xa_be_x64_lf_lane_hdr(tail(xs), j, step, cnt, idx_r)
     elif al_num_eq(step, 32):
         if (xs is None):
@@ -4643,7 +4648,7 @@ def xa_be_x64_st_pre_ok_p(acc, cnt, idx_r, copy_r, lim_r):
     else:
         i0 = head(acc)
         op0 = head(i0)
-        if (al_truthy((lambda __xar_k: (True if al_equal(__xar_k, 5) or al_equal(__xar_k, 6) or al_equal(__xar_k, 10) or al_equal(__xar_k, 22) or al_equal(__xar_k, 28) or al_equal(__xar_k, 263) or al_equal(__xar_k, 51) or al_equal(__xar_k, 191) else None))(op0)) or
+        if (al_truthy((lambda __xar_k: (True if al_equal(__xar_k, 5) or al_equal(__xar_k, 6) or al_equal(__xar_k, 10) or al_equal(__xar_k, 22) or al_equal(__xar_k, 28) or al_equal(__xar_k, 263) or al_equal(__xar_k, 51) or al_equal(__xar_k, 191) or al_equal(__xar_k, 267) else None))(op0)) or
             ((lim_r >= 0) and
                 al_num_eq(op0, 2) and
                 al_num_eq(nth(1, i0), lim_r) and
@@ -4735,7 +4740,7 @@ def xa_be_x64_st_slot_dead_p(xs, off, fuel: int):
     else:
         ins = head(xs)
         op = head(ins)
-        if (al_num_eq(op, 0) or al_num_eq(op, 51) or al_num_eq(op, 191)):
+        if (al_num_eq(op, 0) or al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
             return xa_be_x64_st_slot_dead_p(tail(xs), off, al_wrap((fuel - 1)))
         elif ((al_num_eq(op, 3) or al_num_eq(op, 142)) and
             al_num_eq(nth(1, ins), 5) and
@@ -4781,7 +4786,7 @@ def xa_be_x64_st_sym_step(ins, s, cnt):
     wsl = s[9]
     nodes = head(st)
     nn = head(tail(st))
-    if (al_num_eq(op, 51) or al_num_eq(op, 191)):
+    if (al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
         return s
     elif al_num_eq(op, 1):
         d = nth(1, ins)

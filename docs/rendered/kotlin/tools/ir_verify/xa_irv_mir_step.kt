@@ -3237,6 +3237,7 @@ fun xavAmirExecBlk(idx: Long, end: Long, imap: XaiInstVec, st: XaiAmirSt, fnName
                 (op == 0L ||
                     op == 75L ||
                     op == 191L ||
+                    op == 267L ||
                     ((op == 10L || op == 13L || op == 22L || op == 28L) &&
                         !(xavAmirNhrFlagReadP(ins, op, rtTbls, fnName))) ||
                     ((op == 5L || op == 6L) && l2b.containsKey(xavLblKey(xavI2(ins)))) ||
@@ -4750,9 +4751,9 @@ private fun xavAmirPreInsts(insts: Any?, idx: Long, fname: String, codeLbls: Xai
             val ins = insts.first
             val alen = if (pairp(ins)) xavListLen(ins) else -1L
             when {
-                !(alen > 0L && numberp(ins.first) && ins.first >= 0L && ins.first <= 266L) -> {
+                !(alen > 0L && numberp(ins.first) && ins.first >= 0L && ins.first <= 267L) -> {
                     return listOf(
-                        fname + "@" + idx.toString() + ": malformed IR instruction (expected a proper list headed by an opcode 0..266): " + ins.toString(),
+                        fname + "@" + idx.toString() + ": malformed IR instruction (expected a proper list headed by an opcode 0..267): " + ins.toString(),
                         codeLbls,
                         owners,
                         dupErr,

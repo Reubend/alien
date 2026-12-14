@@ -4537,7 +4537,7 @@ private func xaBeX64PeepDeadRrP(_ d: Any?, _ xs: Any?, _ refM: Any?, _ fuel: Int
             } else {
                 return nil
             }
-        } else if (op == 51 || op == 191) {
+        } else if (op == 51 || op == 191 || op == 267) {
             return xaBeX64PeepDeadRrP(d, xs.1, refM, fuel)
         } else if op == 21 {
             return xaBeX64PeepDeadAtRetP(d)
@@ -4669,6 +4669,7 @@ private func xaBeX64PpFlagsDeadJmpP(_ xs: Any?, _ ltM: Any?, _ fuel: Int64) -> A
             op == 51 ||
             op == 186 ||
             op == 191 ||
+            op == 267 ||
             op == 148) {
             return xaBeX64PpFlagsDeadJmpP(xs.1, ltM, fuel - 1)
         } else {

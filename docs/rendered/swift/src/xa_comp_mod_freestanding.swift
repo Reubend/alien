@@ -871,7 +871,7 @@ func xaFsAuditLmod(_ lmod: Any?, _ isa: Any?, _ leafSet: Any?, _ allowPrivP: Any
 /// True when x86-64 opcode `op` is unconditionally permitted in freestanding GPR-only MIR.
 private func xaFsX64OpBaseP(_ op: Any?) -> Any? {
     switch op {
-    case 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 51, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 77, 78, 120, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 148, 163, 183, 186, 187, 188, 189, 190, 191, 207, 238, 245, 246, 247, 248, 261, 263, 266:
+    case 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 51, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 67, 72, 73, 74, 75, 76, 77, 78, 120, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 148, 163, 183, 186, 187, 188, 189, 190, 191, 207, 238, 245, 246, 247, 248, 261, 263, 266, 267:
         return true
     default:
         return nil
@@ -1742,7 +1742,7 @@ private func xaFsX64StripAlign(_ xs: Any?, _ keepA16: Any?, _ acc: Any?) -> Any?
         let op = ins.0
         if op == 50 {
             return xaFsX64StripAlign(xs.1, keepA16, acc)
-        } else if (op == 51 || op == 191) {
+        } else if (op == 51 || op == 191 || op == 267) {
             if (keepA16 != nil && pairp(acc)) {
                 return xaFsX64StripAlign(xs.1, nil, ([51], acc))
             } else {
@@ -2217,7 +2217,7 @@ private func xaFsX64NextLbl(_ xs: Any?, _ entry: Any?) -> Any? {
         return nil
     } else {
         let op = xs.0.0
-        if (op == 50 || op == 51 || op == 191) {
+        if (op == 50 || op == 51 || op == 191 || op == 267) {
             return xaFsX64NextLbl(xs.1, entry)
         } else if (op == 0 && (xaFsX64LocLblP(nth(1, xs.0), entry)) != nil) {
             return nth(1, xs.0)

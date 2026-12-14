@@ -1876,7 +1876,7 @@ function xaDwsDbgLabelP(ins) {
 function xaDwsIrMarkedP(insts) {
   if ((pairp(insts) &&
     pairp(head(insts)) &&
-    (al_equal(head(insts), [51n]) || al_equal(head(insts), [191n])))) {
+    (al_equal(head(insts), [51n]) || al_equal(head(insts), [191n]) || al_equal(head(insts), [267n])))) {
     return xaDwsIrMarkedP(tail(insts));
   } else {
     return (pairp(insts) ? (pairp(tail(insts)) ? xaDwsDbgLabelP(head(tail(insts))) : null) : null);
@@ -1952,11 +1952,11 @@ function xaDwsMerge(xs, m, acc) {
   }
 }
 
-/** Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`. */
+/** Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`. */
 function xaDwsSplitAlignPrefix(insts, acc) {
   if ((pairp(insts) &&
     pairp(head(insts)) &&
-    (al_equal(head(insts), [51n]) || al_equal(head(insts), [191n])))) {
+    (al_equal(head(insts), [51n]) || al_equal(head(insts), [191n]) || al_equal(head(insts), [267n])))) {
     return xaDwsSplitAlignPrefix(tail(insts), cons(head(insts), acc));
   } else {
     return cons(acc, insts);

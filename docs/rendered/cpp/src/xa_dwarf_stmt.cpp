@@ -2685,7 +2685,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
   if (al_is_pair(insts) &&
     al_is_pair(al_head(insts)) &&
     (al_equal(al_head(insts), sexp(int64_t{51})) ||
-      al_equal(al_head(insts), sexp(int64_t{191})))) {
+      al_equal(al_head(insts), sexp(int64_t{191})) ||
+      al_equal(al_head(insts), sexp(int64_t{267})))) {
     return xa_dws_ir_marked_p(al_tail(insts));
   } else {
     return al_and(
@@ -2783,12 +2784,13 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Split leading `(51)`/`(191)` alignment ops off `insts`, returning `(rev-lead . rest)`.
+/// Split leading `(51)`/`(191)`/`(267)` alignment ops off `insts`, returning `(rev-lead . rest)`.
 [[nodiscard]] AlVal xa_dws_split_align_prefix(auto insts, auto acc) {
   if (al_is_pair(insts) &&
     al_is_pair(al_head(insts)) &&
     (al_equal(al_head(insts), sexp(int64_t{51})) ||
-      al_equal(al_head(insts), sexp(int64_t{191})))) {
+      al_equal(al_head(insts), sexp(int64_t{191})) ||
+      al_equal(al_head(insts), sexp(int64_t{267})))) {
     return xa_dws_split_align_prefix(al_tail(insts), al_cons(al_head(insts), acc));
   } else {
     return al_cons(acc, insts);

@@ -3744,18 +3744,18 @@ function xaBeX64ChkOneInst(ins, idx, errs) {
     const op = head(ins);
     if ((!numberp(op))) {
       return cons(("non-integer opcode at #" + al_str(idx)), errs);
-    } else if (((op < 0n) || (op > 266n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
-      return cons(("opcode out of range 0..266 at #" + al_str(idx)), errs);
-    } else if ((op === 191n)) {
+    } else if (((op < 0n) || (op > 267n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
+      return cons(("opcode out of range 0..267 at #" + al_str(idx)), errs);
+    } else if (((op === 191n) || (op === 267n))) {
       if (((tail(ins) === null) ||
         ((tail(tail(ins)) === null) &&
           numberp(nth(1n, ins)) &&
           (!(f64p(nth(1n, ins)))) &&
           (nth(1n, ins) >= 0n) &&
-          (nth(1n, ins) <= 31n)))) {
+          (nth(1n, ins) <= ((op === 267n) ? 63n : 31n))))) {
         return errs;
       } else {
-        return cons(("invalid align32 padding at #" + al_str(idx)), errs);
+        return cons(("invalid align padding at #" + al_str(idx)), errs);
       }
     } else if ((op === 186n)) {
       const kind = nth(1n, ins);
@@ -4630,7 +4630,9 @@ function xaBeX64CheckIrFull(x86IrList, countedP, nGcSlots, noguardP, minFrame) {
   const body = (
     (pairp(x86IrList) &&
       pairp(head(x86IrList)) &&
-      (al_equal(head(head(x86IrList)), 51n) || al_equal(head(head(x86IrList)), 191n)))
+      (al_equal(head(head(x86IrList)), 51n) ||
+        al_equal(head(head(x86IrList)), 191n) ||
+        al_equal(head(head(x86IrList)), 267n)))
       ? tail(x86IrList)
       : x86IrList
   );
@@ -4698,7 +4700,7 @@ function xaBeX64UpDeadRbpStP(off, xs, fuel) {
   } else {
     const x = head(xs);
     const op = head(x);
-    if (((op === 0n) || (op === 51n) || (op === 191n))) {
+    if (((op === 0n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64UpDeadRbpStP(off, tail(xs), al_wrap((fuel - 1n)));
     } else if ((((op === 3n) || (op === 142n)) && (nth(1n, x) === 5n))) {
       const d = nth(2n, x);
@@ -4882,6 +4884,7 @@ function xaBeX64UpSafeDef(ins, op) {
     case 50n:
     case 51n:
     case 191n:
+    case 267n:
     case 150n:
     {
       return -1n;
@@ -5220,7 +5223,7 @@ function xaBeX64OvfDeadP(r, xs, ltM, callArityM, retMask, fuel) {
     const ins = head(xs);
     const op = head(ins);
     const rb = al_wrap((1n << (r & 63n)));
-    if (((op === 0n) || (op === 51n) || (op === 191n))) {
+    if (((op === 0n) || (op === 51n) || (op === 191n) || (op === 267n))) {
       return xaBeX64OvfDeadP(r, tail(xs), ltM, callArityM, retMask, al_wrap((fuel - 1n)));
     } else if ((op === 21n)) {
       return al_bool(((retMask & rb) === 0n));

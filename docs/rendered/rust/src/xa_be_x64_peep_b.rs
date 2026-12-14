@@ -289,7 +289,7 @@ fn xa_be_x64_ext_sext16(k: Val) -> Val {
 // local
 fn xa_be_x64_ext_indep_ins_p(ins: Val, r: Val) -> Val {
     let op = head(ins);
-    if ((op == 51) || (op == 191)) {
+    if ((op == 51) || (op == 191) || (op == 267)) {
         true
     } else if ((op == 1) ||
         (op == 2) ||
@@ -602,7 +602,7 @@ fn xa_be_x64_ext_u16_pair_loop(xs: Val, lt_m: Val, acc: Val) -> Val {
 fn xa_be_x64_ext_def_mask(ins: Val) -> Val {
     let op = head(ins);
     match op {
-        0 | 3 | 5 | 6 | 7 | 8 | 10 | 13 | 18 | 20 | 21 | 22 | 28 | 263 | 39 | 41 | 43 | 45 | 50 | 51 | 71 | 75 | 136 | 142 | 144 | 186 | 188 | 190 | 191 | 210 | 211 | 248 => {
+        0 | 3 | 5 | 6 | 7 | 8 | 10 | 13 | 18 | 20 | 21 | 22 | 28 | 263 | 39 | 41 | 43 | 45 | 50 | 51 | 71 | 75 | 136 | 142 | 144 | 186 | 188 | 190 | 191 | 267 | 210 | 211 | 248 => {
             0
         }
         17 => {
@@ -1114,7 +1114,8 @@ fn xa_be_x64_sp_mentions_reg_p(ins: Val, r: Val) -> Val {
         (op == 52) ||
         (op == 75) ||
         (op == 186) ||
-        (op == 191)) {
+        (op == 191) ||
+        (op == 267)) {
         None
     } else if ((op == 1) ||
         (op == 2) ||
@@ -3605,7 +3606,7 @@ fn xa_be_x64_avx_read_bit(r: Val, def_m: Val, use_m: Val) -> Val {
 // local
 fn xa_be_x64_avx_sym_step(ins: Val, env: Val, st: Val, def_m: Val, use_m: Val, cnt: Val, lim_r: Val) -> Val {
     let op = head(ins);
-    if ((op == 51) || (op == 191)) {
+    if ((op == 51) || (op == 191) || (op == 267)) {
         vec![env, st, def_m, use_m]
     } else {
         let d = nth(1, ins);
@@ -4378,6 +4379,7 @@ fn xa_be_x64_lf_pre_idx_ok_p(acc: Val, cnt: Val, idx_r: Val) -> Val {
         let op = head(ins);
         if ((op == 51) ||
             (op == 191) ||
+            (op == 267) ||
             (op == 5) ||
             (op == 6) ||
             (op == 10) ||
@@ -4617,7 +4619,7 @@ fn xa_be_x64_lf_match_latch(orig_rev: Val, acc: Val) -> Val {
 /// Match the header load of lane `j` (`0..3`) at the front of `xs`, returning `(list dst base disp ix rest)` or nil.
 // local
 fn xa_be_x64_lf_lane_hdr(xs: Val, j: i64, step: i64, cnt: Val, idx_r: Val) -> Val {
-    if (pairp(xs) && ((head(head(xs)) == 51) || (head(head(xs)) == 191))) {
+    if (pairp(xs) && ((head(head(xs)) == 51) || (head(head(xs)) == 191) || (head(head(xs)) == 267))) {
         xa_be_x64_lf_lane_hdr(tail(xs), j, step, cnt, idx_r)
     } else if (step == 32) {
         if xs.is_none() {
@@ -5122,7 +5124,7 @@ fn xa_be_x64_st_pre_ok_p(acc: Val, cnt: Val, idx_r: Val, copy_r: Val, lim_r: Val
         let op0 = head(i0);
         if (al_truthy(&({
                 match op0 {
-                    5 | 6 | 10 | 22 | 28 | 263 | 51 | 191 => {
+                    5 | 6 | 10 | 22 | 28 | 263 | 51 | 191 | 267 => {
                         true
                     }
                     _ => {
@@ -5216,7 +5218,7 @@ fn xa_be_x64_st_slot_dead_p(xs: Val, off: Val, fuel: i64) -> Val {
     } else {
         let ins = head(xs);
         let op = head(ins);
-        if ((op == 0) || (op == 51) || (op == 191)) {
+        if ((op == 0) || (op == 51) || (op == 191) || (op == 267)) {
             xa_be_x64_st_slot_dead_p(tail(xs), off, al_wrap((fuel - 1)))
         } else if (((op == 3) || (op == 142)) && (nth(1, ins) == 5) && (nth(2, ins) == off)) {
             true
@@ -5274,7 +5276,7 @@ fn xa_be_x64_st_sym_step(ins: Val, s: Val, cnt: Val) -> Val {
     let wsl = s[9];
     let nodes = head(st);
     let nn = head(tail(st));
-    if ((op == 51) || (op == 191)) {
+    if ((op == 51) || (op == 191) || (op == 267)) {
         s
     } else if (op == 1) {
         let d = nth(1, ins);

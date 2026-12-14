@@ -816,7 +816,7 @@ func xavAmirIsrProOkP(imap XaiInstVec, i int64, saveIdx int64, slot int64) bool 
 func xavAmirIsrZeroRwOkP(op int64) bool {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 5, 6, 7, 8, 9, 21, 46, 47, 48, 49, 50, 51, 75, 105, 186, 191:
+	case 0, 5, 6, 7, 8, 9, 21, 46, 47, 48, 49, 50, 51, 75, 105, 186, 191, 267:
 		return true
 	default:
 		return nil

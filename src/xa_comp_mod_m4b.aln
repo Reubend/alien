@@ -1658,7 +1658,7 @@
              (bclos (if jit0 nil (reverse (cdr b3))))
              (jit-f (or jit0 (xa-air-m4b-any-full-runtime-ref-p bclos)))
              (cpos0 (car csst))
-             (cpad (if (xa-cmod-o2-p mf) (xa-align32-pad cpos0) 0))
+             (cpad (if (xa-cmod-o2-p mf) (xa-align64-pad cpos0) 0))
              (cpos (fx+ cpos0 cpad))
              (cacc (xa-push-nops cpad (nth 2 csst)))
              (packed (xa-par-pack-cacc cacc 0 nil nil))

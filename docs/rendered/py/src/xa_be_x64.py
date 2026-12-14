@@ -4436,7 +4436,7 @@ def xa_be_x64_peep_dead_rr_p(d, xs, ref_m, fuel: int):
                 return xa_be_x64_peep_dead_rr_p(d, tail(xs), ref_m, fuel)
             else:
                 return None
-        elif (al_num_eq(op, 51) or al_num_eq(op, 191)):
+        elif (al_num_eq(op, 51) or al_num_eq(op, 191) or al_num_eq(op, 267)):
             return xa_be_x64_peep_dead_rr_p(d, tail(xs), ref_m, fuel)
         elif al_num_eq(op, 21):
             return xa_be_x64_peep_dead_at_ret_p(d)
@@ -4583,6 +4583,7 @@ def xa_be_x64_pp_flags_dead_jmp_p(xs, lt_m, fuel: int):
             al_num_eq(op, 51) or
             al_num_eq(op, 186) or
             al_num_eq(op, 191) or
+            al_num_eq(op, 267) or
             al_num_eq(op, 148)):
             return xa_be_x64_pp_flags_dead_jmp_p(tail(xs), lt_m, al_wrap((fuel - 1)))
         else:

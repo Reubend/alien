@@ -4371,6 +4371,7 @@ private fun xaBeX64OvfSlotSafeP(op: Any?, ins: Any?): Any? {
             op == 185L ||
             op == 186L ||
             op == 191L ||
+            op == 267L ||
             op == 192L ||
             op == 193L ||
             op == 194L ||
@@ -4578,6 +4579,7 @@ private fun xaBeX64TcOvfBadRbpOpP(op: Any?, ins: Any?): Any? {
                 op == 185L ||
                 op == 186L ||
                 op == 191L ||
+                op == 267L ||
                 op == 192L ||
                 op == 193L ||
                 op == 194L ||

@@ -812,7 +812,7 @@ function xaBeX64LeafMirRegs(ins, lm, rmask, win64P, mo) {
     } else {
       return -1n;
     }
-  } else if (al_truthy(xaBeX64LeafInP(op, [0n, 21n, 51n, 191n, 52n]))) {
+  } else if (al_truthy(xaBeX64LeafInP(op, [0n, 21n, 51n, 191n, 267n, 52n]))) {
     return 0n;
   } else if (((op === 5n) || (op === 6n))) {
     if ((stringp(nth(1n, ins)) && lm.has(nth(2n, ins)))) {
@@ -1136,7 +1136,11 @@ function xaBeX64LeafUEmitInsts(xs, lm, rmask, win64P, memP, dead, acc, used) {
     const ins = head(xs);
     const op = (pairp(ins) ? head(ins) : null);
     if (al_truthy(dead)) {
-      return xaBeX64LeafUEmitInsts(tail(xs), lm, rmask, win64P, memP, true, ((al_equal(ins, [51n]) || al_equal(ins, [191n])) ? cons(ins, acc) : acc), used);
+      return xaBeX64LeafUEmitInsts(tail(xs), lm, rmask, win64P, memP, true, (
+        (al_equal(ins, [51n]) || al_equal(ins, [191n]) || al_equal(ins, [267n]))
+          ? cons(ins, acc)
+          : acc
+      ), used);
     } else {
       const m = xaBeX64LeafMirRegs(ins, lm, rmask, win64P, memP);
       if ((m < 0n)) {
@@ -1526,6 +1530,7 @@ function xaBeLeafPromoStep(ins, isa, scratch) {
           21n,
           51n,
           191n,
+          267n,
           10n,
           13n,
           22n,

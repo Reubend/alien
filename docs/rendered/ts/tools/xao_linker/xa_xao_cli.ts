@@ -2490,7 +2490,7 @@ export function xalStBtblAndXao7(): unknown {
                               const bx = readFile(elfX64);
                               const ba = readFile(elfA64);
                               xalRmTempDir(td);
-                              const cx = xalStCheckBtblElf(bx, 4184n, 4198400n, 4194496n, 4194540n, "x86-64 btbl");
+                              const cx = xalStCheckBtblElf(bx, 4184n, 4198400n, 4194496n, 4194572n, "x86-64 btbl");
                               if (al_truthy(cx)) {
                                 return cx;
                               } else {

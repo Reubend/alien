@@ -1186,13 +1186,13 @@ func xaObjElfBuildShstr(textSecName any, leafP any) any {
 	return []any{shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu, oLeaf}
 }
 
-// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
+// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 64 nil)`.
 // local
 func xaObjElfTailMeta(bundle any) any {
 	tail := xaObjBssDrop(bundle, 15)
 	m := func() any { if (pairp(tail) && pairp(alHead(tail))) { return alHead(tail) }; return nil }()
 	sec := func() any { if (pairp(m) && stringp(nth(0, m)) && (alLen(nth(0, m)) > 0)) { return nth(0, m) }; return ".text" }()
-	al := func() any { if (pairp(m) && pairp(alTail(m)) && numberp(nth(1, m)) && (nth(1, m) > 0)) { return nth(1, m) }; return 32 }()
+	al := func() any { if (pairp(m) && pairp(alTail(m)) && numberp(nth(1, m)) && (nth(1, m) > 0)) { return nth(1, m) }; return 64 }()
 	szm := func() any { if (pairp(m) && pairp(alTail(m)) && pairp(alTail(alTail(m)))) { return nth(2, m) }; return nil }()
 	return []any{sec, al, szm}
 }
@@ -2032,6 +2032,7 @@ func xaFfiCstrFlagsDeadP(xs any, live any, tails any, seen any) any {
 			37,
 			51,
 			191,
+			267,
 			56,
 			57,
 			58,
@@ -2113,6 +2114,7 @@ func xaFfiCstrReadsRegP(ins any, r any) any {
 			184,
 			185,
 			191,
+			267,
 			195,
 		},
 	)) {
@@ -2169,6 +2171,7 @@ func xaFfiCstrWritesRegP(ins any, r any) any {
 			184,
 			185,
 			191,
+			267,
 			195,
 		},
 	)) {
@@ -2509,7 +2512,7 @@ func xaFfiCstrAluOkP(ins any, allowed any) any {
 	op := func() any { if pairp(ins) { return alHead(ins) }; return nil }()
 	if (!numberp(op)) {
 		return nil
-	} else if ((op == 51) || (op == 191)) {
+	} else if ((op == 51) || (op == 191) || (op == 267)) {
 		return true
 	} else if alTruthy(xaBeX64LeafInP(
 		op,
@@ -2752,7 +2755,7 @@ func xaFfiCstrEmitInsts(xs any, fall any, cfg any, cnt any, ub any, dead any, ac
 				cnt,
 				ub,
 				true,
-				func() any { if (alEqual(ins, []any{51}) || alEqual(ins, []any{191})) { return alCons(ins, acc) }; return acc }(),
+				func() any { if (alEqual(ins, []any{51}) || alEqual(ins, []any{191}) || alEqual(ins, []any{267})) { return alCons(ins, acc) }; return acc }(),
 			)
 		} else if alTruthy(xaFfiCstrMirBailBlkP(xs)) {
 			return []any{alCons([]any{7, lBail}, acc), cnt, true}
