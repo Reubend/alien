@@ -907,6 +907,75 @@
         (and s8-ok (test-s9-bq-rot pkg td) (test-s9-ota-iv pkg td aost sb bad-slot ent)
              (test-s9e-postv1-inspect pkg td sb))))))
 
+;; Build n valid AOSH1 AUTH time rows (when collide-last=t, row n reuses row 1's case/dot-folded host on a distinct operator).
+(def- mk-aosh-scale-times ((i i64) (n i64) (collide-last bool) (sb !strbuf)) -> str
+  (if (fx> i n) (strbuf-to-str sb)
+    (let* ((host (if (and collide-last (fx= i n)) "T1.EXAMPLE.ORG." (cat "t" (str i) ".example.org")))
+           (pk (cat (bc/bpk-u32 i) (sub (bc/bpk-zero32) 4 32)))
+           (row (cat (bc/bpk-u32 i) (bc/bpk-u8 2) (bc/bpk-u8 3) (bc/bpk-u32 i) (bc/bpk-u32 50)
+                     (bc/bpk-u16 (len host)) host (bc/bpk-u16 123) (bc/bpk-u32 0) pk)))
+      (mk-aosh-scale-times (fx+ i 1) n collide-last (strbuf-push-str! sb row)))))
+
+;; Build n valid AOSH1 raw partition rows on one medium (when overlap-last=t, row n overlaps row 1).
+(def- mk-aosh-scale-parts ((i i64) (n i64) (overlap-last bool) (sb !strbuf)) -> str
+  (if (fx> i n) (strbuf-to-str sb)
+    (let* ((poff (if (and overlap-last (fx= i n)) 4096 (fx* i 4096)))
+           (row (cat (bc/bpk-u32 i) (bc/bpk-u64 1) (bc/bpk-u32 0) (bc/bpk-u32 0)
+                     "0123456789abcdef" (bc/bpk-u64 poff) (bc/bpk-u64 4096)
+                     (bc/bpk-u32 4096) (bc/bpk-u32 4096) (bc/bpk-u32 4096)
+                     (bc/bpk-u8 0) (bc/bpk-u8 2) (bc/bpk-u64 0) (bc/bpk-u64 0) (bc/bpk-u32 0) (bc/bpk-u32 0))))
+      (mk-aosh-scale-parts (fx+ i 1) n overlap-last (strbuf-push-str! sb row)))))
+
+;; Build n AOSP1 space rows (when dup-last=t, row n repeats space name "sp1").
+(def- mk-aosp-scale-spaces ((i i64) (n i64) (dup-last bool) (sb !strbuf)) -> str
+  (if (fx> i n) (strbuf-to-str sb)
+    (let* ((nm (if (and dup-last (fx= i n)) "sp1" (cat "sp" (str i))))
+           (row (cat (bc/bpk-u64 i) (bc/bpk-u16 (len nm)) nm
+                     (bc/bpk-u64 2) (bc/bpk-u8 0) (bc/bpk-u8 0) (bc/bpk-u8 0)
+                     (bc/bpk-u64 4096) (bc/bpk-u64 4096) (bc/bpk-u32 10) (bc/bpk-u32 1024))))
+      (mk-aosp-scale-spaces (fx+ i 1) n dup-last (strbuf-push-str! sb row)))))
+
+;; Build n AOSP1 grant rows targeting spaces 551..650 (or unknown space 9999 when bad-last=t).
+(def- mk-aosp-scale-grants ((i i64) (n i64) (bad-last bool) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let* ((dom (fx+ 2 (fx/ i 100)))
+           (sid (if (and bad-last (fx= i (fx- n 1))) 9999 (fx+ 551 (fxmod i 100))))
+           (row (cat (bc/bpk-u16 1) "a" (bc/bpk-u64 dom) (bc/bpk-u8 0) (bc/bpk-u8 0)
+                     (bc/bpk-u64 sid) (bc/bpk-u16 1) (bc/bpk-u16 1) (bc/bpk-u16 1)
+                     (bc/bpk-u8 0) (bc/bpk-u8 0) (bc/bpk-u8 0) (bc/bpk-u16 0))))
+      (mk-aosp-scale-grants (fx+ i 1) n bad-last (strbuf-push-str! sb row)))))
+
+;; S11: hostile 64 KiB AOSH1/AOSP1 wire-parser scale regressions (O(N)/O(N log N) + exact conflict rejection).
+(def- test-s11-policy-wire-scale () -> bool !io
+  (let* ((wrow (cat (bc/bpk-u64 2) (bc/bpk-u32 1000) (bc/bpk-u32 0) (bc/bpk-u8 1) (bc/bpk-u8 1)))
+         (wt-ok (cat "AOSH1" (bc/bpk-u16 5) (bc/bpk-u16 0) (bc/bpk-u16 0) (bc/bpk-u16 900) (bc/bpk-u16 0)
+                     (bc/bpk-u16 1) (bc/bpk-u16 0) (bc/bpk-u16 0) (bc/bpk-u16 0)
+                     (mk-aosh-scale-times 1 900 nil (strbuf-new 65536)) wrow))
+         (wt-bad (cat "AOSH1" (bc/bpk-u16 5) (bc/bpk-u16 0) (bc/bpk-u16 0) (bc/bpk-u16 900) (bc/bpk-u16 0)
+                      (bc/bpk-u16 1) (bc/bpk-u16 0) (bc/bpk-u16 0) (bc/bpk-u16 0)
+                      (mk-aosh-scale-times 1 900 t (strbuf-new 65536)) wrow))
+         (wp-ok (cat "AOSH1" (bc/bpk-u16 5) (bc/bpk-u16 0) (bc/bpk-u16 0) (bc/bpk-u16 0) (bc/bpk-u16 0)
+                     (bc/bpk-u16 1) (bc/bpk-u16 720) (bc/bpk-u16 0) (bc/bpk-u16 0)
+                     wrow (mk-aosh-scale-parts 1 720 nil (strbuf-new 65536))))
+         (wp-bad (cat "AOSH1" (bc/bpk-u16 5) (bc/bpk-u16 0) (bc/bpk-u16 0) (bc/bpk-u16 0) (bc/bpk-u16 0)
+                      (bc/bpk-u16 1) (bc/bpk-u16 720) (bc/bpk-u16 0) (bc/bpk-u16 0)
+                      wrow (mk-aosh-scale-parts 1 720 t (strbuf-new 65536))))
+         (sp-ok (mk-aosp-scale-spaces 1 650 nil (strbuf-new 35000)))
+         (gr-ok (mk-aosp-scale-grants 0 900 nil (strbuf-new 35000)))
+         (wa-ok (cat "AOSP1" (bc/bpk-u8 0) (bc/bpk-u32 650) sp-ok (bc/bpk-u32 900) gr-ok))
+         (wa-dup (cat "AOSP1" (bc/bpk-u8 0) (bc/bpk-u32 650) (mk-aosp-scale-spaces 1 650 t (strbuf-new 35000))
+                      (bc/bpk-u32 900) gr-ok))
+         (wa-badg (cat "AOSP1" (bc/bpk-u8 0) (bc/bpk-u32 650) sp-ok
+                       (bc/bpk-u32 900) (mk-aosp-scale-grants 0 900 t (strbuf-new 35000)))))
+    (chk (and (res/ok-p (pw/bpk-decode-aosh1-wire wt-ok))
+              (res/err-p (pw/bpk-decode-aosh1-wire wt-bad))
+              (res/ok-p (pw/bpk-decode-aosh1-wire wp-ok))
+              (res/err-p (pw/bpk-decode-aosh1-wire wp-bad))
+              (res/ok-p (pw/bpk-decode-aosp1-wire wa-ok))
+              (res/err-p (pw/bpk-decode-aosp1-wire wa-dup))
+              (res/err-p (pw/bpk-decode-aosp1-wire wa-badg)))
+         "S11: 64 KiB AOSH1 (900 AUTH times / 720 parts) & AOSP1 (650 sp / 900 gr) decode in O(N log N) and reject conflicts" t)))
+
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((cwd0 (sh/cwd)) (root (if (null cwd0) "." cwd0))
          (td0 (sh/mktemp-dir "bpk-m3-spine")) (td (if (null td0) nil (sh/realpath-existing td0))))
@@ -921,9 +990,10 @@
                              (fx= (ej/ej-round-up mx 4096 mx) mx)
                              (equal (ej/ej-pad-to "ab" 0) "ab")))
                       "S10: os_hal_flash_ej ej-uint/ej-round-up/ej-pad-to 61-bit & div0 seals" t))
+             (g6 (test-s11-policy-wire-scale))
              (_rm (sh/rm-rf td)))
         (cond
-          ((or (not g1) (not g2) (eq g3 'fail) (not g4) (not g5))
+          ((or (not g1) (not g2) (eq g3 'fail) (not g4) (not g5) (not g6))
            (progn (print-err "[FAIL] run_os_bpk_spine_test: one or more cross-subsystem spine checks failed") 1))
           ((eq g3 'skip)
            (progn (print "[PASS-WITH-SKIPS] run_os_bpk_spine_test: S1..S6 & S8..S9 passed (S7 skipped: node absent)") 0))

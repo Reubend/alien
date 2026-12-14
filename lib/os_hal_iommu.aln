@@ -113,7 +113,6 @@
   ;; ---------------------------------------------------------------------------
   ;; 1. Constants & Core Types (Sections 7.1, 7.3)
   ;; ---------------------------------------------------------------------------
-
   ;; IOMMU architecture kind: Intel VT-d.
   (def IOMMU-VTD () -> i64 1)
   ;; IOMMU architecture kind: Arm SMMUv3.
@@ -126,7 +125,6 @@
   (def IOMMU-X86-MSI-LO () -> i64 4276092928)
   ;; Exclusive end of x86 interrupt window (0xFEF00000).
   (def IOMMU-X86-MSI-HI () -> i64 4277141504)
-
   ;; Intel VT-d register offsets (Intel VT-d Architecture Spec Section 10.4).
   (def VTD-REG-VER () -> i64 0)
   ;; VT-d Capability Register offset (0x08).
@@ -155,7 +153,6 @@
   (def VTD-REG-IQA () -> i64 144)
   ;; VT-d Interrupt Remapping Table Address Register offset (0xB8).
   (def VTD-REG-IRTA () -> i64 184)
-
   ;; VT-d GCMD/GSTS bit 23: Compatibility Format Interrupt (0 = blocked).
   (def VTD-GCMD-CFI () -> i64 8388608)
   ;; VT-d GCMD/GSTS bit 24: Set Interrupt Remap Table Pointer / IRTPS.
@@ -178,7 +175,6 @@
   (def VTD-PMEN-EPM () -> i64 2147483648)
   ;; VT-d PMEN bit 0: Protected Region Status.
   (def VTD-PMEN-PRS () -> i64 1)
-
   ;; VT-d QI descriptor: Context-Cache Invalidate.
   (def VTD-QI-CC-INV () -> i64 1)
   ;; VT-d QI descriptor: IOTLB Invalidate.
@@ -193,7 +189,6 @@
   (def VTD-INV-DOMAIN () -> i64 2)
   ;; VT-d invalidation granularity: Page-selective.
   (def VTD-INV-PAGE () -> i64 3)
-
   ;; Arm SMMUv3 register offsets (ARM IHI 0070 Section 6.2).
   (def SMMU-REG-IDR0 () -> i64 0)
   ;; SMMUv3 IDR1 register offset (0x0004).
@@ -234,7 +229,6 @@
   (def SMMU-REG-EVENTQ-PROD-P0 () -> i64 168)
   ;; SMMUv3 EVENTQ_CONS Page-0 alias offset (0x00AC, page0-only implementations).
   (def SMMU-REG-EVENTQ-CONS-P0 () -> i64 172)
-
   ;; SMMUv3 CR0 bit 0: SMMUEN.
   (def SMMU-CR0-SMMUEN () -> i64 1)
   ;; SMMUv3 CR0 bit 2: EVENTQEN.
@@ -245,7 +239,6 @@
   (def SMMU-GBPA-ABORT () -> i64 1048576)
   ;; SMMUv3 GBPA bit 31: UPDATE.
   (def SMMU-GBPA-UPDATE () -> i64 2147483648)
-
   ;; SMMUv3 command opcode 0x03: CMD_CFGI_STE.
   (def SMMU-CMD-CFGI-STE () -> i64 3)
   ;; SMMUv3 command opcode 0x04: CMD_CFGI_ALL.
@@ -266,66 +259,51 @@
   (def SMMU-DEFAULT-EVENTQ-LOG2 () -> i64 7)
   ;; Default SMMUv3 2-level stream table SPLIT (6 = 64 L2 STEs = 4 KiB per L2 table).
   (def SMMU-DEFAULT-SPLIT () -> i64 6)
-
   ;; Half-open physical address range [base, base + size).
   (struct IommuRange (base i64) (size i64))
-
   ;; DMAR Reserved Memory Region Reporting (RMRR) descriptor scoped by segment.
   (struct IommuRmrr (seg i64) (base i64) (limit i64) (rids (list i64)) (is-usb bool))
-
   ;; Hardware capability summary used by attach gating and geometry validation (Section 7.3).
   (struct IommuCaps
     (kind i64) (granule-4k bool) (addr-bits i64) (out-addr-bits i64) (coherent bool)
     (sagaw-4level bool) (qi-cap bool) (ir-cap bool) (drd bool) (dwd bool)
     (s2p bool) (el2-tlbi bool) (sidsize i64) (sync-qualified bool) (coverage-ok bool)
     (two-lvl-cap bool) (max-doms i64) (page0-only bool) (frcd-base i64) (nfr i64))
-
   ;; One active IOVA -> physical mapping installed in a group's IOMMU domain.
   (struct IommuMapEntry
     (group-id i64) (iova i64) (phys i64) (len i64) (perm i64) (is-loan bool))
-
   ;; Kernel-validated pinned physical frame run binding phys + Root-5 provenance + device/slot identity.
   (struct IommuPinnedFrame
     (phys i64) (len i64) (frame-kind i64) (frame-owner i64) (frame-holder i64) (dev-id i64) (slot-id i64))
-
   ;; Verified USB controller handoff receipt required before VT-d RMRR removal (Section 7.1 step 4).
   (struct UsbHandoffReceipt
     (seg i64) (rid i64) (bme-cleared bool) (reset-done bool) (handoff-done bool))
-
   ;; Pending invalidation ticket tying hardware barrier completion to an exact HalRetire ticket, IOVA & ring slots.
   (struct PendingInv
     (unit-id i64) (ticket i64) (hal-ticket i64) (group-id i64) (iova i64) (len i64)
     (is-abort bool) (q-slots i64))
-
   ;; Pending RMRR removal bound to (unit-id, ticket, seg, rid, base, limit, usb-handoff-acked, expected-q-tail, q-slots).
   (struct PendingRmrrRem
     (unit-id i64) (ticket i64) (seg i64) (rid i64) (base i64) (limit i64)
     (usb-handoff-acked bool) (expected-q-tail i64) (q-slots i64))
-
   ;; Affine linear monotonic bring-up execution context (private constructor & backing !vec: Alien's static
   ;; uniqueness checker forbids reusing any prior IommuExecCtx across planning or acknowledgment calls).
   (newtype IommuExecCtx (!vec any))
-
   ;; Create an initial affine linear bring-up execution context starting at attempt ID 1 with no consumed IDs.
   (def iommu-exec-ctx-init () -> IommuExecCtx
     (make-iommuexecctx (vec 1 nil (res/Err "ERR_STATE") (res/Err "ERR_STATE"))))
-
   ;; Read the next unallocated attempt ID from borrowed ctx without consuming it.
   (def iommuexecctx-next-attempt ((ctx &IommuExecCtx)) -> i64
     (at (iommuexecctx-val ctx) 0))
-
   ;; Read the list of consumed attempt IDs from borrowed ctx without consuming it.
   (def iommuexecctx-consumed ((ctx &IommuExecCtx)) -> (list i64)
     (at (iommuexecctx-val ctx) 1))
-
   ;; Read the last bring-up plan Result stored in borrowed ctx without consuming it.
   (def iommu-ctx-plan ((ctx &IommuExecCtx)) -> (res/Result IommuPlan str)
     (at (iommuexecctx-val ctx) 2))
-
   ;; Read the last acknowledged IommuUnit Result stored in borrowed ctx without consuming it.
   (def iommu-ctx-unit ((ctx &IommuExecCtx)) -> (res/Result IommuUnit str)
     (at (iommuexecctx-val ctx) 3))
-
   ;; Update affine ctx in place with a bring-up plan Result, advancing next-attempt when advance-p is true.
   (def- iommu-ctx-set-plan ((ctx IommuExecCtx) (r (res/Result IommuPlan str)) (advance-p bool)) -> IommuExecCtx
     (let* (((v !vec) (iommuexecctx-val ctx))
@@ -333,7 +311,6 @@
            ((v1 !vec) (if advance-p (put v 0 (fx+ nxt 1)) v))
            ((v2 !vec) (put v1 2 r)))
       (make-iommuexecctx v2)))
-
   ;; Update affine ctx in place with an acknowledgment Result, recording consumed-att when > 0.
   (def- iommu-ctx-set-unit ((ctx IommuExecCtx) (r (res/Result IommuUnit str)) (consumed-att i64)) -> IommuExecCtx
     (let* (((v !vec) (iommuexecctx-val ctx))
@@ -341,13 +318,11 @@
            ((v1 !vec) (if (fx> consumed-att 0) (put v 1 (cons consumed-att cids)) v))
            ((v2 !vec) (put v1 3 r)))
       (make-iommuexecctx v2)))
-
   ;; Verified hardware readback receipt required by iommu-ack-bringup before enabling an IOMMU unit.
   (struct IommuBringupReceipt
     (unit-id i64) (kind i64) (plan-seq i64) (attempt-id i64) (plan-digest i64) (status-paddr i64)
     (status-reg i64) (aux-reg i64) (q-head i64) (q-tail i64)
     (wait-status i64) (inherited-verified bool) (bus-ops-executed i64))
-
   ;; Pure control-plane state of one IOMMU unit.
   (struct IommuUnit
     (unit-id i64) (seg i64) (kind i64) (caps IommuCaps) (effective-max-addr i64)
@@ -359,12 +334,10 @@
     (rid-to-group (map i64 i64)) (mappings (map i64 (list IommuMapEntry)))
     (pending-invs (list PendingInv)) (lost-tickets (list i64))
     (next-dom-id i64) (inv-seq i64) (q-tail i64) (q-inflight i64))
-
   ;; Inherited VT-d firmware state observed at kernel entry (Sections 7.1, 13.1).
   (struct VtdInherited
     (gsts i64) (dmar-opt-in-only bool) (tables-block-non-rmrr bool)
     (tables-in-reclaimable-ram bool) (iq-pending i64))
-
   ;; Logical IOMMU control-plane operations emitted in strict protocol order.
   (data IommuOp
     (IopBuildBlockingTables (unit-id i64) (rmrr-count i64))
@@ -396,7 +369,6 @@
     (IopClearPte (unit-id i64) (dom-id i64) (iova i64) (len i64))
     (IopClearVtdFault (unit-id i64) (frcd-off i64))
     (IopAdvanceEventqCons (unit-id i64) (new-cons i64)))
-
   ;; Numeric variant index of IommuOp (for deterministic order checks).
   (def iommu-op-kind ((op IommuOp)) -> i64
     (match op
@@ -410,21 +382,17 @@
       ((IopSmmuCmd _ _ _ _ _) 22) ((IopSmmuSync _ _) 23) ((IopSmmuEnable _) 24)
       ((IopVerifyInheritedTables _) 25) ((IopInstallPte _ _ _ _ _ _) 26)
       ((IopClearPte _ _ _ _) 27) ((IopClearVtdFault _ _) 28) ((IopAdvanceEventqCons _ _) 29)))
-
   ;; Result of a pure IOMMU control-plane transition: updated unit state, logical ops and MMIO BusOps.
   (struct IommuPlan (unit IommuUnit) (ops (list IommuOp)) (bus-ops (list ht/BusOp)))
-
   ;; Result of a fatal IOMMU fault/GERROR handler: updated unit (with admit-disabled), HalRes and ack BusOps.
   (struct IommuFaultRes (unit IommuUnit) (hal hc/HalRes) (bus-ops (list ht/BusOp)))
 
   ;; ---------------------------------------------------------------------------
   ;; 2. Attach Gating, Aperture Intersection & RMRR Validation (Sections 7.1, 7.3)
   ;; ---------------------------------------------------------------------------
-
   ;; True iff x is in [lo, hi].
   (def- inr ((x i64) (lo i64) (hi i64)) -> bool
     (and (fx>= x lo) (fx<= x hi)))
-
   ;; True iff [a, a + la) and [b, b + lb) overlap (overflow-free across full 61-bit signed fixnums).
   (def- overlap-p ((a i64) (la i64) (b i64) (lb i64)) -> bool
     (and (fx> la 0)
@@ -434,7 +402,6 @@
          (if (and (fx>= a 0) (fx< b 0)) (and (fx< a lb) (fx> b (fx- a lb))) (fx< (fx- a b) lb)))
         ((and (fx>= b 0) (fx< a 0)) (and (fx< b la) (fx> a (fx- b la))))
         (t (fx< (fx- b a) la)))))
-
   ;; True iff [base, base + size) fits wholly inside some range in rs.
   (def- in-any-range-p ((base i64) (size i64) (rs (list IommuRange))) -> bool
     (if (null rs)
@@ -443,7 +410,6 @@
         (if (and (fx>= rsz 0) (fx>= base rb) (fx<= size rsz) (fx<= (fx- base rb) (fx- rsz size)))
           t
           (in-any-range-p base size (cdr rs))))))
-
   ;; True iff [base, base + size) is disjoint from every range in rs.
   (def- disjoint-all-p ((base i64) (size i64) (rs (list IommuRange))) -> bool
     (if (null rs)
@@ -452,24 +418,20 @@
         (if (overlap-p base size (iommurange-base r) (iommurange-size r))
           nil
           (disjoint-all-p base size (cdr rs))))))
-
   ;; Intersect unit input/output address widths with the 52-bit policy aperture.
   (def iommu-effective-max-addr ((in-bits i64) (out-bits i64)) -> i64
     (let* ((b1 (if (fx<= in-bits out-bits) in-bits out-bits))
            (b (if (fx<= b1 52) b1 52)))
       (if (fx< b 12) 0 (fx- (fxshl 1 b) 1))))
-
   ;; True iff the unit has a qualified invalidation drain barrier (CAP.DRD && CAP.DWD on VT-d, or
   ;; qualified CMD_SYNC on SMMUv3); otherwise it runs in bounce-path mode.
   (def iommu-qualified-barrier-p ((caps IommuCaps)) -> bool
     (if (fx= (iommucaps-kind caps) (IOMMU-VTD))
       (and (iommucaps-drd caps) (iommucaps-dwd caps))
       (iommucaps-sync-qualified caps)))
-
   ;; True iff SMMUv3 needs a 2-level stream table (linear iff 2^sidsize * 64 <= 65536, i.e. sidsize <= 10).
   (def iommu-smmu-stream-2level-p ((sidsize i64)) -> bool
     (fx> sidsize 10))
-
   ;; Enforce Section 7.3 attach gating and geometry ceilings; returns effective max address on success.
   (def iommu-attach-gate ((caps IommuCaps)) -> (res/Result i64 str)
     (let ((k (iommucaps-kind caps)))
@@ -496,47 +458,106 @@
          ;; Selected 4-level VT-d page table caps input address width at 48 bits.
          (let ((in-b (if (fx= k (IOMMU-VTD)) 48 (iommucaps-addr-bits caps))))
            (res/Ok (iommu-effective-max-addr in-b (iommucaps-out-addr-bits caps))))))))
-
+  ;; True iff range a precedes b in (base ASC, size DESC) order.
+  (def- irng-lt-p ((a IommuRange) (b IommuRange)) -> bool
+    (or (fx< (iommurange-base a) (iommurange-base b))
+        (and (fx= (iommurange-base a) (iommurange-base b)) (fx> (iommurange-size a) (iommurange-size b)))))
+  ;; Prepend reversed rev onto tail in O(1) stack.
+  (def- rev-app-irng ((rev (list IommuRange)) (tail (list IommuRange))) -> (list IommuRange)
+    (if (null rev) tail (rev-app-irng (cdr rev) (cons (car rev) tail))))
+  ;; Tail-recursive merge of two sorted IommuRange lists.
+  (def- irng-merge ((a (list IommuRange)) (b (list IommuRange)) (acc (list IommuRange))) -> (list IommuRange)
+    (cond ((null a) (rev-app-irng acc b)) ((null b) (rev-app-irng acc a))
+          ((irng-lt-p (car a) (car b)) (irng-merge (cdr a) b (cons (car a) acc)))
+          (t (irng-merge a (cdr b) (cons (car b) acc)))))
+  ;; Bottom-up O(N log N) O(1)-stack merge sort for IommuRange lists.
+  (def- irng-sort-step ((runs (list (list IommuRange))) (acc (list (list IommuRange)))) -> (list IommuRange)
+    (cond
+      ((null runs)
+       (cond
+         ((null acc) nil)
+         ((null (cdr acc)) (car acc))
+         (t (irng-sort-step (reverse acc) nil))))
+      ((null (cdr runs)) (irng-sort-step nil (cons (car runs) acc)))
+      (t (irng-sort-step (cdr (cdr runs)) (cons (irng-merge (car runs) (car (cdr runs)) nil) acc)))))
+  ;; Filter positive-size (and non-negative when nonneg) IommuRanges and sort by (base ASC, size DESC).
+  (def- irng-sort ((rs (list IommuRange)) (nonneg bool) (acc (list (list IommuRange)))) -> (list IommuRange)
+    (if (null rs) (irng-sort-step acc nil)
+      (let ((r (car rs)))
+        (if (and (fx> (iommurange-size r) 0) (or (not nonneg) (fx>= (iommurange-base r) 0)))
+          (irng-sort (cdr rs) nonneg (cons (list r) acc))
+          (irng-sort (cdr rs) nonneg acc)))))
+  ;; True iff r2 lies inside r1 (r1.base <= r2.base guaranteed; 61-bit overflow-safe).
+  (def- irng-covers-p ((r1 IommuRange) (r2 IommuRange)) -> bool
+    (let ((b1 (iommurange-base r1)) (s1 (iommurange-size r1)) (b2 (iommurange-base r2)) (s2 (iommurange-size r2)))
+      (and (fx<= s2 s1) (fx<= (fx- b2 b1) (fx- s1 s2)))))
+  ;; Prune dominated ranges from sorted IommuRange list so base and end strictly increase.
+  (def- irng-prune ((rs (list IommuRange)) (acc (list IommuRange))) -> (list IommuRange)
+    (cond ((null rs) (reverse acc))
+          ((and (not (null acc)) (irng-covers-p (car acc) (car rs))) (irng-prune (cdr rs) acc))
+          (t (irng-prune (cdr rs) (cons (car rs) acc)))))
+  ;; True iff sorted IommuRange list rs has pairwise disjoint intervals.
+  (def- irng-disj-adj-p ((rs (list IommuRange))) -> bool
+    (or (null rs) (null (cdr rs))
+        (let ((a (car rs)) (b (car (cdr rs))))
+          (and (not (overlap-p (iommurange-base a) (iommurange-size a) (iommurange-base b) (iommurange-size b)))
+               (irng-disj-adj-p (cdr rs))))))
+  ;; True iff every range in sorted bs fits inside some range in sorted+pruned ps.
+  (def- irng-all-in-p ((bs (list IommuRange)) (ps (list IommuRange))) -> bool
+    (cond ((null bs) t) ((null ps) nil)
+          ((fx< (iommurange-base (car bs)) (iommurange-base (car ps))) nil)
+          ((and (not (null (cdr ps))) (fx<= (iommurange-base (car (cdr ps))) (iommurange-base (car bs))))
+           (irng-all-in-p bs (cdr ps)))
+          ((irng-covers-p (car ps) (car bs)) (irng-all-in-p (cdr bs) ps))
+          (t nil)))
+  ;; True iff sorted bs is disjoint from every range in sorted+pruned non-negative ps.
+  (def- irng-all-disj-p ((bs (list IommuRange)) (ps (list IommuRange))) -> bool
+    (cond ((or (null bs) (null ps)) t)
+          (t (let ((b (car bs)) (p (car ps)))
+               (cond ((overlap-p (iommurange-base b) (iommurange-size b) (iommurange-base p) (iommurange-size p)) nil)
+                     ((fx<= (iommurange-base b) (iommurange-base p)) (irng-all-disj-p (cdr bs) ps))
+                     (t (irng-all-disj-p bs (cdr ps))))))))
   ;; Validate all RMRR regions lie strictly inside fw-reserved memory, outside ram-ranges, page-aligned,
-  ;; within max-addr, valid segment/RIDs and pairwise disjoint (Section 7.1).
+  ;; within 52-bit max-addr, valid segment/RIDs and pairwise disjoint in O(N log N) (Section 7.1).
   (def iommu-validate-rmrrs ((rmrrs (list IommuRmrr)) (fw-reserved (list IommuRange))
                              (ram-ranges (list IommuRange)) (max-addr i64)) -> (res/Result bool str)
-    (validate-rmrr-loop rmrrs nil fw-reserved ram-ranges max-addr))
-
+    (if (or (fx< max-addr 0) (fx> max-addr 4503599627370495))
+      (res/Err "ERR_ARG")
+      (match (validate-rmrr-loop rmrrs nil max-addr)
+        ((res/Err e) (res/Err e))
+        ((res/Ok rs)
+         (let ((s-rs (irng-sort rs t nil)))
+           (cond
+             ((and (not (null s-rs)) (not (irng-all-in-p s-rs (irng-prune (irng-sort fw-reserved t nil) nil))))
+              (res/Err "ERR_RIGHTS"))
+             ((and (not (null s-rs)) (not (irng-all-disj-p s-rs (irng-prune (irng-sort ram-ranges t nil) nil))))
+              (res/Err "ERR_RIGHTS"))
+             ((not (irng-disj-adj-p s-rs)) (res/Err "ERR_CORRUPT"))
+             (t (res/Ok t))))))))
   ;; True iff every RID in rs is within 16-bit PCI requester space [0, 65535].
   (def- rids-u16-p ((rs (list i64))) -> bool
     (cond
       ((null rs) t)
       ((not (inr (car rs) 0 65535)) nil)
       (t (rids-u16-p (cdr rs)))))
-
-  ;; Loop validating RMRR entries and checking pairwise disjointness.
-  (def- validate-rmrr-loop ((rs (list IommuRmrr)) (seen (list IommuRange))
-                            (fw (list IommuRange)) (ram (list IommuRange)) (max-addr i64))
-      -> (res/Result bool str)
+  ;; Collect and field-validate RMRR entries within 52-bit max-addr.
+  (def- validate-rmrr-loop ((rs (list IommuRmrr)) (acc (list IommuRange)) (max-addr i64))
+      -> (res/Result (list IommuRange) str)
     (if (null rs)
-      (res/Ok t)
+      (res/Ok acc)
       (let* ((r (car rs)) (b (iommurmrr-base r)) (lim (iommurmrr-limit r)))
         (cond
           ((or (not (inr (iommurmrr-seg r) 0 65535)) (not (rids-u16-p (iommurmrr-rids r))))
            (res/Err "ERR_CORRUPT"))
           ((or (fx< b 0) (fx< lim b) (fx> lim max-addr) (null (iommurmrr-rids r))) (res/Err "ERR_CORRUPT"))
           ((or (not (fx= (fxand b 4095) 0)) (not (fx= (fxand (fx+ lim 1) 4095) 0))) (res/Err "ERR_CORRUPT"))
-          (t
-           (let ((sz (fx+ (fx- lim b) 1)))
-             (cond
-               ((not (in-any-range-p b sz fw)) (res/Err "ERR_RIGHTS"))
-               ((not (disjoint-all-p b sz ram)) (res/Err "ERR_RIGHTS"))
-               ((not (disjoint-all-p b sz seen)) (res/Err "ERR_CORRUPT"))
-               (t (validate-rmrr-loop (cdr rs) (cons (make-iommurange b sz) seen) fw ram max-addr)))))))))
-
+          (t (validate-rmrr-loop (cdr rs) (cons (make-iommurange b (fx+ (fx- lim b) 1)) acc) max-addr))))))
   ;; True iff any RMRR in rs matches (seg, rid).
   (def- rmrr-covers-seg-rid-p ((rs (list IommuRmrr)) (seg i64) (rid i64)) -> bool
     (cond
       ((null rs) nil)
       ((and (fx= (iommurmrr-seg (car rs)) seg) (member rid (iommurmrr-rids (car rs)))) t)
       (t (rmrr-covers-seg-rid-p (cdr rs) seg rid))))
-
   ;; True iff any RMRR in rs matching (seg, rid) is a USB RMRR.
   (def- rmrr-usb-seg-rid-p ((rs (list IommuRmrr)) (seg i64) (rid i64)) -> bool
     (cond
@@ -544,44 +565,36 @@
       ((and (fx= (iommurmrr-seg (car rs)) seg) (member rid (iommurmrr-rids (car rs))))
        (iommurmrr-is-usb (car rs)))
       (t (rmrr-usb-seg-rid-p (cdr rs) seg rid))))
-
   ;; True iff (seg, rid) has a pending unacknowledged RMRR removal.
   (def- pending-rmrr-p ((ps (list PendingRmrrRem)) (seg i64) (rid i64)) -> bool
     (cond
       ((null ps) nil)
       ((and (fx= (pendingrmrrrem-seg (car ps)) seg) (fx= (pendingrmrrrem-rid (car ps)) rid)) t)
       (t (pending-rmrr-p (cdr ps) seg rid))))
-
   ;; True iff (seg, rid) is NOT covered by any active RMRR or pending unacknowledged removal (Section 13.1).
   (def iommu-can-attach-requester-p ((u IommuUnit) (seg i64) (rid i64)) -> bool
     (and (not (rmrr-covers-seg-rid-p (iommuunit-rmrrs u) seg rid))
          (not (pending-rmrr-p (iommuunit-pending-rmrrs u) seg rid))))
-
   ;; Split a 52-bit physical address into (lo32 . hi32).
   (def- split64 ((addr i64)) -> (pair i64 i64)
     (cons (fxand addr 4294967295) (fxand (fxshr addr 32) 4294967295)))
-
   ;; True iff addr is naturally aligned to max(4096, sz) and [addr, addr + sz) lies in [4096, max-addr].
   (def- table-region-ok-p ((addr i64) (sz i64) (max-addr i64)) -> bool
     (let ((al (if (fx> sz 4096) sz 4096)))
       (and (fx>= addr 4096) (fx>= sz 4096) (fx= (fxand addr (fx- al 1)) 0)
            (fx<= addr max-addr) (fx<= sz (fx- (fx+ max-addr 1) addr)))))
-
   ;; True iff [base, base + sz) is disjoint from every RMRR region in rs.
   (def- disjoint-rmrrs-p ((base i64) (sz i64) (rs (list IommuRmrr))) -> bool
     (if (null rs)
       t
       (let* ((r (car rs)) (rb (iommurmrr-base r)) (rsz (fx+ (fx- (iommurmrr-limit r) rb) 1)))
         (if (overlap-p base sz rb rsz) nil (disjoint-rmrrs-p base sz (cdr rs))))))
-
   ;; Mix one i64 into a 52-bit rolling digest accumulator.
   (def- hash-mix ((acc i64) (v i64)) -> i64
     (fxand (fxxor (fx* acc 31) (fx+ (fxand v 4503599627370495) 1315423911)) 4503599627370495))
-
   ;; Deterministically hash every element of an i64 list (order- and length-sensitive).
   (def- hash-i64-list ((xs (list i64)) (acc i64)) -> i64
     (if (null xs) (hash-mix acc 17) (hash-i64-list (cdr xs) (hash-mix acc (car xs)))))
-
   ;; Deterministic hash of an RMRR list binding seg, base, limit, is-usb, count, and every RID.
   (def- hash-rmrrs ((rs (list IommuRmrr)) (acc i64)) -> i64
     (if (null rs)
@@ -591,7 +604,6 @@
              (h1 (hash-mix (hash-mix h0 (if (iommurmrr-is-usb r) 1 0)) (length (iommurmrr-rids r))))
              (h2 (hash-i64-list (iommurmrr-rids r) h1)))
         (hash-rmrrs (cdr rs) h2))))
-
   ;; Deterministic hash of emitted BusOps so bring-up plan digests bind the exact MMIO/QI sequence.
   (def- hash-bus-ops ((ops (list ht/BusOp)) (acc i64)) -> i64
     (if (null ops)
@@ -606,7 +618,6 @@
                  ((ht/DelayUs u) (hash-mix (hash-mix acc 5) u))
                  (_ (hash-mix acc 6)))))
         (hash-bus-ops (cdr ops) h))))
-
   ;; Deterministic 52-bit plan digest binding bring-up receipt to exact table bases, queue tail, plan-seq & config.
   (def iommu-plan-digest-full ((uid i64) (kind i64) (t0 i64) (t1 i64) (t2 i64) (sp i64)
                                (qt i64) (pseq i64) (extra i64)) -> i64
@@ -615,11 +626,9 @@
            (h3 (fxand (fxxor (fx* h2 31) (fx+ t2 (fx* sp 19))) 4503599627370495))
            (h4 (fxand (fxxor (fx* h3 31) (fx+ (fx* qt 257) pseq)) 4503599627370495)))
       (fxand (fxxor (fx* h4 31) extra) 4503599627370495)))
-
   ;; Deterministic 52-bit plan digest (extra = 0 compatibility wrapper).
   (def iommu-plan-digest ((uid i64) (kind i64) (t0 i64) (t1 i64) (t2 i64) (sp i64) (qt i64) (pseq i64)) -> i64
     (iommu-plan-digest-full uid kind t0 t1 t2 sp qt pseq 0))
-
   ;; True iff four hardware-table regions (3 tables + status page) are valid, pairwise disjoint,
   ;; strictly inside kernel-owned table-pool, AND disjoint from RMRRs, fw-reserved, and allocatable ram-ranges!
   (def- four-tables-ok-p ((a i64) (sa i64) (b i64) (sb i64) (c i64) (sc i64)
@@ -641,24 +650,20 @@
   ;; ---------------------------------------------------------------------------
   ;; 3. Intel VT-d Bring-Up, Inherited Takeover, Ack & RMRR Removal (Sections 7.1, 7.3)
   ;; ---------------------------------------------------------------------------
-
   ;; Emit VT-d GCMD write + GSTS readback + WaitEvent POLL.
   (def- vtd-gcmd-ops ((val i64) (rd-id i64)) -> (list ht/BusOp)
     (list (ht/MmioWr 0 (VTD-REG-GCMD) 4 (fxand val 4294967295) 0)
           (ht/MmioRd 0 (VTD-REG-GSTS) 4 rd-id)
           (ht/WaitEvent (ht/WAIT-POLL) 100000)))
-
   ;; Emit VT-d 64-bit register write (RTADDR / IQA / IRTA).
   (def- vtd-wr64-op ((off i64) (val i64)) -> ht/BusOp
     (let ((p (split64 val)))
       (ht/MmioWr 0 off 8 (car p) (cdr p))))
-
   ;; Emit one 16-byte VT-d QI descriptor write to win=1 at ring slot idx (modulo 256).
   (def- vtd-qi-desc-ops ((idx i64) (w0-lo i64) (w0-hi i64) (w1-lo i64) (w1-hi i64)) -> (list ht/BusOp)
     (let ((off (fx* (fxand idx 255) 16)))
       (list (ht/MmioWr 1 off 8 w0-lo w0-hi)
             (ht/MmioWr 1 (fx+ off 8) 8 w1-lo w1-hi))))
-
   ;; Encode and emit a VT-d QI invalidation descriptor at ring slot idx.
   (def- vtd-qi-inv-bops ((idx i64) (inv-kind i64) (gran i64) (dom-id i64) (addr i64)
                          (drd bool) (dwd bool)) -> (list ht/BusOp)
@@ -670,7 +675,6 @@
            (w0-lo (fxor (fxand inv-kind 15) (fxor g-bits (fxor dw (fxor dr (fxshl (fxand dom-id 65535) 16))))))
            (ap (split64 addr)))
       (vtd-qi-desc-ops idx w0-lo 0 (car ap) (cdr ap))))
-
   ;; Emit a VT-d QI wait descriptor at ring slot idx targeting validated kernel-owned status-paddr,
   ;; followed by Fence, IQT doorbell write, IQH readback, status-page readback (win=2) & poll.
   (def- vtd-qi-wait-bops ((idx i64) (ticket i64) (status-paddr i64) (rd-id i64)) -> (list ht/BusOp)
@@ -683,7 +687,6 @@
                     (ht/MmioRd 0 (VTD-REG-IQH) 8 rd-id)
                     (ht/MmioRd 2 0 4 (fx+ rd-id 1000))
                     (ht/WaitEvent (ht/WAIT-POLL) 100000)))))
-
   ;; Intel VT-d cold bring-up (Section 7.1): consumes affine ctx, allocates a monotonic attempt-id on
   ;; success, and returns the updated IommuExecCtx (inspect plan Result via iommu-ctx-plan).
   (def iommu-vtd-cold-bringup ((unit-id i64) (seg i64) (caps IommuCaps) (rmrrs (list IommuRmrr))
@@ -745,7 +748,6 @@
                        (u (make-iommuunit unit-id seg (IOMMU-VTD) caps max-addr status-paddr attempt-id pdig nbops trngs nil bounce
                                           nil nil nil nil nil nil nil rmrrs nil (map) (map) (map) nil nil 1 2 5 0)))
                   (iommu-ctx-set-plan ctx (res/Ok (make-iommuplan u ops bops)) t))))))))))
-
   ;; Intel VT-d inherited takeover (Sections 7.1, 13.1): consumes affine ctx, allocates a monotonic attempt-id
   ;; on success, and returns the updated IommuExecCtx (inspect plan Result via iommu-ctx-plan).
   (def iommu-vtd-inherited-takeover ((unit-id i64) (seg i64) (caps IommuCaps) (inh VtdInherited)
@@ -778,7 +780,6 @@
                                                  status-paddr attempt-id ires-on qies-on)
                    ((res/Err e) (iommu-ctx-set-plan ctx (res/Err e) nil))
                    ((res/Ok pl) (iommu-ctx-set-plan ctx (res/Ok pl) t))))))))))))
-
   ;; Assemble ordered VT-d inherited takeover logical ops and matching executable MMIO/QI BusOps.
   ;; Never emits IopReleaseInheritedTables before iommu-ack-bringup verifies completion!
   (def- build-vtd-takeover-plan ((unit-id i64) (seg i64) (caps IommuCaps) (inh VtdInherited)
@@ -842,7 +843,6 @@
            (u (make-iommuunit unit-id seg (IOMMU-VTD) caps max-addr status-paddr attempt-id pdig nbops trngs t bounce
                               nil nil nil nil nil nil nil rmrrs nil (map) (map) (map) nil nil 1 3 8 0)))
       (res/Ok (make-iommuplan u (append qi-ops pre-inv switch-ops ir-ops) bops))))
-
   ;; Emit IopReleaseInheritedTables ONLY after iommu-ack-bringup has verified inherited VT-d takeover!
   (def iommu-vtd-reclaim-inherited-ops ((u IommuUnit) (reclaimable bool)) -> (res/Result (list IommuOp) str)
     (cond
@@ -851,7 +851,6 @@
        (res/Err "ERR_STATE"))
       (reclaimable (res/Ok (list (IopReleaseInheritedTables (iommuunit-unit-id u)))))
       (t (res/Ok nil))))
-
   ;; Commit IOMMU enablement ONLY ONCE after verifying a plan-execution-bound hardware receipt (Section 7.3)
   ;; against affine ctx: rejects unallocated or already-consumed attempt IDs (ERR_STALE) and consumes ctx.
   (def iommu-ack-bringup ((ctx IommuExecCtx) (u IommuUnit) (rcpt IommuBringupReceipt)) -> IommuExecCtx
@@ -906,23 +905,19 @@
                (res/Ok (iommuunit-with-q-inflight
                          (iommuunit-with-pmen-disabled (iommuunit-with-enabled u t) t) 0)) att)
              (iommu-ctx-set-unit ctx (res/Err "ERR_STATE") 0)))))))
-
   ;; Find matching RMRR entry for (seg, rid), or None.
   (def- find-rmrr-seg-rid ((rs (list IommuRmrr)) (seg i64) (rid i64)) -> (res/Option IommuRmrr)
     (cond
       ((null rs) (res/None))
       ((and (fx= (iommurmrr-seg (car rs)) seg) (member rid (iommurmrr-rids (car rs)))) (res/Some (car rs)))
       (t (find-rmrr-seg-rid (cdr rs) seg rid))))
-
   ;; Tail-recursive loop behind drop-rid (O(1) stack).
   (def- drop-rid-loop ((rs (list i64)) (rid i64) (acc (list i64))) -> (list i64)
     (if (null rs) (reverse acc)
       (drop-rid-loop (cdr rs) rid (if (fx= (car rs) rid) acc (cons (car rs) acc)))))
-
   ;; Remove rid from list of RIDs.
   (def- drop-rid ((rs (list i64)) (rid i64)) -> (list i64)
     (drop-rid-loop rs rid nil))
-
   ;; Tail-recursive loop behind strip-rmrr-exact (O(1) stack).
   (def- strip-rmrr-exact-loop ((rs (list IommuRmrr)) (seg i64) (rid i64) (base i64) (limit i64)
                                (acc (list IommuRmrr))) -> (list IommuRmrr)
@@ -933,11 +928,9 @@
           (let ((nr (drop-rid (iommurmrr-rids r) rid)))
             (strip-rmrr-exact-loop (cdr rs) seg rid base limit
                                    (if (null nr) acc (cons (iommurmrr-with-rids r nr) acc))))))))
-
   ;; Remove (seg, rid) ONLY from the exact RMRR matching (seg, base, limit), preserving any other RMRR for rid.
   (def- strip-rmrr-exact ((rs (list IommuRmrr)) (seg i64) (rid i64) (base i64) (limit i64)) -> (list IommuRmrr)
     (strip-rmrr-exact-loop rs seg rid base limit nil))
-
   ;; Post-USB-handoff RMRR removal bound to a verified UsbHandoffReceipt (matching seg, rid, bme-cleared,
   ;; reset-done, handoff-done), ring slot reservation, context abort clear & wait-seq (Section 7.1 step 4).
   (def iommu-vtd-remove-rmrr ((u IommuUnit) (seg i64) (rid i64) (handoff UsbHandoffReceipt))
@@ -983,11 +976,9 @@
                                  (vtd-qi-inv-bops (fx+ qt 1) (VTD-QI-IOTLB-INV) (VTD-INV-GLOBAL) 0 0 drd dwd)
                                  (vtd-qi-wait-bops (fx+ qt 2) tk (iommuunit-status-paddr u) 120))))
               (res/Ok (make-iommuplan u2 ops bops)))))))))
-
   ;; Prepend reversed PendingRmrrRem prefix rev onto tail in O(1) stack.
   (def- rev-onto-prmrr ((rev (list PendingRmrrRem)) (tail (list PendingRmrrRem))) -> (list PendingRmrrRem)
     (if (null rev) tail (rev-onto-prmrr (cdr rev) (cons (car rev) tail))))
-
   ;; Tail-recursive loop behind pop-pending-rmrr (O(1) stack).
   (def- pop-pending-rmrr-loop ((ps (list PendingRmrrRem)) (uid i64) (ticket i64) (seg i64) (rid i64)
                                (rev (list PendingRmrrRem))) -> (pair (res/Option PendingRmrrRem) (list PendingRmrrRem))
@@ -997,12 +988,10 @@
                  (fx= (pendingrmrrrem-seg p) seg) (fx= (pendingrmrrrem-rid p) rid))
           (cons (res/Some p) (rev-onto-prmrr rev (cdr ps)))
           (pop-pending-rmrr-loop (cdr ps) uid ticket seg rid (cons p rev))))))
-
   ;; Find and remove a PendingRmrrRem matching (unit-id, ticket, seg, rid) from ps.
   (def- pop-pending-rmrr ((ps (list PendingRmrrRem)) (uid i64) (ticket i64) (seg i64) (rid i64))
       -> (pair (res/Option PendingRmrrRem) (list PendingRmrrRem))
     (pop-pending-rmrr-loop ps uid ticket seg rid nil))
-
   ;; Acknowledge RMRR removal ONLY after verifying the hardware removal plan actually executed:
   ;; ctx-cleared == t, q-head == q-tail == expected-q-tail, monotonic observed-wait-status in [inv-ticket, inv-seq],
   ;; and usb-handoff-acked == t; strips ONLY the exact matching RMRR range and frees reserved ring slots.
@@ -1036,14 +1025,12 @@
   ;; ---------------------------------------------------------------------------
   ;; 4. Arm SMMUv3 Cold & Inherited Bring-Up (Sections 7.1, 7.3)
   ;; ---------------------------------------------------------------------------
-
   ;; Encode architectural SMMU_STRTAB_BASE_CFG: FMT[17:16] (0=linear, 1=2-level),
   ;; SPLIT[10:6] (6 for 2-level, 0 for linear), LOG2SIZE[5:0] (sidsize).
   (def iommu-smmu-strtab-cfg ((sidsize i64) (two-lvl bool)) -> i64
     (if two-lvl
       (fxor (fxshl 1 16) (fxor (fxshl (SMMU-DEFAULT-SPLIT) 6) (fxand sidsize 63)))
       (fxand sidsize 63)))
-
   ;; Compute real hardware byte footprint of the SMMUv3 stream table (linear: max(4096, 64 << sidsize);
   ;; 2-level L1: max(4096, 8 << (sidsize - SPLIT))).
   (def iommu-smmu-strtab-bytes ((sidsize i64) (two-lvl bool)) -> i64
@@ -1052,18 +1039,15 @@
                   (if (fx<= ss (SMMU-DEFAULT-SPLIT)) 8 (fxshl 8 (fx- ss (SMMU-DEFAULT-SPLIT))))
                   (fxshl 64 ss))))
       (if (fx> raw 4096) raw 4096)))
-
   ;; Emit SMMUv3 64-bit register write.
   (def- smmu-wr64-op ((off i64) (val i64)) -> ht/BusOp
     (let ((p (split64 val)))
       (ht/MmioWr 0 off 8 (car p) (cdr p))))
-
   ;; Emit SMMUv3 CR0 write + CR0ACK readback + WaitEvent POLL.
   (def- smmu-cr0-ops ((val i64) (rd-id i64)) -> (list ht/BusOp)
     (list (ht/MmioWr 0 (SMMU-REG-CR0) 4 val 0)
           (ht/MmioRd 0 (SMMU-REG-CR0ACK) 4 rd-id)
           (ht/WaitEvent (ht/WAIT-POLL) 100000)))
-
   ;; Emit one 16-byte SMMUv3 CMDQ entry write to win=1 at ring slot idx (modulo 256).
   ;; Encodes RANGE=31 in dword 1 bits [4:0] for CMD_CFGI_ALL so ALL stream-table entries are invalidated!
   (def- smmu-cmd-bops ((idx i64) (opcode i64) (sid i64) (vmid i64) (ipa i64)) -> (list ht/BusOp)
@@ -1074,7 +1058,6 @@
            (w1-hi (if (fx= opcode (SMMU-CMD-CFGI-ALL)) 0 (cdr (split64 ipa)))))
       (list (ht/MmioWr 1 off 8 w0-lo w0-hi)
             (ht/MmioWr 1 (fx+ off 8) 8 w1-lo w1-hi))))
-
   ;; Emit SMMUv3 CMD_SYNC with architectural CS=SIG_NONE (0) and MSIAddress=0 (never DMA-writing unowned
   ;; memory!), Fence, CMDQ_PROD write, CMDQ_CONS readback & poll.
   (def- smmu-sync-bops ((idx i64) (rd-id i64)) -> (list ht/BusOp)
@@ -1086,7 +1069,6 @@
             (ht/MmioWr 0 (SMMU-REG-CMDQ-PROD) 4 next-prod 0)
             (ht/MmioRd 0 (SMMU-REG-CMDQ-CONS) 4 rd-id)
             (ht/WaitEvent (ht/WAIT-POLL) 100000))))
-
   ;; Arm SMMUv3 exact bring-up sequence (Sections 7.1 & 7.3) with real hardware stream-table/queue byte
   ;; footprints, kernel-owned table-pool validation, CR1/CR2-bound plan digest, architectural CFGI_ALL
   ;; (RANGE=31) and CS=SIG_NONE CMD_SYNC; consumes affine ctx and returns updated IommuExecCtx.
@@ -1175,14 +1157,12 @@
   ;; ---------------------------------------------------------------------------
   ;; 5. Runtime Group Attach, Root-5 Mapping, Multi-Page Unmap, Teardown & Faults
   ;; ---------------------------------------------------------------------------
-
   ;; True iff requester ID rid is within hardware bounds for unit u.
   (def- rid-in-range-p ((u IommuUnit) (rid i64)) -> bool
     (if (fx= (iommuunit-kind u) (IOMMU-VTD))
       (inr rid 0 65535)
       (let ((ss (iommucaps-sidsize (iommuunit-caps u))))
         (if (fx>= ss 32) (inr rid 0 4294967295) (and (fx>= rid 0) (fx< rid (fxshl 1 ss)))))))
-
   ;; True iff every RID in rids is in range, distinct, has no active RMRR and is not already bound.
   (def- rids-attachable-p ((u IommuUnit) (rids (list i64)) (seen (list i64))) -> bool
     (cond
@@ -1192,39 +1172,31 @@
       ((not (iommu-can-attach-requester-p u (iommuunit-seg u) (car rids))) nil)
       ((has (iommuunit-rid-to-group u) (car rids)) nil)
       (t (rids-attachable-p u (cdr rids) (cons (car rids) seen)))))
-
   ;; Bind all rids to group-id in rid-to-group map.
   (def- bind-rids ((m (map i64 i64)) (rids (list i64)) (group-id i64)) -> (map i64 i64)
     (if (null rids) m (bind-rids (put m (car rids) group-id) (cdr rids) group-id)))
-
   ;; Tail-recursive loop behind attach-rid-ops (O(1) stack).
   (def- attach-rid-ops-loop ((uid i64) (is-vtd bool) (rids (list i64)) (dom-id i64) (acc (list IommuOp))) -> (list IommuOp)
     (if (null rids) (reverse acc)
       (attach-rid-ops-loop uid is-vtd (cdr rids) dom-id
         (cons (if is-vtd (IopSetContext uid (car rids) dom-id) (IopSmmuSetSte uid (car rids) dom-id)) acc))))
-
   ;; Emit context/STE programming ops for all rids of group-id.
   (def- attach-rid-ops ((u IommuUnit) (rids (list i64)) (dom-id i64)) -> (list IommuOp)
     (attach-rid-ops-loop (iommuunit-unit-id u) (fx= (iommuunit-kind u) (IOMMU-VTD)) rids dom-id nil))
-
   ;; Tail-recursive loop behind smmu-cfgi-ops (O(1) stack).
   (def- smmu-cfgi-ops-loop ((uid i64) (rids (list i64)) (acc (list IommuOp))) -> (list IommuOp)
     (if (null rids) (reverse acc)
       (smmu-cfgi-ops-loop uid (cdr rids) (cons (IopSmmuCmd uid (SMMU-CMD-CFGI-STE) (car rids) 0 0) acc))))
-
   ;; Emit CFGI_STE logical ops for SMMUv3 on all rids.
   (def- smmu-cfgi-ops ((uid i64) (rids (list i64))) -> (list IommuOp)
     (smmu-cfgi-ops-loop uid rids nil))
-
   ;; Tail-recursive loop behind smmu-cfgi-bops (O(1) stack).
   (def- smmu-cfgi-bops-loop ((rids (list i64)) (qt i64) (acc (list ht/BusOp))) -> (list ht/BusOp)
     (if (null rids) (reverse acc)
       (smmu-cfgi-bops-loop (cdr rids) (fx+ qt 1) (rev-onto (smmu-cmd-bops qt (SMMU-CMD-CFGI-STE) (car rids) 0 0) acc))))
-
   ;; Emit CFGI_STE BusOps for SMMUv3 on all rids starting at ring slot qt.
   (def- smmu-cfgi-bops ((rids (list i64)) (qt i64)) -> (list ht/BusOp)
     (smmu-cfgi-bops-loop rids qt nil))
-
   ;; Attach isolation group group-id using verified PciIsoGroups coverage (group-seg, group-iommu, group-rids):
   ;; refuses unless group-seg == unit.seg, group-id is covered by THIS IOMMU unit, every RID (including aliases)
   ;; is in range, distinct, free of RMRRs, and BOTH attach AND abort-group fit within ring capacity (<= 255)!
@@ -1282,7 +1254,6 @@
                             (append (smmu-cfgi-bops rids qt)
                                     (smmu-sync-bops (fx+ qt (length rids)) 230)))))
                (res/Ok (make-iommuplan u2 (append setup inv) bops)))))))))
-
   ;; Acknowledge completion of an attach-group invalidation barrier: verifies monotonic FIFO wait-status
   ;; in [inv-seq, u.inv-seq] (VT-d) or drained CMDQ_CONS == CMDQ_PROD == (q-tail & 511) (SMMUv3),
   ;; pops the attach PendingInv, and releases its reserved ring slots from q-inflight.
@@ -1309,14 +1280,12 @@
                   (res/Ok (iommuunit-with-q-inflight
                             (iommuunit-with-pending-invs u (cdr pr))
                             (if (fx> rem 0) rem 0))))))))))))
-
   ;; True iff [iova, iova + len) overlaps any existing mapping in es.
   (def- map-overlap-p ((es (list IommuMapEntry)) (iova i64) (len i64)) -> bool
     (cond
       ((null es) nil)
       ((overlap-p (iommumapentry-iova (car es)) (iommumapentry-len (car es)) iova len) t)
       (t (map-overlap-p (cdr es) iova len))))
-
   ;; True iff [iova, iova + len) overlaps any pending unmap invalidation for group-id (IOVA stays reserved
   ;; until hardware invalidation completion!).
   (def- pending-inv-overlap-p ((ps (list PendingInv)) (group-id i64) (iova i64) (len i64)) -> bool
@@ -1327,7 +1296,6 @@
                 (overlap-p (pendinginv-iova (car ps)) (pendinginv-len (car ps)) iova len)))
        t)
       (t (pending-inv-overlap-p (cdr ps) group-id iova len))))
-
   ;; Install one DMA mapping using a kernel-validated IommuPinnedFrame (binding phys, Root-5 provenance,
   ;; dev-id and slot-id together) and delegating directly to hc/hal-install while enforcing bounce-mode loan
   ;; refusal, effective address width, non-overlap with IOMMU tables/status page/RMRRs, x86 MSI window & IOVA.
@@ -1383,11 +1351,9 @@
                           (list (IopInstallPte (iommuunit-unit-id u) dom-id iova phys len perm))
                           (list (ht/Fence (ht/FENCE-WRITE))))))
                (res/Ok (cons pl hres)))))))))
-
   ;; Prepend reversed prefix rev onto tail in O(1) stack.
   (def- rev-onto-maps ((rev (list IommuMapEntry)) (tail (list IommuMapEntry))) -> (list IommuMapEntry)
     (if (null rev) tail (rev-onto-maps (cdr rev) (cons (car rev) tail))))
-
   ;; Tail-recursive loop behind drop-mapping (O(1) stack).
   (def- drop-mapping-loop ((es (list IommuMapEntry)) (iova i64) (len i64)
                            (rev (list IommuMapEntry))) -> (pair bool (list IommuMapEntry))
@@ -1397,11 +1363,9 @@
         (if (and (fx= (iommumapentry-iova e) iova) (fx= (iommumapentry-len e) len))
           (cons t (rev-onto-maps rev (cdr es)))
           (drop-mapping-loop (cdr es) iova len (cons e rev))))))
-
   ;; Remove exact mapping (iova, len) from es, returning (removed-p . rest).
   (def- drop-mapping ((es (list IommuMapEntry)) (iova i64) (len i64)) -> (pair bool (list IommuMapEntry))
     (drop-mapping-loop es iova len nil))
-
   ;; True iff any DevInstalled IOVA in ds overlaps [iova, iova + len) (specifically contained in it).
   (def- iova-matches-any-p ((ds (list hc/DevInstalled)) (iova i64) (len i64)) -> bool
     (if (null ds)
@@ -1410,7 +1374,6 @@
         (if (and (fx>= db iova) (fx<= dl len) (fx<= (fx- db iova) (fx- len dl)))
           t
           (iova-matches-any-p (cdr ds) iova len)))))
-
   ;; True iff NO DevInstalled IOVA in ds is still mapped in cur-maps.
   (def- none-mapped-p ((ds (list hc/DevInstalled)) (cur-maps (list IommuMapEntry))) -> bool
     (if (null ds)
@@ -1419,7 +1382,6 @@
         (if (map-overlap-p cur-maps (hc/devinstalled-base d) (hc/devinstalled-len d))
           nil
           (none-mapped-p (cdr ds) cur-maps)))))
-
   ;; True iff some live HalRetire on group-id with ticket == htk has a DevInstalled IOVA covered by [iova, iova+len).
   (def- retire-has-iova-p ((rs (list hc/HalRetire)) (group-id i64) (htk i64) (iova i64) (len i64)) -> bool
     (cond
@@ -1429,7 +1391,6 @@
             (iova-matches-any-p (hc/halretire-iovas (car rs)) iova len))
        t)
       (t (retire-has-iova-p (cdr rs) group-id htk iova len))))
-
   ;; True iff EVERY live HalRetire on group-id with ticket <= max-tk has ZERO IOVAs still mapped in cur-maps.
   (def- retires-upto-unmapped-p ((rs (list hc/HalRetire)) (group-id i64) (max-tk i64)
                                  (cur-maps (list IommuMapEntry))) -> bool
@@ -1442,7 +1403,6 @@
             (retires-upto-unmapped-p (cdr rs) group-id max-tk cur-maps)
             nil)
           (retires-upto-unmapped-p (cdr rs) group-id max-tk cur-maps)))))
-
   ;; Maximum hal-ticket among all live PendingInvs for group-id.
   (def- max-pending-htk ((ps (list PendingInv)) (group-id i64) (acc i64)) -> i64
     (if (null ps)
@@ -1451,7 +1411,6 @@
              (a2 (if (and (fx= (pendinginv-group-id p) group-id) (fx> (pendinginv-hal-ticket p) acc))
                    (pendinginv-hal-ticket p) acc)))
         (max-pending-htk (cdr ps) group-id a2))))
-
   ;; True iff any DevInstalled IOVA in ds overlaps [iova, iova + len).
   (def- iova-overlaps-any-p ((ds (list hc/DevInstalled)) (iova i64) (len i64)) -> bool
     (if (null ds)
@@ -1460,7 +1419,6 @@
         (if (overlap-p (hc/devinstalled-base d) (hc/devinstalled-len d) iova len)
           t
           (iova-overlaps-any-p (cdr ds) iova len)))))
-
   ;; True iff ANY live unbarriered HalRetire on group-id has a DevInstalled IOVA overlapping [iova, iova+len).
   (def- retiring-overlaps-iova-p ((rs (list hc/HalRetire)) (group-id i64) (iova i64) (len i64)) -> bool
     (cond
@@ -1469,14 +1427,12 @@
             (iova-overlaps-any-p (hc/halretire-iovas (car rs)) iova len))
        t)
       (t (retiring-overlaps-iova-p (cdr rs) group-id iova len))))
-
   ;; True iff group-id has ANY live unbarriered HalRetire record.
   (def- has-live-retire-p ((rs (list hc/HalRetire)) (group-id i64)) -> bool
     (cond
       ((null rs) nil)
       ((and (fx= (hc/halretire-group (car rs)) group-id) (not (hc/halretire-barrier (car rs)))) t)
       (t (has-live-retire-p (cdr rs) group-id))))
-
   ;; True iff any PendingInv in ps for group-id either is an abort, carries hal-ticket == htk, OR overlaps
   ;; any DevInstalled IOVA of a live HalRetire on group-id with ticket <= htk (blocks premature release!).
   (def- pending-covers-retires-upto-p ((ps (list PendingInv)) (rs (list hc/HalRetire))
@@ -1490,7 +1446,6 @@
                      (retire-upto-overlaps-p rs group-id htk (pendinginv-iova p) (pendinginv-len p))))
           t
           (pending-covers-retires-upto-p (cdr ps) rs group-id htk)))))
-
   ;; True iff any live HalRetire on group-id with ticket <= max-tk overlaps [iova, iova + len).
   (def- retire-upto-overlaps-p ((rs (list hc/HalRetire)) (group-id i64) (max-tk i64)
                                 (iova i64) (len i64)) -> bool
@@ -1502,7 +1457,6 @@
                  (iova-overlaps-any-p (hc/halretire-iovas r) iova len))
           t
           (retire-upto-overlaps-p (cdr rs) group-id max-tk iova len)))))
-
   ;; Tail-recursive loop behind drop-pending-htk (O(1) stack).
   (def- drop-pending-htk-loop ((ps (list PendingInv)) (gid i64) (htk i64) (slots i64) (acc (list PendingInv)))
       -> (pair i64 (list PendingInv))
@@ -1511,11 +1465,9 @@
         (if (and (fx= (pendinginv-group-id p) gid) (fx= (pendinginv-hal-ticket p) htk))
           (drop-pending-htk-loop (cdr ps) gid htk (fx+ slots (pendinginv-q-slots p)) acc)
           (drop-pending-htk-loop (cdr ps) gid htk slots (cons p acc))))))
-
   ;; Drop all PendingInvs belonging to (group-id, htk) and return (dropped-slots . remaining-invs).
   (def- drop-pending-htk ((ps (list PendingInv)) (group-id i64) (htk i64)) -> (pair i64 (list PendingInv))
     (drop-pending-htk-loop ps group-id htk 0 nil))
-
   ;; True iff hal-ticket is valid: NEVER permits hal-ticket == 0 when [iova, iova+len) overlaps any live
   ;; HalRetire on group-id; for htk > 0, rejects lost tickets, enforces monotonicity wrt existing PendingInvs,
   ;; verifies exact HalRetire range coverage, and requires all earlier HalRetires (< htk) already unmapped!
@@ -1527,21 +1479,17 @@
            (fx>= htk (max-pending-htk (iommuunit-pending-invs u) group-id 0))
            (retire-has-iova-p (hc/halreg-retiring reg) group-id htk iova len)
            (retires-upto-unmapped-p (hc/halreg-retiring reg) group-id (fx- htk 1) cur-maps))))
-
   ;; Tail-recursive loop behind smmu-unmap-page-ops (O(1) stack).
   (def- smmu-unmap-page-ops-loop ((uid i64) (dom-id i64) (iova i64) (pages i64) (i i64) (acc (list IommuOp))) -> (list IommuOp)
     (if (fx>= i pages) (reverse acc)
       (smmu-unmap-page-ops-loop uid dom-id iova pages (fx+ i 1)
         (cons (IopSmmuCmd uid (SMMU-CMD-TLBI-S2-IPA) 0 dom-id (fx+ iova (fx* i 4096))) acc))))
-
   ;; Emit per-page SMMUv3 CMD_TLBI_S2_IPA logical ops for pages [0 .. count-1].
   (def- smmu-unmap-page-ops ((uid i64) (dom-id i64) (iova i64) (pages i64) (i i64)) -> (list IommuOp)
     (smmu-unmap-page-ops-loop uid dom-id iova pages i nil))
-
   ;; Prepend elements of xs onto acc in reverse order.
   (def- rev-onto ((xs (list ht/BusOp)) (acc (list ht/BusOp))) -> (list ht/BusOp)
     (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
-
   ;; Emit per-page SMMUv3 CMD_TLBI_S2_IPA BusOps for pages [0 .. count-1] in O(n).
   (def- smmu-unmap-page-bops ((dom-id i64) (iova i64) (pages i64) (i i64) (qt i64) (acc (list ht/BusOp)))
       -> (list ht/BusOp)
@@ -1549,7 +1497,6 @@
       (reverse acc)
       (smmu-unmap-page-bops dom-id iova pages (fx+ i 1) qt
                             (rev-onto (smmu-cmd-bops (fx+ qt i) (SMMU-CMD-TLBI-S2-IPA) 0 dom-id (fx+ iova (fx* i 4096))) acc))))
-
   ;; Unmap one IOVA range: emits IopClearPte BEFORE invalidation + wait/sync, binds PendingInv directly
   ;; to the exact HalRetire ticket in reg (verifying range coverage), and reserves the IOVA until completion.
   (def iommu-unmap ((u IommuUnit) (reg hc/HalReg) (group-id i64) (iova i64) (len i64) (hal-ticket i64))
@@ -1612,14 +1559,12 @@
                                     (t (append (smmu-unmap-page-bops dom-id iova pages 0 qt nil)
                                                (smmu-sync-bops (fx+ qt pages) 240)))))))
                  (res/Ok (make-iommuplan u2 (cons clr-op inv-ops) bops))))))))))
-
   ;; Collect all RIDs bound to group-id from rid-to-group map.
   (def- group-rids-of ((m (map i64 i64)) (ks (list i64)) (group-id i64) (acc (list i64))) -> (list i64)
     (if (null ks)
       (reverse acc)
       (group-rids-of m (cdr ks) group-id
                      (if (fx= (get m (car ks)) group-id) (cons (car ks) acc) acc))))
-
   ;; True iff HalReg still has a live unbarriered HalRetire for (group-id, tk) with non-empty IOVAs.
   (def- ticket-live-p ((rs (list hc/HalRetire)) (group-id i64) (tk i64)) -> bool
     (cond
@@ -1630,7 +1575,6 @@
             (not (null (hc/halretire-iovas (car rs)))))
        t)
       (t (ticket-live-p (cdr rs) group-id tk))))
-
   ;; Abort a group's context/stream-table entries, bind PendingInv abort ticket to hal-ticket (refusing
   ;; hal-ticket == 0 whenever group-id has live HalRetires and rejecting non-live hal-ticket > 0!),
   ;; reserve ring slots, and emit teardown order.
@@ -1687,18 +1631,15 @@
                                   (smmu-cmd-bops (fx+ qt (length rids)) (SMMU-CMD-TLBI-S12-VMALL) 0 dom-id 0)
                                   (smmu-sync-bops (fx+ qt (fx+ (length rids) 1)) 250)))))
              (res/Ok (make-iommuplan u2 (append abort-ops inv-ops) bops))))))))
-
   ;; True iff any earlier PendingInv for group-id (ticket < inv-seq) is still uncompleted.
   (def- has-earlier-pending-p ((ps (list PendingInv)) (group-id i64) (inv-seq i64)) -> bool
     (cond
       ((null ps) nil)
       ((and (fx= (pendinginv-group-id (car ps)) group-id) (fx< (pendinginv-ticket (car ps)) inv-seq)) t)
       (t (has-earlier-pending-p (cdr ps) group-id inv-seq))))
-
   ;; Prepend reversed PendingInv prefix rev onto tail in O(1) stack.
   (def- rev-onto-pinv ((rev (list PendingInv)) (tail (list PendingInv))) -> (list PendingInv)
     (if (null rev) tail (rev-onto-pinv (cdr rev) (cons (car rev) tail))))
-
   ;; Tail-recursive loop behind pop-pending-inv (O(1) stack).
   (def- pop-pending-inv-loop ((ps (list PendingInv)) (uid i64) (inv-seq i64) (gid i64)
                               (rev (list PendingInv))) -> (pair (res/Option PendingInv) (list PendingInv))
@@ -1707,12 +1648,10 @@
         (if (and (fx= (pendinginv-unit-id p) uid) (fx= (pendinginv-ticket p) inv-seq) (fx= (pendinginv-group-id p) gid))
           (cons (res/Some p) (rev-onto-pinv rev (cdr ps)))
           (pop-pending-inv-loop (cdr ps) uid inv-seq gid (cons p rev))))))
-
   ;; Find and remove a PendingInv matching (unit-id, inv-seq, group-id) from ps.
   (def- pop-pending-inv ((ps (list PendingInv)) (uid i64) (inv-seq i64) (group-id i64))
       -> (pair (res/Option PendingInv) (list PendingInv))
     (pop-pending-inv-loop ps uid inv-seq group-id nil))
-
   ;; Report invalidation barrier completion to os_hal_core using ONLY the HalRetire ticket bound inside
   ;; PendingInv. Single-status-word sequential FIFO QI drain: observed-wait-status in [inv-seq, u.inv-seq]
   ;; proves FIFO completion; observed < inv-seq returns ERR_AGAIN without wedging. If a ticket was already
@@ -1779,13 +1718,11 @@
                 (t
                  (let ((hres (hc/hal-iommu-barrier-done reg group-id htk qual)))
                    (res/Ok (cons (if (hc/halres-ok hres) u-pop u) hres))))))))))))
-
   ;; Quarantine the isolation group owning fault-rid on an IOMMU translation fault (Section 7.3).
   (def iommu-handle-fault ((u IommuUnit) (reg hc/HalReg) (fault-rid i64) (detector i64)) -> hc/HalRes
     (if (not (has (iommuunit-rid-to-group u) fault-rid))
       (hc/make-halres reg nil "ERR_DEV_FAULT" nil)
       (hc/hal-enter-quarantine reg (get (iommuunit-rid-to-group u) fault-rid) detector (hc/CAUSE-IOMMU-FAULT))))
-
   ;; Decode real Intel VT-d 128-bit Fault Recording Register (4 x 32-bit words w0..w3 per Intel VT-d
   ;; Section 10.4.14): FI in w0/w1, SID in w2[15:0], FR in w3[7:0], T in w3[30], F in w3[31].
   ;; Returns (vec fault-bit rw-bit reason sid page-addr).
@@ -1797,7 +1734,6 @@
            (lo-pg (fx- (fxand w0 4294967295) (fxand w0 4095)))
            (addr (fxor (fxshl (fxand w1 1048575) 32) lo-pg)))
       (vec fbit rw reason sid addr)))
-
   ;; Consume a VT-d fault record: validates frcd-off against discovered CAP.FRO/NFR layout, masks FSTS
   ;; write-back strictly to applicable RW1C bits (0x7F), latches admit-disabled + quarantines all groups
   ;; on fatal FSTS (IQE|ICE|ITE) or PFO overflow, and clears FRCD.F ONLY when F=1!
@@ -1826,7 +1762,6 @@
                (raw-ops (append frcd-op fsts-op))
                (clr-ops (if (null raw-ops) nil (append raw-ops (list (ht/Fence (ht/FENCE-FULL)))))))
           (make-iommufaultres u2 hres clr-ops)))))
-
   ;; Decode real Arm SMMUv3 256-bit Event Queue record words (ARM IHI 0070 Section 7.3):
   ;; w0[7:0]=Code, w1[31:0]=StreamID, w3[7]=S2 (Stage-2 flag), w6[31:12]|w7[19:0]=Stage-2 IPA (-1 if not S2).
   (def iommu-smmu-decode-event ((w0 i64) (w1 i64) (w3 i64) (w6 i64) (w7 i64)) -> (vec i64)
@@ -1836,7 +1771,6 @@
            (lo-pg (fx- (fxand w6 4294967295) (fxand w6 4095)))
            (ipa (if is-s2 (fxor (fxshl (fxand w7 1048575) 32) lo-pg) -1)))
       (vec code sid ipa)))
-
   ;; Consume one SMMUv3 Event Queue record: checks EVENTQ_PROD != EVENTQ_CONS availability and OVFLG^OVACKFLG
   ;; overflow (quarantining all attached groups on overflow!), quarantines faulting SID, and advances CONS.
   (def iommu-smmu-consume-event ((u IommuUnit) (reg hc/HalReg) (w0 i64) (w1 i64) (w3 i64) (w6 i64) (w7 i64)
@@ -1863,7 +1797,6 @@
                 (nxt (fxor ov-bit (fxand (fx+ cur-cons 1) 255)))
                 (ops (list (ht/MmioWr 0 ev-cons 4 nxt 0) (ht/Fence (ht/FENCE-FULL)))))
            (make-iommufaultres u hres ops))))))
-
   ;; Handle SMMUv3 GERROR mismatch (gerror XOR gerrorn != 0): fails closed by latching admit-disabled = t,
   ;; quarantining all attached groups, and emitting GERRORN acknowledgement write.
   (def iommu-smmu-handle-gerror ((u IommuUnit) (reg hc/HalReg) (gerror i64) (gerrorn i64) (detector i64))
@@ -1875,7 +1808,6 @@
              (ack-ops (list (ht/MmioWr 0 (SMMU-REG-GERRORN) 4 (fxand gerror 4294967295) 0)
                             (ht/Fence (ht/FENCE-FULL)))))
         (make-iommufaultres u2 hres ack-ops))))
-
   ;; Quarantine each group in gs on a fatal unit-wide IOMMU error.
   (def- quarantine-groups-loop ((reg hc/HalReg) (gs (list i64)) (detector i64) (acts (list hc/HalAct))) -> hc/HalRes
     (if (null gs)

@@ -228,45 +228,94 @@
     (let ((da (fx+ b dma-off)))
       (and (fx>= da 0) (fx<= da (fx- (MAX-DMA32) sz)))))
 
-  ;; True iff every bounce buffer is cache-line aligned, pairwise disjoint, avoids forbidden, and maps to 32-bit DMA.
-  (def- bounces-ok-p ((bs (list DmaRange)) (cl i64) (dma-off i64) (forb (list DmaRange))) -> bool
-    (if (null bs)
-      t
+  ;; True iff DmaRange a precedes b in (base ASC, size DESC) order.
+  (def- drng-lt-p ((a DmaRange) (b DmaRange)) -> bool
+    (or (fx< (dmarange-base a) (dmarange-base b))
+        (and (fx= (dmarange-base a) (dmarange-base b)) (fx> (dmarange-size a) (dmarange-size b)))))
+  ;; Prepend reversed rev onto tail in O(1) stack.
+  (def- rev-app-drng ((rev (list DmaRange)) (tail (list DmaRange))) -> (list DmaRange)
+    (if (null rev) tail (rev-app-drng (cdr rev) (cons (car rev) tail))))
+  ;; Tail-recursive merge of two sorted DmaRange lists.
+  (def- drng-merge ((a (list DmaRange)) (b (list DmaRange)) (acc (list DmaRange))) -> (list DmaRange)
+    (cond ((null a) (rev-app-drng acc b)) ((null b) (rev-app-drng acc a))
+          ((drng-lt-p (car a) (car b)) (drng-merge (cdr a) b (cons (car a) acc)))
+          (t (drng-merge a (cdr b) (cons (car b) acc)))))
+  ;; Bottom-up O(N log N) O(1)-stack merge sort for DmaRange lists.
+  (def- drng-sort-step ((runs (list (list DmaRange))) (acc (list (list DmaRange)))) -> (list DmaRange)
+    (cond
+      ((null runs)
+       (cond
+         ((null acc) nil)
+         ((null (cdr acc)) (car acc))
+         (t (drng-sort-step (reverse acc) nil))))
+      ((null (cdr runs)) (drng-sort-step nil (cons (car runs) acc)))
+      (t (drng-sort-step (cdr (cdr runs)) (cons (drng-merge (car runs) (car (cdr runs)) nil) acc)))))
+  ;; Sort DmaRange list by (base ASC, size DESC).
+  (def- drng-sort ((rs (list DmaRange)) (acc (list (list DmaRange)))) -> (list DmaRange)
+    (if (null rs) (drng-sort-step acc nil) (drng-sort (cdr rs) (cons (list (car rs)) acc))))
+  ;; Prune dominated ranges from sorted non-negative DmaRange list.
+  (def- drng-prune ((rs (list DmaRange)) (acc (list DmaRange))) -> (list DmaRange)
+    (cond ((null rs) (reverse acc))
+          ((and (not (null acc))
+                (let ((p (car acc)) (c (car rs)))
+                  (and (fx<= (dmarange-size c) (dmarange-size p))
+                       (fx<= (fx- (dmarange-base c) (dmarange-base p)) (fx- (dmarange-size p) (dmarange-size c))))))
+           (drng-prune (cdr rs) acc))
+          (t (drng-prune (cdr rs) (cons (car rs) acc)))))
+  ;; True iff sorted DmaRange list has pairwise disjoint intervals.
+  (def- drng-disj-adj-p ((rs (list DmaRange))) -> bool
+    (or (null rs) (null (cdr rs))
+        (let ((a (car rs)) (b (car (cdr rs))))
+          (and (not (overlap-p (dmarange-base a) (dmarange-size a) (dmarange-base b) (dmarange-size b)))
+               (drng-disj-adj-p (cdr rs))))))
+  ;; True iff sorted bs is disjoint from sorted+pruned ps.
+  (def- drng-all-disj-p ((bs (list DmaRange)) (ps (list DmaRange))) -> bool
+    (cond ((or (null bs) (null ps)) t)
+          (t (let ((b (car bs)) (p (car ps)))
+               (cond ((overlap-p (dmarange-base b) (dmarange-size b) (dmarange-base p) (dmarange-size p)) nil)
+                     ((fx<= (dmarange-base b) (dmarange-base p)) (drng-all-disj-p (cdr bs) ps))
+                     (t (drng-all-disj-p bs (cdr ps))))))))
+  ;; Translate CPU ranges rs via doff clipped to [0, 2^32) as non-empty DmaRanges.
+  (def- clip-bus-ranges ((rs (list DmaRange)) (doff i64) (acc (list DmaRange))) -> (list DmaRange)
+    (if (null rs) acc
+      (let* ((r (car rs)) (rb (fx+ (dmarange-base r) doff)) (rend (fx+ rb (dmarange-size r)))
+             (lo (if (fx< rb 0) 0 rb)) (hi (if (fx> rend 4294967296) 4294967296 rend)))
+        (clip-bus-ranges (cdr rs) doff (if (fx< lo hi) (cons (make-dmarange lo (fx- hi lo)) acc) acc)))))
+  ;; True iff every bounce buffer satisfies single-entry invariants (range, alignment, 32-bit DMA span).
+  (def- bounces-fields-ok-p ((bs (list DmaRange)) (cl i64) (dma-off i64)) -> bool
+    (if (null bs) t
       (let* ((r (car bs)) (b (dmarange-base r)) (sz (dmarange-size r)) (mask (fx- cl 1)))
-        (and (range-ok-p r) (fx>= sz cl)
-             (fx= (fxand b mask) 0) (fx= (fxand sz mask) 0)
-             (bus-span-ok-p b sz dma-off)
-             (not (overlaps-any-p b sz (cdr bs)))
-             (not (overlaps-any-p b sz forb))
-             (bounces-ok-p (cdr bs) cl dma-off forb)))))
+        (and (range-ok-p r) (fx>= sz cl) (fx= (fxand b mask) 0) (fx= (fxand sz mask) 0)
+             (bus-span-ok-p b sz dma-off) (bounces-fields-ok-p (cdr bs) cl dma-off)))))
+  ;; True iff every bounce buffer is valid, pairwise disjoint and avoids forbidden in O((B + F) log (B + F)).
+  (def- bounces-ok-p ((bs (list DmaRange)) (cl i64) (dma-off i64) (forb (list DmaRange))) -> bool
+    (and (bounces-fields-ok-p bs cl dma-off)
+         (let ((s-bs (drng-sort bs nil)))
+           (and (drng-disj-adj-p s-bs)
+                (drng-all-disj-p s-bs (drng-prune (drng-sort forb nil) nil))))))
 
   ;; True iff every forbidden range is well-formed.
   (def- forbidden-ok-p ((rs (list DmaRange))) -> bool
     (cond ((null rs) t) ((range-ok-p (car rs)) (forbidden-ok-p (cdr rs))) (t nil)))
 
-  ;; True iff DMA bus range [bus-a, bus-a + sz) overlaps any translated CPU range in rs clipped to [0, 2^32).
-  (def- bus-overlaps-any-p ((bus-a i64) (sz i64) (rs (list DmaRange)) (doff i64)) -> bool
-    (if (null rs)
-      nil
-      (let* ((r (car rs)) (rb (fx+ (dmarange-base r) doff)) (rend (fx+ rb (dmarange-size r)))
-             (lo (if (fx< rb 0) 0 rb))
-             (hi (if (fx> rend 4294967296) 4294967296 rend)))
-        (if (and (fx< lo hi) (overlap-p bus-a sz lo (fx- hi lo)))
-          t
-          (bus-overlaps-any-p bus-a sz (cdr rs) doff)))))
+  ;; Validate FIFO single-entry invariants and collect (addr, width) DmaRanges.
+  (def- fifos-collect ((fs (list DmaFifo)) (acc (list DmaRange))) -> (pair bool (list DmaRange))
+    (if (null fs) (cons t acc)
+      (let* ((f (car fs)) (a (dmafifo-addr f)) (wd (dmafifo-width f))
+             (rl (dmafifo-req-line f)) (dm (dmafifo-dir-mask f)))
+        (if (and (or (fx= wd 1) (fx= wd 2) (fx= wd 4))
+                 (fx>= a wd) (fx<= a (fx- (MAX-DMA32) wd)) (fx= (fxand a (fx- wd 1)) 0)
+                 (fx>= rl 0) (fx<= rl 15) (fx>= dm 1) (fx<= dm 3))
+          (fifos-collect (cdr fs) (cons (make-dmarange a wd) acc))
+          (cons nil nil)))))
 
   ;; True iff every FIFO endpoint has valid 32-bit aligned bus address not overlapping translated bounces/forbidden.
   (def- fifos-ok-p ((fs (list DmaFifo)) (bs (list DmaRange)) (forb (list DmaRange)) (doff i64)) -> bool
-    (if (null fs)
-      t
-      (let* ((f (car fs)) (a (dmafifo-addr f)) (wd (dmafifo-width f))
-             (rl (dmafifo-req-line f)) (dm (dmafifo-dir-mask f)))
-        (and (or (fx= wd 1) (fx= wd 2) (fx= wd 4))
-             (fx>= a wd) (fx<= a (fx- (MAX-DMA32) wd)) (fx= (fxand a (fx- wd 1)) 0)
-             (fx>= rl 0) (fx<= rl 15) (fx>= dm 1) (fx<= dm 3)
-             (not (bus-overlaps-any-p a wd bs doff))
-             (not (bus-overlaps-any-p a wd forb doff))
-             (fifos-ok-p (cdr fs) bs forb doff)))))
+    (let ((fc (fifos-collect fs nil)))
+      (and (car fc)
+           (let ((s-fs (drng-sort (cdr fc) nil)))
+             (and (drng-all-disj-p s-fs (drng-prune (drng-sort (clip-bus-ranges bs doff nil) nil) nil))
+                  (drng-all-disj-p s-fs (drng-prune (drng-sort (clip-bus-ranges forb doff nil) nil) nil)))))))
 
   ;; True iff cfg binds a qualified PL080 controller, channel 0..7, exclusive bounces and FIFO endpoints.
   (def dma-cfg-ok-p ((cfg DmaCfg)) -> bool

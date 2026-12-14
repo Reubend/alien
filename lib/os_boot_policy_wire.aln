@@ -82,8 +82,8 @@
     (role i64) (wp-lo i64) (wp-hi i64) (med-key str) (ctl-key str))
   ;; Internal summary of decoded AOSH1 grants for V4/V5/V7/V11/V12 cross-table validation.
   (struct AoshGrantInfo
-    (doms (list i64)) (drv-doms (list i64)) (tr (map i64 bool)) (mgids (list i64))
-    (blk-gids (list (pair (pair i64 i64) str))) (has-dma bool))
+    (doms (list i64)) (drv-doms (list i64)) (tr (map i64 bool)) (mgids (map i64 bool))
+    (blk-gids (map str str)) (has-dma bool))
 
   ;; Decoded AOSD1 DomRow retaining authenticated dom=17 app-id, mod-cid and sub-mode.
   (struct UiCertRow
@@ -156,17 +156,18 @@
   ;; 2. Authoritative AOSP1 wire decoder (os_access_profiles parity)
   ;; ---------------------------------------------------------------------------
 
-  ;; Decode AOSP1 SpacePolicy rows (non-NUL UTF-8 1..64, unique names, no enc+sync, max_ckpt_bytes >= 1).
-  (def- dec-aosp-spaces ((w str) (off i64) (n i64) (cnt i64) (prev i64) (names (list str)) (acc (list AospSpace)))
-    -> (res/Result (pair (list AospSpace) i64) str)
+  ;; Decode AOSP1 SpacePolicy rows (non-NUL UTF-8 1..64, unique names via O(1) map, no enc+sync, max_ckpt_bytes >= 1).
+  (def- dec-aosp-spaces ((w str) (off i64) (n i64) (cnt i64) (prev i64) (names (map str bool))
+                         (sids (map i64 bool)) (acc (list AospSpace)))
+    -> (res/Result (pair (pair (list AospSpace) (map i64 bool)) i64) str)
     (cond
-      ((fx<= cnt 0) (res/Ok (cons (reverse acc) off)))
+      ((fx<= cnt 0) (res/Ok (cons (cons (reverse acc) sids) off)))
       ((fx> (fx+ off 10) n) (corrupt "AOSP1 truncated space header"))
       (t (let* ((sid (rd-u64-in w off 1 4503599627370495)) (nr (rd-str w (fx+ off 8) n)) (o1 (cdr nr)))
            (cond
              ((or (fx< sid 1) (fx<= sid prev)) (refuse "AOSP1 space_id out of range or unsorted"))
              ((fx< o1 0) (corrupt "AOSP1 truncated space name"))
-             ((or (not (in-p (len (car nr)) 1 64)) (not (bpk-utf8-ok-p (car nr))) (mem-str-p (car nr) names))
+             ((or (not (in-p (len (car nr)) 1 64)) (not (bpk-utf8-ok-p (car nr))) (has names (car nr)))
               (refuse "AOSP1 invalid or duplicate space name"))
              ((fx> (fx+ o1 35) n) (corrupt "AOSP1 truncated space body"))
              (t (let ((own (rd-u64-in w o1 1 4503599627370495)) (mcls (bc/bpk-rd-u8 w (fx+ o1 8)))
@@ -176,15 +177,11 @@
                   (if (or (fx< own 1) (fx> mcls 3) (fx> enc 1) (fx> syn 1) (and (fx= enc 1) (fx= syn 1))
                           (fx< mb 0) (fx< msb 0) (fx< mo 0) (fx< mc 1))
                       (refuse "AOSP1 space field invalid")
-                    (dec-aosp-spaces w (fx+ o1 35) n (fx- cnt 1) sid (cons (car nr) names)
+                    (dec-aosp-spaces w (fx+ o1 35) n (fx- cnt 1) sid (put names (car nr) t) (put sids sid t)
                                      (cons (make-aospspace sid (car nr) own (fx= enc 1)) acc))))))))))
 
-  ;; True when space_id sid exists in sps.
-  (def- aosp-has-space-p ((sps (list AospSpace)) (sid i64)) -> bool
-    (and (not (null sps)) (or (fx= (aospspace-space-id (car sps)) sid) (aosp-has-space-p (cdr sps) sid))))
-
-  ;; Decode AOSP1 AppGrantSpec rows (non-NUL UTF-8, <=128/dom, untrusted/META-FORK/flags parity).
-  (def- dec-aosp-grants ((w str) (off i64) (n i64) (cnt i64) (sps (list AospSpace)) (hp bool) (pd i64) (ps i64)
+  ;; Decode AOSP1 AppGrantSpec rows (non-NUL UTF-8, O(1) space lookup, <=128/dom, untrusted/META-FORK/flags parity).
+  (def- dec-aosp-grants ((w str) (off i64) (n i64) (cnt i64) (sids (map i64 bool)) (hp bool) (pd i64) (ps i64)
                          (trust (map i64 bool)) (dcnt (map i64 i64)) (acc (list AospGrant)))
     -> (res/Result (pair (pair (list AospGrant) (map i64 bool)) i64) str)
     (if (fx<= cnt 0) (res/Ok (cons (cons (reverse acc) trust) off))
@@ -199,7 +196,7 @@
                     (untr (fx= u8 1)) (nc (fx+ (get-or dcnt dom 0) 1)))
                (cond
                  ((fx< o2 0) (corrupt "AOSP1 truncated grant req_tag"))
-                 ((or (fx< dom 1) (fx> u8 1) (fx> kind 1) (fx< sid 1) (not (aosp-has-space-p sps sid))
+                 ((or (fx< dom 1) (fx> u8 1) (fx> kind 1) (fx< sid 1) (not (has sids sid))
                       (and hp (not (or (fx> dom pd) (and (fx= dom pd) (fx> sid ps)))))
                       (fx> ops 63) (fx> tys 4095) (fx> sks 63) (fx> meta 7) (fx> mcls 3) (fx> fl 7)
                       (not (fx= (fxand fl 3) 0)) (and (fx= (fxand meta 4) 4) (not (fx= kind 0)))
@@ -207,7 +204,7 @@
                       (and untr (not (and (fx= (fxand fl 4) 4) (fx= meta 0) (fx= (fxand sks 48) 0) (fx= (fxand ops 14) 0))))
                       (and (has trust dom) (not (eq (get trust dom) untr))) (fx> nc 128))
                   (refuse "AOSP1 grant violates field, order, trust, or 128-slot rules"))
-                 (t (dec-aosp-grants w o2 n (fx- cnt 1) sps t dom sid (put trust dom untr) (put dcnt dom nc)
+                 (t (dec-aosp-grants w o2 n (fx- cnt 1) sids t dom sid (put trust dom untr) (put dcnt dom nc)
                                      (cons (make-aospgrant dom untr kind sid ops tys sks meta mcls fl (car tr)) acc))))))))))
 
   ;; Authoritatively decode & validate canonical AOSP1 wire bytes (<= 65,536 B, zero trailing bytes).
@@ -215,11 +212,11 @@
     (let ((n (len w)))
       (if (or (fx< n 14) (fx> n 65536) (not (magic-at-p w 0 (cat "AOSP1" (bc/bpk-u8 0)))))
           (corrupt "AOSP1 bad magic or wire size")
-        (let ((sr (dec-aosp-spaces w 10 n (bc/bpk-rd-u32 w 6) 0 nil nil)))
+        (let ((sr (dec-aosp-spaces w 10 n (bc/bpk-rd-u32 w 6) 0 (map) (map) nil)))
           (if (res/err-p sr) (res/Err (res/err-err sr))
-            (let* ((sps (car (res/ok-val sr))) (goff (cdr (res/ok-val sr))))
+            (let* ((sp-pr (car (res/ok-val sr))) (sps (car sp-pr)) (sids (cdr sp-pr)) (goff (cdr (res/ok-val sr))))
               (if (fx> (fx+ goff 4) n) (corrupt "AOSP1 truncated grant count")
-                (let ((gr (dec-aosp-grants w (fx+ goff 4) n (bc/bpk-rd-u32 w goff) sps nil 0 0 (map) (map) nil)))
+                (let ((gr (dec-aosp-grants w (fx+ goff 4) n (bc/bpk-rd-u32 w goff) sids nil 0 0 (map) (map) nil)))
                   (cond
                     ((res/err-p gr) (res/Err (res/err-err gr)))
                     ((not (fx= (cdr (res/ok-val gr)) n)) (corrupt "AOSP1 trailing bytes"))
@@ -622,10 +619,10 @@
            (or (not (fx= kd 3)) (and (not (fx= d 46)) (fx< il ih) (fx= (fxand il 4095) 0) (fx= (fxand ih 4095) 0)
                                      (or (fx<= ih 4276092928) (fx>= il 4277141504)))))))
 
-  ;; Decode AOSH1 device grants (V1/V2/V3/V9 bind-loop/V10 + collects class-20 & class-1 grant keys for V7/V12).
+  ;; Decode AOSH1 device grants (V1/V2/V3/V9 bind-loop/V10 + collects class-20 & class-1 grant maps for O(1) V7/V12).
   (def- dec-aosh-grants ((w str) (off i64) (n i64) (cnt i64) (hp bool) (pd i64) (pg i64) (kcnt i64)
                          (doms (list i64)) (drv-doms (list i64)) (tr (map i64 bool)) (seen (map str str))
-                         (mgids (list i64)) (bgids (list (pair (pair i64 i64) str))) (hdma bool))
+                         (mgids (map i64 bool)) (bgids (map str str)) (hdma bool))
     -> (res/Result (pair AoshGrantInfo i64) str)
     (cond
       ((fx<= cnt 0) (res/Ok (cons (make-aoshgrantinfo doms drv-doms tr mgids bgids hdma) off)))
@@ -658,8 +655,8 @@
                                        (if (mem-int-p d doms) doms (cons d doms))
                                        (if (and is-drv (not (mem-int-p d drv-doms))) (cons d drv-doms) drv-doms)
                                        (put tr d (fx= u8 1)) (put seen bk bi)
-                                       (if (and (fx= d 16) (fx= dc 20)) (cons gid mgids) mgids)
-                                       (if (fx= dc 1) (cons (cons (cons d gid) ck) bgids) bgids)
+                                       (if (and (fx= d 16) (fx= dc 20)) (put mgids gid t) mgids)
+                                       (if (fx= dc 1) (put bgids (cat (str d) ":" (str gid)) ck) bgids)
                                        (or hdma (fx= kd 3))))))))))))
 
   ;; Decode AOSH1 brokers (17 B each, V1/V2: d==0 or static dom 2..63 not refused, ascending (d, b)); defers V4/V5 until constants decoded.
@@ -750,19 +747,21 @@
                  (dec-aosh-times w (fx+ o1 38) n (fx- cnt 1) sid
                                  (cons (make-aoshtime kd qc oper host pt dial pk) acc)))))))))
 
-  ;; V6 pairwise operator independence: distinct AUTH operators must have distinct pubkeys and canonical hosts.
-  (def- aosh-times-pair-ok-p ((xs (list AoshTime))) -> bool
-    (or (null xs) (and (aosh-time-vs-rest (car xs) (cdr xs)) (aosh-times-pair-ok-p (cdr xs)))))
+  ;; O(T) V6 operator-independence check: distinct AUTH operators must have distinct pubkeys and canonical hosts.
+  (def- aosh-times-uniq-p ((xs (list AoshTime)) (pks (map str i64)) (hosts (map str i64))) -> bool
+    (if (null xs) t
+      (let ((x (car xs)))
+        (if (not (fx= (aoshtime-qcap x) 3))
+          (aosh-times-uniq-p (cdr xs) pks hosts)
+          (let ((op (aoshtime-oper x)) (pk (aoshtime-pubkey x)) (nh (norm-time-host (aoshtime-host x))))
+            (if (or (and (has pks pk) (not (fx= (get pks pk) op)))
+                    (and (has hosts nh) (not (fx= (get hosts nh) op))))
+              nil
+              (aosh-times-uniq-p (cdr xs) (put pks pk op) (put hosts nh op))))))))
 
-  ;; Compare one AoshTime row x against later rows ys.
-  (def- aosh-time-vs-rest ((x AoshTime) (ys (list AoshTime))) -> bool
-    (or (null ys)
-        (let ((y (car ys)))
-          (and (or (not (fx= (aoshtime-qcap x) 3)) (not (fx= (aoshtime-qcap y) 3))
-                   (fx= (aoshtime-oper x) (aoshtime-oper y))
-                   (and (not (equal (aoshtime-pubkey x) (aoshtime-pubkey y)))
-                        (not (equal (norm-time-host (aoshtime-host x)) (norm-time-host (aoshtime-host y))))))
-               (aosh-time-vs-rest x (cdr ys))))))
+  ;; V6 pairwise operator independence wrapper.
+  (def- aosh-times-pair-ok-p ((xs (list AoshTime))) -> bool
+    (aosh-times-uniq-p xs (map) (map)))
 
   ;; Decode AOSH1 entropy rows (14 B each, V1 ranges & ascending src_id; defers V6 until constant 15 is decoded).
   (def- dec-aosh-rngs ((w str) (off i64) (n i64) (cnt i64) (prev i64) (acc (list AoshRng)))
@@ -822,16 +821,9 @@
                                 (cons d drvs) drvs)
                             (cons d all-w)))))))
 
-  ;; Find class-1 controller key for (dom, grant_id) in blk-gids, or "" when absent.
-  (def- find-blk-ctl ((bgids (list (pair (pair i64 i64) str))) (d i64) (gid i64)) -> str
-    (cond
-      ((null bgids) "")
-      ((and (fx= (car (car (car bgids))) d) (fx= (cdr (car (car bgids))) gid)) (cdr (car bgids)))
-      (t (find-blk-ctl (cdr bgids) d gid))))
-
-  ;; Validate one 90-byte AOSH1 storage partition row (V1/V2/V7 single-row rules) & return AoshPart list.
+  ;; Validate one 90-byte AOSH1 storage partition row (V1/V2/V7 single-row rules, O(1) controller lookup) & return AoshPart list.
   (def- dec-aosh-parts ((w str) (off i64) (n i64) (cnt i64) (prev i64)
-                        (bgids (list (pair (pair i64 i64) str))) (acc (list AoshPart)))
+                        (bgids (map str str)) (acc (list AoshPart)))
     -> (res/Result (pair (list AoshPart) i64) str)
     (cond
       ((fx<= cnt 0) (res/Ok (cons (reverse acc) off)))
@@ -847,7 +839,7 @@
                 (wlo (rd-u64-in w (fx+ off 66) 0 4503599627370495))
                 (whi (rd-u64-in w (fx+ off 74) 0 4503599627370495))
                 (ga (bc/bpk-rd-u32 w (fx+ off 82))) (gb (bc/bpk-rd-u32 w (fx+ off 86)))
-                (raw (fx= d 1)) (ck (if raw "" (find-blk-ctl bgids d gid)))
+                (raw (fx= d 1)) (ck (if raw "" (get-or bgids (cat (str d) ":" (str gid)) "")))
                 (blks (if (fx> eb 0) (fx/ psz eb) 0))
                 (ev-ok (cond (raw (or (fx= ev 0) (fx= ev 1) (fx= ev 2) (fx= ev 5)))
                              ((fx= role 1) (or (fx= ev 3) (fx= ev 4)))
@@ -871,41 +863,85 @@
                                                   (if raw (cat "raw:" mid) (cat ck ":" (str nsid))) ck)
                                    acc)))))))
 
-  ;; True when partition x avoids write-protected range of y.
-  (def- part-out-wp-p ((x AoshPart) (y AoshPart)) -> bool
-    (or (fx= (aoshpart-wp-lo y) (aoshpart-wp-hi y))
-        (fx<= (fx+ (aoshpart-off x) (aoshpart-sz x)) (aoshpart-wp-lo y))
-        (fx>= (aoshpart-off x) (aoshpart-wp-hi y))))
+  ;; True when half-open span a precedes b in (lo ASC, hi DESC) order.
+  (def- sp-lt-p ((a (pair i64 i64)) (b (pair i64 i64))) -> bool
+    (or (fx< (car a) (car b)) (and (fx= (car a) (car b)) (fx> (cdr a) (cdr b)))))
+  ;; Prepend reversed rev onto tail in O(1) stack.
+  (def- rev-app-sp ((rev (list (pair i64 i64))) (tail (list (pair i64 i64)))) -> (list (pair i64 i64))
+    (if (null rev) tail (rev-app-sp (cdr rev) (cons (car rev) tail))))
+  ;; Tail-recursive merge of two sorted (lo . hi) span lists.
+  (def- sp-merge ((a (list (pair i64 i64))) (b (list (pair i64 i64))) (acc (list (pair i64 i64))))
+    -> (list (pair i64 i64))
+    (cond ((null a) (rev-app-sp acc b)) ((null b) (rev-app-sp acc a))
+          ((sp-lt-p (car a) (car b)) (sp-merge (cdr a) b (cons (car a) acc)))
+          (t (sp-merge a (cdr b) (cons (car b) acc)))))
+  ;; Bottom-up O(N log N) O(1)-stack merge sort for (lo . hi) span lists.
+  (def- sp-sort-step ((runs (list (list (pair i64 i64)))) (acc (list (list (pair i64 i64))))) -> (list (pair i64 i64))
+    (cond
+      ((null runs)
+       (cond
+         ((null acc) nil)
+         ((null (cdr acc)) (car acc))
+         (t (sp-sort-step (reverse acc) nil))))
+      ((null (cdr runs)) (sp-sort-step nil (cons (car runs) acc)))
+      (t (sp-sort-step (cdr (cdr runs)) (cons (sp-merge (car runs) (car (cdr runs)) nil) acc)))))
+  ;; Wrap (lo . hi) spans into singleton runs and sort.
+  (def- sp-sort ((xs (list (pair i64 i64))) (acc (list (list (pair i64 i64))))) -> (list (pair i64 i64))
+    (if (null xs) (sp-sort-step acc nil) (sp-sort (cdr xs) (cons (list (car xs)) acc))))
+  ;; Prune dominated (lo . hi) spans so lo and hi strictly increase.
+  (def- sp-prune ((xs (list (pair i64 i64))) (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
+    (cond ((null xs) (reverse acc))
+          ((and (not (null acc)) (fx<= (cdr (car xs)) (cdr (car acc)))) (sp-prune (cdr xs) acc))
+          (t (sp-prune (cdr xs) (cons (car xs) acc)))))
+  ;; True when sorted (lo . hi) spans are pairwise disjoint.
+  (def- sp-disj-adj-p ((xs (list (pair i64 i64)))) -> bool
+    (or (null xs) (null (cdr xs))
+        (and (fx<= (cdr (car xs)) (car (car (cdr xs)))) (sp-disj-adj-p (cdr xs)))))
+  ;; True when sorted extents exts are disjoint from sorted+pruned WP spans wps.
+  (def- sp-disj-two-p ((exts (list (pair i64 i64))) (wps (list (pair i64 i64)))) -> bool
+    (cond ((or (null exts) (null wps)) t)
+          (t (let ((e (car exts)) (w (car wps)))
+               (cond ((and (fx< (car e) (cdr w)) (fx< (car w) (cdr e))) nil)
+                     ((fx<= (cdr e) (car w)) (sp-disj-two-p (cdr exts) wps))
+                     (t (sp-disj-two-p exts (cdr wps))))))))
 
-  ;; True when some partition in ps has role==1 (STORE) on med-key mk.
-  (def- store-on-med-p ((ps (list AoshPart)) (mk str)) -> bool
-    (and (not (null ps))
-         (or (and (fx= (aoshpart-role (car ps)) 1) (equal (aoshpart-med-key (car ps)) mk))
-             (store-on-med-p (cdr ps) mk))))
+  ;; Verify per-medium sorted extent disjointness, WP avoidance, and role==3 store requirement.
+  (def- aosh-check-media ((mks (list str)) (mstore (map str bool)) (mresv (map str bool))
+                          (mexts (map str (list (pair i64 i64)))) (mwps (map str (list (pair i64 i64))))) -> bool
+    (if (null mks) t
+      (let* ((mk (car mks)) (es (sp-sort (get-or mexts mk nil) nil))
+             (ws (if (has mwps mk) (sp-prune (sp-sort (get mwps mk) nil) nil) nil)))
+        (and (or (not (has mresv mk)) (has mstore mk))
+             (sp-disj-adj-p es)
+             (sp-disj-two-p es ws)
+             (aosh-check-media (cdr mks) mstore mresv mexts mwps)))))
+
+  ;; O(P log P) V7 partition rules: controller STORE uniqueness, medium media-id/role uniqueness, extent & WP disjointness.
+  (def- aosh-parts-index-p ((xs (list AoshPart)) (cstore (map str bool)) (mmid (map str str))
+                            (mstore (map str bool)) (mresv (map str bool))
+                            (mexts (map str (list (pair i64 i64)))) (mwps (map str (list (pair i64 i64))))) -> bool
+    (if (null xs) (aosh-check-media (map-keys mmid) mstore mresv mexts mwps)
+      (let* ((x (car xs)) (d (aoshpart-dom-id x)) (rl (aoshpart-role x))
+             (mk (aoshpart-med-key x)) (ck (aoshpart-ctl-key x)) (mid (aoshpart-media-id x))
+             (off (aoshpart-off x)) (end (fx+ off (aoshpart-sz x)))
+             (wlo (aoshpart-wp-lo x)) (whi (aoshpart-wp-hi x))
+             (nonraw-store (and (not (fx= d 1)) (fx= rl 1))))
+        (cond
+          ((and nonraw-store (has cstore ck)) nil)
+          ((and (has mmid mk) (not (equal (get mmid mk) mid))) nil)
+          ((and (fx= rl 1) (has mstore mk)) nil)
+          ((and (fx= rl 3) (has mresv mk)) nil)
+          (t (aosh-parts-index-p (cdr xs)
+                                 (if nonraw-store (put cstore ck t) cstore)
+                                 (put mmid mk mid)
+                                 (if (fx= rl 1) (put mstore mk t) mstore)
+                                 (if (fx= rl 3) (put mresv mk t) mresv)
+                                 (put mexts mk (cons (cons off end) (get-or mexts mk nil)))
+                                 (if (fx< wlo whi) (put mwps mk (cons (cons wlo whi) (get-or mwps mk nil))) mwps)))))))
 
   ;; V7 pairwise partition rules + every role==3 (HAL-RESERVED) requires a same-medium role==1 (STORE).
   (def- aosh-parts-pair-ok-p ((all (list AoshPart)) (xs (list AoshPart))) -> bool
-    (or (null xs)
-        (let ((x (car xs)))
-          (and (aosh-part-vs-rest x (cdr xs))
-               (or (not (fx= (aoshpart-role x) 3)) (store-on-med-p all (aoshpart-med-key x)))
-               (aosh-parts-pair-ok-p all (cdr xs))))))
-
-  ;; Compare one partition x against later partitions ys.
-  (def- aosh-part-vs-rest ((x AoshPart) (ys (list AoshPart))) -> bool
-    (or (null ys)
-        (let ((y (car ys)))
-          (and (not (and (not (fx= (aoshpart-dom-id x) 1)) (not (fx= (aoshpart-dom-id y) 1))
-                         (equal (aoshpart-ctl-key x) (aoshpart-ctl-key y))
-                         (fx= (aoshpart-role x) 1) (fx= (aoshpart-role y) 1)))
-               (or (not (equal (aoshpart-med-key x) (aoshpart-med-key y)))
-                   (and (equal (aoshpart-media-id x) (aoshpart-media-id y))
-                        (or (fx<= (fx+ (aoshpart-off x) (aoshpart-sz x)) (aoshpart-off y))
-                            (fx<= (fx+ (aoshpart-off y) (aoshpart-sz y)) (aoshpart-off x)))
-                        (part-out-wp-p x y) (part-out-wp-p y x)
-                        (not (and (fx= (aoshpart-role x) 1) (fx= (aoshpart-role y) 1)))
-                        (not (and (fx= (aoshpart-role x) 3) (fx= (aoshpart-role y) 3)))))
-               (aosh-part-vs-rest x (cdr ys))))))
+    (aosh-parts-index-p xs (map) (map) (map) (map) (map) (map)))
 
   ;; True when every driver-role domain in drv-doms has a non-critical RESTART-DOMAIN watchdog row in wdrvs (V11).
   (def- aosh-drv-wdts-ok-p ((drv-doms (list i64)) (wdrvs (list i64))) -> bool
@@ -935,8 +971,8 @@
                               (if (fx= k 3) v k3) (if (fx= k 6) v k6) (if (fx= k 8) v k8)
                               (if (fx= k 15) v k15) (if (fx= k 16) v k16)))))))
 
-  ;; Validate AOSH1 V12 sensor rows (19 B each, ascending sensor_id, dom=16, grant_id in mgids, kind/led/flags).
-  (def- dec-aosh-sensors ((w str) (off i64) (n i64) (cnt i64) (prev i64) (mgids (list i64)))
+  ;; Validate AOSH1 V12 sensor rows (19 B each, ascending sensor_id, dom=16, grant_id in mgids map, kind/led/flags).
+  (def- dec-aosh-sensors ((w str) (off i64) (n i64) (cnt i64) (prev i64) (mgids (map i64 bool)))
     -> (res/Result i64 str)
     (cond
       ((fx<= cnt 0) (res/Ok off))
@@ -944,7 +980,7 @@
       (t (let ((sid (bc/bpk-rd-u32 w off)) (d (rd-u64-in w (fx+ off 4) 1 63))
                (gid (bc/bpk-rd-u32 w (fx+ off 12))) (kd (bc/bpk-rd-u8 w (fx+ off 16)))
                (led (bc/bpk-rd-u8 w (fx+ off 17))) (fl (bc/bpk-rd-u8 w (fx+ off 18))))
-           (if (or (fx<= sid prev) (not (fx= d 16)) (not (mem-int-p gid mgids))
+           (if (or (fx<= sid prev) (not (fx= d 16)) (not (has mgids gid))
                    (not (in-p kd 1 2)) (fx> led 2) (fx> fl (if (fx= kd 2) 7 3)))
                (refuse "AOSH1 V12 sensor row invalid or unsorted")
              (dec-aosh-sensors w (fx+ off 19) n (fx- cnt 1) sid mgids))))))
@@ -972,7 +1008,7 @@
     (let ((n (len w)))
       (if (or (fx< n 23) (fx> n 65536) (not (magic-at-p w 0 "AOSH1")) (not (fx= (bc/bpk-rd-u16 w 5) 5)))
           (corrupt "AOSH1 bad magic, version or wire size")
-        (let* ((gr (dec-aosh-grants w 23 n (bc/bpk-rd-u16 w 7) nil 0 0 0 nil nil (map) (map) nil nil nil))
+        (let* ((gr (dec-aosh-grants w 23 n (bc/bpk-rd-u16 w 7) nil 0 0 0 nil nil (map) (map) (map) (map) nil))
                (gi (if (res/ok-p gr) (car (res/ok-val gr)) nil))
                (br (if (res/err-p gr) (res/Err (res/err-err gr)) (dec-aosh-brokers w (cdr (res/ok-val gr)) n (bc/bpk-rd-u16 w 9) nil 0 0 nil nil)))
                (tr (if (res/err-p br) (res/Err (res/err-err br)) (dec-aosh-times w (cdr (res/ok-val br)) n (bc/bpk-rd-u16 w 11) 0 nil)))
@@ -980,12 +1016,12 @@
                (wr (if (res/err-p rr) (res/Err (res/err-err rr)) (dec-aosh-wdts w (cdr (res/ok-val rr)) n (bc/bpk-rd-u16 w 15) 0 nil nil nil nil)))
                (pr (if (res/err-p wr) (res/Err (res/err-err wr))
                      (dec-aosh-parts w (cdr (res/ok-val wr)) n (bc/bpk-rd-u16 w 17) 0
-                                     (if (null gi) nil (aoshgrantinfo-blk-gids gi)) nil)))
+                                     (if (null gi) (map) (aoshgrantinfo-blk-gids gi)) nil)))
                (cr (if (res/err-p pr) (res/Err (res/err-err pr)) (dec-aosh-consts w (cdr (res/ok-val pr)) n (bc/bpk-rd-u16 w 19) -1 0 0 0 0 0)))
                (n-sens (bc/bpk-rd-u16 w 21))
                (sr (if (res/err-p cr) (res/Err (res/err-err cr))
                      (dec-aosh-sensors w (cdr (res/ok-val cr)) n n-sens 0
-                                       (if (null gi) nil (aoshgrantinfo-mgids gi))))))
+                                       (if (null gi) (map) (aoshgrantinfo-mgids gi))))))
           (cond
             ((or (res/err-p sr) (null gi)) (res/Err (if (res/err-p sr) (res/err-err sr) "AOSH1 decode error")))
             ((not (fx= (res/ok-val sr) n)) (corrupt "AOSH1 trailing bytes"))

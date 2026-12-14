@@ -5210,6 +5210,83 @@
                  (res/ok-p (acpi/acpi-parse-dmar dmar-r0)) (err-with-token-p (acpi/acpi-parse-dmar dmar-r1)))
          "acpi: 8000-entry XSDT, 4000-entry MCFG, 4000-DRHD & 2000-RMRR DMAR parse in O(N log N) and reject conflicts")))
 
+;; Helper: build n PCI functions on bus 0 across segments (or single seg=0 across buses when same-seg=t).
+(def- mk-scale-pci-funcs ((i i64) (n i64) (same-seg bool) (spi i64) (v (!vec pci/PciFunc))) -> (vec pci/PciFunc)
+  (if (fx>= i n) v
+    (let* ((seg (if same-seg 0 (fxshr i 8)))
+           (bus (if same-seg (fxshr i 8) 0))
+           (dev (fxand (fxshr i 3) 31))
+           (fn (fxand i 7))
+           (bar (pci/make-pcibar 0 (fx+ 268435456 (fx* i 4096)) 4096 nil nil nil))
+           (caps (pci/make-pcicaps 0 nil 0 0 0 0 nil 0 (pci/make-pcimsixinfo nil 0 0 0 0 0) 0 0 0))
+           (f (pci/make-pcifunc seg bus dev fn 32902 1 0 (pci/PCI-HDR-TYPE-0) nil 0 0 0 0 nil 0 spi 1 nil (vec bar) caps)))
+      (mk-scale-pci-funcs (fx+ i 1) n same-seg spi (vec-set v i f)))))
+
+;; Helper: build n disjoint 4 KiB IommuRmrr entries starting at 256 MiB.
+(def- mk-scale-rmrrs ((i i64) (n i64) (acc (list iom/IommuRmrr))) -> (list iom/IommuRmrr)
+  (if (fx>= i n) (reverse acc)
+    (let ((b (fx+ 268435456 (fx* i 4096))))
+      (mk-scale-rmrrs (fx+ i 1) n (cons (iom/make-iommurmrr 0 b (fx+ b 4095) (list (fxand i 65535)) nil) acc)))))
+
+;; Helper: true iff r is (res/Err "ERR_CORRUPT").
+(def- pci-corrupt-p ((r (res/Result any str))) -> bool
+  (match r ((res/Err e) (equal e "ERR_CORRUPT")) (_ nil)))
+
+;; Regressions: PCI BDF range-validation bypass seal, O(N)/O(N log N) isolation-group & BAR scale,
+;; and IOMMU RMRR 52-bit aperture / 61-bit wrap seal + O(N log N) scale.
+(def- test-pci-iommu-scale-and-seals ((st (pair i64 i64))) -> (pair i64 i64) !io
+  (let* ((ec (pci/make-pcicaps 0 nil 0 0 0 0 nil 0 (pci/make-pcimsixinfo nil 0 0 0 0 0) 0 0 0))
+         (f-bad-dev (pci/make-pcifunc 0 0 32 0 4096 1 0 0 nil 0 0 0 0 nil 0 0 1 nil (vec) ec))
+         (f-bad-seg (pci/make-pcifunc 65536 0 0 0 4096 1 0 0 nil 0 0 0 0 nil 0 0 1 nil (vec) ec))
+         (f-bad-bus (pci/make-pcifunc 0 256 0 0 4096 1 0 0 nil 0 0 0 0 nil 0 0 1 nil (vec) ec))
+         (f-bad-fn (pci/make-pcifunc 0 0 0 -1 4096 1 0 0 nil 0 0 0 0 nil 0 0 1 nil (vec) ec))
+         (f-bad-ph (pci/make-pcifunc 0 0 0 0 4096 1 0 0 nil 0 0 0 0 nil 4 0 1 nil (vec) ec))
+         (f-ok1 (pci/make-pcifunc 0 0 0 1 4096 1 0 0 nil 0 0 0 0 nil 0 0 1 nil (vec) ec))
+         (s1 (chk st (and (pci-corrupt-p (pci/pci-build-isolation-groups (vec f-bad-dev f-ok1)))
+                          (pci-corrupt-p (pci/pci-build-isolation-groups (vec f-bad-seg)))
+                          (pci-corrupt-p (pci/pci-build-isolation-groups (vec f-bad-bus)))
+                          (pci-corrupt-p (pci/pci-build-isolation-groups (vec f-bad-fn)))
+                          (pci-corrupt-p (pci/pci-build-isolation-groups (vec f-bad-ph))))
+                  "pci: reject out-of-range seg/bus/dev/fn/phantom-bits preventing BDF-mask group split"))
+         (fs-sep (mk-scale-pci-funcs 0 2048 nil 0 (vec-make 2048 f-ok1)))
+         (fs-one (mk-scale-pci-funcs 0 2048 t 77 (vec-make 2048 f-ok1)))
+         (r-sep (pci/pci-build-isolation-groups fs-sep))
+         (r-one (pci/pci-build-isolation-groups-with-roots fs-one (list 0 1 2 3 4 5 6 7)))
+         (one-ok (match r-one
+                   ((res/Ok g)
+                    (and (fx= (len (get (pci/pciisogroups-group-to-funcs g) 1)) 2048)
+                         (fx= (len (get (pci/pciisogroups-group-rids g) 1)) 2048)))
+                   (_ nil)))
+         (hw (list (pci/make-pcirange 268435456 67108864)))
+         (ram (list (pci/make-pcirange 0 134217728)))
+         (kern (list (pci/make-pcirange 134217728 65536)))
+         (f-dup-bar (pci/make-pcifunc 9 0 0 0 32902 1 0 0 nil 0 0 0 0 nil 0 0 1 nil
+                                      (vec (pci/make-pcibar 0 268435456 4096 nil nil nil)) ec))
+         (fs-ov (vec-set (mk-scale-pci-funcs 0 2048 nil 0 (vec-make 2048 f-ok1)) 2047 f-dup-bar))
+         (s2 (chk s1 (and (res/ok-p r-sep) one-ok
+                          (res/ok-p (pci/pci-validate-all-bars fs-sep hw ram kern))
+                          (match (pci/pci-validate-all-bars fs-ov hw ram kern)
+                            ((res/Err e) (equal e "ERR_STATE")) (_ nil)))
+                  "pci: 2048-func isolation-groups & BAR validation run in O(N log N) and reject overlaps"))
+         ;; IOMMU RMRR 52-bit aperture + 61-bit wraparound seal + 2048-entry O(N log N) scale
+         (hi-b 4503599627370496)
+         (r-hi (iom/iommu-validate-rmrrs (list (iom/make-iommurmrr 0 hi-b (fx+ hi-b 4095) (list 1) nil))
+                                         (list (iom/make-iommurange hi-b 4096)) nil (fx- (fxshl 1 56) 1)))
+         (mx61 1152921504606846975)
+         (r-wrap61 (iom/iommu-validate-rmrrs (list (iom/make-iommurmrr 0 0 mx61 (list 1) nil))
+                                             (list (iom/make-iommurange 0 4096))
+                                             (list (iom/make-iommurange 4096 65536)) mx61))
+         (rs (mk-scale-rmrrs 0 2048 nil))
+         (rs-ov (cons (iom/make-iommurmrr 0 268435456 268439551 (list 2) nil) rs))
+         (fw-i (list (iom/make-iommurange 268435456 67108864)))
+         (ram-i (list (iom/make-iommurange 0 134217728))))
+    (chk s2 (and (match r-hi ((res/Err e) (equal e "ERR_ARG")) (_ nil))
+                 (match r-wrap61 ((res/Err e) (equal e "ERR_ARG")) (_ nil))
+                 (res/ok-p (iom/iommu-validate-rmrrs rs fw-i ram-i 4503599627370495))
+                 (match (iom/iommu-validate-rmrrs rs-ov fw-i ram-i 4503599627370495)
+                   ((res/Err e) (equal e "ERR_CORRUPT")) (_ nil)))
+         "iommu: enforce 52-bit max-addr ceiling (sealing 61-bit wrap) and 2048-RMRR O(N log N) validation")))
+
 ;; Run all ahal-5 firmware-table, PCIe, IOMMU and Arm64 platform tests and exit non-zero on any failure.
 (def xa-cli-main () -> i64 (!io !fs !exec)
   (let* ((s0 (cons 0 0))
@@ -5272,7 +5349,8 @@
                               (ht/drvstep-done r-sbr) (equal (ht/dev-outcome-token (ht/drvstep-out r-sbr)) "ERR_STATE"))
                      "pci: bar-size/flr/sbr transducers fail closed ERR_STATE on short DrvState words")))
          (s36 (test-fdt-acpi-scale-and-overlap s35))
-         (passed (car s36))
-         (failed (cdr s36)))
+         (s37 (test-pci-iommu-scale-and-seals s36))
+         (passed (car s37))
+         (failed (cdr s37)))
     (print (cat "[ahal-5-platform] passed=" (str passed) " failed=" (str failed)))
     (if (fx= failed 0) 0 1)))
