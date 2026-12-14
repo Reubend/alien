@@ -89,30 +89,43 @@
       t
       (all-finite-loop v 0 (f64-vec-len v))))
 
-  ;; Allocates a fresh unique !f64-vec of length n initialized to val using the native f64-vec-make builtin.
+  ;; Allocates a fresh unique !f64-vec of length n initialized to val (clamped to [0, fft-max-len] to prevent OOM).
   (def alloc-filled-f64 ((n i64) (val f64)) -> !f64-vec
-    (if (fx<= n 0)
-      (f64-vec-make 0 0.0)
-      (f64-vec-make n val)))
+    (let ((lim (fft-max-len)))
+      (cond
+        ((fx<= n 0) (f64-vec-make 0 0.0))
+        ((fx> n lim) (f64-vec-make 0 0.0))
+        (t (f64-vec-make n val)))))
 
-  ;; Allocates a fresh unique !f64-vec of length n initialized to 0.0 via native zero-fill memset.
+  ;; Allocates a fresh unique !f64-vec of length n initialized to 0.0 (clamped to [0, fft-max-len] to prevent OOM).
   (def alloc-zeros-f64 ((n i64)) -> !f64-vec
-    (if (fx<= n 0)
-      (f64-vec-make 0 0.0)
-      (f64-vec-make n 0.0)))
+    (let ((lim (fft-max-len)))
+      (cond
+        ((fx<= n 0) (f64-vec-make 0 0.0))
+        ((fx> n lim) (f64-vec-make 0 0.0))
+        (t (f64-vec-make n 0.0)))))
 
-  ;; Copies count lanes from src[src-off..] into dst[dst-off..] in place via FBIP stores; the canonical
-  ;; single-guard loop lets -O2 version it without bounds checks or ownership probes.
-  (def copy-f64-into ((src f64-vec) (src-off i64) (dst !f64-vec) (dst-off i64) (i i64) (count i64)) -> !f64-vec
+  ;; Inner FBIP copy loop over pre-validated slices [src-off+i..src-off+count) -> [dst-off+i..dst-off+count).
+  (def- copy-f64-into-loop ((src f64-vec) (src-off i64) (dst !f64-vec) (dst-off i64) (i i64) (count i64)) -> !f64-vec
     (if (fx>= i count)
       dst
-      (copy-f64-into src src-off (f64-vec-set dst (fx+ dst-off i) (f64-vec-ref src (fx+ src-off i))) dst-off (fx+ i 1) count)))
+      (copy-f64-into-loop src src-off (f64-vec-set dst (fx+ dst-off i) (f64-vec-ref src (fx+ src-off i))) dst-off (fx+ i 1) count)))
 
-  ;; Allocates a fresh f64-vec containing src[off..off+count) using a template zero vector when available.
+  ;; Copies count lanes from src[src-off+i..] into dst[dst-off+i..] in place (no-op on out-of-bounds slice).
+  (def copy-f64-into ((src f64-vec) (src-off i64) (dst !f64-vec) (dst-off i64) (i i64) (count i64)) -> !f64-vec
+    (let ((sl (f64-vec-len src)) (dl (f64-vec-len dst)))
+      (if (or (fx< i 0) (fx<= count i) (fx< src-off 0) (fx< dst-off 0)
+              (fx> src-off sl) (fx> dst-off dl)
+              (fx> count (fx- sl src-off)) (fx> count (fx- dl dst-off)))
+        dst
+        (copy-f64-into-loop src src-off dst dst-off i count))))
+
+  ;; Allocates a fresh f64-vec containing src[off..off+count) (empty on out-of-bounds slice).
   (def copy-f64-range ((src f64-vec) (off i64) (count i64)) -> !f64-vec
-    (if (fx<= count 0)
-      (f64-vec-from-list nil)
-      (copy-f64-into src off (alloc-zeros-f64 count) 0 0 count)))
+    (let ((sl (f64-vec-len src)))
+      (if (or (fx<= count 0) (fx< off 0) (fx> off sl) (fx> count (fx- sl off)))
+        (f64-vec-make 0 0.0)
+        (copy-f64-into-loop src off (f64-vec-make count 0.0) 0 0 count))))
 
   ;; Multiplies non-negative a and b without overflow, returning -1 if negative or exceeding limit.
   (def checked-mul-max ((a i64) (b i64) (limit i64)) -> i64
@@ -145,11 +158,12 @@
              (rev (if (fx= (fxand i 1) 0) half (fxor half hi-bit))))
         (bitrev-dp-loop (i64-vec-set dst i rev) (fx+ i 1) n hi-bit))))
 
-  ;; Builds the bit-reversal permutation table of length n (n a positive power of two) in O(N) time.
+  ;; Builds the bit-reversal permutation table of length n (n in [1, fft-max-len]) in O(N) time; empty if out of range.
   (def make-bitrev-table ((n i64)) -> i64-vec
-    (if (fx<= n 1)
-      (i64-vec-make (if (fx< n 0) 0 n) 0)
-      (bitrev-dp-loop (i64-vec-make n 0) 1 n (fxshl 1 (fx- (log2-exact n) 1)))))
+    (cond
+      ((or (fx<= n 0) (fx> n (fft-max-len))) (i64-vec-make 0 0))
+      ((fx= n 1) (i64-vec-make 1 0))
+      (t (bitrev-dp-loop (i64-vec-make n 0) 1 n (fxshl 1 (fx- (log2-exact n) 1))))))
 
   ;; Pass 1 of build-twiddles: computes direct cos/sin on first octant [0, oct] into tre/tim, then chains tw-oct1.
   (def- tw-oct0 ((tre !f64-vec) (tim !f64-vec) (k i64) (oct i64) (q i64) (step f64) (half-only bool))
@@ -216,10 +230,11 @@
         (tw-direct-loop (f64-vec-set tre k (mp/cos ang)) (f64-vec-set tim k (f64- 0.0 (mp/sin ang)))
           (fx+ k 1) count step))))
 
-  ;; Builds length-n forward twiddle vectors (cos(2*pi*k/n), -sin(2*pi*k/n)) for n >= 1 (pow2 fast path, direct fallback).
+  ;; Builds length-n forward twiddle vectors (cos(2*pi*k/n), -sin(2*pi*k/n)) for n in [1, fft-max-len] (empty if > limit).
   ;; Chains 4 clean BCE-versioned canonical passes preserving linear !f64-vec ownership (bit-identical including +/-0.0).
   (def build-twiddles ((n i64)) -> (pair f64-vec f64-vec)
     (cond
+      ((fx> n (fft-max-len)) (cons (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
       ((fx<= n 1) (cons (f64-vec-from-list (list 1.0)) (f64-vec-from-list (list 0.0))))
       ((fx= n 2) (cons (f64-vec-from-list (list 1.0 -1.0)) (f64-vec-from-list (list 0.0 0.0))))
       ((fx= n 4) (cons (f64-vec-from-list (list 1.0 0.0 -1.0 0.0)) (f64-vec-from-list (list 0.0 -1.0 0.0 1.0))))
@@ -229,11 +244,11 @@
       (t
        (tw-direct-loop (f64-vec-make n 0.0) (f64-vec-make n 0.0) 0 n (f64/ (fft-two-pi) (f64 n))))))
 
-  ;; Builds only the first half [0..n) of W_(2n) for n >= 1, reusing interior even lanes from tw(n) when pow2.
+  ;; Builds only the first half [0..n) of W_(2n) for n in [1, fft-max-len], reusing interior even lanes from tw(n) when pow2.
   ;; Falls back to exact direct cos/sin evaluation for non-power-of-two n instead of octant mirroring.
   (def build-half-twiddles ((n i64) (twr f64-vec) (twi f64-vec)) -> (pair f64-vec f64-vec)
     (cond
-      ((fx<= n 0) (cons (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
+      ((or (fx<= n 0) (fx> n (fft-max-len))) (cons (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
       ((fx= n 1) (cons (f64-vec-from-list (list 1.0)) (f64-vec-from-list (list 0.0))))
       ((fx= n 2) (cons (f64-vec-from-list (list 1.0 0.0)) (f64-vec-from-list (list 0.0 -1.0))))
       ((not (is-pow2-p n))
@@ -265,21 +280,25 @@
         (f64-vec-set sines k (f64- 0.0 (f64-vec-ref rwi k)))
         rwr rwi (fx+ k 1) oct count step)))
 
-  ;; Builds only the angles for the bins a symmetric-pair loop visits, including the self-paired middle bin.
+  ;; Builds only the angles for the bins a symmetric-pair loop visits, including the self-paired middle bin (empty if invalid).
   (def build-real-twiddles ((m i64)) -> (pair f64-vec f64-vec)
-    (let ((count (fx+ (fxshr m 1) 1)))
-      (real-twiddle-loop (f64-vec-make count 0.0) (f64-vec-make count 0.0)
-        1 count (f64/ (fft-two-pi) (f64 (fxshl m 1))))))
+    (if (or (fx<= m 0) (fx> m (fft-max-len)))
+      (cons (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))
+      (let ((count (fx+ (fxshr m 1) 1)))
+        (real-twiddle-loop (f64-vec-make count 0.0) (f64-vec-make count 0.0)
+          1 count (f64/ (fft-two-pi) (f64 (fxshl m 1)))))))
 
   ;; Builds real twiddles reusing strictly interior first-octant [1..m/4-1] cos/sin from W_(2m)[0..m) when validated.
-  ;; Checks m is a power of two >= 8, table lengths equal m, and W_(2m)[m/2] == (0, -1) (rejecting full W_m tables).
+  ;; Checks m is in [1, fft-max-len], and for reuse checks m >= 8 power-of-two with W_(2m)[m/2] == (0, -1).
   (def build-real-twiddles-from ((m i64) (rwr f64-vec) (rwi f64-vec)) -> (pair f64-vec f64-vec)
-    (let ((count (fx+ (fxshr m 1) 1))
-          (step (f64/ (fft-two-pi) (f64 (fxshl m 1)))))
-      (if (and (fx>= m 8) (is-pow2-p m) (fx= (f64-vec-len rwr) m) (fx= (f64-vec-len rwi) m)
-               (f64= (f64-vec-ref rwr (fxshr m 1)) 0.0) (f64= (f64-vec-ref rwi (fxshr m 1)) -1.0))
-        (real-twiddle-copy (f64-vec-make count 0.0) (f64-vec-make count 0.0) rwr rwi 1 (fx- (fxshr m 2) 1) count step)
-        (real-twiddle-loop (f64-vec-make count 0.0) (f64-vec-make count 0.0) 1 count step))))
+    (if (or (fx<= m 0) (fx> m (fft-max-len)))
+      (cons (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))
+      (let ((count (fx+ (fxshr m 1) 1))
+            (step (f64/ (fft-two-pi) (f64 (fxshl m 1)))))
+        (if (and (fx>= m 8) (is-pow2-p m) (fx= (f64-vec-len rwr) m) (fx= (f64-vec-len rwi) m)
+                 (f64= (f64-vec-ref rwr (fxshr m 1)) 0.0) (f64= (f64-vec-ref rwi (fxshr m 1)) -1.0))
+          (real-twiddle-copy (f64-vec-make count 0.0) (f64-vec-make count 0.0) rwr rwi 1 (fx- (fxshr m 2) 1) count step)
+          (real-twiddle-loop (f64-vec-make count 0.0) (f64-vec-make count 0.0) 1 count step)))))
 
   ;; Fills Bluestein chirp table exp(-i * pi * (k^2 mod 2n) / n) for k = 0..n-1.
   (def- chirp-fill-loop ((cre !f64-vec) (cim !f64-vec) (k i64) (n i64) (two-n i64) (pi-over-n f64))
@@ -292,11 +311,13 @@
              (s (f64- 0.0 (mp/sin ang))))
         (chirp-fill-loop (f64-vec-set cre k c) (f64-vec-set cim k s) (fx+ k 1) n two-n pi-over-n))))
 
-  ;; Builds Bluestein chirp vectors of length n: chirp[k] = exp(-i * pi * k^2 / n).
+  ;; Builds Bluestein chirp vectors of length n: chirp[k] = exp(-i * pi * k^2 / n) (empty if n not in [1, fft-max-len]).
   (def build-chirp ((n i64)) -> (pair f64-vec f64-vec)
-    (let* (((cre !f64-vec) (alloc-zeros-f64 n))
-           ((cim !f64-vec) (f64-vec-scale cre 0.0)))
-      (chirp-fill-loop cre cim 0 n (fxshl n 1) (f64/ (fft-pi) (f64 n)))))
+    (if (or (fx<= n 0) (fx> n (fft-max-len)))
+      (cons (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))
+      (let* (((cre !f64-vec) (f64-vec-make n 0.0))
+             ((cim !f64-vec) (f64-vec-make n 0.0)))
+        (chirp-fill-loop cre cim 0 n (fxshl n 1) (f64/ (fft-pi) (f64 n))))))
 
   ;; Validates and constructs a ComplexVec from paired real and imaginary f64-vecs (rejects empty/mismatched/non-finite).
   (def complex-vec-new ((re f64-vec) (im f64-vec)) -> (res/Result ComplexVec str)

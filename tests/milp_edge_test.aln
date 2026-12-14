@@ -6,6 +6,7 @@
 (import milp_exact :as ex)
 (import milp_lp :as mlp)
 (import milp_tableau :as tab)
+(import milp_dict :as dict)
 
 ;; Fails explicitly if a hand-written valid fixture does not build.
 (def- (unwrap v) ((result (r/Result v str))) -> v
@@ -170,8 +171,24 @@
                         (_ nil))))))))
     (and ok-lp ok-bb)))
 
+;; Verifies direct MILP tableau/dict/exact entry points reject limit<=0, OOB slices, and forged FarkasCtx.
+(def- solver-direct-guards? () -> bool
+  (let* ((a (f64-vec-from-list (list 1.0 1.0 -1.0 -1.0)))
+         (b (f64-vec-from-list (list 2.0 -1.0)))
+         (c (f64-vec-from-list (list 1.0 2.0)))
+         (fk-ok (ex/make-farkasctx a b (vec nil nil) (vec nil nil) (f64-vec-make 2 1.0) (f64-vec-make 2 1.0)))
+         (fk-bad (ex/make-farkasctx (f64-vec-make 1 1.0) (f64-vec-make 1 -1.0) (vec nil) (vec nil) (f64-vec-make 1 1.0) (f64-vec-make 0 0.0)))
+         (ok-tab0 (match (tab/solve-lp a b c 0 fk-ok) ((tab/LpNumerical _) t) (_ nil)))
+         (ok-tabn (match (tab/solve-lp a b c -5 fk-ok) ((tab/LpNumerical _) t) (_ nil)))
+         (ok-fk (eq (ex/farkas-original-status fk-bad (f64-vec-make 1 1.0)) 'failed))
+         (ok-rs (fx= (ex/residual-sign (f64-vec-make 2 1.0) (f64-vec-make 4 1.0) 10 0.0) 0))
+         (ok-dv (match (dict/solve-detailed-validated (f64-vec-make 0 0.0) b c 10 nil) ((dict/Numerical _) t) (_ nil)))
+         (ok-dv0 (match (dict/solve-detailed-validated a b c 0 nil) ((dict/Numerical _) t) (_ nil))))
+    (and ok-tab0 ok-tabn ok-fk ok-rs ok-dv ok-dv0)))
+
 ;; Run all adversarial inputs with the same API and no exception handlers.
 (def main () -> str
   (let ((l (m/default-milp-limits)))
-    (if (and (empty-cases l) (integer-conflicts l) (stops) (rays l) (api-hardening? l) (tableau-deep-stack?) (dict-and-bb-deep-stack? l) (fuzz 0 l))
+    (if (and (empty-cases l) (integer-conflicts l) (stops) (rays l) (api-hardening? l)
+             (solver-direct-guards?) (tableau-deep-stack?) (dict-and-bb-deep-stack? l) (fuzz 0 l))
       "MILP_EDGE_OK TRIALS=51200 0_RAISES ALL_TESTS_PASSED" (error "MILP edge validation failed"))))

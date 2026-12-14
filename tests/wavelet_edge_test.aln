@@ -525,6 +525,29 @@
          (fx= (wf/wavelet-next-pow2 (fx+ p59 1)) p59)
          (fx= (wf/wavelet-next-pow2 max61) p59))))
 
+;; Verifies wavelet_filters exported CWT/4-step helpers reject div0, negative/huge sizes, and OOB slices without raising.
+(def- check-cwt-helper-guards () -> bool
+  (let* ((w (f64-vec-make 16 0.0))
+         (s4 (f64-vec-make 4 1.0))
+         (br (i64-vec-make 4 0)))
+    (and (fx= (len (wf/wavelet-cwt-pack-big-p w w 16 0 1 nil)) 0)
+         (fx= (len (wf/wavelet-cwt-pack-big-p w w 16 -4 1 nil)) 0)
+         (fx= (f64-vec-len (car (wf/wavelet-cwt-build-tw -4))) 0)
+         (fx= (f64-vec-len (car (wf/wavelet-cwt-build-tw 5))) 0)
+         (fx= (f64-vec-len (car (wf/wavelet-cwt-build-tw 40000000))) 0)
+         (fx= (f64-vec-len (wf/wavelet-4s-trans4 s4 (f64-vec-make 4 0.0) 0 2)) 4)
+         (fx= (f64-vec-len (wf/wavelet-4s-trans4 s4 (f64-vec-make 4 0.0) 0 8)) 4)
+         (fx= (f64-vec-len (wf/wavelet-cwt-pack-stage-1 s4 (f64-vec-make 4 0.0) 0 10 1 0)) 4)
+         (fx= (len (wf/wavelet-cwt-make-br4 br 0 100 nil)) 0)
+         (fx= (f64-vec-len (wf/wavelet-4s-sub-tw s4 (f64-vec-make 4 0.0) 0 10)) 4)
+         (fx= (f64-vec-len (wf/wavelet-4s-fill-tw2 s4 (f64-vec-make 4 0.0) 0 10)) 4)
+         (fx= (len (wf/wavelet-make-iota-vec 0 100000 nil)) 0)
+         (fx= (f64-vec-len (car (wf/wavelet-ricker-mul-band s4 s4 (f64-vec-make 4 0.0) (f64-vec-make 4 0.0) 0 10 1.0 1.0))) 4)
+         (fx= (f64-vec-len (wf/wavelet-cwt-mag-loop s4 s4 (f64-vec-make 4 0.0) 0 10)) 4)
+         (fx= (f64-vec-len (wf/wavelet-cwt-pow-loop s4 s4 (f64-vec-make 4 0.0) 0 10)) 4)
+         (not (wf/wavelet-scales-pos-finite? s4 0 10))
+         (not (wf/wavelet-scales-bounded? s4 0 10)))))
+
 ;; Full hostile + wide-int + 56,000-trial fuzz entry point (--strict-types --caps none).
 (def main () -> str
   (assert! (check-wide-ints) "wide ints")
@@ -536,6 +559,7 @@
   (assert! (check-cwt-peak-and-mad-overflow) "cwt peak and mad overflow")
   (assert! (check-cwt-4s-nyquist-tr2) "cwt 4s nyquist and tr2")
   (assert! (check-next-pow2-wrap) "next-pow2 61-bit saturation")
+  (assert! (check-cwt-helper-guards) "cwt helper div0 and oob guards")
   (let ((n (fuzz-loop 0 56000 20261206 (i64-vec-make 1 0))))
     (cat "WAVELET_EDGE_OK trials=" (cat (str n) " raises=0"))))
 
@@ -550,5 +574,6 @@
   (assert! (check-cwt-peak-and-mad-overflow) "cwt peak and mad overflow")
   (assert! (check-cwt-4s-nyquist-tr2) "cwt 4s nyquist and tr2")
   (assert! (check-next-pow2-wrap) "next-pow2 61-bit saturation")
+  (assert! (check-cwt-helper-guards) "cwt helper div0 and oob guards")
   (let ((n (fuzz-loop 0 2000 20261206 (i64-vec-make 1 0))))
     (cat "WAVELET_EDGE_OK trials=" (cat (str n) " raises=0"))))

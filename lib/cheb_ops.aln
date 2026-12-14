@@ -383,10 +383,25 @@
           (let ((w (eval-y c y)))
             (if (f64< (fabs-m w) (fabs-m v)) (polish c d y w (fx- i 1)) x))))))
 
-  ;; Inserts a candidate in sorted order, merging roundoff-identical physical coordinates.
+  ;; Prepends reverse(pre) onto tail in O(1) stack.
+  (def- rev-onto-f64 ((pre (list f64)) (tail (list f64))) -> (list f64)
+    (if (null pre) tail (rev-onto-f64 (cdr pre) (cons (car pre) tail))))
+
+  ;; Tail-recursive sorted insertion keeping O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+  (def- insert-loop ((x f64) (xs (list f64)) (slop f64) (pre (list f64))) -> (list f64)
+    (cond
+      ((null xs) (rev-onto-f64 pre (cons x nil)))
+      ((fle-m (fabs-m (f64- x (car xs))) slop) (rev-onto-f64 pre xs))
+      ((f64< x (car xs)) (rev-onto-f64 pre (cons x xs)))
+      (t (insert-loop x (cdr xs) slop (cons (car xs) pre)))))
+
+  ;; Inserts a candidate in sorted order, merging roundoff-identical physical coordinates (O(1) stack).
   (def- insert ((x f64) (xs (list f64)) (slop f64)) -> (list f64)
-    (cond ((null xs) (cons x nil)) ((fle-m (fabs-m (f64- x (car xs))) slop) xs)
-      ((f64< x (car xs)) (cons x xs)) (t (cons (car xs) (insert x (cdr xs) slop)))))
+    (cond
+      ((null xs) (cons x nil))
+      ((fle-m (fabs-m (f64- x (car xs))) slop) xs)
+      ((f64< x (car xs)) (cons x xs))
+      (t (insert-loop x (cdr xs) slop (cons (car xs) nil)))))
 
   ;; Caches scaled series, derivative, reversed/alternating coeffs, roundoff bounds, and angular derivative bounds.
   (struct RootData (p f64-vec) (d f64-vec) (pr f64-vec) (prn f64-vec)

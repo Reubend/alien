@@ -10,6 +10,7 @@
 (import ode :as ode)
 (import ode_core :as oc)
 (import interp :as ip)
+(import interp_quad :as iq)
 (import interp_spline :as is)
 
 ;; Positive infinity.
@@ -1034,6 +1035,24 @@
          (let ((en (oc/err-norm v1 v5 v1 1.0e-3 1.0e-6))) (not (f64= en en)))
          (f64= (oc/err-norm v0 v0 v0 1.0e-3 1.0e-6) 0.0))))
 
+;; Verifies interp_quad exported GK15 and headered-heap helpers fail closed on out-of-bounds and bad-header inputs.
+(def reg-interp-quad-guards () -> bool
+  (let* ((s2 (f64-vec-make 2 1.0))
+         (v (iq/gk15-val-at s2 0))
+         (e (iq/gk15-err-at s2 0 1.0 1.0))
+         (rshort (iq/quad-hdr-result s2))
+         (hnan (f64-vec-set (f64-vec-make 8 0.0) 6 (f64/ 0.0 0.0)))
+         (rnan (iq/quad-hdr-result hnan)))
+    (and (not (f64= v v))
+         (not (f64= e e))
+         (fx= (f64-vec-len (iq/quad-hdr-sift-up (f64-vec-make 4 0.0) 5)) 4)
+         (fx= (f64-vec-len (iq/quad-hdr-sift-down (f64-vec-make 4 0.0) 0 10)) 4)
+         (f64= (iq/quad-hdr-resum-val s2 0 10 0.0) 0.0)
+         (f64= (iq/quad-hdr-resum-err s2 0 10 0.0) 0.0)
+         (fx= (f64-vec-len (iq/quad-hdr-ensure-cap (f64-vec-make 4 0.0) 10 20)) 4)
+         (fx= (iq/quadresult-status rshort) 3)
+         (fx= (iq/quadresult-status rnan) 3))))
+
 (def- tally ((name str) (ok bool) (acc (list str))) -> (list str)
   (if ok acc (cons name acc)))
 
@@ -1089,5 +1108,6 @@
                     (tally "rev-ode" (reg-rev-ode))
                     (tally "ode-stage-assoc" (reg-ode-stage-assoc))
                     (tally "forged-grid-axis" (reg-forged-grid-axis))
-                    (tally "ode-core-guards" (reg-ode-core-guards)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=50 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "ode-core-guards" (reg-ode-core-guards))
+                    (tally "interp-quad-guards" (reg-interp-quad-guards)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=51 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))

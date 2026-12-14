@@ -901,18 +901,39 @@
       ((r/Ok qr)
        (quad-make-result (f64* s (quadresult-value qr)) (f64* (ab s) (quadresult-abserr qr))
          (quadresult-neval qr) (quadresult-nsub qr) (quadresult-converged qr) (quadresult-status qr)))))
+  ;; Writes interval (a, b, v, e) into slot i of buf (no-op on out-of-bounds slot).
   (def quad-qags-slot-set ((buf !f64-vec) (i i64) (a f64) (b f64) (v f64) (e f64)) -> !f64-vec
-    (slot-set buf i a b v e))
+    (let ((cap (fxshr (f64-vec-len buf) 2)))
+      (if (or (fx< i 0) (fx>= i cap)) buf (slot-set buf i a b v e))))
+  ;; Sifts interval (a, b, v, e) downward from slot pos in max-heap [0..sz-1] (no-op on OOB).
   (def quad-qags-heap-down ((buf !f64-vec) (pos i64) (sz i64) (a f64) (b f64) (v f64) (e f64)) -> !f64-vec
-    (heap-down buf pos sz a b v e))
+    (let ((cap (fxshr (f64-vec-len buf) 2)))
+      (if (or (fx< pos 0) (fx<= sz pos) (fx> sz cap)) buf (heap-down buf pos sz a b v e))))
+  ;; Sifts interval (a, b, v, e) upward from slot pos in max-heap (no-op on OOB).
   (def quad-qags-heap-push ((buf !f64-vec) (pos i64) (a f64) (b f64) (v f64) (e f64)) -> !f64-vec
-    (heap-push buf pos a b v e))
-  (def quad-qags-heap-pop ((buf !f64-vec) (sz i64)) -> !f64-vec (heap-pop-drop buf sz))
+    (let ((cap (fxshr (f64-vec-len buf) 2)))
+      (if (or (fx< pos 0) (fx>= pos cap)) buf (heap-push buf pos a b v e))))
+  ;; Removes root of non-empty max-heap [0..sz-1] in place (no-op on OOB or empty heap).
+  (def quad-qags-heap-pop ((buf !f64-vec) (sz i64)) -> !f64-vec
+    (let ((cap (fxshr (f64-vec-len buf) 2)))
+      (if (or (fx<= sz 0) (fx> sz cap)) buf (heap-pop-drop buf sz))))
+  ;; Grows double-ended interval heap preserving active and held regions (empty on invalid capacities).
   (def quad-qags-grow ((buf f64-vec) (hsz i64) (dsz i64) (old-cap i64) (new-cap i64)) -> !f64-vec
-    (grow-buf buf hsz dsz old-cap new-cap))
+    (let ((bcap (fxshr (f64-vec-len buf) 2)))
+      (if (or (fx< hsz 0) (fx< dsz 0) (fx< old-cap 0) (fx< new-cap 0) (fx> new-cap 8388608)
+              (fx> old-cap bcap) (fx> hsz old-cap) (fx> dsz (fx- old-cap hsz))
+              (fx> hsz new-cap) (fx> dsz (fx- new-cap hsz)))
+        (f64-vec-make 0 0.0)
+        (grow-buf buf hsz dsz old-cap new-cap))))
+  ;; Moves all deferred intervals from [cap-dsz..cap-1] back into active heap [0..hsz-1] (no-op on OOB).
   (def quad-qags-merge-held ((buf !f64-vec) (hsz i64) (dsz i64) (cap i64)) -> !f64-vec
-    (merge-held buf hsz dsz cap))
-  (def quad-wynn-step-80 ((wb (!f64-vec 80)) (n i64) (nres i64)) -> (!f64-vec 80) (wynn-step-in wb n nres))
+    (let ((bcap (fxshr (f64-vec-len buf) 2)))
+      (if (or (fx< hsz 0) (fx< dsz 0) (fx< cap 0) (fx> cap bcap) (fx> hsz cap) (fx> dsz (fx- cap hsz)))
+        buf
+        (merge-held buf hsz dsz cap))))
+  ;; Advances Wynn's epsilon table in place inside fixed 80-lane wb (no-op if n not in 1..50 or nres out of range).
+  (def quad-wynn-step-80 ((wb (!f64-vec 80)) (n i64) (nres i64)) -> (!f64-vec 80)
+    (if (or (fx< n 1) (fx> n 50) (fx< nres 0) (fx> nres (vec-cap))) wb (wynn-step-in wb n nres)))
 
   ;; Validates QAGS/QAGI bounds, tolerances, max-subdiv, and QuadLimits; returns (cap, max-ev, err-msg).
   (def (quad-qags-limits-ok? a) ((a f64) (b f64) (atol f64) (rtol f64) (max-subdiv int) (raw-lim a) (ev-mult2 bool))

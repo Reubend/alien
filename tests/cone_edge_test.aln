@@ -105,14 +105,21 @@
                       ((r/Err _) nil)
                       ((r/Ok kk) (not (k/cone-kkt-check? kk bv badx)))))
          (ovf-nil (null (k/csr-try-build (f64-vec-make 0 0.0) 64 36028797018963968)))
-         (deep-ok (not (null (k/csr-try-build (f64-vec-make 5000 0.0) 5000 1)))))
+         (deep-ok (not (null (k/csr-try-build (f64-vec-make 5000 0.0) 5000 1))))
+         (csr4 (k/csr-try-build (f64-vec-set (f64-vec-make 16 0.0) 0 1.0) 4 4))
+         (csr-mv-ok (and (not (null csr4)) (fx= (f64-vec-len (k/csr-matvec csr4 (f64-vec-make 0 0.0))) 0)))
+         (csr-tmv-ok (and (not (null csr4)) (fx= (f64-vec-len (k/csr-tmatvec csr4 (f64-vec-make 1 1.0))) 0)))
+         (csr-sc-ok (and (not (null csr4)) (fx= (f64-vec-len (k/csr-matvec (k/csr-scale-lin csr4 0 10 (f64-vec-make 1 1.0)) (f64-vec-make 4 1.0))) 4))))
     (and (caught nt-sub-ok "subnormal cone-nt-scale")
          (caught nt-inv-ok "subnormal cone-nt-apply inverse")
          (caught nan-rej "NaN pcsr")
          (caught asym-rej "asymmetric pcsr")
          (caught scale-rej "CSR scaled backward-error check")
          (caught ovf-nil "csr-try-build fixnum overflow")
-         (caught deep-ok "csr-try-build 5000x1 O(1) stack"))))
+         (caught deep-ok "csr-try-build 5000x1 O(1) stack")
+         (caught csr-mv-ok "csr-matvec mismatched x fails closed")
+         (caught csr-tmv-ok "csr-tmatvec mismatched x fails closed")
+         (caught csr-sc-ok "csr-scale-lin OOB range fails closed"))))
 
 ;; A clean process confirms that no malformed case escaped the Result boundary by raising.
 (def main () -> str
