@@ -133,6 +133,8 @@
          (x-part (fill-ica-scaled (f64-vec-make 3000 0.0) 0 1500 1.0))
          (x-spk (fill-ica-mixed (f64-vec-make 4000 0.0) 0 2000 1.0 1.0e4))
          (x-tiny (fill-ica-mixed (f64-vec-make 80 0.0) 0 40 1.0e-120 0.0))
+         (x-subm (fill-ica-mixed (f64-vec-make 80 0.0) 0 40 1.0e-315 0.0))
+         (x-dmin (fill-ica-mixed (f64-vec-make 80 0.0) 0 40 5.0e-324 0.0))
          (x-c1 (f64-vec-from-list (list -2.0 -1.0 0.5 1.0 1.5)))
          (sub-ok (match (ic/ica-whiten x-sub 40 2 'pca pol)
                    ((r/Err msg) (equal msg "ica: unrepresentable zero-mean whitening"))
@@ -143,9 +145,17 @@
                        (r/ok-p (ic/ica-fit x-part 1500 2 'symmetric 'exp 5 0.0 pol))
                        (r/ok-p (ic/ica-fit x-part 1500 2 'symmetric 'cube 5 0.0 pol))))
          (spk-ok (r/ok-p (ic/ica-fit x-spk 2000 2 'symmetric 'logcosh 10 0.0 pol)))
-         (tiny-ok (r/err-p (ic/ica-whiten x-tiny 40 2 'pca pol)))
+         (tiny-ok (match (ic/ica-whiten x-tiny 40 2 'pca pol)
+                    ((r/Err msg) (equal msg "ica: rank-deficient observations"))
+                    ((r/Ok _) nil)))
+         (subm-ok (and (match (ic/ica-whiten x-subm 40 2 'pca pol)
+                         ((r/Err msg) (equal msg "ica: rank-deficient observations"))
+                         ((r/Ok _) nil))
+                       (match (ic/ica-whiten x-dmin 40 2 'pca pol)
+                         ((r/Err msg) (equal msg "ica: rank-deficient observations"))
+                         ((r/Ok _) nil))))
          (c1-ok (r/ok-p (ic/ica-fit x-c1 5 1 'symmetric 'logcosh 5 0.0 pol))))
-    (and sub-ok big-ok defl-ok part-ok spk-ok tiny-ok c1-ok)))
+    (and sub-ok big-ok defl-ok part-ok spk-ok tiny-ok subm-ok c1-ok)))
 
 ;; Returns the exact trial accounting only if the entire validation campaign completed.
 (def main () -> str

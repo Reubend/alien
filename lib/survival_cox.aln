@@ -1164,6 +1164,12 @@
                     (f64-vec-scatter-add lbin (f64-vec-mul wt c0) 0 tlen nlb))))
          (copy-at! cdf s0 (fx+ (fx* j nb2) blo) 0 nlb)))))
 
+  ;; Single-latch 256-bit AVX2 cancellation-free death shift sum sum_{i=0}^{n-1} isd[i] * (eta[i] - s0).
+  (def- dot-shifted ((isd &f64-vec) (eta &f64-vec) (s0 f64) (i i64) (n i64) (acc f64)) -> f64
+    (if (fx>= i n) acc
+      (dot-shifted isd eta s0 (fx+ i 1) n
+        (f64+ acc (f64* (f64-vec-ref isd i) (f64- (f64-vec-ref eta i) s0))))))
+
   ;; Pass 1 over all block-aligned tiles: linpred, constant-shift AVX2 fused exp + ll-obs, cd0, and L1-local scatters.
   ;; Returns #(ok ll-obs shifts cd0 cd-flat ws) with ok=nil on non-finite linear predictor.
   (def- tiled-pass1 ((td CoxTileData) (beta f64-vec) (unit-w bool) (t0 i64) (s-cur f64) (ll f64)
@@ -1194,7 +1200,7 @@
                   (let* (((sh1 !f64-vec) (fill-range! shifts (fxshr blo 1) 0 (fxshr nlb 1) s0))
                          ((w0 !f64-vec) (exp-shifted-loop! eta s0 0 tlen (f64-vec-make tlen 0.0)))
                          (wt (if (f64< (f64- emn s0) -4.0) (exp-shifted-patch! eta s0 0 tlen w0) w0))
-                         (ll1 (f64+ ll (f64- (f64-vec-dot (coxtile-isd tl) eta) (f64* (coxtile-nd tl) s0))))
+                         (ll1 (f64+ ll (dot-shifted (coxtile-isd tl) eta s0 0 tlen 0.0)))
                          (c0l (f64-vec-scatter-add lbin wt 0 tlen nlb))
                          ((cd01 !f64-vec) (copy-at! cd0 c0l blo 0 nlb))
                          ((cdf1 !f64-vec) (scatter-tile-cols! wt nil tc lbin tlen blo nlb nb2 0 p cdf)))
