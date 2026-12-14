@@ -48,7 +48,7 @@
     "(def id-i64 (x) x)\n"
     "(def add-f64 ((a f64) (b f64)) -> f64 (f64+ a b))\n"
     "(def cstr-len ((s str)) -> i64 (len s))\n"
-    "(def alloc-pair ((x i64)) -> i64 (car (cons x 1)))\n"
+    "(def alloc-pair ((x i64)) -> i64 (len (vec-make x x)))\n"
     "(def throw-err ((x i64)) -> i64 (error \"p5-boom\"))\n"
     "(def helper-fn ((x i64)) -> i64 (fx+ x 1))\n"
     "(def call-other ((x i64)) -> i64 (helper-fn (alloc-pair x)))\n"
