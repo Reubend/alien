@@ -233,10 +233,32 @@
                       (ecef-rt-ok? eb 52.5 13.4 500.0 5.0e-12 5.0e-8))))))))
     (and halley-vermeille-ok neg0-ok pos0-ok near-pole-ok distant-ok e2-boundary-ok)))
 
+;; Sphere near-135-degree arc regression pinning the Lambda12 sig12 arc length (<= 6.0 nm vs exact).
+(def sphere-unit-atan2-precision () -> bool
+  (match (e/geo-ellipsoid 6378137.0 0.0)
+    ((r/Err _) nil)
+    ((r/Ok sph)
+     (match (g/geo-inverse sph -80.10905737057328 177.9865720588714 56.12832468934357 -177.99792450852692)
+       ((r/Err _) nil)
+       ((r/Ok sol) (close? (g/geoinversesolution-s12 sol) 15168043.550044257 6.0e-9))))))
+
+;; 45 and 135 degree arcs pin sig12 accuracy to 3 nm (a 128-node asin table drifted 8.9 nm and 6.5 nm here).
+(def sig12-arc-band () -> bool
+  (and (match (e/geo-ellipsoid 6378137.0 0.0)
+         ((r/Err _) nil)
+         ((r/Ok sph)
+          (match (g/geo-inverse sph 20.0 0.0 -44.0 134.0)
+            ((r/Err _) nil)
+            ((r/Ok sol) (close? (g/geoinversesolution-s12 sol) 15028496.281414079 3.0e-9)))))
+       (match (g/geo-inverse (e/geo-wgs84) 0.0 0.0 8.25 44.25)
+         ((r/Err _) nil)
+         ((r/Ok sol) (close? (g/geoinversesolution-s12 sol) 4992274.105899027 3.0e-9)))))
+
 ;; Require every regression and expose each check separately for baseline replay.
 (def main () -> str
   (if (and (oblate-astroid) (legacy-bracket) (prolate-astroid) (prolate-poles) (prolate-near-symmetric) (webmerc-corners)
            (polar-tm-strip) (template-selector) (template-nan) (template-single-eval) (atan2-signed-zero)
-           (atan2-inf-quadrants) (ellipsoid-axis-bounds) (sincosd-signed-zero) (ecef-fast-paths))
+           (atan2-inf-quadrants) (ellipsoid-axis-bounds) (sincosd-signed-zero) (ecef-fast-paths)
+           (sphere-unit-atan2-precision) (sig12-arc-band))
     "GEODESY_REVIEW_OK ALL_TESTS_PASSED"
     (error "geodesy review regression failed")))

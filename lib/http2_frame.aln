@@ -244,21 +244,22 @@
   (def- be16 ((v i64)) -> str
     (strbuf-to-str (strbuf-push-byte! (strbuf-push-byte! (strbuf-new 2) (fxshr (fxand v 65535) 8)) (fxand v 255))))
 
-  ;; Inline macro pushing a 9-octet RFC 9113 frame header directly into !strbuf sb (3 stores, 0 calls, 0 allocs).
+  ;; Inline macro pushing a 9-octet RFC 9113 frame header directly into !strbuf sb (2 stores: u56 + u16, 0 calls, 0 allocs).
   (defmacro h2-push-header-into (sb n ty fl sid)
     `(let* ((n# ,n) (ty# ,ty) (fl# ,fl) (s# (fxand ,sid 2147483647))
-            (w0# (fxor (fxand (fxshr n# 16) 255)
-                       (fxor (fxand n# 65280)
-                             (fxor (fxshl (fxand n# 255) 16) (fxshl (fxand ty# 255) 24)))))
-            (w1# (fxor (fxor (fxshl (fxand s# 255) 24) (fxshl (fxand s# 65280) 8))
-                       (fxor (fxand (fxshr s# 8) 65280) (fxshr s# 24)))))
-       (strbuf-push-u32! (strbuf-push-byte! (strbuf-push-u32! ,sb w0#) (fxand fl# 255)) w1#)))
+            (w0# (fxor (fxor (fxand (fxshr n# 16) 255) (fxand n# 65280))
+                       (fxor (fxshl (fxand n# 255) 16)
+                             (fxor (fxshl (fxand ty# 255) 24)
+                                   (fxor (fxshl (fxand fl# 255) 32)
+                                         (fxor (fxshl (fxand (fxshr s# 24) 127) 40)
+                                               (fxshl (fxand (fxshr s# 16) 255) 48)))))))
+            (w1# (fxor (fxand (fxshr s# 8) 255) (fxshl (fxand s# 255) 8))))
+       (strbuf-push-u16! (strbuf-push-u56! ,sb w0#) w1#)))
 
-  ;; Inline macro pushing a 13-octet RFC 9113 WINDOW_UPDATE frame directly into !strbuf sb (4 stores, 0 calls, 0 allocs).
+  ;; Inline macro pushing a 13-octet RFC 9113 WINDOW_UPDATE frame directly into !strbuf sb (3 stores: u56 + u16 + u32, 0 calls).
   (defmacro h2-push-window-update-into (sb sid inc)
     `(let* ((i# (fxand ,inc 2147483647))
-            (wi# (fxor (fxor (fxshl (fxand i# 255) 24) (fxshl (fxand i# 65280) 8))
-                       (fxor (fxand (fxshr i# 8) 65280) (fxshr i# 24)))))
+            (wi# (u64-shr (u64-bswap (u64 i#)) 32)))
        (strbuf-push-u32! (h2-push-header-into ,sb 4 8 0 ,sid) wi#)))
 
   ;; Appends the 9-octet RFC 9113 frame header directly into sb (zero intermediate allocations).
@@ -651,9 +652,8 @@
           (else (values tag sid p n 0 next))))))
 
   ;; Call-free leaf RFC 9113 frame dispatcher for zero-spill 6-GPR loops: validates DATA, HEADERS, PRIORITY,
-  ;; RST_STREAM, PING, WINDOW_UPDATE, CONTINUATION, and unknown (>9) inline with ZERO non-tail calls; dispatches
-  ;; rare frames (SETTINGS 4, PUSH_PROMISE 5, GOAWAY 7) to on-rare with raw (ps=p, pl=n) so a cold tail-called
-  ;; handler can invoke h2-parse-span-other without spilling caller registers on the 98% hot path.
+  ;; RST_STREAM, PING, WINDOW_UPDATE, CONTINUATION, and unknown (>9) inline via a fused header load and dense case
+  ;; jump table; routes SETTINGS/PUSH_PROMISE/GOAWAY to on-rare with raw payload span (ps=p, pl=n).
   (defmacro with-h2-frame-leaf (buf off blen mfs ty-v sid-v fl-v ps-v pl-v aux-v next-v
                                 on-eof on-need-more on-err on-data on-headers on-window on-ping on-noop on-rare)
     `(let* ((b# ,buf) (o# ,off) (bl# ,blen) (al# (len b#)) (mf# ,mfs) (avail# (fx- bl# o#)))
@@ -674,8 +674,8 @@
              ((fx> n# mf#) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6) (,next-v 0)) ,on-err))
              ((fx> n# rem#) ,on-need-more)
              (t (let ((,next-v (fx+ p# n#)))
-                  (cond
-                    ((fx= ,ty-v 0)
+                  (case ,ty-v
+                    ((0)
                      (let ((pbit# (fxand (fxshr ,fl-v 3) 1)))
                        (cond
                          ((fx= ,sid-v 0) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
@@ -685,7 +685,7 @@
                               (let ((,ps-v (fx+ p# pbit#)) (,pl-v (fx- n# pad#)) (,aux-v n#)) ,on-data))))
                          ((fx= pbit# 1) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err))
                          (t (let ((,ps-v p#) (,pl-v 0) (,aux-v 0)) ,on-data)))))
-                    ((fx= ,ty-v 1)
+                    ((1)
                      (let* ((pbit# (fxand (fxshr ,fl-v 3) 1))
                             (prbit# (fxand (fxshr ,fl-v 5) 1))
                             (hdr# (fx+ pbit# (fx* 5 prbit#))))
@@ -697,19 +697,7 @@
                                 (let ((,ps-v (fx+ p# hdr#)) (,pl-v (fx- (fx- n# hdr#) pad#))
                                       (,aux-v (if (fx= prbit# 1) (fxand (bytes-u32be-at b# (fx+ p# pbit#)) 2147483647) -1)))
                                   ,on-headers)))))))
-                    ((fx= ,ty-v 8)
-                     (if (not (fx= n# 4)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err)
-                       (let ((,aux-v (fxand (bytes-u32be-at b# p#) 2147483647)))
-                         (if (fx= ,aux-v 0)
-                           (let ((,ps-v 0) (,pl-v 0) (,aux-v (if (fx= ,sid-v 0) 1 -1))) ,on-err)
-                           (let ((,ps-v p#) (,pl-v 4)) ,on-window)))))
-                    ((fx= ,ty-v 6)
-                     (cond
-                       ((not (fx= ,sid-v 0)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
-                       ((not (fx= n# 8)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err))
-                       ((fx= (fxand ,fl-v 1) 1) (let ((,ps-v p#) (,pl-v 8) (,aux-v 0)) ,on-noop))
-                       (t (let ((,ps-v p#) (,pl-v 8) (,aux-v 0)) ,on-ping))))
-                    ((fx= ,ty-v 2)
+                    ((2)
                      (cond
                        ((fx= ,sid-v 0) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
                        ((not (fx= n# 5)) (let ((,ps-v 0) (,pl-v 0) (,aux-v -6)) ,on-err))
@@ -717,17 +705,29 @@
                             (if (fx= dep# ,sid-v)
                               (let ((,ps-v 0) (,pl-v 0) (,aux-v -1)) ,on-err)
                               (let ((,ps-v p#) (,pl-v 5) (,aux-v dep#)) ,on-noop))))))
-                    ((fx= ,ty-v 3)
+                    ((3)
                      (cond
                        ((fx= ,sid-v 0) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
                        ((not (fx= n# 4)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err))
                        (t (let ((,ps-v p#) (,pl-v 4) (,aux-v (bytes-u32be-at b# p#))) ,on-noop))))
-                    ((fx> ,ty-v 9) (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-noop))
-                    ((fx= ,ty-v 9)
+                    ((4 5 7) (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-rare))
+                    ((6)
+                     (cond
+                       ((not (fx= ,sid-v 0)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
+                       ((not (fx= n# 8)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err))
+                       ((fx= (fxand ,fl-v 1) 1) (let ((,ps-v p#) (,pl-v 8) (,aux-v 0)) ,on-noop))
+                       (t (let ((,ps-v p#) (,pl-v 8) (,aux-v 0)) ,on-ping))))
+                    ((8)
+                     (if (not (fx= n# 4)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err)
+                       (let ((,aux-v (fxand (bytes-u32be-at b# p#) 2147483647)))
+                         (if (fx= ,aux-v 0)
+                           (let ((,ps-v 0) (,pl-v 0) (,aux-v (if (fx= ,sid-v 0) 1 -1))) ,on-err)
+                           (let ((,ps-v p#) (,pl-v 4)) ,on-window)))))
+                    ((9)
                      (if (fx= ,sid-v 0)
                        (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err)
                        (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-noop)))
-                    (t (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-rare))))))))))
+                    (else (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-noop))))))))))
 
   ;; Zero-call inline RFC 9113 frame parser macro for single-pass connection engines: validates ALL RFC 9113 Sections
   ;; 4-6 frame rules (DATA, HEADERS, PRIORITY, RST_STREAM, SETTINGS, PUSH_PROMISE, PING, GOAWAY, WINDOW_UPDATE,

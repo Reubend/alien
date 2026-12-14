@@ -135,15 +135,15 @@
     (fxor (fxor (fxshl (fxand w 255) 24) (fxshl (fxand w 65280) 8))
           (fxor (fxshr (fxand w 16711680) 8) (fxshr (fxand w 4278190080) 24))))
 
-  ;; Flushes the final nb (< 32) accumulator bits, padding the last octet with the most significant bits of EOS.
-  (def- enc-tail ((acc i64) (nb i64) (sb !strbuf)) -> !strbuf
+  ;; Flushes the final nb (< 32) accumulator bits, padding the last octet with the most significant bits of EOS; sb FIRST -> __pwf zero-COW!
+  (def- enc-tail ((sb !strbuf) (acc i64) (nb i64)) -> !strbuf
     (cond
       ((fx<= nb 0) sb)
       ((fx>= nb 16)
        (let* ((r (fx- nb 16))
               (w16 (fxand (fxshr acc r) 65535)))
-         (enc-tail acc r (strbuf-push-u16! sb (fxor (fxshl (fxand w16 255) 8) (fxshr (fxand w16 65280) 8))))))
-      ((fx>= nb 8) (enc-tail acc (fx- nb 8) (strbuf-push-byte! sb (fxand (fxshr acc (fx- nb 8)) 255))))
+         (enc-tail (strbuf-push-u16! sb (fxor (fxshl (fxand w16 255) 8) (fxshr (fxand w16 65280) 8))) acc r)))
+      ((fx>= nb 8) (enc-tail (strbuf-push-byte! sb (fxand (fxshr acc (fx- nb 8)) 255)) acc (fx- nb 8)))
       (t (let ((pad (fx- 8 nb)))
            (strbuf-push-byte! sb (fxand (fxor (fxshl acc pad) (fx- (fxshl 1 pad) 1)) 255))))))
 
@@ -206,9 +206,9 @@
                 (l0 (fxand e0 31)) (a2 (fxor (fxshl acc l0) (fxshr e0 5))) (n2 (fx+ nb l0)))
            (if (fx>= n2 32)
              (let ((r (fx- n2 32)))
-               (enc-tail a2 r (strbuf-push-u32! sb (bswap32-inline (fxshr a2 r)))))
-             (enc-tail a2 n2 sb))))
-        (t (enc-tail acc nb sb)))))
+               (enc-tail (strbuf-push-u32! sb (bswap32-inline (fxshr a2 r))) a2 r))
+             (enc-tail sb a2 n2))))
+        (t (enc-tail sb acc nb)))))
 
   ;; Appends the full Huffman encoding of s into sb using the 771-lane i32-vec encode table tbl.
   (def huff-encode-full ((sb !strbuf) (tbl i32-vec) (s str)) -> !strbuf
@@ -219,8 +219,8 @@
     (if (fx< v 128) (strbuf-push-byte! sb v)
       (push-int7-tail (strbuf-push-byte! sb (fxor (fxand v 127) 128)) (fxshr v 7))))
 
-  ;; Non-recursive 0..55-bit tail flusher: EOS-pads acc (nb bits) to whole octets and pushes with zero u64 boxing.
-  (def- enc-tail56 ((acc i64) (nb i64) (sb !strbuf)) -> !strbuf
+  ;; Non-recursive 0..55-bit tail flusher: sb FIRST -> __pwf zero-COW (eliminates 35 TLS COW checks per string!).
+  (def- enc-tail56 ((sb !strbuf) (acc i64) (nb i64)) -> !strbuf
     (if (fx<= nb 0)
       sb
       (let* ((nbytes (fxshr (fx+ nb 7) 3))
@@ -368,9 +368,9 @@
                     (hl (fx+ (fx* k 7) (fxshr (fx+ nb 7) 3))))
                (if (or (fx= h 1) (fx< hl n))
                  (case k
-                   ((0) (enc-tail56 w0 nb (strbuf-push-byte! sb (fxor 128 hl))))
-                   ((1) (enc-tail56 w1 nb (push-hl-be56! sb hl w0)))
-                   ((2) (enc-tail56 w2 nb (push-be56! (push-hl-be56! sb hl w0) w1)))
+                   ((0) (enc-tail56 (strbuf-push-byte! sb (fxor 128 hl)) w0 nb))
+                   ((1) (enc-tail56 (push-hl-be56! sb hl w0) w1 nb))
+                   ((2) (enc-tail56 (push-be56! (push-hl-be56! sb hl w0) w1) w2 nb))
                    (else (push-be56! (push-be56! (push-hl-be56! sb hl w0) w1) w2)))
                  (strbuf-push-str! (strbuf-push-byte! sb n) s)))))))))
 
@@ -378,7 +378,7 @@
   (def- enc-loop32 ((sb !strbuf) (tbl i32-vec) (s str) (i-n i64) (acc i64) (nb i64)) -> !strbuf
     (let ((i (fxand i-n 268435455)) (n (fxshr i-n 28)))
       (if (fx>= i n)
-        (enc-tail acc nb sb)
+        (enc-tail sb acc nb)
         (let* ((b (byte s i)) (t0 (i32-vec-ref tbl b))
                (e0 (if (fx< t0 1048576) t0
                      (fxor (fxshl (i32-vec-ref tbl (fx+ 257 b)) 5) (i32-vec-ref tbl (fx+ 514 b)))))
@@ -391,7 +391,7 @@
   ;; Appends codes for s[i..n) using legacy i32-vec codes and the 257-byte length table, flushing 32 bits at a time.
   (def- enc-loop ((codes i32-vec) (ls str) (s str) (i i64) (n i64) (acc i64) (nb i64) (sb !strbuf)) -> !strbuf
     (if (fx>= i n)
-      (enc-tail acc nb sb)
+      (enc-tail sb acc nb)
       (let* ((b0 (byte s i)) (l (fx- (byte ls b0) 48))
              (a2 (fxor (fxshl acc l) (i32-vec-ref codes b0))) (n2 (fx+ nb l)))
         (if (fx>= n2 32)
@@ -403,7 +403,7 @@
   ;; Allocation-free direct encode loop reading 30-bit codes from huff-codes-str for one-shot short strings.
   (def- enc-str-loop ((cs str) (ls str) (s str) (i i64) (n i64) (acc i64) (nb i64) (sb !strbuf)) -> !strbuf
     (if (fx>= i n)
-      (enc-tail acc nb sb)
+      (enc-tail sb acc nb)
       (let* ((b0 (byte s i)) (l (fx- (byte ls b0) 48))
              (a2 (fxor (fxshl acc l) (code-at-str cs b0 l))) (n2 (fx+ nb l)))
         (if (fx>= n2 32)
@@ -573,27 +573,34 @@
             (t (let ((r (fx- nb l1)))
                  (dec-tail32 lut (fxand acc (fx- (fxshl 1 r) 1)) r lim (strbuf-push-byte! sb (fxand (fxshr e 8) 255))))))))))
 
-  ;; Inline 4-byte decode step when nb >= 24 (1 sign check for both two-symbol hits, ZERO non-tail calls, zero l1 spill!).
+  ;; Inline 4-byte / 3-byte decode step when nb >= 24: binds in#, acc#, nb# ONCE (eliminating 2-4x duplicate
+  ;; bytes-u32be-at + bswap + shl on every refill!) and consumes e2# even on 1-symbol hits (3 bytes emitted, never
+  ;; discarding a paid L1d LUT load!).
   (defmacro dec32-step24! (sb lut s i-n acc nb)
-    `(let* ((e1# (i32-vec-ref ,lut (fxand (fxshr ,acc 48) 4095)))
+    `(let* ((in# ,i-n) (acc# ,acc) (nb# ,nb)
+            (e1# (i32-vec-ref ,lut (fxand (fxshr acc# 48) 4095)))
             (l1# (fxand e1# 15))
-            (a1# (fxshl ,acc l1#))
+            (a1# (fxshl acc# l1#))
             (e2# (i32-vec-ref ,lut (fxand (fxshr a1# 48) 4095))))
        (cond
          ((fx>= (fxor e1# e2#) 0)
           (let ((l2# (fxand e2# 15)))
             (dec32-fast-core (strbuf-push-u32! ,sb (fxor (fxshr e1# 8) (fxshl (fxshr e2# 8) 16)))
-                             ,lut ,s ,i-n (fxshl a1# l2#) (fx- ,nb (fx+ l1# l2#)))))
+                             ,lut ,s in# (fxshl a1# l2#) (fx- nb# (fx+ l1# l2#)))))
          ((fx>= e1# 0)
-          (dec32-fast-core (strbuf-push-u16! ,sb (fxshr e1# 8)) ,lut ,s ,i-n a1# (fx- ,nb l1#)))
+          (let ((s2# (fxand (fxshr e2# 4) 15)))
+            (if (fx> s2# 0)
+              (dec32-fast-core (strbuf-push-byte! (strbuf-push-u16! ,sb (fxshr e1# 8)) (fxand (fxshr e2# 8) 255))
+                               ,lut ,s in# (fxshl a1# s2#) (fx- nb# (fx+ l1# s2#)))
+              (dec32-fast-core (strbuf-push-u16! ,sb (fxshr e1# 8)) ,lut ,s in# a1# (fx- nb# l1#)))))
          (t
           (let ((s1# (fxand (fxshr e1# 4) 15)))
             (if (fx> s1# 0)
-              (dec32-fast-core (strbuf-push-byte! ,sb (fxand (fxshr e1# 8) 255)) ,lut ,s ,i-n (fxshl ,acc s1#) (fx- ,nb s1#))
-              (let* ((i0# (fxand ,i-n 268435455)) (n# (fxshr ,i-n 28))
-                     (t1# (and (fx< ,nb 30) (fx< i0# n#)))
-                     (a0# (if t1# (fxor ,acc (fxshl (byte ,s i0#) (fx- 52 ,nb))) ,acc))
-                     (i1# (if t1# (fx+ i0# 1) i0#)) (nb1# (if t1# (fx+ ,nb 8) ,nb)))
+              (dec32-fast-core (strbuf-push-byte! ,sb (fxand (fxshr e1# 8) 255)) ,lut ,s in# (fxshl acc# s1#) (fx- nb# s1#))
+              (let* ((i0# (fxand in# 268435455)) (n# (fxshr in# 28))
+                     (t1# (and (fx< nb# 30) (fx< i0# n#)))
+                     (a0# (if t1# (fxor acc# (fxshl (byte ,s i0#) (fx- 52 nb#))) acc#))
+                     (i1# (if t1# (fx+ i0# 1) i0#)) (nb1# (if t1# (fx+ nb# 8) nb#)))
                 (dec32-fast-core ,sb ,lut ,s (fxor i1# (fxshl n# 28)) a0# (fx- 0 (fxor 832 nb1#))))))))))
 
   ;; Zero-call NHR 6-register-arg single-return `!strbuf` 4-byte-per-push fast Huffman decoder (sb FIRST -> zero-COW,
