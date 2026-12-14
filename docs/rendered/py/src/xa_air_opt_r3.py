@@ -5400,12 +5400,11 @@ def xa_air_r3wg_pick(rpo, fn, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len
                 )
                 return xa_air_r3wg_pick(tail(rpo), fn, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, nbest)
 
-# Rewrite instructions in a cloned fast block: fold `(l.ult (base + k) L)` (`kmin <= k <= kmax`) to `(l.eq 0 0)`;
-# returns `(cons new-iv folded-dst-map)` so `r3wg-clone-blks` folds `(br c T F) -> (jump T)` immediately.
+# Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`!
 # local
-def xa_air_r3wg_fold_is(iv: list[Any], i: int, n: int, base, lk, kmin: int, kmax: int, def_m, len_m, acc, fm):
+def xa_air_r3wg_fold_is(iv: list[Any], i: int, n: int, base, lk, kmin: int, kmax: int, def_m, len_m, acc):
     if (i >= n):
-        return cons(xa_air_list_to_vec(reverse(acc)), fm)
+        return xa_air_list_to_vec(reverse(acc))
     else:
         ins = al_vec_ref(iv, i)
         as_ = xa_air_inst_args(ins)
@@ -5444,7 +5443,7 @@ def xa_air_r3wg_fold_is(iv: list[Any], i: int, n: int, base, lk, kmin: int, kmax
             if al_truthy(fold)
             else ins
         )
-        return xa_air_r3wg_fold_is(iv, al_wrap((i + 1)), n, base, lk, kmin, kmax, def_m, len_m, cons(nins, acc), (map_put(fm, xa_air_v_dst_name(head(ds)), True) if al_truthy(fold) else fm))
+        return xa_air_r3wg_fold_is(iv, al_wrap((i + 1)), n, base, lk, kmin, kmax, def_m, len_m, cons(nins, acc))
 
 # local
 def xa_air_r3wg_clone_blks(bids, b0: int, sp: int, blocks, vren, bset_n, sfx, base, lk, kmin: int, kmax: int, def_m, len_m, acc):
@@ -5455,37 +5454,18 @@ def xa_air_r3wg_clone_blks(bids, b0: int, sp: int, blocks, vren, bset_n, sfx, ba
         blk = al_vec_ref(blocks, b)
         iv0 = xa_air_blk_insts(blk)
         iv1 = (xa_air_r1_vec_slice(iv0, sp, al_len(iv0), None) if al_num_eq(b, b0) else iv0)
-        fr = xa_air_r3wg_fold_is(iv1, 0, al_len(iv1), base, lk, kmin, kmax, def_m, len_m, None, {})
-        iv2 = head(fr)
-        fm = tail(fr)
+        iv2 = xa_air_r3wg_fold_is(iv1, 0, al_len(iv1), base, lk, kmin, kmax, def_m, len_m, None)
         nis = xa_air_r2u_ren_insts(iv2, 0, al_len(iv2), vren, bset_n, "", "", sfx, None)
         nps = (None if al_num_eq(b, b0) else xa_air_r2u_ren_dsts(xa_air_blk_params(blk), vren, None))
         tm = xa_air_blk_term(blk)
-        tm1 = (
-            xa_air_mk_term("jump", [nth(1, xa_air_term_args(tm))], xa_air_term_src(tm), xa_air_term_attrs(tm))
-            if ((not (tm is None)) and
-                (al_len(fm) > 0) and
-                al_equal(str(xa_air_term_op(tm)), "br") and
-                al_truthy((
-                    lambda tas:
-                        (
-                            al_bool(al_num_eq(xa_list_len(tas), 3)) and
-                            (
-                                al_eq(xa_air_v_op_tag(nth(0, tas)), sym("var")) and
-                                al_bool((xa_air_v_op_arg1(nth(0, tas)) in fm))
-                            )
-                        )
-                )(xa_air_term_args(tm))))
-            else tm
-        )
         ntm = (
             None
-            if (tm1 is None)
+            if (tm is None)
             else xa_air_mk_term(
-                xa_air_term_op(tm1),
-                xa_air_r2u_ren_ops(xa_air_term_args(tm1), vren, bset_n, "", "", sfx, None),
-                xa_air_term_src(tm1),
-                xa_air_term_attrs(tm1)
+                xa_air_term_op(tm),
+                xa_air_r2u_ren_ops(xa_air_term_args(tm), vren, bset_n, "", "", sfx, None),
+                xa_air_term_src(tm),
+                xa_air_term_attrs(tm)
             )
         )
         nat = (cons("r3wg-done", xa_air_blk_attrs(blk)) if al_num_eq(b, b0) else xa_air_blk_attrs(blk))
@@ -5659,7 +5639,7 @@ def xa_air_r3wg_once(fn):
                 fblks = xa_air_r3wg_clone_blks(map_keys(dset), b0, sp, blocks, vren, bset_n, sfx, base, lk, kmin, kmax, nth(0, sc), len_m, None)
                 blks1 = xa_air_r3wg_mark_cold(blocks, 0, nb, b0, hb, l_is, dset, nb0, None)
                 blks2 = xa_air_opt_l_append_blks(blks1, 0, nb, cons(sblk, fblks), None)
-                return xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, blks2))
+                return xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, blks2))
 
 # local
 def xa_air_r3wg_rounds(fn, rem: int):
@@ -5673,11 +5653,7 @@ def xa_air_r3wg_rounds(fn, rem: int):
             return xa_air_r3wg_rounds(f1, al_wrap((rem - 1)))
 
 def xa_air_opt_r3_win_guard_fn(fn):
-    f1 = xa_air_r3wg_rounds(fn, 8)
-    if al_eq(f1, fn):
-        return fn
-    else:
-        return xa_air_opt_l_fn_core(f1)
+    return xa_air_r3wg_rounds(fn, 8)
 
 # Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.
 # Collect `var -> (dom-bid ...)` where dominating `l.ult`/`l.ule` on `len-m` proves `|var| < 2^56`.

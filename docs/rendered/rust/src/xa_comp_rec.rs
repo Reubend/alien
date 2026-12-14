@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 277 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 276 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4992,36 +4992,11 @@ pub fn xa_air_ptw_cold_wrap_p(fn_: Val) -> bool {
     }
 }
 
-/// Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
-// local
-fn xa_air_mark_pwf_reopt_done(fn_: Val) -> Val {
-    let at = xa_air_fn_attrs(fn_);
-    if al_truthy(&(xa_air_v_has_attr_p(at, "pwf-reopt-done"))) {
-        fn_
-    } else {
-        xa_air_mk_fn(
-            xa_air_fn_name(fn_),
-            xa_air_fn_params(fn_),
-            xa_air_fn_rets(fn_),
-            xa_air_fn_effects(fn_),
-            xa_air_fn_caps(fn_),
-            xa_air_fn_blocks(fn_),
-            xa_air_fn_valtbl(fn_),
-            xa_air_fn_valord(fn_),
-            xa_air_fn_blkidx(fn_),
-            cons("pwf-reopt-done", at)
-        )
-    }
-}
-
 // local
 fn xa_air_opt_l_pwf_reopt(fn_: Val) -> Val {
-    let at = xa_air_fn_attrs(fn_);
     let nm = xa_air_fn_name(fn_);
     let nl = nm.len();
-    let blks = xa_air_fn_blocks(fn_);
-    if (al_truthy(&(xa_air_ptw_cold_wrap_p(fn_))) ||
-        (al_truthy(&(xa_air_v_has_attr_p(at, "pwf-reopt-done"))) && vecp(blks) && (blks.len() >= 120))) {
+    if al_truthy(&(xa_air_ptw_cold_wrap_p(fn_))) {
         fn_
     } else if ((nl > 5) &&
         ((&nm[al_wrap((nl - 5))..nl] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "__pwf") &&
@@ -5033,14 +5008,14 @@ fn xa_air_opt_l_pwf_reopt(fn_: Val) -> Val {
         let f3 = xa_air_opt_br_select_fn(f2);
         let f4a = (if (al_eq(f2, f1b) && al_eq(f3, f2)) { f3 } else { xa_air_opt_l_fn_core(f3) });
         let f4 = (if al_eq(f4a, f3) { f3 } else { xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)) });
-        xa_air_mark_pwf_reopt_done(xa_air_opt_l_o2_post(f4))
+        xa_air_opt_l_o2_post(f4)
     } else if al_truthy(&(xa_air_opt_loop_enabled_p(fn_))) {
         let r = xa_air_opt_l_shl_factor_fn(fn_);
-        xa_air_mark_pwf_reopt_done(if al_eq(r, fn_) {
+        if al_eq(r, fn_) {
             fn_
         } else {
             xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r)))
-        })
+        }
     } else {
         fn_
     }

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 277 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 276 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5646,36 +5646,11 @@ func xaAirPtwColdWrapP(fn any) bool {
 		}()))
 }
 
-// Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
-// local
-func xaAirMarkPwfReoptDone(fn any) any {
-	at := xaAirFnAttrs(fn)
-	if alTruthy(xaAirVHasAttrP(at, "pwf-reopt-done")) {
-		return fn
-	} else {
-		return xaAirMkFn(
-			xaAirFnName(fn),
-			xaAirFnParams(fn),
-			xaAirFnRets(fn),
-			xaAirFnEffects(fn),
-			xaAirFnCaps(fn),
-			xaAirFnBlocks(fn),
-			xaAirFnValtbl(fn),
-			xaAirFnValord(fn),
-			xaAirFnBlkidx(fn),
-			alCons("pwf-reopt-done", at),
-		)
-	}
-}
-
 // local
 func xaAirOptLPwfReopt(fn any) any {
-	at := xaAirFnAttrs(fn)
 	nm := xaAirFnName(fn)
 	nl := alLen(nm)
-	blks := xaAirFnBlocks(fn)
-	if (alTruthy(xaAirPtwColdWrapP(fn)) ||
-		(alTruthy(xaAirVHasAttrP(at, "pwf-reopt-done")) && vecp(blks) && (alLen(blks) >= 120))) {
+	if alTruthy(xaAirPtwColdWrapP(fn)) {
 		return fn
 	} else if ((nl > 5) &&
 		alEqual(alSub(nm, alWrap((nl - 5)), nl), "__pwf") &&
@@ -5687,10 +5662,14 @@ func xaAirOptLPwfReopt(fn any) any {
 		f3 := xaAirOptBrSelectFn(f2)
 		f4a := func() any { if (alEq(f2, f1b) && alEq(f3, f2)) { return f3 }; return xaAirOptLFnCore(f3) }()
 		f4 := func() any { if alEq(f4a, f3) { return f3 }; return xaAirOptLicmFn(xaAirOptLFnCore(f4a)) }()
-		return xaAirMarkPwfReoptDone(xaAirOptLO2Post(f4))
+		return xaAirOptLO2Post(f4)
 	} else if alTruthy(xaAirOptLoopEnabledP(fn)) {
 		r := xaAirOptLShlFactorFn(fn)
-		return xaAirMarkPwfReoptDone(func() any { if alEq(r, fn) { return fn }; return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r))) }())
+		if alEq(r, fn) {
+			return fn
+		} else {
+			return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r)))
+		}
 	} else {
 		return fn
 	}

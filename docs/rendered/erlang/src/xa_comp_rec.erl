@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 277 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 276 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_rec_head_name/1, xa_rec_type_p/1, xa_rec_unique_p/1, xa_rec_key_byte_ok_p/1, xa_rec_key_chars_ok_p/2, xa_rec_kw_name/1, xa_rec_sym_is_p/2, xa_rec_str_lt/2, xa_rec_str_lt_at/3, xa_rec_insert_field/3, xa_rec_malformed/1, xa_rec_parse_field/1, xa_rec_parse_open_tail/1, xa_rec_push_field/2, xa_rec_parse_items/3, xa_rec_parse/1, xa_rec_p_fields/1, xa_rec_p_open/1, xa_rec_p_row/1, xa_rec_depth_lim/0, xa_rec_chk_depth/1, xa_rec_field_keys/2, xa_rec_join_keys/2, xa_rec_low_sym/1, xa_rec_tparam_p/2, xa_rec_canon_sym/2, xa_rec_canon/3, xa_rec_low_sym_or/1, xa_rec_canon_list/4, xa_rec_canon_fields/4, xa_rec_canon_rec/3, xa_rec_code/2, xa_typ_rec_code_p/1, xa_typ_map_like_p/1, xa_rec_code_canon/1, xa_rec_rd_delim_p/1, xa_rec_rd_tok_end/3, xa_rec_rd_bar_end/3, xa_rec_rd_int_p/2, xa_rec_rd_atom/1, xa_rec_rd_token/3, xa_rec_rd_loop/5, xa_rec_code_tree/1, xa_rec_field_code/1, xa_rec_len_names/2, xa_rec_fnv32_loop/3, xa_rec_fnv32/1, xa_rec_hex_digit/1, xa_rec_hex8/3, xa_rec_default_pred_name/1, xa_rec_pred_name/2, xa_rec_field_guard/3, xa_rec_field_read/3, xa_rec_guard_fields/8, xa_rec_nonnil_code_p/1, xa_rec_exact_guard/3, xa_rec_exact_count/3, xa_rec_mono_get/2, xa_rec_field_of/2, xa_rec_code_parse/1, xa_rec_code_fields/1, xa_rec_guard_ast/4, xa_rec_pred_call/3, xa_rec_codes_push/2, xa_rec_codes_push_list/2, xa_rec_codes_push_fields/2, xa_rec_codes_close/2, xa_rec_sig_codes/3, xa_rec_insert_str/3, xa_rec_sort_strs/2, xa_rec_assign_names/4, xa_rec_unique_name/3, xa_rec_pred_frecs/5, xa_rec_cmod_add_preds/1, xa_rec_len_occs/2, xa_rec_len_occs_loop/2, xa_rec_roles_push/2, xa_rec_list_last/1, xa_rec_chk_row_roles/4, xa_rec_forms_use_p/1, xa_rec_forms_use_loop/2, xa_rec_kw_lit_p/1, xa_rec_kw_put_p/2, xa_rec_chk_decl_name/1, xa_rec_raw_field_types/1, xa_rec_raw_field_types_loop/2, xa_rec_sort_raw/1, xa_rec_sort_raw_list/2, xa_rec_sort_raw_fields/2, xa_rec_sort_raw_params/2, xa_rec_collect_aliases/2, xa_rec_alias_entry/3, xa_rec_hdr_params/2, xa_rec_refine_target/2, xa_rec_refine_target_loop/3, xa_rec_palias_p/1, xa_rec_palias_app/2, xa_rec_zip_env/3, xa_rec_psubst/2, xa_rec_psubst_list/3, xa_rec_strip_ref/3, xa_rec_strip_ref_core/3, xa_rec_strip_ref_items/4, xa_rec_rf_var/1, xa_rec_refine_fields/9, xa_rec_refine_one/8, xa_rec_refine_pred/7, xa_rec_ref_scan_p/1, xa_rec_ref_scan_loop/2, xa_rec_ref_scan_items/2, xa_rec_param_guard_refine/3, xa_rec_cw_k_p/1, xa_rec_cw_fkind/1, xa_rec_cw_fkind_nonopt/1, xa_rec_cw_fields/1, xa_rec_cw_fields_loop/2, xa_rec_cw_val_ok_p/2, xa_rec_cw_ent/2, xa_rec_cw_field/2, xa_rec_cw_lit_fields_ok_p/2, xa_rec_cw_lit_keys_in_p/2, xa_rec_cw_lit_sat_p/2, xa_rec_cw_sat_p/2, xa_rec_cw_join_any/2, xa_rec_cw_qkey/1, xa_rec_cw_bi_frame/3, xa_rec_cw_lit_keys/2, xa_rec_cw_lit_kind/3, xa_rec_cw_put_kind/4, xa_rec_cw_drop_ent/3, xa_rec_cw_get_kind/4, xa_rec_cw_step/3, xa_rec_cw_fields_memo/2, xa_rec_cw_memo_fill/2, xa_air_l_cw_raw_ctor_kind/3, xa_air_l_cw_vec_lit_kind/2, xa_cwh_plain_kind/0, xa_cwh_plain_k_p/1, xa_cwh_sat_p/2, xa_cwh_elig/5, xa_cwh_elig_p/2, xa_cwh_guards/3, xa_cwh_zip_guards/3, xa_cwh_note/3, xa_cwh_merge/10, xa_cwh_pass/7, xa_cwh_solve/5, xa_cwh_prune/5, xa_cwh_keep/3, xa_cwh_seeds/5, xa_cwh_seed_params/7, xa_cwh_apply_defs/4, xa_cwh_map_facts/3, xa_cwh_wrap_plain/3, xa_cwh_wrap_plain_loop/3, xa_air_opt_gvn_filter_store/4, xa_air_ptw_call_args_ok_p/4, xa_air_ptw_cold_wrap_p/1, xa_air_opt_bw_ule_dom_p/5, xa_air_any_o2_non_size_p/1, xa_air_opt_l_fn_post_ro/2, xa_air_opt_l_fn_post/1, xa_air_opt_l_fns_pre_loop/2, xa_air_ptw_post_fns_data/2, xa_air_ptw_post_fns_ro/3, xa_air_dp_sar_exact/2, xa_air_opt_loop_short_trip_p/5, xa_air_ptw_mod_pass/2, xa_be_x64_sw_fallthrough_ret/7, xa_air_dp_ult_nonneg_add_p/5, xa_air_r2_sfx_free_p/3, xa_air_r2_pick_sfx/6, xa_air_r2m_ty_sz/1, xa_air_r2m_ty_key/1, xa_air_r2m_kill/5, xa_air_r2m_flatten/4, xa_air_r2m_find/4, xa_air_r2jt_attrs_ok_p/1, xa_air_r2v_def_pos/5, xa_air_r2v_ro_pure_p/1]).
 
@@ -4943,37 +4943,11 @@ xa_air_ptw_cold_wrap_p(Fn) ->
         false -> nil
     end.
 
-%% Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
-% local
-xa_air_mark_pwf_reopt_done(Fn) ->
-    At = xa_air_fn_attrs(Fn),
-    case al_truthy(xa_air_v_has_attr_p(At, "pwf-reopt-done")) of
-        true -> Fn;
-        false ->
-            xa_air_mk_fn(
-                xa_air_fn_name(Fn),
-                xa_air_fn_params(Fn),
-                xa_air_fn_rets(Fn),
-                xa_air_fn_effects(Fn),
-                xa_air_fn_caps(Fn),
-                xa_air_fn_blocks(Fn),
-                xa_air_fn_valtbl(Fn),
-                xa_air_fn_valord(Fn),
-                xa_air_fn_blkidx(Fn),
-                al_cons("pwf-reopt-done", At)
-            )
-    end.
-
 % local
 xa_air_opt_l_pwf_reopt(Fn) ->
-    At = xa_air_fn_attrs(Fn),
     Nm = xa_air_fn_name(Fn),
     Nl = al_len(Nm),
-    Blks = xa_air_fn_blocks(Fn),
-    case (al_truthy(xa_air_ptw_cold_wrap_p(Fn)) orelse
-        (al_truthy(xa_air_v_has_attr_p(At, "pwf-reopt-done")) andalso
-            (is_tuple(Blks) andalso element(1, Blks) =:= al_vec) andalso
-            (al_len(Blks) >= 120))) of
+    case al_truthy(xa_air_ptw_cold_wrap_p(Fn)) of
         true -> Fn;
         false -> case ((Nl > 5) andalso
             (al_sub(Nm, al_wrap((Nl - 5)), Nl) =:= "__pwf") andalso
@@ -4994,15 +4968,13 @@ xa_air_opt_l_pwf_reopt(Fn) ->
                 true -> F3;
                 false -> xa_air_opt_licm_fn(xa_air_opt_l_fn_core(F4a))
             end,
-            xa_air_mark_pwf_reopt_done(xa_air_opt_l_o2_post(F4));
+            xa_air_opt_l_o2_post(F4);
             false -> case al_truthy(xa_air_opt_loop_enabled_p(Fn)) of
                 true -> R = xa_air_opt_l_shl_factor_fn(Fn),
-                xa_air_mark_pwf_reopt_done(
-                    case (R =:= Fn) of
-                        true -> Fn;
-                        false -> xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(R)))
-                    end
-                );
+                case (R =:= Fn) of
+                    true -> Fn;
+                    false -> xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(R)))
+                end;
                 false -> Fn
             end
         end

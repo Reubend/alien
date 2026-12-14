@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 277 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 276 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -4854,36 +4854,11 @@ export function xaAirPtwColdWrapP(fn: unknown): boolean {
   );
 }
 
-/** Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns. */
-// local
-function xaAirMarkPwfReoptDone(fn: unknown): unknown {
-  const at = xaAirFnAttrs(fn);
-  if (al_truthy(xaAirVHasAttrP(at, "pwf-reopt-done"))) {
-    return fn;
-  } else {
-    return xaAirMkFn(
-      xaAirFnName(fn),
-      xaAirFnParams(fn),
-      xaAirFnRets(fn),
-      xaAirFnEffects(fn),
-      xaAirFnCaps(fn),
-      xaAirFnBlocks(fn),
-      xaAirFnValtbl(fn),
-      xaAirFnValord(fn),
-      xaAirFnBlkidx(fn),
-      cons("pwf-reopt-done", at)
-    );
-  }
-}
-
 // local
 function xaAirOptLPwfReopt(fn: unknown): unknown {
-  const at = xaAirFnAttrs(fn);
   const nm = xaAirFnName(fn);
   const nl = al_len(nm);
-  const blks = xaAirFnBlocks(fn);
-  if ((al_truthy(xaAirPtwColdWrapP(fn)) ||
-    (al_truthy(xaAirVHasAttrP(at, "pwf-reopt-done")) && vecp(blks) && (al_len(blks) >= 120n)))) {
+  if (al_truthy(xaAirPtwColdWrapP(fn))) {
     return fn;
   } else if (((nl > 5n) &&
     al_equal(al_sub(nm, al_wrap((nl - 5n)), nl), "__pwf") &&
@@ -4895,10 +4870,14 @@ function xaAirOptLPwfReopt(fn: unknown): unknown {
     const f3 = xaAirOptBrSelectFn(f2);
     const f4a = ((al_eq(f2, f1b) && al_eq(f3, f2)) ? f3 : xaAirOptLFnCore(f3));
     const f4 = (al_eq(f4a, f3) ? f3 : xaAirOptLicmFn(xaAirOptLFnCore(f4a)));
-    return xaAirMarkPwfReoptDone(xaAirOptLO2Post(f4));
+    return xaAirOptLO2Post(f4);
   } else if (al_truthy(xaAirOptLoopEnabledP(fn))) {
     const r = xaAirOptLShlFactorFn(fn);
-    return xaAirMarkPwfReoptDone((al_eq(r, fn) ? fn : xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r)))));
+    if (al_eq(r, fn)) {
+      return fn;
+    } else {
+      return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r)));
+    }
   } else {
     return fn;
   }

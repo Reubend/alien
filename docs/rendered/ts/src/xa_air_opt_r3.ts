@@ -5832,14 +5832,11 @@ function xaAirR3wgPick(rpo: unknown, fn: unknown, blocks: unknown, idom: unknown
   }
 }
 
-/**
- * Rewrite instructions in a cloned fast block: fold `(l.ult (base + k) L)` (`kmin <= k <= kmax`) to `(l.eq 0 0)`;
- * returns `(cons new-iv folded-dst-map)` so `r3wg-clone-blks` folds `(br c T F) -> (jump T)` immediately.
- */
+/** Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`! */
 // local
-function xaAirR3wgFoldIs(iv: readonly unknown[], i: bigint, n: bigint, base: unknown, lk: unknown, kmin: bigint, kmax: bigint, defM: unknown, lenM: unknown, acc: unknown, fm: unknown): unknown {
+function xaAirR3wgFoldIs(iv: readonly unknown[], i: bigint, n: bigint, base: unknown, lk: unknown, kmin: bigint, kmax: bigint, defM: unknown, lenM: unknown, acc: unknown): unknown {
   if ((i >= n)) {
-    return cons(xaAirListToVec(reverse(acc)), fm);
+    return xaAirListToVec(reverse(acc));
   } else {
     const ins = al_vec_ref(iv, i);
     const as = xaAirInstArgs(ins);
@@ -5878,7 +5875,7 @@ function xaAirR3wgFoldIs(iv: readonly unknown[], i: bigint, n: bigint, base: unk
         )
         : ins
     );
-    return xaAirR3wgFoldIs(iv, al_wrap((i + 1n)), n, base, lk, kmin, kmax, defM, lenM, cons(nins, acc), (al_truthy(fold) ? mapPut(fm, xaAirVDstName(head(ds)), true) : fm));
+    return xaAirR3wgFoldIs(iv, al_wrap((i + 1n)), n, base, lk, kmin, kmax, defM, lenM, cons(nins, acc));
   }
 }
 
@@ -5891,34 +5888,18 @@ function xaAirR3wgCloneBlks(bids: unknown, b0: bigint, sp: bigint, blocks: unkno
     const blk = al_vec_ref(blocks, b);
     const iv0 = xaAirBlkInsts(blk);
     const iv1 = ((b === b0) ? xaAirR1VecSlice(iv0, sp, al_len(iv0), null) : iv0);
-    const fr = xaAirR3wgFoldIs(iv1, 0n, al_len(iv1), base, lk, kmin, kmax, defM, lenM, null, new Map());
-    const iv2 = head(fr);
-    const fm = tail(fr);
+    const iv2 = xaAirR3wgFoldIs(iv1, 0n, al_len(iv1), base, lk, kmin, kmax, defM, lenM, null);
     const nis = xaAirR2uRenInsts(iv2, 0n, al_len(iv2), vren, bsetN, "", "", sfx, null);
     const nps = ((b === b0) ? null : xaAirR2uRenDsts(xaAirBlkParams(blk), vren, null));
     const tm = xaAirBlkTerm(blk);
-    const tm1 = (
-      ((!(tm === null)) &&
-        (al_len(fm) > 0n) &&
-        al_equal(al_str(xaAirTermOp(tm)), "br") &&
-        al_truthy((() => {
-          const tas = xaAirTermArgs(tm);
-          return (
-            al_bool((xaListLen(tas) === 3n)) &&
-            (al_eq(xaAirVOpTag(nth(0n, tas)), sym("var")) && al_bool(fm.has(xaAirVOpArg1(nth(0n, tas)))))
-          );
-        })()))
-        ? xaAirMkTerm("jump", [nth(1n, xaAirTermArgs(tm))], xaAirTermSrc(tm), xaAirTermAttrs(tm))
-        : tm
-    );
     const ntm = (
-      (tm1 === null)
+      (tm === null)
         ? null
         : xaAirMkTerm(
-          xaAirTermOp(tm1),
-          xaAirR2uRenOps(xaAirTermArgs(tm1), vren, bsetN, "", "", sfx, null),
-          xaAirTermSrc(tm1),
-          xaAirTermAttrs(tm1)
+          xaAirTermOp(tm),
+          xaAirR2uRenOps(xaAirTermArgs(tm), vren, bsetN, "", "", sfx, null),
+          xaAirTermSrc(tm),
+          xaAirTermAttrs(tm)
         )
     );
     const nat = ((b === b0) ? cons("r3wg-done", xaAirBlkAttrs(blk)) : xaAirBlkAttrs(blk));
@@ -6087,7 +6068,7 @@ function xaAirR3wgOnce(fn: unknown): unknown {
         const fblks = xaAirR3wgCloneBlks(mapKeys(dset), b0, sp, blocks, vren, bsetN, sfx, base, lk, kmin, kmax, nth(0n, sc), lenM, null);
         const blks1 = xaAirR3wgMarkCold(blocks, 0n, nb, b0, hb, lIs, dset, nb0, null);
         const blks2 = xaAirOptLAppendBlks(blks1, 0n, nb, cons(sblk, fblks), null);
-        return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, blks2));
+        return xaAirOptLFnCore(xaAirOptRebuildFn(fn, blks2));
       }
     }
   }
@@ -6108,12 +6089,7 @@ function xaAirR3wgRounds(fn: unknown, rem: bigint): unknown {
 }
 
 export function xaAirOptR3WinGuardFn(fn: unknown): unknown {
-  const f1 = xaAirR3wgRounds(fn, 8n);
-  if (al_eq(f1, fn)) {
-    return fn;
-  } else {
-    return xaAirOptLFnCore(f1);
-  }
+  return xaAirR3wgRounds(fn, 8n);
 }
 
 /**

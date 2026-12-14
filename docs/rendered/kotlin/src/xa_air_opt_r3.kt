@@ -5558,11 +5558,10 @@ private fun xaAirR3wgPick(rpo: Any?, fn: Any?, blocks: Any?, idom: Any?, dchM: A
     }
 }
 
-// Rewrite instructions in a cloned fast block: fold `(l.ult (base + k) L)` (`kmin <= k <= kmax`) to `(l.eq 0 0)`;
-// returns `(cons new-iv folded-dst-map)` so `r3wg-clone-blks` folds `(br c T F) -> (jump T)` immediately.
-private fun xaAirR3wgFoldIs(iv: List<Any?>, i: Long, n: Long, base: Any?, lk: Any?, kmin: Long, kmax: Long, defM: Any?, lenM: Any?, acc: Any?, fm: Any?): Any? {
+// Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`!
+private fun xaAirR3wgFoldIs(iv: List<Any?>, i: Long, n: Long, base: Any?, lk: Any?, kmin: Long, kmax: Long, defM: Any?, lenM: Any?, acc: Any?): Any? {
     if (i >= n) {
-        return Pair(xaAirListToVec(reverse(acc)), fm)
+        return xaAirListToVec(reverse(acc))
     } else {
         val ins = iv[i.toInt()]
         val `as` = xaAirInstArgs(ins)
@@ -5589,19 +5588,7 @@ private fun xaAirR3wgFoldIs(iv: List<Any?>, i: Long, n: Long, base: Any?, lk: An
                 ins
             }
         }
-        return xaAirR3wgFoldIs(
-            iv,
-            i + 1L,
-            n,
-            base,
-            lk,
-            kmin,
-            kmax,
-            defM,
-            lenM,
-            Pair(nins, acc),
-            if (fold != null) (fm + (xaAirVDstName(ds.first) to true)) else fm
-        )
+        return xaAirR3wgFoldIs(iv, i + 1L, n, base, lk, kmin, kmax, defM, lenM, Pair(nins, acc))
     }
 }
 
@@ -5613,36 +5600,19 @@ private fun xaAirR3wgCloneBlks(bids: Any?, b0: Long, sp: Long, blocks: Any?, vre
         val blk = blocks[b.toInt()]
         val iv0 = xaAirBlkInsts(blk)
         val iv1 = if (b == b0) xaAirR1VecSlice(iv0, sp, iv0.size, null) else iv0
-        val fr = xaAirR3wgFoldIs(iv1, 0L, iv1.size, base, lk, kmin, kmax, defM, lenM, null, emptyMap())
-        val iv2 = fr.first
-        val fm = fr.second
+        val iv2 = xaAirR3wgFoldIs(iv1, 0L, iv1.size, base, lk, kmin, kmax, defM, lenM, null)
         val nis = xaAirR2uRenInsts(iv2, 0L, iv2.size, vren, bsetN, "", "", sfx, null)
         val nps = if (b == b0) null else xaAirR2uRenDsts(xaAirBlkParams(blk), vren, null)
         val tm = xaAirBlkTerm(blk)
-        val tm1 = run {
-            if (tm != null &&
-                fm.size > 0L &&
-                xaAirTermOp(tm).toString() == "br" &&
-                run {
-                    val tas = xaAirTermArgs(tm)
-                    (xaListLen(tas) == 3L &&
-                        xaAirVOpTag(nth(0L, tas)) == "var" &&
-                        fm.containsKey(xaAirVOpArg1(nth(0L, tas))))
-                }) {
-                xaAirMkTerm("jump", listOf(nth(1L, xaAirTermArgs(tm))), xaAirTermSrc(tm), xaAirTermAttrs(tm))
-            } else {
-                tm
-            }
-        }
         val ntm = run {
-            if (tm1 == null) {
+            if (tm == null) {
                 null
             } else {
                 xaAirMkTerm(
-                    xaAirTermOp(tm1),
-                    xaAirR2uRenOps(xaAirTermArgs(tm1), vren, bsetN, "", "", sfx, null),
-                    xaAirTermSrc(tm1),
-                    xaAirTermAttrs(tm1)
+                    xaAirTermOp(tm),
+                    xaAirR2uRenOps(xaAirTermArgs(tm), vren, bsetN, "", "", sfx, null),
+                    xaAirTermSrc(tm),
+                    xaAirTermAttrs(tm)
                 )
             }
         }
@@ -5888,7 +5858,7 @@ private fun xaAirR3wgOnce(fn: Any?): Any? {
                 )
                 val blks1 = xaAirR3wgMarkCold(blocks, 0L, nb, b0, hb, lIs, dset, nb0, null)
                 val blks2 = xaAirOptLAppendBlks(blks1, 0L, nb, Pair(sblk, fblks), null)
-                return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, blks2))
+                return xaAirOptLFnCore(xaAirOptRebuildFn(fn, blks2))
             }
         }
     }
@@ -5908,12 +5878,7 @@ private fun xaAirR3wgRounds(fn: Any?, rem: Long): Any? {
 }
 
 fun xaAirOptR3WinGuardFn(fn: Any?): Any? {
-    val f1 = xaAirR3wgRounds(fn, 8L)
-    if (f1 == fn) {
-        return fn
-    } else {
-        return xaAirOptLFnCore(f1)
-    }
+    return xaAirR3wgRounds(fn, 8L)
 }
 
 // Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.

@@ -2578,27 +2578,20 @@
                        (and (not (null tm)) (equal (str (xa-air-term-op tm)) "tailcall") (pairp as)
                             (eq (xa-air-v-op-tag (car as)) 'imm-sym)
                             (equal (str (xa-air-v-op-arg1 (car as))) (cat (str (xa-air-fn-name fn)) "__pwf"))))))))))
-;; Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
-(def- xa-air-mark-pwf-reopt-done (fn)
-  (let ((at (xa-air-fn-attrs fn)))
-    (if (xa-air-v-has-attr-p at "pwf-reopt-done") fn
-      (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn) (xa-air-fn-effects fn) (xa-air-fn-caps fn)
-        (xa-air-fn-blocks fn) (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn) (cons "pwf-reopt-done" at)))))
 (def- xa-air-opt-l-pwf-reopt (fn)
-  (let* ((at (xa-air-fn-attrs fn)) (nm (xa-air-fn-name fn)) (nl (string-length nm)) (blks (xa-air-fn-blocks fn)))
+  (let* ((nm (xa-air-fn-name fn)) (nl (string-length nm)))
     (cond
-      ((or (xa-air-ptw-cold-wrap-p fn)
-           (and (xa-air-v-has-attr-p at "pwf-reopt-done") (vecp blks) (fx>= (vec-len blks) 120))) fn)
+      ((xa-air-ptw-cold-wrap-p fn) fn)
       ((and (fx> nl 5) (equal (substring nm (fx- nl 5) nl) "__pwf") (xa-air-opt-loop-enabled-p fn))
        (let* ((f0 (xa-air-opt-l-fn-core (xa-air-opt-br-select-fn fn))) (f1 (xa-air-opt-licm-fn f0))
               (f1b (if (eq f1 f0) f1 (xa-air-opt-licm-fn (xa-air-opt-l-fn-core f1))))
               (f2 (xa-air-opt-bw-fn (xa-air-opt-loop-fn f1b))) (f3 (xa-air-opt-br-select-fn f2))
               (f4a (if (and (eq f2 f1b) (eq f3 f2)) f3 (xa-air-opt-l-fn-core f3)))
               (f4 (if (eq f4a f3) f3 (xa-air-opt-licm-fn (xa-air-opt-l-fn-core f4a)))))
-         (xa-air-mark-pwf-reopt-done (xa-air-opt-l-o2-post f4))))
+         (xa-air-opt-l-o2-post f4)))
       ((xa-air-opt-loop-enabled-p fn)
        (let ((r (xa-air-opt-l-shl-factor-fn fn)))
-         (xa-air-mark-pwf-reopt-done (if (eq r fn) fn (xa-air-opt-l-demanded-mask-fn (xa-air-opt-l-idx-disp-fn (xa-air-opt-l-ovf-cse-fn r)))))))
+         (if (eq r fn) fn (xa-air-opt-l-demanded-mask-fn (xa-air-opt-l-idx-disp-fn (xa-air-opt-l-ovf-cse-fn r))))))
       (t fn))))
 
 ;; True when a dominator of block `b` (up to `n` steps) proves `k <=u len(vr)` via `(br (l.ule (i k2) N) ...)` with `k2 >= k`.

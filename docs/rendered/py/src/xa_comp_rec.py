@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 277 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 276 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4204,34 +4204,11 @@ def xa_air_ptw_cold_wrap_p(fn) -> bool:
         else None
     )
 
-# Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
-# local
-def xa_air_mark_pwf_reopt_done(fn):
-    at = xa_air_fn_attrs(fn)
-    if al_truthy(xa_air_v_has_attr_p(at, "pwf-reopt-done")):
-        return fn
-    else:
-        return xa_air_mk_fn(
-            xa_air_fn_name(fn),
-            xa_air_fn_params(fn),
-            xa_air_fn_rets(fn),
-            xa_air_fn_effects(fn),
-            xa_air_fn_caps(fn),
-            xa_air_fn_blocks(fn),
-            xa_air_fn_valtbl(fn),
-            xa_air_fn_valord(fn),
-            xa_air_fn_blkidx(fn),
-            cons("pwf-reopt-done", at)
-        )
-
 # local
 def xa_air_opt_l_pwf_reopt(fn):
-    at = xa_air_fn_attrs(fn)
     nm = xa_air_fn_name(fn)
     nl = al_len(nm)
-    blks = xa_air_fn_blocks(fn)
-    if (al_truthy(xa_air_ptw_cold_wrap_p(fn)) or
-        (al_truthy(xa_air_v_has_attr_p(at, "pwf-reopt-done")) and vecp(blks) and (al_len(blks) >= 120))):
+    if al_truthy(xa_air_ptw_cold_wrap_p(fn)):
         return fn
     elif ((nl > 5) and
         al_equal(al_sub(nm, al_wrap((nl - 5)), nl), "__pwf") and
@@ -4243,14 +4220,13 @@ def xa_air_opt_l_pwf_reopt(fn):
         f3 = xa_air_opt_br_select_fn(f2)
         f4a = (f3 if (al_eq(f2, f1b) and al_eq(f3, f2)) else xa_air_opt_l_fn_core(f3))
         f4 = (f3 if al_eq(f4a, f3) else xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)))
-        return xa_air_mark_pwf_reopt_done(xa_air_opt_l_o2_post(f4))
+        return xa_air_opt_l_o2_post(f4)
     elif al_truthy(xa_air_opt_loop_enabled_p(fn)):
         r = xa_air_opt_l_shl_factor_fn(fn)
-        return xa_air_mark_pwf_reopt_done((
-            fn
-            if al_eq(r, fn)
-            else xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r)))
-        ))
+        if al_eq(r, fn):
+            return fn
+        else:
+            return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r)))
     else:
         return fn
 

@@ -6029,12 +6029,11 @@ fn xa_air_r3wg_pick(rpo: Val, fn_: Val, blocks: Val, idom: Val, dch_m: Val, inst
     }
 }
 
-/// Rewrite instructions in a cloned fast block: fold `(l.ult (base + k) L)` (`kmin <= k <= kmax`) to `(l.eq 0 0)`;
-/// returns `(cons new-iv folded-dst-map)` so `r3wg-clone-blks` folds `(br c T F) -> (jump T)` immediately.
+/// Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`!
 // local
-fn xa_air_r3wg_fold_is(iv: Vec<Val>, i: i64, n: i64, base: Val, lk: Val, kmin: i64, kmax: i64, def_m: Val, len_m: Val, acc: Val, fm: Val) -> Val {
+fn xa_air_r3wg_fold_is(iv: Vec<Val>, i: i64, n: i64, base: Val, lk: Val, kmin: i64, kmax: i64, def_m: Val, len_m: Val, acc: Val) -> Val {
     if (i >= n) {
-        cons(xa_air_list_to_vec(reverse(acc)), fm)
+        xa_air_list_to_vec(reverse(acc))
     } else {
         let ins = al_vec_ref(iv, i);
         let as_ = xa_air_inst_args(ins);
@@ -6077,7 +6076,7 @@ fn xa_air_r3wg_fold_is(iv: Vec<Val>, i: i64, n: i64, base: Val, lk: Val, kmin: i
         } else {
             ins
         };
-        xa_air_r3wg_fold_is(iv, al_wrap((i + 1)), n, base, lk, kmin, kmax, def_m, len_m, cons(nins, acc), (if al_truthy(&(fold)) { map_put(fm, xa_air_v_dst_name(head(ds)), true) } else { fm }))
+        xa_air_r3wg_fold_is(iv, al_wrap((i + 1)), n, base, lk, kmin, kmax, def_m, len_m, cons(nins, acc))
     }
 }
 
@@ -6090,42 +6089,18 @@ fn xa_air_r3wg_clone_blks(bids: Val, b0: i64, sp: i64, blocks: Val, vren: Val, b
         let blk = al_vec_ref(blocks, b);
         let iv0 = xa_air_blk_insts(blk);
         let iv1 = (if (b == b0) { xa_air_r1_vec_slice(iv0, sp, iv0.len(), None) } else { iv0 });
-        let fr = xa_air_r3wg_fold_is(iv1, 0, iv1.len(), base, lk, kmin, kmax, def_m, len_m, None, HashMap::new());
-        let iv2 = head(fr);
-        let fm = tail(fr);
+        let iv2 = xa_air_r3wg_fold_is(iv1, 0, iv1.len(), base, lk, kmin, kmax, def_m, len_m, None);
         let nis = xa_air_r2u_ren_insts(iv2, 0, iv2.len(), vren, bset_n, "", "", sfx, None);
         let nps = (if (b == b0) { None } else { xa_air_r2u_ren_dsts(xa_air_blk_params(blk), vren, None) });
         let tm = xa_air_blk_term(blk);
-        let tm1 = if ((!tm.is_none()) &&
-                (fm.len() > 0) &&
-                (xa_air_term_op(tm).to_string() == "br") &&
-                al_truthy(&({
-                    let tas = xa_air_term_args(tm);
-                    (
-                        (xa_list_len(tas) == 3) &&
-                        (
-                            al_eq(xa_air_v_op_tag(nth(0, tas)), sym("var")) &&
-                            fm.contains_key(xa_air_v_op_arg1(nth(0, tas)))
-                        )
-                    )
-                }))) {
-            xa_air_mk_term(
-                "jump",
-                vec![nth(1, xa_air_term_args(tm))],
-                xa_air_term_src(tm),
-                xa_air_term_attrs(tm)
-            )
-        } else {
-            tm
-        };
-        let ntm = if tm1.is_none() {
+        let ntm = if tm.is_none() {
             None
         } else {
             xa_air_mk_term(
-                xa_air_term_op(tm1),
-                xa_air_r2u_ren_ops(xa_air_term_args(tm1), vren, bset_n, "", "", sfx, None),
-                xa_air_term_src(tm1),
-                xa_air_term_attrs(tm1)
+                xa_air_term_op(tm),
+                xa_air_r2u_ren_ops(xa_air_term_args(tm), vren, bset_n, "", "", sfx, None),
+                xa_air_term_src(tm),
+                xa_air_term_attrs(tm)
             )
         };
         let nat = (if (b == b0) { cons("r3wg-done", xa_air_blk_attrs(blk)) } else { xa_air_blk_attrs(blk) });
@@ -6326,7 +6301,7 @@ fn xa_air_r3wg_once(fn_: Val) -> Val {
                 let fblks = xa_air_r3wg_clone_blks(map_keys(dset), b0, sp, blocks, vren, bset_n, sfx, base, lk, kmin, kmax, nth(0, sc), len_m, None);
                 let blks1 = xa_air_r3wg_mark_cold(blocks, 0, nb, b0, hb, l_is, dset, nb0, None);
                 let blks2 = xa_air_opt_l_append_blks(blks1, 0, nb, cons(sblk, fblks), None);
-                xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn_, blks2))
+                xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn_, blks2))
             }
         }
     }
@@ -6347,12 +6322,7 @@ fn xa_air_r3wg_rounds(fn_: Val, rem: i64) -> Val {
 }
 
 pub fn xa_air_opt_r3_win_guard_fn(fn_: Val) -> Val {
-    let f1 = xa_air_r3wg_rounds(fn_, 8);
-    if al_eq(f1, fn_) {
-        fn_
-    } else {
-        xa_air_opt_l_fn_core(f1)
-    }
+    xa_air_r3wg_rounds(fn_, 8)
 }
 
 /// Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.

@@ -5168,11 +5168,10 @@ private func xaAirR3wgPick(_ rpo: Any?, _ fn: Any?, _ blocks: Any?, _ idom: Any?
     }
 }
 
-/// Rewrite instructions in a cloned fast block: fold `(l.ult (base + k) L)` (`kmin <= k <= kmax`) to `(l.eq 0 0)`;
-/// returns `(cons new-iv folded-dst-map)` so `r3wg-clone-blks` folds `(br c T F) -> (jump T)` immediately.
-private func xaAirR3wgFoldIs(_ iv: [Any], _ i: Int64, _ n: Int64, _ base: Any?, _ lk: Any?, _ kmin: Int64, _ kmax: Int64, _ defM: Any?, _ lenM: Any?, _ acc: Any?, _ fm: Any?) -> Any? {
+/// Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`!
+private func xaAirR3wgFoldIs(_ iv: [Any], _ i: Int64, _ n: Int64, _ base: Any?, _ lk: Any?, _ kmin: Int64, _ kmax: Int64, _ defM: Any?, _ lenM: Any?, _ acc: Any?) -> Any? {
     if i >= n {
-        return (xaAirListToVec(reverse(acc)), fm)
+        return xaAirListToVec(reverse(acc))
     } else {
         let ins = iv[Int(i)]
         let `as` = xaAirInstArgs(ins)
@@ -5199,19 +5198,7 @@ private func xaAirR3wgFoldIs(_ iv: [Any], _ i: Int64, _ n: Int64, _ base: Any?, 
                 return ins
             }
         }())
-        return xaAirR3wgFoldIs(
-            iv,
-            i + 1,
-            n,
-            base,
-            lk,
-            kmin,
-            kmax,
-            defM,
-            lenM,
-            (nins, acc),
-            (fold != nil ? fm.merging([xaAirVDstName(ds.0): true]) { _, new in new } : fm)
-        )
+        return xaAirR3wgFoldIs(iv, i + 1, n, base, lk, kmin, kmax, defM, lenM, (nins, acc))
     }
 }
 
@@ -5223,36 +5210,19 @@ private func xaAirR3wgCloneBlks(_ bids: Any?, _ b0: Int64, _ sp: Int64, _ blocks
         let blk = blocks[Int(b)]
         let iv0 = xaAirBlkInsts(blk)
         let iv1 = (b == b0 ? xaAirR1VecSlice(iv0, sp, Int64(iv0.count), nil) : iv0)
-        let fr = xaAirR3wgFoldIs(iv1, 0, Int64(iv1.count), base, lk, kmin, kmax, defM, lenM, nil, [:])
-        let iv2 = fr.0
-        let fm = fr.1
+        let iv2 = xaAirR3wgFoldIs(iv1, 0, Int64(iv1.count), base, lk, kmin, kmax, defM, lenM, nil)
         let nis = xaAirR2uRenInsts(iv2, 0, Int64(iv2.count), vren, bsetN, "", "", sfx, nil)
         let nps = (b == b0 ? nil : xaAirR2uRenDsts(xaAirBlkParams(blk), vren, nil))
         let tm = xaAirBlkTerm(blk)
-        let tm1 = ({
-            if (tm != nil &&
-                Int64(fm.count) > 0 &&
-                String(xaAirTermOp(tm)) == "br" &&
-                ({
-                    let tas = xaAirTermArgs(tm)
-                    return (xaListLen(tas) == 3 &&
-                        xaAirVOpTag(nth(0, tas)) == "var" &&
-                        (fm.index(forKey: xaAirVOpArg1(nth(0, tas))) != nil))
-                }())) {
-                return xaAirMkTerm("jump", [nth(1, xaAirTermArgs(tm))], xaAirTermSrc(tm), xaAirTermAttrs(tm))
-            } else {
-                return tm
-            }
-        }())
         let ntm = ({
-            if tm1 == nil {
+            if tm == nil {
                 return nil
             } else {
                 return xaAirMkTerm(
-                    xaAirTermOp(tm1),
-                    xaAirR2uRenOps(xaAirTermArgs(tm1), vren, bsetN, "", "", sfx, nil),
-                    xaAirTermSrc(tm1),
-                    xaAirTermAttrs(tm1)
+                    xaAirTermOp(tm),
+                    xaAirR2uRenOps(xaAirTermArgs(tm), vren, bsetN, "", "", sfx, nil),
+                    xaAirTermSrc(tm),
+                    xaAirTermAttrs(tm)
                 )
             }
         }())
@@ -5461,7 +5431,7 @@ private func xaAirR3wgOnce(_ fn: Any?) -> Any? {
                 )
                 let blks1 = xaAirR3wgMarkCold(blocks, 0, nb, b0, hb, lIs, dset, nb0, nil)
                 let blks2 = xaAirOptLAppendBlks(blks1, 0, nb, (sblk, fblks), nil)
-                return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, blks2))
+                return xaAirOptLFnCore(xaAirOptRebuildFn(fn, blks2))
             }
         }
     }
@@ -5481,12 +5451,7 @@ private func xaAirR3wgRounds(_ fn: Any?, _ rem: Int64) -> Any? {
 }
 
 func xaAirOptR3WinGuardFn(_ fn: Any?) -> Any? {
-    let f1 = xaAirR3wgRounds(fn, 8)
-    if f1 == fn {
-        return fn
-    } else {
-        return xaAirOptLFnCore(f1)
-    }
+    return xaAirR3wgRounds(fn, 8)
 }
 
 /// Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.

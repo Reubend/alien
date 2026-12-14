@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 277 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 276 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6476,38 +6476,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     }()));
 }
 
-/// Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
-// local
-[[nodiscard]] AlVal xa_air_mark_pwf_reopt_done(auto fn) {
-  const auto at = xa_air_fn_attrs(fn);
-  if (al_truthy(xa_air_v_has_attr_p(at, "pwf-reopt-done"))) {
-    return fn;
-  } else {
-    return xa_air_mk_fn(
-      xa_air_fn_name(fn),
-      xa_air_fn_params(fn),
-      xa_air_fn_rets(fn),
-      xa_air_fn_effects(fn),
-      xa_air_fn_caps(fn),
-      xa_air_fn_blocks(fn),
-      xa_air_fn_valtbl(fn),
-      xa_air_fn_valord(fn),
-      xa_air_fn_blkidx(fn),
-      al_cons("pwf-reopt-done", at)
-    );
-  }
-}
-
 // local
 [[nodiscard]] AlVal xa_air_opt_l_pwf_reopt(auto fn) {
-  const auto at = xa_air_fn_attrs(fn);
   const auto nm = xa_air_fn_name(fn);
   const auto nl = al_len(nm);
-  const auto blks = xa_air_fn_blocks(fn);
-  if (xa_air_ptw_cold_wrap_p(fn) ||
-    (al_truthy(xa_air_v_has_attr_p(at, "pwf-reopt-done")) &&
-      al_is_vec(blks) &&
-      (al_len(blks) >= int64_t{120}))) {
+  if (xa_air_ptw_cold_wrap_p(fn)) {
     return fn;
   } else if ((nl > int64_t{5}) &&
     al_equal(al_sub(nm, al_fx_sub(nl, int64_t{5}), nl), "__pwf") &&
@@ -6519,10 +6492,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto f3 = xa_air_opt_br_select_fn(f2);
     const auto f4a = al_if((al_eq(f2, f1b) && al_eq(f3, f2)), [&]() { return f3; }, [&]() { return xa_air_opt_l_fn_core(f3); });
     const auto f4 = al_if(al_eq(f4a, f3), [&]() { return f3; }, [&]() { return xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)); });
-    return xa_air_mark_pwf_reopt_done(xa_air_opt_l_o2_post(f4));
+    return xa_air_opt_l_o2_post(f4);
   } else if (al_truthy(xa_air_opt_loop_enabled_p(fn))) {
     const auto r = xa_air_opt_l_shl_factor_fn(fn);
-    return xa_air_mark_pwf_reopt_done(al_if(al_eq(r, fn), [&]() { return fn; }, [&]() { return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r))); }));
+    if (al_eq(r, fn)) {
+      return fn;
+    } else {
+      return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r)));
+    }
   } else {
     return fn;
   }

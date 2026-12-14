@@ -6765,13 +6765,12 @@ xa_air_r3wg_pick(Rpo, Fn, Blocks, Idom, DchM, InstTgts, DposM, DefM, LenM, Best)
             end
     end.
 
-%% Rewrite instructions in a cloned fast block: fold `(l.ult (base + k) L)` (`kmin <= k <= kmax`) to `(l.eq 0 0)`;
-%% returns `(cons new-iv folded-dst-map)` so `r3wg-clone-blks` folds `(br c T F) -> (jump T)` immediately.
+%% Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`!
 % local
-% -spec xa_air_r3wg_fold_is(list(), integer(), integer(), any(), any(), integer(), integer(), any(), any(), any(), any()) -> any().
-xa_air_r3wg_fold_is(Iv, I, N, Base, Lk, Kmin, Kmax, DefM, LenM, Acc, Fm) ->
+% -spec xa_air_r3wg_fold_is(list(), integer(), integer(), any(), any(), integer(), integer(), any(), any(), any()) -> any().
+xa_air_r3wg_fold_is(Iv, I, N, Base, Lk, Kmin, Kmax, DefM, LenM, Acc) ->
     case (I >= N) of
-        true -> al_cons(xa_air_list_to_vec(lists:reverse(Acc)), Fm);
+        true -> xa_air_list_to_vec(lists:reverse(Acc));
         false ->
             Ins = al_at(Iv, I),
             As = xa_air_inst_args(Ins),
@@ -6803,22 +6802,7 @@ xa_air_r3wg_fold_is(Iv, I, N, Base, Lk, Kmin, Kmax, DefM, LenM, Acc, Fm) ->
                     );
                 false -> Ins
             end,
-            xa_air_r3wg_fold_is(
-                Iv,
-                al_wrap((I + 1)),
-                N,
-                Base,
-                Lk,
-                Kmin,
-                Kmax,
-                DefM,
-                LenM,
-                al_cons(Nins, Acc),
-                case al_truthy(Fold) of
-                    true -> al_put(Fm, xa_air_v_dst_name(al_car(Ds)), true);
-                    false -> Fm
-                end
-            )
+            xa_air_r3wg_fold_is(Iv, al_wrap((I + 1)), N, Base, Lk, Kmin, Kmax, DefM, LenM, al_cons(Nins, Acc))
     end.
 
 % local
@@ -6834,41 +6818,21 @@ xa_air_r3wg_clone_blks(Bids, B0, Sp, Blocks, Vren, BsetN, Sfx, Base, Lk, Kmin, K
                 true -> xa_air_r1_vec_slice(Iv0, Sp, al_len(Iv0), nil);
                 false -> Iv0
             end,
-            Fr = xa_air_r3wg_fold_is(Iv1, 0, al_len(Iv1), Base, Lk, Kmin, Kmax, DefM, LenM, nil, #{}),
-            Iv2 = al_car(Fr),
-            Fm = al_cdr(Fr),
+            Iv2 = xa_air_r3wg_fold_is(Iv1, 0, al_len(Iv1), Base, Lk, Kmin, Kmax, DefM, LenM, nil),
             Nis = xa_air_r2u_ren_insts(Iv2, 0, al_len(Iv2), Vren, BsetN, "", "", Sfx, nil),
             Nps = case (B =:= B0) of
                 true -> nil;
                 false -> xa_air_r2u_ren_dsts(xa_air_blk_params(Blk), Vren, nil)
             end,
             Tm = xa_air_blk_term(Blk),
-            Tm1 = case ((not (Tm =:= nil orelse Tm =:= [])) andalso
-                (al_len(Fm) > 0) andalso
-                (al_str(xa_air_term_op(Tm)) =:= "br") andalso
-                al_truthy(begin
-                    Tas = xa_air_term_args(Tm),
-                    ((xa_list_len(Tas) =:= 3) andalso
-                        (xa_air_v_op_tag(al_nth(0, Tas)) =:= var) andalso
-                        maps:is_key(xa_air_v_op_arg1(al_nth(0, Tas)), Fm))
-                end)) of
-                true ->
-                    xa_air_mk_term(
-                        "jump",
-                        [al_nth(1, xa_air_term_args(Tm))],
-                        xa_air_term_src(Tm),
-                        xa_air_term_attrs(Tm)
-                    );
-                false -> Tm
-            end,
-            Ntm = case (Tm1 =:= nil orelse Tm1 =:= []) of
+            Ntm = case (Tm =:= nil orelse Tm =:= []) of
                 true -> nil;
                 false ->
                     xa_air_mk_term(
-                        xa_air_term_op(Tm1),
-                        xa_air_r2u_ren_ops(xa_air_term_args(Tm1), Vren, BsetN, "", "", Sfx, nil),
-                        xa_air_term_src(Tm1),
-                        xa_air_term_attrs(Tm1)
+                        xa_air_term_op(Tm),
+                        xa_air_r2u_ren_ops(xa_air_term_args(Tm), Vren, BsetN, "", "", Sfx, nil),
+                        xa_air_term_src(Tm),
+                        xa_air_term_attrs(Tm)
                     )
             end,
             Nat = case (B =:= B0) of
@@ -7080,7 +7044,7 @@ xa_air_r3wg_once(Fn) ->
                             ),
                             Blks1 = xa_air_r3wg_mark_cold(Blocks, 0, Nb, B0, Hb, LIs, Dset, Nb0, nil),
                             Blks2 = xa_air_opt_l_append_blks(Blks1, 0, Nb, al_cons(Sblk, Fblks), nil),
-                            xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(Fn, Blks2))
+                            xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(Fn, Blks2))
                     end
             end
     end.
@@ -7099,11 +7063,7 @@ xa_air_r3wg_rounds(Fn, Rem) ->
     end.
 
 xa_air_opt_r3_win_guard_fn(Fn) ->
-    F1 = xa_air_r3wg_rounds(Fn, 8),
-    case (F1 =:= Fn) of
-        true -> Fn;
-        false -> xa_air_opt_l_fn_core(F1)
-    end.
+    xa_air_r3wg_rounds(Fn, 8).
 
 %% Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.
 %% Collect `var -> (dom-bid ...)` where dominating `l.ult`/`l.ule` on `len-m` proves `|var| < 2^56`.
