@@ -4638,7 +4638,7 @@ function xaAirIpaLrSliceByFn(bm) {
     return al_map_fold(((acc, k, v) => {
       const s = (stringp(k) ? k : al_str(k));
       const p = stringFind(s, ":", 0n);
-      if ((p <= 0n)) {
+      if ((p < 0n)) {
         return acc;
       } else {
         const fnm = al_sub(s, 0n, p);

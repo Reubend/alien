@@ -6169,7 +6169,7 @@ xa_air_ipa_lr_slice_by_fn(Bm) ->
         false -> al_str(K)
     end,
     P = string_find(S, ":", 0),
-    case (P =< 0) of
+    case (P < 0) of
         true -> Acc;
         false ->
             Fnm = al_sub(S, 0, P),

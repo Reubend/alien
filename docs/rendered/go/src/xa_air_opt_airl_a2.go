@@ -5781,7 +5781,7 @@ func xaAirIpaLrSliceByFn(bm any) any {
 		return alMapFold(func(acc any, k any, v any) any {
 			s := func() any { if stringp(k) { return k }; return alStr(k) }()
 			p := stringFind(s, ":", 0)
-			if (p <= 0) {
+			if (p < 0) {
 				return acc
 			} else {
 				fnm := alSub(s, 0, p)

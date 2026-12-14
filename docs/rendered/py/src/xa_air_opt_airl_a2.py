@@ -4134,7 +4134,7 @@ def xa_air_ipa_lr_slice_by_fn(bm):
                     lambda p:
                         (
                             acc
-                            if (p <= 0)
+                            if (p < 0)
                             else (
                                 lambda fnm:
                                     (lambda old: map_put(acc, fnm, map_put(({} if (old is None) else old), k, v)))(acc.get(fnm))

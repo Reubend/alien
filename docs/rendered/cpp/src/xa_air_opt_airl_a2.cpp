@@ -6730,7 +6730,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return al_map_fold([=](auto acc, auto k, auto v) -> AlVal {
       const auto s = al_if(al_is_str(k), [&]() { return k; }, [&]() { return al_str(k); });
       const auto p = al_string_find(s, ":", int64_t{0});
-      if (p <= int64_t{0}) {
+      if (p < int64_t{0}) {
         return acc;
       } else {
         const auto fnm = al_sub(s, int64_t{0}, p);

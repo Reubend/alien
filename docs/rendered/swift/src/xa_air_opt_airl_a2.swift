@@ -4941,7 +4941,7 @@ private func xaAirIpaLrSliceByFn(_ bm: Any?) -> Any? {
         return ({ let mf_fn = { (acc, k, v) in
             let s = (stringp(k) ? k : String(k))
             let p = stringFind(s, ":", 0)
-            if p <= 0 {
+            if p < 0 {
                 return acc
             } else {
                 let fnm = sub(s, 0, p)

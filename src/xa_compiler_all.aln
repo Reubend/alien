@@ -164425,7 +164425,7 @@ pH U2 ^ !pH0 xA8w
   (if (fx= (map-len bm) 0) (map)
     (map-fold (lambda (acc k v)
                 (let* ((s (if (stringp k) k (str k))) (p (string-find s ":" 0)))
-                  (if (fx<= p 0) acc
+                  (if (fx< p 0) acc
                     (let* ((fnm (sub s 0 p)) (old (get acc fnm)))
                       (put acc fnm (put (if (null old) (map) old) k v))))))
       (map) bm)))

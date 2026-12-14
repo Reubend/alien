@@ -5531,7 +5531,7 @@ private fun xaAirIpaLrSliceByFn(bm: Any?): Any? {
         return run { val mf_fn = { acc, k, v ->
             val s = if (stringp(k)) k else k.toString()
             val p = stringFind(s, ":", 0L)
-            if (p <= 0L) {
+            if (p < 0L) {
                 acc
             } else {
                 val fnm = sub(s, 0L, p)

@@ -4655,7 +4655,7 @@ fn xa_air_ipa_lr_slice_by_fn(bm: Val) -> Val {
         al_map_fold((|acc, k, v| {
             let s = (if stringp(k) { k } else { k.to_string() });
             let p = string_find(s, ":", 0);
-            if (p <= 0) {
+            if (p < 0) {
                 acc
             } else {
                 let fnm = (&s[0..p] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
