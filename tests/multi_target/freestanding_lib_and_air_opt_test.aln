@@ -5277,6 +5277,14 @@
                              " irv=" (str (at irv 0)) " c64=" (str (at c64 0)) " cw32=" (str (at cw32 0))
                              " dup=" (s/trim (at u-dup 1)) " nodup=" (s/trim (at u-nodup 1)) " w3=" (str (at u-w3 0)))) 1))))
 
+;; Sum the encoded byte count of a streaming encoder accumulator list `xs` (negative = `-n` zeros, packed word = bits 56..63, reloc pair = 4 B).
+(def- r24-stream-acc-bytes (xs (acc i64)) -> i64
+  (if (null xs)
+    acc
+    (let ((el (car xs)))
+      (r24-stream-acc-bytes (cdr xs)
+        (fx+ acc (cond ((not (numberp el)) 4) ((fx< el 0) (fx- 0 el)) (t (fxand (fxshr el 56) 255))))))))
+
 ;; AWFY R24 general-purpose x86-64 MIR soundness regressions:
 ;;   1) R24-1 (`xa-be-x64-pp-reloc-bridge`): relocates tiny fallthrough bridge blocks across align NOPs, preserves
 ;;      fallthrough via `(7 H)`, widens pre-existing `op 6/8` short branches + live `xa-stream-add-fn-ir` assembly,
@@ -5411,6 +5419,21 @@
          (u267-lb (sh/exec-cmd (list comp "--call" "xa-be-leaf-md-x64-pad" "--args" "(\"AAAA\" 0 4 4)") ""))
          (u267-lu (sh/exec-cmd (list comp "--call" "xa-be-leaf-md-x64-ends" "--args"
                     "(((0 \"f\") (267) (21)) \"\" 0 0 0 nil)") ""))
+         ;; R24b red-team regressions: (a) xa-dws-peep preserves xdbg_*/xdbg_vs_* labels across elided (7 L) (51|191|267) (0 L)
+         ;; anchored to the post-label instruction (not dropped or pinned to NOPs); (b) xa-stream-fn-pass2-unaligned emits exact
+         ;; pass-1 byte counts for op 50/51/191/267 at non-16B-aligned vbase (4194305).
+         (u267-dw (sh/exec-cmd (list comp "--call" "xa-dws-peep" "--args"
+                    "(((0 \"xfn_f\") (0 \"xdbg_xfn_f_m\") (0 \"xdbg_xfn_f_1_100\") (0 \"xdbg_vs_xfn_f_0\") (7 10) (267) (0 10) (11 0 1) (21)) t)") ""))
+         (u267-dw2 (sh/exec-cmd (list comp "--call" "xa-dws-peep" "--args"
+                     "(((0 \"xfn_f\") (0 \"xdbg_xfn_f_m\") (0 \"xdbg_vs_xfn_f_0\") (7 10) (191) (0 10) (11 0 1) (21)) t)") ""))
+         (u267-ua (sh/exec-cmd (list comp "--call" "xa-stream-add-fn-ir" "--args"
+                    "(((0 \"f\") (18 0) (50) (18 0) (51) (0 10) (18 0) (267) (0 11) (7 10) (21)) 4194305 (0 nil nil))") ""))
+         (u267-ua-ok (if (fx= (at u267-ua 0) 0)
+                       (let* ((r (car (parse-lisp (at u267-ua 1))))
+                              (ep (nth 0 r))
+                              (acc (nth 2 r)))
+                         (fx= ep (r24-stream-acc-bytes acc 0)))
+                       nil))
          ;; Neon H1 regression: framed 9-arg export-c leaf + tight loop compiles cleanly at -O2 and -O2 -g with identical .text
          (f-fl9 (cat work "/r24_fl9.aln")) (f-fl9o (cat work "/r24_fl9.o")) (f-fl9g (cat work "/r24_fl9g.o"))
          (_ (write-file f-fl9
@@ -5521,6 +5544,11 @@
                   (fx= (at u267-km3 0) 0) (equal (s/trim (at u267-km3 1)) "64")
                   (fx= (at u267-lu 0) 0) (equal (s/trim (at u267-lu 1)) "nil")
                   (fx= (at u267-lb 0) 0) (equal (s/trim (at u267-lb 1)) "-1")
+                  (fx= (at u267-dw 0) 0)
+                  (s/contains (at u267-dw 1) "(267) (0 10) (0 \"xdbg_xfn_f_1_100\") (0 \"xdbg_vs_xfn_f_0\") (11 0 1)")
+                  (fx= (at u267-dw2 0) 0)
+                  (s/contains (at u267-dw2 1) "(191) (0 10) (0 \"xdbg_vs_xfn_f_0\") (11 0 1)")
+                  u267-ua-ok
                   (fx= (at ef9o 0) 0) (fx= (at ef9g 0) 0) (fx= (at ef9d 0) 0)
                   (fx= (at uv-t267 0) 0)
                   (fx= (at e1 0) 0) (fx= (at e2 0) 0) (fx= (at eg 0) 0)

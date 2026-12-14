@@ -1106,15 +1106,19 @@
     (xa-dws-ir-marked-p (cdr insts))
     (and (pairp insts) (pairp (cdr insts)) (xa-dws-dbg-label-p (cadr insts)))))
 
-;; True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`.
+;; True when `ins` is an x86-64 alignment directive (`align16`/`align32`/`align64`) skipped by `-O2` fallthrough jump elision.
+(def xa-dws-align-op-p (ins)
+  (and (pairp ins) (let ((op (car ins))) (or (eq op 51) (eq op 191) (eq op 267)))))
+
+;; True when the first non-`xdbg_*`, non-alignment item in `xs` is label `(0 lbl)`.
 (def xa-dws-next-is-lbl-p (xs lbl)
   (cond
     ((null xs) nil)
-    ((xa-dws-dbg-label-p (car xs)) (xa-dws-next-is-lbl-p (cdr xs) lbl))
+    ((or (xa-dws-dbg-label-p (car xs)) (xa-dws-align-op-p (car xs))) (xa-dws-next-is-lbl-p (cdr xs) lbl))
     (t (and (pairp (car xs)) (eq (car (car xs)) 0) (pairp (cdr (car xs))) (equal (cadr (car xs)) lbl)))))
 
-;; True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
-;; which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+;; True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)` (even across
+;; `align16`/`align32`/`align64`), which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels anchor after `(0 L)`.
 (def xa-dws-fall-jmp-p (ins rest)
   (and (pairp ins) (or (eq (car ins) 7) (eq (car ins) 8))
        (pairp (cdr ins)) (xa-dws-next-is-lbl-p rest (cadr ins))))
@@ -1125,7 +1129,8 @@
   (cond
     ((null xs) (cons (reverse acc) m))
     ((xa-dws-dbg-label-p (car xs)) (xa-dws-split (cdr xs) (cons (car xs) pend) acc m))
-    ((or (null pend) (not (pairp (car xs))) (eq (car (car xs)) 0) (xa-dws-fall-jmp-p (car xs) (cdr xs)))
+    ((or (null pend) (not (pairp (car xs))) (eq (car (car xs)) 0)
+         (xa-dws-align-op-p (car xs)) (xa-dws-fall-jmp-p (car xs) (cdr xs)))
      (xa-dws-split (cdr xs) pend (cons (car xs) acc) m))
     (t
      (let ((ins (car xs)))

@@ -1962,8 +1962,10 @@
            (op (car ins))
            (va (fx+ vbase pos)))
       (case op
-        ((191 267)
-         (let ((pad (xa-align-op-pad ins pos (if (fx= op 267) 63 31))))
+        (50 (let ((pad (xa-align8-pad pos)))
+              (xa-stream-fn-pass2-unaligned rest (fx+ pos pad) vbase gtbl ltbl brflags (xa-push-zeros-raw pad acc))))
+        ((51 191 267)
+         (let ((pad (if (fx= op 51) (xa-align16-pad pos) (xa-align-op-pad ins pos (if (fx= op 267) 63 31)))))
            (xa-stream-fn-pass2-unaligned rest (fx+ pos pad) vbase gtbl ltbl brflags (xa-push-nops-raw pad acc))))
         (5
          (let* ((t1 (cdr ins)) (cc (car t1)) (lbl (car (cdr t1)))
