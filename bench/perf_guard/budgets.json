@@ -20,7 +20,7 @@
     "size.compiler.bytes": 38131760,
     "size.deltablue_o2_wasm32.bytes": 170657,
     "size.hello_o1_wasm32.bytes": 4091,
-    "size.hello_o1_x64.bytes": 193648,
+    "size.hello_o1_x64.bytes": 197744,
     "size.mini_o1_x64.bytes": 325072,
     "size.queens_o1_wasm32.bytes": 62835,
     "size.src.loc": 505339
