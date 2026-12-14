@@ -29,6 +29,7 @@
   (import dw.exec_scan :as es)
   (import dw.exec_agg :as ea)
   (import dw.aql :as aql)
+  (import dw.aql_exec_util :as au)
   (import dw.aql_exec_agg :as av)
   (import dw.aql_exec_vec :as sv)
   (import dw.aql_exec_fast :as sf)
@@ -146,36 +147,17 @@
   ;; Plan Column Reference Extraction (for Byte-Range Column Projection Pushdown!)
   ;; ---------------------------------------------------------------------------
 
+  ;; Mark column ci in bitmask m when 0 <= ci < nc.
   (def- add-col-mark ((ci i64) (nc i64) (m !u8-vec)) -> !u8-vec
     (if (and (fx>= ci 0) (fx< ci nc)) (u8-vec-set m ci 1) m))
 
+  ;; Mark columns referenced in DwExpr e in O(1) Wasm32 call stack.
   (def- mark-expr-cols ((e p/DwExpr) (nc i64) (m !u8-vec)) -> !u8-vec
-    (match e
-      ((p/ExprCol ci) (add-col-mark ci nc m))
-      ((p/ExprLit _) m)
-      ((p/ExprBin _ l r) (mark-expr-cols r nc (mark-expr-cols l nc m)))
-      ((p/ExprNeg x) (mark-expr-cols x nc m))
-      ((p/ExprCastF64 x) (mark-expr-cols x nc m))
-      ((p/ExprCase cp te ee) (mark-expr-cols ee nc (mark-expr-cols te nc (mark-pred-cols cp nc m))))
-      ((p/ExprFunc _ args) (mark-exprs-cols args 0 (pvec-len args) nc m))))
+    (au/dw-mark-expr-cols e nc m))
 
-  (def- mark-exprs-cols ((es (pvec p/DwExpr)) (i i64) (n i64) (nc i64) (m !u8-vec)) -> !u8-vec
-    (if (fx>= i n) m (mark-exprs-cols es (fx+ i 1) n nc (mark-expr-cols (pvec-ref es i) nc m))))
-
+  ;; Mark columns referenced in DwPred pr in O(1) Wasm32 call stack.
   (def- mark-pred-cols ((pr p/DwPred) (nc i64) (m !u8-vec)) -> !u8-vec
-    (match pr
-      (p/PredTrue m)
-      (p/PredFalse m)
-      ((p/PredCmp _ l r) (mark-expr-cols r nc (mark-expr-cols l nc m)))
-      ((p/PredBetween e lo hi) (mark-expr-cols hi nc (mark-expr-cols lo nc (mark-expr-cols e nc m))))
-      ((p/PredIsNull e) (mark-expr-cols e nc m))
-      ((p/PredIsNotNull e) (mark-expr-cols e nc m))
-      ((p/PredPrefix ci _) (add-col-mark ci nc m))
-      ((p/PredLike ci _ _) (add-col-mark ci nc m))
-      ((p/PredIn e _ _) (mark-expr-cols e nc m))
-      ((p/PredAnd l r) (mark-pred-cols r nc (mark-pred-cols l nc m)))
-      ((p/PredOr l r) (mark-pred-cols r nc (mark-pred-cols l nc m)))
-      ((p/PredNot x) (mark-pred-cols x nc m))))
+    (au/dw-mark-pred-cols pr nc m))
 
   (def- mark-i64-pvec ((vs (pvec i64)) (i i64) (n i64) (nc i64) (m !u8-vec)) -> !u8-vec
     (if (fx>= i n) m (mark-i64-pvec vs (fx+ i 1) n nc (add-col-mark (pvec-ref vs i) nc m))))
@@ -1639,36 +1621,13 @@
   (def- narrow-i64s ((pm i64-vec) (vs (pvec i64)) (i i64) (n i64) (acc (pvec i64))) -> (pvec i64)
     (if (fx>= i n) acc (narrow-i64s pm vs (fx+ i 1) n (pvec-push acc (narrow-col pm (pvec-ref vs i))))))
 
-  ;; Expression e renumbered to the narrow table.
+  ;; Expression e renumbered to the narrow table in O(1) Wasm32 call stack.
   (def- narrow-expr ((pm i64-vec) (e p/DwExpr)) -> p/DwExpr
-    (match e
-      ((p/ExprCol ci) (p/ExprCol (narrow-col pm ci)))
-      ((p/ExprLit _) e)
-      ((p/ExprBin op l r) (p/ExprBin op (narrow-expr pm l) (narrow-expr pm r)))
-      ((p/ExprNeg x) (p/ExprNeg (narrow-expr pm x)))
-      ((p/ExprCastF64 x) (p/ExprCastF64 (narrow-expr pm x)))
-      ((p/ExprCase cp te ee) (p/ExprCase (narrow-pred pm cp) (narrow-expr pm te) (narrow-expr pm ee)))
-      ((p/ExprFunc nm args) (p/ExprFunc nm (narrow-exprs pm args 0 (pvec-len args) (pvec-empty))))))
+    (au/dw-map-expr-cols e (lambda ((ci i64)) -> i64 (narrow-col pm ci))))
 
-  ;; Expressions es[i..n) renumbered to the narrow table.
-  (def- narrow-exprs ((pm i64-vec) (es (pvec p/DwExpr)) (i i64) (n i64) (acc (pvec p/DwExpr))) -> (pvec p/DwExpr)
-    (if (fx>= i n) acc (narrow-exprs pm es (fx+ i 1) n (pvec-push acc (narrow-expr pm (pvec-ref es i))))))
-
-  ;; Predicate pr renumbered to the narrow table.
+  ;; Predicate pr renumbered to the narrow table in O(1) Wasm32 call stack.
   (def- narrow-pred ((pm i64-vec) (pr p/DwPred)) -> p/DwPred
-    (match pr
-      (p/PredTrue pr)
-      (p/PredFalse pr)
-      ((p/PredCmp op l r) (p/PredCmp op (narrow-expr pm l) (narrow-expr pm r)))
-      ((p/PredBetween e lo hi) (p/PredBetween (narrow-expr pm e) (narrow-expr pm lo) (narrow-expr pm hi)))
-      ((p/PredIsNull e) (p/PredIsNull (narrow-expr pm e)))
-      ((p/PredIsNotNull e) (p/PredIsNotNull (narrow-expr pm e)))
-      ((p/PredPrefix ci pfx) (p/PredPrefix (narrow-col pm ci) pfx))
-      ((p/PredLike ci pat esc) (p/PredLike (narrow-col pm ci) pat esc))
-      ((p/PredIn e vals neg) (p/PredIn (narrow-expr pm e) vals neg))
-      ((p/PredAnd l r) (p/PredAnd (narrow-pred pm l) (narrow-pred pm r)))
-      ((p/PredOr l r) (p/PredOr (narrow-pred pm l) (narrow-pred pm r)))
-      ((p/PredNot x) (p/PredNot (narrow-pred pm x)))))
+    (au/dw-map-pred-cols pr (lambda ((ci i64)) -> i64 (narrow-col pm ci))))
 
   ;; Aggregates aggs[i..n) renumbered to the narrow table.
   (def- narrow-aggs ((pm i64-vec) (aggs (pvec p/DwAggSpec)) (i i64) (n i64) (acc (pvec p/DwAggSpec))) -> (pvec p/DwAggSpec)

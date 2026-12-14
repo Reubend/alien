@@ -58,8 +58,8 @@
   ;; Decoded typed ALNR RPC frame.
   (struct AlnrFrame (ver i64) (kind i64) (flags i64) (rpc-id i64) (payload str))
 
-  ;; Incremental ALNR byte-stream decoder state.
-  (struct AlnrDecoder (buf str))
+  ;; Incremental ALNR byte-stream decoder state (chunked O(N) buffer with need-bytes gating).
+  (struct AlnrDecoder (chunks (list str)) (buf-len i64) (need i64))
 
   ;; Output of feeding bytes into AlnrDecoder.
   (struct AlnrDecodeStep (decoder AlnrDecoder) (frames (list AlnrFrame)))
@@ -148,17 +148,33 @@
             (t (res/Ok (make-alnrframe ver kind flags rpc-id
                                        (if (fx= plen 0) "" (sub raw 16 n))))))))))
 
+  ;; Append ordered byte chunks into an affine strbuf in one linear pass.
+  (def- push-chunks-loop ((sb !strbuf) (xs (list str))) -> str
+    (if (null xs) (strbuf-to-str sb) (push-chunks-loop (strbuf-push-str! sb (car xs)) (cdr xs))))
+
+  ;; Flatten a reversed chunk list of total length total-len in one O(N) allocation (zero-copy on 0/1 chunk).
+  (def- flatten-rev-chunks ((rev-chunks (list str)) (total-len i64)) -> str
+    (cond
+      ((fx<= total-len 0) "")
+      ((and (not (null rev-chunks)) (null (cdr rev-chunks))) (car rev-chunks))
+      (t (push-chunks-loop (strbuf-new total-len) (reverse rev-chunks)))))
+
+  ;; Materialize currently buffered unconsumed bytes of dec as a contiguous string.
+  (def alnrdecoder-buf ((dec AlnrDecoder)) -> str
+    (flatten-rev-chunks (alnrdecoder-chunks dec) (alnrdecoder-buf-len dec)))
+
   ;; Create a fresh incremental ALNR stream decoder.
   (def os-net-alnr-decoder-new () -> AlnrDecoder
-    (make-alnrdecoder ""))
+    (make-alnrdecoder nil 0 (ALNR-HDR-LEN)))
 
-  ;; Decode all complete ALNR frames in buf[off..n) in O(N) time, slicing any unconsumed tail at most once.
+  ;; Decode all complete ALNR frames in buf[off..n) in O(N) time, slicing any unconsumed tail at most once
+  ;; and recording the exact next need-bytes threshold so fragmented feeds stay strictly O(N).
   (def- decode-stream-loop ((buf str) (off i64) (n i64) (acc-rev (list AlnrFrame)))
     -> (res/Result AlnrDecodeStep str)
     (let ((avail (fx- n off)))
       (if (fx< avail (ALNR-HDR-LEN))
-        (let ((tail (cond ((fx>= off n) "") ((fx= off 0) buf) (t (sub buf off n)))))
-          (res/Ok (make-alnrdecodestep (make-alnrdecoder tail) (reverse acc-rev))))
+        (let ((tail (cond ((fx<= avail 0) nil) ((fx= off 0) (list buf)) (t (list (sub buf off n))))))
+          (res/Ok (make-alnrdecodestep (make-alnrdecoder tail avail (ALNR-HDR-LEN)) (reverse acc-rev))))
         (let* ((ver (byte buf (fx+ off 4)))
                (kind (byte buf (fx+ off 5)))
                (flags (u16-le buf (fx+ off 6)))
@@ -171,8 +187,8 @@
             ((not (fx= flags 0)) (res/Err (abi/net-err-proto)))
             ((or (fx< plen 0) (fx> plen (ALNR-MAX-PAYLOAD-BYTES))) (res/Err (abi/net-err-proto)))
             ((fx< avail (fx+ (ALNR-HDR-LEN) plen))
-             (let ((tail (if (fx= off 0) buf (sub buf off n))))
-               (res/Ok (make-alnrdecodestep (make-alnrdecoder tail) (reverse acc-rev)))))
+             (let ((tail (if (fx= off 0) (list buf) (list (sub buf off n)))))
+               (res/Ok (make-alnrdecodestep (make-alnrdecoder tail avail (fx+ (ALNR-HDR-LEN) plen)) (reverse acc-rev)))))
             (t
              (let* ((pay-off (fx+ off (ALNR-HDR-LEN)))
                     (end-off (fx+ pay-off plen))
@@ -180,8 +196,13 @@
                     (frame (make-alnrframe ver kind flags rpc-id payload)))
                (decode-stream-loop buf end-off n (cons frame acc-rev)))))))))
 
-  ;; Feed decrypted TLS bytes into AlnrDecoder incrementally.
+  ;; Feed decrypted TLS bytes into AlnrDecoder incrementally in O(N) total time across arbitrary chunking.
   (def os-net-alnr-decoder-feed ((dec AlnrDecoder) (bytes str)) -> (res/Result AlnrDecodeStep str)
-    (let* ((prev (alnrdecoder-buf dec))
-           (buf (if (fx= (len prev) 0) bytes (cat prev bytes))))
-      (decode-stream-loop buf 0 (len buf) nil))))
+    (let* ((n (len bytes))
+           (blen (fx+ (alnrdecoder-buf-len dec) n))
+           (chunks1 (if (fx= n 0) (alnrdecoder-chunks dec) (cons bytes (alnrdecoder-chunks dec))))
+           (need (alnrdecoder-need dec)))
+      (if (fx< blen need)
+        (res/Ok (make-alnrdecodestep (make-alnrdecoder chunks1 blen need) nil))
+        (let ((buf (flatten-rev-chunks chunks1 blen)))
+          (decode-stream-loop buf 0 blen nil))))))

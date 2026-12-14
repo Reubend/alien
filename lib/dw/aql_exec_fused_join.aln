@@ -1234,34 +1234,13 @@
   (def- remap-col ((ci i64) (cproj (pvec i64)) (nc i64) (lbase i64)) -> i64
     (if (fx< ci nc) (pvec-ref cproj ci) (fx+ lbase (fx- ci nc))))
 
-  (def- remap-exprs ((es (pvec p/DwExpr)) (i i64) (cproj (pvec i64)) (nc i64) (lbase i64) (acc (pvec p/DwExpr))) -> (pvec p/DwExpr)
-    (if (fx>= i (pvec-len es)) acc
-      (remap-exprs es (fx+ i 1) cproj nc lbase (pvec-push acc (remap-expr (pvec-ref es i) cproj nc lbase)))))
-
+  ;; Remap probe-CTE expression column references in O(1) Wasm32 call stack.
   (def- remap-expr ((e p/DwExpr) (cproj (pvec i64)) (nc i64) (lbase i64)) -> p/DwExpr
-    (match e
-      ((p/ExprCol ci) (p/ExprCol (remap-col ci cproj nc lbase)))
-      ((p/ExprLit _) e)
-      ((p/ExprBin op l r) (p/ExprBin op (remap-expr l cproj nc lbase) (remap-expr r cproj nc lbase)))
-      ((p/ExprNeg x) (p/ExprNeg (remap-expr x cproj nc lbase)))
-      ((p/ExprCastF64 x) (p/ExprCastF64 (remap-expr x cproj nc lbase)))
-      ((p/ExprCase cp te ee) (p/ExprCase (remap-pred cp cproj nc lbase) (remap-expr te cproj nc lbase) (remap-expr ee cproj nc lbase)))
-      ((p/ExprFunc nm args) (p/ExprFunc nm (remap-exprs args 0 cproj nc lbase (pvec-empty))))))
+    (au/dw-map-expr-cols e (lambda ((ci i64)) -> i64 (remap-col ci cproj nc lbase))))
 
+  ;; Remap probe-CTE predicate column references in O(1) Wasm32 call stack.
   (def- remap-pred ((pr p/DwPred) (cproj (pvec i64)) (nc i64) (lbase i64)) -> p/DwPred
-    (match pr
-      ((p/PredTrue) pr)
-      ((p/PredFalse) pr)
-      ((p/PredCmp op l r) (p/PredCmp op (remap-expr l cproj nc lbase) (remap-expr r cproj nc lbase)))
-      ((p/PredBetween e a b) (p/PredBetween (remap-expr e cproj nc lbase) (remap-expr a cproj nc lbase) (remap-expr b cproj nc lbase)))
-      ((p/PredIsNull e) (p/PredIsNull (remap-expr e cproj nc lbase)))
-      ((p/PredIsNotNull e) (p/PredIsNotNull (remap-expr e cproj nc lbase)))
-      ((p/PredPrefix ci pfx) (p/PredPrefix (remap-col ci cproj nc lbase) pfx))
-      ((p/PredLike ci pat esc) (p/PredLike (remap-col ci cproj nc lbase) pat esc))
-      ((p/PredIn e vs neg) (p/PredIn (remap-expr e cproj nc lbase) vs neg))
-      ((p/PredAnd l r) (p/PredAnd (remap-pred l cproj nc lbase) (remap-pred r cproj nc lbase)))
-      ((p/PredOr l r) (p/PredOr (remap-pred l cproj nc lbase) (remap-pred r cproj nc lbase)))
-      ((p/PredNot x) (p/PredNot (remap-pred x cproj nc lbase)))))
+    (au/dw-map-pred-cols pr (lambda ((ci i64)) -> i64 (remap-col ci cproj nc lbase))))
 
   (def- remap-cols ((cs (pvec i64)) (i i64) (cproj (pvec i64)) (nc i64) (lbase i64) (acc (pvec i64))) -> (pvec i64)
     (if (fx>= i (pvec-len cs)) acc

@@ -388,10 +388,11 @@
                     (eval-frame-agg op part col lo hi (fx+ i 1) cnt nil isum acc-f best)
                     (eval-frame-agg op part col lo hi (fx+ i 1) (fx+ cnt 1) nil isum (f64+ acc-f mf) best)))))))))))
 
+  ;; Evaluate one window partition, prepending output rows in reverse onto acc for O(N) total assembly.
   (def- eval-win-part ((sp p/DwWinSpec) (part (pvec (pvec s/DwVal))) (i i64) (n i64)
                        (rk i64) (drk i64) (acc (list (pvec s/DwVal)))) -> (res/Result (list (pvec s/DwVal)) s/DwErr)
     (if (fx>= i n)
-      (res/Ok (reverse acc))
+      (res/Ok acc)
       (let* ((row (pvec-ref part i))
              (oks (p/dwwinspec-order-keys sp))
              (same-peer (and (fx> i 0) (rows-peer-eq-p (pvec-ref part (fx- i 1)) row oks 0 (pvec-len oks))))
@@ -432,20 +433,22 @@
           ((res/Err e) (res/Err e))
           ((res/Ok wval) (eval-win-part sp part (fx+ i 1) n rk1 drk1 (cons (pvec-push row wval) acc)))))))
 
+  ;; Partition-split sorted rows and evaluate sp across every partition in O(N) total time (single final reverse).
   (def- eval-win-sorted-lp ((sp p/DwWinSpec) (pcs (pvec i64)) (rs (list (pvec s/DwVal)))
-                            (cur-pk str) (cur (pvec (pvec s/DwVal))) (acc (list (pvec s/DwVal))))
+                            (cur-pk str) (cur (pvec (pvec s/DwVal))) (rev-acc (list (pvec s/DwVal))))
                            -> (res/Result (list (pvec s/DwVal)) s/DwErr)
     (if (null rs)
-      (if (fx= (pvec-len cur) 0) (res/Ok acc)
-        (match (eval-win-part sp cur 0 (pvec-len cur) 1 1 nil)
+      (if (fx= (pvec-len cur) 0)
+        (res/Ok (reverse rev-acc))
+        (match (eval-win-part sp cur 0 (pvec-len cur) 1 1 rev-acc)
           ((res/Err e) (res/Err e))
-          ((res/Ok ps) (res/Ok (append acc ps)))))
+          ((res/Ok rev2) (res/Ok (reverse rev2)))))
       (let* ((r (car rs)) (pk (row-part-key-lp r pcs 0 (pvec-len pcs) nil)))
         (if (or (fx= (pvec-len cur) 0) (equal pk cur-pk))
-          (eval-win-sorted-lp sp pcs (cdr rs) pk (pvec-push cur r) acc)
-          (match (eval-win-part sp cur 0 (pvec-len cur) 1 1 nil)
+          (eval-win-sorted-lp sp pcs (cdr rs) pk (pvec-push cur r) rev-acc)
+          (match (eval-win-part sp cur 0 (pvec-len cur) 1 1 rev-acc)
             ((res/Err e) (res/Err e))
-            ((res/Ok ps) (eval-win-sorted-lp sp pcs (cdr rs) pk (pvec-push (pvec-empty) r) (append acc ps))))))))
+            ((res/Ok rev2) (eval-win-sorted-lp sp pcs (cdr rs) pk (pvec-push (pvec-empty) r) rev2)))))))
 
   ;; True iff every column index in cs[i..n) is within [0..ncols).
   (def- ref-cols-in-bounds-p ((cs (pvec i64)) (ncols i64) (i i64) (n i64)) -> bool

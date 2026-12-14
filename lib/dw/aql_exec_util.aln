@@ -22,6 +22,7 @@
     dw-extract-col-proj-lp dw-rename-proj-schema dw-project-schema-cols dw-rkeep-from-proj
     dw-col-int-zone-st dw-make-join-zone-tbl dw-plan-uses-table-p
     dw-plan-col-count dw-extract-side-pred dw-push-pred-plan
+    dw-mark-expr-cols dw-mark-pred-cols dw-map-expr-cols dw-map-pred-cols
     dw-make-part-ids dw-all-additive-kinds-p dw-unwrap-cs-results dw-unwrap-d1h-results
     dw-unwrap-i64v-results dw-check-unique-left-keys-st dw-mp-spine
     dw-subst-1row-expr dw-subst-1row-pred dw-stripe-col-zone-lp dw-vec-try-meta-global-agg
@@ -487,129 +488,322 @@
            (st (c/make-dwstripe 1 (pvec-empty) z1 (pvec-empty) (pvec-empty))))
       (c/make-dwtable jsc (pvec-push (pvec-empty) st) (c/dwtable-total-rows ltbl) nil)))
 
-  ;; True iff plan pl references table nm anywhere (verifies single-use CTE fusion soundness).
+  ;; Iterative O(1)-stack worklist checking whether any plan node references table nm.
+  (def- plan-uses-table-lp ((work (list p/DwPlan)) (nm str)) -> bool
+    (if (null work)
+      nil
+      (let ((rest (cdr work)))
+        (match (car work)
+          ((p/PlanScan tn _ _) (if (equal tn nm) t (plan-uses-table-lp rest nm)))
+          ((p/PlanFilter i _) (plan-uses-table-lp (cons i rest) nm))
+          ((p/PlanProject i _ _) (plan-uses-table-lp (cons i rest) nm))
+          ((p/PlanHashAgg i _ _) (plan-uses-table-lp (cons i rest) nm))
+          ((p/PlanSort i _) (plan-uses-table-lp (cons i rest) nm))
+          ((p/PlanTopN i _ _ _) (plan-uses-table-lp (cons i rest) nm))
+          ((p/PlanLimit i _ _) (plan-uses-table-lp (cons i rest) nm))
+          ((p/PlanDistinct i) (plan-uses-table-lp (cons i rest) nm))
+          ((p/PlanWindow i _) (plan-uses-table-lp (cons i rest) nm))
+          ((p/PlanHashJoin _ l r _ _ _ _) (plan-uses-table-lp (cons l (cons r rest)) nm))
+          ((p/PlanAsofJoin _ l r _ _ _ _ _ _ _ _ _) (plan-uses-table-lp (cons l (cons r rest)) nm))
+          ((p/PlanSetOp _ l r) (plan-uses-table-lp (cons l (cons r rest)) nm))
+          ((p/PlanWith wnm _ cte body)
+           (plan-uses-table-lp (if (equal wnm nm) (cons cte rest) (cons cte (cons body rest))) nm))
+          (_ (plan-uses-table-lp rest nm))))))
+
+  ;; True iff plan pl references table nm anywhere in O(1) Wasm32 call stack.
   (def dw-plan-uses-table-p ((pl p/DwPlan) (nm str)) -> bool
-    (match pl
-      ((p/PlanScan tn _ _) (equal tn nm))
-      ((p/PlanFilter i _) (dw-plan-uses-table-p i nm))
-      ((p/PlanProject i _ _) (dw-plan-uses-table-p i nm))
-      ((p/PlanHashAgg i _ _) (dw-plan-uses-table-p i nm))
-      ((p/PlanSort i _) (dw-plan-uses-table-p i nm))
-      ((p/PlanTopN i _ _ _) (dw-plan-uses-table-p i nm))
-      ((p/PlanLimit i _ _) (dw-plan-uses-table-p i nm))
-      ((p/PlanDistinct i) (dw-plan-uses-table-p i nm))
-      ((p/PlanWindow i _) (dw-plan-uses-table-p i nm))
-      ((p/PlanHashJoin _ l r _ _ _ _) (or (dw-plan-uses-table-p l nm) (dw-plan-uses-table-p r nm)))
-      ((p/PlanSetOp _ l r) (or (dw-plan-uses-table-p l nm) (dw-plan-uses-table-p r nm)))
-      ((p/PlanWith wnm _ cte body)
-       (or (dw-plan-uses-table-p cte nm) (and (not (equal wnm nm)) (dw-plan-uses-table-p body nm))))
-      (_ nil)))
+    (plan-uses-table-lp (list pl) nm))
 
   ;; ---------------------------------------------------------------------------
-  ;; 4. Sound Disjunctive/Conjunctive Side-Predicate Extraction for Inner Joins
+  ;; 4. O(1)-Stack AST Walkers, Column Rewriters & Side-Predicate Extraction
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff every ExprCol in expr list args[i..) lies in [lo, hi).
-  (def- exprs-in-range-p ((args (pvec p/DwExpr)) (i i64) (lo i64) (hi i64)) -> bool
-    (or (fx>= i (pvec-len args))
-        (and (expr-in-range-p (pvec-ref args i) lo hi) (exprs-in-range-p args (fx+ i 1) lo hi))))
+  ;; Worklist item for O(1)-stack DwExpr / DwPred traversals.
+  (data AstWork
+    (AwExpr (e p/DwExpr))
+    (AwPred (pr p/DwPred)))
 
-  ;; True iff every ExprCol in e lies in [lo, hi).
-  (def- expr-in-range-p ((e p/DwExpr) (lo i64) (hi i64)) -> bool
-    (match e
-      ((p/ExprCol ci) (and (fx>= ci lo) (fx< ci hi)))
-      ((p/ExprLit _) t)
-      ((p/ExprBin _ l r) (and (expr-in-range-p l lo hi) (expr-in-range-p r lo hi)))
-      ((p/ExprNeg x) (expr-in-range-p x lo hi))
-      ((p/ExprCastF64 x) (expr-in-range-p x lo hi))
-      ((p/ExprCase cp te ee)
-       (and (pred-in-range-p cp lo hi) (expr-in-range-p te lo hi) (expr-in-range-p ee lo hi)))
-      ((p/ExprFunc _ args) (exprs-in-range-p args 0 lo hi))))
+  ;; Push expressions args[0..i] onto AstWork list in left-to-right order.
+  (def- push-exprs-aw ((args (pvec p/DwExpr)) (i i64) (rest (list AstWork))) -> (list AstWork)
+    (if (fx< i 0) rest (push-exprs-aw args (fx- i 1) (cons (AwExpr (pvec-ref args i)) rest))))
 
-  ;; True iff every column referenced in pred lies in [lo, hi).
+  ;; Iterative O(1)-stack check that every column referenced in work lies in [lo, hi).
+  (def- ast-in-range-lp ((work (list AstWork)) (lo i64) (hi i64)) -> bool
+    (if (null work)
+      t
+      (let ((rest (cdr work)))
+        (match (car work)
+          ((AwExpr e)
+           (match e
+             ((p/ExprCol ci) (if (and (fx>= ci lo) (fx< ci hi)) (ast-in-range-lp rest lo hi) nil))
+             ((p/ExprLit _) (ast-in-range-lp rest lo hi))
+             ((p/ExprBin _ l r) (ast-in-range-lp (cons (AwExpr l) (cons (AwExpr r) rest)) lo hi))
+             ((p/ExprNeg x) (ast-in-range-lp (cons (AwExpr x) rest) lo hi))
+             ((p/ExprCastF64 x) (ast-in-range-lp (cons (AwExpr x) rest) lo hi))
+             ((p/ExprCase cp te ee)
+              (ast-in-range-lp (cons (AwPred cp) (cons (AwExpr te) (cons (AwExpr ee) rest))) lo hi))
+             ((p/ExprFunc _ args)
+              (ast-in-range-lp (push-exprs-aw args (fx- (pvec-len args) 1) rest) lo hi))))
+          ((AwPred pr)
+           (match pr
+             ((p/PredTrue) (ast-in-range-lp rest lo hi))
+             ((p/PredFalse) (ast-in-range-lp rest lo hi))
+             ((p/PredCmp _ l r) (ast-in-range-lp (cons (AwExpr l) (cons (AwExpr r) rest)) lo hi))
+             ((p/PredBetween e a b)
+              (ast-in-range-lp (cons (AwExpr e) (cons (AwExpr a) (cons (AwExpr b) rest))) lo hi))
+             ((p/PredIsNull e) (ast-in-range-lp (cons (AwExpr e) rest) lo hi))
+             ((p/PredIsNotNull e) (ast-in-range-lp (cons (AwExpr e) rest) lo hi))
+             ((p/PredPrefix ci _) (if (and (fx>= ci lo) (fx< ci hi)) (ast-in-range-lp rest lo hi) nil))
+             ((p/PredLike ci _ _) (if (and (fx>= ci lo) (fx< ci hi)) (ast-in-range-lp rest lo hi) nil))
+             ((p/PredIn e _ _) (ast-in-range-lp (cons (AwExpr e) rest) lo hi))
+             ((p/PredAnd l r) (ast-in-range-lp (cons (AwPred l) (cons (AwPred r) rest)) lo hi))
+             ((p/PredOr l r) (ast-in-range-lp (cons (AwPred l) (cons (AwPred r) rest)) lo hi))
+             ((p/PredNot x) (ast-in-range-lp (cons (AwPred x) rest) lo hi))))))))
+
+  ;; True iff every column referenced in pred lies in [lo, hi) in O(1) stack.
   (def- pred-in-range-p ((pr p/DwPred) (lo i64) (hi i64)) -> bool
-    (match pr
-      ((p/PredTrue) t)
-      ((p/PredFalse) t)
-      ((p/PredCmp _ l r) (and (expr-in-range-p l lo hi) (expr-in-range-p r lo hi)))
-      ((p/PredBetween e a b) (and (expr-in-range-p e lo hi) (expr-in-range-p a lo hi) (expr-in-range-p b lo hi)))
-      ((p/PredIsNull e) (expr-in-range-p e lo hi))
-      ((p/PredIsNotNull e) (expr-in-range-p e lo hi))
-      ((p/PredPrefix ci _) (and (fx>= ci lo) (fx< ci hi)))
-      ((p/PredLike ci _ _) (and (fx>= ci lo) (fx< ci hi)))
-      ((p/PredIn e _ _) (expr-in-range-p e lo hi))
-      ((p/PredAnd l r) (and (pred-in-range-p l lo hi) (pred-in-range-p r lo hi)))
-      ((p/PredOr l r) (and (pred-in-range-p l lo hi) (pred-in-range-p r lo hi)))
-      ((p/PredNot x) (pred-in-range-p x lo hi))))
+    (ast-in-range-lp (list (AwPred pr)) lo hi))
 
-  ;; Shift every ExprCol in args[i..) by -shift.
-  (def- shift-exprs ((args (pvec p/DwExpr)) (i i64) (shift i64) (acc (pvec p/DwExpr))) -> (pvec p/DwExpr)
-    (if (fx>= i (pvec-len args)) acc
-      (shift-exprs args (fx+ i 1) shift (pvec-push acc (shift-expr (pvec-ref args i) shift)))))
+  ;; Mark column ci in bitmask m when 0 <= ci < nc.
+  (def- mark-col-bit ((ci i64) (nc i64) (m !u8-vec)) -> !u8-vec
+    (if (and (fx>= ci 0) (fx< ci nc)) (u8-vec-set m ci 1) m))
 
-  ;; Shift every ExprCol in e by -shift.
-  (def- shift-expr ((e p/DwExpr) (shift i64)) -> p/DwExpr
-    (if (fx= shift 0) e
-      (match e
-        ((p/ExprCol ci) (p/ExprCol (fx- ci shift)))
-        ((p/ExprLit _) e)
-        ((p/ExprBin op l r) (p/ExprBin op (shift-expr l shift) (shift-expr r shift)))
-        ((p/ExprNeg x) (p/ExprNeg (shift-expr x shift)))
-        ((p/ExprCastF64 x) (p/ExprCastF64 (shift-expr x shift)))
-        ((p/ExprCase cp te ee) (p/ExprCase (shift-pred cp shift) (shift-expr te shift) (shift-expr ee shift)))
-        ((p/ExprFunc nm args) (p/ExprFunc nm (shift-exprs args 0 shift (pvec-empty)))))))
+  ;; Iterative O(1)-stack worklist marking every column referenced in work into affine mask m.
+  (def- ast-mark-cols-lp ((work (list AstWork)) (nc i64) (m !u8-vec)) -> !u8-vec
+    (if (null work)
+      m
+      (let ((rest (cdr work)))
+        (match (car work)
+          ((AwExpr e)
+           (match e
+             ((p/ExprCol ci) (ast-mark-cols-lp rest nc (mark-col-bit ci nc m)))
+             ((p/ExprLit _) (ast-mark-cols-lp rest nc m))
+             ((p/ExprBin _ l r) (ast-mark-cols-lp (cons (AwExpr l) (cons (AwExpr r) rest)) nc m))
+             ((p/ExprNeg x) (ast-mark-cols-lp (cons (AwExpr x) rest) nc m))
+             ((p/ExprCastF64 x) (ast-mark-cols-lp (cons (AwExpr x) rest) nc m))
+             ((p/ExprCase cp te ee)
+              (ast-mark-cols-lp (cons (AwPred cp) (cons (AwExpr te) (cons (AwExpr ee) rest))) nc m))
+             ((p/ExprFunc _ args)
+              (ast-mark-cols-lp (push-exprs-aw args (fx- (pvec-len args) 1) rest) nc m))))
+          ((AwPred pr)
+           (match pr
+             ((p/PredTrue) (ast-mark-cols-lp rest nc m))
+             ((p/PredFalse) (ast-mark-cols-lp rest nc m))
+             ((p/PredCmp _ l r) (ast-mark-cols-lp (cons (AwExpr l) (cons (AwExpr r) rest)) nc m))
+             ((p/PredBetween e a b)
+              (ast-mark-cols-lp (cons (AwExpr e) (cons (AwExpr a) (cons (AwExpr b) rest))) nc m))
+             ((p/PredIsNull e) (ast-mark-cols-lp (cons (AwExpr e) rest) nc m))
+             ((p/PredIsNotNull e) (ast-mark-cols-lp (cons (AwExpr e) rest) nc m))
+             ((p/PredPrefix ci _) (ast-mark-cols-lp rest nc (mark-col-bit ci nc m)))
+             ((p/PredLike ci _ _) (ast-mark-cols-lp rest nc (mark-col-bit ci nc m)))
+             ((p/PredIn e _ _) (ast-mark-cols-lp (cons (AwExpr e) rest) nc m))
+             ((p/PredAnd l r) (ast-mark-cols-lp (cons (AwPred l) (cons (AwPred r) rest)) nc m))
+             ((p/PredOr l r) (ast-mark-cols-lp (cons (AwPred l) (cons (AwPred r) rest)) nc m))
+             ((p/PredNot x) (ast-mark-cols-lp (cons (AwPred x) rest) nc m))))))))
 
-  ;; Shift every column index in pr by -shift.
+  ;; Mark every column index referenced in DwExpr e into affine mask m in O(1) Wasm32 stack.
+  (def dw-mark-expr-cols ((e p/DwExpr) (nc i64) (m !u8-vec)) -> !u8-vec
+    (ast-mark-cols-lp (list (AwExpr e)) nc m))
+
+  ;; Mark every column index referenced in DwPred pr into affine mask m in O(1) Wasm32 stack.
+  (def dw-mark-pred-cols ((pr p/DwPred) (nc i64) (m !u8-vec)) -> !u8-vec
+    (ast-mark-cols-lp (list (AwPred pr)) nc m))
+
+  ;; Explicit continuation frames for O(1)-stack column remapping/substitution across DwExpr/DwPred trees.
+  (data AstMapFrame
+    (AmBinR (op p/DwBinOp) (r p/DwExpr))
+    (AmBinFin (op p/DwBinOp) (l p/DwExpr))
+    (AmNeg)
+    (AmCastF64)
+    (AmCaseT (te p/DwExpr) (ee p/DwExpr))
+    (AmCaseE (cp p/DwPred) (ee p/DwExpr))
+    (AmCaseFin (cp p/DwPred) (te p/DwExpr))
+    (AmFunc (nm str) (args (pvec p/DwExpr)) (idx i64) (acc (pvec p/DwExpr)))
+    (AmCmpR (op p/DwCmpOp) (r p/DwExpr))
+    (AmCmpFin (op p/DwCmpOp) (l p/DwExpr))
+    (AmBetLo (lo p/DwExpr) (hi p/DwExpr))
+    (AmBetHi (e p/DwExpr) (hi p/DwExpr))
+    (AmBetFin (e p/DwExpr) (lo p/DwExpr))
+    (AmIsNull)
+    (AmIsNotNull)
+    (AmIn (vs (pvec s/DwVal)) (neg bool))
+    (AmAndR (r p/DwPred))
+    (AmAndFin (l p/DwPred))
+    (AmOrR (r p/DwPred))
+    (AmOrFin (l p/DwPred))
+    (AmNot))
+
+  ;; Single transition state returned by ast-map-ret so ast-map-lp stays strictly self-tail-recursive.
+  (struct AstMapStep (cur (? AstWork)) (res-e (? p/DwExpr)) (res-p (? p/DwPred)) (frames (list AstMapFrame)))
+
+  ;; Apply one completed DwExpr or DwPred to the top AstMapFrame and return the next AstMapStep.
+  (def- ast-map-ret ((res-e (? p/DwExpr)) (res-p (? p/DwPred)) (fr AstMapFrame)
+                     (rest (list AstMapFrame))) -> AstMapStep
+    (let ((ev (if (null res-e) (p/ExprCol 0) res-e))
+          (pv (if (null res-p) (p/PredTrue) res-p)))
+      (match fr
+        ((AmBinR op r) (make-astmapstep (AwExpr r) nil nil (cons (AmBinFin op ev) rest)))
+        ((AmBinFin op l) (make-astmapstep nil (p/ExprBin op l ev) nil rest))
+        (AmNeg (make-astmapstep nil (p/ExprNeg ev) nil rest))
+        (AmCastF64 (make-astmapstep nil (p/ExprCastF64 ev) nil rest))
+        ((AmCaseT te ee) (make-astmapstep (AwExpr te) nil nil (cons (AmCaseE pv ee) rest)))
+        ((AmCaseE cp ee) (make-astmapstep (AwExpr ee) nil nil (cons (AmCaseFin cp ev) rest)))
+        ((AmCaseFin cp te) (make-astmapstep nil (p/ExprCase cp te ev) nil rest))
+        ((AmFunc nm args idx acc)
+         (let* ((acc1 (pvec-push acc ev))
+                (nxt (fx+ idx 1)))
+           (if (fx>= nxt (pvec-len args))
+             (make-astmapstep nil (p/ExprFunc nm acc1) nil rest)
+             (make-astmapstep (AwExpr (pvec-ref args nxt)) nil nil (cons (AmFunc nm args nxt acc1) rest)))))
+        ((AmCmpR op r) (make-astmapstep (AwExpr r) nil nil (cons (AmCmpFin op ev) rest)))
+        ((AmCmpFin op l) (make-astmapstep nil nil (p/PredCmp op l ev) rest))
+        ((AmBetLo lo hi) (make-astmapstep (AwExpr lo) nil nil (cons (AmBetHi ev hi) rest)))
+        ((AmBetHi e hi) (make-astmapstep (AwExpr hi) nil nil (cons (AmBetFin e ev) rest)))
+        ((AmBetFin e lo) (make-astmapstep nil nil (p/PredBetween e lo ev) rest))
+        (AmIsNull (make-astmapstep nil nil (p/PredIsNull ev) rest))
+        (AmIsNotNull (make-astmapstep nil nil (p/PredIsNotNull ev) rest))
+        ((AmIn vs neg) (make-astmapstep nil nil (p/PredIn ev vs neg) rest))
+        ((AmAndR r) (make-astmapstep (AwPred r) nil nil (cons (AmAndFin pv) rest)))
+        ((AmAndFin l) (make-astmapstep nil nil (p/PredAnd l pv) rest))
+        ((AmOrR r) (make-astmapstep (AwPred r) nil nil (cons (AmOrFin pv) rest)))
+        ((AmOrFin l) (make-astmapstep nil nil (p/PredOr l pv) rest))
+        (AmNot (make-astmapstep nil nil (p/PredNot pv) rest)))))
+
+  ;; Strictly self-tail-recursive AST column rewriter (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- ast-map-lp ((cur (? AstWork)) (res-e (? p/DwExpr)) (res-p (? p/DwPred)) (frames (list AstMapFrame))
+                    (expr-col-fn (fn (i64) p/DwExpr)) (pred-col-fn (fn (i64) i64)))
+                   -> (pair (? p/DwExpr) (? p/DwPred))
+    (if (null cur)
+      (if (null frames)
+        (cons res-e res-p)
+        (let ((st (ast-map-ret res-e res-p (car frames) (cdr frames))))
+          (ast-map-lp (astmapstep-cur st) (astmapstep-res-e st) (astmapstep-res-p st)
+                      (astmapstep-frames st) expr-col-fn pred-col-fn)))
+      (match cur
+        ((AwExpr e)
+         (match e
+           ((p/ExprCol ci) (ast-map-lp nil (funcall expr-col-fn ci) nil frames expr-col-fn pred-col-fn))
+           ((p/ExprLit _) (ast-map-lp nil e nil frames expr-col-fn pred-col-fn))
+           ((p/ExprBin op l r) (ast-map-lp (AwExpr l) nil nil (cons (AmBinR op r) frames) expr-col-fn pred-col-fn))
+           ((p/ExprNeg x) (ast-map-lp (AwExpr x) nil nil (cons (AmNeg) frames) expr-col-fn pred-col-fn))
+           ((p/ExprCastF64 x) (ast-map-lp (AwExpr x) nil nil (cons (AmCastF64) frames) expr-col-fn pred-col-fn))
+           ((p/ExprCase cp te ee)
+            (ast-map-lp (AwPred cp) nil nil (cons (AmCaseT te ee) frames) expr-col-fn pred-col-fn))
+           ((p/ExprFunc nm args)
+            (if (fx= (pvec-len args) 0)
+              (ast-map-lp nil e nil frames expr-col-fn pred-col-fn)
+              (ast-map-lp (AwExpr (pvec-ref args 0)) nil nil
+                          (cons (AmFunc nm args 0 (pvec-empty)) frames) expr-col-fn pred-col-fn)))))
+        ((AwPred pr)
+         (match pr
+           ((p/PredTrue) (ast-map-lp nil nil pr frames expr-col-fn pred-col-fn))
+           ((p/PredFalse) (ast-map-lp nil nil pr frames expr-col-fn pred-col-fn))
+           ((p/PredCmp op l r) (ast-map-lp (AwExpr l) nil nil (cons (AmCmpR op r) frames) expr-col-fn pred-col-fn))
+           ((p/PredBetween e a b) (ast-map-lp (AwExpr e) nil nil (cons (AmBetLo a b) frames) expr-col-fn pred-col-fn))
+           ((p/PredIsNull e) (ast-map-lp (AwExpr e) nil nil (cons (AmIsNull) frames) expr-col-fn pred-col-fn))
+           ((p/PredIsNotNull e) (ast-map-lp (AwExpr e) nil nil (cons (AmIsNotNull) frames) expr-col-fn pred-col-fn))
+           ((p/PredPrefix ci pfx)
+            (ast-map-lp nil nil (p/PredPrefix (funcall pred-col-fn ci) pfx) frames expr-col-fn pred-col-fn))
+           ((p/PredLike ci pat esc)
+            (ast-map-lp nil nil (p/PredLike (funcall pred-col-fn ci) pat esc) frames expr-col-fn pred-col-fn))
+           ((p/PredIn e vs neg) (ast-map-lp (AwExpr e) nil nil (cons (AmIn vs neg) frames) expr-col-fn pred-col-fn))
+           ((p/PredAnd l r) (ast-map-lp (AwPred l) nil nil (cons (AmAndR r) frames) expr-col-fn pred-col-fn))
+           ((p/PredOr l r) (ast-map-lp (AwPred l) nil nil (cons (AmOrR r) frames) expr-col-fn pred-col-fn))
+           ((p/PredNot x) (ast-map-lp (AwPred x) nil nil (cons (AmNot) frames) expr-col-fn pred-col-fn)))))))
+
+  ;; Renumber every column reference in DwExpr e using col-fn in O(1) Wasm32 call stack.
+  (def dw-map-expr-cols ((e p/DwExpr) (col-fn (fn (i64) i64))) -> p/DwExpr
+    (let ((r (car (ast-map-lp (AwExpr e) nil nil nil (lambda ((ci i64)) -> p/DwExpr (p/ExprCol (funcall col-fn ci))) col-fn))))
+      (if (null r) e r)))
+
+  ;; Renumber every column reference in DwPred pr using col-fn in O(1) Wasm32 call stack.
+  (def dw-map-pred-cols ((pr p/DwPred) (col-fn (fn (i64) i64))) -> p/DwPred
+    (let ((r (cdr (ast-map-lp (AwPred pr) nil nil nil (lambda ((ci i64)) -> p/DwExpr (p/ExprCol (funcall col-fn ci))) col-fn))))
+      (if (null r) pr r)))
+
+  ;; Shift every column index in pr by -shift in O(1) Wasm32 call stack.
   (def- shift-pred ((pr p/DwPred) (shift i64)) -> p/DwPred
-    (if (fx= shift 0) pr
-      (match pr
-        ((p/PredTrue) pr)
-        ((p/PredFalse) pr)
-        ((p/PredCmp op l r) (p/PredCmp op (shift-expr l shift) (shift-expr r shift)))
-        ((p/PredBetween e a b) (p/PredBetween (shift-expr e shift) (shift-expr a shift) (shift-expr b shift)))
-        ((p/PredIsNull e) (p/PredIsNull (shift-expr e shift)))
-        ((p/PredIsNotNull e) (p/PredIsNotNull (shift-expr e shift)))
-        ((p/PredPrefix ci pfx) (p/PredPrefix (fx- ci shift) pfx))
-        ((p/PredLike ci pat esc) (p/PredLike (fx- ci shift) pat esc))
-        ((p/PredIn e vs neg) (p/PredIn (shift-expr e shift) vs neg))
-        ((p/PredAnd l r) (p/PredAnd (shift-pred l shift) (shift-pred r shift)))
-        ((p/PredOr l r) (p/PredOr (shift-pred l shift) (shift-pred r shift)))
-        ((p/PredNot x) (p/PredNot (shift-pred x shift))))))
+    (if (fx= shift 0) pr (dw-map-pred-cols pr (lambda ((ci i64)) -> i64 (fx- ci shift)))))
 
-  ;; Extract a sound total semi-filter over columns [lo, hi) (shifted by -shift) implied by pred.
+  ;; Continuation frames for O(1)-stack PredAnd/PredOr side-predicate extraction.
+  (data EspFrame
+    (EspAndR (r p/DwPred))
+    (EspAndFin (lp (? p/DwPred)))
+    (EspOrR (r p/DwPred))
+    (EspOrFin (lp p/DwPred)))
+
+  ;; Strictly self-tail-recursive side-predicate extractor over nested PredAnd/PredOr trees.
+  (def- extract-side-lp ((cur (? p/DwPred)) (val (? p/DwPred)) (frames (list EspFrame))
+                         (lo i64) (hi i64) (shift i64)) -> (? p/DwPred)
+    (cond
+      ((not (null cur))
+       (match cur
+         ((p/PredTrue) (extract-side-lp nil nil frames lo hi shift))
+         ((p/PredFalse) (extract-side-lp nil (p/PredFalse) frames lo hi shift))
+         ((p/PredAnd l r) (extract-side-lp l nil (cons (EspAndR r) frames) lo hi shift))
+         ((p/PredOr l r) (extract-side-lp l nil (cons (EspOrR r) frames) lo hi shift))
+         (_
+          (let ((leaf (if (and (p/dw-pred-total-p cur) (pred-in-range-p cur lo hi)) (shift-pred cur shift) nil)))
+            (extract-side-lp nil leaf frames lo hi shift)))))
+      ((null frames) val)
+      (t
+       (let ((rest (cdr frames)))
+         (match (car frames)
+           ((EspAndR r) (extract-side-lp r nil (cons (EspAndFin val) rest) lo hi shift))
+           ((EspAndFin lp)
+            (let ((comb (cond ((and (not (null lp)) (not (null val))) (p/PredAnd lp val))
+                              ((not (null lp)) lp)
+                              (t val))))
+              (extract-side-lp nil comb rest lo hi shift)))
+           ((EspOrR r)
+            (if (null val)
+              (extract-side-lp nil nil rest lo hi shift)
+              (extract-side-lp r nil (cons (EspOrFin val) rest) lo hi shift)))
+           ((EspOrFin lp)
+            (extract-side-lp nil (if (null val) nil (p/PredOr lp val)) rest lo hi shift)))))))
+
+  ;; Extract a sound total semi-filter over columns [lo, hi) (shifted by -shift) implied by pred in O(1) stack.
   ;; Sound for inner joins: pred == TriTrue => result == TriTrue, and total so skipped/unmatched rows never error.
   (def dw-extract-side-pred ((pred p/DwPred) (lo i64) (hi i64) (shift i64)) -> (? p/DwPred)
-    (match pred
-      ((p/PredTrue) nil)
-      ((p/PredFalse) (p/PredFalse))
-      ((p/PredAnd l r)
-       (let ((lp (dw-extract-side-pred l lo hi shift)) (rp (dw-extract-side-pred r lo hi shift)))
-         (cond ((and (not (null lp)) (not (null rp))) (p/PredAnd lp rp))
-               ((not (null lp)) lp)
-               (t rp))))
-      ((p/PredOr l r)
-       (let ((lp (dw-extract-side-pred l lo hi shift)) (rp (dw-extract-side-pred r lo hi shift)))
-         (if (and (not (null lp)) (not (null rp))) (p/PredOr lp rp) nil)))
-      (_ (if (and (p/dw-pred-total-p pred) (pred-in-range-p pred lo hi)) (shift-pred pred shift) nil))))
+    (extract-side-lp pred nil nil lo hi shift))
 
-  ;; Output column count of pl if statically known from tables, else -1.
+  ;; Continuation frames for O(1)-stack plan column counting.
+  (data PlanCcFrame
+    (PccJoinR (r p/DwPlan))
+    (PccJoinSum (ln i64)))
+
+  ;; Strictly self-tail-recursive output column count over nested DwPlan trees.
+  (def- plan-col-count-lp ((tables (map str c/DwTable)) (cur (? p/DwPlan)) (val i64)
+                           (frames (list PlanCcFrame))) -> i64
+    (cond
+      ((not (null cur))
+       (match cur
+         ((p/PlanScan tn proj _)
+          (let ((w (if (not (map-has tables tn)) -1
+                     (let* ((empty-sc (s/make-dwschema "" (pvec-empty) (pvec-empty) 0))
+                            (nc (s/dw-schema-col-count (c/dwtable-schema (map-get-or tables tn (c/dw-table-from-stripes empty-sc (pvec-empty)))))))
+                       (if (fx= (pvec-len proj) 0) nc (pvec-len proj))))))
+            (plan-col-count-lp tables nil w frames)))
+         ((p/PlanFilter inp _) (plan-col-count-lp tables inp 0 frames))
+         ((p/PlanProject _ es _) (plan-col-count-lp tables nil (pvec-len es) frames))
+         ((p/PlanHashAgg _ gcs aggs) (plan-col-count-lp tables nil (fx+ (pvec-len gcs) (pvec-len aggs)) frames))
+         ((p/PlanHashJoin kind l r _ _ _ _)
+          (match kind
+            (p/JoinSemi (plan-col-count-lp tables l 0 frames))
+            (p/JoinAnti (plan-col-count-lp tables l 0 frames))
+            (p/JoinNullAwareAnti (plan-col-count-lp tables l 0 frames))
+            (_ (plan-col-count-lp tables l 0 (cons (PccJoinR r) frames)))))
+         (_ (plan-col-count-lp tables nil -1 frames))))
+      ((null frames) val)
+      (t
+       (let ((rest (cdr frames)))
+         (match (car frames)
+           ((PccJoinR r) (if (fx< val 0) (plan-col-count-lp tables nil -1 rest) (plan-col-count-lp tables r 0 (cons (PccJoinSum val) rest))))
+           ((PccJoinSum ln) (plan-col-count-lp tables nil (if (fx< val 0) -1 (fx+ ln val)) rest)))))))
+
+  ;; Output column count of pl if statically known from tables, else -1 (O(1) stack).
   (def dw-plan-col-count ((tables (map str c/DwTable)) (pl p/DwPlan)) -> i64
-    (match pl
-      ((p/PlanScan tn proj _)
-       (if (not (map-has tables tn)) -1
-         (let* ((empty-sc (s/make-dwschema "" (pvec-empty) (pvec-empty) 0))
-                (nc (s/dw-schema-col-count (c/dwtable-schema (map-get-or tables tn (c/dw-table-from-stripes empty-sc (pvec-empty)))))))
-           (if (fx= (pvec-len proj) 0) nc (pvec-len proj)))))
-      ((p/PlanFilter inp _) (dw-plan-col-count tables inp))
-      ((p/PlanProject _ es _) (pvec-len es))
-      ((p/PlanHashAgg _ gcs aggs) (fx+ (pvec-len gcs) (pvec-len aggs)))
-      ((p/PlanHashJoin kind l r _ _ _ _)
-       (let ((ln (dw-plan-col-count tables l)))
-         (if (fx< ln 0) -1
-           (match kind
-             (p/JoinSemi ln) (p/JoinAnti ln) (p/JoinNullAwareAnti ln)
-             (_ (let ((rn (dw-plan-col-count tables r))) (if (fx< rn 0) -1 (fx+ ln rn))))))))
-      (_ -1)))
+    (plan-col-count-lp tables pl 0 nil))
 
   ;; Push a sound total filter pred into pl (merging into PlanScan when identity-projected, else wrapping PlanFilter).
   (def dw-push-pred-plan ((tables (map str c/DwTable)) (pl p/DwPlan) (pred (? p/DwPred))) -> p/DwPlan
@@ -688,37 +882,27 @@
       ((p/PlanScan _ _ _) (cons pl acc))
       (_ nil)))
 
-  ;; Substitute right-side column references (ci >= ln) in DwExpr using a 1-row scalar right tuple r0.
+  ;; Substitute right-side column references (ci >= ln) in DwExpr using a 1-row scalar right tuple r0 (O(1) stack).
   (def dw-subst-1row-expr ((e p/DwExpr) (ln i64) (r0 (pvec s/DwVal))) -> p/DwExpr
-    (match e
-      ((p/ExprCol ci) (if (and (fx>= ci ln) (fx< (fx- ci ln) (pvec-len r0))) (p/ExprLit (pvec-ref r0 (fx- ci ln))) e))
-      ((p/ExprLit _) e)
-      ((p/ExprBin op a b) (p/ExprBin op (dw-subst-1row-expr a ln r0) (dw-subst-1row-expr b ln r0)))
-      ((p/ExprNeg x) (p/ExprNeg (dw-subst-1row-expr x ln r0)))
-      ((p/ExprCastF64 x) (p/ExprCastF64 (dw-subst-1row-expr x ln r0)))
-      ((p/ExprCase pr th el)
-       (p/ExprCase (dw-subst-1row-pred pr ln r0) (dw-subst-1row-expr th ln r0) (dw-subst-1row-expr el ln r0)))
-      ((p/ExprFunc nm args) (p/ExprFunc nm (subst-exprs-lp args 0 (pvec-len args) ln r0 (pvec-empty))))))
+    (let* ((rn (pvec-len r0))
+           (r (car (ast-map-lp (AwExpr e) nil nil nil
+                               (lambda ((ci i64)) -> p/DwExpr
+                                 (if (and (fx>= ci ln) (fx< (fx- ci ln) rn))
+                                   (p/ExprLit (pvec-ref r0 (fx- ci ln)))
+                                   (p/ExprCol ci)))
+                               (lambda ((ci i64)) -> i64 ci)))))
+      (if (null r) e r)))
 
-  ;; Substitute right-side column references across an expression pvec.
-  (def- subst-exprs-lp ((es (pvec p/DwExpr)) (i i64) (n i64) (ln i64) (r0 (pvec s/DwVal)) (acc (pvec p/DwExpr))) -> (pvec p/DwExpr)
-    (if (fx>= i n) acc (subst-exprs-lp es (fx+ i 1) n ln r0 (pvec-push acc (dw-subst-1row-expr (pvec-ref es i) ln r0)))))
-
-  ;; Substitute right-side column references (ci >= ln) in DwPred using a 1-row scalar right tuple r0.
+  ;; Substitute right-side column references (ci >= ln) in DwPred using a 1-row scalar right tuple r0 (O(1) stack).
   (def dw-subst-1row-pred ((pr p/DwPred) (ln i64) (r0 (pvec s/DwVal))) -> p/DwPred
-    (match pr
-      ((p/PredTrue) pr)
-      ((p/PredFalse) pr)
-      ((p/PredCmp op a b) (p/PredCmp op (dw-subst-1row-expr a ln r0) (dw-subst-1row-expr b ln r0)))
-      ((p/PredBetween x lo hi)
-       (p/PredBetween (dw-subst-1row-expr x ln r0) (dw-subst-1row-expr lo ln r0) (dw-subst-1row-expr hi ln r0)))
-      ((p/PredIn x vs hn) (p/PredIn (dw-subst-1row-expr x ln r0) vs hn))
-      ((p/PredAnd a b) (p/PredAnd (dw-subst-1row-pred a ln r0) (dw-subst-1row-pred b ln r0)))
-      ((p/PredOr a b) (p/PredOr (dw-subst-1row-pred a ln r0) (dw-subst-1row-pred b ln r0)))
-      ((p/PredNot a) (p/PredNot (dw-subst-1row-pred a ln r0)))
-      ((p/PredIsNull x) (p/PredIsNull (dw-subst-1row-expr x ln r0)))
-      ((p/PredIsNotNull x) (p/PredIsNotNull (dw-subst-1row-expr x ln r0)))
-      (_ pr)))
+    (let* ((rn (pvec-len r0))
+           (r (cdr (ast-map-lp (AwPred pr) nil nil nil
+                               (lambda ((ci i64)) -> p/DwExpr
+                                 (if (and (fx>= ci ln) (fx< (fx- ci ln) rn))
+                                   (p/ExprLit (pvec-ref r0 (fx- ci ln)))
+                                   (p/ExprCol ci)))
+                               (lambda ((ci i64)) -> i64 ci)))))
+      (if (null r) pr r)))
 
   ;; Find insertion index in borrowed sorted top-K f64 vector (self-tail leaf -> O(1) stack under --wasm-no-tail-call).
   (def- topn-f64-pos ((vs &f64-vec) (desc bool) (v f64) (j i64)) -> i64
