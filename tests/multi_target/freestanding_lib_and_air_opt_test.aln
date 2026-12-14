@@ -4560,9 +4560,15 @@
                                   "(((43 3 12 0 55) (120 0 3 12 55) (263 15 0) (21)) t)") ""))
          (usn (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
                                  "(((43 3 12 0 55) (42 0 3 12 59) (21)) t)") ""))
-         ;; Direct AIR negative check pinning L2 (R17-6 unroller must NOT unroll when loop body uses header compare `c`):
+         ;; Direct AIR negative checks: L2 (body uses header compare `c`), R17-6 internal backedge to `body`, R17-7 shl3 wrap & i32 type safety:
          (ir-l2 "(air-module m (func f ((acc0 i64)) -> (i64) (attrs (effects div) loop-opt) (block b0 ((acc0 i64)) (jump h (i 0) acc0)) (block h ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i (i 3))) (br c body ex)) (block body () (= (s i64) (l.select c (i 7) (i 9))) (= (acc1 i64) (l.add acc s)) (= (i1 i64) (l.add i (i 1))) (jump h i1 acc1)) (block ex () (ret acc))))")
+         (ir-bb "(air-module m (func f ((acc0 i64)) -> (i64) (attrs (effects div) loop-opt) (block b0 ((acc0 i64)) (jump h (i 0) acc0)) (block h ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i (i 3))) (br c body ex)) (block body () (= (k b1) (l.eq acc (i 5))) (br k body latch)) (block latch () (= (acc1 i64) (l.add acc (i 1))) (= (i1 i64) (l.add i (i 1))) (jump h i1 acc1)) (block ex () (ret acc))))")
+         (ir-sw "(air-module m (func f ((v i32) (c b1)) -> (i64) (attrs loop-opt) (block b0 ((v i32) (c b1)) (= (x i64) (l.sext (type i64) v)) (= (y i64) (l.select c (i 1152921504606846975) x)) (= (y1 i64) (l.add y (i 1))) (= (z i64) (l.shl y1 (i 3))) (= (g b1) (l.gt z (i 8))) (= (s i64) (l.sar z (i 3))) (= (r i64) (l.select g (i 99) s)) (ret r))))")
+         (ir-i32 "(air-module m (func f ((x i32)) -> (i32) (attrs loop-opt) (block b0 ((x i32)) (= (c b1) (l.ult x (i 1000))) (br c b1 b2)) (block b1 () (= (s i32) (l.shl x (i 3))) (= (a i32) (l.add s (i 8))) (= (r i32) (l.sar a (i 3))) (ret r)) (block b2 () (ret x))))")
          (ul2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-l2 "\")")) ""))
+         (ubb (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-bb "\")")) ""))
+         (usw (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sw "\")")) ""))
+         (ui32 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-i32 "\")")) ""))
          ;; Direct MIR op 264/265 verifier checks (valid + malformed rejections):
          (ue1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((264 0 1 2) 0 nil)") ""))
          (ue2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((264 0 1) 0 nil)") ""))
@@ -4576,13 +4582,16 @@
                   (fx= (at us3n 0) 0) (s/contains (at us3n 1) "(145 32 0 0)") (not (s/contains (at us3n 1) "(120 "))
                   (fx= (at usn 0) 0) (s/contains (at usn 1) "(42 0 3 12 59)")
                   (fx= (at ul2 0) 0) (not (s/contains (at ul2 1) "_cu0_")) (s/contains (at ul2 1) "(l.select c ") (r19-air-verify-ok ul2)
+                  (fx= (at ubb 0) 0) (not (s/contains (at ubb 1) "_cu0_")) (r19-air-verify-ok ubb)
+                  (fx= (at usw 0) 0) (s/contains (at usw 1) "(l.gt z (i 8))") (s/contains (at usw 1) "(l.sar z (i 3))") (r19-air-verify-ok usw)
+                  (fx= (at ui32 0) 0) (not (s/contains (at ui32 1) "_r17ua_")) (r19-air-verify-ok ui32)
                   (fx= (at ue1 0) 0) (equal (s/trim (at ue1 1)) "nil")
                   (fx= (at ue2 0) 0) (not (equal (s/trim (at ue2 1)) "nil"))
                   (fx= (at ue3 0) 0) (equal (s/trim (at ue3 1)) "nil")
                   (fx= (at ue4 0) 0) (not (equal (s/trim (at ue4 1)) "nil")))))
     (if ok
-      (progn (print (cat "[PASS] R17 Phase 2 soundness: unroll-const(pos+body-cnm-neg)+untag-select+ret-param(pos+tco-neg)+inv-bparam(pos+swap-neg)+stlf-sink+rule30(3x-pos+neg)+evex264/265 (" out2 ")")) 0)
-      (progn (print-err (cat "[FAIL] R17 Phase 2 soundness: o1=" (at x1 1) " o2=" out2 " us1=" (at us1 1) " ul2=" (at ul2 1) " ue2=" (at ue2 1) " ue4=" (at ue4 1))) 1))))
+      (progn (print (cat "[PASS] R17 Phase 2 soundness: unroll-const(pos+body-cnm+body-back-neg)+untag-select(shl3-wrap+i32-neg)+ret-param+inv-bparam+stlf-sink+rule30+evex264/265 (" out2 ")")) 0)
+      (progn (print-err (cat "[FAIL] R17 Phase 2 soundness: o1=" (at x1 1) " o2=" out2 " ubb=" (at ubb 1) " usw=" (at usw 1) " ui32=" (at ui32 1))) 1))))
 
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
