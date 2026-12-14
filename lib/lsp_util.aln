@@ -348,10 +348,13 @@
   (def cr-trim-end ((buf str) (i i64) (j i64)) -> i64
     (if (and (fx> j i) (fx= (byte buf (fx- j 1)) 13)) (fx- j 1) j))
 
-  ;; Splits s on every occurrence of sep.
+  ;; Splits s on every occurrence of non-empty sep (returns tail as a single piece if sep is empty).
   (def split-on ((s str) (sep str) (i i64) (acc (list str))) -> (list str)
-    (let ((k (string-find s sep i)))
-      (if (fx< k 0) (reverse (cons (sub s i (len s)) acc)) (split-on s sep (fx+ k (len sep)) (cons (sub s i k) acc)))))
+    (let ((sl (len sep)))
+      (if (fx<= sl 0)
+        (reverse (cons (sub s i (len s)) acc))
+        (let ((k (string-find s sep i)))
+          (if (fx< k 0) (reverse (cons (sub s i (len s)) acc)) (split-on s sep (fx+ k sl) (cons (sub s i k) acc)))))))
 
   ;; Line starts of LF-only text.
   (def ls-lf ((s str) (i i64) (acc (list i64))) -> (list i64)

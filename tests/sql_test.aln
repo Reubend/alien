@@ -1639,7 +1639,9 @@
                    ((r/Err _) nil))))
     (->> tl
       (ckb "wasm-stack sql_text like-retry 1500 wildcards" ok-like)
-      (ckb "wasm-stack sql_agg stream-rows + sql_parse p-defs" ok-agg))))
+      (ckb "wasm-stack sql_agg stream-rows + sql_parse p-defs" ok-agg)
+      (ckb "sql_text split-on empty sep terminates" (equal (st/split-on "abc" "" 0 nil) (list "abc")))
+      (ckb "sql_text count-occ empty sep terminates" (fx= (st/count-occ "abc" "" 0 0) 0)))))
 
 ;; Pure suite entry.
 (def main () -> str

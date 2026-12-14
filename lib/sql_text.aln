@@ -5,12 +5,15 @@
   (export split-on char-count skip-chars ascii-case substr-adjust char-list trim-left trim-right count-occ
           like-match like-match-eval char-count-all)
 
-  ;; Pieces of s between occurrences of sep.
+  ;; Pieces of s between occurrences of non-empty sep (returns tail as a single piece if sep is empty).
   (def split-on ((s str) (sep str) (i i64) (acc (list str))) -> (list str)
-    (let ((j (string-find s sep i)))
-      (if (fx< j 0)
+    (let ((sl (len sep)))
+      (if (fx<= sl 0)
         (reverse (cons (sub s i (len s)) acc))
-        (split-on s sep (fx+ j (len sep)) (cons (sub s i j) acc)))))
+        (let ((j (string-find s sep i)))
+          (if (fx< j 0)
+            (reverse (cons (sub s i (len s)) acc))
+            (split-on s sep (fx+ j sl) (cons (sub s i j) acc)))))))
 
   ;; Byte length of the UTF-8 character starting at i (SQLite's SQLITE_SKIP_UTF8 rule).
   (def- char-len ((s str) (i i64) (n i64)) -> i64
@@ -79,10 +82,13 @@
       ((let ((c (car set))) (and (fx<= (fx+ lo (len c)) e) (string-eq-at s (fx- e (len c)) c))) (fx- e (len (car set))))
       (t (trim-right-match s lo e (cdr set)))))
 
-  ;; Number of non-overlapping occurrences of a non-empty sep in s from i.
+  ;; Number of non-overlapping occurrences of a non-empty sep in s from i (returns k if sep is empty).
   (def count-occ ((s str) (sep str) (i i64) (k i64)) -> i64
-    (let ((j (string-find s sep i)))
-      (if (fx< j 0) k (count-occ s sep (fx+ j (len sep)) (fx+ k 1)))))
+    (let ((sl (len sep)))
+      (if (fx<= sl 0)
+        k
+        (let ((j (string-find s sep i)))
+          (if (fx< j 0) k (count-occ s sep (fx+ j sl) (fx+ k 1)))))))
 
   ;; True when byte c is an ASCII uppercase letter.
   (def- upper-p ((c i64)) -> bool

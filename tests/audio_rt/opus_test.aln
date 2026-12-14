@@ -785,8 +785,14 @@
                     (and (fx= (st/silk-inv32-varq 100 16) 655)
                          (fx= (st/silk-div32-varq 100 10 -5) 0)
                          (fx= (st/silk-div32-varq 100 10 60) 2147483647)
-                         (fx= (st/silk-div32-varq -1152921504606846976 10 0) -2147483647)))))
-           (and crc-safe head-safe mux-safe rc-forged-ok silk-guard-ok)))))
+                         (fx= (st/silk-div32-varq -1152921504606846976 10 0) -2147483647))))
+                (celt-guard-ok
+                  (and (fx= (ct/celt-sudiv 42 0) 0)
+                       (fx= (ct/celt-sudiv -42 0) 0)
+                       (fx= (ct/celt-sudiv -7 2) -3)
+                       (fx> (ct/celt-bitexact-log2tan 65536 1000) 0)
+                       (fx= (ct/celt-bitexact-log2tan 65536 65536) 0))))
+           (and crc-safe head-safe mux-safe rc-forged-ok silk-guard-ok celt-guard-ok)))))
 
 ;; Run all 6 pure Opus test groups; returns `0` on full pass or 1-based failing group index.
 (def main () -> i64
