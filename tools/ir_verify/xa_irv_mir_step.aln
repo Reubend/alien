@@ -305,6 +305,8 @@
            (xav-amir-compact-push-cs-p r framed rbp-saved meta-ngc flags fpm soffs t))
       (and (fx= op 140) (fx= (xav-i2 ins) r) (xav-amir-nhr-saved-p fpm r))
       (and (xav-amir-setcc-zext-p ins prev-ins) (fx= (xav-i1 ins) r) (xav-amir-nhr-saved-p fpm r))
+      (and (or (fx= op 78) (fx= op 139)) (fx= (xav-i1 ins) r) (not (fx= (xav-i2 ins) r)) (xav-amir-nhr-saved-p fpm r))
+      (and (xav-amir-bsx-cmove-p ins prev-ins) (fx= (xav-i2 ins) r) (xav-amir-nhr-saved-p fpm r))
       (and (xav-amir-nhr-saved-p fpm r) (xav-amir-nhr-reg-dirty-p fpm r) (not (xav-amir-nhr-reg-partial-p fpm r)))))
 
 ;; Path-sensitive read guard for `r12`/`r13` inside `mir-nhr` functions: reading `r12` or `r13` is allowed ONLY
@@ -562,25 +564,28 @@
 ;; unframed `push/pop r12/r13`. A save or a reload from the save slot also sets the register's caller-bits flag (16 for
 ;; `r12`, 32 for `r13`, xav-amir-nhr-reg-partial-p): the register then holds the caller's heap register until a full
 ;; write clears the flag, and joins union the flags, so a path that never overwrote it keeps every read rejected.
-(def- xav-amir-nhr-step-cs ((nhr-cs0 i64) (op i64) (ins list) (is-uncounted-cs-save bool) (is-cp-push bool)
-                            (is-cp-pop bool) (rm-dst i64) (rm-off i64) soffs (w12 bool) (w13 bool)) -> i64
+(def- xav-amir-nhr-step-cs ((nhr-cs0 i64) (op i64) (ins list) prev-ins (nz-bsx-p bool) (is-uncounted-cs-save bool)
+                            (is-cp-push bool) (is-cp-pop bool) (rm-dst i64) (rm-off i64) soffs (w12 bool) (w13 bool)) -> i64
   (let* ((sreg (cond (is-uncounted-cs-save (xav-i3 ins)) (is-cp-push (xav-i1 ins)) (t -1)))
          (c1 (cond ((fx= sreg 12) (fxor nhr-cs0 17)) ((fx= sreg 13) (fxor nhr-cs0 34)) (t nhr-cs0)))
          (r12-pop (and is-cp-pop (fx= (xav-i1 ins) 12)))
          (r13-pop (and is-cp-pop (fx= (xav-i1 ins) 13)))
          (r12-rm (and (fx= rm-dst 12) (let ((o (at soffs 1))) (and (not (fx= o 0)) (fx= rm-off o)))))
          (r13-rm (and (fx= rm-dst 13) (let ((o (at soffs 2))) (and (not (fx= o 0)) (fx= rm-off o)))))
+         (partial-w (or (fx= op 140)
+                        (and (or (fx= op 78) (fx= op 139)) (not nz-bsx-p))
+                        (and (fx= op 76) (not (xav-amir-bsx-cmove-p ins prev-ins)))))
          (c2 (cond (r12-pop (fxand c1 (fxxor 21 -1)))
                    (r12-rm (fxor (fxand c1 (fxxor 20 -1)) 16))
                    ((and w12 (not (fx= (fxand c1 1) 0)))
-                    (if (and (fx= op 140) (or (fx= (fxand c1 4) 0) (not (fx= (fxand c1 16) 0))))
+                    (if (and partial-w (or (fx= (fxand c1 4) 0) (not (fx= (fxand c1 16) 0))))
                       (fxor c1 20)
                       (fxand (fxor c1 4) (fxxor 16 -1))))
                    (t c1))))
     (cond (r13-pop (fxand c2 (fxxor 42 -1)))
           (r13-rm (fxor (fxand c2 (fxxor 40 -1)) 32))
           ((and w13 (not (fx= (fxand c2 2) 0)))
-           (if (and (fx= op 140) (or (fx= (fxand c2 8) 0) (not (fx= (fxand c2 32) 0))))
+           (if (and partial-w (or (fx= (fxand c2 8) 0) (not (fx= (fxand c2 32) 0))))
              (fxor c2 40)
              (fxand (fxor c2 8) (fxxor 32 -1))))
           (t c2))))
@@ -679,7 +684,8 @@
              (w12 (not (fx= (fxand wmask 4096) 0)))
              (w13 (not (fx= (fxand wmask 8192) 0)))
              (nhr-cs0 (if fpm-bare 0 (get-or fpm 39 0)))
-             (nhr-cs3 (xav-amir-nhr-step-cs nhr-cs0 op ins is-uncounted-cs-save is-cp-push is-cp-pop rm-dst rm-off soffs1 w12 w13))
+             (nhr-cs3 (xav-amir-nhr-step-cs nhr-cs0 op ins prev-ins (xav-amir-bsx-nz-p ins fpm)
+                        is-uncounted-cs-save is-cp-push is-cp-pop rm-dst rm-off soffs1 w12 w13))
              (r12-borrowed-p (or in-mir-nhr (not (fx= (fxand nhr-cs3 5) 0))))
              (notw (fxand (fxxor wmask 65535) 65535))
              (am1 (let ((a0 (if r12-borrowed-p (fxand amask (fxand notw (fxxor 4096 65535))) (fxor (fxand amask notw) 4096))))
@@ -708,7 +714,8 @@
                      (xav-amir-step-fpm-inline ins prev-ins op rsp framed fpm fpm-bare l2b rmask wmask code-lbls nhr-cs3)
                      ins op mkind base disp width rsp framed rbp-saved fpm (xav-amir-fn-t2-in-b rt-tbls fn-name)))
              (fpm1u (xav-amir-us-step ins op mkind base disp width rsp framed fpm fpm1))
-             (fpm1h (xav-amir-hp-step ins op wmask r12-borrowed-p fpm fpm1u))
+             (fpm1h (xav-amir-nz-step ins prev-ins op wmask fpm
+                      (xav-amir-hp-step ins op wmask r12-borrowed-p fpm fpm1u)))
              (nhr-seed (if (fx= nhr-cs0 nhr-cs3)
                          0
                          (fxor (if (and (fx= (fxand nhr-cs0 1) 0) (not (fx= (fxand nhr-cs3 1) 0))) 4096 0)
@@ -1026,7 +1033,7 @@
                       (xav-amir-llbl-clr
                         (if is-wrs (xav-fpm-del-mask fpm wcall) (xav-fpm-catch-changed (xav-fpm-del-mask fpm wcall)))
                         (cond (is-wrs wcall) ((equal tgt "rt_tail_guard_chk") 0) (t gclr)))))
-             (nfpm (xav-amir-hp-step-call tgt fpm nfpm0))
+             (nfpm (xav-amir-nz-step-call (if is-wrs keep 49160) fpm (xav-amir-hp-step-call tgt fpm nfpm0)))
              (ncd (xav-amir-call-dead-cd (at st 13) tgt gset gclr))
              (nfl-call (let ((fc (xav-flag-clr f4 31232)))
                          (if (and is-user-call (not ipra-call-p)) (xav-flag-set fc 16384) fc))))
@@ -1902,9 +1909,9 @@
     acc
     (let* ((sb (car succs))
            (do-fx1 (and (not (fx= fx-mask 0)) (fx= sb fx-blk)))
-           (do-z (and (not do-fx1) (not (fx= z-mask 0)) (fx= sb z-blk)))
+           (do-z (and (not (fx= z-mask 0)) (fx= sb z-blk)))
            (do-fx (or do-fx1 do-z))
-           (em (cond (do-fx1 fx-mask) (do-z z-mask) (t 0)))
+           (em (fxor (if do-fx1 fx-mask 0) (if do-z z-mask 0)))
            (do-cp (and catch-fall-p (fx= sb fall-blk)))
            (do-mv (and mv-fall-p (fx= sb fall-blk)))
            (est (if (or do-fx do-cp do-mv)
@@ -2141,14 +2148,19 @@
                         (ub-edges2 (if (null (at desc 17)) ub-edges0 (xav-amir-mark-clo-edges ub-edges0 (at desc 17) nil)))
                         (ub-edges (bind (hp-blk hp-reg hp-d) (xav-amir-hp-prove-edge imap s e l2b nb1 (at out-st 10))
                                     (if (fx< hp-blk 0) ub-edges2 (xav-amir-mark-hp-edges ub-edges2 hp-blk hp-reg hp-d nil))))
+                        (nz-edges (bind (nz-blk nz-m)
+                                    (xav-nz-guard-edge imap s e l2b nb1
+                                      (let ((pre (if (fx= (map-len eq-m) 0) nil (get eq-m b))))
+                                        (if (pairp pre) (nth 0 pre) nil)))
+                                    (if (fx< nz-blk 0) ub-edges (xav-amir-mark-nz-edges ub-edges nz-blk nz-m nil))))
                         (all-edges
                           (if (xav-fpm-bare-p (at out-st 10))
-                            (if (null cedges) ub-edges (xav-append-fast ub-edges cedges))
+                            (if (null cedges) nz-edges (xav-append-fast nz-edges cedges))
                             (let* ((ce-blk (xav-amir-cempty-blk imap s e l2b nb1 out-st))
                                    (cn-blk (xav-amir-cnonempty-blk-from imap e l2b nb1 ce-blk))
                                    (cb-blk (xav-amir-cbound-blk imap s e l2b nb1 out-st))
-                                   (ce0 (if (fx< ce-blk 0) ub-edges
-                                          (xav-amir-mark-facts ub-edges ce-blk (list (cons 32 'cempty) (cons 34 'cbound)) nil)))
+                                   (ce0 (if (fx< ce-blk 0) nz-edges
+                                          (xav-amir-mark-facts nz-edges ce-blk (list (cons 32 'cempty) (cons 34 'cbound)) nil)))
                                    (ce1 (if (fx< cn-blk 0) ce0
                                           (xav-amir-mark-facts ce0 cn-blk (list (cons 32 'cnonempty)) nil)))
                                    (ce2 (if (fx< cb-blk 0) ce1

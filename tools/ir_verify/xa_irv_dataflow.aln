@@ -400,7 +400,8 @@
 ;; still holding a pointer relative to the old chain top ('ctop, 'cslot or 'cprev, any offset) becomes a TC pointer of
 ;; unknown offset, so no stale record pointer proves the chain empty, fills a record or becomes gs:[208] again.
 (def xav-fpm-catch-changed ((fpm xai-fp-map)) -> xai-fp-map
-  (if (xav-fpm-bare-p fpm) fpm (xav-fpm-catch-changed-loop (xav-fpm-drop-catch-facts fpm) 0)))
+  (let ((f0 (if (has fpm 42) (del fpm 42) fpm)))
+    (if (xav-fpm-bare-p f0) f0 (xav-fpm-catch-changed-loop (xav-fpm-drop-catch-facts f0) 0))))
 
 ;; Turn the catch-record provenance ('ctop, 'cslot, 'cprev) of every register from `r` up to 15 into 'raw.
 (def xav-fpm-catch-changed-loop ((fpm xai-fp-map) (r i64)) -> xai-fp-map
@@ -422,15 +423,28 @@
     ((has fpm 40) (del fpm 40))
     (t fpm)))
 
-;; True when `fpm` holds at most the unwritten stack byte set (key 40) and nursery headroom state (key 41), which no
-;; provenance, label, catch or no-heap-regs rule reads, so the empty-fpm fast paths of the MIR step stay exact.
+;; True when `fpm` holds at most the unwritten stack byte set (key 40), nursery headroom state (key 41), and must-nonzero
+;; GPR bitmask (key 42), which no provenance, label, catch or no-heap-regs rule reads, keeping empty-fpm fast paths exact.
 (def xav-fpm-bare-p ((fpm xai-fp-map)) -> bool
   (let ((n (map-len fpm)))
     (cond
       ((fx= n 0) t)
-      ((fx> n 2) nil)
-      ((fx= n 1) (or (has fpm 40) (has fpm 41)))
-      (t (and (has fpm 40) (has fpm 41))))))
+      ((fx> n 3) nil)
+      (t
+       (fx= n (fx+ (if (has fpm 40) 1 0)
+                   (fx+ (if (has fpm 41) 1 0)
+                        (if (has fpm 42) 1 0))))))))
+
+;; Must-nonzero GPR bitmask (fpm key 42): bit `r` is 1 when GPR `r` is proven nonzero on every path to this point.
+(def xav-fpm-nz ((fpm xai-fp-map)) -> i64
+  (if (fx= (map-len fpm) 0) 0 (get-or fpm 42 0)))
+
+;; `fpm` with its must-nonzero GPR bitmask (key 42) replaced by `nz`; key 42 is omitted when `nz` is 0.
+(def xav-fpm-nz-put ((fpm xai-fp-map) (nz i64)) -> xai-fp-map
+  (cond
+    ((not (fx= nz 0)) (put fpm 42 nz))
+    ((has fpm 42) (del fpm 42))
+    (t fpm)))
 
 ;; Nursery headroom state (fpm key 41): `(list hp-rem alloc-grant rdi-k hp-cand hp-pre)` or nil when all empty.
 (def xav-fpm-hp ((fpm xai-fp-map))
@@ -728,6 +742,9 @@
                  ((fx= k 41)
                   (let ((m (xav-hp-join va (get-or b k nil))))
                     (cond ((null m) (del a k)) ((equal m va) a) (t (put a k m)))))
+                 ((fx= k 42)
+                  (let ((m (fxand va (get-or b 42 0))))
+                    (cond ((fx= m va) a) ((fx= m 0) (del a 42)) (t (put a 42 m)))))
                  ((and (has b k) (equal va (get b k))) a)
                  ((fx>= k 32) (del a k))
                  ((eq va 'raw) a)
@@ -1593,12 +1610,13 @@
 (def xav-eq-meet ((a list) (b list)) -> list
   (if (equal a b) a (xav-eq-meet-loop a b 0 (map) nil)))
 
-;; Fixnum-test implications: an alist of `(f . w)` sorted by `f`, each meaning register `f` nonzero proves register `w`
-;; a fixnum (the flag a `(1 t w) (31 t 7) (140 "e" f) (141 f)` test leaves for a later `test f, f` branch).
+;; Fixnum-test implications: an alist of `(f . enc)` sorted by `f`, where `enc < 16` means `f != 0` proves `w = enc` a
+;; fixnum (`setcc/movzx` idiom) and `enc >= 16` means `f == 0` proves `w = enc - 16` a fixnum (`(1 f w) (31 f 7)` idiom).
 (def xav-impl-kill ((impl list) (wm i64) (acc list)) -> list
   (cond
     ((null impl) (reverse acc))
-    ((or (not (fx= (fxand wm (xav-bit (car (car impl)))) 0)) (not (fx= (fxand wm (xav-bit (cdr (car impl)))) 0)))
+    ((or (not (fx= (fxand wm (xav-bit (car (car impl)))) 0))
+         (not (fx= (fxand wm (xav-bit (fxand (cdr (car impl)) 15))) 0)))
      (xav-impl-kill (cdr impl) wm acc))
     (t (xav-impl-kill (cdr impl) wm (cons (car impl) acc)))))
 
@@ -1639,14 +1657,27 @@
         (nth 2 i3)
         -1))))
 
+;; Encoded zero-polarity witness `w + 16` when `(31 f 7)` at `idx` immediately follows `(1 f w)` (`w != f`) inside `[lo, ...)`,
+;; meaning `f == (w & 7)` so `f == 0` proves `w` is a fixnum; returns -1 otherwise.
+(def- xav-impl-tag7-w ((imap xai-inst-vec) (lo i64) (idx i64) (f i64)) -> i64
+  (if (fx<= idx lo)
+    -1
+    (let ((i1 (at imap (fx- idx 1))))
+      (if (and (fx= (car i1) 1) (equal (xav-i1 i1) f)
+               (fixnump (xav-i2 i1)) (fx>= (xav-i2 i1) 0) (fx< (xav-i2 i1) 16)
+               (not (fx= (xav-i2 i1) f)))
+        (fx+ (xav-i2 i1) 16)
+        -1))))
+
 ;; True when x86-64 MIR opcode `op` never writes to stack or heap memory (fail-closed allowlist for must frame-slot equality).
 (def- xav-slot-eq-pure-op-p ((op i64)) -> bool
   (case op
-    ((0 1 2 4 5 6 7 8 10 11 12 13 14 15 16 21 22 23 24 25 26 27 28 263 29 31 34 35 36
-      38 40 42 44 52 56 60 63 69 70 75 76 78 79 80 81 82 83 84 85 86 87 88 89 90
+    ((0 1 2 4 5 6 7 8 10 11 12 13 14 15 16 21 22 23 24 25 26 27 28 263 29 31 32 33 34 35 36 37
+      38 40 42 44 50 51 52 56 57 58 60 61 62 63 64 65 66 67 68 69 70 71 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90
       91 92 93 94 95 97 99 100 101 102 114 116 117 118 119 120 135 139 140 141
-      143 145 148 152 153 154 155 156 157 163 168 169 170 179 180 181 184 185
-      187 192 193 195 199 200 201 202 203 204 205 206 245 246 247 249 250 251 252 253 254 255 256 257 258 259 260 261 262) t)
+      143 145 148 150 152 153 154 155 156 157 163 168 169 170 179 180 181 183 184 185 186
+      187 189 191 192 193 195 196 197 199 200 201 202 203 204 205 206 210 212 213 214 215 216 225 226
+      238 239 240 241 242 245 246 247 249 250 251 252 253 254 255 256 257 258 259 260 261 262) t)
     (else nil)))
 
 ;; Clear GPR bitmask `wm` from every tracked rbp-slot equality in `slots`, resetting to empty if rbp (bit 5) is written.
@@ -1698,6 +1729,12 @@
                       (fixnump d) (fx>= d 0) (fx< d 16) (not (fx= d 4)))
                (put s1 disp (fxor (get-or s1 disp 0) (xav-bitm d)))
                s1)))))
+      ((fx= op 142)
+       (let ((b (xav-i1 ins)) (disp (xav-i2 ins)))
+         (cond
+           ((and (equal b 5) (numberp disp) (fx<= disp -16) (fx= (fxand disp 7) 0)) (del slots disp))
+           ((and (equal b 5) (equal disp -8)) slots)
+           (t (map)))))
       ((xav-slot-eq-pure-op-p op)
        (let ((wm (xav-gpr-write-superset ins)))
          (cond ((fx= wm 0) slots) ((fx= wm 65535) (map)) (t (xav-slot-eq-kill-mask slots wm)))))
@@ -1741,7 +1778,8 @@
              nid
              (if (null impl) impl (xav-impl-kill impl (xav-bitm d) nil))
              slots2)))
-        ((and (fx= (map-len vids) 0) (null impl) (not (fx= op 141)))
+        ((and (fx= (map-len vids) 0) (null impl) (not (fx= op 141))
+              (not (and (fx= op 31) (equal (xav-i2 ins) 7))))
          (xav-eqi-sim-loop imap lo (fx+ idx 1) limit vids nid nil slots2))
         (t
          (let ((wm (xav-gpr-write-superset ins)))
@@ -1752,7 +1790,10 @@
               (bind (v2 nid2)
                 (if (fx= (map-len vids) 0) (values vids nid) (xav-vid-kill-mask vids wm 0 nid))
                 (let* ((k (if (null impl) impl (xav-impl-kill impl wm nil)))
-                       (w (if (and (fx= op 141) (numberp (xav-i1 ins))) (xav-impl-idiom-w imap lo idx (xav-i1 ins)) -1)))
+                       (w (cond
+                            ((and (fx= op 141) (numberp (xav-i1 ins))) (xav-impl-idiom-w imap lo idx (xav-i1 ins)))
+                            ((and (fx= op 31) (equal (xav-i2 ins) 7) (numberp (xav-i1 ins))) (xav-impl-tag7-w imap lo idx (xav-i1 ins)))
+                            (t -1))))
                   (xav-eqi-sim-loop imap lo (fx+ idx 1) limit v2 nid2
                     (if (fx< w 0) k (xav-impl-add k (xav-i1 ins) w nil))
                     slots2)))))))))))
@@ -1779,9 +1820,8 @@
   (bind (vids impl slots) (xav-eqi-sim-loop imap s s e (xav-eq-to-vids (nth 0 st) 0 (map)) 16 (nth 1 st) (nth 2 st))
     (list (if (fx= (map-len vids) 0) (xav-eq-identity) (xav-eq-canon vids 0 (map) nil)) impl slots)))
 
-;; Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` is nonzero ("e": the fall-through, "ne": a
-;; local target), as `(values blk mask)` with the bit of the witness that the implications reaching the test prove a
-;; fixnum there; `(values -1 0)` when the block has no such test or no implication covers `f`.
+;; Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` proves a witness register a fixnum according
+;; to `impl0` (nonzero polarity `enc < 16` or zero polarity `enc >= 16`); returns `(values blk mask)` or `(values -1 0)`.
 (def xav-impl-guard-edge ((imap xai-inst-vec) (s i64) (e i64) (l2b xai-str-int-map) (fall-blk i64) impl0)
   (let ((i0 (fx- e 1)))
     (if (or (not (pairp impl0)) (fx< (fx- i0 1) s))
@@ -1791,21 +1831,26 @@
         (if (not (and (or (fx= (car ins0) 5) (fx= (car ins0) 6))
                       (fx= (car ins1) 28) (numberp (nth 1 ins1)) (equal (nth 1 ins1) (nth 2 ins1))))
           (values -1 0)
-          (let* ((f (nth 1 ins1))
-                 (cc (nth 1 ins0))
-                 (tgt (nth 2 ins0))
-                 (tk (xav-lbl-key tgt))
-                 (blk (cond
-                        ((equal cc "e")
-                         (if (or (xav-trap-label-p tgt) (and (has l2b tk) (not (fx= (get l2b tk) fall-blk)))) fall-blk -1))
-                        ((equal cc "ne")
-                         (if (and (has l2b tk) (not (fx= (get l2b tk) fall-blk))) (get l2b tk) -1))
-                        (t -1))))
-            (if (fx< blk 0)
+          (let ((cc (nth 1 ins0)))
+            (if (not (or (equal cc "e") (equal cc "ne")))
               (values -1 0)
-              (bind (_vids impl _slots) (xav-eqi-sim-loop imap s s (fx- i0 1) (map) 16 impl0 (map))
-                (let ((w (xav-impl-get impl f)))
-                  (if (fx< w 0) (values -1 0) (values blk (xav-bit w))))))))))))
+              (bind (_vids impl _slots)
+                (xav-eqi-sim-loop imap s s (fx- i0 1) (map) 16 impl0 (map))
+                (let ((w (xav-impl-get impl (nth 1 ins1))))
+                  (if (fx< w 0)
+                    (values -1 0)
+                    (let* ((tgt (nth 2 ins0))
+                           (tk (xav-lbl-key tgt))
+                           (zpol (fx>= w 16))
+                           (on-tgt (if zpol (equal cc "e") (equal cc "ne")))
+                           (blk
+                             (cond
+                               (on-tgt
+                                (if (and (has l2b tk) (not (fx= (get l2b tk) fall-blk))) (get l2b tk) -1))
+                               ((or (xav-trap-label-p tgt) (and (has l2b tk) (not (fx= (get l2b tk) fall-blk))))
+                                fall-blk)
+                               (t -1))))
+                      (if (fx< blk 0) (values -1 0) (values blk (xav-bit (fxand w 15)))))))))))))))
 
 ;; Blocks entered through lea-rip-taken local labels (catch handlers and any other address-taken target): their
 ;; entry facts stay identity because such edges carry no register copies or tests the pre-pass can see.
@@ -2037,7 +2082,7 @@
     ("o" "no") ("no" "o") (else "")))
 
 ;; Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`.
-(def- xav-zero-guard-skip-xmm ((imap xai-inst-vec) (s i64) (k i64)) -> i64
+(def xav-zero-guard-skip-xmm ((imap xai-inst-vec) (s i64) (k i64)) -> i64
   (if (fx< k s)
     k
     (case (car (at imap k))
