@@ -459,6 +459,46 @@
          (vec4-rel-ok? got1 ref1 1.0e-13)
          (vec4-rel-ok? got2 ref2 1.0e-13))))
 
+;; Forges one slot of a raw-f64 record via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Reads one slot of a struct via an erased vector view under --strict-types for forgery tests.
+(def- (raw-slot a b) ((x a) (i i64)) -> b
+  (let ((z (if (eq 0 1) (vec) x))) (at z i)))
+
+;; Verifies raw-f64 forged CompPlate, CompLamina, CompPly and CompStrength fail closed across all entrypoints.
+(def- forged-raw-f64-rejected? ((fx Fixtures)) -> bool
+  (let* ((lim (fixtures-lim fx)) (env (fixtures-env fx))
+         (pl (ok (p/comp-plate 1.0 1.0 100.0 100.0 20.0 40.0)))
+         (bad-pl-a (forge-put pl 1 -1.0))
+         (bad-pl-pd (forge-put pl 5 5000.0))
+         (lam (ok (l/comp-lamina 140.0 10.0 5.0 0.3)))
+         (bad-lam (forge-put lam 1 (forge-put (raw-slot lam 1) 1 -140.0)))
+         (ply (ok (l/comp-ply lam 0.0 0.1 0.0 0.0 0.0 0.0)))
+         (bad-ply-h (forge-put ply 2 (forge-put (raw-slot ply 2) 4 -0.1)))
+         (bad-ply-g (forge-put ply 2 (forge-put (raw-slot ply 2) 1 5.0)))
+         (bad-ply-s (forge-put ply 1 (forge-put (raw-slot ply 1) 1 -10.0)))
+         (s (ok (l/comp-strength 10.0 8.0 5.0 7.0 3.0 2.0)))
+         (bad-s-core (forge-put s 1 (forge-put (raw-slot s 1) 1 -1.0)))
+         (bad-s-f1 (forge-put s 2 (forge-put (raw-slot s 2) 1 999.0)))
+         (u (f64-vec-from-list '(0.01 0.0 0.0 0.0 0.0 0.0))))
+    (and (r/err-p (p/comp-plate-buckling bad-pl-a 0.0 4 4 lim))
+         (r/err-p (p/comp-plate-buckling bad-pl-pd 0.0 4 4 lim))
+         (r/err-p (p/comp-plate-freq bad-pl-a 1.0 2 2 lim))
+         (r/err-p (p/comp-plate-navier bad-pl-pd 'uniform (f64-vec-make 1 1.0) 0.5 0.5 3 3 lim))
+         (r/err-p (l/comp-qbar bad-lam 0.0))
+         (r/err-p (l/comp-ply bad-lam 0.0 0.1 0.0 0.0 0.0 0.0))
+         (r/err-p (l/comp-abd (list bad-ply-h) env lim))
+         (r/err-p (l/comp-abd (list bad-ply-g) env lim))
+         (r/err-p (l/comp-abd (list bad-ply-s) env lim))
+         (r/err-p (l/comp-ply-recover bad-ply-h u 0.0 0.0 0.0))
+         (r/err-p (l/comp-ply-failure bad-s-core 1.0 0.0 0.0 -0.5))
+         (r/err-p (l/comp-ply-failure bad-s-f1 1.0 0.0 0.0 -0.5))
+         (r/err-p (l/comp-first-ply-factors (list ply) u env bad-s-f1 -0.5 lim))
+         (r/err-p (l/comp-first-ply-factors (list bad-ply-g) u env s -0.5 lim))
+         (r/err-p (l/comp-first-ply-failure (list ply) u env bad-s-core -0.5 'tsai-wu lim)))))
+
 ;; Completes only after every trial returned without raising or publishing a nonfinite success.
 (def main () -> str
   (let* ((lim (l/comp-default-limits)) (short (ok (l/comp-limits 1 1 1)))
@@ -470,6 +510,6 @@
          (n (campaign 0 fx 0)))
     (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx) (aniso-cancel-ok? fx)
              (pade-and-mono-regressions-ok? fx) (sym-pal-cancel-overflow-ok? fx) (sym-inv-and-scan-ok? fx)
-             (fused-identity-regressions-ok? fx) (cofactor-and-hashin-hu-ok? fx))
+             (fused-identity-regressions-ok? fx) (cofactor-and-hashin-hu-ok? fx) (forged-raw-f64-rejected? fx))
       "COMP_LAM_EDGE_OK trials=51200 finite=4800 rejected=46400 raises=0 nonfinite_ok=0 ALL_TESTS_PASSED"
       (error (cat "unexpected finite control count " (str n))))))
