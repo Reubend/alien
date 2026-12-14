@@ -91,57 +91,57 @@ Steady-state runtime across all 7 languages on the Mini-Alien workloads. The tab
 </p>
 
 <!-- BENCH:STEADY_SUMMARY:START -->
-- **Compiled rivals (4.35M-node corpus):** Alien `-O2` beats `rustc -O` by **2.3x–5.3x** (**31.2 ms** vs 164.9 ms on `parallel-batch`), `gcc -O2` by **1.4x–2.4x**, and Go by **1.2x–2.9x**.
-- **Managed & dynamic rivals:** Beats Node.js by **2.3x–9.6x**, Erlang/BEAM by **7.8x–17.6x**, and Python by **17.1x–40.1x** across steady-state workloads.
-- **Cold compile speed:** Compiles **5.8x–36.8x faster** than C `-O2` / Rust `-O` and **5.4x–14.4x faster** than Erlang `erlc`.
+- **Compiled rivals (4.30M-node corpus):** Alien `-O2` beats `rustc -O` by **2.1x–3.5x** (**50.0 ms** vs 173.4 ms on `parallel-batch`), `gcc -O2` by **1.2x–1.6x**, and Go by **1.1x–2.7x**.
+- **Managed & dynamic rivals:** Beats Node.js by **1.9x–9.9x**, Erlang/BEAM by **6.6x–17.0x**, and Python by **14.6x–36.0x** across steady-state workloads.
+- **Cold compile speed:** Compiles **5.9x–38.4x faster** than C `-O2` / Rust `-O`, **1.1x faster** than Go (`-O1`), and **5.4x–13.4x faster** than Erlang `erlc`.
 <!-- BENCH:STEADY_SUMMARY:END -->
 
 <details>
 <summary>Full 7-language steady-state runtime table</summary>
 
 <!-- BENCH:STEADY_TABLE:START -->
-- **`parse-audit` (`4,345,528` nodes):**
-  - **Alien `-O2`:** **237.00 ms**
-  - **Alien `-O1`:** 469.91 ms
-  - **C `-O2`:** 333.75 ms
-  - **Go (`go1.27.3`):** 294.41 ms
-  - **Rust `-O`:** 697.43 ms
-  - **Node.js (v24):** 551.08 ms
-  - **Erlang (BEAM OTP 26):** 1,841.20 ms
-  - **Python (CPython 3.14):** 4,061.56 ms
-  - **C `-O0` / Rust `-O0`:** 761.8 / 2,856.9 ms
+- **`parse-audit` (`4,300,067` nodes):**
+  - **Alien `-O2`:** **286.33 ms**
+  - **Alien `-O1`:** 521.68 ms
+  - **C `-O2`:** 352.32 ms
+  - **Go (`go1.27.3`):** 301.88 ms
+  - **Rust `-O`:** 711.85 ms
+  - **Node.js (v24):** 537.75 ms
+  - **Erlang (BEAM OTP 26):** 1,891.13 ms
+  - **Python (CPython 3.14):** 4,172.06 ms
+  - **C `-O0` / Rust `-O0`:** 763.0 / 2,821.6 ms
 - **`eval-symbolic` (`50k` TCO + HAMT):**
-  - **Alien `-O2`:** **10.49 ms**
-  - **Alien `-O1`:** 11.73 ms
-  - **C `-O2`:** 19.51 ms
-  - **Go (`go1.27.3`):** 28.72 ms
-  - **Rust `-O`:** 23.63 ms
-  - **Node.js (v24):** 100.99 ms
-  - **Erlang (BEAM OTP 26):** 184.17 ms
-  - **Python (CPython 3.14):** 386.05 ms
-  - **C `-O0` / Rust `-O0`:** 39.4 / 84.0 ms
+  - **Alien `-O2`:** **10.69 ms**
+  - **Alien `-O1`:** 11.91 ms
+  - **C `-O2`:** 17.31 ms
+  - **Go (`go1.27.3`):** 28.54 ms
+  - **Rust `-O`:** 22.93 ms
+  - **Node.js (v24):** 106.34 ms
+  - **Erlang (BEAM OTP 26):** 182.11 ms
+  - **Python (CPython 3.14):** 385.35 ms
+  - **C `-O0` / Rust `-O0`:** 38.7 / 87.6 ms
 - **`parallel-batch` (`72` files, `6,126,716` nodes, 4c):**
-  - **Alien `-O2`:** **31.20 ms**
-  - **Alien `-O1`:** 43.27 ms
-  - **C `-O2`:** 75.39 ms
-  - **Go (`go1.27.3`):** 90.29 ms
-  - **Rust `-O`:** 164.94 ms
-  - **Node.js (v24):** 272.94 ms
-  - **Erlang (BEAM OTP 26):** 481.09 ms
-  - **Python (CPython 3.14):** 1,251.34 ms
-  - **C `-O0` / Rust `-O0`:** 222.3 / 598.3 ms
+  - **Alien `-O2`:** **49.96 ms**
+  - **Alien `-O1`:** 68.20 ms
+  - **C `-O2`:** 81.69 ms
+  - **Go (`go1.27.3`):** 94.07 ms
+  - **Rust `-O`:** 173.37 ms
+  - **Node.js (v24):** 267.59 ms
+  - **Erlang (BEAM OTP 26):** 489.73 ms
+  - **Python (CPython 3.14):** 1,213.33 ms
+  - **C `-O0` / Rust `-O0`:** 229.4 / 607.7 ms
 - **`live-codegen` (`20` fns x `50k`)<sup>1</sup>:**
-  - **Alien `-O1`:** **46.70 ms** *(1-shot 61.43)*
-  - **C `-O2`:** 820.89 ms
-  - **Go (`go1.27.3`):** 7,713.33 ms
-  - **Rust `-O`:** 3,699.00 ms
-  - **Node.js (v24):** 54.25 ms
-  - **Erlang (BEAM OTP 26):** 329.36 ms
-  - **Python (CPython 3.14):** 160.47 ms
-  - **C `-O0` / Rust `-O0`:** 859.1 / 3,559.4 ms
+  - **Alien `-O1`:** **47.25 ms** *(1-shot 61.53)*
+  - **C `-O2`:** 927.94 ms
+  - **Go (`go1.27.3`):** 8,588.19 ms
+  - **Rust `-O`:** 3,097.21 ms
+  - **Node.js (v24):** 52.79 ms
+  - **Erlang (BEAM OTP 26):** 311.43 ms
+  - **Python (CPython 3.14):** 158.45 ms
+  - **C `-O0` / Rust `-O0`:** 957.6 / 3,032.8 ms
 
 Verified bit-for-bit identical stdout across all 10 execution arms (7 languages):
-- `parse-audit`: `AUDIT defuns=30648 forms=30751 nodes=4345528 issues=74938`
+- `parse-audit`: `AUDIT defuns=29774 forms=29877 nodes=4300067 issues=74991`
 - `eval-symbolic`: `EVAL (420999161 1700250 (1500 31497000) 156500)`
 - `parallel-batch`: `PAR files=72 defuns=47828 forms=48888 nodes=6126716`
 - `live-codegen`: `CODEGEN n=20 checksum=13525010`
@@ -1431,64 +1431,64 @@ Erlang's `38 KB` `.beam` artifact is bytecode requiring the full BEAM VM rather 
 
 <!-- BENCH:CODE_TABLE:START -->
 - **Alien (`-O1`):**
-  - **Compile (med):** **70.69 ms**
-  - **Compile (min):** 67.88 ms
+  - **Compile (med):** **75.19 ms**
+  - **Compile (min):** 72.16 ms
   - **Binary / Bytecode:** **325.1 KB**
   - **Deps / Runtime:** **static (0 libc)**
   - **Source LOC:** **1,334**
   - **Source Bytes:** **52.7 KB**
   - **Est. LLM Tokens:** **~13,184**
 - **Alien (`-O2`):**
-  - **Compile (med):** **187.75 ms**
-  - **Compile (min):** 186.89 ms
+  - **Compile (med):** **187.31 ms**
+  - **Compile (min):** 186.26 ms
   - **Binary / Bytecode:** **341.5 KB**
   - **Deps / Runtime:** **static (0 libc)**
   - **Source LOC:** **1,334**
   - **Source Bytes:** **52.7 KB**
   - **Est. LLM Tokens:** **~13,184**
 - **Go (`go1.27.3`):**
-  - **Compile (med):** 70.95 ms
-  - **Compile (min):** 65.35 ms
+  - **Compile (med):** 86.29 ms
+  - **Compile (min):** 76.14 ms
   - **Binary / Bytecode:** 5.65 MB
   - **Deps / Runtime:** dynamic (1 libs)
   - **Source LOC:** 3,182
   - **Source Bytes:** 76.1 KB
   - **Est. LLM Tokens:** ~19,025
 - **Erlang (`erlc`, BEAM OTP 26):**
-  - **Compile (med):** 1,016.72 ms
-  - **Compile (min):** 936.13 ms
+  - **Compile (med):** 1,007.67 ms
+  - **Compile (min):** 965.99 ms
   - **Binary / Bytecode:** 38.0 KB (.beam)
   - **Deps / Runtime:** BEAM OTP 26 (VM required)
   - **Source LOC:** 1,642
   - **Source Bytes:** 65.3 KB
   - **Est. LLM Tokens:** ~16,336
 - **C11 (`gcc -O0`):**
-  - **Compile (med):** 194.49 ms
-  - **Compile (min):** 190.68 ms
+  - **Compile (med):** 206.25 ms
+  - **Compile (min):** 203.99 ms
   - **Binary / Bytecode:** 71.1 KB
   - **Deps / Runtime:** dynamic (1 libs)
   - **Source LOC:** 2,839
   - **Source Bytes:** 94.2 KB
   - **Est. LLM Tokens:** ~23,562
 - **C11 (`gcc -O2`):**
-  - **Compile (med):** 1,091.84 ms
-  - **Compile (min):** 1,091.08 ms
+  - **Compile (med):** 1,109.00 ms
+  - **Compile (min):** 1,072.28 ms
   - **Binary / Bytecode:** 68.9 KB
   - **Deps / Runtime:** dynamic (1 libs)
   - **Source LOC:** 2,839
   - **Source Bytes:** 94.2 KB
   - **Est. LLM Tokens:** ~23,562
 - **Rust (`rustc -O0`):**
-  - **Compile (med):** 653.38 ms
-  - **Compile (min):** 580.64 ms
+  - **Compile (med):** 660.66 ms
+  - **Compile (min):** 584.78 ms
   - **Binary / Bytecode:** 11.22 MB
   - **Deps / Runtime:** dynamic (2 libs)
   - **Source LOC:** 2,458
   - **Source Bytes:** 90.3 KB
   - **Est. LLM Tokens:** ~22,587
 - **Rust (`rustc -O`):**
-  - **Compile (med):** 2,599.91 ms
-  - **Compile (min):** 2,549.72 ms
+  - **Compile (med):** 2,885.31 ms
+  - **Compile (min):** 2,750.62 ms
   - **Binary / Bytecode:** 10.78 MB
   - **Deps / Runtime:** dynamic (2 libs)
   - **Source LOC:** 2,458
@@ -1572,19 +1572,20 @@ Measured across 5 interleaved rounds on a 192-vCPU AMD EPYC Genoa host (200-card
   - **In-browser OLAP & ML (Node v24 / Bun 1.3.11):** 40K star join **9.59 / 9.60 ms**, 40K CTE+Window **7.11 / 10.79 ms**, 48-row DCNv2+MLP AdamW step **2.90 / 4.38 ms**, and Mini-GPT INT8 **606.1 / 511.5 tok/s**
   - **Verification:** **34** Lean 4.36.0 proofs and iOS 27.0 Mobile Safari / Apple WebKit zero-error checks
 - **Are We Fast Yet (AWFY 11-Benchmark Suite, 6 Runtimes; [`bench/awfy/results.json`](../bench/awfy/results.json), [`bench/awfy/README.md`](../bench/awfy/README.md)):**
-  - **Overall 11-benchmark geometric mean (#1 across all 6 runtimes, 9 rounds, bit-exact):** **1.48x** C++ (`clang++ 23.1 -O3`), **1.73x** Rust (`rustc 1.99 -O`, every kernel `>= 1.11x`), **2.22x** Go, **3.07x** Node V8, and **3.54x** Bun JSC.
-  - **10 outright `#1` kernels across all 6 runtimes:**
-    - `Storage`: **41.85 ms** (**4.76x** C++ `199.14 ms`, **8.59x** Rust `359.67 ms`, **10.69x** Go `447.38 ms`)
-    - `Mandelbrot`: **14.12 ms** (**3.34x** C++ `47.12 ms`, **3.36x** Rust `47.47 ms`, **3.34x** Go `47.14 ms`)
-    - `NBody`: **11.99 ms** (**1.64x** C++ `19.72 ms`, **1.11x** Rust `13.37 ms`, **1.74x** Go `20.88 ms`)
-    - `Permute`: **12.59 ms** (**1.34x** C++ `16.84 ms`, **1.34x** Rust `16.91 ms`, **1.81x** Go `22.75 ms`)
-    - `Queens`: **5.91 ms** (**1.27x** C++ `7.50 ms`, **1.12x** Rust `6.62 ms`, **2.32x** Go `13.73 ms`)
-    - `Towers`: **10.85 ms** (**1.17x** C++ `12.71 ms`, **2.31x** Rust `25.05 ms`, **1.50x** Go `16.32 ms`)
-    - `List`: **19.38 ms** (**1.13x** C++ `21.96 ms`, **1.76x** Rust `34.07 ms`, **1.72x** Go `33.24 ms`)
-    - `Sieve`: **18.43 ms** (**1.12x** C++ `20.67 ms`, **1.13x** Rust `20.75 ms`, **2.01x** Go `37.00 ms`)
-    - `Bounce`: **12.37 ms** (**1.12x** C++ `13.82 ms`, **1.14x** Rust `14.07 ms`, **2.04x** Go `25.19 ms`)
-    - `DeltaBlue`: **7.19 ms** (**1.08x** C++ `7.73 ms`, **1.37x** Rust `9.82 ms`, **2.21x** Go `15.90 ms`)
-  - **Verified safety floor (`Richards`):** **4.11 ms** (**1.22x** Rust `5.00 ms`, **1.04x** Go `4.27 ms`, **1.85x** V8, **2.93x** Bun); vs unchecked C++ `3.75 ms` (`0.91x`), Alien retires `-7.64M` fewer branches and `-160K` fewer branch-misses, with the remaining gap strictly due to dynamic bounds and 32-bit overflow guards.
+  - **Overall 11-benchmark geometric mean (#1 across all 6 runtimes, 9 rounds, bit-exact):** **1.49x** (`1.488x`) C++ (`clang++ 23.1 -O3`), **1.77x** (`1.765x`) Rust (`rustc 1.99 -O`), **2.13x** (`2.125x`) Go, **3.12x** (`3.117x`) Node V8, and **3.52x** (`3.521x`) Bun JSC.
+  - **9 outright `#1` kernels across all 6 runtimes (beating C++ on 10 of 11):**
+    - `Storage`: **36.96 ms** (**5.19x** C++ `191.78 ms`, **10.43x** Rust `385.37 ms`, **11.01x** Go `406.85 ms`)
+    - `Mandelbrot`: **14.05 ms** (**3.33x** C++ `46.84 ms`, **3.34x** Rust `46.92 ms`, **3.36x** Go `47.25 ms`)
+    - `NBody`: **12.01 ms** (**1.63x** C++ `19.56 ms`, **1.12x** Rust `13.39 ms`, **1.67x** Go `20.02 ms`)
+    - `Permute`: **12.60 ms** (**1.33x** C++ `16.74 ms`, **1.34x** Rust `16.89 ms`, **1.80x** Go `22.73 ms`)
+    - `Towers`: **10.49 ms** (**1.20x** C++ `12.57 ms`, **2.36x** Rust `24.75 ms`, **1.51x** Go `15.80 ms`)
+    - `List`: **18.62 ms** (**1.16x** C++ `21.61 ms`, **1.83x** Rust `34.03 ms`, **1.22x** Go `22.67 ms`)
+    - `Richards` (newly closed `#1`): **3.24 ms** (**1.15x** C++ `3.74 ms`, **1.54x** Rust `5.00 ms`, **1.32x** Go `4.27 ms`, **2.12x** V8, **3.88x** Bun)
+    - `Sieve`: **18.96 ms** (**1.09x** C++ `20.73 ms`, **1.10x** Rust `20.92 ms`, **1.98x** Go `37.53 ms`)
+    - `DeltaBlue`: **7.13 ms** (**1.07x** C++ `7.60 ms`, **1.39x** Rust `9.90 ms`, **2.12x** Go `15.16 ms`)
+  - **Near-tie / Active WIP rows:**
+    - `Queens`: **6.56 ms** (**1.15x** C++ `7.57 ms`, **1.97x** Go `12.96 ms`, `0.4%` behind Rust `6.54 ms` at `0.996x`; regressed from `5.91 ms` in `547aba3f39`, Active WIP)
+    - `Bounce`: **14.09 ms** (**1.79x** Go `25.16 ms`; trails Rust `13.82 ms` [`0.98x`] and C++ `13.85 ms` [`0.98x`]; regressed from `12.37 ms` in `547aba3f39`, Active WIP)
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench/awfy-geomean-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench/awfy-geomean-light.svg"><img src="assets/bench/awfy-geomean-light.svg" alt="Are We Fast Yet 11-Benchmark 6-Language Geomean" width="49%"></picture>

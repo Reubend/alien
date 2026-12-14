@@ -10,34 +10,34 @@ Each arm must match the same signed integer checksum for every timed run. The ch
 
 ## Latest Results (`results.json`)
 
-One pinned logical CPU on an x86-64 Linux host (five interleaved rounds, verified under Clang 21.1.0 ASan+UBSan+LSan). C used GCC 15.2 `-O3 -march=native -ffp-contract=off`; Rust used `rustc 1.100.1 -O -C target-cpu=native`; the remaining arms used Go 1.27, Node 24, and Python 3.14 with NumPy.
+Pinned logical CPU `140` on an x86-64 Linux host (five interleaved rounds; `c_sanitizers: false` in this snapshot; Node arms had elevated variance `med/min = 1.19-1.25`, without affecting rankings). C used GCC 11.5.0 `-O3 -march=native -ffp-contract=off`; Rust used `rustc 1.99.1 -O -C target-cpu=native`; the remaining arms used Go 1.27.3, Node v24.19.0, and Python 3.9.25 / NumPy 2.0.2.
 
 - **Reverse gradient:**
-  - **Alien `-O2` (ms):** 60.66 (reusable flat SoA Wengert tape `ad-tbuf-*` recording all 10,989 Rosenbrock-plus-sine DAG nodes per pass with strict DAG/bounds validation, 0 GC collections)
-  - **C (ms):** 8.37
-  - **Rust (ms):** 7.01
-  - **Go (ms):** 7.84
-  - **Node (ms):** 24.41
-  - **NumPy (ms):** 22.74
+  - **Alien `-O2` (ms):** 39.18 (ranks 6th of 6, behind Rust, Go, C, NumPy, and Node; reusable flat SoA Wengert tape `ad-tbuf-*` recording all 10,989 Rosenbrock-plus-sine DAG nodes per pass with strict DAG/bounds validation, 0 GC collections; Active WIP)
+  - **C (ms):** 8.47
+  - **Rust (ms):** 7.59
+  - **Go (ms):** 8.14
+  - **Node (ms):** 24.33
+  - **NumPy (ms):** 23.81
   - **Checksum:** `-650304968720`
 - **Hyper-dual Hessian:**
-  - **Alien `-O2` (ms):** 1.14 (#1 overall; unboxed 4-f64 `ad-hessian-u`, 0 GC collections)
-  - **C (ms):** 1.19
-  - **Rust (ms):** 1.46
-  - **Go (ms):** 1.64
-  - **Node (ms):** 42.95
-  - **NumPy (ms):** 53.35
+  - **Alien `-O2` (ms):** **0.91** (`#1` overall: **1.46x** C, **1.63x** Rust, **1.88x** Go; unboxed 4-f64 `ad-hessian-u`, 0 GC collections)
+  - **C (ms):** 1.32
+  - **Rust (ms):** 1.48
+  - **Go (ms):** 1.71
+  - **Node (ms):** 43.17
+  - **NumPy (ms):** 57.26
   - **Checksum:** `1158122900`
 - **LM fits:**
-  - **Alien `-O2` (ms):** 25.14 (vector-mode forward AD `ad-jet4-*`, beats Go/Node/NumPy)
-  - **C (ms):** 9.46
-  - **Rust (ms):** 7.59
-  - **Go (ms):** 29.32
-  - **Node (ms):** 103.37
-  - **NumPy (ms):** 88.87
+  - **Alien `-O2` (ms):** 17.85 (vector-mode forward AD `ad-jet4-*`, beats Go by **1.66x**, Node by **5.89x**, NumPy by **5.42x**; Active WIP vs C/Rust)
+  - **C (ms):** 10.98
+  - **Rust (ms):** 7.79
+  - **Go (ms):** 29.68
+  - **Node (ms):** 105.17
+  - **NumPy (ms):** 96.68
   - **Checksum:** `40455000`
 
 ## Open Compiler Optimization Opportunities (Active WIP)
 
-- **Reverse gradient (`60.66 ms` vs C `8.37 ms` / Rust `7.01 ms`):** Alien genuinely records all 10,989 arithmetic and transcendental DAG nodes per pass into a reusable flat SoA Wengert tape (`lib/autodiff_rev.aln`) with full bounds/DAG operand validation and sweeps from the final output node (zero GC collections), while C/Rust/Go hand-specialize the Rosenbrock recurrence without a tape. Disassembly shows per-node bounds/length checks across recording and `tbuf-sweep-loop` plus `!f64-vec` writability checks (`test %r10`); loop-invariant bounds-check hoisting and reverse-sweep BCE are Active WIP.
-- **LM fits (`25.14 ms` vs C `9.46 ms` / Rust `7.59 ms`):** Vector-mode forward AD (`ad-jet4-*`) computes all 4 Jacobian columns with one `exp` per point (~7.5 ms across 100 fits); the remaining ~17 ms is spent inside general-purpose `lib/nlsq*.aln` linear algebra allocations (21.8 MiB across 100 fits), which is Active WIP.
+- **Reverse gradient (`39.18 ms`, 6th of 6 vs Rust `7.59 ms` / Go `8.14 ms` / C `8.47 ms` / NumPy `23.81 ms` / Node `24.33 ms`):** Alien genuinely records all 10,989 arithmetic and transcendental DAG nodes per pass into a reusable flat SoA Wengert tape (`lib/autodiff_rev.aln`) with full bounds/DAG operand validation and sweeps from the final output node (zero GC collections), while C/Rust/Go hand-specialize the Rosenbrock recurrence without a tape. Disassembly shows per-node bounds/length checks across recording and `tbuf-sweep-loop` plus `!f64-vec` writability checks (`test %r10`); loop-invariant bounds-check hoisting and reverse-sweep BCE are Active WIP.
+- **LM fits (`17.85 ms` vs Rust `7.79 ms` / C `10.98 ms`):** Vector-mode forward AD (`ad-jet4-*`) computes all 4 Jacobian columns with one `exp` per point (~7.5 ms across 100 fits); the remaining ~10 ms is spent inside general-purpose `lib/nlsq*.aln` linear algebra allocations, which is Active WIP.

@@ -628,7 +628,7 @@
         (append
           (stack-panel-pair bench-dir "lang-parse" 0.0 0.0 0.0 0.0
             "Runtime: parse-audit (ms)" sub-r
-            "Steady-state runtime on 2.19M-node AST parse and audit (lower is better)."
+            "Steady-state runtime on 4.30M-node AST parse and audit (lower is better)."
             r1 nil lang-fmt-ms (lang-steady-badge results "parse_audit" "rust_o" "Rust -O" mdot-sep))
           (append
             (stack-panel-pair bench-dir "lang-eval" 0.0 0.0 0.0 0.0
