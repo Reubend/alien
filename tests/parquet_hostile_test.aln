@@ -391,6 +391,32 @@
          (r/err-p (pby/bss-seg "abcd" 0 0 1 0 1 z 0 t 100))
          (r/err-p (pby/bss-seg "abcd" 0 1 1 0 1 z 0 t -1)))))
 
+;; Regression: 99-byte corrupt Parquet claiming 33,554,431 optional values must fail without pre-allocating 256 MiB,
+;; standalone pb_bits/hybrid must reject 16M-count truncated streams without pre-allocating, and forged Seg must not trap.
+(def- prealloc-and-forged-seg-ok? () -> bool
+  (let* ((n 33554431)
+         (page (page-v1 n 0 (bytes-u32 0)))
+         (plen (len page))
+         (se0 (fields (list (cons 4 (tc/Binary "r")) (cons 5 (i32f 1))) (map)))
+         (se1 (fields (list (cons 1 (i32f 1)) (cons 3 (i32f 1)) (cons 4 (tc/Binary "a"))) (map)))
+         (cmd (fields (list (cons 1 (i32f 1)) (cons 2 (tc/Seq 9 5 (list (i32f 0))))
+                            (cons 3 (tc/Seq 9 8 (list (tc/Binary "a")))) (cons 4 (i32f 0))
+                            (cons 5 (i64f n)) (cons 6 (i64f plen)) (cons 7 (i64f plen)) (cons 9 (i64f 4))) (map)))
+         (cc (fields (list (cons 2 (i64f 0)) (cons 3 cmd)) (map)))
+         (rg (fields (list (cons 1 (tc/Seq 9 12 (list cc))) (cons 2 (i64f plen)) (cons 3 (i64f n))) (map)))
+         (fmd (enc (fields (list (cons 1 (i32f 1)) (cons 2 (tc/Seq 9 12 (list se0 se1)))
+                                 (cons 3 (i64f n)) (cons 4 (tc/Seq 9 12 (list rg)))) (map))))
+         (raw (cat "PAR1" page fmd (bytes-u32 (len fmd)) "PAR1"))
+         (ok-pq (match (pq/open raw)
+                  ((r/Ok f) (match (pq/read f) ((r/Err e) (equal e "parquet: malformed definition levels")) (_ nil)))
+                  (_ nil)))
+         (ok-hyb (match (pb_bits/hybrid "" 0 0 1 1 16777216) ((r/Err _) t) (_ nil)))
+         (fg1 (pby/make-seg 0 5 "abc" (i64-vec-make 0 0) nil))
+         (fg2 (pby/make-seg 0 1 "abc" (i64-vec-set (i64-vec-make 2 0) 1 999) t)))
+    (and ok-pq ok-hyb
+         (fx= (pby/seg-start fg1 0) 0) (fx= (pby/seg-length fg1 0) 0) (equal (pby/seg-value fg1 0) "")
+         (fx= (pby/seg-start fg2 0) 0) (fx= (pby/seg-length fg2 0) 0) (equal (pby/seg-value fg2 0) ""))))
+
 ;; Runs every check (io only for the clock).
 (def main () -> str !io
   (cond
@@ -412,4 +438,5 @@
     ((not (w12-oob-sentinel-ok?)) "FAIL: 12-bit multi-run OOB sentinel leak")
     ((not (dict-pad-wrap-ok?)) "FAIL: PARQUET-816 dict-header-pad 61-bit wrap")
     ((not (bytes-mul-wrap-ok?)) "FAIL: parquet_bytes dict-seg/bss-seg 61-bit mul wrap")
+    ((not (prealloc-and-forged-seg-ok?)) "FAIL: parquet pre-alloc bomb or forged Seg guard")
     (t "ALL_TESTS_PASSED")))

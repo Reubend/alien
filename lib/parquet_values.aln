@@ -82,6 +82,9 @@
         ((fx= k 0) (r/Ok (i64-vec-make 0 0)))
         ((or (fx>= vs ve) (fx= dn 0)) (r/Err "parquet: dictionary index page without dictionary entries"))
         ((fx> (byte s vs) 32) (r/Err "parquet: invalid dictionary index bit width"))
+        ((and (fx>= k 16384) (fx< (fx- ve vs) (fxshr k 3))
+              (not (b/hybrid-scan-ok? s (fx+ vs 1) ve (byte s vs) (fx- dn 1) k)))
+         (r/Err "parquet: invalid dictionary indices"))
         (t (let ((v (b/hybrid-into s (fx+ vs 1) ve (byte s vs) (fx- dn 1) k (i64-vec-make k 0) 0)))
              (if (fx< (i64-vec-ref v 0) 0) (r/Err "parquet: invalid dictionary indices") (r/Ok v)))))))
 
@@ -91,6 +94,9 @@
       (cond
         ((fx= k 0) (r/Ok (i64-vec-make 0 0)))
         ((or (fx< (fx- ve vs) 4) (fx> (bytes-u32-at s vs) (fx- (fx- ve vs) 4))) (r/Err "parquet: invalid RLE boolean data"))
+        ((and (fx>= k 16384) (fx< (bytes-u32-at s vs) (fxshr k 3))
+              (not (b/hybrid-scan-ok? s (fx+ vs 4) (fx+ (fx+ vs 4) (bytes-u32-at s vs)) 1 1 k)))
+         (r/Err "parquet: invalid RLE boolean data"))
         (t (let ((v (b/hybrid-into s (fx+ vs 4) (fx+ (fx+ vs 4) (bytes-u32-at s vs)) 1 1 k (i64-vec-make k 0) 0)))
              (if (fx< (i64-vec-ref v 0) 0) (r/Err "parquet: invalid RLE boolean data") (r/Ok v)))))))
 

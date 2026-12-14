@@ -286,22 +286,29 @@
     (let ((o (m/buf-off b)) (n (m/buf-len b)))
       (and (fx>= o 0) (fx>= n 0) (fx<= o (len (m/buf-src b))) (fx<= n (fx- (len (m/buf-src b)) o)))))
 
-  ;; True when bit i of a bitmap view is set (callers keep i inside the bitmap).
+  ;; True when bit i of a bitmap view is set (false on forged or out-of-range Buf/index).
   (def bit-set? ((b m/Buf) (i i64)) -> bool
-    (fx= (fxand (fxshr (byte (m/buf-src b) (fx+ (m/buf-off b) (fxshr i 3))) (fxand i 7)) 1) 1))
+    (let* ((o (m/buf-off b)) (n (m/buf-len b)) (s (m/buf-src b)) (j (fxshr i 3)) (p (fx+ o j)))
+      (and (fx>= i 0) (fx>= o 0) (fx>= n 0) (fx< j n) (fx< p (len s))
+           (fx= (fxand (fxshr (byte s p) (fxand i 7)) 1) 1))))
 
-  ;; Index value of width w bytes at p, or -1 when it is negative or at least 2^60.
+  ;; Index value of width w bytes at p, or -1 when negative, out of bounds, or at least 2^60.
   (def index-at ((s str) (p i64) (w i64) (signed bool)) -> i64
-    (case w
-      ((1) (let ((x (byte s p))) (if (and signed (fx>= x 128)) -1 x)))
-      ((2) (let ((x (bytes-u16-at s p))) (if (and signed (fx>= x 32768)) -1 x)))
-      ((4) (let ((x (bytes-u32-at s p))) (if (and signed (fx>= x 2147483648)) -1 x)))
-      (else (m/u60-at s p))))
+    (if (or (fx< p 0) (not (or (fx= w 1) (fx= w 2) (fx= w 4) (fx= w 8))) (fx> w (fx- (len s) p))) -1
+      (case w
+        ((1) (let ((x (byte s p))) (if (and signed (fx>= x 128)) -1 x)))
+        ((2) (let ((x (bytes-u16-at s p))) (if (and signed (fx>= x 32768)) -1 x)))
+        ((4) (let ((x (bytes-u32-at s p))) (if (and signed (fx>= x 2147483648)) -1 x)))
+        (else (m/u60-at s p)))))
 
-  ;; Offset i of an offsets buffer (4 or 8 bytes wide); -1 when invalid.
+  ;; Offset i of an offsets buffer (4 or 8 bytes wide); -1 when invalid or out of bounds.
   (def offset-at ((b m/Buf) (i i64) (w i64)) -> i64
-    (let ((p (fx+ (m/buf-off b) (fx* i w))))
-      (if (fx= w 4) (let ((x (bytes-u32-at (m/buf-src b) p))) (if (fx>= x 2147483648) -1 x)) (m/u60-at (m/buf-src b) p))))
+    (let* ((o (m/buf-off b)) (n (m/buf-len b)) (s (m/buf-src b)) (off (fx* i w)) (p (fx+ o off)))
+      (cond
+        ((or (not (or (fx= w 4) (fx= w 8))) (fx< i 0) (fx< o 0) (fx< n 0)
+             (fx> off (fx- n w)) (fx> p (fx- (len s) w))) -1)
+        ((fx= w 4) (let ((x (bytes-u32-at s p))) (if (fx>= x 2147483648) -1 x)))
+        (t (m/u60-at s p)))))
 
   ;; Checks remaining int32 offsets at byte offsets q..qend (step 4): nondecreasing and at most lim.
   (def- offsets32-tail ((s str) (q i64) (qend i64) (prev i64) (lim i64)) -> i64

@@ -530,25 +530,33 @@
          (h-oob (res/err-p (jh/build-huff-table "0123456789abcdef" 0 32 0))))
     (and ok-4k ok-6k h-wrap h-max h-neg h-oob)))
 
-;; Regression: tiny truncated 4096x4096 baseline, progressive AC, and progressive DC SOS scans must reject
-;; in handle-sos/prog-r5-parse-sos before allocating 4-64 MiB component buffers (OOM-safe in compact Wasm32).
+;; Regression: tiny truncated 4096x4096 baseline, progressive AC, and progressive DC SOS scans, plus 204-byte
+;; 8192x8192 EOB14 progressive AC scans with immediate EOI + padding, must reject before allocating 64-132 MiB planes.
 (def- test-sos-prealloc-bombs () -> bool
   (let* ((soi (unhex "ffd8"))
          (dqt (mk-const-dqt 1))
          (dht-dc (unhex "ffc40014000100000000000000000000000000000000"))
          (dht-ac (unhex "ffc40014100100000000000000000000000000000000"))
+         (dht-eob14 (unhex "ffc400141001000000000000000000000000000000e0"))
          (hdr (cat soi (cat dqt (cat dht-dc dht-ac))))
          (sof0 (unhex "ffc00014081000100004011100021100031100041100"))
          (sof2 (unhex "ffc20014081000100004011100021100031100041100"))
+         (sof2-8k444 (unhex "ffc20011082000200003011100021100031100"))
+         (sof2-8k420 (unhex "ffc20011082000200003012200021100031100"))
          (sos-b (unhex "ffda000e040100020003000400003f0000"))
          (sos-pa (unhex "ffda0008010100013f0000"))
          (sos-pd (unhex "ffda000e04010002000300040000000000"))
+         (sos-eob (cat (unhex "ffda0008010100013f00ffd9") (bytes-from-tvec (u8-vec-make 80 0) 0 80)))
          (j-base (cat hdr (cat sof0 sos-b)))
          (j-pac (cat hdr (cat sof2 sos-pa)))
-         (j-pdc (cat hdr (cat sof2 sos-pd))))
+         (j-pdc (cat hdr (cat sof2 sos-pd)))
+         (j-eob444 (cat soi (cat dqt (cat sof2-8k444 (cat dht-eob14 sos-eob)))))
+         (j-eob420 (cat soi (cat dqt (cat sof2-8k420 (cat dht-eob14 sos-eob))))))
     (and (match (jpeg/jpeg-decode j-base) ((res/Err m) (equal m "jpeg: truncated entropy-coded scan")) (_ nil))
          (match (jpeg/jpeg-decode j-pac) ((res/Err m) (equal m "jpeg: truncated entropy-coded scan")) (_ nil))
-         (match (jpeg/jpeg-decode j-pdc) ((res/Err m) (equal m "jpeg: truncated entropy-coded scan")) (_ nil)))))
+         (match (jpeg/jpeg-decode j-pdc) ((res/Err m) (equal m "jpeg: truncated entropy-coded scan")) (_ nil))
+         (match (jpeg/jpeg-decode j-eob444) ((res/Err m) (equal m "jpeg: truncated entropy-coded scan")) (_ nil))
+         (match (jpeg/jpeg-decode j-eob420) ((res/Err m) (equal m "jpeg: truncated entropy-coded scan")) (_ nil)))))
 
 ;; Runs all jpeg pure tests.
 (def main () -> str

@@ -856,8 +856,14 @@
             ((or (fx< next-pos 0) (null buf)) nil)
             ((fx= nv rows) (if (fx= next-pos end) (cons buf vstart) nil))
             (t
-             (let (((sb !strbuf) (strbuf-push-slice! (strbuf-new (fx+ (fx* rows elem-sz) 1)) buf vstart stop)))
-               (inflate-plain-more-lp raw-s next-pos end cod ldef elem-sz rows nv raw sb))))))))
+             (let ((need (fx* (fx- rows nv) elem-sz)) (rem-in (fx- end next-pos)))
+               (if (and (fx= cod 0) (fx< rem-in need))
+                 nil
+                 (let* ((hint-rem (if (fx= cod 0) need
+                                    (let ((sc (fx* 32 (if (fx> rem-in 0) rem-in 1)))) (if (fx< sc need) sc need))))
+                        (init-cap (fx+ (fx+ (fx- stop vstart) hint-rem) 1))
+                        ((sb !strbuf) (strbuf-push-slice! (strbuf-new init-cap) buf vstart stop)))
+                   (inflate-plain-more-lp raw-s next-pos end cod ldef elem-sz rows nv raw sb))))))))))
 
   ;; Direct single- or multi-page V1 PLAIN non-null i32 decoder (memcpy-backed strbuf + bytes-to-i32-vec).
   (def dw-pq-fast-decode-plain-i32 ((ty s/DwType) (raw-s str) (ch m/Chunk) (rows i64)) -> (? i32-vec)

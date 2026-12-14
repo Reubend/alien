@@ -10,6 +10,7 @@
 ;;; Usage: build/alien -O2 --strict-types --caps io,fs-ro,try --lib-dir lib --file tests/arrow_ipc_hostile_test.aln --run main
 (import arrow_ipc :as a)
 (import arrow_ipc_meta :as m)
+(import arrow_ipc_read :as rd)
 (import arrow_ipc_write :as w)
 (import arrow_ipc_lz4 :as z4)
 (import flatbuffers :as fb)
@@ -424,12 +425,31 @@
   (let ((ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
     (if (fx> ms limit-ms) (progn (print (cat "SLOW " name " " (str ms) " ms")) nil) ok)))
 
+;; Regression: forged Array and Buf structs passed to public accessors must return total defaults instead of OOB traps.
+(def- forged-structs? () -> bool
+  (let* ((eb (m/empty-buf))
+         (ai (m/make-array (m/TInt 64 t) 10 0 eb eb eb (vec) nil))
+         (af (m/make-array (m/TFloat 2) 33554431 0 eb eb eb (vec) nil))
+         (ab (m/make-array (m/TBool) 10 0 eb eb eb (vec) nil))
+         (au (m/make-array (m/TUtf8) 10 0 eb eb eb (vec) nil))
+         (ax (m/make-array (m/TFixedBinary 8) 10 0 eb eb eb (vec) nil))
+         (ad (m/make-array (m/TDecimal 10 2 128) 10 0 eb eb eb (vec) nil))
+         (al (m/make-array (m/TList) 10 0 eb eb eb (vec) nil))
+         (dd (m/make-dict 0 (m/TInt 32 t) (vec) 0))
+         (ak (m/make-array (m/TUtf8) 10 0 eb eb eb (vec) dd)))
+    (and (= (a/int-at ai 0) 0) (= (a/uint-at ai 0) 0) (= (a/float-bits af 0) 0)
+         (f64= (a/float-at af 0) 0.0) (fx= (f64-vec-len (a/float-column af)) 0)
+         (not (a/bool-at ab 0)) (equal (a/bytes-at au 0) "") (equal (a/bytes-at ax 0) "")
+         (= (a/decimal-at ad 0) 0) (fx= (cdr (a/list-span al 0)) 0) (fx= (a/dict-index ak 0) -1)
+         (not (rd/bit-set? eb 0)) (fx= (rd/offset-at eb 0 4) -1) (fx= (rd/index-at "" 0 4 t) -1))))
+
 ;; Runs every crafted case, the truncation sweep and the mutation harness (args: iterations, seed, bound in ms).
 (def main () -> str (!io !fs-ro !try)
   (let* ((args (cli-args)) (n (if (pairp args) (int (car args)) 1500)) (seed (if (and (pairp args) (pairp (cdr args))) (int (car (cdr args))) 20261205))
          (bound (if (and (pairp args) (pairp (cdr args)) (pairp (cdr (cdr args)))) (int (car (cdr (cdr args)))) 25)))
     (cond
       ((not (timed "huge counts" (huge-counts?) (sys-time-ns) 200)) "FAIL: huge counts")
+      ((not (timed "forged structs" (forged-structs?) (sys-time-ns) 200)) "FAIL: forged structs")
       ((not (timed "offsets" (offsets?) (sys-time-ns) 200)) "FAIL: offsets")
       ((not (timed "dictionaries" (dictionaries?) (sys-time-ns) 200)) "FAIL: dictionaries")
       ((not (timed "bombs" (bombs?) (sys-time-ns) 1000)) "FAIL: decompression bombs")

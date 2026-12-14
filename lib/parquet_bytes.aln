@@ -13,17 +13,29 @@
   ;; spans [offsets[i] + 4, offsets[i + 1]) and a null entry has equal offsets.
   (struct Seg (base i64) (count i64) (data str) (offsets i64-vec) (prefixed bool))
 
-  ;; Start of entry i's bytes within the segment data.
+  ;; Start of entry i's bytes within the segment data (0 on forged or out-of-range Seg).
   (def seg-start ((g Seg) (i i64)) -> i64
-    (let ((a (i64-vec-ref (seg-offsets g) i)))
-      (if (and (seg-prefixed g) (fx> (i64-vec-ref (seg-offsets g) (fx+ i 1)) a)) (fx+ a 4) a)))
+    (let ((offs (seg-offsets g)) (n (len (seg-data g))))
+      (if (or (fx< i 0) (fx>= (fx+ i 1) (len offs))) 0
+        (let* ((a (i64-vec-ref offs i)) (b (i64-vec-ref offs (fx+ i 1)))
+               (st (if (and (seg-prefixed g) (fx> b a)) (fx+ a 4) a)))
+          (if (or (fx< st 0) (fx> st b) (fx> b n)) 0 st)))))
 
-  ;; Returns the byte length of entry i of a segment.
-  (def seg-length ((g Seg) (i i64)) -> i64 (fx- (i64-vec-ref (seg-offsets g) (fx+ i 1)) (seg-start g i)))
+  ;; Returns the byte length of entry i of a segment (0 on forged or out-of-range Seg).
+  (def seg-length ((g Seg) (i i64)) -> i64
+    (let ((offs (seg-offsets g)) (n (len (seg-data g))))
+      (if (or (fx< i 0) (fx>= (fx+ i 1) (len offs))) 0
+        (let* ((a (i64-vec-ref offs i)) (b (i64-vec-ref offs (fx+ i 1)))
+               (st (if (and (seg-prefixed g) (fx> b a)) (fx+ a 4) a)))
+          (if (or (fx< st 0) (fx> st b) (fx> b n)) 0 (fx- b st))))))
 
-  ;; Returns the bytes of entry i of a segment (relative to the segment base).
+  ;; Returns the bytes of entry i of a segment (relative to the segment base; "" on forged or out-of-range Seg).
   (def seg-value ((g Seg) (i i64)) -> str
-    (sub (seg-data g) (seg-start g i) (i64-vec-ref (seg-offsets g) (fx+ i 1))))
+    (let ((offs (seg-offsets g)) (s (seg-data g)))
+      (if (or (fx< i 0) (fx>= (fx+ i 1) (len offs))) ""
+        (let* ((a (i64-vec-ref offs i)) (b (i64-vec-ref offs (fx+ i 1)))
+               (st (if (and (seg-prefixed g) (fx> b a)) (fx+ a 4) a)))
+          (if (or (fx< st 0) (fx>= st b) (fx> b (len s))) "" (sub s st b))))))
 
   ;; True when chunk entry i holds a value (its definition level is the maximum).
   (defmacro present? (dense defs i mx)

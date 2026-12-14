@@ -9,6 +9,7 @@
 (import webp_pixels :as wp)
 (import webp_lossless :as webp)
 (import webp :as wpfull)
+(import webp_vp8_yuv :as vy)
 (import webp_encode_huff :as weh)
 (import bmp :as bmp)
 (import bmp_rle :as rle)
@@ -846,6 +847,29 @@
          (repeat-bmp-pal-bomb rle4-enc-bad 4)
          (not (err? (bmp/bmp-decode rle4-odd-ok))))))
 
+;; Regression: 122-byte 4096x2048 animated WebP with valid frame 0 and 5-byte truncated VP8L frame 1 must fail
+;; in precheck-anim-spans before allocating a 32-64 MiB canvas; forged empty planes in vp8-yuv-to-rgba must not trap.
+(def- crafted-anim-corrupt-f1-and-vp8yuv () -> bool
+  (let* ((u24 (lambda ((v i64)) -> str
+                (cat (bytes-byte (fxand v 255)) (bytes-byte (fxand (fxshr v 8) 255)) (bytes-byte (fxand (fxshr v 16) 255)))))
+         (mk (lambda ((tag str) (body str)) -> str
+               (cat tag (bytes-u32 (len body)) body (if (fx= (fxand (len body) 1) 1) (bytes-byte 0) ""))))
+         (vp8x (funcall mk "VP8X" (cat (bytes-byte 2) (funcall u24 0) (funcall u24 4095) (funcall u24 2047))))
+         (anim (funcall mk "ANIM" (cat (bytes-u32 0) (bytes-byte 0) (bytes-byte 0))))
+         (v1x1 (cat (bytes-byte 47) (bytes-u32 0) (bytes-byte 136) (bytes-byte 136) (bytes-byte 8)))
+         (f0 (funcall mk "ANMF" (cat (funcall u24 0) (funcall u24 0) (funcall u24 0) (funcall u24 0)
+                                     (funcall u24 10) (bytes-byte 0) (funcall mk "VP8L" v1x1))))
+         (f1 (funcall mk "ANMF" (cat (funcall u24 0) (funcall u24 0) (funcall u24 0) (funcall u24 0)
+                                     (funcall u24 10) (bytes-byte 0) (funcall mk "VP8L" (cat (bytes-byte 47) (bytes-u32 0))))))
+         (body (cat vp8x anim f0 f1))
+         (wa (cat "RIFF" (bytes-u32 (fx+ 4 (len body))) "WEBP" body))
+         (alim (wpfull/webp-anim-default-limits))
+         (e (u8-vec-make 0 0)))
+    (and (err? (wpfull/webp-decode-anim wa alim))
+         (err? (wpfull/webp-decode-anim-fold wa alim 0 (lambda ((acc i64) (_fr wpfull/WebpFrame)) acc)))
+         (fx= (u8-vec-len (vy/vp8-yuv-to-rgba e e e e 16 16 16 8)) 0)
+         (fx= (u8-vec-len (vy/vp8-yuv-to-rgba-nearest e e e e 16 16 16 8)) 0))))
+
 ;; Runs 15,000 inputs per format (60,000 total) after checking all explicit malformed cases.
 (def main () -> str
   (let* ((im (seed-image)) (lim (limits))
@@ -870,6 +894,7 @@
       ((not (crafted-bmp-gif-o1-stack)) "FAIL: crafted BMP RLE / GIF extension O(1)-stack case")
       ((not (crafted-bmp-rle-wrap)) "FAIL: crafted BMP RLE 61-bit wraparound case")
       ((not (crafted-media-alloc-bombs)) "FAIL: crafted media pre-alloc bomb cases")
+      ((not (crafted-anim-corrupt-f1-and-vp8yuv)) "FAIL: crafted anim corrupt f1 / forged vp8yuv cases")
       ((not (crafted-bmp-rle-prealloc-bomb)) "FAIL: crafted BMP RLE pre-allocation bomb case")
       ((not (crafted-vp8l-vp8-prealloc-bombs)) "FAIL: crafted VP8L/VP8 pre-allocation bomb cases")
       ((not (crafted-vp8l-op-packed-bounds)) "FAIL: crafted VP8L op-packed bounds/wrap case")
