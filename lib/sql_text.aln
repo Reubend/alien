@@ -2,7 +2,7 @@
 ;;; Macro-free internal helper sub-module imported by lib/sql.aln (not a public API).
 
 (module sql_text
-  (export split-on char-count skip-chars ascii-case substr-adjust char-list trim-left trim-right count-occ
+  (export split-on char-count skip-chars ascii-case substr-adjust char-list trim-left trim-right trim-span count-occ
           like-match like-match-eval char-count-all)
 
   ;; Pieces of s between occurrences of non-empty sep (returns tail as a single piece if sep is empty).
@@ -81,6 +81,76 @@
       ((null set) -1)
       ((let ((c (car set))) (and (fx<= (fx+ lo (len c)) e) (string-eq-at s (fx- e (len c)) c))) (fx- e (len (car set))))
       (t (trim-right-match s lo e (cdr set)))))
+
+  ;; O(1)-lookup character set for SQL trim/ltrim/rtrim: 256-bit single-byte table + HAMT map for multi-byte UTF-8.
+  (struct TrimSet (bmask i32-vec) (multi (map str bool)) (has-multi bool))
+
+  ;; Sets bit b (0..255) in an 8-word i32-vec bitmap in place.
+  (def- tset-put-byte ((bm !i32-vec) (b i64)) -> !i32-vec
+    (let* ((w (fxshr b 5))
+           (bit (fxand b 31))
+           (mask (if (fx= bit 31) -2147483648 (fxshl 1 bit))))
+      (i32-vec-set bm w (fxor (i32-vec-ref bm w) mask))))
+
+  ;; True when bit b (0..255) is set in an 8-word i32-vec bitmap.
+  (def- tset-has-byte ((bm i32-vec) (b i64)) -> bool
+    (not (fx= (fxand (i32-vec-ref bm (fxshr b 5)) (fxshl 1 (fxand b 31))) 0)))
+
+  ;; Populates a TrimSet from SQL trim character string cs in O(len cs).
+  (def- trim-set-build ((cs str) (i i64) (n i64) (bm !i32-vec) (mm (!map str bool)) (hm bool)) -> TrimSet
+    (if (fx>= i n)
+      (make-trimset bm mm hm)
+      (let ((l (char-len cs i n)))
+        (if (fx= l 1)
+          (trim-set-build cs (fx+ i 1) n (tset-put-byte bm (byte cs i)) mm hm)
+          (trim-set-build cs (fx+ i l) n bm (put mm (sub cs i (fx+ i l)) t) t)))))
+
+  ;; O(N) left trim using TrimSet.
+  (def- trim-left-set ((s str) (i i64) (n i64) (ts TrimSet)) -> i64
+    (if (fx>= i n)
+      i
+      (let ((b (byte s i)))
+        (if (fx< b 192)
+          (if (tset-has-byte (trimset-bmask ts) b) (trim-left-set s (fx+ i 1) n ts) i)
+          (let ((l (char-len s i n)))
+            (if (if (fx= l 1)
+                  (tset-has-byte (trimset-bmask ts) b)
+                  (and (trimset-has-multi ts) (has (trimset-multi ts) (sub s i (fx+ i l)))))
+              (trim-left-set s (fx+ i l) n ts)
+              i))))))
+
+  ;; Steps back from i >= lo past continuation bytes (128..191) to find the start of the run.
+  (def- back-cont ((s str) (lo i64) (i i64)) -> i64
+    (if (and (fx> i lo) (fx= (fxand (byte s (fx- i 1)) 192) 128))
+      (back-cont s lo (fx- i 1))
+      i))
+
+  ;; O(N) right trim using TrimSet, caching continuation-run start rlo so every byte is visited O(1) times.
+  (def- trim-right-set ((s str) (lo i64) (e i64) (ts TrimSet) (rlo i64)) -> i64
+    (if (fx<= e lo)
+      e
+      (let ((b (byte s (fx- e 1)))
+            (bm (trimset-bmask ts)))
+        (if (or (not (trimset-has-multi ts)) (not (fx= (fxand b 192) 128)))
+          (if (tset-has-byte bm b) (trim-right-set s lo (fx- e 1) ts (fx- e 1)) e)
+          (let* ((c0 (if (fx< rlo e) rlo (back-cont s lo (fx- e 1))))
+                 (p (fx- c0 1)))
+            (cond
+              ((and (fx>= p lo) (fx>= (byte s p) 192) (has (trimset-multi ts) (sub s p e)))
+               (trim-right-set s lo p ts p))
+              ((tset-has-byte bm b) (trim-right-set s lo (fx- e 1) ts c0))
+              (t e)))))))
+
+  ;; Trims s according to mode (1 both, 2 left, 3 right) using character string cs in O(|s| + |cs|) time.
+  (def trim-span ((s str) (cs str) (mode i64)) -> str
+    (let* ((n (len s))
+           (cn (len cs)))
+      (if (or (fx= n 0) (fx= cn 0))
+        s
+        (let* ((ts (trim-set-build cs 0 cn (i32-vec-make 8 0) (map) nil))
+               (st (if (fx= mode 3) 0 (trim-left-set s 0 n ts)))
+               (en (if (fx= mode 2) n (trim-right-set s st n ts n))))
+          (sub s st en)))))
 
   ;; Number of non-overlapping occurrences of a non-empty sep in s from i (returns k if sep is empty).
   (def count-occ ((s str) (sep str) (i i64) (k i64)) -> i64

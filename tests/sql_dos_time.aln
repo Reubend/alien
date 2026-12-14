@@ -81,12 +81,44 @@
 (def- add-fail ((m str) (acc (list str))) -> (list str)
   (if (equal m "") acc (cons m acc)))
 
+;; Doubles s k times for SQL trim linear-time DoS regression inputs.
+(def- rep-str ((s str) (k i64)) -> str
+  (if (fx<= k 0) s (rep-str (cat s s) (fx- k 1))))
+
+;; Times trim/ltrim/rtrim over a 16 KiB subject and 16 KiB trim set plus UTF-8 and bit-31 byte accuracy checks.
+(def- trim-dos-us () -> i64 !io
+  (let* ((s (rep-str "a" 14))
+         (cs (cat (rep-str "b" 14) "a"))
+         (t0 (sys-time-ns))
+         (r1 (sql/sql-exec-params (sql/sql-open) "SELECT length(trim(?1, ?2)), length(ltrim(?1, ?2)), length(rtrim(?1, ?2))"
+               (vec (sql/SqlText s) (sql/SqlText cs))))
+         (us (fx/ (fx- (sys-time-ns) t0) 1000))
+         (b31 (cat (bytes-byte 31) "?_" (bytes-byte 127) (bytes-byte 255)))
+         (r2 (sql/sql-exec-params (sql/sql-open) "SELECT trim(?1, ?2)"
+               (vec (sql/SqlText (cat b31 "ok" b31)) (sql/SqlText b31))))
+         (r3 (sql/sql-exec-params (sql/sql-open) "SELECT trim('ééhié', 'é')" (vec)))
+         (ok1 (match r1
+                ((r/Ok run)
+                 (let ((row (car (sql/sqlresult-rows (car (sql/sqlrun-results run))))))
+                   (and (equal (sql/sql-value-text (at row 0)) "0")
+                        (equal (sql/sql-value-text (at row 1)) "0")
+                        (equal (sql/sql-value-text (at row 2)) "0"))))
+                (_ nil)))
+         (ok2 (match r2
+                ((r/Ok run) (equal (sql/sql-value-text (at (car (sql/sqlresult-rows (car (sql/sqlrun-results run)))) 0)) "ok"))
+                (_ nil)))
+         (ok3 (match r3
+                ((r/Ok run) (equal (sql/sql-value-text (at (car (sql/sqlresult-rows (car (sql/sqlrun-results run)))) 0)) "hi"))
+                (_ nil))))
+    (if (and ok1 ok2 ok3) us -1)))
+
 ;; Times every statement against its limit.
 (def main () -> str !io
   (let* ((u-us (best-us (union-sql) "50000" 3 -1))
          (ua-us (best-us (alt-sql " UNION ") "50000" 3 -1))
          (ea-us (best-us (alt-sql " EXCEPT ") "25100" 3 -1))
          (a-us (best-us (cat "SELECT " (agg-cols 0 16000 nil)) "ERR: sql: more than 2000 aggregate terms" 3 -1))
+         (tr-us (trim-dos-us))
          (fails (reverse (->> nil
                               (add-fail (compound-fail "500-term UNION" "50000" u-us))
                               (add-fail (compound-fail "500-term UNION ALL/UNION" "50000" ua-us))
@@ -95,5 +127,7 @@
       ((pairp fails) (string-join fails "; "))
       ((fx< a-us 0) "FAIL: 16,000 aggregate calls were not rejected with \"more than 2000 aggregate terms\"")
       ((fx>= a-us 1000000) (cat "FAIL: 16,000 aggregate calls took " (str a-us) " us (limit 1000000)"))
+      ((fx< tr-us 0) "FAIL: trim/ltrim/rtrim correctness check failed")
+      ((fx>= tr-us 500000) (cat "FAIL: 16k x 16k trim took " (str tr-us) " us (limit 500000)"))
       (t (cat "SQL_DOS_OK union_us=" (str u-us) " union_all_union_us=" (str ua-us) " union_all_except_us=" (str ea-us)
-              " aggs_us=" (str a-us))))))
+              " aggs_us=" (str a-us) " trim_us=" (str tr-us))))))

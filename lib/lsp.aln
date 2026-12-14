@@ -459,30 +459,30 @@
   ;; Appends a chunk of input (O(1) cons in mode 5 body accumulation; compacts consumed bytes otherwise).
   (def framer-feed ((fr Framer) (chunk str)) -> Framer
     (if (fx= (framer-mode fr) 5)
-      (if (fx= (len chunk) 0) fr (make-framer "" (fx+ (framer-pos fr) (len chunk)) 5 (framer-aux fr) (cons chunk (framer-chunks fr))))
+      (if (fx= (len chunk) 0) fr (make-framer "" (fx+ (max-i 0 (framer-pos fr)) (len chunk)) 5 (clamp (framer-aux fr) 0 (body-cap)) (cons chunk (framer-chunks fr))))
       (let* ((buf (framer-buf fr))
-             (p (framer-pos fr))
+             (p (clamp (framer-pos fr) 0 (len buf)))
              (rest (if (fx= p 0) buf (sub buf p (len buf)))))
         (make-framer (if (fx= (len rest) 0) chunk (cat rest chunk)) 0 (framer-mode fr) (framer-aux fr) nil))))
 
   ;; Bytes buffered but not yet consumed.
   (def framer-pending ((fr Framer)) -> i64
-    (if (fx= (framer-mode fr) 5) (framer-pos fr) (fx- (len (framer-buf fr)) (framer-pos fr))))
+    (if (fx= (framer-mode fr) 5) (max-i 0 (framer-pos fr)) (fx- (len (framer-buf fr)) (clamp (framer-pos fr) 0 (len (framer-buf fr))))))
 
   ;; Next complete message, a request for more input, or a rejected block (reported once; its body, or the rest of
   ;; an oversized header block, is then discarded in bounded steps).
   (def framer-next ((fr Framer)) -> FrameStep
     (let* ((buf (framer-buf fr))
-           (p (framer-pos fr))
            (n (len buf))
            (mode (framer-mode fr))
-           (aux (framer-aux fr)))
+           (p (if (fx= mode 5) (max-i 0 (framer-pos fr)) (clamp (framer-pos fr) 0 n)))
+           (aux (if (or (fx= mode 4) (fx= mode 5)) (clamp (framer-aux fr) 0 (body-cap)) (framer-aux fr))))
       (cond
         ((fx= mode 0) (frame-hdr-loop buf p n p (hdr-new)))
         ((fx= mode 5)
          (if (fx< p aux)
            (FNeed fr)
-           (let ((full (cat-rev (framer-chunks fr)))) (FMsg (sub full 0 aux) (make-framer full aux 0 0 nil)))))
+           (let ((full (cat-rev (framer-chunks fr)))) (FMsg (sub full 0 (min-i aux (len full))) (make-framer full (min-i aux (len full)) 0 0 nil)))))
         ((fx= mode 1)
          (let ((k (find-clen buf p)))
            (if (fx< k 0) (FNeed (make-framer buf (max-i p (fx- n 14)) 1 0 nil)) (frame-hdr-loop buf k n k (hdr-new)))))
@@ -739,7 +739,7 @@
        (let* ((rest (cdr (cdr kids)))
               (params-end (if (null rest) (sx-end nm) (sx-end (car rest))))
               (he (header-end (if (null rest) nil (cdr rest)) params-end nil))
-              (sig (if (equal head "extern-c") (form-text s f) (cat (collapse-ws s (sx-start f) (car he)) ")"))))
+              (sig (if (equal head "extern-c") (form-text s f) (clip (cat (collapse-ws s (sx-start f) (car he)) ")") 512))))
          (r/Some (make-def (sx-sym nm) head 12 (sx-start f) (sx-end f) (sx-start nm) (sx-end nm) sig
                            (string-join (cdr he) " ") doc cont nil))))))
 
@@ -1647,7 +1647,7 @@
       acc
       (let ((d (car ds)))
         (cands-defs (cdr ds) qual group pfx
-          (cand-add acc pfx (make-cand (cat qual (def-name d)) (completion-kind (def-sk d)) (clip (def-sig d) 200) (def-doc d) group))))))
+          (cand-add acc pfx (make-cand (cat qual (def-name d)) (completion-kind (def-sk d)) (clip (def-sig d) 200) (clip (def-doc d) 1024) group))))))
 
   ;; Definitions of a name table, in name order.
   (def- names-defs ((m (map str Def)) (ks (list str)) (acc (list Def))) -> (list Def)

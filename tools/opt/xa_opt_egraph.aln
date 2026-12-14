@@ -223,25 +223,40 @@
     (defvar t)
     (else nil)))
 
-;; Recursively intern a list of argument expressions into the e-graph.
-(def xao-add-expr-list (args eg impure-fns shadow acc)
-  (if (null args)
-    (values (reverse acc) eg)
-    (bind (cid eg1) (xao-add-expr (car args) eg impure-fns shadow)
-      (xao-add-expr-list (cdr args) eg1 impure-fns shadow (cons cid acc)))))
+;; Self-tail-recursive O(1)-stack worklist lowering an S-expression bottom-up into e-nodes without native stack growth.
+;; When `ret-p` is nil, `val` is an expr to lower; when `ret-p` is t, `val` is a lowered child e-node ID to deliver to `stk`.
+(def- xao-add-expr-work ((ret-p bool) val (stk (list vec)) (eg vec) impure-fns (shadow xao-shadow-set)) -> (values i64 vec)
+  (cond
+    (ret-p
+     (if (null stk)
+       (values val eg)
+       (let* ((fr (car stk))
+              (rest (cdr stk))
+              (op (at fr 0))
+              (rem (at fr 1))
+              (acc (cons val (at fr 2))))
+         (if (null rem)
+           (bind (nid eg1) (xao-intern-raw (list 'app op (reverse acc)) eg impure-fns shadow)
+             (xao-add-expr-work t nid rest eg1 impure-fns shadow))
+           (xao-add-expr-work nil (car rem) (cons (vec op (cdr rem) acc) rest) eg impure-fns shadow)))))
+    ((or (not (pairp val))
+         (not (symbolp (car val)))
+         (not (xao-proper-list-p val))
+         (xao-special-opaque-head-p (car val))
+         (has shadow (car val)))
+     (bind (nid eg1) (xao-intern-raw (cons 'leaf val) eg impure-fns shadow)
+       (xao-add-expr-work t nid stk eg1 impure-fns shadow)))
+    (t
+     (let ((op (car val))
+           (args (cdr val)))
+       (if (null args)
+         (bind (nid eg1) (xao-intern-raw (list 'app op nil) eg impure-fns shadow)
+           (xao-add-expr-work t nid stk eg1 impure-fns shadow))
+         (xao-add-expr-work nil (car args) (cons (vec op (cdr args) nil) stk) eg impure-fns shadow))))))
 
-;; Lower a concrete S-expression bottom-up into e-nodes, stopping at opaque or shadowed heads.
+;; Lower a concrete S-expression bottom-up into e-nodes in O(1) call stack, stopping at opaque or shadowed heads.
 (def xao-add-expr (expr eg impure-fns shadow)
-  (if (or (not (pairp expr))
-          (not (symbolp (car expr)))
-          (not (xao-proper-list-p expr))
-          (xao-special-opaque-head-p (car expr))
-          (has shadow (car expr)))
-    (xao-intern-raw (cons 'leaf expr) eg impure-fns shadow)
-    (let ((op (car expr))
-          (args (cdr expr)))
-      (bind (cids eg1) (xao-add-expr-list args eg impure-fns shadow nil)
-        (xao-intern-raw (list 'app op cids) eg1 impure-fns shadow)))))
+  (xao-add-expr-work nil expr nil eg impure-fns shadow))
 
 ;; Link distinct, already resolved roots without repeating union-find lookups. Keep the lowest root ID.
 (def xao-union-roots ((r1 i64) (r2 i64) edge (eg vec)) -> vec

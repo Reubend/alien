@@ -572,27 +572,41 @@
         ((and (fx= mode 1) (symbolp x) (xao-f64-pfx-p (str x) 5)) t)
         (t (xao-needs-dec-loop rem mode))))))
 
-;; Decode (%f64 ...) wrappers and escaped symbols across a proper or dotted list.
-(def xao-fl-dec-list (x acc mode)
+;; Self-tail-recursive O(1)-stack float-wrapper decoder over explicit list/vector continuation frames.
+;; Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+(def- xao-fl-dec-work ((ret-p bool) val (stk (list vec)) (mode i64))
   (cond
-    ((xao-fl-form-p x) (xao-rev-append acc (xao-fl-lit (cadr x) mode)))
-    ((pairp x) (xao-fl-dec-list (cdr x) (cons (xao-fl-dec-m-core (car x) mode) acc) mode))
-    (t (xao-rev-append acc (xao-fl-dec-m-core x mode)))))
+    (ret-p
+     (if (null stk)
+       val
+       (let* ((fr (car stk)) (rest (cdr stk)) (k (at fr 0)))
+         (cond
+           ((fx= k 0)
+            (let ((tail (at fr 1)) (acc (cons val (at fr 2))))
+              (cond
+                ((xao-fl-form-p tail) (xao-fl-dec-work t (xao-rev-append acc (xao-fl-lit (cadr tail) mode)) rest mode))
+                ((pairp tail) (xao-fl-dec-work nil (car tail) (cons (vec 0 (cdr tail) acc) rest) mode))
+                ((null tail) (xao-fl-dec-work t (reverse acc) rest mode))
+                (t (xao-fl-dec-work nil tail (cons (vec 1 acc) rest) mode)))))
+           ((fx= k 1) (xao-fl-dec-work t (xao-rev-append (at fr 1) val) rest mode))
+           (t
+            (let ((v (at fr 1)) (i (at fr 2)) (acc (cons val (at fr 3))))
+              (if (fx< i 0)
+                (xao-fl-dec-work t (apply vec acc) rest mode)
+                (xao-fl-dec-work nil (at v i) (cons (vec 2 v (fx- i 1) acc) rest) mode))))))))
+    ((xao-fl-form-p val) (xao-fl-dec-work t (xao-fl-lit (cadr val) mode) stk mode))
+    ((pairp val) (xao-fl-dec-work nil (car val) (cons (vec 0 (cdr val) nil) stk) mode))
+    ((vecp val)
+     (let ((n (len val)))
+       (if (fx= n 0)
+         (xao-fl-dec-work t val stk mode)
+         (xao-fl-dec-work nil (at val (fx- n 1)) (cons (vec 2 val (fx- n 2) nil) stk) mode))))
+    ((and (fx= mode 1) (symbolp val)) (xao-fl-dec-work t (xao-unesc-sym val) stk mode))
+    (t (xao-fl-dec-work t val stk mode))))
 
-;; Decode (%f64 ...) wrappers and escaped symbols across every element of a vector literal.
-(def xao-fl-dec-vec (v i acc mode)
-  (if (fx< i 0)
-    (apply vec acc)
-    (xao-fl-dec-vec v (fx- i 1) (cons (xao-fl-dec-m-core (at v i) mode) acc) mode)))
-
-;; Recursively decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in compare mode.
+;; Decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in O(1) stack.
 (def xao-fl-dec-m-core (x mode)
-  (cond
-    ((xao-fl-form-p x) (xao-fl-lit (cadr x) mode))
-    ((pairp x) (xao-fl-dec-list x nil mode))
-    ((vecp x) (xao-fl-dec-vec x (fx- (len x) 1) nil mode))
-    ((and (fx= mode 1) (symbolp x)) (xao-unesc-sym x))
-    (t x)))
+  (xao-fl-dec-work nil x nil mode))
 
 ;; Recursively decode internal float wrappers and symbol escapes in compare (1) or print (0) mode.
 (def xao-fl-dec-m (x mode)
@@ -713,26 +727,41 @@
          (if (xao-needs-enc-vec-p x (fx- (len x) 1) check-sym) t (xao-needs-enc-loop rem check-sym)))
         (t (xao-needs-enc-loop rem check-sym))))))
 
-;; Encode raw f64 atoms and %f64-prefixed symbols across proper and dotted lists after parsing.
-(def xao-enc-list (x acc)
-  (if (pairp x)
-    (xao-enc-list (cdr x) (cons (xao-enc-core (car x)) acc))
-    (xao-rev-append acc (if (f64p x) (xao-fl-enc x) (xao-enc-core x)))))
-
-;; Encode raw f64 atoms and %f64-prefixed symbols across every element of a parsed vector.
-(def xao-enc-vec (v i acc)
-  (if (fx< i 0)
-    (apply vec acc)
-    (xao-enc-vec v (fx- i 1) (cons (xao-enc-core (at v i)) acc))))
-
-;; Recursively wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols so floats stay exact and unforgeable in the e-graph.
-(def xao-enc-core (x)
+;; Self-tail-recursive O(1)-stack float-wrapper encoder over explicit list/vector continuation frames.
+;; Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+(def- xao-enc-work ((ret-p bool) val (stk (list vec)))
   (cond
-    ((pairp x) (xao-enc-list x nil))
-    ((vecp x) (xao-enc-vec x (fx- (len x) 1) nil))
-    ((f64p x) (list '%f64 (f64->str x)))
-    ((symbolp x) (xao-esc-sym x))
-    (t x)))
+    (ret-p
+     (if (null stk)
+       val
+       (let* ((fr (car stk)) (rest (cdr stk)) (k (at fr 0)))
+         (cond
+           ((fx= k 0)
+            (let ((tail (at fr 1)) (acc (cons val (at fr 2))))
+              (cond
+                ((pairp tail) (xao-enc-work nil (car tail) (cons (vec 0 (cdr tail) acc) rest)))
+                ((null tail) (xao-enc-work t (reverse acc) rest))
+                ((f64p tail) (xao-enc-work t (xao-rev-append acc (xao-fl-enc tail)) rest))
+                (t (xao-enc-work nil tail (cons (vec 1 acc) rest))))))
+           ((fx= k 1) (xao-enc-work t (xao-rev-append (at fr 1) val) rest))
+           (t
+            (let ((v (at fr 1)) (i (at fr 2)) (acc (cons val (at fr 3))))
+              (if (fx< i 0)
+                (xao-enc-work t (apply vec acc) rest)
+                (xao-enc-work nil (at v i) (cons (vec 2 v (fx- i 1) acc) rest)))))))))
+    ((pairp val) (xao-enc-work nil (car val) (cons (vec 0 (cdr val) nil) stk)))
+    ((vecp val)
+     (let ((n (len val)))
+       (if (fx= n 0)
+         (xao-enc-work t val stk)
+         (xao-enc-work nil (at val (fx- n 1)) (cons (vec 2 val (fx- n 2) nil) stk)))))
+    ((f64p val) (xao-enc-work t (list '%f64 (f64->str val)) stk))
+    ((symbolp val) (xao-enc-work t (xao-esc-sym val) stk))
+    (t (xao-enc-work t val stk))))
+
+;; Wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols in O(1) call stack.
+(def xao-enc-core (x)
+  (xao-enc-work nil x nil))
 
 ;; Encode an AST for e-graph rewriting only when a fast pre-scan finds floats or (if `check-sym`) `%f64`-prefixed symbols.
 (def xao-enc-with-hint (x check-sym)

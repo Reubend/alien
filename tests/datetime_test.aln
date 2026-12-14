@@ -350,8 +350,33 @@
                                                    (fx= c-lo -1) (fx= c-hi -1))) "days-to-civil-packed-m bounds")
                                         (t "")))))))))))))))))))))
 
+;; Erases a static type for forged-struct copy regressions without allocating.
+(def- (dt-as-any a b) ((x a)) -> b (let ((y (if (eq 0 1) 0 x))) y))
+
+;; Copies struct vector v with slot i replaced by x for forged CronExpr regressions.
+(def- (dt-vput a b) ((v a) (i i64) (x b)) -> a
+  (let (((w (vec b)) (dt-as-any v))) (dt-as-any (put w i x))))
+
+;; Forged CronExpr records (short year-pattern or out-of-range masks) must return Err instead of trapping OOB.
+(def- forged-cron-cases () -> str
+  (match (dt/cron-parse "0 0 13 * 5")
+    ((res/Err _) "forged-cron seed parse failed")
+    ((res/Ok c0)
+     (let* ((ts (dt/make-datetime (dt/make-civildate 2026 1 1) (dt/make-civiltime 0 0 0 0) 0))
+            ((empty-yp (vec i64)) (vec))
+            (fc-short (dt-vput c0 8 (vec 1)))
+            (fc-mask (dt-vput (dt-vput c0 1 0) 8 empty-yp)))
+       (cond
+         ((not (res/err-p (dt/cron-matches? fc-short ts))) "forged CronExpr accepted by cron-matches?")
+         ((not (res/err-p (dt/cron-next fc-short ts))) "forged CronExpr accepted by cron-next")
+         ((not (res/err-p (dt/cron-prev fc-short ts))) "forged CronExpr accepted by cron-prev")
+         ((not (res/err-p (dt/cron-next-n fc-short ts 3))) "forged CronExpr accepted by cron-next-n")
+         ((not (res/err-p (dt/cron-next fc-mask ts))) "zero-minute forged CronExpr accepted")
+         (t ""))))))
+
 ;; Returns the runner's success marker or the first nonempty diagnostic.
 (def main () -> str
   (let ((msg (cat (calendar-cases) (calendar-cycle -719528) (codec-cases) (overflow-cases) (cron-cases)
-                  (span-append-cases) (packed-api-cases) (span-wrap-cases) (macro-boundary-cases))))
+                  (span-append-cases) (packed-api-cases) (span-wrap-cases) (macro-boundary-cases)
+                  (forged-cron-cases))))
     (if (equal msg "") "ALL_TESTS_PASSED" (cat "FAIL: " msg))))

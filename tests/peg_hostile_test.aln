@@ -426,10 +426,28 @@
                            (strbuf-push-str! (strbuf-push-i64! (strbuf-push-str! s1 "R") (fx+ i 1)) " / 'a'\n"))))
       (build-rule-chain (fx+ i 1) n s2))))
 
+;; Erases a static type for forged-struct copy regressions without allocating.
+(def- (peg-as-any a b) ((x a)) -> b (let ((y (if (eq 0 1) 0 x))) y))
+
+;; Copies struct vector v with slot i replaced by x for forged PegGrammar regressions.
+(def- (peg-vput a b) ((v a) (i i64) (x b)) -> a
+  (let (((w (vec b)) (peg-as-any v))) (peg-as-any (put w i x))))
+
+;; Verifies forged PegGrammar structs with empty/mismatched tables fail cleanly without OOB traps.
+(def- forged-grammar-ok? () -> bool
+  (match (peg/peg-compile "S <- 'a'")
+    ((r/Err _) nil)
+    ((r/Ok g)
+     (let ((fg (peg-vput (peg-vput g 1 (i32-vec-make 0 0)) 7 (i32-vec-make 0 0))))
+       (and (r/err-p (peg/peg-parse fg "a"))
+            (not (peg/peg-match? fg "a"))
+            (not (peg/peg-match-at? fg "a" 0))
+            (r/err-p (peg/peg-find-all fg "a")))))))
+
 ;; Main hostile & mutation-fuzzing gate entrypoint.
 (def main () -> str (!io !fs-ro !try)
   (let* ((nmut (parse-mutant-count))
-         (ok-crafted (test-crafted-hostile))
+         (ok-crafted (and (test-crafted-hostile) (forged-grammar-ok?)))
          (ok-500r (timed-safe-ok?
                     (lambda () -> bool
                       (match (peg/peg-compile (build-rule-chain 0 500 (strbuf-new 16384)))

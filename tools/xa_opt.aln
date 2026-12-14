@@ -15,7 +15,7 @@
 ;; macro-generating macro (here or in an imported file) may define, or shadow, any built-in; otherwise defs that call
 ;; known macros are kept verbatim and restored by position. `litget` switches the literal-get law.
 (def xao-optimize-program-guarded-res-lg ((forms (list any)) laws (max-iters i64) (node-cap i64) (require-lean-cert bool) (res vec) (litget bool))
-  (if (or (at res 1) (at res 4) (xao-t15-unsafe-forms-p forms))
+  (if (or (at res 1) (at res 4) (xao-mod-depth-exceeded-p forms) (xao-t15-unsafe-forms-p forms))
     (xao-guard-keep-all forms)
     (let* ((sc (xao-mg-scan-toplevel forms nil (at res 0)))
            (macros (cdr sc)))

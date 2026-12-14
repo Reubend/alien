@@ -89,54 +89,66 @@
       (clamp-limit max-nodes 33554432) (clamp-limit max-aliases 16777216) (clamp-limit max-directives 65536)
       (clamp-limit max-complexity (sat-cap))))
 
+  ;; Re-clamps all 7 raw slots of a possibly forged GqlOpts vector.
+  (def- (opts-vec-of a) ((v (vec a))) -> GqlOpts
+    (if (not (fx= (len v) 8))
+      (gql-default-opts)
+      (gql-opts (at v 1) (at v 2) (at v 3) (at v 4) (at v 5) (at v 6) (at v 7))))
+
+  ;; Sanitizes a possibly forged GqlOpts record, re-clamping every field to its hard ceiling without raising.
+  (def- (opts-of a) ((raw a)) -> GqlOpts
+    (if (not (gqlopts-p raw))
+      (gql-default-opts)
+      (opts-vec-of (cast raw))))
+
   ;; Copy of o with the input and output byte cap clamped to 0..64 MiB.
   (def (gqlopts-with-max-bytes a) ((o GqlOpts) (n a)) -> GqlOpts
-    (gqlopts-with-cap-bytes o (clamp-limit n 67108864)))
+    (gqlopts-with-cap-bytes (opts-of o) (clamp-limit n 67108864)))
 
   ;; Copy of o with the token cap clamped to 0..2^24.
   (def (gqlopts-with-max-tokens a) ((o GqlOpts) (n a)) -> GqlOpts
-    (gqlopts-with-cap-tokens o (clamp-limit n 16777216)))
+    (gqlopts-with-cap-tokens (opts-of o) (clamp-limit n 16777216)))
 
   ;; Copy of o with the bracket nesting and expanded field depth cap clamped to 0..512.
   (def (gqlopts-with-max-depth a) ((o GqlOpts) (n a)) -> GqlOpts
-    (gqlopts-with-cap-depth o (clamp-limit n 512)))
+    (gqlopts-with-cap-depth (opts-of o) (clamp-limit n 512)))
 
   ;; Copy of o with the AST node and expanded field cap clamped to 0..2^25.
   (def (gqlopts-with-max-nodes a) ((o GqlOpts) (n a)) -> GqlOpts
-    (gqlopts-with-cap-nodes o (clamp-limit n 33554432)))
+    (gqlopts-with-cap-nodes (opts-of o) (clamp-limit n 33554432)))
 
   ;; Copy of o with the alias cap (parsed and expanded) clamped to 0..2^24.
   (def (gqlopts-with-max-aliases a) ((o GqlOpts) (n a)) -> GqlOpts
-    (gqlopts-with-cap-aliases o (clamp-limit n 16777216)))
+    (gqlopts-with-cap-aliases (opts-of o) (clamp-limit n 16777216)))
 
   ;; Copy of o with the directives-per-location cap clamped to 0..65,536.
   (def (gqlopts-with-max-directives a) ((o GqlOpts) (n a)) -> GqlOpts
-    (gqlopts-with-cap-dirs o (clamp-limit n 65536)))
+    (gqlopts-with-cap-dirs (opts-of o) (clamp-limit n 65536)))
 
   ;; Copy of o with the static complexity cap clamped to 0..2^53 - 1.
   (def (gqlopts-with-max-complexity a) ((o GqlOpts) (n a)) -> GqlOpts
-    (gqlopts-with-cap-cost o (clamp-limit n (sat-cap))))
+    (gqlopts-with-cap-cost (opts-of o) (clamp-limit n (sat-cap))))
 
   ;; Byte cap of o for parser input and printer output.
-  (def gqlopts-max-bytes ((o GqlOpts)) -> i64 (gqlopts-cap-bytes o))
+  (def gqlopts-max-bytes ((o GqlOpts)) -> i64 (gqlopts-cap-bytes (opts-of o)))
 
   ;; Token cap of o (comments and other Ignored text are not tokens).
-  (def gqlopts-max-tokens ((o GqlOpts)) -> i64 (gqlopts-cap-tokens o))
+  (def gqlopts-max-tokens ((o GqlOpts)) -> i64 (gqlopts-cap-tokens (opts-of o)))
 
   ;; Nesting cap of o: bracket depth while parsing, expanded field depth while validating.
-  (def gqlopts-max-depth ((o GqlOpts)) -> i64 (gqlopts-cap-depth o))
+  (def gqlopts-max-depth ((o GqlOpts)) -> i64 (gqlopts-cap-depth (opts-of o)))
 
   ;; Node cap of o: AST nodes while parsing, expanded fields while validating.
-  (def gqlopts-max-nodes ((o GqlOpts)) -> i64 (gqlopts-cap-nodes o))
+  (def gqlopts-max-nodes ((o GqlOpts)) -> i64 (gqlopts-cap-nodes (opts-of o)))
 
   ;; Alias cap of o, applied to parsed and to fragment-expanded aliases.
-  (def gqlopts-max-aliases ((o GqlOpts)) -> i64 (gqlopts-cap-aliases o))
+  (def gqlopts-max-aliases ((o GqlOpts)) -> i64 (gqlopts-cap-aliases (opts-of o)))
 
   ;; Cap on directives at a single location of o.
-  (def gqlopts-max-directives ((o GqlOpts)) -> i64 (gqlopts-cap-dirs o))
+  (def gqlopts-max-directives ((o GqlOpts)) -> i64 (gqlopts-cap-dirs (opts-of o)))
 
   ;; Static complexity cap of o.
-  (def gqlopts-max-complexity ((o GqlOpts)) -> i64 (gqlopts-cap-cost o))
+  (def gqlopts-max-complexity ((o GqlOpts)) -> i64 (gqlopts-cap-cost (opts-of o)))
 
   ;; ---------------------------------------------------------------------------
   ;; A parsed document; every GqlDoc comes from gql-parse.
@@ -1459,9 +1471,9 @@
                      (bind ((defs (list ast/GDef)) (st1 i64) (_cnt i64) (e1 str)) (p-defs c p0 cnt0 nil)
                        (if (fx< st1 0) (res/Err e1) (res/Ok (make-gqldoc defs)))))))))))))
 
-  ;; Parses src under o; a non-string returns an error rather than raising.
+  ;; Parses src under o (sanitized to hard ceilings); a non-string returns an error rather than raising.
   (def (gql-parse-opts a) ((src a) (o GqlOpts)) -> (res/Result GqlDoc str)
-    (if (stringp src) (parse-src (cast src) o) (res/Err "graphql: input must be a string")))
+    (if (stringp src) (parse-src (cast src) (opts-of o)) (res/Err "graphql: input must be a string")))
 
   ;; Parses src under the default limits.
   (def (gql-parse a) ((src a)) -> (res/Result GqlDoc str)
@@ -1470,7 +1482,7 @@
   ;; Prints doc canonically when its exact size fits the max-bytes cap of o; the size pass runs first, so an
   ;; oversized result is refused before any buffer is allocated.
   (def gql-print-opts ((doc GqlDoc) (o GqlOpts)) -> (res/Result str str)
-    (let* ((defs (gqldoc-defs doc)) (size (m-defs defs 0 nil 0)) (cap (gqlopts-cap-bytes o)))
+    (let* ((so (opts-of o)) (defs (gqldoc-defs doc)) (size (m-defs defs 0 nil 0)) (cap (gqlopts-cap-bytes so)))
       (if (fx> size cap)
         (res/Err (cat "graphql: output exceeds max-bytes (" (str cap) ")"))
         (let ((out (strbuf-to-str (e-defs defs 0 nil (strbuf-new (if (fx> size 0) size 1))))))
@@ -1683,4 +1695,5 @@
   ;; Validates doc with the spec rules (work budget from max-nodes) plus the security limits of o: expanded depth,
   ;; fields (max-nodes), aliases, directives (max-nodes) and complexity.
   (def gql-validate-opts ((doc GqlDoc) (o GqlOpts)) -> (list str)
-    (append (validate-core (gqldoc-defs doc) (budget-of o)) (limit-errs doc o))))
+    (let ((so (opts-of o)))
+      (append (validate-core (gqldoc-defs doc) (budget-of so)) (limit-errs doc so)))))

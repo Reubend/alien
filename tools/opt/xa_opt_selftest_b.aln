@@ -1946,6 +1946,37 @@
                      "lambda totality/verifier, case otherwise vs t non-int, and cert float + guard verified")))
     (and ok-q2 ok-q0 ok-mod-priv ok-ext-as ok-imp-ord ok-no-exp ok-extra)))
 
+;; Builds d nested `(module m ... (def f (x) x) ...)` source text iteratively.
+(def- xao-st-nested-mod-src ((d i64) (i i64) (open (list str)) (close (list str))) -> str
+  (if (fx>= i d)
+    (cat (string-join open "") "(def f (x) x)" (string-join close ""))
+    (xao-st-nested-mod-src d (fx+ i 1) (cons "(module m " open) (cons ")" close))))
+
+;; Builds a d-deep nested `(+ (+ ... x 0.0) ...)` expression iteratively for O(1)-stack e-graph/codec verification.
+(def- xao-st-deep-float-expr ((d i64) (acc any))
+  (if (fx<= d 0) acc (xao-st-deep-float-expr (fx- d 1) (list '+ acc (list '%f64 "0.0")))))
+
+;; Regressions for O(D^3) nested-module DoS guard and O(1)-stack xao-add-expr / float-wrapper codec on 50k-deep expressions.
+(def- xao-st-nested-mod-and-deep-add (laws tmp-dir) -> bool (!io !fs-ro !try)
+  (let* ((msrc (xao-st-nested-mod-src 1000 0 nil nil))
+         (mpr (xao-parse-program-raw msrc))
+         (mforms (if (car mpr) (cdr mpr) nil))
+         (t0 (sys-time-ns))
+         (mres (xao-mg-resolve mforms tmp-dir nil))
+         (mok (and (car mpr) (xao-mod-depth-exceeded-p mforms) (at mres 1)
+                   (bind (of sv _cr) (xao-optimize-program-guarded-res mforms laws 4 250 nil mres)
+                     (and (fx= (at sv 0) 1) (fx= (at sv 1) 0) (not (null of))))))
+         (m-ms (xao-ms-since t0))
+         (dexpr (xao-st-deep-float-expr 50000 'x))
+         (dec (xao-fl-dec-m dexpr 0))
+         (enc (xao-enc-core dec))
+         (dok (bind (rn eg) (xao-add-expr dexpr (xao-eg-empty) (map) (map))
+                (and (fx>= rn 0) (fx> (xao-eg-next eg) 50000) (pairp enc))))
+         (ok (and mok (fx< m-ms 2000) dok)))
+    (progn
+      (print (cat "  [" (if ok "PASS" "FAIL") "] hostile-nested-module-1k-and-deep-50k-add-expr (mod_ms=" (str m-ms) ")"))
+      ok)))
+
 ;; Execute the full internal optimizer self-test suite inside a pre-validated private scratch directory. The Lean chain
 ;; (rule module build plus the kernel checks of three precomputed certificates) runs in the background while the
 ;; in-process tests run, and its checks are reported after them.
@@ -2047,6 +2078,7 @@
              (xao-st-test-t21 laws)
              (xao-st-test-t21a laws)
              (xao-st-deep-and-wide-ast laws)
+             (xao-st-nested-mod-and-deep-add laws tmp-dir)
              (let* ((sym-tgt (cat tmp-dir "/opt_sym_tgt.txt"))
                     (sym-out (cat tmp-dir "/opt_sym.out"))
                     (el-a (cat tmp-dir "/opt_eloop_a.aln"))
