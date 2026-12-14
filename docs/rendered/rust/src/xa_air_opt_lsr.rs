@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 166 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4013,14 +4013,45 @@ fn xa_air_r20dd_ops_no_def_p(ops: Val, dm: Val) -> bool {
     }
 }
 
+/// True when no `("len-of" v)` fact in `fs` references a variable in `dm`.
+// local
+fn xa_air_r20dd_facts_no_def_p(fs: Val, dm: Val) -> bool {
+    if fs.is_none() {
+        true
+    } else if (pairp(head(fs)) &&
+        (head(head(fs)) == "len-of") &&
+        pairp(tail(head(fs))) &&
+        dm.contains_key(nth(1, head(fs)))) {
+        None
+    } else {
+        xa_air_r20dd_facts_no_def_p(tail(fs), dm)
+    }
+}
+
+/// True when no block parameter in `ps` carries a `("len-of" v)` fact referencing `dm`.
+// local
+fn xa_air_r20dd_params_no_def_p(ps: Val, dm: Val) -> bool {
+    if ps.is_none() {
+        true
+    } else if al_truthy(&(xa_air_r20dd_facts_no_def_p(xa_air_v_param_facts(head(ps)), dm))) {
+        xa_air_r20dd_params_no_def_p(tail(ps), dm)
+    } else {
+        None
+    }
+}
+
 // local
 fn xa_air_r20dd_iv_no_def_p(iv: Vec<Val>, i: i64, n: i64, dm: Val) -> bool {
     if (i >= n) {
         true
-    } else if al_truthy(&(xa_air_r20dd_ops_no_def_p(xa_air_inst_args(al_vec_ref(iv, i)), dm))) {
-        xa_air_r20dd_iv_no_def_p(iv, al_wrap((i + 1)), n, dm)
     } else {
-        None
+        let ins = al_vec_ref(iv, i);
+        if (al_truthy(&(xa_air_r20dd_ops_no_def_p(xa_air_inst_args(ins), dm))) &&
+            al_truthy(&(xa_air_r20dd_facts_no_def_p(xa_air_inst_facts(ins), dm)))) {
+            xa_air_r20dd_iv_no_def_p(iv, al_wrap((i + 1)), n, dm)
+        } else {
+            None
+        }
     }
 }
 
@@ -4034,7 +4065,8 @@ fn xa_air_r20dd_defs_local_p(blks: Vec<Val>, b: i64, nb: i64, d1: i64, d2: i64, 
         let blk = al_vec_ref(blks, b);
         let iv = xa_air_blk_insts(blk);
         let tm = xa_air_blk_term(blk);
-        if (al_truthy(&(xa_air_r20dd_iv_no_def_p(iv, 0, iv.len(), dm))) &&
+        if (al_truthy(&(xa_air_r20dd_params_no_def_p(xa_air_blk_params(blk), dm))) &&
+            al_truthy(&(xa_air_r20dd_iv_no_def_p(iv, 0, iv.len(), dm))) &&
             (tm.is_none() || al_truthy(&(xa_air_r20dd_ops_no_def_p(xa_air_term_args(tm), dm))))) {
             xa_air_r20dd_defs_local_p(blks, al_wrap((b + 1)), nb, d1, d2, dm)
         } else {
@@ -4071,16 +4103,44 @@ fn xa_air_r20dd_ops_ext_def(ops: Val, dm: Val, found: Val) -> Val {
     }
 }
 
+/// Track any `("len-of" v)` fact referent in `dm` into the unique-external-def lattice (`'none`, var-str, `'many`).
+// local
+fn xa_air_r20dd_facts_ext_def(fs: Val, dm: Val, found: Val) -> Val {
+    if fs.is_none() {
+        found
+    } else {
+        let f = head(fs);
+        if (pairp(f) && (head(f) == "len-of") && pairp(tail(f)) && dm.contains_key(nth(1, f))) {
+            let v = nth(1, f);
+            if al_eq(found, sym("none")) {
+                xa_air_r20dd_facts_ext_def(tail(fs), dm, v)
+            } else if (stringp(found) && (found == v)) {
+                xa_air_r20dd_facts_ext_def(tail(fs), dm, found)
+            } else {
+                sym("many")
+            }
+        } else {
+            xa_air_r20dd_facts_ext_def(tail(fs), dm, found)
+        }
+    }
+}
+
 // local
 fn xa_air_r20dd_iv_ext_def(iv: Vec<Val>, i: i64, n: i64, dm: Val, found: Val) -> Val {
     if (i >= n) {
         found
     } else {
-        let f1 = xa_air_r20dd_ops_ext_def(xa_air_inst_args(al_vec_ref(iv, i)), dm, found);
-        if al_eq(f1, sym("many")) {
+        let ins = al_vec_ref(iv, i);
+        let f1 = xa_air_r20dd_ops_ext_def(xa_air_inst_args(ins), dm, found);
+        let f2 = if al_eq(f1, sym("many")) {
             sym("many")
         } else {
-            xa_air_r20dd_iv_ext_def(iv, al_wrap((i + 1)), n, dm, f1)
+            xa_air_r20dd_facts_ext_def(xa_air_inst_facts(ins), dm, f1)
+        };
+        if al_eq(f2, sym("many")) {
+            sym("many")
+        } else {
+            xa_air_r20dd_iv_ext_def(iv, al_wrap((i + 1)), n, dm, f2)
         }
     }
 }
@@ -4272,6 +4332,12 @@ fn xa_air_r20dd_clone_iv(iv: Vec<Val>, i: i64, n: i64, sm: Val, pfx: String, acc
         let ins = al_vec_ref(iv, i);
         let ds = xa_air_inst_dsts(ins);
         let nargs = xa_air_opt_subst_ops(xa_air_inst_args(ins), sm, None);
+        let fs = xa_air_inst_facts(ins);
+        let nfacts = if (pairp(fs) && al_truthy(&(xa_air_opt_subst_facts_need_p(fs, sm)))) {
+            xa_air_opt_subst_facts(fs, sm, None)
+        } else {
+            fs
+        };
         let dr = if pairp(ds) {
             {
                 let onm = xa_air_v_dst_name(head(ds));
@@ -4285,9 +4351,9 @@ fn xa_air_r20dd_clone_iv(iv: Vec<Val>, i: i64, n: i64, sm: Val, pfx: String, acc
             head(dr),
             xa_air_inst_op(ins),
             nargs,
-            xa_air_inst_attrs(ins),
+            nfacts,
             xa_air_inst_src(ins),
-            xa_air_inst_facts(ins)
+            xa_air_inst_attrs(ins)
         );
         xa_air_r20dd_clone_iv(iv, al_wrap((i + 1)), n, tail(dr), pfx, cons(nins, acc))
     }
@@ -4460,6 +4526,31 @@ fn xa_air_r20rf_isect(old: Val, lo: i64, hi: i64) -> Val {
     }
 }
 
+/// True when any operand in `ops` is a `blk-ref` targeting `bnm` (e.g. `h.catch.enter (blk h)`).
+// local
+fn xa_air_r20rf_ops_has_blk_p(ops: Val, bnm: String) -> bool {
+    if ops.is_none() {
+        None
+    } else if (al_eq(xa_air_v_op_tag(head(ops)), sym("blk-ref")) &&
+        (xa_air_v_op_arg1(head(ops)).to_string() == bnm)) {
+        true
+    } else {
+        xa_air_r20rf_ops_has_blk_p(tail(ops), bnm)
+    }
+}
+
+/// True when any instruction in `iv` carries an instruction-level branch/unwind edge to `bnm`.
+// local
+fn xa_air_r20rf_inst_has_blk_p(iv: Vec<Val>, i: i64, n: i64, bnm: String) -> bool {
+    if (i >= n) {
+        None
+    } else if al_truthy(&(xa_air_r20rf_ops_has_blk_p(xa_air_inst_args(al_vec_ref(iv, i)), bnm))) {
+        true
+    } else {
+        xa_air_r20rf_inst_has_blk_p(iv, al_wrap((i + 1)), n, bnm)
+    }
+}
+
 pub fn xa_air_r20_rf_edge_rm(b: i64, blks: Vec<Val>, bi: Val, preds_m: Val, def_m: Val, vt: Val, out_rm_m: Val, idom: Val) -> Val {
     let idb = idom.get(b);
     let rm0 = if ((b > 0) && (!idb.is_none()) && out_rm_m.contains_key(idb)) {
@@ -4468,7 +4559,11 @@ pub fn xa_air_r20_rf_edge_rm(b: i64, blks: Vec<Val>, bi: Val, preds_m: Val, def_
         HashMap::new()
     };
     let ps = preds_m.get(b);
-    if (!((b > 0) && pairp(ps) && tail(ps).is_none())) {
+    let bblk = (if (b > 0) { al_vec_ref(blks, b) } else { None });
+    if (!((b > 0) &&
+        pairp(ps) &&
+        tail(ps).is_none() &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(bblk), "handler"))))))) {
         rm0
     } else {
         let p = head(ps);
@@ -4485,7 +4580,12 @@ pub fn xa_air_r20_rf_edge_rm(b: i64, blks: Vec<Val>, bi: Val, preds_m: Val, def_
         } else {
             let tb = bi.get((xa_air_v_op_arg1(nth(1, tas))).to_string());
             let fb = bi.get((xa_air_v_op_arg1(nth(2, tas))).to_string());
-            if (tb.is_none() || fb.is_none() || (tb == fb)) {
+            let piv = xa_air_blk_insts(pblk);
+            if (tb.is_none() ||
+                fb.is_none() ||
+                (tb == fb) ||
+                ((!(b == tb)) && (!(b == fb))) ||
+                al_truthy(&(xa_air_r20rf_inst_has_blk_p(piv, 0, piv.len(), xa_air_blk_name(bblk).to_string())))) {
                 rm0
             } else {
                 let is_t = (b == tb);

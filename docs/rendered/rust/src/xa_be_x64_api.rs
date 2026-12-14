@@ -3764,7 +3764,7 @@ pub fn xa_be_x64_pp_thread_cmp_jmp(ir: Val) -> Val {
 
 /// General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
 /// Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
-/// branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+/// branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
 /// so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
 // local
 fn xa_be_x64_pp_abl_scan(xs: Val, idx: i64, pos_m: Val, back_m: Val) -> Val {
@@ -3792,7 +3792,7 @@ fn xa_be_x64_pp_abl_rw(xs: Val, back_m: Val, prev_op: i64, acc: Val) -> Val {
         let op = head(ins);
         if ((op == 0) &&
             back_m.contains_key(nth(1, ins)) &&
-            ((prev_op == 7) || (prev_op == 21) || (prev_op == 75) || (prev_op == 59) || (prev_op == 60))) {
+            ((prev_op == 7) || (prev_op == 8) || (prev_op == 21) || (prev_op == 60))) {
             xa_be_x64_pp_abl_rw(tail(xs), back_m, 0, cons(ins, cons(vec![51], acc)))
         } else {
             xa_be_x64_pp_abl_rw(tail(xs), back_m, op, cons(ins, acc))

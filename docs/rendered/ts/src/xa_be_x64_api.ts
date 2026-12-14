@@ -4063,7 +4063,7 @@ export function xaBeX64PpThreadCmpJmp(ir: unknown): unknown {
 /**
  * General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
  * Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
- * branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+ * branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
  * so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
  */
 // local
@@ -4092,11 +4092,7 @@ function xaBeX64PpAblRw(xs: unknown, backM: unknown, prevOp: bigint, acc: unknow
     const op = head(ins);
     if (((op === 0n) &&
       backM.has(nth(1n, ins)) &&
-      ((prevOp === 7n) ||
-        (prevOp === 21n) ||
-        (prevOp === 75n) ||
-        (prevOp === 59n) ||
-        (prevOp === 60n)))) {
+      ((prevOp === 7n) || (prevOp === 8n) || (prevOp === 21n) || (prevOp === 60n)))) {
       return xaBeX64PpAblRw(tail(xs), backM, 0n, cons(ins, cons([51n], acc)));
     } else {
       return xaBeX64PpAblRw(tail(xs), backM, op, cons(ins, acc));

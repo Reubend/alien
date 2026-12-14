@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 218 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 220 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4999,9 +4999,35 @@ def xa_air_r18al_scan_fns(fns, lpres_m, dead_m, acc_m):
             )
             return xa_air_r18al_scan_fns(tail(fns), lpres_m, dead_m, xa_air_r18al_scan_blks(blks, 0, nb, nm, eqm, (p0lv if al_truthy(hdr_ok) else -1), hdr_ok, xa_air_fn_valtbl(fn), acc_m))
 
+# Collect SSA variable names referenced as operand 0 of `h.refine` in `iv` (cannot be deleted via imm substitution).
+# local
+def xa_air_r18_href_iv(iv: list[Any], i: int, n: int, m):
+    if (i >= n):
+        return m
+    else:
+        ins = al_vec_ref(iv, i)
+        as_ = xa_air_inst_args(ins)
+        m1 = (
+            map_put(m, xa_air_v_op_arg1(head(as_)), True)
+            if (al_equal(str(xa_air_inst_op(ins)), "h.refine") and
+                pairp(as_) and
+                al_eq(xa_air_v_op_tag(head(as_)), sym("var")))
+            else m
+        )
+        return xa_air_r18_href_iv(iv, al_wrap((i + 1)), n, m1)
+
+# Collect SSA variable names referenced as operand 0 of `h.refine` across `blks`.
+# local
+def xa_air_r18_href_blks(blks: list[Any], b: int, nb: int, m):
+    if (b >= nb):
+        return m
+    else:
+        iv = xa_air_blk_insts(al_vec_ref(blks, b))
+        return xa_air_r18_href_blks(blks, al_wrap((b + 1)), nb, xa_air_r18_href_iv(iv, 0, al_len(iv), m))
+
 # Fold `(l.load (type i64) v (i 3))` -> `(i lv)` across all `v` in `eqm` (safe under `xa-air-r18lp-hdr-safe-p`).
 # local
-def xa_air_r18al_fold_iv(iv: list[Any], i: int, n: int, eqm, lv: int, sub_m, acc, chg):
+def xa_air_r18al_fold_iv(iv: list[Any], i: int, n: int, eqm, href_m, lv: int, sub_m, acc, chg):
     if (i >= n):
         return [(xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else iv), sub_m, chg]
     else:
@@ -5015,18 +5041,19 @@ def xa_air_r18al_fold_iv(iv: list[Any], i: int, n: int, eqm, lv: int, sub_m, acc
             (xa_air_inst_facts(ins) is None) and
             pairp(ds) and
             (tail(ds) is None) and
+            (not (xa_air_v_dst_name(head(ds)) in href_m)) and
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
             al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i64") and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
             (xa_air_v_op_arg1(nth(1, as_)) in eqm) and
             al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) and
             al_equal(xa_air_v_op_arg1(nth(2, as_)), 3)):
-            return xa_air_r18al_fold_iv(iv, al_wrap((i + 1)), n, eqm, lv, map_put(sub_m, xa_air_v_dst_name(head(ds)), [sym("imm-i"), lv]), acc, True)
+            return xa_air_r18al_fold_iv(iv, al_wrap((i + 1)), n, eqm, href_m, lv, map_put(sub_m, xa_air_v_dst_name(head(ds)), [sym("imm-i"), lv]), acc, True)
         else:
-            return xa_air_r18al_fold_iv(iv, al_wrap((i + 1)), n, eqm, lv, sub_m, cons(ins, acc), chg)
+            return xa_air_r18al_fold_iv(iv, al_wrap((i + 1)), n, eqm, href_m, lv, sub_m, cons(ins, acc), chg)
 
 # local
-def xa_air_r18al_fold_blks(blks: list[Any], b: int, nb: int, eqm, lv: int, sub_m, acc, chg):
+def xa_air_r18al_fold_blks(blks: list[Any], b: int, nb: int, eqm, href_m, lv: int, sub_m, acc, chg):
     if (b >= nb):
         if (not al_truthy(chg)):
             return blks
@@ -5036,7 +5063,7 @@ def xa_air_r18al_fold_blks(blks: list[Any], b: int, nb: int, eqm, lv: int, sub_m
     else:
         blk = al_vec_ref(blks, b)
         iv = xa_air_blk_insts(blk)
-        r = xa_air_r18al_fold_iv(iv, 0, al_len(iv), eqm, lv, sub_m, None, None)
+        r = xa_air_r18al_fold_iv(iv, 0, al_len(iv), eqm, href_m, lv, sub_m, None, None)
         nbk = (
             xa_air_mk_blk(
                 b,
@@ -5049,7 +5076,7 @@ def xa_air_r18al_fold_blks(blks: list[Any], b: int, nb: int, eqm, lv: int, sub_m
             if al_truthy(nth(2, r))
             else blk
         )
-        return xa_air_r18al_fold_blks(blks, al_wrap((b + 1)), nb, eqm, lv, nth(1, r), cons(nbk, acc), (chg if al_truthy(chg) else nth(2, r)))
+        return xa_air_r18al_fold_blks(blks, al_wrap((b + 1)), nb, eqm, href_m, lv, nth(1, r), cons(nbk, acc), (chg if al_truthy(chg) else nth(2, r)))
 
 # local
 def xa_air_r18al_apply_fn(fn, lv: int, lp_m):
@@ -5097,7 +5124,7 @@ def xa_air_r18al_apply_fn(fn, lv: int, lp_m):
                 )
                 nblks0 = xa_air_r2_apply_edits(blks, 0, nb, map_put({}, 0, nb0), None)
                 nblks = (
-                    xa_air_r18al_fold_blks(nblks0, 0, nb, eqm, lv, {}, None, None)
+                    xa_air_r18al_fold_blks(nblks0, 0, nb, eqm, xa_air_r18_href_blks(nblks0, 0, nb, {}), lv, {}, None, None)
                     if (al_len(eqm) > 0)
                     else nblks0
                 )
@@ -5374,7 +5401,7 @@ def xa_air_r18rf_inst_rng(op: str, as_, vt, def_m, rm):
         return None
 
 # local
-def xa_air_r18rf_fold_iv(iv: list[Any], i: int, n: int, vt, def_m, rm, sub_m, acc, chg):
+def xa_air_r18rf_fold_iv(iv: list[Any], i: int, n: int, vt, def_m, href_m, rm, sub_m, acc, chg):
     if (i >= n):
         return [(xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else iv), rm, sub_m, chg]
     else:
@@ -5564,24 +5591,26 @@ def xa_air_r18rf_fold_iv(iv: list[Any], i: int, n: int, vt, def_m, rm, sub_m, ac
                 xa_air_inst_src(ins),
                 None
             )
-            return xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, rm, sub_m, cons(ni, acc), True)
+            return xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, href_m, rm, sub_m, cons(ni, acc), True)
         elif (pairp(repl) and al_eq(head(repl), sym("inst"))):
             ni = xa_air_mk_inst(ds, nth(1, repl), nth(2, repl), None, xa_air_inst_src(ins), None)
             nr = xa_air_r18rf_inst_rng(nth(1, repl), nth(2, repl), vt, def_m, rm)
-            return xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, (map_put(rm, dnm, nr) if pairp(nr) else rm), sub_m, cons(ni, acc), True)
-        elif (not (repl is None)):
+            return xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, href_m, (map_put(rm, dnm, nr) if pairp(nr) else rm), sub_m, cons(ni, acc), True)
+        elif ((not (repl is None)) and
+            ((not (dnm in href_m)) or
+                al_eq(xa_air_v_op_tag(xa_air_opt_subst_resolve(repl, sub_m, 0)), sym("var")))):
             nr = xa_air_r18rf_op_rng(repl, rm)
-            return xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, (map_put(rm, dnm, nr) if pairp(nr) else rm), map_put(sub_m, dnm, repl), acc, True)
+            return xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, href_m, (map_put(rm, dnm, nr) if pairp(nr) else rm), map_put(sub_m, dnm, repl), acc, True)
         else:
             nr = (
                 xa_air_r18rf_inst_rng(op, as_, vt, def_m, rm)
                 if (al_truthy(one_d) and al_equal(dty, "i64"))
                 else None
             )
-            return xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, (map_put(rm, dnm, nr) if pairp(nr) else rm), sub_m, cons(ins, acc), chg)
+            return xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, href_m, (map_put(rm, dnm, nr) if pairp(nr) else rm), sub_m, cons(ins, acc), chg)
 
 # local
-def xa_air_r18rf_rpo(rpo, blks: list[Any], bi, preds_m, idom, vt, def_m, nb: int, rm_entry, out_rm_m, sub_m, edits, chg):
+def xa_air_r18rf_rpo(rpo, blks: list[Any], bi, preds_m, idom, vt, def_m, href_m, nb: int, rm_entry, out_rm_m, sub_m, edits, chg):
     if (rpo is None):
         return [xa_air_r2_apply_edits(blks, 0, nb, edits, None), sub_m, chg]
     else:
@@ -5594,7 +5623,7 @@ def xa_air_r18rf_rpo(rpo, blks: list[Any], bi, preds_m, idom, vt, def_m, nb: int
             else xa_air_r20_rf_edge_rm(b, blks, bi, preds_m, def_m, vt, out_rm_m, idom)
         )
         rm0 = xa_air_r18rf_seed_params(xa_air_blk_params(blk), rm_in)
-        r = xa_air_r18rf_fold_iv(iv, 0, al_len(iv), vt, def_m, rm0, sub_m, None, None)
+        r = xa_air_r18rf_fold_iv(iv, 0, al_len(iv), vt, def_m, href_m, rm0, sub_m, None, None)
         bchg = nth(3, r)
         edits1 = (
             map_put(edits, b, xa_air_mk_blk(
@@ -5608,7 +5637,7 @@ def xa_air_r18rf_rpo(rpo, blks: list[Any], bi, preds_m, idom, vt, def_m, nb: int
             if al_truthy(bchg)
             else edits
         )
-        return xa_air_r18rf_rpo(tail(rpo), blks, bi, preds_m, idom, vt, def_m, nb, rm_entry, map_put(out_rm_m, b, nth(1, r)), nth(2, r), edits1, (chg if al_truthy(chg) else bchg))
+        return xa_air_r18rf_rpo(tail(rpo), blks, bi, preds_m, idom, vt, def_m, href_m, nb, rm_entry, map_put(out_rm_m, b, nth(1, r)), nth(2, r), edits1, (chg if al_truthy(chg) else bchg))
 
 def xa_air_opt_r18_range_fold_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
@@ -5626,8 +5655,9 @@ def xa_air_opt_r18_range_fold_fn(fn):
             return fn
         else:
             def_m = nth(0, xa_air_r1_scan_blks(blks, 0, nb, {}, {}, {}, {}))
+            href_m = xa_air_r18_href_blks(blks, 0, nb, {})
             rm0 = xa_air_r18rf_seed_params(xa_air_fn_params(fn), {})
-            r = xa_air_r18rf_rpo(rpo, blks, bi, preds_m, idom, vt, def_m, nb, rm0, {}, {}, {}, None)
+            r = xa_air_r18rf_rpo(rpo, blks, bi, preds_m, idom, vt, def_m, href_m, nb, rm0, {}, {}, {}, None)
             if (not al_truthy(nth(2, r))):
                 return fn
             else:

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 220 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -6458,9 +6458,41 @@ func xaAirR18alScanFns(fns any, lpresM any, deadM any, accM any) any {
 	}
 }
 
+// Collect SSA variable names referenced as operand 0 of `h.refine` in `iv` (cannot be deleted via imm substitution).
+// local
+func xaAirR18HrefIv(iv []any, i int64, n int64, m any) any {
+	if (i >= n) {
+		return m
+	} else {
+		ins := alVecRef(iv, i)
+		as := xaAirInstArgs(ins)
+		m1 := func() any {
+			if (alEqual(alStr(xaAirInstOp(ins)), "h.refine") &&
+				pairp(as) &&
+				alEq(xaAirVOpTag(alHead(as)), alSym("var"))) {
+				return alPut(m, xaAirVOpArg1(alHead(as)), true)
+			} else {
+				return m
+			}
+		}()
+		return xaAirR18HrefIv(iv, alWrap((i + 1)), n, m1)
+	}
+}
+
+// Collect SSA variable names referenced as operand 0 of `h.refine` across `blks`.
+// local
+func xaAirR18HrefBlks(blks []any, b int64, nb int64, m any) any {
+	if (b >= nb) {
+		return m
+	} else {
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		return xaAirR18HrefBlks(blks, alWrap((b + 1)), nb, xaAirR18HrefIv(iv, 0, alLen(iv), m))
+	}
+}
+
 // Fold `(l.load (type i64) v (i 3))` -> `(i lv)` across all `v` in `eqm` (safe under `xa-air-r18lp-hdr-safe-p`).
 // local
-func xaAirR18alFoldIv(iv []any, i int64, n int64, eqm any, lv int64, subM any, acc any, chg any) any {
+func xaAirR18alFoldIv(iv []any, i int64, n int64, eqm any, hrefM any, lv int64, subM any, acc any, chg any) any {
 	if (i >= n) {
 		return []any{
 			func() any { if alTruthy(chg) { return xaAirListToVec(reverse(acc)) }; return iv }(),
@@ -6478,6 +6510,7 @@ func xaAirR18alFoldIv(iv []any, i int64, n int64, eqm any, lv int64, subM any, a
 			(xaAirInstFacts(ins) == nil) &&
 			pairp(ds) &&
 			(alTail(ds) == nil) &&
+			(!(alHas(hrefM, xaAirVDstName(alHead(ds))))) &&
 			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
 			alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i64") &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
@@ -6489,19 +6522,20 @@ func xaAirR18alFoldIv(iv []any, i int64, n int64, eqm any, lv int64, subM any, a
 				alWrap((i + 1)),
 				n,
 				eqm,
+				hrefM,
 				lv,
 				alPut(subM, xaAirVDstName(alHead(ds)), []any{alSym("imm-i"), lv}),
 				acc,
 				true,
 			)
 		} else {
-			return xaAirR18alFoldIv(iv, alWrap((i + 1)), n, eqm, lv, subM, alCons(ins, acc), chg)
+			return xaAirR18alFoldIv(iv, alWrap((i + 1)), n, eqm, hrefM, lv, subM, alCons(ins, acc), chg)
 		}
 	}
 }
 
 // local
-func xaAirR18alFoldBlks(blks []any, b int64, nb int64, eqm any, lv int64, subM any, acc any, chg any) any {
+func xaAirR18alFoldBlks(blks []any, b int64, nb int64, eqm any, hrefM any, lv int64, subM any, acc any, chg any) any {
 	if (b >= nb) {
 		if (!alTruthy(chg)) {
 			return blks
@@ -6512,7 +6546,7 @@ func xaAirR18alFoldBlks(blks []any, b int64, nb int64, eqm any, lv int64, subM a
 	} else {
 		blk := alVecRef(blks, b)
 		iv := xaAirBlkInsts(blk)
-		r := xaAirR18alFoldIv(iv, 0, alLen(iv), eqm, lv, subM, nil, nil)
+		r := xaAirR18alFoldIv(iv, 0, alLen(iv), eqm, hrefM, lv, subM, nil, nil)
 		nbk := func() any {
 			if alTruthy(nth(2, r)) {
 				return xaAirMkBlk(
@@ -6532,6 +6566,7 @@ func xaAirR18alFoldBlks(blks []any, b int64, nb int64, eqm any, lv int64, subM a
 			alWrap((b + 1)),
 			nb,
 			eqm,
+			hrefM,
 			lv,
 			nth(1, r),
 			alCons(nbk, acc),
@@ -6588,7 +6623,23 @@ func xaAirR18alApplyFn(fn any, lv int64, lpM any) any {
 					xaAirBlkAttrs(b0),
 				)
 				nblks0 := xaAirR2ApplyEdits(blks, 0, nb, alPut(map[any]any{}, 0, nb0), nil)
-				nblks := func() any { if (alLen(eqm) > 0) { return xaAirR18alFoldBlks(nblks0, 0, nb, eqm, lv, map[any]any{}, nil, nil) }; return nblks0 }()
+				nblks := func() any {
+					if (alLen(eqm) > 0) {
+						return xaAirR18alFoldBlks(
+							nblks0,
+							0,
+							nb,
+							eqm,
+							xaAirR18HrefBlks(nblks0, 0, nb, map[any]any{}),
+							lv,
+							map[any]any{},
+							nil,
+							nil,
+						)
+					} else {
+						return nblks0
+					}
+				}()
 				nf0 := xaAirMkFn(
 					xaAirFnName(fn),
 					nps,
@@ -6925,7 +6976,7 @@ func xaAirR18rfInstRng(op string, as any, vt any, defM any, rm any) any {
 }
 
 // local
-func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, rm any, subM any, acc any, chg any) any {
+func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, hrefM any, rm any, subM any, acc any, chg any) any {
 	if (i >= n) {
 		return []any{
 			func() any { if alTruthy(chg) { return xaAirListToVec(reverse(acc)) }; return iv }(),
@@ -7102,7 +7153,7 @@ func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, rm any, subM
 				xaAirInstSrc(ins),
 				nil,
 			)
-			return xaAirR18rfFoldIv(iv, alWrap((i + 1)), n, vt, defM, rm, subM, alCons(ni, acc), true)
+			return xaAirR18rfFoldIv(iv, alWrap((i + 1)), n, vt, defM, hrefM, rm, subM, alCons(ni, acc), true)
 		} else if (pairp(repl) && alEq(alHead(repl), alSym("inst"))) {
 			ni := xaAirMkInst(ds, nth(1, repl), nth(2, repl), nil, xaAirInstSrc(ins), nil)
 			nr := xaAirR18rfInstRng(nth(1, repl), nth(2, repl), vt, defM, rm)
@@ -7112,12 +7163,14 @@ func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, rm any, subM
 				n,
 				vt,
 				defM,
+				hrefM,
 				func() any { if pairp(nr) { return alPut(rm, dnm, nr) }; return rm }(),
 				subM,
 				alCons(ni, acc),
 				true,
 			)
-		} else if (!(repl == nil)) {
+		} else if ((!(repl == nil)) &&
+			((!(alHas(hrefM, dnm))) || alEq(xaAirVOpTag(xaAirOptSubstResolve(repl, subM, 0)), alSym("var")))) {
 			nr := xaAirR18rfOpRng(repl, rm)
 			return xaAirR18rfFoldIv(
 				iv,
@@ -7125,6 +7178,7 @@ func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, rm any, subM
 				n,
 				vt,
 				defM,
+				hrefM,
 				func() any { if pairp(nr) { return alPut(rm, dnm, nr) }; return rm }(),
 				alPut(subM, dnm, repl),
 				acc,
@@ -7138,6 +7192,7 @@ func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, rm any, subM
 				n,
 				vt,
 				defM,
+				hrefM,
 				func() any { if pairp(nr) { return alPut(rm, dnm, nr) }; return rm }(),
 				subM,
 				alCons(ins, acc),
@@ -7148,7 +7203,7 @@ func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, rm any, subM
 }
 
 // local
-func xaAirR18rfRpo(rpo any, blks []any, bi any, predsM any, idom any, vt any, defM any, nb int64, rmEntry any, outRmM any, subM any, edits any, chg any) any {
+func xaAirR18rfRpo(rpo any, blks []any, bi any, predsM any, idom any, vt any, defM any, hrefM any, nb int64, rmEntry any, outRmM any, subM any, edits any, chg any) any {
 	if (rpo == nil) {
 		return []any{xaAirR2ApplyEdits(blks, 0, nb, edits, nil), subM, chg}
 	} else {
@@ -7157,7 +7212,7 @@ func xaAirR18rfRpo(rpo any, blks []any, bi any, predsM any, idom any, vt any, de
 		iv := xaAirBlkInsts(blk)
 		rmIn := func() any { if (b == 0) { return rmEntry }; return xaAirR20RfEdgeRm(b, blks, bi, predsM, defM, vt, outRmM, idom) }()
 		rm0 := xaAirR18rfSeedParams(xaAirBlkParams(blk), rmIn)
-		r := xaAirR18rfFoldIv(iv, 0, alLen(iv), vt, defM, rm0, subM, nil, nil)
+		r := xaAirR18rfFoldIv(iv, 0, alLen(iv), vt, defM, hrefM, rm0, subM, nil, nil)
 		bchg := nth(3, r)
 		edits1 := func() any {
 			if alTruthy(bchg) {
@@ -7181,6 +7236,7 @@ func xaAirR18rfRpo(rpo any, blks []any, bi any, predsM any, idom any, vt any, de
 			idom,
 			vt,
 			defM,
+			hrefM,
 			nb,
 			rmEntry,
 			alPut(outRmM, b, nth(1, r)),
@@ -7207,6 +7263,7 @@ func xaAirOptR18RangeFoldFn(fn any) any {
 			return fn
 		} else {
 			defM := nth(0, xaAirR1ScanBlks(blks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}))
+			hrefM := xaAirR18HrefBlks(blks, 0, nb, map[any]any{})
 			rm0 := xaAirR18rfSeedParams(xaAirFnParams(fn), map[any]any{})
 			r := xaAirR18rfRpo(
 				rpo,
@@ -7216,6 +7273,7 @@ func xaAirOptR18RangeFoldFn(fn any) any {
 				idom,
 				vt,
 				defM,
+				hrefM,
 				nb,
 				rm0,
 				map[any]any{},

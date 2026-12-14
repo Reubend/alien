@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 166 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 171 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4000,15 +4000,48 @@ function xaAirR20ddOpsNoDefP(ops, dm) {
   }
 }
 
+/** True when no `("len-of" v)` fact in `fs` references a variable in `dm`. */
+// local
+/** @returns {boolean} */
+function xaAirR20ddFactsNoDefP(fs, dm) {
+  if ((fs === null)) {
+    return true;
+  } else if ((pairp(head(fs)) &&
+    al_equal(head(head(fs)), "len-of") &&
+    pairp(tail(head(fs))) &&
+    dm.has(nth(1n, head(fs))))) {
+    return null;
+  } else {
+    return xaAirR20ddFactsNoDefP(tail(fs), dm);
+  }
+}
+
+/** True when no block parameter in `ps` carries a `("len-of" v)` fact referencing `dm`. */
+// local
+/** @returns {boolean} */
+function xaAirR20ddParamsNoDefP(ps, dm) {
+  if ((ps === null)) {
+    return true;
+  } else if (al_truthy(xaAirR20ddFactsNoDefP(xaAirVParamFacts(head(ps)), dm))) {
+    return xaAirR20ddParamsNoDefP(tail(ps), dm);
+  } else {
+    return null;
+  }
+}
+
 // local
 /** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @returns {boolean} */
 function xaAirR20ddIvNoDefP(iv, i, n, dm) {
   if ((i >= n)) {
     return true;
-  } else if (al_truthy(xaAirR20ddOpsNoDefP(xaAirInstArgs(al_vec_ref(iv, i)), dm))) {
-    return xaAirR20ddIvNoDefP(iv, al_wrap((i + 1n)), n, dm);
   } else {
-    return null;
+    const ins = al_vec_ref(iv, i);
+    if ((al_truthy(xaAirR20ddOpsNoDefP(xaAirInstArgs(ins), dm)) &&
+      al_truthy(xaAirR20ddFactsNoDefP(xaAirInstFacts(ins), dm)))) {
+      return xaAirR20ddIvNoDefP(iv, al_wrap((i + 1n)), n, dm);
+    } else {
+      return null;
+    }
   }
 }
 
@@ -4023,7 +4056,8 @@ function xaAirR20ddDefsLocalP(blks, b, nb, d1, d2, dm) {
     const blk = al_vec_ref(blks, b);
     const iv = xaAirBlkInsts(blk);
     const tm = xaAirBlkTerm(blk);
-    if ((al_truthy(xaAirR20ddIvNoDefP(iv, 0n, al_len(iv), dm)) &&
+    if ((al_truthy(xaAirR20ddParamsNoDefP(xaAirBlkParams(blk), dm)) &&
+      al_truthy(xaAirR20ddIvNoDefP(iv, 0n, al_len(iv), dm)) &&
       ((tm === null) || al_truthy(xaAirR20ddOpsNoDefP(xaAirTermArgs(tm), dm))))) {
       return xaAirR20ddDefsLocalP(blks, al_wrap((b + 1n)), nb, d1, d2, dm);
     } else {
@@ -4062,17 +4096,41 @@ function xaAirR20ddOpsExtDef(ops, dm, found) {
   }
 }
 
+/** Track any `("len-of" v)` fact referent in `dm` into the unique-external-def lattice (`'none`, var-str, `'many`). */
+// local
+function xaAirR20ddFactsExtDef(fs, dm, found) {
+  if ((fs === null)) {
+    return found;
+  } else {
+    const f = head(fs);
+    if ((pairp(f) && al_equal(head(f), "len-of") && pairp(tail(f)) && dm.has(nth(1n, f)))) {
+      const v = nth(1n, f);
+      if (al_eq(found, sym("none"))) {
+        return xaAirR20ddFactsExtDef(tail(fs), dm, v);
+      } else if ((stringp(found) && al_equal(found, v))) {
+        return xaAirR20ddFactsExtDef(tail(fs), dm, found);
+      } else {
+        return sym("many");
+      }
+    } else {
+      return xaAirR20ddFactsExtDef(tail(fs), dm, found);
+    }
+  }
+}
+
 // local
 /** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n */
 function xaAirR20ddIvExtDef(iv, i, n, dm, found) {
   if ((i >= n)) {
     return found;
   } else {
-    const f1 = xaAirR20ddOpsExtDef(xaAirInstArgs(al_vec_ref(iv, i)), dm, found);
-    if (al_eq(f1, sym("many"))) {
+    const ins = al_vec_ref(iv, i);
+    const f1 = xaAirR20ddOpsExtDef(xaAirInstArgs(ins), dm, found);
+    const f2 = (al_eq(f1, sym("many")) ? sym("many") : xaAirR20ddFactsExtDef(xaAirInstFacts(ins), dm, f1));
+    if (al_eq(f2, sym("many"))) {
       return sym("many");
     } else {
-      return xaAirR20ddIvExtDef(iv, al_wrap((i + 1n)), n, dm, f1);
+      return xaAirR20ddIvExtDef(iv, al_wrap((i + 1n)), n, dm, f2);
     }
   }
 }
@@ -4260,6 +4318,12 @@ function xaAirR20ddCloneIv(iv, i, n, sm, pfx, acc) {
     const ins = al_vec_ref(iv, i);
     const ds = xaAirInstDsts(ins);
     const nargs = xaAirOptSubstOps(xaAirInstArgs(ins), sm, null);
+    const fs = xaAirInstFacts(ins);
+    const nfacts = (
+      (pairp(fs) && al_truthy(xaAirOptSubstFactsNeedP(fs, sm)))
+        ? xaAirOptSubstFacts(fs, sm, null)
+        : fs
+    );
     const dr = (
       pairp(ds)
         ? (() => {
@@ -4269,14 +4333,7 @@ function xaAirR20ddCloneIv(iv, i, n, sm, pfx, acc) {
         })()
         : cons(ds, sm)
     );
-    const nins = xaAirMkInst(
-      head(dr),
-      xaAirInstOp(ins),
-      nargs,
-      xaAirInstAttrs(ins),
-      xaAirInstSrc(ins),
-      xaAirInstFacts(ins)
-    );
+    const nins = xaAirMkInst(head(dr), xaAirInstOp(ins), nargs, nfacts, xaAirInstSrc(ins), xaAirInstAttrs(ins));
     return xaAirR20ddCloneIv(iv, al_wrap((i + 1n)), n, tail(dr), pfx, cons(nins, acc));
   }
 }
@@ -4442,12 +4499,43 @@ function xaAirR20rfIsect(old, lo, hi) {
   }
 }
 
+/** True when any operand in `ops` is a `blk-ref` targeting `bnm` (e.g. `h.catch.enter (blk h)`). */
+// local
+/** @param {string} bnm @returns {boolean} */
+function xaAirR20rfOpsHasBlkP(ops, bnm) {
+  if ((ops === null)) {
+    return null;
+  } else if ((al_eq(xaAirVOpTag(head(ops)), sym("blk-ref")) &&
+    al_equal(al_str(xaAirVOpArg1(head(ops))), bnm))) {
+    return true;
+  } else {
+    return xaAirR20rfOpsHasBlkP(tail(ops), bnm);
+  }
+}
+
+/** True when any instruction in `iv` carries an instruction-level branch/unwind edge to `bnm`. */
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @param {string} bnm @returns {boolean} */
+function xaAirR20rfInstHasBlkP(iv, i, n, bnm) {
+  if ((i >= n)) {
+    return null;
+  } else if (al_truthy(xaAirR20rfOpsHasBlkP(xaAirInstArgs(al_vec_ref(iv, i)), bnm))) {
+    return true;
+  } else {
+    return xaAirR20rfInstHasBlkP(iv, al_wrap((i + 1n)), n, bnm);
+  }
+}
+
 /** @param {bigint} b @param {readonly unknown[]} blks */
 function xaAirR20RfEdgeRm(b, blks, bi, predsM, defM, vt, outRmM, idom) {
   const idb = (idom.get(b) ?? null);
   const rm0 = (((b > 0n) && (!(idb === null)) && outRmM.has(idb)) ? (outRmM.get(idb) ?? null) : new Map());
   const ps = (predsM.get(b) ?? null);
-  if ((!((b > 0n) && pairp(ps) && (tail(ps) === null)))) {
+  const bblk = ((b > 0n) ? al_vec_ref(blks, b) : null);
+  if ((!((b > 0n) &&
+    pairp(ps) &&
+    (tail(ps) === null) &&
+    (!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(bblk), "handler"))))))) {
     return rm0;
   } else {
     const p = head(ps);
@@ -4464,7 +4552,12 @@ function xaAirR20RfEdgeRm(b, blks, bi, predsM, defM, vt, outRmM, idom) {
     } else {
       const tb = (bi.get(al_str(xaAirVOpArg1(nth(1n, tas)))) ?? null);
       const fb = (bi.get(al_str(xaAirVOpArg1(nth(2n, tas)))) ?? null);
-      if (((tb === null) || (fb === null) || (tb === fb))) {
+      const piv = xaAirBlkInsts(pblk);
+      if (((tb === null) ||
+        (fb === null) ||
+        (tb === fb) ||
+        ((!(b === tb)) && (!(b === fb))) ||
+        al_truthy(xaAirR20rfInstHasBlkP(piv, 0n, al_len(piv), al_str(xaAirBlkName(bblk)))))) {
         return rm0;
       } else {
         const isT = al_bool((b === tb));

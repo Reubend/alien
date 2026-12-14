@@ -3591,7 +3591,7 @@ func xaBeX64PpThreadCmpJmp(_ ir: Any?) -> Any? {
 
 /// General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
 /// Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
-/// branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+/// branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
 /// so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
 private func xaBeX64PpAblScan(_ xs: Any?, _ idx: Int64, _ posM: Any?, _ backM: Any?) -> Any? {
     if xs == nil {
@@ -3617,7 +3617,7 @@ private func xaBeX64PpAblRw(_ xs: Any?, _ backM: Any?, _ prevOp: Int64, _ acc: A
         let op = ins.0
         if (op == 0 &&
             (backM.index(forKey: nth(1, ins)) != nil) &&
-            (prevOp == 7 || prevOp == 21 || prevOp == 75 || prevOp == 59 || prevOp == 60)) {
+            (prevOp == 7 || prevOp == 8 || prevOp == 21 || prevOp == 60)) {
             return xaBeX64PpAblRw(xs.1, backM, 0, (ins, ([51], acc)))
         } else {
             return xaBeX64PpAblRw(xs.1, backM, op, (ins, acc))

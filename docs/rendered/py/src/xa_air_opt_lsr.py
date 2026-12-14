@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 166 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3570,14 +3570,40 @@ def xa_air_r20dd_ops_no_def_p(ops, dm) -> bool:
         else:
             return xa_air_r20dd_ops_no_def_p(tail(ops), dm)
 
+# True when no `("len-of" v)` fact in `fs` references a variable in `dm`.
+# local
+def xa_air_r20dd_facts_no_def_p(fs, dm) -> bool:
+    if (fs is None):
+        return True
+    elif (pairp(head(fs)) and
+        al_equal(head(head(fs)), "len-of") and
+        pairp(tail(head(fs))) and
+        (nth(1, head(fs)) in dm)):
+        return None
+    else:
+        return xa_air_r20dd_facts_no_def_p(tail(fs), dm)
+
+# True when no block parameter in `ps` carries a `("len-of" v)` fact referencing `dm`.
+# local
+def xa_air_r20dd_params_no_def_p(ps, dm) -> bool:
+    if (ps is None):
+        return True
+    elif al_truthy(xa_air_r20dd_facts_no_def_p(xa_air_v_param_facts(head(ps)), dm)):
+        return xa_air_r20dd_params_no_def_p(tail(ps), dm)
+    else:
+        return None
+
 # local
 def xa_air_r20dd_iv_no_def_p(iv: list[Any], i: int, n: int, dm) -> bool:
     if (i >= n):
         return True
-    elif al_truthy(xa_air_r20dd_ops_no_def_p(xa_air_inst_args(al_vec_ref(iv, i)), dm)):
-        return xa_air_r20dd_iv_no_def_p(iv, al_wrap((i + 1)), n, dm)
     else:
-        return None
+        ins = al_vec_ref(iv, i)
+        if (al_truthy(xa_air_r20dd_ops_no_def_p(xa_air_inst_args(ins), dm)) and
+            al_truthy(xa_air_r20dd_facts_no_def_p(xa_air_inst_facts(ins), dm))):
+            return xa_air_r20dd_iv_no_def_p(iv, al_wrap((i + 1)), n, dm)
+        else:
+            return None
 
 # local
 def xa_air_r20dd_defs_local_p(blks: list[Any], b: int, nb: int, d1: int, d2: int, dm) -> bool:
@@ -3589,7 +3615,8 @@ def xa_air_r20dd_defs_local_p(blks: list[Any], b: int, nb: int, d1: int, d2: int
         blk = al_vec_ref(blks, b)
         iv = xa_air_blk_insts(blk)
         tm = xa_air_blk_term(blk)
-        if (al_truthy(xa_air_r20dd_iv_no_def_p(iv, 0, al_len(iv), dm)) and
+        if (al_truthy(xa_air_r20dd_params_no_def_p(xa_air_blk_params(blk), dm)) and
+            al_truthy(xa_air_r20dd_iv_no_def_p(iv, 0, al_len(iv), dm)) and
             ((tm is None) or al_truthy(xa_air_r20dd_ops_no_def_p(xa_air_term_args(tm), dm)))):
             return xa_air_r20dd_defs_local_p(blks, al_wrap((b + 1)), nb, d1, d2, dm)
         else:
@@ -3619,16 +3646,40 @@ def xa_air_r20dd_ops_ext_def(ops, dm, found):
         else:
             return xa_air_r20dd_ops_ext_def(tail(ops), dm, found)
 
+# Track any `("len-of" v)` fact referent in `dm` into the unique-external-def lattice (`'none`, var-str, `'many`).
+# local
+def xa_air_r20dd_facts_ext_def(fs, dm, found):
+    if (fs is None):
+        return found
+    else:
+        f = head(fs)
+        if (pairp(f) and al_equal(head(f), "len-of") and pairp(tail(f)) and (nth(1, f) in dm)):
+            v = nth(1, f)
+            if al_eq(found, sym("none")):
+                return xa_air_r20dd_facts_ext_def(tail(fs), dm, v)
+            elif (stringp(found) and al_equal(found, v)):
+                return xa_air_r20dd_facts_ext_def(tail(fs), dm, found)
+            else:
+                return sym("many")
+        else:
+            return xa_air_r20dd_facts_ext_def(tail(fs), dm, found)
+
 # local
 def xa_air_r20dd_iv_ext_def(iv: list[Any], i: int, n: int, dm, found):
     if (i >= n):
         return found
     else:
-        f1 = xa_air_r20dd_ops_ext_def(xa_air_inst_args(al_vec_ref(iv, i)), dm, found)
-        if al_eq(f1, sym("many")):
+        ins = al_vec_ref(iv, i)
+        f1 = xa_air_r20dd_ops_ext_def(xa_air_inst_args(ins), dm, found)
+        f2 = (
+            sym("many")
+            if al_eq(f1, sym("many"))
+            else xa_air_r20dd_facts_ext_def(xa_air_inst_facts(ins), dm, f1)
+        )
+        if al_eq(f2, sym("many")):
             return sym("many")
         else:
-            return xa_air_r20dd_iv_ext_def(iv, al_wrap((i + 1)), n, dm, f1)
+            return xa_air_r20dd_iv_ext_def(iv, al_wrap((i + 1)), n, dm, f2)
 
 # local
 def xa_air_r20dd_blk_ext_def(blk, dm, found):
@@ -3809,6 +3860,12 @@ def xa_air_r20dd_clone_iv(iv: list[Any], i: int, n: int, sm, pfx: str, acc):
         ins = al_vec_ref(iv, i)
         ds = xa_air_inst_dsts(ins)
         nargs = xa_air_opt_subst_ops(xa_air_inst_args(ins), sm, None)
+        fs = xa_air_inst_facts(ins)
+        nfacts = (
+            xa_air_opt_subst_facts(fs, sm, None)
+            if (pairp(fs) and al_truthy(xa_air_opt_subst_facts_need_p(fs, sm)))
+            else fs
+        )
         dr = (
             (
                 lambda onm:
@@ -3824,9 +3881,9 @@ def xa_air_r20dd_clone_iv(iv: list[Any], i: int, n: int, sm, pfx: str, acc):
             head(dr),
             xa_air_inst_op(ins),
             nargs,
-            xa_air_inst_attrs(ins),
+            nfacts,
             xa_air_inst_src(ins),
-            xa_air_inst_facts(ins)
+            xa_air_inst_attrs(ins)
         )
         return xa_air_r20dd_clone_iv(iv, al_wrap((i + 1)), n, tail(dr), pfx, cons(nins, acc))
 
@@ -4004,11 +4061,36 @@ def xa_air_r20rf_isect(old, lo: int, hi: int):
     else:
         return old
 
+# True when any operand in `ops` is a `blk-ref` targeting `bnm` (e.g. `h.catch.enter (blk h)`).
+# local
+def xa_air_r20rf_ops_has_blk_p(ops, bnm: str) -> bool:
+    if (ops is None):
+        return None
+    elif (al_eq(xa_air_v_op_tag(head(ops)), sym("blk-ref")) and
+        al_equal(str(xa_air_v_op_arg1(head(ops))), bnm)):
+        return True
+    else:
+        return xa_air_r20rf_ops_has_blk_p(tail(ops), bnm)
+
+# True when any instruction in `iv` carries an instruction-level branch/unwind edge to `bnm`.
+# local
+def xa_air_r20rf_inst_has_blk_p(iv: list[Any], i: int, n: int, bnm: str) -> bool:
+    if (i >= n):
+        return None
+    elif al_truthy(xa_air_r20rf_ops_has_blk_p(xa_air_inst_args(al_vec_ref(iv, i)), bnm)):
+        return True
+    else:
+        return xa_air_r20rf_inst_has_blk_p(iv, al_wrap((i + 1)), n, bnm)
+
 def xa_air_r20_rf_edge_rm(b: int, blks: list[Any], bi, preds_m, def_m, vt, out_rm_m, idom):
     idb = idom.get(b)
     rm0 = (out_rm_m.get(idb) if ((b > 0) and (not (idb is None)) and (idb in out_rm_m)) else {})
     ps = preds_m.get(b)
-    if (not ((b > 0) and pairp(ps) and (tail(ps) is None))):
+    bblk = (al_vec_ref(blks, b) if (b > 0) else None)
+    if (not ((b > 0) and
+        pairp(ps) and
+        (tail(ps) is None) and
+        (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(bblk), "handler"))))):
         return rm0
     else:
         p = head(ps)
@@ -4025,7 +4107,12 @@ def xa_air_r20_rf_edge_rm(b: int, blks: list[Any], bi, preds_m, def_m, vt, out_r
         else:
             tb = bi.get(str(xa_air_v_op_arg1(nth(1, tas))))
             fb = bi.get(str(xa_air_v_op_arg1(nth(2, tas))))
-            if ((tb is None) or (fb is None) or al_num_eq(tb, fb)):
+            piv = xa_air_blk_insts(pblk)
+            if ((tb is None) or
+                (fb is None) or
+                al_num_eq(tb, fb) or
+                ((not al_num_eq(b, tb)) and (not al_num_eq(b, fb))) or
+                al_truthy(xa_air_r20rf_inst_has_blk_p(piv, 0, al_len(piv), str(xa_air_blk_name(bblk))))):
                 return rm0
             else:
                 is_t = al_bool(al_num_eq(b, tb))

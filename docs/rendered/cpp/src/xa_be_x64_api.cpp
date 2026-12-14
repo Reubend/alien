@@ -5548,7 +5548,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
 /// Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
-/// branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+/// branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
 /// so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
 // local
 [[nodiscard]] AlVal xa_be_x64_pp_abl_scan(auto xs, int64_t idx, auto pos_m, auto back_m) {
@@ -5587,9 +5587,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if ((op == int64_t{0}) &&
       al_has(back_m, al_nth(int64_t{1}, ins)) &&
       ((prev_op == int64_t{7}) ||
+        (prev_op == int64_t{8}) ||
         (prev_op == int64_t{21}) ||
-        (prev_op == int64_t{75}) ||
-        (prev_op == int64_t{59}) ||
         (prev_op == int64_t{60}))) {
       return xa_be_x64_pp_abl_rw(
         al_tail(xs),

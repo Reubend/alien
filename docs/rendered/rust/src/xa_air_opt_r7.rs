@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 220 fns, 0 structs | 0 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -5644,9 +5644,39 @@ fn xa_air_r18al_scan_fns(fns: Val, lpres_m: Val, dead_m: Val, acc_m: Val) -> Val
     }
 }
 
+/// Collect SSA variable names referenced as operand 0 of `h.refine` in `iv` (cannot be deleted via imm substitution).
+// local
+fn xa_air_r18_href_iv(iv: Vec<Val>, i: i64, n: i64, m: Val) -> Val {
+    if (i >= n) {
+        m
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let as_ = xa_air_inst_args(ins);
+        let m1 = if ((xa_air_inst_op(ins).to_string() == "h.refine") &&
+                pairp(as_) &&
+                al_eq(xa_air_v_op_tag(head(as_)), sym("var"))) {
+            map_put(m, xa_air_v_op_arg1(head(as_)), true)
+        } else {
+            m
+        };
+        xa_air_r18_href_iv(iv, al_wrap((i + 1)), n, m1)
+    }
+}
+
+/// Collect SSA variable names referenced as operand 0 of `h.refine` across `blks`.
+// local
+fn xa_air_r18_href_blks(blks: Vec<Val>, b: i64, nb: i64, m: Val) -> Val {
+    if (b >= nb) {
+        m
+    } else {
+        let iv = xa_air_blk_insts(al_vec_ref(blks, b));
+        xa_air_r18_href_blks(blks, al_wrap((b + 1)), nb, xa_air_r18_href_iv(iv, 0, iv.len(), m))
+    }
+}
+
 /// Fold `(l.load (type i64) v (i 3))` -> `(i lv)` across all `v` in `eqm` (safe under `xa-air-r18lp-hdr-safe-p`).
 // local
-fn xa_air_r18al_fold_iv(iv: Vec<Val>, i: i64, n: i64, eqm: Val, lv: i64, sub_m: Val, acc: Val, chg: Val) -> Val {
+fn xa_air_r18al_fold_iv(iv: Vec<Val>, i: i64, n: i64, eqm: Val, href_m: Val, lv: i64, sub_m: Val, acc: Val, chg: Val) -> Val {
     if (i >= n) {
         vec![(if al_truthy(&(chg)) { xa_air_list_to_vec(reverse(acc)) } else { iv }), sub_m, chg]
     } else {
@@ -5660,21 +5690,22 @@ fn xa_air_r18al_fold_iv(iv: Vec<Val>, i: i64, n: i64, eqm: Val, lv: i64, sub_m: 
             xa_air_inst_facts(ins).is_none() &&
             pairp(ds) &&
             tail(ds).is_none() &&
+            (!href_m.contains_key(xa_air_v_dst_name(head(ds)))) &&
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) &&
             ((xa_air_v_op_arg1(nth(0, as_))).to_string() == "i64") &&
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) &&
             eqm.contains_key(xa_air_v_op_arg1(nth(1, as_))) &&
             al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) &&
             (xa_air_v_op_arg1(nth(2, as_)) == 3)) {
-            xa_air_r18al_fold_iv(iv, al_wrap((i + 1)), n, eqm, lv, map_put(sub_m, xa_air_v_dst_name(head(ds)), vec![sym("imm-i"), lv]), acc, true)
+            xa_air_r18al_fold_iv(iv, al_wrap((i + 1)), n, eqm, href_m, lv, map_put(sub_m, xa_air_v_dst_name(head(ds)), vec![sym("imm-i"), lv]), acc, true)
         } else {
-            xa_air_r18al_fold_iv(iv, al_wrap((i + 1)), n, eqm, lv, sub_m, cons(ins, acc), chg)
+            xa_air_r18al_fold_iv(iv, al_wrap((i + 1)), n, eqm, href_m, lv, sub_m, cons(ins, acc), chg)
         }
     }
 }
 
 // local
-fn xa_air_r18al_fold_blks(blks: Vec<Val>, b: i64, nb: i64, eqm: Val, lv: i64, sub_m: Val, acc: Val, chg: Val) -> Val {
+fn xa_air_r18al_fold_blks(blks: Vec<Val>, b: i64, nb: i64, eqm: Val, href_m: Val, lv: i64, sub_m: Val, acc: Val, chg: Val) -> Val {
     if (b >= nb) {
         if (!al_truthy(&(chg))) {
             blks
@@ -5685,7 +5716,7 @@ fn xa_air_r18al_fold_blks(blks: Vec<Val>, b: i64, nb: i64, eqm: Val, lv: i64, su
     } else {
         let blk = al_vec_ref(blks, b);
         let iv = xa_air_blk_insts(blk);
-        let r = xa_air_r18al_fold_iv(iv, 0, iv.len(), eqm, lv, sub_m, None, None);
+        let r = xa_air_r18al_fold_iv(iv, 0, iv.len(), eqm, href_m, lv, sub_m, None, None);
         let nbk = if al_truthy(&(nth(2, r))) {
             xa_air_mk_blk(
                 b,
@@ -5698,7 +5729,7 @@ fn xa_air_r18al_fold_blks(blks: Vec<Val>, b: i64, nb: i64, eqm: Val, lv: i64, su
         } else {
             blk
         };
-        xa_air_r18al_fold_blks(blks, al_wrap((b + 1)), nb, eqm, lv, nth(1, r), cons(nbk, acc), (if al_truthy(&(chg)) { chg } else { nth(2, r) }))
+        xa_air_r18al_fold_blks(blks, al_wrap((b + 1)), nb, eqm, href_m, lv, nth(1, r), cons(nbk, acc), (if al_truthy(&(chg)) { chg } else { nth(2, r) }))
     }
 }
 
@@ -5748,7 +5779,7 @@ fn xa_air_r18al_apply_fn(fn_: Val, lv: i64, lp_m: Val) -> Val {
                 );
                 let nblks0 = xa_air_r2_apply_edits(blks, 0, nb, map_put(HashMap::new(), 0, nb0), None);
                 let nblks = if (eqm.len() > 0) {
-                    xa_air_r18al_fold_blks(nblks0, 0, nb, eqm, lv, HashMap::new(), None, None)
+                    xa_air_r18al_fold_blks(nblks0, 0, nb, eqm, xa_air_r18_href_blks(nblks0, 0, nb, HashMap::new()), lv, HashMap::new(), None, None)
                 } else {
                     nblks0
                 };
@@ -6064,7 +6095,7 @@ fn xa_air_r18rf_inst_rng(op: String, as_: Val, vt: Val, def_m: Val, rm: Val) -> 
 }
 
 // local
-fn xa_air_r18rf_fold_iv(iv: Vec<Val>, i: i64, n: i64, vt: Val, def_m: Val, rm: Val, sub_m: Val, acc: Val, chg: Val) -> Val {
+fn xa_air_r18rf_fold_iv(iv: Vec<Val>, i: i64, n: i64, vt: Val, def_m: Val, href_m: Val, rm: Val, sub_m: Val, acc: Val, chg: Val) -> Val {
     if (i >= n) {
         vec![(if al_truthy(&(chg)) { xa_air_list_to_vec(reverse(acc)) } else { iv }), rm, sub_m, chg]
     } else {
@@ -6234,27 +6265,29 @@ fn xa_air_r18rf_fold_iv(iv: Vec<Val>, i: i64, n: i64, vt: Val, def_m: Val, rm: V
                 xa_air_inst_src(ins),
                 None
             );
-            xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, rm, sub_m, cons(ni, acc), true)
+            xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, href_m, rm, sub_m, cons(ni, acc), true)
         } else if (pairp(repl) && al_eq(head(repl), sym("inst"))) {
             let ni = xa_air_mk_inst(ds, nth(1, repl), nth(2, repl), None, xa_air_inst_src(ins), None);
             let nr = xa_air_r18rf_inst_rng(nth(1, repl), nth(2, repl), vt, def_m, rm);
-            xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, (if pairp(nr) { map_put(rm, dnm, nr) } else { rm }), sub_m, cons(ni, acc), true)
-        } else if (!repl.is_none()) {
+            xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, href_m, (if pairp(nr) { map_put(rm, dnm, nr) } else { rm }), sub_m, cons(ni, acc), true)
+        } else if ((!repl.is_none()) &&
+            ((!href_m.contains_key(dnm)) ||
+                al_eq(xa_air_v_op_tag(xa_air_opt_subst_resolve(repl, sub_m, 0)), sym("var")))) {
             let nr = xa_air_r18rf_op_rng(repl, rm);
-            xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, (if pairp(nr) { map_put(rm, dnm, nr) } else { rm }), map_put(sub_m, dnm, repl), acc, true)
+            xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, href_m, (if pairp(nr) { map_put(rm, dnm, nr) } else { rm }), map_put(sub_m, dnm, repl), acc, true)
         } else {
             let nr = if (al_truthy(&(one_d)) && (dty == "i64")) {
                 xa_air_r18rf_inst_rng(op, as_, vt, def_m, rm)
             } else {
                 None
             };
-            xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, (if pairp(nr) { map_put(rm, dnm, nr) } else { rm }), sub_m, cons(ins, acc), chg)
+            xa_air_r18rf_fold_iv(iv, al_wrap((i + 1)), n, vt, def_m, href_m, (if pairp(nr) { map_put(rm, dnm, nr) } else { rm }), sub_m, cons(ins, acc), chg)
         }
     }
 }
 
 // local
-fn xa_air_r18rf_rpo(rpo: Val, blks: Vec<Val>, bi: Val, preds_m: Val, idom: Val, vt: Val, def_m: Val, nb: i64, rm_entry: Val, out_rm_m: Val, sub_m: Val, edits: Val, chg: Val) -> Val {
+fn xa_air_r18rf_rpo(rpo: Val, blks: Vec<Val>, bi: Val, preds_m: Val, idom: Val, vt: Val, def_m: Val, href_m: Val, nb: i64, rm_entry: Val, out_rm_m: Val, sub_m: Val, edits: Val, chg: Val) -> Val {
     if rpo.is_none() {
         vec![xa_air_r2_apply_edits(blks, 0, nb, edits, None), sub_m, chg]
     } else {
@@ -6267,7 +6300,7 @@ fn xa_air_r18rf_rpo(rpo: Val, blks: Vec<Val>, bi: Val, preds_m: Val, idom: Val, 
             xa_air_r20_rf_edge_rm(b, blks, bi, preds_m, def_m, vt, out_rm_m, idom)
         };
         let rm0 = xa_air_r18rf_seed_params(xa_air_blk_params(blk), rm_in);
-        let r = xa_air_r18rf_fold_iv(iv, 0, iv.len(), vt, def_m, rm0, sub_m, None, None);
+        let r = xa_air_r18rf_fold_iv(iv, 0, iv.len(), vt, def_m, href_m, rm0, sub_m, None, None);
         let bchg = nth(3, r);
         let edits1 = if al_truthy(&(bchg)) {
             map_put(edits, b, xa_air_mk_blk(
@@ -6281,7 +6314,7 @@ fn xa_air_r18rf_rpo(rpo: Val, blks: Vec<Val>, bi: Val, preds_m: Val, idom: Val, 
         } else {
             edits
         };
-        xa_air_r18rf_rpo(tail(rpo), blks, bi, preds_m, idom, vt, def_m, nb, rm_entry, map_put(out_rm_m, b, nth(1, r)), nth(2, r), edits1, (if al_truthy(&(chg)) { chg } else { bchg }))
+        xa_air_r18rf_rpo(tail(rpo), blks, bi, preds_m, idom, vt, def_m, href_m, nb, rm_entry, map_put(out_rm_m, b, nth(1, r)), nth(2, r), edits1, (if al_truthy(&(chg)) { chg } else { bchg }))
     }
 }
 
@@ -6304,8 +6337,9 @@ pub fn xa_air_opt_r18_range_fold_fn(fn_: Val) -> Val {
                 0,
                 xa_air_r1_scan_blks(blks, 0, nb, HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new())
             );
+            let href_m = xa_air_r18_href_blks(blks, 0, nb, HashMap::new());
             let rm0 = xa_air_r18rf_seed_params(xa_air_fn_params(fn_), HashMap::new());
-            let r = xa_air_r18rf_rpo(rpo, blks, bi, preds_m, idom, vt, def_m, nb, rm0, HashMap::new(), HashMap::new(), HashMap::new(), None);
+            let r = xa_air_r18rf_rpo(rpo, blks, bi, preds_m, idom, vt, def_m, href_m, nb, rm0, HashMap::new(), HashMap::new(), HashMap::new(), None);
             if (!(al_truthy(&(nth(2, r))))) {
                 fn_
             } else {

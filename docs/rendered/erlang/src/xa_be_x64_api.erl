@@ -4280,7 +4280,7 @@ xa_be_x64_pp_thread_cmp_jmp(Ir) ->
 
 %% General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
 %% Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
-%% branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+%% branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
 %% so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
 % local
 % -spec xa_be_x64_pp_abl_scan(any(), integer(), any(), any()) -> any().
@@ -4309,11 +4309,7 @@ xa_be_x64_pp_abl_rw(Xs, BackM, PrevOp, Acc) ->
             Op = al_car(Ins),
             case ((Op =:= 0) andalso
                 maps:is_key(al_nth(1, Ins), BackM) andalso
-                ((PrevOp =:= 7) orelse
-                    (PrevOp =:= 21) orelse
-                    (PrevOp =:= 75) orelse
-                    (PrevOp =:= 59) orelse
-                    (PrevOp =:= 60))) of
+                ((PrevOp =:= 7) orelse (PrevOp =:= 8) orelse (PrevOp =:= 21) orelse (PrevOp =:= 60))) of
                 true -> xa_be_x64_pp_abl_rw(al_cdr(Xs), BackM, 0, [Ins | al_cons([51], Acc)]);
                 false -> xa_be_x64_pp_abl_rw(al_cdr(Xs), BackM, Op, al_cons(Ins, Acc))
             end

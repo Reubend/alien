@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 166 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5360,14 +5360,45 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// True when no `("len-of" v)` fact in `fs` references a variable in `dm`.
+// local
+[[nodiscard]] bool xa_air_r20dd_facts_no_def_p(auto fs, auto dm) {
+  if (al_is_null(fs)) {
+    return true;
+  } else if (al_is_pair(al_head(fs)) &&
+    al_equal(al_head(al_head(fs)), "len-of") &&
+    al_is_pair(al_tail(al_head(fs))) &&
+    al_has(dm, al_nth(int64_t{1}, al_head(fs)))) {
+    return false;
+  } else {
+    return xa_air_r20dd_facts_no_def_p(al_tail(fs), dm);
+  }
+}
+
+/// True when no block parameter in `ps` carries a `("len-of" v)` fact referencing `dm`.
+// local
+[[nodiscard]] bool xa_air_r20dd_params_no_def_p(auto ps, auto dm) {
+  if (al_is_null(ps)) {
+    return true;
+  } else if (xa_air_r20dd_facts_no_def_p(xa_air_v_param_facts(al_head(ps)), dm)) {
+    return xa_air_r20dd_params_no_def_p(al_tail(ps), dm);
+  } else {
+    return false;
+  }
+}
+
 // local
 [[nodiscard]] bool xa_air_r20dd_iv_no_def_p(std::vector<AlVal> iv, int64_t i, int64_t n, auto dm) {
   if (i >= n) {
     return true;
-  } else if (xa_air_r20dd_ops_no_def_p(xa_air_inst_args(al_vec_ref(iv, i)), dm)) {
-    return xa_air_r20dd_iv_no_def_p(iv, al_fx_add(i, int64_t{1}), n, dm);
   } else {
-    return false;
+    const auto ins = al_vec_ref(iv, i);
+    if (xa_air_r20dd_ops_no_def_p(xa_air_inst_args(ins), dm) &&
+      xa_air_r20dd_facts_no_def_p(xa_air_inst_facts(ins), dm)) {
+      return xa_air_r20dd_iv_no_def_p(iv, al_fx_add(i, int64_t{1}), n, dm);
+    } else {
+      return false;
+    }
   }
 }
 
@@ -5381,7 +5412,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto blk = al_vec_ref(blks, b);
     const auto iv = xa_air_blk_insts(blk);
     const auto tm = xa_air_blk_term(blk);
-    if (xa_air_r20dd_iv_no_def_p(iv, int64_t{0}, al_len(iv), dm) &&
+    if (xa_air_r20dd_params_no_def_p(xa_air_blk_params(blk), dm) &&
+      xa_air_r20dd_iv_no_def_p(iv, int64_t{0}, al_len(iv), dm) &&
       (al_is_null(tm) || xa_air_r20dd_ops_no_def_p(xa_air_term_args(tm), dm))) {
       return xa_air_r20dd_defs_local_p(blks, al_fx_add(b, int64_t{1}), nb, d1, d2, dm);
     } else {
@@ -5418,16 +5450,43 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Track any `("len-of" v)` fact referent in `dm` into the unique-external-def lattice (`'none`, var-str, `'many`).
+// local
+[[nodiscard]] AlVal xa_air_r20dd_facts_ext_def(auto fs, auto dm, auto found) {
+  if (al_is_null(fs)) {
+    return found;
+  } else {
+    const auto f = al_head(fs);
+    if (al_is_pair(f) &&
+      al_equal(al_head(f), "len-of") &&
+      al_is_pair(al_tail(f)) &&
+      al_has(dm, al_nth(int64_t{1}, f))) {
+      const auto v = al_nth(int64_t{1}, f);
+      if (al_eq(found, al_sym("none"))) {
+        return xa_air_r20dd_facts_ext_def(al_tail(fs), dm, v);
+      } else if (al_is_str(found) && al_equal(found, v)) {
+        return xa_air_r20dd_facts_ext_def(al_tail(fs), dm, found);
+      } else {
+        return al_sym("many");
+      }
+    } else {
+      return xa_air_r20dd_facts_ext_def(al_tail(fs), dm, found);
+    }
+  }
+}
+
 // local
 [[nodiscard]] AlVal xa_air_r20dd_iv_ext_def(std::vector<AlVal> iv, int64_t i, int64_t n, auto dm, auto found) {
   if (i >= n) {
     return found;
   } else {
-    const auto f1 = xa_air_r20dd_ops_ext_def(xa_air_inst_args(al_vec_ref(iv, i)), dm, found);
-    if (al_eq(f1, al_sym("many"))) {
+    const auto ins = al_vec_ref(iv, i);
+    const auto f1 = xa_air_r20dd_ops_ext_def(xa_air_inst_args(ins), dm, found);
+    const auto f2 = al_if(al_eq(f1, al_sym("many")), [&]() { return al_sym("many"); }, [&]() { return xa_air_r20dd_facts_ext_def(xa_air_inst_facts(ins), dm, f1); });
+    if (al_eq(f2, al_sym("many"))) {
       return al_sym("many");
     } else {
-      return xa_air_r20dd_iv_ext_def(iv, al_fx_add(i, int64_t{1}), n, dm, f1);
+      return xa_air_r20dd_iv_ext_def(iv, al_fx_add(i, int64_t{1}), n, dm, f2);
     }
   }
 }
@@ -5592,6 +5651,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto ins = al_vec_ref(iv, i);
     const auto ds = xa_air_inst_dsts(ins);
     const auto nargs = xa_air_opt_subst_ops(xa_air_inst_args(ins), sm, nullptr);
+    const auto fs = xa_air_inst_facts(ins);
+    const auto nfacts = al_if((al_is_pair(fs) && al_truthy(xa_air_opt_subst_facts_need_p(fs, sm))), [&]() { return xa_air_opt_subst_facts(fs, sm, nullptr); }, [&]() { return fs; });
     const auto dr = [&]() -> AlVal {
       if (al_is_pair(ds)) {
         const auto onm = xa_air_v_dst_name(al_head(ds));
@@ -5605,9 +5666,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_head(dr),
       xa_air_inst_op(ins),
       nargs,
-      xa_air_inst_attrs(ins),
+      nfacts,
       xa_air_inst_src(ins),
-      xa_air_inst_facts(ins)
+      xa_air_inst_attrs(ins)
     );
     return xa_air_r20dd_clone_iv(
       iv,
@@ -5828,11 +5889,40 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// True when any operand in `ops` is a `blk-ref` targeting `bnm` (e.g. `h.catch.enter (blk h)`).
+// local
+[[nodiscard]] bool xa_air_r20rf_ops_has_blk_p(auto ops, std::string bnm) {
+  if (al_is_null(ops)) {
+    return false;
+  } else if (al_eq(xa_air_v_op_tag(al_head(ops)), al_sym("blk-ref")) &&
+    al_equal(al_str(xa_air_v_op_arg1(al_head(ops))), bnm)) {
+    return true;
+  } else {
+    return xa_air_r20rf_ops_has_blk_p(al_tail(ops), bnm);
+  }
+}
+
+/// True when any instruction in `iv` carries an instruction-level branch/unwind edge to `bnm`.
+// local
+[[nodiscard]] bool xa_air_r20rf_inst_has_blk_p(std::vector<AlVal> iv, int64_t i, int64_t n, std::string bnm) {
+  if (i >= n) {
+    return false;
+  } else if (xa_air_r20rf_ops_has_blk_p(xa_air_inst_args(al_vec_ref(iv, i)), bnm)) {
+    return true;
+  } else {
+    return xa_air_r20rf_inst_has_blk_p(iv, al_fx_add(i, int64_t{1}), n, bnm);
+  }
+}
+
 [[nodiscard]] AlVal xa_air_r20_rf_edge_rm(int64_t b, std::vector<AlVal> blks, auto bi, auto preds_m, auto def_m, auto vt, auto out_rm_m, auto idom) {
   const auto idb = al_get(idom, b);
   const auto rm0 = al_if(((b > int64_t{0}) && (!al_is_null(idb)) && al_has(out_rm_m, idb)), [&]() { return al_get(out_rm_m, idb); }, [&]() { return AlMap{}; });
   const auto ps = al_get(preds_m, b);
-  if (!((b > int64_t{0}) && al_is_pair(ps) && al_is_null(al_tail(ps)))) {
+  const auto bblk = al_if((b > int64_t{0}), [&]() { return al_vec_ref(blks, b); }, [&]() { return nullptr; });
+  if (!((b > int64_t{0}) &&
+    al_is_pair(ps) &&
+    al_is_null(al_tail(ps)) &&
+    (!(al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(bblk), "handler")))))) {
     return rm0;
   } else {
     const auto p = al_head(ps);
@@ -5849,7 +5939,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else {
       const auto tb = al_get(bi, al_str(xa_air_v_op_arg1(al_nth(int64_t{1}, tas))));
       const auto fb = al_get(bi, al_str(xa_air_v_op_arg1(al_nth(int64_t{2}, tas))));
-      if (al_is_null(tb) || al_is_null(fb) || (tb == fb)) {
+      const auto piv = xa_air_blk_insts(pblk);
+      if (al_is_null(tb) ||
+        al_is_null(fb) ||
+        (tb == fb) ||
+        ((!(b == tb)) && (!(b == fb))) ||
+        xa_air_r20rf_inst_has_blk_p(piv, int64_t{0}, al_len(piv), al_str(xa_air_blk_name(bblk)))) {
         return rm0;
       } else {
         const auto is_t = (b == tb);

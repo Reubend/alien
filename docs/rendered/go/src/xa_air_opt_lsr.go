@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 166 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4514,14 +4514,45 @@ func xaAirR20ddOpsNoDefP(ops any, dm any) bool {
 	}
 }
 
+// True when no `("len-of" v)` fact in `fs` references a variable in `dm`.
+// local
+func xaAirR20ddFactsNoDefP(fs any, dm any) bool {
+	if (fs == nil) {
+		return true
+	} else if (pairp(alHead(fs)) &&
+		alEqual(alHead(alHead(fs)), "len-of") &&
+		pairp(alTail(alHead(fs))) &&
+		alHas(dm, nth(1, alHead(fs)))) {
+		return nil
+	} else {
+		return xaAirR20ddFactsNoDefP(alTail(fs), dm)
+	}
+}
+
+// True when no block parameter in `ps` carries a `("len-of" v)` fact referencing `dm`.
+// local
+func xaAirR20ddParamsNoDefP(ps any, dm any) bool {
+	if (ps == nil) {
+		return true
+	} else if alTruthy(xaAirR20ddFactsNoDefP(xaAirVParamFacts(alHead(ps)), dm)) {
+		return xaAirR20ddParamsNoDefP(alTail(ps), dm)
+	} else {
+		return nil
+	}
+}
+
 // local
 func xaAirR20ddIvNoDefP(iv []any, i int64, n int64, dm any) bool {
 	if (i >= n) {
 		return true
-	} else if alTruthy(xaAirR20ddOpsNoDefP(xaAirInstArgs(alVecRef(iv, i)), dm)) {
-		return xaAirR20ddIvNoDefP(iv, alWrap((i + 1)), n, dm)
 	} else {
-		panic("non-exhaustive")
+		ins := alVecRef(iv, i)
+		if (alTruthy(xaAirR20ddOpsNoDefP(xaAirInstArgs(ins), dm)) &&
+			alTruthy(xaAirR20ddFactsNoDefP(xaAirInstFacts(ins), dm))) {
+			return xaAirR20ddIvNoDefP(iv, alWrap((i + 1)), n, dm)
+		} else {
+			panic("non-exhaustive")
+		}
 	}
 }
 
@@ -4535,7 +4566,8 @@ func xaAirR20ddDefsLocalP(blks []any, b int64, nb int64, d1 int64, d2 int64, dm 
 		blk := alVecRef(blks, b)
 		iv := xaAirBlkInsts(blk)
 		tm := xaAirBlkTerm(blk)
-		if (alTruthy(xaAirR20ddIvNoDefP(iv, 0, alLen(iv), dm)) &&
+		if (alTruthy(xaAirR20ddParamsNoDefP(xaAirBlkParams(blk), dm)) &&
+			alTruthy(xaAirR20ddIvNoDefP(iv, 0, alLen(iv), dm)) &&
 			((tm == nil) || alTruthy(xaAirR20ddOpsNoDefP(xaAirTermArgs(tm), dm)))) {
 			return xaAirR20ddDefsLocalP(blks, alWrap((b + 1)), nb, d1, d2, dm)
 		} else {
@@ -4572,16 +4604,40 @@ func xaAirR20ddOpsExtDef(ops any, dm any, found any) any {
 	}
 }
 
+// Track any `("len-of" v)` fact referent in `dm` into the unique-external-def lattice (`'none`, var-str, `'many`).
+// local
+func xaAirR20ddFactsExtDef(fs any, dm any, found any) any {
+	if (fs == nil) {
+		return found
+	} else {
+		f := alHead(fs)
+		if (pairp(f) && alEqual(alHead(f), "len-of") && pairp(alTail(f)) && alHas(dm, nth(1, f))) {
+			v := nth(1, f)
+			if alEq(found, alSym("none")) {
+				return xaAirR20ddFactsExtDef(alTail(fs), dm, v)
+			} else if (stringp(found) && alEqual(found, v)) {
+				return xaAirR20ddFactsExtDef(alTail(fs), dm, found)
+			} else {
+				return alSym("many")
+			}
+		} else {
+			return xaAirR20ddFactsExtDef(alTail(fs), dm, found)
+		}
+	}
+}
+
 // local
 func xaAirR20ddIvExtDef(iv []any, i int64, n int64, dm any, found any) any {
 	if (i >= n) {
 		return found
 	} else {
-		f1 := xaAirR20ddOpsExtDef(xaAirInstArgs(alVecRef(iv, i)), dm, found)
-		if alEq(f1, alSym("many")) {
+		ins := alVecRef(iv, i)
+		f1 := xaAirR20ddOpsExtDef(xaAirInstArgs(ins), dm, found)
+		f2 := func() any { if alEq(f1, alSym("many")) { return alSym("many") }; return xaAirR20ddFactsExtDef(xaAirInstFacts(ins), dm, f1) }()
+		if alEq(f2, alSym("many")) {
 			return alSym("many")
 		} else {
-			return xaAirR20ddIvExtDef(iv, alWrap((i + 1)), n, dm, f1)
+			return xaAirR20ddIvExtDef(iv, alWrap((i + 1)), n, dm, f2)
 		}
 	}
 }
@@ -4782,6 +4838,8 @@ func xaAirR20ddCloneIv(iv []any, i int64, n int64, sm any, pfx string, acc any) 
 		ins := alVecRef(iv, i)
 		ds := xaAirInstDsts(ins)
 		nargs := xaAirOptSubstOps(xaAirInstArgs(ins), sm, nil)
+		fs := xaAirInstFacts(ins)
+		nfacts := func() any { if (pairp(fs) && alTruthy(xaAirOptSubstFactsNeedP(fs, sm))) { return xaAirOptSubstFacts(fs, sm, nil) }; return fs }()
 		dr := func() any {
 			if pairp(ds) {
 				onm := xaAirVDstName(alHead(ds))
@@ -4791,14 +4849,7 @@ func xaAirR20ddCloneIv(iv []any, i int64, n int64, sm any, pfx string, acc any) 
 				return alCons(ds, sm)
 			}
 		}()
-		nins := xaAirMkInst(
-			alHead(dr),
-			xaAirInstOp(ins),
-			nargs,
-			xaAirInstAttrs(ins),
-			xaAirInstSrc(ins),
-			xaAirInstFacts(ins),
-		)
+		nins := xaAirMkInst(alHead(dr), xaAirInstOp(ins), nargs, nfacts, xaAirInstSrc(ins), xaAirInstAttrs(ins))
 		return xaAirR20ddCloneIv(iv, alWrap((i + 1)), n, alTail(dr), pfx, alCons(nins, acc))
 	}
 }
@@ -4968,11 +5019,40 @@ func xaAirR20rfIsect(old any, lo int64, hi int64) any {
 	}
 }
 
+// True when any operand in `ops` is a `blk-ref` targeting `bnm` (e.g. `h.catch.enter (blk h)`).
+// local
+func xaAirR20rfOpsHasBlkP(ops any, bnm string) bool {
+	if (ops == nil) {
+		return nil
+	} else if (alEq(xaAirVOpTag(alHead(ops)), alSym("blk-ref")) &&
+		alEqual(alStr(xaAirVOpArg1(alHead(ops))), bnm)) {
+		return true
+	} else {
+		return xaAirR20rfOpsHasBlkP(alTail(ops), bnm)
+	}
+}
+
+// True when any instruction in `iv` carries an instruction-level branch/unwind edge to `bnm`.
+// local
+func xaAirR20rfInstHasBlkP(iv []any, i int64, n int64, bnm string) bool {
+	if (i >= n) {
+		return nil
+	} else if alTruthy(xaAirR20rfOpsHasBlkP(xaAirInstArgs(alVecRef(iv, i)), bnm)) {
+		return true
+	} else {
+		return xaAirR20rfInstHasBlkP(iv, alWrap((i + 1)), n, bnm)
+	}
+}
+
 func xaAirR20RfEdgeRm(b int64, blks []any, bi any, predsM any, defM any, vt any, outRmM any, idom any) any {
 	idb := alGet(idom, b)
 	rm0 := func() any { if ((b > 0) && (!(idb == nil)) && alHas(outRmM, idb)) { return alGet(outRmM, idb) }; return map[any]any{} }()
 	ps := alGet(predsM, b)
-	if (!((b > 0) && pairp(ps) && (alTail(ps) == nil))) {
+	bblk := func() any { if (b > 0) { return alVecRef(blks, b) }; return nil }()
+	if (!((b > 0) &&
+		pairp(ps) &&
+		(alTail(ps) == nil) &&
+		(!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(bblk), "handler")))))) {
 		return rm0
 	} else {
 		p := alHead(ps)
@@ -4989,7 +5069,12 @@ func xaAirR20RfEdgeRm(b int64, blks []any, bi any, predsM any, defM any, vt any,
 		} else {
 			tb := alGet(bi, alStr(xaAirVOpArg1(nth(1, tas))))
 			fb := alGet(bi, alStr(xaAirVOpArg1(nth(2, tas))))
-			if ((tb == nil) || (fb == nil) || (tb == fb)) {
+			piv := xaAirBlkInsts(pblk)
+			if ((tb == nil) ||
+				(fb == nil) ||
+				(tb == fb) ||
+				((!(b == tb)) && (!(b == fb))) ||
+				alTruthy(xaAirR20rfInstHasBlkP(piv, 0, alLen(piv), alStr(xaAirBlkName(bblk))))) {
 				return rm0
 			} else {
 				isT := (b == tb)

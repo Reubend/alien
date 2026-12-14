@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 220 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -7645,9 +7645,46 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Collect SSA variable names referenced as operand 0 of `h.refine` in `iv` (cannot be deleted via imm substitution).
+// local
+[[nodiscard]] AlVal xa_air_r18_href_iv(std::vector<AlVal> iv, int64_t i, int64_t n, auto m) {
+  if (i >= n) {
+    return m;
+  } else {
+    const auto ins = al_vec_ref(iv, i);
+    const auto as = xa_air_inst_args(ins);
+    const auto m1 = [&]() -> AlVal {
+      if (al_equal(al_str(xa_air_inst_op(ins)), "h.refine") &&
+        al_is_pair(as) &&
+        al_eq(xa_air_v_op_tag(al_head(as)), al_sym("var"))) {
+        return al_put(m, xa_air_v_op_arg1(al_head(as)), true);
+      } else {
+        return m;
+      }
+    }();
+    return xa_air_r18_href_iv(iv, al_fx_add(i, int64_t{1}), n, m1);
+  }
+}
+
+/// Collect SSA variable names referenced as operand 0 of `h.refine` across `blks`.
+// local
+[[nodiscard]] AlVal xa_air_r18_href_blks(std::vector<AlVal> blks, int64_t b, int64_t nb, auto m) {
+  if (b >= nb) {
+    return m;
+  } else {
+    const auto iv = xa_air_blk_insts(al_vec_ref(blks, b));
+    return xa_air_r18_href_blks(
+      blks,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      xa_air_r18_href_iv(iv, int64_t{0}, al_len(iv), m)
+    );
+  }
+}
+
 /// Fold `(l.load (type i64) v (i 3))` -> `(i lv)` across all `v` in `eqm` (safe under `xa-air-r18lp-hdr-safe-p`).
 // local
-[[nodiscard]] AlVal xa_air_r18al_fold_iv(std::vector<AlVal> iv, int64_t i, int64_t n, auto eqm, int64_t lv, auto sub_m, auto acc, auto chg) {
+[[nodiscard]] AlVal xa_air_r18al_fold_iv(std::vector<AlVal> iv, int64_t i, int64_t n, auto eqm, auto href_m, int64_t lv, auto sub_m, auto acc, auto chg) {
   if (i >= n) {
     return al_list(
       al_if(al_truthy(chg), [&]() { return xa_air_list_to_vec(al_reverse(acc)); }, [&]() { return iv; }),
@@ -7665,6 +7702,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_is_null(xa_air_inst_facts(ins)) &&
       al_is_pair(ds) &&
       al_is_null(al_tail(ds)) &&
+      (!(al_has(href_m, xa_air_v_dst_name(al_head(ds))))) &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, as)), al_sym("imm-type")) &&
       al_equal(al_str(xa_air_v_op_arg1(al_nth(int64_t{0}, as))), "i64") &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("var")) &&
@@ -7676,6 +7714,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_fx_add(i, int64_t{1}),
         n,
         eqm,
+        href_m,
         lv,
         al_put(sub_m, xa_air_v_dst_name(al_head(ds)), al_list(al_sym("imm-i"), lv)),
         acc,
@@ -7687,6 +7726,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_fx_add(i, int64_t{1}),
         n,
         eqm,
+        href_m,
         lv,
         sub_m,
         al_cons(ins, acc),
@@ -7697,7 +7737,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r18al_fold_blks(std::vector<AlVal> blks, int64_t b, int64_t nb, auto eqm, int64_t lv, auto sub_m, auto acc, auto chg) {
+[[nodiscard]] AlVal xa_air_r18al_fold_blks(std::vector<AlVal> blks, int64_t b, int64_t nb, auto eqm, auto href_m, int64_t lv, auto sub_m, auto acc, auto chg) {
   if (b >= nb) {
     if (!al_truthy(chg)) {
       return blks;
@@ -7708,7 +7748,17 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto blk = al_vec_ref(blks, b);
     const auto iv = xa_air_blk_insts(blk);
-    const auto r = xa_air_r18al_fold_iv(iv, int64_t{0}, al_len(iv), eqm, lv, sub_m, nullptr, nullptr);
+    const auto r = xa_air_r18al_fold_iv(
+      iv,
+      int64_t{0},
+      al_len(iv),
+      eqm,
+      href_m,
+      lv,
+      sub_m,
+      nullptr,
+      nullptr
+    );
     const auto nbk = [&]() -> AlVal {
       if (al_truthy(al_nth(int64_t{2}, r))) {
         return xa_air_mk_blk(
@@ -7728,6 +7778,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_fx_add(b, int64_t{1}),
       nb,
       eqm,
+      href_m,
       lv,
       al_nth(int64_t{1}, r),
       al_cons(nbk, acc),
@@ -7794,7 +7845,23 @@ template <typename C> inline auto al_reverse(const C& xs) {
           xa_air_blk_attrs(b0)
         );
         const auto nblks0 = xa_air_r2_apply_edits(blks, int64_t{0}, nb, al_put(AlMap{}, int64_t{0}, nb0), nullptr);
-        const auto nblks = al_if((al_len(eqm) > int64_t{0}), [&]() { return xa_air_r18al_fold_blks(nblks0, int64_t{0}, nb, eqm, lv, AlMap{}, nullptr, nullptr); }, [&]() { return nblks0; });
+        const auto nblks = [&]() -> AlVal {
+          if (al_len(eqm) > int64_t{0}) {
+            return xa_air_r18al_fold_blks(
+              nblks0,
+              int64_t{0},
+              nb,
+              eqm,
+              xa_air_r18_href_blks(nblks0, int64_t{0}, nb, AlMap{}),
+              lv,
+              AlMap{},
+              nullptr,
+              nullptr
+            );
+          } else {
+            return nblks0;
+          }
+        }();
         const auto nf0 = xa_air_mk_fn(
           xa_air_fn_name(fn),
           nps,
@@ -8151,7 +8218,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r18rf_fold_iv(std::vector<AlVal> iv, int64_t i, int64_t n, auto vt, auto def_m, auto rm, auto sub_m, auto acc, auto chg) {
+[[nodiscard]] AlVal xa_air_r18rf_fold_iv(std::vector<AlVal> iv, int64_t i, int64_t n, auto vt, auto def_m, auto href_m, auto rm, auto sub_m, auto acc, auto chg) {
   if (i >= n) {
     return al_list(
       al_if(al_truthy(chg), [&]() { return xa_air_list_to_vec(al_reverse(acc)); }, [&]() { return iv; }),
@@ -8349,6 +8416,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         n,
         vt,
         def_m,
+        href_m,
         rm,
         sub_m,
         al_cons(ni, acc),
@@ -8370,12 +8438,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
         n,
         vt,
         def_m,
+        href_m,
         al_if(al_is_pair(nr), [&]() { return al_put(rm, dnm, nr); }, [&]() { return rm; }),
         sub_m,
         al_cons(ni, acc),
         true
       );
-    } else if (!al_is_null(repl)) {
+    } else if ((!al_is_null(repl)) &&
+      ((!(al_has(href_m, dnm))) ||
+        al_eq(xa_air_v_op_tag(xa_air_opt_subst_resolve(repl, sub_m, int64_t{0})), al_sym("var")))) {
       const auto nr = xa_air_r18rf_op_rng(repl, rm);
       return xa_air_r18rf_fold_iv(
         iv,
@@ -8383,6 +8454,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         n,
         vt,
         def_m,
+        href_m,
         al_if(al_is_pair(nr), [&]() { return al_put(rm, dnm, nr); }, [&]() { return rm; }),
         al_put(sub_m, dnm, repl),
         acc,
@@ -8396,6 +8468,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         n,
         vt,
         def_m,
+        href_m,
         al_if(al_is_pair(nr), [&]() { return al_put(rm, dnm, nr); }, [&]() { return rm; }),
         sub_m,
         al_cons(ins, acc),
@@ -8406,7 +8479,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r18rf_rpo(auto rpo, std::vector<AlVal> blks, auto bi, auto preds_m, auto idom, auto vt, auto def_m, int64_t nb, auto rm_entry, auto out_rm_m, auto sub_m, auto edits, auto chg) {
+[[nodiscard]] AlVal xa_air_r18rf_rpo(auto rpo, std::vector<AlVal> blks, auto bi, auto preds_m, auto idom, auto vt, auto def_m, auto href_m, int64_t nb, auto rm_entry, auto out_rm_m, auto sub_m, auto edits, auto chg) {
   if (al_is_null(rpo)) {
     return al_list(xa_air_r2_apply_edits(blks, int64_t{0}, nb, edits, nullptr), sub_m, chg);
   } else {
@@ -8421,6 +8494,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_len(iv),
       vt,
       def_m,
+      href_m,
       rm0,
       sub_m,
       nullptr,
@@ -8449,6 +8523,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       idom,
       vt,
       def_m,
+      href_m,
       nb,
       rm_entry,
       al_put(out_rm_m, b, al_nth(int64_t{1}, r)),
@@ -8475,6 +8550,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return fn;
     } else {
       const auto def_m = al_nth(int64_t{0}, xa_air_r1_scan_blks(blks, int64_t{0}, nb, AlMap{}, AlMap{}, AlMap{}, AlMap{}));
+      const auto href_m = xa_air_r18_href_blks(blks, int64_t{0}, nb, AlMap{});
       const auto rm0 = xa_air_r18rf_seed_params(xa_air_fn_params(fn), AlMap{});
       const auto r = xa_air_r18rf_rpo(
         rpo,
@@ -8484,6 +8560,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         idom,
         vt,
         def_m,
+        href_m,
         nb,
         rm0,
         AlMap{},

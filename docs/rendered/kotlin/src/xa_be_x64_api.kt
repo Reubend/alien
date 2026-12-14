@@ -4052,7 +4052,7 @@ fun xaBeX64PpThreadCmpJmp(ir: Any?): Any? {
 
 // General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
 // Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
-// branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+// branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
 // so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
 private fun xaBeX64PpAblScan(xs: Any?, idx: Long, posM: Any?, backM: Any?): Any? {
     if (xs == null) {
@@ -4082,7 +4082,7 @@ private fun xaBeX64PpAblRw(xs: Any?, backM: Any?, prevOp: Long, acc: Any?): Any?
         val op = ins.first
         if (op == 0L &&
             backM.containsKey(nth(1L, ins)) &&
-            (prevOp == 7L || prevOp == 21L || prevOp == 75L || prevOp == 59L || prevOp == 60L)) {
+            (prevOp == 7L || prevOp == 8L || prevOp == 21L || prevOp == 60L)) {
             return xaBeX64PpAblRw(xs.second, backM, 0L, Pair(ins, Pair(listOf(51L), acc)))
         } else {
             return xaBeX64PpAblRw(xs.second, backM, op, Pair(ins, acc))

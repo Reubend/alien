@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 218 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 220 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_v_check_pack/9, xa_air_opt_r16_fixword_i32_p/3, xa_air_opt_r16_fixword_tag0_p/1, xa_air_opt_r16_inl_leaf_pwf_fns/2, xa_air_opt_r16_avx2_divsqrt_fn/1, xa_air_opt_r16_f64_divsqrt_slp_fn/1, xa_air_opt_r16_f64_divsqrt_slp_text/1, xa_air_opt_r17_hot_layout_fn/1, xa_air_r17sf_edge_ult_lim/9, xa_air_r17sf_dom_ub/5, xa_air_opt_r17_storex_fwd_fn/1, xa_air_opt_r17_prom_entry_loop_fn/1, xa_air_r18lp_hdr_safe_p_ex/5, xa_air_r18lp_hdr_safe_p/4, xa_air_r18lp_collect/5, xa_air_opt_r18_prop_arg_len_fns_data/5, xa_air_opt_r18_post_r10_len_data/2, xa_air_opt_r18_range_fold_fn/1, xa_air_opt_r18_alg_sel_fn/1, xa_air_opt_r18_prop_len_text/1, xa_air_opt_r17_post_mod_text/1, xa_air_opt_r17_post_mod_fn/1]).
 
@@ -6568,10 +6568,39 @@ xa_air_r18al_scan_fns(Fns, LpresM, DeadM, AccM) ->
             end
     end.
 
+%% Collect SSA variable names referenced as operand 0 of `h.refine` in `iv` (cannot be deleted via imm substitution).
+% local
+% -spec xa_air_r18_href_iv(list(), integer(), integer(), any()) -> any().
+xa_air_r18_href_iv(Iv, I, N, M) ->
+    case (I >= N) of
+        true -> M;
+        false ->
+            Ins = al_at(Iv, I),
+            As = xa_air_inst_args(Ins),
+            M1 = case ((al_str(xa_air_inst_op(Ins)) =:= "h.refine") andalso
+                (is_list(As) andalso As =/= []) andalso
+                (xa_air_v_op_tag(al_car(As)) =:= var)) of
+                true -> al_put(M, xa_air_v_op_arg1(al_car(As)), true);
+                false -> M
+            end,
+            xa_air_r18_href_iv(Iv, al_wrap((I + 1)), N, M1)
+    end.
+
+%% Collect SSA variable names referenced as operand 0 of `h.refine` across `blks`.
+% local
+% -spec xa_air_r18_href_blks(list(), integer(), integer(), any()) -> any().
+xa_air_r18_href_blks(Blks, B, Nb, M) ->
+    case (B >= Nb) of
+        true -> M;
+        false ->
+            Iv = xa_air_blk_insts(al_at(Blks, B)),
+            xa_air_r18_href_blks(Blks, al_wrap((B + 1)), Nb, xa_air_r18_href_iv(Iv, 0, al_len(Iv), M))
+    end.
+
 %% Fold `(l.load (type i64) v (i 3))` -> `(i lv)` across all `v` in `eqm` (safe under `xa-air-r18lp-hdr-safe-p`).
 % local
-% -spec xa_air_r18al_fold_iv(list(), integer(), integer(), any(), integer(), any(), any(), any()) -> any().
-xa_air_r18al_fold_iv(Iv, I, N, Eqm, Lv, SubM, Acc, Chg) ->
+% -spec xa_air_r18al_fold_iv(list(), integer(), integer(), any(), any(), integer(), any(), any(), any()) -> any().
+xa_air_r18al_fold_iv(Iv, I, N, Eqm, HrefM, Lv, SubM, Acc, Chg) ->
     case (I >= N) of
         true ->
             [
@@ -6593,6 +6622,7 @@ xa_air_r18al_fold_iv(Iv, I, N, Eqm, Lv, SubM, Acc, Chg) ->
                 al_null(xa_air_inst_facts(Ins)) andalso
                 (is_list(Ds) andalso Ds =/= []) andalso
                 al_null(al_cdr(Ds)) andalso
+                (not maps:is_key(xa_air_v_dst_name(al_car(Ds)), HrefM)) andalso
                 (xa_air_v_op_tag(al_nth(0, As)) =:= 'imm-type') andalso
                 (al_str(xa_air_v_op_arg1(al_nth(0, As))) =:= "i64") andalso
                 (xa_air_v_op_tag(al_nth(1, As)) =:= var) andalso
@@ -6605,18 +6635,19 @@ xa_air_r18al_fold_iv(Iv, I, N, Eqm, Lv, SubM, Acc, Chg) ->
                         al_wrap((I + 1)),
                         N,
                         Eqm,
+                        HrefM,
                         Lv,
                         al_put(SubM, xa_air_v_dst_name(al_car(Ds)), ['imm-i', Lv]),
                         Acc,
                         true
                     );
-                false -> xa_air_r18al_fold_iv(Iv, al_wrap((I + 1)), N, Eqm, Lv, SubM, al_cons(Ins, Acc), Chg)
+                false -> xa_air_r18al_fold_iv(Iv, al_wrap((I + 1)), N, Eqm, HrefM, Lv, SubM, al_cons(Ins, Acc), Chg)
             end
     end.
 
 % local
-% -spec xa_air_r18al_fold_blks(list(), integer(), integer(), any(), integer(), any(), any(), any()) -> any().
-xa_air_r18al_fold_blks(Blks, B, Nb, Eqm, Lv, SubM, Acc, Chg) ->
+% -spec xa_air_r18al_fold_blks(list(), integer(), integer(), any(), any(), integer(), any(), any(), any()) -> any().
+xa_air_r18al_fold_blks(Blks, B, Nb, Eqm, HrefM, Lv, SubM, Acc, Chg) ->
     case (B >= Nb) of
         true ->
             case (not al_truthy(Chg)) of
@@ -6628,7 +6659,7 @@ xa_air_r18al_fold_blks(Blks, B, Nb, Eqm, Lv, SubM, Acc, Chg) ->
         false ->
             Blk = al_at(Blks, B),
             Iv = xa_air_blk_insts(Blk),
-            R = xa_air_r18al_fold_iv(Iv, 0, al_len(Iv), Eqm, Lv, SubM, nil, nil),
+            R = xa_air_r18al_fold_iv(Iv, 0, al_len(Iv), Eqm, HrefM, Lv, SubM, nil, nil),
             Nbk = case al_truthy(al_nth(2, R)) of
                 true ->
                     xa_air_mk_blk(
@@ -6646,6 +6677,7 @@ xa_air_r18al_fold_blks(Blks, B, Nb, Eqm, Lv, SubM, Acc, Chg) ->
                 al_wrap((B + 1)),
                 Nb,
                 Eqm,
+                HrefM,
                 Lv,
                 al_nth(1, R),
                 al_cons(Nbk, Acc),
@@ -6702,7 +6734,18 @@ xa_air_r18al_apply_fn(Fn, Lv, LpM) ->
                             ),
                             Nblks0 = xa_air_r2_apply_edits(Blks, 0, Nb, al_put(#{}, 0, Nb0), nil),
                             Nblks = case (al_len(Eqm) > 0) of
-                                true -> xa_air_r18al_fold_blks(Nblks0, 0, Nb, Eqm, Lv, #{}, nil, nil);
+                                true ->
+                                    xa_air_r18al_fold_blks(
+                                        Nblks0,
+                                        0,
+                                        Nb,
+                                        Eqm,
+                                        xa_air_r18_href_blks(Nblks0, 0, Nb, #{}),
+                                        Lv,
+                                        #{},
+                                        nil,
+                                        nil
+                                    );
                                 false -> Nblks0
                             end,
                             Nf0 = xa_air_mk_fn(
@@ -7049,8 +7092,8 @@ xa_air_r18rf_inst_rng(Op, As, Vt, DefM, Rm) ->
     end.
 
 % local
-% -spec xa_air_r18rf_fold_iv(list(), integer(), integer(), any(), any(), any(), any(), any(), any()) -> any().
-xa_air_r18rf_fold_iv(Iv, I, N, Vt, DefM, Rm, SubM, Acc, Chg) ->
+% -spec xa_air_r18rf_fold_iv(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r18rf_fold_iv(Iv, I, N, Vt, DefM, HrefM, Rm, SubM, Acc, Chg) ->
     case (I >= N) of
         true ->
             [
@@ -7245,7 +7288,7 @@ xa_air_r18rf_fold_iv(Iv, I, N, Vt, DefM, Rm, SubM, Acc, Chg) ->
                     xa_air_inst_src(Ins),
                     nil
                 ),
-                xa_air_r18rf_fold_iv(Iv, al_wrap((I + 1)), N, Vt, DefM, Rm, SubM, al_cons(Ni, Acc), true);
+                xa_air_r18rf_fold_iv(Iv, al_wrap((I + 1)), N, Vt, DefM, HrefM, Rm, SubM, al_cons(Ni, Acc), true);
                 false -> case ((is_list(Repl) andalso Repl =/= []) andalso (al_car(Repl) =:= inst)) of
                     true -> Ni_1 = xa_air_mk_inst(Ds, al_nth(1, Repl), al_nth(2, Repl), nil, xa_air_inst_src(Ins), nil),
                     Nr = xa_air_r18rf_inst_rng(al_nth(1, Repl), al_nth(2, Repl), Vt, DefM, Rm),
@@ -7255,6 +7298,7 @@ xa_air_r18rf_fold_iv(Iv, I, N, Vt, DefM, Rm, SubM, Acc, Chg) ->
                         N,
                         Vt,
                         DefM,
+                        HrefM,
                         case (is_list(Nr) andalso Nr =/= []) of
                             true -> al_put(Rm, Dnm, Nr);
                             false -> Rm
@@ -7263,7 +7307,9 @@ xa_air_r18rf_fold_iv(Iv, I, N, Vt, DefM, Rm, SubM, Acc, Chg) ->
                         al_cons(Ni_1, Acc),
                         true
                     );
-                    false -> case (not (Repl =:= nil orelse Repl =:= [])) of
+                    false -> case ((not (Repl =:= nil orelse Repl =:= [])) andalso
+                        ((not maps:is_key(Dnm, HrefM)) orelse
+                            (xa_air_v_op_tag(xa_air_opt_subst_resolve(Repl, SubM, 0)) =:= var))) of
                         true -> Nr_1 = xa_air_r18rf_op_rng(Repl, Rm),
                         xa_air_r18rf_fold_iv(
                             Iv,
@@ -7271,6 +7317,7 @@ xa_air_r18rf_fold_iv(Iv, I, N, Vt, DefM, Rm, SubM, Acc, Chg) ->
                             N,
                             Vt,
                             DefM,
+                            HrefM,
                             case (is_list(Nr_1) andalso Nr_1 =/= []) of
                                 true -> al_put(Rm, Dnm, Nr_1);
                                 false -> Rm
@@ -7289,6 +7336,7 @@ xa_air_r18rf_fold_iv(Iv, I, N, Vt, DefM, Rm, SubM, Acc, Chg) ->
                             N,
                             Vt,
                             DefM,
+                            HrefM,
                             case (is_list(Nr_2) andalso Nr_2 =/= []) of
                                 true -> al_put(Rm, Dnm, Nr_2);
                                 false -> Rm
@@ -7303,8 +7351,8 @@ xa_air_r18rf_fold_iv(Iv, I, N, Vt, DefM, Rm, SubM, Acc, Chg) ->
     end.
 
 % local
-% -spec xa_air_r18rf_rpo(any(), list(), any(), any(), any(), any(), any(), integer(), any(), any(), any(), any(), any()) -> any().
-xa_air_r18rf_rpo(Rpo, Blks, Bi, PredsM, Idom, Vt, DefM, Nb, RmEntry, OutRmM, SubM, Edits, Chg) ->
+% -spec xa_air_r18rf_rpo(any(), list(), any(), any(), any(), any(), any(), any(), integer(), any(), any(), any(), any(), any()) -> any().
+xa_air_r18rf_rpo(Rpo, Blks, Bi, PredsM, Idom, Vt, DefM, HrefM, Nb, RmEntry, OutRmM, SubM, Edits, Chg) ->
     case (Rpo =:= nil orelse Rpo =:= []) of
         true -> [xa_air_r2_apply_edits(Blks, 0, Nb, Edits, nil), SubM, Chg];
         false ->
@@ -7316,7 +7364,7 @@ xa_air_r18rf_rpo(Rpo, Blks, Bi, PredsM, Idom, Vt, DefM, Nb, RmEntry, OutRmM, Sub
                 false -> xa_air_r20_rf_edge_rm(B, Blks, Bi, PredsM, DefM, Vt, OutRmM, Idom)
             end,
             Rm0 = xa_air_r18rf_seed_params(xa_air_blk_params(Blk), RmIn),
-            R = xa_air_r18rf_fold_iv(Iv, 0, al_len(Iv), Vt, DefM, Rm0, SubM, nil, nil),
+            R = xa_air_r18rf_fold_iv(Iv, 0, al_len(Iv), Vt, DefM, HrefM, Rm0, SubM, nil, nil),
             Bchg = al_nth(3, R),
             Edits1 = case al_truthy(Bchg) of
                 true ->
@@ -7338,6 +7386,7 @@ xa_air_r18rf_rpo(Rpo, Blks, Bi, PredsM, Idom, Vt, DefM, Nb, RmEntry, OutRmM, Sub
                 Idom,
                 Vt,
                 DefM,
+                HrefM,
                 Nb,
                 RmEntry,
                 al_put(OutRmM, B, al_nth(1, R)),
@@ -7363,8 +7412,9 @@ xa_air_opt_r18_range_fold_fn(Fn) ->
                 true -> Fn;
                 false ->
                     DefM = al_nth(0, xa_air_r1_scan_blks(Blks, 0, Nb, #{}, #{}, #{}, #{})),
+                    HrefM = xa_air_r18_href_blks(Blks, 0, Nb, #{}),
                     Rm0 = xa_air_r18rf_seed_params(xa_air_fn_params(Fn), #{}),
-                    R = xa_air_r18rf_rpo(Rpo, Blks, Bi, PredsM, Idom, Vt, DefM, Nb, Rm0, #{}, #{}, #{}, nil),
+                    R = xa_air_r18rf_rpo(Rpo, Blks, Bi, PredsM, Idom, Vt, DefM, HrefM, Nb, Rm0, #{}, #{}, #{}, nil),
                     case (not al_truthy(al_nth(2, R))) of
                         true -> Fn;
                         false ->
