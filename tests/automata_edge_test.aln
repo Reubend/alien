@@ -339,26 +339,145 @@
     (and (check (fx= (fm/fm-count f1 q) (sa/sa-count (ok (sa/sa-build t)) q)) "FM 70 KB bit-sliced build O(1) stack")
          (check (fm-roundtrip-loop f1 f2 t 0 9876543) "FM 70 KB encode/decode 1000-query parity"))))
 
-;; Verifies 61-bit signed fixnum wraparound and out-of-bounds span guards on fm-count-slice (general and seeds5).
+;; Generates deterministic 15-symbol ('a'..'o') text of length n so 'p'-prefixed markers have exact controlled multiplicities.
+(def- mk-lcg15 ((i i64) (n i64) (st i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let ((ns (fxand (fx+ (fx* st 1103515245) 12345) 2147483647)))
+      (mk-lcg15 (fx+ i 1) n ns (strbuf-push-byte! sb (fx+ 97 (fxmod (fxshr ns 16) 15)))))))
+
+;; Checks SWAR base-byte out-of-range rejection (b-1=96, 0, b+16=113, 255) at every byte position 0..7 of an 8-byte query.
+(def- check-swar-oob ((f fm/FmIndex) (base str) (pos i64)) -> bool
+  (if (fx= pos 8) t
+    (let* ((pre (sub base 0 pos)) (suf (sub base (fx+ pos 1) 8))
+           (q0 (cat pre (bytes-byte 0) suf)) (q96 (cat pre (bytes-byte 96) suf))
+           (q113 (cat pre (bytes-byte 113) suf)) (q255 (cat pre (bytes-byte 255) suf)))
+      (and (fx= (fm/fm-count f q0) 0) (fx= (fm/fm-count f q96) 0)
+           (fx= (fm/fm-count f q113) 0) (fx= (fm/fm-count f q255) 0)
+           (check-swar-oob f base (fx+ pos 1))))))
+
+;; Generates deterministic non-contiguous 16-symbol (stride-2 ASCII bytes) text of length n to exercise c8/18-bit paths.
+(def- mk-lcg16-gap ((i i64) (n i64) (st i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let ((ns (fxand (fx+ (fx* st 1103515245) 12345) 2147483647)))
+      (mk-lcg16-gap (fx+ i 1) n ns (strbuf-push-byte! sb (fx+ 65 (fxshl (fxand (fxshr ns 16) 15) 1)))))))
+
+;; Verifies seeded5-bs cnt==2 predecessor checks (q==0 slow path and q!=0 fast reject), c5/ovf counts,
+;; non-contiguous count8-general, tight-limit c5/ovf fallbacks, SWAR borrow guards, and 61-bit wraparound guards.
 (def- fm-slice-wrap () -> bool
   (let* ((mx 1152921504606846975)
          (mn -1152921504606846976)
          (w8 (fx+ mn 7))
          (f (ok (fm/fm-build "banana")))
-         (s5 (mk-lcg16 0 262200 1337 (strbuf-new 262200)))
-         (f5 (ok (fm/fm-build s5))))
+         (bulk (mk-lcg15 0 262100 1337 (strbuf-new 262100)))
+         ;; Spliced 16-symbol ('a'..'p') text >= 262144B:
+         ;;   "ppppa" occurs twice at pos=1 (q0==0, preceded by 'b') and pos>=3 (preceded by "cde")
+         ;;   "ppppb" occurs twice, both pos>=3 (preceded by "abc" and "def")
+         ;;   "ppppc" occurs 3x (single-word c5-ovf), "ppppd" occurs 6x (multi-word c5-ovf)
+         (s5 (cat "bppppa" "cdeppppa" "abcppppb" "defppppb"
+                  "aaappppc" "bbbppppc" "aaappppc"
+                  "aaappppd" "bbbppppd" "cccppppd" "dddppppd" "eeeppppd" "aaappppd"
+                  bulk))
+         (f5 (ok (fm/fm-build s5)))
+         (sa5 (ok (sa/sa-build s5)))
+         (q-hit (sub s5 120 128))
+         ;; Tight limits: c5 disabled (bytes=10M: fits bs+s5, not c5) and ovf-capped (bytes=12.98M: tiny ovf, triggers -1 fallback).
+         (lim-noc5 (ok (l/automata-limits 8388608 16777216 1048576 10000000)))
+         (lim-noovf (ok (l/automata-limits 8388608 16777216 1048576 12977000)))
+         (f5-noc5 (ok (fm/fm-build-with-limits s5 lim-noc5)))
+         (f5-noovf (ok (fm/fm-build-with-limits s5 lim-noovf)))
+         ;; Non-contiguous 16-symbol text >= 262144B exercising count8-general with c5 + c5-ovf.
+         (sgap (mk-lcg16-gap 0 262200 7331 (strbuf-new 262200)))
+         (fgap (ok (fm/fm-build sgap)))
+         (sagap (ok (sa/sa-build sgap)))
+         (q-gap (sub sgap 500 508)))
     (and (check (fx= (fm/fm-count-slice f "banana" mx mn) 0) "fm-count-slice 61-bit wrap m=1")
          (check (fx= (fm/fm-count-slice f "banana" mx w8) 0) "fm-count-slice 61-bit wrap m=8")
          (check (fx= (fm/fm-count-slice f "banana" -1 2) 0) "fm-count-slice negative start")
          (check (fx= (fm/fm-count-slice f "banana" 4 2) 0) "fm-count-slice inverted span")
          (check (fx= (fm/fm-count-slice f "banana" 0 7) 0) "fm-count-slice end past len")
          (check (fx= (fm/fm-count-slice f5 "abcdefgh" mx w8) 0) "fm-count-slice seeds5 61-bit wrap m=8")
-         (check (fx= (fm/fm-count-slice f5 "abcdefgh" mx mn) 0) "fm-count-slice seeds5 61-bit wrap m=1"))))
+         (check (fx= (fm/fm-count-slice f5 "abcdefgh" mx mn) 0) "fm-count-slice seeds5 61-bit wrap m=1")
+         ;; seeded5-bs cnt==2 q0==0 slow path (pos=1 has predecessor 'b' at 0)
+         (check (and (fx= (fm/fm-count f5 "bppppa") 1)
+                     (equal (ok (fm/fm-locate f5 "bppppa")) (i32-vec-from-list (list 0)))
+                     (fx= (fm/fm-count f5 "eppppa") 1)
+                     (fx= (fm/fm-count f5 "fppppa") 0)
+                     (fx= (len (ok (fm/fm-locate f5 "fppppa"))) 0)) "seeded5-bs cnt==2 q0==0 slow path")
+         ;; seeded5-bs cnt==2 q0!=0 & q1!=0 fast reject + exact hit parity
+         (check (and (fx= (fm/fm-count f5 "gppppb") 0)
+                     (fx= (len (ok (fm/fm-locate f5 "gppppb"))) 0)
+                     (fx= (fm/fm-count f5 "cppppb") 1)
+                     (fx= (fm/fm-count f5 "fppppb") 1)
+                     (fx= (fm/fm-count f5 "abcppppb") 1)
+                     (fx= (fm/fm-count f5 "defppppb") 1)
+                     (fx= (fm/fm-count f5 "abxppppb") 0)) "seeded5-bs cnt==2 absent-6B reject")
+         ;; c5 + single-word (cnt==3) and multi-word (cnt==6) c5-ovf + absent (cnt==0) parity vs SA
+         (check (and (fx= (fm/fm-count f5 "aaappppc") 2)
+                     (fx= (fm/fm-count f5 "bbbppppc") 1)
+                     (fx= (fm/fm-count f5 "cccppppc") 0)
+                     (fx= (fm/fm-count f5 "aaappppd") 2)
+                     (fx= (fm/fm-count f5 "eeeppppd") 1)
+                     (fx= (fm/fm-count f5 "fffppppd") 0)
+                     (fx= (fm/fm-count f5 "aaappppe") 0)
+                     (fx= (fm/fm-count f5 q-hit) (sa/sa-count sa5 q-hit))) "c5 + c5-ovf exact parity")
+         ;; c5-disabled (s5-only count8-general) and ovf-capped (-1 fallback) parity
+         (check (and (fx= (fm/fm-count f5-noc5 "aaappppc") 2)
+                     (fx= (fm/fm-count f5-noc5 "aaappppd") 2)
+                     (fx= (fm/fm-count f5-noc5 "abcppppb") 1)
+                     (fx= (fm/fm-count f5-noc5 q-hit) (sa/sa-count sa5 q-hit))
+                     (fx= (fm/fm-count f5-noovf "aaappppc") 2)
+                     (fx= (fm/fm-count f5-noovf "aaappppd") 2)
+                     (fx= (fm/fm-count f5-noovf q-hit) (sa/sa-count sa5 q-hit))) "tight-limit c5/ovf fallback parity")
+         ;; Non-contiguous 16-sym count8-general + c5 parity
+         (check (and (fx= (fm/fm-count fgap q-gap) (sa/sa-count sagap q-gap))
+                     (fx= (fm/fm-count fgap "BBBBBBBB") 0)) "non-contiguous count8-general parity")
+         (check (check-swar-oob f5 q-hit 0) "SWAR base-byte out-of-range borrow safety"))))
+
+;; Verifies 100%-leaf 2-stream Phi-PLCP across size>=4096 boundaries plus 19-bit contiguous and 18-bit non-contiguous
+;; large-text (>524 KiB) SA/LCP radix paths.
+(def- sa-plcp2-regress () -> bool
+  (let* ((s4096 (mk-lcg16 0 4096 777 (strbuf-new 4096)))
+         (s4097 (cat s4096 "a"))
+         (s4099 (cat s4096 "abc"))
+         (same5k (rep-str "a" 5000 (strbuf-new 5000)))
+         (per5k (rep-str "abcde" 1000 (strbuf-new 5000)))
+         (big-c16 (mk-lcg16 0 524300 9001 (strbuf-new 524300)))
+         (big-gap (mk-lcg16-gap 0 524300 9002 (strbuf-new 524300))))
+    (and (check (verify-sa-lcp s4096 (ok (sa/sa-build s4096))) "SA/PLCP-2 4096")
+         (check (verify-sa-lcp s4097 (ok (sa/sa-build s4097))) "SA/PLCP-2 4097")
+         (check (verify-sa-lcp s4099 (ok (sa/sa-build s4099))) "SA/PLCP-2 4099")
+         (check (verify-sa-lcp same5k (ok (sa/sa-build same5k))) "SA/PLCP-2 5000 all-same")
+         (check (verify-sa-lcp per5k (ok (sa/sa-build per5k))) "SA/PLCP-2 5000 periodic")
+         (check (verify-sa-lcp big-c16 (ok (sa/sa-build big-c16))) "SA 524300B 19-bit contiguous radix")
+         (check (verify-sa-lcp big-gap (ok (sa/sa-build big-gap))) "SA 524300B 18-bit non-contiguous radix"))))
+
+;; Generates deterministic DNA-like ('a','c','g','t') text, or skewed contiguous 16-symbol text when skew is t.
+(def- mk-lcg-low ((i i64) (n i64) (st i64) (skew bool) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let* ((ns (fxand (fx+ (fx* st 1103515245) 12345) 2147483647)) (r (fxand (fxshr ns 16) 255))
+           (b (if skew (fx+ 97 (fxshr (fx* r r) 12)) (byte "acgt" (fxand r 3)))))
+      (mk-lcg-low (fx+ i 1) n ns skew (strbuf-push-byte! sb b)))))
+
+;; Checks k 8-byte fm-count-slice queries (present, then one byte replaced) against the SA oracle.
+(def- fm-sa-parity ((f fm/FmIndex) (a sa/SuffixArray) (s str) (k i64) (st i64)) -> bool
+  (if (fx= k 0) t
+    (let* ((ns (fxand (fx+ (fx* st 1103515245) 12345) 2147483647)) (p (fxmod (fxshr ns 4) (fx- (len s) 8)))
+           (q (sub s p (fx+ p 8))) (j (fxand ns 7))
+           (q2 (cat (sub q 0 j) (bytes-byte (byte s (fxmod (fx+ p 977) (len s)))) (sub q (fx+ j 1) 8))))
+      (and (fx= (fm/fm-count f q) (sa/sa-count a q)) (fx= (fm/fm-count f q2) (sa/sa-count a q2))
+           (fm-sa-parity f a s (fx- k 1) ns)))))
+
+;; Low-entropy texts route 5-mer runs above the c5-ovf cap (cnt > 32) through the s5 rank path: exact parity.
+(def- fm-low-entropy-route () -> bool
+  (let* ((dna (mk-lcg-low 0 262200 4242 nil (strbuf-new 262200)))
+         (skw (mk-lcg-low 0 262200 2424 t (strbuf-new 262200))))
+    (and (check (fm-sa-parity (ok (fm/fm-build dna)) (ok (sa/sa-build dna)) dna 400 7) "FM DNA s5 route parity")
+         (check (fm-sa-parity (ok (fm/fm-build skw)) (ok (sa/sa-build skw)) skw 400 9) "FM skewed-16 s5 route parity"))))
 
 ;; The marker is emitted only after the entire suite terminates without a raise.
 (def main () -> str
   (if (and (caps) (sparse) (empties) (invalid-wire) (oversized) (radix-bounds) (fst-reach-edges) (ac-wasm-stack)
-           (sa-fm-regress) (fm-wasm-stack) (fm-slice-wrap)
+           (sa-fm-regress) (sa-plcp2-regress) (fm-wasm-stack) (fm-slice-wrap) (fm-low-entropy-route)
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0123456789")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0")

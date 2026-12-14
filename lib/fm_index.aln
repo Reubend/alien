@@ -5,9 +5,12 @@
   (import automata_limits :as lim)
   (import suffix_array :as sa)
 
-  ;; Physically omit the sentinel from BWT. Gaps in row space are adjusted at the primary row.
+  ;; Physically omit the sentinel from BWT. Caches c8/base-byte/c5/c5-ovf directly to avoid nested Occ guards on hot count.
   (struct FmIndex (bwt str) (primary i64) (rank Occ) (mark i64-vec) (sample i32-vec) (seeds i64-vec)
-    (seeds5 i64-vec) (limits lim/AutomataLimits))
+    (seeds5 i64-vec) (c5 i32-vec) (c5-ovf i64-vec) (c8 u8-vec) (base-byte i64) (limits lim/AutomataLimits))
+
+  ;; Internal tuple returned by the single-pass 5-mer table builder.
+  (struct S5Bundle (s5 i64-vec) (c5 i32-vec) (ovf i64-vec))
 
   ;; w<=16 uses branchless 96B/64-symbol 4-bitplane blocks (bs); w<=32 uses 32B masks; w>32 uses 256B checkpoints.
   (struct Occ (base i32-vec) (codes i32-vec) (codes8 u8-vec) (width i64) (check i32-vec) (offsets u8-vec)
@@ -272,7 +275,45 @@
              (d2 (u8-vec-ref c8 (byte text (fx- pos 3)))))
         (fxor 4096 (fxor d0 (fxor (fxshl d1 4) (fxshl d2 8)))))))
 
-  ;; Writes one completed 5-mer run [rlo..rlo+rcnt) into the enriched 8B i64-vec seeds5 table (inlines cnt==1 and cnt==2).
+  ;; Returns b*0x01010101 (for first byte b in [0..240]) iff w==16 and all 16 present bytes are contiguous [b..b+15], else -1.
+  (def- contiguous-base16 ((code i32-vec) (w i64) (i i64) (lo i64)) -> i64
+    (cond
+      ((not (fx= w 16)) -1)
+      ((fx= i 256) (if (fx>= lo 0) (fx* lo 16843009) -1))
+      (t (let ((d (i32-vec-ref code i)))
+           (cond
+             ((fx< d 0) (contiguous-base16 code w (fx+ i 1) lo))
+             ((fx< lo 0) (if (and (fx= d 0) (fx<= i 240)) (contiguous-base16 code w (fx+ i 1) i) -1))
+             ((fx= (fx- i lo) d) (contiguous-base16 code w (fx+ i 1) lo))
+             (t -1))))))
+
+  ;; Packs up to 4 13-bit prev3 codes for order[rlo+k .. rlo+rcnt) into one 52-bit i64 word at ovf[opos].
+  (def- pack-ovf-words ((ovf !i64-vec) (text str) (order i32-vec) (c8 u8-vec)
+                        (rlo i64) (k i64) (rcnt i64) (opos i64)) -> !i64-vec
+    (if (fx>= k rcnt) ovf
+      (let* ((q0 (pack-prev3-text text c8 (i32-vec-ref order (fx+ rlo k))))
+             (k1 (fx+ k 1))
+             (q1 (if (fx< k1 rcnt) (pack-prev3-text text c8 (i32-vec-ref order (fx+ rlo k1))) 0))
+             (k2 (fx+ k 2))
+             (q2 (if (fx< k2 rcnt) (pack-prev3-text text c8 (i32-vec-ref order (fx+ rlo k2))) 0))
+             (k3 (fx+ k 3))
+             (q3 (if (fx< k3 rcnt) (pack-prev3-text text c8 (i32-vec-ref order (fx+ rlo k3))) 0))
+             (word (fxor q0 (fxor (fxshl q1 13) (fxor (fxshl q2 26) (fxshl q3 39))))))
+        (pack-ovf-words (i64-vec-set ovf opos word) text order c8 rlo (fx+ k 4) rcnt (fx+ opos 1)))))
+
+  ;; Computes compact 32-bit c5 entry from the already-built s5 entry (when cnt<=2) or overflow slot (when 3<=cnt<=32).
+  (def- c5-entry-from-s5 ((entry i64) (rcnt i64) (opos i64) (nw i64) (fits bool)) -> i64
+    (cond
+      ((fx= rcnt 1)
+       (let ((plen (fxand (fxshr entry 31) 7)))
+         (if (fx>= plen 3) (fxor 4096 (fxand (fxshr entry 34) 4095)) 1)))
+      ((fx= rcnt 2)
+       (let ((pk (fxor (fxand (fxshr entry 31) 8191) (fxshl (fxand (fxshr entry 44) 8191) 13))))
+         (if (fx= pk 0) 1 pk)))
+      ((and (fx< rcnt 1023) fits) (fx- -2 (fxor (fxshl opos 8) (fx- nw 1))))
+      (t -1)))
+
+  ;; Writes one completed 5-mer run [rlo..rlo+rcnt) into s5 (8B/entry for seeded5-bs); returns updated s5.
   (def- flush-s5 ((text str) (order i32-vec) (c8 u8-vec) (rkey i64) (rlo i64) (rcnt i64) (rp0 i64) (rpmask i64) (out !i64-vec)) -> !i64-vec
     (if (fx< rkey 0) out
       (let ((entry (cond ((fx= rcnt 1) (fxor (fxor (fxshl rlo 10) 1) (pack-prev-text text c8 rp0)))
@@ -284,16 +325,31 @@
                          (t (fxor (fxshl rlo 10) 1023)))))
         (i64-vec-set out rkey entry))))
 
-  ;; Single sequential O(n) self-recursive pass over sorted suffix array order[1..n] to build enriched seeds5 directly
-  ;; from text with zero LF backward walks and O(1) stack on Wasm32 --wasm-no-tail-call.
+  ;; Single sequential O(n) self-recursive pass over sorted SA order[1..n] building s5 (8B) and optional compact c5 (4B) + ovf.
   (def- scan-seeds5-sa ((text str) (order i32-vec) (c8 u8-vec) (w i64) (n i64) (r i64)
-                        (rkey i64) (rlo i64) (rcnt i64) (rp0 i64) (rpmask i64) (out !i64-vec)) -> i64-vec
+                        (rkey i64) (rlo i64) (rcnt i64) (rp0 i64) (rpmask i64)
+                        (out !i64-vec) (c5 !i32-vec) (ovf !i64-vec) (opos i64)) -> S5Bundle
     (if (fx> r n)
-      (flush-s5 text order c8 rkey rlo rcnt rp0 rpmask out)
+      (if (fx< rkey 0)
+        (make-s5bundle out c5 ovf)
+        (let* (((o1 !i64-vec) (flush-s5 text order c8 rkey rlo rcnt rp0 rpmask out))
+               (use-c5 (fx> (i32-vec-len c5) 0))
+               (nw (fxshr (fx+ rcnt 3) 2))
+               (fits (and use-c5 (fx>= rcnt 3) (fx<= rcnt 32) (fx<= (fx+ opos nw) (i64-vec-len ovf)) (fx< opos 2097152)))
+               ((ov1 !i64-vec) (if fits (pack-ovf-words ovf text order c8 rlo 0 rcnt opos) ovf))
+               ((c1 !i32-vec) (if use-c5 (i32-vec-set c5 rkey (c5-entry-from-s5 (i64-vec-ref o1 rkey) rcnt opos nw fits)) c5)))
+          (make-s5bundle o1 c1 ov1)))
       (let ((p (i32-vec-ref order r)))
         (if (fx> (fx+ p 5) n)
-          (let (((o1 !i64-vec) (if (fx< rkey 0) out (flush-s5 text order c8 rkey rlo rcnt rp0 rpmask out))))
-            (scan-seeds5-sa text order c8 w n (fx+ r 1) -1 0 0 0 0 o1))
+          (if (fx< rkey 0)
+            (scan-seeds5-sa text order c8 w n (fx+ r 1) -1 0 0 0 0 out c5 ovf opos)
+            (let* (((o1 !i64-vec) (flush-s5 text order c8 rkey rlo rcnt rp0 rpmask out))
+                   (use-c5 (fx> (i32-vec-len c5) 0))
+                   (nw (fxshr (fx+ rcnt 3) 2))
+                   (fits (and use-c5 (fx>= rcnt 3) (fx<= rcnt 32) (fx<= (fx+ opos nw) (i64-vec-len ovf)) (fx< opos 2097152)))
+                   ((ov1 !i64-vec) (if fits (pack-ovf-words ovf text order c8 rlo 0 rcnt opos) ovf))
+                   ((c1 !i32-vec) (if use-c5 (i32-vec-set c5 rkey (c5-entry-from-s5 (i64-vec-ref o1 rkey) rcnt opos nw fits)) c5)))
+              (scan-seeds5-sa text order c8 w n (fx+ r 1) -1 0 0 0 0 o1 c1 ov1 (if fits (fx+ opos nw) opos))))
           (let* ((w4 (bytes-u32-at text p))
                  (a (u8-vec-ref c8 (fxand w4 255)))
                  (b (u8-vec-ref c8 (fxand (fxshr w4 8) 255)))
@@ -304,48 +360,77 @@
                       (fxor (fxshl a 16) (fxor (fxshl b 12) (fxor (fxshl c 8) (fxor (fxshl d 4) e))))
                       (fx+ (fx* (fx+ (fx* (fx+ (fx* (fx+ (fx* a w) b) w) c) w) d) w) e)))
                  (pbit (if (fx= p 0) 0 (fxshl 1 (u8-vec-ref c8 (byte text (fx- p 1)))))))
-            (if (fx= k rkey)
-              (scan-seeds5-sa text order c8 w n (fx+ r 1) rkey rlo (fx+ rcnt 1) rp0 (fxor rpmask pbit) out)
-              (let (((o1 !i64-vec) (if (fx< rkey 0) out (flush-s5 text order c8 rkey rlo rcnt rp0 rpmask out))))
-                (scan-seeds5-sa text order c8 w n (fx+ r 1) k r 1 p pbit o1))))))))
+            (cond
+              ((fx= k rkey)
+               (scan-seeds5-sa text order c8 w n (fx+ r 1) rkey rlo (fx+ rcnt 1) rp0 (fxor rpmask pbit) out c5 ovf opos))
+              ((fx< rkey 0)
+               (scan-seeds5-sa text order c8 w n (fx+ r 1) k r 1 p pbit out c5 ovf opos))
+              (t
+               (let* (((o1 !i64-vec) (flush-s5 text order c8 rkey rlo rcnt rp0 rpmask out))
+                      (use-c5 (fx> (i32-vec-len c5) 0))
+                      (nw (fxshr (fx+ rcnt 3) 2))
+                      (fits (and use-c5 (fx>= rcnt 3) (fx<= rcnt 32) (fx<= (fx+ opos nw) (i64-vec-len ovf)) (fx< opos 2097152)))
+                      ((ov1 !i64-vec) (if fits (pack-ovf-words ovf text order c8 rlo 0 rcnt opos) ovf))
+                      ((c1 !i32-vec) (if use-c5 (i32-vec-set c5 rkey (c5-entry-from-s5 (i64-vec-ref o1 rkey) rcnt opos nw fits)) c5)))
+                 (scan-seeds5-sa text order c8 w n (fx+ r 1) k r 1 p pbit o1 c1 ov1 (if fits (fx+ opos nw) opos))))))))))
 
-  ;; Strided 64-byte cache-line read pass (~0.15 ms) pulling freshly written s5 into L3 after streaming sequential writes.
-  (def- warm-s5 ((v i64-vec) (i i64) (n i64) (acc i64)) -> i64
-    (if (fx>= i n) acc
-      (warm-s5 v (fx+ i 8) n (fxxor acc (i64-vec-ref v i)))))
+  ;; Strided 64-byte cache-line read pass pulling freshly written i64-vec into L2/L3.
+  (def- warm-i64 ((v i64-vec) (i i64) (n i64) (acc i64)) -> i64
+    (if (fx>= i n) acc (warm-i64 v (fx+ i 8) n (fxxor acc (i64-vec-ref v i)))))
 
-  ;; Optional enriched 5-byte seed table (8 B/entry, fits 16 MiB cap) built linearly from text+SA on fm-build.
+  ;; Strided 64-byte cache-line read pass pulling freshly written 4 MiB c5 i32-vec into L3 + L2 dTLB.
+  (def- warm-i32 ((v i32-vec) (i i64) (n i64) (acc i64)) -> i64
+    (if (fx>= i n) acc (warm-i32 v (fx+ i 16) n (fxxor acc (i32-vec-ref v i)))))
+
+  ;; Optional enriched 5-byte seed tables (s5 8B + compact c5 4B + L2-resident ovf) built linearly within AutomataLimits.
   ;; Skipped during fm-decode (text empty), which uses the compact 4-byte seed table with bit-identical query results.
-  (def- make-seeds5 ((text str) (order i32-vec) (c8 u8-vec) (w i64) (bs-bytes i64) (n i64) (l lim/AutomataLimits)) -> i64-vec
+  (def- make-seeds5 ((text str) (order i32-vec) (c8 u8-vec) (w i64) (bs-bytes i64) (n i64) (l lim/AutomataLimits)) -> S5Bundle
     (let* ((sq (fx* w w)) (count (fx* (fx* sq sq) w))
-           (total (fx+ (fxshr bs-bytes 3) count)))
+           (s5-bytes (fx* count 8))
+           (base-lanes (fx+ (fxshr bs-bytes 3) count))
+           (base-bytes (fx+ bs-bytes s5-bytes)))
       (if (and (fx= (len text) n) (fx>= n 262144) (fx< n 2097151) (fx> w 0) (fx<= w 16) (fx> bs-bytes 0)
-               (fx<= total (lim/automatalimits-lanes l))
-               (fx<= (fx+ bs-bytes (fx* count 8)) (lim/automatalimits-bytes l)))
-        (scan-seeds5-sa text order c8 w n 1 -1 0 0 0 0 (i64-vec-make count 0))
-        (i64-vec-make 0 0))))
+               (fx<= base-lanes (lim/automatalimits-lanes l))
+               (fx<= base-bytes (lim/automatalimits-bytes l)))
+        (let* ((c5-bytes (fx* count 4))
+               (rem-bytes (fx- (lim/automatalimits-bytes l) (fx+ base-bytes c5-bytes)))
+               (rem-lanes (fx- (lim/automatalimits-lanes l) (fx+ base-lanes count)))
+               (ovf-want (fxshr n 3))
+               (ovf-bcap (fxshr rem-bytes 3))
+               (ovf-cap0 (if (fx< ovf-bcap rem-lanes) ovf-bcap rem-lanes))
+               (ovf-cap (if (fx< ovf-want ovf-cap0) ovf-want ovf-cap0))
+               (use-c5 (and (fx>= rem-bytes 0) (fx>= rem-lanes 0) (fx>= ovf-cap 0))))
+          (scan-seeds5-sa text order c8 w n 1 -1 0 0 0 0
+            (i64-vec-make count 0)
+            (i32-vec-make (if use-c5 count 0) 0)
+            (i64-vec-make (if use-c5 ovf-cap 0) 0)
+            0))
+        (make-s5bundle (i64-vec-make 0 0) (i32-vec-make 0 0) (i64-vec-make 0 0)))))
 
   ;; Builds the derived index only after all size and (on decode) permutation checks.
-  ;; Builds s5 before bs64-build and warms s5 right after so both bs (1.5 MiB) and s5 (8 MiB) stay L3-hot.
+  ;; Builds s5/c5 before bs64-build and warms compact c5 + ovf (4.7 MiB) right after so hot count tables stay L3/L2-hot.
   (def- assemble ((text str) (bwt str) (primary i64) (order i32-vec) (freq i32-vec) (code i32-vec)
                   (limits lim/AutomataLimits)) -> FmIndex
     (let* ((n (len bwt)) (w (i32-vec-ref code 256))
            (c8 (build-codes8 code 0 (u8-vec-make 256 255)))
+           (bbase (contiguous-base16 code w 0 -1))
            (nblocks (fx+ 1 (fxshr n 6))) (bs-bytes (fx+ (fxshl nblocks 6) (fxshl nblocks 5)))
-           (s5-raw (if (and (fx<= (fx* nblocks 12) (lim/automatalimits-lanes limits))
-                            (fx<= bs-bytes (lim/automatalimits-bytes limits)))
-                     (make-seeds5 text order c8 w bs-bytes n limits)
-                     (i64-vec-make 0 0)))
+           (sb (if (and (fx<= (fx* nblocks 12) (lim/automatalimits-lanes limits))
+                        (fx<= bs-bytes (lim/automatalimits-bytes limits)))
+                 (make-seeds5 text order c8 w bs-bytes n limits)
+                 (make-s5bundle (i64-vec-make 0 0) (i32-vec-make 0 0) (i64-vec-make 0 0))))
+           (s5-raw (s5bundle-s5 sb)) (c5-raw (s5bundle-c5 sb)) (ovf-raw (s5bundle-ovf sb))
            (occ (make-rank bwt (bases freq 0 0 (i32-vec-make 256 0)) code w limits)))
       (bind ((marks i64-vec) (samples i32-vec))
         (sample-rows order 0 0 0 0 (i64-vec-make (fxshr (fx+ n 32) 5) 0) (i32-vec-make (fx+ (fxshr n 5) 1) 0))
-        (let* ((s5n (len s5-raw))
-               (s5 (if (and (fx> s5n 0) (fx= (warm-s5 s5-raw 0 s5n 0) -1))
-                     (i64-vec-set s5-raw 0 (i64-vec-ref s5-raw 0))
-                     s5-raw)))
+        (let* ((s5n (len s5-raw)) (c5n (len c5-raw)) (ovn (len ovf-raw))
+               (sink (cond ((fx> c5n 0) (fxxor (warm-i32 c5-raw 0 c5n 0) (warm-i64 ovf-raw 0 ovn 0)))
+                           ((fx> s5n 0) (warm-i64 s5-raw 0 s5n 0))
+                           (t 0)))
+               (c5 (if (and (fx> c5n 0) (fx= sink -1)) (i32-vec-set c5-raw 0 (i32-vec-ref c5-raw 0)) c5-raw)))
           (make-fmindex bwt primary occ marks samples
             (if (fx> s5n 0) (i64-vec-make 0 0) (make-seeds occ primary n limits))
-            s5 limits)))))
+            s5-raw c5 ovf-raw c8 bbase limits)))))
 
   ;; Copies predecessor bytes in suffix order and records where the implicit sentinel occurs.
   (def- transform ((text str) (order i32-vec) (i i64) (primary i64) (bwt !strbuf)) -> (values str i64)
@@ -494,6 +579,8 @@
           (bs64-interval bs c8 pat (fx- i 4) (fxor (fxshl p 26) (fx- (fx- i 3) start)) lo hi)))))
 
   ;; Looks up the exact interval for the last five bytes of pat[start..i] (used by fm-locate & general lengths).
+  ;; Rejects absent 6B+ queries for cnt==1 (plen==0 or low nibble mismatch), cnt==2 (q0 & q1 non-zero & neither low nibble matches),
+  ;; and cnt>2 (16-bit predecessor mask miss), preserving the bs64-interval slow path whenever q0==0 or q1==0.
   (def- seeded5-bs ((pat str) (start i64) (p i64) (n i64) (occ Occ) (bs str) (s5 i64-vec) (i i64)) -> i64
     (let* ((c8 (occ-codes8 occ)) (w (occ-width occ))
            (w4 (bytes-u32-at pat (fx- i 4)))
@@ -510,15 +597,91 @@
           (cond ((fx= cnt 0) 0)
                 ((fx< cnt 1023)
                  (let ((lo (fxand (fxshr v 10) 2097151)) (rem (fx- (fx- i 4) start)))
-                   (cond ((fx= rem 0) (fxor (fxshl (fx+ lo cnt) 26) lo))
-                         ((and (fx> cnt 2)
-                               (let ((cp (u8-vec-ref c8 (byte pat (fx- i 5)))))
-                                 (or (fx>= cp 16) (fx= (fxand (fxshr v 31) (fxshl 1 cp)) 0))))
+                   (if (fx= rem 0)
+                     (fxor (fxshl (fx+ lo cnt) 26) lo)
+                     (let ((cp (u8-vec-ref c8 (byte pat (fx- i 5)))))
+                       (cond
+                         ((fx>= cp 16) 0)
+                         ((and (fx= cnt 1)
+                               (let ((plen (fxand (fxshr v 31) 7)))
+                                 (or (fx= plen 0) (not (fx= (fxand (fxshr v 34) 15) cp)))))
                           0)
-                         (t (bs64-interval bs c8 pat (fx- i 5) (fxor (fxshl p 26) rem) lo (fx+ lo cnt))))))
+                         ((and (fx= cnt 2)
+                               (let ((q0 (fxand (fxshr v 31) 8191)) (q1 (fxand (fxshr v 44) 8191)))
+                                 (and (not (fx= q0 0)) (not (fx= q1 0))
+                                      (not (fx= (fxand q0 15) cp)) (not (fx= (fxand q1 15) cp)))))
+                          0)
+                         ((and (fx> cnt 2) (fx= (fxand (fxshr v 31) (fxshl 1 cp)) 0)) 0)
+                         (t (bs64-interval bs c8 pat (fx- i 5) (fxor (fxshl p 26) rem) lo (fx+ lo cnt))))))))
                 (t (let* ((ch (byte pat i)) (base (occ-base occ)) (lo (fx+ 1 (i32-vec-ref base ch)))
                           (hi (if (fx= ch 255) (fx+ n 1) (fx+ 1 (i32-vec-ref base (fx+ ch 1))))))
                      (bs64-interval bs c8 pat (fx- i 1) (fxor (fxshl p 26) (fx- i start)) lo hi))))))))
+
+  ;; Counts occurrences of 13-bit pcs across multi-word c5-ovf[idx..end) (4 packed 13-bit entries per i64 word).
+  (def- ovf-count ((ovf i64-vec) (idx i64) (end i64) (pcs i64) (acc i64)) -> i64
+    (if (fx>= idx end) acc
+      (let* ((w (i64-vec-ref ovf idx))
+             (m (fx+ (fx+ (if (fx= (fxand w 8191) pcs) 1 0)
+                          (if (fx= (fxand (fxshr w 13) 8191) pcs) 1 0))
+                     (fx+ (if (fx= (fxand (fxshr w 26) 8191) pcs) 1 0)
+                          (if (fx= (fxand (fxshr w 39) 8191) pcs) 1 0)))))
+        (ovf-count ovf (fx+ idx 1) end pcs (fx+ acc m)))))
+
+  ;; Shared s5 8-byte count for -1 c5 entries and c5-less indexes (pc = c2|c1<<4|c0<<8): inline cnt<=2 prev codes,
+  ;; prev-mask + 3-step bs64-range-count for cnt<1023 (O(1) in cnt, unlike an ovf scan), else full backward search.
+  (def- count8-s5 ((idx FmIndex) (pat str) (start i64) (end i64) (pc i64) (sidx i64)) -> i64
+    (let* ((v (i64-vec-ref (fmindex-seeds5 idx) sidx)) (cnt (fxand v 1023)))
+      (cond
+        ((fx= cnt 0) 0)
+        ((fx= cnt 1) (if (and (fx>= (fxand (fxshr v 31) 7) 3) (fx= (fxand (fxshr v 34) 4095) pc)) 1 0))
+        ((fx= cnt 2)
+         (let ((pcs (fxor 4096 pc)))
+           (fx+ (if (fx= (fxand (fxshr v 31) 8191) pcs) 1 0) (if (fx= (fxand (fxshr v 44) 8191) pcs) 1 0))))
+        ((fx< cnt 1023)
+         (if (fx= (fxand (fxshr v 31) (fxshl 1 (fxand pc 15))) 0) 0
+           (let ((lo (fxand (fxshr v 10) 2097151)))
+             (bs64-range-count (occ-bs (fmindex-rank idx)) (fmindex-primary idx) lo (fx+ lo cnt) pc 3))))
+        (t (let ((r (search-slice idx pat start end))) (fx- (fxshr r 26) (fxand r 67108863)))))))
+
+  ;; Resolves a negative c5 entry (3 <= cnt <= 32) via L2-resident c5-ovf; the -1 sentinel takes the shared s5 path.
+  (def- c5-count-ovf ((idx FmIndex) (pat str) (start i64) (end i64) (v i64) (pcs i64) (sidx i64)) -> i64
+    (if (fx= v -1)
+      (count8-s5 idx pat start end (fxand pcs 4095) sidx)
+      (let* ((meta (fx- -2 v)) (oi (fxshr meta 8)) (nwm1 (fxand meta 255))
+             (ovf (fmindex-c5-ovf idx)))
+        (if (fx= nwm1 0)
+          (let ((w (i64-vec-ref ovf oi)))
+            (fx+ (fx+ (if (fx= (fxand w 8191) pcs) 1 0)
+                      (if (fx= (fxand (fxshr w 13) 8191) pcs) 1 0))
+                 (fx+ (if (fx= (fxand (fxshr w 26) 8191) pcs) 1 0)
+                      (if (fx= (fxand (fxshr w 39) 8191) pcs) 1 0))))
+          (ovf-count ovf oi (fx+ oi (fx+ nwm1 1)) pcs 0)))))
+
+  ;; 8-byte count fallback using s5/c8 when alphabet is non-contiguous or c5 was disabled by tight AutomataLimits.
+  (def- count8-general ((idx FmIndex) (pat str) (start i64) (end i64)) -> i64
+    (let* ((c8 (fmindex-c8 idx)) (occ (fmindex-rank idx)) (w (occ-width occ))
+           (w0 (bytes-u32-at pat start)) (w1 (bytes-u32-at pat (fx+ start 4)))
+           (c0 (u8-vec-ref c8 (fxand w0 255)))
+           (c1 (u8-vec-ref c8 (fxand (fxshr w0 8) 255)))
+           (c2 (u8-vec-ref c8 (fxand (fxshr w0 16) 255)))
+           (c3 (u8-vec-ref c8 (fxshr w0 24)))
+           (c4 (u8-vec-ref c8 (fxand w1 255)))
+           (c5b (u8-vec-ref c8 (fxand (fxshr w1 8) 255)))
+           (c6 (u8-vec-ref c8 (fxand (fxshr w1 16) 255)))
+           (c7 (u8-vec-ref c8 (fxshr w1 24))))
+      (if (fx>= (fxor (fxor (fxor c0 c1) (fxor c2 c3)) (fxor (fxor c4 c5b) (fxor c6 c7))) 16) 0
+        (let* ((sidx (if (fx= w 16)
+                       (fxor (fxshl c3 16) (fxor (fxshl c4 12) (fxor (fxshl c5b 8) (fxor (fxshl c6 4) c7))))
+                       (fx+ (fx* (fx+ (fx* (fx+ (fx* (fx+ (fx* c3 w) c4) w) c5b) w) c6) w) c7)))
+               (c5 (fmindex-c5 idx)))
+          (if (fx> (i32-vec-len c5) 0)
+            (let ((v (i32-vec-ref c5 sidx)))
+              (if (fx= v 0) 0
+                (let ((pcs (fxor 4096 (fxor c2 (fxor (fxshl c1 4) (fxshl c0 8))))))
+                  (if (fx> v 0)
+                    (fx+ (if (fx= (fxand v 8191) pcs) 1 0) (if (fx= (fxand (fxshr v 13) 8191) pcs) 1 0))
+                    (c5-count-ovf idx pat start end v pcs sidx)))))
+            (count8-s5 idx pat start end (fxor c2 (fxor (fxshl c1 4) (fxshl c0 8))) sidx))))))
 
   ;; Searches pat[start..end) without allocating a slice; empty patterns count all n+1 byte boundaries.
   (def- search-slice ((idx FmIndex) (pat str) (start i64) (end i64)) -> i64
@@ -538,41 +701,42 @@
                                   (t (interval occ p pat start (fx- i 1) lo hi)))))))))))
 
   ;; Exact substring count for pat[start..end) in O(m) time with zero slice allocation.
-  ;; Uses enriched 5-mer seed (inline 6-byte singleton prev + 16-bit prev_mask) to decide most queries in 1 load.
+  ;; Uses SWAR base4 subtraction + compact 4B c5 + inline single-word L2 c5-ovf for zero-LF, zero-spill 8B counts.
   (def fm-count-slice ((idx FmIndex) (pat str) (start i64) (end i64)) -> i64
-    (let ((m (fx- end start)) (s5 (fmindex-seeds5 idx)))
-      (if (and (fx= m 8) (fx> (len s5) 0) (fx>= start 0) (fx<= start end) (fx<= end (len pat)))
-        (let* ((occ (fmindex-rank idx)) (c8 (occ-codes8 occ)) (w (occ-width occ))
-               (w0 (bytes-u32-at pat start)) (w1 (bytes-u32-at pat (fx+ start 4)))
-               (c0 (u8-vec-ref c8 (fxand w0 255)))
-               (c1 (u8-vec-ref c8 (fxand (fxshr w0 8) 255)))
-               (c2 (u8-vec-ref c8 (fxand (fxshr w0 16) 255)))
-               (c3 (u8-vec-ref c8 (fxshr w0 24)))
-               (c4 (u8-vec-ref c8 (fxand w1 255)))
-               (c5 (u8-vec-ref c8 (fxand (fxshr w1 8) 255)))
-               (c6 (u8-vec-ref c8 (fxand (fxshr w1 16) 255)))
-               (c7 (u8-vec-ref c8 (fxshr w1 24))))
-          (if (fx>= (fxor (fxor (fxor c0 c1) (fxor c2 c3)) (fxor (fxor c4 c5) (fxor c6 c7))) 16) 0
-            (let* ((sidx (if (fx= w 16)
-                           (fxor (fxshl c3 16) (fxor (fxshl c4 12) (fxor (fxshl c5 8) (fxor (fxshl c6 4) c7))))
-                           (fx+ (fx* (fx+ (fx* (fx+ (fx* (fx+ (fx* c3 w) c4) w) c5) w) c6) w) c7)))
-                   (v (i64-vec-ref s5 sidx)) (cnt (fxand v 1023)))
-              (cond
-                ((fx= cnt 0) 0)
-                ((fx= cnt 1)
-                 (let ((plen (fxand (fxshr v 31) 7))
-                       (pcs (fxor c2 (fxor (fxshl c1 4) (fxshl c0 8)))))
-                   (if (and (fx>= plen 3) (fx= (fxand (fxshr v 34) 4095) pcs)) 1 0)))
-                ((fx= cnt 2)
-                 (let ((pcs (fxor 4096 (fxor c2 (fxor (fxshl c1 4) (fxshl c0 8))))))
-                   (fx+ (if (fx= (fxand (fxshr v 31) 8191) pcs) 1 0)
-                        (if (fx= (fxand (fxshr v 44) 8191) pcs) 1 0))))
-                ((fx< cnt 1023)
-                 (if (fx= (fxand (fxshr v 31) (fxshl 1 c2)) 0) 0
-                   (let ((lo (fxand (fxshr v 10) 2097151))
-                         (pcs (fxor c2 (fxor (fxshl c1 4) (fxshl c0 8)))))
-                     (bs64-range-count (occ-bs occ) (fmindex-primary idx) lo (fx+ lo cnt) pcs 3))))
-                (t (let ((r (search-slice idx pat start end))) (fx- (fxshr r 26) (fxand r 67108863))))))))
+    (let ((m (fx- end start)))
+      (if (and (fx= m 8) (fx>= start 0) (fx<= start end) (fx<= end (len pat)))
+        (let ((b4 (fmindex-base-byte idx))
+              (c5 (fmindex-c5 idx)))
+          (cond
+            ((and (fx>= b4 0) (fx> (i32-vec-len c5) 0))
+             (let* ((d0 (fx- (bytes-u32-at pat start) b4))
+                    (d1 (fx- (bytes-u32-at pat (fx+ start 4)) b4)))
+               (if (not (fx= (fxand (fxor d0 d1) -252645136) 0)) 0
+                 (let* ((sidx (fxor (fxand (fxshr d0 8) 983040)
+                                (fxor (fxshl (fxand d1 15) 12)
+                                  (fxor (fxand d1 3840)
+                                    (fxor (fxand (fxshr d1 12) 240) (fxshr d1 24))))))
+                        (v (i32-vec-ref c5 sidx)))
+                   (if (fx= v 0) 0
+                     (let ((pcs (fxor 4096 (fxor (fxshl (fxand d0 15) 8)
+                                             (fxor (fxand (fxshr d0 4) 240) (fxand (fxshr d0 16) 15))))))
+                       (cond
+                         ((fx> v 0)
+                          (fx+ (if (fx= (fxand v 8191) pcs) 1 0) (if (fx= (fxand (fxshr v 13) 8191) pcs) 1 0)))
+                         ((fx= v -1) (count8-s5 idx pat start end (fxand pcs 4095) sidx))
+                         (t (let* ((meta (fx- -2 v)) (oi (fxshr meta 8)) (nwm1 (fxand meta 255))
+                                   (ovf (fmindex-c5-ovf idx)))
+                              (if (fx= nwm1 0)
+                                (let ((w (i64-vec-ref ovf oi)))
+                                  (fx+ (fx+ (if (fx= (fxand w 8191) pcs) 1 0)
+                                            (if (fx= (fxand (fxshr w 13) 8191) pcs) 1 0))
+                                       (fx+ (if (fx= (fxand (fxshr w 26) 8191) pcs) 1 0)
+                                            (if (fx= (fxand (fxshr w 39) 8191) pcs) 1 0))))
+                                (ovf-count ovf oi (fx+ oi (fx+ nwm1 1)) pcs 0)))))))))))
+            ((fx> (len (fmindex-seeds5 idx)) 0)
+             (count8-general idx pat start end))
+            (t
+             (let ((r (search-slice idx pat start end))) (fx- (fxshr r 26) (fxand r 67108863))))))
         (let ((r (search-slice idx pat start end))) (fx- (fxshr r 26) (fxand r 67108863))))))
 
   ;; Exact substring count in O(pattern bytes), with a fixed bound per occurrence lookup.
