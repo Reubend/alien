@@ -1,0 +1,75 @@
+;; regress: modes=o1,o2,gc64k
+;; Frontend macro helper reachability, 1-field record return annotations, and module-scope
+;; trait-collision checks across recv-match, if-some/when-some, if-match/when-match, and record puns.
+
+(type (rbox a) (vec a))
+
+;; Macro sharing name with type alias rbox must never expand inside a 1-field record return type.
+(defmacro rbox (x)
+  (error (cat "rbox macro expanded in type: " (str x))))
+
+;; Returns a 1-field record whose field type uses parameterized alias rbox.
+(def mk-rbox ((x i64)) -> (record (:a (rbox i64)))
+  (map ':a (vec x)))
+
+;; Helper invoked in non-head position inside a macro helper's record pattern default.
+(def dflt-val () 42)
+
+;; Macro helper reading a record field with a non-head helper in its default expression.
+(def extract-rec (r)
+  (match r
+    ((record (:x :opt v (funcall dflt-val)) &open) v)
+    (_ -1)))
+
+;; Macro helper exercising if-match with a non-head helper in its record pattern default.
+(def extract-ifm (r)
+  (if-match (record (:x :opt v (funcall dflt-val)) &open) r v -1))
+
+;; Helper for m1 binding m2 via if-some (must not trigger false macro dependency cycle).
+(def h-m1 (v)
+  (if-some (m2 v) (+ m2 1) 0))
+
+;; Helper for m2 binding m1 via when-some and if-match (must not trigger false cycle).
+(def h-m2 (v)
+  (let ((a (when-some (m1 v) (+ m1 2))))
+    (if-match (cons m1 _) (list a) (+ m1 3) 0)))
+
+;; Macro m1 invoking h-m1 and extract-rec.
+(defmacro m1 (x)
+  `(quote ,(list (h-m1 x) (extract-rec (map ':y 1)) (extract-ifm (map ':y 1)))))
+
+;; Macro m2 invoking h-m2.
+(defmacro m2 (x)
+  `(quote ,(h-m2 x)))
+
+(trait (ShowT a)
+  (showt ((x a)) -> i64))
+
+(module ModScopeOk
+  (export run-scope run-recv-unused)
+  ;; Private helper sharing name with top-level trait method showt (never called unqualified).
+  (def- showt (x) (+ x 1000))
+
+  ;; Uses showt only as local binders in if-some, when-some, if-match, and record pun.
+  (def run-scope (v)
+    (let ((a (if-some (showt v) (+ showt 1) 0))
+          (b (when-some (showt v) (+ showt 2)))
+          (c (if-match (cons showt _) (list v) (+ showt 3) 0))
+          (d (match (map ':showt v)
+               ((record (:showt) &open) (+ showt 4)))))
+      (list a b c d)))
+
+  ;; First clause of recv-match binds showt as a pattern variable (not a call to showt).
+  (def run-recv-unused () !actors
+    (recv-match
+      (showt (+ showt 1))
+      ((:after 1) 0))))
+
+(import ModScopeOk)
+
+;; Entry point validating all macro, 1-field record, and module-scope fixes together.
+(def main ()
+  (list (get (mk-rbox 9) ':a)
+        (m1 10)
+        (m2 20)
+        (run-scope 5)))

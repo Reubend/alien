@@ -1,0 +1,56 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; AIR unboxed-f64 RCC soundness: lexical shadowing of f64 builtins and raw-f64 pm callees
+;; must prevent raw parameter unbox/re-box so direct calls agree with boxed-wrapper calls and eval.
+
+;; Identity helper to force a first-class boxed-wrapper call.
+(def- id-fn (f) f)
+
+;; Public dual-entry helper with raw f64 parameters in pm.
+(def g-add ((a f64) (b f64)) -> f64 (f64+ a b))
+
+;; Public fresh unary f64 helper in pm.
+(def g-inc ((a f64)) -> f64 (f64+ a 1.0))
+
+;; Closed-world def- shadowing f64+ via let must keep boxed eq identity.
+(def- shad-let-bi ((x f64) (y f64)) -> bool
+  (let ((f64+ (lambda (a b) (eq a b))))
+    (f64+ x y)))
+
+;; Closed-world def- shadowing f64+ via parameter must keep boxed eq identity.
+(def- shad-param-bi ((x f64) (y f64) f64+) -> bool
+  (f64+ x y))
+
+;; Closed-world def- shadowing f64+ via match binder must keep boxed eq identity.
+(def- shad-match-bi ((x f64) (y f64)) -> bool
+  (match (list (lambda (a b) (eq a b)))
+    ((list f64+) (f64+ x y))
+    (_ nil)))
+
+;; Closed-world def- shadowing raw-f64 callee g-add via let.
+(def- shad-pm-priv ((x f64) (y f64)) -> bool
+  (let ((g-add (lambda (a b) (eq a b))))
+    (g-add x y)))
+
+;; Public dual-entry def shadowing raw-f64 callee g-add via let (direct call must match boxed wrapper).
+(def shad-pm-pub ((x f64) (y f64)) -> bool
+  (let ((g-add (lambda (a b) (eq a b))))
+    (g-add x y)))
+
+;; Public def shadowing fresh callee g-inc in return position must not re-box x.
+(def shad-ret-pub ((x f64)) -> f64
+  (let ((g-inc (lambda (a) a)))
+    (g-inc x)))
+
+;; Entry point checking direct vs boxed-wrapper vs eval parity on all shadowed f64 RCC paths.
+(def main ()
+  (let ((v (f64+ 1.25 2.5)))
+    (list (g-add v v)
+          (g-inc v)
+          (shad-let-bi v v)
+          (shad-param-bi v v (lambda (a b) (eq a b)))
+          (shad-match-bi v v)
+          (shad-pm-priv v v)
+          (shad-pm-pub v v)
+          (funcall (id-fn shad-pm-pub) v v)
+          (eq v (shad-ret-pub v))
+          (eq v (funcall (id-fn shad-ret-pub) v)))))
