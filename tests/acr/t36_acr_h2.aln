@@ -1714,6 +1714,53 @@
           (check "dup SETTINGS_INITIAL_WINDOW_SIZE triggers GOAWAY(FLOW_CONTROL_ERROR)" saw-goaway))))
     t))
 
+;; Scripted single-burst transport actor for testing O(N) cursor frame reading in acr_h2.
+(data H2BurstMsg
+  (H2BurstRead (reply (pid (? str))))
+  (H2BurstStop))
+
+;; Deliver queued byte chunks one per H2BurstRead call, then EOF ("").
+(def- h2-burst-loop ((chunks (list str))) -> sym !actors
+  (recv-match
+    ((H2BurstRead reply)
+     (if (null chunks)
+       (progn (send reply "") (h2-burst-loop nil))
+       (progn (send reply (car chunks)) (h2-burst-loop (cdr chunks)))))
+    ((H2BurstStop) 'stopped)))
+
+;; Regression: acr-h2-serve-transport must read a single large buffer containing thousands of tiny
+;; DATA frames via its O(N) buffer cursor (zero per-frame tail slicing) and deliver the exact body.
+(def- test-h2-reader-cursor-linear () -> bool (!io !actors !dyn)
+  (let* ((me (self))
+         (enc (h2/acr-h2-hpack-encode (h2/acr-h2-hpack-new 4096)
+                (list (cons ":method" "POST") (cons ":path" "/burst") (cons ":scheme" "http")
+                      (cons ":authority" "localhost")) nil))
+         (hdr (h2/acr-h2-encode-frame 1 4 1 (car enc)))
+         (d1 (h2/acr-h2-encode-frame 0 0 1 "x"))
+         (dend (h2/acr-h2-encode-frame 0 1 1 ""))
+         (wire (cat (h2/acr-h2-preface) (h2/acr-h2-frame-settings nil) hdr
+                    (repeat-str-loop d1 2000 nil) dend))
+         ((bp (pid H2BurstMsg)) (spawn (lambda () (h2-burst-loop (list wire))) nil))
+         (tr (h2/acr-h2-make-transport
+               (lambda ((_want i64) (_tmo i64))
+                 (send bp (H2BurstRead (self)))
+                 (recv-match (c c) ((:after 5000) nil)))
+               (lambda ((data str) (_tmo i64)) (len data))
+               (lambda () (send bp (H2BurstStop)) t)))
+         (t0 (sys-time-ns))
+         (_srv (spawn (lambda ()
+                        (h2/acr-h2-serve-transport tr
+                          (lambda ((req h2/H2ReqMap))
+                            (send me (len (h2/acr-h2-req-body req)))
+                            (h2/acr-h2-response 200 (map) "ok"))))
+                      nil))
+         (got (recv-match (n n) ((:after 5000) -1)))
+         (ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
+    (send bp (H2BurstStop))
+    (check "h2-reader-cursor: 2000-frame single-chunk burst delivered exact 2000B body" (fx= got 2000))
+    (check (cat "h2-reader-cursor: O(N) burst completed < 500ms (got " (str ms) "ms)") (fx< ms 500))
+    t))
+
 ;; Entry point: run HPACK, framing, and multiplexed HTTP/2 client/server tests.
 (def xa-cli-main () -> i64 (!io !actors !dyn !try)
   (test-hpack)
@@ -1722,5 +1769,6 @@
   (test-multiplexed-e2e)
   (test-h2-dead-client-fast-fail)
   (test-h2-self-dep-and-settings-regress)
+  (test-h2-reader-cursor-linear)
   (print "PASS t36_acr_h2: hpack=rfc7541 framing=rfc9113 mux16=ooo flow>128KiB ping=ok rst=ok goaway=ok review=H1-H8,M9-M16")
   0)

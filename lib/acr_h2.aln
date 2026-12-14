@@ -539,7 +539,7 @@
             (t (transport-write-all tr (sub data wrote n) timeout-ms)))
           nil))))
 
-  ;; Gather short transport reads without recopying the accumulated prefix on every read.
+  ;; Gather short transport reads without recopying the accumulated prefix or unread tail on every read.
   (def- transport-read-more ((tr H2Transport) (rem i64) (timeout-ms i64) (chunks (list str))) -> H2ExactRes (!io !actors)
     (if-some (chunk (transport-read tr (hp/fx-max 4096 rem) timeout-ms))
       (let ((n (len chunk)))
@@ -549,17 +549,19 @@
           (t
            (let ((last (if (fx= n rem) chunk (sub chunk 0 rem))))
              (H2ExactOk (if (null chunks) last (bytes-concat (reverse (cons last chunks))))
-               (if (fx= n rem) "" (sub chunk rem n)))))))
+               (if (fx= n rem) "" chunk) (if (fx= n rem) 0 rem))))))
       (H2ExactEof)))
 
-  ;; Read exactly need bytes, keeping any overread separate from the concatenated payload.
-  (def- transport-read-exact ((tr H2Transport) (buf str) (need i64) (timeout-ms i64)) -> H2ExactRes (!io !actors)
-    (let ((blen (len buf)))
+  ;; Read exactly need bytes from buf[off..) then tr, advancing off in place with zero O(N^2) tail copying.
+  (def- transport-read-exact ((tr H2Transport) (buf str) (off i64) (need i64) (timeout-ms i64)) -> H2ExactRes (!io !actors)
+    (let* ((blen (len buf))
+           (avail (fx- blen off)))
       (cond
-        ((fx= need 0) (H2ExactOk "" buf))
-        ((fx= blen need) (H2ExactOk buf ""))
-        ((fx> blen need) (H2ExactOk (sub buf 0 need) (sub buf need blen)))
-        (t (transport-read-more tr (fx- need blen) timeout-ms (if (fx= blen 0) nil (list buf)))))))
+        ((fx= need 0) (H2ExactOk "" buf off))
+        ((fx= avail need) (H2ExactOk (if (fx= off 0) buf (sub buf off blen)) "" 0))
+        ((fx> avail need) (H2ExactOk (sub buf off (fx+ off need)) buf (fx+ off need)))
+        (t (transport-read-more tr (fx- need avail) timeout-ms
+             (if (fx= avail 0) nil (list (if (fx= off 0) buf (sub buf off blen)))))))))
 
   ;; Build a typed HTTP/2 response record with :status, :headers, and :body.
   (def acr-h2-response ((status i64) (headers (map str str)) (body str)) -> H2RespMap
@@ -911,39 +913,39 @@
   ;; 9. Shared Frame Reader Loops (Client & Server)
   ;; ---------------------------------------------------------------------------
 
-  ;; Read one full validated RFC 9113 frame from tr + buf into a ReadFrameRes record.
-  (def- read-frame-from-transport ((tr H2Transport) (buf str) (max-frame i64)) -> ReadFrameRes (!io !actors)
-    (match (transport-read-exact tr buf 9 -1)
-      ((H2ExactEof) (make-readframeres 'eof nil 0 "" ""))
-      ((H2ExactOk hdr9 buf1)
+  ;; Read one full validated RFC 9113 frame from tr + buf[off..) into a ReadFrameRes record in O(wire) time.
+  (def- read-frame-from-transport ((tr H2Transport) (buf str) (off i64) (max-frame i64)) -> ReadFrameRes (!io !actors)
+    (match (transport-read-exact tr buf off 9 -1)
+      ((H2ExactEof) (make-readframeres 'eof nil 0 "" "" 0))
+      ((H2ExactOk hdr9 buf1 off1)
        (let ((plen (hp/read-u24-be hdr9 0))
              (ftype (byte hdr9 3))
              (flags (byte hdr9 4))
              (sid (hp/read-u31-be hdr9 5)))
          (if (fx> plen max-frame)
-           (make-readframeres 'err nil 6 "frame exceeds SETTINGS_MAX_FRAME_SIZE" "")
-           (match (transport-read-exact tr buf1 plen -1)
-             ((H2ExactEof) (make-readframeres 'eof nil 0 "" ""))
-             ((H2ExactOk payload buf2)
+           (make-readframeres 'err nil 6 "frame exceeds SETTINGS_MAX_FRAME_SIZE" "" 0)
+           (match (transport-read-exact tr buf1 off1 plen -1)
+             ((H2ExactEof) (make-readframeres 'eof nil 0 "" "" 0))
+             ((H2ExactOk payload buf2 off2)
               (let ((frame (make-h2frame ftype flags sid payload)))
                 (if-some (verr (hp/validate-h2-frame frame))
-                  (make-readframeres 'err nil (car verr) (cdr verr) "")
-                  (make-readframeres 'ok frame 0 "" buf2))))))))))
+                  (make-readframeres 'err nil (car verr) (cdr verr) "" 0)
+                  (make-readframeres 'ok frame 0 "" buf2 off2))))))))))
 
   ;; Reader actor for a client connection: pushes decoded frames to the client coordinator, never more
   ;; than acr-h2-reader-window ahead of it.
-  (def- h2-cli-reader-loop ((tr H2Transport) (buf str) (max-frame i64) (coord (pid H2ClientCmd))
+  (def- h2-cli-reader-loop ((tr H2Transport) (buf str) (off i64) (max-frame i64) (coord (pid H2ClientCmd))
                             (credits i64)) -> sym (!io !actors)
     (let ((cr (reader-await-credit credits)))
       (if (fx< cr 0)
         'stopped
-        (let* ((r (read-frame-from-transport tr buf max-frame))
+        (let* ((r (read-frame-from-transport tr buf off max-frame))
                (tag (readframeres-tag r))
                (mframe (readframeres-frame r)))
           (cond
             ((and (eq tag 'ok) (not (null mframe)))
              (send coord (H2CliInFrame mframe))
-             (h2-cli-reader-loop tr (readframeres-rest r) max-frame coord (fx- cr 1)))
+             (h2-cli-reader-loop tr (readframeres-rest r) (readframeres-off r) max-frame coord (fx- cr 1)))
             ((eq tag 'err)
              (send coord (H2CliInErr (readframeres-err-code r) (readframeres-err-detail r)))
              'err)
@@ -953,18 +955,18 @@
 
   ;; Reader actor for a server connection: pushes decoded frames to the server coordinator, never more
   ;; than acr-h2-reader-window ahead of it.
-  (def- h2-srv-reader-loop ((tr H2Transport) (buf str) (max-frame i64) (coord (pid H2SrvCoordMsg))
+  (def- h2-srv-reader-loop ((tr H2Transport) (buf str) (off i64) (max-frame i64) (coord (pid H2SrvCoordMsg))
                             (credits i64)) -> sym (!io !actors)
     (let ((cr (reader-await-credit credits)))
       (if (fx< cr 0)
         'stopped
-        (let* ((r (read-frame-from-transport tr buf max-frame))
+        (let* ((r (read-frame-from-transport tr buf off max-frame))
                (tag (readframeres-tag r))
                (mframe (readframeres-frame r)))
           (cond
             ((and (eq tag 'ok) (not (null mframe)))
              (send coord (H2SrvInFrame mframe))
-             (h2-srv-reader-loop tr (readframeres-rest r) max-frame coord (fx- cr 1)))
+             (h2-srv-reader-loop tr (readframeres-rest r) (readframeres-off r) max-frame coord (fx- cr 1)))
             ((eq tag 'err)
              (send coord (H2SrvInErr (readframeres-err-code r) (readframeres-err-detail r)))
              'err)
@@ -1286,9 +1288,9 @@
   ;; concurrent-stream bounds (advertised as SETTINGS_MAX_CONCURRENT_STREAMS).
   (def (acr-h2-serve-transport-opts !e) ((tr H2Transport) (handler (fn (H2ReqMap) H2RespMap !e))
                                          (max-body i64) (max-streams i64)) -> sym (!io !actors !e)
-    (match (transport-read-exact tr "" 24 10000)
+    (match (transport-read-exact tr "" 0 24 10000)
       ((H2ExactEof) (transport-close tr 5000) 'bad-preface)
-      ((H2ExactOk pref rest)
+      ((H2ExactOk pref rest roff)
        (if (not (equal pref (acr-h2-preface)))
          (progn (transport-close tr 5000) 'bad-preface)
          (let* ((init-settings (acr-h2-frame-settings (list (cons 3 max-streams) (cons 4 65535) (cons 5 16384)
@@ -1306,7 +1308,7 @@
                      (spawn (lambda ()
                               (sup/link coord)
                               (transport-watch tr)
-                              (h2-srv-reader-loop tr rest 16384 coord (acr-h2-reader-window)))
+                              (h2-srv-reader-loop tr rest roff 16384 coord (acr-h2-reader-window)))
                               nil)))
                (h2-srv-coord-loop
                  (make-h2srvstate writer reader (acr-h2-hpack-new 4096) (map) (map) 0 nil nil 65535 0 0
@@ -1879,7 +1881,7 @@
                               ((reader (pid H2ReaderMsg))
                                (spawn (lambda ()
                                         (transport-watch tr)
-                                        (h2-cli-reader-loop tr "" 16384 cself (acr-h2-reader-window)))
+                                        (h2-cli-reader-loop tr "" 0 16384 cself (acr-h2-reader-window)))
                                         nil)))
                          (h2-cli-coord-loop
                            (make-h2clistate writer reader authority scheme 1 0 (acr-h2-hpack-new 4096) (map) nil (map) 0

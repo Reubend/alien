@@ -563,9 +563,6 @@
   ;; 8. Server Frame Reader Actor
   ;; ---------------------------------------------------------------------------
 
-  ;; Decode frames, preserving the stream ID of a zero WINDOW_UPDATE for scoped validation.
-  (def- gs-decode-frame ((buf str)) -> h2/H2FrameDecodeRes (gs/gs-decode-frame-impl buf))
-
   ;; If a mailbox cannot take the terminal message, kill the coordinator so the manager's monitor closes
   ;; the transport exactly once (avoiding double-close on raw TCP fds).
   (def- gs-reader-abort ((coord (pid GsMsg))) -> sym (!actors !try)
@@ -576,22 +573,18 @@
   (def- gs-reader-end ((coord (pid GsMsg)) (code i64) (detail str)) -> sym (!actors !try)
     (if (gt/grpc-send coord (GsInEnd code detail)) 'input-ended (gs-reader-abort coord)))
 
-  ;; Deliver one frame at a time, aborting when the coordinator cannot keep up.
-  (def- gs-reader-loop ((tr h2/H2Transport) (buf str) (coord (pid GsMsg))) -> sym (!io !actors !try)
-    (match (gs-decode-frame buf)
-      ((h2/H2FrameOk frame rest)
+  ;; Deliver one frame at a time in O(wire) time, aborting when the coordinator cannot keep up.
+  (def- gs-reader-loop ((tr h2/H2Transport) (buf str) (off i64) (coord (pid GsMsg))) -> sym (!io !actors !try)
+    (match (gs/gs-read-frame-step tr buf off)
+      ((gs/GsRfOk frame nbuf noff)
        (if (not (gt/grpc-send coord (GsInFrame frame (net/acr-monotonic-ns))))
          (gs-reader-abort coord)
          (recv-match
-           ((GsReadNext) (gs-reader-loop tr rest coord))
+           ((GsReadNext) (gs-reader-loop tr nbuf noff coord))
            ((list 'down p _) :when (equal p coord) 'coord-down)
            ((:after 20000) (gs-reader-abort coord)))))
-      ((h2/H2FrameErr code detail) (gs-reader-end coord code detail))
-      ((h2/H2FrameNeedMore)
-       (let ((chunk (gt/tr-read tr 65536)))
-         (if (or (null chunk) (fx= (len chunk) 0))
-           (gs-reader-end coord 0 "eof")
-           (gs-reader-loop tr (cat buf chunk) coord))))))
+      ((gs/GsRfErr code detail) (gs-reader-end coord code detail))
+      ((gs/GsRfEof) (gs-reader-end coord 0 "eof"))))
 
   ;; Read and verify the 24-byte client connection preface, failing fast on the first mismatching byte.
   (def- gs-reader-preface ((tr h2/H2Transport) (buf str) (coord (pid GsMsg))) -> sym (!io !actors !try)
@@ -601,7 +594,7 @@
         ((not (equal (sub buf 0 n) (sub pre 0 n)))
          (gs-reader-end coord 1 "invalid connection preface"))
         ((fx>= (len buf) 24)
-         (gs-reader-loop tr (sub buf 24 (len buf)) coord))
+         (gs-reader-loop tr buf 24 coord))
         (t
          (let ((chunk (gt/tr-read tr 65536)))
            (if (or (null chunk) (fx= (len chunk) 0))
