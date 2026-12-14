@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 167 fns, 16 structs | 62 effectful]
+// [Alien pure view (rust) | 169 fns, 16 structs | 63 effectful]
 // effects: spawn=9
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -1526,8 +1526,80 @@ pub mod acr_h3 {
         }
     }
 
+    /// Bytes required before the leading control frame in buf can decode: exact header + payload length
+    /// once both QUIC varints arrive, -2 if declared length exceeds ctl-buf-max, or -1 on invalid varint.
+    // local
+    fn ctl_frame_need(buf: String) -> i64 {
+        let n = buf.len();
+        if (n == 0) {
+            2
+        } else {
+            let t1 = q::quic_vlq_decode(buf, 0);
+            if t1.is_none() {
+                let ts = al_wrap((1 << ((al_at(buf, 0) >> 6) & 63)));
+                if (ts > n) {
+                    al_wrap((ts + 1))
+                } else {
+                    -1
+                }
+            } else {
+                let p1 = tail(t1);
+                if (p1 >= n) {
+                    al_wrap((p1 + 1))
+                } else {
+                    let l1 = q::quic_vlq_decode(buf, p1);
+                    if l1.is_none() {
+                        let ls = al_wrap((1 << ((al_at(buf, p1) >> 6) & 63)));
+                        if (al_wrap((p1 + ls)) > n) {
+                            al_wrap((p1 + ls))
+                        } else {
+                            -1
+                        }
+                    } else {
+                        let plen = head(l1);
+                        if (plen > ctl_buf_max()) {
+                            -2
+                        } else {
+                            al_wrap((tail(l1) + plen))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Accumulate trickled control-stream chunks in O(1) per arrival without copying until have >= need,
+    /// then join once and hand the complete frame buffer back to control-loop (prevents O(N^2) buffer copy DoS).
+    // local
+    // !caps: (!io !actors)
+    fn control_fill(c: q::Quicconn, sid: i64, chunks: Vec<String>, have: i64, need: i64, got_settings: bool, owner: Pid<H3Ctl>, client: bool, last: i64) -> Symbol {
+        if (have >= need) {
+            let joined = (if chunks.is_none() { "" } else { (if tail(chunks).is_none() { head(chunks) } else { bytes_concat(reverse(chunks)) }) });
+            let need2 = ctl_frame_need(joined);
+            if (need2 == -2) {
+                q::quic_close(c, 263, "control stream error");
+                sym("error")
+            } else if ((need2 < 0) || (have >= need2)) {
+                control_loop(c, sid, joined, 0, got_settings, owner, client, last)
+            } else {
+                control_fill(c, sid, vec![joined], have, need2, got_settings, owner, client, last)
+            }
+        } else {
+            let r = q::quic_stream_recv(c, sid, 30000);
+            if (r.is_none() || al_truthy(&(tail(r)))) {
+                critical_closed(c)
+            } else if (head(r).len() == 0) {
+                control_fill(c, sid, chunks, have, need, got_settings, owner, client, last)
+            } else {
+                let ch = head(r);
+                control_fill(c, sid, cons(ch, chunks), al_wrap((have + ch.len())), need, got_settings, owner, client, last)
+            }
+        }
+    }
+
     /// Read and act on a peer control stream: SETTINGS first, GOAWAY reported to owner; walks buf by offset
-    /// and slices at most once per receive. Violations close with the H3 error; stream EOF closes with 260.
+    /// and accumulates trickled frames in a chunk list (O(N) copies). Violations close with the H3 error;
+    /// stream EOF closes with 260.
     // local
     // !caps: (!io !actors)
     fn control_loop(c: q::Quicconn, sid: i64, buf: String, off: i64, got_settings: bool, owner: Pid<H3Ctl>, client: bool, last: i64) -> Symbol {
@@ -1546,13 +1618,14 @@ pub mod acr_h3 {
             control_loop(c, sid, buf, h3ctlstep_next(s), (if al_truthy(&(got_settings)) { got_settings } else { h3ctlstep_settings(s) }), owner, client, (if (h3ctlstep_goaway(s) >= 0) { h3ctlstep_goaway(s) } else { last }))
         } else {
             let rem = (if (off == 0) { buf } else { (if (off >= buf.len()) { "" } else { (&buf[off..buf.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */) }) });
-            let r = q::quic_stream_recv(c, sid, 30000);
-            if r.is_none() {
-                critical_closed(c)
-            } else if al_truthy(&(tail(r))) {
-                critical_closed(c)
+            let rlen = rem.len();
+            let nd0 = ctl_frame_need(rem);
+            if (nd0 == -2) {
+                q::quic_close(c, 263, "control stream error");
+                sym("error")
             } else {
-                control_loop(c, sid, (if (rem.len() == 0) { head(r) } else { concat(rem, head(r)) }), 0, got_settings, owner, client, last)
+                let need = (if (nd0 > rlen) { nd0 } else { al_wrap((rlen + 1)) });
+                control_fill(c, sid, (if (rlen == 0) { None } else { vec![rem] }), rlen, need, got_settings, owner, client, last)
             }
         }
     }

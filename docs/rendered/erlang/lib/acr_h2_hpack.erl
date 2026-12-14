@@ -375,7 +375,7 @@ acr_h2_frame_ping(Opaque8, Ack) ->
         true -> Opaque8;
         false -> case (N > 8) of
             true -> al_sub(Opaque8, 0, 8);
-            false -> (Opaque8 ++ al_sub("x00x00x00x00x00x00x00x00", 0, al_wrap((8 - N))))
+            false -> (Opaque8 ++ al_sub((bytes_u32(0) ++ bytes_u32(0)), 0, al_wrap((8 - N))))
         end
     end,
     acr_h2_encode_frame(

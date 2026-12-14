@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 99 fns, 13 structs | 43 effectful]
+% [Alien pure view (erlang) | 101 fns, 14 structs | 43 effectful]
 % effects: spawn=3
 -module(acr_redis).
 -export([resp_max_depth/0, resp_max_bulk_len/0, resp_max_elems/0, resp_max_line_len/0, resp_max_push_skip/0, redis_max_timeout_ms/0, redis_pool_checkout_ms/0, resp_encode/1, resp_encode_cmd/1, resp_decode_at/2, resp_decode/1, redis_connect/3, redis_cmd/2, redis_get/2, redis_set/3, redis_del/2, redis_incr/2, redis_pipeline/2, redis_close/1, redis_pool_start/4, redis_pool_checkout/2, redis_pool_checkin/2, redis_pool_drop/2, redis_pool_cmd_opts/3, redis_pool_cmd/2, redis_pool_stats/1, redis_pool_stop/1]).
@@ -12,6 +12,10 @@
 
 %% Handle wrapping a running Redis connection pool manager actor.
 -record(redispool, {actor}).
+
+%% Incremental O(N) RESP2/RESP3 frame-completion scanner for trickled reads (avoids O(N^2) buffer copy & re-parse).
+%% status: 0 = need more bytes, 1 = frame complete or malformed (join chunks once and run resp-decode-at).
+-record(respscan, {status, rem_, skip, line_chunks, line_len, prev_cr}).
 
 %% Static pool configuration used by background connector actors.
 -record(poolcfg, {host, port, timeout_ms, size}).
@@ -1060,68 +1064,214 @@ join_chunks(Chunks) ->
         false -> bytes_concat(lists:reverse(Chunks))
     end.
 
-%% Lower bound (need . exact-p) on the total bytes buf must reach before its leading frame can decode:
-%% exact for a top-level bulk, blob error, or verbatim frame whose header is complete, else one more byte.
-% local
-% -spec resp_need(string()) -> {integer(), boolean()}.
-resp_need(Buf) ->
-    N = al_len(Buf),
-    case (N =:= 0) of
-        true -> [1];
-        false ->
-            Prefix = al_at(Buf, 0),
-            case ((Prefix =:= 36) orelse (Prefix =:= 33) orelse (Prefix =:= 61)) of
-                true ->
-                    Cr = find_crlf(Buf, N, 1, 65536),
-                    case (Cr < 0) of
-                        true -> [al_wrap((N + 1))];
-                        false ->
-                            case parse_resp_len_range(Buf, 1, Cr, (Prefix =:= 36)) of
-                                _ -> [al_wrap((N + 1))];
-                                _ -> case ((blen < 0) orelse (blen > 16777216)) of
-                                    true -> [al_wrap((N + 1))];
-                                    false ->
-                                        Full = al_wrap((al_wrap((Cr + 4)) + blen)),
-                                        case (Full > N) of
-                                            true -> al_cons(Full, true);
-                                            false -> [al_wrap((N + 1))]
-                                        end
-                                end;
-                                _ -> nil
-                            end
-                    end;
-                false -> [al_wrap((N + 1))]
-            end
-    end.
+make_respscan(Status, Rem, Skip, LineChunks, LineLen, PrevCr) -> #respscan{status = Status, rem_ = Rem, skip = Skip, line_chunks = LineChunks, line_len = LineLen, prev_cr = PrevCr}.
+respscan_p(X) -> is_record(X, respscan).
+respscan_status(#respscan{status = Val}) -> Val.
+respscan_with_status(Rec, Val) -> Rec#respscan{status = Val}.
+respscan_rem(#respscan{rem_ = Val}) -> Val.
+respscan_with_rem(Rec, Val) -> Rec#respscan{rem_ = Val}.
+respscan_skip(#respscan{skip = Val}) -> Val.
+respscan_with_skip(Rec, Val) -> Rec#respscan{skip = Val}.
+respscan_line_chunks(#respscan{line_chunks = Val}) -> Val.
+respscan_with_line_chunks(Rec, Val) -> Rec#respscan{line_chunks = Val}.
+respscan_line_len(#respscan{line_len = Val}) -> Val.
+respscan_with_line_len(Rec, Val) -> Rec#respscan{line_len = Val}.
+respscan_prev_cr(#respscan{prev_cr = Val}) -> Val.
+respscan_with_prev_cr(Rec, Val) -> Rec#respscan{prev_cr = Val}.
 
-%% Self-tail-recursive RESP read/decode loop: reads without overshooting exact frame ends or the 16 MiB
-%% cap, and attempts decode on exact-length hits, drained reads, buffer cap, or 2x growth (O(1) stack).
+%% Construct a terminal RespScan signaling resp-fill to join once and run resp-decode-at.
 % local
-% !caps: !io
-% -spec resp_fill(integer(), list(string()), integer(), integer(), integer(), boolean(), integer(), boolean(), boolean()) -> result({respval(), {string(), integer()}}, string()).
-resp_fill(Fd, Chunks, Total, Last, Need, Exact, Deadline, Blocking, TryNow) ->
-    case al_truthy(TryNow) of
-        true ->
-            case (((Total >= Need) andalso
-                    (al_truthy(Exact) orelse al_truthy(Blocking) orelse (Total >= al_wrap((2 * Last))))) orelse
-                (Total >= 16842768)) of
-                true ->
-                    Joined = join_chunks(Chunks),
-                    case resp_decode_at(Joined, 0) of
-                        _ -> ok([al_car(p) | al_cons(Joined, al_cdr(p))]);
-                        _ -> case al_truthy(err_incomplete_p(e)) of
-                            true ->
-                                case (Total >= 16842768) of
-                                    true -> err("limit: RESP frame buffer exceeded 16 MiB");
-                                    false ->
-                                        Np = resp_need(Joined),
-                                        resp_fill(Fd, [Joined], Total, Total, al_car(Np), al_cdr(Np), Deadline, true, nil)
-                                end;
-                            false -> err(e)
+% -spec resp_scan_done() -> respscan().
+resp_scan_done() ->
+    make_respscan(1, 0, 0, nil, 0, nil).
+
+%% Advance RespScan over one complete CRLF-terminated header line s[lo..hi).
+% local
+% -spec resp_scan_line_range(string(), integer(), integer(), integer()) -> respscan().
+resp_scan_line_range(S, Lo, Hi, Rem) ->
+    case (Lo >= Hi) of
+        true -> resp_scan_done();
+        false ->
+            Prefix = al_at(S, Lo),
+            Lstart = al_wrap((Lo + 1)),
+            case ((Prefix =:= 36) orelse (Prefix =:= 33) orelse (Prefix =:= 61)) of
+                true -> case parse_resp_len_range(S, Lstart, Hi, (Prefix =:= 36)) of
+                    _ -> resp_scan_done();
+                    _ -> case ((Prefix =:= 36) andalso (blen =:= -1)) of
+                        true -> Rem1 = al_wrap((Rem - 1)),
+                        case (Rem1 =< 0) of
+                            true -> resp_scan_done();
+                            false -> make_respscan(0, Rem1, 0, nil, 0, nil)
+                        end;
+                        false -> case ((blen < 0) orelse (blen > 16777216)) of
+                            true -> resp_scan_done();
+                            false -> make_respscan(0, Rem, al_wrap((blen + 2)), nil, 0, nil)
+                        end
+                    end;
+                    _ -> nil
+                end;
+                false -> case ((Prefix =:= 42) orelse (Prefix =:= 126) orelse (Prefix =:= 62)) of
+                    true -> case parse_resp_len_range(S, Lstart, Hi, (Prefix =:= 42)) of
+                        _ -> resp_scan_done();
+                        _ -> case ((Prefix =:= 42) andalso (cnt =:= -1)) of
+                            true -> Rem1_1 = al_wrap((Rem - 1)),
+                            case (Rem1_1 =< 0) of
+                                true -> resp_scan_done();
+                                false -> make_respscan(0, Rem1_1, 0, nil, 0, nil)
+                            end;
+                            false -> case ((cnt < 0) orelse (cnt > 65536)) of
+                                true -> resp_scan_done();
+                                false -> Rem1_2 = al_wrap((al_wrap((Rem - 1)) + cnt)),
+                                case ((Rem1_2 =< 0) orelse (Rem1_2 > 16842768)) of
+                                    true -> resp_scan_done();
+                                    false -> make_respscan(0, Rem1_2, 0, nil, 0, nil)
+                                end
+                            end
                         end;
                         _ -> nil
                     end;
-                false -> resp_fill(Fd, Chunks, Total, Last, Need, Exact, Deadline, Blocking, nil)
+                    false -> case ((Prefix =:= 37) orelse (Prefix =:= 124)) of
+                        true -> case parse_resp_len_range(S, Lstart, Hi, nil) of
+                            _ -> resp_scan_done();
+                            _ -> case ((cnt < 0) orelse (cnt > 65536)) of
+                                true -> resp_scan_done();
+                                false ->
+                                    Rem1_3 = al_wrap((case (Prefix =:= 37) of
+    true -> al_wrap((Rem - 1));
+    false -> Rem
+end + al_wrap((cnt bsl 1)))),
+                                    case ((Rem1_3 =< 0) orelse (Rem1_3 > 16842768)) of
+                                        true -> resp_scan_done();
+                                        false -> make_respscan(0, Rem1_3, 0, nil, 0, nil)
+                                    end
+                            end;
+                            _ -> nil
+                        end;
+                        false -> case ((Prefix =:= 43) orelse
+                            (Prefix =:= 45) orelse
+                            (Prefix =:= 58) orelse
+                            (Prefix =:= 95) orelse
+                            (Prefix =:= 35) orelse
+                            (Prefix =:= 44) orelse
+                            (Prefix =:= 40)) of
+                            true -> Rem1_4 = al_wrap((Rem - 1)),
+                            case (Rem1_4 =< 0) of
+                                true -> resp_scan_done();
+                                false -> make_respscan(0, Rem1_4, 0, nil, 0, nil)
+                            end;
+                            false -> resp_scan_done()
+                        end
+                    end
+                end
+            end
+    end.
+
+%% Incrementally scan newly arrived chunk[pos..n) in O(|chunk|), skipping bulk payloads in O(1).
+% local
+% -spec resp_scan_chunk(respscan(), string(), integer(), integer()) -> respscan().
+resp_scan_chunk(Sc, Chunk, Pos, N) ->
+    case ((not (respscan_status(Sc) =:= 0)) orelse (Pos >= N)) of
+        true -> Sc;
+        false -> case (respscan_skip(Sc) > 0) of
+            true -> Avail = al_wrap((N - Pos)),
+            Sk = respscan_skip(Sc),
+            case (Avail < Sk) of
+                true -> respscan_with_skip(Sc, al_wrap((Sk - Avail)));
+                false ->
+                    Rem1 = al_wrap((respscan_rem(Sc) - 1)),
+                    case (Rem1 =< 0) of
+                        true -> resp_scan_done();
+                        false -> resp_scan_chunk(make_respscan(0, Rem1, 0, nil, 0, nil), Chunk, al_wrap((Pos + Sk)), N)
+                    end
+            end;
+            false -> case (al_truthy(respscan_prev_cr(Sc)) andalso (al_at(Chunk, Pos) =:= 10)) of
+                true -> Raw = join_chunks(respscan_line_chunks(Sc)),
+                Rlen = al_len(Raw),
+                Sc1 = resp_scan_line_range(
+                    Raw,
+                    0,
+                    case (Rlen > 0) of
+                        true -> al_wrap((Rlen - 1));
+                        false -> 0
+                    end,
+                    respscan_rem(Sc)
+                ),
+                resp_scan_chunk(Sc1, Chunk, al_wrap((Pos + 1)), N);
+                false -> Lf = bytes_find_byte(Chunk, Pos, 10),
+                Lcs = respscan_line_chunks(Sc),
+                Llen = respscan_line_len(Sc),
+                case (Lf < 0) of
+                    true -> Nl = al_wrap((Llen + al_wrap((N - Pos)))),
+                    case (Nl > 65538) of
+                        true -> resp_scan_done();
+                        false ->
+                            Seg = case (Pos =:= 0) of
+                                true -> Chunk;
+                                false -> al_sub(Chunk, Pos, N)
+                            end,
+                            make_respscan(
+                                0,
+                                respscan_rem(Sc),
+                                0,
+                                al_cons(Seg, Lcs),
+                                Nl,
+                                (al_at(Chunk, al_wrap((N - 1))) =:= 13)
+                            )
+                    end;
+                    false -> case ((Lf > Pos) andalso (al_at(Chunk, al_wrap((Lf - 1))) =:= 13)) of
+                        true -> Sc1_1 = case (Lcs =:= nil orelse Lcs =:= []) of
+                            true -> resp_scan_line_range(Chunk, Pos, al_wrap((Lf - 1)), respscan_rem(Sc));
+                            false ->
+                                Line = join_chunks(al_cons(al_sub(Chunk, Pos, al_wrap((Lf - 1))), Lcs)),
+                                resp_scan_line_range(Line, 0, al_len(Line), respscan_rem(Sc))
+                        end,
+                        resp_scan_chunk(Sc1_1, Chunk, al_wrap((Lf + 1)), N);
+                        false -> Nl_1 = al_wrap((Llen + al_wrap((al_wrap((Lf + 1)) - Pos)))),
+                        case (Nl_1 > 65538) of
+                            true -> resp_scan_done();
+                            false ->
+                                resp_scan_chunk(
+                                    make_respscan(
+                                        0,
+                                        respscan_rem(Sc),
+                                        0,
+                                        al_cons(al_sub(Chunk, Pos, al_wrap((Lf + 1))), Lcs),
+                                        Nl_1,
+                                        nil
+                                    ),
+                                    Chunk,
+                                    al_wrap((Lf + 1)),
+                                    N
+                                )
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
+%% Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
+%% or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+% local
+% !caps: !io
+% -spec resp_fill(integer(), list(string()), integer(), respscan(), integer(), boolean()) -> result({respval(), {string(), integer()}}, string()).
+resp_fill(Fd, Chunks, Total, Sc, Deadline, Blocking) ->
+    case ((not (respscan_status(Sc) =:= 0)) orelse (Total >= 16842768)) of
+        true ->
+            Joined = join_chunks(Chunks),
+            case resp_decode_at(Joined, 0) of
+                _ -> ok([al_car(p) | al_cons(Joined, al_cdr(p))]);
+                _ -> case al_truthy(err_incomplete_p(e)) of
+                    true ->
+                        case (Total >= 16842768) of
+                            true -> err("limit: RESP frame buffer exceeded 16 MiB");
+                            false ->
+                                Sc2 = resp_scan_chunk(make_respscan(0, 1, 0, nil, 0, nil), Joined, 0, Total),
+                                resp_fill(Fd, [Joined], Total, Sc2, Deadline, true)
+                        end;
+                    false -> err(e)
+                end;
+                _ -> nil
             end;
         false ->
             Tmo = case al_truthy(Blocking) of
@@ -1129,8 +1279,9 @@ resp_fill(Fd, Chunks, Total, Last, Need, Exact, Deadline, Blocking, TryNow) ->
                 false -> 0
             end,
             RemCap = al_wrap((16842768 - Total)),
-            RemExact = case (al_truthy(Exact) andalso (Need > Total)) of
-                true -> al_wrap((Need - Total));
+            Sk = respscan_skip(Sc),
+            RemExact = case ((Sk > 0) andalso (respscan_rem(Sc) =:= 1)) of
+                true -> Sk;
                 false -> RemCap
             end,
             Want0 = case (RemExact < RemCap) of
@@ -1151,7 +1302,7 @@ resp_fill(Fd, Chunks, Total, Last, Need, Exact, Deadline, Blocking, TryNow) ->
                     case (Chunk =:= nil orelse Chunk =:= []) of
                         true -> case al_truthy(Blocking) of
                             true -> err("io: TCP read timeout or error");
-                            false -> resp_fill(Fd, Chunks, Total, Last, Need, Exact, Deadline, true, true)
+                            false -> resp_fill(Fd, Chunks, Total, Sc, Deadline, true)
                         end;
                         false -> case (al_len(Chunk) =:= 0) of
                             true -> Joined_1 = join_chunks(Chunks),
@@ -1163,8 +1314,9 @@ resp_fill(Fd, Chunks, Total, Last, Need, Exact, Deadline, Blocking, TryNow) ->
                                 end;
                                 _ -> nil
                             end;
-                            false -> Nt = al_wrap((Total + al_len(Chunk))),
-                            resp_fill(Fd, al_cons(Chunk, Chunks), Nt, Last, Need, Exact, Deadline, nil, true)
+                            false -> Cn = al_len(Chunk),
+                            Sc1 = resp_scan_chunk(Sc, Chunk, 0, Cn),
+                            resp_fill(Fd, al_cons(Chunk, Chunks), al_wrap((Total + Cn)), Sc1, Deadline, nil)
                         end
                     end
             end
@@ -1186,8 +1338,19 @@ read_one_resp(Fd, Cur, Deadline) ->
                     true -> Buf;
                     false -> al_sub(Buf, Pos, al_len(Buf))
                 end,
-                Np = resp_need(Rest),
-                resp_fill(Fd, [Rest], al_len(Rest), al_len(Rest), al_car(Np), al_cdr(Np), Deadline, true, nil);
+                Rlen = al_len(Rest),
+                Sc0 = resp_scan_chunk(make_respscan(0, 1, 0, nil, 0, nil), Rest, 0, Rlen),
+                resp_fill(
+                    Fd,
+                    case (Rlen =:= 0) of
+                        true -> nil;
+                        false -> [Rest]
+                    end,
+                    Rlen,
+                    Sc0,
+                    Deadline,
+                    true
+                );
             false -> err(e)
         end;
         _ -> nil

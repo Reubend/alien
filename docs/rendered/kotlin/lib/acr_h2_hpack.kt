@@ -371,7 +371,7 @@ object AcrH2Hpack {
                     sub(opaque8, 0L, 8L)
                 }
                 else -> {
-                    opaque8 + sub("x00x00x00x00x00x00x00x00", 0L, 8L - n)
+                    opaque8 + sub(bytesU32(0L) + bytesU32(0L), 0L, 8L - n)
                 }
             }
         }

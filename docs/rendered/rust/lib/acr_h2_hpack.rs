@@ -352,7 +352,7 @@ pub mod acr_h2_hpack {
     /// Build a PING (ack=nil) or PING ACK (ack=t) frame with an 8-byte opaque payload.
     pub fn acr_h2_frame_ping(opaque8: String, ack: bool) -> String {
         let n = opaque8.len();
-        let p8 = (if (n == 8) { opaque8 } else { (if (n > 8) { (&opaque8[0..8] /* approximate: byte-string sub, panics off a UTF-8 boundary */) } else { concat(opaque8, (&"x00x00x00x00x00x00x00x00"[0..al_wrap((8 - n))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)) }) });
+        let p8 = (if (n == 8) { opaque8 } else { (if (n > 8) { (&opaque8[0..8] /* approximate: byte-string sub, panics off a UTF-8 boundary */) } else { concat(opaque8, (&(concat(bytes_u32(0), bytes_u32(0)))[0..al_wrap((8 - n))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)) }) });
         acr_h2_encode_frame(6, (if al_truthy(&(ack)) { 1 } else { 0 }), 0, p8)
     }
 

@@ -334,7 +334,7 @@ def acr_h2_hpack__acr_h2_frame_settings_ack() -> str:
 # Build a PING (ack=nil) or PING ACK (ack=t) frame with an 8-byte opaque payload.
 def acr_h2_hpack__acr_h2_frame_ping(opaque8: str, ack: bool) -> str:
     n = al_len(opaque8)
-    p8 = (opaque8 if al_num_eq(n, 8) else (al_sub(opaque8, 0, 8) if (n > 8) else (opaque8 + al_sub("x00x00x00x00x00x00x00x00", 0, al_wrap((8 - n))))))
+    p8 = (opaque8 if al_num_eq(n, 8) else (al_sub(opaque8, 0, 8) if (n > 8) else (opaque8 + al_sub((bytes_u32(0) + bytes_u32(0)), 0, al_wrap((8 - n))))))
     return acr_h2_hpack__acr_h2_encode_frame(6, (1 if al_truthy(ack) else 0), 0, p8)
 
 # Build a GOAWAY frame carrying last-stream-id, error-code, and optional debug bytes.

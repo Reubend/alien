@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 99 fns, 13 structs | 43 effectful]
+// [Alien pure view (go) | 101 fns, 14 structs | 43 effectful]
 // effects: spawn=3
 package acr_redis
 
@@ -1619,77 +1619,212 @@ func joinChunks(chunks []string) string {
 	}
 }
 
-// Lower bound (need . exact-p) on the total bytes buf must reach before its leading frame can decode:
-// exact for a top-level bulk, blob error, or verbatim frame whose header is complete, else one more byte.
+// Incremental O(N) RESP2/RESP3 frame-completion scanner for trickled reads (avoids O(N^2) buffer copy & re-parse).
+// status: 0 = need more bytes, 1 = frame complete or malformed (join chunks once and run resp-decode-at).
+type RespScan struct {
+	Status int64
+	Rem int64
+	Skip int64
+	LineChunks []string
+	LineLen int64
+	PrevCr bool
+}
+
+func makeRespscan(status int64, rem int64, skip int64, lineChunks []string, lineLen int64, prevCr bool) RespScan {
+	return RespScan{Status: status, Rem: rem, Skip: skip, LineChunks: lineChunks, LineLen: lineLen, PrevCr: prevCr}
+}
+
+// Construct a terminal RespScan signaling resp-fill to join once and run resp-decode-at.
 // local
-func respNeed(buf string) struct{ Head int64; Tail bool } {
-	n := alLen(buf)
-	if (n == 0) {
-		return struct{ Head int64; Tail bool }{Head: 1, Tail: nil}
+func respScanDone() RespScan {
+	return makeRespscan(1, 0, 0, nil, 0, nil)
+}
+
+// Advance RespScan over one complete CRLF-terminated header line s[lo..hi).
+// local
+func respScanLineRange(s string, lo int64, hi int64, rem int64) RespScan {
+	if (lo >= hi) {
+		return respScanDone()
 	} else {
-		prefix := alAt(buf, 0)
+		prefix := alAt(s, lo)
+		lstart := alWrap((lo + 1))
 		if ((prefix == 36) || (prefix == 33) || (prefix == 61)) {
-			cr := findCrlf(buf, n, 1, 65536)
-			if (cr < 0) {
-				return struct{ Head int64; Tail bool }{Head: alWrap((n + 1)), Tail: nil}
-			} else {
-				_ = parseRespLenRange(buf, 1, cr, (prefix == 36))
-				if false {
-					return struct{ Head int64; Tail bool }{Head: alWrap((n + 1)), Tail: nil}
-				}
-				if false {
-					if ((blen < 0) || (blen > 16777216)) {
-						return struct{ Head int64; Tail bool }{Head: alWrap((n + 1)), Tail: nil}
+			_ = parseRespLenRange(s, lstart, hi, (prefix == 36))
+			if false {
+				return respScanDone()
+			}
+			if false {
+				if ((prefix == 36) && (blen == -1)) {
+					rem1 := alWrap((rem - 1))
+					if (rem1 <= 0) {
+						return respScanDone()
 					} else {
-						full := alWrap((alWrap((cr + 4)) + blen))
-						if (full > n) {
-							return struct{ Head int64; Tail bool }{Head: full, Tail: true}
-						} else {
-							return struct{ Head int64; Tail bool }{Head: alWrap((n + 1)), Tail: nil}
-						}
+						return makeRespscan(0, rem1, 0, nil, 0, nil)
+					}
+				} else if ((blen < 0) || (blen > 16777216)) {
+					return respScanDone()
+				} else {
+					return makeRespscan(0, rem, alWrap((blen + 2)), nil, 0, nil)
+				}
+			}
+			panic("non-exhaustive")
+		} else if ((prefix == 42) || (prefix == 126) || (prefix == 62)) {
+			_ = parseRespLenRange(s, lstart, hi, (prefix == 42))
+			if false {
+				return respScanDone()
+			}
+			if false {
+				if ((prefix == 42) && (cnt == -1)) {
+					rem1 := alWrap((rem - 1))
+					if (rem1 <= 0) {
+						return respScanDone()
+					} else {
+						return makeRespscan(0, rem1, 0, nil, 0, nil)
+					}
+				} else if ((cnt < 0) || (cnt > 65536)) {
+					return respScanDone()
+				} else {
+					rem1 := alWrap((alWrap((rem - 1)) + cnt))
+					if ((rem1 <= 0) || (rem1 > 16842768)) {
+						return respScanDone()
+					} else {
+						return makeRespscan(0, rem1, 0, nil, 0, nil)
 					}
 				}
-				panic("non-exhaustive")
+			}
+			panic("non-exhaustive")
+		} else if ((prefix == 37) || (prefix == 124)) {
+			_ = parseRespLenRange(s, lstart, hi, nil)
+			if false {
+				return respScanDone()
+			}
+			if false {
+				if ((cnt < 0) || (cnt > 65536)) {
+					return respScanDone()
+				} else {
+					rem1 := alWrap((func() any { if (prefix == 37) { return alWrap((rem - 1)) }; return rem }() + alWrap(alShl(cnt, 1))))
+					if ((rem1 <= 0) || (rem1 > 16842768)) {
+						return respScanDone()
+					} else {
+						return makeRespscan(0, rem1, 0, nil, 0, nil)
+					}
+				}
+			}
+			panic("non-exhaustive")
+		} else if ((prefix == 43) ||
+			(prefix == 45) ||
+			(prefix == 58) ||
+			(prefix == 95) ||
+			(prefix == 35) ||
+			(prefix == 44) ||
+			(prefix == 40)) {
+			rem1 := alWrap((rem - 1))
+			if (rem1 <= 0) {
+				return respScanDone()
+			} else {
+				return makeRespscan(0, rem1, 0, nil, 0, nil)
 			}
 		} else {
-			return struct{ Head int64; Tail bool }{Head: alWrap((n + 1)), Tail: nil}
+			return respScanDone()
 		}
 	}
 }
 
-// Self-tail-recursive RESP read/decode loop: reads without overshooting exact frame ends or the 16 MiB
-// cap, and attempts decode on exact-length hits, drained reads, buffer cap, or 2x growth (O(1) stack).
+// Incrementally scan newly arrived chunk[pos..n) in O(|chunk|), skipping bulk payloads in O(1).
+// local
+func respScanChunk(sc RespScan, chunk string, pos int64, n int64) RespScan {
+	if ((!(respscanStatus(sc) == 0)) || (pos >= n)) {
+		return sc
+	} else if (respscanSkip(sc) > 0) {
+		avail := alWrap((n - pos))
+		sk := respscanSkip(sc)
+		if (avail < sk) {
+			return respscanWithSkip(sc, alWrap((sk - avail)))
+		} else {
+			rem1 := alWrap((respscanRem(sc) - 1))
+			if (rem1 <= 0) {
+				return respScanDone()
+			} else {
+				return respScanChunk(makeRespscan(0, rem1, 0, nil, 0, nil), chunk, alWrap((pos + sk)), n)
+			}
+		}
+	} else if (alTruthy(respscanPrevCr(sc)) && (alAt(chunk, pos) == 10)) {
+		raw := joinChunks(respscanLineChunks(sc))
+		rlen := alLen(raw)
+		sc1 := respScanLineRange(
+			raw,
+			0,
+			func() any { if (rlen > 0) { return alWrap((rlen - 1)) }; return 0 }(),
+			respscanRem(sc),
+		)
+		return respScanChunk(sc1, chunk, alWrap((pos + 1)), n)
+	} else {
+		lf := bytesFindByte(chunk, pos, 10)
+		lcs := respscanLineChunks(sc)
+		llen := respscanLineLen(sc)
+		if (lf < 0) {
+			nl := alWrap((llen + alWrap((n - pos))))
+			if (nl > 65538) {
+				return respScanDone()
+			} else {
+				seg := func() any { if (pos == 0) { return chunk }; return alSub(chunk, pos, n) }()
+				return makeRespscan(0, respscanRem(sc), 0, alCons(seg, lcs), nl, (alAt(chunk, alWrap((n - 1))) == 13))
+			}
+		} else if ((lf > pos) && (alAt(chunk, alWrap((lf - 1))) == 13)) {
+			sc1 := func() any {
+				if (lcs == nil) {
+					return respScanLineRange(chunk, pos, alWrap((lf - 1)), respscanRem(sc))
+				} else {
+					line := joinChunks(alCons(alSub(chunk, pos, alWrap((lf - 1))), lcs))
+					return respScanLineRange(line, 0, alLen(line), respscanRem(sc))
+				}
+			}()
+			return respScanChunk(sc1, chunk, alWrap((lf + 1)), n)
+		} else {
+			nl := alWrap((llen + alWrap((alWrap((lf + 1)) - pos))))
+			if (nl > 65538) {
+				return respScanDone()
+			} else {
+				return respScanChunk(
+					makeRespscan(0, respscanRem(sc), 0, alCons(alSub(chunk, pos, alWrap((lf + 1))), lcs), nl, nil),
+					chunk,
+					alWrap((lf + 1)),
+					n,
+				)
+			}
+		}
+	}
+}
+
+// Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
+// or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
 // local
 // !caps: !io
-func respFill(fd int64, chunks []string, total int64, last int64, need int64, exact bool, deadline int64, blocking bool, tryNow bool) Result[struct{ Head RespVal; Tail struct{ Head string; Tail int64 } }, string] {
-	if alTruthy(tryNow) {
-		if (((total >= need) && (alTruthy(exact) || alTruthy(blocking) || (total >= alWrap((2 * last))))) ||
-			(total >= 16842768)) {
-			joined := joinChunks(chunks)
-			_ = respDecodeAt(joined, 0)
-			if false {
-				return ok(alCons(alHead(p), alCons(joined, alTail(p))))
-			}
-			if false {
-				if alTruthy(errIncompleteP(e)) {
-					if (total >= 16842768) {
-						return err("limit: RESP frame buffer exceeded 16 MiB")
-					} else {
-						np := respNeed(joined)
-						return respFill(fd, []any{joined}, total, total, alHead(np), alTail(np), deadline, true, nil)
-					}
-				} else {
-					return err(e)
-				}
-			}
-			panic("non-exhaustive")
-		} else {
-			return respFill(fd, chunks, total, last, need, exact, deadline, blocking, nil)
+func respFill(fd int64, chunks []string, total int64, sc RespScan, deadline int64, blocking bool) Result[struct{ Head RespVal; Tail struct{ Head string; Tail int64 } }, string] {
+	if ((!(respscanStatus(sc) == 0)) || (total >= 16842768)) {
+		joined := joinChunks(chunks)
+		_ = respDecodeAt(joined, 0)
+		if false {
+			return ok(alCons(alHead(p), alCons(joined, alTail(p))))
 		}
+		if false {
+			if alTruthy(errIncompleteP(e)) {
+				if (total >= 16842768) {
+					return err("limit: RESP frame buffer exceeded 16 MiB")
+				} else {
+					sc2 := respScanChunk(makeRespscan(0, 1, 0, nil, 0, nil), joined, 0, total)
+					return respFill(fd, []any{joined}, total, sc2, deadline, true)
+				}
+			} else {
+				return err(e)
+			}
+		}
+		panic("non-exhaustive")
 	} else {
 		tmo := func() any { if alTruthy(blocking) { return remainingMs(deadline) }; return 0 }()
 		remCap := alWrap((16842768 - total))
-		remExact := func() any { if (alTruthy(exact) && (need > total)) { return alWrap((need - total)) }; return remCap }()
+		sk := respscanSkip(sc)
+		remExact := func() any { if ((sk > 0) && (respscanRem(sc) == 1)) { return sk }; return remCap }()
 		want0 := func() any { if (remExact < remCap) { return remExact }; return remCap }()
 		want := func() any {
 			if (want0 > 65536) {
@@ -1708,7 +1843,7 @@ func respFill(fd int64, chunks []string, total int64, last int64, need int64, ex
 				if alTruthy(blocking) {
 					return err("io: TCP read timeout or error")
 				} else {
-					return respFill(fd, chunks, total, last, need, exact, deadline, true, true)
+					return respFill(fd, chunks, total, sc, deadline, true)
 				}
 			} else if (alLen(chunk) == 0) {
 				joined := joinChunks(chunks)
@@ -1725,8 +1860,9 @@ func respFill(fd int64, chunks []string, total int64, last int64, need int64, ex
 				}
 				panic("non-exhaustive")
 			} else {
-				nt := alWrap((total + alLen(chunk)))
-				return respFill(fd, alCons(chunk, chunks), nt, last, need, exact, deadline, nil, true)
+				cn := alLen(chunk)
+				sc1 := respScanChunk(sc, chunk, 0, cn)
+				return respFill(fd, alCons(chunk, chunks), alWrap((total + cn)), sc1, deadline, nil)
 			}
 		}
 	}
@@ -1746,8 +1882,16 @@ func readOneResp(fd int64, cur struct{ Head string; Tail int64 }, deadline int64
 	if false {
 		if alTruthy(errIncompleteP(e)) {
 			rest := func() any { if (pos == 0) { return buf }; return alSub(buf, pos, alLen(buf)) }()
-			np := respNeed(rest)
-			return respFill(fd, []any{rest}, alLen(rest), alLen(rest), alHead(np), alTail(np), deadline, true, nil)
+			rlen := alLen(rest)
+			sc0 := respScanChunk(makeRespscan(0, 1, 0, nil, 0, nil), rest, 0, rlen)
+			return respFill(
+				fd,
+				func() any { if (rlen == 0) { return nil }; return []any{rest} }(),
+				rlen,
+				sc0,
+				deadline,
+				true,
+			)
 		} else {
 			return err(e)
 		}

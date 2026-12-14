@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 167 fns, 16 structs | 62 effectful]
+// [Alien pure view (cpp) | 169 fns, 16 structs | 63 effectful]
 // effects: spawn=9
 
 #include <any>
@@ -272,6 +272,18 @@ template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
     if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
     const int64_t m = x % y;
     return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
+  } else { (void)a; (void)b; return AlVal{}; }
+}
+template <typename A, typename B> inline auto al_shl(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) << (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL));
+  } else { (void)a; (void)b; return AlVal{}; }
+}
+template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a))) >> (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL);
   } else { (void)a; (void)b; return AlVal{}; }
 }
 template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
@@ -932,6 +944,7 @@ struct H3Budget;
 [[nodiscard]] bool pseudo_p(std::string n);
 [[nodiscard]] bool req_forbidden(int64_t ft);
 [[nodiscard]] H3Scan scan_all(H3Scan sc, std::vector<std::string> cs);
+[[nodiscard]] AlSym control_loop(q::Quicconn c, int64_t sid, std::string buf, int64_t off, bool got_settings, AlPid<H3Ctl> owner, bool client, int64_t last);
 [[nodiscard]] AlSym drain_until(q::Quicconn c, int64_t sid, int64_t deadline);
 [[nodiscard]] std::vector<AlPid<H3Ctl>> remove_pid(std::vector<AlPid<H3Ctl>> ps, AlPid<H3Ctl> p, std::vector<AlPid<H3Ctl>> acc);
 [[nodiscard]] AlSym client_ctl_closed(int64_t goaway);
@@ -2443,8 +2456,108 @@ struct H3Budget;
   }
 }
 
+/// Bytes required before the leading control frame in buf can decode: exact header + payload length
+/// once both QUIC varints arrive, -2 if declared length exceeds ctl-buf-max, or -1 on invalid varint.
+// local
+[[nodiscard]] int64_t ctl_frame_need(std::string buf) {
+  const auto n = al_len(buf);
+  if (n == int64_t{0}) {
+    return int64_t{2};
+  } else {
+    const auto t1 = q::quic_vlq_decode(buf, int64_t{0});
+    if (al_is_null(t1)) {
+      const auto ts = al_shl(int64_t{1}, al_shr(al_at_c<0>(buf), int64_t{6}));
+      if (ts > n) {
+        return al_fx_add(ts, int64_t{1});
+      } else {
+        return int64_t{-1};
+      }
+    } else {
+      const auto p1 = al_tail(t1);
+      if (p1 >= n) {
+        return al_fx_add(p1, int64_t{1});
+      } else {
+        const auto l1 = q::quic_vlq_decode(buf, p1);
+        if (al_is_null(l1)) {
+          const auto ls = al_shl(int64_t{1}, al_shr(al_at(buf, p1), int64_t{6}));
+          if (al_fx_add(p1, ls) > n) {
+            return al_fx_add(p1, ls);
+          } else {
+            return int64_t{-1};
+          }
+        } else {
+          const auto plen = al_head(l1);
+          if (plen > ctl_buf_max()) {
+            return int64_t{-2};
+          } else {
+            return al_fx_add(al_tail(l1), plen);
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Accumulate trickled control-stream chunks in O(1) per arrival without copying until have >= need,
+/// then join once and hand the complete frame buffer back to control-loop (prevents O(N^2) buffer copy DoS).
+// local
+// effects: (!io !actors)
+[[nodiscard]] AlSym control_fill(q::Quicconn c, int64_t sid, std::vector<std::string> chunks, int64_t have, int64_t need, bool got_settings, AlPid<H3Ctl> owner, bool client, int64_t last) {
+  if (have >= need) {
+    const auto joined = [&]() -> AlVal {
+      if (al_list_empty(chunks)) {
+        return "";
+      } else if (al_list_empty(al_tail(chunks))) {
+        return al_head(chunks);
+      } else {
+        return al_bytes_concat(al_reverse(chunks));
+      }
+    }();
+    const auto need2 = ctl_frame_need(joined);
+    if (need2 == int64_t{-2}) {
+      (void)(q::quic_close(c, int64_t{263}, "control stream error"));
+      return al_sym("error");
+    } else if ((need2 < int64_t{0}) || (have >= need2)) {
+      return control_loop(c, sid, joined, int64_t{0}, got_settings, owner, client, last);
+    } else {
+      return control_fill(
+        c,
+        sid,
+        std::vector<std::string>{joined},
+        have,
+        need2,
+        got_settings,
+        owner,
+        client,
+        last
+      );
+    }
+  } else {
+    const auto r = q::quic_stream_recv(c, sid, int64_t{30000});
+    if (al_is_null(r) || al_truthy(al_tail(r))) {
+      return critical_closed(c);
+    } else if (al_len(al_head(r)) == int64_t{0}) {
+      return control_fill(c, sid, chunks, have, need, got_settings, owner, client, last);
+    } else {
+      const auto ch = al_head(r);
+      return control_fill(
+        c,
+        sid,
+        al_cons(ch, chunks),
+        al_fx_add(have, al_len(ch)),
+        need,
+        got_settings,
+        owner,
+        client,
+        last
+      );
+    }
+  }
+}
+
 /// Read and act on a peer control stream: SETTINGS first, GOAWAY reported to owner; walks buf by offset
-/// and slices at most once per receive. Violations close with the H3 error; stream EOF closes with 260.
+/// and accumulates trickled frames in a chunk list (O(N) copies). Violations close with the H3 error;
+/// stream EOF closes with 260.
 // local
 // effects: (!io !actors)
 [[nodiscard]] AlSym control_loop(q::Quicconn c, int64_t sid, std::string buf, int64_t off, bool got_settings, AlPid<H3Ctl> owner, bool client, int64_t last) {
@@ -2480,17 +2593,19 @@ struct H3Budget;
         return al_sub(buf, off, al_len(buf));
       }
     }();
-    const auto r = q::quic_stream_recv(c, sid, int64_t{30000});
-    if (al_is_null(r)) {
-      return critical_closed(c);
-    } else if (al_truthy(al_tail(r))) {
-      return critical_closed(c);
+    const auto rlen = al_len(rem);
+    const auto nd0 = ctl_frame_need(rem);
+    if (nd0 == int64_t{-2}) {
+      (void)(q::quic_close(c, int64_t{263}, "control stream error"));
+      return al_sym("error");
     } else {
-      return control_loop(
+      const auto need = al_if((nd0 > rlen), [&]() { return nd0; }, [&]() { return al_fx_add(rlen, int64_t{1}); });
+      return control_fill(
         c,
         sid,
-        ((al_len(rem) == int64_t{0}) ? al_str(al_head(r)) : al_str(al_cat(rem, al_head(r)))),
-        int64_t{0},
+        al_if((rlen == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(rem); }),
+        rlen,
+        need,
         got_settings,
         owner,
         client,

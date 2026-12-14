@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 99 fns, 13 structs | 43 effectful]
+// [Alien pure view (rust) | 101 fns, 14 structs | 43 effectful]
 // effects: spawn=3
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1047,78 +1047,219 @@ pub mod acr_redis {
         }
     }
 
-    /// Lower bound (need . exact-p) on the total bytes buf must reach before its leading frame can decode:
-    /// exact for a top-level bulk, blob error, or verbatim frame whose header is complete, else one more byte.
-    // local
-    fn resp_need(buf: String) -> (i64, bool) {
-        let n = buf.len();
-        if (n == 0) {
-            cons(1, None)
-        } else {
-            let prefix = al_at(buf, 0);
-            if ((prefix == 36) || (prefix == 33) || (prefix == 61)) {
-                let cr = find_crlf(buf, n, 1, 65536);
-                if (cr < 0) {
-                    cons(al_wrap((n + 1)), None)
-                } else {
-                    let __xar_m = parse_resp_len_range(buf, 1, cr, (prefix == 36));
-                    if false {
-                        cons(al_wrap((n + 1)), None)
-                    } else if false {
-                        if ((blen < 0) || (blen > 16777216)) {
-                            cons(al_wrap((n + 1)), None)
-                        } else {
-                            let full = al_wrap((al_wrap((cr + 4)) + blen));
-                            if (full > n) {
-                                cons(full, true)
-                            } else {
-                                cons(al_wrap((n + 1)), None)
-                            }
-                        }
-                    } else {
-                        None
-                    }
-                }
-            } else {
-                cons(al_wrap((n + 1)), None)
-            }
-        }
+    /// Incremental O(N) RESP2/RESP3 frame-completion scanner for trickled reads (avoids O(N^2) buffer copy & re-parse).
+    /// status: 0 = need more bytes, 1 = frame complete or malformed (join chunks once and run resp-decode-at).
+    pub struct RespScan {
+        pub status: i64,
+        pub rem: i64,
+        pub skip: i64,
+        pub line_chunks: Vec<String>,
+        pub line_len: i64,
+        pub prev_cr: bool,
     }
 
-    /// Self-tail-recursive RESP read/decode loop: reads without overshooting exact frame ends or the 16 MiB
-    /// cap, and attempts decode on exact-length hits, drained reads, buffer cap, or 2x growth (O(1) stack).
+    pub fn make_respscan(status: i64, rem: i64, skip: i64, line_chunks: Vec<String>, line_len: i64, prev_cr: bool) -> RespScan {
+        RespScan { status, rem, skip, line_chunks, line_len, prev_cr }
+    }
+
+    /// Construct a terminal RespScan signaling resp-fill to join once and run resp-decode-at.
     // local
-    // !caps: !io
-    fn resp_fill(fd: i64, chunks: Vec<String>, total: i64, last: i64, need: i64, exact: bool, deadline: i64, blocking: bool, try_now: bool) -> Result<(RespVal, (String, i64)), String> {
-        if al_truthy(&(try_now)) {
-            if (((total >= need) &&
-                    (al_truthy(&(exact)) || al_truthy(&(blocking)) || (total >= al_wrap((2 * last))))) ||
-                (total >= 16842768)) {
-                let joined = join_chunks(chunks);
-                let __xar_m = resp_decode_at(joined, 0);
+    fn resp_scan_done() -> RespScan {
+        make_respscan(1, 0, 0, None, 0, None)
+    }
+
+    /// Advance RespScan over one complete CRLF-terminated header line s[lo..hi).
+    // local
+    fn resp_scan_line_range(s: String, lo: i64, hi: i64, rem: i64) -> RespScan {
+        if (lo >= hi) {
+            resp_scan_done()
+        } else {
+            let prefix = al_at(s, lo);
+            let lstart = al_wrap((lo + 1));
+            if ((prefix == 36) || (prefix == 33) || (prefix == 61)) {
+                let __xar_m = parse_resp_len_range(s, lstart, hi, (prefix == 36));
                 if false {
-                    ok(cons(head(p), cons(joined, tail(p))))
+                    resp_scan_done()
                 } else if false {
-                    if al_truthy(&(err_incomplete_p(e))) {
-                        if (total >= 16842768) {
-                            err("limit: RESP frame buffer exceeded 16 MiB")
+                    if ((prefix == 36) && (blen == -1)) {
+                        let rem1 = al_wrap((rem - 1));
+                        if (rem1 <= 0) {
+                            resp_scan_done()
                         } else {
-                            let np = resp_need(joined);
-                            resp_fill(fd, vec![joined], total, total, head(np), tail(np), deadline, true, None)
+                            make_respscan(0, rem1, 0, None, 0, None)
                         }
+                    } else if ((blen < 0) || (blen > 16777216)) {
+                        resp_scan_done()
                     } else {
-                        err(e)
+                        make_respscan(0, rem, al_wrap((blen + 2)), None, 0, None)
                     }
                 } else {
                     None
                 }
+            } else if ((prefix == 42) || (prefix == 126) || (prefix == 62)) {
+                let __xar_m = parse_resp_len_range(s, lstart, hi, (prefix == 42));
+                if false {
+                    resp_scan_done()
+                } else if false {
+                    if ((prefix == 42) && (cnt == -1)) {
+                        let rem1 = al_wrap((rem - 1));
+                        if (rem1 <= 0) {
+                            resp_scan_done()
+                        } else {
+                            make_respscan(0, rem1, 0, None, 0, None)
+                        }
+                    } else if ((cnt < 0) || (cnt > 65536)) {
+                        resp_scan_done()
+                    } else {
+                        let rem1 = al_wrap((al_wrap((rem - 1)) + cnt));
+                        if ((rem1 <= 0) || (rem1 > 16842768)) {
+                            resp_scan_done()
+                        } else {
+                            make_respscan(0, rem1, 0, None, 0, None)
+                        }
+                    }
+                } else {
+                    None
+                }
+            } else if ((prefix == 37) || (prefix == 124)) {
+                let __xar_m = parse_resp_len_range(s, lstart, hi, None);
+                if false {
+                    resp_scan_done()
+                } else if false {
+                    if ((cnt < 0) || (cnt > 65536)) {
+                        resp_scan_done()
+                    } else {
+                        let rem1 = al_wrap(((if (prefix == 37) { al_wrap((rem - 1)) } else { rem }) + al_wrap((cnt << 1))));
+                        if ((rem1 <= 0) || (rem1 > 16842768)) {
+                            resp_scan_done()
+                        } else {
+                            make_respscan(0, rem1, 0, None, 0, None)
+                        }
+                    }
+                } else {
+                    None
+                }
+            } else if ((prefix == 43) ||
+                (prefix == 45) ||
+                (prefix == 58) ||
+                (prefix == 95) ||
+                (prefix == 35) ||
+                (prefix == 44) ||
+                (prefix == 40)) {
+                let rem1 = al_wrap((rem - 1));
+                if (rem1 <= 0) {
+                    resp_scan_done()
+                } else {
+                    make_respscan(0, rem1, 0, None, 0, None)
+                }
             } else {
-                resp_fill(fd, chunks, total, last, need, exact, deadline, blocking, None)
+                resp_scan_done()
+            }
+        }
+    }
+
+    /// Incrementally scan newly arrived chunk[pos..n) in O(|chunk|), skipping bulk payloads in O(1).
+    // local
+    fn resp_scan_chunk(sc: RespScan, chunk: String, pos: i64, n: i64) -> RespScan {
+        if ((!(respscan_status(sc) == 0)) || (pos >= n)) {
+            sc
+        } else if (respscan_skip(sc) > 0) {
+            let avail = al_wrap((n - pos));
+            let sk = respscan_skip(sc);
+            if (avail < sk) {
+                respscan_with_skip(sc, al_wrap((sk - avail)))
+            } else {
+                let rem1 = al_wrap((respscan_rem(sc) - 1));
+                if (rem1 <= 0) {
+                    resp_scan_done()
+                } else {
+                    resp_scan_chunk(make_respscan(0, rem1, 0, None, 0, None), chunk, al_wrap((pos + sk)), n)
+                }
+            }
+        } else if (al_truthy(&(respscan_prev_cr(sc))) && (al_at(chunk, pos) == 10)) {
+            let raw = join_chunks(respscan_line_chunks(sc));
+            let rlen = raw.len();
+            let sc1 = resp_scan_line_range(raw, 0, (if (rlen > 0) { al_wrap((rlen - 1)) } else { 0 }), respscan_rem(sc));
+            resp_scan_chunk(sc1, chunk, al_wrap((pos + 1)), n)
+        } else {
+            let lf = bytes_find_byte(chunk, pos, 10);
+            let lcs = respscan_line_chunks(sc);
+            let llen = respscan_line_len(sc);
+            if (lf < 0) {
+                let nl = al_wrap((llen + al_wrap((n - pos))));
+                if (nl > 65538) {
+                    resp_scan_done()
+                } else {
+                    let seg = if (pos == 0) {
+                        chunk
+                    } else {
+                        (&chunk[pos..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+                    };
+                    make_respscan(0, respscan_rem(sc), 0, cons(seg, lcs), nl, (al_at(chunk, al_wrap((n - 1))) == 13))
+                }
+            } else if ((lf > pos) && (al_at(chunk, al_wrap((lf - 1))) == 13)) {
+                let sc1 = if lcs.is_none() {
+                    resp_scan_line_range(chunk, pos, al_wrap((lf - 1)), respscan_rem(sc))
+                } else {
+                    {
+                        let line = join_chunks(cons(
+                            (&chunk[pos..al_wrap((lf - 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
+                            lcs
+                        ));
+                        resp_scan_line_range(line, 0, line.len(), respscan_rem(sc))
+                    }
+                };
+                resp_scan_chunk(sc1, chunk, al_wrap((lf + 1)), n)
+            } else {
+                let nl = al_wrap((llen + al_wrap((al_wrap((lf + 1)) - pos))));
+                if (nl > 65538) {
+                    resp_scan_done()
+                } else {
+                    resp_scan_chunk(make_respscan(
+                        0,
+                        respscan_rem(sc),
+                        0,
+                        cons(
+                            (&chunk[pos..al_wrap((lf + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
+                            lcs
+                        ),
+                        nl,
+                        None
+                    ), chunk, al_wrap((lf + 1)), n)
+                }
+            }
+        }
+    }
+
+    /// Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
+    /// or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+    // local
+    // !caps: !io
+    fn resp_fill(fd: i64, chunks: Vec<String>, total: i64, sc: RespScan, deadline: i64, blocking: bool) -> Result<(RespVal, (String, i64)), String> {
+        if ((!(respscan_status(sc) == 0)) || (total >= 16842768)) {
+            let joined = join_chunks(chunks);
+            let __xar_m = resp_decode_at(joined, 0);
+            if false {
+                ok(cons(head(p), cons(joined, tail(p))))
+            } else if false {
+                if al_truthy(&(err_incomplete_p(e))) {
+                    if (total >= 16842768) {
+                        err("limit: RESP frame buffer exceeded 16 MiB")
+                    } else {
+                        let sc2 = resp_scan_chunk(make_respscan(0, 1, 0, None, 0, None), joined, 0, total);
+                        resp_fill(fd, vec![joined], total, sc2, deadline, true)
+                    }
+                } else {
+                    err(e)
+                }
+            } else {
+                None
             }
         } else {
             let tmo = (if al_truthy(&(blocking)) { remaining_ms(deadline) } else { 0 });
             let rem_cap = al_wrap((16842768 - total));
-            let rem_exact = (if (al_truthy(&(exact)) && (need > total)) { al_wrap((need - total)) } else { rem_cap });
+            let sk = respscan_skip(sc);
+            let rem_exact = (if ((sk > 0) && (respscan_rem(sc) == 1)) { sk } else { rem_cap });
             let want0 = (if (rem_exact < rem_cap) { rem_exact } else { rem_cap });
             let want = (if (want0 > 65536) { 65536 } else { (if (want0 < 1) { 1 } else { want0 }) });
             if (al_truthy(&(blocking)) && (tmo <= 0)) {
@@ -1129,7 +1270,7 @@ pub mod acr_redis {
                     if al_truthy(&(blocking)) {
                         err("io: TCP read timeout or error")
                     } else {
-                        resp_fill(fd, chunks, total, last, need, exact, deadline, true, true)
+                        resp_fill(fd, chunks, total, sc, deadline, true)
                     }
                 } else if (chunk.len() == 0) {
                     let joined = join_chunks(chunks);
@@ -1146,8 +1287,9 @@ pub mod acr_redis {
                         None
                     }
                 } else {
-                    let nt = al_wrap((total + chunk.len()));
-                    resp_fill(fd, cons(chunk, chunks), nt, last, need, exact, deadline, None, true)
+                    let cn = chunk.len();
+                    let sc1 = resp_scan_chunk(sc, chunk, 0, cn);
+                    resp_fill(fd, cons(chunk, chunks), al_wrap((total + cn)), sc1, deadline, None)
                 }
             }
         }
@@ -1170,8 +1312,9 @@ pub mod acr_redis {
                 } else {
                     (&buf[pos..buf.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
                 };
-                let np = resp_need(rest);
-                resp_fill(fd, vec![rest], rest.len(), rest.len(), head(np), tail(np), deadline, true, None)
+                let rlen = rest.len();
+                let sc0 = resp_scan_chunk(make_respscan(0, 1, 0, None, 0, None), rest, 0, rlen);
+                resp_fill(fd, (if (rlen == 0) { None } else { vec![rest] }), rlen, sc0, deadline, true)
             } else {
                 err(e)
             }

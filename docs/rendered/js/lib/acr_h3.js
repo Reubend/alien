@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 167 fns, 16 structs | 62 effectful]
+// [Alien pure view (js) | 169 fns, 16 structs | 63 effectful]
 // effects: spawn=9
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1734,8 +1734,85 @@ function acr_h3__criticalClosed(c) {
 }
 
 /**
+ * Bytes required before the leading control frame in buf can decode: exact header + payload length
+ * once both QUIC varints arrive, -2 if declared length exceeds ctl-buf-max, or -1 on invalid varint.
+ */
+// local
+/** @param {string} buf @returns {bigint} */
+function acr_h3__ctlFrameNeed(buf) {
+  const n = al_len(buf);
+  if ((n === 0n)) {
+    return 2n;
+  } else {
+    const t1 = q.quicVlqDecode(buf, 0n);
+    if ((t1 === null)) {
+      const ts = al_wrap((1n << ((al_at(buf, 0n) >> 6n) & 63n)));
+      if ((ts > n)) {
+        return al_wrap((ts + 1n));
+      } else {
+        return -1n;
+      }
+    } else {
+      const p1 = tail(t1);
+      if ((p1 >= n)) {
+        return al_wrap((p1 + 1n));
+      } else {
+        const l1 = q.quicVlqDecode(buf, p1);
+        if ((l1 === null)) {
+          const ls = al_wrap((1n << ((al_at(buf, p1) >> 6n) & 63n)));
+          if ((al_wrap((p1 + ls)) > n)) {
+            return al_wrap((p1 + ls));
+          } else {
+            return -1n;
+          }
+        } else {
+          const plen = head(l1);
+          if ((plen > acr_h3__ctlBufMax())) {
+            return -2n;
+          } else {
+            return al_wrap((tail(l1) + plen));
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Accumulate trickled control-stream chunks in O(1) per arrival without copying until have >= need,
+ * then join once and hand the complete frame buffer back to control-loop (prevents O(N^2) buffer copy DoS).
+ */
+// local
+/** @param {q.Quicconn} c @param {bigint} sid @param {readonly string[]} chunks @param {bigint} have @param {bigint} need @param {boolean} gotSettings @param {Pid<AcrH3__H3Ctl>} owner @param {boolean} client @param {bigint} last @caps (!io !actors) @returns {string} */
+function acr_h3__controlFill(c, sid, chunks, have, need, gotSettings, owner, client, last) {
+  if ((have >= need)) {
+    const joined = ((chunks === null) ? "" : ((tail(chunks) === null) ? head(chunks) : bytesConcat(reverse(chunks))));
+    const need2 = acr_h3__ctlFrameNeed(joined);
+    if ((need2 === -2n)) {
+      q.quicClose(c, 263n, "control stream error");
+      return sym("error");
+    } else if (((need2 < 0n) || (have >= need2))) {
+      return acr_h3__controlLoop(c, sid, joined, 0n, gotSettings, owner, client, last);
+    } else {
+      return acr_h3__controlFill(c, sid, [joined], have, need2, gotSettings, owner, client, last);
+    }
+  } else {
+    const r = q.quicStreamRecv(c, sid, 30000n);
+    if (((r === null) || al_truthy(tail(r)))) {
+      return acr_h3__criticalClosed(c);
+    } else if ((al_len(head(r)) === 0n)) {
+      return acr_h3__controlFill(c, sid, chunks, have, need, gotSettings, owner, client, last);
+    } else {
+      const ch = head(r);
+      return acr_h3__controlFill(c, sid, cons(ch, chunks), al_wrap((have + al_len(ch))), need, gotSettings, owner, client, last);
+    }
+  }
+}
+
+/**
  * Read and act on a peer control stream: SETTINGS first, GOAWAY reported to owner; walks buf by offset
- * and slices at most once per receive. Violations close with the H3 error; stream EOF closes with 260.
+ * and accumulates trickled frames in a chunk list (O(N) copies). Violations close with the H3 error;
+ * stream EOF closes with 260.
  */
 // local
 /** @param {q.Quicconn} c @param {bigint} sid @param {string} buf @param {bigint} off @param {boolean} gotSettings @param {Pid<AcrH3__H3Ctl>} owner @param {boolean} client @param {bigint} last @caps (!io !actors) @returns {string} */
@@ -1755,13 +1832,14 @@ function acr_h3__controlLoop(c, sid, buf, off, gotSettings, owner, client, last)
     return acr_h3__controlLoop(c, sid, buf, acr_h3__h3ctlstepNext(s), (al_truthy(gotSettings) ? gotSettings : acr_h3__h3ctlstepSettings(s)), owner, client, ((acr_h3__h3ctlstepGoaway(s) >= 0n) ? acr_h3__h3ctlstepGoaway(s) : last));
   } else {
     const rem = ((off === 0n) ? buf : ((off >= al_len(buf)) ? "" : al_sub(buf, off, al_len(buf))));
-    const r = q.quicStreamRecv(c, sid, 30000n);
-    if ((r === null)) {
-      return acr_h3__criticalClosed(c);
-    } else if (al_truthy(tail(r))) {
-      return acr_h3__criticalClosed(c);
+    const rlen = al_len(rem);
+    const nd0 = acr_h3__ctlFrameNeed(rem);
+    if ((nd0 === -2n)) {
+      q.quicClose(c, 263n, "control stream error");
+      return sym("error");
     } else {
-      return acr_h3__controlLoop(c, sid, ((al_len(rem) === 0n) ? head(r) : (rem + head(r))), 0n, gotSettings, owner, client, last);
+      const need = ((nd0 > rlen) ? nd0 : al_wrap((rlen + 1n)));
+      return acr_h3__controlFill(c, sid, ((rlen === 0n) ? null : [rem]), rlen, need, gotSettings, owner, client, last);
     }
   }
 }

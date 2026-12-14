@@ -557,7 +557,7 @@ func acrH2FramePing(opaque8 string, ack bool) string {
 		} else if (n > 8) {
 			return alSub(opaque8, 0, 8)
 		} else {
-			return alCat(opaque8, alSub("x00x00x00x00x00x00x00x00", 0, alWrap((8 - n))))
+			return alCat(opaque8, alSub(alCat(bytesU32(0), bytesU32(0)), 0, alWrap((8 - n))))
 		}
 	}()
 	return acrH2EncodeFrame(6, func() any { if alTruthy(ack) { return 1 }; return 0 }(), 0, p8)

@@ -311,7 +311,7 @@ enum AcrH2Hpack {
             } else if n > 8 {
                 return sub(opaque8, 0, 8)
             } else {
-                return opaque8 + sub("x00x00x00x00x00x00x00x00", 0, 8 - n)
+                return opaque8 + sub(bytesU32(0) + bytesU32(0), 0, 8 - n)
             }
         }())
         return acrH2EncodeFrame(6, (ack ? 1 : 0), 0, p8)

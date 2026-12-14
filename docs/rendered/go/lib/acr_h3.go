@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 167 fns, 16 structs | 62 effectful]
+// [Alien pure view (go) | 169 fns, 16 structs | 63 effectful]
 // effects: spawn=9
 package acr_h3
 
@@ -63,6 +63,8 @@ func alEqual(a, b any) bool { // structural equality
 func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
+func alShl(a, b int64) int64 { return int64(uint64(a) << (uint(b) & 63)) }
+func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -1957,8 +1959,98 @@ func criticalClosed(c q.Quicconn) AlSym {
 	}
 }
 
+// Bytes required before the leading control frame in buf can decode: exact header + payload length
+// once both QUIC varints arrive, -2 if declared length exceeds ctl-buf-max, or -1 on invalid varint.
+// local
+func ctlFrameNeed(buf string) int64 {
+	n := alLen(buf)
+	if (n == 0) {
+		return 2
+	} else {
+		t1 := q.quicVlqDecode(buf, 0)
+		if (t1 == nil) {
+			ts := alWrap(alShl(1, alShr(alAt(buf, 0), 6)))
+			if (ts > n) {
+				return alWrap((ts + 1))
+			} else {
+				return -1
+			}
+		} else {
+			p1 := alTail(t1)
+			if (p1 >= n) {
+				return alWrap((p1 + 1))
+			} else {
+				l1 := q.quicVlqDecode(buf, p1)
+				if (l1 == nil) {
+					ls := alWrap(alShl(1, alShr(alAt(buf, p1), 6)))
+					if (alWrap((p1 + ls)) > n) {
+						return alWrap((p1 + ls))
+					} else {
+						return -1
+					}
+				} else {
+					plen := alHead(l1)
+					if (plen > ctlBufMax()) {
+						return -2
+					} else {
+						return alWrap((alTail(l1) + plen))
+					}
+				}
+			}
+		}
+	}
+}
+
+// Accumulate trickled control-stream chunks in O(1) per arrival without copying until have >= need,
+// then join once and hand the complete frame buffer back to control-loop (prevents O(N^2) buffer copy DoS).
+// local
+// !caps: (!io !actors)
+func controlFill(c q.Quicconn, sid int64, chunks []string, have int64, need int64, gotSettings bool, owner AlPid[H3Ctl], client bool, last int64) AlSym {
+	if (have >= need) {
+		joined := func() any {
+			if (chunks == nil) {
+				return ""
+			} else if (alTail(chunks) == nil) {
+				return alHead(chunks)
+			} else {
+				return bytesConcat(reverse(chunks))
+			}
+		}()
+		need2 := ctlFrameNeed(joined)
+		if (need2 == -2) {
+			q.quicClose(c, 263, "control stream error")
+			return alSym("error")
+		} else if ((need2 < 0) || (have >= need2)) {
+			return controlLoop(c, sid, joined, 0, gotSettings, owner, client, last)
+		} else {
+			return controlFill(c, sid, []any{joined}, have, need2, gotSettings, owner, client, last)
+		}
+	} else {
+		r := q.quicStreamRecv(c, sid, 30000)
+		if ((r == nil) || alTruthy(alTail(r))) {
+			return criticalClosed(c)
+		} else if (alLen(alHead(r)) == 0) {
+			return controlFill(c, sid, chunks, have, need, gotSettings, owner, client, last)
+		} else {
+			ch := alHead(r)
+			return controlFill(
+				c,
+				sid,
+				alCons(ch, chunks),
+				alWrap((have + alLen(ch))),
+				need,
+				gotSettings,
+				owner,
+				client,
+				last,
+			)
+		}
+	}
+}
+
 // Read and act on a peer control stream: SETTINGS first, GOAWAY reported to owner; walks buf by offset
-// and slices at most once per receive. Violations close with the H3 error; stream EOF closes with 260.
+// and accumulates trickled frames in a chunk list (O(N) copies). Violations close with the H3 error;
+// stream EOF closes with 260.
 // local
 // !caps: (!io !actors)
 func controlLoop(c q.Quicconn, sid int64, buf string, off int64, gotSettings bool, owner AlPid[H3Ctl], client bool, last int64) AlSym {
@@ -1994,17 +2086,19 @@ func controlLoop(c q.Quicconn, sid int64, buf string, off int64, gotSettings boo
 				return alSub(buf, off, alLen(buf))
 			}
 		}()
-		r := q.quicStreamRecv(c, sid, 30000)
-		if (r == nil) {
-			return criticalClosed(c)
-		} else if alTruthy(alTail(r)) {
-			return criticalClosed(c)
+		rlen := alLen(rem)
+		nd0 := ctlFrameNeed(rem)
+		if (nd0 == -2) {
+			q.quicClose(c, 263, "control stream error")
+			return alSym("error")
 		} else {
-			return controlLoop(
+			need := func() any { if (nd0 > rlen) { return nd0 }; return alWrap((rlen + 1)) }()
+			return controlFill(
 				c,
 				sid,
-				func() any { if (alLen(rem) == 0) { return alHead(r) }; return alCat(rem, alHead(r)) }(),
-				0,
+				func() any { if (rlen == 0) { return nil }; return []any{rem} }(),
+				rlen,
+				need,
 				gotSettings,
 				owner,
 				client,

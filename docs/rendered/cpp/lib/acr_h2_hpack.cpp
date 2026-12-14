@@ -907,7 +907,7 @@ struct HuffTrieAcc;
     } else if (n > int64_t{8}) {
       return al_sub(opaque8, int64_t{0}, int64_t{8});
     } else {
-      return al_cat(opaque8, al_sub("x00x00x00x00x00x00x00x00", int64_t{0}, al_fx_sub(int64_t{8}, n)));
+      return al_cat(opaque8, al_sub(al_cat(al_bytes_u32(int64_t{0}), al_bytes_u32(int64_t{0})), int64_t{0}, al_fx_sub(int64_t{8}, n)));
     }
   }();
   return acr_h2_encode_frame(int64_t{6}, (ack ? int64_t{1} : int64_t{0}), int64_t{0}, p8);

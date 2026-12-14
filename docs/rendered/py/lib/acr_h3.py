@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 167 fns, 16 structs | 62 effectful]
+# [Alien pure view (python) | 169 fns, 16 structs | 63 effectful]
 # effects: spawn=9
 from __future__ import annotations
 from dataclasses import dataclass
@@ -1454,8 +1454,68 @@ def acr_h3__critical_closed(c: q.Quicconn) -> str:
     else:
         return sym("closed")
 
+# Bytes required before the leading control frame in buf can decode: exact header + payload length
+# once both QUIC varints arrive, -2 if declared length exceeds ctl-buf-max, or -1 on invalid varint.
+# local
+def acr_h3__ctl_frame_need(buf: str) -> int:
+    n = al_len(buf)
+    if al_num_eq(n, 0):
+        return 2
+    else:
+        t1 = q.quic_vlq_decode(buf, 0)
+        if (t1 is None):
+            ts = al_wrap((1 << ((al_at(buf, 0) >> 6) & 63)))
+            if (ts > n):
+                return al_wrap((ts + 1))
+            else:
+                return -1
+        else:
+            p1 = tail(t1)
+            if (p1 >= n):
+                return al_wrap((p1 + 1))
+            else:
+                l1 = q.quic_vlq_decode(buf, p1)
+                if (l1 is None):
+                    ls = al_wrap((1 << ((al_at(buf, p1) >> 6) & 63)))
+                    if (al_wrap((p1 + ls)) > n):
+                        return al_wrap((p1 + ls))
+                    else:
+                        return -1
+                else:
+                    plen = head(l1)
+                    if (plen > acr_h3__ctl_buf_max()):
+                        return -2
+                    else:
+                        return al_wrap((tail(l1) + plen))
+
+# Accumulate trickled control-stream chunks in O(1) per arrival without copying until have >= need,
+# then join once and hand the complete frame buffer back to control-loop (prevents O(N^2) buffer copy DoS).
+# local
+# !caps: (!io !actors)
+def acr_h3__control_fill(c: q.Quicconn, sid: int, chunks: list[str], have: int, need: int, got_settings: bool, owner: Pid[AcrH3__H3Ctl], client: bool, last: int) -> str:
+    if (have >= need):
+        joined = ("" if (chunks is None) else (head(chunks) if (tail(chunks) is None) else bytes_concat(reverse(chunks))))
+        need2 = acr_h3__ctl_frame_need(joined)
+        if al_num_eq(need2, -2):
+            q.quic_close(c, 263, "control stream error")
+            return sym("error")
+        elif ((need2 < 0) or (have >= need2)):
+            return acr_h3__control_loop(c, sid, joined, 0, got_settings, owner, client, last)
+        else:
+            return acr_h3__control_fill(c, sid, [joined], have, need2, got_settings, owner, client, last)
+    else:
+        r = q.quic_stream_recv(c, sid, 30000)
+        if ((r is None) or al_truthy(tail(r))):
+            return acr_h3__critical_closed(c)
+        elif al_num_eq(al_len(head(r)), 0):
+            return acr_h3__control_fill(c, sid, chunks, have, need, got_settings, owner, client, last)
+        else:
+            ch = head(r)
+            return acr_h3__control_fill(c, sid, cons(ch, chunks), al_wrap((have + al_len(ch))), need, got_settings, owner, client, last)
+
 # Read and act on a peer control stream: SETTINGS first, GOAWAY reported to owner; walks buf by offset
-# and slices at most once per receive. Violations close with the H3 error; stream EOF closes with 260.
+# and accumulates trickled frames in a chunk list (O(N) copies). Violations close with the H3 error;
+# stream EOF closes with 260.
 # local
 # !caps: (!io !actors)
 def acr_h3__control_loop(c: q.Quicconn, sid: int, buf: str, off: int, got_settings: bool, owner: Pid[AcrH3__H3Ctl], client: bool, last: int) -> str:
@@ -1472,13 +1532,14 @@ def acr_h3__control_loop(c: q.Quicconn, sid: int, buf: str, off: int, got_settin
         return acr_h3__control_loop(c, sid, buf, acr_h3__h3ctlstep_next(s), (got_settings if al_truthy(got_settings) else acr_h3__h3ctlstep_settings(s)), owner, client, (acr_h3__h3ctlstep_goaway(s) if (acr_h3__h3ctlstep_goaway(s) >= 0) else last))
     else:
         rem = (buf if al_num_eq(off, 0) else ("" if (off >= al_len(buf)) else al_sub(buf, off, al_len(buf))))
-        r = q.quic_stream_recv(c, sid, 30000)
-        if (r is None):
-            return acr_h3__critical_closed(c)
-        elif al_truthy(tail(r)):
-            return acr_h3__critical_closed(c)
+        rlen = al_len(rem)
+        nd0 = acr_h3__ctl_frame_need(rem)
+        if al_num_eq(nd0, -2):
+            q.quic_close(c, 263, "control stream error")
+            return sym("error")
         else:
-            return acr_h3__control_loop(c, sid, (head(r) if al_num_eq(al_len(rem), 0) else (rem + head(r))), 0, got_settings, owner, client, last)
+            need = (nd0 if (nd0 > rlen) else al_wrap((rlen + 1)))
+            return acr_h3__control_fill(c, sid, (None if al_num_eq(rlen, 0) else [rem]), rlen, need, got_settings, owner, client, last)
 
 # Discard the rest of an unknown unidirectional stream.
 # local

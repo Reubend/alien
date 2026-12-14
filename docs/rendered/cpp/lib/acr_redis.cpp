@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 99 fns, 13 structs | 43 effectful]
+// [Alien pure view (cpp) | 101 fns, 14 structs | 43 effectful]
 // effects: spawn=3
 
 #include <any>
@@ -742,6 +742,21 @@ struct DecAttr {
 
 using RespDecFrame = std::variant<DecSeq, DecMap, DecAttr>;
 
+/// Incremental O(N) RESP2/RESP3 frame-completion scanner for trickled reads (avoids O(N^2) buffer copy & re-parse).
+/// status: 0 = need more bytes, 1 = frame complete or malformed (join chunks once and run resp-decode-at).
+struct RespScan {
+  int64_t status;
+  int64_t rem;
+  int64_t skip;
+  std::vector<std::string> line_chunks;
+  int64_t line_len;
+  bool prev_cr;
+};
+
+[[nodiscard]] inline RespScan make_respscan(int64_t status, int64_t rem, int64_t skip, std::vector<std::string> line_chunks, int64_t line_len, bool prev_cr) {
+  return RespScan{std::move(status), std::move(rem), std::move(skip), std::move(line_chunks), std::move(line_len), std::move(prev_cr)};
+}
+
 /// Static pool configuration used by background connector actors.
 struct PoolCfg {
   std::string host;
@@ -794,6 +809,7 @@ struct PoolSt {
 struct RedisConn;
 struct RedisPoolStats;
 struct RedisPool;
+struct RespScan;
 struct PoolCfg;
 struct PoolWaiter;
 struct PoolLease;
@@ -1946,87 +1962,228 @@ template <typename M = AlVal>
   }
 }
 
-/// Lower bound (need . exact-p) on the total bytes buf must reach before its leading frame can decode:
-/// exact for a top-level bulk, blob error, or verbatim frame whose header is complete, else one more byte.
+/// Construct a terminal RespScan signaling resp-fill to join once and run resp-decode-at.
 // local
-[[nodiscard]] std::pair<int64_t, bool> resp_need(std::string buf) {
-  const auto n = al_len(buf);
-  if (n == int64_t{0}) {
-    return std::pair<int64_t, bool>{int64_t{1}, nullptr};
+[[nodiscard]] RespScan resp_scan_done() {
+  return make_respscan(int64_t{1}, int64_t{0}, int64_t{0}, nullptr, int64_t{0}, nullptr);
+}
+
+/// Advance RespScan over one complete CRLF-terminated header line s[lo..hi).
+// local
+[[nodiscard]] RespScan resp_scan_line_range(std::string s, int64_t lo, int64_t hi, int64_t rem) {
+  if (lo >= hi) {
+    return resp_scan_done();
   } else {
-    const auto prefix = al_at_c<0>(buf);
+    const auto prefix = al_at(s, lo);
+    const auto lstart = al_fx_add(lo, int64_t{1});
     if ((prefix == int64_t{36}) || (prefix == int64_t{33}) || (prefix == int64_t{61})) {
-      const auto cr = find_crlf(buf, n, int64_t{1}, int64_t{65536});
-      if (cr < int64_t{0}) {
-        return std::pair<int64_t, bool>{al_fx_add(n, int64_t{1}), nullptr};
-      } else {
-        (void)(parse_resp_len_range(buf, int64_t{1}, cr, (prefix == int64_t{36})));
-        if (false) {
-          return std::pair<int64_t, bool>{al_fx_add(n, int64_t{1}), nullptr};
-        }
-        if (false) {
-          if ((blen < int64_t{0}) || (blen > int64_t{16777216})) {
-            return std::pair<int64_t, bool>{al_fx_add(n, int64_t{1}), nullptr};
+      (void)(parse_resp_len_range(s, lstart, hi, (prefix == int64_t{36})));
+      if (false) {
+        return resp_scan_done();
+      }
+      if (false) {
+        if ((prefix == int64_t{36}) && (blen == int64_t{-1})) {
+          const auto rem1 = al_fx_sub(rem, int64_t{1});
+          if (rem1 <= int64_t{0}) {
+            return resp_scan_done();
           } else {
-            const auto full = al_fx_add(al_fx_add(cr, int64_t{4}), blen);
-            if (full > n) {
-              return std::pair<int64_t, bool>{full, true};
-            } else {
-              return std::pair<int64_t, bool>{al_fx_add(n, int64_t{1}), nullptr};
-            }
+            return make_respscan(int64_t{0}, rem1, int64_t{0}, nullptr, int64_t{0}, nullptr);
+          }
+        } else if ((blen < int64_t{0}) || (blen > int64_t{16777216})) {
+          return resp_scan_done();
+        } else {
+          return make_respscan(
+            int64_t{0},
+            rem,
+            al_fx_add(blen, int64_t{2}),
+            nullptr,
+            int64_t{0},
+            nullptr
+          );
+        }
+      }
+      return {};
+    } else if ((prefix == int64_t{42}) || (prefix == int64_t{126}) || (prefix == int64_t{62})) {
+      (void)(parse_resp_len_range(s, lstart, hi, (prefix == int64_t{42})));
+      if (false) {
+        return resp_scan_done();
+      }
+      if (false) {
+        if ((prefix == int64_t{42}) && (cnt == int64_t{-1})) {
+          const auto rem1 = al_fx_sub(rem, int64_t{1});
+          if (rem1 <= int64_t{0}) {
+            return resp_scan_done();
+          } else {
+            return make_respscan(int64_t{0}, rem1, int64_t{0}, nullptr, int64_t{0}, nullptr);
+          }
+        } else if ((cnt < int64_t{0}) || (cnt > int64_t{65536})) {
+          return resp_scan_done();
+        } else {
+          const auto rem1 = al_fx_add(al_fx_sub(rem, int64_t{1}), cnt);
+          if ((rem1 <= int64_t{0}) || (rem1 > int64_t{16842768})) {
+            return resp_scan_done();
+          } else {
+            return make_respscan(int64_t{0}, rem1, int64_t{0}, nullptr, int64_t{0}, nullptr);
           }
         }
-        return {};
+      }
+      return {};
+    } else if ((prefix == int64_t{37}) || (prefix == int64_t{124})) {
+      (void)(parse_resp_len_range(s, lstart, hi, false));
+      if (false) {
+        return resp_scan_done();
+      }
+      if (false) {
+        if ((cnt < int64_t{0}) || (cnt > int64_t{65536})) {
+          return resp_scan_done();
+        } else {
+          const auto rem1 = al_fx_add(al_if((prefix == int64_t{37}), [&]() { return al_fx_sub(rem, int64_t{1}); }, [&]() { return rem; }), al_shl(cnt, int64_t{1}));
+          if ((rem1 <= int64_t{0}) || (rem1 > int64_t{16842768})) {
+            return resp_scan_done();
+          } else {
+            return make_respscan(int64_t{0}, rem1, int64_t{0}, nullptr, int64_t{0}, nullptr);
+          }
+        }
+      }
+      return {};
+    } else if ((prefix == int64_t{43}) ||
+      (prefix == int64_t{45}) ||
+      (prefix == int64_t{58}) ||
+      (prefix == int64_t{95}) ||
+      (prefix == int64_t{35}) ||
+      (prefix == int64_t{44}) ||
+      (prefix == int64_t{40})) {
+      const auto rem1 = al_fx_sub(rem, int64_t{1});
+      if (rem1 <= int64_t{0}) {
+        return resp_scan_done();
+      } else {
+        return make_respscan(int64_t{0}, rem1, int64_t{0}, nullptr, int64_t{0}, nullptr);
       }
     } else {
-      return std::pair<int64_t, bool>{al_fx_add(n, int64_t{1}), nullptr};
+      return resp_scan_done();
     }
   }
 }
 
-/// Self-tail-recursive RESP read/decode loop: reads without overshooting exact frame ends or the 16 MiB
-/// cap, and attempts decode on exact-length hits, drained reads, buffer cap, or 2x growth (O(1) stack).
+/// Incrementally scan newly arrived chunk[pos..n) in O(|chunk|), skipping bulk payloads in O(1).
+// local
+[[nodiscard]] RespScan resp_scan_chunk(RespScan sc, std::string chunk, int64_t pos, int64_t n) {
+  if ((!(sc.status == int64_t{0})) || (pos >= n)) {
+    return sc;
+  } else if (sc.skip > int64_t{0}) {
+    const auto avail = al_fx_sub(n, pos);
+    const auto sk = sc.skip;
+    if (avail < sk) {
+      return respscan_with_skip(sc, al_fx_sub(sk, avail));
+    } else {
+      const auto rem1 = al_fx_sub(sc.rem, int64_t{1});
+      if (rem1 <= int64_t{0}) {
+        return resp_scan_done();
+      } else {
+        return resp_scan_chunk(
+          make_respscan(int64_t{0}, rem1, int64_t{0}, nullptr, int64_t{0}, nullptr),
+          chunk,
+          al_fx_add(pos, sk),
+          n
+        );
+      }
+    }
+  } else if (al_truthy(sc.prev_cr) && (al_at(chunk, pos) == int64_t{10})) {
+    const auto raw = join_chunks(sc.line_chunks);
+    const auto rlen = al_len(raw);
+    const auto sc1 = resp_scan_line_range(
+      raw,
+      int64_t{0},
+      al_if((rlen > int64_t{0}), [&]() { return al_fx_sub(rlen, int64_t{1}); }, [&]() { return int64_t{0}; }),
+      sc.rem
+    );
+    return resp_scan_chunk(sc1, chunk, al_fx_add(pos, int64_t{1}), n);
+  } else {
+    const auto lf = al_bytes_find_byte(chunk, pos, int64_t{10});
+    const auto lcs = sc.line_chunks;
+    const auto llen = sc.line_len;
+    if (lf < int64_t{0}) {
+      const auto nl = al_fx_add(llen, al_fx_sub(n, pos));
+      if (nl > int64_t{65538}) {
+        return resp_scan_done();
+      } else {
+        const auto seg = al_if((pos == int64_t{0}), [&]() { return chunk; }, [&]() { return al_sub(chunk, pos, n); });
+        return make_respscan(
+          int64_t{0},
+          sc.rem,
+          int64_t{0},
+          al_cons(seg, lcs),
+          nl,
+          (al_at(chunk, al_fx_sub(n, int64_t{1})) == int64_t{13})
+        );
+      }
+    } else if ((lf > pos) && (al_at(chunk, al_fx_sub(lf, int64_t{1})) == int64_t{13})) {
+      const auto sc1 = [&]() -> AlVal {
+        if (al_is_null(lcs)) {
+          return resp_scan_line_range(chunk, pos, al_fx_sub(lf, int64_t{1}), sc.rem);
+        } else {
+          const auto line = join_chunks(al_cons(al_sub(chunk, pos, al_fx_sub(lf, int64_t{1})), lcs));
+          return resp_scan_line_range(line, int64_t{0}, al_len(line), sc.rem);
+        }
+      }();
+      return resp_scan_chunk(sc1, chunk, al_fx_add(lf, int64_t{1}), n);
+    } else {
+      const auto nl = al_fx_add(llen, al_fx_sub(al_fx_add(lf, int64_t{1}), pos));
+      if (nl > int64_t{65538}) {
+        return resp_scan_done();
+      } else {
+        return resp_scan_chunk(
+          make_respscan(
+            int64_t{0},
+            sc.rem,
+            int64_t{0},
+            al_cons(al_sub(chunk, pos, al_fx_add(lf, int64_t{1})), lcs),
+            nl,
+            nullptr
+          ),
+          chunk,
+          al_fx_add(lf, int64_t{1}),
+          n
+        );
+      }
+    }
+  }
+}
+
+/// Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
+/// or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
 // local
 // effects: !io
-[[nodiscard]] Result<std::pair<RespVal, std::pair<std::string, int64_t>>, std::string> resp_fill(int64_t fd, std::vector<std::string> chunks, int64_t total, int64_t last, int64_t need, bool exact, int64_t deadline, bool blocking, bool try_now) {
-  if (try_now) {
-    if (((total >= need) && (exact || blocking || (total >= al_fx_mul(int64_t{2}, last)))) ||
-      (total >= int64_t{16842768})) {
-      const auto joined = join_chunks(chunks);
-      (void)(resp_decode_at(joined, int64_t{0}));
-      if (false) {
-        return ok(al_cons(al_head(p), al_cons(joined, al_tail(p))));
-      }
-      if (false) {
-        if (err_incomplete_p(e)) {
-          if (total >= int64_t{16842768}) {
-            return err("limit: RESP frame buffer exceeded 16 MiB");
-          } else {
-            const auto np = resp_need(joined);
-            return resp_fill(
-              fd,
-              std::vector<std::string>{joined},
-              total,
-              total,
-              al_head(np),
-              al_truthy(al_tail(np)),
-              deadline,
-              true,
-              false
-            );
-          }
-        } else {
-          return err(e);
-        }
-      }
-      return {};
-    } else {
-      return resp_fill(fd, chunks, total, last, need, exact, deadline, blocking, false);
+[[nodiscard]] Result<std::pair<RespVal, std::pair<std::string, int64_t>>, std::string> resp_fill(int64_t fd, std::vector<std::string> chunks, int64_t total, RespScan sc, int64_t deadline, bool blocking) {
+  if ((!(sc.status == int64_t{0})) || (total >= int64_t{16842768})) {
+    const auto joined = join_chunks(chunks);
+    (void)(resp_decode_at(joined, int64_t{0}));
+    if (false) {
+      return ok(al_cons(al_head(p), al_cons(joined, al_tail(p))));
     }
+    if (false) {
+      if (err_incomplete_p(e)) {
+        if (total >= int64_t{16842768}) {
+          return err("limit: RESP frame buffer exceeded 16 MiB");
+        } else {
+          const auto sc2 = resp_scan_chunk(
+            make_respscan(int64_t{0}, int64_t{1}, int64_t{0}, nullptr, int64_t{0}, nullptr),
+            joined,
+            int64_t{0},
+            total
+          );
+          return resp_fill(fd, std::vector<std::string>{joined}, total, sc2, deadline, true);
+        }
+      } else {
+        return err(e);
+      }
+    }
+    return {};
   } else {
     const auto tmo = al_if(blocking, [&]() { return remaining_ms(deadline); }, [&]() { return int64_t{0}; });
     const auto rem_cap = al_fx_sub(int64_t{16842768}, total);
-    const auto rem_exact = al_if((exact && (need > total)), [&]() { return al_fx_sub(need, total); }, [&]() { return rem_cap; });
+    const auto sk = sc.skip;
+    const auto rem_exact = al_if(((sk > int64_t{0}) && (sc.rem == int64_t{1})), [&]() { return sk; }, [&]() { return rem_cap; });
     const auto want0 = al_if((rem_exact < rem_cap), [&]() { return rem_exact; }, [&]() { return rem_cap; });
     const auto want = [&]() -> AlVal {
       if (want0 > int64_t{65536}) {
@@ -2045,7 +2202,7 @@ template <typename M = AlVal>
         if (blocking) {
           return err("io: TCP read timeout or error");
         } else {
-          return resp_fill(fd, chunks, total, last, need, exact, deadline, true, true);
+          return resp_fill(fd, chunks, total, sc, deadline, true);
         }
       } else if (al_len(chunk) == int64_t{0}) {
         const auto joined = join_chunks(chunks);
@@ -2062,8 +2219,9 @@ template <typename M = AlVal>
         }
         return {};
       } else {
-        const auto nt = al_fx_add(total, al_len(chunk));
-        return resp_fill(fd, al_cons(chunk, chunks), nt, last, need, exact, deadline, false, true);
+        const auto cn = al_len(chunk);
+        const auto sc1 = resp_scan_chunk(sc, chunk, int64_t{0}, cn);
+        return resp_fill(fd, al_cons(chunk, chunks), al_fx_add(total, cn), sc1, deadline, false);
       }
     }
   }
@@ -2083,17 +2241,20 @@ template <typename M = AlVal>
   if (false) {
     if (err_incomplete_p(e)) {
       const auto rest = al_if((pos == int64_t{0}), [&]() { return buf; }, [&]() { return al_sub(buf, pos, al_len(buf)); });
-      const auto np = resp_need(rest);
+      const auto rlen = al_len(rest);
+      const auto sc0 = resp_scan_chunk(
+        make_respscan(int64_t{0}, int64_t{1}, int64_t{0}, nullptr, int64_t{0}, nullptr),
+        rest,
+        int64_t{0},
+        rlen
+      );
       return resp_fill(
         fd,
-        std::vector<std::string>{rest},
-        al_len(rest),
-        al_len(rest),
-        al_head(np),
-        al_truthy(al_tail(np)),
+        al_if((rlen == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(rest); }),
+        rlen,
+        sc0,
         deadline,
-        true,
-        false
+        true
       );
     } else {
       return err(e);

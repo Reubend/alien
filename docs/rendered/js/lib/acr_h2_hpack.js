@@ -410,7 +410,7 @@ function acr_h2_hpack__acrH2FrameSettingsAck() {
 /** @param {string} opaque8 @param {boolean} ack @returns {string} */
 function acr_h2_hpack__acrH2FramePing(opaque8, ack) {
   const n = al_len(opaque8);
-  const p8 = ((n === 8n) ? opaque8 : ((n > 8n) ? al_sub(opaque8, 0n, 8n) : (opaque8 + al_sub("x00x00x00x00x00x00x00x00", 0n, al_wrap((8n - n))))));
+  const p8 = ((n === 8n) ? opaque8 : ((n > 8n) ? al_sub(opaque8, 0n, 8n) : (opaque8 + al_sub((bytesU32(0n) + bytesU32(0n)), 0n, al_wrap((8n - n))))));
   return acr_h2_hpack__acrH2EncodeFrame(6n, (al_truthy(ack) ? 1n : 0n), 0n, p8);
 }
 

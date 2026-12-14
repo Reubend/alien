@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 167 fns, 16 structs | 62 effectful]
+% [Alien pure view (erlang) | 169 fns, 16 structs | 63 effectful]
 % effects: spawn=9
 -module(acr_h3).
 -export([qpack_encode_int/3, qpack_decode_int/3, qpack_static_count/0, qpack_static_entry/1, qpack_encode_field_section/1, qpack_decode_field_section/1, h3_header_get/2, h3_encode_frame/1, h3_encode_frames/1, h3_decode_frames/1, h3_parse_request/1, h3_parse_response/2, h3_parse_response_with/3, h3_request_frame_check/2, h3_scan_data_bytes/1, h3_control_check/1, h3_control_check_client/1, h3_uni_check/2, h3_qpack_enc_check/2, h3_qpack_parse_probe/3, acr_h3_start_qpack/7, acr_h3_start_opts/5, acr_h3_start/4, acr_h3_port/1, acr_h3_stop/1, acr_h3_stop_deadline/2, acr_h3_connect_qpack/6, acr_h3_connect/4, acr_h3_client_with_authority/2, acr_h3_qpack_stats/1, acr_h3_goaway/1, acr_h3_client_polling/1, acr_h3_request/6, acr_h3_request_cap/7, acr_h3_request_cap_result/7, acr_h3_close/1]).
@@ -1718,8 +1718,96 @@ critical_closed(C) ->
         false -> closed
     end.
 
+%% Bytes required before the leading control frame in buf can decode: exact header + payload length
+%% once both QUIC varints arrive, -2 if declared length exceeds ctl-buf-max, or -1 on invalid varint.
+% local
+% -spec ctl_frame_need(string()) -> integer().
+ctl_frame_need(Buf) ->
+    N = al_len(Buf),
+    case (N =:= 0) of
+        true -> 2;
+        false ->
+            T1 = acr_quic:quic_vlq_decode(Buf, 0),
+            case (T1 =:= nil orelse T1 =:= []) of
+                true ->
+                    Ts = al_wrap((1 bsl ((al_at(Buf, 0) bsr 6) band 63))),
+                    case (Ts > N) of
+                        true -> al_wrap((Ts + 1));
+                        false -> -1
+                    end;
+                false ->
+                    P1 = al_cdr(T1),
+                    case (P1 >= N) of
+                        true -> al_wrap((P1 + 1));
+                        false ->
+                            L1 = acr_quic:quic_vlq_decode(Buf, P1),
+                            case (L1 =:= nil orelse L1 =:= []) of
+                                true ->
+                                    Ls = al_wrap((1 bsl ((al_at(Buf, P1) bsr 6) band 63))),
+                                    case (al_wrap((P1 + Ls)) > N) of
+                                        true -> al_wrap((P1 + Ls));
+                                        false -> -1
+                                    end;
+                                false ->
+                                    Plen = al_car(L1),
+                                    case (Plen > ctl_buf_max()) of
+                                        true -> -2;
+                                        false -> al_wrap((al_cdr(L1) + Plen))
+                                    end
+                            end
+                    end
+            end
+    end.
+
+%% Accumulate trickled control-stream chunks in O(1) per arrival without copying until have >= need,
+%% then join once and hand the complete frame buffer back to control-loop (prevents O(N^2) buffer copy DoS).
+% local
+% !caps: (!io !actors)
+% -spec control_fill(acr_quic:quicconn(), integer(), list(string()), integer(), integer(), boolean(), pid(), boolean(), integer()) -> atom().
+control_fill(C, Sid, Chunks, Have, Need, GotSettings, Owner, Client, Last) ->
+    case (Have >= Need) of
+        true ->
+            Joined = case (Chunks =:= nil orelse Chunks =:= []) of
+                true -> "";
+                false -> case al_null(al_cdr(Chunks)) of
+                    true -> al_car(Chunks);
+                    false -> bytes_concat(lists:reverse(Chunks))
+                end
+            end,
+            Need2 = ctl_frame_need(Joined),
+            case (Need2 =:= -2) of
+                true -> acr_quic:quic_close(C, 263, "control stream error"),
+                error;
+                false -> case ((Need2 < 0) orelse (Have >= Need2)) of
+                    true -> control_loop(C, Sid, Joined, 0, GotSettings, Owner, Client, Last);
+                    false -> control_fill(C, Sid, [Joined], Have, Need2, GotSettings, Owner, Client, Last)
+                end
+            end;
+        false ->
+            R = acr_quic:quic_stream_recv(C, Sid, 30000),
+            case ((R =:= nil orelse R =:= []) orelse al_truthy(al_cdr(R))) of
+                true -> critical_closed(C);
+                false -> case (al_len(al_car(R)) =:= 0) of
+                    true -> control_fill(C, Sid, Chunks, Have, Need, GotSettings, Owner, Client, Last);
+                    false -> Ch = al_car(R),
+                    control_fill(
+                        C,
+                        Sid,
+                        al_cons(Ch, Chunks),
+                        al_wrap((Have + al_len(Ch))),
+                        Need,
+                        GotSettings,
+                        Owner,
+                        Client,
+                        Last
+                    )
+                end
+            end
+    end.
+
 %% Read and act on a peer control stream: SETTINGS first, GOAWAY reported to owner; walks buf by offset
-%% and slices at most once per receive. Violations close with the H3 error; stream EOF closes with 260.
+%% and accumulates trickled frames in a chunk list (O(N) copies). Violations close with the H3 error;
+%% stream EOF closes with 260.
 % local
 % !caps: (!io !actors)
 % -spec control_loop(acr_quic:quicconn(), integer(), string(), integer(), boolean(), pid(), boolean(), integer()) -> atom().
@@ -1762,25 +1850,31 @@ control_loop(C, Sid, Buf, Off, GotSettings, Owner, Client, Last) ->
                     false -> al_sub(Buf, Off, al_len(Buf))
                 end
             end,
-            R = acr_quic:quic_stream_recv(C, Sid, 30000),
-            case (R =:= nil orelse R =:= []) of
-                true -> critical_closed(C);
-                false -> case al_truthy(al_cdr(R)) of
-                    true -> critical_closed(C);
-                    false -> control_loop(
+            Rlen = al_len(Rem),
+            Nd0 = ctl_frame_need(Rem),
+            case (Nd0 =:= -2) of
+                true ->
+                    acr_quic:quic_close(C, 263, "control stream error"),
+                    error;
+                false ->
+                    Need = case (Nd0 > Rlen) of
+                        true -> Nd0;
+                        false -> al_wrap((Rlen + 1))
+                    end,
+                    control_fill(
                         C,
                         Sid,
-                        case (al_len(Rem) =:= 0) of
-                            true -> al_car(R);
-                            false -> (Rem ++ al_car(R))
+                        case (Rlen =:= 0) of
+                            true -> nil;
+                            false -> [Rem]
                         end,
-                        0,
+                        Rlen,
+                        Need,
                         GotSettings,
                         Owner,
                         Client,
                         Last
                     )
-                end
             end
         end
     end.

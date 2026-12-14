@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 99 fns, 13 structs | 43 effectful]
+# [Alien pure view (python) | 101 fns, 14 structs | 43 effectful]
 # effects: spawn=3
 from __future__ import annotations
 from dataclasses import dataclass
@@ -982,67 +982,187 @@ def acr_redis__join_chunks(chunks: list[str]) -> str:
     else:
         return bytes_concat(reverse(chunks))
 
-# Lower bound (need . exact-p) on the total bytes buf must reach before its leading frame can decode:
-# exact for a top-level bulk, blob error, or verbatim frame whose header is complete, else one more byte.
-# local
-def acr_redis__resp_need(buf: str) -> tuple[int, bool]:
-    n = al_len(buf)
-    if al_num_eq(n, 0):
-        return cons(1, None)
-    else:
-        prefix = al_at(buf, 0)
-        if (al_num_eq(prefix, 36) or al_num_eq(prefix, 33) or al_num_eq(prefix, 61)):
-            cr = acr_redis__find_crlf(buf, n, 1, 65536)
-            if (cr < 0):
-                return cons(al_wrap((n + 1)), None)
-            else:
-                __xar_m = acr_redis__parse_resp_len_range(buf, 1, cr, al_bool(al_num_eq(prefix, 36)))
-                if False:
-                    return cons(al_wrap((n + 1)), None)
-                elif False:
-                    if ((blen < 0) or (blen > 16777216)):
-                        return cons(al_wrap((n + 1)), None)
-                    else:
-                        full = al_wrap((al_wrap((cr + 4)) + blen))
-                        if (full > n):
-                            return cons(full, True)
-                        else:
-                            return cons(al_wrap((n + 1)), None)
-                else:
-                    return None
-        else:
-            return cons(al_wrap((n + 1)), None)
+# Incremental O(N) RESP2/RESP3 frame-completion scanner for trickled reads (avoids O(N^2) buffer copy & re-parse).
+# status: 0 = need more bytes, 1 = frame complete or malformed (join chunks once and run resp-decode-at).
+@dataclass(frozen=True)
+class AcrRedis__RespScan:
+    status: int
+    rem: int
+    skip: int
+    line_chunks: list[str]
+    line_len: int
+    prev_cr: bool
 
-# Self-tail-recursive RESP read/decode loop: reads without overshooting exact frame ends or the 16 MiB
-# cap, and attempts decode on exact-length hits, drained reads, buffer cap, or 2x growth (O(1) stack).
+# Construct a terminal RespScan signaling resp-fill to join once and run resp-decode-at.
 # local
-# !caps: !io
-def acr_redis__resp_fill(fd: int, chunks: list[str], total: int, last: int, need: int, exact: bool, deadline: int, blocking: bool, try_now: bool) -> Result[tuple[AcrRedis__RespVal, tuple[str, int]], str]:
-    if al_truthy(try_now):
-        if (((total >= need) and
-                (al_truthy(exact) or al_truthy(blocking) or (total >= al_wrap((2 * last))))) or
-            (total >= 16842768)):
-            joined = acr_redis__join_chunks(chunks)
-            __xar_m = acr_redis__resp_decode_at(joined, 0)
+def acr_redis__resp_scan_done() -> AcrRedis__RespScan:
+    return acr_redis__make_respscan(1, 0, 0, None, 0, None)
+
+# Advance RespScan over one complete CRLF-terminated header line s[lo..hi).
+# local
+def acr_redis__resp_scan_line_range(s: str, lo: int, hi: int, rem: int) -> AcrRedis__RespScan:
+    if (lo >= hi):
+        return acr_redis__resp_scan_done()
+    else:
+        prefix = al_at(s, lo)
+        lstart = al_wrap((lo + 1))
+        if (al_num_eq(prefix, 36) or al_num_eq(prefix, 33) or al_num_eq(prefix, 61)):
+            __xar_m = acr_redis__parse_resp_len_range(s, lstart, hi, al_bool(al_num_eq(prefix, 36)))
             if False:
-                return ok(cons(head(p), cons(joined, tail(p))))
+                return acr_redis__resp_scan_done()
             elif False:
-                if al_truthy(acr_redis__err_incomplete_p(e)):
-                    if (total >= 16842768):
-                        return err("limit: RESP frame buffer exceeded 16 MiB")
+                if (al_num_eq(prefix, 36) and al_num_eq(blen, -1)):
+                    rem1 = al_wrap((rem - 1))
+                    if (rem1 <= 0):
+                        return acr_redis__resp_scan_done()
                     else:
-                        np = acr_redis__resp_need(joined)
-                        return acr_redis__resp_fill(fd, [joined], total, total, head(np), tail(np), deadline, True, None)
+                        return acr_redis__make_respscan(0, rem1, 0, None, 0, None)
+                elif ((blen < 0) or (blen > 16777216)):
+                    return acr_redis__resp_scan_done()
                 else:
-                    return err(e)
+                    return acr_redis__make_respscan(0, rem, al_wrap((blen + 2)), None, 0, None)
             else:
                 return None
+        elif (al_num_eq(prefix, 42) or al_num_eq(prefix, 126) or al_num_eq(prefix, 62)):
+            __xar_m = acr_redis__parse_resp_len_range(s, lstart, hi, al_bool(al_num_eq(prefix, 42)))
+            if False:
+                return acr_redis__resp_scan_done()
+            elif False:
+                if (al_num_eq(prefix, 42) and al_num_eq(cnt, -1)):
+                    rem1 = al_wrap((rem - 1))
+                    if (rem1 <= 0):
+                        return acr_redis__resp_scan_done()
+                    else:
+                        return acr_redis__make_respscan(0, rem1, 0, None, 0, None)
+                elif ((cnt < 0) or (cnt > 65536)):
+                    return acr_redis__resp_scan_done()
+                else:
+                    rem1 = al_wrap((al_wrap((rem - 1)) + cnt))
+                    if ((rem1 <= 0) or (rem1 > 16842768)):
+                        return acr_redis__resp_scan_done()
+                    else:
+                        return acr_redis__make_respscan(0, rem1, 0, None, 0, None)
+            else:
+                return None
+        elif (al_num_eq(prefix, 37) or al_num_eq(prefix, 124)):
+            __xar_m = acr_redis__parse_resp_len_range(s, lstart, hi, None)
+            if False:
+                return acr_redis__resp_scan_done()
+            elif False:
+                if ((cnt < 0) or (cnt > 65536)):
+                    return acr_redis__resp_scan_done()
+                else:
+                    rem1 = al_wrap(((al_wrap((rem - 1)) if al_num_eq(prefix, 37) else rem) + al_wrap((cnt << 1))))
+                    if ((rem1 <= 0) or (rem1 > 16842768)):
+                        return acr_redis__resp_scan_done()
+                    else:
+                        return acr_redis__make_respscan(0, rem1, 0, None, 0, None)
+            else:
+                return None
+        elif (al_num_eq(prefix, 43) or
+            al_num_eq(prefix, 45) or
+            al_num_eq(prefix, 58) or
+            al_num_eq(prefix, 95) or
+            al_num_eq(prefix, 35) or
+            al_num_eq(prefix, 44) or
+            al_num_eq(prefix, 40)):
+            rem1 = al_wrap((rem - 1))
+            if (rem1 <= 0):
+                return acr_redis__resp_scan_done()
+            else:
+                return acr_redis__make_respscan(0, rem1, 0, None, 0, None)
         else:
-            return acr_redis__resp_fill(fd, chunks, total, last, need, exact, deadline, blocking, None)
+            return acr_redis__resp_scan_done()
+
+# Incrementally scan newly arrived chunk[pos..n) in O(|chunk|), skipping bulk payloads in O(1).
+# local
+def acr_redis__resp_scan_chunk(sc: AcrRedis__RespScan, chunk: str, pos: int, n: int) -> AcrRedis__RespScan:
+    if ((not al_num_eq(acr_redis__respscan_status(sc), 0)) or (pos >= n)):
+        return sc
+    elif (acr_redis__respscan_skip(sc) > 0):
+        avail = al_wrap((n - pos))
+        sk = acr_redis__respscan_skip(sc)
+        if (avail < sk):
+            return acr_redis__respscan_with_skip(sc, al_wrap((sk - avail)))
+        else:
+            rem1 = al_wrap((acr_redis__respscan_rem(sc) - 1))
+            if (rem1 <= 0):
+                return acr_redis__resp_scan_done()
+            else:
+                return acr_redis__resp_scan_chunk(acr_redis__make_respscan(0, rem1, 0, None, 0, None), chunk, al_wrap((pos + sk)), n)
+    elif (al_truthy(acr_redis__respscan_prev_cr(sc)) and al_num_eq(al_at(chunk, pos), 10)):
+        raw = acr_redis__join_chunks(acr_redis__respscan_line_chunks(sc))
+        rlen = al_len(raw)
+        sc1 = acr_redis__resp_scan_line_range(raw, 0, (al_wrap((rlen - 1)) if (rlen > 0) else 0), acr_redis__respscan_rem(sc))
+        return acr_redis__resp_scan_chunk(sc1, chunk, al_wrap((pos + 1)), n)
+    else:
+        lf = bytes_find_byte(chunk, pos, 10)
+        lcs = acr_redis__respscan_line_chunks(sc)
+        llen = acr_redis__respscan_line_len(sc)
+        if (lf < 0):
+            nl = al_wrap((llen + al_wrap((n - pos))))
+            if (nl > 65538):
+                return acr_redis__resp_scan_done()
+            else:
+                seg = (chunk if al_num_eq(pos, 0) else al_sub(chunk, pos, n))
+                return acr_redis__make_respscan(
+                    0,
+                    acr_redis__respscan_rem(sc),
+                    0,
+                    cons(seg, lcs),
+                    nl,
+                    al_bool(al_num_eq(al_at(chunk, al_wrap((n - 1))), 13))
+                )
+        elif ((lf > pos) and al_num_eq(al_at(chunk, al_wrap((lf - 1))), 13)):
+            sc1 = (
+                acr_redis__resp_scan_line_range(chunk, pos, al_wrap((lf - 1)), acr_redis__respscan_rem(sc))
+                if (lcs is None)
+                else (
+                    lambda line:
+                        acr_redis__resp_scan_line_range(line, 0, al_len(line), acr_redis__respscan_rem(sc))
+                )(acr_redis__join_chunks(cons(al_sub(chunk, pos, al_wrap((lf - 1))), lcs)))
+            )
+            return acr_redis__resp_scan_chunk(sc1, chunk, al_wrap((lf + 1)), n)
+        else:
+            nl = al_wrap((llen + al_wrap((al_wrap((lf + 1)) - pos))))
+            if (nl > 65538):
+                return acr_redis__resp_scan_done()
+            else:
+                return acr_redis__resp_scan_chunk(acr_redis__make_respscan(
+                    0,
+                    acr_redis__respscan_rem(sc),
+                    0,
+                    cons(al_sub(chunk, pos, al_wrap((lf + 1))), lcs),
+                    nl,
+                    None
+                ), chunk, al_wrap((lf + 1)), n)
+
+# Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
+# or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+# local
+# !caps: !io
+def acr_redis__resp_fill(fd: int, chunks: list[str], total: int, sc: AcrRedis__RespScan, deadline: int, blocking: bool) -> Result[tuple[AcrRedis__RespVal, tuple[str, int]], str]:
+    if ((not al_num_eq(acr_redis__respscan_status(sc), 0)) or (total >= 16842768)):
+        joined = acr_redis__join_chunks(chunks)
+        __xar_m = acr_redis__resp_decode_at(joined, 0)
+        if False:
+            return ok(cons(head(p), cons(joined, tail(p))))
+        elif False:
+            if al_truthy(acr_redis__err_incomplete_p(e)):
+                if (total >= 16842768):
+                    return err("limit: RESP frame buffer exceeded 16 MiB")
+                else:
+                    sc2 = acr_redis__resp_scan_chunk(acr_redis__make_respscan(0, 1, 0, None, 0, None), joined, 0, total)
+                    return acr_redis__resp_fill(fd, [joined], total, sc2, deadline, True)
+            else:
+                return err(e)
+        else:
+            return None
     else:
         tmo = (acr_redis__remaining_ms(deadline) if al_truthy(blocking) else 0)
         rem_cap = al_wrap((16842768 - total))
-        rem_exact = (al_wrap((need - total)) if (al_truthy(exact) and (need > total)) else rem_cap)
+        sk = acr_redis__respscan_skip(sc)
+        rem_exact = (sk if ((sk > 0) and al_num_eq(acr_redis__respscan_rem(sc), 1)) else rem_cap)
         want0 = (rem_exact if (rem_exact < rem_cap) else rem_cap)
         want = (65536 if (want0 > 65536) else (1 if (want0 < 1) else want0))
         if (al_truthy(blocking) and (tmo <= 0)):
@@ -1053,7 +1173,7 @@ def acr_redis__resp_fill(fd: int, chunks: list[str], total: int, last: int, need
                 if al_truthy(blocking):
                     return err("io: TCP read timeout or error")
                 else:
-                    return acr_redis__resp_fill(fd, chunks, total, last, need, exact, deadline, True, True)
+                    return acr_redis__resp_fill(fd, chunks, total, sc, deadline, True)
             elif al_num_eq(al_len(chunk), 0):
                 joined = acr_redis__join_chunks(chunks)
                 __xar_m = acr_redis__resp_decode_at(joined, 0)
@@ -1067,8 +1187,9 @@ def acr_redis__resp_fill(fd: int, chunks: list[str], total: int, last: int, need
                 else:
                     return None
             else:
-                nt = al_wrap((total + al_len(chunk)))
-                return acr_redis__resp_fill(fd, cons(chunk, chunks), nt, last, need, exact, deadline, None, True)
+                cn = al_len(chunk)
+                sc1 = acr_redis__resp_scan_chunk(sc, chunk, 0, cn)
+                return acr_redis__resp_fill(fd, cons(chunk, chunks), al_wrap((total + cn)), sc1, deadline, None)
 
 # Read one complete RESP frame at cursor cur (buffer . offset). Frames already buffered decode in
 # place without copying; otherwise the unread tail is compacted once and more bytes are read.
@@ -1083,8 +1204,9 @@ def acr_redis__read_one_resp(fd: int, cur: tuple[str, int], deadline: int) -> Re
     elif False:
         if al_truthy(acr_redis__err_incomplete_p(e)):
             rest = (buf if al_num_eq(pos, 0) else al_sub(buf, pos, al_len(buf)))
-            np = acr_redis__resp_need(rest)
-            return acr_redis__resp_fill(fd, [rest], al_len(rest), al_len(rest), head(np), tail(np), deadline, True, None)
+            rlen = al_len(rest)
+            sc0 = acr_redis__resp_scan_chunk(acr_redis__make_respscan(0, 1, 0, None, 0, None), rest, 0, rlen)
+            return acr_redis__resp_fill(fd, (None if al_num_eq(rlen, 0) else [rest]), rlen, sc0, deadline, True)
         else:
             return err(e)
     else:
