@@ -657,7 +657,7 @@
 
 ;; Projects the immutable bindings for the guard and accepted body while keeping both continuations in tail position.
 (def xa-mac-or-selected-arm (ok bnds hasg guard body fallback)
-  (let ((test (if hasg (list 'if ok (list 'let bnds guard) nil) ok)))
+  (let ((test (if hasg (list 'and ok (list 'let bnds guard)) ok)))
     (list 'if test (list 'let bnds body) fallback)))
 
 ;; Compiles a variable-bearing `or`-pattern without duplicating the arm body (`mv-let` for <= 7 vars, packed vec above).
@@ -676,24 +676,28 @@
        (let* ((gp (xa-mac-gensym gid))
               (oksym (car gp))
               (gid1 (cdr gp))
-              (defvals (cons 'values (xa-mac-mk-nils (+ (xa-list-len vsyms) 1) nil)))
+              (nv (xa-list-len vsyms))
+              (defvals (cons 'values (xa-mac-mk-nils (+ nv 1) nil)))
               (succvals (cons 'values (cons (list 'quote t) vsyms)))
               (mr (if isadt
                     (xa-mac-adt-sub-or-vals (reverse disjs) vsym succvals stbl gid1 defvals)
                     (xa-mac-or-vals-loop (reverse disjs) vsym allow-adt succvals stbl gid1 defvals)))
               (slots (xa-mac-or-mv-slots vsyms (cdr mr) nil nil))
-              (arm (xa-mac-or-selected-arm oksym (nth 1 slots) hasg guard body next-acc)))
-         (cons (list 'mv-let (cons oksym (car slots)) (car mr) arm) (nth 2 slots))))
+              (arm (xa-mac-or-selected-arm oksym (nth 1 slots) hasg guard body next-acc))
+              (prod (list '__xa_uniq nil (car mr) nil (list 'quote (list '__xa_mor 'mv nv)))))
+         (cons (list 'mv-let (cons oksym (car slots)) prod arm) (nth 2 slots))))
       (t
        (let* ((gp (xa-mac-gensym gid))
               (pkgsym (car gp))
               (gid1 (cdr gp))
+              (nv (xa-list-len vsyms))
               (succpkg (cons '__xa_b_vec (cons (list 'quote t) vsyms)))
               (mr (if isadt
                     (xa-mac-adt-sub-or-vals (reverse disjs) vsym succpkg stbl gid1 nil)
                     (xa-mac-or-vals-loop (reverse disjs) vsym allow-adt succpkg stbl gid1 nil)))
-              (bnds (xa-mac-vec-pack-bnds vsyms pkgsym 1 nil)))
-         (cons (list 'let (list (list pkgsym (car mr)))
+              (bnds (xa-mac-vec-pack-bnds vsyms pkgsym 1 nil))
+              (prod (list '__xa_uniq nil (car mr) nil (list 'quote (list '__xa_mor 'vec nv)))))
+         (cons (list 'let (list (list pkgsym prod))
                  (xa-mac-or-selected-arm pkgsym bnds hasg guard body next-acc))
            (cdr mr)))))))
 

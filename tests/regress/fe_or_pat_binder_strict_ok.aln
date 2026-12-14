@@ -1,0 +1,35 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Exact binder typing for plain and guarded `or`-patterns (<= 7 vars via mv-let and > 7 vars via packed vec).
+(data Same (SA (x i64)) (SB (y i64)))
+(data Mix (MA (x i64)) (MB (s str)))
+(data Big8
+  (B1 (a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64))
+  (B2 (h i64) (g i64) (f i64) (e i64) (d i64) (c i64) (b i64) (a i64)))
+
+;; Same-type <= 7-var `or`-pattern binds `v` at `i64` without nil-fallback poisoning.
+(def- sum-same ((s Same)) -> i64
+  (match s
+    ((or (SA v) (SB v)) :when (fx> v 5) (fx* v 2))
+    ((or (SA v) (SB v)) (fx+ v 1))))
+
+;; Mixed-type `or`-pattern binds `v` at `(or i64 str)`, which narrows cleanly under `stringp`.
+(def- score-mix ((m Mix)) -> i64
+  (match m
+    ((or (MA v) (MB v)) (if (stringp v) (len v) (fx+ v 10)))))
+
+;; Same-type > 7-var `or`-pattern preserves exact `i64` binder types across packed-vec unpacking and `:when` guards.
+(def- sum-big8 ((x Big8)) -> i64
+  (match x
+    ((or (B1 a b c d e f g h) (B2 a b c d e f g h)) :when (fx> a 0)
+     (fx+ a (fx+ b (fx+ c (fx+ d (fx+ e (fx+ f (fx+ g h))))))))
+    (_ -1)))
+
+;; Entry point exercising all three `or`-pattern binder forms.
+(def main () -> (list i64)
+  (list (sum-same (SA 3))
+        (sum-same (SB 10))
+        (score-mix (MA 7))
+        (score-mix (MB "hello"))
+        (sum-big8 (B1 1 2 3 4 5 6 7 8))
+        (sum-big8 (B2 8 7 6 5 4 3 2 1))
+        (sum-big8 (B1 0 2 3 4 5 6 7 8))))

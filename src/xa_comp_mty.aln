@@ -22,7 +22,7 @@
 ;; Marker spec heads the checker types itself.
 (def xa-mty-spec-p (q)
   (and (pairp q) (symbolp (car q)) (not (null (car q)))
-    (xa-str-in (str (car q)) "__xa_many" "__xa_mty" "__xa_msrc" "__xa_mexh" "__xa_nn" "__xa_mdflt" "__xa_mfld" "__xa_mchk")))
+    (xa-str-in (str (car q)) "__xa_many" "__xa_mty" "__xa_msrc" "__xa_mexh" "__xa_nn" "__xa_mdflt" "__xa_mfld" "__xa_mchk" "__xa_mor")))
 
 ;; Spec of a Wave-T18 marker `(__xa_uniq nil e nil (quote spec))` given its argument list, else nil.
 (def xa-mty-marker-spec (args)
@@ -32,11 +32,11 @@
       (if (and (pairp q) (equal (car q) 'quote) (pairp (cdr q)) (xa-mty-spec-p (nth 1 q))) (nth 1 q) nil))
     nil))
 
-;; True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain or a field
-;; default); the other markers wrap compiler reads the legacy pass leaves unknown.
+;; True for a marker whose wrapped code the legacy mono pass types as written (a typed match chain, a field
+;; default, or an or-pattern binder cascade); the other markers wrap compiler reads the legacy pass leaves unknown.
 (def xa-mty-legacy-inner-p (args)
   (let ((spec (xa-mty-marker-spec args)))
-    (and (pairp spec) (xa-str-in (str (car spec)) "__xa_mexh" "__xa_mdflt"))))
+    (and (pairp spec) (xa-str-in (str (car spec)) "__xa_mexh" "__xa_mdflt" "__xa_mor"))))
 
 ;; Explicit-stack flattening of a type into its members: `or`, `?` and the two-sided fold union `("u" init ret)` (whose
 ;; value is either side) are spread, `?` adds `"nil"`; `any` is nil.
@@ -1533,6 +1533,84 @@
          (cat "record pattern default for " (cat (str (nth 2 spec)) (cat " expected " (cat (xa-mty-fmt exp (xa-mty-cx state (cdr dr)))
            (cat ", got " (xa-mty-fmt (car dr) (xa-mty-cx state (cdr dr)))))))))))))
 
+;; Extracts the `nv` binder slot types from one `or`-pattern disjunct result (`'mv` or `'vec`), or `'skip` on bottom.
+(def xa-mty-mor-slots (atyp mode nv subst)
+  (let ((d (xa-gtyp-deref-raw atyp subst)))
+    (cond
+      ((equal d "__err__") 'skip)
+      ((eq mode 'mv)
+       (if (and (pairp d) (equal (car d) "values") (pairp (nth 1 d)) (equal (xa-list-len (cdr (nth 1 d))) nv))
+         (cdr (nth 1 d))
+         (xa-mty-nils nv nil)))
+      ((and (pairp d) (equal (car d) "h") (equal (nth 1 d) "vec") (pairp (nth 2 d)) (equal (xa-list-len (cdr (nth 2 d))) nv))
+       (cdr (nth 2 d)))
+      ((and (pairp d) (equal (car d) "g") (equal (nth 1 d) "vec") (pairp (cdr (cdr (cdr d))))
+            (pairp (nth 3 d)) (equal (xa-list-len (cdr (nth 3 d))) nv))
+       (cdr (nth 3 d)))
+      (t (xa-mty-nils nv nil)))))
+
+;; Prepends each reachable (non-`"__err__"`) binder slot type onto its per-binder candidate list.
+(def xa-mty-mor-add-cols (slots cols acc)
+  (cond
+    ((eq slots 'skip) cols)
+    ((null cols) (reverse acc))
+    (t
+     (let ((s (car slots))
+           (c (car cols)))
+       (xa-mty-mor-add-cols (cdr slots) (cdr cols) (cons (if (equal s "__err__") c (cons s c)) acc))))))
+
+;; True when `cur` is the unmatched failure fallback emitted by `xa-mac-or-bind-once`.
+(def xa-mty-mor-fail-p (cur mode)
+  (if (eq mode 'vec)
+    (null cur)
+    (and (pairp cur) (symbolp (car cur)) (equal (str (car cur)) "values") (pairp (cdr cur)) (null (nth 1 cur)))))
+
+;; Walks the `if`-cascade of an `or`-pattern binder producer, collecting per-binder types from each reachable disjunct.
+(def xa-mty-mor-loop (cur mode nv env state dyn cols)
+  (cond
+    ((and (pairp cur) (symbolp (car cur)) (equal (str (car cur)) "if")
+          (pairp (cdr cur)) (pairp (cdr (cdr cur))) (pairp (cdr (cdr (cdr cur)))))
+     (let* ((tst (nth 1 cur))
+            (arm (nth 2 cur))
+            (rest (nth 3 cur))
+            (dyn1 (cdr (xa-mty-sync tst env state dyn)))
+            (yes (xa-gtyp-f64-test-env tst t env state (car dyn1)))
+            (no (xa-gtyp-f64-test-env tst nil env state (car dyn1)))
+            (tenv (if yes (xa-gtyp-if-then-env tst (cdr yes) state dyn1) nil))
+            (eenv (if no (xa-gtyp-if-else-env tst (cdr no) state dyn1) nil))
+            (ar (if yes (xa-mty-sync arm tenv state dyn1) nil))
+            (dyn2 (if yes (cdr ar) dyn1))
+            (cols1 (if yes (xa-mty-mor-add-cols (xa-mty-mor-slots (car ar) mode nv (car dyn2)) cols nil) cols)))
+       (if no
+         (xa-mty-mor-loop rest mode nv eenv state dyn2 cols1)
+         (cons cols1 dyn2))))
+    ((xa-mty-mor-fail-p cur mode) (cons cols dyn))
+    (t
+     (let* ((ar (xa-mty-sync cur env state dyn))
+            (cols1 (xa-mty-mor-add-cols (xa-mty-mor-slots (car ar) mode nv (car (cdr ar))) cols nil)))
+       (cons cols1 (cdr ar))))))
+
+;; Joins per-binder candidate lists with exact closed-union fallback (`xa-mty-join-all`) so incompatible alternatives never wash to `any`.
+(def xa-mty-mor-join-cols (cols dyn acc)
+  (if (null cols)
+    (cons (reverse acc) dyn)
+    (let ((col (car cols)))
+      (if (null col)
+        (xa-mty-mor-join-cols (cdr cols) dyn (cons "__err__" acc))
+        (let ((jr (xa-mty-join-all (reverse col) nil dyn)))
+          (xa-mty-mor-join-cols (cdr cols) (cdr jr) (cons (car jr) acc)))))))
+
+;; Types an `(__xa_mor mode nv)` `or`-pattern binder cascade without `nil`-fallback poisoning or `any` erasure.
+(def xa-mty-eval-mor (spec e env state dyn)
+  (let* ((mode (nth 1 spec))
+         (nv (nth 2 spec))
+         (cr (xa-mty-mor-loop e mode nv env state dyn (xa-mty-nils nv nil)))
+         (jr (xa-mty-mor-join-cols (car cr) (cdr cr) nil))
+         (res (if (eq mode 'mv)
+                (list "values" (cons "bool" (car jr)))
+                (list "?" (list "g" "tuple" (cons "bool" (car jr)))))))
+    (cons res (cdr jr))))
+
 ;; Evaluates a Wave-T18 marker for the generic checker (dispatched from `xa-gtyp-eval-uniq` before any ADT field
 ;; marker): binder types come from the spec, never from the wrapped probe read.
 (def xa-mty-eval (spec args env kstk state dyn)
@@ -1553,6 +1631,8 @@
          (xa-gtyp-cont (car bt) env kstk state (cdr bt))))
       ((equal hd "__xa_msrc")
        (let ((r (xa-mty-msrc (cdr spec) env state dyn nil))) (xa-gtyp-cont (car r) env kstk state (cdr r))))
+      ((equal hd "__xa_mor")
+       (let ((r (xa-mty-eval-mor spec e env state dyn))) (xa-gtyp-cont (car r) env kstk state (cdr r))))
       ((equal hd "__xa_mfld")
        (let* ((r (xa-mty-sync (nth 1 spec) env state dyn))
               (ft (xa-mty-field-type (car r) (nth 2 spec) (nth 3 spec) (nth 4 spec) (xa-nth-safe 5 spec) (xa-mty-cx state (cdr r)))))

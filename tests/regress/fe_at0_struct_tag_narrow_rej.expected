@@ -1,0 +1,1 @@
+COMPILE-ERROR: argument to boxs-a expected struct:boxs, got (or struct:boxs (list sym))
