@@ -1859,7 +1859,7 @@
              ((fx= sr 31) (put tmap dk (get-or tmap "sp" (cat "inst:" (str idx)))))
              (t (let ((sk (cat "g:" (str sr))))
                   (put tmap dk (if (has tmap sk) (get tmap sk) (cat "inst:" (str idx)))))))))
-        ((and (eq op 'fmov-dd) (fx>= (xav-list-len ins) 3) (fixnump (nth 1 ins)) (fixnump (nth 2 ins)))
+        ((and (or (eq op 'fmov-dd) (eq op 'v-mov)) (fx>= (xav-list-len ins) 3) (fixnump (nth 1 ins)) (fixnump (nth 2 ins)))
          (let ((sk (cat "f:" (str (nth 2 ins)))) (dk (cat "f:" (str (nth 1 ins)))))
            (put tmap dk (if (has tmap sk) (get tmap sk) (cat "inst:" (str idx))))))
         ((and (eq op 'fmov-dx) (fx>= (xav-list-len ins) 3) (fixnump (nth 1 ins)) (fixnump (nth 2 ins)))

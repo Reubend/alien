@@ -1463,7 +1463,7 @@
                                        ((xav-a64-csp-tc-tok-p c) 'tcu)
                                        ((xav-a64-csp-ptr-src-p c (at cx 2) (at cx 6)) (cons 'dp (cdr fr)))
                                        (t fr)))))
-      (fmov-dd (put st (fx+ 32 d) (at st (fx+ 32 (xav-i2 ins)))))
+      ((fmov-dd v-mov) (put st (fx+ 32 d) (at st (fx+ 32 (xav-i2 ins)))))
       (fmov-xd (xav-a64-csp-gset st d (at st (fx+ 32 (xav-i2 ins)))))
       (fmov-dx (put st (fx+ 32 d) (xav-a64-csp-gtok st (xav-i2 ins) nil)))
       (v-dup-gpr (put st (fx+ 32 (xav-i2 ins))
@@ -1602,7 +1602,7 @@
 (def- xav-a64-csp-copy-src ((st vec) (ins list) (sl i64)) -> any
   (case (car ins)
     (mov-rr (xav-a64-csp-gtok st (xav-i2 ins) t))
-    ((fmov-xd fmov-dd) (at st (fx+ 32 (xav-i2 ins))))
+    ((fmov-xd fmov-dd v-mov) (at st (fx+ 32 (xav-i2 ins))))
     (fmov-dx (xav-a64-csp-gtok st (xav-i2 ins) nil))
     ((ldur-x ldr-x ldur-d ldr-d)
      (let ((b (xav-a64-csp-gtok st (xav-i2 ins) t)))

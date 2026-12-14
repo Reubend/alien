@@ -327,7 +327,7 @@
 (def- xav-a64-csp-ops-of ((v vec) (s i64) (e i64) (acc list)) -> list
   (cond
     ((fx>= s e) acc)
-    ((or (member (car (at v s)) '(lbl mov-rr fmov-dd)) (xav-a64-csp-br-p (at v s))) (xav-a64-csp-ops-of v (fx+ s 1) e acc))
+    ((or (member (car (at v s)) '(lbl mov-rr fmov-dd v-mov)) (xav-a64-csp-br-p (at v s))) (xav-a64-csp-ops-of v (fx+ s 1) e acc))
     (t (xav-a64-csp-ops-of v (fx+ s 1) e (cons (car (at v s)) acc)))))
 
 ;; Diagnostic for a call in the duplicate range v[s, e), or nil (a copy of a call would break the call bijection).
