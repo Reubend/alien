@@ -4,6 +4,7 @@
 (import ml.math_pure :as math)
 (import rf_network :as net)
 (import rf_tline :as line)
+(import rf_array :as array)
 
 ;; Surfaces unexpected library failures on oracle inputs.
 (def- (ok a) ((v (r/Result a str))) -> a
@@ -233,7 +234,33 @@
                       (r/err-p (net/rf-renorm-s m 4 old bad-refs lim)))))
     (if (and ok-rt ok-err) "RF_FAST4_EDGES_OK" (error "4-port fast path or fallback regression failed"))))
 
-;; All eight independent probes also run as one transcript in the library package gate.
+;; Builds a nonseparable 16x16 excitation taper for planar fast-path regression checks.
+(def- planar16-weights ((i i64) (v !f64-vec)) -> f64-vec
+  (if (fx>= i 256) v
+    (planar16-weights (fx+ i 1) (f64-vec-set v i (f64+ 0.7 (f64* 0.013 (f64 (fxmod (fx* i 37) 53))))))))
+
+;; Checks the 16x16 paired sweep against single-direction evaluations bit for bit (documented identical results).
+(def- planar16-match? ((w f64-vec) (th f64-vec) (ph f64-vec) (pat f64-vec) (lim net/RfLimits) (i i64)) -> bool
+  (if (fx>= i (len th)) t
+    (let* ((t1 (f64-vec-from-list (list (f64-vec-ref th i))))
+           (p1 (f64-vec-from-list (list (f64-vec-ref ph i))))
+           (ref (ok (array/rf-planar-pattern w 16 16 0.47 0.52 0.18 -0.13 t1 p1 lim)))
+           (j (fx* 2 i))
+           (dr (num/abs (f64- (f64-vec-ref pat j) (f64-vec-ref ref 0))))
+           (di (num/abs (f64- (f64-vec-ref pat (fx+ j 1)) (f64-vec-ref ref 1)))))
+      (and (f64= dr 0.0) (f64= di 0.0) (planar16-match? w th ph pat lim (fx+ i 1))))))
+
+;; Verifies the 16x16 planar sweep (paired lock2 path) equals single-direction evaluation exactly on 6 directions.
+(def check-planar16-fastpath () -> str
+  (let* ((lim (net/rf-default-limits))
+         (w (planar16-weights 0 (f64-vec-make 256 0.0)))
+         (th (f64-vec-from-list '(0.25 0.65 1.15 1.55 2.05 2.75)))
+         (ph (f64-vec-from-list '(-2.4 -1.1 0.35 1.7 2.85 4.2)))
+         (pat (ok (array/rf-planar-pattern w 16 16 0.47 0.52 0.18 -0.13 th ph lim))))
+    (if (planar16-match? w th ph pat lim 0) "RF_PLANAR16_OK" (error "16x16 planar batch vs single-direction identity regression failed"))))
+
+;; All nine independent probes also run as one transcript in the library package gate.
 (def main () -> str
   (cat (check-deembed) " " (check-line) " " (check-rank) " " (check-options) " " (check-renorm-close) " "
-    (check-subnormal-extreme) " " (check-cascade-repeat) " " (check-fast4-edges) " ALL_TESTS_PASSED"))
+    (check-subnormal-extreme) " " (check-cascade-repeat) " " (check-fast4-edges) " " (check-planar16-fastpath)
+    " ALL_TESTS_PASSED"))
