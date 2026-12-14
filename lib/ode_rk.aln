@@ -173,7 +173,7 @@
   (def- step-err ((k0 f64-vec) (k2 f64-vec) (k3 f64-vec) (k4 f64-vec) (k5 f64-vec) (k6 f64-vec)
                   (y f64-vec) (y1 f64-vec) (h f64) (rtol f64) (atol f64) (sqrt-n f64) (n i64)) -> f64
     (let ((ss (err-sq-loop k0 k2 k3 k4 k5 k6 y y1 h rtol atol 0 n 0.0)))
-      (if (or (and (fin? ss) (f64> ss 1.0e-280)) (f64= ss 0.0))
+      (if (and (fin? ss) (f64> ss 1.0e-280))
         (f64/ (f64sqrt ss) sqrt-n)
         (oc/err-norm (err-vec-loop k0 k2 k3 k4 k5 k6 h (f64-vec-make n 0.0) 0 n) y y1 rtol atol))))
 
@@ -370,7 +370,8 @@
                                         (q1 (if (and (f64= e1 0.0) (f64= s1 0.0)) 0.0 (f64/ e1 s1)))
                                         (q2 (if (and (f64= e2 0.0) (f64= s2 0.0)) 0.0 (f64/ e2 s2)))
                                         (ss (f64+ (f64+ (f64+ 0.0 (f64* q0 q0)) (f64* q1 q1)) (f64* q2 q2)))
-                                        (err (if (or (and (fin? ss) (f64> ss 1.0e-280)) (f64= ss 0.0))
+                                        (err (if (or (and (fin? ss) (f64> ss 1.0e-280))
+                                                     (and (f64= q0 0.0) (f64= q1 0.0) (f64= q2 0.0)))
                                                (f64/ (f64sqrt ss) 1.7320508075688772)
                                                (oc/err-norm (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 e0) 1 e1) 2 e2) y yn rtol atol)))
                                         (beta (f64-vec-ref cfg 5)))

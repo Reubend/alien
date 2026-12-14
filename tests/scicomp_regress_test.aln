@@ -8,6 +8,7 @@
 (import result :as res)
 (import sparse :as sp)
 (import ode :as ode)
+(import ode_core :as oc)
 (import interp :as ip)
 (import interp_spline :as is)
 
@@ -710,6 +711,29 @@
          (fx= (ode-status r4) 0) (ode-finite r4)
          (fx= (ode-status rm) 0) (ode-finite rm))))
 
+;; Verifies rms-norm and err-norm do not flush tiny ratios (< 1e-162) to 0.0 on q*q underflow, and RK45/RODAS3 succeed.
+(def reg-ode-tiny-rms-err-norm () -> bool
+  (let* ((n170 (oc/rms-norm (f64-vec-from-list (list 1.0e-170)) (f64-vec-from-list (list 1.0))))
+         (n200 (oc/rms-norm (f64-vec-from-list (list 1.0e-200 1.0e-200)) (f64-vec-from-list (list 1.0 1.0))))
+         (nsub (oc/rms-norm (f64-vec-from-list (list 5.0e-324)) (f64-vec-from-list (list 1.0))))
+         (n0 (oc/rms-norm (f64-vec-from-list (list 0.0 0.0)) (f64-vec-from-list (list 1.0 1.0))))
+         (e200 (oc/err-norm (f64-vec-from-list (list 1.0e-200)) (f64-vec-from-list (list 1.0))
+                 (f64-vec-from-list (list 1.0)) 1.0e-3 1.0e-3))
+         (e0 (oc/err-norm (f64-vec-from-list (list 0.0)) (f64-vec-from-list (list 1.0))
+               (f64-vec-from-list (list 1.0)) 1.0e-3 1.0e-3))
+         (opts (ode/ode-opts 1.0e-6 1.0))
+         (te (f64-vec-make 1 1.0))
+         (rhs3 (lambda ((tt f64) (y f64-vec)) -> f64-vec (f64-vec-scale y -0.5)))
+         (jac3 (lambda ((tt f64) (y f64-vec)) -> f64-vec
+                 (f64-vec-from-list (list -0.5 0.0 0.0 0.0 -0.5 0.0 0.0 0.0 -0.5))))
+         (rk (ode/ode-rk45 rhs3 0.0 1.0 (f64-vec-make 3 1.0e-170) te opts))
+         (rs (ode/ode-rosenbrock-jac rhs3 jac3 0.0 1.0 (f64-vec-make 3 1.0e-170) te opts)))
+    (and (near-rel n170 1.0e-170 1.0e-12) (near-rel n200 1.0e-200 1.0e-12)
+         (f64= nsub 5.0e-324) (f64= n0 0.0)
+         (near-rel e200 5.0e-198 1.0e-12) (f64= e0 0.0)
+         (fx= (ode-status rk) 0) (ode-finite rk)
+         (fx= (ode-status rs) 0) (ode-finite rs))))
+
 (def- tally ((name str) (ok bool) (acc (list str))) -> (list str)
   (if ok acc (cons name acc)))
 
@@ -753,5 +777,6 @@
                     (tally "sparse-spmm-untouched-nan" (reg-sparse-spmm-untouched-nan))
                     (tally "ode-rodas-dblmax" (reg-ode-rodas-dblmax))
                     (tally "pchip-tiny-slopes" (reg-pchip-tiny-slopes))
-                    (tally "ode-rodas-subnormal-h" (reg-ode-rodas-subnormal-h)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=38 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "ode-rodas-subnormal-h" (reg-ode-rodas-subnormal-h))
+                    (tally "ode-tiny-rms-err-norm" (reg-ode-tiny-rms-err-norm)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=39 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))

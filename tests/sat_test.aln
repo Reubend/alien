@@ -875,12 +875,24 @@
           (test (match (d/dimacs-parse-flat "p cnf 2 1\n1 0\n2 0\n") ((r/Err _) t) (_ nil))
                 "dimacs-inline: rejects extra clause data"))))
 
+;; Verifies sat_check rejects empty, truncated, negative-n, and out-of-range norm buffers without OOB raises.
+(def- check-guard-tests () -> (list str)
+  (let* ((empty (i32-vec-make 0 0))
+         (short (i32-vec-make 4 0))
+         (bad-top (i32-vec-set (i32-vec-make 12 0) 2 99)))
+    (list (test (not (k/check-drup-flat empty 0 empty 0 0)) "sat_check: check-drup-flat rejects empty norm")
+          (test (not (k/check-rup-list empty 0 nil)) "sat_check: check-rup-list rejects empty norm")
+          (test (not (k/check-drup-flat short 1 empty 0 0)) "sat_check: check-drup-flat rejects truncated norm")
+          (test (not (k/check-rup-list short 1 (list nil))) "sat_check: check-rup-list rejects truncated norm")
+          (test (not (k/check-drup-flat bad-top -1 empty 0 0)) "sat_check: check-drup-flat rejects negative n")
+          (test (not (k/check-drup-flat bad-top 1 empty 0 0)) "sat_check: check-drup-flat rejects out-of-range norm[2]"))))
+
 ;; Exercises all public surfaces without any I/O capabilities.
 (def main () -> str
   (let* ((checks (append (boundary-tests) (certificate-tests) (dimacs-tests) (encoder-tests) (exhaustive 0 nil)
                    (list (bench-php 3) (bench-php 4) (bench-php 5) (bench-php 6) (bench-sudoku))
                    (queens 1 nil) (graph-tests) (ramsey-tests) (random-tests)
                    (flat-parse-tests) (flat-convert-tests) (flat-solve-tests) (trace-tests) (resource-tests) (review-tests)
-                   (pin-tests) (pk3-tests)))
+                   (pin-tests) (pk3-tests) (check-guard-tests)))
          (fail (failures checks nil)))
     (if (null fail) (cat "ALL_TESTS_PASSED " (str (length checks)) " checks") (cat "FAIL: " (format-sexp fail)))))
