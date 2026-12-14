@@ -1552,17 +1552,30 @@
        "    (i32-vec-ref b 0)))\n"
        "(main)\n"))
 
+;; Kernel exercising back-to-back fused `l.<cmp>` + `l.select` chains reusing `x0` under [A-CSP] (`xa-be-a64-ev-anchor`).
+(def- xav-a64-csp-fused-sel-chain-src () -> str
+  (cat "(def sink (ok a b) (if ok (len a) (len b)))\n"
+       "(def probe ((s str) (n i64)) -> i64 (if (fx= n 999999999) 0 (fx+ (len s) n)))\n"
+       "(def check-chain ((s str) b0 b1 b2)\n"
+       "  (let* ((m (if (fx>= (len s) 4) (probe s (fx- (len s) 4)) -1))\n"
+       "         (a8 (and (fx>= m 0) (fx= (fxand m 7) 0))))\n"
+       "    (sink (and b0 b1 b2 a8) (cat \"x=\" (str m)) (cat (str b0) (str b1) (str b2) (str m)))))\n"
+       "(def main () (check-chain \"0123456789\" t t t))\n"
+       "(main)\n"))
+
 ;; Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string.
 (def xav-a64-csp-real-cases ((comp str) (td str)) -> any (!fs !exec !try)
   (let ((fa (xav-a64-csp-real-dump comp td "a64_csp_real" (xav-a64-csp-real-src) nil))
         (fb (xav-a64-csp-real-dump comp td "a64_csp_far" (xav-a64-csp-far-src) nil))
         (fc (xav-a64-csp-real-dump comp td "a64_csp_ptw_rng" (xav-a64-csp-ptw-rng-src) t))
-        (fd (xav-a64-csp-real-dump comp td "a64_csp_r5ub_shift" (xav-a64-csp-r5ub-shift-src) t)))
+        (fd (xav-a64-csp-real-dump comp td "a64_csp_r5ub_shift" (xav-a64-csp-r5ub-shift-src) t))
+        (fe (xav-a64-csp-real-dump comp td "a64_csp_fused_sel" (xav-a64-csp-fused-sel-chain-src) t)))
     (cond
       ((stringp fa) fa)
       ((stringp fb) fb)
       ((stringp fc) fc)
       ((stringp fd) fd)
+      ((stringp fe) fe)
       (t
        (let ((pick (xav-a64-csp-pick-site (nth 4 fa) 0))
              (pfar (xav-a64-csp-pick-far (nth 4 fb) 0)))
@@ -1574,7 +1587,8 @@
               (list
                 (cons (list "a64-csp-real-pos" nil fa)
                   (cons (list "a64-csp-real-ptw-rng-o2" nil fc)
-                    (cons (list "a64-csp-real-r5ub-shift-o2" nil fd) (nth 0 far))))
+                    (cons (list "a64-csp-real-r5ub-shift-o2" nil fd)
+                      (cons (list "a64-csp-real-fused-sel-chain-o2" nil fe) (nth 0 far)))))
                 (append (xav-a64-csp-site-muts fa pick)
                   (append (xav-a64-csp-capture-mut fa pick) (append (xav-a64-csp-bind-muts fa (nth 0 pick)) (nth 1 far))))
                 (list (list "a64-csp-real-neg-v1-root"
