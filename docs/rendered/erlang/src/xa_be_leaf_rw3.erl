@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 156 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 157 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_rw_av/3, xa_be_leaf_rw_r3_cold_call/2, xa_be_leaf_rw_r3_match/2, xa_be_leaf_rw_r3_match_load/7, xa_be_leaf_rw_ffok_x/3, xa_be_leaf_rw_fits_i64_w/3, xa_be_leaf_rw_load_addr/2, xa_be_leaf_rw_zkey/4, xa_be_leaf_rw_zkey_f/5, xa_be_leaf_rw_addr_safe_p/6, xa_be_leaf_rw_r3_safe_p/3, xa_be_leaf_rw_sum_guard_p/6, xa_be_leaf_rw_sum_guard_ns/7, xa_be_leaf_rw_sum_guard_is/7, xa_be_leaf_rw_r3_closure/6, xa_be_leaf_rw_r3_closure_t/7, xa_be_leaf_rw_r3/2, xa_be_leaf_rw_rp_all/3, xa_be_leaf_rw_fold_guards/2, xa_be_leaf_rw_r3_apply/5, xa_be_leaf_rw_r3_chain/3, xa_be_leaf_rw_r3w_cold_call/2, xa_be_leaf_rw_r3w_jmp_p/2, xa_be_leaf_rw_store_addr/2, xa_be_leaf_rw_r3w_only_store/2, xa_be_leaf_rw_r3w_raw/5, xa_be_leaf_rw_r3w_split/4, xa_be_leaf_rw_r3w_match/3, xa_be_leaf_rw_r3w_i64/5, xa_be_leaf_rw_r3w_u64be/6, xa_be_leaf_rw_r3w_tag_br/3, xa_be_leaf_rw_r3w_pre_p/2, xa_be_leaf_rw_r3w/2, xa_be_leaf_rw_r5/2, xa_be_leaf_rw_u64_box_sym_p/1, xa_be_leaf_rw_r5u/2, xa_be_leaf_rw_u64_const/2, xa_be_leaf_rw_r5u64_boxes/3, xa_be_leaf_rw_r5u64_boxes_is/3, xa_be_leaf_rw_r5u64_op/4, xa_be_leaf_rw_r5u64_seed/2, xa_be_leaf_rw_r5u64_grow/3, xa_be_leaf_rw_r5u64_grow_ns/4, xa_be_leaf_rw_r5u64_grow_is/4, xa_be_leaf_rw_r5u64_grow_ps/6, xa_be_leaf_rw_r5u64_args_ok_p/5, xa_be_leaf_rw_u64_lt0_match/3, xa_be_leaf_rw_u64_lt0_cold_p/4, xa_be_leaf_rw_u64_mod_match/4, xa_be_leaf_rw_u64_mod_find_wd/2, xa_be_leaf_rw_u64_mod_arms/8, xa_be_leaf_rw_u64_mod_hop/10, xa_be_leaf_rw_u64_mod_fchain/11, xa_be_leaf_rw_u64_mod_cold/3, xa_be_leaf_rw_u64_mod_fast_ok_p/2, xa_be_leaf_rw_u64_mod_unbox_p/3, xa_be_leaf_rw_u64_mod_div_op_p/4, xa_be_leaf_rw_u64_mod_imm/1, xa_be_leaf_rw_u64_mod_adj_p/5, xa_be_leaf_rw_u64_mod_mask_p/6, xa_be_leaf_rw_u64_mod_unfloor/4, xa_be_leaf_rw_u64_mod_sr_pow2_p/4, xa_be_leaf_rw_u64_mod_sr_gm_p/4, xa_be_leaf_rw_u64_mod_immk_p/3, xa_be_leaf_rw_u64_mod_shlk_q/3, xa_be_leaf_rw_u64_mod_gm_strip_sgn/4, xa_be_leaf_rw_u64_mod_fast_eq/5, xa_be_leaf_rw_r5u64_prune/4, xa_be_leaf_rw_r5u64_keep/6, xa_be_leaf_rw_r5u64_prod_ok_p/4, xa_be_leaf_rw_r5u64_uses_ok_p/5, xa_be_leaf_rw_r5u64_w_ok_p/5, xa_be_leaf_rw_r5u64_sar_ok_p/4, xa_be_leaf_rw_r5u64_mod_blk_p/6, xa_be_leaf_rw_r5u64_lt_ok_p/3, xa_be_leaf_rw_r5u64_tag_ok_p/5, xa_be_leaf_rw_r5u64_tag_ss_p/6, xa_be_leaf_rw_r5u64_eq0_brs_p/5, xa_be_leaf_rw_r5u64_eq6_brs_p/3, xa_be_leaf_rw_r5u64_or_mod_p/4, xa_be_leaf_rw_r5u64_consumers/3, xa_be_leaf_rw_r5u64_cons_v/3, xa_be_leaf_rw_r5u64_words/2, xa_be_leaf_rw_r5u64_guards/3, xa_be_leaf_rw_r5u64_guard_has_p/2, xa_be_leaf_rw_r5u64_lt0s/3, xa_be_leaf_rw_r5u64_mods/4, xa_be_leaf_rw_r5u64_mods_sw/1, xa_be_leaf_rw_r5u64_bare_unbox/3, xa_be_leaf_rw_r5u64_wtags/3, xa_be_leaf_rw_r5u64_wt_sites/2, xa_be_leaf_rw_r5u64_edges/4, xa_be_leaf_rw_r5u64_eops/5, xa_be_leaf_rw_r5u64_eargs/6, xa_be_leaf_rw_r5u64_retype/4, xa_be_leaf_rw_r5u64_del_boxes/4, xa_be_leaf_rw_r5u64_rp/4, xa_be_leaf_rw_r5u64/1, xa_be_leaf_rw_bool_const/2, xa_be_leaf_rw_vb_op/2, xa_be_leaf_rw_r7/2, xa_be_leaf_rw_r7b_op/3, xa_be_leaf_rw_r7b_grow/2, xa_be_leaf_rw_r7b_grow_ns/3, xa_be_leaf_rw_r7b_grow_is/3, xa_be_leaf_rw_r7b_grow_ps/5, xa_be_leaf_rw_r7b_args_ok_p/4, xa_be_leaf_rw_r7b_prune/2, xa_be_leaf_rw_r7b_keep/4, xa_be_leaf_rw_r7b_prod_ok_p/3, xa_be_leaf_rw_r7b_uses_ok_p/4, xa_be_leaf_rw_r7b_words/3, xa_be_leaf_rw_r7b_words_v/3, xa_be_leaf_rw_r7b_edges/3, xa_be_leaf_rw_r7b_eops/4, xa_be_leaf_rw_r7b_eargs/5, xa_be_leaf_rw_r7b_retype/3, xa_be_leaf_rw_r7b/1, xa_be_leaf_rw_uniform_ret/1, xa_be_leaf_rw_ty/2, xa_be_leaf_rw_ret_class/4, xa_be_leaf_rw_r6_plan/2, xa_be_leaf_rw_r6_fx/3, xa_be_leaf_rw_s_in_p/3, xa_be_leaf_rw_r6_raw/3, xa_be_leaf_rw_freshes/3, xa_be_leaf_rw_mk/4, xa_be_leaf_rw_chk_insts/5, xa_be_leaf_rw_r6/2, xa_be_leaf_rw_r6_apply/5, xa_be_leaf_rw_r6_chk/5, xa_be_leaf_rw_conv_add/2, xa_be_leaf_rw_ret_blks/2, xa_be_leaf_rw_ret_blks_acc/3, xa_be_leaf_rw_ret_ty_ok_p/3, xa_be_leaf_rw_r6_final/1, xa_be_leaf_rw_all_conv_p/4, xa_be_leaf_rw_attrs_rm/2, xa_be_leaf_rw_attrs_rm_acc/3, xa_be_leaf_rw_swap_cmp/1, xa_be_leaf_rw_w2_slot/2, xa_be_leaf_rw_w2_cmp/1, xa_be_leaf_rw_w2/4, xa_be_leaf_rw_w2_ns/5, xa_be_leaf_rw_w2_at/5, xa_be_leaf_rw_w2_index/2, xa_be_leaf_rw_w2i_ns/5, xa_be_leaf_rw_w2_wm/5, xa_be_leaf_rw_w2i_hit/5, xa_be_leaf_rw_w2_sole_wm/5, xa_be_leaf_rw_w2i_collect/6, xa_be_leaf_rw_div_wit_wm/5, xa_be_leaf_rw_div_wit/4, xa_be_leaf_rw_alias_src/3, xa_be_leaf_rw_single_src/3, xa_be_leaf_rw_r9/2]).
+-export([xa_be_leaf_rw_av/3, xa_be_leaf_rw_r3_cold_call/2, xa_be_leaf_rw_r3_match/2, xa_be_leaf_rw_r3_match_load/7, xa_be_leaf_rw_ffok_x/3, xa_be_leaf_rw_fits_i64_w/3, xa_be_leaf_rw_load_addr/2, xa_be_leaf_rw_zkey/4, xa_be_leaf_rw_zkey_f/5, xa_be_leaf_rw_addr_safe_p/6, xa_be_leaf_rw_r3_safe_p/3, xa_be_leaf_rw_sum_guard_p/6, xa_be_leaf_rw_sum_guard_ns/7, xa_be_leaf_rw_sum_guard_is/7, xa_be_leaf_rw_r3_closure/6, xa_be_leaf_rw_r3_closure_t/7, xa_be_leaf_rw_r3/2, xa_be_leaf_rw_rp_all/3, xa_be_leaf_rw_fold_guards/2, xa_be_leaf_rw_r3_apply/5, xa_be_leaf_rw_r3_chain/3, xa_be_leaf_rw_r3w_cold_call/2, xa_be_leaf_rw_r3w_jmp_p/2, xa_be_leaf_rw_store_addr/2, xa_be_leaf_rw_r3w_only_store/2, xa_be_leaf_rw_r3w_raw/5, xa_be_leaf_rw_r3w_split/4, xa_be_leaf_rw_r3w_match/3, xa_be_leaf_rw_r3w_i64/5, xa_be_leaf_rw_r3w_u64be/6, xa_be_leaf_rw_r3w_tag_br/3, xa_be_leaf_rw_r3w_pre_p/2, xa_be_leaf_rw_r3w/2, xa_be_leaf_rw_r5/2, xa_be_leaf_rw_u64_box_sym_p/1, xa_be_leaf_rw_r5u/2, xa_be_leaf_rw_u64_const/2, xa_be_leaf_rw_r5u64_boxes/3, xa_be_leaf_rw_r5u64_boxes_is/3, xa_be_leaf_rw_r5u64_op/4, xa_be_leaf_rw_r5u64_seed/2, xa_be_leaf_rw_r5u64_grow/3, xa_be_leaf_rw_r5u64_grow_ns/4, xa_be_leaf_rw_r5u64_grow_is/4, xa_be_leaf_rw_r5u64_grow_ps/6, xa_be_leaf_rw_r5u64_args_ok_p/5, xa_be_leaf_rw_u64_lt0_match/3, xa_be_leaf_rw_u64_lt0_cold_p/4, xa_be_leaf_rw_u64_mod_match/4, xa_be_leaf_rw_u64_mod_find_wd/2, xa_be_leaf_rw_u64_mod_arms/8, xa_be_leaf_rw_u64_mod_hop/10, xa_be_leaf_rw_u64_mod_fchain/11, xa_be_leaf_rw_u64_mod_cold/3, xa_be_leaf_rw_u64_mod_fast_ok_p/2, xa_be_leaf_rw_u64_mod_unbox_p/3, xa_be_leaf_rw_u64_mod_div_op_p/4, xa_be_leaf_rw_u64_mod_imm/1, xa_be_leaf_rw_u64_mod_adj_p/5, xa_be_leaf_rw_u64_mod_mask_p/6, xa_be_leaf_rw_u64_mod_unfloor/4, xa_be_leaf_rw_u64_mod_sr_pow2_p/4, xa_be_leaf_rw_u64_mod_sr_gm_p/4, xa_be_leaf_rw_u64_mod_immk_p/3, xa_be_leaf_rw_u64_mod_shlk_q/3, xa_be_leaf_rw_u64_mod_gm_strip_sgn/4, xa_be_leaf_rw_u64_mod_fast_eq/5, xa_be_leaf_rw_r5u64_prune/4, xa_be_leaf_rw_r5u64_ret_ok_p/3, xa_be_leaf_rw_r5u64_keep/6, xa_be_leaf_rw_r5u64_prod_ok_p/4, xa_be_leaf_rw_r5u64_uses_ok_p/6, xa_be_leaf_rw_r5u64_w_ok_p/5, xa_be_leaf_rw_r5u64_sar_ok_p/4, xa_be_leaf_rw_r5u64_mod_blk_p/6, xa_be_leaf_rw_r5u64_lt_ok_p/3, xa_be_leaf_rw_r5u64_tag_ok_p/5, xa_be_leaf_rw_r5u64_tag_ss_p/6, xa_be_leaf_rw_r5u64_eq0_brs_p/5, xa_be_leaf_rw_r5u64_eq6_brs_p/3, xa_be_leaf_rw_r5u64_or_mod_p/4, xa_be_leaf_rw_r5u64_consumers/3, xa_be_leaf_rw_r5u64_cons_v/3, xa_be_leaf_rw_r5u64_words/2, xa_be_leaf_rw_r5u64_guards/3, xa_be_leaf_rw_r5u64_guard_has_p/2, xa_be_leaf_rw_r5u64_lt0s/3, xa_be_leaf_rw_r5u64_mods/4, xa_be_leaf_rw_r5u64_mods_sw/1, xa_be_leaf_rw_r5u64_bare_unbox/3, xa_be_leaf_rw_r5u64_wtags/3, xa_be_leaf_rw_r5u64_wt_sites/2, xa_be_leaf_rw_r5u64_edges/4, xa_be_leaf_rw_r5u64_eops/5, xa_be_leaf_rw_r5u64_eargs/6, xa_be_leaf_rw_r5u64_retype/4, xa_be_leaf_rw_r5u64_del_boxes/4, xa_be_leaf_rw_r5u64_rp/4, xa_be_leaf_rw_r5u64/1, xa_be_leaf_rw_bool_const/2, xa_be_leaf_rw_vb_op/2, xa_be_leaf_rw_r7/2, xa_be_leaf_rw_r7b_op/3, xa_be_leaf_rw_r7b_grow/2, xa_be_leaf_rw_r7b_grow_ns/3, xa_be_leaf_rw_r7b_grow_is/3, xa_be_leaf_rw_r7b_grow_ps/5, xa_be_leaf_rw_r7b_args_ok_p/4, xa_be_leaf_rw_r7b_prune/2, xa_be_leaf_rw_r7b_keep/4, xa_be_leaf_rw_r7b_prod_ok_p/3, xa_be_leaf_rw_r7b_uses_ok_p/4, xa_be_leaf_rw_r7b_words/3, xa_be_leaf_rw_r7b_words_v/3, xa_be_leaf_rw_r7b_edges/3, xa_be_leaf_rw_r7b_eops/4, xa_be_leaf_rw_r7b_eargs/5, xa_be_leaf_rw_r7b_retype/3, xa_be_leaf_rw_r7b/1, xa_be_leaf_rw_uniform_ret/1, xa_be_leaf_rw_ty/2, xa_be_leaf_rw_ret_class/4, xa_be_leaf_rw_r6_plan/2, xa_be_leaf_rw_r6_fx/3, xa_be_leaf_rw_s_in_p/3, xa_be_leaf_rw_r6_raw/3, xa_be_leaf_rw_freshes/3, xa_be_leaf_rw_mk/4, xa_be_leaf_rw_chk_insts/5, xa_be_leaf_rw_r6/2, xa_be_leaf_rw_r6_apply/5, xa_be_leaf_rw_r6_chk/5, xa_be_leaf_rw_conv_add/2, xa_be_leaf_rw_ret_blks/2, xa_be_leaf_rw_ret_blks_acc/3, xa_be_leaf_rw_ret_ty_ok_p/3, xa_be_leaf_rw_r6_final/1, xa_be_leaf_rw_all_conv_p/4, xa_be_leaf_rw_attrs_rm/2, xa_be_leaf_rw_attrs_rm_acc/3, xa_be_leaf_rw_swap_cmp/1, xa_be_leaf_rw_w2_slot/2, xa_be_leaf_rw_w2_cmp/1, xa_be_leaf_rw_w2/4, xa_be_leaf_rw_w2_ns/5, xa_be_leaf_rw_w2_at/5, xa_be_leaf_rw_w2_index/2, xa_be_leaf_rw_w2i_ns/5, xa_be_leaf_rw_w2_wm/5, xa_be_leaf_rw_w2i_hit/5, xa_be_leaf_rw_w2_sole_wm/5, xa_be_leaf_rw_w2i_collect/6, xa_be_leaf_rw_div_wit_wm/5, xa_be_leaf_rw_div_wit/4, xa_be_leaf_rw_alias_src/3, xa_be_leaf_rw_single_src/3, xa_be_leaf_rw_r9/2]).
 
 %% Analysis AV of operand o at the block defining-or-using name bn (via the current ref analysis an).
 xa_be_leaf_rw_av(An, Bn, O) ->
@@ -1114,7 +1114,7 @@ xa_be_leaf_rw_r3w(Ref, Jn) ->
     end.
 
 %% (R5) `(ret (call.rt (sym rt_w1d_u64_to_val) r))` whose box is read only by that `ret` of a C `-> u64` export:
-%% return r (sort `i64-raw`, `rp = unsigned`).
+%% return r (sort `i64-raw`, `rp = unsigned`), declining if r already carries conflicting `'signed` provenance.
 xa_be_leaf_rw_r5(Ref, Bn) ->
     B = xa_be_leaf_rw_blk(Ref, Bn),
     Ta = case (al_truthy(B) andalso (xa_be_leaf_rw_top(B) =:= "ret")) of
@@ -1129,18 +1129,26 @@ xa_be_leaf_rw_r5(Ref, Bn) ->
         true -> xa_be_leaf_rw_dinst(Ref, V);
         false -> nil
     end,
-    case ((Ci =:= nil orelse Ci =:= []) orelse
-        (not (maps:get("cret", Ref, nil) =:= "u64")) orelse
-        (not (xa_be_leaf_rw_rt_sym(Ci) =:= "rt_w1d_u64_to_val")) orelse
-        (not (xa_list_len(xa_air_inst_args(Ci)) =:= 2)) orelse
-        (not (xa_be_leaf_rw_nuses(Ref, V) =:= 1)) orelse
-        al_null(xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(Ci, 1)))) of
+    X = case (al_truthy(Ci) andalso
+        (maps:get("cret", Ref, nil) =:= "u64") andalso
+        (xa_be_leaf_rw_rt_sym(Ci) =:= "rt_w1d_u64_to_val") andalso
+        (xa_list_len(xa_air_inst_args(Ci)) =:= 2) andalso
+        (xa_be_leaf_rw_nuses(Ref, V) =:= 1)) of
+        true -> xa_be_leaf_rw_arg(Ci, 1);
+        false -> nil
+    end,
+    Xn = case al_truthy(X) of
+        true -> xa_be_leaf_rw_vname(X);
+        false -> nil
+    end,
+    Rp = maps:get("rp", Ref, nil),
+    case ((Xn =:= nil orelse Xn =:= []) orelse
+        (maps:is_key(Xn, Rp) andalso (not (maps:get(Xn, Rp, nil) =:= unsigned)))) of
         true -> fail;
         false ->
-            X = xa_be_leaf_rw_arg(Ci, 1),
             xa_be_leaf_rw_dirty(
                 xa_be_leaf_rw_log(
-                    al_put(xa_be_leaf_rw_del_def(xa_be_leaf_rw_set_term(Ref, Bn, xa_air_mk_term("ret", [X], nil, nil)), V, r5), "rp", al_put(maps:get("rp", Ref, nil), xa_be_leaf_rw_vname(X), unsigned)),
+                    al_put(xa_be_leaf_rw_del_def(xa_be_leaf_rw_set_term(Ref, Bn, xa_air_mk_term("ret", [X], nil, nil)), V, r5), "rp", al_put(Rp, Xn, unsigned)),
                     [r5, Bn]
                 )
             )
@@ -2379,6 +2387,18 @@ xa_be_leaf_rw_r5u64_prune(Ref, An, Bm, Cm) ->
         false -> xa_be_leaf_rw_r5u64_prune(Ref, An, Bm, Cm1)
     end.
 
+%% True when returning `u64` carrier `v` under C `-> u64` does not conflict with an existing `'signed` `rp` on its raw word.
+xa_be_leaf_rw_r5u64_ret_ok_p(Ref, Bm, V) ->
+    Rp = maps:get("rp", Ref, nil),
+    Rn = case maps:is_key(V, Bm) of
+        true -> xa_be_leaf_rw_vname(maps:get(V, Bm, nil));
+        false -> V
+    end,
+    ((maps:get("cret", Ref, nil) =:= "u64") andalso
+        ((Rn =:= nil orelse Rn =:= []) orelse
+            (not maps:is_key(Rn, Rp)) orelse
+            (maps:get(Rn, Rp, nil) =:= unsigned))).
+
 xa_be_leaf_rw_r5u64_keep(Ref, An, Bm, Cm, Ks, Acc) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> Acc;
@@ -2391,7 +2411,7 @@ xa_be_leaf_rw_r5u64_keep(Ref, An, Bm, Cm, Ks, Acc) ->
                 Cm,
                 al_cdr(Ks),
                 case (al_truthy(xa_be_leaf_rw_r5u64_prod_ok_p(Ref, Bm, Cm, V)) andalso
-                    al_truthy(xa_be_leaf_rw_r5u64_uses_ok_p(Ref, An, Cm, V, xa_be_leaf_rw_sites(Ref, V)))) of
+                    al_truthy(xa_be_leaf_rw_r5u64_uses_ok_p(Ref, An, Bm, Cm, V, xa_be_leaf_rw_sites(Ref, V)))) of
                     true -> al_put(Acc, V, maps:get(V, Cm, nil));
                     false -> Acc
                 end
@@ -2422,7 +2442,7 @@ xa_be_leaf_rw_r5u64_prod_ok_p(Ref, Bm, Cm, V) ->
         end
     end.
 
-xa_be_leaf_rw_r5u64_uses_ok_p(Ref, An, Cm, V, Ss) ->
+xa_be_leaf_rw_r5u64_uses_ok_p(Ref, An, Bm, Cm, V, Ss) ->
     case (Ss =:= nil orelse Ss =:= []) of
         true -> true;
         false ->
@@ -2446,7 +2466,7 @@ xa_be_leaf_rw_r5u64_uses_ok_p(Ref, An, Cm, V, Ss) ->
                     true -> true;
                     false -> case ((al_nth(1, S) =:= term) andalso
                         (al_str(xa_air_term_op(I)) =:= "ret") andalso
-                        (maps:get("cret", Ref, nil) =:= "u64")) of
+                        al_truthy(xa_be_leaf_rw_r5u64_ret_ok_p(Ref, Bm, V))) of
                         true -> true;
                         false -> case (Rsym =:= "rt_w1d_val_to_low_u64") of
                             true -> true;
@@ -2490,7 +2510,7 @@ xa_be_leaf_rw_r5u64_uses_ok_p(Ref, An, Cm, V, Ss) ->
                 end
             end) of
                 true ->
-                    xa_be_leaf_rw_r5u64_uses_ok_p(Ref, An, Cm, V, al_cdr(Ss));
+                    xa_be_leaf_rw_r5u64_uses_ok_p(Ref, An, Bm, Cm, V, al_cdr(Ss));
                 false -> nil
             end
     end.
@@ -3087,7 +3107,7 @@ xa_be_leaf_rw_r5u64_rp(Rp, Cm, Bm, Ks) ->
                 false -> V
             end,
             xa_be_leaf_rw_r5u64_rp(
-                case al_truthy(Rn) of
+                case (al_truthy(Rn) andalso (not maps:is_key(Rn, Rp))) of
                     true -> al_put(Rp, Rn, unsigned);
                     false -> Rp
                 end,

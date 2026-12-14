@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 72 fns, 0 structs | 6 effectful]
+// [Alien pure view (ts) | 73 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4123,6 +4123,43 @@ export function xaBeLeafStcW4dR2RwCases(): unknown {
   ];
 }
 
+/** Wave 4D path-sensitive `l.select` `'bot` propagation and R5/R5u64 signed `rp` provenance preservation regressions. */
+export function xaBeLeafStcW4dSelRpCases(): unknown {
+  const selPfx = ("(air-module m (func f ((a val) (b val)) -> (val)" + " (block e ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))" + "  (= (c0 b1) (l.ge wa (i 0))) (br c0 e1 bad))" + " (block e1 () (= (c1 b1) (l.le wa (i 800))) (br c1 e2 bad))" + " (block e2 () (= (c2 b1) (l.ge wb (i 0))) (br c2 e3 bad))" + " (block e3 () (= (c3 b1) (l.le wb (i 800))) (br c3 e4 bad))" + " (block e4 () (= (z i64) (l.sub wa (i 160))) (= (cz b1) (l.ge z (i 0))) (br cz ok bad))" + " (block bad () (= (zz val) (h.const (i 0))) (ret zz))");
+  const selFw = (selPfx + " (block ok () (= (zf val) (l.fix.word z) (attr tag0 t)) (= (cs b1) (l.lt wa (i 80)))" + "  (= (sr val) (l.select cs zf b)) (ret sr))))");
+  const selShl = (selPfx + " (block ok () (= (y i64) (l.shl z (i 1))) (= (cs b1) (l.lt wa (i 80)))" + "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))");
+  const selAdd = (selPfx + " (block ok () (= (y i64) (l.add z wb)) (= (cs b1) (l.lt wa (i 80)))" + "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))");
+  const afw = xaBeLeafStAn(selFw, [cons("a", "tagged-61-signed"), cons("b", "tagged-61-signed")]);
+  const ashl = xaBeLeafStAn(selShl, [cons("a", "tagged-61-signed"), cons("b", "tagged-61-signed")]);
+  const aadd = xaBeLeafStAn(selAdd, [cons("a", "tagged-61-signed"), cons("b", "tagged-61-signed")]);
+  const rpRet = ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))" + " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w))" + "  (ret bv))))");
+  const rpMod = ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))" + " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (d val) (h.const (i 7))) (= (wd i64) (l.val.bits d))" + "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w)) (= (w0 i64) (l.val.bits bv))" + "  (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))" + " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3)))" + "  (= (rm i64) (l.srem s0 s1)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))" + " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))" + " (block mjn ((mr val)) (ret mr))))");
+  const refR5 = (() => {
+    const r0 = xaBeLeafRwOfFnEx(xaBeLeafStFn(rpRet, ""), [cons("x", "i64")], "u64", new Map());
+    return mapPut(r0, "rp", mapPut((r0.get("rp") ?? null), "w", sym("signed")));
+  })();
+  const refM = (() => {
+    const r0 = xaBeLeafRwOfFnEx(xaBeLeafStFn(rpMod, ""), [cons("x", "i64")], "u64", new Map());
+    return mapPut(r0, "rp", mapPut((r0.get("rp") ?? null), "w", sym("signed")));
+  })();
+  const resM = xaBeLeafRwR5u64(refM);
+  return [
+    ["w4d-sel-bot-fixword-exact-live-arm", xaBeLeafStAv(afw, "ok", "sr"), [0n, 800n, true]],
+    ["w4d-sel-bot-shl-exact-live-arm", xaBeLeafStAv(ashl, "ok", "sr"), [0n, 800n, true]],
+    ["w4d-sel-bot-add-exact-live-arm", xaBeLeafStAv(aadd, "ok", "sr"), [0n, 800n, true]],
+    ["w4d-r5-signed-rp-conflict-declines", xaBeLeafRwR5(refR5, "e"), sym("fail")],
+    ["w4d-r5u64-signed-rp-ret-conflict-declines", xaBeLeafRwR5u64(refR5), sym("fail")],
+    [
+      "w4d-r5u64-signed-rp-nonret-preserves-signed",
+      (
+        al_bool((!(al_eq(resM, sym("fail"))))) &&
+        al_eq(((resM.get("rp") ?? null).get("w") ?? null), sym("signed"))
+      ),
+      true
+    ]
+  ];
+}
+
 /** Part C self-test entry: "OK <n>" or raises. */
 export function xaBeLeafPartcSelftest(): unknown {
   return ("OK " + al_str(xaBeLeafStLoop(
@@ -4165,7 +4202,10 @@ export function xaBeLeafPartcSelftest(): unknown {
                                         xaBeLeafStcW4dAirCases(),
                                         xaAppendFast(
                                           xaBeLeafStcW4dIvCases(),
-                                          xaAppendFast(xaBeLeafStcW4dR2IvCases(), xaBeLeafStcW4dR2RwCases())
+                                          xaAppendFast(
+                                            xaBeLeafStcW4dR2IvCases(),
+                                            xaAppendFast(xaBeLeafStcW4dR2RwCases(), xaBeLeafStcW4dSelRpCases())
+                                          )
                                         )
                                       )
                                     )

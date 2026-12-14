@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 157 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1006,7 +1006,7 @@ pub fn xa_be_leaf_rw_r3w(ref_: Val, jn: Val) -> Val {
 }
 
 /// (R5) `(ret (call.rt (sym rt_w1d_u64_to_val) r))` whose box is read only by that `ret` of a C `-> u64` export:
-/// return r (sort `i64-raw`, `rp = unsigned`).
+/// return r (sort `i64-raw`, `rp = unsigned`), declining if r already carries conflicting `'signed` provenance.
 pub fn xa_be_leaf_rw_r5(ref_: Val, bn: Val) -> Val {
     let b = xa_be_leaf_rw_blk(ref_, bn);
     let ta = if (al_truthy(&(b)) && (xa_be_leaf_rw_top(b) == "ret")) {
@@ -1016,22 +1016,27 @@ pub fn xa_be_leaf_rw_r5(ref_: Val, bn: Val) -> Val {
     };
     let v = (if (al_truthy(&(ta)) && tail(ta).is_none()) { xa_be_leaf_rw_vname(head(ta)) } else { None });
     let ci = (if al_truthy(&(v)) { xa_be_leaf_rw_dinst(ref_, v) } else { None });
-    if (ci.is_none() ||
-        (!(ref_.get("cret") == "u64")) ||
-        (!(xa_be_leaf_rw_rt_sym(ci) == "rt_w1d_u64_to_val")) ||
-        (!(xa_list_len(xa_air_inst_args(ci)) == 2)) ||
-        (!(xa_be_leaf_rw_nuses(ref_, v) == 1)) ||
-        (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, 1))).is_none()) {
+    let x = if (al_truthy(&(ci)) &&
+            (ref_.get("cret") == "u64") &&
+            (xa_be_leaf_rw_rt_sym(ci) == "rt_w1d_u64_to_val") &&
+            (xa_list_len(xa_air_inst_args(ci)) == 2) &&
+            (xa_be_leaf_rw_nuses(ref_, v) == 1)) {
+        xa_be_leaf_rw_arg(ci, 1)
+    } else {
+        None
+    };
+    let xn = (if al_truthy(&(x)) { xa_be_leaf_rw_vname(x) } else { None });
+    let rp = ref_.get("rp");
+    if (xn.is_none() || (rp.contains_key(xn) && (!(al_eq(rp.get(xn), sym("unsigned")))))) {
         sym("fail")
     } else {
-        let x = xa_be_leaf_rw_arg(ci, 1);
         xa_be_leaf_rw_dirty(
             xa_be_leaf_rw_log(
                 map_put(xa_be_leaf_rw_del_def(
                     xa_be_leaf_rw_set_term(ref_, bn, xa_air_mk_term("ret", vec![x], None, None)),
                     v,
                     sym("r5")
-                ), "rp", map_put(ref_.get("rp"), xa_be_leaf_rw_vname(x), sym("unsigned"))),
+                ), "rp", map_put(rp, xn, sym("unsigned"))),
                 vec![sym("r5"), bn]
             )
         )
@@ -2090,13 +2095,23 @@ pub fn xa_be_leaf_rw_r5u64_prune(ref_: Val, an: Val, bm: Val, cm: Val) -> Val {
     }
 }
 
+/// True when returning `u64` carrier `v` under C `-> u64` does not conflict with an existing `'signed` `rp` on its raw word.
+pub fn xa_be_leaf_rw_r5u64_ret_ok_p(ref_: Val, bm: Val, v: Val) -> Val {
+    let rp = ref_.get("rp");
+    let rn = (if bm.contains_key(v) { xa_be_leaf_rw_vname(bm.get(v)) } else { v });
+    (
+        (ref_.get("cret") == "u64") &&
+        (rn.is_none() || ((!rp.contains_key(rn)) || al_eq(rp.get(rn), sym("unsigned"))))
+    )
+}
+
 pub fn xa_be_leaf_rw_r5u64_keep(ref_: Val, an: Val, bm: Val, cm: Val, ks: Val, acc: Val) -> Val {
     if ks.is_none() {
         acc
     } else {
         let v = head(ks);
         xa_be_leaf_rw_r5u64_keep(ref_, an, bm, cm, tail(ks), if (al_truthy(&(xa_be_leaf_rw_r5u64_prod_ok_p(ref_, bm, cm, v))) &&
-                al_truthy(&(xa_be_leaf_rw_r5u64_uses_ok_p(ref_, an, cm, v, xa_be_leaf_rw_sites(ref_, v))))) {
+                al_truthy(&(xa_be_leaf_rw_r5u64_uses_ok_p(ref_, an, bm, cm, v, xa_be_leaf_rw_sites(ref_, v))))) {
             map_put(acc, v, cm.get(v))
         } else {
             acc
@@ -2128,7 +2143,7 @@ pub fn xa_be_leaf_rw_r5u64_prod_ok_p(ref_: Val, bm: Val, cm: Val, v: Val) -> Val
     }
 }
 
-pub fn xa_be_leaf_rw_r5u64_uses_ok_p(ref_: Val, an: Val, cm: Val, v: Val, ss: Val) -> Val {
+pub fn xa_be_leaf_rw_r5u64_uses_ok_p(ref_: Val, an: Val, bm: Val, cm: Val, v: Val, ss: Val) -> Val {
     if ss.is_none() {
         true
     } else {
@@ -2142,7 +2157,7 @@ pub fn xa_be_leaf_rw_r5u64_uses_ok_p(ref_: Val, an: Val, cm: Val, v: Val, ss: Va
                 cm.contains_key(xa_be_leaf_rw_d0(i)) &&
                 (!(al_truthy(&(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i, 0), v)))))) { true } else { (if (al_eq(nth(1, s), sym("term")) &&
                 (xa_air_term_op(i).to_string() == "ret") &&
-                (ref_.get("cret") == "u64")) { true } else { (if (rsym == "rt_w1d_val_to_low_u64") { true } else { (if (rsym == "rt_b_lt") { {
+                al_truthy(&(xa_be_leaf_rw_r5u64_ret_ok_p(ref_, bm, v)))) { true } else { (if (rsym == "rt_w1d_val_to_low_u64") { true } else { (if (rsym == "rt_b_lt") { {
                 let prs = xa_be_leaf_rw_refs_to(ref_, bn);
                 (
                     pairp(prs) &&
@@ -2176,7 +2191,7 @@ pub fn xa_be_leaf_rw_r5u64_uses_ok_p(ref_: Val, an: Val, cm: Val, v: Val, ss: Va
                     None
                 }
             } } else { (if (op == "l.val.bits") { xa_be_leaf_rw_r5u64_w_ok_p(ref_, an, v, xa_be_leaf_rw_d0(i), xa_be_leaf_rw_sites(ref_, xa_be_leaf_rw_d0(i))) } else { None }) }) }) }) }) }) }))) {
-            xa_be_leaf_rw_r5u64_uses_ok_p(ref_, an, cm, v, tail(ss))
+            xa_be_leaf_rw_r5u64_uses_ok_p(ref_, an, bm, cm, v, tail(ss))
         } else {
             None
         }
@@ -2747,7 +2762,11 @@ pub fn xa_be_leaf_rw_r5u64_rp(rp: Val, cm: Val, bm: Val, ks: Val) -> Val {
         let v = head(ks);
         let k = cm.get(v);
         let rn = (if al_eq(k, sym("box")) { xa_be_leaf_rw_vname(bm.get(v)) } else { v });
-        xa_be_leaf_rw_r5u64_rp((if al_truthy(&(rn)) { map_put(rp, rn, sym("unsigned")) } else { rp }), cm, bm, tail(ks))
+        xa_be_leaf_rw_r5u64_rp(if (al_truthy(&(rn)) && (!rp.contains_key(rn))) {
+            map_put(rp, rn, sym("unsigned"))
+        } else {
+            rp
+        }, cm, bm, tail(ks))
     }
 }
 

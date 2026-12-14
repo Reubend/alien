@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 157 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -973,25 +973,30 @@ function xaBeLeafRwR3w(ref, jn) {
 
 /**
  * (R5) `(ret (call.rt (sym rt_w1d_u64_to_val) r))` whose box is read only by that `ret` of a C `-> u64` export:
- * return r (sort `i64-raw`, `rp = unsigned`).
+ * return r (sort `i64-raw`, `rp = unsigned`), declining if r already carries conflicting `'signed` provenance.
  */
 function xaBeLeafRwR5(ref, bn) {
   const b = xaBeLeafRwBlk(ref, bn);
   const ta = ((al_truthy(b) && al_equal(xaBeLeafRwTop(b), "ret")) ? xaAirTermArgs(xaBeLeafRbTerm(b)) : null);
   const v = ((al_truthy(ta) && (tail(ta) === null)) ? xaBeLeafRwVname(head(ta)) : null);
   const ci = (al_truthy(v) ? xaBeLeafRwDinst(ref, v) : null);
-  if (((ci === null) ||
-    (!(al_equal((ref.get("cret") ?? null), "u64"))) ||
-    (!(al_equal(xaBeLeafRwRtSym(ci), "rt_w1d_u64_to_val"))) ||
-    (!(xaListLen(xaAirInstArgs(ci)) === 2n)) ||
-    (!(xaBeLeafRwNuses(ref, v) === 1n)) ||
-    (xaBeLeafRwVname(xaBeLeafRwArg(ci, 1n)) === null))) {
+  const x = (
+    (al_truthy(ci) &&
+      al_equal((ref.get("cret") ?? null), "u64") &&
+      al_equal(xaBeLeafRwRtSym(ci), "rt_w1d_u64_to_val") &&
+      (xaListLen(xaAirInstArgs(ci)) === 2n) &&
+      (xaBeLeafRwNuses(ref, v) === 1n))
+      ? xaBeLeafRwArg(ci, 1n)
+      : null
+  );
+  const xn = (al_truthy(x) ? xaBeLeafRwVname(x) : null);
+  const rp = (ref.get("rp") ?? null);
+  if (((xn === null) || (rp.has(xn) && (!(al_eq((rp.get(xn) ?? null), sym("unsigned"))))))) {
     return sym("fail");
   } else {
-    const x = xaBeLeafRwArg(ci, 1n);
     return xaBeLeafRwDirty(
       xaBeLeafRwLog(
-        mapPut(xaBeLeafRwDelDef(xaBeLeafRwSetTerm(ref, bn, xaAirMkTerm("ret", [x], null, null)), v, sym("r5")), "rp", mapPut((ref.get("rp") ?? null), xaBeLeafRwVname(x), sym("unsigned"))),
+        mapPut(xaBeLeafRwDelDef(xaBeLeafRwSetTerm(ref, bn, xaAirMkTerm("ret", [x], null, null)), v, sym("r5")), "rp", mapPut(rp, xn, sym("unsigned"))),
         [sym("r5"), bn]
       )
     );
@@ -2004,6 +2009,19 @@ function xaBeLeafRwR5u64Prune(ref, an, bm, cm) {
   }
 }
 
+/** True when returning `u64` carrier `v` under C `-> u64` does not conflict with an existing `'signed` `rp` on its raw word. */
+function xaBeLeafRwR5u64RetOkP(ref, bm, v) {
+  const rp = (ref.get("rp") ?? null);
+  const rn = (bm.has(v) ? xaBeLeafRwVname((bm.get(v) ?? null)) : v);
+  return (
+    al_equal((ref.get("cret") ?? null), "u64") &&
+    (
+      al_bool((rn === null)) ||
+      (al_bool((!rp.has(rn))) || al_eq((rp.get(rn) ?? null), sym("unsigned")))
+    )
+  );
+}
+
 function xaBeLeafRwR5u64Keep(ref, an, bm, cm, ks, acc) {
   if ((ks === null)) {
     return acc;
@@ -2011,7 +2029,7 @@ function xaBeLeafRwR5u64Keep(ref, an, bm, cm, ks, acc) {
     const v = head(ks);
     return xaBeLeafRwR5u64Keep(ref, an, bm, cm, tail(ks), (
       (al_truthy(xaBeLeafRwR5u64ProdOkP(ref, bm, cm, v)) &&
-        al_truthy(xaBeLeafRwR5u64UsesOkP(ref, an, cm, v, xaBeLeafRwSites(ref, v))))
+        al_truthy(xaBeLeafRwR5u64UsesOkP(ref, an, bm, cm, v, xaBeLeafRwSites(ref, v))))
         ? mapPut(acc, v, (cm.get(v) ?? null))
         : acc
     ));
@@ -2038,7 +2056,7 @@ function xaBeLeafRwR5u64ProdOkP(ref, bm, cm, v) {
   }
 }
 
-function xaBeLeafRwR5u64UsesOkP(ref, an, cm, v, ss) {
+function xaBeLeafRwR5u64UsesOkP(ref, an, bm, cm, v, ss) {
   if ((ss === null)) {
     return true;
   } else {
@@ -2053,7 +2071,7 @@ function xaBeLeafRwR5u64UsesOkP(ref, an, cm, v, ss) {
         cm.has(xaBeLeafRwD0(i)) &&
         (!(al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(i, 0n), v))))) ? true : ((al_eq(nth(1n, s), sym("term")) &&
         al_equal(al_str(xaAirTermOp(i)), "ret") &&
-        al_equal((ref.get("cret") ?? null), "u64")) ? true : (al_equal(rsym, "rt_w1d_val_to_low_u64") ? true : (al_equal(rsym, "rt_b_lt") ? (() => {
+        al_truthy(xaBeLeafRwR5u64RetOkP(ref, bm, v))) ? true : (al_equal(rsym, "rt_w1d_val_to_low_u64") ? true : (al_equal(rsym, "rt_b_lt") ? (() => {
         const prs = xaBeLeafRwRefsTo(ref, bn);
         return (
           pairp(prs) &&
@@ -2087,7 +2105,7 @@ function xaBeLeafRwR5u64UsesOkP(ref, an, cm, v, ss) {
             : null
         );
       })() : (al_equal(op, "l.val.bits") ? xaBeLeafRwR5u64WOkP(ref, an, v, xaBeLeafRwD0(i), xaBeLeafRwSites(ref, xaBeLeafRwD0(i))) : null))))))))
-        ? xaBeLeafRwR5u64UsesOkP(ref, an, cm, v, tail(ss))
+        ? xaBeLeafRwR5u64UsesOkP(ref, an, bm, cm, v, tail(ss))
         : null
     );
   }
@@ -2634,7 +2652,7 @@ function xaBeLeafRwR5u64Rp(rp, cm, bm, ks) {
     const v = head(ks);
     const k = (cm.get(v) ?? null);
     const rn = (al_eq(k, sym("box")) ? xaBeLeafRwVname((bm.get(v) ?? null)) : v);
-    return xaBeLeafRwR5u64Rp((al_truthy(rn) ? mapPut(rp, rn, sym("unsigned")) : rp), cm, bm, tail(ks));
+    return xaBeLeafRwR5u64Rp(((al_truthy(rn) && (!rp.has(rn))) ? mapPut(rp, rn, sym("unsigned")) : rp), cm, bm, tail(ks));
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 72 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 73 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -7241,6 +7241,80 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   );
 }
 
+/// Wave 4D path-sensitive `l.select` `'bot` propagation and R5/R5u64 signed `rp` provenance preservation regressions.
+[[nodiscard]] AlVal xa_be_leaf_stc_w4d_sel_rp_cases() {
+  const auto sel_pfx = al_cat("(air-module m (func f ((a val) (b val)) -> (val)", " (block e ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))", "  (= (c0 b1) (l.ge wa (i 0))) (br c0 e1 bad))", " (block e1 () (= (c1 b1) (l.le wa (i 800))) (br c1 e2 bad))", " (block e2 () (= (c2 b1) (l.ge wb (i 0))) (br c2 e3 bad))", " (block e3 () (= (c3 b1) (l.le wb (i 800))) (br c3 e4 bad))", " (block e4 () (= (z i64) (l.sub wa (i 160))) (= (cz b1) (l.ge z (i 0))) (br cz ok bad))", " (block bad () (= (zz val) (h.const (i 0))) (ret zz))");
+  const auto sel_fw = al_cat(sel_pfx, " (block ok () (= (zf val) (l.fix.word z) (attr tag0 t)) (= (cs b1) (l.lt wa (i 80)))", "  (= (sr val) (l.select cs zf b)) (ret sr))))");
+  const auto sel_shl = al_cat(sel_pfx, " (block ok () (= (y i64) (l.shl z (i 1))) (= (cs b1) (l.lt wa (i 80)))", "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))");
+  const auto sel_add = al_cat(sel_pfx, " (block ok () (= (y i64) (l.add z wb)) (= (cs b1) (l.lt wa (i 80)))", "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))");
+  const auto afw = xa_be_leaf_st_an(
+    sel_fw,
+    sexp(al_cons("a", "tagged-61-signed"), al_cons("b", "tagged-61-signed"))
+  );
+  const auto ashl = xa_be_leaf_st_an(
+    sel_shl,
+    sexp(al_cons("a", "tagged-61-signed"), al_cons("b", "tagged-61-signed"))
+  );
+  const auto aadd = xa_be_leaf_st_an(
+    sel_add,
+    sexp(al_cons("a", "tagged-61-signed"), al_cons("b", "tagged-61-signed"))
+  );
+  const auto rp_ret = al_cat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w))", "  (ret bv))))");
+  const auto rp_mod = al_cat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (d val) (h.const (i 7))) (= (wd i64) (l.val.bits d))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w)) (= (w0 i64) (l.val.bits bv))", "  (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))", " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3)))", "  (= (rm i64) (l.srem s0 s1)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))");
+  const auto ref_r5 = [&]() -> AlVal {
+    const auto r0 = xa_be_leaf_rw_of_fn_ex(
+      xa_be_leaf_st_fn(rp_ret, ""),
+      sexp(al_cons("x", "i64")),
+      "u64",
+      AlMap{}
+    );
+    return al_put(r0, "rp", al_put(al_get(r0, "rp"), "w", al_sym("signed")));
+  }();
+  const auto ref_m = [&]() -> AlVal {
+    const auto r0 = xa_be_leaf_rw_of_fn_ex(
+      xa_be_leaf_st_fn(rp_mod, ""),
+      sexp(al_cons("x", "i64")),
+      "u64",
+      AlMap{}
+    );
+    return al_put(r0, "rp", al_put(al_get(r0, "rp"), "w", al_sym("signed")));
+  }();
+  const auto res_m = xa_be_leaf_rw_r5u64(ref_m);
+  return al_list(
+    al_list(
+      "w4d-sel-bot-fixword-exact-live-arm",
+      xa_be_leaf_st_av(afw, "ok", "sr"),
+      al_list(int64_t{0}, int64_t{800}, true)
+    ),
+    al_list(
+      "w4d-sel-bot-shl-exact-live-arm",
+      xa_be_leaf_st_av(ashl, "ok", "sr"),
+      al_list(int64_t{0}, int64_t{800}, true)
+    ),
+    al_list(
+      "w4d-sel-bot-add-exact-live-arm",
+      xa_be_leaf_st_av(aadd, "ok", "sr"),
+      al_list(int64_t{0}, int64_t{800}, true)
+    ),
+    al_list(
+      "w4d-r5-signed-rp-conflict-declines",
+      xa_be_leaf_rw_r5(ref_r5, "e"),
+      al_sym("fail")
+    ),
+    al_list(
+      "w4d-r5u64-signed-rp-ret-conflict-declines",
+      xa_be_leaf_rw_r5u64(ref_r5),
+      al_sym("fail")
+    ),
+    al_list(
+      "w4d-r5u64-signed-rp-nonret-preserves-signed",
+      ((!(al_eq(res_m, al_sym("fail")))) &&
+        al_eq(al_get(al_get(res_m, "rp"), "w"), al_sym("signed"))),
+      true
+    )
+  );
+}
+
 /// Part C self-test entry: "OK <n>" or raises.
 [[nodiscard]] AlVal xa_be_leaf_partc_selftest() {
   return al_cat("OK ", al_str(xa_be_leaf_st_loop(
@@ -7283,7 +7357,10 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
                                         xa_be_leaf_stc_w4d_air_cases(),
                                         xa_append_fast(
                                           xa_be_leaf_stc_w4d_iv_cases(),
-                                          xa_append_fast(xa_be_leaf_stc_w4d_r2_iv_cases(), xa_be_leaf_stc_w4d_r2_rw_cases())
+                                          xa_append_fast(
+                                            xa_be_leaf_stc_w4d_r2_iv_cases(),
+                                            xa_append_fast(xa_be_leaf_stc_w4d_r2_rw_cases(), xa_be_leaf_stc_w4d_sel_rp_cases())
+                                          )
                                         )
                                       )
                                     )

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 72 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 73 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5489,6 +5489,40 @@ func xaBeLeafStcW4dR2RwCases() any {
 	}
 }
 
+// Wave 4D path-sensitive `l.select` `'bot` propagation and R5/R5u64 signed `rp` provenance preservation regressions.
+func xaBeLeafStcW4dSelRpCases() any {
+	selPfx := alCat("(air-module m (func f ((a val) (b val)) -> (val)", " (block e ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))", "  (= (c0 b1) (l.ge wa (i 0))) (br c0 e1 bad))", " (block e1 () (= (c1 b1) (l.le wa (i 800))) (br c1 e2 bad))", " (block e2 () (= (c2 b1) (l.ge wb (i 0))) (br c2 e3 bad))", " (block e3 () (= (c3 b1) (l.le wb (i 800))) (br c3 e4 bad))", " (block e4 () (= (z i64) (l.sub wa (i 160))) (= (cz b1) (l.ge z (i 0))) (br cz ok bad))", " (block bad () (= (zz val) (h.const (i 0))) (ret zz))")
+	selFw := alCat(selPfx, " (block ok () (= (zf val) (l.fix.word z) (attr tag0 t)) (= (cs b1) (l.lt wa (i 80)))", "  (= (sr val) (l.select cs zf b)) (ret sr))))")
+	selShl := alCat(selPfx, " (block ok () (= (y i64) (l.shl z (i 1))) (= (cs b1) (l.lt wa (i 80)))", "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))")
+	selAdd := alCat(selPfx, " (block ok () (= (y i64) (l.add z wb)) (= (cs b1) (l.lt wa (i 80)))", "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))")
+	afw := xaBeLeafStAn(selFw, []any{alCons("a", "tagged-61-signed"), alCons("b", "tagged-61-signed")})
+	ashl := xaBeLeafStAn(selShl, []any{alCons("a", "tagged-61-signed"), alCons("b", "tagged-61-signed")})
+	aadd := xaBeLeafStAn(selAdd, []any{alCons("a", "tagged-61-signed"), alCons("b", "tagged-61-signed")})
+	rpRet := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w))", "  (ret bv))))")
+	rpMod := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (d val) (h.const (i 7))) (= (wd i64) (l.val.bits d))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w)) (= (w0 i64) (l.val.bits bv))", "  (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))", " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3)))", "  (= (rm i64) (l.srem s0 s1)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))")
+	refR5 := func() any {
+		r0 := xaBeLeafRwOfFnEx(xaBeLeafStFn(rpRet, ""), []any{alCons("x", "i64")}, "u64", map[any]any{})
+		return alPut(r0, "rp", alPut(alGet(r0, "rp"), "w", alSym("signed")))
+	}()
+	refM := func() any {
+		r0 := xaBeLeafRwOfFnEx(xaBeLeafStFn(rpMod, ""), []any{alCons("x", "i64")}, "u64", map[any]any{})
+		return alPut(r0, "rp", alPut(alGet(r0, "rp"), "w", alSym("signed")))
+	}()
+	resM := xaBeLeafRwR5u64(refM)
+	return []any{
+		[]any{"w4d-sel-bot-fixword-exact-live-arm", xaBeLeafStAv(afw, "ok", "sr"), []any{0, 800, true}},
+		[]any{"w4d-sel-bot-shl-exact-live-arm", xaBeLeafStAv(ashl, "ok", "sr"), []any{0, 800, true}},
+		[]any{"w4d-sel-bot-add-exact-live-arm", xaBeLeafStAv(aadd, "ok", "sr"), []any{0, 800, true}},
+		[]any{"w4d-r5-signed-rp-conflict-declines", xaBeLeafRwR5(refR5, "e"), alSym("fail")},
+		[]any{"w4d-r5u64-signed-rp-ret-conflict-declines", xaBeLeafRwR5u64(refR5), alSym("fail")},
+		[]any{
+			"w4d-r5u64-signed-rp-nonret-preserves-signed",
+			((!(alEq(resM, alSym("fail")))) && alEq(alGet(alGet(resM, "rp"), "w"), alSym("signed"))),
+			true,
+		},
+	}
+}
+
 // Part C self-test entry: "OK <n>" or raises.
 func xaBeLeafPartcSelftest() any {
 	return alCat("OK ", alStr(xaBeLeafStLoop(
@@ -5531,7 +5565,10 @@ func xaBeLeafPartcSelftest() any {
 																				xaBeLeafStcW4dAirCases(),
 																				xaAppendFast(
 																					xaBeLeafStcW4dIvCases(),
-																					xaAppendFast(xaBeLeafStcW4dR2IvCases(), xaBeLeafStcW4dR2RwCases()),
+																					xaAppendFast(
+																						xaBeLeafStcW4dR2IvCases(),
+																						xaAppendFast(xaBeLeafStcW4dR2RwCases(), xaBeLeafStcW4dSelRpCases()),
+																					),
 																				),
 																			),
 																		),

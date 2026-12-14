@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 157 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -461,7 +461,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_u64_mod_fast_eq(auto ref, auto arg0, auto v, auto dn, auto dk);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_keep(auto ref, auto an, auto bm, auto cm, auto ks, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_prod_ok_p(auto ref, auto bm, auto cm, auto v);
-[[nodiscard]] AlVal xa_be_leaf_rw_r5u64_uses_ok_p(auto ref, auto an, auto cm, auto v, auto ss);
+[[nodiscard]] AlVal xa_be_leaf_rw_r5u64_uses_ok_p(auto ref, auto an, auto bm, auto cm, auto v, auto ss);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_w_ok_p(auto ref, auto an, auto v, auto w, auto ss);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_sar_ok_p(auto ref, auto an, auto v, auto bn);
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_mod_blk_p(auto ref, auto an, auto v, auto bn, auto cur, auto fuel);
@@ -1669,28 +1669,35 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// (R5) `(ret (call.rt (sym rt_w1d_u64_to_val) r))` whose box is read only by that `ret` of a C `-> u64` export:
-/// return r (sort `i64-raw`, `rp = unsigned`).
+/// return r (sort `i64-raw`, `rp = unsigned`), declining if r already carries conflicting `'signed` provenance.
 [[nodiscard]] AlVal xa_be_leaf_rw_r5(auto ref, auto bn) {
   const auto b = xa_be_leaf_rw_blk(ref, bn);
   const auto ta = al_if((al_truthy(b) && al_equal(xa_be_leaf_rw_top(b), "ret")), [&]() { return xa_air_term_args(xa_be_leaf_rb_term(b)); }, [&]() { return nullptr; });
   const auto v = al_if((al_truthy(ta) && al_is_null(al_tail(ta))), [&]() { return xa_be_leaf_rw_vname(al_head(ta)); }, [&]() { return nullptr; });
   const auto ci = al_if(al_truthy(v), [&]() { return xa_be_leaf_rw_dinst(ref, v); }, [&]() { return nullptr; });
-  if (al_is_null(ci) ||
-    (!(al_equal(al_get(ref, "cret"), "u64"))) ||
-    (!(al_equal(xa_be_leaf_rw_rt_sym(ci), "rt_w1d_u64_to_val"))) ||
-    (!(xa_list_len(xa_air_inst_args(ci)) == int64_t{2})) ||
-    (!(xa_be_leaf_rw_nuses(ref, v) == int64_t{1})) ||
-    al_is_null(xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, int64_t{1})))) {
+  const auto x = [&]() -> AlVal {
+    if (al_truthy(ci) &&
+      al_equal(al_get(ref, "cret"), "u64") &&
+      al_equal(xa_be_leaf_rw_rt_sym(ci), "rt_w1d_u64_to_val") &&
+      (xa_list_len(xa_air_inst_args(ci)) == int64_t{2}) &&
+      (xa_be_leaf_rw_nuses(ref, v) == int64_t{1})) {
+      return xa_be_leaf_rw_arg(ci, int64_t{1});
+    } else {
+      return nullptr;
+    }
+  }();
+  const auto xn = al_if(al_truthy(x), [&]() { return xa_be_leaf_rw_vname(x); }, [&]() { return nullptr; });
+  const auto rp = al_get(ref, "rp");
+  if (al_is_null(xn) || (al_has(rp, xn) && (!(al_eq(al_get(rp, xn), al_sym("unsigned")))))) {
     return al_sym("fail");
   } else {
-    const auto x = xa_be_leaf_rw_arg(ci, int64_t{1});
     return xa_be_leaf_rw_dirty(
       xa_be_leaf_rw_log(
         al_put(xa_be_leaf_rw_del_def(
           xa_be_leaf_rw_set_term(ref, bn, xa_air_mk_term("ret", al_list(x), nullptr, nullptr)),
           v,
           al_sym("r5")
-        ), "rp", al_put(al_get(ref, "rp"), xa_be_leaf_rw_vname(x), al_sym("unsigned"))),
+        ), "rp", al_put(rp, xn, al_sym("unsigned"))),
         al_list(al_sym("r5"), bn)
       )
     );
@@ -3019,6 +3026,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// True when returning `u64` carrier `v` under C `-> u64` does not conflict with an existing `'signed` `rp` on its raw word.
+[[nodiscard]] AlVal xa_be_leaf_rw_r5u64_ret_ok_p(auto ref, auto bm, auto v) {
+  const auto rp = al_get(ref, "rp");
+  const auto rn = al_if(al_has(bm, v), [&]() { return xa_be_leaf_rw_vname(al_get(bm, v)); }, [&]() { return v; });
+  return (al_equal(al_get(ref, "cret"), "u64") &&
+    (al_is_null(rn) || (!(al_has(rp, rn))) || al_eq(al_get(rp, rn), al_sym("unsigned"))));
+}
+
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_keep(auto ref, auto an, auto bm, auto cm, auto ks, auto acc) {
   if (al_is_null(ks)) {
     return acc;
@@ -3032,7 +3047,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_tail(ks),
       [&]() -> AlVal {
         if (al_truthy(xa_be_leaf_rw_r5u64_prod_ok_p(ref, bm, cm, v)) &&
-          al_truthy(xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, cm, v, xa_be_leaf_rw_sites(ref, v)))) {
+          al_truthy(xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, bm, cm, v, xa_be_leaf_rw_sites(ref, v)))) {
           return al_put(acc, v, al_get(cm, v));
         } else {
           return acc;
@@ -3068,7 +3083,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-[[nodiscard]] AlVal xa_be_leaf_rw_r5u64_uses_ok_p(auto ref, auto an, auto cm, auto v, auto ss) {
+[[nodiscard]] AlVal xa_be_leaf_rw_r5u64_uses_ok_p(auto ref, auto an, auto bm, auto cm, auto v, auto ss) {
   if (al_is_null(ss)) {
     return true;
   } else {
@@ -3088,7 +3103,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           return true;
         } else if (al_eq(al_nth(int64_t{1}, s), al_sym("term")) &&
           al_equal(al_str(xa_air_term_op(i)), "ret") &&
-          al_equal(al_get(ref, "cret"), "u64")) {
+          al_truthy(xa_be_leaf_rw_r5u64_ret_ok_p(ref, bm, v))) {
           return true;
         } else if (al_equal(rsym, "rt_w1d_val_to_low_u64")) {
           return true;
@@ -3130,7 +3145,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         }
       }(),
       [&]() -> AlVal {
-        return xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, cm, v, al_tail(ss));
+        return xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, bm, cm, v, al_tail(ss));
       }
     );
   }
@@ -3878,7 +3893,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     }();
     return xa_be_leaf_rw_r5u64_rp(
-      al_if(al_truthy(rn), [&]() { return al_put(rp, rn, al_sym("unsigned")); }, [&]() { return rp; }),
+      al_if((al_truthy(rn) && (!(al_has(rp, rn)))), [&]() { return al_put(rp, rn, al_sym("unsigned")); }, [&]() { return rp; }),
       cm,
       bm,
       al_tail(ks)

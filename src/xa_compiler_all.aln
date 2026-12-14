@@ -255812,8 +255812,8 @@ pH U2 ^ !pH0 xA8w
       (xa-be-leaf-iv-join (xa-be-leaf-iv-opv-env st env ox) (xa-be-leaf-iv-opv-env st env oy))
       (let* ((xv (xa-be-leaf-iv-opv-env st env (car cas)))
              (yv (xa-be-leaf-iv-opv-env st env (nth 1 cas)))
-             (rt (xa-be-leaf-iv-rf-map cfg cas (xa-be-leaf-iv-refine cop xv yv t)))
-             (rf (xa-be-leaf-iv-rf-map cfg cas (xa-be-leaf-iv-refine cop xv yv nil)))
+             (rt (if (or (eq xv 'bot) (eq yv 'bot)) 'bot (xa-be-leaf-iv-rf-map cfg cas (xa-be-leaf-iv-refine cop xv yv t))))
+             (rf (if (or (eq xv 'bot) (eq yv 'bot)) 'bot (xa-be-leaf-iv-rf-map cfg cas (xa-be-leaf-iv-refine cop xv yv nil))))
              (et (if (eq rt 'bot) 'bot (xa-be-leaf-iv-env-merge env rt)))
              (ef (if (eq rf 'bot) 'bot (xa-be-leaf-iv-env-merge env rf)))
              (vx (if (eq et 'bot) 'bot (xa-be-leaf-iv-sel-op st et cfg ox 3)))
@@ -255823,7 +255823,7 @@ pH U2 ^ !pH0 xA8w
               (t (xa-be-leaf-iv-join vx vy)))))))
 (def xa-be-leaf-iv-sel-op (st env cfg o fuel)
   (let ((base (xa-be-leaf-iv-opv-env st env o)))
-    (if (or (fx<= fuel 0) (not (and (pairp o) (eq (car o) 'var))))
+    (if (or (eq base 'bot) (fx<= fuel 0) (not (and (pairp o) (eq (car o) 'var))))
       base
       (let ((r (xa-be-leaf-iv-sel-op-step st env cfg (xa-be-leaf-iv-ckey cfg (nth 1 o)) (fx- fuel 1))))
         (if r (xa-be-leaf-iv-meet base r) base)))))
@@ -255833,16 +255833,19 @@ pH U2 ^ !pH0 xA8w
          (as (if ins (xa-be-leaf-iv-vargs ins) nil)))
     (cond
       ((and (equal op "l.fix.word") (pairp as))
-       (let* ((a (xa-be-leaf-iv-sel-op st env cfg (car as) fuel))
-              (m (xa-be-leaf-iv-mask8 a))
-              (t0 (xa-be-x64-attr-flag-p (xa-air-inst-attrs ins) "tag0")))
-         (if (and t0 (not (xa-be-leaf-iv-z a))) (xa-be-leaf-iv-join a m) m)))
+       (let ((a (xa-be-leaf-iv-sel-op st env cfg (car as) fuel)))
+         (if (eq a 'bot)
+           'bot
+           (let ((m (xa-be-leaf-iv-mask8 a))
+                 (t0 (xa-be-x64-attr-flag-p (xa-air-inst-attrs ins) "tag0")))
+             (if (and t0 (not (xa-be-leaf-iv-z a))) (xa-be-leaf-iv-join a m) m)))))
       ((and (or (equal op "l.sar") (equal op "l.shr") (equal op "l.shl")) (pairp as) (pairp (cdr as)))
-       (xa-be-leaf-iv-shift op (xa-be-leaf-iv-sel-op st env cfg (car as) fuel) (nth 1 as)))
+       (let ((a (xa-be-leaf-iv-sel-op st env cfg (car as) fuel)))
+         (if (eq a 'bot) 'bot (xa-be-leaf-iv-shift op a (nth 1 as)))))
       ((and (or (equal op "l.add") (equal op "l.sub")) (pairp as) (pairp (cdr as)))
-       (xa-be-leaf-iv-addsub (equal op "l.sub")
-         (xa-be-leaf-iv-sel-op st env cfg (car as) fuel)
-         (xa-be-leaf-iv-sel-op st env cfg (nth 1 as) fuel)))
+       (let ((a (xa-be-leaf-iv-sel-op st env cfg (car as) fuel))
+             (b (xa-be-leaf-iv-sel-op st env cfg (nth 1 as) fuel)))
+         (if (or (eq a 'bot) (eq b 'bot)) 'bot (xa-be-leaf-iv-addsub (equal op "l.sub") a b))))
       (t nil))))
 
 ;; Verify exact Granlund-Montgomery constant-divisor unsigned remainder `x - q * d` (from `-O2` strength reduction of
@@ -256010,18 +256013,20 @@ pH U2 ^ !pH0 xA8w
       (if (and (pairp das) (pairp (cdr das)) (pairp (nth 1 das)) (eq (car (nth 1 das)) 'var)
                (equal (xa-be-leaf-iv-ckey cfg (nth 1 (nth 1 das))) ak))
         (let* ((va (xa-be-leaf-iv-opv-env st env oa))
-               (vb (xa-be-leaf-iv-opv-env st env (car das)))
-               (alo (xa-be-leaf-iv-lo va)) (ahi (xa-be-leaf-iv-hi va))
-               (blo (xa-be-leaf-iv-lo vb)) (bhi (xa-be-leaf-iv-hi vb))
-               (za (xa-be-leaf-iv-z va)) (zb (xa-be-leaf-iv-z vb))
-               (no-ovf (and (<= (- bhi alo) (xa-be-leaf-iv-smax)) (>= (- blo ahi) (xa-be-leaf-iv-smin)))))
-          (cond
-            ((not no-ovf) nil)
-            ((and align8-p za zb)
-             (xa-be-leaf-iv-sv t (xa-be-leaf-iv-min alo blo) (xa-be-leaf-iv-max ahi (- bhi 8)) t))
-            ((not (or m8-p sh-p))
-             (xa-be-leaf-iv-sv t (xa-be-leaf-iv-min alo blo) (xa-be-leaf-iv-max ahi (- bhi 1)) nil))
-            (t nil)))
+               (vb (xa-be-leaf-iv-opv-env st env (car das))))
+          (if (or (eq va 'bot) (eq vb 'bot))
+            nil
+            (let* ((alo (xa-be-leaf-iv-lo va)) (ahi (xa-be-leaf-iv-hi va))
+                   (blo (xa-be-leaf-iv-lo vb)) (bhi (xa-be-leaf-iv-hi vb))
+                   (za (xa-be-leaf-iv-z va)) (zb (xa-be-leaf-iv-z vb))
+                   (no-ovf (and (<= (- bhi alo) (xa-be-leaf-iv-smax)) (>= (- blo ahi) (xa-be-leaf-iv-smin)))))
+              (cond
+                ((not no-ovf) nil)
+                ((and align8-p za zb)
+                 (xa-be-leaf-iv-sv t (xa-be-leaf-iv-min alo blo) (xa-be-leaf-iv-max ahi (- bhi 8)) t))
+                ((not (or m8-p sh-p))
+                 (xa-be-leaf-iv-sv t (xa-be-leaf-iv-min alo blo) (xa-be-leaf-iv-max ahi (- bhi 1)) nil))
+                (t nil)))))
         nil))))
 
 ;; Word AV of an `h.const`: an in-range `val` fixnum is the word `8n` (Z), out-of-range `imm-i` is top (a BigInt),
@@ -256115,19 +256120,25 @@ pH U2 ^ !pH0 xA8w
                  (pm (xa-be-leaf-iv-imp-pidx cfg (xa-air-blk-params (xa-air-v-blk-at (get cfg "blks") p)) 0 (map))))
             (xa-be-leaf-iv-apply-imp-e0 cfg st p pm im (map-keys e1) e1)))))))
 (def xa-be-leaf-iv-apply-imp-ks (st im ks e0)
-  (cond
-    ((or (null ks) (eq e0 'bot)) e0)
-    ((> (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st e0 (list 'var (car ks)))) 0)
-     (xa-be-leaf-iv-apply-imp-ks st im (cdr ks) (xa-be-leaf-iv-apply-imp-ps st (get im (car ks)) e0)))
-    (t (xa-be-leaf-iv-apply-imp-ks st im (cdr ks) e0))))
+  (if (or (null ks) (eq e0 'bot))
+    e0
+    (let ((av (xa-be-leaf-iv-opv-env st e0 (list 'var (car ks)))))
+      (cond
+        ((eq av 'bot) 'bot)
+        ((> (xa-be-leaf-iv-lo av) 0)
+         (xa-be-leaf-iv-apply-imp-ks st im (cdr ks) (xa-be-leaf-iv-apply-imp-ps st (get im (car ks)) e0)))
+        (t (xa-be-leaf-iv-apply-imp-ks st im (cdr ks) e0))))))
 (def xa-be-leaf-iv-apply-imp-e0 (cfg st p pm im rks e0)
-  (cond
-    ((or (null rks) (eq e0 'bot)) e0)
-    ((and (not (has im (car rks))) (> (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st e0 (list 'var (car rks)))) 0))
-     (let ((par (xa-be-leaf-iv-imp-chain-parent cfg st p pm e0 im (car rks) 4)))
-       (xa-be-leaf-iv-apply-imp-e0 cfg st p pm im (cdr rks)
-         (if par (xa-be-leaf-iv-apply-imp-ps st (get im par) e0) e0))))
-    (t (xa-be-leaf-iv-apply-imp-e0 cfg st p pm im (cdr rks) e0))))
+  (if (or (null rks) (eq e0 'bot))
+    e0
+    (let ((av (if (has im (car rks)) nil (xa-be-leaf-iv-opv-env st e0 (list 'var (car rks))))))
+      (cond
+        ((eq av 'bot) 'bot)
+        ((and av (> (xa-be-leaf-iv-lo av) 0))
+         (let ((par (xa-be-leaf-iv-imp-chain-parent cfg st p pm e0 im (car rks) 4)))
+           (xa-be-leaf-iv-apply-imp-e0 cfg st p pm im (cdr rks)
+             (if par (xa-be-leaf-iv-apply-imp-ps st (get im par) e0) e0))))
+        (t (xa-be-leaf-iv-apply-imp-e0 cfg st p pm im (cdr rks) e0))))))
 ;; Find a live-in parent key `n` in `im` implied by `nk > 0` at block `p`'s exit under `e0`, or nil.
 (def xa-be-leaf-iv-imp-chain-parent (cfg st p pm e0 im nk fuel)
   (cond
@@ -256145,7 +256156,9 @@ pH U2 ^ !pH0 xA8w
     e0
     (let* ((pk (car pks))
            (av (xa-be-leaf-iv-opv-env st e0 (list 'var pk)))
-           (nv (if (>= (xa-be-leaf-iv-lo av) 8) av (xa-be-leaf-iv-cs av nil 8 (xa-be-leaf-iv-smax)))))
+           (nv (cond ((eq av 'bot) 'bot)
+                     ((>= (xa-be-leaf-iv-lo av) 8) av)
+                     (t (xa-be-leaf-iv-cs av nil 8 (xa-be-leaf-iv-smax))))))
       (cond ((eq nv 'bot) 'bot)
             ((xa-be-leaf-iv-eqv nv av) (xa-be-leaf-iv-apply-imp-ps st (cdr pks) e0))
             (t (xa-be-leaf-iv-apply-imp-ps st (cdr pks) (xa-be-leaf-iv-env-add e0 pk nv)))))))
@@ -256223,6 +256236,9 @@ pH U2 ^ !pH0 xA8w
     (let ((ks1 (xa-be-leaf-iv-imp-grow-blks cfg 1 (get cfg "nb") ks nil)))
       (if (fx= (xa-list-len ks1) (xa-list-len ks)) ks (xa-be-leaf-iv-imp-grow-ns cfg ks1 (fx- fuel 1))))))
 
+;; True when AV `av` is non-bot with non-negative signed lower bound `lo(av) >= 0`.
+(def xa-be-leaf-iv-nonneg-p (av) (and (not (eq av 'bot)) (>= (xa-be-leaf-iv-lo av) 0)))
+
 ;; Parent key `x` of non-negative sub-count `nm` (`y > 0 => x > 0`): `l.and x imm`, `l.sub x (imm >= 0)`,
 ;; `l.shr`/`l.sar x imm`, `l.fix.word x` (Z), or non-wrapping `l.shl x imm` when `lo(x) >= 0` in `eenv`.
 (def xa-be-leaf-iv-imp-sub-src (cfg st eenv nm)
@@ -256234,22 +256250,22 @@ pH U2 ^ !pH0 xA8w
          (xk (cond
                ((and (equal op "l.fix.word") (pairp a0) (eq (car a0) 'var))
                 (let ((av (xa-be-leaf-iv-opv-env st eenv a0)))
-                  (if (and (xa-be-leaf-iv-z av) (>= (xa-be-leaf-iv-lo av) 0)) (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil)))
+                  (if (and (xa-be-leaf-iv-nonneg-p av) (xa-be-leaf-iv-z av)) (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil)))
                ((and (equal op "l.and") (pairp a0) (eq (car a0) 'var) (xa-be-leaf-iv-immw a1))
-                (if (>= (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st eenv a0)) 0) (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil))
+                (if (xa-be-leaf-iv-nonneg-p (xa-be-leaf-iv-opv-env st eenv a0)) (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil))
                ((and (equal op "l.and") (pairp a1) (eq (car a1) 'var) (xa-be-leaf-iv-immw a0))
-                (if (>= (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st eenv a1)) 0) (xa-be-leaf-iv-ckey cfg (nth 1 a1)) nil))
+                (if (xa-be-leaf-iv-nonneg-p (xa-be-leaf-iv-opv-env st eenv a1)) (xa-be-leaf-iv-ckey cfg (nth 1 a1)) nil))
                ((and (equal op "l.sub") (pairp a0) (eq (car a0) 'var) (xa-be-leaf-iv-immw a1) (>= (car (xa-be-leaf-iv-immw a1)) 0))
-                (if (>= (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st eenv a0)) 0) (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil))
+                (if (xa-be-leaf-iv-nonneg-p (xa-be-leaf-iv-opv-env st eenv a0)) (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil))
                ((and (equal op "l.sub") (pairp a0) (eq (car a0) 'var) (pairp a1) (eq (car a1) 'var))
-                (if (and (>= (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st eenv a0)) 0)
-                         (>= (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st eenv a1)) 0))
+                (if (and (xa-be-leaf-iv-nonneg-p (xa-be-leaf-iv-opv-env st eenv a0))
+                         (xa-be-leaf-iv-nonneg-p (xa-be-leaf-iv-opv-env st eenv a1)))
                   (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil))
                ((and (or (equal op "l.shr") (equal op "l.sar")) (pairp a0) (eq (car a0) 'var) (xa-be-leaf-iv-shcnt a1))
-                (if (>= (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st eenv a0)) 0) (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil))
+                (if (xa-be-leaf-iv-nonneg-p (xa-be-leaf-iv-opv-env st eenv a0)) (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil))
                ((and (equal op "l.shl") (pairp a0) (eq (car a0) 'var) (xa-be-leaf-iv-shcnt a1))
                 (let ((av (xa-be-leaf-iv-opv-env st eenv a0)) (p2 (xa-be-leaf-iv-pow2 (xa-be-leaf-iv-shcnt a1))))
-                  (if (and (>= (xa-be-leaf-iv-lo av) 0) (<= (* (xa-be-leaf-iv-hi av) p2) (xa-be-leaf-iv-smax)))
+                  (if (and (xa-be-leaf-iv-nonneg-p av) (<= (* (xa-be-leaf-iv-hi av) p2) (xa-be-leaf-iv-smax)))
                     (xa-be-leaf-iv-ckey cfg (nth 1 a0)) nil)))
                (t nil))))
     xk))
@@ -256289,9 +256305,12 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-leaf-iv-imp-edge-ok-p (st pm e n pk)
   (let* ((cfg (get st "cfg")) (src (nth 0 e)) (args (nth 2 e)) (eenv (nth 3 e))
          (on (if (has pm n) (nth (get pm n) args) (list 'var n)))
-         (op (if (has pm pk) (nth (get pm pk) args) (list 'var pk))))
-    (or (<= (xa-be-leaf-iv-hi (xa-be-leaf-iv-opv-env st eenv on)) 0)
-        (>= (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st eenv op)) 8)
+         (op (if (has pm pk) (nth (get pm pk) args) (list 'var pk)))
+         (avn (xa-be-leaf-iv-opv-env st eenv on))
+         (avp (xa-be-leaf-iv-opv-env st eenv op)))
+    (or (eq avn 'bot) (eq avp 'bot)
+        (<= (xa-be-leaf-iv-hi avn) 0)
+        (>= (xa-be-leaf-iv-lo avp) 8)
         (and (pairp on) (eq (car on) 'var) (pairp op) (eq (car op) 'var)
              (let ((src-pm (xa-be-leaf-iv-imp-pidx cfg (xa-air-blk-params (xa-air-v-blk-at (get cfg "blks") src)) 0 (map))))
                (xa-be-leaf-iv-imp-chain-has-p cfg st src src-pm eenv (xa-be-leaf-iv-imp-of st src)
@@ -256310,8 +256329,9 @@ pH U2 ^ !pH0 xA8w
   (if (null nks)
     acc
     (let* ((n (car nks))
+           (avn (if (has pm n) nil (xa-be-leaf-iv-opv-env st env (list 'var n))))
            (ps1 (if (or (not (xa-be-leaf-iv-imp-live-in-p st b pm n))
-                        (and (not (has pm n)) (<= (xa-be-leaf-iv-hi (xa-be-leaf-iv-opv-env st env (list 'var n))) 0)))
+                        (and (not (has pm n)) (or (eq avn 'bot) (<= (xa-be-leaf-iv-hi avn) 0))))
                   nil
                   (xa-be-leaf-iv-blk-imp-ps st b pm frs env n pks nil))))
       (xa-be-leaf-iv-blk-imp-ns st b pm frs env (cdr nks) pks (if (pairp ps1) (put acc n ps1) acc)))))
@@ -256319,9 +256339,10 @@ pH U2 ^ !pH0 xA8w
   (if (null pks)
     (reverse acc)
     (let* ((pk (car pks))
+           (avp (if (has pm pk) nil (xa-be-leaf-iv-opv-env st env (list 'var pk))))
            (ok (and (not (equal n pk))
                     (xa-be-leaf-iv-imp-live-in-p st b pm pk)
-                    (or (has pm pk) (< (xa-be-leaf-iv-lo (xa-be-leaf-iv-opv-env st env (list 'var pk))) 8))
+                    (or (has pm pk) (and (not (eq avp 'bot)) (< (xa-be-leaf-iv-lo avp) 8)))
                     (xa-be-leaf-iv-imp-holds-p st pm frs n pk))))
       (xa-be-leaf-iv-blk-imp-ps st b pm frs env n (cdr pks) (if ok (cons pk acc) acc)))))
 
@@ -259574,22 +259595,24 @@ pH U2 ^ !pH0 xA8w
 ;;; ============================================================================
 
 ;; (R5) `(ret (call.rt (sym rt_w1d_u64_to_val) r))` whose box is read only by that `ret` of a C `-> u64` export:
-;; return r (sort `i64-raw`, `rp = unsigned`).
+;; return r (sort `i64-raw`, `rp = unsigned`), declining if r already carries conflicting `'signed` provenance.
 (def xa-be-leaf-rw-r5 (ref bn)
   (let* ((b (xa-be-leaf-rw-blk ref bn))
          (ta (if (and b (equal (xa-be-leaf-rw-top b) "ret")) (xa-air-term-args (xa-be-leaf-rb-term b)) nil))
          (v (if (and ta (null (cdr ta))) (xa-be-leaf-rw-vname (car ta)) nil))
-         (ci (if v (xa-be-leaf-rw-dinst ref v) nil)))
-    (if (or (null ci) (not (equal (get ref "cret") "u64")) (not (equal (xa-be-leaf-rw-rt-sym ci) "rt_w1d_u64_to_val"))
-            (not (fx= (xa-list-len (xa-air-inst-args ci)) 2)) (not (fx= (xa-be-leaf-rw-nuses ref v) 1))
-            (null (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ci 1))))
+         (ci (if v (xa-be-leaf-rw-dinst ref v) nil))
+         (x (if (and ci (equal (get ref "cret") "u64") (equal (xa-be-leaf-rw-rt-sym ci) "rt_w1d_u64_to_val")
+                     (fx= (xa-list-len (xa-air-inst-args ci)) 2) (fx= (xa-be-leaf-rw-nuses ref v) 1))
+              (xa-be-leaf-rw-arg ci 1) nil))
+         (xn (if x (xa-be-leaf-rw-vname x) nil))
+         (rp (get ref "rp")))
+    (if (or (null xn) (and (has rp xn) (not (eq (get rp xn) 'unsigned))))
       'fail
-      (let ((x (xa-be-leaf-rw-arg ci 1)))
-        (xa-be-leaf-rw-dirty
-          (xa-be-leaf-rw-log
-            (put (xa-be-leaf-rw-del-def (xa-be-leaf-rw-set-term ref bn (xa-air-mk-term "ret" (list x) nil nil)) v 'R5)
-              "rp" (put (get ref "rp") (xa-be-leaf-rw-vname x) 'unsigned))
-            (list 'R5 bn)))))))
+      (xa-be-leaf-rw-dirty
+        (xa-be-leaf-rw-log
+          (put (xa-be-leaf-rw-del-def (xa-be-leaf-rw-set-term ref bn (xa-air-mk-term "ret" (list x) nil nil)) v 'R5)
+            "rp" (put rp xn 'unsigned))
+          (list 'R5 bn))))))
 
 ;; (R5u) Interval-proved fixnum lowering of `(= (dn val) (call.rt (sym rt_w1d_u64_to_val|rt_u64_to_val) x))`:
 ;; when `U(x) <= 2^60 - 1`, the fast path ALWAYS returns `(l.fix.word (l.shl x 3))` (or `(h.const (i u))` for an
@@ -260047,13 +260070,19 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-leaf-rw-r5u64-prune (ref an bm cm)
   (let ((cm1 (xa-be-leaf-rw-r5u64-keep ref an bm cm (map-keys cm) (map))))
     (if (fx= (map-len cm1) (map-len cm)) cm (xa-be-leaf-rw-r5u64-prune ref an bm cm1))))
+;; True when returning `u64` carrier `v` under C `-> u64` does not conflict with an existing `'signed` `rp` on its raw word.
+(def xa-be-leaf-rw-r5u64-ret-ok-p (ref bm v)
+  (let* ((rp (get ref "rp"))
+         (rn (if (has bm v) (xa-be-leaf-rw-vname (get bm v)) v)))
+    (and (equal (get ref "cret") "u64")
+         (or (null rn) (not (has rp rn)) (eq (get rp rn) 'unsigned)))))
 (def xa-be-leaf-rw-r5u64-keep (ref an bm cm ks acc)
   (if (null ks)
     acc
     (let ((v (car ks)))
       (xa-be-leaf-rw-r5u64-keep ref an bm cm (cdr ks)
         (if (and (xa-be-leaf-rw-r5u64-prod-ok-p ref bm cm v)
-                 (xa-be-leaf-rw-r5u64-uses-ok-p ref an cm v (xa-be-leaf-rw-sites ref v)))
+                 (xa-be-leaf-rw-r5u64-uses-ok-p ref an bm cm v (xa-be-leaf-rw-sites ref v)))
           (put acc v (get cm v)) acc)))))
 (def xa-be-leaf-rw-r5u64-prod-ok-p (ref bm cm v)
   (let ((k (get cm v)) (d (xa-be-leaf-rw-def ref v)))
@@ -260064,7 +260093,7 @@ pH U2 ^ !pH0 xA8w
              (and j (xa-be-leaf-rw-r5u64-args-ok-p ref cm bm (xa-be-leaf-rw-refs-to ref (car d)) j))))
           (t (and (xa-be-leaf-rw-r5u64-op ref cm bm (xa-be-leaf-rw-arg (cdr d) 1))
                   (xa-be-leaf-rw-r5u64-op ref cm bm (xa-be-leaf-rw-arg (cdr d) 2)))))))
-(def xa-be-leaf-rw-r5u64-uses-ok-p (ref an cm v ss)
+(def xa-be-leaf-rw-r5u64-uses-ok-p (ref an bm cm v ss)
   (if (null ss)
     t
     (let* ((s (car ss)) (bn (nth 0 s)) (i (nth 2 s)) (op (if (eq (nth 1 s) 'inst) (xa-be-leaf-rw-op i) ""))
@@ -260074,7 +260103,7 @@ pH U2 ^ !pH0 xA8w
         (cond
           ((xa-be-leaf-rw-edge-site-p ref s v ks) t)
           ((and (equal op "l.select") (has cm (xa-be-leaf-rw-d0 i)) (not (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i 0) v))) t)
-          ((and (eq (nth 1 s) 'term) (equal (str (xa-air-term-op i)) "ret") (equal (get ref "cret") "u64")) t)
+          ((and (eq (nth 1 s) 'term) (equal (str (xa-air-term-op i)) "ret") (xa-be-leaf-rw-r5u64-ret-ok-p ref bm v)) t)
           ((equal rsym "rt_w1d_val_to_low_u64") t)
           ((equal rsym "rt_b_lt")
            (let ((prs (xa-be-leaf-rw-refs-to ref bn)))
@@ -260090,7 +260119,7 @@ pH U2 ^ !pH0 xA8w
           ((equal op "l.val.bits")
            (xa-be-leaf-rw-r5u64-w-ok-p ref an v (xa-be-leaf-rw-d0 i) (xa-be-leaf-rw-sites ref (xa-be-leaf-rw-d0 i))))
           (t nil))
-        (xa-be-leaf-rw-r5u64-uses-ok-p ref an cm v (cdr ss))))))
+        (xa-be-leaf-rw-r5u64-uses-ok-p ref an bm cm v (cdr ss))))))
 ;; Verify every use of `w = (l.val.bits v)` is strictly consumed by a matched R4, lt0, mod, or `int`-guard rewrite.
 (def xa-be-leaf-rw-r5u64-w-ok-p (ref an v w ss)
   (cond
@@ -260318,7 +260347,7 @@ pH U2 ^ !pH0 xA8w
     rp
     (let* ((v (car ks)) (k (get cm v))
            (rn (cond ((eq k 'box) (xa-be-leaf-rw-vname (get bm v))) (t v))))
-      (xa-be-leaf-rw-r5u64-rp (if rn (put rp rn 'unsigned) rp) cm bm (cdr ks)))))
+      (xa-be-leaf-rw-r5u64-rp (if (and rn (not (has rp rn))) (put rp rn 'unsigned) rp) cm bm (cdr ks)))))
 
 ;; (R5u64) Promote the maximal closed network of `rt_w1d_u64_to_val`/`rt_u64_to_val` boxes, `val` block parameters,
 ;; and `val` selects whose every use is an R4 `rt_w1d_val_to_low_u64` diamond, bare `rt_w1d_val_to_low_u64`, exempt
@@ -271472,6 +271501,50 @@ pH U2 ^ !pH0 xA8w
       (list "w4d-r3-l1-gm-neg-noadd-declines"
         (xa-be-leaf-st-unify (xa-be-leaf-stc-w4d-gm-neg "(= (sh i64) (l.sar hh (i 19)))") cps2k "i64") nil))))
 
+;; Wave 4D path-sensitive `l.select` `'bot` propagation and R5/R5u64 signed `rp` provenance preservation regressions.
+(def xa-be-leaf-stc-w4d-sel-rp-cases ()
+  (let* ((sel-pfx (cat "(air-module m (func f ((a val) (b val)) -> (val)"
+                       " (block e ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))"
+                       "  (= (c0 b1) (l.ge wa (i 0))) (br c0 e1 bad))"
+                       " (block e1 () (= (c1 b1) (l.le wa (i 800))) (br c1 e2 bad))"
+                       " (block e2 () (= (c2 b1) (l.ge wb (i 0))) (br c2 e3 bad))"
+                       " (block e3 () (= (c3 b1) (l.le wb (i 800))) (br c3 e4 bad))"
+                       " (block e4 () (= (z i64) (l.sub wa (i 160))) (= (cz b1) (l.ge z (i 0))) (br cz ok bad))"
+                       " (block bad () (= (zz val) (h.const (i 0))) (ret zz))"))
+         (sel-fw (cat sel-pfx " (block ok () (= (zf val) (l.fix.word z) (attr tag0 t)) (= (cs b1) (l.lt wa (i 80)))"
+                      "  (= (sr val) (l.select cs zf b)) (ret sr))))"))
+         (sel-shl (cat sel-pfx " (block ok () (= (y i64) (l.shl z (i 1))) (= (cs b1) (l.lt wa (i 80)))"
+                       "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))"))
+         (sel-add (cat sel-pfx " (block ok () (= (y i64) (l.add z wb)) (= (cs b1) (l.lt wa (i 80)))"
+                       "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))"))
+         (afw (xa-be-leaf-st-an sel-fw '(("a" . "tagged-61-signed") ("b" . "tagged-61-signed"))))
+         (ashl (xa-be-leaf-st-an sel-shl '(("a" . "tagged-61-signed") ("b" . "tagged-61-signed"))))
+         (aadd (xa-be-leaf-st-an sel-add '(("a" . "tagged-61-signed") ("b" . "tagged-61-signed"))))
+         (rp-ret (cat "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))"
+                      " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w))"
+                      "  (ret bv))))"))
+         (rp-mod (cat "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))"
+                      " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (d val) (h.const (i 7))) (= (wd i64) (l.val.bits d))"
+                      "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w)) (= (w0 i64) (l.val.bits bv))"
+                      "  (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))"
+                      " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3)))"
+                      "  (= (rm i64) (l.srem s0 s1)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))"
+                      " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))"
+                      " (block mjn ((mr val)) (ret mr))))"))
+         (ref-r5 (let ((r0 (xa-be-leaf-rw-of-fn-ex (xa-be-leaf-st-fn rp-ret "") '(("x" . "i64")) "u64" (map))))
+                   (put r0 "rp" (put (get r0 "rp") "w" 'signed))))
+         (ref-m (let ((r0 (xa-be-leaf-rw-of-fn-ex (xa-be-leaf-st-fn rp-mod "") '(("x" . "i64")) "u64" (map))))
+                  (put r0 "rp" (put (get r0 "rp") "w" 'signed))))
+         (res-m (xa-be-leaf-rw-r5u64 ref-m)))
+    (list
+      (list "w4d-sel-bot-fixword-exact-live-arm" (xa-be-leaf-st-av afw "ok" "sr") (list 0 800 t))
+      (list "w4d-sel-bot-shl-exact-live-arm" (xa-be-leaf-st-av ashl "ok" "sr") (list 0 800 t))
+      (list "w4d-sel-bot-add-exact-live-arm" (xa-be-leaf-st-av aadd "ok" "sr") (list 0 800 t))
+      (list "w4d-r5-signed-rp-conflict-declines" (xa-be-leaf-rw-r5 ref-r5 "e") 'fail)
+      (list "w4d-r5u64-signed-rp-ret-conflict-declines" (xa-be-leaf-rw-r5u64 ref-r5) 'fail)
+      (list "w4d-r5u64-signed-rp-nonret-preserves-signed"
+        (and (not (eq res-m 'fail)) (eq (get (get res-m "rp") "w") 'signed)) t))))
+
 ;; Part C self-test entry: "OK <n>" or raises.
 (def xa-be-leaf-partc-selftest ()
   (cat "OK " (str (xa-be-leaf-st-loop "xa-be-leaf-partc-selftest"
@@ -271495,7 +271568,8 @@ pH U2 ^ !pH0 xA8w
                                                       (xa-append-fast (xa-be-leaf-stc-w4d-air-cases)
                                                         (xa-append-fast (xa-be-leaf-stc-w4d-iv-cases)
                                                           (xa-append-fast (xa-be-leaf-stc-w4d-r2-iv-cases)
-                                                            (xa-be-leaf-stc-w4d-r2-rw-cases)))))))))))))))))))))
+                                                            (xa-append-fast (xa-be-leaf-stc-w4d-r2-rw-cases)
+                                                              (xa-be-leaf-stc-w4d-sel-rp-cases))))))))))))))))))))))
                     0))))
 
 ;;; src/xa_be_x64_media_leaf.aln -- x86-64 AVX2/SSSE3 Hand-Assembled R4 Byte-Lane Media Leaves

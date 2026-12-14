@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 157 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -937,7 +937,7 @@ def xa_be_leaf_rw_r3w(ref, jn):
             return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r4, [sym("r3w"), jn]))
 
 # (R5) `(ret (call.rt (sym rt_w1d_u64_to_val) r))` whose box is read only by that `ret` of a C `-> u64` export:
-# return r (sort `i64-raw`, `rp = unsigned`).
+# return r (sort `i64-raw`, `rp = unsigned`), declining if r already carries conflicting `'signed` provenance.
 def xa_be_leaf_rw_r5(ref, bn):
     b = xa_be_leaf_rw_blk(ref, bn)
     ta = (
@@ -947,22 +947,27 @@ def xa_be_leaf_rw_r5(ref, bn):
     )
     v = (xa_be_leaf_rw_vname(head(ta)) if (al_truthy(ta) and (tail(ta) is None)) else None)
     ci = (xa_be_leaf_rw_dinst(ref, v) if al_truthy(v) else None)
-    if ((ci is None) or
-        (not al_equal(ref.get("cret"), "u64")) or
-        (not al_equal(xa_be_leaf_rw_rt_sym(ci), "rt_w1d_u64_to_val")) or
-        (not al_num_eq(xa_list_len(xa_air_inst_args(ci)), 2)) or
-        (not al_num_eq(xa_be_leaf_rw_nuses(ref, v), 1)) or
-        (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, 1)) is None)):
+    x = (
+        xa_be_leaf_rw_arg(ci, 1)
+        if (al_truthy(ci) and
+            al_equal(ref.get("cret"), "u64") and
+            al_equal(xa_be_leaf_rw_rt_sym(ci), "rt_w1d_u64_to_val") and
+            al_num_eq(xa_list_len(xa_air_inst_args(ci)), 2) and
+            al_num_eq(xa_be_leaf_rw_nuses(ref, v), 1))
+        else None
+    )
+    xn = (xa_be_leaf_rw_vname(x) if al_truthy(x) else None)
+    rp = ref.get("rp")
+    if ((xn is None) or ((xn in rp) and (not al_eq(rp.get(xn), sym("unsigned"))))):
         return sym("fail")
     else:
-        x = xa_be_leaf_rw_arg(ci, 1)
         return xa_be_leaf_rw_dirty(
             xa_be_leaf_rw_log(
                 map_put(xa_be_leaf_rw_del_def(
                     xa_be_leaf_rw_set_term(ref, bn, xa_air_mk_term("ret", [x], None, None)),
                     v,
                     sym("r5")
-                ), "rp", map_put(ref.get("rp"), xa_be_leaf_rw_vname(x), sym("unsigned"))),
+                ), "rp", map_put(rp, xn, sym("unsigned"))),
                 [sym("r5"), bn]
             )
         )
@@ -1935,6 +1940,15 @@ def xa_be_leaf_rw_r5u64_prune(ref, an, bm, cm):
     else:
         return xa_be_leaf_rw_r5u64_prune(ref, an, bm, cm1)
 
+# True when returning `u64` carrier `v` under C `-> u64` does not conflict with an existing `'signed` `rp` on its raw word.
+def xa_be_leaf_rw_r5u64_ret_ok_p(ref, bm, v):
+    rp = ref.get("rp")
+    rn = (xa_be_leaf_rw_vname(bm.get(v)) if (v in bm) else v)
+    return (
+        al_equal(ref.get("cret"), "u64") and
+        (al_bool((rn is None)) or (al_bool((not (rn in rp))) or al_eq(rp.get(rn), sym("unsigned"))))
+    )
+
 def xa_be_leaf_rw_r5u64_keep(ref, an, bm, cm, ks, acc):
     if (ks is None):
         return acc
@@ -1943,7 +1957,7 @@ def xa_be_leaf_rw_r5u64_keep(ref, an, bm, cm, ks, acc):
         return xa_be_leaf_rw_r5u64_keep(ref, an, bm, cm, tail(ks), (
             map_put(acc, v, cm.get(v))
             if (al_truthy(xa_be_leaf_rw_r5u64_prod_ok_p(ref, bm, cm, v)) and
-                al_truthy(xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, cm, v, xa_be_leaf_rw_sites(ref, v))))
+                al_truthy(xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, bm, cm, v, xa_be_leaf_rw_sites(ref, v))))
             else acc
         ))
 
@@ -1969,7 +1983,7 @@ def xa_be_leaf_rw_r5u64_prod_ok_p(ref, bm, cm, v):
             else None
         )
 
-def xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, cm, v, ss):
+def xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, bm, cm, v, ss):
     if (ss is None):
         return True
     else:
@@ -1980,12 +1994,12 @@ def xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, cm, v, ss):
         rsym = (xa_be_leaf_rw_rt_sym(i) if al_eq(nth(1, s), sym("inst")) else "")
         ks = map_keys(cm)
         return (
-            xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, cm, v, tail(ss))
+            xa_be_leaf_rw_r5u64_uses_ok_p(ref, an, bm, cm, v, tail(ss))
             if al_truthy((True if al_truthy(xa_be_leaf_rw_edge_site_p(ref, s, v, ks)) else (True if (al_equal(op, "l.select") and
                 (xa_be_leaf_rw_d0(i) in cm) and
                 (not al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i, 0), v)))) else (True if (al_eq(nth(1, s), sym("term")) and
                 al_equal(str(xa_air_term_op(i)), "ret") and
-                al_equal(ref.get("cret"), "u64")) else (True if al_equal(rsym, "rt_w1d_val_to_low_u64") else ((
+                al_truthy(xa_be_leaf_rw_r5u64_ret_ok_p(ref, bm, v))) else (True if al_equal(rsym, "rt_w1d_val_to_low_u64") else ((
                 lambda prs:
                     (
                         pairp(prs) and
@@ -2525,7 +2539,7 @@ def xa_be_leaf_rw_r5u64_rp(rp, cm, bm, ks):
         v = head(ks)
         k = cm.get(v)
         rn = (xa_be_leaf_rw_vname(bm.get(v)) if al_eq(k, sym("box")) else v)
-        return xa_be_leaf_rw_r5u64_rp((map_put(rp, rn, sym("unsigned")) if al_truthy(rn) else rp), cm, bm, tail(ks))
+        return xa_be_leaf_rw_r5u64_rp((map_put(rp, rn, sym("unsigned")) if (al_truthy(rn) and (not (rn in rp))) else rp), cm, bm, tail(ks))
 
 # (R5u64) Promote the maximal closed network of `rt_w1d_u64_to_val`/`rt_u64_to_val` boxes, `val` block parameters,
 # and `val` selects whose every use is an R4 `rt_w1d_val_to_low_u64` diamond, bare `rt_w1d_val_to_low_u64`, exempt

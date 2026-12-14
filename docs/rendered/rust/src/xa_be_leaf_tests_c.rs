@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 72 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 73 fns, 0 structs | 6 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -4314,6 +4314,40 @@ pub fn xa_be_leaf_stc_w4d_r2_rw_cases() -> Val {
     ]
 }
 
+/// Wave 4D path-sensitive `l.select` `'bot` propagation and R5/R5u64 signed `rp` provenance preservation regressions.
+pub fn xa_be_leaf_stc_w4d_sel_rp_cases() -> Val {
+    let sel_pfx = concat("(air-module m (func f ((a val) (b val)) -> (val)", " (block e ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))", "  (= (c0 b1) (l.ge wa (i 0))) (br c0 e1 bad))", " (block e1 () (= (c1 b1) (l.le wa (i 800))) (br c1 e2 bad))", " (block e2 () (= (c2 b1) (l.ge wb (i 0))) (br c2 e3 bad))", " (block e3 () (= (c3 b1) (l.le wb (i 800))) (br c3 e4 bad))", " (block e4 () (= (z i64) (l.sub wa (i 160))) (= (cz b1) (l.ge z (i 0))) (br cz ok bad))", " (block bad () (= (zz val) (h.const (i 0))) (ret zz))");
+    let sel_fw = concat(sel_pfx, " (block ok () (= (zf val) (l.fix.word z) (attr tag0 t)) (= (cs b1) (l.lt wa (i 80)))", "  (= (sr val) (l.select cs zf b)) (ret sr))))");
+    let sel_shl = concat(sel_pfx, " (block ok () (= (y i64) (l.shl z (i 1))) (= (cs b1) (l.lt wa (i 80)))", "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))");
+    let sel_add = concat(sel_pfx, " (block ok () (= (y i64) (l.add z wb)) (= (cs b1) (l.lt wa (i 80)))", "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))");
+    let afw = xa_be_leaf_st_an(sel_fw, vec![cons("a", "tagged-61-signed"), cons("b", "tagged-61-signed")]);
+    let ashl = xa_be_leaf_st_an(sel_shl, vec![cons("a", "tagged-61-signed"), cons("b", "tagged-61-signed")]);
+    let aadd = xa_be_leaf_st_an(sel_add, vec![cons("a", "tagged-61-signed"), cons("b", "tagged-61-signed")]);
+    let rp_ret = concat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w))", "  (ret bv))))");
+    let rp_mod = concat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (d val) (h.const (i 7))) (= (wd i64) (l.val.bits d))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w)) (= (w0 i64) (l.val.bits bv))", "  (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))", " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3)))", "  (= (rm i64) (l.srem s0 s1)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))");
+    let ref_r5 = {
+        let r0 = xa_be_leaf_rw_of_fn_ex(xa_be_leaf_st_fn(rp_ret, ""), vec![cons("x", "i64")], "u64", HashMap::new());
+        map_put(r0, "rp", map_put(r0.get("rp"), "w", sym("signed")))
+    };
+    let ref_m = {
+        let r0 = xa_be_leaf_rw_of_fn_ex(xa_be_leaf_st_fn(rp_mod, ""), vec![cons("x", "i64")], "u64", HashMap::new());
+        map_put(r0, "rp", map_put(r0.get("rp"), "w", sym("signed")))
+    };
+    let res_m = xa_be_leaf_rw_r5u64(ref_m);
+    vec![
+        vec!["w4d-sel-bot-fixword-exact-live-arm", xa_be_leaf_st_av(afw, "ok", "sr"), vec![0, 800, true]],
+        vec!["w4d-sel-bot-shl-exact-live-arm", xa_be_leaf_st_av(ashl, "ok", "sr"), vec![0, 800, true]],
+        vec!["w4d-sel-bot-add-exact-live-arm", xa_be_leaf_st_av(aadd, "ok", "sr"), vec![0, 800, true]],
+        vec!["w4d-r5-signed-rp-conflict-declines", xa_be_leaf_rw_r5(ref_r5, "e"), sym("fail")],
+        vec!["w4d-r5u64-signed-rp-ret-conflict-declines", xa_be_leaf_rw_r5u64(ref_r5), sym("fail")],
+        vec![
+            "w4d-r5u64-signed-rp-nonret-preserves-signed",
+            ((!(al_eq(res_m, sym("fail")))) && al_eq(res_m.get("rp").get("w"), sym("signed"))),
+            true
+        ]
+    ]
+}
+
 /// Part C self-test entry: "OK <n>" or raises.
 pub fn xa_be_leaf_partc_selftest() -> Val {
     concat("OK ", (xa_be_leaf_st_loop(
@@ -4356,7 +4390,10 @@ pub fn xa_be_leaf_partc_selftest() -> Val {
                                                                                 xa_be_leaf_stc_w4d_air_cases(),
                                                                                 xa_append_fast(
                                                                                     xa_be_leaf_stc_w4d_iv_cases(),
-                                                                                    xa_append_fast(xa_be_leaf_stc_w4d_r2_iv_cases(), xa_be_leaf_stc_w4d_r2_rw_cases())
+                                                                                    xa_append_fast(
+                                                                                        xa_be_leaf_stc_w4d_r2_iv_cases(),
+                                                                                        xa_append_fast(xa_be_leaf_stc_w4d_r2_rw_cases(), xa_be_leaf_stc_w4d_sel_rp_cases())
+                                                                                    )
                                                                                 )
                                                                             )
                                                                         )

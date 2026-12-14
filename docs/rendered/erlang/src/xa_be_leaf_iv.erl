@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 242 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 243 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_iv_p63/0, xa_be_leaf_iv_p64/0, xa_be_leaf_iv_smin/0, xa_be_leaf_iv_smax/0, xa_be_leaf_iv_umax/0, xa_be_leaf_iv_min/2, xa_be_leaf_iv_max/2, xa_be_leaf_iv_pow2/1, xa_be_leaf_iv_pow2_acc/2, xa_be_leaf_iv_fdiv/2, xa_be_leaf_iv_ceil8/1, xa_be_leaf_iv_floor8/1, xa_be_leaf_iv_bcm/2, xa_be_leaf_iv_bcm_loop/2, xa_be_leaf_iv_puts/2, xa_be_leaf_iv_lo/1, xa_be_leaf_iv_hi/1, xa_be_leaf_iv_ulo/1, xa_be_leaf_iv_uhi/1, xa_be_leaf_iv_z/1, xa_be_leaf_iv_top/0, xa_be_leaf_iv_top_p/1, xa_be_leaf_iv_bridge/5, xa_be_leaf_iv_norm/5, xa_be_leaf_iv_sv/4, xa_be_leaf_iv_su/5, xa_be_leaf_iv_join/2, xa_be_leaf_iv_meet/2, xa_be_leaf_iv_leq/2, xa_be_leaf_iv_eqv/2, xa_be_leaf_iv_word/1, xa_be_leaf_iv_const/1, xa_be_leaf_iv_fix_p/1, xa_be_leaf_iv_seed/1, xa_be_leaf_iv_shcnt/1, xa_be_leaf_iv_immw/1, xa_be_leaf_iv_width/1, xa_be_leaf_iv_addsub/3, xa_be_leaf_iv_singw/1, xa_be_leaf_iv_mul/4, xa_be_leaf_iv_and/4, xa_be_leaf_iv_orxor/3, xa_be_leaf_iv_shift/3, xa_be_leaf_iv_shift2/4, xa_be_leaf_iv_shift_rng/4, xa_be_leaf_iv_ovf_range/3, xa_be_leaf_iv_ovf_fits_p/3, xa_be_leaf_iv_ovf_val/3, xa_be_leaf_iv_xfer/6, xa_be_leaf_iv_cs/4, xa_be_leaf_iv_rf_lt/4, xa_be_leaf_iv_rf_ne1/2, xa_be_leaf_iv_refine/4, xa_be_leaf_iv_rf_swap/1, xa_be_leaf_iv_cmp_eval/3, xa_be_leaf_iv_cmp_op_p/1, xa_be_leaf_iv_term_refs/1, xa_be_leaf_iv_brefs/3, xa_be_leaf_iv_cfg/1, xa_be_leaf_iv_cfg_names/4, xa_be_leaf_iv_cfg_ptys/2, xa_be_leaf_iv_cfg_blks/5, xa_be_leaf_iv_cfg_pblks/3, xa_be_leaf_iv_cfg_bp_tys/4, xa_be_leaf_iv_cfg_insts/6, xa_be_leaf_iv_cfg_dsts/5, xa_be_leaf_iv_cfg_edges/5, xa_be_leaf_iv_cfg_uses/4, xa_be_leaf_iv_uses_insts/5, xa_be_leaf_iv_uses_ops/3, xa_be_leaf_iv_cfg_xuses/4, xa_be_leaf_iv_uses_add/3, xa_be_leaf_iv_xuses_op/3, xa_be_leaf_iv_xuses_cmp/4, xa_be_leaf_iv_xuses_sel/4, xa_be_leaf_iv_xuses_mid/4, xa_be_leaf_iv_xuses_insts/6, xa_be_leaf_iv_succs/2, xa_be_leaf_iv_preds/2, xa_be_leaf_iv_rpo/1, xa_be_leaf_iv_rpo_loop/4, xa_be_leaf_iv_rpo_pos/3, xa_be_leaf_iv_idom/3, xa_be_leaf_iv_idom_fix/5, xa_be_leaf_iv_idom_pass/5, xa_be_leaf_iv_idom_preds/4, xa_be_leaf_iv_isect/4, xa_be_leaf_iv_dom_p/3, xa_be_leaf_iv_reducible_p/4, xa_be_leaf_iv_retreat_ok_p/4, xa_be_leaf_iv_def/2, xa_be_leaf_iv_def_blk/2, xa_be_leaf_iv_ty/2, xa_be_leaf_iv_a0var/1, xa_be_leaf_iv_key/2, xa_be_leaf_iv_key_f/3, xa_be_leaf_iv_vkey/2, xa_be_leaf_iv_vkey_f/3, xa_be_leaf_iv_mask8/1, xa_be_leaf_iv_ckey/2, xa_be_leaf_iv_base/2, xa_be_leaf_iv_opv_env/3, xa_be_leaf_iv_env/2, xa_be_leaf_iv_at/3, xa_be_leaf_iv_oty/2, xa_be_leaf_iv_env_add/3, xa_be_leaf_iv_env_merge/2, xa_be_leaf_iv_env_merge_ks/3, xa_be_leaf_iv_vargs/1, xa_be_leaf_iv_inst_eval/3, xa_be_leaf_iv_select_eval/6, xa_be_leaf_iv_sel_op/5, xa_be_leaf_iv_sel_op_step/5, xa_be_leaf_iv_gm_rem/4, xa_be_leaf_iv_gm_q_ok_p/4, xa_be_leaf_iv_gm_ineq/3, xa_be_leaf_iv_gm_umulh/3, xa_be_leaf_iv_gm_addsh/3, xa_be_leaf_iv_gm_addsh1/4, xa_be_leaf_iv_ssrc/3, xa_be_leaf_iv_pidx_name/3, xa_be_leaf_iv_single_edge_var/3, xa_be_leaf_iv_mask_rem/4, xa_be_leaf_iv_mid/5, xa_be_leaf_iv_mid1/5, xa_be_leaf_iv_hconst/2, xa_be_leaf_iv_b1_of/2, xa_be_leaf_iv_br_info/2, xa_be_leaf_iv_rf_map/3, xa_be_leaf_iv_edge_rf/3, xa_be_leaf_iv_edge_env/3, xa_be_leaf_iv_imp_of/2, xa_be_leaf_iv_imp_has_p/3, xa_be_leaf_iv_apply_imp/3, xa_be_leaf_iv_apply_imp_ks/4, xa_be_leaf_iv_apply_imp_e0/7, xa_be_leaf_iv_imp_chain_parent/8, xa_be_leaf_iv_apply_imp_ps/3, xa_be_leaf_iv_imp_seed_ps/2, xa_be_leaf_iv_imp_entry_ps/4, xa_be_leaf_iv_imp_grow_ps/3, xa_be_leaf_iv_imp_grow_blks/5, xa_be_leaf_iv_imp_grow_ps1/6, xa_be_leaf_iv_imp_args_in_p/6, xa_be_leaf_iv_imp_seed_ns/2, xa_be_leaf_iv_imp_br_add/4, xa_be_leaf_iv_imp_br_ns/5, xa_be_leaf_iv_imp_grow_ns/3, xa_be_leaf_iv_imp_sub_src/4, xa_be_leaf_iv_imp_live_in_p/4, xa_be_leaf_iv_imp_chain_has_p/9, xa_be_leaf_iv_imp_pidx/4, xa_be_leaf_iv_imp_holds_p/5, xa_be_leaf_iv_imp_edge_ok_p/5, xa_be_leaf_iv_blk_imp/4, xa_be_leaf_iv_blk_imp_ns/8, xa_be_leaf_iv_blk_imp_ps/8, xa_be_leaf_iv_imp_eq/2, xa_be_leaf_iv_imp_eq_ks/3, xa_be_leaf_iv_imp_sound_p/4, xa_be_leaf_iv_imp_sound_ks/6, xa_be_leaf_iv_imp_sound_ps/6, xa_be_leaf_iv_split_preds/6, xa_be_leaf_iv_pass_p/3, xa_be_leaf_iv_step_of/4, xa_be_leaf_iv_step_addsub/4, xa_be_leaf_iv_step_base_p/4, xa_be_leaf_iv_steps/7, xa_be_leaf_iv_qstep/5, xa_be_leaf_iv_phi_idx/4, xa_be_leaf_iv_all_sign_p/2, xa_be_leaf_iv_all_eq_p/2, xa_be_leaf_iv_invariant_p/5, xa_be_leaf_iv_entry_param_p/2, xa_be_leaf_iv_pass_names/4, xa_be_leaf_iv_gparams/6, xa_be_leaf_iv_flip_cmp/1, xa_be_leaf_iv_hdr_phi/4, xa_be_leaf_iv_hdr_off/6, xa_be_leaf_iv_match_loop/5, xa_be_leaf_iv_slot_ref/2, xa_be_leaf_iv_backs_dom_p/3, xa_be_leaf_iv_loops/4, xa_be_leaf_iv_hull/2, xa_be_leaf_iv_b1_join/1, xa_be_leaf_iv_all_same_p/2, xa_be_leaf_iv_feasible/3, xa_be_leaf_iv_contrib/4, xa_be_leaf_iv_contribs/5, xa_be_leaf_iv_seed_of/3, xa_be_leaf_iv_closed_f/3, xa_be_leaf_iv_steps_z8_p/1, xa_be_leaf_iv_list_max/1, xa_be_leaf_iv_list_ext/3, xa_be_leaf_iv_list_min/1, xa_be_leaf_iv_closed_g/4, xa_be_leaf_iv_blk_env/3, xa_be_leaf_iv_ents/4, xa_be_leaf_iv_params_eval/4, xa_be_leaf_iv_pcontribs/5, xa_be_leaf_iv_gvals/8, xa_be_leaf_iv_gfacts/3, xa_be_leaf_iv_gfind/2, xa_be_leaf_iv_plist/11, xa_be_leaf_iv_put_param/2, xa_be_leaf_iv_put_params/3, xa_be_leaf_iv_put_facts/3, xa_be_leaf_iv_put_insts/6, xa_be_leaf_iv_env_eq/2, xa_be_leaf_iv_env_eq_ks/3, xa_be_leaf_iv_out_eenvs/2, xa_be_leaf_iv_eenvs_eq/2, xa_be_leaf_iv_visit/2, xa_be_leaf_iv_ef_stale/3, xa_be_leaf_iv_ef_drop/2, xa_be_leaf_iv_dependents/3, xa_be_leaf_iv_ref_tgts/2, xa_be_leaf_iv_inst_names/4, xa_be_leaf_iv_readers/3, xa_be_leaf_iv_imp_readers/4, xa_be_leaf_iv_imp_mentions_p/3, xa_be_leaf_iv_wl_add/3, xa_be_leaf_iv_wl_ins/3, xa_be_leaf_iv_wl_ins_acc/4, xa_be_leaf_iv_wl/3, xa_be_leaf_iv_env_sound_p/3, xa_be_leaf_iv_all_leq_p/2, xa_be_leaf_iv_chk_param/7, xa_be_leaf_iv_minus_refs/2, xa_be_leaf_iv_minus_refs_acc/3, xa_be_leaf_iv_chk_params/7, xa_be_leaf_iv_chk_insts/5, xa_be_leaf_iv_chk_facts/2, xa_be_leaf_iv_chk_blk/2, xa_be_leaf_iv_chk_all/2, xa_be_leaf_iv_kuses/4, xa_be_leaf_iv_kids/3, xa_be_leaf_iv_nparams/4, xa_be_leaf_iv_analyze/2, xa_be_leaf_iv_reached_p/2, xa_be_leaf_iv_decision/2, xa_be_leaf_iv_bidx/2]).
+-export([xa_be_leaf_iv_p63/0, xa_be_leaf_iv_p64/0, xa_be_leaf_iv_smin/0, xa_be_leaf_iv_smax/0, xa_be_leaf_iv_umax/0, xa_be_leaf_iv_min/2, xa_be_leaf_iv_max/2, xa_be_leaf_iv_pow2/1, xa_be_leaf_iv_pow2_acc/2, xa_be_leaf_iv_fdiv/2, xa_be_leaf_iv_ceil8/1, xa_be_leaf_iv_floor8/1, xa_be_leaf_iv_bcm/2, xa_be_leaf_iv_bcm_loop/2, xa_be_leaf_iv_puts/2, xa_be_leaf_iv_lo/1, xa_be_leaf_iv_hi/1, xa_be_leaf_iv_ulo/1, xa_be_leaf_iv_uhi/1, xa_be_leaf_iv_z/1, xa_be_leaf_iv_top/0, xa_be_leaf_iv_top_p/1, xa_be_leaf_iv_bridge/5, xa_be_leaf_iv_norm/5, xa_be_leaf_iv_sv/4, xa_be_leaf_iv_su/5, xa_be_leaf_iv_join/2, xa_be_leaf_iv_meet/2, xa_be_leaf_iv_leq/2, xa_be_leaf_iv_eqv/2, xa_be_leaf_iv_word/1, xa_be_leaf_iv_const/1, xa_be_leaf_iv_fix_p/1, xa_be_leaf_iv_seed/1, xa_be_leaf_iv_shcnt/1, xa_be_leaf_iv_immw/1, xa_be_leaf_iv_width/1, xa_be_leaf_iv_addsub/3, xa_be_leaf_iv_singw/1, xa_be_leaf_iv_mul/4, xa_be_leaf_iv_and/4, xa_be_leaf_iv_orxor/3, xa_be_leaf_iv_shift/3, xa_be_leaf_iv_shift2/4, xa_be_leaf_iv_shift_rng/4, xa_be_leaf_iv_ovf_range/3, xa_be_leaf_iv_ovf_fits_p/3, xa_be_leaf_iv_ovf_val/3, xa_be_leaf_iv_xfer/6, xa_be_leaf_iv_cs/4, xa_be_leaf_iv_rf_lt/4, xa_be_leaf_iv_rf_ne1/2, xa_be_leaf_iv_refine/4, xa_be_leaf_iv_rf_swap/1, xa_be_leaf_iv_cmp_eval/3, xa_be_leaf_iv_cmp_op_p/1, xa_be_leaf_iv_term_refs/1, xa_be_leaf_iv_brefs/3, xa_be_leaf_iv_cfg/1, xa_be_leaf_iv_cfg_names/4, xa_be_leaf_iv_cfg_ptys/2, xa_be_leaf_iv_cfg_blks/5, xa_be_leaf_iv_cfg_pblks/3, xa_be_leaf_iv_cfg_bp_tys/4, xa_be_leaf_iv_cfg_insts/6, xa_be_leaf_iv_cfg_dsts/5, xa_be_leaf_iv_cfg_edges/5, xa_be_leaf_iv_cfg_uses/4, xa_be_leaf_iv_uses_insts/5, xa_be_leaf_iv_uses_ops/3, xa_be_leaf_iv_cfg_xuses/4, xa_be_leaf_iv_uses_add/3, xa_be_leaf_iv_xuses_op/3, xa_be_leaf_iv_xuses_cmp/4, xa_be_leaf_iv_xuses_sel/4, xa_be_leaf_iv_xuses_mid/4, xa_be_leaf_iv_xuses_insts/6, xa_be_leaf_iv_succs/2, xa_be_leaf_iv_preds/2, xa_be_leaf_iv_rpo/1, xa_be_leaf_iv_rpo_loop/4, xa_be_leaf_iv_rpo_pos/3, xa_be_leaf_iv_idom/3, xa_be_leaf_iv_idom_fix/5, xa_be_leaf_iv_idom_pass/5, xa_be_leaf_iv_idom_preds/4, xa_be_leaf_iv_isect/4, xa_be_leaf_iv_dom_p/3, xa_be_leaf_iv_reducible_p/4, xa_be_leaf_iv_retreat_ok_p/4, xa_be_leaf_iv_def/2, xa_be_leaf_iv_def_blk/2, xa_be_leaf_iv_ty/2, xa_be_leaf_iv_a0var/1, xa_be_leaf_iv_key/2, xa_be_leaf_iv_key_f/3, xa_be_leaf_iv_vkey/2, xa_be_leaf_iv_vkey_f/3, xa_be_leaf_iv_mask8/1, xa_be_leaf_iv_ckey/2, xa_be_leaf_iv_base/2, xa_be_leaf_iv_opv_env/3, xa_be_leaf_iv_env/2, xa_be_leaf_iv_at/3, xa_be_leaf_iv_oty/2, xa_be_leaf_iv_env_add/3, xa_be_leaf_iv_env_merge/2, xa_be_leaf_iv_env_merge_ks/3, xa_be_leaf_iv_vargs/1, xa_be_leaf_iv_inst_eval/3, xa_be_leaf_iv_select_eval/6, xa_be_leaf_iv_sel_op/5, xa_be_leaf_iv_sel_op_step/5, xa_be_leaf_iv_gm_rem/4, xa_be_leaf_iv_gm_q_ok_p/4, xa_be_leaf_iv_gm_ineq/3, xa_be_leaf_iv_gm_umulh/3, xa_be_leaf_iv_gm_addsh/3, xa_be_leaf_iv_gm_addsh1/4, xa_be_leaf_iv_ssrc/3, xa_be_leaf_iv_pidx_name/3, xa_be_leaf_iv_single_edge_var/3, xa_be_leaf_iv_mask_rem/4, xa_be_leaf_iv_mid/5, xa_be_leaf_iv_mid1/5, xa_be_leaf_iv_hconst/2, xa_be_leaf_iv_b1_of/2, xa_be_leaf_iv_br_info/2, xa_be_leaf_iv_rf_map/3, xa_be_leaf_iv_edge_rf/3, xa_be_leaf_iv_edge_env/3, xa_be_leaf_iv_imp_of/2, xa_be_leaf_iv_imp_has_p/3, xa_be_leaf_iv_apply_imp/3, xa_be_leaf_iv_apply_imp_ks/4, xa_be_leaf_iv_apply_imp_e0/7, xa_be_leaf_iv_imp_chain_parent/8, xa_be_leaf_iv_apply_imp_ps/3, xa_be_leaf_iv_imp_seed_ps/2, xa_be_leaf_iv_imp_entry_ps/4, xa_be_leaf_iv_imp_grow_ps/3, xa_be_leaf_iv_imp_grow_blks/5, xa_be_leaf_iv_imp_grow_ps1/6, xa_be_leaf_iv_imp_args_in_p/6, xa_be_leaf_iv_imp_seed_ns/2, xa_be_leaf_iv_imp_br_add/4, xa_be_leaf_iv_imp_br_ns/5, xa_be_leaf_iv_imp_grow_ns/3, xa_be_leaf_iv_nonneg_p/1, xa_be_leaf_iv_imp_sub_src/4, xa_be_leaf_iv_imp_live_in_p/4, xa_be_leaf_iv_imp_chain_has_p/9, xa_be_leaf_iv_imp_pidx/4, xa_be_leaf_iv_imp_holds_p/5, xa_be_leaf_iv_imp_edge_ok_p/5, xa_be_leaf_iv_blk_imp/4, xa_be_leaf_iv_blk_imp_ns/8, xa_be_leaf_iv_blk_imp_ps/8, xa_be_leaf_iv_imp_eq/2, xa_be_leaf_iv_imp_eq_ks/3, xa_be_leaf_iv_imp_sound_p/4, xa_be_leaf_iv_imp_sound_ks/6, xa_be_leaf_iv_imp_sound_ps/6, xa_be_leaf_iv_split_preds/6, xa_be_leaf_iv_pass_p/3, xa_be_leaf_iv_step_of/4, xa_be_leaf_iv_step_addsub/4, xa_be_leaf_iv_step_base_p/4, xa_be_leaf_iv_steps/7, xa_be_leaf_iv_qstep/5, xa_be_leaf_iv_phi_idx/4, xa_be_leaf_iv_all_sign_p/2, xa_be_leaf_iv_all_eq_p/2, xa_be_leaf_iv_invariant_p/5, xa_be_leaf_iv_entry_param_p/2, xa_be_leaf_iv_pass_names/4, xa_be_leaf_iv_gparams/6, xa_be_leaf_iv_flip_cmp/1, xa_be_leaf_iv_hdr_phi/4, xa_be_leaf_iv_hdr_off/6, xa_be_leaf_iv_match_loop/5, xa_be_leaf_iv_slot_ref/2, xa_be_leaf_iv_backs_dom_p/3, xa_be_leaf_iv_loops/4, xa_be_leaf_iv_hull/2, xa_be_leaf_iv_b1_join/1, xa_be_leaf_iv_all_same_p/2, xa_be_leaf_iv_feasible/3, xa_be_leaf_iv_contrib/4, xa_be_leaf_iv_contribs/5, xa_be_leaf_iv_seed_of/3, xa_be_leaf_iv_closed_f/3, xa_be_leaf_iv_steps_z8_p/1, xa_be_leaf_iv_list_max/1, xa_be_leaf_iv_list_ext/3, xa_be_leaf_iv_list_min/1, xa_be_leaf_iv_closed_g/4, xa_be_leaf_iv_blk_env/3, xa_be_leaf_iv_ents/4, xa_be_leaf_iv_params_eval/4, xa_be_leaf_iv_pcontribs/5, xa_be_leaf_iv_gvals/8, xa_be_leaf_iv_gfacts/3, xa_be_leaf_iv_gfind/2, xa_be_leaf_iv_plist/11, xa_be_leaf_iv_put_param/2, xa_be_leaf_iv_put_params/3, xa_be_leaf_iv_put_facts/3, xa_be_leaf_iv_put_insts/6, xa_be_leaf_iv_env_eq/2, xa_be_leaf_iv_env_eq_ks/3, xa_be_leaf_iv_out_eenvs/2, xa_be_leaf_iv_eenvs_eq/2, xa_be_leaf_iv_visit/2, xa_be_leaf_iv_ef_stale/3, xa_be_leaf_iv_ef_drop/2, xa_be_leaf_iv_dependents/3, xa_be_leaf_iv_ref_tgts/2, xa_be_leaf_iv_inst_names/4, xa_be_leaf_iv_readers/3, xa_be_leaf_iv_imp_readers/4, xa_be_leaf_iv_imp_mentions_p/3, xa_be_leaf_iv_wl_add/3, xa_be_leaf_iv_wl_ins/3, xa_be_leaf_iv_wl_ins_acc/4, xa_be_leaf_iv_wl/3, xa_be_leaf_iv_env_sound_p/3, xa_be_leaf_iv_all_leq_p/2, xa_be_leaf_iv_chk_param/7, xa_be_leaf_iv_minus_refs/2, xa_be_leaf_iv_minus_refs_acc/3, xa_be_leaf_iv_chk_params/7, xa_be_leaf_iv_chk_insts/5, xa_be_leaf_iv_chk_facts/2, xa_be_leaf_iv_chk_blk/2, xa_be_leaf_iv_chk_all/2, xa_be_leaf_iv_kuses/4, xa_be_leaf_iv_kids/3, xa_be_leaf_iv_nparams/4, xa_be_leaf_iv_analyze/2, xa_be_leaf_iv_reached_p/2, xa_be_leaf_iv_decision/2, xa_be_leaf_iv_bidx/2]).
 
 %% 2^63, 2^64 and the signed/unsigned word bounds.
 xa_be_leaf_iv_p63() ->
@@ -1891,8 +1891,14 @@ xa_be_leaf_iv_select_eval(St, Env, Cfg, Oc, Ox, Oy) ->
         false ->
             Xv = xa_be_leaf_iv_opv_env(St, Env, al_car(Cas)),
             Yv = xa_be_leaf_iv_opv_env(St, Env, al_nth(1, Cas)),
-            Rt = xa_be_leaf_iv_rf_map(Cfg, Cas, xa_be_leaf_iv_refine(Cop, Xv, Yv, true)),
-            Rf = xa_be_leaf_iv_rf_map(Cfg, Cas, xa_be_leaf_iv_refine(Cop, Xv, Yv, nil)),
+            Rt = case ((Xv =:= bot) orelse (Yv =:= bot)) of
+                true -> bot;
+                false -> xa_be_leaf_iv_rf_map(Cfg, Cas, xa_be_leaf_iv_refine(Cop, Xv, Yv, true))
+            end,
+            Rf = case ((Xv =:= bot) orelse (Yv =:= bot)) of
+                true -> bot;
+                false -> xa_be_leaf_iv_rf_map(Cfg, Cas, xa_be_leaf_iv_refine(Cop, Xv, Yv, nil))
+            end,
             Et = case (Rt =:= bot) of
                 true -> bot;
                 false -> xa_be_leaf_iv_env_merge(Env, Rt)
@@ -1923,7 +1929,9 @@ xa_be_leaf_iv_select_eval(St, Env, Cfg, Oc, Ox, Oy) ->
 
 xa_be_leaf_iv_sel_op(St, Env, Cfg, O, Fuel) ->
     Base = xa_be_leaf_iv_opv_env(St, Env, O),
-    case ((Fuel =< 0) orelse (not ((is_list(O) andalso O =/= []) andalso (al_car(O) =:= var)))) of
+    case ((Base =:= bot) orelse
+        (Fuel =< 0) orelse
+        (not ((is_list(O) andalso O =/= []) andalso (al_car(O) =:= var)))) of
         true -> Base;
         false ->
             R = xa_be_leaf_iv_sel_op_step(St, Env, Cfg, xa_be_leaf_iv_ckey(Cfg, al_nth(1, O)), al_wrap((Fuel - 1))),
@@ -1945,24 +1953,33 @@ xa_be_leaf_iv_sel_op_step(St, Env, Cfg, K, Fuel) ->
     end,
     case ((Op =:= "l.fix.word") andalso (is_list(As) andalso As =/= [])) of
         true -> A = xa_be_leaf_iv_sel_op(St, Env, Cfg, al_car(As), Fuel),
-        M = xa_be_leaf_iv_mask8(A),
-        T0 = xa_be_x64_attr_flag_p(xa_air_inst_attrs(Ins), "tag0"),
-        case (al_truthy(T0) andalso (not al_truthy(xa_be_leaf_iv_z(A)))) of
-            true -> xa_be_leaf_iv_join(A, M);
-            false -> M
+        case (A =:= bot) of
+            true -> bot;
+            false ->
+                M = xa_be_leaf_iv_mask8(A),
+                T0 = xa_be_x64_attr_flag_p(xa_air_inst_attrs(Ins), "tag0"),
+                case (al_truthy(T0) andalso (not al_truthy(xa_be_leaf_iv_z(A)))) of
+                    true -> xa_be_leaf_iv_join(A, M);
+                    false -> M
+                end
         end;
         false -> case (((Op =:= "l.sar") orelse (Op =:= "l.shr") orelse (Op =:= "l.shl")) andalso
             (is_list(As) andalso As =/= []) andalso
             al_pairp(al_cdr(As))) of
-            true -> xa_be_leaf_iv_shift(Op, xa_be_leaf_iv_sel_op(St, Env, Cfg, al_car(As), Fuel), al_nth(1, As));
+            true -> A_1 = xa_be_leaf_iv_sel_op(St, Env, Cfg, al_car(As), Fuel),
+            case (A_1 =:= bot) of
+                true -> bot;
+                false -> xa_be_leaf_iv_shift(Op, A_1, al_nth(1, As))
+            end;
             false -> case (((Op =:= "l.add") orelse (Op =:= "l.sub")) andalso
                 (is_list(As) andalso As =/= []) andalso
                 al_pairp(al_cdr(As))) of
-                true -> xa_be_leaf_iv_addsub(
-                    (Op =:= "l.sub"),
-                    xa_be_leaf_iv_sel_op(St, Env, Cfg, al_car(As), Fuel),
-                    xa_be_leaf_iv_sel_op(St, Env, Cfg, al_nth(1, As), Fuel)
-                );
+                true -> A_2 = xa_be_leaf_iv_sel_op(St, Env, Cfg, al_car(As), Fuel),
+                B = xa_be_leaf_iv_sel_op(St, Env, Cfg, al_nth(1, As), Fuel),
+                case ((A_2 =:= bot) orelse (B =:= bot)) of
+                    true -> bot;
+                    false -> xa_be_leaf_iv_addsub((Op =:= "l.sub"), A_2, B)
+                end;
                 false -> nil
             end
         end
@@ -2413,22 +2430,26 @@ xa_be_leaf_iv_mid1(St, Env, Cfg, Oa, Om) ->
                 true ->
                     Va = xa_be_leaf_iv_opv_env(St, Env, Oa),
                     Vb = xa_be_leaf_iv_opv_env(St, Env, al_car(Das)),
-                    Alo = xa_be_leaf_iv_lo(Va),
-                    Ahi = xa_be_leaf_iv_hi(Va),
-                    Blo = xa_be_leaf_iv_lo(Vb),
-                    Bhi = xa_be_leaf_iv_hi(Vb),
-                    Za = xa_be_leaf_iv_z(Va),
-                    Zb = xa_be_leaf_iv_z(Vb),
-                    NoOvf = (((Bhi - Alo) =< xa_be_leaf_iv_smax()) andalso ((Blo - Ahi) >= xa_be_leaf_iv_smin())),
-                    case (not al_truthy(NoOvf)) of
+                    case ((Va =:= bot) orelse (Vb =:= bot)) of
                         true -> nil;
-                        false -> case (al_truthy(Align8P) andalso al_truthy(Za) andalso al_truthy(Zb)) of
-                            true -> xa_be_leaf_iv_sv(true, xa_be_leaf_iv_min(Alo, Blo), xa_be_leaf_iv_max(Ahi, (Bhi - 8)), true);
-                            false -> case (not (al_truthy(M8P) orelse al_truthy(ShP))) of
-                                true -> xa_be_leaf_iv_sv(true, xa_be_leaf_iv_min(Alo, Blo), xa_be_leaf_iv_max(Ahi, (Bhi - 1)), nil);
-                                false -> nil
+                        false ->
+                            Alo = xa_be_leaf_iv_lo(Va),
+                            Ahi = xa_be_leaf_iv_hi(Va),
+                            Blo = xa_be_leaf_iv_lo(Vb),
+                            Bhi = xa_be_leaf_iv_hi(Vb),
+                            Za = xa_be_leaf_iv_z(Va),
+                            Zb = xa_be_leaf_iv_z(Vb),
+                            NoOvf = (((Bhi - Alo) =< xa_be_leaf_iv_smax()) andalso ((Blo - Ahi) >= xa_be_leaf_iv_smin())),
+                            case (not al_truthy(NoOvf)) of
+                                true -> nil;
+                                false -> case (al_truthy(Align8P) andalso al_truthy(Za) andalso al_truthy(Zb)) of
+                                    true -> xa_be_leaf_iv_sv(true, xa_be_leaf_iv_min(Alo, Blo), xa_be_leaf_iv_max(Ahi, (Bhi - 8)), true);
+                                    false -> case (not (al_truthy(M8P) orelse al_truthy(ShP))) of
+                                        true -> xa_be_leaf_iv_sv(true, xa_be_leaf_iv_min(Alo, Blo), xa_be_leaf_iv_max(Ahi, (Bhi - 1)), nil);
+                                        false -> nil
+                                    end
+                                end
                             end
-                        end
                     end;
                 false -> nil
             end
@@ -2657,37 +2678,49 @@ xa_be_leaf_iv_apply_imp(St, P, E0) ->
 xa_be_leaf_iv_apply_imp_ks(St, Im, Ks, E0) ->
     case ((Ks =:= nil orelse Ks =:= []) orelse (E0 =:= bot)) of
         true -> E0;
-        false -> case (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, E0, [var, al_car(Ks)])) > 0) of
-            true -> xa_be_leaf_iv_apply_imp_ks(
-                St,
-                Im,
-                al_cdr(Ks),
-                xa_be_leaf_iv_apply_imp_ps(St, maps:get(al_car(Ks), Im, nil), E0)
-            );
-            false -> xa_be_leaf_iv_apply_imp_ks(St, Im, al_cdr(Ks), E0)
-        end
+        false ->
+            Av = xa_be_leaf_iv_opv_env(St, E0, [var, al_car(Ks)]),
+            case (Av =:= bot) of
+                true -> bot;
+                false -> case (xa_be_leaf_iv_lo(Av) > 0) of
+                    true -> xa_be_leaf_iv_apply_imp_ks(
+                        St,
+                        Im,
+                        al_cdr(Ks),
+                        xa_be_leaf_iv_apply_imp_ps(St, maps:get(al_car(Ks), Im, nil), E0)
+                    );
+                    false -> xa_be_leaf_iv_apply_imp_ks(St, Im, al_cdr(Ks), E0)
+                end
+            end
     end.
 
 xa_be_leaf_iv_apply_imp_e0(Cfg, St, P, Pm, Im, Rks, E0) ->
     case ((Rks =:= nil orelse Rks =:= []) orelse (E0 =:= bot)) of
         true -> E0;
-        false -> case ((not maps:is_key(al_car(Rks), Im)) andalso
-            (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, E0, [var, al_car(Rks)])) > 0)) of
-            true -> Par = xa_be_leaf_iv_imp_chain_parent(Cfg, St, P, Pm, E0, Im, al_car(Rks), 4),
-            xa_be_leaf_iv_apply_imp_e0(
-                Cfg,
-                St,
-                P,
-                Pm,
-                Im,
-                al_cdr(Rks),
-                case al_truthy(Par) of
-                    true -> xa_be_leaf_iv_apply_imp_ps(St, maps:get(Par, Im, nil), E0);
-                    false -> E0
+        false ->
+            Av = case maps:is_key(al_car(Rks), Im) of
+                true -> nil;
+                false -> xa_be_leaf_iv_opv_env(St, E0, [var, al_car(Rks)])
+            end,
+            case (Av =:= bot) of
+                true -> bot;
+                false -> case (al_truthy(Av) andalso (xa_be_leaf_iv_lo(Av) > 0)) of
+                    true -> Par = xa_be_leaf_iv_imp_chain_parent(Cfg, St, P, Pm, E0, Im, al_car(Rks), 4),
+                    xa_be_leaf_iv_apply_imp_e0(
+                        Cfg,
+                        St,
+                        P,
+                        Pm,
+                        Im,
+                        al_cdr(Rks),
+                        case al_truthy(Par) of
+                            true -> xa_be_leaf_iv_apply_imp_ps(St, maps:get(Par, Im, nil), E0);
+                            false -> E0
+                        end
+                    );
+                    false -> xa_be_leaf_iv_apply_imp_e0(Cfg, St, P, Pm, Im, al_cdr(Rks), E0)
                 end
-            );
-            false -> xa_be_leaf_iv_apply_imp_e0(Cfg, St, P, Pm, Im, al_cdr(Rks), E0)
-        end
+            end
     end.
 
 %% Find a live-in parent key `n` in `im` implied by `nk > 0` at block `p`'s exit under `e0`, or nil.
@@ -2715,9 +2748,12 @@ xa_be_leaf_iv_apply_imp_ps(St, Pks, E0) ->
         false ->
             Pk = al_car(Pks),
             Av = xa_be_leaf_iv_opv_env(St, E0, [var, Pk]),
-            Nv = case (xa_be_leaf_iv_lo(Av) >= 8) of
-                true -> Av;
-                false -> xa_be_leaf_iv_cs(Av, nil, 8, xa_be_leaf_iv_smax())
+            Nv = case (Av =:= bot) of
+                true -> bot;
+                false -> case (xa_be_leaf_iv_lo(Av) >= 8) of
+                    true -> Av;
+                    false -> xa_be_leaf_iv_cs(Av, nil, 8, xa_be_leaf_iv_smax())
+                end
             end,
             case (Nv =:= bot) of
                 true -> bot;
@@ -2947,6 +2983,10 @@ xa_be_leaf_iv_imp_grow_ns(Cfg, Ks, Fuel) ->
             end
     end.
 
+%% True when AV `av` is non-bot with non-negative signed lower bound `lo(av) >= 0`.
+xa_be_leaf_iv_nonneg_p(Av) ->
+    ((not (Av =:= bot)) andalso (xa_be_leaf_iv_lo(Av) >= 0)).
+
 %% Parent key `x` of non-negative sub-count `nm` (`y > 0 => x > 0`): `l.and x imm`, `l.sub x (imm >= 0)`,
 %% `l.shr`/`l.sar x imm`, `l.fix.word x` (Z), or non-wrapping `l.shl x imm` when `lo(x) >= 0` in `eenv`.
 xa_be_leaf_iv_imp_sub_src(Cfg, St, Eenv, Nm) ->
@@ -2969,7 +3009,7 @@ xa_be_leaf_iv_imp_sub_src(Cfg, St, Eenv, Nm) ->
     end,
     Xk = case ((Op =:= "l.fix.word") andalso (is_list(A0) andalso A0 =/= []) andalso (al_car(A0) =:= var)) of
         true -> Av = xa_be_leaf_iv_opv_env(St, Eenv, A0),
-        case (al_truthy(xa_be_leaf_iv_z(Av)) andalso (xa_be_leaf_iv_lo(Av) >= 0)) of
+        case (al_truthy(xa_be_leaf_iv_nonneg_p(Av)) andalso al_truthy(xa_be_leaf_iv_z(Av))) of
             true -> xa_be_leaf_iv_ckey(Cfg, al_nth(1, A0));
             false -> nil
         end;
@@ -2977,7 +3017,7 @@ xa_be_leaf_iv_imp_sub_src(Cfg, St, Eenv, Nm) ->
             (is_list(A0) andalso A0 =/= []) andalso
             (al_car(A0) =:= var) andalso
             al_truthy(xa_be_leaf_iv_immw(A1))) of
-            true -> case (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, Eenv, A0)) >= 0) of
+            true -> case al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(St, Eenv, A0))) of
                 true -> xa_be_leaf_iv_ckey(Cfg, al_nth(1, A0));
                 false -> nil
             end;
@@ -2985,7 +3025,7 @@ xa_be_leaf_iv_imp_sub_src(Cfg, St, Eenv, Nm) ->
                 (is_list(A1) andalso A1 =/= []) andalso
                 (al_car(A1) =:= var) andalso
                 al_truthy(xa_be_leaf_iv_immw(A0))) of
-                true -> case (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, Eenv, A1)) >= 0) of
+                true -> case al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(St, Eenv, A1))) of
                     true -> xa_be_leaf_iv_ckey(Cfg, al_nth(1, A1));
                     false -> nil
                 end;
@@ -2994,7 +3034,7 @@ xa_be_leaf_iv_imp_sub_src(Cfg, St, Eenv, Nm) ->
                     (al_car(A0) =:= var) andalso
                     al_truthy(xa_be_leaf_iv_immw(A1)) andalso
                     (al_car(xa_be_leaf_iv_immw(A1)) >= 0)) of
-                    true -> case (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, Eenv, A0)) >= 0) of
+                    true -> case al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(St, Eenv, A0))) of
                         true -> xa_be_leaf_iv_ckey(Cfg, al_nth(1, A0));
                         false -> nil
                     end;
@@ -3003,8 +3043,8 @@ xa_be_leaf_iv_imp_sub_src(Cfg, St, Eenv, Nm) ->
                         (al_car(A0) =:= var) andalso
                         (is_list(A1) andalso A1 =/= []) andalso
                         (al_car(A1) =:= var)) of
-                        true -> case ((xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, Eenv, A0)) >= 0) andalso
-                            (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, Eenv, A1)) >= 0)) of
+                        true -> case (al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(St, Eenv, A0))) andalso
+                            al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(St, Eenv, A1)))) of
                             true -> xa_be_leaf_iv_ckey(Cfg, al_nth(1, A0));
                             false -> nil
                         end;
@@ -3012,7 +3052,7 @@ xa_be_leaf_iv_imp_sub_src(Cfg, St, Eenv, Nm) ->
                             (is_list(A0) andalso A0 =/= []) andalso
                             (al_car(A0) =:= var) andalso
                             al_truthy(xa_be_leaf_iv_shcnt(A1))) of
-                            true -> case (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, Eenv, A0)) >= 0) of
+                            true -> case al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(St, Eenv, A0))) of
                                 true -> xa_be_leaf_iv_ckey(Cfg, al_nth(1, A0));
                                 false -> nil
                             end;
@@ -3022,7 +3062,8 @@ xa_be_leaf_iv_imp_sub_src(Cfg, St, Eenv, Nm) ->
                                 al_truthy(xa_be_leaf_iv_shcnt(A1))) of
                                 true -> Av_1 = xa_be_leaf_iv_opv_env(St, Eenv, A0),
                                 P2 = xa_be_leaf_iv_pow2(xa_be_leaf_iv_shcnt(A1)),
-                                case ((xa_be_leaf_iv_lo(Av_1) >= 0) andalso ((xa_be_leaf_iv_hi(Av_1) * P2) =< xa_be_leaf_iv_smax())) of
+                                case (al_truthy(xa_be_leaf_iv_nonneg_p(Av_1)) andalso
+                                    ((xa_be_leaf_iv_hi(Av_1) * P2) =< xa_be_leaf_iv_smax())) of
                                     true -> xa_be_leaf_iv_ckey(Cfg, al_nth(1, A0));
                                     false -> nil
                                 end;
@@ -3116,46 +3157,56 @@ xa_be_leaf_iv_imp_edge_ok_p(St, Pm, E, N, Pk) ->
         true -> al_nth(maps:get(Pk, Pm, nil), Args);
         false -> [var, Pk]
     end,
-    case (xa_be_leaf_iv_hi(xa_be_leaf_iv_opv_env(St, Eenv, On)) =< 0) of
+    Avn = xa_be_leaf_iv_opv_env(St, Eenv, On),
+    Avp = xa_be_leaf_iv_opv_env(St, Eenv, Op),
+    case (Avn =:= bot) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            case (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, Eenv, Op)) >= 8) of
+            case (Avp =:= bot) of
                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                 _ ->
-                    case (is_list(On) andalso On =/= []) of
-                        true ->
-                            case (al_car(On) =:= var) of
-                                true ->
-                                    case (is_list(Op) andalso Op =/= []) of
+                    case (xa_be_leaf_iv_hi(Avn) =< 0) of
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                        _ ->
+                            case (xa_be_leaf_iv_lo(Avp) >= 8) of
+                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                _ ->
+                                    case (is_list(On) andalso On =/= []) of
                                         true ->
-                                            case (al_car(Op) =:= var) of
+                                            case (al_car(On) =:= var) of
                                                 true ->
-                                                    begin
-                                                        SrcPm = xa_be_leaf_iv_imp_pidx(
-                                                            Cfg,
-                                                            xa_air_blk_params(xa_air_v_blk_at(maps:get("blks", Cfg, nil), Src)),
-                                                            0,
-                                                            #{}
-                                                        ),
-                                                        xa_be_leaf_iv_imp_chain_has_p(
-                                                            Cfg,
-                                                            St,
-                                                            Src,
-                                                            SrcPm,
-                                                            Eenv,
-                                                            xa_be_leaf_iv_imp_of(St, Src),
-                                                            xa_be_leaf_iv_ckey(Cfg, al_nth(1, On)),
-                                                            xa_be_leaf_iv_ckey(Cfg, al_nth(1, Op)),
-                                                            4
-                                                        )
+                                                    case (is_list(Op) andalso Op =/= []) of
+                                                        true ->
+                                                            case (al_car(Op) =:= var) of
+                                                                true ->
+                                                                    begin
+                                                                        SrcPm = xa_be_leaf_iv_imp_pidx(
+                                                                            Cfg,
+                                                                            xa_air_blk_params(xa_air_v_blk_at(maps:get("blks", Cfg, nil), Src)),
+                                                                            0,
+                                                                            #{}
+                                                                        ),
+                                                                        xa_be_leaf_iv_imp_chain_has_p(
+                                                                            Cfg,
+                                                                            St,
+                                                                            Src,
+                                                                            SrcPm,
+                                                                            Eenv,
+                                                                            xa_be_leaf_iv_imp_of(St, Src),
+                                                                            xa_be_leaf_iv_ckey(Cfg, al_nth(1, On)),
+                                                                            xa_be_leaf_iv_ckey(Cfg, al_nth(1, Op)),
+                                                                            4
+                                                                        )
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
                                                     end;
                                                 false -> nil
                                             end;
                                         false -> nil
-                                    end;
-                                false -> nil
-                            end;
-                        false -> nil
+                                    end
+                            end
                     end
             end
     end.
@@ -3186,9 +3237,12 @@ xa_be_leaf_iv_blk_imp_ns(St, B, Pm, Frs, Env, Nks, Pks, Acc) ->
         true -> Acc;
         false ->
             N = al_car(Nks),
+            Avn = case maps:is_key(N, Pm) of
+                true -> nil;
+                false -> xa_be_leaf_iv_opv_env(St, Env, [var, N])
+            end,
             Ps1 = case ((not al_truthy(xa_be_leaf_iv_imp_live_in_p(St, B, Pm, N))) orelse
-                ((not maps:is_key(N, Pm)) andalso
-                    (xa_be_leaf_iv_hi(xa_be_leaf_iv_opv_env(St, Env, [var, N])) =< 0))) of
+                ((not maps:is_key(N, Pm)) andalso ((Avn =:= bot) orelse (xa_be_leaf_iv_hi(Avn) =< 0)))) of
                 true -> nil;
                 false -> xa_be_leaf_iv_blk_imp_ps(St, B, Pm, Frs, Env, N, Pks, nil)
             end,
@@ -3212,11 +3266,15 @@ xa_be_leaf_iv_blk_imp_ps(St, B, Pm, Frs, Env, N, Pks, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             Pk = al_car(Pks),
+            Avp = case maps:is_key(Pk, Pm) of
+                true -> nil;
+                false -> xa_be_leaf_iv_opv_env(St, Env, [var, Pk])
+            end,
             Ok = case (not (N =:= Pk)) of
                 true ->
                     case al_truthy(xa_be_leaf_iv_imp_live_in_p(St, B, Pm, Pk)) of
                         true ->
-                            case (maps:is_key(Pk, Pm) orelse (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(St, Env, [var, Pk])) < 8)) of
+                            case (maps:is_key(Pk, Pm) orelse ((not (Avp =:= bot)) andalso (xa_be_leaf_iv_lo(Avp) < 8))) of
                                 true ->
                                     xa_be_leaf_iv_imp_holds_p(St, Pm, Frs, N, Pk);
                                 false -> nil

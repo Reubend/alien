@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 242 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 243 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2508,8 +2508,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto xv = xa_be_leaf_iv_opv_env(st, env, al_head(cas));
     const auto yv = xa_be_leaf_iv_opv_env(st, env, al_nth(int64_t{1}, cas));
-    const auto rt = xa_be_leaf_iv_rf_map(cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, true));
-    const auto rf = xa_be_leaf_iv_rf_map(cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, nullptr));
+    const auto rt = al_if((al_eq(xv, al_sym("bot")) || al_eq(yv, al_sym("bot"))), [&]() { return al_sym("bot"); }, [&]() { return xa_be_leaf_iv_rf_map(cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, true)); });
+    const auto rf = al_if((al_eq(xv, al_sym("bot")) || al_eq(yv, al_sym("bot"))), [&]() { return al_sym("bot"); }, [&]() { return xa_be_leaf_iv_rf_map(cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, nullptr)); });
     const auto et = al_if(al_eq(rt, al_sym("bot")), [&]() { return al_sym("bot"); }, [&]() { return xa_be_leaf_iv_env_merge(env, rt); });
     const auto ef = al_if(al_eq(rf, al_sym("bot")), [&]() { return al_sym("bot"); }, [&]() { return xa_be_leaf_iv_env_merge(env, rf); });
     const auto vx = al_if(al_eq(et, al_sym("bot")), [&]() { return al_sym("bot"); }, [&]() { return xa_be_leaf_iv_sel_op(st, et, cfg, ox, int64_t{3}); });
@@ -2530,7 +2530,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 [[nodiscard]] AlVal xa_be_leaf_iv_sel_op(auto st, auto env, auto cfg, auto o, auto fuel) {
   const auto base = xa_be_leaf_iv_opv_env(st, env, o);
-  if ((fuel <= int64_t{0}) || (!(al_is_pair(o) && al_eq(al_head(o), al_sym("var"))))) {
+  if (al_eq(base, al_sym("bot")) ||
+    (fuel <= int64_t{0}) ||
+    (!(al_is_pair(o) && al_eq(al_head(o), al_sym("var"))))) {
     return base;
   } else {
     const auto r = xa_be_leaf_iv_sel_op_step(
@@ -2554,29 +2556,36 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto as = al_if(al_truthy(ins), [&]() { return xa_be_leaf_iv_vargs(ins); }, [&]() { return nullptr; });
   if (al_equal(op, "l.fix.word") && al_is_pair(as)) {
     const auto a = xa_be_leaf_iv_sel_op(st, env, cfg, al_head(as), fuel);
-    const auto m = xa_be_leaf_iv_mask8(a);
-    const auto t0 = xa_be_x64_attr_flag_p(xa_air_inst_attrs(ins), "tag0");
-    if (al_truthy(t0) && (!al_truthy(xa_be_leaf_iv_z(a)))) {
-      return xa_be_leaf_iv_join(a, m);
+    if (al_eq(a, al_sym("bot"))) {
+      return al_sym("bot");
     } else {
-      return m;
+      const auto m = xa_be_leaf_iv_mask8(a);
+      const auto t0 = xa_be_x64_attr_flag_p(xa_air_inst_attrs(ins), "tag0");
+      if (al_truthy(t0) && (!al_truthy(xa_be_leaf_iv_z(a)))) {
+        return xa_be_leaf_iv_join(a, m);
+      } else {
+        return m;
+      }
     }
   } else if ((al_equal(op, "l.sar") || al_equal(op, "l.shr") || al_equal(op, "l.shl")) &&
     al_is_pair(as) &&
     al_is_pair(al_tail(as))) {
-    return xa_be_leaf_iv_shift(
-      op,
-      xa_be_leaf_iv_sel_op(st, env, cfg, al_head(as), fuel),
-      al_nth(int64_t{1}, as)
-    );
+    const auto a = xa_be_leaf_iv_sel_op(st, env, cfg, al_head(as), fuel);
+    if (al_eq(a, al_sym("bot"))) {
+      return al_sym("bot");
+    } else {
+      return xa_be_leaf_iv_shift(op, a, al_nth(int64_t{1}, as));
+    }
   } else if ((al_equal(op, "l.add") || al_equal(op, "l.sub")) &&
     al_is_pair(as) &&
     al_is_pair(al_tail(as))) {
-    return xa_be_leaf_iv_addsub(
-      al_equal(op, "l.sub"),
-      xa_be_leaf_iv_sel_op(st, env, cfg, al_head(as), fuel),
-      xa_be_leaf_iv_sel_op(st, env, cfg, al_nth(int64_t{1}, as), fuel)
-    );
+    const auto a = xa_be_leaf_iv_sel_op(st, env, cfg, al_head(as), fuel);
+    const auto b = xa_be_leaf_iv_sel_op(st, env, cfg, al_nth(int64_t{1}, as), fuel);
+    if (al_eq(a, al_sym("bot")) || al_eq(b, al_sym("bot"))) {
+      return al_sym("bot");
+    } else {
+      return xa_be_leaf_iv_addsub(al_equal(op, "l.sub"), a, b);
+    }
   } else {
     return nullptr;
   }
@@ -3020,31 +3029,35 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_equal(xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, al_nth(int64_t{1}, das))), ak)) {
       const auto va = xa_be_leaf_iv_opv_env(st, env, oa);
       const auto vb = xa_be_leaf_iv_opv_env(st, env, al_head(das));
-      const auto alo = xa_be_leaf_iv_lo(va);
-      const auto ahi = xa_be_leaf_iv_hi(va);
-      const auto blo = xa_be_leaf_iv_lo(vb);
-      const auto bhi = xa_be_leaf_iv_hi(vb);
-      const auto za = xa_be_leaf_iv_z(va);
-      const auto zb = xa_be_leaf_iv_z(vb);
-      const auto no_ovf = (((bhi - alo) <= xa_be_leaf_iv_smax()) && ((blo - ahi) >= xa_be_leaf_iv_smin()));
-      if (!al_truthy(no_ovf)) {
+      if (al_eq(va, al_sym("bot")) || al_eq(vb, al_sym("bot"))) {
         return nullptr;
-      } else if (al_truthy(align8_p) && al_truthy(za) && al_truthy(zb)) {
-        return xa_be_leaf_iv_sv(
-          true,
-          xa_be_leaf_iv_min(alo, blo),
-          xa_be_leaf_iv_max(ahi, (bhi - int64_t{8})),
-          true
-        );
-      } else if (!(al_truthy(m8_p) || al_truthy(sh_p))) {
-        return xa_be_leaf_iv_sv(
-          true,
-          xa_be_leaf_iv_min(alo, blo),
-          xa_be_leaf_iv_max(ahi, (bhi - int64_t{1})),
-          nullptr
-        );
       } else {
-        return nullptr;
+        const auto alo = xa_be_leaf_iv_lo(va);
+        const auto ahi = xa_be_leaf_iv_hi(va);
+        const auto blo = xa_be_leaf_iv_lo(vb);
+        const auto bhi = xa_be_leaf_iv_hi(vb);
+        const auto za = xa_be_leaf_iv_z(va);
+        const auto zb = xa_be_leaf_iv_z(vb);
+        const auto no_ovf = (((bhi - alo) <= xa_be_leaf_iv_smax()) && ((blo - ahi) >= xa_be_leaf_iv_smin()));
+        if (!al_truthy(no_ovf)) {
+          return nullptr;
+        } else if (al_truthy(align8_p) && al_truthy(za) && al_truthy(zb)) {
+          return xa_be_leaf_iv_sv(
+            true,
+            xa_be_leaf_iv_min(alo, blo),
+            xa_be_leaf_iv_max(ahi, (bhi - int64_t{8})),
+            true
+          );
+        } else if (!(al_truthy(m8_p) || al_truthy(sh_p))) {
+          return xa_be_leaf_iv_sv(
+            true,
+            xa_be_leaf_iv_min(alo, blo),
+            xa_be_leaf_iv_max(ahi, (bhi - int64_t{1})),
+            nullptr
+          );
+        } else {
+          return nullptr;
+        }
       }
     } else {
       return nullptr;
@@ -3265,35 +3278,44 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_iv_apply_imp_ks(auto st, auto im, auto ks, auto e0) {
   if (al_is_null(ks) || al_eq(e0, al_sym("bot"))) {
     return e0;
-  } else if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, e0, al_list(al_sym("var"), al_head(ks)))) > int64_t{0}) {
-    return xa_be_leaf_iv_apply_imp_ks(
-      st,
-      im,
-      al_tail(ks),
-      xa_be_leaf_iv_apply_imp_ps(st, al_get(im, al_head(ks)), e0)
-    );
   } else {
-    return xa_be_leaf_iv_apply_imp_ks(st, im, al_tail(ks), e0);
+    const auto av = xa_be_leaf_iv_opv_env(st, e0, al_list(al_sym("var"), al_head(ks)));
+    if (al_eq(av, al_sym("bot"))) {
+      return al_sym("bot");
+    } else if (xa_be_leaf_iv_lo(av) > int64_t{0}) {
+      return xa_be_leaf_iv_apply_imp_ks(
+        st,
+        im,
+        al_tail(ks),
+        xa_be_leaf_iv_apply_imp_ps(st, al_get(im, al_head(ks)), e0)
+      );
+    } else {
+      return xa_be_leaf_iv_apply_imp_ks(st, im, al_tail(ks), e0);
+    }
   }
 }
 
 [[nodiscard]] AlVal xa_be_leaf_iv_apply_imp_e0(auto cfg, auto st, auto p, auto pm, auto im, auto rks, auto e0) {
   if (al_is_null(rks) || al_eq(e0, al_sym("bot"))) {
     return e0;
-  } else if ((!(al_has(im, al_head(rks)))) &&
-    (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, e0, al_list(al_sym("var"), al_head(rks)))) > int64_t{0})) {
-    const auto par = xa_be_leaf_iv_imp_chain_parent(cfg, st, p, pm, e0, im, al_head(rks), int64_t{4});
-    return xa_be_leaf_iv_apply_imp_e0(
-      cfg,
-      st,
-      p,
-      pm,
-      im,
-      al_tail(rks),
-      al_if(al_truthy(par), [&]() { return xa_be_leaf_iv_apply_imp_ps(st, al_get(im, par), e0); }, [&]() { return e0; })
-    );
   } else {
-    return xa_be_leaf_iv_apply_imp_e0(cfg, st, p, pm, im, al_tail(rks), e0);
+    const auto av = al_if(al_has(im, al_head(rks)), [&]() { return nullptr; }, [&]() { return xa_be_leaf_iv_opv_env(st, e0, al_list(al_sym("var"), al_head(rks))); });
+    if (al_eq(av, al_sym("bot"))) {
+      return al_sym("bot");
+    } else if (al_truthy(av) && (xa_be_leaf_iv_lo(av) > int64_t{0})) {
+      const auto par = xa_be_leaf_iv_imp_chain_parent(cfg, st, p, pm, e0, im, al_head(rks), int64_t{4});
+      return xa_be_leaf_iv_apply_imp_e0(
+        cfg,
+        st,
+        p,
+        pm,
+        im,
+        al_tail(rks),
+        al_if(al_truthy(par), [&]() { return xa_be_leaf_iv_apply_imp_ps(st, al_get(im, par), e0); }, [&]() { return e0; })
+      );
+    } else {
+      return xa_be_leaf_iv_apply_imp_e0(cfg, st, p, pm, im, al_tail(rks), e0);
+    }
   }
 }
 
@@ -3324,7 +3346,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto pk = al_head(pks);
     const auto av = xa_be_leaf_iv_opv_env(st, e0, al_list(al_sym("var"), pk));
-    const auto nv = al_if((xa_be_leaf_iv_lo(av) >= int64_t{8}), [&]() { return av; }, [&]() { return xa_be_leaf_iv_cs(av, nullptr, int64_t{8}, xa_be_leaf_iv_smax()); });
+    const auto nv = [&]() -> AlVal {
+      if (al_eq(av, al_sym("bot"))) {
+        return al_sym("bot");
+      } else if (xa_be_leaf_iv_lo(av) >= int64_t{8}) {
+        return av;
+      } else {
+        return xa_be_leaf_iv_cs(av, nullptr, int64_t{8}, xa_be_leaf_iv_smax());
+      }
+    }();
     if (al_eq(nv, al_sym("bot"))) {
       return al_sym("bot");
     } else if (al_truthy(xa_be_leaf_iv_eqv(nv, av))) {
@@ -3547,6 +3577,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// True when AV `av` is non-bot with non-negative signed lower bound `lo(av) >= 0`.
+[[nodiscard]] AlVal xa_be_leaf_iv_nonneg_p(auto av) {
+  return ((!(al_eq(av, al_sym("bot")))) && (xa_be_leaf_iv_lo(av) >= int64_t{0}));
+}
+
 /// Parent key `x` of non-negative sub-count `nm` (`y > 0 => x > 0`): `l.and x imm`, `l.sub x (imm >= 0)`,
 /// `l.shr`/`l.sar x imm`, `l.fix.word x` (Z), or non-wrapping `l.shl x imm` when `lo(x) >= 0` in `eenv`.
 [[nodiscard]] AlVal xa_be_leaf_iv_imp_sub_src(auto cfg, auto st, auto eenv, auto nm) {
@@ -3558,7 +3593,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto xk = [&]() -> AlVal {
     if (al_equal(op, "l.fix.word") && al_is_pair(a0) && al_eq(al_head(a0), al_sym("var"))) {
       const auto av = xa_be_leaf_iv_opv_env(st, eenv, a0);
-      if (al_truthy(xa_be_leaf_iv_z(av)) && (xa_be_leaf_iv_lo(av) >= int64_t{0})) {
+      if (al_truthy(xa_be_leaf_iv_nonneg_p(av)) && al_truthy(xa_be_leaf_iv_z(av))) {
         return xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, a0));
       } else {
         return nullptr;
@@ -3567,7 +3602,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_is_pair(a0) &&
       al_eq(al_head(a0), al_sym("var")) &&
       al_truthy(xa_be_leaf_iv_immw(a1))) {
-      if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a0)) >= int64_t{0}) {
+      if (al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(st, eenv, a0)))) {
         return xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, a0));
       } else {
         return nullptr;
@@ -3576,7 +3611,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_is_pair(a1) &&
       al_eq(al_head(a1), al_sym("var")) &&
       al_truthy(xa_be_leaf_iv_immw(a0))) {
-      if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a1)) >= int64_t{0}) {
+      if (al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(st, eenv, a1)))) {
         return xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, a1));
       } else {
         return nullptr;
@@ -3586,7 +3621,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_eq(al_head(a0), al_sym("var")) &&
       al_truthy(xa_be_leaf_iv_immw(a1)) &&
       (al_head(xa_be_leaf_iv_immw(a1)) >= int64_t{0})) {
-      if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a0)) >= int64_t{0}) {
+      if (al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(st, eenv, a0)))) {
         return xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, a0));
       } else {
         return nullptr;
@@ -3596,8 +3631,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_eq(al_head(a0), al_sym("var")) &&
       al_is_pair(a1) &&
       al_eq(al_head(a1), al_sym("var"))) {
-      if ((xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a0)) >= int64_t{0}) &&
-        (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a1)) >= int64_t{0})) {
+      if (al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(st, eenv, a0))) &&
+        al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(st, eenv, a1)))) {
         return xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, a0));
       } else {
         return nullptr;
@@ -3606,7 +3641,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_is_pair(a0) &&
       al_eq(al_head(a0), al_sym("var")) &&
       al_truthy(xa_be_leaf_iv_shcnt(a1))) {
-      if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a0)) >= int64_t{0}) {
+      if (al_truthy(xa_be_leaf_iv_nonneg_p(xa_be_leaf_iv_opv_env(st, eenv, a0)))) {
         return xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, a0));
       } else {
         return nullptr;
@@ -3617,7 +3652,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_truthy(xa_be_leaf_iv_shcnt(a1))) {
       const auto av = xa_be_leaf_iv_opv_env(st, eenv, a0);
       const auto p2 = xa_be_leaf_iv_pow2(xa_be_leaf_iv_shcnt(a1));
-      if ((xa_be_leaf_iv_lo(av) >= int64_t{0}) &&
+      if (al_truthy(xa_be_leaf_iv_nonneg_p(av)) &&
         ((xa_be_leaf_iv_hi(av) * p2) <= xa_be_leaf_iv_smax())) {
         return xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, a0));
       } else {
@@ -3721,43 +3756,55 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto eenv = al_nth(int64_t{3}, e);
   const auto on = al_if(al_has(pm, n), [&]() { return al_nth(al_get(pm, n), args); }, [&]() { return al_list(al_sym("var"), n); });
   const auto op = al_if(al_has(pm, pk), [&]() { return al_nth(al_get(pm, pk), args); }, [&]() { return al_list(al_sym("var"), pk); });
+  const auto avn = xa_be_leaf_iv_opv_env(st, eenv, on);
+  const auto avp = xa_be_leaf_iv_opv_env(st, eenv, op);
   return al_or(
-    (xa_be_leaf_iv_hi(xa_be_leaf_iv_opv_env(st, eenv, on)) <= int64_t{0}),
+    al_eq(avn, al_sym("bot")),
     [&]() -> AlVal {
       return al_or(
-        (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, op)) >= int64_t{8}),
+        al_eq(avp, al_sym("bot")),
         [&]() -> AlVal {
-          return al_and(
-            al_is_pair(on),
+          return al_or(
+            (xa_be_leaf_iv_hi(avn) <= int64_t{0}),
             [&]() -> AlVal {
-              return al_and(
-                al_eq(al_head(on), al_sym("var")),
+              return al_or(
+                (xa_be_leaf_iv_lo(avp) >= int64_t{8}),
                 [&]() -> AlVal {
                   return al_and(
-                    al_is_pair(op),
+                    al_is_pair(on),
                     [&]() -> AlVal {
                       return al_and(
-                        al_eq(al_head(op), al_sym("var")),
+                        al_eq(al_head(on), al_sym("var")),
                         [&]() -> AlVal {
-                          return [&]() -> AlVal {
-                            const auto src_pm = xa_be_leaf_iv_imp_pidx(
-                              cfg,
-                              xa_air_blk_params(xa_air_v_blk_at(al_get(cfg, "blks"), src)),
-                              int64_t{0},
-                              AlMap{}
-                            );
-                            return xa_be_leaf_iv_imp_chain_has_p(
-                              cfg,
-                              st,
-                              src,
-                              src_pm,
-                              eenv,
-                              xa_be_leaf_iv_imp_of(st, src),
-                              xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, on)),
-                              xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, op)),
-                              int64_t{4}
-                            );
-                          }();
+                          return al_and(
+                            al_is_pair(op),
+                            [&]() -> AlVal {
+                              return al_and(
+                                al_eq(al_head(op), al_sym("var")),
+                                [&]() -> AlVal {
+                                  return [&]() -> AlVal {
+                                    const auto src_pm = xa_be_leaf_iv_imp_pidx(
+                                      cfg,
+                                      xa_air_blk_params(xa_air_v_blk_at(al_get(cfg, "blks"), src)),
+                                      int64_t{0},
+                                      AlMap{}
+                                    );
+                                    return xa_be_leaf_iv_imp_chain_has_p(
+                                      cfg,
+                                      st,
+                                      src,
+                                      src_pm,
+                                      eenv,
+                                      xa_be_leaf_iv_imp_of(st, src),
+                                      xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, on)),
+                                      xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, op)),
+                                      int64_t{4}
+                                    );
+                                  }();
+                                }
+                              );
+                            }
+                          );
                         }
                       );
                     }
@@ -3796,10 +3843,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return acc;
   } else {
     const auto n = al_head(nks);
+    const auto avn = al_if(al_has(pm, n), [&]() { return nullptr; }, [&]() { return xa_be_leaf_iv_opv_env(st, env, al_list(al_sym("var"), n)); });
     const auto ps1 = [&]() -> AlVal {
       if ((!(al_truthy(xa_be_leaf_iv_imp_live_in_p(st, b, pm, n)))) ||
-        ((!(al_has(pm, n))) &&
-          (xa_be_leaf_iv_hi(xa_be_leaf_iv_opv_env(st, env, al_list(al_sym("var"), n))) <= int64_t{0}))) {
+        ((!(al_has(pm, n))) && (al_eq(avn, al_sym("bot")) || (xa_be_leaf_iv_hi(avn) <= int64_t{0})))) {
         return nullptr;
       } else {
         return xa_be_leaf_iv_blk_imp_ps(st, b, pm, frs, env, n, pks, nullptr);
@@ -3823,6 +3870,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return al_reverse(acc);
   } else {
     const auto pk = al_head(pks);
+    const auto avp = al_if(al_has(pm, pk), [&]() { return nullptr; }, [&]() { return xa_be_leaf_iv_opv_env(st, env, al_list(al_sym("var"), pk)); });
     const auto ok = al_and(
       (!(al_equal(n, pk))),
       [&]() -> AlVal {
@@ -3830,8 +3878,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           xa_be_leaf_iv_imp_live_in_p(st, b, pm, pk),
           [&]() -> AlVal {
             return al_and(
-              (al_has(pm, pk) ||
-                (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, env, al_list(al_sym("var"), pk))) < int64_t{8})),
+              (al_has(pm, pk) || ((!(al_eq(avp, al_sym("bot")))) && (xa_be_leaf_iv_lo(avp) < int64_t{8}))),
               [&]() -> AlVal {
                 return xa_be_leaf_iv_imp_holds_p(st, pm, frs, n, pk);
               }

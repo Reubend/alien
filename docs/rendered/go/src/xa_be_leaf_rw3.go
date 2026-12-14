@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 157 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1095,28 +1095,35 @@ func xaBeLeafRwR3w(ref any, jn any) any {
 }
 
 // (R5) `(ret (call.rt (sym rt_w1d_u64_to_val) r))` whose box is read only by that `ret` of a C `-> u64` export:
-// return r (sort `i64-raw`, `rp = unsigned`).
+// return r (sort `i64-raw`, `rp = unsigned`), declining if r already carries conflicting `'signed` provenance.
 func xaBeLeafRwR5(ref any, bn any) any {
 	b := xaBeLeafRwBlk(ref, bn)
 	ta := func() any { if (alTruthy(b) && alEqual(xaBeLeafRwTop(b), "ret")) { return xaAirTermArgs(xaBeLeafRbTerm(b)) }; return nil }()
 	v := func() any { if (alTruthy(ta) && (alTail(ta) == nil)) { return xaBeLeafRwVname(alHead(ta)) }; return nil }()
 	ci := func() any { if alTruthy(v) { return xaBeLeafRwDinst(ref, v) }; return nil }()
-	if ((ci == nil) ||
-		(!(alEqual(alGet(ref, "cret"), "u64"))) ||
-		(!(alEqual(xaBeLeafRwRtSym(ci), "rt_w1d_u64_to_val"))) ||
-		(!(xaListLen(xaAirInstArgs(ci)) == 2)) ||
-		(!(xaBeLeafRwNuses(ref, v) == 1)) ||
-		(xaBeLeafRwVname(xaBeLeafRwArg(ci, 1)) == nil)) {
+	x := func() any {
+		if (alTruthy(ci) &&
+			alEqual(alGet(ref, "cret"), "u64") &&
+			alEqual(xaBeLeafRwRtSym(ci), "rt_w1d_u64_to_val") &&
+			(xaListLen(xaAirInstArgs(ci)) == 2) &&
+			(xaBeLeafRwNuses(ref, v) == 1)) {
+			return xaBeLeafRwArg(ci, 1)
+		} else {
+			return nil
+		}
+	}()
+	xn := func() any { if alTruthy(x) { return xaBeLeafRwVname(x) }; return nil }()
+	rp := alGet(ref, "rp")
+	if ((xn == nil) || (alHas(rp, xn) && (!(alEq(alGet(rp, xn), alSym("unsigned")))))) {
 		return alSym("fail")
 	} else {
-		x := xaBeLeafRwArg(ci, 1)
 		return xaBeLeafRwDirty(
 			xaBeLeafRwLog(
 				alPut(xaBeLeafRwDelDef(
 					xaBeLeafRwSetTerm(ref, bn, xaAirMkTerm("ret", []any{x}, nil, nil)),
 					v,
 					alSym("r5"),
-				), "rp", alPut(alGet(ref, "rp"), xaBeLeafRwVname(x), alSym("unsigned"))),
+				), "rp", alPut(rp, xn, alSym("unsigned"))),
 				[]any{alSym("r5"), bn},
 			),
 		)
@@ -2287,6 +2294,14 @@ func xaBeLeafRwR5u64Prune(ref any, an any, bm any, cm any) any {
 	}
 }
 
+// True when returning `u64` carrier `v` under C `-> u64` does not conflict with an existing `'signed` `rp` on its raw word.
+func xaBeLeafRwR5u64RetOkP(ref any, bm any, v any) any {
+	rp := alGet(ref, "rp")
+	rn := func() any { if alHas(bm, v) { return xaBeLeafRwVname(alGet(bm, v)) }; return v }()
+	return (alEqual(alGet(ref, "cret"), "u64") &&
+		((rn == nil) || (!(alHas(rp, rn))) || alEq(alGet(rp, rn), alSym("unsigned"))))
+}
+
 func xaBeLeafRwR5u64Keep(ref any, an any, bm any, cm any, ks any, acc any) any {
 	if (ks == nil) {
 		return acc
@@ -2300,7 +2315,7 @@ func xaBeLeafRwR5u64Keep(ref any, an any, bm any, cm any, ks any, acc any) any {
 			alTail(ks),
 			func() any {
 				if (alTruthy(xaBeLeafRwR5u64ProdOkP(ref, bm, cm, v)) &&
-					alTruthy(xaBeLeafRwR5u64UsesOkP(ref, an, cm, v, xaBeLeafRwSites(ref, v)))) {
+					alTruthy(xaBeLeafRwR5u64UsesOkP(ref, an, bm, cm, v, xaBeLeafRwSites(ref, v)))) {
 					return alPut(acc, v, alGet(cm, v))
 				} else {
 					return acc
@@ -2336,7 +2351,7 @@ func xaBeLeafRwR5u64ProdOkP(ref any, bm any, cm any, v any) any {
 	}
 }
 
-func xaBeLeafRwR5u64UsesOkP(ref any, an any, cm any, v any, ss any) any {
+func xaBeLeafRwR5u64UsesOkP(ref any, an any, bm any, cm any, v any, ss any) any {
 	if (ss == nil) {
 		return true
 	} else {
@@ -2356,7 +2371,7 @@ func xaBeLeafRwR5u64UsesOkP(ref any, an any, cm any, v any, ss any) any {
 					return true
 				} else if (alEq(nth(1, s), alSym("term")) &&
 					alEqual(alStr(xaAirTermOp(i)), "ret") &&
-					alEqual(alGet(ref, "cret"), "u64")) {
+					alTruthy(xaBeLeafRwR5u64RetOkP(ref, bm, v))) {
 					return true
 				} else if alEqual(rsym, "rt_w1d_val_to_low_u64") {
 					return true
@@ -2392,7 +2407,7 @@ func xaBeLeafRwR5u64UsesOkP(ref any, an any, cm any, v any, ss any) any {
 				}
 			}(),
 			func() any {
-				return xaBeLeafRwR5u64UsesOkP(ref, an, cm, v, alTail(ss))
+				return xaBeLeafRwR5u64UsesOkP(ref, an, bm, cm, v, alTail(ss))
 			},
 		)
 	}
@@ -3041,7 +3056,7 @@ func xaBeLeafRwR5u64Rp(rp any, cm any, bm any, ks any) any {
 			}
 		}()
 		return xaBeLeafRwR5u64Rp(
-			func() any { if alTruthy(rn) { return alPut(rp, rn, alSym("unsigned")) }; return rp }(),
+			func() any { if (alTruthy(rn) && (!(alHas(rp, rn)))) { return alPut(rp, rn, alSym("unsigned")) }; return rp }(),
 			cm,
 			bm,
 			alTail(ks),

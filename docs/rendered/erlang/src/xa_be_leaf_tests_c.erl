@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 72 fns, 0 structs | 6 effectful]
+% [Alien pure view (erlang) | 73 fns, 0 structs | 6 effectful]
 -module(alien_mod).
--export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_stc_mod_unify/4, xa_be_leaf_stc_fm/2, xa_be_leaf_stc_mod_splice/2, xa_be_leaf_fx_r2z/2, xa_be_leaf_fx_gm/1, xa_be_leaf_fx_vsh/1, xa_be_leaf_fx_r7b_join/0, xa_be_leaf_fx_r7b_eq/0, xa_be_leaf_fx_r11bj/0, xa_be_leaf_fx_r3w/4, xa_be_leaf_fx_r3w_u64be/0, xa_be_leaf_stc_w4a2_b0_cases/0, xa_be_leaf_fx_diamond_dag/2, xa_be_leaf_stc_w4a2_sp_cases/0, xa_be_leaf_fx_fixw/3, xa_be_leaf_fx_fixw_var/2, xa_be_leaf_stc_ret_imm/1, xa_be_leaf_stc_ret_imm_b/4, xa_be_leaf_fx_dead_calls/1, xa_be_leaf_fx_dead_calls_loop/3, xa_be_leaf_stc_w4a2_r2_cases/0, xa_be_leaf_st_write_fixw/2, xa_be_leaf_stc_fixw_fast/3, xa_be_leaf_st_write_fill/2, xa_be_leaf_stc_csh_cases/0, xa_be_leaf_stc_w4a3_cls_cases/0, xa_be_leaf_stc_stk_ok/7, xa_be_leaf_stc_w4a3_mir_cases/0, xa_be_leaf_stc_w4a3_r2_cases/0, xa_be_leaf_stc_w4a3_r3_asm_cases/0, xa_be_leaf_stc_w4a3_r3_mir_cases/0, xa_be_leaf_stc_w4a3_r4_asm_cases/0, xa_be_leaf_stc_w4c_air_cases/0, xa_be_leaf_stc_w4c_mir_cases/0, xa_be_leaf_stc_w4d_air_cases/0, xa_be_leaf_stc_w4d_iv_cases/0, xa_be_leaf_stc_w4d_r2_iv_cases/0, xa_be_leaf_stc_w4d_gm_mod/3, xa_be_leaf_stc_w4d_gm_1e9/2, xa_be_leaf_stc_w4d_gm_neg/1, xa_be_leaf_stc_w4d_r2_rw_cases/0, xa_be_leaf_partc_selftest/0]).
+-export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_stc_mod_unify/4, xa_be_leaf_stc_fm/2, xa_be_leaf_stc_mod_splice/2, xa_be_leaf_fx_r2z/2, xa_be_leaf_fx_gm/1, xa_be_leaf_fx_vsh/1, xa_be_leaf_fx_r7b_join/0, xa_be_leaf_fx_r7b_eq/0, xa_be_leaf_fx_r11bj/0, xa_be_leaf_fx_r3w/4, xa_be_leaf_fx_r3w_u64be/0, xa_be_leaf_stc_w4a2_b0_cases/0, xa_be_leaf_fx_diamond_dag/2, xa_be_leaf_stc_w4a2_sp_cases/0, xa_be_leaf_fx_fixw/3, xa_be_leaf_fx_fixw_var/2, xa_be_leaf_stc_ret_imm/1, xa_be_leaf_stc_ret_imm_b/4, xa_be_leaf_fx_dead_calls/1, xa_be_leaf_fx_dead_calls_loop/3, xa_be_leaf_stc_w4a2_r2_cases/0, xa_be_leaf_st_write_fixw/2, xa_be_leaf_stc_fixw_fast/3, xa_be_leaf_st_write_fill/2, xa_be_leaf_stc_csh_cases/0, xa_be_leaf_stc_w4a3_cls_cases/0, xa_be_leaf_stc_stk_ok/7, xa_be_leaf_stc_w4a3_mir_cases/0, xa_be_leaf_stc_w4a3_r2_cases/0, xa_be_leaf_stc_w4a3_r3_asm_cases/0, xa_be_leaf_stc_w4a3_r3_mir_cases/0, xa_be_leaf_stc_w4a3_r4_asm_cases/0, xa_be_leaf_stc_w4c_air_cases/0, xa_be_leaf_stc_w4c_mir_cases/0, xa_be_leaf_stc_w4d_air_cases/0, xa_be_leaf_stc_w4d_iv_cases/0, xa_be_leaf_stc_w4d_r2_iv_cases/0, xa_be_leaf_stc_w4d_gm_mod/3, xa_be_leaf_stc_w4d_gm_1e9/2, xa_be_leaf_stc_w4d_gm_neg/1, xa_be_leaf_stc_w4d_r2_rw_cases/0, xa_be_leaf_stc_w4d_sel_rp_cases/0, xa_be_leaf_partc_selftest/0]).
 
 %% `-O2` AIR-L of the spilling four-argument `f64` kernel `f64-wide` (bench/leaf_cabi/frames.aln).
 xa_be_leaf_fx_f64wide() ->
@@ -4691,6 +4691,39 @@ xa_be_leaf_stc_w4d_r2_rw_cases() ->
         ]
     ].
 
+%% Wave 4D path-sensitive `l.select` `'bot` propagation and R5/R5u64 signed `rp` provenance preservation regressions.
+xa_be_leaf_stc_w4d_sel_rp_cases() ->
+    SelPfx = ("(air-module m (func f ((a val) (b val)) -> (val)" ++ " (block e ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))" ++ "  (= (c0 b1) (l.ge wa (i 0))) (br c0 e1 bad))" ++ " (block e1 () (= (c1 b1) (l.le wa (i 800))) (br c1 e2 bad))" ++ " (block e2 () (= (c2 b1) (l.ge wb (i 0))) (br c2 e3 bad))" ++ " (block e3 () (= (c3 b1) (l.le wb (i 800))) (br c3 e4 bad))" ++ " (block e4 () (= (z i64) (l.sub wa (i 160))) (= (cz b1) (l.ge z (i 0))) (br cz ok bad))" ++ " (block bad () (= (zz val) (h.const (i 0))) (ret zz))"),
+    SelFw = (SelPfx ++ " (block ok () (= (zf val) (l.fix.word z) (attr tag0 t)) (= (cs b1) (l.lt wa (i 80)))" ++ "  (= (sr val) (l.select cs zf b)) (ret sr))))"),
+    SelShl = (SelPfx ++ " (block ok () (= (y i64) (l.shl z (i 1))) (= (cs b1) (l.lt wa (i 80)))" ++ "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))"),
+    SelAdd = (SelPfx ++ " (block ok () (= (y i64) (l.add z wb)) (= (cs b1) (l.lt wa (i 80)))" ++ "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))"),
+    Afw = xa_be_leaf_st_an(SelFw, [["a" | "tagged-61-signed"], ["b" | "tagged-61-signed"]]),
+    Ashl = xa_be_leaf_st_an(SelShl, [["a" | "tagged-61-signed"], ["b" | "tagged-61-signed"]]),
+    Aadd = xa_be_leaf_st_an(SelAdd, [["a" | "tagged-61-signed"], ["b" | "tagged-61-signed"]]),
+    RpRet = ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))" ++ " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w))" ++ "  (ret bv))))"),
+    RpMod = ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))" ++ " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (d val) (h.const (i 7))) (= (wd i64) (l.val.bits d))" ++ "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w)) (= (w0 i64) (l.val.bits bv))" ++ "  (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))" ++ " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3)))" ++ "  (= (rm i64) (l.srem s0 s1)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))" ++ " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))" ++ " (block mjn ((mr val)) (ret mr))))"),
+    RefR5 = begin
+        R0 = xa_be_leaf_rw_of_fn_ex(xa_be_leaf_st_fn(RpRet, ""), [["x" | "i64"]], "u64", #{}),
+        al_put(R0, "rp", al_put(maps:get("rp", R0, nil), "w", signed))
+    end,
+    RefM = begin
+        R0_1 = xa_be_leaf_rw_of_fn_ex(xa_be_leaf_st_fn(RpMod, ""), [["x" | "i64"]], "u64", #{}),
+        al_put(R0_1, "rp", al_put(maps:get("rp", R0_1, nil), "w", signed))
+    end,
+    ResM = xa_be_leaf_rw_r5u64(RefM),
+    [
+        ["w4d-sel-bot-fixword-exact-live-arm", xa_be_leaf_st_av(Afw, "ok", "sr"), [0, 800, true]],
+        ["w4d-sel-bot-shl-exact-live-arm", xa_be_leaf_st_av(Ashl, "ok", "sr"), [0, 800, true]],
+        ["w4d-sel-bot-add-exact-live-arm", xa_be_leaf_st_av(Aadd, "ok", "sr"), [0, 800, true]],
+        ["w4d-r5-signed-rp-conflict-declines", xa_be_leaf_rw_r5(RefR5, "e"), fail],
+        ["w4d-r5u64-signed-rp-ret-conflict-declines", xa_be_leaf_rw_r5u64(RefR5), fail],
+        [
+            "w4d-r5u64-signed-rp-nonret-preserves-signed",
+            ((not (ResM =:= fail)) andalso (maps:get("w", maps:get("rp", ResM, nil), nil) =:= signed)),
+            true
+        ]
+    ].
+
 %% Part C self-test entry: "OK <n>" or raises.
 xa_be_leaf_partc_selftest() ->
     ("OK " ++ al_str(xa_be_leaf_st_loop(
@@ -4733,7 +4766,10 @@ xa_be_leaf_partc_selftest() ->
                                                                             xa_be_leaf_stc_w4d_air_cases(),
                                                                             xa_append_fast(
                                                                                 xa_be_leaf_stc_w4d_iv_cases(),
-                                                                                xa_append_fast(xa_be_leaf_stc_w4d_r2_iv_cases(), xa_be_leaf_stc_w4d_r2_rw_cases())
+                                                                                xa_append_fast(
+                                                                                    xa_be_leaf_stc_w4d_r2_iv_cases(),
+                                                                                    xa_append_fast(xa_be_leaf_stc_w4d_r2_rw_cases(), xa_be_leaf_stc_w4d_sel_rp_cases())
+                                                                                )
                                                                             )
                                                                         )
                                                                     )
