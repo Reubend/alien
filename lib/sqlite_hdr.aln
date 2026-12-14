@@ -263,16 +263,23 @@
   (def lock-page-of ((page-size i64)) -> i64
     (if (fx<= page-size 0) 0 (fx+ (fx/ 1073741824 page-size) 1)))
 
-  ;; True when pg has valid page geometry, non-negative bounds and a full pow2 table (seals forged Pager traps).
+  ;; True when pg has valid page geometry, backed readable bounds and a full pow2 table (seals forged Pager traps).
   (def pager-valid? ((pg Pager)) -> bool
     (let ((ps (pager-page-size pg))
           (u (pager-usable pg))
           (np (pager-npages pg))
           (rd (pager-readable pg)))
-      (and (fx>= ps 512) (fx<= ps 65536) (fx= (fxand ps (fx- ps 1)) 0)
-           (fx>= u 480) (fx<= u ps)
-           (fx>= np 0) (fx>= rd 0) (fx<= rd 2147483647)
-           (fx>= (len (pager-pow2 pg)) 2099))))
+      (if (or (fx< ps 512) (fx> ps 65536) (not (fx= (fxand ps (fx- ps 1)) 0))
+              (fx< u 480) (fx> u ps)
+              (fx< np 0) (fx< rd 0) (fx> rd 2147483647)
+              (fx< (len (pager-pow2 pg)) 2099))
+        nil
+        (let* ((dp (fx/ (len (pager-data pg)) ps))
+               (fl (len (pager-frames pg)))
+               (fp (if (fx> fl 0) (fx- fl 1) 0))
+               (max-rd (if (fx> fp dp) fp dp)))
+          (and (fx<= rd max-rd)
+               (fx<= (slot-limit pg) 1073741791))))))
 
   ;; Byte offset of page pgno within page-src, or -1 when pgno is 0, past the end, the lock-byte page
   ;; or missing from both the WAL and the main file.

@@ -1628,18 +1628,32 @@
 (def- rep-sql-s ((unit str) (n i64) (sb !strbuf)) -> str
   (if (fx<= n 0) (strbuf-to-str sb) (rep-sql-s unit (fx- n 1) (strbuf-push-str! sb unit))))
 
-;; Verifies O(1) stack depth on long LIKE wildcard retry, multi-column CREATE TABLE, and streaming GROUP BY agg.
+;; Build a VALUES list of n distinct group rows (i, i) for streaming GROUP BY growth checks.
+(def- grp-vals ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx> i n)
+    (strbuf-to-str sb)
+    (grp-vals (fx+ i 1) n (strbuf-push-str! sb (cat (if (fx> i 1) "," "") "(" (str i) "," (str i) ")")))))
+
+;; Verifies O(1) stack depth on long LIKE wildcard retry, multi-word CAST typename, AND chains, and streaming GROUP BY resize.
 (def- t-wasm-stack ((tl Tally)) -> Tally
   (let* ((pat (cat (rep-sql-s "%a" 1500 (strbuf-new 4096)) "%"))
          (hay (rep-sql-s "x" 4000 (strbuf-new 4096)))
          (ok-like (fx= (st/like-match-eval hay pat "") 0))
          (db0 (sql/sql-open))
-         (ok-agg (match (sql/sql-exec db0 "CREATE TABLE t(k INT, v INT); INSERT INTO t VALUES (1,10),(1,20),(2,30); SELECT k, SUM(v), COUNT(v) FROM t GROUP BY k ORDER BY k;")
-                   ((r/Ok run) (fx= (len (sql/sqlrun-results run)) 3))
+         (big-type (cat "SELECT CAST(1 AS " (rep-sql-s "a " 4000 (strbuf-new 8192)) "int)"))
+         (ok-type (match (sql/sql-query db0 big-type) ((r/Ok sr) (fx= (len (sql/sqlresult-rows sr)) 1)) ((r/Err _) nil)))
+         (and-q (cat "SELECT 1 WHERE 1=1" (rep-sql-s " AND 1=1" 150 (strbuf-new 2048))))
+         (ok-and (match (sql/sql-query db0 and-q) ((r/Ok sr) (fx= (len (sql/sqlresult-rows sr)) 1)) ((r/Err _) nil)))
+         (grp-sql (cat "CREATE TABLE g(k INT, v INT); INSERT INTO g VALUES " (grp-vals 1 130 (strbuf-new 2048))
+                       "; SELECT k, SUM(v), AVG(v) FROM g GROUP BY k ORDER BY k;"))
+         (ok-agg (match (sql/sql-exec db0 grp-sql)
+                   ((r/Ok run) (fx= (len (sql/sqlresult-rows (nth 2 (sql/sqlrun-results run)))) 130))
                    ((r/Err _) nil))))
     (->> tl
       (ckb "wasm-stack sql_text like-retry 1500 wildcards" ok-like)
-      (ckb "wasm-stack sql_agg stream-rows + sql_parse p-defs" ok-agg)
+      (ckb "sql_parse linear p-typename 4000 words" ok-type)
+      (ckb "sql_bind linear split-and-list 150 conjuncts" ok-and)
+      (ckb "sql_agg stream-rows resize 130 groups" ok-agg)
       (ckb "sql_text split-on empty sep terminates" (equal (st/split-on "abc" "" 0 nil) (list "abc")))
       (ckb "sql_text count-occ empty sep terminates" (fx= (st/count-occ "abc" "" 0 0) 0)))))
 

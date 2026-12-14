@@ -867,12 +867,24 @@
   ;; Scale of an integer (0) or Dec64 DwVal.
   (def- dw-val-scale ((v DwVal)) -> i64 (match v ((DwValDec64 _ sc) sc) (_ 0)))
 
+  ;; Compute exact 10^k as an arbitrary-precision int (fast path via dw-dec-scale-pow10 for k in 0..9).
+  (def- pow10-int-lp ((k i64) (acc int)) -> int
+    (if (fx<= k 0) acc (pow10-int-lp (fx- k 1) (* acc 10))))
+
+  ;; Exact power of 10 for any non-negative decimal scale difference (returns 1 if k <= 0).
+  (def- dec-pow10-int ((k i64)) -> int
+    (cond
+      ((fx<= k 0) 1)
+      ((fx<= k 9) (dw-dec-scale-pow10 k))
+      ((fx> k 308) 1)
+      (t (pow10-int-lp (fx- k 9) 1000000000))))
+
   ;; Exact unscaled value of an integer or Dec64 DwVal at scale `to` (at least its own scale; may be a BigInt).
   (def- dw-val-unscaled ((v DwVal) (to i64)) -> int
     (match v
-      ((DwValI32 x) (if (fx= to 0) x (* x (dw-dec-scale-pow10 to))))
-      ((DwValI64 x) (if (fx= to 0) x (* x (dw-dec-scale-pow10 to))))
-      ((DwValDec64 x sc) (if (fx= to sc) x (* x (dw-dec-scale-pow10 (fx- to sc)))))
+      ((DwValI32 x) (if (fx<= to 0) x (* x (dec-pow10-int to))))
+      ((DwValI64 x) (if (fx<= to 0) x (* x (dec-pow10-int to))))
+      ((DwValDec64 x sc) (if (fx<= to sc) x (* x (dec-pow10-int (fx- to sc)))))
       (_ 0)))
 
   ;; DOUBLE cast of a numeric DwVal, the same conversion the vectorized f64 filters apply to integer literals.
@@ -882,7 +894,11 @@
       ((DwValF32 x) x)
       ((DwValI32 x) (f64 x))
       ((DwValI64 x) (f64 x))
-      ((DwValDec64 x sc) (f64/ (f64 x) (f64 (dw-dec-scale-pow10 sc))))
+      ((DwValDec64 x sc)
+       (cond
+         ((fx< sc 0) (f64* (f64 x) (f64 (dec-pow10-int (fx- 0 sc)))))
+         ((fx<= sc 9) (f64/ (f64 x) (f64 (dw-dec-scale-pow10 sc))))
+         (t (f64/ (f64 x) (f64 (dec-pow10-int sc))))))
       (_ 0.0)))
 
   ;; Orders two non-NULL numeric DwVals of different variants by value: exactly across integer and Dec64 scales,
@@ -923,9 +939,9 @@
        (match b
          (DwValNull -1)
          ((DwValDec64 y s2)
-          ;; Exact cross-scale comparison via widened arbitrary-precision int!
-          (let* ((lx (if (fx< s1 s2) (* x (dw-dec-scale-pow10 (fx- s2 s1))) x))
-                 (ly (if (fx< s2 s1) (* y (dw-dec-scale-pow10 (fx- s1 s2))) y)))
+          ;; Exact cross-scale comparison via widened arbitrary-precision int (handles any scale without -1 wrap).
+          (let* ((lx (if (fx< s1 s2) (* x (dec-pow10-int (fx- s2 s1))) x))
+                 (ly (if (fx< s2 s1) (* y (dec-pow10-int (fx- s1 s2))) y)))
             (cond ((< lx ly) -1) ((> lx ly) 1) (t 0))))
          (_ (dw-cmp-mixed a b))))
       ((DwValF32 x)

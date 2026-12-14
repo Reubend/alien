@@ -500,6 +500,25 @@
   ;; 2. General 5-Kind Row HashJoin (Inner, Left, Semi, Anti, NullAwareAnti + residual_on)
   ;; ---------------------------------------------------------------------------
 
+  ;; Canonical hash key for a non-NULL float aligned with dw-val-eq (integral fixnum floats share "I<n>" with ints).
+  (def- join-f64-key ((x f64)) -> str
+    (if (and (s/dw-f64-finite-p x)
+             (not (f64< x -1152921504606846976.0))
+             (f64< x 1152921504606846976.0)
+             (f64= x (f64 (f64->int x))))
+      (cat "I" (str (f64->int x)))
+      (let ((pr (s/dw-f64-canon-bits x)))
+        (cat "F" (str (car pr)) ":" (str (cdr pr))))))
+
+  ;; Canonical hash key for DwValDec64 aligned with dw-val-eq (exact integer -> "I<n>", scale 0..9 -> "D", else "C").
+  (def- join-dec64-key ((x i64) (sc i64)) -> str
+    (if (and (fx>= sc 0) (fx<= sc 9))
+      (let ((p (s/dw-dec-scale-pow10 sc)))
+        (if (fx= (fxmod x p) 0)
+          (cat "I" (str (fx/ x p)))
+          (cat "D" (str (* x (s/dw-dec-scale-pow10 (fx- 9 sc)))))))
+      (cat "C" (str sc) ":" (str x))))
+
   ;; Encode non-NULL join key columns of row into canonical key string, or nil if ANY key col is NULL!
   (def- join-key-str-loop ((row (pvec s/DwVal)) (kcols (pvec i64)) (i i64) (n i64) (acc (list str))) -> (? str)
     (if (fx>= i n)
@@ -510,10 +529,10 @@
           (let ((vs (match v
                       ((s/DwValI64 x) (cat "I" (str x)))
                       ((s/DwValI32 x) (cat "I" (str x)))
-                      ((s/DwValF64 x) (let ((pr (s/dw-f64-canon-bits x))) (cat "F" (str (car pr)) ":" (str (cdr pr)))))
-                      ((s/DwValF32 x) (let ((pr (s/dw-f64-canon-bits x))) (cat "F" (str (car pr)) ":" (str (cdr pr)))))
+                      ((s/DwValF64 x) (join-f64-key x))
+                      ((s/DwValF32 x) (join-f64-key x))
                       ((s/DwValBool b) (if b "T" "F"))
-                      ((s/DwValDec64 x sc) (cat "D" (str (* x (s/dw-dec-scale-pow10 (fx- 9 sc))))))
+                      ((s/DwValDec64 x sc) (join-dec64-key x sc))
                       ((s/DwValStr st) (cat "S" (str (len st)) ":" st))
                       ((s/DwValBytes st) (cat "B" (str (len st)) ":" st))
                       (s/DwValNull ""))))

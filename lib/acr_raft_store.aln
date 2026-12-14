@@ -208,8 +208,8 @@
            (enc-str (walentry-v1 e))
            (enc-str (walentry-v2 e)))))
 
-  ;; Map serialized tag string back to a canonical Raft command symbol.
-  (def- tag-from-str ((s str)) -> sym
+  ;; Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags.
+  (def- tag-from-str ((s str)) -> (? sym)
     (cond
       ((equal s "put") 'put)
       ((equal s "del") 'del)
@@ -217,9 +217,9 @@
       ((equal s "noop") 'noop)
       ((equal s "cfg-add") 'cfg-add)
       ((equal s "cfg-rem") 'cfg-rem)
-      (t (sym s))))
+      (t nil)))
 
-  ;; Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1.
+  ;; Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag.
   (def- dec-wal-entry ((s str) (off i64) (end i64)) -> (? (pair WalEntry i64))
     (if (fx> (fx+ off 18) end)
       nil
@@ -229,15 +229,17 @@
              (t-end (fx+ (fx+ off 18) tlen)))
         (if (or (fx< tm 0) (fx< idx 1) (fx> t-end end))
           nil
-          (let ((kr (dec-str s t-end end)))
-            (if (null kr) nil
-              (let ((v1r (dec-str s (cdr kr) end)))
-                (if (null v1r) nil
-                  (let ((v2r (dec-str s (cdr v1r) end)))
-                    (if (null v2r) nil
-                      (cons (make-walentry tm idx (tag-from-str (sub s (fx+ off 18) t-end))
-                              (car kr) (car v1r) (car v2r))
-                            (cdr v2r))))))))))))
+          (let ((tag (tag-from-str (sub s (fx+ off 18) t-end))))
+            (if (null tag)
+              nil
+              (let ((kr (dec-str s t-end end)))
+                (if (null kr) nil
+                  (let ((v1r (dec-str s (cdr kr) end)))
+                    (if (null v1r) nil
+                      (let ((v2r (dec-str s (cdr v1r) end)))
+                        (if (null v2r) nil
+                          (cons (make-walentry tm idx tag (car kr) (car v1r) (car v2r))
+                                (cdr v2r))))))))))))))
 
   ;; Encode a list of WalEntry records.
   (def- enc-entries-loop ((es (list WalEntry)) (acc (list str))) -> str

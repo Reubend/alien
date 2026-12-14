@@ -1501,21 +1501,42 @@
     (GenMinMax (best (? s/DwVal)))
     (GenDistinct (seen (map str bool))))
 
+  ;; Promote a non-empty IntSum117 accumulator into SafeNeumaier so int+float SUM/AVG is order-independent.
+  (def- isum->sn ((is s/IntSum117)) -> s/SafeNeumaier
+    (let ((r (s/dw-isum-finalize is)))
+      (s/make-safeneumaier (if (null r) 0.0 (f64 r)) 0.0 0 0 nil (s/intsum117-cnt is))))
+
+  ;; Canonical hash key for a non-NULL float aligned with dw-val-eq (integral fixnum floats share "I<n>" with ints).
+  (def- agg-f64-key ((x f64)) -> str
+    (if (and (s/dw-f64-finite-p x)
+             (not (f64< x -1152921504606846976.0))
+             (f64< x 1152921504606846976.0)
+             (f64= x (f64 (f64->int x))))
+      (cat "I" (str (f64->int x)))
+      (let ((pr (s/dw-f64-canon-bits x)))
+        (cat "F" (str (car pr)) ":" (str (cdr pr))))))
+
+  ;; Canonical hash key for DwValDec64 aligned with dw-val-eq (exact integer -> "I<n>", scale 0..9 -> "D", else "C").
+  (def- agg-dec64-key ((x i64) (sc i64)) -> str
+    (if (and (fx>= sc 0) (fx<= sc 9))
+      (let ((p (s/dw-dec-scale-pow10 sc)))
+        (if (fx= (fxmod x p) 0)
+          (cat "I" (str (fx/ x p)))
+          (cat "D" (str (* x (s/dw-dec-scale-pow10 (fx- 9 sc)))))))
+      (cat "C" (str sc) ":" (str x))))
+
   ;; Canonical string key for a non-NULL DwVal used by COUNT(DISTINCT).
   (def- distinct-val-key ((v s/DwVal)) -> str
     (match v
       (s/DwValNull "N")
       ((s/DwValI64 x) (cat "I" (str x)))
       ((s/DwValI32 x) (cat "I" (str x)))
-      ((s/DwValF64 x) (let ((pr (s/dw-f64-canon-bits x))) (cat "F" (str (car pr)) ":" (str (cdr pr)))))
-      ((s/DwValF32 x) (let ((pr (s/dw-f64-canon-bits x))) (cat "F" (str (car pr)) ":" (str (cdr pr)))))
+      ((s/DwValF64 x) (agg-f64-key x))
+      ((s/DwValF32 x) (agg-f64-key x))
       ((s/DwValBool b) (if b "B1" "B0"))
       ((s/DwValStr st) (cat "S" (str (len st)) ":" st))
       ((s/DwValBytes st) (cat "Y" (str (len st)) ":" st))
-      ((s/DwValDec64 x sc)
-       (if (and (fx>= sc 0) (fx<= sc 9))
-         (cat "D" (str (* x (s/dw-dec-scale-pow10 (fx- 9 sc)))))
-         (cat "C" (str sc) ":" (str x))))
+      ((s/DwValDec64 x sc) (agg-dec64-key x sc))
       (_ "X")))
 
   ;; Initialize one GenAggState for spec.
@@ -1576,11 +1597,13 @@
            ((s/DwValF64 x)
             (match st
               ((GenFltSum sn) (res/Ok (GenFltSum (s/dw-sn-add sn x))))
-              (_ (res/Err (s/DwErrTypeError "cannot mix f64 into integer/decimal SUM")))))
+              ((GenIntSum is) (res/Ok (GenFltSum (s/dw-sn-add (isum->sn is) x))))
+              (_ (res/Err (s/DwErrTypeError "cannot mix f64 into decimal SUM")))))
            ((s/DwValF32 x)
             (match st
               ((GenFltSum sn) (res/Ok (GenFltSum (s/dw-sn-add sn x))))
-              (_ (res/Err (s/DwErrTypeError "cannot mix f32 into integer/decimal SUM")))))
+              ((GenIntSum is) (res/Ok (GenFltSum (s/dw-sn-add (isum->sn is) x))))
+              (_ (res/Err (s/DwErrTypeError "cannot mix f32 into decimal SUM")))))
            (_ (res/Err (s/DwErrTypeError "SUM unsupported for non-numeric value"))))))
       (p/AggAvg
        (if (s/dw-val-null-p v)
@@ -1616,11 +1639,13 @@
            ((s/DwValF64 x)
             (match st
               ((GenFltSum sn) (res/Ok (GenFltSum (s/dw-sn-add sn x))))
-              (_ (res/Err (s/DwErrTypeError "cannot mix f64 into integer/decimal AVG")))))
+              ((GenIntAvg is) (res/Ok (GenFltSum (s/dw-sn-add (isum->sn is) x))))
+              (_ (res/Err (s/DwErrTypeError "cannot mix f64 into decimal AVG")))))
            ((s/DwValF32 x)
             (match st
               ((GenFltSum sn) (res/Ok (GenFltSum (s/dw-sn-add sn x))))
-              (_ (res/Err (s/DwErrTypeError "cannot mix f32 into integer/decimal AVG")))))
+              ((GenIntAvg is) (res/Ok (GenFltSum (s/dw-sn-add (isum->sn is) x))))
+              (_ (res/Err (s/DwErrTypeError "cannot mix f32 into decimal AVG")))))
            (_ (res/Err (s/DwErrTypeError "AVG unsupported for non-numeric value"))))))
       (p/AggMin
        (res/Ok (if (s/dw-val-null-p v)
@@ -1686,18 +1711,10 @@
                    (s/DwValNull "N")
                    ((s/DwValI64 x) (cat "I" (str x)))
                    ((s/DwValI32 x) (cat "I" (str x)))
-                   ((s/DwValF64 x)
-                    (let ((pr (s/dw-f64-canon-bits x)))
-                      (cat "F" (str (car pr)) ":" (str (cdr pr)))))
-                   ((s/DwValF32 x)
-                    (let ((pr (s/dw-f64-canon-bits x)))
-                      (cat "F" (str (car pr)) ":" (str (cdr pr)))))
+                   ((s/DwValF64 x) (agg-f64-key x))
+                   ((s/DwValF32 x) (agg-f64-key x))
                    ((s/DwValBool b) (if b "T" "F"))
-                   ((s/DwValDec64 x sc)
-                    ;; Normalize to canonical scale=9 integer so equal cross-scale decimals hash identically!
-                    (if (and (fx>= sc 0) (fx<= sc 9))
-                      (cat "D" (str (* x (s/dw-dec-scale-pow10 (fx- 9 sc)))))
-                      (cat "C" (str sc) ":" (str x))))
+                   ((s/DwValDec64 x sc) (agg-dec64-key x sc))
                    ((s/DwValStr st) (cat "S" (str (len st)) ":" st))
                    ((s/DwValBytes st) (cat "B" (str (len st)) ":" st)))))
         (row-group-key row gcs (fx+ i 1) n (cons (cat (bytes-u32 (len vs)) vs) acc)))))

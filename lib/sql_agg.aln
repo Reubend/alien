@@ -54,10 +54,6 @@
   (def- copy-i64 ((src i64-vec) (i i64) (n i64) (dst !i64-vec)) -> !i64-vec
     (if (fx>= i n) dst (copy-i64 src (fx+ i 1) n (i64-vec-set dst i (i64-vec-ref src i)))))
 
-  ;; Builds a list of n 0.0 values for fresh !f64-vec allocation.
-  (def- f64-zeros ((n i64) (acc (list f64))) -> (list f64)
-    (if (fx<= n 0) acc (f64-zeros (fx- n 1) (cons 0.0 acc))))
-
   ;; Copies n entries from src f64-vec into freshly grown dst !f64-vec.
   (def- copy-f64 ((src f64-vec) (i i64) (n i64) (dst !f64-vec)) -> !f64-vec
     (if (fx>= i n) dst (copy-f64 src (fx+ i 1) n (f64-vec-set dst i (f64-vec-ref src i)))))
@@ -150,15 +146,18 @@
             (stream-rows 0 (fx* ng ns) row rest cfg (put gmap k ng) (fx+ ng 1) cap
                          (cons (cons k ng) keys-rev) (cons row reps-rev) cnts isums rsums flags))
            (t
-            (let* ((ncap (fx* cap 2))
-                   (old-sz (fx* cap ns))
-                   (new-sz (fx* ncap ns))
-                   ((c2 !i64-vec) (copy-i64 cnts 0 old-sz (i64-vec-make new-sz 0)))
-                   ((i2 !i64-vec) (copy-i64 isums 0 old-sz (i64-vec-make new-sz 0)))
-                   ((r2 !f64-vec) (copy-f64 rsums 0 old-sz (f64-vec-from-list (f64-zeros new-sz nil))))
-                   ((f2 !u8-vec) (copy-u8 flags 0 old-sz (u8-vec-make new-sz 0))))
-              (stream-rows 0 (fx* ng ns) row rest cfg (put gmap k ng) (fx+ ng 1) ncap
-                           (cons (cons k ng) keys-rev) (cons row reps-rev) c2 i2 r2 f2))))))))
+            (let* ((max-cap (if (fx> ns 0) (fx/ 33554432 ns) 33554432))
+                   (ncap (if (fx> cap (fx/ max-cap 2)) max-cap (fx* cap 2))))
+              (if (fx<= ncap cap)
+                (fail "aggregate memory limit exceeded")
+                (let* ((old-sz (fx* cap ns))
+                       (new-sz (fx* ncap ns))
+                       ((c2 !i64-vec) (copy-i64 cnts 0 old-sz (i64-vec-make new-sz 0)))
+                       ((i2 !i64-vec) (copy-i64 isums 0 old-sz (i64-vec-make new-sz 0)))
+                       ((r2 !f64-vec) (copy-f64 rsums 0 old-sz (f64-vec-make new-sz 0.0)))
+                       ((f2 !u8-vec) (copy-u8 flags 0 old-sz (u8-vec-make new-sz 0))))
+                  (stream-rows 0 (fx* ng ns) row rest cfg (put gmap k ng) (fx+ ng 1) ncap
+                               (cons (cons k ng) keys-rev) (cons row reps-rev) c2 i2 r2 f2))))))))))
 
   ;; Lexicographic comparison of two group keys under vcompare.
   (def- (key-cmp v) ((a (list v)) (b (list v)) (vcompare (fn (v v) i64))) -> i64
@@ -248,5 +247,7 @@
            (cfg (make-aggcfg gb svec ns env ev vkey null-p num-info vcompare mk-null mk-int mk-real vcat-fn))
            (cap 64)
            (sz (if (fx> ns 0) (fx* cap ns) 1)))
-      (stream-rows -1 0 (vec) rows cfg (map) 0 cap nil nil
-                   (i64-vec-make sz 0) (i64-vec-make sz 0) (f64-vec-from-list (f64-zeros sz nil)) (u8-vec-make sz 0)))))
+      (if (fx> sz 33554432)
+        (fail "aggregate memory limit exceeded")
+        (stream-rows -1 0 (vec) rows cfg (map) 0 cap nil nil
+                     (i64-vec-make sz 0) (i64-vec-make sz 0) (f64-vec-make sz 0.0) (u8-vec-make sz 0))))))
