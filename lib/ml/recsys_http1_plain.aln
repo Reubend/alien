@@ -490,16 +490,24 @@
                  (cons 'err 505))
                 (t (cons 'err 400)))))))))
 
-  ;; Parses header lines from buf[pos..end) until empty CRLF. Enforces RFC 9112 anti-smuggling rules.
+  ;; Joins accumulated duplicate header values in wire order with ", " in O(N) total time.
+  (def- finalize-dup-hdrs ((ks (list str)) (dups (map str (list str))) (hdrs (map str str))) -> (map str str)
+    (if (null ks)
+      hdrs
+      (let ((k (car ks)))
+        (finalize-dup-hdrs (cdr ks) dups (put hdrs k (string-join (reverse (get dups k)) ", "))))))
+
+  ;; Parses header lines from buf[pos..end) until empty CRLF. Enforces RFC 9112 anti-smuggling rules in O(N).
   (def- parse-headers-loop ((buf str) (pos i64) (end i64) (count i64) (max-hdrs i64)
-                            (max-body i64) (hdrs (map str str))
+                            (max-body i64) (hdrs (map str str)) (dups (map str (list str)))
                             (seen-cl bool) (cl-val i64) (seen-te bool) (seen-host bool)) -> (pair sym any)
     (let ((cr (find-strict-crlf buf pos end)))
       (cond
         ((eq (car cr) 'err) (cons 'err 400))
         ((eq (car cr) 'need) (cons 'need 0))
         ((fx= (cdr cr) pos)
-         (cons 'ok (list (fx+ pos 2) hdrs seen-cl cl-val seen-te seen-host)))
+         (let ((final-h (if (fx= (len dups) 0) hdrs (finalize-dup-hdrs (map-keys dups) dups hdrs))))
+           (cons 'ok (list (fx+ pos 2) final-h seen-cl cl-val seen-te seen-host))))
         ((fx>= count max-hdrs) (cons 'err 431))
         (t
          (let* ((line-end (cdr cr))
@@ -523,21 +531,26 @@
                               (if (eq (car pc) 'err)
                                 pc
                                 (parse-headers-loop buf next-pos end (fx+ count 1) max-hdrs max-body
-                                                    (put hdrs name val) t (cdr pc) seen-te seen-host)))))
+                                                    (put hdrs name val) dups t (cdr pc) seen-te seen-host)))))
                          ((equal name "transfer-encoding")
                           (if (or seen-te seen-cl (not (equal (ascii-lower-loop val 0 (len val) nil) "chunked")))
                             (cons 'err 400)
                             (parse-headers-loop buf next-pos end (fx+ count 1) max-hdrs max-body
-                                                (put hdrs name "chunked") seen-cl cl-val t seen-host)))
+                                                (put hdrs name "chunked") dups seen-cl cl-val t seen-host)))
                          ((equal name "host")
                           (if (or seen-host (not (valid-host-val-p val)))
                             (cons 'err 400)
                             (parse-headers-loop buf next-pos end (fx+ count 1) max-hdrs max-body
-                                                (put hdrs name val) seen-cl cl-val seen-te t)))
+                                                (put hdrs name val) dups seen-cl cl-val seen-te t)))
                          (t
-                          (let ((merged (if (has hdrs name) (cat (get hdrs name) ", " val) val)))
+                          (if (has hdrs name)
+                            (let ((prev (if (has dups name) (get dups name) (list (get hdrs name)))))
+                              (parse-headers-loop buf next-pos end (fx+ count 1) max-hdrs max-body
+                                                  hdrs (put dups name (cons val prev))
+                                                  seen-cl cl-val seen-te seen-host))
                             (parse-headers-loop buf next-pos end (fx+ count 1) max-hdrs max-body
-                                                (put hdrs name merged) seen-cl cl-val seen-te seen-host)))))))))))))))
+                                                (put hdrs name val) dups
+                                                seen-cl cl-val seen-te seen-host)))))))))))))))
 
   ;; Parses an HTTP/1.x request head from buf according to cfg caps.
   ;; Returns (need . 0), (err . status-code), or (ok . head-map).
@@ -564,7 +577,7 @@
                     (hdr-scan-end (if (fx> n hb-cap) hb-cap n))
                     (hr (parse-headers-loop buf (fx+ (cdr rl-cr) 2) hdr-scan-end 0
                                             (http1cfg-max-headers cfg) (http1cfg-max-body-bytes cfg)
-                                            (map) nil 0 nil nil)))
+                                            (map) (map) nil 0 nil nil)))
                (cond
                  ((eq (car hr) 'err) hr)
                  ((eq (car hr) 'need)
@@ -642,33 +655,46 @@
              (t (scan-head-delim s (fx+ i 2) end))))
           (t (scan-head-delim s (fx+ i 1) end))))))
 
-  ;; Reads bytes into buf until CRLFCRLF (or cap/framing error), then parses the request head once.
-  (def- read-head-loop! ((fd i64) (buf str) (scan-from i64) (cfg Http1Cfg) (deadline-ns i64)) -> (pair sym any) !io
-    (let* ((n (len buf))
-           (hb-cap (http1cfg-max-header-bytes cfg))
+  ;; Returns the trailing <= 3 bytes of s to check CRLFCRLF / bare CR/LF across TCP chunk boundaries in O(1).
+  (def- tail-upto3 ((s str)) -> str
+    (let ((n (len s))) (if (fx> n 3) (sub s (fx- n 3) n) s)))
+
+  ;; Reads bytes into an O(N) chunk list until CRLFCRLF (or cap/framing error), then parses the request head once.
+  (def- read-head-chunks! ((fd i64) (chunks (list str)) (total i64) (tail3 str) (saw-lf bool)
+                           (win-ready bool) (cfg Http1Cfg) (deadline-ns i64)) -> (pair sym any) !io
+    (let* ((hb-cap (http1cfg-max-header-bytes cfg))
            (rl-cap (http1cfg-max-req-line-bytes cfg))
-           (rl-end (if (fx> n (fx+ rl-cap 2)) (fx+ rl-cap 2) n))
-           (ready (or (fx>= n hb-cap)
-                      (and (fx> n (fx+ rl-cap 1)) (fx< (find-byte buf 0 rl-end 10) 0))
-                      (not (fx= (scan-head-delim buf scan-from n) -1)))))
+           (ready (or win-ready (fx>= total hb-cap) (and (not saw-lf) (fx> total (fx+ rl-cap 1))))))
       (if ready
-        (let ((pr (parse-request-head buf cfg)))
+        (let* ((buf (bytes-concat (reverse chunks)))
+               (pr (parse-request-head buf cfg)))
           (if (not (eq (car pr) 'need))
             (cons (car pr) (cons (cdr pr) buf))
             (let ((r (read-more-bounded! fd 8192 deadline-ns)))
               (cond
                 ((eq (car r) 'ok)
-                 (let ((next-scan (if (fx> n 3) (fx- n 3) 0)))
-                   (read-head-loop! fd (cat buf (cdr r)) next-scan cfg deadline-ns)))
+                 (let* ((c (cdr r)) (win (cat (tail-upto3 buf) c))
+                        (lf2 (or saw-lf (fx>= (find-byte c 0 (len c) 10) 0)))
+                        (wr2 (not (fx= (scan-head-delim win 0 (len win)) -1))))
+                   (read-head-chunks! fd (list c buf) (fx+ (len buf) (len c)) (tail-upto3 win) lf2 wr2 cfg deadline-ns)))
                 ((eq (car r) 'timeout) (cons 'timeout (cons 408 buf)))
                 (t r)))))
         (let ((r (read-more-bounded! fd 8192 deadline-ns)))
           (cond
             ((eq (car r) 'ok)
-             (let ((next-scan (if (fx> n 3) (fx- n 3) 0)))
-               (read-head-loop! fd (cat buf (cdr r)) next-scan cfg deadline-ns)))
-            ((eq (car r) 'timeout) (cons 'timeout (cons 408 buf)))
+             (let* ((c (cdr r)) (win (cat tail3 c))
+                    (lf2 (or saw-lf (fx>= (find-byte c 0 (len c) 10) 0)))
+                    (wr2 (not (fx= (scan-head-delim win 0 (len win)) -1))))
+               (read-head-chunks! fd (cons c chunks) (fx+ total (len c)) (tail-upto3 win) lf2 wr2 cfg deadline-ns)))
+            ((eq (car r) 'timeout) (cons 'timeout (cons 408 (bytes-concat (reverse chunks)))))
             (t r))))))
+
+  ;; Entry wrapper reading an HTTP/1.x request head in O(N) time without per-read string concatenation.
+  (def- read-head-loop! ((fd i64) (buf str) (_scan-from i64) (cfg Http1Cfg) (deadline-ns i64)) -> (pair sym any) !io
+    (let* ((n (len buf))
+           (lf0 (fx>= (find-byte buf 0 n 10) 0))
+           (wr0 (not (fx= (scan-head-delim buf 0 n) -1))))
+      (read-head-chunks! fd (list buf) n (tail-upto3 buf) lf0 wr0 cfg deadline-ns)))
 
   ;; Accumulates exactly need bytes starting from buf, returning (ok . (body . leftover)) or err/timeout/eof.
   (def- read-exact-loop! ((fd i64) (need i64) (have i64) (chunks (list str)) (deadline-ns i64)) -> (pair sym any) !io
@@ -685,25 +711,37 @@
           (let ((c (cdr r)))
             (read-exact-loop! fd need (fx+ have (len c)) (cons c chunks) deadline-ns))))))
 
-  ;; Reads one strict CRLF-terminated line from buf/fd up to max-len bytes, returning over-code on length overflow.
-  (def- read-crlf-line! ((fd i64) (buf str) (max-len i64) (over-code i64) (deadline-ns i64)) -> (pair sym any) !io
+  ;; Reads one strict CRLF-terminated line from buf[pos..) without copying unread bytes; returns (ok . (line buf2 pos2)).
+  (def- read-crlf-line-at! ((fd i64) (buf str) (pos i64) (chunks (list str)) (have i64)
+                            (max-len i64) (over-code i64) (deadline-ns i64)) -> (pair sym any) !io
     (let* ((n (len buf))
-           (lim (if (fx> n (fx+ max-len 2)) (fx+ max-len 2) n))
-           (cr (find-strict-crlf buf 0 lim)))
+           (avail (fx- n pos))
+           (lim (if (fx> avail (fx+ max-len 2)) (fx+ pos (fx+ max-len 2)) n))
+           (cr (if (null chunks) (find-strict-crlf buf pos lim) (cons 'need 0))))
       (cond
         ((eq (car cr) 'err) (cons 'err 400))
         ((eq (car cr) 'ok)
-         (if (fx> (cdr cr) max-len)
+         (if (fx> (fx- (cdr cr) pos) max-len)
            (cons 'err over-code)
-           (cons 'ok (cons (sub buf 0 (cdr cr)) (sub buf (fx+ (cdr cr) 2) n)))))
-        ((or (fx> n (fx+ max-len 1))
-             (and (fx= n (fx+ max-len 1)) (not (fx= (byte buf max-len) 13))))
+           (cons 'ok (list (sub buf pos (cdr cr)) buf (fx+ (cdr cr) 2)))))
+        ((or (fx> have (fx+ max-len 1))
+             (and (null chunks) (fx= avail (fx+ max-len 1)) (not (fx= (byte buf (fx+ pos max-len)) 13))))
          (cons 'err over-code))
         (t
          (let ((r (read-more-bounded! fd 4096 deadline-ns)))
            (if (not (eq (car r) 'ok))
              r
-             (read-crlf-line! fd (cat buf (cdr r)) max-len over-code deadline-ns)))))))
+             (let* ((c (cdr r))
+                    (base-cs (if (null chunks) (if (fx< pos n) (list (sub buf pos n)) nil) chunks))
+                    (cs1 (cons c base-cs))
+                    (have1 (fx+ have (len c)))
+                    (tail-cr (and (pairp base-cs) (fx> (len (car base-cs)) 0)
+                                  (fx= (byte (car base-cs) (fx- (len (car base-cs)) 1)) 13)))
+                    (has-nl (or (fx>= (find-byte c 0 (len c) 10) 0) (fx>= (find-byte c 0 (len c) 13) 0) tail-cr)))
+               (if (or has-nl (fx> have1 (fx+ max-len 1)))
+                 (let ((joined (bytes-concat (reverse cs1))))
+                   (read-crlf-line-at! fd joined 0 nil (len joined) max-len over-code deadline-ns))
+                 (read-crlf-line-at! fd "" 0 cs1 have1 max-len over-code deadline-ns)))))))))
 
   ;; Returns t iff lowercased trailer field name is prohibited by RFC 9110 section 6.5.1.
   (def- forbidden-trailer-name-p ((name str)) -> bool
@@ -724,40 +762,44 @@
                    (valid-hdr-val-p line (fx+ colon 1) n)
                    (not (forbidden-trailer-name-p (ascii-lower-loop line 0 colon nil))))))))))
 
-  ;; Consumes chunked trailer lines until an empty CRLF line, enforcing RFC 9112 syntax, count, and framing budget.
-  (def- read-trailers-loop! ((fd i64) (buf str) (count i64) (max-hdrs i64)
+  ;; Consumes chunked trailer lines from buf[pos..) in O(N) without copying unread bytes per line.
+  (def- read-trailers-loop! ((fd i64) (buf str) (pos i64) (count i64) (max-hdrs i64)
                              (meta-rem i64) (deadline-ns i64)) -> (pair sym any) !io
     (if (fx< meta-rem 2)
       (cons 'err 431)
       (let* ((lim0 (fx- meta-rem 2))
              (lim (if (fx< lim0 4096) lim0 4096))
-             (lr (read-crlf-line! fd buf lim 431 deadline-ns)))
+             (lr (read-crlf-line-at! fd buf pos nil (fx- (len buf) pos) lim 431 deadline-ns)))
         (if (not (eq (car lr) 'ok))
           lr
-          (let* ((line (car (cdr lr)))
-                 (rest (cdr (cdr lr)))
+          (let* ((info (cdr lr))
+                 (line (nth 0 info))
+                 (buf1 (nth 1 info))
+                 (pos1 (nth 2 info))
                  (llen (len line))
                  (wire-len (fx+ llen 2)))
             (cond
               ((fx> wire-len meta-rem) (cons 'err 431))
-              ((fx= llen 0) (cons 'ok rest))
+              ((fx= llen 0) (cons 'ok (if (fx>= pos1 (len buf1)) "" (sub buf1 pos1 (len buf1)))))
               ((fx>= count max-hdrs) (cons 'err 431))
               ((not (valid-trailer-line-p line)) (cons 'err 400))
-              (t (read-trailers-loop! fd rest (fx+ count 1) max-hdrs (fx- meta-rem wire-len) deadline-ns))))))))
+              (t (read-trailers-loop! fd buf1 pos1 (fx+ count 1) max-hdrs (fx- meta-rem wire-len) deadline-ns))))))))
 
-  ;; Decodes an RFC 9112 chunked transfer body, debiting every chunk-size line (with CRLF) and trailer from meta-rem.
-  (def- read-chunked-loop! ((fd i64) (buf str) (acc (list str)) (total i64)
+  ;; Decodes an RFC 9112 chunked transfer body from buf[pos..) in O(N) without O(N^2) remainder re-slicing.
+  (def- read-chunked-loop! ((fd i64) (buf str) (pos i64) (acc (list str)) (total i64)
                             (chunks-n i64) (meta-rem i64)
                             (cfg Http1Cfg) (deadline-ns i64)) -> (pair sym any) !io
     (if (fx< meta-rem 2)
       (cons 'err 400)
       (let* ((lim0 (fx- meta-rem 2))
              (line-lim (if (fx< lim0 4096) lim0 4096))
-             (lr (read-crlf-line! fd buf line-lim 400 deadline-ns)))
+             (lr (read-crlf-line-at! fd buf pos nil (fx- (len buf) pos) line-lim 400 deadline-ns)))
         (if (not (eq (car lr) 'ok))
           lr
-          (let* ((line (car (cdr lr)))
-                 (rest (cdr (cdr lr)))
+          (let* ((info (cdr lr))
+                 (line (nth 0 info))
+                 (buf1 (nth 1 info))
+                 (pos1 (nth 2 info))
                  (wire-len (fx+ (len line) 2))
                  (cs (parse-chunk-size-line line)))
             (cond
@@ -768,21 +810,28 @@
                      (meta-rem2 (fx- meta-rem wire-len)))
                  (cond
                    ((fx= sz 0)
-                    (let ((tr (read-trailers-loop! fd rest 0 (http1cfg-max-headers cfg) meta-rem2 deadline-ns)))
+                    (let ((tr (read-trailers-loop! fd buf1 pos1 0 (http1cfg-max-headers cfg) meta-rem2 deadline-ns)))
                       (if (not (eq (car tr) 'ok))
                         tr
                         (cons 'ok (cons (bytes-concat (reverse acc)) (cdr tr))))))
                    ((fx>= chunks-n 16384) (cons 'err 400))
                    ((fx> sz (fx- (http1cfg-max-body-bytes cfg) total))
                     (cons 'err 413))
+                   ((fx<= (fx+ sz 2) (fx- (len buf1) pos1))
+                    (let ((c-end (fx+ pos1 sz)))
+                      (if (and (fx= (byte buf1 c-end) 13) (fx= (byte buf1 (fx+ c-end 1)) 10))
+                        (read-chunked-loop! fd buf1 (fx+ c-end 2) (cons (sub buf1 pos1 c-end) acc)
+                                            (fx+ total sz) (fx+ chunks-n 1) meta-rem2 cfg deadline-ns)
+                        (cons 'err 400))))
                    (t
-                    (let ((er (read-exact-loop! fd (fx+ sz 2) (len rest) (list rest) deadline-ns)))
+                    (let* ((rem-s (if (fx>= pos1 (len buf1)) "" (sub buf1 pos1 (len buf1))))
+                           (er (read-exact-loop! fd (fx+ sz 2) (len rem-s) (list rem-s) deadline-ns)))
                       (if (not (eq (car er) 'ok))
                         er
                         (let* ((chunk-crlf (car (cdr er)))
                                (after (cdr (cdr er))))
                           (if (and (fx= (byte chunk-crlf sz) 13) (fx= (byte chunk-crlf (fx+ sz 1)) 10))
-                            (read-chunked-loop! fd after (cons (sub chunk-crlf 0 sz) acc)
+                            (read-chunked-loop! fd after 0 (cons (sub chunk-crlf 0 sz) acc)
                                                 (fx+ total sz) (fx+ chunks-n 1) meta-rem2 cfg deadline-ns)
                             (cons 'err 400)))))))))))))))
 
@@ -790,7 +839,7 @@
   (def- read-body! ((fd i64) (head map) (rest str) (cfg Http1Cfg) (deadline-ns i64)) -> (pair sym any) !io
     (cond
       ((get head ':seen-te)
-       (read-chunked-loop! fd rest nil 0 0 (http1cfg-max-header-bytes cfg) cfg deadline-ns))
+       (read-chunked-loop! fd rest 0 nil 0 0 (http1cfg-max-header-bytes cfg) cfg deadline-ns))
       ((get head ':seen-cl)
        (let ((cl (get head ':cl-val)))
          (if (fx= cl 0)

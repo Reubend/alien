@@ -146,6 +146,16 @@
          (res/ok-p (y/yaml-parse fseq))
          (res/ok-p (y/yaml-parse dq)))))
 
+;; Builds a k-level shared YVal DAG (2^k logical nodes, depth k << 128).
+(def- mk-yaml-dag ((k i64) (v y/YVal)) -> y/YVal
+  (if (fx<= k 0) v (mk-yaml-dag (fx- k 1) (y/YSeq (list v v)))))
+
+;; Verifies yaml-to-json rejects a 28-level shared YVal DAG at the 200,000-node ceiling instead of OOM/hanging.
+(def- yaml-to-json-dag-budget-test () -> bool
+  (match (y/yaml-to-json (mk-yaml-dag 28 (y/YInt 1)))
+    ((res/Err msg) (equal msg "yaml: maximum node count exceeded in yaml-to-json"))
+    ((res/Ok _) nil)))
+
 ;; Runs every R41 regression group and returns YAML_R41_REGRESS_OK or the first failing group name.
 (def main () -> str
   (cond
@@ -155,4 +165,5 @@
     ((not (anchored-indentless-seq-tests)) "FAIL: anchored-indentless-seq")
     ((not (reserved-directive-tests)) "FAIL: reserved-directives")
     ((not (wasm-stack-yaml-tests)) "FAIL: wasm-stack-yaml")
+    ((not (yaml-to-json-dag-budget-test)) "FAIL: yaml-to-json-dag-budget")
     (t "YAML_R41_REGRESS_OK")))

@@ -277,26 +277,53 @@
                 (dedup-loop! tids rids nt (fx+ i 1) nnz mask
                              ht-t ht-r ht-u ut ur (put k2u i eu) u))))))))
 
-  ;; O(1) open-addressed lookup for `(tid, rid)` returning `(cons slot-or-neg1 probe-count)`.
+  ;; O(1) structural check for EmbCacheState invariants (bounds, power-of-two index, vector lengths).
+  (def- validate-cache-state! ((who str) (st EmbCacheState)) -> bool
+    (let ((nt (embcachestate-num-tables st))
+          (cs (embcachestate-cache-slots st))
+          (ns (embcachestate-num-sets st))
+          (icap (embcachestate-idx-cap st)))
+      (if (and (fx>= nt 1) (fx<= nt 1048576)
+               (fx>= cs 4) (fx<= cs 16777216) (fx= (fxand cs 3) 0)
+               (fx= ns (fxshr cs 2))
+               (fx>= icap 8) (fx<= icap 67108864) (fx> icap cs) (fx= (fxand icap (fx- icap 1)) 0)
+               (fx= (len (embcachestate-slot-tids st)) cs)
+               (fx= (len (embcachestate-slot-rids st)) cs)
+               (fx= (len (embcachestate-slot-dirty st)) cs)
+               (fx= (len (embcachestate-slot-lru st)) cs)
+               (fx= (len (embcachestate-slot-pin st)) cs)
+               (fx= (len (embcachestate-idx-tids st)) icap)
+               (fx= (len (embcachestate-idx-rids st)) icap)
+               (fx= (len (embcachestate-idx-slots st)) icap))
+        t
+        (error (cat who ": invalid or corrupted EmbCacheState")))))
+
+  ;; O(1) open-addressed lookup for `(tid, rid)` returning `(cons slot-or-neg1 probe-count)`; fails closed if full.
   (def- idx-find-slot ((idx-t i64-vec) (idx-r i64-vec) (idx-s i32-vec) (mask i64)
                        (pos i64) (tid i64) (rid i64) (prb i64)) -> (pair i64 i64)
-    (let ((et (at idx-t pos)))
-      (cond
-        ((fx< et 0) (cons -1 prb))
-        ((and (fx= et tid) (fx= (at idx-r pos) rid)) (cons (at idx-s pos) prb))
-        (t (idx-find-slot idx-t idx-r idx-s mask (fxand (fx+ pos 1) mask) tid rid (fx+ prb 1))))))
+    (if (fx> prb mask)
+      (error "emb-cache-resolve-batch: corrupted hash index (no empty slot)")
+      (let ((et (at idx-t pos)))
+        (cond
+          ((fx< et 0) (cons -1 prb))
+          ((and (fx= et tid) (fx= (at idx-r pos) rid)) (cons (at idx-s pos) prb))
+          (t (idx-find-slot idx-t idx-r idx-s mask (fxand (fx+ pos 1) mask) tid rid (fx+ prb 1)))))))
 
-  ;; Finds the first empty bucket in the open-addressed hash index starting at `pos`.
-  (def- idx-find-empty ((idx-t &i64-vec) (imask i64) (pos i64)) -> i64
-    (if (fx< (at idx-t pos) 0) pos (idx-find-empty idx-t imask (fxand (fx+ pos 1) imask))))
+  ;; Finds the first empty bucket in the open-addressed hash index starting at `pos`; fails closed if full.
+  (def- idx-find-empty ((idx-t &i64-vec) (imask i64) (pos i64) (rem i64)) -> i64
+    (cond
+      ((fx< (at idx-t pos) 0) pos)
+      ((fx<= rem 0) (error "emb-cache-resolve-batch: corrupted hash index (no empty slot)"))
+      (t (idx-find-empty idx-t imask (fxand (fx+ pos 1) imask) (fx- rem 1)))))
 
-  ;; Finds the bucket holding `(old-t, old-r)` in the hash index, or -1 if absent.
-  (def- idx-find-key ((idx-t &i64-vec) (idx-r &i64-vec) (imask i64) (old-t i64) (old-r i64) (pos i64)) -> i64
+  ;; Finds the bucket holding `(old-t, old-r)` in the hash index, or -1 if absent (bounded by rem <= imask).
+  (def- idx-find-key ((idx-t &i64-vec) (idx-r &i64-vec) (imask i64) (old-t i64) (old-r i64) (pos i64) (rem i64)) -> i64
     (let ((etk (at idx-t pos)))
       (cond
         ((fx< etk 0) -1)
         ((and (fx= etk old-t) (fx= (at idx-r pos) old-r)) pos)
-        (t (idx-find-key idx-t idx-r imask old-t old-r (fxand (fx+ pos 1) imask))))))
+        ((fx<= rem 0) -1)
+        (t (idx-find-key idx-t idx-r imask old-t old-r (fxand (fx+ pos 1) imask) (fx- rem 1))))))
 
   ;; Phase A: resolves all cache hits via O(1) hash index, pins slots, then enters Phase B if needed.
   (def- resolve-hits-loop! ((ut i64-vec) (ur i64-vec) (u i64) (nu i64)
@@ -311,7 +338,7 @@
               (i64-vec-make 0 0) (i64-vec-make 0 0) (i32-vec-make 0 0) 0
               (i64-vec-make 0 0) (i64-vec-make 0 0) (i32-vec-make 0 0) 0
               0 clk max-p hits)
-        (resolve-misses-loop! ut ur 0 nu ns imask bseq mark-dirty 0 0 0 0 0 0
+        (resolve-misses-loop! ut ur 0 nu ns imask bseq mark-dirty 0 0 0 0 0 0 0
                               (clone-i64v st-t) (clone-i64v st-r)
                               st-d st-l st-p
                               (clone-i64v idx-t) (clone-i64v idx-r) (clone-i32v idx-s)
@@ -324,16 +351,20 @@
              (sl (car fp))
              (prb (cdr fp))
              (nmaxp (if (fx> prb max-p) prb max-p)))
-        (if (fx< sl 0)
-          (resolve-hits-loop! ut ur (fx+ u 1) nu ns imask bseq mark-dirty
-                              st-t st-r st-d st-l st-p idx-t idx-r idx-s
-                              (put uslot u -1) clk nmaxp hits)
-          (let ((nclk (fx+ clk 1))
-                ((st-d1 !i64-vec) (if mark-dirty (put st-d sl 1) st-d)))
-            (resolve-hits-loop! ut ur (fx+ u 1) nu ns imask bseq mark-dirty
-                                st-t st-r st-d1 (put st-l sl nclk) (put st-p sl bseq)
-                                idx-t idx-r idx-s
-                                (put uslot u sl) nclk nmaxp (fx+ hits 1)))))))
+        (cond
+          ((fx< sl 0)
+           (resolve-hits-loop! ut ur (fx+ u 1) nu ns imask bseq mark-dirty
+                               st-t st-r st-d st-l st-p idx-t idx-r idx-s
+                               (put uslot u -1) clk nmaxp hits))
+          ((fx>= sl (fxshl ns 2))
+           (error "emb-cache-resolve-batch: corrupted hash index slot out of range"))
+          (t
+           (let ((nclk (fx+ clk 1))
+                 ((st-d1 !i64-vec) (if mark-dirty (put st-d sl 1) st-d)))
+             (resolve-hits-loop! ut ur (fx+ u 1) nu ns imask bseq mark-dirty
+                                 st-t st-r st-d1 (put st-l sl nclk) (put st-p sl bseq)
+                                 idx-t idx-r idx-s
+                                 (put uslot u sl) nclk nmaxp (fx+ hits 1))))))))
 
   ;; Scans 4 ways of set `(bset + p) % ns` for an empty or unpinned LRU victim slot, returning its index.
   (def- find-victim-slot ((st-t &i64-vec) (st-l &i64-vec) (st-p &i64-vec)
@@ -358,10 +389,10 @@
                                 (if take-it sl best-sl) (if take-it lu best-lru)))))))))
 
   ;; Phase B: allocates slots for all misses in O(1) Wasm32 stack, recording evictions, writebacks, and fetches.
-  ;; mode 0 = process miss u; mode 1 = backward-shift delete in open-addressed hash index (b-hole, b-cur, b-tid, b-rid, b-sl).
+  ;; mode 0 = process miss u; mode 1 = backward-shift delete in open-addressed hash index (b-hole, b-cur, b-rem, b-tid, b-rid, b-sl).
   (def- resolve-misses-loop! ((ut i64-vec) (ur i64-vec) (u i64) (nu i64)
                               (ns i64) (imask i64) (bseq i64) (mark-dirty bool)
-                              (mode i64) (b-hole i64) (b-cur i64) (b-tid i64) (b-rid i64) (b-sl i64)
+                              (mode i64) (b-hole i64) (b-cur i64) (b-rem i64) (b-tid i64) (b-rid i64) (b-sl i64)
                               (st-t !i64-vec) (st-r !i64-vec) (st-d !i64-vec)
                               (st-l !i64-vec) (st-p !i64-vec)
                               (idx-t !i64-vec) (idx-r !i64-vec) (idx-s !i32-vec)
@@ -372,33 +403,36 @@
     (cond
       ((fx= mode 1)
        (let ((ct (at idx-t b-cur)))
-         (if (fx< ct 0)
-           (let* (((it1 !i64-vec) (put idx-t b-hole -1))
-                  ((ir1 !i64-vec) (put idx-r b-hole -1))
-                  ((is1 !i32-vec) (put idx-s b-hole -1))
-                  (ip (idx-find-empty it1 imask (fxand (hash-key b-tid b-rid) imask))))
-             (resolve-misses-loop! ut ur u nu ns imask bseq mark-dirty 0 0 0 0 0 0
-                                   st-t st-r st-d st-l st-p
-                                   (put it1 ip b-tid) (put ir1 ip b-rid) (put is1 ip b-sl)
-                                   uslot mt mr-v ms nm et er es ne ev-tot clk max-p hits))
-           (let* ((cr (at idx-r b-cur))
-                  (home (fxand (hash-key ct cr) imask))
-                  (dh (fxand (fx- b-hole home) imask))
-                  (dc (fxand (fx- b-cur home) imask))
-                  (nxt (fxand (fx+ b-cur 1) imask)))
-             (if (fx< dh dc)
-               (resolve-misses-loop! ut ur u nu ns imask bseq mark-dirty 1 b-cur nxt b-tid b-rid b-sl
-                                     st-t st-r st-d st-l st-p
-                                     (put idx-t b-hole ct) (put idx-r b-hole cr) (put idx-s b-hole (at idx-s b-cur))
-                                     uslot mt mr-v ms nm et er es ne ev-tot clk max-p hits)
-               (resolve-misses-loop! ut ur u nu ns imask bseq mark-dirty 1 b-hole nxt b-tid b-rid b-sl
-                                     st-t st-r st-d st-l st-p idx-t idx-r idx-s
-                                     uslot mt mr-v ms nm et er es ne ev-tot clk max-p hits))))))
+         (cond
+           ((fx< ct 0)
+            (let* (((it1 !i64-vec) (put idx-t b-hole -1))
+                   ((ir1 !i64-vec) (put idx-r b-hole -1))
+                   ((is1 !i32-vec) (put idx-s b-hole -1))
+                   (ip (idx-find-empty it1 imask (fxand (hash-key b-tid b-rid) imask) imask)))
+              (resolve-misses-loop! ut ur u nu ns imask bseq mark-dirty 0 0 0 0 0 0 0
+                                    st-t st-r st-d st-l st-p
+                                    (put it1 ip b-tid) (put ir1 ip b-rid) (put is1 ip b-sl)
+                                    uslot mt mr-v ms nm et er es ne ev-tot clk max-p hits)))
+           ((fx<= b-rem 0) (error "emb-cache-resolve-batch: corrupted hash index (no empty slot)"))
+           (t
+            (let* ((cr (at idx-r b-cur))
+                   (home (fxand (hash-key ct cr) imask))
+                   (dh (fxand (fx- b-hole home) imask))
+                   (dc (fxand (fx- b-cur home) imask))
+                   (nxt (fxand (fx+ b-cur 1) imask)))
+              (if (fx< dh dc)
+                (resolve-misses-loop! ut ur u nu ns imask bseq mark-dirty 1 b-cur nxt (fx- b-rem 1) b-tid b-rid b-sl
+                                      st-t st-r st-d st-l st-p
+                                      (put idx-t b-hole ct) (put idx-r b-hole cr) (put idx-s b-hole (at idx-s b-cur))
+                                      uslot mt mr-v ms nm et er es ne ev-tot clk max-p hits)
+                (resolve-misses-loop! ut ur u nu ns imask bseq mark-dirty 1 b-hole nxt (fx- b-rem 1) b-tid b-rid b-sl
+                                      st-t st-r st-d st-l st-p idx-t idx-r idx-s
+                                      uslot mt mr-v ms nm et er es ne ev-tot clk max-p hits)))))))
       ((fx>= u nu)
        (list st-t st-r st-d st-l st-p idx-t idx-r idx-s uslot
              mt mr-v ms nm et er es ne ev-tot clk max-p hits))
       ((fx>= (at uslot u) 0)
-       (resolve-misses-loop! ut ur (fx+ u 1) nu ns imask bseq mark-dirty 0 0 0 0 0 0
+       (resolve-misses-loop! ut ur (fx+ u 1) nu ns imask bseq mark-dirty 0 0 0 0 0 0 0
                              st-t st-r st-d st-l st-p idx-t idx-r idx-s uslot
                              mt mr-v ms nm et er es ne ev-tot clk max-p hits))
       (t
@@ -423,14 +457,14 @@
               ((mt1 !i64-vec) (put mt nm tid))
               ((mr1 !i64-vec) (put mr-v nm rid))
               ((ms1 !i32-vec) (put ms nm sl))
-              (del-pos (if is-ev (idx-find-key idx-t idx-r imask old-t old-r (fxand (hash-key old-t old-r) imask)) -1)))
+              (del-pos (if is-ev (idx-find-key idx-t idx-r imask old-t old-r (fxand (hash-key old-t old-r) imask) imask) -1)))
          (if (fx>= del-pos 0)
            (resolve-misses-loop! ut ur (fx+ u 1) nu ns imask bseq mark-dirty
-                                 1 del-pos (fxand (fx+ del-pos 1) imask) tid rid sl
+                                 1 del-pos (fxand (fx+ del-pos 1) imask) imask tid rid sl
                                  st-t1 st-r1 st-d1 st-l1 st-p1 idx-t idx-r idx-s
                                  us1 mt1 mr1 ms1 (fx+ nm 1) et1 er1 es1 ne1 ev1 nclk max-p hits)
-           (let ((ip (idx-find-empty idx-t imask (fxand (hash-key tid rid) imask))))
-             (resolve-misses-loop! ut ur (fx+ u 1) nu ns imask bseq mark-dirty 0 0 0 0 0 0
+           (let ((ip (idx-find-empty idx-t imask (fxand (hash-key tid rid) imask) imask)))
+             (resolve-misses-loop! ut ur (fx+ u 1) nu ns imask bseq mark-dirty 0 0 0 0 0 0 0
                                    st-t1 st-r1 st-d1 st-l1 st-p1
                                    (put idx-t ip tid) (put idx-r ip rid) (put idx-s ip sl)
                                    us1 mt1 mr1 ms1 (fx+ nm 1) et1 er1 es1 ne1 ev1 nclk max-p hits)))))))
@@ -444,7 +478,8 @@
   ;; `EmbCacheStats.hit-rate` is `hits / (hits + misses)` over deduplicated unique batch keys.
   (def emb-cache-resolve-batch ((st EmbCacheState) (table-ids i64-vec) (row-ids i64-vec)
                                 (mark-dirty bool)) -> EmbBatchResult
-    (let ((nnz (len table-ids)))
+    (let* ((_st (validate-cache-state! "emb-cache-resolve-batch" st))
+           (nnz (len table-ids)))
       (cond
         ((not (fx= nnz (len row-ids)))
          (error "emb-cache-resolve-batch: table-ids and row-ids length mismatch"))
@@ -515,7 +550,8 @@
 
   ;; Flushes all dirty resident HBM cache slots, returning writeback lists and clean state.
   (def emb-cache-flush-dirty ((st EmbCacheState)) -> EmbFlushResult
-    (let* ((cs (embcachestate-cache-slots st))
+    (let* ((_st (validate-cache-state! "emb-cache-flush-dirty" st))
+           (cs (embcachestate-cache-slots st))
            (res (flush-dirty-loop! (embcachestate-slot-tids st) (embcachestate-slot-rids st)
                                    (clone-i64v (embcachestate-slot-dirty st)) 0 cs
                                    (i64-vec-make cs 0) (i64-vec-make cs 0) (i32-vec-make cs 0) 0))
@@ -543,7 +579,8 @@
 
   ;; Marks updated HBM cache slots dirty in host `EmbCacheState` to stay in sync with device `dirty_flags`.
   (def emb-cache-mark-slots-dirty ((st EmbCacheState) (slots i32-vec)) -> EmbCacheState
-    (let* ((cs (embcachestate-cache-slots st))
+    (let* ((_st (validate-cache-state! "emb-cache-mark-slots-dirty" st))
+           (cs (embcachestate-cache-slots st))
            (st-d1 (mark-dirty-loop! (embcachestate-slot-tids st)
                                     (clone-i64v (embcachestate-slot-dirty st))
                                     slots 0 (len slots) cs)))
@@ -564,7 +601,8 @@
 
   ;; Returns an `i32-vec` mirror of host `EmbCacheState` dirty flags (`0` clean, `1` dirty).
   (def emb-cache-dirty-i32 ((st EmbCacheState)) -> i32-vec
-    (let ((cs (embcachestate-cache-slots st)))
+    (let* ((_st (validate-cache-state! "emb-cache-dirty-i32" st))
+           (cs (embcachestate-cache-slots st)))
       (dirty-i32-loop! (embcachestate-slot-dirty st) (i32-vec-make cs 0) 0 cs)))
 
   ;; Linear-probes open-addressed `ht` for `sl`, returning the matching or first empty bucket index.
@@ -670,21 +708,31 @@
              (u (f64- (f64/ (f64 (fxand (fxshr s1 16) 32767)) 16384.0) 1.0)))
         (init-row-loop! (put v c (f64* u 0.25)) (fx+ c 1) d s1))))
 
+  ;; O(1) structural check for BackingStore invariants (num-tables and dim bounds).
+  (def- validate-backing-store! ((who str) (bs BackingStore)) -> bool
+    (let ((nt (backingstore-num-tables bs)) (d (backingstore-dim bs)))
+      (if (and (fx>= nt 1) (fx<= nt 1048576) (fx>= d 1) (fx<= d 65536))
+        t
+        (error (cat who ": invalid BackingStore num-tables or dim")))))
+
   ;; Reads row `(tid, rid)` from BackingStore, materializing deterministic weights if absent.
   (def backing-store-get-row ((bs BackingStore) (tid i64) (rid i64)) -> f32-vec
-    (if (or (fx< tid 0) (fx>= tid (backingstore-num-tables bs)) (fx< rid 0))
-      (error (cat "backing-store-get-row: key out of range (" (str tid) ", " (str rid) ")"))
-      (let* ((k (cat (str tid) ":" (str rid)))
-             (rows (backingstore-rows bs)))
-        (if (has rows k)
-          (get rows k)
-          (let ((d (backingstore-dim bs))
-                (seed (fxand (hash-key tid rid) 2147483647)))
-            (init-row-loop! (f32-vec-make d 0.0) 0 d seed))))))
+    (let* ((_bs (validate-backing-store! "backing-store-get-row" bs))
+           (d (backingstore-dim bs)))
+      (if (or (fx< tid 0) (fx>= tid (backingstore-num-tables bs)) (fx< rid 0))
+        (error (cat "backing-store-get-row: key out of range (" (str tid) ", " (str rid) ")"))
+        (let* ((k (cat (str tid) ":" (str rid)))
+               (rows (backingstore-rows bs)))
+          (if (has rows k)
+            (let ((row (get rows k)))
+              (if (fx= (len row) d) row (error "backing-store-get-row: stored row length mismatch")))
+            (let ((seed (fxand (hash-key tid rid) 2147483647)))
+              (init-row-loop! (f32-vec-make d 0.0) 0 d seed)))))))
 
   ;; Stores row `(tid, rid)` into BackingStore (validating bounds and width == dim).
   (def backing-store-put-row ((bs BackingStore) (tid i64) (rid i64) (row f32-vec)) -> BackingStore
-    (let ((nt (backingstore-num-tables bs)) (d (backingstore-dim bs)))
+    (let* ((_bs (validate-backing-store! "backing-store-put-row" bs))
+           (nt (backingstore-num-tables bs)) (d (backingstore-dim bs)))
       (cond
         ((or (fx< tid 0) (fx>= tid nt) (fx< rid 0))
          (error (cat "backing-store-put-row: key out of range (" (str tid) ", " (str rid) ")")))
@@ -697,15 +745,21 @@
 
   ;; Reads optimizer state row `(tid, rid)` from BackingStore, defaulting to zeros if absent.
   (def backing-store-get-opt ((bs BackingStore) (tid i64) (rid i64)) -> f32-vec
-    (if (or (fx< tid 0) (fx>= tid (backingstore-num-tables bs)) (fx< rid 0))
-      (error (cat "backing-store-get-opt: key out of range (" (str tid) ", " (str rid) ")"))
-      (let* ((k (cat (str tid) ":" (str rid)))
-             (opt (backingstore-opt-state bs)))
-        (if (has opt k) (get opt k) (f32-vec-make (backingstore-dim bs) 0.0)))))
+    (let* ((_bs (validate-backing-store! "backing-store-get-opt" bs))
+           (d (backingstore-dim bs)))
+      (if (or (fx< tid 0) (fx>= tid (backingstore-num-tables bs)) (fx< rid 0))
+        (error (cat "backing-store-get-opt: key out of range (" (str tid) ", " (str rid) ")"))
+        (let* ((k (cat (str tid) ":" (str rid)))
+               (opt (backingstore-opt-state bs)))
+          (if (has opt k)
+            (let ((row (get opt k)))
+              (if (fx= (len row) d) row (error "backing-store-get-opt: stored row length mismatch")))
+            (f32-vec-make d 0.0))))))
 
   ;; Stores optimizer state row `(tid, rid)` into BackingStore.
   (def backing-store-put-opt ((bs BackingStore) (tid i64) (rid i64) (row f32-vec)) -> BackingStore
-    (let ((nt (backingstore-num-tables bs)) (d (backingstore-dim bs)))
+    (let* ((_bs (validate-backing-store! "backing-store-put-opt" bs))
+           (nt (backingstore-num-tables bs)) (d (backingstore-dim bs)))
       (cond
         ((or (fx< tid 0) (fx>= tid nt) (fx< rid 0))
          (error (cat "backing-store-put-opt: key out of range (" (str tid) ", " (str rid) ")")))
@@ -738,17 +792,25 @@
 
   ;; Fetches `M` rows `[M, D]` from BackingStore for miss scatter-insert.
   (def backing-store-fetch-batch ((bs BackingStore) (tids i64-vec) (rids i64-vec)) -> f32-vec
-    (let ((m (len tids)) (d (backingstore-dim bs)))
-      (if (not (fx= m (len rids)))
-        (error "backing-store-fetch-batch: tids/rids length mismatch")
-        (fetch-batch-loop! bs tids rids 0 m d nil (f32-vec-make (fx* m d) 0.0)))))
+    (let* ((_bs (validate-backing-store! "backing-store-fetch-batch" bs))
+           (m (len tids)) (d (backingstore-dim bs)))
+      (cond
+        ((not (fx= m (len rids)))
+         (error "backing-store-fetch-batch: tids/rids length mismatch"))
+        ((fx> m (fx/ 33554432 d))
+         (error "backing-store-fetch-batch: batch element count exceeds 33554432 limit"))
+        (t (fetch-batch-loop! bs tids rids 0 m d nil (f32-vec-make (fx* m d) 0.0))))))
 
   ;; Fetches `M` optimizer state rows `[M, D]` from BackingStore for miss scatter-insert.
   (def backing-store-fetch-opt-batch ((bs BackingStore) (tids i64-vec) (rids i64-vec)) -> f32-vec
-    (let ((m (len tids)) (d (backingstore-dim bs)))
-      (if (not (fx= m (len rids)))
-        (error "backing-store-fetch-opt-batch: tids/rids length mismatch")
-        (fetch-batch-loop! bs tids rids 0 m d t (f32-vec-make (fx* m d) 0.0)))))
+    (let* ((_bs (validate-backing-store! "backing-store-fetch-opt-batch" bs))
+           (m (len tids)) (d (backingstore-dim bs)))
+      (cond
+        ((not (fx= m (len rids)))
+         (error "backing-store-fetch-opt-batch: tids/rids length mismatch"))
+        ((fx> m (fx/ 33554432 d))
+         (error "backing-store-fetch-opt-batch: batch element count exceeds 33554432 limit"))
+        (t (fetch-batch-loop! bs tids rids 0 m d t (f32-vec-make (fx* m d) 0.0))))))
 
   ;; Writes a contiguous `[M, D]` evicted-row buffer back into BackingStore.
   (def- wb-batch-loop! ((bs BackingStore) (tids i64-vec) (rids i64-vec) (buf f32-vec)
@@ -763,16 +825,18 @@
   ;; Applies a batch of evicted dirty weight rows `[M, D]` back to BackingStore.
   (def backing-store-writeback-batch ((bs BackingStore) (tids i64-vec) (rids i64-vec)
                                       (buf f32-vec)) -> BackingStore
-    (let ((m (len tids)) (d (backingstore-dim bs)))
-      (if (or (not (fx= m (len rids))) (not (fx= (len buf) (fx* m d))))
+    (let* ((_bs (validate-backing-store! "backing-store-writeback-batch" bs))
+           (m (len tids)) (d (backingstore-dim bs)))
+      (if (or (not (fx= m (len rids))) (fx> m (fx/ 33554432 d)) (not (fx= (len buf) (fx* m d))))
         (error "backing-store-writeback-batch: dimension mismatch")
         (wb-batch-loop! bs tids rids buf 0 m d nil))))
 
   ;; Applies a batch of evicted optimizer state rows `[M, D]` back to BackingStore.
   (def backing-store-writeback-opt-batch ((bs BackingStore) (tids i64-vec) (rids i64-vec)
                                           (buf f32-vec)) -> BackingStore
-    (let ((m (len tids)) (d (backingstore-dim bs)))
-      (if (or (not (fx= m (len rids))) (not (fx= (len buf) (fx* m d))))
+    (let* ((_bs (validate-backing-store! "backing-store-writeback-opt-batch" bs))
+           (m (len tids)) (d (backingstore-dim bs)))
+      (if (or (not (fx= m (len rids))) (fx> m (fx/ 33554432 d)) (not (fx= (len buf) (fx* m d))))
         (error "backing-store-writeback-opt-batch: dimension mismatch")
         (wb-batch-loop! bs tids rids buf 0 m d t))))
 
@@ -814,34 +878,38 @@
 
   ;; Encodes a flushed BackingStore (weights + opt_state) into a .safetensors v1 image (64 MiB shard cap).
   (def emb-cache-safetensors-encode ((bs BackingStore) (cache-slots i64)) -> (pair sym any)
-    (if (or (fx< cache-slots 4) (fx> cache-slots 16777216) (not (fx= (fxand cache-slots 3) 0)))
-      (cons 'err "emb-cache-safetensors-encode: invalid cache-slots (must be in [4, 16777216], multiple of 4)")
-      (let* ((kset (add-key-set (map-keys (backingstore-opt-state bs))
-                                (add-key-set (map-keys (backingstore-rows bs)) (map))))
-             (ks (map-keys kset))
-             (n (length ks))
-             (d (backingstore-dim bs)))
-        (if (fx> n (fx/ 33554432 d))
-          (cons 'err "emb-cache-safetensors-encode: row_count * dim exceeds 33554432 packed-vector limit")
-          (let* ((col (collect-st-rows! bs ks d 0 nil nil
-                                        (f32-vec-make (fx* n d) 0.0)
-                                        (f32-vec-make (fx* n d) 0.0)))
-                 (tlist (car col)) (rlist (at col 1)) (fw (at col 2)) (fo (at col 3)))
-            (cond
-              ((not (f32v-valid-p fw 0 (len fw) nil))
-               (cons 'err "emb-cache-safetensors-encode: non-finite (NaN/Inf) weight in BackingStore"))
-              ((not (f32v-valid-p fo 0 (len fo) t))
-               (cons 'err "emb-cache-safetensors-encode: negative or non-finite opt_state in BackingStore"))
-              (t
-               (let ((entries (list (rm/make-stentry "opt_state" "F32" (list n d) (rm/st-pack-f32v fo))
-                                    (rm/make-stentry "row_ids" "I64" (list n) (rm/st-pack-i64-list rlist))
-                                    (rm/make-stentry "table_ids" "I64" (list n) (rm/st-pack-i64-list tlist))
-                                    (rm/make-stentry "weights" "F32" (list n d) (rm/st-pack-f32v fw))))
-                     (meta (put (put (put (put (map) "format" "alien_emb_cache_v1")
-                                          "num_tables" (str (backingstore-num-tables bs)))
-                                     "dim" (str d))
-                                "cache_slots" (str cache-slots))))
-                 (rm/st-encode entries meta)))))))))
+    (let ((nt (backingstore-num-tables bs)) (d (backingstore-dim bs)))
+      (cond
+        ((or (fx< cache-slots 4) (fx> cache-slots 16777216) (not (fx= (fxand cache-slots 3) 0)))
+         (cons 'err "emb-cache-safetensors-encode: invalid cache-slots (must be in [4, 16777216], multiple of 4)"))
+        ((or (fx< nt 1) (fx> nt 1048576) (fx< d 1) (fx> d 65536))
+         (cons 'err "emb-cache-safetensors-encode: invalid BackingStore num-tables or dim"))
+        (t
+         (let* ((kset (add-key-set (map-keys (backingstore-opt-state bs))
+                                   (add-key-set (map-keys (backingstore-rows bs)) (map))))
+                (ks (map-keys kset))
+                (n (length ks)))
+           (if (fx> n (fx/ 33554432 d))
+             (cons 'err "emb-cache-safetensors-encode: row_count * dim exceeds 33554432 packed-vector limit")
+             (let* ((col (collect-st-rows! bs ks d 0 nil nil
+                                           (f32-vec-make (fx* n d) 0.0)
+                                           (f32-vec-make (fx* n d) 0.0)))
+                    (tlist (car col)) (rlist (at col 1)) (fw (at col 2)) (fo (at col 3)))
+               (cond
+                 ((not (f32v-valid-p fw 0 (len fw) nil))
+                  (cons 'err "emb-cache-safetensors-encode: non-finite (NaN/Inf) weight in BackingStore"))
+                 ((not (f32v-valid-p fo 0 (len fo) t))
+                  (cons 'err "emb-cache-safetensors-encode: negative or non-finite opt_state in BackingStore"))
+                 (t
+                  (let ((entries (list (rm/make-stentry "opt_state" "F32" (list n d) (rm/st-pack-f32v fo))
+                                       (rm/make-stentry "row_ids" "I64" (list n) (rm/st-pack-i64-list rlist))
+                                       (rm/make-stentry "table_ids" "I64" (list n) (rm/st-pack-i64-list tlist))
+                                       (rm/make-stentry "weights" "F32" (list n d) (rm/st-pack-f32v fw))))
+                        (meta (put (put (put (put (map) "format" "alien_emb_cache_v1")
+                                             "num_tables" (str nt))
+                                        "dim" (str d))
+                                   "cache_slots" (str cache-slots))))
+                    (rm/st-encode entries meta)))))))))))
 
   ;; Pure non-throwing parser for non-negative decimal integers (<= 18 digits); returns -1 if invalid.
   (def- parse-uint-loop ((s str) (i i64) (n i64) (acc i64)) -> i64

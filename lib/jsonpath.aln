@@ -11,7 +11,7 @@
 
 (module jsonpath
   (export JVal JNull JBool JInt JBig JFloat JStr JArr JObj jval-p
-          jval-array jval-object jval-kind jval-equal? jval-identical?
+          jval-array jval-object jval-kind jval-equal? jval-equal-budget jval-identical?
           jval-from-json jval-to-json jval-parse jval-parse-unique jval-stringify
           jptr-parse jptr-format jptr-escape jptr-get jptr-has?
           JPatchOp PAdd PRemove PReplace PMove PCopy PTest jpatchop-p
@@ -344,6 +344,9 @@
 
   ;; Compares by RFC 6902 / RFC 9535 equality (1 equals 1.0) using an explicit heap worklist.
   (def jval-equal? ((a JVal) (b JVal)) -> bool (eq-values? a b nil))
+
+  ;; Compares two JVals like jval-equal? under a step limit, returning (values verdict steps) (1=eq, 0=neq, -1=limit).
+  (def jval-equal-budget ((a JVal) (b JVal) (limit i64)) -> (values i64 i64) (eq-walk (list (EqPair a b)) nil 0 limit))
 
   ;; Compares exactly (integer never equals float, 0.0 differs from -0.0).
   (def jval-identical? ((a JVal) (b JVal)) -> bool (eq-values? a b t))

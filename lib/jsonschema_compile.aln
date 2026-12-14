@@ -19,7 +19,7 @@
           CSchema cschema-nodes cschema-root cschema-dyn cschema-has-dyn cschema-draft cschema-root-base
           compile-schema dec-of fast-ok? build-vcx-pids build-fnodes build-fplans gen-plan
           mult-dec keys-unique-strs false-kw type-msg show qname ip-text
-          enum-ok? num-ok? num-kw mult-ok?
+          eq-budget enum-check num-ok? num-kw mult-ok?
           count-of count-ok? find-pat-match ones fv-req fv-depreq draft-want clamp small-schema?)
   (import result :as res)
   (import jsonpath :as jp)
@@ -1809,22 +1809,49 @@
     (cat "expected " (string-join (fmt/mask-names mask (list "null" "boolean" "integer" "number" "string" "array" "object") 1 nil) " or ")
          ", got " (jpt/json-type-name v)))
 
-  ;; enum membership: canonical-key lookup for large enums, JSON equality otherwise.
-  (def enum-ok? ((vals (vec jp/JVal)) (keys (map str bool)) (strs (map str bool)) (inst jp/JVal)) -> bool
-    (match inst
-      ((jp/JStr s) (has strs s))
-      (_
-       (if (fx= (len keys) 0)
-         (enum-scan vals 0 inst)
-         (let ((k (jpt/json-canonical-key inst 65536)))
-           (if (null k) (enum-scan vals 0 inst) (has keys k)))))))
+  ;; Step-bounded JSON equality: fast-paths common scalars and delegates containers/mixed numbers to jval-equal-budget.
+  (def eq-budget ((a jp/JVal) (b jp/JVal) (steps i64)) -> (values i64 i64)
+    (if (fx<= steps 0) (values -1 0)
+      (match a
+        ((jp/JStr x) (match b
+                       ((jp/JStr y) (let ((nx (len x)) (c (fxshr (len x) 6)))
+                                      (cond ((not (fx= nx (len y))) (values 0 steps))
+                                            ((fx> (fx+ c 1) steps) (values -1 0))
+                                            ((equal x y) (values 1 (fx- steps (fx+ c 1))))
+                                            (t (values 0 (fx- steps c))))))
+                       (_ (values 0 steps))))
+        ((jp/JNull) (match b ((jp/JNull) (values 1 (fx- steps 1))) (_ (values 0 steps))))
+        ((jp/JBool x) (match b ((jp/JBool y) (if (eq x y) (values 1 (fx- steps 1)) (values 0 steps))) (_ (values 0 steps))))
+        ((jp/JInt x) (match b ((jp/JInt y) (if (fx= x y) (values 1 (fx- steps 1)) (values 0 steps)))
+                       (_ (bind ((v i64) (u i64)) (jp/jval-equal-budget a b steps) (if (fx< v 0) (values -1 0) (values v (fx- steps u)))))))
+        (_ (bind ((v i64) (u i64)) (jp/jval-equal-budget a b steps) (if (fx< v 0) (values -1 0) (values v (fx- steps u))))))))
 
-  ;; Linear enum search.
-  (def- enum-scan ((vals (vec jp/JVal)) (i i64) (inst jp/JVal)) -> bool
-    (cond
-      ((fx>= i (len vals)) nil)
-      ((jpt/json-equal? (at vals i) inst) t)
-      (t (enum-scan vals (fx+ i 1) inst))))
+  ;; Step-bounded enum membership: O(1) hash lookup for strings/canonical keys, bounded linear scan otherwise.
+  (def enum-check ((vals (vec jp/JVal)) (keys (map str bool)) (strs (map str bool)) (inst jp/JVal) (steps i64)) -> (values i64 i64)
+    (if (fx<= steps 0) (values -1 0)
+      (match inst
+        ((jp/JStr s)
+         (let ((c (fxshr (len s) 6)))
+           (cond ((fx> c steps) (values -1 0))
+                 ((has strs s) (let ((s1 (fx- steps (fx+ c (len vals))))) (if (fx< s1 0) (values -1 0) (values 1 s1))))
+                 (t (values 0 (fx- steps c))))))
+        ((jp/JFloat x) (if (not (f64= x x)) (values 0 (fx- steps 1)) (enum-check-other vals keys inst steps)))
+        (_ (enum-check-other vals keys inst steps)))))
+
+  ;; Step-bounded enum membership for non-string, non-NaN instances.
+  (def- enum-check-other ((vals (vec jp/JVal)) (keys (map str bool)) (inst jp/JVal) (steps i64)) -> (values i64 i64)
+    (if (fx= (len keys) 0) (enum-scan-budget vals 0 inst steps)
+      (let* ((cap0 (fmt/ck-cap steps)) (cap (if (fx< cap0 65536) cap0 65536)) (k (jpt/json-canonical-key inst cap)))
+        (if (null k)
+          (let ((s0 (fx- steps (fx+ 1 (fxshr cap 6))))) (if (or (fx<= s0 0) (fx< cap0 65536)) (values -1 0) (enum-scan-budget vals 0 inst s0)))
+          (let ((c (fx+ 1 (fxshr (len k) 6)))) (if (fx> c steps) (values -1 0) (values (if (has keys k) 1 0) (fx- steps c))))))))
+
+  ;; Step-bounded linear enum search charging every comparison against steps.
+  (def- enum-scan-budget ((vals (vec jp/JVal)) (i i64) (inst jp/JVal) (steps i64)) -> (values i64 i64)
+    (if (fx>= i (len vals)) (values 0 steps)
+      (bind ((v i64) (s1 i64)) (eq-budget (at vals i) inst steps)
+        (let ((s2 (if (fx< s1 steps) s1 (fx- steps 1))))
+          (cond ((fx< v 0) (values -1 0)) ((fx= v 1) (values 1 s2)) (t (enum-scan-budget vals (fx+ i 1) inst s2)))))))
 
   ;; True when the number inst satisfies bound op against lim (inline fast path for JInt/JFloat, exact fallback).
   (def num-ok? ((op i64) (lim jp/JVal) (inst jp/JVal)) -> bool

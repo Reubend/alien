@@ -972,8 +972,60 @@
         (ck (js/js-valid? s-one13 arr-m2) "disc oneOf 13-prop mlen=2 matches vnode members step budget in js-valid?")
         (ck (res/ok-p (js/js-validate s-one13 arr-m2)) "disc oneOf 13-prop mlen=2 agrees in js-validate")))))
 
+;; Builds an n-element array of 1s ending with last for step-budget equality tests.
+(def- mk-int-arr ((n i64) (last i64) (acc (list jp/JVal))) -> jp/JVal
+  (if (fx<= n 0) (jp/JArr (apply vec (reverse (cons (jp/JInt last) acc))))
+    (mk-int-arr (fx- n 1) last (cons (jp/JInt 1) acc))))
+
+;; Builds an n-element enum of distinct 2-element integer arrays.
+(def- mk-enum-arr ((n i64) (acc (list jp/JVal))) -> jp/JVal
+  (if (fx<= n 0) (jp/JArr (apply vec acc))
+    (mk-enum-arr (fx- n 1) (cons (jp/JArr (vec (jp/JInt n) (jp/JInt 1))) acc))))
+
+;; Verifies KConst, KEnum fallback scan, small-n uniqueItems, and FPlan string const/enum enforce max-steps.
+(def case-const-enum-unique-step-budget () -> str
+  (let* ((big-a (mk-int-arr 2000 0 nil))
+         (big-b (mk-int-arr 2000 1 nil))
+         (sc-const (match (js/js-compile-opts (jp/JObj (map "contains" (jp/JObj (map "const" big-a))))
+                            (js/jsopts-with-max-steps (js/default-js-opts) 3000))
+                     ((res/Ok s) s) ((res/Err e) (error e))))
+         (inst-const (jp/JArr (vec-make 1000 big-b)))
+         (vr-const (js/js-validate sc-const inst-const))
+         (huge-item (mk-int-arr 25000 9 nil))
+         (sc-enum (match (js/js-compile-opts (jp/JObj (map "contains" (jp/JObj (map "enum" (mk-enum-arr 200 nil)))))
+                           (js/jsopts-with-max-steps (js/default-js-opts) 1000))
+                    ((res/Ok s) s) ((res/Err e) (error e))))
+         (inst-enum (jp/JArr (vec-make 100 huge-item)))
+         (vr-enum (js/js-validate sc-enum inst-enum))
+         (grp (jp/JArr (vec (mk-int-arr 2000 0 nil) (mk-int-arr 2000 1 nil) (mk-int-arr 2000 2 nil) (mk-int-arr 2000 3 nil))))
+         (sc-uniq (match (js/js-compile-opts (jp/JObj (map "items" (jp/JObj (map "uniqueItems" (jp/JBool t)))))
+                           (js/jsopts-with-max-steps (js/default-js-opts) 5000))
+                    ((res/Ok s) s) ((res/Err e) (error e))))
+         (inst-uniq (jp/JArr (vec-make 50 grp)))
+         (vr-uniq (js/js-validate sc-uniq inst-uniq))
+         (long-s (strbuf-to-str (strbuf-push-slice! (strbuf-new 8192) (string-join (list (str (vec-make 400 1234567890))) "") 0 4096)))
+         (sc-sconst (match (js/js-compile-opts (jp/JObj (map "items" (jp/JObj (map "const" (jp/JStr long-s)))))
+                             (js/jsopts-with-max-steps (js/default-js-opts) 200))
+                      ((res/Ok s) s) ((res/Err e) (error e))))
+         (inst-sconst (jp/JArr (vec-make 200 (jp/JStr long-s))))
+         (vr-sconst (js/js-validate sc-sconst inst-sconst)))
+    (verdict "const-enum-unique-step-budget"
+      (->> nil
+        (ck (not (js/js-valid? sc-const inst-const)) "KConst bomb fails js-valid? under max-steps")
+        (ck (match vr-const ((res/Err es) (and (pairp es) (equal (js/schemaerror-keyword (car es)) "maxSteps"))) (_ nil))
+            "KConst bomb reports maxSteps in js-validate")
+        (ck (not (js/js-valid? sc-enum inst-enum)) "KEnum fallback scan fails js-valid? under max-steps")
+        (ck (match vr-enum ((res/Err es) (and (pairp es) (equal (js/schemaerror-keyword (car es)) "maxSteps"))) (_ nil))
+            "KEnum fallback scan reports maxSteps in js-validate")
+        (ck (not (js/js-valid? sc-uniq inst-uniq)) "uniqueItems n<=8 deep compare fails js-valid? under max-steps")
+        (ck (match vr-uniq ((res/Err es) (and (pairp es) (equal (js/schemaerror-keyword (car es)) "maxSteps"))) (_ nil))
+            "uniqueItems n<=8 deep compare reports maxSteps in js-validate")
+        (ck (not (js/js-valid? sc-sconst inst-sconst)) "FPlan string const charges length against max-steps")
+        (ck (match vr-sconst ((res/Err es) (and (pairp es) (equal (js/schemaerror-keyword (car es)) "maxSteps"))) (_ nil))
+            "FPlan string const reports maxSteps in js-validate")))))
+
 ;; Runs every group.
 (def main () -> str
   (progn
-    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig) (case-swar-and-disc-fast) (case-fast-review-fixes) (case-disc-bailout-parity)
+    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig) (case-swar-and-disc-fast) (case-fast-review-fixes) (case-disc-bailout-parity) (case-const-enum-unique-step-budget)
     "ALL_TESTS_PASSED"))

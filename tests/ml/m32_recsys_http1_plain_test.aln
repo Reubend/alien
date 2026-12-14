@@ -781,11 +781,68 @@
   (print "  [OK] Gate 4: ACR-safe recsys_serve_fs (dirname, rand-hex, mktemp-dir, write-atomic, read-regular-file!)")
   t)
 
+;; Appends n copies of unit into sb.
+(def- rep-str-sb ((unit str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-str-sb unit (fx- n 1) (strbuf-push-str! sb unit))))
+
+;; Builds a list of t0 single-element sparse bags '(1) for coalesce linearity tests.
+(def- mk-sparse-bags ((t0 i64) (acc (list (list i64)))) -> (list (list i64))
+  (if (fx<= t0 0) acc (mk-sparse-bags (fx- t0 1) (cons '(1) acc))))
+
+;; Builds b PredictItems sharing dense '(1.0) and sparse bags.
+(def- mk-predict-items ((b i64) (bags (list (list i64))) (acc (list rsc/PredictItem))) -> (list rsc/PredictItem)
+  (if (fx<= b 0) acc (mk-predict-items (fx- b 1) bags (cons (rsc/make-predictitem '(1.0) bags) acc))))
+
+;; Gate 5: O(N) duplicate HTTP headers, pipelined multi-chunk loopback, O(B*T) coalesce, and forged ServeTelemetry checks.
+(def- gate5-dos-and-core-hardening! () -> bool (!io !actors !try !dyn)
+  ;; 1. O(N) duplicate header merging preserves exact wire order across 2000 duplicates.
+  (let* ((cfg (h1/make-http1cfg 1000 1000 1000 65536 8192 4096 131072 32 100))
+         (raw (cat "GET / HTTP/1.1\r\nHost: a\r\nX-Dup: first\r\n"
+                   (rep-str-sb "X-Dup: mid\r\n" 1998 (strbuf-new 26000))
+                   "X-Dup: last\r\n\r\n"))
+         (hr (h1/parse-request-head raw cfg)))
+    (check "2000 duplicate headers parsed ok" (eq (car hr) 'ok))
+    (let ((hv (get (get (cdr hr) ':headers) "x-dup")))
+      (check "duplicate header starts with first" (s/starts-with hv "first, mid, "))
+      (check "duplicate header ends with last" (equal (sub hv (fx- (len hv) 6) (len hv)) ", last"))))
+  ;; 2. Live loopback 400-chunk pipelined body in one TCP write (O(N) cursor decode).
+  (let* ((handler (lambda ((req map)) -> map (h1/http1-json 200 (str (len (get req ':body))))))
+         (srv (h1/http1-start 0 handler
+                (map ':read-timeout-ms 1000 ':keep-alive-timeout-ms 1000 ':write-timeout-ms 2000
+                     ':max-body-bytes 4096 ':max-req-line-bytes 128 ':max-headers 16
+                     ':max-header-bytes 8192 ':max-conns 16))))
+    (check "gate5 server started" (not (null srv)))
+    (let* ((port (h1/http1-port srv))
+           (wire (cat "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+                      (rep-str-sb "1\r\na\r\n" 400 (strbuf-new 3000)) "0\r\n\r\n"))
+           (resp (send-raw-once! port wire 2000)))
+      (h1/http1-stop srv)
+      (check "400-chunk pipelined POST 200" (s/starts-with resp "HTTP/1.1 200 OK\r\n"))
+      (check "400-chunk pipelined body length == 400" (s/contains resp "\r\n\r\n400"))))
+  ;; 3. O(B*T) coalesce-predict-requests-raw correctness across 500 tables x 20 items.
+  (let* ((bags (mk-sparse-bags 500 nil))
+         (req (list (rsc/make-predictrequest (mk-predict-items 20 bags nil) "")))
+         (cb (rsc/coalesce-predict-requests-raw req 1 500)))
+    (check "coalesce 500 tables batch==20" (fx= (rsc/rawcoalescedbatch-batch-size cb) 20))
+    (check "coalesce 500 tables bag count==500" (fx= (len (rsc/rawcoalescedbatch-raw-bags cb)) 500))
+    (check "coalesce first table nnz==20" (fx= (len (car (car (rsc/rawcoalescedbatch-raw-bags cb)))) 20))
+    (check "coalesce first table offs len==21" (fx= (len (cdr (car (rsc/rawcoalescedbatch-raw-bags cb)))) 21)))
+  ;; 4. Forged ServeTelemetry fails closed without div-by-zero or pvec OOB.
+  (let* ((bad-cap (rsc/make-servetelemetry 0 0 0 0 0 0 0 1 (pvec-empty) 0 0 0))
+         (bad-cnt (rsc/make-servetelemetry 0 0 0 0 0 0 0 1 (pvec-empty) 512 0 10))
+         (r1 (xa-try (lambda () (rsc/telemetry-record-batch bad-cap 1 1 (list 10)))))
+         (r2 (xa-try (lambda () (rsc/telemetry-percentiles bad-cnt)))))
+    (check "forged lat-cap=0 rejected" (and (eq (at r1 0) 'err) (fx>= (string-find (str (at r1 1)) "ServeTelemetry" 0) 0)))
+    (check "forged lat-count>len rejected" (and (eq (at r2 0) 'err) (fx>= (string-find (str (at r2 1)) "ServeTelemetry" 0) 0))))
+  (print "  [OK] Gate 5: HTTP/1.1 O(N) dup-headers/chunked + O(B*T) coalesce + forged ServeTelemetry hardening")
+  t)
+
 ;; Runs all RFC 9112 unit, live loopback hardening, and CLI/FS/core hardening tests.
 (def main () -> i64 (!io !fs !fs-ro !actors !exec !try !dyn)
   (gate1-parser-unit!)
   (gate2-live-loopback!)
   (gate3-cli-parser-unit!)
   (gate4-fs-acr-unit!)
+  (gate5-dos-and-core-hardening!)
   (print "M32_RECSYS_HTTP1_PLAIN_TEST_OK")
   0)
