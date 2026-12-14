@@ -795,12 +795,138 @@
   (if (fx<= n 0) (reverse acc)
     (mk-r19-chain r (fx+ s 1) (fx- n 1) (fx+ l 1) (mk-pid r s) (cons (rga/RgaIns r s l o "x") acc))))
 
+;; Builds n interleaved 2-replica batch ops (k=1/2/3 inserts + deletes) exercising merge-plan-loop, k=2 bwt u56, and compact-wb-loop3.
+(def- mk-r20-batch ((rA i64) (rB i64) (sA i64) (sB i64) (l i64) (i i64) (n i64) (tbase i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx>= i n) acc
+    (let ((md (fxand i 3)))
+      (cond
+        ((fx= md 0)
+         (mk-r20-batch rA rB (fx+ sA 2) sB (fx+ l 3) (fx+ i 1) n tbase
+           (cons (rga/RgaIns rA sA l (mk-pid 1 (fx+ 1 (fxand i 15))) "ab") acc)))
+        ((fx= md 1)
+         (mk-r20-batch rA rB sA (fx+ sB 3) (fx+ l 4) (fx+ i 1) n tbase
+           (cons (rga/RgaIns rB sB l (mk-pid 1 (fx+ 1 (fxand i 15))) "xyz") acc)))
+        ((fx= md 2)
+         (mk-r20-batch rA rB (fx+ sA 1) sB (fx+ l 2) (fx+ i 1) n tbase
+           (cons (rga/RgaDel rA sA l (mk-pid 1 (fx+ tbase i))) acc)))
+        (t
+         (mk-r20-batch rA rB sA (fx+ sB 2) (fx+ l 3) (fx+ i 1) n tbase
+           (cons (rga/RgaIns rB sB l (mk-pid 1 (fx+ 1 (fxand i 15)))
+                   (strbuf-to-str (rf/push-cp (rf/push-cp (strbuf-new 8) 8191) 8192))) acc)))))))
+
+;; Builds 126 split-triggering ops (63 each from rA and rB, strictly inside the 63-slot 2-replica batch cap!).
+(def- mk-r20-126-splits ((i i64) (n i64) (l0 i64) (rA i64) (rB i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx>= i n) (reverse acc)
+    (let ((s (fx+ i 1)) (l (fx+ l0 i)))
+      (mk-r20-126-splits (fx+ i 1) n l0 rA rB
+        (cons (rga/RgaIns rB s l (mk-pid 1 (fx+ 1 (fx* (fx+ i n) 54))) "B")
+          (cons (rga/RgaIns rA s l (mk-pid 1 (fx+ 1 (fx* i 54))) "A") acc))))))
+
+;; Builds n alternating 1-elem compact (8B) and wide (32B) blocks for O(1)-stack Wasm32 compaction regression.
+(def- mk-r20-alt-blks ((i i64) (n i64) (bufs (!vec u8-vec)) (bi !i64-vec)) -> (values (vec u8-vec) i64-vec)
+  (if (fx>= i n) (values bufs bi)
+    (let* ((wide (fx= (fxand i 1) 1)) (s (fx+ (fxshr i 1) 1))
+           ((b0 !u8-vec) (u8-vec-make (if wide 40 16) 0))
+           ((b1 !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 b0 0 (fxor (fxshl i 1) (if wide 1 0))) 4 1))
+           ((b2 !u8-vec) (if wide
+                           (u8-vec-set-u32 (rf/set-u64 (rf/set-u64 (rf/set-u64 b1 8 (mk-pid 16 s)) 16 (rf/pkey (fx+ i 1) 16)) 24 0) 32 65)
+                           (rf/write-elem-c8 b1 8 (rf/id-c24 1 s) (fx+ i 1) 65))))
+      (mk-r20-alt-blks (fx+ i 1) n (vec-set bufs i b2) (i64-vec-set bi i (fxshl i 27))))))
+
+;; R20: cmax=64 chunk boundary (bi >= 32, > 64 split), ci >= 59 apply-lcbvis-old exact oldest-first flush,
+;; 8B u56 cp=8191/8192/U+10FFFF codec + compact-to-wide olog widening, (list (list i64)) ldlog, and merge-plan-loop/compact-wb-loop3.
+(def- t-r20-cmax64-u56-plan-and-lcbvis-old ((tl Tally)) -> Tally
+  (let* (;; Part A: u56 boundary cp=8191 (0x1FFF, 1 u56) vs cp=8192 (0x2000, p+7 byte) vs U+10FFFF across local + batch + wide promotion
+         (s8191 (strbuf-to-str (rf/push-cp (strbuf-new 4) 8191)))
+         (s8192 (strbuf-to-str (rf/push-cp (strbuf-new 4) 8192)))
+         (smax  (strbuf-to-str (rf/push-cp (strbuf-new 4) 1114111)))
+         (spair (cat s8191 s8192))
+         (semoji (cat (strbuf-to-str (rf/push-cp (strbuf-new 4) 128640)) " "))
+         (d0 (ins (ins (ins (ins (doc 1) 0 (rep "m" 40)) 10 s8191) 20 s8192) 30 (cat smax semoji)))
+         ;; Batch of 12 interleaved ops by replicas 2 & 3 (k=1/2/3, cp=8191/8192, deletes) + reverse order SEC
+         (bops (mk-r20-batch 2 3 1 1 (fx+ (rga/rga-clock d0) 2) 0 12 1 nil))
+         (db1 (okd (rga/rga-apply-ops d0 bops)))
+         (db2 (okd (rga/rga-apply-ops d0 (reverse bops))))
+         (ds1 (apply-seq d0 bops))
+         ;; Compact-to-wide promotion via replica 20 (>= 16) widening 8B block using (list (list i64)) olog
+         (dw (okd (rga/rga-apply-op db1 (rga/RgaIns 20 1 (fx+ (rga/rga-clock db1) 5) (mk-pid 1 5) (cat spair smax)))))
+         (dw-peer (okd (rga/rga-merge (doc 9) dw)))
+         (u56-ok (and (rga/rga-equal db1 db2) (rga/rga-equal db1 ds1) (rga/rga-equal dw dw-peer)
+                      (null (rga/rga-check db1)) (null (rga/rga-check dw)) (null (rga/rga-check dw-peer))))
+         ;; Part B: cmax=64 chunk boundary (> 64 blocks -> bi=32..63 + chunk split 32+33) + ci >= 59 apply-lcbvis-old exact flush!
+         ;; 70 blocks of 54 chars = 3,780 chars triggers bi=32..63 and chunk split at > 64 blocks, compact enough for Wasm32 --wasm-compact.
+         (d64 (mk-full-blocks (doc 1) 0 70))
+         (d64a (ins (deld (ins (deld (ins d64 5 "AB") 10 2) 2000 "CD") 2001 1) 3600 "EF"))
+         (d64b (ins (deld d64a 1800 4) 1800 (rep "q" 40)))
+         (d64-peer (okd (rga/rga-merge (doc 7) d64b)))
+         ;; Direct exact oldest-first test of rf/apply-lcbvis-post across ci=0, 58, 59, 60 (double-dirty!), 63 (newest-first list!)
+         (cb-out (rf/apply-lcbvis-post (u8-vec-make (fxshl 64 6) 0)
+                   (list (cons 60 (u8-vec-make 64 77))
+                         (cons 0 (u8-vec-make 64 11))
+                         (cons 58 (u8-vec-make 64 58))
+                         (cons 59 (u8-vec-make 64 59))
+                         (cons 60 (u8-vec-make 64 13))
+                         (cons 0 (u8-vec-make 64 99))
+                         (cons 58 (u8-vec-make 64 88))
+                         (cons 59 (u8-vec-make 64 12))
+                         (cons 63 (u8-vec-make 64 63)))))
+         (cb-old-ok (and (fx= (u8-vec-ref cb-out 0) 11) (fx= (u8-vec-ref cb-out (fxshl 1 6)) 0)
+                         (fx= (u8-vec-ref cb-out (fxshl 58 6)) 58) (fx= (u8-vec-ref cb-out (fxshl 59 6)) 59)
+                         (fx= (u8-vec-ref cb-out (fxshl 60 6)) 77) (fx= (u8-vec-ref cb-out (fx+ (fxshl 60 6) 63)) 77)
+                         (fx= (u8-vec-ref cb-out (fxshl 63 6)) 63)))
+         (d65-ok (and cb-old-ok (fx= (rga/rga-len d64b) (fx+ (rga/rga-len d64) 39))
+                      (null (rga/rga-check d64a)) (null (rga/rga-check d64b)) (rga/rga-equal d64b d64-peer)))
+         ;; Part C: merge-plan-loop fallback on non-monotonic Lamport + 3-replica compact-wb-loop3 vs 4-replica compact-wb-loop
+         (bad-batch (append (mk-r19-chain 2 1 8 100 0 nil) (list (rga/RgaIns 3 1 50 0 "a") (rga/RgaIns 3 2 40 (mk-pid 3 1) "b"))))
+         (bad-res (rga/rga-apply-ops (doc 1) bad-batch))
+         (bad-ok (match bad-res ((r/Err _e) t) ((r/Ok _v) nil)))
+         ;; Trigger compact-wb-loop3 (3 replicas: 1, 2, 3) via repeated 2-replica batches crossing sbase threshold
+         (d3a (ins (doc 1) 0 (rep "a" 200)))
+         (d3b (okd (rga/rga-apply-ops d3a (mk-r20-batch 2 3 1 1 300 0 24 1 nil))))
+         ;; Now add 4th replica (replica 4) so compact-wb-all exercises general 4-replica compact-wb-loop too
+         (d4b (okd (rga/rga-apply-ops d3b (mk-r19-chain 4 1 16 600 0 nil))))
+         (d4-peer (okd (rga/rga-merge (doc 8) d4b)))
+         (comp-ok (and (null (rga/rga-check d3b)) (null (rga/rga-check d4b)) (rga/rga-equal d4b d4-peer)))
+         ;; Part D: 8B -> 16B medium-wide (l >= 2^19) -> 32B full-wide (r >= 16) promotion chain + SEC + rga-check!
+         (dm0 (okd (rga/rga-apply-op (doc 1) (rga/RgaIns 1 1 524280 0 (rep "a" 40)))))
+         (dm1 (okd (rga/rga-apply-op dm0 (rga/RgaIns 2 1 524350 (mk-pid 1 10) (rep "b" 30)))))
+         (dm2 (okd (rga/rga-apply-op dm1 (rga/RgaDel 1 41 524400 (mk-pid 2 5)))))
+         (dm3 (okd (rga/rga-apply-op dm2 (rga/RgaIns 20 1 524450 (mk-pid 2 6) (cat s8192 semoji)))))
+         (dm-peer (okd (rga/rga-merge (doc 9) dm3)))
+         (m16-ok (and (null (rga/rga-check dm1)) (null (rga/rga-check dm2)) (null (rga/rga-check dm3))
+                      (rga/rga-equal dm3 dm-peer) (equal (rga/rga-text dm3) (rga/rga-text dm-peer))))
+         ;; Part E: O(1) Wasm32 --wasm-no-tail-call stack on a REAL 126-split 2-replica batch (63 ops/replica <= 63 cap!).
+         (d126 (mk-full-blocks (doc 1) 0 126))
+         (sp126 (mk-r20-126-splits 0 63 (fx+ (rga/rga-clock d126) 2) 2 3 nil))
+         (d126-b (okd (rga/rga-apply-ops d126 sp126)))
+         (d126-s (apply-seq d126 sp126))
+         (split126-ok (and (fx= (rga/rga-len d126-b) (fx+ (rga/rga-len d126) 126))
+                           (rga/rga-equal d126-b d126-s) (null (rga/rga-check d126-b))))
+         ;; Part F: O(1) Wasm32 --wasm-no-tail-call stack on compact-wb-all with 700 alternating 8B/32B blocks!
+         (alt-ok
+          (bind ((abufs (vec u8-vec)) (abi i64-vec))
+                (mk-r20-alt-blks 0 700 (vec-make 700 (u8-vec-make 0 0)) (i64-vec-make 700 0))
+            (let* ((e32 (i32-vec-make 0 0)) (ev (vec))
+                   (co (rf/compact-wb-all abufs abi 0 700 (fxor 2 (fxshl 17 25)) 0 350 350 0 0
+                         e32 e32 e32 e32 ev ev ev ev (map))))
+              (and (fx= (i32-vec-ref (rf/compactout-wb0 co) 349) (fxshl 698 7))
+                   (fx= (i32-vec-ref (rf/compactout-wb1 co) 349) (fxshl 699 7)))))))
+    (->> tl
+      (ckb "R20 8B u56 cp=8191/8192/U+10FFFF codec, k=2 bwt u56, and (list (list i64)) olog wide promotion SEC" u56-ok)
+      (ckb "R20 cmax=64 chunk boundary and ci>=59 apply-lcbvis-old multi-edit flush pass rga-check" d65-ok)
+      (ckb "R20 merge-plan-loop rejects non-monotonic Lamport via sequential fallback" bad-ok)
+      (ckb "R20 3-replica compact-wb-loop3 and 4-replica compact-wb-loop pass rga-check and merge SEC" comp-ok)
+      (ckb "R20 8B -> 16B medium-wide (l >= 2^19) -> 32B full-wide promotion chain passes rga-check and merge SEC" m16-ok)
+      (ckb "R20 126-split 2-replica batch stays O(1) stack on Wasm32 --wasm-no-tail-call (batch == seq)" split126-ok)
+      (ckb "R20 compact-wb-all on 700 alternating 8B/32B blocks stays O(1) stack on Wasm32 --wasm-no-tail-call" alt-ok))))
+
 ;; Runs every regression group.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil) (t-c1) (t-c2) (t-h3) (t-h4) (t-h5) (t-m6) (t-m7) (t-r8) (t-r9) (t-r10)
               (t-r11-wasm-stack) (t-r12-batch-and-replicas) (t-r13-dead2-splits-and-persist)
               (t-r14-batch-limits-and-hostile) (t-r15-review-b) (t-r16-high-replicas-and-bigseq)
-              (t-r17-rslot-neg-and-wasm-split-storm) (t-r18-compact12-dlog2-bidir) (t-r19-wovl-chain-and-long-delete))))
+              (t-r17-rslot-neg-and-wasm-split-storm) (t-r18-compact12-dlog2-bidir) (t-r19-wovl-chain-and-long-delete)
+              (t-r20-cmax64-u56-plan-and-lcbvis-old))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-n tl)) " checks ROPECRDT_REGRESS_OK")
       (cat "FAIL: " (format-sexp (reverse (tally-fails tl)))))))

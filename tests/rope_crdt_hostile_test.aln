@@ -351,6 +351,35 @@
            (st2 (probe st "mutant" (lambda () (try-mutant m base)))))
       (fuzz (stats-with-n st2 (fx+ (stats-n st2) 1)) sv base (fx- n 1) (xs (xs x1))))))
 
+;; d after n random local one-code-point inserts (each a new 8B run, so the origin logs grow by one entry per insert).
+(def- type-n ((d rga/RgaText) (n i64) (x i64)) -> rga/RgaText
+  (if (fx<= n 0)
+    d
+    (let ((x1 (xs x)))
+      (type-n (match (rga/rga-insert d (fxmod x1 (fx+ (rga/rga-len d) 1)) "t") ((r/Ok p) (car p)) ((r/Err e) (error e))) (fx- n 1) x1))))
+
+;; d after k one-op inserts by replica 20 (outside the 4-bit 8B replica range), each after a random element 1..n of
+;; replica 1, so most ops promote a different 8B block.
+(def- widen-remote ((d rga/RgaText) (k i64) (x i64) (n i64)) -> rga/RgaText
+  (if (fx<= k 0)
+    d
+    (let* ((x1 (xs x)) (op (rga/RgaIns 20 (fx- 1501 k) (fx+ (rga/rga-clock d) 1) (fxor (fxshl 1 36) (fx+ 1 (fxmod x1 n))) "R")))
+      (widen-remote (match (rga/rga-apply-op d op) ((r/Ok v) v) ((r/Err e) (error e))) (fx- k 1) x1 n))))
+
+;; Block-promotion storms (a replica id >= 16 editing an 8B history, a state frame carrying it, and local typing after a
+;; Lamport jump past 2^19) must cost O(block) per promotion, never a rebuild of the whole origin map (2 s input bound).
+(def- crafted-widen ((st Stats)) -> Stats (!io !try)
+  (let* ((typed (type-n (doc 1) 60000 4242))
+         (wid (widen-remote typed 1500 99 60000))
+         (fr (match (cw/crdt-encode-rga wid) ((r/Ok v) v) ((r/Err e) (error e))))
+         (jump (match (rga/rga-apply-op typed (rga/RgaIns 20 1 524300 0 "J")) ((r/Ok v) v) ((r/Err e) (error e))))
+         (st1 (probe st "widen storm: replica 20 into 8B blocks"
+                (lambda () (let ((w (widen-remote typed 1500 99 60000))) (and (null (rga/rga-check w)) (rga/rga-equal w wid)))))))
+    (probe (probe st1 "widen storm: state frame decode"
+             (lambda () (match (cw/crdt-decode-rga fr (rga/crdt-default-limits)) ((r/Ok v) (rga/rga-equal v wid)) ((r/Err _e) nil))))
+      "widen storm: local typing after Lamport 2^19"
+      (lambda () (let ((t2 (type-n jump 1000 7))) (and (null (rga/rga-check t2)) (fx= (rga/rga-len t2) (fx+ (rga/rga-len jump) 1000))))))))
+
 ;; Peak resident set (VmHWM, KiB) from /proc/self/status, or 0 when unavailable.
 (def- vmhwm () -> i64 !fs-ro
   (let* ((txt (read-file "/proc/self/status")) (p (string-find txt "VmHWM:" 0)))
@@ -373,7 +402,7 @@
   (let* ((args (cli-args))
          (nm (if (pairp args) (int (car args)) 32000))
          (s0 (make-stats 0 0 0 nil))
-         (s1 (crafted-merge (crafted-rope (crafted-crdt s0))))
+         (s1 (crafted-widen (crafted-merge (crafted-rope (crafted-crdt s0)))))
          (sv (apply vec (seeds 24 31337 nil)))
          (base (grow (doc 4) 60 777))
          (s2 (fuzz s1 sv base nm 271828))
